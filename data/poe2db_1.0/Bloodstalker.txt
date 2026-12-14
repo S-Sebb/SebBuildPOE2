@@ -1,0 +1,1156 @@
+Bloodstalker - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+Bloodstalker SkillGemAscendancyBloodstalker
+Supported By /246
+SkillGemAscendancyBloodstalker ">
+Bloodstalker
+Spell
+Attack , Trigger , Projectile , AoE , Duration
+Level: (1 — 20)
+Cost: (14 — 94) Mana
+Cooldown Time: 9.00 s
+Cast Time: 0.60 sec
+Requires: Level (1 — 90)
+Requires: Any Martial Weapon , Unarmed
+Single out your prey and close in for the kill, entering Stealth and creating a Shade . A random nearby enemy is chosen as your Prey, and all other nearby enemies are Deathtouched, reducing their detection range. Killing your Prey heals you and Triggers a bloodsoaked dagger that Chains between Deathtouched enemies. This Skill can be used while using other Skills to interrupt them.
+Bloodstalker
+Shades have (25 — 1747) maximum Life
+Deathtouch radius is 10 metres
+10 % increased movement speed while in Stealth
+Your Prey is singled out for 8 second duration
+Recover 15 % of maximum Life when your Prey is slain
+Killing an enemy resets this Skill's Cooldown if it has no
+uses available and you are not in Stealth
+base deal no damage [1]
+can perform skill while moving [1]
+movement speed +% final while performing action [-50]
+movement speed acceleration +% per second while performing action [160]
+movement speed while performing action locked duration % [50]
+skill stealth art variation [1]
+Additional Effects From Quality:
+(0 — 20) % increased Cooldown Recovery Rate
+Death's Dagger
+Cast Time: 1.00 sec
+Attack Damage: (265 — 1082)% of base
+Projectile Speed: 32 metres per Second
+Can't be Evaded
+While Dual Wielding , both weapons hit with 35 % less damage
+Always Chains from Deathmarked targets
+Both weapons Hit separately while Dual Wielding
+Hits ignore Enemy Monster Physical Damage Reduction
+base is projectile [1]
+base skill show average damage instead of dps [1]
+display statset hide usage stats [1]
+secondary skill triggered by primary skill of gem [1]
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Recommended Support Gems /5
+Tier
+Gems
+1
+Brutality I , Pin , Retreat I
+2
+Life Leech I , Brutality II , Bounty
+3
+Cooldown Recovery I , Retreat II , Beguiling Shades
+4
+Cooldown Recovery II , Ricochet II , Burst Nova
+5
+Pure Brutality , Culling Strike II , Heft
+From /1
+First Blood
+Level Effect /40
+Level
+Requires Level
+Mana
+BloodstalkerProjectilePlayer
+Shades have 25 maximum Life
+1
+0
+14
+265%
+25
+2
+3
+16
+292%
+45
+3
+6
+18
+323%
+77
+4
+10
+21
+354%
+116
+5
+14
+23
+384%
+162
+6
+18
+26
+416%
+215
+7
+22
+29
+450%
+275
+8
+26
+33
+482%
+342
+9
+31
+36
+512%
+416
+10
+36
+40
+544%
+497
+11
+41
+44
+580%
+586
+12
+46
+48
+618%
+683
+13
+52
+53
+660%
+788
+14
+58
+58
+705%
+901
+15
+64
+63
+755%
+1022
+16
+66
+68
+809%
+1151
+17
+72
+74
+869%
+1288
+18
+78
+80
+933%
+1433
+19
+84
+87
+1004%
+1586
+20
+90
+94
+1082%
+1747
+21
+102
+1166%
+1917
+22
+109
+1256%
+2096
+23
+118
+1353%
+2284
+24
+127
+1457%
+2481
+25
+136
+1570%
+2687
+26
+146
+1691%
+2902
+27
+157
+1822%
+3126
+28
+168
+1963%
+3359
+29
+180
+2115%
+3601
+30
+193
+2278%
+3852
+31
+206
+2454%
+4113
+32
+221
+2644%
+4384
+33
+236
+2848%
+4665
+34
+251
+3068%
+4956
+35
+268
+3305%
+5257
+36
+286
+3561%
+5568
+37
+305
+3836%
+5889
+38
+325
+4133%
+6220
+39
+346
+4452%
+6561
+40
+368
+4796%
+6912
+Id
+AscendancyBloodstalker
+BaseType
+Bloodstalker
+Class
+Skill Gems
+TargetTypes
+Any
+Type
+Spell, Area, Duration, GrantsStealth, Cooldown, CanCancelActions, CreatesShades, Limit, UsableWhileMoving, UsableWhileShapeshifted
+ItemType
+Metadata/Items/Gems/SkillGemAscendancyBloodstalker
+ActiveSkillsCode
+bloodstalker
+Supported By /246
+Fire Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Fire damage but deal less Cold and Lightning damage.
+Bloodstalker
+Death's Dagger
+Efficiency I Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Efficiency II Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Knockback Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Knock Back targets.
+Bloodstalker
+Death's Dagger
+Life Leech I Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Bloodstalker
+Death's Dagger
+Life Leech II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Bloodstalker
+Death's Dagger
+Life Leech III Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing their Physical damage to Leech Life and preventing Leech gained this way from being removed at full Life.
+Bloodstalker
+Death's Dagger
+Fire Penetration II Supports any Skill that Hits , making those Hits ignore the target's Fire resistance.
+Bloodstalker
+Death's Dagger
+Bleed I Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Bloodstalker
+Death's Dagger
+Bleed II Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Bloodstalker
+Death's Dagger
+Bleed III Supports any Skill that Hits , causing it to inflict Bleeding .
+Bloodstalker
+Death's Dagger
+Bleed IV Supports any Skill that Hits , causing it to deal more Melee Physical damage to Bleeding targets, but be unable to inflict Bleeding itself. Supported Skills also inflict Incision on Hit .
+Bloodstalker
+Death's Dagger
+Immolate Tier: 3 (Item Level 33)
+Supports Attacks , granting them extra Fire Damage against Ignited enemies but making them unable to Ignite enemies themselves.
+Bloodstalker
+Death's Dagger
+Brutality I Tier: 1
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Bloodstalker
+Death's Dagger
+Brutality II Tier: 2 (Item Level 16)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Bloodstalker
+Death's Dagger
+Pure Brutality Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Bloodstalker
+Death's Dagger
+Lifetap Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit .
+Atalui's Bloodletting Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit .
+Execute I Tier: 1
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Bloodstalker
+Death's Dagger
+Execute II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Bloodstalker
+Death's Dagger
+Execute III Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life , as well as dealing more damage while you are on Low Life .
+Bloodstalker
+Death's Dagger
+Compressed Duration I Tier: 1
+Supports any Skill with a duration, making that duration shorter.
+Bloodstalker
+Death's Dagger
+Compressed Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration shorter.
+Bloodstalker
+Death's Dagger
+Prolonged Duration I Tier: 1
+Supports any Skill with a duration, making that duration longer.
+Bloodstalker
+Death's Dagger
+Prolonged Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration longer.
+Bloodstalker
+Death's Dagger
+Ignite I Tier: 1
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Bloodstalker
+Death's Dagger
+Ignite II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Bloodstalker
+Death's Dagger
+Ignite III Tier: 5 (Item Level 55)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Bloodstalker
+Death's Dagger
+Searing Flame I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Bloodstalker
+Death's Dagger
+Searing Flame II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Bloodstalker
+Death's Dagger
+Searing Flame III Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Bloodstalker
+Death's Dagger
+Eternal Flame I Tier: 1
+Supports any Skill that Hits , causing its Ignites to last longer.
+Bloodstalker
+Death's Dagger
+Eternal Flame II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing its Ignites to last longer.
+Bloodstalker
+Death's Dagger
+Inferno Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to refresh Ignites on Critical Hit .
+Bloodstalker
+Death's Dagger
+Exploit Weakness Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal more damage against targets with Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Bloodstalker
+Death's Dagger
+Combustion Tier: 3 (Item Level 33)
+Supports Attacks Skills. Killing an enemy Ignited by Supported Skills imbues your Attacks with Fire damage for a short time.
+Bloodstalker
+Death's Dagger
+Stun I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Bloodstalker
+Death's Dagger
+Stun II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Bloodstalker
+Death's Dagger
+Relentless Stun Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to build up Stun significantly more quickly, at the cost of damage.
+Bloodstalker
+Death's Dagger
+Break Endurance Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing the Skill to have a chance based on the target's Power to grant an Endurance Charge when Fully Breaking target Armour .
+Bloodstalker
+Death's Dagger
+Armour Demolisher I Tier: 1
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Bloodstalker
+Death's Dagger
+Armour Demolisher II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Bloodstalker
+Death's Dagger
+Rageforged I Tier: 4 (Item Level 45)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage. If you don't have enough Rage to spend, the damage bonus will not apply.
+Bloodstalker
+Death's Dagger
+Rageforged II Tier: 5 (Item Level 55)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage, with a chance to skip spending Rage while still benefitting as though it had. If you don't have enough Rage to spend, the damage bonus will not apply.
+Bloodstalker
+Death's Dagger
+Armour Explosion Tier: 1
+Supports Attacks and Warcries that Hit , causing them to Trigger a Fiery Explosion when they Fully Break an enemy's Armour .
+Bloodstalker
+Death's Dagger
+Armour Implosion Tier: 3 (Item Level 33)
+Supports Attacks and Warcries that Hit , causing them to Trigger an Implosion when they Hit an enemy with Fully Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Bloodstalker
+Death's Dagger
+Fire Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Ignite
+Bloodstalker
+Death's Dagger
+Deep Cuts I Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Bloodstalker
+Death's Dagger
+Deep Cuts II Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Bloodstalker
+Death's Dagger
+Compound Fracture Tier: 3 (Item Level 33)
+Supports Skills that Hit . Supported Skills Aggravate Bleeding on Hitting Heavily Stunned targets.
+Bloodstalker
+Death's Dagger
+Armour Break II Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Bloodstalker
+Death's Dagger
+Armour Break III Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Bloodstalker
+Death's Dagger
+Elemental Armament I Tier: 1
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Bloodstalker
+Death's Dagger
+Elemental Armament II Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Bloodstalker
+Death's Dagger
+Elemental Confluence Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more Elemental damage and to deal more damage for each Elemental Ailment on targets they Hit . Supported Skills cannot themselves inflict Elemental Ailments .
+Bloodstalker
+Death's Dagger
+Heft Tier: 5 (Item Level 55)
+Supports Skills which deal damage, increasing the maximum Physical damage of their Hits .
+Bloodstalker
+Death's Dagger
+Innocence's Ambition Supports Projectiles Skills. Initial Projectiles created by Supported Skills will always Pierce Ignited targets, but Supported Skills cannot inflict Ignite themselves.
+Bloodstalker
+Death's Dagger
+Rusted Spikes Supports Skills which deal damage with Hits . When Supported Skills Pin a target, they also Aggravate Bleeding on that target.
+Bloodstalker
+Death's Dagger
+Incision Supports Attacks that Hit . Supported Skills inflict Incision on Hit , which causes targets to be increasingly more likely to be inflicted with Bleeding . All Incision is removed from a target on inflicting it with Bleeding .
+Bloodstalker
+Death's Dagger
+Enduring Impact I Tier: 1
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Bloodstalker
+Death's Dagger
+Enduring Impact II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Bloodstalker
+Death's Dagger
+Xoph's Pyre Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Ignite .
+Bloodstalker
+Death's Dagger
+Uul-Netol's Embrace Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Break Armour .
+Bloodstalker
+Death's Dagger
+Uhtred's Exodus Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Amanamu's Tithe Supports any Skill that Hits , granting an Abyssal Monster Modifier when it Culls a target.
+Bloodstalker
+Death's Dagger
+Overpowering Fury Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Heavily Stunning a target with Supported Skills infuses your damage with Physical damage for a short time.
+Bloodstalker
+Death's Dagger
+Open Wound Tier: 1
+Supports Attacks that Hit , causing targets to take increased Physical damage from all sources while inflicted with Bleeding from those skills.
+Bloodstalker
+Death's Dagger
+Open Wound II Tier: 5 (Item Level 55)
+Supports Attacks that Hit , increasing the duration of Bleeding they inflict and making targets take increased Physical damage from all sources for as long as that Bleeding lasts.
+Bloodstalker
+Death's Dagger
+Sevira's Devotion Supports Attacks that Hit , triggering Blood Nova from the struck enemy.
+Bloodstalker
+Death's Dagger
+Breaking Pin Tier: 1
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also have their Armour Broken when Hit .
+Bloodstalker
+Death's Dagger
+Inner Rage Tier: 5 (Item Level 55)
+Supports Attacks , causing them to grant Rage when Consuming Darkness .
+Bloodstalker
+Death's Dagger
+Rapid Attacks I Tier: 1
+Supports Attacks , causing them to Attack faster.
+Bloodstalker
+Death's Dagger
+Rapid Attacks II Tier: 4 (Item Level 45)
+Supports Attacks , causing them to Attack faster.
+Bloodstalker
+Death's Dagger
+Multishot I Tier: 1
+Supports Projectile Skills, making them fire extra Projectiles . Also lowers Attack and Cast speed of Supported Skills, as well as lessening their damage.
+Bloodstalker
+Death's Dagger
+Multishot II Tier: 2 (Item Level 16)
+Supports Projectile Skills, making them fire extra Projectiles . Also lowers Attack and Cast speed of Supported Skills, as well as lessening their damage.
+Bloodstalker
+Death's Dagger
+Nova Projectiles Tier: 2 (Item Level 16)
+Supports Projectile Skills, making them fire Projectiles in a circle. Does not Support Skills which rain down Projectiles from above.
+Bloodstalker
+Death's Dagger
+Projectile Acceleration Tier: 1
+Supports Projectile Skills, making those Projectiles travel faster.
+Bloodstalker
+Death's Dagger
+Phasing Tier: 4 (Item Level 45)
+Supports Projectile Skills, making those Projectiles travel faster, and causing them to not collide with nearby targets.
+Bloodstalker
+Death's Dagger
+Heightened Accuracy I Tier: 1
+Supports Attacks that Hit , causing them to gain Accuracy .
+Bloodstalker
+Death's Dagger
+Heightened Accuracy II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to gain Accuracy , and never miss against targets on full Life.
+Bloodstalker
+Death's Dagger
+Lightning Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Lightning damage but deal less Cold and Fire damage.
+Bloodstalker
+Death's Dagger
+Pierce I Tier: 1
+Supports Projectile Skills, making their Projectiles Pierce a target but deal less damage after doing so.
+Bloodstalker
+Death's Dagger
+Pierce II Tier: 3 (Item Level 33)
+Supports Projectile Skills, making their Projectiles Pierce a target.
+Bloodstalker
+Death's Dagger
+Pierce III Tier: 5 (Item Level 55)
+Supports Projectile Skills, making their Projectiles Pierce an unlimited number of targets, losing damage as they do so.
+Bloodstalker
+Death's Dagger
+Surprise Attack Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to Blind on Hit against targets on full life.
+Bloodstalker
+Death's Dagger
+Blinding Potency Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing Blind it inflicts to have increased effect.
+Bloodstalker
+Death's Dagger
+Chain I Tier: 1
+Supports Projectile Skills and any other Skills that Chain , causing them to Chain additional times.
+Bloodstalker
+Death's Dagger
+Chain II Tier: 2 (Item Level 16)
+Supports Projectile Skills and any other Skills that Chain , causing them to Chain additional times.
+Bloodstalker
+Death's Dagger
+Chain III Tier: 5 (Item Level 55)
+Supports Projectile Skills and any other Skills that Chain , causing them to Chain additional times.
+Bloodstalker
+Death's Dagger
+Fork Tier: 3 (Item Level 33)
+Supports Projectile Skills, making their Projectiles Fork .
+Bloodstalker
+Death's Dagger
+Heavy Projectiles I Tier: 1
+Supports Projectile Skills, making those Projectiles travel more slowly but deal more damage.
+Bloodstalker
+Death's Dagger
+Heavy Projectiles II Tier: 3 (Item Level 33)
+Supports Projectile Skills, making those Projectiles travel more slowly but deal more damage.
+Bloodstalker
+Death's Dagger
+Shock Tier: 1
+Supports any Skill that Hits , making it more likely to Shock .
+Bloodstalker
+Death's Dagger
+Poison I Supports any Skill that Hits , giving it a chance to Poison targets.
+Bloodstalker
+Death's Dagger
+Poison II Supports any Skill that Hits , giving it a chance to Poison targets.
+Bloodstalker
+Death's Dagger
+Poison III Supports any Skill that Hits , giving it a chance to Poison targets and causing it to inflict more powerful Poisons against Bleeding targets.
+Bloodstalker
+Death's Dagger
+Maim Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to Maim targets.
+Bloodstalker
+Death's Dagger
+Lasting Shock Tier: 2 (Item Level 16)
+Supports any Skill that Hits or inflicts Shock , causing its Shocks to be inflicted less often but last longer.
+Bloodstalker
+Death's Dagger
+Close Combat I Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Bloodstalker
+Death's Dagger
+Close Combat II Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Bloodstalker
+Death's Dagger
+Second Wind I Tier: 2 (Item Level 16)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Bloodstalker
+Death's Dagger
+Second Wind II Tier: 4 (Item Level 45)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Bloodstalker
+Death's Dagger
+Second Wind III Tier: 5 (Item Level 55)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown and causing them to recover your Life when a Skill is used and goes on Cooldown.
+Bloodstalker
+Death's Dagger
+Overamplification Tier: 4 (Item Level 45)
+Supports any Skill that Hits , making its Shocks more effective but reflecting them back to you as well.
+Bloodstalker
+Death's Dagger
+Neural Overload Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Nearby targets are marked when they are Primed for Electrocution , and hitting a marked target with a Supported Skill will Electrocute them.
+Bloodstalker
+Death's Dagger
+Corrosion Tier: 1
+Supports any Skill that Hits , causing Poison it applies to also Break target Armour . Cannot Support Skills that Consume Fully Broken Armour .
+Bloodstalker
+Death's Dagger
+Bursting Plague Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it Poisons to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by Minions .
+Bloodstalker
+Death's Dagger
+Overabundance I Tier: 1
+Supports Skills which have a Limit , increasing that Limit at the cost of their duration..
+Bloodstalker
+Death's Dagger
+Overabundance II Tier: 4 (Item Level 45)
+Supports Skills which have a Limit , increasing that Limit at the cost of their duration..
+Bloodstalker
+Death's Dagger
+Overabundance III Supports Skills which have a Limit , doubling that Limit but Cursing yourself on use. Cannot Support Persistent Skills.
+Bloodstalker
+Death's Dagger
+Electrocute Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing its Lightning damage to Electrocute targets.
+Bloodstalker
+Death's Dagger
+Eonyr's Thunder Supports any Skill that Hits , causing its Lightning damage to Electrocute targets but preventing it from inflicting Shock . Targets slain while Electrocuted by Supported Skills explode, dealing a percentage of their maximum Life as Lightning damage.
+Bloodstalker
+Death's Dagger
+Lockdown Supports any Skill that Hits , causing any Pin buildup it inflicts to be stronger the closer the target is to you.
+Bloodstalker
+Death's Dagger
+Mobility Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, allowing you to move faster while using them.
+Pin Tier: 1
+Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun .
+Bloodstalker
+Death's Dagger
+Pin II Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun , as well as granting Critical Hit Chance against Immobilised targets.
+Bloodstalker
+Death's Dagger
+Pin III Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun . Pin buildup caused by Supported Skill is lessened, but Pin duration is significantly longer.
+Bloodstalker
+Death's Dagger
+Bounty Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it kills to grant Flask and Charm charges.
+Bloodstalker
+Death's Dagger
+Bounty II Supports any Skill that Hits , causing enemies it kills to grant more Flask and Charm charges.
+Bloodstalker
+Death's Dagger
+Mana Bounty Supports any Skill that Hits , causing enemies it kills to grant more Mana Flask charges.
+Bloodstalker
+Death's Dagger
+Life Bounty Supports any Skill that Hits , causing enemies it kills to grant more Life Flask charges.
+Bloodstalker
+Death's Dagger
+Life Drain Tier: 1
+Supports any Skill that Hits , causing you to recover Life when it Culls a target.
+Bloodstalker
+Death's Dagger
+Soul Drain Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing you to recover Mana when it Culls a target.
+Bloodstalker
+Death's Dagger
+Innervate Tier: 1
+Supports damaging Skills you use or Trigger yourself. Shocking or Electrocuting targets with Supported Skills imbues your damage with Lightning damage for a short time.
+Bloodstalker
+Death's Dagger
+Escalating Poison Tier: 1
+Supports any Skill that Hits , allowing it to inflict an extra Poison on targets but shortening the duration of those Poisons .
+Bloodstalker
+Death's Dagger
+Lightning Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Shock .
+Bloodstalker
+Death's Dagger
+Deadly Poison I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Bloodstalker
+Death's Dagger
+Deadly Poison II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Bloodstalker
+Death's Dagger
+Swift Affliction I Tier: 1
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Bloodstalker
+Death's Dagger
+Swift Affliction II Tier: 3 (Item Level 33)
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Bloodstalker
+Death's Dagger
+Acute Affliction Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non- Ailment damage over time.
+Bloodstalker
+Death's Dagger
+Slow Potency Tier: 1
+Supports any Skill, causing Slows it inflicts to be more powerful.
+Culling Strike I Tier: 4 (Item Level 45)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit .
+Bloodstalker
+Death's Dagger
+Culling Strike II Tier: 5 (Item Level 55)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit , and increasing the threshold at which they will Cull targets.
+Bloodstalker
+Death's Dagger
+Longshot I Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Bloodstalker
+Death's Dagger
+Longshot II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Bloodstalker
+Death's Dagger
+Break Posture Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to Daze targets when they fully Break Armour .
+Bloodstalker
+Death's Dagger
+Cooldown Recovery I Tier: 3 (Item Level 33)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Bloodstalker
+Death's Dagger
+Cooldown Recovery II Tier: 4 (Item Level 45)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Bloodstalker
+Death's Dagger
+Ricochet I Tier: 2 (Item Level 16)
+Supports any Skill which creates Projectiles , giving those Projectiles a chance to Chain when impacting terrain.
+Bloodstalker
+Death's Dagger
+Ricochet II Tier: 4 (Item Level 45)
+Supports any Skill which creates Projectiles , giving those Projectiles a chance to Chain when impacting terrain.
+Bloodstalker
+Death's Dagger
+Ricochet III Supports any Skill which creates Projectiles , causing those Projectiles to Chain when impacting terrain, at the cost of any additional Projectiles , as well as causing them to always Pierce .
+Bloodstalker
+Death's Dagger
+Stormchain Supports Projectile Skills and Skills which can Chain . Supported Skills always Chain when initially Hitting a Shocked target, but cannot themselves inflict Shock . Does not Support Skills which cannot Chain .
+Bloodstalker
+Death's Dagger
+Malady Supports Skills which Hit , causing base chance to inflict Bleeding with Supported Skills to instead apply to base chance to Poison and vice versa.
+Bloodstalker
+Death's Dagger
+Retreat I Tier: 1
+Supports Skills which create Projectiles . Supported Skills deal more damage with Projectiles if you have struck with a damaging Melee Hit in the last eight seconds, but cannot themselves deal Melee damage.
+Bloodstalker
+Death's Dagger
+Retreat II Tier: 3 (Item Level 33)
+Supports Skills which create Projectiles . Supported Skills deal more damage with Projectiles if you have struck with a damaging Melee Hit in the last eight seconds, but cannot themselves deal Melee damage.
+Bloodstalker
+Death's Dagger
+Retreat III Tier: 5 (Item Level 55)
+Supports Skills which create Projectiles . Supported Skills deal more damage with Projectiles if you have struck with a damaging Melee Hit Recently , but cannot themselves deal Melee damage.
+Bloodstalker
+Death's Dagger
+Commiserate Supports Skills you use or Trigger yourself which Hit . Supported Skills inflict more powerful Ailments if you are afflicted with those Ailments when you inflict them, while also removing from you any Ailment that they inflict.
+Bloodstalker
+Death's Dagger
+Blindside Supports any Skill that Hits . Supported Skills are more likely to Critically Hit Blinded targets, and deal more damage with Critical Hits against Blinded targets, but cannot themselves inflict Blind .
+Bloodstalker
+Death's Dagger
+Frenzied Riposte Tier: 2 (Item Level 16)
+Supports Attacks you use or Trigger yourself that Hit , causing them to Consume the Parried Debuff on Hit to grant you a Frenzy Charge . Cannot Support Skills which already Consume the Parried Debuff .
+Bloodstalker
+Death's Dagger
+Impale Tier: 4 (Item Level 45)
+Supports Attacks that Hit , causing them to Impale on Hit , but be unable to extract Impales .
+Bloodstalker
+Death's Dagger
+Deliberation Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, causing you to move slower while using them, but granting more damage in exchange.
+Admixture Supports any Skill that Hits . Bleeding inflicted by those Hits is more effective against Poisoned targets, and Poison is more effective against Bleeding targets.
+Bloodstalker
+Death's Dagger
+Charge Inhibitor Tier: 2 (Item Level 16)
+Supports any Skill you use or Trigger yourself, causing it to deal more Damage if you have a Charge but prevents it from consuming Charges . Cannot Support Skills which require Charges to be used.
+Frozen Spite Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing Killing Blows on Frozen targets to Trigger Ice Fragments . Cannot Support Skills used by Minions or Totems .
+Bloodstalker
+Death's Dagger
+Dominus' Grasp Supports Projectile Skills and any other Skills that Chain , causing them to Chain more times.
+Bloodstalker
+Death's Dagger
+Tul's Stillness Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Freeze Buildup .
+Bloodstalker
+Death's Dagger
+Rakiata's Flow Supports Skills that Hit , causing those Hits to treat target Elemental Resistances as inverted.
+Bloodstalker
+Death's Dagger
+Rigwald's Ferocity Supports Attacks , granting them Attack speed at the cost of damage or damage at the cost of Attack speed depending on the Weapon Set they are used in. Cannot Support Skills used by Minions .
+Bloodstalker
+Death's Dagger
+Atziri's Impatience Supports Skills you use yourself that have Cooldowns, dramatically increasing the rate at which those Cooldowns Recover , but causing you to lose Life, Mana, and Energy Shield when they are used. Cannot Support Meta Skills or Persistent Skills, or Skills used by Minions .
+Bloodstalker
+Death's Dagger
+Tacati's Ire Supports Skills which Hit . Poison inflicted with Supported Skills deals damage faster the higher your Rage .
+Bloodstalker
+Death's Dagger
+Arakaali's Lust Supports any Skill that Hits , causing it to deal more damage the more Poisons are on the target.
+Bloodstalker
+Death's Dagger
+Burst Nova Tier: 4 (Item Level 45)
+Supports Projectile Skills, making them fire extra Projectiles in a circle, at the cost of damage and gaining a Cooldown. Does not Support Skills which rain down Projectiles from above. Cannot Support Skills which already have a Cooldown.
+Bloodstalker
+Death's Dagger
+Hyrri's Draw Supports Bow Attacks , making them fire extra Projectiles but lowering their Attack speed and Projectile speed.
+Bloodstalker
+Death's Dagger
+Amplification Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making its Shocks more effective.
+Bloodstalker
+Death's Dagger
+Sitting Duck Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also take increased Physical damage while Pinned .
+Bloodstalker
+Death's Dagger
+Conceal Tier: 1
+Supports Skills which can put you into Stealth , causing them to grant you Darkness when they do.
+Bloodstalker
+Death's Dagger
+Explosive Retreat Tier: 2 (Item Level 16)
+Supports Skills which can put you into Stealth , causing them to drop a Detonating bomb Projectile at your feet when they do.
+Bloodstalker
+Death's Dagger
+Excision Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to remove an additional Impale on Hit .
+Bloodstalker
+Death's Dagger
+Deatheater Tier: 4 (Item Level 45)
+Supports Skills that grant Stealth , causing them to consume nearby corpses when you enter Stealth to recover Life and Mana.
+Bloodstalker
+Death's Dagger
+Cold Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Cold damage but deal less Fire and Lightning damage.
+Bloodstalker
+Death's Dagger
+Magnified Area I Tier: 1
+Supports any Skill with an area of effect, making it larger.
+Bloodstalker
+Death's Dagger
+Magnified Area II Tier: 3 (Item Level 33)
+Supports any Skill with an area of effect, making it larger.
+Bloodstalker
+Death's Dagger
+Supercritical Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage with Critical Hits but have less Critical Hit chance.
+Bloodstalker
+Death's Dagger
+Mana Leech Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Mana.
+Bloodstalker
+Death's Dagger
+Oisín's Oath Supports any Skill that Hits , causing it to Leech Mana based on [Elementaldamage|Elemental] damage instead of Physical damage.
+Bloodstalker
+Death's Dagger
+Chaos Attunement Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Gain Chaos damage but cost more Mana.
+Bloodstalker
+Death's Dagger
+Rapid Casting I Tier: 1
+Supports Spells , causing them to cast faster.
+Bloodstalker
+Death's Dagger
+Rapid Casting II Tier: 4 (Item Level 45)
+Supports Spells , causing them to cast faster.
+Bloodstalker
+Death's Dagger
+Shifting Rapid Casting Tier: 5 (Item Level 55)
+Supports Spells , causing them to cast faster for each different Spell you've cast in the last eight seconds.
+Bloodstalker
+Death's Dagger
+Concentrated Area Tier: 1
+Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher.
+Bloodstalker
+Death's Dagger
+Ice Bite I Tier: 1
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Bloodstalker
+Death's Dagger
+Ice Bite II Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Bloodstalker
+Death's Dagger
+Bhatair's Vengeance Supports Attacks and Warcries you use or Trigger yourself that Hit . Freezing a target with Supported Skills infuses you and your allies with Cold for a short time.
+Bloodstalker
+Death's Dagger
+Freeze Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making it more effective at Freezing targets.
+Bloodstalker
+Death's Dagger
+Elemental Focus Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more [Elementaldamage|Elemental damage] but be unable to inflict Elemental Ailments .
+Bloodstalker
+Death's Dagger
+Wildfire Tier: 2 (Item Level 16)
+Supports any Skill that Hits , Spreading Ignites it inflicts to nearby targets after a delay.
+Bloodstalker
+Death's Dagger
+Arcane Surge Tier: 1
+Supports Spells you cast yourself, tracking the mana you spend to cast them. Spending enough mana grants a burst of Mana Regeneration and Cast Speed.
+Bloodstalker
+Death's Dagger
+Withering Touch Tier: 1
+Supports any Skill that Hits , giving it a chance to Wither targets on Hit .
+Bloodstalker
+Death's Dagger
+Frost Nexus Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to create patches of Chilled Ground around Frozen targets.
+Bloodstalker
+Death's Dagger
+Shock Siphon Supports any Skill that Hits , causing you to recover Energy Shield when it kills a Shocked target.
+Bloodstalker
+Death's Dagger
+Shock Conduction I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target.
+Bloodstalker
+Death's Dagger
+Shock Conduction II Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target. Always Shocks targets which are Drenched .
+Bloodstalker
+Death's Dagger
+Deep Freeze Tier: 1
+Supports any Skill that Hits , causing Freeze it inflicts to last longer.
+Bloodstalker
+Death's Dagger
+Pinpoint Critical Supports any Skill that Hits , causing it to Critically Hit more often but deal less damage with Critical Hits .
+Bloodstalker
+Death's Dagger
+Frostfire Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Consume Freeze completely on Igniting a Frozen target to boost the effect of the Ignite . Cannot Support Skills that Consume Freeze or Ignite .
+Bloodstalker
+Death's Dagger
+Stormfire Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Targets Shocked by Supported Skills take additional Lightning damage when taking Fire damage from Ignite .
+Bloodstalker
+Death's Dagger
+Biting Frost I Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze . Cannot Support Skills that already Consume Freeze .
+Bloodstalker
+Death's Dagger
+Biting Frost II Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze , leaving them Chilled . Cannot Support Skills that already Consume Freeze .
+Bloodstalker
+Death's Dagger
+Fiery Death Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing targets it Ignites to have a chance to explode on death.
+Bloodstalker
+Death's Dagger
+Find Weakness Tier: 1
+Supports any Skill that Hits , causing them to apply Critical Weakness to targets on full life.
+Bloodstalker
+Death's Dagger
+Cold Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Freeze .
+Bloodstalker
+Death's Dagger
+Potent Exposure Tier: 2 (Item Level 16)
+Supports Skills which can inflict Exposure on targets, increasing the effect of that Exposure .
+Considered Casting Tier: 2 (Item Level 16)
+Supports Spell Skills that Hit and you cast yourself, boosting damage at the cost of Cast Speed.
+Bloodstalker
+Death's Dagger
+Rising Tempest Tier: 2 (Item Level 16)
+Supports Skills which deal damage, raising Elemental damage dealt for each Elemental Type of Skills used in the past 8 seconds. Cannot Support Skills used by Minions .
+Bloodstalker
+Death's Dagger
+Bone Shrapnel Tier: 2 (Item Level 16)
+Bloodstalker
+Death's Dagger
+Derange Tier: 4 (Item Level 45)
+Supports Skills which you use yourself which can deal damage. Supported Skills gain an Energy Shield cost equal to their Mana cost, while also dealing more non- Ailment damage over time.
+Bloodstalker
+Death's Dagger
+Profanity Tier: 1
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Bloodstalker
+Death's Dagger
+Pervasive Profanity Tier: 5 (Item Level 55)
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Bloodstalker
+Death's Dagger
+Sin's Lament Supports Skills which can fire Projectiles . Projectiles from Supported Skills always Fork when the initial Projectile Hits a Frozen target, but Supported Skills cannot build up Freeze themselves.
+Bloodstalker
+Death's Dagger
+Embitter Tier: 2 (Item Level 16)
+Supports Skills which can damage targets with Hits , causing all sources of damage Gained to instead be treated as damage Gained as extra Cold for Supported Skills.
+Bloodstalker
+Death's Dagger
+Catharsis Disabled, does nothing.
+Bloodstalker
+Death's Dagger
+Gambleshot Tier: 3 (Item Level 33)
+Supports Skills which fire Projectiles that are not ground targeted. Projectiles from Supported Skills randomly Fork , Chain or Pierce .
+Bloodstalker
+Death's Dagger
+Static Shocks Tier: 3 (Item Level 33)
+Supports Skills which Hit . Shocking or Electrocuting a target with Hits from Supported Skills Triggers Static Shocks, causing that target to become a source of Lightning damage sending pulses towards nearby targets.
+Bloodstalker
+Death's Dagger
+Grounding Rod Tier: 3 (Item Level 33)
+Supports Attacks which Hit , applying the Grounding Rod Debuff to enemies you Electrocute with Supported Skills. Hitting an enemy afflicted by Grounding Rod with a Chaining Lightning beam Triggers Lightning Burst. Grounding Rod is removed when the enemy is no longer Electrocuted .
+Bloodstalker
+Death's Dagger
+Living Lightning I Tier: 2 (Item Level 16)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Bloodstalker
+Death's Dagger
+Living Lightning II Tier: 4 (Item Level 45)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Bloodstalker
+Death's Dagger
+Electromagnetism Tier: 3 (Item Level 33)
+Supports Skills that Hit . When Supported Skills Hit a target that is near Shocked or Electrocuted targets, trigger Shocking Rift, sucking in nearby targets, Hindering them, and dealing Lightning damage at an interval.
+Bloodstalker
+Death's Dagger
+Esh's Radiance Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Shock .
+Bloodstalker
+Death's Dagger
+Atziri's Call [DNT-UNUSED] Supports Spells you use yourself which Hit targets. On Critical Hit with Supported Spells , Trigger Atziri's Storm at the location of the nearest target.
+Bloodstalker
+Death's Dagger
+Varashta's Blessing Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions .
+Bloodstalker
+Death's Dagger
+Coursing Current Tier: 1
+Supports Skills which Hit . Shocking or Electrocuting a target with Supported Skills Triggers Coursing Current, which sends Chaining Lightning Projectiles to nearby Drenched targets.
+Bloodstalker
+Death's Dagger
+Brittle Armour Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Freezing a target with Supported Skills causes Physical damage against them to Break Armour . Fully Breaking Armour with Supported Skills also increases Cold damage taken from Hits .
+Bloodstalker
+Death's Dagger
+Practical Magic Tier: 3 (Item Level 33)
+Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Bloodstalker
+Death's Dagger
+Practical Magic II Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Bloodstalker
+Death's Dagger
+Elemental Penetration Supports any Skill that Hits , making those Hits Penetrate target Elemental resistances.
+Bloodstalker
+Death's Dagger
+Pinned Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing any Pin it inflicts to last longer.
+Bloodstalker
+Death's Dagger
+Reprieve Tier: 3 (Item Level 33)
+Supports Skills you use yourself, causing nearby targets to be briefly Slowed on Skill use.
+Bloodstalker
+Death's Dagger
+Prolonged Electrocution Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Electrocution it inflicts to last longer and apply Jolt stacks on targets, increasing the Lightning Damage they take.
+Bloodstalker
+Death's Dagger
+Volatile Shades Tier: 1
+Supports Skills which create Shades , causing them to Trigger an explosion on death.
+Bloodstalker
+Death's Dagger
+Beguiling Shades Tier: 3 (Item Level 33)
+Supports Skills which can put you into Stealth , causing them to sacrifice your nearest Shade when you are about to be detected to avoid detection for a short time. This can occur multiple times.
+Bloodstalker
+Death's Dagger
+Resilient Shades I Tier: 2 (Item Level 16)
+Supports Skills which create Shades , bolstering the maximum life of the Shades created.
+Bloodstalker
+Death's Dagger
+Resilient Shades II Tier: 5 (Item Level 55)
+Supports Skills which create Shades , bolstering the Elemental Resistances and maximum life of the Shades created.
+Bloodstalker
+Death's Dagger
+Sevira's Malice Supports any Skill that Hits , causing it to Consume Freeze on the target to inflict Corrupted Blood . Cannot Support Skills that already Consume Freeze .
+Bloodstalker
+Death's Dagger
+Darktongue's Reproach Bloodstalker
+Death's Dagger
+Uhtred's Rite Supports Skills with Cooldowns, causing them to grant Overflowing Chalice when used. Supported Skills deal more damage during the effect of your Life Flask and have increased Mana Cost Efficiency during the effect of your Mana Flask.
+Bloodstalker
+Death's Dagger
+Trickster's Shard Supports non-instant Spells you cast yourself. Supported Spells will Trigger Fragment Self, creating a Fractured Mimic which will cast that Spell if you get enough of them.
+Bloodstalker
+Death's Dagger
+Uhtred's Constellation Supports non-instant Skills you use yourself which have a Cooldown, granting them two additional Cooldown uses and more damage per different Skill with a Cooldown you have used recently.
+Bloodstalker
+Death's Dagger
+Mórrigan's Insight Supports any Skill that Hits , causing it to deal more damage and trigger Nature's Exchange when consuming Freeze on targets. Cannot Support Skills that already Consume Freeze .
+Bloodstalker
+Death's Dagger
+Concussive Runes Supports Attacks that Hit , causing a Runic Shockwave to erupt under targets they Heavy Stun . The Shockwave costs Runic Ward , and will not Trigger if you do not have enough Runic Ward .
+Bloodstalker
+Death's Dagger
+Runic Infusion Supports Attacks you use or Trigger yourself, causing them to cost Runic Ward to use but deal additional Physical damage based on their Runic Ward cost. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Bloodstalker
+Death's Dagger
+Runic Extraction Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a Verisium Infusion Remnant .
+Bloodstalker
+Death's Dagger
+Scouring Flame Supports any Skill that Hits , causing inflicted Ignites to deal more damage but the Skill to gain a Runic Ward cost.
+Bloodstalker
+Death's Dagger
+Olroth's Hubris Supports Attacks you use or Trigger yourself that Hit , causing them to cost Runic Ward to use but deal additional Physical and Cold damage based on their Runic Ward cost, in addition to causing Physical damage to Contribute to Freeze buildup. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Bloodstalker
+Death's Dagger
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.

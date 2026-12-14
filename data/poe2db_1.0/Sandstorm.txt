@@ -1,0 +1,137 @@
+Sandstorm - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Sandstorm SupportGemSandstorm
+Supported Gem /10
+sandstorm buff
+perennial_king_sand_storm buff
+SupportGemSandstorm ">
+Sandstorm
+Support
+Lightning
+Tier: 2 (Item Level 16)
+Category : Sandstorm
+Support Requirements : +5 Dex
+Supports Skills which create Sand Disks, causing those Sand Disks to deal extra Lightning damage.
+Sand Disks created by Supported Skills Gain 30 % of damage as extra Lightning damage
+supported sand disks are imbued with lightning [1]
+Place into a Skill's Support Gem socket in the Skills Panel to apply its effects to that Skill. You cannot have multiple Support Gems of the same Category socketed within one Skill.
+Show hidden stats
+Skill Gems /1
+Tier
+Gems
+13
+Sandblast
+From /1
+Uncut Support Gem (Level 2)
+Level Effect /1
+Id
+SandstormSupport
+BaseType
+Sandstorm
+Class
+Support Gems
+BuffIcon
+ItemType
+Metadata/Items/Gems/SupportGemSandstorm
+Version history /5
+Version
+Changes
+1.0.0
+- New Support: Sandstorm .
+0.4.0
+- Sandstorm Visage now has "Every Second, Inflicts Critical Weakness on enemies in your Presence for 15-20 seconds" (previously always 15 seconds).
+0.3.1
+* Added visual effects to the Atlas around maps near to Vaults, Sandstorms, and Maelstroms to help guide players.
+0.2.0
+- The Sandstorm Visage Unique Helmet now causes enemies in your Presence to gain Critical Weakness once per second for 15 seconds (previously 1 second). Existing items can be updated with a Divine Orb.
+- Fixed a bug where Sekhema Asala could sometimes fail to put up her sandstorm shield when fighting Jamanra, the Risen King.
+0.1.0d
+* Fixed a bug where The Trail of Corruption quest in Act 2 could fail to progress when clearing the Sandstorm if you disconnected during it's animation. Those who were progression blocked by this should be able to use the marker to trigger this event again.
+Supported Gem /10
+Blade Plunge Plunge your blade into the ground, damaging nearby targets and sending out multiple fissures that Trigger Buried Blade when they end. All Buried Blades explode after you finish Channelling . Channelling for an additional attack time primes the Buried Blades, causing their explosions to deal more damage in a larger area. Using this Skill from Blood Stance or Sand Stance creates Blood Pools or sand disks around the Buried Blades, damaging nearby enemies for as long as you hold the Skill.
+Blade Plunge
+Buried Blade
+Sword Slash Strike with your Sword. Fires a shockwave if used in Ready Stance , a blood wave from Blood Stance , or a sand disk from Sand Stance .
+Sword Slash Strike with your Sword. Fires a shockwave if used in Ready Stance , a blood wave from Blood Stance , or a sand disk from Sand Stance .
+Sword Slash Strike quickly with your Swords, alternating between them. Fires shockwaves if used in Ready Stance , blood waves from Blood Stance , or sand disks from Sand Stance .
+Sword Slash Strike with your Sword. Fires a shockwave if used in Ready Stance , a blood wave from Blood Stance , or a sand disk from Sand Stance .
+Sand Scour Step backwards and slash forward while flinging sand, Blinding enemies and Heavy Stunning enemies that are Primed for Stun . Consumes a Frenzy Charge if possible to additionally fire Sand Disks. This Skill can be used while using other Skills to interrupt them, and can be held to enter Ready Stance after use, or Sand Stance instead if an enemy was Heavy Stunned or a Frenzy Charge was Consumed.
+Sand Scour
+Ready Stance
+Gladiator's Prowess Whirl around you, Striking with both of your Swords . Hitting a Parried target Consumes the Debuff to cause an explosion of gore that inflicts Bleeding , and Hitting an enemy that is Primed for Stun will Heavy Stun them. Holding down the Skill places you in a Ready Stance . This Skill can place you in both Blood and Sand Stances . Gain Blood Stance if you caused a blood explosion and Sand Stance if you Heavy Stunned an enemy with this Skill. Consumes a Frenzy Charge if possible to cause Blood explosions on Hit , send out Sand Disks on use, and automatically enter Blood and Sand Stance .
+Gladiator's Prowess
+Ready Stance
+Cyclone Channel to spin rapidly, damaging targets around you and moving forward. Overlapping an Elemental Ground Surface takes on that Element , applying the Elemental Ground Surface 's Debuff to enemies Hit . Using this Skill from Blood or Sand Stances causes blood waves or sand disks to fly out for the first few seconds of Channelling , and spinning over Blood Ground causes it to become Blood-Enhanced .
+Perforate Stab forward three times in rapid succession. The Final Strike in the sequence drills forward, causing rapid additional Hits that inflict Bleeding . Using this Skill from Ready Stance immediately performs the Final Strike , and additionally causes the drill's first Hit against each enemy to release a Blood Nova if you are in Blood Stance or Sand Disks if you are in Sand Stance .
+Sandblast Build Glory by Hitting enemies with Attacks . When you have maximum Glory , whip up a deadly Sand Disk that remains centred on you for a duration, dealing damage to nearby enemies at an interval. Creating additional Sand Disks while the disk is attached to you extends its duration, up to a maximum extension.
+Sandstorm
+You are taking physical damage over time.
+base_physical_damage_taken_per_minute
+BuffIcon
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+3
+Code base physical damage taken per minute IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 3
+Sandstorm
+You are taking Physical damage over time while standing in the Sandstorm.
+base_physical_damage_taken_per_minute
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+3
+Code base physical damage taken per minute IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 3
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

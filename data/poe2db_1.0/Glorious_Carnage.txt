@@ -1,0 +1,78 @@
+Glorious_Carnage - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+Glorious Carnage SupportGemGloriousCarnage
+Supported Gem /17
+SupportGemGloriousCarnage ">
+Glorious Carnage
+Support
+Tier: 1
+Category : Glorious Carnage
+Support Requirements : +5 Str
+Supports Skills which can require Glory , causing them to generate Glory when you kill a target.
+Supported Skills generate 1 Glory when you kill an enemy
+Place into a Skill's Support Gem socket in the Skills Panel to apply its effects to that Skill. You cannot have multiple Support Gems of the same Category socketed within one Skill.
+Show hidden stats
+Skill Gems /1
+Tier
+Gems
+13
+Rain of Steel , Nightmare , Eclipse , Shock and Awe
+From /1
+Uncut Support Gem (Level 1)
+Level Effect /1
+Id
+GloryOnKillSupport
+BaseType
+Glorious Carnage
+Class
+Support Gems
+ItemType
+Metadata/Items/Gems/SupportGemGloriousCarnage
+Version history /1
+Version
+Changes
+1.0.0
+- New Support: Glorious Carnage .
+Supported Gem /17
+Hammer of the Gods Build Glory by Heavy Stunning enemies. When you have maximum Glory you may entreat the Ancestors to crush your enemies, manifesting a massive hammer that falls from the sky onto your target, Slamming into the ground after a short delay and dealing immense damage based on your weapon.
+Ancestral Cry Perform a Warcry using Glory gained by Igniting enemies to turn you into an embodiment of Kaom. While embodying Kaom, you Trigger Volcanic Steps while travelling, Melee Strikes and Slams you use are Ancestrally Boosted , and your Melee Strikes Trigger Volcanic Eruption.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Spear of Solaris Build Glory by inflicting Freeze , Shock or Ignite on enemies. When you have maximum Glory you may call forth the Azmeri goddess Solaris, jumping backwards and throwing your Spear in the air. On landing the spear deals heavy damage in an area, then calls a divine skybeam that pulses periodically and creates expanding Ignited Ground . Modifiers to number of Projectiles fired do not apply to this skill.
+War Banner While active, Attacking enemies builds Glory . When you have maximum Glory , you can place an inspiring Banner for a duration with an Aura that grants you and nearby Allies Attack damage, Attack speed and Accuracy .
+War Banner
+War Banner
+Defiance Banner While active, Attacking enemies builds Glory . When you have maximum Glory , you can place an inspiring Banner for a duration with an Aura that grants you and nearby Allies Armour , Evasion and movement speed.
+Defiance Banner
+Defiance Banner
+Dread Banner While active, Attacking enemies builds Glory . When you have maximum Glory , you can place an inspiring Banner for a duration with an Aura that grants you and nearby Allies Elemental Ailment Threshold , Maximum Elemental Resistances and Flask charges.
+Dread Banner
+Dread Banner
+Walking Calamity Build Glory by gaining Rage while already at maximum Rage . When you have maximum Glory , roar to the heavens to bring them down upon your enemies. For the duration of the Skill, meteors rain down around you and you Gain Fire damage and Rage regeneration. This Skill's effects are suppressed if you leave Bear form, but will resume if you return to Bear form before the duration expires.
+Walking Calamity
+Meteors
+Apocalypse Build Glory by Hitting enemies with Elemental damage. When you have maximum Glory , you may become the walking Apocalypse for a duration, Triggering one of multiple powerful Elemental Skills at an interval while this Buff lasts.
+Apocalypse
+Hailstorm
+Meteor
+Crash Lightning
+Archon of Chayula Build Glory by dealing Chaos damage to enemies. When you have maximum Glory , you can entreat the Dreamer to inhabit you, briefly becoming his Archon .
+Archon of Chayula
+Chayula's Will
+Starborn Onslaught Build up Glory by Freezing or Chilling enemies. When you have maximum Glory you may jump backwards loosing your Mace with the force of a falling comet onto your target. The impact releases Fissures and causes stars to fall in the area for a brief period.
+Skyfall Build Glory by spending Runic Ward . When you have maximum Glory , you may call down a mass of Verisium from the sky, dealing high damage at the targeted location and summoning a Temporary Minion . Targeting close to you will cause you to jump back as you cast. Consumes a Verisium Infusion , if possible, to increase the number of Minions summoned.
+Rain of Steel Build Glory by Heavy Stunning enemies. When you have maximum Glory , you can call forth a hail of swords at the target location. Each sword damages enemies as it lands and leaves behind a Buried Blade.
+Rain of Steel
+Buried Blade
+Liberator's Chariot Build Glory by Attacking enemies. When you have maximum Glory , you may Channel to ride into battle on the Liberator's Chariot, causing significant Stun buildup, pushing through enemies and exploding when crashing into obstacles that cannot be pushed. Provides a Banner Aura while Channelling which is placed when the charge ends. The speed of this Skill is affected by movement speed insteaf of Attack speed.
+Eclipse Build Glory by gaining Darkness . When you have maximum Glory , you may entreat Prospero for aid, binding your Shades to your will. While the Skill lasts, every Attack you make counts as being used from Stealth and your Shades cannot expire. However, your Darkness drains at an accelerating rate, and the Skill ends when you run out.
+Nightmare Build Glory by creating Shades . When you have maximum Glory , invoke unspeakable powers to create a new Shade , then transform all of your Shades into invulnerable creatures of nightmare. These demonic shades act on their own and no longer copy your Skills or deal your damage, but can move and Attack freely until the energy animating them expires.
+Nightmare
+Shade Whip
+Shock and Awe Build Glory by applying Shock . When at maximum Glory , Buff your weapons with Lightning for a duration, Triggering Charged Bolts on Melee Hit and gaining added Lightning damage with Attacks .
+Shock and Awe
+Charged Bolts
+Sandblast Build Glory by Hitting enemies with Attacks . When you have maximum Glory , whip up a deadly Sand Disk that remains centred on you for a duration, dealing damage to nearby enemies at an interval. Creating additional Sand Disks while the disk is attached to you extends its duration, up to a maximum extension.
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.

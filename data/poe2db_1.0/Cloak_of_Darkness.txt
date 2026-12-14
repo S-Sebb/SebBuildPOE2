@@ -1,0 +1,207 @@
+Cloak_of_Darkness - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+Cloak of Darkness SkillGemCloakOfDarkness
+Supported By /32
+cloak_of_darkness_reservation buff
+SkillGemCloakOfDarkness ">
+Cloak of Darkness
+Buff
+Persistent
+Tier: 14
+Level: (14 — 20)
+Reservation: 60 Spirit
+Requires: Level (58 — 90) , (57 — 86) Dex , (57 — 86) Int
+Coalesce the shadows around you to protect you from harm. While active, any Darkness that you consume will be converted into Guard .
+Gain (10 — 22) Guard per Darkness consumed
+Guard duration is 4 seconds
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Recommended Support Gems /4
+Tier
+Gems
+1
+Precision I , Clarity I , Vitality I
+2
+Herbalism I , Direstrike I
+3
+Cannibalism I , Warm Blooded
+4
+Precision II , Vitality II , Herbalism II
+From /2
+Portent Amulet · Uncut Spirit Gem (Level 14)
+Level Effect /27
+Level
+Requires Level
+Int
+Dex
+Gain 4 Guard per Darkness consumed
+14
+58
+57
+57
+10
+15
+64
+62
+62
+12
+16
+66
+64
+64
+14
+17
+72
+70
+70
+16
+18
+78
+75
+75
+18
+19
+84
+80
+80
+20
+20
+90
+86
+86
+22
+21
+23
+22
+24
+23
+25
+24
+26
+25
+27
+26
+28
+27
+29
+28
+30
+29
+31
+30
+32
+31
+33
+32
+34
+33
+35
+34
+36
+35
+37
+36
+38
+37
+39
+38
+40
+39
+41
+40
+42
+Id
+CloakOfDarkness
+BaseType
+Cloak of Darkness
+Class
+Skill Gems
+TargetTypes
+Any
+Type
+OngoingSkill, HasReservation, Buff, Persistent
+ItemType
+Metadata/Items/Gems/SkillGemCloakOfDarkness
+ActiveSkillsCode
+cloak_of_darkness
+Version history /1
+Version
+Changes
+1.0.0
+- New Skill: Cloak of Darkness .
+Supported By /32
+Vitality I Tier: 1
+Supports Persistent Buff Skills, causing you to gain Life Regeneration while the Skill is active.
+Vitality II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain Life Regeneration while the Skill is active.
+Herbalism I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to gain increased Life recovery from Flasks while the Skill is active.
+Herbalism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Life recovery from Flasks while the Skill is active.
+Cannibalism I Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing you to recover Life on kill while the Skill is active.
+Cannibalism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to recover Life on kill while the Skill is active.
+Thornskin I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal increased Thorns damage while the Supported Skill is active.
+Thornskin II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal increased Thorns damage while the Supported Skill is active.
+Direstrike I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal increased Attack damage while on Low Life while the Supported Skill is active.
+Direstrike II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal increased Attack damage while on Low Life while the Supported Skill is active.
+Cool Headed Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Ignite applied to you to last for a shorter duration while the Supported Skill is active.
+Uhtred's Exodus Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Precision I Tier: 1
+Supports Persistent Buff Skills, causing you to gain increased Accuracy while the Skill is active.
+Precision II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Accuracy while the Skill is active.
+Warm Blooded Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Freeze applied to you to last for a shorter duration while the Supported Skill is active.
+Clarity I Tier: 1
+Supports Persistent Buff Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Clarity II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Mysticism I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal more Spell damage while on full Energy Shield while the Supported Skill is active.
+Mysticism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal more Spell damage while on full Energy Shield while the Supported Skill is active.
+Upwelling I Supports Persistent Buff Skills, causing your Minions to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Upwelling II Supports Persistent Buff Skills, causing your Minions to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Strong Hearted Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Shock applied to you to last for a shorter duration while the Supported Skill is active.
+Atziri's Communion Supports Persistent Skills, making them Reserve Life instead of Spirit . Cannot Support Skills which create Minions .
+Atmospheric Mana Tier: 5 (Item Level 55)
+Supports Persistent Buff Skills, causing reaching Low Mana to cause insufficient Mana to not prevent your Spell casts or Triggers for a short duration.
+Puppet Master I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, granting you a chance to gain a Puppet Master stack when one of your Minions is Revived while the Supported Skill is active.
+Puppet Master II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, granting you a chance to gain a Puppet Master stack when one of your Minions is Revived while the Supported Skill is active.
+Her Declaration Supports Persistent Buff Skills, causing targets that enter your Presence to become Intimidated while the Skill is active.
+Seraph's Heart Supports Persistent Buff Skills, providing a chance for targets to calculate their Hits as though your Resistances were 90% while the Skill is active.
+Arbiter's Reach Supports Persistent Buff Skills, causing you periodically grant Guard to allies in your Presence while the Skill is active.
+Healing Runes Supports Persistent Buff Skills, causing you to lose Runic Ward and heal nearby allies based on the Ward lost. Healing done is split between allies who are not on full Life.
+Cloak of Darkness
+You gain Guard when consuming Darkness .
+gain_X_guard_per_darkness_consumed
+guard_on_darkness_consumed_duration_ms
+IsSkillBuff
+1
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+3
+Buff Related /1
+tbl
+code
+mod
+OngoingBuffVariations
+Code gain X guard per darkness consumed IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 3
+Code guard on darkness consumed duration ms IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 3
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.

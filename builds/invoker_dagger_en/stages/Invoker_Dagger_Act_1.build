@@ -1,0 +1,427 @@
+{
+  "name": "Invoker Dagger Act 1",
+  "author": "PoE2 1.0 Invoker Dagger v8.2 10-Stage Pack",
+  "link": "https://poe.ninja/poe2/pob/2d805",
+  "description": "<green>{Clear:} Small packs: Blade of Night (Shadow Assault Lv14+) + Herald of Ice, or ranged Ethereal Knives outside Stealth. Dense packs: Shroud -> Blade of Night.\n<orange>{Boss:} Shroud (Lv1) -> Ethereal Knives (Spectral Impale) -> Blade of Night / 0-Mana Dagger Stab.\n\n<rgb(110, 195, 255)>{Note:} Beach Trick for 2x Glass Shanks. Rush Conservative Casting + 2x Efficiency I & check vendors for Mana on Kill.",
+  "ascendancy": "Monk2",
+  "passives": [
+    {
+      "id": "criticals11",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "intelligence9",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Strength (+5 Str)"
+    },
+    {
+      "id": "attack_speed25",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attributes28",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "intelligence4",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "evasion_and_energy_shield26",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack42",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "mana_regeneration11",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "mana_regeneration8",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "mana_regeneration17",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack45",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack41__",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "shadow_monk_notable1",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack43",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "intelligence5",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "intelligence3",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "dexterity6",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "intelligence10",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "evasion_and_energy_shield35_",
+      "level_interval": [
+        1,
+        100
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "id": "Metadata/Items/Gem/SkillGemPlayerDefaultDaggerDagger",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<orange>{0-MANA FILLER (Lv1+):} Dual-wield basic attack \u2014 hold on stragglers and bosses to save Mana, reset Shroud, and proc Herald of Ice.",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemShroud",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(110, 195, 255)>{KEEP AT LV1 FOR MANA (~8 Mana w/ Conservative Casting):} Same Stealth, Blind & kill-reset as Lv5 at half the cost! Save for big packs, rares & bosses.",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gem/SupportGemConceal",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemInspiration",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemEtherealKnives",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<orange>{RANGED CLEAR & SPECTRAL IMPALE (Lv1+):} Cast OUTSIDE Stealth to fire hitting/chaining knives (+40% Proj Speed + 1 Chain). From Stealth on bosses, knives do not hit/damage directly but inflict Spectral Impales for Blade of Night / Dagger Stab to extract!",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemAcceleration",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemChain",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemBladeOfNight",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{PACK DETONATOR (Lv6-13):} Efficiency I (-30% Cost) + Conservative Casting makes clearing smooth; detonate packs for Herald of Ice. Replace with Shadow Assault at Lv14.",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemInspiration",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gem/SkillGemShadowAssault",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<orange>{MAIN SKILL (Lv14+):} Replaces Blade of Night (move Cold Attunement + Efficiency I straight over; use Phys+Cold Daggers so Cold Attunement has zero Fire/Light penalty).",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemInspiration",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemHeraldOfIce",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{30 SPIRIT (Lv10+):} Chain Cold shatter explosions triggered by Cold Attunement freezes. Add 2nd support after allocating Act 1's +5 Int travel node.",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    }
+  ],
+  "inventory_slots": [
+    {
+      "inventory_id": "Weapon1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<orange>{DAGGERS (Act 1):} Beach Trick for 2x Glass Shanks at Lv1 (+35% more Ethereal Knives projectiles), then upgrade every ~5 levels: Crone Knife (Lv5) -> Simple Dagger (Lv10) -> Skinning Knife (Lv16) with Iron Runes."
+    },
+    {
+      "inventory_id": "Weapon1",
+      "slot_x": 1,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<orange>{DAGGERS (Act 1):} Beach Trick for 2x Glass Shanks at Lv1 (+35% more Ethereal Knives projectiles), then upgrade every ~5 levels: Crone Knife (Lv5) -> Simple Dagger (Lv10) -> Skinning Knife (Lv16) with Iron Runes."
+    },
+    {
+      "inventory_id": "BodyArmour1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(110, 195, 255)>{ARMOUR:} Campaign Armour: prioritize Elemental Resistances (keep non-negative), flat Life, and Armour/Evasion."
+    },
+    {
+      "inventory_id": "Helm1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(110, 195, 255)>{ARMOUR:} Campaign Armour: prioritize Elemental Resistances (keep non-negative), flat Life, and Armour/Evasion."
+    },
+    {
+      "inventory_id": "Gloves1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(110, 195, 255)>{GLOVES:} Flat Physical/Cold to Attacks, Attack Speed, Elemental Resistances, and Life."
+    },
+    {
+      "inventory_id": "Boots1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{BOOTS:} Highest Movement Speed (14-19%), Elemental Resistances, and Life."
+    },
+    {
+      "inventory_id": "Amulet1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(110, 195, 255)>{AMULET:} Flat Life, Mana Regeneration, and Elemental Resistances (+Melee Skill Levels if found)."
+    },
+    {
+      "inventory_id": "Ring1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(110, 195, 255)>{RING 1:} Mana Regeneration Rate, flat Physical/Cold damage, Elemental Resistances, and Life."
+    },
+    {
+      "inventory_id": "Ring2",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(110, 195, 255)>{RING 2:} Mana Regeneration Rate, Elemental Resistances, and Life."
+    },
+    {
+      "inventory_id": "Belt1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(110, 195, 255)>{BELT:} Flat Life, Elemental Resistances, and Strength (covers Red support gems)."
+    },
+    {
+      "inventory_id": "Flask1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{LIFE FLASK:} Highest-tier Campaign Life Flask."
+    },
+    {
+      "inventory_id": "Flask1",
+      "slot_x": 1,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(110, 195, 255)>{MANA FLASK:} Highest-tier Campaign Mana Flask (upgrade to Lavianga's Spirits 20% Quality in Mid Endgame)."
+    },
+    {
+      "inventory_id": "Charm1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(110, 195, 255)>{CHARM:} Thawing Charm (Freeze Immunity); Act 2 Kabala Clan Relic adds a 2nd Charm slot."
+    }
+  ]
+}

@@ -1,0 +1,1688 @@
+Second Wind I - PoE2DB, Path of Exile Wiki us
+window.nitroAds=window.nitroAds||{createAd:function(){return new Promise(e=>{window.nitroAds.queue.push(["createAd",arguments,e])})},addUserToken:function(){window.nitroAds.queue.push(["addUserToken",arguments])},queue:[]};
+Update cookie preferences
+if (window["nitroAds"] && window["nitroAds"].loaded) {
+document.getElementById("consent-box").style.display = window["__tcfapi"]
+? ""
+: "none";
+} else {
+document.addEventListener(
+"nitroAds.loaded",
+() =>
+(document.getElementById("consent-box").style.display = window["__tcfapi"]
+? ""
+: "none")
+);
+}
+window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag('js', new Date());
+gtag('config', 'G-6598Z863E2');
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+sidebar160("leftside_banner", "left");
+sidebar160("rightside_banner", "right");
+topbanner970("topbanner970");
+Second Wind I SupportGemSecondWind
+Supported Gem /122
+SupportGemSecondWind
+">
+Second Wind I
+Support
+Tier:
+2 (Item Level 16)
+Category
+:
+Second Wind
+Cost Multiplier:
+150%
+Support Requirements
+:
++5 Dex
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Supported Skills have
+50
+% less
+Cooldown Recovery Rate
+Supported Skills have twice as many Cooldown Uses
+Place into a Skill's Support Gem socket in the Skills Panel to apply its effects to that Skill. You cannot have multiple Support Gems of the same Category socketed within one Skill.
+Show hidden stats
+Skill Gems /8
+Tier
+Gems
+1
+Molten Forge
+3
+Infernal Cry
+,
+Concussive Trap
+4
+Convalescence
+5
+Arctic Howl
+,
+Rending Dash
+,
+Whispers of the Damned
+7
+Blood Rage
+9
+Frost Wall
+,
+Echoing Strikes
+,
+Electrocution Trap
+11
+Contingency Plan
+13
+Cluster Trap
+Family
+Second Wind II
+·
+Second Wind III
+·
+Uhtred's Constellation
+From /1
+Uncut Support Gem (Level 2)
+Level Effect /1
+Acronym
+Cooldown
+,
+Recovery
+Id
+SecondWindSupport
+BaseType
+Second Wind I
+Class
+Support Gems
+ItemType
+Metadata/Items/Gems/SupportGemSecondWind
+Version history /2
+Version
+Changes
+1.0.0
+-
+Second Wind I
+, II, and III:Now specifies it Supports non-instant Skills you use yourself, instead of stating it cannot Support Meta, instant, or Triggered Skills, or Skills used by Minions. This is purely a description change.
+0.4.0
+- Second Wind I can no longer support Meta skills.
+- Second Wind II can no longer support Meta skills.
+- Second Wind III now has Restore 1% of maximum Life on use per one second cooldown of Supported Skills (previously 2%). Can no longer support Meta skills.
+- Fixed a bug where Second Wind III Support wasn't working with Demon Form. The life restoration now occurs when Demon Form is put on cooldown.
+Supported Gem /122
+Infernal Cry
+Perform a
+Warcry
+,
+Empowering
+subsequent
+Melee
+Attacks
+if there are enemies nearby. Enemies in the warcry's area are destabilised and will Combust on death. This Skill's cooldown can be bypassed by expending an
+Endurance Charge
+.
+Infernal Cry
+Combust
+Seismic Cry
+Perform a damaging
+Warcry
+,
+Knocking Back
+nearby enemies and
+Heavy Stunning
+enemies that are
+Primed for Stun
+. If an enemy is
+Heavy Stunned
+or a currently
+Heavy Stunned
+enemy is
+Hit
+, this Skill
+Empowers
+subsequent
+Slams
+to perform an additional
+Aftershock
+. This Skill's cooldown can be bypassed by expending an
+Endurance Charge
+.
+Molten Forge
+Call down an Anvil from the sky,
+Slamming
+into the ground after a delay.
+Striking
+the Anvil creates a damaging shockwave, and builds up
+Forged in Flame
+on your Weapon, causing your
+Slam
+Skills to deal bonus
+Fire
+damage. When
+Ignited
+, the shockwaves deal extra
+Fire
+Damage.
+Molten Forge
+Molten Forge
+Magma Barrier
+While active, increases your
+Block Chance
+passively and imbues your
+Shield
+with lava over time. When fully imbued, your next
+Block
+with your
+Shield
+raised will expend the lava to
+Trigger
+the Magma Spray skill and grant you an
+Endurance Charge
+.
+Magma Barrier
+Magma Spray
+Guillotine
+Manifest the Executioner's guillotine to
+Slam
+your target after a short delay, dealing immense
+Bleeding
+damage and
+Culling
+enemies if their life is low enough. Enemies around you that can be
+Culled
+will be highlighted.
+Fortifying Cry
+Perform a
+Warcry
+that grants
+Guard
+and
+Triggers
+Shield Wave when subsequent Shield
+Attacks
+deal damage. This Skill's cooldown can be bypassed by expending an
+Endurance Charge
+.
+Fortifying Cry
+Shield Wave
+Time of Need
+While active, periodically invokes divine blessings to heal you and remove
+Curses
+and
+Elemental Ailments
+from you.
+Forge Hammer
+Hurl a fiery hammer that
+Slams
+into the ground and lodges there. While the hammer is lodged in the ground, reusing this Skill recalls the hammer and resets the Skill's cooldown. Alternatively, using a
+Warcry
+near the lodged hammer causes it to shatter, releasing a number of
+Molten Fissures
+in a spiral.
+Sniper's Mark
+Mark
+a target. The next
+Critical Hit
+the target receives
+Activates
+the
+Mark
+,
+Consuming
+it to deal extra damage and grant you a
+Frenzy Charge
+, with higher
+Rarity
+monsters granting additional
+Charges
+.
+Barrage
+Ready a volley of arrows or spears,
+Empowering
+your next
+Repeatable
+Bow
+or
+Projectile
+Spear
+Attack
+to
+Repeat
+multiple times. Consumes your
+Frenzy Charges
+on use to add additional repeats.
+Disengage
+Jump back as you rupture the earth in front of you with spearpoints, damaging enemies.
+Consumes
+the
+Parried Debuff
+on
+Hitting
+enemies to release a shockwave and grant you a
+Frenzy Charge
+. This skill can be used while using other skills, and causes
+Strikes
+and
+Projectiles
+to miss you while jumping. This skill cannot be
+Ancestrally Boosted
+.
+Voltaic Mark
+Mark
+a target, making them more susceptible to being
+Electrocuted
+. When the
+Marked
+target is
+Electrocuted
+, the
+Mark
+Activates
+, granting a
+Buff
+which gives extra
+Lightning
+damage and
+Consuming
+the
+Mark
+.
+Marking
+another target while you have the
+Buff
+will remove the
+Buff
+.
+Blazing Vortex
+Fire a skyward shot that whips up a fiery Vortex where it lands, dealing
+Fire
+damage over time and
+Hindering
+enemies standing in it. Arrows, thrown
+Spears
+and
+Crossbow
+bolts fired at the Vortex are sucked into it, causing the Vortex to spit out a ring of copied
+Projectiles
+. Vortices last for a duration, or until they have copied a number of
+Projectiles
+. Copied
+Projectiles
+can be copied by other Vortices.
+Projected Mirage
+While active, dodge rolling will
+Trigger
+a Mirage that uses Socketed
+Projectile
+Attacks
+for a short duration, then vanishes.
+Projected Mirage
+Projected Mirage
+Bloodhound's Mark
+Mark
+a target, making them suffer
+Heavy Stun
+build up from
+Blood Loss
+. The
+Mark
+will
+Activate
+,
+Consuming
+itself to
+Trigger
+Blood Explosion, when they are
+Heavy Stunned
+, or when they are killed if they suffered enough
+Blood Loss
+. The
+Mark
+'s duration does not expire while the
+Marked
+target is suffering
+Blood Loss
+.
+Bloodhound's Mark
+Blood Explosion
+Toxic Domain
+Create an area of Toxic Bloom on the ground around you. While in the Bloom, you have increased Skill costs, Regenerate Life, and your
+Projectile
+Attacks
+Trigger
+Toxic Pustule on
+Hit
+.
+Toxic Domain
+Toxic Pustule
+Ice-Tipped Arrows
+Ready your active
+Bow
+or
+Spear
+,
+Empowering
+your next
+Repeatable
+Bow
+or
+Projectile
+Spear
+Attacks
+to
+Convert
+Physical
+Damage to
+Cold
+Damage and
+Trigger
+Ice Fragments
+on
+Hit
+at most once per enemy per Skill use. This Skill's cooldown can be bypassed by expending a
+Frenzy Charge
+. Cannot
+Empower
+Sustained
+Skills.
+Ice-Tipped Arrows
+Ice Fragments
+Frost Wall
+Create a wall of
+Ice Crystals
+which holds back enemies. The
+Crystals
+explode if sufficiently damaged, or if pushed hard enough, damaging nearby enemies. Consumes a
+Lightning
+Infusion
+if possible to add another
+Lightning
+explosion if destroyed.
+Arctic Armour
+While active, conjures an icy barrier that gains stages over time. While the barrier has stages,
+Melee
+Attacks
+that hit you will remove a stage to cause a burst of ice that deals
+Cold
+Spell
+damage to the attacker.
+Frost Bomb
+Create a pulsing
+Orb
+of frost. Each pulse inflicts
+Elemental
+Exposure
+on nearby enemies. When the
+Orb
+'s duration ends, it
+Detonates
+, dealing
+Cold
+damage to surrounding enemies and leaving behind a
+Cold
+Infusion
+.
+Skeletal Reaver
+Activate to summon aggressive,
+Reviving
+Skeletal Reavers that can enrage on
+Command
+. Skeletal Reavers do more
+Attack
+Damage and gain increased
+Attack
+speed based on their
+Rage
+Skeletal Reaver Minion
+Command: {0}
+Enrage
+Skeletal Brute
+Activate to summon hard-hitting,
+Reviving
+Skeletal Brutes that can
+Stun
+Primed
+enemies and
+Warcry
+on
+Command
+. This
+Warcry
+Intimidates
+nearby enemies and
+Consumes
+Freeze
+on enemies and allies to deal damage in an Area around them.
+Skeletal Brute Minion
+Command: {0}
+Bonebreaker
+Skeletal Sniper
+Activate to summon long-ranged,
+Reviving
+Skeletal Snipers that can fire a gas arrow on
+Command
+.
+Skeletal Sniper Minion
+Command: {0}
+Gas Arrow
+Skeletal Frost Mage
+Activate to summon
+Reviving
+Skeletal Frost Mages that can envelop your
+Minions
+in an icy shield on
+Command
+.
+Skeletal Frost Mage Minion
+Command: {0}
+Ice Bomb
+Skeletal Storm Mage
+Activate to summon
+Reviving
+Skeletal Storm Mages that can call down a lightning strike on dead Skeletons on
+Command
+.
+Skeletal Storm Mage Minion
+Command: {0}
+Death Storm
+Skeletal Arsonist
+Activate to summon bomb-throwing,
+Reviving
+Skeletal Arsonists that can detonate other
+Minions
+on
+Command
+.
+Skeletal Arsonist Minion
+Command: {0}
+Explosive Demise
+Skeletal Cleric
+Activate to summon
+Reviving
+Skeletal Clerics that heal other minions and revive fallen Skeletons.
+Skeletal Cleric Minion
+Revive Skeleton
+Heal
+Spiralling Conspiracy
+A flock of mist ravens circle you, dealing damage over time in an area. Their numbers are bolstered by slain foes, or in the
+Presence
+of dangerous enemies, but the flock as a whole is considered a single minion. You can
+Command
+some of them to take flight, leaving the flock to assail your enemies.
+Spiralling Conspiracy
+Command: {0}
+Mad Flight
+Sigil of Power
+Place a Sigil on the ground, providing a powerful
+Spell
+Damage
+Buff
+to you and
+Allies
+while standing in it. The
+Buff
+becomes more powerful the more mana you spend while standing in the Sigil.
+Mana Tempest
+Create a storm of arcane energies that
+Empowers
+your Mana-costing
+Spells
+while you remain inside it. Maintaining the storm constantly drains your Mana, and spending more causes it to drain faster. The storm will dissipate when you exit it or run out of Mana.
+Unleash
+Augment yourself with temporal magic for a short duration,
+Empowering
+the next
+Repeatable
+Spell
+you cast to
+Repeat
+multiple times. Cannot
+Empower
+Skills with a Cooldown.
+Grim Feast
+While active, your
+Reviving
+Minions
+store a percentage of their maximum Life in a collectible Grim
+Remnant
+on death. Using Grim Resurrection Consumes the Life you've collected to
+Revive
+up to that much total Life of dead
+Minions
+.
+Grim Feast
+Grim Resurrection
+Blink
+While active, replaces your dodge roll with a short-cooldown
+Spell
+that allows you to tunnel through space, instantly reappearing a medium distance away.
+Blink
+Blink
+Ravenous Swarm
+While active and enemies are present, swarms of insects emerge from your body to pursue nearby enemies. The swarms are untargetable
+Minions
+that
+Attack
+enemies
+poisoning
+them and
+Breaking
+their
+Armour
+.
+Convalescence
+While active, grants a skill that you can use to instantly begin
+Recharging
+Energy Shield
+and gain a
+Buff
+for a duration that prevents that
+Recharge
+being interrupted. The
+Buff
+is removed at maximum
+Energy Shield
+and the skill cannot be used while
+Energy Shield
+is full.
+Convalescence
+Convalescence
+Mirror of Refraction
+Mirrors of Refraction appear in your
+Presence
+periodically.
+Hitting
+a mirror with a
+Spell
+Projectile
+causes it to shatter, copying the projectiles in a nova around the destroyed mirror. Copied
+Projectiles
+may be copied again when colliding with other mirrors.
+Rite of Restoration
+Place a Sigil on the ground, providing a powerful
+Buff
+to you and
+Allies
+standing in it which grants Life Regeneration and amplifies
+Armour
+,
+Evasion
+and
+Energy Shield
+. The
+Buff
+becomes more powerful the more mana you spend while standing in the Sigil.
+Pounce
+Shapeshift
+into a
+Werewolf
+and leap to a target location, damaging enemies in an area around where you land. Predator's Mark will be
+Triggered
+targeting the highest
+Rarity
+enemy
+Hit
+, or if a
+Mark
+gem is socketed into this Skill, that
+Mark
+will be
+Triggered
+instead. Using this Skill allows any Wolf
+Minions
+you have to leap immediately.
+Pounce
+Predator's Mark
+Summon Wolf
+Ghost Dance
+While active, causes you to periodically gain Ghost Shrouds. If you are
+Hit
+while you have a Ghost Shroud, it is immediately consumed to recover
+Energy Shield
+based on your
+Evasion
+.
+Explosive Grenade
+Fire a bouncing
+Grenade
+that unleashes a devastating fiery blast when its fuse expires.
+Flash Grenade
+Fire a bouncing
+Grenade
+that unleashes a
+Blinding
+,
+Stunning
+explosion when its fuse expires.
+Gas Grenade
+Fire a bouncing
+Grenade
+that causes a burst of
+Poison
+gas when its fuse expires, damaging enemies and leaving behind a growing gas cloud that inflicts
+Necrotic Poison
+on enemies within it.
+Detonator
+skills will cause the cloud to explode in a fiery blast.
+Oil Grenade
+Fire a bouncing
+Grenade
+that bursts in a spray of
+Oil
+when the fuse expires or when it impacts an Enemy, dealing minimal damage but covering the
+ground
+and nearby enemies in
+Oil
+. Oil created this way can be
+Ignited
+by
+Detonator
+Skills or
+Ignited Ground
+.
+Voltaic Grenade
+Fire a bouncing
+Grenade
+that discharges an
+Electrocuting
+Lightning
+blast when its fuse expires, causing all
+Lightning
+Hits
+against enemies to contribute to
+Electrocution
+buildup for a duration.
+Tempest Bell
+Build
+Combo
+by successfully
+Striking
+Enemies with other skills. After reaching maximum
+Combo
+, use this skill to cause the Bell on your staff to grow to massive size as you drop it on the ground. The Bell damages enemies on impact and can be
+Hit
+by your skills, creating a damaging shockwave.
+Elemental Ailments
+applied to the Bell cause its shockwaves to deal extra damage of the corresponding type, and
+Hits
+which would have caused
+Knockback
+increase the area of effect of the shockwaves.
+Arcane Parry
+While active, imbues your
+Parry
+with Arcane Force over time. When fully imbued, your next successful
+Parry
+will
+Trigger
+Arcane Wave, applying the
+Parried Debuff
+to all enemies
+Hit
+and enhancing your weapons with Mana
+Leech
+for a short duration.
+Arcane Parry
+Arcane Wave
+Black Powder Blitz
+Replaces your dodge roll with an explosive-assisted leap, firing off a round from your prosthetic cannon leg that
+Blinds
+and
+Ignites
+enemies in the area you escape from. The explosion will cause any
+Grenades
+in its area of effect to also explode.
+Black Powder Blitz
+Black Powder Blitz
+Meditate
+Channel
+to
+Recharge Energy Shield
+and allow that
+Recharge
+to
+Overflow
+.
+Channelling
+ends when you take damage or your
+Energy Shield
+is fully
+Overflowed
+.
+Freezing Mark
+Mark
+a target, making them more susceptible to being
+Frozen
+. When the
+Marked
+target is
+Frozen
+, the
+Mark
+Activates
+, granting you a
+Buff
+which gives extra
+Cold
+damage and
+Consuming
+the
+Mark
+.
+Marking
+another target while you have the
+Buff
+will remove the
+Buff
+.
+Navira, the Last Mirage
+Summon Navira, an invulnerable Water Djinn
+Minion
+to do your bidding. Navira will only act when you
+Command
+her to do so, bestowing restorative blessings upon you and your
+Allies
+with her
+Spells
+.
+Navira, the Last Mirage
+Command: {0}
+Navira's Fracturing
+Command: {0}
+Navira's Fracturing
+Navira's Well
+Command: {0}
+Navira's Well
+Ruzhan, the Blazing Sword
+Summon Ruzhan, an invulnerable Flame Djinn
+Minion
+, to do your bidding. Ruzhan emerges to
+Strike
+enemies with his greatsword whenever you use a damaging Skill, and casts devastating
+Fire
+Spells
+when
+Commanded
+to do so.
+Ruzhan, the Blazing Sword
+Command: {0}
+Ruzhan's Gambit
+Command: {0}
+Ruzhan's Gambit
+Ruzhan's Reckoning
+Command: {0}
+Ruzhan's Reckoning
+Ruzhan's Fury
+Command: {0}
+Ruzhan's Fury
+Kelari, the Tainted Sands
+Summon Kelari, an invulnerable Sand Djinn
+Minion
+, to do your bidding. Kelari will only act when you
+Command
+him to do so. Kelari delivers swift
+Hits
+with massive
+Critical Hit
+potential.
+Kelari, the Tainted Sands
+Command: {0}
+Kelari's Deception
+Command: {0}
+Kelari's Deception
+Kelari's Judgement
+Command: {0}
+Kelari's Judgement
+Beetle Swarm
+Harness Kelari's power to passively summon Beetle
+Minions
+to your aid and
+Consume
+Corpses
+in your
+Presence
+to cause even more to burst forth. The Beetles rush towards enemies and explode,
+Breaking
+their
+Armour
+.
+Align Fate
+While active, visages of yourself from alternate timelines will occasionally appear and cast one of your
+Spells
+from your first valid
+Weapon Set
+. Until the next visage appears, your next cast of the same
+Spell
+aligns your fate,
+Empowering
+that
+Spell
+. Visages can only cast damaging, non-
+Channelling
+, non-
+Buff
+Spells
+you could cast that have no cooldown.
+Idle Hands
+While active, your hands take on a mind of their own, periodically creating Puppets of yourself to cast one of your
+Spells
+from your first valid
+Weapon Set
+. For each different
+Spell
+your Puppets cast, you gain  increased
+Skill Speed
+. Puppets can only cast damaging, non-
+Channelling
+, non-
+Buff
+Spells
+you could cast that have no cooldown.
+Moment of Vulnerability
+Send out a temporal
+Nova
+to take advantage of enemies' moment of vulnerability.
+Hitting
+enemies that are
+Primed for Stun
+,
+Electrocution
+, or
+Freeze
+causes a visage of them to appear, lasting as long as the original target would have been affected by the form of
+Immobilisation
+used to create the visage. A portion of the damage dealt to visages is also dealt to the original.
+Temporal Rift
+While active, passively leaves afterimages of your recent past. Cast the
+Spell
+to return to the oldest afterimage, teleporting to that location and resetting your Life, Mana and
+Energy Shield
+to the values they had at the time. Removes any upcoming damage delayed by Phased Form on use.
+Dancing Mirages
+While active, passively leaves sand mirages of your recent past. Cast the
+Spell
+to return to the oldest mirage, teleporting to that location and granting
+Tailwind
+.
+Time Freeze
+Release a large wave that stops time for all affected enemies for a duration. Duration is lower the more times the enemy has had time stopped for them.
+Time Snap
+Manipulate time, resetting the cooldowns of your other Skills.
+Demon Form
+Shapeshift
+into a demon, vastly boosting the power of your
+Spells
+. You gain Demonflame every second you remain in demon form, causing your Life to be lost at an ever-increasing rate. Maximum 10 Demonflame. Revert to human form if you reach 1 Life, use a Skill that isn't a
+Spell
+, or reactivate this Skill.
+Cluster Grenade
+Fire a bouncing
+Grenade
+that explodes when its fuse expires, throwing out a ring of mini
+Grenades
+that explode when they come to a stop.
+Sand Blink
+While active, replaces your dodge roll with a short-cooldown
+Spell
+that lets you harness the sands of time, tunneling through space and instantly reappearing a medium distance away. Has multiple cooldown uses.
+Righteous Descent
+Leap into the air carried by divine wings, damaging enemies with your spear where you land. If there is a
+Fragment of Divinity
+near you or the targeted location, this attack will
+Consume
+it when you leap to become
+Empowered
+, dealing more damage and granting life and mana recovery. This skill does not use up its Cooldown when empowered.
+Wild Protector
+Call upon a Bear Spirit
+Companion
+to maul your foes. The Bear Spirit leaps at enemies to
+Maim
+them,
+Leeches
+Life with its slam, and periodically roars to
+Intimidate
+enemies. The Bear Spirit does not count toward your
+Companion
+limit.
+Hollow Focus
+While active, ethereal bells periodically appear near you. Your
+Hits
+immediately destroy the bells, creating a shockwave that damages nearby enemies and causes a
+Heavy Stun
+on enemies that are
+Primed for Stun
+. The bells are themselves always
+Primed for Stun
+, they can be
+Culled
+, and
+Hits
+against them are always
+Critical Hits
+.
+Mirage Deadeye
+While active, firing a
+Projectile
+Attack
+will
+Trigger
+a Mirage that uses Socketed
+Projectile
+Attacks
+for a short duration, then vanishes.
+Mirage Deadeye
+Mirage Deadeye
+Inevitable Agony
+Debuff
+all targets in an area, causing a portion of Damage they take from
+Hits
+to be tracked by the
+Debuff
+. When the
+debuff's
+duration expires or can kill the target, the target
+loses life
+equal to that tracked damage all at once.
+Supporting Fire
+Recruit artillery
+Minions
+that take up positions behind you. They will lie in wait for your
+Command
+, then fire volleys of arrows at the target location.
+Supporting Fire
+Command: {0}
+Temper Weapon
+Channel
+to temper your main hand
+Melee
+Martial Weapon
+. Each hit of the hammer against the anvil
+Empowers
+subsequent
+Attacks
+to Combust when
+Hitting
+enemies.
+Temper Weapon
+Combust
+Unleash
+Augment yourself with temporal magic for a short duration,
+Empowering
+the next
+Repeatable
+Spell
+you cast to
+Repeat
+multiple times. Cannot
+Empower
+Skills with a Cooldown.
+Flame Breath
+Shapeshift
+into a
+Wyvern
+and take to the skies, immolating enemies with a jet of fire.
+Channelling
+ends after a short amount of time but can be prolonged by spending
+Rage
+. Consumes a
+Power Charge
+if possible to
+Empower
+the Skill,
+Gaining
+extra
+Lightning
+damage and spending
+Rage
+more slowly.
+Cross Slash
+Shapeshift
+into a
+Werewolf
+and leap backwards as you gouge the ground with both claws. Enemies can be
+Hit
+separately by both gouges.
+Hitting
+a
+Marked
+enemy with both gouges will
+Activate
+the
+Mark
+and cause an additional shockwave.
+Fragments
+will be pulled into the location where the gouges cross and explode immediately. This skill can be used while using other skills to interrupt them.
+Lunar Blessing
+Shapeshift
+into a
+Werewolf
+and offer your
+Rage
+to the moon to receive a blessing, gaining bonus
+Cold
+damage for yourself and any Wolf
+Minions
+you have from Wolf Pack or Predator's Mark. Spends all
+Rage
+to extend the
+Buff
+'s duration. While the
+Buff
+is active, your
+Werewolf
+Melee
+Attacks
+call down Moonbeams on
+Hit
+.
+Lunar Blessing
+Moonbeam
+Blessing of Lunaris
+Offer your
+Energy Shield
+to Lunaris to receive a blessing, gaining bonus
+Cold
+damage for yourself. While the
+Buff
+is active, your
+Cold
+Spells
+call down Moonbeams on
+Hit
+.
+Blessing of Lunaris
+Moonbeam
+Arctic Howl
+Shapeshift
+into a
+Werewolf
+and let out an icy howl that damages enemies and
+Freezes
+Primed
+enemies. If an enemy is
+Frozen
+or a
+Frozen
+enemy is
+Hit
+, this Skill
+Empowers
+your attacks with added
+Cold
+damage, causes
+Empowered
+Slams
+to create
+Chilled Ground
+, and grants your
+Allies
+added
+Cold
+damage. This Skill's cooldown can be bypassed by expending an
+Endurance Charge
+.
+Navira's Oasis
+Command: {0}
+Navira's Oasis
+Runic Tempering
+Channel
+to imbue your armour with Runic Plates. When you are
+Hit
+while you have these plates, some of the damage you would take will be prevented, and this skill will cause backlash, dealing your
+Thorns
+damage in an area around your attacker.
+Rending Dash
+Dash through an enemy or target location, dealing damage as you travel and
+Culling
+enemies with low enough Life.
+Wind Blades
+on enemies you
+Hit
+are activated immediately and deal extra damage, and enemies suffering from
+Blood Loss
+lose extra life. Can be used in
+Ready Stance
+without breaking the stance. Each enemy killed by this dash grants a
+Frenzy Charge
+, with higher
+Rarity
+monsters granting additional
+Charges
+. Enemies around you that can be
+Culled
+will be highlighted.
+Soaring Midnight
+Hurl your
+Shield
+as a
+Projectile
+which
+Returns
+to you at the end of its flight. While the
+Shield
+is in flight, this skill is replaced with Embrace the Fall. This skill's cooldown is skipped if you catch the
+Shield
+as it
+Returns
+, or destroy an
+Ice Crystal
+with the Embrace the Fall.
+Soaring Midnight
+Embrace The Fall
+Echoing Strikes
+Consume all
+Frenzy Charges
+to
+Empower
+your next
+Strike
+with unnatural swiftness. The
+Empowered
+Strike
+creates fleeting afterimages of yourself that
+Echo
+the
+Strike
+in additional locations. Requires at least one
+Frenzy Charge
+to use.
+Powered by Verisium
+Spends
+Ward
+to generate
+Verisium Infusions
+, which can be used in place of any
+Elemental Infusions
+.
+Refutation
+Spends all your
+Runic Ward
+to gain a short-duration
+Buff
+that causes you to
+Block
+all
+Blockable
+Hits
+and apply
+Parried
+to enemies from which you've
+Blocked
+a
+Hit
+. This
+Buff
+is removed if you are
+Heavy Stunned
+. While this
+Buff
+is active, you cannot be
+Light Stunned
+, but
+Blocking
+too much damage may
+Heavy Stun
+you.
+Triskelion Cascade
+Tap into the power of the Triskelion Flame to
+Empower
+the next
+Cascadable
+Spell
+you cast at the cost of
+Runic Ward
+. The
+Empowered
+Spell
+becomes centred on your location, and
+Cascades
+to six areas around you in a Triskelion pattern.
+Animus Exchange
+Sacrifice
+a portion of your Life to recover
+Runic Ward
+.
+Runic Ward
+recovered by this Skill can
+Overflow
+.
+Verisium Manifestations
+While active,
+Hitting
+with an
+Attack
+will spend
+Runic Ward
+to summon a Verisium Manifestation, a short-lived
+Temporary Minion
+that rapidly
+Attacks
+nearby enemies, ignoring commands. Enemies will not directly engage these
+Minions
+, and can pass through them.
+Verisium Manifestations
+Manifest Rune
+Rain of Blades
+Pour your
+Runic Ward
+into conjuring blades. For the duration of the
+Buff
+, these blades fall on enemies
+Hit
+by your
+Projectile
+Attacks
+.
+Rain of Blades
+Falling Blade
+Queen's Procession
+While active, Sprinting turns you into a locust swarm which deals
+Physical
+Attack
+damage, which is not based on your
+Weapon
+'s damage, in an area around you. You take damage and gain
+Heavy Stun
+buildup if this
+Hits
+any targets, but damage you take from other sources while sprinting will not apply
+Heavy Stun
+or interrupt your sprinting.
+Intimidate
+Perform a
+Warcry
+,
+Intimidating
+nearby enemies and
+Empowering
+subsequent
+Melee
+Attacks
+to
+Trigger
+a damaging shockwave on
+Hit
+. This Skill's cooldown can be bypassed by expending an
+Endurance Charge
+.
+Intimidate
+Shockwave
+Seething Metal
+While active, Buried Blades in your
+Presence
+liquefy and reform as floating swords that travel with you. Using a Skill from
+Ready Stance
+fires the accumulated swords at targets in front of you.
+Seething Metal
+Floating Sword Projectile
+[DNT] Imbued Attacks
+[DNT] Empower a number of attacks, improved by consuming infusions.
+Tear Through Reality
+Dash through an enemy or target location, dealing damage as you travel. Can be used in
+Ready Stance
+to slash a tear in reality, causing chaotic flames to wash out over nearby enemies until the tear closes.
+Siege of Sands
+Channel
+to gather ancient sand within your
+Sword
+before dashing through an enemy or target location, dealing damage as you travel. After arriving, for each stage reached, a Sand Mirage appears and uses the Sand Dash skill to slash through your target.
+Wind Blades
+on enemies
+Hit
+activate immediately and deal higher damage.
+Siege of Sands
+Sand Dash
+Blade Conduit
+Use your
+Sword
+as a conduit for
+Lightning
+, calling down a surging
+Nova
+around you, leaving behind
+Shocked Ground
+.
+Shroud
+Cloak yourself in shadow, dash in the target direction and enter
+Stealth
+, creating a
+Shade
+at your previous location. Targets near the
+Shade
+take minor damage and are
+Blinded
+, and
+Unique
+monsters are
+Blinded
+in a much larger radius. This Skill can be used while using other Skills to interrupt them.
+Bloodstalker
+Single out your prey and close in for the kill, entering
+Stealth
+and creating a
+Shade
+. A random nearby enemy is chosen as your Prey, and all other nearby enemies are Deathtouched, reducing their detection range. Killing your Prey heals you and
+Triggers
+a bloodsoaked dagger that
+Chains
+between Deathtouched enemies. This Skill can be used while using other Skills to interrupt them.
+Bloodstalker
+Death's Dagger
+Shrapnel Trap
+Throw a
+Trap
+that sprays shards of metal when
+Triggered
+, damaging and
+Impaling
+nearby enemies.
+Shrapnel Trap
+Shrapnel Trap
+Poison Trap
+Throw a
+Trap
+that spews
+Poisonous
+gas when
+Triggered
+. The cloud will explode if hit by a
+Detonator
+Skill, creating a fiery blast.
+Poison Trap
+Poison Trap
+Fire Trap
+Throw a
+Trap
+that deals
+Fire
+damage when
+Triggered
+and is particularly effective at
+Igniting
+targets.
+Fire Trap
+Fire Trap
+Concussive Trap
+Throw a
+Trap
+that emits a forceful blast wave when
+Triggered
+, causing significant
+Heavy Stun
+buildup.
+Frozen
+targets
+Hit
+have their icy coating shattered into an explosion,
+Ignited
+targets release a cone of embers that
+Spread
+the
+Ignite
+as
+Ignited Ground
+, and any gas clouds in the area are expanded.
+Concussive Trap
+Concussive Trap
+Freezing Trap
+Throw a
+Trap
+that emits an icy burst followed by a series of smaller explosions when
+Triggered
+, with very high potential to
+Freeze
+targets.
+Extracting Impale
+from a target
+Triggers
+Ice Fragments
+.
+Freezing Trap
+Freezing Trap
+Ice Fragments
+Electrocution Trap
+Throw a
+Trap
+that discharges a blast of electricity when
+Triggered
+,
+Electrocuting
+targets caught in the blast. Any
+Impale
+on targets
+Hit
+is
+Electrified
+, causing it to deal extra
+Lightning
+damage and also
+Electrocute
+when
+Extracted
+.
+Electrocution Trap
+Electrocution Trap
+Blood Rage
+Overcome the fury of battle to consume all your current
+Rage
+to gain
+Frenzy Charges
+.
+Dominate
+Curse
+all targets in an area after a short delay, summoning any slain monsters under your control for a short duration.
+Dominate
+Dominated Minion
+Batwing Brume
+Dissolve into a swarm of bats, reappearing at target location and setting loose a
+Storm
+of bats. The
+Storm
+rapidly deals
+Attack
+damage to Enemies in it, and grants more
+Evasion
+to Allies.
+Shadowstep
+While active, replaces your dodge roll with a short-cooldown
+Spell
+that allows you to warp through the shadows, instantly reappearing a medium distance away, and leaving a
+Shade
+in the space you left.
+Bunkerbuster
+Target a location to send the closest reviving
+Minion
+moving towards it, removing
+Freeze
+and
+Pin
+from that
+Minion
+if affected, then consume that minion to create a powerful explosion dealing spell damage.
+Null Trap
+Throws a
+Trap
+that rips a hole in space when
+Triggered
+, dealing chaos damage and
+Triggering
+Grasp of Darkness on each target
+Hit
+.
+Null Trap
+Null Trap
+Grasp of Darkness
+Cluster Trap
+Throw a
+Trap
+that fires a mass of small bomb
+Projectiles
+when
+Triggered
+. The bombs explode after a delay, or when
+Detonated
+. Both the Trap and the bombs
+Impale
+enemies with shrapnel when they explode.
+Cluster Trap
+Cluster Trap
+Whispers of the Damned
+Whisper a malediction that condemns all who hear it to a shared fate.
+Chaos
+damage dealt to one linked target causes every other linked targets to
+Lose Life
+equal to a portion the
+Chaos
+damage dealt. Also
+Empowers
+your subsequent
+Attacks
+to deal extra
+Chaos
+damage. Does not break
+Stealth
+.
+Contingency Plan
+Dip into your emergency reserves, gaining a temporary
+Buff
+that lets you throw more
+Traps
+. Each
+Trap
+thrown spends a Cooldown use.
+Rending Dash
+Dash through an enemy or target location, dealing damage as you travel and
+Culling
+enemies with low enough Life.
+Wind Blades
+on enemies you
+Hit
+are activated immediately and deal extra damage, and enemies suffering from
+Blood Loss
+lose extra life. Can be used in
+Ready Stance
+without breaking the stance. Each enemy killed by this dash grants a
+Frenzy Charge
+, with higher
+Rarity
+monsters granting additional
+Charges
+. Enemies around you that can be
+Culled
+will be highlighted.
+[DNT] Poison Coating
+[DNT] Coat your
+Melee
+Martial Weapon
+in
+poison
+. While coated, your
+Melee
+Hits
+always
+Poison
+and those
+Poisons
+are
+Necrotic
+.
+Shock and Awe
+Build
+Glory
+by applying
+Shock
+. When at maximum
+Glory
+,
+Buff
+your weapons with
+Lightning
+for a duration,
+Triggering
+Charged Bolts on
+Melee
+Hit
+and gaining added
+Lightning
+damage with
+Attacks
+.
+Shock and Awe
+Charged Bolts
+Assassin's Mark
+Mark
+a target, making them more susceptible to being
+Immobilised
+.
+Immobilising
+the target
+Activates
+the
+Mark
+, inflicting potent
+Critical Weakness
+and
+Consuming
+the
+Mark
+.
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright &copy; 2014-2026 PoE2DB.
+topbanner970("bottom_banner");
+$(document).ready(function()
+{
+if (window.location.hostname != "poedb.tw" && window.location.hostname != "poe2db.tw") {
+window.location.href="https://poedb.tw/";
+}
+});

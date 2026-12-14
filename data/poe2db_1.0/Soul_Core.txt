@@ -1,0 +1,1870 @@
+Soul Core - PoE2DB, Path of Exile Wiki us
+window.nitroAds=window.nitroAds||{createAd:function(){return new Promise(e=>{window.nitroAds.queue.push(["createAd",arguments,e])})},addUserToken:function(){window.nitroAds.queue.push(["addUserToken",arguments])},queue:[]};
+Update cookie preferences
+if (window["nitroAds"] && window["nitroAds"].loaded) {
+document.getElementById("consent-box").style.display = window["__tcfapi"]
+? ""
+: "none";
+} else {
+document.addEventListener(
+"nitroAds.loaded",
+() =>
+(document.getElementById("consent-box").style.display = window["__tcfapi"]
+? ""
+: "none")
+);
+}
+window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag('js', new Date());
+gtag('config', 'G-6598Z863E2');
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+sidebar160("leftside_banner", "left");
+sidebar160("rightside_banner", "right");
+topbanner970("topbanner970");
+SoulCore Ref /56
+Soul Core /52
+SoulCore Ref /56
+Soul Core
+Soul Cores are artifacts of the ancient Vaal empire and function as a type of
+Augment
+.
+Body Armours
+Crest Shields
+Mahuxotl's Machination
+Omen Crest Shield
+Crest Shields
+Requires:
+30 Str
+,
+30 Int
+(66
+—
+333)
+% increased effect of Socketed
+Soul Cores
+(333
+—
+666)
+% increased
+Armour
+and
+Energy Shield
+Everlasting Sacrifice
+Atziri's Splendour
+Sacrificial Regalia
+Body Armours
+Requires:
+Level 65
++1
+to Level of all
+Corrupted
+Skill Gems
+Only
+Soul Cores
+can be Socketed in this item
+Has no
+Attribute
+Requirements
+(80
+—
+120)
+% increased
+Armour
+,
+Evasion
+and
+Energy Shield
++(10
+—
+20)
+% to all
+Elemental
+Resistances
+Skills from
+Corrupted
+Gems have
+50
+% of Mana Costs
+Converted
+to Life Costs
+This item gains bonuses from Socketed Soul Cores as though it was also a [Random socketable equipment type]
+Has 6 Augment Sockets (Hidden)
+Atziri's Splendour
+(10
+—
+20)
+% increased Cost
+Efficiency
+(10
+—
+20)
+% increased effect of Socketed
+Soul Cores
++(100
+—
+200)
+to
+Armour
++(100
+—
+200)
+to
+Evasion
+Rating
++(66
+—
+100)
+to maximum
+Energy Shield
+This item gains bonuses from Socketed
+Soul Cores
+as though it was also Boots
+This item gains bonuses from Socketed
+Soul Cores
+as though it was also Gloves
+This item gains bonuses from Socketed
+Soul Cores
+as though it was also a Helmet
+Core Destabiliser
+Stack Size:
+1 / 10
+Modifies a
+Soul Core
+unpredictably, with a chance to destroy it
+Hayoxi's Soul Core of Heatproofing
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Helmets
+:
++40
+% of
+Armour
+also applies to
+Cold Damage
+Zalatl's Soul Core of Insulation
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Boots
+:
++40
+% of
+Armour
+also applies to
+Lightning Damage
+Topotante's Soul Core of Dampening
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Gloves
+:
++40
+% of
+Armour
+also applies to
+Fire Damage
+Atmohua's Soul Core of Retreat
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Body Armours
+:
+40
+% increased
+Energy Shield
+from Equipped
+Focus
+Foci
+:
+30
+% increased
+Energy Shield
+from Equipped Body Armour
+Quipolatl's Soul Core of Flow
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Helmets
+:
+8
+% increased Skill Effect Duration,
+8
+% increased
+Cooldown Recovery Rate
+Tzamoto's Soul Core of Ferocity
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Helmets
+:
++4
+to Maximum
+Rage
+Uromoti's Soul Core of Attenuation
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Boots
+:
+20
+% increased
+Curse
+Duration,
+20
+% increased
+Poison
+Duration
+Opiloti's Soul Core of Assault
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Martial Weapon
+:
+50
+% chance when you gain a
+Frenzy Charge
+to gain an additional
+Frenzy Charge
+Wand or Staff:
+50
+% chance when you gain a
+Frenzy Charge
+to gain an additional
+Frenzy Charge
+Guatelitzi's Soul Core of Endurance
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Martial Weapon
+:
+50
+% chance when you gain an
+Endurance Charge
+to gain an additional
+Endurance Charge
+Wand or Staff:
+50
+% chance when you gain an
+Endurance Charge
+to gain an additional
+Endurance Charge
+Xopec's Soul Core of Power
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Martial Weapon
+:
+50
+% chance when you gain a
+Power Charge
+to gain an additional
+Power Charge
+Wand or Staff:
+50
+% chance when you gain a
+Power Charge
+to gain an additional
+Power Charge
+Estazunti's Soul Core of Convalescence
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Boots
+:
+15
+% increased speed of
+Recoup
+Effects
+Helmets
+:
+10
+% of Damage taken
+Recouped
+as Life
+Tacati's Soul Core of Affliction
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Helmets
+: Enemies you
+Curse
+have
+-5
+% to Chaos
+Resistance
+Cholotl's Soul Core of War
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Bows
+:
+Projectiles
+have
+20
+% chance to
+Chain
+an additional time from terrain
+Citaqualotl's Soul Core of Foulness
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Martial Weapon
+: Adds
+19
+to
+29
+Chaos
+damage
+Xipocado's Soul Core of Dominion
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Wand or Staff:
+Minions
+deal
+40
+% increased Damage with
+Command
+Skills
+Sceptres
+:
+Minions
+deal
+40
+% increased Damage with
+Command
+Skills
+Jiquani's Soul Core of Automation
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Weapon:
++1
+to Level of all
+Totem
+Skill Gems
+Jiquani's Soul Core of Malediction
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Weapon:
++1
+to Level of all
+Curse
+Skills
+Jiquani's Soul Core of Targeting
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Weapon:
++1
+to Level of all
+Mark
+Skills
+Jiquani's Soul Core of Rallying
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Weapon:
++1
+to Level of all
+Warcry
+Skill Gems
+Jiquani's Soul Core of Radiance
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Weapon:
++1
+to Level of all
+Herald
+Skill Gems
+Jiquani's Soul Core of Severing
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Weapon:
++1
+to Level of all
+Strike
+Skill Gems
+Jiquani's Soul Core of Rippling
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Weapon:
++1
+to Level of all
+Nova
+Skill Gems
+Jiquani's Soul Core of Quaking
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Weapon:
++1
+to Level of all
+Slam
+Skill Gems
+Jiquani's Soul Core of Munitions
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Weapon:
++1
+to Level of all
+Grenade
+Skill Gems
+Jiquani's Soul Core of Snares
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Weapon:
++1
+to Level of all
+Hazard
+Skill Gems
+Jiquani's Soul Core of Abundance
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Weapon:
++1
+to Level of all
+Plant
+Skill Gems
+Jiquani's Soul Core of Squalls
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Weapon:
++1
+to Level of all
+Wind
+Skill Gems
+Jiquani's Soul Core of Thundering
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Weapon:
++1
+to Level of all
+Storm
+Skill Gems
+Atziri's Soul Core of Devotion
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Socket-bound
+Helmets
+:
+Corrupting
+will always result in change,
+1
+% increased
+Spirit
+for each Corrupted Item
+Equipped
+Atziri's Soul Core of Vitality
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Socket-bound
+Body Armours
+:
+1
+% increased Maximum Life for each Corrupted Item
+Equipped
+,
+Corrupting
+will always result in change
+Atziri's Soul Core of Alacrity
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Socket-bound
+Gloves
+:
+1
+% increased
+Skill Speed
+for each Corrupted Item
+Equipped
+,
+Corrupting
+will always result in change
+Atziri's Soul Core of Inoculation
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Socket-bound
+Boots
+:
++2
+% to
+Chaos Resistance
+for each Corrupted Item
+Equipped
+,
+Corrupting
+will always result in change
+Soul Core of Vizoma
+Stack Size:
+1 / 10
+Limited to:
+1
+Martial Weapon
+:
++150
+to
+Accuracy
+Rating
+Wand or Staff:
+20
+% increased
+Critical Hit Chance
+for
+Spells
+Soul Core of Tacati
+Stack Size:
+1 / 10
+Martial Weapon
+:
+25
+% increased
+Magnitude
+of
+Poison
+you inflict
+Armour:
++13
+% to
+Chaos Resistance
+Soul Core of Opiloti
+Stack Size:
+1 / 10
+Limited to:
+1
+Martial Weapon
+:
+40
+% increased
+Magnitude
+of
+Bleeding
+you inflict
+Helmets
+:
+25
+% increased
+Pin
+Duration
+Soul Core of Jiquani
+Stack Size:
+1 / 10
+Limited to:
+1
+Martial Weapon
+: Recover
+5
+% of maximum Life on Kill
+Body Armours
+:
+5
+% increased maximum Life
+Soul Core of Zalatl
+Stack Size:
+1 / 10
+Limited to:
+1
+Martial Weapon
+: Recover
+4
+% of maximum Mana on Kill
+Helmets
+:
+5
+% increased maximum Mana
+Soul Core of Citaqualotl
+Stack Size:
+1 / 10
+Martial Weapon
+:
+40
+% increased
+Elemental
+Damage with
+Attacks
+Armour:
++6
+% to all
+Elemental
+Resistances
+Soul Core of Puhuarte
+Stack Size:
+1 / 10
+Limited to:
+1
+Martial Weapon
+:
+40
+% increased
+Ignite
+Magnitude
+Gloves
+:
++2
+% to
+Maximum Fire Resistance
+Soul Core of Tzamoto
+Stack Size:
+1 / 10
+Limited to:
+1
+Martial Weapon
+:
+60
+% increased
+Freeze
+Buildup
+Helmets
+:
++2
+% to
+Maximum Cold Resistance
+Soul Core of Xopec
+Stack Size:
+1 / 10
+Limited to:
+1
+Martial Weapon
+:
+25
+% increased
+Magnitude
+of
+Shock
+you inflict
+Boots
+:
++2
+% to
+Maximum Lightning Resistance
+Soul Core of Azcapa
+Stack Size:
+1 / 10
+Martial Weapon
+:
++15
+to
+Spirit
+Gloves
+:
+10
+% increased Quantity of Gold Dropped by Slain Enemies
+Soul Core of Topotante
+Stack Size:
+1 / 10
+Limited to:
+1
+Martial Weapon
+:
+Attacks
+with this Weapon Penetrate
+25
+% Elemental Resistances
+Boots
+:
+25
+% reduced Effect of
+Non-Damaging Ailments
+on you
+Soul Core of Quipolatl
+Stack Size:
+1 / 10
+Limited to:
+1
+Martial Weapon
+:
+5
+% increased
+Attack
+Speed
+Boots
+:
+15
+% reduced
+Slowing
+Potency of
+Debuffs
+on You
+Soul Core of Ticaba
+Stack Size:
+1 / 10
+Limited to:
+1
+Martial Weapon
+:
++5
+% to
+Critical Damage Bonus
+Body Armours
+:
+Hits
+against you have
+50
+% reduced
+Critical Damage Bonus
+Shields:
+Hits
+against you have
+50
+% reduced
+Critical Damage Bonus
+Soul Core of Atmohua
+Stack Size:
+1 / 10
+Martial Weapon
+:
+Convert
+40
+% of Requirements to
+Strength
+Armour:
+Convert
+40
+% of Requirements to
+Strength
+Soul Core of Cholotl
+Stack Size:
+1 / 10
+Martial Weapon
+:
+Convert
+40
+% of Requirements to
+Dexterity
+Armour:
+Convert
+40
+% of Requirements to
+Dexterity
+Soul Core of Zantipi
+Stack Size:
+1 / 10
+Martial Weapon
+:
+Convert
+40
+% of Requirements to
+Intelligence
+Armour:
+Convert
+40
+% of Requirements to
+Intelligence
+Guatelitzi's Thesis
+Limited to:
+1
+Ancient Augment
+Requires:
+Level 60
+Helmets
+: Gain
+Armour
+equal to
+35
+% of Life Lost from
+Hits
+in the past 8 seconds
+Body Armours
+:
+10
+% of Physical Damage prevented
+Recouped
+as Life
+Boots
+: Lose
+5
+% of maximum Life per second while
+Sprinting
+,
+25
+% increased Movement Speed while
+Sprinting
+Citaqualotl's Thesis
+Limited to:
+1
+Ancient Augment
+Requires:
+Level 60
+Body Armours
+: You
+Recoup
+50
+% of Damage taken by your
+Offerings
+as Life
+Gloves
+: One of your
+Persistent
+Minions
+revives when an
+Offering
+expires
+Boots
+:
+Sacrifice
+10
+% of maximum Life to gain that much
+Guard
+when you Dodge Roll
+Jiquani's Thesis
+Limited to:
+1
+Ancient Augment
+Requires:
+Level 60
+Helmets
+:
++1
+to maximum Mana per 3
+Item Armour
+on
+Equipped
+Helmet
+Gloves
+:
+Energy Shield Recharge
+starts after spending a total of
+2000 Mana, no more than once every 2 seconds
+Boots
+: Increases and Reductions to Movement Speed also
+apply to
+Energy Shield Recharge Rate
+Quipolatl's Thesis
+Limited to:
+1
+Ancient Augment
+Requires:
+Level 60
+Helmets
+: A random Skill that requires Glory generates
+50
+% of its maximum Glory when your
+Marks
+Activate
+Gloves
+: Your
+Energy Shield Recharge
+starts when your
+Minions
+are
+Revived
+by the timer
+Body Armours
+:
++75
+% of
+Armour
+also applies to
+Chaos Damage
+while on full
+Energy Shield
+Soul Core /52
+Soul Core
+Soul Core of Vizoma
+Stack Size:
+1 / 10
+Limited to:
+1
+Martial Weapon
+:
++150
+to
+Accuracy
+Rating
+Wand or Staff:
+20
+% increased
+Critical Hit Chance
+for
+Spells
+Soul Core of Tacati
+Stack Size:
+1 / 10
+Martial Weapon
+:
+25
+% increased
+Magnitude
+of
+Poison
+you inflict
+Armour:
++13
+% to
+Chaos Resistance
+Soul Core of Opiloti
+Stack Size:
+1 / 10
+Limited to:
+1
+Martial Weapon
+:
+40
+% increased
+Magnitude
+of
+Bleeding
+you inflict
+Helmets
+:
+25
+% increased
+Pin
+Duration
+Soul Core of Jiquani
+Stack Size:
+1 / 10
+Limited to:
+1
+Martial Weapon
+: Recover
+5
+% of maximum Life on Kill
+Body Armours
+:
+5
+% increased maximum Life
+Soul Core of Zalatl
+Stack Size:
+1 / 10
+Limited to:
+1
+Martial Weapon
+: Recover
+4
+% of maximum Mana on Kill
+Helmets
+:
+5
+% increased maximum Mana
+Soul Core of Citaqualotl
+Stack Size:
+1 / 10
+Martial Weapon
+:
+40
+% increased
+Elemental
+Damage with
+Attacks
+Armour:
++6
+% to all
+Elemental
+Resistances
+Soul Core of Puhuarte
+Stack Size:
+1 / 10
+Limited to:
+1
+Martial Weapon
+:
+40
+% increased
+Ignite
+Magnitude
+Gloves
+:
++2
+% to
+Maximum Fire Resistance
+Soul Core of Tzamoto
+Stack Size:
+1 / 10
+Limited to:
+1
+Martial Weapon
+:
+60
+% increased
+Freeze
+Buildup
+Helmets
+:
++2
+% to
+Maximum Cold Resistance
+Soul Core of Xopec
+Stack Size:
+1 / 10
+Limited to:
+1
+Martial Weapon
+:
+25
+% increased
+Magnitude
+of
+Shock
+you inflict
+Boots
+:
++2
+% to
+Maximum Lightning Resistance
+Soul Core of Azcapa
+Stack Size:
+1 / 10
+Martial Weapon
+:
++15
+to
+Spirit
+Gloves
+:
+10
+% increased Quantity of Gold Dropped by Slain Enemies
+Soul Core of Topotante
+Stack Size:
+1 / 10
+Limited to:
+1
+Martial Weapon
+:
+Attacks
+with this Weapon Penetrate
+25
+% Elemental Resistances
+Boots
+:
+25
+% reduced Effect of
+Non-Damaging Ailments
+on you
+Soul Core of Quipolatl
+Stack Size:
+1 / 10
+Limited to:
+1
+Martial Weapon
+:
+5
+% increased
+Attack
+Speed
+Boots
+:
+15
+% reduced
+Slowing
+Potency of
+Debuffs
+on You
+Soul Core of Ticaba
+Stack Size:
+1 / 10
+Limited to:
+1
+Martial Weapon
+:
++5
+% to
+Critical Damage Bonus
+Body Armours
+:
+Hits
+against you have
+50
+% reduced
+Critical Damage Bonus
+Shields:
+Hits
+against you have
+50
+% reduced
+Critical Damage Bonus
+Soul Core of Atmohua
+Stack Size:
+1 / 10
+Martial Weapon
+:
+Convert
+40
+% of Requirements to
+Strength
+Armour:
+Convert
+40
+% of Requirements to
+Strength
+Soul Core of Cholotl
+Stack Size:
+1 / 10
+Martial Weapon
+:
+Convert
+40
+% of Requirements to
+Dexterity
+Armour:
+Convert
+40
+% of Requirements to
+Dexterity
+Soul Core of Zantipi
+Stack Size:
+1 / 10
+Martial Weapon
+:
+Convert
+40
+% of Requirements to
+Intelligence
+Armour:
+Convert
+40
+% of Requirements to
+Intelligence
+Hayoxi's Soul Core of Heatproofing
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Helmets
+:
++40
+% of
+Armour
+also applies to
+Cold Damage
+Zalatl's Soul Core of Insulation
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Boots
+:
++40
+% of
+Armour
+also applies to
+Lightning Damage
+Topotante's Soul Core of Dampening
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Gloves
+:
++40
+% of
+Armour
+also applies to
+Fire Damage
+Atmohua's Soul Core of Retreat
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Body Armours
+:
+40
+% increased
+Energy Shield
+from Equipped
+Focus
+Foci
+:
+30
+% increased
+Energy Shield
+from Equipped Body Armour
+Quipolatl's Soul Core of Flow
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Helmets
+:
+8
+% increased Skill Effect Duration,
+8
+% increased
+Cooldown Recovery Rate
+Tzamoto's Soul Core of Ferocity
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Helmets
+:
++4
+to Maximum
+Rage
+Uromoti's Soul Core of Attenuation
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Boots
+:
+20
+% increased
+Curse
+Duration,
+20
+% increased
+Poison
+Duration
+Opiloti's Soul Core of Assault
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Martial Weapon
+:
+50
+% chance when you gain a
+Frenzy Charge
+to gain an additional
+Frenzy Charge
+Wand or Staff:
+50
+% chance when you gain a
+Frenzy Charge
+to gain an additional
+Frenzy Charge
+Guatelitzi's Soul Core of Endurance
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Martial Weapon
+:
+50
+% chance when you gain an
+Endurance Charge
+to gain an additional
+Endurance Charge
+Wand or Staff:
+50
+% chance when you gain an
+Endurance Charge
+to gain an additional
+Endurance Charge
+Xopec's Soul Core of Power
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Martial Weapon
+:
+50
+% chance when you gain a
+Power Charge
+to gain an additional
+Power Charge
+Wand or Staff:
+50
+% chance when you gain a
+Power Charge
+to gain an additional
+Power Charge
+Estazunti's Soul Core of Convalescence
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Boots
+:
+15
+% increased speed of
+Recoup
+Effects
+Helmets
+:
+10
+% of Damage taken
+Recouped
+as Life
+Tacati's Soul Core of Affliction
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Helmets
+: Enemies you
+Curse
+have
+-5
+% to Chaos
+Resistance
+Cholotl's Soul Core of War
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Bows
+:
+Projectiles
+have
+20
+% chance to
+Chain
+an additional time from terrain
+Citaqualotl's Soul Core of Foulness
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Martial Weapon
+: Adds
+19
+to
+29
+Chaos
+damage
+Xipocado's Soul Core of Dominion
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Wand or Staff:
+Minions
+deal
+40
+% increased Damage with
+Command
+Skills
+Sceptres
+:
+Minions
+deal
+40
+% increased Damage with
+Command
+Skills
+Jiquani's Soul Core of Automation
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Weapon:
++1
+to Level of all
+Totem
+Skill Gems
+Jiquani's Soul Core of Malediction
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Weapon:
++1
+to Level of all
+Curse
+Skills
+Jiquani's Soul Core of Targeting
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Weapon:
++1
+to Level of all
+Mark
+Skills
+Jiquani's Soul Core of Rallying
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Weapon:
++1
+to Level of all
+Warcry
+Skill Gems
+Jiquani's Soul Core of Radiance
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Weapon:
++1
+to Level of all
+Herald
+Skill Gems
+Jiquani's Soul Core of Severing
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Weapon:
++1
+to Level of all
+Strike
+Skill Gems
+Jiquani's Soul Core of Rippling
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Weapon:
++1
+to Level of all
+Nova
+Skill Gems
+Jiquani's Soul Core of Quaking
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Weapon:
++1
+to Level of all
+Slam
+Skill Gems
+Jiquani's Soul Core of Munitions
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Weapon:
++1
+to Level of all
+Grenade
+Skill Gems
+Jiquani's Soul Core of Snares
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Weapon:
++1
+to Level of all
+Hazard
+Skill Gems
+Jiquani's Soul Core of Abundance
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Weapon:
++1
+to Level of all
+Plant
+Skill Gems
+Jiquani's Soul Core of Squalls
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Weapon:
++1
+to Level of all
+Wind
+Skill Gems
+Jiquani's Soul Core of Thundering
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Weapon:
++1
+to Level of all
+Storm
+Skill Gems
+Atziri's Soul Core of Devotion
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Socket-bound
+Helmets
+:
+Corrupting
+will always result in change,
+1
+% increased
+Spirit
+for each Corrupted Item
+Equipped
+Atziri's Soul Core of Vitality
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Socket-bound
+Body Armours
+:
+1
+% increased Maximum Life for each Corrupted Item
+Equipped
+,
+Corrupting
+will always result in change
+Atziri's Soul Core of Alacrity
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Socket-bound
+Gloves
+:
+1
+% increased
+Skill Speed
+for each Corrupted Item
+Equipped
+,
+Corrupting
+will always result in change
+Atziri's Soul Core of Inoculation
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Socket-bound
+Boots
+:
++2
+% to
+Chaos Resistance
+for each Corrupted Item
+Equipped
+,
+Corrupting
+will always result in change
+Guatelitzi's Thesis
+Limited to:
+1
+Ancient Augment
+Requires:
+Level 60
+Helmets
+: Gain
+Armour
+equal to
+35
+% of Life Lost from
+Hits
+in the past 8 seconds
+Body Armours
+:
+10
+% of Physical Damage prevented
+Recouped
+as Life
+Boots
+: Lose
+5
+% of maximum Life per second while
+Sprinting
+,
+25
+% increased Movement Speed while
+Sprinting
+Citaqualotl's Thesis
+Limited to:
+1
+Ancient Augment
+Requires:
+Level 60
+Body Armours
+: You
+Recoup
+50
+% of Damage taken by your
+Offerings
+as Life
+Gloves
+: One of your
+Persistent
+Minions
+revives when an
+Offering
+expires
+Boots
+:
+Sacrifice
+10
+% of maximum Life to gain that much
+Guard
+when you Dodge Roll
+Jiquani's Thesis
+Limited to:
+1
+Ancient Augment
+Requires:
+Level 60
+Helmets
+:
++1
+to maximum Mana per 3
+Item Armour
+on
+Equipped
+Helmet
+Gloves
+:
+Energy Shield Recharge
+starts after spending a total of
+2000 Mana, no more than once every 2 seconds
+Boots
+: Increases and Reductions to Movement Speed also
+apply to
+Energy Shield Recharge Rate
+Quipolatl's Thesis
+Limited to:
+1
+Ancient Augment
+Requires:
+Level 60
+Helmets
+: A random Skill that requires Glory generates
+50
+% of its maximum Glory when your
+Marks
+Activate
+Gloves
+: Your
+Energy Shield Recharge
+starts when your
+Minions
+are
+Revived
+by the timer
+Body Armours
+:
++75
+% of
+Armour
+also applies to
+Chaos Damage
+while on full
+Energy Shield
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright &copy; 2014-2026 PoE2DB.
+topbanner970("bottom_banner");
+$(document).ready(function()
+{
+if (window.location.hostname != "poedb.tw" && window.location.hostname != "poe2db.tw") {
+window.location.href="https://poedb.tw/";
+}
+});

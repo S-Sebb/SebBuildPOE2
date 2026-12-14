@@ -1,0 +1,595 @@
+Alchemist's Boon - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Alchemist's Boon SkillGemAlchemistsBoon
+Supported By /32
+SkillGemAlchemistsBoon
+">
+Alchemist's Boon
+Buff
+Persistent
+,
+Aura
+Tier:
+4
+Level:
+(4
+—
+20)
+Reservation:
+30 Spirit
+Requires:
+Level (10
+—
+90)
+,
+(21
+—
+157) Dex
+While active, grants you
+Flask
+charges passively and causes Life and Mana recovery from your
+Flasks
+to also apply to
+Allies
+in your
+Presence
+.
+(18
+—
+34)
+% of recovery from your
+Flasks
+is also
+granted to
+Allies
+in your
+Presence
+Grants you
+(0.4
+—
+0.67)
+Flask
+charges per second
+base deal no damage [1]
+Additional Effects From Quality:
+Grants you
+(0
+—
+0.1)
+Flask
+charges per second
+Grants
+(0
+—
+12)
+% increased
+Attack
+speed during any Life
+Flask
+Effect
+Grants
+(0
+—
+12)
+% increased cast speed during any Mana
+Flask
+Effect
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Recommended Support Gems /4
+Tier
+Gems
+1
+Precision I
+,
+Clarity I
+2
+Herbalism I
+,
+Direstrike I
+3
+Cannibalism I
+,
+Warm Blooded
+4
+Clarity II
+,
+Herbalism II
+From /2
+Lament Amulet
+·
+Uncut Spirit Gem (Level 4)
+Level Effect /37
+Level
+Requires Level
+Dex
+Grants you
+0.35
+Flask
+charges per second
+15
+% of recovery from your
+Flasks
+is also
+granted to
+Allies
+in your
+Presence
+4
+10
+21
+0.4
+18
+5
+14
+28
+0.42
+19
+6
+18
+35
+0.43
+20
+7
+22
+41
+0.45
+21
+8
+26
+48
+0.47
+22
+9
+31
+57
+0.48
+23
+10
+36
+65
+0.5
+24
+11
+41
+74
+0.52
+25
+12
+46
+82
+0.53
+26
+13
+52
+92
+0.55
+27
+14
+58
+103
+0.57
+28
+15
+64
+113
+0.58
+29
+16
+66
+116
+0.6
+30
+17
+72
+126
+0.62
+31
+18
+78
+137
+0.63
+32
+19
+84
+147
+0.65
+33
+20
+90
+157
+0.67
+34
+21
+0.68
+35
+22
+0.7
+36
+23
+0.72
+37
+24
+0.73
+38
+25
+0.75
+39
+26
+0.77
+40
+27
+0.78
+41
+28
+0.8
+42
+29
+0.82
+43
+30
+0.83
+44
+31
+0.85
+45
+32
+0.87
+46
+33
+0.88
+47
+34
+0.9
+48
+35
+0.92
+49
+36
+0.93
+50
+37
+0.95
+51
+38
+0.97
+52
+39
+0.98
+53
+40
+1
+54
+Acronym
+Presence
+,
+Mana
+,
+Life
+Id
+AlchemistsBoon
+BaseType
+Alchemist's Boon
+Class
+Skill Gems
+TargetTypes
+Any
+Type
+OngoingSkill, HasReservation, Buff, Persistent, Aura, AttackInPlace
+ItemType
+Metadata/Items/Gem/SkillGemAlchemistsBoon
+ActiveSkillsCode
+alchemists_boon
+Version history /1
+Version
+Changes
+1.0.0
+-
+Alchemist's Boon
+: Is now a Tier 4 Persistent Buff Gem (previously Tier 14). It now Grants 0.40-0.67 Flask Charges Gained Per Second at levels 4-20 (previously 0.22–0.23). Quality now provides +0.10 Flask Charges Gained per second at 20% (previously +0.03).
+- Fixed a bug where the attack speed during life flask effect granted by Alchemist's Boon to a Gemling Legionnaire with Advanced Thaumaturgy would not function with flasks whose effects were not removed upon reaching full life.
+Supported By /32
+Vitality I
+Tier: 1
+Supports
+Persistent
+Buff
+Skills, causing you to gain Life Regeneration while the Skill is active.
+Vitality II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain Life Regeneration while the Skill is active.
+Herbalism I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Life recovery from
+Flasks
+while the Skill is active.
+Herbalism II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Life recovery from
+Flasks
+while the Skill is active.
+Cannibalism I
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing you to recover Life on kill while the Skill is active.
+Cannibalism II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to recover Life on kill while the Skill is active.
+Thornskin I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Thorns
+damage while the Supported Skill is active.
+Thornskin II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Thorns
+damage while the Supported Skill is active.
+Direstrike I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Attack
+damage while on
+Low Life
+while the Supported Skill is active.
+Direstrike II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Attack
+damage while on
+Low Life
+while the Supported Skill is active.
+Cool Headed
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing
+Ignite
+applied to you to last for a shorter duration while the Supported Skill is active.
+Uhtred's Exodus
+Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen
+Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury
+Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Precision I
+Tier: 1
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased
+Accuracy
+while the Skill is active.
+Precision II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased
+Accuracy
+while the Skill is active.
+Warm Blooded
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing
+Freeze
+applied to you to last for a shorter duration while the Supported Skill is active.
+Clarity I
+Tier: 1
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Clarity II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Mysticism I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to deal more
+Spell
+damage while on full
+Energy Shield
+while the Supported Skill is active.
+Mysticism II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to deal more
+Spell
+damage while on full
+Energy Shield
+while the Supported Skill is active.
+Upwelling I
+Supports
+Persistent
+Buff
+Skills, causing your
+Minions
+to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Upwelling II
+Supports
+Persistent
+Buff
+Skills, causing your
+Minions
+to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Strong Hearted
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing
+Shock
+applied to you to last for a shorter duration while the Supported Skill is active.
+Atziri's Communion
+Supports
+Persistent
+Skills, making them
+Reserve
+Life instead of
+Spirit
+. Cannot Support Skills which create
+Minions
+.
+Atmospheric Mana
+Tier: 5 (Item Level 55)
+Supports
+Persistent
+Buff
+Skills, causing reaching
+Low Mana
+to cause insufficient Mana to not prevent your
+Spell
+casts or
+Triggers
+for a short duration.
+Puppet Master I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, granting you a chance to gain a
+Puppet Master
+stack when one of your
+Minions
+is
+Revived
+while the Supported Skill is active.
+Puppet Master II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, granting you a chance to gain a
+Puppet Master
+stack when one of your
+Minions
+is
+Revived
+while the Supported Skill is active.
+Her Declaration
+Supports
+Persistent
+Buff
+Skills, causing targets that enter your
+Presence
+to become
+Intimidated
+while the Skill is active.
+Seraph's Heart
+Supports
+Persistent
+Buff
+Skills, providing a chance for targets to calculate their
+Hits
+as though your
+Resistances
+were 90% while the Skill is active.
+Arbiter's Reach
+Supports
+Persistent
+Buff
+Skills, causing you periodically grant
+Guard
+to allies in your
+Presence
+while the Skill is active.
+Healing Runes
+Supports
+Persistent
+Buff
+Skills, causing you to lose
+Runic Ward
+and heal nearby allies based on the
+Ward
+lost. Healing done is split between allies who are not on full Life.
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

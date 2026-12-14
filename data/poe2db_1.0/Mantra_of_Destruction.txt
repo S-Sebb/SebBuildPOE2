@@ -1,0 +1,534 @@
+Mantra of Destruction - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Mantra of Destruction SkillGemMantraOfDestruction
+Supported By /31
+Microtransactions /2
+mantra_of_destruction buff
+SkillGemMantraOfDestruction
+">
+Mantra of Destruction
+Spell
+Buff
+,
+Chaos
+,
+Conditional
+Tier:
+9
+Level:
+(9
+—
+20)
+Cost:
+0 Mana
+Cast Time:
+0.60 sec
+Requires:
+Level (31
+—
+90)
+,
+(32
+—
+86) Dex
+,
+(32
+—
+86) Int
+Requires:
+Quarterstaves
+Build
+Combo
+by successfully
+Striking
+Enemies with other skills. After reaching maximum
+Combo
+, use this skill to
+Empower
+your next
+Quarterstaff
+Attack
+, causing it to deal additional
+Chaos
+damage. Each kill with the
+Empowered
+Attack
+grants
+Purple Flames of Chayula
+for a duration.
+Requires
+8
+Combo
+to use
+Empowered
+Attack
+gains
+(58
+—
+69)
+% of Damage as
+Chaos
+Purple Flames of Chayula
+Duration is
+20
+seconds
+base deal no damage [1]
+base osm duration [8000]
+can perform skill while moving [1]
+combo only stacks from hits with weapon restriction [1]
+mantra of destruction purple flame all damage % gained as chaos [7]
+movement speed +% final while performing action [-70]
+movement speed acceleration +% per second while performing action [160]
+movement speed while performing action locked duration % [50]
+skill empowers next x melee attacks [1]
+Additional Effects From Quality:
+Requires
+(0
+—
+1)
+fewer
+Combo
+to use
+Purple Flames of Chayula
+Duration is +
+(0
+—
+5)
+seconds
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Open Video
+Recommended Support Gems /2
+Tier
+Gems
+2
+Lifetap
+,
+Delayed Gratification
+5
+Chaos Mastery
+From /1
+Uncut Skill Gem (Level 9)
+Level Effect /32
+Level
+Requires Level
+Int
+Dex
+Empowered
+Attack
+gains
+50
+% of Damage as
+Chaos
+9
+31
+32
+32
+58
+10
+36
+37
+37
+59
+11
+41
+41
+41
+60
+12
+46
+46
+46
+61
+13
+52
+51
+51
+62
+14
+58
+57
+57
+63
+15
+64
+62
+62
+64
+16
+66
+64
+64
+65
+17
+72
+70
+70
+66
+18
+78
+75
+75
+67
+19
+84
+80
+80
+68
+20
+90
+86
+86
+69
+21
+70
+22
+71
+23
+72
+24
+73
+25
+74
+26
+75
+27
+76
+28
+77
+29
+78
+30
+79
+31
+80
+32
+81
+33
+82
+34
+83
+35
+84
+36
+85
+37
+86
+38
+87
+39
+88
+40
+89
+Acronym
+Chaos damage
+,
+Duration
+,
+Combo
+,
+Buff
+,
+Empower
+Id
+MantraOfDestruction
+BaseType
+Mantra of Destruction
+Class
+Skill Gems
+TargetTypes
+Any
+Type
+Spell, ComboStacking, Buff, UsableWhileMoving, EmpowersOtherSkill, Chaos, HasUsageCondition
+BuffIcon
+ItemType
+Metadata/Items/Gem/SkillGemMantraOfDestruction
+ActiveSkillsCode
+mantra_of_destruction
+Version history /3
+Version
+Changes
+1.0.0
+-
+Mantra of Destruction
+: Is now considered a Spell.
+- Fixed a bug where attacks empowered by Mantra of Destruction could not grant combo to other skills.
+0.3.0
+- NEW: Mantra of Destruction: Quality now provides Requires 0-1 fewer Combo to use (previously 0-2).
+- Mantra of Destruction: Quality now provides Requires 0-1 fewer Combo to use (previously 0-2).
+0.2.0
+- Mantra of Destruction's Purple Flames of Chayula now has a duration of 8 seconds (previously 6).
+Supported By /31
+Efficiency I
+Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve
+Spirit
+.
+Efficiency II
+Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve
+Spirit
+.
+Lifetap
+Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve
+Spirit
+.
+Atalui's Bloodletting
+Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also
+Gain
+a portion of their Life cost as extra
+Physical
+damage. Cannot Support Skills which reserve
+Spirit
+.
+Tireless
+Tier: 1
+Supports Skills that can
+Empower
+a specific number of other Skills.
+Attacks
+Empowered
+by Supported Skills have a chance not to lower the
+Empowerment
+count of Supported Skills when they are used.
+Uhtred's Exodus
+Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen
+Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury
+Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Infernal Empowerment
+Tier: 1
+Supports Skills that can
+Empower
+Skills other than themselves.
+Melee
+Attacks
+Empowered
+by Supported Skills will cause targets to Combust when
+Killed
+.
+Mobility
+Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, allowing you to move faster while using them.
+Murderous Intent
+Supports Skills that can
+Empower
+Skills other than themselves, causing Skills they
+Empower
+to
+Cull
+targets.
+Ailith's Chimes
+Supports Skills which can expend
+Combo
+. On expending
+Combo
+with Supported Skills, you gain a
+Power Charge
+Slow Potency
+Tier: 1
+Supports any Skill, causing
+Slows
+it inflicts to be more powerful.
+Delayed Gratification
+Tier: 2 (Item Level 16)
+Supports Skills with a
+Usage Condition
+. Supported Skills can be used an additional time after their
+Condition
+has been met, but meeting that
+Condition
+is harder.
+Deliberation
+Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, causing you to move slower while using them, but granting more damage in exchange.
+Charge Inhibitor
+Tier: 2 (Item Level 16)
+Supports any Skill you use or
+Trigger
+yourself, causing it to deal more Damage if you have a
+Charge
+but prevents it from consuming
+Charges
+. Cannot Support Skills which require
+Charges
+to be used.
+Dreamer's Knell
+[DNT-UNUSED] Ezomyte Four
+Rapid Casting I
+Tier: 1
+Supports
+Spells
+, causing them to cast faster.
+Rapid Casting II
+Tier: 4 (Item Level 45)
+Supports
+Spells
+, causing them to cast faster.
+Shifting Rapid Casting
+Tier: 5 (Item Level 55)
+Supports
+Spells
+, causing them to cast faster for each different
+Spell
+you've cast in the last eight seconds.
+Arcane Surge
+Tier: 1
+Supports
+Spells
+you cast yourself, tracking the mana you spend to cast them. Spending enough mana grants a burst of Mana Regeneration and Cast Speed.
+Chaos Mastery
+Tier: 5 (Item Level 55)
+Supports
+Chaos
+Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Potent Exposure
+Tier: 2 (Item Level 16)
+Supports Skills which can inflict
+Exposure
+on targets, increasing the effect of that
+Exposure
+.
+Considered Casting
+Tier: 2 (Item Level 16)
+Supports
+Spell
+Skills that
+Hit
+and you cast yourself, boosting damage at the cost of Cast Speed.
+Derange
+Tier: 4 (Item Level 45)
+Supports Skills which you use yourself which can deal damage. Supported Skills gain an
+Energy Shield
+cost equal to their Mana cost, while also dealing more non-
+Ailment
+damage over time.
+Profanity
+Tier: 1
+Supports Skills you use yourself. Supported Skills consume a
+Corpse
+on use, dealing more
+Chaos
+damage if they do.
+Pervasive Profanity
+Tier: 5 (Item Level 55)
+Supports Skills you use yourself. Supported Skills consume a
+Corpse
+on use, dealing more
+Chaos
+damage if they do.
+Atziri's Call
+[DNT-UNUSED] Supports
+Spells
+you use yourself which
+Hit
+targets. On
+Critical Hit
+with Supported
+Spells
+,
+Trigger
+Atziri's Storm at the location of the nearest target.
+Reprieve
+Tier: 3 (Item Level 33)
+Supports Skills you use yourself, causing nearby targets to be briefly
+Slowed
+on Skill use.
+Trickster's Shard
+Supports non-instant
+Spells
+you cast yourself. Supported
+Spells
+will
+Trigger
+Fragment Self, creating a Fractured Mimic which will cast that
+Spell
+if you get enough of them.
+Olroth's Conviction
+Supports Skills that can
+Empower
+a specific number of other Skills, causing them to apply to more Skill uses.
+Microtransactions /2
+Breachlord Mantra of Destruction Effect
+Mantra of Destruction Skin
+Cost:
+60
+Your Mantra of Destruction becomes a Breachlord Effect
+Aurora Mantra of Destruction Effect
+Mantra of Destruction Skin
+,
+Aurora
+Cost:
+75
+Your Mantra of Destruction becomes an Aurora Effect.
+Mantra of Destruction
+Your next
+Quarterstaff
+Attack
+deals extra
+Chaos
+damage and grants
+Purple Flames of Chayula
+on kill.
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+2
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

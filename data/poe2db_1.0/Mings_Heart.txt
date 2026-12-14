@@ -1,0 +1,489 @@
+Ming's Heart Amethyst Ring - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+Unique
+">
+Ming's Heart
+Ming's Heart
+Amethyst Ring
+Rings
+Quality
+:
++20%
+Requires:
+Level 20
++(7
+—
+13)
+% to
+Chaos Resistance
+Gain
+(30
+—
+40)
+% of Damage as Extra
+Chaos
+Damage
+20
+% reduced maximum Life
+30
+% reduced Global
+Armour
+,
+Evasion
+and
+Energy Shield
+Ming slew Tranquillity
+Took Chaos for his wife
+And on Her immortal finger
+He placed his Heart
+Loreweave Modifiers /2
+Unique
+Modifiers
+Ming's Heart
+Gain
+(10
+—
+15)
+% of Damage as Extra
+Chaos
+Damage
+Ming's Heart
+Gain
+(0
+—
+25)
+% of Damage as Extra
+Chaos
+Damage
+Vaal Orb Corrupted Enchantment /12
+1
+1
+1
+Mana
++(20
+—
+25)
+to maximum Mana
+Item Level
+Global
+Weight
+1
++(20
+—
+25)
+to maximum Mana
+Mana
+1
+Close
+1
+1
+1
+Chaos
+Resistance
++(13
+—
+19)
+% to
+Chaos Resistance
+Item Level
+Global
+Weight
+1
++(13
+—
+19)
+% to
+Chaos Resistance
+Chaos
+Resistance
+1
+Close
+1
+1
+1
+Life
+(15
+—
+25)
+% increased Life Regeneration rate
+Item Level
+Global
+Weight
+1
+(15
+—
+25)
+% increased Life Regeneration rate
+Life
+1
+Close
+1
+1
+1
+Mana
+(20
+—
+30)
+% increased Mana Regeneration Rate
+Item Level
+Global
+Weight
+1
+(20
+—
+30)
+% increased Mana Regeneration Rate
+Mana
+1
+Close
+1
+1
+1
+Elemental
+Fire
+Cold
+Lightning
+Resistance
++(5
+—
+10)
+% to all
+Elemental
+Resistances
+Item Level
+Global
+Weight
+1
++(5
+—
+10)
+% to all
+Elemental
+Resistances
+Elemental
+Fire
+Cold
+Lightning
+Resistance
+1
+Close
+1
+1
+1
+(10
+—
+15)
+% increased
+Rarity of Items
+found
+Item Level
+Global
+Weight
+1
+(10
+—
+15)
+% increased
+Rarity of Items
+found
+1
+Close
+1
+1
+1
+Damage
+(20
+—
+30)
+% increased Damage
+Item Level
+Global
+Weight
+1
+(20
+—
+30)
+% increased Damage
+Damage
+1
+Close
+1
+1
+1
+Speed
+(4
+—
+6)
+% increased
+Skill Speed
+Item Level
+Global
+Weight
+1
+(4
+—
+6)
+% increased
+Skill Speed
+Speed
+1
+Close
+1
+1
+1
+Damage
+Critical
+(15
+—
+20)
+% increased
+Critical Damage Bonus
+Item Level
+Global
+Weight
+1
+(15
+—
+20)
+% increased
+Critical Damage Bonus
+Damage
+Critical
+1
+Close
+1
+1
+1
+Attribute
++(10
+—
+15)
+to
+Strength
+Item Level
+Global
+Weight
+1
++(10
+—
+15)
+to
+Strength
+Attribute
+1
+Close
+1
+1
+1
+Attribute
++(10
+—
+15)
+to
+Dexterity
+Item Level
+Global
+Weight
+1
++(10
+—
+15)
+to
+Dexterity
+Attribute
+1
+Close
+1
+1
+1
+Attribute
++(10
+—
+15)
+to
+Intelligence
+Item Level
+Global
+Weight
+1
++(10
+—
+15)
+to
+Intelligence
+Attribute
+1
+Close
+12
+1
+Total
+Version history /1
+Version
+Changes
+0.2.0
+- Fixed a bug where the Gain Damage as Extra Chaos Damage modifier on the Ming's Heart Unique Ring was not affected by Chayula's Catalysts.
+The Market
+The Market
+Acronym
+Armour
+,
+Evasion
+,
+Gain
+,
+Life
+,
+Energy
+Icon
+Art/2DItems/Rings/Uniques/MingsHeart
+Release Version
+Version 0.1.0
+BaseType
+Amethyst Ring
++(7
+—
+13)
+% to
+Chaos Resistance
+Family
+ChaosResistance
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Req. level
+25 (Effective: 20)
+Stats
+base chaos damage resistance %
+7
+—
+13
+Global
+Craft Tags
+chaos_resistance
+Chaos
+Resistance
+Catalysts
+Chayula's Catalyst
+Refined Chayula's Catalyst
+20
+% reduced maximum Life
+Family
+MaximumLifeIncreasePercent
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+maximum life +%
+-20
+—
+-20
+Global
+Craft Tags
+resource
+Life
+Catalysts
+Flesh Catalyst
+Refined Flesh Catalyst
+30
+% reduced Global
+Armour
+,
+Evasion
+and
+Energy Shield
+Family
+AllDefences
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+global armour evasion energy shield +%
+-30
+—
+-30
+Global
+Craft Tags
+defences
+Catalysts
+Carapace Catalyst
+Refined Carapace Catalyst
+Gain
+(30
+—
+40)
+% of Damage as Extra
+Chaos
+Damage
+Family
+PhysicalDamageAddedAsChaos
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+non skill base all damage % to gain as chaos
+30
+—
+40
+Global
+Craft Tags
+Chaos
+Catalysts
+Chayula's Catalyst
+Refined Chayula's Catalyst
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

@@ -1,0 +1,1241 @@
+Shock and Awe - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Shock and Awe SkillGemShockAndAwe
+Supported By /263
+fulgurating_strikes buff
+SkillGemShockAndAwe ">
+Shock and Awe
+Spell
+Attack , Buff , Sword , Projectile , Lightning , Duration , Conditional
+Tier: 13
+Level: (13 — 20)
+Cost: (43 — 65) Mana
+Cast Time: 0.75 sec
+Requires: Level (52 — 90) , (51 — 86) Str , (51 — 86) Dex
+Requires: One Hand Swords , Two Hand Swords
+Build Glory by applying Shock . When at maximum Glory , Buff your weapons with Lightning for a duration, Triggering Charged Bolts on Melee Hit and gaining added Lightning damage with Attacks .
+Shock and Awe
+Requires 50 Glory to use
+This Skill generates 5 Glory when you Shock a target
+Buff grants (1 — 2) to (28 — 47) added Attack Lightning damage
+Buff duration is 10 seconds
+active skill maintains readied stance state [1]
+base deal no damage [1]
+can perform skill while moving [1]
+movement speed +% final while performing action [-50]
+movement speed acceleration +% per second while performing action [160]
+movement speed while performing action locked duration % [50]
+Additional Effects From Quality:
+Buff duration +(0 — 3) seconds
+This Skill generates (0 — 0.1) Glory when you Shock a target
+Charged Bolts
+Cooldown Time: 0.10 s (3 Times)
+Cast Time: 1.00 sec
+Attack Damage: (66 — 94)% of base
+Projectile Speed: 42.5 metres per Second
+Converts 100 % of Physical damage to Lightning damage
+Fires +1 Projectiles
+Cannot Shock
+Chains 3 times
+attack is not melee override [1]
+base is projectile [1]
+charged bolts projectile triggered by empowered skill on hit [1]
+check for targets between initiator and projectile source [1]
+is source of chaining lightning damage [1]
+projectile uses contact direction [1]
+projectile uses contact position [1]
+triggerable in any set [1]
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Recommended Support Gems /6
+Tier
+Gems
+1
+Prolonged Duration I , Elemental Armament I , Glorious Carnage
+2
+Elemental Armament II , Living Lightning I , Elemental Penetration
+3
+Heavy Projectiles II , Elemental Focus , Prolonged Duration II
+4
+Phasing , Second Wind II , Living Lightning II
+5
+Second Wind III , Culling Strike II , Elemental Confluence
+14
+Elemental Conflux
+From /1
+Uncut Skill Gem (Level 13)
+Level Effect /28
+Level
+Requires Level
+Str
+Dex
+Mana
+ChargedArcBoltsPlayer
+1 to 7 Added Lightning damage
+13
+52
+51
+51
+43
+66%
+1, 28
+14
+58
+57
+57
+46
+70%
+2, 31
+15
+64
+62
+62
+49
+73%
+2, 33
+16
+66
+64
+64
+52
+77%
+2, 36
+17
+72
+70
+70
+55
+81%
+2, 38
+18
+78
+75
+75
+58
+85%
+2, 41
+19
+84
+80
+80
+61
+89%
+2, 44
+20
+90
+86
+86
+65
+94%
+2, 47
+21
+68
+98%
+3, 50
+22
+72
+103%
+3, 53
+23
+76
+108%
+3, 56
+24
+80
+114%
+3, 59
+25
+84
+119%
+3, 63
+26
+88
+125%
+3, 66
+27
+92
+132%
+4, 70
+28
+96
+138%
+4, 73
+29
+101
+145%
+4, 77
+30
+105
+152%
+4, 81
+31
+110
+160%
+4, 85
+32
+115
+168%
+5, 89
+33
+120
+176%
+5, 93
+34
+125
+185%
+5, 97
+35
+131
+195%
+5, 101
+36
+136
+204%
+6, 106
+37
+142
+214%
+6, 110
+38
+147
+225%
+6, 115
+39
+153
+236%
+6, 119
+40
+159
+248%
+7, 124
+Id
+ShockAndAwe
+BaseType
+Shock and Awe
+Class
+Skill Gems
+TargetTypes
+Ground
+Type
+Spell, Duration, Buff, HasUsageCondition, Lightning, CanGainGlory
+BuffIcon
+ItemType
+Metadata/Items/Gems/SkillGemShockAndAwe
+ActiveSkillsCode
+shock_and_awe
+Version history /1
+Version
+Changes
+1.0.0
+- New Skill: Shock and Awe .
+Supported By /263
+Fire Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Fire damage but deal less Cold and Lightning damage.
+Shock and Awe
+Charged Bolts
+Efficiency I Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Efficiency II Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Knockback Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Knock Back targets.
+Shock and Awe
+Charged Bolts
+Life Leech I Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Shock and Awe
+Charged Bolts
+Life Leech II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Shock and Awe
+Charged Bolts
+Life Leech III Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing their Physical damage to Leech Life and preventing Leech gained this way from being removed at full Life.
+Shock and Awe
+Charged Bolts
+Fire Penetration II Supports any Skill that Hits , making those Hits ignore the target's Fire resistance.
+Shock and Awe
+Charged Bolts
+Bleed I Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Shock and Awe
+Charged Bolts
+Bleed II Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Shock and Awe
+Charged Bolts
+Bleed III Supports any Skill that Hits , causing it to inflict Bleeding .
+Shock and Awe
+Charged Bolts
+Bleed IV Supports any Skill that Hits , causing it to deal more Melee Physical damage to Bleeding targets, but be unable to inflict Bleeding itself. Supported Skills also inflict Incision on Hit .
+Shock and Awe
+Charged Bolts
+Immolate Tier: 3 (Item Level 33)
+Supports Attacks , granting them extra Fire Damage against Ignited enemies but making them unable to Ignite enemies themselves.
+Shock and Awe
+Charged Bolts
+Brutality I Tier: 1
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Shock and Awe
+Charged Bolts
+Brutality II Tier: 2 (Item Level 16)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Shock and Awe
+Charged Bolts
+Pure Brutality Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Shock and Awe
+Charged Bolts
+Lifetap Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit .
+Atalui's Bloodletting Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit .
+Execute I Tier: 1
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Shock and Awe
+Charged Bolts
+Execute II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Shock and Awe
+Charged Bolts
+Execute III Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life , as well as dealing more damage while you are on Low Life .
+Shock and Awe
+Charged Bolts
+Compressed Duration I Tier: 1
+Supports any Skill with a duration, making that duration shorter.
+Shock and Awe
+Charged Bolts
+Compressed Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration shorter.
+Shock and Awe
+Charged Bolts
+Prolonged Duration I Tier: 1
+Supports any Skill with a duration, making that duration longer.
+Shock and Awe
+Charged Bolts
+Prolonged Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration longer.
+Shock and Awe
+Charged Bolts
+Ignite I Tier: 1
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Shock and Awe
+Charged Bolts
+Ignite II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Shock and Awe
+Charged Bolts
+Ignite III Tier: 5 (Item Level 55)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Shock and Awe
+Charged Bolts
+Searing Flame I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Shock and Awe
+Charged Bolts
+Searing Flame II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Shock and Awe
+Charged Bolts
+Searing Flame III Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Shock and Awe
+Charged Bolts
+Eternal Flame I Tier: 1
+Supports any Skill that Hits , causing its Ignites to last longer.
+Shock and Awe
+Charged Bolts
+Eternal Flame II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing its Ignites to last longer.
+Shock and Awe
+Charged Bolts
+Inferno Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to refresh Ignites on Critical Hit .
+Shock and Awe
+Charged Bolts
+Exploit Weakness Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal more damage against targets with Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Shock and Awe
+Charged Bolts
+Combustion Tier: 3 (Item Level 33)
+Supports Attacks Skills. Killing an enemy Ignited by Supported Skills imbues your Attacks with Fire damage for a short time.
+Shock and Awe
+Charged Bolts
+Stun I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Shock and Awe
+Charged Bolts
+Stun II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Shock and Awe
+Charged Bolts
+Relentless Stun Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to build up Stun significantly more quickly, at the cost of damage.
+Shock and Awe
+Charged Bolts
+Break Endurance Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing the Skill to have a chance based on the target's Power to grant an Endurance Charge when Fully Breaking target Armour .
+Shock and Awe
+Charged Bolts
+Armour Demolisher I Tier: 1
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Shock and Awe
+Charged Bolts
+Armour Demolisher II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Shock and Awe
+Charged Bolts
+Rageforged I Tier: 4 (Item Level 45)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage. If you don't have enough Rage to spend, the damage bonus will not apply.
+Shock and Awe
+Charged Bolts
+Rageforged II Tier: 5 (Item Level 55)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage, with a chance to skip spending Rage while still benefitting as though it had. If you don't have enough Rage to spend, the damage bonus will not apply.
+Shock and Awe
+Charged Bolts
+Armour Explosion Tier: 1
+Supports Attacks and Warcries that Hit , causing them to Trigger a Fiery Explosion when they Fully Break an enemy's Armour .
+Shock and Awe
+Charged Bolts
+Armour Implosion Tier: 3 (Item Level 33)
+Supports Attacks and Warcries that Hit , causing them to Trigger an Implosion when they Hit an enemy with Fully Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Shock and Awe
+Charged Bolts
+Fire Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Ignite
+Shock and Awe
+Charged Bolts
+Deep Cuts I Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Shock and Awe
+Charged Bolts
+Deep Cuts II Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Shock and Awe
+Charged Bolts
+Compound Fracture Tier: 3 (Item Level 33)
+Supports Skills that Hit . Supported Skills Aggravate Bleeding on Hitting Heavily Stunned targets.
+Shock and Awe
+Charged Bolts
+Armour Break II Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Shock and Awe
+Charged Bolts
+Armour Break III Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Shock and Awe
+Charged Bolts
+Elemental Armament I Tier: 1
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Shock and Awe
+Charged Bolts
+Elemental Armament II Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Shock and Awe
+Charged Bolts
+Elemental Confluence Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more Elemental damage and to deal more damage for each Elemental Ailment on targets they Hit . Supported Skills cannot themselves inflict Elemental Ailments .
+Shock and Awe
+Charged Bolts
+Heft Tier: 5 (Item Level 55)
+Supports Skills which deal damage, increasing the maximum Physical damage of their Hits .
+Shock and Awe
+Charged Bolts
+Innocence's Ambition Supports Projectiles Skills. Initial Projectiles created by Supported Skills will always Pierce Ignited targets, but Supported Skills cannot inflict Ignite themselves.
+Shock and Awe
+Charged Bolts
+Rusted Spikes Supports Skills which deal damage with Hits . When Supported Skills Pin a target, they also Aggravate Bleeding on that target.
+Shock and Awe
+Charged Bolts
+Concoct I Tier: 2 (Item Level 16)
+Supports Skills you use yourself which Hit . Supported Skills consume a percentage of your maximum Life Flask charges, inflicting more powerful Bleeding based on Life Flask charges consumed.
+Shock and Awe
+Charged Bolts
+Concoct II Tier: 4 (Item Level 45)
+Supports Skills you use yourself which Hit . Supported Skills consume a percentage of your maximum Life Flask charges, inflicting more powerful Bleeding based on Life Flask charges consumed.
+Shock and Awe
+Charged Bolts
+Defy I Tier: 2 (Item Level 16)
+Supports Attacks you use yourself that Hit . Hit damage from Supported Skills is Lucky if you are Surrounded .
+Shock and Awe
+Charged Bolts
+Defy II Tier: 5 (Item Level 55)
+Supports Attacks you use yourself that Hit . Hit damage from Supported Skills is Lucky if you are Surrounded .
+Shock and Awe
+Charged Bolts
+Haemocrystals Tier: 2 (Item Level 16)
+Supports Attacks you use yourself that Hit . Supported Skills cannot inflict Bleeding and Trigger Haemocrystals on Hitting a Bleeding target, to launch explosive blood-filled Fragments .
+Shock and Awe
+Charged Bolts
+Dauntless Supports any Skill that Hits . Supported Skills cannot be used unless you have been stationary for a certain duration, but deal increasingly more damage the longer you are stationary. Cannot Support Skills which have a Cooldown or an existing Usage Condition .
+Shock and Awe
+Charged Bolts
+Incision Supports Attacks that Hit . Supported Skills inflict Incision on Hit , which causes targets to be increasingly more likely to be inflicted with Bleeding . All Incision is removed from a target on inflicting it with Bleeding .
+Shock and Awe
+Charged Bolts
+Stoicism I Tier: 3 (Item Level 33)
+Supports Attacks you use yourself that Hit . Supported Skills steadily gain more damage, up to a cap. This damage bonus is reset if you Dodge Roll or use a Travel Skill.
+Shock and Awe
+Charged Bolts
+Stoicism II Tier: 5 (Item Level 55)
+Supports Attacks you use yourself that Hit . Supported Skills steadily gain more damage, up to a cap. This damage bonus is reset if you Dodge Roll or use a Travel Skill.
+Shock and Awe
+Charged Bolts
+Enduring Impact I Tier: 1
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Shock and Awe
+Charged Bolts
+Enduring Impact II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Shock and Awe
+Charged Bolts
+Xoph's Pyre Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Ignite .
+Shock and Awe
+Charged Bolts
+Uul-Netol's Embrace Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Break Armour .
+Shock and Awe
+Charged Bolts
+Uhtred's Exodus Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Amanamu's Tithe Supports any Skill that Hits , granting an Abyssal Monster Modifier when it Culls a target.
+Shock and Awe
+Charged Bolts
+Zerphi's Infamy Supports Attacks and Warcries you use yourself. Supported Skills gain a Glory requirement, and build Glory when you spend Life on Skills. Supported Skills deal more damage and have significantly
+increased area of effect.
+Shock and Awe
+Charged Bolts
+Overpowering Fury Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Heavily Stunning a target with Supported Skills infuses your damage with Physical damage for a short time.
+Shock and Awe
+Charged Bolts
+Open Wound Tier: 1
+Supports Attacks that Hit , causing targets to take increased Physical damage from all sources while inflicted with Bleeding from those skills.
+Shock and Awe
+Charged Bolts
+Open Wound II Tier: 5 (Item Level 55)
+Supports Attacks that Hit , increasing the duration of Bleeding they inflict and making targets take increased Physical damage from all sources for as long as that Bleeding lasts.
+Shock and Awe
+Charged Bolts
+Glorious Carnage Tier: 1
+Supports Skills which can require Glory , causing them to generate Glory when you kill a target.
+Shock and Awe
+Charged Bolts
+Gouge Tier: 2 (Item Level 16)
+Supports Attacks you use yourself that Hit , causing them to carve Flesh Chunks from targets when inflicting Bleeding .
+Shock and Awe
+Charged Bolts
+Sevira's Devotion Supports Attacks that Hit , triggering Blood Nova from the struck enemy.
+Shock and Awe
+Charged Bolts
+Breaking Pin Tier: 1
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also have their Armour Broken when Hit .
+Shock and Awe
+Charged Bolts
+Inner Rage Tier: 5 (Item Level 55)
+Supports Attacks , causing them to grant Rage when Consuming Darkness .
+Shock and Awe
+Charged Bolts
+Rapid Attacks I Tier: 1
+Supports Attacks , causing them to Attack faster.
+Shock and Awe
+Charged Bolts
+Rapid Attacks II Tier: 4 (Item Level 45)
+Supports Attacks , causing them to Attack faster.
+Shock and Awe
+Charged Bolts
+Multishot I Tier: 1
+Supports Projectile Skills, making them fire extra Projectiles . Also lowers Attack and Cast speed of Supported Skills, as well as lessening their damage.
+Shock and Awe
+Charged Bolts
+Multishot II Tier: 2 (Item Level 16)
+Supports Projectile Skills, making them fire extra Projectiles . Also lowers Attack and Cast speed of Supported Skills, as well as lessening their damage.
+Shock and Awe
+Charged Bolts
+Nova Projectiles Tier: 2 (Item Level 16)
+Supports Projectile Skills, making them fire Projectiles in a circle. Does not Support Skills which rain down Projectiles from above.
+Shock and Awe
+Charged Bolts
+Projectile Acceleration Tier: 1
+Supports Projectile Skills, making those Projectiles travel faster.
+Shock and Awe
+Charged Bolts
+Phasing Tier: 4 (Item Level 45)
+Supports Projectile Skills, making those Projectiles travel faster, and causing them to not collide with nearby targets.
+Shock and Awe
+Charged Bolts
+Heightened Accuracy I Tier: 1
+Supports Attacks that Hit , causing them to gain Accuracy .
+Shock and Awe
+Charged Bolts
+Heightened Accuracy II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to gain Accuracy , and never miss against targets on full Life.
+Shock and Awe
+Charged Bolts
+Lightning Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Lightning damage but deal less Cold and Fire damage.
+Shock and Awe
+Charged Bolts
+Pierce I Tier: 1
+Supports Projectile Skills, making their Projectiles Pierce a target but deal less damage after doing so.
+Shock and Awe
+Charged Bolts
+Pierce II Tier: 3 (Item Level 33)
+Supports Projectile Skills, making their Projectiles Pierce a target.
+Shock and Awe
+Charged Bolts
+Pierce III Tier: 5 (Item Level 55)
+Supports Projectile Skills, making their Projectiles Pierce an unlimited number of targets, losing damage as they do so.
+Shock and Awe
+Charged Bolts
+Surprise Attack Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to Blind on Hit against targets on full life.
+Shock and Awe
+Charged Bolts
+Blinding Potency Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing Blind it inflicts to have increased effect.
+Shock and Awe
+Charged Bolts
+Chain I Tier: 1
+Supports Projectile Skills and any other Skills that Chain , causing them to Chain additional times.
+Shock and Awe
+Charged Bolts
+Chain II Tier: 2 (Item Level 16)
+Supports Projectile Skills and any other Skills that Chain , causing them to Chain additional times.
+Shock and Awe
+Charged Bolts
+Chain III Tier: 5 (Item Level 55)
+Supports Projectile Skills and any other Skills that Chain , causing them to Chain additional times.
+Shock and Awe
+Charged Bolts
+Fork Tier: 3 (Item Level 33)
+Supports Projectile Skills, making their Projectiles Fork .
+Shock and Awe
+Charged Bolts
+Heavy Projectiles I Tier: 1
+Supports Projectile Skills, making those Projectiles travel more slowly but deal more damage.
+Shock and Awe
+Charged Bolts
+Heavy Projectiles II Tier: 3 (Item Level 33)
+Supports Projectile Skills, making those Projectiles travel more slowly but deal more damage.
+Shock and Awe
+Charged Bolts
+Shock Tier: 1
+Supports any Skill that Hits , making it more likely to Shock .
+Shock and Awe
+Charged Bolts
+Poison I Supports any Skill that Hits , giving it a chance to Poison targets.
+Shock and Awe
+Charged Bolts
+Poison II Supports any Skill that Hits , giving it a chance to Poison targets.
+Shock and Awe
+Charged Bolts
+Poison III Supports any Skill that Hits , giving it a chance to Poison targets and causing it to inflict more powerful Poisons against Bleeding targets.
+Shock and Awe
+Charged Bolts
+Maim Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to Maim targets.
+Shock and Awe
+Charged Bolts
+Lasting Shock Tier: 2 (Item Level 16)
+Supports any Skill that Hits or inflicts Shock , causing its Shocks to be inflicted less often but last longer.
+Shock and Awe
+Charged Bolts
+Momentum Tier: 2 (Item Level 16)
+Supports any damaging Skill that you use yourself, causing it to deal more damage if you move a sufficient distance while using the Skill. Teleportation does not count towards the distance travelled.
+Shock and Awe
+Charged Bolts
+Close Combat I Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Shock and Awe
+Charged Bolts
+Close Combat II Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Shock and Awe
+Charged Bolts
+Second Wind I Tier: 2 (Item Level 16)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Shock and Awe
+Charged Bolts
+Second Wind II Tier: 4 (Item Level 45)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Shock and Awe
+Charged Bolts
+Second Wind III Tier: 5 (Item Level 55)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown and causing them to recover your Life when a Skill is used and goes on Cooldown.
+Shock and Awe
+Charged Bolts
+Overamplification Tier: 4 (Item Level 45)
+Supports any Skill that Hits , making its Shocks more effective but reflecting them back to you as well.
+Shock and Awe
+Charged Bolts
+Neural Overload Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Nearby targets are marked when they are Primed for Electrocution , and hitting a marked target with a Supported Skill will Electrocute them.
+Shock and Awe
+Charged Bolts
+Corrosion Tier: 1
+Supports any Skill that Hits , causing Poison it applies to also Break target Armour . Cannot Support Skills that Consume Fully Broken Armour .
+Shock and Awe
+Charged Bolts
+Bursting Plague Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it Poisons to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by Minions .
+Shock and Awe
+Charged Bolts
+Electrocute Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing its Lightning damage to Electrocute targets.
+Shock and Awe
+Charged Bolts
+Eonyr's Thunder Supports any Skill that Hits , causing its Lightning damage to Electrocute targets but preventing it from inflicting Shock . Targets slain while Electrocuted by Supported Skills explode, dealing a percentage of their maximum Life as Lightning damage.
+Shock and Awe
+Charged Bolts
+Lockdown Supports any Skill that Hits , causing any Pin buildup it inflicts to be stronger the closer the target is to you.
+Shock and Awe
+Charged Bolts
+Pin Tier: 1
+Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun .
+Shock and Awe
+Charged Bolts
+Pin II Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun , as well as granting Critical Hit Chance against Immobilised targets.
+Shock and Awe
+Charged Bolts
+Pin III Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun . Pin buildup caused by Supported Skill is lessened, but Pin duration is significantly longer.
+Shock and Awe
+Charged Bolts
+Bounty Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it kills to grant Flask and Charm charges.
+Shock and Awe
+Charged Bolts
+Bounty II Supports any Skill that Hits , causing enemies it kills to grant more Flask and Charm charges.
+Shock and Awe
+Charged Bolts
+Mana Bounty Supports any Skill that Hits , causing enemies it kills to grant more Mana Flask charges.
+Shock and Awe
+Charged Bolts
+Life Bounty Supports any Skill that Hits , causing enemies it kills to grant more Life Flask charges.
+Shock and Awe
+Charged Bolts
+Life Drain Tier: 1
+Supports any Skill that Hits , causing you to recover Life when it Culls a target.
+Shock and Awe
+Charged Bolts
+Soul Drain Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing you to recover Mana when it Culls a target.
+Shock and Awe
+Charged Bolts
+Innervate Tier: 1
+Supports damaging Skills you use or Trigger yourself. Shocking or Electrocuting targets with Supported Skills imbues your damage with Lightning damage for a short time.
+Shock and Awe
+Charged Bolts
+Escalating Poison Tier: 1
+Supports any Skill that Hits , allowing it to inflict an extra Poison on targets but shortening the duration of those Poisons .
+Shock and Awe
+Charged Bolts
+Lightning Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Shock .
+Shock and Awe
+Charged Bolts
+Deadly Poison I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Shock and Awe
+Charged Bolts
+Deadly Poison II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Shock and Awe
+Charged Bolts
+Swift Affliction I Tier: 1
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Shock and Awe
+Charged Bolts
+Swift Affliction II Tier: 3 (Item Level 33)
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Shock and Awe
+Charged Bolts
+Acute Affliction Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non- Ailment damage over time.
+Shock and Awe
+Charged Bolts
+Slow Potency Tier: 1
+Supports any Skill, causing Slows it inflicts to be more powerful.
+Culling Strike I Tier: 4 (Item Level 45)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit .
+Shock and Awe
+Charged Bolts
+Culling Strike II Tier: 5 (Item Level 55)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit , and increasing the threshold at which they will Cull targets.
+Shock and Awe
+Charged Bolts
+Longshot I Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Shock and Awe
+Charged Bolts
+Longshot II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Shock and Awe
+Charged Bolts
+Break Posture Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to Daze targets when they fully Break Armour .
+Shock and Awe
+Charged Bolts
+Cooldown Recovery I Tier: 3 (Item Level 33)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Shock and Awe
+Charged Bolts
+Cooldown Recovery II Tier: 4 (Item Level 45)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Shock and Awe
+Charged Bolts
+Ricochet I Tier: 2 (Item Level 16)
+Supports any Skill which creates Projectiles , giving those Projectiles a chance to Chain when impacting terrain.
+Shock and Awe
+Charged Bolts
+Ricochet II Tier: 4 (Item Level 45)
+Supports any Skill which creates Projectiles , giving those Projectiles a chance to Chain when impacting terrain.
+Shock and Awe
+Charged Bolts
+Ricochet III Supports any Skill which creates Projectiles , causing those Projectiles to Chain when impacting terrain, at the cost of any additional Projectiles , as well as causing them to always Pierce .
+Shock and Awe
+Charged Bolts
+Ferocity Supports Skills that you use yourself. Supported Skills will consume a Frenzy Charge on use if possible, and will gain significant Skill Speed if they do, but cannot generate Frenzy Charges . Cannot Support Skills which already consume Frenzy Charges .
+Shock and Awe
+Charged Bolts
+Cadence Tier: 2 (Item Level 16)
+Supports Attacks you use yourself. Supported Skills gain more Attack speed each time you use them, but will become unusable if used too frequently in a short time frame. Sustained Skills will instead gain Attack speed periodically while being used.
+Shock and Awe
+Charged Bolts
+Volt Tier: 2 (Item Level 16)
+Supports Projectile Attack Skills you use yourself that Hit . Supported Skills gain Voltaic Charge as you move, up to a maximum. When used, Supported Skills expend that Charge to gain extra Lightning damage.
+Shock and Awe
+Charged Bolts
+Stormchain Supports Projectile Skills and Skills which can Chain . Supported Skills always Chain when initially Hitting a Shocked target, but cannot themselves inflict Shock . Does not Support Skills which cannot Chain .
+Shock and Awe
+Charged Bolts
+Malady Supports Skills which Hit , causing base chance to inflict Bleeding with Supported Skills to instead apply to base chance to Poison and vice versa.
+Shock and Awe
+Charged Bolts
+Overextend Supports Attacks you use yourself that Hit . Supported Skills deal more damage with Critical Hits , but Critically Hitting a target with them will Daze you for a short time.
+Shock and Awe
+Charged Bolts
+Retreat I Tier: 1
+Supports Skills which create Projectiles . Supported Skills deal more damage with Projectiles if you have struck with a damaging Melee Hit in the last eight seconds, but cannot themselves deal Melee damage.
+Shock and Awe
+Charged Bolts
+Retreat II Tier: 3 (Item Level 33)
+Supports Skills which create Projectiles . Supported Skills deal more damage with Projectiles if you have struck with a damaging Melee Hit in the last eight seconds, but cannot themselves deal Melee damage.
+Shock and Awe
+Charged Bolts
+Retreat III Tier: 5 (Item Level 55)
+Supports Skills which create Projectiles . Supported Skills deal more damage with Projectiles if you have struck with a damaging Melee Hit Recently , but cannot themselves deal Melee damage.
+Shock and Awe
+Charged Bolts
+Commiserate Supports Skills you use or Trigger yourself which Hit . Supported Skills inflict more powerful Ailments if you are afflicted with those Ailments when you inflict them, while also removing from you any Ailment that they inflict.
+Shock and Awe
+Charged Bolts
+Blindside Supports any Skill that Hits . Supported Skills are more likely to Critically Hit Blinded targets, and deal more damage with Critical Hits against Blinded targets, but cannot themselves inflict Blind .
+Shock and Awe
+Charged Bolts
+Frenzied Riposte Tier: 2 (Item Level 16)
+Supports Attacks you use or Trigger yourself that Hit , causing them to Consume the Parried Debuff on Hit to grant you a Frenzy Charge . Cannot Support Skills which already Consume the Parried Debuff .
+Shock and Awe
+Charged Bolts
+Delayed Gratification Tier: 2 (Item Level 16)
+Supports Skills with a Usage Condition . Supported Skills can be used an additional time after their Condition has been met, but meeting that Condition is harder.
+Shock and Awe
+Charged Bolts
+Impale Tier: 4 (Item Level 45)
+Supports Attacks that Hit , causing them to Impale on Hit , but be unable to extract Impales .
+Shock and Awe
+Charged Bolts
+Admixture Supports any Skill that Hits . Bleeding inflicted by those Hits is more effective against Poisoned targets, and Poison is more effective against Bleeding targets.
+Shock and Awe
+Charged Bolts
+Charge Inhibitor Tier: 2 (Item Level 16)
+Supports any Skill you use or Trigger yourself, causing it to deal more Damage if you have a Charge but prevents it from consuming Charges . Cannot Support Skills which require Charges to be used.
+Frozen Spite Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing Killing Blows on Frozen targets to Trigger Ice Fragments . Cannot Support Skills used by Minions or Totems .
+Shock and Awe
+Charged Bolts
+Dominus' Grasp Supports Projectile Skills and any other Skills that Chain , causing them to Chain more times.
+Shock and Awe
+Charged Bolts
+Tul's Stillness Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Freeze Buildup .
+Shock and Awe
+Charged Bolts
+Rakiata's Flow Supports Skills that Hit , causing those Hits to treat target Elemental Resistances as inverted.
+Shock and Awe
+Charged Bolts
+Rigwald's Ferocity Supports Attacks , granting them Attack speed at the cost of damage or damage at the cost of Attack speed depending on the Weapon Set they are used in. Cannot Support Skills used by Minions .
+Shock and Awe
+Charged Bolts
+Atziri's Impatience Supports Skills you use yourself that have Cooldowns, dramatically increasing the rate at which those Cooldowns Recover , but causing you to lose Life, Mana, and Energy Shield when they are used. Cannot Support Meta Skills or Persistent Skills, or Skills used by Minions .
+Shock and Awe
+Charged Bolts
+Tacati's Ire Supports Skills which Hit . Poison inflicted with Supported Skills deals damage faster the higher your Rage .
+Shock and Awe
+Charged Bolts
+Arakaali's Lust Supports any Skill that Hits , causing it to deal more damage the more Poisons are on the target.
+Shock and Awe
+Charged Bolts
+Hyrri's Draw Supports Bow Attacks , making them fire extra Projectiles but lowering their Attack speed and Projectile speed.
+Shock and Awe
+Charged Bolts
+Amplification Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making its Shocks more effective.
+Shock and Awe
+Charged Bolts
+Dismember I Tier: 1
+Supports Attacks you use yourself that Hit , causing them to carve Flesh Chunks from targets they Dismember .
+Shock and Awe
+Charged Bolts
+Dismember II Tier: 3 (Item Level 33)
+Supports Attacks you use yourself that Hit , causing them to carve Flesh Chunks from targets they Dismember .
+Shock and Awe
+Charged Bolts
+Sitting Duck Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also take increased Physical damage while Pinned .
+Shock and Awe
+Charged Bolts
+Excision Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to remove an additional Impale on Hit .
+Shock and Awe
+Charged Bolts
+Cold Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Cold damage but deal less Fire and Lightning damage.
+Shock and Awe
+Charged Bolts
+Supercritical Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage with Critical Hits but have less Critical Hit chance.
+Shock and Awe
+Charged Bolts
+Mana Leech Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Mana.
+Shock and Awe
+Charged Bolts
+Oisín's Oath Supports any Skill that Hits , causing it to Leech Mana based on [Elementaldamage|Elemental] damage instead of Physical damage.
+Shock and Awe
+Charged Bolts
+Chaos Attunement Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Gain Chaos damage but cost more Mana.
+Shock and Awe
+Charged Bolts
+Rapid Casting I Tier: 1
+Supports Spells , causing them to cast faster.
+Shock and Awe
+Charged Bolts
+Rapid Casting II Tier: 4 (Item Level 45)
+Supports Spells , causing them to cast faster.
+Shock and Awe
+Charged Bolts
+Shifting Rapid Casting Tier: 5 (Item Level 55)
+Supports Spells , causing them to cast faster for each different Spell you've cast in the last eight seconds.
+Shock and Awe
+Charged Bolts
+Ice Bite I Tier: 1
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Shock and Awe
+Charged Bolts
+Ice Bite II Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Shock and Awe
+Charged Bolts
+Bhatair's Vengeance Supports Attacks and Warcries you use or Trigger yourself that Hit . Freezing a target with Supported Skills infuses you and your allies with Cold for a short time.
+Shock and Awe
+Charged Bolts
+Freeze Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making it more effective at Freezing targets.
+Shock and Awe
+Charged Bolts
+Elemental Focus Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more [Elementaldamage|Elemental damage] but be unable to inflict Elemental Ailments .
+Shock and Awe
+Charged Bolts
+Wildfire Tier: 2 (Item Level 16)
+Supports any Skill that Hits , Spreading Ignites it inflicts to nearby targets after a delay.
+Shock and Awe
+Charged Bolts
+Arcane Surge Tier: 1
+Supports Spells you cast yourself, tracking the mana you spend to cast them. Spending enough mana grants a burst of Mana Regeneration and Cast Speed.
+Shock and Awe
+Charged Bolts
+Withering Touch Tier: 1
+Supports any Skill that Hits , giving it a chance to Wither targets on Hit .
+Shock and Awe
+Charged Bolts
+Frost Nexus Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to create patches of Chilled Ground around Frozen targets.
+Shock and Awe
+Charged Bolts
+Shock Siphon Supports any Skill that Hits , causing you to recover Energy Shield when it kills a Shocked target.
+Shock and Awe
+Charged Bolts
+Shock Conduction I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target.
+Shock and Awe
+Charged Bolts
+Shock Conduction II Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target. Always Shocks targets which are Drenched .
+Shock and Awe
+Charged Bolts
+Deep Freeze Tier: 1
+Supports any Skill that Hits , causing Freeze it inflicts to last longer.
+Shock and Awe
+Charged Bolts
+Pinpoint Critical Supports any Skill that Hits , causing it to Critically Hit more often but deal less damage with Critical Hits .
+Shock and Awe
+Charged Bolts
+Frostfire Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Consume Freeze completely on Igniting a Frozen target to boost the effect of the Ignite . Cannot Support Skills that Consume Freeze or Ignite .
+Shock and Awe
+Charged Bolts
+Stormfire Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Targets Shocked by Supported Skills take additional Lightning damage when taking Fire damage from Ignite .
+Shock and Awe
+Charged Bolts
+Biting Frost I Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze . Cannot Support Skills that already Consume Freeze .
+Shock and Awe
+Charged Bolts
+Biting Frost II Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze , leaving them Chilled . Cannot Support Skills that already Consume Freeze .
+Shock and Awe
+Charged Bolts
+Fiery Death Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing targets it Ignites to have a chance to explode on death.
+Shock and Awe
+Charged Bolts
+Mana Flare Tier: 2 (Item Level 16)
+Supports Skills you use yourself that Hit , causing them to trigger a Mana Flare on Critical Hit . The Mana Flare consumes your Mana to deal Fire damage.
+Shock and Awe
+Charged Bolts
+Find Weakness Tier: 1
+Supports any Skill that Hits , causing them to apply Critical Weakness to targets on full life.
+Shock and Awe
+Charged Bolts
+Minion Pact I Tier: 1
+Supports damaging Skills you use yourself, draining the life from one of your Minions on use in order to boost the Skill's damage. Only takes effect if you have a Minion with enough Life to drain the full amount.
+Shock and Awe
+Charged Bolts
+Minion Pact II Tier: 4 (Item Level 45)
+Supports damaging Skills you use yourself, draining the life from one of your Minions on use in order to boost the Skill's damage. Only takes effect if you have a Minion with enough Life to drain the full amount.
+Shock and Awe
+Charged Bolts
+Cold Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Freeze .
+Shock and Awe
+Charged Bolts
+Lightning Mastery Tier: 5 (Item Level 55)
+Supports Lightning Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Potent Exposure Tier: 2 (Item Level 16)
+Supports Skills which can inflict Exposure on targets, increasing the effect of that Exposure .
+Considered Casting Tier: 2 (Item Level 16)
+Supports Spell Skills that Hit and you cast yourself, boosting damage at the cost of Cast Speed.
+Shock and Awe
+Charged Bolts
+Rising Tempest Tier: 2 (Item Level 16)
+Supports Skills which deal damage, raising Elemental damage dealt for each Elemental Type of Skills used in the past 8 seconds. Cannot Support Skills used by Minions .
+Shock and Awe
+Charged Bolts
+Bone Shrapnel Tier: 2 (Item Level 16)
+Shock and Awe
+Charged Bolts
+Derange Tier: 4 (Item Level 45)
+Supports Skills which you use yourself which can deal damage. Supported Skills gain an Energy Shield cost equal to their Mana cost, while also dealing more non- Ailment damage over time.
+Profanity Tier: 1
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Pervasive Profanity Tier: 5 (Item Level 55)
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Sin's Lament Supports Skills which can fire Projectiles . Projectiles from Supported Skills always Fork when the initial Projectile Hits a Frozen target, but Supported Skills cannot build up Freeze themselves.
+Shock and Awe
+Charged Bolts
+Verglas Tier: 3 (Item Level 33)
+Supports Skills you use yourself which can Hit targets. Supported Skills Gain a percentage of their damage as Cold damage when you destroy Ice Crystals .
+Shock and Awe
+Charged Bolts
+Embitter Tier: 2 (Item Level 16)
+Supports Skills which can damage targets with Hits , causing all sources of damage Gained to instead be treated as damage Gained as extra Cold for Supported Skills.
+Shock and Awe
+Charged Bolts
+Ambrosia I Tier: 2 (Item Level 16)
+Supports Skills you use yourself which Hit . Supported Skills consume a percentage of your maximum Mana Flask charges, Gaining a percentage of damage as extra Lightning damage per Mana Flask charge consumed.
+Shock and Awe
+Charged Bolts
+Ambrosia II Tier: 3 (Item Level 33)
+Supports Skills you use yourself which Hit . Supported Skills consume a percentage of your maximum Mana Flask charges, Gaining a percentage of damage as extra Lightning damage per Mana Flask charge consumed.
+Shock and Awe
+Charged Bolts
+Volatility Supports any Skill that Hits . Supported Skills grant Volatility on Critical Hit .
+Shock and Awe
+Charged Bolts
+Catharsis Disabled, does nothing.
+Shock and Awe
+Charged Bolts
+Gambleshot Tier: 3 (Item Level 33)
+Supports Skills which fire Projectiles that are not ground targeted. Projectiles from Supported Skills randomly Fork , Chain or Pierce .
+Shock and Awe
+Charged Bolts
+Static Shocks Tier: 3 (Item Level 33)
+Supports Skills which Hit . Shocking or Electrocuting a target with Hits from Supported Skills Triggers Static Shocks, causing that target to become a source of Lightning damage sending pulses towards nearby targets.
+Shock and Awe
+Charged Bolts
+Grounding Rod Tier: 3 (Item Level 33)
+Supports Attacks which Hit , applying the Grounding Rod Debuff to enemies you Electrocute with Supported Skills. Hitting an enemy afflicted by Grounding Rod with a Chaining Lightning beam Triggers Lightning Burst. Grounding Rod is removed when the enemy is no longer Electrocuted .
+Shock and Awe
+Charged Bolts
+Living Lightning I Tier: 2 (Item Level 16)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Shock and Awe
+Charged Bolts
+Living Lightning II Tier: 4 (Item Level 45)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Shock and Awe
+Charged Bolts
+Electromagnetism Tier: 3 (Item Level 33)
+Supports Skills that Hit . When Supported Skills Hit a target that is near Shocked or Electrocuted targets, trigger Shocking Rift, sucking in nearby targets, Hindering them, and dealing Lightning damage at an interval.
+Shock and Awe
+Charged Bolts
+Esh's Radiance Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Shock .
+Shock and Awe
+Charged Bolts
+Atziri's Call [DNT-UNUSED] Supports Spells you use yourself which Hit targets. On Critical Hit with Supported Spells , Trigger Atziri's Storm at the location of the nearest target.
+Shock and Awe
+Charged Bolts
+Varashta's Blessing Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions .
+Shock and Awe
+Charged Bolts
+Thrill of the Kill I Tier: 1
+Supports any Skill you use yourself that Hits . Culling a Shocked or Electrocuted target with Supported Skills grants you Lightning damage for a short time.
+Shock and Awe
+Charged Bolts
+Thrill of the Kill II Tier: 3 (Item Level 33)
+Supports any Skill you use yourself that Hits . Culling a Shocked or Electrocuted target with Supported Skills grants you Lightning damage and increased chance to Shock for a short time.
+Shock and Awe
+Charged Bolts
+Coursing Current Tier: 1
+Supports Skills which Hit . Shocking or Electrocuting a target with Supported Skills Triggers Coursing Current, which sends Chaining Lightning Projectiles to nearby Drenched targets.
+Shock and Awe
+Charged Bolts
+Brittle Armour Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Freezing a target with Supported Skills causes Physical damage against them to Break Armour . Fully Breaking Armour with Supported Skills also increases Cold damage taken from Hits .
+Shock and Awe
+Charged Bolts
+Practical Magic Tier: 3 (Item Level 33)
+Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Shock and Awe
+Charged Bolts
+Practical Magic II Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Shock and Awe
+Charged Bolts
+Blazing Critical Tier: 4 (Item Level 45)
+Supports Skills you use yourself which Hit . Critical Hits with Supported Skills imbue all of your Attacks with Fire damage for a duration.
+Shock and Awe
+Charged Bolts
+Elemental Penetration Supports any Skill that Hits , making those Hits Penetrate target Elemental resistances.
+Shock and Awe
+Charged Bolts
+Pinned Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing any Pin it inflicts to last longer.
+Shock and Awe
+Charged Bolts
+Reprieve Tier: 3 (Item Level 33)
+Supports Skills you use yourself, causing nearby targets to be briefly Slowed on Skill use.
+Prolonged Electrocution Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Electrocution it inflicts to last longer and apply Jolt stacks on targets, increasing the Lightning Damage they take.
+Shock and Awe
+Charged Bolts
+Sevira's Malice Supports any Skill that Hits , causing it to Consume Freeze on the target to inflict Corrupted Blood . Cannot Support Skills that already Consume Freeze .
+Shock and Awe
+Charged Bolts
+Darktongue's Reproach Shock and Awe
+Charged Bolts
+Prototype Seventeen Supports non- Channelling Skills you use yourself that Hit , causing them to gain Critical Hit chance based on your Rage , but also remove all Rage upon Critically Hitting .
+Shock and Awe
+Charged Bolts
+Uhtred's Rite Supports Skills with Cooldowns, causing them to grant Overflowing Chalice when used. Supported Skills deal more damage during the effect of your Life Flask and have increased Mana Cost Efficiency during the effect of your Mana Flask.
+Shock and Awe
+Charged Bolts
+Trickster's Shard Supports non-instant Spells you cast yourself. Supported Spells will Trigger Fragment Self, creating a Fractured Mimic which will cast that Spell if you get enough of them.
+Shock and Awe
+Charged Bolts
+Esh's Prowess Supports Lightning Skills that Hit , granting them an additional level and causing them to only roll the minimum or maximum value for Lightning damage. Does not Support Skills which do not have levels.
+Shock and Awe
+Charged Bolts
+Uhtred's Constellation Supports non-instant Skills you use yourself which have a Cooldown, granting them two additional Cooldown uses and more damage per different Skill with a Cooldown you have used recently.
+Shock and Awe
+Charged Bolts
+Mórrigan's Insight Supports any Skill that Hits , causing it to deal more damage and trigger Nature's Exchange when consuming Freeze on targets. Cannot Support Skills that already Consume Freeze .
+Shock and Awe
+Charged Bolts
+Concussive Runes Supports Attacks that Hit , causing a Runic Shockwave to erupt under targets they Heavy Stun . The Shockwave costs Runic Ward , and will not Trigger if you do not have enough Runic Ward .
+Shock and Awe
+Charged Bolts
+Runic Infusion Supports Attacks you use or Trigger yourself, causing them to cost Runic Ward to use but deal additional Physical damage based on their Runic Ward cost. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Shock and Awe
+Charged Bolts
+Runeforged Blades Supports Attacks you use yourself that Hit , causing them to Consume Fully Broken Armour on targets to fire a nova of runic Projectiles at the cost of Runic Ward . The Projectiles cannot Hit the target from which they originated. Cannot Support Skills that Consume Broken Armour .
+Shock and Awe
+Charged Bolts
+Runic Extraction Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a Verisium Infusion Remnant .
+Shock and Awe
+Charged Bolts
+Scouring Flame Supports any Skill that Hits , causing inflicted Ignites to deal more damage but the Skill to gain a Runic Ward cost.
+Shock and Awe
+Charged Bolts
+Olroth's Hubris Supports Attacks you use or Trigger yourself that Hit , causing them to cost Runic Ward to use but deal additional Physical and Cold damage based on their Runic Ward cost, in addition to causing Physical damage to Contribute to Freeze buildup. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Shock and Awe
+Charged Bolts
+Shock and Awe
+Your Melee Hits Trigger Charged Bolts and have added Lightning damage.
+attack_minimum_added_lightning_damage
+attack_maximum_added_lightning_damage
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+3
+Code attack minimum added lightning damage IsPublic 1 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 3
+Code attack maximum added lightning damage IsPublic 1 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 3
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

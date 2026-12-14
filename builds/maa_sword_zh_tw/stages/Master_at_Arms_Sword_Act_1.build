@@ -1,0 +1,414 @@
+{
+  "name": "萬兵之主雙手劍 第 1 章",
+  "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v7.3 十階段流派包",
+  "link": "https://poe.ninja/poe2/pob/2d7fb",
+  "description": "<green>{清怪：}短按浴血之刃（準備姿態）→ 充能斬。\n<orange>{打王：}戰爭之旗 → 非準備姿態輕點充能斬（感電）→ 按住劍刃斬；解鎖裂地刺穿後改準備姿態 → 煉獄戰吼 → 裂地刺穿。\n\n<rgb(110, 195, 255)>{備註：}打第 1 章尾王前向烏娜買藍玉戒指。",
+  "ascendancy": "Duelist1",
+  "passives": [
+    {
+      "id": "strength35",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
+    },
+    {
+      "id": "two_handed7",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "strength27",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
+    },
+    {
+      "id": "strength86",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
+    },
+    {
+      "id": "strength36",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "strength32",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "two_handed6",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "strength22",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "strength34",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇智慧（+5 智慧）"
+    },
+    {
+      "id": "strength23",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇智慧（+5 智慧）"
+    },
+    {
+      "id": "strength31",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇智慧（+5 智慧）"
+    },
+    {
+      "id": "two_handed14",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "two_handed5_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "area_attacks28",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "two_handed20",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "strength24_",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇智慧（+5 智慧）"
+    },
+    {
+      "id": "area_attacks22",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "armour_and_evasion2",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "strength33_",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇智慧（+5 智慧）"
+    }
+  ],
+  "skills": [
+    {
+      "id": "Metadata/Items/Gem/SkillGemPlayerDefault2HSword",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<orange>{0 魔力普攻：}空檔或打王缺魔時按住輸出，串野性殘暴 I＋疾速攻擊 I 穩定補刀。",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemBrutality",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemChargedSlash",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{清怪與感電：}清怪先短按浴血之刃進準備姿態再放充能斬；打王在非準備姿態輕點上感電。",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemLightningInfusion",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemPrimalArmament",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemBloodiedBlade",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<orange>{準備姿態與盛怒：}短按進入準備姿態銜接充能斬或裂地刺穿，同時疊加盛怒。",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemRage",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemPerforate",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<orange>{打王輸出：}從準備姿態施放直接蓄力流血突刺，搭配煉獄戰吼打爆發。",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemInspiration",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemInfernalCry",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(110, 195, 255)>{打王賦能：}充能斬上感電後施放強化裂地刺穿（不破姿態）。",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gem/SupportGemTireless",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gem/SkillGemWarBanner",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<orange>{30 精魂：}打王滿 100 榮耀插旗，獲得 +25% 更多攻擊傷害與攻擊速度。",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemPersistence",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    }
+  ],
+  "inventory_slots": [
+    {
+      "inventory_id": "Weapon1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<orange>{雙手劍（第 1 章，武器套裝 I）：}選物理秒傷最高的雙手劍（半手劍 5 等 → 吸血長劍 9 等自帶物理生命偷取），插鍛鐵符文。"
+    },
+    {
+      "inventory_id": "BodyArmour1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{胸甲：}章節防具：優先補元素抗性（勿為負）、最大生命與護甲值。"
+    },
+    {
+      "inventory_id": "Helm1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{頭盔：}章節防具：優先補元素抗性（勿為負）、最大生命與護甲值。"
+    },
+    {
+      "inventory_id": "Gloves1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{手套：}攻擊附加物理點傷、攻擊速度、生命與元素抗性。"
+    },
+    {
+      "inventory_id": "Boots1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{鞋子：}最高移動速度（15-25%+）、生命與元素抗性。"
+    },
+    {
+      "inventory_id": "Amulet1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(110, 195, 255)>{項鍊：}力量／敏捷、生命、元素抗性與魔力回復（有 +近戰技能更佳）。"
+    },
+    {
+      "inventory_id": "Ring1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(110, 195, 255)>{戒指 1：}物理點傷、生命、元素抗性與物理攻擊生命偷取。"
+    },
+    {
+      "inventory_id": "Ring2",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(110, 195, 255)>{戒指 2：}物理攻擊魔力偷取（第 2-6 章極重要，旋風斬不缺魔直到祭血術）、生命與抗性。"
+    },
+    {
+      "inventory_id": "Belt1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(110, 195, 255)>{腰帶：}重革腰帶（加暈眩門檻），搭生命與元素抗性。"
+    },
+    {
+      "inventory_id": "Flask1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{生命藥劑：}最高階章節生命藥劑。"
+    },
+    {
+      "inventory_id": "Flask1",
+      "slot_x": 1,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(110, 195, 255)>{魔力藥劑：}最高階章節魔力藥劑（保留到終局中期換血之代價獲得祭血術）。"
+    },
+    {
+      "inventory_id": "Charm1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(110, 195, 255)>{護符：}解凍護符（免疫冰凍），第 2 章卡巴拉聖物解鎖第 2 格補防流血／感電。"
+    }
+  ]
+}

@@ -1,0 +1,383 @@
+Glory - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+Glory Ref /34
+Glory Acronym
+Glory Ref /34
+Glory
+Glory is a resource that must be spent to use certain powerful Skills. These Skills each have a method of generating Glory, and actions taken against enemies will generate Glory equal to the monster's Power . Different Skills gain and lose their own Glory separately, and each Skill can only generate Glory once every 0.5 seconds per monster.
+Different Skills have different Glory requirements. Skills lose 2 Glory per second if they haven't gained Glory in the past 15 seconds. You cannot gain Glory for a Skill while any instance of that Skill is active unless that Skill is a Banner , but different Skills can generate Glory from the same Glorious action.
+Talismans
+Fury of the King Ashbark Talisman
+Talismans
+Requires: Level 72 , 94 Str , 67 Int
+Grants Skill: Level 17 Molten Crash
+(50 — 80) % increased Flammability Magnitude
+local weapon implicit hidden % base damage is fire [30]
+Adds (503 — 589) to (647 — 713) Fire Damage
+Bear Skills Convert 80 % of Physical Damage to Fire Damage
+(15 — 20) % reduced Attack Speed
++(30 — 40) to Strength
+Skills which require Glory generate (2 — 5) Glory every 2 seconds
+Enemies in your Presence have Exposure
+exposure art variation [1]
+Hateforge 25 % increased Attack Speed
++ (8 — 10) maximum Rage if you've used a Skill that Requires Glory in the past 20 seconds
+(12 — 16) % chance that if you would gain Rage on Hit , you instead gain up to your maximum Rage
+Idol of Grold Stack Size: 1 / 10
+Limited to: 1
+Requires: Level 50
+Boots : 50 % increased total Power counted by Warcries
+Sceptres : 15 % increased Damage per each different Companion in your Presence
+Bonded :
+Boots : 30 % increased Glory generation
+Sceptres : 15 % increased Reservation Efficiency of Companion Skills
+The Runefather's Alloy Stack Size: 1 / 10
+Removes a random modifier and augments a Rare item with a new guaranteed modifier
+Mace : (60 — 75) % chance for Skills to retain 40% of Glory on use
+Quarterstaff : Tempest Bells are destroyed after an additional (4 — 5) Hits
+Spear : +(8 — 10) to Weapon Range
+Talisman : Lightning Damage from Hits also Contributes to Flammability and Ignite Magnitudes
+Rune of Renown Stack Size: 1 / 10
+Limited to: 1
+Requires: Level 15
+Gloves : 50 % increased Glory generation
+Caster Weapon : Archon recovery period expires 30 % faster
+Bonded :
+Gloves : Banner Skills have 20 % increased Aura Magnitudes
+Caster Weapon : 30 % increased Archon Buff duration
+Hammer of the Gods
+Attack , Melee , Slam , AoE , Duration , Conditional
+Tier: 13
+Build Glory by Heavy Stunning enemies. When you have maximum Glory you may entreat the Ancestors to crush your enemies, manifesting a massive hammer that falls from the sky onto your target, Slamming into the ground after a short delay and dealing immense damage based on your weapon.
+[DNT] Hammer of Ngamahu
+Attack , Melee , Slam , AoE , Duration , Conditional
+[DNT] Build Glory by Break Armour and Igniting enemies. When you have maximum Glory you may entreat the Ancestors to crush your enemies, manifesting a massive hammer that falls from the sky onto your target, Slamming into the ground after a short delay and dealing immense damage based on your weapon.
+War Banner
+Banner , Buff , Persistent , AoE , Aura , Duration , Conditional
+Tier: 4
+While active, Attacking enemies builds Glory . When you have maximum Glory , you can place an inspiring Banner for a duration with an Aura that grants you and nearby Allies Attack damage, Attack speed and Accuracy .
+Defiance Banner
+Banner , Buff , Persistent , AoE , Aura , Duration , Conditional
+Tier: 8
+While active, Attacking enemies builds Glory . When you have maximum Glory , you can place an inspiring Banner for a duration with an Aura that grants you and nearby Allies Armour , Evasion and movement speed.
+Dread Banner
+Banner , Buff , Persistent , AoE , Aura , Duration , Conditional
+Tier: 14
+While active, Attacking enemies builds Glory . When you have maximum Glory , you can place an inspiring Banner for a duration with an Aura that grants you and nearby Allies Elemental Ailment Threshold , Maximum Elemental Resistances and Flask charges.
+Spear of Solaris
+Attack , Projectile , AoE , Sustained , Fire , Conditional
+Tier: 13
+Build Glory by inflicting Freeze , Shock or Ignite on enemies. When you have maximum Glory you may call forth the Azmeri goddess Solaris, jumping backwards and throwing your Spear in the air. On landing the spear deals heavy damage in an area, then calls a divine skybeam that pulses periodically and creates expanding Ignited Ground . Modifiers to number of Projectiles fired do not apply to this skill.
+Daresso's Passion
+Support , Banner , Lineage
+Supports Banner Skills, causing them to require significantly less Glory to use.
+Ancestral Cry
+Warcry , Attack , Buff , Trigger , Melee , Slam , Projectile , AoE , Fire , Duration , Nova , Conditional
+Tier: 13
+Perform a Warcry using Glory gained by Igniting enemies to turn you into an embodiment of Kaom. While embodying Kaom, you Trigger Volcanic Steps while travelling, Melee Strikes and Slams you use are Ancestrally Boosted , and your Melee Strikes Trigger Volcanic Eruption.
+Walking Calamity
+Attack , Shapeshift , Buff , Bear , Trigger , AoE , Fire , Duration , Conditional
+Tier: 13
+Build Glory by gaining Rage while already at maximum Rage . When you have maximum Glory , roar to the heavens to bring them down upon your enemies. For the duration of the Skill, meteors rain down around you and you Gain Fire damage and Rage regeneration. This Skill's effects are suppressed if you leave Bear form, but will resume if you return to Bear form before the duration expires.
+Apocalypse
+Buff , Spell , Trigger , AoE , Lightning , Cold , Fire , Duration , Conditional , Storm
+Build Glory by Hitting enemies with Elemental damage. When you have maximum Glory , you may become the walking Apocalypse for a duration, Triggering one of multiple powerful Elemental Skills at an interval while this Buff lasts.
+Zerphi's Infamy
+Support , Lineage , Warcry
+Supports Attacks and Warcries you use yourself. Supported Skills gain a Glory requirement, and build Glory when you spend Life on Skills. Supported Skills deal more damage and have significantly
+increased area of effect.
+Archon of Chayula
+Buff , Attack , Trigger , AoE , Sustained , Physical , Chaos , Duration , Conditional , Storm
+Build Glory by dealing Chaos damage to enemies. When you have maximum Glory , you can entreat the Dreamer to inhabit you, briefly becoming his Archon .
+Starborn Onslaught
+Attack , Melee , Slam , AoE , Physical , Cold , Duration , Conditional
+Build up Glory by Freezing or Chilling enemies. When you have maximum Glory you may jump backwards loosing your Mace with the force of a falling comet onto your target. The impact releases Fissures and causes stars to fall in the area for a brief period.
+Skyfall
+Spell , Minion , AoE , Physical , Cold , Duration , Conditional , Repeatable
+Build Glory by spending Runic Ward . When you have maximum Glory , you may call down a mass of Verisium from the sky, dealing high damage at the targeted location and summoning a Temporary Minion . Targeting close to you will cause you to jump back as you cast. Consumes a Verisium Infusion , if possible, to increase the number of Minions summoned.
+Bringer of the Apocalypse
+Ascendancy: Shaman
+Character: Druid
+Grants Skill: Apocalypse
+Archon of Chayula
+Ascendancy: Acolyte of Chayula
+Character: Monk
+Grants Skill: Archon of Chayula
+Knight of Tarcus
+Liquid Emotions : Disgust , Isolation , Fear
++20 % of Armour also applies to Elemental Damage
+30 % increased Presence Area of Effect
+15 % increased Glory generation
+Rallying Icon
+Liquid Emotions : Greed , Despair , Guilt
+When a Banner expires, recover 15 % of the Glory required for that Banner
+Everlasting Glory
+Liquid Emotions : Disgust , Ire , Suffering
+Skills have a 15 % chance to not consume Glory
+Glorious Anticipation
+Liquid Emotions : Paranoia , Despair , Despair
+Skills gain 1 Glory every 2 seconds for each Rare or Unique monster in your Presence
+Thrill of the Fight
+Liquid Emotions : Despair , Envy , Suffering
+Consuming Glory grants you 3 % increased Attack damage per Glory consumed for 6 seconds, up to 60%
+Lead by Example
+Liquid Emotions : Disgust , Envy , Despair
+30 % increased Presence Area of Effect
+Allies in your Presence have 30 % increased Glory generation
+Craving Slaughter
+Liquid Emotions : Ire , Despair , Fear
++ 15 maximum Rage if you've used a Skill that Requires Glory in the past 20 seconds
+Call Upon the Deep
+Damage Penetrates 20 % Elemental Resistances for each time you've used a Skill that Requires Glory in the past 6 seconds
+Requires The Unseen Path
+Kitavan Imprint
+Ascendancy: Smith of Kitava
+Character: Warrior
+Body Armour grants 60 % increased Glory generation
+base physical damage reduction rating no display [200]
+Whoever Pays Best
+Ascendancy: Tactician
+Character: Mercenary
+Banners gain 5 Glory per second
+Skills can store up to double their maximum Glory
+Banner Skills
+Banner Skills generate Glory when you attack a Monster while it is activated. Glory generated corresponds to the Power of the Monster hit. Once at full Glory , the Banner can be placed to create powerful Buffing Areas.
+Normally you have a limit of a single Banner placed at one time.
+Conditional Usage
+Conditional Skills cannot be used at any time, and instead can only be used when their usage condition is met. Examples of common usage conditions include a Glory or Combo requirement.
+Embankment Auras
+Totems you place which grant Embankment Auras give a different Aura Buff to Players in range depending on the kind of Totem , as follows:
+Artillery Ballista grants 20% increased Skill Speed .
+Siege Ballista grants 25% more Damage against Immobilised Enemies.
+Mortar Cannon grants 25% of Damage Gained as extra Fire .
+Shockwave Totem grants 30% increased Area of Effect.
+Ancestral Warrior Totem grants 40% increased Glory Generation.
+Dark Effigy grants 40% increased Damage over Time.
+Spell Totem grants 50% increased Critical Hit Chance .
+Acronym ">
+Glory
+Glory is a resource that must be spent to use certain powerful Skills. These Skills each have a method of generating Glory, and actions taken against enemies will generate Glory equal to the monster's Power . Different Skills gain and lose their own Glory separately, and each Skill can only generate Glory once every 0.5 seconds per monster.
+Different Skills have different Glory requirements. Skills lose 2 Glory per second if they haven't gained Glory in the past 15 seconds. You cannot gain Glory for a Skill while any instance of that Skill is active unless that Skill is a Banner , but different Skills can generate Glory from the same Glorious action.
+Skill Gem /12
+Hammer of the Gods
+Build Glory by Heavy Stunning enemies. When you have maximum Glory you may entreat the Ancestors to crush your enemies, manifesting a massive hammer that falls from the sky onto your target, Slamming into the ground after a short delay and dealing immense damage based on your weapon.
+[DNT] Hammer of Ngamahu
+[DNT] Build Glory by Break Armour and Igniting enemies. When you have maximum Glory you may entreat the Ancestors to crush your enemies, manifesting a massive hammer that falls from the sky onto your target, Slamming into the ground after a short delay and dealing immense damage based on your weapon.
+War Banner
+While active, Attacking enemies builds Glory . When you have maximum Glory , you can place an inspiring Banner for a duration with an Aura that grants you and nearby Allies Attack damage, Attack speed and Accuracy .
+Defiance Banner
+While active, Attacking enemies builds Glory . When you have maximum Glory , you can place an inspiring Banner for a duration with an Aura that grants you and nearby Allies Armour , Evasion and movement speed.
+Dread Banner
+While active, Attacking enemies builds Glory . When you have maximum Glory , you can place an inspiring Banner for a duration with an Aura that grants you and nearby Allies Elemental Ailment Threshold , Maximum Elemental Resistances and Flask charges.
+Spear of Solaris
+Build Glory by inflicting Freeze , Shock or Ignite on enemies. When you have maximum Glory you may call forth the Azmeri goddess Solaris, jumping backwards and throwing your Spear in the air. On landing the spear deals heavy damage in an area, then calls a divine skybeam that pulses periodically and creates expanding Ignited Ground . Modifiers to number of Projectiles fired do not apply to this skill.
+Ancestral Cry
+Perform a Warcry using Glory gained by Igniting enemies to turn you into an embodiment of Kaom. While embodying Kaom, you Trigger Volcanic Steps while travelling, Melee Strikes and Slams you use are Ancestrally Boosted , and your Melee Strikes Trigger Volcanic Eruption.
+Walking Calamity
+Build Glory by gaining Rage while already at maximum Rage . When you have maximum Glory , roar to the heavens to bring them down upon your enemies. For the duration of the Skill, meteors rain down around you and you Gain Fire damage and Rage regeneration. This Skill's effects are suppressed if you leave Bear form, but will resume if you return to Bear form before the duration expires.
+Apocalypse
+Build Glory by Hitting enemies with Elemental damage. When you have maximum Glory , you may become the walking Apocalypse for a duration, Triggering one of multiple powerful Elemental Skills at an interval while this Buff lasts.
+Archon of Chayula
+Build Glory by dealing Chaos damage to enemies. When you have maximum Glory , you can entreat the Dreamer to inhabit you, briefly becoming his Archon .
+Starborn Onslaught
+Build up Glory by Freezing or Chilling enemies. When you have maximum Glory you may jump backwards loosing your Mace with the force of a falling comet onto your target. The impact releases Fissures and causes stars to fall in the area for a brief period.
+Skyfall
+Build Glory by spending Runic Ward . When you have maximum Glory , you may call down a mass of Verisium from the sky, dealing high damage at the targeted location and summoning a Temporary Minion . Targeting close to you will cause you to jump back as you cast. Consumes a Verisium Infusion , if possible, to increase the number of Minions summoned.
+Skill Gem Quality /1
+Spear of Solaris
+(0 — 25) % chance to retain 40% of Glory on use
+Support Gem /2
+Daresso's Passion
+Supports Banner Skills, causing them to require significantly less Glory to use.
+Zerphi's Infamy
+Supports Attacks and Warcries you use yourself. Supported Skills gain a Glory requirement, and build Glory when you spend Life on Skills. Supported Skills deal more damage and have significantly
+increased area of effect.
+Item mods /4
+Name
+Level
+Pre/Suf
+Description
+Weight
+of the Arena
+45
+Suffix
+Generate 1 Glory when you kill an enemy
+talisman 1
+sword 1
+mace 1
+default 0
+of the Champion
+75
+Suffix
+Generate 2 Glory when you kill an enemy
+talisman 1
+sword 1
+mace 1
+default 0
+Vorana's
+45
+Prefix
+(20 — 49) % increased Glory generation
+berserking 1
+default 0
+Vorana's
+75
+Prefix
+(50 — 85) % increased Glory generation
+berserking 1
+default 0
+Misc mods /5
+Name
+Level
+Domain
+Pre/Suf
+Description
+Weight
+of Valour
+1
+Jewel
+Suffix
+(14 — 21) % increased Glory generation for Banner Skills
+strjewel 1
+default 0
+of Valour
+1
+Jewel
+Suffix
+Notable Passive Skills in Radius also grant (8 — 12) % increased Glory generation for Banner Skills
+str_radius_jewel 1
+default 0
+of Amanamu
+65
+Abyss
+Suffix
+(10 — 20) % increased Glory generation amanamu
+dex_armour 0
+int_armour 0
+dex_int_armour 0
+helmet 1
+default 0
+amanamu_mod 1
+Ulaman's
+65
+Abyss
+Prefix
+(20 — 30) % chance for Skills to retain 40% of Glory on use ulaman
+amulet 1
+default 0
+ulaman_mod 1
+of Blood
+65
+PrimordialAltar
+Suffix
+Skills generate (3 — 5) Glory when you Warcry
+helmet 1
+default 0
+Item /9
+Runeforged Gladiator Armour Armour : 221
+Evasion Rating : 201
+Base Movement Speed: -0.04
+Runic Ward : 129
+Requires: Level 58 , 51 Str , 51 Dex
+Generate 1 Glory when Hit by an Enemy
+Gladiator Armour Armour : 245
+Evasion Rating : 223
+Base Movement Speed: -0.04
+Requires: Level 58 , 51 Str , 51 Dex
+Generate 1 Glory when Hit by an Enemy
+Runeforged Glorious Plate Armour : 351
+Base Movement Speed: -0.05
+Runic Ward : 203
+Requires: Level 61 , 113 Str
+Skills generate (3 — 5) Glory when you Warcry
+Glorious Plate Armour : 467
+Base Movement Speed: -0.05
+Requires: Level 61 , 113 Str
+Skills generate (3 — 5) Glory when you Warcry
+Akoyan Club Physical Damage: 50-83
+Critical Hit Chance: 5%
+Attacks per Second: 1.4
+Weapon Range: 1.3
+Requires: Level 78 , 163 Str
+Generate 1 Glory when you kill an enemy
+Jade Club Physical Damage: 34-56
+Critical Hit Chance: 5%
+Attacks per Second: 1.4
+Weapon Range: 1.3
+Requires: Level 49 , 87 Str
+Generate 1 Glory when you kill an enemy
+Quipolatl's Thesis Limited to: 1 Ancient Augment
+Requires: Level 60
+Helmets : A random Skill that requires Glory generates 50 % of its maximum Glory when your Marks Activate
+Gloves : Your Energy Shield Recharge starts when your Minions are Revived by the timer
+Body Armours : +75 % of Armour also applies to Chaos Damage while on full Energy Shield
+The Runefather's Alloy Stack Size: 1 / 10
+Removes a random modifier and augments a Rare item with a new guaranteed modifier
+Mace : (60 — 75) % chance for Skills to retain 40% of Glory on use
+Quarterstaff : Tempest Bells are destroyed after an additional (4 — 5) Hits
+Spear : +(8 — 10) to Weapon Range
+Talisman : Lightning Damage from Hits also Contributes to Flammability and Ignite Magnitudes
+Rune of Renown Stack Size: 1 / 10
+Limited to: 1
+Requires: Level 15
+Gloves : 50 % increased Glory generation
+Caster Weapon : Archon recovery period expires 30 % faster
+Bonded :
+Gloves : Banner Skills have 20 % increased Aura Magnitudes
+Caster Weapon : 30 % increased Archon Buff duration
+Unique /1
+Talismans
+Fury of the King Ashbark Talisman
+Talismans
+Requires: Level 72 , 94 Str , 67 Int
+Grants Skill: Level 17 Molten Crash
+(50 — 80) % increased Flammability Magnitude
+local weapon implicit hidden % base damage is fire [30]
+Adds (503 — 589) to (647 — 713) Fire Damage
+Bear Skills Convert 80 % of Physical Damage to Fire Damage
+(15 — 20) % reduced Attack Speed
++(30 — 40) to Strength
+Skills which require Glory generate (2 — 5) Glory every 2 seconds
+Enemies in your Presence have Exposure
+exposure art variation [1]
+Passive /8
+Knight of Tarcus
+Liquid Emotions : Disgust , Isolation , Fear
++20 % of Armour also applies to Elemental Damage
+30 % increased Presence Area of Effect
+15 % increased Glory generation
+Rallying Icon
+Liquid Emotions : Greed , Despair , Guilt
+When a Banner expires, recover 15 % of the Glory required for that Banner
+Everlasting Glory
+Liquid Emotions : Disgust , Ire , Suffering
+Skills have a 15 % chance to not consume Glory
+Glorious Anticipation
+Liquid Emotions : Paranoia , Despair , Despair
+Skills gain 1 Glory every 2 seconds for each Rare or Unique monster in your Presence
+Thrill of the Fight
+Liquid Emotions : Despair , Envy , Suffering
+Consuming Glory grants you 3 % increased Attack damage per Glory consumed for 6 seconds, up to 60%
+Lead by Example
+Liquid Emotions : Disgust , Envy , Despair
+30 % increased Presence Area of Effect
+Allies in your Presence have 30 % increased Glory generation
+Craving Slaughter
+Liquid Emotions : Ire , Despair , Fear
++ 15 maximum Rage if you've used a Skill that Requires Glory in the past 20 seconds
+Call Upon the Deep
+Damage Penetrates 20 % Elemental Resistances for each time you've used a Skill that Requires Glory in the past 6 seconds
+Requires The Unseen Path
+Ascendancy Passive /2
+Kitavan Imprint
+Ascendancy: Smith of Kitava
+Character: Warrior
+Body Armour grants 60 % increased Glory generation
+base physical damage reduction rating no display [200]
+Whoever Pays Best
+Ascendancy: Tactician
+Character: Mercenary
+Banners gain 5 Glory per second
+Skills can store up to double their maximum Glory
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.

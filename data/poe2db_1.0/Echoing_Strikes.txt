@@ -1,0 +1,324 @@
+Echoing Strikes - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Echoing Strikes SkillGemEchoingStrikes
+Supported By /38
+SkillGemEchoingStrikes ">
+Echoing Strikes
+Spell
+Buff , Sword , Conditional
+Tier: 9
+Level: (9 — 20)
+Cost: (39 — 78) Mana
+Cooldown Time: (11.20 — 9.00) s
+Cast Time: 0.80 sec
+Requires: Level (31 — 90) , (32 — 86) Str , (32 — 86) Dex
+Requires: One Hand Swords , Two Hand Swords
+Consume all Frenzy Charges to Empower your next Strike with unnatural swiftness. The Empowered Strike creates fleeting afterimages of yourself that Echo the Strike in additional locations. Requires at least one Frenzy Charge to use.
+Creates 1 afterimage, plus 1 additional afterimage per Frenzy Charge Consumed
+active skill ignore setting aim stance [1]
+active skill maintains readied stance state [1]
+active skill requires X frenzy charges [1]
+base deal no damage [1]
+base osm duration [10000]
+can perform skill while moving [1]
+movement speed +% final while performing action [-70]
+movement speed acceleration +% per second while performing action [160]
+movement speed while performing action locked duration % [50]
+skill echoing strikes duplicant min action distance +% [30]
+skill echoing strikes duplicant spawn delay per duplicant fixed ms [0]
+skill echoing strikes duplicant spawn delay per duplicant random ms [0]
+skill empowers other skills [1]
+Additional Effects From Quality:
+(0 — 20) % increased Cooldown Recovery Rate
+(0 — 10) % more damage with Afterimages
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Recommended Support Gems /5
+Tier
+Gems
+1
+Efficiency I , Perpetual Charge , Tireless
+2
+Second Wind I , Lifetap , Heightened Charges
+3
+Mobility , Cooldown Recovery I , Reprieve
+4
+Rapid Casting II , Second Wind II , Cooldown Recovery II
+5
+Second Wind III
+From /1
+Uncut Skill Gem (Level 9)
+Level Effect /32
+Level
+Requires Level
+Str
+Dex
+Mana
+CooldownTime
+9
+31
+32
+32
+39
+11200
+10
+36
+37
+37
+42
+11000
+11
+41
+41
+41
+45
+10800
+12
+46
+46
+46
+48
+10600
+13
+52
+51
+51
+51
+10400
+14
+58
+57
+57
+55
+10200
+15
+64
+62
+62
+58
+10000
+16
+66
+64
+64
+62
+9800
+17
+72
+70
+70
+66
+9600
+18
+78
+75
+75
+69
+9400
+19
+84
+80
+80
+73
+9200
+20
+90
+86
+86
+78
+9000
+21
+82
+8800
+22
+86
+8600
+23
+91
+8400
+24
+95
+8200
+25
+100
+8000
+26
+105
+7800
+27
+110
+7600
+28
+115
+7400
+29
+121
+7200
+30
+126
+7000
+31
+132
+6800
+32
+138
+6600
+33
+143
+6400
+34
+150
+6200
+35
+156
+6000
+36
+162
+5800
+37
+169
+5600
+38
+176
+5400
+39
+183
+5200
+40
+190
+5000
+Id
+EchoingStrikes
+BaseType
+Echoing Strikes
+Class
+Skill Gems
+TargetTypes
+Ground, Enemy
+Type
+Spell, Cooldown, UsableWhileMoving, Buff, EmpowersOtherSkill, ConsumesCharges, SkillConsumesFrenzyChargesOnUse, HasUsageCondition, DoesNotBreakStealth
+ItemType
+Metadata/Items/Gems/SkillGemEchoingStrikes
+ActiveSkillsCode
+echoing_strikes
+Version history /1
+Version
+Changes
+1.0.0
+- New Skill: Echoing Strikes .
+Supported By /38
+Efficiency I Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Efficiency II Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Lifetap Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit .
+Atalui's Bloodletting Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit .
+Tireless Tier: 1
+Supports Skills that can Empower a specific number of other Skills. Attacks Empowered by Supported Skills have a chance not to lower the Empowerment count of Supported Skills when they are used.
+Uhtred's Exodus Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Infernal Empowerment Tier: 1
+Supports Skills that can Empower Skills other than themselves. Melee Attacks Empowered by Supported Skills will cause targets to Combust when Killed .
+Second Wind I Tier: 2 (Item Level 16)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Second Wind II Tier: 4 (Item Level 45)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Second Wind III Tier: 5 (Item Level 55)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown and causing them to recover your Life when a Skill is used and goes on Cooldown.
+Mobility Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, allowing you to move faster while using them.
+Murderous Intent Supports Skills that can Empower Skills other than themselves, causing Skills they Empower to Cull targets.
+Slow Potency Tier: 1
+Supports any Skill, causing Slows it inflicts to be more powerful.
+Cooldown Recovery I Tier: 3 (Item Level 33)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Cooldown Recovery II Tier: 4 (Item Level 45)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Heightened Charges Tier: 2 (Item Level 16)
+Supports any Skill that consume Charges , granting a chance for benefits of that consumption to be doubled.
+Delayed Gratification Tier: 2 (Item Level 16)
+Supports Skills with a Usage Condition . Supported Skills can be used an additional time after their Condition has been met, but meeting that Condition is harder.
+Deliberation Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, causing you to move slower while using them, but granting more damage in exchange.
+Charge Inhibitor Tier: 2 (Item Level 16)
+Supports any Skill you use or Trigger yourself, causing it to deal more Damage if you have a Charge but prevents it from consuming Charges . Cannot Support Skills which require Charges to be used.
+Atziri's Impatience Supports Skills you use yourself that have Cooldowns, dramatically increasing the rate at which those Cooldowns Recover , but causing you to lose Life, Mana, and Energy Shield when they are used. Cannot Support Meta Skills or Persistent Skills, or Skills used by Minions .
+Rapid Casting I Tier: 1
+Supports Spells , causing them to cast faster.
+Rapid Casting II Tier: 4 (Item Level 45)
+Supports Spells , causing them to cast faster.
+Shifting Rapid Casting Tier: 5 (Item Level 55)
+Supports Spells , causing them to cast faster for each different Spell you've cast in the last eight seconds.
+Arcane Surge Tier: 1
+Supports Spells you cast yourself, tracking the mana you spend to cast them. Spending enough mana grants a burst of Mana Regeneration and Cast Speed.
+Perpetual Charge Tier: 1
+Supports Skills that consume Power, Frenzy or Endurance Charges on use, giving them a chance not to remove each Charge while still gaining the benefits of consuming them.
+Potent Exposure Tier: 2 (Item Level 16)
+Supports Skills which can inflict Exposure on targets, increasing the effect of that Exposure .
+Considered Casting Tier: 2 (Item Level 16)
+Supports Spell Skills that Hit and you cast yourself, boosting damage at the cost of Cast Speed.
+Derange Tier: 4 (Item Level 45)
+Supports Skills which you use yourself which can deal damage. Supported Skills gain an Energy Shield cost equal to their Mana cost, while also dealing more non- Ailment damage over time.
+Profanity Tier: 1
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Pervasive Profanity Tier: 5 (Item Level 55)
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Atziri's Call [DNT-UNUSED] Supports Spells you use yourself which Hit targets. On Critical Hit with Supported Spells , Trigger Atziri's Storm at the location of the nearest target.
+Reprieve Tier: 3 (Item Level 33)
+Supports Skills you use yourself, causing nearby targets to be briefly Slowed on Skill use.
+Uhtred's Rite Supports Skills with Cooldowns, causing them to grant Overflowing Chalice when used. Supported Skills deal more damage during the effect of your Life Flask and have increased Mana Cost Efficiency during the effect of your Mana Flask.
+Trickster's Shard Supports non-instant Spells you cast yourself. Supported Spells will Trigger Fragment Self, creating a Fractured Mimic which will cast that Spell if you get enough of them.
+Uhtred's Constellation Supports non-instant Skills you use yourself which have a Cooldown, granting them two additional Cooldown uses and more damage per different Skill with a Cooldown you have used recently.
+Olroth's Conviction Supports Skills that can Empower a specific number of other Skills, causing them to apply to more Skill uses.
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

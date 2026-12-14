@@ -1,0 +1,1188 @@
+Karui Standard - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Karui Standard SkillGemCulturalBannerKarui
+Supported By /255
+SkillGemCulturalBannerKarui ">
+Karui Standard
+Attack
+Buff , Persistent , Trigger , Melee , Slam , AoE , Duration
+Level: (1 — 20)
+Requires: Level (1 — 90)
+Your placed Banners periodically thrust Earthen protrusions from the ground. Warcries performed near these protrusions will cause them to shatter, Slamming surrounding enemies and Buffing nearby Allies .
+Karui Standard
+Create 3 Earthen Protrusions when you place a Banner
+Placed Banners create an Earthen Protrusion every (1.3 — 1.5) seconds
+Modifiers to Cooldown Recovery Rate also apply to
+Earthen Protrusion frequency
+cultural standard limit [1]
+skill desired amount override [1]
+Explosion
+Attack Damage: (140 — 507)% of base
+Explosion radius is 1 metre
+Explosion Buffs Allies within 3 metres for 8 seconds
+Buff grants +4 to Total Armour per 10 Item Armour on your Equipped Armour Items
+Limit 10 Earthen Protrusions
+is area damage [1]
+secondary skill triggered by primary skill of gem [1]
+Additional Effects From Quality:
+Buff grants (0 — 10) % of Damage Gained as Extra Fire Damage
+Place one or more Skill Gems into this Meta Gem's sockets in the Skills Panel. The socketed Skills will be incorporated into the Meta Gem's effect.
+Show hidden stats
+Recommended Support Gems /5
+Tier
+Gems
+1
+Fire Attunement , Magnified Area I , Brutality I
+2
+Life Leech I , Maim , Skittering Stone I
+3
+Armour Implosion , Cooldown Recovery I , Brink II
+4
+Heavy Swing , Stun II , Culling Strike I
+5
+Tectonic Ground , Heft , Brambleslam
+From /1
+Bannerlord of the Karui
+Level Effect /40
+Level
+Requires Level
+Explosion
+Placed Banners create an Earthen Protrusion every 1.5 seconds
+1
+0
+140%
+1.5
+2
+3
+154%
+1.5
+3
+6
+170%
+1.5
+4
+10
+185%
+1.5
+5
+14
+200%
+1.5
+6
+18
+216%
+1.5
+7
+22
+232%
+1.5
+8
+26
+248%
+1.5
+9
+31
+262%
+1.5
+10
+36
+277%
+1.4
+11
+41
+293%
+1.4
+12
+46
+310%
+1.4
+13
+52
+329%
+1.4
+14
+58
+349%
+1.4
+15
+64
+371%
+1.4
+16
+66
+394%
+1.4
+17
+72
+419%
+1.4
+18
+78
+446%
+1.4
+19
+84
+475%
+1.4
+20
+90
+507%
+1.3
+21
+541%
+1.3
+22
+577%
+1.3
+23
+615%
+1.3
+24
+656%
+1.3
+25
+700%
+1.3
+26
+747%
+1.3
+27
+796%
+1.3
+28
+849%
+1.3
+29
+906%
+1.3
+30
+966%
+1.2
+31
+1031%
+1.2
+32
+1099%
+1.2
+33
+1173%
+1.2
+34
+1251%
+1.2
+35
+1334%
+1.2
+36
+1423%
+1.2
+37
+1518%
+1.2
+38
+1619%
+1.2
+39
+1727%
+1.2
+40
+1842%
+1.1
+Id
+CulturalBannerKarui
+BaseType
+Karui Standard
+Class
+Meta Skill Gem
+TargetTypes
+Any
+Type
+OngoingSkill, HasReservation, Persistent, Buff, Duration, NoAttackOrCastTime, AffectedByCooldownRate, Limit
+ItemType
+Metadata/Items/Gems/SkillGemCulturalBannerKarui
+ActiveSkillsCode
+cultural_banner_karui
+Supported By /255
+Fire Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Fire damage but deal less Cold and Lightning damage.
+Karui Standard
+Earthen Protrusion
+Efficiency I Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Karui Standard
+Earthen Protrusion
+Efficiency II Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Karui Standard
+Earthen Protrusion
+Knockback Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Knock Back targets.
+Karui Standard
+Earthen Protrusion
+Life Leech I Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Karui Standard
+Earthen Protrusion
+Life Leech II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Karui Standard
+Earthen Protrusion
+Life Leech III Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing their Physical damage to Leech Life and preventing Leech gained this way from being removed at full Life.
+Karui Standard
+Earthen Protrusion
+Heavy Swing Tier: 4 (Item Level 45)
+Supports Melee Attacks , boosting their Physical damage at the cost of Attack Speed.
+Karui Standard
+Earthen Protrusion
+Bloodlust Supports Melee Attacks that Hit , causing them to deal more damage against Bleeding targets, but preventing them from inflicting Bleeding .
+Karui Standard
+Earthen Protrusion
+Fire Penetration II Supports any Skill that Hits , making those Hits ignore the target's Fire resistance.
+Karui Standard
+Earthen Protrusion
+Bleed I Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Karui Standard
+Earthen Protrusion
+Bleed II Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Karui Standard
+Earthen Protrusion
+Bleed III Supports any Skill that Hits , causing it to inflict Bleeding .
+Karui Standard
+Earthen Protrusion
+Bleed IV Supports any Skill that Hits , causing it to deal more Melee Physical damage to Bleeding targets, but be unable to inflict Bleeding itself. Supported Skills also inflict Incision on Hit .
+Karui Standard
+Earthen Protrusion
+Immolate Tier: 3 (Item Level 33)
+Supports Attacks , granting them extra Fire Damage against Ignited enemies but making them unable to Ignite enemies themselves.
+Karui Standard
+Earthen Protrusion
+Brutality I Tier: 1
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Karui Standard
+Earthen Protrusion
+Brutality II Tier: 2 (Item Level 16)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Karui Standard
+Earthen Protrusion
+Pure Brutality Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Karui Standard
+Earthen Protrusion
+Rage I Tier: 1
+Supports Melee Attacks that Hit , causing them to grant Rage on Hit .
+Karui Standard
+Earthen Protrusion
+Rage II Tier: 4 (Item Level 45)
+Supports Melee Attacks that Hit , causing them to grant Rage on Hit .
+Karui Standard
+Earthen Protrusion
+Rage III Tier: 5 (Item Level 55)
+Supports Melee Attacks , causing them to grant Rage on Hit . Supported Skills have signficantly higher Attack speed while the user is not at maximum Rage .
+Karui Standard
+Earthen Protrusion
+Lifetap Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit .
+Karui Standard
+Earthen Protrusion
+Atalui's Bloodletting Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit .
+Karui Standard
+Earthen Protrusion
+Execute I Tier: 1
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Karui Standard
+Earthen Protrusion
+Execute II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Karui Standard
+Earthen Protrusion
+Execute III Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life , as well as dealing more damage while you are on Low Life .
+Karui Standard
+Earthen Protrusion
+Jagged Ground Tier: 2 (Item Level 16)
+Supports Slam Skills, causing them to consume Endurance Charges on use to create Jagged Ground . Cannot Support Skills which already consume Endurance Charges .
+Karui Standard
+Earthen Protrusion
+Tectonic Ground Tier: 5 (Item Level 55)
+Supports Slam Skills, causing their Aftershocks to create patches of Jagged Ground .
+Karui Standard
+Earthen Protrusion
+Compressed Duration I Tier: 1
+Supports any Skill with a duration, making that duration shorter.
+Compressed Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration shorter.
+Prolonged Duration I Tier: 1
+Supports any Skill with a duration, making that duration longer.
+Prolonged Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration longer.
+Ignite I Tier: 1
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Karui Standard
+Earthen Protrusion
+Ignite II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Karui Standard
+Earthen Protrusion
+Ignite III Tier: 5 (Item Level 55)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Karui Standard
+Earthen Protrusion
+Searing Flame I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Karui Standard
+Earthen Protrusion
+Searing Flame II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Karui Standard
+Earthen Protrusion
+Searing Flame III Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Karui Standard
+Earthen Protrusion
+Eternal Flame I Tier: 1
+Supports any Skill that Hits , causing its Ignites to last longer.
+Karui Standard
+Earthen Protrusion
+Eternal Flame II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing its Ignites to last longer.
+Karui Standard
+Earthen Protrusion
+Inferno Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to refresh Ignites on Critical Hit .
+Karui Standard
+Earthen Protrusion
+Exploit Weakness Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal more damage against targets with Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Karui Standard
+Earthen Protrusion
+Combustion Tier: 3 (Item Level 33)
+Supports Attacks Skills. Killing an enemy Ignited by Supported Skills imbues your Attacks with Fire damage for a short time.
+Karui Standard
+Earthen Protrusion
+Stun I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Karui Standard
+Earthen Protrusion
+Stun II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Karui Standard
+Earthen Protrusion
+Relentless Stun Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to build up Stun significantly more quickly, at the cost of damage.
+Karui Standard
+Earthen Protrusion
+Break Endurance Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing the Skill to have a chance based on the target's Power to grant an Endurance Charge when Fully Breaking target Armour .
+Karui Standard
+Earthen Protrusion
+Armour Demolisher I Tier: 1
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Karui Standard
+Earthen Protrusion
+Armour Demolisher II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Karui Standard
+Earthen Protrusion
+Rageforged I Tier: 4 (Item Level 45)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage. If you don't have enough Rage to spend, the damage bonus will not apply.
+Karui Standard
+Earthen Protrusion
+Rageforged II Tier: 5 (Item Level 55)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage, with a chance to skip spending Rage while still benefitting as though it had. If you don't have enough Rage to spend, the damage bonus will not apply.
+Karui Standard
+Earthen Protrusion
+Armour Explosion Tier: 1
+Supports Attacks and Warcries that Hit , causing them to Trigger a Fiery Explosion when they Fully Break an enemy's Armour .
+Karui Standard
+Earthen Protrusion
+Armour Implosion Tier: 3 (Item Level 33)
+Supports Attacks and Warcries that Hit , causing them to Trigger an Implosion when they Hit an enemy with Fully Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Karui Standard
+Earthen Protrusion
+Fire Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Ignite
+Karui Standard
+Earthen Protrusion
+Deep Cuts I Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Karui Standard
+Earthen Protrusion
+Deep Cuts II Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Karui Standard
+Earthen Protrusion
+Vitality I Tier: 1
+Supports Persistent Buff Skills, causing you to gain Life Regeneration while the Skill is active.
+Karui Standard
+Earthen Protrusion
+Vitality II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain Life Regeneration while the Skill is active.
+Karui Standard
+Earthen Protrusion
+Herbalism I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to gain increased Life recovery from Flasks while the Skill is active.
+Karui Standard
+Earthen Protrusion
+Herbalism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Life recovery from Flasks while the Skill is active.
+Karui Standard
+Earthen Protrusion
+Cannibalism I Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing you to recover Life on kill while the Skill is active.
+Karui Standard
+Earthen Protrusion
+Cannibalism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to recover Life on kill while the Skill is active.
+Karui Standard
+Earthen Protrusion
+Compound Fracture Tier: 3 (Item Level 33)
+Supports Skills that Hit . Supported Skills Aggravate Bleeding on Hitting Heavily Stunned targets.
+Karui Standard
+Earthen Protrusion
+Armour Break II Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Karui Standard
+Earthen Protrusion
+Armour Break III Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Karui Standard
+Earthen Protrusion
+Elemental Armament I Tier: 1
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Karui Standard
+Earthen Protrusion
+Elemental Armament II Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Karui Standard
+Earthen Protrusion
+Elemental Confluence Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more Elemental damage and to deal more damage for each Elemental Ailment on targets they Hit . Supported Skills cannot themselves inflict Elemental Ailments .
+Karui Standard
+Earthen Protrusion
+Heft Tier: 5 (Item Level 55)
+Supports Skills which deal damage, increasing the maximum Physical damage of their Hits .
+Karui Standard
+Earthen Protrusion
+Rusted Spikes Supports Skills which deal damage with Hits . When Supported Skills Pin a target, they also Aggravate Bleeding on that target.
+Karui Standard
+Earthen Protrusion
+Clash Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit . Supported Skills deal more damage while you have a lower percentage of your Life remaining than the target struck, but less damage when the reverse is true.
+Karui Standard
+Earthen Protrusion
+Spar Supports Melee Attacks that Hit . Supported Skills are more capable of Stunning targets the closer you are to being Heavily Stunned .
+Karui Standard
+Earthen Protrusion
+Quill Burst Tier: 3 (Item Level 33)
+Supports Melee Attack Skills that Hit . Supported Skills trigger Quill Burst, which deals your Thorns damage in an Area around the target struck. Quill Burst can only be triggered on Hit after you've
+Retaliated with Thorns damage. Cannot Support Skills used by Minions .
+Karui Standard
+Earthen Protrusion
+Thornskin I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal increased Thorns damage while the Supported Skill is active.
+Karui Standard
+Earthen Protrusion
+Thornskin II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal increased Thorns damage while the Supported Skill is active.
+Karui Standard
+Earthen Protrusion
+Direstrike I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal increased Attack damage while on Low Life while the Supported Skill is active.
+Karui Standard
+Earthen Protrusion
+Direstrike II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal increased Attack damage while on Low Life while the Supported Skill is active.
+Karui Standard
+Earthen Protrusion
+Cool Headed Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Ignite applied to you to last for a shorter duration while the Supported Skill is active.
+Karui Standard
+Earthen Protrusion
+Rip Tier: 3 (Item Level 33)
+Supports Melee Attacks you use or Trigger yourself that Hit . Killing Blows with Supported Skills on Bleeding targets create a Blood Remnant , which can be collected to temporarily increase your Life Regeneration rate.
+Karui Standard
+Earthen Protrusion
+Tear Tier: 3 (Item Level 33)
+Supports Melee Attacks you use or Trigger yourself that Hit . On-Kill effects caused by Killing Blows with Supported Skills on Bleeding targets have a chance to occur twice.
+Karui Standard
+Earthen Protrusion
+Brink I Tier: 1
+Supports Melee Attacks that Hit . Supported Skills build up Heavy Stun more quickly, but cannot themselves Heavy Stun .
+Karui Standard
+Earthen Protrusion
+Brink II Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit . Supported Skills build up Heavy Stun more quickly, but cannot themselves Heavy Stun .
+Karui Standard
+Earthen Protrusion
+Incision Supports Attacks that Hit . Supported Skills inflict Incision on Hit , which causes targets to be increasingly more likely to be inflicted with Bleeding . All Incision is removed from a target on inflicting it with Bleeding .
+Karui Standard
+Earthen Protrusion
+Brambleslam Tier: 5 (Item Level 55)
+Supports Slams , making them Trigger Hazardous Brambles which damage and Maim targets. Cannot Support Skills used by Minions or Totems .
+Karui Standard
+Earthen Protrusion
+Enduring Impact I Tier: 1
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Karui Standard
+Earthen Protrusion
+Enduring Impact II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Karui Standard
+Earthen Protrusion
+Skittering Stone I Tier: 2 (Item Level 16)
+Supports Skills which create Earthen Formations , causing formations created by Supported Skills to Trigger Skittering Stone Minions when shattered.
+Karui Standard
+Earthen Protrusion
+Skittering Stone II Tier: 4 (Item Level 45)
+Supports Skills which create Earthen Formations , causing formations created by Supported Skills to Trigger Skittering Stone Minions when shattered.
+Karui Standard
+Earthen Protrusion
+Xoph's Pyre Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Ignite .
+Karui Standard
+Earthen Protrusion
+Uul-Netol's Embrace Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Break Armour .
+Karui Standard
+Earthen Protrusion
+Uhtred's Exodus Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Amanamu's Tithe Supports any Skill that Hits , granting an Abyssal Monster Modifier when it Culls a target.
+Karui Standard
+Earthen Protrusion
+Vruun's Inevitability Supports Melee Attacks , causing them to gain Combo when you successfully Strike targets with other Melee Attacks . Supported Skills expend their Combo when used, gaining more area of effect the higher Combo they had. Cannot Support Skills which already gain Combo , or Skills used by Minions .
+Karui Standard
+Earthen Protrusion
+Overpowering Fury Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Heavily Stunning a target with Supported Skills infuses your damage with Physical damage for a short time.
+Karui Standard
+Earthen Protrusion
+Open Wound Tier: 1
+Supports Attacks that Hit , causing targets to take increased Physical damage from all sources while inflicted with Bleeding from those skills.
+Karui Standard
+Earthen Protrusion
+Open Wound II Tier: 5 (Item Level 55)
+Supports Attacks that Hit , increasing the duration of Bleeding they inflict and making targets take increased Physical damage from all sources for as long as that Bleeding lasts.
+Karui Standard
+Earthen Protrusion
+Bloodthirst Tier: 2 (Item Level 16)
+Supports Melee Attacks that Hit , causing them to generate Rage on Hitting a Bleeding target.
+Karui Standard
+Earthen Protrusion
+Unstable Ground Tier: 1
+Supports Slams , causing Jagged Ground they create to increase the damage taken by enemies standing on it.
+Karui Standard
+Earthen Protrusion
+Sevira's Devotion Supports Attacks that Hit , triggering Blood Nova from the struck enemy.
+Karui Standard
+Earthen Protrusion
+Breaking Pin Tier: 1
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also have their Armour Broken when Hit .
+Karui Standard
+Earthen Protrusion
+Inner Rage Tier: 5 (Item Level 55)
+Supports Attacks , causing them to grant Rage when Consuming Darkness .
+Karui Standard
+Earthen Protrusion
+Heightened Accuracy I Tier: 1
+Supports Attacks that Hit , causing them to gain Accuracy .
+Karui Standard
+Earthen Protrusion
+Heightened Accuracy II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to gain Accuracy , and never miss against targets on full Life.
+Karui Standard
+Earthen Protrusion
+Lightning Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Lightning damage but deal less Cold and Fire damage.
+Karui Standard
+Earthen Protrusion
+Surprise Attack Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to Blind on Hit against targets on full life.
+Karui Standard
+Earthen Protrusion
+Blinding Potency Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing Blind it inflicts to have increased effect.
+Karui Standard
+Earthen Protrusion
+Shock Tier: 1
+Supports any Skill that Hits , making it more likely to Shock .
+Karui Standard
+Earthen Protrusion
+Poison I Supports any Skill that Hits , giving it a chance to Poison targets.
+Karui Standard
+Earthen Protrusion
+Poison II Supports any Skill that Hits , giving it a chance to Poison targets.
+Karui Standard
+Earthen Protrusion
+Poison III Supports any Skill that Hits , giving it a chance to Poison targets and causing it to inflict more powerful Poisons against Bleeding targets.
+Karui Standard
+Earthen Protrusion
+Maim Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to Maim targets.
+Karui Standard
+Earthen Protrusion
+Lasting Shock Tier: 2 (Item Level 16)
+Supports any Skill that Hits or inflicts Shock , causing its Shocks to be inflicted less often but last longer.
+Karui Standard
+Earthen Protrusion
+Close Combat I Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Karui Standard
+Earthen Protrusion
+Close Combat II Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Karui Standard
+Earthen Protrusion
+Second Wind I Tier: 2 (Item Level 16)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Karui Standard
+Earthen Protrusion
+Second Wind II Tier: 4 (Item Level 45)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Karui Standard
+Earthen Protrusion
+Second Wind III Tier: 5 (Item Level 55)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown and causing them to recover your Life when a Skill is used and goes on Cooldown.
+Karui Standard
+Earthen Protrusion
+Overamplification Tier: 4 (Item Level 45)
+Supports any Skill that Hits , making its Shocks more effective but reflecting them back to you as well.
+Karui Standard
+Earthen Protrusion
+Neural Overload Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Nearby targets are marked when they are Primed for Electrocution , and hitting a marked target with a Supported Skill will Electrocute them.
+Karui Standard
+Earthen Protrusion
+Corrosion Tier: 1
+Supports any Skill that Hits , causing Poison it applies to also Break target Armour . Cannot Support Skills that Consume Fully Broken Armour .
+Karui Standard
+Earthen Protrusion
+Bursting Plague Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it Poisons to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by Minions .
+Karui Standard
+Earthen Protrusion
+Overabundance I Tier: 1
+Supports Skills which have a Limit , increasing that Limit at the cost of their duration..
+Overabundance II Tier: 4 (Item Level 45)
+Supports Skills which have a Limit , increasing that Limit at the cost of their duration..
+Overabundance III Supports Skills which have a Limit , doubling that Limit but Cursing yourself on use. Cannot Support Persistent Skills.
+Electrocute Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing its Lightning damage to Electrocute targets.
+Karui Standard
+Earthen Protrusion
+Eonyr's Thunder Supports any Skill that Hits , causing its Lightning damage to Electrocute targets but preventing it from inflicting Shock . Targets slain while Electrocuted by Supported Skills explode, dealing a percentage of their maximum Life as Lightning damage.
+Karui Standard
+Earthen Protrusion
+Lockdown Supports any Skill that Hits , causing any Pin buildup it inflicts to be stronger the closer the target is to you.
+Karui Standard
+Earthen Protrusion
+Pin Tier: 1
+Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun .
+Karui Standard
+Earthen Protrusion
+Pin II Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun , as well as granting Critical Hit Chance against Immobilised targets.
+Karui Standard
+Earthen Protrusion
+Pin III Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun . Pin buildup caused by Supported Skill is lessened, but Pin duration is significantly longer.
+Karui Standard
+Earthen Protrusion
+Bounty Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it kills to grant Flask and Charm charges.
+Karui Standard
+Earthen Protrusion
+Bounty II Supports any Skill that Hits , causing enemies it kills to grant more Flask and Charm charges.
+Karui Standard
+Earthen Protrusion
+Mana Bounty Supports any Skill that Hits , causing enemies it kills to grant more Mana Flask charges.
+Karui Standard
+Earthen Protrusion
+Life Bounty Supports any Skill that Hits , causing enemies it kills to grant more Life Flask charges.
+Karui Standard
+Earthen Protrusion
+Life Drain Tier: 1
+Supports any Skill that Hits , causing you to recover Life when it Culls a target.
+Karui Standard
+Earthen Protrusion
+Soul Drain Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing you to recover Mana when it Culls a target.
+Karui Standard
+Earthen Protrusion
+Innervate Tier: 1
+Supports damaging Skills you use or Trigger yourself. Shocking or Electrocuting targets with Supported Skills imbues your damage with Lightning damage for a short time.
+Karui Standard
+Earthen Protrusion
+Escalating Poison Tier: 1
+Supports any Skill that Hits , allowing it to inflict an extra Poison on targets but shortening the duration of those Poisons .
+Karui Standard
+Earthen Protrusion
+Lightning Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Shock .
+Karui Standard
+Earthen Protrusion
+Deadly Poison I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Karui Standard
+Earthen Protrusion
+Deadly Poison II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Karui Standard
+Earthen Protrusion
+Swift Affliction I Tier: 1
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Karui Standard
+Earthen Protrusion
+Swift Affliction II Tier: 3 (Item Level 33)
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Karui Standard
+Earthen Protrusion
+Acute Affliction Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non- Ailment damage over time.
+Karui Standard
+Earthen Protrusion
+Slow Potency Tier: 1
+Supports any Skill, causing Slows it inflicts to be more powerful.
+Karui Standard
+Earthen Protrusion
+Precision I Tier: 1
+Supports Persistent Buff Skills, causing you to gain increased Accuracy while the Skill is active.
+Karui Standard
+Earthen Protrusion
+Precision II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Accuracy while the Skill is active.
+Karui Standard
+Earthen Protrusion
+Culling Strike I Tier: 4 (Item Level 45)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit .
+Karui Standard
+Earthen Protrusion
+Culling Strike II Tier: 5 (Item Level 55)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit , and increasing the threshold at which they will Cull targets.
+Karui Standard
+Earthen Protrusion
+Longshot I Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Karui Standard
+Earthen Protrusion
+Longshot II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Karui Standard
+Earthen Protrusion
+Break Posture Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to Daze targets when they fully Break Armour .
+Karui Standard
+Earthen Protrusion
+Cooldown Recovery I Tier: 3 (Item Level 33)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Karui Standard
+Earthen Protrusion
+Cooldown Recovery II Tier: 4 (Item Level 45)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Karui Standard
+Earthen Protrusion
+Culmination I Tier: 3 (Item Level 33)
+Supports Melee Attack Skills you use yourself that Hit . Supported Skills gain Combo when you successfully Strike targets with other Melee Attacks . Supported Skills reset their Combo on use, dealing more damage the higher Combo you had on use. Cannot Support Skills which already gain Combo .
+Karui Standard
+Earthen Protrusion
+Culmination II Tier: 5 (Item Level 55)
+Supports Melee Attack Skills you use yourself that Hit . Supported Skills gain Combo when you successfully Strike targets with other Melee Attacks . Supported Skills reset their Combo on use, dealing more damage the higher Combo you had on use. Cannot Support Skills which already gain Combo .
+Karui Standard
+Earthen Protrusion
+Malady Supports Skills which Hit , causing base chance to inflict Bleeding with Supported Skills to instead apply to base chance to Poison and vice versa.
+Karui Standard
+Earthen Protrusion
+Pursuit I Tier: 1
+Supports Melee Attacks that Hit . Supported Skills deal more Melee damage if you have struck with a Projectile Attack Hit in the last eight seconds, but cannot themselves deal Projectile damage.
+Karui Standard
+Earthen Protrusion
+Pursuit II Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit . Supported Skills deal more Melee damage if you have struck with a Projectile Attack Hit in the last eight seconds, but cannot themselves deal Projectile damage.
+Karui Standard
+Earthen Protrusion
+Pursuit III Tier: 5 (Item Level 55)
+Supports Melee Attacks that Hit . Supported Skills deal more Melee damage if you have struck with a Projectile Attack Hit in the last two seconds, but cannot themselves deal Projectile damage.
+Karui Standard
+Earthen Protrusion
+Overreach Supports Attacks which deal damage in an area. Supported Skills have significantly increased area of effect, but are less Accurate against nearby targets.
+Karui Standard
+Earthen Protrusion
+Commiserate Supports Skills you use or Trigger yourself which Hit . Supported Skills inflict more powerful Ailments if you are afflicted with those Ailments when you inflict them, while also removing from you any Ailment that they inflict.
+Karui Standard
+Earthen Protrusion
+Blindside Supports any Skill that Hits . Supported Skills are more likely to Critically Hit Blinded targets, and deal more damage with Critical Hits against Blinded targets, but cannot themselves inflict Blind .
+Karui Standard
+Earthen Protrusion
+Warm Blooded Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Freeze applied to you to last for a shorter duration while the Supported Skill is active.
+Karui Standard
+Earthen Protrusion
+Punch Through Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit . Supported Skills apply Easy Target when Knocking Back targets, causing the next Projectile Attack Hit they take to deal increased damage.
+Karui Standard
+Earthen Protrusion
+Frenzied Riposte Tier: 2 (Item Level 16)
+Supports Attacks you use or Trigger yourself that Hit , causing them to Consume the Parried Debuff on Hit to grant you a Frenzy Charge . Cannot Support Skills which already Consume the Parried Debuff .
+Karui Standard
+Earthen Protrusion
+Impale Tier: 4 (Item Level 45)
+Supports Attacks that Hit , causing them to Impale on Hit , but be unable to extract Impales .
+Karui Standard
+Earthen Protrusion
+Admixture Supports any Skill that Hits . Bleeding inflicted by those Hits is more effective against Poisoned targets, and Poison is more effective against Bleeding targets.
+Karui Standard
+Earthen Protrusion
+Charge Inhibitor Tier: 2 (Item Level 16)
+Supports any Skill you use or Trigger yourself, causing it to deal more Damage if you have a Charge but prevents it from consuming Charges . Cannot Support Skills which require Charges to be used.
+Karui Standard
+Earthen Protrusion
+Frozen Spite Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing Killing Blows on Frozen targets to Trigger Ice Fragments . Cannot Support Skills used by Minions or Totems .
+Karui Standard
+Earthen Protrusion
+Tul's Stillness Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Freeze Buildup .
+Karui Standard
+Earthen Protrusion
+Rakiata's Flow Supports Skills that Hit , causing those Hits to treat target Elemental Resistances as inverted.
+Karui Standard
+Earthen Protrusion
+Tacati's Ire Supports Skills which Hit . Poison inflicted with Supported Skills deals damage faster the higher your Rage .
+Karui Standard
+Earthen Protrusion
+Arakaali's Lust Supports any Skill that Hits , causing it to deal more damage the more Poisons are on the target.
+Karui Standard
+Earthen Protrusion
+Sharpened Blades Tier: 2 (Item Level 16)
+Supports Melee Attacks that Hit and are made with Bladed weapons. When Supported Skills Dismember a target, you gain a Buff that causes you to deal extra Physical damage.
+Karui Standard
+Earthen Protrusion
+Blood Reave Tier: 4 (Item Level 45)
+Supports Melee Attacks that Hit , causing you to gain Blood-Soaked when they kill a Bleeding target but preventing them from inflicting Bleeding .
+Karui Standard
+Earthen Protrusion
+Wind Blades Tier: 5 (Item Level 55)
+Supports Melee Attacks that Hit and are made with Bladed weapons, causing them to inflict Wind Blades on Hit .
+Karui Standard
+Earthen Protrusion
+Amplification Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making its Shocks more effective.
+Karui Standard
+Earthen Protrusion
+Sitting Duck Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also take increased Physical damage while Pinned .
+Karui Standard
+Earthen Protrusion
+Excision Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to remove an additional Impale on Hit .
+Karui Standard
+Earthen Protrusion
+Dark Torture Tier: 5 (Item Level 55)
+Supports Melee Attacks , causing them to spend Darkness to count as Attacking from Stealth .
+Karui Standard
+Earthen Protrusion
+Sand and Death Tier: 4 (Item Level 45)
+Supports Melee Skills which Hit enemies. Grants Sand-Ingrained on Killing a Blinded enemy with a Hit from supported Skills.
+Karui Standard
+Earthen Protrusion
+Cold Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Cold damage but deal less Fire and Lightning damage.
+Karui Standard
+Earthen Protrusion
+Magnified Area I Tier: 1
+Supports any Skill with an area of effect, making it larger.
+Karui Standard
+Earthen Protrusion
+Magnified Area II Tier: 3 (Item Level 33)
+Supports any Skill with an area of effect, making it larger.
+Karui Standard
+Earthen Protrusion
+Supercritical Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage with Critical Hits but have less Critical Hit chance.
+Karui Standard
+Earthen Protrusion
+Mana Leech Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Mana.
+Karui Standard
+Earthen Protrusion
+Oisín's Oath Supports any Skill that Hits , causing it to Leech Mana based on [Elementaldamage|Elemental] damage instead of Physical damage.
+Karui Standard
+Earthen Protrusion
+Chaos Attunement Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Gain Chaos damage but cost more Mana.
+Karui Standard
+Earthen Protrusion
+Concentrated Area Tier: 1
+Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher.
+Karui Standard
+Earthen Protrusion
+Ice Bite I Tier: 1
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Karui Standard
+Earthen Protrusion
+Ice Bite II Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Karui Standard
+Earthen Protrusion
+Bhatair's Vengeance Supports Attacks and Warcries you use or Trigger yourself that Hit . Freezing a target with Supported Skills infuses you and your allies with Cold for a short time.
+Karui Standard
+Earthen Protrusion
+Freeze Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making it more effective at Freezing targets.
+Karui Standard
+Earthen Protrusion
+Elemental Focus Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more [Elementaldamage|Elemental damage] but be unable to inflict Elemental Ailments .
+Karui Standard
+Earthen Protrusion
+Wildfire Tier: 2 (Item Level 16)
+Supports any Skill that Hits , Spreading Ignites it inflicts to nearby targets after a delay.
+Karui Standard
+Earthen Protrusion
+Withering Touch Tier: 1
+Supports any Skill that Hits , giving it a chance to Wither targets on Hit .
+Karui Standard
+Earthen Protrusion
+Frost Nexus Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to create patches of Chilled Ground around Frozen targets.
+Karui Standard
+Earthen Protrusion
+Shock Siphon Supports any Skill that Hits , causing you to recover Energy Shield when it kills a Shocked target.
+Karui Standard
+Earthen Protrusion
+Shock Conduction I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target.
+Karui Standard
+Earthen Protrusion
+Shock Conduction II Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target. Always Shocks targets which are Drenched .
+Karui Standard
+Earthen Protrusion
+Deep Freeze Tier: 1
+Supports any Skill that Hits , causing Freeze it inflicts to last longer.
+Karui Standard
+Earthen Protrusion
+Pinpoint Critical Supports any Skill that Hits , causing it to Critically Hit more often but deal less damage with Critical Hits .
+Karui Standard
+Earthen Protrusion
+Frostfire Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Consume Freeze completely on Igniting a Frozen target to boost the effect of the Ignite . Cannot Support Skills that Consume Freeze or Ignite .
+Karui Standard
+Earthen Protrusion
+Stormfire Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Targets Shocked by Supported Skills take additional Lightning damage when taking Fire damage from Ignite .
+Karui Standard
+Earthen Protrusion
+Biting Frost I Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze . Cannot Support Skills that already Consume Freeze .
+Karui Standard
+Earthen Protrusion
+Biting Frost II Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze , leaving them Chilled . Cannot Support Skills that already Consume Freeze .
+Karui Standard
+Earthen Protrusion
+Fiery Death Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing targets it Ignites to have a chance to explode on death.
+Karui Standard
+Earthen Protrusion
+Find Weakness Tier: 1
+Supports any Skill that Hits , causing them to apply Critical Weakness to targets on full life.
+Karui Standard
+Earthen Protrusion
+Cold Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Freeze .
+Karui Standard
+Earthen Protrusion
+Clarity I Tier: 1
+Supports Persistent Buff Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Karui Standard
+Earthen Protrusion
+Clarity II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Karui Standard
+Earthen Protrusion
+Potent Exposure Tier: 2 (Item Level 16)
+Supports Skills which can inflict Exposure on targets, increasing the effect of that Exposure .
+Karui Standard
+Earthen Protrusion
+Rising Tempest Tier: 2 (Item Level 16)
+Supports Skills which deal damage, raising Elemental damage dealt for each Elemental Type of Skills used in the past 8 seconds. Cannot Support Skills used by Minions .
+Karui Standard
+Earthen Protrusion
+Bone Shrapnel Tier: 2 (Item Level 16)
+Karui Standard
+Earthen Protrusion
+Embitter Tier: 2 (Item Level 16)
+Supports Skills which can damage targets with Hits , causing all sources of damage Gained to instead be treated as damage Gained as extra Cold for Supported Skills.
+Karui Standard
+Earthen Protrusion
+Mysticism I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal more Spell damage while on full Energy Shield while the Supported Skill is active.
+Karui Standard
+Earthen Protrusion
+Mysticism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal more Spell damage while on full Energy Shield while the Supported Skill is active.
+Karui Standard
+Earthen Protrusion
+Upwelling I Supports Persistent Buff Skills, causing your Minions to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Karui Standard
+Earthen Protrusion
+Upwelling II Supports Persistent Buff Skills, causing your Minions to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Karui Standard
+Earthen Protrusion
+Strong Hearted Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Shock applied to you to last for a shorter duration while the Supported Skill is active.
+Karui Standard
+Earthen Protrusion
+Static Shocks Tier: 3 (Item Level 33)
+Supports Skills which Hit . Shocking or Electrocuting a target with Hits from Supported Skills Triggers Static Shocks, causing that target to become a source of Lightning damage sending pulses towards nearby targets.
+Karui Standard
+Earthen Protrusion
+Grounding Rod Tier: 3 (Item Level 33)
+Supports Attacks which Hit , applying the Grounding Rod Debuff to enemies you Electrocute with Supported Skills. Hitting an enemy afflicted by Grounding Rod with a Chaining Lightning beam Triggers Lightning Burst. Grounding Rod is removed when the enemy is no longer Electrocuted .
+Karui Standard
+Earthen Protrusion
+Living Lightning I Tier: 2 (Item Level 16)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Karui Standard
+Earthen Protrusion
+Living Lightning II Tier: 4 (Item Level 45)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Karui Standard
+Earthen Protrusion
+Electromagnetism Tier: 3 (Item Level 33)
+Supports Skills that Hit . When Supported Skills Hit a target that is near Shocked or Electrocuted targets, trigger Shocking Rift, sucking in nearby targets, Hindering them, and dealing Lightning damage at an interval.
+Karui Standard
+Earthen Protrusion
+Esh's Radiance Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Shock .
+Karui Standard
+Earthen Protrusion
+Atziri's Communion Supports Persistent Skills, making them Reserve Life instead of Spirit . Cannot Support Skills which create Minions .
+Karui Standard
+Earthen Protrusion
+Varashta's Blessing Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions .
+Karui Standard
+Earthen Protrusion
+Coursing Current Tier: 1
+Supports Skills which Hit . Shocking or Electrocuting a target with Supported Skills Triggers Coursing Current, which sends Chaining Lightning Projectiles to nearby Drenched targets.
+Karui Standard
+Earthen Protrusion
+Brittle Armour Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Freezing a target with Supported Skills causes Physical damage against them to Break Armour . Fully Breaking Armour with Supported Skills also increases Cold damage taken from Hits .
+Karui Standard
+Earthen Protrusion
+Practical Magic Tier: 3 (Item Level 33)
+Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Karui Standard
+Earthen Protrusion
+Practical Magic II Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Karui Standard
+Earthen Protrusion
+Elemental Penetration Supports any Skill that Hits , making those Hits Penetrate target Elemental resistances.
+Karui Standard
+Earthen Protrusion
+Atmospheric Mana Tier: 5 (Item Level 55)
+Supports Persistent Buff Skills, causing reaching Low Mana to cause insufficient Mana to not prevent your Spell casts or Triggers for a short duration.
+Karui Standard
+Earthen Protrusion
+Pinned Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing any Pin it inflicts to last longer.
+Karui Standard
+Earthen Protrusion
+Puppet Master I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, granting you a chance to gain a Puppet Master stack when one of your Minions is Revived while the Supported Skill is active.
+Karui Standard
+Earthen Protrusion
+Puppet Master II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, granting you a chance to gain a Puppet Master stack when one of your Minions is Revived while the Supported Skill is active.
+Karui Standard
+Earthen Protrusion
+Prolonged Electrocution Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Electrocution it inflicts to last longer and apply Jolt stacks on targets, increasing the Lightning Damage they take.
+Karui Standard
+Earthen Protrusion
+Sevira's Malice Supports any Skill that Hits , causing it to Consume Freeze on the target to inflict Corrupted Blood . Cannot Support Skills that already Consume Freeze .
+Karui Standard
+Earthen Protrusion
+Darktongue's Reproach Karui Standard
+Earthen Protrusion
+Her Declaration Supports Persistent Buff Skills, causing targets that enter your Presence to become Intimidated while the Skill is active.
+Karui Standard
+Earthen Protrusion
+Seraph's Heart Supports Persistent Buff Skills, providing a chance for targets to calculate their Hits as though your Resistances were 90% while the Skill is active.
+Karui Standard
+Earthen Protrusion
+Arbiter's Reach Supports Persistent Buff Skills, causing you periodically grant Guard to allies in your Presence while the Skill is active.
+Karui Standard
+Earthen Protrusion
+Uhtred's Constellation Supports non-instant Skills you use yourself which have a Cooldown, granting them two additional Cooldown uses and more damage per different Skill with a Cooldown you have used recently.
+Karui Standard
+Earthen Protrusion
+Vorana's Siege Supports Skills which Hit targets and have an area of effect, increasing the affected area and causing it to Hit Isolated targets harder.
+Karui Standard
+Earthen Protrusion
+Mórrigan's Insight Supports any Skill that Hits , causing it to deal more damage and trigger Nature's Exchange when consuming Freeze on targets. Cannot Support Skills that already Consume Freeze .
+Karui Standard
+Earthen Protrusion
+Concussive Runes Supports Attacks that Hit , causing a Runic Shockwave to erupt under targets they Heavy Stun . The Shockwave costs Runic Ward , and will not Trigger if you do not have enough Runic Ward .
+Karui Standard
+Earthen Protrusion
+Runic Infusion Supports Attacks you use or Trigger yourself, causing them to cost Runic Ward to use but deal additional Physical damage based on their Runic Ward cost. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Karui Standard
+Earthen Protrusion
+Runic Extraction Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a Verisium Infusion Remnant .
+Karui Standard
+Earthen Protrusion
+Scouring Flame Supports any Skill that Hits , causing inflicted Ignites to deal more damage but the Skill to gain a Runic Ward cost.
+Karui Standard
+Earthen Protrusion
+Healing Runes Supports Persistent Buff Skills, causing you to lose Runic Ward and heal nearby allies based on the Ward lost. Healing done is split between allies who are not on full Life.
+Karui Standard
+Earthen Protrusion
+Olroth's Hubris Supports Attacks you use or Trigger yourself that Hit , causing them to cost Runic Ward to use but deal additional Physical and Cold damage based on their Runic Ward cost, in addition to causing Physical damage to Contribute to Freeze buildup. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Karui Standard
+Earthen Protrusion
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

@@ -1,0 +1,185 @@
+Volatile_Shades - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+Volatile Shades SupportGemVolatileShades
+Supported Gem /9
+SupportGemVolatileShades ">
+Volatile Shades
+Support
+Attack , Trigger , AoE , Physical
+Tier: 1
+Category : Volatile Shades
+Cost Multiplier: 120%
+Support Requirements : +5 Int
+Supports Skills which create Shades , causing them to Trigger an explosion on death.
+Support
+trigger volatile shades explosion on shade death [1]
+Shade Explosion
+Level: (1 — 20)
+This Skill will copy the Level of the Gem it is Socketed in
+Attack Damage: (60 — 245)% of base
+Explosion radius is 1.6 metres
+Modifiers to Shade damage apply to explosion damage
+is area damage [1]
+skill triggered by support which grants it [1]
+triggerable in any set [1]
+Place into a Skill's Support Gem socket in the Skills Panel to apply its effects to that Skill. You cannot have multiple Support Gems of the same Category socketed within one Skill.
+Show hidden stats
+Skill Gems /3
+Tier
+Gems
+1
+Shroud
+7
+Shadow Extraction
+9
+Duplicity
+From /1
+Uncut Support Gem (Level 1)
+Level Effect /40
+Level
+Requires Level
+Int
+Mana
+CooldownTime
+TriggeredVolatileShadesExplosionPlayer
+1
+0
+0
+120%
+0
+60%
+2
+0
+66%
+3
+0
+73%
+4
+0
+80%
+5
+0
+87%
+6
+0
+94%
+7
+0
+102%
+8
+0
+109%
+9
+0
+116%
+10
+0
+123%
+11
+0
+131%
+12
+0
+140%
+13
+0
+149%
+14
+0
+160%
+15
+0
+171%
+16
+0
+183%
+17
+0
+197%
+18
+0
+211%
+19
+0
+227%
+20
+0
+245%
+21
+264%
+22
+284%
+23
+306%
+24
+330%
+25
+355%
+26
+383%
+27
+413%
+28
+444%
+29
+479%
+30
+516%
+31
+556%
+32
+599%
+33
+645%
+34
+695%
+35
+748%
+36
+806%
+37
+869%
+38
+936%
+39
+1008%
+40
+1086%
+Id
+VolatileShadesSupport
+BaseType
+Volatile Shades
+Class
+Support Gems
+ItemType
+Metadata/Items/Gems/SupportGemVolatileShades
+Version history /1
+Version
+Changes
+1.0.0
+- New Support: Volatile Shades .
+Supported Gem /9
+Shadow Assault Strike rapidly three times, with the Final Strike creating a Shade that dashes through enemies, and causing any other Shades you have to teleport to the target and repeat the dash. When Ambushing , dash to the target and immediately perform the Final Strike .
+Shadow Assault
+Shade Dash
+Void Illusion While active, creates a short-lived Shade whenever you dodge roll. Shades created this way have 1 Life, and Trigger an explosion if destroyed by an enemy Hit .
+Void Illusion
+Shroud Cloak yourself in shadow, dash in the target direction and enter Stealth , creating a Shade at your previous location. Targets near the Shade take minor damage and are Blinded , and Unique monsters are Blinded in a much larger radius. This Skill can be used while using other Skills to interrupt them.
+Bloodstalker Single out your prey and close in for the kill, entering Stealth and creating a Shade . A random nearby enemy is chosen as your Prey, and all other nearby enemies are Deathtouched, reducing their detection range. Killing your Prey heals you and Triggers a bloodsoaked dagger that Chains between Deathtouched enemies. This Skill can be used while using other Skills to interrupt them.
+Bloodstalker
+Death's Dagger
+Shadow Extraction Spin forward, Hitting targets around you twice. Hitting an enemy that is Engulfed in Darkness Consumes the Debuff , manifesting a Shade that backstabs the enemy.
+Shadow Extraction
+Backstab
+Scapegoat When you're caught in a sticky situation, a decoy is the perfect tool to throw pursuers off the scent. While active, being Hit Triggers the creation of a Shade near you.
+Scapegoat
+Shade
+Nightmare Build Glory by creating Shades . When you have maximum Glory , invoke unspeakable powers to create a new Shade , then transform all of your Shades into invulnerable creatures of nightmare. These demonic shades act on their own and no longer copy your Skills or deal your damage, but can move and Attack freely until the energy animating them expires.
+Nightmare
+Shade Whip
+Duplicity Prepare yourself to bait an attack and take advantage. The next time a nearby enemy would Hit you, [EngulfInDarkness|Engulf] them and all nearby enemies in Darkness, and teleport behind them in Stealth , leaving a Shade in your position to take the Hit instead and retaliate. Avoiding damage in this way causes you to accumulate Heavy Stun buildup, and none of this Skill's other effects will occur if the Hit Heavy Stuns you.
+Duplicity
+Grasp of Darkness
+Into The Shadows Your supernaturally enhanced reflexes allow you to turn the tables on enemies. This Skill is automatically Triggered when you are Hit , causing you to enter Stealth , create a Shade , and dull the senses of enemies around you, reducing their ability to detect you as if they were Blinded .
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.

@@ -1,0 +1,139 @@
+Chernobog's Pillar Blacksteel Tower Shield - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Chernobog's Pillar Unique
+Forge recipe
+Unique "> Chernobog's Pillar
+Chernobog's Pillar
+Blacksteel Tower Shield
+Ezomyte Tower Shields
+Quality : +20%
+Block chance: 26%
+Armour : (460-576)
+Base Movement Speed: -0.03
+Requires: Level 61 , 86 Str
+(100 — 150) % increased Armour
+Gain 1 % of damage as Fire damage per 1% Chance to Block
++(30 — 40) % to Fire Resistance
++(23 — 29) % to Chaos Resistance
++(150 — 200) to Stun Threshold
+Fire dances with those who doubt
+Licks the skin and flesh from the fearful
+Where there is no fear
+There is no flame
+Unique Runeforging /1
+Runemastered Blacksteel Tower Shield Block chance: 26%
+Armour : 102
+Base Movement Speed: -0.03
+Runic Ward : 88
+Requires: 91 Str
+Runeforging: Verisium 5000 , Uhtred's Crest of the Chalice 1
+Vaal Orb Corrupted Enchantment /7
+1 1 1 Armour (15 — 25) % increased Armour
+Item Level Local Weight 1 (15 — 25) % increased Armour Armour 1
+Close
+1 1 1 (10 — 20) % reduced Attribute Requirements
+Item Level Local Weight 1 (10 — 20) % reduced Attribute Requirements 1
+Close
+1 1 1 Damage (40 — 50) % increased Thorns damage
+Item Level Global Weight 1 (40 — 50) % increased Thorns damage Damage 1
+Close
+1 1 1 (10 — 15) % increased Block chance
+Item Level Local Weight 1 (10 — 15) % increased Block chance 1
+Close
+1 1 1 +3 % to maximum Block chance
+Item Level Global Weight 1 +3 % to maximum Block chance 1
+Close
+1 1 1 Life (20 — 25) Life gained when you Block
+Item Level Global Weight 1 (20 — 25) Life gained when you Block Life 1
+Close
+1 1 1 Mana (10 — 15) Mana gained when you Block
+Item Level Global Weight 1 (10 — 15) Mana gained when you Block Mana 1
+Close
+7 1 Total
+Version history /1
+Version
+Changes
+0.5.5
+* Fixed a bug where the Damage Modifier from Legacy of Chernobog's Pillar was not stacking correctly with Chernobog's Pillar.
+The Market
+The Market
+Acronym
+Stun , Fire damage , Armour , Block , Resistance , Gain
+Icon
+Art/2DItems/Offhand/Shields/Uniques/ChernobogsPillar
+Release Version
+Dawn of the Hunt
+BaseType
+Blacksteel Tower Shield
+Family DisplayOnlyCharacterSkill Domains Item (1) GenerationType Unique (3)
++(30 — 40) % to Fire Resistance
+Family FireResistance Domains Item (1) GenerationType Unique (3) Stats base fire damage resistance % 30 — 40 Global
+Craft Tags elemental_resistance fire_resistance Elemental Fire Resistance
+(100 — 150) % increased Armour
+Family DefencesPercent Domains Item (1) GenerationType Unique (3) Stats local physical damage reduction rating +% 100 — 150 Local
+Craft Tags defences Armour
++(23 — 29) % to Chaos Resistance
+Family ChaosResistance Domains Item (1) GenerationType Unique (3) Stats base chaos damage resistance % 23 — 29 Global
+Craft Tags chaos_resistance Chaos Resistance
++(150 — 200) to Stun Threshold
+Family StunThreshold Domains Item (1) GenerationType Unique (3) Stats stun threshold + 150 — 200 Global
+Gain 1 % of damage as Fire damage per 1% Chance to Block
+Family FireDamage Domains Item (1) GenerationType Unique (3) Stats non skill all damage % to gain as fire + per 1% attack block chance 1 — 1 Global
+Forge recipe
+Equip Recipe /1
+Offer
+Your Offer
+Note
+Legacy of Chernobog's Pillar
+1x Aldur's Legacy
+1x Chernobog's Pillar
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

@@ -1,0 +1,1080 @@
+Maraketh Standard - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Maraketh Standard SkillGemCulturalBannerMaraketh
+Supported By /224
+SkillGemCulturalBannerMaraketh ">
+Maraketh Standard
+Attack
+Buff , Persistent , Trigger , AoE , Duration
+Level: (1 — 20)
+Requires: Level (1 — 90)
+Your placed Banners periodically kick up Whirlwinds , Slowing enemies and Blinding them in its area of effect. Entering or leaving the Whirlwind collapses it, dealing damage, causing Knockback and Buffing nearby Allies .
+Maraketh Standard
+Create 3 Whirlwinds when you place a Banner
+Placed Banners create a Whirlwind every (2.1 — 2.5) seconds
+Placed Banners add a stage to a Whirlwind in their area every second
+Modifiers to Cooldown Recovery Rate also apply to
+Whirlwind creation and stage gain frequency
+cultural standard limit [1]
+skill desired amount override [1]
+Whirlwind
+Attack Damage: (60 — 217)% of base
+Knocks Back Enemies
+Slows enemy movement speed by 30 %
+Maximum 3 stages
+Collapse deals +150 % more damage per additional stage
+10 % more Knockback distance per stage
+Collapse Buffs Allies within 3 metres for 8 seconds
+Buff grants +4 to Total Evasion per 10 Item Evasion on your Equipped Armour Items
+Limit 6 Whirlwinds
+Whirlwind radius is 1.8 metres
++0.3 m to Radius per additional stage
+Elemental Whirlwinds Gain 50 % of damage as damage of the corresponding Type
+base skill show average damage instead of dps [1]
+display statset hide usage stats [1]
+is area damage [1]
+sandstorm swipe nova radius + [3]
+secondary skill triggered by primary skill of gem [1]
+skill specific stat description mode [1]
+visual hit effect physical is wind [1]
+windstorm art variation [4]
+Additional Effects From Quality:
+Buff grants (0 — 10) % of Damage Gained as Extra Cold Damage
+Place one or more Skill Gems into this Meta Gem's sockets in the Skills Panel. The socketed Skills will be incorporated into the Meta Gem's effect.
+Show hidden stats
+Recommended Support Gems /5
+Tier
+Gems
+1
+Magnified Area I , Execute I , Slow Potency
+2
+Life Leech I , Freeze , Frozen Spite
+3
+Knockback , Close Combat I , Brittle Armour
+4
+Cold Exposure , Cooldown Recovery II
+5
+Culling Strike II , Elemental Confluence
+From /1
+Bannerlord of the Maraketh
+Level Effect /40
+Level
+Requires Level
+Whirlwind
+Placed Banners create a Whirlwind every 2.5 seconds
+1
+0
+60%
+2.5
+2
+3
+66%
+2.5
+3
+6
+73%
+2.5
+4
+10
+79%
+2.5
+5
+14
+86%
+2.4
+6
+18
+93%
+2.4
+7
+22
+100%
+2.4
+8
+26
+106%
+2.4
+9
+31
+112%
+2.4
+10
+36
+119%
+2.3
+11
+41
+125%
+2.3
+12
+46
+133%
+2.3
+13
+52
+141%
+2.3
+14
+58
+150%
+2.3
+15
+64
+159%
+2.2
+16
+66
+169%
+2.2
+17
+72
+180%
+2.2
+18
+78
+191%
+2.2
+19
+84
+204%
+2.2
+20
+90
+217%
+2.1
+21
+232%
+2.1
+22
+247%
+2.1
+23
+264%
+2.1
+24
+281%
+2.1
+25
+300%
+2
+26
+320%
+2
+27
+341%
+2
+28
+364%
+2
+29
+388%
+2
+30
+414%
+1.9
+31
+442%
+1.9
+32
+471%
+1.9
+33
+503%
+1.9
+34
+536%
+1.9
+35
+572%
+1.8
+36
+610%
+1.8
+37
+651%
+1.8
+38
+694%
+1.8
+39
+740%
+1.8
+40
+789%
+1.7
+Id
+CulturalBannerMaraketh
+BaseType
+Maraketh Standard
+Class
+Meta Skill Gem
+TargetTypes
+Any
+Type
+OngoingSkill, HasReservation, Persistent, Buff, Duration, NoAttackOrCastTime, AffectedByCooldownRate, Limit
+ItemType
+Metadata/Items/Gems/SkillGemCulturalBannerMaraketh
+ActiveSkillsCode
+cultural_banner_maraketh
+Supported By /224
+Fire Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Fire damage but deal less Cold and Lightning damage.
+Maraketh Standard
+Whirlwind
+Efficiency I Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Maraketh Standard
+Whirlwind
+Efficiency II Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Maraketh Standard
+Whirlwind
+Knockback Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Knock Back targets.
+Maraketh Standard
+Whirlwind
+Life Leech I Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Maraketh Standard
+Whirlwind
+Life Leech II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Maraketh Standard
+Whirlwind
+Life Leech III Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing their Physical damage to Leech Life and preventing Leech gained this way from being removed at full Life.
+Maraketh Standard
+Whirlwind
+Fire Penetration II Supports any Skill that Hits , making those Hits ignore the target's Fire resistance.
+Maraketh Standard
+Whirlwind
+Bleed I Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Maraketh Standard
+Whirlwind
+Bleed II Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Maraketh Standard
+Whirlwind
+Bleed III Supports any Skill that Hits , causing it to inflict Bleeding .
+Maraketh Standard
+Whirlwind
+Bleed IV Supports any Skill that Hits , causing it to deal more Melee Physical damage to Bleeding targets, but be unable to inflict Bleeding itself. Supported Skills also inflict Incision on Hit .
+Maraketh Standard
+Whirlwind
+Immolate Tier: 3 (Item Level 33)
+Supports Attacks , granting them extra Fire Damage against Ignited enemies but making them unable to Ignite enemies themselves.
+Maraketh Standard
+Whirlwind
+Brutality I Tier: 1
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Maraketh Standard
+Whirlwind
+Brutality II Tier: 2 (Item Level 16)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Maraketh Standard
+Whirlwind
+Pure Brutality Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Maraketh Standard
+Whirlwind
+Lifetap Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit .
+Maraketh Standard
+Whirlwind
+Atalui's Bloodletting Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit .
+Maraketh Standard
+Whirlwind
+Execute I Tier: 1
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Maraketh Standard
+Whirlwind
+Execute II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Maraketh Standard
+Whirlwind
+Execute III Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life , as well as dealing more damage while you are on Low Life .
+Maraketh Standard
+Whirlwind
+Compressed Duration I Tier: 1
+Supports any Skill with a duration, making that duration shorter.
+Compressed Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration shorter.
+Prolonged Duration I Tier: 1
+Supports any Skill with a duration, making that duration longer.
+Prolonged Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration longer.
+Ignite I Tier: 1
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Maraketh Standard
+Whirlwind
+Ignite II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Maraketh Standard
+Whirlwind
+Ignite III Tier: 5 (Item Level 55)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Maraketh Standard
+Whirlwind
+Searing Flame I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Maraketh Standard
+Whirlwind
+Searing Flame II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Maraketh Standard
+Whirlwind
+Searing Flame III Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Maraketh Standard
+Whirlwind
+Eternal Flame I Tier: 1
+Supports any Skill that Hits , causing its Ignites to last longer.
+Maraketh Standard
+Whirlwind
+Eternal Flame II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing its Ignites to last longer.
+Maraketh Standard
+Whirlwind
+Inferno Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to refresh Ignites on Critical Hit .
+Maraketh Standard
+Whirlwind
+Exploit Weakness Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal more damage against targets with Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Maraketh Standard
+Whirlwind
+Combustion Tier: 3 (Item Level 33)
+Supports Attacks Skills. Killing an enemy Ignited by Supported Skills imbues your Attacks with Fire damage for a short time.
+Maraketh Standard
+Whirlwind
+Stun I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Maraketh Standard
+Whirlwind
+Stun II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Maraketh Standard
+Whirlwind
+Relentless Stun Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to build up Stun significantly more quickly, at the cost of damage.
+Maraketh Standard
+Whirlwind
+Break Endurance Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing the Skill to have a chance based on the target's Power to grant an Endurance Charge when Fully Breaking target Armour .
+Maraketh Standard
+Whirlwind
+Armour Demolisher I Tier: 1
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Maraketh Standard
+Whirlwind
+Armour Demolisher II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Maraketh Standard
+Whirlwind
+Rageforged I Tier: 4 (Item Level 45)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage. If you don't have enough Rage to spend, the damage bonus will not apply.
+Maraketh Standard
+Whirlwind
+Rageforged II Tier: 5 (Item Level 55)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage, with a chance to skip spending Rage while still benefitting as though it had. If you don't have enough Rage to spend, the damage bonus will not apply.
+Maraketh Standard
+Whirlwind
+Armour Explosion Tier: 1
+Supports Attacks and Warcries that Hit , causing them to Trigger a Fiery Explosion when they Fully Break an enemy's Armour .
+Maraketh Standard
+Whirlwind
+Armour Implosion Tier: 3 (Item Level 33)
+Supports Attacks and Warcries that Hit , causing them to Trigger an Implosion when they Hit an enemy with Fully Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Maraketh Standard
+Whirlwind
+Fire Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Ignite
+Maraketh Standard
+Whirlwind
+Deep Cuts I Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Maraketh Standard
+Whirlwind
+Deep Cuts II Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Maraketh Standard
+Whirlwind
+Vitality I Tier: 1
+Supports Persistent Buff Skills, causing you to gain Life Regeneration while the Skill is active.
+Maraketh Standard
+Whirlwind
+Vitality II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain Life Regeneration while the Skill is active.
+Maraketh Standard
+Whirlwind
+Herbalism I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to gain increased Life recovery from Flasks while the Skill is active.
+Maraketh Standard
+Whirlwind
+Herbalism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Life recovery from Flasks while the Skill is active.
+Maraketh Standard
+Whirlwind
+Cannibalism I Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing you to recover Life on kill while the Skill is active.
+Maraketh Standard
+Whirlwind
+Cannibalism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to recover Life on kill while the Skill is active.
+Maraketh Standard
+Whirlwind
+Compound Fracture Tier: 3 (Item Level 33)
+Supports Skills that Hit . Supported Skills Aggravate Bleeding on Hitting Heavily Stunned targets.
+Maraketh Standard
+Whirlwind
+Armour Break II Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Maraketh Standard
+Whirlwind
+Armour Break III Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Maraketh Standard
+Whirlwind
+Elemental Armament I Tier: 1
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Maraketh Standard
+Whirlwind
+Elemental Armament II Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Maraketh Standard
+Whirlwind
+Elemental Confluence Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more Elemental damage and to deal more damage for each Elemental Ailment on targets they Hit . Supported Skills cannot themselves inflict Elemental Ailments .
+Maraketh Standard
+Whirlwind
+Heft Tier: 5 (Item Level 55)
+Supports Skills which deal damage, increasing the maximum Physical damage of their Hits .
+Maraketh Standard
+Whirlwind
+Rusted Spikes Supports Skills which deal damage with Hits . When Supported Skills Pin a target, they also Aggravate Bleeding on that target.
+Maraketh Standard
+Whirlwind
+Thornskin I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal increased Thorns damage while the Supported Skill is active.
+Maraketh Standard
+Whirlwind
+Thornskin II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal increased Thorns damage while the Supported Skill is active.
+Maraketh Standard
+Whirlwind
+Direstrike I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal increased Attack damage while on Low Life while the Supported Skill is active.
+Maraketh Standard
+Whirlwind
+Direstrike II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal increased Attack damage while on Low Life while the Supported Skill is active.
+Maraketh Standard
+Whirlwind
+Cool Headed Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Ignite applied to you to last for a shorter duration while the Supported Skill is active.
+Maraketh Standard
+Whirlwind
+Incision Supports Attacks that Hit . Supported Skills inflict Incision on Hit , which causes targets to be increasingly more likely to be inflicted with Bleeding . All Incision is removed from a target on inflicting it with Bleeding .
+Maraketh Standard
+Whirlwind
+Enduring Impact I Tier: 1
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Maraketh Standard
+Whirlwind
+Enduring Impact II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Maraketh Standard
+Whirlwind
+Xoph's Pyre Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Ignite .
+Maraketh Standard
+Whirlwind
+Uul-Netol's Embrace Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Break Armour .
+Maraketh Standard
+Whirlwind
+Uhtred's Exodus Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Amanamu's Tithe Supports any Skill that Hits , granting an Abyssal Monster Modifier when it Culls a target.
+Maraketh Standard
+Whirlwind
+Overpowering Fury Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Heavily Stunning a target with Supported Skills infuses your damage with Physical damage for a short time.
+Maraketh Standard
+Whirlwind
+Open Wound Tier: 1
+Supports Attacks that Hit , causing targets to take increased Physical damage from all sources while inflicted with Bleeding from those skills.
+Maraketh Standard
+Whirlwind
+Open Wound II Tier: 5 (Item Level 55)
+Supports Attacks that Hit , increasing the duration of Bleeding they inflict and making targets take increased Physical damage from all sources for as long as that Bleeding lasts.
+Maraketh Standard
+Whirlwind
+Sevira's Devotion Supports Attacks that Hit , triggering Blood Nova from the struck enemy.
+Maraketh Standard
+Whirlwind
+Breaking Pin Tier: 1
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also have their Armour Broken when Hit .
+Maraketh Standard
+Whirlwind
+Inner Rage Tier: 5 (Item Level 55)
+Supports Attacks , causing them to grant Rage when Consuming Darkness .
+Maraketh Standard
+Whirlwind
+Heightened Accuracy I Tier: 1
+Supports Attacks that Hit , causing them to gain Accuracy .
+Maraketh Standard
+Whirlwind
+Heightened Accuracy II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to gain Accuracy , and never miss against targets on full Life.
+Maraketh Standard
+Whirlwind
+Lightning Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Lightning damage but deal less Cold and Fire damage.
+Maraketh Standard
+Whirlwind
+Surprise Attack Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to Blind on Hit against targets on full life.
+Maraketh Standard
+Whirlwind
+Blinding Potency Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing Blind it inflicts to have increased effect.
+Maraketh Standard
+Whirlwind
+Shock Tier: 1
+Supports any Skill that Hits , making it more likely to Shock .
+Maraketh Standard
+Whirlwind
+Poison I Supports any Skill that Hits , giving it a chance to Poison targets.
+Maraketh Standard
+Whirlwind
+Poison II Supports any Skill that Hits , giving it a chance to Poison targets.
+Maraketh Standard
+Whirlwind
+Poison III Supports any Skill that Hits , giving it a chance to Poison targets and causing it to inflict more powerful Poisons against Bleeding targets.
+Maraketh Standard
+Whirlwind
+Maim Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to Maim targets.
+Maraketh Standard
+Whirlwind
+Lasting Shock Tier: 2 (Item Level 16)
+Supports any Skill that Hits or inflicts Shock , causing its Shocks to be inflicted less often but last longer.
+Maraketh Standard
+Whirlwind
+Close Combat I Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Maraketh Standard
+Whirlwind
+Close Combat II Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Maraketh Standard
+Whirlwind
+Second Wind I Tier: 2 (Item Level 16)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Maraketh Standard
+Whirlwind
+Second Wind II Tier: 4 (Item Level 45)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Maraketh Standard
+Whirlwind
+Second Wind III Tier: 5 (Item Level 55)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown and causing them to recover your Life when a Skill is used and goes on Cooldown.
+Maraketh Standard
+Whirlwind
+Overamplification Tier: 4 (Item Level 45)
+Supports any Skill that Hits , making its Shocks more effective but reflecting them back to you as well.
+Maraketh Standard
+Whirlwind
+Neural Overload Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Nearby targets are marked when they are Primed for Electrocution , and hitting a marked target with a Supported Skill will Electrocute them.
+Maraketh Standard
+Whirlwind
+Corrosion Tier: 1
+Supports any Skill that Hits , causing Poison it applies to also Break target Armour . Cannot Support Skills that Consume Fully Broken Armour .
+Maraketh Standard
+Whirlwind
+Bursting Plague Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it Poisons to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by Minions .
+Maraketh Standard
+Whirlwind
+Overabundance I Tier: 1
+Supports Skills which have a Limit , increasing that Limit at the cost of their duration..
+Overabundance II Tier: 4 (Item Level 45)
+Supports Skills which have a Limit , increasing that Limit at the cost of their duration..
+Overabundance III Supports Skills which have a Limit , doubling that Limit but Cursing yourself on use. Cannot Support Persistent Skills.
+Electrocute Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing its Lightning damage to Electrocute targets.
+Maraketh Standard
+Whirlwind
+Eonyr's Thunder Supports any Skill that Hits , causing its Lightning damage to Electrocute targets but preventing it from inflicting Shock . Targets slain while Electrocuted by Supported Skills explode, dealing a percentage of their maximum Life as Lightning damage.
+Maraketh Standard
+Whirlwind
+Lockdown Supports any Skill that Hits , causing any Pin buildup it inflicts to be stronger the closer the target is to you.
+Maraketh Standard
+Whirlwind
+Pin Tier: 1
+Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun .
+Maraketh Standard
+Whirlwind
+Pin II Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun , as well as granting Critical Hit Chance against Immobilised targets.
+Maraketh Standard
+Whirlwind
+Pin III Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun . Pin buildup caused by Supported Skill is lessened, but Pin duration is significantly longer.
+Maraketh Standard
+Whirlwind
+Bounty Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it kills to grant Flask and Charm charges.
+Maraketh Standard
+Whirlwind
+Bounty II Supports any Skill that Hits , causing enemies it kills to grant more Flask and Charm charges.
+Maraketh Standard
+Whirlwind
+Mana Bounty Supports any Skill that Hits , causing enemies it kills to grant more Mana Flask charges.
+Maraketh Standard
+Whirlwind
+Life Bounty Supports any Skill that Hits , causing enemies it kills to grant more Life Flask charges.
+Maraketh Standard
+Whirlwind
+Life Drain Tier: 1
+Supports any Skill that Hits , causing you to recover Life when it Culls a target.
+Maraketh Standard
+Whirlwind
+Soul Drain Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing you to recover Mana when it Culls a target.
+Maraketh Standard
+Whirlwind
+Innervate Tier: 1
+Supports damaging Skills you use or Trigger yourself. Shocking or Electrocuting targets with Supported Skills imbues your damage with Lightning damage for a short time.
+Maraketh Standard
+Whirlwind
+Escalating Poison Tier: 1
+Supports any Skill that Hits , allowing it to inflict an extra Poison on targets but shortening the duration of those Poisons .
+Maraketh Standard
+Whirlwind
+Lightning Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Shock .
+Maraketh Standard
+Whirlwind
+Deadly Poison I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Maraketh Standard
+Whirlwind
+Deadly Poison II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Maraketh Standard
+Whirlwind
+Swift Affliction I Tier: 1
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Maraketh Standard
+Whirlwind
+Swift Affliction II Tier: 3 (Item Level 33)
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Maraketh Standard
+Whirlwind
+Acute Affliction Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non- Ailment damage over time.
+Maraketh Standard
+Whirlwind
+Slow Potency Tier: 1
+Supports any Skill, causing Slows it inflicts to be more powerful.
+Maraketh Standard
+Whirlwind
+Precision I Tier: 1
+Supports Persistent Buff Skills, causing you to gain increased Accuracy while the Skill is active.
+Maraketh Standard
+Whirlwind
+Precision II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Accuracy while the Skill is active.
+Maraketh Standard
+Whirlwind
+Culling Strike I Tier: 4 (Item Level 45)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit .
+Maraketh Standard
+Whirlwind
+Culling Strike II Tier: 5 (Item Level 55)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit , and increasing the threshold at which they will Cull targets.
+Maraketh Standard
+Whirlwind
+Longshot I Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Maraketh Standard
+Whirlwind
+Longshot II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Maraketh Standard
+Whirlwind
+Break Posture Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to Daze targets when they fully Break Armour .
+Maraketh Standard
+Whirlwind
+Cooldown Recovery I Tier: 3 (Item Level 33)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Maraketh Standard
+Whirlwind
+Cooldown Recovery II Tier: 4 (Item Level 45)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Maraketh Standard
+Whirlwind
+Malady Supports Skills which Hit , causing base chance to inflict Bleeding with Supported Skills to instead apply to base chance to Poison and vice versa.
+Maraketh Standard
+Whirlwind
+Overreach Supports Attacks which deal damage in an area. Supported Skills have significantly increased area of effect, but are less Accurate against nearby targets.
+Maraketh Standard
+Whirlwind
+Commiserate Supports Skills you use or Trigger yourself which Hit . Supported Skills inflict more powerful Ailments if you are afflicted with those Ailments when you inflict them, while also removing from you any Ailment that they inflict.
+Maraketh Standard
+Whirlwind
+Blindside Supports any Skill that Hits . Supported Skills are more likely to Critically Hit Blinded targets, and deal more damage with Critical Hits against Blinded targets, but cannot themselves inflict Blind .
+Maraketh Standard
+Whirlwind
+Warm Blooded Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Freeze applied to you to last for a shorter duration while the Supported Skill is active.
+Maraketh Standard
+Whirlwind
+Frenzied Riposte Tier: 2 (Item Level 16)
+Supports Attacks you use or Trigger yourself that Hit , causing them to Consume the Parried Debuff on Hit to grant you a Frenzy Charge . Cannot Support Skills which already Consume the Parried Debuff .
+Maraketh Standard
+Whirlwind
+Impale Tier: 4 (Item Level 45)
+Supports Attacks that Hit , causing them to Impale on Hit , but be unable to extract Impales .
+Maraketh Standard
+Whirlwind
+Admixture Supports any Skill that Hits . Bleeding inflicted by those Hits is more effective against Poisoned targets, and Poison is more effective against Bleeding targets.
+Maraketh Standard
+Whirlwind
+Charge Inhibitor Tier: 2 (Item Level 16)
+Supports any Skill you use or Trigger yourself, causing it to deal more Damage if you have a Charge but prevents it from consuming Charges . Cannot Support Skills which require Charges to be used.
+Maraketh Standard
+Whirlwind
+Frozen Spite Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing Killing Blows on Frozen targets to Trigger Ice Fragments . Cannot Support Skills used by Minions or Totems .
+Maraketh Standard
+Whirlwind
+Tul's Stillness Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Freeze Buildup .
+Maraketh Standard
+Whirlwind
+Rakiata's Flow Supports Skills that Hit , causing those Hits to treat target Elemental Resistances as inverted.
+Maraketh Standard
+Whirlwind
+Tacati's Ire Supports Skills which Hit . Poison inflicted with Supported Skills deals damage faster the higher your Rage .
+Maraketh Standard
+Whirlwind
+Arakaali's Lust Supports any Skill that Hits , causing it to deal more damage the more Poisons are on the target.
+Maraketh Standard
+Whirlwind
+Amplification Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making its Shocks more effective.
+Maraketh Standard
+Whirlwind
+Sitting Duck Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also take increased Physical damage while Pinned .
+Maraketh Standard
+Whirlwind
+Excision Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to remove an additional Impale on Hit .
+Maraketh Standard
+Whirlwind
+Cold Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Cold damage but deal less Fire and Lightning damage.
+Maraketh Standard
+Whirlwind
+Magnified Area I Tier: 1
+Supports any Skill with an area of effect, making it larger.
+Maraketh Standard
+Whirlwind
+Magnified Area II Tier: 3 (Item Level 33)
+Supports any Skill with an area of effect, making it larger.
+Maraketh Standard
+Whirlwind
+Supercritical Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage with Critical Hits but have less Critical Hit chance.
+Maraketh Standard
+Whirlwind
+Mana Leech Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Mana.
+Maraketh Standard
+Whirlwind
+Oisín's Oath Supports any Skill that Hits , causing it to Leech Mana based on [Elementaldamage|Elemental] damage instead of Physical damage.
+Maraketh Standard
+Whirlwind
+Chaos Attunement Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Gain Chaos damage but cost more Mana.
+Maraketh Standard
+Whirlwind
+Concentrated Area Tier: 1
+Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher.
+Maraketh Standard
+Whirlwind
+Ice Bite I Tier: 1
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Maraketh Standard
+Whirlwind
+Ice Bite II Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Maraketh Standard
+Whirlwind
+Bhatair's Vengeance Supports Attacks and Warcries you use or Trigger yourself that Hit . Freezing a target with Supported Skills infuses you and your allies with Cold for a short time.
+Maraketh Standard
+Whirlwind
+Freeze Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making it more effective at Freezing targets.
+Maraketh Standard
+Whirlwind
+Elemental Focus Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more [Elementaldamage|Elemental damage] but be unable to inflict Elemental Ailments .
+Maraketh Standard
+Whirlwind
+Wildfire Tier: 2 (Item Level 16)
+Supports any Skill that Hits , Spreading Ignites it inflicts to nearby targets after a delay.
+Maraketh Standard
+Whirlwind
+Withering Touch Tier: 1
+Supports any Skill that Hits , giving it a chance to Wither targets on Hit .
+Maraketh Standard
+Whirlwind
+Frost Nexus Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to create patches of Chilled Ground around Frozen targets.
+Maraketh Standard
+Whirlwind
+Shock Siphon Supports any Skill that Hits , causing you to recover Energy Shield when it kills a Shocked target.
+Maraketh Standard
+Whirlwind
+Shock Conduction I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target.
+Maraketh Standard
+Whirlwind
+Shock Conduction II Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target. Always Shocks targets which are Drenched .
+Maraketh Standard
+Whirlwind
+Deep Freeze Tier: 1
+Supports any Skill that Hits , causing Freeze it inflicts to last longer.
+Maraketh Standard
+Whirlwind
+Pinpoint Critical Supports any Skill that Hits , causing it to Critically Hit more often but deal less damage with Critical Hits .
+Maraketh Standard
+Whirlwind
+Frostfire Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Consume Freeze completely on Igniting a Frozen target to boost the effect of the Ignite . Cannot Support Skills that Consume Freeze or Ignite .
+Maraketh Standard
+Whirlwind
+Stormfire Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Targets Shocked by Supported Skills take additional Lightning damage when taking Fire damage from Ignite .
+Maraketh Standard
+Whirlwind
+Biting Frost I Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze . Cannot Support Skills that already Consume Freeze .
+Maraketh Standard
+Whirlwind
+Biting Frost II Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze , leaving them Chilled . Cannot Support Skills that already Consume Freeze .
+Maraketh Standard
+Whirlwind
+Fiery Death Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing targets it Ignites to have a chance to explode on death.
+Maraketh Standard
+Whirlwind
+Find Weakness Tier: 1
+Supports any Skill that Hits , causing them to apply Critical Weakness to targets on full life.
+Maraketh Standard
+Whirlwind
+Cold Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Freeze .
+Maraketh Standard
+Whirlwind
+Clarity I Tier: 1
+Supports Persistent Buff Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Maraketh Standard
+Whirlwind
+Clarity II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Maraketh Standard
+Whirlwind
+Potent Exposure Tier: 2 (Item Level 16)
+Supports Skills which can inflict Exposure on targets, increasing the effect of that Exposure .
+Maraketh Standard
+Whirlwind
+Rising Tempest Tier: 2 (Item Level 16)
+Supports Skills which deal damage, raising Elemental damage dealt for each Elemental Type of Skills used in the past 8 seconds. Cannot Support Skills used by Minions .
+Maraketh Standard
+Whirlwind
+Bone Shrapnel Tier: 2 (Item Level 16)
+Maraketh Standard
+Whirlwind
+Embitter Tier: 2 (Item Level 16)
+Supports Skills which can damage targets with Hits , causing all sources of damage Gained to instead be treated as damage Gained as extra Cold for Supported Skills.
+Maraketh Standard
+Whirlwind
+Mysticism I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal more Spell damage while on full Energy Shield while the Supported Skill is active.
+Maraketh Standard
+Whirlwind
+Mysticism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal more Spell damage while on full Energy Shield while the Supported Skill is active.
+Maraketh Standard
+Whirlwind
+Upwelling I Supports Persistent Buff Skills, causing your Minions to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Maraketh Standard
+Whirlwind
+Upwelling II Supports Persistent Buff Skills, causing your Minions to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Maraketh Standard
+Whirlwind
+Strong Hearted Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Shock applied to you to last for a shorter duration while the Supported Skill is active.
+Maraketh Standard
+Whirlwind
+Static Shocks Tier: 3 (Item Level 33)
+Supports Skills which Hit . Shocking or Electrocuting a target with Hits from Supported Skills Triggers Static Shocks, causing that target to become a source of Lightning damage sending pulses towards nearby targets.
+Maraketh Standard
+Whirlwind
+Grounding Rod Tier: 3 (Item Level 33)
+Supports Attacks which Hit , applying the Grounding Rod Debuff to enemies you Electrocute with Supported Skills. Hitting an enemy afflicted by Grounding Rod with a Chaining Lightning beam Triggers Lightning Burst. Grounding Rod is removed when the enemy is no longer Electrocuted .
+Maraketh Standard
+Whirlwind
+Living Lightning I Tier: 2 (Item Level 16)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Maraketh Standard
+Whirlwind
+Living Lightning II Tier: 4 (Item Level 45)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Maraketh Standard
+Whirlwind
+Electromagnetism Tier: 3 (Item Level 33)
+Supports Skills that Hit . When Supported Skills Hit a target that is near Shocked or Electrocuted targets, trigger Shocking Rift, sucking in nearby targets, Hindering them, and dealing Lightning damage at an interval.
+Maraketh Standard
+Whirlwind
+Esh's Radiance Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Shock .
+Maraketh Standard
+Whirlwind
+Atziri's Communion Supports Persistent Skills, making them Reserve Life instead of Spirit . Cannot Support Skills which create Minions .
+Maraketh Standard
+Whirlwind
+Varashta's Blessing Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions .
+Maraketh Standard
+Whirlwind
+Coursing Current Tier: 1
+Supports Skills which Hit . Shocking or Electrocuting a target with Supported Skills Triggers Coursing Current, which sends Chaining Lightning Projectiles to nearby Drenched targets.
+Maraketh Standard
+Whirlwind
+Brittle Armour Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Freezing a target with Supported Skills causes Physical damage against them to Break Armour . Fully Breaking Armour with Supported Skills also increases Cold damage taken from Hits .
+Maraketh Standard
+Whirlwind
+Practical Magic Tier: 3 (Item Level 33)
+Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Maraketh Standard
+Whirlwind
+Practical Magic II Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Maraketh Standard
+Whirlwind
+Elemental Penetration Supports any Skill that Hits , making those Hits Penetrate target Elemental resistances.
+Maraketh Standard
+Whirlwind
+Atmospheric Mana Tier: 5 (Item Level 55)
+Supports Persistent Buff Skills, causing reaching Low Mana to cause insufficient Mana to not prevent your Spell casts or Triggers for a short duration.
+Maraketh Standard
+Whirlwind
+Pinned Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing any Pin it inflicts to last longer.
+Maraketh Standard
+Whirlwind
+Puppet Master I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, granting you a chance to gain a Puppet Master stack when one of your Minions is Revived while the Supported Skill is active.
+Maraketh Standard
+Whirlwind
+Puppet Master II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, granting you a chance to gain a Puppet Master stack when one of your Minions is Revived while the Supported Skill is active.
+Maraketh Standard
+Whirlwind
+Prolonged Electrocution Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Electrocution it inflicts to last longer and apply Jolt stacks on targets, increasing the Lightning Damage they take.
+Maraketh Standard
+Whirlwind
+Sevira's Malice Supports any Skill that Hits , causing it to Consume Freeze on the target to inflict Corrupted Blood . Cannot Support Skills that already Consume Freeze .
+Maraketh Standard
+Whirlwind
+Darktongue's Reproach Maraketh Standard
+Whirlwind
+Her Declaration Supports Persistent Buff Skills, causing targets that enter your Presence to become Intimidated while the Skill is active.
+Maraketh Standard
+Whirlwind
+Seraph's Heart Supports Persistent Buff Skills, providing a chance for targets to calculate their Hits as though your Resistances were 90% while the Skill is active.
+Maraketh Standard
+Whirlwind
+Arbiter's Reach Supports Persistent Buff Skills, causing you periodically grant Guard to allies in your Presence while the Skill is active.
+Maraketh Standard
+Whirlwind
+Uhtred's Constellation Supports non-instant Skills you use yourself which have a Cooldown, granting them two additional Cooldown uses and more damage per different Skill with a Cooldown you have used recently.
+Maraketh Standard
+Whirlwind
+Vorana's Siege Supports Skills which Hit targets and have an area of effect, increasing the affected area and causing it to Hit Isolated targets harder.
+Maraketh Standard
+Whirlwind
+Mórrigan's Insight Supports any Skill that Hits , causing it to deal more damage and trigger Nature's Exchange when consuming Freeze on targets. Cannot Support Skills that already Consume Freeze .
+Maraketh Standard
+Whirlwind
+Concussive Runes Supports Attacks that Hit , causing a Runic Shockwave to erupt under targets they Heavy Stun . The Shockwave costs Runic Ward , and will not Trigger if you do not have enough Runic Ward .
+Maraketh Standard
+Whirlwind
+Runic Infusion Supports Attacks you use or Trigger yourself, causing them to cost Runic Ward to use but deal additional Physical damage based on their Runic Ward cost. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Maraketh Standard
+Whirlwind
+Runic Extraction Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a Verisium Infusion Remnant .
+Maraketh Standard
+Whirlwind
+Scouring Flame Supports any Skill that Hits , causing inflicted Ignites to deal more damage but the Skill to gain a Runic Ward cost.
+Maraketh Standard
+Whirlwind
+Healing Runes Supports Persistent Buff Skills, causing you to lose Runic Ward and heal nearby allies based on the Ward lost. Healing done is split between allies who are not on full Life.
+Maraketh Standard
+Whirlwind
+Olroth's Hubris Supports Attacks you use or Trigger yourself that Hit , causing them to cost Runic Ward to use but deal additional Physical and Cold damage based on their Runic Ward cost, in addition to causing Physical damage to Contribute to Freeze buildup. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Maraketh Standard
+Whirlwind
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

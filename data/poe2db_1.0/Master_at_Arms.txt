@@ -1,0 +1,483 @@
+Master at Arms - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Master at Arms Ascendancy /84
+Version history /1
+Master at Arms
+Master at Arms Ascendancy /84
+Master at Arms
+Character: Duelist
+You've travelled far and wide to hone your craft: in your hands, all the world is a weapon.
+Master at Arms
+Ascendancy: Master at Arms
+Character: Duelist
+Master at Arms
+Ascendancy: Master at Arms
+Character: Duelist
+Manifold Master
+Ascendancy: Master at Arms
+Character: Duelist
+6 Passive Skill Points become Weapon Set Skill Points
+Gain an additional Weapon Set
+Select 1 free Weapon Mastery for each Weapon Set
+Martial Weapons have 20 % reduced Attribute Requirements
+Formative Years
+Ascendancy: Master at Arms
+Character: Duelist
+Select a clever trick learned in your youth
+Grants Skill: Blades of the Blackguard
+weaponmaster skills can only trigger up to X buried blades [5]
+weaponmaster trigger buried blade once every X meters squared of slam area [250]
+Grants Skill: Blood of the Arena
+Grants Skill: Sand of the Dunes
+weaponmaster trigger sand disk on heavy stunning enemy [1]
+Blackguard Training
+Ascendancy: Master at Arms
+Character: Duelist
+Grants Skill: Blades of the Blackguard
+weaponmaster skills can only trigger up to X buried blades [5]
+weaponmaster trigger buried blade once every X meters squared of slam area [250]
+Pit Fighter
+Ascendancy: Master at Arms
+Character: Duelist
+Grants Skill: Blood of the Arena
+Slumborn Cunning
+Ascendancy: Master at Arms
+Character: Duelist
+Grants Skill: Sand of the Dunes
+weaponmaster trigger sand disk on heavy stunning enemy [1]
+Lessons in War
+Ascendancy: Master at Arms
+Character: Duelist
+Select a Skill learned from your time with a Warband
+Enables a set of passives associated with the selected Skill
+Grants Skill: Forge of the Molten One
+Grants Skill: Tempest of the Snowy Peaks
+Grants Skill: Conduit of the Stormy Seas
+Redblade
+Ascendancy: Master at Arms
+Character: Duelist
+Grants Skill: Forge of the Molten One
+Mutewind
+Ascendancy: Master at Arms
+Character: Duelist
+Grants Skill: Tempest of the Snowy Peaks
+Brinerot
+Ascendancy: Master at Arms
+Character: Duelist
+Grants Skill: Conduit of the Stormy Seas
+Traditions of Combat
+Ascendancy: Master at Arms
+Character: Duelist
+Choose a culture from which to learn and unlock passive benefits
+Restraint
+Ascendancy: Master at Arms
+Character: Duelist
+Prevent 0.5 % of Life Loss from Hits per Rage , up to a maximum of 50%, then lose
+that much Life over 4 seconds
+30 % less effects of Rage
+Abundance
+Ascendancy: Master at Arms
+Character: Duelist
+Life Leech can Overflow maximum Life
+80 % less amount of Life Leeched while on Full Life
+Bait and Switch
+Ascendancy: Master at Arms
+Character: Duelist
+Deflect Hits you take if you haven't Deflected Recently
+Deflecting grants a Frenzy Charge if you haven't Deflected Recently
+Attack Speed
+Ascendancy: Master at Arms
+Character: Duelist
+4 % increased Attack Speed
+Armour and Evasion
+Ascendancy: Master at Arms
+Character: Duelist
+15 % increased Armour and Evasion Rating
+Passive Points
+Ascendancy: Master at Arms
+Character: Duelist
+Grants 1 Passive Skill Points
+Sustained Violence
+Ascendancy: Master at Arms
+Character: Duelist
+Weapon Mastery: Ruin
+Ascendancy: Master at Arms
+Character: Duelist
+Strikes deal Splash Damage
+Generate 1 Glory when you kill an enemy
+Warcries Empower 1 additional Attacks
+Weapon Mastery: Pinpoint
+Ascendancy: Master at Arms
+Character: Duelist
+20 % more Ignite duration
+20 % increased Cooldown Recovery Rate
+20 % less Movement Speed Penalty from using Skills while moving
+Attack Damage
+Ascendancy: Master at Arms
+Character: Duelist
+15 % increased Attack Damage
+Physical Damage
+Ascendancy: Master at Arms
+Character: Duelist
+12 % increased Physical Damage
+Bathed in Blood
+Ascendancy: Master at Arms
+Character: Duelist
+Weapon Mastery: Bombardment
+Ascendancy: Master at Arms
+Character: Duelist
+Repeatable Attacks have 20 % chance to Repeat an additional time
+Projectiles have 50 % additional chance to Chain
+Targets can be affected by +1 of your Poisons at the same time
+Weapon Mastery: Consideration
+Ascendancy: Master at Arms
+Character: Duelist
++15 % to Block chance
+10 % increased Spirit
+Fissures Branch an additional time
+Evasion Rating
+Ascendancy: Master at Arms
+Character: Duelist
+18 % increased Evasion Rating
+Stun Buildup
+Ascendancy: Master at Arms
+Character: Duelist
+20 % increased Stun Buildup
+Lightning Damage
+Ascendancy: Master at Arms
+Character: Duelist
+12 % increased Lightning Damage
+Don't Get Caught
+Ascendancy: Master at Arms
+Character: Duelist
+Keep them Off-Balance
+Ascendancy: Master at Arms
+Character: Duelist
+Lessons of Sand and Grit
+Ascendancy: Master at Arms
+Character: Duelist
+Fire Resistance
+Ascendancy: Master at Arms
+Character: Duelist
++8 % to Fire Resistance
+Ignite Magnitude
+Ascendancy: Master at Arms
+Character: Duelist
+15 % increased Ignite Magnitude
+Fire Damage
+Ascendancy: Master at Arms
+Character: Duelist
+12 % increased Fire Damage
+Forged in Pain
+Ascendancy: Master at Arms
+Character: Duelist
+Molten Eruptions grant Redblade-Forged on Hit
+Requires Caster Mastery
+Heat Mirage
+Ascendancy: Master at Arms
+Character: Duelist
+Consuming Redblade-Forged causes a Forged Mirage to Echo the Strike
+Requires Caster Mastery
+From the Ashes
+Ascendancy: Master at Arms
+Character: Duelist
+Ignites you inflict spread to other Enemies that
+stay within 1.5 metres for 0.5 seconds
+Requires Caster Mastery
+Molten Offering
+Ascendancy: Master at Arms
+Character: Duelist
+Gain added Fire Attack damage equal to 30 % of thrown weapon's Fire damage
+Requires Caster Mastery
+Cold Resistance
+Ascendancy: Master at Arms
+Character: Duelist
++8 % to Cold Resistance
+Freeze Buildup
+Ascendancy: Master at Arms
+Character: Duelist
+20 % increased Freeze Buildup
+Cold Damage
+Ascendancy: Master at Arms
+Character: Duelist
+12 % increased Cold Damage
+Myriad Flurry
+Ascendancy: Master at Arms
+Character: Duelist
+Create 3 Tempests with 40% less Durability
+Tempests no longer copy Projectiles
+Requires Mutewind
+Avalanche
+Ascendancy: Master at Arms
+Character: Duelist
+Tempests destroyed by Projectiles Trigger Icy Slam under enemies within their radius
+Requires Mutewind
+One with Winter
+Ascendancy: Master at Arms
+Character: Duelist
+Freeze you inflict can be Consumed +1 times before being removed
+Requires Mutewind
+Mountain's Favour
+Ascendancy: Master at Arms
+Character: Duelist
+Gain added Cold Attack damage equal to 30 % of thrown weapon's Cold damage
+Requires Mutewind
+Lightning Resistance
+Ascendancy: Master at Arms
+Character: Duelist
++8 % to Lightning Resistance
+Electrocute Buildup
+Ascendancy: Master at Arms
+Character: Duelist
+20 % increased Electrocute Buildup
+Deadly Current
+Ascendancy: Master at Arms
+Character: Duelist
+Brinerot Ars Chains 1 additional times
+Conduit of the Stormy Seas creates two Conduits
+Requires Brinerot
+Lightning Strikes
+Ascendancy: Master at Arms
+Character: Duelist
+Conduit of the Stormy Seas also Triggers Brinerot Arc when you use a Strike within its radius
+Requires Brinerot
+The Storm Lord
+Ascendancy: Master at Arms
+Character: Duelist
+Lightning damage from Hits does not Contribute to Shock Chance
+Lightning damage from Hits Contributes to Electrocution Buildup
+Targets you Electrocute are Shocked
+Requires Brinerot
+Tsoatha's Blessing
+Ascendancy: Master at Arms
+Character: Duelist
+Gain added Lightning Attack damage equal to 30 % of thrown weapon's Lightning damage
+Requires Brinerot
+Life Leech
+Ascendancy: Master at Arms
+Character: Duelist
+12 % increased amount of Life Leeched
+Ambush Damage
+Ascendancy: Master at Arms
+Character: Duelist
+20 % increased Damage with Ambushing Skills
+Life Costs
+Ascendancy: Master at Arms
+Character: Duelist
+10 % increased Life Cost Efficiency
+Life Leech
+Ascendancy: Master at Arms
+Character: Duelist
+12 % increased amount of Life Leeched
+Ambush Damage
+Ascendancy: Master at Arms
+Character: Duelist
+20 % increased Damage with Ambushing Skills
+Life Costs
+Ascendancy: Master at Arms
+Character: Duelist
+10 % increased Life Cost Efficiency
+Vaal Artefacts
+Ascendancy: Master at Arms
+Character: Duelist
+10 % chance to Aggravate Bleeding on targets you Hit with Attacks
+Martial Weapons have 30 % reduced Attribute Requirements
+Life Leech recovers based on your Fire damage as well as Physical damage
+Weapon Mastery: Malice
+Ascendancy: Master at Arms
+Character: Duelist
+Hits with Empowered Attacks Impale 1 times
+Ambushing Hits inflict Corrupted Blood equal to 30 % of Damage
++5 to Maximum Darkness
+Vaal Thaumaturgy
+Ascendancy: Master at Arms
+Character: Duelist
+Skills from Corrupted Gems have Mana Costs Converted to Life Costs
+Bleed Damage
+Ascendancy: Master at Arms
+Character: Duelist
+4 % increased Magnitude of Bleeding you inflict
+Attack Speed
+Ascendancy: Master at Arms
+Character: Duelist
+12 % increased Attack Speed
+Projectile Damage
+Ascendancy: Master at Arms
+Character: Duelist
+12 % increased Projectile Damage
+Bleed Damage
+Ascendancy: Master at Arms
+Character: Duelist
+4 % increased Magnitude of Bleeding you inflict
+Attack Speed
+Ascendancy: Master at Arms
+Character: Duelist
+12 % increased Attack Speed
+Projectile Damage
+Ascendancy: Master at Arms
+Character: Duelist
+12 % increased Projectile Damage
+Maraketh Artefacts
+Ascendancy: Master at Arms
+Character: Duelist
+Cold Damage from Hits also Contributes to Flammability and Ignite Magnitudes
+Hits from your Sand Disks inflict 1 Wind Blades
+15 % increased Strength
+Weapon Mastery: Determination
+Ascendancy: Master at Arms
+Character: Duelist
+Intimidate enemies in your Presence on kill
+Parried Debuff lasts for an additional +1 second
+Your Strikes are Vampirically Boosted once every 6 seconds
+Defensive Styles
+Ascendancy: Master at Arms
+Character: Duelist
+Prevent 0.5 % of Life Loss from Hits per Rage , up to a maximum of 50%, then lose
+that much Life over 4 seconds
+30 % less effects of Rage
+Life Leech can Overflow maximum Life
+80 % less amount of Life Leeched while on Full Life
+Deflect Hits you take if you haven't Deflected Recently
+Deflecting grants a Frenzy Charge if you haven't Deflected Recently
+Attack Area
+Ascendancy: Master at Arms
+Character: Duelist
+8 % increased Area of Effect for Attacks
+Attack Damage
+Ascendancy: Master at Arms
+Character: Duelist
+12 % increased Attack Damage
+Physical Damage
+Ascendancy: Master at Arms
+Character: Duelist
+12 % increased Physical Damage
+Attack Area
+Ascendancy: Master at Arms
+Character: Duelist
+8 % increased Area of Effect for Attacks
+Attack Damage
+Ascendancy: Master at Arms
+Character: Duelist
+12 % increased Attack Damage
+Karui Artefacts
+Ascendancy: Master at Arms
+Character: Duelist
++200 to maximum Life
+Attacks gain added Physical damage equal to 15 % of their Life Cost
+Using a Mana Flask grants Guard equal to 100 % of Flask's recovery amount for 4 seconds
+Weapon Mastery: Giant Maul
+Ascendancy: Master at Arms
+Character: Duelist
+Strikes deal Splash Damage
+Generate 1 Glory when you kill an enemy
+Warcries Empower 1 additional Attacks
+Weapon Mastery: Conviction
+Ascendancy: Master at Arms
+Character: Duelist
+20 % of Blood Loss on enemies Leeched as Life on Killing Blow
+Physical Damage with Hits is Lucky
+Final Strikes can be performed twice in succession
+Two Pronged Assault
+Ascendancy: Master at Arms
+Character: Duelist
+Small Node
+Ascendancy: Master at Arms
+Character: Duelist
+Warband: Introduction
+Ascendancy: Master at Arms
+Character: Duelist
+Select a Warband to reveal new Passive Skills
+Warband: Training
+Ascendancy: Master at Arms
+Character: Duelist
+Select a Warband to reveal new Passive Skills
+Warband: Fighting
+Ascendancy: Master at Arms
+Character: Duelist
+Select a Warband to reveal new Passive Skills
+Warband: Mastery
+Ascendancy: Master at Arms
+Character: Duelist
+Select a Warband to reveal new Passive Skills
+Master at Arms
+Ascendancy: Master at Arms
+Character: Duelist
+ID
+AscendancyDuelist1Start
+Icon
+AscendancyID
+Master at Arms
+PassiveSkillsHash
+62386
+Tags
+isAscendancyStart: true isUsed: true
+Master at Arms
+Ascendancy: Master at Arms
+Character: Duelist
+ID
+AscendancyDuelist1RequiredNode_
+Icon
+AscendancyID
+Master at Arms
+PassiveSkillsHash
+41900
+Tags
+isNotable: true
+Version history /1
+Version
+Changes
+1.0.0
+- New Ascendancy: The Master at Arms
+Community Wiki
+Edit
+Master at Arms
+The Master-at-Arms has dedicated his life to his craft, becoming an expert in a thousand forms of combat. Whatever the fight, he has the skills and the weaponry to prevail.
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

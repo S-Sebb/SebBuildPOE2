@@ -1,0 +1,2444 @@
+Quest - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Quest Choice Passive /34
+Quest Item /237
+Quest Rewards /50
+Quest /142
+Subzone /69
+Quest
+Quest Choice Passive /34
+Head of the Winter Wolf
++10
+% to
+Cold Resistance
+Find Beira in Clearfell
+Gembloom Skull
++30
+to
+Spirit
+Find the King in the Mists in Freythorn
+Candlemass' Essence
++20
+to maximum Life
+Find Candlemass in Ogham Manor
+Clan Relics
++1
+Charm
+Slots
+30
+% increased
+Charm
+Charges gained
+30
+% increased
+Charm
+Effect Duration
++1
+Charm
+Slots
+Find the Kabala Clan Relic in Keth or Sun Clan Relic in the Bone Pits
+Kabala Clan Relic
++1
+Charm
+Slots
+30
+% increased
+Charm
+Charges gained
+Find the Kabala Clan Relic in Keth
+Sun Clan Relic
+30
+% increased
+Charm
+Effect Duration
++1
+Charm
+Slots
+Find the Sun Clan Relic in the Bone Pits
+Sisters of Garukhan
++10
+% to
+Lightning Resistance
+Find the Sisters of Garukhan shrine in the Spires of Deshar
+Venom Draught
+25
+% increased
+Stun Threshold
+30
+% increased
+Elemental Ailment Threshold
+25
+% increased Mana Regeneration Rate
+Find the source of the Orok poison in the Venom Crypts
+Venom Draught of Stone
+25
+% increased
+Stun Threshold
+Find the source of the Orok poison in the Venom Crypts
+Venom Draught of the Veil
+30
+% increased
+Elemental Ailment Threshold
+Find the source of the Orok poison in the Venom Crypts
+Venom Draught of Clarity
+25
+% increased Mana Regeneration Rate
+Find the source of the Orok poison in the Venom Crypts
+The Flame Core
++10
+% to
+Fire Resistance
+Find Blackjaw in Jiquani's Machinarium
+Gemrot Skull
++30
+to
+Spirit
+Find Ignagduk in the Azak Bog
+Karui Lesson
+30
+% increased Global
+Armour
+,
+Evasion
+and
+Energy Shield
++15
+% of
+Armour
+also applies to
+Elemental Damage
+Gain
+Deflection Rating
+equal to
+12
+% of
+Evasion Rating
+12
+%
+faster start of Energy Shield Recharge
+Hunt the Great White One on Whakapanu Island
+Kaom's Lesson
+30
+% increased
+Armour
+,
+Evasion
+and
+Energy Shield
+Hunt the Great White One on Whakapanu Island
+Rakiata's Lesson
++15
+% of
+Armour
+also applies to
+Elemental Damage
+Gain
+Deflection Rating
+equal to
+12
+% of
+Evasion Rating
+12
+%
+faster start of Energy Shield Recharge
+Hunt the Great White One on Whakapanu Island
+Eye of Hinekora
+5
+% increased maximum Mana
+Find Navali in the Eye of Hinekora
+Tattoo of Tawhoa
++5
+to
+Dexterity
++5
+% to
+Lightning Resistance
+Complete Tawhoa's trial in the Halls of the Dead
+Dexterity Tattoo of Tawhoa
++5
+to
+Dexterity
+Complete Tawhoa's trial in the Halls of the Dead
+Lightning Tattoo of Tawhoa
++5
+% to
+Lightning Resistance
+Complete Tawhoa's trial in the Halls of the Dead
+Tattoo of Tasalio
++5
+to
+Intelligence
++5
+% to
+Cold Resistance
+Complete Tasalio's trial in the Halls of the Dead
+Intelligence Tattoo of Tasalio
++5
+to
+Intelligence
+Complete Tasalio's trial in the Halls of the Dead
+Cold Tattoo of Tasalio
++5
+% to
+Cold Resistance
+Complete Tasalio's trial in the Halls of the Dead
+Tattoo of Ngamahu
++5
+to
+Strength
++5
+% to
+Fire Resistance
+Complete Ngamahu's trial in the Halls of the Dead
+Strength Tattoo of Ngamahu
++5
+to
+Strength
+Complete Ngamahu's trial in the Halls of the Dead
+Fire Tattoo of Ngamahu
++5
+% to
+Fire Resistance
+Complete Ngamahu's trial in the Halls of the Dead
+Goddess of Justice
+30
+% increased Life Recovery from
+Flasks
+30
+% increased Mana Recovery from
+Flasks
+Find the Goddess of Justice in Solitary Confinement
+Goddess of Justice
+30
+% increased Life Recovery from
+Flasks
+Find the Goddess of Justice in Solitary Confinement
+Goddess of Justice
+30
+% increased Mana Recovery from
+Flasks
+Find the Goddess of Justice in Solitary Confinement
+Mysterious Vial
+5
+% increased maximum Life
+Clear the blockage in the Cisterns
+Gemcrust Skull
++40
+to
+Spirit
+Explore the Blighted Crypt
+Vorana's Boon
++5
+% to all
+Elemental
+Resistances
+Complete Expedition Remnant encounters
+Uhtred's Boon
++10
+to
+Spirit
+Complete Expedition Remnant encounters
+Medved's Boon
+5
+% increased maximum Life
+5
+% increased maximum Mana
+Complete Expedition Remnant encounters
+Quest Item /237
+Atlas Book of Skill
+A Book of Skill. Right-click to gain an Atlas Passive Skill Point and two Atlas Passive Respec Points.
+Grants an Atlas Passive Skill Point and two Atlas Passive Respec Points
+Atlas Book of Skill
+A Book of Skill. Right-click to gain an Atlas Passive Skill Point and two Atlas Passive Respec Points.
+Grants an Atlas Passive Skill Point and two Atlas Passive Respec Points
+Atlas Book of Skill
+A Book of Skill. Right-click to gain an Atlas Passive Skill Point and two Atlas Passive Respec Points.
+Grants an Atlas Passive Skill Point and two Atlas Passive Respec Points
+Atlas Book of Skill
+A Book of Skill. Right-click to gain an Atlas Passive Skill Point and two Atlas Passive Respec Points.
+Grants an Atlas Passive Skill Point and two Atlas Passive Respec Points
+Atlas Book of Skill
+A Book of Skill. Right-click to gain an Atlas Passive Skill Point and two Atlas Passive Respec Points.
+Grants an Atlas Passive Skill Point and two Atlas Passive Respec Points
+Atlas Book of Skill
+A Book of Skill. Right-click to gain an Atlas Passive Skill Point and two Atlas Passive Respec Points.
+Grants an Atlas Passive Skill Point and two Atlas Passive Respec Points
+Crystalline Core of Knowledge I
+A Core of Skill. Right-click to gain five Atlas Passive Skill Points.
+Grants five Atlas Passive Skill Points
+Crystalline Core of Knowledge II
+A Core of Skill. Right-click to gain five Atlas Passive Skill Points.
+Grants five Atlas Passive Skill Points
+Crystalline Core of Knowledge II
+A Core of Skill. Right-click to gain five Atlas Passive Skill Points.
+Grants five Atlas Passive Skill Points
+Crystalline Core of Knowledge IV
+A Core of Skill. Right-click to gain five Atlas Passive Skill Points.
+Grants five Atlas Passive Skill Points
+Crystalline Core of Knowledge V
+A Core of Skill. Right-click to gain five Atlas Passive Skill Points.
+Grants five Atlas Passive Skill Points
+Crystalline Core of Knowledge III
+A Core of Skill. Right-click to gain five Atlas Passive Skill Points.
+Grants five Atlas Passive Skill Points
+Crystalline Core of Knowledge VII
+A Core of Skill. Right-click to gain five Atlas Passive Skill Points.
+Grants five Atlas Passive Skill Points
+Crystalline Core of Knowledge VIII
+A Core of Skill. Right-click to gain five Atlas Passive Skill Points.
+Grants five Atlas Passive Skill Points
+Crystalline Core of Knowledge IV
+A Core of Skill. Right-click to gain five Atlas Passive Skill Points.
+Grants five Atlas Passive Skill Points
+Crystalline Core of Knowledge X
+A Core of Skill. Right-click to gain five Atlas Passive Skill Points.
+Grants five Atlas Passive Skill Points
+Crystalline Core of Knowledge XI
+A Core of Skill. Right-click to gain five Atlas Passive Skill Points.
+Grants five Atlas Passive Skill Points
+Crystalline Core of Knowledge V
+A Core of Skill. Right-click to gain five Atlas Passive Skill Points.
+Grants five Atlas Passive Skill Points
+Crystalline Core of Knowledge XIII
+A Core of Skill. Right-click to gain five Atlas Passive Skill Points.
+Grants five Atlas Passive Skill Points
+Crystalline Core of Knowledge XIV
+A Core of Skill. Right-click to gain five Atlas Passive Skill Points.
+Grants five Atlas Passive Skill Points
+Crystalline Core of Knowledge VI
+A Core of Skill. Right-click to gain five Atlas Passive Skill Points.
+Grants five Atlas Passive Skill Points
+Book of Unique Knowledge I
+A Book of Skill. Right-click to gain two Atlas Passive Skill Points.
+Grants two Atlas Passive Skill Points
+Book of Unique Knowledge II
+A Book of Skill. Right-click to gain two Atlas Passive Skill Points.
+Grants two Atlas Passive Skill Points
+Book of Unique Knowledge III
+A Book of Skill. Right-click to gain two Atlas Passive Skill Points.
+Grants two Atlas Passive Skill Points
+Book of Unique Knowledge IV
+A Book of Skill. Right-click to gain two Atlas Passive Skill Points.
+Grants two Atlas Passive Skill Points
+Book of Unique Knowledge V
+A Book of Skill. Right-click to gain two Atlas Passive Skill Points.
+Grants two Atlas Passive Skill Points
+Otherworldly Book of Knowledge I
+A Book of Skill. Right-click to gain two Breach Atlas Passive Skill Points.
+Grants two Breach Atlas Passive Skill Points
+Otherworldly Book of Knowledge II
+A Book of Skill. Right-click to gain two Breach Atlas Passive Skill Points.
+Grants two Breach Atlas Passive Skill Points
+Otherworldly Book of Knowledge III
+A Book of Skill. Right-click to gain two Breach Atlas Passive Skill Points.
+Grants two Breach Atlas Passive Skill Points
+Otherworldly Book of Knowledge IV
+A Book of Skill. Right-click to gain two Breach Atlas Passive Skill Points.
+Grants two Breach Atlas Passive Skill Points
+Ritualistic Book of Knowledge I
+A Book of Skill. Right-click to gain two Ritual Atlas Passive Skill Points.
+Grants two Ritual Atlas Passive Skill Points
+Ritualistic Book of Knowledge II
+A Book of Skill. Right-click to gain two Ritual Atlas Passive Skill Points.
+Grants two Ritual Atlas Passive Skill Points
+Ritualistic Book of Knowledge III
+A Book of Skill. Right-click to gain two Ritual Atlas Passive Skill Points.
+Grants two Ritual Atlas Passive Skill Points
+Ritualistic Book of Knowledge IV
+A Book of Skill. Right-click to gain two Ritual Atlas Passive Skill Points.
+Grants two Ritual Atlas Passive Skill Points
+Runic Book of Knowledge I
+A Book of Skill. Right-click to gain two Expedition Atlas Passive Skill Points.
+Grants two Expedition Atlas Passive Skill Points
+Runic Book of Knowledge II
+A Book of Skill. Right-click to gain two Expedition Atlas Passive Skill Points.
+Grants two Expedition Atlas Passive Skill Points
+Runic Book of Knowledge III
+A Book of Skill. Right-click to gain two Expedition Atlas Passive Skill Points.
+Grants two Expedition Atlas Passive Skill Points
+Runic Book of Knowledge IV
+A Book of Skill. Right-click to gain two Expedition Atlas Passive Skill Points.
+Grants two Expedition Atlas Passive Skill Points
+Deranging Book of Knowledge I
+A Book of Skill. Right-click to gain two Delirium Atlas Passive Skill Points.
+Grants two Delirium Atlas Passive Skill Points
+Deranging Book of Knowledge II
+A Book of Skill. Right-click to gain two Delirium Atlas Passive Skill Points.
+Grants two Delirium Atlas Passive Skill Points
+Deranging Book of Knowledge III
+A Book of Skill. Right-click to gain two Delirium Atlas Passive Skill Points.
+Grants two Delirium Atlas Passive Skill Points
+Deranging Book of Knowledge IV
+A Book of Skill. Right-click to gain two Delirium Atlas Passive Skill Points.
+Grants two Delirium Atlas Passive Skill Points
+Lightless Book of Knowledge I
+A Book of Skill. Right-click to gain two Abyss Atlas Passive Skill Points.
+Grants two Abyss Atlas Passive Skill Points
+Lightless Book of Knowledge II
+A Book of Skill. Right-click to gain two Abyss Atlas Passive Skill Points.
+Grants two Abyss Atlas Passive Skill Points
+Lightless Book of Knowledge III
+A Book of Skill. Right-click to gain two Abyss Atlas Passive Skill Points.
+Grants two Abyss Atlas Passive Skill Points
+Lightless Book of Knowledge IV
+A Book of Skill. Right-click to gain two Abyss Atlas Passive Skill Points.
+Grants two Abyss Atlas Passive Skill Points
+Vanquisher's Book of Knowledge I
+A Book of Skill. Right-click to gain two Map Boss Atlas Passive Skill Points.
+Grants two Map Boss Atlas Passive Skill Points
+Vanquisher's Book of Knowledge II
+A Book of Skill. Right-click to gain two Map Boss Atlas Passive Skill Points.
+Grants two Map Boss Atlas Passive Skill Points
+Vanquisher's Book of Knowledge III
+A Book of Skill. Right-click to gain two Map Boss Atlas Passive Skill Points.
+Grants two Map Boss Atlas Passive Skill Points
+Vanquisher's Book of Knowledge IV
+A Book of Skill. Right-click to gain two Map Boss Atlas Passive Skill Points.
+Grants two Map Boss Atlas Passive Skill Points
+Vanquisher's Book of Knowledge V
+A Book of Skill. Right-click to gain two Map Boss Atlas Passive Skill Points.
+Grants two Map Boss Atlas Passive Skill Points
+Arbiter's Book of Knowledge I
+A Book of Skill. Right-click to gain two Arbiter Atlas Passive Skill Points.
+Grants two Arbiter Atlas Passive Skill Points
+Arbiter's Book of Knowledge II
+A Book of Skill. Right-click to gain two Arbiter Atlas Passive Skill Points.
+Grants two Arbiter Atlas Passive Skill Points
+Arbiter's Book of Knowledge III
+A Book of Skill. Right-click to gain two Arbiter Atlas Passive Skill Points.
+Grants two Arbiter Atlas Passive Skill Points
+Arbiter's Book of Knowledge IV
+A Book of Skill. Right-click to gain two Arbiter Atlas Passive Skill Points.
+Grants two Arbiter Atlas Passive Skill Points
+Blank Rune
+Take this Rune to Renly in Clearfell Encampment to be forged into a Rune of your choosing
+Blank Greater Rune
+Take this Rune to Dannig in Kingsmarch to be forged into a Greater Rune of your choosing
+Blank Rune
+Take this Rune to Renly in Clearfell Encampment to be forged into a Rune of your choosing
+The Maven's Beacon
+Right-click this item then left-click the Map Device in your Hideout to attach the Maven's Beacon.
+Allows you to call the Maven to a map from your Map Device.
+Flesh Compass
+Use this item on the Map Device in your Hideout to attach the Flesh Compass.
+Allows you to pursue The Eater of Worlds by adding its influence to a map from your Map Device.
+Allows you to pursue The Eater of Worlds by adding its influence to a map from your Map Device.
+Luminous Astrolabe
+Use this item on the Map Device in your Hideout to attach the Luminous Astrolabe.
+Allows you to pursue The Searing Exarch by adding its influence to a map from your Map Device.
+Allows you to pursue The Searing Exarch by adding its influence to a map from your Map Device.
+Maven's Invitation: The Atlas
+Open portals to The Maven's Crucible by using this item in a personal Map Device.
+Maven's Invitation: The Atlas
+Open portals to The Maven's Crucible by using this item in a personal Map Device.
+Maven's Invitation: The Atlas
+Open portals to The Maven's Crucible by using this item in a personal Map Device.
+Maven's Invitation: The Atlas
+Open portals to The Maven's Crucible by using this item in a personal Map Device.
+Writhing Invitation
+Open portals to Seething Chyme by using this item in a personal Map Device.
+Screaming Invitation
+Open portals to Absence of Symmetry and Harmony by using this item in a personal Map Device.
+Polaric Invitation
+Open portals to Polaric Void by using this item in a personal Map Device.
+Incandescent Invitation
+Open portals to Absence of Patience and Wisdom by using this item in a personal Map Device.
+Balbala's Barya
+Area Level:
+22
+Number of Trials:
+1
+Take this item to the Trial of the Sekhemas. Right-click to listen to Balbala.
+Una's Lute
+Runed Spikes
+Head of the Winter Wolf
+Right-click to crush it, undoing the Crone's curse.
+Grants +10% to Cold Resistance
+Candlemass' Essence
+Right-click to receive the blessing of the Candlemass.
+Grants +20 to Maximum Life
+Candlemass' Essence
+Right-click to receive the blessing of the Candlemass.
+Grants 5% increased maximum Life
+Vagrant's Brew
+Right-click to drink the Vagrant's Brew and gain some Life
+Grants +10 to Maximum Life
+Runed Girdle
+Runed Guard
+Runed Skull Cap
+Asinia's Memorial Key Piece
+Draven's Memorial Key Piece
+Count Lachlann's Ring
+Book of Specialisation
+A Book of Specialisation. Right-click to gain two
+Weapon Set Passive Skill Points
+.
+Grants two
+Weapon Set Passive Skill Points
+Book of Specialisation
+A Book of Specialisation. Right-click to gain two
+Weapon Set Passive Skill Points
+.
+Grants two
+Weapon Set Passive Skill Points
+[DNT-UNUSED] Scarecrow Drop
+[DNT-UNUSED] Fill Me In
+[DNT-UNUSED] Grants 10% increased Area of Effect
+Gembloom Skull
+Right-click to break the skull and release the energies within.
+Grants +30 to Maximum Spirit
+Smithing Tools
+[DNT-UNUSED] Guillotine Executioner Drop
+[DNT-UNUSED] Fill Me In
+[DNT-UNUSED] Grants 10% increased Physical Damage
+[DNT-UNUSED] Gargoyle Golem Drop
+[DNT-UNUSED] Fill Me In
+[DNT-UNUSED] Grants 10% increased Light Radius
+Knight's Sword
+The Horn of the Vastiri
+Travel to the Sandstorm and sound this Horn to open the way.
+Book of Specialisation
+A Book of Specialisation. Right-click to gain two
+Weapon Set Passive Skill Points
+.
+Grants two
+Weapon Set Passive Skill Points
+[DNT-UNUSED] Bone Cultist Shield Boss Drop
+[DNT-UNUSED] Fill Me In
+[DNT-UNUSED] Grants 3% Chance to Block Attack Damage while holding a Shield
+Mastodon Tusks
+Return this to Zarka to help recreate the Horn of the Vastiri.
+The Flame Ruby
+Return this to Zarka to help recreate the Horn of the Vastiri.
+The Essence of Water
+Return this to Zarka to help recreate the Horn of the Vastiri.
+Kabala Clan Relic
+Notches in the side await a connection.
+Sun Clan Relic
+Notches in the side await a connection.
+Sigil of the Third Pact
+An altar in the Valley of the Titans awaits a sign.
+Maggot Husk
+Burning Heart
+Right-click to shatter the Burning Heart.
+Grants +10% to Fire Resistance
+Empty Decanter Djinnus
+Full Decanter Djinnus
+Final Letter
+Book of Specialisation
+A Book of Specialisation. Right-click to gain two
+Weapon Set Passive Skill Points
+.
+Grants two
+Weapon Set Passive Skill Points
+Gemrot Skull
+Right-click to break the skull and release the energies within.
+Grants +30 to Maximum Spirit
+[DNT-UNUSED] Dredge Fiend Shaman Boss Drop
+[DNT-UNUSED] Fill Me In
+[DNT-UNUSED] Grants Minions deal 10% increased Damage
+[DNT-UNUSED] Quadrilla Boss Drop
+[DNT-UNUSED] Fill Me In
+[DNT-UNUSED] Grants +10 to Strength
+Book of Specialisation
+A Book of Specialisation. Right-click to gain two
+Weapon Set Passive Skill Points
+.
+Grants two
+Weapon Set Passive Skill Points
+[DNT-UNUSED] Viper Napuatzi Drop
+[DNT-UNUSED] Fill Me In
+[DNT-UNUSED] Grants 10% increased Chaos Damage
+Venom Draught of Stone
+Right-click to drink the Venom Draught.
+Grants 25% increased Stun Threshold
+Venom Draught of the Veil
+Right-click to drink the Venom Draught.
+Grants 30% increased Elemental Ailment Threshold
+Venom Draught of Clarity
+Right-click to drink the Venom Draught.
+Grants 25% increased Mana Regeneration Rate
+Corpse-snake Venom
+Large Soul Core
+The Flame Core
+Right-click to shatter The Flame Core to release the captured souls.
+Grants +10% to Fire Resistance
+Temple Door Idol
+Ignagduk's Ghastly Spear
+[DNT-UNUSED] Eel Monster Boss Drop
+[DNT-UNUSED] Fill Me In
+[DNT-UNUSED] Grants +10% to Lightning Resistance
+The Hammer of Kamasa
+Golden Idol
+Can be exchanged with Oswald in Ziggurat Encampment
+Grand Idol
+Can be exchanged with Oswald in Ziggurat Encampment
+Glorious Idol
+Can be exchanged with Oswald in Ziggurat Encampment
+Exquisite Idol
+Can be exchanged with Oswald in Ziggurat Encampment
+Elegant Idol
+Can be exchanged with Oswald in Ziggurat Encampment
+Exceptional Idol
+Can be exchanged with Oswald in Ziggurat Encampment
+Golden Emblem
+Can be exchanged with Oswald in Ziggurat Encampment
+Sacrificial Dagger
+Necessary to ritually sacrifice a Heart at the proper site
+Have this in your inventory when you undertake the ritual.
+[DNT-UNUSED] Vaal Sun Worshipper Boss Drop
+[DNT-UNUSED] Fill Me In
+[DNT-UNUSED] Grants +10% increased Rarity of Items found
+[DNT-UNUSED] Vaal Blood Priestess Boss Drop
+[DNT-UNUSED] Fill Me In
+[DNT-UNUSED] Grants Regenerate 25 Life per second
+Sacrificial Heart
+Sacrifice this Heart at the proper ritual site to gain two
+Weapon Set Passive Skill Points
+.
+Gemcrust Skull
+Right-click to break the skull and release the energies within.
+Grants +40 to Maximum Spirit
+Boat Charter
+[DNT-UNUSED] Precursor Core
+[DNT-UNUSED] Precursor Staff
+[DNT-UNUSED] Precursor Blade
+Mist-shrouded Tome
+A Book of Specialisation. Right-click to gain two
+Weapon Set Passive Skill Points
+.
+Grants two
+Weapon Set Passive Skill Points
+Half-Digested Sulphite
+Sulphite Potion
+Right-click to drink it.
+Grants +10% to Lightning Resistance
+Humming Pearl
+Can be exchanged with Rog in Kingsmarch.
+Severed Talon
+[DNT-UNUSED] Spear Head
+Ever-healing Liver
+The Siren's Vocal Cords
+The Siren's Head
+[DNT-UNUSED] Shipwreck Boss Drop
+[DNT-UNUSED] Fill Me In
+[DNT-UNUSED] Grants +10% increased Skill Effect Duration
+Shark Fin
+Verisium Ingots
+Verisium Spikes
+[DNT-UNUSED] Sudoku Boss Drop
+[DNT-UNUSED] Fill Me In
+[DNT-UNUSED] Grants Prevent +3% of Deflected Attack Damage
+Book of Specialisation
+A Book of Specialisation. Right-click to gain two
+Weapon Set Passive Skill Points
+.
+Grants two
+Weapon Set Passive Skill Points
+[DNT-UNUSED] Chattersaw Drop
+[DNT-UNUSED] Fill Me In
+[DNT-UNUSED] Grants +4% to Physical Damage over Time Multiplier
+[DNT-UNUSED] Twilight Order Guard Boss
+[DNT-UNUSED] Fill Me In
+[DNT-UNUSED] Grants 4% increased Attack Speed
+[DNT-UNUSED] Fountain Statue Boss Drop
+[DNT-UNUSED] Fill Me In
+[DNT-UNUSED] Grants 10% increased Area Damage
+Torn Map Piece
+This map piece can be given to Dannig in Kingsmarch.
+Ripped Map Piece
+This map piece can be given to Dannig in Kingsmarch.
+Frayed Map Piece
+This map piece can be given to Dannig in Kingsmarch.
+Ragged Map Piece
+This map piece can be given to Dannig in Kingsmarch.
+Blank Tattoo of Tawhoa
+This Blank Tattoo can be brought to a Totem of Hinekora in Halls of the Dead.
+Blank Tattoo of Tasalio
+This Blank Tattoo can be brought to a Totem of Hinekora in Halls of the Dead.
+Blank Tattoo of Ngamahu
+This Blank Tattoo can be brought to a Totem of Hinekora in Halls of the Dead.
+Silver Coin
+This Silver Coin can be exchanged with Navali in Halls of the Dead.
+Dexterity Tattoo of Tawhoa
+Right-click to apply the Tattoo directly to your body and gain a bonus.
+Grants +5 to Dexterity
+Intelligence Tattoo of Tasalio
+Right-click to apply the Tattoo directly to your body and gain a bonus.
+Grants +5 to Intelligence
+Strength Tattoo of Ngamahu
+Right-click to apply the Tattoo directly to your body and gain a bonus.
+Grants +5 to Strength
+Lightning Tattoo of Tawhoa
+Right-click to apply the Tattoo directly to your body and gain a bonus.
+Grants +5% to Lightning Resistance
+Cold Tattoo of Tasalio
+Right-click to apply the Tattoo directly to your body and gain a bonus.
+Grants +5% to Cold Resistance
+Fire Tattoo of Ngamahu
+Right-click to apply the Tattoo directly to your body and gain a bonus.
+Grants +5% to Fire Resistance
+Tattoo of Hinekora
+Right-click to apply the Tattoo directly to your body and gain two
+Weapon Set Passive Skill Points
+.
+Grants two
+Weapon Set Passive Skill Points
+Kaom's Lesson
+Right-click to receive a blessing from Kaom
+Grants 30% increased Global
+Armour
+,
+Evasion
+and
+Energy Shield
+Rakiata's Lesson
+Right-click to receive a blessing from Rakiata
+Grants 15% of
+Armour
+also applies to
+Elemental Damage
+Gain
+Deflection Rating
+equal to 12% of
+Evasion Rating
+12%
+faster start of Energy Shield recharge
+Vial of Sacred Water
+Vial of Sacred Water
+Vial of Sacred Water
+Yoon's Barya
+Rangeen's Barya
+Icy Tusks
+Book of Specialisation
+A Book of Specialisation. Right-click to gain two
+Weapon Set Passive Skill Points
+.
+Grants two
+Weapon Set Passive Skill Points
+Mysterious Vial
+Right-click to drink the vial and claim the energies within.
+Grants 5% increased Maximum Life
+Veronica
+Book of Specialisation
+A Book of Specialisation. Right-click to gain two
+Weapon Set Passive Skill Points
+.
+Grants two
+Weapon Set Passive Skill Points
+[DNT-UNUSED] Fallen God Miniboss Drop
+[DNT-UNUSED] Fill Me In
+[DNT-UNUSED] Grants +4% to Fire Damage over Time Multiplier
+[DNT-UNUSED] Imperial Graveyard Knight Drop
+[DNT-UNUSED] Fill Me In
+[DNT-UNUSED] Grants Reflects 40 Physical Damage to Melee Attackers
+[DNT-UNUSED] Dominus Library Book
+[DNT-UNUSED] Right-click to read it, gaining forbidden knowledge.
+Grants +5% to Chaos Resistance
+[DNT-UNUSED] Black Market Wine
+Book of Specialisation
+A Book of Specialisation. Right-click to gain two
+Weapon Set Passive Skill Points
+.
+Grants two
+Weapon Set Passive Skill Points
+[DNT-UNUSED] Wine
+Twilight Doctrine
+Right-click to be bestowed with the Headmaster's Wisdom
+Use to gain Experience
+[DNT-UNUSED] Medallion Fragment
+[DNT-UNUSED] Medallion Fragment
+[DNT-UNUSED] Medallion Fragment
+[DNT-UNUSED] Medallion Fragment
+Kulemak's Invitation
+Red Mushroom
+Green Mushroom
+Blue Mushroom
+Ancient Crisis Fragment
+Faded Crisis Fragment
+Weathered Crisis Fragment
+Tangled Torso
+Attach this item to the effigy in Caer Tarth to be able to perform the
+Rite of the Nameless
+.
+Attach this item to the effigy in Caer Tarth to be able to perform the
+Rite of the Nameless
+.
+Mossy Arm
+Attach this item to the effigy in Caer Tarth to be able to perform the
+Rite of the Nameless
+.
+Attach this item to the effigy in Caer Tarth to be able to perform the
+Rite of the Nameless
+.
+Frayed Cloth
+Attach this item to the effigy in Caer Tarth to be able to perform the
+Rite of the Nameless
+.
+Attach this item to the effigy in Caer Tarth to be able to perform the
+Rite of the Nameless
+.
+Brittle Arm
+Attach this item to the effigy in Caer Tarth to be able to perform the
+Rite of the Nameless
+.
+Attach this item to the effigy in Caer Tarth to be able to perform the
+Rite of the Nameless
+.
+Ragged Cloth
+Attach this item to the effigy in Caer Tarth to be able to perform the
+Rite of the Nameless
+.
+Attach this item to the effigy in Caer Tarth to be able to perform the
+Rite of the Nameless
+.
+Chimeral Inscribed Ultimatum
+Area Level:
+38
+Number of Trials:
+4
+Take this item to The Temple of Chaos to participate in a Trial of Chaos.
+Warden's Ledger
+Right-click to read the Warden's Book and gain two
+Weapon Set Passive Skill Points
+.
+Grants two
+Weapon Set Passive Skill Points
+Book of Specialisation
+A Book of Specialisation. Right-click to gain two
+Weapon Set Passive Skill Points
+.
+Grants two
+Weapon Set Passive Skill Points
+Book of Specialisation
+A Book of Specialisation. Right-click to gain two
+Weapon Set Passive Skill Points
+.
+Grants two
+Weapon Set Passive Skill Points
+Molten One's Gift
+Right-click to embrace the gift and claim the energies within.
+Grants 5% increased Maximum Life
+Origin Cradle
+Can be combined with the Origin Spark within the Origin Tower
+Origin Spark
+Can be combined with the Origin Cradle within the Origin Tower
+Origin Core
+Bring to the apex of the Origin Tower
+Breachstone
+Breachlord Sac
+Raven's Reflection
+Bring this to the Mirror in the Withered Willow.
+Bring this to the Mirror in the Withered Willow.
+The Triskelion Reforged
+Travel to the Ruins of Kingsmarch and speak to Makoru to reach the Fallen Star where this item can be used.
+Travel to the Ruins of Kingsmarch and speak to Makoru to reach the Fallen Star where this item can be used.
+Shattered Triskelion
+Can be repaired at the Verisium Anvil.
+Can be repaired at the Verisium Anvil.
+An Audience with the King
+Required to reveal the Crux of Nothingness on the Atlas.
+Required to reveal the Crux of Nothingness on the Atlas.
+Head of the King
+Bring this proof of your victory to Aoife in Caer Tarth.
+Bring this proof of your victory to Aoife in Caer Tarth.
+Makoru's Logbook
+Consumed via the Atlas at a Logbook Expedition Node
+Consumed via the Atlas at a Logbook Expedition Node
+Vorana's Logbook
+Consumed via the Atlas at a Logbook Expedition Node
+Consumed via the Atlas at a Logbook Expedition Node
+Uhtred's Logbook
+Consumed via the Atlas at a Logbook Expedition Node
+Consumed via the Atlas at a Logbook Expedition Node
+Olroth's Logbook
+Consumed via the Atlas at a Logbook Expedition Node
+Consumed via the Atlas at a Logbook Expedition Node
+Journey to the East
+Can be brought to Dannig in the Ruins of Kingsmarch
+Depleted Mana Rune
+Infused Mana Rune
+The Head of Vruun
+Take this Body Part to Ailith at the Monastery of the Keepers.
+Olroth's Boon
+Right-click to imbue yourself with ancient Kalguuran power
+Grants one
+Weapon Set Passive Skill Point
+Vorana's Boon
+Right-click to imbue yourself with ancient Kalguuran power
+Grants +5% to all Elemental Resistances
+Uhtred's Boon
+Right-click to imbue yourself with ancient Kalguuran power
+Grants +10 to Maximum Spirit
+Medved's Boon
+Right-click to imbue yourself with ancient Kalguuran power
+Grants 5% increased maximum Life and Mana
+Sevira's First Signet
+Sevira's Second Signet
+Sevira's Third Signet
+Reforging Hammer
+Book of Specialisation
+A Book of Specialisation. Right-click to gain two
+Weapon Set Passive Skill Points
+.
+Grants two
+Weapon Set Passive Skill Points
+Book of Specialisation
+A Book of Specialisation. Right-click to gain two
+Weapon Set Passive Skill Points
+.
+Grants two
+Weapon Set Passive Skill Points
+Quest Rewards /50
+Quest
+Normal
+Reaching Clearfell
+Act 1
+Uncut Skill Gem (Level 1)
+Treacherous Ground
+Act 1
+Uncut Support Gem
+(iLv4)
+Secrets in the Dark
+Act 1
+Runed Spikes
+The Lost Lute
+Act 1
+Book of Specialisation
+Sorrow Among Stones
+Act 1
+Uncut Support Gem
+(iLv8)
+Ominous Altars
+Act 1
+Ruby Charm
+(iLv11),
+Sapphire Charm
+(iLv11),
+Topaz Charm
+(iLv11)
+The Trail of Corruption
+Act 1
+Uncut Skill Gem
+Level 5(iLv15)
+The Mad Wolf of Ogham
+Act 1
+Uncut Support Gem
+(iLv15)
+Earning Passage
+Act 2
+Uncut Skill Gem
+Level 5(iLv16)
+The Trail of Corruption
+Act 2
+Uncut Skill Gem
+Level 7(iLv23),
+The Horn of the Vastiri
+The City of Seven Waters
+Act 2
+Uncut Support Gem
+(iLv20)
+A Theft of Ivory
+Act 2
+Uncut Support Gem
+(iLv20)
+A Crown of Stone
+Act 2
+Uncut Support Gem
+(iLv21)
+Tradition's Toll
+Act 2
+Book of Specialisation
+Ascent to Power
+Act 2
+Urn Relic
+(iLv22),
+Balbala's Barya
+Legacy of the Vaal
+Act 3
+Waystone (Tier 1)
+(iLv65)
+Act 3
+Rawhide Belt
+(iLv39),
+Linen Belt
+(iLv39)
+The Slithering Dead
+Act 3
+Venom Draught of Stone
+,
+Venom Draught of the Veil
+,
+Venom Draught of Clarity
+,
+Artificer's Orb
+Treasures of Utzaal
+Act 3
+Uncut Skill Gem
+Level 11(iLv41),
+Artificer's Orb
+Tribal Vengeance
+Act 3
+Thawing Charm
+(iLv38),
+Staunching Charm
+(iLv38),
+Antidote Charm
+(iLv38),
+Dousing Charm
+(iLv38),
+Grounding Charm
+(iLv38)
+The Search
+Act 4
+Boat Charter
+The Blind Beast
+Act 4
+Sulphite Potion
+,
+Uncut Skill Gem
+Level 12(iLv48)
+Shrike Island
+Act 4
+Ruby Ring
+(iLv45),
+Sapphire Ring
+(iLv45),
+Topaz Ring
+(iLv45),
+Amethyst Ring
+(iLv45),
+Uncut Skill Gem
+Level 12(iLv48)
+Whakapanu Island
+Act 4
+Uncut Skill Gem
+Level 12(iLv48),
+Uncut Skill Gem
+Level 12(iLv48)
+Abandoned Prison
+Act 4
+Amber Amulet
+(iLv45),
+Jade Amulet
+(iLv45),
+Lapis Amulet
+(iLv45),
+Uncut Skill Gem
+Level 12(iLv48)
+Tribal Medicine
+Act 4
+Kaom's Lesson
+,
+Rakiata's Lesson
+Dark Mists
+Act 4
+Verisium Spikes
+Dark Mists
+Act 4
+Mist-shrouded Tome
+,
+Uncut Skill Gem
+Level 13(iLv55)
+The Runeseeker
+Act 4
+Verisium
+Trial of the Ancestors
+Act 4
+Tattoo of Hinekora
+Restoring the Supply
+Act 5
+Mysterious Vial
+Dear Veronica
+Act 5
+Book of Specialisation
+Pinned Down
+Act 5
+Reefsteel Greaves
+(iLv44),
+Flared Boots
+(iLv44),
+Flax Sandals
+(iLv44),
+Covered Sabatons
+(iLv44),
+Weaver Leggings
+(iLv44),
+Steelpoint Shoes
+(iLv44)
+Pleasure and Pain
+Act 5
+Rogue's Marker
+The Blighted
+Act 5
+Uncut Skill Gem
+Level 14(iLv58)
+The Trials of Chaos
+Act 3
+Chimeral Inscribed Ultimatum
+Blank Runes
+Act 1
+Lesser Desert Rune
+,
+Lesser Glacial Rune
+,
+Lesser Storm Rune
+,
+Lesser Iron Rune
+Greater Blank Runes
+Act 4
+Greater Desert Rune
+,
+Greater Glacial Rune
+,
+Greater Storm Rune
+,
+Greater Iron Rune
+,
+Greater Body Rune
+,
+Greater Mind Rune
+Blank Runes
+Act 1
+Lesser Desert Rune
+,
+Lesser Glacial Rune
+,
+Lesser Storm Rune
+,
+Lesser Iron Rune
+Tawhoa's Test
+Act 4
+Dexterity Tattoo of Tawhoa
+,
+Lightning Tattoo of Tawhoa
+Tasalio's Test
+Act 4
+Intelligence Tattoo of Tasalio
+,
+Cold Tattoo of Tasalio
+Ngamahu's Test
+Act 4
+Strength Tattoo of Ngamahu
+,
+Fire Tattoo of Ngamahu
+Siren Pearl
+Act 4
+Pearlescent Amulet
+(iLv46)
+Cracks in the Earth
+Act 1
+Uncut Support Gem
+(iLv4)
+The Runeseeker
+Act 1
+Verisium
+A Call to Arms
+Act 1
+Crimson Copper
+,
+Crimson Leather
+Forged in Blood
+Act 1
+Crimson Copper
+,
+Bone Wand
+(iLv8),
+Shortbow
+(iLv8),
+Clay Trap
+(iLv8),
+Crone Knife
+(iLv8),
+Broadsword
+(iLv8),
+Bastard Sword
+(iLv8),
+Tense Crossbow
+(iLv8),
+Smithing Hammer
+(iLv8),
+Oak Greathammer
+(iLv8),
+Long Quarterstaff
+(iLv8),
+Ironhead Spear
+(iLv8),
+Nettle Talisman
+(iLv8),
+Gelid Staff
+(iLv8)
+Prospero's Offer
+Act 1
+Prospero's Coin
+(iLv22),
+Prospero's Coin
+(iLv22),
+Prospero's Coin
+(iLv22)
+[DNT] Not a real quest
+Act 0
+(iLv62), (iLv62), (iLv62), (iLv62), (iLv62), (iLv62), (iLv62), (iLv62), (iLv62),
+Prospero's Coin
+(iLv62)
+[DNT] Not a real quest
+Act 0
+(iLv66), (iLv66), (iLv66), (iLv66), (iLv66), (iLv66), (iLv66), (iLv66), (iLv66),
+Prospero's Coin
+(iLv66)
+Quest /142
+The Trial of the Sekhemas
+The Trial of the Sekhemas
+MasterMission
+The Trial of the Sekhemas
+The Trial of the Sekhemas
+MasterMission
+The Trial of the Sekhemas
+The Trial of the Sekhemas
+MasterMission
+The Trial of the Sekhemas
+The Trial of the Sekhemas
+MasterMission
+The Trial of the Sekhemas
+The Trial of the Sekhemas
+MasterMission
+The Trial of the Sekhemas
+The Trial of the Sekhemas
+MasterMission
+The Trial of the Sekhemas
+The Trial of the Sekhemas
+MasterMission
+The Trial of the Sekhemas
+The Trial of the Sekhemas
+MasterMission
+Trialmaster's Challenge
+Trialmaster's Challenge
+MasterMission
+Explore the Temple
+MasterMission
+Reaching Clearfell
+Normal
+Act 1
+Reward:
+Uncut Skill Gem (Level 1)
+The wounded man mentioned his chief Miller went to warn Clearfell about a sickness plaguing their men. Track down the Miller and find safety in Clearfell.
+Treacherous Ground
+Optional
+Act 1
+Reward:
+100 Gold,
+Uncut Support Gem
+Find the Devourer in its Mud Burrow and slay it so that the Ezomytes can safely leave the walls of Clearfell once more.
+Secrets in the Dark
+Normal
+Act 1
+Reward:
+Runed Spikes
+Travel through Clearfell to the Grelwood and search for any clues about the night the Count took his men out there.
+Secrets in the Dark
+Secrets in the Dark
+Normal
+Act 1
+The Mysterious Shade
+Normal
+Act 1
+You have found roots blocking the path forward through the Grim Tangle. They are impassable for now.
+Finding the Forge
+Optional
+Act 1
+Speak to Renly in Clearfell Encampment.
+The Lost Lute
+Optional
+Act 1
+Reward:
+Book of Specialisation
+, 2 Passive Skill Points, 2 Passive Respec Points
+Una has asked you to find her lute, left behind at her home in Ogham Farmlands. Go there to look for it.
+Sorrow Among Stones
+Normal
+Act 1
+Reward:
+Uncut Support Gem
+Lachlann has asked you to help him find the keys to the Memorial gate to save his family. Find Draven and his Consort in the Tomb of the Consort and the Mausoleum.
+Ominous Altars
+Optional
+Act 1
+Reward:
+Ruby Charm
+Search for Freythorn above the Hunting Grounds, beyond the Graveyard.
+The Trail of Corruption
+Normal
+Act 1
+Reward:
+Uncut Skill Gem
+Level 5
+Una has told you to get to the village by cutting through the Hunting Grounds. Return to the Graveyard and enter the Hunting Grounds.
+The Mad Wolf of Ogham
+Normal
+Act 1
+Reward:
+Uncut Support Gem
+Leitis has asked you to find a way into the Manor and to depose Count Geonor.
+The Hunt Begins
+Optional
+Act 1
+Speak to Delwyn, the Azmeri hunter in the Hunting Grounds.
+Blank Runes
+Optional
+Act 1
+Reward:
+Lesser Desert Rune
+Blank Runes
+Optional
+Act 1
+Reward:
+Lesser Desert Rune
+Cracks in the Earth
+Normal
+Act 1
+Reward:
+100 Gold,
+Uncut Support Gem
+Ancient Beacons
+Normal
+Act 1
+You have encountered an ancient beacon surrounded by monsters. Defeat them to sacrifice them to it.
+The Runeseeker
+Normal
+Act 1
+Reward:
+Verisium
+x30
+Help the man.
+Grim Portents
+Optional
+Act 1
+Complete Rituals in these areas:{0}.
+Grave Tidings
+Optional
+Act 1
+Complete Rituals in these areas:{0}.
+A Call to Arms
+Normal
+Act 1
+Reward:
+Crimson Copper
+Defeat the Court Guards surrounding the caravan.
+The Restless Dead
+Normal
+Act 1
+Another battle awaits. Gather Supplies and then speak to Varric to travel to the Crimson Cemetery.
+Forged in Blood
+Normal
+Act 1
+Reward:
+Crimson Copper
+,
+Bone Wand
+Summon Varric.
+Prospero's Offer
+Prospero's Offer
+Normal
+Act 1
+Reward:
+Prospero's Coin
+Earning Passage
+Normal
+Act 2
+Reward:
+200 Gold,
+Uncut Skill Gem
+Level 5
+Speak to the Hooded One concerning what to do next.
+The Trail of Corruption
+Normal
+Act 2
+Reward:
+Uncut Skill Gem
+Level 7,
+The Horn of the Vastiri
+You have boarded the Ardura Caravan. Speak to the Hooded One for information on what your next move should be.
+The City of Seven Waters
+Normal
+Act 2
+Reward:
+400 Gold,
+Uncut Support Gem
+Use the Desert Map to travel to Keth.
+A Theft of Ivory
+Normal
+Act 2
+Reward:
+400 Gold,
+Uncut Support Gem
+Use the Desert Map to travel to the Mastodon Badlands.
+A Crown of Stone
+Normal
+Act 2
+Reward:
+400 Gold,
+Uncut Support Gem
+Use the Desert Map to travel to Valley of the Titans.
+The Forgotten Prisoner
+Normal
+Act 2
+Back in the Bottle
+Normal
+Act 2
+Tradition's Toll
+Optional
+Act 2
+Reward:
+Book of Specialisation
+, 2 Passive Skill Points, 2 Passive Respec Points
+An abandoned rhoa you passed on the way into Deshar indicates that someone Maraketh may have run into trouble here.
+Ancient Vows
+Optional
+Act 2
+Find something that can be placed in the altar.
+Ascent to Power
+Important
+Act 2
+Reward:
+Urn Relic
+,
+Balbala's Barya
+The Ardura Maraketh have run into some trouble. Assist Sekhema Asala in fighting the enemy and opening the Gates.
+The Trial of Time
+MasterMission
+Act 2
+Enter the Confluence to begin the Trial of Time.
+The Well of Souls
+Optional
+Act 2
+Find the source of the Abyssal fissures.
+Ancient Beacons
+Normal
+Act 2
+You have encountered an ancient beacon surrounded by monsters. Defeat them to sacrifice them to it.
+The Runeseeker
+Normal
+Act 2
+Search the region for more Runestones.
+Desert Omens
+Optional
+Act 2
+Complete Rituals in these areas:{0}.
+Ash and Bone
+Optional
+Act 2
+Complete Rituals in these areas:{0}.
+A Call to Arms
+Normal
+Act 2
+Speak to Varric in the Ardura Caravan.
+Taming the Serpents
+Normal
+Act 2
+Speak to Varric in the Ardura Caravan.
+What Lies Sealed
+Normal
+Act 2
+Summon Varric.
+Legacy of the Vaal
+Normal
+Act 3
+Reward:
+Waystone (Tier 1)
+Speak to the Hooded One about what do to next.
+The Slithering Dead
+Optional
+Act 3
+Reward:
+Venom Draught of Stone
+,
+Artificer's Orb
+Servi has told you about the Orok. Search for the source of their poison.
+Treasures of Utzaal
+Optional
+Act 3
+Reward:
+1000 Gold,
+Uncut Skill Gem
+Level 11,
+Artificer's Orb
+Oswald has told you to keep a look out for buildings with Monkey statues on them. Search for The Molten Vault.
+Tribal Vengeance
+Optional
+Act 3
+Reward:
+Thawing Charm
+Servi has asked you to slay Ignagduk, the Bog Witch and free the spirits of her tribe's stolen children. Search for the Azak Village beyond the Waterways.
+The Trials of Chaos
+Important
+Act 3
+Reward:
+Chimeral Inscribed Ultimatum
+Bring the Inscribed Ultimatum to the Temple of Chaos to participate in a Trial of Chaos.
+Ancient Beacons
+Normal
+Act 3
+You have encountered an ancient beacon surrounded by monsters. Defeat them to sacrifice them to it.
+The Runeseeker
+Normal
+Act 3
+Search the region for more Runestones.
+Savage Wilds
+Optional
+Act 3
+Complete Rituals in these areas:{0}.
+Blood Offerings
+Optional
+Act 3
+Complete Rituals in these areas:{0}.
+A Call to Arms
+Normal
+Act 3
+Speak to Varric in the Ziggurat Encampment.
+Leading the Lost
+Normal
+Act 3
+Speak to Varric in the Ziggurat Encampment.
+Blood Among the Filth
+Normal
+Act 3
+Summon Varric.
+The Search
+Normal
+Act 4
+Reward:
+Boat Charter
+You have arrived in Kingsmarch. Talk to Doryani to learn more about why you've come here.
+The Blind Beast
+Optional
+Act 4
+Reward:
+Sulphite Potion
+,
+Uncut Skill Gem
+Level 12
+Shrike Island
+Normal
+Act 4
+Reward:
+Ruby Ring
+,
+Uncut Skill Gem
+Level 12
+Explore the Islands in search of Weapon Pieces.
+Land of the Kin
+Normal
+Act 4
+Explore the Islands in search of Weapon Pieces.
+Utopia
+Normal
+Act 4
+Explore the Islands in search of Weapon Pieces.
+Whakapanu Island
+Optional
+Act 4
+Reward:
+Uncut Skill Gem
+Level 12
+Explore the Islands in search of Weapon Pieces.
+Abandoned Prison
+Optional
+Act 4
+Reward:
+Amber Amulet
+,
+Uncut Skill Gem
+Level 12
+Explore the Islands in search of Weapon Pieces.
+The Prisoner
+MasterMission
+Act 4
+Use a Ballista.
+Tribal Medicine
+Optional
+Act 4
+Reward:
+Kaom's Lesson
+Explore the Islands in search of Weapon Pieces.
+Dark Mists
+Normal
+Act 4
+Reward:
+Verisium Spikes
+Explore the Islands in search of Weapon Pieces.
+Dark Mists
+Normal
+Act 4
+Reward:
+Mist-shrouded Tome
+, 7500 Gold,
+Uncut Skill Gem
+Level 13
+The Runeseeker
+Optional
+Act 4
+Reward:
+Verisium
+x300
+Speak to Farrow.
+Trial of the Ancestors
+Optional
+Act 4
+Reward:
+Tattoo of Hinekora
+Free the man trapped in a cage in the Volcanic Warrens.
+Greater Blank Runes
+Optional
+Act 4
+Reward:
+Greater Desert Rune
+Tawhoa's Test
+Optional
+Act 4
+Reward:
+Dexterity Tattoo of Tawhoa
+Complete Tawhoa's Test.
+Tasalio's Test
+Optional
+Act 4
+Reward:
+Intelligence Tattoo of Tasalio
+Complete Tasalio's Test.
+Ngamahu's Test
+Optional
+Act 4
+Reward:
+Strength Tattoo of Ngamahu
+Complete Ngamahu's Test.
+Siren Pearl
+Optional
+Act 4
+Reward:
+Pearlescent Amulet
+Hostile Takeover
+Optional
+Act 4
+Find a suitable location to establish a Hideout.
+Follow Tavakai
+MasterMission
+Act 4
+Follow Tavakai.
+Fate of the Vaal
+Normal
+Act 4
+Summon Doryani and Alva.
+Blood in the Water
+Optional
+Act 4
+Complete Rituals in these areas:{0}.
+Tidal Omens
+Optional
+Act 4
+Complete Rituals in these areas:{0}.
+A Call to Arms
+Normal
+Act 4
+Speak to Varric in Kingsmarch.
+March of the Kinfolk
+Normal
+Act 4
+Speak to Varric in Kingsmarch.
+The Way of War
+Normal
+Act 4
+Speak to Varric in Kingsmarch.
+Blood Behind Bars
+Normal
+Act 4
+Summon Varric.
+The Siege of Oriath
+Normal
+Act 5
+You have arrived in Oriath. Get your bearings and travel inland in search of the city.
+Infiltrating Oriath
+Normal
+Act 5
+Restoring the Supply
+Optional
+Act 5
+Reward:
+Mysterious Vial
+Speak to Elwynian about the Well.
+Dear Veronica
+Optional
+Act 5
+Reward:
+Book of Specialisation
+Summon Cedrus.
+Pinned Down
+Normal
+Act 5
+Reward:
+Reefsteel Greaves
+Pleasure and Pain
+Optional
+Act 5
+Reward:
+Rogue's Marker
+x5
+Locate the Den of Pleasure.
+The Blighted
+Optional
+Act 5
+Reward:
+Uncut Skill Gem
+Level 14
+Travel to the Blighted Crypt.
+A Call to Arms
+Normal
+Act 5
+Speak to Varric in The Hideaway.
+Eternal Servants
+Normal
+Act 5
+Speak to Varric in The Hideaway.
+Blood Beneath the Tombs
+Normal
+Act 5
+Summon Varric.
+The Rat Eater
+Optional
+Act 5
+Find the Deranged Man.
+Saving the Sekhema
+Normal
+Act 6
+Enter Asala's Dream.
+Saving the Thaumaturge
+Normal
+Act 6
+Enter Doryani's Dream.
+Saving the Chieftain
+Normal
+Act 6
+Enter Tavakai's Dream.
+The Edge of Oblivion
+Normal
+Act 6
+Speak to the Hooded One.
+Shadow Over Ogham
+Optional
+Act 7
+Complete Rituals in these areas:{0}.
+Sands of Ruin
+Optional
+Act 7
+Complete Rituals in these areas:{0}.
+Death in the Ranges
+Optional
+Act 7
+Complete Rituals in these areas:{0}.
+Cataclysm's Wake
+Normal
+Map
+Reward:
+Crystalline Core of Knowledge I
+,
+Crystalline Core of Knowledge II
+,
+Crystalline Core of Knowledge IV
+,
+Crystalline Core of Knowledge V
+,
+Crystalline Core of Knowledge III
+,
+Crystalline Core of Knowledge VII
+,
+Crystalline Core of Knowledge VIII
+,
+Crystalline Core of Knowledge X
+,
+Crystalline Core of Knowledge XI
+,
+Crystalline Core of Knowledge XIII
+,
+Crystalline Core of Knowledge XIV
+,
+Crystalline Core of Knowledge VI
+Legacy of the Precursors
+Normal
+Map
+Reward:
+Vanquisher's Book of Knowledge V
+,
+Ancient Crisis Fragment
+,
+Faded Crisis Fragment
+,
+Weathered Crisis Fragment
+,
+Origin Cradle
+,
+Origin Spark
+,
+Book of Specialisation
+Use the World Map to Quick Travel to the Ziggurat Refuge.
+Ezomyte Infiltration
+Normal
+Map
+Faridun Foray
+Normal
+Map
+Vaal Incursion
+Normal
+Map
+The Shadow Trickster
+Normal
+Map
+Reward:
+Delirium Tablet
+,
+Deranging Book of Knowledge I
+Facing the Simulacrum
+Normal
+Map
+Mysterious Altars
+Normal
+Map
+Reward:
+Ritual Tablet
+,
+Ritualistic Book of Knowledge I
+The Edge of Nothingness
+Normal
+Map
+The Grand Quest
+Normal
+Map
+Reward:
+Expedition Tablet
+,
+Runic Book of Knowledge I
+The Fallen Hero
+Normal
+Map
+The Captain's Hideaway
+Normal
+Map
+Investigate the Shipwrecks around the edges of the Island.
+Endgame Unique Quest
+Normal
+Map
+Reward:
+Book of Unique Knowledge I
+,
+Book of Unique Knowledge II
+,
+Book of Unique Knowledge III
+,
+Book of Unique Knowledge IV
+,
+Book of Unique Knowledge V
+Powerful Foe
+Normal
+Map
+Defeat a Map Boss. Defeating Map Bosses is a reliable way to obtain higher tier maps.
+Precursor Towers
+Normal
+Map
+Reward:
+Irradiated Tablet
+Breach Atlas Skill Books
+Optional
+Map
+Reward:
+Otherworldly Book of Knowledge II
+,
+Otherworldly Book of Knowledge III
+,
+Otherworldly Book of Knowledge IV
+Ritual Atlas Skill Books
+Optional
+Map
+Reward:
+Ritualistic Book of Knowledge II
+,
+Ritualistic Book of Knowledge III
+,
+Ritualistic Book of Knowledge IV
+Expedition Atlas Skill Books
+Optional
+Map
+Reward:
+Runic Book of Knowledge II
+,
+Runic Book of Knowledge III
+,
+Runic Book of Knowledge IV
+Delirium Atlas Skill Books
+Optional
+Map
+Reward:
+Deranging Book of Knowledge II
+,
+Deranging Book of Knowledge III
+,
+Deranging Book of Knowledge IV
+Map Boss Atlas Skill Books
+Optional
+Map
+Reward:
+Vanquisher's Book of Knowledge I
+,
+Vanquisher's Book of Knowledge II
+,
+Vanquisher's Book of Knowledge III
+,
+Vanquisher's Book of Knowledge IV
+,
+Vanquisher's Book of Knowledge V
+Arbiter Boss Atlas Skill Books
+Optional
+Map
+Abyssal Power
+Normal
+Map
+Reward:
+Kulemak's Invitation
+Speak to the Lurking Creature.
+Keepers of the Flame
+Normal
+Map
+Reward:
+Breachstone
+,
+Breach Splinter
+x5,
+Breach Tablet
+,
+Lavish Wombgift
+,
+Breachlord Sac
+Speak to Ailith, First of the Keepers.
+Strange Reflection
+Normal
+Map
+Reward:
+Simulacrum Splinter
+x5,
+Delirium Tablet
+,
+Diluted Liquid Ire
+,
+Amber Amulet
+,
+Raven's Reflection
+Free the man.
+Legacy of the Maji
+Normal
+Map
+Reward:
+Tangled Torso
+,
+Mossy Arm
+,
+Frayed Cloth
+,
+Brittle Arm
+,
+Ragged Cloth
+,
+Head of the King
+,
+An Audience with the King
+Speak to Aoife.
+The Grand Expedition
+Normal
+Map
+Reward:
+Makoru's Logbook
+,
+Vorana's Logbook
+,
+Uhtred's Logbook
+,
+Olroth's Logbook
+,
+Shattered Triskelion
+,
+The Triskelion Reforged
+Return to the Ziggurat Refuge.
+Jado's Spycraft
+Normal
+Map
+Investigate the Sealed Vault.
+Doryani's Science
+Normal
+Map
+Travel to the Corrupted Nexus.
+Hilda's Hunting
+Normal
+Map
+Reach Hilda's Campsite.
+Arbiter of Divinity
+MasterMission
+Map
+Collect Divine Power.
+Arbiter of Divinity
+MasterMission
+Map
+Activate an Ancient Mechanism to complete nearby maps in a section of the Fortress, granting their Atlas skill points.
+The Sovereign of Silas
+Normal
+Map
+Reward:
+Sevira's First Signet
+,
+Sevira's Second Signet
+,
+Sevira's Third Signet
+,
+Waystone (Tier 5)
+,
+Sovereign Iron
+Speak to Varric.
+Confirm Hideout Submission
+Important
+Map
+Activate the Corrupted Precursor Beacon.
+Subzone /69
+Code
+Name
+Act3TownPast
+400 BIC
+The reign of Queen Atziri
+AggoratAtziriStatue
+Trail of Atziri
+A name that radiates warmth from the hearts of her subjects
+AggoratBloodyArea
+Trail of Sacrifice
+Those with warmth in their hearts give willingly to their Queen
+AggoratSacrificeTable
+Sacrificial Dais
+Their obsession with power was paid for with blood
+AncientGatesSandstorm
+Jamanra's Sandstorm
+The sands rage at Corruption's behest
+ApexOfFilthCauldronKeeper
+The Gentle Crone
+A rare spark of kindness
+BalbalaArena
+Forgotten Prison of the Traitor
+A sentence long past served
+BuredShrinesTemptationLandmark
+Ahkeli's Tomb
+Laid to rest with honour, in the ways of her people
+CandlemassAltar
+Chapel of the Fallen
+Of wax and wick, he was cursed
+CarverBogBossArena
+Gor-gor Mog
+Lair of the Bog Witch
+CarverBogEffigyLandmark
+The Flameskin Ritual
+Five effigies await ecstasy
+ChimeralWetlandsExplorerCamp
+Ravaged Camp
+Resting place of those who did not listen to Servi
+ChimeralWetlandsToxicBossArena
+Toxic Bloom
+Where the spores never settle
+CrowbellArena
+The Great Hunt
+Trail of the Beastmaster
+DesharBossArena
+The Wretched Sluice
+What rots above leaks below
+DevastatedCamp
+Devastated Camp
+A clash of beast and man
+Doryani
+Doryani
+High Thaumaturgist of the Vaal
+DoryaniArena
+The Testing Pit
+Site of Doryani's greatest creation
+DrownedCityLandmarkUnderground
+Foul Quarters
+Stench and filth in abundance
+ExecutionerArena
+Courtyard of Death
+The air sings as the axe swings
+ForgemasterArena
+River of Molten Fortune
+The sum total of Utzaal's wealth
+ForgeMoltenPot
+Kamasa's Crucible
+A fire still tended by the dead
+ForsakenSonEntrance
+Vestibule of the Rains
+Meeting place of the Seven Rivers
+HangingHallows
+The Gallows
+Where madness colluded with fate
+HoodedMentorReveal
+Shrine of Garukhan
+The Queen of the Winds
+InfestedBarrensExplorerCamp
+Troubled Camp
+A foolish place to sleep
+JungleRuinsExplorerCamp
+Troubled Camp
+Where greed is met with peril
+KethCityShrineLandmark
+Shrine of Hotak
+The serpents remember
+KethCityTreasureTrove
+Looted Vault
+Nothing remains
+KetzuliArena
+Precipice of Power
+The burning glory of the Vaal
+KingInTheMistsArena
+The Cultists' Conquest
+Effigy to the Nameless
+LimTheImpalerArena
+Forward Command Tents
+Center of the Faridun offensive
+LowerMachinariumBossArena
+The Powered Core
+The Grand Soul Core glows bright with energy
+MaggotEncounter
+Larva Hollow
+Where crawling bodies tunnel, burrow, and feast
+MarakethOutpost
+Maraketh Bazaar
+Trade is the lifeblood of the sands
+MastodonArena
+Blackrib Pit
+Grave of the legendary steed
+MedallionArena
+Offering to Amrit
+We remember what all others forget
+Medved
+The Clouded Future
+His mystic practices were contaminated with Corruption
+Olroth
+The Hero's Fall
+None lived to see what he became
+PerennialKingArena
+Saddle of the Dreadnought
+The King awaits
+QueenOfFilthArena
+Pool of Depravity
+A legacy of incest and vulgarity
+RareLandmarkArena
+Orok Campfire
+You are invited to dinner
+RathbreakerArena
+Raiders' Cliffs
+Territory of the Cackling Fiends
+RenlysWorkshop
+Renly's Workshop
+Hearth of the Blacksmith
+RudjaArena
+Munitions Bunker
+Where terror and fire meet
+ScarabRareArena
+The Galleria
+Once adorned in shining gold and exotic plants
+SekhemaStatues
+The Six Sisters
+Heroines of the Ancient Age
+ServiGrave
+Victim of the Warring Tribes
+Death is commonplace among the tribes
+SnakePitBossArena
+Den of the Serpent Priestess
+Beware the bite of she who lurks
+SpiresOfDesharStatue
+Shrine of the Sisters
+The six sisters bless the worthy
+TitanArena
+Dais of Reckoning
+Site of the Rite of Flame
+TitanGrottoEntrance
+The Clasped Entry
+Through the eyes of the Three
+TreeOfSouls
+The Tree of Souls
+Ancient Heart of the Woods
+Uhtred
+The Primordial Mirror
+He lost himself to bring them to safety
+UltimatumRewardRoom
+Treasure Room of Chaos
+Those who dare and succeed will be rewarded
+UnasHome
+Una's Home
+The Songbird's Nest
+UpperMachinariumBossArena
+Chamber of the Remnant
+The first of Jiquani's triumphs
+UtzaalIdolRoom1
+Uromoti's Quarters
+Home of the Architect of Expansion
+UtzaalIdolRoom2
+Napuatzi's Quarters
+Home of the Fang of the Vaal
+UtzaalIdolRoom3
+Azcapa's Quarters
+Home of the Architect of the Guild
+ValleyOfTitansSeal1
+Seal of Sundari
+Let him see the light of the world once more
+ValleyOfTitansSeal2
+Seal of Shakti
+Let him see so he is able to forgive
+ValleyOfTitansSeal3
+Seal of Rajendra
+Let him see beyond his endless rage
+Vorana
+The Last Stand
+She held off his army, alone
+WaterGoddessRoom
+Shrine of the Water Goddess
+The heart of Keth
+WaterwaysLandmark
+Narag's Hut
+A nest of pain and suffering
+WaterwaysLeverFinal
+Reservoir Mechanism
+Main control for the Utzaal spillways
+WaterwaysUnlockAltar
+Canal Mechanism
+Entrance to the Matlan Waterways
+WitchHut
+Areagne's Hut
+The Grelwood witch succumbed to Corruption
+Community Wiki
+Edit
+Quest
+Act 1
+Zone
+Action
+Reward
+Clearfell
+Kill
+Beira of the Rotten Pack
++10 to cold resistance
+Hunting Grounds
+Kill
+The Crowbell
++2 passive skill points.
+Freythorn
+Kill
+The King in the Mists
++30 spirit
+Ogham Farmlands
+Find
+Una&#39;s Lute
+and deliver it to
+Una
++2 passive skill points.
+Ogham Village
+Find
+Smithing Tools
+and deliver them to
+Renly
+unlock the Salvaging Bench.
+Ogham Manor
+Kill
+Candlemass, the Living Rite
++20 maximum life
+Act 2
+Zone
+Action
+Reward
+Keth
+Kabala, Constrictor Queen
+Find
+Kabala Clan Relic
++2 passive skill points.
+The Bone Pits
+Find
+Sun Clan Relic
+Valley of the Titans
+Deliver the
+Kabala Clan Relic
+and
+Sun Clan Relic
+to the altar
+30% increased Charm Charges gained, +1 Charm Slot
+30% increased Charm Effect Duration, +1 Charm Slot
+Deshar
+Find the
+Final Letter
+and deliver it to
+Shambrin
++2 passive skill points.
+The Spires of Deshar
+Find and click on the Sisters of Garukhan Shrine
++10% lightning resistance.
+Act 3
+Zone
+Action
+Reward
+Sandswept Marsh
+Find
+Orok Campfire
+and click on the Basket
+Lesser Jeweller&#39;s Orb
+Jungle Ruins
+Kill
+Mighty Silverfist
++2 passive skill points.
+The Azak Bog
+Kill
+Ignagduk, the Bog Witch
++30 spirit.
+The Venom Crypts
+Find the
+Corpse-snake Venom
+and deliver it to
+Servi
+.
+Venom Draught of Stone
+Venom Draught of the Veil
+Venom Draught of Clarity
+Jiquani&#39;s Machinarium
+Kill
+Blackjaw, the Remnant
++10 fire resistance.
+The Molten Vault
+Kill
+Mektul, the Forgemaster
+and talk to
+Oswald
+unlock the Reforging Bench.
+Aggorat
+Kill enemies until you drop
+Sacrificial Heart
+. Sacrifice it at the altar
++2 passive skill points.
+Act 4
+Zone
+Action
+Reward
+Isle of Kin
+Kill
+The Blind Beast
+Blank Greater Rune
+Journey&#39;s End
+Kill
+Omniphobia, Fear Manifest
++2 passive skill points
+Halls of the Dead
+Trial of Ngkanu
++5% Fire Resistance or +5 Strength
++5% Cold Resistance or +5 Dexterity
++5% Lightning Resistance or +5 Intelligence
+Halls of the Dead
+Navali&#39;s Rest
+5% increased Maximum Mana
+Trail of the Ancestors
+complete the Trial, speak to Hinekora
++2 passive skill points.
+Abandoned Prison
+Goddess of Justice
+30% increased Life or Mana Recovery from Flasks
+Whakapanu Island
+Kill
+Great White One
+Grants 30% increased Armour, Evasion and Energy Shield
+Grants 15% of Armour also applies to Elemental Damage, Gain Deflection Rating equal to 12% of Evasion Rating, 12% faster start of Energy Shield recharge
+Act 5
+Zone
+Action
+Reward
+The Cisterns
+Defeat Waterwheel
+5% increased maximum Life
+The Grand Arena
+Kill
+Thrax, Cyclops of Trarthus
++2 passive skill points.
+Blighted Crypt
+Kill
+Blighted Revulsion
++40 spirit
+Den of Pleasure
+Kill
+Armando, the Showman
++2 passive skill points.
+Act 6
+Zone
+Action
+Reward
+Oriana&#39;s Dream
+Kill
+Oriana, the Fractured
++2 passive skill points.
+Nexus of Nightmare
+Kill
+The Beast
++2 passive skill points.
+Grand Expedition
+Action
+Reward
+Olroth&#39;s Boon
++1 passive skill points.
+Vorana&#39;s Boon
++5% all elemental Resistance
+Uhtred&#39;s Boon
++10 spirit
+Medved&#39;s Boon
+5% increased maximum Life and Mana
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright &copy; 2014-2026 PoE2DB.

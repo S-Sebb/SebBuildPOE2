@@ -1,0 +1,3333 @@
+Boots - PoE2DB, Path of Exile Wiki us
+window.nitroAds=window.nitroAds||{createAd:function(){return new Promise(e=>{window.nitroAds.queue.push(["createAd",arguments,e])})},addUserToken:function(){window.nitroAds.queue.push(["addUserToken",arguments])},queue:[]};
+Update cookie preferences
+if (window["nitroAds"] && window["nitroAds"].loaded) {
+document.getElementById("consent-box").style.display = window["__tcfapi"]
+? ""
+: "none";
+} else {
+document.addEventListener(
+"nitroAds.loaded",
+() =>
+(document.getElementById("consent-box").style.display = window["__tcfapi"]
+? ""
+: "none")
+);
+}
+window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag('js', new Date());
+gtag('config', 'G-6598Z863E2');
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+sidebar160("leftside_banner", "left");
+sidebar160("rightside_banner", "right");
+topbanner970("topbanner970");
+Boots Unique /25
+Boots Item /193
+Vaal Orb Corrupted Enchantment /9
+Boots Unique /25
+Boots
+Legionstride
+Rough Greaves
+Boots
+Requires:
+Level 1
++(50
+—
+70)
+to
+Armour
++(50
+—
+70)
+to
+Stun Threshold
++10
+% to
+Block
+chance
+-10
+Physical
+damage taken from
+Projectile
+Attacks
+Corpsewade
+Iron Greaves
+Boots
+Requires:
+Level 11
+,
+17 Str
+Grants Skill: Level 4
+Decompose
+15
+% increased Movement Speed
+(30
+—
+50)
+% increased
+Armour
++(5
+—
+10)
+to
+Strength
+Trigger
+Decompose
+every 1.2 metres travelled
+The Infinite Pursuit
+Bronze Greaves
+Boots
+Requires:
+Level 16
+,
+23 Str
+10
+% increased Movement Speed
+(100
+—
+150)
+% increased
+Armour
++(80
+—
+100)
+to maximum Life
+(80
+—
+100)
+% increased Chance to be afflicted by
+Ailments
+when
+Hit
+25
+% increased Movement Speed while affected by an
+Ailment
+Trampletoe
+Trimmed Greaves
+Boots
+Requires:
+Level 27
+,
+57 Str
+20
+% increased Movement Speed
+(50
+—
+100)
+% increased
+Armour
+50
+% increased
+Attribute
+Requirements
+Deal
+30
+% of
+Overkill
+damage to enemies within 2 metres of the enemy killed
+Birth of Fury
+Stone Greaves
+Boots
+Requires:
+Level 33
+,
+45 Str
+20
+% increased Movement Speed
++(40
+—
+60)
+to maximum Life
++(20
+—
+30)
+% to
+Fire Resistance
+Drop
+Ignited Ground
+while moving, which lasts 8 seconds and
+Ignites
+as though dealing
+Fire
+Damage equal to
+10
+% of your maximum Life
+Kaom's Roots
+Monument Greaves
+Boots
+Requires:
+Level 54
+,
+72 Str
+Grants Skill: Level 19 Mountain's Wake
++302 to maximum Life
+Cannot be Knocked Back
+Cannot be
+Light Stunned
+Your speed is unaffected by
+Slows
+Gain 1 Crushing Pressure every 0.25 seconds while stationary, up to a maximum of 10
+Consume 1 Crushing Pressure to
+Trigger
+Mountain's Wake every 0.20 seconds while moving
+Briarpatch
+Laced Boots
+Boots
+Requires:
+Level 11
+,
+17 Dex
+(15
+—
+20)
+% increased Movement Speed
++(40
+—
+60)
+to maximum Life
++(60
+—
+80)
+to
+Stun Threshold
++25
+% to Thorns
+Critical Hit
+Chance
+(10
+—
+15)
+to
+(20
+—
+25)
+Physical
+Thorns
+damage
+Gamblesprint
+Embossed Boots
+Boots
+Requires:
+Level 16
+,
+23 Dex
+(100
+—
+140)
+% increased
+Evasion
+Rating
+(10
+—
+15)
+% increased
+Rarity of Items
+found
++(10
+—
+15)
+to
+Dexterity
++(15
+—
+25)
+% to
+Lightning Resistance
+Gain 0% to
+40
+% increased Movement Speed at random when
+Hit
+, until
+Hit
+again
+Bushwhack
+Lizardscale Boots
+Boots
+Requires:
+Level 33
+,
+45 Dex
+(15
+—
+25)
+% increased Movement Speed
+(50
+—
+80)
+% increased
+Evasion
+Rating
++(10
+—
+20)
+to
+Dexterity
+Physical
+Damage is
+Pinning
+Luminous Pace
+Straw Sandals
+Boots
+Requires:
+Level 1
+10
+% increased Movement Speed
++(20
+—
+30)
+to maximum
+Energy Shield
++(5
+—
+10)
+to
+Intelligence
+(20
+—
+30)
+% reduced
+Energy Shield Recharge Rate
+100
+%
+faster start of Energy Shield Recharge
+Wanderlust
+Wrapped Sandals
+Boots
+Requires:
+Level 11
+,
+17 Int
+10
+% increased Movement Speed
++(10
+—
+20)
+to maximum
+Energy Shield
++5
+to
+Dexterity
+Your speed is unaffected by
+Slows
+Bones of Ullr
+Lattice Sandals
+Boots
+Requires:
+Level 16
+,
+23 Int
+(5
+—
+15)
+% increased Movement Speed
+(40
+—
+60)
+% increased
+Energy Shield
++(20
+—
+40)
+to maximum Life
++(20
+—
+40)
+to maximum Mana
+(20
+—
+30)
+% increased
+Reservation
+Efficiency
+of Skills which create
+Undead
+Minions
+Wondertrap
+Silk Slippers
+Boots
+Requires:
+Level 27
+,
+38 Int
+(10
+—
+20)
+% increased Movement Speed
++(30
+—
+50)
+to maximum
+Energy Shield
++(10
+—
+20)
+to
+Strength
++(10
+—
+20)
+to
+Dexterity
++(10
+—
+20)
+to
+Intelligence
+50
+% increased
+Rarity
+of Items found when on
+Low Life
+Windscream
+Feathered Sandals
+Boots
+Requires:
+Level 33
+,
+45 Int
+(10
+—
+20)
+% increased Movement Speed
+(50
+—
+100)
+% increased
+Energy Shield
++(10
+—
+20)
+to
+Intelligence
+Curse
+Skills have
+(10
+—
+20)
+% increased Cast Speed
+Curses
+have no Activation Delay
+The Knight-errant
+Mail Sabatons
+Boots
+Requires:
+Level 6
+,
+7 Str
+,
+7 Dex
+10
+% increased Movement Speed
+(30
+—
+50)
+% increased
+Armour
+and
+Evasion
++(30
+—
+50)
+to
+Stun Threshold
++(30
+—
+50)
+to
+Ailment Threshold
+Iron Reflexes
+Darkray Vectors
+Braced Sabatons
+Boots
+Requires:
+Level 16
+,
+14 Str
+,
+14 Dex
+(50
+—
+100)
+% increased
+Armour
+and
+Evasion
++(20
+—
+30)
+% to
+Lightning Resistance
+25
+% reduced
+Light Radius
+5
+% increased Movement Speed per
+Frenzy Charge
++1
+to Maximum
+Frenzy Charges
+Obern's Bastion
+Stacked Sabatons
+Boots
+Requires:
+Level 33
+,
+26 Str
+,
+26 Dex
+(100
+—
+150)
+% increased
+Armour
+and
+Evasion
+(20
+—
+25)
+Life Regeneration per second
+200
+% increased
+Stun Recovery
+(30
+—
+50)
+% reduced
+Chill
+Duration on you
+(30
+—
+50)
+% reduced
+Freeze
+Duration on you
+(30
+—
+50)
+% reduced
+Shock
+duration on you
+Shankgonne
+Covered Sabatons
+Boots
+Requires:
+Level 45
+,
+34 Str
+,
+34 Dex
+Grants Skill: Level 11
+Black Powder Blitz
+(80
+—
+100)
+% increased
+Armour
+and
+Evasion
+(10
+—
+20)
+% increased
+Rarity of Items
+found
++(15
+—
+25)
+% to
+Fire Resistance
+Gain
+Deflection Rating
+equal to
+20
+% of
+Armour
++(200
+—
+300)
+to
+Stun Threshold
+You cannot
+Sprint
+cannon ball footsteps [1]
+footstep effect variation [119]
+Wake of Destruction
+Secured Leggings
+Boots
+Requires:
+Level 16
+,
+14 Str
+,
+14 Int
+10
+% increased Movement Speed
+(30
+—
+60)
+% increased
+Armour
+and
+Energy Shield
+Adds
+1
+to
+(30
+—
+50)
+Lightning
+damage to
+Attacks
+Drop
+Shocked Ground
+while moving, lasting 8 seconds
+Decree of Flight
+Ancient Leggings
+Boots
+Requires:
+Level 65
+,
+56 Str
+,
+56 Int
+30
+% increased Movement Speed
+(150
+—
+200)
+% increased
+Armour
+and
+Energy Shield
+(20
+—
+30)
+% faster Dodge Roll
+Gain
+Guard
+equal to
+(10
+—
+20)
+% of missing
+Energy Shield
+for 4 seconds when you Dodge Roll
+Maximum amount of
+Guard
+is based on maximum
+Energy Shield
+instead
+Divine Flight
+base is floating [1]
+Ghostmarch
+Threaded Shoes
+Boots
+Requires:
+Level 16
+,
+14 Dex
+,
+14 Int
+15
+% increased Movement Speed
+(100
+—
+150)
+% increased
+Evasion
+and
+Energy Shield
++(30
+—
+50)
+to maximum Mana
++(17
+—
+23)
+% to
+Chaos Resistance
+Dodge Roll passes through Enemies
+Powertread
+Hunting Shoes
+Boots
+Requires:
+Level 33
+,
+26 Dex
+,
+26 Int
+(15
+—
+20)
+% increased Movement Speed
+(60
+—
+80)
+% increased
+Evasion
+and
+Energy Shield
++(10
+—
+20)
+to
+Intelligence
++1
+to Maximum
+Power Charges
+12
+% increased
+Critical Damage Bonus
+per
+Power Charge
+Beetlebite
+Velour Shoes
+Boots
+Requires:
+Level 54
+,
+40 Dex
+,
+40 Int
+(15
+—
+20)
+% increased Movement Speed
+(60
+—
+120)
+% increased
+Evasion
+and
+Energy Shield
+Aggravate
+Bleeding
+on Enemies when they Enter your
+Presence
+100
+% increased
+Thorns
+damage
+Ab Aeterno
+Grand Cuisses
+Boots
+Requires:
+Level 65
+,
+34 Str
+,
+34 Dex
+,
+34 Int
+30
+% increased Movement Speed
+(200
+—
+250)
+% increased
+Armour
+,
+Evasion
+and
+Energy Shield
+Dodge Roll avoids all
+Hits
+Gain
+Overencumbrance
+for 4 seconds when you Dodge Roll
+Your speed is unaffected by
+Slows
+while
+Sprinting
+Atziri's Step
+Cinched Boots
+Boots
+Requires:
+Level 65
+,
+86 Dex
+30
+% increased Movement Speed
+(80
+—
+120)
+% increased
+Evasion
+Rating
+Gain
+Deflection Rating
+equal to
+(40
+—
+60)
+% of
+Evasion Rating
++(70
+—
+100)
+to maximum Life
+(-12
+—
+-6)
+% to amount of
+Damage
+Prevented by
+Deflection
+Cannot be
+Light Stunned
+by
+Deflected
+Hits
+Boots Item /193
+Golden Caligae
+Requires:
+Level 12
++(8
+—
+16)
+% to all
+Elemental
+Resistances
+Rough Greaves
+Armour
+:
+22
+Iron Greaves
+Armour
+:
+57
+Requires:
+Level 11
+,
+17 Str
+Bronze Greaves
+Armour
+:
+74
+Requires:
+Level 16
+,
+23 Str
+Trimmed Greaves
+Armour
+:
+112
+Requires:
+Level 27
+,
+38 Str
+Stone Greaves
+Armour
+:
+133
+Requires:
+Level 33
+,
+45 Str
+Reefsteel Greaves
+Armour
+:
+174
+Requires:
+Level 45
+,
+60 Str
+Monument Greaves
+Armour
+:
+206
+Requires:
+Level 54
+,
+72 Str
+Totemic Greaves
+Armour
+:
+230
+Requires:
+Level 61
+,
+81 Str
+Rawhide Boots
+Evasion Rating
+:
+15
+Laced Boots
+Evasion Rating
+:
+47
+Requires:
+Level 11
+,
+17 Dex
+Embossed Boots
+Evasion Rating
+:
+63
+Requires:
+Level 16
+,
+23 Dex
+Studded Boots
+Evasion Rating
+:
+102
+Requires:
+Level 28
+,
+39 Dex
+Lizardscale Boots
+Evasion Rating
+:
+118
+Requires:
+Level 33
+,
+45 Dex
+Flared Boots
+Evasion Rating
+:
+157
+Requires:
+Level 45
+,
+60 Dex
+Leatherplate Boots
+Evasion Rating
+:
+186
+Requires:
+Level 54
+,
+72 Dex
+Embroidered Boots
+Evasion Rating
+:
+209
+Requires:
+Level 61
+,
+81 Dex
+Featherweight Boots
+Straw Sandals
+Energy Shield
+:
+14
+Wrapped Sandals
+Energy Shield
+:
+22
+Requires:
+Level 11
+,
+17 Int
+Lattice Sandals
+Energy Shield
+:
+27
+Requires:
+Level 16
+,
+23 Int
+Silk Slippers
+Energy Shield
+:
+36
+Requires:
+Level 27
+,
+38 Int
+Feathered Sandals
+Energy Shield
+:
+41
+Requires:
+Level 33
+,
+45 Int
+Flax Sandals
+Energy Shield
+:
+51
+Requires:
+Level 45
+,
+60 Int
+Studded Sandals
+Energy Shield
+:
+58
+Requires:
+Level 54
+,
+72 Int
+Elaborate Sandals
+Energy Shield
+:
+64
+Requires:
+Level 61
+,
+81 Int
+Mail Sabatons
+Armour
+:
+22
+Evasion Rating
+:
+17
+Requires:
+Level 6
+,
+7 Str
+,
+7 Dex
+Braced Sabatons
+Armour
+:
+41
+Evasion Rating
+:
+35
+Requires:
+Level 16
+,
+14 Str
+,
+14 Dex
+Stacked Sabatons
+Armour
+:
+73
+Evasion Rating
+:
+65
+Requires:
+Level 33
+,
+26 Str
+,
+26 Dex
+Covered Sabatons
+Armour
+:
+96
+Evasion Rating
+:
+86
+Requires:
+Level 45
+,
+34 Str
+,
+34 Dex
+Flexile Sabatons
+Armour
+:
+113
+Evasion Rating
+:
+102
+Requires:
+Level 54
+,
+40 Str
+,
+40 Dex
+Bold Sabatons
+Armour
+:
+126
+Evasion Rating
+:
+115
+Requires:
+Level 61
+,
+45 Str
+,
+45 Dex
+Padded Leggings
+Armour
+:
+20
+Energy Shield
+:
+10
+Requires:
+Level 5
+,
+7 Str
+,
+7 Int
+Secured Leggings
+Armour
+:
+41
+Energy Shield
+:
+15
+Requires:
+Level 16
+,
+14 Str
+,
+14 Int
+Pelt Leggings
+Armour
+:
+73
+Energy Shield
+:
+22
+Requires:
+Level 33
+,
+26 Str
+,
+26 Int
+Weaver Leggings
+Armour
+:
+96
+Energy Shield
+:
+28
+Requires:
+Level 45
+,
+34 Str
+,
+34 Int
+Gilt Leggings
+Armour
+:
+113
+Energy Shield
+:
+32
+Requires:
+Level 54
+,
+40 Str
+,
+40 Int
+Pious Leggings
+Armour
+:
+126
+Energy Shield
+:
+35
+Requires:
+Level 61
+,
+45 Str
+,
+45 Int
+Ancient Leggings
+Armour
+:
+134
+Energy Shield
+:
+37
+Requires:
+Level 65
+,
+56 Str
+,
+56 Int
+Frayed Shoes
+Evasion Rating
+:
+15
+Energy Shield
+:
+10
+Requires:
+Level 5
+,
+7 Dex
+,
+7 Int
+Threaded Shoes
+Evasion Rating
+:
+35
+Energy Shield
+:
+15
+Requires:
+Level 16
+,
+14 Dex
+,
+14 Int
+Hunting Shoes
+Evasion Rating
+:
+65
+Energy Shield
+:
+22
+Requires:
+Level 33
+,
+26 Dex
+,
+26 Int
+Steelpoint Shoes
+Evasion Rating
+:
+86
+Energy Shield
+:
+28
+Requires:
+Level 45
+,
+34 Dex
+,
+34 Int
+Velour Shoes
+Evasion Rating
+:
+102
+Energy Shield
+:
+32
+Requires:
+Level 54
+,
+40 Dex
+,
+40 Int
+Bladed Shoes
+Evasion Rating
+:
+115
+Energy Shield
+:
+35
+Requires:
+Level 61
+,
+45 Dex
+,
+45 Int
+Grand Cuisses
+Armour
+:
+89
+Evasion Rating
+:
+81
+Energy Shield
+:
+25
+Requires:
+Level 65
+,
+34 Str
+,
+34 Dex
+,
+34 Int
+Golden Greaves
+Plated Greaves
+Armour
+:
+174
+Requires:
+Level 45
+,
+60 Str
+Lionheart Greaves
+Armour
+:
+195
+Requires:
+Level 51
+,
+68 Str
+Elegant Greaves
+Armour
+:
+206
+Requires:
+Level 54
+,
+72 Str
+Carved Greaves
+Armour
+:
+223
+Requires:
+Level 59
+,
+78 Str
+Bound Boots
+Evasion Rating
+:
+157
+Requires:
+Level 45
+,
+60 Dex
+Sleek Boots
+Evasion Rating
+:
+177
+Requires:
+Level 51
+,
+68 Dex
+Studded Boots
+Evasion Rating
+:
+186
+Requires:
+Level 54
+,
+72 Dex
+Serpentscale Boots
+Evasion Rating
+:
+203
+Requires:
+Level 59
+,
+78 Dex
+Laced Sandals
+Energy Shield
+:
+51
+Requires:
+Level 45
+,
+60 Int
+Bangled Sandals
+Energy Shield
+:
+56
+Requires:
+Level 51
+,
+68 Int
+Elegant Slippers
+Energy Shield
+:
+58
+Requires:
+Level 54
+,
+72 Int
+Dunerunner Sandals
+Energy Shield
+:
+63
+Requires:
+Level 59
+,
+78 Int
+Soldiering Sabatons
+Armour
+:
+96
+Evasion Rating
+:
+86
+Requires:
+Level 45
+,
+34 Str
+,
+34 Dex
+Goldwork Sabatons
+Armour
+:
+107
+Evasion Rating
+:
+97
+Requires:
+Level 51
+,
+38 Str
+,
+38 Dex
+Bastion Sabatons
+Armour
+:
+123
+Evasion Rating
+:
+111
+Requires:
+Level 59
+,
+44 Str
+,
+44 Dex
+Adherent Leggings
+Armour
+:
+96
+Energy Shield
+:
+28
+Requires:
+Level 45
+,
+34 Str
+,
+34 Int
+Bound Leggings
+Armour
+:
+107
+Energy Shield
+:
+31
+Requires:
+Level 51
+,
+38 Str
+,
+38 Int
+Shamanistic Leggings
+Armour
+:
+123
+Energy Shield
+:
+34
+Requires:
+Level 59
+,
+44 Str
+,
+44 Int
+Wayfarer Shoes
+Evasion Rating
+:
+86
+Energy Shield
+:
+28
+Requires:
+Level 45
+,
+34 Dex
+,
+34 Int
+Silverbuckled Shoes
+Evasion Rating
+:
+97
+Energy Shield
+:
+31
+Requires:
+Level 51
+,
+38 Dex
+,
+38 Int
+Treerunner Shoes
+Evasion Rating
+:
+111
+Energy Shield
+:
+34
+Requires:
+Level 59
+,
+44 Dex
+,
+44 Int
+Bulwark Greaves
+Armour
+:
+244
+Requires:
+Level 65
+,
+86 Str
+Ornate Greaves
+Armour
+:
+256
+Requires:
+Level 70
+,
+93 Str
+Vaal Greaves
+Armour
+:
+268
+Requires:
+Level 75
+,
+101 Str
+Tasalian Greaves
+Armour
+:
+280
+Requires:
+Level 80
+,
+108 Str
+Cinched Boots
+Evasion Rating
+:
+222
+Requires:
+Level 65
+,
+86 Dex
+Cavalry Boots
+Evasion Rating
+:
+233
+Requires:
+Level 70
+,
+93 Dex
+Dragonscale Boots
+Evasion Rating
+:
+244
+Requires:
+Level 75
+,
+101 Dex
+Drakeskin Boots
+Evasion Rating
+:
+255
+Requires:
+Level 80
+,
+108 Dex
+Bound Sandals
+Energy Shield
+:
+68
+Requires:
+Level 65
+,
+86 Int
+Luxurious Slippers
+Energy Shield
+:
+73
+Requires:
+Level 70
+,
+93 Int
+Sandsworn Sandals
+Energy Shield
+:
+78
+Requires:
+Level 75
+,
+101 Int
+Sekhema Sandals
+Energy Shield
+:
+83
+Requires:
+Level 80
+,
+108 Int
+Veteran Sabatons
+Armour
+:
+134
+Evasion Rating
+:
+122
+Requires:
+Level 65
+,
+47 Str
+,
+47 Dex
+Noble Sabatons
+Armour
+:
+141
+Evasion Rating
+:
+128
+Requires:
+Level 70
+,
+51 Str
+,
+51 Dex
+Fortress Sabatons
+Armour
+:
+147
+Evasion Rating
+:
+134
+Requires:
+Level 75
+,
+56 Str
+,
+56 Dex
+Blacksteel Sabatons
+Armour
+:
+154
+Evasion Rating
+:
+140
+Requires:
+Level 80
+,
+59 Str
+,
+59 Dex
+Faithful Leggings
+Armour
+:
+134
+Energy Shield
+:
+37
+Requires:
+Level 65
+,
+47 Str
+,
+47 Int
+Apostle Leggings
+Armour
+:
+134
+Energy Shield
+:
+37
+Requires:
+Level 70
+,
+51 Str
+,
+51 Int
+Warlock Leggings
+Armour
+:
+134
+Energy Shield
+:
+37
+Requires:
+Level 75
+,
+56 Str
+,
+56 Int
+Cryptic Leggings
+Armour
+:
+134
+Energy Shield
+:
+37
+Requires:
+Level 80
+,
+59 Str
+,
+59 Int
+Wanderer Shoes
+Evasion Rating
+:
+122
+Energy Shield
+:
+37
+Requires:
+Level 65
+,
+47 Dex
+,
+47 Int
+Charmed Shoes
+Evasion Rating
+:
+128
+Energy Shield
+:
+39
+Requires:
+Level 70
+,
+51 Dex
+,
+51 Int
+Quickslip Shoes
+Evasion Rating
+:
+134
+Energy Shield
+:
+41
+Requires:
+Level 75
+,
+56 Dex
+,
+56 Int
+Daggerfoot Shoes
+Evasion Rating
+:
+140
+Energy Shield
+:
+43
+Requires:
+Level 80
+,
+59 Dex
+,
+59 Int
+Runeforged Rough Greaves
+Armour
+:
+22
+Runic Ward
+:
+14
+Runeforged Iron Greaves
+Armour
+:
+57
+Runic Ward
+:
+21
+Requires:
+Level 11
+,
+17 Str
+Runeforged Bronze Greaves
+Armour
+:
+74
+Runic Ward
+:
+26
+Requires:
+Level 16
+,
+23 Str
+Runeforged Trimmed Greaves
+Armour
+:
+112
+Runic Ward
+:
+31
+Requires:
+Level 27
+,
+38 Str
+Runeforged Stone Greaves
+Armour
+:
+133
+Runic Ward
+:
+36
+Requires:
+Level 33
+,
+45 Str
+Runeforged Reefsteel Greaves
+Armour
+:
+174
+Runic Ward
+:
+39
+Requires:
+Level 45
+,
+60 Str
+Runeforged Monument Greaves
+Armour
+:
+206
+Runic Ward
+:
+45
+Requires:
+Level 54
+,
+72 Str
+Runeforged Totemic Greaves
+Armour
+:
+207
+Runic Ward
+:
+70
+Requires:
+Level 61
+,
+81 Str
+Runeforged Rawhide Boots
+Evasion Rating
+:
+15
+Runic Ward
+:
+14
+Runeforged Laced Boots
+Evasion Rating
+:
+47
+Runic Ward
+:
+21
+Requires:
+Level 11
+,
+17 Dex
+Runeforged Embossed Boots
+Evasion Rating
+:
+63
+Runic Ward
+:
+26
+Requires:
+Level 16
+,
+23 Dex
+Runeforged Studded Boots
+Evasion Rating
+:
+102
+Runic Ward
+:
+32
+Requires:
+Level 28
+,
+39 Dex
+Runeforged Lizardscale Boots
+Evasion Rating
+:
+118
+Runic Ward
+:
+36
+Requires:
+Level 33
+,
+45 Dex
+Runeforged Flared Boots
+Evasion Rating
+:
+157
+Runic Ward
+:
+39
+Requires:
+Level 45
+,
+60 Dex
+Runeforged Leatherplate Boots
+Evasion Rating
+:
+186
+Runic Ward
+:
+45
+Requires:
+Level 54
+,
+72 Dex
+Runeforged Embroidered Boots
+Evasion Rating
+:
+188
+Runic Ward
+:
+70
+Requires:
+Level 61
+,
+81 Dex
+Runeforged Straw Sandals
+Energy Shield
+:
+14
+Runic Ward
+:
+14
+Runeforged Wrapped Sandals
+Energy Shield
+:
+22
+Runic Ward
+:
+21
+Requires:
+Level 11
+,
+17 Int
+Runeforged Lattice Sandals
+Energy Shield
+:
+27
+Runic Ward
+:
+26
+Requires:
+Level 16
+,
+23 Int
+Runeforged Silk Slippers
+Energy Shield
+:
+36
+Runic Ward
+:
+31
+Requires:
+Level 27
+,
+38 Int
+Runeforged Feathered Sandals
+Energy Shield
+:
+41
+Runic Ward
+:
+36
+Requires:
+Level 33
+,
+45 Int
+Runeforged Flax Sandals
+Energy Shield
+:
+51
+Runic Ward
+:
+39
+Requires:
+Level 45
+,
+60 Int
+Runeforged Studded Sandals
+Energy Shield
+:
+58
+Runic Ward
+:
+45
+Requires:
+Level 54
+,
+72 Int
+Runeforged Elaborate Sandals
+Energy Shield
+:
+58
+Runic Ward
+:
+70
+Requires:
+Level 61
+,
+81 Int
+Runeforged Mail Sabatons
+Armour
+:
+22
+Evasion Rating
+:
+17
+Runic Ward
+:
+18
+Requires:
+Level 6
+,
+7 Str
+,
+7 Dex
+Runeforged Braced Sabatons
+Armour
+:
+41
+Evasion Rating
+:
+35
+Runic Ward
+:
+26
+Requires:
+Level 16
+,
+14 Str
+,
+14 Dex
+Runeforged Stacked Sabatons
+Armour
+:
+73
+Evasion Rating
+:
+65
+Runic Ward
+:
+34
+Requires:
+Level 33
+,
+26 Str
+,
+26 Dex
+Runeforged Covered Sabatons
+Armour
+:
+96
+Evasion Rating
+:
+86
+Runic Ward
+:
+39
+Requires:
+Level 45
+,
+34 Str
+,
+34 Dex
+Runeforged Flexile Sabatons
+Armour
+:
+113
+Evasion Rating
+:
+102
+Runic Ward
+:
+45
+Requires:
+Level 54
+,
+40 Str
+,
+40 Dex
+Runeforged Bold Sabatons
+Armour
+:
+114
+Evasion Rating
+:
+103
+Runic Ward
+:
+70
+Requires:
+Level 61
+,
+45 Str
+,
+45 Dex
+Runeforged Padded Leggings
+Armour
+:
+20
+Energy Shield
+:
+10
+Runic Ward
+:
+17
+Requires:
+Level 5
+,
+7 Str
+,
+7 Int
+Runeforged Secured Leggings
+Armour
+:
+41
+Energy Shield
+:
+15
+Runic Ward
+:
+26
+Requires:
+Level 16
+,
+14 Str
+,
+14 Int
+Runeforged Pelt Leggings
+Armour
+:
+73
+Energy Shield
+:
+22
+Runic Ward
+:
+34
+Requires:
+Level 33
+,
+26 Str
+,
+26 Int
+Runeforged Weaver Leggings
+Armour
+:
+96
+Energy Shield
+:
+28
+Runic Ward
+:
+39
+Requires:
+Level 45
+,
+34 Str
+,
+34 Int
+Runeforged Gilt Leggings
+Armour
+:
+113
+Energy Shield
+:
+32
+Runic Ward
+:
+45
+Requires:
+Level 54
+,
+40 Str
+,
+40 Int
+Runeforged Pious Leggings
+Armour
+:
+114
+Energy Shield
+:
+32
+Runic Ward
+:
+70
+Requires:
+Level 61
+,
+45 Str
+,
+45 Int
+Runeforged Frayed Shoes
+Evasion Rating
+:
+15
+Energy Shield
+:
+10
+Runic Ward
+:
+17
+Requires:
+Level 5
+,
+7 Dex
+,
+7 Int
+Runeforged Threaded Shoes
+Evasion Rating
+:
+35
+Energy Shield
+:
+15
+Runic Ward
+:
+26
+Requires:
+Level 16
+,
+14 Dex
+,
+14 Int
+Runeforged Hunting Shoes
+Evasion Rating
+:
+65
+Energy Shield
+:
+22
+Runic Ward
+:
+34
+Requires:
+Level 33
+,
+26 Dex
+,
+26 Int
+Runeforged Steelpoint Shoes
+Evasion Rating
+:
+86
+Energy Shield
+:
+28
+Runic Ward
+:
+39
+Requires:
+Level 45
+,
+34 Dex
+,
+34 Int
+Runeforged Velour Shoes
+Evasion Rating
+:
+102
+Energy Shield
+:
+32
+Runic Ward
+:
+45
+Requires:
+Level 54
+,
+40 Dex
+,
+40 Int
+Runeforged Bladed Shoes
+Evasion Rating
+:
+103
+Energy Shield
+:
+32
+Runic Ward
+:
+70
+Requires:
+Level 61
+,
+45 Dex
+,
+45 Int
+Runeforged Elegant Greaves
+Armour
+:
+189
+Runic Ward
+:
+45
+Requires:
+Level 54
+,
+72 Str
+Runeforged Carved Greaves
+Armour
+:
+178
+Runic Ward
+:
+78
+Requires:
+Level 59
+,
+78 Str
+Runeforged Studded Boots
+Evasion Rating
+:
+179
+Runic Ward
+:
+36
+Requires:
+Level 54
+,
+72 Dex
+Runeforged Serpentscale Boots
+Evasion Rating
+:
+170
+Runic Ward
+:
+68
+Requires:
+Level 59
+,
+78 Dex
+Runeforged Elegant Slippers
+Energy Shield
+:
+51
+Runic Ward
+:
+54
+Requires:
+Level 54
+,
+72 Int
+Runeforged Dunerunner Sandals
+Energy Shield
+:
+58
+Runic Ward
+:
+49
+Requires:
+Level 59
+,
+78 Int
+Runeforged Bastion Sabatons
+Armour
+:
+118
+Evasion Rating
+:
+107
+Runic Ward
+:
+39
+Requires:
+Level 59
+,
+44 Str
+,
+44 Dex
+Runeforged Shamanistic Leggings
+Armour
+:
+113
+Energy Shield
+:
+32
+Runic Ward
+:
+49
+Requires:
+Level 59
+,
+44 Str
+,
+44 Int
+Runeforged Treerunner Shoes
+Evasion Rating
+:
+98
+Energy Shield
+:
+30
+Runic Ward
+:
+58
+Requires:
+Level 59
+,
+44 Dex
+,
+44 Int
+Runeforged Grand Cuisses
+Armour
+:
+67
+Evasion Rating
+:
+61
+Energy Shield
+:
+19
+Runic Ward
+:
+53
+Requires:
+Level 65
+,
+34 Str
+,
+34 Dex
+,
+34 Int
+Runeforged Bulwark Greaves
+Armour
+:
+229
+Runic Ward
+:
+42
+Requires:
+Level 65
+,
+86 Str
+Runeforged Ornate Greaves
+Armour
+:
+161
+Runic Ward
+:
+116
+Requires:
+Level 70
+,
+93 Str
+Runeforged Vaal Greaves
+Armour
+:
+253
+Runic Ward
+:
+42
+Requires:
+Level 75
+,
+101 Str
+Runeforged Tasalian Greaves
+Armour
+:
+127
+Runic Ward
+:
+180
+Requires:
+Level 80
+,
+108 Str
+Runeforged Cinched Boots
+Evasion Rating
+:
+209
+Runic Ward
+:
+42
+Requires:
+Level 65
+,
+86 Dex
+Runeforged Cavalry Boots
+Evasion Rating
+:
+146
+Runic Ward
+:
+116
+Requires:
+Level 70
+,
+93 Dex
+Runeforged Dragonscale Boots
+Evasion Rating
+:
+222
+Runic Ward
+:
+53
+Requires:
+Level 75
+,
+101 Dex
+Runeforged Drakeskin Boots
+Evasion Rating
+:
+124
+Runic Ward
+:
+169
+Requires:
+Level 80
+,
+108 Dex
+Runeforged Bound Sandals
+Energy Shield
+:
+64
+Runic Ward
+:
+42
+Requires:
+Level 65
+,
+86 Int
+Runeforged Luxurious Slippers
+Energy Shield
+:
+45
+Runic Ward
+:
+116
+Requires:
+Level 70
+,
+93 Int
+Runeforged Sandsworn Sandals
+Energy Shield
+:
+69
+Runic Ward
+:
+49
+Requires:
+Level 75
+,
+101 Int
+Runeforged Sekhema Sandals
+Energy Shield
+:
+34
+Runic Ward
+:
+184
+Requires:
+Level 80
+,
+108 Int
+Runeforged Veteran Sabatons
+Armour
+:
+133
+Evasion Rating
+:
+121
+Runic Ward
+:
+42
+Requires:
+Level 65
+,
+47 Str
+,
+47 Dex
+Runeforged Noble Sabatons
+Armour
+:
+95
+Evasion Rating
+:
+87
+Runic Ward
+:
+116
+Requires:
+Level 70
+,
+51 Str
+,
+51 Dex
+Runeforged Fortress Sabatons
+Armour
+:
+129
+Evasion Rating
+:
+117
+Runic Ward
+:
+63
+Requires:
+Level 75
+,
+56 Str
+,
+56 Dex
+Runeforged Blacksteel Sabatons
+Armour
+:
+64
+Evasion Rating
+:
+59
+Runic Ward
+:
+190
+Requires:
+Level 80
+,
+59 Str
+,
+59 Dex
+Runeforged Faithful Leggings
+Armour
+:
+126
+Energy Shield
+:
+35
+Runic Ward
+:
+42
+Requires:
+Level 65
+,
+47 Str
+,
+47 Int
+Runeforged Apostle Leggings
+Armour
+:
+88
+Energy Shield
+:
+25
+Runic Ward
+:
+116
+Requires:
+Level 70
+,
+51 Str
+,
+51 Int
+Runeforged Warlock Leggings
+Armour
+:
+139
+Energy Shield
+:
+39
+Runic Ward
+:
+42
+Requires:
+Level 75
+,
+56 Str
+,
+56 Int
+Runeforged Cryptic Leggings
+Armour
+:
+59
+Energy Shield
+:
+16
+Runic Ward
+:
+201
+Requires:
+Level 80
+,
+59 Str
+,
+59 Int
+Runeforged Wanderer Shoes
+Evasion Rating
+:
+115
+Energy Shield
+:
+35
+Runic Ward
+:
+42
+Requires:
+Level 65
+,
+47 Dex
+,
+47 Int
+Runeforged Charmed Shoes
+Evasion Rating
+:
+81
+Energy Shield
+:
+25
+Runic Ward
+:
+116
+Requires:
+Level 70
+,
+51 Dex
+,
+51 Int
+Runeforged Quickslip Shoes
+Evasion Rating
+:
+132
+Energy Shield
+:
+40
+Runic Ward
+:
+32
+Requires:
+Level 75
+,
+56 Dex
+,
+56 Int
+Runeforged Daggerfoot Shoes
+Evasion Rating
+:
+56
+Energy Shield
+:
+17
+Runic Ward
+:
+194
+Requires:
+Level 80
+,
+59 Dex
+,
+59 Int
+Runemastered Rough Greaves
+Armour
+:
+150
+Runic Ward
+:
+27
+Requires:
+Level 38
+,
+51 Str
+10
+% increased Movement Speed
+Runemastered Iron Greaves
+Armour
+:
+120
+Runic Ward
+:
+27
+Requires:
+Level 38
+,
+51 Str
+5
+% increased Movement Speed
+Runemastered Bronze Greaves
+Armour
+:
+135
+Runic Ward
+:
+20
+Requires:
+Level 38
+,
+51 Str
+5
+% increased Movement Speed
+Runemastered Trimmed Greaves
+Armour
+:
+79
+Runic Ward
+:
+71
+Requires:
+Level 40
+,
+54 Str
+5
+% increased Movement Speed
+Runemastered Stone Greaves
+Armour
+:
+157
+Runic Ward
+:
+46
+Requires:
+Level 55
+,
+73 Str
+Runemastered Laced Boots
+Evasion Rating
+:
+54
+Runic Ward
+:
+81
+Requires:
+Level 38
+,
+51 Dex
+5
+% increased Movement Speed
+Runemastered Embossed Boots
+Evasion Rating
+:
+94
+Runic Ward
+:
+41
+Requires:
+Level 38
+,
+51 Dex
+5
+% increased Movement Speed
+Runemastered Studded Boots
+Evasion Rating
+:
+113
+Runic Ward
+:
+28
+Requires:
+Level 40
+,
+54 Dex
+Runemastered Lizardscale Boots
+Evasion Rating
+:
+99
+Runic Ward
+:
+42
+Requires:
+Level 40
+,
+54 Dex
+Runemastered Cinched Boots
+Evasion Rating
+:
+178
+Runic Ward
+:
+74
+Requires:
+Level 65
+,
+86 Dex
+Runemastered Straw Sandals
+Energy Shield
+:
+45
+Runic Ward
+:
+34
+Requires:
+Level 38
+,
+51 Int
+5
+% increased Movement Speed
+Runemastered Wrapped Sandals
+Energy Shield
+:
+41
+Runic Ward
+:
+41
+Requires:
+Level 38
+,
+51 Int
+5
+% increased Movement Speed
+Runemastered Lattice Sandals
+Energy Shield
+:
+34
+Runic Ward
+:
+34
+Requires:
+Level 38
+,
+51 Int
+5
+% increased Movement Speed
+Runemastered Silk Slippers
+Energy Shield
+:
+36
+Runic Ward
+:
+54
+Requires:
+Level 38
+,
+51 Int
+Runemastered Feathered Sandals
+Energy Shield
+:
+33
+Runic Ward
+:
+42
+Requires:
+Level 40
+,
+54 Int
+Runemastered Mail Sabatons
+Armour
+:
+50
+Evasion Rating
+:
+44
+Runic Ward
+:
+54
+Requires:
+Level 38
+,
+29 Str
+,
+29 Dex
+5
+% increased Movement Speed
+Runemastered Braced Sabatons
+Armour
+:
+66
+Evasion Rating
+:
+59
+Runic Ward
+:
+34
+Requires:
+Level 38
+,
+29 Str
+,
+29 Dex
+5
+% increased Movement Speed
+Runemastered Stacked Sabatons
+Armour
+:
+173
+Evasion Rating
+:
+155
+Runic Ward
+:
+21
+Requires:
+Level 40
+,
+30 Str
+,
+30 Dex
+10
+% increased Movement Speed
+Runemastered Covered Sabatons
+Armour
+:
+69
+Evasion Rating
+:
+63
+Runic Ward
+:
+73
+Requires:
+Level 55
+,
+41 Str
+,
+41 Dex
+Runemastered Secured Leggings
+Armour
+:
+58
+Energy Shield
+:
+17
+Runic Ward
+:
+41
+Requires:
+Level 38
+,
+29 Str
+,
+29 Int
+5
+% increased Movement Speed
+Runemastered Ancient Leggings
+Armour
+:
+107
+Energy Shield
+:
+30
+Runic Ward
+:
+53
+Requires:
+Level 65
+,
+56 Str
+,
+56 Int
+Runemastered Threaded Shoes
+Evasion Rating
+:
+55
+Energy Shield
+:
+19
+Runic Ward
+:
+34
+Requires:
+Level 38
+,
+29 Dex
+,
+29 Int
+5
+% increased Movement Speed
+Runemastered Hunting Shoes
+Evasion Rating
+:
+70
+Energy Shield
+:
+23
+Runic Ward
+:
+28
+Requires:
+Level 40
+,
+30 Dex
+,
+30 Int
+Runemastered Velour Shoes
+Evasion Rating
+:
+85
+Energy Shield
+:
+26
+Runic Ward
+:
+63
+Requires:
+Level 65
+,
+47 Dex
+,
+47 Int
+Runemastered Grand Cuisses
+Armour
+:
+67
+Evasion Rating
+:
+61
+Energy Shield
+:
+19
+Runic Ward
+:
+148
+Requires:
+Level 65
+,
+34 Str
+,
+34 Dex
+,
+34 Int
+Vaal Orb Corrupted Enchantment /9
+1
+1
+1
+(10
+—
+20)
+% reduced
+Attribute
+Requirements
+Item Level
+Local
+Weight
+1
+(10
+—
+20)
+% reduced
+Attribute
+Requirements
+1
+Close
+1
+1
+1
+Elemental
+Fire
+Resistance
++(20
+—
+25)
+% to
+Fire Resistance
+Item Level
+Global
+Weight
+1
++(20
+—
+25)
+% to
+Fire Resistance
+Elemental
+Fire
+Resistance
+1
+Close
+1
+1
+1
+Elemental
+Cold
+Resistance
++(20
+—
+25)
+% to
+Cold Resistance
+Item Level
+Global
+Weight
+1
++(20
+—
+25)
+% to
+Cold Resistance
+Elemental
+Cold
+Resistance
+1
+Close
+1
+1
+1
+Elemental
+Lightning
+Resistance
++(20
+—
+25)
+% to
+Lightning Resistance
+Item Level
+Global
+Weight
+1
++(20
+—
+25)
+% to
+Lightning Resistance
+Elemental
+Lightning
+Resistance
+1
+Close
+1
+1
+1
+Elemental
+Lightning
+Resistance
++(1
+—
+3)
+% to
+Maximum Lightning Resistance
+Item Level
+Global
+Weight
+1
++(1
+—
+3)
+% to
+Maximum Lightning Resistance
+Elemental
+Lightning
+Resistance
+1
+Close
+1
+1
+1
+Speed
+(3
+—
+5)
+% increased Movement Speed
+Item Level
+Global
+Weight
+1
+(3
+—
+5)
+% increased Movement Speed
+Speed
+1
+Close
+1
+1
+1
+(20
+—
+30)
+% increased
+Stun Threshold
+Item Level
+Global
+Weight
+1
+(20
+—
+30)
+% increased
+Stun Threshold
+1
+Close
+1
+1
+1
+Elemental
+Cold
+Ailment
+(20
+—
+30)
+% increased
+Freeze Threshold
+Item Level
+Global
+Weight
+1
+(20
+—
+30)
+% increased
+Freeze Threshold
+Elemental
+Cold
+Ailment
+1
+Close
+1
+1
+1
+(20
+—
+30)
+% reduced
+Slowing
+Potency of
+Debuffs
+on You
+Item Level
+Global
+Weight
+1
+(20
+—
+30)
+% reduced
+Slowing
+Potency of
+Debuffs
+on You
+1
+Close
+9
+1
+Total
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright &copy; 2014-2026 PoE2DB.
+topbanner970("bottom_banner");
+$(document).ready(function()
+{
+if (window.location.hostname != "poedb.tw" && window.location.hostname != "poe2db.tw") {
+window.location.href="https://poedb.tw/";
+}
+});

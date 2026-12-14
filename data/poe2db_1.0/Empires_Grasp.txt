@@ -1,0 +1,626 @@
+Empire's Grasp Titan Mitts - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Empire's Grasp Unique
+Fists of Stone
+Unique
+">
+Empire's Grasp
+Empire's Grasp
+Titan Mitts
+Gloves
+Quality
+:
++20%
+Armour
+:
+(411-493)
+Requires:
+Level 54
+,
+67 Str
+(150
+—
+200)
+% increased
+Armour
++(20
+—
+30)
+to
+Strength
+Gain
+(30
+—
+50)
+Life per enemy killed
+(10
+—
+20)
+% increased Global
+Physical
+Damage
+Knockback
+direction is reversed
+"I like my vassals at sword point,
+but my enemies as close as the hilt."
+- Emperor Chitus
+Unique Runeforging /1
+Runemastered Titan Mitts
+Armour
+:
+114
+Runic Ward
+:
+49
+Requires:
+Level 65
+,
+80 Str
+Runeforging:
+Verisium
+400
+,
+Vorana's Crest of the Scythe
+1
+Vaal Orb Corrupted Enchantment /9
+1
+1
+1
+Armour
+(15
+—
+25)
+% increased
+Armour
+Item Level
+Local
+Weight
+1
+(15
+—
+25)
+% increased
+Armour
+Armour
+1
+Close
+1
+1
+1
+(10
+—
+20)
+% reduced
+Attribute
+Requirements
+Item Level
+Local
+Weight
+1
+(10
+—
+20)
+% reduced
+Attribute
+Requirements
+1
+Close
+1
+1
+1
+Damage
+Elemental
+Fire
+Damage
+Penetrates
+(10
+—
+15)
+%
+Fire Resistance
+Item Level
+Global
+Weight
+1
+Damage
+Penetrates
+(10
+—
+15)
+%
+Fire Resistance
+Damage
+Elemental
+Fire
+1
+Close
+1
+1
+1
+Damage
+Elemental
+Cold
+Damage
+Penetrates
+(10
+—
+15)
+%
+Cold Resistance
+Item Level
+Global
+Weight
+1
+Damage
+Penetrates
+(10
+—
+15)
+%
+Cold Resistance
+Damage
+Elemental
+Cold
+1
+Close
+1
+1
+1
+Damage
+Elemental
+Lightning
+Damage
+Penetrates
+(10
+—
+15)
+%
+Lightning Resistance
+Item Level
+Global
+Weight
+1
+Damage
+Penetrates
+(10
+—
+15)
+%
+Lightning Resistance
+Damage
+Elemental
+Lightning
+1
+Close
+1
+1
+1
+Break
+(10
+—
+15)
+% increased
+Armour
+Item Level
+Global
+Weight
+1
+Break
+(10
+—
+15)
+% increased
+Armour
+1
+Close
+1
+1
+1
+(5
+—
+10)
+% increased Quantity of Gold Dropped by Slain Enemies
+Item Level
+Global
+Weight
+1
+(5
+—
+10)
+% increased Quantity of Gold Dropped by Slain Enemies
+1
+Close
+1
+1
+1
++1
+to Maximum
+Frenzy Charges
+Item Level
+Global
+Weight
+1
++1
+to Maximum
+Frenzy Charges
+1
+Close
+1
+1
+1
+Attack
++1
+to Level of all
+Melee
+Skills
+Item Level
+Global
+Weight
+1
++1
+to Level of all
+Melee
+Skills
+Attack
+1
+Close
+9
+1
+Total
+Version history /1
+Version
+Changes
+1.0.0
+- Rebalanced Unique item:
+Empire's Grasp
+.
+- No longer grant 10-20% increased Global Physical Damage.
+- Now grants Sundered Armour on Knocking back enemies with Fully Broken Armour. Existing Items will not have these changes.
+The Market
+The Market
+Acronym
+Knockback
+,
+Armour
+,
+Gain
+,
+Life
+Icon
+Art/2DItems/Armours/Gloves/Uniques/EmpiresGrasp
+Release Version
+Dawn of the Hunt
+BaseType
+Titan Mitts
+(150
+—
+200)
+% increased
+Armour
+Family
+DefencesPercent
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+local physical damage reduction rating +%
+150
+—
+200
+Local
+Craft Tags
+defences
+Armour
++(20
+—
+30)
+to
+Strength
+Family
+Strength
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+additional strength
+20
+—
+30
+Global
+Craft Tags
+Attribute
+Gain
+(30
+—
+50)
+Life per enemy killed
+Family
+LifeGainedFromEnemyDeath
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+base life gained on enemy death
+30
+—
+50
+Global
+Craft Tags
+resource
+Life
+(10
+—
+20)
+% increased Global
+Physical
+Damage
+Family
+PhysicalDamagePercent
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+physical damage +%
+10
+—
+20
+Global
+Craft Tags
+physical_damage
+Damage
+Physical
+Knockback
+direction is reversed
+Family
+EnemyKnockbackDirectionReversed
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+enemy knockback direction is reversed
+1
+—
+1
+Global
+— Unscalable Value
+Empire's Grasp
+Fists of Stone
+Gloves
+Quality
+:
++20%
+Requires:
+Level 1
+Has
++3
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+local level requirement override [1]
+(15
+—
+20)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Recover
+3
+% of maximum Life on Kill
+Knockback
+direction is reversed
+Attack
+Damage with
+Hits
+is
+Lucky
+while you are
+Surrounded
+(15
+—
+22)
+% increased Area of Effect for
+Attacks
+Unmodifiable
+"I like my vassals at sword point,
+but my enemies as close as the hilt."
+- Emperor Chitus
+Has
++3
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+local level requirement override [1]
+Family
+HandWrapsImplicitLocalBaseEvasionAndEnergyShield
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+local level requirement override
+1
+—
+1
+Local
+local hand wraps energy shield per 2 levels
+1
+—
+1
+Local
+local hand wraps evasion rating per 2 levels
+3
+—
+3
+Local
+Family
+HandWrapsImplicitLocalBaseEvasionAndEnergyShield
+Domains
+Item (1)
+GenerationType
+Unique (3)
+(15
+—
+20)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Family
+EvasionEnergyShield
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+hand wraps evasion rating and energy shield +% final
+15
+—
+20
+Global
+Craft Tags
+defences
+Evasion
+Energy Shield
+(15
+—
+22)
+% increased Area of Effect for
+Attacks
+Family
+IncreasedAttackAreaOfEffect
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+attack area of effect +%
+15
+—
+22
+Global
+Craft Tags
+Attack
+Recover
+3
+% of maximum Life on Kill
+Family
+MaximumLifeOnKillPercent
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+recover % maximum life on kill
+3
+—
+3
+Global
+Craft Tags
+resource
+Life
+Attack
+Damage with
+Hits
+is
+Lucky
+while you are
+Surrounded
+Family
+DamageIsLucky
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+attack damage is lucky if surrounded
+1
+—
+1
+Global
+Craft Tags
+Attack
+Knockback
+direction is reversed
+Family
+EnemyKnockbackDirectionReversed
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+enemy knockback direction is reversed
+1
+—
+1
+Global
+— Unscalable Value
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

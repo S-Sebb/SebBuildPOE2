@@ -1,0 +1,1340 @@
+Intimidate - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Intimidate SkillGemIntimidate
+Supported By /242
+Intimidate Ref /12
+Intimidate Acronym
+SkillGemIntimidate ">
+Intimidate
+Warcry
+Attack , Trigger , Melee , AoE , Nova
+Tier: 3
+Level: (3 — 20)
+Cost: (24 — 85) Mana
+Cooldown Time: 8.00 s
+Use Time: 0.80 sec
+Requires: Level (6 — 90) , (9 — 86) Str , (9 — 86) Dex
+Perform a Warcry , Intimidating nearby enemies and Empowering subsequent Melee Attacks to Trigger a damaging shockwave on Hit . This Skill's cooldown can be bypassed by expending an Endurance Charge .
+Intimidate
+Empowers one Attack per 10 enemy Power in
+range, counting up to 50 Power
+Intimidates enemies for 8 seconds
+Warcry radius is 4 metres
+Empowered Attacks Trigger a Shockwave on up to the first 5 enemies Hit
+base skill show average damage instead of dps [1]
+can perform skill while moving [1]
+cannot cancel skill before contact point [1]
+movement speed +% final while performing action [-70]
+movement speed acceleration +% per second while performing action [160]
+movement speed while performing action locked duration % [50]
+warcry minimum benefit if monster power present [1]
+Additional Effects From Quality:
+(0 — 40) % increased Warcry Speed
+Shockwave
+Use Time: 1.00 sec
+Attack Damage: (48 — 145)% of base
+70 % more Stun buildup
+Explosion radius is 1.4 metres
+attack is melee override [1]
+is area damage [1]
+secondary skill triggered by primary skill of gem [1]
+Additional Effects From Quality:
+Explosion radius is (0 — 0.3) metres
+Skills can be managed in the Skills Panel.
+Show hidden stats Open Video
+Recommended Support Gems /5
+Tier
+Gems
+1
+Brutality I , Tireless , Infernal Empowerment
+2
+Brutality II , Lifetap , Raging Cry
+3
+Corrupting Cry I , Cooldown Recovery I , Brink II
+4
+Stun II , Cooldown Recovery II , Echoing Cry
+5
+Close Combat II , Corrupting Cry II , Heft
+From /1
+Uncut Skill Gem (Level 3)
+Level Effect /38
+Level
+Requires Level
+Str
+Dex
+Mana
+TriggeredIntimidateShockwavePlayer
+3
+6
+9
+9
+24
+48%
+4
+10
+13
+13
+27
+53%
+5
+14
+17
+17
+30
+57%
+6
+18
+20
+20
+33
+62%
+7
+22
+24
+24
+36
+66%
+8
+26
+28
+28
+39
+71%
+9
+31
+32
+32
+42
+75%
+10
+36
+37
+37
+46
+79%
+11
+41
+41
+41
+49
+84%
+12
+46
+46
+46
+52
+89%
+13
+52
+51
+51
+56
+94%
+14
+58
+57
+57
+60
+100%
+15
+64
+62
+62
+64
+106%
+16
+66
+64
+64
+68
+113%
+17
+72
+70
+70
+72
+120%
+18
+78
+75
+75
+76
+127%
+19
+84
+80
+80
+80
+136%
+20
+90
+86
+86
+85
+145%
+21
+90
+155%
+22
+94
+165%
+23
+99
+176%
+24
+104
+188%
+25
+110
+200%
+26
+115
+213%
+27
+120
+228%
+28
+126
+243%
+29
+132
+259%
+30
+138
+276%
+31
+144
+295%
+32
+151
+314%
+33
+157
+335%
+34
+164
+357%
+35
+171
+381%
+36
+178
+407%
+37
+185
+434%
+38
+193
+463%
+39
+201
+493%
+40
+208
+526%
+Id
+Intimidate
+BaseType
+Intimidate
+Class
+Skill Gems
+TargetTypes
+Any
+Type
+Warcry, Area, ConsumesCharges, SkillConsumesEnduranceChargesOnUse, Cooldown, EmpowersOtherSkill, UsableWhileMoving, Nova
+ItemType
+Metadata/Items/Gems/SkillGemIntimidate
+ActiveSkillsCode
+intimidate
+Version history /3
+Version
+Changes
+1.0.0
+- New Skill: Intimidate .
+0.5.2
+* Fixed a bug where the Skeletal Brute's Shattering Roar command skill did not intimidate enemies.
+0.3.0
+- Skeletal Brute: Has a new Command Skill: Shattering Roar. Shattering Roar is a Warcry that Intimidates nearby enemies and Consumes Freeze on enemies and allies to deal damage in an area around those targets. Boneshatter attack now deals 50% more Damage on the initial Strike and 100% more Damage on the Shockwave. Quality now provides Minions cause 0-40% more Stun buildup (previously 0-20%).
+- Skeletal Brute: Has a new Command Skill: Shattering Roar. Shattering Roar is a Warcry that Intimidates nearby enemies and Consumes Freeze on enemies and allies to deal damage in an area around those targets. Boneshatter attack now deals 50% more Damage on the initial Strike and 100% more Damage on the Shockwave. Quality now provides Minions cause 0-40% more Stun buildup (previously 0-20%).
+Supported By /242
+Fire Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Fire damage but deal less Cold and Lightning damage.
+Intimidate
+Shockwave
+Efficiency I Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Efficiency II Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Knockback Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Knock Back targets.
+Intimidate
+Shockwave
+Life Leech I Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Intimidate
+Shockwave
+Life Leech II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Intimidate
+Shockwave
+Life Leech III Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing their Physical damage to Leech Life and preventing Leech gained this way from being removed at full Life.
+Intimidate
+Shockwave
+Heavy Swing Tier: 4 (Item Level 45)
+Supports Melee Attacks , boosting their Physical damage at the cost of Attack Speed.
+Intimidate
+Shockwave
+Bloodlust Supports Melee Attacks that Hit , causing them to deal more damage against Bleeding targets, but preventing them from inflicting Bleeding .
+Intimidate
+Shockwave
+Fire Penetration II Supports any Skill that Hits , making those Hits ignore the target's Fire resistance.
+Intimidate
+Shockwave
+Bleed I Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Intimidate
+Shockwave
+Bleed II Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Intimidate
+Shockwave
+Bleed III Supports any Skill that Hits , causing it to inflict Bleeding .
+Intimidate
+Shockwave
+Bleed IV Supports any Skill that Hits , causing it to deal more Melee Physical damage to Bleeding targets, but be unable to inflict Bleeding itself. Supported Skills also inflict Incision on Hit .
+Intimidate
+Shockwave
+Immolate Tier: 3 (Item Level 33)
+Supports Attacks , granting them extra Fire Damage against Ignited enemies but making them unable to Ignite enemies themselves.
+Intimidate
+Shockwave
+Brutality I Tier: 1
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Intimidate
+Shockwave
+Brutality II Tier: 2 (Item Level 16)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Intimidate
+Shockwave
+Pure Brutality Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Intimidate
+Shockwave
+Rage I Tier: 1
+Supports Melee Attacks that Hit , causing them to grant Rage on Hit .
+Intimidate
+Shockwave
+Rage II Tier: 4 (Item Level 45)
+Supports Melee Attacks that Hit , causing them to grant Rage on Hit .
+Intimidate
+Shockwave
+Rage III Tier: 5 (Item Level 55)
+Supports Melee Attacks , causing them to grant Rage on Hit . Supported Skills have signficantly higher Attack speed while the user is not at maximum Rage .
+Intimidate
+Shockwave
+Lifetap Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit .
+Atalui's Bloodletting Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit .
+Execute I Tier: 1
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Intimidate
+Shockwave
+Execute II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Intimidate
+Shockwave
+Execute III Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life , as well as dealing more damage while you are on Low Life .
+Intimidate
+Shockwave
+Ignite I Tier: 1
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Intimidate
+Shockwave
+Ignite II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Intimidate
+Shockwave
+Ignite III Tier: 5 (Item Level 55)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Intimidate
+Shockwave
+Searing Flame I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Intimidate
+Shockwave
+Searing Flame II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Intimidate
+Shockwave
+Searing Flame III Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Intimidate
+Shockwave
+Eternal Flame I Tier: 1
+Supports any Skill that Hits , causing its Ignites to last longer.
+Intimidate
+Shockwave
+Eternal Flame II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing its Ignites to last longer.
+Intimidate
+Shockwave
+Inferno Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to refresh Ignites on Critical Hit .
+Intimidate
+Shockwave
+Exploit Weakness Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal more damage against targets with Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Intimidate
+Shockwave
+Enraged Warcry I Tier: 4 (Item Level 45)
+Supports Warcries , causing them to spend Rage to bypass their Cooldown.
+Intimidate
+Shockwave
+Enraged Warcry II Tier: 5 (Item Level 55)
+Supports Warcries , causing them to spend Rage to bypass their Cooldown.
+Intimidate
+Shockwave
+Combustion Tier: 3 (Item Level 33)
+Supports Attacks Skills. Killing an enemy Ignited by Supported Skills imbues your Attacks with Fire damage for a short time.
+Intimidate
+Shockwave
+Stun I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Intimidate
+Shockwave
+Stun II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Intimidate
+Shockwave
+Relentless Stun Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to build up Stun significantly more quickly, at the cost of damage.
+Intimidate
+Shockwave
+Break Endurance Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing the Skill to have a chance based on the target's Power to grant an Endurance Charge when Fully Breaking target Armour .
+Intimidate
+Shockwave
+Raging Cry Tier: 2 (Item Level 16)
+Supports Warcry Skills, causing them to grant you Rage on use depending on counted monster Power .
+Intimidate
+Shockwave
+Armour Demolisher I Tier: 1
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Intimidate
+Shockwave
+Armour Demolisher II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Intimidate
+Shockwave
+Rageforged I Tier: 4 (Item Level 45)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage. If you don't have enough Rage to spend, the damage bonus will not apply.
+Intimidate
+Shockwave
+Rageforged II Tier: 5 (Item Level 55)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage, with a chance to skip spending Rage while still benefitting as though it had. If you don't have enough Rage to spend, the damage bonus will not apply.
+Intimidate
+Shockwave
+Armour Explosion Tier: 1
+Supports Attacks and Warcries that Hit , causing them to Trigger a Fiery Explosion when they Fully Break an enemy's Armour .
+Intimidate
+Shockwave
+Armour Implosion Tier: 3 (Item Level 33)
+Supports Attacks and Warcries that Hit , causing them to Trigger an Implosion when they Hit an enemy with Fully Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Intimidate
+Shockwave
+Fire Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Ignite
+Intimidate
+Shockwave
+Deep Cuts I Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Intimidate
+Shockwave
+Deep Cuts II Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Intimidate
+Shockwave
+Corrupting Cry I Tier: 3 (Item Level 33)
+Supports Warcries , Triggering Corrupted Cry to inflict Corrupted Blood on targets in their area of effect.
+Intimidate
+Shockwave
+Corrupting Cry II Tier: 5 (Item Level 55)
+Supports Warcries , Triggering Corrupted Cry to inflict Corrupted Blood on targets in their area of effect.
+Intimidate
+Shockwave
+Paquate's Pact Supports Warcries , Triggering Twisted Pact to inflict Corrupted Blood on targets in their area of effect, at the cost of your Life.
+Intimidate
+Shockwave
+Compound Fracture Tier: 3 (Item Level 33)
+Supports Skills that Hit . Supported Skills Aggravate Bleeding on Hitting Heavily Stunned targets.
+Intimidate
+Shockwave
+Armour Break II Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Intimidate
+Shockwave
+Armour Break III Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Intimidate
+Shockwave
+Elemental Armament I Tier: 1
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Intimidate
+Shockwave
+Elemental Armament II Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Intimidate
+Shockwave
+Elemental Confluence Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more Elemental damage and to deal more damage for each Elemental Ailment on targets they Hit . Supported Skills cannot themselves inflict Elemental Ailments .
+Intimidate
+Shockwave
+Heft Tier: 5 (Item Level 55)
+Supports Skills which deal damage, increasing the maximum Physical damage of their Hits .
+Intimidate
+Shockwave
+Battershout Tier: 1
+Supports Warcry Skills. Supported Skills Consume Fully Broken Armour to trigger Physical damage explosions on targets within their range but cannot themselves Break Armour .
+Intimidate
+Shockwave
+Rusted Spikes Supports Skills which deal damage with Hits . When Supported Skills Pin a target, they also Aggravate Bleeding on that target.
+Intimidate
+Shockwave
+Clash Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit . Supported Skills deal more damage while you have a lower percentage of your Life remaining than the target struck, but less damage when the reverse is true.
+Intimidate
+Shockwave
+Spar Supports Melee Attacks that Hit . Supported Skills are more capable of Stunning targets the closer you are to being Heavily Stunned .
+Intimidate
+Shockwave
+Quill Burst Tier: 3 (Item Level 33)
+Supports Melee Attack Skills that Hit . Supported Skills trigger Quill Burst, which deals your Thorns damage in an Area around the target struck. Quill Burst can only be triggered on Hit after you've
+Retaliated with Thorns damage. Cannot Support Skills used by Minions .
+Intimidate
+Shockwave
+Rip Tier: 3 (Item Level 33)
+Supports Melee Attacks you use or Trigger yourself that Hit . Killing Blows with Supported Skills on Bleeding targets create a Blood Remnant , which can be collected to temporarily increase your Life Regeneration rate.
+Intimidate
+Shockwave
+Tear Tier: 3 (Item Level 33)
+Supports Melee Attacks you use or Trigger yourself that Hit . On-Kill effects caused by Killing Blows with Supported Skills on Bleeding targets have a chance to occur twice.
+Intimidate
+Shockwave
+Brink I Tier: 1
+Supports Melee Attacks that Hit . Supported Skills build up Heavy Stun more quickly, but cannot themselves Heavy Stun .
+Intimidate
+Shockwave
+Brink II Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit . Supported Skills build up Heavy Stun more quickly, but cannot themselves Heavy Stun .
+Intimidate
+Shockwave
+Tireless Tier: 1
+Supports Skills that can Empower a specific number of other Skills. Attacks Empowered by Supported Skills have a chance not to lower the Empowerment count of Supported Skills when they are used.
+Intimidate
+Shockwave
+Incision Supports Attacks that Hit . Supported Skills inflict Incision on Hit , which causes targets to be increasingly more likely to be inflicted with Bleeding . All Incision is removed from a target on inflicting it with Bleeding .
+Intimidate
+Shockwave
+Enduring Impact I Tier: 1
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Intimidate
+Shockwave
+Enduring Impact II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Intimidate
+Shockwave
+Xoph's Pyre Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Ignite .
+Intimidate
+Shockwave
+Uul-Netol's Embrace Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Break Armour .
+Intimidate
+Shockwave
+Uhtred's Exodus Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Amanamu's Tithe Supports any Skill that Hits , granting an Abyssal Monster Modifier when it Culls a target.
+Intimidate
+Shockwave
+Exposing Cry Tier: 4 (Item Level 45)
+Supports Warcries , causing them to apply Exposure on Hit .
+Intimidate
+Shockwave
+Zerphi's Infamy Supports Attacks and Warcries you use yourself. Supported Skills gain a Glory requirement, and build Glory when you spend Life on Skills. Supported Skills deal more damage and have significantly
+increased area of effect.
+Intimidate
+Shockwave
+Echoing Cry Tier: 4 (Item Level 45)
+Supports Warcries . Supported Skills Echo twice, and their area grows larger each time, but are less effective and require you to have travelled a certain distance before use.
+Intimidate
+Shockwave
+Vruun's Inevitability Supports Melee Attacks , causing them to gain Combo when you successfully Strike targets with other Melee Attacks . Supported Skills expend their Combo when used, gaining more area of effect the higher Combo they had. Cannot Support Skills which already gain Combo , or Skills used by Minions .
+Intimidate
+Shockwave
+Overpowering Fury Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Heavily Stunning a target with Supported Skills infuses your damage with Physical damage for a short time.
+Open Wound Tier: 1
+Supports Attacks that Hit , causing targets to take increased Physical damage from all sources while inflicted with Bleeding from those skills.
+Intimidate
+Shockwave
+Open Wound II Tier: 5 (Item Level 55)
+Supports Attacks that Hit , increasing the duration of Bleeding they inflict and making targets take increased Physical damage from all sources for as long as that Bleeding lasts.
+Intimidate
+Shockwave
+Bloodthirst Tier: 2 (Item Level 16)
+Supports Melee Attacks that Hit , causing them to generate Rage on Hitting a Bleeding target.
+Intimidate
+Shockwave
+Sevira's Devotion Supports Attacks that Hit , triggering Blood Nova from the struck enemy.
+Intimidate
+Shockwave
+Breaking Pin Tier: 1
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also have their Armour Broken when Hit .
+Intimidate
+Shockwave
+Infernal Empowerment Tier: 1
+Supports Skills that can Empower Skills other than themselves. Melee Attacks Empowered by Supported Skills will cause targets to Combust when Killed .
+Intimidate
+Shockwave
+Inner Rage Tier: 5 (Item Level 55)
+Supports Attacks , causing them to grant Rage when Consuming Darkness .
+Intimidate
+Shockwave
+Rapid Attacks I Tier: 1
+Supports Attacks , causing them to Attack faster.
+Intimidate
+Shockwave
+Rapid Attacks II Tier: 4 (Item Level 45)
+Supports Attacks , causing them to Attack faster.
+Intimidate
+Shockwave
+Heightened Accuracy I Tier: 1
+Supports Attacks that Hit , causing them to gain Accuracy .
+Intimidate
+Shockwave
+Heightened Accuracy II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to gain Accuracy , and never miss against targets on full Life.
+Intimidate
+Shockwave
+Lightning Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Lightning damage but deal less Cold and Fire damage.
+Intimidate
+Shockwave
+Surprise Attack Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to Blind on Hit against targets on full life.
+Intimidate
+Shockwave
+Blinding Potency Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing Blind it inflicts to have increased effect.
+Intimidate
+Shockwave
+Shock Tier: 1
+Supports any Skill that Hits , making it more likely to Shock .
+Intimidate
+Shockwave
+Poison I Supports any Skill that Hits , giving it a chance to Poison targets.
+Intimidate
+Shockwave
+Poison II Supports any Skill that Hits , giving it a chance to Poison targets.
+Intimidate
+Shockwave
+Poison III Supports any Skill that Hits , giving it a chance to Poison targets and causing it to inflict more powerful Poisons against Bleeding targets.
+Intimidate
+Shockwave
+Maim Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to Maim targets.
+Intimidate
+Shockwave
+Lasting Shock Tier: 2 (Item Level 16)
+Supports any Skill that Hits or inflicts Shock , causing its Shocks to be inflicted less often but last longer.
+Intimidate
+Shockwave
+Close Combat I Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Intimidate
+Shockwave
+Close Combat II Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Intimidate
+Shockwave
+Second Wind I Tier: 2 (Item Level 16)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Intimidate
+Shockwave
+Second Wind II Tier: 4 (Item Level 45)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Intimidate
+Shockwave
+Second Wind III Tier: 5 (Item Level 55)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown and causing them to recover your Life when a Skill is used and goes on Cooldown.
+Intimidate
+Shockwave
+Overamplification Tier: 4 (Item Level 45)
+Supports any Skill that Hits , making its Shocks more effective but reflecting them back to you as well.
+Intimidate
+Shockwave
+Neural Overload Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Nearby targets are marked when they are Primed for Electrocution , and hitting a marked target with a Supported Skill will Electrocute them.
+Intimidate
+Shockwave
+Corrosion Tier: 1
+Supports any Skill that Hits , causing Poison it applies to also Break target Armour . Cannot Support Skills that Consume Fully Broken Armour .
+Intimidate
+Shockwave
+Bursting Plague Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it Poisons to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by Minions .
+Intimidate
+Shockwave
+Electrocute Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing its Lightning damage to Electrocute targets.
+Intimidate
+Shockwave
+Eonyr's Thunder Supports any Skill that Hits , causing its Lightning damage to Electrocute targets but preventing it from inflicting Shock . Targets slain while Electrocuted by Supported Skills explode, dealing a percentage of their maximum Life as Lightning damage.
+Intimidate
+Shockwave
+Lockdown Supports any Skill that Hits , causing any Pin buildup it inflicts to be stronger the closer the target is to you.
+Intimidate
+Shockwave
+Mobility Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, allowing you to move faster while using them.
+Intimidate
+Shockwave
+Pin Tier: 1
+Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun .
+Intimidate
+Shockwave
+Pin II Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun , as well as granting Critical Hit Chance against Immobilised targets.
+Intimidate
+Shockwave
+Pin III Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun . Pin buildup caused by Supported Skill is lessened, but Pin duration is significantly longer.
+Intimidate
+Shockwave
+Bounty Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it kills to grant Flask and Charm charges.
+Intimidate
+Shockwave
+Bounty II Supports any Skill that Hits , causing enemies it kills to grant more Flask and Charm charges.
+Intimidate
+Shockwave
+Mana Bounty Supports any Skill that Hits , causing enemies it kills to grant more Mana Flask charges.
+Intimidate
+Shockwave
+Life Bounty Supports any Skill that Hits , causing enemies it kills to grant more Life Flask charges.
+Intimidate
+Shockwave
+Life Drain Tier: 1
+Supports any Skill that Hits , causing you to recover Life when it Culls a target.
+Intimidate
+Shockwave
+Soul Drain Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing you to recover Mana when it Culls a target.
+Intimidate
+Shockwave
+Innervate Tier: 1
+Supports damaging Skills you use or Trigger yourself. Shocking or Electrocuting targets with Supported Skills imbues your damage with Lightning damage for a short time.
+Intimidate
+Shockwave
+Escalating Poison Tier: 1
+Supports any Skill that Hits , allowing it to inflict an extra Poison on targets but shortening the duration of those Poisons .
+Intimidate
+Shockwave
+Murderous Intent Supports Skills that can Empower Skills other than themselves, causing Skills they Empower to Cull targets.
+Intimidate
+Shockwave
+Lightning Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Shock .
+Intimidate
+Shockwave
+Deadly Poison I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Intimidate
+Shockwave
+Deadly Poison II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Intimidate
+Shockwave
+Swift Affliction I Tier: 1
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Intimidate
+Shockwave
+Swift Affliction II Tier: 3 (Item Level 33)
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Intimidate
+Shockwave
+Acute Affliction Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non- Ailment damage over time.
+Intimidate
+Shockwave
+Slow Potency Tier: 1
+Supports any Skill, causing Slows it inflicts to be more powerful.
+Intimidate
+Shockwave
+Culling Strike I Tier: 4 (Item Level 45)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit .
+Intimidate
+Shockwave
+Culling Strike II Tier: 5 (Item Level 55)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit , and increasing the threshold at which they will Cull targets.
+Intimidate
+Shockwave
+Longshot I Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Intimidate
+Shockwave
+Longshot II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Intimidate
+Shockwave
+Break Posture Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to Daze targets when they fully Break Armour .
+Intimidate
+Shockwave
+Cooldown Recovery I Tier: 3 (Item Level 33)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Intimidate
+Shockwave
+Cooldown Recovery II Tier: 4 (Item Level 45)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Intimidate
+Shockwave
+Culmination I Tier: 3 (Item Level 33)
+Supports Melee Attack Skills you use yourself that Hit . Supported Skills gain Combo when you successfully Strike targets with other Melee Attacks . Supported Skills reset their Combo on use, dealing more damage the higher Combo you had on use. Cannot Support Skills which already gain Combo .
+Intimidate
+Shockwave
+Culmination II Tier: 5 (Item Level 55)
+Supports Melee Attack Skills you use yourself that Hit . Supported Skills gain Combo when you successfully Strike targets with other Melee Attacks . Supported Skills reset their Combo on use, dealing more damage the higher Combo you had on use. Cannot Support Skills which already gain Combo .
+Intimidate
+Shockwave
+Malady Supports Skills which Hit , causing base chance to inflict Bleeding with Supported Skills to instead apply to base chance to Poison and vice versa.
+Intimidate
+Shockwave
+Pursuit I Tier: 1
+Supports Melee Attacks that Hit . Supported Skills deal more Melee damage if you have struck with a Projectile Attack Hit in the last eight seconds, but cannot themselves deal Projectile damage.
+Intimidate
+Shockwave
+Pursuit II Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit . Supported Skills deal more Melee damage if you have struck with a Projectile Attack Hit in the last eight seconds, but cannot themselves deal Projectile damage.
+Intimidate
+Shockwave
+Pursuit III Tier: 5 (Item Level 55)
+Supports Melee Attacks that Hit . Supported Skills deal more Melee damage if you have struck with a Projectile Attack Hit in the last two seconds, but cannot themselves deal Projectile damage.
+Intimidate
+Shockwave
+Overreach Supports Attacks which deal damage in an area. Supported Skills have significantly increased area of effect, but are less Accurate against nearby targets.
+Intimidate
+Shockwave
+Commiserate Supports Skills you use or Trigger yourself which Hit . Supported Skills inflict more powerful Ailments if you are afflicted with those Ailments when you inflict them, while also removing from you any Ailment that they inflict.
+Intimidate
+Shockwave
+Blindside Supports any Skill that Hits . Supported Skills are more likely to Critically Hit Blinded targets, and deal more damage with Critical Hits against Blinded targets, but cannot themselves inflict Blind .
+Intimidate
+Shockwave
+Punch Through Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit . Supported Skills apply Easy Target when Knocking Back targets, causing the next Projectile Attack Hit they take to deal increased damage.
+Intimidate
+Shockwave
+Frenzied Riposte Tier: 2 (Item Level 16)
+Supports Attacks you use or Trigger yourself that Hit , causing them to Consume the Parried Debuff on Hit to grant you a Frenzy Charge . Cannot Support Skills which already Consume the Parried Debuff .
+Intimidate
+Shockwave
+Heightened Charges Tier: 2 (Item Level 16)
+Supports any Skill that consume Charges , granting a chance for benefits of that consumption to be doubled.
+Intimidate
+Shockwave
+Impale Tier: 4 (Item Level 45)
+Supports Attacks that Hit , causing them to Impale on Hit , but be unable to extract Impales .
+Intimidate
+Shockwave
+Deliberation Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, causing you to move slower while using them, but granting more damage in exchange.
+Intimidate
+Shockwave
+Admixture Supports any Skill that Hits . Bleeding inflicted by those Hits is more effective against Poisoned targets, and Poison is more effective against Bleeding targets.
+Intimidate
+Shockwave
+Charge Inhibitor Tier: 2 (Item Level 16)
+Supports any Skill you use or Trigger yourself, causing it to deal more Damage if you have a Charge but prevents it from consuming Charges . Cannot Support Skills which require Charges to be used.
+Intimidate
+Shockwave
+Frozen Spite Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing Killing Blows on Frozen targets to Trigger Ice Fragments . Cannot Support Skills used by Minions or Totems .
+Intimidate
+Shockwave
+Tul's Stillness Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Freeze Buildup .
+Intimidate
+Shockwave
+Rakiata's Flow Supports Skills that Hit , causing those Hits to treat target Elemental Resistances as inverted.
+Intimidate
+Shockwave
+Rigwald's Ferocity Supports Attacks , granting them Attack speed at the cost of damage or damage at the cost of Attack speed depending on the Weapon Set they are used in. Cannot Support Skills used by Minions .
+Intimidate
+Shockwave
+Atziri's Impatience Supports Skills you use yourself that have Cooldowns, dramatically increasing the rate at which those Cooldowns Recover , but causing you to lose Life, Mana, and Energy Shield when they are used. Cannot Support Meta Skills or Persistent Skills, or Skills used by Minions .
+Intimidate
+Shockwave
+Tacati's Ire Supports Skills which Hit . Poison inflicted with Supported Skills deals damage faster the higher your Rage .
+Intimidate
+Shockwave
+Arakaali's Lust Supports any Skill that Hits , causing it to deal more damage the more Poisons are on the target.
+Intimidate
+Shockwave
+Sharpened Blades Tier: 2 (Item Level 16)
+Supports Melee Attacks that Hit and are made with Bladed weapons. When Supported Skills Dismember a target, you gain a Buff that causes you to deal extra Physical damage.
+Intimidate
+Shockwave
+Blood Reave Tier: 4 (Item Level 45)
+Supports Melee Attacks that Hit , causing you to gain Blood-Soaked when they kill a Bleeding target but preventing them from inflicting Bleeding .
+Intimidate
+Shockwave
+Wind Blades Tier: 5 (Item Level 55)
+Supports Melee Attacks that Hit and are made with Bladed weapons, causing them to inflict Wind Blades on Hit .
+Intimidate
+Shockwave
+Amplification Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making its Shocks more effective.
+Intimidate
+Shockwave
+Sitting Duck Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also take increased Physical damage while Pinned .
+Intimidate
+Shockwave
+Excision Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to remove an additional Impale on Hit .
+Intimidate
+Shockwave
+Dark Torture Tier: 5 (Item Level 55)
+Supports Melee Attacks , causing them to spend Darkness to count as Attacking from Stealth .
+Intimidate
+Shockwave
+Sand and Death Tier: 4 (Item Level 45)
+Supports Melee Skills which Hit enemies. Grants Sand-Ingrained on Killing a Blinded enemy with a Hit from supported Skills.
+Intimidate
+Shockwave
+Cold Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Cold damage but deal less Fire and Lightning damage.
+Intimidate
+Shockwave
+Magnified Area I Tier: 1
+Supports any Skill with an area of effect, making it larger.
+Magnified Area II Tier: 3 (Item Level 33)
+Supports any Skill with an area of effect, making it larger.
+Supercritical Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage with Critical Hits but have less Critical Hit chance.
+Intimidate
+Shockwave
+Mana Leech Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Mana.
+Intimidate
+Shockwave
+Oisín's Oath Supports any Skill that Hits , causing it to Leech Mana based on [Elementaldamage|Elemental] damage instead of Physical damage.
+Intimidate
+Shockwave
+Chaos Attunement Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Gain Chaos damage but cost more Mana.
+Intimidate
+Shockwave
+Concentrated Area Tier: 1
+Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher.
+Ice Bite I Tier: 1
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Ice Bite II Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Bhatair's Vengeance Supports Attacks and Warcries you use or Trigger yourself that Hit . Freezing a target with Supported Skills infuses you and your allies with Cold for a short time.
+Intimidate
+Shockwave
+Freeze Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making it more effective at Freezing targets.
+Intimidate
+Shockwave
+Elemental Focus Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more [Elementaldamage|Elemental damage] but be unable to inflict Elemental Ailments .
+Intimidate
+Shockwave
+Wildfire Tier: 2 (Item Level 16)
+Supports any Skill that Hits , Spreading Ignites it inflicts to nearby targets after a delay.
+Intimidate
+Shockwave
+Withering Touch Tier: 1
+Supports any Skill that Hits , giving it a chance to Wither targets on Hit .
+Intimidate
+Shockwave
+Frost Nexus Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to create patches of Chilled Ground around Frozen targets.
+Intimidate
+Shockwave
+Shock Siphon Supports any Skill that Hits , causing you to recover Energy Shield when it kills a Shocked target.
+Intimidate
+Shockwave
+Shock Conduction I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target.
+Intimidate
+Shockwave
+Shock Conduction II Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target. Always Shocks targets which are Drenched .
+Intimidate
+Shockwave
+Deep Freeze Tier: 1
+Supports any Skill that Hits , causing Freeze it inflicts to last longer.
+Intimidate
+Shockwave
+Pinpoint Critical Supports any Skill that Hits , causing it to Critically Hit more often but deal less damage with Critical Hits .
+Intimidate
+Shockwave
+Perpetual Charge Tier: 1
+Supports Skills that consume Power, Frenzy or Endurance Charges on use, giving them a chance not to remove each Charge while still gaining the benefits of consuming them.
+Intimidate
+Shockwave
+Frostfire Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Consume Freeze completely on Igniting a Frozen target to boost the effect of the Ignite . Cannot Support Skills that Consume Freeze or Ignite .
+Intimidate
+Shockwave
+Stormfire Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Targets Shocked by Supported Skills take additional Lightning damage when taking Fire damage from Ignite .
+Intimidate
+Shockwave
+Biting Frost I Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze . Cannot Support Skills that already Consume Freeze .
+Intimidate
+Shockwave
+Biting Frost II Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze , leaving them Chilled . Cannot Support Skills that already Consume Freeze .
+Intimidate
+Shockwave
+Fiery Death Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing targets it Ignites to have a chance to explode on death.
+Intimidate
+Shockwave
+Find Weakness Tier: 1
+Supports any Skill that Hits , causing them to apply Critical Weakness to targets on full life.
+Intimidate
+Shockwave
+Cold Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Freeze .
+Intimidate
+Shockwave
+Potent Exposure Tier: 2 (Item Level 16)
+Supports Skills which can inflict Exposure on targets, increasing the effect of that Exposure .
+Intimidate
+Shockwave
+Rising Tempest Tier: 2 (Item Level 16)
+Supports Skills which deal damage, raising Elemental damage dealt for each Elemental Type of Skills used in the past 8 seconds. Cannot Support Skills used by Minions .
+Intimidate
+Shockwave
+Astral Projection Tier: 3 (Item Level 33)
+Supports Nova Skills, causing those Skills to be centred on the target location instead of your location.
+Intimidate
+Shockwave
+Bone Shrapnel Tier: 2 (Item Level 16)
+Intimidate
+Shockwave
+Profanity Tier: 1
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Intimidate
+Shockwave
+Pervasive Profanity Tier: 5 (Item Level 55)
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Intimidate
+Shockwave
+Embitter Tier: 2 (Item Level 16)
+Supports Skills which can damage targets with Hits , causing all sources of damage Gained to instead be treated as damage Gained as extra Cold for Supported Skills.
+Intimidate
+Shockwave
+Catharsis Disabled, does nothing.
+Intimidate
+Shockwave
+Static Shocks Tier: 3 (Item Level 33)
+Supports Skills which Hit . Shocking or Electrocuting a target with Hits from Supported Skills Triggers Static Shocks, causing that target to become a source of Lightning damage sending pulses towards nearby targets.
+Intimidate
+Shockwave
+Grounding Rod Tier: 3 (Item Level 33)
+Supports Attacks which Hit , applying the Grounding Rod Debuff to enemies you Electrocute with Supported Skills. Hitting an enemy afflicted by Grounding Rod with a Chaining Lightning beam Triggers Lightning Burst. Grounding Rod is removed when the enemy is no longer Electrocuted .
+Intimidate
+Shockwave
+Living Lightning I Tier: 2 (Item Level 16)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Intimidate
+Shockwave
+Living Lightning II Tier: 4 (Item Level 45)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Intimidate
+Shockwave
+Electromagnetism Tier: 3 (Item Level 33)
+Supports Skills that Hit . When Supported Skills Hit a target that is near Shocked or Electrocuted targets, trigger Shocking Rift, sucking in nearby targets, Hindering them, and dealing Lightning damage at an interval.
+Intimidate
+Shockwave
+Esh's Radiance Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Shock .
+Intimidate
+Shockwave
+Varashta's Blessing Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions .
+Intimidate
+Shockwave
+Coursing Current Tier: 1
+Supports Skills which Hit . Shocking or Electrocuting a target with Supported Skills Triggers Coursing Current, which sends Chaining Lightning Projectiles to nearby Drenched targets.
+Intimidate
+Shockwave
+Brittle Armour Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Freezing a target with Supported Skills causes Physical damage against them to Break Armour . Fully Breaking Armour with Supported Skills also increases Cold damage taken from Hits .
+Intimidate
+Shockwave
+Practical Magic Tier: 3 (Item Level 33)
+Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Intimidate
+Shockwave
+Practical Magic II Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Intimidate
+Shockwave
+Elemental Penetration Supports any Skill that Hits , making those Hits Penetrate target Elemental resistances.
+Intimidate
+Shockwave
+Pinned Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing any Pin it inflicts to last longer.
+Intimidate
+Shockwave
+Reprieve Tier: 3 (Item Level 33)
+Supports Skills you use yourself, causing nearby targets to be briefly Slowed on Skill use.
+Intimidate
+Shockwave
+Prolonged Electrocution Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Electrocution it inflicts to last longer and apply Jolt stacks on targets, increasing the Lightning Damage they take.
+Intimidate
+Shockwave
+Sevira's Malice Supports any Skill that Hits , causing it to Consume Freeze on the target to inflict Corrupted Blood . Cannot Support Skills that already Consume Freeze .
+Intimidate
+Shockwave
+Darktongue's Reproach Intimidate
+Shockwave
+Uhtred's Rite Supports Skills with Cooldowns, causing them to grant Overflowing Chalice when used. Supported Skills deal more damage during the effect of your Life Flask and have increased Mana Cost Efficiency during the effect of your Mana Flask.
+Intimidate
+Shockwave
+Vruun's Aftermath Supports Warcries , causing them to destroy Ice Crystals and Ice Fragments . Supported Skills Empower additional Attacks if they destroy enough Ice Crystals and Ice Fragments .
+Intimidate
+Shockwave
+Uhtred's Constellation Supports non-instant Skills you use yourself which have a Cooldown, granting them two additional Cooldown uses and more damage per different Skill with a Cooldown you have used recently.
+Intimidate
+Shockwave
+Vorana's Siege Supports Skills which Hit targets and have an area of effect, increasing the affected area and causing it to Hit Isolated targets harder.
+Intimidate
+Shockwave
+Mórrigan's Insight Supports any Skill that Hits , causing it to deal more damage and trigger Nature's Exchange when consuming Freeze on targets. Cannot Support Skills that already Consume Freeze .
+Intimidate
+Shockwave
+Concussive Runes Supports Attacks that Hit , causing a Runic Shockwave to erupt under targets they Heavy Stun . The Shockwave costs Runic Ward , and will not Trigger if you do not have enough Runic Ward .
+Intimidate
+Shockwave
+Runic Infusion Supports Attacks you use or Trigger yourself, causing them to cost Runic Ward to use but deal additional Physical damage based on their Runic Ward cost. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Intimidate
+Shockwave
+Runic Extraction Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a Verisium Infusion Remnant .
+Intimidate
+Shockwave
+Scouring Flame Supports any Skill that Hits , causing inflicted Ignites to deal more damage but the Skill to gain a Runic Ward cost.
+Intimidate
+Shockwave
+Olroth's Conviction Supports Skills that can Empower a specific number of other Skills, causing them to apply to more Skill uses.
+Intimidate
+Shockwave
+Olroth's Hubris Supports Attacks you use or Trigger yourself that Hit , causing them to cost Runic Ward to use but deal additional Physical and Cold damage based on their Runic Ward cost, in addition to causing Physical damage to Contribute to Freeze buildup. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Intimidate
+Shockwave
+Intimidate Ref /12
+Intimidate
+Intimidate is a Debuff that inflicts 10% increased damage taken and 10% reduced damage dealt, and has a default duration of 4 seconds.
+Body Armours Rings Tower Shields
+Wulfsbane Painted Tower Shield
+Tower Shields
+Requires: 11 Str
++(40 — 60) to maximum Life
++(10 — 15) to Strength
++(60 — 80) to Stun Threshold
+Intimidate Enemies on Block for 8 seconds
+Blackheart Iron Ring
+Rings
+Requires: Level 1
+Adds 1 to 4 Physical Damage to Attacks
+(3 — 6) Life Regeneration per second
+Adds (4 — 6) to (8 — 10) Chaos Damage to Attacks
++(10 — 20) % of Armour also applies to Chaos Damage
+25 % chance to Intimidate Enemies for 4 seconds on Hit
+Perfidy Knight Armour
+Body Armours
+Requires: Level 45 , 41 Str , 41 Dex
+(300 — 450) % increased Armour and Evasion
+(10 — 30) % chance to Avoid Physical Damage from Hits
+(10 — 30) % chance to Avoid Fire Damage from Hits
+(10 — 30) % chance to Avoid Cold Damage from Hits
+(10 — 30) % chance to Avoid Lightning Damage from Hits
+(10 — 30) % chance to Avoid Chaos Damage from Hits
+Enemies in your Presence are Intimidated
+Legacy of Wulfsbane Limited to: 1 Aldur's Legacy
+Requires: Level 65
+Socket-bound
+Shields: Intimidate Enemies on Block for 8 seconds
+Bonded :
+Shields: +25 to Strength
+Skeletal Brute
+Minion , Warcry , Persistent , Physical , Payoff , Undead
+Tier: 13
+Activate to summon hard-hitting, Reviving Skeletal Brutes that can Stun Primed enemies and Warcry on Command . This Warcry Intimidates nearby enemies and Consumes Freeze on enemies and allies to deal damage in an Area around them.
+Syzygy
+Support , Attack , Melee , Slam , Fire
+Supports Slams you use yourself. Hits from Supported Skills are considered Crushing Blows against targets which are both Ignited and Fully Armour Broken . Hits with Supported Skills that Heavily Stun Ignited and Fully Armour Broken targets will Intimidate them.
+Wild Protector
+Minion , Companion , Persistent , Physical
+Call upon a Bear Spirit Companion to maul your foes. The Bear Spirit leaps at enemies to Maim them, Leeches Life with its slam, and periodically roars to Intimidate enemies. The Bear Spirit does not count toward your Companion limit.
+Her Declaration
+Support , Lineage , Buff , Persistent
+Supports Persistent Buff Skills, causing targets that enter your Presence to become Intimidated while the Skill is active.
+Wild Protector
+Ascendancy: Spirit Walker
+Character: Huntress
+Grants Skill: Wild Protector
+Bashing Beast
+Liquid Emotions : Despair , Paranoia , Disgust
+Enemies you Heavy Stun while Shapeshifted are Intimidated for 6 seconds
+Fearful Paralysis
+Liquid Emotions : Disgust , Fear , Ire
+Enemies are Intimidated for 4 seconds when you Immobilise them
+Killstreak
+Killstreak causes you to become stronger the more monsters you kill within an area, unlocking bonuses at the milestones below.
+Milestone rewards are permanent within each area. If you go 8 seconds without killing an enemy, your Killstreak resets to the highest milestone you've achieved.
+Milestones:
+• 25: 15% More Evasion and Energy Shield
+• 60: Gain 20 Reapers Touch (once per area)
+• 100: Gain 5 life on Opening Blow
+• 150: Enemies in your Presence are Haunted
+• 250: 8% increased Skill Speed
+• 400: Intimidate enemies in your Presence on kill
+• 600: Gain 5% increased Critical Hit chance per second up to 40%, resetting when you Critically Hit
+• 800: 50% increased Opening Blow Threshold
+• 1000: Culling Strike against Unique Enemies, with 100% increased Culling Strike Threshold
+Acronym ">
+Intimidate
+Intimidate is a Debuff that inflicts 10% increased damage taken and 10% reduced damage dealt, and has a default duration of 4 seconds.
+Skill Gem /2
+Skeletal Brute
+Activate to summon hard-hitting, Reviving Skeletal Brutes that can Stun Primed enemies and Warcry on Command . This Warcry Intimidates nearby enemies and Consumes Freeze on enemies and allies to deal damage in an Area around them.
+Wild Protector
+Call upon a Bear Spirit Companion to maul your foes. The Bear Spirit leaps at enemies to Maim them, Leeches Life with its slam, and periodically roars to Intimidate enemies. The Bear Spirit does not count toward your Companion limit.
+Support Gem /2
+Syzygy
+Supports Slams you use yourself. Hits from Supported Skills are considered Crushing Blows against targets which are both Ignited and Fully Armour Broken . Hits with Supported Skills that Heavily Stun Ignited and Fully Armour Broken targets will Intimidate them.
+Her Declaration
+Supports Persistent Buff Skills, causing targets that enter your Presence to become Intimidated while the Skill is active.
+Item /5
+Runeforged Conqueror Plate Armour : 496
+Base Movement Speed: -0.05
+Runic Ward : 129
+Requires: Level 67 , 121 Str
+Intimidate enemies when they Hit you
+Conqueror Plate Armour : 496
+Base Movement Speed: -0.05
+Requires: Level 67 , 121 Str
+Intimidate enemies when they Hit you
+Tyrant Blade Physical Damage: 66-138
+Critical Hit Chance: 5%
+Attacks per Second: 1.2
+Weapon Range: 1.6
+Requires: Level 78 , 102 Str , 73 Dex
+Intimidate enemies in your Presence on kill
+Dread Longsword Physical Damage: 54-112
+Critical Hit Chance: 5%
+Attacks per Second: 1.2
+Weapon Range: 1.6
+Requires: Level 61 , 75 Str , 53 Dex
+Intimidate enemies in your Presence on kill
+Legacy of Wulfsbane Limited to: 1 Aldur's Legacy
+Requires: Level 65
+Socket-bound
+Shields: Intimidate Enemies on Block for 8 seconds
+Bonded :
+Shields: +25 to Strength
+Unique /3
+Body Armours Rings Shields
+Wulfsbane Painted Tower Shield
+Shields
+Requires: Level 6 , 11 Str
+Grants Skill: Raise Shield
++(40 — 60) to maximum Life
++(10 — 15) to Strength
++(60 — 80) to Stun Threshold
+Intimidate Enemies on Block for 8 seconds
+Blackheart Iron Ring
+Rings
+Requires: Level 1
+Adds 1 to 4 Physical Damage to Attacks
+(3 — 6) Life Regeneration per second
+Adds (4 — 6) to (8 — 10) Chaos Damage to Attacks
++(10 — 20) % of Armour also applies to Chaos Damage
+25 % chance to Intimidate Enemies for 4 seconds on Hit
+Perfidy Knight Armour
+Body Armours
+Requires: Level 45 , 41 Str , 41 Dex
+(300 — 450) % increased Armour and Evasion
+(10 — 30) % chance to Avoid Physical Damage from Hits
+(10 — 30) % chance to Avoid Fire Damage from Hits
+(10 — 30) % chance to Avoid Cold Damage from Hits
+(10 — 30) % chance to Avoid Lightning Damage from Hits
+(10 — 30) % chance to Avoid Chaos Damage from Hits
+Enemies in your Presence are Intimidated
+Passive /2
+Bashing Beast
+Liquid Emotions : Despair , Paranoia , Disgust
+Enemies you Heavy Stun while Shapeshifted are Intimidated for 6 seconds
+Fearful Paralysis
+Liquid Emotions : Disgust , Fear , Ire
+Enemies are Intimidated for 4 seconds when you Immobilise them
+Timeless Jewel Passive Additions /1
+Faction
+Category
+Show Full Descriptions
+Code
+Karui
+Notable
+10 % chance to Intimidate Enemies for 4 seconds on Hit
+karui_notable_add_intimidate
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

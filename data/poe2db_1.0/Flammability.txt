@@ -1,0 +1,2378 @@
+Flammability - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Flammability SkillGemFlammability
+Supported By /55
+curse_fire_weakness buff
+flammability_ignite_chance_buildup buff
+Flammability Monster /1
+Flammability Ref /59
+SkillGemFlammability
+">
+Flammability
+Spell
+AoE
+,
+Fire
+,
+Duration
+,
+Curse
+,
+Repeatable
+Level:
+(1
+—
+20)
+Cost:
+(41
+—
+178) Mana
+Cast Time:
+0.70 sec
+Requires:
+Level (1
+—
+90)
+,
+(4
+—
+157) Int
+Curse
+all targets in an area after a short delay, lowering their
+Fire
+Resistance
+.
+Curse
+applies after
+1.5
+seconds delay
+Curse
+radius is
+(1.5
+—
+3.1)
+metres
+Curse
+inflicts
+(-29
+—
+-23)
+% to
+Fire
+Resistance
+Curse
+duration is
+(6
+—
+7.4)
+seconds
+base deal no damage [1]
+can perform skill while moving [1]
+movement speed +% final while performing action [-70]
+movement speed acceleration +% per second while performing action [160]
+movement speed while performing action locked duration % [50]
+Additional Effects From Quality:
+(0
+—
+10)
+% increased
+Curse
+Magnitudes
+(0
+—
+50)
+% faster
+Curse
+Activation
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Recommended Support Gems /4
+Tier
+Gems
+1
+Impending Doom
+,
+Prolonged Duration I
+2
+Focused Curse
+,
+Abiding Hex
+3
+Cursed Ground
+4
+Burning Inscription
+Level Effect /40
+Level
+Requires Level
+Int
+Mana
+Curse
+duration is
+6
+seconds
+Curse
+radius is
+1.5
+metres
+Curse
+inflicts
+-23
+% to
+Fire
+Resistance
+1
+0
+4
+41
+6
+1.5
+-23
+2
+3
+9
+46
+6.2
+1.6
+-23
+3
+6
+14
+52
+6.2
+1.7
+-23
+4
+10
+21
+57
+6.2
+1.8
+-24
+5
+14
+28
+63
+6.4
+1.8
+-24
+6
+18
+35
+69
+6.4
+1.9
+-24
+7
+22
+41
+76
+6.4
+2
+-25
+8
+26
+48
+82
+6.6
+2.1
+-25
+9
+31
+57
+89
+6.6
+2.2
+-25
+10
+36
+65
+96
+6.6
+2.3
+-26
+11
+41
+74
+103
+6.8
+2.3
+-26
+12
+46
+82
+110
+6.8
+2.4
+-26
+13
+52
+92
+118
+6.8
+2.5
+-27
+14
+58
+103
+126
+7
+2.6
+-27
+15
+64
+113
+134
+7
+2.7
+-27
+16
+66
+116
+142
+7
+2.8
+-28
+17
+72
+126
+151
+7.2
+2.8
+-28
+18
+78
+137
+160
+7.2
+2.9
+-28
+19
+84
+147
+169
+7.2
+3
+-29
+20
+90
+157
+178
+7.4
+3.1
+-29
+21
+188
+7.4
+3.2
+-29
+22
+198
+7.4
+3.3
+-30
+23
+208
+7.6
+3.4
+-30
+24
+219
+7.6
+3.4
+-30
+25
+230
+7.6
+3.5
+-31
+26
+241
+7.8
+3.6
+-31
+27
+253
+7.8
+3.7
+-31
+28
+265
+7.8
+3.8
+-32
+29
+277
+8
+3.9
+-32
+30
+289
+8
+3.9
+-32
+31
+302
+8
+4
+-33
+32
+316
+8.2
+4
+-33
+33
+329
+8.2
+4.1
+-33
+34
+344
+8.2
+4.1
+-34
+35
+358
+8.4
+4.2
+-34
+36
+373
+8.4
+4.2
+-34
+37
+388
+8.4
+4.2
+-35
+38
+404
+8.6
+4.3
+-35
+39
+420
+8.6
+4.3
+-35
+40
+437
+8.6
+4.4
+-36
+Acronym
+Resistance
+,
+Curse
+Id
+Flammability
+BaseType
+Flammability
+Class
+Skill Gems
+TargetTypes
+Ground, Enemy,
+Type
+Spell, Area, Duration, Totemable, Multicastable, Triggerable, Fire, Cascadable, AppliesCurse, Unleashable, AreaSpell, UsableWhileMoving
+BuffIcon
+ItemType
+Metadata/Items/Gems/SkillGemFlammability
+ActiveSkillsCode
+flammability
+Version history /7
+Version
+Changes
+1.0.0
+- These Boots also now grant +40-60 to Armour, +25% of Armour applies to Fire Damage, and Flammability cannot be inflicted on you. These changes do not affect existing versions of this Unique.
+- Now grant 120-160% increased Armour and Energy Shield, and Your Cold Damage also contributes to Flammability and Ignite magnitudes.
+- Your Chaos Damage also contributes to Flammability and Ignite Magnitudes.
+-
+Eternal Flame I
+:No longer has 25% less Flammability Magnitude. It now has 75% increased duration of Ignites on Enemies (previously 100%).
+-
+Ignite I
+:Now grants Supported Skills have 30% more Flammability Magnitude (previously 100%), and Ignites from Supported Skills deal Damage 20% faster.
+-
+Ignite II
+:Now grants Supported Skills have 40% more Flammability Magnitude (previously 150%), and Ignites from Supported Skills deal Damage 25% faster.
+-
+Ignite III
+:Now grants Supported Skills have 50% more Flammability Magnitude (previously 200%), and Ignites from Supported Skills deal Damage 30% faster (previously 15%).
+- Now has 200-300% increased Flammability Magnitude (previously 30-50%).
+0.5.5
+* The
+Soul Core of Puhuarte
+now has a Limit of 1. It now grants 40% increased Ignite Magnitude when socketed into a Martial Weapon (previously 30% increased Flammability Magnitude), and +2% to Maximum Fire Resistance when socketed into Gloves (previously +1%).
+0.5.2
+* The Prismatic Rune in Remnant Encounters no longer provides Always Shocks to Monsters, and the resistances granted to Monsters by this has been reduced. It also now provides All Damage contributes to Flammability and Ignite Magnitude to Monsters. The damage gained as a random element benefit has been removed, but this is still present when Empowered by a Power Rune.
+0.5.0
+* The of Overpowering Waystone Modifier no longer causes Monsters to have increased Freeze Buildup, Shock Chance, or inflict increased Flammability Magnitude. It now causes Monsters to have increased Elemental Ailment Application.
+0.4.0
+- Igniting aura effects, including Ignited Ground, no longer apply infinite ignites. Instead they apply regular ignites with standard duration, and will reapply them after they expire the next time the aura applies flammability to that target (the same as if Ignite had been removed from the target).
+- The values of Flammability Magnitude on the Passive Tree have been increased massively.
+- Incinerate: Now additionally deals 11.1 Fire Damage per second at Gem level 1, scaling to 57.5 Fire Damage per second at Gem level 20. Ignited Ground duration is now 8 seconds (previously 4). Now has Ignites from a single use of this Skill Compound if not from Ignited Ground. Quality now grants 20% more Ignite duration (previously ignite magnitude). Now gains 7-2 milliseconds of fuel per Mana spent (previously 10-5). Now can store up to 5 seconds of fuel (previously 10 seconds). No longer has multiple maximum stages or deals 30% more damage per stage. No longer has 50% Less Ignite duration. No longer has Inflicts 80% less Flammability Magnitude. Now ignites as though dealing 16 to 24 Fire damage at Gem level 9 (previously 80-120), scaling to 83 to 124 Fire damage at Gem level 20 (previously 414-622).
+- Fixed a bug where effects that spread an Ignite were incorrectly just inflicting a single hit's worth of Flammability when it tried to spread, and only Igniting if flammability was high enough at that time.
+0.3.0
+- Fire Damage no longer inherently has a chance to Ignite. Instead it inflicts Flammability on the enemy based on the damage dealt. Flammability is a debuff that lasts for 8 seconds on Monsters and grants all Fire Damage against the enemy (including the hit that applied Flammability) a chance to Ignite that enemy equal to their Flammability magnitude. Flammability lasts for 4 seconds on Players.
+- Multiple hits can stack up Flammability independently, meaning that a target being hit frequently and/or hard enough will consistently have 100% chance to be ignited.
+- Effects which don't Hit but Ignite targets as though they did (such as from Incinerate or Ignited Ground) also inflict Flammability, but are not able to ignite targets until the target has 50% Flammability.
+- Anything that removes, consumes or grants immunity to Ignite does the same for Flammability.
+- Flammability, Conductivity and Hypothermia have been combined into a single gem: Elemental Weakness. Existing copies of these gems have been updated but will not receive updated item art.
+- Incendiary Shot: Now has Ignites you Inflict with this Skill are 200% faster, and also now has 30% increased Ignite Duration for each Pellet that hits a Target. Now inflicts 300% more Flammability (previously 100%). Quality now provides 0-15% increased Ignite Duration for each Fragment that hits a Target, instead of 0-20% increased Ignite Magnitude.
+- Incinerate: Has been reworked, it now requires fuel gained by spending mana to use. It no longer has a mana cost itself, and no longer applies fire exposure. Its cast speed is now fixed and it gains a stage every 0.25 seconds. Its cone length is now 5.8 metres (previously 4.6). It now has 12 maximum stages (previously 8). It no longer creates burning ground by default. Instead, a fire infusion can be consumed to cause it to create ignited ground. Ignited ground radius is now 1.4 metres (previously 0.8 metres). Its minimum gem level is now 9 (previously 5). Beam now has 50% less Ignite Duration (previously 25%), and deals 30% more Damage per Stage (previously 40%). Beam now Ignites as though dealing 100-519 to 151-778 Fire Damage at Gem levels 9 to 20 (previously 66-314 to 99-470). Now inflicts 80% less Flammability Magnitude.
+- Molten Blast: Now steps backwards instead of forwards if used while moving in the opposite direction to where you're targeting, or attacking in place. Now inflicts 200% more Flammability, and has 100% more Ignite Duration. The secondary projectile count can no longer be modified. Quality now grants 0-30% chance to inflict Elemental Exposure on Hit (previously Fire Exposure).
+- Fire Damage no longer inherently has a chance to Ignite. Instead it inflicts Flammability on the enemy based on the damage dealt. Flammability is a debuff that lasts for 8 seconds on Monsters and grants all Fire Damage against the enemy (including the hit that applied Flammability) a chance to Ignite that enemy equal to their Flammability magnitude. Flammability lasts for 4 seconds on Players.
+- Incinerate: Has been reworked, it now requires fuel gained by spending mana to use. It no longer has a mana cost itself, and no longer applies fire exposure. Its cast speed is now fixed and it gains a stage every 0.25 seconds. Its cone length is now 5.8 metres (previously 4.6). It now has 12 maximum stages (previously 8). It no longer creates burning ground by default. Instead, a fire infusion can be consumed to cause it to create ignited ground. Ignited ground radius is now 1.4 metres (previously 0.8 metres). Its minimum gem level is now 9 (previously 5). Beam now has 50% less Ignite Duration (previously 25%), and deals 30% more Damage per Stage (previously 40%). Beam now Ignites as though dealing 100-519 to 151-778 Fire Damage at Gem levels 9 to 20 (previously 66-314 to 99-470). Now inflicts 80% less Flammability Magnitude.
+- Effects which don't Hit but Ignite targets as though they did (such as from Incinerate or Ignited Ground) also inflict Flammability, but are not able to ignite targets until the target has 50% Flammability.
+0.2.0
+- Flammability now causes Cursed enemies to have -25% to Fire Resistance at Gem level 7 (previously -32%), scaling up to -29% at Gem level 20 (previously -36%).
+Supported By /55
+Efficiency I
+Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve
+Spirit
+.
+Efficiency II
+Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve
+Spirit
+.
+Lifetap
+Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve
+Spirit
+.
+Atalui's Bloodletting
+Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also
+Gain
+a portion of their Life cost as extra
+Physical
+damage. Cannot Support Skills which reserve
+Spirit
+.
+Compressed Duration I
+Tier: 1
+Supports any Skill with a duration, making that duration shorter.
+Compressed Duration II
+Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration shorter.
+Prolonged Duration I
+Tier: 1
+Supports any Skill with a duration, making that duration longer.
+Prolonged Duration II
+Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration longer.
+Uhtred's Exodus
+Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen
+Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury
+Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Mobility
+Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, allowing you to move faster while using them.
+Slow Potency
+Tier: 1
+Supports any Skill, causing
+Slows
+it inflicts to be more powerful.
+Deliberation
+Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, causing you to move slower while using them, but granting more damage in exchange.
+Charge Inhibitor
+Tier: 2 (Item Level 16)
+Supports any Skill you use or
+Trigger
+yourself, causing it to deal more Damage if you have a
+Charge
+but prevents it from consuming
+Charges
+. Cannot Support Skills which require
+Charges
+to be used.
+Magnified Area I
+Tier: 1
+Supports any Skill with an area of effect, making it larger.
+Magnified Area II
+Tier: 3 (Item Level 33)
+Supports any Skill with an area of effect, making it larger.
+Rapid Casting I
+Tier: 1
+Supports
+Spells
+, causing them to cast faster.
+Rapid Casting II
+Tier: 4 (Item Level 45)
+Supports
+Spells
+, causing them to cast faster.
+Shifting Rapid Casting
+Tier: 5 (Item Level 55)
+Supports
+Spells
+, causing them to cast faster for each different
+Spell
+you've cast in the last eight seconds.
+Concentrated Area
+Tier: 1
+Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher.
+Spell Echo
+Tier: 2 (Item Level 16)
+Supports
+Cascadable
+Spells
+you use yourself. Supported
+Spells
+Echo
+.
+Arcane Surge
+Tier: 1
+Supports
+Spells
+you cast yourself, tracking the mana you spend to cast them. Spending enough mana grants a burst of Mana Regeneration and Cast Speed.
+Expand
+Tier: 5 (Item Level 55)
+Supports
+Spells
+you cast yourself,
+Sealing
+them over time. The
+Seals
+are broken when cast, increasing area of effect. Cannot Support
+Channelling
+Skills or Skills with a Cooldown or which already gain Seals.
+Unleash
+Tier: 1
+Supports
+Repeatable
+Spells
+you cast yourself,
+Sealing
+them over time. The
+Seals
+are broken when cast, each causing the
+Spell
+to
+Repeat
+. Cannot Support Skills with a Cooldown or which already gain Seals.
+Zarokh's Revolt
+Supports
+Repeatable
+Spells
+you cast yourself,
+Sealing
+them over time and giving them a moderate Cooldown. The
+Seals
+are broken when cast, each causing the
+Spell
+to
+Repeat
+. Cannot Support Skills which already have a Cooldown or gain seals.
+Impending Doom
+Tier: 1
+Supports
+Curse
+Skills you cast yourself, causing them to trigger Doom Blast when
+Cursed
+targets die.
+Hex Bloom
+Tier: 2 (Item Level 16)
+Supports
+Curses
+, spreading their effects when a
+Cursed
+target dies.
+Heightened Curse
+Tier: 5 (Item Level 55)
+Supports
+Curse
+Skills, magnifying their power.
+Decaying Hex
+Tier: 3 (Item Level 33)
+Supports
+Curse
+Skills. Supported Skills
+Trigger
+Profane Decay on each target they curse to inflict a non-damaging
+Debuff
+that inflicts
+Decay
+.
+Wasting Hex
+Tier: 3 (Item Level 33)
+Supports
+Curse
+Skills. Supported Skills
+Trigger
+Wasting Torment on each target they curse to inflict a damaging
+Debuff
+.
+Focused Curse
+Tier: 2 (Item Level 16)
+Supports
+Curse
+Skills, causing them to
+Curse
+targets more quickly after being cast.
+Ritualistic Curse
+Tier: 3 (Item Level 33)
+Supports
+Curse
+Skills, causing them to cover a larger area but take longer to
+Curse
+targets.
+Fire Mastery
+Tier: 5 (Item Level 55)
+Supports
+Fire
+Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Spell Cascade
+Tier: 1
+Supports
+Cascadable
+Spells
+, causing them to
+Cascade
+to either side of the target area, along a randomly chosen axis.
+Cursed Ground
+Tier: 3 (Item Level 33)
+Supports
+Curse
+Skills. Supported
+Curse
+Skills create areas which
+Curse
+targets so long as they are within them.
+Doedre's Undoing
+Supports
+Curse
+Skills. Supported Skills create an area which
+Curses
+targets within it, and spawns Witchtoads in that area. Witchtoads leap at targets that get close, and seek out
+Cursed
+targets with higher aggression. Witchtoads violently explode when they land on a target,
+Triggering
+Dark Consequences.
+Burning Inscription
+Tier: 4 (Item Level 45)
+Potent Exposure
+Tier: 2 (Item Level 16)
+Supports Skills which can inflict
+Exposure
+on targets, increasing the effect of that
+Exposure
+.
+Considered Casting
+Tier: 2 (Item Level 16)
+Supports
+Spell
+Skills that
+Hit
+and you cast yourself, boosting damage at the cost of Cast Speed.
+Expanse
+Tier: 1
+Supports any Skill that you use yourself, granting it significantly larger area of effect but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
+Derange
+Tier: 4 (Item Level 45)
+Supports Skills which you use yourself which can deal damage. Supported Skills gain an
+Energy Shield
+cost equal to their Mana cost, while also dealing more non-
+Ailment
+damage over time.
+Profanity
+Tier: 1
+Supports Skills you use yourself. Supported Skills consume a
+Corpse
+on use, dealing more
+Chaos
+damage if they do.
+Pervasive Profanity
+Tier: 5 (Item Level 55)
+Supports Skills you use yourself. Supported Skills consume a
+Corpse
+on use, dealing more
+Chaos
+damage if they do.
+Abiding Hex
+Tier: 2 (Item Level 16)
+Supports
+Curse
+Skills you cast yourself. Supported Skills will consume a
+Power Charge
+on use, gaining significant
+Curse
+duration if they do. Cannot Support Skills which already consume
+Power Charges
+.
+Catharsis
+Disabled, does nothing.
+Kalisa's Crescendo
+Supports
+Curse
+Skills. Targets
+Cursed
+by Supported Skills are
+Pacified
+for the final portion of the Supported
+Curse's
+duration.
+Atziri's Allure
+Supports
+Curse
+Spells
+you cast yourself, causing those
+Curses
+to ignore the usual
+Curse
+Limit
+, but be reflected back to you when inflicted.
+Atziri's Call
+[DNT-UNUSED] Supports
+Spells
+you use yourself which
+Hit
+targets. On
+Critical Hit
+with Supported
+Spells
+,
+Trigger
+Atziri's Storm at the location of the nearest target.
+Zarokh's Refrain
+Supports
+Cascadable
+Spells
+you cast yourself. Supported
+Spells
+Echo
+thrice, but gain a Cooldown. Cannot Support Skills which already have a Cooldown.
+Hayoxi's Fulmination
+Supports
+Curse
+Skills you use yourself, giving them a short Cooldown but causing them to create areas which
+Curse
+targets so long as they are within them.
+Cursed
+areas from Supported Skills gather power before
+Triggering
+Annihilation after a moderate delay.
+Imminent Doom
+Tier: 1
+Supports
+Curse
+Skills you cast yourself, causing them to trigger Doom Blast shortly after their
+Curses
+are removed from targets.
+Reprieve
+Tier: 3 (Item Level 33)
+Supports Skills you use yourself, causing nearby targets to be briefly
+Slowed
+on Skill use.
+Trickster's Shard
+Supports non-instant
+Spells
+you cast yourself. Supported
+Spells
+will
+Trigger
+Fragment Self, creating a Fractured Mimic which will cast that
+Spell
+if you get enough of them.
+Tul's Avalanche
+Supports
+Cascadable
+Spells
+you cast yourself,
+Sealing
+them when you
+Block
+, The
+Seals
+are broken when used, each making the
+Spell
+Echo
+. Cannot Support Skills with a Cooldown or which already gain Seals.
+Flammability
+Curse
+inflicts lowered
+Fire Resistance
+.
+fire_damage_resistance_%_from_curse
+IsSkillBuff
+1
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+6
+Buff Related /1
+tbl
+code
+mod
+CurseTypes
+Flammability
+Code
+fire damage resistance % from curse
+IsPublic
+0
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+IsParty
+0
+IsVirtual
+0
+IsScalable
+1
+StatSemantics
+1
+Flammability
+Increased chance to
+Ignite
+based on
+Flammability
+magnitude.
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+11
+Flammability Monster /1
+Name
+Damage%
+Life%
+Spectre
+Nyassa, the Flaming Hand
+175
+225
+Flammability Ref /59
+Flammability
+Flammability is a
+Debuff
+that provides the chance for
+Hits
+to
+Ignite
+the target. It is not itself an
+Ailment
+, but is closely associated with
+Ignite
+, which is.
+Fire
+damage from
+Hits
+Contributes
+to the
+Magnitude
+of Flammability, so
+Hits
+that deal more
+Fire
+damage will
+Ignite
+more often.
+The base
+Magnitude
+of Flammability is 1% chance to Ignite the target for every 5% of the target's
+Ailment Threshold
+dealt as
+Fire
+damage. Flammability from a
+Hit
+is applied before that hit checks whether it should
+Ignite
+the target, and so will affect that chance for that
+Hit
+to
+Ignite
+.
+Since chance for
+Hits
+to
+Ignite
+comes from Flammability on the target, modifiers which increase the chance to inflict
+Ailments
+will increase the
+Magnitude
+of Flammability inflicted.
+Effects which do not
+Hit
+targets, but
+Ignite
+as if they had, such as
+Ignited Ground
+, also inflict Flammability, but do not roll a random chance to
+Ignite
+. Such effects will only
+Ignite
+once the total Flammability on the target reaches 50%.
+Multiple instances of Flammability stack, raising the chance for
+Hits
+to
+Ignite
+the target up to 100%. Each instance of Flammability has its own independent duration, lasting 8 seconds by default.
+Bows
+Gloves
+Helmets
+Quarterstaves
+Quivers
+Staves
+Talismans
+The Searing Touch
+Pyrophyte Staff
+Staves
+Requires:
+Level 16
+,
+31 Int
+Grants Skill:
+Solar Orb
+(80
+—
+120)
+% increased
+Fire
+Damage
+100
+% increased
+Flammability
+Magnitude
+(10
+—
+20)
+% increased Cast Speed
+100
+% increased
+Ignite
+Magnitude
+Ignites
+you inflict
+spread
+to other Enemies that
+stay within 1.5 metres for 0.5 seconds
+Candlemaker
+Sombre Gloves
+Gloves
+Requires:
+Level 12
+,
+17 Int
+(50
+—
+80)
+% increased
+Energy Shield
+(30
+—
+50)
+% increased
+Fire
+Damage
+(10
+—
+20)
+% reduced
+Cold
+Damage
++(20
+—
+40)
+% to
+Fire Resistance
+(-20
+—
+-10)
+% to
+Cold Resistance
+Flammability
+Magnitude
+is doubled
+The Three Dragons
+Solid Mask
+Helmets
+Requires:
+Level 45
+,
+36 Dex
+,
+36 Int
+(40
+—
+60)
+% increased
+Evasion
+and
+Energy Shield
++(10
+—
+20)
+% to all
+Elemental
+Resistances
+Fire
+Damage from
+Hits
+Contributes
+to
+Shock
+Chance instead of
+Flammability
+and
+Ignite
+Magnitudes
+Cold
+Damage from
+Hits
+Contributes
+to
+Flammability
+and
+Ignite
+Magnitudes
+instead of
+Chill
+Magnitude or
+Freeze
+Buildup
+Lightning
+Damage from
+Hits
+Contributes
+to
+Freeze
+Buildup instead of
+Shock
+Chance
+The Sentry
+Gothic Quarterstaff
+Quarterstaves
+Requires:
+Level 11
+,
+18 Dex
+,
+9 Int
+No
+Physical
+Damage
+Adds
+(25
+—
+32)
+to
+(40
+—
+50)
+Fire
+Damage
++(30
+—
+50)
+to
+Accuracy
+Rating
+100
+% increased
+Flammability
+Magnitude
++(20
+—
+30)
+% to
+Fire Resistance
+30
+% increased
+Light Radius
+Blackgleam
+Fire Quiver
+Quivers
+Requires:
+Level 8
+Adds
+3
+to
+5
+Fire
+damage to
+Attacks
+Adds
+(3
+—
+5)
+to
+(6
+—
+9)
+Fire
+damage to
+Attacks
+Attacks
+Gain
+(5
+—
+10)
+% of Damage as Extra
+Fire
+Damage
++(30
+—
+50)
+to maximum Mana
+50
+% increased
+Flammability
+Magnitude
+Projectiles
+Pierce
+all
+Ignited
+enemies
+Fairgraves' Curse
+Artillery Bow
+Bows
+Requires:
+Level 45
+,
+80 Dex
+Grants Skill: Level 11
+Phantasmal Arrow
+Bow
+Rain
+Skills fire
+50
+% increased number of
+Projectiles
+Adds
+(76
+—
+98)
+to
+(126
+—
+193)
+Fire
+Damage
+(200
+—
+300)
+% increased
+Flammability
+Magnitude
+(75
+—
+100)
+% increased
+Ignite
+Magnitude
+30
+% reduced Life Recovery rate
+-30
+Physical Damage taken from Hits
+Attack
+Hits
+inflict
+Spectral Fire
+for
+8
+seconds
+Fury of the King
+Ashbark Talisman
+Talismans
+Requires:
+Level 72
+,
+94 Str
+,
+67 Int
+Grants Skill: Level 17
+Molten Crash
+(50
+—
+80)
+% increased
+Flammability
+Magnitude
+local weapon implicit hidden % base damage is fire [30]
+Adds
+(503
+—
+589)
+to
+(647
+—
+713)
+Fire
+Damage
+Bear
+Skills
+Convert
+80
+% of
+Physical
+Damage to
+Fire
+Damage
+(15
+—
+20)
+% reduced
+Attack
+Speed
++(30
+—
+40)
+to
+Strength
+Skills which require
+Glory
+generate
+(2
+—
+5)
+Glory
+every 2 seconds
+Enemies in your
+Presence
+have
+Exposure
+exposure art variation [1]
+Periphery
+Heartwood Shortbow
+Bows
+Requires:
+Level 67
+,
+134 Dex
+Grants Skill: Level 16
+Azmerian Swarms
+Adds
+(48
+—
+59)
+to
+(75
+—
+97)
+Fire
+Damage
+Adds
+(35
+—
+53)
+to
+(65
+—
+80)
+Cold
+Damage
+Adds
+(1
+—
+8)
+to
+(123
+—
+152)
+Lightning
+Damage
+(8
+—
+14)
+% increased
+Attack
+Speed
+Elemental Damage
+from
+Hits
+Contributes
+to
+Flammability
+,
+Ignite
+, and
+Chill
+Magnitudes
+,
+Freeze
+Buildup, and
+Shock
+Chance
+Painter's Servant
+Fists of Stone
+Requires:
+Level 1
+Gain
+(6
+—
+15)
+% of
+Fire
+damage as Extra
+Physical
+damage
+Gain
+(6
+—
+15)
+% of
+Lightning
+damage as Extra
+Physical
+damage
+Gain
+(6
+—
+15)
+% of
+Cold
+damage as Extra
+Physical
+damage
+Physical
+damage from
+Hits
+Contributes
+to
+Flammability
+and
+Ignite
+Magnitudes
+,
+Freeze
+Buildup, and
+Shock
+Chance
+Rise of the Phoenix
+Burning
+Enemies you kill have a
+(5
+—
+10)
+% chance to Explode, dealing a
+tenth of their maximum Life as
+Fire
+Damage
+25
+% increased
+Flammability
+Magnitude
++1
+to Level of all
+Fire
+Skills
+Regenerate
+3
+% of maximum Life per second while
+Ignited
+Saitha's Spear
+(30
+—
+50)
+% chance to inflict
+Exposure
+on
+Hit
+(15
+—
+25)
+% increased
+Flammability
+Magnitude
+(300
+—
+400)
+% increased
+Physical
+Damage
++1
+to Level of all
+Fire
+Skills
+Hits with this Weapon have
+Culling Strike
+against
+Bleeding
+Enemies
+Cinderbark Talisman
+Physical
+Damage:
+12.6-25.9
+Fire Damage:
+5.4-11.1
+Critical Hit
+Chance:
+8%
+Attacks per Second:
+1.2
+Weapon Range:
+1.2
+Requires:
+Level 10
+,
+15 Str
+,
+11 Int
+(50
+—
+80)
+% increased
+Flammability
+Magnitude
+local weapon implicit hidden % base damage is fire [30]
+Ashbark Talisman
+Physical
+Damage:
+51.8-107.1
+Fire Damage:
+22.2-45.9
+Critical Hit
+Chance:
+8%
+Attacks per Second:
+1.2
+Weapon Range:
+1.2
+Requires:
+Level 72
+,
+94 Str
+,
+67 Int
+(50
+—
+80)
+% increased
+Flammability
+Magnitude
+local weapon implicit hidden % base damage is fire [30]
+The Runefather's Alloy
+Stack Size:
+1 / 10
+Removes a random modifier and augments a
+Rare
+item with a new guaranteed modifier
+Mace
+:
+(60
+—
+75)
+% chance for Skills to retain 40% of
+Glory
+on use
+Quarterstaff
+: Tempest Bells are destroyed after an additional
+(4
+—
+5)
+Hits
+Spear
+:
++(8
+—
+10)
+to Weapon Range
+Talisman
+:
+Lightning
+Damage from
+Hits
+also
+Contributes
+to
+Flammability
+and
+Ignite
+Magnitudes
+Legacy of Candlemaker
+Limited to:
+1
+Aldur's Legacy
+Requires:
+Level 65
+Socket-bound
+Gloves
+:
+40
+% increased
+Fire
+Damage,
+Flammability
+Magnitude
+is doubled
+Bonded
+:
+Gloves
+:
+20
+% increased Ignite Duration on Enemies
+Legacy of The Sentry
+Limited to:
+1
+Aldur's Legacy
+Requires:
+Level 65
+Socket-bound
+Quarterstaves
+: Adds
+23
+to
+34
+Fire
+damage to
+Attacks
+,
+100
+% increased
+Flammability
+Magnitude
+Bonded
+:
+Quarterstaves
+:
++2
+% to
+Maximum Fire Resistance
+Firebolt
+Spell
+,
+Projectile
+,
+AoE
+,
+Fire
+,
+Repeatable
+Launch a fiery
+Projectile
+towards a target. The
+Projectile
+explodes on impact, damaging foes in a small area.
+Rolling Magma
+Attack
+,
+Shapeshift
+,
+Wyvern
+,
+Projectile
+,
+AoE
+,
+Fire
+,
+Detonator
+Tier: 3
+Shapeshift
+into a
+Wyvern
+and lob a ball of magma that deals area damage as it hits the ground. The skill
+Chains
+, bouncing forward to deal damage multiple times. Impacts on
+Molten Fissures
+or Volcanos will activate them as though they were
+Slammed
+.
+Flame Wall
+Spell
+,
+AoE
+,
+Fire
+,
+Duration
+,
+Repeatable
+Tier: 1
+Create a wall of
+Fire
+in front of you, which
+Ignites
+everything within its area. Any
+Projectiles
+fired through the wall by you and
+Allies
+deal added
+Fire
+damage.
+Consumes
+a
+Lightning
+Infusion
+if possible to also add
+Lightning
+damage to the
+Projectiles
+.
+Ignite I
+Support
+,
+Fire
+Tier: 1
+Supports any Skill that
+Hits
+, making it more likely to
+Ignite
+and causing inflicted
+Ignites
+to deal their damage more quickly.
+Ignite II
+Support
+,
+Fire
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, making it more likely to
+Ignite
+and causing inflicted
+Ignites
+to deal their damage more quickly.
+Ignite III
+Support
+,
+Fire
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, making it more likely to
+Ignite
+and causing inflicted
+Ignites
+to deal their damage more quickly.
+Eternal Flame I
+Support
+,
+Fire
+Tier: 1
+Supports any Skill that
+Hits
+, causing its
+Ignites
+to last longer.
+Phantasmal Arrow
+Attack
+,
+Projectile
+,
+AoE
+,
+Fire
+,
+Duration
+,
+Repeatable
+Fires an arrow that embeds where it lands for a short duration. At the end of the duration, the arrow explodes in spectral flame, turning it to ashes and damaging enemies, with a high chance to
+Ignite
+.
+Igniting
+any enemy with the Explosion also applies
+Ignite
+to enemies within range.
+Fireball
+Spell
+,
+Projectile
+,
+AoE
+,
+Fire
+,
+Repeatable
+Tier: 3
+Launch a large ball of
+Fire
+which explodes on impact. The explosion
+Consumes
+a
+Fire
+Infusion
+if possible to launch a ring of smaller firebolts.
+Perfect Strike
+Attack
+,
+Melee
+,
+Strike
+,
+AoE
+,
+Fire
+,
+Channelling
+Tier: 5
+Channel
+to charge up your weapon with
+Fire
+. Releasing with
+Perfect Timing
+will create a damaging wave of intense
+Fire
+.
+Molten Blast
+Attack
+,
+Projectile
+,
+AoE
+,
+Fire
+Tier: 5
+Gouge molten rock from the ground and fling it at the target. The
+Projectile
+explodes on collision, damaging enemies and scattering shrapnel in a cone behind it.
+[DNT] Hammer of Ngamahu
+Attack
+,
+Melee
+,
+Slam
+,
+AoE
+,
+Duration
+,
+Conditional
+[DNT] Build
+Glory
+by Break Armour and Igniting enemies. When you have maximum
+Glory
+you may entreat the Ancestors to crush your enemies, manifesting a massive hammer that falls from the sky onto your target,
+Slamming
+into the ground after a short delay and dealing immense damage based on your weapon.
+Living Bomb
+Spell
+,
+AoE
+,
+Fire
+,
+Duration
+,
+Remnant
+Tier: 3
+Plant a seed of
+Fire
+inside an enemy. Dealing enough damage to the enemy, or killing it outright, causes the seed to explode, dealing damage in an area and leaving behind a
+Fire Infusion
+Remnant
+.
+Incendiary Shot
+Attack
+,
+Ammunition
+,
+Projectile
+,
+AoE
+,
+Fire
+,
+Merging
+Tier: 3
+Load your Crossbow
+with flaming bolts that fragment in flight, damaging and
+Igniting
+enemies on hit and in a small cone behind their final target. These fragments can
+Merge
+.
+Explosive Concoction
+Attack
+,
+Projectile
+,
+AoE
+,
+Fire
+Consume charges from your Mana
+Flask
+to throw a flask that explodes, dealing
+Fire
+Attack
+damage in an area. Additional smaller flasks are thrown at nearby
+Ignited
+Enemies. This damage is not based on your unarmed damage, so this is not considered an
+Unarmed Attack
+.
+Ruzhan's Gambit
+Command
+,
+Projectile
+,
+AoE
+,
+Fire
+,
+Duration
+,
+Hazard
+Flame Breath
+Attack
+,
+Shapeshift
+,
+Wyvern
+,
+AoE
+,
+Sustained
+,
+Fire
+,
+Duration
+,
+Channelling
+,
+Detonator
+Tier: 13
+Shapeshift
+into a
+Wyvern
+and take to the skies, immolating enemies with a jet of fire.
+Channelling
+ends after a short amount of time but can be prolonged by spending
+Rage
+. Consumes a
+Power Charge
+if possible to
+Empower
+the Skill,
+Gaining
+extra
+Lightning
+damage and spending
+Rage
+more slowly.
+Pinnacle of Power
+Spell
+,
+Buff
+,
+Lightning
+,
+Cold
+,
+Fire
+,
+Duration
+,
+Conditional
+Consume all
+Power Charges
+to master the elements, gaining
+Elemental Damage
+and the ability to apply
+Elemental Ailments
+with other damage types. Can only be used while you have maximum
+Power Charges
+.
+Xoph's Pyre
+Support
+,
+Lineage
+,
+Fire
+,
+Chaos
+Supports Skills that
+Hit
+, granting extra
+Chaos
+damage and causing
+Chaos
+damage to
+Contribute
+to
+Ignite
+.
+Ruzhan's Gambit
+Ascendancy:
+Disciple of Varashta
+Character:
+Sorceress
+Grants Skill:
+Ruzhan's Gambit
+Explosive Concoction
+Ascendancy:
+Pathfinder
+Character:
+Ranger
+Grants Skill:
+Explosive Concoction
+Firestarter
+Liquid Emotions
+:
+Greed
+,
+Isolation
+,
+Guilt
+80
+% increased
+Flammability
+Magnitude
+Enemies
+Ignited
+by you have
+-5
+% to Fire
+Resistance
+Affliction Enforcer
+40
+% increased
+Flammability
+Magnitude
+20
+% increased chance to
+Shock
+20
+% increased
+Freeze
+Buildup
+Witch:
+Gain
+5
+% of Damage as Extra
+Physical
+Damage
+Witch:
+20
+% increased
+Physical
+Damage
+Incendiary
+Liquid Emotions
+:
+Isolation
+,
+Disgust
+,
+Guilt
+60
+% increased
+Flammability
+Magnitude
+30
+% increased Damage with
+Hits
+against
+Burning
+Enemies
+Fulmination
+Liquid Emotions
+:
+Suffering
+,
+Suffering
+,
+Greed
+80
+% increased
+Flammability
+Magnitude
+40
+% increased Damage with
+Hits
+against
+Ignited
+Enemies
+Blazing Arms
+Liquid Emotions
+:
+Suffering
+,
+Envy
+,
+Despair
+16
+% increased
+Fire
+Damage
+30
+% increased
+Flammability
+Magnitude
+16
+% increased
+Attack
+Damage
+Searing Heat
+Liquid Emotions
+:
+Despair
+,
+Suffering
+,
+Disgust
+100
+% increased
+Flammability
+Magnitude
+Ignites
+you inflict deal Damage
+10
+% faster
+Emboldened Avatar
+Liquid Emotions
+:
+Suffering
+,
+Disgust
+,
+Greed
+50
+% increased
+Flammability
+Magnitude
+25
+% increased chance to
+Shock
+25
+% increased
+Freeze
+Buildup
+25
+% increased
+Electrocute Buildup
+Blackflame Covenant
+Fire
+Spells
+Convert
+100% of Fire Damage to
+Chaos Damage
+Chaos Damage
+from
+Fire
+Spells
+Contributes
+to
+Flammability
+and
+Ignite
+Magnitudes
+Ignite
+inflicted with
+Fire
+Spells
+deals
+Chaos Damage
+instead of Fire Damage
+Cooldown Recovery Rate
+Ascendancy:
+Infernalist
+Character:
+Witch
+6
+% increased
+Cooldown Recovery Rate
+Infernal Covenant
+Ascendancy:
+Infernalist
+Character:
+Witch
+Grants Skill:
+Covenant of Beidat
+Grants Skill:
+Covenant of Ghorr
+Grants Skill:
+Covenant of K'Tash
+Fiery Leadership
+40
+% increased
+Flammability
+Magnitude
+Minions
+have
++15
+% to all Elemental
+Resistances
+Fire Damage
+Fire damage is one of the five
+Damage Types
+. It is reduced by
+Fire Resistance
+. Fire
+Hits
+inflict
+Flammability
+based on how much Fire damage is dealt, which provides a chance to
+Ignite
+.
+Ignite
+Ignite is an
+Ailment
+that deals
+Fire
+damage over time, and lasts for 5 seconds by default.
+The chance for a
+Hit
+to Ignite a target is determined by the total
+Magnitude
+of
+Flammability
+on the target, including the amount added by that
+Hit
+.
+Fire
+damage from
+Hits
+Contributes
+to the
+Magnitude
+of Ignite, so
+Hits
+dealing more
+Fire
+damage inflict stronger Ignites.
+The base
+Magnitude
+of Ignite is
+Fire
+damage per second equal to 20% of the
+Fire
+damage dealt by the
+Hit
+that inflicted it. This is calculated using the final damage dealt by the
+Hit
+, but not any modifiers on the target that affect how much damage they will take from the
+Hit
+. This
+Magnitude
+is not further affected by any modifiers to the damage you deal.
+Modifiers and
+Debuffs
+that affect the enemy's ability to mitigate damage (such as
+Shock
+) can affect the damage the enemy takes from Ignite, but any such modifiers that specifically apply to
+Hit
+damage (such as
+Penetration
+) do not affect Ignite damage.
+Ignited Ground
+Ignited Ground repeatedly inflicts
+Flammability
+on enemies as long as they are standing on it,
+Igniting
+them when it reaches 50%. By default, Ignited Ground lasts for 4 seconds and has a radius of 2 metres unless otherwise specified.
+Covered in Oil
+Enemies covered in Oil have their movement speed
+Slowed
+, are inflicted with
+Exposure
+and have 200% more
+Magnitude
+of
+Flammability
+inflicted on them.
+Ignited Ground
+or
+Detonator
+Skills will
+Ignite
+Oil-covered enemies. This removes the Oil, but the
+Exposure
+will remain for the duration of that
+Ignite
+.
+Chaos Incarnate
+100% of
+Attack
+Damage
+Converted
+to
+Chaos
+Chaos
+Damage from
+Attacks
+Contributes to
+Flammability
+and
+Ignite
+Magnitudes
+Ignite
+Inflicted with
+Attacks
+deals
+Chaos
+Damage instead of
+Fire
+Damage
+Blackflame Covenant
+Fire
+Spells
+Convert
+100% of Fire Damage to
+Chaos Damage
+Chaos Damage
+from
+Fire
+Spells
+Contributes
+to
+Flammability
+and
+Ignite
+Magnitudes
+Ignite
+inflicted with
+Fire
+Spells
+deals
+Chaos Damage
+instead of Fire Damage
+Flame Archon
+Flame Archon is a type of
+Archon
+Buff
+. It grants:
+• 25% more
+Fire
+Damage with
+Spells
+•
+Convert
+100% of
+Elemental
+Damage with
+Spells
+to
+Fire
+Damage
+• Cannot deal
+Non-Fire
+Damage with
+Spells
+•
+Spells
+have 100% more
+Flammability
+Magnitude
+Using a non-instant
+Attack
+causes Flame Archon to be removed immediately.
+Elemental Archon
+Elemental Archon is a type of
+Archon
+Buff
+. It grants:
+• 25% more
+Elemental Damage
+with
+Spells
+• Cannot deal
+Non-Elemental
+Damage with
+Spells
+•
+Hits
+with
+Spells
+cause 100% more
+Freeze
+Buildup
+•
+Spells
+have 100% more
+Flammability
+Magnitude
+•
+Hits
+with
+Spells
+have 100% more
+Shock
+chance
+Using a non-instant
+Attack
+causes Elemental Archon to be removed immediately.
+Unravelling
+While affected by Unravelling, your
+Chaos
+Damage randomly either also contributes to
+Freeze
+buildup,
+Flammability
+and
+Ignite
+Magnitudes
+, or
+Shock
+chance - changing which it contributes to every two seconds.
+Ailment Application
+Modifiers to
+Ailment
+Application apply to:
+Bleeding
+,
+Poison
+and
+Shock
+chance
+Flammability
+Magnitude
+, and
+Freeze
+and
+Electrocution
+Buildup.
+Covered In Ash
+Covered In Ash is a debuff which causes 100% increased
+Flammability
+magnitude inflicted on the target. Unless otherwise stated, this debuff lasts for 4 seconds.
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

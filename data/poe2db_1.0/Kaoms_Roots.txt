@@ -1,0 +1,129 @@
+Kaoms_Roots - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Unique "> Kaom's Roots
+Kaom's Roots
+Monument Greaves
+Boots
+Quality : +20%
+Armour : 206
+Requires: Level 54 , 72 Str
+Grants Skill: Level 13 Mountain's Wake
++(200 — 350) to maximum Life
+Cannot be Knocked Back
+Cannot be Light Stunned
+Your speed is unaffected by Slows
+Gain 1 Crushing Pressure every 0.25 seconds while stationary, up to a maximum of 15
+Consume 1 Crushing Pressure to Trigger Mountain's Wake every 0.2 seconds while moving
+"The sky breaks. The wind bends. Water bows before us.
+We are of earth and fire. When we move, all else stands still."
+- Kaom, the Conqueror
+Vaal Orb Corrupted Enchantment /10
+1 1 1 Armour (15 — 25) % increased Armour
+Item Level Local Weight 1 (15 — 25) % increased Armour Armour 1
+Close
+1 1 1 (10 — 20) % reduced Attribute Requirements
+Item Level Local Weight 1 (10 — 20) % reduced Attribute Requirements 1
+Close
+1 1 1 Elemental Fire Resistance +(20 — 25) % to Fire Resistance
+Item Level Global Weight 1 +(20 — 25) % to Fire Resistance Elemental Fire Resistance 1
+Close
+1 1 1 Elemental Cold Resistance +(20 — 25) % to Cold Resistance
+Item Level Global Weight 1 +(20 — 25) % to Cold Resistance Elemental Cold Resistance 1
+Close
+1 1 1 Elemental Lightning Resistance +(20 — 25) % to Lightning Resistance
+Item Level Global Weight 1 +(20 — 25) % to Lightning Resistance Elemental Lightning Resistance 1
+Close
+1 1 1 Elemental Lightning Resistance +(1 — 3) % to Maximum Lightning Resistance
+Item Level Global Weight 1 +(1 — 3) % to Maximum Lightning Resistance Elemental Lightning Resistance 1
+Close
+1 1 1 Speed (3 — 5) % increased Movement Speed
+Item Level Global Weight 1 (3 — 5) % increased Movement Speed Speed 1
+Close
+1 1 1 (20 — 30) % increased Stun Threshold
+Item Level Global Weight 1 (20 — 30) % increased Stun Threshold 1
+Close
+1 1 1 Elemental Cold Ailment (20 — 30) % increased Freeze Threshold
+Item Level Global Weight 1 (20 — 30) % increased Freeze Threshold Elemental Cold Ailment 1
+Close
+1 1 1 (20 — 30) % reduced Slowing Potency of Debuffs on You
+Item Level Global Weight 1 (20 — 30) % reduced Slowing Potency of Debuffs on You 1
+Close
+10 1 Total
+Version history /1
+Version
+Changes
+1.0.0
+- New Unique item: Kaom's Roots .
+The Market
+The Market
+Acronym
+Stun , Trigger , Crush , Consume , Gain , Life , Mountain
+Icon
+Art/2DItems/Armours/Boots/Uniques/KaomsRoots
+Release Version
+Conquerors of Wraeclast
+BaseType
+Monument Greaves
+Gain 1 Crushing Pressure every 0.25 seconds while stationary, up to a maximum of 15
+Consume 1 Crushing Pressure to Trigger Mountain's Wake every 0.2 seconds while moving
+Family UniqueMountainsWake Domains Item (1) GenerationType Unique (3) Stats unique kaoms roots trigger mountains wake every X ms while moving 200 — 200 Global
+unique kaoms roots gain unyielding stance every X ms while not moving 250 — 250 Global
++(200 — 350) to maximum Life
+Family IncreasedLife Domains Item (1) GenerationType Unique (3) Stats base maximum life 200 — 350 Global
+Craft Tags resource Life
+Cannot be Knocked Back
+Family CannotBeKnockedBack Domains Item (1) GenerationType Unique (3) Stats cannot be knocked back 1 — 1 Global — Unscalable Value
+Cannot be Light Stunned
+Family CannotBeStunned Domains Item (1) GenerationType Unique (3) Stats cannot be light stunned 1 — 1 Global
+Your speed is unaffected by Slows
+Family SlowPotency Domains Item (1) GenerationType Unique (3) Stats slows have no potency on you 1 — 1 Global
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

@@ -1,0 +1,1554 @@
+Vitality I - PoE2DB, Path of Exile Wiki us
+window.nitroAds=window.nitroAds||{createAd:function(){return new Promise(e=>{window.nitroAds.queue.push(["createAd",arguments,e])})},addUserToken:function(){window.nitroAds.queue.push(["addUserToken",arguments])},queue:[]};
+Update cookie preferences
+if (window["nitroAds"] && window["nitroAds"].loaded) {
+document.getElementById("consent-box").style.display = window["__tcfapi"]
+? ""
+: "none";
+} else {
+document.addEventListener(
+"nitroAds.loaded",
+() =>
+(document.getElementById("consent-box").style.display = window["__tcfapi"]
+? ""
+: "none")
+);
+}
+window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag('js', new Date());
+gtag('config', 'G-6598Z863E2');
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+sidebar160("leftside_banner", "left");
+sidebar160("rightside_banner", "right");
+topbanner970("topbanner970");
+Vitality I SupportGemVitality
+Supported Gem /128
+SupportGemVitality
+">
+Vitality I
+Support
+Buff
+,
+Persistent
+Tier:
+1
+Category
+:
+Vitality
+Additional Reservation:
+20 Spirit
+Support Requirements
+:
++5 Str
+Supports
+Persistent
+Buff
+Skills, causing you to gain Life Regeneration while the Skill is active.
+Regenerate
+1
+% of maximum Life per second while a Supported Skill is active
+Place into a Skill's Support Gem socket in the Skills Panel to apply its effects to that Skill. You cannot have multiple Support Gems of the same Category socketed within one Skill.
+Show hidden stats
+Skill Gems /3
+Tier
+Gems
+4
+Scavenged Plating
+,
+Plague Bearer
+,
+Mana Remnants
+,
+Attrition
+,
+Herald of Blood
+,
+Iron Ward
+,
+Briarpatch
+,
+Savage Fury
+,
+Scrap Collector
+,
+Jagged Edge
+8
+Overwhelming Presence
+,
+Time of Need
+,
+Herald of Plague
+,
+Combat Frenzy
+,
+Siphon Elements
+,
+Blink
+,
+Cast on Minion Death
+,
+Barrier Invocation
+,
+Elemental Invocation
+,
+Barkskin
+,
+Grim Bargain
+14
+Berserk
+,
+Cast on Elemental Ailment
+,
+Archmage
+,
+Sacrifice
+,
+Trinity
+,
+Cast on Critical
+,
+Cast on Dodge
+,
+Reaper's Invocation
+,
+Eternal Rage
+,
+Feral Invocation
+,
+Cloak of Darkness
+Family
+Vitality II
+From /1
+Uncut Support Gem (Level 1)
+Level Effect /1
+Acronym
+Regeneration
+,
+Buff
+,
+Persistent
+,
+Life
+Id
+VitalitySupport
+BaseType
+Vitality I
+Class
+Support Gems
+ItemType
+Metadata/Items/Gems/SupportGemVitality
+Supported Gem /128
+Herald of Ash
+While active, enemies you sufficiently
+Overkill
+with non-
+Herald
+Attacks
+will cause an explosion that
+Ignites
+nearby enemies based on the
+Overkill
+damage dealt.
+Magma Barrier
+While active, increases your
+Block Chance
+passively and imbues your
+Shield
+with lava over time. When fully imbued, your next
+Block
+with your
+Shield
+raised will expend the lava to
+Trigger
+the Magma Spray skill and grant you an
+Endurance Charge
+.
+Magma Barrier
+Magma Spray
+Scavenged Plating
+While active, uses fragments of armour scavenged from enemies to bolster your own.
+Fully Breaking
+an enemy's
+Armour
+grants you stacks of Scavenged Plating for a duration based on the enemy's
+Rarity
+, and you gain
+Armour
+and
+Thorns
+per stack. Normal enemies grant 1 stack, Magic enemies grant 2 stacks, Rare enemies grant 5 stacks and Unique enemies grant 10 stacks.
+Time of Need
+While active, periodically invokes divine blessings to heal you and remove
+Curses
+and
+Elemental Ailments
+from you.
+Overwhelming Presence
+While active, emits an
+Aura
+that makes enemies in your
+Presence
+easier to
+Stun
+and inflict
+Elemental Ailments
+upon.
+Berserk
+While active, strengthens your
+Rage
+, but causes you to lose Life while not losing
+Rage
+.
+Iron Ward
+While active, stores a percentage of the
+Physical
+damage that is prevented by your
+Armour
+or other sources of damage reduction. Using this Skill releases the stored damage as a nova of spikes.
+Iron Ward
+Iron Ward
+Eternal Rage
+While active, you constantly regenerate
+Rage
+.
+Herald of Thunder
+While active, killing
+Shocked
+enemies with a non-
+Herald
+Attack
+Hit
+will cause subsequent
+Attack
+Hits
+to release lightning bolts which deal
+Attack
+damage to all surrounding enemies.
+Plague Bearer
+While active, stores a portion of the Damage your
+Poisons
+are applying to targets. Using this Skill unleashes the stored
+Poison
+to damage and apply
+Necrotic Poison
+to enemies around you.
+Plague Bearer
+Plague Bearer
+Serpent Bearer
+While active, store Venom while you Sprint. When your sprint ends, this skill is
+Triggered
+to unleash the stored Venom to damage and apply
+Necrotic Poison
+to enemies around you.
+Serpent Bearer
+Serpent Bearer
+Rhoa Mount
+Harnesses a
+Companion
+Rhoa you can mount while you're wielding a
+Bow
+or
+Spear
+. While mounted you can use
+Bow
+, thrown
+Spear
+, and
+Mark
+Skills, and are much less slowed while using Skills, but being
+Hit
+will cause
+Heavy Stun
+buildup. While you aren't mounted, the Rhoa will attack your enemies alongside you with its beak, but can be damaged.
+Wind Dancer
+While active, periodically grants stages of a buff that gives you more
+Evasion
+per stage. Being
+Hit
+by an Enemy while you have this buff consumes all stages to
+Trigger
+Gale Force, damaging and
+Knocking Back
+enemies around you.
+Wind Dancer
+Gale Force
+Alchemist's Boon
+While active, grants you
+Flask
+charges passively and causes Life and Mana recovery from your
+Flasks
+to also apply to
+Allies
+in your
+Presence
+.
+Herald of Plague
+While active, killing a
+Poisoned
+enemy spreads its
+Poison
+to other nearby enemies, and has a chance to also
+Hinder
+them.
+Projected Mirage
+While active, dodge rolling will
+Trigger
+a Mirage that uses Socketed
+Projectile
+Attacks
+for a short duration, then vanishes.
+Combat Frenzy
+While active, grants you a
+Frenzy Charge
+when you
+Freeze
+,
+Electrocute
+or
+Pin
+an enemy. This can only occur once every few seconds.
+Trail of Caltrops
+While active, scatters caltrops in your wake when you dodge or use a
+Travel
+Skill.
+Trail of Caltrops
+Caltrops
+Discipline
+Emit an
+Aura
+that grants you and
+Allies
+in your
+Presence
+additional
+Total
+Energy Shield
+.
+Arctic Armour
+While active, conjures an icy barrier that gains stages over time. While the barrier has stages,
+Melee
+Attacks
+that hit you will remove a stage to cause a burst of ice that deals
+Cold
+Spell
+damage to the attacker.
+Purity of Fire
+Emit an
+Aura
+that boosts the
+Fire Resistance
+of you and
+Allies
+in your
+Presence
+.
+Purity of Ice
+Emit an
+Aura
+that boosts the
+Cold Resistance
+of you and
+Allies
+in your
+Presence
+.
+Purity of Lightning
+Emit an
+Aura
+that boosts the
+Lightning Resistance
+of you and
+Allies
+in your
+Presence
+.
+Impurity
+Emit an
+Aura
+that boosts the
+Chaos Resistance
+of you and
+Allies
+in your
+Presence
+.
+Transience
+Emit an
+Aura
+that boosts the
+Skill Speed
+and
+Cooldown Recovery Rate
+of you and
+Allies
+in your
+Presence
+.
+Blasphemy
+Turn socketed
+Curse
+skills into vile
+Auras
+, applying their effects to all nearby enemies.
+Cast on Elemental Ailment
+While active, gains
+Energy
+when you
+Freeze
+,
+Shock
+, or
+Ignite
+enemies, and triggers socketed spells on reaching maximum
+Energy
+.
+Cast on Critical
+While active, gains
+Energy
+when you
+Critically Hit
+enemies and triggers socketed
+Spells
+on reaching maximum
+Energy
+.
+Mana Remnants
+Conjure surging arcane energy to restore your Mana. While active, enemies you kill affected by
+Elemental Ailments
+have a chance to spawn a Mana
+Remnant
+, and
+Critically Hitting
+a target with
+Elemental Ailments
+spawns a Mana
+Remnant
+every few seconds. Picking up a Mana
+Remnant
+grants you Mana which can
+Overflow
+maximum Mana.
+Raging Spirits
+While active,
+Fire
+Spells
+you use yourself will also summon Raging Spirits, which are short-lived flaming skulls that rush at nearby enemies and rapidly
+Attack
+them, ignoring commands. Enemies will not directly engage these
+Minions
+, and can pass through them.
+Grim Feast
+While active, your
+Reviving
+Minions
+store a percentage of their maximum Life in a collectible Grim
+Remnant
+on death. Using Grim Resurrection Consumes the Life you've collected to
+Revive
+up to that much total Life of dead
+Minions
+.
+Grim Feast
+Grim Resurrection
+Cast on Minion Death
+While active, gains
+Energy
+when one of your
+Persistent
+Minions
+is
+Killed
+, and triggers socketed
+Spells
+upon reaching maximum
+Energy
+. Very underlevelled
+Minions
+will incur an
+Energy
+generation penalty. Cannot socket
+Spells
+which create
+Minions
+.
+Blink
+While active, replaces your dodge roll with a short-cooldown
+Spell
+that allows you to tunnel through space, instantly reappearing a medium distance away.
+Blink
+Blink
+Malice
+While active, emits an
+Aura
+that continuously inflicts
+Critical Weakness
+on enemies in your
+Presence
+.
+Elemental Conflux
+Tap into a current of raw and unpredictable
+Elemental
+power, causing you to deal greatly more damage of a randomly chosen
+Element
+. The
+Element
+affected changes frequently, though the same
+Element
+can be affected multiple times in succession.
+Sacrifice
+While active, your
+Undead
+Reviving
+Minions
+can be used in place of
+Corpses
+by your skills, but your
+Minions
+Revive
+more slowly.
+Archmage
+While active, causes your Non-
+Channelling
+Spells
+to cost additional mana and deal extra
+Lightning
+damage, both based on your maximum Mana.
+Withering Presence
+While active, emits an
+Aura
+that periodically
+Withers
+enemies in your
+Presence
+.
+Ravenous Swarm
+While active and enemies are present, swarms of insects emerge from your body to pursue nearby enemies. The swarms are untargetable
+Minions
+that
+Attack
+enemies
+poisoning
+them and
+Breaking
+their
+Armour
+.
+Convalescence
+While active, grants a skill that you can use to instantly begin
+Recharging
+Energy Shield
+and gain a
+Buff
+for a duration that prevents that
+Recharge
+being interrupted. The
+Buff
+is removed at maximum
+Energy Shield
+and the skill cannot be used while
+Energy Shield
+is full.
+Convalescence
+Convalescence
+Heart of Ice
+Chills
+all enemies in your
+Presence
+.
+Fulmination
+While active, the first time any Skill
+Hits
+a
+Shocked
+enemy in your
+Presence
+, that Skill also
+Hits
+other
+Shocked
+enemies in your
+Presence
+, up to a maximum.
+Spellslinger
+While active, gains
+Energy
+when you cast
+Spells
+. Using the Invocation once sufficient
+Energy
+is gathered will consume the
+Energy
+to trigger socketed
+Spells
+, and can trigger them multiple times if it has enough
+Energy
+.
+Siphon Elements
+While active, has a chance to create an
+Infusion
+Remnant
+when you
+Freeze
+,
+Shock
+or
+Ignite
+a target.
+Mirror of Refraction
+Mirrors of Refraction appear in your
+Presence
+periodically.
+Hitting
+a mirror with a
+Spell
+Projectile
+causes it to shatter, copying the projectiles in a nova around the destroyed mirror. Copied
+Projectiles
+may be copied again when colliding with other mirrors.
+Spirits of Solerai
+While active,
+Fire
+Spells
+you use yourself will also manifest a Spirit of Solerai for a short time. These invulnerable Spirits seek out enemies and cast your Spiritfire Spell.
+Spirits of Solerai
+Spiritfire
+Warmth
+Emit an
+Aura
+that grants Damage
+Recouped
+as Life and Mana to you and
+Allies
+in your
+Presence
+.
+Herald of Ice
+While active,
+Shattering
+an enemy with a non-
+Herald
+Attack
+Hit
+will cause an icy explosion that deals
+Attack
+damage to surrounding enemies.
+Blood Reservoir
+While active, stores blood equal to a percentage of the life you recover from
+Leech
+. Using this Skill violently expels the stored blood, damaging enemies around you for a short duration.
+Blood Reservoir
+Blood Reservoir
+Barrier Invocation
+While active, gains
+Energy
+when your
+Energy Shield
+is damaged by Enemy
+Hits
+. Using the Invocation once sufficient
+Energy
+is gathered will consume the
+Energy
+to trigger socketed
+Spells
+, and can trigger them multiple times if it has enough
+Energy
+.
+Cast on Dodge
+While active, gains
+Energy
+when you dodge roll and triggers socketed spells on reaching maximum
+Energy
+.
+Lingering Illusion
+While active, creates a short-lived illusory copy of yourself whenever you dodge roll. The copy can be damaged by enemies, and copies that are destroyed by an enemy will drop a
+Remnant
+that grants you a
+Power Charge
+on pickup.
+Lingering Illusion
+Illusion
+Ghost Dance
+While active, causes you to periodically gain Ghost Shrouds. If you are
+Hit
+while you have a Ghost Shroud, it is immediately consumed to recover
+Energy Shield
+based on your
+Evasion
+.
+Sanguine Revelry
+Conjure hateful energy to fuel your Rage and Life. While active,
+Bleeding
+enemies you kill have a chance to spawn a Hateful
+Remnant
+, and
+Hitting
+a
+Bleeding
+target spawns a Hateful
+Remnant
+every few seconds. Picking up a Hateful
+Remnant
+grants you Rage and recovers Life based on your current Rage.
+Arcane Parry
+While active, imbues your
+Parry
+with Arcane Force over time. When fully imbued, your next successful
+Parry
+will
+Trigger
+Arcane Wave, applying the
+Parried Debuff
+to all enemies
+Hit
+and enhancing your weapons with Mana
+Leech
+for a short duration.
+Arcane Parry
+Arcane Wave
+Black Powder Blitz
+Replaces your dodge roll with an explosive-assisted leap, firing off a round from your prosthetic cannon leg that
+Blinds
+and
+Ignites
+enemies in the area you escape from. The explosion will cause any
+Grenades
+in its area of effect to also explode.
+Black Powder Blitz
+Black Powder Blitz
+Life Remnants
+Drink the blood of your enemies to restore your Life. While active, enemies you kill have a chance to spawn a Life
+Remnant
+, and
+Hitting
+a target spawns a Life
+Remnant
+every few seconds. Picking up a Life
+Remnant
+grants you Life which can
+Overflow
+maximum Life.
+War Banner
+While active,
+Attacking
+enemies builds
+Glory
+. When you have maximum
+Glory
+, you can place an inspiring
+Banner
+for a duration with an
+Aura
+that grants you and nearby
+Allies
+Attack
+damage,
+Attack
+speed and
+Accuracy
+.
+War Banner
+War Banner
+Defiance Banner
+While active,
+Attacking
+enemies builds
+Glory
+. When you have maximum
+Glory
+, you can place an inspiring
+Banner
+for a duration with an
+Aura
+that grants you and nearby
+Allies
+Armour
+,
+Evasion
+and movement speed.
+Defiance Banner
+Defiance Banner
+Dread Banner
+While active,
+Attacking
+enemies builds
+Glory
+. When you have maximum
+Glory
+, you can place an inspiring
+Banner
+for a duration with an
+Aura
+that grants you and nearby
+Allies
+Elemental Ailment Threshold
+,
+Maximum Elemental Resistances
+and
+Flask
+charges.
+Dread Banner
+Dread Banner
+Align Fate
+While active, visages of yourself from alternate timelines will occasionally appear and cast one of your
+Spells
+from your first valid
+Weapon Set
+. Until the next visage appears, your next cast of the same
+Spell
+aligns your fate,
+Empowering
+that
+Spell
+. Visages can only cast damaging, non-
+Channelling
+, non-
+Buff
+Spells
+you could cast that have no cooldown.
+Idle Hands
+While active, your hands take on a mind of their own, periodically creating Puppets of yourself to cast one of your
+Spells
+from your first valid
+Weapon Set
+. For each different
+Spell
+your Puppets cast, you gain  increased
+Skill Speed
+. Puppets can only cast damaging, non-
+Channelling
+, non-
+Buff
+Spells
+you could cast that have no cooldown.
+Temporal Rift
+While active, passively leaves afterimages of your recent past. Cast the
+Spell
+to return to the oldest afterimage, teleporting to that location and resetting your Life, Mana and
+Energy Shield
+to the values they had at the time. Removes any upcoming damage delayed by Phased Form on use.
+Dancing Mirages
+While active, passively leaves sand mirages of your recent past. Cast the
+Spell
+to return to the oldest mirage, teleporting to that location and granting
+Tailwind
+.
+Sorcery Ward
+Passively manifests a protective barrier which takes
+Elemental Damage
+from
+Hits
+for you until depleted. The barrier instantly recharges to its full value a short time after it stops taking damage or is fully depleted.
+Elemental Invocation
+While active, gains
+Energy
+when you
+Freeze
+,
+Shock
+or
+Ignite
+an enemy. Using the Invocation once sufficient
+Energy
+is gathered will consume the
+Energy
+to trigger socketed
+Spells
+, and can trigger them multiple times if it has enough
+Energy
+.
+Attrition
+While active, causes you to deal more
+Hit
+damage to
+Rare
+and
+Unique
+enemies the longer you've been fighting them, and gain
+Culling Strike
+against them once you've been fighting them for long enough.
+Into the Breach
+Create a Breach around you, allowing you to see nearby
+Flames of Chayula
+. You are considered to be in a Breach while this skill is active.
+Charge Regulation
+While active, you gain powerful
+Buffs
+based on your active
+Charges
+. However, maintaining the
+Buff
+Consumes
+Charges
+every few seconds.
+Shard Scavenger
+While active,
+Consuming
+Freeze
+,
+Shock
+,
+Ignite
+, or
+Fully Broken Armour
+on an enemy
+Reloads
+your
+Crossbow
+, restores one cooldown use for your
+Grenades
+and grants a
+Buff
+causing
+Crossbow
+Attacks
+to not consume bolts for a duration. This can only occur once every few seconds.
+Reaper's Invocation
+While active, gains
+Energy
+when you kill an enemy with a
+Melee
+Attack
+. Using the Invocation once sufficient
+Energy
+is gathered will consume the
+Energy
+to trigger socketed
+Spells
+, and can trigger them multiple times if it has enough
+Energy
+.
+Pyromantic Pact
+Causes your Non-
+Channelling
+Spells
+to cost additional mana based on your maximum Mana and deal extra
+Fire
+damage based on your current Mana, both doubled while you have
+High Mana
+.
+Herald of Blood
+While active,
+Bleeding
+deals increased damage and killing an enemy with
+Blood Loss
+will cause a bloody explosion that deals
+Physical
+Attack
+damage to surrounding enemies. This damage is not based on your
+Weapon
+, but is partially based on their accumulated
+Blood Loss
+.
+Herald of Chayula
+Makes your non-
+Herald
+Attack
+Hits
+inflict
+Decay
+, and when your
+Attacks
+land
+Killing Blows
+on targets, will
+Consume
+Decay
+on those targets to cause explosions of
+Chaos
+damage which are not based on your weapon. These explosions can also be caused before a target is killed by using Dreamer's Wrath.
+Herald of Chayula
+Dreamer's Wrath
+Cast on Block
+While active, gains
+Energy
+when you
+Block
+and triggers socketed
+Spells
+on reaching maximum
+Energy
+.
+Blood Boil
+Enemies in your
+Presence
+accumulate blood boils periodically. When they die, the boils pop applying
+Corrupted Blood
+to enemies near them.
+Hollow Focus
+While active, ethereal bells periodically appear near you. Your
+Hits
+immediately destroy the bells, creating a shockwave that damages nearby enemies and causes a
+Heavy Stun
+on enemies that are
+Primed for Stun
+. The bells are themselves always
+Primed for Stun
+, they can be
+Culled
+, and
+Hits
+against them are always
+Critical Hits
+.
+Mirage Deadeye
+While active, firing a
+Projectile
+Attack
+will
+Trigger
+a Mirage that uses Socketed
+Projectile
+Attacks
+for a short duration, then vanishes.
+Called Shots
+Applies a socketed
+Mark
+Skill to a nearby unmarked Enemy every few seconds.
+Consuming
+socketed
+Marks
+will cause them to be reapplied to an unmarked Enemy. This reapplication can happen at most once every few seconds.
+Herald of Ash
+While active, enemies you sufficiently
+Overkill
+with non-
+Herald
+Attacks
+will cause an explosion that
+Ignites
+nearby enemies based on the
+Overkill
+damage dealt.
+Herald of Ice
+While active,
+Shattering
+an enemy with a non-
+Herald
+Attack
+Hit
+will cause an icy explosion that deals
+Attack
+damage to surrounding enemies.
+Herald of Thunder
+While active, killing
+Shocked
+enemies with a non-
+Herald
+Attack
+Hit
+will cause subsequent
+Attack
+Hits
+to release lightning bolts which deal
+Attack
+damage to all surrounding enemies.
+Withering Presence
+While active, emits an
+Aura
+that periodically
+Withers
+enemies in your
+Presence
+.
+Cast on Charm Use
+While active, gains
+Energy
+when one of your
+Charms
+is used and triggers socketed
+Spells
+on reaching maximum
+Energy
+.
+Trinity
+Become attuned to all
+Elements
+building up Fire, Cold and Lightning
+Affinity
+based off the highest
+Elemental Damage
+type dealt by your
+Hits
+. Your
+Elemental Damage
+is enhanced the more
+Affinity
+of any type you have.
+Thundergod's Wrath
+While active, gains
+Energy
+when you
+Hit
+enemies with
+Melee
+Attacks
+and triggers socketed
+Lightning
+spells on reaching maximum
+Energy
+.
+Fire Spell on Hit
+While active, gains
+Energy
+when you
+Hit
+enemies with
+Melee
+Attacks
+and triggers socketed
+Fire
+spells on reaching maximum
+Energy
+.
+Void Illusion
+While active, creates a short-lived
+Shade
+whenever you dodge roll.
+Shades
+created this way have 1 Life, and
+Trigger
+an explosion if destroyed by an enemy
+Hit
+.
+Void Illusion
+Shadow Illusion
+While active, creates a short-lived
+Shade
+whenever you dodge roll.
+Shades
+created this way have 1 Life, and
+Trigger
+an explosion if destroyed by an enemy
+Hit
+. The same explosion is also
+Triggered
+if you are
+Hit
+while
+Sprinting
+.
+Shadow Illusion
+Crackling Palm
+When you
+Hit
+with
+Unarmed
+Melee
+Attacks
+, calls down lightning bolts which deal
+Unarmed
+Attack
+damage to all surrounding enemies.
+Future-Past
+Hinekora observes your Future-Past granting you the opportunity to subvert a lesser fate. After a period of Hindsight, she will grant you her Foresight, which prevents you from avoiding Hits while Dodge Rolling. When you are Hit while Dodge Rolling, Hinekora restores you to full Life immediately before taking damage from the Hit, and grants you Sight Beyond Sight, which prevents you from dying.
+Briarpatch
+While active, a portion of the
+Physical
+Attack
+damage you deal is stored. Casting a
+Spell
+uses the stored damage to create a patch of
+Thorny Ground
+that deals
+Spell
+damage to moving enemies.
+Savage Fury
+While active, your Fury builds from
+Attacking
+enemies. Using this Skill releases your Fury to send you into a bestial frenzy, gaining damage and
+Onslaught
+but constantly losing life and forcing you into animal form. The frenzy ends immediately if you return to human form. You cannot gain Fury while in a frenzy.
+Savage Fury
+Savage Fury
+Barkskin
+While active, taking
+Hit
+damage from enemies to your
+Energy Shield
+causes you to gain
+Armour
+for a short duration.
+Armour
+gained from multiple
+Hits
+can stack. The total
+Armour
+gained from this Skill cannot exceed the
+Item Armour
+on your
+Equipped Armour Items
+.
+Feral Invocation
+While active, gains
+Energy
+when you spend Mana. Using the Invocation once sufficient
+Energy
+is gathered will consume the
+Energy
+to create visages which attack once with a socketed
+Shapeshifting
+Attack
+, creating multiple visages if it has enough
+Energy
+.
+Storm Caster
+Harness the power of the
+storms
+, regularly conjuring a
+Cold
+tornado that chases down and
+Slows
+enemies.
+Storm Caster
+Storm Caster
+Storm Caster
+Harness the power of the
+storms
+, regularly conjuring a
+Lightning
+tornado that chases down and
+Slows
+enemies.
+Storm Caster
+Storm Caster
+Wildwood's Gifts
+You are chosen by Azmerian spirits who provide guidance, allowing you to see nearby
+Ancient Blooms
+.
+Azmerian Swarms
+While active, summons short-lived Azmerian Swarms when you kill enemies affected by
+Elemental Ailments
+or hit
+Rare or Unique
+enemies affected by
+Elemental Ailments
+. The swarms are untargetable
+Minions
+that pursue nearby enemies to
+Attack
+them and inflict
+Faerie Fire
+on
+Hit
+.
+Harbinger of Madness
+Draws out the latent fears of enemies you kill and
+Rare
+or
+Unique
+enemies you
+Hit
+, turning them into unstable apparitions which charge towards enemies and then explode.
+Midnight Zenith
+While active,
+Critical
+Hits
+with other skills that kill targets, or hit powerful targets cause you to gain Arctic Petals. Once you have enough Arctic Petals they will be
+Consumed
+to create
+Ice Crystals
+near the most recent target.
+Virtuous Barrier
+While active, conjures a glittering barrier that accumulates protective gemstone Motes of each
+Attribute
+type over time, but loses a random Mote when you are
+Hit
+.
+Leylines
+While active, areas of intense runic energy are revealed to you. Standing over them grants you a powerful damage boost but constantly drains your
+Runic Ward
+. Running out of
+Runic Ward
+causes the energy to temporarily dissipate.
+Power Leylines
+While active, the earth offers its lifeforce to you, revealing areas of latent Power. Standing over the area for the full duration causes the energy to dissipate and grants you a Power
+Charge
+.
+Leylines
+While active, areas of intense runic energy are revealed to you. Standing over them grants you a powerful damage boost but constantly drains your
+Runic Ward
+. Running out of
+Runic Ward
+causes the energy to temporarily dissipate.
+Oaksworn Flame
+While active, paths of volcanic oaksworn roots are revealed to you. Standing over them grants you a powerful
+Fire
+damage boost.
+Frostflame
+While active, ice latches onto enemies you
+Ignite
+, rapidly
+Freezing
+them but preventing them from being
+Ignited
+further until the
+Ignite
+expires.
+Frostflame
+Volatile Ice
+Verisium Manifestations
+While active,
+Hitting
+with an
+Attack
+will spend
+Runic Ward
+to summon a Verisium Manifestation, a short-lived
+Temporary Minion
+that rapidly
+Attacks
+nearby enemies, ignoring commands. Enemies will not directly engage these
+Minions
+, and can pass through them.
+Verisium Manifestations
+Manifest Rune
+Remnants of Kalguur
+While active, enemies you
+Immobilise
+or kill have a chance to generate a
+Runic Ward
+Remnant
+. These
+Remnants
+can
+Overflow
+your
+Runic Ward
+.
+Remnants of Kalguur
+While active, enemies you
+Immobilise
+or kill have a chance to generate a
+Runic Ward
+Remnant
+. These
+Remnants
+can
+Overflow
+your
+Runic Ward
+.
+Herald of the Royal Queen
+Killing an enemy with
+Blood Loss
+will cause a bloody explosion that deals
+Physical
+Attack
+damage to surrounding enemies. This damage is not based on your
+Weapon Damage
+, but is based on their accumulated
+Blood Loss
+. The explosion destroys their
+Corpse
+if the enemy was
+Normal or Magic
+.
+Explosive Transmutation
+While active, picking up
+Remnants
+Triggers
+a deadly explosion, dealing damage at the location of the
+Remnant
+based on the type of
+Remnant
+picked up.
+Explosive Transmutation
+Transmutation Explosion
+Enduring Legacy
+Applies the
+Auras
+of socketed
+Banner
+Skills around you, affecting you and nearby allies constantly without placing the Banners.
+Queen's Procession
+While active, Sprinting turns you into a locust swarm which deals
+Physical
+Attack
+damage, which is not based on your
+Weapon
+'s damage, in an area around you. You take damage and gain
+Heavy Stun
+buildup if this
+Hits
+any targets, but damage you take from other sources while sprinting will not apply
+Heavy Stun
+or interrupt your sprinting.
+Seething Metal
+While active, Buried Blades in your
+Presence
+liquefy and reform as floating swords that travel with you. Using a Skill from
+Ready Stance
+fires the accumulated swords at targets in front of you.
+Seething Metal
+Floating Sword Projectile
+[DNT] Spiritrealm Infusions
+Stone Ward
+While active, stores a portion of
+Physical
+Damage you prevent from
+Hits
+you take. Using this skill creates an armour of stone, granting
+Guard
+based on the amount of damage prevention stored.
+Stone Ward
+Stone Ward
+Siren's Scales
+While active, constantly drains your mana to harness the scales of Diamora, reducing the amount of
+Physical
+and
+Cold
+Hit Damage
+taken.
+Arctic Tomb
+While active, periodically grants stages of an icy barrier that gives you more
+Armour
+per stage. Being
+Hit
+by an Enemy while you have this buff consumes all stages to
+Trigger
+Arctic Force, releasing a burst of
+Cold
+Spell
+damage around you.
+Arctic Tomb
+Arctic Force
+Radiance
+Emit radiant light from your helmet,
+Igniting
+enemies in an Area around you based on your
+Light Radius
+.
+Spirit of Ngamahu
+Summons a Spirit of Ngamahu when you
+Hit
+enemies with
+Ancestrally Boosted
+Fire
+Spells
+. Spirits of Ngamahu seek out enemies and cast your Ancestral Flame spell.
+Spirits of Ngamahu
+Ancestral Flame
+Flamewalker
+While active, stride forth with the glorious aid of Ngamahu leaving a trail of
+Ignited Ground
+with every step.
+Ignites
+inflicted by this skill are able to
+Spread
+.
+Bastion of Light
+While stationary a Bastion of Light starts to charge. When fully charged,
+Consecrated Ground
+is placed at your feet and grants the Bastion of Light
+Buff
+which provides Life Regeneration, Movement Speed, Elemental Ailment Immunity and Light Stun Immunity.
+Scrap Collector
+Scavenge the battlefield for scrap parts to use as explosives. While active, your
+Traps
+and
+Grenades
+leave behind Scrap
+Remnants
+when they detonate. Collecting Scraps will let you gain
+Ordnance
+which allow extra uses of your
+Trap
+and
+Grenade
+cooldowns.
+Grim Bargain
+You've made a dark deal with Prospero. While active, you gain
+Darkness
+regeneration when you
+Critically Hit
+and your
+Darkness
+is more powerful.
+Cloak of Darkness
+Coalesce the shadows around you to protect you from harm. While active, any
+Darkness
+that you consume will be converted into
+Guard
+.
+Jagged Edge
+While active, extracting
+Impales
+coats your
+Melee
+Weapons in shards. Each shard grants base
+Physical
+damage to your
+Melee
+Hits
+.
+Scapegoat
+When you're caught in a sticky situation, a decoy is the perfect tool to throw pursuers off the scent. While active, being
+Hit
+Triggers
+the creation of a
+Shade
+near you.
+Scapegoat
+Shade
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright &copy; 2014-2026 PoE2DB.
+topbanner970("bottom_banner");
+$(document).ready(function()
+{
+if (window.location.hostname != "poedb.tw" && window.location.hostname != "poe2db.tw") {
+window.location.href="https://poedb.tw/";
+}
+});

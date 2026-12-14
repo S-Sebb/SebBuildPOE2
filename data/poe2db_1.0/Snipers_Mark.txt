@@ -1,0 +1,650 @@
+Sniper's Mark - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+Sniper's Mark SkillGemSnipersMark
+Supported By /40
+snipers_mark buff
+SkillGemSnipersMark
+">
+Sniper's Mark
+Mark
+Duration
+Tier:
+7
+Level:
+(7
+—
+20)
+Cost:
+(33
+—
+79) Mana
+Cooldown Time:
+6.00 s
+Requires:
+Level (22
+—
+90)
+,
+(41
+—
+157) Dex
+Mark
+a target. The next
+Critical Hit
+the target receives
+Activates
+the
+Mark
+,
+Consuming
+it to deal extra damage and grant you a
+Frenzy Charge
+, with higher
+Rarity
+monsters granting additional
+Charges
+.
+Limit
+1
+Marked
+targets
+Maximum
+Mark
+duration is
+8
+seconds
+Next
+Critical Hit
+against Marked Enemy has
+(38
+—
+77)
+% increased
+Critical Damage Bonus
+Normal and Magic
+monsters grant 1
+Frenzy Charge
+Rare
+monsters grant 2
+Frenzy Charges
+Unique
+monsters grant 3
+Frenzy Charges
+base deal no damage [1]
+can perform skill while moving [1]
+movement speed +% final while performing action [-70]
+movement speed acceleration +% per second while performing action [160]
+movement speed while performing action locked duration % [50]
+Additional Effects From Quality:
+Next
+Critical Hit
+against Marked Enemy has
+(0
+—
+15)
+% increased
+Critical Damage Bonus
+Marked
+enemy deals
+(0
+—
+10)
+% less damage
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Open Video
+Recommended Support Gems /5
+Tier
+Gems
+1
+Efficiency I
+,
+Charge Profusion I
+,
+Mark of Siphoning I
+2
+Lifetap
+,
+Mark for Death I
+,
+Lunar Bombardment
+3
+Prolonged Duration II
+,
+Eternal Mark
+4
+Efficiency II
+,
+Mark of Siphoning II
+5
+Charge Profusion II
+,
+Charged Mark
+From /1
+Uncut Skill Gem (Level 7)
+Level Effect /34
+Level
+Requires Level
+Dex
+Mana
+Next
+Critical Hit
+against Marked Enemy has
+20
+% increased
+Critical Damage Bonus
+7
+22
+41
+33
+38
+8
+26
+48
+36
+41
+9
+31
+57
+39
+44
+10
+36
+65
+42
+47
+11
+41
+74
+46
+50
+12
+46
+82
+49
+53
+13
+52
+92
+52
+56
+14
+58
+103
+56
+59
+15
+64
+113
+59
+62
+16
+66
+116
+63
+65
+17
+72
+126
+67
+68
+18
+78
+137
+71
+71
+19
+84
+147
+75
+74
+20
+90
+157
+79
+77
+21
+83
+80
+22
+88
+83
+23
+92
+86
+24
+97
+89
+25
+102
+92
+26
+107
+95
+27
+112
+98
+28
+117
+101
+29
+123
+104
+30
+128
+107
+31
+134
+110
+32
+140
+113
+33
+146
+116
+34
+152
+119
+35
+159
+122
+36
+166
+125
+37
+172
+128
+38
+179
+131
+39
+187
+134
+40
+194
+137
+Acronym
+Hit
+,
+Mark
+,
+Limit
+Id
+SnipersMark
+BaseType
+Sniper's Mark
+Class
+Skill Gems
+TargetTypes
+Ground, Enemy,
+Type
+Totemable, Multicastable, Triggerable, Duration, UsableWhileMoving, GeneratesCharges, Mark, Cooldown, Limit, UsableWhileMounted
+BuffIcon
+ItemType
+Metadata/Items/Gems/SkillGemSnipersMark
+ActiveSkillsCode
+snipers_mark
+Version history /3
+Version
+Changes
+1.0.0
+-
+Sniper's Mark
+:Now grants 1 Frenzy Charge when the Mark is consumed on a Normal or Magic monster, 2 when Consumed on a Rare monster, and 3 when Consumed on a Unique monster.
+0.3.0
+- NEW: Sniper's Mark: Now has a Cooldown of 6 seconds (previously 2).
+- Sniper's Mark: Now has a Cooldown of 6 seconds (previously 2).
+0.1.0e
+*
+Sniper's Mark
+cooldown reduced from 6 seconds to 2 seconds at all Levels.
+Supported By /40
+Efficiency I
+Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve
+Spirit
+.
+Efficiency II
+Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve
+Spirit
+.
+Lifetap
+Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve
+Spirit
+.
+Atalui's Bloodletting
+Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also
+Gain
+a portion of their Life cost as extra
+Physical
+damage. Cannot Support Skills which reserve
+Spirit
+.
+Compressed Duration I
+Tier: 1
+Supports any Skill with a duration, making that duration shorter.
+Compressed Duration II
+Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration shorter.
+Prolonged Duration I
+Tier: 1
+Supports any Skill with a duration, making that duration longer.
+Prolonged Duration II
+Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration longer.
+Mark for Death I
+Tier: 2 (Item Level 16)
+Supports
+Mark
+Skills.
+Armour Break
+applied to targets affected by Supported
+Marks
+is more effective.
+Mark for Death II
+Tier: 4 (Item Level 45)
+Supports
+Mark
+Skills.
+Armour Break
+applied to targets affected by Supported
+Marks
+is more effective.
+Uhtred's Exodus
+Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen
+Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury
+Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Greatwolf's Bane
+Supports Skills which generate
+Charges
+. Generating an
+Endurance Charge
+with Supported Skills provides a
+Buff
+that causes your next
+Attacks
+to
+Trigger
+Bloodmoon Beams.
+Second Wind I
+Tier: 2 (Item Level 16)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Second Wind II
+Tier: 4 (Item Level 45)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Second Wind III
+Tier: 5 (Item Level 55)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown and causing them to recover your Life when a Skill is used and goes on Cooldown.
+Overabundance I
+Tier: 1
+Supports Skills which have a
+Limit
+, increasing that
+Limit
+at the cost of their duration..
+Overabundance II
+Tier: 4 (Item Level 45)
+Supports Skills which have a
+Limit
+, increasing that
+Limit
+at the cost of their duration..
+Overabundance III
+Supports Skills which have a
+Limit
+, doubling that
+Limit
+but
+Cursing
+yourself on use. Cannot Support
+Persistent
+Skills.
+Mobility
+Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, allowing you to move faster while using them.
+Charge Profusion I
+Tier: 1
+Supports Skills that can generate
+Charges
+, giving them a chance to generate an additional
+Charge
+when they do so.
+Charge Profusion II
+Tier: 5 (Item Level 55)
+Supports Skills that can generate
+Charges
+, giving them a chance to generate an additional
+Charge
+when they do so, as well as a chance to generate an additional
+Charge
+of a random type.
+Cooldown Recovery I
+Tier: 3 (Item Level 33)
+Supports Skills with Cooldowns, increasing the rate at which those
+Cooldowns Recover
+. Cannot Support the Skills of
+Minions
+.
+Cooldown Recovery II
+Tier: 4 (Item Level 45)
+Supports Skills with Cooldowns, increasing the rate at which those
+Cooldowns Recover
+. Cannot Support the Skills of
+Minions
+.
+Deliberation
+Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, causing you to move slower while using them, but granting more damage in exchange.
+Atziri's Impatience
+Supports Skills you use yourself that have Cooldowns, dramatically increasing the rate at which those
+Cooldowns Recover
+, but causing you to lose Life, Mana, and Energy Shield when they are used. Cannot Support
+Meta
+Skills or
+Persistent
+Skills, or Skills used by
+Minions
+.
+Charged Mark
+Tier: 5 (Item Level 55)
+Supports
+Mark
+Skills, causing them to
+Trigger
+Charged Mark when they are
+Activated
+. Charged Mark creates
+Shocked Ground
+at the target's location.
+Profanity
+Tier: 1
+Supports Skills you use yourself. Supported Skills consume a
+Corpse
+on use, dealing more
+Chaos
+damage if they do.
+Pervasive Profanity
+Tier: 5 (Item Level 55)
+Supports Skills you use yourself. Supported Skills consume a
+Corpse
+on use, dealing more
+Chaos
+damage if they do.
+Catharsis
+Disabled, does nothing.
+Mark of Siphoning I
+Tier: 1
+Supports
+Mark
+Skills, causing targets they Mark to Leech
+Mana
+to you when you
+Hit
+them with
+Attacks
+.
+Mark of Siphoning II
+Tier: 4 (Item Level 45)
+Supports
+Mark
+Skills, causing targets they Mark to Leech
+Life
+and
+Mana
+to you when you
+Hit
+them with
+Attacks
+.
+Charged Sparks
+Tier: 2 (Item Level 16)
+Supports Skills which generate
+Charges
+. Generating a
+Power Charge
+with Supported Skills provides a
+Buff
+that causes your next
+Spell
+casts to
+Trigger
+Charged Sparks.
+Polar Sparks
+Tier: 4 (Item Level 45)
+Supports Skills which generate
+Charges
+. Generating a
+Power Charge
+with Supported Skills provides a
+Buff
+that causes your next
+Spell
+casts to
+Trigger
+Polar Sparks.
+Eternal Mark
+Tier: 3 (Item Level 33)
+Supports
+Mark
+Skills, causing them to not be
+Consumed
+the first time they are
+Activated
+.
+Reprieve
+Tier: 3 (Item Level 33)
+Supports Skills you use yourself, causing nearby targets to be briefly
+Slowed
+on Skill use.
+Lunar Bombardment
+Tier: 2 (Item Level 16)
+Supports Skills which generate
+Charges
+. Generating a
+Frenzy Charge
+with Supported Skills provides a
+Buff
+that causes your next
+Attacks
+to
+Trigger
+Moonbeams.
+Uhtred's Rite
+Supports Skills with Cooldowns, causing them to grant
+Overflowing Chalice
+when used. Supported Skills deal more damage during the effect of your Life Flask and have increased Mana Cost
+Efficiency
+during the effect of your Mana Flask.
+Uhtred's Constellation
+Supports non-instant Skills you use yourself which have a Cooldown, granting them two additional Cooldown uses and more damage per different Skill with a Cooldown you have used recently.
+Sniper's Mark
+snipers_mark
+enemy_additional_critical_strike_multiplier_against_self
+IsSkillBuff
+1
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+14
+Buff Related /1
+tbl
+code
+mod
+MarkTypes
+SnipersMark
+Code
+enemy additional critical strike multiplier against self
+IsPublic
+1
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+IsParty
+0
+IsVirtual
+0
+IsScalable
+1
+StatSemantics
+3
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

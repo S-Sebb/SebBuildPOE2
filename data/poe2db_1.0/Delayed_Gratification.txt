@@ -1,0 +1,580 @@
+Delayed Gratification - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+Delayed Gratification SupportGemDelayedGratification
+Supported Gem /30
+SupportGemDelayedGratification
+">
+Delayed Gratification
+Support
+Tier:
+2 (Item Level 16)
+Category
+:
+Delayed Gratification
+Support Requirements
+:
++5 Dex
+Supports Skills with a
+Usage Condition
+. Supported Skills can be used an additional time after their
+Condition
+has been met, but meeting that
+Condition
+is harder.
+Supported
+Conditional
+Skills can be used an additional time within
+10
+seconds of using them after meeting their requirements
+Conditional
+requirements of Supported Skills are
+150
+% harder to meet
+Place into a Skill's Support Gem socket in the Skills Panel to apply its effects to that Skill. You cannot have multiple Support Gems of the same Category socketed within one Skill.
+Show hidden stats
+Skill Gems /6
+Tier
+Gems
+3
+Tempest Bell
+4
+War Banner
+8
+Defiance Banner
+9
+Mantra of Destruction
+13
+Hammer of the Gods
+,
+Ancestral Cry
+,
+Spear of Solaris
+,
+Rain of Steel
+,
+Nightmare
+,
+Eclipse
+14
+Dread Banner
+From /1
+Uncut Support Gem (Level 2)
+Level Effect /1
+Acronym
+Conditional
+Id
+DelayedGratificationSupport
+BaseType
+Delayed Gratification
+Class
+Support Gems
+ItemType
+Metadata/Items/Gem/SupportGemDelayedGratification
+Supported Gem /30
+Ancestral Warrior Totem
+Consume 3
+Endurance Charges
+to Raise a
+Totem
+that conjures spirit warriors. Each warrior uses a socketed
+Mace
+Skill once, then disappears. Cannot use
+Channelling
+Skills or Skills with Cooldowns.
+Hammer of the Gods
+Build
+Glory
+by
+Heavy Stunning
+enemies. When you have maximum
+Glory
+you may entreat the Ancestors to crush your enemies, manifesting a massive hammer that falls from the sky onto your target,
+Slamming
+into the ground after a short delay and dealing immense damage based on your weapon.
+Ancestral Cry
+Perform a
+Warcry
+using
+Glory
+gained by
+Igniting
+enemies to turn you into an embodiment of Kaom. While embodying Kaom, you
+Trigger
+Volcanic Steps while travelling,
+Melee
+Strikes
+and
+Slams
+you use are
+Ancestrally Boosted
+, and your
+Melee
+Strikes
+Trigger
+Volcanic Eruption.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Wind Serpent's Fury
+Consume all
+Frenzy Charges
+to perform a gigantic spear thrust that
+Knocks Back
+enemies. For each
+Frenzy Charge
+consumed, a Wind Serpent follows in the spear's wake. Each Serpent also damages and
+Knocks Back
+enemies.
+Spear of Solaris
+Build
+Glory
+by inflicting
+Freeze
+,
+Shock
+or
+Ignite
+on enemies. When you have maximum
+Glory
+you may call forth the Azmeri goddess Solaris, jumping backwards and throwing your
+Spear
+in the air. On landing the spear deals heavy damage in an area, then calls a divine skybeam that pulses periodically and creates expanding
+Ignited Ground
+. Modifiers to number of
+Projectiles
+fired do not apply to this skill.
+Spell Totem
+Consume any combination of 3
+Power and/or Endurance Charges
+to raise a
+Totem
+that uses socketed
+Spells
+. Cannot use Skills with Cooldowns.
+Charged Staff
+Consume all
+Power Charges
+to charge your
+Quarterstaff
+with electricity, adding
+Lightning
+damage and a
+Lightning
+shockwave to your
+Quarterstaff
+Attacks
+. Reusing this skill while the
+Buff
+is active adds to the
+Buff
+'s duration and damage.
+Charged Staff
+Charged Shockwave
+Tempest Bell
+Build
+Combo
+by successfully
+Striking
+Enemies with other skills. After reaching maximum
+Combo
+, use this skill to cause the Bell on your staff to grow to massive size as you drop it on the ground. The Bell damages enemies on impact and can be
+Hit
+by your skills, creating a damaging shockwave.
+Elemental Ailments
+applied to the Bell cause its shockwaves to deal extra damage of the corresponding type, and
+Hits
+which would have caused
+Knockback
+increase the area of effect of the shockwaves.
+Mantra of Destruction
+Build
+Combo
+by successfully
+Striking
+Enemies with other skills. After reaching maximum
+Combo
+, use this skill to
+Empower
+your next
+Quarterstaff
+Attack
+, causing it to deal additional
+Chaos
+damage. Each kill with the
+Empowered
+Attack
+grants
+Purple Flames of Chayula
+for a duration.
+War Banner
+While active,
+Attacking
+enemies builds
+Glory
+. When you have maximum
+Glory
+, you can place an inspiring
+Banner
+for a duration with an
+Aura
+that grants you and nearby
+Allies
+Attack
+damage,
+Attack
+speed and
+Accuracy
+.
+War Banner
+War Banner
+Defiance Banner
+While active,
+Attacking
+enemies builds
+Glory
+. When you have maximum
+Glory
+, you can place an inspiring
+Banner
+for a duration with an
+Aura
+that grants you and nearby
+Allies
+Armour
+,
+Evasion
+and movement speed.
+Defiance Banner
+Defiance Banner
+Dread Banner
+While active,
+Attacking
+enemies builds
+Glory
+. When you have maximum
+Glory
+, you can place an inspiring
+Banner
+for a duration with an
+Aura
+that grants you and nearby
+Allies
+Elemental Ailment Threshold
+,
+Maximum Elemental Resistances
+and
+Flask
+charges.
+Dread Banner
+Dread Banner
+Unbound Avatar
+Gain
+Unbound Fury
+by inflicting
+Elemental Ailments
+with
+Hits
+on enemies. Once you reach maximum Unbound Fury, consume it to become Unbound for a duration, vastly augmenting your Elemental prowess.
+Pinnacle of Power
+Consume all
+Power Charges
+to master the elements, gaining
+Elemental Damage
+and the ability to apply
+Elemental Ailments
+with other damage types. Can only be used while you have maximum
+Power Charges
+.
+Requiem
+Your weapon passively accumulates anguish from the tormented souls within. When fully charged, use this skill to compose the Requiem, transforming your
+Crossbow
+shot into a torrent of anguish for a short, fixed amount of time. Does not use
+Ammunition
+.
+Compose Requiem
+Requiem
+Walking Calamity
+Build
+Glory
+by gaining
+Rage
+while already at maximum
+Rage
+. When you have maximum
+Glory
+, roar to the heavens to bring them down upon your enemies. For the duration of the Skill, meteors rain down around you and you
+Gain
+Fire
+damage and
+Rage
+regeneration. This Skill's effects are suppressed if you leave
+Bear
+form, but will resume if you return to
+Bear
+form before the duration expires.
+Walking Calamity
+Meteors
+Apocalypse
+Build
+Glory
+by
+Hitting
+enemies with
+Elemental
+damage. When you have maximum
+Glory
+, you may become the walking Apocalypse for a duration,
+Triggering
+one of multiple powerful
+Elemental
+Skills at an interval while this
+Buff
+lasts.
+Apocalypse
+Hailstorm
+Meteor
+Crash Lightning
+Archon of Chayula
+Build
+Glory
+by dealing
+Chaos
+damage to enemies. When you have maximum
+Glory
+, you can entreat the Dreamer to inhabit you, briefly becoming his
+Archon
+.
+Archon of Chayula
+Chayula's Will
+Starborn Onslaught
+Build up Glory by
+Freezing
+or
+Chilling
+enemies. When you have maximum
+Glory
+you may jump backwards loosing your
+Mace
+with the force of a falling comet onto your target. The impact releases
+Fissures
+and causes stars to fall in the area for a brief period.
+Echoing Strikes
+Consume all
+Frenzy Charges
+to
+Empower
+your next
+Strike
+with unnatural swiftness. The
+Empowered
+Strike
+creates fleeting afterimages of yourself that
+Echo
+the
+Strike
+in additional locations. Requires at least one
+Frenzy Charge
+to use.
+Slicing Winds
+Consume all
+Frenzy Charges
+to envelop your
+Sword
+with wind, adding
+Physical
+damage, causing your
+Sword
+Attacks
+to apply
+Wind Blades
+, and adding a
+Physical
+wind wave to your
+Sword
+Attacks
+. Reusing this Skill while the
+Buff
+is active adds to the
+Buff
+'s duration and damage.
+Slicing Winds
+Wind Wave
+Skyfall
+Build
+Glory
+by spending
+Runic Ward
+. When you have maximum
+Glory
+, you may call down a mass of Verisium from the sky, dealing high damage at the targeted location and summoning a
+Temporary Minion
+. Targeting close to you will cause you to jump back as you cast.
+Consumes
+a
+Verisium Infusion
+, if possible, to increase the number of
+Minions
+summoned.
+Eviscerate
+Consumes your
+Frenzy Charges
+to teleport to enemies around you and
+Strike
+them. Killing blows
+Dismember
+enemies and increase the rest of the Skill use's effectiveness.
+Rain of Steel
+Build
+Glory
+by
+Heavy Stunning
+enemies. When you have maximum
+Glory
+, you can call forth a hail of swords at the target location. Each sword damages enemies as it lands and leaves behind a Buried Blade.
+Rain of Steel
+Buried Blade
+Liberator's Chariot
+Build
+Glory
+by
+Attacking
+enemies. When you have maximum
+Glory
+, you may
+Channel
+to ride into battle on the Liberator's Chariot, causing significant
+Stun
+buildup, pushing through enemies and exploding when crashing into obstacles that cannot be pushed. Provides a
+Banner
+Aura
+while
+Channelling
+which is placed when the charge ends. The speed of this Skill is affected by movement speed insteaf of
+Attack
+speed.
+Blood Rage
+Overcome the fury of battle to consume all your current
+Rage
+to gain
+Frenzy Charges
+.
+Eclipse
+Build
+Glory
+by gaining
+Darkness
+. When you have maximum
+Glory
+, you may entreat Prospero for aid, binding your
+Shades
+to your will. While the Skill lasts, every
+Attack
+you make counts as being used from
+Stealth
+and your
+Shades
+cannot expire. However, your
+Darkness
+drains at an accelerating rate, and the Skill ends when you run out.
+Nightmare
+Build
+Glory
+by creating
+Shades
+. When you have maximum
+Glory
+, invoke unspeakable powers to create a new
+Shade
+, then transform all of your
+Shades
+into invulnerable creatures of nightmare. These demonic shades act on their own and no longer copy your Skills or deal your damage, but can move and
+Attack
+freely until the energy animating them expires.
+Nightmare
+Shade Whip
+Shock and Awe
+Build
+Glory
+by applying
+Shock
+. When at maximum
+Glory
+,
+Buff
+your weapons with
+Lightning
+for a duration,
+Triggering
+Charged Bolts on
+Melee
+Hit
+and gaining added
+Lightning
+damage with
+Attacks
+.
+Shock and Awe
+Charged Bolts
+Sandblast
+Build
+Glory
+by
+Hitting
+enemies with
+Attacks
+. When you have maximum
+Glory
+, whip up a deadly Sand Disk that remains centred on you for a duration, dealing damage to nearby enemies at an interval. Creating additional Sand Disks while the disk is attached to you extends its duration, up to a maximum extension.
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

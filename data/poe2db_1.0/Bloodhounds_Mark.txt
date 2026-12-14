@@ -1,0 +1,2780 @@
+Bloodhound's Mark - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Bloodhound's Mark SkillGemBloodhoundsMark
+Supported By /210
+hunters_mark buff
+SkillGemBloodhoundsMark
+">
+Bloodhound's Mark
+Mark
+Attack
+,
+Trigger
+,
+AoE
+,
+Physical
+,
+Duration
+,
+Payoff
+Tier:
+9
+Level:
+(9
+—
+20)
+Cost:
+(39
+—
+79) Mana
+Cooldown Time:
+0.50 s
+Requires:
+Level (31
+—
+90)
+,
+(57
+—
+157) Dex
+Mark
+a target, making them suffer
+Heavy Stun
+build up from
+Blood Loss
+. The
+Mark
+will
+Activate
+,
+Consuming
+itself to
+Trigger
+Blood Explosion, when they are
+Heavy Stunned
+, or when they are killed if they suffered enough
+Blood Loss
+. The
+Mark
+'s duration does not expire while the
+Marked
+target is suffering
+Blood Loss
+.
+Mark
+Limit
+1
+Marked
+targets
+Mark
+duration is
+8
+seconds
+Marked
+target receives
+Heavy Stun
+buildup equal to
+300
+% of
+Blood Loss
+Activates
+when
+Marked
+enemy is
+Heavy Stunned
+Activates
+when
+Marked
+enemy dies if they had at least
+5
+%
+Heavy Stun
+buildup from
+Blood Loss
+Triggers
+blood explosion when
+Activated
+base deal no damage [1]
+can perform skill while moving [1]
+movement speed +% final while performing action [-70]
+movement speed acceleration +% per second while performing action [160]
+movement speed while performing action locked duration % [50]
+Additional Effects From Quality:
+Marked
+target receives
+Heavy Stun
+buildup equal to
+(0
+—
+50)
+% of
+Blood Loss
+Blood Explosion
+Critical Hit
+Chance:
+5.00%
+Attack Damage:
+(193
+—
+408)% of base
+A violent explosion of blood that deals
+Physical
+Attack
+damage which is not based on your
+Weapon
+'s damage.
+(67
+—
+196)
+to
+(100
+—
+294)
+base
+Physical
+Damage
+Cannot inflict
+Bleeding
+Explosion radius is
+2.6
+metres
+Gains up to
+100
+% more damage and
+100
+% more area of
+effect based on the percentage of target's
+Heavy Stun
+buildup caused by
+Blood Loss
+base skill show average damage instead of dps [1]
+chance to trigger hunters mark explosion % [100]
+display statset hide usage stats [1]
+is area damage [1]
+replace main hand unarmed attack stats with nothing type [1]
+triggerable in any set [1]
+Additional Effects From Quality:
+Deals
+(0
+—
+20)
+% more
+Physical
+damage
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Open Video
+Recommended Support Gems /5
+Tier
+Gems
+1
+Brutality I
+,
+Pin
+,
+Mark of Siphoning I
+2
+Life Leech I
+,
+Lifetap
+,
+Mark for Death I
+3
+Close Combat I
+,
+Compound Fracture
+,
+Eternal Mark
+4
+Execute II
+,
+Mark for Death II
+,
+Mark of Siphoning II
+5
+Pure Brutality
+,
+Physical Mastery
+,
+Charged Mark
+From /1
+Uncut Skill Gem (Level 9)
+Level Effect /32
+Level
+Requires Level
+Dex
+Mana
+BloodhoundsMarkExplosionPlayer
+7
+to
+11
+base
+Physical
+Damage
+9
+31
+57
+39
+193%
+67, 100
+10
+36
+65
+42
+205%
+76, 114
+11
+41
+74
+46
+219%
+86, 129
+12
+46
+82
+49
+233%
+97, 145
+13
+52
+92
+52
+249%
+108, 161
+14
+58
+103
+56
+266%
+119, 178
+15
+64
+113
+59
+285%
+131, 196
+16
+66
+116
+63
+305%
+143, 214
+17
+72
+126
+67
+328%
+156, 233
+18
+78
+137
+71
+352%
+169, 253
+19
+84
+147
+75
+379%
+182, 273
+20
+90
+157
+79
+408%
+196, 294
+21
+83
+440%
+211, 316
+22
+88
+474%
+226, 338
+23
+92
+510%
+241, 361
+24
+97
+550%
+257, 385
+25
+102
+592%
+273, 409
+26
+107
+638%
+289, 434
+27
+112
+688%
+307, 460
+28
+117
+741%
+324, 486
+29
+123
+798%
+342, 513
+30
+128
+860%
+360, 541
+31
+134
+926%
+379, 569
+32
+140
+998%
+399, 598
+33
+146
+1075%
+418, 628
+34
+152
+1158%
+439, 658
+35
+159
+1247%
+459, 689
+36
+166
+1344%
+480, 720
+37
+172
+1448%
+502, 753
+38
+179
+1559%
+524, 785
+39
+187
+1680%
+546, 819
+40
+194
+1810%
+569, 853
+Acronym
+Stun
+,
+Weapon
+,
+Trigger
+,
+Mark
+,
+Bleeding
+,
+Gain
+,
+Heavy Stun
+,
+Limit
+Id
+BloodhoundsMark
+BaseType
+Bloodhound's Mark
+Class
+Skill Gems
+TargetTypes
+Ground, , Enemy
+Type
+Totemable, Multicastable, Triggerable, Duration, UsableWhileMoving, Mark, Limit, Physical, UsableWhileMounted, Cooldown
+BuffIcon
+ItemType
+Metadata/Items/Gem/SkillGemBloodhoundsMark
+ActiveSkillsCode
+bloodhounds_mark
+Version history /2
+Version
+Changes
+0.3.0c
+* Fixed a bug where the following skills were not scaling with modifiers to area damage: Toxic Growth, Magma Barrier, Whirlwind Lance (whirlwind only), Freezing Mark, Voltaic Mark, and Bloodhound's Mark.
+0.2.0e
+* Fixed a bug where
+Bloodhound's Mark
+could have an incorrect Heavy Stun buildup.
+Supported By /210
+Fire Attunement
+Tier: 1
+Supports any Skill that
+Hits
+, causing it to
+Gain
+Fire
+damage but deal less
+Cold
+and
+Lightning
+damage.
+Bloodhound's Mark
+Blood Explosion
+Efficiency I
+Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve
+Spirit
+.
+Efficiency II
+Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve
+Spirit
+.
+Knockback
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to
+Knock Back
+targets.
+Bloodhound's Mark
+Blood Explosion
+Life Leech I
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+that
+Hit
+, causing their
+Physical
+damage to
+Leech
+Life.
+Bloodhound's Mark
+Blood Explosion
+Life Leech II
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing their
+Physical
+damage to
+Leech
+Life.
+Bloodhound's Mark
+Blood Explosion
+Life Leech III
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+that
+Hit
+, causing their
+Physical
+damage to
+Leech
+Life and preventing
+Leech
+gained this way from being removed at full Life.
+Bloodhound's Mark
+Blood Explosion
+Fire Penetration II
+Supports any Skill that
+Hits
+, making those
+Hits
+ignore the target's
+Fire
+resistance.
+Bloodhound's Mark
+Blood Explosion
+Bleed I
+Supports any Skill that
+Hits
+, giving it a chance to inflict
+Bleeding
+.
+Bloodhound's Mark
+Blood Explosion
+Bleed II
+Supports any Skill that
+Hits
+, giving it a chance to inflict
+Bleeding
+.
+Bloodhound's Mark
+Blood Explosion
+Bleed III
+Supports any Skill that
+Hits
+, causing it to inflict
+Bleeding
+.
+Bloodhound's Mark
+Blood Explosion
+Bleed IV
+Supports any Skill that
+Hits
+, causing it to deal more
+Melee
+Physical
+damage to
+Bleeding
+targets, but be unable to inflict
+Bleeding
+itself. Supported Skills also inflict
+Incision
+on
+Hit
+.
+Bloodhound's Mark
+Blood Explosion
+Immolate
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+, granting them extra
+Fire
+Damage against
+Ignited
+enemies but making them unable to
+Ignite
+enemies themselves.
+Bloodhound's Mark
+Blood Explosion
+Brutality I
+Tier: 1
+Supports any Skill that deals damage, boosting its
+Physical
+damage at the expense of all other
+Damage Types
+.
+Bloodhound's Mark
+Blood Explosion
+Brutality II
+Tier: 2 (Item Level 16)
+Supports any Skill that deals damage, boosting its
+Physical
+damage at the expense of all other
+Damage Types
+.
+Bloodhound's Mark
+Blood Explosion
+Pure Brutality
+Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, boosting its
+Physical
+damage at the expense of all other
+Damage Types
+.
+Bloodhound's Mark
+Blood Explosion
+Lifetap
+Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve
+Spirit
+.
+Atalui's Bloodletting
+Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also
+Gain
+a portion of their Life cost as extra
+Physical
+damage. Cannot Support Skills which reserve
+Spirit
+.
+Execute I
+Tier: 1
+Supports any Skill that
+Hits
+, causing it to deal more damage against targets on
+Low Life
+.
+Bloodhound's Mark
+Blood Explosion
+Execute II
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to deal more damage against targets on
+Low Life
+.
+Bloodhound's Mark
+Blood Explosion
+Execute III
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, causing it to deal more damage against targets on
+Low Life
+, as well as dealing more damage while you are on
+Low Life
+.
+Bloodhound's Mark
+Blood Explosion
+Compressed Duration I
+Tier: 1
+Supports any Skill with a duration, making that duration shorter.
+Bloodhound's Mark
+Blood Explosion
+Compressed Duration II
+Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration shorter.
+Bloodhound's Mark
+Blood Explosion
+Prolonged Duration I
+Tier: 1
+Supports any Skill with a duration, making that duration longer.
+Bloodhound's Mark
+Blood Explosion
+Prolonged Duration II
+Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration longer.
+Bloodhound's Mark
+Blood Explosion
+Ignite I
+Tier: 1
+Supports any Skill that
+Hits
+, making it more likely to
+Ignite
+and causing inflicted
+Ignites
+to deal their damage more quickly.
+Bloodhound's Mark
+Blood Explosion
+Ignite II
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, making it more likely to
+Ignite
+and causing inflicted
+Ignites
+to deal their damage more quickly.
+Bloodhound's Mark
+Blood Explosion
+Ignite III
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, making it more likely to
+Ignite
+and causing inflicted
+Ignites
+to deal their damage more quickly.
+Bloodhound's Mark
+Blood Explosion
+Searing Flame I
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing inflicted
+Ignites
+to deal more damage but its
+Hits
+to deal less damage.
+Bloodhound's Mark
+Blood Explosion
+Searing Flame II
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing inflicted
+Ignites
+to deal more damage but its
+Hits
+to deal less damage.
+Bloodhound's Mark
+Blood Explosion
+Searing Flame III
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing inflicted
+Ignites
+to deal more damage but its
+Hits
+to deal less damage.
+Bloodhound's Mark
+Blood Explosion
+Eternal Flame I
+Tier: 1
+Supports any Skill that
+Hits
+, causing its
+Ignites
+to last longer.
+Bloodhound's Mark
+Blood Explosion
+Eternal Flame II
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing its
+Ignites
+to last longer.
+Bloodhound's Mark
+Blood Explosion
+Inferno
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to refresh
+Ignites
+on
+Critical Hit
+.
+Bloodhound's Mark
+Blood Explosion
+Exploit Weakness
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing it to deal more damage against targets with
+Broken Armour
+but preventing it from
+Breaking Armour
+itself. Cannot Support Skills that
+Consume
+Broken Armour
+.
+Bloodhound's Mark
+Blood Explosion
+Combustion
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+Skills. Killing an enemy
+Ignited
+by Supported Skills imbues your
+Attacks
+with
+Fire
+damage for a short time.
+Bloodhound's Mark
+Blood Explosion
+Stun I
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing it to build up
+Stun
+more quickly.
+Bloodhound's Mark
+Blood Explosion
+Stun II
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to build up
+Stun
+more quickly.
+Bloodhound's Mark
+Blood Explosion
+Relentless Stun
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, causing it to build up
+Stun
+significantly more quickly, at the cost of damage.
+Bloodhound's Mark
+Blood Explosion
+Break Endurance
+Tier: 2 (Item Level 16)
+Supports Skills that
+Hit
+, causing the Skill to have a chance based on the target's
+Power
+to grant an
+Endurance Charge
+when
+Fully Breaking
+target
+Armour
+.
+Bloodhound's Mark
+Blood Explosion
+Armour Demolisher I
+Tier: 1
+Supports any Skill that
+Hits
+, causing
+Armour Break
+it inflicts to be stronger.
+Bloodhound's Mark
+Blood Explosion
+Armour Demolisher II
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing
+Armour Break
+it inflicts to be stronger.
+Bloodhound's Mark
+Blood Explosion
+Rageforged I
+Tier: 4 (Item Level 45)
+Supports any damaging Skill that you use or
+Trigger
+yourself, causing it to spend
+Rage
+to deal more damage. If you don't have enough
+Rage
+to spend, the damage bonus will not apply.
+Bloodhound's Mark
+Blood Explosion
+Rageforged II
+Tier: 5 (Item Level 55)
+Supports any damaging Skill that you use or
+Trigger
+yourself, causing it to spend
+Rage
+to deal more damage, with a chance to skip spending
+Rage
+while still benefitting as though it had. If you don't have enough
+Rage
+to spend, the damage bonus will not apply.
+Bloodhound's Mark
+Blood Explosion
+Armour Explosion
+Tier: 1
+Supports
+Attacks
+and
+Warcries
+that
+Hit
+, causing them to
+Trigger
+a
+Fiery
+Explosion when they
+Fully Break
+an enemy's
+Armour
+.
+Bloodhound's Mark
+Blood Explosion
+Armour Implosion
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+and
+Warcries
+that
+Hit
+, causing them to
+Trigger
+an Implosion when they
+Hit
+an enemy with
+Fully Broken Armour
+but preventing it from
+Breaking Armour
+itself. Cannot Support Skills that
+Consume
+Broken Armour
+.
+Bloodhound's Mark
+Blood Explosion
+Fire Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to inflict
+Exposure
+when it inflicts
+Ignite
+Bloodhound's Mark
+Blood Explosion
+Deep Cuts I
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to deal less damage but inflict more potent
+Bleeding
+.
+Bloodhound's Mark
+Blood Explosion
+Deep Cuts II
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, causing it to deal less damage but inflict more potent
+Bleeding
+.
+Bloodhound's Mark
+Blood Explosion
+Compound Fracture
+Tier: 3 (Item Level 33)
+Supports Skills that
+Hit
+. Supported Skills
+Aggravate
+Bleeding
+on
+Hitting
+Heavily Stunned
+targets.
+Bloodhound's Mark
+Blood Explosion
+Armour Break II
+Supports Skills that
+Hit
+, causing those
+Hits
+to
+Break Armour
+based on a portion of
+Physical damage
+dealt. On
+Fully Breaking Armour
+with Supported Skills, you have a chance to gain an
+Endurance Charge
+.
+Bloodhound's Mark
+Blood Explosion
+Armour Break III
+Supports Skills that
+Hit
+, causing those
+Hits
+to
+Break Armour
+based on a portion of
+Physical damage
+dealt. On
+Fully Breaking Armour
+with Supported Skills, you have a chance to gain an
+Endurance Charge
+.
+Bloodhound's Mark
+Blood Explosion
+Elemental Armament I
+Tier: 1
+Supports
+Attacks
+that
+Hit
+, causing them to deal more
+Elemental
+damage.
+Bloodhound's Mark
+Blood Explosion
+Elemental Armament II
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more
+Elemental
+damage.
+Bloodhound's Mark
+Blood Explosion
+Elemental Confluence
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more
+Elemental
+damage and to deal more damage for each
+Elemental Ailment
+on targets they
+Hit
+. Supported Skills cannot themselves inflict
+Elemental Ailments
+.
+Bloodhound's Mark
+Blood Explosion
+Heft
+Tier: 5 (Item Level 55)
+Supports Skills which deal damage, increasing the maximum
+Physical
+damage of their
+Hits
+.
+Bloodhound's Mark
+Blood Explosion
+Rusted Spikes
+Supports Skills which deal damage with
+Hits
+. When Supported Skills
+Pin
+a target, they also
+Aggravate
+Bleeding
+on that target.
+Bloodhound's Mark
+Blood Explosion
+Incision
+Supports
+Attacks
+that
+Hit
+. Supported Skills inflict
+Incision
+on
+Hit
+, which causes targets to be increasingly more likely to be inflicted with
+Bleeding
+. All
+Incision
+is removed from a target on inflicting it with
+Bleeding
+.
+Bloodhound's Mark
+Blood Explosion
+Mark for Death I
+Tier: 2 (Item Level 16)
+Supports
+Mark
+Skills.
+Armour Break
+applied to targets affected by Supported
+Marks
+is more effective.
+Bloodhound's Mark
+Blood Explosion
+Mark for Death II
+Tier: 4 (Item Level 45)
+Supports
+Mark
+Skills.
+Armour Break
+applied to targets affected by Supported
+Marks
+is more effective.
+Bloodhound's Mark
+Blood Explosion
+Enduring Impact I
+Tier: 1
+Supports any Skill that
+Hits
+, giving it a chance to grant an
+Endurance Charge
+when causing a
+Heavy Stun
+.
+Bloodhound's Mark
+Blood Explosion
+Enduring Impact II
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, giving it a chance to grant an
+Endurance Charge
+when causing a
+Heavy Stun
+.
+Bloodhound's Mark
+Blood Explosion
+Xoph's Pyre
+Supports Skills that
+Hit
+, granting extra
+Chaos
+damage and causing
+Chaos
+damage to
+Contribute
+to
+Ignite
+.
+Bloodhound's Mark
+Blood Explosion
+Uul-Netol's Embrace
+Supports Skills that
+Hit
+, granting extra
+Chaos
+damage and causing
+Chaos
+damage to
+Break Armour
+.
+Bloodhound's Mark
+Blood Explosion
+Uhtred's Exodus
+Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen
+Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury
+Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Amanamu's Tithe
+Supports any Skill that
+Hits
+, granting an Abyssal Monster Modifier when it
+Culls
+a target.
+Bloodhound's Mark
+Blood Explosion
+Overpowering Fury
+Tier: 3 (Item Level 33)
+Supports damaging Skills and
+Warcries
+you use or
+Trigger
+yourself.
+Heavily Stunning
+a target with Supported Skills infuses your damage with
+Physical
+damage for a short time.
+Bloodhound's Mark
+Blood Explosion
+Open Wound
+Tier: 1
+Supports
+Attacks
+that
+Hit
+, causing targets to take increased
+Physical
+damage from all sources while inflicted with
+Bleeding
+from those skills.
+Bloodhound's Mark
+Blood Explosion
+Open Wound II
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+that
+Hit
+, increasing the duration of
+Bleeding
+they inflict and making targets take increased
+Physical
+damage from all sources for as long as that
+Bleeding
+lasts.
+Bloodhound's Mark
+Blood Explosion
+Sevira's Devotion
+Supports
+Attacks
+that
+Hit
+, triggering Blood Nova from the struck enemy.
+Bloodhound's Mark
+Blood Explosion
+Breaking Pin
+Tier: 1
+Supports any Skill that
+Hits
+, causing targets
+Pinned
+by Supported Skills to also have their
+Armour Broken
+when
+Hit
+.
+Bloodhound's Mark
+Blood Explosion
+Inner Rage
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+, causing them to grant
+Rage
+when
+Consuming
+Darkness
+.
+Bloodhound's Mark
+Blood Explosion
+Heightened Accuracy I
+Tier: 1
+Supports
+Attacks
+that
+Hit
+, causing them to gain
+Accuracy
+.
+Bloodhound's Mark
+Blood Explosion
+Heightened Accuracy II
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing them to gain
+Accuracy
+, and never miss against targets on full Life.
+Bloodhound's Mark
+Blood Explosion
+Lightning Attunement
+Tier: 1
+Supports any Skill that
+Hits
+, causing it to
+Gain
+Lightning
+damage but deal less
+Cold
+and
+Fire
+damage.
+Bloodhound's Mark
+Blood Explosion
+Surprise Attack
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing it to
+Blind
+on
+Hit
+against targets on full life.
+Bloodhound's Mark
+Blood Explosion
+Blinding Potency
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, causing
+Blind
+it inflicts to have increased effect.
+Bloodhound's Mark
+Blood Explosion
+Shock
+Tier: 1
+Supports any Skill that
+Hits
+, making it more likely to
+Shock
+.
+Bloodhound's Mark
+Blood Explosion
+Poison I
+Supports any Skill that
+Hits
+, giving it a chance to
+Poison
+targets.
+Bloodhound's Mark
+Blood Explosion
+Poison II
+Supports any Skill that
+Hits
+, giving it a chance to
+Poison
+targets.
+Bloodhound's Mark
+Blood Explosion
+Poison III
+Supports any Skill that
+Hits
+, giving it a chance to
+Poison
+targets and causing it to inflict more powerful
+Poisons
+against
+Bleeding
+targets.
+Bloodhound's Mark
+Blood Explosion
+Maim
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+that
+Hit
+, causing them to
+Maim
+targets.
+Bloodhound's Mark
+Blood Explosion
+Lasting Shock
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+or inflicts
+Shock
+, causing its
+Shocks
+to be inflicted less often but last longer.
+Bloodhound's Mark
+Blood Explosion
+Close Combat I
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more damage to targets based on how close they are to you.
+Bloodhound's Mark
+Blood Explosion
+Close Combat II
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more damage to targets based on how close they are to you.
+Bloodhound's Mark
+Blood Explosion
+Second Wind I
+Tier: 2 (Item Level 16)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Bloodhound's Mark
+Blood Explosion
+Second Wind II
+Tier: 4 (Item Level 45)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Bloodhound's Mark
+Blood Explosion
+Second Wind III
+Tier: 5 (Item Level 55)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown and causing them to recover your Life when a Skill is used and goes on Cooldown.
+Bloodhound's Mark
+Blood Explosion
+Overamplification
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, making its
+Shocks
+more effective but reflecting them back to you as well.
+Bloodhound's Mark
+Blood Explosion
+Neural Overload
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+. Nearby targets are marked when they are
+Primed for Electrocution
+, and hitting a marked target with a Supported Skill will
+Electrocute
+them.
+Bloodhound's Mark
+Blood Explosion
+Corrosion
+Tier: 1
+Supports any Skill that
+Hits
+, causing
+Poison
+it applies to also
+Break
+target
+Armour
+. Cannot Support Skills that
+Consume
+Fully Broken
+Armour
+.
+Bloodhound's Mark
+Blood Explosion
+Bursting Plague
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing enemies it
+Poisons
+to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by
+Minions
+.
+Bloodhound's Mark
+Blood Explosion
+Overabundance I
+Tier: 1
+Supports Skills which have a
+Limit
+, increasing that
+Limit
+at the cost of their duration..
+Bloodhound's Mark
+Blood Explosion
+Overabundance II
+Tier: 4 (Item Level 45)
+Supports Skills which have a
+Limit
+, increasing that
+Limit
+at the cost of their duration..
+Bloodhound's Mark
+Blood Explosion
+Overabundance III
+Supports Skills which have a
+Limit
+, doubling that
+Limit
+but
+Cursing
+yourself on use. Cannot Support
+Persistent
+Skills.
+Bloodhound's Mark
+Blood Explosion
+Electrocute
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing its
+Lightning
+damage to
+Electrocute
+targets.
+Bloodhound's Mark
+Blood Explosion
+Eonyr's Thunder
+Supports any Skill that
+Hits
+, causing its
+Lightning
+damage to
+Electrocute
+targets but preventing it from inflicting
+Shock
+. Targets slain while
+Electrocuted
+by Supported Skills explode, dealing a percentage of their maximum Life as
+Lightning
+damage.
+Bloodhound's Mark
+Blood Explosion
+Lockdown
+Supports any Skill that
+Hits
+, causing any
+Pin
+buildup it inflicts to be stronger the closer the target is to you.
+Bloodhound's Mark
+Blood Explosion
+Mobility
+Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, allowing you to move faster while using them.
+Bloodhound's Mark
+Blood Explosion
+Pin
+Tier: 1
+Supports any Skill that
+Hits
+, allowing its
+Physical
+damage to
+Pin
+targets but making it unable to
+Stun
+.
+Bloodhound's Mark
+Blood Explosion
+Pin II
+Supports any Skill that
+Hits
+, allowing its
+Physical
+damage to
+Pin
+targets but making it unable to
+Stun
+, as well as granting
+Critical Hit Chance
+against
+Immobilised
+targets.
+Bloodhound's Mark
+Blood Explosion
+Pin III
+Supports any Skill that
+Hits
+, allowing its
+Physical
+damage to
+Pin
+targets but making it unable to
+Stun
+.
+Pin
+buildup caused by Supported Skill is lessened, but
+Pin
+duration is significantly longer.
+Bloodhound's Mark
+Blood Explosion
+Bounty
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing enemies it kills to grant
+Flask
+and
+Charm
+charges.
+Bloodhound's Mark
+Blood Explosion
+Bounty II
+Supports any Skill that
+Hits
+, causing enemies it kills to grant more
+Flask
+and
+Charm
+charges.
+Bloodhound's Mark
+Blood Explosion
+Mana Bounty
+Supports any Skill that
+Hits
+, causing enemies it kills to grant more Mana Flask charges.
+Bloodhound's Mark
+Blood Explosion
+Life Bounty
+Supports any Skill that
+Hits
+, causing enemies it kills to grant more Life Flask charges.
+Bloodhound's Mark
+Blood Explosion
+Life Drain
+Tier: 1
+Supports any Skill that
+Hits
+, causing you to recover Life when it
+Culls
+a target.
+Bloodhound's Mark
+Blood Explosion
+Soul Drain
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing you to recover Mana when it
+Culls
+a target.
+Bloodhound's Mark
+Blood Explosion
+Innervate
+Tier: 1
+Supports damaging Skills you use or
+Trigger
+yourself.
+Shocking
+or
+Electrocuting
+targets with Supported Skills imbues your damage with
+Lightning
+damage for a short time.
+Bloodhound's Mark
+Blood Explosion
+Escalating Poison
+Tier: 1
+Supports any Skill that
+Hits
+, allowing it to inflict an extra
+Poison
+on targets but shortening the duration of those
+Poisons
+.
+Bloodhound's Mark
+Blood Explosion
+Lightning Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to inflict
+Exposure
+when it inflicts
+Shock
+.
+Bloodhound's Mark
+Blood Explosion
+Deadly Poison I
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing it to deal less damage but inflict more potent
+Poison
+.
+Bloodhound's Mark
+Blood Explosion
+Deadly Poison II
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to deal less damage but inflict more potent
+Poison
+.
+Bloodhound's Mark
+Blood Explosion
+Swift Affliction I
+Tier: 1
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Bloodhound's Mark
+Blood Explosion
+Swift Affliction II
+Tier: 3 (Item Level 33)
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Bloodhound's Mark
+Blood Explosion
+Acute Affliction
+Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non-
+Ailment
+damage over time.
+Bloodhound's Mark
+Blood Explosion
+Slow Potency
+Tier: 1
+Supports any Skill, causing
+Slows
+it inflicts to be more powerful.
+Bloodhound's Mark
+Blood Explosion
+Culling Strike I
+Tier: 4 (Item Level 45)
+Supports
+Attack
+Skills that
+Hit
+, causing them to
+Cull
+Rare and Unique
+targets on
+Hit
+.
+Bloodhound's Mark
+Blood Explosion
+Culling Strike II
+Tier: 5 (Item Level 55)
+Supports
+Attack
+Skills that
+Hit
+, causing them to
+Cull
+Rare and Unique
+targets on
+Hit
+, and increasing the threshold at which they will
+Cull
+targets.
+Bloodhound's Mark
+Blood Explosion
+Longshot I
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more damage from farther away.
+Bloodhound's Mark
+Blood Explosion
+Longshot II
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more damage from farther away.
+Bloodhound's Mark
+Blood Explosion
+Break Posture
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing them to
+Daze
+targets when they fully
+Break Armour
+.
+Bloodhound's Mark
+Blood Explosion
+Cooldown Recovery I
+Tier: 3 (Item Level 33)
+Supports Skills with Cooldowns, increasing the rate at which those
+Cooldowns Recover
+. Cannot Support the Skills of
+Minions
+.
+Bloodhound's Mark
+Blood Explosion
+Cooldown Recovery II
+Tier: 4 (Item Level 45)
+Supports Skills with Cooldowns, increasing the rate at which those
+Cooldowns Recover
+. Cannot Support the Skills of
+Minions
+.
+Bloodhound's Mark
+Blood Explosion
+Malady
+Supports Skills which
+Hit
+, causing base chance to inflict
+Bleeding
+with Supported Skills to instead apply to base chance to
+Poison
+and vice versa.
+Bloodhound's Mark
+Blood Explosion
+Overreach
+Supports
+Attacks
+which deal damage in an area. Supported Skills have significantly increased area of effect, but are less
+Accurate
+against nearby targets.
+Bloodhound's Mark
+Blood Explosion
+Commiserate
+Supports Skills you use or
+Trigger
+yourself which
+Hit
+. Supported Skills inflict more powerful
+Ailments
+if you are afflicted with those
+Ailments
+when you inflict them, while also removing from you any
+Ailment
+that they inflict.
+Bloodhound's Mark
+Blood Explosion
+Blindside
+Supports any Skill that
+Hits
+. Supported Skills are more likely to
+Critically Hit
+Blinded
+targets, and deal more damage with
+Critical Hits
+against
+Blinded
+targets, but cannot themselves inflict
+Blind
+.
+Bloodhound's Mark
+Blood Explosion
+Frenzied Riposte
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+you use or
+Trigger
+yourself that
+Hit
+, causing them to
+Consume
+the Parried
+Debuff
+on
+Hit
+to grant you a
+Frenzy Charge
+. Cannot Support Skills which already
+Consume
+the Parried
+Debuff
+.
+Bloodhound's Mark
+Blood Explosion
+Impale
+Tier: 4 (Item Level 45)
+Supports
+Attacks
+that
+Hit
+, causing them to
+Impale
+on
+Hit
+, but be unable to extract
+Impales
+.
+Bloodhound's Mark
+Blood Explosion
+Deliberation
+Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, causing you to move slower while using them, but granting more damage in exchange.
+Bloodhound's Mark
+Blood Explosion
+Admixture
+Supports any Skill that
+Hits
+.
+Bleeding
+inflicted by those
+Hits
+is more effective against
+Poisoned
+targets, and
+Poison
+is more effective against
+Bleeding
+targets.
+Bloodhound's Mark
+Blood Explosion
+Charge Inhibitor
+Tier: 2 (Item Level 16)
+Supports any Skill you use or
+Trigger
+yourself, causing it to deal more Damage if you have a
+Charge
+but prevents it from consuming
+Charges
+. Cannot Support Skills which require
+Charges
+to be used.
+Bloodhound's Mark
+Blood Explosion
+Frozen Spite
+Tier: 2 (Item Level 16)
+Supports Skills that
+Hit
+, causing
+Killing Blows
+on
+Frozen
+targets to
+Trigger
+Ice Fragments
+. Cannot Support Skills used by
+Minions
+or
+Totems
+.
+Bloodhound's Mark
+Blood Explosion
+Tul's Stillness
+Supports Skills that
+Hit
+, granting extra
+Chaos
+damage and causing
+Chaos
+damage to
+Contribute
+to
+Freeze Buildup
+.
+Bloodhound's Mark
+Blood Explosion
+Rakiata's Flow
+Supports Skills that
+Hit
+, causing those
+Hits
+to treat target
+Elemental Resistances
+as inverted.
+Bloodhound's Mark
+Blood Explosion
+Atziri's Impatience
+Supports Skills you use yourself that have Cooldowns, dramatically increasing the rate at which those
+Cooldowns Recover
+, but causing you to lose Life, Mana, and Energy Shield when they are used. Cannot Support
+Meta
+Skills or
+Persistent
+Skills, or Skills used by
+Minions
+.
+Bloodhound's Mark
+Blood Explosion
+Tacati's Ire
+Supports Skills which
+Hit
+.
+Poison
+inflicted with Supported Skills deals damage faster the higher your
+Rage
+.
+Bloodhound's Mark
+Blood Explosion
+Arakaali's Lust
+Supports any Skill that
+Hits
+, causing it to deal more damage the more
+Poisons
+are on the target.
+Bloodhound's Mark
+Blood Explosion
+Charged Mark
+Tier: 5 (Item Level 55)
+Supports
+Mark
+Skills, causing them to
+Trigger
+Charged Mark when they are
+Activated
+. Charged Mark creates
+Shocked Ground
+at the target's location.
+Bloodhound's Mark
+Blood Explosion
+Amplification
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, making its
+Shocks
+more effective.
+Bloodhound's Mark
+Blood Explosion
+Sitting Duck
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing targets
+Pinned
+by Supported Skills to also take increased
+Physical
+damage while
+Pinned
+.
+Bloodhound's Mark
+Blood Explosion
+Excision
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing them to remove an additional
+Impale
+on
+Hit
+.
+Bloodhound's Mark
+Blood Explosion
+Cold Attunement
+Tier: 1
+Supports any Skill that
+Hits
+, causing it to
+Gain
+Cold
+damage but deal less
+Fire
+and
+Lightning
+damage.
+Bloodhound's Mark
+Blood Explosion
+Magnified Area I
+Tier: 1
+Supports any Skill with an area of effect, making it larger.
+Bloodhound's Mark
+Blood Explosion
+Magnified Area II
+Tier: 3 (Item Level 33)
+Supports any Skill with an area of effect, making it larger.
+Bloodhound's Mark
+Blood Explosion
+Supercritical
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to deal more damage with
+Critical Hits
+but have less
+Critical Hit
+chance.
+Bloodhound's Mark
+Blood Explosion
+Mana Leech
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+that
+Hit
+, causing their
+Physical
+damage to
+Leech
+Mana.
+Bloodhound's Mark
+Blood Explosion
+Oisín's Oath
+Supports any Skill that
+Hits
+, causing it to
+Leech Mana
+based on [Elementaldamage|Elemental] damage instead of
+Physical
+damage.
+Bloodhound's Mark
+Blood Explosion
+Chaos Attunement
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to
+Gain
+Chaos
+damage but cost more Mana.
+Bloodhound's Mark
+Blood Explosion
+Concentrated Area
+Tier: 1
+Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher.
+Bloodhound's Mark
+Blood Explosion
+Ice Bite I
+Tier: 1
+Supports damaging Skills and
+Warcries
+you use or
+Trigger
+yourself.
+Freezing
+a target with Supported Skills grants a
+Buff
+that infuses your damage with
+Cold
+for a short time.
+Bloodhound's Mark
+Blood Explosion
+Ice Bite II
+Tier: 3 (Item Level 33)
+Supports damaging Skills and
+Warcries
+you use or
+Trigger
+yourself.
+Freezing
+a target with Supported Skills grants a
+Buff
+that infuses your damage with
+Cold
+for a short time.
+Bloodhound's Mark
+Blood Explosion
+Bhatair's Vengeance
+Supports
+Attacks
+and
+Warcries
+you use or
+Trigger
+yourself that
+Hit
+.
+Freezing
+a target with Supported Skills infuses you and your allies with
+Cold
+for a short time.
+Bloodhound's Mark
+Blood Explosion
+Freeze
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, making it more effective at
+Freezing
+targets.
+Bloodhound's Mark
+Blood Explosion
+Elemental Focus
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to deal more [Elementaldamage|Elemental damage] but be unable to inflict
+Elemental Ailments
+.
+Bloodhound's Mark
+Blood Explosion
+Wildfire
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+,
+Spreading
+Ignites
+it inflicts to nearby targets after a delay.
+Bloodhound's Mark
+Blood Explosion
+Withering Touch
+Tier: 1
+Supports any Skill that
+Hits
+, giving it a chance to
+Wither
+targets on
+Hit
+.
+Bloodhound's Mark
+Blood Explosion
+Frost Nexus
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing it to create patches of
+Chilled Ground
+around
+Frozen
+targets.
+Bloodhound's Mark
+Blood Explosion
+Shock Siphon
+Supports any Skill that
+Hits
+, causing you to recover
+Energy Shield
+when it kills a
+Shocked
+target.
+Bloodhound's Mark
+Blood Explosion
+Shock Conduction I
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, giving it a chance to also
+Shock
+nearby targets when you
+Shock
+a target.
+Bloodhound's Mark
+Blood Explosion
+Shock Conduction II
+Supports any Skill that
+Hits
+, giving it a chance to also
+Shock
+nearby targets when you
+Shock
+a target. Always
+Shocks
+targets which are
+Drenched
+.
+Bloodhound's Mark
+Blood Explosion
+Deep Freeze
+Tier: 1
+Supports any Skill that
+Hits
+, causing
+Freeze
+it inflicts to last longer.
+Bloodhound's Mark
+Blood Explosion
+Pinpoint Critical
+Supports any Skill that
+Hits
+, causing it to
+Critically Hit
+more often but deal less damage with
+Critical Hits
+.
+Bloodhound's Mark
+Blood Explosion
+Frostfire
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to
+Consume
+Freeze
+completely on
+Igniting
+a
+Frozen
+target to boost the effect of the
+Ignite
+. Cannot Support Skills that
+Consume
+Freeze
+or
+Ignite
+.
+Bloodhound's Mark
+Blood Explosion
+Stormfire
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+. Targets
+Shocked
+by Supported Skills take additional
+Lightning
+damage when taking
+Fire
+damage from
+Ignite
+.
+Bloodhound's Mark
+Blood Explosion
+Biting Frost I
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to deal more damage to
+Frozen
+targets but consume their
+Freeze
+. Cannot Support Skills that already
+Consume
+Freeze
+.
+Bloodhound's Mark
+Blood Explosion
+Biting Frost II
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, causing it to deal more damage to
+Frozen
+targets but consume their
+Freeze
+, leaving them
+Chilled
+. Cannot Support Skills that already
+Consume
+Freeze
+.
+Bloodhound's Mark
+Blood Explosion
+Fiery Death
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing targets it
+Ignites
+to have a chance to explode on death.
+Bloodhound's Mark
+Blood Explosion
+Find Weakness
+Tier: 1
+Supports any Skill that
+Hits
+, causing them to apply
+Critical Weakness
+to targets on full life.
+Bloodhound's Mark
+Blood Explosion
+Cold Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to inflict
+Exposure
+when it inflicts
+Freeze
+.
+Bloodhound's Mark
+Blood Explosion
+Physical Mastery
+Tier: 5 (Item Level 55)
+Supports
+Physical
+Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Potent Exposure
+Tier: 2 (Item Level 16)
+Supports Skills which can inflict
+Exposure
+on targets, increasing the effect of that
+Exposure
+.
+Bloodhound's Mark
+Blood Explosion
+Rising Tempest
+Tier: 2 (Item Level 16)
+Supports Skills which deal damage, raising
+Elemental damage
+dealt for each
+Elemental Type
+of Skills used in the past 8 seconds. Cannot Support Skills used by
+Minions
+.
+Bloodhound's Mark
+Blood Explosion
+Bone Shrapnel
+Tier: 2 (Item Level 16)
+Bloodhound's Mark
+Blood Explosion
+Profanity
+Tier: 1
+Supports Skills you use yourself. Supported Skills consume a
+Corpse
+on use, dealing more
+Chaos
+damage if they do.
+Bloodhound's Mark
+Blood Explosion
+Pervasive Profanity
+Tier: 5 (Item Level 55)
+Supports Skills you use yourself. Supported Skills consume a
+Corpse
+on use, dealing more
+Chaos
+damage if they do.
+Bloodhound's Mark
+Blood Explosion
+Embitter
+Tier: 2 (Item Level 16)
+Supports Skills which can damage targets with
+Hits
+, causing all sources of damage
+Gained
+to instead be treated as damage
+Gained
+as extra
+Cold
+for Supported Skills.
+Bloodhound's Mark
+Blood Explosion
+Catharsis
+Disabled, does nothing.
+Bloodhound's Mark
+Blood Explosion
+Static Shocks
+Tier: 3 (Item Level 33)
+Supports Skills which
+Hit
+.
+Shocking
+or
+Electrocuting
+a target with
+Hits
+from Supported Skills
+Triggers
+Static Shocks, causing that target to become a source of
+Lightning
+damage sending pulses towards nearby targets.
+Bloodhound's Mark
+Blood Explosion
+Grounding Rod
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+which
+Hit
+, applying the Grounding Rod
+Debuff
+to enemies you
+Electrocute
+with Supported Skills.
+Hitting
+an enemy afflicted by Grounding Rod with a
+Chaining
+Lightning
+beam
+Triggers
+Lightning Burst. Grounding Rod is removed when the enemy is no longer
+Electrocuted
+.
+Bloodhound's Mark
+Blood Explosion
+Living Lightning I
+Tier: 2 (Item Level 16)
+Supports Skills which
+Hit
+. When those skills deal
+Lightning
+damage with
+Hits
+they will
+Trigger
+Living Lightning to summon bolts of living electricity that use the
+Matching
+Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by
+Minions
+.
+Bloodhound's Mark
+Blood Explosion
+Living Lightning II
+Tier: 4 (Item Level 45)
+Supports Skills which
+Hit
+. When those skills deal
+Lightning
+damage with
+Hits
+they will
+Trigger
+Living Lightning to summon bolts of living electricity that use the
+Matching
+Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by
+Minions
+.
+Bloodhound's Mark
+Blood Explosion
+Electromagnetism
+Tier: 3 (Item Level 33)
+Supports Skills that
+Hit
+. When Supported Skills
+Hit
+a target that is near
+Shocked
+or
+Electrocuted
+targets, trigger Shocking Rift, sucking in nearby targets,
+Hindering
+them, and dealing
+Lightning
+damage at an interval.
+Bloodhound's Mark
+Blood Explosion
+Esh's Radiance
+Supports Skills that
+Hit
+, granting extra
+Chaos
+damage and causing
+Chaos
+damage to
+Contribute
+to
+Shock
+.
+Bloodhound's Mark
+Blood Explosion
+Varashta's Blessing
+Supports any Skill that can deal damage, causing it to deal more damage for each different
+Command
+Skill you have used in the past few seconds. Cannot Support Skills used by
+Minions
+.
+Bloodhound's Mark
+Blood Explosion
+Mark of Siphoning I
+Tier: 1
+Supports
+Mark
+Skills, causing targets they Mark to Leech
+Mana
+to you when you
+Hit
+them with
+Attacks
+.
+Bloodhound's Mark
+Blood Explosion
+Mark of Siphoning II
+Tier: 4 (Item Level 45)
+Supports
+Mark
+Skills, causing targets they Mark to Leech
+Life
+and
+Mana
+to you when you
+Hit
+them with
+Attacks
+.
+Bloodhound's Mark
+Blood Explosion
+Coursing Current
+Tier: 1
+Supports Skills which
+Hit
+.
+Shocking
+or
+Electrocuting
+a target with Supported Skills
+Triggers
+Coursing Current, which sends
+Chaining
+Lightning
+Projectiles
+to nearby
+Drenched
+targets.
+Bloodhound's Mark
+Blood Explosion
+Brittle Armour
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+.
+Freezing
+a target with Supported Skills causes
+Physical
+damage against them to
+Break Armour
+.
+Fully Breaking Armour
+with Supported Skills also increases
+Cold
+damage taken from
+Hits
+.
+Bloodhound's Mark
+Blood Explosion
+Practical Magic
+Tier: 3 (Item Level 33)
+Supports Skills which
+Hit
+.
+Heavy Stunning
+a target with Supported Skills causes you to deal more
+Spell
+damage for a duration.
+Bloodhound's Mark
+Blood Explosion
+Practical Magic II
+Supports Skills which
+Hit
+.
+Heavy Stunning
+a target with Supported Skills causes you to deal more
+Spell
+damage for a duration.
+Bloodhound's Mark
+Blood Explosion
+Eternal Mark
+Tier: 3 (Item Level 33)
+Supports
+Mark
+Skills, causing them to not be
+Consumed
+the first time they are
+Activated
+.
+Bloodhound's Mark
+Blood Explosion
+Elemental Penetration
+Supports any Skill that
+Hits
+, making those
+Hits
+Penetrate
+target
+Elemental
+resistances.
+Bloodhound's Mark
+Blood Explosion
+Pinned
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing any
+Pin
+it inflicts to last longer.
+Bloodhound's Mark
+Blood Explosion
+Reprieve
+Tier: 3 (Item Level 33)
+Supports Skills you use yourself, causing nearby targets to be briefly
+Slowed
+on Skill use.
+Bloodhound's Mark
+Blood Explosion
+Prolonged Electrocution
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing
+Electrocution
+it inflicts to last longer and apply
+Jolt
+stacks on targets, increasing the
+Lightning Damage
+they take.
+Bloodhound's Mark
+Blood Explosion
+Sevira's Malice
+Supports any Skill that
+Hits
+, causing it to
+Consume
+Freeze
+on the target to inflict
+Corrupted Blood
+. Cannot Support Skills that already
+Consume
+Freeze
+.
+Bloodhound's Mark
+Blood Explosion
+Darktongue's Reproach
+Bloodhound's Mark
+Blood Explosion
+Uhtred's Rite
+Supports Skills with Cooldowns, causing them to grant
+Overflowing Chalice
+when used. Supported Skills deal more damage during the effect of your Life Flask and have increased Mana Cost
+Efficiency
+during the effect of your Mana Flask.
+Bloodhound's Mark
+Blood Explosion
+Uhtred's Constellation
+Supports non-instant Skills you use yourself which have a Cooldown, granting them two additional Cooldown uses and more damage per different Skill with a Cooldown you have used recently.
+Bloodhound's Mark
+Blood Explosion
+Vorana's Siege
+Supports Skills which
+Hit
+targets and have an area of effect, increasing the affected area and causing it to
+Hit
+Isolated
+targets harder.
+Bloodhound's Mark
+Blood Explosion
+Mórrigan's Insight
+Supports any Skill that
+Hits
+, causing it to deal more damage and trigger Nature's Exchange when consuming
+Freeze
+on targets. Cannot Support Skills that already
+Consume
+Freeze
+.
+Bloodhound's Mark
+Blood Explosion
+Concussive Runes
+Supports
+Attacks
+that
+Hit
+, causing a Runic Shockwave to erupt under targets they
+Heavy Stun
+. The Shockwave costs
+Runic Ward
+, and will not
+Trigger
+if you do not have enough
+Runic Ward
+.
+Bloodhound's Mark
+Blood Explosion
+Runic Infusion
+Supports
+Attacks
+you use or
+Trigger
+yourself, causing them to cost
+Runic Ward
+to use but deal additional
+Physical
+damage based on their
+Runic Ward
+cost. Cannot Support
+Channelling
+Skills,
+Sustained
+Skills, or Skills without a cost.
+Bloodhound's Mark
+Blood Explosion
+Runic Extraction
+Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a
+Verisium Infusion
+Remnant
+.
+Bloodhound's Mark
+Blood Explosion
+Scouring Flame
+Supports any Skill that
+Hits
+, causing inflicted
+Ignites
+to deal more damage but the Skill to gain a
+Runic Ward
+cost.
+Bloodhound's Mark
+Blood Explosion
+Olroth's Hubris
+Supports
+Attacks
+you use or
+Trigger
+yourself that
+Hit
+, causing them to cost
+Runic Ward
+to use but deal additional
+Physical
+and
+Cold
+damage based on their
+Runic Ward
+cost, in addition to causing
+Physical
+damage to
+Contribute
+to
+Freeze
+buildup. Cannot Support
+Channelling
+Skills,
+Sustained
+Skills, or Skills without a cost.
+Bloodhound's Mark
+Blood Explosion
+Bloodhound's Mark
+Receives
+Heavy Stun
+buildup from
+Blood Loss
+, and releases a blood explosion when killed or
+Heavy Stunned
+.
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+14
+Buff Related /1
+tbl
+code
+mod
+MarkTypes
+BloodhoundMark
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

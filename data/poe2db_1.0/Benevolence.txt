@@ -1,0 +1,138 @@
+Benevolence - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Unique "> Benevolence
+Benevolence
+Commander Sword
+One Hand Swords
+Quality : +20%
+Physical Damage: 40-54
+Critical Hit Chance: 5%
+Attacks per Second: 1.45
+Weapon Range: 1.3
+Requires: Level 54 , 44 Str , 62 Dex
+Grants Skill: Level 13 Tear Through Reality
+Rallies for (10 — 12) % of Weapon Damage
+(200 — 300) % increased Magnitude of Ignite inflicted with this weapon
+Chaos Incarnate
+play makoto chaos slash effects on strikes [1]
++10.74% to [Critical
+Adds 144 to 295 [Chaos] damage
+The Keepers fashioned for their master
+a symbol of their unerring devotion.
+The Dreamer took the blade in hand,
+and rent a hole in reality itself.
+Vaal Orb Corrupted Enchantment /12
+1 1 1 (10 — 20) % reduced Attribute Requirements
+Item Level Local Weight 1 (10 — 20) % reduced Attribute Requirements 1
+Close
+1 1 1 Damage Physical Attack (15 — 25) % increased Physical Damage
+Item Level Local Weight 1 (15 — 25) % increased Physical Damage Damage Physical Attack 1
+Close
+1 1 1 Damage Elemental Fire Attack Adds (9 — 14) to (15 — 22) Fire Damage
+Item Level Local Weight 1 Adds (9 — 14) to (15 — 22) Fire Damage Damage Elemental Fire Attack 1
+Close
+1 1 1 Damage Elemental Cold Attack Adds (8 — 12) to (13 — 19) Cold Damage
+Item Level Local Weight 1 Adds (8 — 12) to (13 — 19) Cold Damage Damage Elemental Cold Attack 1
+Close
+1 1 1 Damage Elemental Lightning Attack Adds (1 — 2) to (29 — 43) Lightning Damage
+Item Level Local Weight 1 Adds (1 — 2) to (29 — 43) Lightning Damage Damage Elemental Lightning Attack 1
+Close
+1 1 1 Damage Chaos Attack Adds (7 — 11) to (12 — 18) Chaos damage
+Item Level Local Weight 1 Adds (7 — 11) to (12 — 18) Chaos damage Damage Chaos Attack 1
+Close
+1 1 1 Attack Speed (6 — 8) % increased Attack Speed
+Item Level Local Weight 1 (6 — 8) % increased Attack Speed Attack Speed 1
+Close
+1 1 1 Damage Attack Critical +(5 — 10) % to Critical Damage Bonus
+Item Level Local Weight 1 +(5 — 10) % to Critical Damage Bonus Damage Attack Critical 1
+Close
+1 1 1 Causes (20 — 30) % increased Stun Buildup
+Item Level Local Weight 1 Causes (20 — 30) % increased Stun Buildup 1
+Close
+1 1 1 Attack (10 — 20) % increased Melee Strike Range with this weapon
+Item Level Local Weight 1 (10 — 20) % increased Melee Strike Range with this weapon Attack 1
+Close
+1 1 1 Grants 1 Rage on Hit
+Item Level Local Weight 1 Grants 1 Rage on Hit 1
+Close
+1 1 1 Damage Elemental Fire Cold Lightning (20 — 30) % increased Elemental Damage with Attacks
+Item Level Global Weight 1 (20 — 30) % increased Elemental Damage with Attacks Damage Elemental Fire Cold Lightning 1
+Close
+12 1 Total
+Version history /1
+Version
+Changes
+1.0.0
+- New Unique item: Benevolence .
+- New Unique item: Benevolence . (previously Keeper's Oblation)
+The Market
+The Market
+Acronym
+Chaos damage , Ignite , Magnitude
+Icon
+Art/2DItems/Weapons/OneHandWeapons/OneHandSwords/Uniques/ChayulasSword
+Release Version
+Conquerors of Wraeclast
+BaseType
+Commander Sword
+Rallies for (10 — 12) % of Weapon Damage
+Family LocalNearbyAlliesGainDamageBasedOnWeapon Domains Item (1) GenerationType Unique (3) Stats local aura grant % base attack damage to nearby allies 10 — 12 Local
+Family DisplayOnlyCharacterSkill Domains Item (1) GenerationType Unique (3)
+Family GrantedSkill Domains Item (1) GenerationType Unique (3) Craft Tags skill
+(200 — 300) % increased Magnitude of Ignite inflicted with this weapon
+Family IgniteEffect Domains Item (1) GenerationType Unique (3) Stats local ignite effect +% 200 — 300 Local
+Craft Tags elemental_damage Damage Elemental Fire Ailment
+Chaos Incarnate
+play makoto chaos slash effects on strikes [1]
+Family Keystone Domains Item (1) GenerationType Unique (3) Stats keystone chaos incarnate 1 — 1 Global
+play makoto chaos slash effects on strikes 1 — 1 Global
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

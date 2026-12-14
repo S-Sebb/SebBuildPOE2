@@ -1,0 +1,214 @@
+Darkness - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+delve_degen_buff buff
+delve_antilight buff
+delve_blackhole_aura buff
+kulemak_boss_darkness buff
+ritual_wendigo_darkness buff
+darkness_vacuum_aura_damaging buff
+ritual_wendigo_boss_wave_slow buff
+Darkness Ref /3
+Darkness Acronym
+Darkness
+The darkness is overwhelming; you are dying. Get to the light!
+current_delve_degen_stacks
+delve_base_darkness_damage_percent_of_maximum_life_taken_per_minute
+delve_base_darkness_damage_percent_of_maximum_energy_shield_taken_per_minute
+base_delve_darkness_damage_taken_per_minute
+IsShowCount
+1
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+4
+Code delve base darkness damage percent of maximum life taken per minute IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 3
+Code delve base darkness damage percent of maximum energy shield taken per minute IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 3
+Code base delve darkness damage taken per minute IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 1
+Code max delve degen stacks IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 3
+Code current delve degen stacks IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 3
+Darkness
+delve_antilight
+delve_in_antilight
+IsInvisible
+1
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+3
+Buff Related /1
+tbl
+code
+mod
+AddBuffToTargetVarieties
+Code delve in antilight IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 0 StatSemantics 4
+Darkness
+delve_blackhole_aura
+delve_in_antilight
+IsInvisible
+1
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+3
+Code delve in antilight IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 0 StatSemantics 4
+Darkness
+You deal no Damage while in Darkness.
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+3
+Darkness
+You are taking Physical Damage over time.
+base_physical_damage_taken_per_minute
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+3
+Code base physical damage taken per minute IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 3
+Darkness
+You are fighting against the darkness! Your movement speed against the flow is slowed, and you are taking Physical Damage over time.
+base_physical_damage_taken_per_minute
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+3
+Code base physical damage taken per minute IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 3
+Darkness
+You are slowed and are taking Physical Damage over time.
+base_movement_velocity_+%
+base_physical_damage_taken_per_minute
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+3
+Code base movement velocity +% IsPublic 1 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 1
+Code base physical damage taken per minute IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 3
+Darkness Ref /3
+Darkness
+Ambushing Attacks expend all of your Darkness to deal 2% more damage per Darkness expended. By default you have 30 maximum Darkness, and Darkness only decays if you do not gain any for 30 seconds.
+Darkness and Rage fight for control of your emotions. Gaining Darkness while you have Rage will cause you to lose Rage if there isn't space for both, and vice versa.
+Rage
+Rage grants 1% more Attack damage per 1 Rage. By default, you have 30 maximum Rage and lose 1 Rage every 0.2 seconds. Rage loss is paused for 4 seconds upon gaining Rage, or after taking damage.
+Only one Hit every 0.5 seconds can cause you to gain Rage.
+Rage and Darkness fight for control of your emotions. Gaining Rage while you have Darkness will cause you to lose Darkness if there isn't space for both, and vice versa.
+Valour
+Valour grants 1% more Armour and Evasion per 1 Valour. By default, you have 40 maximum Valour.
+While you have Valour, you may not gain Rage or Darkness . Any Valour gained while you have Rage instead removes an equal amount of Rage , and the same is true for Darkness .
+All Valour is lost if you have not gained or consumed Valour in the last 20 seconds.
+Engulfed In Darkness
+Engulfed in Darkness is a Debuff . Engulfed targets are Blinded for as long as they are Engulfed, and Impaling them grants the Impaler 1 Darkness up to 50 times per second.
+By default, Engulfed in Darkness can be Consumed 1 additional time from Rare enemies before being removed, or 2 additional times from Unique enemies.
+Acronym ">
+Darkness
+Ambushing Attacks expend all of your Darkness to deal 2% more damage per Darkness expended. By default you have 30 maximum Darkness, and Darkness only decays if you do not gain any for 30 seconds.
+Darkness and Rage fight for control of your emotions. Gaining Darkness while you have Rage will cause you to lose Rage if there isn't space for both, and vice versa.
+Item mods /2
+Name
+Level
+Pre/Suf
+Description
+Weight
+of Dusk
+50
+Suffix
++(3 — 6) to Maximum Darkness
+dagger 1
+default 0
+of the Eclipse
+75
+Suffix
++(7 — 10) to Maximum Darkness
+dagger 1
+default 0
+Monsters mods /1
+Name
+Level
+Pre/Suf
+Description
+Weight
+1
+Unique
+monster ignores delve darkness mechanic [1]
+Misc mods /4
+Name
+Level
+Domain
+Pre/Suf
+Description
+Weight
+1
+SanctumRelic
+Unique
+Zarokh, the Temporal drops Against the Darkness
+of Ulaman
+65
+Abyss
+Suffix
++(4 — 8) to Maximum Darkness
+dagger 1
+default 0
+ulaman_mod 1
+of Blood
+65
+PrimordialAltar
+Suffix
+Gain 1 Darkness on Hit with Chaos Skills
+amulet 1
+default 0
+of Blood
+65
+PrimordialAltar
+Suffix
+Trigger Engulf In Darkness on Hit with Chaos Skills
+dagger 1
+default 0
+Item /3
+Spectral Kris Physical Damage: 18-55
+Critical Hit Chance: 15%
+Attacks per Second: 1.75
+Weapon Range: 1.4
+Requires: Level 76 , 96 Dex , 76 Int
++(5 — 7) to Maximum Darkness
+Phantom Kris Physical Damage: 14-43
+Critical Hit Chance: 15%
+Attacks per Second: 1.75
+Weapon Range: 1.4
+Requires: Level 49 , 57 Dex , 40 Int
++(5 — 7) to Maximum Darkness
+Zarokh's Reliquary Key: Against the Darkness Chest drops Against the Darkness
+Unique /1
+Relics
+The Desperate Alliance Vase Relic
+Relics
+Zarokh, the Temporal drops Against the Darkness
+Zarokh, the Temporal deals 100 % more Damage
+Zarokh, the Temporal takes 75 % less Damage
+This item is destroyed when applied to a Trial
+Ascendancy Passive /2
+Shared Teachings
+Ascendancy: Acolyte of Chayula
+Character: Monk
+Grants Skill: Dreamer's Path
+You and your Keeper of the Flame Melee Hits grant the other Flame Training
+chayulas teachings % damage to gain as chaos [4]
+maximum chayulas teachings [5]
+Herald of the Dreamer
+Ascendancy: Acolyte of Chayula
+Character: Monk
+Grants Skill: Herald of Chayula
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.

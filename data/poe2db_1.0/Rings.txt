@@ -1,0 +1,6353 @@
+Rings - PoE2DB, Path of Exile Wiki us
+window.nitroAds=window.nitroAds||{createAd:function(){return new Promise(e=>{window.nitroAds.queue.push(["createAd",arguments,e])})},addUserToken:function(){window.nitroAds.queue.push(["addUserToken",arguments])},queue:[]};
+Update cookie preferences
+if (window["nitroAds"] && window["nitroAds"].loaded) {
+document.getElementById("consent-box").style.display = window["__tcfapi"]
+? ""
+: "none";
+} else {
+document.addEventListener(
+"nitroAds.loaded",
+() =>
+(document.getElementById("consent-box").style.display = window["__tcfapi"]
+? ""
+: "none")
+);
+}
+window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag('js', new Date());
+gtag('config', 'G-6598Z863E2');
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+sidebar160("leftside_banner", "left");
+sidebar160("rightside_banner", "right");
+topbanner970("topbanner970");
+Rings Unique /43
+Rings Item /29
+Modifiers Calc
+Vaal Orb Corrupted Enchantment /12
+Rings Unique /43
+Rings
+Blackheart
+Iron Ring
+Rings
+Requires:
+Level 1
+Adds
+1
+to
+4
+Physical
+Damage to
+Attacks
+(3
+—
+6)
+Life Regeneration per second
+Adds
+(4
+—
+6)
+to
+(8
+—
+10)
+Chaos
+Damage to
+Attacks
++(10
+—
+20)
+% of
+Armour
+also applies to
+Chaos Damage
+25
+% chance to
+Intimidate
+Enemies for 4 seconds on
+Hit
+Icefang Orbit
+Iron Ring
+Rings
+Requires:
+Level 36
+Adds
+1
+to
+4
+Physical
+Damage to
+Attacks
+Adds
+(5
+—
+7)
+to
+(9
+—
+13)
+Physical
+Damage to
+Attacks
++(20
+—
+30)
+to
+Dexterity
+(10
+—
+20)
+% chance to
+Poison
+on
+Hit
+All Damage
+taken from
+Hits
+while
+Poisoned
+Contributes
+to
+Magnitude
+of
+Chill
+on you
+All Damage
+from
+Hits
+against
+Poisoned
+targets
+Contributes
+to
+Chill
+Magnitude
+(25
+—
+35)
+% increased
+Magnitude
+of
+Poison
+you inflict
+Prized Pain
+Iron Ring
+Rings
+Requires:
+Level 48
+Adds
+1
+to
+4
+Physical
+Damage to
+Attacks
++(20
+—
+30)
+to
+Strength
+Skills
+Gain
+10
+% of Mana Cost as
+Extra
+Life Cost
+(24
+—
+35)
+to
+(36
+—
+53)
+Physical
+Thorns
+damage
+(15
+—
+25)
+% chance to deal your
+Thorns
+Damage to Enemies you
+Hit
+with
+Melee
+Attacks
+Venopuncture
+Iron Ring
+Rings
+Requires:
+Level 36
+Adds
+1
+to
+4
+Physical
+Damage to
+Attacks
+Adds
+(5
+—
+7)
+to
+(9
+—
+13)
+Physical
+Damage to
+Attacks
++(20
+—
+30)
+to
+Strength
+(10
+—
+20)
+% chance to inflict
+Bleeding
+(15
+—
+25)
+% increased
+Magnitude
+of
+Bleeding
+you inflict
+All Damage
+taken from
+Hits
+while
+Bleeding
+Contributes
+to
+Magnitude
+of
+Chill
+on you
+All Damage
+from
+Hits
+against
+Bleeding
+targets
+Contributes
+to
+Chill
+Magnitude
+Doedre's Damning
+Lazuli Ring
+Rings
+Requires:
+Level 1
++(20
+—
+30)
+to maximum Mana
++(5
+—
+15)
+% to all
+Elemental
+Resistances
+Gain
+(1
+—
+10)
+Mana per enemy killed
+You can apply an additional
+Curse
+Glowswarm
+Lazuli Ring
+Rings
+Requires:
+Level 1
++(20
+—
+30)
+to maximum Mana
++(40
+—
+60)
+to maximum Mana
+(20
+—
+30)
+% increased
+Flask
+Mana Recovery rate
+Mana
+Flasks
+gain
+(0.3
+—
+0.5)
+charges per Second
+Using a Mana
+Flask
+grants
+Guard
+equal to
+100
+% of Flask's recovery amount for 4 seconds
+Seed of Cataclysm
+Lazuli Ring
+Rings
+Requires:
+Level 1
++(20
+—
+30)
+to maximum Mana
+5
+% reduced
+Critical Spell Damage Bonus
+per
+Critical
+Hit
+you've dealt with
+Spells
+Recently
+(25
+—
+40)
+% increased
+Critical Hit Chance
+for
+Spells
++(13
+—
+17)
+% to
+Chaos Resistance
+10
+% increased Mana Cost of Skills
+(15
+—
+30)
+% chance for
+Spell
+Damage with
+Critical
+Hits
+to be
+Lucky
+Cracklecreep
+Ruby Ring
+Rings
+Requires:
+Level 8
++(20
+—
+30)
+% to
+Fire Resistance
+(20
+—
+30)
+% increased
+Fire
+Damage
+(3.1
+—
+6)
+Life Regeneration per second
+(20
+—
+30)
+% increased Mana Regeneration Rate
+Ignites
+you inflict
+spread
+to other Enemies that
+stay within 1.5 metres for 0.5 seconds
+Blistering Bond
+Ruby Ring
+Rings
+Requires:
+Level 8
++(20
+—
+30)
+% to
+Fire Resistance
++(40
+—
+60)
+to maximum Life
++(20
+—
+30)
+% to
+Fire Resistance
+(-15
+—
+-10)
+% to
+Cold Resistance
+You take
+Fire
+Damage instead of
+Physical
+Damage from
+Bleeding
+Fire Damage
+also
+Contributes
+to
+Bleeding
+Magnitude
+Bleeding
+you inflict deals
+Fire Damage
+instead of
+Physical Damage
+Polcirkeln
+Sapphire Ring
+Rings
+Requires:
+Level 12
++(20
+—
+30)
+% to
+Cold Resistance
+(20
+—
+30)
+% increased
+Cold
+Damage
++(40
+—
+60)
+to maximum Mana
++(10
+—
+15)
+to
+Strength
+Enemies
+Chilled
+by your
+Hits
+can be
+Shattered
+as though
+Frozen
+Dream Fragments
+Sapphire Ring
+Rings
+Requires:
+Level 12
++(20
+—
+30)
+% to
+Cold Resistance
+(10
+—
+15)
+% increased maximum Mana
+(30
+—
+50)
+% increased Mana Regeneration Rate
+You cannot be
+Chilled
+or
+Frozen
+Whisper of the Brotherhood
+Sapphire Ring
+Rings
+Requires:
+Level 32
++(20
+—
+30)
+% to
+Cold Resistance
+(5
+—
+10)
+% increased
+Skill Speed
+100
+% of
+Cold
+Damage
+Converted
+to
+Lightning
+Damage
++(10
+—
+20)
+to
+Dexterity
+(25
+—
+35)
+% increased Mana Regeneration Rate
+The Burrower
+Topaz Ring
+Rings
+Requires:
+Level 16
++(20
+—
+30)
+% to
+Lightning Resistance
+-10
+% to
+Cold Resistance
++(20
+—
+30)
+% to
+Lightning Resistance
+(30
+—
+50)
+% increased Mana Regeneration Rate
+Lightning
+Damage of Enemies
+Hitting
+you is
+Unlucky
+Call of the Brotherhood
+Topaz Ring
+Rings
+Requires:
+Level 32
++(20
+—
+30)
+% to
+Lightning Resistance
+100
+% of
+Lightning
+Damage
+Converted
+to
+Cold
+Damage
++(10
+—
+20)
+to
+Intelligence
+(25
+—
+35)
+% increased Mana Regeneration Rate
+(20
+—
+30)
+% increased
+Freeze
+Buildup
+Levinstone
+Topaz Ring
+Rings
+Requires:
+Level 16
++(20
+—
+30)
+% to
+Lightning Resistance
++(40
+—
+60)
+to maximum Mana
+(10
+—
+20)
+% increased chance to
+Shock
+Lightning Skills
+Chain
++1
+times
+(10
+—
+20)
+% increased
+Magnitude
+of
+Shock
+you inflict
+Ming's Heart
+Amethyst Ring
+Rings
+Requires:
+Level 20
++(7
+—
+13)
+% to
+Chaos Resistance
+Gain
+(30
+—
+40)
+% of Damage as Extra
+Chaos
+Damage
+20
+% reduced maximum Life
+30
+% reduced Global
+Armour
+,
+Evasion
+and
+Energy Shield
+Original Sin
+Amethyst Ring
+Rings
+Requires:
+Level 20
++(7
+—
+13)
+% to
+Chaos Resistance
+100
+% of
+Elemental Damage
+Converted
+to
+Chaos
+Damage
++(17
+—
+23)
+% to
+Chaos Resistance
+Blackflame
+Amethyst Ring
+Rings
+Requires:
+Level 20
++(7
+—
+13)
+% to
+Chaos Resistance
+Ignite
+you inflict deals
+Chaos Damage
+instead of
+Fire Damage
+(15
+—
+30)
+% increased Mana Regeneration Rate
+(80
+—
+100)
+% increased
+Ignite
+Magnitude
+(60
+—
+75)
+% reduced Ignite Duration on Enemies
+Withered
+you inflict also increases
+Fire
+Hit
+Damage Taken
+Withered
+does not expire on Enemies
+Ignited
+by you
+use unique blackflame ignite effect [1]
+Veilpiercer
+Amethyst Ring
+Rings
+Requires:
+Level 20
++(7
+—
+13)
+% to
+Chaos Resistance
++(60
+—
+100)
+to maximum Mana
++(15
+—
+25)
+to
+Intelligence
+Curses
+you inflict can affect
+Hexproof
+Enemies
+Curses
+you inflict spread to enemies within 3 metres when
+Cursed
+enemy dies
+Gain 1
+Dark Whisper
+every second there is a
+Cursed
+Enemy in your
+Presence
+(20
+—
+40)
+% increased Damage with
+Hits
+against targets in your
+Presence
+Vigilant View
+Emerald Ring
+Rings
+Requires:
+Level 26
++(120
+—
+160)
+to
+Accuracy
+Rating
++(100
+—
+150)
+to
+Accuracy
+Rating
++(100
+—
+150)
+to
+Evasion
+Rating
+(10
+—
+20)
+% increased
+Rarity of Items
+found
++(20
+—
+30)
+to
+Dexterity
+Enemies have an
+Accuracy
+Penalty against you based on Distance
+Maximum Chance to
+Evade
+is 50%
+Death Rush
+Emerald Ring
+Rings
+Requires:
+Level 26
++(120
+—
+160)
+to
+Accuracy
+Rating
++(75
+—
+125)
+to
+Accuracy
+Rating
++(75
+—
+125)
+to
+Evasion
+Rating
+Leech
+5
+% of
+Physical
+Attack
+Damage as Life
+You gain
+Onslaught
+for
+4
+seconds on Kill
+Thief's Torment
+Emerald Ring
+Rings
+Requires:
+Level 26
++(120
+—
+160)
+to
+Accuracy
+Rating
+(30
+—
+40)
+% increased
+Rarity of Items
+found
++(10
+—
+15)
+% to all
+Elemental
+Resistances
+Gain
+25
+Life per Enemy Hit with
+Attacks
+Can't use other Rings
+Gain
+15
+Mana per Enemy Hit with
+Attacks
+50
+% reduced Duration of
+Curses
+on you
+Evergrasping Ring
+Pearl Ring
+Rings
+Requires:
+Level 32
+(7
+—
+10)
+% increased Cast Speed
++(60
+—
+100)
+to maximum Mana
+Allies
+in your
+Presence
+Gain
+(15
+—
+25)
+% of Damage as Extra
+Chaos
+Damage
+Enemies in your
+Presence
+Gain
+(6
+—
+12)
+% of Damage as Extra
+Chaos
+Damage
+Snakepit
+Pearl Ring
+Rings
+Requires:
+Level 32
+(7
+—
+10)
+% increased Cast Speed
+(20
+—
+30)
+% increased
+Spell
+Damage
+(10
+—
+15)
+% increased Cast Speed
+Left ring slot:
+Projectiles
+from
+Spells
+cannot
+Chain
+Left ring slot:
+Projectiles
+from
+Spells
+Fork
+Right ring slot:
+Projectiles
+from
+Spells
+Chain
++
+1
+times
+Right ring slot:
+Projectiles
+from
+Spells
+cannot
+Fork
+Projectiles
+from
+Spells
+cannot
+Pierce
+Heartbound Loop
+Pearl Ring
+Rings
+Requires:
+Level 32
+(7
+—
+10)
+% increased Cast Speed
+Minions
+have
+(10
+—
+15)
+% increased maximum Life
+(10
+—
+15)
+Life Regeneration per second
+(20
+—
+40)
+% increased Mana Regeneration Rate
+300
+Physical
+Damage taken on
+Minion
+Death
+Minions
+Revive
+(10
+—
+15)
+% faster
+Gifts from Above
+Prismatic Ring
+Rings
+Requires:
+Level 35
++(7
+—
+10)
+% to all
+Elemental
+Resistances
+(20
+—
+30)
+% increased
+Critical Hit
+Chance
+(20
+—
+30)
+% increased
+Light Radius
+(20
+—
+30)
+% increased
+Rarity of Items
+Dropped by Enemies killed with a
+Critical Hit
+You have
+Consecrated Ground
+around you while stationary
+The Taming
+Prismatic Ring
+Rings
+Requires:
+Level 42
++(7
+—
+10)
+% to all
+Elemental
+Resistances
++(10
+—
+20)
+% to all
+Elemental
+Resistances
+(10
+—
+20)
+% increased Damage for each type of
+Elemental Ailment
+on Enemy
+Wind Skills
+which can be boosted by
+Elemental Ground Surfaces
+have:
+(25
+—
+50)
+% chance to count as being boosted by
+Ignited Ground
+,
+(25
+—
+50)
+% chance to count as being boosted by
+Shocked Ground
+,
+(25
+—
+50)
+% chance to count as being boosted by
+Chilled Ground
+Perandus Seal
+Gold Ring
+Rings
+Requires:
+Level 40
+(6
+—
+15)
+% increased
+Rarity of Items
+found
++(30
+—
+50)
+to maximum Mana
++(5
+—
+10)
+to all
+Attributes
+(10
+—
+15)
+% increased Quantity of Gold Dropped by Slain Enemies
+Andvarius
+Gold Ring
+Rings
+Requires:
+Level 40
+(6
+—
+15)
+% increased
+Rarity of Items
+found
+(50
+—
+70)
+% increased
+Rarity of Items
+found
++10
+to
+Dexterity
+-20
+% to all
+Elemental
+Resistances
+Ventor's Gamble
+Gold Ring
+Rings
+Requires:
+Level 64
+(6
+—
+15)
+% increased
+Rarity of Items
+found
++(0
+—
+80)
+to maximum Life
++(0
+—
+20)
+to
+Spirit
+(-25
+—
+25)
+% reduced
+Rarity of Items
+found
+(-40
+—
+40)
+% to
+Fire Resistance
+(-40
+—
+40)
+% to
+Cold Resistance
+(-40
+—
+40)
+% to
+Lightning Resistance
+Bursting Decay
+Unset Ring
+Rings
+Requires:
+Level 60
+Grants
+1
+additional Skill Slots
+(15
+—
+25)
+% increased
+Rarity of Items
+found
++(17
+—
+23)
+% to
+Chaos Resistance
+Lose
+5
+% of maximum Life per second
+Attacks
+have added
+Physical
+damage equal to
+3
+% of maximum Life
+Grip of Kulemak
+Abyssal Signet
+Rings
+Requires:
+Level 1
+Inflict
+Abyssal Wasting
+on
+Hit
+(20
+—
+30)
+% reduced
+Presence
+Area of Effect
+(20
+—
+30)
+% reduced
+Light Radius
+Grip of Kulemak
+Abyssal Signet
+Rings
+Requires:
+Level 1
+Inflict
+Abyssal Wasting
+on
+Hit
+(20
+—
+30)
+% reduced
+Presence
+Area of Effect
+(20
+—
+30)
+% reduced
+Light Radius
+[Can gain 1 custom Desecrated Modifiers]
+Grip of Kulemak
+Abyssal Signet
+Rings
+Requires:
+Level 1
+Inflict
+Abyssal Wasting
+on
+Hit
+(20
+—
+30)
+% reduced
+Presence
+Area of Effect
+(20
+—
+30)
+% reduced
+Light Radius
+[Can gain 2 custom Desecrated Modifiers]
+Grip of Kulemak
+Abyssal Signet
+Rings
+Requires:
+Level 1
+Inflict
+Abyssal Wasting
+on
+Hit
+(20
+—
+30)
+% reduced
+Presence
+Area of Effect
+(20
+—
+30)
+% reduced
+Light Radius
+[Can gain 3 custom Desecrated Modifiers]
+Grip of Kulemak
+Abyssal Signet
+Rings
+Requires:
+Level 1
+Inflict
+Abyssal Wasting
+on
+Hit
+(20
+—
+30)
+% reduced
+Presence
+Area of Effect
+(20
+—
+30)
+% reduced
+Light Radius
+[Can gain 4 custom Desecrated Modifiers]
+Berek's Pass
+Two-Stone Ring
+Rings
+Requires:
+Level 42
++(12
+—
+16)
+% to Fire and Cold Resistances
++(10
+—
+20)
+to
+Strength
+and
+Intelligence
++(10
+—
+20)
+% to Fire and Cold Resistances
+Regenerate
+(1
+—
+2)
+% of maximum Life per second while
+Ignited
+Wind Skills
+which can be boosted by
+Elemental Ground Surfaces
+count
+as being boosted by
+Chilled Ground
+Berek's Respite
+Two-Stone Ring
+Rings
+Requires:
+Level 42
++(12
+—
+16)
+% to Fire and Lightning Resistances
++(10
+—
+20)
+to
+Strength
+and
+Dexterity
++(10
+—
+20)
+% to Fire and Lightning Resistances
+(15
+—
+25)
+% increased
+Critical Damage Bonus
+while
+Shocked
+Wind Skills
+which can be boosted by
+Elemental Ground Surfaces
+count
+as being boosted by
+Ignited Ground
+Berek's Grip
+Two-Stone Ring
+Rings
+Requires:
+Level 42
++(12
+—
+16)
+% to Cold and Lightning Resistances
++(10
+—
+20)
+to
+Dexterity
+and
+Intelligence
++(10
+—
+20)
+% to Cold and Lightning Resistances
+Hits
+against you have
+(35
+—
+50)
+% reduced
+Critical Hit Chance
+while you are
+Chilled
+Wind Skills
+which can be boosted by
+Elemental Ground Surfaces
+count
+as being boosted by
+Shocked Ground
+Kalandra's Touch
+Ring
+Rings
+Requires:
+Level 1
+Reflects opposite Ring
+Safrin's Resolve
+Ring
+Rings
+Requires:
+Level 40
+You can only Socket Ruby Jewels in this item
++(5
+—
+10)
+% to
+Cold
+and
+Lightning
+Resistances
+per
+Equipped Item
+with a
+Fire
+Resistance
+Modifier
+(10
+—
+20)
+% increased
+Rarity of Items
+found
++(10
+—
+20)
+to all
+Attributes
+Has 1 Jewel Socket (Hidden)
+Eshtera's Path
+Ring
+Rings
+Requires:
+Level 1
+You can only Socket Sapphire Jewels in this item
++(5
+—
+10)
+% to
+Fire
+and
+Cold
+Resistances
+per
+Equipped Item
+with a
+Lightning
+Resistance
+Modifier
+(10
+—
+20)
+% increased
+Rarity of Items
+found
++(10
+—
+20)
+to all
+Attributes
+Has 1 Jewel Socket (Hidden)
+Zaida's Longevity
+Ring
+Rings
+Requires:
+Level 40
+You can only Socket Emerald Jewels in this item
+(10
+—
+20)
+% increased
+Rarity of Items
+found
++(10
+—
+20)
+to all
+Attributes
++(5
+—
+10)
+% to
+Fire
+and
+Lightning
+Resistances
+per
+Equipped Item
+with a
+Cold
+Resistance
+Modifier
+Has 1 Jewel Socket (Hidden)
+Rings Item /29
+Golden Hoop
+Requires:
+Level 12
++(8
+—
+12)
+to all
+Attributes
+Iron Ring
+Adds
+1
+to
+4
+Physical
+Damage to
+Attacks
+Lazuli Ring
++(20
+—
+30)
+to maximum Mana
+Ruby Ring
+Requires:
+Level 8
++(20
+—
+30)
+% to
+Fire Resistance
+Sapphire Ring
+Requires:
+Level 12
++(20
+—
+30)
+% to
+Cold Resistance
+Topaz Ring
+Requires:
+Level 16
++(20
+—
+30)
+% to
+Lightning Resistance
+Amethyst Ring
+Requires:
+Level 20
++(7
+—
+13)
+% to
+Chaos Resistance
+Emerald Ring
+Requires:
+Level 26
++(120
+—
+160)
+to
+Accuracy
+Rating
+Pearl Ring
+Requires:
+Level 32
+(7
+—
+10)
+% increased Cast Speed
+Prismatic Ring
+Requires:
+Level 35
++(7
+—
+10)
+% to all
+Elemental
+Resistances
+Gold Ring
+Requires:
+Level 40
+(6
+—
+15)
+% increased
+Rarity of Items
+found
+Unset Ring
+Requires:
+Level 44
+Grants
+1
+additional Skill Slots
+Abyssal Signet
+Requires:
+Level 40
+Inflict
+Abyssal Wasting
+on
+Hit
+Two-Stone Ring
+Requires:
+Level 35
++(12
+—
+16)
+% to Fire and Cold Resistances
+Two-Stone Ring
+Requires:
+Level 35
++(12
+—
+16)
+% to Fire and Lightning Resistances
+Two-Stone Ring
+Requires:
+Level 35
++(12
+—
+16)
+% to Cold and Lightning Resistances
+Biostatic Ring
+Requires:
+Level 52
++1
+% to all maximum Resistances
+Vitalic Ring
+Requires:
+Level 40
+(4
+—
+6)
+% increased maximum Life
+Mnemonic Ring
+Requires:
+Level 40
+(4
+—
+6)
+% increased maximum Mana
+Kinetic Ring
+Requires:
+Level 40
+Adds
+(6
+—
+9)
+to
+(11
+—
+15)
+Physical
+Damage to
+Attacks
+Oneiric Ring
+Requires:
+Level 47
+(11
+—
+23)
+% increased
+Chaos
+Damage
+Grasping Ring
+Requires:
+Level 40
+This item gains bonuses from Socketed Items as though it was Gloves
+Ring
+Dusk Ring
++1
+Prefix Modifier allowed
+-1
+Suffix Modifier allowed
+Gloam Ring
+-1
+Prefix Modifier allowed
++1
+Suffix Modifier allowed
+Penumbra Ring
++2
+Prefix Modifiers allowed
+-2
+Suffix Modifiers allowed
+Tenebrous Ring
+-2
+Prefix Modifiers allowed
++2
+Suffix Modifiers allowed
+Breach Ring
+Requires:
+Level 40
++20
+% to Maximum
+Quality
+Refined Breach Ring
+Requires:
+Level 40
++25
+% to Maximum
+Quality
+{{{ baseitem.link_name }}}
+{{{title}}}
+{{{tbl}}}
+Close
+{{{CorrectGroup}}}
+Family: {{{CorrectGroup}}}
+-->
+{{#normal}}
+{{#Tier}}T{{Tier}}{{/Tier}}
+{{{Name}}}
+{{{Level}}}
+{{{Level}}}
+{{{str}}} {{{mod_no}}}
+{{{DropChance}}}
+{{#origDropChance}}
+{{origDropChance}}
+{{/origDropChance}}
+{{^ hover }} {{# Code }}
+{{/ Code }} {{/ hover }}
+{{# hover }}
+{{/ hover }}
+{{# action }}
+{{/ action }}
+{{/normal}}
+{{{SameGroup}}}
+Show Crafting
+Ulaman
+Amanamu
+Kurgal
+Armour
+Gem
+Caster
+Fire
+Cold
+Lightning
+Chaos
+Physical
+Life
+Elemental
+Attack
+Minion
+Aura
+Mana
+Speed
+Critical
+Evasion
+Energy Shield
+Damage
+Resistance
+Attribute
+Ailment
+Curse
+Charm
+Import Item
+Toggle Hide
+Crafting Project
+Item Level
+:
+Reset
+P
+S
+Craft
+Minimum Modifier Level
+:
+Maximum Modifier Level
+:
+&times;
+Import Item
+Close
+Reset
+Import Item
+$(function() {
+new ModsView({"baseitem":{"href":"Rings","cn":"Ring","name":5,"link_name":"
+Rings
+","attr":[]},"config":{"normal":{"icon":"","title":"Base"},"rotmother":{"icon":"","title":"Rotmother's Ducat"},"breach_otherworldly":{"title":"
+Otherworldly
+"},"breach_minion":{"title":"
+The Genesis Tree
+Minion"},"breach_caster":{"title":"
+The Genesis Tree
+Caster"},"misc":{"title":"Misc"},"chronomancy":{"icon":"
+","title":"
+Uhtred's Sidereus
+"},"marksman":{"icon":"
+","title":"
+Kolr's Hunt
+"},"decay":{"icon":"
+","title":"
+Katla's Gloom
+"},"soul":{"icon":"
+","title":"
+Medved's Tending
+"},"destruction":{"icon":"
+","title":"
+Thrud's Might
+"},"berserking":{"icon":"
+","title":"
+Vorana's Carnage
+"},"liquid":{"icon":"
+","title":"
+Liquid Emotions
+"},"shaper":{"icon":"
+","title":"The Shaper"},"elder":{"icon":"
+","title":"The Elder"},"crusader":{"icon":"
+","title":"The Crusader"},"redeemer":{"icon":"
+","title":"The Redeemer"},"hunter":{"icon":"
+","title":"The Hunter"},"warlord":{"icon":"
+","title":"The Warlord"},"delve":{"icon":"
+","title":"Delve"},"incursion":{"icon":"
+","title":"Incursion"},"desecrated":{"icon":"
+","title":"
+Desecrated Modifiers
+"},"veiled":{"icon":"
+","title":"Veiled"},"master":{"icon":"
+","title":"Crafting Bench"},"essence":{"icon":"
+","title":"Essence"},"perfect_essence":{"icon":"
+","title":"Perfect Essence / Alloy"},"bestiary":{"icon":"
+","title":"Bestiary"},"warbands":{"title":"Warbands"},"sentinel":{"icon":"
+","title":"Recombinator"},"infamous":{"title":"Infamous","icon":""},"haunted":{"icon":"
+NecropolisCorpse
+","title":"Haunted Modifiers"},"socketable":{"icon":"
+","title":"
+Augment
+","class":"enchantMod"},"bonded":{"icon":"
+","title":"
+Bonded Modifiers
+","class":"bondedMod"},"enchant":{"title":"Enchant","class":"enchantMod"},"corrupted":{"icon":"
+","title":"
+Corrupted
+","class":"enchantMod"},"corruption_upgrade":{"title":"Orb of Sacrifice","class":"enchantMod"},"graft_corrupted":{"title":"Unstable Implant"},"searing":{"icon":"
+","title":"The Searing Exarch"},"eater":{"icon":"
+","title":"The Eater of Worlds"},"synthesis":{"icon":"
+","title":"Synthesis","class":"enchantMod"},"synthesis_corrupted":{"title":"Synthesis
+Corrupted
+","class":"enchantMod"},"scourgeup":{"title":"Scourge Beneficial","class":"scourged"},"scourgedown":{"title":"Scourge Detrimental","class":"scourged"}},"gen":{"1":"Prefix","2":"Suffix"},"opt":{"ModDomainsID":1,"ids":[0,2],"attr":[],"ItemClassesCode":"Ring","ItemClassesID":5,"tags":null},"normal":[{"Name":"of the Brute","Level":"1","ModGenerationTypeID":"2","ModFamilyList":["Strength"],"DropChance":"1000","str":"
++(5
+—
+8)
+to
+Strength
+","fossil_no":["attribute"],"adds_no":[],"spawn_no":["ring","amulet","belt","str_armour","str_dex_armour","str_int_armour","str_dex_int_armour","mace","axe","sword","spear","flail","crossbow","sceptre","talisman","default"],"mod_no":["
+Attribute
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f%2Fr%2BKPiDG81w%3D%3D"},{"Name":"of the Wrestler","Level":"11","ModGenerationTypeID":"2","ModFamilyList":["Strength"],"DropChance":"1000","str":"
++(9
+—
+12)
+to
+Strength
+","fossil_no":["attribute"],"adds_no":[],"spawn_no":["ring","amulet","belt","str_armour","str_dex_armour","str_int_armour","str_dex_int_armour","mace","axe","sword","spear","flail","crossbow","sceptre","talisman","default"],"mod_no":["
+Attribute
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f%2Fr%2BKPiDG81A%3D%3D"},{"Name":"of the Bear","Level":"22","ModGenerationTypeID":"2","ModFamilyList":["Strength"],"DropChance":"1000","str":"
++(13
+—
+16)
+to
+Strength
+","fossil_no":["attribute"],"adds_no":[],"spawn_no":["ring","amulet","belt","str_armour","str_dex_armour","str_int_armour","str_dex_int_armour","mace","axe","sword","spear","flail","crossbow","sceptre","talisman","default"],"mod_no":["
+Attribute
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f%2Fr%2BKPiDG81Q%3D%3D"},{"Name":"of the Lion","Level":"33","ModGenerationTypeID":"2","ModFamilyList":["Strength"],"DropChance":"1000","str":"
++(17
+—
+20)
+to
+Strength
+","fossil_no":["attribute"],"adds_no":[],"spawn_no":["ring","amulet","belt","str_armour","str_dex_armour","str_int_armour","str_dex_int_armour","mace","axe","sword","spear","flail","crossbow","sceptre","talisman","default"],"mod_no":["
+Attribute
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f%2Fr%2BKPiDG80g%3D%3D"},{"Name":"of the Gorilla","Level":"44","ModGenerationTypeID":"2","ModFamilyList":["Strength"],"DropChance":"1000","str":"
++(21
+—
+24)
+to
+Strength
+","fossil_no":["attribute"],"adds_no":[],"spawn_no":["ring","amulet","belt","str_armour","str_dex_armour","str_int_armour","str_dex_int_armour","mace","axe","sword","spear","flail","crossbow","sceptre","talisman","default"],"mod_no":["
+Attribute
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f%2Fr%2BKPiDG80w%3D%3D"},{"Name":"of the Goliath","Level":"55","ModGenerationTypeID":"2","ModFamilyList":["Strength"],"DropChance":"1000","str":"
++(25
+—
+27)
+to
+Strength
+","fossil_no":["attribute"],"adds_no":[],"spawn_no":["ring","amulet","belt","str_armour","str_dex_armour","str_int_armour","str_dex_int_armour","mace","axe","sword","spear","flail","crossbow","sceptre","talisman","default"],"mod_no":["
+Attribute
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f%2Fr%2BKPiDG80A%3D%3D"},{"Name":"of the Leviathan","Level":"66","ModGenerationTypeID":"2","ModFamilyList":["Strength"],"DropChance":"1000","str":"
++(28
+—
+30)
+to
+Strength
+","fossil_no":["attribute"],"adds_no":[],"spawn_no":["ring","amulet","belt","str_armour","str_dex_armour","str_int_armour","str_dex_int_armour","mace","axe","sword","spear","flail","crossbow","sceptre","talisman","default"],"mod_no":["
+Attribute
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f%2Fr%2BKPiDG80Q%3D%3D"},{"Name":"of the Titan","Level":"74","ModGenerationTypeID":"2","ModFamilyList":["Strength"],"DropChance":"1000","str":"
++(31
+—
+33)
+to
+Strength
+","fossil_no":["attribute"],"adds_no":[],"spawn_no":["ring","amulet","belt","str_armour","str_dex_armour","str_int_armour","str_dex_int_armour","mace","axe","sword","spear","flail","crossbow","sceptre","talisman","default"],"mod_no":["
+Attribute
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f%2Fr%2BKPiDG83g%3D%3D"},{"Name":"of the Mongoose","Level":"1","ModGenerationTypeID":"2","ModFamilyList":["Dexterity"],"DropChance":"1000","str":"
++(5
+—
+8)
+to
+Dexterity
+","fossil_no":["attribute"],"adds_no":[],"spawn_no":["ring","amulet","gloves","quiver","dex_armour","dex_int_armour","str_dex_armour","str_dex_int_armour","sword","spear","claw","warstaff","dagger","bow","crossbow","trap","default"],"mod_no":["
+Attribute
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4DupfOEnSygn7M%3D"},{"Name":"of the Lynx","Level":"11","ModGenerationTypeID":"2","ModFamilyList":["Dexterity"],"DropChance":"1000","str":"
++(9
+—
+12)
+to
+Dexterity
+","fossil_no":["attribute"],"adds_no":[],"spawn_no":["ring","amulet","gloves","quiver","dex_armour","dex_int_armour","str_dex_armour","str_dex_int_armour","sword","spear","claw","warstaff","dagger","bow","crossbow","trap","default"],"mod_no":["
+Attribute
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4DupfOEnSygn7A%3D"},{"Name":"of the Fox","Level":"22","ModGenerationTypeID":"2","ModFamilyList":["Dexterity"],"DropChance":"1000","str":"
++(13
+—
+16)
+to
+Dexterity
+","fossil_no":["attribute"],"adds_no":[],"spawn_no":["ring","amulet","gloves","quiver","dex_armour","dex_int_armour","str_dex_armour","str_dex_int_armour","sword","spear","claw","warstaff","dagger","bow","crossbow","trap","default"],"mod_no":["
+Attribute
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4DupfOEnSygn7E%3D"},{"Name":"of the Falcon","Level":"33","ModGenerationTypeID":"2","ModFamilyList":["Dexterity"],"DropChance":"1000","str":"
++(17
+—
+20)
+to
+Dexterity
+","fossil_no":["attribute"],"adds_no":[],"spawn_no":["ring","amulet","gloves","quiver","dex_armour","dex_int_armour","str_dex_armour","str_dex_int_armour","sword","spear","claw","warstaff","dagger","bow","crossbow","trap","default"],"mod_no":["
+Attribute
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4DupfOEnSygn7Y%3D"},{"Name":"of the Panther","Level":"44","ModGenerationTypeID":"2","ModFamilyList":["Dexterity"],"DropChance":"1000","str":"
++(21
+—
+24)
+to
+Dexterity
+","fossil_no":["attribute"],"adds_no":[],"spawn_no":["ring","amulet","gloves","quiver","dex_armour","dex_int_armour","str_dex_armour","str_dex_int_armour","sword","spear","claw","warstaff","dagger","bow","crossbow","trap","default"],"mod_no":["
+Attribute
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4DupfOEnSygn7c%3D"},{"Name":"of the Leopard","Level":"55","ModGenerationTypeID":"2","ModFamilyList":["Dexterity"],"DropChance":"1000","str":"
++(25
+—
+27)
+to
+Dexterity
+","fossil_no":["attribute"],"adds_no":[],"spawn_no":["ring","amulet","gloves","quiver","dex_armour","dex_int_armour","str_dex_armour","str_dex_int_armour","sword","spear","claw","warstaff","dagger","bow","crossbow","trap","default"],"mod_no":["
+Attribute
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4DupfOEnSygn7Q%3D"},{"Name":"of the Jaguar","Level":"66","ModGenerationTypeID":"2","ModFamilyList":["Dexterity"],"DropChance":"1000","str":"
++(28
+—
+30)
+to
+Dexterity
+","fossil_no":["attribute"],"adds_no":[],"spawn_no":["ring","amulet","gloves","quiver","dex_armour","dex_int_armour","str_dex_armour","str_dex_int_armour","sword","spear","claw","warstaff","dagger","bow","crossbow","trap","default"],"mod_no":["
+Attribute
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4DupfOEnSygn7U%3D"},{"Name":"of the Phantom","Level":"74","ModGenerationTypeID":"2","ModFamilyList":["Dexterity"],"DropChance":"1000","str":"
++(31
+—
+33)
+to
+Dexterity
+","fossil_no":["attribute"],"adds_no":[],"spawn_no":["ring","amulet","gloves","quiver","dex_armour","dex_int_armour","str_dex_armour","str_dex_int_armour","sword","spear","claw","warstaff","dagger","bow","crossbow","trap","default"],"mod_no":["
+Attribute
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4DupfOEnSygn7o%3D"},{"Name":"of the Pupil","Level":"1","ModGenerationTypeID":"2","ModFamilyList":["Intelligence"],"DropChance":"1000","str":"
++(5
+—
+8)
+to
+Intelligence
+","fossil_no":["attribute"],"adds_no":[],"spawn_no":["ring","amulet","helmet","int_armour","str_int_armour","dex_int_armour","str_dex_int_armour","dagger","warstaff","flail","wand","staff","sceptre","trap","talisman","default"],"mod_no":["
+Attribute
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lqeKNgyyzg%2BynDaE%3D"},{"Name":"of the Student","Level":"11","ModGenerationTypeID":"2","ModFamilyList":["Intelligence"],"DropChance":"1000","str":"
++(9
+—
+12)
+to
+Intelligence
+","fossil_no":["attribute"],"adds_no":[],"spawn_no":["ring","amulet","helmet","int_armour","str_int_armour","dex_int_armour","str_dex_int_armour","dagger","warstaff","flail","wand","staff","sceptre","trap","talisman","default"],"mod_no":["
+Attribute
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lqeKNgyyzg%2BynDaI%3D"},{"Name":"of the Prodigy","Level":"22","ModGenerationTypeID":"2","ModFamilyList":["Intelligence"],"DropChance":"1000","str":"
++(13
+—
+16)
+to
+Intelligence
+","fossil_no":["attribute"],"adds_no":[],"spawn_no":["ring","amulet","helmet","int_armour","str_int_armour","dex_int_armour","str_dex_int_armour","dagger","warstaff","flail","wand","staff","sceptre","trap","talisman","default"],"mod_no":["
+Attribute
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lqeKNgyyzg%2BynDaM%3D"},{"Name":"of the Augur","Level":"33","ModGenerationTypeID":"2","ModFamilyList":["Intelligence"],"DropChance":"1000","str":"
++(17
+—
+20)
+to
+Intelligence
+","fossil_no":["attribute"],"adds_no":[],"spawn_no":["ring","amulet","helmet","int_armour","str_int_armour","dex_int_armour","str_dex_int_armour","dagger","warstaff","flail","wand","staff","sceptre","trap","talisman","default"],"mod_no":["
+Attribute
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lqeKNgyyzg%2BynDaQ%3D"},{"Name":"of the Philosopher","Level":"44","ModGenerationTypeID":"2","ModFamilyList":["Intelligence"],"DropChance":"1000","str":"
++(21
+—
+24)
+to
+Intelligence
+","fossil_no":["attribute"],"adds_no":[],"spawn_no":["ring","amulet","helmet","int_armour","str_int_armour","dex_int_armour","str_dex_int_armour","dagger","warstaff","flail","wand","staff","sceptre","trap","talisman","default"],"mod_no":["
+Attribute
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lqeKNgyyzg%2BynDaU%3D"},{"Name":"of the Sage","Level":"55","ModGenerationTypeID":"2","ModFamilyList":["Intelligence"],"DropChance":"1000","str":"
++(25
+—
+27)
+to
+Intelligence
+","fossil_no":["attribute"],"adds_no":[],"spawn_no":["ring","amulet","helmet","int_armour","str_int_armour","dex_int_armour","str_dex_int_armour","dagger","warstaff","flail","wand","staff","sceptre","trap","talisman","default"],"mod_no":["
+Attribute
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lqeKNgyyzg%2BynDaY%3D"},{"Name":"of the Savant","Level":"66","ModGenerationTypeID":"2","ModFamilyList":["Intelligence"],"DropChance":"1000","str":"
++(28
+—
+30)
+to
+Intelligence
+","fossil_no":["attribute"],"adds_no":[],"spawn_no":["ring","amulet","helmet","int_armour","str_int_armour","dex_int_armour","str_dex_int_armour","dagger","warstaff","flail","wand","staff","sceptre","trap","talisman","default"],"mod_no":["
+Attribute
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lqeKNgyyzg%2BynDac%3D"},{"Name":"of the Virtuoso","Level":"74","ModGenerationTypeID":"2","ModFamilyList":["Intelligence"],"DropChance":"1000","str":"
++(31
+—
+33)
+to
+Intelligence
+","fossil_no":["attribute"],"adds_no":[],"spawn_no":["ring","amulet","helmet","int_armour","str_int_armour","dex_int_armour","str_dex_int_armour","dagger","warstaff","flail","wand","staff","sceptre","trap","talisman","default"],"mod_no":["
+Attribute
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lqeKNgyyzg%2BynDag%3D"},{"Name":"of the Clouds","Level":"1","ModGenerationTypeID":"2","ModFamilyList":["AllAttributes"],"DropChance":"400","str":"
++(2
+—
+4)
+to all
+Attributes
+","fossil_no":["attribute"],"adds_no":[],"spawn_no":["amulet","ring","default"],"mod_no":["
+Attribute
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XnscaVmze9hPewDeNJ"},{"Name":"of the Sky","Level":"11","ModGenerationTypeID":"2","ModFamilyList":["AllAttributes"],"DropChance":"400","str":"
++(5
+—
+7)
+to all
+Attributes
+","fossil_no":["attribute"],"adds_no":[],"spawn_no":["amulet","ring","default"],"mod_no":["
+Attribute
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XnscaVmze9hPewDeNK"},{"Name":"of the Meteor","Level":"22","ModGenerationTypeID":"2","ModFamilyList":["AllAttributes"],"DropChance":"400","str":"
++(8
+—
+10)
+to all
+Attributes
+","fossil_no":["attribute"],"adds_no":[],"spawn_no":["amulet","ring","default"],"mod_no":["
+Attribute
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XnscaVmze9hPewDeNL"},{"Name":"of the Comet","Level":"33","ModGenerationTypeID":"2","ModFamilyList":["AllAttributes"],"DropChance":"400","str":"
++(11
+—
+13)
+to all
+Attributes
+","fossil_no":["attribute"],"adds_no":[],"spawn_no":["amulet","ring","default"],"mod_no":["
+Attribute
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XnscaVmze9hPewDeNM"},{"Name":"of the Whelpling","Level":"1","ModGenerationTypeID":"2","ModFamilyList":["FireResistance"],"DropChance":"1000","str":"
++(6
+—
+10)
+% to
+Fire Resistance
+","fossil_no":["elemental_resistance","fire_resistance","elemental","fire","resistance"],"adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"mod_no":["
+Elemental
+","
+Fire
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4Lir%2BKzija9lfb1"},{"Name":"of the Salamander","Level":"12","ModGenerationTypeID":"2","ModFamilyList":["FireResistance"],"DropChance":"1000","str":"
++(11
+—
+15)
+% to
+Fire Resistance
+","fossil_no":["elemental_resistance","fire_resistance","elemental","fire","resistance"],"adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"mod_no":["
+Elemental
+","
+Fire
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4Lir%2BKzija9lfb2"},{"Name":"of the Drake","Level":"24","ModGenerationTypeID":"2","ModFamilyList":["FireResistance"],"DropChance":"1000","str":"
++(16
+—
+20)
+% to
+Fire Resistance
+","fossil_no":["elemental_resistance","fire_resistance","elemental","fire","resistance"],"adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"mod_no":["
+Elemental
+","
+Fire
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4Lir%2BKzija9lfb3"},{"Name":"of the Kiln","Level":"36","ModGenerationTypeID":"2","ModFamilyList":["FireResistance"],"DropChance":"1000","str":"
++(21
+—
+25)
+% to
+Fire Resistance
+","fossil_no":["elemental_resistance","fire_resistance","elemental","fire","resistance"],"adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"mod_no":["
+Elemental
+","
+Fire
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4Lir%2BKzija9lfbw"},{"Name":"of the Furnace","Level":"48","ModGenerationTypeID":"2","ModFamilyList":["FireResistance"],"DropChance":"1000","str":"
++(26
+—
+30)
+% to
+Fire Resistance
+","fossil_no":["elemental_resistance","fire_resistance","elemental","fire","resistance"],"adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"mod_no":["
+Elemental
+","
+Fire
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4Lir%2BKzija9lfbx"},{"Name":"of the Volcano","Level":"60","ModGenerationTypeID":"2","ModFamilyList":["FireResistance"],"DropChance":"1000","str":"
++(31
+—
+35)
+% to
+Fire Resistance
+","fossil_no":["elemental_resistance","fire_resistance","elemental","fire","resistance"],"adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"mod_no":["
+Elemental
+","
+Fire
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4Lir%2BKzija9lfby"},{"Name":"of Magma","Level":"71","ModGenerationTypeID":"2","ModFamilyList":["FireResistance"],"DropChance":"1000","str":"
++(36
+—
+40)
+% to
+Fire Resistance
+","fossil_no":["elemental_resistance","fire_resistance","elemental","fire","resistance"],"adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"mod_no":["
+Elemental
+","
+Fire
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4Lir%2BKzija9lfbz"},{"Name":"of Tzteosh","Level":"82","ModGenerationTypeID":"2","ModFamilyList":["FireResistance"],"DropChance":"1000","str":"
++(41
+—
+45)
+% to
+Fire Resistance
+","fossil_no":["elemental_resistance","fire_resistance","elemental","fire","resistance"],"adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"mod_no":["
+Elemental
+","
+Fire
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4Lir%2BKzija9lfb8"},{"Name":"of the Seal","Level":"1","ModGenerationTypeID":"2","ModFamilyList":["ColdResistance"],"DropChance":"1000","str":"
++(6
+—
+10)
+% to
+Cold Resistance
+","fossil_no":["cold_resistance","elemental_resistance","elemental","cold","resistance"],"adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"mod_no":["
+Elemental
+","
+Cold
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkseOzija9lfb1"},{"Name":"of the Penguin","Level":"14","ModGenerationTypeID":"2","ModFamilyList":["ColdResistance"],"DropChance":"1000","str":"
++(11
+—
+15)
+% to
+Cold Resistance
+","fossil_no":["cold_resistance","elemental_resistance","elemental","cold","resistance"],"adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"mod_no":["
+Elemental
+","
+Cold
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkseOzija9lfb2"},{"Name":"of the Narwhal","Level":"26","ModGenerationTypeID":"2","ModFamilyList":["ColdResistance"],"DropChance":"1000","str":"
++(16
+—
+20)
+% to
+Cold Resistance
+","fossil_no":["cold_resistance","elemental_resistance","elemental","cold","resistance"],"adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"mod_no":["
+Elemental
+","
+Cold
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkseOzija9lfb3"},{"Name":"of the Yeti","Level":"38","ModGenerationTypeID":"2","ModFamilyList":["ColdResistance"],"DropChance":"1000","str":"
++(21
+—
+25)
+% to
+Cold Resistance
+","fossil_no":["cold_resistance","elemental_resistance","elemental","cold","resistance"],"adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"mod_no":["
+Elemental
+","
+Cold
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkseOzija9lfbw"},{"Name":"of the Walrus","Level":"50","ModGenerationTypeID":"2","ModFamilyList":["ColdResistance"],"DropChance":"1000","str":"
++(26
+—
+30)
+% to
+Cold Resistance
+","fossil_no":["cold_resistance","elemental_resistance","elemental","cold","resistance"],"adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"mod_no":["
+Elemental
+","
+Cold
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkseOzija9lfbx"},{"Name":"of the Polar Bear","Level":"60","ModGenerationTypeID":"2","ModFamilyList":["ColdResistance"],"DropChance":"1000","str":"
++(31
+—
+35)
+% to
+Cold Resistance
+","fossil_no":["cold_resistance","elemental_resistance","elemental","cold","resistance"],"adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"mod_no":["
+Elemental
+","
+Cold
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkseOzija9lfby"},{"Name":"of the Ice","Level":"71","ModGenerationTypeID":"2","ModFamilyList":["ColdResistance"],"DropChance":"1000","str":"
++(36
+—
+40)
+% to
+Cold Resistance
+","fossil_no":["cold_resistance","elemental_resistance","elemental","cold","resistance"],"adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"mod_no":["
+Elemental
+","
+Cold
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkseOzija9lfbz"},{"Name":"of Haast","Level":"82","ModGenerationTypeID":"2","ModFamilyList":["ColdResistance"],"DropChance":"1000","str":"
++(41
+—
+45)
+% to
+Cold Resistance
+","fossil_no":["cold_resistance","elemental_resistance","elemental","cold","resistance"],"adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"mod_no":["
+Elemental
+","
+Cold
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkseOzija9lfb8"},{"Name":"of the Cloud","Level":"1","ModGenerationTypeID":"2","ModFamilyList":["LightningResistance"],"DropChance":"1000","str":"
++(6
+—
+10)
+% to
+Lightning Resistance
+","fossil_no":["elemental_resistance","lightning_resistance","elemental","lightning","resistance"],"adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"mod_no":["
+Elemental
+","
+Lightning
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiuu%2BVgSy6gdChG%2FkLAsk%3D"},{"Name":"of the Squall","Level":"13","ModGenerationTypeID":"2","ModFamilyList":["LightningResistance"],"DropChance":"1000","str":"
++(11
+—
+15)
+% to
+Lightning Resistance
+","fossil_no":["elemental_resistance","lightning_resistance","elemental","lightning","resistance"],"adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"mod_no":["
+Elemental
+","
+Lightning
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiuu%2BVgSy6gdChG%2FkLAso%3D"},{"Name":"of the Storm","Level":"25","ModGenerationTypeID":"2","ModFamilyList":["LightningResistance"],"DropChance":"1000","str":"
++(16
+—
+20)
+% to
+Lightning Resistance
+","fossil_no":["elemental_resistance","lightning_resistance","elemental","lightning","resistance"],"adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"mod_no":["
+Elemental
+","
+Lightning
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiuu%2BVgSy6gdChG%2FkLAss%3D"},{"Name":"of the Thunderhead","Level":"37","ModGenerationTypeID":"2","ModFamilyList":["LightningResistance"],"DropChance":"1000","str":"
++(21
+—
+25)
+% to
+Lightning Resistance
+","fossil_no":["elemental_resistance","lightning_resistance","elemental","lightning","resistance"],"adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"mod_no":["
+Elemental
+","
+Lightning
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiuu%2BVgSy6gdChG%2FkLAsw%3D"},{"Name":"of the Tempest","Level":"49","ModGenerationTypeID":"2","ModFamilyList":["LightningResistance"],"DropChance":"1000","str":"
++(26
+—
+30)
+% to
+Lightning Resistance
+","fossil_no":["elemental_resistance","lightning_resistance","elemental","lightning","resistance"],"adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"mod_no":["
+Elemental
+","
+Lightning
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiuu%2BVgSy6gdChG%2FkLAs0%3D"},{"Name":"of the Maelstrom","Level":"60","ModGenerationTypeID":"2","ModFamilyList":["LightningResistance"],"DropChance":"1000","str":"
++(31
+—
+35)
+% to
+Lightning Resistance
+","fossil_no":["elemental_resistance","lightning_resistance","elemental","lightning","resistance"],"adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"mod_no":["
+Elemental
+","
+Lightning
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiuu%2BVgSy6gdChG%2FkLAs4%3D"},{"Name":"of the Lightning","Level":"71","ModGenerationTypeID":"2","ModFamilyList":["LightningResistance"],"DropChance":"1000","str":"
++(36
+—
+40)
+% to
+Lightning Resistance
+","fossil_no":["elemental_resistance","lightning_resistance","elemental","lightning","resistance"],"adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"mod_no":["
+Elemental
+","
+Lightning
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiuu%2BVgSy6gdChG%2FkLAs8%3D"},{"Name":"of Ephij","Level":"82","ModGenerationTypeID":"2","ModFamilyList":["LightningResistance"],"DropChance":"1000","str":"
++(41
+—
+45)
+% to
+Lightning Resistance
+","fossil_no":["elemental_resistance","lightning_resistance","elemental","lightning","resistance"],"adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"mod_no":["
+Elemental
+","
+Lightning
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiuu%2BVgSy6gdChG%2FkLAsA%3D"},{"Name":"of the Crystal","Level":"12","ModGenerationTypeID":"2","ModFamilyList":["AllResistances"],"DropChance":"800","str":"
++(3
+—
+5)
+% to all
+Elemental
+Resistances
+","fossil_no":["cold_resistance","elemental_resistance","fire_resistance","lightning_resistance","elemental","fire","cold","lightning","resistance"],"adds_no":[],"spawn_no":["str_int_shield","ring","amulet","default"],"mod_no":["
+Elemental
+","
+Fire
+","
+Cold
+","
+Lightning
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XnsdWEnCynkuOqC%2FULRw%3D%3D"},{"Name":"of the Prism","Level":"26","ModGenerationTypeID":"2","ModFamilyList":["AllResistances"],"DropChance":"800","str":"
++(6
+—
+8)
+% to all
+Elemental
+Resistances
+","fossil_no":["cold_resistance","elemental_resistance","fire_resistance","lightning_resistance","elemental","fire","cold","lightning","resistance"],"adds_no":[],"spawn_no":["str_int_shield","ring","amulet","default"],"mod_no":["
+Elemental
+","
+Fire
+","
+Cold
+","
+Lightning
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XnsdWEnCynkuOqC%2FULRA%3D%3D"},{"Name":"of the Kaleidoscope","Level":"40","ModGenerationTypeID":"2","ModFamilyList":["AllResistances"],"DropChance":"800","str":"
++(9
+—
+11)
+% to all
+Elemental
+Resistances
+","fossil_no":["cold_resistance","elemental_resistance","fire_resistance","lightning_resistance","elemental","fire","cold","lightning","resistance"],"adds_no":[],"spawn_no":["str_int_shield","ring","amulet","default"],"mod_no":["
+Elemental
+","
+Fire
+","
+Cold
+","
+Lightning
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XnsdWEnCynkuOqC%2FULRQ%3D%3D"},{"Name":"of Variegation","Level":"54","ModGenerationTypeID":"2","ModFamilyList":["AllResistances"],"DropChance":"800","str":"
++(12
+—
+14)
+% to all
+Elemental
+Resistances
+","fossil_no":["cold_resistance","elemental_resistance","fire_resistance","lightning_resistance","elemental","fire","cold","lightning","resistance"],"adds_no":[],"spawn_no":["str_int_shield","ring","amulet","default"],"mod_no":["
+Elemental
+","
+Fire
+","
+Cold
+","
+Lightning
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XnsdWEnCynkuOqC%2FULQg%3D%3D"},{"Name":"of the Rainbow","Level":"68","ModGenerationTypeID":"2","ModFamilyList":["AllResistances"],"DropChance":"800","str":"
++(15
+—
+16)
+% to all
+Elemental
+Resistances
+","fossil_no":["cold_resistance","elemental_resistance","fire_resistance","lightning_resistance","elemental","fire","cold","lightning","resistance"],"adds_no":[],"spawn_no":["str_int_shield","ring","amulet","default"],"mod_no":["
+Elemental
+","
+Fire
+","
+Cold
+","
+Lightning
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XnsdWEnCynkuOqC%2FULQw%3D%3D"},{"Name":"of the Lost","Level":"16","ModGenerationTypeID":"2","ModFamilyList":["ChaosResistance"],"DropChance":"250","str":"
++(4
+—
+7)
+% to
+Chaos Resistance
+","fossil_no":["chaos_resistance","chaos","resistance"],"adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"mod_no":["
+Chaos
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fjvOiSvSCnj%2FGwWQ%3D%3D"},{"Name":"of Banishment","Level":"30","ModGenerationTypeID":"2","ModFamilyList":["ChaosResistance"],"DropChance":"250","str":"
++(8
+—
+11)
+% to
+Chaos Resistance
+","fossil_no":["chaos_resistance","chaos","resistance"],"adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"mod_no":["
+Chaos
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fjvOiSvSCnj%2FGwWg%3D%3D"},{"Name":"of Eviction","Level":"44","ModGenerationTypeID":"2","ModFamilyList":["ChaosResistance"],"DropChance":"250","str":"
++(12
+—
+15)
+% to
+Chaos Resistance
+","fossil_no":["chaos_resistance","chaos","resistance"],"adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"mod_no":["
+Chaos
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fjvOiSvSCnj%2FGwWw%3D%3D"},{"Name":"of Expulsion","Level":"56","ModGenerationTypeID":"2","ModFamilyList":["ChaosResistance"],"DropChance":"250","str":"
++(16
+—
+19)
+% to
+Chaos Resistance
+","fossil_no":["chaos_resistance","chaos","resistance"],"adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"mod_no":["
+Chaos
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fjvOiSvSCnj%2FGwXA%3D%3D"},{"Name":"of Exile","Level":"68","ModGenerationTypeID":"2","ModFamilyList":["ChaosResistance"],"DropChance":"250","str":"
++(20
+—
+23)
+% to
+Chaos Resistance
+","fossil_no":["chaos_resistance","chaos","resistance"],"adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"mod_no":["
+Chaos
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fjvOiSvSCnj%2FGwXQ%3D%3D"},{"Name":"of Bameth","Level":"81","ModGenerationTypeID":"2","ModFamilyList":["ChaosResistance"],"DropChance":"250","str":"
++(24
+—
+27)
+% to
+Chaos Resistance
+","fossil_no":["chaos_resistance","chaos","resistance"],"adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"mod_no":["
+Chaos
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fjvOiSvSCnj%2FGwXg%3D%3D"},{"Name":"Hale","Level":"1","ModGenerationTypeID":"1","ModFamilyList":["IncreasedLife"],"DropChance":"1000","str":"
++(10
+—
+19)
+to maximum Life","fossil_no":["resource","life"],"adds_no":[],"spawn_no":["body_armour","shield","helmet","gloves","boots","belt","amulet","ring","default"],"mod_no":["
+Life
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgs6tDvVJ"},{"Name":"Healthy","Level":"6","ModGenerationTypeID":"1","ModFamilyList":["IncreasedLife"],"DropChance":"1000","str":"
++(20
+—
+29)
+to maximum Life","fossil_no":["resource","life"],"adds_no":[],"spawn_no":["body_armour","shield","helmet","gloves","boots","belt","amulet","ring","default"],"mod_no":["
+Life
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgs6tDvVK"},{"Name":"Sanguine","Level":"16","ModGenerationTypeID":"1","ModFamilyList":["IncreasedLife"],"DropChance":"1000","str":"
++(30
+—
+39)
+to maximum Life","fossil_no":["resource","life"],"adds_no":[],"spawn_no":["body_armour","shield","helmet","gloves","boots","belt","amulet","ring","default"],"mod_no":["
+Life
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgs6tDvVL"},{"Name":"Stalwart","Level":"24","ModGenerationTypeID":"1","ModFamilyList":["IncreasedLife"],"DropChance":"1000","str":"
++(40
+—
+59)
+to maximum Life","fossil_no":["resource","life"],"adds_no":[],"spawn_no":["body_armour","shield","helmet","gloves","boots","belt","amulet","ring","default"],"mod_no":["
+Life
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgs6tDvVM"},{"Name":"Stout","Level":"33","ModGenerationTypeID":"1","ModFamilyList":["IncreasedLife"],"DropChance":"1000","str":"
++(60
+—
+79)
+to maximum Life","fossil_no":["resource","life"],"adds_no":[],"spawn_no":["body_armour","shield","helmet","gloves","boots","belt","amulet","ring","default"],"mod_no":["
+Life
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgs6tDvVN"},{"Name":"Robust","Level":"38","ModGenerationTypeID":"1","ModFamilyList":["IncreasedLife"],"DropChance":"1000","str":"
++(80
+—
+99)
+to maximum Life","fossil_no":["resource","life"],"adds_no":[],"spawn_no":["body_armour","shield","helmet","gloves","boots","belt","amulet","ring","default"],"mod_no":["
+Life
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgs6tDvVO"},{"Name":"Rotund","Level":"46","ModGenerationTypeID":"1","ModFamilyList":["IncreasedLife"],"DropChance":"1000","str":"
++(100
+—
+119)
+to maximum Life","fossil_no":["resource","life"],"adds_no":[],"spawn_no":["body_armour","shield","helmet","gloves","boots","belt","amulet","ring","default"],"mod_no":["
+Life
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgs6tDvVP"},{"Name":"Virile","Level":"54","ModGenerationTypeID":"1","ModFamilyList":["IncreasedLife"],"DropChance":"1000","str":"
++(120
+—
+139)
+to maximum Life","fossil_no":["resource","life"],"adds_no":[],"spawn_no":["body_armour","shield","helmet","gloves","boots","belt","amulet","ring","default"],"mod_no":["
+Life
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgs6tDvVA"},{"Name":"Beryl","Level":"1","ModGenerationTypeID":"1","ModFamilyList":["IncreasedMana"],"DropChance":"1000","str":"
++(10
+—
+14)
+to maximum Mana","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["ring","amulet","belt","helmet","gloves","boots","focus","sceptre","wand","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgs%2BlBvFJ"},{"Name":"Cobalt","Level":"6","ModGenerationTypeID":"1","ModFamilyList":["IncreasedMana"],"DropChance":"1000","str":"
++(15
+—
+24)
+to maximum Mana","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["ring","amulet","belt","helmet","gloves","boots","focus","sceptre","wand","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgs%2BlBvFK"},{"Name":"Azure","Level":"16","ModGenerationTypeID":"1","ModFamilyList":["IncreasedMana"],"DropChance":"1000","str":"
++(25
+—
+34)
+to maximum Mana","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["ring","amulet","belt","helmet","gloves","boots","focus","sceptre","wand","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgs%2BlBvFL"},{"Name":"Teal","Level":"25","ModGenerationTypeID":"1","ModFamilyList":["IncreasedMana"],"DropChance":"1000","str":"
++(35
+—
+54)
+to maximum Mana","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["ring","amulet","belt","helmet","gloves","boots","focus","sceptre","wand","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgs%2BlBvFM"},{"Name":"Cerulean","Level":"33","ModGenerationTypeID":"1","ModFamilyList":["IncreasedMana"],"DropChance":"1000","str":"
++(55
+—
+64)
+to maximum Mana","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["ring","amulet","belt","helmet","gloves","boots","focus","sceptre","wand","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgs%2BlBvFN"},{"Name":"Aqua","Level":"38","ModGenerationTypeID":"1","ModFamilyList":["IncreasedMana"],"DropChance":"1000","str":"
++(65
+—
+79)
+to maximum Mana","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["ring","amulet","belt","helmet","gloves","boots","focus","sceptre","wand","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgs%2BlBvFO"},{"Name":"Opalescent","Level":"46","ModGenerationTypeID":"1","ModFamilyList":["IncreasedMana"],"DropChance":"1000","str":"
++(80
+—
+89)
+to maximum Mana","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["ring","amulet","belt","helmet","gloves","boots","focus","sceptre","wand","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgs%2BlBvFP"},{"Name":"Gentian","Level":"54","ModGenerationTypeID":"1","ModFamilyList":["IncreasedMana"],"DropChance":"1000","str":"
++(90
+—
+104)
+to maximum Mana","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["ring","amulet","belt","helmet","gloves","boots","focus","sceptre","wand","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgs%2BlBvFA"},{"Name":"Chalybeous","Level":"60","ModGenerationTypeID":"1","ModFamilyList":["IncreasedMana"],"DropChance":"1000","str":"
++(105
+—
+124)
+to maximum Mana","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["ring","amulet","belt","helmet","gloves","boots","focus","sceptre","wand","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgs%2BlBvFB"},{"Name":"Mazarine","Level":"65","ModGenerationTypeID":"1","ModFamilyList":["IncreasedMana"],"DropChance":"1000","str":"
++(125
+—
+149)
+to maximum Mana","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["ring","amulet","helmet","focus","sceptre","wand","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgs%2BlBvFJRg%3D%3D"},{"Name":"Blue","Level":"70","ModGenerationTypeID":"1","ModFamilyList":["IncreasedMana"],"DropChance":"1000","str":"
++(150
+—
+164)
+to maximum Mana","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["ring","amulet","focus","sceptre","wand","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgs%2BlBvFJRw%3D%3D"},{"Name":"Zaffre","Level":"75","ModGenerationTypeID":"1","ModFamilyList":["IncreasedMana"],"DropChance":"1000","str":"
++(165
+—
+179)
+to maximum Mana","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["ring","amulet","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgs%2BlBvFJRA%3D%3D"},{"Name":"Agile","Level":"1","ModGenerationTypeID":"1","ModFamilyList":["IncreasedEvasionRating"],"DropChance":"1000","str":"
++(8
+—
+17)
+to
+Evasion
+Rating","fossil_no":["defences","evasion"],"adds_no":[],"spawn_no":["body_armour","ring","default"],"mod_no":["
+Evasion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgseyCeMRGZYnOrOBApvN"},{"Name":"Dancer's","Level":"11","ModGenerationTypeID":"1","ModFamilyList":["IncreasedEvasionRating"],"DropChance":"1000","str":"
++(18
+—
+38)
+to
+Evasion
+Rating","fossil_no":["defences","evasion"],"adds_no":[],"spawn_no":["body_armour","ring","default"],"mod_no":["
+Evasion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgseyCeMRGZYnOrOBApvO"},{"Name":"Acrobat's","Level":"16","ModGenerationTypeID":"1","ModFamilyList":["IncreasedEvasionRating"],"DropChance":"1000","str":"
++(39
+—
+51)
+to
+Evasion
+Rating","fossil_no":["defences","evasion"],"adds_no":[],"spawn_no":["body_armour","ring","default"],"mod_no":["
+Evasion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgseyCeMRGZYnOrOBApvP"},{"Name":"Fleet","Level":"25","ModGenerationTypeID":"1","ModFamilyList":["IncreasedEvasionRating"],"DropChance":"1000","str":"
++(52
+—
+79)
+to
+Evasion
+Rating","fossil_no":["defences","evasion"],"adds_no":[],"spawn_no":["body_armour","ring","default"],"mod_no":["
+Evasion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgseyCeMRGZYnOrOBApvI"},{"Name":"Blurred","Level":"33","ModGenerationTypeID":"1","ModFamilyList":["IncreasedEvasionRating"],"DropChance":"1000","str":"
++(80
+—
+107)
+to
+Evasion
+Rating","fossil_no":["defences","evasion"],"adds_no":[],"spawn_no":["body_armour","ring","default"],"mod_no":["
+Evasion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgseyCeMRGZYnOrOBApvJ"},{"Name":"Phased","Level":"46","ModGenerationTypeID":"1","ModFamilyList":["IncreasedEvasionRating"],"DropChance":"1000","str":"
++(108
+—
+141)
+to
+Evasion
+Rating","fossil_no":["defences","evasion"],"adds_no":[],"spawn_no":["body_armour","ring","default"],"mod_no":["
+Evasion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgseyCeMRGZYnOrOBApvK"},{"Name":"Vaporous","Level":"54","ModGenerationTypeID":"1","ModFamilyList":["IncreasedEvasionRating"],"DropChance":"1000","str":"
++(142
+—
+174)
+to
+Evasion
+Rating","fossil_no":["defences","evasion"],"adds_no":[],"spawn_no":["body_armour","ring","default"],"mod_no":["
+Evasion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgseyCeMRGZYnOrOBApvL"},{"Name":"Elusory","Level":"65","ModGenerationTypeID":"1","ModFamilyList":["IncreasedEvasionRating"],"DropChance":"1000","str":"
++(175
+—
+202)
+to
+Evasion
+Rating","fossil_no":["defences","evasion"],"adds_no":[],"spawn_no":["body_armour","ring","default"],"mod_no":["
+Evasion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgseyCeMRGZYnOrOBApvE"},{"Name":"Adroit","Level":"70","ModGenerationTypeID":"1","ModFamilyList":["IncreasedEvasionRating"],"DropChance":"1000","str":"
++(203
+—
+233)
+to
+Evasion
+Rating","fossil_no":["defences","evasion"],"adds_no":[],"spawn_no":["body_armour","ring","default"],"mod_no":["
+Evasion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgseyCeMRGZYnOrOBApvF"},{"Name":"Glinting","Level":"1","ModGenerationTypeID":"1","ModFamilyList":["PhysicalDamage"],"DropChance":"1000","str":"Adds
+(1
+—
+2)
+to
+3
+Physical
+Damage to
+Attacks
+","fossil_no":["physical_damage","damage","physical","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Physical
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFvy2tleunCfw8F5UUPKLZ"},{"Name":"Burnished","Level":"8","ModGenerationTypeID":"1","ModFamilyList":["PhysicalDamage"],"DropChance":"1000","str":"Adds
+(2
+—
+3)
+to
+(4
+—
+6)
+Physical
+Damage to
+Attacks
+","fossil_no":["physical_damage","damage","physical","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Physical
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFvy2tleunCfw8F5UUPKLa"},{"Name":"Polished","Level":"16","ModGenerationTypeID":"1","ModFamilyList":["PhysicalDamage"],"DropChance":"1000","str":"Adds
+(2
+—
+4)
+to
+(5
+—
+8)
+Physical
+Damage to
+Attacks
+","fossil_no":["physical_damage","damage","physical","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Physical
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFvy2tleunCfw8F5UUPKLb"},{"Name":"Honed","Level":"33","ModGenerationTypeID":"1","ModFamilyList":["PhysicalDamage"],"DropChance":"1000","str":"Adds
+(4
+—
+6)
+to
+(8
+—
+11)
+Physical
+Damage to
+Attacks
+","fossil_no":["physical_damage","damage","physical","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Physical
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFvy2tleunCfw8F5UUPKLc"},{"Name":"Gleaming","Level":"46","ModGenerationTypeID":"1","ModFamilyList":["PhysicalDamage"],"DropChance":"1000","str":"Adds
+(5
+—
+7)
+to
+(9
+—
+13)
+Physical
+Damage to
+Attacks
+","fossil_no":["physical_damage","damage","physical","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Physical
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFvy2tleunCfw8F5UUPKLd"},{"Name":"Annealed","Level":"54","ModGenerationTypeID":"1","ModFamilyList":["PhysicalDamage"],"DropChance":"1000","str":"Adds
+(6
+—
+10)
+to
+(12
+—
+17)
+Physical
+Damage to
+Attacks
+","fossil_no":["physical_damage","damage","physical","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Physical
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFvy2tleunCfw8F5UUPKLe"},{"Name":"Razor-sharp","Level":"60","ModGenerationTypeID":"1","ModFamilyList":["PhysicalDamage"],"DropChance":"800","str":"Adds
+(7
+—
+11)
+to
+(14
+—
+20)
+Physical
+Damage to
+Attacks
+","fossil_no":["physical_damage","damage","physical","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Physical
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFvy2tleunCfw8F5UUPKLf"},{"Name":"Tempered","Level":"65","ModGenerationTypeID":"1","ModFamilyList":["PhysicalDamage"],"DropChance":"600","str":"Adds
+(10
+—
+15)
+to
+(18
+—
+26)
+Physical
+Damage to
+Attacks
+","fossil_no":["physical_damage","damage","physical","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Physical
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFvy2tleunCfw8F5UUPKLQ"},{"Name":"Flaring","Level":"75","ModGenerationTypeID":"1","ModFamilyList":["PhysicalDamage"],"DropChance":"400","str":"Adds
+(12
+—
+19)
+to
+(22
+—
+32)
+Physical
+Damage to
+Attacks
+","fossil_no":["physical_damage","damage","physical","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Physical
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFvy2tleunCfw8F5UUPKLR"},{"Name":"Heated","Level":"1","ModGenerationTypeID":"1","ModFamilyList":["FireDamage"],"DropChance":"500","str":"Adds
+(1
+—
+2)
+to
+3
+Fire
+damage to
+Attacks
+","fossil_no":["elemental_damage","damage","elemental","fire","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Fire
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFqSymg8alBfEfE8k%3D"},{"Name":"Smouldering","Level":"8","ModGenerationTypeID":"1","ModFamilyList":["FireDamage"],"DropChance":"500","str":"Adds
+(3
+—
+5)
+to
+(6
+—
+9)
+Fire
+damage to
+Attacks
+","fossil_no":["elemental_damage","damage","elemental","fire","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Fire
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFqSymg8alBfEfE8o%3D"},{"Name":"Smoking","Level":"16","ModGenerationTypeID":"1","ModFamilyList":["FireDamage"],"DropChance":"500","str":"Adds
+(6
+—
+8)
+to
+(10
+—
+13)
+Fire
+damage to
+Attacks
+","fossil_no":["elemental_damage","damage","elemental","fire","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Fire
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFqSymg8alBfEfE8s%3D"},{"Name":"Burning","Level":"33","ModGenerationTypeID":"1","ModFamilyList":["FireDamage"],"DropChance":"500","str":"Adds
+(9
+—
+11)
+to
+(14
+—
+17)
+Fire
+damage to
+Attacks
+","fossil_no":["elemental_damage","damage","elemental","fire","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Fire
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFqSymg8alBfEfE8w%3D"},{"Name":"Flaming","Level":"46","ModGenerationTypeID":"1","ModFamilyList":["FireDamage"],"DropChance":"500","str":"Adds
+(12
+—
+13)
+to
+(18
+—
+20)
+Fire
+damage to
+Attacks
+","fossil_no":["elemental_damage","damage","elemental","fire","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Fire
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFqSymg8alBfEfE80%3D"},{"Name":"Scorching","Level":"54","ModGenerationTypeID":"1","ModFamilyList":["FireDamage"],"DropChance":"500","str":"Adds
+(11
+—
+16)
+to
+(21
+—
+26)
+Fire
+damage to
+Attacks
+","fossil_no":["elemental_damage","damage","elemental","fire","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Fire
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFqSymg8alBfEfE84%3D"},{"Name":"Incinerating","Level":"60","ModGenerationTypeID":"1","ModFamilyList":["FireDamage"],"DropChance":"400","str":"Adds
+(13
+—
+19)
+to
+(27
+—
+32)
+Fire
+damage to
+Attacks
+","fossil_no":["elemental_damage","damage","elemental","fire","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Fire
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFqSymg8alBfEfE88%3D"},{"Name":"Blasting","Level":"65","ModGenerationTypeID":"1","ModFamilyList":["FireDamage"],"DropChance":"300","str":"Adds
+(20
+—
+24)
+to
+(33
+—
+36)
+Fire
+damage to
+Attacks
+","fossil_no":["elemental_damage","damage","elemental","fire","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Fire
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFqSymg8alBfEfE8A%3D"},{"Name":"Cremating","Level":"75","ModGenerationTypeID":"1","ModFamilyList":["FireDamage"],"DropChance":"200","str":"Adds
+(25
+—
+29)
+to
+(37
+—
+45)
+Fire
+damage to
+Attacks
+","fossil_no":["elemental_damage","damage","elemental","fire","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Fire
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFqSymg8alBfEfE8E%3D"},{"Name":"Frosted","Level":"1","ModGenerationTypeID":"1","ModFamilyList":["ColdDamage"],"DropChance":"500","str":"Adds
+1
+to
+(2
+—
+3)
+Cold
+damage to
+Attacks
+","fossil_no":["elemental_damage","damage","elemental","cold","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Cold
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFrCq4gsalBfEfE8k%3D"},{"Name":"Chilled","Level":"8","ModGenerationTypeID":"1","ModFamilyList":["ColdDamage"],"DropChance":"500","str":"Adds
+(3
+—
+4)
+to
+(5
+—
+8)
+Cold
+damage to
+Attacks
+","fossil_no":["elemental_damage","damage","elemental","cold","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Cold
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFrCq4gsalBfEfE8o%3D"},{"Name":"Icy","Level":"16","ModGenerationTypeID":"1","ModFamilyList":["ColdDamage"],"DropChance":"500","str":"Adds
+(5
+—
+6)
+to
+(9
+—
+11)
+Cold
+damage to
+Attacks
+","fossil_no":["elemental_damage","damage","elemental","cold","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Cold
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFrCq4gsalBfEfE8s%3D"},{"Name":"Frigid","Level":"33","ModGenerationTypeID":"1","ModFamilyList":["ColdDamage"],"DropChance":"500","str":"Adds
+(7
+—
+8)
+to
+(12
+—
+14)
+Cold
+damage to
+Attacks
+","fossil_no":["elemental_damage","damage","elemental","cold","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Cold
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFrCq4gsalBfEfE8w%3D"},{"Name":"Freezing","Level":"46","ModGenerationTypeID":"1","ModFamilyList":["ColdDamage"],"DropChance":"500","str":"Adds
+(9
+—
+10)
+to
+(15
+—
+17)
+Cold
+damage to
+Attacks
+","fossil_no":["elemental_damage","damage","elemental","cold","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Cold
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFrCq4gsalBfEfE80%3D"},{"Name":"Frozen","Level":"54","ModGenerationTypeID":"1","ModFamilyList":["ColdDamage"],"DropChance":"500","str":"Adds
+(11
+—
+13)
+to
+(18
+—
+21)
+Cold
+damage to
+Attacks
+","fossil_no":["elemental_damage","damage","elemental","cold","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Cold
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFrCq4gsalBfEfE84%3D"},{"Name":"Glaciated","Level":"60","ModGenerationTypeID":"1","ModFamilyList":["ColdDamage"],"DropChance":"400","str":"Adds
+(14
+—
+15)
+to
+(22
+—
+24)
+Cold
+damage to
+Attacks
+","fossil_no":["elemental_damage","damage","elemental","cold","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Cold
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFrCq4gsalBfEfE88%3D"},{"Name":"Polar","Level":"65","ModGenerationTypeID":"1","ModFamilyList":["ColdDamage"],"DropChance":"300","str":"Adds
+(16
+—
+20)
+to
+(25
+—
+31)
+Cold
+damage to
+Attacks
+","fossil_no":["elemental_damage","damage","elemental","cold","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Cold
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFrCq4gsalBfEfE8A%3D"},{"Name":"Entombing","Level":"75","ModGenerationTypeID":"1","ModFamilyList":["ColdDamage"],"DropChance":"200","str":"Adds
+(21
+—
+24)
+to
+(32
+—
+37)
+Cold
+damage to
+Attacks
+","fossil_no":["elemental_damage","damage","elemental","cold","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Cold
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFrCq4gsalBfEfE8E%3D"},{"Name":"Humming","Level":"1","ModGenerationTypeID":"1","ModFamilyList":["LightningDamage"],"DropChance":"500","str":"Adds
+1
+to
+(4
+—
+6)
+Lightning
+damage to
+Attacks
+","fossil_no":["elemental_damage","damage","elemental","lightning","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Lightning
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFoyyzjvaqAf4fMpkYOqCNXQ%3D%3D"},{"Name":"Buzzing","Level":"8","ModGenerationTypeID":"1","ModFamilyList":["LightningDamage"],"DropChance":"500","str":"Adds
+1
+to
+(10
+—
+15)
+Lightning
+damage to
+Attacks
+","fossil_no":["elemental_damage","damage","elemental","lightning","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Lightning
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFoyyzjvaqAf4fMpkYOqCNXg%3D%3D"},{"Name":"Snapping","Level":"16","ModGenerationTypeID":"1","ModFamilyList":["LightningDamage"],"DropChance":"500","str":"Adds
+1
+to
+(16
+—
+22)
+Lightning
+damage to
+Attacks
+","fossil_no":["elemental_damage","damage","elemental","lightning","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Lightning
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFoyyzjvaqAf4fMpkYOqCNXw%3D%3D"},{"Name":"Crackling","Level":"33","ModGenerationTypeID":"1","ModFamilyList":["LightningDamage"],"DropChance":"500","str":"Adds
+1
+to
+(23
+—
+27)
+Lightning
+damage to
+Attacks
+","fossil_no":["elemental_damage","damage","elemental","lightning","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Lightning
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFoyyzjvaqAf4fMpkYOqCNWA%3D%3D"},{"Name":"Sparking","Level":"46","ModGenerationTypeID":"1","ModFamilyList":["LightningDamage"],"DropChance":"500","str":"Adds
+1
+to
+(28
+—
+32)
+Lightning
+damage to
+Attacks
+","fossil_no":["elemental_damage","damage","elemental","lightning","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Lightning
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFoyyzjvaqAf4fMpkYOqCNWQ%3D%3D"},{"Name":"Arcing","Level":"54","ModGenerationTypeID":"1","ModFamilyList":["LightningDamage"],"DropChance":"500","str":"Adds
+(1
+—
+2)
+to
+(33
+—
+40)
+Lightning
+damage to
+Attacks
+","fossil_no":["elemental_damage","damage","elemental","lightning","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Lightning
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFoyyzjvaqAf4fMpkYOqCNWg%3D%3D"},{"Name":"Shocking","Level":"60","ModGenerationTypeID":"1","ModFamilyList":["LightningDamage"],"DropChance":"400","str":"Adds
+(1
+—
+2)
+to
+(41
+—
+47)
+Lightning
+damage to
+Attacks
+","fossil_no":["elemental_damage","damage","elemental","lightning","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Lightning
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFoyyzjvaqAf4fMpkYOqCNWw%3D%3D"},{"Name":"Discharging","Level":"65","ModGenerationTypeID":"1","ModFamilyList":["LightningDamage"],"DropChance":"300","str":"Adds
+(1
+—
+3)
+to
+(48
+—
+59)
+Lightning
+damage to
+Attacks
+","fossil_no":["elemental_damage","damage","elemental","lightning","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Lightning
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFoyyzjvaqAf4fMpkYOqCNVA%3D%3D"},{"Name":"Electrocuting","Level":"75","ModGenerationTypeID":"1","ModFamilyList":["LightningDamage"],"DropChance":"200","str":"Adds
+(1
+—
+4)
+to
+(60
+—
+71)
+Lightning
+damage to
+Attacks
+","fossil_no":["elemental_damage","damage","elemental","lightning","attack"],"adds_no":[],"spawn_no":["ring","gloves","quiver","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Lightning
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XvueKFoyyzjvaqAf4fMpkYOqCNVQ%3D%3D"},{"Name":"of the Newt","Level":"1","ModGenerationTypeID":"2","ModFamilyList":["LifeRegeneration"],"DropChance":"1000","str":"
+(1
+—
+2)
+Life Regeneration per second","fossil_no":["flat_life_regen","resource","life"],"adds_no":[],"spawn_no":["body_armour","helmet","boots","belt","amulet","ring","default"],"mod_no":["
+Life
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiu%2BKziiKxiOe2CeQRGZZE"},{"Name":"of the Lizard","Level":"5","ModGenerationTypeID":"2","ModFamilyList":["LifeRegeneration"],"DropChance":"1000","str":"
+(2.1
+—
+3)
+Life Regeneration per second","fossil_no":["flat_life_regen","resource","life"],"adds_no":[],"spawn_no":["body_armour","helmet","boots","belt","amulet","ring","default"],"mod_no":["
+Life
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiu%2BKziiKxiOe2CeQRGZZH"},{"Name":"of the Flatworm","Level":"11","ModGenerationTypeID":"2","ModFamilyList":["LifeRegeneration"],"DropChance":"1000","str":"
+(3.1
+—
+4)
+Life Regeneration per second","fossil_no":["flat_life_regen","resource","life"],"adds_no":[],"spawn_no":["body_armour","helmet","boots","belt","amulet","ring","default"],"mod_no":["
+Life
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiu%2BKziiKxiOe2CeQRGZZG"},{"Name":"of the Starfish","Level":"17","ModGenerationTypeID":"2","ModFamilyList":["LifeRegeneration"],"DropChance":"1000","str":"
+(4.1
+—
+6)
+Life Regeneration per second","fossil_no":["flat_life_regen","resource","life"],"adds_no":[],"spawn_no":["body_armour","helmet","boots","belt","amulet","ring","default"],"mod_no":["
+Life
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiu%2BKziiKxiOe2CeQRGZZB"},{"Name":"of the Hydra","Level":"26","ModGenerationTypeID":"2","ModFamilyList":["LifeRegeneration"],"DropChance":"1000","str":"
+(6.1
+—
+9)
+Life Regeneration per second","fossil_no":["flat_life_regen","resource","life"],"adds_no":[],"spawn_no":["body_armour","helmet","boots","belt","amulet","ring","default"],"mod_no":["
+Life
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiu%2BKziiKxiOe2CeQRGZZA"},{"Name":"of the Troll","Level":"35","ModGenerationTypeID":"2","ModFamilyList":["LifeRegeneration"],"DropChance":"1000","str":"
+(9.1
+—
+13)
+Life Regeneration per second","fossil_no":["flat_life_regen","resource","life"],"adds_no":[],"spawn_no":["body_armour","helmet","boots","belt","amulet","ring","default"],"mod_no":["
+Life
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiu%2BKziiKxiOe2CeQRGZZD"},{"Name":"of Convalescence","Level":"47","ModGenerationTypeID":"2","ModFamilyList":["LifeRegeneration"],"DropChance":"1000","str":"
+(13.1
+—
+18)
+Life Regeneration per second","fossil_no":["flat_life_regen","resource","life"],"adds_no":[],"spawn_no":["body_armour","helmet","boots","belt","amulet","ring","default"],"mod_no":["
+Life
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiu%2BKziiKxiOe2CeQRGZZC"},{"Name":"of Excitement","Level":"1","ModGenerationTypeID":"2","ModFamilyList":["ManaRegeneration"],"DropChance":"1000","str":"
+(10
+—
+19)
+% increased Mana Regeneration Rate","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["ring","amulet","focus","sceptre","wand","genesis_tree_caster","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nqs%2BaziiKxiOe2CeQRGZZE"},{"Name":"of Joy","Level":"18","ModGenerationTypeID":"2","ModFamilyList":["ManaRegeneration"],"DropChance":"1000","str":"
+(20
+—
+29)
+% increased Mana Regeneration Rate","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["ring","amulet","focus","sceptre","wand","genesis_tree_caster","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nqs%2BaziiKxiOe2CeQRGZZH"},{"Name":"of Elation","Level":"29","ModGenerationTypeID":"2","ModFamilyList":["ManaRegeneration"],"DropChance":"1000","str":"
+(30
+—
+39)
+% increased Mana Regeneration Rate","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["ring","amulet","focus","sceptre","wand","genesis_tree_caster","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nqs%2BaziiKxiOe2CeQRGZZG"},{"Name":"of Bliss","Level":"42","ModGenerationTypeID":"2","ModFamilyList":["ManaRegeneration"],"DropChance":"1000","str":"
+(40
+—
+49)
+% increased Mana Regeneration Rate","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["ring","amulet","focus","sceptre","wand","genesis_tree_caster","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nqs%2BaziiKxiOe2CeQRGZZB"},{"Name":"of Euphoria","Level":"55","ModGenerationTypeID":"2","ModFamilyList":["ManaRegeneration"],"DropChance":"1000","str":"
+(50
+—
+59)
+% increased Mana Regeneration Rate","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["ring","amulet","focus","sceptre","wand","genesis_tree_caster","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nqs%2BaziiKxiOe2CeQRGZZA"},{"Name":"of Nirvana","Level":"79","ModGenerationTypeID":"2","ModFamilyList":["ManaRegeneration"],"DropChance":"1000","str":"
+(60
+—
+69)
+% increased Mana Regeneration Rate","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["ring","amulet","focus","sceptre","wand","genesis_tree_caster","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nqs%2BaziiKxiOe2CeQRGZZD"},{"Name":"of the Locust","Level":"21","ModGenerationTypeID":"2","ModFamilyList":["LifeLeech"],"DropChance":"1000","str":"
+Leech
+(6
+—
+6.9)
+% of
+Physical
+Attack
+Damage as Life","fossil_no":["resource","life","physical","attack"],"adds_no":[],"spawn_no":["gloves","ring","default"],"mod_no":["
+Life
+","
+Physical
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiu%2BKtiiC3jrA%3D"},{"Name":"of the Remora","Level":"38","ModGenerationTypeID":"2","ModFamilyList":["LifeLeech"],"DropChance":"1000","str":"
+Leech
+(7
+—
+7.9)
+% of
+Physical
+Attack
+Damage as Life","fossil_no":["resource","life","physical","attack"],"adds_no":[],"spawn_no":["gloves","ring","default"],"mod_no":["
+Life
+","
+Physical
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiu%2BKtiiC3jrE%3D"},{"Name":"of the Parched","Level":"21","ModGenerationTypeID":"2","ModFamilyList":["ManaLeech"],"DropChance":"1000","str":"
+Leech
+(5
+—
+5.9)
+% of
+Physical
+Attack
+Damage as Mana","fossil_no":["resource","mana","physical","attack"],"adds_no":[],"spawn_no":["gloves","ring","default"],"mod_no":["
+Mana
+","
+Physical
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nqs%2BatiiC3jrA%3D"},{"Name":"of the Arid","Level":"38","ModGenerationTypeID":"2","ModFamilyList":["ManaLeech"],"DropChance":"1000","str":"
+Leech
+(6
+—
+6.9)
+% of
+Physical
+Attack
+Damage as Mana","fossil_no":["resource","mana","physical","attack"],"adds_no":[],"spawn_no":["gloves","ring","default"],"mod_no":["
+Mana
+","
+Physical
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nqs%2BatiiC3jrE%3D"},{"Name":"of Success","Level":"1","ModGenerationTypeID":"2","ModFamilyList":["LifeGainedFromEnemyDeath"],"DropChance":"750","str":"Gain
+(4
+—
+6)
+Life per enemy killed","fossil_no":["resource","life"],"adds_no":[],"spawn_no":["weapon","wand","staff","ring","gloves","quiver","default"],"mod_no":["
+Life
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiu%2BKmjiy6g%2BaCGv8VM5YQNr6sCZ2Is88%3D"},{"Name":"of Victory","Level":"11","ModGenerationTypeID":"2","ModFamilyList":["LifeGainedFromEnemyDeath"],"DropChance":"750","str":"Gain
+(7
+—
+9)
+Life per enemy killed","fossil_no":["resource","life"],"adds_no":[],"spawn_no":["weapon","wand","staff","ring","gloves","quiver","default"],"mod_no":["
+Life
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiu%2BKmjiy6g%2BaCGv8VM5YQNr6sCZ2Is8w%3D"},{"Name":"of Triumph","Level":"22","ModGenerationTypeID":"2","ModFamilyList":["LifeGainedFromEnemyDeath"],"DropChance":"750","str":"Gain
+(10
+—
+18)
+Life per enemy killed","fossil_no":["resource","life"],"adds_no":[],"spawn_no":["weapon","wand","staff","ring","gloves","quiver","default"],"mod_no":["
+Life
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiu%2BKmjiy6g%2BaCGv8VM5YQNr6sCZ2Is80%3D"},{"Name":"of Conquest","Level":"33","ModGenerationTypeID":"2","ModFamilyList":["LifeGainedFromEnemyDeath"],"DropChance":"750","str":"Gain
+(19
+—
+28)
+Life per enemy killed","fossil_no":["resource","life"],"adds_no":[],"spawn_no":["weapon","wand","staff","ring","gloves","quiver","default"],"mod_no":["
+Life
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiu%2BKmjiy6g%2BaCGv8VM5YQNr6sCZ2Is8o%3D"},{"Name":"of Vanquishing","Level":"44","ModGenerationTypeID":"2","ModFamilyList":["LifeGainedFromEnemyDeath"],"DropChance":"750","str":"Gain
+(29
+—
+40)
+Life per enemy killed","fossil_no":["resource","life"],"adds_no":[],"spawn_no":["weapon","wand","staff","ring","gloves","quiver","default"],"mod_no":["
+Life
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiu%2BKmjiy6g%2BaCGv8VM5YQNr6sCZ2Is8s%3D"},{"Name":"of Valour","Level":"55","ModGenerationTypeID":"2","ModFamilyList":["LifeGainedFromEnemyDeath"],"DropChance":"750","str":"Gain
+(41
+—
+53)
+Life per enemy killed","fossil_no":["resource","life"],"adds_no":[],"spawn_no":["weapon","wand","staff","ring","gloves","quiver","default"],"mod_no":["
+Life
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiu%2BKmjiy6g%2BaCGv8VM5YQNr6sCZ2Is8g%3D"},{"Name":"of Absorption","Level":"1","ModGenerationTypeID":"2","ModFamilyList":["ManaGainedFromEnemyDeath"],"DropChance":"750","str":"Gain
+(2
+—
+3)
+Mana per enemy killed","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["weapon","wand","staff","ring","gloves","quiver","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nqs%2Bamjiy6g%2BaCGv8VM5YQNr6sCZ2Is88%3D"},{"Name":"of Osmosis","Level":"12","ModGenerationTypeID":"2","ModFamilyList":["ManaGainedFromEnemyDeath"],"DropChance":"750","str":"Gain
+(4
+—
+5)
+Mana per enemy killed","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["weapon","wand","staff","ring","gloves","quiver","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nqs%2Bamjiy6g%2BaCGv8VM5YQNr6sCZ2Is8w%3D"},{"Name":"of Infusion","Level":"23","ModGenerationTypeID":"2","ModFamilyList":["ManaGainedFromEnemyDeath"],"DropChance":"750","str":"Gain
+(6
+—
+9)
+Mana per enemy killed","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["weapon","wand","staff","ring","gloves","quiver","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nqs%2Bamjiy6g%2BaCGv8VM5YQNr6sCZ2Is80%3D"},{"Name":"of Enveloping","Level":"34","ModGenerationTypeID":"2","ModFamilyList":["ManaGainedFromEnemyDeath"],"DropChance":"750","str":"Gain
+(10
+—
+14)
+Mana per enemy killed","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["weapon","wand","staff","ring","gloves","quiver","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nqs%2Bamjiy6g%2BaCGv8VM5YQNr6sCZ2Is8o%3D"},{"Name":"of Consumption","Level":"45","ModGenerationTypeID":"2","ModFamilyList":["ManaGainedFromEnemyDeath"],"DropChance":"750","str":"Gain
+(15
+—
+20)
+Mana per enemy killed","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["weapon","wand","staff","ring","gloves","quiver","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nqs%2Bamjiy6g%2BaCGv8VM5YQNr6sCZ2Is8s%3D"},{"Name":"of Siphoning","Level":"56","ModGenerationTypeID":"2","ModFamilyList":["ManaGainedFromEnemyDeath"],"DropChance":"750","str":"Gain
+(21
+—
+27)
+Mana per enemy killed","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["weapon","wand","staff","ring","gloves","quiver","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nqs%2Bamjiy6g%2BaCGv8VM5YQNr6sCZ2Is8g%3D"},{"Name":"Precise","Level":"1","ModGenerationTypeID":"1","ModFamilyList":["IncreasedAccuracy"],"DropChance":"800","str":"
++(11
+—
+32)
+to
+Accuracy
+Rating","fossil_no":["attack"],"adds_no":[],"spawn_no":["gloves","helmet","ring","amulet","quiver","default"],"mod_no":["
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgsOnC%2BUKF5sMag%3D%3D"},{"Name":"Reliable","Level":"11","ModGenerationTypeID":"1","ModFamilyList":["IncreasedAccuracy"],"DropChance":"800","str":"
++(33
+—
+60)
+to
+Accuracy
+Rating","fossil_no":["attack"],"adds_no":[],"spawn_no":["gloves","helmet","ring","amulet","quiver","default"],"mod_no":["
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgsOnC%2BUKF5sMaQ%3D%3D"},{"Name":"Focused","Level":"18","ModGenerationTypeID":"1","ModFamilyList":["IncreasedAccuracy"],"DropChance":"800","str":"
++(61
+—
+84)
+to
+Accuracy
+Rating","fossil_no":["attack"],"adds_no":[],"spawn_no":["gloves","helmet","ring","amulet","quiver","default"],"mod_no":["
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgsOnC%2BUKF5sMaA%3D%3D"},{"Name":"Deliberate","Level":"26","ModGenerationTypeID":"1","ModFamilyList":["IncreasedAccuracy"],"DropChance":"800","str":"
++(85
+—
+123)
+to
+Accuracy
+Rating","fossil_no":["attack"],"adds_no":[],"spawn_no":["gloves","helmet","ring","amulet","quiver","default"],"mod_no":["
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgsOnC%2BUKF5sMbw%3D%3D"},{"Name":"Consistent","Level":"36","ModGenerationTypeID":"1","ModFamilyList":["IncreasedAccuracy"],"DropChance":"800","str":"
++(124
+—
+167)
+to
+Accuracy
+Rating","fossil_no":["attack"],"adds_no":[],"spawn_no":["gloves","helmet","ring","amulet","quiver","default"],"mod_no":["
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgsOnC%2BUKF5sMbg%3D%3D"},{"Name":"Steady","Level":"48","ModGenerationTypeID":"1","ModFamilyList":["IncreasedAccuracy"],"DropChance":"800","str":"
++(168
+—
+236)
+to
+Accuracy
+Rating","fossil_no":["attack"],"adds_no":[],"spawn_no":["gloves","helmet","ring","amulet","quiver","default"],"mod_no":["
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgsOnC%2BUKF5sMbQ%3D%3D"},{"Name":"Hunter's","Level":"58","ModGenerationTypeID":"1","ModFamilyList":["IncreasedAccuracy"],"DropChance":"800","str":"
++(237
+—
+346)
+to
+Accuracy
+Rating","fossil_no":["attack"],"adds_no":[],"spawn_no":["gloves","helmet","ring","amulet","quiver","default"],"mod_no":["
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgsOnC%2BUKF5sMbA%3D%3D"},{"Name":"Ranger's","Level":"67","ModGenerationTypeID":"1","ModFamilyList":["IncreasedAccuracy"],"DropChance":"400","str":"
++(347
+—
+450)
+to
+Accuracy
+Rating","fossil_no":["attack"],"adds_no":[],"spawn_no":["gloves","helmet","ring","amulet","quiver","default"],"mod_no":["
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43lvvWEjjaxgsOnC%2BUKF5sMYw%3D%3D"},{"Name":"of Plunder","Level":"3","ModGenerationTypeID":"2","ModFamilyList":["ItemFoundRarityIncrease"],"DropChance":"1000","str":"
+(6
+—
+10)
+% increased
+Rarity of Items
+found","fossil_no":["drop"],"adds_no":[],"spawn_no":["ring","amulet","gloves","boots","helmet","default"],"mod_no":[],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43%2FuOqngDC6gtClGvkMD7EbOLWNDY%2BZ6g%3D%3D"},{"Name":"of Raiding","Level":"24","ModGenerationTypeID":"2","ModFamilyList":["ItemFoundRarityIncrease"],"DropChance":"1000","str":"
+(11
+—
+14)
+% increased
+Rarity of Items
+found","fossil_no":["drop"],"adds_no":[],"spawn_no":["ring","amulet","gloves","boots","helmet","default"],"mod_no":[],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43%2FuOqngDC6gtClGvkMD7EbOLWNDY%2BZ6Q%3D%3D"},{"Name":"of Archaeology","Level":"40","ModGenerationTypeID":"2","ModFamilyList":["ItemFoundRarityIncrease"],"DropChance":"1000","str":"
+(15
+—
+18)
+% increased
+Rarity of Items
+found","fossil_no":["drop"],"adds_no":[],"spawn_no":["ring","amulet","gloves","boots","helmet","default"],"mod_no":[],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43%2FuOqngDC6gtClGvkMD7EbOLWNDY%2BZ6A%3D%3D"},{"Name":"Magpie's","Level":"10","ModGenerationTypeID":"1","ModFamilyList":["ItemFoundRarityIncreasePrefix"],"DropChance":"1000","str":"
+(8
+—
+11)
+% increased
+Rarity of Items
+found","fossil_no":["drop"],"adds_no":[],"spawn_no":["ring","amulet","helmet","default"],"mod_no":[],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43%2FuOqngDC6gtClGvkMD7EbOLWNDY%2BZi4ySt%2B22cg%3D%3D"},{"Name":"Collector's","Level":"29","ModGenerationTypeID":"1","ModFamilyList":["ItemFoundRarityIncreasePrefix"],"DropChance":"1000","str":"
+(12
+—
+15)
+% increased
+Rarity of Items
+found","fossil_no":["drop"],"adds_no":[],"spawn_no":["ring","amulet","helmet","default"],"mod_no":[],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43%2FuOqngDC6gtClGvkMD7EbOLWNDY%2BZi4ySt%2B22cQ%3D%3D"},{"Name":"Hoarder's","Level":"47","ModGenerationTypeID":"1","ModFamilyList":["ItemFoundRarityIncreasePrefix"],"DropChance":"1000","str":"
+(16
+—
+19)
+% increased
+Rarity of Items
+found","fossil_no":["drop"],"adds_no":[],"spawn_no":["ring","amulet","helmet","default"],"mod_no":[],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43%2FuOqngDC6gtClGvkMD7EbOLWNDY%2BZi4ySt%2B22cA%3D%3D"},{"Name":"of Warmth","Level":"8","ModGenerationTypeID":"2","ModFamilyList":["LightRadiusAndManaRegeneration"],"DropChance":"1000","str":"
+(8
+—
+12)
+% increased Mana Regeneration Rate
+5
+% increased
+Light Radius
+","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["wand","staff","sceptre","ring","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiuu%2BVvSSwj%2Fe3Kf4cO5kbOpWNC5mSvoyWpe2hLeE%3D"},{"Name":"of Kindling","Level":"15","ModGenerationTypeID":"2","ModFamilyList":["LightRadiusAndManaRegeneration"],"DropChance":"1000","str":"
+(13
+—
+17)
+% increased Mana Regeneration Rate
+10
+% increased
+Light Radius
+","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["wand","staff","sceptre","ring","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiuu%2BVvSSwj%2Fe3Kf4cO5kbOpWNC5mSvoyWpe2hLeI%3D"},{"Name":"of the Hearth","Level":"30","ModGenerationTypeID":"2","ModFamilyList":["LightRadiusAndManaRegeneration"],"DropChance":"1000","str":"
+(18
+—
+22)
+% increased Mana Regeneration Rate
+15
+% increased
+Light Radius
+","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["wand","staff","sceptre","ring","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiuu%2BVvSSwj%2Fe3Kf4cO5kbOpWNC5mSvoyWpe2hLeM%3D"},{"Name":"of Ignition","Level":"15","ModGenerationTypeID":"2","ModFamilyList":["IgniteChanceIncrease"],"DropChance":1,"str":"
+(51
+—
+60)
+% increased
+Flammability
+Magnitude
+","fossil_no":["elemental","fire","ailment"],"adds_no":["no_cold_spell_mods","no_lightning_spell_mods","no_chaos_spell_mods"],"spawn_no":["no_fire_spell_mods","wand","staff","default"],"mod_no":["
+Elemental
+","
+Fire
+","
+Ailment
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43ss%2B6Viga8h%2BynDdkWFYoQOrSNXQ%3D%3D"},{"Name":"of Scorching","Level":"30","ModGenerationTypeID":"2","ModFamilyList":["IgniteChanceIncrease"],"DropChance":1,"str":"
+(61
+—
+70)
+% increased
+Flammability
+Magnitude
+","fossil_no":["elemental","fire","ailment"],"adds_no":["no_cold_spell_mods","no_lightning_spell_mods","no_chaos_spell_mods"],"spawn_no":["no_fire_spell_mods","wand","staff","default"],"mod_no":["
+Elemental
+","
+Fire
+","
+Ailment
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43ss%2B6Viga8h%2BynDdkWFYoQOrSNXg%3D%3D"},{"Name":"of Incineration","Level":"45","ModGenerationTypeID":"2","ModFamilyList":["IgniteChanceIncrease"],"DropChance":1,"str":"
+(71
+—
+80)
+% increased
+Flammability
+Magnitude
+","fossil_no":["elemental","fire","ailment"],"adds_no":["no_cold_spell_mods","no_lightning_spell_mods","no_chaos_spell_mods"],"spawn_no":["no_fire_spell_mods","wand","staff","default"],"mod_no":["
+Elemental
+","
+Fire
+","
+Ailment
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ43ss%2B6Viga8h%2BynDdkWFYoQOrSNXw%3D%3D"},{"Name":"of Freezing","Level":"15","ModGenerationTypeID":"2","ModFamilyList":["FreezeDamageIncrease"],"DropChance":1,"str":"
+(31
+—
+40)
+% increased
+Freeze
+Buildup","fossil_no":["elemental","cold","ailment"],"adds_no":["no_fire_spell_mods","no_lightning_spell_mods","no_chaos_spell_mods"],"spawn_no":["no_cold_spell_mods","wand","staff","default"],"mod_no":["
+Elemental
+","
+Cold
+","
+Ailment
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4L5uOKbigG1i%2BOjDdkWFYoQOrSNXQ%3D%3D"},{"Name":"of Bleakness","Level":"30","ModGenerationTypeID":"2","ModFamilyList":["FreezeDamageIncrease"],"DropChance":1,"str":"
+(41
+—
+50)
+% increased
+Freeze
+Buildup","fossil_no":["elemental","cold","ailment"],"adds_no":["no_fire_spell_mods","no_lightning_spell_mods","no_chaos_spell_mods"],"spawn_no":["no_cold_spell_mods","wand","staff","default"],"mod_no":["
+Elemental
+","
+Cold
+","
+Ailment
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4L5uOKbigG1i%2BOjDdkWFYoQOrSNXg%3D%3D"},{"Name":"of the Glacier","Level":"45","ModGenerationTypeID":"2","ModFamilyList":["FreezeDamageIncrease"],"DropChance":1,"str":"
+(51
+—
+60)
+% increased
+Freeze
+Buildup","fossil_no":["elemental","cold","ailment"],"adds_no":["no_fire_spell_mods","no_lightning_spell_mods","no_chaos_spell_mods"],"spawn_no":["no_cold_spell_mods","wand","staff","default"],"mod_no":["
+Elemental
+","
+Cold
+","
+Ailment
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4L5uOKbigG1i%2BOjDdkWFYoQOrSNXw%3D%3D"},{"Name":"of Shocking","Level":"15","ModGenerationTypeID":"2","ModFamilyList":["ShockChanceIncrease"],"DropChance":1,"str":"
+(51
+—
+60)
+% increased chance to
+Shock
+","fossil_no":["elemental","lightning","ailment"],"adds_no":["no_fire_spell_mods","no_cold_spell_mods","no_chaos_spell_mods"],"spawn_no":["no_lightning_spell_mods","wand","staff","default"],"mod_no":["
+Elemental
+","
+Lightning
+","
+Ailment
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5fjsuSKrC21iOGhIf4bBJ0UKKLZ"},{"Name":"of Zapping","Level":"30","ModGenerationTypeID":"2","ModFamilyList":["ShockChanceIncrease"],"DropChance":1,"str":"
+(61
+—
+70)
+% increased chance to
+Shock
+","fossil_no":["elemental","lightning","ailment"],"adds_no":["no_fire_spell_mods","no_cold_spell_mods","no_chaos_spell_mods"],"spawn_no":["no_lightning_spell_mods","wand","staff","default"],"mod_no":["
+Elemental
+","
+Lightning
+","
+Ailment
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5fjsuSKrC21iOGhIf4bBJ0UKKLa"},{"Name":"of Electrocution","Level":"45","ModGenerationTypeID":"2","ModFamilyList":["ShockChanceIncrease"],"DropChance":1,"str":"
+(71
+—
+80)
+% increased chance to
+Shock
+","fossil_no":["elemental","lightning","ailment"],"adds_no":["no_fire_spell_mods","no_cold_spell_mods","no_chaos_spell_mods"],"spawn_no":["no_lightning_spell_mods","wand","staff","default"],"mod_no":["
+Elemental
+","
+Lightning
+","
+Ailment
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5fjsuSKrC21iOGhIf4bBJ0UKKLb"},{"Name":"Searing","Level":"8","ModGenerationTypeID":"1","ModFamilyList":["FireDamagePercentage"],"DropChance":"500","str":"
+(8
+—
+12)
+% increased
+Fire
+Damage","fossil_no":["elemental_damage","damage","elemental","fire"],"adds_no":[],"spawn_no":["ring","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Fire
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4Lir%2BKljii1geeUDeIbE5YBag%3D%3D"},{"Name":"Sizzling","Level":"16","ModGenerationTypeID":"1","ModFamilyList":["FireDamagePercentage"],"DropChance":"500","str":"
+(13
+—
+17)
+% increased
+Fire
+Damage","fossil_no":["elemental_damage","damage","elemental","fire"],"adds_no":[],"spawn_no":["ring","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Fire
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4Lir%2BKljii1geeUDeIbE5YBaQ%3D%3D"},{"Name":"Blistering","Level":"33","ModGenerationTypeID":"1","ModFamilyList":["FireDamagePercentage"],"DropChance":"500","str":"
+(18
+—
+22)
+% increased
+Fire
+Damage","fossil_no":["elemental_damage","damage","elemental","fire"],"adds_no":[],"spawn_no":["ring","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Fire
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4Lir%2BKljii1geeUDeIbE5YBaA%3D%3D"},{"Name":"Cauterising","Level":"46","ModGenerationTypeID":"1","ModFamilyList":["FireDamagePercentage"],"DropChance":"500","str":"
+(23
+—
+28)
+% increased
+Fire
+Damage","fossil_no":["elemental_damage","damage","elemental","fire"],"adds_no":[],"spawn_no":["ring","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Fire
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4Lir%2BKljii1geeUDeIbE5YBbw%3D%3D"},{"Name":"Volcanic","Level":"65","ModGenerationTypeID":"1","ModFamilyList":["FireDamagePercentage"],"DropChance":"500","str":"
+(29
+—
+34)
+% increased
+Fire
+Damage","fossil_no":["elemental_damage","damage","elemental","fire"],"adds_no":[],"spawn_no":["ring","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Fire
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4Lir%2BKljii1geeUDeIbE5YBbg%3D%3D"},{"Name":"Magmatic","Level":"75","ModGenerationTypeID":"1","ModFamilyList":["FireDamagePercentage"],"DropChance":"500","str":"
+(35
+—
+40)
+% increased
+Fire
+Damage","fossil_no":["elemental_damage","damage","elemental","fire"],"adds_no":[],"spawn_no":["ring","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Fire
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4Lir%2BKljii1geeUDeIbE5YBbQ%3D%3D"},{"Name":"Bitter","Level":"8","ModGenerationTypeID":"1","ModFamilyList":["ColdDamagePercentage"],"DropChance":"500","str":"
+(8
+—
+12)
+% increased
+Cold
+Damage","fossil_no":["elemental_damage","damage","elemental","cold"],"adds_no":[],"spawn_no":["ring","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Cold
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkseOljii1geeUDeIbE5YBag%3D%3D"},{"Name":"Biting","Level":"16","ModGenerationTypeID":"1","ModFamilyList":["ColdDamagePercentage"],"DropChance":"500","str":"
+(13
+—
+17)
+% increased
+Cold
+Damage","fossil_no":["elemental_damage","damage","elemental","cold"],"adds_no":[],"spawn_no":["ring","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Cold
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkseOljii1geeUDeIbE5YBaQ%3D%3D"},{"Name":"Alpine","Level":"33","ModGenerationTypeID":"1","ModFamilyList":["ColdDamagePercentage"],"DropChance":"500","str":"
+(18
+—
+22)
+% increased
+Cold
+Damage","fossil_no":["elemental_damage","damage","elemental","cold"],"adds_no":[],"spawn_no":["ring","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Cold
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkseOljii1geeUDeIbE5YBaA%3D%3D"},{"Name":"Snowy","Level":"46","ModGenerationTypeID":"1","ModFamilyList":["ColdDamagePercentage"],"DropChance":"500","str":"
+(23
+—
+28)
+% increased
+Cold
+Damage","fossil_no":["elemental_damage","damage","elemental","cold"],"adds_no":[],"spawn_no":["ring","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Cold
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkseOljii1geeUDeIbE5YBbw%3D%3D"},{"Name":"Hailing","Level":"65","ModGenerationTypeID":"1","ModFamilyList":["ColdDamagePercentage"],"DropChance":"500","str":"
+(29
+—
+34)
+% increased
+Cold
+Damage","fossil_no":["elemental_damage","damage","elemental","cold"],"adds_no":[],"spawn_no":["ring","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Cold
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkseOljii1geeUDeIbE5YBbg%3D%3D"},{"Name":"Crystalline","Level":"75","ModGenerationTypeID":"1","ModFamilyList":["ColdDamagePercentage"],"DropChance":"500","str":"
+(35
+—
+40)
+% increased
+Cold
+Damage","fossil_no":["elemental_damage","damage","elemental","cold"],"adds_no":[],"spawn_no":["ring","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Cold
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkseOljii1geeUDeIbE5YBbQ%3D%3D"},{"Name":"Charged","Level":"8","ModGenerationTypeID":"1","ModFamilyList":["LightningDamagePercentage"],"DropChance":"500","str":"
+(8
+—
+12)
+% increased
+Lightning
+Damage","fossil_no":["elemental_damage","damage","elemental","lightning"],"adds_no":[],"spawn_no":["ring","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Lightning
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiuu%2BVgSy6gcalBfEfE6gQKaSNAojN"},{"Name":"Hissing","Level":"16","ModGenerationTypeID":"1","ModFamilyList":["LightningDamagePercentage"],"DropChance":"500","str":"
+(13
+—
+17)
+% increased
+Lightning
+Damage","fossil_no":["elemental_damage","damage","elemental","lightning"],"adds_no":[],"spawn_no":["ring","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Lightning
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiuu%2BVgSy6gcalBfEfE6gQKaSNAojO"},{"Name":"Bolting","Level":"33","ModGenerationTypeID":"1","ModFamilyList":["LightningDamagePercentage"],"DropChance":"500","str":"
+(18
+—
+22)
+% increased
+Lightning
+Damage","fossil_no":["elemental_damage","damage","elemental","lightning"],"adds_no":[],"spawn_no":["ring","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Lightning
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiuu%2BVgSy6gcalBfEfE6gQKaSNAojP"},{"Name":"Coursing","Level":"46","ModGenerationTypeID":"1","ModFamilyList":["LightningDamagePercentage"],"DropChance":"500","str":"
+(23
+—
+28)
+% increased
+Lightning
+Damage","fossil_no":["elemental_damage","damage","elemental","lightning"],"adds_no":[],"spawn_no":["ring","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Lightning
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiuu%2BVgSy6gcalBfEfE6gQKaSNAojI"},{"Name":"Striking","Level":"65","ModGenerationTypeID":"1","ModFamilyList":["LightningDamagePercentage"],"DropChance":"500","str":"
+(29
+—
+34)
+% increased
+Lightning
+Damage","fossil_no":["elemental_damage","damage","elemental","lightning"],"adds_no":[],"spawn_no":["ring","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Lightning
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiuu%2BVgSy6gcalBfEfE6gQKaSNAojJ"},{"Name":"Smiting","Level":"75","ModGenerationTypeID":"1","ModFamilyList":["LightningDamagePercentage"],"DropChance":"500","str":"
+(35
+—
+40)
+% increased
+Lightning
+Damage","fossil_no":["elemental_damage","damage","elemental","lightning"],"adds_no":[],"spawn_no":["ring","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Lightning
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4jiuu%2BVgSy6gcalBfEfE6gQKaSNAojK"},{"Name":"Impure","Level":"8","ModGenerationTypeID":"1","ModFamilyList":["IncreasedChaosDamage"],"DropChance":"500","str":"
+(8
+—
+12)
+% increased
+Chaos
+Damage","fossil_no":["chaos_damage","damage","chaos"],"adds_no":[],"spawn_no":["ring","default"],"mod_no":["
+Damage
+","
+Chaos
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fjvOiSqyS5h%2BWhOPUKFZ0bL%2FY%3D"},{"Name":"Tainted","Level":"16","ModGenerationTypeID":"1","ModFamilyList":["IncreasedChaosDamage"],"DropChance":"500","str":"
+(13
+—
+17)
+% increased
+Chaos
+Damage","fossil_no":["chaos_damage","damage","chaos"],"adds_no":[],"spawn_no":["ring","default"],"mod_no":["
+Damage
+","
+Chaos
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fjvOiSqyS5h%2BWhOPUKFZ0bL%2FU%3D"},{"Name":"Clouded","Level":"33","ModGenerationTypeID":"1","ModFamilyList":["IncreasedChaosDamage"],"DropChance":"500","str":"
+(18
+—
+22)
+% increased
+Chaos
+Damage","fossil_no":["chaos_damage","damage","chaos"],"adds_no":[],"spawn_no":["ring","default"],"mod_no":["
+Damage
+","
+Chaos
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fjvOiSqyS5h%2BWhOPUKFZ0bL%2FQ%3D"},{"Name":"Darkened","Level":"46","ModGenerationTypeID":"1","ModFamilyList":["IncreasedChaosDamage"],"DropChance":"500","str":"
+(23
+—
+28)
+% increased
+Chaos
+Damage","fossil_no":["chaos_damage","damage","chaos"],"adds_no":[],"spawn_no":["ring","default"],"mod_no":["
+Damage
+","
+Chaos
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fjvOiSqyS5h%2BWhOPUKFZ0bL%2FM%3D"},{"Name":"Malignant","Level":"65","ModGenerationTypeID":"1","ModFamilyList":["IncreasedChaosDamage"],"DropChance":"500","str":"
+(29
+—
+34)
+% increased
+Chaos
+Damage","fossil_no":["chaos_damage","damage","chaos"],"adds_no":[],"spawn_no":["ring","default"],"mod_no":["
+Damage
+","
+Chaos
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fjvOiSqyS5h%2BWhOPUKFZ0bL%2FI%3D"},{"Name":"Vile","Level":"75","ModGenerationTypeID":"1","ModFamilyList":["IncreasedChaosDamage"],"DropChance":"500","str":"
+(35
+—
+40)
+% increased
+Chaos
+Damage","fossil_no":["chaos_damage","damage","chaos"],"adds_no":[],"spawn_no":["ring","default"],"mod_no":["
+Damage
+","
+Chaos
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fjvOiSqyS5h%2BWhOPUKFZ0bL%2FE%3D"},{"Name":"of Talent","Level":"1","ModGenerationTypeID":"2","ModFamilyList":["IncreasedCastSpeed"],"DropChance":1,"str":"
+(9
+—
+12)
+% increased Cast Speed","fossil_no":["caster_speed","caster","speed"],"adds_no":[],"spawn_no":["ring","amulet","default"],"mod_no":["
+Caster
+","
+Speed
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fqrvOynyCxgsihH%2FUUGp0HIvY%3D"},{"Name":"of Nimbleness","Level":"18","ModGenerationTypeID":"2","ModFamilyList":["IncreasedCastSpeed"],"DropChance":1,"str":"
+(13
+—
+14)
+% increased Cast Speed","fossil_no":["caster_speed","caster","speed"],"adds_no":[],"spawn_no":["ring","amulet","default"],"mod_no":["
+Caster
+","
+Speed
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fqrvOynyCxgsihH%2FUUGp0HIvU%3D"},{"Name":"of Expertise","Level":"35","ModGenerationTypeID":"2","ModFamilyList":["IncreasedCastSpeed"],"DropChance":1,"str":"
+(15
+—
+16)
+% increased Cast Speed","fossil_no":["caster_speed","caster","speed"],"adds_no":[],"spawn_no":["ring","amulet","default"],"mod_no":["
+Caster
+","
+Speed
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fqrvOynyCxgsihH%2FUUGp0HIvQ%3D"},{"Name":"of Sortilege","Level":"51","ModGenerationTypeID":"2","ModFamilyList":["IncreasedCastSpeed"],"DropChance":1,"str":"
+(17
+—
+18)
+% increased Cast Speed","fossil_no":["caster_speed","caster","speed"],"adds_no":[],"spawn_no":["ring","amulet","default"],"mod_no":["
+Caster
+","
+Speed
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fqrvOynyCxgsihH%2FUUGp0HIvM%3D"},{"Name":"of Legerdemain","Level":"60","ModGenerationTypeID":"2","ModFamilyList":["IncreasedCastSpeed"],"DropChance":1,"str":"
+(19
+—
+20)
+% increased Cast Speed","fossil_no":["caster_speed","caster","speed"],"adds_no":[],"spawn_no":["ring","amulet","default"],"mod_no":["
+Caster
+","
+Speed
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fqrvOynyCxgsihH%2FUUGp0HIvI%3D"}],"corrupted":[{"ModFamilyList":["IncreasedMana"],"ModGenerationTypeID":"5","Level":"1","DropChance":1,"str":"
++(20
+—
+25)
+to maximum Mana","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["focus","quiver","ring","default"],"mod_no":["
+Mana
+"],"Name":"CorruptionIncreasedMana1","mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkr%2FWUnzG9ieyNBvMKE5kGPqOlDZKd6g%3D%3D"},{"ModFamilyList":["ChaosResistance"],"ModGenerationTypeID":"5","Level":"1","DropChance":1,"str":"
++(13
+—
+19)
+% to
+Chaos Resistance
+","fossil_no":["chaos_resistance","chaos","resistance"],"adds_no":[],"spawn_no":["body_armour","ring","default"],"mod_no":["
+Chaos
+","
+Resistance
+"],"Name":"CorruptionChaosResistance1","mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkr%2FWUnzG9ieyHAPEXBaoQKK6bGJ2SuJvG"},{"ModFamilyList":["LifeRegenerationRate"],"ModGenerationTypeID":"5","Level":"1","DropChance":1,"str":"
+(15
+—
+25)
+% increased Life Regeneration rate","fossil_no":["resource","life"],"adds_no":[],"spawn_no":["helmet","ring","default"],"mod_no":["
+Life
+"],"Name":"CorruptionLifeRegenerationRate1","mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkr%2FWUnzG9ieyIAfYdJJ0SPqmNHp2IspGZg%2BW6JuE%3D"},{"ModFamilyList":["ManaRegeneration"],"ModGenerationTypeID":"5","Level":"1","DropChance":1,"str":"
+(20
+—
+30)
+% increased Mana Regeneration Rate","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["helmet","ring","default"],"mod_no":["
+Mana
+"],"Name":"CorruptionManaRegeneration1","mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkr%2FWUnzG9ieyJCf4ZJJ0SPqmNHp2IspGZ4A%3D%3D"},{"ModFamilyList":["AllResistances"],"ModGenerationTypeID":"5","Level":"1","DropChance":1,"str":"
++(5
+—
+10)
+% to all
+Elemental
+Resistances
+","fossil_no":["cold_resistance","elemental_resistance","fire_resistance","lightning_resistance","elemental","fire","cold","lightning","resistance"],"adds_no":[],"spawn_no":["ring","amulet","default"],"mod_no":["
+Elemental
+","
+Fire
+","
+Cold
+","
+Lightning
+","
+Resistance
+"],"Name":"CorruptionAllResistances1","mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkr%2FWUnzG9ieyFBPwqE4scKLOJAp%2BZqM8%3D"},{"ModFamilyList":["ItemFoundRarityIncrease"],"ModGenerationTypeID":"5","Level":"1","DropChance":1,"str":"
+(10
+—
+15)
+% increased
+Rarity of Items
+found","fossil_no":["drop"],"adds_no":[],"spawn_no":["ring","amulet","default"],"mod_no":[],"Name":"CorruptionItemFoundRarityIncrease1","mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkr%2FWUnzG9ieyNHPUVMJcANaO6DY6Vr4e%2Bv%2Be8JrEATtc%3D"},{"ModFamilyList":["AllDamage"],"ModGenerationTypeID":"5","Level":"1","DropChance":1,"str":"
+(20
+—
+30)
+% increased Damage","fossil_no":["damage"],"adds_no":[],"spawn_no":["ring","quiver","default"],"mod_no":["
+Damage
+"],"Name":"CorruptionAllDamage1","mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkr%2FWUnzG9ieyFBPw8F5UUPKLZ"},{"ModFamilyList":["IncreasedSpeed"],"ModGenerationTypeID":"5","Level":"1","DropChance":1,"str":"
+(4
+—
+6)
+% increased
+Skill Speed
+","fossil_no":["speed"],"adds_no":[],"spawn_no":["ring","quiver","default"],"mod_no":["
+Speed
+"],"Name":"CorruptionIncreasedSkillSpeed1","mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkr%2FWUnzG9ieyNBvMKE5kGPqO7B5WQt62HtOGqcg%3D%3D"},{"ModFamilyList":["CriticalStrikeMultiplier"],"ModGenerationTypeID":"5","Level":"1","DropChance":1,"str":"
+(15
+—
+20)
+% increased
+Critical Damage Bonus
+","fossil_no":["damage","critical"],"adds_no":[],"spawn_no":["ring","quiver","default"],"mod_no":["
+Damage
+","
+Critical
+"],"Name":"CorruptionCriticalStrikeMultiplier1","mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkr%2FWUnzG9ieyHGvkMH5sUN5ScHpWXvrOCvfCnM7waTpS5"},{"ModFamilyList":["Strength"],"ModGenerationTypeID":"5","Level":"1","DropChance":1,"str":"
++(10
+—
+15)
+to
+Strength
+","fossil_no":["attribute"],"adds_no":[],"spawn_no":["belt","ring","amulet","default"],"mod_no":["
+Attribute
+"],"Name":"CorruptionStrength1","mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkr%2FWUnzG9ieyXHOIdGJ8BM%2FY%3D"},{"ModFamilyList":["Dexterity"],"ModGenerationTypeID":"5","Level":"1","DropChance":1,"str":"
++(10
+—
+15)
+to
+Dexterity
+","fossil_no":["attribute"],"adds_no":[],"spawn_no":["belt","ring","amulet","default"],"mod_no":["
+Attribute
+"],"Name":"CorruptionDexterity1","mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkr%2FWUnzG9ieyADegME4ocL77Z"},{"ModFamilyList":["Intelligence"],"ModGenerationTypeID":"5","Level":"1","DropChance":1,"str":"
++(10
+—
+15)
+to
+Intelligence
+","fossil_no":["attribute"],"adds_no":[],"spawn_no":["belt","ring","amulet","default"],"mod_no":["
+Attribute
+"],"Name":"CorruptionIntelligence1","mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkr%2FWUnzG9ieyNBuQdGpQcPKKGD5nN"}],"desecrated":[{"Name":"Amanamu's","Level":"65","ModGenerationTypeID":"1","ModFamilyList":["RemnantEffect"],"type":"Desecrated","DropChance":1,"str":"
+Remnants
+you create have
+(8
+—
+15)
+% increased effect","fossil_no":["unveiled_mod","amanamu_mod"],"adds_no":[],"spawn_no":["ring","amulet","default","amanamu_mod"],"mod_no":["
+amanamu
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XppPSSoiqwtOuqD9EVA5QQL4aFDZKdtouno%2BGoKqghTovmESZBOwmlaqRu"},{"Name":"Amanamu's","Level":"65","ModGenerationTypeID":"1","ModFamilyList":["IncreasedMinionDamageIfYouHitEnemy"],"type":"Desecrated","DropChance":1,"str":"
+Minions
+deal
+(15
+—
+25)
+% increased Damage if you've
+Hit
+Recently
+","fossil_no":["minion_damage","unveiled_mod","amanamu_mod","damage","minion"],"adds_no":[],"spawn_no":["ring","amulet","default","amanamu_mod"],"mod_no":["
+amanamu
+","
+Damage
+","
+Minion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XppPSSoiqwtOuqD9EVA5QQL4aFDZKdtouno%2BGoKqg%2BQojhHyZxHwKiaKJTu6DVPy4X71bLFeThvX8pb4rM"},{"Name":"Amanamu's","Level":"65","ModGenerationTypeID":"1","ModFamilyList":["ElementalAilmentEffect"],"type":"Desecrated","DropChance":1,"str":"
+(20
+—
+30)
+% increased
+Magnitude
+of
+Ignite
+if you've consumed an
+Endurance Charge
+Recently
+","fossil_no":["endurance_charge","unveiled_mod","amanamu_mod","ailment"],"adds_no":[],"spawn_no":["ring","default","amanamu_mod"],"mod_no":["
+amanamu
+","
+Ailment
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XppPSSoiqwtOuqD9EVF5YUNrK4Hpmasoa%2BtuqnN7U%2BSoHmGTxAGgqKaYR1s4rPJ2wFz3DGFMTlsHkiWI7UxHNP"},{"Name":"Kurgal's","Level":"65","ModGenerationTypeID":"1","ModFamilyList":["ElementalAilmentEffect"],"type":"Desecrated","DropChance":1,"str":"
+(20
+—
+30)
+% increased
+Freeze
+Buildup if you've consumed an
+Power Charge
+Recently
+","fossil_no":["power_charge","unveiled_mod","kurgal_mod","ailment"],"adds_no":[],"spawn_no":["ring","default","kurgal_mod"],"mod_no":["
+kurgal
+","
+Ailment
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XppPSSoiqwtOuqD9sNBJ8UN5eaCZqVo7iFtOG0JpIGQorsBTh8GCysYbRvsJzeGmYW72zhCdf2uX8%3D"},{"Name":"Kurgal's","Level":"65","ModGenerationTypeID":"1","ModFamilyList":["IncreasedSpellDamageOnFullEnergyShield"],"type":"Desecrated","DropChance":1,"str":"
+(15
+—
+25)
+% increased
+Spell
+Damage while on Full
+Energy Shield
+","fossil_no":["caster_damage","unveiled_mod","kurgal_mod","damage","caster"],"adds_no":[],"spawn_no":["ring","amulet","default","kurgal_mod"],"mod_no":["
+kurgal
+","
+Damage
+","
+Caster
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XppPSSoiqwtOuqD9EVA5QQL4ydHpudt66FtOKnO4MDTorkNClYHwimWK9zsZz%2FJGwT7WfxCd%2Fhsn4BborZ"},{"Name":"of Amanamu","Level":"65","ModGenerationTypeID":"2","ModFamilyList":["RemnantPickupRadius"],"type":"Desecrated","DropChance":1,"str":"
+Remnants
+can be collected from
+(20
+—
+30)
+% further away","fossil_no":["unveiled_mod","amanamu_mod"],"adds_no":[],"spawn_no":["ring","amulet","default","amanamu_mod"],"mod_no":["
+amanamu
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XppPSSoiqwtOuqD9EVA5QQL4aFDZKdtoukpOKoKqghTovmESZBPQCvY6J5qZDVJFsA5HnH"},{"Name":"of Amanamu","Level":"65","ModGenerationTypeID":"2","ModFamilyList":["LifeLeech"],"type":"Desecrated","DropChance":1,"str":"
+(12
+—
+20)
+% increased amount of Life
+Leeched
+","fossil_no":["resource","unveiled_mod","amanamu_mod","life"],"adds_no":[],"spawn_no":["ring","default","amanamu_mod"],"mod_no":["
+amanamu
+","
+Life
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XppPSSoiqwtOuqD9EVF5YUNrK7GZqasoa7uOKrD7UWSI7JHSdAEBs%3D"},{"Name":"of Amanamu","Level":"65","ModGenerationTypeID":"2","ModFamilyList":["FireAndChaosDamageResistance"],"type":"Desecrated","DropChance":1,"str":"
++(13
+—
+17)
+% to Fire and Chaos Resistances","fossil_no":["chaos_resistance","elemental_resistance","fire_resistance","unveiled_mod","amanamu_mod","elemental","fire","chaos","resistance"],"adds_no":[],"spawn_no":["armour","belt","ring","amulet","default","amanamu_mod"],"mod_no":["
+amanamu
+","
+Elemental
+","
+Fire
+","
+Chaos
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XppPSSoiqwp%2FCpB%2BUKPJ0CPquECY6FmpOWv%2BWjNoMGTYDhCA5cDAqAZ6Z1rqvfOWAS%2Fn%2FMAtM%3D"},{"Name":"of Amanamu","Level":"65","ModGenerationTypeID":"2","ModFamilyList":["Strength","Intelligence"],"type":"Desecrated","DropChance":1,"str":"
++(9
+—
+15)
+to
+Strength
+and
+Intelligence
+","fossil_no":["unveiled_mod","amanamu_mod","attribute"],"adds_no":[],"spawn_no":["armour","belt","ring","amulet","default","amanamu_mod"],"mod_no":["
+amanamu
+","
+Attribute
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XppPSSoiqwp%2FCpB%2BUKPJ0CPquECY6FmpOWv%2BWjNoMGTYDhCBtBDAqtaLNynJfeA2cV73LOCNHhsHki"},{"Name":"of Amanamu","Level":"65","ModGenerationTypeID":"2","ModFamilyList":["SkillEffectDuration"],"type":"Desecrated","DropChance":1,"str":"
+(8
+—
+12)
+% increased Skill Effect Duration","fossil_no":["unveiled_mod","amanamu_mod"],"adds_no":[],"spawn_no":["ring","amulet","default","amanamu_mod"],"mod_no":["
+amanamu
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XppPSSoiqwtOuqD9EVA5QQL4aFDZKdtoukpOKoKqggQI%2FkHA1TGAqge4Nvr5jOI2YP"},{"Name":"of Kurgal","Level":"65","ModGenerationTypeID":"2","ModFamilyList":["ColdAndChaosDamageResistance"],"type":"Desecrated","DropChance":1,"str":"
++(13
+—
+17)
+% to Cold and Chaos Resistances","fossil_no":["chaos_resistance","cold_resistance","elemental_resistance","unveiled_mod","kurgal_mod","elemental","cold","chaos","resistance"],"adds_no":[],"spawn_no":["armour","belt","ring","amulet","default","kurgal_mod"],"mod_no":["
+kurgal
+","
+Elemental
+","
+Cold
+","
+Chaos
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XppPSSoiqwp%2FCpB%2BUKPJ0CPquECY6FkIuFtuWiEKUVTY%2FwMydZGiyrbqhpj5zJI3oV63DBBA%3D%3D"},{"Name":"of Kurgal","Level":"65","ModGenerationTypeID":"2","ModFamilyList":["Dexterity","Intelligence"],"type":"Desecrated","DropChance":1,"str":"
++(9
+—
+15)
+to
+Dexterity
+and
+Intelligence
+","fossil_no":["unveiled_mod","kurgal_mod","attribute"],"adds_no":[],"spawn_no":["armour","belt","ring","amulet","default","kurgal_mod"],"mod_no":["
+kurgal
+","
+Attribute
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XppPSSoiqwp%2FCpB%2BUKPJ0CPquECY6FkIuFtuWiEKUVTY%2FwNC1NCgqxZrNjnJfeA2cV73LOCNHhsHki"},{"Name":"of Kurgal","Level":"65","ModGenerationTypeID":"2","ModFamilyList":["CooldownRecovery"],"type":"Desecrated","DropChance":1,"str":"
+(8
+—
+12)
+% increased
+Cooldown Recovery Rate
+","fossil_no":["unveiled_mod","kurgal_mod"],"adds_no":[],"spawn_no":["ring","amulet","default","kurgal_mod"],"mod_no":["
+kurgal
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XppPSSoiqwtOuqD9EVA5QQL4ydHpudt62Ct%2BKnO5McRIrsHz9bLAqgYLF%2Fr4DoK30E"},{"Name":"of Kurgal","Level":"65","ModGenerationTypeID":"2","ModFamilyList":["ExposureEffect"],"type":"Desecrated","DropChance":1,"str":"
+(10
+—
+15)
+% increased
+Exposure
+Effect","fossil_no":["unveiled_mod","kurgal_mod","elemental","fire","cold","lightning"],"adds_no":[],"spawn_no":["ring","amulet","default","kurgal_mod"],"mod_no":["
+kurgal
+","
+Elemental
+","
+Fire
+","
+Cold
+","
+Lightning
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XppPSSoiqwtOuqD9EVA5QQL4ydHpudt62Ct%2BKnO5ULW4n7BTpQOwmlaqRu"},{"Name":"of Kurgal","Level":"65","ModGenerationTypeID":"2","ModFamilyList":["ManaGainedOnKillPercentage"],"type":"Desecrated","DropChance":1,"str":"Recover
+(2
+—
+3)
+% of maximum Mana on Kill","fossil_no":["resource","unveiled_mod","kurgal_mod","mana"],"adds_no":[],"spawn_no":["ring","amulet","default","kurgal_mod"],"mod_no":["
+kurgal
+","
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XppPSSoiqwtOuqD9EVA5QQL4ydHpudt62Ct%2BKnO4IWSIn%2BFTplGx2gaqlukJjCB2gP61HMKt%2Fosg%3D%3D"},{"Name":"of Kurgal","Level":"65","ModGenerationTypeID":"2","ModFamilyList":["ManaLeechAmount"],"type":"Desecrated","DropChance":1,"str":"
+(12
+—
+20)
+% increased amount of Mana
+Leeched
+","fossil_no":["resource","unveiled_mod","kurgal_mod","mana"],"adds_no":[],"spawn_no":["ring","default","kurgal_mod"],"mod_no":["
+kurgal
+","
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XppPSSoiqwtOuqD9sNBJ8UN5SdCpqVo7OWv%2BWCJrUQQ6flHz1bCg%3D%3D"},{"Name":"of Ulaman","Level":"65","ModGenerationTypeID":"2","ModFamilyList":["LightningAndChaosDamageResistance"],"type":"Desecrated","DropChance":1,"str":"
++(13
+—
+17)
+% to Lightning and Chaos Resistances","fossil_no":["chaos_resistance","elemental_resistance","lightning_resistance","unveiled_mod","ulaman_mod","elemental","lightning","chaos","resistance"],"adds_no":[],"spawn_no":["armour","belt","ring","amulet","default","ulaman_mod"],"mod_no":["
+ulaman
+","
+Elemental
+","
+Lightning
+","
+Chaos
+","
+Resistance
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XppPSSoiqwp%2FCpB%2BUKPJ0CPquECY6FjpKWvOWgEKUVTY%2FwPCFSFhutZql9npHbJXoz723LEsLlsHki"},{"Name":"of Ulaman","Level":"65","ModGenerationTypeID":"2","ModFamilyList":["RecoverPercentMaxLifeOnKill"],"type":"Desecrated","DropChance":1,"str":"Recover
+(2
+—
+3)
+% of maximum Life on Kill","fossil_no":["resource","unveiled_mod","ulaman_mod","life"],"adds_no":[],"spawn_no":["ring","amulet","default","ulaman_mod"],"mod_no":["
+ulaman
+","
+Life
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XppPSSoiqwtOuqD9EVA5QQL5KEDZGdta2Ct%2BKnO4IWSIn%2BFTplGx2gaqlukJjCBmAH71HMKt%2Fosg%3D%3D"},{"Name":"of Ulaman","Level":"65","ModGenerationTypeID":"2","ModFamilyList":["IncreasedSpeed"],"type":"Desecrated","DropChance":1,"str":"
+(3
+—
+6)
+% increased
+Skill Speed
+","fossil_no":["unveiled_mod","ulaman_mod","speed"],"adds_no":[],"spawn_no":["ring","amulet","default","ulaman_mod"],"mod_no":["
+ulaman
+","
+Speed
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XppPSSoiqwtOuqD9EVA5QQL5KEDZGdta2Ct%2BKnO4MYQorkIzhQGws%3D"},{"Name":"of Ulaman","Level":"65","ModGenerationTypeID":"2","ModFamilyList":["Strength","Dexterity"],"type":"Desecrated","DropChance":1,"str":"
++(9
+—
+15)
+to
+Strength
+and
+Dexterity
+","fossil_no":["unveiled_mod","ulaman_mod","attribute"],"adds_no":[],"spawn_no":["armour","belt","ring","amulet","default","ulaman_mod"],"mod_no":["
+ulaman
+","
+Attribute
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XppPSSoiqwp%2FCpB%2BUKPJ0CPquECY6FjpKWvOWgEKUVTY%2FwIzxHGwGke69bs53%2BL3EV72zLFc8%3D"},{"Name":"Ulaman's","Level":"65","ModGenerationTypeID":"1","ModFamilyList":["ElementalAilmentEffect"],"type":"Desecrated","DropChance":1,"str":"
+(20
+—
+30)
+% increased
+Magnitude
+of
+Shock
+if you've consumed a
+Frenzy Charge
+Recently
+","fossil_no":["frenzy_charge","unveiled_mod","ulaman_mod","ailment"],"adds_no":[],"spawn_no":["ring","default","ulaman_mod"],"mod_no":["
+ulaman
+","
+Ailment
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XppPSSoiqwtOuqD8UUF5UUNZeaCZqVo62fvuelDrEURY%2F8BSxQNwmAYKlpqJTfLk8T73DYGPXsv2ggfg%3D%3D"},{"Name":"Ulaman's","Level":"65","ModGenerationTypeID":"1","ModFamilyList":["AttackDamage"],"type":"Desecrated","DropChance":1,"str":"
+(15
+—
+25)
+% increased
+Attack
+Damage while on
+Low Life
+","fossil_no":["unveiled_mod","ulaman_mod","damage","attack"],"adds_no":[],"spawn_no":["ring","amulet","default","ulaman_mod"],"mod_no":["
+ulaman
+","
+Damage
+","
+Attack
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4XppPSSoiqwtOuqD9EVA5QQL5KEDZGdta6FtOKnO5EHX4frGwxUEw6kapBytJXfBmYWxnfEBA%3D%3D"}],"breach_otherworldly":[{"ModFamilyList":["ElementalInfusion"],"Level":"1","Name":"of Amplification","ModGenerationTypeID":"2","DropChance":1,"str":"
++1
+to maximum number of
+Elemental Infusions
+","fossil_no":["elemental"],"adds_no":[],"spawn_no":["amulet","belt","breach_desecration","default"],"mod_no":["
+Elemental
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4Pus%2BKShjaAlOehOvkWEbUUI66FGZG5t5uatOq6Irw6RYD9AyFaEA%3D%3D"},{"ModFamilyList":["OfferingEffect"],"Level":"1","Name":"Dedicated","ModGenerationTypeID":"1","DropChance":1,"str":"
+Offering
+Skills have
+(23
+—
+30)
+% increased
+Buff
+effect","fossil_no":[],"adds_no":[],"spawn_no":["amulet","belt","breach_desecration","default"],"mod_no":[],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4Pus%2BKShjaAlOehOvkWEbcTPaKaBZKbnpiRtOe6"},{"ModFamilyList":["TemporaryMinionLimit"],"Level":"1","Name":"of Multitudes","ModGenerationTypeID":"2","DropChance":1,"str":"
+Temporary Minion
+Skills have
++1
+to
+Limit
+of
+Minions
+summoned","fossil_no":["minion"],"adds_no":[],"spawn_no":["amulet","belt","breach_desecration","default"],"mod_no":["
+Minion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4Pus%2BKShjaAlOehOvkWEawQNreHHp2OorOev%2B2hLZwaRo%2F8"},{"ModFamilyList":["MinionArmourBreak"],"Level":"1","Name":"Scratching","ModGenerationTypeID":"1","DropChance":1,"str":"
+Minions
+Break Armour
+equal to
+(2
+—
+4)
+% of
+Physical
+damage dealt","fossil_no":["physical","minion"],"adds_no":[],"spawn_no":["amulet","belt","breach_desecration","default"],"mod_no":["
+Physical
+","
+Minion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4Pus%2BKShjaAlOehOvkWEbUcNa6HAr2OtpGCo8a8JrEY"},{"ModFamilyList":["MinionDamagingAilments"],"Level":"1","Name":"Contaminating","ModGenerationTypeID":"1","DropChance":1,"str":"
+Minions
+have
+(35
+—
+45)
+% increased
+Magnitude
+of
+Damaging Ailments
+","fossil_no":["minion"],"adds_no":[],"spawn_no":["amulet","belt","breach_desecration","default"],"mod_no":["
+Minion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4Pus%2BKShjaAlOehOvkWEbUcNa6HAr2Vt5OSv%2FCDIrcdQpL9FC0%3D"},{"ModFamilyList":["MinionCommandSkillSpeed"],"Level":"1","Name":"of Punctuality","ModGenerationTypeID":"2","DropChance":1,"str":"
+Minions
+have
+(20
+—
+30)
+% increased
+Skill Speed
+with
+Command
+Skills","fossil_no":["minion_speed","speed","minion"],"adds_no":[],"spawn_no":["amulet","belt","breach_desecration","default"],"mod_no":["
+Speed
+","
+Minion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4Pus%2BKShjaAlOehOvkWEbsaNqqJApivsJebvde%2BJrUX"},{"ModFamilyList":["MinionCooldown"],"Level":"1","Name":"of Invigoration","ModGenerationTypeID":"2","DropChance":1,"str":"Minions have
+(21
+—
+29)
+% increased Cooldown Recovery Rate","fossil_no":["minion"],"adds_no":[],"spawn_no":["amulet","belt","breach_desecration","default"],"mod_no":["
+Minion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4Pus%2BKShjaAlOehOvkWEbUcNa6HAr%2BTtJKTvvOgEbUQRJDtAjE%3D"},{"ModFamilyList":["MinionGainPuppetMasterOnCommand"],"Level":"1","Name":"of the Cabal","ModGenerationTypeID":"2","DropChance":1,"str":"
+(40
+—
+50)
+%
+Surpassing Chance
+to gain a
+Puppet Master
+stack whenever you use a
+Command
+Skill","fossil_no":["minion"],"adds_no":[],"spawn_no":["amulet","belt","breach_desecration","default"],"mod_no":["
+Minion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4Pus%2BKShjaAlOehOvkWEbUcNa6HAqyJq46SpcmvMKQWWQ%3D%3D"},{"ModFamilyList":["LightningDamage"],"Level":"1","Name":"Storm Chaser's","ModGenerationTypeID":"1","DropChance":1,"str":"
+Gain
+(8
+—
+12)
+% of Damage as Extra
+Lightning
+Damage with
+Spells
+","fossil_no":["elemental_damage","damage","elemental","lightning"],"adds_no":[],"spawn_no":["amulet","belt","breach_desecration","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Lightning
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4Pus%2BKShjaAlOehOvkWEasFPquEKJ2RupmSkPeLO6QBSqrhFyBBEAataA%3D%3D"},{"ModFamilyList":["FireDamage"],"Level":"1","Name":"Fire Breather's","ModGenerationTypeID":"1","DropChance":1,"str":"
+Gain
+(8
+—
+12)
+% of Damage as Extra
+Fire
+Damage with
+Spells
+","fossil_no":["elemental_damage","damage","elemental","fire"],"adds_no":[],"spawn_no":["amulet","belt","breach_desecration","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Fire
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4Pus%2BKShjaAlOehOvkWEasFPquEKJ2RupmSkPeLO6QBSqDhAi0%3D"},{"ModFamilyList":["ColdDamage"],"Level":"1","Name":"Tempest Rider's","ModGenerationTypeID":"1","DropChance":1,"str":"
+Gain
+(8
+—
+12)
+% of Damage as Extra
+Cold
+Damage with
+Spells
+","fossil_no":["elemental_damage","damage","elemental","cold"],"adds_no":[],"spawn_no":["amulet","belt","breach_desecration","default"],"mod_no":["
+Damage
+","
+Elemental
+","
+Cold
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4Pus%2BKShjaAlOehOvkWEasFPquEKJ2RupmSkPeLO6QBSqXnHCw%3D"},{"ModFamilyList":["ChaosDamage"],"Level":"1","Name":"Soul Stealer's","ModGenerationTypeID":"1","DropChance":1,"str":"
+Spells
+Gain
+(8
+—
+12)
+% of Damage as extra
+Chaos
+Damage","fossil_no":["chaos_warband","damage"],"adds_no":[],"spawn_no":["amulet","belt","breach_desecration","default"],"mod_no":["
+Damage
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4Pus%2BKShjaAlOehOvkWEasFPquEKJ2RupmSkPeLO6QBSqXgESdG"},{"ModFamilyList":["DamageRemovedFromManaBeforeLife"],"Level":"1","Name":"Burdensome","ModGenerationTypeID":"1","DropChance":1,"str":"
+(8
+—
+12)
+% of Damage is taken from Mana before Life","fossil_no":["resource","life","mana"],"adds_no":[],"spawn_no":["amulet","belt","breach_desecration","default"],"mod_no":["
+Life
+","
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4Pus%2BKShjaAlOehOvkWEbwUNqaPCaidsJuZl%2FahLp0SRYfKFS5aDAqPZqF%2F"},{"ModFamilyList":["ExposureEffect"],"Level":"1","Name":"of Drenching","ModGenerationTypeID":"2","DropChance":1,"str":"
+(25
+—
+35)
+% increased
+Exposure
+Effect","fossil_no":["elemental","fire","cold","lightning"],"adds_no":[],"spawn_no":["amulet","belt","breach_desecration","default"],"mod_no":["
+Elemental
+","
+Fire
+","
+Cold
+","
+Lightning
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4Pus%2BKShjaAlOehOvkWEb0NK6ibGY6ZnpiRtOe6"},{"ModFamilyList":["InvocationMaximumEnergy"],"Level":"1","Name":"of Vastness","ModGenerationTypeID":"2","DropChance":1,"str":"
+Invocated
+skills have
+(25
+—
+35)
+% increased Maximum
+Energy
+","fossil_no":[],"adds_no":[],"spawn_no":["amulet","belt","breach_desecration","default"],"mod_no":[],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4Pus%2BKShjaAlOehOvkWEbUUI66FGZG1tYiYsuW6Kr8dbojtAi9M"},{"ModFamilyList":["ImpaleEffect"],"Level":"1","Name":"of Lancing","ModGenerationTypeID":"2","DropChance":1,"str":"
+(20
+—
+30)
+% increased
+Magnitude
+of
+Impales
+inflicted with Spells","fossil_no":["physical","caster"],"adds_no":[],"spawn_no":["amulet","belt","breach_desecration","default"],"mod_no":["
+Physical
+","
+Caster
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4Pus%2BKShjaAlOehOvkWEasFPquEJZGMupKSlOKoJrMH"}],"breach_minion":[{"ModFamilyList":["MinionDamage"],"Level":"13","Name":"Hustler's","ModGenerationTypeID":"1","DropChance":1,"str":"
+Minions
+deal
+(7
+—
+9)
+% increased Damage","fossil_no":["minion_damage","damage","minion"],"adds_no":[],"spawn_no":["belt","genesis_tree_minion","default"],"mod_no":["
+Damage
+","
+Minion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQG1i%2BOjDaE%3D"},{"ModFamilyList":["MinionDamage"],"Level":"26","Name":"Conniver's","ModGenerationTypeID":"1","DropChance":1,"str":"
+Minions
+deal
+(10
+—
+12)
+% increased Damage","fossil_no":["minion_damage","damage","minion"],"adds_no":[],"spawn_no":["belt","genesis_tree_minion","default"],"mod_no":["
+Damage
+","
+Minion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQG1i%2BOjDaI%3D"},{"ModFamilyList":["MinionDamage"],"Level":"33","Name":"Schemer's","ModGenerationTypeID":"1","DropChance":1,"str":"
+Minions
+deal
+(13
+—
+15)
+% increased Damage","fossil_no":["minion_damage","damage","minion"],"adds_no":[],"spawn_no":["belt","genesis_tree_minion","default"],"mod_no":["
+Damage
+","
+Minion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQG1i%2BOjDaM%3D"},{"ModFamilyList":["MinionDamage"],"Level":"46","Name":"Plotter's","ModGenerationTypeID":"1","DropChance":1,"str":"
+Minions
+deal
+(16
+—
+18)
+% increased Damage","fossil_no":["minion_damage","damage","minion"],"adds_no":[],"spawn_no":["belt","genesis_tree_minion","default"],"mod_no":["
+Damage
+","
+Minion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQG1i%2BOjDaQ%3D"},{"ModFamilyList":["MinionDamage"],"Level":"54","Name":"Conspirator's","ModGenerationTypeID":"1","DropChance":1,"str":"
+Minions
+deal
+(19
+—
+21)
+% increased Damage","fossil_no":["minion_damage","damage","minion"],"adds_no":[],"spawn_no":["belt","genesis_tree_minion","default"],"mod_no":["
+Damage
+","
+Minion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQG1i%2BOjDaU%3D"},{"ModFamilyList":["MinionDamage"],"Level":"65","Name":"Exploiter's","ModGenerationTypeID":"1","DropChance":1,"str":"
+Minions
+deal
+(22
+—
+24)
+% increased Damage","fossil_no":["minion_damage","damage","minion"],"adds_no":[],"spawn_no":["belt","genesis_tree_minion","default"],"mod_no":["
+Damage
+","
+Minion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQG1i%2BOjDaY%3D"},{"ModFamilyList":["MinionDamage"],"Level":"70","Name":"Manipulator's","ModGenerationTypeID":"1","DropChance":1,"str":"
+Minions
+deal
+(25
+—
+27)
+% increased Damage","fossil_no":["minion_damage","damage","minion"],"adds_no":[],"spawn_no":["belt","genesis_tree_minion","default"],"mod_no":["
+Damage
+","
+Minion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQG1i%2BOjDac%3D"},{"ModFamilyList":["MinionDamage"],"Level":"82","Name":"Puppeteer's","ModGenerationTypeID":"1","DropChance":1,"str":"
+Minions
+deal
+(28
+—
+31)
+% increased Damage","fossil_no":["minion_damage","damage","minion"],"adds_no":[],"spawn_no":["belt","genesis_tree_minion","default"],"mod_no":["
+Damage
+","
+Minion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQG1i%2BOjDag%3D"},{"ModFamilyList":["MinionElementalResistances"],"Level":"22","Name":"of Numbness","ModGenerationTypeID":"2","DropChance":1,"str":"
+Minions
+have
++(7
+—
+9)
+% to all Elemental
+Resistances
+","fossil_no":["cold_resistance","elemental_resistance","fire_resistance","lightning_resistance","minion_resistance","elemental","fire","cold","lightning","resistance","minion"],"adds_no":[],"spawn_no":["belt","genesis_tree_minion","default"],"mod_no":["
+Elemental
+","
+Fire
+","
+Cold
+","
+Lightning
+","
+Resistance
+","
+Minion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQC4g%2B%2BhBuQZGqoQKK6bGJ2SuJvG"},{"ModFamilyList":["MinionElementalResistances"],"Level":"38","Name":"of Dullness","ModGenerationTypeID":"2","DropChance":1,"str":"
+Minions
+have
++(10
+—
+12)
+% to all Elemental
+Resistances
+","fossil_no":["cold_resistance","elemental_resistance","fire_resistance","lightning_resistance","minion_resistance","elemental","fire","cold","lightning","resistance","minion"],"adds_no":[],"spawn_no":["belt","genesis_tree_minion","default"],"mod_no":["
+Elemental
+","
+Fire
+","
+Cold
+","
+Lightning
+","
+Resistance
+","
+Minion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQC4g%2B%2BhBuQZGqoQKK6bGJ2SuJvF"},{"ModFamilyList":["MinionElementalResistances"],"Level":"49","Name":"of Desensitisation","ModGenerationTypeID":"2","DropChance":1,"str":"
+Minions
+have
++(14
+—
+16)
+% to all Elemental
+Resistances
+","fossil_no":["cold_resistance","elemental_resistance","fire_resistance","lightning_resistance","minion_resistance","elemental","fire","cold","lightning","resistance","minion"],"adds_no":[],"spawn_no":["belt","genesis_tree_minion","default"],"mod_no":["
+Elemental
+","
+Fire
+","
+Cold
+","
+Lightning
+","
+Resistance
+","
+Minion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQC4g%2B%2BhBuQZGqoQKK6bGJ2SuJvE"},{"ModFamilyList":["MinionElementalResistances"],"Level":"57","Name":"of Conditioning","ModGenerationTypeID":"2","DropChance":1,"str":"
+Minions
+have
++(17
+—
+19)
+% to all Elemental
+Resistances
+","fossil_no":["cold_resistance","elemental_resistance","fire_resistance","lightning_resistance","minion_resistance","elemental","fire","cold","lightning","resistance","minion"],"adds_no":[],"spawn_no":["belt","genesis_tree_minion","default"],"mod_no":["
+Elemental
+","
+Fire
+","
+Cold
+","
+Lightning
+","
+Resistance
+","
+Minion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQC4g%2B%2BhBuQZGqoQKK6bGJ2SuJvD"},{"ModFamilyList":["MinionElementalResistances"],"Level":"66","Name":"of Acclimatisation","ModGenerationTypeID":"2","DropChance":1,"str":"
+Minions
+have
++(20
+—
+22)
+% to all Elemental
+Resistances
+","fossil_no":["cold_resistance","elemental_resistance","fire_resistance","lightning_resistance","minion_resistance","elemental","fire","cold","lightning","resistance","minion"],"adds_no":[],"spawn_no":["belt","genesis_tree_minion","default"],"mod_no":["
+Elemental
+","
+Fire
+","
+Cold
+","
+Lightning
+","
+Resistance
+","
+Minion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQC4g%2B%2BhBuQZGqoQKK6bGJ2SuJvC"},{"ModFamilyList":["MinionElementalResistances"],"Level":"73","Name":"of Adaptation","ModGenerationTypeID":"2","DropChance":1,"str":"
+Minions
+have
++(23
+—
+25)
+% to all Elemental
+Resistances
+","fossil_no":["cold_resistance","elemental_resistance","fire_resistance","lightning_resistance","minion_resistance","elemental","fire","cold","lightning","resistance","minion"],"adds_no":[],"spawn_no":["belt","genesis_tree_minion","default"],"mod_no":["
+Elemental
+","
+Fire
+","
+Cold
+","
+Lightning
+","
+Resistance
+","
+Minion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQC4g%2B%2BhBuQZGqoQKK6bGJ2SuJvB"},{"ModFamilyList":["MinionAttackSpeedAndCastSpeed"],"Level":"31","Name":"of Guidance","ModGenerationTypeID":"2","DropChance":1,"str":"
+Minions
+have
+(3
+—
+4)
+% increased
+Attack
+and Cast Speed","fossil_no":["caster_speed","minion_speed","attack","caster","speed","minion"],"adds_no":[],"spawn_no":["belt","genesis_tree_minion","default"],"mod_no":["
+Attack
+","
+Caster
+","
+Speed
+","
+Minion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQSgkuOnA8MIE50RGqmML52Pr62HtOGqcg%3D%3D"},{"ModFamilyList":["MinionAttackSpeedAndCastSpeed"],"Level":"53","Name":"of Direction","ModGenerationTypeID":"2","DropChance":1,"str":"
+Minions
+have
+(5
+—
+6)
+% increased
+Attack
+and Cast Speed","fossil_no":["caster_speed","minion_speed","attack","caster","speed","minion"],"adds_no":[],"spawn_no":["belt","genesis_tree_minion","default"],"mod_no":["
+Attack
+","
+Caster
+","
+Speed
+","
+Minion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQSgkuOnA8MIE50RGqmML52Pr62HtOGqcQ%3D%3D"},{"ModFamilyList":["MinionAttackSpeedAndCastSpeed"],"Level":"69","Name":"of Management","ModGenerationTypeID":"2","DropChance":1,"str":"
+Minions
+have
+(7
+—
+8)
+% increased
+Attack
+and Cast Speed","fossil_no":["caster_speed","minion_speed","attack","caster","speed","minion"],"adds_no":[],"spawn_no":["belt","genesis_tree_minion","default"],"mod_no":["
+Attack
+","
+Caster
+","
+Speed
+","
+Minion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQSgkuOnA8MIE50RGqmML52Pr62HtOGqcA%3D%3D"},{"ModFamilyList":["MinionAttackSpeedAndCastSpeed"],"Level":"80","Name":"of Control","ModGenerationTypeID":"2","DropChance":1,"str":"
+Minions
+have
+(9
+—
+10)
+% increased
+Attack
+and Cast Speed","fossil_no":["caster_speed","minion_speed","attack","caster","speed","minion"],"adds_no":[],"spawn_no":["belt","genesis_tree_minion","default"],"mod_no":["
+Attack
+","
+Caster
+","
+Speed
+","
+Minion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQSgkuOnA8MIE50RGqmML52Pr62HtOGqdw%3D%3D"},{"ModFamilyList":["MinionCriticalStrikeChance"],"Level":"18","Name":"of Pricking","ModGenerationTypeID":"2","DropChance":1,"str":"
+Minions
+have
+(5
+—
+12)
+% increased
+Critical Hit Chance
+","fossil_no":["minion","critical"],"adds_no":[],"spawn_no":["belt","genesis_tree_minion","default"],"mod_no":["
+Minion
+","
+Critical
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQamj%2FatC%2FEUJYwHMqyNL5SdtZ2Sg%2B2gJOE%3D"},{"ModFamilyList":["MinionCriticalStrikeChance"],"Level":"32","Name":"of Stinging","ModGenerationTypeID":"2","DropChance":1,"str":"
+Minions
+have
+(13
+—
+20)
+% increased
+Critical Hit Chance
+","fossil_no":["minion","critical"],"adds_no":[],"spawn_no":["belt","genesis_tree_minion","default"],"mod_no":["
+Minion
+","
+Critical
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQamj%2FatC%2FEUJYwHMqyNL5SdtZ2Sg%2B2gJOI%3D"},{"ModFamilyList":["MinionCriticalStrikeChance"],"Level":"45","Name":"of Gouging","ModGenerationTypeID":"2","DropChance":1,"str":"
+Minions
+have
+(21
+—
+28)
+% increased
+Critical Hit Chance
+","fossil_no":["minion","critical"],"adds_no":[],"spawn_no":["belt","genesis_tree_minion","default"],"mod_no":["
+Minion
+","
+Critical
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQamj%2FatC%2FEUJYwHMqyNL5SdtZ2Sg%2B2gJOM%3D"},{"ModFamilyList":["MinionCriticalStrikeChance"],"Level":"58","Name":"of Puncturing","ModGenerationTypeID":"2","DropChance":1,"str":"
+Minions
+have
+(29
+—
+36)
+% increased
+Critical Hit Chance
+","fossil_no":["minion","critical"],"adds_no":[],"spawn_no":["belt","genesis_tree_minion","default"],"mod_no":["
+Minion
+","
+Critical
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQamj%2FatC%2FEUJYwHMqyNL5SdtZ2Sg%2B2gJOQ%3D"},{"ModFamilyList":["MinionCriticalStrikeChance"],"Level":"70","Name":"of Lacinating","ModGenerationTypeID":"2","DropChance":1,"str":"
+Minions
+have
+(37
+—
+44)
+% increased
+Critical Hit Chance
+","fossil_no":["minion","critical"],"adds_no":[],"spawn_no":["belt","genesis_tree_minion","default"],"mod_no":["
+Minion
+","
+Critical
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQamj%2FatC%2FEUJYwHMqyNL5SdtZ2Sg%2B2gJOU%3D"},{"ModFamilyList":["MinionCriticalStrikeChance"],"Level":"81","Name":"of Piercing","ModGenerationTypeID":"2","DropChance":1,"str":"
+Minions
+have
+(45
+—
+52)
+% increased
+Critical Hit Chance
+","fossil_no":["minion","critical"],"adds_no":[],"spawn_no":["belt","genesis_tree_minion","default"],"mod_no":["
+Minion
+","
+Critical
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQamj%2FatC%2FEUJYwHMqyNL5SdtZ2Sg%2B2gJOY%3D"},{"ModFamilyList":["MinionCriticalStrikeMultiplier"],"Level":"17","Name":"of Quashing","ModGenerationTypeID":"2","DropChance":1,"str":"
+Minions
+have
+(6
+—
+10)
+% increased
+Critical Damage Bonus
+","fossil_no":["minion_damage","damage","minion","critical"],"adds_no":[],"spawn_no":["belt","genesis_tree_minion","default"],"mod_no":["
+Damage
+","
+Minion
+","
+Critical
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQamj%2FatC%2FEUJYwHMqyNIYmQr5eHve2rMYIaRYG5"},{"ModFamilyList":["MinionCriticalStrikeMultiplier"],"Level":"30","Name":"of Purging","ModGenerationTypeID":"2","DropChance":1,"str":"
+Minions
+have
+(11
+—
+15)
+% increased
+Critical Damage Bonus
+","fossil_no":["minion_damage","damage","minion","critical"],"adds_no":[],"spawn_no":["belt","genesis_tree_minion","default"],"mod_no":["
+Damage
+","
+Minion
+","
+Critical
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQamj%2FatC%2FEUJYwHMqyNIYmQr5eHve2rMYIaRYG6"},{"ModFamilyList":["MinionCriticalStrikeMultiplier"],"Level":"44","Name":"of Elimination","ModGenerationTypeID":"2","DropChance":1,"str":"
+Minions
+have
+(16
+—
+20)
+% increased
+Critical Damage Bonus
+","fossil_no":["minion_damage","damage","minion","critical"],"adds_no":[],"spawn_no":["belt","genesis_tree_minion","default"],"mod_no":["
+Damage
+","
+Minion
+","
+Critical
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQamj%2FatC%2FEUJYwHMqyNIYmQr5eHve2rMYIaRYG7"},{"ModFamilyList":["MinionCriticalStrikeMultiplier"],"Level":"57","Name":"of Devastation","ModGenerationTypeID":"2","DropChance":1,"str":"
+Minions
+have
+(21
+—
+25)
+% increased
+Critical Damage Bonus
+","fossil_no":["minion_damage","damage","minion","critical"],"adds_no":[],"spawn_no":["belt","genesis_tree_minion","default"],"mod_no":["
+Damage
+","
+Minion
+","
+Critical
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQamj%2FatC%2FEUJYwHMqyNIYmQr5eHve2rMYIaRYG8"},{"ModFamilyList":["MinionCriticalStrikeMultiplier"],"Level":"69","Name":"of Eradication","ModGenerationTypeID":"2","DropChance":1,"str":"
+Minions
+have
+(26
+—
+30)
+% increased
+Critical Damage Bonus
+","fossil_no":["minion_damage","damage","minion","critical"],"adds_no":[],"spawn_no":["belt","genesis_tree_minion","default"],"mod_no":["
+Damage
+","
+Minion
+","
+Critical
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQamj%2FatC%2FEUJYwHMqyNIYmQr5eHve2rMYIaRYG9"},{"ModFamilyList":["MinionCriticalStrikeMultiplier"],"Level":"80","Name":"of Extinction","ModGenerationTypeID":"2","DropChance":1,"str":"
+Minions
+have
+(31
+—
+35)
+% increased
+Critical Damage Bonus
+","fossil_no":["minion_damage","damage","minion","critical"],"adds_no":[],"spawn_no":["belt","genesis_tree_minion","default"],"mod_no":["
+Damage
+","
+Minion
+","
+Critical
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQamj%2FatC%2FEUJYwHMqyNIYmQr5eHve2rMYIaRYG%2B"},{"ModFamilyList":["MinionLife"],"Level":"18","Name":"Bearing","ModGenerationTypeID":"1","DropChance":1,"str":"
+Minions
+have
+(7
+—
+10)
+% increased maximum Life","fossil_no":["resource","life","minion"],"adds_no":[],"spawn_no":["genesis_tree_minion","default"],"mod_no":["
+Life
+","
+Minion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQm9gOeWAf4fRw%3D%3D"},{"ModFamilyList":["MinionLife"],"Level":"29","Name":"Bracing","ModGenerationTypeID":"1","DropChance":1,"str":"
+Minions
+have
+(11
+—
+14)
+% increased maximum Life","fossil_no":["resource","life","minion"],"adds_no":[],"spawn_no":["genesis_tree_minion","default"],"mod_no":["
+Life
+","
+Minion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQm9gOeWAf4fRA%3D%3D"},{"ModFamilyList":["MinionLife"],"Level":"41","Name":"Toughening","ModGenerationTypeID":"1","DropChance":1,"str":"
+Minions
+have
+(15
+—
+18)
+% increased maximum Life","fossil_no":["resource","life","minion"],"adds_no":[],"spawn_no":["genesis_tree_minion","default"],"mod_no":["
+Life
+","
+Minion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQm9gOeWAf4fRQ%3D%3D"},{"ModFamilyList":["MinionLife"],"Level":"52","Name":"Reinforcing","ModGenerationTypeID":"1","DropChance":1,"str":"
+Minions
+have
+(19
+—
+22)
+% increased maximum Life","fossil_no":["resource","life","minion"],"adds_no":[],"spawn_no":["genesis_tree_minion","default"],"mod_no":["
+Life
+","
+Minion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQm9gOeWAf4fQg%3D%3D"},{"ModFamilyList":["MinionLife"],"Level":"67","Name":"Bolstering","ModGenerationTypeID":"1","DropChance":1,"str":"
+Minions
+have
+(23
+—
+26)
+% increased maximum Life","fossil_no":["resource","life","minion"],"adds_no":[],"spawn_no":["genesis_tree_minion","default"],"mod_no":["
+Life
+","
+Minion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQm9gOeWAf4fQw%3D%3D"},{"ModFamilyList":["MinionLife"],"Level":"75","Name":"Fortifying","ModGenerationTypeID":"1","DropChance":1,"str":"
+Minions
+have
+(27
+—
+30)
+% increased maximum Life","fossil_no":["resource","life","minion"],"adds_no":[],"spawn_no":["genesis_tree_minion","default"],"mod_no":["
+Life
+","
+Minion
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nis%2B6OgQm9gOeWAf4fQA%3D%3D"}],"breach_caster":[{"ModFamilyList":["ManaRegeneration"],"Level":"1","Name":"of Excitement","ModGenerationTypeID":"2","DropChance":1,"str":"
+(10
+—
+19)
+% increased Mana Regeneration Rate","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["ring","amulet","focus","sceptre","wand","genesis_tree_caster","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nqs%2BaziiKxiOe2CeQRGZZE"},{"ModFamilyList":["ManaRegeneration"],"Level":"18","Name":"of Joy","ModGenerationTypeID":"2","DropChance":1,"str":"
+(20
+—
+29)
+% increased Mana Regeneration Rate","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["ring","amulet","focus","sceptre","wand","genesis_tree_caster","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nqs%2BaziiKxiOe2CeQRGZZH"},{"ModFamilyList":["ManaRegeneration"],"Level":"29","Name":"of Elation","ModGenerationTypeID":"2","DropChance":1,"str":"
+(30
+—
+39)
+% increased Mana Regeneration Rate","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["ring","amulet","focus","sceptre","wand","genesis_tree_caster","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nqs%2BaziiKxiOe2CeQRGZZG"},{"ModFamilyList":["ManaRegeneration"],"Level":"42","Name":"of Bliss","ModGenerationTypeID":"2","DropChance":1,"str":"
+(40
+—
+49)
+% increased Mana Regeneration Rate","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["ring","amulet","focus","sceptre","wand","genesis_tree_caster","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nqs%2BaziiKxiOe2CeQRGZZB"},{"ModFamilyList":["ManaRegeneration"],"Level":"55","Name":"of Euphoria","ModGenerationTypeID":"2","DropChance":1,"str":"
+(50
+—
+59)
+% increased Mana Regeneration Rate","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["ring","amulet","focus","sceptre","wand","genesis_tree_caster","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nqs%2BaziiKxiOe2CeQRGZZA"},{"ModFamilyList":["ManaRegeneration"],"Level":"79","Name":"of Nirvana","ModGenerationTypeID":"2","DropChance":1,"str":"
+(60
+—
+69)
+% increased Mana Regeneration Rate","fossil_no":["resource","mana"],"adds_no":[],"spawn_no":["ring","amulet","focus","sceptre","wand","genesis_tree_caster","default"],"mod_no":["
+Mana
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4nqs%2BaziiKxiOe2CeQRGZZD"},{"ModFamilyList":["SpellDamage"],"Level":"9","Name":"Apprentice's","ModGenerationTypeID":"1","DropChance":1,"str":"
+(6
+—
+9)
+% increased
+Spell
+Damage","fossil_no":["caster_damage","damage","caster"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Damage
+","
+Caster
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f7uOuNqyS5h%2BWhOvkWEck%3D"},{"ModFamilyList":["SpellDamage"],"Level":"20","Name":"Adept's","ModGenerationTypeID":"1","DropChance":1,"str":"
+(10
+—
+13)
+% increased
+Spell
+Damage","fossil_no":["caster_damage","damage","caster"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Damage
+","
+Caster
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f7uOuNqyS5h%2BWhOvkWEco%3D"},{"ModFamilyList":["SpellDamage"],"Level":"31","Name":"Scholar's","ModGenerationTypeID":"1","DropChance":1,"str":"
+(14
+—
+17)
+% increased
+Spell
+Damage","fossil_no":["caster_damage","damage","caster"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Damage
+","
+Caster
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f7uOuNqyS5h%2BWhOvkWEcs%3D"},{"ModFamilyList":["SpellDamage"],"Level":"46","Name":"Professor's","ModGenerationTypeID":"1","DropChance":1,"str":"
+(18
+—
+21)
+% increased
+Spell
+Damage","fossil_no":["caster_damage","damage","caster"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Damage
+","
+Caster
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f7uOuNqyS5h%2BWhOvkWEcw%3D"},{"ModFamilyList":["SpellDamage"],"Level":"55","Name":"Occultist's","ModGenerationTypeID":"1","DropChance":1,"str":"
+(22
+—
+25)
+% increased
+Spell
+Damage","fossil_no":["caster_damage","damage","caster"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Damage
+","
+Caster
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f7uOuNqyS5h%2BWhOvkWEc0%3D"},{"ModFamilyList":["SpellDamage"],"Level":"63","Name":"Incanter's","ModGenerationTypeID":"1","DropChance":1,"str":"
+(26
+—
+29)
+% increased
+Spell
+Damage","fossil_no":["caster_damage","damage","caster"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Damage
+","
+Caster
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f7uOuNqyS5h%2BWhOvkWEc4%3D"},{"ModFamilyList":["SpellDamage"],"Level":"71","Name":"Glyphic","ModGenerationTypeID":"1","DropChance":1,"str":"
+(30
+—
+34)
+% increased
+Spell
+Damage","fossil_no":["caster_damage","damage","caster"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Damage
+","
+Caster
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f7uOuNqyS5h%2BWhOvkWEc8%3D"},{"ModFamilyList":["SpellDamage"],"Level":"82","Name":"Runic","ModGenerationTypeID":"1","DropChance":1,"str":"
+(35
+—
+39)
+% increased
+Spell
+Damage","fossil_no":["caster_damage","damage","caster"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Damage
+","
+Caster
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f7uOuNqyS5h%2BWhOvkWEcA%3D"},{"ModFamilyList":["SpellManaCostEfficiency"],"Level":"12","Name":"Thoughtful","ModGenerationTypeID":"1","DropChance":1,"str":"
+(7
+—
+9)
+% increased Mana Cost
+Efficiency
+of
+Spells
+","fossil_no":["resource","mana","caster"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Mana
+","
+Caster
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f7uOuNrCqnkseiDvkbH50bOL7Z"},{"ModFamilyList":["SpellManaCostEfficiency"],"Level":"29","Name":"Considerate","ModGenerationTypeID":"1","DropChance":1,"str":"
+(10
+—
+12)
+% increased Mana Cost
+Efficiency
+of
+Spells
+","fossil_no":["resource","mana","caster"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Mana
+","
+Caster
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f7uOuNrCqnkseiDvkbH50bOL7a"},{"ModFamilyList":["SpellManaCostEfficiency"],"Level":"42","Name":"Prudent","ModGenerationTypeID":"1","DropChance":1,"str":"
+(13
+—
+15)
+% increased Mana Cost
+Efficiency
+of
+Spells
+","fossil_no":["resource","mana","caster"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Mana
+","
+Caster
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f7uOuNrCqnkseiDvkbH50bOL7b"},{"ModFamilyList":["SpellManaCostEfficiency"],"Level":"53","Name":"Astute","ModGenerationTypeID":"1","DropChance":1,"str":"
+(16
+—
+18)
+% increased Mana Cost
+Efficiency
+of
+Spells
+","fossil_no":["resource","mana","caster"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Mana
+","
+Caster
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f7uOuNrCqnkseiDvkbH50bOL7c"},{"ModFamilyList":["SpellManaCostEfficiency"],"Level":"64","Name":"Sagacious","ModGenerationTypeID":"1","DropChance":1,"str":"
+(19
+—
+22)
+% increased Mana Cost
+Efficiency
+of
+Spells
+","fossil_no":["resource","mana","caster"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Mana
+","
+Caster
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f7uOuNrCqnkseiDvkbH50bOL7d"},{"ModFamilyList":["SpellManaCostEfficiency"],"Level":"77","Name":"Calculating","ModGenerationTypeID":"1","DropChance":1,"str":"
+(23
+—
+26)
+% increased Mana Cost
+Efficiency
+of
+Spells
+","fossil_no":["resource","mana","caster"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Mana
+","
+Caster
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f7uOuNrCqnkseiDvkbH50bOL7e"},{"ModFamilyList":["ArcaneSurgeEffect"],"Level":"24","Name":"Eager","ModGenerationTypeID":"1","DropChance":1,"str":"
+(12
+—
+18)
+% increased
+effect
+of
+Arcane Surge
+on you","fossil_no":["resource","mana","caster"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Mana
+","
+Caster
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4X5vuaPihahlOWhLfYeE5sBag%3D%3D"},{"ModFamilyList":["ArcaneSurgeEffect"],"Level":"47","Name":"Enthusiastic","ModGenerationTypeID":"1","DropChance":1,"str":"
+(19
+—
+25)
+% increased
+effect
+of
+Arcane Surge
+on you","fossil_no":["resource","mana","caster"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Mana
+","
+Caster
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4X5vuaPihahlOWhLfYeE5sBaQ%3D%3D"},{"ModFamilyList":["ArcaneSurgeEffect"],"Level":"61","Name":"Spirited","ModGenerationTypeID":"1","DropChance":1,"str":"
+(26
+—
+32)
+% increased
+effect
+of
+Arcane Surge
+on you","fossil_no":["resource","mana","caster"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Mana
+","
+Caster
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4X5vuaPihahlOWhLfYeE5sBaA%3D%3D"},{"ModFamilyList":["ArcaneSurgeEffect"],"Level":"79","Name":"Passionate","ModGenerationTypeID":"1","DropChance":1,"str":"
+(33
+—
+39)
+% increased
+effect
+of
+Arcane Surge
+on you","fossil_no":["resource","mana","caster"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Mana
+","
+Caster
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4X5vuaPihahlOWhLfYeE5sBbw%3D%3D"},{"ModFamilyList":["SpellCriticalStrikeChanceIncrease"],"Level":"18","Name":"of Menace","ModGenerationTypeID":"2","DropChance":1,"str":"
+(7
+—
+9)
+% increased
+Critical Hit Chance
+for
+Spells
+","fossil_no":["caster_critical","caster","critical"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Caster
+","
+Critical
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f7uOuNrDe9kuunCfwrAoocMKKrBJ2SuJuluOqpcg%3D%3D"},{"ModFamilyList":["SpellCriticalStrikeChanceIncrease"],"Level":"32","Name":"of Havoc","ModGenerationTypeID":"2","DropChance":1,"str":"
+(10
+—
+12)
+% increased
+Critical Hit Chance
+for
+Spells
+","fossil_no":["caster_critical","caster","critical"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Caster
+","
+Critical
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f7uOuNrDe9kuunCfwrAoocMKKrBJ2SuJuluOqpcQ%3D%3D"},{"ModFamilyList":["SpellCriticalStrikeChanceIncrease"],"Level":"45","Name":"of Disaster","ModGenerationTypeID":"2","DropChance":1,"str":"
+(13
+—
+15)
+% increased
+Critical Hit Chance
+for
+Spells
+","fossil_no":["caster_critical","caster","critical"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Caster
+","
+Critical
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f7uOuNrDe9kuunCfwrAoocMKKrBJ2SuJuluOqpcA%3D%3D"},{"ModFamilyList":["SpellCriticalStrikeChanceIncrease"],"Level":"58","Name":"of Calamity","ModGenerationTypeID":"2","DropChance":1,"str":"
+(16
+—
+18)
+% increased
+Critical Hit Chance
+for
+Spells
+","fossil_no":["caster_critical","caster","critical"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Caster
+","
+Critical
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f7uOuNrDe9kuunCfwrAoocMKKrBJ2SuJuluOqpdw%3D%3D"},{"ModFamilyList":["SpellCriticalStrikeChanceIncrease"],"Level":"70","Name":"of Ruin","ModGenerationTypeID":"2","DropChance":1,"str":"
+(19
+—
+21)
+% increased
+Critical Hit Chance
+for
+Spells
+","fossil_no":["caster_critical","caster","critical"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Caster
+","
+Critical
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f7uOuNrDe9kuunCfwrAoocMKKrBJ2SuJuluOqpdg%3D%3D"},{"ModFamilyList":["SpellCriticalStrikeChanceIncrease"],"Level":"81","Name":"of Unmaking","ModGenerationTypeID":"2","DropChance":1,"str":"
+(22
+—
+25)
+% increased
+Critical Hit Chance
+for
+Spells
+","fossil_no":["caster_critical","caster","critical"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Caster
+","
+Critical
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f7uOuNrDe9kuunCfwrAoocMKKrBJ2SuJuluOqpdQ%3D%3D"},{"ModFamilyList":["CriticalStrikeMultiplier"],"Level":"17","Name":"of Ire","ModGenerationTypeID":"2","DropChance":1,"str":"
+(8
+—
+10)
+% increased
+Critical Spell Damage Bonus
+","fossil_no":["caster_critical","caster","critical"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Caster
+","
+Critical
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f7uOuNrDe9kuunCfwrAoocMKKlGZCIso6buOG8EbkdTNc%3D"},{"ModFamilyList":["CriticalStrikeMultiplier"],"Level":"30","Name":"of Anger","ModGenerationTypeID":"2","DropChance":1,"str":"
+(11
+—
+13)
+% increased
+Critical Spell Damage Bonus
+","fossil_no":["caster_critical","caster","critical"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Caster
+","
+Critical
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f7uOuNrDe9kuunCfwrAoocMKKlGZCIso6buOG8EbkdTNQ%3D"},{"ModFamilyList":["CriticalStrikeMultiplier"],"Level":"44","Name":"of Rage","ModGenerationTypeID":"2","DropChance":1,"str":"
+(14
+—
+17)
+% increased
+Critical Spell Damage Bonus
+","fossil_no":["caster_critical","caster","critical"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Caster
+","
+Critical
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f7uOuNrDe9kuunCfwrAoocMKKlGZCIso6buOG8EbkdTNU%3D"},{"ModFamilyList":["CriticalStrikeMultiplier"],"Level":"57","Name":"of Fury","ModGenerationTypeID":"2","DropChance":1,"str":"
+(18
+—
+21)
+% increased
+Critical Spell Damage Bonus
+","fossil_no":["caster_critical","caster","critical"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Caster
+","
+Critical
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f7uOuNrDe9kuunCfwrAoocMKKlGZCIso6buOG8EbkdTNI%3D"},{"ModFamilyList":["CriticalStrikeMultiplier"],"Level":"69","Name":"of Ferocity","ModGenerationTypeID":"2","DropChance":1,"str":"
+(22
+—
+25)
+% increased
+Critical Spell Damage Bonus
+","fossil_no":["caster_critical","caster","critical"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Caster
+","
+Critical
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f7uOuNrDe9kuunCfwrAoocMKKlGZCIso6buOG8EbkdTNM%3D"},{"ModFamilyList":["CriticalStrikeMultiplier"],"Level":"80","Name":"of Destruction","ModGenerationTypeID":"2","DropChance":1,"str":"
+(26
+—
+29)
+% increased
+Critical Spell Damage Bonus
+","fossil_no":["caster_critical","caster","critical"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Caster
+","
+Critical
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f7uOuNrDe9kuunCfwrAoocMKKlGZCIso6buOG8EbkdTNA%3D"},{"ModFamilyList":["CurseEffectiveness"],"Level":"31","Name":"Hexing","ModGenerationTypeID":"1","DropChance":1,"str":"
+(2
+—
+3)
+% increased
+Curse
+Magnitudes
+","fossil_no":["caster","curse"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Caster
+","
+Curse
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4f%2Br%2FSEqiOyg%2BGwAeYdGJ0GKPY%3D"},{"ModFamilyList":["CurseEffectiveness"],"Level":"47","Name":"Condemning","ModGenerationTypeID":"1","DropChance":1,"str":"
+(4
+—
+6)
+% increased
+Curse
+Magnitudes
+","fossil_no":["caster","curse"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Caster
+","
+Curse
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4f%2Br%2FSEqiOyg%2BGwAeYdGJ0GKPU%3D"},{"ModFamilyList":["CurseEffectiveness"],"Level":"61","Name":"Maledicting","ModGenerationTypeID":"1","DropChance":1,"str":"
+(7
+—
+9)
+% increased
+Curse
+Magnitudes
+","fossil_no":["caster","curse"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Caster
+","
+Curse
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4f%2Br%2FSEqiOyg%2BGwAeYdGJ0GKPQ%3D"},{"ModFamilyList":["CurseEffectiveness"],"Level":"77","Name":"Dooming","ModGenerationTypeID":"1","DropChance":1,"str":"
+(10
+—
+12)
+% increased
+Curse
+Magnitudes
+","fossil_no":["caster","curse"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Caster
+","
+Curse
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4f%2Br%2FSEqiOyg%2BGwAeYdGJ0GKPM%3D"},{"ModFamilyList":["IncreaseSocketedGemLevel"],"Level":"45","Name":"of Jordan","ModGenerationTypeID":"2","DropChance":1,"str":"
++1
+to Level of all
+Spell
+Skills","fossil_no":["caster","gem"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Caster
+","
+Gem
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4PnsuWAgwy6hfChCeMdJYgQN6u7B5WQt7mSvMirNbUfGg%3D%3D"},{"ModFamilyList":["SpellAreaOfEffect"],"Level":"23","Name":"of Analysis","ModGenerationTypeID":"2","DropChance":1,"str":"
+Spell
+Skills have
+(6
+—
+8)
+% increased Area of Effect","fossil_no":["caster"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Caster
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f7uOuNrjexh82iLfYeE5sBC6KaD5mSr88%3D"},{"ModFamilyList":["SpellAreaOfEffect"],"Level":"48","Name":"of Experimentation","ModGenerationTypeID":"2","DropChance":1,"str":"
+Spell
+Skills have
+(9
+—
+11)
+% increased Area of Effect","fossil_no":["caster"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Caster
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f7uOuNrjexh82iLfYeE5sBC6KaD5mSr8w%3D"},{"ModFamilyList":["SpellAreaOfEffect"],"Level":"69","Name":"of Understanding","ModGenerationTypeID":"2","DropChance":1,"str":"
+Spell
+Skills have
+(12
+—
+14)
+% increased Area of Effect","fossil_no":["caster"],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":["
+Caster
+"],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5f7uOuNrjexh82iLfYeE5sBC6KaD5mSr80%3D"},{"ModFamilyList":["RemnantPickupRadius"],"Level":"26","Name":"of Receiving","ModGenerationTypeID":"2","DropChance":1,"str":"
+Remnants
+can be collected from
+(12
+—
+19)
+% further away","fossil_no":[],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":[],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5busOmAgTGEj%2BGvHeAqF5wcLrShAp%2BOvp%2BEtLU%3D"},{"ModFamilyList":["RemnantPickupRadius"],"Level":"38","Name":"of Collecting","ModGenerationTypeID":"2","DropChance":1,"str":"
+Remnants
+can be collected from
+(20
+—
+27)
+% further away","fossil_no":[],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":[],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5busOmAgTGEj%2BGvHeAqF5wcLrShAp%2BOvp%2BEtLY%3D"},{"ModFamilyList":["RemnantPickupRadius"],"Level":"51","Name":"of Amassing","ModGenerationTypeID":"2","DropChance":1,"str":"
+Remnants
+can be collected from
+(28
+—
+35)
+% further away","fossil_no":[],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":[],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5busOmAgTGEj%2BGvHeAqF5wcLrShAp%2BOvp%2BEtLc%3D"},{"ModFamilyList":["RemnantPickupRadius"],"Level":"64","Name":"of Absorbing","ModGenerationTypeID":"2","DropChance":1,"str":"
+Remnants
+can be collected from
+(36
+—
+43)
+% further away","fossil_no":[],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":[],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5busOmAgTGEj%2BGvHeAqF5wcLrShAp%2BOvp%2BEtLA%3D"},{"ModFamilyList":["RemnantPickupRadius"],"Level":"76","Name":"of Engulfing","ModGenerationTypeID":"2","DropChance":1,"str":"
+Remnants
+can be collected from
+(44
+—
+51)
+% further away","fossil_no":[],"adds_no":[],"spawn_no":["belt","genesis_tree_caster","default"],"mod_no":[],"mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ5busOmAgTGEj%2BGvHeAqF5wcLrShAp%2BOvp%2BEtLE%3D"}],"corruption_upgrade":[{"Level":"1","ModFamilyList":["AllDamage"],"ModGenerationTypeID":"3","DropChance":1,"str":"
+(40
+—
+60)
+% increased Damage","fossil_no":["upgraded_corruption_mod","damage"],"adds_no":[],"spawn_no":["ring","quiver","default"],"mod_no":["
+Damage
+"],"Name":"CorruptionUpgradeAllDamage1","mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkr%2FWUnzG9ieyRGPcKF5wQGquEKJ2RupmS4A%3D%3D"},{"Level":"1","ModFamilyList":["AllResistances"],"ModGenerationTypeID":"3","DropChance":1,"str":"
++(15
+—
+35)
+% to all
+Elemental
+Resistances
+","fossil_no":["cold_resistance","elemental_resistance","fire_resistance","lightning_resistance","upgraded_corruption_mod","elemental","fire","cold","lightning","resistance"],"adds_no":[],"spawn_no":["ring","amulet","default"],"mod_no":["
+Elemental
+","
+Fire
+","
+Cold
+","
+Lightning
+","
+Resistance
+"],"Name":"CorruptionUpgradeAllResistances1","mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkr%2FWUnzG9ieyRGPcKF5wQGquEPpmPso2DsOqtJqNC"},{"Level":"1","ModFamilyList":["ChaosResistance"],"ModGenerationTypeID":"3","DropChance":1,"str":"
++(31
+—
+47)
+% to
+Chaos Resistance
+","fossil_no":["chaos_resistance","upgraded_corruption_mod","chaos","resistance"],"adds_no":[],"spawn_no":["body_armour","ring","default"],"mod_no":["
+Chaos
+","
+Resistance
+"],"Name":"CorruptionUpgradeChaosResistance1","mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkr%2FWUnzG9ieyRGPcKF5wQGK%2BJA4%2Buvo2eovCvLbMWGg%3D%3D"},{"Level":"1","ModFamilyList":["CriticalStrikeMultiplier"],"ModGenerationTypeID":"3","DropChance":1,"str":"
+(30
+—
+50)
+% increased
+Critical Damage Bonus
+","fossil_no":["upgraded_corruption_mod","damage","critical"],"adds_no":[],"spawn_no":["ring","quiver","default"],"mod_no":["
+Damage
+","
+Critical
+"],"Name":"CorruptionUpgradeCriticalStrikeMultiplier1","mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkr%2FWUnzG9ieyRGPcKF5wQGLWBGJWfupKkpfanKLU%2BXor8GThZFwqxPg%3D%3D"},{"Level":"1","ModFamilyList":["Dexterity"],"ModGenerationTypeID":"3","DropChance":1,"str":"
++(35
+—
+50)
+to
+Dexterity
+","fossil_no":["upgraded_corruption_mod","attribute"],"adds_no":[],"spawn_no":["belt","ring","amulet","default"],"mod_no":["
+Attribute
+"],"Name":"CorruptionUpgradeDexterity1","mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkr%2FWUnzG9ieyRGPcKF5wQH6KQGJmOsoqO4A%3D%3D"},{"Level":"1","ModFamilyList":["IncreasedMana"],"ModGenerationTypeID":"3","DropChance":1,"str":"
++(80
+—
+100)
+to maximum Mana","fossil_no":["resource","upgraded_corruption_mod","mana"],"adds_no":[],"spawn_no":["focus","quiver","ring","default"],"mod_no":["
+Mana
+"],"Name":"CorruptionUpgradeIncreasedMana1","mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkr%2FWUnzG9ieyRGPcKF5wQEqmLHpmdqJuTnOWgIuE%3D"},{"Level":"1","ModFamilyList":["IncreasedSpeed"],"ModGenerationTypeID":"3","DropChance":1,"str":"
+(8
+—
+16)
+% increased
+Skill Speed
+","fossil_no":["upgraded_corruption_mod","speed"],"adds_no":[],"spawn_no":["ring","quiver","default"],"mod_no":["
+Speed
+"],"Name":"CorruptionUpgradeIncreasedSkillSpeed1","mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkr%2FWUnzG9ieyRGPcKF5wQEqmLHpmdqJuTgu%2BnL7wgW4PtFHk%3D"},{"Level":"1","ModFamilyList":["Intelligence"],"ModGenerationTypeID":"3","DropChance":1,"str":"
++(35
+—
+50)
+to
+Intelligence
+","fossil_no":["upgraded_corruption_mod","attribute"],"adds_no":[],"spawn_no":["belt","ring","amulet","default"],"mod_no":["
+Attribute
+"],"Name":"CorruptionUpgradeIntelligence1","mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkr%2FWUnzG9ieyRGPcKF5wQEqmcCZCQspmSv%2Bercg%3D%3D"},{"Level":"1","ModFamilyList":["ItemFoundRarityIncrease"],"ModGenerationTypeID":"3","DropChance":1,"str":"
+(25
+—
+35)
+% increased
+Rarity of Items
+found","fossil_no":["drop","upgraded_corruption_mod"],"adds_no":[],"spawn_no":["ring","amulet","default"],"mod_no":[],"Name":"CorruptionUpgradeItemFoundRarityIncrease1","mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkr%2FWUnzG9ieyRGPcKF5wQErONAbqTrpCTg%2BW8KqQKYojrAi1UDQry"},{"Level":"1","ModFamilyList":["LifeRegenerationRate"],"ModGenerationTypeID":"3","DropChance":1,"str":"
+(35
+—
+50)
+% increased Life Regeneration rate","fossil_no":["resource","upgraded_corruption_mod","life"],"adds_no":[],"spawn_no":["helmet","ring","default"],"mod_no":["
+Life
+"],"Name":"CorruptionUpgradeLifeRegenerationRate1","mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkr%2FWUnzG9ieyRGPcKF5wQF66OCa6ZvJuZtPavN7kcRbTpBC0E"},{"Level":"1","ModFamilyList":["ManaRegeneration"],"ModGenerationTypeID":"3","DropChance":1,"str":"
+(35
+—
+50)
+% increased Mana Regeneration Rate","fossil_no":["resource","upgraded_corruption_mod","mana"],"adds_no":[],"spawn_no":["helmet","ring","default"],"mod_no":["
+Mana
+"],"Name":"CorruptionUpgradeManaRegeneration1","mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkr%2FWUnzG9ieyRGPcKF5wQFqaGDa6ZvJuZtPavN7kcRdc%3D"},{"Level":"1","ModFamilyList":["Strength"],"ModGenerationTypeID":"3","DropChance":1,"str":"
++(35
+—
+50)
+to
+Strength
+","fossil_no":["upgraded_corruption_mod","attribute"],"adds_no":[],"spawn_no":["belt","ring","amulet","default"],"mod_no":["
+Attribute
+"],"Name":"CorruptionUpgradeStrength1","mod_fossil_item":[],"hover":"?s=LZ4ujEwczH6dppHQ4fkr%2FWUnzG9ieyRGPcKF5wQCLOaCZKbr5bG"}],"master":[],"essence":[{"type":"essence","Level":"6","DropChance":0,"ModGenerationTypeID":"1","mod_no":["
+Life
+"],"fossil_no":["resource","life"],"Name":"
+Lesser Essence of the Body
+","Code":"IncreasedLife2","ModFamilyList":["IncreasedLife"],"str":"
++(20
+—
+29)
+to maximum Life","adds_no":[],"spawn_no":["body_armour","shield","helmet","gloves","boots","belt","amulet","ring","default"],"reqlvl":4,"IsPerfect":"0","IsAlloy":false,"Removes":false},{"type":"essence","Level":"16","DropChance":0,"ModGenerationTypeID":"1","mod_no":["
+Mana
+"],"fossil_no":["resource","mana"],"Name":"
+Lesser Essence of the Mind
+","Code":"IncreasedMana3","ModFamilyList":["IncreasedMana"],"str":"
++(25
+—
+34)
+to maximum Mana","adds_no":[],"spawn_no":["ring","amulet","belt","helmet","gloves","boots","focus","sceptre","wand","default"],"reqlvl":12,"IsPerfect":"0","IsAlloy":false,"Removes":false},{"type":"essence","Level":"16","DropChance":0,"ModGenerationTypeID":"2","mod_no":["
+Chaos
+","
+Resistance
+"],"fossil_no":["chaos_resistance","chaos","resistance"],"Name":"
+Lesser Essence of Ruin
+","Code":"ChaosResist1","ModFamilyList":["ChaosResistance"],"str":"
++(4
+—
+7)
+% to
+Chaos Resistance
+","adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"reqlvl":12,"IsPerfect":"0","IsAlloy":false,"Removes":false},{"type":"essence","Level":"11","DropChance":0,"ModGenerationTypeID":"2","mod_no":["
+Attribute
+"],"fossil_no":["attribute"],"Name":"
+Lesser Essence of the Infinite
+","Code":"Strength2","ModFamilyList":["Strength"],"str":"
++(9
+—
+12)
+to
+Strength
+,
+Dexterity
+or
+Intelligence
+","adds_no":[],"spawn_no":["ring","amulet","belt","str_armour","str_dex_armour","str_int_armour","str_dex_int_armour","mace","axe","sword","spear","flail","crossbow","sceptre","talisman","default"],"reqlvl":8,"IsPerfect":"0","IsAlloy":false,"Removes":false},{"type":"essence","Level":"11","DropChance":0,"ModGenerationTypeID":"2","mod_no":["
+Attribute
+"],"fossil_no":["attribute"],"Name":"
+Lesser Essence of the Infinite
+","Code":"Dexterity2","ModFamilyList":["Dexterity"],"str":"
++(9
+—
+12)
+to
+Strength
+,
+Dexterity
+or
+Intelligence
+","adds_no":[],"spawn_no":["ring","amulet","gloves","quiver","dex_armour","dex_int_armour","str_dex_armour","str_dex_int_armour","sword","spear","claw","warstaff","dagger","bow","crossbow","trap","default"],"reqlvl":8,"IsPerfect":"0","IsAlloy":false,"Removes":false},{"type":"essence","Level":"11","DropChance":0,"ModGenerationTypeID":"2","mod_no":["
+Attribute
+"],"fossil_no":["attribute"],"Name":"
+Lesser Essence of the Infinite
+","Code":"Intelligence2","ModFamilyList":["Intelligence"],"str":"
++(9
+—
+12)
+to
+Strength
+,
+Dexterity
+or
+Intelligence
+","adds_no":[],"spawn_no":["ring","amulet","helmet","int_armour","str_int_armour","dex_int_armour","str_dex_int_armour","dagger","warstaff","flail","wand","staff","sceptre","trap","talisman","default"],"reqlvl":8,"IsPerfect":"0","IsAlloy":false,"Removes":false},{"type":"essence","Level":"38","DropChance":0,"ModGenerationTypeID":"1","mod_no":["
+Life
+"],"fossil_no":["resource","life"],"Name":"
+Essence of the Body
+","Code":"IncreasedLife6","ModFamilyList":["IncreasedLife"],"str":"
++(80
+—
+99)
+to maximum Life","adds_no":[],"spawn_no":["body_armour","shield","helmet","gloves","boots","belt","amulet","ring","default"],"reqlvl":30,"IsPerfect":"0","IsAlloy":false,"Removes":false},{"type":"essence","Level":"46","DropChance":0,"ModGenerationTypeID":"1","mod_no":["
+Mana
+"],"fossil_no":["resource","mana"],"Name":"
+Essence of the Mind
+","Code":"IncreasedMana7","ModFamilyList":["IncreasedMana"],"str":"
++(80
+—
+89)
+to maximum Mana","adds_no":[],"spawn_no":["ring","amulet","belt","helmet","gloves","boots","focus","sceptre","wand","default"],"reqlvl":36,"IsPerfect":"0","IsAlloy":false,"Removes":false},{"type":"essence","Level":"30","DropChance":0,"ModGenerationTypeID":"2","mod_no":["
+Chaos
+","
+Resistance
+"],"fossil_no":["chaos_resistance","chaos","resistance"],"Name":"
+Essence of Ruin
+","Code":"ChaosResist2","ModFamilyList":["ChaosResistance"],"str":"
++(8
+—
+11)
+% to
+Chaos Resistance
+","adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"reqlvl":24,"IsPerfect":"0","IsAlloy":false,"Removes":false},{"type":"essence","Level":"33","DropChance":0,"ModGenerationTypeID":"2","mod_no":["
+Attribute
+"],"fossil_no":["attribute"],"Name":"
+Essence of the Infinite
+","Code":"Strength4","ModFamilyList":["Strength"],"str":"
++(17
+—
+20)
+to
+Strength
+,
+Dexterity
+or
+Intelligence
+","adds_no":[],"spawn_no":["ring","amulet","belt","str_armour","str_dex_armour","str_int_armour","str_dex_int_armour","mace","axe","sword","spear","flail","crossbow","sceptre","talisman","default"],"reqlvl":26,"IsPerfect":"0","IsAlloy":false,"Removes":false},{"type":"essence","Level":"33","DropChance":0,"ModGenerationTypeID":"2","mod_no":["
+Attribute
+"],"fossil_no":["attribute"],"Name":"
+Essence of the Infinite
+","Code":"Dexterity4","ModFamilyList":["Dexterity"],"str":"
++(17
+—
+20)
+to
+Strength
+,
+Dexterity
+or
+Intelligence
+","adds_no":[],"spawn_no":["ring","amulet","gloves","quiver","dex_armour","dex_int_armour","str_dex_armour","str_dex_int_armour","sword","spear","claw","warstaff","dagger","bow","crossbow","trap","default"],"reqlvl":26,"IsPerfect":"0","IsAlloy":false,"Removes":false},{"type":"essence","Level":"33","DropChance":0,"ModGenerationTypeID":"2","mod_no":["
+Attribute
+"],"fossil_no":["attribute"],"Name":"
+Essence of the Infinite
+","Code":"Intelligence4","ModFamilyList":["Intelligence"],"str":"
++(17
+—
+20)
+to
+Strength
+,
+Dexterity
+or
+Intelligence
+","adds_no":[],"spawn_no":["ring","amulet","helmet","int_armour","str_int_armour","dex_int_armour","str_dex_int_armour","dagger","warstaff","flail","wand","staff","sceptre","trap","talisman","default"],"reqlvl":26,"IsPerfect":"0","IsAlloy":false,"Removes":false},{"type":"essence","Level":"54","DropChance":0,"ModGenerationTypeID":"1","mod_no":["
+Mana
+"],"fossil_no":["resource","mana"],"Name":"
+Greater Essence of the Mind
+","Code":"IncreasedMana8","ModFamilyList":["IncreasedMana"],"str":"
++(90
+—
+104)
+to maximum Mana","adds_no":[],"spawn_no":["ring","amulet","belt","helmet","gloves","boots","focus","sceptre","wand","default"],"reqlvl":43,"IsPerfect":"0","IsAlloy":false,"Removes":false},{"type":"essence","Level":"56","DropChance":0,"ModGenerationTypeID":"2","mod_no":["
+Chaos
+","
+Resistance
+"],"fossil_no":["chaos_resistance","chaos","resistance"],"Name":"
+Greater Essence of Ruin
+","Code":"ChaosResist4","ModFamilyList":["ChaosResistance"],"str":"
++(16
+—
+19)
+% to
+Chaos Resistance
+","adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"reqlvl":44,"IsPerfect":"0","IsAlloy":false,"Removes":false},{"type":"essence","Level":"55","DropChance":0,"ModGenerationTypeID":"2","mod_no":["
+Attribute
+"],"fossil_no":["attribute"],"Name":"
+Greater Essence of the Infinite
+","Code":"Strength6","ModFamilyList":["Strength"],"str":"
++(25
+—
+27)
+to
+Strength
+,
+Dexterity
+or
+Intelligence
+","adds_no":[],"spawn_no":["ring","amulet","belt","str_armour","str_dex_armour","str_int_armour","str_dex_int_armour","mace","axe","sword","spear","flail","crossbow","sceptre","talisman","default"],"reqlvl":44,"IsPerfect":"0","IsAlloy":false,"Removes":false},{"type":"essence","Level":"55","DropChance":0,"ModGenerationTypeID":"2","mod_no":["
+Attribute
+"],"fossil_no":["attribute"],"Name":"
+Greater Essence of the Infinite
+","Code":"Dexterity6","ModFamilyList":["Dexterity"],"str":"
++(25
+—
+27)
+to
+Strength
+,
+Dexterity
+or
+Intelligence
+","adds_no":[],"spawn_no":["ring","amulet","gloves","quiver","dex_armour","dex_int_armour","str_dex_armour","str_dex_int_armour","sword","spear","claw","warstaff","dagger","bow","crossbow","trap","default"],"reqlvl":44,"IsPerfect":"0","IsAlloy":false,"Removes":false},{"type":"essence","Level":"55","DropChance":0,"ModGenerationTypeID":"2","mod_no":["
+Attribute
+"],"fossil_no":["attribute"],"Name":"
+Greater Essence of the Infinite
+","Code":"Intelligence6","ModFamilyList":["Intelligence"],"str":"
++(25
+—
+27)
+to
+Strength
+,
+Dexterity
+or
+Intelligence
+","adds_no":[],"spawn_no":["ring","amulet","helmet","int_armour","str_int_armour","dex_int_armour","str_dex_int_armour","dagger","warstaff","flail","wand","staff","sceptre","trap","talisman","default"],"reqlvl":44,"IsPerfect":"0","IsAlloy":false,"Removes":false},{"type":"essence","Level":"12","DropChance":0,"ModGenerationTypeID":"2","mod_no":["
+Elemental
+","
+Fire
+","
+Resistance
+"],"fossil_no":["elemental_resistance","fire_resistance","elemental","fire","resistance"],"Name":"
+Lesser Essence of Insulation
+","Code":"FireResist2","ModFamilyList":["FireResistance"],"str":"
++(11
+—
+15)
+% to
+Fire Resistance
+","adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"reqlvl":9,"IsPerfect":"0","IsAlloy":false,"Removes":false},{"type":"essence","Level":"36","DropChance":0,"ModGenerationTypeID":"2","mod_no":["
+Elemental
+","
+Fire
+","
+Resistance
+"],"fossil_no":["elemental_resistance","fire_resistance","elemental","fire","resistance"],"Name":"
+Essence of Insulation
+","Code":"FireResist4","ModFamilyList":["FireResistance"],"str":"
++(21
+—
+25)
+% to
+Fire Resistance
+","adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"reqlvl":28,"IsPerfect":"0","IsAlloy":false,"Removes":false},{"type":"essence","Level":"60","DropChance":0,"ModGenerationTypeID":"2","mod_no":["
+Elemental
+","
+Fire
+","
+Resistance
+"],"fossil_no":["elemental_resistance","fire_resistance","elemental","fire","resistance"],"Name":"
+Greater Essence of Insulation
+","Code":"FireResist6","ModFamilyList":["FireResistance"],"str":"
++(31
+—
+35)
+% to
+Fire Resistance
+","adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"reqlvl":48,"IsPerfect":"0","IsAlloy":false,"Removes":false},{"type":"essence","Level":"14","DropChance":0,"ModGenerationTypeID":"2","mod_no":["
+Elemental
+","
+Cold
+","
+Resistance
+"],"fossil_no":["cold_resistance","elemental_resistance","elemental","cold","resistance"],"Name":"
+Lesser Essence of Thawing
+","Code":"ColdResist2","ModFamilyList":["ColdResistance"],"str":"
++(11
+—
+15)
+% to
+Cold Resistance
+","adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"reqlvl":11,"IsPerfect":"0","IsAlloy":false,"Removes":false},{"type":"essence","Level":"38","DropChance":0,"ModGenerationTypeID":"2","mod_no":["
+Elemental
+","
+Cold
+","
+Resistance
+"],"fossil_no":["cold_resistance","elemental_resistance","elemental","cold","resistance"],"Name":"
+Essence of Thawing
+","Code":"ColdResist4","ModFamilyList":["ColdResistance"],"str":"
++(21
+—
+25)
+% to
+Cold Resistance
+","adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"reqlvl":30,"IsPerfect":"0","IsAlloy":false,"Removes":false},{"type":"essence","Level":"60","DropChance":0,"ModGenerationTypeID":"2","mod_no":["
+Elemental
+","
+Cold
+","
+Resistance
+"],"fossil_no":["cold_resistance","elemental_resistance","elemental","cold","resistance"],"Name":"
+Greater Essence of Thawing
+","Code":"ColdResist6","ModFamilyList":["ColdResistance"],"str":"
++(31
+—
+35)
+% to
+Cold Resistance
+","adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"reqlvl":48,"IsPerfect":"0","IsAlloy":false,"Removes":false},{"type":"essence","Level":"13","DropChance":0,"ModGenerationTypeID":"2","mod_no":["
+Elemental
+","
+Lightning
+","
+Resistance
+"],"fossil_no":["elemental_resistance","lightning_resistance","elemental","lightning","resistance"],"Name":"
+Lesser Essence of Grounding
+","Code":"LightningResist2","ModFamilyList":["LightningResistance"],"str":"
++(11
+—
+15)
+% to
+Lightning Resistance
+","adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"reqlvl":10,"IsPerfect":"0","IsAlloy":false,"Removes":false},{"type":"essence","Level":"37","DropChance":0,"ModGenerationTypeID":"2","mod_no":["
+Elemental
+","
+Lightning
+","
+Resistance
+"],"fossil_no":["elemental_resistance","lightning_resistance","elemental","lightning","resistance"],"Name":"
+Essence of Grounding
+","Code":"LightningResist4","ModFamilyList":["LightningResistance"],"str":"
++(21
+—
+25)
+% to
+Lightning Resistance
+","adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"reqlvl":29,"IsPerfect":"0","IsAlloy":false,"Removes":false},{"type":"essence","Level":"60","DropChance":0,"ModGenerationTypeID":"2","mod_no":["
+Elemental
+","
+Lightning
+","
+Resistance
+"],"fossil_no":["elemental_resistance","lightning_resistance","elemental","lightning","resistance"],"Name":"
+Greater Essence of Grounding
+","Code":"LightningResist6","ModFamilyList":["LightningResistance"],"str":"
++(31
+—
+35)
+% to
+Lightning Resistance
+","adds_no":[],"spawn_no":["armour","ring","amulet","belt","default"],"reqlvl":48,"IsPerfect":"0","IsAlloy":false,"Removes":false},{"type":"essence","Level":"3","DropChance":0,"ModGenerationTypeID":"2","mod_no":[],"fossil_no":["drop"],"Name":"
+Lesser Essence of Opulence
+","Code":"ItemFoundRarityIncrease1","ModFamilyList":["ItemFoundRarityIncrease"],"str":"
+(6
+—
+10)
+% increased
+Rarity of Items
+found","adds_no":[],"spawn_no":["ring","amulet","gloves","boots","helmet","default"],"reqlvl":2,"IsPerfect":"0","IsAlloy":false,"Removes":false},{"type":"essence","Level":"24","DropChance":0,"ModGenerationTypeID":"2","mod_no":[],"fossil_no":["drop"],"Name":"
+Essence of Opulence
+","Code":"ItemFoundRarityIncrease2","ModFamilyList":["ItemFoundRarityIncrease"],"str":"
+(11
+—
+14)
+% increased
+Rarity of Items
+found","adds_no":[],"spawn_no":["ring","amulet","gloves","boots","helmet","default"],"reqlvl":19,"IsPerfect":"0","IsAlloy":false,"Removes":false},{"type":"essence","Level":"40","DropChance":0,"ModGenerationTypeID":"2","mod_no":[],"fossil_no":["drop"],"Name":"
+Greater Essence of Opulence
+","Code":"ItemFoundRarityIncrease3","ModFamilyList":["ItemFoundRarityIncrease"],"str":"
+(15
+—
+18)
+% increased
+Rarity of Items
+found","adds_no":[],"spawn_no":["ring","amulet","gloves","boots","helmet","default"],"reqlvl":32,"IsPerfect":"0","IsAlloy":false,"Removes":false}],"delve":[],"incursion":[],"elder":[],"shaper":[],"crusader":[],"redeemer":[],"hunter":[],"warlord":[],"veiled":[],"scourgeup":[],"scourgedown":[],"bestiary":[],"haunted":[],"sentinel":[],"synthesis":[],"synthesis_corrupted":[],"infamous":[],"searing":[],"eater":[],"enchant":[],"warbands":[],"graft_corrupted":[],"perfect_essence":[{"type":"essence","Level":"72","DropChance":0,"ModGenerationTypeID":"1","mod_no":["
+Mana
+"],"fossil_no":["resource","mana"],"Name":"
+Perfect Essence of the Mind
+","Code":"EssenceIncreasedManaPercent1","ModFamilyList":["MaximumManaIncreasePercent"],"str":"
+(4
+—
+6)
+% increased maximum Mana","adds_no":[],"spawn_no":["default"],"reqlvl":57,"IsPerfect":"1","IsAlloy":false,"Removes":true},{"type":"essence","Level":"55","DropChance":0,"ModGenerationTypeID":"2","mod_no":["
+Mana
+"],"fossil_no":["resource","mana"],"Name":"
+Essence of Hysteria
+","Code":"ManaRegeneration5","ModFamilyList":["ManaRegeneration"],"str":"
+(50
+—
+59)
+% increased Mana Regeneration Rate","adds_no":[],"spawn_no":["ring","amulet","focus","sceptre","wand","genesis_tree_caster","default"],"reqlvl":44,"IsPerfect":"0","IsAlloy":false,"Removes":true},{"type":"essence","Level":"1","DropChance":0,"ModGenerationTypeID":"1","mod_no":[],"fossil_no":[],"Name":"
+Essence of the Abyss
+","Code":"EssenceAbyssPrefix","ModFamilyList":["EssenceAbyss"],"str":"
+Mark of the Abyssal Lord
+","adds_no":[],"spawn_no":["default"],"reqlvl":0,"IsPerfect":"0","IsAlloy":false,"Removes":true},{"type":"essence","Level":"1","DropChance":0,"ModGenerationTypeID":"2","mod_no":[],"fossil_no":[],"Name":"
+Essence of the Abyss
+","Code":"EssenceAbyssSuffix","ModFamilyList":["EssenceAbyss"],"str":"
+Mark of the Abyssal Lord
+","adds_no":[],"spawn_no":["default"],"reqlvl":0,"IsPerfect":"0","IsAlloy":false,"Removes":true},{"type":"essence","Level":"72","DropChance":0,"ModGenerationTypeID":"1","mod_no":[],"fossil_no":[],"Name":"
+Essence of the Breach
+","Code":"EssenceBreach","ModFamilyList":["LocalMaximumQuality"],"str":"
++20
+% to Maximum
+Quality
+","adds_no":[],"spawn_no":["default"],"reqlvl":57,"IsPerfect":"0","IsAlloy":false,"Removes":true},{"type":"essence","Level":"13","DropChance":0,"ModGenerationTypeID":"1","mod_no":[],"fossil_no":["runic_ward"],"Name":"
+Runic Alloy
+","Code":"AlloyMaximumRunicWard1","ModFamilyList":["BaseRunicWard"],"str":"
++(37
+—
+49)
+to maximum
+Runic Ward
+","adds_no":[],"spawn_no":["default"],"reqlvl":10,"IsPerfect":"0","IsAlloy":true,"Removes":true},{"type":"essence","Level":"45","DropChance":0,"ModGenerationTypeID":"2","mod_no":["
+Attack
+","
+Speed
+"],"fossil_no":["attack","speed"],"Name":"
+Swift Alloy
+","Code":"AlloyAttackSpeedRing1","ModFamilyList":["IncreasedCastSpeed","IncreasedAttackSpeed"],"str":"
+(7
+—
+9)
+% increased
+Attack
+Speed","adds_no":[],"spawn_no":["default"],"reqlvl":36,"IsPerfect":"0","IsAlloy":true,"Removes":true},{"type":"essence","Level":"65","DropChance":0,"ModGenerationTypeID":"1","mod_no":[],"fossil_no":[],"Name":"
+Sovereign Alloy
+","Code":"AlloyEffectOfResistanceMods1","ModFamilyList":["EnchantmentHeistArmour"],"str":"
+(20
+—
+30)
+% increased Explicit Resistance Modifier magnitudes","adds_no":[],"spawn_no":["default"],"reqlvl":52,"IsPerfect":"0","IsAlloy":true,"Removes":true}],"liquid":[],"chronomancy":[],"marksman":[],"decay":[],"soul":[],"destruction":[],"berserking":[],"rotmother":[],"socketable":[],"bonded":[]});
+});
+比重資訊
+非遊戲檔案資料。">
+Modifier weight
+information cannot be obtained from game files.
+Vaal Orb Corrupted Enchantment /12
+1
+1
+1
+Mana
++(20
+—
+25)
+to maximum Mana
+Item Level
+Global
+Weight
+1
++(20
+—
+25)
+to maximum Mana
+Mana
+1
+Close
+1
+1
+1
+Chaos
+Resistance
++(13
+—
+19)
+% to
+Chaos Resistance
+Item Level
+Global
+Weight
+1
++(13
+—
+19)
+% to
+Chaos Resistance
+Chaos
+Resistance
+1
+Close
+1
+1
+1
+Life
+(15
+—
+25)
+% increased Life Regeneration rate
+Item Level
+Global
+Weight
+1
+(15
+—
+25)
+% increased Life Regeneration rate
+Life
+1
+Close
+1
+1
+1
+Mana
+(20
+—
+30)
+% increased Mana Regeneration Rate
+Item Level
+Global
+Weight
+1
+(20
+—
+30)
+% increased Mana Regeneration Rate
+Mana
+1
+Close
+1
+1
+1
+Elemental
+Fire
+Cold
+Lightning
+Resistance
++(5
+—
+10)
+% to all
+Elemental
+Resistances
+Item Level
+Global
+Weight
+1
++(5
+—
+10)
+% to all
+Elemental
+Resistances
+Elemental
+Fire
+Cold
+Lightning
+Resistance
+1
+Close
+1
+1
+1
+(10
+—
+15)
+% increased
+Rarity of Items
+found
+Item Level
+Global
+Weight
+1
+(10
+—
+15)
+% increased
+Rarity of Items
+found
+1
+Close
+1
+1
+1
+Damage
+(20
+—
+30)
+% increased Damage
+Item Level
+Global
+Weight
+1
+(20
+—
+30)
+% increased Damage
+Damage
+1
+Close
+1
+1
+1
+Speed
+(4
+—
+6)
+% increased
+Skill Speed
+Item Level
+Global
+Weight
+1
+(4
+—
+6)
+% increased
+Skill Speed
+Speed
+1
+Close
+1
+1
+1
+Damage
+Critical
+(15
+—
+20)
+% increased
+Critical Damage Bonus
+Item Level
+Global
+Weight
+1
+(15
+—
+20)
+% increased
+Critical Damage Bonus
+Damage
+Critical
+1
+Close
+1
+1
+1
+Attribute
++(10
+—
+15)
+to
+Strength
+Item Level
+Global
+Weight
+1
++(10
+—
+15)
+to
+Strength
+Attribute
+1
+Close
+1
+1
+1
+Attribute
++(10
+—
+15)
+to
+Dexterity
+Item Level
+Global
+Weight
+1
++(10
+—
+15)
+to
+Dexterity
+Attribute
+1
+Close
+1
+1
+1
+Attribute
++(10
+—
+15)
+to
+Intelligence
+Item Level
+Global
+Weight
+1
++(10
+—
+15)
+to
+Intelligence
+Attribute
+1
+Close
+12
+1
+Total
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright &copy; 2014-2026 PoE2DB.
+topbanner970("bottom_banner");
+$(document).ready(function()
+{
+if (window.location.hostname != "poedb.tw" && window.location.hostname != "poe2db.tw") {
+window.location.href="https://poedb.tw/";
+}
+});

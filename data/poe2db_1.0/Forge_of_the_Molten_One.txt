@@ -1,0 +1,1278 @@
+Forge_of_the_Molten_One - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Forge of the Molten One SkillGemAscendancyRedbladeForge
+Supported By /210
+redblade_forge_active buff
+redblade_forge_durability buff
+SkillGemAscendancyRedbladeForge ">
+Forge of the Molten One
+Attack
+Trigger , AoE , Fire , Duration
+Level: (1 — 20)
+Cost: (14 — 98) Mana
+Cooldown Time: 6.00 s
+Requires: Level (1 — 90)
+Requires: Any non- Talisman Melee Martial Weapon
+Superheat your weapon and hurl it at the target location, encapsulating it in a molten sphere. Standing near the sphere periodically grants you Redblade-Forged, which is Consumed by your Strikes to unleash a fiery flare. Slams that hit the sphere cause an eruption of lava. Reusing this Skill recalls your weapon.
+Forge of the Molten One
+Cannot Attack with thrown weapon until recalled
+Molten Sphere can be Slammed up to 6 times
+Gain Redblade-Forged every 0.6 seconds while within 3 metres of your Molten Sphere
+Redblade-Forged causes Strikes to Trigger a Flare
+Molten sphere duration is 10 seconds
+active skill use parent weapon type [1]
+base deal no damage [1]
+base skill show average damage instead of dps [1]
+can perform skill while moving [1]
+cannot damage bell or anvil [1]
+is area damage [1]
+is redbladeforge statset [1]
+movement speed +% final while performing action [-70]
+movement speed acceleration +% per second while performing action [160]
+movement speed while performing action locked duration % [50]
+skill cannot be stunned [1]
+titan hand distance limit for recall [120]
+Additional Effects From Quality:
+Molten Sphere can be Slammed +(0 — 4) times
+Cannot Attack with thrown weapon until recalled
+Molten Sphere can be Slammed up to 6 times
+Gain Redblade-Forged every 0.6 seconds while within 3 metres of your Molten Sphere
+Redblade-Forged causes Strikes to Trigger a Flare
+Molten sphere duration is 10 seconds
+active skill use parent weapon type [1]
+base skill show average damage instead of dps [1]
+can perform skill while moving [1]
+cannot damage bell or anvil [1]
+is area damage [1]
+is redbladeforge statset [1]
+movement speed +% final while performing action [-70]
+movement speed acceleration +% per second while performing action [160]
+movement speed while performing action locked duration % [50]
+skill cannot be stunned [1]
+titan hand distance limit for recall [120]
+Flare
+Attack Damage: (45 — 163)% of base
+Converts 100 % of Physical damage to Fire damage
+While Dual Wielding , both weapons hit with 30 % less damage
+Both weapons Hit separately while Dual Wielding
+Flare length is 5 metres
+Damage is dealt by your thrown weapon
+active skill cone pullback % [40]
+active skill use parent weapon type [1]
+base skill show average damage instead of dps [1]
+cannot damage bell or anvil [1]
+display statset hide usage stats [1]
+is area damage [1]
+secondary skill triggered by primary skill of gem [1]
+skill cannot be stunned [1]
+Eruption
+Cooldown Time: 0.10 s
+Attack Damage: (90 — 326)% of base
+Converts 100 % of Physical damage to Fire damage
+While Dual Wielding , both weapons hit with 30 % less damage
+Both weapons Hit separately while Dual Wielding
+Eruption radius is 3.2 metres
+Damage is dealt by your thrown weapon
+active skill use parent weapon type [1]
+base skill show average damage instead of dps [1]
+cannot damage bell or anvil [1]
+display statset hide usage stats [1]
+is area damage [1]
+secondary skill triggered by primary skill of gem [1]
+skill cannot be stunned [1]
+Skills can be managed in the Skills Panel.
+Show hidden stats
+From /1
+Redblade
+Level Effect /40
+Level
+Requires Level
+Mana
+Flare
+Eruption
+1
+0
+14
+45%
+90%
+2
+3
+16
+49%
+99%
+3
+6
+19
+54%
+109%
+4
+10
+21
+60%
+119%
+5
+14
+24
+64%
+129%
+6
+18
+27
+70%
+139%
+7
+22
+31
+75%
+149%
+8
+26
+34
+80%
+159%
+9
+31
+38
+84%
+168%
+10
+36
+42
+89%
+178%
+11
+41
+46
+94%
+188%
+12
+46
+50
+100%
+199%
+13
+52
+55
+106%
+211%
+14
+58
+60
+112%
+224%
+15
+64
+66
+119%
+238%
+16
+66
+71
+127%
+253%
+17
+72
+77
+135%
+269%
+18
+78
+84
+143%
+287%
+19
+84
+91
+153%
+306%
+20
+90
+98
+163%
+326%
+21
+106
+174%
+348%
+22
+114
+185%
+371%
+23
+123
+198%
+396%
+24
+132
+211%
+422%
+25
+142
+225%
+450%
+26
+153
+240%
+480%
+27
+164
+256%
+512%
+28
+176
+273%
+546%
+29
+188
+291%
+582%
+30
+201
+311%
+621%
+31
+215
+331%
+663%
+32
+230
+353%
+707%
+33
+246
+377%
+754%
+34
+263
+402%
+804%
+35
+280
+429%
+858%
+36
+299
+457%
+915%
+37
+318
+488%
+976%
+38
+339
+520%
+1041%
+39
+361
+555%
+1110%
+40
+384
+592%
+1184%
+Acronym
+Hit , Slam , Trigger , Physical damage , Fire damage , Consume , Gain
+Id
+RedbladeForge
+BaseType
+Forge of the Molten One
+Class
+Skill Gems
+TargetTypes
+Ground,
+Type
+Attack, Area, Duration, ToggleSpawnedObjectTargetable_DefaultOn, Cooldown, TriggersOtherSkill, Fire, ObjectDurability
+BuffIcon
+ItemType
+Metadata/Items/Gem/SkillGemAscendancyRedbladeForge
+ActiveSkillsCode
+forge_of_the_redblade
+Supported By /210
+Fire Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Fire damage but deal less Cold and Lightning damage.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Efficiency I Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Efficiency II Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Knockback Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Knock Back targets.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Life Leech I Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Life Leech II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Life Leech III Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing their Physical damage to Leech Life and preventing Leech gained this way from being removed at full Life.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Fire Penetration II Supports any Skill that Hits , making those Hits ignore the target's Fire resistance.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Bleed I Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Bleed II Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Bleed III Supports any Skill that Hits , causing it to inflict Bleeding .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Bleed IV Supports any Skill that Hits , causing it to deal more Melee Physical damage to Bleeding targets, but be unable to inflict Bleeding itself. Supported Skills also inflict Incision on Hit .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Immolate Tier: 3 (Item Level 33)
+Supports Attacks , granting them extra Fire Damage against Ignited enemies but making them unable to Ignite enemies themselves.
+Brutality I Tier: 1
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Brutality II Tier: 2 (Item Level 16)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Pure Brutality Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Lifetap Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit .
+Atalui's Bloodletting Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit .
+Execute I Tier: 1
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Execute II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Execute III Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life , as well as dealing more damage while you are on Low Life .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Compressed Duration I Tier: 1
+Supports any Skill with a duration, making that duration shorter.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Compressed Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration shorter.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Prolonged Duration I Tier: 1
+Supports any Skill with a duration, making that duration longer.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Prolonged Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration longer.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Ignite I Tier: 1
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Ignite II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Ignite III Tier: 5 (Item Level 55)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Searing Flame I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Searing Flame II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Searing Flame III Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Eternal Flame I Tier: 1
+Supports any Skill that Hits , causing its Ignites to last longer.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Eternal Flame II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing its Ignites to last longer.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Inferno Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to refresh Ignites on Critical Hit .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Exploit Weakness Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal more damage against targets with Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Combustion Tier: 3 (Item Level 33)
+Supports Attacks Skills. Killing an enemy Ignited by Supported Skills imbues your Attacks with Fire damage for a short time.
+Stun I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Stun II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Relentless Stun Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to build up Stun significantly more quickly, at the cost of damage.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Break Endurance Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing the Skill to have a chance based on the target's Power to grant an Endurance Charge when Fully Breaking target Armour .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Armour Demolisher I Tier: 1
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Armour Demolisher II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Rageforged I Tier: 4 (Item Level 45)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage. If you don't have enough Rage to spend, the damage bonus will not apply.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Rageforged II Tier: 5 (Item Level 55)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage, with a chance to skip spending Rage while still benefitting as though it had. If you don't have enough Rage to spend, the damage bonus will not apply.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Armour Explosion Tier: 1
+Supports Attacks and Warcries that Hit , causing them to Trigger a Fiery Explosion when they Fully Break an enemy's Armour .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Armour Implosion Tier: 3 (Item Level 33)
+Supports Attacks and Warcries that Hit , causing them to Trigger an Implosion when they Hit an enemy with Fully Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Fire Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Ignite
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Deep Cuts I Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Deep Cuts II Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Compound Fracture Tier: 3 (Item Level 33)
+Supports Skills that Hit . Supported Skills Aggravate Bleeding on Hitting Heavily Stunned targets.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Armour Break II Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Armour Break III Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Elemental Armament I Tier: 1
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Elemental Armament II Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Elemental Confluence Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more Elemental damage and to deal more damage for each Elemental Ailment on targets they Hit . Supported Skills cannot themselves inflict Elemental Ailments .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Heft Tier: 5 (Item Level 55)
+Supports Skills which deal damage, increasing the maximum Physical damage of their Hits .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Rusted Spikes Supports Skills which deal damage with Hits . When Supported Skills Pin a target, they also Aggravate Bleeding on that target.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Defy II Tier: 5 (Item Level 55)
+Supports Attacks you use yourself that Hit . Hit damage from Supported Skills is Lucky if you are Surrounded .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Incision Supports Attacks that Hit . Supported Skills inflict Incision on Hit , which causes targets to be increasingly more likely to be inflicted with Bleeding . All Incision is removed from a target on inflicting it with Bleeding .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Enduring Impact I Tier: 1
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Enduring Impact II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Xoph's Pyre Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Ignite .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Uul-Netol's Embrace Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Break Armour .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Uhtred's Exodus Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Amanamu's Tithe Supports any Skill that Hits , granting an Abyssal Monster Modifier when it Culls a target.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Zerphi's Infamy Supports Attacks and Warcries you use yourself. Supported Skills gain a Glory requirement, and build Glory when you spend Life on Skills. Supported Skills deal more damage and have significantly
+increased area of effect.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Overpowering Fury Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Heavily Stunning a target with Supported Skills infuses your damage with Physical damage for a short time.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Open Wound Tier: 1
+Supports Attacks that Hit , causing targets to take increased Physical damage from all sources while inflicted with Bleeding from those skills.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Open Wound II Tier: 5 (Item Level 55)
+Supports Attacks that Hit , increasing the duration of Bleeding they inflict and making targets take increased Physical damage from all sources for as long as that Bleeding lasts.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Sevira's Devotion Supports Attacks that Hit , triggering Blood Nova from the struck enemy.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Breaking Pin Tier: 1
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also have their Armour Broken when Hit .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Inner Rage Tier: 5 (Item Level 55)
+Supports Attacks , causing them to grant Rage when Consuming Darkness .
+Rapid Attacks I Tier: 1
+Supports Attacks , causing them to Attack faster.
+Rapid Attacks II Tier: 4 (Item Level 45)
+Supports Attacks , causing them to Attack faster.
+Heightened Accuracy I Tier: 1
+Supports Attacks that Hit , causing them to gain Accuracy .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Heightened Accuracy II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to gain Accuracy , and never miss against targets on full Life.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Lightning Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Lightning damage but deal less Cold and Fire damage.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Surprise Attack Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to Blind on Hit against targets on full life.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Blinding Potency Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing Blind it inflicts to have increased effect.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Shock Tier: 1
+Supports any Skill that Hits , making it more likely to Shock .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Poison I Supports any Skill that Hits , giving it a chance to Poison targets.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Poison II Supports any Skill that Hits , giving it a chance to Poison targets.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Poison III Supports any Skill that Hits , giving it a chance to Poison targets and causing it to inflict more powerful Poisons against Bleeding targets.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Maim Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to Maim targets.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Lasting Shock Tier: 2 (Item Level 16)
+Supports any Skill that Hits or inflicts Shock , causing its Shocks to be inflicted less often but last longer.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Close Combat I Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Close Combat II Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Second Wind I Tier: 2 (Item Level 16)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Second Wind II Tier: 4 (Item Level 45)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Second Wind III Tier: 5 (Item Level 55)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown and causing them to recover your Life when a Skill is used and goes on Cooldown.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Overamplification Tier: 4 (Item Level 45)
+Supports any Skill that Hits , making its Shocks more effective but reflecting them back to you as well.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Neural Overload Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Nearby targets are marked when they are Primed for Electrocution , and hitting a marked target with a Supported Skill will Electrocute them.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Corrosion Tier: 1
+Supports any Skill that Hits , causing Poison it applies to also Break target Armour . Cannot Support Skills that Consume Fully Broken Armour .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Bursting Plague Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it Poisons to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by Minions .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Electrocute Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing its Lightning damage to Electrocute targets.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Eonyr's Thunder Supports any Skill that Hits , causing its Lightning damage to Electrocute targets but preventing it from inflicting Shock . Targets slain while Electrocuted by Supported Skills explode, dealing a percentage of their maximum Life as Lightning damage.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Lockdown Supports any Skill that Hits , causing any Pin buildup it inflicts to be stronger the closer the target is to you.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Pin Tier: 1
+Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Pin II Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun , as well as granting Critical Hit Chance against Immobilised targets.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Pin III Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun . Pin buildup caused by Supported Skill is lessened, but Pin duration is significantly longer.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Bounty Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it kills to grant Flask and Charm charges.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Bounty II Supports any Skill that Hits , causing enemies it kills to grant more Flask and Charm charges.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Mana Bounty Supports any Skill that Hits , causing enemies it kills to grant more Mana Flask charges.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Life Bounty Supports any Skill that Hits , causing enemies it kills to grant more Life Flask charges.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Life Drain Tier: 1
+Supports any Skill that Hits , causing you to recover Life when it Culls a target.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Soul Drain Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing you to recover Mana when it Culls a target.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Innervate Tier: 1
+Supports damaging Skills you use or Trigger yourself. Shocking or Electrocuting targets with Supported Skills imbues your damage with Lightning damage for a short time.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Escalating Poison Tier: 1
+Supports any Skill that Hits , allowing it to inflict an extra Poison on targets but shortening the duration of those Poisons .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Lightning Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Shock .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Deadly Poison I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Deadly Poison II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Swift Affliction I Tier: 1
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Swift Affliction II Tier: 3 (Item Level 33)
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Acute Affliction Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non- Ailment damage over time.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Slow Potency Tier: 1
+Supports any Skill, causing Slows it inflicts to be more powerful.
+Culling Strike I Tier: 4 (Item Level 45)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Culling Strike II Tier: 5 (Item Level 55)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit , and increasing the threshold at which they will Cull targets.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Longshot I Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Longshot II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Break Posture Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to Daze targets when they fully Break Armour .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Cooldown Recovery I Tier: 3 (Item Level 33)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Cooldown Recovery II Tier: 4 (Item Level 45)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Cadence Tier: 2 (Item Level 16)
+Supports Attacks you use yourself. Supported Skills gain more Attack speed each time you use them, but will become unusable if used too frequently in a short time frame. Sustained Skills will instead gain Attack speed periodically while being used.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Malady Supports Skills which Hit , causing base chance to inflict Bleeding with Supported Skills to instead apply to base chance to Poison and vice versa.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Overreach Supports Attacks which deal damage in an area. Supported Skills have significantly increased area of effect, but are less Accurate against nearby targets.
+Commiserate Supports Skills you use or Trigger yourself which Hit . Supported Skills inflict more powerful Ailments if you are afflicted with those Ailments when you inflict them, while also removing from you any Ailment that they inflict.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Blindside Supports any Skill that Hits . Supported Skills are more likely to Critically Hit Blinded targets, and deal more damage with Critical Hits against Blinded targets, but cannot themselves inflict Blind .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Frenzied Riposte Tier: 2 (Item Level 16)
+Supports Attacks you use or Trigger yourself that Hit , causing them to Consume the Parried Debuff on Hit to grant you a Frenzy Charge . Cannot Support Skills which already Consume the Parried Debuff .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Impale Tier: 4 (Item Level 45)
+Supports Attacks that Hit , causing them to Impale on Hit , but be unable to extract Impales .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Admixture Supports any Skill that Hits . Bleeding inflicted by those Hits is more effective against Poisoned targets, and Poison is more effective against Bleeding targets.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Charge Inhibitor Tier: 2 (Item Level 16)
+Supports any Skill you use or Trigger yourself, causing it to deal more Damage if you have a Charge but prevents it from consuming Charges . Cannot Support Skills which require Charges to be used.
+Frozen Spite Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing Killing Blows on Frozen targets to Trigger Ice Fragments . Cannot Support Skills used by Minions or Totems .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Durability I Tier: 2 (Item Level 16)
+Supports Skills which create objects that are destroyed after a set number of Hits , allowing for them to last for additional Hits . Cannot Support Skills used by Minions .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Tul's Stillness Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Freeze Buildup .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Rakiata's Flow Supports Skills that Hit , causing those Hits to treat target Elemental Resistances as inverted.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Rigwald's Ferocity Supports Attacks , granting them Attack speed at the cost of damage or damage at the cost of Attack speed depending on the Weapon Set they are used in. Cannot Support Skills used by Minions .
+Atziri's Impatience Supports Skills you use yourself that have Cooldowns, dramatically increasing the rate at which those Cooldowns Recover , but causing you to lose Life, Mana, and Energy Shield when they are used. Cannot Support Meta Skills or Persistent Skills, or Skills used by Minions .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Tacati's Ire Supports Skills which Hit . Poison inflicted with Supported Skills deals damage faster the higher your Rage .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Arakaali's Lust Supports any Skill that Hits , causing it to deal more damage the more Poisons are on the target.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Durability II Tier: 4 (Item Level 45)
+Supports Skills which create objects that are destroyed after a set number of Hits , allowing for them to last for additional Hits . Cannot Support Skills used by Minions .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Amplification Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making its Shocks more effective.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Sitting Duck Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also take increased Physical damage while Pinned .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Excision Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to remove an additional Impale on Hit .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Cold Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Cold damage but deal less Fire and Lightning damage.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Magnified Area I Tier: 1
+Supports any Skill with an area of effect, making it larger.
+Magnified Area II Tier: 3 (Item Level 33)
+Supports any Skill with an area of effect, making it larger.
+Supercritical Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage with Critical Hits but have less Critical Hit chance.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Mana Leech Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Mana.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Oisín's Oath Supports any Skill that Hits , causing it to Leech Mana based on [Elementaldamage|Elemental] damage instead of Physical damage.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Chaos Attunement Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Gain Chaos damage but cost more Mana.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Concentrated Area Tier: 1
+Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher.
+Ice Bite I Tier: 1
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Ice Bite II Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Bhatair's Vengeance Supports Attacks and Warcries you use or Trigger yourself that Hit . Freezing a target with Supported Skills infuses you and your allies with Cold for a short time.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Freeze Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making it more effective at Freezing targets.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Elemental Focus Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more [Elementaldamage|Elemental damage] but be unable to inflict Elemental Ailments .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Wildfire Tier: 2 (Item Level 16)
+Supports any Skill that Hits , Spreading Ignites it inflicts to nearby targets after a delay.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Withering Touch Tier: 1
+Supports any Skill that Hits , giving it a chance to Wither targets on Hit .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Frost Nexus Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to create patches of Chilled Ground around Frozen targets.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Shock Siphon Supports any Skill that Hits , causing you to recover Energy Shield when it kills a Shocked target.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Shock Conduction I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Shock Conduction II Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target. Always Shocks targets which are Drenched .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Deep Freeze Tier: 1
+Supports any Skill that Hits , causing Freeze it inflicts to last longer.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Pinpoint Critical Supports any Skill that Hits , causing it to Critically Hit more often but deal less damage with Critical Hits .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Frostfire Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Consume Freeze completely on Igniting a Frozen target to boost the effect of the Ignite . Cannot Support Skills that Consume Freeze or Ignite .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Stormfire Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Targets Shocked by Supported Skills take additional Lightning damage when taking Fire damage from Ignite .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Biting Frost I Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze . Cannot Support Skills that already Consume Freeze .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Biting Frost II Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze , leaving them Chilled . Cannot Support Skills that already Consume Freeze .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Fiery Death Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing targets it Ignites to have a chance to explode on death.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Find Weakness Tier: 1
+Supports any Skill that Hits , causing them to apply Critical Weakness to targets on full life.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Cold Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Freeze .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Fire Mastery Tier: 5 (Item Level 55)
+Supports Fire Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Potent Exposure Tier: 2 (Item Level 16)
+Supports Skills which can inflict Exposure on targets, increasing the effect of that Exposure .
+Rising Tempest Tier: 2 (Item Level 16)
+Supports Skills which deal damage, raising Elemental damage dealt for each Elemental Type of Skills used in the past 8 seconds. Cannot Support Skills used by Minions .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Fluke Tier: 3 (Item Level 33)
+Supports Skills which Trigger other Skills. Skills Triggered by Supported Skills have their damage randomly raised or lowered when Triggered , as well as recovering a random percentage of their cost when Triggered .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Ixchel's Torment Supports Skills which Trigger other Skills. Skills Triggered by Supported Skills have their damage, area of effect, and Projectile Speed randomly raised or lowered when Triggered , as well as recovering a random amount of their cost when Triggered .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Bone Shrapnel Tier: 2 (Item Level 16)
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Derange Tier: 4 (Item Level 45)
+Supports Skills which you use yourself which can deal damage. Supported Skills gain an Energy Shield cost equal to their Mana cost, while also dealing more non- Ailment damage over time.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Profanity Tier: 1
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Pervasive Profanity Tier: 5 (Item Level 55)
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Embitter Tier: 2 (Item Level 16)
+Supports Skills which can damage targets with Hits , causing all sources of damage Gained to instead be treated as damage Gained as extra Cold for Supported Skills.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Catharsis Disabled, does nothing.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Static Shocks Tier: 3 (Item Level 33)
+Supports Skills which Hit . Shocking or Electrocuting a target with Hits from Supported Skills Triggers Static Shocks, causing that target to become a source of Lightning damage sending pulses towards nearby targets.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Grounding Rod Tier: 3 (Item Level 33)
+Supports Attacks which Hit , applying the Grounding Rod Debuff to enemies you Electrocute with Supported Skills. Hitting an enemy afflicted by Grounding Rod with a Chaining Lightning beam Triggers Lightning Burst. Grounding Rod is removed when the enemy is no longer Electrocuted .
+Living Lightning I Tier: 2 (Item Level 16)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Living Lightning II Tier: 4 (Item Level 45)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Electromagnetism Tier: 3 (Item Level 33)
+Supports Skills that Hit . When Supported Skills Hit a target that is near Shocked or Electrocuted targets, trigger Shocking Rift, sucking in nearby targets, Hindering them, and dealing Lightning damage at an interval.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Esh's Radiance Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Shock .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Varashta's Blessing Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Coursing Current Tier: 1
+Supports Skills which Hit . Shocking or Electrocuting a target with Supported Skills Triggers Coursing Current, which sends Chaining Lightning Projectiles to nearby Drenched targets.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Brittle Armour Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Freezing a target with Supported Skills causes Physical damage against them to Break Armour . Fully Breaking Armour with Supported Skills also increases Cold damage taken from Hits .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Practical Magic Tier: 3 (Item Level 33)
+Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Practical Magic II Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Elemental Penetration Supports any Skill that Hits , making those Hits Penetrate target Elemental resistances.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Pinned Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing any Pin it inflicts to last longer.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Reprieve Tier: 3 (Item Level 33)
+Supports Skills you use yourself, causing nearby targets to be briefly Slowed on Skill use.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Prolonged Electrocution Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Electrocution it inflicts to last longer and apply Jolt stacks on targets, increasing the Lightning Damage they take.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Sevira's Malice Supports any Skill that Hits , causing it to Consume Freeze on the target to inflict Corrupted Blood . Cannot Support Skills that already Consume Freeze .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Darktongue's Reproach Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Uhtred's Rite Supports Skills with Cooldowns, causing them to grant Overflowing Chalice when used. Supported Skills deal more damage during the effect of your Life Flask and have increased Mana Cost Efficiency during the effect of your Mana Flask.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Uhtred's Constellation Supports non-instant Skills you use yourself which have a Cooldown, granting them two additional Cooldown uses and more damage per different Skill with a Cooldown you have used recently.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Vorana's Siege Supports Skills which Hit targets and have an area of effect, increasing the affected area and causing it to Hit Isolated targets harder.
+Mórrigan's Insight Supports any Skill that Hits , causing it to deal more damage and trigger Nature's Exchange when consuming Freeze on targets. Cannot Support Skills that already Consume Freeze .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Concussive Runes Supports Attacks that Hit , causing a Runic Shockwave to erupt under targets they Heavy Stun . The Shockwave costs Runic Ward , and will not Trigger if you do not have enough Runic Ward .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Runic Infusion Supports Attacks you use or Trigger yourself, causing them to cost Runic Ward to use but deal additional Physical damage based on their Runic Ward cost. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Runic Extraction Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a Verisium Infusion Remnant .
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Scouring Flame Supports any Skill that Hits , causing inflicted Ignites to deal more damage but the Skill to gain a Runic Ward cost.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Olroth's Hubris Supports Attacks you use or Trigger yourself that Hit , causing them to cost Runic Ward to use but deal additional Physical and Cold damage based on their Runic Ward cost, in addition to causing Physical damage to Contribute to Freeze buildup. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Forge of the Molten One
+Redblade Flare
+Molten Eruption
+Forge of the Molten One
+You have added Fire damage based on your thrown weapon while a Forge remains.
+attack_minimum_added_fire_damage
+attack_maximum_added_fire_damage
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+1
+Code attack minimum added fire damage IsPublic 1 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 3
+Code attack maximum added fire damage IsPublic 1 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 3
+Forge of the Molten One
+The Durability of your Forge.
+IsShowCount
+1
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+1
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

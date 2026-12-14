@@ -1,0 +1,1242 @@
+Withered - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+withered buff
+BreachWithered buff
+Withered Ref /20
+Withered Acronym
+Withered
+Debuff inflicts increased Damage taken from Damage over Time.
+damage_+%
+degen_effect_+%
+chaos_damage_taken_+%_from_hits
+fire_damage_taken_+%_from_hits
+BuffIcon
+IsShowCount
+1
+BuffGroupsID
+29
+MaxStacks
+10
+IsBuffDefinition
+1
+BuffMergeModesID
+1
+Code
+degen effect +%
+IsPublic
+1
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+IsParty
+1
+IsVirtual
+0
+IsScalable
+1
+StatSemantics
+1
+Code
+fire damage taken +% from hits
+IsPublic
+0
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+IsParty
+0
+IsVirtual
+0
+IsScalable
+1
+StatSemantics
+1
+Code
+damage +%
+IsPublic
+1
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+IsParty
+0
+IsVirtual
+0
+IsScalable
+1
+StatSemantics
+1
+Code
+chaos damage taken +% from hits
+IsPublic
+0
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+IsParty
+0
+IsVirtual
+0
+IsScalable
+1
+StatSemantics
+1
+Withered
+Radius:
+25
+Debuff inflicts increased
+Chaos
+damage taken
+chaos_damage_taken_+%
+IsShowCount
+1
+BuffGroupsID
+29
+MaxStacks
+10
+IsBuffDefinition
+1
+BuffMergeModesID
+1
+Buff Related /1
+tbl
+code
+mod
+BuffTemplates
+BreachWithered
+5
+% increased Chaos Damage taken
+Code
+chaos damage taken +%
+IsPublic
+1
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+IsParty
+0
+IsVirtual
+0
+IsScalable
+1
+StatSemantics
+1
+Withered Ref /20
+Withered
+Withered applies 5% increased Damage Over Time Taken, and can be inflicted up to 10 times.
+Body Armours
+Rings
+Wands
+The Wicked Quill
+Withered Wand
+Wands
+Requires:
+Level 1
+Grants Skill:
+Chaos Bolt
+(60
+—
+100)
+% increased
+Spell
+Damage
++(60
+—
+100)
+to maximum Mana
++(7
+—
+13)
+% to
+Chaos Resistance
+Spells
+have a
+25
+% chance to inflict
+Withered
+for 4 seconds on
+Hit
+Blackflame
+Amethyst Ring
+Rings
+Requires:
+Level 20
++(7
+—
+13)
+% to
+Chaos Resistance
+Ignite
+you inflict deals
+Chaos Damage
+instead of
+Fire Damage
+(15
+—
+30)
+% increased Mana Regeneration Rate
+(80
+—
+100)
+% increased
+Ignite
+Magnitude
+(60
+—
+75)
+% reduced Ignite Duration on Enemies
+Withered
+you inflict also increases
+Fire
+Hit
+Damage Taken
+Withered
+does not expire on Enemies
+Ignited
+by you
+use unique blackflame ignite effect [1]
+Cospri's Will
+Assassin Garb
+Body Armours
+Requires:
+Level 73
+,
+67 Dex
+,
+67 Int
+Grants Skill: Level 17
+Withering Presence
+(150
+—
+200)
+% increased
+Evasion
+and
+Energy Shield
++(23
+—
+29)
+% to
+Chaos Resistance
+Curses
+you inflict have infinite Duration
+Curses
+you inflict can affect
+Hexproof
+Enemies
+Withered
+you inflict has infinite Duration
+Fenumus' Rune of Draining
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Gloves
+:
+20
+% increased
+Withered
+Magnitude
+Bonded
+:
+Gloves
+:
++7
+% to
+Chaos Resistance
+Idol of Thruldana
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Martial Weapon
+:
+Poisons
+you inflict deal Damage
+10
+% slower, Targets can be affected by
++1
+of your
+Poisons
+at the same time
+Sceptres
+:
+Allies
+in your
+Presence
+deal
+13
+to
+27
+added
+Attack
+Chaos
+Damage
+Bonded
+:
+Martial Weapon
+:
+Gain
+13
+% of
+Physical
+Damage as extra
+Chaos
+Damage
+Sceptres
+:
+15
+% increased
+Withered
+Magnitude
+Ancient Rune of Decay
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 30
+Wands
+:
+25
+% increased
+Withered
+Magnitude
+Bonded
+:
+Wands
+:
+15
+% increased
+Decay
+inflicted
+Wither
+Spell
+,
+AoE
+,
+Chaos
+,
+Duration
+,
+Channelling
+Channel a debilitating hex that
+Withers
+enemies in the area.
+Withering Touch
+Support
+,
+Chaos
+,
+Duration
+Tier: 1
+Supports any Skill that
+Hits
+, giving it a chance to
+Wither
+targets on
+Hit
+.
+His Foul Emergence
+Spell
+,
+AoE
+,
+Physical
+,
+Chaos
+,
+Duration
+,
+Repeatable
+Conjure a horrific skull rising from the lightless depths to bite your enemies dealing high damage at target location and leaving
+Withering Ground
+in its wake. Targeting close to you will cause you to jump back as you cast.
+Chaos Bolt
+Spell
+,
+Projectile
+,
+Chaos
+,
+Repeatable
+Fire a burst of
+Chaos
+energy at the target.
+Withering Presence
+Buff
+,
+Persistent
+,
+Aura
+,
+Chaos
+,
+Duration
+Tier: 4
+While active, emits an
+Aura
+that periodically
+Withers
+enemies in your
+Presence
+.
+Withering Presence
+Buff
+,
+Persistent
+,
+Aura
+,
+Chaos
+,
+Duration
+While active, emits an
+Aura
+that periodically
+Withers
+enemies in your
+Presence
+.
+Archon of Chayula
+Buff
+,
+Attack
+,
+Trigger
+,
+AoE
+,
+Sustained
+,
+Physical
+,
+Chaos
+,
+Duration
+,
+Conditional
+,
+Storm
+Build
+Glory
+by dealing
+Chaos
+damage to enemies. When you have maximum
+Glory
+, you can entreat the Dreamer to inhabit you, briefly becoming his
+Archon
+.
+Archon of Chayula
+Ascendancy:
+Acolyte of Chayula
+Character:
+Monk
+Grants Skill:
+Archon of Chayula
+Right Hand of Darkness
+Liquid Emotions
+:
+Envy
+,
+Isolation
+,
+Suffering
+Spells
+Gain
+5
+% of Damage as extra
+Chaos
+Damage
+Minions
+have
+20
+% increased Area of Effect
+Minions
+have
+10
+% chance to inflict
+Withered
+on
+Hit
+Wither Away
+Liquid Emotions
+:
+Guilt
+,
+Guilt
+,
+Isolation
+Unwithered enemies are
+Withered
+for
+8
+seconds when they enter your
+Presence
+20
+% increased
+Withered
+Magnitude
+Distant Dreamer
+Liquid Emotions
+:
+Paranoia
+,
+Suffering
+,
+Envy
+Gain
+5
+% of Damage as Extra
+Chaos
+Damage
++10
+% to
+Chaos Resistance
+50
+% reduced
+effect
+of
+Withered
+on you
+Dark Entropy
+Liquid Emotions
+:
+Ferocity
+,
+Isolation
+,
+Disgust
+Withered
+also causes enemies to deal
+1
+% reduced Damage
+Withering Ground
+Withering Ground applies
+Withered
+every second to enemies standing in it.
+Withering Disintegration
+Withered
+you inflict also increases
+Chaos
+Hit
+Damage Taken.
+You deal no Damage over Time.
+Acronym
+">
+Withered
+Withered applies 5% increased Damage Over Time Taken, and can be inflicted up to 10 times.
+Skill Gem /5
+Wither
+Channel a debilitating hex that
+Withers
+enemies in the area.
+His Foul Emergence
+Conjure a horrific skull rising from the lightless depths to bite your enemies dealing high damage at target location and leaving
+Withering Ground
+in its wake. Targeting close to you will cause you to jump back as you cast.
+Chaos Bolt
+Fire a burst of
+Chaos
+energy at the target.
+Withering Presence
+While active, emits an
+Aura
+that periodically
+Withers
+enemies in your
+Presence
+.
+Withering Presence
+While active, emits an
+Aura
+that periodically
+Withers
+enemies in your
+Presence
+.
+Skill Gem Quality /1
+Withering Presence
+Withered
+duration is
+(0
+—
+1)
+second
+Support Gem /1
+Withering Touch
+Supports any Skill that
+Hits
+, giving it a chance to
+Wither
+targets on
+Hit
+.
+Item mods /4
+Name
+Level
+Pre/Suf
+Description
+Weight
+of Turmoil
+50
+Suffix
+(19
+—
+29)
+% increased
+Withered
+Magnitude
+Chaos
+no_chaos_spell_mods
+0
+wand
+1
+staff
+1
+default
+0
+of Entropy
+78
+Suffix
+(31
+—
+37)
+% increased
+Withered
+Magnitude
+Chaos
+no_chaos_spell_mods
+0
+wand
+1
+staff
+1
+default
+0
+of Decay
+45
+Suffix
+(15
+—
+24)
+% increased
+Withered
+Magnitude
+Chaos
+decay
+1
+default
+0
+of Decay
+75
+Suffix
+(25
+—
+35)
+% increased
+Withered
+Magnitude
+Chaos
+decay
+1
+default
+0
+Map mods /5
+Name
+Level
+Pre/Suf
+Description
+Weight
+Profane
+1
+Unique
+Monsters deal
+(21
+—
+25)
+% of Physical Damage as Extra Chaos
+Monsters Inflict Withered for 2 seconds on Hit
+9
+% increased
+Rarity
+of Items found
+6
+% increased
+Pack
+Size
+map item drop quantity +% [16]
+Damage
+Physical
+Chaos
+mid_tier_map
+1
+expedition_logbook
+0
+primordial_map
+0
+default
+0
+Profane
+73
+Unique
+Monsters deal
+(21
+—
+25)
+% of Physical Damage as Extra Chaos
+Monsters Inflict Withered for 2 seconds on Hit
+9
+% increased
+Rarity
+of Items found
+6
+% increased
+Pack
+Size
+map item drop quantity +% [16]
+Damage
+Physical
+Chaos
+top_tier_map
+0
+expedition_logbook
+1
+default
+0
+Profane
+1
+Unique
+Monsters deal
+(31
+—
+35)
+% of Physical Damage as Extra Chaos
+Monsters Inflict Withered for 2 seconds on Hit
+9
+% increased
+Rarity
+of Items found
+6
+% increased
+Pack
+Size
+map item drop quantity +% [16]
+Damage
+Physical
+Chaos
+top_tier_map
+1
+maven_map
+0
+expedition_logbook
+0
+primordial_map
+0
+default
+0
+Profane
+1
+Unique
+Monsters deal
+(31
+—
+35)
+% of Physical Damage as Extra Chaos
+Monsters Inflict Withered for 2 seconds on Hit
+9
+% increased
+Rarity
+of Items found
+map item drop quantity +% [16]
+Damage
+Physical
+Chaos
+top_tier_map
+0
+maven_map
+1
+primordial_map
+1
+default
+0
+Profane
+78
+Unique
+Monsters deal
+(31
+—
+35)
+% of Physical Damage as Extra Chaos
+Monsters Inflict Withered for 2 seconds on Hit
+9
+% increased
+Rarity
+of Items found
+6
+% increased
+Pack
+Size
+map item drop quantity +% [16]
+Damage
+Physical
+Chaos
+top_tier_map
+0
+expedition_logbook
+1
+default
+0
+Delve Area mods /2
+Name
+Level
+Pre/Suf
+Description
+Weight
+92
+DelveArea
+Monsters deal
+(21
+—
+25)
+% of Physical Damage as Extra Chaos
+Monsters Inflict Withered for 2 seconds on Hit
+16
+% increased Quantity of Items found in this Area
+9
+% increased
+Rarity
+of Items found in this Area
+6
+% increased Pack size
+Damage
+Physical
+Chaos
+default
+1
+173
+DelveArea
+Monsters deal
+(31
+—
+35)
+% of Physical Damage as Extra Chaos
+Monsters Inflict Withered for 2 seconds on Hit
+16
+% increased Quantity of Items found in this Area
+9
+% increased
+Rarity
+of Items found in this Area
+6
+% increased Pack size
+Damage
+Physical
+Chaos
+default
+1
+Heist Area mods /2
+Name
+Level
+Pre/Suf
+Description
+Weight
+Profane
+73
+Prefix
+Monsters deal
+(21
+—
+25)
+% of Physical Damage as Extra Chaos
+Monsters Inflict Withered for 2 seconds on Hit
+heist contract alert level +% final [-6]
+heist contract lockdown timer +% [6]
+heist monster spawner alive limit +% [6]
+map item drop quantity +% [16]
+map item drop rarity +% [9]
+default
+1
+Profane
+78
+Prefix
+Monsters deal
+(31
+—
+35)
+% of Physical Damage as Extra Chaos
+Monsters Inflict Withered for 2 seconds on Hit
+heist contract alert level +% final [-6]
+heist contract lockdown timer +% [6]
+heist monster spawner alive limit +% [6]
+map item drop quantity +% [16]
+map item drop rarity +% [9]
+default
+1
+Misc mods /3
+Name
+Level
+Domain
+Pre/Suf
+Description
+Weight
+Withering
+1
+Jewel
+Prefix
+(6
+—
+9)
+% increased
+Withered
+Magnitude
+Chaos
+intjewel
+1
+default
+0
+Withering
+1
+Jewel
+Prefix
+Notable Passive Skills in Radius also grant
+(3
+—
+5)
+% increased
+Withered
+Magnitude
+Chaos
+int_radius_jewel
+1
+default
+0
+Lightless
+1
+Abyss
+Prefix
+(4
+—
+8)
+% increased
+Chaos
+Damage
+(3
+—
+6)
+% increased
+Withered
+Magnitude
+Damage
+Chaos
+strjewel
+1
+intjewel
+1
+dexjewel
+1
+default
+0
+Item /3
+Fenumus' Rune of Draining
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Gloves
+:
+20
+% increased
+Withered
+Magnitude
+Bonded
+:
+Gloves
+:
++7
+% to
+Chaos Resistance
+Raven's Reflection
+Bring this to the Mirror in the Withered Willow.
+Bring this to the Mirror in the Withered Willow.
+Ancient Rune of Decay
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 30
+Wands
+:
+25
+% increased
+Withered
+Magnitude
+Bonded
+:
+Wands
+:
+15
+% increased
+Decay
+inflicted
+Unique /3
+Body Armours
+Rings
+Wands
+The Wicked Quill
+Withered Wand
+Wands
+Requires:
+Level 1
+Grants Skill:
+Chaos Bolt
+(60
+—
+100)
+% increased
+Spell
+Damage
++(60
+—
+100)
+to maximum Mana
++(7
+—
+13)
+% to
+Chaos Resistance
+Spells
+have a
+25
+% chance to inflict
+Withered
+for 4 seconds on
+Hit
+Blackflame
+Amethyst Ring
+Rings
+Requires:
+Level 20
++(7
+—
+13)
+% to
+Chaos Resistance
+Ignite
+you inflict deals
+Chaos Damage
+instead of
+Fire Damage
+(15
+—
+30)
+% increased Mana Regeneration Rate
+(80
+—
+100)
+% increased
+Ignite
+Magnitude
+(60
+—
+75)
+% reduced Ignite Duration on Enemies
+Withered
+you inflict also increases
+Fire
+Hit
+Damage Taken
+Withered
+does not expire on Enemies
+Ignited
+by you
+use unique blackflame ignite effect [1]
+Cospri's Will
+Assassin Garb
+Body Armours
+Requires:
+Level 73
+,
+67 Dex
+,
+67 Int
+Grants Skill: Level 17
+Withering Presence
+(150
+—
+200)
+% increased
+Evasion
+and
+Energy Shield
++(23
+—
+29)
+% to
+Chaos Resistance
+Curses
+you inflict have infinite Duration
+Curses
+you inflict can affect
+Hexproof
+Enemies
+Withered
+you inflict has infinite Duration
+Passive /4
+Right Hand of Darkness
+Liquid Emotions
+:
+Envy
+,
+Isolation
+,
+Suffering
+Spells
+Gain
+5
+% of Damage as extra
+Chaos
+Damage
+Minions
+have
+20
+% increased Area of Effect
+Minions
+have
+10
+% chance to inflict
+Withered
+on
+Hit
+Wither Away
+Liquid Emotions
+:
+Guilt
+,
+Guilt
+,
+Isolation
+Unwithered enemies are
+Withered
+for
+8
+seconds when they enter your
+Presence
+20
+% increased
+Withered
+Magnitude
+Distant Dreamer
+Liquid Emotions
+:
+Paranoia
+,
+Suffering
+,
+Envy
+Gain
+5
+% of Damage as Extra
+Chaos
+Damage
++10
+% to
+Chaos Resistance
+50
+% reduced
+effect
+of
+Withered
+on you
+Dark Entropy
+Liquid Emotions
+:
+Ferocity
+,
+Isolation
+,
+Disgust
+Withered
+also causes enemies to deal
+1
+% reduced Damage
+Timeless Jewel Passive /1
+Ritual of Shadows
+(25
+—
+35)
+% increased
+Chaos
+Damage
+25
+% chance to inflict Withered for 2 seconds on Hit
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

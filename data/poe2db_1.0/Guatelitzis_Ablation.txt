@@ -1,0 +1,113 @@
+Guatelitzi's Ablation - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Guatelitzi's Ablation SupportGemGuatelitzi
+Supported Gem /3
+supported_offering_life_mana_recovery_on_death buff
+Guatelitzi's Ablation
+SupportGemGuatelitzi ">
+Guatelitzi's Ablation
+Support
+Lineage
+Category : Sacrificial Offering
+Requires: Level 65
+Support Requirements : +5 Int
+Supports Offering Skills, causing them to Sacrifice a portion of your life. While Offering spikes from Supported Skills persist, you are periodically granted a Power Charge . When spikes from Supported Skills die, you Regenerate a percentage of your maximum Life and Mana per second based on the duration the Offering persisted.
+When an Offering from Supported Skills dies, Regenerate 5 % of your Life and Mana per second, for as long as that Offering was alive
+Supported Skills Sacrifice 25 % of Life on use
+Offerings from Supported Skills grant you a Power Charge every 4 seconds
+Young Guatelitzi was found moving among the prisoners,
+preparing their living bodies for sacrifice. The High Priests
+recognised his inclinations, and gave him a higher calling.
+Place into a Skill's Support Gem socket in the Skills Panel to apply its effects to that Skill. You cannot have multiple Support Gems of the same Category socketed within one Skill.
+Show hidden stats
+Family
+Sacrificial Offering
+Level Effect /1
+Dropped by
+Atziri's Temple
+Acronym
+Offering , Mana , Life
+Id
+GuatelitzisAblationSupport
+DropLevel
+52
+BaseType
+Guatelitzi's Ablation
+Class
+Support Gems
+BuffIcon
+ItemType
+Metadata/Items/Gem/SupportGemGuatelitzi
+Supported Gem /3
+Bone Offering Impale a Skeleton on a bone spike to shield your Minions while the spike remains, reducing the amount of damage taken from Hits . Taking a Hit that deals damage above a certain threshold will cause that Minion's shield to absorb all damage from that Hit , then explode. The bone spike is itself a Minion , and shields itself. If it dies, shields on your other Minions disappear.
+Pain Offering Skewer a Skeleton on a bone spike to send nearby Minions into a frenzy as long as the spike remains, making their skills faster and harder hitting.
+The bone spike is itself a Minion . If it dies, the effect ends immediately.
+Soul Offering Skewer a Skeleton on a bone spike, granting you a powerful Spell damage Buff as long as the spike remains. Does not affect your Minions .
+The bone spike is itself a Minion . If it dies, the effect ends immediately.
+Guatelitzi's Ablation
+You are Regenerating a percentage of your Life and Mana each second.
+mana_regeneration_rate_per_minute_%
+life_regeneration_rate_per_minute_%
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+1
+Code mana regeneration rate per minute % IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 1
+Code life regeneration rate per minute % IsPublic 1 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 1
+Community Wiki
+Edit
+Guatelitzi's Ablation
+Item acquisition
+Guatelitzi's Ablation has restrictions on where or how it can drop.
+Drops from a Lineage Gems Vault (Hall of Reverence) in Atziri's Temple .
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

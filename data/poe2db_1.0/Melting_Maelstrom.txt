@@ -1,0 +1,192 @@
+Melting Maelstrom Ultimate Mana Flask - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Unique
+">
+Melting Maelstrom
+Melting Maelstrom
+Ultimate Mana Flask
+Mana Flasks
+Recovers
+310
+Mana over
+3
+Second
+Consumes
+10
+of
+75
+Charges on use
+Currently has
+75
+Charges
+Requires:
+Level 60
+Effect is not removed when Unreserved Mana is Filled
+(200
+—
+250)
+% increased Duration
+Every 3 seconds during Effect, deal
+100
+% of Mana spent in those seconds as
+Chaos Damage
+to Enemies within 3 metres
+Deals
+25
+% of current Mana as
+Chaos Damage
+to you when Effect ends
+What is life, but a dreamlike spiral of panic?
+Right click to drink. Can only hold charges while in belt. Refill at
+Wells
+or by killing monsters.
+Version history /4
+Version
+Changes
+1.0.0
+- Rebalanced Unique item:
+Melting Maelstrom
+.
+- Can now only have one instance of the Flask Effect active at a time (previously unlimited).
+0.5.0
+* Fixed a bug where the Melting Maelstrom Unique Ultimate Mana Flask was unable to hit enemies.
+* Fixed a bug where the Melting Maelstrom Unique Ultimate Mana Flask was unable to hit enemies.
+0.4.0
+- Melting Maelstrom now has "Every 3 Seconds During Effect, Deal 100% of Mana Spent in Those Seconds as Chaos Damage to Enemies within 3 Metres" (previously 50% of Mana).
+0.2.0
+- The Melting Maelstrom Unique Flask no longer has the property of "Recover all Mana when Used". This change does not affect existing versions of the item.
+Limit
+「
+Kosis, The Revelation
+」Dropped by
+The Market
+The Market
+Acronym
+Duration
+,
+Mana
+Icon
+Art/2DItems/Flasks/Uniques/MeltingMaelstrom
+Release Version
+Version 0.1.0
+BaseType
+Ultimate Mana Flask
+Effect is not removed when Unreserved Mana is Filled
+(200
+—
+250)
+% increased Duration
+Family
+FlaskEffectNotRemovedOnFullMana
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+local flask duration +%
+200
+—
+250
+Local
+local flask effect not removed at full mana
+1
+—
+1
+Local
+Craft Tags
+flask
+resource
+Mana
+Every 3 seconds during Effect, deal
+100
+% of Mana spent in those seconds as
+Chaos Damage
+to Enemies within 3 metres
+Family
+FlaskEffect
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+local unique flask nova with chaos damage equal to % mana spent during flask effect
+100
+—
+100
+Local
+Craft Tags
+flask
+Chaos
+Deals
+25
+% of current Mana as
+Chaos Damage
+to you when Effect ends
+Family
+FlaskEffect
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+local unique flask take chaos damage equal to current mana % when flask effect ends
+25
+—
+25
+Local
+Craft Tags
+flask
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

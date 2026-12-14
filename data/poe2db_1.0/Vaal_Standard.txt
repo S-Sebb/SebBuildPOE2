@@ -1,0 +1,433 @@
+Vaal Standard - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Vaal Standard SkillGemCulturalBannerVaal
+Supported By /73
+SkillGemCulturalBannerVaal ">
+Vaal Standard
+Spell
+Buff , Persistent , Trigger , AoE , Physical , Duration
+Level: (1 — 20)
+Requires: Level (1 — 90)
+Your placed Banners periodically forms fields of Blood Ground , dealing damage over time to enemies in its area of effect, and Buffing Allies that enter them for a short time.
+Corrupted
+Vaal Standard
+Create 2 Blood Fields when you place a Banner
+Placed Banners create a Blood Field every 8 seconds
+Modifiers to Cooldown Recovery Rate also apply to
+Blood Field frequency
+cultural standard limit [1]
+skill desired amount override [1]
+Blood Field
+Cast Time: Instant
+Blood Field deals (10.1 — 590.6) Physical damage per second
+Blood Field radius is 2 metres
+Blood Fields Buff Allies and lingers for 1 second after they leave the area
+Buff grants 30 % of damage taken Recouped as Life
+Limit 3 Blood Fields
+casting spell [1]
+display statset hide usage stats [1]
+is area damage [1]
+secondary skill triggered by primary skill of gem [1]
+Additional Effects From Quality:
+Buff grants (0 — 10) % of Damage Gained as Extra Physical Damage
+Place one or more Skill Gems into this Meta Gem's sockets in the Skills Panel. The socketed Skills will be incorporated into the Meta Gem's effect.
+Show hidden stats
+Recommended Support Gems /5
+Tier
+Gems
+1
+Magnified Area I , Swift Affliction I
+2
+Brutality II , Charge Inhibitor , Encroaching Ground
+3
+Magnified Area II , Swift Affliction II
+4
+Overabundance II , Rageforged I
+5
+Pure Brutality , Physical Mastery
+From /1
+Bannerlord of the Vaal
+Level Effect /40
+Level
+Requires Level
+1
+0
+2
+3
+3
+6
+4
+10
+5
+14
+6
+18
+7
+22
+8
+26
+9
+31
+10
+36
+11
+41
+12
+46
+13
+52
+14
+58
+15
+64
+16
+66
+17
+72
+18
+78
+19
+84
+20
+90
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+Id
+CulturalBannerVaal
+BaseType
+Vaal Standard
+Class
+Meta Skill Gem
+TargetTypes
+Any
+Type
+OngoingSkill, HasReservation, Persistent, Buff, Duration, NoAttackOrCastTime, AffectedByCooldownRate, Limit
+ItemType
+Metadata/Items/Gems/SkillGemCulturalBannerVaal
+ActiveSkillsCode
+cultural_banner_vaal
+Supported By /73
+Efficiency I Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Vaal Standard
+Blood Field
+Efficiency II Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Vaal Standard
+Blood Field
+Brutality I Tier: 1
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Vaal Standard
+Blood Field
+Brutality II Tier: 2 (Item Level 16)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Vaal Standard
+Blood Field
+Pure Brutality Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Vaal Standard
+Blood Field
+Lifetap Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit .
+Vaal Standard
+Blood Field
+Atalui's Bloodletting Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit .
+Vaal Standard
+Blood Field
+Compressed Duration I Tier: 1
+Supports any Skill with a duration, making that duration shorter.
+Compressed Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration shorter.
+Prolonged Duration I Tier: 1
+Supports any Skill with a duration, making that duration longer.
+Prolonged Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration longer.
+Rageforged I Tier: 4 (Item Level 45)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage. If you don't have enough Rage to spend, the damage bonus will not apply.
+Vaal Standard
+Blood Field
+Rageforged II Tier: 5 (Item Level 55)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage, with a chance to skip spending Rage while still benefitting as though it had. If you don't have enough Rage to spend, the damage bonus will not apply.
+Vaal Standard
+Blood Field
+Vitality I Tier: 1
+Supports Persistent Buff Skills, causing you to gain Life Regeneration while the Skill is active.
+Vaal Standard
+Blood Field
+Vitality II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain Life Regeneration while the Skill is active.
+Vaal Standard
+Blood Field
+Herbalism I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to gain increased Life recovery from Flasks while the Skill is active.
+Vaal Standard
+Blood Field
+Herbalism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Life recovery from Flasks while the Skill is active.
+Vaal Standard
+Blood Field
+Cannibalism I Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing you to recover Life on kill while the Skill is active.
+Vaal Standard
+Blood Field
+Cannibalism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to recover Life on kill while the Skill is active.
+Vaal Standard
+Blood Field
+Persistent Ground I Tier: 2 (Item Level 16)
+Supports Skills which create Ground Surfaces, causing created Surfaces to last much longer.
+Vaal Standard
+Blood Field
+Persistent Ground II Tier: 5 (Item Level 55)
+Supports Skills which create Ground Surfaces, causing created Surfaces to last much longer and only end when their duration expires.
+Vaal Standard
+Blood Field
+Persistent Ground III Supports Skills which create Ground Surfaces, causing created Surfaces to last much longer and lowering the Cooldown Recovery Speed of enemies standing on them. Ground Surfaces from Supported Skills only end when their duration expires.
+Vaal Standard
+Blood Field
+Thornskin I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal increased Thorns damage while the Supported Skill is active.
+Vaal Standard
+Blood Field
+Thornskin II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal increased Thorns damage while the Supported Skill is active.
+Vaal Standard
+Blood Field
+Direstrike I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal increased Attack damage while on Low Life while the Supported Skill is active.
+Vaal Standard
+Blood Field
+Direstrike II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal increased Attack damage while on Low Life while the Supported Skill is active.
+Vaal Standard
+Blood Field
+Cool Headed Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Ignite applied to you to last for a shorter duration while the Supported Skill is active.
+Vaal Standard
+Blood Field
+Uhtred's Exodus Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Second Wind I Tier: 2 (Item Level 16)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Vaal Standard
+Blood Field
+Second Wind II Tier: 4 (Item Level 45)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Vaal Standard
+Blood Field
+Second Wind III Tier: 5 (Item Level 55)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown and causing them to recover your Life when a Skill is used and goes on Cooldown.
+Vaal Standard
+Blood Field
+Overabundance I Tier: 1
+Supports Skills which have a Limit , increasing that Limit at the cost of their duration..
+Overabundance II Tier: 4 (Item Level 45)
+Supports Skills which have a Limit , increasing that Limit at the cost of their duration..
+Overabundance III Supports Skills which have a Limit , doubling that Limit but Cursing yourself on use. Cannot Support Persistent Skills.
+Swift Affliction I Tier: 1
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Vaal Standard
+Blood Field
+Swift Affliction II Tier: 3 (Item Level 33)
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Vaal Standard
+Blood Field
+Acute Affliction Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non- Ailment damage over time.
+Vaal Standard
+Blood Field
+Slow Potency Tier: 1
+Supports any Skill, causing Slows it inflicts to be more powerful.
+Vaal Standard
+Blood Field
+Precision I Tier: 1
+Supports Persistent Buff Skills, causing you to gain increased Accuracy while the Skill is active.
+Vaal Standard
+Blood Field
+Precision II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Accuracy while the Skill is active.
+Vaal Standard
+Blood Field
+Cooldown Recovery I Tier: 3 (Item Level 33)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Vaal Standard
+Blood Field
+Cooldown Recovery II Tier: 4 (Item Level 45)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Vaal Standard
+Blood Field
+Warm Blooded Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Freeze applied to you to last for a shorter duration while the Supported Skill is active.
+Vaal Standard
+Blood Field
+Charge Inhibitor Tier: 2 (Item Level 16)
+Supports any Skill you use or Trigger yourself, causing it to deal more Damage if you have a Charge but prevents it from consuming Charges . Cannot Support Skills which require Charges to be used.
+Vaal Standard
+Blood Field
+Magnified Area I Tier: 1
+Supports any Skill with an area of effect, making it larger.
+Vaal Standard
+Blood Field
+Magnified Area II Tier: 3 (Item Level 33)
+Supports any Skill with an area of effect, making it larger.
+Vaal Standard
+Blood Field
+Concentrated Area Tier: 1
+Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher.
+Vaal Standard
+Blood Field
+Physical Mastery Tier: 5 (Item Level 55)
+Supports Physical Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Vaal Standard
+Blood Field
+Intense Agony Tier: 2 (Item Level 16)
+Supports Spells that deal non- Ailment damage over time, causing them to have a shorter duration but deal substantially more damage over time with Debuffs inflicted against targets on full Life.
+Vaal Standard
+Blood Field
+Drain Ailments Tier: 3 (Item Level 33)
+Supports Spells that deal non- Ailment damage over time, causing them to consume Ailments on targets it applies damage over time Debuffs to in order to deal substantially more damage over time.
+Vaal Standard
+Blood Field
+Clarity I Tier: 1
+Supports Persistent Buff Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Vaal Standard
+Blood Field
+Clarity II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Vaal Standard
+Blood Field
+Potent Exposure Tier: 2 (Item Level 16)
+Supports Skills which can inflict Exposure on targets, increasing the effect of that Exposure .
+Vaal Standard
+Blood Field
+Acrimony Tier: 2 (Item Level 16)
+Supports Skills which deal damage. Non- Ailment damage over time from Supported Skills deals more damage and cause targets to have reduced Life regeneration rate. Cannot Support Skills used by Minions .
+Vaal Standard
+Blood Field
+Mysticism I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal more Spell damage while on full Energy Shield while the Supported Skill is active.
+Vaal Standard
+Blood Field
+Mysticism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal more Spell damage while on full Energy Shield while the Supported Skill is active.
+Vaal Standard
+Blood Field
+Upwelling I Supports Persistent Buff Skills, causing your Minions to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Vaal Standard
+Blood Field
+Upwelling II Supports Persistent Buff Skills, causing your Minions to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Vaal Standard
+Blood Field
+Strong Hearted Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Shock applied to you to last for a shorter duration while the Supported Skill is active.
+Vaal Standard
+Blood Field
+Encroaching Ground Tier: 2 (Item Level 16)
+Supports Skills that create Ground Surfaces, causing those Surfaces to grow over time.
+Vaal Standard
+Blood Field
+Atziri's Communion Supports Persistent Skills, making them Reserve Life instead of Spirit . Cannot Support Skills which create Minions .
+Vaal Standard
+Blood Field
+Varashta's Blessing Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions .
+Vaal Standard
+Blood Field
+Atmospheric Mana Tier: 5 (Item Level 55)
+Supports Persistent Buff Skills, causing reaching Low Mana to cause insufficient Mana to not prevent your Spell casts or Triggers for a short duration.
+Vaal Standard
+Blood Field
+Puppet Master I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, granting you a chance to gain a Puppet Master stack when one of your Minions is Revived while the Supported Skill is active.
+Vaal Standard
+Blood Field
+Puppet Master II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, granting you a chance to gain a Puppet Master stack when one of your Minions is Revived while the Supported Skill is active.
+Vaal Standard
+Blood Field
+Her Declaration Supports Persistent Buff Skills, causing targets that enter your Presence to become Intimidated while the Skill is active.
+Vaal Standard
+Blood Field
+Seraph's Heart Supports Persistent Buff Skills, providing a chance for targets to calculate their Hits as though your Resistances were 90% while the Skill is active.
+Vaal Standard
+Blood Field
+Arbiter's Reach Supports Persistent Buff Skills, causing you periodically grant Guard to allies in your Presence while the Skill is active.
+Vaal Standard
+Blood Field
+Uhtred's Constellation Supports non-instant Skills you use yourself which have a Cooldown, granting them two additional Cooldown uses and more damage per different Skill with a Cooldown you have used recently.
+Vaal Standard
+Blood Field
+Runic Extraction Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a Verisium Infusion Remnant .
+Vaal Standard
+Blood Field
+Healing Runes Supports Persistent Buff Skills, causing you to lose Runic Ward and heal nearby allies based on the Ward lost. Healing done is split between allies who are not on full Life.
+Vaal Standard
+Blood Field
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

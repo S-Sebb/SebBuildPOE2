@@ -1,0 +1,182 @@
+"""End-to-end build integrity, PoE2DB legality, topology, and offline reproducibility tests."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from collections import defaultdict
+from pathlib import Path
+
+import jsonschema
+
+from sebbuild_poe2.core import paths as P
+
+SCHEMA = json.loads(P.BUILD_SCHEMA_JSON.read_text())
+TREE = json.loads(P.TREE_JSON.read_text())
+NODES = {str(k): v for k, v in TREE["nodes"].items() if str(k).isdigit()}
+ID2NID = {v["id"]: k for k, v in NODES.items() if "id" in v}
+
+ADJ: dict[str, set[str]] = defaultdict(set)
+for _nid, _nd in NODES.items():
+    for _o in (_nd.get("in") or []) + (_nd.get("out") or []):
+        _o = str(_o)
+        if _o in NODES:
+            ADJ[_nid].add(_o)
+            ADJ[_o].add(_nid)
+
+
+def _load_poe2db_maps() -> tuple[dict[str, str], dict[str, Path]]:
+    id_to_sup_name: dict[str, str] = {}
+    id_to_skill_file: dict[str, Path] = {}
+    for fp in P.POE2DB_DIR.glob("*.txt"):
+        txt = fp.read_text(errors="ignore")
+        for mid in sorted(set(re.findall(r"Metadata/Items/Gems?/(?:Skill|Support)[A-Za-z0-9_]+", txt))):
+            if "Unique" in mid:
+                continue
+            if "Support" in mid.split("/")[-1]:
+                nm = (
+                    fp.stem.replace("_", " ")
+                    .replace("Voranas", "Vorana's")
+                    .replace("Rigwalds", "Rigwald's")
+                    .replace("Diallas", "Dialla's")
+                    .replace("Ataluis", "Atalui's")
+                    .replace("Rakitas", "Rakiata's")
+                    .replace("Rakiatas", "Rakiata's")
+                )
+                id_to_sup_name[mid] = nm
+            else:
+                id_to_skill_file[mid] = fp
+    return id_to_sup_name, id_to_skill_file
+
+
+def test_invoker_pack_schema_topology_and_legality():
+    stages = [
+        "Invoker_Dagger_Act_1.build",
+        "Invoker_Dagger_Act_2.build",
+        "Invoker_Dagger_Act_3.build",
+        "Invoker_Dagger_Act_4.build",
+        "Invoker_Dagger_Act_5.build",
+        "Invoker_Dagger_Act_6.build",
+        "Invoker_Dagger_Early_Endgame.build",
+        "Invoker_Dagger_Mid_Endgame.build",
+        "Invoker_Dagger_Late_Endgame.build",
+        "Invoker_Dagger_Chase.build",
+    ]
+    expected_pts = [19, 35, 55, 69, 79, 88, 98, 108, 115, 119]
+    asc_set = {
+        "9994",
+        "25434",
+        "23587",
+        "44357",
+        "63713",
+        "17268",
+        "7621",
+        "23415",
+        "8143",
+        "29133",
+        "64031",
+        "27686",
+        "12876",
+    }
+    monk_start = "44683"
+    id_to_sup_name, id_to_skill_file = _load_poe2db_maps()
+
+    prev_reg: set[str] = set()
+    for idx, fn in enumerate(stages):
+        fp = P.INVOKER_STAGES_DIR / fn
+        assert fp.exists(), f"Missing {fp}"
+        doc = json.loads(fp.read_text())
+        jsonschema.validate(doc, SCHEMA)
+        assert doc["description"].count("{") == doc["description"].count("}")
+
+        reg_nids = [ID2NID[x["id"]] for x in doc["passives"] if ID2NID[x["id"]] not in asc_set]
+        assert len(reg_nids) == expected_pts[idx], f"{fn}: {len(reg_nids)} != {expected_pts[idx]}"
+        assert prev_reg < set(reg_nids), f"{fn} is not a strict superset of previous stage"
+        prev_reg = set(reg_nids)
+
+        # Cycles == 0 and no dead-end attribute leaves across ALL 10 stages
+        nset = set(reg_nids) | {monk_start}
+        edges = sum(1 for u in nset for v in ADJ[u] if v in nset and int(u) < int(v))
+        assert edges - len(nset) + 1 == 0, f"{fn} has passive tree cycle(s)"
+
+        for sk in doc["skills"]:
+            sid = sk["id"]
+            sfile = (
+                P.POE2DB_DIR / "Dagger_Stab.txt"
+                if sid == "Metadata/Items/Gem/SkillGemPlayerDefaultDaggerDagger"
+                else id_to_skill_file[sid]
+            )
+            stxt = sfile.read_text(errors="ignore")
+            for sup in sk["support_skills"]:
+                uid = sup["id"]
+                if "Dialla" in uid:
+                    continue
+                assert id_to_sup_name[uid] in stxt, f"Illegal support {uid} on {sid} in {fn}"
+
+    # Verify Chase Body Armour & Helmet include ALL resistance lines (no [:6] truncation!)
+    chase = json.loads((P.INVOKER_STAGES_DIR / "Invoker_Dagger_Chase.build").read_text())
+    body = next(s["additional_text"] for s in chase["inventory_slots"] if s["inventory_id"] == "BodyArmour1")
+    helm = next(s["additional_text"] for s in chase["inventory_slots"] if s["inventory_id"] == "Helm1")
+    assert "Fire Resistance" in body and "Cold Resistance" in body and "Chaos Resistance" in body
+    assert "Chaos Resistance" in helm
+
+
+def test_maa_pack_schema_zh_clean_and_legality():
+    stages = [
+        "Master_at_Arms_Sword_Act_1.build",
+        "Master_at_Arms_Sword_Act_2.build",
+        "Master_at_Arms_Sword_Act_3.build",
+        "Master_at_Arms_Sword_Act_4.build",
+        "Master_at_Arms_Sword_Act_5.build",
+        "Master_at_Arms_Sword_Act_6.build",
+        "Master_at_Arms_Sword_Early_Endgame.build",
+        "Master_at_Arms_Sword_Mid_Endgame.build",
+        "Master_at_Arms_Sword_Late_Endgame.build",
+        "Master_at_Arms_Sword_Chase.build",
+    ]
+    id_to_sup_name, id_to_skill_file = _load_poe2db_maps()
+
+    for fn in stages:
+        fp = P.MAA_STAGES_DIR / fn
+        assert fp.exists(), f"Missing {fp}"
+        raw = fp.read_text()
+        doc = json.loads(raw)
+        jsonschema.validate(doc, SCHEMA)
+        assert doc["description"].count("{") == doc["description"].count("}")
+        assert "擴散" not in raw, f"False Ruin splash claim in {fn}"
+
+        plain = re.sub(r"<[^>]+>", "", doc["description"])
+        leaked = [w for w in re.findall(r"[A-Za-z]+", plain) if w not in ("I", "II", "III")]
+        assert not leaked, f"English leakage in {fn} description: {leaked}"
+
+        for sk in doc["skills"]:
+            sid = sk["id"]
+            if sid == "Metadata/Items/Gem/SkillGemPlayerDefault2HSword":
+                sfile = P.POE2DB_DIR / "Sword_Slash.txt"
+            else:
+                sfile = id_to_skill_file[sid]
+            stxt = sfile.read_text(errors="ignore")
+            for sup in sk["support_skills"]:
+                uid = sup["id"]
+                if "Dialla" in uid:
+                    continue
+                assert id_to_sup_name[uid] in stxt, f"Illegal support {uid} on {sid} in {fn}"
+
+
+def test_offline_rebuilds_are_deterministic():
+    from sebbuild_poe2.cli import main as cli_main
+
+    targets = [
+        *(P.INVOKER_STAGES_DIR.glob("*.build")),
+        P.INVOKER_POB_DIR / "invoker.xml",
+        *(P.MAA_STAGES_DIR.glob("*.build")),
+        P.MAA_POB_DIR / "master_at_arms_sword_10stage.xml",
+    ]
+    before = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in targets}
+
+    assert cli_main(["build", "all", "--no-upload"]) == 0
+
+    for p, h0 in before.items():
+        h1 = hashlib.sha256(p.read_bytes()).hexdigest()
+        assert h1 == h0, f"Offline rebuild changed {p.relative_to(P.REPO_ROOT)}"

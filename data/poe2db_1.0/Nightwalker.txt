@@ -1,0 +1,60 @@
+Nightwalker - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+Unique "> Nightwalker
+Nightwalker
+Frayed Shoes
+Boots
+Quality : +20%
+Evasion Rating : 15
+Energy Shield : 10
+Requires: Level 5 , 7 Dex , 7 Int
+10% increased Movement Speed
++23 to Evasion Rating
++22 to maximum Energy Shield
++2 to Shade Limit
+10% increased Movement Speed while in Stealth
+Vaal Orb Corrupted Enchantment /10
+1 1 1 Evasion Energy Shield (15 — 25) % increased Evasion and Energy Shield
+Item Level Local Weight 1 (15 — 25) % increased Evasion and Energy Shield Evasion Energy Shield 1
+Close
+1 1 1 (10 — 20) % reduced Attribute Requirements
+Item Level Local Weight 1 (10 — 20) % reduced Attribute Requirements 1
+Close
+1 1 1 Elemental Fire Resistance +(20 — 25) % to Fire Resistance
+Item Level Global Weight 1 +(20 — 25) % to Fire Resistance Elemental Fire Resistance 1
+Close
+1 1 1 Elemental Cold Resistance +(20 — 25) % to Cold Resistance
+Item Level Global Weight 1 +(20 — 25) % to Cold Resistance Elemental Cold Resistance 1
+Close
+1 1 1 Elemental Lightning Resistance +(20 — 25) % to Lightning Resistance
+Item Level Global Weight 1 +(20 — 25) % to Lightning Resistance Elemental Lightning Resistance 1
+Close
+1 1 1 Elemental Lightning Resistance +(1 — 3) % to Maximum Lightning Resistance
+Item Level Global Weight 1 +(1 — 3) % to Maximum Lightning Resistance Elemental Lightning Resistance 1
+Close
+1 1 1 Speed (3 — 5) % increased Movement Speed
+Item Level Global Weight 1 (3 — 5) % increased Movement Speed Speed 1
+Close
+1 1 1 (20 — 30) % increased Stun Threshold
+Item Level Global Weight 1 (20 — 30) % increased Stun Threshold 1
+Close
+1 1 1 Elemental Cold Ailment (20 — 30) % increased Freeze Threshold
+Item Level Global Weight 1 (20 — 30) % increased Freeze Threshold Elemental Cold Ailment 1
+Close
+1 1 1 (20 — 30) % reduced Slowing Potency of Debuffs on You
+Item Level Global Weight 1 (20 — 30) % reduced Slowing Potency of Debuffs on You 1
+Close
+10 1 Total
+Version history /1
+Version
+Changes
+1.0.0
+- New Unique item: Nightwalker .
+The Market
+The Market
+Release Version
+Conquerors of Wraeclast
+BaseType
+Frayed Shoes
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.

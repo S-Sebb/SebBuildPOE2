@@ -1,0 +1,1115 @@
+Wind_Dancer - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+Wind Dancer SkillGemWindDancer
+Supported By /214
+Microtransactions /2
+wind_dancer_tracker buff
+wind_dancer_stage buff
+wind_dancer_reservation buff
+Wind Dancer Attr /8
+Alternate Passive /2
+SkillGemWindDancer ">
+Wind Dancer
+Buff
+Attack , Persistent , Trigger , AoE , Staged
+Tier: 4
+Level: (4 — 20)
+Reservation: 30 Spirit
+Requires: Level (10 — 90) , (21 — 157) Dex
+Requires: Any Martial Weapon
+While active, periodically grants stages of a buff that gives you more Evasion per stage. Being Hit by an Enemy while you have this buff consumes all stages to Trigger Gale Force, damaging and Knocking Back enemies around you.
+Buff
+3 maximum stages
+Gain a stage every (1.12 — 1.44) seconds
+10 % more Evasion Rating per stage
+Lose all stages when Hit by an Enemy to Trigger Gale Force
+base deal no damage [1]
+Gale Force
+Cooldown Time: 0.25 s
+Attack Damage: (27 — 82)% of base
+Knocks Back Enemies
+Explosion radius is 1.6 metres
+100 % more area of effect per stage lost
+50 % more damage per stage lost
+25 % more Knockback distance per stage lost
+attack is not melee override [1]
+chance to trigger wind dancer on taken hit % [100]
+is area damage [1]
+triggerable in any set [1]
+visual hit effect physical is wind [1]
+Additional Effects From Quality:
++(0 — 0.4) metres to explosion radius
+(0 — 40) % more damage per stage lost
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Recommended Support Gems /5
+Tier
+Gems
+1
+Pin
+2
+Surprise Attack , Maim
+3
+Cannibalism I
+4
+Cannibalism II , Impale
+5
+Life Leech III , Blinding Potency
+From /2
+Lament Amulet · Uncut Spirit Gem (Level 4)
+Level Effect /37
+Level
+Requires Level
+Dex
+TriggeredWindDancerPlayer
+Gain a stage every 1.5 seconds
+4
+10
+21
+27%
+1.44
+5
+14
+28
+29%
+1.42
+6
+18
+35
+31%
+1.4
+7
+22
+41
+34%
+1.38
+8
+26
+48
+36%
+1.36
+9
+31
+57
+39%
+1.34
+10
+36
+65
+41%
+1.32
+11
+41
+74
+44%
+1.3
+12
+46
+82
+47%
+1.28
+13
+52
+92
+50%
+1.26
+14
+58
+103
+53%
+1.24
+15
+64
+113
+57%
+1.22
+16
+66
+116
+61%
+1.2
+17
+72
+126
+66%
+1.18
+18
+78
+137
+70%
+1.16
+19
+84
+147
+76%
+1.14
+20
+90
+157
+82%
+1.12
+21
+88%
+1.1
+22
+95%
+1.08
+23
+102%
+1.06
+24
+110%
+1.04
+25
+118%
+1.02
+26
+128%
+1
+27
+138%
+0.98
+28
+148%
+0.96
+29
+160%
+0.94
+30
+172%
+0.92
+31
+185%
+0.91
+32
+200%
+0.9
+33
+215%
+0.89
+34
+232%
+0.88
+35
+249%
+0.87
+36
+269%
+0.86
+37
+290%
+0.85
+38
+312%
+0.84
+39
+336%
+0.83
+40
+362%
+0.82
+Acronym
+Knockback , Hit , Evasion , Gain
+Id
+WindDancer
+BaseType
+Wind Dancer
+Class
+Skill Gems
+TargetTypes
+Ground
+Type
+Buff, HasReservation, OngoingSkill, Persistent, GainsStages, AttackInPlace
+ItemType
+Metadata/Items/Gem/SkillGemWindDancer
+ActiveSkillsCode
+wind_dancer
+Version history /4
+Version
+Changes
+1.0.0
+- Wind Dancer : Now has 40% more damage per Stage (previously 50%).
+- Wind Dancer : the Gale Force triggered attack no longer deals melee damage, regardless of the type of weapon you have equipped.
+0.4.0
+- Wind Dancer: Gale Force now deals 27%-82% of Attack Damage at Gem Levels 4-20 (previously 53%-163%).
+- Fixed a bug where Wind Dancer's nova did not scale with modifiers to area damage.
+0.2.0
+- Wind Dancer now grants 10% more Evasion Rating per stage at all Gem levels (previously 15-19% at Gem levels 4-20), and gains a Stage every 1.44 to 1.12 seconds at Gem levels 4-20 (previously 1.5 to 1.3 seconds). Gale Force now deals 53-163% of Attack Damage at Gem levels 4-20 (previously 40-125%), and now uses the Critical Hit chance of your main-hand weapon instead of having a baseline 5% Critical Hit chance. Wind Dancer stages are now consumed on being Hit by an Enemy, instead of from a Melee Attack. Wind Dancer's stage gain timer is no longer interrupted when you are hit. Quality now provides +0 to 0.4 metres to Explosion Radius (previously +0-1 to Maximum Stages).
+- Wind Dancer's Gale Force has had the Knockback distance reduced.
+- Fixed a bug where Wind Dancer stages could be kept after weapon swapping to a weapon set that did not have Wind Dancer activated.
+- Fixed a bug where some of the stats on the Gale Force Skill triggered by Wind Dancer were not being displayed.
+- Wind Dancer's Gale Force has had the Knockback distance reduced.
+0.1.0e
+* Fixed an instance crash with Wind Dancer.
+Supported By /214
+Fire Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Fire damage but deal less Cold and Lightning damage.
+Wind Dancer
+Gale Force
+Efficiency I Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Wind Dancer
+Gale Force
+Efficiency II Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Wind Dancer
+Gale Force
+Knockback Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Knock Back targets.
+Wind Dancer
+Gale Force
+Life Leech I Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Wind Dancer
+Gale Force
+Life Leech II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Wind Dancer
+Gale Force
+Life Leech III Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing their Physical damage to Leech Life and preventing Leech gained this way from being removed at full Life.
+Wind Dancer
+Gale Force
+Fire Penetration II Supports any Skill that Hits , making those Hits ignore the target's Fire resistance.
+Wind Dancer
+Gale Force
+Bleed I Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Wind Dancer
+Gale Force
+Bleed II Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Wind Dancer
+Gale Force
+Bleed III Supports any Skill that Hits , causing it to inflict Bleeding .
+Wind Dancer
+Gale Force
+Bleed IV Supports any Skill that Hits , causing it to deal more Melee Physical damage to Bleeding targets, but be unable to inflict Bleeding itself. Supported Skills also inflict Incision on Hit .
+Wind Dancer
+Gale Force
+Immolate Tier: 3 (Item Level 33)
+Supports Attacks , granting them extra Fire Damage against Ignited enemies but making them unable to Ignite enemies themselves.
+Wind Dancer
+Gale Force
+Brutality I Tier: 1
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Wind Dancer
+Gale Force
+Brutality II Tier: 2 (Item Level 16)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Wind Dancer
+Gale Force
+Pure Brutality Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Wind Dancer
+Gale Force
+Lifetap Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit .
+Wind Dancer
+Gale Force
+Atalui's Bloodletting Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit .
+Wind Dancer
+Gale Force
+Execute I Tier: 1
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Wind Dancer
+Gale Force
+Execute II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Wind Dancer
+Gale Force
+Execute III Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life , as well as dealing more damage while you are on Low Life .
+Wind Dancer
+Gale Force
+Ignite I Tier: 1
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Wind Dancer
+Gale Force
+Ignite II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Wind Dancer
+Gale Force
+Ignite III Tier: 5 (Item Level 55)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Wind Dancer
+Gale Force
+Searing Flame I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Wind Dancer
+Gale Force
+Searing Flame II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Wind Dancer
+Gale Force
+Searing Flame III Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Wind Dancer
+Gale Force
+Eternal Flame I Tier: 1
+Supports any Skill that Hits , causing its Ignites to last longer.
+Wind Dancer
+Gale Force
+Eternal Flame II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing its Ignites to last longer.
+Wind Dancer
+Gale Force
+Inferno Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to refresh Ignites on Critical Hit .
+Wind Dancer
+Gale Force
+Exploit Weakness Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal more damage against targets with Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Wind Dancer
+Gale Force
+Combustion Tier: 3 (Item Level 33)
+Supports Attacks Skills. Killing an enemy Ignited by Supported Skills imbues your Attacks with Fire damage for a short time.
+Wind Dancer
+Gale Force
+Stun I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Wind Dancer
+Gale Force
+Stun II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Wind Dancer
+Gale Force
+Relentless Stun Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to build up Stun significantly more quickly, at the cost of damage.
+Wind Dancer
+Gale Force
+Break Endurance Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing the Skill to have a chance based on the target's Power to grant an Endurance Charge when Fully Breaking target Armour .
+Wind Dancer
+Gale Force
+Armour Demolisher I Tier: 1
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Wind Dancer
+Gale Force
+Armour Demolisher II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Wind Dancer
+Gale Force
+Rageforged I Tier: 4 (Item Level 45)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage. If you don't have enough Rage to spend, the damage bonus will not apply.
+Wind Dancer
+Gale Force
+Rageforged II Tier: 5 (Item Level 55)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage, with a chance to skip spending Rage while still benefitting as though it had. If you don't have enough Rage to spend, the damage bonus will not apply.
+Wind Dancer
+Gale Force
+Armour Explosion Tier: 1
+Supports Attacks and Warcries that Hit , causing them to Trigger a Fiery Explosion when they Fully Break an enemy's Armour .
+Wind Dancer
+Gale Force
+Armour Implosion Tier: 3 (Item Level 33)
+Supports Attacks and Warcries that Hit , causing them to Trigger an Implosion when they Hit an enemy with Fully Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Wind Dancer
+Gale Force
+Fire Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Ignite
+Wind Dancer
+Gale Force
+Deep Cuts I Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Wind Dancer
+Gale Force
+Deep Cuts II Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Wind Dancer
+Gale Force
+Vitality I Tier: 1
+Supports Persistent Buff Skills, causing you to gain Life Regeneration while the Skill is active.
+Wind Dancer
+Gale Force
+Vitality II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain Life Regeneration while the Skill is active.
+Wind Dancer
+Gale Force
+Herbalism I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to gain increased Life recovery from Flasks while the Skill is active.
+Wind Dancer
+Gale Force
+Herbalism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Life recovery from Flasks while the Skill is active.
+Wind Dancer
+Gale Force
+Cannibalism I Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing you to recover Life on kill while the Skill is active.
+Wind Dancer
+Gale Force
+Cannibalism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to recover Life on kill while the Skill is active.
+Wind Dancer
+Gale Force
+Compound Fracture Tier: 3 (Item Level 33)
+Supports Skills that Hit . Supported Skills Aggravate Bleeding on Hitting Heavily Stunned targets.
+Wind Dancer
+Gale Force
+Armour Break II Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Wind Dancer
+Gale Force
+Armour Break III Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Wind Dancer
+Gale Force
+Elemental Armament I Tier: 1
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Wind Dancer
+Gale Force
+Elemental Armament II Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Wind Dancer
+Gale Force
+Elemental Confluence Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more Elemental damage and to deal more damage for each Elemental Ailment on targets they Hit . Supported Skills cannot themselves inflict Elemental Ailments .
+Wind Dancer
+Gale Force
+Heft Tier: 5 (Item Level 55)
+Supports Skills which deal damage, increasing the maximum Physical damage of their Hits .
+Wind Dancer
+Gale Force
+Rusted Spikes Supports Skills which deal damage with Hits . When Supported Skills Pin a target, they also Aggravate Bleeding on that target.
+Wind Dancer
+Gale Force
+Thornskin I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal increased Thorns damage while the Supported Skill is active.
+Wind Dancer
+Gale Force
+Thornskin II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal increased Thorns damage while the Supported Skill is active.
+Wind Dancer
+Gale Force
+Direstrike I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal increased Attack damage while on Low Life while the Supported Skill is active.
+Wind Dancer
+Gale Force
+Direstrike II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal increased Attack damage while on Low Life while the Supported Skill is active.
+Wind Dancer
+Gale Force
+Cool Headed Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Ignite applied to you to last for a shorter duration while the Supported Skill is active.
+Wind Dancer
+Gale Force
+Incision Supports Attacks that Hit . Supported Skills inflict Incision on Hit , which causes targets to be increasingly more likely to be inflicted with Bleeding . All Incision is removed from a target on inflicting it with Bleeding .
+Wind Dancer
+Gale Force
+Enduring Impact I Tier: 1
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Wind Dancer
+Gale Force
+Enduring Impact II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Wind Dancer
+Gale Force
+Xoph's Pyre Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Ignite .
+Wind Dancer
+Gale Force
+Uul-Netol's Embrace Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Break Armour .
+Wind Dancer
+Gale Force
+Uhtred's Exodus Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Amanamu's Tithe Supports any Skill that Hits , granting an Abyssal Monster Modifier when it Culls a target.
+Wind Dancer
+Gale Force
+Overpowering Fury Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Heavily Stunning a target with Supported Skills infuses your damage with Physical damage for a short time.
+Wind Dancer
+Gale Force
+Open Wound Tier: 1
+Supports Attacks that Hit , causing targets to take increased Physical damage from all sources while inflicted with Bleeding from those skills.
+Wind Dancer
+Gale Force
+Open Wound II Tier: 5 (Item Level 55)
+Supports Attacks that Hit , increasing the duration of Bleeding they inflict and making targets take increased Physical damage from all sources for as long as that Bleeding lasts.
+Wind Dancer
+Gale Force
+Sevira's Devotion Supports Attacks that Hit , triggering Blood Nova from the struck enemy.
+Wind Dancer
+Gale Force
+Breaking Pin Tier: 1
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also have their Armour Broken when Hit .
+Wind Dancer
+Gale Force
+Inner Rage Tier: 5 (Item Level 55)
+Supports Attacks , causing them to grant Rage when Consuming Darkness .
+Wind Dancer
+Gale Force
+Heightened Accuracy I Tier: 1
+Supports Attacks that Hit , causing them to gain Accuracy .
+Wind Dancer
+Gale Force
+Heightened Accuracy II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to gain Accuracy , and never miss against targets on full Life.
+Wind Dancer
+Gale Force
+Lightning Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Lightning damage but deal less Cold and Fire damage.
+Wind Dancer
+Gale Force
+Surprise Attack Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to Blind on Hit against targets on full life.
+Wind Dancer
+Gale Force
+Blinding Potency Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing Blind it inflicts to have increased effect.
+Wind Dancer
+Gale Force
+Shock Tier: 1
+Supports any Skill that Hits , making it more likely to Shock .
+Wind Dancer
+Gale Force
+Poison I Supports any Skill that Hits , giving it a chance to Poison targets.
+Wind Dancer
+Gale Force
+Poison II Supports any Skill that Hits , giving it a chance to Poison targets.
+Wind Dancer
+Gale Force
+Poison III Supports any Skill that Hits , giving it a chance to Poison targets and causing it to inflict more powerful Poisons against Bleeding targets.
+Wind Dancer
+Gale Force
+Maim Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to Maim targets.
+Wind Dancer
+Gale Force
+Lasting Shock Tier: 2 (Item Level 16)
+Supports any Skill that Hits or inflicts Shock , causing its Shocks to be inflicted less often but last longer.
+Wind Dancer
+Gale Force
+Close Combat I Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Wind Dancer
+Gale Force
+Close Combat II Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Wind Dancer
+Gale Force
+Overamplification Tier: 4 (Item Level 45)
+Supports any Skill that Hits , making its Shocks more effective but reflecting them back to you as well.
+Wind Dancer
+Gale Force
+Neural Overload Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Nearby targets are marked when they are Primed for Electrocution , and hitting a marked target with a Supported Skill will Electrocute them.
+Wind Dancer
+Gale Force
+Corrosion Tier: 1
+Supports any Skill that Hits , causing Poison it applies to also Break target Armour . Cannot Support Skills that Consume Fully Broken Armour .
+Wind Dancer
+Gale Force
+Bursting Plague Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it Poisons to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by Minions .
+Wind Dancer
+Gale Force
+Electrocute Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing its Lightning damage to Electrocute targets.
+Wind Dancer
+Gale Force
+Eonyr's Thunder Supports any Skill that Hits , causing its Lightning damage to Electrocute targets but preventing it from inflicting Shock . Targets slain while Electrocuted by Supported Skills explode, dealing a percentage of their maximum Life as Lightning damage.
+Wind Dancer
+Gale Force
+Lockdown Supports any Skill that Hits , causing any Pin buildup it inflicts to be stronger the closer the target is to you.
+Wind Dancer
+Gale Force
+Pin Tier: 1
+Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun .
+Wind Dancer
+Gale Force
+Pin II Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun , as well as granting Critical Hit Chance against Immobilised targets.
+Wind Dancer
+Gale Force
+Pin III Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun . Pin buildup caused by Supported Skill is lessened, but Pin duration is significantly longer.
+Wind Dancer
+Gale Force
+Bounty Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it kills to grant Flask and Charm charges.
+Wind Dancer
+Gale Force
+Bounty II Supports any Skill that Hits , causing enemies it kills to grant more Flask and Charm charges.
+Wind Dancer
+Gale Force
+Mana Bounty Supports any Skill that Hits , causing enemies it kills to grant more Mana Flask charges.
+Wind Dancer
+Gale Force
+Life Bounty Supports any Skill that Hits , causing enemies it kills to grant more Life Flask charges.
+Wind Dancer
+Gale Force
+Life Drain Tier: 1
+Supports any Skill that Hits , causing you to recover Life when it Culls a target.
+Wind Dancer
+Gale Force
+Soul Drain Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing you to recover Mana when it Culls a target.
+Wind Dancer
+Gale Force
+Innervate Tier: 1
+Supports damaging Skills you use or Trigger yourself. Shocking or Electrocuting targets with Supported Skills imbues your damage with Lightning damage for a short time.
+Wind Dancer
+Gale Force
+Escalating Poison Tier: 1
+Supports any Skill that Hits , allowing it to inflict an extra Poison on targets but shortening the duration of those Poisons .
+Wind Dancer
+Gale Force
+Lightning Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Shock .
+Wind Dancer
+Gale Force
+Deadly Poison I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Wind Dancer
+Gale Force
+Deadly Poison II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Wind Dancer
+Gale Force
+Swift Affliction I Tier: 1
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Wind Dancer
+Gale Force
+Swift Affliction II Tier: 3 (Item Level 33)
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Wind Dancer
+Gale Force
+Acute Affliction Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non- Ailment damage over time.
+Wind Dancer
+Gale Force
+Slow Potency Tier: 1
+Supports any Skill, causing Slows it inflicts to be more powerful.
+Wind Dancer
+Gale Force
+Precision I Tier: 1
+Supports Persistent Buff Skills, causing you to gain increased Accuracy while the Skill is active.
+Wind Dancer
+Gale Force
+Precision II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Accuracy while the Skill is active.
+Wind Dancer
+Gale Force
+Culling Strike I Tier: 4 (Item Level 45)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit .
+Wind Dancer
+Gale Force
+Culling Strike II Tier: 5 (Item Level 55)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit , and increasing the threshold at which they will Cull targets.
+Wind Dancer
+Gale Force
+Longshot I Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Wind Dancer
+Gale Force
+Longshot II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Wind Dancer
+Gale Force
+Break Posture Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to Daze targets when they fully Break Armour .
+Wind Dancer
+Gale Force
+Cooldown Recovery I Tier: 3 (Item Level 33)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Wind Dancer
+Gale Force
+Cooldown Recovery II Tier: 4 (Item Level 45)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Wind Dancer
+Gale Force
+Malady Supports Skills which Hit , causing base chance to inflict Bleeding with Supported Skills to instead apply to base chance to Poison and vice versa.
+Wind Dancer
+Gale Force
+Overreach Supports Attacks which deal damage in an area. Supported Skills have significantly increased area of effect, but are less Accurate against nearby targets.
+Wind Dancer
+Gale Force
+Commiserate Supports Skills you use or Trigger yourself which Hit . Supported Skills inflict more powerful Ailments if you are afflicted with those Ailments when you inflict them, while also removing from you any Ailment that they inflict.
+Wind Dancer
+Gale Force
+Blindside Supports any Skill that Hits . Supported Skills are more likely to Critically Hit Blinded targets, and deal more damage with Critical Hits against Blinded targets, but cannot themselves inflict Blind .
+Wind Dancer
+Gale Force
+Warm Blooded Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Freeze applied to you to last for a shorter duration while the Supported Skill is active.
+Wind Dancer
+Gale Force
+Frenzied Riposte Tier: 2 (Item Level 16)
+Supports Attacks you use or Trigger yourself that Hit , causing them to Consume the Parried Debuff on Hit to grant you a Frenzy Charge . Cannot Support Skills which already Consume the Parried Debuff .
+Wind Dancer
+Gale Force
+Impale Tier: 4 (Item Level 45)
+Supports Attacks that Hit , causing them to Impale on Hit , but be unable to extract Impales .
+Wind Dancer
+Gale Force
+Admixture Supports any Skill that Hits . Bleeding inflicted by those Hits is more effective against Poisoned targets, and Poison is more effective against Bleeding targets.
+Wind Dancer
+Gale Force
+Charge Inhibitor Tier: 2 (Item Level 16)
+Supports any Skill you use or Trigger yourself, causing it to deal more Damage if you have a Charge but prevents it from consuming Charges . Cannot Support Skills which require Charges to be used.
+Wind Dancer
+Gale Force
+Frozen Spite Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing Killing Blows on Frozen targets to Trigger Ice Fragments . Cannot Support Skills used by Minions or Totems .
+Wind Dancer
+Gale Force
+Tul's Stillness Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Freeze Buildup .
+Wind Dancer
+Gale Force
+Rakiata's Flow Supports Skills that Hit , causing those Hits to treat target Elemental Resistances as inverted.
+Wind Dancer
+Gale Force
+Tacati's Ire Supports Skills which Hit . Poison inflicted with Supported Skills deals damage faster the higher your Rage .
+Wind Dancer
+Gale Force
+Arakaali's Lust Supports any Skill that Hits , causing it to deal more damage the more Poisons are on the target.
+Wind Dancer
+Gale Force
+Amplification Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making its Shocks more effective.
+Wind Dancer
+Gale Force
+Sitting Duck Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also take increased Physical damage while Pinned .
+Wind Dancer
+Gale Force
+Excision Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to remove an additional Impale on Hit .
+Wind Dancer
+Gale Force
+Cold Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Cold damage but deal less Fire and Lightning damage.
+Wind Dancer
+Gale Force
+Magnified Area I Tier: 1
+Supports any Skill with an area of effect, making it larger.
+Wind Dancer
+Gale Force
+Magnified Area II Tier: 3 (Item Level 33)
+Supports any Skill with an area of effect, making it larger.
+Wind Dancer
+Gale Force
+Supercritical Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage with Critical Hits but have less Critical Hit chance.
+Wind Dancer
+Gale Force
+Mana Leech Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Mana.
+Wind Dancer
+Gale Force
+Oisín's Oath Supports any Skill that Hits , causing it to Leech Mana based on [Elementaldamage|Elemental] damage instead of Physical damage.
+Wind Dancer
+Gale Force
+Chaos Attunement Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Gain Chaos damage but cost more Mana.
+Wind Dancer
+Gale Force
+Concentrated Area Tier: 1
+Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher.
+Wind Dancer
+Gale Force
+Ice Bite I Tier: 1
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Wind Dancer
+Gale Force
+Ice Bite II Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Wind Dancer
+Gale Force
+Bhatair's Vengeance Supports Attacks and Warcries you use or Trigger yourself that Hit . Freezing a target with Supported Skills infuses you and your allies with Cold for a short time.
+Wind Dancer
+Gale Force
+Freeze Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making it more effective at Freezing targets.
+Wind Dancer
+Gale Force
+Elemental Focus Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more [Elementaldamage|Elemental damage] but be unable to inflict Elemental Ailments .
+Wind Dancer
+Gale Force
+Wildfire Tier: 2 (Item Level 16)
+Supports any Skill that Hits , Spreading Ignites it inflicts to nearby targets after a delay.
+Wind Dancer
+Gale Force
+Withering Touch Tier: 1
+Supports any Skill that Hits , giving it a chance to Wither targets on Hit .
+Wind Dancer
+Gale Force
+Frost Nexus Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to create patches of Chilled Ground around Frozen targets.
+Wind Dancer
+Gale Force
+Shock Siphon Supports any Skill that Hits , causing you to recover Energy Shield when it kills a Shocked target.
+Wind Dancer
+Gale Force
+Shock Conduction I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target.
+Wind Dancer
+Gale Force
+Shock Conduction II Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target. Always Shocks targets which are Drenched .
+Wind Dancer
+Gale Force
+Deep Freeze Tier: 1
+Supports any Skill that Hits , causing Freeze it inflicts to last longer.
+Wind Dancer
+Gale Force
+Pinpoint Critical Supports any Skill that Hits , causing it to Critically Hit more often but deal less damage with Critical Hits .
+Wind Dancer
+Gale Force
+Frostfire Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Consume Freeze completely on Igniting a Frozen target to boost the effect of the Ignite . Cannot Support Skills that Consume Freeze or Ignite .
+Wind Dancer
+Gale Force
+Stormfire Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Targets Shocked by Supported Skills take additional Lightning damage when taking Fire damage from Ignite .
+Wind Dancer
+Gale Force
+Biting Frost I Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze . Cannot Support Skills that already Consume Freeze .
+Wind Dancer
+Gale Force
+Biting Frost II Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze , leaving them Chilled . Cannot Support Skills that already Consume Freeze .
+Wind Dancer
+Gale Force
+Fiery Death Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing targets it Ignites to have a chance to explode on death.
+Wind Dancer
+Gale Force
+Find Weakness Tier: 1
+Supports any Skill that Hits , causing them to apply Critical Weakness to targets on full life.
+Wind Dancer
+Gale Force
+Cold Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Freeze .
+Wind Dancer
+Gale Force
+Clarity I Tier: 1
+Supports Persistent Buff Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Wind Dancer
+Gale Force
+Clarity II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Wind Dancer
+Gale Force
+Potent Exposure Tier: 2 (Item Level 16)
+Supports Skills which can inflict Exposure on targets, increasing the effect of that Exposure .
+Wind Dancer
+Gale Force
+Rising Tempest Tier: 2 (Item Level 16)
+Supports Skills which deal damage, raising Elemental damage dealt for each Elemental Type of Skills used in the past 8 seconds. Cannot Support Skills used by Minions .
+Wind Dancer
+Gale Force
+Bone Shrapnel Tier: 2 (Item Level 16)
+Wind Dancer
+Gale Force
+Embitter Tier: 2 (Item Level 16)
+Supports Skills which can damage targets with Hits , causing all sources of damage Gained to instead be treated as damage Gained as extra Cold for Supported Skills.
+Wind Dancer
+Gale Force
+Mysticism I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal more Spell damage while on full Energy Shield while the Supported Skill is active.
+Wind Dancer
+Gale Force
+Mysticism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal more Spell damage while on full Energy Shield while the Supported Skill is active.
+Wind Dancer
+Gale Force
+Upwelling I Supports Persistent Buff Skills, causing your Minions to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Wind Dancer
+Gale Force
+Upwelling II Supports Persistent Buff Skills, causing your Minions to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Wind Dancer
+Gale Force
+Strong Hearted Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Shock applied to you to last for a shorter duration while the Supported Skill is active.
+Wind Dancer
+Gale Force
+Static Shocks Tier: 3 (Item Level 33)
+Supports Skills which Hit . Shocking or Electrocuting a target with Hits from Supported Skills Triggers Static Shocks, causing that target to become a source of Lightning damage sending pulses towards nearby targets.
+Wind Dancer
+Gale Force
+Grounding Rod Tier: 3 (Item Level 33)
+Supports Attacks which Hit , applying the Grounding Rod Debuff to enemies you Electrocute with Supported Skills. Hitting an enemy afflicted by Grounding Rod with a Chaining Lightning beam Triggers Lightning Burst. Grounding Rod is removed when the enemy is no longer Electrocuted .
+Wind Dancer
+Gale Force
+Living Lightning I Tier: 2 (Item Level 16)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Wind Dancer
+Gale Force
+Living Lightning II Tier: 4 (Item Level 45)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Wind Dancer
+Gale Force
+Electromagnetism Tier: 3 (Item Level 33)
+Supports Skills that Hit . When Supported Skills Hit a target that is near Shocked or Electrocuted targets, trigger Shocking Rift, sucking in nearby targets, Hindering them, and dealing Lightning damage at an interval.
+Wind Dancer
+Gale Force
+Esh's Radiance Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Shock .
+Wind Dancer
+Gale Force
+Atziri's Communion Supports Persistent Skills, making them Reserve Life instead of Spirit . Cannot Support Skills which create Minions .
+Wind Dancer
+Gale Force
+Varashta's Blessing Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions .
+Wind Dancer
+Gale Force
+Coursing Current Tier: 1
+Supports Skills which Hit . Shocking or Electrocuting a target with Supported Skills Triggers Coursing Current, which sends Chaining Lightning Projectiles to nearby Drenched targets.
+Wind Dancer
+Gale Force
+Brittle Armour Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Freezing a target with Supported Skills causes Physical damage against them to Break Armour . Fully Breaking Armour with Supported Skills also increases Cold damage taken from Hits .
+Wind Dancer
+Gale Force
+Practical Magic Tier: 3 (Item Level 33)
+Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Wind Dancer
+Gale Force
+Practical Magic II Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Wind Dancer
+Gale Force
+Elemental Penetration Supports any Skill that Hits , making those Hits Penetrate target Elemental resistances.
+Wind Dancer
+Gale Force
+Atmospheric Mana Tier: 5 (Item Level 55)
+Supports Persistent Buff Skills, causing reaching Low Mana to cause insufficient Mana to not prevent your Spell casts or Triggers for a short duration.
+Wind Dancer
+Gale Force
+Pinned Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing any Pin it inflicts to last longer.
+Wind Dancer
+Gale Force
+Puppet Master I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, granting you a chance to gain a Puppet Master stack when one of your Minions is Revived while the Supported Skill is active.
+Wind Dancer
+Gale Force
+Puppet Master II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, granting you a chance to gain a Puppet Master stack when one of your Minions is Revived while the Supported Skill is active.
+Wind Dancer
+Gale Force
+Prolonged Electrocution Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Electrocution it inflicts to last longer and apply Jolt stacks on targets, increasing the Lightning Damage they take.
+Wind Dancer
+Gale Force
+Sevira's Malice Supports any Skill that Hits , causing it to Consume Freeze on the target to inflict Corrupted Blood . Cannot Support Skills that already Consume Freeze .
+Wind Dancer
+Gale Force
+Darktongue's Reproach Wind Dancer
+Gale Force
+Her Declaration Supports Persistent Buff Skills, causing targets that enter your Presence to become Intimidated while the Skill is active.
+Wind Dancer
+Gale Force
+Seraph's Heart Supports Persistent Buff Skills, providing a chance for targets to calculate their Hits as though your Resistances were 90% while the Skill is active.
+Wind Dancer
+Gale Force
+Uhtred's Rite Supports Skills with Cooldowns, causing them to grant Overflowing Chalice when used. Supported Skills deal more damage during the effect of your Life Flask and have increased Mana Cost Efficiency during the effect of your Mana Flask.
+Wind Dancer
+Gale Force
+Arbiter's Reach Supports Persistent Buff Skills, causing you periodically grant Guard to allies in your Presence while the Skill is active.
+Wind Dancer
+Gale Force
+Vorana's Siege Supports Skills which Hit targets and have an area of effect, increasing the affected area and causing it to Hit Isolated targets harder.
+Wind Dancer
+Gale Force
+Mórrigan's Insight Supports any Skill that Hits , causing it to deal more damage and trigger Nature's Exchange when consuming Freeze on targets. Cannot Support Skills that already Consume Freeze .
+Wind Dancer
+Gale Force
+Concussive Runes Supports Attacks that Hit , causing a Runic Shockwave to erupt under targets they Heavy Stun . The Shockwave costs Runic Ward , and will not Trigger if you do not have enough Runic Ward .
+Wind Dancer
+Gale Force
+Runic Infusion Supports Attacks you use or Trigger yourself, causing them to cost Runic Ward to use but deal additional Physical damage based on their Runic Ward cost. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Wind Dancer
+Gale Force
+Runic Extraction Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a Verisium Infusion Remnant .
+Wind Dancer
+Gale Force
+Scouring Flame Supports any Skill that Hits , causing inflicted Ignites to deal more damage but the Skill to gain a Runic Ward cost.
+Wind Dancer
+Gale Force
+Healing Runes Supports Persistent Buff Skills, causing you to lose Runic Ward and heal nearby allies based on the Ward lost. Healing done is split between allies who are not on full Life.
+Wind Dancer
+Gale Force
+Olroth's Hubris Supports Attacks you use or Trigger yourself that Hit , causing them to cost Runic Ward to use but deal additional Physical and Cold damage based on their Runic Ward cost, in addition to causing Physical damage to Contribute to Freeze buildup. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Wind Dancer
+Gale Force
+Microtransactions /2
+Invisible Buff Effect
+Item Skin , Miscellaneous
+Cost: 40
+Removes the visual effects on the player from arctic armour, tempest shield, blood rage, molten shell, plague bearer, phase run, petrified blood, withering step, any aura, any blasphemied curse, or any herald gem.
+Aurora Wind Dancer Effect
+Wind Dancer Skin , Aurora
+Cost: 55
+Your Wind Dancer becomes an Aurora Effect.
+Wind Dancer
+wind_dancer_tracker
+IsInvisible
+1
+IsShowCount
+1
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+2
+Wind Dancer
+You have more Evasion until hit
+wind_dancer_total_evasion_rating_+%_final
+IsShowCount
+1
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+1
+Code wind dancer total evasion rating +% final IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 1
+Wind Dancer
+wind_dancer_reservation
+IsInvisible
+1
+IsSkillBuff
+1
+IsShowCount
+1
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+2
+Wind Dancer
+Brutal Restraint : Balbala
+Invite the enemy when you are strong, evade them when you are weak;
+strike with the coming of the storm.
+Wind Dancer Attr /8
+Name
+Value
+Source
+Timeless Jewel
+Source
+Brutal Restraint
+Code
+maraketh_keystone_1
+Icon
+Art/2DArt/SkillIcons/passives/WindDancer.png
+Name
+Wind Dancer
+Type
+Keystone
+Weight
+100
+Stats
+dummy_stat_display_nothing Min: 0 Max: 0
+Alternate Passive /2
+Faction
+Keystone
+Kalguuran
+Vorana: Black Scythe Training 市集/Trade
+Medved: Circular Teachings 市集/Trade
+Olroth: Knightly Tenets 市集/Trade
+Abyss
+Amanamu: Sacrifice of Flesh 市集/Trade
+Kulemak: Sacrifice of Loyalty 市集/Trade
+Kurgal: Sacrifice of Mind 市集/Trade
+Tecrod: Sacrifice of Blood 市集/Trade
+Ulaman: Sacrifice of Sight 市集/Trade
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.

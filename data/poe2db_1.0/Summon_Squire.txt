@@ -1,0 +1,308 @@
+Summon Squire - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Summon Squire SkillGemAscendancySquireCompanion
+Supported By /28
+SkillGemAscendancySquireCompanion ">
+Summon Squire
+Minion
+Companion , Persistent , Meta
+Level: (1 — 20)
+Requires: Level (1 — 90)
+Summon a Reviving Companion to aid you in combat. Your Squire can be given equipment in the Skills Panel and will use socketed Skills.
+Summon Squire
+Squire is one level lower than you
+Squire has (6 — 120) to all Attributes
+Squire has +25 to each Attribute per Socketed Gem which requires that Attribute , doubled for Single- Attribute Gems
+Can only use Non-Talisman Melee Martial Weapons
+Can only use Melee Attacks , Warcries and Marks
+Cannot use Skills granted by Equipment
+Squire deals 20 % more Damage for each different Skill they have used in the past 8 seconds
+Squire takes 80 % less Damage
+Increases and Reductions to Squire's maximum Life instead apply to Toughness
+Squire has +30% to all Elemental Resistances
+allow minion to slam as a player [1]
+allow minion to warcry as a player [1]
+display statset hide usage stats [1]
+does not use item granted skills except block parry [1]
+is resummoning minion [1]
+skill desired amount override [1]
+squish dynamic minion effects levels if level insufficient [1]
+Additional Effects From Quality:
+Squire has (0 — 20) to all Attributes
+Support
+disable all skill indicators [1]
+skill unusable [1]
+used by squire [1]
+Place one or more Skill Gems into this Meta Gem's sockets in the Skills Panel. The socketed Skills will be incorporated into the Meta Gem's effect.
+Show hidden stats
+Recommended Support Gems /5
+Tier
+Gems
+1
+Meat Shield I , Last Gasp
+2
+Infernal Legion I , Loyalty
+3
+Feeding Frenzy I , Meat Shield II
+4
+Crazed Minions , From the Icy Brink , Hulking Minions
+5
+Infernal Legion II
+From /1
+Esteemed Mentor
+Level Effect /40
+Level
+Requires Level
+Squire has 6 to all Attributes
+Minion Level
+1
+0
+6
+2
+2
+3
+12
+4
+3
+6
+18
+6
+4
+10
+24
+8
+5
+14
+30
+10
+6
+18
+36
+12
+7
+22
+42
+14
+8
+26
+48
+16
+9
+31
+54
+18
+10
+36
+60
+20
+11
+41
+66
+22
+12
+46
+72
+24
+13
+52
+78
+26
+14
+58
+84
+28
+15
+64
+90
+30
+16
+66
+96
+32
+17
+72
+102
+34
+18
+78
+108
+36
+19
+84
+114
+38
+20
+90
+120
+40
+21
+126
+42
+22
+132
+44
+23
+138
+46
+24
+144
+48
+25
+150
+50
+26
+156
+52
+27
+162
+54
+28
+168
+56
+29
+174
+58
+30
+180
+60
+31
+186
+62
+32
+192
+64
+33
+198
+66
+34
+204
+68
+35
+210
+70
+36
+216
+72
+37
+222
+74
+38
+228
+76
+39
+234
+78
+40
+240
+80
+Id
+SquireCompanion
+BaseType
+Summon Squire
+Class
+Meta Skill Gem
+TargetTypes
+Any
+Type
+Companion, Minion, CreatesMinion, HasReservation, Persistent, CreatesCompanion, AttackInPlace, Meta
+ItemType
+Metadata/Items/Gems/SkillGemAscendancySquireCompanion
+ActiveSkillsCode
+squire_companion
+Supported By /28
+Meat Shield I Tier: 1
+Supports Skills which create damageable Minions , making those Minions both take and deal less damage.
+Meat Shield II Tier: 3 (Item Level 33)
+Supports Skills which create damageable Minions , making those Minions both take and deal less damage.
+Brutus' Brain Supports Skills which create damageable Minions , causing those Minions to be unable to take or deal damage.
+Infernal Legion I Tier: 2 (Item Level 16)
+Supports Skills which create damageable Minions , causing them and targets near them to Ignite . The damage of the Ignite is based on the Life of the Supported Minion .
+Infernal Legion II Tier: 5 (Item Level 55)
+Supports Skills which create damageable Minions , causing them and targets near them to Ignite . The damage of the Ignite is based on the Life of the Supported Minion .
+Infernal Legion III Supports Skills which create damageable Minions , causing them and targets near them to Ignite . The damage of the Ignite is based on the Life of the Supported Minion .
+Uhtred's Exodus Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Viridi's Lead Supports Companion Skills, causing the Companion to gain Critical Hit Chance and Critical damage Bonus when you Critically Hit with an attack.
+Elemental Army Tier: 1
+Supports Skills which create damageable Minions , bolstering the Elemental Resistances of those Minions .
+Feeding Frenzy I Tier: 3 (Item Level 33)
+Supports Skills which create damageable Minions , making those Minions both deal and take more damage.
+Feeding Frenzy II Tier: 4 (Item Level 45)
+Supports Skills which create damageable Minions , making those Minions both deal and take more damage.
+Essence Harvest Tier: 3 (Item Level 33)
+Supports Skills which create Reviving Persistent Minions . When those Minions die, you Recoup a percentage of your maximum Mana.
+Minion Instability Tier: 2 (Item Level 16)
+Supports Skills which create damageable Minions , causing them to violently explode when reduced to Low Life .
+Last Gasp Tier: 1
+Supports Skills that create Reviving Minions , causing those Minions to fight on when they are fatally wounded, dying after a short delay.
+Tecrod's Revenge Supports Skills that create Reviving Minions , causing those Minions to fight on when they are fatally wounded, gaining Soul Eater and a burst of speed then dying after a short delay.
+Minion Mastery Tier: 5 (Item Level 55)
+Supports Minion Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Sacrificial Lamb I Tier: 1
+Supports Skills which create Minions , causing your Skills which can target Minions to prioritise targeting Minions from the Supported Skill before your other Minions where possible.
+Sacrificial Lamb II Tier: 3 (Item Level 33)
+Supports Skills which create Minions , causing your Skills which can target Minions to prioritise targeting Minions from the Supported Skill before your other Minions where possible, as well as causing them to always be considered Detonatable.
+Crazed Minions Tier: 4 (Item Level 45)
+Supports Minion Skills which summon Reviving Minions . Supported Minions deal significantly more damage if they have Revived Recently .
+From the Icy Brink Tier: 4 (Item Level 45)
+Supports Minion Skills which summon Reviving Minions . Supported Minions which have Revived Recently are empowered by the icy cold of death.
+Deathmarch Tier: 2 (Item Level 16)
+Supports Skills which summon Reviving Minions . Supported Minions will restore Life to nearby Allied Minions on death, as well as removing Ailments from those Minions .
+Hulking Minions Tier: 4 (Item Level 45)
+Supports Skills which summon Reviving Minions . Supported Minions are larger, have more Life, and deal more damage, but cost significantly more Spirit .
+Loyalty Tier: 2 (Item Level 16)
+Supports Skills that create damageable Companions . Minions created by Supported Skills take a portion of Hit damage you would otherwise have taken, but have lowered maximum Life.
+Romira's Requital Supports Skills that create damageable Companions . Minions created by Supported Skills take a portion of Hit damage you would otherwise have taken, but have lowered maximum Life. A percentage of the redirected damage is Recouped by you as Life.
+Tangmazu's Thurible Supports Skills which summon Companions , causing them to be Gigantic and gain Evasion and Deflection based on your own.
+Catha's Brilliance Supports Skills which summon Companions , causing enemies near those Companions to be Blinded and Ignited . The damage of the Ignite is based on the Life of the Supported Minion .
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

@@ -1,0 +1,252 @@
+Blood Loss - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+BloodLoss Ref /6
+Blood Loss
+All
+Physical
+damage over time taken by a target (including
+Bleeding
+) is accumulated as Blood Loss.
+A target can never have more Blood Loss than the amount of Life it's missing.
+Gloves
+Atziri's Acuity
+Moulded Mitts
+Gloves
+Requires:
+Level 33
+,
+42 Str
+Grants Skill: Level 9
+Herald of the Royal Queen
+(150
+—
+200)
+% increased
+Armour
++(100
+—
+150)
+to maximum Life
+Leech
+10
+% of
+Physical
+Attack
+Damage as Life
+10
+% of
+Physical
+damage dealt by your
+Hits
+causes
+Blood Loss
+Vaal Pact
+Atziri's Acuity
+Fists of Stone
+Requires:
+Level 1
+Grants Skill: Level 1
+Herald of the Royal Queen
+(20
+—
+25)
+% more Global
+Evasion
+Rating and
+Energy Shield
+(12
+—
+15)
+% less damage taken while on
+Low Life
+Leech
+(13
+—
+17)
+% of
+Physical
+Attack
+Damage as Life
+Leech
+Life
+(20
+—
+25)
+% slower
+10
+% of
+Physical
+damage dealt by your
+Hits
+causes
+Blood Loss
+Eternal Youth
+Blood Hunt
+Attack
+,
+Melee
+,
+Strike
+,
+AoE
+,
+Physical
+,
+Payoff
+Tier: 7
+Lunge at a target and skewer them. Hitting an enemy that has suffered
+Blood Loss
+will cause a blood explosion and also
+Consume
+Bleeding
+. This skill cannot be
+Ancestrally Boosted
+.
+Herald of Blood
+Buff
+,
+Attack
+,
+Persistent
+,
+AoE
+,
+Physical
+,
+Herald
+,
+Payoff
+Tier: 4
+While active,
+Bleeding
+deals increased damage and killing an enemy with
+Blood Loss
+will cause a bloody explosion that deals
+Physical
+Attack
+damage to surrounding enemies. This damage is not based on your
+Weapon
+, but is partially based on their accumulated
+Blood Loss
+.
+Bloodhound's Mark
+Mark
+,
+Attack
+,
+Trigger
+,
+AoE
+,
+Physical
+,
+Duration
+,
+Payoff
+Tier: 9
+Mark
+a target, making them suffer
+Heavy Stun
+build up from
+Blood Loss
+. The
+Mark
+will
+Activate
+,
+Consuming
+itself to
+Trigger
+Blood Explosion, when they are
+Heavy Stunned
+, or when they are killed if they suffered enough
+Blood Loss
+. The
+Mark
+'s duration does not expire while the
+Marked
+target is suffering
+Blood Loss
+.
+Herald of the Royal Queen
+Buff
+,
+Attack
+,
+Persistent
+,
+AoE
+,
+Physical
+,
+Herald
+,
+Payoff
+Killing an enemy with
+Blood Loss
+will cause a bloody explosion that deals
+Physical
+Attack
+damage to surrounding enemies. This damage is not based on your
+Weapon Damage
+, but is based on their accumulated
+Blood Loss
+. The explosion destroys their
+Corpse
+if the enemy was
+Normal or Magic
+.
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

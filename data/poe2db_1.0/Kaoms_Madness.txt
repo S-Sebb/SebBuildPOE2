@@ -1,0 +1,111 @@
+Kaoms_Madness - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Kaom's Madness SupportGemKaomsMadness
+Supported Gem /13
+SupportGemKaomsMadness ">
+Kaom's Madness
+Support
+Lineage , Attack , Melee
+Category : Fissures
+Requires: Level 65
+Support Requirements : +5 Str
+Supports Skills which create fissures in the ground, causing them to create many additional fissures at the cost of damage, speed, and area of effect.
+Supported Skills create 3 additional fissures
+Supported Skills deal 20 % less Damage
+Supported Skills have 20 % less Skill Speed
+Supported Skills have 30 % less Area of Effect
+As King Kaom delved further into Wraeclast, so, too, did he
+draw closer to the Beast. One night, in a nightmarish fit, he
+swung his axe at his own men, slaughtering hundreds.
+Place into a Skill's Support Gem socket in the Skills Panel to apply its effects to that Skill. You cannot have multiple Support Gems of the same Category socketed within one Skill.
+Show hidden stats
+Family
+Branching Fissures I · Branching Fissures II · Upheaval · Seismic Upheaval
+Level Effect /1
+Dropped by
+Manoki, the Chosen
+Acronym
+Area of Effect
+Id
+KaomsMadnessSupport
+DropLevel
+52
+BaseType
+Kaom's Madness
+Class
+Support Gems
+ItemType
+Metadata/Items/Gem/SupportGemKaomsMadness
+Version history /1
+Version
+Changes
+0.4.0
+- Kaom's Madness now Grants Supported Skills Deal 20% less damage (previously 40%).
+Supported Gem /13
+Sunder Slam the ground, creating a roiling fissure that damages enemies in a sequence of areas in front of you. A number of enemies hit by the wave will release a shockwave, damaging other enemies. Hitting an enemy with Fully Broken Armour applies Sundered Armour , making it take additional increased Physical damage.
+Earthshatter Slam the ground, sending out a fissure that deals area damage to enemies it passes under and thrusts an Earthen pillar from the ground when it ends. Warcries performed near the Earthen pillar will cause it to shatter, damaging surrounding enemies.
+Volcanic Fissure Slam the ground, creating a branching Molten Fissure that deals damage as it travels and remains for a duration. Using a different Slam on a Molten Fissure creates a spreading Aftershock .
+Forge Hammer Hurl a fiery hammer that Slams into the ground and lodges there. While the hammer is lodged in the ground, reusing this Skill recalls the hammer and resets the Skill's cooldown. Alternatively, using a Warcry near the lodged hammer causes it to shatter, releasing a number of Molten Fissures in a spiral.
+Molten Crash Shapeshift into a burning monstrosity and leap through the air to crash down upon the earth, Slamming twice and creating Molten Fissures . Consumes Rage to create additional Molten Fissures .
+Glacial Cascade Sweep your Quarterstaff upwards, releasing an icy fissure which deals damage in a series of bursts culminating in a large spike. Frozen enemies hit by the final spike are dealt heavy damage but the Freeze is Consumed . Ice Crystals hit by the final spike explode.
+Earthrend Gouge the ground with your sword, creating a damaging fissure that causes a blade to erupt at its terminus. If used from Ready Stance , instead create a series of blades along the length of the fissure.
+Earthrend
+Buried Blade
+Blade Plunge Plunge your blade into the ground, damaging nearby targets and sending out multiple fissures that Trigger Buried Blade when they end. All Buried Blades explode after you finish Channelling . Channelling for an additional attack time primes the Buried Blades, causing their explosions to deal more damage in a larger area. Using this Skill from Blood Stance or Sand Stance creates Blood Pools or sand disks around the Buried Blades, damaging nearby enemies for as long as you hold the Skill.
+Blade Plunge
+Buried Blade
+Storm Wave Sweep your Quarterstaff , projecting a bolt of Lightning through the ground in a long fissure ahead of you.
+Entangle Conjures a rootbound fissure that crawls forward, damaging enemies in its path. While the fissure persists, vines lash out from it and attach to nearby enemies, damaging and Slowing them.
+Fury of the Mountain Shapeshift into a Bear and repeatedly pound the ground, creating Molten Fissures that travel randomly in a wide arc in front of you.
+Starborn Onslaught Build up Glory by Freezing or Chilling enemies. When you have maximum Glory you may jump backwards loosing your Mace with the force of a falling comet onto your target. The impact releases Fissures and causes stars to fall in the area for a brief period.
+Crater Spends an Endurance Charge to create multiple Fissures when you Slam .
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

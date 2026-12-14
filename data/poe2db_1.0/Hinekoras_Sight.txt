@@ -1,0 +1,79 @@
+Hinekoras_Sight - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+Unique "> Hinekora&#039;s Sight
+Hinekora's Sight
+Stellar Amulet
+Amulets
+Quality : +20%
+Requires: Level 44
+Grants Skill: Level 11 Future-Past
++(5 — 7) to all Attributes
++(500 — 1000) to Accuracy Rating
++(500 — 1000) to Evasion Rating
+Cannot be Blinded
+Remember the past, anticipate the future.
+Vaal Orb Corrupted Enchantment /12
+1 1 1 Life Physical Attack Leech 3 % of Physical Attack Damage as Life
+Item Level Global Weight 1 Leech 3 % of Physical Attack Damage as Life Life Physical Attack 1
+Close
+1 1 1 Mana Physical Attack Leech 2 % of Physical Attack Damage as Mana
+Item Level Global Weight 1 Leech 2 % of Physical Attack Damage as Mana Mana Physical Attack 1
+Close
+1 1 1 Elemental Fire Cold Lightning Resistance +1 % to all Maximum Elemental Resistances
+Item Level Global Weight 1 +1 % to all Maximum Elemental Resistances Elemental Fire Cold Lightning Resistance 1
+Close
+1 1 1 Elemental Fire Cold Lightning Resistance +(5 — 10) % to all Elemental Resistances
+Item Level Global Weight 1 +(5 — 10) % to all Elemental Resistances Elemental Fire Cold Lightning Resistance 1
+Close
+1 1 1 (10 — 15) % increased Rarity of Items found
+Item Level Global Weight 1 (10 — 15) % increased Rarity of Items found 1
+Close
+1 1 1 Gem +1 to Level of all Skills
+Item Level Global Weight 1 +1 to Level of all Skills Gem 1
+Close
+1 1 1 Attribute +(10 — 15) to Strength
+Item Level Global Weight 1 +(10 — 15) to Strength Attribute 1
+Close
+1 1 1 Attribute +(10 — 15) to Dexterity
+Item Level Global Weight 1 +(10 — 15) to Dexterity Attribute 1
+Close
+1 1 1 Attribute +(10 — 15) to Intelligence
+Item Level Global Weight 1 +(10 — 15) to Intelligence Attribute 1
+Close
+3 1 3 Life Flasks gain (0.08 — 0.17) charges per Second
+Mana Flasks gain (0.08 — 0.17) charges per Second
+Charms gain (0.08 — 0.17) charges per Second
+Item Level Global Weight 1 Life Flasks gain (0.08 — 0.17) charges per Second 1 1 Mana Flasks gain (0.08 — 0.17) charges per Second 1 1 Charms gain (0.08 — 0.17) charges per Second Charm 1
+Close
+12 1 Total
+Version history /1
+Version
+Changes
+1.0.0
+- Reworked Unique item: Hinekora's Sight .
+- Now grants +500-1000 Accuracy rating and +500-1000 Evasion Rating (both previously 300-600). Existing items can be upgraded with a Divine Orb.
+- No longer grants the Future-Past Skill, and now has Inevitable Attack Critical Hits. Existing Items will not have these changes.
+The Market
+The Market
+Acronym
+Accuracy , Evasion , Blind
+Icon
+Art/2DItems/Amulets/Uniques/HinekorasSight
+Release Version
+Rise of the Abyssal
+BaseType
+Stellar Amulet
++(5 — 7) to all Attributes
+Family AllAttributes Domains Item (1) GenerationType Unique (3) Req. level 31 (Effective: 24) Stats additional all attributes 5 — 7 Global
+Craft Tags Attribute Catalysts Adaptive Catalyst Refined Adaptive Catalyst
+Family GrantedSkill Domains Item (1) GenerationType Unique (3) Req. level 55 (Effective: 44)
++(500 — 1000) to Accuracy Rating
+Family IncreasedAccuracy Domains Item (1) GenerationType Unique (3) Stats accuracy rating 500 — 1000 Global
+Craft Tags Attack Catalysts Reaver Catalyst Refined Reaver Catalyst
++(500 — 1000) to Evasion Rating
+Family IncreasedEvasionRating Domains Item (1) GenerationType Unique (3) Stats base evasion rating 500 — 1000 Global
+Craft Tags defences Evasion Catalysts Carapace Catalyst Refined Carapace Catalyst
+Cannot be Blinded
+Family ImmunityToBlind Domains Item (1) GenerationType Unique (3) Stats cannot be blinded 1 — 1 Global — Unscalable Value
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.

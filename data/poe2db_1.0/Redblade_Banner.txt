@@ -1,0 +1,136 @@
+Redblade_Banner - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Unique "> Redblade Banner
+Redblade Banner
+Heraldric Tower Shield
+Tower Shields
+Quality : +20%
+Block chance: 26%
+Armour : (213-239)
+Base Movement Speed: -0.03
+Requires: Level 33 , 48 Str
+(20 — 30) % increased Block chance
+(60 — 80) % increased Armour
++(20 — 30) to Strength
++(100 — 150) to Stun Threshold
+Enemies in your Presence count as having double Power
+Gain Redblade Ferocity for 8 seconds when your Warcry counts at least 20 Power
+Forged in flames of the Molten One's making,
+and imbued with the screams
+of those the caldera claimed.
+Unique Runeforging /1
+Runemastered Heraldric Tower Shield Block chance: 26%
+Armour : 200
+Base Movement Speed: -0.03
+Runic Ward : 42
+Requires: 71 Str
+Runeforging: Verisium 2400 , Uhtred's Crest of the Chalice 1
+Vaal Orb Corrupted Enchantment /7
+1 1 1 Armour (15 — 25) % increased Armour
+Item Level Local Weight 1 (15 — 25) % increased Armour Armour 1
+Close
+1 1 1 (10 — 20) % reduced Attribute Requirements
+Item Level Local Weight 1 (10 — 20) % reduced Attribute Requirements 1
+Close
+1 1 1 Damage (40 — 50) % increased Thorns damage
+Item Level Global Weight 1 (40 — 50) % increased Thorns damage Damage 1
+Close
+1 1 1 (10 — 15) % increased Block chance
+Item Level Local Weight 1 (10 — 15) % increased Block chance 1
+Close
+1 1 1 +3 % to maximum Block chance
+Item Level Global Weight 1 +3 % to maximum Block chance 1
+Close
+1 1 1 Life (20 — 25) Life gained when you Block
+Item Level Global Weight 1 (20 — 25) Life gained when you Block Life 1
+Close
+1 1 1 Mana (10 — 15) Mana gained when you Block
+Item Level Global Weight 1 (10 — 15) Mana gained when you Block Mana 1
+Close
+7 1 Total
+Version history /2
+Version
+Changes
+1.0.0
+- (NEW) Reworked Unique Item: Redblade Banner
+- Now grants Redblade Ferocity when your Warcry counts at least 20 power. Redblade Ferocity is a buff that causes your Shield attacks to always Critically Hit, lasts 8 seconds, and cannot be refreshed while active.
+0.3.0
+- The Redblade Banner Unique Shield now has 10-15% increased Block Chance (from 20-30%) Existing items can be updated using a Divine Orb.
+The Market
+The Market
+Acronym
+Stun , Warcry , Armour , Block , Gain , Presence
+Icon
+Art/2DItems/Offhand/Shields/Uniques/RedbladeBanner
+Release Version
+Dawn of the Hunt
+BaseType
+Heraldric Tower Shield
+Family DisplayOnlyCharacterSkill Domains Item (1) GenerationType Unique (3)
+(20 — 30) % increased Block chance
+Family IncreasedShieldBlockPercentage Domains Item (1) GenerationType Unique (3) Stats local block chance +% 20 — 30 Local
+Craft Tags block
+(60 — 80) % increased Armour
+Family DefencesPercent Domains Item (1) GenerationType Unique (3) Stats local physical damage reduction rating +% 60 — 80 Local
+Craft Tags defences Armour
++(20 — 30) to Strength
+Family Strength Domains Item (1) GenerationType Unique (3) Stats additional strength 20 — 30 Global
+Craft Tags Attribute
++(100 — 150) to Stun Threshold
+Family StunThreshold Domains Item (1) GenerationType Unique (3) Stats stun threshold + 100 — 150 Global
+Enemies in your Presence count as having double Power
+Family MonsterPower Domains Item (1) GenerationType Unique (3) Stats unique redblade banner enemies in presence monster power +% final 100 — 100 Global — Unscalable Value
+Craft Tags Aura
+Gain Redblade Ferocity for 8 seconds when your Warcry counts at least 20 Power
+Family ShieldRedbladeFerocity Domains Item (1) GenerationType Unique (3) Stats unique shield redblade banner ferocity duration ms 8000 — 8000 Global
+unique shield redblade banner warcry power threshold 20 — 20 Global
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

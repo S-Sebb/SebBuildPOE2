@@ -1,0 +1,2284 @@
+Herald of Blood - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Herald of Blood SkillGemHeraldOfBlood
+Supported By /197
+Microtransactions /1
+herald_of_blood buff
+Community Wiki /678
+SkillGemHeraldOfBlood
+">
+Herald of Blood
+Buff
+Attack
+,
+Persistent
+,
+AoE
+,
+Physical
+,
+Herald
+,
+Payoff
+Tier:
+4
+Level:
+(4
+—
+20)
+Reservation:
+30 Spirit
+Requires:
+Level (10
+—
+90)
+,
+(13
+—
+86) Str
+,
+(13
+—
+86) Dex
+Requires:
+Any
+Martial Weapon
+While active,
+Bleeding
+deals increased damage and killing an enemy with
+Blood Loss
+will cause a bloody explosion that deals
+Physical
+Attack
+damage to surrounding enemies. This damage is not based on your
+Weapon
+, but is partially based on their accumulated
+Blood Loss
+.
+Buff
+Buff
+grants
+(10
+—
+26)
+% increased
+Magnitude
+of
+Bleeding
+you inflict
+Enemies with
+Blood Loss
+you kill explode
+base deal no damage [1]
+Explosion
+(14
+—
+107)
+to
+(21
+—
+160)
+base
+Physical
+Damage
+Can't be
+Evaded
+Explosion radius is
+1.5
+metres
+Deals
+15
+% of exploded enemy's
+Blood Loss
+as unscalable
+Physical
+Attack
+Damage
+attack is not melee override [1]
+base skill show average damage instead of dps [1]
+display statset hide usage stats [1]
+is area damage [1]
+replace main hand unarmed attack stats with nothing type [1]
+skill can add multiple charges per action [1]
+skill override pvp scaling time ms [300]
+Additional Effects From Quality:
+Deals
++(0
+—
+4)
+% of exploded enemy's
+Blood Loss
+as unscalable
+Physical
+Attack
+Damage
+Buff
+grants
+(0
+—
+20)
+% increased
+Physical
+damage
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Recommended Support Gems /5
+Tier
+Gems
+1
+Magnified Area I
+,
+Pin
+,
+Vitality I
+2
+Maim
+,
+Stun I
+,
+Bounty
+3
+Magnified Area II
+,
+Life Leech II
+,
+Strong Hearted
+4
+Stun II
+,
+Culling Strike I
+5
+Life Leech III
+,
+Physical Mastery
+From /2
+Lament Amulet
+·
+Uncut Spirit Gem (Level 4)
+Level Effect /37
+Level
+Requires Level
+Str
+Dex
+Buff
+grants
+7
+% increased
+Magnitude
+of
+Bleeding
+you inflict
+4
+to
+6
+base
+Physical
+Damage
+4
+10
+13
+13
+10
+14, 21
+5
+14
+17
+17
+11
+18, 27
+6
+18
+20
+20
+12
+22, 33
+7
+22
+24
+24
+13
+27, 40
+8
+26
+28
+28
+14
+31, 47
+9
+31
+32
+32
+15
+36, 54
+10
+36
+37
+37
+16
+41, 62
+11
+41
+41
+41
+17
+47, 70
+12
+46
+46
+46
+18
+53, 79
+13
+52
+51
+51
+19
+58, 88
+14
+58
+57
+57
+20
+65, 97
+15
+64
+62
+62
+21
+71, 107
+16
+66
+64
+64
+22
+78, 116
+17
+72
+70
+70
+23
+85, 127
+18
+78
+75
+75
+24
+92, 138
+19
+84
+80
+80
+25
+99, 149
+20
+90
+86
+86
+26
+107, 160
+21
+27
+114, 172
+22
+28
+123, 184
+23
+29
+131, 196
+24
+30
+139, 209
+25
+31
+148, 222
+26
+32
+157, 236
+27
+33
+167, 250
+28
+34
+176, 264
+29
+35
+186, 279
+30
+36
+196, 294
+31
+37
+206, 309
+32
+38
+217, 325
+33
+39
+227, 341
+34
+40
+238, 357
+35
+41
+250, 374
+36
+42
+261, 391
+37
+43
+273, 409
+38
+44
+285, 427
+39
+45
+297, 445
+40
+46
+309, 464
+Acronym
+Hit
+,
+Weapon
+,
+Bleeding
+Id
+HeraldOfBlood
+BaseType
+Herald of Blood
+Class
+Skill Gems
+TargetTypes
+Any
+Type
+OngoingSkill, HasReservation, Buff, Persistent, Herald, UseGlobalStats, Area, Attack, Hit, Physical, SkillConsumesBleeding, NoAttackOrCastTime, AttackInPlace, NonWeaponAttack
+BuffIcon
+ItemType
+Metadata/Items/Gem/SkillGemHeraldOfBlood
+ActiveSkillsCode
+herald_of_blood
+Version history /3
+Version
+Changes
+1.0.0
+-
+Herald of Blood
+: Now has Buff grants 20% increased Physical damage (previously 15%).
+-
+Herald of Blood
+: No longer destroys the corpses of enemies it causes to explode. Now grants 10-29% increased Magnitude of Bleeding you Inflict at gem levels 4-20, and no longer grants 43-59% Chance to Aggravate Bleeding.
+- Fixed a bug where Herald of Blood not working with source of increased damage whilst affected by a Herald.
+0.5.0
+* Fixed an issue where Herald of Blood incorrectly state that its damage was based on maximum Life, it now correctly states that its damage is based on Blood Loss.
+0.2.0e
+*
+Herald of Blood
+no longer destroys the corpses of Rare and Unique monsters when they explode, allowing you to use Ritual Sacrifice on the Rare monsters.
+* Fixed a bug where
+Blood Boil
+s from the Ritualist ascendancy didn't propagate if the monster exploded on death, such as when using Herald of Blood.
+Supported By /197
+Fire Attunement
+Tier: 1
+Supports any Skill that
+Hits
+, causing it to
+Gain
+Fire
+damage but deal less
+Cold
+and
+Lightning
+damage.
+Knockback
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to
+Knock Back
+targets.
+Life Leech I
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+that
+Hit
+, causing their
+Physical
+damage to
+Leech
+Life.
+Life Leech II
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing their
+Physical
+damage to
+Leech
+Life.
+Life Leech III
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+that
+Hit
+, causing their
+Physical
+damage to
+Leech
+Life and preventing
+Leech
+gained this way from being removed at full Life.
+Fire Penetration II
+Supports any Skill that
+Hits
+, making those
+Hits
+ignore the target's
+Fire
+resistance.
+Bleed I
+Supports any Skill that
+Hits
+, giving it a chance to inflict
+Bleeding
+.
+Bleed II
+Supports any Skill that
+Hits
+, giving it a chance to inflict
+Bleeding
+.
+Bleed III
+Supports any Skill that
+Hits
+, causing it to inflict
+Bleeding
+.
+Bleed IV
+Supports any Skill that
+Hits
+, causing it to deal more
+Melee
+Physical
+damage to
+Bleeding
+targets, but be unable to inflict
+Bleeding
+itself. Supported Skills also inflict
+Incision
+on
+Hit
+.
+Immolate
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+, granting them extra
+Fire
+Damage against
+Ignited
+enemies but making them unable to
+Ignite
+enemies themselves.
+Brutality I
+Tier: 1
+Supports any Skill that deals damage, boosting its
+Physical
+damage at the expense of all other
+Damage Types
+.
+Brutality II
+Tier: 2 (Item Level 16)
+Supports any Skill that deals damage, boosting its
+Physical
+damage at the expense of all other
+Damage Types
+.
+Pure Brutality
+Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, boosting its
+Physical
+damage at the expense of all other
+Damage Types
+.
+Execute I
+Tier: 1
+Supports any Skill that
+Hits
+, causing it to deal more damage against targets on
+Low Life
+.
+Execute II
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to deal more damage against targets on
+Low Life
+.
+Execute III
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, causing it to deal more damage against targets on
+Low Life
+, as well as dealing more damage while you are on
+Low Life
+.
+Ignite I
+Tier: 1
+Supports any Skill that
+Hits
+, making it more likely to
+Ignite
+and causing inflicted
+Ignites
+to deal their damage more quickly.
+Ignite II
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, making it more likely to
+Ignite
+and causing inflicted
+Ignites
+to deal their damage more quickly.
+Ignite III
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, making it more likely to
+Ignite
+and causing inflicted
+Ignites
+to deal their damage more quickly.
+Searing Flame I
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing inflicted
+Ignites
+to deal more damage but its
+Hits
+to deal less damage.
+Searing Flame II
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing inflicted
+Ignites
+to deal more damage but its
+Hits
+to deal less damage.
+Searing Flame III
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing inflicted
+Ignites
+to deal more damage but its
+Hits
+to deal less damage.
+Eternal Flame I
+Tier: 1
+Supports any Skill that
+Hits
+, causing its
+Ignites
+to last longer.
+Eternal Flame II
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing its
+Ignites
+to last longer.
+Inferno
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to refresh
+Ignites
+on
+Critical Hit
+.
+Exploit Weakness
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing it to deal more damage against targets with
+Broken Armour
+but preventing it from
+Breaking Armour
+itself. Cannot Support Skills that
+Consume
+Broken Armour
+.
+Combustion
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+Skills. Killing an enemy
+Ignited
+by Supported Skills imbues your
+Attacks
+with
+Fire
+damage for a short time.
+Stun I
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing it to build up
+Stun
+more quickly.
+Stun II
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to build up
+Stun
+more quickly.
+Relentless Stun
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, causing it to build up
+Stun
+significantly more quickly, at the cost of damage.
+Break Endurance
+Tier: 2 (Item Level 16)
+Supports Skills that
+Hit
+, causing the Skill to have a chance based on the target's
+Power
+to grant an
+Endurance Charge
+when
+Fully Breaking
+target
+Armour
+.
+Armour Demolisher I
+Tier: 1
+Supports any Skill that
+Hits
+, causing
+Armour Break
+it inflicts to be stronger.
+Armour Demolisher II
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing
+Armour Break
+it inflicts to be stronger.
+Armour Explosion
+Tier: 1
+Supports
+Attacks
+and
+Warcries
+that
+Hit
+, causing them to
+Trigger
+a
+Fiery
+Explosion when they
+Fully Break
+an enemy's
+Armour
+.
+Armour Implosion
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+and
+Warcries
+that
+Hit
+, causing them to
+Trigger
+an Implosion when they
+Hit
+an enemy with
+Fully Broken Armour
+but preventing it from
+Breaking Armour
+itself. Cannot Support Skills that
+Consume
+Broken Armour
+.
+Fire Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to inflict
+Exposure
+when it inflicts
+Ignite
+Deep Cuts I
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to deal less damage but inflict more potent
+Bleeding
+.
+Deep Cuts II
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, causing it to deal less damage but inflict more potent
+Bleeding
+.
+Vitality I
+Tier: 1
+Supports
+Persistent
+Buff
+Skills, causing you to gain Life Regeneration while the Skill is active.
+Vitality II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain Life Regeneration while the Skill is active.
+Herbalism I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Life recovery from
+Flasks
+while the Skill is active.
+Herbalism II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Life recovery from
+Flasks
+while the Skill is active.
+Cannibalism I
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing you to recover Life on kill while the Skill is active.
+Cannibalism II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to recover Life on kill while the Skill is active.
+Compound Fracture
+Tier: 3 (Item Level 33)
+Supports Skills that
+Hit
+. Supported Skills
+Aggravate
+Bleeding
+on
+Hitting
+Heavily Stunned
+targets.
+Armour Break II
+Supports Skills that
+Hit
+, causing those
+Hits
+to
+Break Armour
+based on a portion of
+Physical damage
+dealt. On
+Fully Breaking Armour
+with Supported Skills, you have a chance to gain an
+Endurance Charge
+.
+Armour Break III
+Supports Skills that
+Hit
+, causing those
+Hits
+to
+Break Armour
+based on a portion of
+Physical damage
+dealt. On
+Fully Breaking Armour
+with Supported Skills, you have a chance to gain an
+Endurance Charge
+.
+Elemental Armament I
+Tier: 1
+Supports
+Attacks
+that
+Hit
+, causing them to deal more
+Elemental
+damage.
+Elemental Armament II
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more
+Elemental
+damage.
+Elemental Confluence
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more
+Elemental
+damage and to deal more damage for each
+Elemental Ailment
+on targets they
+Hit
+. Supported Skills cannot themselves inflict
+Elemental Ailments
+.
+Heft
+Tier: 5 (Item Level 55)
+Supports Skills which deal damage, increasing the maximum
+Physical
+damage of their
+Hits
+.
+Rusted Spikes
+Supports Skills which deal damage with
+Hits
+. When Supported Skills
+Pin
+a target, they also
+Aggravate
+Bleeding
+on that target.
+Thornskin I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Thorns
+damage while the Supported Skill is active.
+Thornskin II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Thorns
+damage while the Supported Skill is active.
+Direstrike I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Attack
+damage while on
+Low Life
+while the Supported Skill is active.
+Direstrike II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Attack
+damage while on
+Low Life
+while the Supported Skill is active.
+Cool Headed
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing
+Ignite
+applied to you to last for a shorter duration while the Supported Skill is active.
+Incision
+Supports
+Attacks
+that
+Hit
+. Supported Skills inflict
+Incision
+on
+Hit
+, which causes targets to be increasingly more likely to be inflicted with
+Bleeding
+. All
+Incision
+is removed from a target on inflicting it with
+Bleeding
+.
+Enduring Impact I
+Tier: 1
+Supports any Skill that
+Hits
+, giving it a chance to grant an
+Endurance Charge
+when causing a
+Heavy Stun
+.
+Enduring Impact II
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, giving it a chance to grant an
+Endurance Charge
+when causing a
+Heavy Stun
+.
+Xoph's Pyre
+Supports Skills that
+Hit
+, granting extra
+Chaos
+damage and causing
+Chaos
+damage to
+Contribute
+to
+Ignite
+.
+Uul-Netol's Embrace
+Supports Skills that
+Hit
+, granting extra
+Chaos
+damage and causing
+Chaos
+damage to
+Break Armour
+.
+Uhtred's Exodus
+Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen
+Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury
+Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Amanamu's Tithe
+Supports any Skill that
+Hits
+, granting an Abyssal Monster Modifier when it
+Culls
+a target.
+Open Wound
+Tier: 1
+Supports
+Attacks
+that
+Hit
+, causing targets to take increased
+Physical
+damage from all sources while inflicted with
+Bleeding
+from those skills.
+Open Wound II
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+that
+Hit
+, increasing the duration of
+Bleeding
+they inflict and making targets take increased
+Physical
+damage from all sources for as long as that
+Bleeding
+lasts.
+Sevira's Devotion
+Supports
+Attacks
+that
+Hit
+, triggering Blood Nova from the struck enemy.
+Breaking Pin
+Tier: 1
+Supports any Skill that
+Hits
+, causing targets
+Pinned
+by Supported Skills to also have their
+Armour Broken
+when
+Hit
+.
+Inner Rage
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+, causing them to grant
+Rage
+when
+Consuming
+Darkness
+.
+Heightened Accuracy I
+Tier: 1
+Supports
+Attacks
+that
+Hit
+, causing them to gain
+Accuracy
+.
+Heightened Accuracy II
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing them to gain
+Accuracy
+, and never miss against targets on full Life.
+Lightning Attunement
+Tier: 1
+Supports any Skill that
+Hits
+, causing it to
+Gain
+Lightning
+damage but deal less
+Cold
+and
+Fire
+damage.
+Surprise Attack
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing it to
+Blind
+on
+Hit
+against targets on full life.
+Blinding Potency
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, causing
+Blind
+it inflicts to have increased effect.
+Shock
+Tier: 1
+Supports any Skill that
+Hits
+, making it more likely to
+Shock
+.
+Poison I
+Supports any Skill that
+Hits
+, giving it a chance to
+Poison
+targets.
+Poison II
+Supports any Skill that
+Hits
+, giving it a chance to
+Poison
+targets.
+Poison III
+Supports any Skill that
+Hits
+, giving it a chance to
+Poison
+targets and causing it to inflict more powerful
+Poisons
+against
+Bleeding
+targets.
+Maim
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+that
+Hit
+, causing them to
+Maim
+targets.
+Lasting Shock
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+or inflicts
+Shock
+, causing its
+Shocks
+to be inflicted less often but last longer.
+Close Combat I
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more damage to targets based on how close they are to you.
+Close Combat II
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more damage to targets based on how close they are to you.
+Overamplification
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, making its
+Shocks
+more effective but reflecting them back to you as well.
+Neural Overload
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+. Nearby targets are marked when they are
+Primed for Electrocution
+, and hitting a marked target with a Supported Skill will
+Electrocute
+them.
+Corrosion
+Tier: 1
+Supports any Skill that
+Hits
+, causing
+Poison
+it applies to also
+Break
+target
+Armour
+. Cannot Support Skills that
+Consume
+Fully Broken
+Armour
+.
+Bursting Plague
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing enemies it
+Poisons
+to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by
+Minions
+.
+Electrocute
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing its
+Lightning
+damage to
+Electrocute
+targets.
+Eonyr's Thunder
+Supports any Skill that
+Hits
+, causing its
+Lightning
+damage to
+Electrocute
+targets but preventing it from inflicting
+Shock
+. Targets slain while
+Electrocuted
+by Supported Skills explode, dealing a percentage of their maximum Life as
+Lightning
+damage.
+Deadly Herald
+Tier: 3 (Item Level 33)
+Supports
+Herald
+Skills, causing them to deal more damage.
+Lockdown
+Supports any Skill that
+Hits
+, causing any
+Pin
+buildup it inflicts to be stronger the closer the target is to you.
+Pin
+Tier: 1
+Supports any Skill that
+Hits
+, allowing its
+Physical
+damage to
+Pin
+targets but making it unable to
+Stun
+.
+Pin II
+Supports any Skill that
+Hits
+, allowing its
+Physical
+damage to
+Pin
+targets but making it unable to
+Stun
+, as well as granting
+Critical Hit Chance
+against
+Immobilised
+targets.
+Pin III
+Supports any Skill that
+Hits
+, allowing its
+Physical
+damage to
+Pin
+targets but making it unable to
+Stun
+.
+Pin
+buildup caused by Supported Skill is lessened, but
+Pin
+duration is significantly longer.
+Bounty
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing enemies it kills to grant
+Flask
+and
+Charm
+charges.
+Bounty II
+Supports any Skill that
+Hits
+, causing enemies it kills to grant more
+Flask
+and
+Charm
+charges.
+Mana Bounty
+Supports any Skill that
+Hits
+, causing enemies it kills to grant more Mana Flask charges.
+Life Bounty
+Supports any Skill that
+Hits
+, causing enemies it kills to grant more Life Flask charges.
+Life Drain
+Tier: 1
+Supports any Skill that
+Hits
+, causing you to recover Life when it
+Culls
+a target.
+Soul Drain
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing you to recover Mana when it
+Culls
+a target.
+Escalating Poison
+Tier: 1
+Supports any Skill that
+Hits
+, allowing it to inflict an extra
+Poison
+on targets but shortening the duration of those
+Poisons
+.
+Lightning Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to inflict
+Exposure
+when it inflicts
+Shock
+.
+Deadly Poison I
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing it to deal less damage but inflict more potent
+Poison
+.
+Deadly Poison II
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to deal less damage but inflict more potent
+Poison
+.
+Swift Affliction I
+Tier: 1
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Swift Affliction II
+Tier: 3 (Item Level 33)
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Acute Affliction
+Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non-
+Ailment
+damage over time.
+Slow Potency
+Tier: 1
+Supports any Skill, causing
+Slows
+it inflicts to be more powerful.
+Precision I
+Tier: 1
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased
+Accuracy
+while the Skill is active.
+Precision II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased
+Accuracy
+while the Skill is active.
+Culling Strike I
+Tier: 4 (Item Level 45)
+Supports
+Attack
+Skills that
+Hit
+, causing them to
+Cull
+Rare and Unique
+targets on
+Hit
+.
+Culling Strike II
+Tier: 5 (Item Level 55)
+Supports
+Attack
+Skills that
+Hit
+, causing them to
+Cull
+Rare and Unique
+targets on
+Hit
+, and increasing the threshold at which they will
+Cull
+targets.
+Longshot I
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more damage from farther away.
+Longshot II
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more damage from farther away.
+Break Posture
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing them to
+Daze
+targets when they fully
+Break Armour
+.
+Malady
+Supports Skills which
+Hit
+, causing base chance to inflict
+Bleeding
+with Supported Skills to instead apply to base chance to
+Poison
+and vice versa.
+Overreach
+Supports
+Attacks
+which deal damage in an area. Supported Skills have significantly increased area of effect, but are less
+Accurate
+against nearby targets.
+Blindside
+Supports any Skill that
+Hits
+. Supported Skills are more likely to
+Critically Hit
+Blinded
+targets, and deal more damage with
+Critical Hits
+against
+Blinded
+targets, but cannot themselves inflict
+Blind
+.
+Warm Blooded
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing
+Freeze
+applied to you to last for a shorter duration while the Supported Skill is active.
+Impale
+Tier: 4 (Item Level 45)
+Supports
+Attacks
+that
+Hit
+, causing them to
+Impale
+on
+Hit
+, but be unable to extract
+Impales
+.
+Admixture
+Supports any Skill that
+Hits
+.
+Bleeding
+inflicted by those
+Hits
+is more effective against
+Poisoned
+targets, and
+Poison
+is more effective against
+Bleeding
+targets.
+Frozen Spite
+Tier: 2 (Item Level 16)
+Supports Skills that
+Hit
+, causing
+Killing Blows
+on
+Frozen
+targets to
+Trigger
+Ice Fragments
+. Cannot Support Skills used by
+Minions
+or
+Totems
+.
+Tul's Stillness
+Supports Skills that
+Hit
+, granting extra
+Chaos
+damage and causing
+Chaos
+damage to
+Contribute
+to
+Freeze Buildup
+.
+Rakiata's Flow
+Supports Skills that
+Hit
+, causing those
+Hits
+to treat target
+Elemental Resistances
+as inverted.
+Tacati's Ire
+Supports Skills which
+Hit
+.
+Poison
+inflicted with Supported Skills deals damage faster the higher your
+Rage
+.
+Arakaali's Lust
+Supports any Skill that
+Hits
+, causing it to deal more damage the more
+Poisons
+are on the target.
+Amplification
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, making its
+Shocks
+more effective.
+Sitting Duck
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing targets
+Pinned
+by Supported Skills to also take increased
+Physical
+damage while
+Pinned
+.
+Excision
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing them to remove an additional
+Impale
+on
+Hit
+.
+Cold Attunement
+Tier: 1
+Supports any Skill that
+Hits
+, causing it to
+Gain
+Cold
+damage but deal less
+Fire
+and
+Lightning
+damage.
+Magnified Area I
+Tier: 1
+Supports any Skill with an area of effect, making it larger.
+Magnified Area II
+Tier: 3 (Item Level 33)
+Supports any Skill with an area of effect, making it larger.
+Supercritical
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to deal more damage with
+Critical Hits
+but have less
+Critical Hit
+chance.
+Mana Leech
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+that
+Hit
+, causing their
+Physical
+damage to
+Leech
+Mana.
+Oisín's Oath
+Supports any Skill that
+Hits
+, causing it to
+Leech Mana
+based on [Elementaldamage|Elemental] damage instead of
+Physical
+damage.
+Chaos Attunement
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to
+Gain
+Chaos
+damage but cost more Mana.
+Concentrated Area
+Tier: 1
+Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher.
+Freeze
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, making it more effective at
+Freezing
+targets.
+Elemental Focus
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to deal more [Elementaldamage|Elemental damage] but be unable to inflict
+Elemental Ailments
+.
+Wildfire
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+,
+Spreading
+Ignites
+it inflicts to nearby targets after a delay.
+Withering Touch
+Tier: 1
+Supports any Skill that
+Hits
+, giving it a chance to
+Wither
+targets on
+Hit
+.
+Frost Nexus
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing it to create patches of
+Chilled Ground
+around
+Frozen
+targets.
+Shock Siphon
+Supports any Skill that
+Hits
+, causing you to recover
+Energy Shield
+when it kills a
+Shocked
+target.
+Shock Conduction I
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, giving it a chance to also
+Shock
+nearby targets when you
+Shock
+a target.
+Shock Conduction II
+Supports any Skill that
+Hits
+, giving it a chance to also
+Shock
+nearby targets when you
+Shock
+a target. Always
+Shocks
+targets which are
+Drenched
+.
+Deep Freeze
+Tier: 1
+Supports any Skill that
+Hits
+, causing
+Freeze
+it inflicts to last longer.
+Pinpoint Critical
+Supports any Skill that
+Hits
+, causing it to
+Critically Hit
+more often but deal less damage with
+Critical Hits
+.
+Frostfire
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to
+Consume
+Freeze
+completely on
+Igniting
+a
+Frozen
+target to boost the effect of the
+Ignite
+. Cannot Support Skills that
+Consume
+Freeze
+or
+Ignite
+.
+Stormfire
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+. Targets
+Shocked
+by Supported Skills take additional
+Lightning
+damage when taking
+Fire
+damage from
+Ignite
+.
+Biting Frost I
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to deal more damage to
+Frozen
+targets but consume their
+Freeze
+. Cannot Support Skills that already
+Consume
+Freeze
+.
+Biting Frost II
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, causing it to deal more damage to
+Frozen
+targets but consume their
+Freeze
+, leaving them
+Chilled
+. Cannot Support Skills that already
+Consume
+Freeze
+.
+Fiery Death
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing targets it
+Ignites
+to have a chance to explode on death.
+Find Weakness
+Tier: 1
+Supports any Skill that
+Hits
+, causing them to apply
+Critical Weakness
+to targets on full life.
+Cold Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to inflict
+Exposure
+when it inflicts
+Freeze
+.
+Physical Mastery
+Tier: 5 (Item Level 55)
+Supports
+Physical
+Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Clarity I
+Tier: 1
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Clarity II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Potent Exposure
+Tier: 2 (Item Level 16)
+Supports Skills which can inflict
+Exposure
+on targets, increasing the effect of that
+Exposure
+.
+Rising Tempest
+Tier: 2 (Item Level 16)
+Supports Skills which deal damage, raising
+Elemental damage
+dealt for each
+Elemental Type
+of Skills used in the past 8 seconds. Cannot Support Skills used by
+Minions
+.
+Bone Shrapnel
+Tier: 2 (Item Level 16)
+Embitter
+Tier: 2 (Item Level 16)
+Supports Skills which can damage targets with
+Hits
+, causing all sources of damage
+Gained
+to instead be treated as damage
+Gained
+as extra
+Cold
+for Supported Skills.
+Mysticism I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to deal more
+Spell
+damage while on full
+Energy Shield
+while the Supported Skill is active.
+Mysticism II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to deal more
+Spell
+damage while on full
+Energy Shield
+while the Supported Skill is active.
+Upwelling I
+Supports
+Persistent
+Buff
+Skills, causing your
+Minions
+to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Upwelling II
+Supports
+Persistent
+Buff
+Skills, causing your
+Minions
+to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Strong Hearted
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing
+Shock
+applied to you to last for a shorter duration while the Supported Skill is active.
+Static Shocks
+Tier: 3 (Item Level 33)
+Supports Skills which
+Hit
+.
+Shocking
+or
+Electrocuting
+a target with
+Hits
+from Supported Skills
+Triggers
+Static Shocks, causing that target to become a source of
+Lightning
+damage sending pulses towards nearby targets.
+Grounding Rod
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+which
+Hit
+, applying the Grounding Rod
+Debuff
+to enemies you
+Electrocute
+with Supported Skills.
+Hitting
+an enemy afflicted by Grounding Rod with a
+Chaining
+Lightning
+beam
+Triggers
+Lightning Burst. Grounding Rod is removed when the enemy is no longer
+Electrocuted
+.
+Living Lightning I
+Tier: 2 (Item Level 16)
+Supports Skills which
+Hit
+. When those skills deal
+Lightning
+damage with
+Hits
+they will
+Trigger
+Living Lightning to summon bolts of living electricity that use the
+Matching
+Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by
+Minions
+.
+Living Lightning II
+Tier: 4 (Item Level 45)
+Supports Skills which
+Hit
+. When those skills deal
+Lightning
+damage with
+Hits
+they will
+Trigger
+Living Lightning to summon bolts of living electricity that use the
+Matching
+Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by
+Minions
+.
+Electromagnetism
+Tier: 3 (Item Level 33)
+Supports Skills that
+Hit
+. When Supported Skills
+Hit
+a target that is near
+Shocked
+or
+Electrocuted
+targets, trigger Shocking Rift, sucking in nearby targets,
+Hindering
+them, and dealing
+Lightning
+damage at an interval.
+Esh's Radiance
+Supports Skills that
+Hit
+, granting extra
+Chaos
+damage and causing
+Chaos
+damage to
+Contribute
+to
+Shock
+.
+Atziri's Communion
+Supports
+Persistent
+Skills, making them
+Reserve
+Life instead of
+Spirit
+. Cannot Support Skills which create
+Minions
+.
+Varashta's Blessing
+Supports any Skill that can deal damage, causing it to deal more damage for each different
+Command
+Skill you have used in the past few seconds. Cannot Support Skills used by
+Minions
+.
+Coursing Current
+Tier: 1
+Supports Skills which
+Hit
+.
+Shocking
+or
+Electrocuting
+a target with Supported Skills
+Triggers
+Coursing Current, which sends
+Chaining
+Lightning
+Projectiles
+to nearby
+Drenched
+targets.
+Brittle Armour
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+.
+Freezing
+a target with Supported Skills causes
+Physical
+damage against them to
+Break Armour
+.
+Fully Breaking Armour
+with Supported Skills also increases
+Cold
+damage taken from
+Hits
+.
+Practical Magic
+Tier: 3 (Item Level 33)
+Supports Skills which
+Hit
+.
+Heavy Stunning
+a target with Supported Skills causes you to deal more
+Spell
+damage for a duration.
+Practical Magic II
+Supports Skills which
+Hit
+.
+Heavy Stunning
+a target with Supported Skills causes you to deal more
+Spell
+damage for a duration.
+Elemental Penetration
+Supports any Skill that
+Hits
+, making those
+Hits
+Penetrate
+target
+Elemental
+resistances.
+Atmospheric Mana
+Tier: 5 (Item Level 55)
+Supports
+Persistent
+Buff
+Skills, causing reaching
+Low Mana
+to cause insufficient Mana to not prevent your
+Spell
+casts or
+Triggers
+for a short duration.
+Pinned
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing any
+Pin
+it inflicts to last longer.
+Puppet Master I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, granting you a chance to gain a
+Puppet Master
+stack when one of your
+Minions
+is
+Revived
+while the Supported Skill is active.
+Puppet Master II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, granting you a chance to gain a
+Puppet Master
+stack when one of your
+Minions
+is
+Revived
+while the Supported Skill is active.
+Prolonged Electrocution
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing
+Electrocution
+it inflicts to last longer and apply
+Jolt
+stacks on targets, increasing the
+Lightning Damage
+they take.
+Sevira's Malice
+Supports any Skill that
+Hits
+, causing it to
+Consume
+Freeze
+on the target to inflict
+Corrupted Blood
+. Cannot Support Skills that already
+Consume
+Freeze
+.
+Darktongue's Reproach
+Her Declaration
+Supports
+Persistent
+Buff
+Skills, causing targets that enter your
+Presence
+to become
+Intimidated
+while the Skill is active.
+Seraph's Heart
+Supports
+Persistent
+Buff
+Skills, providing a chance for targets to calculate their
+Hits
+as though your
+Resistances
+were 90% while the Skill is active.
+Arbiter's Reach
+Supports
+Persistent
+Buff
+Skills, causing you periodically grant
+Guard
+to allies in your
+Presence
+while the Skill is active.
+Vorana's Siege
+Supports Skills which
+Hit
+targets and have an area of effect, increasing the affected area and causing it to
+Hit
+Isolated
+targets harder.
+Mórrigan's Insight
+Supports any Skill that
+Hits
+, causing it to deal more damage and trigger Nature's Exchange when consuming
+Freeze
+on targets. Cannot Support Skills that already
+Consume
+Freeze
+.
+Concussive Runes
+Supports
+Attacks
+that
+Hit
+, causing a Runic Shockwave to erupt under targets they
+Heavy Stun
+. The Shockwave costs
+Runic Ward
+, and will not
+Trigger
+if you do not have enough
+Runic Ward
+.
+Runic Extraction
+Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a
+Verisium Infusion
+Remnant
+.
+Scouring Flame
+Supports any Skill that
+Hits
+, causing inflicted
+Ignites
+to deal more damage but the Skill to gain a
+Runic Ward
+cost.
+Healing Runes
+Supports
+Persistent
+Buff
+Skills, causing you to lose
+Runic Ward
+and heal nearby allies based on the
+Ward
+lost. Healing done is split between allies who are not on full Life.
+Microtransactions /1
+Invisible Buff Effect
+Item Skin
+,
+Miscellaneous
+Cost:
+40
+Removes the visual effects on the player from arctic armour, tempest shield, blood rage, molten shell, plague bearer, phase run, petrified blood, withering step, any aura, any blasphemied curse, or any herald gem.
+Herald of Blood
+Slain Enemies with
+Blood Loss
+explode dealing
+Physical
+Attack
+Damage
+physical_damage_+%
+base_bleeding_effect_+%
+IsRemovable
+1
+IsSkillBuff
+1
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+3
+Code
+physical damage +%
+IsPublic
+1
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+IsParty
+0
+IsVirtual
+0
+IsScalable
+1
+StatSemantics
+1
+Code
+base bleeding effect +%
+IsPublic
+0
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+IsParty
+0
+IsVirtual
+0
+IsScalable
+1
+StatSemantics
+3
+Community Wiki
+Edit
+Herald of Blood can cause bleeding
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

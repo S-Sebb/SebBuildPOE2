@@ -1,0 +1,128 @@
+Zarokh's Refrain - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Zarokh's Refrain SupportGemZarokhsRefrain
+Supported Gem /30
+SupportGemZarokhsRefrain ">
+Zarokh's Refrain
+Support
+Lineage , Spell , AoE
+Category : Spell Echo
+Cost Multiplier: 130%
+Cooldown Time: 5.00 s
+Requires: Level 65
+Support Requirements : +5 Int
+Supports Cascadable Spells you cast yourself. Supported Spells Echo thrice, but gain a Cooldown. Cannot Support Skills which already have a Cooldown.
+Supported Spells Echo 3 times
+Echoes from Supported Spells have 40 % increased Area of Effect
+Reliving the same day for all time, Zarokh raged against
+the moments that made up his prison. There would be
+no redemption, for he had broken his only barya.
+Place into a Skill's Support Gem socket in the Skills Panel to apply its effects to that Skill. You cannot have multiple Support Gems of the same Category socketed within one Skill.
+Show hidden stats
+Family
+Spell Echo · Trickster's Shard · Tul's Avalanche
+Level Effect /1
+Dropped by
+Zahmir, the Blade Sovereign , Zarokh, the Temporal
+Acronym
+Cooldown , Area of Effect
+Id
+ZarokhsRefrainSupport
+DropLevel
+52
+BaseType
+Zarokh's Refrain
+Class
+Support Gems
+ItemType
+Metadata/Items/Gem/SupportGemZarokhsRefrain
+Version history /1
+Version
+Changes
+0.4.0
+- Zarokh's Refrain now grants Supported Spells Echo 3 Times (previously 2) and now grants Echoes From Supported Spells have 40% Increased Area of Effect.
+Supported Gem /30
+Ice Nova Conjure a wave of ice in all directions, Knocking Back enemies based on how close they are to you. Casting Ice Nova targeting near a Frostbolt Projectile will cause it to originate from the Frostbolt instead of you. Consumes a Cold Infusion if possible to leave a patch of Chilled Ground .
+Detonate Dead Cause a Corpse to violently explode, damaging surrounding enemies.
+Volatile Dead Consume a Corpse to create a volatile core that seeks out enemies and Ignites enemies near it. The core explodes at the end of its duration.
+Enervating Nova Unleash a Nova of Lightning damage to Electrocute enemies. Enemies close to you take no damage while enemies at the edge of the ring take significantly more damage. Enemies Hit can be Electrocuted by all Lightning damage for a short duration.
+Temporal Chains Curse all enemies in an area, Slowing them and making other effects on them expire more slowly.
+Enfeeble Curse all targets in an area after a short delay, making them deal less damage.
+Despair Curse all targets in an area after a short delay, lowering their Chaos Resistance .
+Firestorm Rain a storm of flaming bolts over the targeted area. Can Consume all three types of Elemental Infusion , creating a much larger storm when Fire-Infused , causing lightning bolts when Lightning-Infused , and raining ice bolts when Cold-Infused .
+Elemental Weakness Curse all targets in an area after a short delay, lowering their Elemental Resistances .
+Vulnerability Curse all targets in an area after a short delay, making Hits against them ignore a portion of their Armour .
+Flame Wall Create a wall of Fire in front of you, which Ignites everything within its area. Any Projectiles fired through the wall by you and Allies deal added Fire damage. Consumes a Lightning Infusion if possible to also add Lightning damage to the Projectiles .
+Hexblast Detonate a Curse on every enemy in an area, causing explosions of Chaos damage but removing the Curse . The explosions are larger and more damaging from Curses for which at least half of the duration has expired.
+Comet Call down a mass of ice from the sky, dealing high damage at the targeted location. Targeting close to you will cause you to jump back as you cast. Consumes a Fire Infusion if possible to cause a devastating blast of ice and fire.
+Lightning Bolt Call down a Shocking bolt of Lightning to strike enemies in a small area.
+Bone Cage Raise a ring of bone spikes around you. The spikes are destroyed when enemies touch them, damaging and Pinning those enemies. Raising a new ring of spikes destroys the previous one.
+Snap Consume the elemental energy from a Frozen , Shocked or Ignited enemy, creating an elemental blast that leaves behind an Infusion Remnant . The blast will spread to other enemies affected by the same Ailment , but those blasts cannot spread further. Can also be cast on a Frostbolt to create a larger cold blast.
+Profane Ritual Mark a Corpse with a profane rune, dealing Chaos damage over time to nearby enemies. When the ritual is complete the Corpse is consumed and you gain a Power Charge .
+Bone Blast Conjure a circle of ritual inscriptions that last for a short duration. When the duration ends, spikes of bone erupt from enemies in the area, damaging them and potentially causing Bleeding .
+Icestorm Conjure a hail of icy bolts over the targeted area. Chill and Freeze on enemies in front of you are Consumed to fuel the Icestorm by creating improved bolts.
+Consecrate Create an area of Consecrated Ground around you.
+Thunderstorm Conjure a thunderstorm which causes lightning strikes and torrential rain in an area. Enemies in the area are Drenched, causing them to become Shocked or Frozen more easily. Plants in the area become Overgrown .
+Thrashing Vines Spur the growth of huge vines, which emerge randomly within the target area. The vines crash to the ground then retreat, targeting nearby enemies if possible.
+Frostflame Nova Spend Runic Ward to unleash a wave of volatile ice that feeds on flames. While the wave doesn't deal damage, the ice latches onto Ignited enemies, refreshing the duration of their active Ignite and rapidly Freezing them but preventing them from being Ignited further until the Ignite expires.
+Hollow Shell Sacrifice your Runic Ward to send out an energy pulse that grants nearby Allies Guard .
+Repulsion Spend Runic Ward to Curse enemies with a Verisium Rune, inflicting them with Fragility. Hitting these enemies removes the Curse to Trigger an explosion, Knocking Back nearby enemies and causing more Stun buildup based on the Fragility on the target Hit .
+Repulsion
+Repulsion Wave
+Skyfall Build Glory by spending Runic Ward . When you have maximum Glory , you may call down a mass of Verisium from the sky, dealing high damage at the targeted location and summoning a Temporary Minion . Targeting close to you will cause you to jump back as you cast. Consumes a Verisium Infusion , if possible, to increase the number of Minions summoned.
+Detonate Living Spend Runic Ward to cause a destabilising Hit against an enemy under the Culling Strike Threshold , making them violently explode. Highlights enemies under the Culling Strike Threshold .
+Bitter Dead Spend Runic Ward and target an area, transforming Corpses into bitter cores that seek out enemies and Chill enemies near them. The cores explode at the end of their duration, creating runes which deal additional Cold damage over time.
+Grim Pillars Spend Runic Ward to cause damaging Ice-Crystal spears to erupt from the ground around you. These spears can be destroyed for an explosion of Cold damage.
+Dominate Curse all targets in an area after a short delay, summoning any slain monsters under your control for a short duration.
+Dominate
+Dominated Minion
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

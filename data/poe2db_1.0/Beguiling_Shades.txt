@@ -1,0 +1,47 @@
+Beguiling_Shades - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+Beguiling Shades SupportGemBeguilingShades
+Supported Gem /4
+SupportGemBeguilingShades ">
+Beguiling Shades
+Support
+Tier: 3 (Item Level 33)
+Category : Beguiling Shades
+Cost Multiplier: 110%
+Support Requirements : +5 Int
+Supports Skills which can put you into Stealth , causing them to sacrifice your nearest Shade when you are about to be detected to avoid detection for a short time. This can occur multiple times.
+Sacrificing a Shade avoids detection for 1 second
+Place into a Skill's Support Gem socket in the Skills Panel to apply its effects to that Skill. You cannot have multiple Support Gems of the same Category socketed within one Skill.
+Show hidden stats
+Skill Gems /1
+Tier
+Gems
+1
+Shroud
+From /1
+Uncut Support Gem (Level 3)
+Level Effect /1
+Id
+BeguilingShadesSupport
+BaseType
+Beguiling Shades
+Class
+Support Gems
+ItemType
+Metadata/Items/Gems/SupportGemBeguilingShades
+Version history /1
+Version
+Changes
+1.0.0
+- New Support: Beguiling Shades .
+Supported Gem /4
+Shroud Cloak yourself in shadow, dash in the target direction and enter Stealth , creating a Shade at your previous location. Targets near the Shade take minor damage and are Blinded , and Unique monsters are Blinded in a much larger radius. This Skill can be used while using other Skills to interrupt them.
+Bloodstalker Single out your prey and close in for the kill, entering Stealth and creating a Shade . A random nearby enemy is chosen as your Prey, and all other nearby enemies are Deathtouched, reducing their detection range. Killing your Prey heals you and Triggers a bloodsoaked dagger that Chains between Deathtouched enemies. This Skill can be used while using other Skills to interrupt them.
+Bloodstalker
+Death's Dagger
+Duplicity Prepare yourself to bait an attack and take advantage. The next time a nearby enemy would Hit you, [EngulfInDarkness|Engulf] them and all nearby enemies in Darkness, and teleport behind them in Stealth , leaving a Shade in your position to take the Hit instead and retaliate. Avoiding damage in this way causes you to accumulate Heavy Stun buildup, and none of this Skill's other effects will occur if the Hit Heavy Stuns you.
+Duplicity
+Grasp of Darkness
+Into The Shadows Your supernaturally enhanced reflexes allow you to turn the tables on enemies. This Skill is automatically Triggered when you are Hit , causing you to enter Stealth , create a Shade , and dull the senses of enemies around you, reducing their ability to detect you as if they were Blinded .
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.

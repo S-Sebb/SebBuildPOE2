@@ -1,0 +1,417 @@
+Blink - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+Blink SkillGemBlink
+Supported By /62
+Microtransactions /2
+SkillGemBlink ">
+Blink
+Buff
+Spell , Persistent , Travel
+Tier: 8
+Level: (8 — 20)
+Reservation: 60 Spirit
+Requires: Level (26 — 90) , (48 — 157) Int
+While active, replaces your dodge roll with a short-cooldown Spell that allows you to tunnel through space, instantly reappearing a medium distance away.
+Blink
+Must be active in both Weapon Sets
+base deal no damage [1]
+Blink
+Cost: 0 Mana
+Cooldown Time: (4.10 — 3.50) s
+Cast Time: 0.70 sec
+While active, replaces your dodge roll with a short-cooldown Spell that allows you to tunnel through space, instantly reappearing a medium distance away.
+Teleports (4.3 — 4.9) metres
+active skill override turn duration ms [150]
+base deal no damage [1]
+base skill enabled while mounted [1]
+blink valid placement search radius [15]
+usable with talisman [1]
+Additional Effects From Quality:
+(0 — 10) % increased Cooldown Recovery Rate
+Teleports + (0 — 2.5) metres
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Recommended Support Gems /5
+Tier
+Gems
+1
+Clarity I , Vitality I
+2
+Herbalism I , Mysticism I
+3
+Cooldown Recovery I , Strong Hearted
+4
+Clarity II , Cooldown Recovery II , Mysticism II
+5
+Atmospheric Mana
+From /2
+Portent Amulet · Uncut Spirit Gem (Level 8)
+Level Effect /33
+Level
+Requires Level
+Int
+Teleports 4 metres
+8
+26
+48
+4.3
+9
+31
+57
+4.4
+10
+36
+65
+4.4
+11
+41
+74
+4.5
+12
+46
+82
+4.5
+13
+52
+92
+4.6
+14
+58
+103
+4.6
+15
+64
+113
+4.7
+16
+66
+116
+4.7
+17
+72
+126
+4.8
+18
+78
+137
+4.8
+19
+84
+147
+4.9
+20
+90
+157
+4.9
+21
+5
+22
+5
+23
+5
+24
+5.1
+25
+5.1
+26
+5.1
+27
+5.2
+28
+5.2
+29
+5.2
+30
+5.3
+31
+5.3
+32
+5.3
+33
+5.3
+34
+5.4
+35
+5.4
+36
+5.4
+37
+5.4
+38
+5.5
+39
+5.5
+40
+5.5
+Acronym
+Weapon
+Id
+BlinkReservation
+BaseType
+Blink
+Class
+Skill Gems
+TargetTypes
+Ground,
+Type
+OngoingSkill, HasReservation, Buff, Persistent, DodgeReplacement, ReserveInAllSets, AttackInPlace
+ItemType
+Metadata/Items/Gem/SkillGemBlink
+ActiveSkillsCode
+blink_reservation
+Version history /8
+Version
+Changes
+1.0.0
+- The Sands of Time Unique Body Armour now has the Sand Blink Skill (previously Blink), which has 3 cooldown uses. This is a descriptive and visual change only.
+0.5.0
+* Fixed a bug where Blink, Parry and Raise Shield were not counted as Skill uses. This also fixes a bug where using Parry or Raise Shield did not count as Channelling.
+0.4.0
+- Sands of Silk's Blink skill now has 3 Cooldown Uses (previously 1).
+0.3.0
+- Blink, Convalescence and Sacrifice can no longer be activated in specific weapon sets. They are now required to be active in both weapon sets, and will fail to activate if this is not possible.
+- Blink: Using Blink no longer counts as dodge rolling. Now has a minimum Gem level of 8 (previously 14).
+- Fixed a bug where Cooldown Recovery (formerly Ingenuity) was unable to support Blink.
+0.2.1
+* Fixed a bug where Blink couldn't be used to dismount a Rhoa Mount.
+0.2.0g
+* Most Skills that have no mana cost which you don't cast yourself are now also granted a hidden no skill cost stat preventing them from gaining additional costs, such as from Lich's Eldritch Empowerment Notable Passive Skill. Examples include Elemental Discharge, Impending Doom's Doom Blast and Blink. Spells you cast yourself granted from Wands and Staves will still be able to get additional costs.
+0.2.0
+- Using Blink while in Demon Form now plays an appropriate animation instead of landing to Blink.
+- Blink is now a Travel Skill.
+- Fixed a bug where Blink could be used to travel through walls.
+0.1.1
+* Fixed a bug where Blink allowed travel to the past in the Ziggurat Encampment without traversing through the Time Portal.
+Supported By /62
+Efficiency I Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Blink
+Blink
+Efficiency II Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Blink
+Blink
+Lifetap Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit .
+Blink
+Blink
+Atalui's Bloodletting Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit .
+Blink
+Blink
+Stomping Ground Tier: 1
+Supports Travel Skills, causing your footsteps to crack the earth and emit damaging shockwaves while using the Skill.
+Blink
+Blink
+Vitality I Tier: 1
+Supports Persistent Buff Skills, causing you to gain Life Regeneration while the Skill is active.
+Blink
+Blink
+Vitality II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain Life Regeneration while the Skill is active.
+Blink
+Blink
+Herbalism I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to gain increased Life recovery from Flasks while the Skill is active.
+Blink
+Blink
+Herbalism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Life recovery from Flasks while the Skill is active.
+Blink
+Blink
+Cannibalism I Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing you to recover Life on kill while the Skill is active.
+Blink
+Blink
+Cannibalism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to recover Life on kill while the Skill is active.
+Blink
+Blink
+Thornskin I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal increased Thorns damage while the Supported Skill is active.
+Blink
+Blink
+Thornskin II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal increased Thorns damage while the Supported Skill is active.
+Blink
+Blink
+Direstrike I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal increased Attack damage while on Low Life while the Supported Skill is active.
+Blink
+Blink
+Direstrike II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal increased Attack damage while on Low Life while the Supported Skill is active.
+Blink
+Blink
+Cool Headed Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Ignite applied to you to last for a shorter duration while the Supported Skill is active.
+Blink
+Blink
+Uhtred's Exodus Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Second Wind I Tier: 2 (Item Level 16)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Blink
+Blink
+Second Wind II Tier: 4 (Item Level 45)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Blink
+Blink
+Second Wind III Tier: 5 (Item Level 55)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown and causing them to recover your Life when a Skill is used and goes on Cooldown.
+Blink
+Blink
+Mobility Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, allowing you to move faster while using them.
+Blink
+Blink
+Slow Potency Tier: 1
+Supports any Skill, causing Slows it inflicts to be more powerful.
+Blink
+Blink
+Precision I Tier: 1
+Supports Persistent Buff Skills, causing you to gain increased Accuracy while the Skill is active.
+Blink
+Blink
+Precision II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Accuracy while the Skill is active.
+Blink
+Blink
+Cooldown Recovery I Tier: 3 (Item Level 33)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Blink
+Blink
+Cooldown Recovery II Tier: 4 (Item Level 45)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Blink
+Blink
+Warm Blooded Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Freeze applied to you to last for a shorter duration while the Supported Skill is active.
+Blink
+Blink
+Deliberation Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, causing you to move slower while using them, but granting more damage in exchange.
+Blink
+Blink
+Charge Inhibitor Tier: 2 (Item Level 16)
+Supports any Skill you use or Trigger yourself, causing it to deal more Damage if you have a Charge but prevents it from consuming Charges . Cannot Support Skills which require Charges to be used.
+Blink
+Blink
+Atziri's Impatience Supports Skills you use yourself that have Cooldowns, dramatically increasing the rate at which those Cooldowns Recover , but causing you to lose Life, Mana, and Energy Shield when they are used. Cannot Support Meta Skills or Persistent Skills, or Skills used by Minions .
+Blink
+Blink
+Rapid Casting I Tier: 1
+Supports Spells , causing them to cast faster.
+Blink
+Blink
+Rapid Casting II Tier: 4 (Item Level 45)
+Supports Spells , causing them to cast faster.
+Blink
+Blink
+Shifting Rapid Casting Tier: 5 (Item Level 55)
+Supports Spells , causing them to cast faster for each different Spell you've cast in the last eight seconds.
+Blink
+Blink
+Arcane Surge Tier: 1
+Supports Spells you cast yourself, tracking the mana you spend to cast them. Spending enough mana grants a burst of Mana Regeneration and Cast Speed.
+Blink
+Blink
+Clarity I Tier: 1
+Supports Persistent Buff Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Blink
+Blink
+Clarity II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Blink
+Blink
+Potent Exposure Tier: 2 (Item Level 16)
+Supports Skills which can inflict Exposure on targets, increasing the effect of that Exposure .
+Blink
+Blink
+Considered Casting Tier: 2 (Item Level 16)
+Supports Spell Skills that Hit and you cast yourself, boosting damage at the cost of Cast Speed.
+Blink
+Blink
+Derange Tier: 4 (Item Level 45)
+Supports Skills which you use yourself which can deal damage. Supported Skills gain an Energy Shield cost equal to their Mana cost, while also dealing more non- Ailment damage over time.
+Blink
+Blink
+Profanity Tier: 1
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Blink
+Blink
+Pervasive Profanity Tier: 5 (Item Level 55)
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Blink
+Blink
+Mysticism I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal more Spell damage while on full Energy Shield while the Supported Skill is active.
+Blink
+Blink
+Mysticism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal more Spell damage while on full Energy Shield while the Supported Skill is active.
+Blink
+Blink
+Upwelling I Supports Persistent Buff Skills, causing your Minions to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Blink
+Blink
+Upwelling II Supports Persistent Buff Skills, causing your Minions to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Blink
+Blink
+Strong Hearted Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Shock applied to you to last for a shorter duration while the Supported Skill is active.
+Blink
+Blink
+Catharsis Disabled, does nothing.
+Blink
+Blink
+Atziri's Call [DNT-UNUSED] Supports Spells you use yourself which Hit targets. On Critical Hit with Supported Spells , Trigger Atziri's Storm at the location of the nearest target.
+Blink
+Blink
+Atziri's Communion Supports Persistent Skills, making them Reserve Life instead of Spirit . Cannot Support Skills which create Minions .
+Blink
+Blink
+Atmospheric Mana Tier: 5 (Item Level 55)
+Supports Persistent Buff Skills, causing reaching Low Mana to cause insufficient Mana to not prevent your Spell casts or Triggers for a short duration.
+Blink
+Blink
+Reprieve Tier: 3 (Item Level 33)
+Supports Skills you use yourself, causing nearby targets to be briefly Slowed on Skill use.
+Blink
+Blink
+Puppet Master I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, granting you a chance to gain a Puppet Master stack when one of your Minions is Revived while the Supported Skill is active.
+Blink
+Blink
+Puppet Master II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, granting you a chance to gain a Puppet Master stack when one of your Minions is Revived while the Supported Skill is active.
+Blink
+Blink
+Her Declaration Supports Persistent Buff Skills, causing targets that enter your Presence to become Intimidated while the Skill is active.
+Blink
+Blink
+Seraph's Heart Supports Persistent Buff Skills, providing a chance for targets to calculate their Hits as though your Resistances were 90% while the Skill is active.
+Blink
+Blink
+Uhtred's Rite Supports Skills with Cooldowns, causing them to grant Overflowing Chalice when used. Supported Skills deal more damage during the effect of your Life Flask and have increased Mana Cost Efficiency during the effect of your Mana Flask.
+Blink
+Blink
+Trickster's Shard Supports non-instant Spells you cast yourself. Supported Spells will Trigger Fragment Self, creating a Fractured Mimic which will cast that Spell if you get enough of them.
+Blink
+Blink
+Arbiter's Reach Supports Persistent Buff Skills, causing you periodically grant Guard to allies in your Presence while the Skill is active.
+Blink
+Blink
+Uhtred's Constellation Supports non-instant Skills you use yourself which have a Cooldown, granting them two additional Cooldown uses and more damage per different Skill with a Cooldown you have used recently.
+Blink
+Blink
+Healing Runes Supports Persistent Buff Skills, causing you to lose Runic Ward and heal nearby allies based on the Ward lost. Healing done is split between allies who are not on full Life.
+Blink
+Blink
+Microtransactions /2
+Vaal Chrono Seer Blink Effect
+Blink Skin , Vaal Chrono Seer
+Cost: 40
+Your Blink becomes a Vaal Chrono Seer Effect
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.

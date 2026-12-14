@@ -1,0 +1,149 @@
+Zarokh's Revolt - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Zarokh's Revolt SupportGemZarokhsRevolt
+Supported Gem /52
+SupportGemZarokhsRevolt ">
+Zarokh's Revolt
+Support
+Spell
+Category : Seal
+Cost Multiplier: 200%
+Cooldown Time: 10.00 s
+Support Requirements : +5 Int
+Supports Repeatable Spells you cast yourself, Sealing them over time and giving them a moderate Cooldown. The Seals are broken when cast, each causing the Spell to Repeat . Cannot Support Skills which already have a Cooldown or gain seals.
+Supported Skills have a maximum of 5 Seals
+Supported Skills Repeat 1 time per Seal broken
+Supported Spells gain a Seal every 50 % of cast time
+Supported Skills deal 20 % less Damage when Repeating
+base skill is sealed skill [1]
+Zarokh's ire built over the centuries as he planned his escape.
+The Afarud would find what he sought, and then... the
+Weeping Black would break the chains of his prison.
+Place into a Skill's Support Gem socket in the Skills Panel to apply its effects to that Skill. You cannot have multiple Support Gems of the same Category socketed within one Skill.
+Show hidden stats
+Family
+Expand · Unleash · Salvo · Tul's Avalanche
+Level Effect /1
+Dropped by
+Zarokh, the Temporal
+Acronym
+Cooldown
+Id
+ZarokhsRevoltSupport
+DropLevel
+52
+BaseType
+Zarokh's Revolt
+Class
+Support Gems
+ItemType
+Metadata/Items/Gems/SupportGemZarokhsRevolt
+Supported Gem /52
+Firebolt Launch a fiery Projectile towards a target. The Projectile explodes on impact, damaging foes in a small area.
+Ice Nova Conjure a wave of ice in all directions, Knocking Back enemies based on how close they are to you. Casting Ice Nova targeting near a Frostbolt Projectile will cause it to originate from the Frostbolt instead of you. Consumes a Cold Infusion if possible to leave a patch of Chilled Ground .
+Detonate Dead Cause a Corpse to violently explode, damaging surrounding enemies.
+Volatile Dead Consume a Corpse to create a volatile core that seeks out enemies and Ignites enemies near it. The core explodes at the end of its duration.
+Spark Launch a spray of sparking Projectiles that travel erratically along the ground until they hit an enemy or expire. Consumes a Cold Infusion if possible to fire many sparks in a circle.
+Enervating Nova Unleash a Nova of Lightning damage to Electrocute enemies. Enemies close to you take no damage while enemies at the edge of the ring take significantly more damage. Enemies Hit can be Electrocuted by all Lightning damage for a short duration.
+Temporal Chains Curse all enemies in an area, Slowing them and making other effects on them expire more slowly.
+Enfeeble Curse all targets in an area after a short delay, making them deal less damage.
+Despair Curse all targets in an area after a short delay, lowering their Chaos Resistance .
+Lightning Warp Target an enemy to either teleport inside the target's body if they are under the Cull threshold, causing it to violently explode, or to apply a Debuff to them, which will cause the same effect if that enemy falls under the Cull threshold during its duration. Can also be used on Ball Lightning Projectiles . On teleport, the target is destroyed, and the explosion deals Lightning damage to surrounding enemies. If targeting an enemy, the explosion also creates Shocked Ground . Creates a Lightning Infusion on successful use. Highlights enemies that can be Culled .
+Firestorm Rain a storm of flaming bolts over the targeted area. Can Consume all three types of Elemental Infusion , creating a much larger storm when Fire-Infused , causing lightning bolts when Lightning-Infused , and raining ice bolts when Cold-Infused .
+Arc An arc of Lightning stretches from the caster to a targeted enemy and Chains on to other nearby enemies. Consumes a Lightning Infusion if possible to deal more damage and Chain further.
+Elemental Weakness Curse all targets in an area after a short delay, lowering their Elemental Resistances .
+Ball Lightning Fire a slow-moving Projectile that moves through enemies. The Projectile itself does not Hit enemies, but repeatedly discharges bolts of Lightning at nearby enemies. Consumes a Fire Infusion if possible to slow down over time, create Ignited Ground as it travels, and explode dealing Fire damage in an Area after it dissipates.
+Orb of Storms Create an Orb of electricity that fires Chaining Lightning bolts at nearby enemies. The Orb leaves behind a Lightning Infusion Remnant when it expires.
+Contagion Afflict a single enemy with a Debuff that deals Chaos damage over time. If the enemy dies while affected by Contagion, it spreads itself, Curses , and other Chaos damage over time Debuffs on the target to nearby enemies. Each Poison Spread this way is spread to one target in range, other spread [Debuffs] are spread to all targets. Reanimating or detonating a corpse affected by Contagion will cause the Minion or explosion to spread Contagion on hit.
+Essence Drain Fire a Projectile that applies a powerful Chaos damage over time debuff to enemies it hits.
+Frostbolt Fire a slow-moving Piercing Projectile that is effective at Chilling enemies and explodes on colliding with terrain.
+Dark Pact Sacrifice the life of a Minion to deal Chaos damage in an area around it. If you have no Minions , your own life is sacrificed instead.
+Abyssal Pact Sacrifice some of a damageable Minion's life to deal Physical damage in an area around it.
+Vulnerability Curse all targets in an area after a short delay, making Hits against them ignore a portion of their Armour .
+Soulrend Fire a Piercing Projectile that seeks out enemies. Enemies hit are inflicted with a Debuff that deals Chaos damage over time for a short duration. Removes Decay on the enemy to do massively increased Damage
+Flame Wall Create a wall of Fire in front of you, which Ignites everything within its area. Any Projectiles fired through the wall by you and Allies deal added Fire damage. Consumes a Lightning Infusion if possible to also add Lightning damage to the Projectiles .
+Hexblast Detonate a Curse on every enemy in an area, causing explosions of Chaos damage but removing the Curse . The explosions are larger and more damaging from Curses for which at least half of the duration has expired.
+Exsanguinate Expel your own blood as Chaining blood tendrils in a cone in front of you. Enemies Hit by the tendrils take Physical damage and are inflicted with Corrupted Blood .
+Comet Call down a mass of ice from the sky, dealing high damage at the targeted location. Targeting close to you will cause you to jump back as you cast. Consumes a Fire Infusion if possible to cause a devastating blast of ice and fire.
+Lightning Bolt Call down a Shocking bolt of Lightning to strike enemies in a small area.
+Chaos Bolt Fire a burst of Chaos energy at the target.
+Coiling Bolts Simultaneously fires a Physical Projectile and a Chaos Projectile at the target. These projectiles Chain through any number of Cursed targets.
+Bone Cage Raise a ring of bone spikes around you. The spikes are destroyed when enemies touch them, damaging and Pinning those enemies. Raising a new ring of spikes destroys the previous one.
+Unearth Raise spikes of bone from the earth in front of you, damaging enemies. The bones of Corpses and dead Reviving Minions in the area are ripped out and reassembled into short-lived Bone Construct Undead Minions that fight for you. Larger Corpses create more than one Bone Construct.
+Solar Orb Create a fiery Orb that periodically releases fiery pulses. Enemies that are very close to the Orb are Ignited . Flameblast can target a Solar Orb to be centred on the Orb instead of your location.
+Fireball Launch a large ball of Fire which explodes on impact. The explosion Consumes a Fire Infusion if possible to launch a ring of smaller firebolts.
+Snap Consume the elemental energy from a Frozen , Shocked or Ignited enemy, creating an elemental blast that leaves behind an Infusion Remnant . The blast will spread to other enemies affected by the same Ailment , but those blasts cannot spread further. Can also be cast on a Frostbolt to create a larger cold blast.
+Freezing Shards Launch icy Projectiles in a sweeping arc. Multiple Projectiles can hit the same enemy.
+Shard of Winter Conjure a Frozen Shard that hovers above you and grows each time you recast this spell. After a short duration, the Shard launches at an enemy, dealing Cold damage in an area on impact and prioritising the last enemy targeted. The area of the impact grows the larger the Shard becomes. Consumes a Cold Infusion if possible to create Chilled Ground and Trigger Ice Fragments . The Frozen Shard does not collide with enemies.
+Shard of Winter
+Ice Fragments
+Profane Ritual Mark a Corpse with a profane rune, dealing Chaos damage over time to nearby enemies. When the ritual is complete the Corpse is consumed and you gain a Power Charge .
+Bone Blast Conjure a circle of ritual inscriptions that last for a short duration. When the duration ends, spikes of bone erupt from enemies in the area, damaging them and potentially causing Bleeding .
+Ember Fusillade Conjure a blazing Ember that hovers above you. After a short duration, the Ember launches at an enemy, dealing Fire damage in an area on impact and prioritising the last enemy targeted. Recasting this spell resets the duration for all active Embers. Multiple Embers fired in the same Fusillade will attempt to target different enemies. Consumes a Lightning Infusion if possible to cause the entire Fusillade to create beams that Chain to enemies.
+Icestorm Conjure a hail of icy bolts over the targeted area. Chill and Freeze on enemies in front of you are Consumed to fuel the Icestorm by creating improved bolts.
+Feast of Flesh Consume Corpses near you to recover Life and Mana over a short time per Corpse Consumed .
+Frost Darts Conjures a number of icy Projectiles that launch towards the target. Projectiles that Hit a Chilled or Frozen target create chunks of ice that deal additional damage on impacting the ground. Consumes a Cold Infusion if possible to cause each Projectile to lodge into the enemy then explode.
+Inevitable Agony Debuff all targets in an area, causing a portion of Damage they take from Hits to be tracked by the Debuff . When the debuff's duration expires or can kill the target, the target loses life equal to that tracked damage all at once.
+Entangle Conjures a rootbound fissure that crawls forward, damaging enemies in its path. While the fissure persists, vines lash out from it and attach to nearby enemies, damaging and Slowing them.
+Frostflame Nova Spend Runic Ward to unleash a wave of volatile ice that feeds on flames. While the wave doesn't deal damage, the ice latches onto Ignited enemies, refreshing the duration of their active Ignite and rapidly Freezing them but preventing them from being Ignited further until the Ignite expires.
+Powered by Verisium Spends Ward to generate Verisium Infusions , which can be used in place of any Elemental Infusions .
+Refutation Spends all your Runic Ward to gain a short-duration Buff that causes you to Block all Blockable Hits and apply Parried to enemies from which you've Blocked a Hit . This Buff is removed if you are Heavy Stunned . While this Buff is active, you cannot be Light Stunned , but Blocking too much damage may Heavy Stun you.
+Repulsion Spend Runic Ward to Curse enemies with a Verisium Rune, inflicting them with Fragility. Hitting these enemies removes the Curse to Trigger an explosion, Knocking Back nearby enemies and causing more Stun buildup based on the Fragility on the target Hit .
+Repulsion
+Repulsion Wave
+Skyfall Build Glory by spending Runic Ward . When you have maximum Glory , you may call down a mass of Verisium from the sky, dealing high damage at the targeted location and summoning a Temporary Minion . Targeting close to you will cause you to jump back as you cast. Consumes a Verisium Infusion , if possible, to increase the number of Minions summoned.
+Detonate Living Spend Runic Ward to cause a destabilising Hit against an enemy under the Culling Strike Threshold , making them violently explode. Highlights enemies under the Culling Strike Threshold .
+Bitter Dead Spend Runic Ward and target an area, transforming Corpses into bitter cores that seek out enemies and Chill enemies near them. The cores explode at the end of their duration, creating runes which deal additional Cold damage over time.
+Dominate Curse all targets in an area after a short delay, summoning any slain monsters under your control for a short duration.
+Dominate
+Dominated Minion
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

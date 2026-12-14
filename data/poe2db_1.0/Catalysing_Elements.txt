@@ -1,0 +1,719 @@
+Catalysing Elements - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Catalysing Elements SupportGemCatalysingElements
+Supported Gem /6
+SupportGemCatalysingElements
+">
+Catalysing Elements
+Support
+Spell
+,
+Attack
+,
+Trigger
+,
+AoE
+,
+Lightning
+,
+Cold
+,
+Fire
+Tier:
+5 (Item Level 55)
+Category
+:
+Elemental Discharge
+Support Requirements
+:
++5 Int
+Supports Skills which are boosted by
+Elemental Ground Surfaces
+,
+Triggering
+Catalysing Discharge of the corresponding type when they are boosted by an allied
+Elemental Ground Surface
+.
+Support
+Supported Skills
+Trigger
+the
+Matching
+Catalysing Discharge skill when boosted by an
+Elemental Ground Surface
+Catalysing Discharge (<<support_context_spell>>)
+Level:
+(1
+—
+20)
+This Skill will copy the Level of the Gem it is Socketed in
+Cooldown Time:
+0.50 s
+Cast Time:
+Instant
+Triggered
+when supported skill is boosted by an
+Elemental Ground Surface
+to deal damage of the matching
+Element
+.
+Discharge radius is
+2
+metres
+attack is not melee override [1]
+is area damage [1]
+replace main hand unarmed attack stats with nothing type [1]
+skill triggered by support which grants it [1]
+Fire
+Deals
+(9
+—
+298)
+to
+(13
+—
+446)
+Fire
+Damage
+Discharge radius is
+2
+metres
+attack is not melee override [1]
+is area damage [1]
+replace main hand unarmed attack stats with nothing type [1]
+skill triggered by support which grants it [1]
+Lightning
+Deals
+(1
+—
+37)
+to
+(21
+—
+707)
+Lightning
+Damage
+Discharge radius is
+2
+metres
+attack is not melee override [1]
+is area damage [1]
+replace main hand unarmed attack stats with nothing type [1]
+skill triggered by support which grants it [1]
+Cold
+Deals
+(7
+—
+250)
+to
+(11
+—
+375)
+Cold
+Damage
+Discharge radius is
+2
+metres
+attack is not melee override [1]
+is area damage [1]
+replace main hand unarmed attack stats with nothing type [1]
+skill triggered by support which grants it [1]
+Catalysing Discharge (<<support_context_attack>>)
+Level:
+(1
+—
+20)
+This Skill will copy the Level of the Gem it is Socketed in
+Cooldown Time:
+0.50 s
+Triggered
+when supported skill is boosted by an
+Elemental Ground Surface
+to deal
+Attack
+damage which is not based on your
+Weapon
+'s damage of the matching
+Element
+.
+Discharge radius is
+2
+metres
+attack is not melee override [1]
+is area damage [1]
+replace main hand unarmed attack stats with nothing type [1]
+skill triggered by support which grants it [1]
+Fire
+(9
+—
+298)
+to
+(13
+—
+446)
+base
+Fire
+Damage
+Discharge radius is
+2
+metres
+attack is not melee override [1]
+is area damage [1]
+replace main hand unarmed attack stats with nothing type [1]
+skill triggered by support which grants it [1]
+Lightning
+(1
+—
+37)
+to
+(21
+—
+707)
+base
+Lightning
+Damage
+Discharge radius is
+2
+metres
+attack is not melee override [1]
+is area damage [1]
+replace main hand unarmed attack stats with nothing type [1]
+skill triggered by support which grants it [1]
+Cold
+(7
+—
+250)
+to
+(11
+—
+375)
+base
+Cold
+Damage
+Discharge radius is
+2
+metres
+attack is not melee override [1]
+is area damage [1]
+replace main hand unarmed attack stats with nothing type [1]
+skill triggered by support which grants it [1]
+Place into a Skill's Support Gem socket in the Skills Panel to apply its effects to that Skill. You cannot have multiple Support Gems of the same Category socketed within one Skill.
+Show hidden stats
+Skill Gems /3
+Tier
+Gems
+1
+Whirling Slash
+7
+Cyclone
+11
+Tornado
+Family
+Elemental Discharge
+From /1
+Uncut Support Gem (Level 5)
+Level Effect /40
+Level
+Requires Level
+Int
+Mana
+CooldownTime
+Deals
+9
+to
+13
+Fire
+Damage
+Deals
+1
+to
+21
+Lightning
+Damage
+Deals
+7
+to
+11
+Cold
+Damage
+9
+to
+13
+base
+Fire
+Damage
+1
+to
+21
+base
+Lightning
+Damage
+7
+to
+11
+base
+Cold
+Damage
+1
+0
+0
+100%
+0
+9, 13
+1, 21
+7, 11
+9, 13
+1, 21
+7, 11
+2
+0
+12, 18
+1, 28
+10, 15
+12, 18
+1, 28
+10, 15
+3
+0
+16, 24
+2, 38
+14, 20
+16, 24
+2, 38
+14, 20
+4
+0
+21, 32
+3, 50
+18, 26
+21, 32
+3, 50
+18, 26
+5
+0
+27, 40
+3, 63
+22, 34
+27, 40
+3, 63
+22, 34
+6
+0
+33, 49
+4, 78
+28, 42
+33, 49
+4, 78
+28, 42
+7
+0
+40, 60
+5, 95
+34, 51
+40, 60
+5, 95
+34, 51
+8
+0
+48, 73
+6, 115
+41, 61
+48, 73
+6, 115
+41, 61
+9
+0
+58, 86
+7, 137
+48, 73
+58, 86
+7, 137
+48, 73
+10
+0
+68, 102
+9, 162
+57, 86
+68, 102
+9, 162
+57, 86
+11
+0
+80, 120
+10, 190
+67, 101
+80, 120
+10, 190
+67, 101
+12
+0
+94, 141
+12, 222
+79, 118
+94, 141
+12, 222
+79, 118
+13
+0
+109, 164
+14, 259
+92, 137
+109, 164
+14, 259
+92, 137
+14
+0
+127, 190
+16, 301
+106, 159
+127, 190
+16, 301
+106, 159
+15
+0
+147, 220
+18, 348
+123, 185
+147, 220
+18, 348
+123, 185
+16
+0
+169, 254
+21, 402
+142, 213
+169, 254
+21, 402
+142, 213
+17
+0
+195, 293
+24, 464
+164, 246
+195, 293
+24, 464
+164, 246
+18
+0
+225, 337
+28, 534
+189, 283
+225, 337
+28, 534
+189, 283
+19
+0
+259, 388
+32, 615
+217, 326
+259, 388
+32, 615
+217, 326
+20
+0
+298, 446
+37, 707
+250, 375
+298, 446
+37, 707
+250, 375
+21
+342, 513
+43, 812
+287, 430
+342, 513
+43, 812
+287, 430
+22
+393, 589
+49, 933
+330, 494
+393, 589
+49, 933
+330, 494
+23
+451, 676
+56, 1071
+378, 568
+451, 676
+56, 1071
+378, 568
+24
+518, 777
+65, 1230
+435, 652
+518, 777
+65, 1230
+435, 652
+25
+595, 892
+74, 1413
+499, 749
+595, 892
+74, 1413
+499, 749
+26
+684, 1025
+85, 1624
+574, 861
+684, 1025
+85, 1624
+574, 861
+27
+786, 1179
+98, 1866
+660, 989
+786, 1179
+98, 1866
+660, 989
+28
+904, 1356
+113, 2147
+759, 1138
+904, 1356
+113, 2147
+759, 1138
+29
+1040, 1560
+130, 2470
+873, 1310
+1040, 1560
+130, 2470
+873, 1310
+30
+1198, 1797
+150, 2845
+1005, 1508
+1198, 1797
+150, 2845
+1005, 1508
+31
+1381, 2071
+173, 3280
+1159, 1738
+1381, 2071
+173, 3280
+1159, 1738
+32
+1593, 2390
+199, 3783
+1337, 2005
+1593, 2390
+199, 3783
+1337, 2005
+33
+1839, 2759
+230, 4369
+1544, 2316
+1839, 2759
+230, 4369
+1544, 2316
+34
+2126, 3189
+266, 5050
+1785, 2677
+2126, 3189
+266, 5050
+1785, 2677
+35
+2460, 3690
+308, 5843
+2065, 3097
+2460, 3690
+308, 5843
+2065, 3097
+36
+2850, 4275
+356, 6769
+2392, 3588
+2850, 4275
+356, 6769
+2392, 3588
+37
+3305, 4958
+413, 7850
+2774, 4161
+3305, 4958
+413, 7850
+2774, 4161
+38
+3838, 5757
+480, 9115
+3221, 4832
+3838, 5757
+480, 9115
+3221, 4832
+39
+4462, 6693
+558, 10597
+3745, 5617
+4462, 6693
+558, 10597
+3745, 5617
+40
+5194, 7791
+649, 12336
+4359, 6539
+5194, 7791
+649, 12336
+4359, 6539
+Acronym
+Trigger
+Id
+CatalysingElementsSupport
+BaseType
+Catalysing Elements
+Class
+Support Gems
+ItemType
+Metadata/Items/Gems/SupportGemCatalysingElements
+Version history /1
+Version
+Changes
+1.0.0
+- Support Gem Effects with a trigger that dealt Attack or Spell Damage are now able to be socketed into Spells and Attacks to deal Spell or Attack Damage, matching the skill it is supporting. This change affects the following existing Support Gems: Accelerated Growth, Accelerated Growth II, Catalysing Elements, Electromagnetism, Fan the Flames I, Fan the Flames II, Mana Flare, Living Lightning I, Living Lightning II, and Static Shocks.
+-
+Catalysing Elements
+:Triggered skill now has a cooldown of 0.5 seconds at all levels (previously 1 second),  and now deals 25% more damage at level 1 and has greater damage growth at subsequent levels.
+Supported Gem /6
+Whirling Slash
+Perform a circular slash that kicks up a
+Whirlwind
+around you,
+Slowing
+enemies and
+Blinding
+them in its area of effect. Leaving the area collapses the storm, dealing damage and causing
+Knockback
+.
+Twister
+Whip up a twister with a flick of your
+Spear
+. The twister moves forward erratically,
+Blinding
+and repeatedly
+Hitting
+enemies within. If a twister touches a
+Whirlwind
+from your other skills, it Consumes the
+Whirlwind
+to create additional twisters that deal more damage. Passing over
+Elemental Ground Surfaces
+or Consuming an elemental
+Whirlwind
+will grant twisters extra damage of that element.
+Whirlwind Lance
+Throw a
+Spear
+with enough force to kick up a
+Whirlwind
+where it lands,
+Slowing
+enemies and
+Blinding
+them in its area of effect. Entering the
+Whirlwind
+collapses it, dealing damage and causing
+Knockback
+. Consumes a
+Frenzy Charge
+if possible to create the
+Whirlwind
+with one more than its normal maximum number of stages.
+Eye of Winter
+Fire a single Eye
+Projectile
+which does not
+Hit
+enemies. The Eye constantly releases damaging shard
+Projectiles
+in a spiral as it flies. If the Eye passes over an
+Elemental Ground Surface
+or
+Orb
+, it will take on that surface's effect causing shards to deal more damage of the corresponding
+Type
+.
+Tornado
+Create a storm that sucks in enemies and deals
+Physical
+damage over time. A Tornado that overlaps an
+Elemental Ground Surface
+absorbs that surface's
+Debuff
+, applying it to enemies inside the Tornado and causing the Tornado to deal extra damage of that element.
+Cyclone
+Channel
+to spin rapidly, damaging targets around you and moving forward. Overlapping an
+Elemental Ground Surface
+takes on that
+Element
+, applying the
+Elemental Ground Surface
+'s
+Debuff
+to enemies
+Hit
+. Using this Skill from
+Blood or Sand Stances
+causes blood waves or sand disks to fly out for the first few seconds of
+Channelling
+, and spinning over
+Blood Ground
+causes it to become
+Blood-Enhanced
+.
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

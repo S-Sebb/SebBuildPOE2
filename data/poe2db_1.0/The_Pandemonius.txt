@@ -1,0 +1,73 @@
+The_Pandemonius - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+Unique "> The Pandemonius
+The Pandemonius
+Lapis Amulet
+Amulets
+Quality : +20%
+Requires: Level 52
++(10 — 15) to Intelligence
++(50 — 100) % to Cold Resistance
+Damage Penetrates 75 % Cold Resistance
+Blind Chilled enemies on Hit
+A single moment sets in motion an eternal fall,
+beneath which all are buried.
+Vaal Orb Corrupted Enchantment /12
+1 1 1 Life Physical Attack Leech 3 % of Physical Attack Damage as Life
+Item Level Global Weight 1 Leech 3 % of Physical Attack Damage as Life Life Physical Attack 1
+Close
+1 1 1 Mana Physical Attack Leech 2 % of Physical Attack Damage as Mana
+Item Level Global Weight 1 Leech 2 % of Physical Attack Damage as Mana Mana Physical Attack 1
+Close
+1 1 1 Elemental Fire Cold Lightning Resistance +1 % to all Maximum Elemental Resistances
+Item Level Global Weight 1 +1 % to all Maximum Elemental Resistances Elemental Fire Cold Lightning Resistance 1
+Close
+1 1 1 Elemental Fire Cold Lightning Resistance +(5 — 10) % to all Elemental Resistances
+Item Level Global Weight 1 +(5 — 10) % to all Elemental Resistances Elemental Fire Cold Lightning Resistance 1
+Close
+1 1 1 (10 — 15) % increased Rarity of Items found
+Item Level Global Weight 1 (10 — 15) % increased Rarity of Items found 1
+Close
+1 1 1 Gem +1 to Level of all Skills
+Item Level Global Weight 1 +1 to Level of all Skills Gem 1
+Close
+1 1 1 Attribute +(10 — 15) to Strength
+Item Level Global Weight 1 +(10 — 15) to Strength Attribute 1
+Close
+1 1 1 Attribute +(10 — 15) to Dexterity
+Item Level Global Weight 1 +(10 — 15) to Dexterity Attribute 1
+Close
+1 1 1 Attribute +(10 — 15) to Intelligence
+Item Level Global Weight 1 +(10 — 15) to Intelligence Attribute 1
+Close
+3 1 3 Life Flasks gain (0.08 — 0.17) charges per Second
+Mana Flasks gain (0.08 — 0.17) charges per Second
+Charms gain (0.08 — 0.17) charges per Second
+Item Level Global Weight 1 Life Flasks gain (0.08 — 0.17) charges per Second 1 1 Mana Flasks gain (0.08 — 0.17) charges per Second 1 1 Charms gain (0.08 — 0.17) charges per Second Charm 1
+Close
+12 1 Total
+Limit
+「 Xesht, We That Are One 」Dropped by
+The Market
+The Market
+Acronym
+Hit , Resistance , Blind , Chill
+Icon
+Art/2DItems/Amulets/Uniques/ThePandemonius
+Release Version
+Version 0.1.0
+BaseType
+Lapis Amulet
++(10 — 15) to Intelligence
+Family Intelligence Domains Item (1) GenerationType Unique (3) Req. level 10 (Effective: 8) Stats additional intelligence 10 — 15 Global
+Craft Tags Attribute Catalysts Adaptive Catalyst Refined Adaptive Catalyst
++(50 — 100) % to Cold Resistance
+Family ColdResistance Domains Item (1) GenerationType Unique (3) Req. level 66 (Effective: 52) Stats base cold damage resistance % 50 — 100 Global
+Craft Tags cold_resistance elemental_resistance Elemental Cold Resistance Catalysts Tul's Catalyst Refined Tul's Catalyst
+Damage Penetrates 75 % Cold Resistance
+Family ColdResistancePenetration Domains Item (1) GenerationType Unique (3) Req. level 66 (Effective: 52) Stats base reduce enemy cold resistance % 75 — 75 Global
+Craft Tags elemental_damage Damage Elemental Cold Catalysts Tul's Catalyst Refined Tul's Catalyst
+Blind Chilled enemies on Hit
+Family OnHitBlindChilledEnemies Domains Item (1) GenerationType Unique (3) Stats blind chilled enemies on hit % 100 — 100 Global
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.

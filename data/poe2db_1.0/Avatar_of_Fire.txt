@@ -1,0 +1,197 @@
+Avatar of Fire - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Version history /1
+avatar_of_fire_from_unique buff
+AvatarOfFire Ref /2
+Avatar of Fire
+75% of Damage Converted to Fire Damage
+Deal no Non-Fire Damage
+"In my dreams I see a great warrior, his skin scorched black, his fists aflame."
+ID
+passive_keystone_avatar_of_fire
+Icon
+PassiveSkillsHash
+18684
+Tags
+isKeystone: true
+isUsed: true
+Version history /1
+Version
+Changes
+1.0.0
+- Now grants Avatar of Fire and 10-20% of Non-Fire Damage is taken as Fire Damage. Existing items will not receive these changes.
+Avatar of Fire
+You have Avatar of Fire.
+keystone_avatar_of_fire
+IsInvisible
+1
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+2
+Code
+keystone avatar of fire
+IsPublic
+0
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+IsParty
+0
+IsVirtual
+0
+IsScalable
+0
+StatSemantics
+4
+AvatarOfFire Ref /2
+Avatar of Fire
+75% of Damage
+Converted
+to
+Fire
+Damage
+Deal no Non-
+Fire
+Damage
+Amulets
+Bows
+Xoph's Blood
+Amber Amulet
+Amulets
+Requires:
+Level 52
++(10
+—
+15)
+to
+Strength
+(10
+—
+20)
+% increased maximum Life
++(50
+—
+100)
+% to
+Fire Resistance
+(10
+—
+20)
+% of
+Non-Fire Damage
+is taken as
+Fire
+damage
+Enemies in your
+Presence
+have
+-25
+% to Fire Resistance
+Avatar of Fire
+The Flame of Hope
+Tribal Bow
+Bows
+Requires:
+Level 50
+,
+89 Dex
+Grants Skill: Level 12
+Blazing Vortex
+Targets can be affected by
++1
+of your
+Poisons
+at the same time
+Adds
+(152
+—
+195)
+to
+(449
+—
+517)
+Fire
+Damage
+(13
+—
+18)
+% increased
+Attack
+Speed
+Ignites
+inflicted with this
+Weapon
+Spread
+to other
+Enemies that stay within 2 metres for 0.5 seconds
+Modifiers which make
+Ignite
+deal damage faster also affect how quickly it
+Spreads
+Ignites
+you inflict deal Damage
+(50
+—
+100)
+% faster
+Avatar of Fire
+visual flaming arrows [1]
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright &copy; 2014-2026 PoE2DB.

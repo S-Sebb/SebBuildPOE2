@@ -1,0 +1,49 @@
+Conceal - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+Conceal SupportGemConceal
+Supported Gem /4
+SupportGemConceal ">
+Conceal
+Support
+Tier: 1
+Category : Conceal
+Cost Multiplier: 120%
+Support Requirements : +5 Dex
+Supports Skills which can put you into Stealth , causing them to grant you Darkness when they do.
+Gain 10 Darkness when you enter Stealth with Supported Skills
+Place into a Skill's Support Gem socket in the Skills Panel to apply its effects to that Skill. You cannot have multiple Support Gems of the same Category socketed within one Skill.
+Show hidden stats
+Skill Gems /2
+Tier
+Gems
+1
+Shroud
+9
+Duplicity
+From /1
+Uncut Support Gem (Level 1)
+Level Effect /1
+Id
+ConcealSupport
+BaseType
+Conceal
+Class
+Support Gems
+ItemType
+Metadata/Items/Gem/SupportGemConceal
+Version history /1
+Version
+Changes
+1.0.0
+- New Support: Conceal .
+Supported Gem /4
+Shroud Cloak yourself in shadow, dash in the target direction and enter Stealth , creating a Shade at your previous location. Targets near the Shade take minor damage and are Blinded , and Unique monsters are Blinded in a much larger radius. This Skill can be used while using other Skills to interrupt them.
+Bloodstalker Single out your prey and close in for the kill, entering Stealth and creating a Shade . A random nearby enemy is chosen as your Prey, and all other nearby enemies are Deathtouched, reducing their detection range. Killing your Prey heals you and Triggers a bloodsoaked dagger that Chains between Deathtouched enemies. This Skill can be used while using other Skills to interrupt them.
+Bloodstalker
+Death's Dagger
+Duplicity Prepare yourself to bait an attack and take advantage. The next time a nearby enemy would Hit you, [EngulfInDarkness|Engulf] them and all nearby enemies in Darkness, and teleport behind them in Stealth , leaving a Shade in your position to take the Hit instead and retaliate. Avoiding damage in this way causes you to accumulate Heavy Stun buildup, and none of this Skill's other effects will occur if the Hit Heavy Stuns you.
+Duplicity
+Grasp of Darkness
+Into The Shadows Your supernaturally enhanced reflexes allow you to turn the tables on enemies. This Skill is automatically Triggered when you are Hit , causing you to enter Stealth , create a Shade , and dull the senses of enemies around you, reducing their ability to detect you as if they were Blinded .
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.

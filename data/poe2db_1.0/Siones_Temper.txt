@@ -1,0 +1,126 @@
+Sione's Temper - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Sione's Temper SupportGemWildshardsThree
+Supported Gem /27
+SupportGemWildshardsThree ">
+Sione's Temper
+Support
+Lineage , Spell , Projectile
+Category : Additional Projectiles
+Requires: Level 65
+Support Requirements : +5 Int
+Supports Projectile Spells . Supported Spells have an increasingly higher chance to fire many additional Projectiles in a circle, resetting when they do.
+Gain 1 Wildshards on casting Supported Spells
+Supported Skills have a 20 % chance to fire 8 additional Projectiles in a circle per Wildshard
+All Wildshards are lost when Supported Skills fire Projectiles in a circle
+She holds in her hand a shattered crystal, a vision of her desire: to
+see her sister's silver palace obliterated, to see it cast across the
+heavens. One cross word, and the sky will rain down her fury.
+Place into a Skill's Support Gem socket in the Skills Panel to apply its effects to that Skill. You cannot have multiple Support Gems of the same Category socketed within one Skill.
+Show hidden stats
+Family
+Multishot I · Multishot II · [DNT-UNUSED] Spiral Projectiles I · Wildshards I · Wildshards II · Salvo · Alignment III · Burst Nova · Hyrri's Draw
+Level Effect /1
+Dropped by
+Global
+Acronym
+Projectile , Gain
+Id
+WildshardsSupportThree
+DropLevel
+52
+BaseType
+Sione's Temper
+Class
+Support Gems
+ItemType
+Metadata/Items/Gem/SupportGemWildshardsThree
+Supported Gem /27
+Firebolt Launch a fiery Projectile towards a target. The Projectile explodes on impact, damaging foes in a small area.
+Spark Launch a spray of sparking Projectiles that travel erratically along the ground until they hit an enemy or expire. Consumes a Cold Infusion if possible to fire many sparks in a circle.
+Spark Launch a spray of sparking Projectiles that travel erratically along the ground until they hit an enemy or expire. Consumes a Cold Infusion if possible to fire many sparks in a circle.
+Arc An arc of Lightning stretches from the caster to a targeted enemy and Chains on to other nearby enemies. Consumes a Lightning Infusion if possible to deal more damage and Chain further.
+Ball Lightning Fire a slow-moving Projectile that moves through enemies. The Projectile itself does not Hit enemies, but repeatedly discharges bolts of Lightning at nearby enemies. Consumes a Fire Infusion if possible to slow down over time, create Ignited Ground as it travels, and explode dealing Fire damage in an Area after it dissipates.
+Essence Drain Fire a Projectile that applies a powerful Chaos damage over time debuff to enemies it hits.
+Frostbolt Fire a slow-moving Piercing Projectile that is effective at Chilling enemies and explodes on colliding with terrain.
+Skeletal Frost Mage Activate to summon Reviving Skeletal Frost Mages that can envelop your Minions in an icy shield on Command .
+Skeletal Frost Mage Minion
+Command: {0}
+Ice Bomb
+Soulrend Fire a Piercing Projectile that seeks out enemies. Enemies hit are inflicted with a Debuff that deals Chaos damage over time for a short duration. Removes Decay on the enemy to do massively increased Damage
+Eye of Winter Fire a single Eye Projectile which does not Hit enemies. The Eye constantly releases damaging shard Projectiles in a spiral as it flies. If the Eye passes over an Elemental Ground Surface or Orb , it will take on that surface's effect causing shards to deal more damage of the corresponding Type .
+Crushing Earth Channel to convene the earth around you into an immense boulder Projectile . Loosing the boulder causes a devastating impact at target location that is larger and more intense based on the length of time you spent Channelling .
+Chaos Bolt Fire a burst of Chaos energy at the target.
+Coiling Bolts Simultaneously fires a Physical Projectile and a Chaos Projectile at the target. These projectiles Chain through any number of Cursed targets.
+Bonestorm Channel to conjure a swarm of bone spikes in the air, then release to fire them at enemies and explode. Shrapnel Impales enemies Hit , causing subsequent Attack Hits against those targets to deal extra damage. Consumes your Power Charges to cause much larger explosions.
+Fireball Launch a large ball of Fire which explodes on impact. The explosion Consumes a Fire Infusion if possible to launch a ring of smaller firebolts.
+Freezing Shards Launch icy Projectiles in a sweeping arc. Multiple Projectiles can hit the same enemy.
+Shard of Winter Conjure a Frozen Shard that hovers above you and grows each time you recast this spell. After a short duration, the Shard launches at an enemy, dealing Cold damage in an area on impact and prioritising the last enemy targeted. The area of the impact grows the larger the Shard becomes. Consumes a Cold Infusion if possible to create Chilled Ground and Trigger Ice Fragments . The Frozen Shard does not collide with enemies.
+Ember Fusillade Conjure a blazing Ember that hovers above you. After a short duration, the Ember launches at an enemy, dealing Fire damage in an area on impact and prioritising the last enemy targeted. Recasting this spell resets the duration for all active Embers. Multiple Embers fired in the same Fusillade will attempt to target different enemies. Consumes a Lightning Infusion if possible to cause the entire Fusillade to create beams that Chain to enemies.
+Ember Fusillade Conjure a blazing Ember that hovers above you. After a short duration, the Ember launches at an enemy, dealing Fire damage in an area on impact and prioritising the last enemy targeted. Recasting this spell resets the duration for all active Embers. Multiple Embers fired in the same Fusillade will attempt to target different enemies. Consumes a Lightning Infusion if possible to cause the entire Fusillade to create beams that Chain to enemies.
+Frost Darts Conjures a number of icy Projectiles that launch towards the target. Projectiles that Hit a Chilled or Frozen target create chunks of ice that deal additional damage on impacting the ground. Consumes a Cold Infusion if possible to cause each Projectile to lodge into the enemy then explode.
+Volcano Uplift a volcano from the earth, damaging enemies standing on it and releasing a spray of molten Projectiles . While the volcano persists, Slamming it will cause another Projectile spray. Channelling this Skill for longer makes the initial eruption more violent, but does not affect subsequent Projectile sprays.
+Ruzhan, the Blazing Sword Summon Ruzhan, an invulnerable Flame Djinn Minion , to do your bidding. Ruzhan emerges to Strike enemies with his greatsword whenever you use a damaging Skill, and casts devastating Fire Spells when Commanded to do so.
+Ruzhan, the Blazing Sword
+Command: {0}
+Ruzhan's Gambit Command: {0}
+Ruzhan's Gambit
+Ruzhan's Fury Command: {0}
+Ruzhan's Fury
+Kelari, the Tainted Sands Summon Kelari, an invulnerable Sand Djinn Minion , to do your bidding. Kelari will only act when you Command him to do so. Kelari delivers swift Hits with massive Critical Hit potential.
+Kelari, the Tainted Sands
+Command: {0}
+Ancestral Spirits This skill is Triggered each time you summon a Totem , summoning an Ancestral Spirit Minion to fight for you. If the Totem dies then the Ancestral Spirit triggered by it's summoning will die too.
+Dominate Curse all targets in an area after a short delay, summoning any slain monsters under your control for a short duration.
+Dominate
+Dominated Minion
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

@@ -1,0 +1,268 @@
+Ghost_Dance - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+Ghost Dance SkillGemGhostDance
+Supported By /38
+SkillGemGhostDance ">
+Ghost Dance
+Buff
+Persistent
+Tier: 4
+Level: (4 — 20)
+Reservation: 30 Spirit
+Requires: Level (10 — 90) , (13 — 86) Dex , (13 — 86) Int
+While active, causes you to periodically gain Ghost Shrouds. If you are Hit while you have a Ghost Shroud, it is immediately consumed to recover Energy Shield based on your Evasion .
+Gain a Ghost Shroud every (10.1 — 11.7) seconds
+Modifiers to Cooldown Recovery Rate also apply to
+Ghost Shroud gain frequency
+Maximum 3 Ghost Shrouds
+When Hit , lose a Ghost Shroud
+Regenerate Energy Shield equal to 2 % of your Evasion Rating per second if you have lost a Ghost Shroud Recently
+base deal no damage [1]
+quality display ghost dance is gem [1]
+Additional Effects From Quality:
+(0 — 20) % increased Reservation Efficiency
+Maximum (0 — 1) Ghost Shrouds
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Recommended Support Gems /4
+Tier
+Gems
+1
+Precision I , Clarity I
+2
+Herbalism I , Mysticism I , Direstrike I
+3
+Cooldown Recovery I , Warm Blooded , Strong Hearted
+4
+Precision II , Cooldown Recovery II , Mysticism II
+From /2
+Lament Amulet · Uncut Spirit Gem (Level 4)
+Level Effect /37
+Level
+Requires Level
+Int
+Dex
+Gain a Ghost Shroud every 12 seconds
+4
+10
+13
+13
+11.7
+5
+14
+17
+17
+11.6
+6
+18
+20
+20
+11.5
+7
+22
+24
+24
+11.4
+8
+26
+28
+28
+11.3
+9
+31
+32
+32
+11.2
+10
+36
+37
+37
+11.1
+11
+41
+41
+41
+11
+12
+46
+46
+46
+10.9
+13
+52
+51
+51
+10.8
+14
+58
+57
+57
+10.7
+15
+64
+62
+62
+10.6
+16
+66
+64
+64
+10.5
+17
+72
+70
+70
+10.4
+18
+78
+75
+75
+10.3
+19
+84
+80
+80
+10.2
+20
+90
+86
+86
+10.1
+21
+10
+22
+9.9
+23
+9.8
+24
+9.7
+25
+9.6
+26
+9.5
+27
+9.4
+28
+9.3
+29
+9.2
+30
+9.1
+31
+9
+32
+8.9
+33
+8.8
+34
+8.7
+35
+8.6
+36
+8.5
+37
+8.4
+38
+8.3
+39
+8.2
+40
+8.1
+Acronym
+Cooldown , Hit , Recovery , Evasion , Recently , Modifiers , Gain , Energy
+Id
+GhostDance
+BaseType
+Ghost Dance
+Class
+Skill Gems
+TargetTypes
+Any
+Type
+HasReservation, OngoingSkill, Persistent, Buff, AffectedByCooldownRate
+ItemType
+Metadata/Items/Gems/SkillGemGhostDance
+ActiveSkillsCode
+ghost_dance
+Version history /5
+Version
+Changes
+0.5.0
+* Ghost Dance : The interval between gaining Ghost Shrouds is no longer a duration. It now has "Modifiers to Cooldown Recovery Rate also apply to Ghost Shroud gain frequency". It also now has "When Hit, lose a Ghost Shroud", and "Regenerate Energy Shield equal to 2% of your Evasion Rating per second if you have lost a Ghost Shroud Recently". Now Gains a Ghost Shroud every 11.7-10.1 seconds at Gem levels 4-20 (previously 7.6-6.1)
+0.4.0
+- Ghost Dance: Now has Maximum 3 Ghost Shrouds at all gem levels (previously 3-5 at gem levels 1-20). Duration between gaining Ghost Shrouds is now 7.6-6.1 seconds (previously 3.85-3.05) at Gem levels 4-20. Quality now instead provides 0-20% increased Reservation Efficiency.
+0.2.0
+- Fixed an issue where Ghost Dance Quality was incorrect.
+- Fixed a bug where Ghost Dance did not display the maximum number of Ghost Shrouds you could have on the gem.
+0.1.1e
+* Fixed a bug with the Ghost Dance Skill not losing stacks on hit and not gaining stacks after weapon swapping in some cases.
+0.1.1
+* Fixed a bug where Ghost Dance would remain active when the player no longer met the spirit requirements.
+Supported By /38
+Vitality I Tier: 1
+Supports Persistent Buff Skills, causing you to gain Life Regeneration while the Skill is active.
+Vitality II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain Life Regeneration while the Skill is active.
+Herbalism I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to gain increased Life recovery from Flasks while the Skill is active.
+Herbalism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Life recovery from Flasks while the Skill is active.
+Cannibalism I Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing you to recover Life on kill while the Skill is active.
+Cannibalism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to recover Life on kill while the Skill is active.
+Thornskin I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal increased Thorns damage while the Supported Skill is active.
+Thornskin II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal increased Thorns damage while the Supported Skill is active.
+Direstrike I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal increased Attack damage while on Low Life while the Supported Skill is active.
+Direstrike II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal increased Attack damage while on Low Life while the Supported Skill is active.
+Cool Headed Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Ignite applied to you to last for a shorter duration while the Supported Skill is active.
+Uhtred's Exodus Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Second Wind I Tier: 2 (Item Level 16)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Second Wind II Tier: 4 (Item Level 45)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Second Wind III Tier: 5 (Item Level 55)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown and causing them to recover your Life when a Skill is used and goes on Cooldown.
+Precision I Tier: 1
+Supports Persistent Buff Skills, causing you to gain increased Accuracy while the Skill is active.
+Precision II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Accuracy while the Skill is active.
+Cooldown Recovery I Tier: 3 (Item Level 33)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Cooldown Recovery II Tier: 4 (Item Level 45)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Warm Blooded Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Freeze applied to you to last for a shorter duration while the Supported Skill is active.
+Clarity I Tier: 1
+Supports Persistent Buff Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Clarity II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Mysticism I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal more Spell damage while on full Energy Shield while the Supported Skill is active.
+Mysticism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal more Spell damage while on full Energy Shield while the Supported Skill is active.
+Upwelling I Supports Persistent Buff Skills, causing your Minions to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Upwelling II Supports Persistent Buff Skills, causing your Minions to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Strong Hearted Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Shock applied to you to last for a shorter duration while the Supported Skill is active.
+Atziri's Communion Supports Persistent Skills, making them Reserve Life instead of Spirit . Cannot Support Skills which create Minions .
+Atmospheric Mana Tier: 5 (Item Level 55)
+Supports Persistent Buff Skills, causing reaching Low Mana to cause insufficient Mana to not prevent your Spell casts or Triggers for a short duration.
+Puppet Master I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, granting you a chance to gain a Puppet Master stack when one of your Minions is Revived while the Supported Skill is active.
+Puppet Master II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, granting you a chance to gain a Puppet Master stack when one of your Minions is Revived while the Supported Skill is active.
+Her Declaration Supports Persistent Buff Skills, causing targets that enter your Presence to become Intimidated while the Skill is active.
+Seraph's Heart Supports Persistent Buff Skills, providing a chance for targets to calculate their Hits as though your Resistances were 90% while the Skill is active.
+Arbiter's Reach Supports Persistent Buff Skills, causing you periodically grant Guard to allies in your Presence while the Skill is active.
+Uhtred's Constellation Supports non-instant Skills you use yourself which have a Cooldown, granting them two additional Cooldown uses and more damage per different Skill with a Cooldown you have used recently.
+Healing Runes Supports Persistent Buff Skills, causing you to lose Runic Ward and heal nearby allies based on the Ward lost. Healing done is split between allies who are not on full Life.
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.

@@ -1,0 +1,947 @@
+Elemental Weakness - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Elemental Weakness SkillGemElementalWeakness
+Supported By /57
+Microtransactions /3
+curse_elemental_weakness buff
+Elemental Weakness Monster /11
+ElementalWeakness Ref /0
+SkillGemElementalWeakness
+">
+Elemental Weakness
+Spell
+AoE
+,
+Lightning
+,
+Cold
+,
+Fire
+,
+Duration
+,
+Curse
+,
+Repeatable
+Tier:
+7
+Level:
+(7
+—
+20)
+Cost:
+(76
+—
+178) Mana
+Cast Time:
+0.70 sec
+Requires:
+Level (22
+—
+90)
+,
+(41
+—
+157) Int
+Curse
+all targets in an area after a short delay, lowering their
+Elemental
+Resistances
+.
+Curse
+applies after
+1.5
+seconds delay
+Curse
+does not apply to enemies above level
+(0
+—
+39)
+Curse
+radius is
+(2
+—
+3.1)
+metres
+Curse
+inflicts
+(-59
+—
+-46)
+% to
+Elemental
+Resistances
+Curse
+duration is
+(8.2
+—
+9)
+seconds
+base deal no damage [1]
+can perform skill while moving [1]
+movement speed +% final while performing action [-70]
+movement speed acceleration +% per second while performing action [160]
+movement speed while performing action locked duration % [50]
+Additional Effects From Quality:
+(0
+—
+10)
+% increased
+Curse
+Magnitudes
+(0
+—
+50)
+% faster
+Curse
+Activation
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Open Video
+Recommended Support Gems /5
+Tier
+Gems
+1
+Efficiency I
+,
+Impending Doom
+,
+Expanse
+2
+Hex Bloom
+,
+Focused Curse
+,
+Abiding Hex
+3
+Prolonged Duration II
+,
+Ritualistic Curse
+,
+Cursed Ground
+4
+Efficiency II
+,
+Burning Inscription
+5
+Expand
+,
+Heightened Curse
+,
+Cold Mastery
+From /1
+Uncut Skill Gem (Level 7)
+Level Effect /34
+Level
+Requires Level
+Int
+Mana
+Curse
+duration is
+8
+seconds
+Curse
+radius is
+1.5
+metres
+Curse
+inflicts
+-40
+% to
+Elemental
+Resistances
+Curse
+does not apply to enemies above level
+20
+7
+22
+41
+76
+8.2
+2
+-46
+39
+8
+26
+48
+82
+8.2
+2.1
+-47
+43
+9
+31
+57
+89
+8.4
+2.2
+-48
+47
+10
+36
+65
+96
+8.4
+2.3
+-49
+52
+11
+41
+74
+103
+8.4
+2.3
+-50
+56
+12
+46
+82
+110
+8.6
+2.4
+-51
+61
+13
+52
+92
+118
+8.6
+2.5
+-52
+66
+14
+58
+103
+126
+8.6
+2.6
+-53
+72
+15
+64
+113
+134
+8.8
+2.7
+-54
+74
+16
+66
+116
+142
+8.8
+2.8
+-55
+76
+17
+72
+126
+151
+8.8
+2.8
+-56
+78
+18
+78
+137
+160
+9
+2.9
+-57
+0
+19
+84
+147
+169
+9
+3
+-58
+0
+20
+90
+157
+178
+9
+3.1
+-59
+0
+21
+188
+9.2
+3.1
+-60
+0
+22
+198
+9.2
+3.1
+-61
+0
+23
+208
+9.2
+3.2
+-62
+0
+24
+219
+9.4
+3.2
+-63
+0
+25
+230
+9.4
+3.2
+-64
+0
+26
+241
+9.4
+3.3
+-65
+0
+27
+253
+9.6
+3.3
+-66
+0
+28
+265
+9.6
+3.3
+-67
+0
+29
+277
+9.6
+3.4
+-68
+0
+30
+289
+9.8
+3.4
+-69
+0
+31
+302
+9.8
+3.4
+-69
+0
+32
+316
+9.8
+3.5
+-70
+0
+33
+329
+10
+3.5
+-70
+0
+34
+344
+10
+3.5
+-71
+0
+35
+358
+10
+3.6
+-71
+0
+36
+373
+10.2
+3.6
+-72
+0
+37
+388
+10.2
+3.6
+-72
+0
+38
+404
+10.2
+3.7
+-73
+0
+39
+420
+10.4
+3.7
+-73
+0
+40
+437
+10.4
+3.7
+-74
+0
+Acronym
+Resistance
+,
+Curse
+Id
+ElementalWeakness
+BaseType
+Elemental Weakness
+Class
+Skill Gems
+TargetTypes
+Ground, Enemy,
+Type
+Spell, Area, Duration, Totemable, Multicastable, Triggerable, Cold, Fire, Lightning, Cascadable, AppliesCurse, Unleashable, AreaSpell, UsableWhileMoving
+BuffIcon
+ItemType
+Metadata/Items/Gem/SkillGemElementalWeakness
+ActiveSkillsCode
+elemental_weakness
+Version history /4
+Version
+Changes
+1.0.0
+-
+Elemental Weakness
+:Now has a Duration of 8.4-9 seconds at Gem levels 7-20 (previously 6.4-7.4).
+0.5.4b
+* The Dominus' Providence Passive Skill no longer provides Unaffected by Elemental Weakness, which was not correctly applying. It now provides 30% reduced effect of Curses on you.
+* Fixed a bug where Cursecarver was unable to generate with Vulnerability as its chosen curse (those cases instead picked Elemental Weakness, leading to higher rates of that option). This does not change existing items.
+0.4.0
+- Temporal Chains, Elemental Weakness, Enfeeble, Vulnerability, Despair and Inevitable Agony now have lowered radius scaling for Gem Level 20+, increasing by 0.1 metres every 3 levels (previously every level).
+0.3.0
+- Flammability, Conductivity and Hypothermia have been combined into a single gem: Elemental Weakness. Existing copies of these gems have been updated but will not receive updated item art.
+Supported By /57
+Efficiency I
+Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve
+Spirit
+.
+Efficiency II
+Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve
+Spirit
+.
+Lifetap
+Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve
+Spirit
+.
+Atalui's Bloodletting
+Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also
+Gain
+a portion of their Life cost as extra
+Physical
+damage. Cannot Support Skills which reserve
+Spirit
+.
+Compressed Duration I
+Tier: 1
+Supports any Skill with a duration, making that duration shorter.
+Compressed Duration II
+Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration shorter.
+Prolonged Duration I
+Tier: 1
+Supports any Skill with a duration, making that duration longer.
+Prolonged Duration II
+Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration longer.
+Uhtred's Exodus
+Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen
+Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury
+Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Mobility
+Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, allowing you to move faster while using them.
+Slow Potency
+Tier: 1
+Supports any Skill, causing
+Slows
+it inflicts to be more powerful.
+Deliberation
+Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, causing you to move slower while using them, but granting more damage in exchange.
+Charge Inhibitor
+Tier: 2 (Item Level 16)
+Supports any Skill you use or
+Trigger
+yourself, causing it to deal more Damage if you have a
+Charge
+but prevents it from consuming
+Charges
+. Cannot Support Skills which require
+Charges
+to be used.
+Magnified Area I
+Tier: 1
+Supports any Skill with an area of effect, making it larger.
+Magnified Area II
+Tier: 3 (Item Level 33)
+Supports any Skill with an area of effect, making it larger.
+Rapid Casting I
+Tier: 1
+Supports
+Spells
+, causing them to cast faster.
+Rapid Casting II
+Tier: 4 (Item Level 45)
+Supports
+Spells
+, causing them to cast faster.
+Shifting Rapid Casting
+Tier: 5 (Item Level 55)
+Supports
+Spells
+, causing them to cast faster for each different
+Spell
+you've cast in the last eight seconds.
+Concentrated Area
+Tier: 1
+Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher.
+Spell Echo
+Tier: 2 (Item Level 16)
+Supports
+Cascadable
+Spells
+you use yourself. Supported
+Spells
+Echo
+.
+Arcane Surge
+Tier: 1
+Supports
+Spells
+you cast yourself, tracking the mana you spend to cast them. Spending enough mana grants a burst of Mana Regeneration and Cast Speed.
+Expand
+Tier: 5 (Item Level 55)
+Supports
+Spells
+you cast yourself,
+Sealing
+them over time. The
+Seals
+are broken when cast, increasing area of effect. Cannot Support
+Channelling
+Skills or Skills with a Cooldown or which already gain Seals.
+Unleash
+Tier: 1
+Supports
+Repeatable
+Spells
+you cast yourself,
+Sealing
+them over time. The
+Seals
+are broken when cast, each causing the
+Spell
+to
+Repeat
+. Cannot Support Skills with a Cooldown or which already gain Seals.
+Zarokh's Revolt
+Supports
+Repeatable
+Spells
+you cast yourself,
+Sealing
+them over time and giving them a moderate Cooldown. The
+Seals
+are broken when cast, each causing the
+Spell
+to
+Repeat
+. Cannot Support Skills which already have a Cooldown or gain seals.
+Impending Doom
+Tier: 1
+Supports
+Curse
+Skills you cast yourself, causing them to trigger Doom Blast when
+Cursed
+targets die.
+Hex Bloom
+Tier: 2 (Item Level 16)
+Supports
+Curses
+, spreading their effects when a
+Cursed
+target dies.
+Heightened Curse
+Tier: 5 (Item Level 55)
+Supports
+Curse
+Skills, magnifying their power.
+Decaying Hex
+Tier: 3 (Item Level 33)
+Supports
+Curse
+Skills. Supported Skills
+Trigger
+Profane Decay on each target they curse to inflict a non-damaging
+Debuff
+that inflicts
+Decay
+.
+Wasting Hex
+Tier: 3 (Item Level 33)
+Supports
+Curse
+Skills. Supported Skills
+Trigger
+Wasting Torment on each target they curse to inflict a damaging
+Debuff
+.
+Focused Curse
+Tier: 2 (Item Level 16)
+Supports
+Curse
+Skills, causing them to
+Curse
+targets more quickly after being cast.
+Ritualistic Curse
+Tier: 3 (Item Level 33)
+Supports
+Curse
+Skills, causing them to cover a larger area but take longer to
+Curse
+targets.
+Fire Mastery
+Tier: 5 (Item Level 55)
+Supports
+Fire
+Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Cold Mastery
+Tier: 5 (Item Level 55)
+Supports
+Cold
+Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Lightning Mastery
+Tier: 5 (Item Level 55)
+Supports
+Lightning
+Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Spell Cascade
+Tier: 1
+Supports
+Cascadable
+Spells
+, causing them to
+Cascade
+to either side of the target area, along a randomly chosen axis.
+Cursed Ground
+Tier: 3 (Item Level 33)
+Supports
+Curse
+Skills. Supported
+Curse
+Skills create areas which
+Curse
+targets so long as they are within them.
+Doedre's Undoing
+Supports
+Curse
+Skills. Supported Skills create an area which
+Curses
+targets within it, and spawns Witchtoads in that area. Witchtoads leap at targets that get close, and seek out
+Cursed
+targets with higher aggression. Witchtoads violently explode when they land on a target,
+Triggering
+Dark Consequences.
+Burning Inscription
+Tier: 4 (Item Level 45)
+Potent Exposure
+Tier: 2 (Item Level 16)
+Supports Skills which can inflict
+Exposure
+on targets, increasing the effect of that
+Exposure
+.
+Considered Casting
+Tier: 2 (Item Level 16)
+Supports
+Spell
+Skills that
+Hit
+and you cast yourself, boosting damage at the cost of Cast Speed.
+Expanse
+Tier: 1
+Supports any Skill that you use yourself, granting it significantly larger area of effect but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
+Derange
+Tier: 4 (Item Level 45)
+Supports Skills which you use yourself which can deal damage. Supported Skills gain an
+Energy Shield
+cost equal to their Mana cost, while also dealing more non-
+Ailment
+damage over time.
+Profanity
+Tier: 1
+Supports Skills you use yourself. Supported Skills consume a
+Corpse
+on use, dealing more
+Chaos
+damage if they do.
+Pervasive Profanity
+Tier: 5 (Item Level 55)
+Supports Skills you use yourself. Supported Skills consume a
+Corpse
+on use, dealing more
+Chaos
+damage if they do.
+Abiding Hex
+Tier: 2 (Item Level 16)
+Supports
+Curse
+Skills you cast yourself. Supported Skills will consume a
+Power Charge
+on use, gaining significant
+Curse
+duration if they do. Cannot Support Skills which already consume
+Power Charges
+.
+Catharsis
+Disabled, does nothing.
+Kalisa's Crescendo
+Supports
+Curse
+Skills. Targets
+Cursed
+by Supported Skills are
+Pacified
+for the final portion of the Supported
+Curse's
+duration.
+Atziri's Allure
+Supports
+Curse
+Spells
+you cast yourself, causing those
+Curses
+to ignore the usual
+Curse
+Limit
+, but be reflected back to you when inflicted.
+Atziri's Call
+[DNT-UNUSED] Supports
+Spells
+you use yourself which
+Hit
+targets. On
+Critical Hit
+with Supported
+Spells
+,
+Trigger
+Atziri's Storm at the location of the nearest target.
+Zarokh's Refrain
+Supports
+Cascadable
+Spells
+you cast yourself. Supported
+Spells
+Echo
+thrice, but gain a Cooldown. Cannot Support Skills which already have a Cooldown.
+Hayoxi's Fulmination
+Supports
+Curse
+Skills you use yourself, giving them a short Cooldown but causing them to create areas which
+Curse
+targets so long as they are within them.
+Cursed
+areas from Supported Skills gather power before
+Triggering
+Annihilation after a moderate delay.
+Imminent Doom
+Tier: 1
+Supports
+Curse
+Skills you cast yourself, causing them to trigger Doom Blast shortly after their
+Curses
+are removed from targets.
+Reprieve
+Tier: 3 (Item Level 33)
+Supports Skills you use yourself, causing nearby targets to be briefly
+Slowed
+on Skill use.
+Trickster's Shard
+Supports non-instant
+Spells
+you cast yourself. Supported
+Spells
+will
+Trigger
+Fragment Self, creating a Fractured Mimic which will cast that
+Spell
+if you get enough of them.
+Tul's Avalanche
+Supports
+Cascadable
+Spells
+you cast yourself,
+Sealing
+them when you
+Block
+, The
+Seals
+are broken when used, each making the
+Spell
+Echo
+. Cannot Support Skills with a Cooldown or which already gain Seals.
+Microtransactions /3
+Abyssal Elemental Weakness Effect
+Elemental Weakness Skin
+,
+Abyss
+Cost:
+60
+Your Elemental Weakness becomes an Abyssal Effect.
+Darkshard Elemental Weakness Effect
+Elemental Weakness Skin
+,
+Darkshard
+Cost:
+70
+Your Elemental Weakness becomes a Darkshard Effect.
+Elemental Weakness
+Curse
+inflicts lowered
+Elemental Resistances
+.
+elemental_resistance_%_from_curse
+IsSkillBuff
+1
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+6
+Buff Related /1
+tbl
+code
+mod
+CurseTypes
+ElementalWeakness
+Code
+elemental resistance % from curse
+IsPublic
+0
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+IsParty
+0
+IsVirtual
+0
+IsScalable
+1
+StatSemantics
+1
+Elemental Weakness Monster /11
+Name
+Damage%
+Life%
+Spectre
+Daemon
+67
+100
+Daemon
+67
+100
+Daemon
+450
+420
+Daemon
+133
+200
+Daemon
+280
+459
+Daemon
+170
+100
+Daemon
+100
+100
+Daemon
+200
+100
+Daemon
+320
+990
+Gemling Mage
+225
+225
+Gemling Mage
+225
+225
+ElementalWeakness Ref /0
+Elemental Weakness
+Elemental Weakness is a
+Curse
+that lowers Elemental
+Resistances
+. If not otherwise specified, it lowers Elemental Resistances by 30% and has a duration of 20 seconds.
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

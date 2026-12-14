@@ -1,0 +1,164 @@
+Abyssus Goliath Greathelm - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Abyss
+Mechanism
+Abyssal Power
+Abyss
+Desecrated Modifiers
+Abyssal Lich
+Item
+Kulemak's Invitation
+Abyss Tablet
+Omen of Abyssal Echoes
+Omen of the Sovereign
+Omen of the Liege
+Omen of the Blackblooded
+Omen of Putrefaction
+Omen of Light
+Omen of Sinistral Necromancy
+Omen of Dextral Necromancy
+Amanamu's Gaze
+Tecrod's Gaze
+Kurgal's Gaze
+Ulaman's Gaze
+Currency
+Gnawed Jawbone
+Preserved Jawbone
+Ancient Jawbone
+Gnawed Rib
+Preserved Rib
+Ancient Rib
+Gnawed Collarbone
+Preserved Collarbone
+Ancient Collarbone
+Preserved Cranium
+Preserved Vertebrae
+Altered Collarbone
+Unique
+Darkness Enthroned
+Undying Hate
+Darkness Enthroned
+Darkness Enthroned
+Darkness Enthroned
+Darkness Enthroned
+Grip of Kulemak
+Heart of the Well
+The Unborn Lich
+Unforeseen Consequences
+Grip of Kulemak
+Grip of Kulemak
+Grip of Kulemak
+Grip of Kulemak
+Boss
+Vessel of Kulemak
+Tasgul, Swallower of Light
+Vandroth, Blackblooded Enslaver
+Igrulog, the Incubator Queen
+Unique "> Abyssus
+Abyssus
+Goliath Greathelm
+Helmets
+Quality : +20%
+Armour : 293
+Requires: Level 58 , 82 Str
+250% increased Armour
+50% increased Critical Hit Chance
++15 to all Attributes
+Every Rage also grants 2 to 3 Added Physical Damage to Melee Attacks
+Every Rage also grants 1% increased Damage Taken
+Every Rage also grants 1 Life gained per enemy killed
+Extra gore
+When you have slain all of your enemies,
+what is left to fear?
+Vaal Orb Corrupted Enchantment /9
+1 1 1 Armour (15 — 25) % increased Armour
+Item Level Local Weight 1 (15 — 25) % increased Armour Armour 1
+Close
+1 1 1 (10 — 20) % reduced Attribute Requirements
+Item Level Local Weight 1 (10 — 20) % reduced Attribute Requirements 1
+Close
+1 1 1 Elemental Cold Resistance +(1 — 3) % to Maximum Cold Resistance
+Item Level Global Weight 1 +(1 — 3) % to Maximum Cold Resistance Elemental Cold Resistance 1
+Close
+1 1 1 +(20 — 30) to Spirit
+Item Level Global Weight 1 +(20 — 30) to Spirit 1
+Close
+1 1 1 +1 to Maximum Power Charges
+Item Level Global Weight 1 +1 to Maximum Power Charges 1
+Close
+1 1 1 Attack +(50 — 100) to Accuracy Rating
+Item Level Global Weight 1 +(50 — 100) to Accuracy Rating Attack 1
+Close
+1 1 1 Life (15 — 25) % increased Life Regeneration rate
+Item Level Global Weight 1 (15 — 25) % increased Life Regeneration rate Life 1
+Close
+1 1 1 Mana (20 — 30) % increased Mana Regeneration Rate
+Item Level Global Weight 1 (20 — 30) % increased Mana Regeneration Rate Mana 1
+Close
+1 1 1 Minion Gem +1 to Level of all Minion Skills
+Item Level Global Weight 1 +1 to Level of all Minion Skills Minion Gem 1
+Close
+9 1 Total
+Version history /1
+Version
+Changes
+1.0.0
+- New Unique item: Abyssus .
+The Market
+The Market
+Icon
+Art/2DItems/Armours/Helmets/Uniques/Abyssus
+Release Version
+Conquerors of Wraeclast
+BaseType
+Goliath Greathelm
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

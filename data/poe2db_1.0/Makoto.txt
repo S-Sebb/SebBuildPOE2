@@ -1,0 +1,68 @@
+Makoto - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Unique "> Makoto
+Makoto
+A deal was struck. From its unearthly domain, the entity wrapped
+their bargain around her blade. But death did not take Aukuna
+that day. Her blade is restored, its promise yet unfulfilled.
+Version history /1
+Version
+Changes
+1.0.0
+- New Unique item: Makoto .
+The Market
+The Market
+Icon
+Art/2DItems/Weapons/TwoHandWeapons/TwoHandSwords/Unique/Makoto
+Release Version
+Conquerors of Wraeclast
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

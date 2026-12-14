@@ -1,0 +1,58 @@
+Fidelio - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+Unique "> Fidelio
+Fidelio
+Shaded Mask
+Helmets
+Quality : +20%
+Evasion Rating : 137
+Energy Shield : 43
+Requires: Level 54 , 42 Dex , 42 Int
+Grants Skill: Level 18 Curtain Call
+116% increased Evasion and Energy Shield
++17 to Dexterity and Intelligence
+Chance to Deflect Hits is Lucky if Stealth has broken Recently
+Surprise enemies in your Presence when you lose Stealth
+Trigger Curtain Call when your Marks Activate
+Vaal Orb Corrupted Enchantment /9
+1 1 1 Evasion Energy Shield (15 — 25) % increased Evasion and Energy Shield
+Item Level Local Weight 1 (15 — 25) % increased Evasion and Energy Shield Evasion Energy Shield 1
+Close
+1 1 1 (10 — 20) % reduced Attribute Requirements
+Item Level Local Weight 1 (10 — 20) % reduced Attribute Requirements 1
+Close
+1 1 1 Elemental Cold Resistance +(1 — 3) % to Maximum Cold Resistance
+Item Level Global Weight 1 +(1 — 3) % to Maximum Cold Resistance Elemental Cold Resistance 1
+Close
+1 1 1 +(20 — 30) to Spirit
+Item Level Global Weight 1 +(20 — 30) to Spirit 1
+Close
+1 1 1 +1 to Maximum Power Charges
+Item Level Global Weight 1 +1 to Maximum Power Charges 1
+Close
+1 1 1 Attack +(50 — 100) to Accuracy Rating
+Item Level Global Weight 1 +(50 — 100) to Accuracy Rating Attack 1
+Close
+1 1 1 Life (15 — 25) % increased Life Regeneration rate
+Item Level Global Weight 1 (15 — 25) % increased Life Regeneration rate Life 1
+Close
+1 1 1 Mana (20 — 30) % increased Mana Regeneration Rate
+Item Level Global Weight 1 (20 — 30) % increased Mana Regeneration Rate Mana 1
+Close
+1 1 1 Minion Gem +1 to Level of all Minion Skills
+Item Level Global Weight 1 +1 to Level of all Minion Skills Minion Gem 1
+Close
+9 1 Total
+Version history /1
+Version
+Changes
+1.0.0
+- New Unique item: Fidelio .
+The Market
+The Market
+Release Version
+Conquerors of Wraeclast
+BaseType
+Shaded Mask
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.

@@ -1,0 +1,133 @@
+Elysium - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Unique "> Elysium
+Elysium
+Sickle Sword
+One Hand Swords
+Quality : +20%
+Physical Damage: 17-36
+Critical Hit Chance: 7%
+Attacks per Second: 1.4
+Weapon Range: 1.3
+Requires: Level 27 , 24 Str , 33 Dex
+Grants Skill: Level 8 Siege of Sands
+25 % increased Melee Strike Range with this weapon
+Gain Sand-Ingrained after using a Skill from Ready Stance
+Adds 29 to 41 [Physical
++239 to [Accuracy
+Hits [ArmourBreak
+14% increased [Attack] Speed
+23% increased Area of Effect
+"Like sands in the wind, time distorts beneath each strike.
+You will carve glory for the Faridun into the fabric of destiny."
+- Zarokh, the Temporal
+Vaal Orb Corrupted Enchantment /12
+1 1 1 (10 — 20) % reduced Attribute Requirements
+Item Level Local Weight 1 (10 — 20) % reduced Attribute Requirements 1
+Close
+1 1 1 Damage Physical Attack (15 — 25) % increased Physical Damage
+Item Level Local Weight 1 (15 — 25) % increased Physical Damage Damage Physical Attack 1
+Close
+1 1 1 Damage Elemental Fire Attack Adds (9 — 14) to (15 — 22) Fire Damage
+Item Level Local Weight 1 Adds (9 — 14) to (15 — 22) Fire Damage Damage Elemental Fire Attack 1
+Close
+1 1 1 Damage Elemental Cold Attack Adds (8 — 12) to (13 — 19) Cold Damage
+Item Level Local Weight 1 Adds (8 — 12) to (13 — 19) Cold Damage Damage Elemental Cold Attack 1
+Close
+1 1 1 Damage Elemental Lightning Attack Adds (1 — 2) to (29 — 43) Lightning Damage
+Item Level Local Weight 1 Adds (1 — 2) to (29 — 43) Lightning Damage Damage Elemental Lightning Attack 1
+Close
+1 1 1 Damage Chaos Attack Adds (7 — 11) to (12 — 18) Chaos damage
+Item Level Local Weight 1 Adds (7 — 11) to (12 — 18) Chaos damage Damage Chaos Attack 1
+Close
+1 1 1 Attack Speed (6 — 8) % increased Attack Speed
+Item Level Local Weight 1 (6 — 8) % increased Attack Speed Attack Speed 1
+Close
+1 1 1 Damage Attack Critical +(5 — 10) % to Critical Damage Bonus
+Item Level Local Weight 1 +(5 — 10) % to Critical Damage Bonus Damage Attack Critical 1
+Close
+1 1 1 Causes (20 — 30) % increased Stun Buildup
+Item Level Local Weight 1 Causes (20 — 30) % increased Stun Buildup 1
+Close
+1 1 1 Attack (10 — 20) % increased Melee Strike Range with this weapon
+Item Level Local Weight 1 (10 — 20) % increased Melee Strike Range with this weapon Attack 1
+Close
+1 1 1 Grants 1 Rage on Hit
+Item Level Local Weight 1 Grants 1 Rage on Hit 1
+Close
+1 1 1 Damage Elemental Fire Cold Lightning (20 — 30) % increased Elemental Damage with Attacks
+Item Level Global Weight 1 (20 — 30) % increased Elemental Damage with Attacks Damage Elemental Fire Cold Lightning 1
+Close
+12 1 Total
+Version history /1
+Version
+Changes
+1.0.0
+- New Unique item: Elysium .
+The Market
+The Market
+Acronym
+Hit , Accuracy , Armour , Break , Gain , Hits , Area of Effect
+Icon
+Art/2DItems/Weapons/OneHandWeapons/OneHandSwords/Uniques/WarpedHorizon
+Release Version
+Conquerors of Wraeclast
+BaseType
+Sickle Sword
+25 % increased Melee Strike Range with this weapon
+Family MeleeWeaponAndUnarmedRange Domains Item (1) GenerationType Unique (3) Stats local +% weapon range 25 — 25 Local
+Craft Tags Attack
+Family DisplayOnlyCharacterSkill Domains Item (1) GenerationType Unique (3)
+Family GrantedSkill Domains Item (1) GenerationType Unique (3) Craft Tags skill
+Gain Sand-Ingrained after using a Skill from Ready Stance
+Family SandCoating Domains Item (1) GenerationType Unique (3) Stats gain coated in sand after readied skill use 1 — 1 Global
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

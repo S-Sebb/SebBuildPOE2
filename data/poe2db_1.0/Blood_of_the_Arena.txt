@@ -1,0 +1,309 @@
+Blood of the Arena - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Blood of the Arena SkillGemAscendancyBloodOfTheArena
+Supported By /33
+weaponmaster_blood_loss_reservation buff
+SkillGemAscendancyBloodOfTheArena ">
+Blood of the Arena
+Buff
+Persistent , Physical
+Level: (1 — 20)
+Requires: Level (1 — 90)
+Your formative years were bathed in blood. Your Physical Hits cause Blood Loss , and Leech Life based on the target's Blood Loss .
+20 % of Physical damage dealt by your Hits causes Blood Loss
+(25 — 35) % of Blood Loss on enemies Leeched as Life on Killing Blow
+(11 — 20) % of Blood Loss Consumed is Leeched as Life
+skill desired amount override [1]
+Additional Effects From Quality:
+(0 — 5) % of Physical damage dealt by your Hits causes Blood Loss
+Skills can be managed in the Skills Panel.
+Show hidden stats
+From /1
+Pit Fighter
+Level Effect /40
+Level
+Requires Level
+11 % of Blood Loss Consumed is Leeched as Life
+25 % of Blood Loss on enemies Leeched as Life on Killing Blow
+1
+0
+11
+25
+2
+3
+11
+26
+3
+6
+12
+26
+4
+10
+12
+27
+5
+14
+13
+27
+6
+18
+13
+28
+7
+22
+14
+28
+8
+26
+14
+29
+9
+31
+15
+29
+10
+36
+15
+30
+11
+41
+16
+30
+12
+46
+16
+31
+13
+52
+17
+31
+14
+58
+17
+32
+15
+64
+18
+32
+16
+66
+18
+33
+17
+72
+19
+33
+18
+78
+19
+34
+19
+84
+20
+34
+20
+90
+20
+35
+21
+21
+35
+22
+21
+36
+23
+22
+36
+24
+22
+37
+25
+23
+37
+26
+23
+38
+27
+24
+38
+28
+24
+39
+29
+25
+39
+30
+25
+40
+31
+26
+40
+32
+26
+41
+33
+27
+41
+34
+27
+42
+35
+28
+42
+36
+28
+43
+37
+29
+43
+38
+29
+44
+39
+30
+44
+40
+30
+45
+Id
+WeaponmasterBloodLossReservation
+BaseType
+Blood of the Arena
+Class
+Skill Gems
+TargetTypes
+Any
+Type
+OngoingSkill, HasReservation, Buff, Persistent, Physical
+ItemType
+Metadata/Items/Gems/SkillGemAscendancyBloodOfTheArena
+ActiveSkillsCode
+weaponmaster_blood_loss_reservation
+Supported By /33
+Vitality I Tier: 1
+Supports Persistent Buff Skills, causing you to gain Life Regeneration while the Skill is active.
+Vitality II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain Life Regeneration while the Skill is active.
+Herbalism I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to gain increased Life recovery from Flasks while the Skill is active.
+Herbalism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Life recovery from Flasks while the Skill is active.
+Cannibalism I Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing you to recover Life on kill while the Skill is active.
+Cannibalism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to recover Life on kill while the Skill is active.
+Thornskin I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal increased Thorns damage while the Supported Skill is active.
+Thornskin II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal increased Thorns damage while the Supported Skill is active.
+Direstrike I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal increased Attack damage while on Low Life while the Supported Skill is active.
+Direstrike II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal increased Attack damage while on Low Life while the Supported Skill is active.
+Cool Headed Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Ignite applied to you to last for a shorter duration while the Supported Skill is active.
+Uhtred's Exodus Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Precision I Tier: 1
+Supports Persistent Buff Skills, causing you to gain increased Accuracy while the Skill is active.
+Precision II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Accuracy while the Skill is active.
+Warm Blooded Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Freeze applied to you to last for a shorter duration while the Supported Skill is active.
+Physical Mastery Tier: 5 (Item Level 55)
+Supports Physical Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Clarity I Tier: 1
+Supports Persistent Buff Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Clarity II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Mysticism I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal more Spell damage while on full Energy Shield while the Supported Skill is active.
+Mysticism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal more Spell damage while on full Energy Shield while the Supported Skill is active.
+Upwelling I Supports Persistent Buff Skills, causing your Minions to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Upwelling II Supports Persistent Buff Skills, causing your Minions to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Strong Hearted Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Shock applied to you to last for a shorter duration while the Supported Skill is active.
+Atziri's Communion Supports Persistent Skills, making them Reserve Life instead of Spirit . Cannot Support Skills which create Minions .
+Atmospheric Mana Tier: 5 (Item Level 55)
+Supports Persistent Buff Skills, causing reaching Low Mana to cause insufficient Mana to not prevent your Spell casts or Triggers for a short duration.
+Puppet Master I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, granting you a chance to gain a Puppet Master stack when one of your Minions is Revived while the Supported Skill is active.
+Puppet Master II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, granting you a chance to gain a Puppet Master stack when one of your Minions is Revived while the Supported Skill is active.
+Her Declaration Supports Persistent Buff Skills, causing targets that enter your Presence to become Intimidated while the Skill is active.
+Seraph's Heart Supports Persistent Buff Skills, providing a chance for targets to calculate their Hits as though your Resistances were 90% while the Skill is active.
+Arbiter's Reach Supports Persistent Buff Skills, causing you periodically grant Guard to allies in your Presence while the Skill is active.
+Healing Runes Supports Persistent Buff Skills, causing you to lose Runic Ward and heal nearby allies based on the Ward lost. Healing done is split between allies who are not on full Life.
+Blood of the Arena
+You cause Blood Loss with Physical Hits and Leech Life based on enemy Blood Loss .
+%_of_physical_hit_damage_you_deal_causes_additional_blood_loss
+leech_life_equal_to_%_blood_loss_consumed
+leech_%_blood_loss_of_target_on_kill
+IsSkillBuff
+1
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+3
+Buff Related /1
+tbl
+code
+mod
+OngoingBuffVariations
+Code % of physical hit damage you deal causes additional blood loss IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 0 StatSemantics 1
+Code leech life equal to % blood loss consumed IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 1
+Code leech % blood loss of target on kill IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 1 IsVirtual 0 IsScalable 1 StatSemantics 1
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

@@ -1,0 +1,43 @@
+Diallas_Desire - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+SupportGemDiallasDesire ">
+Dialla's Desire
+Support
+Lineage
+Category : Dialla's Desire
+Reservation Multiplier: 90%
+Cost Multiplier: 90%
+Requires: Level 65
+Support Requirements : +5 Int
+Supports any Skill which has levels, increasing the level and Quality , while reducing the cost and Reservation .
++5 % to Quality of Supported Skills
++1 to Level of Supported Skill Gems
+"I will become your Gemling Queen, my love, but not
+with such dull stones. I want to give myself to you
+for eternity. Surely we can seek perfection together?"
+Place into a Skill's Support Gem socket in the Skills Panel to apply its effects to that Skill. You cannot have multiple Support Gems of the same Category socketed within one Skill.
+Show hidden stats
+Level Effect /1
+Dropped by
+Global
+Acronym
+Reservation , Quality
+Id
+DiallasDesireSupport
+DropLevel
+52
+BaseType
+Dialla's Desire
+Class
+Support Gems
+ItemType
+Metadata/Items/Gem/SupportGemDiallasDesire
+Version history /1
+Version
+Changes
+0.5.0
+* Dialla's Desire : Now grants +5% to Quality of Supported Skills (previously +10%).
+* Fixed a bug where Dialla's Desire Lineage Support did not grant quality to Meta Skill gems and Item-granted Skill Gems.
+* Fixed a bug that caused the Dialla's Desire Lineage Support Gem to still function when it was socketed but disabled.
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.

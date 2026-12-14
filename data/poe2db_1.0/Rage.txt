@@ -1,0 +1,4493 @@
+Rage - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Rage DeliriumMinion1
+Rage DeliriumMinionEssence1
+Rage DeliriumMinionRage
+Rage Ref /89
+Rage Acronym
+Rage
+Demon
+DeliriumMinion1
+" data-category="MonsterVarieties">
+Spectre
+Tags
+demon
+,
+fast_movement
+,
+Slice1HMetal_onhit_audio
+Packs
+Rage
+,
+Turmoil
+Pure Disgust
+,
+Pure Malice
+,
+Pure Fury
+,
+Pure Rage
+,
+Pure Spite
+,
+Turmoil
+,
+Rage
+Life
+130%
+Resistance
+0%
+0%
+0%
+0%
+Damage
+78%
+Accuracy
+100%
+Critical Hits
+Chance
+5%
+Critical Damage Bonus
++30%
+Attack Distance
+5 ~ 12
+Attack Time
+1.665 Second
+Damage Spread
+±20%
+Experience
+130%
+Model Size
+120%
+Type
+DeliriumMinion1
+Metadata
+DeliriumMinion1
+Reservation
+60
+Resistance
+0%
+0%
+0%
+0%
+Reservation
+34.2%
+Resistance
+0%
+0%
+0%
+0%
+The following values do not include map affix bonuses, monster buff bonuses, altar bonuses, atlas skill bonuses.
+Level
+68
+Life
+10,734
+Armour
+2,413
+Evasion Rating
+708
+Damage
+182
+Spell Damage
+182
+Accuracy
+2,502
+Attack Time
+1.665
+Experience
+37,224
+Minion Life
+9,009
+Minion Damage
+756
+Minion Armour
+2,413
+The following values are skill base values and do not include map affix bonuses, monster buff bonuses, altar bonuses, atlas skill bonuses, monster base damage(ex: The Maven 150% multiplier), monster rarity bonuses (ex:
+unique 70% more
+,
+unique attack 33% less
+).
+MeleeAtAnimationSpeed
+Attack, Hit, RangedAttack, MirageArcherCanUse, Projectile, Strike, Melee, ProjectilesFromUser, AttackInPlace
+Basic Attack
+Base Damage:
+145
+—
+218
+Critical Hit
+Chance:
+5%
+Attack Time:
+1.665 sec
+action attack or cast time uses animation length [1]
+projectile uses contact position [1]
+skill can fire wand projectiles [1]
+use scaled contact offset [1]
+DeliriumMinionLeapSlam
+Attack, Hit, Area, Melee, Slam, Totemable, Travel, Jumping, ConsumesFullyBrokenArmour
+Leap Slam
+Base Damage:
+145
+—
+218
+Critical Hit
+Chance:
+5%
+Attack Damage:
+125%
+Attack Time:
+1.665 sec
+Cooldown Time:
+15 sec
+Jump into the air, damaging and
+Knocking Back
+enemies with your mace where you land. Enemies you would land on are
+pushed out of the way.
+Deals
+25
+% more
+Attack
+damage
+action attack or cast time uses animation length [1]
+cast time overrides attack duration [1]
+is area damage [1]
+Show AI Script
+Object Type
+version 2
+extends "Metadata/Monsters/Monster"
+Stats
+{
+set_base_heavy_stun_duration_ms = 3300
+}
+Show Path of Building Spectre.lua
+-- src\Data\Spectres.lua
+minions["Metadata/Monsters/LeagueDelirium/DeliriumMinion1"] = {
+fireResist = 0,
+coldResist = 0,
+lightningResist = 0,
+chaosResist = 0,
+name = "Rage",
+life = 1.3,
+damage = 0.78,
+damageSpread = 0.2,
+attackTime = 1.665,
+attackRange = 12,
+accuracy = 1,
+skillList = {
+"MeleeAtAnimationSpeed",
+"DeliriumMinionLeapSlam",
+},
+modList = {
+},
+}
+-- src\Data\Skills\spectre.lua
+skills["MeleeAtAnimationSpeed"] = {
+name = "Basic Attack",
+hidden = true,
+color = 4,
+baseEffectiveness = 0,
+incrementalEffectiveness = 0,
+skillTypes = {
+[SkillType.Attack] = true,
+[SkillType.Hit] = true,
+[SkillType.RangedAttack] = true,
+[SkillType.MirageArcherCanUse] = true,
+[SkillType.Projectile] = true,
+[SkillType.Strike] = true,
+[SkillType.Melee] = true,
+[SkillType.ProjectilesFromUser] = true,
+[SkillType.AttackInPlace] = true,
+},
+statDescriptionScope = "skill_stat_descriptions",
+castTime = 1,
+baseFlags = {
+attack = true,
+melee = true,
+projectile = true,
+},
+baseMods = {
+},
+qualityStats = {
+},
+stats = {
+"skill_can_fire_arrows",
+"skill_can_fire_wand_projectiles",
+"action_attack_or_cast_time_uses_animation_length",
+"projectile_uses_contact_position",
+"use_scaled_contact_offset",
+},
+levels = {
+[1] = {levelRequirement = 1, statInterpolation = {},  cost = { }, },
+},
+}
+-- src\Data\Skills\spectre.lua
+skills["DeliriumMinionLeapSlam"] = {
+name = "Leap Slam",
+hidden = true,
+color = 4,
+baseEffectiveness = 0,
+incrementalEffectiveness = 0,
+description = "Jump into the air, damaging and [Knockback|Knocking Back] enemies with your mace where you land. Enemies you would land on are
+pushed out of the way.",
+skillTypes = {
+[SkillType.Attack] = true,
+[SkillType.Hit] = true,
+[SkillType.Area] = true,
+[SkillType.Melee] = true,
+[SkillType.Slam] = true,
+[SkillType.Totemable] = true,
+[SkillType.Travel] = true,
+[SkillType.Jumping] = true,
+[SkillType.ConsumesFullyBrokenArmour] = true,
+},
+statDescriptionScope = "leap_slam",
+castTime = 1.57,
+baseFlags = {
+attack = true,
+area = true,
+melee = true,
+},
+baseMods = {
+},
+qualityStats = {
+},
+stats = {
+"is_area_damage",
+"cast_time_overrides_attack_duration",
+"action_attack_or_cast_time_uses_animation_length",
+},
+levels = {
+[1] = {baseMultiplier = 1.25, levelRequirement = 1, statInterpolation = {},  cost = { }, },
+},
+}
+Rage
+Demon
+DeliriumMinionEssence1
+" data-category="MonsterVarieties">
+Spectre
+Tags
+demon
+,
+fast_movement
+,
+Slice1HMetal_onhit_audio
+Life
+130%
+Resistance
+0%
+0%
+0%
+0%
+Damage
+78%
+Accuracy
+100%
+Critical Hits
+Chance
+5%
+Critical Damage Bonus
++30%
+Attack Distance
+5 ~ 12
+Attack Time
+1.665 Second
+Damage Spread
+±20%
+Experience
+130%
+Model Size
+120%
+Type
+DeliriumMinion1
+Metadata
+DeliriumMinionEssence1
+Reservation
+60
+Resistance
+0%
+0%
+0%
+0%
+Reservation
+34.2%
+Resistance
+0%
+0%
+0%
+0%
+The following values do not include map affix bonuses, monster buff bonuses, altar bonuses, atlas skill bonuses.
+Level
+68
+Life
+10,734
+Armour
+2,413
+Evasion Rating
+708
+Damage
+182
+Spell Damage
+182
+Accuracy
+2,502
+Attack Time
+1.665
+Experience
+37,224
+Minion Life
+9,009
+Minion Damage
+756
+Minion Armour
+2,413
+The following values are skill base values and do not include map affix bonuses, monster buff bonuses, altar bonuses, atlas skill bonuses, monster base damage(ex: The Maven 150% multiplier), monster rarity bonuses (ex:
+unique 70% more
+,
+unique attack 33% less
+).
+MeleeAtAnimationSpeed
+Attack, Hit, RangedAttack, MirageArcherCanUse, Projectile, Strike, Melee, ProjectilesFromUser, AttackInPlace
+Basic Attack
+Base Damage:
+145
+—
+218
+Critical Hit
+Chance:
+5%
+Attack Time:
+1.665 sec
+action attack or cast time uses animation length [1]
+projectile uses contact position [1]
+skill can fire wand projectiles [1]
+use scaled contact offset [1]
+DeliriumMinionLeapSlam
+Attack, Hit, Area, Melee, Slam, Totemable, Travel, Jumping, ConsumesFullyBrokenArmour
+Leap Slam
+Base Damage:
+145
+—
+218
+Critical Hit
+Chance:
+5%
+Attack Damage:
+125%
+Attack Time:
+1.665 sec
+Cooldown Time:
+15 sec
+Jump into the air, damaging and
+Knocking Back
+enemies with your mace where you land. Enemies you would land on are
+pushed out of the way.
+Deals
+25
+% more
+Attack
+damage
+action attack or cast time uses animation length [1]
+cast time overrides attack duration [1]
+is area damage [1]
+Show AI Script
+Object Type
+version 2
+extends "Metadata/Monsters/Monster"
+Stats
+{
+set_base_heavy_stun_duration_ms = 3300
+}
+Show Path of Building Spectre.lua
+-- src\Data\Spectres.lua
+minions["Metadata/Monsters/LeagueDelirium/DeliriumMinionEssence1"] = {
+fireResist = 0,
+coldResist = 0,
+lightningResist = 0,
+chaosResist = 0,
+name = "Rage",
+life = 1.3,
+damage = 0.78,
+damageSpread = 0.2,
+attackTime = 1.665,
+attackRange = 12,
+accuracy = 1,
+skillList = {
+"MeleeAtAnimationSpeed",
+"DeliriumMinionLeapSlam",
+},
+modList = {
+},
+}
+-- src\Data\Skills\spectre.lua
+skills["MeleeAtAnimationSpeed"] = {
+name = "Basic Attack",
+hidden = true,
+color = 4,
+baseEffectiveness = 0,
+incrementalEffectiveness = 0,
+skillTypes = {
+[SkillType.Attack] = true,
+[SkillType.Hit] = true,
+[SkillType.RangedAttack] = true,
+[SkillType.MirageArcherCanUse] = true,
+[SkillType.Projectile] = true,
+[SkillType.Strike] = true,
+[SkillType.Melee] = true,
+[SkillType.ProjectilesFromUser] = true,
+[SkillType.AttackInPlace] = true,
+},
+statDescriptionScope = "skill_stat_descriptions",
+castTime = 1,
+baseFlags = {
+attack = true,
+melee = true,
+projectile = true,
+},
+baseMods = {
+},
+qualityStats = {
+},
+stats = {
+"skill_can_fire_arrows",
+"skill_can_fire_wand_projectiles",
+"action_attack_or_cast_time_uses_animation_length",
+"projectile_uses_contact_position",
+"use_scaled_contact_offset",
+},
+levels = {
+[1] = {levelRequirement = 1, statInterpolation = {},  cost = { }, },
+},
+}
+-- src\Data\Skills\spectre.lua
+skills["DeliriumMinionLeapSlam"] = {
+name = "Leap Slam",
+hidden = true,
+color = 4,
+baseEffectiveness = 0,
+incrementalEffectiveness = 0,
+description = "Jump into the air, damaging and [Knockback|Knocking Back] enemies with your mace where you land. Enemies you would land on are
+pushed out of the way.",
+skillTypes = {
+[SkillType.Attack] = true,
+[SkillType.Hit] = true,
+[SkillType.Area] = true,
+[SkillType.Melee] = true,
+[SkillType.Slam] = true,
+[SkillType.Totemable] = true,
+[SkillType.Travel] = true,
+[SkillType.Jumping] = true,
+[SkillType.ConsumesFullyBrokenArmour] = true,
+},
+statDescriptionScope = "leap_slam",
+castTime = 1.57,
+baseFlags = {
+attack = true,
+area = true,
+melee = true,
+},
+baseMods = {
+},
+qualityStats = {
+},
+stats = {
+"is_area_damage",
+"cast_time_overrides_attack_duration",
+"action_attack_or_cast_time_uses_animation_length",
+},
+levels = {
+[1] = {baseMultiplier = 1.25, levelRequirement = 1, statInterpolation = {},  cost = { }, },
+},
+}
+Rage
+Demon
+DeliriumMinionRage
+" data-category="MonsterVarieties">
+Spectre
+Tags
+demon
+,
+Slice1HMetal_onhit_audio
+,
+very_fast_movement
+Life
+100%
+Resistance
+0%
+0%
+0%
+0%
+Damage
+100%
+Accuracy
+100%
+Critical Hits
+Chance
+5%
+Critical Damage Bonus
++30%
+Attack Distance
+6 ~ 14
+Attack Time
+1.5 Second
+Damage Spread
+±20%
+Experience
+100%
+Model Size
+300%
+Type
+DeliriumMinionRage
+Metadata
+DeliriumMinionRage
+Reservation
+50
+Resistance
+0%
+0%
+0%
+0%
+Reservation
+30%
+Resistance
+0%
+0%
+0%
+0%
+The following values do not include map affix bonuses, monster buff bonuses, altar bonuses, atlas skill bonuses.
+Level
+68
+Life
+8,257
+Armour
+2,413
+Evasion Rating
+708
+Damage
+233
+Spell Damage
+233
+Accuracy
+2,502
+Attack Time
+1.5
+Experience
+28,634
+Minion Life
+6,930
+Minion Damage
+969
+Minion Armour
+2,413
+The following values are skill base values and do not include map affix bonuses, monster buff bonuses, altar bonuses, atlas skill bonuses, monster base damage(ex: The Maven 150% multiplier), monster rarity bonuses (ex:
+unique 70% more
+,
+unique attack 33% less
+).
+MeleeAtAnimationSpeed
+Attack, Hit, RangedAttack, MirageArcherCanUse, Projectile, Strike, Melee, ProjectilesFromUser, AttackInPlace
+Basic Attack
+Base Damage:
+186
+—
+280
+Critical Hit
+Chance:
+5%
+Attack Time:
+1.5 sec
+action attack or cast time uses animation length [1]
+projectile uses contact position [1]
+skill can fire wand projectiles [1]
+use scaled contact offset [1]
+GSRageBeamDamage
+Triggerable, Spell, Hit, AttackInPlace
+Critical Hit
+Chance:
+5%
+Cast Time:
+1 sec
+Deals
+23.91
+to
+71.74
+Lightning
+Damage
+200
+% more chance to
+Shock
+action attack or cast time uses animation length [1]
+base skill can be avoided by dodge roll [1]
+is area damage [1]
+EASRageBeam
+Spell
+Cast Time:
+1 sec
+Cooldown Time:
+20 sec
+action attack or cast time uses animation length [1]
+action do not face target [1]
+spell maximum action distance +% [60]
+Show AI Script
+Object Type
+Show Path of Building Spectre.lua
+-- src\Data\Spectres.lua
+minions["Metadata/Monsters/DeliriumTangmazu/Minions/DeliriumMinionRage"] = {
+fireResist = 0,
+coldResist = 0,
+lightningResist = 0,
+chaosResist = 0,
+name = "Rage",
+life = 1,
+damage = 1,
+damageSpread = 0.2,
+attackTime = 1.5,
+attackRange = 14,
+accuracy = 1,
+skillList = {
+"MeleeAtAnimationSpeed",
+"GSRageBeamDamage",
+"EASRageBeam",
+},
+modList = {
+},
+}
+-- src\Data\Skills\spectre.lua
+skills["MeleeAtAnimationSpeed"] = {
+name = "Basic Attack",
+hidden = true,
+color = 4,
+baseEffectiveness = 0,
+incrementalEffectiveness = 0,
+skillTypes = {
+[SkillType.Attack] = true,
+[SkillType.Hit] = true,
+[SkillType.RangedAttack] = true,
+[SkillType.MirageArcherCanUse] = true,
+[SkillType.Projectile] = true,
+[SkillType.Strike] = true,
+[SkillType.Melee] = true,
+[SkillType.ProjectilesFromUser] = true,
+[SkillType.AttackInPlace] = true,
+},
+statDescriptionScope = "skill_stat_descriptions",
+castTime = 1,
+baseFlags = {
+attack = true,
+melee = true,
+projectile = true,
+},
+baseMods = {
+},
+qualityStats = {
+},
+stats = {
+"skill_can_fire_arrows",
+"skill_can_fire_wand_projectiles",
+"action_attack_or_cast_time_uses_animation_length",
+"projectile_uses_contact_position",
+"use_scaled_contact_offset",
+},
+levels = {
+[1] = {levelRequirement = 1, statInterpolation = {},  cost = { }, },
+},
+}
+-- src\Data\Skills\spectre.lua
+skills["GSRageBeamDamage"] = {
+name = "GSRageBeamDamage",
+hidden = true,
+color = 4,
+baseEffectiveness = 0,
+incrementalEffectiveness = 0,
+skillTypes = {
+[SkillType.Triggerable] = true,
+[SkillType.Spell] = true,
+[SkillType.Hit] = true,
+[SkillType.AttackInPlace] = true,
+},
+statDescriptionScope = "geometry_spell",
+castTime = 1,
+baseFlags = {
+spell = true,
+area = true,
+},
+baseMods = {
+},
+qualityStats = {
+},
+stats = {
+"spell_minimum_base_lightning_damage",
+"spell_maximum_base_lightning_damage",
+"active_skill_shock_chance_+%_final",
+"is_area_damage",
+"action_attack_or_cast_time_uses_animation_length",
+"base_skill_can_be_avoided_by_dodge_roll",
+},
+levels = {
+[1] = {0.5, 1.5, 200, critChance = 5, levelRequirement = 1, statInterpolation = {3, 3},  cost = { }, },
+},
+}
+-- src\Data\Skills\spectre.lua
+skills["EASRageBeam"] = {
+name = "EASRageBeam",
+hidden = true,
+color = 4,
+baseEffectiveness = 0,
+incrementalEffectiveness = 0,
+skillTypes = {
+[SkillType.Spell] = true,
+},
+statDescriptionScope = "skill_stat_descriptions",
+castTime = 1,
+baseFlags = {
+spell = true,
+},
+baseMods = {
+},
+qualityStats = {
+},
+stats = {
+"spell_maximum_action_distance_+%",
+"action_attack_or_cast_time_uses_animation_length",
+"action_do_not_face_target",
+},
+levels = {
+[1] = {60, levelRequirement = 1, statInterpolation = {},  cost = { }, },
+},
+}
+Rage Ref /89
+Rage
+Rage grants 1% more
+Attack
+damage per 1 Rage. By default, you have 30 maximum Rage and lose 1 Rage every 0.2 seconds. Rage loss is paused for 4 seconds upon gaining Rage, or after taking damage.
+Only one
+Hit
+every 0.5 seconds can cause you to gain Rage.
+Rage and
+Darkness
+fight for control of your emotions. Gaining Rage while you have
+Darkness
+will cause you to lose
+Darkness
+if there isn't space for both, and vice versa.
+Body Armours
+Charms
+Gloves
+Helmets
+Life Flasks
+Talismans
+Bristleboar
+Leather Vest
+Body Armours
+Requires:
+Level 1
+50
+% reduced
+Evasion
+Rating
++(40
+—
+60)
+to maximum Life
+(3
+—
+5)
+Life Regeneration per second
+Gain
+5
+Rage
+when
+Hit
+by an Enemy
+Gain
+30
+Rage
+when
+Critically Hit
+by an Enemy
+Wings of Caelyn
+Rusted Greathelm
+Helmets
+Requires:
+Level 1
++20
+to
+Armour
+(5
+—
+15)
+% increased
+Rarity of Items
+found
++(20
+—
+30)
+to
+Dexterity
+Gain
+1
+Rage
+on
+Melee
+Hit
+Every
+Rage
+also grants
+1
+% increased
+Stun Threshold
+Hateforge
+Moulded Mitts
+Gloves
+Requires:
+Level 60
+,
+42 Str
+(300
+—
+400)
+% increased
+Armour
+Gain
+(3
+—
+6)
+Rage
+on
+Hit
+Gain a random
+Charge
+on reaching Maximum
+Rage
+, no more than once every
+(3
+—
+6)
+seconds
+Lose all
+Rage
+on reaching Maximum
+Rage
+(-10
+—
+10)
+to Maximum
+Rage
+Horns of Bynden
+Rusted Greathelm
+Helmets
+Requires:
+Level 1
++20
+to
+Armour
+(5
+—
+15)
+% increased
+Rarity of Items
+found
++(20
+—
+30)
+to
+Strength
+Every
+Rage
+also grants
+1
+% increased
+Armour
+Gain
+1
+Rage
+on
+Melee
+Hit
+Death Articulated
+Ornate Gauntlets
+Gloves
+Requires:
+Level 61
+,
+42 Str
+,
+42 Dex
+(100
+—
+150)
+% increased
+Armour
+and
+Evasion
+(5
+—
+10)
+% increased
+Attack
+Speed
++(17
+—
+23)
+% to
+Chaos Resistance
+Lose
+5
+% of maximum Life per second
+Regenerate
+5
+Rage
+per second
+No Inherent loss of
+Rage
+Ngamahu's Chosen
+Ruby Charm
+Charms
+Requires:
+Level 5
+Used when you take
+Fire
+damage from a
+Hit
+(30
+—
+40)
+% increased maximum Charges
+Grants up to your maximum
+Rage
+on use
+Blood of the Warrior
+Gargantuan Life Flask
+Life Flasks
+Requires:
+Level 40
+90
+% less Life Recovered
+Effect is not removed when Unreserved Life is Filled
+(15
+—
+30)
+% of Damage taken during effect
+Recouped
+as Life
+Gain
+(3
+—
+5)
+Rage
+when
+Hit
+by an Enemy during effect
+No Inherent loss of
+Rage
+during effect
+(25
+—
+50)
+% increased Duration
+Spiteful Floret
+Nettle Talisman
+Talismans
+Requires:
+Level 5
+,
+9 Str
+,
+8 Int
+Grants Skill: Level 2
+Sanguine Revelry
+(60
+—
+90)
+% increased
+Physical
+Damage
+(6
+—
+10)
+% increased
+Attack
+Speed
++(7
+—
+14)
+to
+Strength
+50
+% chance to inflict
+Bleeding
+on
+Hit
+Every 5
+Rage
+also grants
+5
+% of Damage taken
+Recouped
+as Life
+Hateforge
+Fists of Stone
+Requires:
+Level 1
++(70
+—
+100)
+to maximum
+Runic Ward
+Gain
+(6
+—
+8)
+Rage
+on
+Hit
+Lose all
+Rage
+on reaching Maximum
+Rage
+(-10
+—
+10)
+to Maximum
+Rage
+Recover
+(3
+—
+5)
+% of maximum
+Runic Ward
+on reaching Maximum
+Rage
+Death Articulated
+Fists of Stone
+Requires:
+Level 1
+(15
+—
+20)
+% more Global
+Evasion
+Rating and
+Energy Shield
+(10
+—
+15)
+% chance to gain
+Onslaught
+for 4 seconds on Hit
++2
+% to
+Maximum Chaos Resistance
++(17
+—
+23)
+% to
+Chaos Resistance
+Regenerate
+5
+Rage
+per second
+Lose
+5
+% of maximum Mana per Second
+No Inherent loss of
+Rage
+Hateforge
+25
+% increased
+Attack
+Speed
++
+(8
+—
+10)
+maximum
+Rage
+if you've used a Skill that Requires
+Glory
+in the past 20 seconds
+(12
+—
+16)
+% chance that if you would gain
+Rage
+on
+Hit
+, you instead gain up to your maximum Rage
+Hateforge
+Fists of Stone
+Attack
+Skills have Added Lightning Damage equal to
+(1
+—
+5)
+% of maximum Mana
+Gain
+(1
+—
+3)
+Rage
+on
+Melee
+Hit
+Gain
+1
+% of
+Physical
+Damage as Extra
+Fire
+Damage per
+Rage
+Thane Girt's Rune of Wildness
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Wand or Staff:
+25
+% chance for
+Spell
+Skills to fire 2 additional
+Projectiles
+Bonded
+:
+Wand or Staff: Every
+Rage
+also grants
+1
+% increased
+Spell
+Damage
+Idol of Silk
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Shields:
+15
+% increased
+Block
+chance while your
+Companion
+is in your
+Presence
+Bucklers
+:
+companions gain onslaught when you parry [1]
+Sceptres
+:
+Companions
+in your
+Presence
+gain
+1
+Rage
+on hit
+Bonded
+:
+Shields:
++3
+% to maximum
+Block
+chance
+Bucklers
+:
+30
+% increased
+Parry
+Range
+Sceptres
+:
+Companions
+have
+30
+% increased Area of Effect
+Tzamoto's Soul Core of Ferocity
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Helmets
+:
++4
+to Maximum
+Rage
+Boar Idol
+Stack Size:
+1 / 10
+Gloves
+: Gain
+1
+Rage
+on
+Melee
+Hit
+Sceptres
+:
+Allies
+in your
+Presence
+Regenerate
+0.5
+% of your Maximum Life per second
+Bonded
+:
+Gloves
+:
+25
+% increased
+Warcry
+Cooldown Recovery Rate
+Sceptres
+:
+25
+% increased Life Regeneration rate while
+Shapeshifted
+Liquid Despair
+Stack Size:
+1 / 10
+Players in Area are
+20
+%
+Delirious
+30
+% increased Stack size of Simulacrum Splinters found in your Maps
+Removes a random modifer and Augments a
+Rare
+Basic Jewel
+with a
+new guaranteed
+Crafted
+modifier
+&nbsp
+Ruby Suffix: Gain
+1
+Rage
+on
+Melee
+Hit
+Sapphire Suffix:
+(6
+—
+9)
+% increased Skill Effect Duration
+Emerald Prefix:
+(8
+—
+12)
+% increased
+Magnitude
+of
+Ailments
+you inflict
+Concentrated Liquid Suffering
+Stack Size:
+1 / 10
+Players in Area are
+25
+%
+Delirious
+Unique
+Monsters in your Maps have
+1
+additional Rare
+Modifiers
+Removes a random modifer and Augments a
+Rare
+Basic Jewel
+with a
+new guaranteed
+Crafted
+modifier
+&nbsp
+Ruby Prefix:
++(1
+—
+2)
+to Maximum
+Rage
+Sapphire Prefix:
+(4
+—
+6)
+% increased Area of Effect
+Emerald Suffix:
+(1
+—
+2)
+% increased Movement Speed
+Ancient Liquid Despair
+Stack Size:
+1 / 10
+Removes a random modifer and Augments a
+Rare
+Time-Lost
+Jewel
+with a
+new guaranteed
+Crafted
+modifier
+&nbsp
+Ruby Suffix: Notable Passive Skills in Radius also grant Gain
+1
+Rage
+on
+Melee
+Hit
+Sapphire Suffix: Notable Passive Skills in Radius also grant
+(3
+—
+5)
+% increased Skill Effect Duration
+Emerald Prefix: Notable Passive Skills in Radius also grant
+(4
+—
+6)
+% increased
+Magnitude
+of
+Ailments
+you inflict
+Ancient Concentrated Liquid Suffering
+Stack Size:
+1 / 10
+Removes a random modifer and Augments a
+Rare
+Time-Lost
+Jewel
+with a
+new guaranteed
+Crafted
+modifier
+&nbsp
+Ruby Prefix: Notable Passive Skills in Radius also grant
++1
+to Maximum
+Rage
+Sapphire Prefix: Notable Passive Skills in Radius also grant
+(2
+—
+3)
+% increased Area of Effect
+Emerald Suffix: Notable Passive Skills in Radius also grant
+1
+% increased Movement Speed
+Hook Axe
+Physical
+Damage:
+5-14
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.45
+Weapon Range:
+1.3
+Requires:
+Level 4
+,
+9 Str
+Grants
+1
+Rage
+on
+Hit
+Rabid Talisman
+Physical
+Damage:
+32-59
+Critical Hit
+Chance:
+8%
+Attacks per Second:
+1.2
+Weapon Range:
+1.2
+Requires:
+Level 34
+,
+40 Str
+,
+29 Int
++(7
+—
+10)
+to Maximum
+Rage
+Roaring Talisman
+Physical
+Damage:
+55-92
+Critical Hit
+Chance:
+8%
+Attacks per Second:
+1.2
+Weapon Range:
+1.2
+Requires:
+Level 54
+,
+62 Str
+,
+44 Int
+Warcries grant
+(1
+—
+2)
+Rage
+per 5
+Power
+of Enemies in range
+Fury Talisman
+Physical
+Damage:
+53-98
+Critical Hit
+Chance:
+8%
+Attacks per Second:
+1.2
+Weapon Range:
+1.2
+Requires:
+Level 59
+,
+67 Str
+,
+48 Int
++(7
+—
+10)
+to Maximum
+Rage
+Maji Talisman
+Physical
+Damage:
+62-115
+Critical Hit
+Chance:
+8%
+Attacks per Second:
+1.2
+Weapon Range:
+1.2
+Requires:
+Level 79
+,
+100 Str
+,
+67 Int
++(7
+—
+10)
+to Maximum
+Rage
+Rune of Confrontation
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 15
+Quarterstaff or Spear: Gain
+4
+Rage
+on
+Melee
+Hit
+,
+-10
+to Maximum
+Rage
+Bonded
+:
+Quarterstaff or Spear:
+10
+% increased effects of
+Rage
+Vorana's Carnage
+Stack Size:
+1 / 10
+Limited to:
+1
+Socket-bound
+Helmets
+: Can roll Berserking modifiers
+Bonded
+:
+Helmets
+: Gain
+2
+Rage
+on
+Melee
+Hit
+Legacy of Bristleboar
+Limited to:
+1
+Aldur's Legacy
+Requires:
+Level 65
+Socket-bound
+Body Armours
+: Every
+Rage
+also grants
+1
+Life Regeneration per second, Gain
+5
+Rage
+when
+Hit
+by an Enemy
+Bonded
+:
+Body Armours
+:
++3
+to Maximum
+Rage
+Legacy of Horns of Brynden
+Limited to:
+1
+Aldur's Legacy
+Requires:
+Level 65
+Socket-bound
+Helmets
+: Every
+Rage
+also grants
+1
+% increased
+Armour
+, Gain
+1
+Rage
+on
+Melee
+Hit
+Bonded
+:
+Helmets
+:
++3
+to Maximum
+Rage
+Legacy of Wings of Caelyn
+Limited to:
+1
+Aldur's Legacy
+Requires:
+Level 65
+Socket-bound
+Helmets
+: Gain
+1
+Rage
+on
+Melee
+Hit
+, Every
+Rage
+also grants
+1
+% increased
+Stun Threshold
+Bonded
+:
+Helmets
+: Every five
+Rage
+also grants you
+1
+% increased Movement Speed
+Legacy of Spiteful Floret
+Limited to:
+1
+Aldur's Legacy
+Requires:
+Level 65
+Socket-bound
+Talismans
+: Every 5
+Rage
+also grants
+5
+% of Damage taken
+Recouped
+as Life
+Bonded
+:
+Talismans
+:
++10
+to
+Strength
+Molten Crash
+Attack
+,
+Shapeshift
+,
+Bear
+,
+Melee
+,
+Slam
+,
+AoE
+,
+Fire
+,
+Duration
+,
+Travel
+Shapeshift
+into a burning monstrosity and leap through the air to crash down upon the earth,
+Slamming
+twice and creating
+Molten Fissures
+.
+Consumes
+Rage
+to create additional
+Molten Fissures
+.
+Bhatair's Vengeance
+Support
+,
+Attack
+,
+Warcry
+,
+Cold
+,
+Duration
+Supports
+Attacks
+and
+Warcries
+you use or
+Trigger
+yourself that
+Hit
+.
+Freezing
+a target with Supported Skills infuses you and your allies with
+Cold
+for a short time.
+Skeletal Reaver
+Minion
+,
+Persistent
+,
+Physical
+,
+Undead
+Tier: 9
+Activate to summon aggressive,
+Reviving
+Skeletal Reavers that can enrage on
+Command
+. Skeletal Reavers do more
+Attack
+Damage and gain increased
+Attack
+speed based on their
+Rage
+Rage I
+Support
+,
+Attack
+,
+Melee
+Tier: 1
+Supports
+Melee
+Attacks
+that
+Hit
+, causing them to grant
+Rage
+on
+Hit
+.
+Rage II
+Support
+,
+Attack
+,
+Melee
+Tier: 4 (Item Level 45)
+Supports
+Melee
+Attacks
+that
+Hit
+, causing them to grant
+Rage
+on
+Hit
+.
+Rage III
+Support
+,
+Attack
+,
+Melee
+Tier: 5 (Item Level 55)
+Supports
+Melee
+Attacks
+, causing them to grant
+Rage
+on
+Hit
+. Supported Skills have signficantly higher
+Attack
+speed while the user is not at maximum
+Rage
+.
+Maul
+Attack
+,
+Shapeshift
+,
+Bear
+,
+Melee
+,
+Strike
+,
+AoE
+Shapeshift
+into a
+Bear
+and rake enemies with your claws, generating
+Rage
+on
+Hit
+.
+Rampage
+Attack
+,
+Shapeshift
+,
+Bear
+,
+Melee
+,
+Slam
+,
+AoE
+,
+Sustained
+,
+Channelling
+,
+Travel
+Tier: 11
+Shapeshift
+into a
+Bear
+and charge forward,
+Slamming
+the ground as you run.
+Channelling
+ends after a short amount of time but can be prolonged by spending
+Rage
+.
+Furious Slam
+Attack
+,
+Shapeshift
+,
+Bear
+,
+Melee
+,
+Slam
+,
+AoE
+,
+Duration
+Tier: 1
+Shapeshift
+into a
+Bear
+and
+Slam
+the ground with great force, causing a pair of shockwaves. Can spend
+Rage
+to create larger shockwaves that leave behind
+Jagged Ground
+.
+Ferocious Roar
+Warcry
+,
+Shapeshift
+,
+Bear
+,
+AoE
+,
+Nova
+,
+Meta
+Tier: 7
+Shapeshift
+into a
+Bear
+and roar in defiance, immediately gaining
+Rage
+if there are enemies nearby and
+Empowering
+subsequent
+Attacks
+to
+Break Armour
+. Alternatively, socketing a human-form
+Warcry
+into this Skill triggers that
+Warcry
+instead, and augments its damage and area. This Skill's cooldown can be bypassed by expending an
+Endurance Charge
+.
+Enraged Warcry I
+Support
+,
+Warcry
+Tier: 4 (Item Level 45)
+Supports
+Warcries
+, causing them to spend
+Rage
+to bypass their Cooldown.
+Enraged Warcry II
+Support
+,
+Warcry
+Tier: 5 (Item Level 55)
+Supports
+Warcries
+, causing them to spend
+Rage
+to bypass their Cooldown.
+Sanguine Revelry
+Buff
+,
+Persistent
+,
+Remnant
+Conjure hateful energy to fuel your Rage and Life. While active,
+Bleeding
+enemies you kill have a chance to spawn a Hateful
+Remnant
+, and
+Hitting
+a
+Bleeding
+target spawns a Hateful
+Remnant
+every few seconds. Picking up a Hateful
+Remnant
+grants you Rage and recovers Life based on your current Rage.
+Raging Cry
+Support
+,
+Warcry
+Tier: 2 (Item Level 16)
+Supports
+Warcry
+Skills, causing them to grant you
+Rage
+on use depending on counted monster
+Power
+.
+Rageforged I
+Support
+Tier: 4 (Item Level 45)
+Supports any damaging Skill that you use or
+Trigger
+yourself, causing it to spend
+Rage
+to deal more damage. If you don't have enough
+Rage
+to spend, the damage bonus will not apply.
+Rageforged II
+Support
+Tier: 5 (Item Level 55)
+Supports any damaging Skill that you use or
+Trigger
+yourself, causing it to spend
+Rage
+to deal more damage, with a chance to skip spending
+Rage
+while still benefitting as though it had. If you don't have enough
+Rage
+to spend, the damage bonus will not apply.
+Berserk
+Buff
+,
+Persistent
+Tier: 14
+While active, strengthens your
+Rage
+, but causes you to lose Life while not losing
+Rage
+.
+Relentless Rage
+Support
+Supports Skills you use yourself. On spending
+Rage
+with any Skill you will gain a
+Buff
+. Using Supported Skills consumes this
+Buff
+to grant you
+Rage
+.
+Flame Breath
+Attack
+,
+Shapeshift
+,
+Wyvern
+,
+AoE
+,
+Sustained
+,
+Fire
+,
+Duration
+,
+Channelling
+,
+Detonator
+Tier: 13
+Shapeshift
+into a
+Wyvern
+and take to the skies, immolating enemies with a jet of fire.
+Channelling
+ends after a short amount of time but can be prolonged by spending
+Rage
+. Consumes a
+Power Charge
+if possible to
+Empower
+the Skill,
+Gaining
+extra
+Lightning
+damage and spending
+Rage
+more slowly.
+Fury of the Mountain
+Attack
+,
+Shapeshift
+,
+Bear
+,
+Melee
+,
+Slam
+,
+AoE
+,
+Sustained
+,
+Fire
+,
+Duration
+,
+Channelling
+Tier: 5
+Shapeshift
+into a
+Bear
+and repeatedly pound the ground, creating
+Molten Fissures
+that travel randomly in a wide arc in front of you.
+Lunar Blessing
+Warcry
+,
+Attack
+,
+Shapeshift
+,
+Buff
+,
+Werewolf
+,
+Trigger
+,
+AoE
+,
+Cold
+,
+Duration
+Tier: 13
+Shapeshift
+into a
+Werewolf
+and offer your
+Rage
+to the moon to receive a blessing, gaining bonus
+Cold
+damage for yourself and any Wolf
+Minions
+you have from Wolf Pack or Predator's Mark. Spends all
+Rage
+to extend the
+Buff
+'s duration. While the
+Buff
+is active, your
+Werewolf
+Melee
+Attacks
+call down Moonbeams on
+Hit
+.
+Tacati's Ire
+Support
+,
+Lineage
+,
+Chaos
+Supports Skills which
+Hit
+.
+Poison
+inflicted with Supported Skills deals damage faster the higher your
+Rage
+.
+Eternal Rage
+Buff
+,
+Persistent
+Tier: 14
+While active, you constantly regenerate
+Rage
+.
+Walking Calamity
+Attack
+,
+Shapeshift
+,
+Buff
+,
+Bear
+,
+Trigger
+,
+AoE
+,
+Fire
+,
+Duration
+,
+Conditional
+Tier: 13
+Build
+Glory
+by gaining
+Rage
+while already at maximum
+Rage
+. When you have maximum
+Glory
+, roar to the heavens to bring them down upon your enemies. For the duration of the Skill, meteors rain down around you and you
+Gain
+Fire
+damage and
+Rage
+regeneration. This Skill's effects are suppressed if you leave
+Bear
+form, but will resume if you return to
+Bear
+form before the duration expires.
+Prototype Seventeen
+Support
+,
+Lineage
+Supports non-
+Channelling
+Skills you use yourself that
+Hit
+, causing them to gain
+Critical Hit
+chance based on your
+Rage
+, but also remove all
+Rage
+upon
+Critically Hitting
+.
+Medved's Felling
+Support
+,
+Lineage
+,
+Attack
+,
+Melee
+Supports
+Melee
+Attacks
+you use yourself, causing them to attack faster the more
+Rage
+you have and grant
+Rage
+on Hit, but also making you lose Life based on your
+Rage
+when using them.
+Enraged Reaver
++
+10
+to Maximum
+Rage
+while wielding an
+Axe
+Blood of Rage
+Liquid Emotions
+:
+Isolation
+,
+Despair
+,
+Isolation
+Gain
+8
+Rage
+when you use a Life
+Flask
+Ignore Pain
+Liquid Emotions
+:
+Despair
+,
+Fear
+,
+Suffering
+Gain
+3
+Rage
+when
+Hit
+by an Enemy
+Every
+Rage
+also grants
+2
+% increased
+Stun Threshold
+Battle Trance
+Liquid Emotions
+:
+Isolation
+,
+Disgust
+,
+Fear
++8
+to Maximum
+Rage
+Prolonged Fury
+Liquid Emotions
+:
+Ire
+,
+Greed
+,
+Despair
+Inherent loss of
+Rage
+is
+25
+% slower
+Unforgiving
+Liquid Emotions
+:
+Isolation
+,
+Greed
+,
+Greed
++4
+to Maximum
+Rage
+Inherent loss of
+Rage
+is
+20
+% slower
+Vengeful Fury
+Liquid Emotions
+:
+Suffering
+,
+Ire
+,
+Despair
+Every
+Rage
+also grants
+1
+% increased
+Armour
+Gain
+5
+Rage
+when
+Hit
+by an Enemy
+Sudden Infuriation
+Liquid Emotions
+:
+Fear
+,
+Suffering
+,
+Isolation
+4
+% chance that if you would gain
+Rage
+on
+Hit
+, you instead gain up to your maximum Rage
+Primal Rage
+Liquid Emotions
+:
+Suffering
+,
+Guilt
+,
+Paranoia
++
+12
+to maximum
+Rage
+while
+Shapeshifted
+Invigorating Hate
+Liquid Emotions
+:
+Envy
+,
+Disgust
+,
+Despair
+Consume all
+Rage
+when
+Shapeshifting
+to Human form to recover
+1
+% of maximum life per
+Rage
+Consumed
+Mystical Rage
+Liquid Emotions
+:
+Isolation
+,
+Greed
+,
+Envy
+Every
+Rage
+also grants
+2
+% increased
+Spell
+Damage
+Ichlotl's Inferno
+Liquid Emotions
+:
+Envy
+,
+Suffering
+,
+Paranoia
+Every
+Rage
+also grants
+1
+% increased
+Fire
+Damage
+Warlord Berserker
+Liquid Emotions
+:
+Disgust
+,
+Fear
+,
+Fear
+40
+% reduced
+Presence
+Area of Effect
+Allies
+in your
+Presence
+Regenerate
+5
+Rage
+per second if you have gained
+Rage
+Recently
+Bestial Rage
+Liquid Emotions
+:
+Ire
+,
+Disgust
+,
+Fear
+Gain
+1
+Rage
+on
+Melee
+Hit
+Every 10
+Rage
+also grants
+12
+% increased
+Physical
+Damage
+Commanding Rage
+Liquid Emotions
+:
+Disgust
+,
+Guilt
+,
+Suffering
+Every five
+Rage
+also grants you
+2
+% increased Minion Attack Speed
+Every
+Rage
+also grants you
+1
+% increased Minion Damage
+Craving Slaughter
+Liquid Emotions
+:
+Ire
+,
+Despair
+,
+Fear
++
+15
+maximum
+Rage
+if you've used a Skill that Requires
+Glory
+in the past 20 seconds
+Anger Management
++15
+to Maximum
+Rage
+200
+% faster start of inherent
+Rage
+loss
+Requires
+The Unseen Path
+Primal Hunger
+100% more Maximum
+Rage
+Regenerate 1
+Rage
+per second per 4
+Rage
+spent
+Recently
+No
+Rage
+effect
+Grace of the Ancestors
+Liquid Emotions
+:
+Melancholy
+,
+Envy
+,
+Fear
+10
+% increased
+Attack
+Speed
+Every
+Rage
+also grants
+1
+% increased
+Evasion Rating
+Maximum Rage
+Ascendancy:
+Shaman
+Character:
+Druid
++3
+to Maximum
+Rage
+Maximum Rage
+Ascendancy:
+Shaman
+Character:
+Druid
++3
+to Maximum
+Rage
+Druidic Champion
+Ascendancy:
+Shaman
+Character:
+Druid
+Every 2
+Rage
+also grants
+1
+% more
+Spell
+damage
+Furious Wellspring
+Ascendancy:
+Shaman
+Character:
+Druid
+No Inherent loss of
+Rage
+Regenerate
+6
+% of your maximum
+Rage
+per second
+Increases and Reductions to Mana Regeneration Rate also apply to
+Rage
+Regeneration Rate
+Skills have
++5
+to
+Rage
+cost
++7
+to Maximum
+Rage
+Vorana's Fury
+40
+% increased
+Projectile
+Damage
+Gain
+1
+Rage
+on
+Melee
+Hit
+Rage Leech
+When you deal damage with a
+Hit
+,
+Rage
+Leech causes you to recover an amount of
+Rage
+to a percentage of the damage dealt, over a period of one second.
+Hits that deal more than 40,000 total damage are treated as though they only dealt 40,000 damage for this calculation. If this damage is of multiple
+Damage Types
+, the ratios between them will stay the same.
+Monsters have Leech Resistance that increases with monster level, reducing how much you recover from Leech from
+Hits
+against them.
+You can only recover from a single instance of
+Rage
+Leech at a time, and all
+Rage
+Leech is removed when
+Rage
+is filled.
+Druidic Prowess
+Druidic Prowess is a stacking
+Buff
+which grants 10% increased
+Skill Speed
+and causes
+Hits
+with
+Spell
+Damage to grant 3
+Rage
+per stack for 10 seconds. Each stack has an independent duration. Maximum 3 stacks.
+Valour
+Valour grants 1% more
+Armour
+and
+Evasion
+per 1 Valour. By default, you have 40 maximum Valour.
+While you have Valour, you may not gain
+Rage
+or
+Darkness
+. Any Valour gained while you have
+Rage
+instead removes an equal amount of
+Rage
+, and the same is true for
+Darkness
+.
+All Valour is lost if you have not gained or consumed Valour in the last 20 seconds.
+Helbrym's Composure
+While you have this
+Buff
+, damage you take is stored. When the
+Buff
+expires, you gain
+Guard
+equal to 50% of the stored damage and
+Rage
+equal to 3% of the stored damage.
+Bear Form
+Shapeshifting
+into a Bear grants access to devastating
+Slams
+and
+Fire
+Attacks
+fuelled by smouldering
+Rage
+.
+While in Bear form, you gain:
+• +10 to
+Armour
+per level
+• 30% of
+Armour
+also applies to
+Elemental Damage
+• an
+Endurance Charge
+for every 15
+Rage
+you spend
+Primal Hunger
+100% more Maximum
+Rage
+Regenerate 1
+Rage
+per second per 4
+Rage
+spent
+Recently
+No
+Rage
+effect
+Darkness
+Ambushing
+Attacks
+expend all of your Darkness to deal 2% more damage per Darkness expended. By default you have 30 maximum Darkness, and Darkness only decays if you do not gain any for 30 seconds.
+Darkness and
+Rage
+fight for control of your emotions. Gaining Darkness while you have
+Rage
+will cause you to lose
+Rage
+if there isn't space for both, and vice versa.
+Medved's Felling
+Medved's Felling grants Supported Skills:
+20% of maximum
+Rage
+on Melee hit
+5% increased Attack Speed per 5
+Rage
+Acronym
+">
+Rage
+Rage grants 1% more
+Attack
+damage per 1 Rage. By default, you have 30 maximum Rage and lose 1 Rage every 0.2 seconds. Rage loss is paused for 4 seconds upon gaining Rage, or after taking damage.
+Only one
+Hit
+every 0.5 seconds can cause you to gain Rage.
+Rage and
+Darkness
+fight for control of your emotions. Gaining Rage while you have
+Darkness
+will cause you to lose
+Darkness
+if there isn't space for both, and vice versa.
+Skill Gem /8
+Molten Crash
+Shapeshift
+into a burning monstrosity and leap through the air to crash down upon the earth,
+Slamming
+twice and creating
+Molten Fissures
+.
+Consumes
+Rage
+to create additional
+Molten Fissures
+.
+[DNT-UNUSED] Axe Raised Chop
+[DNT-UNUSED] Raise your weapon and channel rage into it, before slashing downwards and dealing massive damage to enemies the path of the attack.
+Maul
+Shapeshift
+into a
+Bear
+and rake enemies with your claws, generating
+Rage
+on
+Hit
+.
+Sanguine Revelry
+Conjure hateful energy to fuel your Rage and Life. While active,
+Bleeding
+enemies you kill have a chance to spawn a Hateful
+Remnant
+, and
+Hitting
+a
+Bleeding
+target spawns a Hateful
+Remnant
+every few seconds. Picking up a Hateful
+Remnant
+grants you Rage and recovers Life based on your current Rage.
+Berserk
+While active, strengthens your
+Rage
+, but causes you to lose Life while not losing
+Rage
+.
+Flame Breath
+Shapeshift
+into a
+Wyvern
+and take to the skies, immolating enemies with a jet of fire.
+Channelling
+ends after a short amount of time but can be prolonged by spending
+Rage
+. Consumes a
+Power Charge
+if possible to
+Empower
+the Skill,
+Gaining
+extra
+Lightning
+damage and spending
+Rage
+more slowly.
+Fury of the Mountain
+Shapeshift
+into a
+Bear
+and repeatedly pound the ground, creating
+Molten Fissures
+that travel randomly in a wide arc in front of you.
+Eternal Rage
+While active, you constantly regenerate
+Rage
+.
+Skill Gem Quality /8
+Berserk
+Grants
+(0
+—
+10)
+% increased
+Rage
+effect
+Eternal Rage
+Regenerate
+(0
+—
+0.5)
+Rage
+per second
+Flame Breath
+Rage
+cost is ignored for an additional
+(0
+—
+1)
+second
+Fury of the Mountain
+Gain
+(0
+—
+2)
+Rage
+on
+Hit
+Maul
+Gain
+(0
+—
+2)
+Rage
+on
+Hit
+Rampage
+Rage
+cost is ignored for an additional
+(0
+—
+1)
+second
+Sanguine Revelry
+Each
+Remnant
+grants
+(0
+—
+2)
+Rage
+Skeletal Reaver
+Minions
+have
+(0
+—
+20)
+% increased effect of
+Rage
+Support Gem /15
+Bhatair's Vengeance
+Supports
+Attacks
+and
+Warcries
+you use or
+Trigger
+yourself that
+Hit
+.
+Freezing
+a target with Supported Skills infuses you and your allies with
+Cold
+for a short time.
+Rage I
+Supports
+Melee
+Attacks
+that
+Hit
+, causing them to grant
+Rage
+on
+Hit
+.
+Rage II
+Supports
+Melee
+Attacks
+that
+Hit
+, causing them to grant
+Rage
+on
+Hit
+.
+Rage III
+Supports
+Melee
+Attacks
+, causing them to grant
+Rage
+on
+Hit
+. Supported Skills have signficantly higher
+Attack
+speed while the user is not at maximum
+Rage
+.
+Enraged Warcry I
+Supports
+Warcries
+, causing them to spend
+Rage
+to bypass their Cooldown.
+Enraged Warcry II
+Supports
+Warcries
+, causing them to spend
+Rage
+to bypass their Cooldown.
+Raging Cry
+Supports
+Warcry
+Skills, causing them to grant you
+Rage
+on use depending on counted monster
+Power
+.
+Rageforged I
+Supports any damaging Skill that you use or
+Trigger
+yourself, causing it to spend
+Rage
+to deal more damage. If you don't have enough
+Rage
+to spend, the damage bonus will not apply.
+Rageforged II
+Supports any damaging Skill that you use or
+Trigger
+yourself, causing it to spend
+Rage
+to deal more damage, with a chance to skip spending
+Rage
+while still benefitting as though it had. If you don't have enough
+Rage
+to spend, the damage bonus will not apply.
+Font of Rage
+Supports Skills which create
+Totems
+.
+Totems
+created by Supported Skills generate a Font of Rage which will
+Leech Rage
+to
+Allies
+within it.
+Relentless Rage
+Supports Skills you use yourself. On spending
+Rage
+with any Skill you will gain a
+Buff
+. Using Supported Skills consumes this
+Buff
+to grant you
+Rage
+.
+Tacati's Ire
+Supports Skills which
+Hit
+.
+Poison
+inflicted with Supported Skills deals damage faster the higher your
+Rage
+.
+Helbrym's Hide
+Supports
+Shapeshifting
+Skills, causing them to grant
+Helbrym's Composure
+for a brief duration when they cause you to
+Shapeshift
+.
+Shapeshifting
+into a different form before the
+Buff
+expires causes it to be removed without effect.
+Prototype Seventeen
+Supports non-
+Channelling
+Skills you use yourself that
+Hit
+, causing them to gain
+Critical Hit
+chance based on your
+Rage
+, but also remove all
+Rage
+upon
+Critically Hitting
+.
+Medved's Felling
+Supports
+Melee
+Attacks
+you use yourself, causing them to attack faster the more
+Rage
+you have and grant
+Rage
+on Hit, but also making you lose Life based on your
+Rage
+when using them.
+Item mods /14
+Name
+Level
+Pre/Suf
+Description
+Weight
+of Raging
+55
+Suffix
++(5
+—
+8)
+to Maximum
+Rage
+two_hand_weapon
+0
+sword
+1
+mace
+1
+default
+0
+of Berserking
+75
+Suffix
++(9
+—
+12)
+to Maximum
+Rage
+two_hand_weapon
+0
+sword
+1
+mace
+1
+default
+0
+of Raging
+55
+Suffix
++(8
+—
+12)
+to Maximum
+Rage
+one_hand_weapon
+0
+talisman
+1
+sword
+1
+mace
+1
+default
+0
+of Berserking
+75
+Suffix
++(13
+—
+18)
+to Maximum
+Rage
+one_hand_weapon
+0
+talisman
+1
+sword
+1
+mace
+1
+default
+0
+1
+Corrupted
+Grants
+1
+Rage
+on
+Hit
+mace
+1
+sword
+1
+axe
+1
+flail
+1
+warstaff
+1
+dagger
+1
+spear
+1
+default
+0
+1
+Unique
+Grants
+(4
+—
+6)
+Rage
+on
+Hit
+mace
+1
+sword
+1
+axe
+1
+flail
+1
+warstaff
+1
+dagger
+1
+spear
+1
+default
+0
+Vorana's
+45
+Prefix
++(4
+—
+7)
+to Maximum
+Rage
+berserking
+1
+default
+0
+Vorana's
+75
+Prefix
++(8
+—
+12)
+to Maximum
+Rage
+berserking
+1
+default
+0
+Vorana's
+45
+Prefix
+(20
+—
+34)
+% increased
+Rage
+Cost
+Efficiency
+berserking
+1
+default
+0
+Vorana's
+75
+Prefix
+(35
+—
+60)
+% increased
+Rage
+Cost
+Efficiency
+berserking
+1
+default
+0
+of the Berserker
+45
+Suffix
+Inherent
+Rage
+loss starts 1 second later
+berserking
+1
+default
+0
+of the Berserker
+75
+Suffix
+Inherent
+Rage
+loss starts
+(3
+—
+5)
+seconds later
+berserking
+1
+default
+0
+of the Berserker
+45
+Suffix
+Gain
+(4
+—
+5)
+Rage
+when
+Hit
+by an Enemy
+berserking
+1
+default
+0
+of the Berserker
+75
+Suffix
+Gain
+(6
+—
+10)
+Rage
+when
+Hit
+by an Enemy
+berserking
+1
+default
+0
+Misc mods /10
+Name
+Level
+Domain
+Pre/Suf
+Description
+Weight
+Angry
+1
+Jewel
+Prefix
++(1
+—
+2)
+to Maximum
+Rage
+strjewel
+1
+default
+0
+of Raging
+1
+Jewel
+Suffix
+Gain
+1
+Rage
+on
+Melee
+Hit
+Attack
+strjewel
+1
+default
+0
+of Retribution
+1
+Jewel
+Suffix
+Gain
+(1
+—
+3)
+Rage
+when
+Hit
+by an Enemy
+strjewel
+1
+default
+0
+Angry
+1
+Jewel
+Prefix
+Notable Passive Skills in Radius also grant
++1
+to Maximum
+Rage
+str_radius_jewel
+1
+default
+0
+of Raging
+1
+Jewel
+Suffix
+Notable Passive Skills in Radius also grant Gain
+1
+Rage
+on
+Melee
+Hit
+Attack
+str_radius_jewel
+1
+default
+0
+of Retribution
+1
+Jewel
+Suffix
+Notable Passive Skills in Radius also grant Gain
+(1
+—
+2)
+Rage
+when
+Hit
+by an Enemy
+str_radius_jewel
+1
+default
+0
+1
+Abyss
+Unique
+Gain
+1
+Rage
+on
+Melee
+Hit
+Attack
+heart_unique_jewel_suffix
+1
+default
+0
+1
+Abyss
+Unique
+Gain
+(1
+—
+2)
+Rage
+when
+Hit
+by an Enemy
+heart_unique_jewel_suffix
+1
+default
+0
+of Ulaman
+65
+Abyss
+Suffix
+Gain
+(3
+—
+6)
+Rage
+on
+Melee
+Hit
+kurgal
+Attack
+talisman
+1
+default
+0
+amanamu_mod
+1
+1
+SanctumSpecial
+Suffix
+dummy expedition sentinel rage rune [1]
+default
+1
+Item /19
+Dark Blade
+Physical
+Damage:
+33-69
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.45
+Weapon Range:
+1.3
+Requires:
+Level 63
+,
+51 Str
+,
+72 Dex
+Grants
+(2
+—
+3)
+Rage
+on
+Hit
+Gains
+1
+to
+2
+Added
+Chaos
+damage per
+Rage
+Hook Axe
+Physical
+Damage:
+5-14
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.45
+Weapon Range:
+1.3
+Requires:
+Level 4
+,
+9 Str
+Grants
+1
+Rage
+on
+Hit
+Maji Talisman
+Physical
+Damage:
+62-115
+Critical Hit
+Chance:
+8%
+Attacks per Second:
+1.2
+Weapon Range:
+1.2
+Requires:
+Level 79
+,
+100 Str
+,
+67 Int
++(7
+—
+10)
+to Maximum
+Rage
+Fury Talisman
+Physical
+Damage:
+53-98
+Critical Hit
+Chance:
+8%
+Attacks per Second:
+1.2
+Weapon Range:
+1.2
+Requires:
+Level 59
+,
+67 Str
+,
+48 Int
++(7
+—
+10)
+to Maximum
+Rage
+Rabid Talisman
+Physical
+Damage:
+32-59
+Critical Hit
+Chance:
+8%
+Attacks per Second:
+1.2
+Weapon Range:
+1.2
+Requires:
+Level 34
+,
+40 Str
+,
+29 Int
++(7
+—
+10)
+to Maximum
+Rage
+Roaring Talisman
+Physical
+Damage:
+55-92
+Critical Hit
+Chance:
+8%
+Attacks per Second:
+1.2
+Weapon Range:
+1.2
+Requires:
+Level 54
+,
+62 Str
+,
+44 Int
+Warcries grant
+(1
+—
+2)
+Rage
+per 5
+Power
+of Enemies in range
+Idol of Silk
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Shields:
+15
+% increased
+Block
+chance while your
+Companion
+is in your
+Presence
+Bucklers
+:
+companions gain onslaught when you parry [1]
+Sceptres
+:
+Companions
+in your
+Presence
+gain
+1
+Rage
+on hit
+Bonded
+:
+Shields:
++3
+% to maximum
+Block
+chance
+Bucklers
+:
+30
+% increased
+Parry
+Range
+Sceptres
+:
+Companions
+have
+30
+% increased Area of Effect
+Tzamoto's Soul Core of Ferocity
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Helmets
+:
++4
+to Maximum
+Rage
+Boar Idol
+Stack Size:
+1 / 10
+Gloves
+: Gain
+1
+Rage
+on
+Melee
+Hit
+Sceptres
+:
+Allies
+in your
+Presence
+Regenerate
+0.5
+% of your Maximum Life per second
+Bonded
+:
+Gloves
+:
+25
+% increased
+Warcry
+Cooldown Recovery Rate
+Sceptres
+:
+25
+% increased Life Regeneration rate while
+Shapeshifted
+Liquid Despair
+Stack Size:
+1 / 10
+Players in Area are
+20
+%
+Delirious
+30
+% increased Stack size of Simulacrum Splinters found in your Maps
+Removes a random modifer and Augments a
+Rare
+Basic Jewel
+with a
+new guaranteed
+Crafted
+modifier
+&nbsp
+Ruby Suffix: Gain
+1
+Rage
+on
+Melee
+Hit
+Sapphire Suffix:
+(6
+—
+9)
+% increased Skill Effect Duration
+Emerald Prefix:
+(8
+—
+12)
+% increased
+Magnitude
+of
+Ailments
+you inflict
+Concentrated Liquid Suffering
+Stack Size:
+1 / 10
+Players in Area are
+25
+%
+Delirious
+Unique
+Monsters in your Maps have
+1
+additional Rare
+Modifiers
+Removes a random modifer and Augments a
+Rare
+Basic Jewel
+with a
+new guaranteed
+Crafted
+modifier
+&nbsp
+Ruby Prefix:
++(1
+—
+2)
+to Maximum
+Rage
+Sapphire Prefix:
+(4
+—
+6)
+% increased Area of Effect
+Emerald Suffix:
+(1
+—
+2)
+% increased Movement Speed
+Ancient Liquid Despair
+Stack Size:
+1 / 10
+Removes a random modifer and Augments a
+Rare
+Time-Lost
+Jewel
+with a
+new guaranteed
+Crafted
+modifier
+&nbsp
+Ruby Suffix: Notable Passive Skills in Radius also grant Gain
+1
+Rage
+on
+Melee
+Hit
+Sapphire Suffix: Notable Passive Skills in Radius also grant
+(3
+—
+5)
+% increased Skill Effect Duration
+Emerald Prefix: Notable Passive Skills in Radius also grant
+(4
+—
+6)
+% increased
+Magnitude
+of
+Ailments
+you inflict
+Ancient Concentrated Liquid Suffering
+Stack Size:
+1 / 10
+Removes a random modifer and Augments a
+Rare
+Time-Lost
+Jewel
+with a
+new guaranteed
+Crafted
+modifier
+&nbsp
+Ruby Prefix: Notable Passive Skills in Radius also grant
++1
+to Maximum
+Rage
+Sapphire Prefix: Notable Passive Skills in Radius also grant
+(2
+—
+3)
+% increased Area of Effect
+Emerald Suffix: Notable Passive Skills in Radius also grant
+1
+% increased Movement Speed
+Rune of Confrontation
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 15
+Quarterstaff or Spear: Gain
+4
+Rage
+on
+Melee
+Hit
+,
+-10
+to Maximum
+Rage
+Bonded
+:
+Quarterstaff or Spear:
+10
+% increased effects of
+Rage
+Legacy of Bristleboar
+Limited to:
+1
+Aldur's Legacy
+Requires:
+Level 65
+Socket-bound
+Body Armours
+: Every
+Rage
+also grants
+1
+Life Regeneration per second, Gain
+5
+Rage
+when
+Hit
+by an Enemy
+Bonded
+:
+Body Armours
+:
++3
+to Maximum
+Rage
+Legacy of Horns of Brynden
+Limited to:
+1
+Aldur's Legacy
+Requires:
+Level 65
+Socket-bound
+Helmets
+: Every
+Rage
+also grants
+1
+% increased
+Armour
+, Gain
+1
+Rage
+on
+Melee
+Hit
+Bonded
+:
+Helmets
+:
++3
+to Maximum
+Rage
+Legacy of Wings of Caelyn
+Limited to:
+1
+Aldur's Legacy
+Requires:
+Level 65
+Socket-bound
+Helmets
+: Gain
+1
+Rage
+on
+Melee
+Hit
+, Every
+Rage
+also grants
+1
+% increased
+Stun Threshold
+Bonded
+:
+Helmets
+: Every five
+Rage
+also grants you
+1
+% increased Movement Speed
+Legacy of Amor Mandragora
+Limited to:
+1
+Aldur's Legacy
+Requires:
+Level 65
+Socket-bound
+Talismans
+: Gain 1
+Druidic Prowess
+for every 20 total Rage spent
+Bonded
+:
+Talismans
+: Enemies in your
+Presence
+are
+Hindered
+Legacy of Spiteful Floret
+Limited to:
+1
+Aldur's Legacy
+Requires:
+Level 65
+Socket-bound
+Talismans
+: Every 5
+Rage
+also grants
+5
+% of Damage taken
+Recouped
+as Life
+Bonded
+:
+Talismans
+:
++10
+to
+Strength
+Unique /9
+Body Armours
+Charms
+Gloves
+Helmets
+Life Flasks
+Talismans
+Bristleboar
+Leather Vest
+Body Armours
+Requires:
+Level 1
+50
+% reduced
+Evasion
+Rating
++(40
+—
+60)
+to maximum Life
+(3
+—
+5)
+Life Regeneration per second
+Gain
+5
+Rage
+when
+Hit
+by an Enemy
+Gain
+30
+Rage
+when
+Critically Hit
+by an Enemy
+Wings of Caelyn
+Rusted Greathelm
+Helmets
+Requires:
+Level 1
++20
+to
+Armour
+(5
+—
+15)
+% increased
+Rarity of Items
+found
++(20
+—
+30)
+to
+Dexterity
+Gain
+1
+Rage
+on
+Melee
+Hit
+Every
+Rage
+also grants
+1
+% increased
+Stun Threshold
+Hateforge
+Moulded Mitts
+Gloves
+Requires:
+Level 60
+,
+42 Str
+(300
+—
+400)
+% increased
+Armour
+Gain
+(3
+—
+6)
+Rage
+on
+Hit
+Gain a random
+Charge
+on reaching Maximum
+Rage
+, no more than once every
+(3
+—
+6)
+seconds
+Lose all
+Rage
+on reaching Maximum
+Rage
+(-10
+—
+10)
+to Maximum
+Rage
+Horns of Bynden
+Rusted Greathelm
+Helmets
+Requires:
+Level 1
++20
+to
+Armour
+(5
+—
+15)
+% increased
+Rarity of Items
+found
++(20
+—
+30)
+to
+Strength
+Every
+Rage
+also grants
+1
+% increased
+Armour
+Gain
+1
+Rage
+on
+Melee
+Hit
+Death Articulated
+Ornate Gauntlets
+Gloves
+Requires:
+Level 61
+,
+42 Str
+,
+42 Dex
+(100
+—
+150)
+% increased
+Armour
+and
+Evasion
+(5
+—
+10)
+% increased
+Attack
+Speed
++(17
+—
+23)
+% to
+Chaos Resistance
+Lose
+5
+% of maximum Life per second
+Regenerate
+5
+Rage
+per second
+No Inherent loss of
+Rage
+Ngamahu's Chosen
+Ruby Charm
+Charms
+Requires:
+Level 5
+Used when you take
+Fire
+damage from a
+Hit
+(30
+—
+40)
+% increased maximum Charges
+Grants up to your maximum
+Rage
+on use
+Blood of the Warrior
+Gargantuan Life Flask
+Life Flasks
+Requires:
+Level 40
+90
+% less Life Recovered
+Effect is not removed when Unreserved Life is Filled
+(15
+—
+30)
+% of Damage taken during effect
+Recouped
+as Life
+Gain
+(3
+—
+5)
+Rage
+when
+Hit
+by an Enemy during effect
+No Inherent loss of
+Rage
+during effect
+(25
+—
+50)
+% increased Duration
+Amor Mandragora
+Changeling Talisman
+Talismans
+Requires:
+Level 1
+Adds
+(16
+—
+20)
+to
+(23
+—
+27)
+Physical
+Damage
++(8
+—
+15)
+to
+Intelligence
+(10
+—
+15)
+% increased Skill Effect Duration
+Enemies in your
+Presence
+are
+Hindered
+Gain 1
+Druidic Prowess
+for every 20 total Rage spent
+Spiteful Floret
+Nettle Talisman
+Talismans
+Requires:
+Level 5
+,
+9 Str
+,
+8 Int
+Grants Skill: Level 2
+Sanguine Revelry
+(60
+—
+90)
+% increased
+Physical
+Damage
+(6
+—
+10)
+% increased
+Attack
+Speed
++(7
+—
+14)
+to
+Strength
+50
+% chance to inflict
+Bleeding
+on
+Hit
+Every 5
+Rage
+also grants
+5
+% of Damage taken
+Recouped
+as Life
+Passive /19
+Enraged Reaver
++
+10
+to Maximum
+Rage
+while wielding an
+Axe
+Blood of Rage
+Liquid Emotions
+:
+Isolation
+,
+Despair
+,
+Isolation
+Gain
+8
+Rage
+when you use a Life
+Flask
+Ignore Pain
+Liquid Emotions
+:
+Despair
+,
+Fear
+,
+Suffering
+Gain
+3
+Rage
+when
+Hit
+by an Enemy
+Every
+Rage
+also grants
+2
+% increased
+Stun Threshold
+Battle Trance
+Liquid Emotions
+:
+Isolation
+,
+Disgust
+,
+Fear
++8
+to Maximum
+Rage
+Prolonged Fury
+Liquid Emotions
+:
+Ire
+,
+Greed
+,
+Despair
+Inherent loss of
+Rage
+is
+25
+% slower
+Unforgiving
+Liquid Emotions
+:
+Isolation
+,
+Greed
+,
+Greed
++4
+to Maximum
+Rage
+Inherent loss of
+Rage
+is
+20
+% slower
+Vengeful Fury
+Liquid Emotions
+:
+Suffering
+,
+Ire
+,
+Despair
+Every
+Rage
+also grants
+1
+% increased
+Armour
+Gain
+5
+Rage
+when
+Hit
+by an Enemy
+Sudden Infuriation
+Liquid Emotions
+:
+Fear
+,
+Suffering
+,
+Isolation
+4
+% chance that if you would gain
+Rage
+on
+Hit
+, you instead gain up to your maximum Rage
+Primal Rage
+Liquid Emotions
+:
+Suffering
+,
+Guilt
+,
+Paranoia
++
+12
+to maximum
+Rage
+while
+Shapeshifted
+Invigorating Hate
+Liquid Emotions
+:
+Envy
+,
+Disgust
+,
+Despair
+Consume all
+Rage
+when
+Shapeshifting
+to Human form to recover
+1
+% of maximum life per
+Rage
+Consumed
+Mystical Rage
+Liquid Emotions
+:
+Isolation
+,
+Greed
+,
+Envy
+Every
+Rage
+also grants
+2
+% increased
+Spell
+Damage
+Ichlotl's Inferno
+Liquid Emotions
+:
+Envy
+,
+Suffering
+,
+Paranoia
+Every
+Rage
+also grants
+1
+% increased
+Fire
+Damage
+Warlord Berserker
+Liquid Emotions
+:
+Disgust
+,
+Fear
+,
+Fear
+40
+% reduced
+Presence
+Area of Effect
+Allies
+in your
+Presence
+Regenerate
+5
+Rage
+per second if you have gained
+Rage
+Recently
+Bestial Rage
+Liquid Emotions
+:
+Ire
+,
+Disgust
+,
+Fear
+Gain
+1
+Rage
+on
+Melee
+Hit
+Every 10
+Rage
+also grants
+12
+% increased
+Physical
+Damage
+Commanding Rage
+Liquid Emotions
+:
+Disgust
+,
+Guilt
+,
+Suffering
+Every five
+Rage
+also grants you
+2
+% increased Minion Attack Speed
+Every
+Rage
+also grants you
+1
+% increased Minion Damage
+Craving Slaughter
+Liquid Emotions
+:
+Ire
+,
+Despair
+,
+Fear
++
+15
+maximum
+Rage
+if you've used a Skill that Requires
+Glory
+in the past 20 seconds
+Anger Management
++15
+to Maximum
+Rage
+200
+% faster start of inherent
+Rage
+loss
+Requires
+The Unseen Path
+Primal Hunger
+100% more Maximum
+Rage
+Regenerate 1
+Rage
+per second per 4
+Rage
+spent
+Recently
+No
+Rage
+effect
+Grace of the Ancestors
+Liquid Emotions
+:
+Melancholy
+,
+Envy
+,
+Fear
+10
+% increased
+Attack
+Speed
+Every
+Rage
+also grants
+1
+% increased
+Evasion Rating
+Ascendancy Passive /2
+Druidic Champion
+Ascendancy:
+Shaman
+Character:
+Druid
+Every 2
+Rage
+also grants
+1
+% more
+Spell
+damage
+Furious Wellspring
+Ascendancy:
+Shaman
+Character:
+Druid
+No Inherent loss of
+Rage
+Regenerate
+6
+% of your maximum
+Rage
+per second
+Increases and Reductions to Mana Regeneration Rate also apply to
+Rage
+Regeneration Rate
+Skills have
++5
+to
+Rage
+cost
++7
+to Maximum
+Rage
+Timeless Jewel Passive /2
+Chainbreaker
+Lethal Pride
+:
+Akoya
+Mana Recovery from Regeneration is not applied
+1 Rage Regenerated for every 25 Mana Regeneration per Second
+Skills Cost +3 Rage
+Vorana's Fury
+40
+% increased
+Projectile
+Damage
+Gain
+1
+Rage
+on
+Melee
+Hit
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright &copy; 2014-2026 PoE2DB.

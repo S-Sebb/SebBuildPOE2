@@ -1,0 +1,1139 @@
+Infernal Cry - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Infernal Cry SkillGemInfernalCry
+Supported By /219
+Microtransactions /2
+infernal_cry buff
+SkillGemInfernalCry ">
+Infernal Cry
+Attack
+Warcry , Trigger , AoE , Fire , Duration , Nova
+Tier: 3
+Level: (3 — 20)
+Cost: (24 — 85) Mana
+Cooldown Time: 8.00 s
+Use Time: 0.80 sec
+Requires: Level (6 — 90) , (14 — 157) Str
+Perform a Warcry , Empowering subsequent Melee Attacks if there are enemies nearby. Enemies in the warcry's area are destabilised and will Combust on death. This Skill's cooldown can be bypassed by expending an Endurance Charge .
+Infernal Cry
+Empowers one Attack per 10 enemy Power in
+range, counting up to 50 Power
+Empowered Attacks Gain (32 — 49) % of damage as extra Fire damage
+Warcry radius is 4 metres
+Destabilises Enemies for 8 seconds
+can perform skill while moving [1]
+cannot cancel skill before contact point [1]
+display statset no hit damage [1]
+infernal cry explosion delay ms [200]
+movement speed +% final while performing action [-70]
+movement speed acceleration +% per second while performing action [160]
+movement speed while performing action locked duration % [50]
+warcry count power from enemies [1]
+warcry minimum benefit if monster power present [1]
+Additional Effects From Quality:
+Empowered Attacks Gain (0 — 10) % of damage as extra Fire damage
+(0 — 20) % more Area of Effect
+Combust
+Use Time: 1.00 sec
+Attack Damage: (61 — 181)% of base
+The enemy's Corpse violently explodes, dealing Fire damage in an area around it.
+Converts 100 % of Physical damage to Fire damage
+Deals 10 % more Fire Damage per 1 Power of exploding Corpse
+Explosion radius is 1.6 metres
+base skill show average damage instead of dps [1]
+damage cannot be reflected [1]
+is area damage [1]
+triggerable in any set [1]
+triggered by infernal cry [1]
+Skills can be managed in the Skills Panel.
+Show hidden stats Open Video
+Recommended Support Gems /5
+Tier
+Gems
+1
+Battershout , Tireless
+2
+Second Wind I , Lifetap , Raging Cry
+3
+Corrupting Cry I , Cooldown Recovery I , Astral Projection
+4
+Efficiency II , Enraged Warcry I , Cooldown Recovery II
+5
+Enraged Warcry II , Corrupting Cry II , Fire Mastery
+From /1
+Uncut Skill Gem (Level 3)
+Level Effect /38
+Level
+Requires Level
+Str
+Mana
+InfernalCryCorpseExplosionPlayer
+Empowered Attacks Gain 30 % of damage as extra Fire damage
+3
+6
+14
+24
+61%
+32
+4
+10
+21
+27
+66%
+33
+5
+14
+28
+30
+72%
+34
+6
+18
+35
+33
+77%
+35
+7
+22
+41
+36
+83%
+36
+8
+26
+48
+39
+88%
+37
+9
+31
+57
+42
+93%
+38
+10
+36
+65
+46
+99%
+39
+11
+41
+74
+49
+105%
+40
+12
+46
+82
+52
+111%
+41
+13
+52
+92
+56
+117%
+42
+14
+58
+103
+60
+125%
+43
+15
+64
+113
+64
+132%
+44
+16
+66
+116
+68
+141%
+45
+17
+72
+126
+72
+150%
+46
+18
+78
+137
+76
+159%
+47
+19
+84
+147
+80
+170%
+48
+20
+90
+157
+85
+181%
+49
+21
+90
+193%
+50
+22
+94
+206%
+51
+23
+99
+220%
+52
+24
+104
+234%
+53
+25
+110
+250%
+54
+26
+115
+267%
+55
+27
+120
+284%
+56
+28
+126
+303%
+57
+29
+132
+324%
+58
+30
+138
+345%
+59
+31
+144
+368%
+60
+32
+151
+393%
+61
+33
+157
+419%
+62
+34
+164
+447%
+63
+35
+171
+476%
+64
+36
+178
+508%
+65
+37
+185
+542%
+66
+38
+193
+578%
+67
+39
+201
+617%
+68
+40
+208
+658%
+69
+Acronym
+Melee , Warcry , Fire damage , Gain , Empower
+Id
+InfernallCry
+BaseType
+Infernal Cry
+Class
+Skill Gems
+TargetTypes
+Any
+Type
+Warcry, Area, Duration, Fire, Cooldown, ConsumesCharges, EmpowersOtherSkill, UsableWhileMoving, SkillConsumesEnduranceChargesOnUse, Nova
+BuffIcon
+ItemType
+Metadata/Items/Gems/SkillGemInfernalCry
+ActiveSkillsCode
+infernal_cry
+Version history /3
+Version
+Changes
+1.0.0
+- Infernal Cry : Now has 20% more Area of Effect (previously +3m to Radius).
+- Infernal Cry :Combust now deals Attack Damage based on your Weapon Damage, dealing 61-181% Attack Damage at gem levels 3-20 (previously base Fire Attack Damage).
+- Fixed a visual bug where effects from Infernal Cry and Fortifying Cry could persist after using up their Empowerments.
+0.3.0b
+* Clarified the Skill Description for Infernal Cry to indicate that it only Empowers Melee Attacks.
+0.3.0
+- Infernal Cry: Now empowers one Attack per 10 enemy Power in range, counting up to 50 power (previously one Attack, plus an additional Attack per Endurance Charge consumed). It no longer has 4-38% increased Warcry Speed, while Empowered Attacks now gain 32-49% of Damage as Fire Damage (previously 5% per 5 Power of enemies in range, up to 100%). Infernal Cry's Combust now deals 6-9 to 112-167 Fire Damage at Gem levels 3-20 (previously 11-17 to 120-180), though it now deals significantly more Damage at Gem levels past 20. Now allows you to expend an endurance charge to bypass the cooldown, rather than consuming endurance charges to empower additional attacks. Quality now provides Empowered Attacks gain 0-10% of Damage as Fire Damage (previously gained +0-10% of Damage as Fire Damage per 5 Power of enemies in range, up to +0-50%).
+Supported By /219
+Fire Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Fire damage but deal less Cold and Lightning damage.
+Infernal Cry
+Combust
+Efficiency I Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Efficiency II Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Knockback Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Knock Back targets.
+Infernal Cry
+Combust
+Life Leech I Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Infernal Cry
+Combust
+Life Leech II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Infernal Cry
+Combust
+Life Leech III Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing their Physical damage to Leech Life and preventing Leech gained this way from being removed at full Life.
+Infernal Cry
+Combust
+Fire Penetration II Supports any Skill that Hits , making those Hits ignore the target's Fire resistance.
+Infernal Cry
+Combust
+Bleed I Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Infernal Cry
+Combust
+Bleed II Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Infernal Cry
+Combust
+Bleed III Supports any Skill that Hits , causing it to inflict Bleeding .
+Infernal Cry
+Combust
+Bleed IV Supports any Skill that Hits , causing it to deal more Melee Physical damage to Bleeding targets, but be unable to inflict Bleeding itself. Supported Skills also inflict Incision on Hit .
+Infernal Cry
+Combust
+Immolate Tier: 3 (Item Level 33)
+Supports Attacks , granting them extra Fire Damage against Ignited enemies but making them unable to Ignite enemies themselves.
+Infernal Cry
+Combust
+Brutality I Tier: 1
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Infernal Cry
+Combust
+Brutality II Tier: 2 (Item Level 16)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Infernal Cry
+Combust
+Pure Brutality Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Infernal Cry
+Combust
+Lifetap Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit .
+Atalui's Bloodletting Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit .
+Execute I Tier: 1
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Infernal Cry
+Combust
+Execute II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Infernal Cry
+Combust
+Execute III Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life , as well as dealing more damage while you are on Low Life .
+Infernal Cry
+Combust
+Compressed Duration I Tier: 1
+Supports any Skill with a duration, making that duration shorter.
+Infernal Cry
+Combust
+Compressed Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration shorter.
+Infernal Cry
+Combust
+Prolonged Duration I Tier: 1
+Supports any Skill with a duration, making that duration longer.
+Infernal Cry
+Combust
+Prolonged Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration longer.
+Infernal Cry
+Combust
+Ignite I Tier: 1
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Infernal Cry
+Combust
+Ignite II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Infernal Cry
+Combust
+Ignite III Tier: 5 (Item Level 55)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Infernal Cry
+Combust
+Searing Flame I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Infernal Cry
+Combust
+Searing Flame II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Infernal Cry
+Combust
+Searing Flame III Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Infernal Cry
+Combust
+Eternal Flame I Tier: 1
+Supports any Skill that Hits , causing its Ignites to last longer.
+Infernal Cry
+Combust
+Eternal Flame II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing its Ignites to last longer.
+Infernal Cry
+Combust
+Inferno Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to refresh Ignites on Critical Hit .
+Infernal Cry
+Combust
+Exploit Weakness Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal more damage against targets with Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Infernal Cry
+Combust
+Enraged Warcry I Tier: 4 (Item Level 45)
+Supports Warcries , causing them to spend Rage to bypass their Cooldown.
+Infernal Cry
+Combust
+Enraged Warcry II Tier: 5 (Item Level 55)
+Supports Warcries , causing them to spend Rage to bypass their Cooldown.
+Infernal Cry
+Combust
+Combustion Tier: 3 (Item Level 33)
+Supports Attacks Skills. Killing an enemy Ignited by Supported Skills imbues your Attacks with Fire damage for a short time.
+Infernal Cry
+Combust
+Stun I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Infernal Cry
+Combust
+Stun II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Infernal Cry
+Combust
+Relentless Stun Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to build up Stun significantly more quickly, at the cost of damage.
+Infernal Cry
+Combust
+Break Endurance Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing the Skill to have a chance based on the target's Power to grant an Endurance Charge when Fully Breaking target Armour .
+Infernal Cry
+Combust
+Raging Cry Tier: 2 (Item Level 16)
+Supports Warcry Skills, causing them to grant you Rage on use depending on counted monster Power .
+Infernal Cry
+Combust
+Armour Demolisher I Tier: 1
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Infernal Cry
+Combust
+Armour Demolisher II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Infernal Cry
+Combust
+Rageforged I Tier: 4 (Item Level 45)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage. If you don't have enough Rage to spend, the damage bonus will not apply.
+Infernal Cry
+Combust
+Rageforged II Tier: 5 (Item Level 55)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage, with a chance to skip spending Rage while still benefitting as though it had. If you don't have enough Rage to spend, the damage bonus will not apply.
+Infernal Cry
+Combust
+Armour Explosion Tier: 1
+Supports Attacks and Warcries that Hit , causing them to Trigger a Fiery Explosion when they Fully Break an enemy's Armour .
+Infernal Cry
+Combust
+Armour Implosion Tier: 3 (Item Level 33)
+Supports Attacks and Warcries that Hit , causing them to Trigger an Implosion when they Hit an enemy with Fully Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Infernal Cry
+Combust
+Fire Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Ignite
+Infernal Cry
+Combust
+Deep Cuts I Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Infernal Cry
+Combust
+Deep Cuts II Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Infernal Cry
+Combust
+Corrupting Cry I Tier: 3 (Item Level 33)
+Supports Warcries , Triggering Corrupted Cry to inflict Corrupted Blood on targets in their area of effect.
+Infernal Cry
+Combust
+Corrupting Cry II Tier: 5 (Item Level 55)
+Supports Warcries , Triggering Corrupted Cry to inflict Corrupted Blood on targets in their area of effect.
+Infernal Cry
+Combust
+Paquate's Pact Supports Warcries , Triggering Twisted Pact to inflict Corrupted Blood on targets in their area of effect, at the cost of your Life.
+Infernal Cry
+Combust
+Compound Fracture Tier: 3 (Item Level 33)
+Supports Skills that Hit . Supported Skills Aggravate Bleeding on Hitting Heavily Stunned targets.
+Infernal Cry
+Combust
+Armour Break II Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Infernal Cry
+Combust
+Armour Break III Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Infernal Cry
+Combust
+Elemental Armament I Tier: 1
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Infernal Cry
+Combust
+Elemental Armament II Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Infernal Cry
+Combust
+Elemental Confluence Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more Elemental damage and to deal more damage for each Elemental Ailment on targets they Hit . Supported Skills cannot themselves inflict Elemental Ailments .
+Infernal Cry
+Combust
+Heft Tier: 5 (Item Level 55)
+Supports Skills which deal damage, increasing the maximum Physical damage of their Hits .
+Infernal Cry
+Combust
+Battershout Tier: 1
+Supports Warcry Skills. Supported Skills Consume Fully Broken Armour to trigger Physical damage explosions on targets within their range but cannot themselves Break Armour .
+Infernal Cry
+Combust
+Rusted Spikes Supports Skills which deal damage with Hits . When Supported Skills Pin a target, they also Aggravate Bleeding on that target.
+Infernal Cry
+Combust
+Tireless Tier: 1
+Supports Skills that can Empower a specific number of other Skills. Attacks Empowered by Supported Skills have a chance not to lower the Empowerment count of Supported Skills when they are used.
+Infernal Cry
+Combust
+Incision Supports Attacks that Hit . Supported Skills inflict Incision on Hit , which causes targets to be increasingly more likely to be inflicted with Bleeding . All Incision is removed from a target on inflicting it with Bleeding .
+Infernal Cry
+Combust
+Enduring Impact I Tier: 1
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Infernal Cry
+Combust
+Enduring Impact II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Infernal Cry
+Combust
+Xoph's Pyre Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Ignite .
+Infernal Cry
+Combust
+Uul-Netol's Embrace Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Break Armour .
+Infernal Cry
+Combust
+Uhtred's Exodus Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Amanamu's Tithe Supports any Skill that Hits , granting an Abyssal Monster Modifier when it Culls a target.
+Infernal Cry
+Combust
+Exposing Cry Tier: 4 (Item Level 45)
+Supports Warcries , causing them to apply Exposure on Hit .
+Infernal Cry
+Combust
+Zerphi's Infamy Supports Attacks and Warcries you use yourself. Supported Skills gain a Glory requirement, and build Glory when you spend Life on Skills. Supported Skills deal more damage and have significantly
+increased area of effect.
+Infernal Cry
+Combust
+Echoing Cry Tier: 4 (Item Level 45)
+Supports Warcries . Supported Skills Echo twice, and their area grows larger each time, but are less effective and require you to have travelled a certain distance before use.
+Infernal Cry
+Combust
+Overpowering Fury Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Heavily Stunning a target with Supported Skills infuses your damage with Physical damage for a short time.
+Open Wound Tier: 1
+Supports Attacks that Hit , causing targets to take increased Physical damage from all sources while inflicted with Bleeding from those skills.
+Infernal Cry
+Combust
+Open Wound II Tier: 5 (Item Level 55)
+Supports Attacks that Hit , increasing the duration of Bleeding they inflict and making targets take increased Physical damage from all sources for as long as that Bleeding lasts.
+Infernal Cry
+Combust
+Sevira's Devotion Supports Attacks that Hit , triggering Blood Nova from the struck enemy.
+Infernal Cry
+Combust
+Breaking Pin Tier: 1
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also have their Armour Broken when Hit .
+Infernal Cry
+Combust
+Infernal Empowerment Tier: 1
+Supports Skills that can Empower Skills other than themselves. Melee Attacks Empowered by Supported Skills will cause targets to Combust when Killed .
+Infernal Cry
+Combust
+Inner Rage Tier: 5 (Item Level 55)
+Supports Attacks , causing them to grant Rage when Consuming Darkness .
+Infernal Cry
+Combust
+Heightened Accuracy I Tier: 1
+Supports Attacks that Hit , causing them to gain Accuracy .
+Infernal Cry
+Combust
+Heightened Accuracy II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to gain Accuracy , and never miss against targets on full Life.
+Infernal Cry
+Combust
+Lightning Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Lightning damage but deal less Cold and Fire damage.
+Infernal Cry
+Combust
+Surprise Attack Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to Blind on Hit against targets on full life.
+Infernal Cry
+Combust
+Blinding Potency Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing Blind it inflicts to have increased effect.
+Infernal Cry
+Combust
+Shock Tier: 1
+Supports any Skill that Hits , making it more likely to Shock .
+Infernal Cry
+Combust
+Poison I Supports any Skill that Hits , giving it a chance to Poison targets.
+Infernal Cry
+Combust
+Poison II Supports any Skill that Hits , giving it a chance to Poison targets.
+Infernal Cry
+Combust
+Poison III Supports any Skill that Hits , giving it a chance to Poison targets and causing it to inflict more powerful Poisons against Bleeding targets.
+Infernal Cry
+Combust
+Maim Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to Maim targets.
+Infernal Cry
+Combust
+Lasting Shock Tier: 2 (Item Level 16)
+Supports any Skill that Hits or inflicts Shock , causing its Shocks to be inflicted less often but last longer.
+Infernal Cry
+Combust
+Close Combat I Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Infernal Cry
+Combust
+Close Combat II Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Infernal Cry
+Combust
+Second Wind I Tier: 2 (Item Level 16)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Infernal Cry
+Combust
+Second Wind II Tier: 4 (Item Level 45)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Infernal Cry
+Combust
+Second Wind III Tier: 5 (Item Level 55)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown and causing them to recover your Life when a Skill is used and goes on Cooldown.
+Infernal Cry
+Combust
+Overamplification Tier: 4 (Item Level 45)
+Supports any Skill that Hits , making its Shocks more effective but reflecting them back to you as well.
+Infernal Cry
+Combust
+Neural Overload Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Nearby targets are marked when they are Primed for Electrocution , and hitting a marked target with a Supported Skill will Electrocute them.
+Infernal Cry
+Combust
+Corrosion Tier: 1
+Supports any Skill that Hits , causing Poison it applies to also Break target Armour . Cannot Support Skills that Consume Fully Broken Armour .
+Infernal Cry
+Combust
+Bursting Plague Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it Poisons to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by Minions .
+Infernal Cry
+Combust
+Electrocute Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing its Lightning damage to Electrocute targets.
+Infernal Cry
+Combust
+Eonyr's Thunder Supports any Skill that Hits , causing its Lightning damage to Electrocute targets but preventing it from inflicting Shock . Targets slain while Electrocuted by Supported Skills explode, dealing a percentage of their maximum Life as Lightning damage.
+Infernal Cry
+Combust
+Lockdown Supports any Skill that Hits , causing any Pin buildup it inflicts to be stronger the closer the target is to you.
+Infernal Cry
+Combust
+Mobility Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, allowing you to move faster while using them.
+Infernal Cry
+Combust
+Pin Tier: 1
+Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun .
+Infernal Cry
+Combust
+Pin II Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun , as well as granting Critical Hit Chance against Immobilised targets.
+Infernal Cry
+Combust
+Pin III Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun . Pin buildup caused by Supported Skill is lessened, but Pin duration is significantly longer.
+Infernal Cry
+Combust
+Bounty Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it kills to grant Flask and Charm charges.
+Infernal Cry
+Combust
+Bounty II Supports any Skill that Hits , causing enemies it kills to grant more Flask and Charm charges.
+Infernal Cry
+Combust
+Mana Bounty Supports any Skill that Hits , causing enemies it kills to grant more Mana Flask charges.
+Infernal Cry
+Combust
+Life Bounty Supports any Skill that Hits , causing enemies it kills to grant more Life Flask charges.
+Infernal Cry
+Combust
+Life Drain Tier: 1
+Supports any Skill that Hits , causing you to recover Life when it Culls a target.
+Infernal Cry
+Combust
+Soul Drain Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing you to recover Mana when it Culls a target.
+Infernal Cry
+Combust
+Innervate Tier: 1
+Supports damaging Skills you use or Trigger yourself. Shocking or Electrocuting targets with Supported Skills imbues your damage with Lightning damage for a short time.
+Infernal Cry
+Combust
+Escalating Poison Tier: 1
+Supports any Skill that Hits , allowing it to inflict an extra Poison on targets but shortening the duration of those Poisons .
+Infernal Cry
+Combust
+Murderous Intent Supports Skills that can Empower Skills other than themselves, causing Skills they Empower to Cull targets.
+Infernal Cry
+Combust
+Lightning Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Shock .
+Infernal Cry
+Combust
+Deadly Poison I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Infernal Cry
+Combust
+Deadly Poison II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Infernal Cry
+Combust
+Swift Affliction I Tier: 1
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Infernal Cry
+Combust
+Swift Affliction II Tier: 3 (Item Level 33)
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Infernal Cry
+Combust
+Acute Affliction Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non- Ailment damage over time.
+Infernal Cry
+Combust
+Slow Potency Tier: 1
+Supports any Skill, causing Slows it inflicts to be more powerful.
+Infernal Cry
+Combust
+Culling Strike I Tier: 4 (Item Level 45)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit .
+Infernal Cry
+Combust
+Culling Strike II Tier: 5 (Item Level 55)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit , and increasing the threshold at which they will Cull targets.
+Infernal Cry
+Combust
+Longshot I Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Infernal Cry
+Combust
+Longshot II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Infernal Cry
+Combust
+Break Posture Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to Daze targets when they fully Break Armour .
+Infernal Cry
+Combust
+Cooldown Recovery I Tier: 3 (Item Level 33)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Infernal Cry
+Combust
+Cooldown Recovery II Tier: 4 (Item Level 45)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Infernal Cry
+Combust
+Malady Supports Skills which Hit , causing base chance to inflict Bleeding with Supported Skills to instead apply to base chance to Poison and vice versa.
+Infernal Cry
+Combust
+Overreach Supports Attacks which deal damage in an area. Supported Skills have significantly increased area of effect, but are less Accurate against nearby targets.
+Infernal Cry
+Combust
+Commiserate Supports Skills you use or Trigger yourself which Hit . Supported Skills inflict more powerful Ailments if you are afflicted with those Ailments when you inflict them, while also removing from you any Ailment that they inflict.
+Infernal Cry
+Combust
+Blindside Supports any Skill that Hits . Supported Skills are more likely to Critically Hit Blinded targets, and deal more damage with Critical Hits against Blinded targets, but cannot themselves inflict Blind .
+Infernal Cry
+Combust
+Frenzied Riposte Tier: 2 (Item Level 16)
+Supports Attacks you use or Trigger yourself that Hit , causing them to Consume the Parried Debuff on Hit to grant you a Frenzy Charge . Cannot Support Skills which already Consume the Parried Debuff .
+Infernal Cry
+Combust
+Heightened Charges Tier: 2 (Item Level 16)
+Supports any Skill that consume Charges , granting a chance for benefits of that consumption to be doubled.
+Infernal Cry
+Combust
+Impale Tier: 4 (Item Level 45)
+Supports Attacks that Hit , causing them to Impale on Hit , but be unable to extract Impales .
+Infernal Cry
+Combust
+Deliberation Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, causing you to move slower while using them, but granting more damage in exchange.
+Infernal Cry
+Combust
+Admixture Supports any Skill that Hits . Bleeding inflicted by those Hits is more effective against Poisoned targets, and Poison is more effective against Bleeding targets.
+Infernal Cry
+Combust
+Charge Inhibitor Tier: 2 (Item Level 16)
+Supports any Skill you use or Trigger yourself, causing it to deal more Damage if you have a Charge but prevents it from consuming Charges . Cannot Support Skills which require Charges to be used.
+Infernal Cry
+Combust
+Frozen Spite Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing Killing Blows on Frozen targets to Trigger Ice Fragments . Cannot Support Skills used by Minions or Totems .
+Infernal Cry
+Combust
+Tul's Stillness Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Freeze Buildup .
+Infernal Cry
+Combust
+Rakiata's Flow Supports Skills that Hit , causing those Hits to treat target Elemental Resistances as inverted.
+Infernal Cry
+Combust
+Atziri's Impatience Supports Skills you use yourself that have Cooldowns, dramatically increasing the rate at which those Cooldowns Recover , but causing you to lose Life, Mana, and Energy Shield when they are used. Cannot Support Meta Skills or Persistent Skills, or Skills used by Minions .
+Infernal Cry
+Combust
+Tacati's Ire Supports Skills which Hit . Poison inflicted with Supported Skills deals damage faster the higher your Rage .
+Infernal Cry
+Combust
+Arakaali's Lust Supports any Skill that Hits , causing it to deal more damage the more Poisons are on the target.
+Infernal Cry
+Combust
+Amplification Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making its Shocks more effective.
+Infernal Cry
+Combust
+Sitting Duck Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also take increased Physical damage while Pinned .
+Infernal Cry
+Combust
+Excision Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to remove an additional Impale on Hit .
+Infernal Cry
+Combust
+Cold Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Cold damage but deal less Fire and Lightning damage.
+Infernal Cry
+Combust
+Magnified Area I Tier: 1
+Supports any Skill with an area of effect, making it larger.
+Magnified Area II Tier: 3 (Item Level 33)
+Supports any Skill with an area of effect, making it larger.
+Supercritical Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage with Critical Hits but have less Critical Hit chance.
+Infernal Cry
+Combust
+Mana Leech Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Mana.
+Infernal Cry
+Combust
+Oisín's Oath Supports any Skill that Hits , causing it to Leech Mana based on [Elementaldamage|Elemental] damage instead of Physical damage.
+Infernal Cry
+Combust
+Chaos Attunement Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Gain Chaos damage but cost more Mana.
+Infernal Cry
+Combust
+Concentrated Area Tier: 1
+Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher.
+Ice Bite I Tier: 1
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Ice Bite II Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Bhatair's Vengeance Supports Attacks and Warcries you use or Trigger yourself that Hit . Freezing a target with Supported Skills infuses you and your allies with Cold for a short time.
+Infernal Cry
+Combust
+Freeze Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making it more effective at Freezing targets.
+Infernal Cry
+Combust
+Elemental Focus Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more [Elementaldamage|Elemental damage] but be unable to inflict Elemental Ailments .
+Infernal Cry
+Combust
+Wildfire Tier: 2 (Item Level 16)
+Supports any Skill that Hits , Spreading Ignites it inflicts to nearby targets after a delay.
+Infernal Cry
+Combust
+Withering Touch Tier: 1
+Supports any Skill that Hits , giving it a chance to Wither targets on Hit .
+Infernal Cry
+Combust
+Frost Nexus Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to create patches of Chilled Ground around Frozen targets.
+Infernal Cry
+Combust
+Shock Siphon Supports any Skill that Hits , causing you to recover Energy Shield when it kills a Shocked target.
+Infernal Cry
+Combust
+Shock Conduction I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target.
+Infernal Cry
+Combust
+Shock Conduction II Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target. Always Shocks targets which are Drenched .
+Infernal Cry
+Combust
+Deep Freeze Tier: 1
+Supports any Skill that Hits , causing Freeze it inflicts to last longer.
+Infernal Cry
+Combust
+Pinpoint Critical Supports any Skill that Hits , causing it to Critically Hit more often but deal less damage with Critical Hits .
+Infernal Cry
+Combust
+Perpetual Charge Tier: 1
+Supports Skills that consume Power, Frenzy or Endurance Charges on use, giving them a chance not to remove each Charge while still gaining the benefits of consuming them.
+Infernal Cry
+Combust
+Frostfire Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Consume Freeze completely on Igniting a Frozen target to boost the effect of the Ignite . Cannot Support Skills that Consume Freeze or Ignite .
+Infernal Cry
+Combust
+Stormfire Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Targets Shocked by Supported Skills take additional Lightning damage when taking Fire damage from Ignite .
+Infernal Cry
+Combust
+Biting Frost I Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze . Cannot Support Skills that already Consume Freeze .
+Infernal Cry
+Combust
+Biting Frost II Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze , leaving them Chilled . Cannot Support Skills that already Consume Freeze .
+Infernal Cry
+Combust
+Fiery Death Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing targets it Ignites to have a chance to explode on death.
+Infernal Cry
+Combust
+Find Weakness Tier: 1
+Supports any Skill that Hits , causing them to apply Critical Weakness to targets on full life.
+Infernal Cry
+Combust
+Cold Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Freeze .
+Infernal Cry
+Combust
+Fire Mastery Tier: 5 (Item Level 55)
+Supports Fire Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Potent Exposure Tier: 2 (Item Level 16)
+Supports Skills which can inflict Exposure on targets, increasing the effect of that Exposure .
+Infernal Cry
+Combust
+Rising Tempest Tier: 2 (Item Level 16)
+Supports Skills which deal damage, raising Elemental damage dealt for each Elemental Type of Skills used in the past 8 seconds. Cannot Support Skills used by Minions .
+Infernal Cry
+Combust
+Astral Projection Tier: 3 (Item Level 33)
+Supports Nova Skills, causing those Skills to be centred on the target location instead of your location.
+Infernal Cry
+Combust
+Bone Shrapnel Tier: 2 (Item Level 16)
+Infernal Cry
+Combust
+Profanity Tier: 1
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Infernal Cry
+Combust
+Pervasive Profanity Tier: 5 (Item Level 55)
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Infernal Cry
+Combust
+Embitter Tier: 2 (Item Level 16)
+Supports Skills which can damage targets with Hits , causing all sources of damage Gained to instead be treated as damage Gained as extra Cold for Supported Skills.
+Infernal Cry
+Combust
+Catharsis Disabled, does nothing.
+Infernal Cry
+Combust
+Static Shocks Tier: 3 (Item Level 33)
+Supports Skills which Hit . Shocking or Electrocuting a target with Hits from Supported Skills Triggers Static Shocks, causing that target to become a source of Lightning damage sending pulses towards nearby targets.
+Infernal Cry
+Combust
+Grounding Rod Tier: 3 (Item Level 33)
+Supports Attacks which Hit , applying the Grounding Rod Debuff to enemies you Electrocute with Supported Skills. Hitting an enemy afflicted by Grounding Rod with a Chaining Lightning beam Triggers Lightning Burst. Grounding Rod is removed when the enemy is no longer Electrocuted .
+Infernal Cry
+Combust
+Living Lightning I Tier: 2 (Item Level 16)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Infernal Cry
+Combust
+Living Lightning II Tier: 4 (Item Level 45)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Infernal Cry
+Combust
+Electromagnetism Tier: 3 (Item Level 33)
+Supports Skills that Hit . When Supported Skills Hit a target that is near Shocked or Electrocuted targets, trigger Shocking Rift, sucking in nearby targets, Hindering them, and dealing Lightning damage at an interval.
+Infernal Cry
+Combust
+Esh's Radiance Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Shock .
+Infernal Cry
+Combust
+Varashta's Blessing Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions .
+Infernal Cry
+Combust
+Coursing Current Tier: 1
+Supports Skills which Hit . Shocking or Electrocuting a target with Supported Skills Triggers Coursing Current, which sends Chaining Lightning Projectiles to nearby Drenched targets.
+Infernal Cry
+Combust
+Brittle Armour Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Freezing a target with Supported Skills causes Physical damage against them to Break Armour . Fully Breaking Armour with Supported Skills also increases Cold damage taken from Hits .
+Infernal Cry
+Combust
+Practical Magic Tier: 3 (Item Level 33)
+Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Infernal Cry
+Combust
+Practical Magic II Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Infernal Cry
+Combust
+Elemental Penetration Supports any Skill that Hits , making those Hits Penetrate target Elemental resistances.
+Infernal Cry
+Combust
+Pinned Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing any Pin it inflicts to last longer.
+Infernal Cry
+Combust
+Reprieve Tier: 3 (Item Level 33)
+Supports Skills you use yourself, causing nearby targets to be briefly Slowed on Skill use.
+Infernal Cry
+Combust
+Prolonged Electrocution Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Electrocution it inflicts to last longer and apply Jolt stacks on targets, increasing the Lightning Damage they take.
+Infernal Cry
+Combust
+Sevira's Malice Supports any Skill that Hits , causing it to Consume Freeze on the target to inflict Corrupted Blood . Cannot Support Skills that already Consume Freeze .
+Infernal Cry
+Combust
+Darktongue's Reproach Infernal Cry
+Combust
+Uhtred's Rite Supports Skills with Cooldowns, causing them to grant Overflowing Chalice when used. Supported Skills deal more damage during the effect of your Life Flask and have increased Mana Cost Efficiency during the effect of your Mana Flask.
+Infernal Cry
+Combust
+Vruun's Aftermath Supports Warcries , causing them to destroy Ice Crystals and Ice Fragments . Supported Skills Empower additional Attacks if they destroy enough Ice Crystals and Ice Fragments .
+Infernal Cry
+Combust
+Uhtred's Constellation Supports non-instant Skills you use yourself which have a Cooldown, granting them two additional Cooldown uses and more damage per different Skill with a Cooldown you have used recently.
+Infernal Cry
+Combust
+Vorana's Siege Supports Skills which Hit targets and have an area of effect, increasing the affected area and causing it to Hit Isolated targets harder.
+Infernal Cry
+Combust
+Mórrigan's Insight Supports any Skill that Hits , causing it to deal more damage and trigger Nature's Exchange when consuming Freeze on targets. Cannot Support Skills that already Consume Freeze .
+Infernal Cry
+Combust
+Concussive Runes Supports Attacks that Hit , causing a Runic Shockwave to erupt under targets they Heavy Stun . The Shockwave costs Runic Ward , and will not Trigger if you do not have enough Runic Ward .
+Infernal Cry
+Combust
+Runic Infusion Supports Attacks you use or Trigger yourself, causing them to cost Runic Ward to use but deal additional Physical damage based on their Runic Ward cost. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Infernal Cry
+Combust
+Runic Extraction Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a Verisium Infusion Remnant .
+Infernal Cry
+Combust
+Scouring Flame Supports any Skill that Hits , causing inflicted Ignites to deal more damage but the Skill to gain a Runic Ward cost.
+Infernal Cry
+Combust
+Olroth's Conviction Supports Skills that can Empower a specific number of other Skills, causing them to apply to more Skill uses.
+Infernal Cry
+Combust
+Olroth's Hubris Supports Attacks you use or Trigger yourself that Hit , causing them to cost Runic Ward to use but deal additional Physical and Cold damage based on their Runic Ward cost, in addition to causing Physical damage to Contribute to Freeze buildup. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Infernal Cry
+Combust
+Microtransactions /2
+Wolf Howl Warcry Effect
+Warcry Skin , Animal
+Cost: 120
+Your Warcry becomes a Wolf Howl Effect.
+Celestial Warcry Effect
+Warcry Skin , Celestial
+Cost: 135
+Your Warcry becomes a Celestial Effect.
+Infernal Cry
+You will explode if you die with this debuff.
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+3
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

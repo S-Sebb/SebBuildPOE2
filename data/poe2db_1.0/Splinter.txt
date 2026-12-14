@@ -1,0 +1,390 @@
+Splinter - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Splinter Item /4
+Splinter Acronym
+Splinter Item /4
+Breach Splinter
+Stack Size:
+1 / 300
+Simulacrum Splinter
+Stack Size:
+1 / 300
+Petition Splinter
+Stack Size:
+1 / 300
+Runic Splinter
+Stack Size:
+1 / 300
+Acronym
+">
+Support Gem /2
+Splinter Totem I
+Supports Skills which create
+Totems
+, preventing having more than one active
+Totem
+but causing that
+Totem
+to splinter into smaller versions of itself after it uses an
+Attack
+or
+Spell
+, with each
+Totem
+becoming less effective. Each splintered
+Totem
+can further splinter, up to a maximum. Does not Support Skills used by
+Minions
+. Only one
+Totem
+can be splintering at a time.
+Splinter Totem II
+Supports Skills which create
+Totems
+, preventing having more than one active
+Totem
+but causing that
+Totem
+to splinter into smaller versions of itself after it uses an
+Attack
+or
+Spell
+, with each
+Totem
+becoming less effective. Each splintered
+Totem
+can further splinter, up to a maximum. Does not Support Skills used by
+Minions
+. Only one
+Totem
+can be splintering at a time.
+Heist Equipment mods /12
+Name
+Level
+Pre/Suf
+Description
+Weight
+of Confusion
+1
+Suffix
+Heist Chests have a
+(6
+—
+7)
+% chance to Duplicate contained Delirium Orbs and Splinters
+heist_equipment_reward
+1
+default
+0
+of Uncertainty
+45
+Suffix
+Heist Chests have a
+(8
+—
+9)
+% chance to Duplicate contained Delirium Orbs and Splinters
+heist_equipment_reward
+1
+default
+0
+of Voices
+75
+Suffix
+Heist Chests have a
+(10
+—
+12)
+% chance to Duplicate contained Delirium Orbs and Splinters
+heist_equipment_reward
+1
+default
+0
+of Insanity
+83
+Suffix
+Heist Chests have a
+(13
+—
+15)
+% chance to Duplicate contained Delirium Orbs and Splinters
+heist_equipment_reward
+1
+default
+0
+of the Tear
+1
+Suffix
+Heist Chests have a
+(6
+—
+7)
+% chance to Duplicate contained Breach Splinters
+heist_equipment_reward
+1
+default
+0
+of the Hand
+45
+Suffix
+Heist Chests have a
+(8
+—
+9)
+% chance to Duplicate contained Breach Splinters
+heist_equipment_reward
+1
+default
+0
+of the Breach
+75
+Suffix
+Heist Chests have a
+(10
+—
+12)
+% chance to Duplicate contained Breach Splinters
+heist_equipment_reward
+1
+default
+0
+of the Domain
+83
+Suffix
+Heist Chests have a
+(13
+—
+15)
+% chance to Duplicate contained Breach Splinters
+heist_equipment_reward
+1
+default
+0
+of the Few
+1
+Suffix
+Heist Chests have a
+(6
+—
+7)
+% chance to Duplicate contained Legion Splinters
+heist_equipment_reward
+1
+default
+0
+of the Many
+45
+Suffix
+Heist Chests have a
+(8
+—
+9)
+% chance to Duplicate contained Legion Splinters
+heist_equipment_reward
+1
+default
+0
+of the Countless
+75
+Suffix
+Heist Chests have a
+(10
+—
+12)
+% chance to Duplicate contained Legion Splinters
+heist_equipment_reward
+1
+default
+0
+of the Legion
+83
+Suffix
+Heist Chests have a
+(13
+—
+15)
+% chance to Duplicate contained Legion Splinters
+heist_equipment_reward
+1
+default
+0
+Misc mods /6
+Name
+Level
+Domain
+Pre/Suf
+Description
+Weight
+1
+Atlas
+Prefix
+Legion Monsters in your Maps have
+100
+% more Life
+Splinters and Emblems dropped by Legion Monsters in your Maps are duplicated
+3
+uses remaining
+unique_map
+0
+no_monster_packs
+0
+default
+1
+1
+Atlas
+Prefix
+Legion Monsters in your Maps have
+100
+% more Life
+Splinters and Emblems dropped by Legion Monsters in your Maps are duplicated
+15
+uses remaining
+unique_map
+0
+no_monster_packs
+0
+default
+1
+1
+MapDevice
+Unique
+Area can contain Breaches
+Area contains
+1
+additional Breaches
+map breach chests drop double splinters chance % [100]
+map breaches num additional large chests to spawn [1]
+1
+MapDevice
+Unique
+Area can contain Breaches
+Area contains
+2
+additional Breaches
+map breach chests drop double splinters chance % [100]
+map breaches num additional large chests to spawn [1]
+of the Domain
+1
+VaultKeyReliquarySet
+Unique
+(15
+—
+30)
+% increased Quantity of
+Breach
+Splinters dropped by
+Breach
+Monsters in Area
+tower_augment_breach
+0
+default
+0
+of the Simulacrum
+1
+VaultKeyReliquarySet
+Suffix
+(15
+—
+30)
+% increased Stack size of Simulacrum Splinters found in Area
+tower_augment_delirium
+1
+default
+0
+Unique /1
+Quivers
+Cadiro's Gambit
+Primed Quiver
+Quivers
+Requires:
+Level 66
+(7
+—
+10)
+% increased
+Attack
+Speed
+Each Arrow fired is a
+Crescendo
+,
+Splinter
+,
+Reversing
+,
+Diamond
+,
+Covetous
+, or
+Blunt
+Arrow
+Passive /2
+Is this about me... or you?
+Requires completing a Simulacrum
+SubTree:
+Delirium
+Simulacrum Splinters
+can drop from
+Delirium
+Monsters in level 75+ Map Areas
+Megalomaniac
+Jewels found have a 10% chance to allocate 3 notable passive skills
+Scavenge the Remains
+Genesis:
+Currency
+10
+% chance for Birthed Currency to be a stack of
+Breach Splinters
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

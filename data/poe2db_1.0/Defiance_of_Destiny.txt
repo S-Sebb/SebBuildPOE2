@@ -1,0 +1,135 @@
+Defiance of Destiny Jade Amulet - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Unique "> Defiance of Destiny
+Defiance of Destiny
+Jade Amulet
+Amulets
+Quality : +20%
+Requires: Level 56
++(10 — 15) to Dexterity
+(6 — 10) % increased maximum Life
++(10 — 20) to Strength
+(25 — 40) % increased Mana Regeneration Rate
+Recover (20 — 30) % of Missing Life before being Hit by an Enemy
+The respect of Karui warriors is hard to earn,
+but lasts a lifetime... and beyond.
+Vaal Orb Corrupted Enchantment /12
+1 1 1 Life Physical Attack Leech 3 % of Physical Attack Damage as Life
+Item Level Global Weight 1 Leech 3 % of Physical Attack Damage as Life Life Physical Attack 1
+Close
+1 1 1 Mana Physical Attack Leech 2 % of Physical Attack Damage as Mana
+Item Level Global Weight 1 Leech 2 % of Physical Attack Damage as Mana Mana Physical Attack 1
+Close
+1 1 1 Elemental Fire Cold Lightning Resistance +1 % to all Maximum Elemental Resistances
+Item Level Global Weight 1 +1 % to all Maximum Elemental Resistances Elemental Fire Cold Lightning Resistance 1
+Close
+1 1 1 Elemental Fire Cold Lightning Resistance +(5 — 10) % to all Elemental Resistances
+Item Level Global Weight 1 +(5 — 10) % to all Elemental Resistances Elemental Fire Cold Lightning Resistance 1
+Close
+1 1 1 (10 — 15) % increased Rarity of Items found
+Item Level Global Weight 1 (10 — 15) % increased Rarity of Items found 1
+Close
+1 1 1 Gem +1 to Level of all Skills
+Item Level Global Weight 1 +1 to Level of all Skills Gem 1
+Close
+1 1 1 Attribute +(10 — 15) to Strength
+Item Level Global Weight 1 +(10 — 15) to Strength Attribute 1
+Close
+1 1 1 Attribute +(10 — 15) to Dexterity
+Item Level Global Weight 1 +(10 — 15) to Dexterity Attribute 1
+Close
+1 1 1 Attribute +(10 — 15) to Intelligence
+Item Level Global Weight 1 +(10 — 15) to Intelligence Attribute 1
+Close
+3 1 3 Life Flasks gain (0.08 — 0.17) charges per Second
+Mana Flasks gain (0.08 — 0.17) charges per Second
+Charms gain (0.08 — 0.17) charges per Second
+Item Level Global Weight 1 Life Flasks gain (0.08 — 0.17) charges per Second 1 1 Mana Flasks gain (0.08 — 0.17) charges per Second 1 1 Charms gain (0.08 — 0.17) charges per Second Charm 1
+Close
+12 1 Total
+Version history /4
+Version
+Changes
+0.4.0
+- Defiance of Destiny now has "Recover 20-30% of Missing Life Before Being Hit By An Enemy" (previously 10-20%).
+0.2.1
+* Defiance of Destiny now grants 10–20% of missing Life Recovered before being Hit (previously always 10%). Existing items can be updated with a Divine Orb.
+0.1.1
+* The Defiance of Destiny Unique Amulet now causes you to recover 10% of Missing Life before being Hit by an Enemy (previously 5%). Existing versions of this item can be updated using a Divine Orb.
+0.1.0d
+* Added 2D art for the Defiance of Destiny Unique Amulet.
+The Market
+The Market
+Acronym
+Hit , Regeneration , Mana , Life
+Icon
+Art/2DItems/Amulets/Uniques/DefianceOfDestiny
+Release Version
+Version 0.1.0
+BaseType
+Jade Amulet
++(10 — 15) to Dexterity
+Family Dexterity Domains Item (1) GenerationType Unique (3) Req. level 10 (Effective: 8) Stats additional dexterity 10 — 15 Global
+Craft Tags Attribute Catalysts Adaptive Catalyst Refined Adaptive Catalyst
+(6 — 10) % increased maximum Life
+Family MaximumLifeIncreasePercent Domains Item (1) GenerationType Unique (3) Req. level 71 (Effective: 56) Stats maximum life +% 6 — 10 Global
+Craft Tags resource Life Catalysts Flesh Catalyst Refined Flesh Catalyst
++(10 — 20) to Strength
+Family Strength Domains Item (1) GenerationType Unique (3) Stats additional strength 10 — 20 Global
+Craft Tags Attribute Catalysts Adaptive Catalyst Refined Adaptive Catalyst
+(25 — 40) % increased Mana Regeneration Rate
+Family ManaRegeneration Domains Item (1) GenerationType Unique (3) Stats mana regeneration rate +% 25 — 40 Global
+Craft Tags resource Mana Catalysts Neural Catalyst Refined Neural Catalyst
+Recover (20 — 30) % of Missing Life before being Hit by an Enemy
+Family LifeRegeneration Domains Item (1) GenerationType Unique (3) Stats missing life % gained as life before hit 20 — 30 Global
+Craft Tags resource Life Catalysts Flesh Catalyst Refined Flesh Catalyst
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

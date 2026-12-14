@@ -1,0 +1,366 @@
+Riptide Seaglass Spear - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Riptide Unique
+Riptide RiptideStandalone
+Unique "> Riptide
+Riptide
+Seaglass Spear
+Spears
+Quality : +20%
+Physical Damage: 26-49
+Critical Hit Chance: 7.5%
+Attacks per Second: 1.55
+Weapon Range: 1.5
+Requires: Level 51 , 29 Str , 71 Dex , 50 Int
+Grants Skill: Spear Throw
+Strikes are Ancestrally Boosted , no more than once every 6 seconds
+Adds 121 to 237 Cold Damage
+Gain 25% of Damage as Extra Cold Damage against Frozen targets
++5.88% to Critical Hit Chance
++26 to Dexterity
+246% increased Freeze Buildup inflicted on Parried targets
+Pierce the surface. Charge into the depths.
+Let the waters crest and break over you.
+Emerge anew, one with the unstoppable Flow.
+Vaal Orb Corrupted Enchantment /12
+1 1 1 (10 — 20) % reduced Attribute Requirements
+Item Level Local Weight 1 (10 — 20) % reduced Attribute Requirements 1
+Close
+1 1 1 Damage Physical Attack (15 — 25) % increased Physical Damage
+Item Level Local Weight 1 (15 — 25) % increased Physical Damage Damage Physical Attack 1
+Close
+1 1 1 Damage Elemental Fire Attack Adds (9 — 14) to (15 — 22) Fire Damage
+Item Level Local Weight 1 Adds (9 — 14) to (15 — 22) Fire Damage Damage Elemental Fire Attack 1
+Close
+1 1 1 Damage Elemental Cold Attack Adds (8 — 12) to (13 — 19) Cold Damage
+Item Level Local Weight 1 Adds (8 — 12) to (13 — 19) Cold Damage Damage Elemental Cold Attack 1
+Close
+1 1 1 Damage Elemental Lightning Attack Adds (1 — 2) to (29 — 43) Lightning Damage
+Item Level Local Weight 1 Adds (1 — 2) to (29 — 43) Lightning Damage Damage Elemental Lightning Attack 1
+Close
+1 1 1 Damage Chaos Attack Adds (7 — 11) to (12 — 18) Chaos damage
+Item Level Local Weight 1 Adds (7 — 11) to (12 — 18) Chaos damage Damage Chaos Attack 1
+Close
+1 1 1 Attack Speed (6 — 8) % increased Attack Speed
+Item Level Local Weight 1 (6 — 8) % increased Attack Speed Attack Speed 1
+Close
+1 1 1 Damage Attack Critical +(5 — 10) % to Critical Damage Bonus
+Item Level Local Weight 1 +(5 — 10) % to Critical Damage Bonus Damage Attack Critical 1
+Close
+1 1 1 Causes (20 — 30) % increased Stun Buildup
+Item Level Local Weight 1 Causes (20 — 30) % increased Stun Buildup 1
+Close
+1 1 1 Attack (10 — 20) % increased Melee Strike Range with this weapon
+Item Level Local Weight 1 (10 — 20) % increased Melee Strike Range with this weapon Attack 1
+Close
+1 1 1 Grants 1 Rage on Hit
+Item Level Local Weight 1 Grants 1 Rage on Hit 1
+Close
+1 1 1 Damage Elemental Fire Cold Lightning (20 — 30) % increased Elemental Damage with Attacks
+Item Level Global Weight 1 (20 — 30) % increased Elemental Damage with Attacks Damage Elemental Fire Cold Lightning 1
+Close
+12 1 Total
+Version history /1
+Version
+Changes
+1.0.0
+- New Unique item: Riptide .
+The Market
+The Market
+Icon
+Art/2DItems/Weapons/OneHandWeapons/OneHandSpears/Uniques/Depthcharge
+Release Version
+Conquerors of Wraeclast
+BaseType
+Seaglass Spear
+Strikes are Ancestrally Boosted , no more than once every 6 seconds
+Family LocalAncestralBoost Domains Item (1) GenerationType Unique (3) Stats local weapon implicit strikes are ancestral boosted once every x ms 6000 — 6000 Local
+Family DisplayOnlyCharacterSkill Domains Item (1) GenerationType Unique (3)
+Riptide
+Humanoid
+RiptideStandalone " data-category="MonsterVarieties"> Spectre Tags allows_additional_projectiles , allows_inc_aoe , fast_movement , human , humanoid , karui , melee , not_int , not_str , physical_affinity , red_blood Life
+120%
+Evasion
++30%
+Resistance
+0%
+45%
+45%
+0%
+Damage
+120%
+Accuracy
+100%
+Critical Hits Chance
+5%
+Critical Damage Bonus
++30%
+Attack Distance
+4 ~ 14
+Attack Time
+0 Second
+Damage Spread
+±20%
+Experience
+120%
+Model Size
+100%
+Type
+AncestralRiptideStandalone
+Metadata
+RiptideStandalone
+Reservation
+57
+Resistance
+0%
+30%
+30%
+0%
+Reservation
+32.7%
+Resistance
+0%
+30%
+30%
+0%
+The following values do not include map affix bonuses, monster buff bonuses, altar bonuses, atlas skill bonuses.
+Level
+68
+Life
+9,908
+Armour
+2,413
+Evasion Rating
+920
+Damage
+280
+Spell Damage
+280
+Accuracy
+2,502
+Attack Time
+0
+Experience
+34,361
+Minion Life
+8,316
+Minion Damage
+1,163
+Minion Armour
+2,413
+The following values are skill base values and do not include map affix bonuses, monster buff bonuses, altar bonuses, atlas skill bonuses, monster base damage(ex: The Maven 150% multiplier), monster rarity bonuses (ex: unique 70% more , unique attack 33% less ).
+MeleeAtAnimationSpeedCold
+Attack, Hit, RangedAttack, MirageArcherCanUse, Projectile, Strike, Melee, ProjectilesFromUser, AttackInPlace
+Basic Attack
+Base Damage: 224 — 336
+Critical Hit Chance: 5%
+Converts 40 % of Physical damage to Cold damage
+action attack or cast time uses animation length [1]
+projectile uses contact position [1]
+skill can fire wand projectiles [1]
+use scaled contact offset [1]
+RiptideColdCombo
+Attack, Hit, RangedAttack, MirageArcherCanUse, Projectile, Strike, Melee, ProjectilesFromUser, AttackInPlace
+Basic Attack
+Base Damage: 224 — 336
+Critical Hit Chance: 5%
+Converts 35 % of Physical damage to Cold damage
+action attack or cast time uses animation length [1]
+attack maximum action distance + [15]
+projectile uses contact position [1]
+skill can fire wand projectiles [1]
+use scaled contact offset [1]
+MDRiptideSummonWave
+Multicastable, Triggerable, AttackInPlace, Spell
+Cast Time: 1 sec
+Cooldown Time: 10 sec
+Show AI Script Object Type
+version 2
+extends "Metadata/Monsters/Monster"
+extends "Metadata/Monsters/LeagueAncestral/AncestralMonsterBaseStandalone"
+Stats
+{
+set_base_heavy_stun_duration_ms = 2500
+}
+Show Path of Building Spectre.lua -- src\Data\Spectres.lua
+minions["Metadata/Monsters/LeagueAncestral/StandaloneTasalio/RiptideStandalone"] = {
+fireResist = 0,
+coldResist = 0,
+lightningResist = 0,
+chaosResist = 0,
+name = "Riptide",
+life = 1.2,
+damage = 1.2,
+damageSpread = 0.2,
+attackTime = 0,
+attackRange = 14,
+accuracy = 1,
+skillList = {
+"MeleeAtAnimationSpeedCold",
+"RiptideColdCombo",
+"MDRiptideSummonWave",
+},
+modList = {
+},
+}
+-- src\Data\Skills\spectre.lua
+skills["MeleeAtAnimationSpeedCold"] = {
+name = "Basic Attack",
+hidden = true,
+color = 4,
+baseEffectiveness = 0,
+incrementalEffectiveness = 0,
+skillTypes = {
+[SkillType.Attack] = true,
+[SkillType.Hit] = true,
+[SkillType.RangedAttack] = true,
+[SkillType.MirageArcherCanUse] = true,
+[SkillType.Projectile] = true,
+[SkillType.Strike] = true,
+[SkillType.Melee] = true,
+[SkillType.ProjectilesFromUser] = true,
+[SkillType.AttackInPlace] = true,
+},
+statDescriptionScope = "skill_stat_descriptions",
+castTime = 1,
+baseFlags = {
+attack = true,
+melee = true,
+projectile = true,
+},
+baseMods = {
+},
+qualityStats = {
+},
+stats = {
+"active_skill_base_physical_damage_%_to_convert_to_cold",
+"skill_can_fire_arrows",
+"skill_can_fire_wand_projectiles",
+"action_attack_or_cast_time_uses_animation_length",
+"projectile_uses_contact_position",
+"use_scaled_contact_offset",
+},
+levels = {
+[1] = {40, levelRequirement = 1, statInterpolation = {}, cost = { }, },
+},
+}
+-- src\Data\Skills\spectre.lua
+skills["RiptideColdCombo"] = {
+name = "Basic Attack",
+hidden = true,
+color = 4,
+baseEffectiveness = 0,
+incrementalEffectiveness = 0,
+skillTypes = {
+[SkillType.Attack] = true,
+[SkillType.Hit] = true,
+[SkillType.RangedAttack] = true,
+[SkillType.MirageArcherCanUse] = true,
+[SkillType.Projectile] = true,
+[SkillType.Strike] = true,
+[SkillType.Melee] = true,
+[SkillType.ProjectilesFromUser] = true,
+[SkillType.AttackInPlace] = true,
+},
+statDescriptionScope = "skill_stat_descriptions",
+castTime = 1,
+baseFlags = {
+attack = true,
+melee = true,
+projectile = true,
+},
+baseMods = {
+},
+qualityStats = {
+},
+stats = {
+"active_skill_base_physical_damage_%_to_convert_to_cold",
+"attack_maximum_action_distance_+",
+"skill_can_fire_arrows",
+"skill_can_fire_wand_projectiles",
+"action_attack_or_cast_time_uses_animation_length",
+"projectile_uses_contact_position",
+"use_scaled_contact_offset",
+},
+levels = {
+[1] = {35, 15, levelRequirement = 1, statInterpolation = {}, cost = { }, },
+},
+}
+-- src\Data\Skills\spectre.lua
+skills["MDRiptideSummonWave"] = {
+name = "MDRiptideSummonWave",
+hidden = true,
+color = 4,
+baseEffectiveness = 0,
+incrementalEffectiveness = 0,
+skillTypes = {
+[SkillType.Multicastable] = true,
+[SkillType.Triggerable] = true,
+[SkillType.AttackInPlace] = true,
+[SkillType.Spell] = true,
+},
+statDescriptionScope = "skill_stat_descriptions",
+castTime = 1,
+baseFlags = {
+spell = true,
+},
+baseMods = {
+},
+qualityStats = {
+},
+stats = {
+},
+levels = {
+[1] = {levelRequirement = 1, statInterpolation = {}, cost = { }, },
+},
+}
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

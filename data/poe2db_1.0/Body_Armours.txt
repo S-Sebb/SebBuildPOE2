@@ -1,0 +1,8447 @@
+Body Armours - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+Body Armours Unique /73
+Body Armours Item /371
+Vaal Orb Corrupted Enchantment /8
+Body Armours Unique /73
+Body Armours
+Bristleboar
+Leather Vest
+Body Armours
+Requires:
+Level 1
+50
+% reduced
+Evasion
+Rating
++(40
+—
+60)
+to maximum Life
+(3
+—
+5)
+Life Regeneration per second
+Gain
+5
+Rage
+when
+Hit
+by an Enemy
+Gain
+30
+Rage
+when
+Critically Hit
+by an Enemy
+Cloak of Flame
+Silk Robe
+Body Armours
+Requires:
+Level 22
+,
+37 Int
++(30
+—
+50)
+to maximum
+Energy Shield
++(30
+—
+50)
+% to
+Fire Resistance
+(30
+—
+50)
+% reduced
+Ignite
+Duration on you
+50
+% of
+Physical
+Damage taken as
+Fire
+Damage
+25
+to
+35
+Fire
+Thorns
+damage
+The Black Doubt
+Hexer's Robe
+Body Armours
+Requires:
+Level 11
+,
+21 Int
+(60
+—
+100)
+% increased
+Energy Shield
++(10
+—
+30)
+to
+Intelligence
++(10
+—
+20)
+% to
+Cold Resistance
+Damage over Time bypasses your
+Energy Shield
+While not on Full Life,
+Sacrifice
+10
+% of maximum Mana per Second to Recover that much Life
+Foxshade
+Quilted Vest
+Body Armours
+Requires:
+Level 4
+,
+10 Dex
++(80
+—
+120)
+to
+Evasion
+Rating
++(20
+—
+30)
+to
+Dexterity
+20
+% increased Movement Speed when on Full Life
+100
+% increased
+Evasion Rating
+when on Full Life
+Queen of the Forest
+Smuggler Coat
+Body Armours
+Requires:
+Level 51
+,
+82 Dex
+(250
+—
+300)
+% increased
+Evasion
+Rating
+(-15
+—
+-10)
+% to
+Fire Resistance
++(25
+—
+30)
+% to
+Cold Resistance
++(10
+—
+15)
+% to
+Lightning Resistance
+Increases Movement Speed by 25%, plus 1% per
+600
+Evasion
+Rating, up to
+a maximum of 75
+%
+Other Modifiers to Movement Speed except for
+Sprinting
+do not apply
+Icetomb
+Mail Vestments
+Body Armours
+Requires:
+Level 16
+,
+17 Str
+,
+17 Int
++(20
+—
+30)
+to
+Strength
++30
+to
+Intelligence
++75
+% to
+Cold Resistance
+Gain
+Cold
+Thorns Damage
+equal to
+(10
+—
+18)
+% of your maximum Mana
+Sands of Silk
+Shrouded Vest
+Body Armours
+Requires:
+Level 16
+,
+28 Dex
+Grants Skill: Level 5
+Sand Blink
+(50
+—
+100)
+% increased
+Evasion
+Rating
++(50
+—
+80)
+to maximum Mana
++(10
+—
+20)
+to
+Dexterity
++(10
+—
+20)
+to
+Intelligence
++(10
+—
+15)
+% to
+Fire Resistance
+(15
+—
+30)
+% increased
+Cooldown Recovery Rate
+unique blink sand [1]
+Apron of Emiran
+Hermit Garb
+Body Armours
+Requires:
+Level 1
++(10
+—
+20)
+to
+Dexterity
+(40
+—
+60)
+% reduced Duration of
+Bleeding
+on You
+Bleeding
+you inflict is
+Aggravated
+UniqueLocalIncreasedEvasionAndEnergyShield1
+Couture of Crimson
+Gilded Vestments
+Body Armours
+Requires:
+Level 54
+,
+48 Str
+,
+48 Int
+(50
+—
+100)
+% increased
+Armour
+and
+Energy Shield
+(10
+—
+15)
+% increased maximum Life
+(40
+—
+60)
+% reduced Duration of
+Bleeding
+on You
+Life Leech
+can
+Overflow
+maximum Life
+Ghostwrithe
+Tattered Robe
+Body Armours
+Requires:
+Level 1
++100
+to maximum
+Energy Shield
++(29
+—
+37)
+% to
+Chaos Resistance
+35
+% of Maximum Life
+Converted
+to
+Energy Shield
+Gloomform
+Waxed Jacket
+Body Armours
+Requires:
+Level 11
+,
+13 Dex
+,
+13 Int
+(100
+—
+150)
+% increased
+Evasion
+and
+Energy Shield
++(10
+—
+20)
+to
+Dexterity
++(10
+—
+20)
+% to
+Fire Resistance
+20
+% reduced
+Light Radius
+You have a
+Smoke Cloud
+around you while stationary
+Voll's Protector
+Plated Vestments
+Body Armours
+Requires:
+Level 59
+,
+52 Str
+,
+52 Int
+(150
+—
+200)
+% increased
+Armour
+and
+Energy Shield
+25
+% reduced maximum Mana
++(13
+—
+17)
+% to
+Chaos Resistance
+25
+% chance to gain a
+Power Charge
+on
+Critical Hit
+Tabula Rasa
+Garment
+Body Armours
+Requires:
+Level 1
+Has 6 Jewel Sockets (Hidden)
+The Barrow Dweller
+Rogue Armour
+Body Armours
+Requires:
+Level 11
+,
+13 Str
+,
+13 Dex
+(60
+—
+100)
+% increased
+Armour
+and
+Evasion
+(-20
+—
+-10)
+% to
+Fire Resistance
++50
+% to
+Cold Resistance
+Damage of Enemies Hitting you is Unlucky while you are on
+Low Life
+50
+% chance to Avoid Death from
+Hits
+Enfolding Dawn
+Pilgrim Vestments
+Body Armours
+Requires:
+Level 1
+(50
+—
+100)
+% increased
+Armour
+and
+Energy Shield
++100
+to
+Spirit
++(10
+—
+20)
+% to all
+Elemental
+Resistances
+Gain no inherent bonus from
+Intelligence
+Ashrend
+Pathfinder Coat
+Body Armours
+Requires:
+Level 11
+,
+21 Dex
++(40
+—
+60)
+to maximum Life
++(10
+—
+20)
+to
+Strength
++(30
+—
+40)
+% to
+Fire Resistance
+Cannot be
+Ignited
+-10
+Physical
+Damage taken from
+Attack
+Hits
+Briskwrap
+Rhoahide Coat
+Body Armours
+Requires:
+Level 22
+,
+37 Dex
+(60
+—
+100)
+% increased
+Evasion
+Rating
+Gain
+Deflection Rating
+equal to
+(20
+—
+30)
+% of
+Evasion Rating
+(40
+—
+60)
+% increased
+Flask
+Life Recovery rate
+(40
+—
+60)
+% increased
+Flask
+Mana Recovery rate
++(20
+—
+30)
+to
+Dexterity
++(20
+—
+30)
+% to
+Cold Resistance
+Dustbloom
+Studded Vest
+Body Armours
+Requires:
+Level 26
+,
+43 Dex
+(100
+—
+150)
+% increased
+Evasion
+Rating
++(20
+—
+30)
+% to
+Cold Resistance
+Maximum
+10
+Fragile Regrowth
+Gain
+1
+Fragile Regrowth
+each second
+The Rat Cage
+Scout's Vest
+Body Armours
+Requires:
+Level 33
+,
+40.5 Dex
+(100
+—
+150)
+% increased
+Evasion
+Rating
++300
+to maximum Life
+25
+% reduced
+Attribute
+Requirements
+100
+% of
+Fire
+Damage from
+Hits
+taken as
+Physical
+Damage
+Quatl's Molt
+Serpentscale Coat
+Body Armours
+Requires:
+Level 36
+,
+59 Dex
+(60
+—
+80)
+% increased
+Evasion
+Rating
+Gain
+Deflection Rating
+equal to
+(40
+—
+60)
+% of
+Evasion Rating
++(60
+—
+80)
+to maximum Life
++(17
+—
+31)
+% to
+Chaos Resistance
+(10
+—
+20)
+Life Regeneration per second
+Cannot be
+Poisoned
+The Dancing Mirage
+Wayfarer Jacket
+Body Armours
+Requires:
+Level 28
+,
+26 Dex
+,
+26 Int
+(150
+—
+200)
+% increased
+Evasion
+and
+Energy Shield
++(20
+—
+30)
+% to
+Lightning Resistance
+20
+% less Damage taken if you have not been
+Hit
+Recently
+100
+% increased
+Evasion Rating
+if you have been
+Hit
+Recently
+Redflare Conduit
+Anchorite Garb
+Body Armours
+Requires:
+Level 33
+,
+31 Dex
+,
+31 Int
++(50
+—
+70)
+to maximum Mana
++(20
+—
+30)
+% to
+Lightning Resistance
+20
+% chance to gain a
+Power Charge
+on
+Hit
+Lose all
+Power Charges
+on reaching maximum
+Power Charges
+Shocks
+you when you reach maximum
+Power Charges
+Zerphi's Serape
+Scalper's Jacket
+Body Armours
+Requires:
+Level 39
+,
+52.5 Dex
+,
+52.5 Int
+(210
+—
+270)
+% increased
+Evasion
+and
+Energy Shield
++(40
+—
+60)
+to maximum Mana
+50
+% increased
+Attribute
+Requirements
+(-30
+—
+30)
+% reduced Life Regeneration rate
+(-30
+—
+30)
+% reduced Mana Regeneration Rate
+Soul Eater
+Necromantle
+Bone Raiment
+Body Armours
+Requires:
+Level 16
+,
+28 Int
++(40
+—
+60)
+to maximum Life
++(30
+—
+50)
+to maximum Mana
+Minions
+gain
+(20
+—
+30)
+% of their maximum Life as Extra maximum
+Energy Shield
+Minions
+have
++(17
+—
+23)
+% to
+Chaos
+Resistance
+Minions
+Revive
+50
+% faster
+Prayers for Rain
+Keth Raiment
+Body Armours
+Requires:
+Level 28
+,
+47 Int
+(60
+—
+100)
+% increased
+Energy Shield
++(10
+—
+15)
+to
+Intelligence
++(10
+—
+20)
+% to
+Lightning Resistance
+30
+%
+slower start of Energy Shield Recharge
+Energy Shield Recharge
+is not interrupted by Damage if Recharge began
+Recently
+Tetzlapokal's Desire
+Votive Raiment
+Body Armours
+Requires:
+Level 33
+,
+54 Int
+(100
+—
+150)
+% increased
+Energy Shield
++(20
+—
+30)
+to
+Strength
++(20
+—
+30)
+to
+Intelligence
++(17
+—
+23)
+% to
+Chaos Resistance
+Life
+Recharges
+The Covenant
+Altar Robe
+Body Armours
+Requires:
+Level 40
+,
+65 Int
+Grants Skill: Level 10
+Life Remnants
+(100
+—
+150)
+% increased
+Energy Shield
++(100
+—
+150)
+to maximum Life
+10
+% of
+Spell
+Damage
+Leeched as Life
+Skills
+Gain
+100
+% of Mana Cost as
+Extra
+Life Cost
+Bramblejack
+Rusted Cuirass
+Body Armours
+Requires:
+Level 1
++(60
+—
+100)
+to maximum Life
++(60
+—
+100)
+to
+Stun Threshold
+Cannot Evade Enemy
+Attacks
+250
+% of
+Melee
+Physical Damage taken reflected to Attacker
+Regenerate
+5
+% of maximum Life per second while
+Surrounded
+Kaom's Heart
+Conqueror Plate
+Body Armours
+Requires:
+Level 67
+,
+121 Str
+Intimidate
+enemies when they
+Hit
+you
++1500
+to maximum Life
+You have no
+Spirit
+Blackbraid
+Fur Plate
+Body Armours
+Requires:
+Level 4
+,
+10 Str
++(40
+—
+60)
+to
+Armour
++(100
+—
+150)
+% of
+Armour
+also applies to
+Elemental Damage
++(5
+—
+15)
+to
+Strength
++(5
+—
+15)
+to
+Intelligence
++10
+% to all
+Elemental
+Resistances
++(40
+—
+60)
+to
+Stun Threshold
+Edyrn's Tusks
+Iron Cuirass
+Body Armours
+Requires:
+Level 11
+,
+21 Str
+(120
+—
+160)
+% increased
+Armour
+50
+% chance to inflict
+Bleeding
+50
+% reduced
+Slowing
+Potency of
+Debuffs
+on You
+(15
+—
+20)
+to
+(25
+—
+30)
+Physical
+Thorns
+damage
+Titanrot Cataphract
+Maraketh Cuirass
+Body Armours
+Requires:
+Level 20
+,
+34 Str
+(400
+—
+500)
+% increased
+Armour
+(15
+—
+30)
+% increased
+Strength
+10
+% reduced
+Dexterity
+10
+% reduced
+Intelligence
+You have no Life Regeneration
+Kingsguard
+Full Plate
+Body Armours
+Requires:
+Level 50
+,
+54 Str
++(60
+—
+100)
+to maximum Life
++(40
+—
+60)
+to maximum Mana
++(10
+—
+15)
+% to all
+Elemental
+Resistances
+25
+% reduced
+Endurance Charge
+Duration
+Recover
+5
+% of maximum Life for each
+Endurance Charge
+consumed
+Greed's Embrace
+Vaal Cuirass
+Body Armours
+Requires:
+Level 37
+,
+90 Str
+50
+% increased
+Strength
+Requirement
+20
+% reduced Movement Speed
+(100
+—
+150)
+% increased
+Armour
+(30
+—
+50)
+% increased
+Rarity of Items
+found
++(20
+—
+30)
+% to
+Fire Resistance
+Coat of Red
+Chain Mail
+Body Armours
+Requires:
+Level 1
+(80
+—
+100)
+% increased
+Armour
+and
+Evasion
++(80
+—
+100)
+to maximum Life
++(75
+—
+150)
+to
+Stun Threshold
+25
+% chance to be inflicted with
+Bleeding
+when Hit
+The Coming Calamity
+Heroic Armour
+Body Armours
+Requires:
+Level 61
+,
+62 Str
+,
+62 Dex
+Grants Skill: Level 14
+Herald of Ash
+Grants Skill: Level 14
+Herald of Ice
+Grants Skill: Level 14
+Herald of Thunder
+Banner Skills have
+(12
+—
+20)
+% increased Aura
+Magnitudes
++(30
+—
+40)
+% to all
+Elemental
+Resistances
+Enemies in your
+Presence
+have no
+Elemental
+Resistances
+Herald
+Skills deal
+(50
+—
+100)
+% increased Damage
+Irongrasp
+Vagabond Armour
+Body Armours
+Requires:
+Level 16
+,
+17 Str
+,
+17 Dex
+(100
+—
+150)
+% increased
+Armour
+and
+Evasion
++(20
+—
+30)
+to
+Strength
++(100
+—
+150)
+to
+Stun Threshold
+Iron Grip
+Iron Will
+Pariah's Embrace
+Cloaked Mail
+Body Armours
+Requires:
+Level 26
+,
+25 Str
+,
+25 Dex
+(50
+—
+80)
+% increased
+Armour
+and
+Evasion
++50
+to
+Spirit
++(10
+—
+15)
+to all
+Attributes
+(10
+—
+15)
+Life Regeneration per second
+(20
+—
+40)
+% increased Mana Cost
+Efficiency
+Belly of the Beast
+Explorer Armour
+Body Armours
+Requires:
+Level 33
+,
+31 Str
+,
+31 Dex
+(100
+—
+150)
+% increased
+Armour
+and
+Evasion
++(100
+—
+150)
+to maximum Life
++(100
+—
+150)
+to
+Stun Threshold
+Life Recovery from
+Flasks
+is instant
+(25
+—
+30)
+to
+(35
+—
+40)
+Physical
+Thorns
+damage
+Doryani's Prototype
+Scale Mail
+Body Armours
+Requires:
+Level 37
+,
+34 Str
+,
+34 Dex
+(50
+—
+100)
+% increased
+Armour
+and
+Evasion
++(60
+—
+80)
+to maximum Life
++100% of
+Armour
+also applies to
+Lightning Damage
+Enemies in your
+Presence
+have
+Lightning Resistance
+equal to yours
+Lightning Resistance
+does not affect
+Lightning
+damage taken
+Widow's Reign
+Knight Armour
+Body Armours
+Requires:
+Level 45
+,
+41 Str
+,
+41 Dex
+(100
+—
+150)
+% increased
+Armour
+and
+Evasion
++(100
+—
+150)
+to maximum Life
++(17
+—
+23)
+% to
+Chaos Resistance
++(200
+—
+300)
+to
+Ailment Threshold
+Life that would be lost by taking Damage is instead
+Reserved
+until you take no Damage to Life for
+3
+seconds
+Reverie
+Shaman Mantle
+Body Armours
+Requires:
+Level 28
+,
+26 Str
+,
+26 Int
+Grants Skill: Level 8
+Rite of Restoration
+(100
+—
+150)
+% increased
+Armour
+and
+Energy Shield
+-10
+% to
+Fire Resistance
++(17
+—
+23)
+% to
+Chaos Resistance
+Cannot use Life
+Flasks
+Non-Unique Life
+Flasks
+apply their Effects constantly
+Recovery from Life
+Flasks
+cannot be Instant
+Recovery from your Life
+Flasks
+cannot be applied to anything other than you
+(60
+—
+70)
+% less Life
+Flask
+Recovery
+Soul Mantle
+Sacrificial Mantle
+Body Armours
+Requires:
+Level 36
+,
+33 Str
+,
+33 Int
+(80
+—
+120)
+% increased
+Armour
+and
+Energy Shield
++75
+to
+Spirit
++10
+to
+Strength
++15
+to
+Intelligence
++1
+to maximum number of Summoned
+Totems
+Inflicts a random
+Curse
+on you when your
+Totems
+die, ignoring
+Curse
+limit
+Waveshaper
+Tideseer Mantle
+Body Armours
+Requires:
+Level 51
+,
+45 Str
+,
+45 Int
++(100
+—
+200)
+to maximum
+Energy Shield
++(20
+—
+40)
+to
+Spirit
++(25
+—
+35)
+% to
+Fire Resistance
++(25
+—
+35)
+% to
+Cold Resistance
+Increases and Reductions to Mana Regeneration Rate also
+apply to
+Energy Shield Recharge Rate
+Gain
+(30
+—
+50)
+% of Maximum Mana as
+Armour
+Skin of the Loyal
+Garment
+Body Armours
+Requires:
+Level 1
++(5
+—
+40)
+% to all
+Elemental
+Resistances
+Elemental Ailment Threshold
+is increased by
+Uncapped
+Chaos Resistance
+Armour
+is increased by
+Uncapped
+Fire Resistance
+Energy Shield
+is increased by
+Uncapped
+Cold Resistance
+Evasion
+Rating is increased by
+Uncapped
+Lightning Resistance
+Pragmatism
+Explorer Armour
+Body Armours
+Requires:
+Level 52
+,
+31 Str
+,
+31 Dex
+(200
+—
+260)
+% increased
+Armour
+and
+Evasion
++(10
+—
+20)
+% to all
+Elemental
+Resistances
++17
+% to
+Chaos Resistance
+Charms
+use no Charges
+The Brass Dome
+Champion Cuirass
+Body Armours
+Requires:
+Level 58
+,
+92 Str
+Grants
+(10
+—
+15)
+% of this item's
+Armour
+to
+Allies
+in your
+Presence
+(500
+—
+600)
+% increased
+Armour
+(-10
+—
+-5)
+% to all
+Maximum Elemental Resistances
++(200
+—
+300)
+to
+Stun Threshold
+Take no Extra Damage from
+Critical Hits
+The Mutable Star
+Cleric Vestments
+Body Armours
+Requires:
+Level 45
+,
+41 Str
+,
+41 Int
+(100
+—
+150)
+% increased
+Armour
+and
+Energy Shield
+(50
+—
+100)
+% increased
+Energy Shield Recharge Rate
+(25
+—
+35)
+Life Regeneration per second
+(30
+—
+50)
+% reduced Duration of
+Bleeding
+on You
+(30
+—
+50)
+% reduced
+Ignite
+Duration on you
+Defend against
+Hits
+as though you had
+1
+% more
+Armour
+per 1% current
+Energy Shield
+Wandering Reliquary
+Steel Plate
+Body Armours
+Requires:
+Level 27
+,
+45 Str
+(50
+—
+100)
+% increased
+Armour
++(40
+—
+60)
+to maximum Mana
++(10
+—
+20)
+to
+Strength
++(60
+—
+80)
+to
+Stun Threshold
+50
+% of Physical Damage prevented
+Recouped
+as Life
+Perfidy
+Knight Armour
+Body Armours
+Requires:
+Level 45
+,
+41 Str
+,
+41 Dex
+(300
+—
+450)
+% increased
+Armour
+and
+Evasion
+(10
+—
+30)
+% chance to Avoid
+Physical
+Damage from
+Hits
+(10
+—
+30)
+% chance to Avoid
+Fire
+Damage from
+Hits
+(10
+—
+30)
+% chance to Avoid
+Cold
+Damage from
+Hits
+(10
+—
+30)
+% chance to Avoid
+Lightning
+Damage from
+Hits
+(10
+—
+30)
+% chance to Avoid
+Chaos
+Damage from
+Hits
+Enemies in your
+Presence
+are
+Intimidated
+Bitterbloom
+Feathered Robe
+Body Armours
+Requires:
+Level 5
+,
+11 Int
+(50
+—
+100)
+% increased
+Energy Shield
++(50
+—
+100)
+to maximum Mana
+50
+% increased
+Energy Shield Recharge Rate
+Energy Shield Recharge
+starts when you use a Mana
+Flask
+Sierran Inheritance
+Marabout Garb
+Body Armours
+Requires:
+Level 16
+,
+17 Dex
+,
+17 Int
+(50
+—
+80)
+% increased
+Evasion
+and
+Energy Shield
+-15
+% to
+Cold Resistance
++(30
+—
+40)
+% to
+Lightning Resistance
+(15
+—
+30)
+% increased
+Energy Shield Recharge Rate
+All Damage
+taken from
+Hits
+Contributes
+to Magnitude of
+Chill
+inflicted on you
+The Effect of
+Chill
+on you is reversed
+Morior Invictus
+Grand Regalia
+Body Armours
+Requires:
+Level 65
+,
+41 Str
+,
+41 Dex
+,
+41 Int
+(300
+—
+400)
+% increased
+Armour
+,
+Evasion
+and
+Energy Shield
+[3 Random Socket Modifiers]
+Has 4 Augment Sockets (Hidden)
+Temporalis
+Silk Robe
+Body Armours
+Requires:
+Level 64
+,
+37 Int
++(100
+—
+150)
+to maximum
+Energy Shield
++(10
+—
+20)
+% to all
+Elemental
+Resistances
+(5
+—
+30)
+% of Damage taken
+Recouped
+as Life
+(5
+—
+30)
+% of Damage taken
+Recouped
+as Mana
+Skills have
+(-2
+—
+-1)
+seconds to Cooldown
+Yriel's Fostering
+Strider Vest
+Body Armours
+Requires:
+Level 54
+,
+86 Dex
+(15
+—
+20)
+% increased Effect of your
+Mark
+Skills
+(100
+—
+150)
+% increased
+Evasion
+Rating
++(80
+—
+120)
+to maximum Life
++(10
+—
+30)
+to
+Spirit
+(40
+—
+60)
+% reduced Duration of
+Bleeding
+on You
+(40
+—
+60)
+% reduced
+Poison
+Duration on you
+You can have two
+Companions
+of different types
+Hyrri's Ire
+Adorned Coat
+Body Armours
+Requires:
+Level 73
+,
+121 Dex
+You are Immune to Bleeding
+(100
+—
+150)
+% increased
+Evasion
+Rating
+Gain
+(10
+—
+20)
+% of Damage as Extra
+Cold
+Damage
++(30
+—
+40)
+to
+Dexterity
+25
+% increased
+Freeze
+Duration on Enemies
+Evasion Rating
+is doubled if you have not been
+Hit
+Recently
+Cospri's Will
+Assassin Garb
+Body Armours
+Requires:
+Level 73
+,
+67 Dex
+,
+67 Int
+Grants Skill: Level 17
+Withering Presence
+(150
+—
+200)
+% increased
+Evasion
+and
+Energy Shield
++(23
+—
+29)
+% to
+Chaos Resistance
+Curses
+you inflict have infinite Duration
+Curses
+you inflict can affect
+Hexproof
+Enemies
+Withered
+you inflict has infinite Duration
+Vis Mortis
+Scholar's Raiment
+Body Armours
+Requires:
+Level 58
+,
+92 Int
+(70
+—
+100)
+% increased
+Energy Shield
++(70
+—
+100)
+to maximum Mana
+Minions
+have
+50
+% reduced maximum Life
+Minions
+have
+Unholy Might
+Cloak of Defiance
+Havoc Raiment
+Body Armours
+Requires:
+Level 61
+,
+113 Int
+Offering
+Skills have
+(20
+—
+30)
+% increased
+Buff
+effect
+(50
+—
+100)
+% increased
+Energy Shield
++(100
+—
+150)
+to maximum Mana
+(50
+—
+100)
+% increased Mana Regeneration Rate
+50
+% of Damage is taken from Mana before Life
+Silks of Veneration
+Arcane Raiment
+Body Armours
+Requires:
+Level 67
+,
+121 Int
++1
+to maximum number of
+Elemental Infusions
+(150
+—
+200)
+% increased
+Energy Shield
++(30
+—
+50)
+to
+Spirit
++(20
+—
+30)
+to
+Intelligence
+(30
+—
+50)
+% increased
+Energy Shield Recharge Rate
+Current
+Energy Shield
+also grants
+Elemental Damage
+reduction
+Gloamgown
+Elementalist Robe
+Body Armours
+Requires:
+Level 45
+,
+72 Int
+(100
+—
+140)
+% increased
+Energy Shield
++(30
+—
+40)
+to
+Spirit
++(25
+—
+35)
+% to
+Cold Resistance
+1000
+% increased
+Energy Shield Recharge Rate
+Your base
+Energy Shield
+Recharge Delay
+is
+10
+seconds
+The Fallen Formation
+Lamellar Mail
+Body Armours
+Requires:
+Level 54
+,
+48 Str
+,
+48 Dex
+(15
+—
+20)
+% increased
+Cooldown Recovery Rate
+(90
+—
+125)
+% increased
+Armour
+and
+Evasion
++(20
+—
+30)
+to
+Strength
++(20
+—
+30)
+to
+Dexterity
+(8
+—
+12)
+Life Regeneration per second
+UniqueMaximumValour1
+UniqueValourAlwaysMaximum1
+Sacrosanctum
+Corvus Mantle
+Body Armours
+Requires:
+Level 67
+,
+67 Str
+,
+67 Int
+Temporary Minion
+Skills have
++(1
+—
+2)
+to
+Limit
+of
+Minions
+summoned
+(80
+—
+120)
+% increased
+Armour
+and
+Energy Shield
++(20
+—
+30)
+to
+Strength
++(20
+—
+30)
+to
+Intelligence
++(17
+—
+23)
+% to
+Chaos Resistance
+(10
+—
+20)
+% of Damage taken
+Recouped
+as Life
+Damage taken
+Recouped
+as Life is also
+Recouped
+as
+Energy Shield
+Lightning Coil
+Ancestral Mail
+Body Armours
+Requires:
+Level 50
+,
+44 Str
+,
+44 Dex
+Grants Skill: Level 12
+Valako's Charge
+(80
+—
+120)
+% increased
+Armour
+and
+Evasion
++(80
+—
+100)
+to maximum Life
++(20
+—
+30)
+to
+Dexterity
+(-40
+—
+-30)
+% to
+Lightning Resistance
+(30
+—
+50)
+% of
+Physical
+damage from
+Hits
+taken as
+Lightning
+damage
+lightning coil replace damage hit effect index [110]
+Geofri's Sanctuary
+Revered Vestments
+Body Armours
+Requires:
+Level 61
+,
+62 Str
+,
+62 Int
+Immune to
+Curses
+(150
+—
+200)
+% increased
+Armour
++(10
+—
+20)
+% to all
+Elemental
+Resistances
+Your maximum
+Energy Shield
+is equal to
+(200
+—
+300)
+% of your
+Strength
+Maximum
+Energy Shield
+cannot be
+Converted
+Regenerate
+2
+Life per second for every 10
+Intelligence
+Zealot's Oath
+Atziri's Splendour
+Sacrificial Regalia
+Body Armours
+Requires:
+Level 65
++1
+to Level of all
+Corrupted
+Skill Gems
+Only
+Soul Cores
+can be Socketed in this item
+Has no
+Attribute
+Requirements
+(80
+—
+120)
+% increased
+Armour
+,
+Evasion
+and
+Energy Shield
++(10
+—
+20)
+% to all
+Elemental
+Resistances
+Skills from
+Corrupted
+Gems have
+50
+% of Mana Costs
+Converted
+to Life Costs
+This item gains bonuses from Socketed Soul Cores as though it was also a [Random socketable equipment type]
+Has 6 Augment Sockets (Hidden)
+The Unleashed
+Revered Vestments
+Body Armours
+Requires:
+Level 61
+,
+62 Str
+,
+62 Int
+Immune to
+Curses
+(150
+—
+250)
+% increased
+Armour
+and
+Energy Shield
++(10
+—
+20)
+to
+Strength
+and
+Intelligence
+(15
+—
+25)
+% of Damage taken from
+Hits
+bypasses
+Energy Shield
+if
+Energy Shield
+is below half
+Gain 1
+Runic Binding
+on Hit with Spells, no more than once every 0.5 seconds
+Lose all
+Runic Bindings
+when you
+Shapeshift
+to gain that much
+Unbound Potential
+The Auspex
+Exquisite Vest
+Body Armours
+Requires:
+Level 61
+,
+226 Dex
+Grants Skill: Level 14
+Mist Raven
+Ignore all
+Movement Penalties
+from
+Armour
+(210
+—
+240)
+% increased
+Evasion
+Rating
+Chance to
+Deflect
+is
+Lucky
+while on
+Low Life
++(70
+—
+120)
+to maximum Life
+100
+% increased
+Attribute
+Requirements
+Enemies in your
+Presence
+gain 1
+Gruelling Madness
+each second
+Decree of Loyalty
+Ancient Mail
+Body Armours
+Requires:
+Level 70
+,
+67 Str
+,
+67 Int
+(100
+—
+200)
+% increased
+Armour
+and
+Energy Shield
++(15
+—
+25)
+to
+Strength
+and
+Intelligence
++(1
+—
+5)
+% to
+Maximum Chaos Resistance
+Convert
+1
+% of maximum Life to twice as much
+Armour
+per 1%
+Chaos
+Resistance
+above 0%
+Defend with
+(150
+—
+200)
+% of
+Armour
+while you have
+Energy Shield
+Damage over Time cannot bypass your
+Energy Shield
+Forgotten Warden
+Primal Markings
+Body Armours
+Requires:
+Level 70
+,
+67 Dex
+,
+67 Int
+Grants Skill: Level 16
+Spirit Vessel
++(70
+—
+100)
+to
+Deflection Rating
+per 50 missing
+Energy Shield
+(150
+—
+200)
+% increased
+Evasion
+and
+Energy Shield
++(20
+—
+30)
+to
+Dexterity
+Companions
+have
+(30
+—
+50)
+% increased maximum Life
+(10
+—
+15)
+% of Damage from
+Deflected
+Hits
+is taken from Damageable
+Companion
+'s Life before you
+enable ancient order task [1]
+Loreweave
+Ornate Ringmail
+Body Armours
+Requires:
+Level 43
+,
+45 Str
+,
+45 Int
+Adds
+(1
+—
+4)
+to
+(8
+—
+12)
+Physical
+Damage to
+Attacks
++(2
+—
+5)
+% to
+Quality
+of all Skills
++(200
+—
+300)
+to
+Accuracy
+Rating
++(20
+—
+30)
+to maximum Mana
+(6
+—
+15)
+% increased
+Rarity of Items
+found
+(7
+—
+10)
+% increased Cast Speed
+Your Maximum Resistances are
+(75
+—
+80)
+%
+Random 3 Unique Ring Modifiers
+The Sunken Vessel
+Knight Armour
+Body Armours
+Requires:
+Level 45
+,
+41 Str
+,
+41 Dex
+(120
+—
+180)
+% increased
+Armour
+and
+Evasion
++(80
+—
+120)
+to maximum Life
+30
+% reduced Life Recovery rate
+33
+% chance to avoid Projectiles
+Physical
+Damage of Enemies
+Hitting
+you is
+Unlucky
+Convert
+All
+Armour
+to
+Evasion Rating
+The Auspex
+Exquisite Vest
+Body Armours
+Requires:
+Level 61
+,
+226 Dex
+Grants Skill: Level 14
+Mist Raven
+Ignore all
+Movement Penalties
+from
+Armour
+(210
+—
+240)
+% increased
+Evasion
+Rating
+Chance to
+Deflect
+is
+Lucky
+while on
+Low Life
++(70
+—
+120)
+to maximum Life
+100
+% increased
+Attribute
+Requirements
+Enemies in your
+Presence
+gain 1
+Gruelling Madness
+each second
+Raven-Touched
+Body Armours Item /371
+Golden Mantle
+Armour
+:
+216
+Evasion Rating
+:
+187
+Energy Shield
+:
+74
+Requires:
+Level 20
+,
+7 Str
+,
+7 Dex
+,
+7 Int
++(15
+—
+25)
+% to all
+Elemental
+Resistances
+Rusted Cuirass
+Armour
+:
+45
+Base Movement Speed:
+-0.05
+Fur Plate
+Armour
+:
+66
+Base Movement Speed:
+-0.05
+Requires:
+Level 4
+,
+10 Str
+Iron Cuirass
+Armour
+:
+115
+Base Movement Speed:
+-0.05
+Requires:
+Level 11
+,
+21 Str
+Raider Plate
+Armour
+:
+150
+Base Movement Speed:
+-0.05
+Requires:
+Level 16
+,
+28 Str
+Maraketh Cuirass
+Armour
+:
+178
+Base Movement Speed:
+-0.05
+Requires:
+Level 20
+,
+34 Str
+Steel Plate
+Armour
+:
+228
+Base Movement Speed:
+-0.05
+Requires:
+Level 27
+,
+45 Str
+Full Plate
+Armour
+:
+270
+Base Movement Speed:
+-0.05
+Requires:
+Level 33
+,
+54 Str
+Vaal Cuirass
+Armour
+:
+298
+Base Movement Speed:
+-0.05
+Requires:
+Level 37
+,
+60 Str
+Juggernaut Plate
+Armour
+:
+355
+Base Movement Speed:
+-0.05
+Requires:
+Level 45
+,
+72 Str
+Chieftain Cuirass
+Armour
+:
+390
+Base Movement Speed:
+-0.05
+Requires:
+Level 50
+,
+80 Str
+Colosseum Plate
+Armour
+:
+418
+Base Movement Speed:
+-0.05
+Requires:
+Level 54
+,
+86 Str
+Cannot be
+Light Stunned
+Champion Cuirass
+Armour
+:
+446
+Base Movement Speed:
+-0.05
+Requires:
+Level 58
+,
+92 Str
+Grants
+(10
+—
+15)
+% of this item's
+Armour
+to
+Allies
+in your
+Presence
+Glorious Plate
+Armour
+:
+467
+Base Movement Speed:
+-0.05
+Requires:
+Level 61
+,
+113 Str
+Skills generate
+(3
+—
+5)
+Glory
+when you
+Warcry
+Conqueror Plate
+Armour
+:
+496
+Base Movement Speed:
+-0.05
+Requires:
+Level 67
+,
+121 Str
+Intimidate
+enemies when they
+Hit
+you
+Abyssal Cuirass
+Armour
+:
+570
+Base Movement Speed:
+-0.05
+Requires:
+Level 73
+,
+121 Str
+Leather Vest
+Evasion Rating
+:
+30
+Base Movement Speed:
+-0.03
+Quilted Vest
+Evasion Rating
+:
+49
+Base Movement Speed:
+-0.03
+Requires:
+Level 4
+,
+10 Dex
+Pathfinder Coat
+Evasion Rating
+:
+96
+Base Movement Speed:
+-0.03
+Requires:
+Level 11
+,
+21 Dex
+Shrouded Vest
+Evasion Rating
+:
+128
+Base Movement Speed:
+-0.03
+Requires:
+Level 16
+,
+28 Dex
+Rhoahide Coat
+Evasion Rating
+:
+168
+Base Movement Speed:
+-0.03
+Requires:
+Level 22
+,
+37 Dex
+Studded Vest
+Evasion Rating
+:
+194
+Base Movement Speed:
+-0.03
+Requires:
+Level 26
+,
+43 Dex
+Scout's Vest
+Evasion Rating
+:
+240
+Base Movement Speed:
+-0.03
+Requires:
+Level 33
+,
+54 Dex
+Serpentscale Coat
+Evasion Rating
+:
+260
+Base Movement Speed:
+-0.03
+Requires:
+Level 36
+,
+59 Dex
+Corsair Vest
+Evasion Rating
+:
+320
+Base Movement Speed:
+-0.03
+Requires:
+Level 45
+,
+72 Dex
+Smuggler Coat
+Evasion Rating
+:
+359
+Base Movement Speed:
+-0.03
+Requires:
+Level 51
+,
+82 Dex
+Strider Vest
+Evasion Rating
+:
+379
+Base Movement Speed:
+-0.03
+Requires:
+Level 54
+,
+86 Dex
+(15
+—
+20)
+% increased Effect of your
+Mark
+Skills
+Hardleather Coat
+Evasion Rating
+:
+405
+Base Movement Speed:
+-0.03
+Requires:
+Level 58
+,
+92 Dex
+Gain
+Deflection Rating
+equal to
+(15
+—
+20)
+% of
+Evasion Rating
+Exquisite Vest
+Evasion Rating
+:
+425
+Base Movement Speed:
+-0.03
+Requires:
+Level 61
+,
+113 Dex
+Ignore all
+Movement Penalties
+from
+Armour
+Belted Coat
+Evasion Rating
+:
+451
+Base Movement Speed:
+-0.03
+Requires:
+Level 67
+,
+121 Dex
+Charms
+applied to you have
+(15
+—
+25)
+% increased Effect
+Adorned Coat
+Evasion Rating
+:
+451
+Base Movement Speed:
+-0.03
+Requires:
+Level 73
+,
+121 Dex
+You are Immune to Bleeding
+Tattered Robe
+Energy Shield
+:
+28
+Base Movement Speed:
+-0.03
+Feathered Robe
+Energy Shield
+:
+35
+Base Movement Speed:
+-0.03
+Requires:
+Level 5
+,
+11 Int
+Hexer's Robe
+Energy Shield
+:
+45
+Base Movement Speed:
+-0.03
+Requires:
+Level 11
+,
+21 Int
+Bone Raiment
+Energy Shield
+:
+54
+Base Movement Speed:
+-0.03
+Requires:
+Level 16
+,
+28 Int
+Silk Robe
+Energy Shield
+:
+64
+Base Movement Speed:
+-0.03
+Requires:
+Level 22
+,
+37 Int
+Keth Raiment
+Energy Shield
+:
+74
+Base Movement Speed:
+-0.03
+Requires:
+Level 28
+,
+47 Int
+Votive Raiment
+Energy Shield
+:
+83
+Base Movement Speed:
+-0.03
+Requires:
+Level 33
+,
+54 Int
+Altar Robe
+Energy Shield
+:
+95
+Base Movement Speed:
+-0.03
+Requires:
+Level 40
+,
+65 Int
+Elementalist Robe
+Energy Shield
+:
+103
+Base Movement Speed:
+-0.03
+Requires:
+Level 45
+,
+72 Int
+Mystic Raiment
+Energy Shield
+:
+110
+Base Movement Speed:
+-0.03
+Requires:
+Level 49
+,
+78 Int
+Imperial Robe
+Energy Shield
+:
+119
+Base Movement Speed:
+-0.03
+Requires:
+Level 54
+,
+86 Int
+Scholar's Raiment
+Energy Shield
+:
+126
+Base Movement Speed:
+-0.03
+Requires:
+Level 58
+,
+92 Int
+Havoc Raiment
+Energy Shield
+:
+131
+Base Movement Speed:
+-0.03
+Requires:
+Level 61
+,
+113 Int
+Offering
+Skills have
+(20
+—
+30)
+% increased
+Buff
+effect
+Arcane Raiment
+Energy Shield
+:
+138
+Base Movement Speed:
+-0.03
+Requires:
+Level 67
+,
+121 Int
++1
+to maximum number of
+Elemental Infusions
+Enlightened Robe
+Energy Shield
+:
+138
+Base Movement Speed:
+-0.03
+Requires:
+Level 73
+,
+121 Int
+(25
+—
+35)
+% increased
+effect
+of
+Arcane Surge
+on you
+Chain Mail
+Armour
+:
+25
+Evasion Rating
+:
+16
+Base Movement Speed:
+-0.04
+Rogue Armour
+Armour
+:
+63
+Evasion Rating
+:
+53
+Base Movement Speed:
+-0.04
+Requires:
+Level 11
+,
+13 Str
+,
+13 Dex
+Vagabond Armour
+Armour
+:
+83
+Evasion Rating
+:
+71
+Base Movement Speed:
+-0.04
+Requires:
+Level 16
+,
+17 Str
+,
+17 Dex
+Cloaked Mail
+Armour
+:
+121
+Evasion Rating
+:
+107
+Base Movement Speed:
+-0.04
+Requires:
+Level 26
+,
+25 Str
+,
+25 Dex
+Explorer Armour
+Armour
+:
+149
+Evasion Rating
+:
+132
+Base Movement Speed:
+-0.04
+Requires:
+Level 33
+,
+31 Str
+,
+31 Dex
+Scale Mail
+Armour
+:
+164
+Evasion Rating
+:
+147
+Base Movement Speed:
+-0.04
+Requires:
+Level 37
+,
+34 Str
+,
+34 Dex
+Knight Armour
+Armour
+:
+195
+Evasion Rating
+:
+176
+Base Movement Speed:
+-0.04
+Requires:
+Level 45
+,
+41 Str
+,
+41 Dex
+Ancestral Mail
+Armour
+:
+214
+Evasion Rating
+:
+194
+Base Movement Speed:
+-0.04
+Requires:
+Level 50
+,
+44 Str
+,
+44 Dex
+Lamellar Mail
+Armour
+:
+230
+Evasion Rating
+:
+208
+Base Movement Speed:
+-0.04
+Requires:
+Level 54
+,
+48 Str
+,
+48 Dex
+(15
+—
+20)
+% increased
+Cooldown Recovery Rate
+Gladiator Armour
+Armour
+:
+245
+Evasion Rating
+:
+223
+Base Movement Speed:
+-0.04
+Requires:
+Level 58
+,
+51 Str
+,
+51 Dex
+Generate
+1
+Glory
+when
+Hit
+by an Enemy
+Heroic Armour
+Armour
+:
+257
+Evasion Rating
+:
+234
+Base Movement Speed:
+-0.04
+Requires:
+Level 61
+,
+62 Str
+,
+62 Dex
+Banner Skills have
+(12
+—
+20)
+% increased Aura
+Magnitudes
+Tournament Mail
+Armour
+:
+273
+Evasion Rating
+:
+248
+Base Movement Speed:
+-0.04
+Requires:
+Level 67
+,
+67 Str
+,
+67 Dex
++(20
+—
+25)
+% to
+Fire Resistance
+Tournament Mail
+Armour
+:
+273
+Evasion Rating
+:
+248
+Base Movement Speed:
+-0.04
+Requires:
+Level 67
+,
+67 Str
+,
+67 Dex
++(20
+—
+25)
+% to
+Cold Resistance
+Tournament Mail
+Armour
+:
+273
+Evasion Rating
+:
+248
+Base Movement Speed:
+-0.04
+Requires:
+Level 67
+,
+67 Str
+,
+67 Dex
++(20
+—
+25)
+% to
+Lightning Resistance
+Overclad Armour
+Armour
+:
+273
+Evasion Rating
+:
+248
+Base Movement Speed:
+-0.04
+Requires:
+Level 73
+,
+67 Str
+,
+67 Dex
+Gain
+(5
+—
+8)
+% of
+Evasion
+Rating as extra
+Armour
+Pilgrim Vestments
+Armour
+:
+25
+Energy Shield
+:
+16
+Base Movement Speed:
+-0.04
+Pelt Mantle
+Armour
+:
+59
+Energy Shield
+:
+24
+Base Movement Speed:
+-0.04
+Requires:
+Level 10
+,
+12 Str
+,
+12 Int
+Mail Vestments
+Armour
+:
+83
+Energy Shield
+:
+30
+Base Movement Speed:
+-0.04
+Requires:
+Level 16
+,
+17 Str
+,
+17 Int
+Shaman Mantle
+Armour
+:
+129
+Energy Shield
+:
+41
+Base Movement Speed:
+-0.04
+Requires:
+Level 28
+,
+26 Str
+,
+26 Int
+Ironclad Vestments
+Armour
+:
+149
+Energy Shield
+:
+46
+Base Movement Speed:
+-0.04
+Requires:
+Level 33
+,
+31 Str
+,
+31 Int
+Sacrificial Mantle
+Armour
+:
+160
+Energy Shield
+:
+48
+Base Movement Speed:
+-0.04
+Requires:
+Level 36
+,
+33 Str
+,
+33 Int
+Cleric Vestments
+Armour
+:
+195
+Energy Shield
+:
+57
+Base Movement Speed:
+-0.04
+Requires:
+Level 45
+,
+41 Str
+,
+41 Int
+Tideseer Mantle
+Armour
+:
+218
+Energy Shield
+:
+63
+Base Movement Speed:
+-0.04
+Requires:
+Level 51
+,
+45 Str
+,
+45 Int
+Gilded Vestments
+Armour
+:
+230
+Energy Shield
+:
+65
+Base Movement Speed:
+-0.04
+Requires:
+Level 54
+,
+48 Str
+,
+48 Int
+Venerated Mantle
+Armour
+:
+242
+Energy Shield
+:
+68
+Base Movement Speed:
+-0.04
+Requires:
+Level 57
+,
+50 Str
+,
+50 Int
+Revered Vestments
+Armour
+:
+257
+Energy Shield
+:
+72
+Base Movement Speed:
+-0.04
+Requires:
+Level 61
+,
+62 Str
+,
+62 Int
+Immune to
+Curses
+Corvus Mantle
+Armour
+:
+273
+Energy Shield
+:
+76
+Base Movement Speed:
+-0.04
+Requires:
+Level 67
+,
+67 Str
+,
+67 Int
+Temporary Minion
+Skills have
++(1
+—
+2)
+to
+Limit
+of
+Minions
+summoned
+Zenith Vestments
+Armour
+:
+313
+Energy Shield
+:
+87
+Base Movement Speed:
+-0.04
+Requires:
+Level 73
+,
+67 Str
+,
+67 Int
+Ornate Ringmail
+Armour
+:
+749
+Energy Shield
+:
+220
+Base Movement Speed:
+-0.04
+Requires:
+Level 43
+,
+45 Str
+,
+45 Int
+Ancient Mail
+Armour
+:
+273
+Energy Shield
+:
+76
+Base Movement Speed:
+-0.04
+Requires:
+Level 70
+,
+67 Str
+,
+67 Int
+Hermit Garb
+Evasion Rating
+:
+16
+Energy Shield
+:
+16
+Base Movement Speed:
+-0.03
+Waxed Jacket
+Evasion Rating
+:
+53
+Energy Shield
+:
+25
+Base Movement Speed:
+-0.03
+Requires:
+Level 11
+,
+13 Dex
+,
+13 Int
+Marabout Garb
+Evasion Rating
+:
+71
+Energy Shield
+:
+30
+Base Movement Speed:
+-0.03
+Requires:
+Level 16
+,
+17 Dex
+,
+17 Int
+Wayfarer Jacket
+Evasion Rating
+:
+114
+Energy Shield
+:
+41
+Base Movement Speed:
+-0.03
+Requires:
+Level 28
+,
+26 Dex
+,
+26 Int
+Anchorite Garb
+Evasion Rating
+:
+132
+Energy Shield
+:
+46
+Base Movement Speed:
+-0.03
+Requires:
+Level 33
+,
+31 Dex
+,
+31 Int
+Scalper's Jacket
+Evasion Rating
+:
+154
+Energy Shield
+:
+51
+Base Movement Speed:
+-0.03
+Requires:
+Level 39
+,
+35 Dex
+,
+35 Int
+Scoundrel Jacket
+Evasion Rating
+:
+176
+Energy Shield
+:
+57
+Base Movement Speed:
+-0.03
+Requires:
+Level 45
+,
+41 Dex
+,
+41 Int
+Ascetic Garb
+Evasion Rating
+:
+197
+Energy Shield
+:
+63
+Base Movement Speed:
+-0.03
+Requires:
+Level 51
+,
+45 Dex
+,
+45 Int
+Clandestine Jacket
+Evasion Rating
+:
+208
+Energy Shield
+:
+65
+Base Movement Speed:
+-0.03
+Requires:
+Level 54
+,
+48 Dex
+,
+48 Int
+Monastic Garb
+Evasion Rating
+:
+223
+Energy Shield
+:
+69
+Base Movement Speed:
+-0.03
+Requires:
+Level 58
+,
+51 Dex
+,
+51 Int
+Reckoner Jacket
+Evasion Rating
+:
+234
+Energy Shield
+:
+72
+Base Movement Speed:
+-0.03
+Requires:
+Level 61
+,
+62 Dex
+,
+62 Int
+Gain
+1
+Tailwind
+when you enter
+Stealth
+Umbral Garb
+Evasion Rating
+:
+248
+Energy Shield
+:
+76
+Base Movement Speed:
+-0.03
+Requires:
+Level 67
+,
+67 Dex
+,
+67 Int
+Gain Accuracy Rating equal to your
+Intelligence
+Assassin Garb
+Evasion Rating
+:
+285
+Energy Shield
+:
+87
+Base Movement Speed:
+-0.03
+Requires:
+Level 73
+,
+67 Dex
+,
+67 Int
+Garment
+Grand Regalia
+Armour
+:
+182
+Evasion Rating
+:
+165
+Energy Shield
+:
+50
+Base Movement Speed:
+-0.04
+Requires:
+Level 65
+,
+41 Str
+,
+41 Dex
+,
+41 Int
+Sacrificial Regalia
+Armour
+:
+273
+Evasion Rating
+:
+248
+Energy Shield
+:
+76
+Base Movement Speed:
+-0.03
+Requires:
+Level 65
+,
+72 Str
+,
+72 Dex
+,
+72 Int
++1
+to Level of all
+Corrupted
+Skill Gems
+Grasping Mail
+Armour
+:
+182
+Evasion Rating
+:
+165
+Energy Shield
+:
+50
+Base Movement Speed:
+-0.04
+Requires:
+Level 65
+,
+41 Str
+,
+41 Dex
+,
+41 Int
+Can roll Ring Modifiers
+Catalysts can be applied to this item
+Runeforged Grasping Mail
+Armour
+:
+232
+Evasion Rating
+:
+211
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+107
+Requires:
+Level 65
+,
+61 Str
+,
+61 Dex
+Can roll Ring Modifiers
+Catalysts can be applied to this item
+Runeforged Grasping Mail
+Evasion Rating
+:
+211
+Energy Shield
+:
+64
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+107
+Requires:
+Level 65
+,
+61 Dex
+,
+61 Int
+Can roll Ring Modifiers
+Catalysts can be applied to this item
+Runeforged Grasping Mail
+Armour
+:
+232
+Energy Shield
+:
+64
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+107
+Requires:
+Level 65
+,
+61 Str
+,
+61 Int
+Can roll Ring Modifiers
+Catalysts can be applied to this item
+Runeforged Grasping Mail
+Armour
+:
+136
+Evasion Rating
+:
+124
+Energy Shield
+:
+38
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+215
+Requires:
+Level 65
+,
+41 Str
+,
+41 Dex
+,
+41 Int
+Can roll Ring Modifiers
+Catalysts can be applied to this item
+Runemastered Grasping Mail
+Armour
+:
+421
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+150
+Requires:
+Level 65
+,
+112 Str
+Can roll Ring Modifiers
+Catalysts can be applied to this item
+Runemastered Grasping Mail
+Evasion Rating
+:
+384
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+150
+Requires:
+Level 65
+,
+112 Dex
+Can roll Ring Modifiers
+Catalysts can be applied to this item
+Runemastered Grasping Mail
+Energy Shield
+:
+117
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+150
+Requires:
+Level 65
+,
+112 Int
+Can roll Ring Modifiers
+Catalysts can be applied to this item
+Runemastered Grasping Mail
+Armour
+:
+136
+Evasion Rating
+:
+124
+Energy Shield
+:
+38
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+322
+Requires:
+Level 65
+,
+41 Str
+,
+41 Dex
+,
+41 Int
+Can roll Ring Modifiers
+Catalysts can be applied to this item
+Runefather's Grasping Mail
+Runic Ward
+:
+550
+Requires:
+Level 65
+,
+57 Str
+,
+57 Dex
+,
+57 Int
+Can roll Ring Modifiers
+Catalysts can be applied to this item
+Golden Plate
+Base Movement Speed:
+-0.05
+Barbarian Plate
+Armour
+:
+355
+Base Movement Speed:
+-0.05
+Requires:
+Level 45
+,
+72 Str
+Rugged Cuirass
+Armour
+:
+376
+Base Movement Speed:
+-0.05
+Requires:
+Level 48
+,
+77 Str
+Sandsworn Cuirass
+Armour
+:
+397
+Base Movement Speed:
+-0.05
+Requires:
+Level 51
+,
+82 Str
+Elegant Plate
+Armour
+:
+418
+Base Movement Speed:
+-0.05
+Requires:
+Level 54
+,
+86 Str
+Heavy Plate
+Armour
+:
+453
+Base Movement Speed:
+-0.05
+Requires:
+Level 59
+,
+94 Str
+Stone Cuirass
+Armour
+:
+474
+Base Movement Speed:
+-0.05
+Requires:
+Level 62
+,
+98 Str
+Patchwork Vest
+Evasion Rating
+:
+320
+Base Movement Speed:
+-0.03
+Requires:
+Level 45
+,
+72 Dex
+Hunting Coat
+Evasion Rating
+:
+339
+Base Movement Speed:
+-0.03
+Requires:
+Level 48
+,
+77 Dex
+Riding Coat
+Evasion Rating
+:
+359
+Base Movement Speed:
+-0.03
+Requires:
+Level 51
+,
+82 Dex
+Layered Vest
+Evasion Rating
+:
+379
+Base Movement Speed:
+-0.03
+Requires:
+Level 54
+,
+86 Dex
+Runner Vest
+Evasion Rating
+:
+412
+Base Movement Speed:
+-0.03
+Requires:
+Level 59
+,
+94 Dex
+Lizardscale Coat
+Evasion Rating
+:
+432
+Base Movement Speed:
+-0.03
+Requires:
+Level 62
+,
+98 Dex
+Avian Robe
+Energy Shield
+:
+103
+Base Movement Speed:
+-0.03
+Requires:
+Level 45
+,
+72 Int
+Cursespeaker's Robe
+Energy Shield
+:
+109
+Base Movement Speed:
+-0.03
+Requires:
+Level 48
+,
+77 Int
+Luxurious Robe
+Energy Shield
+:
+114
+Base Movement Speed:
+-0.03
+Requires:
+Level 51
+,
+82 Int
+River Raiment
+Energy Shield
+:
+119
+Base Movement Speed:
+-0.03
+Requires:
+Level 54
+,
+86 Int
+Adherent's Raiment
+Energy Shield
+:
+127
+Base Movement Speed:
+-0.03
+Requires:
+Level 59
+,
+94 Int
+Ceremonial Robe
+Energy Shield
+:
+132
+Base Movement Speed:
+-0.03
+Requires:
+Level 62
+,
+98 Int
+Ring Mail
+Armour
+:
+195
+Evasion Rating
+:
+176
+Base Movement Speed:
+-0.04
+Requires:
+Level 45
+,
+41 Str
+,
+41 Dex
+Scoundrel Armour
+Armour
+:
+207
+Evasion Rating
+:
+187
+Base Movement Speed:
+-0.04
+Requires:
+Level 48
+,
+43 Str
+,
+43 Dex
+Wanderer Armour
+Armour
+:
+218
+Evasion Rating
+:
+197
+Base Movement Speed:
+-0.04
+Requires:
+Level 51
+,
+45 Str
+,
+45 Dex
+Mantled Mail
+Armour
+:
+230
+Evasion Rating
+:
+208
+Base Movement Speed:
+-0.04
+Requires:
+Level 54
+,
+48 Str
+,
+48 Dex
+Trailblazer Armour
+Armour
+:
+249
+Evasion Rating
+:
+226
+Base Movement Speed:
+-0.04
+Requires:
+Level 59
+,
+52 Str
+,
+52 Dex
+Golden Mail
+Armour
+:
+261
+Evasion Rating
+:
+237
+Base Movement Speed:
+-0.04
+Requires:
+Level 62
+,
+54 Str
+,
+54 Dex
+Templar Vestments
+Armour
+:
+195
+Energy Shield
+:
+57
+Base Movement Speed:
+-0.04
+Requires:
+Level 45
+,
+41 Str
+,
+41 Int
+Bearskin Mantle
+Armour
+:
+207
+Energy Shield
+:
+60
+Base Movement Speed:
+-0.04
+Requires:
+Level 48
+,
+43 Str
+,
+43 Int
+Chain Vestments
+Armour
+:
+218
+Energy Shield
+:
+63
+Base Movement Speed:
+-0.04
+Requires:
+Level 51
+,
+45 Str
+,
+45 Int
+Occultist Mantle
+Armour
+:
+230
+Energy Shield
+:
+65
+Base Movement Speed:
+-0.04
+Requires:
+Level 54
+,
+48 Str
+,
+48 Int
+Plated Vestments
+Armour
+:
+249
+Energy Shield
+:
+70
+Base Movement Speed:
+-0.04
+Requires:
+Level 59
+,
+52 Str
+,
+52 Int
+Heartcarver Mantle
+Armour
+:
+261
+Energy Shield
+:
+73
+Base Movement Speed:
+-0.04
+Requires:
+Level 62
+,
+54 Str
+,
+54 Int
+Ascetic Garb
+Evasion Rating
+:
+176
+Energy Shield
+:
+57
+Base Movement Speed:
+-0.03
+Requires:
+Level 45
+,
+41 Dex
+,
+41 Int
+Oiled Jacket
+Evasion Rating
+:
+187
+Energy Shield
+:
+60
+Base Movement Speed:
+-0.03
+Requires:
+Level 48
+,
+43 Dex
+,
+43 Int
+Evangelist Garb
+Evasion Rating
+:
+197
+Energy Shield
+:
+63
+Base Movement Speed:
+-0.03
+Requires:
+Level 51
+,
+45 Dex
+,
+45 Int
+Itinerant Jacket
+Evasion Rating
+:
+208
+Energy Shield
+:
+65
+Base Movement Speed:
+-0.03
+Requires:
+Level 54
+,
+48 Dex
+,
+48 Int
+Hatungo Garb
+Evasion Rating
+:
+226
+Energy Shield
+:
+70
+Base Movement Speed:
+-0.03
+Requires:
+Level 59
+,
+52 Dex
+,
+52 Int
+Hawker's Jacket
+Evasion Rating
+:
+237
+Energy Shield
+:
+73
+Base Movement Speed:
+-0.03
+Requires:
+Level 62
+,
+54 Dex
+,
+54 Int
+Soldier Cuirass
+Armour
+:
+496
+Base Movement Speed:
+-0.05
+Requires:
+Level 65
+,
+121 Str
+Ornate Plate
+Armour
+:
+496
+Base Movement Speed:
+-0.05
+Requires:
+Level 70
+,
+121 Str
+Regenerate
+(1.5
+—
+2.5)
+% of maximum Life per second
+Utzaal Cuirass
+Armour
+:
+496
+Base Movement Speed:
+-0.05
+Requires:
+Level 75
+,
+121 Str
+(30
+—
+40)
+% increased
+Stun Threshold
+Warlord Cuirass
+Armour
+:
+496
+Base Movement Speed:
+-0.05
+Requires:
+Level 80
+,
+121 Str
++(15
+—
+25)
+% of
+Armour
+also applies to
+Elemental Damage
+Swiftstalker Coat
+Evasion Rating
+:
+451
+Base Movement Speed:
+-0.03
+Requires:
+Level 65
+,
+121 Dex
+(20
+—
+30)
+% reduced
+Slowing
+Potency of
+Debuffs
+on You
+Slipstrike Vest
+Evasion Rating
+:
+519
+Base Movement Speed:
+-0.03
+Requires:
+Level 70
+,
+121 Dex
+Wyrmscale Coat
+Evasion Rating
+:
+451
+Base Movement Speed:
+-0.03
+Requires:
+Level 75
+,
+121 Dex
+(30
+—
+40)
+% increased
+Elemental Ailment Threshold
+Corsair Coat
+Evasion Rating
+:
+451
+Base Movement Speed:
+-0.03
+Requires:
+Level 80
+,
+121 Dex
+5
+% increased Movement Speed
+Vile Robe
+Energy Shield
+:
+171
+Base Movement Speed:
+-0.03
+Requires:
+Level 65
+,
+121 Int
+Flowing Raiment
+Energy Shield
+:
+153
+Base Movement Speed:
+-0.03
+Requires:
+Level 70
+,
+121 Int
+(40
+—
+50)
+% increased Mana Regeneration Rate
+Sacramental Robe
+Energy Shield
+:
+153
+Base Movement Speed:
+-0.03
+Requires:
+Level 75
+,
+121 Int
+(20
+—
+25)
+% increased
+Energy Shield Recharge Rate
+Feathered Raiment
+Energy Shield
+:
+153
+Base Movement Speed:
+-0.03
+Requires:
+Level 80
+,
+121 Int
+(5
+—
+10)
+% of Damage is taken from Mana before Life
+Dastard Armour
+Armour
+:
+303
+Evasion Rating
+:
+276
+Base Movement Speed:
+-0.04
+Requires:
+Level 65
+,
+67 Str
+,
+67 Dex
++(60
+—
+80)
+to maximum Life
+Shrouded Mail
+Armour
+:
+273
+Evasion Rating
+:
+248
+Base Movement Speed:
+-0.04
+Requires:
+Level 70
+,
+67 Str
+,
+67 Dex
++(20
+—
+25)
+% to
+Fire Resistance
+Shrouded Mail
+Armour
+:
+273
+Evasion Rating
+:
+248
+Base Movement Speed:
+-0.04
+Requires:
+Level 70
+,
+67 Str
+,
+67 Dex
++(20
+—
+25)
+% to
+Cold Resistance
+Shrouded Mail
+Armour
+:
+273
+Evasion Rating
+:
+248
+Base Movement Speed:
+-0.04
+Requires:
+Level 70
+,
+67 Str
+,
+67 Dex
++(20
+—
+25)
+% to
+Lightning Resistance
+Death Mail
+Armour
+:
+313
+Evasion Rating
+:
+285
+Base Movement Speed:
+-0.04
+Requires:
+Level 75
+,
+67 Str
+,
+67 Dex
+Thane Mail
+Armour
+:
+273
+Evasion Rating
+:
+248
+Base Movement Speed:
+-0.04
+Requires:
+Level 80
+,
+67 Str
+,
+67 Dex
+Hits
+against you have
+(15
+—
+25)
+% reduced
+Critical Damage Bonus
+Maji Platemail
+Armour
+:
+303
+Evasion Rating
+:
+276
+Base Movement Speed:
+-0.04
+Requires:
+Level 65
+,
+67 Str
+,
+67 Dex
+Wolfskin Mantle
+Armour
+:
+273
+Energy Shield
+:
+76
+Base Movement Speed:
+-0.04
+Requires:
+Level 65
+,
+67 Str
+,
+67 Int
+Conjurer Mantle
+Armour
+:
+273
+Energy Shield
+:
+76
+Base Movement Speed:
+-0.04
+Requires:
+Level 70
+,
+67 Str
+,
+67 Int
++(20
+—
+30)
+to
+Spirit
+Death Mantle
+Armour
+:
+273
+Energy Shield
+:
+76
+Base Movement Speed:
+-0.04
+Requires:
+Level 75
+,
+67 Str
+,
+67 Int
++1
+% to all
+Maximum Elemental Resistances
+Seastorm Mantle
+Armour
+:
+273
+Energy Shield
+:
+76
+Base Movement Speed:
+-0.04
+Requires:
+Level 80
+,
+67 Str
+,
+67 Int
+(8
+—
+14)
+% of Damage taken
+Recouped
+as Life
+Sleek Jacket
+Evasion Rating
+:
+248
+Energy Shield
+:
+76
+Base Movement Speed:
+-0.03
+Requires:
+Level 65
+,
+67 Dex
+,
+67 Int
+Rambler Jacket
+Evasion Rating
+:
+248
+Energy Shield
+:
+76
+Base Movement Speed:
+-0.03
+Requires:
+Level 70
+,
+67 Dex
+,
+67 Int
++(7
+—
+13)
+% to
+Chaos Resistance
+Falconer's Jacket
+Evasion Rating
+:
+248
+Energy Shield
+:
+76
+Base Movement Speed:
+-0.03
+Requires:
+Level 75
+,
+67 Dex
+,
+67 Int
+5
+% increased Movement Speed
+Austere Garb
+Evasion Rating
+:
+248
+Energy Shield
+:
+76
+Base Movement Speed:
+-0.03
+Requires:
+Level 80
+,
+67 Dex
+,
+67 Int
+(10
+—
+15)
+% reduced Elemental Ailment Duration on you
+Primal Markings
+Evasion Rating
+:
+268
+Energy Shield
+:
+82
+Base Movement Speed:
+-0.03
+Requires:
+Level 70
+,
+67 Dex
+,
+67 Int
+Runeforged Rusted Cuirass
+Armour
+:
+45
+Base Movement Speed:
+-0.05
+Runic Ward
+:
+29
+Runeforged Fur Plate
+Armour
+:
+66
+Base Movement Speed:
+-0.05
+Runic Ward
+:
+33
+Requires:
+Level 4
+,
+10 Str
+Runeforged Iron Cuirass
+Armour
+:
+115
+Base Movement Speed:
+-0.05
+Runic Ward
+:
+43
+Requires:
+Level 11
+,
+21 Str
+Runeforged Raider Plate
+Armour
+:
+150
+Base Movement Speed:
+-0.05
+Runic Ward
+:
+53
+Requires:
+Level 16
+,
+28 Str
+Runeforged Maraketh Cuirass
+Armour
+:
+178
+Base Movement Speed:
+-0.05
+Runic Ward
+:
+61
+Requires:
+Level 20
+,
+34 Str
+Runeforged Steel Plate
+Armour
+:
+228
+Base Movement Speed:
+-0.05
+Runic Ward
+:
+64
+Requires:
+Level 27
+,
+45 Str
+Runeforged Full Plate
+Armour
+:
+270
+Base Movement Speed:
+-0.05
+Runic Ward
+:
+69
+Requires:
+Level 33
+,
+54 Str
+Runeforged Vaal Cuirass
+Armour
+:
+298
+Base Movement Speed:
+-0.05
+Runic Ward
+:
+70
+Requires:
+Level 37
+,
+60 Str
+Runeforged Juggernaut Plate
+Armour
+:
+355
+Base Movement Speed:
+-0.05
+Runic Ward
+:
+76
+Requires:
+Level 45
+,
+72 Str
+Runeforged Chieftain Cuirass
+Armour
+:
+390
+Base Movement Speed:
+-0.05
+Runic Ward
+:
+69
+Requires:
+Level 50
+,
+80 Str
+Runeforged Colosseum Plate
+Armour
+:
+418
+Base Movement Speed:
+-0.05
+Runic Ward
+:
+66
+Requires:
+Level 54
+,
+86 Str
+Cannot be
+Light Stunned
+Runeforged Champion Cuirass
+Armour
+:
+402
+Base Movement Speed:
+-0.05
+Runic Ward
+:
+117
+Requires:
+Level 58
+,
+92 Str
+Grants
+(10
+—
+15)
+% of this item's
+Armour
+to
+Allies
+in your
+Presence
+Runeforged Glorious Plate
+Armour
+:
+351
+Base Movement Speed:
+-0.05
+Runic Ward
+:
+203
+Requires:
+Level 61
+,
+113 Str
+Skills generate
+(3
+—
+5)
+Glory
+when you
+Warcry
+Runeforged Conqueror Plate
+Armour
+:
+496
+Base Movement Speed:
+-0.05
+Runic Ward
+:
+129
+Requires:
+Level 67
+,
+121 Str
+Intimidate
+enemies when they
+Hit
+you
+Runeforged Abyssal Cuirass
+Armour
+:
+248
+Base Movement Speed:
+-0.05
+Runic Ward
+:
+301
+Requires:
+Level 73
+,
+121 Str
+Runeforged Leather Vest
+Evasion Rating
+:
+30
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+29
+Runeforged Quilted Vest
+Evasion Rating
+:
+49
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+33
+Requires:
+Level 4
+,
+10 Dex
+Runeforged Pathfinder Coat
+Evasion Rating
+:
+96
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+43
+Requires:
+Level 11
+,
+21 Dex
+Runeforged Shrouded Vest
+Evasion Rating
+:
+128
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+53
+Requires:
+Level 16
+,
+28 Dex
+Runeforged Rhoahide Coat
+Evasion Rating
+:
+168
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+65
+Requires:
+Level 22
+,
+37 Dex
+Runeforged Studded Vest
+Evasion Rating
+:
+194
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+62
+Requires:
+Level 26
+,
+43 Dex
+Runeforged Scout's Vest
+Evasion Rating
+:
+240
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+69
+Requires:
+Level 33
+,
+54 Dex
+Runeforged Serpentscale Coat
+Evasion Rating
+:
+260
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+69
+Requires:
+Level 36
+,
+59 Dex
+Runeforged Corsair Vest
+Evasion Rating
+:
+320
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+76
+Requires:
+Level 45
+,
+72 Dex
+Runeforged Smuggler Coat
+Evasion Rating
+:
+359
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+70
+Requires:
+Level 51
+,
+82 Dex
+Runeforged Strider Vest
+Evasion Rating
+:
+379
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+81
+Requires:
+Level 54
+,
+86 Dex
+(15
+—
+20)
+% increased Effect of your
+Mark
+Skills
+Runeforged Hardleather Coat
+Evasion Rating
+:
+365
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+117
+Requires:
+Level 58
+,
+92 Dex
+Gain
+Deflection Rating
+equal to
+(15
+—
+20)
+% of
+Evasion Rating
+Runeforged Exquisite Vest
+Evasion Rating
+:
+187
+Energy Shield
+:
+58
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+142
+Requires:
+Level 61
+,
+80 Dex
+,
+80 Int
+Ignore all
+Movement Penalties
+from
+Armour
+Runeforged Belted Coat
+Evasion Rating
+:
+316
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+215
+Requires:
+Level 67
+,
+121 Dex
+Charms
+applied to you have
+(15
+—
+25)
+% increased Effect
+Runeforged Adorned Coat
+Evasion Rating
+:
+203
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+344
+Requires:
+Level 73
+,
+121 Dex
+You are Immune to Bleeding
+Runeforged Tattered Robe
+Energy Shield
+:
+28
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+29
+Runeforged Feathered Robe
+Energy Shield
+:
+35
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+35
+Requires:
+Level 5
+,
+11 Int
+Runeforged Hexer's Robe
+Energy Shield
+:
+45
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+43
+Requires:
+Level 11
+,
+21 Int
+Runeforged Bone Raiment
+Energy Shield
+:
+54
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+53
+Requires:
+Level 16
+,
+28 Int
+Runeforged Silk Robe
+Energy Shield
+:
+64
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+65
+Requires:
+Level 22
+,
+37 Int
+Runeforged Keth Raiment
+Energy Shield
+:
+74
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+66
+Requires:
+Level 28
+,
+47 Int
+Runeforged Votive Raiment
+Energy Shield
+:
+83
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+69
+Requires:
+Level 33
+,
+54 Int
+Runeforged Altar Robe
+Energy Shield
+:
+95
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+75
+Requires:
+Level 40
+,
+65 Int
+Runeforged Elementalist Robe
+Energy Shield
+:
+103
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+76
+Requires:
+Level 45
+,
+72 Int
+Runeforged Mystic Raiment
+Energy Shield
+:
+110
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+68
+Requires:
+Level 49
+,
+78 Int
+Runeforged Imperial Robe
+Energy Shield
+:
+119
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+73
+Requires:
+Level 54
+,
+86 Int
+Runeforged Scholar's Raiment
+Energy Shield
+:
+113
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+117
+Requires:
+Level 58
+,
+92 Int
+Runeforged Havoc Raiment
+Energy Shield
+:
+88
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+277
+Requires:
+Level 61
+,
+113 Int
+Offering
+Skills have
+(20
+—
+30)
+% increased
+Buff
+effect
+Runeforged Arcane Raiment
+Energy Shield
+:
+113
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+181
+Requires:
+Level 67
+,
+121 Int
++1
+to maximum number of
+Elemental Infusions
+Runeforged Enlightened Robe
+Energy Shield
+:
+62
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+387
+Requires:
+Level 73
+,
+121 Int
+(25
+—
+35)
+% increased
+effect
+of
+Arcane Surge
+on you
+Runeforged Chain Mail
+Armour
+:
+25
+Evasion Rating
+:
+16
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+29
+Runeforged Rogue Armour
+Armour
+:
+63
+Evasion Rating
+:
+53
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+43
+Requires:
+Level 11
+,
+13 Str
+,
+13 Dex
+Runeforged Vagabond Armour
+Armour
+:
+83
+Evasion Rating
+:
+71
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+53
+Requires:
+Level 16
+,
+17 Str
+,
+17 Dex
+Runeforged Cloaked Mail
+Armour
+:
+121
+Evasion Rating
+:
+107
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+73
+Requires:
+Level 26
+,
+25 Str
+,
+25 Dex
+Runeforged Explorer Armour
+Armour
+:
+149
+Evasion Rating
+:
+132
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+74
+Requires:
+Level 33
+,
+31 Str
+,
+31 Dex
+Runeforged Scale Mail
+Armour
+:
+164
+Evasion Rating
+:
+147
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+78
+Requires:
+Level 37
+,
+34 Str
+,
+34 Dex
+Runeforged Knight Armour
+Armour
+:
+195
+Evasion Rating
+:
+176
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+85
+Requires:
+Level 45
+,
+41 Str
+,
+41 Dex
+Runeforged Ancestral Mail
+Armour
+:
+214
+Evasion Rating
+:
+194
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+86
+Requires:
+Level 50
+,
+44 Str
+,
+44 Dex
+Runeforged Lamellar Mail
+Armour
+:
+230
+Evasion Rating
+:
+208
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+95
+Requires:
+Level 54
+,
+48 Str
+,
+48 Dex
+(15
+—
+20)
+% increased
+Cooldown Recovery Rate
+Runeforged Gladiator Armour
+Armour
+:
+221
+Evasion Rating
+:
+201
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+129
+Requires:
+Level 58
+,
+51 Str
+,
+51 Dex
+Generate
+1
+Glory
+when
+Hit
+by an Enemy
+Runeforged Heroic Armour
+Armour
+:
+193
+Evasion Rating
+:
+175
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+203
+Requires:
+Level 61
+,
+62 Str
+,
+62 Dex
+Banner Skills have
+(12
+—
+20)
+% increased Aura
+Magnitudes
+Runeforged Tournament Mail
+Armour
+:
+232
+Evasion Rating
+:
+211
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+129
+Requires:
+Level 67
+,
+67 Str
+,
+67 Dex
++(20
+—
+25)
+% to
+Fire Resistance
+Runeforged Tournament Mail
+Armour
+:
+232
+Evasion Rating
+:
+211
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+129
+Requires:
+Level 67
+,
+67 Str
+,
+67 Dex
++(20
+—
+25)
+% to
+Cold Resistance
+Runeforged Tournament Mail
+Armour
+:
+232
+Evasion Rating
+:
+211
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+129
+Requires:
+Level 67
+,
+67 Str
+,
+67 Dex
++(20
+—
+25)
+% to
+Lightning Resistance
+Runeforged Overclad Armour
+Armour
+:
+136
+Evasion Rating
+:
+124
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+344
+Requires:
+Level 73
+,
+67 Str
+,
+67 Dex
+Gain
+(5
+—
+8)
+% of
+Evasion
+Rating as extra
+Armour
+Runeforged Pilgrim Vestments
+Armour
+:
+25
+Energy Shield
+:
+16
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+29
+Runeforged Pelt Mantle
+Armour
+:
+59
+Energy Shield
+:
+24
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+41
+Requires:
+Level 10
+,
+12 Str
+,
+12 Int
+Runeforged Mail Vestments
+Armour
+:
+83
+Energy Shield
+:
+30
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+53
+Requires:
+Level 16
+,
+17 Str
+,
+17 Int
+Runeforged Shaman Mantle
+Armour
+:
+129
+Energy Shield
+:
+41
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+77
+Requires:
+Level 28
+,
+26 Str
+,
+26 Int
+Runeforged Ironclad Vestments
+Armour
+:
+149
+Energy Shield
+:
+46
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+74
+Requires:
+Level 33
+,
+31 Str
+,
+31 Int
+Runeforged Sacrificial Mantle
+Armour
+:
+160
+Energy Shield
+:
+48
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+77
+Requires:
+Level 36
+,
+33 Str
+,
+33 Int
+Runeforged Cleric Vestments
+Armour
+:
+195
+Energy Shield
+:
+57
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+85
+Requires:
+Level 45
+,
+41 Str
+,
+41 Int
+Runeforged Tideseer Mantle
+Armour
+:
+218
+Energy Shield
+:
+63
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+87
+Requires:
+Level 51
+,
+45 Str
+,
+45 Int
+Runeforged Gilded Vestments
+Armour
+:
+230
+Energy Shield
+:
+65
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+95
+Requires:
+Level 54
+,
+48 Str
+,
+48 Int
+Runeforged Venerated Mantle
+Armour
+:
+221
+Energy Shield
+:
+62
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+125
+Requires:
+Level 58
+,
+51 Str
+,
+51 Int
+Runeforged Revered Vestments
+Armour
+:
+193
+Energy Shield
+:
+54
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+203
+Requires:
+Level 61
+,
+62 Str
+,
+62 Int
+Immune to
+Curses
+Runeforged Corvus Mantle
+Armour
+:
+223
+Energy Shield
+:
+62
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+172
+Requires:
+Level 67
+,
+67 Str
+,
+67 Int
+Temporary Minion
+Skills have
++(1
+—
+2)
+to
+Limit
+of
+Minions
+summoned
+Runeforged Zenith Vestments
+Armour
+:
+82
+Energy Shield
+:
+23
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+408
+Requires:
+Level 73
+,
+67 Str
+,
+67 Int
+Runeforged Hermit Garb
+Evasion Rating
+:
+16
+Energy Shield
+:
+16
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+29
+Runeforged Waxed Jacket
+Evasion Rating
+:
+53
+Energy Shield
+:
+25
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+43
+Requires:
+Level 11
+,
+13 Dex
+,
+13 Int
+Runeforged Marabout Garb
+Evasion Rating
+:
+71
+Energy Shield
+:
+30
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+53
+Requires:
+Level 16
+,
+17 Dex
+,
+17 Int
+Runeforged Wayfarer Jacket
+Evasion Rating
+:
+114
+Energy Shield
+:
+41
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+77
+Requires:
+Level 28
+,
+26 Dex
+,
+26 Int
+Runeforged Anchorite Garb
+Evasion Rating
+:
+132
+Energy Shield
+:
+46
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+74
+Requires:
+Level 33
+,
+31 Dex
+,
+31 Int
+Runeforged Scalper's Jacket
+Evasion Rating
+:
+154
+Energy Shield
+:
+51
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+82
+Requires:
+Level 39
+,
+35 Dex
+,
+35 Int
+Runeforged Scoundrel Jacket
+Evasion Rating
+:
+176
+Energy Shield
+:
+57
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+85
+Requires:
+Level 45
+,
+41 Dex
+,
+41 Int
+Runeforged Ascetic Garb
+Evasion Rating
+:
+197
+Energy Shield
+:
+63
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+87
+Requires:
+Level 51
+,
+45 Dex
+,
+45 Int
+Runeforged Clandestine Jacket
+Evasion Rating
+:
+208
+Energy Shield
+:
+65
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+92
+Requires:
+Level 54
+,
+48 Dex
+,
+48 Int
+Runeforged Monastic Garb
+Evasion Rating
+:
+201
+Energy Shield
+:
+62
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+156
+Requires:
+Level 58
+,
+51 Dex
+,
+51 Int
+Runeforged Reckoner Jacket
+Evasion Rating
+:
+199
+Energy Shield
+:
+61
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+163
+Requires:
+Level 61
+,
+62 Dex
+,
+62 Int
+Gain
+1
+Tailwind
+when you enter
+Stealth
+Runeforged Umbral Garb
+Evasion Rating
+:
+236
+Energy Shield
+:
+72
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+64
+Requires:
+Level 67
+,
+67 Dex
+,
+67 Int
+Gain Accuracy Rating equal to your
+Intelligence
+Runeforged Assassin Garb
+Evasion Rating
+:
+124
+Energy Shield
+:
+38
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+301
+Requires:
+Level 73
+,
+67 Dex
+,
+67 Int
+Runeforged Garment
+Runic Ward
+:
+100
+Runeforged Grand Regalia
+Armour
+:
+182
+Evasion Rating
+:
+165
+Energy Shield
+:
+50
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+215
+Requires:
+Level 65
+,
+41 Str
+,
+41 Dex
+,
+41 Int
+Runeforged Sacrificial Regalia
+Armour
+:
+200
+Evasion Rating
+:
+182
+Energy Shield
+:
+56
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+301
+Requires:
+Level 65
+,
+72 Str
+,
+72 Dex
+,
+72 Int
++1
+to Level of all
+Corrupted
+Skill Gems
+Runeforged Sacrificial Regalia
+Armour
+:
+273
+Evasion Rating
+:
+248
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+129
+Requires:
+Level 65
+,
+80 Str
+,
+80 Dex
++1
+to Level of all
+Corrupted
+Skill Gems
+1
+% increased Maximum Life for each Corrupted Item
+Equipped
+Runeforged Sacrificial Regalia
+Evasion Rating
+:
+248
+Energy Shield
+:
+76
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+129
+Requires:
+Level 65
+,
+80 Dex
+,
+80 Int
++1
+to Level of all
+Corrupted
+Skill Gems
++1
+% to all Resistances for each Corrupted Item
+Equipped
+Runeforged Sacrificial Regalia
+Armour
+:
+273
+Energy Shield
+:
+76
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+129
+Requires:
+Level 65
+,
+80 Str
+,
+80 Int
++1
+to Level of all
+Corrupted
+Skill Gems
+(2
+—
+4)
+% increased Chaos Damage for each Corrupted Item
+Equipped
+Runeforged Elegant Plate
+Armour
+:
+401
+Base Movement Speed:
+-0.05
+Runic Ward
+:
+73
+Requires:
+Level 54
+,
+86 Str
+Runeforged Heavy Plate
+Armour
+:
+363
+Base Movement Speed:
+-0.05
+Runic Ward
+:
+158
+Requires:
+Level 59
+,
+94 Str
+Runeforged Stone Cuirass
+Armour
+:
+417
+Base Movement Speed:
+-0.05
+Runic Ward
+:
+103
+Requires:
+Level 62
+,
+98 Str
+Runeforged Layered Vest
+Evasion Rating
+:
+364
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+73
+Requires:
+Level 54
+,
+86 Dex
+Runeforged Runner Vest
+Evasion Rating
+:
+362
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+119
+Requires:
+Level 59
+,
+94 Dex
+Runeforged Lizardscale Coat
+Evasion Rating
+:
+345
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+144
+Requires:
+Level 62
+,
+98 Dex
+Runeforged River Raiment
+Energy Shield
+:
+114
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+73
+Requires:
+Level 54
+,
+86 Int
+Runeforged Adherent's Raiment
+Energy Shield
+:
+107
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+138
+Requires:
+Level 59
+,
+94 Int
+Runeforged Ceremonial Robe
+Energy Shield
+:
+117
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+103
+Requires:
+Level 62
+,
+98 Int
+Runeforged Mantled Mail
+Armour
+:
+221
+Evasion Rating
+:
+200
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+73
+Requires:
+Level 54
+,
+48 Str
+,
+48 Dex
+Runeforged Trailblazer Armour
+Armour
+:
+199
+Evasion Rating
+:
+181
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+158
+Requires:
+Level 59
+,
+52 Str
+,
+52 Dex
+Runeforged Golden Mail
+Armour
+:
+235
+Evasion Rating
+:
+214
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+124
+Requires:
+Level 62
+,
+54 Str
+,
+54 Dex
+Runeforged Occultist Mantle
+Armour
+:
+193
+Energy Shield
+:
+55
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+128
+Requires:
+Level 54
+,
+48 Str
+,
+48 Int
+Runeforged Plated Vestments
+Armour
+:
+199
+Energy Shield
+:
+56
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+158
+Requires:
+Level 59
+,
+52 Str
+,
+52 Int
+Runeforged Heartcarver Mantle
+Armour
+:
+230
+Energy Shield
+:
+64
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+103
+Requires:
+Level 62
+,
+54 Str
+,
+54 Int
+Runeforged Itinerant Jacket
+Evasion Rating
+:
+192
+Energy Shield
+:
+60
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+92
+Requires:
+Level 54
+,
+48 Dex
+,
+48 Int
+Runeforged Hatungo Garb
+Evasion Rating
+:
+181
+Energy Shield
+:
+56
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+158
+Requires:
+Level 59
+,
+52 Dex
+,
+52 Int
+Runeforged Hawker's Jacket
+Evasion Rating
+:
+209
+Energy Shield
+:
+64
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+103
+Requires:
+Level 62
+,
+54 Dex
+,
+54 Int
+Runeforged Primal Markings
+Evasion Rating
+:
+236
+Energy Shield
+:
+72
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+86
+Requires:
+Level 70
+,
+67 Dex
+,
+67 Int
+Runeforged Soldier Cuirass
+Armour
+:
+258
+Base Movement Speed:
+-0.05
+Runic Ward
+:
+365
+Requires:
+Level 65
+,
+121 Str
+Runeforged Ornate Plate
+Armour
+:
+327
+Base Movement Speed:
+-0.05
+Runic Ward
+:
+236
+Requires:
+Level 70
+,
+121 Str
+Regenerate
+(1.5
+—
+2.5)
+% of maximum Life per second
+Runeforged Utzaal Cuirass
+Armour
+:
+446
+Base Movement Speed:
+-0.05
+Runic Ward
+:
+107
+Requires:
+Level 75
+,
+121 Str
+(30
+—
+40)
+% increased
+Stun Threshold
+Runeforged Warlord Cuirass
+Armour
+:
+466
+Base Movement Speed:
+-0.05
+Runic Ward
+:
+86
+Requires:
+Level 80
+,
+121 Str
++(15
+—
+25)
+% of
+Armour
+also applies to
+Elemental Damage
+Runeforged Swiftstalker Coat
+Evasion Rating
+:
+442
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+64
+Requires:
+Level 65
+,
+121 Dex
+(20
+—
+30)
+% reduced
+Slowing
+Potency of
+Debuffs
+on You
+Runeforged Slipstrike Vest
+Evasion Rating
+:
+226
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+378
+Requires:
+Level 70
+,
+121 Dex
+Runeforged Wyrmscale Coat
+Evasion Rating
+:
+298
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+236
+Requires:
+Level 75
+,
+121 Dex
+(30
+—
+40)
+% increased
+Elemental Ailment Threshold
+Runeforged Corsair Coat
+Evasion Rating
+:
+406
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+107
+Requires:
+Level 80
+,
+121 Dex
+5
+% increased Movement Speed
+Runeforged Vile Robe
+Energy Shield
+:
+66
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+387
+Requires:
+Level 65
+,
+121 Int
+Runeforged Flowing Raiment
+Energy Shield
+:
+91
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+236
+Requires:
+Level 70
+,
+121 Int
+(30
+—
+40)
+% increased
+Runic Ward
+Regeneration Rate
+Runeforged Sacramental Robe
+Energy Shield
+:
+142
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+64
+Requires:
+Level 75
+,
+121 Int
+(20
+—
+25)
+% increased
+Energy Shield Recharge Rate
+Runeforged Feathered Raiment
+Energy Shield
+:
+132
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+133
+Requires:
+Level 80
+,
+121 Int
+(5
+—
+10)
+% of Damage is taken from Mana before Life
+Runeforged Dastard Armour
+Armour
+:
+180
+Evasion Rating
+:
+164
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+236
+Requires:
+Level 65
+,
+67 Str
+,
+67 Dex
++(60
+—
+80)
+to maximum Life
+Runeforged Shrouded Mail
+Armour
+:
+245
+Evasion Rating
+:
+223
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+107
+Requires:
+Level 70
+,
+67 Str
+,
+67 Dex
++(20
+—
+25)
+% to
+Fire Resistance
+Runeforged Shrouded Mail
+Armour
+:
+245
+Evasion Rating
+:
+223
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+107
+Requires:
+Level 70
+,
+67 Str
+,
+67 Dex
++(20
+—
+25)
+% to
+Cold Resistance
+Runeforged Shrouded Mail
+Armour
+:
+245
+Evasion Rating
+:
+223
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+107
+Requires:
+Level 70
+,
+67 Str
+,
+67 Dex
++(20
+—
+25)
+% to
+Lightning Resistance
+Runeforged Death Mail
+Armour
+:
+120
+Evasion Rating
+:
+109
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+408
+Requires:
+Level 75
+,
+67 Str
+,
+67 Dex
+Runeforged Thane Mail
+Armour
+:
+267
+Evasion Rating
+:
+243
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+64
+Requires:
+Level 80
+,
+67 Str
+,
+67 Dex
+Hits
+against you have
+(15
+—
+25)
+% reduced
+Critical Damage Bonus
+Runeforged Wolfskin Mantle
+Armour
+:
+114
+Energy Shield
+:
+32
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+417
+Requires:
+Level 65
+,
+67 Str
+,
+67 Int
+Runeforged Conjurer Mantle
+Armour
+:
+245
+Energy Shield
+:
+68
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+107
+Requires:
+Level 70
+,
+67 Str
+,
+67 Int
++(20
+—
+30)
+to
+Spirit
+Runeforged Death Mantle
+Armour
+:
+191
+Energy Shield
+:
+53
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+215
+Requires:
+Level 75
+,
+67 Str
+,
+67 Int
++1
+% to all
+Maximum Elemental Resistances
+Runeforged Seastorm Mantle
+Armour
+:
+112
+Energy Shield
+:
+31
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+344
+Requires:
+Level 80
+,
+67 Str
+,
+67 Int
+(8
+—
+14)
+% of Damage taken
+Recouped
+as Life
+Runeforged Sleek Jacket
+Evasion Rating
+:
+114
+Energy Shield
+:
+35
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+395
+Requires:
+Level 65
+,
+67 Dex
+,
+67 Int
+Runeforged Rambler Jacket
+Evasion Rating
+:
+223
+Energy Shield
+:
+68
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+107
+Requires:
+Level 70
+,
+67 Dex
+,
+67 Int
++(7
+—
+13)
+% to
+Chaos Resistance
+Runeforged Falconer's Jacket
+Evasion Rating
+:
+186
+Energy Shield
+:
+57
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+189
+Requires:
+Level 75
+,
+67 Dex
+,
+67 Int
+5
+% increased Movement Speed
+Runeforged Austere Garb
+Evasion Rating
+:
+246
+Energy Shield
+:
+75
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+86
+Requires:
+Level 80
+,
+67 Dex
+,
+67 Int
+(10
+—
+15)
+% reduced Elemental Ailment Duration on you
+Runeforged Fur Plate
+Armour
+:
+275
+Base Movement Speed:
+-0.05
+Runic Ward
+:
+69
+Requires:
+Level 38
+,
+61 Str
+Runemastered Rusted Cuirass
+Armour
+:
+244
+Base Movement Speed:
+-0.05
+Runic Ward
+:
+110
+Requires:
+Level 38
+,
+61 Str
+Runemastered Iron Cuirass
+Armour
+:
+260
+Base Movement Speed:
+-0.05
+Runic Ward
+:
+55
+Requires:
+Level 38
+,
+61 Str
+Runemastered Raider Plate
+Armour
+:
+61
+Base Movement Speed:
+-0.05
+Runic Ward
+:
+221
+Requires:
+Level 38
+,
+61 Str
+Runemastered Maraketh Cuirass
+Armour
+:
+275
+Base Movement Speed:
+-0.05
+Runic Ward
+:
+28
+Requires:
+Level 38
+,
+61 Str
+Runemastered Steel Plate
+Armour
+:
+271
+Base Movement Speed:
+-0.05
+Runic Ward
+:
+43
+Requires:
+Level 40
+,
+65 Str
+Runemastered Full Plate
+Armour
+:
+231
+Base Movement Speed:
+-0.05
+Runic Ward
+:
+126
+Requires:
+Level 45
+,
+72 Str
+Runemastered Vaal Cuirass
+Armour
+:
+340
+Base Movement Speed:
+-0.05
+Runic Ward
+:
+93
+Requires:
+Level 55
+,
+87 Str
+Runemastered Leather Vest
+Evasion Rating
+:
+82
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+165
+Requires:
+Level 38
+,
+61 Dex
+Runemastered Quilted Vest
+Evasion Rating
+:
+178
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+152
+Requires:
+Level 38
+,
+61 Dex
+Runemastered Pathfinder Coat
+Evasion Rating
+:
+219
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+55
+Requires:
+Level 38
+,
+61 Dex
+Runemastered Shrouded Vest
+Evasion Rating
+:
+164
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+138
+Requires:
+Level 38
+,
+61 Dex
+Runemastered Rhoahide Coat
+Evasion Rating
+:
+219
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+69
+Requires:
+Level 38
+,
+61 Dex
+Runemastered Studded Vest
+Evasion Rating
+:
+301
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+29
+Requires:
+Level 40
+,
+65 Dex
+Runemastered Scout's Vest
+Evasion Rating
+:
+270
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+130
+Requires:
+Level 55
+,
+87 Dex
+Runemastered Serpentscale Coat
+Evasion Rating
+:
+385
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+19
+Requires:
+Level 55
+,
+87 Dex
+Runemastered Smuggler Coat
+Evasion Rating
+:
+406
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+86
+Requires:
+Level 65
+,
+103 Dex
+Runemastered Strider Vest
+Evasion Rating
+:
+384
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+107
+Requires:
+Level 70
+,
+103 Dex
+Runemastered Exquisite Vest
+Evasion Rating
+:
+338
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+86
+Requires:
+Level 70
+,
+121 Dex
+Runemastered Adorned Coat
+Evasion Rating
+:
+361
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+129
+Requires:
+Level 80
+,
+121 Dex
+(30
+—
+40)
+% increased
+Elemental Ailment Threshold
+Runemastered Tattered Robe
+Energy Shield
+:
+9
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+138
+Requires:
+Level 38
+,
+61 Int
+Runemastered Feathered Robe
+Energy Shield
+:
+55
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+99
+Requires:
+Level 38
+,
+61 Int
+Runemastered Hexer's Robe
+Energy Shield
+:
+64
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+83
+Requires:
+Level 38
+,
+61 Int
+Runemastered Bone Raiment
+Energy Shield
+:
+46
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+138
+Requires:
+Level 38
+,
+61 Int
+Runemastered Silk Robe
+Energy Shield
+:
+27
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+110
+Requires:
+Level 38
+,
+61 Int
+Runemastered Keth Raiment
+Energy Shield
+:
+73
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+55
+Requires:
+Level 38
+,
+61 Int
+Runemastered Votive Raiment
+Energy Shield
+:
+48
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+186
+Requires:
+Level 55
+,
+87 Int
+Runemastered Altar Robe
+Energy Shield
+:
+72
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+149
+Requires:
+Level 55
+,
+87 Int
+Runemastered Elementalist Robe
+Energy Shield
+:
+96
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+75
+Requires:
+Level 55
+,
+87 Int
+Runemastered Scholar's Raiment
+Energy Shield
+:
+124
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+43
+Requires:
+Level 65
+,
+103 Int
+Runemastered Havoc Raiment
+Energy Shield
+:
+96
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+129
+Requires:
+Level 70
+,
+121 Int
+Runemastered Arcane Raiment
+Energy Shield
+:
+124
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+86
+Requires:
+Level 75
+,
+121 Int
+(40
+—
+50)
+% increased Mana Regeneration Rate
+Runemastered Chain Mail
+Armour
+:
+151
+Evasion Rating
+:
+135
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+55
+Requires:
+Level 38
+,
+35 Str
+,
+35 Dex
+Runemastered Rogue Armour
+Armour
+:
+118
+Evasion Rating
+:
+105
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+83
+Requires:
+Level 38
+,
+35 Str
+,
+35 Dex
+Runemastered Vagabond Armour
+Armour
+:
+143
+Evasion Rating
+:
+128
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+41
+Requires:
+Level 38
+,
+35 Str
+,
+35 Dex
+Runemastered Cloaked Mail
+Armour
+:
+114
+Evasion Rating
+:
+102
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+115
+Requires:
+Level 40
+,
+36 Str
+,
+36 Dex
+Runemastered Explorer Armour
+Armour
+:
+199
+Evasion Rating
+:
+180
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+56
+Requires:
+Level 55
+,
+49 Str
+,
+49 Dex
+Runemastered Scale Mail
+Armour
+:
+187
+Evasion Rating
+:
+170
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+75
+Requires:
+Level 55
+,
+49 Str
+,
+49 Dex
+Runemastered Knight Armour
+Armour
+:
+175
+Evasion Rating
+:
+159
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+93
+Requires:
+Level 55
+,
+49 Str
+,
+49 Dex
+Runemastered Ancestral Mail
+Armour
+:
+191
+Evasion Rating
+:
+174
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+107
+Requires:
+Level 65
+,
+57 Str
+,
+57 Dex
+Runemastered Heroic Armour
+Armour
+:
+136
+Evasion Rating
+:
+124
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+215
+Requires:
+Level 65
+,
+67 Str
+,
+67 Dex
++(60
+—
+80)
+to maximum Life
+Runemastered Pilgrim Vestments
+Armour
+:
+202
+Energy Shield
+:
+60
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+55
+Requires:
+Level 38
+,
+35 Str
+,
+35 Int
+Runemastered Mail Vestments
+Armour
+:
+118
+Energy Shield
+:
+35
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+83
+Requires:
+Level 38
+,
+35 Str
+,
+35 Int
+Runemastered Shaman Mantle
+Armour
+:
+141
+Energy Shield
+:
+42
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+44
+Requires:
+Level 38
+,
+35 Str
+,
+35 Int
+Runemastered Ironclad Vestments
+Armour
+:
+210
+Energy Shield
+:
+60
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+37
+Requires:
+Level 55
+,
+49 Str
+,
+49 Int
+Runemastered Sacrificial Mantle
+Armour
+:
+210
+Energy Shield
+:
+60
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+37
+Requires:
+Level 55
+,
+49 Str
+,
+49 Int
+Runemastered Cleric Vestments
+Armour
+:
+187
+Energy Shield
+:
+53
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+75
+Requires:
+Level 55
+,
+49 Str
+,
+49 Int
+Runemastered Tideseer Mantle
+Armour
+:
+55
+Energy Shield
+:
+15
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+129
+Requires:
+Level 65
+,
+57 Str
+,
+57 Int
+Runemastered Gilded Vestments
+Armour
+:
+218
+Energy Shield
+:
+61
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+86
+Requires:
+Level 65
+,
+57 Str
+,
+57 Int
+Runemastered Revered Vestments
+Armour
+:
+232
+Energy Shield
+:
+64
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+86
+Requires:
+Level 70
+,
+67 Str
+,
+67 Int
+Immune to
+Curses
+(30
+—
+50)
+% increased
+effect
+of
+Arcane Surge
+on you
+Runemastered Revered Vestments
+Armour
+:
+199
+Energy Shield
+:
+88
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+86
+Requires:
+Level 70
+,
+57 Str
+,
+85 Int
+Immune to
+Curses
+(10
+—
+15)
+% increased
+Energy Shield Recharge Rate
+Runemastered Revered Vestments
+Armour
+:
+164
+Energy Shield
+:
+45
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+301
+Requires:
+Level 70
+,
+67 Str
+,
+67 Int
+Immune to
+Curses
+Runemastered Corvus Mantle
+Armour
+:
+218
+Energy Shield
+:
+61
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+86
+Requires:
+Level 70
+,
+67 Str
+,
+67 Int
++(20
+—
+30)
+to
+Spirit
+Runemastered Ornate Ringmail
+Armour
+:
+725
+Energy Shield
+:
+206
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+130
+Requires:
+Level 55
+,
+57 Str
+,
+57 Int
+Runemastered Ancient Mail
+Armour
+:
+218
+Energy Shield
+:
+61
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+86
+Requires:
+Level 70
+,
+67 Str
+,
+67 Int
+Runemastered Hermit Garb
+Evasion Rating
+:
+135
+Energy Shield
+:
+45
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+28
+Requires:
+Level 38
+,
+35 Dex
+,
+35 Int
+Runemastered Waxed Jacket
+Evasion Rating
+:
+113
+Energy Shield
+:
+38
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+69
+Requires:
+Level 38
+,
+35 Dex
+,
+35 Int
+Runemastered Marabout Garb
+Evasion Rating
+:
+90
+Energy Shield
+:
+30
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+110
+Requires:
+Level 38
+,
+35 Dex
+,
+35 Int
+Runemastered Wayfarer Jacket
+Evasion Rating
+:
+134
+Energy Shield
+:
+44
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+43
+Requires:
+Level 40
+,
+36 Dex
+,
+36 Int
+Runemastered Anchorite Garb
+Evasion Rating
+:
+138
+Energy Shield
+:
+43
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+130
+Requires:
+Level 55
+,
+49 Dex
+,
+49 Int
+Runemastered Scalper's Jacket
+Evasion Rating
+:
+170
+Energy Shield
+:
+53
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+75
+Requires:
+Level 55
+,
+49 Dex
+,
+49 Int
+Runemastered Torment Jacket
+Evasion Rating
+:
+223
+Energy Shield
+:
+68
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+150
+Requires:
+Level 65
+,
+67 Dex
+,
+67 Int
+Gain
+1
+Tailwind
+when you enter
+Stealth
+Runemastered Assassin Garb
+Evasion Rating
+:
+223
+Energy Shield
+:
+68
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+43
+Requires:
+Level 73
+,
+67 Dex
+,
+67 Int
+5
+% increased Movement Speed
+Runemastered Garment
+Runic Ward
+:
+99
+Requires:
+Level 38
+Runemastered Grand Regalia
+Armour
+:
+145
+Evasion Rating
+:
+132
+Energy Shield
+:
+40
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+86
+Requires:
+Level 65
+,
+41 Str
+,
+41 Dex
+,
+41 Int
+Runemastered Sacrificial Regalia
+Armour
+:
+136
+Evasion Rating
+:
+124
+Energy Shield
+:
+38
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+215
+Requires:
+Level 65
+,
+72 Str
+,
+72 Dex
+,
+72 Int
++1
+to Level of all
+Corrupted
+Skill Gems
+Runemastered Primal Markings
+Evasion Rating
+:
+223
+Energy Shield
+:
+68
+Base Movement Speed:
+-0.03
+Runic Ward
+:
+107
+Requires:
+Level 80
+,
+67 Dex
+,
+67 Int
+Vaal Orb Corrupted Enchantment /8
+1
+1
+1
+(10
+—
+20)
+% reduced
+Attribute
+Requirements
+Item Level
+Local
+Weight
+1
+(10
+—
+20)
+% reduced
+Attribute
+Requirements
+1
+Close
+1
+1
+1
+Physical
+(3
+—
+5)
+% additional
+Physical
+Damage Reduction
+Item Level
+Global
+Weight
+1
+(3
+—
+5)
+% additional
+Physical
+Damage Reduction
+Physical
+1
+Close
+1
+1
+1
+Life
+(10
+—
+20)
+% of Damage taken
+Recouped
+as Life
+Item Level
+Global
+Weight
+1
+(10
+—
+20)
+% of Damage taken
+Recouped
+as Life
+Life
+1
+Close
+1
+1
+1
+Life
+Mana
+(10
+—
+20)
+% of Damage taken
+Recouped
+as Mana
+Item Level
+Global
+Weight
+1
+(10
+—
+20)
+% of Damage taken
+Recouped
+as Mana
+Life
+Mana
+1
+Close
+1
+1
+1
+Elemental
+Fire
+Cold
+Lightning
+Resistance
++1
+% to all
+Maximum Elemental Resistances
+Item Level
+Global
+Weight
+1
++1
+% to all
+Maximum Elemental Resistances
+Elemental
+Fire
+Cold
+Lightning
+Resistance
+1
+Close
+1
+1
+1
+Life
++(30
+—
+40)
+to maximum Life
+Item Level
+Global
+Weight
+1
++(30
+—
+40)
+to maximum Life
+Life
+1
+Close
+1
+1
+1
+Damage
+(40
+—
+50)
+% increased
+Thorns
+damage
+Item Level
+Global
+Weight
+1
+(40
+—
+50)
+% increased
+Thorns
+damage
+Damage
+1
+Close
+1
+1
+1
+Chaos
+Resistance
++(13
+—
+19)
+% to
+Chaos Resistance
+Item Level
+Global
+Weight
+1
++(13
+—
+19)
+% to
+Chaos Resistance
+Chaos
+Resistance
+1
+Close
+8
+1
+Total
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

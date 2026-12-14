@@ -1,0 +1,1265 @@
+Arcane Parry - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Arcane Parry SkillGemArcaneParry
+Supported By /250
+arcane_parry_reservation buff
+SkillGemArcaneParry ">
+Arcane Parry
+Buff
+Attack , Persistent , Trigger , Melee , AoE , Physical , Duration
+Tier: 4
+Level: (4 — 20)
+Reservation: 30 Spirit
+Requires: Level (10 — 90) , (13 — 86) Str , (13 — 86) Dex
+While active, imbues your Parry with Arcane Force over time. When fully imbued, your next successful Parry will Trigger Arcane Wave, applying the Parried Debuff to all enemies Hit and enhancing your weapons with Mana Leech for a short duration.
+Buff
+Fully imbues your Parry in 4 seconds
+Modifiers to Cooldown Recovery Rate also apply to
+Imbuement rate
++4 metres to Parry Range while fully Imbued
+base deal no damage [1]
+Additional Effects From Quality:
+skill grants mana leech from physical main hand attack damage permyriad [0,200]
+(0 — 30) % increased Cooldown Recovery Rate
+Arcane Wave
+Critical Hit Chance: 5.00%
+Attack Damage: (145 — 398)% of base
+(12 — 94) to (18 — 141) base Physical Damage
+Inflicts Parried on Hit
+Wave radius is 4 metres
+Grants the Arcane Enhancement Buff , causing you to Leech (6 — 9) % of Physical Attack damage as Mana
+Arcane Enhancement duration is 4 seconds
+base skill show average damage instead of dps [1]
+display statset hide usage stats [1]
+is area damage [1]
+secondary skill triggered by primary skill of gem [1]
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Recommended Support Gems /5
+Tier
+Gems
+1
+Magnified Area I , Prolonged Duration I
+2
+Maim , Frenzied Riposte
+3
+Magnified Area II , Cooldown Recovery I
+4
+Culling Strike I , Cooldown Recovery II
+5
+Physical Mastery , Culling Strike II
+From /2
+Lament Amulet · Uncut Spirit Gem (Level 4)
+Level Effect /37
+Level
+Requires Level
+Str
+Dex
+ArcaneParryExplosionPlayer
+3 to 5 base Physical Damage
+Grants the Arcane Enhancement Buff , causing you to Leech 6 % of Physical Attack damage as Mana
+4
+10
+13
+13
+145%
+12, 18
+6
+5
+14
+17
+17
+158%
+16, 23
+6
+6
+18
+20
+20
+170%
+19, 29
+6
+7
+22
+24
+24
+183%
+23, 35
+7
+8
+26
+28
+28
+195%
+27, 41
+7
+9
+31
+32
+32
+206%
+32, 48
+7
+10
+36
+37
+37
+217%
+36, 55
+7
+11
+41
+41
+41
+230%
+41, 62
+7
+12
+46
+46
+46
+244%
+46, 69
+7
+13
+52
+51
+51
+258%
+51, 77
+8
+14
+58
+57
+57
+274%
+57, 85
+8
+15
+64
+62
+62
+291%
+62, 94
+8
+16
+66
+64
+64
+309%
+68, 103
+8
+17
+72
+70
+70
+329%
+74, 112
+8
+18
+78
+75
+75
+351%
+81, 121
+8
+19
+84
+80
+80
+374%
+87, 131
+9
+20
+90
+86
+86
+398%
+94, 141
+9
+21
+425%
+101, 151
+9
+22
+453%
+108, 162
+9
+23
+483%
+115, 173
+9
+24
+516%
+123, 184
+9
+25
+550%
+130, 196
+10
+26
+587%
+138, 208
+10
+27
+626%
+147, 220
+10
+28
+667%
+155, 232
+10
+29
+712%
+164, 245
+10
+30
+759%
+172, 259
+10
+31
+810%
+181, 272
+11
+32
+864%
+191, 286
+11
+33
+921%
+200, 300
+11
+34
+983%
+210, 315
+11
+35
+1048%
+220, 329
+11
+36
+1118%
+230, 344
+11
+37
+1193%
+240, 360
+12
+38
+1272%
+250, 376
+12
+39
+1357%
+261, 392
+12
+40
+1447%
+272, 408
+12
+Id
+ArcaneParry
+BaseType
+Arcane Parry
+Class
+Skill Gems
+TargetTypes
+Any
+Type
+Buff, OngoingSkill, HasReservation, Persistent, ShieldSkill, AffectedByCooldownRate, Area, Physical, NotUsedByDuplicants, DoesNotBreakStealth
+ItemType
+Metadata/Items/Gem/SkillGemArcaneParry
+ActiveSkillsCode
+arcane_parry
+Version history /1
+Version
+Changes
+1.0.0
+- New Skill: Arcane Parry .
+Supported By /250
+Fire Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Fire damage but deal less Cold and Lightning damage.
+Arcane Parry
+Arcane Wave
+Efficiency I Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Arcane Parry
+Arcane Wave
+Efficiency II Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Arcane Parry
+Arcane Wave
+Knockback Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Knock Back targets.
+Arcane Parry
+Arcane Wave
+Life Leech I Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Arcane Parry
+Arcane Wave
+Life Leech II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Arcane Parry
+Arcane Wave
+Life Leech III Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing their Physical damage to Leech Life and preventing Leech gained this way from being removed at full Life.
+Arcane Parry
+Arcane Wave
+Heavy Swing Tier: 4 (Item Level 45)
+Supports Melee Attacks , boosting their Physical damage at the cost of Attack Speed.
+Arcane Parry
+Arcane Wave
+Bloodlust Supports Melee Attacks that Hit , causing them to deal more damage against Bleeding targets, but preventing them from inflicting Bleeding .
+Arcane Parry
+Arcane Wave
+Fire Penetration II Supports any Skill that Hits , making those Hits ignore the target's Fire resistance.
+Arcane Parry
+Arcane Wave
+Bleed I Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Arcane Parry
+Arcane Wave
+Bleed II Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Arcane Parry
+Arcane Wave
+Bleed III Supports any Skill that Hits , causing it to inflict Bleeding .
+Arcane Parry
+Arcane Wave
+Bleed IV Supports any Skill that Hits , causing it to deal more Melee Physical damage to Bleeding targets, but be unable to inflict Bleeding itself. Supported Skills also inflict Incision on Hit .
+Arcane Parry
+Arcane Wave
+Immolate Tier: 3 (Item Level 33)
+Supports Attacks , granting them extra Fire Damage against Ignited enemies but making them unable to Ignite enemies themselves.
+Arcane Parry
+Arcane Wave
+Brutality I Tier: 1
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Arcane Parry
+Arcane Wave
+Brutality II Tier: 2 (Item Level 16)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Arcane Parry
+Arcane Wave
+Pure Brutality Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Arcane Parry
+Arcane Wave
+Rage I Tier: 1
+Supports Melee Attacks that Hit , causing them to grant Rage on Hit .
+Arcane Parry
+Arcane Wave
+Rage II Tier: 4 (Item Level 45)
+Supports Melee Attacks that Hit , causing them to grant Rage on Hit .
+Arcane Parry
+Arcane Wave
+Rage III Tier: 5 (Item Level 55)
+Supports Melee Attacks , causing them to grant Rage on Hit . Supported Skills have signficantly higher Attack speed while the user is not at maximum Rage .
+Arcane Parry
+Arcane Wave
+Lifetap Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit .
+Arcane Parry
+Arcane Wave
+Atalui's Bloodletting Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit .
+Arcane Parry
+Arcane Wave
+Execute I Tier: 1
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Arcane Parry
+Arcane Wave
+Execute II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Arcane Parry
+Arcane Wave
+Execute III Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life , as well as dealing more damage while you are on Low Life .
+Arcane Parry
+Arcane Wave
+Compressed Duration I Tier: 1
+Supports any Skill with a duration, making that duration shorter.
+Arcane Parry
+Arcane Wave
+Compressed Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration shorter.
+Arcane Parry
+Arcane Wave
+Prolonged Duration I Tier: 1
+Supports any Skill with a duration, making that duration longer.
+Arcane Parry
+Arcane Wave
+Prolonged Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration longer.
+Arcane Parry
+Arcane Wave
+Ignite I Tier: 1
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Arcane Parry
+Arcane Wave
+Ignite II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Arcane Parry
+Arcane Wave
+Ignite III Tier: 5 (Item Level 55)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Arcane Parry
+Arcane Wave
+Searing Flame I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Arcane Parry
+Arcane Wave
+Searing Flame II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Arcane Parry
+Arcane Wave
+Searing Flame III Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Arcane Parry
+Arcane Wave
+Eternal Flame I Tier: 1
+Supports any Skill that Hits , causing its Ignites to last longer.
+Arcane Parry
+Arcane Wave
+Eternal Flame II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing its Ignites to last longer.
+Arcane Parry
+Arcane Wave
+Inferno Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to refresh Ignites on Critical Hit .
+Arcane Parry
+Arcane Wave
+Exploit Weakness Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal more damage against targets with Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Arcane Parry
+Arcane Wave
+Combustion Tier: 3 (Item Level 33)
+Supports Attacks Skills. Killing an enemy Ignited by Supported Skills imbues your Attacks with Fire damage for a short time.
+Arcane Parry
+Arcane Wave
+Stun I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Arcane Parry
+Arcane Wave
+Stun II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Arcane Parry
+Arcane Wave
+Relentless Stun Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to build up Stun significantly more quickly, at the cost of damage.
+Arcane Parry
+Arcane Wave
+Break Endurance Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing the Skill to have a chance based on the target's Power to grant an Endurance Charge when Fully Breaking target Armour .
+Arcane Parry
+Arcane Wave
+Armour Demolisher I Tier: 1
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Arcane Parry
+Arcane Wave
+Armour Demolisher II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Arcane Parry
+Arcane Wave
+Rageforged I Tier: 4 (Item Level 45)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage. If you don't have enough Rage to spend, the damage bonus will not apply.
+Arcane Parry
+Arcane Wave
+Rageforged II Tier: 5 (Item Level 55)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage, with a chance to skip spending Rage while still benefitting as though it had. If you don't have enough Rage to spend, the damage bonus will not apply.
+Arcane Parry
+Arcane Wave
+Armour Explosion Tier: 1
+Supports Attacks and Warcries that Hit , causing them to Trigger a Fiery Explosion when they Fully Break an enemy's Armour .
+Arcane Parry
+Arcane Wave
+Armour Implosion Tier: 3 (Item Level 33)
+Supports Attacks and Warcries that Hit , causing them to Trigger an Implosion when they Hit an enemy with Fully Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Arcane Parry
+Arcane Wave
+Fire Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Ignite
+Arcane Parry
+Arcane Wave
+Deep Cuts I Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Arcane Parry
+Arcane Wave
+Deep Cuts II Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Arcane Parry
+Arcane Wave
+Vitality I Tier: 1
+Supports Persistent Buff Skills, causing you to gain Life Regeneration while the Skill is active.
+Arcane Parry
+Arcane Wave
+Vitality II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain Life Regeneration while the Skill is active.
+Arcane Parry
+Arcane Wave
+Herbalism I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to gain increased Life recovery from Flasks while the Skill is active.
+Arcane Parry
+Arcane Wave
+Herbalism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Life recovery from Flasks while the Skill is active.
+Arcane Parry
+Arcane Wave
+Cannibalism I Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing you to recover Life on kill while the Skill is active.
+Arcane Parry
+Arcane Wave
+Cannibalism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to recover Life on kill while the Skill is active.
+Arcane Parry
+Arcane Wave
+Compound Fracture Tier: 3 (Item Level 33)
+Supports Skills that Hit . Supported Skills Aggravate Bleeding on Hitting Heavily Stunned targets.
+Arcane Parry
+Arcane Wave
+Armour Break II Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Arcane Parry
+Arcane Wave
+Armour Break III Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Arcane Parry
+Arcane Wave
+Elemental Armament I Tier: 1
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Arcane Parry
+Arcane Wave
+Elemental Armament II Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Arcane Parry
+Arcane Wave
+Elemental Confluence Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more Elemental damage and to deal more damage for each Elemental Ailment on targets they Hit . Supported Skills cannot themselves inflict Elemental Ailments .
+Arcane Parry
+Arcane Wave
+Heft Tier: 5 (Item Level 55)
+Supports Skills which deal damage, increasing the maximum Physical damage of their Hits .
+Arcane Parry
+Arcane Wave
+Rusted Spikes Supports Skills which deal damage with Hits . When Supported Skills Pin a target, they also Aggravate Bleeding on that target.
+Arcane Parry
+Arcane Wave
+Clash Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit . Supported Skills deal more damage while you have a lower percentage of your Life remaining than the target struck, but less damage when the reverse is true.
+Arcane Parry
+Arcane Wave
+Spar Supports Melee Attacks that Hit . Supported Skills are more capable of Stunning targets the closer you are to being Heavily Stunned .
+Arcane Parry
+Arcane Wave
+Quill Burst Tier: 3 (Item Level 33)
+Supports Melee Attack Skills that Hit . Supported Skills trigger Quill Burst, which deals your Thorns damage in an Area around the target struck. Quill Burst can only be triggered on Hit after you've
+Retaliated with Thorns damage. Cannot Support Skills used by Minions .
+Arcane Parry
+Arcane Wave
+Thornskin I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal increased Thorns damage while the Supported Skill is active.
+Arcane Parry
+Arcane Wave
+Thornskin II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal increased Thorns damage while the Supported Skill is active.
+Arcane Parry
+Arcane Wave
+Direstrike I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal increased Attack damage while on Low Life while the Supported Skill is active.
+Arcane Parry
+Arcane Wave
+Direstrike II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal increased Attack damage while on Low Life while the Supported Skill is active.
+Arcane Parry
+Arcane Wave
+Cool Headed Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Ignite applied to you to last for a shorter duration while the Supported Skill is active.
+Arcane Parry
+Arcane Wave
+Rip Tier: 3 (Item Level 33)
+Supports Melee Attacks you use or Trigger yourself that Hit . Killing Blows with Supported Skills on Bleeding targets create a Blood Remnant , which can be collected to temporarily increase your Life Regeneration rate.
+Arcane Parry
+Arcane Wave
+Tear Tier: 3 (Item Level 33)
+Supports Melee Attacks you use or Trigger yourself that Hit . On-Kill effects caused by Killing Blows with Supported Skills on Bleeding targets have a chance to occur twice.
+Arcane Parry
+Arcane Wave
+Brink I Tier: 1
+Supports Melee Attacks that Hit . Supported Skills build up Heavy Stun more quickly, but cannot themselves Heavy Stun .
+Arcane Parry
+Arcane Wave
+Brink II Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit . Supported Skills build up Heavy Stun more quickly, but cannot themselves Heavy Stun .
+Arcane Parry
+Arcane Wave
+Incision Supports Attacks that Hit . Supported Skills inflict Incision on Hit , which causes targets to be increasingly more likely to be inflicted with Bleeding . All Incision is removed from a target on inflicting it with Bleeding .
+Arcane Parry
+Arcane Wave
+Enduring Impact I Tier: 1
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Arcane Parry
+Arcane Wave
+Enduring Impact II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Arcane Parry
+Arcane Wave
+Vanguard I Tier: 1
+Supports Shield Skills, causing you to gain Guard on Stunning targets with the Supported Skill.
+Arcane Parry
+Arcane Wave
+Vanguard II Tier: 3 (Item Level 33)
+Supports Shield Skills, causing you to gain Guard on Stunning targets with the Supported Skill.
+Arcane Parry
+Arcane Wave
+Xoph's Pyre Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Ignite .
+Arcane Parry
+Arcane Wave
+Uul-Netol's Embrace Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Break Armour .
+Arcane Parry
+Arcane Wave
+Uhtred's Exodus Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Amanamu's Tithe Supports any Skill that Hits , granting an Abyssal Monster Modifier when it Culls a target.
+Arcane Parry
+Arcane Wave
+Vruun's Inevitability Supports Melee Attacks , causing them to gain Combo when you successfully Strike targets with other Melee Attacks . Supported Skills expend their Combo when used, gaining more area of effect the higher Combo they had. Cannot Support Skills which already gain Combo , or Skills used by Minions .
+Arcane Parry
+Arcane Wave
+Overpowering Fury Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Heavily Stunning a target with Supported Skills infuses your damage with Physical damage for a short time.
+Arcane Parry
+Arcane Wave
+Open Wound Tier: 1
+Supports Attacks that Hit , causing targets to take increased Physical damage from all sources while inflicted with Bleeding from those skills.
+Arcane Parry
+Arcane Wave
+Open Wound II Tier: 5 (Item Level 55)
+Supports Attacks that Hit , increasing the duration of Bleeding they inflict and making targets take increased Physical damage from all sources for as long as that Bleeding lasts.
+Arcane Parry
+Arcane Wave
+Bloodthirst Tier: 2 (Item Level 16)
+Supports Melee Attacks that Hit , causing them to generate Rage on Hitting a Bleeding target.
+Arcane Parry
+Arcane Wave
+Sevira's Devotion Supports Attacks that Hit , triggering Blood Nova from the struck enemy.
+Arcane Parry
+Arcane Wave
+Breaking Pin Tier: 1
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also have their Armour Broken when Hit .
+Arcane Parry
+Arcane Wave
+Inner Rage Tier: 5 (Item Level 55)
+Supports Attacks , causing them to grant Rage when Consuming Darkness .
+Arcane Parry
+Arcane Wave
+Heightened Accuracy I Tier: 1
+Supports Attacks that Hit , causing them to gain Accuracy .
+Arcane Parry
+Arcane Wave
+Heightened Accuracy II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to gain Accuracy , and never miss against targets on full Life.
+Arcane Parry
+Arcane Wave
+Lightning Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Lightning damage but deal less Cold and Fire damage.
+Arcane Parry
+Arcane Wave
+Surprise Attack Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to Blind on Hit against targets on full life.
+Arcane Parry
+Arcane Wave
+Blinding Potency Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing Blind it inflicts to have increased effect.
+Arcane Parry
+Arcane Wave
+Shock Tier: 1
+Supports any Skill that Hits , making it more likely to Shock .
+Arcane Parry
+Arcane Wave
+Poison I Supports any Skill that Hits , giving it a chance to Poison targets.
+Arcane Parry
+Arcane Wave
+Poison II Supports any Skill that Hits , giving it a chance to Poison targets.
+Arcane Parry
+Arcane Wave
+Poison III Supports any Skill that Hits , giving it a chance to Poison targets and causing it to inflict more powerful Poisons against Bleeding targets.
+Arcane Parry
+Arcane Wave
+Maim Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to Maim targets.
+Arcane Parry
+Arcane Wave
+Lasting Shock Tier: 2 (Item Level 16)
+Supports any Skill that Hits or inflicts Shock , causing its Shocks to be inflicted less often but last longer.
+Arcane Parry
+Arcane Wave
+Close Combat I Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Arcane Parry
+Arcane Wave
+Close Combat II Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Arcane Parry
+Arcane Wave
+Second Wind I Tier: 2 (Item Level 16)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Arcane Parry
+Arcane Wave
+Second Wind II Tier: 4 (Item Level 45)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Arcane Parry
+Arcane Wave
+Second Wind III Tier: 5 (Item Level 55)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown and causing them to recover your Life when a Skill is used and goes on Cooldown.
+Arcane Parry
+Arcane Wave
+Overamplification Tier: 4 (Item Level 45)
+Supports any Skill that Hits , making its Shocks more effective but reflecting them back to you as well.
+Arcane Parry
+Arcane Wave
+Neural Overload Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Nearby targets are marked when they are Primed for Electrocution , and hitting a marked target with a Supported Skill will Electrocute them.
+Arcane Parry
+Arcane Wave
+Corrosion Tier: 1
+Supports any Skill that Hits , causing Poison it applies to also Break target Armour . Cannot Support Skills that Consume Fully Broken Armour .
+Arcane Parry
+Arcane Wave
+Bursting Plague Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it Poisons to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by Minions .
+Arcane Parry
+Arcane Wave
+Electrocute Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing its Lightning damage to Electrocute targets.
+Arcane Parry
+Arcane Wave
+Eonyr's Thunder Supports any Skill that Hits , causing its Lightning damage to Electrocute targets but preventing it from inflicting Shock . Targets slain while Electrocuted by Supported Skills explode, dealing a percentage of their maximum Life as Lightning damage.
+Arcane Parry
+Arcane Wave
+Lockdown Supports any Skill that Hits , causing any Pin buildup it inflicts to be stronger the closer the target is to you.
+Arcane Parry
+Arcane Wave
+Pin Tier: 1
+Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun .
+Arcane Parry
+Arcane Wave
+Pin II Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun , as well as granting Critical Hit Chance against Immobilised targets.
+Arcane Parry
+Arcane Wave
+Pin III Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun . Pin buildup caused by Supported Skill is lessened, but Pin duration is significantly longer.
+Arcane Parry
+Arcane Wave
+Bounty Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it kills to grant Flask and Charm charges.
+Arcane Parry
+Arcane Wave
+Bounty II Supports any Skill that Hits , causing enemies it kills to grant more Flask and Charm charges.
+Arcane Parry
+Arcane Wave
+Mana Bounty Supports any Skill that Hits , causing enemies it kills to grant more Mana Flask charges.
+Arcane Parry
+Arcane Wave
+Life Bounty Supports any Skill that Hits , causing enemies it kills to grant more Life Flask charges.
+Arcane Parry
+Arcane Wave
+Life Drain Tier: 1
+Supports any Skill that Hits , causing you to recover Life when it Culls a target.
+Arcane Parry
+Arcane Wave
+Soul Drain Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing you to recover Mana when it Culls a target.
+Arcane Parry
+Arcane Wave
+Innervate Tier: 1
+Supports damaging Skills you use or Trigger yourself. Shocking or Electrocuting targets with Supported Skills imbues your damage with Lightning damage for a short time.
+Arcane Parry
+Arcane Wave
+Escalating Poison Tier: 1
+Supports any Skill that Hits , allowing it to inflict an extra Poison on targets but shortening the duration of those Poisons .
+Arcane Parry
+Arcane Wave
+Lightning Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Shock .
+Arcane Parry
+Arcane Wave
+Deadly Poison I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Arcane Parry
+Arcane Wave
+Deadly Poison II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Arcane Parry
+Arcane Wave
+Swift Affliction I Tier: 1
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Arcane Parry
+Arcane Wave
+Swift Affliction II Tier: 3 (Item Level 33)
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Arcane Parry
+Arcane Wave
+Acute Affliction Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non- Ailment damage over time.
+Arcane Parry
+Arcane Wave
+Slow Potency Tier: 1
+Supports any Skill, causing Slows it inflicts to be more powerful.
+Arcane Parry
+Arcane Wave
+Precision I Tier: 1
+Supports Persistent Buff Skills, causing you to gain increased Accuracy while the Skill is active.
+Arcane Parry
+Arcane Wave
+Precision II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Accuracy while the Skill is active.
+Arcane Parry
+Arcane Wave
+Culling Strike I Tier: 4 (Item Level 45)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit .
+Arcane Parry
+Arcane Wave
+Culling Strike II Tier: 5 (Item Level 55)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit , and increasing the threshold at which they will Cull targets.
+Arcane Parry
+Arcane Wave
+Longshot I Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Arcane Parry
+Arcane Wave
+Longshot II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Arcane Parry
+Arcane Wave
+Break Posture Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to Daze targets when they fully Break Armour .
+Arcane Parry
+Arcane Wave
+Cooldown Recovery I Tier: 3 (Item Level 33)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Arcane Parry
+Arcane Wave
+Cooldown Recovery II Tier: 4 (Item Level 45)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Arcane Parry
+Arcane Wave
+Culmination I Tier: 3 (Item Level 33)
+Supports Melee Attack Skills you use yourself that Hit . Supported Skills gain Combo when you successfully Strike targets with other Melee Attacks . Supported Skills reset their Combo on use, dealing more damage the higher Combo you had on use. Cannot Support Skills which already gain Combo .
+Arcane Parry
+Arcane Wave
+Culmination II Tier: 5 (Item Level 55)
+Supports Melee Attack Skills you use yourself that Hit . Supported Skills gain Combo when you successfully Strike targets with other Melee Attacks . Supported Skills reset their Combo on use, dealing more damage the higher Combo you had on use. Cannot Support Skills which already gain Combo .
+Arcane Parry
+Arcane Wave
+Malady Supports Skills which Hit , causing base chance to inflict Bleeding with Supported Skills to instead apply to base chance to Poison and vice versa.
+Arcane Parry
+Arcane Wave
+Pursuit I Tier: 1
+Supports Melee Attacks that Hit . Supported Skills deal more Melee damage if you have struck with a Projectile Attack Hit in the last eight seconds, but cannot themselves deal Projectile damage.
+Arcane Parry
+Arcane Wave
+Pursuit II Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit . Supported Skills deal more Melee damage if you have struck with a Projectile Attack Hit in the last eight seconds, but cannot themselves deal Projectile damage.
+Arcane Parry
+Arcane Wave
+Pursuit III Tier: 5 (Item Level 55)
+Supports Melee Attacks that Hit . Supported Skills deal more Melee damage if you have struck with a Projectile Attack Hit in the last two seconds, but cannot themselves deal Projectile damage.
+Arcane Parry
+Arcane Wave
+Overreach Supports Attacks which deal damage in an area. Supported Skills have significantly increased area of effect, but are less Accurate against nearby targets.
+Arcane Parry
+Arcane Wave
+Commiserate Supports Skills you use or Trigger yourself which Hit . Supported Skills inflict more powerful Ailments if you are afflicted with those Ailments when you inflict them, while also removing from you any Ailment that they inflict.
+Arcane Parry
+Arcane Wave
+Blindside Supports any Skill that Hits . Supported Skills are more likely to Critically Hit Blinded targets, and deal more damage with Critical Hits against Blinded targets, but cannot themselves inflict Blind .
+Arcane Parry
+Arcane Wave
+Warm Blooded Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Freeze applied to you to last for a shorter duration while the Supported Skill is active.
+Arcane Parry
+Arcane Wave
+Punch Through Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit . Supported Skills apply Easy Target when Knocking Back targets, causing the next Projectile Attack Hit they take to deal increased damage.
+Arcane Parry
+Arcane Wave
+Frenzied Riposte Tier: 2 (Item Level 16)
+Supports Attacks you use or Trigger yourself that Hit , causing them to Consume the Parried Debuff on Hit to grant you a Frenzy Charge . Cannot Support Skills which already Consume the Parried Debuff .
+Arcane Parry
+Arcane Wave
+Impale Tier: 4 (Item Level 45)
+Supports Attacks that Hit , causing them to Impale on Hit , but be unable to extract Impales .
+Arcane Parry
+Arcane Wave
+Admixture Supports any Skill that Hits . Bleeding inflicted by those Hits is more effective against Poisoned targets, and Poison is more effective against Bleeding targets.
+Arcane Parry
+Arcane Wave
+Charge Inhibitor Tier: 2 (Item Level 16)
+Supports any Skill you use or Trigger yourself, causing it to deal more Damage if you have a Charge but prevents it from consuming Charges . Cannot Support Skills which require Charges to be used.
+Arcane Parry
+Arcane Wave
+Frozen Spite Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing Killing Blows on Frozen targets to Trigger Ice Fragments . Cannot Support Skills used by Minions or Totems .
+Arcane Parry
+Arcane Wave
+Tul's Stillness Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Freeze Buildup .
+Arcane Parry
+Arcane Wave
+Rakiata's Flow Supports Skills that Hit , causing those Hits to treat target Elemental Resistances as inverted.
+Arcane Parry
+Arcane Wave
+Tacati's Ire Supports Skills which Hit . Poison inflicted with Supported Skills deals damage faster the higher your Rage .
+Arcane Parry
+Arcane Wave
+Arakaali's Lust Supports any Skill that Hits , causing it to deal more damage the more Poisons are on the target.
+Arcane Parry
+Arcane Wave
+Sharpened Blades Tier: 2 (Item Level 16)
+Supports Melee Attacks that Hit and are made with Bladed weapons. When Supported Skills Dismember a target, you gain a Buff that causes you to deal extra Physical damage.
+Arcane Parry
+Arcane Wave
+Blood Reave Tier: 4 (Item Level 45)
+Supports Melee Attacks that Hit , causing you to gain Blood-Soaked when they kill a Bleeding target but preventing them from inflicting Bleeding .
+Arcane Parry
+Arcane Wave
+Wind Blades Tier: 5 (Item Level 55)
+Supports Melee Attacks that Hit and are made with Bladed weapons, causing them to inflict Wind Blades on Hit .
+Arcane Parry
+Arcane Wave
+Amplification Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making its Shocks more effective.
+Arcane Parry
+Arcane Wave
+Sitting Duck Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also take increased Physical damage while Pinned .
+Arcane Parry
+Arcane Wave
+Excision Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to remove an additional Impale on Hit .
+Arcane Parry
+Arcane Wave
+Dark Torture Tier: 5 (Item Level 55)
+Supports Melee Attacks , causing them to spend Darkness to count as Attacking from Stealth .
+Arcane Parry
+Arcane Wave
+Sand and Death Tier: 4 (Item Level 45)
+Supports Melee Skills which Hit enemies. Grants Sand-Ingrained on Killing a Blinded enemy with a Hit from supported Skills.
+Arcane Parry
+Arcane Wave
+Cold Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Cold damage but deal less Fire and Lightning damage.
+Arcane Parry
+Arcane Wave
+Magnified Area I Tier: 1
+Supports any Skill with an area of effect, making it larger.
+Magnified Area II Tier: 3 (Item Level 33)
+Supports any Skill with an area of effect, making it larger.
+Supercritical Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage with Critical Hits but have less Critical Hit chance.
+Arcane Parry
+Arcane Wave
+Mana Leech Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Mana.
+Arcane Parry
+Arcane Wave
+Oisín's Oath Supports any Skill that Hits , causing it to Leech Mana based on [Elementaldamage|Elemental] damage instead of Physical damage.
+Arcane Parry
+Arcane Wave
+Chaos Attunement Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Gain Chaos damage but cost more Mana.
+Arcane Parry
+Arcane Wave
+Concentrated Area Tier: 1
+Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher.
+Ice Bite I Tier: 1
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Arcane Parry
+Arcane Wave
+Ice Bite II Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Arcane Parry
+Arcane Wave
+Bhatair's Vengeance Supports Attacks and Warcries you use or Trigger yourself that Hit . Freezing a target with Supported Skills infuses you and your allies with Cold for a short time.
+Arcane Parry
+Arcane Wave
+Freeze Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making it more effective at Freezing targets.
+Arcane Parry
+Arcane Wave
+Elemental Focus Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more [Elementaldamage|Elemental damage] but be unable to inflict Elemental Ailments .
+Arcane Parry
+Arcane Wave
+Wildfire Tier: 2 (Item Level 16)
+Supports any Skill that Hits , Spreading Ignites it inflicts to nearby targets after a delay.
+Arcane Parry
+Arcane Wave
+Withering Touch Tier: 1
+Supports any Skill that Hits , giving it a chance to Wither targets on Hit .
+Arcane Parry
+Arcane Wave
+Frost Nexus Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to create patches of Chilled Ground around Frozen targets.
+Arcane Parry
+Arcane Wave
+Shock Siphon Supports any Skill that Hits , causing you to recover Energy Shield when it kills a Shocked target.
+Arcane Parry
+Arcane Wave
+Shock Conduction I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target.
+Arcane Parry
+Arcane Wave
+Shock Conduction II Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target. Always Shocks targets which are Drenched .
+Arcane Parry
+Arcane Wave
+Deep Freeze Tier: 1
+Supports any Skill that Hits , causing Freeze it inflicts to last longer.
+Arcane Parry
+Arcane Wave
+Pinpoint Critical Supports any Skill that Hits , causing it to Critically Hit more often but deal less damage with Critical Hits .
+Arcane Parry
+Arcane Wave
+Frostfire Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Consume Freeze completely on Igniting a Frozen target to boost the effect of the Ignite . Cannot Support Skills that Consume Freeze or Ignite .
+Arcane Parry
+Arcane Wave
+Stormfire Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Targets Shocked by Supported Skills take additional Lightning damage when taking Fire damage from Ignite .
+Arcane Parry
+Arcane Wave
+Biting Frost I Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze . Cannot Support Skills that already Consume Freeze .
+Arcane Parry
+Arcane Wave
+Biting Frost II Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze , leaving them Chilled . Cannot Support Skills that already Consume Freeze .
+Arcane Parry
+Arcane Wave
+Fiery Death Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing targets it Ignites to have a chance to explode on death.
+Arcane Parry
+Arcane Wave
+Find Weakness Tier: 1
+Supports any Skill that Hits , causing them to apply Critical Weakness to targets on full life.
+Arcane Parry
+Arcane Wave
+Cold Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Freeze .
+Arcane Parry
+Arcane Wave
+Physical Mastery Tier: 5 (Item Level 55)
+Supports Physical Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Clarity I Tier: 1
+Supports Persistent Buff Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Arcane Parry
+Arcane Wave
+Clarity II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Arcane Parry
+Arcane Wave
+Potent Exposure Tier: 2 (Item Level 16)
+Supports Skills which can inflict Exposure on targets, increasing the effect of that Exposure .
+Arcane Parry
+Arcane Wave
+Rising Tempest Tier: 2 (Item Level 16)
+Supports Skills which deal damage, raising Elemental damage dealt for each Elemental Type of Skills used in the past 8 seconds. Cannot Support Skills used by Minions .
+Arcane Parry
+Arcane Wave
+Bone Shrapnel Tier: 2 (Item Level 16)
+Arcane Parry
+Arcane Wave
+Embitter Tier: 2 (Item Level 16)
+Supports Skills which can damage targets with Hits , causing all sources of damage Gained to instead be treated as damage Gained as extra Cold for Supported Skills.
+Arcane Parry
+Arcane Wave
+Mysticism I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal more Spell damage while on full Energy Shield while the Supported Skill is active.
+Arcane Parry
+Arcane Wave
+Mysticism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal more Spell damage while on full Energy Shield while the Supported Skill is active.
+Arcane Parry
+Arcane Wave
+Upwelling I Supports Persistent Buff Skills, causing your Minions to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Arcane Parry
+Arcane Wave
+Upwelling II Supports Persistent Buff Skills, causing your Minions to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Arcane Parry
+Arcane Wave
+Strong Hearted Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Shock applied to you to last for a shorter duration while the Supported Skill is active.
+Arcane Parry
+Arcane Wave
+Static Shocks Tier: 3 (Item Level 33)
+Supports Skills which Hit . Shocking or Electrocuting a target with Hits from Supported Skills Triggers Static Shocks, causing that target to become a source of Lightning damage sending pulses towards nearby targets.
+Arcane Parry
+Arcane Wave
+Grounding Rod Tier: 3 (Item Level 33)
+Supports Attacks which Hit , applying the Grounding Rod Debuff to enemies you Electrocute with Supported Skills. Hitting an enemy afflicted by Grounding Rod with a Chaining Lightning beam Triggers Lightning Burst. Grounding Rod is removed when the enemy is no longer Electrocuted .
+Arcane Parry
+Arcane Wave
+Living Lightning I Tier: 2 (Item Level 16)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Arcane Parry
+Arcane Wave
+Living Lightning II Tier: 4 (Item Level 45)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Arcane Parry
+Arcane Wave
+Electromagnetism Tier: 3 (Item Level 33)
+Supports Skills that Hit . When Supported Skills Hit a target that is near Shocked or Electrocuted targets, trigger Shocking Rift, sucking in nearby targets, Hindering them, and dealing Lightning damage at an interval.
+Arcane Parry
+Arcane Wave
+Esh's Radiance Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Shock .
+Arcane Parry
+Arcane Wave
+Atziri's Communion Supports Persistent Skills, making them Reserve Life instead of Spirit . Cannot Support Skills which create Minions .
+Arcane Parry
+Arcane Wave
+Varashta's Blessing Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions .
+Arcane Parry
+Arcane Wave
+Coursing Current Tier: 1
+Supports Skills which Hit . Shocking or Electrocuting a target with Supported Skills Triggers Coursing Current, which sends Chaining Lightning Projectiles to nearby Drenched targets.
+Arcane Parry
+Arcane Wave
+Brittle Armour Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Freezing a target with Supported Skills causes Physical damage against them to Break Armour . Fully Breaking Armour with Supported Skills also increases Cold damage taken from Hits .
+Arcane Parry
+Arcane Wave
+Practical Magic Tier: 3 (Item Level 33)
+Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Arcane Parry
+Arcane Wave
+Practical Magic II Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Arcane Parry
+Arcane Wave
+Elemental Penetration Supports any Skill that Hits , making those Hits Penetrate target Elemental resistances.
+Arcane Parry
+Arcane Wave
+Atmospheric Mana Tier: 5 (Item Level 55)
+Supports Persistent Buff Skills, causing reaching Low Mana to cause insufficient Mana to not prevent your Spell casts or Triggers for a short duration.
+Arcane Parry
+Arcane Wave
+Pinned Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing any Pin it inflicts to last longer.
+Arcane Parry
+Arcane Wave
+Puppet Master I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, granting you a chance to gain a Puppet Master stack when one of your Minions is Revived while the Supported Skill is active.
+Arcane Parry
+Arcane Wave
+Puppet Master II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, granting you a chance to gain a Puppet Master stack when one of your Minions is Revived while the Supported Skill is active.
+Arcane Parry
+Arcane Wave
+Prolonged Electrocution Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Electrocution it inflicts to last longer and apply Jolt stacks on targets, increasing the Lightning Damage they take.
+Arcane Parry
+Arcane Wave
+Sevira's Malice Supports any Skill that Hits , causing it to Consume Freeze on the target to inflict Corrupted Blood . Cannot Support Skills that already Consume Freeze .
+Arcane Parry
+Arcane Wave
+Darktongue's Reproach Arcane Parry
+Arcane Wave
+Her Declaration Supports Persistent Buff Skills, causing targets that enter your Presence to become Intimidated while the Skill is active.
+Arcane Parry
+Arcane Wave
+Seraph's Heart Supports Persistent Buff Skills, providing a chance for targets to calculate their Hits as though your Resistances were 90% while the Skill is active.
+Arcane Parry
+Arcane Wave
+Arbiter's Reach Supports Persistent Buff Skills, causing you periodically grant Guard to allies in your Presence while the Skill is active.
+Arcane Parry
+Arcane Wave
+Uhtred's Constellation Supports non-instant Skills you use yourself which have a Cooldown, granting them two additional Cooldown uses and more damage per different Skill with a Cooldown you have used recently.
+Arcane Parry
+Arcane Wave
+Vorana's Siege Supports Skills which Hit targets and have an area of effect, increasing the affected area and causing it to Hit Isolated targets harder.
+Arcane Parry
+Arcane Wave
+Styrn's Ferocity Supports Shield Skills that Hit , causing those Hits to Crush their targets, and Physical Hits against those targets while Crushed to Break their Armour .
+Arcane Parry
+Arcane Wave
+Mórrigan's Insight Supports any Skill that Hits , causing it to deal more damage and trigger Nature's Exchange when consuming Freeze on targets. Cannot Support Skills that already Consume Freeze .
+Arcane Parry
+Arcane Wave
+Concussive Runes Supports Attacks that Hit , causing a Runic Shockwave to erupt under targets they Heavy Stun . The Shockwave costs Runic Ward , and will not Trigger if you do not have enough Runic Ward .
+Arcane Parry
+Arcane Wave
+Runic Infusion Supports Attacks you use or Trigger yourself, causing them to cost Runic Ward to use but deal additional Physical damage based on their Runic Ward cost. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Arcane Parry
+Arcane Wave
+Runic Extraction Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a Verisium Infusion Remnant .
+Arcane Parry
+Arcane Wave
+Scouring Flame Supports any Skill that Hits , causing inflicted Ignites to deal more damage but the Skill to gain a Runic Ward cost.
+Arcane Parry
+Arcane Wave
+Healing Runes Supports Persistent Buff Skills, causing you to lose Runic Ward and heal nearby allies based on the Ward lost. Healing done is split between allies who are not on full Life.
+Arcane Parry
+Arcane Wave
+Olroth's Hubris Supports Attacks you use or Trigger yourself that Hit , causing them to cost Runic Ward to use but deal additional Physical and Cold damage based on their Runic Ward cost, in addition to causing Physical damage to Contribute to Freeze buildup. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Arcane Parry
+Arcane Wave
+Arcane Parry
+At maximum charge, Parry has increased range and your next Parry will send a Physical Damage wave that applies Parried to enemies hit.
+maximum_active_block_distance_+
+IsSkillBuff
+1
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+3
+Buff Related /1
+tbl
+code
+mod
+OngoingBuffVariations
+Code maximum active block distance + IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 3
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

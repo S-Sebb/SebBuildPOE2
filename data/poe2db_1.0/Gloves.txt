@@ -1,0 +1,12065 @@
+Gloves - PoE2DB, Path of Exile Wiki us
+window.nitroAds=window.nitroAds||{createAd:function(){return new Promise(e=>{window.nitroAds.queue.push(["createAd",arguments,e])})},addUserToken:function(){window.nitroAds.queue.push(["addUserToken",arguments])},queue:[]};
+Update cookie preferences
+if (window["nitroAds"] && window["nitroAds"].loaded) {
+document.getElementById("consent-box").style.display = window["__tcfapi"]
+? ""
+: "none";
+} else {
+document.addEventListener(
+"nitroAds.loaded",
+() =>
+(document.getElementById("consent-box").style.display = window["__tcfapi"]
+? ""
+: "none")
+);
+}
+window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag('js', new Date());
+gtag('config', 'G-6598Z863E2');
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+sidebar160("leftside_banner", "left");
+sidebar160("rightside_banner", "right");
+topbanner970("topbanner970");
+Gloves Unique /38
+Gloves Item /204
+Vaal Orb Corrupted Enchantment /8
+Fists of Stone Uniques /37
+Modifiers /413
+Gloves Unique /38
+Gloves
+Facebreaker
+Stocky Mitts
+Gloves
+Requires:
+Level 1
+Has
+8
+to
+12
+Physical
+damage,
++3
+to
++4
+per
+Boss's Face Broken
+(30
+—
+50)
+% increased
+Stun
+Buildup
+1% more
+Unarmed Damage
+per
+5
+Strength
++0.3
+metres to
+Melee
+Strike
+Range while Unarmed
++1 to
+Armour
+per
+Strength
+Can
+Attack
+as though using a
+One Handed Mace
+while both of your hand slots are empty
+Unarmed Attacks
+that would use an
+Equipped
+One Hand Mace
+'s damage use this Item's damage
+local display facebreaker damage imitation weapon [1]
+Treefingers
+Riveted Mitts
+Gloves
+Requires:
+Level 11
+,
+16 Str
+(30
+—
+60)
+% increased
+Armour
+Adds
+(6
+—
+10)
+to
+(12
+—
+16)
+Physical
+Damage to
+Attacks
+(20
+—
+30)
+% increased
+Stun
+Buildup
+5
+% reduced
+Attack
+Speed
++(15
+—
+20)
+to
+Strength
+Giant's Blood
+Lochtonial Caress
+Tempered Mitts
+Gloves
+Requires:
+Level 16
+,
+22 Str
+(10
+—
+15)
+% increased
+Skill Speed
++(15
+—
+25)
+to
+Armour
++(40
+—
+60)
+to maximum Life
+(10
+—
+15)
+% reduced maximum Mana
+Share
+Charges
+with
+Allies
+in your
+Presence
+Dreadfist
+Bolstered Mitts
+Gloves
+Requires:
+Level 27
+,
+35 Str
+(60
+—
+100)
+% increased
+Armour
+(20
+—
+30)
+% increased
+Critical Damage Bonus
+Critical Hits
+Impale
+1
+times
+(20
+—
+31)
+to
+(32
+—
+49)
+Physical
+Thorns
+damage
+Atziri's Acuity
+Moulded Mitts
+Gloves
+Requires:
+Level 33
+,
+42 Str
+Grants Skill: Level 9
+Herald of the Royal Queen
+(150
+—
+200)
+% increased
+Armour
++(100
+—
+150)
+to maximum Life
+Leech
+10
+% of
+Physical
+Attack
+Damage as Life
+10
+% of
+Physical
+damage dealt by your
+Hits
+causes
+Blood Loss
+Vaal Pact
+Hateforge
+Moulded Mitts
+Gloves
+Requires:
+Level 60
+,
+42 Str
+(300
+—
+400)
+% increased
+Armour
+Gain
+(3
+—
+6)
+Rage
+on
+Hit
+Gain a random
+Charge
+on reaching Maximum
+Rage
+, no more than once every
+(3
+—
+6)
+seconds
+Lose all
+Rage
+on reaching Maximum
+Rage
+(-10
+—
+10)
+to Maximum
+Rage
+Empire's Grasp
+Titan Mitts
+Gloves
+Requires:
+Level 54
+,
+67 Str
+(150
+—
+200)
+% increased
+Armour
++(20
+—
+30)
+to
+Strength
+Gain
+(30
+—
+50)
+Life per enemy killed
+(10
+—
+20)
+% increased Global
+Physical
+Damage
+Knockback
+direction is reversed
+Northpaw
+Suede Bracers
+Gloves
+Requires:
+Level 1
++(15
+—
+25)
+to
+Evasion
+Rating
+Adds
+(3
+—
+5)
+to
+(8
+—
+10)
+Physical
+Damage to
+Attacks
+(10
+—
+15)
+% increased
+Critical Damage Bonus
+Base
+Critical Hit
+Chance for
+Attacks
+with
+Weapons
+is
+7
+%
+Grip of Winter
+Firm Bracers
+Gloves
+Requires:
+Level 11
+,
+16 Dex
+(30
+—
+50)
+% increased
+Evasion
+Rating
+Adds
+(3
+—
+5)
+to
+(6
+—
+8)
+Cold
+damage to
+Attacks
++(20
+—
+30)
+% to
+Cold Resistance
+(40
+—
+50)
+% increased
+Freeze
+Buildup
+(20
+—
+30)
+% increased
+Magnitude
+of
+Chill
+you inflict
+Idle Hands
+Sectioned Bracers
+Gloves
+Requires:
+Level 28
+,
+36 Dex
+(40
+—
+60)
+% increased
+Evasion
+Rating
++(60
+—
+100)
+to
+Accuracy
+Rating
++(15
+—
+25)
+to
+Intelligence
+25
+% increased
+Attack
+Speed while on Full Mana
+You count as on Full Mana while at
+90
+% of maximum Mana or above
+Snakebite
+Spined Bracers
+Gloves
+Requires:
+Level 33
+,
+42 Dex
+(40
+—
+60)
+% increased
+Evasion
+Rating
++(7
+—
+17)
+% to
+Chaos Resistance
+(6
+—
+10)
+Life Regeneration per second
+(20
+—
+30)
+% chance to
+Poison
+on
+Hit
+Targets can be affected by
++1
+of your
+Poisons
+at the same time
+Maligaro's Virtuosity
+Fine Bracers
+Gloves
+Requires:
+Level 45
+,
+56 Dex
+(60
+—
+80)
+% increased
+Evasion
+Rating
+(20
+—
+30)
+% increased
+Critical Hit
+Chance
+5
+% increased
+Attack
+Speed
++(10
+—
+20)
+to
+Dexterity
+Your
+Critical Hit
+Chance cannot be
+Rerolled
+Your
+Critical Damage Bonus
+is 250%
+Horror's Flight
+Engraved Bracers
+Gloves
+Requires:
+Level 65
+,
+76 Dex
+Grants Skill: Level 15
+Crushing Fear
+(200
+—
+300)
+% increased
+Evasion
+Rating
+(7
+—
+17)
+% increased
+Attack
+Speed
++(13
+—
+23)
+to
+Dexterity
+Adds
+(19
+—
+23)
+to
+(31
+—
+37)
+Chaos
+Damage to
+Attacks
+Gain 1
+Fear Incarnate
+when you
+Cull
+a target
+Horror's Flight
+Engraved Bracers
+Gloves
+Requires:
+Level 65
+,
+76 Dex
+Grants Skill: Level 15
+Crushing Fear
+(200
+—
+300)
+% increased
+Evasion
+Rating
+(7
+—
+17)
+% increased
+Attack
+Speed
++(13
+—
+23)
+to
+Dexterity
+Adds
+(19
+—
+23)
+to
+(31
+—
+37)
+Chaos
+Damage to
+Attacks
+Gain 1
+Fear Incarnate
+when you
+Cull
+a target
+Raven-Touched
+Painter's Servant
+Torn Gloves
+Gloves
+Requires:
+Level 1
+33
+% of
+Elemental Damage
+Converted
+to
+Fire
+Damage
+33
+% of
+Elemental Damage
+Converted
+to
+Lightning
+Damage
+33
+% of
+Elemental Damage
+Converted
+to
+Cold
+Damage
+Gain
+(5
+—
+10)
+% of
+Elemental Damage
+as Extra
+Cold
+Damage
+Gain
+(5
+—
+10)
+% of
+Elemental Damage
+as Extra
+Fire
+Damage
+Gain
+(5
+—
+10)
+% of
+Elemental Damage
+as Extra
+Lightning
+Damage
+Candlemaker
+Sombre Gloves
+Gloves
+Requires:
+Level 12
+,
+17 Int
+(50
+—
+80)
+% increased
+Energy Shield
+(30
+—
+50)
+% increased
+Fire
+Damage
+(10
+—
+20)
+% reduced
+Cold
+Damage
++(20
+—
+40)
+% to
+Fire Resistance
+(-20
+—
+-10)
+% to
+Cold Resistance
+Flammability
+Magnitude
+is doubled
+Doedre's Tenure
+Stitched Gloves
+Gloves
+Requires:
+Level 16
+,
+22 Int
++(20
+—
+30)
+to maximum
+Energy Shield
+100
+% increased
+Spell
+Damage
+(15
+—
+25)
+% reduced Cast Speed
++(10
+—
+15)
+to
+Intelligence
+Kitoko's Current
+Jewelled Gloves
+Gloves
+Requires:
+Level 26
+,
+34 Int
+(30
+—
+50)
+% increased
+Energy Shield
++(10
+—
+20)
+to
+Dexterity
+(10
+—
+15)
+% reduced
+Attack
+and Cast Speed
+Lightning
+damage from
+Hits
+Contributes
+to
+Electrocution
+Buildup
+Demon Stitcher
+Intricate Gloves
+Gloves
+Requires:
+Level 33
+,
+42 Int
++(40
+—
+60)
+to maximum
+Energy Shield
++(80
+—
+120)
+to maximum Life
+(6
+—
+12)
+% increased Cast Speed
+Sacrifice
+(5
+—
+15)
+% of maximum Life to gain that much
+Energy Shield
+when you Cast a
+Spell
+Nightscale
+Pauascale Gloves
+Gloves
+Requires:
+Level 45
+,
+56 Int
+(60
+—
+100)
+% increased
+Energy Shield
+(30
+—
+40)
+% increased
+Critical Hit
+Chance
++(10
+—
+20)
+to
+Intelligence
++(20
+—
+30)
+% to
+Cold Resistance
+100
+% increased Mana Regeneration Rate if you've dealt a
+Critical Hit
+Recently
+Cannot Regenerate Mana if you haven't dealt a
+Critical Hit
+Recently
+Leopold's Applause
+Embroidered Gloves
+Gloves
+Requires:
+Level 54
+,
+67 Int
+(60
+—
+100)
+% increased
+Energy Shield
++(60
+—
+100)
+to maximum Mana
+(10
+—
+15)
+% increased
+Rarity of Items
+found
+Damage
+Penetrates
+10
+%
+Elemental
+Resistances
+Your
+Hits
+can
+Penetrate
+Elemental
+Resistances
+down to a minimum of -50%
+Jarngreipr
+Ringmail Gauntlets
+Gloves
+Requires:
+Level 6
+,
+6 Str
+,
+6 Dex
+50
+% increased
+Armour
+and
+Evasion
+Adds
+(2
+—
+3)
+to
+(5
+—
+6)
+Physical
+Damage to
+Attacks
++(60
+—
+90)
+to maximum Life
+(4
+—
+8)
+% increased
+Attack
+Speed
+Strength
+can satisfy other
+Attribute
+Requirements of
+Melee
+Weapons and
+Melee
+Skills
+Aurseize
+Layered Gauntlets
+Gloves
+Requires:
+Level 16
+,
+13 Str
+,
+13 Dex
+(40
+—
+60)
+% increased
+Armour
+and
+Evasion
+(40
+—
+50)
+% increased
+Rarity of Items
+found
+Lose
+2
+% of maximum Life on Kill
+Deathblow
+Doubled Gauntlets
+Gloves
+Requires:
+Level 33
+,
+24 Str
+,
+24 Dex
+(100
+—
+150)
+% increased
+Armour
+and
+Evasion
+(5
+—
+10)
+% increased
+Attack
+Speed
+Gain
+(20
+—
+30)
+Life per enemy killed
+Gain
+(20
+—
+30)
+Mana per enemy killed
+Culling Strike
+Valako's Vice
+Plate Gauntlets
+Gloves
+Requires:
+Level 45
+,
+32 Str
+,
+32 Dex
+(50
+—
+100)
+% increased
+Armour
+and
+Evasion
+(5
+—
+10)
+% increased
+Attack
+Speed
++(20
+—
+30)
+to
+Strength
++(20
+—
+30)
+to
+Dexterity
++(30
+—
+50)
+% to
+Lightning Resistance
+100
+% of
+Fire
+damage
+Converted
+to
+Lightning
+damage
+Aerisvane's Wings
+Burnished Gauntlets
+Gloves
+Requires:
+Level 54
+,
+37 Str
+,
+37 Dex
+(80
+—
+120)
+% increased
+Armour
+and
+Evasion
+(8
+—
+14)
+% increased
+Attack
+Speed
++(20
+—
+30)
+to
+Intelligence
+Decimating Strike
+Death Articulated
+Ornate Gauntlets
+Gloves
+Requires:
+Level 61
+,
+42 Str
+,
+42 Dex
+(100
+—
+150)
+% increased
+Armour
+and
+Evasion
+(5
+—
+10)
+% increased
+Attack
+Speed
++(17
+—
+23)
+% to
+Chaos Resistance
+Lose
+5
+% of maximum Life per second
+Regenerate
+5
+Rage
+per second
+No Inherent loss of
+Rage
+Gravebind
+Rope Cuffs
+Gloves
+Requires:
+Level 5
+,
+6 Str
+,
+6 Int
+(40
+—
+60)
+% increased
+Armour
+and
+Energy Shield
+20
+% increased
+Rarity of Items
+found
+Your other Modifiers to
+Rarity of Items
+found do not apply
++(10
+—
+15)
+% to
+Cold Resistance
+Gain
+(7
+—
+10)
+Life per enemy killed
+Gain
+(4
+—
+6)
+Mana per enemy killed
+Enemies in your
+Presence
+killed by anyone count as being killed by you instead
+Shackles of the Wretched
+Aged Cuffs
+Gloves
+Requires:
+Level 16
+,
+13 Str
+,
+13 Int
+(30
+—
+50)
+% increased
+Armour
+and
+Energy Shield
+You cannot be
+Chilled
+for
+6
+seconds after being
+Chilled
+You cannot be
+Frozen
+for
+6
+seconds after being
+Frozen
+You cannot be
+Ignited
+for
+6
+seconds after being
+Ignited
+You cannot be
+Shocked
+for
+6
+seconds after being
+Shocked
+Curses
+you inflict are reflected back to you
+Blueflame Bracers
+Goldcast Cuffs
+Gloves
+Requires:
+Level 33
+,
+24 Str
+,
+24 Int
++20
+to maximum
+Energy Shield
+100
+% of
+Fire
+Damage
+Converted
+to
+Cold
+Damage
++(10
+—
+20)
+to
+Intelligence
++(20
+—
+30)
+% to
+Fire Resistance
++(20
+—
+30)
+% to
+Cold Resistance
+The Prisoner's Manacles
+Kalguuran Cuffs
+Gloves
+Requires:
+Level 45
+,
+64 Str
+,
+64 Int
+(200
+—
+300)
+% increased
+Armour
+and
+Energy Shield
++100
+to maximum Life
+100
+% increased
+Attribute
+Requirements
++(20
+—
+40)
+% to
+Lightning Resistance
+(15
+—
+30)
+Life Regeneration per second
+Debuffs
+you inflict have
+(20
+—
+30)
+% increased
+Slow Magnitude
+Cannot
+Immobilise
+enemies
+Plaguefinger
+Gauze Wraps
+Gloves
+Requires:
+Level 4
+,
+6 Dex
+,
+6 Int
+(30
+—
+50)
+% increased
+Evasion
+and
+Energy Shield
+(4
+—
+6)
+% increased
+Attack
+Speed
+Cannot inflict
+Elemental Ailments
+All Damage
+from
+Hits
+Contributes
+to
+Poison
+Magnitude
+(20
+—
+30)
+% chance to
+Poison
+on
+Hit
+Killjoy
+Linen Wraps
+Gloves
+Requires:
+Level 16
+,
+13 Dex
+,
+13 Int
+(70
+—
+100)
+% increased
+Evasion
+and
+Energy Shield
++(30
+—
+50)
+to maximum Life
+(20
+—
+30)
+% increased
+Critical Damage Bonus
+Flasks
+do not recover Life
+On-Kill Effects happen twice
+Hand of Wisdom and Action
+Spiral Wraps
+Gloves
+Requires:
+Level 33
+,
+24 Dex
+,
+24 Int
++(15
+—
+25)
+to
+Dexterity
++(15
+—
+25)
+to
+Intelligence
+1
+% increased
+Attack
+Speed per 20
+Dexterity
+Adds
+1
+to
+10
+Lightning Damage to
+Attacks
+per 20
+Intelligence
+Essentia Sanguis
+Furtive Wraps
+Gloves
+Requires:
+Level 54
+,
+37 Dex
+,
+37 Int
+(50
+—
+70)
+% increased
+Evasion
+and
+Energy Shield
+Adds
+1
+to
+(30
+—
+50)
+Lightning
+damage to
+Attacks
++(15
+—
+25)
+to
+Intelligence
++(25
+—
+35)
+% to
+Lightning Resistance
+Life Leech
+is
+Converted
+to
+Energy Shield Leech
+Thunderfist
+Utility Wraps
+Gloves
+Requires:
+Level 61
+,
+42 Dex
+,
+42 Int
+Grants Skill: Level 14
+Crackling Palm
+(1
+—
+111)
+% increased
+Evasion
+and
+Energy Shield
+(1
+—
+11)
+% increased
+Attack
+Speed
++(1
+—
+33)
+% to
+Lightning Resistance
+Adds
+1
+to
+(77
+—
+111)
+Lightning Damage to Unarmed
+Melee
+Hits
++(0.1
+—
+1.1)
+% to Unarmed
+Melee
+Attack
+Critical Hit
+Chance
+use thunderfist art variation [1]
+Sine Aequo
+Grand Manchettes
+Gloves
+Requires:
+Level 65
+,
+32 Str
+,
+32 Dex
+,
+32 Int
+(10
+—
+15)
+% increased
+Skill Speed
+(150
+—
+200)
+% increased
+Armour
+,
+Evasion
+and
+Energy Shield
+Immobilise
+enemies at
+50
+% buildup instead of 100%
+(30
+—
+50)
+% increased Damage against
+Immobilised
+Enemies
+The Master's Reach
+Tethering Bands
+Gloves
+Requires:
+Level 65
+,
+55 Str
+,
+55 Int
+Grants Skill: Level 15
+Untether
+(200
+—
+300)
+% increased
+Armour
+and
+Energy Shield
++(75
+—
+125)
+to maximum Life
++(15
+—
+25)
+to
+Intelligence
+Reveal Weaknesses
+against
+Rare and Unique
+enemies
+Eat a Soul
+when you
+Hit
+an enemy with an
+Open Weakness
+(80
+—
+100)
+% of damage taken from enemies with an
+Open Weakness
+Recouped
+as Life
+unique reveal weakness art variation [1]
+Gloves Item /204
+Golden Bracers
+Requires:
+Level 12
++(20
+—
+30)
+to maximum Life
+Stocky Mitts
+Armour
+:
+15
+Riveted Mitts
+Armour
+:
+38
+Requires:
+Level 11
+,
+16 Str
+Tempered Mitts
+Armour
+:
+49
+Requires:
+Level 16
+,
+22 Str
+Bolstered Mitts
+Armour
+:
+75
+Requires:
+Level 27
+,
+35 Str
+Moulded Mitts
+Armour
+:
+89
+Requires:
+Level 33
+,
+42 Str
+Detailed Mitts
+Armour
+:
+116
+Requires:
+Level 45
+,
+56 Str
+Titan Mitts
+Armour
+:
+137
+Requires:
+Level 54
+,
+67 Str
+Destroyer Mitts
+Armour
+:
+153
+Requires:
+Level 61
+,
+76 Str
+Suede Bracers
+Evasion Rating
+:
+10
+Firm Bracers
+Evasion Rating
+:
+31
+Requires:
+Level 11
+,
+16 Dex
+Bound Bracers
+Evasion Rating
+:
+42
+Requires:
+Level 16
+,
+22 Dex
+Sectioned Bracers
+Evasion Rating
+:
+68
+Requires:
+Level 28
+,
+36 Dex
+Spined Bracers
+Evasion Rating
+:
+79
+Requires:
+Level 33
+,
+42 Dex
+Fine Bracers
+Evasion Rating
+:
+105
+Requires:
+Level 45
+,
+56 Dex
+Hardened Bracers
+Evasion Rating
+:
+124
+Requires:
+Level 54
+,
+67 Dex
+Engraved Bracers
+Evasion Rating
+:
+139
+Requires:
+Level 61
+,
+76 Dex
+Torn Gloves
+Energy Shield
+:
+9
+Sombre Gloves
+Energy Shield
+:
+15
+Requires:
+Level 12
+,
+17 Int
+Stitched Gloves
+Energy Shield
+:
+18
+Requires:
+Level 16
+,
+22 Int
+Jewelled Gloves
+Energy Shield
+:
+23
+Requires:
+Level 26
+,
+34 Int
+Intricate Gloves
+Energy Shield
+:
+27
+Requires:
+Level 33
+,
+42 Int
+Pauascale Gloves
+Energy Shield
+:
+34
+Requires:
+Level 45
+,
+56 Int
+Embroidered Gloves
+Energy Shield
+:
+39
+Requires:
+Level 54
+,
+67 Int
+Adorned Gloves
+Energy Shield
+:
+43
+Requires:
+Level 61
+,
+76 Int
+Ringmail Gauntlets
+Armour
+:
+14
+Evasion Rating
+:
+11
+Requires:
+Level 6
+,
+6 Str
+,
+6 Dex
+Layered Gauntlets
+Armour
+:
+27
+Evasion Rating
+:
+23
+Requires:
+Level 16
+,
+13 Str
+,
+13 Dex
+Doubled Gauntlets
+Armour
+:
+49
+Evasion Rating
+:
+43
+Requires:
+Level 33
+,
+24 Str
+,
+24 Dex
+Plate Gauntlets
+Armour
+:
+64
+Evasion Rating
+:
+58
+Requires:
+Level 45
+,
+32 Str
+,
+32 Dex
+Burnished Gauntlets
+Armour
+:
+75
+Evasion Rating
+:
+68
+Requires:
+Level 54
+,
+37 Str
+,
+37 Dex
+Ornate Gauntlets
+Armour
+:
+84
+Evasion Rating
+:
+77
+Requires:
+Level 61
+,
+42 Str
+,
+42 Dex
+Ancient Gauntlets
+Armour
+:
+89
+Evasion Rating
+:
+81
+Requires:
+Level 70
+,
+52 Str
+,
+52 Dex
+Rope Cuffs
+Armour
+:
+13
+Energy Shield
+:
+6
+Requires:
+Level 5
+,
+6 Str
+,
+6 Int
+Aged Cuffs
+Armour
+:
+27
+Energy Shield
+:
+10
+Requires:
+Level 16
+,
+13 Str
+,
+13 Int
+Goldcast Cuffs
+Armour
+:
+49
+Energy Shield
+:
+15
+Requires:
+Level 33
+,
+24 Str
+,
+24 Int
+Kalguuran Cuffs
+Armour
+:
+64
+Energy Shield
+:
+19
+Requires:
+Level 45
+,
+32 Str
+,
+32 Int
+Righteous Cuffs
+Armour
+:
+75
+Energy Shield
+:
+21
+Requires:
+Level 54
+,
+37 Str
+,
+37 Int
+Signet Cuffs
+Armour
+:
+84
+Energy Shield
+:
+24
+Requires:
+Level 61
+,
+42 Str
+,
+42 Int
+Gauze Wraps
+Evasion Rating
+:
+9
+Energy Shield
+:
+6
+Requires:
+Level 4
+,
+6 Dex
+,
+6 Int
+Linen Wraps
+Evasion Rating
+:
+23
+Energy Shield
+:
+10
+Requires:
+Level 16
+,
+13 Dex
+,
+13 Int
+Spiral Wraps
+Evasion Rating
+:
+43
+Energy Shield
+:
+15
+Requires:
+Level 33
+,
+24 Dex
+,
+24 Int
+Buckled Wraps
+Evasion Rating
+:
+58
+Energy Shield
+:
+19
+Requires:
+Level 45
+,
+32 Dex
+,
+32 Int
+Furtive Wraps
+Evasion Rating
+:
+68
+Energy Shield
+:
+21
+Requires:
+Level 54
+,
+37 Dex
+,
+37 Int
+Utility Wraps
+Evasion Rating
+:
+77
+Energy Shield
+:
+24
+Requires:
+Level 61
+,
+42 Dex
+,
+42 Int
+Grand Manchettes
+Armour
+:
+60
+Evasion Rating
+:
+54
+Energy Shield
+:
+17
+Requires:
+Level 65
+,
+32 Str
+,
+32 Dex
+,
+32 Int
+Golden Bracers
+Plated Mitts
+Armour
+:
+116
+Requires:
+Level 45
+,
+56 Str
+Elegant Mitts
+Armour
+:
+130
+Requires:
+Level 51
+,
+64 Str
+Ancient Mitts
+Armour
+:
+137
+Requires:
+Level 54
+,
+67 Str
+Feathered Mitts
+Armour
+:
+149
+Requires:
+Level 59
+,
+73 Str
+Hunting Bracers
+Evasion Rating
+:
+105
+Requires:
+Level 45
+,
+56 Dex
+Swift Bracers
+Evasion Rating
+:
+118
+Requires:
+Level 51
+,
+64 Dex
+Refined Bracers
+Evasion Rating
+:
+124
+Requires:
+Level 54
+,
+67 Dex
+Spiked Bracers
+Evasion Rating
+:
+135
+Requires:
+Level 59
+,
+73 Dex
+Ominous Gloves
+Energy Shield
+:
+34
+Requires:
+Level 45
+,
+56 Int
+Embellished Gloves
+Energy Shield
+:
+37
+Requires:
+Level 51
+,
+64 Int
+Baroque Gloves
+Energy Shield
+:
+39
+Requires:
+Level 54
+,
+67 Int
+Gold Gloves
+Energy Shield
+:
+42
+Requires:
+Level 59
+,
+73 Int
+Ironmail Gauntlets
+Armour
+:
+64
+Evasion Rating
+:
+58
+Requires:
+Level 45
+,
+32 Str
+,
+32 Dex
+Captain Gauntlets
+Armour
+:
+72
+Evasion Rating
+:
+65
+Requires:
+Level 51
+,
+35 Str
+,
+35 Dex
+Zealot Gauntlets
+Armour
+:
+82
+Evasion Rating
+:
+74
+Requires:
+Level 59
+,
+41 Str
+,
+41 Dex
+Braided Cuffs
+Armour
+:
+64
+Energy Shield
+:
+19
+Requires:
+Level 45
+,
+32 Str
+,
+32 Int
+Heirloom Cuffs
+Armour
+:
+72
+Energy Shield
+:
+21
+Requires:
+Level 51
+,
+35 Str
+,
+35 Int
+Ornate Cuffs
+Armour
+:
+82
+Energy Shield
+:
+23
+Requires:
+Level 59
+,
+41 Str
+,
+41 Int
+Bandage Wraps
+Evasion Rating
+:
+58
+Energy Shield
+:
+19
+Requires:
+Level 45
+,
+32 Dex
+,
+32 Int
+Cambric Wraps
+Evasion Rating
+:
+65
+Energy Shield
+:
+21
+Requires:
+Level 51
+,
+35 Dex
+,
+35 Int
+Adorned Wraps
+Evasion Rating
+:
+74
+Energy Shield
+:
+23
+Requires:
+Level 59
+,
+41 Dex
+,
+41 Int
+Knightly Mitts
+Armour
+:
+162
+Requires:
+Level 65
+,
+80 Str
+Ornate Mitts
+Armour
+:
+171
+Requires:
+Level 70
+,
+87 Str
+Vaal Mitts
+Armour
+:
+179
+Requires:
+Level 75
+,
+94 Str
+Massive Mitts
+Armour
+:
+187
+Requires:
+Level 80
+,
+101 Str
+Stalking Bracers
+Evasion Rating
+:
+148
+Requires:
+Level 65
+,
+80 Dex
+Grand Bracers
+Evasion Rating
+:
+155
+Requires:
+Level 70
+,
+87 Dex
+Barbed Bracers
+Evasion Rating
+:
+163
+Requires:
+Level 75
+,
+94 Dex
+Polished Bracers
+Evasion Rating
+:
+170
+Requires:
+Level 80
+,
+101 Dex
+Grim Gloves
+Energy Shield
+:
+45
+Requires:
+Level 65
+,
+80 Int
+Opulent Gloves
+Energy Shield
+:
+48
+Requires:
+Level 70
+,
+87 Int
+Vaal Gloves
+Energy Shield
+:
+51
+Requires:
+Level 75
+,
+94 Int
+Sirenscale Gloves
+Energy Shield
+:
+54
+Requires:
+Level 80
+,
+101 Int
+Steelmail Gauntlets
+Armour
+:
+89
+Evasion Rating
+:
+81
+Requires:
+Level 65
+,
+44 Str
+,
+44 Dex
+Commander Gauntlets
+Armour
+:
+94
+Evasion Rating
+:
+85
+Requires:
+Level 70
+,
+48 Str
+,
+48 Dex
+Cultist Gauntlets
+Armour
+:
+98
+Evasion Rating
+:
+90
+Requires:
+Level 75
+,
+52 Str
+,
+52 Dex
+Blacksteel Gauntlets
+Armour
+:
+103
+Evasion Rating
+:
+94
+Requires:
+Level 80
+,
+55 Str
+,
+55 Dex
+Bound Cuffs
+Armour
+:
+89
+Energy Shield
+:
+25
+Requires:
+Level 65
+,
+44 Str
+,
+44 Int
+Ancient Cuffs
+Armour
+:
+89
+Energy Shield
+:
+25
+Requires:
+Level 70
+,
+48 Str
+,
+48 Int
+Gleaming Cuffs
+Armour
+:
+94
+Energy Shield
+:
+26
+Requires:
+Level 75
+,
+52 Str
+,
+52 Int
+Adherent Cuffs
+Armour
+:
+98
+Energy Shield
+:
+27
+Requires:
+Level 80
+,
+55 Str
+,
+55 Int
+Tethering Bands
+Armour
+:
+98
+Energy Shield
+:
+27
+Requires:
+Level 65
+,
+55 Str
+,
+55 Int
+War Wraps
+Evasion Rating
+:
+94
+Energy Shield
+:
+29
+Requires:
+Level 65
+,
+44 Dex
+,
+44 Int
+Elegant Wraps
+Evasion Rating
+:
+85
+Energy Shield
+:
+26
+Requires:
+Level 70
+,
+48 Dex
+,
+48 Int
+Vaal Wraps
+Evasion Rating
+:
+90
+Energy Shield
+:
+27
+Requires:
+Level 75
+,
+52 Dex
+,
+52 Int
+Secured Wraps
+Evasion Rating
+:
+94
+Energy Shield
+:
+29
+Requires:
+Level 80
+,
+55 Dex
+,
+55 Int
+Fists of Stone
+Has
++3
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+local level requirement override [1]
+Runeforged Fists of Stone
+Has
++2
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Has
++1
+to maximum
+Runic Ward
+per 2 player levels
+local level requirement override [1]
+Runeforged Stocky Mitts
+Armour
+:
+15
+Runic Ward
+:
+10
+Runeforged Riveted Mitts
+Armour
+:
+38
+Runic Ward
+:
+16
+Requires:
+Level 11
+,
+16 Str
+Runeforged Tempered Mitts
+Armour
+:
+49
+Runic Ward
+:
+17
+Requires:
+Level 16
+,
+22 Str
+Runeforged Bolstered Mitts
+Armour
+:
+75
+Runic Ward
+:
+21
+Requires:
+Level 27
+,
+35 Str
+Runeforged Moulded Mitts
+Armour
+:
+89
+Runic Ward
+:
+22
+Requires:
+Level 33
+,
+42 Str
+Runeforged Detailed Mitts
+Armour
+:
+116
+Runic Ward
+:
+26
+Requires:
+Level 45
+,
+56 Str
+Runeforged Titan Mitts
+Armour
+:
+137
+Runic Ward
+:
+31
+Requires:
+Level 54
+,
+67 Str
+Runeforged Destroyer Mitts
+Armour
+:
+141
+Runic Ward
+:
+48
+Requires:
+Level 61
+,
+76 Str
+Runeforged Suede Bracers
+Evasion Rating
+:
+10
+Runic Ward
+:
+10
+Runeforged Firm Bracers
+Evasion Rating
+:
+31
+Runic Ward
+:
+16
+Requires:
+Level 11
+,
+16 Dex
+Runeforged Bound Bracers
+Evasion Rating
+:
+42
+Runic Ward
+:
+17
+Requires:
+Level 16
+,
+22 Dex
+Runeforged Sectioned Bracers
+Evasion Rating
+:
+68
+Runic Ward
+:
+22
+Requires:
+Level 28
+,
+36 Dex
+Runeforged Spined Bracers
+Evasion Rating
+:
+79
+Runic Ward
+:
+22
+Requires:
+Level 33
+,
+42 Dex
+Runeforged Fine Bracers
+Evasion Rating
+:
+105
+Runic Ward
+:
+26
+Requires:
+Level 45
+,
+56 Dex
+Runeforged Hardened Bracers
+Evasion Rating
+:
+124
+Runic Ward
+:
+31
+Requires:
+Level 54
+,
+67 Dex
+Runeforged Engraved Bracers
+Evasion Rating
+:
+128
+Runic Ward
+:
+48
+Requires:
+Level 61
+,
+76 Dex
+Runeforged Torn Gloves
+Energy Shield
+:
+9
+Runic Ward
+:
+10
+Runeforged Sombre Gloves
+Energy Shield
+:
+15
+Runic Ward
+:
+17
+Requires:
+Level 12
+,
+17 Int
+Runeforged Stitched Gloves
+Energy Shield
+:
+18
+Runic Ward
+:
+17
+Requires:
+Level 16
+,
+22 Int
+Runeforged Jewelled Gloves
+Energy Shield
+:
+23
+Runic Ward
+:
+20
+Requires:
+Level 26
+,
+34 Int
+Runeforged Intricate Gloves
+Energy Shield
+:
+27
+Runic Ward
+:
+22
+Requires:
+Level 33
+,
+42 Int
+Runeforged Pauascale Gloves
+Energy Shield
+:
+34
+Runic Ward
+:
+26
+Requires:
+Level 45
+,
+56 Int
+Runeforged Embroidered Gloves
+Energy Shield
+:
+39
+Runic Ward
+:
+31
+Requires:
+Level 54
+,
+67 Int
+Runeforged Adorned Gloves
+Energy Shield
+:
+39
+Runic Ward
+:
+48
+Requires:
+Level 61
+,
+76 Int
+Runeforged Ringmail Gauntlets
+Armour
+:
+14
+Evasion Rating
+:
+11
+Runic Ward
+:
+12
+Requires:
+Level 6
+,
+6 Str
+,
+6 Dex
+Runeforged Layered Gauntlets
+Armour
+:
+27
+Evasion Rating
+:
+23
+Runic Ward
+:
+17
+Requires:
+Level 16
+,
+13 Str
+,
+13 Dex
+Runeforged Doubled Gauntlets
+Armour
+:
+49
+Evasion Rating
+:
+43
+Runic Ward
+:
+24
+Requires:
+Level 33
+,
+24 Str
+,
+24 Dex
+Runeforged Plate Gauntlets
+Armour
+:
+64
+Evasion Rating
+:
+58
+Runic Ward
+:
+27
+Requires:
+Level 45
+,
+32 Str
+,
+32 Dex
+Runeforged Burnished Gauntlets
+Armour
+:
+75
+Evasion Rating
+:
+68
+Runic Ward
+:
+31
+Requires:
+Level 54
+,
+37 Str
+,
+37 Dex
+Runeforged Ornate Gauntlets
+Armour
+:
+78
+Evasion Rating
+:
+70
+Runic Ward
+:
+48
+Requires:
+Level 61
+,
+42 Str
+,
+42 Dex
+Runeforged Rope Cuffs
+Armour
+:
+13
+Energy Shield
+:
+6
+Runic Ward
+:
+11
+Requires:
+Level 5
+,
+6 Str
+,
+6 Int
+Runeforged Aged Cuffs
+Armour
+:
+27
+Energy Shield
+:
+10
+Runic Ward
+:
+17
+Requires:
+Level 16
+,
+13 Str
+,
+13 Int
+Runeforged Goldcast Cuffs
+Armour
+:
+49
+Energy Shield
+:
+15
+Runic Ward
+:
+24
+Requires:
+Level 33
+,
+24 Str
+,
+24 Int
+Runeforged Kalguuran Cuffs
+Armour
+:
+64
+Energy Shield
+:
+19
+Runic Ward
+:
+27
+Requires:
+Level 45
+,
+32 Str
+,
+32 Int
+Runeforged Righteous Cuffs
+Armour
+:
+75
+Energy Shield
+:
+21
+Runic Ward
+:
+31
+Requires:
+Level 54
+,
+37 Str
+,
+37 Int
+Runeforged Signet Cuffs
+Armour
+:
+78
+Energy Shield
+:
+22
+Runic Ward
+:
+48
+Requires:
+Level 61
+,
+42 Str
+,
+42 Int
+Runeforged Gauze Wraps
+Evasion Rating
+:
+9
+Energy Shield
+:
+6
+Runic Ward
+:
+11
+Requires:
+Level 4
+,
+6 Dex
+,
+6 Int
+Runeforged Linen Wraps
+Evasion Rating
+:
+23
+Energy Shield
+:
+10
+Runic Ward
+:
+17
+Requires:
+Level 16
+,
+13 Dex
+,
+13 Int
+Runeforged Spiral Wraps
+Evasion Rating
+:
+43
+Energy Shield
+:
+15
+Runic Ward
+:
+24
+Requires:
+Level 33
+,
+24 Dex
+,
+24 Int
+Runeforged Buckled Wraps
+Evasion Rating
+:
+58
+Energy Shield
+:
+19
+Runic Ward
+:
+27
+Requires:
+Level 45
+,
+32 Dex
+,
+32 Int
+Runeforged Furtive Wraps
+Evasion Rating
+:
+68
+Energy Shield
+:
+21
+Runic Ward
+:
+31
+Requires:
+Level 54
+,
+37 Dex
+,
+37 Int
+Runeforged Utility Wraps
+Evasion Rating
+:
+70
+Energy Shield
+:
+22
+Runic Ward
+:
+48
+Requires:
+Level 61
+,
+42 Dex
+,
+42 Int
+Runeforged Ancient Mitts
+Armour
+:
+110
+Runic Ward
+:
+48
+Requires:
+Level 54
+,
+67 Str
+Runeforged Feathered Mitts
+Armour
+:
+137
+Runic Ward
+:
+32
+Requires:
+Level 59
+,
+73 Str
+Runeforged Refined Bracers
+Evasion Rating
+:
+119
+Runic Ward
+:
+24
+Requires:
+Level 54
+,
+67 Dex
+Runeforged Spiked Bracers
+Evasion Rating
+:
+113
+Runic Ward
+:
+45
+Requires:
+Level 59
+,
+73 Dex
+Runeforged Baroque Gloves
+Energy Shield
+:
+34
+Runic Ward
+:
+36
+Requires:
+Level 54
+,
+67 Int
+Runeforged Gold Gloves
+Energy Shield
+:
+33
+Runic Ward
+:
+52
+Requires:
+Level 59
+,
+73 Int
+Runeforged Zealot Gauntlets
+Armour
+:
+78
+Evasion Rating
+:
+71
+Runic Ward
+:
+26
+Requires:
+Level 59
+,
+41 Str
+,
+41 Dex
+Runeforged Ornate Cuffs
+Armour
+:
+69
+Energy Shield
+:
+19
+Runic Ward
+:
+45
+Requires:
+Level 59
+,
+41 Str
+,
+41 Int
+Runeforged Adorned Wraps
+Evasion Rating
+:
+65
+Energy Shield
+:
+20
+Runic Ward
+:
+39
+Requires:
+Level 59
+,
+41 Dex
+,
+41 Int
+Runeforged Grand Manchettes
+Armour
+:
+15
+Evasion Rating
+:
+14
+Energy Shield
+:
+4
+Runic Ward
+:
+123
+Requires:
+Level 65
+,
+32 Str
+,
+32 Dex
+,
+32 Int
+Runeforged Knightly Mitts
+Armour
+:
+153
+Runic Ward
+:
+28
+Requires:
+Level 65
+,
+80 Str
+Runeforged Ornate Mitts
+Armour
+:
+120
+Runic Ward
+:
+63
+Requires:
+Level 70
+,
+87 Str
+Runeforged Vaal Mitts
+Armour
+:
+169
+Runic Ward
+:
+28
+Requires:
+Level 75
+,
+94 Str
+Runeforged Massive Mitts
+Armour
+:
+78
+Runic Ward
+:
+127
+Requires:
+Level 80
+,
+101 Str
+Runeforged Stalking Bracers
+Evasion Rating
+:
+139
+Runic Ward
+:
+28
+Requires:
+Level 65
+,
+80 Dex
+Runeforged Grand Bracers
+Evasion Rating
+:
+109
+Runic Ward
+:
+63
+Requires:
+Level 70
+,
+87 Dex
+Runeforged Barbed Bracers
+Evasion Rating
+:
+148
+Runic Ward
+:
+35
+Requires:
+Level 75
+,
+94 Dex
+Runeforged Polished Bracers
+Evasion Rating
+:
+77
+Runic Ward
+:
+120
+Requires:
+Level 80
+,
+101 Dex
+Runeforged Grim Gloves
+Energy Shield
+:
+42
+Runic Ward
+:
+28
+Requires:
+Level 65
+,
+80 Int
+Runeforged Opulent Gloves
+Energy Shield
+:
+33
+Runic Ward
+:
+63
+Requires:
+Level 70
+,
+87 Int
+Runeforged Vaal Gloves
+Energy Shield
+:
+49
+Runic Ward
+:
+21
+Requires:
+Level 75
+,
+94 Int
+Runeforged Sirenscale Gloves
+Energy Shield
+:
+21
+Runic Ward
+:
+128
+Requires:
+Level 80
+,
+101 Int
+Runeforged Steelmail Gauntlets
+Armour
+:
+84
+Evasion Rating
+:
+76
+Runic Ward
+:
+28
+Requires:
+Level 65
+,
+44 Str
+,
+44 Dex
+Runeforged Commander Gauntlets
+Armour
+:
+66
+Evasion Rating
+:
+60
+Runic Ward
+:
+63
+Requires:
+Level 70
+,
+48 Str
+,
+48 Dex
+Runeforged Cultist Gauntlets
+Armour
+:
+89
+Evasion Rating
+:
+81
+Runic Ward
+:
+35
+Requires:
+Level 75
+,
+52 Str
+,
+52 Dex
+Runeforged Blacksteel Gauntlets
+Armour
+:
+36
+Evasion Rating
+:
+33
+Runic Ward
+:
+141
+Requires:
+Level 80
+,
+55 Str
+,
+55 Dex
+Runeforged Bound Cuffs
+Armour
+:
+84
+Energy Shield
+:
+23
+Runic Ward
+:
+28
+Requires:
+Level 65
+,
+44 Str
+,
+44 Int
+Runeforged Ancient Cuffs
+Armour
+:
+66
+Energy Shield
+:
+18
+Runic Ward
+:
+63
+Requires:
+Level 70
+,
+48 Str
+,
+48 Int
+Runeforged Gleaming Cuffs
+Armour
+:
+93
+Energy Shield
+:
+26
+Runic Ward
+:
+28
+Requires:
+Level 75
+,
+52 Str
+,
+52 Int
+Runeforged Adherent Cuffs
+Armour
+:
+39
+Energy Shield
+:
+11
+Runic Ward
+:
+134
+Requires:
+Level 80
+,
+55 Str
+,
+55 Int
+Runeforged War Wraps
+Evasion Rating
+:
+76
+Energy Shield
+:
+23
+Runic Ward
+:
+28
+Requires:
+Level 65
+,
+44 Dex
+,
+44 Int
+Runeforged Elegant Wraps
+Evasion Rating
+:
+60
+Energy Shield
+:
+18
+Runic Ward
+:
+63
+Requires:
+Level 70
+,
+48 Dex
+,
+48 Int
+Runeforged Vaal Wraps
+Evasion Rating
+:
+85
+Energy Shield
+:
+26
+Runic Ward
+:
+28
+Requires:
+Level 75
+,
+52 Dex
+,
+52 Int
+Runeforged Secured Wraps
+Evasion Rating
+:
+34
+Energy Shield
+:
+10
+Runic Ward
+:
+138
+Requires:
+Level 80
+,
+55 Dex
+,
+55 Int
+Runemastered Stocky Mitts
+Armour
+:
+50
+Runic Ward
+:
+45
+Requires:
+Level 38
+,
+48 Str
+Runemastered Riveted Mitts
+Armour
+:
+80
+Runic Ward
+:
+23
+Requires:
+Level 38
+,
+48 Str
+Runemastered Tempered Mitts
+Armour
+:
+95
+Runic Ward
+:
+23
+Requires:
+Level 38
+,
+48 Str
+Runemastered Bolstered Mitts
+Armour
+:
+80
+Runic Ward
+:
+27
+Requires:
+Level 38
+,
+48 Str
+Runemastered Moulded Mitts
+Armour
+:
+70
+Runic Ward
+:
+61
+Requires:
+Level 55
+,
+68 Str
+Runemastered Titan Mitts
+Armour
+:
+114
+Runic Ward
+:
+49
+Requires:
+Level 65
+,
+80 Str
+Runemastered Suede Bracers
+Evasion Rating
+:
+63
+Runic Ward
+:
+20
+Requires:
+Level 38
+,
+48 Dex
+Runemastered Firm Bracers
+Evasion Rating
+:
+63
+Runic Ward
+:
+27
+Requires:
+Level 38
+,
+48 Dex
+Runemastered Sectioned Bracers
+Evasion Rating
+:
+76
+Runic Ward
+:
+18
+Requires:
+Level 38
+,
+48 Dex
+Runemastered Spined Bracers
+Evasion Rating
+:
+72
+Runic Ward
+:
+18
+Requires:
+Level 38
+,
+48 Dex
+Runemastered Fine Bracers
+Evasion Rating
+:
+52
+Runic Ward
+:
+52
+Requires:
+Level 45
+,
+56 Dex
+Runemastered Torn Gloves
+Energy Shield
+:
+18
+Runic Ward
+:
+36
+Requires:
+Level 38
+,
+48 Int
+Runemastered Sombre Gloves
+Energy Shield
+:
+24
+Runic Ward
+:
+18
+Requires:
+Level 39
+,
+49 Int
+Runemastered Stitched Gloves
+Energy Shield
+:
+30
+Runic Ward
+:
+23
+Requires:
+Level 38
+,
+48 Int
+Runemastered Jewelled Gloves
+Energy Shield
+:
+21
+Runic Ward
+:
+27
+Requires:
+Level 38
+,
+48 Int
+Runemastered Intricate Gloves
+Energy Shield
+:
+47
+Runic Ward
+:
+24
+Requires:
+Level 55
+,
+68 Int
+Runemastered Pauascale Gloves
+Energy Shield
+:
+30
+Runic Ward
+:
+31
+Requires:
+Level 55
+,
+68 Int
+Runemastered Embroidered Gloves
+Energy Shield
+:
+26
+Runic Ward
+:
+35
+Requires:
+Level 52
+,
+64 Int
+Runemastered Ringmail Gauntlets
+Armour
+:
+44
+Evasion Rating
+:
+39
+Runic Ward
+:
+18
+Requires:
+Level 38
+,
+27 Str
+,
+27 Dex
+Runemastered Layered Gauntlets
+Armour
+:
+52
+Evasion Rating
+:
+47
+Runic Ward
+:
+14
+Requires:
+Level 38
+,
+27 Str
+,
+27 Dex
+Runemastered Doubled Gauntlets
+Armour
+:
+61
+Evasion Rating
+:
+56
+Runic Ward
+:
+24
+Requires:
+Level 55
+,
+38 Str
+,
+38 Dex
+Runemastered Plate Gauntlets
+Armour
+:
+69
+Evasion Rating
+:
+63
+Runic Ward
+:
+12
+Requires:
+Level 55
+,
+38 Str
+,
+38 Dex
+Runemastered Burnished Gauntlets
+Armour
+:
+36
+Evasion Rating
+:
+33
+Runic Ward
+:
+58
+Requires:
+Level 52
+,
+36 Str
+,
+36 Dex
+Runemastered Rope Cuffs
+Armour
+:
+33
+Energy Shield
+:
+10
+Runic Ward
+:
+36
+Requires:
+Level 38
+,
+27 Str
+,
+27 Int
+Runemastered Aged Cuffs
+Armour
+:
+44
+Energy Shield
+:
+13
+Runic Ward
+:
+18
+Requires:
+Level 38
+,
+27 Str
+,
+27 Int
+Runemastered Goldcast Cuffs
+Armour
+:
+77
+Energy Shield
+:
+22
+Runic Ward
+:
+37
+Requires:
+Level 55
+,
+38 Str
+,
+38 Int
+Runemastered Verisium Cuffs
+Armour
+:
+73
+Energy Shield
+:
+21
+Runic Ward
+:
+12
+Requires:
+Level 55
+,
+38 Str
+,
+38 Int
+Runemastered Gauze Wraps
+Runic Ward
+:
+90
+Requires:
+Level 38
+,
+27 Dex
+,
+27 Int
+Runemastered Linen Wraps
+Evasion Rating
+:
+37
+Energy Shield
+:
+12
+Runic Ward
+:
+23
+Requires:
+Level 38
+,
+27 Dex
+,
+27 Int
+Runemastered Spiral Wraps
+Evasion Rating
+:
+38
+Energy Shield
+:
+12
+Runic Ward
+:
+67
+Requires:
+Level 55
+,
+38 Dex
+,
+38 Int
+Runemastered Buckled Wraps
+Evasion Rating
+:
+61
+Energy Shield
+:
+19
+Runic Ward
+:
+70
+Requires:
+Level 65
+,
+44 Dex
+,
+44 Int
+Runemastered Furtive Wraps
+Evasion Rating
+:
+56
+Energy Shield
+:
+17
+Runic Ward
+:
+24
+Requires:
+Level 55
+,
+38 Dex
+,
+38 Int
+Runemastered Utility Wraps
+Evasion Rating
+:
+49
+Energy Shield
+:
+15
+Runic Ward
+:
+56
+Requires:
+Level 65
+,
+44 Dex
+,
+44 Int
+Runemastered Grand Manchettes
+Armour
+:
+30
+Evasion Rating
+:
+27
+Energy Shield
+:
+8
+Runic Ward
+:
+113
+Requires:
+Level 65
+,
+32 Str
+,
+32 Dex
+,
+32 Int
+Vaal Orb Corrupted Enchantment /8
+1
+1
+1
+(10
+—
+20)
+% reduced
+Attribute
+Requirements
+Item Level
+Local
+Weight
+1
+(10
+—
+20)
+% reduced
+Attribute
+Requirements
+1
+Close
+1
+1
+1
+Damage
+Elemental
+Fire
+Damage
+Penetrates
+(10
+—
+15)
+%
+Fire Resistance
+Item Level
+Global
+Weight
+1
+Damage
+Penetrates
+(10
+—
+15)
+%
+Fire Resistance
+Damage
+Elemental
+Fire
+1
+Close
+1
+1
+1
+Damage
+Elemental
+Cold
+Damage
+Penetrates
+(10
+—
+15)
+%
+Cold Resistance
+Item Level
+Global
+Weight
+1
+Damage
+Penetrates
+(10
+—
+15)
+%
+Cold Resistance
+Damage
+Elemental
+Cold
+1
+Close
+1
+1
+1
+Damage
+Elemental
+Lightning
+Damage
+Penetrates
+(10
+—
+15)
+%
+Lightning Resistance
+Item Level
+Global
+Weight
+1
+Damage
+Penetrates
+(10
+—
+15)
+%
+Lightning Resistance
+Damage
+Elemental
+Lightning
+1
+Close
+1
+1
+1
+Break
+(10
+—
+15)
+% increased
+Armour
+Item Level
+Global
+Weight
+1
+Break
+(10
+—
+15)
+% increased
+Armour
+1
+Close
+1
+1
+1
+(5
+—
+10)
+% increased Quantity of Gold Dropped by Slain Enemies
+Item Level
+Global
+Weight
+1
+(5
+—
+10)
+% increased Quantity of Gold Dropped by Slain Enemies
+1
+Close
+1
+1
+1
++1
+to Maximum
+Frenzy Charges
+Item Level
+Global
+Weight
+1
++1
+to Maximum
+Frenzy Charges
+1
+Close
+1
+1
+1
+Attack
++1
+to Level of all
+Melee
+Skills
+Item Level
+Global
+Weight
+1
++1
+to Level of all
+Melee
+Skills
+Attack
+1
+Close
+8
+1
+Total
+Fists of Stone Uniques /37
+Aerisvane's Wings
+Fists of Stone
+Requires:
+Level 1
+(10
+—
+15)
+% more Global
+Evasion
+Rating and
+Energy Shield
+10
+% chance to gain
+Onslaught
+for 4 seconds on Hit
+(20
+—
+25)
+% increased
+Cooldown Recovery Rate
+Deal Double Damage to Enemies that are on Full Life
+Atziri's Acuity
+Fists of Stone
+Requires:
+Level 1
+Grants Skill: Level 1
+Herald of the Royal Queen
+(20
+—
+25)
+% more Global
+Evasion
+Rating and
+Energy Shield
+(12
+—
+15)
+% less damage taken while on
+Low Life
+Leech
+(13
+—
+17)
+% of
+Physical
+Attack
+Damage as Life
+Leech
+Life
+(20
+—
+25)
+% slower
+10
+% of
+Physical
+damage dealt by your
+Hits
+causes
+Blood Loss
+Eternal Youth
+Aurseize
+Fists of Stone
+Requires:
+Level 1
+(15
+—
+20)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Lose
+2
+% of maximum Life on Kill
+(50
+—
+80)
+% increased Quantity of Gold Dropped by Slain Enemies
+Blueflame Bracers
+Fists of Stone
+Requires:
+Level 1
+Has
++1
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Gain
+(10
+—
+20)
+% of
+Fire
+damage as Extra
+Lightning
+damage
++2
+% to
+Maximum Fire Resistance
++(20
+—
+30)
+% to
+Fire Resistance
+(10
+—
+15)
+% increased
+Cooldown Recovery Rate
+100
+% of
+Fire
+damage
+Converted
+to
+Lightning
+damage
+Candlemaker
+Fists of Stone
+Requires:
+Level 1
+(10
+—
+15)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Attacks
+Gain
+(4
+—
+7)
+% of Damage as Extra
+Fire
+Damage
+Attacks
+Gain
+(4
+—
+7)
+% of Damage as Extra
+Cold
+Damage
++(2
+—
+3)
+% to
+Maximum Fire Resistance
++(15
+—
+25)
+% to
+Fire Resistance
+(30
+—
+50)
+% increased
+Chill
+Duration on you
+Enemies
+Ignited
+or
+Chilled
+by you have
+(-25
+—
+-15)
+% to
+Elemental Resistances
+Death Articulated
+Fists of Stone
+Requires:
+Level 1
+(15
+—
+20)
+% more Global
+Evasion
+Rating and
+Energy Shield
+(10
+—
+15)
+% chance to gain
+Onslaught
+for 4 seconds on Hit
++2
+% to
+Maximum Chaos Resistance
++(17
+—
+23)
+% to
+Chaos Resistance
+Regenerate
+5
+Rage
+per second
+Lose
+5
+% of maximum Mana per Second
+No Inherent loss of
+Rage
+Deathblow
+Fists of Stone
+Requires:
+Level 1
+(15
+—
+20)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Recover
+3
+% of maximum Life on Kill
+Recover
+3
+% of maximum Mana on Kill
+Culling Strike
+(30
+—
+40)
+% increased
+Culling Strike
+Threshold if you've dealt a
+Culling Strike
+Recently
+Demon Stitcher
+Fists of Stone
+Requires:
+Level 1
++(60
+—
+80)
+to maximum
+Runic Ward
++(130
+—
+160)
+to maximum Life
+(9
+—
+15)
+% increased
+Attack
+Speed
+Sacrifice
+(10
+—
+30)
+% of maximum Life to gain half that much
+Runic Ward
+when you
+Attack
+Doedre's Tenure
+Fists of Stone
+Requires:
+Level 1
+Has
++2
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+(15
+—
+25)
+% reduced
+Attack
+Speed
+100
+% increased
+Attack
+Damage
+15
+% increased
+Cooldown Recovery Rate
+Dreadfist
+Fists of Stone
+Requires:
+Level 1
+(15
+—
+20)
+% more Global
+Evasion
+Rating and
+Energy Shield
++(1.5
+—
+2)
+% to
+Critical Hit
+Chance
+(25
+—
+35)
+% increased
+Thorns
+Critical Damage Bonus
+Deal your
+Thorns
+damage to enemies you
+Critically Hit
+with
+Melee
+Attacks
+(24
+—
+35)
+to
+(36
+—
+57)
+Cold
+Thorns
+damage
+Empire's Grasp
+Fists of Stone
+Requires:
+Level 1
+(15
+—
+20)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Recover
+3
+% of maximum Life on Kill
+Knockback
+direction is reversed
+Attack
+Damage with
+Hits
+is
+Lucky
+while you are
+Surrounded
+(15
+—
+22)
+% increased Area of Effect for
+Attacks
+Essentia Sanguis
+Fists of Stone
+Requires:
+Level 1
+(15
+—
+20)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Attacks
+Gain
+(17
+—
+21)
+% of Damage as Extra
+Lightning
+Damage
++2
+% to
+Maximum Lightning Resistance
++(25
+—
+35)
+% to
+Lightning Resistance
+(20
+—
+30)
+% increased
+Cooldown Recovery Rate
+Mana Leech
+effects also Recover
+Energy Shield
+Facebreaker
+Fists of Stone
+Requires:
+Level 1
+Grants Skill: Level 1
+Smash to Smithereens
+Has
+9
+to
+14
+Fire
+damage,
++3
+to
++5
+per
+Boss's Face Broken
++0.3
+metres to
+Melee
+Strike
+Range while Unarmed
+Gain
+1% of
+Unarmed Damage
+as extra
+Fire
+damage per
+5
+Intelligence
+1% increased Area of Effect for
+Unarmed Attacks
+per
+10
+Intelligence
+Can
+Attack
+as though using a
+One Handed Mace
+while both of your hand slots are empty
+Unarmed Attacks
+that would use an
+Equipped
+One Hand Mace
+'s damage use this Item's damage
+local display facebreaker damage imitation weapon [1]
+Gravebind
+Fists of Stone
+Requires:
+Level 1
+(15
+—
+20)
+% more Global
+Evasion
+Rating and
+Energy Shield
+20
+% increased
+Rarity of Items
+found
+Your other Modifiers to
+Rarity of Items
+found do not apply
+Recover
+3
+% of maximum Life on Kill
+Recover
+3
+% of maximum Mana on Kill
+Enemies in your
+Presence
+killed by anyone count as being killed by you instead
+(30
+—
+50)
+% chance to gain
+Volatility
+on Kill
+Grip of Winter
+Fists of Stone
+Requires:
+Level 1
+(10
+—
+15)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Attacks
+Gain
+(10
+—
+15)
+% of Damage as Extra
+Cold
+Damage
++(2
+—
+3)
+% to
+Maximum Cold Resistance
++(15
+—
+25)
+% to
+Cold Resistance
+All Damage
+from
+Hits
+Contributes
+to
+Chill
+Magnitude
+All Damage
+from
+Hits
+Contributes
+to
+Freeze
+Buildup
+Hand of Wisdom and Action
+Fists of Stone
+Requires:
+Level 1
+(11
+—
+13)
+% increased
+Dexterity
+(5
+—
+10)
+% increased
+Intelligence
+1
+% increased Area of Effect per 20
+Intelligence
+Adds
+6
+to
+8
+Cold Damage to
+Attacks
+per 20
+Dexterity
+Hateforge
+Fists of Stone
+Requires:
+Level 1
++(70
+—
+100)
+to maximum
+Runic Ward
+Gain
+(6
+—
+8)
+Rage
+on
+Hit
+Lose all
+Rage
+on reaching Maximum
+Rage
+(-10
+—
+10)
+to Maximum
+Rage
+Recover
+(3
+—
+5)
+% of maximum
+Runic Ward
+on reaching Maximum
+Rage
+Horror's Flight
+Fists of Stone
+Requires:
+Level 1
+Grants Skill: Level 1
+Crushing Fear
+(20
+—
+25)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Attacks
+Gain
+(17
+—
+23)
+% of Damage as extra
+Chaos
+Damage
+(10
+—
+20)
+% chance to gain
+Onslaught
+for 4 seconds on Hit
++(25
+—
+35)
+%
+Surpassing
+chance to fire an additional
+Projectile
+Gain 1
+Fear Overwhelming
+when you
+Cull
+a target
+Idle Hands
+Fists of Stone
+Requires:
+Level 1
+(10
+—
+15)
+% more Global
+Evasion
+Rating and
+Energy Shield
+25
+% more
+Attack
+damage while on
+Low Mana
+(10
+—
+15)
+% increased
+Cooldown Recovery Rate
+(10
+—
+20)
+% chance to
+Blind
+Enemies on
+Hit
+with
+Attacks
+You are considered on
+Low Mana
+while at
+50
+% of maximum Mana or below instead
+Jarngreipr
+Fists of Stone
+Requires:
+Level 1
+(15
+—
+20)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Attacks
+Gain
+(10
+—
+15)
+% of Damage as Extra
+Physical
+Damage
+(6
+—
+8)
+% more damage taken while on
+Low Life
+(10
+—
+15)
+% chance to gain
+Onslaught
+for 4 seconds on Hit
+Dexterity
+can satisfy other
+Attribute
+Requirements of
+Melee
+Weapons and
+Melee
+Skills
+Killjoy
+Fists of Stone
+Requires:
+Level 1
++(50
+—
+70)
+to maximum
+Runic Ward
+(6
+—
+7)
+% less damage taken while on
+Low Life
++(1
+—
+2)
+% to
+Critical Hit
+Chance
+On-Kill Effects happen twice
+Recover
+1
+% of maximum
+Runic Ward
+on Kill
+Kitoko's Current
+Fists of Stone
+Requires:
+Level 1
+(10
+—
+15)
+% more Global
+Evasion
+Rating and
+Energy Shield
+(10
+—
+15)
+% reduced
+Attack
+and Cast Speed
+All damage with
+Attacks
+Contributes
+to
+Electrocution
+Buildup
++(20
+—
+40)
+%
+Surpassing
+chance to fire an additional
+Projectile
+Leopold's Applause
+Fists of Stone
+Requires:
+Level 1
+(15
+—
+20)
+% more Global
+Evasion
+Rating and
+Energy Shield
+(15
+—
+25)
+% more
+Attack
+damage while on
+Low Mana
++(15
+—
+25)
+% to all
+Elemental
+Resistances
+Elemental Damage
+from your
+Hits
+is Resisted by the enemy's lowest
+Elemental Resistance
+(15
+—
+25)
+% increased Quantity of Gold Dropped by Slain Enemies
+Lochtonial Caress
+Fists of Stone
+Requires:
+Level 1
+Has
++1
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+(7
+—
+9)
+% less damage taken while on
+Low Life
+(13
+—
+20)
+% increased
+Attack
+Speed
+Cannot Leech Mana
+(5
+—
+10)
+% chance to grant a
+Endurance Charge
+to
+Allies
+in your
+Presence
+on
+Hit
+(5
+—
+10)
+% chance to grant a
+Frenzy Charge
+to
+Allies
+in your
+Presence
+on
+Hit
+(5
+—
+10)
+% chance to grant a
+Power Charge
+to
+Allies
+in your
+Presence
+on
+Hit
+Maligaro's Virtuosity
+Fists of Stone
+Requires:
+Level 1
+(10
+—
+15)
+% more Global
+Evasion
+Rating and
+Energy Shield
+10
+% chance to gain
+Onslaught
+for 4 seconds on Hit
+(20
+—
+30)
+% increased
+Critical Damage Bonus
+Critical Hit
+chance for
+Attacks
+is
+(25
+—
+30)
+%
++(45
+—
+60)
+%
+Surpassing
+chance to fire an additional
+Projectile
+Nightscale
+Fists of Stone
+Requires:
+Level 1
+(15
+—
+25)
+% more Global
+Evasion
+Rating and
+Energy Shield
+(40
+—
+60)
+% increased
+Critical Hit
+Chance
++2
+% to
+Maximum Cold Resistance
++(20
+—
+30)
+% to
+Cold Resistance
+You have no Mana Regeneration
+15
+% increased
+Cooldown Recovery Rate
+100
+% increased amount of Mana
+Leeched
+if you've dealt a
+Critical
+Hit
+Recently
+Northpaw
+Fists of Stone
+Requires:
+Level 1
+Has
++2
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Attacks
+Gain
+(11
+—
+15)
+% of Damage as Extra
+Physical
+Damage
+(15
+—
+20)
+% increased
+Critical Damage Bonus
++(3
+—
+6)
+% to Unarmed
+Melee
+Attack
+Critical Hit
+Chance
+Painter's Servant
+Fists of Stone
+Requires:
+Level 1
+Gain
+(6
+—
+15)
+% of
+Fire
+damage as Extra
+Physical
+damage
+Gain
+(6
+—
+15)
+% of
+Lightning
+damage as Extra
+Physical
+damage
+Gain
+(6
+—
+15)
+% of
+Cold
+damage as Extra
+Physical
+damage
+Physical
+damage from
+Hits
+Contributes
+to
+Flammability
+and
+Ignite
+Magnitudes
+,
+Freeze
+Buildup, and
+Shock
+Chance
+Plaguefinger
+Fists of Stone
+Requires:
+Level 1
+(15
+—
+20)
+% more Global
+Evasion
+Rating and
+Energy Shield
+(8
+—
+12)
+% chance to gain
+Onslaught
+for 4 seconds on Hit
+(30
+—
+40)
+% increased
+Magnitude
+of Poison you inflict with
+Critical Hits
+Critical Hits
+Poison
+the enemy
+Shackles of the Wretched
+Fists of Stone
+Requires:
+Level 1
+(10
+—
+15)
+% more Global
+Evasion
+Rating and
+Energy Shield
+(4
+—
+6)
+% reduced Movement Speed while
+Cursed
+Enemies you
+Curse
+take
+(20
+—
+30)
+% increased Damage
+Curses
+you inflict are reflected back to you
+(15
+—
+20)
+% more damage taken while
+Cursed
+Sine Aequo
+Fists of Stone
+Requires:
+Level 1
+(15
+—
+20)
+% more Global
+Evasion
+Rating and
+Energy Shield
+(15
+—
+25)
+% increased
+Attack
+Speed if you've dealt a
+Critical Hit
+Recently
+(25
+—
+35)
+%
+Surpassing
+chance per enemy
+Power
+to gain
+Mountain's Teachings
+on
+Immobilising
+an enemy if
+you have the [AscendancyMonk1Notable6|Way of the Mountain] Ascendancy Passive Skill
+Immobilise
+enemies at
+50
+% buildup instead of 100%
+Snakebite
+Fists of Stone
+Requires:
+Level 1
+(10
+—
+15)
+% more Global
+Evasion
+Rating and
+Energy Shield
++1
+% to
+Maximum Chaos Resistance
++(7
+—
+17)
+% to
+Chaos Resistance
+Regenerate
+(0.5
+—
+1.5)
+% of maximum Life per second
+Targets can be affected by two of your
+Chill
+s at the same time
+(20
+—
+30)
+% increased
+Magnitude
+of
+Chill
+you inflict
+The Master's Reach
+Fists of Stone
+Requires:
+Level 1
+Grants Skill: Level 1
+Untether
+(20
+—
+25)
+% more Global
+Evasion
+Rating and
+Energy Shield
+(8
+—
+13)
+% less damage taken while on
+Low Life
+(15
+—
+25)
+% increased
+Cooldown Recovery Rate
+Reveal Weaknesses
+against
+Rare and Unique
+enemies
+Eat a Soul
+when you
+Hit
+an enemy with an
+Open Weakness
+(55
+—
+65)
+% of damage taken from enemies with an
+Open Weakness
+Recouped
+as Life and
+Energy Shield
+unique reveal weakness art variation [1]
+The Prisoner's Manacles
+Fists of Stone
+Requires:
+Level 1
+(20
+—
+25)
+% more Global
+Evasion
+Rating and
+Energy Shield
+(10
+—
+12)
+% less damage taken while on
+Low Life
+100
+% increased
+Attribute
+Requirements
++(2
+—
+3)
+% to
+Maximum Lightning Resistance
++(15
+—
+25)
+% to
+Lightning Resistance
+Your
+Hits
+cannot
+Stun
+enemies
+Regenerate
+(1.5
+—
+3)
+% of maximum Life per second
+(25
+—
+50)
+% increased
+Immobilisation
+Buildup
+Thunderfist
+Fists of Stone
+Requires:
+Level 1
+Grants Skill: Level 1
+Gelid Palm
+(15
+—
+20)
+% more Global
+Evasion
+Rating and
+Energy Shield
+(10
+—
+15)
+% chance to gain
+Onslaught
+for 4 seconds on Hit
++(2
+—
+3)
+% to
+Maximum Cold Resistance
++(10
+—
+25)
+% to
+Cold Resistance
++(0.8
+—
+1.5)
+% to Unarmed
+Melee
+Attack
+Critical Hit
+Chance
+Adds
+44
+to
+66
+Cold
+Damage to Unarmed
+Melee
+Hits
+Treefingers
+Fists of Stone
+Requires:
+Level 1
+(10
+—
+15)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Attacks
+Gain
+(10
+—
+15)
+% of Damage as Extra
+Physical
+Damage
+5
+% reduced Cast Speed
+(14
+—
+18)
+% increased Area of Effect for
+Attacks
+(20
+—
+30)
+% increased
+Immobilisation
+Buildup
+Hollow Palm Technique
+Valako's Vice
+Fists of Stone
+Requires:
+Level 1
+(10
+—
+15)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Gain
+(15
+—
+25)
+% of
+Lightning
+damage as Extra
+Cold
+damage
+10
+% chance to gain
+Onslaught
+for 4 seconds on Hit
+100
+% of
+Lightning
+Damage
+Converted
+to
+Cold
+Damage
+(10
+—
+14)
+% increased Area of Effect for
+Attacks
++(25
+—
+50)
+%
+Surpassing
+chance to fire an additional
+Projectile
+Modifiers /413
+Cultivated
+Stonefists Conversion
+Adds
+1
+to
+(2
+—
+3)
+Cold
+damage to
+Attacks
+Prefix
+Attacks
+Gain
+10
+% of Damage as Extra
+Cold
+Damage
+Prefix
+Adds
+(3
+—
+4)
+to
+(5
+—
+8)
+Cold
+damage to
+Attacks
+Prefix
+Attacks
+Gain
+11
+% of Damage as Extra
+Cold
+Damage
+Prefix
+Adds
+(5
+—
+6)
+to
+(9
+—
+11)
+Cold
+damage to
+Attacks
+Prefix
+Attacks
+Gain
+12
+% of Damage as Extra
+Cold
+Damage
+Prefix
+Adds
+(7
+—
+8)
+to
+(12
+—
+14)
+Cold
+damage to
+Attacks
+Prefix
+Attacks
+Gain
+13
+% of Damage as Extra
+Cold
+Damage
+Prefix
+Adds
+(9
+—
+10)
+to
+(15
+—
+17)
+Cold
+damage to
+Attacks
+Prefix
+Attacks
+Gain
+14
+% of Damage as Extra
+Cold
+Damage
+Prefix
+Adds
+(11
+—
+13)
+to
+(18
+—
+21)
+Cold
+damage to
+Attacks
+Prefix
+Attacks
+Gain
+(15
+—
+16)
+% of Damage as Extra
+Cold
+Damage
+Prefix
+Adds
+(14
+—
+15)
+to
+(22
+—
+24)
+Cold
+damage to
+Attacks
+Prefix
+Attacks
+Gain
+(17
+—
+18)
+% of Damage as Extra
+Cold
+Damage
+Prefix
+Adds
+(16
+—
+20)
+to
+(25
+—
+31)
+Cold
+damage to
+Attacks
+Prefix
+Attacks
+Gain
+(19
+—
+20)
+% of Damage as Extra
+Cold
+Damage
+Prefix
+Adds
+(21
+—
+24)
+to
+(32
+—
+37)
+Cold
+damage to
+Attacks
+Prefix
+Attacks
+Gain
+(21
+—
+23)
+% of Damage as Extra
+Cold
+Damage
+Prefix
+Adds
+(1
+—
+2)
+to
+3
+Fire
+damage to
+Attacks
+Prefix
+Attacks
+Gain
+10
+% of Damage as Extra
+Fire
+Damage
+Prefix
+Adds
+(3
+—
+5)
+to
+(6
+—
+9)
+Fire
+damage to
+Attacks
+Prefix
+Attacks
+Gain
+11
+% of Damage as Extra
+Fire
+Damage
+Prefix
+Adds
+(6
+—
+8)
+to
+(10
+—
+13)
+Fire
+damage to
+Attacks
+Prefix
+Attacks
+Gain
+12
+% of Damage as Extra
+Fire
+Damage
+Prefix
+Adds
+(9
+—
+11)
+to
+(14
+—
+17)
+Fire
+damage to
+Attacks
+Prefix
+Attacks
+Gain
+13
+% of Damage as Extra
+Fire
+Damage
+Prefix
+Adds
+(12
+—
+13)
+to
+(18
+—
+20)
+Fire
+damage to
+Attacks
+Prefix
+Attacks
+Gain
+14
+% of Damage as Extra
+Fire
+Damage
+Prefix
+Adds
+(11
+—
+16)
+to
+(21
+—
+26)
+Fire
+damage to
+Attacks
+Prefix
+Attacks
+Gain
+(15
+—
+16)
+% of Damage as Extra
+Fire
+Damage
+Prefix
+Adds
+(13
+—
+19)
+to
+(27
+—
+32)
+Fire
+damage to
+Attacks
+Prefix
+Attacks
+Gain
+(17
+—
+18)
+% of Damage as Extra
+Fire
+Damage
+Prefix
+Adds
+(20
+—
+24)
+to
+(33
+—
+36)
+Fire
+damage to
+Attacks
+Prefix
+Attacks
+Gain
+(19
+—
+20)
+% of Damage as Extra
+Fire
+Damage
+Prefix
+Adds
+(25
+—
+29)
+to
+(37
+—
+45)
+Fire
+damage to
+Attacks
+Prefix
+Attacks
+Gain
+(21
+—
+23)
+% of Damage as Extra
+Fire
+Damage
+Prefix
+Adds
+1
+to
+(4
+—
+6)
+Lightning
+damage to
+Attacks
+Prefix
+Attacks
+Gain
+10
+% of Damage as Extra
+Lightning
+Damage
+Prefix
+Adds
+1
+to
+(10
+—
+15)
+Lightning
+damage to
+Attacks
+Prefix
+Attacks
+Gain
+11
+% of Damage as Extra
+Lightning
+Damage
+Prefix
+Adds
+1
+to
+(16
+—
+22)
+Lightning
+damage to
+Attacks
+Prefix
+Attacks
+Gain
+12
+% of Damage as Extra
+Lightning
+Damage
+Prefix
+Adds
+1
+to
+(23
+—
+27)
+Lightning
+damage to
+Attacks
+Prefix
+Attacks
+Gain
+13
+% of Damage as Extra
+Lightning
+Damage
+Prefix
+Adds
+1
+to
+(28
+—
+32)
+Lightning
+damage to
+Attacks
+Prefix
+Attacks
+Gain
+14
+% of Damage as Extra
+Lightning
+Damage
+Prefix
+Adds
+(1
+—
+2)
+to
+(33
+—
+40)
+Lightning
+damage to
+Attacks
+Prefix
+Attacks
+Gain
+(15
+—
+16)
+% of Damage as Extra
+Lightning
+Damage
+Prefix
+Adds
+(1
+—
+2)
+to
+(41
+—
+47)
+Lightning
+damage to
+Attacks
+Prefix
+Attacks
+Gain
+(17
+—
+18)
+% of Damage as Extra
+Lightning
+Damage
+Prefix
+Adds
+(1
+—
+3)
+to
+(48
+—
+59)
+Lightning
+damage to
+Attacks
+Prefix
+Attacks
+Gain
+(19
+—
+20)
+% of Damage as Extra
+Lightning
+Damage
+Prefix
+Adds
+(1
+—
+4)
+to
+(60
+—
+71)
+Lightning
+damage to
+Attacks
+Prefix
+Attacks
+Gain
+(21
+—
+23)
+% of Damage as Extra
+Lightning
+Damage
+Prefix
+Adds
+(1
+—
+2)
+to
+3
+Physical
+Damage to
+Attacks
+Prefix
+Attacks
+Gain
+10
+% of Damage as Extra
+Physical
+Damage
+Prefix
+Adds
+(2
+—
+3)
+to
+(4
+—
+6)
+Physical
+Damage to
+Attacks
+Prefix
+Attacks
+Gain
+11
+% of Damage as Extra
+Physical
+Damage
+Prefix
+Adds
+(2
+—
+4)
+to
+(5
+—
+8)
+Physical
+Damage to
+Attacks
+Prefix
+Attacks
+Gain
+12
+% of Damage as Extra
+Physical
+Damage
+Prefix
+Adds
+(4
+—
+6)
+to
+(8
+—
+11)
+Physical
+Damage to
+Attacks
+Prefix
+Attacks
+Gain
+13
+% of Damage as Extra
+Physical
+Damage
+Prefix
+Adds
+(5
+—
+7)
+to
+(9
+—
+13)
+Physical
+Damage to
+Attacks
+Prefix
+Attacks
+Gain
+14
+% of Damage as Extra
+Physical
+Damage
+Prefix
+Adds
+(6
+—
+10)
+to
+(12
+—
+17)
+Physical
+Damage to
+Attacks
+Prefix
+Attacks
+Gain
+(15
+—
+16)
+% of Damage as Extra
+Physical
+Damage
+Prefix
+Adds
+(7
+—
+11)
+to
+(14
+—
+20)
+Physical
+Damage to
+Attacks
+Prefix
+Attacks
+Gain
+(17
+—
+18)
+% of Damage as Extra
+Physical
+Damage
+Prefix
+Adds
+(10
+—
+15)
+to
+(18
+—
+26)
+Physical
+Damage to
+Attacks
+Prefix
+Attacks
+Gain
+(19
+—
+20)
+% of Damage as Extra
+Physical
+Damage
+Prefix
+Adds
+(12
+—
+19)
+to
+(22
+—
+32)
+Physical
+Damage to
+Attacks
+Prefix
+Attacks
+Gain
+(21
+—
+23)
+% of Damage as Extra
+Physical
+Damage
+Prefix
+(20
+—
+25)
+% increased
+Magnitude
+of
+Ailments
+you inflict
+Prefix
+Katla's Gloom
+(16
+—
+25)
+% increased
+Elemental Ailment Threshold
++(160
+—
+250)
+to
+Ailment Threshold
+Prefix
+(26
+—
+32)
+% increased
+Magnitude
+of
+Ailments
+you inflict
+Prefix
+Katla's Gloom
+(26
+—
+35)
+% increased
+Elemental Ailment Threshold
++(260
+—
+350)
+to
+Ailment Threshold
+Prefix
+(20
+—
+29)
+% increased
+Magnitude
+of
+Bleeding
+you inflict
+Prefix
+Katla's Gloom
+Enemies you kill have a
+(10
+—
+15)
+% chance to explode, dealing a tenth of their maximum Life as
+Physical
+damage
+Prefix
+(30
+—
+42)
+% increased
+Magnitude
+of
+Bleeding
+you inflict
+Prefix
+Katla's Gloom
+Enemies you kill have a
+(16
+—
+20)
+% chance to explode, dealing a tenth of their maximum Life as
+Physical
+damage
+Prefix
+Damaging Ailments
+deal damage
+(8
+—
+13)
+% faster
+Prefix
+Katla's Gloom
+Enemies take
+(5
+—
+10)
+% increased Damage for each
+Elemental Ailment
+type among
+your Ailments on them
+Prefix
+Damaging Ailments
+deal damage
+(14
+—
+20)
+% faster
+Prefix
+Katla's Gloom
+Enemies take
+(11
+—
+15)
+% increased Damage for each
+Elemental Ailment
+type among
+your Ailments on them
+Prefix
+(20
+—
+34)
+% increased
+Ignite
+Magnitude
+Prefix
+Katla's Gloom
+Burning
+Enemies you kill have a
+(10
+—
+15)
+% chance to Explode, dealing a
+tenth of their maximum Life as
+Fire
+Damage
+Enemies killed by your
+Hits
+are destroyed
+Prefix
+(35
+—
+50)
+% increased
+Ignite
+Magnitude
+Prefix
+Katla's Gloom
+Burning
+Enemies you kill have a
+(16
+—
+20)
+% chance to Explode, dealing a
+tenth of their maximum Life as
+Fire
+Damage
+Enemies killed by your
+Hits
+are destroyed
+Prefix
+(20
+—
+29)
+% increased
+Magnitude
+of
+Poison
+you inflict
+Prefix
+Katla's Gloom
+Enemies you kill have a
+(5
+—
+8)
+% chance to explode, dealing a quarter of their maximum Life as
+Chaos
+damage
+Prefix
+(30
+—
+42)
+% increased
+Magnitude
+of
+Poison
+you inflict
+Prefix
+Katla's Gloom
+Enemies you kill have a
+(9
+—
+12)
+% chance to explode, dealing a quarter of their maximum Life as
+Chaos
+damage
+Prefix
++(11
+—
+32)
+to
+Accuracy
+Rating
+Prefix
+(12
+—
+14)
+% chance to
+Blind
+Enemies on
+Hit
+with
+Attacks
+Prefix
++(33
+—
+60)
+to
+Accuracy
+Rating
+Prefix
+(15
+—
+17)
+% chance to
+Blind
+Enemies on
+Hit
+with
+Attacks
+Prefix
++(61
+—
+84)
+to
+Accuracy
+Rating
+Prefix
+(18
+—
+20)
+% chance to
+Blind
+Enemies on
+Hit
+with
+Attacks
+Prefix
++(85
+—
+123)
+to
+Accuracy
+Rating
+Prefix
+(21
+—
+23)
+% chance to
+Blind
+Enemies on
+Hit
+with
+Attacks
+Prefix
++(124
+—
+167)
+to
+Accuracy
+Rating
+Prefix
+(24
+—
+26)
+% chance to
+Blind
+Enemies on
+Hit
+with
+Attacks
+Prefix
++(168
+—
+236)
+to
+Accuracy
+Rating
+Prefix
+(27
+—
+29)
+% chance to
+Blind
+Enemies on
+Hit
+with
+Attacks
+Prefix
++(237
+—
+346)
+to
+Accuracy
+Rating
+Prefix
+Greater Essence of Battle
+(30
+—
+32)
+% chance to
+Blind
+Enemies on
+Hit
+with
+Attacks
+Prefix
++(347
+—
+450)
+to
+Accuracy
+Rating
+Prefix
+(33
+—
+35)
+% chance to
+Blind
+Enemies on
+Hit
+with
+Attacks
+Prefix
++(451
+—
+550)
+to
+Accuracy
+Rating
+Prefix
+(36
+—
+38)
+% chance to
+Blind
+Enemies on
+Hit
+with
+Attacks
+Prefix
++(10
+—
+19)
+to maximum Life
+Prefix
+5
+% less damage taken while on
+Low Life
+Prefix
++(160
+—
+179)
+to maximum Life
+Prefix
+14
+% less damage taken while on
+Low Life
+Prefix
++(180
+—
+199)
+to maximum Life
+Prefix
+15
+% less damage taken while on
+Low Life
+Prefix
++(200
+—
+224)
+to maximum Life
+Prefix
+16
+% less damage taken while on
+Low Life
+Prefix
++(225
+—
+250)
+to maximum Life
+Prefix
+17
+% less damage taken while on
+Low Life
+Prefix
++(20
+—
+29)
+to maximum Life
+Prefix
+6
+% less damage taken while on
+Low Life
+Prefix
++(30
+—
+39)
+to maximum Life
+Prefix
+Lesser Essence of the Body
+7
+% less damage taken while on
+Low Life
+Prefix
++(40
+—
+59)
+to maximum Life
+Prefix
+8
+% less damage taken while on
+Low Life
+Prefix
++(60
+—
+79)
+to maximum Life
+Prefix
+9
+% less damage taken while on
+Low Life
+Prefix
++(80
+—
+99)
+to maximum Life
+Prefix
+Essence of the Body
+10
+% less damage taken while on
+Low Life
+Prefix
++(100
+—
+119)
+to maximum Life
+Prefix
+Greater Essence of the Body
+11
+% less damage taken while on
+Low Life
+Prefix
++(120
+—
+139)
+to maximum Life
+Prefix
+12
+% less damage taken while on
+Low Life
+Prefix
++(140
+—
+159)
+to maximum Life
+Prefix
+13
+% less damage taken while on
+Low Life
+Prefix
++(10
+—
+14)
+to maximum Mana
+Prefix
+(10
+—
+11)
+% more
+Attack
+damage while on
+Low Mana
+Prefix
++(15
+—
+24)
+to maximum Mana
+Prefix
+(12
+—
+13)
+% more
+Attack
+damage while on
+Low Mana
+Prefix
++(25
+—
+34)
+to maximum Mana
+Prefix
+Lesser Essence of the Mind
+(14
+—
+15)
+% more
+Attack
+damage while on
+Low Mana
+Prefix
++(35
+—
+54)
+to maximum Mana
+Prefix
+(16
+—
+17)
+% more
+Attack
+damage while on
+Low Mana
+Prefix
++(55
+—
+64)
+to maximum Mana
+Prefix
+(18
+—
+19)
+% more
+Attack
+damage while on
+Low Mana
+Prefix
++(65
+—
+79)
+to maximum Mana
+Prefix
+Essence of the Mind
+(20
+—
+21)
+% more
+Attack
+damage while on
+Low Mana
+Prefix
++(80
+—
+89)
+to maximum Mana
+Prefix
+Greater Essence of the Mind
+(22
+—
+23)
+% more
+Attack
+damage while on
+Low Mana
+Prefix
++(90
+—
+104)
+to maximum Mana
+Prefix
+(24
+—
+25)
+% more
+Attack
+damage while on
+Low Mana
+Prefix
++(105
+—
+124)
+to maximum Mana
+Prefix
+(26
+—
+27)
+% more
+Attack
+damage while on
+Low Mana
+Prefix
++(9
+—
+16)
+to
+Armour
++(5
+—
+8)
+to maximum
+Energy Shield
+Prefix
+Has
++1
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
++(17
+—
+46)
+to
+Armour
++(9
+—
+15)
+to maximum
+Energy Shield
+Prefix
+Has
++2
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
++(47
+—
+71)
+to
+Armour
++(16
+—
+21)
+to maximum
+Energy Shield
+Prefix
+Has
++3
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
++(72
+—
+85)
+to
+Armour
++(22
+—
+25)
+to maximum
+Energy Shield
+Prefix
+Has
++4
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
++(9
+—
+16)
+to
+Armour
++(6
+—
+10)
+to
+Evasion
+Rating
+Prefix
+Has
++1
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
++(17
+—
+46)
+to
+Armour
++(11
+—
+41)
+to
+Evasion
+Rating
+Prefix
+Has
++2
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
++(47
+—
+71)
+to
+Armour
++(42
+—
+64)
+to
+Evasion
+Rating
+Prefix
+Has
++3
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
++(72
+—
+85)
+to
+Armour
++(65
+—
+78)
+to
+Evasion
+Rating
+Prefix
+Has
++4
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
++(6
+—
+10)
+to
+Evasion
+Rating
++(5
+—
+8)
+to maximum
+Energy Shield
+Prefix
+Has
++1
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
++(11
+—
+41)
+to
+Evasion
+Rating
++(9
+—
+15)
+to maximum
+Energy Shield
+Prefix
+Has
++2
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
++(42
+—
+64)
+to
+Evasion
+Rating
++(16
+—
+21)
+to maximum
+Energy Shield
+Prefix
+Has
++3
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
++(65
+—
+78)
+to
+Evasion
+Rating
++(22
+—
+25)
+to maximum
+Energy Shield
+Prefix
+Has
++4
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
+(15
+—
+26)
+% increased
+Armour
+and
+Energy Shield
+Prefix
+(7
+—
+8)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(27
+—
+42)
+% increased
+Armour
+and
+Energy Shield
+Prefix
+Lesser Essence of Enhancement
+(9
+—
+10)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(43
+—
+55)
+% increased
+Armour
+and
+Energy Shield
+Prefix
+(11
+—
+12)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(56
+—
+67)
+% increased
+Armour
+and
+Energy Shield
+Prefix
+Essence of Enhancement
+(13
+—
+14)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(68
+—
+79)
+% increased
+Armour
+and
+Energy Shield
+Prefix
+Greater Essence of Enhancement
+(15
+—
+16)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(80
+—
+91)
+% increased
+Armour
+and
+Energy Shield
+Prefix
+(17
+—
+18)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(92
+—
+100)
+% increased
+Armour
+and
+Energy Shield
+Prefix
+(19
+—
+20)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(6
+—
+13)
+% increased
+Armour
+and
+Energy Shield
++(7
+—
+10)
+to maximum Life
+Prefix
+3
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(14
+—
+20)
+% increased
+Armour
+and
+Energy Shield
++(11
+—
+19)
+to maximum Life
+Prefix
+4
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(21
+—
+26)
+% increased
+Armour
+and
+Energy Shield
++(20
+—
+25)
+to maximum Life
+Prefix
+5
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(27
+—
+32)
+% increased
+Armour
+and
+Energy Shield
++(26
+—
+32)
+to maximum Life
+Prefix
+6
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(33
+—
+38)
+% increased
+Armour
+and
+Energy Shield
++(33
+—
+41)
+to maximum Life
+Prefix
+7
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(39
+—
+42)
+% increased
+Armour
+and
+Energy Shield
++(42
+—
+49)
+to maximum Life
+Prefix
+8
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(15
+—
+26)
+% increased
+Armour
+and
+Evasion
+Prefix
+(7
+—
+8)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(27
+—
+42)
+% increased
+Armour
+and
+Evasion
+Prefix
+Lesser Essence of Enhancement
+(9
+—
+10)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(43
+—
+55)
+% increased
+Armour
+and
+Evasion
+Prefix
+(11
+—
+12)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(56
+—
+67)
+% increased
+Armour
+and
+Evasion
+Prefix
+Essence of Enhancement
+(13
+—
+14)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(68
+—
+79)
+% increased
+Armour
+and
+Evasion
+Prefix
+Greater Essence of Enhancement
+(15
+—
+16)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(80
+—
+91)
+% increased
+Armour
+and
+Evasion
+Prefix
+(17
+—
+18)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(92
+—
+100)
+% increased
+Armour
+and
+Evasion
+Prefix
+(19
+—
+20)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(15
+—
+26)
+% increased
+Armour
+,
+Evasion
+and
+Energy Shield
+Prefix
+(7
+—
+8)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(27
+—
+42)
+% increased
+Armour
+,
+Evasion
+and
+Energy Shield
+Prefix
+(9
+—
+10)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(43
+—
+55)
+% increased
+Armour
+,
+Evasion
+and
+Energy Shield
+Prefix
+(11
+—
+12)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(56
+—
+67)
+% increased
+Armour
+,
+Evasion
+and
+Energy Shield
+Prefix
+(13
+—
+14)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(68
+—
+79)
+% increased
+Armour
+,
+Evasion
+and
+Energy Shield
+Prefix
+(15
+—
+16)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(80
+—
+91)
+% increased
+Armour
+,
+Evasion
+and
+Energy Shield
+Prefix
+(17
+—
+18)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(92
+—
+100)
+% increased
+Armour
+,
+Evasion
+and
+Energy Shield
+Prefix
+(19
+—
+20)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(101
+—
+110)
+% increased
+Armour
+,
+Evasion
+and
+Energy Shield
+Prefix
+(21
+—
+22)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(6
+—
+13)
+% increased
+Armour
+and
+Evasion
++(7
+—
+10)
+to maximum Life
+Prefix
+3
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(14
+—
+20)
+% increased
+Armour
+and
+Evasion
++(11
+—
+19)
+to maximum Life
+Prefix
+4
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(21
+—
+26)
+% increased
+Armour
+and
+Evasion
++(20
+—
+25)
+to maximum Life
+Prefix
+5
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(27
+—
+32)
+% increased
+Armour
+and
+Evasion
++(26
+—
+32)
+to maximum Life
+Prefix
+6
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(33
+—
+38)
+% increased
+Armour
+and
+Evasion
++(33
+—
+41)
+to maximum Life
+Prefix
+7
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(39
+—
+42)
+% increased
+Armour
+and
+Evasion
++(42
+—
+49)
+to maximum Life
+Prefix
+8
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(6
+—
+13)
+% increased
+Armour
++(7
+—
+10)
+to maximum Life
+Prefix
+3
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(14
+—
+20)
+% increased
+Armour
++(11
+—
+19)
+to maximum Life
+Prefix
+4
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(21
+—
+26)
+% increased
+Armour
++(20
+—
+25)
+to maximum Life
+Prefix
+5
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(27
+—
+32)
+% increased
+Armour
++(26
+—
+32)
+to maximum Life
+Prefix
+6
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(33
+—
+38)
+% increased
+Armour
++(33
+—
+41)
+to maximum Life
+Prefix
+7
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(39
+—
+42)
+% increased
+Armour
++(42
+—
+49)
+to maximum Life
+Prefix
+8
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
++(10
+—
+17)
+to maximum
+Energy Shield
+Prefix
+Has
++1
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
++(18
+—
+24)
+to maximum
+Energy Shield
+Prefix
+Has
++1
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
++(25
+—
+30)
+to maximum
+Energy Shield
+Prefix
+Has
++2
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
++(31
+—
+35)
+to maximum
+Energy Shield
+Prefix
+Has
++2
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
++(36
+—
+41)
+to maximum
+Energy Shield
+Prefix
+Has
++3
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
++(42
+—
+47)
+to maximum
+Energy Shield
+Prefix
+Has
++3
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
++(48
+—
+60)
+to maximum
+Energy Shield
+Prefix
+Has
++4
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
+(6
+—
+13)
+% increased
+Energy Shield
++(7
+—
+10)
+to maximum Life
+Prefix
+3
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(14
+—
+20)
+% increased
+Energy Shield
++(11
+—
+19)
+to maximum Life
+Prefix
+4
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(21
+—
+26)
+% increased
+Energy Shield
++(20
+—
+25)
+to maximum Life
+Prefix
+5
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(27
+—
+32)
+% increased
+Energy Shield
++(26
+—
+32)
+to maximum Life
+Prefix
+6
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(33
+—
+38)
+% increased
+Energy Shield
++(33
+—
+41)
+to maximum Life
+Prefix
+7
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(39
+—
+42)
+% increased
+Energy Shield
++(42
+—
+49)
+to maximum Life
+Prefix
+8
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(15
+—
+26)
+% increased
+Energy Shield
+Prefix
+(7
+—
+8)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(27
+—
+42)
+% increased
+Energy Shield
+Prefix
+Lesser Essence of Enhancement
+(9
+—
+10)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(43
+—
+55)
+% increased
+Energy Shield
+Prefix
+(11
+—
+12)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(56
+—
+67)
+% increased
+Energy Shield
+Prefix
+Essence of Enhancement
+(13
+—
+14)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(68
+—
+79)
+% increased
+Energy Shield
+Prefix
+Greater Essence of Enhancement
+(15
+—
+16)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(80
+—
+91)
+% increased
+Energy Shield
+Prefix
+(17
+—
+18)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(92
+—
+100)
+% increased
+Energy Shield
+Prefix
+(19
+—
+20)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(15
+—
+26)
+% increased
+Evasion
+and
+Energy Shield
+Prefix
+(7
+—
+8)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(27
+—
+42)
+% increased
+Evasion
+and
+Energy Shield
+Prefix
+Lesser Essence of Enhancement
+(9
+—
+10)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(43
+—
+55)
+% increased
+Evasion
+and
+Energy Shield
+Prefix
+(11
+—
+12)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(56
+—
+67)
+% increased
+Evasion
+and
+Energy Shield
+Prefix
+Essence of Enhancement
+(13
+—
+14)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(68
+—
+79)
+% increased
+Evasion
+and
+Energy Shield
+Prefix
+Greater Essence of Enhancement
+(15
+—
+16)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(80
+—
+91)
+% increased
+Evasion
+and
+Energy Shield
+Prefix
+(17
+—
+18)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(92
+—
+100)
+% increased
+Evasion
+and
+Energy Shield
+Prefix
+(19
+—
+20)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(6
+—
+13)
+% increased
+Evasion
+and
+Energy Shield
++(7
+—
+10)
+to maximum Life
+Prefix
+3
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(14
+—
+20)
+% increased
+Evasion
+and
+Energy Shield
++(11
+—
+19)
+to maximum Life
+Prefix
+4
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(21
+—
+26)
+% increased
+Evasion
+and
+Energy Shield
++(20
+—
+25)
+to maximum Life
+Prefix
+5
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(27
+—
+32)
+% increased
+Evasion
+and
+Energy Shield
++(26
+—
+32)
+to maximum Life
+Prefix
+6
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(33
+—
+38)
+% increased
+Evasion
+and
+Energy Shield
++(33
+—
+41)
+to maximum Life
+Prefix
+7
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(39
+—
+42)
+% increased
+Evasion
+and
+Energy Shield
++(42
+—
+49)
+to maximum Life
+Prefix
+8
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(6
+—
+13)
+% increased
+Evasion
+Rating
++(7
+—
+10)
+to maximum Life
+Prefix
+3
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(14
+—
+20)
+% increased
+Evasion
+Rating
++(11
+—
+19)
+to maximum Life
+Prefix
+4
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(21
+—
+26)
+% increased
+Evasion
+Rating
++(20
+—
+25)
+to maximum Life
+Prefix
+5
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(27
+—
+32)
+% increased
+Evasion
+Rating
++(26
+—
+32)
+to maximum Life
+Prefix
+6
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(33
+—
+38)
+% increased
+Evasion
+Rating
++(33
+—
+41)
+to maximum Life
+Prefix
+7
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
+(39
+—
+42)
+% increased
+Evasion
+Rating
++(42
+—
+49)
+to maximum Life
+Prefix
+8
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Prefix
++(11
+—
+18)
+to
+Evasion
+Rating
+Prefix
+Has
++1
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
++(19
+—
+46)
+to
+Evasion
+Rating
+Prefix
+Has
++1
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
++(47
+—
+66)
+to
+Evasion
+Rating
+Prefix
+Has
++2
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
++(67
+—
+87)
+to
+Evasion
+Rating
+Prefix
+Has
++2
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
++(88
+—
+116)
+to
+Evasion
+Rating
+Prefix
+Has
++3
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
++(117
+—
+146)
+to
+Evasion
+Rating
+Prefix
+Has
++3
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
++(147
+—
+176)
+to
+Evasion
+Rating
+Prefix
+Has
++4
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
+(15
+—
+26)
+% increased
+Evasion
+Rating
+Prefix
+(7
+—
+8)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(27
+—
+42)
+% increased
+Evasion
+Rating
+Prefix
+Lesser Essence of Enhancement
+(9
+—
+10)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(43
+—
+55)
+% increased
+Evasion
+Rating
+Prefix
+(11
+—
+12)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(56
+—
+67)
+% increased
+Evasion
+Rating
+Prefix
+Essence of Enhancement
+(13
+—
+14)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(68
+—
+79)
+% increased
+Evasion
+Rating
+Prefix
+Greater Essence of Enhancement
+(15
+—
+16)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(80
+—
+91)
+% increased
+Evasion
+Rating
+Prefix
+(17
+—
+18)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(92
+—
+100)
+% increased
+Evasion
+Rating
+Prefix
+(19
+—
+20)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
++(16
+—
+27)
+to
+Armour
+Prefix
+Has
++1
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
++(28
+—
+56)
+to
+Armour
+Prefix
+Has
++1
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
++(57
+—
+77)
+to
+Armour
+Prefix
+Has
++2
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
++(78
+—
+98)
+to
+Armour
+Prefix
+Has
++2
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
++(99
+—
+127)
+to
+Armour
+Prefix
+Has
++3
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
++(128
+—
+159)
+to
+Armour
+Prefix
+Has
++3
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
++(160
+—
+190)
+to
+Armour
+Prefix
+Has
++4
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+Prefix
+(15
+—
+26)
+% increased
+Armour
+Prefix
+(7
+—
+8)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(27
+—
+42)
+% increased
+Armour
+Prefix
+Lesser Essence of Enhancement
+(9
+—
+10)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(43
+—
+55)
+% increased
+Armour
+Prefix
+(11
+—
+12)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(56
+—
+67)
+% increased
+Armour
+Prefix
+Essence of Enhancement
+(13
+—
+14)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(68
+—
+79)
+% increased
+Armour
+Prefix
+Greater Essence of Enhancement
+(15
+—
+16)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(80
+—
+91)
+% increased
+Armour
+Prefix
+(17
+—
+18)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
+(92
+—
+100)
+% increased
+Armour
+Prefix
+(19
+—
+20)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Prefix
++(25
+—
+50)
+%
+Surpassing
+chance to
+Pierce
+a target
+Suffix
+Kolr's Hunt
+Projectiles
+Pierce
+1
+additional Targets
+Prefix
+(15
+—
+24)
+% increased Effect of your
+Mark
+Skills
+Prefix
+Kolr's Hunt
+(30
+—
+40)
+% increased
+Critical
+Hit Chance against
+Marked
+Enemies
+Prefix
+(25
+—
+39)
+% increased Effect of your
+Mark
+Skills
+Prefix
+Kolr's Hunt
+(45
+—
+55)
+% increased
+Critical
+Hit Chance against
+Marked
+Enemies
+Prefix
+(11
+—
+20)
+% increased
+Projectile
+Damage
+Prefix
+Kolr's Hunt
+Melee
+Attacks
+fire
+1
+additional
+Projectiles
+Prefix
+(21
+—
+30)
+% increased
+Projectile
+Damage
+Prefix
+Kolr's Hunt
+Melee
+Attacks
+fire
+2
+additional
+Projectiles
+Prefix
+(31
+—
+40)
+% increased
+Projectile
+Damage
+Prefix
+Kolr's Hunt
+Melee
+Attacks
+fire
+3
+additional
+Projectiles
+Prefix
+(11
+—
+20)
+% increased
+Projectile
+Speed
+Prefix
+Kolr's Hunt
+(1
+—
+2)
+% increased
+Projectile
+Damage per
+Power Charge
+Prefix
+(21
+—
+30)
+% increased
+Projectile
+Speed
+Prefix
+Kolr's Hunt
+(3
+—
+4)
+% increased
+Projectile
+Damage per
+Power Charge
+Prefix
+(31
+—
+40)
+% increased
+Projectile
+Speed
+Prefix
+Kolr's Hunt
+(5
+—
+6)
+% increased
+Projectile
+Damage per
+Power Charge
+Prefix
+(20
+—
+40)
+% increased
+effect
+of
+Arcane Surge
+on you
+Unique
+Vaal Cultivation Orb
+Demon Stitcher
+Gain
+(16
+—
+24)
+Life per Enemy Hit with
+Attacks
+if you have dealt a
+Critical Hit
+Recently
+Prefix
+Meta
+Skills gain
+25
+% increased
+Energy
+while on Full Mana
+Unique
+Vaal Cultivation Orb
+Idle Hands
+(25
+—
+45)
+% of Damage taken
+Recouped
+as Mana
+Prefix
+25
+% increased Mana Cost
+Efficiency
+Unique
+Vaal Cultivation Orb
+Idle Hands
+(15
+—
+40)
+% reduced Mana Cost of
+Attacks
+Prefix
+Leech
+(4
+—
+6)
+% of
+Physical
+Attack
+Damage as Mana
+Unique
+Vaal Cultivation Orb
+Idle Hands
+Recover
+(2
+—
+6)
+% of your maximum Mana when an Enemy dies in your
+Presence
+Prefix
+(10
+—
+15)
+% of Maximum Life
+Converted
+to
+Energy Shield
+Unique
+Vaal Cultivation Orb
+Demon Stitcher
+(20
+—
+30)
+% increased
+Attack
+Damage while on
+Low Life
+Prefix
+(10
+—
+20)
+% increased maximum Mana
+Unique
+Vaal Cultivation Orb
+Idle Hands
++(36
+—
+42)
+to maximum Mana
+(15
+—
+35)
+% increased
+Attack
+Damage
+Prefix
+(20
+—
+30)
+% increased Cost
+Efficiency
+Unique
+Vaal Cultivation Orb
+Demon Stitcher
+Non-Channelling Skills Cost
+(-8
+—
+-3)
+Mana
+Prefix
+(25
+—
+50)
+% of
+Spell
+Mana Cost
+Converted
+to Life Cost
+Unique
+Vaal Cultivation Orb
+Demon Stitcher
+Attacks
+have added
+Physical
+damage equal to
+(1
+—
+3)
+% of maximum Life
+Prefix
++(13
+—
+17)
+% to Fire and Chaos Resistances
+Suffix
+Desecrated Modifiers
++(2
+—
+3)
+% to
+Maximum Fire Resistance
++(13
+—
+17)
+% to
+Chaos Resistance
+Suffix
++(9
+—
+15)
+to
+Strength
+and
+Intelligence
+Suffix
+Desecrated Modifiers
+(7
+—
+9)
+% increased
+Strength
+and
+Intelligence
+Suffix
++(13
+—
+17)
+% to Cold and Chaos Resistances
+Suffix
+Desecrated Modifiers
++(2
+—
+3)
+% to
+Maximum Cold Resistance
++(13
+—
+17)
+% to
+Chaos Resistance
+Suffix
++(9
+—
+15)
+to
+Dexterity
+and
+Intelligence
+Suffix
+Desecrated Modifiers
+(7
+—
+9)
+% increased
+Dexterity
+and
+Intelligence
+Suffix
++(13
+—
+17)
+% to Lightning and Chaos Resistances
+Suffix
+Desecrated Modifiers
++(2
+—
+3)
+% to
+Maximum Lightning Resistance
++(13
+—
+17)
+% to
+Chaos Resistance
+Suffix
++(9
+—
+15)
+to
+Strength
+and
+Dexterity
+Suffix
+Desecrated Modifiers
+(7
+—
+9)
+% increased
+Strength
+and
+Dexterity
+Suffix
+(6
+—
+10)
+% increased Mana Cost
+Efficiency
+Suffix
+Desecrated Modifiers
+(6
+—
+10)
+% increased
+Reservation
+Efficiency
+of Skills
+Suffix
+(12
+—
+20)
+% increased Area of Effect of
+Curses
+Suffix
+Desecrated Modifiers
+Mark
+Skills have
+(15
+—
+25)
+% increased Use Speed
+Suffix
+(10
+—
+20)
+% chance to
+Daze
+on
+Hit
+Suffix
+Desecrated Modifiers
+Gain
+(11
+—
+15)
+% of
+Physical
+Damage as Extra
+Cold
+Damage against
+Dazed
+Enemies
+Suffix
+(10
+—
+20)
+% increased
+Immobilisation
+Buildup
+Suffix
+Desecrated Modifiers
+(26
+—
+35)
+% increased Damage against
+Immobilised
+Enemies
+Suffix
+(8
+—
+15)
+% of Leech is Instant
+Suffix
+Desecrated Modifiers
+Life Leech
+can
+Overflow
+maximum Life
+Suffix
+(10
+—
+15)
+% chance to Gain
+Arcane Surge
+when you deal a
+Critical Hit
+Suffix
+Desecrated Modifiers
+(5
+—
+10)
+% chance to gain a
+Power Charge
+on
+Critical Hit
+Suffix
+(8
+—
+15)
+% increased Cast Speed when on Full Life
+Suffix
+Desecrated Modifiers
+(17
+—
+23)
+% increased
+Attack
+Speed when on Full Life
+Suffix
+(10
+—
+20)
+% increased
+Magnitude
+of
+Ailments
+you inflict
+Suffix
+Desecrated Modifiers
+(20
+—
+35)
+% increased
+Magnitude
+of
+Damaging Ailments
+you inflict with
+Critical Hits
+Suffix
+(20
+—
+30)
+% chance to
+Aggravate
+Bleeding
+on targets you
+Hit
+with
+Attacks
+Suffix
+Desecrated Modifiers
+Chance to inflict
+Bleeding
+is calculated from your base chance to
+Poison
+instead
+Suffix
+(8
+—
+12)
+% increased
+Skill Speed
+if you've consumed a
+Frenzy Charge
+Recently
+Suffix
+Desecrated Modifiers
+(13
+—
+17)
+% increased
+Attack
+Speed if you haven't been
+Hit
+Recently
+Suffix
+(15
+—
+25)
+% chance for
+Attack
+Hits
+to apply
+Incision
+Suffix
+Desecrated Modifiers
+Attack
+Hits
+Aggravate
+any
+Bleeding
+on targets which is older than
+(3
+—
+4)
+seconds
+Suffix
+(20
+—
+30)
+% increased chance to Poison
+Suffix
+Desecrated Modifiers
+Chance to
+Poison
+is calculated from your base chance to inflict
+Bleeding
+instead
+Suffix
+(10
+—
+15)
+% increased Area of Effect for
+Attacks
+Suffix
+Mystic Alloy
+1
+% increased Area of Effect for
+Attacks
+per 10
+Intelligence
+Suffix
+(9
+—
+12)
+% increased Cast Speed
+Suffix
+Swift Alloy
+(10
+—
+30)
+% chance to gain a
+Power Charge
+when you
+Stun
+Suffix
+(20
+—
+25)
+% increased Duration of
+Damaging Ailments
+on Enemies
+Suffix
+Cyclonic Alloy
+(15
+—
+25)
+% increased
+Magnitude
+of
+Damaging Ailments
+you inflict with
+Critical Hits
+Suffix
+Damage
+Penetrates
+(9
+—
+15)
+%
+Elemental
+Resistances
+Prefix
+Prismatic Alloy
++(20
+—
+30)
+% to all
+Elemental
+Resistances
+Suffix
+Remnants
+can be collected from
+(35
+—
+50)
+% further away
+Suffix
+Expansive Alloy
+(17
+—
+23)
+% chance for
+Remnants
+you pick up to count as picking up an additional
+Remnant
+Suffix
++(14
+—
+19)
+% of
+Armour
+also applies to
+Elemental Damage
+Suffix
++(10
+—
+12)
+% to all
+Elemental
+Resistances
+Suffix
++(20
+—
+25)
+% of
+Armour
+also applies to
+Elemental Damage
+Suffix
++(13
+—
+15)
+% to all
+Elemental
+Resistances
+Suffix
++(26
+—
+31)
+% of
+Armour
+also applies to
+Elemental Damage
+Suffix
++(16
+—
+18)
+% to all
+Elemental
+Resistances
+Suffix
++(32
+—
+37)
+% of
+Armour
+also applies to
+Elemental Damage
+Suffix
++(19
+—
+21)
+% to all
+Elemental
+Resistances
+Suffix
++(38
+—
+43)
+% of
+Armour
+also applies to
+Elemental Damage
+Suffix
++(22
+—
+24)
+% to all
+Elemental
+Resistances
+Suffix
++(4
+—
+7)
+% to
+Chaos Resistance
+Suffix
+Lesser Essence of Ruin
++1
+% to
+Maximum Chaos Resistance
++(6
+—
+9)
+% to
+Chaos Resistance
+Suffix
++(8
+—
+11)
+% to
+Chaos Resistance
+Suffix
+Essence of Ruin
++1
+% to
+Maximum Chaos Resistance
++(10
+—
+13)
+% to
+Chaos Resistance
+Suffix
++(12
+—
+15)
+% to
+Chaos Resistance
+Suffix
++1
+% to
+Maximum Chaos Resistance
++(14
+—
+17)
+% to
+Chaos Resistance
+Suffix
++(16
+—
+19)
+% to
+Chaos Resistance
+Suffix
+Greater Essence of Ruin
++1
+% to
+Maximum Chaos Resistance
++(18
+—
+21)
+% to
+Chaos Resistance
+Suffix
++(20
+—
+23)
+% to
+Chaos Resistance
+Suffix
++1
+% to
+Maximum Chaos Resistance
++(22
+—
+25)
+% to
+Chaos Resistance
+Suffix
++(24
+—
+27)
+% to
+Chaos Resistance
+Suffix
++2
+% to
+Maximum Chaos Resistance
++(22
+—
+25)
+% to
+Chaos Resistance
+Suffix
++(6
+—
+10)
+% to
+Cold Resistance
+Suffix
++1
+% to
+Maximum Cold Resistance
++(11
+—
+15)
+% to
+Cold Resistance
+Suffix
++(11
+—
+15)
+% to
+Cold Resistance
+Suffix
+Lesser Essence of Thawing
++1
+% to
+Maximum Cold Resistance
++(16
+—
+20)
+% to
+Cold Resistance
+Suffix
++(16
+—
+20)
+% to
+Cold Resistance
+Suffix
++1
+% to
+Maximum Cold Resistance
++(21
+—
+25)
+% to
+Cold Resistance
+Suffix
++(21
+—
+25)
+% to
+Cold Resistance
+Suffix
+Essence of Thawing
++2
+% to
+Maximum Cold Resistance
++(21
+—
+25)
+% to
+Cold Resistance
+Suffix
++(26
+—
+30)
+% to
+Cold Resistance
+Suffix
++2
+% to
+Maximum Cold Resistance
++(26
+—
+30)
+% to
+Cold Resistance
+Suffix
++(31
+—
+35)
+% to
+Cold Resistance
+Suffix
+Greater Essence of Thawing
++2
+% to
+Maximum Cold Resistance
++(31
+—
+35)
+% to
+Cold Resistance
+Suffix
++(36
+—
+40)
+% to
+Cold Resistance
+Suffix
++2
+% to
+Maximum Cold Resistance
++(36
+—
+40)
+% to
+Cold Resistance
+Suffix
++(41
+—
+45)
+% to
+Cold Resistance
+Suffix
++3
+% to
+Maximum Cold Resistance
++(36
+—
+40)
+% to
+Cold Resistance
+Suffix
+(10
+—
+14)
+% increased
+Critical Damage Bonus
+Suffix
++(0.5
+—
+0.8)
+% to
+Critical Hit
+Chance
+Suffix
+(15
+—
+19)
+% increased
+Critical Damage Bonus
+Suffix
++(0.8
+—
+1.1)
+% to
+Critical Hit
+Chance
+Suffix
+(20
+—
+24)
+% increased
+Critical Damage Bonus
+Suffix
++(1.1
+—
+1.4)
+% to
+Critical Hit
+Chance
+Suffix
+(25
+—
+29)
+% increased
+Critical Damage Bonus
+Suffix
+Essence of Hysteria
++(1.4
+—
+1.7)
+% to
+Critical Hit
+Chance
+Suffix
+(30
+—
+34)
+% increased
+Critical Damage Bonus
+Suffix
++(1.7
+—
+2)
+% to
+Critical Hit
+Chance
+Suffix
+(10
+—
+19)
+% increased Duration of
+Damaging Ailments
+on Enemies
+Suffix
+Katla's Gloom
+(10
+—
+22)
+% increased duration of
+Ailments
+on enemies
+Suffix
+(20
+—
+30)
+% increased Duration of
+Damaging Ailments
+on Enemies
+Suffix
+Katla's Gloom
+(23
+—
+37)
+% increased duration of
+Ailments
+on enemies
+Suffix
+(15
+—
+21)
+% increased
+Curse
+Magnitudes
+Suffix
+Katla's Gloom
+You can apply an additional
+Curse
+Suffix
+(22
+—
+29)
+% increased
+Curse
+Magnitudes
+Suffix
+Katla's Gloom
+You can apply an additional
+Curse
+(5
+—
+15)
+% increased
+Curse
+Magnitudes
+Suffix
+(20
+—
+34)
+% increased
+Exposure
+Effect
+Suffix
+Katla's Gloom
+Damage
+Penetrates
+(10
+—
+13)
+%
+Elemental
+Resistances
+Suffix
+(35
+—
+50)
+% increased
+Exposure
+Effect
+Suffix
+Katla's Gloom
+Damage
+Penetrates
+(14
+—
+17)
+%
+Elemental
+Resistances
+Suffix
+(20
+—
+30)
+% faster
+Curse
+Activation
+Suffix
+Katla's Gloom
+Gain
+(1
+—
+10)
+Mana per
+Cursed
+Enemy Hit with
+Attacks
+Suffix
+Leech
+(8
+—
+12)
+% of
+Physical
+Attack
+Damage as Life
+Leech
+Life
+(15
+—
+25)
+% faster
+Suffix
+Katla's Gloom
+(30
+—
+50)
+% increased Damage while
+Leeching
+Suffix
+(50
+—
+99)
+% increased
+Curse
+Duration
+Suffix
+Katla's Gloom
+Gain
+(1
+—
+10)
+Life per
+Cursed
+Enemy Hit with
+Attacks
+Suffix
+(30
+—
+40)
+% increased amount of Life
+Leeched
+Suffix
+Katla's Gloom
+Leech
+(12
+—
+16)
+% of
+Physical
+Attack
+Damage as Life
+Suffix
+Leech
+(8
+—
+12)
+% of
+Physical
+Attack
+Damage as Life
+Leech
+Life
+(15
+—
+25)
+% slower
+Suffix
+Katla's Gloom
+(40
+—
+60)
+% increased
+Evasion
+while Leeching
+Suffix
+(15
+—
+24)
+% increased
+Withered
+Magnitude
+Suffix
+Katla's Gloom
+Damage with Weapons
+Penetrates
+(9
+—
+13)
+%
+Chaos Resistance
+Suffix
+(25
+—
+35)
+% increased
+Withered
+Magnitude
+Suffix
+Katla's Gloom
+Damage with Weapons
+Penetrates
+(14
+—
+19)
+%
+Chaos Resistance
+Suffix
++(5
+—
+8)
+to
+Dexterity
+Suffix
++(15
+—
+18)
+%
+Surpassing
+chance to fire an additional
+Projectile
+Suffix
++(9
+—
+12)
+to
+Dexterity
+Suffix
+Lesser Essence of the Infinite
++(19
+—
+22)
+%
+Surpassing
+chance to fire an additional
+Projectile
+Suffix
++(13
+—
+16)
+to
+Dexterity
+Suffix
++(23
+—
+26)
+%
+Surpassing
+chance to fire an additional
+Projectile
+Suffix
++(17
+—
+20)
+to
+Dexterity
+Suffix
+Essence of the Infinite
++(27
+—
+30)
+%
+Surpassing
+chance to fire an additional
+Projectile
+Suffix
++(21
+—
+24)
+to
+Dexterity
+Suffix
++(31
+—
+35)
+%
+Surpassing
+chance to fire an additional
+Projectile
+Suffix
++(25
+—
+27)
+to
+Dexterity
+Suffix
+Greater Essence of the Infinite
++(36
+—
+40)
+%
+Surpassing
+chance to fire an additional
+Projectile
+Suffix
++(28
+—
+30)
+to
+Dexterity
+Suffix
++(41
+—
+45)
+%
+Surpassing
+chance to fire an additional
+Projectile
+Suffix
++(31
+—
+33)
+to
+Dexterity
+Suffix
++(46
+—
+50)
+%
+Surpassing
+chance to fire an additional
+Projectile
+Suffix
++(34
+—
+36)
+to
+Dexterity
+Suffix
++(51
+—
+60)
+%
+Surpassing
+chance to fire an additional
+Projectile
+Suffix
+(5
+—
+8)
+% increased
+Energy Shield Recharge Rate
+Suffix
+(10
+—
+14)
+%
+faster start of Energy Shield Recharge
+Suffix
+(9
+—
+11)
+% increased
+Energy Shield Recharge Rate
+Suffix
+(15
+—
+18)
+%
+faster start of Energy Shield Recharge
+Suffix
+(12
+—
+15)
+% increased
+Energy Shield Recharge Rate
+Suffix
+(19
+—
+22)
+%
+faster start of Energy Shield Recharge
+Suffix
+(16
+—
+19)
+% increased
+Energy Shield Recharge Rate
+Suffix
+(23
+—
+26)
+%
+faster start of Energy Shield Recharge
+Suffix
+(20
+—
+23)
+% increased
+Energy Shield Recharge Rate
+Suffix
+(27
+—
+30)
+%
+faster start of Energy Shield Recharge
+Suffix
+(24
+—
+27)
+% increased
+Energy Shield Recharge Rate
+Suffix
+(31
+—
+33)
+%
+faster start of Energy Shield Recharge
+Suffix
+(10
+—
+15)
+% increased Quantity of Gold Dropped by Slain Enemies
+Suffix
+Perfect Essence of Opulence
+Charms
+gain
+(0.13
+—
+0.27)
+charges per Second
+Suffix
+(26
+—
+30)
+% of
+Lightning
+Damage taken
+Recouped
+as Life
+Suffix
+Perfect Essence of Grounding
+(12
+—
+23)
+% of Damage taken from
+Deflected
+Hits
+Recouped
+as Life
+Suffix
+60
+% increased effect of Socketed
+Augment
+Items
+Suffix
+Essence of Horror
+Life
+Flasks
+gain
+(0.13
+—
+0.27)
+charges per Second
+Mana
+Flasks
+gain
+(0.13
+—
+0.27)
+charges per Second
+Suffix
+Gain
+Deflection Rating
+equal to
+(8
+—
+11)
+% of
+Evasion Rating
+Suffix
+Prevent
++3
+% of Damage from
+Deflected
+Hits
+Suffix
+Gain
+Deflection Rating
+equal to
+(12
+—
+14)
+% of
+Evasion Rating
+Suffix
+Prevent
++4
+% of Damage from
+Deflected
+Hits
+Suffix
+Gain
+Deflection Rating
+equal to
+(15
+—
+17)
+% of
+Evasion Rating
+Suffix
+Prevent
++5
+% of Damage from
+Deflected
+Hits
+Suffix
+Gain
+Deflection Rating
+equal to
+(18
+—
+20)
+% of
+Evasion Rating
+Suffix
+Prevent
++6
+% of Damage from
+Deflected
+Hits
+Suffix
+Gain
+Deflection Rating
+equal to
+(21
+—
+23)
+% of
+Evasion Rating
+Suffix
+Prevent
++7
+% of Damage from
+Deflected
+Hits
+Suffix
++(6
+—
+10)
+% to
+Fire Resistance
+Suffix
++1
+% to
+Maximum Fire Resistance
++(11
+—
+15)
+% to
+Fire Resistance
+Suffix
++(11
+—
+15)
+% to
+Fire Resistance
+Suffix
+Lesser Essence of Insulation
++1
+% to
+Maximum Fire Resistance
++(16
+—
+20)
+% to
+Fire Resistance
+Suffix
++(16
+—
+20)
+% to
+Fire Resistance
+Suffix
++1
+% to
+Maximum Fire Resistance
++(21
+—
+25)
+% to
+Fire Resistance
+Suffix
++(21
+—
+25)
+% to
+Fire Resistance
+Suffix
+Essence of Insulation
++2
+% to
+Maximum Fire Resistance
++(21
+—
+25)
+% to
+Fire Resistance
+Suffix
++(26
+—
+30)
+% to
+Fire Resistance
+Suffix
++2
+% to
+Maximum Fire Resistance
++(26
+—
+30)
+% to
+Fire Resistance
+Suffix
++(31
+—
+35)
+% to
+Fire Resistance
+Suffix
+Greater Essence of Insulation
++2
+% to
+Maximum Fire Resistance
++(31
+—
+35)
+% to
+Fire Resistance
+Suffix
++(36
+—
+40)
+% to
+Fire Resistance
+Suffix
++2
+% to
+Maximum Fire Resistance
++(36
+—
+40)
+% to
+Fire Resistance
+Suffix
++(41
+—
+45)
+% to
+Fire Resistance
+Suffix
++3
+% to
+Maximum Fire Resistance
++(36
+—
+40)
+% to
+Fire Resistance
+Suffix
++1
+to Level of all
+Melee
+Skills
+Suffix
++(10
+—
+12)
+% to
+Quality
+of all Skills
+Suffix
++2
+to Level of all
+Melee
+Skills
+Suffix
++(10
+—
+12)
+% to
+Quality
+of all Skills
++1
+to Level of all
+Melee
+Skills
+Suffix
+(5
+—
+7)
+% increased
+Attack
+Speed
+Suffix
+(8
+—
+12)
+% chance to gain
+Onslaught
+for 4 seconds on Hit
+Suffix
+(8
+—
+10)
+% increased
+Attack
+Speed
+Suffix
+(14
+—
+18)
+% chance to gain
+Onslaught
+for 4 seconds on Hit
+Suffix
+(11
+—
+13)
+% increased
+Attack
+Speed
+Suffix
+(20
+—
+24)
+% chance to gain
+Onslaught
+for 4 seconds on Hit
+Suffix
+(14
+—
+16)
+% increased
+Attack
+Speed
+Suffix
+(26
+—
+30)
+% chance to gain
+Onslaught
+for 4 seconds on Hit
+Suffix
++(5
+—
+8)
+to
+Intelligence
+Suffix
+(5
+—
+8)
+% increased
+Cooldown Recovery Rate
+Suffix
++(9
+—
+12)
+to
+Intelligence
+Suffix
+Lesser Essence of the Infinite
+(9
+—
+12)
+% increased
+Cooldown Recovery Rate
+Suffix
++(13
+—
+16)
+to
+Intelligence
+Suffix
+(13
+—
+16)
+% increased
+Cooldown Recovery Rate
+Suffix
++(17
+—
+20)
+to
+Intelligence
+Suffix
+Essence of the Infinite
+(17
+—
+20)
+% increased
+Cooldown Recovery Rate
+Suffix
++(21
+—
+24)
+to
+Intelligence
+Suffix
+(21
+—
+24)
+% increased
+Cooldown Recovery Rate
+Suffix
++(25
+—
+27)
+to
+Intelligence
+Suffix
+Greater Essence of the Infinite
+(25
+—
+28)
+% increased
+Cooldown Recovery Rate
+Suffix
++(28
+—
+30)
+to
+Intelligence
+Suffix
+(29
+—
+32)
+% increased
+Cooldown Recovery Rate
+Suffix
++(31
+—
+33)
+to
+Intelligence
+Suffix
+(33
+—
+36)
+% increased
+Cooldown Recovery Rate
+Suffix
+(6
+—
+10)
+% increased
+Rarity of Items
+found
+Suffix
+Lesser Essence of Opulence
+(15
+—
+20)
+% increased Quantity of Gold Dropped by Slain Enemies
+Suffix
+(11
+—
+14)
+% increased
+Rarity of Items
+found
+Suffix
+Essence of Opulence
+(21
+—
+25)
+% increased Quantity of Gold Dropped by Slain Enemies
+Suffix
+(15
+—
+18)
+% increased
+Rarity of Items
+found
+Suffix
+Greater Essence of Opulence
+(26
+—
+30)
+% increased Quantity of Gold Dropped by Slain Enemies
+Suffix
+Gain
+(4
+—
+6)
+Life per enemy killed
+Suffix
+Recover
+1
+% of maximum Life on Kill
+Suffix
+Gain
+(7
+—
+9)
+Life per enemy killed
+Suffix
+Recover
+1
+% of maximum Life on Kill
+Suffix
+Gain
+(10
+—
+18)
+Life per enemy killed
+Suffix
+Recover
+1
+% of maximum Life on Kill
+Suffix
+Gain
+(19
+—
+28)
+Life per enemy killed
+Suffix
+Recover
+2
+% of maximum Life on Kill
+Suffix
+Gain
+(29
+—
+40)
+Life per enemy killed
+Suffix
+Recover
+2
+% of maximum Life on Kill
+Suffix
+Gain
+(41
+—
+53)
+Life per enemy killed
+Suffix
+Recover
+2
+% of maximum Life on Kill
+Suffix
+Gain
+(54
+—
+68)
+Life per enemy killed
+Suffix
+Recover
+2
+% of maximum Life on Kill
+Suffix
+Gain
+(69
+—
+84)
+Life per enemy killed
+Suffix
+Recover
+3
+% of maximum Life on Kill
+Suffix
+Gain
+2
+Life per Enemy Hit with
+Attacks
+Suffix
+Gain
+(4
+—
+6)
+Life per Enemy Hit with
+Attacks
+if you have dealt a
+Critical Hit
+Recently
+Suffix
+Gain
+3
+Life per Enemy Hit with
+Attacks
+Suffix
+Gain
+(7
+—
+9)
+Life per Enemy Hit with
+Attacks
+if you have dealt a
+Critical Hit
+Recently
+Suffix
+Gain
+4
+Life per Enemy Hit with
+Attacks
+Suffix
+Gain
+(10
+—
+12)
+Life per Enemy Hit with
+Attacks
+if you have dealt a
+Critical Hit
+Recently
+Suffix
+Gain
+5
+Life per Enemy Hit with
+Attacks
+Suffix
+Gain
+(13
+—
+15)
+Life per Enemy Hit with
+Attacks
+if you have dealt a
+Critical Hit
+Recently
+Suffix
+Leech
+(5
+—
+5.9)
+% of
+Physical
+Attack
+Damage as Life
+Suffix
+Leech
+(8
+—
+8.9)
+% of
+Physical
+Attack
+Damage as Life
+Leech
+Life
+(20
+—
+25)
+% slower
+Suffix
+Leech
+(6
+—
+6.9)
+% of
+Physical
+Attack
+Damage as Life
+Suffix
+Leech
+(9
+—
+10.9)
+% of
+Physical
+Attack
+Damage as Life
+Leech
+Life
+(20
+—
+25)
+% slower
+Suffix
+Leech
+(7
+—
+7.9)
+% of
+Physical
+Attack
+Damage as Life
+Suffix
+Leech
+(11
+—
+11.9)
+% of
+Physical
+Attack
+Damage as Life
+Leech
+Life
+(20
+—
+25)
+% slower
+Suffix
+Leech
+(8
+—
+8.9)
+% of
+Physical
+Attack
+Damage as Life
+Suffix
+Leech
+(12
+—
+13.9)
+% of
+Physical
+Attack
+Damage as Life
+Leech
+Life
+(20
+—
+25)
+% slower
+Suffix
+Leech
+(9
+—
+9.9)
+% of
+Physical
+Attack
+Damage as Life
+Suffix
+Leech
+(14
+—
+15)
+% of
+Physical
+Attack
+Damage as Life
+Leech
+Life
+(20
+—
+25)
+% slower
+Suffix
++(6
+—
+10)
+% to
+Lightning Resistance
+Suffix
++1
+% to
+Maximum Lightning Resistance
++(11
+—
+15)
+% to
+Lightning Resistance
+Suffix
++(11
+—
+15)
+% to
+Lightning Resistance
+Suffix
+Lesser Essence of Grounding
++1
+% to
+Maximum Lightning Resistance
++(16
+—
+20)
+% to
+Lightning Resistance
+Suffix
++(16
+—
+20)
+% to
+Lightning Resistance
+Suffix
++1
+% to
+Maximum Lightning Resistance
++(21
+—
+25)
+% to
+Lightning Resistance
+Suffix
++(21
+—
+25)
+% to
+Lightning Resistance
+Suffix
+Essence of Grounding
++2
+% to
+Maximum Lightning Resistance
++(21
+—
+25)
+% to
+Lightning Resistance
+Suffix
++(26
+—
+30)
+% to
+Lightning Resistance
+Suffix
++2
+% to
+Maximum Lightning Resistance
++(26
+—
+30)
+% to
+Lightning Resistance
+Suffix
++(31
+—
+35)
+% to
+Lightning Resistance
+Suffix
+Greater Essence of Grounding
++2
+% to
+Maximum Lightning Resistance
++(31
+—
+35)
+% to
+Lightning Resistance
+Suffix
++(36
+—
+40)
+% to
+Lightning Resistance
+Suffix
++2
+% to
+Maximum Lightning Resistance
++(36
+—
+40)
+% to
+Lightning Resistance
+Suffix
++(41
+—
+45)
+% to
+Lightning Resistance
+Suffix
++3
+% to
+Maximum Lightning Resistance
++(36
+—
+40)
+% to
+Lightning Resistance
+Suffix
+Gain
+(2
+—
+3)
+Mana per enemy killed
+Suffix
+Recover
+1
+% of maximum Mana on Kill
+Suffix
+Gain
+(4
+—
+5)
+Mana per enemy killed
+Suffix
+Recover
+1
+% of maximum Mana on Kill
+Suffix
+Gain
+(6
+—
+9)
+Mana per enemy killed
+Suffix
+Recover
+1
+% of maximum Mana on Kill
+Suffix
+Gain
+(10
+—
+14)
+Mana per enemy killed
+Suffix
+Recover
+2
+% of maximum Mana on Kill
+Suffix
+Gain
+(15
+—
+20)
+Mana per enemy killed
+Suffix
+Recover
+2
+% of maximum Mana on Kill
+Suffix
+Gain
+(21
+—
+27)
+Mana per enemy killed
+Suffix
+Recover
+2
+% of maximum Mana on Kill
+Suffix
+Gain
+(28
+—
+35)
+Mana per enemy killed
+Suffix
+Recover
+2
+% of maximum Mana on Kill
+Suffix
+Gain
+(36
+—
+45)
+Mana per enemy killed
+Suffix
+Recover
+3
+% of maximum Mana on Kill
+Suffix
+Leech
+(4
+—
+4.9)
+% of
+Physical
+Attack
+Damage as Mana
+Suffix
+Leech
+(6
+—
+7.9)
+% of
+Physical
+Attack
+Damage as Mana
+Leech
+Mana
+(20
+—
+25)
+% slower
+Suffix
+Leech
+(5
+—
+5.9)
+% of
+Physical
+Attack
+Damage as Mana
+Suffix
+Leech
+(8
+—
+8.9)
+% of
+Physical
+Attack
+Damage as Mana
+Leech
+Mana
+(20
+—
+25)
+% slower
+Suffix
+Leech
+(6
+—
+6.9)
+% of
+Physical
+Attack
+Damage as Mana
+Suffix
+Leech
+(9
+—
+10.9)
+% of
+Physical
+Attack
+Damage as Mana
+Leech
+Mana
+(20
+—
+25)
+% slower
+Suffix
+Leech
+(7
+—
+7.9)
+% of
+Physical
+Attack
+Damage as Mana
+Suffix
+Leech
+(11
+—
+11.9)
+% of
+Physical
+Attack
+Damage as Mana
+Leech
+Mana
+(20
+—
+25)
+% slower
+Suffix
+Leech
+(8
+—
+8.9)
+% of
+Physical
+Attack
+Damage as Mana
+Suffix
+Leech
+(12
+—
+13)
+% of
+Physical
+Attack
+Damage as Mana
+Leech
+Mana
+(20
+—
+25)
+% slower
+Suffix
+Projectiles
+have
+(10
+—
+19)
+% chance to
+Chain
+an additional time from terrain
+Suffix
+Kolr's Hunt
+Projectiles
+have
+(25
+—
+45)
+% additional chance to
+Chain
+Suffix
+Projectiles
+have
+(20
+—
+32)
+% chance to
+Chain
+an additional time from terrain
+Suffix
+Kolr's Hunt
+Projectiles
+have
+(46
+—
+65)
+% additional chance to
+Chain
+Suffix
+Projectiles have
+(25
+—
+50)
+% chance for an additional Projectile when
+Forking
+Suffix
+Kolr's Hunt
+Projectiles
+have
+(30
+—
+40)
+% chance to
+Fork
+if you've dealt a
+Melee
+Hit
+in the past eight seconds
+Suffix
+Projectiles have
+(51
+—
+100)
+% chance for an additional Projectile when
+Forking
+Suffix
+Kolr's Hunt
+Projectiles
+have
+(45
+—
+55)
+% chance to
+Fork
+if you've dealt a
+Melee
+Hit
+in the past eight seconds
+Suffix
++(51
+—
+100)
+%
+Surpassing
+chance to
+Pierce
+a target
+Suffix
+Kolr's Hunt
+Projectiles
+Pierce
+2
+additional Targets
+Suffix
+(16
+—
+21)
+% increased
+Critical Hit
+Chance
+Suffix
+Kolr's Hunt
+Hits
+against you have
+(30
+—
+39)
+% reduced
+Critical Damage Bonus
+Suffix
+(22
+—
+27)
+% increased
+Critical Hit
+Chance
+Suffix
+Kolr's Hunt
+Hits
+against you have
+(40
+—
+49)
+% reduced
+Critical Damage Bonus
+Suffix
+(28
+—
+34)
+% increased
+Critical Hit
+Chance
+Suffix
+Kolr's Hunt
+Hits
+against you have
+(50
+—
+60)
+% reduced
+Critical Damage Bonus
+Suffix
+Mark
+Skills have
+(50
+—
+74)
+% increased Skill Effect Duration
+Suffix
+Kolr's Hunt
+When your
+Marks
+are
+Consumed
+, they have
+(10
+—
+19)
+% chance to Mark another Enemy within 3 metres
+Suffix
+Mark
+Skills have
+(75
+—
+100)
+% increased Skill Effect Duration
+Suffix
+Kolr's Hunt
+When your
+Marks
+are
+Consumed
+, they have
+(20
+—
+29)
+% chance to Mark another Enemy within 3 metres
+Suffix
++(1
+—
+2)
+to Level of all
+Mark
+Skills
+Suffix
+Kolr's Hunt
+Enemies you
+Mark
+take
+(1
+—
+5)
+% increased Damage
+Suffix
++(3
+—
+4)
+to Level of all
+Mark
+Skills
+Suffix
+Kolr's Hunt
+Enemies you
+Mark
+take
+(6
+—
+10)
+% increased Damage
+Suffix
+Mark
+Skills have
+(13
+—
+23)
+% increased Use Speed
+Suffix
+Kolr's Hunt
+(10
+—
+19)
+% increased Damage with
+Hits
+against
+Marked
+Enemy
+Suffix
+Mark
+Skills have
+(24
+—
+39)
+% increased Use Speed
+Suffix
+Kolr's Hunt
+(20
+—
+29)
+% increased Damage with
+Hits
+against
+Marked
+Enemy
+Suffix
++1
+to Level of all
+Projectile
+Skills
+Suffix
+Kolr's Hunt
+Projectiles
+have
+(21
+—
+30)
+% chance to
+Fork
+Suffix
++2
+to Level of all
+Projectile
+Skills
+Suffix
+Kolr's Hunt
+Projectiles
+have
+(31
+—
+40)
+% chance to
+Fork
+Suffix
++(23
+—
+36)
+%
+Surpassing
+chance to fire an additional
+Projectile
+Suffix
+Kolr's Hunt
+Increases and reductions to
+Projectile
+speed also apply to
+Projectile
+Damage
+Suffix
++(37
+—
+50)
+%
+Surpassing
+chance to fire an additional
+Projectile
+Suffix
+Kolr's Hunt
+(10
+—
+16)
+% increased
+Projectile
+Speed
+Increases and reductions to
+Projectile
+speed also apply to
+Projectile
+Damage
+Suffix
++(51
+—
+66)
+%
+Surpassing
+chance to fire an additional
+Projectile
+Suffix
+Kolr's Hunt
+(17
+—
+23)
+% increased
+Projectile
+Speed
+Increases and reductions to
+Projectile
+speed also apply to
+Projectile
+Damage
+Suffix
+15
+% reduced
+Attribute
+Requirements
+Suffix
++(5
+—
+10)
+to all
+Attributes
+Suffix
+20
+% reduced
+Attribute
+Requirements
+Suffix
++(11
+—
+15)
+to all
+Attributes
+Suffix
+25
+% reduced
+Attribute
+Requirements
+Suffix
++(16
+—
+20)
+to all
+Attributes
+Suffix
+30
+% reduced
+Attribute
+Requirements
+Suffix
++(21
+—
+25)
+to all
+Attributes
+Suffix
+35
+% reduced
+Attribute
+Requirements
+Suffix
++(26
+—
+30)
+to all
+Attributes
+Suffix
++(5
+—
+8)
+to
+Strength
+Suffix
+(7
+—
+8)
+% increased Area of Effect for
+Attacks
+Suffix
++(9
+—
+12)
+to
+Strength
+Suffix
+Lesser Essence of the Infinite
+(9
+—
+10)
+% increased Area of Effect for
+Attacks
+Suffix
++(13
+—
+16)
+to
+Strength
+Suffix
+(11
+—
+12)
+% increased Area of Effect for
+Attacks
+Suffix
++(17
+—
+20)
+to
+Strength
+Suffix
+Essence of the Infinite
+(13
+—
+14)
+% increased Area of Effect for
+Attacks
+Suffix
++(21
+—
+24)
+to
+Strength
+Suffix
+(15
+—
+16)
+% increased Area of Effect for
+Attacks
+Suffix
++(25
+—
+27)
+to
+Strength
+Suffix
+Greater Essence of the Infinite
+(17
+—
+18)
+% increased Area of Effect for
+Attacks
+Suffix
++(28
+—
+30)
+to
+Strength
+Suffix
+(19
+—
+20)
+% increased Area of Effect for
+Attacks
+Suffix
++(31
+—
+33)
+to
+Strength
+Suffix
+(21
+—
+22)
+% increased Area of Effect for
+Attacks
+Suffix
+(10
+—
+15)
+% increased
+Block
+chance
+Unique
++(10
+—
+20)
+% to
+Block
+chance
+Suffix
++(100
+—
+150)
+to maximum
+Energy Shield
+Unique
+Vaal Cultivation Orb
+Atziri's Acuity
+(7
+—
+16)
+% increased maximum
+Energy Shield
+Suffix
+(30
+—
+50)
+% increased
+Magnitude
+of
+Bleeding
+you inflict
+Unique
+(10
+—
+20)
+% chance to
+Aggravate
+Bleeding
+on targets you
+Hit
+with
+Attacks
+Suffix
+(30
+—
+50)
+% increased chance to inflict Bleeding
+Unique
+Vaal Cultivation Orb
+Atziri's Acuity
+Attacks
+have
+(35
+—
+80)
+% chance to inflict
+Bleeding
+Suffix
+(20
+—
+40)
+% increased
+Magnitude
+of
+Chill
+you inflict
+Unique
+Vaal Cultivation Orb
+Shackles of the Wretched
+(20
+—
+50)
+% chance to Avoid being
+Chilled
+Suffix
+(10
+—
+20)
+% increased
+Curse
+Magnitudes
+Unique
+Vaal Cultivation Orb
+Shackles of the Wretched
+(20
+—
+30)
+% reduced
+effect
+of
+Curses
+on you
+Suffix
+(10
+—
+15)
+% increased Damage per
+Curse
+on you
+Unique
+Vaal Cultivation Orb
+Shackles of the Wretched
+(10
+—
+20)
+% increased Damage with Hits per
+Curse
+on Enemy
+Suffix
+(10
+—
+20)
+% increased
+Freeze
+Duration on Enemies
+Unique
+Vaal Cultivation Orb
+Shackles of the Wretched
+Regenerate
+(5
+—
+15)
+% of maximum Life per second while
+Frozen
+Suffix
+(5
+—
+10)
+% Global chance to
+Blind
+Enemies on
+Hit
+Unique
+Vaal Cultivation Orb
+Plaguefinger
+Dazes
+on
+Hit
+Suffix
++1
+to Level of all
+Chaos
+Skills
+Unique
+Vaal Cultivation Orb
+Plaguefinger
+Attacks
+have added
+Chaos
+damage equal to
+(1
+—
+3)
+% of maximum Life
+Suffix
+(20
+—
+40)
+% increased
+Ignite
+Magnitude
+Unique
+Vaal Cultivation Orb
+Shackles of the Wretched
+(20
+—
+50)
+% chance to Avoid being
+Ignited
+Suffix
+25
+% increased
+Attack
+Speed
+Unique
+Vaal Cultivation Orb
+Hateforge
+Attack
+Skills have Added Lightning Damage equal to
+(1
+—
+5)
+% of maximum Mana
+Suffix
+(5
+—
+10)
+% increased maximum Life
+Unique
+Vaal Cultivation Orb
+Atziri's Acuity
++(205
+—
+221)
+to maximum Life
+Suffix
+(20
+—
+25)
+% increased amount of Life
+Leeched
+Unique
+Life Leech
+effects are not removed when
+Unreserved
+Life is Filled
+Suffix
++
+(8
+—
+10)
+maximum
+Rage
+if you've used a Skill that Requires
+Glory
+in the past 20 seconds
+Unique
+Vaal Cultivation Orb
+Hateforge
+Gain
+(1
+—
+3)
+Rage
+on
+Melee
+Hit
+Suffix
+(12
+—
+16)
+% chance that if you would gain
+Rage
+on
+Hit
+, you instead gain up to your maximum Rage
+Unique
+Vaal Cultivation Orb
+Hateforge
+Gain
+1
+% of
+Physical
+Damage as Extra
+Fire
+Damage per
+Rage
+Suffix
+(30
+—
+40)
+% increased Duration of
+Poisons
+you inflict when you've consumed a
+Frenzy Charge
+Recently
+Unique
+Vaal Cultivation Orb
+Snakebite
+(20
+—
+35)
+% increased Damage for each
+Poison
+on you up to a maximum of 75%
+Poison
+you inflict is Reflected to you
+Suffix
+(10
+—
+16)
+% increased
+Magnitude
+of
+Poison
+you inflict
+Unique
+Vaal Cultivation Orb
+Plaguefinger
+Critical Hits
+Poison
+the enemy
+Suffix
+(30
+—
+60)
+% increased
+Magnitude
+of
+Poison
+you inflict on targets that are not Poisoned
+Unique
+Vaal Cultivation Orb
+Plaguefinger
+(10
+—
+60)
+% reduced
+Poison
+Duration on you
+Suffix
+Recover
+(0.5
+—
+1)
+% of maximum Life per Poison affecting Enemies you Kill
+Unique
+Vaal Cultivation Orb
+Snakebite
++(12
+—
+23)
+% to
+Chaos Resistance
+per
+Poison
+on you
+Poison
+you inflict is Reflected to you
+Suffix
+(40
+—
+60)
+% reduced
+Poison
+Duration on you
+Unique
+Vaal Cultivation Orb
+Snakebite
+(8
+—
+10)
+% increased Movement Speed for each
+Poison
+on you up to a maximum of 50%
+Poison
+you inflict is Reflected to you
+Suffix
+(20
+—
+40)
+% increased
+Magnitude
+of
+Shock
+you inflict
+Unique
+Vaal Cultivation Orb
+Shackles of the Wretched
+(20
+—
+50)
+% chance to Avoid being
+Shocked
+Suffix
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright &copy; 2014-2026 PoE2DB.
+topbanner970("bottom_banner");
+$(document).ready(function()
+{
+if (window.location.hostname != "poedb.tw" && window.location.hostname != "poe2db.tw") {
+window.location.href="https://poedb.tw/";
+}
+});

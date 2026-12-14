@@ -1,0 +1,1515 @@
+Ancestral Cry - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Ancestral Cry SkillGemAncestralCry
+Supported By /263
+ancestral_cry buff
+SkillGemAncestralCry ">
+Ancestral Cry
+Warcry
+Attack , Buff , Trigger , Melee , Slam , Projectile , AoE , Fire , Duration , Nova , Conditional
+Tier: 13
+Level: (13 — 20)
+Cost: (29 — 44) Mana
+Use Time: 0.80 sec
+Projectile Speed: 4 metres per Second
+Requires: Level (52 — 90) , (92 — 157) Str
+Requires: Any Melee Martial Weapon or Unarmed
+Perform a Warcry using Glory gained by Igniting enemies to turn you into an embodiment of Kaom. While embodying Kaom, you Trigger Volcanic Steps while travelling, Melee Strikes and Slams you use are Ancestrally Boosted , and your Melee Strikes Trigger Volcanic Eruption.
+Warcry
+Requires 100 Glory to use
+This skill generates 100 % of Monster Power as Glory when you Ignite a target
+Warcry radius is 4 metres
+Knocks back and interrupts enemies in a smaller area
+Warcry duration is 8 seconds
+Consumes all Endurance Charges to increase Warcry duration by 50 % per charge
+Converts 100 % of Physical Damage to Fire damage with Boosted Attacks
+Trigger Volcanic Steps every 1.2 metres travelled
+ancestral cry empowered attacks strike X additional enemies [2]
+base deal no damage [1]
+can perform skill while moving [1]
+cannot cancel skill before contact point [1]
+movement speed +% final while performing action [-70]
+movement speed acceleration +% per second while performing action [160]
+movement speed while performing action locked duration % [50]
+skill specific stat description mode [1]
+warcry count power from enemies [1]
+Additional Effects From Quality:
++(0 — 20) % increased Warcry duration per Endurance Charge consumed
+Grants (0 — 10) % more Fire damage
+Volcanic Steps
+Use Time: 1.00 sec
+Attack Damage: (149 — 245)% of base
+Projectile Speed: 4 metres per Second
+Slam the ground around you, dealing damage to nearby enemies.
+Slam radius is 1.2 metres
+Converts 100 % of Physical damage to Fire damage
+cascade aftershock additional offset distance [2]
+display statset hide usage stats [1]
+is area damage [1]
+secondary skill triggered by primary skill of gem [1]
+Volcanic Eruption
+Cooldown Time: 0.40 s
+Use Time: 1.00 sec
+Attack Damage: (165 — 211)% of base
+Projectile Speed: 4 metres per Second
+Fire molten Projectiles from the struck enemy, which will land nearby dealing Attack damage in an area.
+Converts 100 % of Physical damage to Fire damage
+Impact Radius is 0.8 metres
+Fires 3 Molten Projectiles
+ancestral cry projectile triggered by empowered skill on hit [1]
+base is projectile [1]
+display statset hide usage stats [1]
+skill mortar maximum projectile distance [15]
+skill mortar minimum projectile distance [5]
+triggerable in any set [1]
+Skills can be managed in the Skills Panel.
+Show hidden stats Open Video
+Recommended Support Gems /5
+Tier
+Gems
+1
+Fire Attunement , Magnified Area I , Prolonged Duration I
+2
+Elemental Armament II , Heightened Charges , Delayed Gratification
+3
+Prolonged Duration II
+4
+Fire Exposure , Burst Nova
+5
+Close Combat II , Brambleslam
+From /1
+Uncut Skill Gem (Level 13)
+Level Effect /28
+Level
+Requires Level
+Str
+Mana
+AncestralCryShockwavePlayer
+AncestralCryProjectilePlayer
+13
+52
+92
+29
+149%
+165%
+14
+58
+103
+31
+160%
+171%
+15
+64
+113
+33
+171%
+178%
+16
+66
+116
+35
+183%
+184%
+17
+72
+126
+37
+197%
+191%
+18
+78
+137
+39
+211%
+197%
+19
+84
+147
+41
+227%
+204%
+20
+90
+157
+44
+245%
+211%
+21
+46
+264%
+218%
+22
+49
+284%
+225%
+23
+51
+306%
+233%
+24
+54
+330%
+240%
+25
+57
+355%
+248%
+26
+59
+383%
+257%
+27
+62
+413%
+265%
+28
+65
+444%
+274%
+29
+68
+479%
+283%
+30
+71
+516%
+292%
+31
+75
+556%
+302%
+32
+78
+599%
+312%
+33
+81
+645%
+322%
+34
+85
+695%
+333%
+35
+88
+748%
+344%
+36
+92
+806%
+356%
+37
+96
+869%
+367%
+38
+100
+936%
+380%
+39
+104
+1008%
+392%
+40
+108
+1086%
+405%
+Acronym
+Slam , Melee , Trigger , Warcry , Glory , Physical damage , Fire damage , Projectile , Consume
+Id
+AncestralCry
+BaseType
+Ancestral Cry
+Class
+Skill Gems
+TargetTypes
+Any
+Type
+Buff, Area, Duration, Warcry, ConsumesCharges, HasUsageCondition, Nova, Fire, TriggersOtherSkill, SkillConsumesEnduranceChargesOnUse, EmpowersOtherSkill, UsableWhileMoving, CanGainGlory
+BuffIcon
+ItemType
+Metadata/Items/Gem/SkillGemAncestralCry
+ActiveSkillsCode
+ancestral_cry
+Version history /4
+Version
+Changes
+0.5.0
+* Fixed a bug where Echoing Cry was able to support Ancestral Cry.
+0.4.0c
+* Fixed a client crash when trying to level up the Ancestral Cry gem in certain situations.
+0.4.0
+- Ancestral Cry is no longer mistakenly supportable by cooldown supports.
+- Ancestral Cry: Volcanic Eruption now deals 165-211% of Attack Damage (previously 82-105%) at Gem levels 13-20. Now triggers Volcanic Steps every 1.2 metres travelled (previously on footstep).
+- Fixed a bug where Battershout Support wasn't working with Fortifying Cry nor Ancestral Cry.
+0.3.0
+- Added a new Strength Skill Gem — Ancestral Cry: Perform a Warcry using Glory gained by Igniting enemies to turn you into an embodiment of Kaom. While embodying Kaom, your footsteps Trigger Volcanic Steps, Melee Strikes and Slams are Ancestrally Boosted, and your Melee Attack Hits Trigger Volcanic Eruption.
+Supported By /263
+Fire Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Fire damage but deal less Cold and Lightning damage.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Efficiency I Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Efficiency II Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Knockback Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Knock Back targets.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Life Leech I Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Life Leech II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Life Leech III Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing their Physical damage to Leech Life and preventing Leech gained this way from being removed at full Life.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Heavy Swing Tier: 4 (Item Level 45)
+Supports Melee Attacks , boosting their Physical damage at the cost of Attack Speed.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Bloodlust Supports Melee Attacks that Hit , causing them to deal more damage against Bleeding targets, but preventing them from inflicting Bleeding .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Fire Penetration II Supports any Skill that Hits , making those Hits ignore the target's Fire resistance.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Bleed I Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Bleed II Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Bleed III Supports any Skill that Hits , causing it to inflict Bleeding .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Bleed IV Supports any Skill that Hits , causing it to deal more Melee Physical damage to Bleeding targets, but be unable to inflict Bleeding itself. Supported Skills also inflict Incision on Hit .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Immolate Tier: 3 (Item Level 33)
+Supports Attacks , granting them extra Fire Damage against Ignited enemies but making them unable to Ignite enemies themselves.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Brutality I Tier: 1
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Brutality II Tier: 2 (Item Level 16)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Pure Brutality Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Rage I Tier: 1
+Supports Melee Attacks that Hit , causing them to grant Rage on Hit .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Rage II Tier: 4 (Item Level 45)
+Supports Melee Attacks that Hit , causing them to grant Rage on Hit .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Rage III Tier: 5 (Item Level 55)
+Supports Melee Attacks , causing them to grant Rage on Hit . Supported Skills have signficantly higher Attack speed while the user is not at maximum Rage .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Lifetap Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit .
+Atalui's Bloodletting Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit .
+Execute I Tier: 1
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Execute II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Execute III Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life , as well as dealing more damage while you are on Low Life .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Jagged Ground Tier: 2 (Item Level 16)
+Supports Slam Skills, causing them to consume Endurance Charges on use to create Jagged Ground . Cannot Support Skills which already consume Endurance Charges .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Tectonic Ground Tier: 5 (Item Level 55)
+Supports Slam Skills, causing their Aftershocks to create patches of Jagged Ground .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Compressed Duration I Tier: 1
+Supports any Skill with a duration, making that duration shorter.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Compressed Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration shorter.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Prolonged Duration I Tier: 1
+Supports any Skill with a duration, making that duration longer.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Prolonged Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration longer.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Ignite I Tier: 1
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Ignite II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Ignite III Tier: 5 (Item Level 55)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Searing Flame I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Searing Flame II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Searing Flame III Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Eternal Flame I Tier: 1
+Supports any Skill that Hits , causing its Ignites to last longer.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Eternal Flame II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing its Ignites to last longer.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Inferno Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to refresh Ignites on Critical Hit .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Exploit Weakness Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal more damage against targets with Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Enraged Warcry I Tier: 4 (Item Level 45)
+Supports Warcries , causing them to spend Rage to bypass their Cooldown.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Enraged Warcry II Tier: 5 (Item Level 55)
+Supports Warcries , causing them to spend Rage to bypass their Cooldown.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Combustion Tier: 3 (Item Level 33)
+Supports Attacks Skills. Killing an enemy Ignited by Supported Skills imbues your Attacks with Fire damage for a short time.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Stun I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Stun II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Relentless Stun Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to build up Stun significantly more quickly, at the cost of damage.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Break Endurance Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing the Skill to have a chance based on the target's Power to grant an Endurance Charge when Fully Breaking target Armour .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Raging Cry Tier: 2 (Item Level 16)
+Supports Warcry Skills, causing them to grant you Rage on use depending on counted monster Power .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Armour Demolisher I Tier: 1
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Armour Demolisher II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Rageforged I Tier: 4 (Item Level 45)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage. If you don't have enough Rage to spend, the damage bonus will not apply.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Rageforged II Tier: 5 (Item Level 55)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage, with a chance to skip spending Rage while still benefitting as though it had. If you don't have enough Rage to spend, the damage bonus will not apply.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Armour Explosion Tier: 1
+Supports Attacks and Warcries that Hit , causing them to Trigger a Fiery Explosion when they Fully Break an enemy's Armour .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Armour Implosion Tier: 3 (Item Level 33)
+Supports Attacks and Warcries that Hit , causing them to Trigger an Implosion when they Hit an enemy with Fully Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Fire Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Ignite
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Deep Cuts I Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Deep Cuts II Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Corrupting Cry I Tier: 3 (Item Level 33)
+Supports Warcries , Triggering Corrupted Cry to inflict Corrupted Blood on targets in their area of effect.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Corrupting Cry II Tier: 5 (Item Level 55)
+Supports Warcries , Triggering Corrupted Cry to inflict Corrupted Blood on targets in their area of effect.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Paquate's Pact Supports Warcries , Triggering Twisted Pact to inflict Corrupted Blood on targets in their area of effect, at the cost of your Life.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Compound Fracture Tier: 3 (Item Level 33)
+Supports Skills that Hit . Supported Skills Aggravate Bleeding on Hitting Heavily Stunned targets.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Armour Break II Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Armour Break III Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Elemental Armament I Tier: 1
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Elemental Armament II Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Elemental Confluence Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more Elemental damage and to deal more damage for each Elemental Ailment on targets they Hit . Supported Skills cannot themselves inflict Elemental Ailments .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Heft Tier: 5 (Item Level 55)
+Supports Skills which deal damage, increasing the maximum Physical damage of their Hits .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Innocence's Ambition Supports Projectiles Skills. Initial Projectiles created by Supported Skills will always Pierce Ignited targets, but Supported Skills cannot inflict Ignite themselves.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Battershout Tier: 1
+Supports Warcry Skills. Supported Skills Consume Fully Broken Armour to trigger Physical damage explosions on targets within their range but cannot themselves Break Armour .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Rusted Spikes Supports Skills which deal damage with Hits . When Supported Skills Pin a target, they also Aggravate Bleeding on that target.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Clash Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit . Supported Skills deal more damage while you have a lower percentage of your Life remaining than the target struck, but less damage when the reverse is true.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Spar Supports Melee Attacks that Hit . Supported Skills are more capable of Stunning targets the closer you are to being Heavily Stunned .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Quill Burst Tier: 3 (Item Level 33)
+Supports Melee Attack Skills that Hit . Supported Skills trigger Quill Burst, which deals your Thorns damage in an Area around the target struck. Quill Burst can only be triggered on Hit after you've
+Retaliated with Thorns damage. Cannot Support Skills used by Minions .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Rip Tier: 3 (Item Level 33)
+Supports Melee Attacks you use or Trigger yourself that Hit . Killing Blows with Supported Skills on Bleeding targets create a Blood Remnant , which can be collected to temporarily increase your Life Regeneration rate.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Tear Tier: 3 (Item Level 33)
+Supports Melee Attacks you use or Trigger yourself that Hit . On-Kill effects caused by Killing Blows with Supported Skills on Bleeding targets have a chance to occur twice.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Brink I Tier: 1
+Supports Melee Attacks that Hit . Supported Skills build up Heavy Stun more quickly, but cannot themselves Heavy Stun .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Brink II Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit . Supported Skills build up Heavy Stun more quickly, but cannot themselves Heavy Stun .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Tireless Tier: 1
+Supports Skills that can Empower a specific number of other Skills. Attacks Empowered by Supported Skills have a chance not to lower the Empowerment count of Supported Skills when they are used.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Incision Supports Attacks that Hit . Supported Skills inflict Incision on Hit , which causes targets to be increasingly more likely to be inflicted with Bleeding . All Incision is removed from a target on inflicting it with Bleeding .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Brambleslam Tier: 5 (Item Level 55)
+Supports Slams , making them Trigger Hazardous Brambles which damage and Maim targets. Cannot Support Skills used by Minions or Totems .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Enduring Impact I Tier: 1
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Enduring Impact II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Xoph's Pyre Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Ignite .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Uul-Netol's Embrace Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Break Armour .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Uhtred's Exodus Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Amanamu's Tithe Supports any Skill that Hits , granting an Abyssal Monster Modifier when it Culls a target.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Exposing Cry Tier: 4 (Item Level 45)
+Supports Warcries , causing them to apply Exposure on Hit .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Zerphi's Infamy Supports Attacks and Warcries you use yourself. Supported Skills gain a Glory requirement, and build Glory when you spend Life on Skills. Supported Skills deal more damage and have significantly
+increased area of effect.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Vruun's Inevitability Supports Melee Attacks , causing them to gain Combo when you successfully Strike targets with other Melee Attacks . Supported Skills expend their Combo when used, gaining more area of effect the higher Combo they had. Cannot Support Skills which already gain Combo , or Skills used by Minions .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Overpowering Fury Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Heavily Stunning a target with Supported Skills infuses your damage with Physical damage for a short time.
+Open Wound Tier: 1
+Supports Attacks that Hit , causing targets to take increased Physical damage from all sources while inflicted with Bleeding from those skills.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Open Wound II Tier: 5 (Item Level 55)
+Supports Attacks that Hit , increasing the duration of Bleeding they inflict and making targets take increased Physical damage from all sources for as long as that Bleeding lasts.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Glorious Carnage Tier: 1
+Supports Skills which can require Glory , causing them to generate Glory when you kill a target.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Bloodthirst Tier: 2 (Item Level 16)
+Supports Melee Attacks that Hit , causing them to generate Rage on Hitting a Bleeding target.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Unstable Ground Tier: 1
+Supports Slams , causing Jagged Ground they create to increase the damage taken by enemies standing on it.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Sevira's Devotion Supports Attacks that Hit , triggering Blood Nova from the struck enemy.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Breaking Pin Tier: 1
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also have their Armour Broken when Hit .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Infernal Empowerment Tier: 1
+Supports Skills that can Empower Skills other than themselves. Melee Attacks Empowered by Supported Skills will cause targets to Combust when Killed .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Inner Rage Tier: 5 (Item Level 55)
+Supports Attacks , causing them to grant Rage when Consuming Darkness .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Multishot I Tier: 1
+Supports Projectile Skills, making them fire extra Projectiles . Also lowers Attack and Cast speed of Supported Skills, as well as lessening their damage.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Multishot II Tier: 2 (Item Level 16)
+Supports Projectile Skills, making them fire extra Projectiles . Also lowers Attack and Cast speed of Supported Skills, as well as lessening their damage.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Nova Projectiles Tier: 2 (Item Level 16)
+Supports Projectile Skills, making them fire Projectiles in a circle. Does not Support Skills which rain down Projectiles from above.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Projectile Acceleration Tier: 1
+Supports Projectile Skills, making those Projectiles travel faster.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Phasing Tier: 4 (Item Level 45)
+Supports Projectile Skills, making those Projectiles travel faster, and causing them to not collide with nearby targets.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Heightened Accuracy I Tier: 1
+Supports Attacks that Hit , causing them to gain Accuracy .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Heightened Accuracy II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to gain Accuracy , and never miss against targets on full Life.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Lightning Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Lightning damage but deal less Cold and Fire damage.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Pierce I Tier: 1
+Supports Projectile Skills, making their Projectiles Pierce a target but deal less damage after doing so.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Pierce II Tier: 3 (Item Level 33)
+Supports Projectile Skills, making their Projectiles Pierce a target.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Pierce III Tier: 5 (Item Level 55)
+Supports Projectile Skills, making their Projectiles Pierce an unlimited number of targets, losing damage as they do so.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Surprise Attack Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to Blind on Hit against targets on full life.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Blinding Potency Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing Blind it inflicts to have increased effect.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Fork Tier: 3 (Item Level 33)
+Supports Projectile Skills, making their Projectiles Fork .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Heavy Projectiles I Tier: 1
+Supports Projectile Skills, making those Projectiles travel more slowly but deal more damage.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Heavy Projectiles II Tier: 3 (Item Level 33)
+Supports Projectile Skills, making those Projectiles travel more slowly but deal more damage.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Shock Tier: 1
+Supports any Skill that Hits , making it more likely to Shock .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Poison I Supports any Skill that Hits , giving it a chance to Poison targets.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Poison II Supports any Skill that Hits , giving it a chance to Poison targets.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Poison III Supports any Skill that Hits , giving it a chance to Poison targets and causing it to inflict more powerful Poisons against Bleeding targets.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Maim Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to Maim targets.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Lasting Shock Tier: 2 (Item Level 16)
+Supports any Skill that Hits or inflicts Shock , causing its Shocks to be inflicted less often but last longer.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Close Combat I Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Close Combat II Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Overamplification Tier: 4 (Item Level 45)
+Supports any Skill that Hits , making its Shocks more effective but reflecting them back to you as well.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Neural Overload Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Nearby targets are marked when they are Primed for Electrocution , and hitting a marked target with a Supported Skill will Electrocute them.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Corrosion Tier: 1
+Supports any Skill that Hits , causing Poison it applies to also Break target Armour . Cannot Support Skills that Consume Fully Broken Armour .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Bursting Plague Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it Poisons to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by Minions .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Electrocute Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing its Lightning damage to Electrocute targets.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Eonyr's Thunder Supports any Skill that Hits , causing its Lightning damage to Electrocute targets but preventing it from inflicting Shock . Targets slain while Electrocuted by Supported Skills explode, dealing a percentage of their maximum Life as Lightning damage.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Lockdown Supports any Skill that Hits , causing any Pin buildup it inflicts to be stronger the closer the target is to you.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Mobility Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, allowing you to move faster while using them.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Pin Tier: 1
+Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Pin II Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun , as well as granting Critical Hit Chance against Immobilised targets.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Pin III Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun . Pin buildup caused by Supported Skill is lessened, but Pin duration is significantly longer.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Bounty Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it kills to grant Flask and Charm charges.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Bounty II Supports any Skill that Hits , causing enemies it kills to grant more Flask and Charm charges.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Mana Bounty Supports any Skill that Hits , causing enemies it kills to grant more Mana Flask charges.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Life Bounty Supports any Skill that Hits , causing enemies it kills to grant more Life Flask charges.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Life Drain Tier: 1
+Supports any Skill that Hits , causing you to recover Life when it Culls a target.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Soul Drain Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing you to recover Mana when it Culls a target.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Innervate Tier: 1
+Supports damaging Skills you use or Trigger yourself. Shocking or Electrocuting targets with Supported Skills imbues your damage with Lightning damage for a short time.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Escalating Poison Tier: 1
+Supports any Skill that Hits , allowing it to inflict an extra Poison on targets but shortening the duration of those Poisons .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Murderous Intent Supports Skills that can Empower Skills other than themselves, causing Skills they Empower to Cull targets.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Lightning Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Shock .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Deadly Poison I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Deadly Poison II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Swift Affliction I Tier: 1
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Swift Affliction II Tier: 3 (Item Level 33)
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Acute Affliction Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non- Ailment damage over time.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Slow Potency Tier: 1
+Supports any Skill, causing Slows it inflicts to be more powerful.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Culling Strike I Tier: 4 (Item Level 45)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Culling Strike II Tier: 5 (Item Level 55)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit , and increasing the threshold at which they will Cull targets.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Longshot I Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Longshot II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Break Posture Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to Daze targets when they fully Break Armour .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Cooldown Recovery I Tier: 3 (Item Level 33)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Cooldown Recovery II Tier: 4 (Item Level 45)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Culmination I Tier: 3 (Item Level 33)
+Supports Melee Attack Skills you use yourself that Hit . Supported Skills gain Combo when you successfully Strike targets with other Melee Attacks . Supported Skills reset their Combo on use, dealing more damage the higher Combo you had on use. Cannot Support Skills which already gain Combo .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Culmination II Tier: 5 (Item Level 55)
+Supports Melee Attack Skills you use yourself that Hit . Supported Skills gain Combo when you successfully Strike targets with other Melee Attacks . Supported Skills reset their Combo on use, dealing more damage the higher Combo you had on use. Cannot Support Skills which already gain Combo .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Malady Supports Skills which Hit , causing base chance to inflict Bleeding with Supported Skills to instead apply to base chance to Poison and vice versa.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Retreat I Tier: 1
+Supports Skills which create Projectiles . Supported Skills deal more damage with Projectiles if you have struck with a damaging Melee Hit in the last eight seconds, but cannot themselves deal Melee damage.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Retreat II Tier: 3 (Item Level 33)
+Supports Skills which create Projectiles . Supported Skills deal more damage with Projectiles if you have struck with a damaging Melee Hit in the last eight seconds, but cannot themselves deal Melee damage.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Retreat III Tier: 5 (Item Level 55)
+Supports Skills which create Projectiles . Supported Skills deal more damage with Projectiles if you have struck with a damaging Melee Hit Recently , but cannot themselves deal Melee damage.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Pursuit I Tier: 1
+Supports Melee Attacks that Hit . Supported Skills deal more Melee damage if you have struck with a Projectile Attack Hit in the last eight seconds, but cannot themselves deal Projectile damage.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Pursuit II Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit . Supported Skills deal more Melee damage if you have struck with a Projectile Attack Hit in the last eight seconds, but cannot themselves deal Projectile damage.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Pursuit III Tier: 5 (Item Level 55)
+Supports Melee Attacks that Hit . Supported Skills deal more Melee damage if you have struck with a Projectile Attack Hit in the last two seconds, but cannot themselves deal Projectile damage.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Overreach Supports Attacks which deal damage in an area. Supported Skills have significantly increased area of effect, but are less Accurate against nearby targets.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Commiserate Supports Skills you use or Trigger yourself which Hit . Supported Skills inflict more powerful Ailments if you are afflicted with those Ailments when you inflict them, while also removing from you any Ailment that they inflict.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Blindside Supports any Skill that Hits . Supported Skills are more likely to Critically Hit Blinded targets, and deal more damage with Critical Hits against Blinded targets, but cannot themselves inflict Blind .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Punch Through Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit . Supported Skills apply Easy Target when Knocking Back targets, causing the next Projectile Attack Hit they take to deal increased damage.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Frenzied Riposte Tier: 2 (Item Level 16)
+Supports Attacks you use or Trigger yourself that Hit , causing them to Consume the Parried Debuff on Hit to grant you a Frenzy Charge . Cannot Support Skills which already Consume the Parried Debuff .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Heightened Charges Tier: 2 (Item Level 16)
+Supports any Skill that consume Charges , granting a chance for benefits of that consumption to be doubled.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Delayed Gratification Tier: 2 (Item Level 16)
+Supports Skills with a Usage Condition . Supported Skills can be used an additional time after their Condition has been met, but meeting that Condition is harder.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Impale Tier: 4 (Item Level 45)
+Supports Attacks that Hit , causing them to Impale on Hit , but be unable to extract Impales .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Deliberation Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, causing you to move slower while using them, but granting more damage in exchange.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Admixture Supports any Skill that Hits . Bleeding inflicted by those Hits is more effective against Poisoned targets, and Poison is more effective against Bleeding targets.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Charge Inhibitor Tier: 2 (Item Level 16)
+Supports any Skill you use or Trigger yourself, causing it to deal more Damage if you have a Charge but prevents it from consuming Charges . Cannot Support Skills which require Charges to be used.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Frozen Spite Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing Killing Blows on Frozen targets to Trigger Ice Fragments . Cannot Support Skills used by Minions or Totems .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Tul's Stillness Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Freeze Buildup .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Rakiata's Flow Supports Skills that Hit , causing those Hits to treat target Elemental Resistances as inverted.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Tacati's Ire Supports Skills which Hit . Poison inflicted with Supported Skills deals damage faster the higher your Rage .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Arakaali's Lust Supports any Skill that Hits , causing it to deal more damage the more Poisons are on the target.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Sharpened Blades Tier: 2 (Item Level 16)
+Supports Melee Attacks that Hit and are made with Bladed weapons. When Supported Skills Dismember a target, you gain a Buff that causes you to deal extra Physical damage.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Blood Reave Tier: 4 (Item Level 45)
+Supports Melee Attacks that Hit , causing you to gain Blood-Soaked when they kill a Bleeding target but preventing them from inflicting Bleeding .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Wind Blades Tier: 5 (Item Level 55)
+Supports Melee Attacks that Hit and are made with Bladed weapons, causing them to inflict Wind Blades on Hit .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Hyrri's Draw Supports Bow Attacks , making them fire extra Projectiles but lowering their Attack speed and Projectile speed.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Amplification Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making its Shocks more effective.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Sitting Duck Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also take increased Physical damage while Pinned .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Excision Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to remove an additional Impale on Hit .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Dark Torture Tier: 5 (Item Level 55)
+Supports Melee Attacks , causing them to spend Darkness to count as Attacking from Stealth .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Sand and Death Tier: 4 (Item Level 45)
+Supports Melee Skills which Hit enemies. Grants Sand-Ingrained on Killing a Blinded enemy with a Hit from supported Skills.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Cold Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Cold damage but deal less Fire and Lightning damage.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Magnified Area I Tier: 1
+Supports any Skill with an area of effect, making it larger.
+Magnified Area II Tier: 3 (Item Level 33)
+Supports any Skill with an area of effect, making it larger.
+Supercritical Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage with Critical Hits but have less Critical Hit chance.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Mana Leech Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Mana.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Oisín's Oath Supports any Skill that Hits , causing it to Leech Mana based on [Elementaldamage|Elemental] damage instead of Physical damage.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Chaos Attunement Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Gain Chaos damage but cost more Mana.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Concentrated Area Tier: 1
+Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher.
+Ice Bite I Tier: 1
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Ice Bite II Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Bhatair's Vengeance Supports Attacks and Warcries you use or Trigger yourself that Hit . Freezing a target with Supported Skills infuses you and your allies with Cold for a short time.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Freeze Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making it more effective at Freezing targets.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Elemental Focus Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more [Elementaldamage|Elemental damage] but be unable to inflict Elemental Ailments .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Wildfire Tier: 2 (Item Level 16)
+Supports any Skill that Hits , Spreading Ignites it inflicts to nearby targets after a delay.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Withering Touch Tier: 1
+Supports any Skill that Hits , giving it a chance to Wither targets on Hit .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Frost Nexus Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to create patches of Chilled Ground around Frozen targets.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Shock Siphon Supports any Skill that Hits , causing you to recover Energy Shield when it kills a Shocked target.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Shock Conduction I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Shock Conduction II Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target. Always Shocks targets which are Drenched .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Deep Freeze Tier: 1
+Supports any Skill that Hits , causing Freeze it inflicts to last longer.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Pinpoint Critical Supports any Skill that Hits , causing it to Critically Hit more often but deal less damage with Critical Hits .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Perpetual Charge Tier: 1
+Supports Skills that consume Power, Frenzy or Endurance Charges on use, giving them a chance not to remove each Charge while still gaining the benefits of consuming them.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Frostfire Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Consume Freeze completely on Igniting a Frozen target to boost the effect of the Ignite . Cannot Support Skills that Consume Freeze or Ignite .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Stormfire Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Targets Shocked by Supported Skills take additional Lightning damage when taking Fire damage from Ignite .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Biting Frost I Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze . Cannot Support Skills that already Consume Freeze .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Biting Frost II Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze , leaving them Chilled . Cannot Support Skills that already Consume Freeze .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Fiery Death Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing targets it Ignites to have a chance to explode on death.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Find Weakness Tier: 1
+Supports any Skill that Hits , causing them to apply Critical Weakness to targets on full life.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Cold Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Freeze .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Fire Mastery Tier: 5 (Item Level 55)
+Supports Fire Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Potent Exposure Tier: 2 (Item Level 16)
+Supports Skills which can inflict Exposure on targets, increasing the effect of that Exposure .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Rising Tempest Tier: 2 (Item Level 16)
+Supports Skills which deal damage, raising Elemental damage dealt for each Elemental Type of Skills used in the past 8 seconds. Cannot Support Skills used by Minions .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Astral Projection Tier: 3 (Item Level 33)
+Supports Nova Skills, causing those Skills to be centred on the target location instead of your location.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Expanse Tier: 1
+Supports any Skill that you use yourself, granting it significantly larger area of effect but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Fluke Tier: 3 (Item Level 33)
+Supports Skills which Trigger other Skills. Skills Triggered by Supported Skills have their damage randomly raised or lowered when Triggered , as well as recovering a random percentage of their cost when Triggered .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Ixchel's Torment Supports Skills which Trigger other Skills. Skills Triggered by Supported Skills have their damage, area of effect, and Projectile Speed randomly raised or lowered when Triggered , as well as recovering a random amount of their cost when Triggered .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Bone Shrapnel Tier: 2 (Item Level 16)
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Profanity Tier: 1
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Pervasive Profanity Tier: 5 (Item Level 55)
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Sin's Lament Supports Skills which can fire Projectiles . Projectiles from Supported Skills always Fork when the initial Projectile Hits a Frozen target, but Supported Skills cannot build up Freeze themselves.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Embitter Tier: 2 (Item Level 16)
+Supports Skills which can damage targets with Hits , causing all sources of damage Gained to instead be treated as damage Gained as extra Cold for Supported Skills.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Static Shocks Tier: 3 (Item Level 33)
+Supports Skills which Hit . Shocking or Electrocuting a target with Hits from Supported Skills Triggers Static Shocks, causing that target to become a source of Lightning damage sending pulses towards nearby targets.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Grounding Rod Tier: 3 (Item Level 33)
+Supports Attacks which Hit , applying the Grounding Rod Debuff to enemies you Electrocute with Supported Skills. Hitting an enemy afflicted by Grounding Rod with a Chaining Lightning beam Triggers Lightning Burst. Grounding Rod is removed when the enemy is no longer Electrocuted .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Living Lightning I Tier: 2 (Item Level 16)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Living Lightning II Tier: 4 (Item Level 45)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Electromagnetism Tier: 3 (Item Level 33)
+Supports Skills that Hit . When Supported Skills Hit a target that is near Shocked or Electrocuted targets, trigger Shocking Rift, sucking in nearby targets, Hindering them, and dealing Lightning damage at an interval.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Esh's Radiance Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Shock .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Varashta's Blessing Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Coursing Current Tier: 1
+Supports Skills which Hit . Shocking or Electrocuting a target with Supported Skills Triggers Coursing Current, which sends Chaining Lightning Projectiles to nearby Drenched targets.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Brittle Armour Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Freezing a target with Supported Skills causes Physical damage against them to Break Armour . Fully Breaking Armour with Supported Skills also increases Cold damage taken from Hits .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Practical Magic Tier: 3 (Item Level 33)
+Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Practical Magic II Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Elemental Penetration Supports any Skill that Hits , making those Hits Penetrate target Elemental resistances.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Pinned Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing any Pin it inflicts to last longer.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Reprieve Tier: 3 (Item Level 33)
+Supports Skills you use yourself, causing nearby targets to be briefly Slowed on Skill use.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Prolonged Electrocution Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Electrocution it inflicts to last longer and apply Jolt stacks on targets, increasing the Lightning Damage they take.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Sevira's Malice Supports any Skill that Hits , causing it to Consume Freeze on the target to inflict Corrupted Blood . Cannot Support Skills that already Consume Freeze .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Darktongue's Reproach Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Uhtred's Rite Supports Skills with Cooldowns, causing them to grant Overflowing Chalice when used. Supported Skills deal more damage during the effect of your Life Flask and have increased Mana Cost Efficiency during the effect of your Mana Flask.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Vruun's Aftermath Supports Warcries , causing them to destroy Ice Crystals and Ice Fragments . Supported Skills Empower additional Attacks if they destroy enough Ice Crystals and Ice Fragments .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Vorana's Siege Supports Skills which Hit targets and have an area of effect, increasing the affected area and causing it to Hit Isolated targets harder.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Mórrigan's Insight Supports any Skill that Hits , causing it to deal more damage and trigger Nature's Exchange when consuming Freeze on targets. Cannot Support Skills that already Consume Freeze .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Concussive Runes Supports Attacks that Hit , causing a Runic Shockwave to erupt under targets they Heavy Stun . The Shockwave costs Runic Ward , and will not Trigger if you do not have enough Runic Ward .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Runic Infusion Supports Attacks you use or Trigger yourself, causing them to cost Runic Ward to use but deal additional Physical damage based on their Runic Ward cost. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Runic Extraction Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a Verisium Infusion Remnant .
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Scouring Flame Supports any Skill that Hits , causing inflicted Ignites to deal more damage but the Skill to gain a Runic Ward cost.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Olroth's Conviction Supports Skills that can Empower a specific number of other Skills, causing them to apply to more Skill uses.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Olroth's Hubris Supports Attacks you use or Trigger yourself that Hit , causing them to cost Runic Ward to use but deal additional Physical and Cold damage based on their Runic Ward cost, in addition to causing Physical damage to Contribute to Freeze buildup. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Ancestral Cry
+You have embodied Kaom. Your Strikes and Slams are Ancestrally Boosted .
+base_actor_scale_+%
+ancestral_cry_fire_damage_+%_final_from_gem_quality
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+2
+Code base actor scale +% IsPublic 1 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 1 IsVirtual 0 IsScalable 1 StatSemantics 1
+Code ancestral cry fire damage +% final from gem quality IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 1
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

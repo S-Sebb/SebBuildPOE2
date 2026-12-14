@@ -1,0 +1,1228 @@
+Kalguuran Standard - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Kalguuran Standard SkillGemCulturalBannerKalguur
+Supported By /230
+SkillGemCulturalBannerKalguur ">
+Kalguuran Standard
+Attack
+Buff , Persistent , Trigger , AoE , Lightning , Duration , Hazard
+Level: (1 — 20)
+Requires: Level (1 — 90)
+Your placed Banners periodically mark the ground with runes. These Runemarks explode when enemies approach dealing Attack damage that is not based on your Weapon 's damage, applying Electrocution Buildup , and Buffing nearby Allies .
+Kalguuran Standard
+Create (5 — 7) Runemarks when you place a Banner
+Placed Banners creates a Runemark every (0.7 — 0.8) seconds
+Modifiers to Cooldown Recovery Rate also apply to
+Runemark frequency
+cultural standard limit [1]
+skill desired amount override [1]
+Runemark
+Runemarks arm after 0.4 seconds
+Runemarks explode 0.3 seconds after activation
+Activation radius is 0.5 metres
+Limit 20 Runemarks
+base deal no damage [1]
+secondary skill triggered by primary skill of gem [1]
+Additional Effects From Quality:
+cultural banner kalguur buff damage % to gain as lightning [0,10]
+Explosion
+(1 — 12) to (8 — 223) base Lightning Damage
+Converts 100 % of Physical damage to Lightning damage
+Lightning damage from this skill Contributes to
+Electrocution Buildup
+Explosion radius is 1.2 metres
+Explosion Buffs Allies within 1.4 metres for 4 seconds
+Allies gain (30 — 125) Guard when Buffed
+Buff grants 10 % of Damage Gained as Extra Lightning Damage
+base cultural banner spawned object limit [20]
+base skill show average damage instead of dps [1]
+is area damage [1]
+is hazard [1]
+replace main hand unarmed attack stats with nothing type [1]
+rune hazard arming time ms [400]
+rune hazard detonate time ms [300]
+secondary skill triggered by primary skill of gem [1]
+Place one or more Skill Gems into this Meta Gem's sockets in the Skills Panel. The socketed Skills will be incorporated into the Meta Gem's effect.
+Show hidden stats
+Recommended Support Gems /5
+Tier
+Gems
+1
+Lightning Attunement , Shock , Rearm I
+2
+Elemental Armament II , Elemental Penetration
+3
+Close Combat I , Cooldown Recovery I , Static Shocks
+4
+Execute II , Lightning Exposure , Living Lightning II
+5
+Close Combat II , Lightning Mastery , Rearm II
+From /1
+Bannerlord of the Kalguur
+Level Effect /40
+Level
+Requires Level
+Explosion
+Placed Banners creates a Runemark every 0.8 seconds
+Create 5 Runemarks when you place a Banner
+1 to 8 base Lightning Damage
+Allies gain 30 Guard when Buffed
+1
+0
+40%
+0.8
+5
+1, 8
+30
+2
+3
+44%
+0.8
+5
+1, 14
+35
+3
+6
+49%
+0.8
+5
+1, 21
+40
+4
+10
+53%
+0.8
+5
+2, 29
+45
+5
+14
+58%
+0.8
+5
+2, 37
+50
+6
+18
+63%
+0.8
+5
+2, 46
+55
+7
+22
+68%
+0.8
+5
+3, 55
+60
+8
+26
+73%
+0.8
+6
+3, 65
+65
+9
+31
+79%
+0.8
+6
+4, 76
+70
+10
+36
+84%
+0.75
+6
+5, 87
+75
+11
+41
+90%
+0.75
+6
+5, 98
+80
+12
+46
+98%
+0.75
+6
+6, 110
+85
+13
+52
+105%
+0.75
+6
+6, 122
+90
+14
+58
+114%
+0.75
+6
+7, 135
+95
+15
+64
+124%
+0.75
+6
+8, 148
+100
+16
+66
+135%
+0.75
+7
+9, 162
+105
+17
+72
+147%
+0.75
+7
+9, 177
+110
+18
+78
+161%
+0.75
+7
+10, 192
+115
+19
+84
+177%
+0.75
+7
+11, 207
+120
+20
+90
+195%
+0.7
+7
+12, 223
+125
+21
+214%
+0.7
+7
+13, 239
+130
+22
+236%
+0.7
+7
+13, 256
+135
+23
+259%
+0.7
+7
+14, 274
+140
+24
+285%
+0.7
+8
+15, 291
+145
+25
+314%
+0.7
+8
+16, 310
+150
+26
+345%
+0.7
+8
+17, 329
+155
+27
+379%
+0.7
+8
+18, 348
+160
+28
+417%
+0.7
+8
+19, 368
+165
+29
+459%
+0.7
+8
+20, 389
+170
+30
+505%
+0.65
+8
+22, 409
+175
+31
+556%
+0.65
+8
+23, 431
+180
+32
+611%
+0.65
+8
+24, 453
+185
+33
+672%
+0.65
+9
+25, 475
+190
+34
+740%
+0.65
+9
+26, 498
+195
+35
+814%
+0.65
+9
+27, 522
+200
+36
+895%
+0.65
+9
+29, 545
+205
+37
+984%
+0.65
+9
+30, 570
+210
+38
+1083%
+0.65
+9
+31, 595
+215
+39
+1191%
+0.65
+9
+33, 620
+220
+40
+1310%
+0.6
+9
+34, 646
+225
+Id
+CulturalBannerKalguur
+BaseType
+Kalguuran Standard
+Class
+Meta Skill Gem
+TargetTypes
+Any
+Type
+OngoingSkill, HasReservation, Persistent, Buff, Duration, NoAttackOrCastTime, AffectedByCooldownRate, Limit
+ItemType
+Metadata/Items/Gems/SkillGemCulturalBannerKalguur
+ActiveSkillsCode
+cultural_banner_kalguur
+Supported By /230
+Fire Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Fire damage but deal less Cold and Lightning damage.
+Kalguuran Standard
+Runemark
+Efficiency I Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Kalguuran Standard
+Runemark
+Efficiency II Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Kalguuran Standard
+Runemark
+Knockback Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Knock Back targets.
+Kalguuran Standard
+Runemark
+Life Leech I Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Kalguuran Standard
+Runemark
+Life Leech II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Kalguuran Standard
+Runemark
+Life Leech III Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing their Physical damage to Leech Life and preventing Leech gained this way from being removed at full Life.
+Kalguuran Standard
+Runemark
+Fire Penetration II Supports any Skill that Hits , making those Hits ignore the target's Fire resistance.
+Kalguuran Standard
+Runemark
+Bleed I Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Kalguuran Standard
+Runemark
+Bleed II Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Kalguuran Standard
+Runemark
+Bleed III Supports any Skill that Hits , causing it to inflict Bleeding .
+Kalguuran Standard
+Runemark
+Bleed IV Supports any Skill that Hits , causing it to deal more Melee Physical damage to Bleeding targets, but be unable to inflict Bleeding itself. Supported Skills also inflict Incision on Hit .
+Kalguuran Standard
+Runemark
+Immolate Tier: 3 (Item Level 33)
+Supports Attacks , granting them extra Fire Damage against Ignited enemies but making them unable to Ignite enemies themselves.
+Kalguuran Standard
+Runemark
+Brutality I Tier: 1
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Kalguuran Standard
+Runemark
+Brutality II Tier: 2 (Item Level 16)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Kalguuran Standard
+Runemark
+Pure Brutality Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Kalguuran Standard
+Runemark
+Lifetap Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit .
+Kalguuran Standard
+Runemark
+Atalui's Bloodletting Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit .
+Kalguuran Standard
+Runemark
+Execute I Tier: 1
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Kalguuran Standard
+Runemark
+Execute II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Kalguuran Standard
+Runemark
+Execute III Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life , as well as dealing more damage while you are on Low Life .
+Kalguuran Standard
+Runemark
+Compressed Duration I Tier: 1
+Supports any Skill with a duration, making that duration shorter.
+Compressed Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration shorter.
+Prolonged Duration I Tier: 1
+Supports any Skill with a duration, making that duration longer.
+Prolonged Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration longer.
+Ignite I Tier: 1
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Kalguuran Standard
+Runemark
+Ignite II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Kalguuran Standard
+Runemark
+Ignite III Tier: 5 (Item Level 55)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Kalguuran Standard
+Runemark
+Searing Flame I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Kalguuran Standard
+Runemark
+Searing Flame II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Kalguuran Standard
+Runemark
+Searing Flame III Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Kalguuran Standard
+Runemark
+Eternal Flame I Tier: 1
+Supports any Skill that Hits , causing its Ignites to last longer.
+Kalguuran Standard
+Runemark
+Eternal Flame II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing its Ignites to last longer.
+Kalguuran Standard
+Runemark
+Inferno Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to refresh Ignites on Critical Hit .
+Kalguuran Standard
+Runemark
+Exploit Weakness Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal more damage against targets with Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Kalguuran Standard
+Runemark
+Combustion Tier: 3 (Item Level 33)
+Supports Attacks Skills. Killing an enemy Ignited by Supported Skills imbues your Attacks with Fire damage for a short time.
+Kalguuran Standard
+Runemark
+Stun I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Kalguuran Standard
+Runemark
+Stun II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Kalguuran Standard
+Runemark
+Relentless Stun Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to build up Stun significantly more quickly, at the cost of damage.
+Kalguuran Standard
+Runemark
+Break Endurance Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing the Skill to have a chance based on the target's Power to grant an Endurance Charge when Fully Breaking target Armour .
+Kalguuran Standard
+Runemark
+Armour Demolisher I Tier: 1
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Kalguuran Standard
+Runemark
+Armour Demolisher II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Kalguuran Standard
+Runemark
+Rageforged I Tier: 4 (Item Level 45)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage. If you don't have enough Rage to spend, the damage bonus will not apply.
+Kalguuran Standard
+Runemark
+Rageforged II Tier: 5 (Item Level 55)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage, with a chance to skip spending Rage while still benefitting as though it had. If you don't have enough Rage to spend, the damage bonus will not apply.
+Kalguuran Standard
+Runemark
+Armour Explosion Tier: 1
+Supports Attacks and Warcries that Hit , causing them to Trigger a Fiery Explosion when they Fully Break an enemy's Armour .
+Kalguuran Standard
+Runemark
+Armour Implosion Tier: 3 (Item Level 33)
+Supports Attacks and Warcries that Hit , causing them to Trigger an Implosion when they Hit an enemy with Fully Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Kalguuran Standard
+Runemark
+Fire Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Ignite
+Kalguuran Standard
+Runemark
+Deep Cuts I Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Kalguuran Standard
+Runemark
+Deep Cuts II Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Kalguuran Standard
+Runemark
+Vitality I Tier: 1
+Supports Persistent Buff Skills, causing you to gain Life Regeneration while the Skill is active.
+Kalguuran Standard
+Runemark
+Vitality II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain Life Regeneration while the Skill is active.
+Kalguuran Standard
+Runemark
+Herbalism I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to gain increased Life recovery from Flasks while the Skill is active.
+Kalguuran Standard
+Runemark
+Herbalism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Life recovery from Flasks while the Skill is active.
+Kalguuran Standard
+Runemark
+Cannibalism I Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing you to recover Life on kill while the Skill is active.
+Kalguuran Standard
+Runemark
+Cannibalism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to recover Life on kill while the Skill is active.
+Kalguuran Standard
+Runemark
+Compound Fracture Tier: 3 (Item Level 33)
+Supports Skills that Hit . Supported Skills Aggravate Bleeding on Hitting Heavily Stunned targets.
+Kalguuran Standard
+Runemark
+Armour Break II Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Kalguuran Standard
+Runemark
+Armour Break III Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Kalguuran Standard
+Runemark
+Elemental Armament I Tier: 1
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Kalguuran Standard
+Runemark
+Elemental Armament II Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Kalguuran Standard
+Runemark
+Elemental Confluence Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more Elemental damage and to deal more damage for each Elemental Ailment on targets they Hit . Supported Skills cannot themselves inflict Elemental Ailments .
+Kalguuran Standard
+Runemark
+Heft Tier: 5 (Item Level 55)
+Supports Skills which deal damage, increasing the maximum Physical damage of their Hits .
+Kalguuran Standard
+Runemark
+Rusted Spikes Supports Skills which deal damage with Hits . When Supported Skills Pin a target, they also Aggravate Bleeding on that target.
+Kalguuran Standard
+Runemark
+Thornskin I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal increased Thorns damage while the Supported Skill is active.
+Kalguuran Standard
+Runemark
+Thornskin II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal increased Thorns damage while the Supported Skill is active.
+Kalguuran Standard
+Runemark
+Direstrike I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal increased Attack damage while on Low Life while the Supported Skill is active.
+Kalguuran Standard
+Runemark
+Direstrike II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal increased Attack damage while on Low Life while the Supported Skill is active.
+Kalguuran Standard
+Runemark
+Cool Headed Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Ignite applied to you to last for a shorter duration while the Supported Skill is active.
+Kalguuran Standard
+Runemark
+Incision Supports Attacks that Hit . Supported Skills inflict Incision on Hit , which causes targets to be increasingly more likely to be inflicted with Bleeding . All Incision is removed from a target on inflicting it with Bleeding .
+Kalguuran Standard
+Runemark
+Enduring Impact I Tier: 1
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Kalguuran Standard
+Runemark
+Enduring Impact II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Kalguuran Standard
+Runemark
+Xoph's Pyre Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Ignite .
+Kalguuran Standard
+Runemark
+Uul-Netol's Embrace Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Break Armour .
+Kalguuran Standard
+Runemark
+Uhtred's Exodus Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Amanamu's Tithe Supports any Skill that Hits , granting an Abyssal Monster Modifier when it Culls a target.
+Kalguuran Standard
+Runemark
+Overpowering Fury Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Heavily Stunning a target with Supported Skills infuses your damage with Physical damage for a short time.
+Kalguuran Standard
+Runemark
+Open Wound Tier: 1
+Supports Attacks that Hit , causing targets to take increased Physical damage from all sources while inflicted with Bleeding from those skills.
+Kalguuran Standard
+Runemark
+Open Wound II Tier: 5 (Item Level 55)
+Supports Attacks that Hit , increasing the duration of Bleeding they inflict and making targets take increased Physical damage from all sources for as long as that Bleeding lasts.
+Kalguuran Standard
+Runemark
+Sevira's Devotion Supports Attacks that Hit , triggering Blood Nova from the struck enemy.
+Kalguuran Standard
+Runemark
+Breaking Pin Tier: 1
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also have their Armour Broken when Hit .
+Kalguuran Standard
+Runemark
+Inner Rage Tier: 5 (Item Level 55)
+Supports Attacks , causing them to grant Rage when Consuming Darkness .
+Kalguuran Standard
+Runemark
+Heightened Accuracy I Tier: 1
+Supports Attacks that Hit , causing them to gain Accuracy .
+Kalguuran Standard
+Runemark
+Heightened Accuracy II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to gain Accuracy , and never miss against targets on full Life.
+Kalguuran Standard
+Runemark
+Lightning Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Lightning damage but deal less Cold and Fire damage.
+Kalguuran Standard
+Runemark
+Surprise Attack Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to Blind on Hit against targets on full life.
+Kalguuran Standard
+Runemark
+Blinding Potency Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing Blind it inflicts to have increased effect.
+Kalguuran Standard
+Runemark
+Shock Tier: 1
+Supports any Skill that Hits , making it more likely to Shock .
+Kalguuran Standard
+Runemark
+Poison I Supports any Skill that Hits , giving it a chance to Poison targets.
+Kalguuran Standard
+Runemark
+Poison II Supports any Skill that Hits , giving it a chance to Poison targets.
+Kalguuran Standard
+Runemark
+Poison III Supports any Skill that Hits , giving it a chance to Poison targets and causing it to inflict more powerful Poisons against Bleeding targets.
+Kalguuran Standard
+Runemark
+Maim Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to Maim targets.
+Kalguuran Standard
+Runemark
+Lasting Shock Tier: 2 (Item Level 16)
+Supports any Skill that Hits or inflicts Shock , causing its Shocks to be inflicted less often but last longer.
+Kalguuran Standard
+Runemark
+Close Combat I Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Kalguuran Standard
+Runemark
+Close Combat II Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Kalguuran Standard
+Runemark
+Second Wind I Tier: 2 (Item Level 16)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Kalguuran Standard
+Runemark
+Second Wind II Tier: 4 (Item Level 45)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Kalguuran Standard
+Runemark
+Second Wind III Tier: 5 (Item Level 55)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown and causing them to recover your Life when a Skill is used and goes on Cooldown.
+Kalguuran Standard
+Runemark
+Overamplification Tier: 4 (Item Level 45)
+Supports any Skill that Hits , making its Shocks more effective but reflecting them back to you as well.
+Kalguuran Standard
+Runemark
+Neural Overload Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Nearby targets are marked when they are Primed for Electrocution , and hitting a marked target with a Supported Skill will Electrocute them.
+Kalguuran Standard
+Runemark
+Corrosion Tier: 1
+Supports any Skill that Hits , causing Poison it applies to also Break target Armour . Cannot Support Skills that Consume Fully Broken Armour .
+Kalguuran Standard
+Runemark
+Bursting Plague Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it Poisons to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by Minions .
+Kalguuran Standard
+Runemark
+Overabundance I Tier: 1
+Supports Skills which have a Limit , increasing that Limit at the cost of their duration..
+Overabundance II Tier: 4 (Item Level 45)
+Supports Skills which have a Limit , increasing that Limit at the cost of their duration..
+Overabundance III Supports Skills which have a Limit , doubling that Limit but Cursing yourself on use. Cannot Support Persistent Skills.
+Electrocute Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing its Lightning damage to Electrocute targets.
+Kalguuran Standard
+Runemark
+Eonyr's Thunder Supports any Skill that Hits , causing its Lightning damage to Electrocute targets but preventing it from inflicting Shock . Targets slain while Electrocuted by Supported Skills explode, dealing a percentage of their maximum Life as Lightning damage.
+Kalguuran Standard
+Runemark
+Lockdown Supports any Skill that Hits , causing any Pin buildup it inflicts to be stronger the closer the target is to you.
+Kalguuran Standard
+Runemark
+Pin Tier: 1
+Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun .
+Kalguuran Standard
+Runemark
+Pin II Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun , as well as granting Critical Hit Chance against Immobilised targets.
+Kalguuran Standard
+Runemark
+Pin III Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun . Pin buildup caused by Supported Skill is lessened, but Pin duration is significantly longer.
+Kalguuran Standard
+Runemark
+Bounty Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it kills to grant Flask and Charm charges.
+Kalguuran Standard
+Runemark
+Bounty II Supports any Skill that Hits , causing enemies it kills to grant more Flask and Charm charges.
+Kalguuran Standard
+Runemark
+Mana Bounty Supports any Skill that Hits , causing enemies it kills to grant more Mana Flask charges.
+Kalguuran Standard
+Runemark
+Life Bounty Supports any Skill that Hits , causing enemies it kills to grant more Life Flask charges.
+Kalguuran Standard
+Runemark
+Life Drain Tier: 1
+Supports any Skill that Hits , causing you to recover Life when it Culls a target.
+Kalguuran Standard
+Runemark
+Soul Drain Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing you to recover Mana when it Culls a target.
+Kalguuran Standard
+Runemark
+Innervate Tier: 1
+Supports damaging Skills you use or Trigger yourself. Shocking or Electrocuting targets with Supported Skills imbues your damage with Lightning damage for a short time.
+Kalguuran Standard
+Runemark
+Escalating Poison Tier: 1
+Supports any Skill that Hits , allowing it to inflict an extra Poison on targets but shortening the duration of those Poisons .
+Kalguuran Standard
+Runemark
+Lightning Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Shock .
+Kalguuran Standard
+Runemark
+Deadly Poison I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Kalguuran Standard
+Runemark
+Deadly Poison II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Kalguuran Standard
+Runemark
+Swift Affliction I Tier: 1
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Kalguuran Standard
+Runemark
+Swift Affliction II Tier: 3 (Item Level 33)
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Kalguuran Standard
+Runemark
+Acute Affliction Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non- Ailment damage over time.
+Kalguuran Standard
+Runemark
+Slow Potency Tier: 1
+Supports any Skill, causing Slows it inflicts to be more powerful.
+Kalguuran Standard
+Runemark
+Precision I Tier: 1
+Supports Persistent Buff Skills, causing you to gain increased Accuracy while the Skill is active.
+Kalguuran Standard
+Runemark
+Precision II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Accuracy while the Skill is active.
+Kalguuran Standard
+Runemark
+Culling Strike I Tier: 4 (Item Level 45)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit .
+Kalguuran Standard
+Runemark
+Culling Strike II Tier: 5 (Item Level 55)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit , and increasing the threshold at which they will Cull targets.
+Kalguuran Standard
+Runemark
+Longshot I Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Kalguuran Standard
+Runemark
+Longshot II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Kalguuran Standard
+Runemark
+Break Posture Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to Daze targets when they fully Break Armour .
+Kalguuran Standard
+Runemark
+Cooldown Recovery I Tier: 3 (Item Level 33)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Kalguuran Standard
+Runemark
+Cooldown Recovery II Tier: 4 (Item Level 45)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Kalguuran Standard
+Runemark
+Malady Supports Skills which Hit , causing base chance to inflict Bleeding with Supported Skills to instead apply to base chance to Poison and vice versa.
+Kalguuran Standard
+Runemark
+Overreach Supports Attacks which deal damage in an area. Supported Skills have significantly increased area of effect, but are less Accurate against nearby targets.
+Kalguuran Standard
+Runemark
+Commiserate Supports Skills you use or Trigger yourself which Hit . Supported Skills inflict more powerful Ailments if you are afflicted with those Ailments when you inflict them, while also removing from you any Ailment that they inflict.
+Kalguuran Standard
+Runemark
+Blindside Supports any Skill that Hits . Supported Skills are more likely to Critically Hit Blinded targets, and deal more damage with Critical Hits against Blinded targets, but cannot themselves inflict Blind .
+Kalguuran Standard
+Runemark
+Warm Blooded Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Freeze applied to you to last for a shorter duration while the Supported Skill is active.
+Kalguuran Standard
+Runemark
+Frenzied Riposte Tier: 2 (Item Level 16)
+Supports Attacks you use or Trigger yourself that Hit , causing them to Consume the Parried Debuff on Hit to grant you a Frenzy Charge . Cannot Support Skills which already Consume the Parried Debuff .
+Kalguuran Standard
+Runemark
+Rearm I Tier: 1
+Supports Skills which create Hazards . Hazards created by Supported Skills have a chance to be rearmed a short duration after triggering.
+Kalguuran Standard
+Runemark
+Rearm II Tier: 5 (Item Level 55)
+Supports Skills which create Hazards . Hazards created by Supported Skills have a chance to be rearmed a short duration after triggering.
+Kalguuran Standard
+Runemark
+Delayed Reaction Tier: 4 (Item Level 45)
+Supports Skills which create Hazards , causing those Hazards to only be able to trigger immediately after creation or at the end of their duration. Created Hazards have significantly lowered duration, and deal more damage.
+Kalguuran Standard
+Runemark
+Impale Tier: 4 (Item Level 45)
+Supports Attacks that Hit , causing them to Impale on Hit , but be unable to extract Impales .
+Kalguuran Standard
+Runemark
+Admixture Supports any Skill that Hits . Bleeding inflicted by those Hits is more effective against Poisoned targets, and Poison is more effective against Bleeding targets.
+Kalguuran Standard
+Runemark
+Charge Inhibitor Tier: 2 (Item Level 16)
+Supports any Skill you use or Trigger yourself, causing it to deal more Damage if you have a Charge but prevents it from consuming Charges . Cannot Support Skills which require Charges to be used.
+Kalguuran Standard
+Runemark
+Frozen Spite Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing Killing Blows on Frozen targets to Trigger Ice Fragments . Cannot Support Skills used by Minions or Totems .
+Kalguuran Standard
+Runemark
+Tul's Stillness Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Freeze Buildup .
+Kalguuran Standard
+Runemark
+Rakiata's Flow Supports Skills that Hit , causing those Hits to treat target Elemental Resistances as inverted.
+Kalguuran Standard
+Runemark
+Tacati's Ire Supports Skills which Hit . Poison inflicted with Supported Skills deals damage faster the higher your Rage .
+Kalguuran Standard
+Runemark
+Arakaali's Lust Supports any Skill that Hits , causing it to deal more damage the more Poisons are on the target.
+Kalguuran Standard
+Runemark
+Controlled Hazard Tier: 4 (Item Level 45)
+Supports Skills which create Hazards , causing those Hazards to be unable to be triggered for 3 seconds after being created.
+Kalguuran Standard
+Runemark
+Amplification Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making its Shocks more effective.
+Kalguuran Standard
+Runemark
+Sitting Duck Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also take increased Physical damage while Pinned .
+Kalguuran Standard
+Runemark
+Excision Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to remove an additional Impale on Hit .
+Kalguuran Standard
+Runemark
+Cold Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Cold damage but deal less Fire and Lightning damage.
+Kalguuran Standard
+Runemark
+Magnified Area I Tier: 1
+Supports any Skill with an area of effect, making it larger.
+Kalguuran Standard
+Runemark
+Magnified Area II Tier: 3 (Item Level 33)
+Supports any Skill with an area of effect, making it larger.
+Kalguuran Standard
+Runemark
+Supercritical Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage with Critical Hits but have less Critical Hit chance.
+Kalguuran Standard
+Runemark
+Mana Leech Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Mana.
+Kalguuran Standard
+Runemark
+Oisín's Oath Supports any Skill that Hits , causing it to Leech Mana based on [Elementaldamage|Elemental] damage instead of Physical damage.
+Kalguuran Standard
+Runemark
+Chaos Attunement Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Gain Chaos damage but cost more Mana.
+Kalguuran Standard
+Runemark
+Concentrated Area Tier: 1
+Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher.
+Kalguuran Standard
+Runemark
+Ice Bite I Tier: 1
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Kalguuran Standard
+Runemark
+Ice Bite II Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Kalguuran Standard
+Runemark
+Bhatair's Vengeance Supports Attacks and Warcries you use or Trigger yourself that Hit . Freezing a target with Supported Skills infuses you and your allies with Cold for a short time.
+Kalguuran Standard
+Runemark
+Freeze Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making it more effective at Freezing targets.
+Kalguuran Standard
+Runemark
+Elemental Focus Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more [Elementaldamage|Elemental damage] but be unable to inflict Elemental Ailments .
+Kalguuran Standard
+Runemark
+Wildfire Tier: 2 (Item Level 16)
+Supports any Skill that Hits , Spreading Ignites it inflicts to nearby targets after a delay.
+Kalguuran Standard
+Runemark
+Withering Touch Tier: 1
+Supports any Skill that Hits , giving it a chance to Wither targets on Hit .
+Kalguuran Standard
+Runemark
+Frost Nexus Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to create patches of Chilled Ground around Frozen targets.
+Kalguuran Standard
+Runemark
+Shock Siphon Supports any Skill that Hits , causing you to recover Energy Shield when it kills a Shocked target.
+Kalguuran Standard
+Runemark
+Shock Conduction I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target.
+Kalguuran Standard
+Runemark
+Shock Conduction II Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target. Always Shocks targets which are Drenched .
+Kalguuran Standard
+Runemark
+Deep Freeze Tier: 1
+Supports any Skill that Hits , causing Freeze it inflicts to last longer.
+Kalguuran Standard
+Runemark
+Pinpoint Critical Supports any Skill that Hits , causing it to Critically Hit more often but deal less damage with Critical Hits .
+Kalguuran Standard
+Runemark
+Frostfire Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Consume Freeze completely on Igniting a Frozen target to boost the effect of the Ignite . Cannot Support Skills that Consume Freeze or Ignite .
+Kalguuran Standard
+Runemark
+Stormfire Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Targets Shocked by Supported Skills take additional Lightning damage when taking Fire damage from Ignite .
+Kalguuran Standard
+Runemark
+Biting Frost I Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze . Cannot Support Skills that already Consume Freeze .
+Kalguuran Standard
+Runemark
+Biting Frost II Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze , leaving them Chilled . Cannot Support Skills that already Consume Freeze .
+Kalguuran Standard
+Runemark
+Fiery Death Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing targets it Ignites to have a chance to explode on death.
+Kalguuran Standard
+Runemark
+Find Weakness Tier: 1
+Supports any Skill that Hits , causing them to apply Critical Weakness to targets on full life.
+Kalguuran Standard
+Runemark
+Cold Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Freeze .
+Kalguuran Standard
+Runemark
+Lightning Mastery Tier: 5 (Item Level 55)
+Supports Lightning Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Kalguuran Standard
+Runemark
+Clarity I Tier: 1
+Supports Persistent Buff Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Kalguuran Standard
+Runemark
+Clarity II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Kalguuran Standard
+Runemark
+Potent Exposure Tier: 2 (Item Level 16)
+Supports Skills which can inflict Exposure on targets, increasing the effect of that Exposure .
+Kalguuran Standard
+Runemark
+Rising Tempest Tier: 2 (Item Level 16)
+Supports Skills which deal damage, raising Elemental damage dealt for each Elemental Type of Skills used in the past 8 seconds. Cannot Support Skills used by Minions .
+Kalguuran Standard
+Runemark
+Bone Shrapnel Tier: 2 (Item Level 16)
+Kalguuran Standard
+Runemark
+Embitter Tier: 2 (Item Level 16)
+Supports Skills which can damage targets with Hits , causing all sources of damage Gained to instead be treated as damage Gained as extra Cold for Supported Skills.
+Kalguuran Standard
+Runemark
+Mysticism I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal more Spell damage while on full Energy Shield while the Supported Skill is active.
+Kalguuran Standard
+Runemark
+Mysticism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal more Spell damage while on full Energy Shield while the Supported Skill is active.
+Kalguuran Standard
+Runemark
+Upwelling I Supports Persistent Buff Skills, causing your Minions to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Kalguuran Standard
+Runemark
+Upwelling II Supports Persistent Buff Skills, causing your Minions to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Kalguuran Standard
+Runemark
+Strong Hearted Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Shock applied to you to last for a shorter duration while the Supported Skill is active.
+Kalguuran Standard
+Runemark
+Static Shocks Tier: 3 (Item Level 33)
+Supports Skills which Hit . Shocking or Electrocuting a target with Hits from Supported Skills Triggers Static Shocks, causing that target to become a source of Lightning damage sending pulses towards nearby targets.
+Kalguuran Standard
+Runemark
+Grounding Rod Tier: 3 (Item Level 33)
+Supports Attacks which Hit , applying the Grounding Rod Debuff to enemies you Electrocute with Supported Skills. Hitting an enemy afflicted by Grounding Rod with a Chaining Lightning beam Triggers Lightning Burst. Grounding Rod is removed when the enemy is no longer Electrocuted .
+Kalguuran Standard
+Runemark
+Living Lightning I Tier: 2 (Item Level 16)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Kalguuran Standard
+Runemark
+Living Lightning II Tier: 4 (Item Level 45)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Kalguuran Standard
+Runemark
+Electromagnetism Tier: 3 (Item Level 33)
+Supports Skills that Hit . When Supported Skills Hit a target that is near Shocked or Electrocuted targets, trigger Shocking Rift, sucking in nearby targets, Hindering them, and dealing Lightning damage at an interval.
+Kalguuran Standard
+Runemark
+Esh's Radiance Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Shock .
+Kalguuran Standard
+Runemark
+Atziri's Communion Supports Persistent Skills, making them Reserve Life instead of Spirit . Cannot Support Skills which create Minions .
+Kalguuran Standard
+Runemark
+Varashta's Blessing Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions .
+Kalguuran Standard
+Runemark
+Coursing Current Tier: 1
+Supports Skills which Hit . Shocking or Electrocuting a target with Supported Skills Triggers Coursing Current, which sends Chaining Lightning Projectiles to nearby Drenched targets.
+Kalguuran Standard
+Runemark
+Brittle Armour Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Freezing a target with Supported Skills causes Physical damage against them to Break Armour . Fully Breaking Armour with Supported Skills also increases Cold damage taken from Hits .
+Kalguuran Standard
+Runemark
+Practical Magic Tier: 3 (Item Level 33)
+Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Kalguuran Standard
+Runemark
+Practical Magic II Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Kalguuran Standard
+Runemark
+Elemental Penetration Supports any Skill that Hits , making those Hits Penetrate target Elemental resistances.
+Kalguuran Standard
+Runemark
+Atmospheric Mana Tier: 5 (Item Level 55)
+Supports Persistent Buff Skills, causing reaching Low Mana to cause insufficient Mana to not prevent your Spell casts or Triggers for a short duration.
+Kalguuran Standard
+Runemark
+Pinned Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing any Pin it inflicts to last longer.
+Kalguuran Standard
+Runemark
+Puppet Master I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, granting you a chance to gain a Puppet Master stack when one of your Minions is Revived while the Supported Skill is active.
+Kalguuran Standard
+Runemark
+Puppet Master II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, granting you a chance to gain a Puppet Master stack when one of your Minions is Revived while the Supported Skill is active.
+Kalguuran Standard
+Runemark
+Prolonged Electrocution Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Electrocution it inflicts to last longer and apply Jolt stacks on targets, increasing the Lightning Damage they take.
+Kalguuran Standard
+Runemark
+Sevira's Malice Supports any Skill that Hits , causing it to Consume Freeze on the target to inflict Corrupted Blood . Cannot Support Skills that already Consume Freeze .
+Kalguuran Standard
+Runemark
+Darktongue's Reproach Kalguuran Standard
+Runemark
+Her Declaration Supports Persistent Buff Skills, causing targets that enter your Presence to become Intimidated while the Skill is active.
+Kalguuran Standard
+Runemark
+Seraph's Heart Supports Persistent Buff Skills, providing a chance for targets to calculate their Hits as though your Resistances were 90% while the Skill is active.
+Kalguuran Standard
+Runemark
+Arbiter's Reach Supports Persistent Buff Skills, causing you periodically grant Guard to allies in your Presence while the Skill is active.
+Kalguuran Standard
+Runemark
+Esh's Prowess Supports Lightning Skills that Hit , granting them an additional level and causing them to only roll the minimum or maximum value for Lightning damage. Does not Support Skills which do not have levels.
+Kalguuran Standard
+Runemark
+Uhtred's Constellation Supports non-instant Skills you use yourself which have a Cooldown, granting them two additional Cooldown uses and more damage per different Skill with a Cooldown you have used recently.
+Kalguuran Standard
+Runemark
+Vorana's Siege Supports Skills which Hit targets and have an area of effect, increasing the affected area and causing it to Hit Isolated targets harder.
+Kalguuran Standard
+Runemark
+Mórrigan's Insight Supports any Skill that Hits , causing it to deal more damage and trigger Nature's Exchange when consuming Freeze on targets. Cannot Support Skills that already Consume Freeze .
+Kalguuran Standard
+Runemark
+Concussive Runes Supports Attacks that Hit , causing a Runic Shockwave to erupt under targets they Heavy Stun . The Shockwave costs Runic Ward , and will not Trigger if you do not have enough Runic Ward .
+Kalguuran Standard
+Runemark
+Runic Infusion Supports Attacks you use or Trigger yourself, causing them to cost Runic Ward to use but deal additional Physical damage based on their Runic Ward cost. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Kalguuran Standard
+Runemark
+Runic Extraction Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a Verisium Infusion Remnant .
+Kalguuran Standard
+Runemark
+Scouring Flame Supports any Skill that Hits , causing inflicted Ignites to deal more damage but the Skill to gain a Runic Ward cost.
+Kalguuran Standard
+Runemark
+Healing Runes Supports Persistent Buff Skills, causing you to lose Runic Ward and heal nearby allies based on the Ward lost. Healing done is split between allies who are not on full Life.
+Kalguuran Standard
+Runemark
+Olroth's Hubris Supports Attacks you use or Trigger yourself that Hit , causing them to cost Runic Ward to use but deal additional Physical and Cold damage based on their Runic Ward cost, in addition to causing Physical damage to Contribute to Freeze buildup. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Kalguuran Standard
+Runemark
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

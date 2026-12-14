@@ -1,0 +1,1078 @@
+Tempest of the Snowy Peaks - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Tempest of the Snowy Peaks SkillGemTempestOfTheMutewind
+Supported By /235
+tempest_of_the_mutewind_durability buff
+SkillGemTempestOfTheMutewind ">
+Tempest of the Snowy Peaks
+Attack
+Trigger , Melee , AoE , Cold , Duration
+Level: (1 — 20)
+Cooldown Time: 6.00 s
+Requires: Level (1 — 90)
+Requires: Any non- Talisman Melee Martial Weapon
+Coat your weapon in frost and hurl it at the target location, enveloping it in an icy Tempest. Projectiles that touch the Tempest are copied and Trigger a burst of ice at the end of their flight. Slamming the Tempest Triggers bursts of ice under nearby enemies. Reusing this Skill recalls your weapon.
+Tempest of the Snowy Peaks
+Cannot Attack with thrown weapon until recalled
+Tempest can be Hit up to 10 times
+Slamming the Tempest counts as 2 Hits
+Icy Slam targets enemies within radius of 4 metres
+Tempest duration is 10 seconds
+active skill use parent weapon type [1]
+base deal no damage [1]
+base skill show average damage instead of dps [1]
+can perform skill while moving [1]
+cannot damage bell or anvil [1]
+is area damage [1]
+is mutewind tempest statset [1]
+movement speed +% final while performing action [-50]
+movement speed acceleration +% per second while performing action [160]
+movement speed while performing action locked duration % [50]
+mutewind slam trigger delay ms [300]
+skill cannot be stunned [1]
+tornado shot projectile range [60]
+Additional Effects From Quality:
+Copied Projectiles Gain added Cold damage equal to (0 — 10) % of thrown weapon's damage
+Cannot Attack with thrown weapon until recalled
+Tempest can be Hit up to 10 times
+Slamming the Tempest counts as 2 Hits
+Icy Slam targets enemies within radius of 3 metres
+Tempest duration is 10 seconds
+active skill use parent weapon type [1]
+base skill show average damage instead of dps [1]
+can perform skill while moving [1]
+cannot damage bell or anvil [1]
+is area damage [1]
+is mutewind tempest statset [1]
+movement speed +% final while performing action [-50]
+movement speed acceleration +% per second while performing action [160]
+movement speed while performing action locked duration % [50]
+mutewind slam trigger delay ms [300]
+skill cannot be stunned [1]
+tornado shot projectile range [60]
+Ice Burst
+Attack Damage: (90 — 326)% of base
+Converts 100 % of Physical damage to Cold damage
+While Dual Wielding , both weapons hit with 30 % less damage
+Both weapons Hit separately while Dual Wielding
+Explosion radius is 1 metre
+Damage is dealt by your thrown weapon
+active skill use parent weapon type [1]
+base skill show average damage instead of dps [1]
+cannot damage bell or anvil [1]
+display statset hide usage stats [1]
+is area damage [1]
+secondary skill triggered by primary skill of gem [1]
+skill cannot be stunned [1]
+Skills can be managed in the Skills Panel.
+Show hidden stats
+From /1
+Mutewind
+Level Effect /40
+Level
+Requires Level
+MutewindTempestSnowballPlayer
+1
+0
+90%
+2
+3
+99%
+3
+6
+109%
+4
+10
+119%
+5
+14
+129%
+6
+18
+139%
+7
+22
+149%
+8
+26
+159%
+9
+31
+168%
+10
+36
+178%
+11
+41
+188%
+12
+46
+199%
+13
+52
+211%
+14
+58
+224%
+15
+64
+238%
+16
+66
+253%
+17
+72
+269%
+18
+78
+287%
+19
+84
+306%
+20
+90
+326%
+21
+348%
+22
+371%
+23
+396%
+24
+422%
+25
+450%
+26
+480%
+27
+512%
+28
+546%
+29
+582%
+30
+621%
+31
+663%
+32
+707%
+33
+754%
+34
+804%
+35
+858%
+36
+915%
+37
+976%
+38
+1041%
+39
+1110%
+40
+1184%
+Id
+MutewindTempest
+BaseType
+Tempest of the Snowy Peaks
+Class
+Skill Gems
+TargetTypes
+Ground,
+Type
+Attack, Area, Duration, ToggleSpawnedObjectTargetable_DefaultOn, Cooldown, TriggersOtherSkill, Cold, ObjectDurability
+BuffIcon
+ItemType
+Metadata/Items/Gems/SkillGemTempestOfTheMutewind
+ActiveSkillsCode
+tempest_of_the_mutewind
+Supported By /235
+Fire Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Fire damage but deal less Cold and Lightning damage.
+Tempest of the Snowy Peaks
+Ice Burst
+Efficiency I Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Efficiency II Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Knockback Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Knock Back targets.
+Tempest of the Snowy Peaks
+Ice Burst
+Life Leech I Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Tempest of the Snowy Peaks
+Ice Burst
+Life Leech II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Tempest of the Snowy Peaks
+Ice Burst
+Life Leech III Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing their Physical damage to Leech Life and preventing Leech gained this way from being removed at full Life.
+Tempest of the Snowy Peaks
+Ice Burst
+Heavy Swing Tier: 4 (Item Level 45)
+Supports Melee Attacks , boosting their Physical damage at the cost of Attack Speed.
+Tempest of the Snowy Peaks
+Ice Burst
+Bloodlust Supports Melee Attacks that Hit , causing them to deal more damage against Bleeding targets, but preventing them from inflicting Bleeding .
+Tempest of the Snowy Peaks
+Ice Burst
+Fire Penetration II Supports any Skill that Hits , making those Hits ignore the target's Fire resistance.
+Tempest of the Snowy Peaks
+Ice Burst
+Bleed I Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Tempest of the Snowy Peaks
+Ice Burst
+Bleed II Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Tempest of the Snowy Peaks
+Ice Burst
+Bleed III Supports any Skill that Hits , causing it to inflict Bleeding .
+Tempest of the Snowy Peaks
+Ice Burst
+Bleed IV Supports any Skill that Hits , causing it to deal more Melee Physical damage to Bleeding targets, but be unable to inflict Bleeding itself. Supported Skills also inflict Incision on Hit .
+Tempest of the Snowy Peaks
+Ice Burst
+Immolate Tier: 3 (Item Level 33)
+Supports Attacks , granting them extra Fire Damage against Ignited enemies but making them unable to Ignite enemies themselves.
+Brutality I Tier: 1
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Tempest of the Snowy Peaks
+Ice Burst
+Brutality II Tier: 2 (Item Level 16)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Tempest of the Snowy Peaks
+Ice Burst
+Pure Brutality Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Tempest of the Snowy Peaks
+Ice Burst
+Rage I Tier: 1
+Supports Melee Attacks that Hit , causing them to grant Rage on Hit .
+Tempest of the Snowy Peaks
+Ice Burst
+Rage II Tier: 4 (Item Level 45)
+Supports Melee Attacks that Hit , causing them to grant Rage on Hit .
+Tempest of the Snowy Peaks
+Ice Burst
+Rage III Tier: 5 (Item Level 55)
+Supports Melee Attacks , causing them to grant Rage on Hit . Supported Skills have signficantly higher Attack speed while the user is not at maximum Rage .
+Tempest of the Snowy Peaks
+Ice Burst
+Lifetap Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit .
+Atalui's Bloodletting Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit .
+Execute I Tier: 1
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Tempest of the Snowy Peaks
+Ice Burst
+Execute II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Tempest of the Snowy Peaks
+Ice Burst
+Execute III Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life , as well as dealing more damage while you are on Low Life .
+Tempest of the Snowy Peaks
+Ice Burst
+Compressed Duration I Tier: 1
+Supports any Skill with a duration, making that duration shorter.
+Tempest of the Snowy Peaks
+Ice Burst
+Compressed Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration shorter.
+Tempest of the Snowy Peaks
+Ice Burst
+Prolonged Duration I Tier: 1
+Supports any Skill with a duration, making that duration longer.
+Tempest of the Snowy Peaks
+Ice Burst
+Prolonged Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration longer.
+Tempest of the Snowy Peaks
+Ice Burst
+Ignite I Tier: 1
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Tempest of the Snowy Peaks
+Ice Burst
+Ignite II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Tempest of the Snowy Peaks
+Ice Burst
+Ignite III Tier: 5 (Item Level 55)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Tempest of the Snowy Peaks
+Ice Burst
+Searing Flame I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Tempest of the Snowy Peaks
+Ice Burst
+Searing Flame II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Tempest of the Snowy Peaks
+Ice Burst
+Searing Flame III Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Tempest of the Snowy Peaks
+Ice Burst
+Eternal Flame I Tier: 1
+Supports any Skill that Hits , causing its Ignites to last longer.
+Tempest of the Snowy Peaks
+Ice Burst
+Eternal Flame II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing its Ignites to last longer.
+Tempest of the Snowy Peaks
+Ice Burst
+Inferno Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to refresh Ignites on Critical Hit .
+Tempest of the Snowy Peaks
+Ice Burst
+Exploit Weakness Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal more damage against targets with Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Tempest of the Snowy Peaks
+Ice Burst
+Combustion Tier: 3 (Item Level 33)
+Supports Attacks Skills. Killing an enemy Ignited by Supported Skills imbues your Attacks with Fire damage for a short time.
+Stun I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Tempest of the Snowy Peaks
+Ice Burst
+Stun II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Tempest of the Snowy Peaks
+Ice Burst
+Relentless Stun Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to build up Stun significantly more quickly, at the cost of damage.
+Tempest of the Snowy Peaks
+Ice Burst
+Break Endurance Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing the Skill to have a chance based on the target's Power to grant an Endurance Charge when Fully Breaking target Armour .
+Tempest of the Snowy Peaks
+Ice Burst
+Armour Demolisher I Tier: 1
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Tempest of the Snowy Peaks
+Ice Burst
+Armour Demolisher II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Tempest of the Snowy Peaks
+Ice Burst
+Rageforged I Tier: 4 (Item Level 45)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage. If you don't have enough Rage to spend, the damage bonus will not apply.
+Tempest of the Snowy Peaks
+Ice Burst
+Rageforged II Tier: 5 (Item Level 55)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage, with a chance to skip spending Rage while still benefitting as though it had. If you don't have enough Rage to spend, the damage bonus will not apply.
+Tempest of the Snowy Peaks
+Ice Burst
+Armour Explosion Tier: 1
+Supports Attacks and Warcries that Hit , causing them to Trigger a Fiery Explosion when they Fully Break an enemy's Armour .
+Tempest of the Snowy Peaks
+Ice Burst
+Armour Implosion Tier: 3 (Item Level 33)
+Supports Attacks and Warcries that Hit , causing them to Trigger an Implosion when they Hit an enemy with Fully Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Tempest of the Snowy Peaks
+Ice Burst
+Fire Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Ignite
+Tempest of the Snowy Peaks
+Ice Burst
+Deep Cuts I Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Tempest of the Snowy Peaks
+Ice Burst
+Deep Cuts II Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Tempest of the Snowy Peaks
+Ice Burst
+Compound Fracture Tier: 3 (Item Level 33)
+Supports Skills that Hit . Supported Skills Aggravate Bleeding on Hitting Heavily Stunned targets.
+Tempest of the Snowy Peaks
+Ice Burst
+Armour Break II Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Tempest of the Snowy Peaks
+Ice Burst
+Armour Break III Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Tempest of the Snowy Peaks
+Ice Burst
+Elemental Armament I Tier: 1
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Tempest of the Snowy Peaks
+Ice Burst
+Elemental Armament II Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Tempest of the Snowy Peaks
+Ice Burst
+Elemental Confluence Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more Elemental damage and to deal more damage for each Elemental Ailment on targets they Hit . Supported Skills cannot themselves inflict Elemental Ailments .
+Tempest of the Snowy Peaks
+Ice Burst
+Heft Tier: 5 (Item Level 55)
+Supports Skills which deal damage, increasing the maximum Physical damage of their Hits .
+Tempest of the Snowy Peaks
+Ice Burst
+Rusted Spikes Supports Skills which deal damage with Hits . When Supported Skills Pin a target, they also Aggravate Bleeding on that target.
+Tempest of the Snowy Peaks
+Ice Burst
+Clash Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit . Supported Skills deal more damage while you have a lower percentage of your Life remaining than the target struck, but less damage when the reverse is true.
+Tempest of the Snowy Peaks
+Ice Burst
+Defy II Tier: 5 (Item Level 55)
+Supports Attacks you use yourself that Hit . Hit damage from Supported Skills is Lucky if you are Surrounded .
+Tempest of the Snowy Peaks
+Ice Burst
+Spar Supports Melee Attacks that Hit . Supported Skills are more capable of Stunning targets the closer you are to being Heavily Stunned .
+Tempest of the Snowy Peaks
+Ice Burst
+Quill Burst Tier: 3 (Item Level 33)
+Supports Melee Attack Skills that Hit . Supported Skills trigger Quill Burst, which deals your Thorns damage in an Area around the target struck. Quill Burst can only be triggered on Hit after you've
+Retaliated with Thorns damage. Cannot Support Skills used by Minions .
+Tempest of the Snowy Peaks
+Ice Burst
+Rip Tier: 3 (Item Level 33)
+Supports Melee Attacks you use or Trigger yourself that Hit . Killing Blows with Supported Skills on Bleeding targets create a Blood Remnant , which can be collected to temporarily increase your Life Regeneration rate.
+Tempest of the Snowy Peaks
+Ice Burst
+Tear Tier: 3 (Item Level 33)
+Supports Melee Attacks you use or Trigger yourself that Hit . On-Kill effects caused by Killing Blows with Supported Skills on Bleeding targets have a chance to occur twice.
+Tempest of the Snowy Peaks
+Ice Burst
+Brink I Tier: 1
+Supports Melee Attacks that Hit . Supported Skills build up Heavy Stun more quickly, but cannot themselves Heavy Stun .
+Tempest of the Snowy Peaks
+Ice Burst
+Brink II Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit . Supported Skills build up Heavy Stun more quickly, but cannot themselves Heavy Stun .
+Tempest of the Snowy Peaks
+Ice Burst
+Incision Supports Attacks that Hit . Supported Skills inflict Incision on Hit , which causes targets to be increasingly more likely to be inflicted with Bleeding . All Incision is removed from a target on inflicting it with Bleeding .
+Tempest of the Snowy Peaks
+Ice Burst
+Enduring Impact I Tier: 1
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Tempest of the Snowy Peaks
+Ice Burst
+Enduring Impact II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Tempest of the Snowy Peaks
+Ice Burst
+Xoph's Pyre Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Ignite .
+Tempest of the Snowy Peaks
+Ice Burst
+Uul-Netol's Embrace Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Break Armour .
+Tempest of the Snowy Peaks
+Ice Burst
+Uhtred's Exodus Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Amanamu's Tithe Supports any Skill that Hits , granting an Abyssal Monster Modifier when it Culls a target.
+Tempest of the Snowy Peaks
+Ice Burst
+Zerphi's Infamy Supports Attacks and Warcries you use yourself. Supported Skills gain a Glory requirement, and build Glory when you spend Life on Skills. Supported Skills deal more damage and have significantly
+increased area of effect.
+Tempest of the Snowy Peaks
+Ice Burst
+Vruun's Inevitability Supports Melee Attacks , causing them to gain Combo when you successfully Strike targets with other Melee Attacks . Supported Skills expend their Combo when used, gaining more area of effect the higher Combo they had. Cannot Support Skills which already gain Combo , or Skills used by Minions .
+Tempest of the Snowy Peaks
+Ice Burst
+Overpowering Fury Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Heavily Stunning a target with Supported Skills infuses your damage with Physical damage for a short time.
+Tempest of the Snowy Peaks
+Ice Burst
+Open Wound Tier: 1
+Supports Attacks that Hit , causing targets to take increased Physical damage from all sources while inflicted with Bleeding from those skills.
+Tempest of the Snowy Peaks
+Ice Burst
+Open Wound II Tier: 5 (Item Level 55)
+Supports Attacks that Hit , increasing the duration of Bleeding they inflict and making targets take increased Physical damage from all sources for as long as that Bleeding lasts.
+Tempest of the Snowy Peaks
+Ice Burst
+Bloodthirst Tier: 2 (Item Level 16)
+Supports Melee Attacks that Hit , causing them to generate Rage on Hitting a Bleeding target.
+Tempest of the Snowy Peaks
+Ice Burst
+Sevira's Devotion Supports Attacks that Hit , triggering Blood Nova from the struck enemy.
+Tempest of the Snowy Peaks
+Ice Burst
+Breaking Pin Tier: 1
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also have their Armour Broken when Hit .
+Tempest of the Snowy Peaks
+Ice Burst
+Inner Rage Tier: 5 (Item Level 55)
+Supports Attacks , causing them to grant Rage when Consuming Darkness .
+Rapid Attacks I Tier: 1
+Supports Attacks , causing them to Attack faster.
+Rapid Attacks II Tier: 4 (Item Level 45)
+Supports Attacks , causing them to Attack faster.
+Heightened Accuracy I Tier: 1
+Supports Attacks that Hit , causing them to gain Accuracy .
+Tempest of the Snowy Peaks
+Ice Burst
+Heightened Accuracy II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to gain Accuracy , and never miss against targets on full Life.
+Tempest of the Snowy Peaks
+Ice Burst
+Lightning Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Lightning damage but deal less Cold and Fire damage.
+Tempest of the Snowy Peaks
+Ice Burst
+Surprise Attack Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to Blind on Hit against targets on full life.
+Tempest of the Snowy Peaks
+Ice Burst
+Blinding Potency Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing Blind it inflicts to have increased effect.
+Tempest of the Snowy Peaks
+Ice Burst
+Shock Tier: 1
+Supports any Skill that Hits , making it more likely to Shock .
+Tempest of the Snowy Peaks
+Ice Burst
+Poison I Supports any Skill that Hits , giving it a chance to Poison targets.
+Tempest of the Snowy Peaks
+Ice Burst
+Poison II Supports any Skill that Hits , giving it a chance to Poison targets.
+Tempest of the Snowy Peaks
+Ice Burst
+Poison III Supports any Skill that Hits , giving it a chance to Poison targets and causing it to inflict more powerful Poisons against Bleeding targets.
+Tempest of the Snowy Peaks
+Ice Burst
+Maim Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to Maim targets.
+Tempest of the Snowy Peaks
+Ice Burst
+Lasting Shock Tier: 2 (Item Level 16)
+Supports any Skill that Hits or inflicts Shock , causing its Shocks to be inflicted less often but last longer.
+Tempest of the Snowy Peaks
+Ice Burst
+Close Combat I Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Tempest of the Snowy Peaks
+Ice Burst
+Close Combat II Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Tempest of the Snowy Peaks
+Ice Burst
+Second Wind I Tier: 2 (Item Level 16)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Tempest of the Snowy Peaks
+Ice Burst
+Second Wind II Tier: 4 (Item Level 45)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Tempest of the Snowy Peaks
+Ice Burst
+Second Wind III Tier: 5 (Item Level 55)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown and causing them to recover your Life when a Skill is used and goes on Cooldown.
+Tempest of the Snowy Peaks
+Ice Burst
+Overamplification Tier: 4 (Item Level 45)
+Supports any Skill that Hits , making its Shocks more effective but reflecting them back to you as well.
+Tempest of the Snowy Peaks
+Ice Burst
+Neural Overload Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Nearby targets are marked when they are Primed for Electrocution , and hitting a marked target with a Supported Skill will Electrocute them.
+Tempest of the Snowy Peaks
+Ice Burst
+Corrosion Tier: 1
+Supports any Skill that Hits , causing Poison it applies to also Break target Armour . Cannot Support Skills that Consume Fully Broken Armour .
+Tempest of the Snowy Peaks
+Ice Burst
+Bursting Plague Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it Poisons to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by Minions .
+Tempest of the Snowy Peaks
+Ice Burst
+Electrocute Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing its Lightning damage to Electrocute targets.
+Tempest of the Snowy Peaks
+Ice Burst
+Eonyr's Thunder Supports any Skill that Hits , causing its Lightning damage to Electrocute targets but preventing it from inflicting Shock . Targets slain while Electrocuted by Supported Skills explode, dealing a percentage of their maximum Life as Lightning damage.
+Tempest of the Snowy Peaks
+Ice Burst
+Lockdown Supports any Skill that Hits , causing any Pin buildup it inflicts to be stronger the closer the target is to you.
+Tempest of the Snowy Peaks
+Ice Burst
+Pin Tier: 1
+Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun .
+Tempest of the Snowy Peaks
+Ice Burst
+Pin II Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun , as well as granting Critical Hit Chance against Immobilised targets.
+Tempest of the Snowy Peaks
+Ice Burst
+Pin III Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun . Pin buildup caused by Supported Skill is lessened, but Pin duration is significantly longer.
+Tempest of the Snowy Peaks
+Ice Burst
+Bounty Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it kills to grant Flask and Charm charges.
+Tempest of the Snowy Peaks
+Ice Burst
+Bounty II Supports any Skill that Hits , causing enemies it kills to grant more Flask and Charm charges.
+Tempest of the Snowy Peaks
+Ice Burst
+Mana Bounty Supports any Skill that Hits , causing enemies it kills to grant more Mana Flask charges.
+Tempest of the Snowy Peaks
+Ice Burst
+Life Bounty Supports any Skill that Hits , causing enemies it kills to grant more Life Flask charges.
+Tempest of the Snowy Peaks
+Ice Burst
+Life Drain Tier: 1
+Supports any Skill that Hits , causing you to recover Life when it Culls a target.
+Tempest of the Snowy Peaks
+Ice Burst
+Soul Drain Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing you to recover Mana when it Culls a target.
+Tempest of the Snowy Peaks
+Ice Burst
+Innervate Tier: 1
+Supports damaging Skills you use or Trigger yourself. Shocking or Electrocuting targets with Supported Skills imbues your damage with Lightning damage for a short time.
+Tempest of the Snowy Peaks
+Ice Burst
+Escalating Poison Tier: 1
+Supports any Skill that Hits , allowing it to inflict an extra Poison on targets but shortening the duration of those Poisons .
+Tempest of the Snowy Peaks
+Ice Burst
+Lightning Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Shock .
+Tempest of the Snowy Peaks
+Ice Burst
+Deadly Poison I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Tempest of the Snowy Peaks
+Ice Burst
+Deadly Poison II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Tempest of the Snowy Peaks
+Ice Burst
+Swift Affliction I Tier: 1
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Tempest of the Snowy Peaks
+Ice Burst
+Swift Affliction II Tier: 3 (Item Level 33)
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Tempest of the Snowy Peaks
+Ice Burst
+Acute Affliction Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non- Ailment damage over time.
+Tempest of the Snowy Peaks
+Ice Burst
+Slow Potency Tier: 1
+Supports any Skill, causing Slows it inflicts to be more powerful.
+Culling Strike I Tier: 4 (Item Level 45)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit .
+Tempest of the Snowy Peaks
+Ice Burst
+Culling Strike II Tier: 5 (Item Level 55)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit , and increasing the threshold at which they will Cull targets.
+Tempest of the Snowy Peaks
+Ice Burst
+Longshot I Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Tempest of the Snowy Peaks
+Ice Burst
+Longshot II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Tempest of the Snowy Peaks
+Ice Burst
+Break Posture Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to Daze targets when they fully Break Armour .
+Tempest of the Snowy Peaks
+Ice Burst
+Cooldown Recovery I Tier: 3 (Item Level 33)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Tempest of the Snowy Peaks
+Ice Burst
+Cooldown Recovery II Tier: 4 (Item Level 45)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Tempest of the Snowy Peaks
+Ice Burst
+Culmination I Tier: 3 (Item Level 33)
+Supports Melee Attack Skills you use yourself that Hit . Supported Skills gain Combo when you successfully Strike targets with other Melee Attacks . Supported Skills reset their Combo on use, dealing more damage the higher Combo you had on use. Cannot Support Skills which already gain Combo .
+Tempest of the Snowy Peaks
+Ice Burst
+Culmination II Tier: 5 (Item Level 55)
+Supports Melee Attack Skills you use yourself that Hit . Supported Skills gain Combo when you successfully Strike targets with other Melee Attacks . Supported Skills reset their Combo on use, dealing more damage the higher Combo you had on use. Cannot Support Skills which already gain Combo .
+Tempest of the Snowy Peaks
+Ice Burst
+Cadence Tier: 2 (Item Level 16)
+Supports Attacks you use yourself. Supported Skills gain more Attack speed each time you use them, but will become unusable if used too frequently in a short time frame. Sustained Skills will instead gain Attack speed periodically while being used.
+Tempest of the Snowy Peaks
+Ice Burst
+Malady Supports Skills which Hit , causing base chance to inflict Bleeding with Supported Skills to instead apply to base chance to Poison and vice versa.
+Tempest of the Snowy Peaks
+Ice Burst
+Pursuit I Tier: 1
+Supports Melee Attacks that Hit . Supported Skills deal more Melee damage if you have struck with a Projectile Attack Hit in the last eight seconds, but cannot themselves deal Projectile damage.
+Tempest of the Snowy Peaks
+Ice Burst
+Pursuit II Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit . Supported Skills deal more Melee damage if you have struck with a Projectile Attack Hit in the last eight seconds, but cannot themselves deal Projectile damage.
+Tempest of the Snowy Peaks
+Ice Burst
+Pursuit III Tier: 5 (Item Level 55)
+Supports Melee Attacks that Hit . Supported Skills deal more Melee damage if you have struck with a Projectile Attack Hit in the last two seconds, but cannot themselves deal Projectile damage.
+Tempest of the Snowy Peaks
+Ice Burst
+Overreach Supports Attacks which deal damage in an area. Supported Skills have significantly increased area of effect, but are less Accurate against nearby targets.
+Commiserate Supports Skills you use or Trigger yourself which Hit . Supported Skills inflict more powerful Ailments if you are afflicted with those Ailments when you inflict them, while also removing from you any Ailment that they inflict.
+Tempest of the Snowy Peaks
+Ice Burst
+Blindside Supports any Skill that Hits . Supported Skills are more likely to Critically Hit Blinded targets, and deal more damage with Critical Hits against Blinded targets, but cannot themselves inflict Blind .
+Tempest of the Snowy Peaks
+Ice Burst
+Punch Through Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit . Supported Skills apply Easy Target when Knocking Back targets, causing the next Projectile Attack Hit they take to deal increased damage.
+Tempest of the Snowy Peaks
+Ice Burst
+Frenzied Riposte Tier: 2 (Item Level 16)
+Supports Attacks you use or Trigger yourself that Hit , causing them to Consume the Parried Debuff on Hit to grant you a Frenzy Charge . Cannot Support Skills which already Consume the Parried Debuff .
+Tempest of the Snowy Peaks
+Ice Burst
+Impale Tier: 4 (Item Level 45)
+Supports Attacks that Hit , causing them to Impale on Hit , but be unable to extract Impales .
+Tempest of the Snowy Peaks
+Ice Burst
+Admixture Supports any Skill that Hits . Bleeding inflicted by those Hits is more effective against Poisoned targets, and Poison is more effective against Bleeding targets.
+Tempest of the Snowy Peaks
+Ice Burst
+Charge Inhibitor Tier: 2 (Item Level 16)
+Supports any Skill you use or Trigger yourself, causing it to deal more Damage if you have a Charge but prevents it from consuming Charges . Cannot Support Skills which require Charges to be used.
+Frozen Spite Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing Killing Blows on Frozen targets to Trigger Ice Fragments . Cannot Support Skills used by Minions or Totems .
+Tempest of the Snowy Peaks
+Ice Burst
+Durability I Tier: 2 (Item Level 16)
+Supports Skills which create objects that are destroyed after a set number of Hits , allowing for them to last for additional Hits . Cannot Support Skills used by Minions .
+Tempest of the Snowy Peaks
+Ice Burst
+Tul's Stillness Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Freeze Buildup .
+Tempest of the Snowy Peaks
+Ice Burst
+Rakiata's Flow Supports Skills that Hit , causing those Hits to treat target Elemental Resistances as inverted.
+Tempest of the Snowy Peaks
+Ice Burst
+Rigwald's Ferocity Supports Attacks , granting them Attack speed at the cost of damage or damage at the cost of Attack speed depending on the Weapon Set they are used in. Cannot Support Skills used by Minions .
+Atziri's Impatience Supports Skills you use yourself that have Cooldowns, dramatically increasing the rate at which those Cooldowns Recover , but causing you to lose Life, Mana, and Energy Shield when they are used. Cannot Support Meta Skills or Persistent Skills, or Skills used by Minions .
+Tempest of the Snowy Peaks
+Ice Burst
+Tacati's Ire Supports Skills which Hit . Poison inflicted with Supported Skills deals damage faster the higher your Rage .
+Tempest of the Snowy Peaks
+Ice Burst
+Arakaali's Lust Supports any Skill that Hits , causing it to deal more damage the more Poisons are on the target.
+Tempest of the Snowy Peaks
+Ice Burst
+Sharpened Blades Tier: 2 (Item Level 16)
+Supports Melee Attacks that Hit and are made with Bladed weapons. When Supported Skills Dismember a target, you gain a Buff that causes you to deal extra Physical damage.
+Tempest of the Snowy Peaks
+Ice Burst
+Blood Reave Tier: 4 (Item Level 45)
+Supports Melee Attacks that Hit , causing you to gain Blood-Soaked when they kill a Bleeding target but preventing them from inflicting Bleeding .
+Tempest of the Snowy Peaks
+Ice Burst
+Wind Blades Tier: 5 (Item Level 55)
+Supports Melee Attacks that Hit and are made with Bladed weapons, causing them to inflict Wind Blades on Hit .
+Tempest of the Snowy Peaks
+Ice Burst
+Durability II Tier: 4 (Item Level 45)
+Supports Skills which create objects that are destroyed after a set number of Hits , allowing for them to last for additional Hits . Cannot Support Skills used by Minions .
+Tempest of the Snowy Peaks
+Ice Burst
+Amplification Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making its Shocks more effective.
+Tempest of the Snowy Peaks
+Ice Burst
+Sitting Duck Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also take increased Physical damage while Pinned .
+Tempest of the Snowy Peaks
+Ice Burst
+Excision Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to remove an additional Impale on Hit .
+Tempest of the Snowy Peaks
+Ice Burst
+Dark Torture Tier: 5 (Item Level 55)
+Supports Melee Attacks , causing them to spend Darkness to count as Attacking from Stealth .
+Tempest of the Snowy Peaks
+Ice Burst
+Sand and Death Tier: 4 (Item Level 45)
+Supports Melee Skills which Hit enemies. Grants Sand-Ingrained on Killing a Blinded enemy with a Hit from supported Skills.
+Tempest of the Snowy Peaks
+Ice Burst
+Cold Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Cold damage but deal less Fire and Lightning damage.
+Tempest of the Snowy Peaks
+Ice Burst
+Magnified Area I Tier: 1
+Supports any Skill with an area of effect, making it larger.
+Magnified Area II Tier: 3 (Item Level 33)
+Supports any Skill with an area of effect, making it larger.
+Supercritical Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage with Critical Hits but have less Critical Hit chance.
+Tempest of the Snowy Peaks
+Ice Burst
+Mana Leech Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Mana.
+Tempest of the Snowy Peaks
+Ice Burst
+Oisín's Oath Supports any Skill that Hits , causing it to Leech Mana based on [Elementaldamage|Elemental] damage instead of Physical damage.
+Tempest of the Snowy Peaks
+Ice Burst
+Chaos Attunement Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Gain Chaos damage but cost more Mana.
+Tempest of the Snowy Peaks
+Ice Burst
+Concentrated Area Tier: 1
+Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher.
+Ice Bite I Tier: 1
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Tempest of the Snowy Peaks
+Ice Burst
+Ice Bite II Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Tempest of the Snowy Peaks
+Ice Burst
+Bhatair's Vengeance Supports Attacks and Warcries you use or Trigger yourself that Hit . Freezing a target with Supported Skills infuses you and your allies with Cold for a short time.
+Tempest of the Snowy Peaks
+Ice Burst
+Freeze Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making it more effective at Freezing targets.
+Tempest of the Snowy Peaks
+Ice Burst
+Elemental Focus Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more [Elementaldamage|Elemental damage] but be unable to inflict Elemental Ailments .
+Tempest of the Snowy Peaks
+Ice Burst
+Wildfire Tier: 2 (Item Level 16)
+Supports any Skill that Hits , Spreading Ignites it inflicts to nearby targets after a delay.
+Tempest of the Snowy Peaks
+Ice Burst
+Withering Touch Tier: 1
+Supports any Skill that Hits , giving it a chance to Wither targets on Hit .
+Tempest of the Snowy Peaks
+Ice Burst
+Frost Nexus Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to create patches of Chilled Ground around Frozen targets.
+Tempest of the Snowy Peaks
+Ice Burst
+Shock Siphon Supports any Skill that Hits , causing you to recover Energy Shield when it kills a Shocked target.
+Tempest of the Snowy Peaks
+Ice Burst
+Shock Conduction I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target.
+Tempest of the Snowy Peaks
+Ice Burst
+Shock Conduction II Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target. Always Shocks targets which are Drenched .
+Tempest of the Snowy Peaks
+Ice Burst
+Deep Freeze Tier: 1
+Supports any Skill that Hits , causing Freeze it inflicts to last longer.
+Tempest of the Snowy Peaks
+Ice Burst
+Pinpoint Critical Supports any Skill that Hits , causing it to Critically Hit more often but deal less damage with Critical Hits .
+Tempest of the Snowy Peaks
+Ice Burst
+Frostfire Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Consume Freeze completely on Igniting a Frozen target to boost the effect of the Ignite . Cannot Support Skills that Consume Freeze or Ignite .
+Tempest of the Snowy Peaks
+Ice Burst
+Stormfire Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Targets Shocked by Supported Skills take additional Lightning damage when taking Fire damage from Ignite .
+Tempest of the Snowy Peaks
+Ice Burst
+Biting Frost I Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze . Cannot Support Skills that already Consume Freeze .
+Tempest of the Snowy Peaks
+Ice Burst
+Biting Frost II Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze , leaving them Chilled . Cannot Support Skills that already Consume Freeze .
+Tempest of the Snowy Peaks
+Ice Burst
+Fiery Death Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing targets it Ignites to have a chance to explode on death.
+Tempest of the Snowy Peaks
+Ice Burst
+Find Weakness Tier: 1
+Supports any Skill that Hits , causing them to apply Critical Weakness to targets on full life.
+Tempest of the Snowy Peaks
+Ice Burst
+Cold Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Freeze .
+Tempest of the Snowy Peaks
+Ice Burst
+Cold Mastery Tier: 5 (Item Level 55)
+Supports Cold Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Potent Exposure Tier: 2 (Item Level 16)
+Supports Skills which can inflict Exposure on targets, increasing the effect of that Exposure .
+Rising Tempest Tier: 2 (Item Level 16)
+Supports Skills which deal damage, raising Elemental damage dealt for each Elemental Type of Skills used in the past 8 seconds. Cannot Support Skills used by Minions .
+Tempest of the Snowy Peaks
+Ice Burst
+Fluke Tier: 3 (Item Level 33)
+Supports Skills which Trigger other Skills. Skills Triggered by Supported Skills have their damage randomly raised or lowered when Triggered , as well as recovering a random percentage of their cost when Triggered .
+Tempest of the Snowy Peaks
+Ice Burst
+Ixchel's Torment Supports Skills which Trigger other Skills. Skills Triggered by Supported Skills have their damage, area of effect, and Projectile Speed randomly raised or lowered when Triggered , as well as recovering a random amount of their cost when Triggered .
+Tempest of the Snowy Peaks
+Ice Burst
+Bone Shrapnel Tier: 2 (Item Level 16)
+Tempest of the Snowy Peaks
+Ice Burst
+Derange Tier: 4 (Item Level 45)
+Supports Skills which you use yourself which can deal damage. Supported Skills gain an Energy Shield cost equal to their Mana cost, while also dealing more non- Ailment damage over time.
+Tempest of the Snowy Peaks
+Ice Burst
+Profanity Tier: 1
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Tempest of the Snowy Peaks
+Ice Burst
+Pervasive Profanity Tier: 5 (Item Level 55)
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Tempest of the Snowy Peaks
+Ice Burst
+Embitter Tier: 2 (Item Level 16)
+Supports Skills which can damage targets with Hits , causing all sources of damage Gained to instead be treated as damage Gained as extra Cold for Supported Skills.
+Tempest of the Snowy Peaks
+Ice Burst
+Catharsis Disabled, does nothing.
+Tempest of the Snowy Peaks
+Ice Burst
+Static Shocks Tier: 3 (Item Level 33)
+Supports Skills which Hit . Shocking or Electrocuting a target with Hits from Supported Skills Triggers Static Shocks, causing that target to become a source of Lightning damage sending pulses towards nearby targets.
+Tempest of the Snowy Peaks
+Ice Burst
+Grounding Rod Tier: 3 (Item Level 33)
+Supports Attacks which Hit , applying the Grounding Rod Debuff to enemies you Electrocute with Supported Skills. Hitting an enemy afflicted by Grounding Rod with a Chaining Lightning beam Triggers Lightning Burst. Grounding Rod is removed when the enemy is no longer Electrocuted .
+Living Lightning I Tier: 2 (Item Level 16)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Tempest of the Snowy Peaks
+Ice Burst
+Living Lightning II Tier: 4 (Item Level 45)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Tempest of the Snowy Peaks
+Ice Burst
+Electromagnetism Tier: 3 (Item Level 33)
+Supports Skills that Hit . When Supported Skills Hit a target that is near Shocked or Electrocuted targets, trigger Shocking Rift, sucking in nearby targets, Hindering them, and dealing Lightning damage at an interval.
+Tempest of the Snowy Peaks
+Ice Burst
+Esh's Radiance Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Shock .
+Tempest of the Snowy Peaks
+Ice Burst
+Varashta's Blessing Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions .
+Tempest of the Snowy Peaks
+Ice Burst
+Coursing Current Tier: 1
+Supports Skills which Hit . Shocking or Electrocuting a target with Supported Skills Triggers Coursing Current, which sends Chaining Lightning Projectiles to nearby Drenched targets.
+Tempest of the Snowy Peaks
+Ice Burst
+Brittle Armour Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Freezing a target with Supported Skills causes Physical damage against them to Break Armour . Fully Breaking Armour with Supported Skills also increases Cold damage taken from Hits .
+Tempest of the Snowy Peaks
+Ice Burst
+Practical Magic Tier: 3 (Item Level 33)
+Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Tempest of the Snowy Peaks
+Ice Burst
+Practical Magic II Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Tempest of the Snowy Peaks
+Ice Burst
+Elemental Penetration Supports any Skill that Hits , making those Hits Penetrate target Elemental resistances.
+Tempest of the Snowy Peaks
+Ice Burst
+Pinned Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing any Pin it inflicts to last longer.
+Tempest of the Snowy Peaks
+Ice Burst
+Reprieve Tier: 3 (Item Level 33)
+Supports Skills you use yourself, causing nearby targets to be briefly Slowed on Skill use.
+Tempest of the Snowy Peaks
+Ice Burst
+Prolonged Electrocution Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Electrocution it inflicts to last longer and apply Jolt stacks on targets, increasing the Lightning Damage they take.
+Tempest of the Snowy Peaks
+Ice Burst
+Sevira's Malice Supports any Skill that Hits , causing it to Consume Freeze on the target to inflict Corrupted Blood . Cannot Support Skills that already Consume Freeze .
+Tempest of the Snowy Peaks
+Ice Burst
+Darktongue's Reproach Tempest of the Snowy Peaks
+Ice Burst
+Uhtred's Rite Supports Skills with Cooldowns, causing them to grant Overflowing Chalice when used. Supported Skills deal more damage during the effect of your Life Flask and have increased Mana Cost Efficiency during the effect of your Mana Flask.
+Tempest of the Snowy Peaks
+Ice Burst
+Uhtred's Constellation Supports non-instant Skills you use yourself which have a Cooldown, granting them two additional Cooldown uses and more damage per different Skill with a Cooldown you have used recently.
+Tempest of the Snowy Peaks
+Ice Burst
+Vorana's Siege Supports Skills which Hit targets and have an area of effect, increasing the affected area and causing it to Hit Isolated targets harder.
+Mórrigan's Insight Supports any Skill that Hits , causing it to deal more damage and trigger Nature's Exchange when consuming Freeze on targets. Cannot Support Skills that already Consume Freeze .
+Tempest of the Snowy Peaks
+Ice Burst
+Concussive Runes Supports Attacks that Hit , causing a Runic Shockwave to erupt under targets they Heavy Stun . The Shockwave costs Runic Ward , and will not Trigger if you do not have enough Runic Ward .
+Tempest of the Snowy Peaks
+Ice Burst
+Runic Infusion Supports Attacks you use or Trigger yourself, causing them to cost Runic Ward to use but deal additional Physical damage based on their Runic Ward cost. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Runic Extraction Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a Verisium Infusion Remnant .
+Tempest of the Snowy Peaks
+Ice Burst
+Scouring Flame Supports any Skill that Hits , causing inflicted Ignites to deal more damage but the Skill to gain a Runic Ward cost.
+Tempest of the Snowy Peaks
+Ice Burst
+Olroth's Hubris Supports Attacks you use or Trigger yourself that Hit , causing them to cost Runic Ward to use but deal additional Physical and Cold damage based on their Runic Ward cost, in addition to causing Physical damage to Contribute to Freeze buildup. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Tempest of the Snowy Peaks
+Ice Burst
+Tempest of the Snowy Peaks
+The Durability of your Tempest.
+IsShowCount
+1
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+1
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

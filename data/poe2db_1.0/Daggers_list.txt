@@ -1,0 +1,2281 @@
+
+Daggers - PoE2DB, Path of Exile Wiki us
+        Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Skill Gems Gemcutting /7 
+Daggers Unique /4 
+Daggers Item /24 
+Modifiers Calc
+Vaal Orb Corrupted Enchantment /12
+Dagger /49
+Dagger Ref /8 
+Melee Skills /3 
+Skill Gems Gemcutting /7 
+Tier
+Gems
+1
+Shroud
+Freezing Trap
+Ethereal Knives
+Viper Strike
+3
+Concussive Trap
+Pestilent Volley
+Blade of Night
+5
+Cobra Lash
+Fire Trap
+Whispers of the Damned
+Shadow Assault
+7
+Shadow Extraction
+Whirling Blades
+Poison Trap
+9
+Detonate
+Electrocution Trap
+Viper's Bite
+Duplicity
+11
+Null Trap
+Contingency Plan
+Blade Vortex
+13
+Cluster Trap
+Eclipse
+Nightmare
+Weaver's Trap
+Spirit Gems Gemcutting /3 
+Tier
+Gems
+4
+Plague Bearer
+Ghost Dance
+Scrap Collector
+Jagged Edge
+8
+Herald of Plague
+Trail of Caltrops
+Grim Bargain
+14
+Cloak of Darkness
+Daggers Unique /4 
+Daggers
+Winter's Bite
+Glass Shank
+Daggers
+Requires:  
+Level 1
+No 
+Physical
+ Damage
+Adds 
+(8
+—
+10)
+ to 
+(15
+—
+18)
+Cold
+ Damage
+Hits
+ with this 
+Weapon
+Impale
+Frozen
+ Enemies 
+5
+ times
+Treat 
+Cold
+Damage
+ as though it was 
+Physical
+ for determining 
+Impale
+Magnitude
+Freezes
+ targets with 
+Opening Blows
+(40
+—
+50)
+% less 
+Freeze
+ Duration on Enemies
+Seske's Spoon
+Crone Knife
+Daggers
+Requires:  
+Level 5
+, 
+9 Dex
+, 
+8 Int
+local weapon implicit hidden % base damage is cold [25]
+Adds 
+(6
+—
+9)
+ to 
+(11
+—
+16)
+Physical
+ Damage
++8
+% to 
+Critical Hit
+ Chance
+100
+% increased 
+Critical Hit
+ chance with 
+Ambushing
+ Skills
+Hits
+Daze
+ enemies that are on full life
+Recover 
+(22
+—
+33)
+ Mana when you Kill an Enemy with a 
+Critical Hit
+Viper's Pledge
+Bloodletting Dagger
+Daggers
+Requires:  
+Level 39
+, 
+46 Dex
+, 
+33 Int
+ Grants Skill: Level 10 
+Blood Sacrifice
+Ambushing
+Hits
+ with this Weapon inflict 
+Corrupted Blood
+ on
+Hit
+ equal to 
+(21
+—
+37)
+% of Damage dealt
+(120
+—
+140)
+% increased 
+Physical
+ Damage
+(30
+—
+60)
+% increased 
+Presence
+ Area of Effect
++(3
+—
+6)
+% to 
+Critical Hit
+ Chance
+Regenerate 
+0.33
+ Life per second per 10 
+Corrupted Blood
+ removed by your 
+Hits
+Recently
+50
+% chance to inflict 
+Bleeding
+ on 
+Hit
+Projectiles
+ from 
+Dagger
+ Skills can 
+Chain
+ from any number of 
+Bleeding
+ targets
+Belmund's Bane
+Winged Dagger
+Daggers
+Requires:  
+Level 61
+, 
+69 Dex
+, 
+49 Int
+ Grants Skill: Level 14 
+Batwing Brume
+Projectile
+Attacks
+Chain
+ an additional time
+(200
+—
+300)
+% increased 
+Physical
+ Damage
++(5
+—
+7.5)
+% to 
+Critical Hit
+ Chance
+Hits
+ with this 
+Weapon
+Impale
+5
+ times
+Extracting
+Impales
+ causes you to recover 
+1
+% of 
+Extracted
+ damage as life over 4 seconds
+Targets you have 
+Extracted
+Impale
+ from cannot ever recover life
+Daggers Item /24 
+Daggers
+Daggers are 
+One-Handed
+Melee
+ weapons that require 
+Dexterity
+ and 
+Intelligence
+ to equip.
+Dagger 
+Attacks
+ often take advantage of unaware or incapacitated enemies, and some inflict 
+Poison
+.
+Ethereal Blade
+Physical
+ Damage: 
+5-10
+Critical Hit
+ Chance: 
+6%
+Attacks per Second: 
+1.5
+Weapon Range: 
+1.4
+Glass Shank
+Physical
+ Damage: 
+4-7
+Critical Hit
+ Chance: 
+15%
+Attacks per Second: 
+1.85
+Weapon Range: 
+1.4
+Crone Knife
+Physical
+ Damage: 
+4.5-9.75
+Cold Damage: 
+1.5-3.25
+Critical Hit
+ Chance: 
+17%
+Attacks per Second: 
+1.8
+Weapon Range: 
+1.4
+Requires:  
+Level 5
+, 
+9 Dex
+, 
+8 Int
+local weapon implicit hidden % base damage is cold [25]
+Simple Dagger
+Physical
+ Damage: 
+6-14
+Critical Hit
+ Chance: 
+15%
+Attacks per Second: 
+1.9
+Weapon Range: 
+1.4
+Requires:  
+Level 10
+, 
+15 Dex
+, 
+11 Int
+Skinning Knife
+Physical
+ Damage: 
+8-21
+Critical Hit
+ Chance: 
+14%
+Attacks per Second: 
+1.7
+Weapon Range: 
+1.4
+Requires:  
+Level 16
+, 
+21 Dex
+, 
+16 Int
+Gain 
+(8
+—
+12)
+ Life per enemy killed
+Moon Dagger
+Physical
+ Damage: 
+9-20
+Critical Hit
+ Chance: 
+15%
+Attacks per Second: 
+1.8
+Weapon Range: 
+1.4
+Requires:  
+Level 20
+, 
+25 Dex
+, 
+19 Int
+Ambushing
+Strikes
+ are 
+Lunaris Boosted
+Engraved Knife
+Physical
+ Damage: 
+8-33
+Critical Hit
+ Chance: 
+15%
+Attacks per Second: 
+1.6
+Weapon Range: 
+1.4
+Requires:  
+Level 27
+, 
+33 Dex
+, 
+24 Int
+Damage of 
+Ambushing
+Hits
+ with this weapon is 
+Lucky
+Obsidian Dagger
+Physical
+ Damage: 
+10-29
+Critical Hit
+ Chance: 
+16%
+Attacks per Second: 
+1.8
+Weapon Range: 
+1.4
+Requires:  
+Level 33
+, 
+39 Dex
+, 
+29 Int
+Ambushing
+Hits
+ with this weapon inflict 
+Bleeding
+Bloodletting Dagger
+Physical
+ Damage: 
+13-34
+Critical Hit
+ Chance: 
+15%
+Attacks per Second: 
+1.7
+Weapon Range: 
+1.4
+Requires:  
+Level 39
+, 
+46 Dex
+, 
+33 Int
+Ambushing
+Hits
+ with this Weapon inflict 
+Corrupted Blood
+ on
+Hit
+ equal to 
+(21
+—
+37)
+% of Damage dealt
+Mail Breaker
+Physical
+ Damage: 
+17-35
+Critical Hit
+ Chance: 
+15%
+Attacks per Second: 
+1.8
+Weapon Range: 
+1.4
+Requires:  
+Level 45
+, 
+52 Dex
+, 
+37 Int
+Ambushing
+Hits
+ with this weapon 
+Break
+(400
+—
+500)
+Armour
+Phantom Kris
+Physical
+ Damage: 
+14-43
+Critical Hit
+ Chance: 
+15%
+Attacks per Second: 
+1.75
+Weapon Range: 
+1.4
+Requires:  
+Level 49
+, 
+57 Dex
+, 
+40 Int
++(5
+—
+7)
+ to Maximum 
+Darkness
+Parrying Dagger
+Physical
+ Damage: 
+14-49
+Critical Hit
+ Chance: 
+15%
+Attacks per Second: 
+1.8
+Weapon Range: 
+1.4
+Requires:  
+Level 54
+, 
+62 Dex
+, 
+44 Int
+ Grants Skill: 
+Parry
+Charged Dirk
+Physical
+ Damage: 
+9.1-49.7
+Lightning Damage: 
+3.9-21.3
+Critical Hit
+ Chance: 
+15%
+Attacks per Second: 
+1.7
+Weapon Range: 
+1.4
+Requires:  
+Level 58
+, 
+66 Dex
+, 
+47 Int
+Impales
+ inflicted with this 
+Weapon
+ are 
+Electrified
+local weapon implicit hidden % base damage is lightning [30]
+Cinquedea
+Physical
+ Damage: 
+15-45
+Critical Hit
+ Chance: 
+15%
+Attacks per Second: 
+1.75
+Weapon Range: 
+1.4
+Requires:  
+Level 61
+, 
+69 Dex
+, 
+49 Int
+Extracts
+ up to 
+1
+ additional 
+Impales
+ on 
+Hit
+Hexed Blade
+Physical
+ Damage: 
+20.25-42
+Cold Damage: 
+6.75-14
+Critical Hit
+ Chance: 
+17.5%
+Attacks per Second: 
+1.8
+Weapon Range: 
+1.4
+Requires:  
+Level 67
+, 
+78 Dex
+, 
+57 Int
+local weapon implicit hidden % base damage is cold [25]
+Honed Dagger
+Physical
+ Damage: 
+22-51
+Critical Hit
+ Chance: 
+15%
+Attacks per Second: 
+1.9
+Weapon Range: 
+1.4
+Requires:  
+Level 72
+, 
+88 Dex
+, 
+67 Int
+Crescent Dagger
+Physical
+ Damage: 
+22-50
+Critical Hit
+ Chance: 
+15%
+Attacks per Second: 
+1.8
+Weapon Range: 
+1.4
+Requires:  
+Level 79
+, 
+102 Dex
+, 
+82 Int
+Ambushing
+Strikes
+ are 
+Lunaris Boosted
+Ornate Knife
+Physical
+ Damage: 
+17-68
+Critical Hit
+ Chance: 
+15%
+Attacks per Second: 
+1.6
+Weapon Range: 
+1.4
+Requires:  
+Level 77
+, 
+98 Dex
+, 
+78 Int
+Damage of 
+Ambushing
+Hits
+ with this weapon is 
+Lucky
+Midnight Dirk
+Physical
+ Damage: 
+16-49
+Critical Hit
+ Chance: 
+17%
+Attacks per Second: 
+1.8
+Weapon Range: 
+1.4
+Requires:  
+Level 74
+, 
+92 Dex
+, 
+72 Int
+Ambushing
+Hits
+ with this weapon inflict 
+Bleeding
+Ritual Dagger
+Physical
+ Damage: 
+20-53
+Critical Hit
+ Chance: 
+16%
+Attacks per Second: 
+1.7
+Weapon Range: 
+1.4
+Requires:  
+Level 78
+, 
+100 Dex
+, 
+80 Int
+Ambushing
+Hits
+ with this Weapon inflict 
+Corrupted Blood
+ on
+Hit
+ equal to 
+(21
+—
+37)
+% of Damage dealt
+Plate Piercer
+Physical
+ Damage: 
+24-50
+Critical Hit
+ Chance: 
+15%
+Attacks per Second: 
+1.8
+Weapon Range: 
+1.4
+Requires:  
+Level 75
+, 
+94 Dex
+, 
+74 Int
+Ambushing
+Hits
+ with this weapon 
+Break
+(1500
+—
+2000)
+Armour
+Spectral Kris
+Physical
+ Damage: 
+18-55
+Critical Hit
+ Chance: 
+15%
+Attacks per Second: 
+1.75
+Weapon Range: 
+1.4
+Requires:  
+Level 76
+, 
+96 Dex
+, 
+76 Int
++(5
+—
+7)
+ to Maximum 
+Darkness
+Storm Dagger
+Physical
+ Damage: 
+10.5-60.2
+Lightning Damage: 
+4.5-25.8
+Critical Hit
+ Chance: 
+15%
+Attacks per Second: 
+1.7
+Weapon Range: 
+1.4
+Requires:  
+Level 77
+, 
+98 Dex
+, 
+78 Int
+Impales
+ inflicted with this 
+Weapon
+ are 
+Electrified
+local weapon implicit hidden % base damage is lightning [30]
+Winged Dagger
+Physical
+ Damage: 
+23-69
+Critical Hit
+ Chance: 
+15%
+Attacks per Second: 
+1.4
+Weapon Range: 
+1.4
+Requires:  
+Level 61
+, 
+69 Dex
+, 
+49 Int
+Projectile
+Attacks
+Chain
+ an additional time
+Show Crafting
+Ulaman
+Amanamu
+Kurgal
+Armour
+Gem
+Caster
+Fire
+Cold
+Lightning
+Chaos
+Physical
+Life
+Elemental
+Attack
+Minion
+Aura
+Mana
+Speed
+Critical
+Evasion
+Energy Shield
+Damage
+Resistance
+Attribute
+Ailment
+Curse
+Charm
+Import Item
+Toggle Hide
+Crafting Project
+Item Level
+: 
+Reset
+P
+ S
+Craft
+Minimum Modifier Level
+: 
+Maximum Modifier Level
+: 
+&times;
+Import Item
+Close
+Reset
+Import Item
+比重資訊
+非遊戲檔案資料。">
+Modifier weight
+ information cannot be obtained from game files.
+Vaal Orb Corrupted Enchantment /12
+1
+1
+1
+(10
+—
+20)
+% reduced 
+Attribute
+ Requirements
+Item Level
+Local
+Weight
+1
+(10
+—
+20)
+% reduced 
+Attribute
+ Requirements 
+1
+Close
+1
+1
+1
+Damage
+Physical
+Attack
+(15
+—
+25)
+% increased 
+Physical
+ Damage
+Item Level
+Local
+Weight
+1
+(15
+—
+25)
+% increased 
+Physical
+ Damage 
+Damage
+Physical
+Attack
+1
+Close
+1
+1
+1
+Damage
+Elemental
+Fire
+Attack
+Adds 
+(9
+—
+14)
+ to 
+(15
+—
+22)
+Fire
+ Damage
+Item Level
+Local
+Weight
+1
+Adds 
+(9
+—
+14)
+ to 
+(15
+—
+22)
+Fire
+ Damage 
+Damage
+Elemental
+Fire
+Attack
+1
+Close
+1
+1
+1
+Damage
+Elemental
+Cold
+Attack
+Adds 
+(8
+—
+12)
+ to 
+(13
+—
+19)
+Cold
+ Damage
+Item Level
+Local
+Weight
+1
+Adds 
+(8
+—
+12)
+ to 
+(13
+—
+19)
+Cold
+ Damage 
+Damage
+Elemental
+Cold
+Attack
+1
+Close
+1
+1
+1
+Damage
+Elemental
+Lightning
+Attack
+Adds 
+(1
+—
+2)
+ to 
+(29
+—
+43)
+Lightning
+ Damage
+Item Level
+Local
+Weight
+1
+Adds 
+(1
+—
+2)
+ to 
+(29
+—
+43)
+Lightning
+ Damage 
+Damage
+Elemental
+Lightning
+Attack
+1
+Close
+1
+1
+1
+Damage
+Chaos
+Attack
+Adds 
+(7
+—
+11)
+ to 
+(12
+—
+18)
+Chaos
+ damage
+Item Level
+Local
+Weight
+1
+Adds 
+(7
+—
+11)
+ to 
+(12
+—
+18)
+Chaos
+ damage 
+Damage
+Chaos
+Attack
+1
+Close
+1
+1
+1
+Attack
+Speed
+(6
+—
+8)
+% increased 
+Attack
+ Speed
+Item Level
+Local
+Weight
+1
+(6
+—
+8)
+% increased 
+Attack
+ Speed 
+Attack
+Speed
+1
+Close
+1
+1
+1
+Damage
+Attack
+Critical
++(5
+—
+10)
+% to 
+Critical Damage Bonus
+Item Level
+Local
+Weight
+1
++(5
+—
+10)
+% to 
+Critical Damage Bonus
+Damage
+Attack
+Critical
+1
+Close
+1
+1
+1
+Causes 
+(20
+—
+30)
+% increased 
+Stun
+ Buildup
+Item Level
+Local
+Weight
+1
+Causes 
+(20
+—
+30)
+% increased 
+Stun
+ Buildup 
+1
+Close
+1
+1
+1
+Attack
+(10
+—
+20)
+% increased 
+Melee
+Strike
+ Range with this weapon
+Item Level
+Local
+Weight
+1
+(10
+—
+20)
+% increased 
+Melee
+Strike
+ Range with this weapon 
+Attack
+1
+Close
+1
+1
+1
+Grants 
+1
+Rage
+ on 
+Hit
+Item Level
+Local
+Weight
+1
+Grants 
+1
+Rage
+ on 
+Hit
+1
+Close
+1
+1
+1
+Damage
+Elemental
+Fire
+Cold
+Lightning
+(20
+—
+30)
+% increased 
+Elemental
+ Damage with 
+Attacks
+Item Level
+Global
+Weight
+1
+(20
+—
+30)
+% increased 
+Elemental
+ Damage with 
+Attacks
+Damage
+Elemental
+Fire
+Cold
+Lightning
+1
+Close
+12
+1
+Total
+Dagger /49
+AoE
+Attack
+Blocking
+Bone
+Buff
+Chaining
+Channelling
+Chaos
+Cold
+Companion
+Conditional
+Duration
+Fire
+Fragment
+Hazard
+Herald
+Lightning
+Melee
+Meta
+Minion
+Nova
+Payoff
+Persistent
+Physical
+Projectile
+Remnant
+Slam
+Spell
+Staged
+Storm
+Strike
+Sustained
+Totem
+Travel
+Trigger
+Warcry
+Bow
+Sword
+Dagger & Trap
+Mace
+Spear
+Crossbow
+Quarterstaff
+Primal
+CharacterMeleeSkills
+ItemInherentSkills
+Kalguuran
+PassiveSkills
+UniqueItems
+Bow
+Wind Dancer
+ (4)
+Buff
+, 
+Attack
+, 
+Persistent
+, 
+Trigger
+, 
+AoE
+, 
+Staged
+Herald of Ice
+ (4)
+Buff
+, 
+Attack
+, 
+Persistent
+, 
+AoE
+, 
+Cold
+, 
+Herald
+, 
+Payoff
+Herald of Thunder
+ (4)
+Buff
+, 
+Attack
+, 
+Persistent
+, 
+AoE
+, 
+Lightning
+, 
+Herald
+, 
+Payoff
+Herald of Plague
+ (8)
+Buff
+, 
+Persistent
+, 
+Chaos
+, 
+Herald
+Sword
+Herald of Blood
+ (4)
+Buff
+, 
+Attack
+, 
+Persistent
+, 
+AoE
+, 
+Physical
+, 
+Herald
+, 
+Payoff
+Dagger & Trap
+Ethereal Knives
+ (1)
+Attack
+, 
+Projectile
+, 
+Physical
+, 
+Chaos
+Shroud
+ (1)
+Attack
+, 
+Melee
+, 
+AoE
+, 
+Duration
+, 
+Travel
+Viper Strike
+ (1)
+Attack
+, 
+Trigger
+, 
+Melee
+, 
+Strike
+, 
+AoE
+, 
+Chaos
+Blade of Night
+ (3)
+Attack
+, 
+Trigger
+, 
+Melee
+, 
+Strike
+, 
+AoE
+, 
+Duration
+, 
+Remnant
+Pestilent Volley
+ (3)
+Attack
+, 
+Projectile
+, 
+AoE
+, 
+Chaos
+, 
+Duration
+, 
+Payoff
+Jagged Edge
+ (4)
+Buff
+, 
+Persistent
+, 
+Duration
+Cobra Lash
+ (5)
+Attack
+, 
+Projectile
+, 
+Chaos
+Shadow Assault
+ (5)
+Attack
+, 
+Melee
+, 
+Strike
+, 
+AoE
+, 
+Duration
+Shadow Extraction
+ (7)
+Attack
+, 
+Melee
+, 
+Strike
+, 
+AoE
+, 
+Duration
+Whirling Blades
+ (7)
+Attack
+, 
+Projectile
+, 
+Physical
+Herald of Plague
+ (8)
+Buff
+, 
+Persistent
+, 
+Chaos
+, 
+Herald
+Duplicity
+ (9)
+Attack
+, 
+Trigger
+, 
+Melee
+, 
+AoE
+, 
+Duration
+, 
+Channelling
+, 
+Remnant
+Viper's Bite
+ (9)
+Attack
+, 
+Melee
+, 
+Strike
+, 
+AoE
+, 
+Chaos
+Blade Vortex
+ (11)
+Attack
+, 
+AoE
+, 
+Sustained
+, 
+Physical
+, 
+Duration
+, 
+Channelling
+Eclipse
+ (13)
+Spell
+, 
+Buff
+, 
+Conditional
+Nightmare
+ (13)
+Attack
+, 
+Melee
+, 
+Strike
+, 
+AoE
+, 
+Duration
+, 
+Conditional
+Mace
+Shockwave Totem
+ (3)
+Attack
+, 
+Totem
+, 
+Melee
+, 
+Slam
+, 
+AoE
+, 
+Duration
+, 
+Nova
+Herald of Ash
+ (4)
+Attack
+, 
+Buff
+, 
+Persistent
+, 
+AoE
+, 
+Fire
+, 
+Herald
+Ancestral Cry
+ (13)
+Warcry
+, 
+Attack
+, 
+Buff
+, 
+Trigger
+, 
+Melee
+, 
+Slam
+, 
+Projectile
+, 
+AoE
+, 
+Fire
+, 
+Duration
+, 
+Nova
+, 
+Conditional
+Spear
+Wind Dancer
+ (4)
+Buff
+, 
+Attack
+, 
+Persistent
+, 
+Trigger
+, 
+AoE
+, 
+Staged
+Herald of Blood
+ (4)
+Buff
+, 
+Attack
+, 
+Persistent
+, 
+AoE
+, 
+Physical
+, 
+Herald
+, 
+Payoff
+Herald of Thunder
+ (4)
+Buff
+, 
+Attack
+, 
+Persistent
+, 
+AoE
+, 
+Lightning
+, 
+Herald
+, 
+Payoff
+Crossbow
+Herald of Thunder
+ (4)
+Buff
+, 
+Attack
+, 
+Persistent
+, 
+AoE
+, 
+Lightning
+, 
+Herald
+, 
+Payoff
+Quarterstaff
+Herald of Ice
+ (4)
+Buff
+, 
+Attack
+, 
+Persistent
+, 
+AoE
+, 
+Cold
+, 
+Herald
+, 
+Payoff
+Herald of Thunder
+ (4)
+Buff
+, 
+Attack
+, 
+Persistent
+, 
+AoE
+, 
+Lightning
+, 
+Herald
+, 
+Payoff
+Primal
+Shockwave Totem
+ (3)
+Attack
+, 
+Totem
+, 
+Melee
+, 
+Slam
+, 
+AoE
+, 
+Duration
+, 
+Nova
+Herald of Ash
+ (4)
+Attack
+, 
+Buff
+, 
+Persistent
+, 
+AoE
+, 
+Fire
+, 
+Herald
+Herald of Ice
+ (4)
+Buff
+, 
+Attack
+, 
+Persistent
+, 
+AoE
+, 
+Cold
+, 
+Herald
+, 
+Payoff
+CharacterMeleeSkills
+Parry
+ (1)
+Blocking
+, 
+Attack
+, 
+Melee
+, 
+AoE
+, 
+Physical
+, 
+Duration
+, 
+Channelling
+Dagger Stab
+ (1)
+Attack
+, 
+Melee
+, 
+Strike
+, 
+AoE
+Dagger Stab
+ (1)
+Attack
+, 
+Melee
+, 
+Strike
+, 
+AoE
+ItemInherentSkills
+Maligaro's Extraction
+ (1)
+Attack
+, 
+Projectile
+, 
+AoE
+, 
+Physical
+, 
+Channelling
+Kalguuran
+Fragments Of The Past
+ (1)
+Attack
+, 
+Trigger
+, 
+Projectile
+, 
+AoE
+, 
+Sustained
+, 
+Cold
+, 
+Duration
+, 
+Fragment
+Fragments Of The Past
+ (1)
+Attack
+, 
+Trigger
+, 
+Projectile
+, 
+AoE
+, 
+Sustained
+, 
+Cold
+, 
+Duration
+, 
+Fragment
+Rain of Blades
+ (1)
+Attack
+, 
+Buff
+, 
+Trigger
+, 
+AoE
+, 
+Duration
+Voltaic Barrier
+ (1)
+Attack
+, 
+Trigger
+, 
+AoE
+, 
+Lightning
+, 
+Duration
+, 
+Chaining
+PassiveSkills
+Archon of Chayula
+ (1)
+Buff
+, 
+Attack
+, 
+Trigger
+, 
+AoE
+, 
+Sustained
+, 
+Physical
+, 
+Chaos
+, 
+Duration
+, 
+Conditional
+, 
+Storm
+Bloodstalker
+ (1)
+Spell
+, 
+Attack
+, 
+Trigger
+, 
+Projectile
+, 
+AoE
+, 
+Duration
+Herald of Chayula
+ (1)
+Buff
+, 
+Attack
+, 
+Persistent
+, 
+AoE
+, 
+Chaos
+, 
+Herald
+, 
+Payoff
+Hollow Focus
+ (1)
+Attack
+, 
+Buff
+, 
+Persistent
+, 
+AoE
+, 
+Duration
+Hollow Form
+ (1)
+Attack
+, 
+Melee
+, 
+Sustained
+, 
+Channelling
+, 
+Meta
+Hollow Resonance
+ (1)
+Attack
+, 
+Trigger
+, 
+AoE
+Manifest Weapon
+ (1)
+Minion
+, 
+Companion
+, 
+Persistent
+Temper Weapon
+ (1)
+Attack
+, 
+Buff
+, 
+Trigger
+, 
+Melee
+, 
+AoE
+, 
+Fire
+, 
+Channelling
+Vivid Stampede
+ (1)
+Attack
+, 
+Trigger
+, 
+AoE
+, 
+Lightning
+, 
+Duration
+Void Illusion
+ (1)
+Attack
+, 
+Buff
+, 
+Persistent
+, 
+Trigger
+, 
+AoE
+, 
+Duration
+UniqueItems
+Batwing Brume
+ (1)
+Attack
+, 
+Melee
+, 
+AoE
+, 
+Sustained
+, 
+Physical
+, 
+Duration
+, 
+Storm
+Bonespear Field
+ (1)
+Attack
+, 
+Melee
+, 
+AoE
+, 
+Sustained
+, 
+Physical
+, 
+Duration
+, 
+Hazard
+, 
+Bone
+Guillotine
+ (1)
+Attack
+, 
+Melee
+, 
+Slam
+, 
+AoE
+, 
+Physical
+, 
+Duration
+[DNT] Poison Coating
+ (1)
+Buff
+, 
+Duration
+Shadow Illusion
+ (1)
+Attack
+, 
+Buff
+, 
+Persistent
+, 
+Trigger
+, 
+AoE
+, 
+Duration
+Herald of Ash
+ (1)
+Attack
+, 
+Buff
+, 
+Persistent
+, 
+AoE
+, 
+Fire
+, 
+Herald
+Herald of Ice
+ (1)
+Buff
+, 
+Attack
+, 
+Persistent
+, 
+AoE
+, 
+Cold
+, 
+Herald
+, 
+Payoff
+Herald of Thunder
+ (1)
+Buff
+, 
+Attack
+, 
+Persistent
+, 
+AoE
+, 
+Lightning
+, 
+Herald
+, 
+Payoff
+Dagger Ref /8 
+Daggers
+Daggers are 
+One-Handed
+Melee
+ weapons that require 
+Dexterity
+ and 
+Intelligence
+ to equip.
+Dagger 
+Attacks
+ often take advantage of unaware or incapacitated enemies, and some inflict 
+Poison
+.
+Daggers
+Viper's Pledge
+Bloodletting Dagger
+Daggers
+Requires:  
+Level 39
+, 
+46 Dex
+, 
+33 Int
+ Grants Skill: Level 10 
+Blood Sacrifice
+Ambushing
+Hits
+ with this Weapon inflict 
+Corrupted Blood
+ on
+Hit
+ equal to 
+(21
+—
+37)
+% of Damage dealt
+(120
+—
+140)
+% increased 
+Physical
+ Damage
+(30
+—
+60)
+% increased 
+Presence
+ Area of Effect
++(3
+—
+6)
+% to 
+Critical Hit
+ Chance
+Regenerate 
+0.33
+ Life per second per 10 
+Corrupted Blood
+ removed by your 
+Hits
+Recently
+50
+% chance to inflict 
+Bleeding
+ on 
+Hit
+Projectiles
+ from 
+Dagger
+ Skills can 
+Chain
+ from any number of 
+Bleeding
+ targets
+Parry
+Blocking
+, 
+Attack
+, 
+Melee
+, 
+AoE
+, 
+Physical
+, 
+Duration
+, 
+Channelling
+Ready your 
+Dagger
+ to parry the next 
+Hit
+ you would take, 
+Blocking
+ the 
+Hit
+ and retaliating with a quick sweep that leaves enemies off balance, causing them to take massively increased 
+Attack
+ damage for a short duration. Parrying causes you to accumulate 
+Heavy Stun
+ buildup. You cannot 
+Evade
+ a 
+Hit
+ you could parry, but 
+Evasion
+ instead grants an equal chance to avoid this 
+Heavy Stun
+ buildup.
+Duplicity
+Attack
+, 
+Trigger
+, 
+Melee
+, 
+AoE
+, 
+Duration
+, 
+Channelling
+, 
+Remnant
+Tier: 9
+Prepare yourself to bait an attack and take advantage. The next time a nearby enemy would 
+Hit
+ you, [EngulfInDarkness|Engulf] them and all nearby enemies in Darkness, and teleport behind them in 
+Stealth
+, leaving a 
+Shade
+ in your position to take the 
+Hit
+ instead and retaliate. Avoiding damage in this way causes you to accumulate 
+Heavy Stun
+ buildup, and none of this Skill's other effects will occur if the 
+Hit
+Heavy Stuns
+ you.
+Perandus Heirloom
+Liquid Emotions
+: 
+Despair
+, 
+Disgust
+, 
+Fear
++0.4
+ metres to 
+Melee
+Strike
+ Range with 
+Daggers
+20
+% increased 
+Projectile
+ Speed while wielding a 
+Dagger
+Blighted Blade
+Liquid Emotions
+: 
+Suffering
+, 
+Ire
+, 
+Suffering
+50
+% chance to 
+Wither
+ on 
+Hit
+ for 4 seconds with 
+Ambushing
+Dagger
+ Skills
+Sharpened Storm
+Liquid Emotions
+: 
+Despair
+, 
+Suffering
+, 
+Isolation
+Dagger
+ Skills have 
+20
+% chance to double number of 
+Projectiles
+ fired
+Martial Weapons
+Martial Weapons can be used to 
+Attack
+. 
+Axes
+, 
+Bows
+, 
+Claws
+, 
+Crossbows
+, 
+Daggers
+, 
+Flails
+, 
+Maces
+, 
+Quarterstaves
+, 
+Spears
+, 
+Swords
+, 
+Talismans
+ and 
+Traps
+ are Martial Weapons.
+Bladed Weapons
+Swords
+, 
+Axes
+, and 
+Daggers
+ have blades.
+Melee Skills /3 
+Main Hand
+Off Hand
+Melee Skills
+Daggers
+Any
+Dagger Stab
+Unarmed
+Daggers
+Dagger Stab
+Daggers
+Daggers
+Dagger Stab
+Edit
+Wikis Content is available under 
+CC BY-NC-SA 3.0
+ unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+    Copyright &copy; 2014-2026 PoE2DB.

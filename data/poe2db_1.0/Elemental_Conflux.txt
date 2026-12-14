@@ -1,0 +1,246 @@
+Elemental_Conflux - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+Elemental Conflux SkillGemElementalConflux
+Supported By /39
+Microtransactions /1
+elemental_conflux buff
+elementalist_all_damage_chills_shocks_ignites buff
+SkillGemElementalConflux ">
+Elemental Conflux
+Buff
+Persistent , Lightning , Cold , Fire , Duration
+Tier: 14
+Level: (14 — 20)
+Reservation: 60 Spirit
+Requires: Level (58 — 90) , (103 — 157) Int
+Tap into a current of raw and unpredictable Elemental power, causing you to deal greatly more damage of a randomly chosen Element . The Element affected changes frequently, though the same Element can be affected multiple times in succession.
+8 second duration between Element randomisations
+Buff grants (53 — 59) % more damage with the affected Element
+base deal no damage [1]
+Additional Effects From Quality:
+Buff grants (0 — 10) % more damage with the affected Element
+(0 — 4) second duration between Element randomisations
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Recommended Support Gems /5
+Tier
+Gems
+1
+Prolonged Duration I , Clarity I
+2
+Herbalism I , Mysticism I
+3
+Prolonged Duration II , Strong Hearted
+4
+Clarity II , Mysticism II
+5
+Fire Mastery , Cold Mastery
+Skill Gems /1
+Tier
+Gems
+13
+Shock and Awe
+From /2
+Portent Amulet · Uncut Spirit Gem (Level 14)
+Level Effect /27
+Level
+Requires Level
+Int
+Buff grants 40 % more damage with the affected Element
+14
+58
+103
+53
+15
+64
+113
+54
+16
+66
+116
+55
+17
+72
+126
+56
+18
+78
+137
+57
+19
+84
+147
+58
+20
+90
+157
+59
+21
+60
+22
+61
+23
+62
+24
+63
+25
+64
+26
+65
+27
+66
+28
+67
+29
+68
+30
+69
+31
+69
+32
+70
+33
+70
+34
+71
+35
+71
+36
+72
+37
+72
+38
+73
+39
+73
+40
+74
+Acronym
+Buff
+Id
+ElementalConflux
+BaseType
+Elemental Conflux
+Class
+Skill Gems
+TargetTypes
+Any
+Type
+OngoingSkill, HasReservation, Buff, Persistent, Duration, Lightning, Cold, Fire, AttackInPlace
+BuffIcon
+ItemType
+Metadata/Items/Gem/SkillGemElementalConflux
+ActiveSkillsCode
+elemental_conflux
+Version history /2
+Version
+Changes
+1.0.0
+- Elemental Armament III:Has been reworked, and renamed to Elemental Conflux. It now grants Supported Skills 20% deal more Elemental Attack damage, Cannot inflict Elemental Ailments, and Deal 5% more Attack Damage for each Elemental Ailment on Enemies they Hit.
+- Fixed a bug where Elemental Conflux would remove Support Gem buffs when changing elements.
+0.4.0
+- Elemental Conflux: Now has a Reservation of 60 spirit (previously 100).
+Supported By /39
+Compressed Duration I Tier: 1
+Supports any Skill with a duration, making that duration shorter.
+Compressed Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration shorter.
+Prolonged Duration I Tier: 1
+Supports any Skill with a duration, making that duration longer.
+Prolonged Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration longer.
+Vitality I Tier: 1
+Supports Persistent Buff Skills, causing you to gain Life Regeneration while the Skill is active.
+Vitality II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain Life Regeneration while the Skill is active.
+Herbalism I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to gain increased Life recovery from Flasks while the Skill is active.
+Herbalism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Life recovery from Flasks while the Skill is active.
+Cannibalism I Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing you to recover Life on kill while the Skill is active.
+Cannibalism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to recover Life on kill while the Skill is active.
+Thornskin I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal increased Thorns damage while the Supported Skill is active.
+Thornskin II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal increased Thorns damage while the Supported Skill is active.
+Direstrike I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal increased Attack damage while on Low Life while the Supported Skill is active.
+Direstrike II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal increased Attack damage while on Low Life while the Supported Skill is active.
+Cool Headed Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Ignite applied to you to last for a shorter duration while the Supported Skill is active.
+Uhtred's Exodus Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Precision I Tier: 1
+Supports Persistent Buff Skills, causing you to gain increased Accuracy while the Skill is active.
+Precision II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Accuracy while the Skill is active.
+Warm Blooded Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Freeze applied to you to last for a shorter duration while the Supported Skill is active.
+Fire Mastery Tier: 5 (Item Level 55)
+Supports Fire Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Cold Mastery Tier: 5 (Item Level 55)
+Supports Cold Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Lightning Mastery Tier: 5 (Item Level 55)
+Supports Lightning Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Clarity I Tier: 1
+Supports Persistent Buff Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Clarity II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Mysticism I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal more Spell damage while on full Energy Shield while the Supported Skill is active.
+Mysticism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal more Spell damage while on full Energy Shield while the Supported Skill is active.
+Upwelling I Supports Persistent Buff Skills, causing your Minions to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Upwelling II Supports Persistent Buff Skills, causing your Minions to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Strong Hearted Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Shock applied to you to last for a shorter duration while the Supported Skill is active.
+Atziri's Communion Supports Persistent Skills, making them Reserve Life instead of Spirit . Cannot Support Skills which create Minions .
+Atmospheric Mana Tier: 5 (Item Level 55)
+Supports Persistent Buff Skills, causing reaching Low Mana to cause insufficient Mana to not prevent your Spell casts or Triggers for a short duration.
+Puppet Master I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, granting you a chance to gain a Puppet Master stack when one of your Minions is Revived while the Supported Skill is active.
+Puppet Master II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, granting you a chance to gain a Puppet Master stack when one of your Minions is Revived while the Supported Skill is active.
+Her Declaration Supports Persistent Buff Skills, causing targets that enter your Presence to become Intimidated while the Skill is active.
+Seraph's Heart Supports Persistent Buff Skills, providing a chance for targets to calculate their Hits as though your Resistances were 90% while the Skill is active.
+Arbiter's Reach Supports Persistent Buff Skills, causing you periodically grant Guard to allies in your Presence while the Skill is active.
+Healing Runes Supports Persistent Buff Skills, causing you to lose Runic Ward and heal nearby allies based on the Ward lost. Healing done is split between allies who are not on full Life.
+Microtransactions /1
+Invisible Buff Effect
+Item Skin , Miscellaneous
+Cost: 40
+Removes the visual effects on the player from arctic armour, tempest shield, blood rage, molten shell, plague bearer, phase run, petrified blood, withering step, any aura, any blasphemied curse, or any herald gem.
+Elemental Conflux
+All of your damage Shocks, Chills, and Ignites.
+base_chance_to_ignite_%
+base_chance_to_shock_%
+all_damage_can_chill_ignite_shock
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+3
+Code all damage can chill ignite shock IsPublic 1 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 0 StatSemantics 4
+Code base chance to shock % IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 1
+Code base chance to ignite % IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 1
+Elemental Conflux
+All of your damage Shocks, Chills, and Ignites.
+base_chance_to_ignite_%
+base_chance_to_shock_%
+all_damage_can_chill_ignite_shock
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+3
+Code all damage can chill ignite shock IsPublic 1 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 0 StatSemantics 4
+Code base chance to shock % IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 1
+Code base chance to ignite % IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 1
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.

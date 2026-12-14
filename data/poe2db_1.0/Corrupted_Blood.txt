@@ -1,0 +1,1198 @@
+Corrupted Blood - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+corrupted_blood buff
+CorruptedBlood Ref /26
+Corrupted Blood Acronym
+Corrupted Blood
+Corrupted Blood
+is removed as you
+Lose Life
+causing you to lose additional life. Remove via excess Life recovery.
+IsInvisible
+1
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+11
+Buff Related /1
+tbl
+code
+mod
+AddBuffToTargetVarieties
+CorruptedBlood Ref /26
+Corrupted Blood
+Corrupted Blood is a
+Debuff
+that causes additional
+Life Loss
+when taking damage. By default, a player or monster can only have Corrupted Blood inflicted on them up to to half their maximum Life.
+Losing Life due to taking damage removes an equal amount of Corrupted Blood to double the amount of Life lost. If the damage causes more
+Life Loss
+than the amount of Corrupted Blood that can be removed, the excess is not doubled.
+Excess Life Recovery will harmlessly remove Corrupted Blood.
+Hits
+that inflict Corrupted Blood cannot also remove Corrupted Blood with their damage.
+Belts
+Bucklers
+Daggers
+Bloodbarrier
+Iron Buckler
+Bucklers
+Requires:
+Level 16
+,
+25 Dex
+Grants Skill:
+Parry
+(10
+—
+15)
+% increased
+Block
+chance
++(13
+—
+17)
+% to
+Chaos Resistance
+(5
+—
+10)
+Life Regeneration per second
+Inflict
+Corrupted Blood
+equal to
+200
+% of your maximum Life when you
+Block
+Deal
+Physical
+damage equal to
+5
+% of target's
+Corrupted Blood
+when inflicting
+Parried
+Zerphi's Genesis
+Heavy Belt
+Belts
+Requires:
+Level 56
+Has
+(1
+—
+3)
+Charm
+Slots
+(20
+—
+30)
+% increased
+Stun Threshold
+50
+% of Charges consumed by used
+Charms
+are granted to your
+Life Flasks
+50
+% of Charges consumed by used
+Life Flasks
+are granted to your
+Charms
+(25
+—
+50)
+% increased
+Corrupted
+Charms
+effect duration
++(10
+—
+30)
+to
+Strength
+Skills from
+Corrupted
+Gems have
+(15
+—
+25)
+% increased Cost
+Efficiency
+during any
+Flask
+Effect
+Corrupted Blood
+cannot be inflicted on you
+Viper's Pledge
+Bloodletting Dagger
+Daggers
+Requires:
+Level 39
+,
+46 Dex
+,
+33 Int
+Grants Skill: Level 10
+Blood Sacrifice
+Ambushing
+Hits
+with this Weapon inflict
+Corrupted Blood
+on
+Hit
+equal to
+(21
+—
+37)
+% of Damage dealt
+(120
+—
+140)
+% increased
+Physical
+Damage
+(30
+—
+60)
+% increased
+Presence
+Area of Effect
++(3
+—
+6)
+% to
+Critical Hit
+Chance
+Regenerate
+0.33
+Life per second per 10
+Corrupted Blood
+removed by your
+Hits
+Recently
+50
+% chance to inflict
+Bleeding
+on
+Hit
+Projectiles
+from
+Dagger
+Skills can
+Chain
+from any number of
+Bleeding
+targets
+Bloodletting Dagger
+Physical
+Damage:
+13-34
+Critical Hit
+Chance:
+15%
+Attacks per Second:
+1.7
+Weapon Range:
+1.4
+Requires:
+Level 39
+,
+46 Dex
+,
+33 Int
+Ambushing
+Hits
+with this Weapon inflict
+Corrupted Blood
+on
+Hit
+equal to
+(21
+—
+37)
+% of Damage dealt
+Ritual Dagger
+Physical
+Damage:
+20-53
+Critical Hit
+Chance:
+16%
+Attacks per Second:
+1.7
+Weapon Range:
+1.4
+Requires:
+Level 78
+,
+100 Dex
+,
+80 Int
+Ambushing
+Hits
+with this Weapon inflict
+Corrupted Blood
+on
+Hit
+equal to
+(21
+—
+37)
+% of Damage dealt
+Exsanguinate
+Spell
+,
+Physical
+,
+Chaining
+,
+Repeatable
+Expel your own blood as
+Chaining
+blood tendrils in a cone in front of you. Enemies
+Hit
+by the tendrils take
+Physical
+damage and are inflicted with
+Corrupted Blood
+.
+Corrupting Cry I
+Support
+,
+Warcry
+,
+Trigger
+,
+Duration
+Tier: 3 (Item Level 33)
+Supports
+Warcries
+,
+Triggering
+Corrupted Cry to inflict
+Corrupted Blood
+on targets in their area of effect.
+Corrupting Cry II
+Support
+,
+Warcry
+,
+Trigger
+,
+Duration
+Tier: 5 (Item Level 55)
+Supports
+Warcries
+,
+Triggering
+Corrupted Cry to inflict
+Corrupted Blood
+on targets in their area of effect.
+Paquate's Pact
+Support
+,
+Lineage
+,
+Warcry
+,
+Trigger
+,
+Duration
+Supports
+Warcries
+,
+Triggering
+Twisted Pact to inflict
+Corrupted Blood
+on targets in their area of effect, at the cost of your Life.
+Blood Boil
+Buff
+,
+Persistent
+,
+AoE
+,
+Physical
+,
+Duration
+Enemies in your
+Presence
+accumulate blood boils periodically. When they die, the boils pop applying
+Corrupted Blood
+to enemies near them.
+[DNT] Corrupted Boil
+Buff
+,
+Persistent
+,
+AoE
+,
+Physical
+,
+Duration
+[DNT] Enemies in your
+Presence
+accumulate blood boils periodically. When they die, the boils pop applying
+Corrupted Blood
+to enemies near them.
+Sevira's Malice
+Support
+,
+Lineage
+,
+Payoff
+Supports any Skill that
+Hits
+, causing it to
+Consume
+Freeze
+on the target to inflict
+Corrupted Blood
+. Cannot Support Skills that already
+Consume
+Freeze
+.
+Blood Sacrifice
+Buff
+,
+Duration
+Sacrifice a portion of your Life to gain Blood Sacrament, causing your
+Attack
+Hits
+to always inflict
+Bleeding
+and enemies in your
+Presence
+to gain
+Corrupted Blood
+. Duration is extended based on Life sacrificed.
+Greatwolf's Bane
+Support
+,
+Lineage
+,
+Attack
+,
+Trigger
+,
+AoE
+,
+Physical
+Supports Skills which generate
+Charges
+. Generating an
+Endurance Charge
+with Supported Skills provides a
+Buff
+that causes your next
+Attacks
+to
+Trigger
+Bloodmoon Beams.
+Silas' Hunger
+Support
+,
+Lineage
+,
+Attack
+,
+Melee
+,
+Strike
+Supports
+Strikes
+you use yourself, providing them a powerful
+Vampiric Boost
+at the cost of inflicting
+Corrupted Blood
+on you.
+Cannot Support Skills used by
+Minions
+.
+Blood Nova
+Attack
+,
+Trigger
+,
+AoE
+,
+Physical
+,
+Duration
+Send a nova of Blood in all directions, dealing
+Physical
+Attack
+damage that is not based on your
+Weapon
+and leaves a pool of
+Blood Ground
+.
+Blood Barbs
+Ascendancy:
+Blood Mage
+Character:
+Witch
+Grants Skill:
+Exsanguinate
+Corrupted Lifeforce
+Ascendancy:
+Ritualist
+Character:
+Huntress
+Grants Skill:
+Blood Boil
+15
+% more Damage against Enemies affected by Blood Boils
+Emergency Cork
+Liquid Emotions
+:
+Despair
+,
+Greed
+,
+Ire
+Remove
+Corrupted Blood
+from you when you use a Life
+Flask
+40
+% of Life
+Flask
+Recovery applied Instantly when on
+Low Life
+Remove
+Bleeding
+on you when you use a Life
+Flask
+Vampiric Transfusion
+Liquid Emotions
+:
+Fear
+,
+Isolation
+,
+Envy
+Regenerate
+1
+% of maximum Life per second
+Remove
+Corrupted Blood
+equal to
+2
+% of your maximum Life per second
+Sanguinic Corruption
+Liquid Emotions
+:
+Despair
+,
+Isolation
+,
+Fear
+Your
+Blood Ground
+applies
+Blood Fever
+on enemies, causing them to gain
+2
+% of their maximum Life as
+Corrupted Blood
+per second
+Weapon Mastery: Malice
+Ascendancy:
+Master at Arms
+Character:
+Duelist
+Hits
+with
+Empowered Attacks
+Impale
+1
+times
+Ambushing
+Hits
+inflict
+Corrupted Blood
+equal to
+30
+% of Damage
++5
+to Maximum
+Darkness
+Wildwood Persistence
+Ascendancy:
+Ritualist
+Character:
+Huntress
+Elemental Damage
+also
+Contributes
+to
+Bleeding
+Magnitude
+Immune to
+Corrupted Blood
+10
+% increased Life Recovery rate per 5% missing Unreserved Life
+Corrupting
+Corrupting
+Hits
+inflict
+Corrupted Blood
+equal to 100% of the Damage dealt.
+Anaemia
+Anaemia is a
+Debuff
+that increases the amound of additional
+Life Loss
+caused by
+Corrupted Blood
+on the target.
+The
+Magnitude
+of Anaemia is determined by the effect that inflicts it, and it lasts for 60 seconds.
+Blood Fever
+Blood Fever is a
+Debuff
+that causes the target to gain
+Corrupted Blood
+. By default they gain
+Corrupted Blood
+equal to 2% of their maximum Life per second.
+It also prevents Damage over time from removing
+Corrupted Blood
+from the target.
+Acronym
+">
+Corrupted Blood
+Corrupted Blood is a
+Debuff
+that causes additional
+Life Loss
+when taking damage. By default, a player or monster can only have Corrupted Blood inflicted on them up to to half their maximum Life.
+Losing Life due to taking damage removes an equal amount of Corrupted Blood to double the amount of Life lost. If the damage causes more
+Life Loss
+than the amount of Corrupted Blood that can be removed, the excess is not doubled.
+Excess Life Recovery will harmlessly remove Corrupted Blood.
+Hits
+that inflict Corrupted Blood cannot also remove Corrupted Blood with their damage.
+Skill Gem /5
+Exsanguinate
+Expel your own blood as
+Chaining
+blood tendrils in a cone in front of you. Enemies
+Hit
+by the tendrils take
+Physical
+damage and are inflicted with
+Corrupted Blood
+.
+Blood Boil
+Enemies in your
+Presence
+accumulate blood boils periodically. When they die, the boils pop applying
+Corrupted Blood
+to enemies near them.
+[DNT] Corrupted Boil
+[DNT] Enemies in your
+Presence
+accumulate blood boils periodically. When they die, the boils pop applying
+Corrupted Blood
+to enemies near them.
+Blood Sacrifice
+Sacrifice a portion of your Life to gain Blood Sacrament, causing your
+Attack
+Hits
+to always inflict
+Bleeding
+and enemies in your
+Presence
+to gain
+Corrupted Blood
+. Duration is extended based on Life sacrificed.
+Blood Nova
+Send a nova of Blood in all directions, dealing
+Physical
+Attack
+damage that is not based on your
+Weapon
+and leaves a pool of
+Blood Ground
+.
+Skill Gem Quality /1
+Blood Boil
+Applying Blood Boils cause targets to take
+(0
+—
+0.2)
+% of their
+Corrupted Blood
+as
+Physical
+damage over 1 second per Blood Boil
+Support Gem /6
+Corrupting Cry I
+Supports
+Warcries
+,
+Triggering
+Corrupted Cry to inflict
+Corrupted Blood
+on targets in their area of effect.
+Corrupting Cry II
+Supports
+Warcries
+,
+Triggering
+Corrupted Cry to inflict
+Corrupted Blood
+on targets in their area of effect.
+Paquate's Pact
+Supports
+Warcries
+,
+Triggering
+Twisted Pact to inflict
+Corrupted Blood
+on targets in their area of effect, at the cost of your Life.
+Sevira's Malice
+Supports any Skill that
+Hits
+, causing it to
+Consume
+Freeze
+on the target to inflict
+Corrupted Blood
+. Cannot Support Skills that already
+Consume
+Freeze
+.
+Greatwolf's Bane
+Supports Skills which generate
+Charges
+. Generating an
+Endurance Charge
+with Supported Skills provides a
+Buff
+that causes your next
+Attacks
+to
+Trigger
+Bloodmoon Beams.
+Silas' Hunger
+Supports
+Strikes
+you use yourself, providing them a powerful
+Vampiric Boost
+at the cost of inflicting
+Corrupted Blood
+on you.
+Cannot Support Skills used by
+Minions
+.
+Monsters mods /2
+Name
+Level
+Pre/Suf
+Description
+Weight
+Corrupted Bloodline
+1
+Bloodlines
+bloodlines corrupted blood % average damage to deal per minute per stack for 20 pack members [100]
+Damage
+1
+Unique
+corrupted blood on hit % average damage to deal per minute per stack [600]
+corrupted blood on hit duration [4000]
+maim on hit % with at least 3 stacks of corrupted blood [100]
+Damage
+Physical
+Ailment
+Misc mods /8
+Name
+Level
+Domain
+Pre/Suf
+Description
+Weight
+1
+Jewel
+Corrupted
+Corrupted Blood
+cannot be inflicted on you
+Physical
+Ailment
+default
+1
+of Ulaman
+65
+Abyss
+Suffix
+Corrupted Blood
+cannot be inflicted on you
+ulaman
+Physical
+Ailment
+boots
+1
+default
+0
+ulaman_mod
+1
+Uul-Netol's
+1
+Abyss
+Prefix
+Inflict
+Anaemia
+on
+Hit
+, increasing additional
+Life Loss
+from
+Corrupted Blood
+by
+(2
+—
+3)
+%
+Physical
+ring
+0
+belt
+0
+breach_desecration
+1
+default
+0
+of Blood
+65
+Conquerors
+Suffix
+Ambushing
+Hits
+inflict
+Corrupted Blood
+equal to
+(30
+—
+50)
+% of Damage
+dagger
+1
+default
+0
+of Blood
+65
+Conquerors
+Suffix
+Inflicts
+Corrupted Blood
+equal to
+(25
+—
+35)
+% of
+Physical
+Hit
+Damage
+spear
+1
+default
+0
+of Blood
+65
+Conquerors
+Suffix
+Corrupted Blood
+cannot be inflicted on you
+Physical
+Ailment
+body_armour
+1
+default
+0
+- Weapon Mastery: Malice
+1
+AssassinCoin
+Suffix
+Ambushing
+Hits
+inflict
+Corrupted Blood
+equal to
+(15
+—
+25)
+% of Damage
+default
+1
+- Wildwood Persistence
+0
+AssassinCoin
+Suffix
+Corrupted Blood
+cannot be inflicted on you
+Physical
+Ailment
+default
+1
+Item /2
+Ritual Dagger
+Physical
+Damage:
+20-53
+Critical Hit
+Chance:
+16%
+Attacks per Second:
+1.7
+Weapon Range:
+1.4
+Requires:
+Level 78
+,
+100 Dex
+,
+80 Int
+Ambushing
+Hits
+with this Weapon inflict
+Corrupted Blood
+on
+Hit
+equal to
+(21
+—
+37)
+% of Damage dealt
+Bloodletting Dagger
+Physical
+Damage:
+13-34
+Critical Hit
+Chance:
+15%
+Attacks per Second:
+1.7
+Weapon Range:
+1.4
+Requires:
+Level 39
+,
+46 Dex
+,
+33 Int
+Ambushing
+Hits
+with this Weapon inflict
+Corrupted Blood
+on
+Hit
+equal to
+(21
+—
+37)
+% of Damage dealt
+Unique /3
+Belts
+Bucklers
+Daggers
+Bloodbarrier
+Iron Buckler
+Bucklers
+Requires:
+Level 16
+,
+25 Dex
+Grants Skill:
+Parry
+(10
+—
+15)
+% increased
+Block
+chance
++(13
+—
+17)
+% to
+Chaos Resistance
+(5
+—
+10)
+Life Regeneration per second
+Inflict
+Corrupted Blood
+equal to
+200
+% of your maximum Life when you
+Block
+Deal
+Physical
+damage equal to
+5
+% of target's
+Corrupted Blood
+when inflicting
+Parried
+Zerphi's Genesis
+Heavy Belt
+Belts
+Requires:
+Level 56
+Has
+(1
+—
+3)
+Charm
+Slots
+(20
+—
+30)
+% increased
+Stun Threshold
+50
+% of Charges consumed by used
+Charms
+are granted to your
+Life Flasks
+50
+% of Charges consumed by used
+Life Flasks
+are granted to your
+Charms
+(25
+—
+50)
+% increased
+Corrupted
+Charms
+effect duration
++(10
+—
+30)
+to
+Strength
+Skills from
+Corrupted
+Gems have
+(15
+—
+25)
+% increased Cost
+Efficiency
+during any
+Flask
+Effect
+Corrupted Blood
+cannot be inflicted on you
+Viper's Pledge
+Bloodletting Dagger
+Daggers
+Requires:
+Level 39
+,
+46 Dex
+,
+33 Int
+Grants Skill: Level 10
+Blood Sacrifice
+Ambushing
+Hits
+with this Weapon inflict
+Corrupted Blood
+on
+Hit
+equal to
+(21
+—
+37)
+% of Damage dealt
+(120
+—
+140)
+% increased
+Physical
+Damage
+(30
+—
+60)
+% increased
+Presence
+Area of Effect
++(3
+—
+6)
+% to
+Critical Hit
+Chance
+Regenerate
+0.33
+Life per second per 10
+Corrupted Blood
+removed by your
+Hits
+Recently
+50
+% chance to inflict
+Bleeding
+on
+Hit
+Projectiles
+from
+Dagger
+Skills can
+Chain
+from any number of
+Bleeding
+targets
+Passive /3
+Emergency Cork
+Liquid Emotions
+:
+Despair
+,
+Greed
+,
+Ire
+Remove
+Corrupted Blood
+from you when you use a Life
+Flask
+40
+% of Life
+Flask
+Recovery applied Instantly when on
+Low Life
+Remove
+Bleeding
+on you when you use a Life
+Flask
+Vampiric Transfusion
+Liquid Emotions
+:
+Fear
+,
+Isolation
+,
+Envy
+Regenerate
+1
+% of maximum Life per second
+Remove
+Corrupted Blood
+equal to
+2
+% of your maximum Life per second
+Sanguinic Corruption
+Liquid Emotions
+:
+Despair
+,
+Isolation
+,
+Fear
+Your
+Blood Ground
+applies
+Blood Fever
+on enemies, causing them to gain
+2
+% of their maximum Life as
+Corrupted Blood
+per second
+Ascendancy Passive /2
+Wildwood Persistence
+Ascendancy:
+Ritualist
+Character:
+Huntress
+Elemental Damage
+also
+Contributes
+to
+Bleeding
+Magnitude
+Immune to
+Corrupted Blood
+10
+% increased Life Recovery rate per 5% missing Unreserved Life
+Weapon Mastery: Malice
+Ascendancy:
+Master at Arms
+Character:
+Duelist
+Hits
+with
+Empowered Attacks
+Impale
+1
+times
+Ambushing
+Hits
+inflict
+Corrupted Blood
+equal to
+30
+% of Damage
++5
+to Maximum
+Darkness
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright &copy; 2014-2026 PoE2DB.

@@ -1,0 +1,113 @@
+Vruun's Aftermath - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Vruun's Aftermath SupportGemVruunsAftermath
+Supported Gem /11
+SupportGemVruunsAftermath ">
+Vruun's Aftermath
+Support
+Lineage , Warcry
+Category : Vruun's Aftermath
+Requires: Level 65
+Supports Warcries , causing them to destroy Ice Crystals and Ice Fragments . Supported Skills Empower additional Attacks if they destroy enough Ice Crystals and Ice Fragments .
+Supported Warcries cause Ice Crystals to explode
+Supported Warcries Detonate your Ice Fragments
+Supported Warcries Empower 3 additional Attacks if they destroy at least 5 total Ice Crystals and Ice Fragments
+Vruun tore through Tul's preserved, shattering their
+bodies with reckless malice. "The will of the Lords!"
+he roared over his decimation. "All broods must serve."
+Place into a Skill's Support Gem socket in the Skills Panel to apply its effects to that Skill. You cannot have multiple Support Gems of the same Category socketed within one Skill.
+Show hidden stats
+Level Effect /1
+Acronym
+Empower
+Id
+VruunsAftermathSupport
+DropLevel
+52
+BaseType
+Vruun's Aftermath
+Class
+Support Gems
+ItemType
+Metadata/Items/Gem/SupportGemVruunsAftermath
+Version history /1
+Version
+Changes
+0.5.0
+* New Lineage Support: Vruun's Aftermath
+Supported Gem /11
+Infernal Cry Perform a Warcry , Empowering subsequent Melee Attacks if there are enemies nearby. Enemies in the warcry's area are destabilised and will Combust on death. This Skill's cooldown can be bypassed by expending an Endurance Charge .
+Infernal Cry
+Combust
+Seismic Cry Perform a damaging Warcry , Knocking Back nearby enemies and Heavy Stunning enemies that are Primed for Stun . If an enemy is Heavy Stunned or a currently Heavy Stunned enemy is Hit , this Skill Empowers subsequent Slams to perform an additional Aftershock . This Skill's cooldown can be bypassed by expending an Endurance Charge .
+Fortifying Cry Perform a Warcry that grants Guard and Triggers Shield Wave when subsequent Shield Attacks deal damage. This Skill's cooldown can be bypassed by expending an Endurance Charge .
+Fortifying Cry
+Shield Wave
+Ancestral Cry Perform a Warcry using Glory gained by Igniting enemies to turn you into an embodiment of Kaom. While embodying Kaom, you Trigger Volcanic Steps while travelling, Melee Strikes and Slams you use are Ancestrally Boosted , and your Melee Strikes Trigger Volcanic Eruption.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Skeletal Brute Activate to summon hard-hitting, Reviving Skeletal Brutes that can Stun Primed enemies and Warcry on Command . This Warcry Intimidates nearby enemies and Consumes Freeze on enemies and allies to deal damage in an Area around them.
+Skeletal Brute Minion
+Command: {0}
+Bonebreaker
+Ferocious Roar Shapeshift into a Bear and roar in defiance, immediately gaining Rage if there are enemies nearby and Empowering subsequent Attacks to Break Armour . Alternatively, socketing a human-form Warcry into this Skill triggers that Warcry instead, and augments its damage and area. This Skill's cooldown can be bypassed by expending an Endurance Charge .
+Wild Protector Call upon a Bear Spirit Companion to maul your foes. The Bear Spirit leaps at enemies to Maim them, Leeches Life with its slam, and periodically roars to Intimidate enemies. The Bear Spirit does not count toward your Companion limit.
+Lunar Blessing Shapeshift into a Werewolf and offer your Rage to the moon to receive a blessing, gaining bonus Cold damage for yourself and any Wolf Minions you have from Wolf Pack or Predator's Mark. Spends all Rage to extend the Buff 's duration. While the Buff is active, your Werewolf Melee Attacks call down Moonbeams on Hit .
+Lunar Blessing
+Moonbeam
+Arctic Howl Shapeshift into a Werewolf and let out an icy howl that damages enemies and Freezes Primed enemies. If an enemy is Frozen or a Frozen enemy is Hit , this Skill Empowers your attacks with added Cold damage, causes Empowered Slams to create Chilled Ground , and grants your Allies added Cold damage. This Skill's cooldown can be bypassed by expending an Endurance Charge .
+Intimidate Perform a Warcry , Intimidating nearby enemies and Empowering subsequent Melee Attacks to Trigger a damaging shockwave on Hit . This Skill's cooldown can be bypassed by expending an Endurance Charge .
+Intimidate
+Shockwave
+Whispers of the Damned Whisper a malediction that condemns all who hear it to a shared fate. Chaos damage dealt to one linked target causes every other linked targets to Lose Life equal to a portion the Chaos damage dealt. Also Empowers your subsequent Attacks to deal extra Chaos damage. Does not break Stealth .
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

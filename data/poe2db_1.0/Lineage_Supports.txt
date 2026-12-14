@@ -1,0 +1,649 @@
+Lineage_Supports - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+lineage GemTags /90
+LineageSupports Ref /91
+Lineage Support Gems
+lineage GemTags /90
+Oisín's Oath
+Support , Lineage
+Supports any Skill that Hits , causing it to Leech Mana based on [Elementaldamage|Elemental] damage instead of Physical damage. Dropped by: Global
+Vilenta's Propulsion
+Support , Lineage , Spell , Projectile
+Supports Spells that fire Projectiles , causing increases and reductions to cast speed to also apply to Projectile speed. Dropped by: Global
+Brutus' Brain
+Support , Lineage , Minion
+Supports Skills which create damageable Minions , causing those Minions to be unable to take or deal damage. Dropped by: Global
+Atalui's Bloodletting
+Support , Lineage , Physical
+Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit . Dropped by: Maztli, Flesh-Shaper , Ytzara, Blood Oracle
+Einhar's Beastrite
+Support , Lineage , Attack , Melee , Strike
+Supports Melee Strike Skills, causing them to steal a Modifier from Rare monsters they kill for a lengthy duration, but preventing them from damaging targets that are not on Low Life . Cannot Support Skills used by Minions . Dropped by: Avelyne, the Withered Rose , Varloch, the Ashen Lord
+Ahn's Citadel
+Support , Lineage
+Supports Skills that create walls in a line, causing them to instead be created along a fissure. Dropped by: Global
+Eonyr's Thunder
+Support , Lineage , Spell , Trigger , AoE , Lightning
+Supports any Skill that Hits , causing its Lightning damage to Electrocute targets but preventing it from inflicting Shock . Targets slain while Electrocuted by Supported Skills explode, dealing a percentage of their maximum Life as Lightning damage. Dropped by: Global
+Tecrod's Revenge
+Support , Lineage , Minion , Persistent , Duration
+Supports Skills that create Reviving Minions , causing those Minions to fight on when they are fatally wounded, gaining Soul Eater and a burst of speed then dying after a short delay. Dropped by: Vessel of Kulemak
+Uruk's Smelting
+Support , Lineage , Physical
+Supports any Skill, causing Armour Break it inflicts to be stronger. Fully Breaking Armour with Supported Skills permanently increases the Physical damage taken by the target, up to a cap. Dropped by: Global
+Paquate's Pact
+Support , Lineage , Warcry , Trigger , Duration
+Supports Warcries , Triggering Twisted Pact to inflict Corrupted Blood on targets in their area of effect, at the cost of your Life. Dropped by: Maztli, Flesh-Shaper , The Bodach , Ytzara, Blood Oracle
+Ailith's Chimes
+Support , Lineage
+Supports Skills which can expend Combo . On expending Combo with Supported Skills, you gain a Power Charge Dropped by: Avelyne, the Withered Rose , Varloch, the Ashen Lord
+Doedre's Undoing
+Support , Lineage , Spell , Trigger , AoE , Chaos , Curse
+Supports Curse Skills. Supported Skills create an area which Curses targets within it, and spawns Witchtoads in that area. Witchtoads leap at targets that get close, and seek out Cursed targets with higher aggression. Witchtoads violently explode when they land on a target, Triggering Dark Consequences. Dropped by: Global
+Ratha's Assault
+Support , Lineage , Ammunition , Projectile
+Supports Crossbow Ammunition Skills, causing them to load multiple extra bolts and Attack faster. Supported Skills cannot Reload normally, instead loading bolts when you Dodge Roll. Dropped by: Global
+Arjun's Medal
+Support , Lineage , Ammunition , Projectile
+Supports Crossbow Skills, causing them to load a bolt into all Crossbow Ammunition on kill. Dropped by: Global
+Kaom's Madness
+Support , Lineage , Attack , Melee
+Supports Skills which create fissures in the ground, causing them to create many additional fissures at the cost of damage, speed, and area of effect. Dropped by: Manoki, the Chosen
+Sione's Temper
+Support , Lineage , Spell , Projectile
+Supports Projectile Spells . Supported Spells have an increasingly higher chance to fire many additional Projectiles in a circle, resetting when they do. Dropped by: Global
+Guatelitzi's Ablation
+Support , Lineage
+Supports Offering Skills, causing them to Sacrifice a portion of your life. While Offering spikes from Supported Skills persist, you are periodically granted a Power Charge . When spikes from Supported Skills die, you Regenerate a percentage of your maximum Life and Mana per second based on the duration the Offering persisted. Dropped by: Atziri's Temple
+Ixchel's Torment
+Support , Lineage , Trigger
+Supports Skills which Trigger other Skills. Skills Triggered by Supported Skills have their damage, area of effect, and Projectile Speed randomly raised or lowered when Triggered , as well as recovering a random amount of their cost when Triggered . Dropped by: The Trialmaster
+Innocence's Ambition
+Support , Lineage , Projectile , Fire
+Supports Projectiles Skills. Initial Projectiles created by Supported Skills will always Pierce Ignited targets, but Supported Skills cannot inflict Ignite themselves.
+Sin's Lament
+Support , Lineage , Projectile , Cold
+Supports Skills which can fire Projectiles . Projectiles from Supported Skills always Fork when the initial Projectile Hits a Frozen target, but Supported Skills cannot build up Freeze themselves.
+Cirel's Cultivation
+Support , Lineage , Totem
+Supports Skills which create Totems , preventing you from having more than one of that Totem but granting significant benefits for Supported Totems based how many allied Totems are near them. Does not Support Skills used by Minions . Dropped by: Global
+Romira's Requital
+Support , Lineage , Minion
+Supports Skills that create damageable Companions . Minions created by Supported Skills take a portion of Hit damage you would otherwise have taken, but have lowered maximum Life. A percentage of the redirected damage is Recouped by you as Life. Dropped by: Global
+Tawhoa's Tending
+Support , Lineage , Totem , Trigger , AoE , Physical
+Supports Skills which create Totems , causing those Totems to have more Life. Totems created by Supported Skills explode on death, dealing Physical damage based on their Life. Dropped by: Manoki, the Chosen
+Dominus' Grasp
+Support , Lineage , Projectile , Chaining
+Supports Projectile Skills and any other Skills that Chain , causing them to Chain more times. Dropped by: Global
+Dialla's Desire
+Support , Lineage
+Supports any Skill which has levels, increasing the level and Quality , while reducing the cost and Reservation . Dropped by: Global
+Kalisa's Crescendo
+Support , Lineage
+Supports Curse Skills. Targets Cursed by Supported Skills are Pacified for the final portion of the Supported Curse's duration. Dropped by: Global
+Xoph's Pyre
+Support , Lineage , Fire , Chaos
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Ignite . Dropped by: Xesht, We That Are One
+Esh's Radiance
+Support , Lineage , Lightning , Chaos
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Shock . Dropped by: Xesht, We That Are One
+Tul's Stillness
+Support , Lineage , Cold , Chaos
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Freeze Buildup . Dropped by: Xesht, We That Are One
+Uul-Netol's Embrace
+Support , Lineage , Physical , Chaos
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Break Armour . Dropped by: Xesht, We That Are One
+Rakiata's Flow
+Support , Lineage
+Supports Skills that Hit , causing those Hits to treat target Elemental Resistances as inverted. Dropped by: Manoki, the Chosen
+Rigwald's Ferocity
+Support , Lineage , Attack
+Supports Attacks , granting them Attack speed at the cost of damage or damage at the cost of Attack speed depending on the Weapon Set they are used in. Cannot Support Skills used by Minions . Dropped by: Avelyne, the Withered Rose , Varloch, the Ashen Lord
+Uhtred's Exodus
+Support , Lineage
+Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill. Dropped by: Olroth, Origin of the Fall
+Uhtred's Omen
+Support , Lineage
+Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill. Dropped by: Olroth, Origin of the Fall
+Uhtred's Augury
+Support , Lineage
+Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill. Dropped by: Olroth, Origin of the Fall
+Daresso's Passion
+Support , Banner , Lineage
+Supports Banner Skills, causing them to require significantly less Glory to use. Dropped by: Global
+Atziri's Allure
+Support , Lineage , Curse
+Supports Curse Spells you cast yourself, causing those Curses to ignore the usual Curse Limit , but be reflected back to you when inflicted. Dropped by: Maztli, Flesh-Shaper , Ytzara, Blood Oracle
+Atziri's Communion
+Support , Lineage , Persistent
+Supports Persistent Skills, making them Reserve Life instead of Spirit . Cannot Support Skills which create Minions . Dropped by: Atziri, the Red Queen
+Atziri's Impatience
+Support , Lineage
+Supports Skills you use yourself that have Cooldowns, dramatically increasing the rate at which those Cooldowns Recover , but causing you to lose Life, Mana, and Energy Shield when they are used. Cannot Support Meta Skills or Persistent Skills, or Skills used by Minions . Dropped by: Atziri, the Red Queen
+Tacati's Ire
+Support , Lineage , Chaos
+Supports Skills which Hit . Poison inflicted with Supported Skills deals damage faster the higher your Rage . Dropped by: Global
+Zarokh's Refrain
+Support , Lineage , Spell , AoE
+Supports Cascadable Spells you cast yourself. Supported Spells Echo thrice, but gain a Cooldown. Cannot Support Skills which already have a Cooldown. Dropped by: Zahmir, the Blade Sovereign , Zarokh, the Temporal
+Garukhan's Resolve
+Support , Lineage , Attack , Conditional
+Supports Attacks you use yourself that Hit and do not have a Usage Condition . Supported Skills cannot be used until enough Combo has been built up, have a maximum Critical Hit chance , and will Bifurcate Critical Hit Chance . Dropped by: Zahmir, the Blade Sovereign
+Kurgal's Leash
+Support , Lineage , Minion , Chaos
+Supports Commandable Minions , causing you and the Supported Minion to gain Unholy Might when you Command them. Dropped by: Large Abyssal Troves
+Kulemak's Dominion
+Support , Lineage
+Supports Offering Skills, causing your Cascadable Spells to Cascade to the locations of Supported Offerings . Dropped by: Large Abyssal Troves
+Amanamu's Tithe
+Support , Lineage
+Supports any Skill that Hits , granting an Abyssal Monster Modifier when it Culls a target. Dropped by: Large Abyssal Troves
+Varashta's Blessing
+Support , Lineage
+Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions . Dropped by: Zahmir, the Blade Sovereign , Zarokh, the Temporal
+Arbiter's Ignition
+Support , Lineage , Spell , Fire
+Supports Fire Spells , causing you to gain Elemental Archon when Igniting with them. Dropped by: The Arbiter of Ash
+Arakaali's Lust
+Support , Lineage
+Supports any Skill that Hits , causing it to deal more damage the more Poisons are on the target. Dropped by: Global
+Tasalio's Rhythm
+Support , Lineage
+Supports Skills which have a benefit for Perfectly Timing their use. On successfully executing Perfect Timing with Supported Skills, gain Tasalio's Rhythm. Tasalio's Rhythm causes Supported Skills to deal more damage and have shorter Perfect Timing windows for each stack. Failing to execute any Perfect Timing (even with Skills not Supported by Tasalio's Rhythm) will remove all Tasalio's Rhythm on you. Dropped by: Manoki, the Chosen
+Xibaqua's Rending
+Support , Lineage , Trigger , AoE , Fire
+Supports Skills you use yourself that leap into the air, causing them to Trigger Fiery Reclamation when landing. Dropped by: Maztli, Flesh-Shaper , Ytzara, Blood Oracle
+Khatal's Rejuvenation
+Support , Lineage , Remnant
+Supports Skills that generate Remnants . Picking up Remnants from Supported Skills grants Khatal's Rejuvenation . Dropped by: Zahmir, the Blade Sovereign
+Morgana's Tempest
+Support , Lineage , Storm
+Supports Storm Skills, increasing their Limit and causing them to move quickly from the user to the target location. Cannot Support Triggered Skills. Dropped by: Global
+Hayoxi's Fulmination
+Support , Lineage , Spell , Trigger , AoE , Physical , Lightning , Cold , Fire , Chaos , Curse
+Supports Curse Skills you use yourself, giving them a short Cooldown but causing them to create areas which Curse targets so long as they are within them. Cursed areas from Supported Skills gather power before Triggering Annihilation after a moderate delay. Dropped by: Atziri's Temple
+Zerphi's Infamy
+Support , Lineage , Warcry
+Supports Attacks and Warcries you use yourself. Supported Skills gain a Glory requirement, and build Glory when you spend Life on Skills. Supported Skills deal more damage and have significantly
+increased area of effect. Dropped by: Atziri, the Red Queen
+Meginord's Pride
+Support , Lineage , Attack , Melee
+Supports Melee Attacks you use yourself, causing them to gain a Glory requirement and build Glory when Hitting enemies. Supported Skills deal more Damage and inflict Sundered Armour on targets with Fully Broken Armour . Cannot support skills which already require Glory .
+Helbrym's Hide
+Support , Lineage , Shapeshift , Buff
+Supports Shapeshifting Skills, causing them to grant Helbrym's Composure for a brief duration when they cause you to Shapeshift . Shapeshifting into a different form before the Buff expires causes it to be removed without effect. Dropped by: Global
+Her Declaration
+Support , Lineage , Buff , Persistent
+Supports Persistent Buff Skills, causing targets that enter your Presence to become Intimidated while the Skill is active. Dropped by: The Arbiter of Divinity
+Prototype Seventeen
+Support , Lineage
+Supports non- Channelling Skills you use yourself that Hit , causing them to gain Critical Hit chance based on your Rage , but also remove all Rage upon Critically Hitting . Dropped by: The Arbiter of Divinity
+Seraph's Heart
+Support , Lineage , Buff , Persistent
+Supports Persistent Buff Skills, providing a chance for targets to calculate their Hits as though your Resistances were 90% while the Skill is active.
+Uhtred's Rite
+Support , Lineage , Duration
+Supports Skills with Cooldowns, causing them to grant Overflowing Chalice when used. Supported Skills deal more damage during the effect of your Life Flask and have increased Mana Cost Efficiency during the effect of your Mana Flask. Dropped by: Uhtred, the Stardrinker
+Trickster's Shard
+Support , Lineage , Spell , Trigger , AoE , Duration
+Supports non-instant Spells you cast yourself. Supported Spells will Trigger Fragment Self, creating a Fractured Mimic which will cast that Spell if you get enough of them. Dropped by: The Raven Trickster
+Arbiter's Reach
+Support , Lineage , Buff , Persistent , Duration
+Supports Persistent Buff Skills, causing you periodically grant Guard to allies in your Presence while the Skill is active.
+Tangmazu's Thurible
+Support , Lineage , Minion , Persistent
+Supports Skills which summon Companions , causing them to be Gigantic and gain Evasion and Deflection based on your own. Dropped by: The Raven Trickster
+Esh's Prowess
+Support , Lineage , Lightning
+Supports Lightning Skills that Hit , granting them an additional level and causing them to only roll the minimum or maximum value for Lightning damage. Does not Support Skills which do not have levels. Dropped by: It That Was Esh , It That Was Tul
+Breachlord's Rift
+Support , Lineage , Lightning , Cold
+Supports any Skill that Hits , causing it to Break Armour of targets it Freezes or Electrocutes , and also increases Cold and Lightning damage taken when Fully Breaking Armour .
+Breachlord's Amalgam
+Support , Lineage , Projectile , Lightning , Cold
+Supports Lightning or Cold Skills you use yourself which fire Projectiles and do not already have Cooldowns, adding a Cooldown and making the Projectiles return, piercing through targets as they do so.
+Vruun's Aftermath
+Support , Lineage , Warcry
+Supports Warcries , causing them to destroy Ice Crystals and Ice Fragments . Supported Skills Empower additional Attacks if they destroy enough Ice Crystals and Ice Fragments .
+Vruun's Inevitability
+Support , Lineage , Attack , Melee , Conditional
+Supports Melee Attacks , causing them to gain Combo when you successfully Strike targets with other Melee Attacks . Supported Skills expend their Combo when used, gaining more area of effect the higher Combo they had. Cannot Support Skills which already gain Combo , or Skills used by Minions .
+Uhtred's Constellation
+Support , Lineage
+Supports non-instant Skills you use yourself which have a Cooldown, granting them two additional Cooldown uses and more damage per different Skill with a Cooldown you have used recently. Dropped by: Uhtred, the Stardrinker
+Medved's Felling
+Support , Lineage , Attack , Melee
+Supports Melee Attacks you use yourself, causing them to attack faster the more Rage you have and grant Rage on Hit, but also making you lose Life based on your Rage when using them.
+Vorana's Siege
+Support , Lineage , AoE
+Supports Skills which Hit targets and have an area of effect, increasing the affected area and causing it to Hit Isolated targets harder. Dropped by: Medved, the Fallen Seer
+Styrn's Mountain
+Support , Lineage
+Supports Blocking Skills, causing your other Melee Attacks to deal more damage for a duration after you Block Hits with Supported Skills. Dropped by: Styrn, Fallen Knight of Aldur
+Styrn's Ferocity
+Support , Lineage , Physical
+Supports Shield Skills that Hit , causing those Hits to Crush their targets, and Physical Hits against those targets while Crushed to Break their Armour . Dropped by: Styrn, Fallen Knight of Aldur
+Catha's Brilliance
+Support , Lineage , Minion , AoE , Fire
+Supports Skills which summon Companions , causing enemies near those Companions to be Blinded and Ignited . The damage of the Ignite is based on the Life of the Supported Minion . Dropped by: The Bodach
+Mórrigan's Insight
+Support , Lineage , Trigger , Cold , Duration , Payoff
+Supports any Skill that Hits , causing it to deal more damage and trigger Nature's Exchange when consuming Freeze on targets. Cannot Support Skills that already Consume Freeze . Dropped by: The Bodach
+Tul's Avalanche
+Support , Lineage , Spell , AoE
+Supports Cascadable Spells you cast yourself, Sealing them when you Block , The Seals are broken when used, each making the Spell Echo . Cannot Support Skills with a Cooldown or which already gain Seals. Dropped by: It That Was Esh , It That Was Tul
+Olroth's Conviction
+Support , Lineage
+Supports Skills that can Empower a specific number of other Skills, causing them to apply to more Skill uses. Dropped by: The Aberration
+Olroth's Hubris
+Support , Lineage
+Supports Attacks you use or Trigger yourself that Hit , causing them to cost Runic Ward to use but deal additional Physical and Cold damage based on their Runic Ward cost, in addition to causing Physical damage to Contribute to Freeze buildup. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Hyrri's Draw
+Support , Lineage , Projectile
+Supports Bow Attacks , making them fire extra Projectiles but lowering their Attack speed and Projectile speed.
+Ngamahu's Fire
+Support , Lineage , Spell , Fire
+Supports Fire Spells you cast yourself, causing them to consume an Endurance Charge if possible to provide a powerful Ancestral Boost .
+Sevira's Devotion
+Support , Lineage , Attack , Trigger , AoE , Physical , Duration
+Supports Attacks that Hit , triggering Blood Nova from the struck enemy.
+Viridi's Lead
+Support , Lineage
+Supports Companion Skills, causing the Companion to gain Critical Hit Chance and Critical damage Bonus when you Critically Hit with an attack.
+Sevira's Malice
+Support , Lineage , Payoff
+Supports any Skill that Hits , causing it to Consume Freeze on the target to inflict Corrupted Blood . Cannot Support Skills that already Consume Freeze .
+Darktongue's Reproach
+Support , Lineage , Spell , Trigger , AoE , Physical
+Greatwolf's Bane
+Support , Lineage , Attack , Trigger , AoE , Physical
+Supports Skills which generate Charges . Generating an Endurance Charge with Supported Skills provides a Buff that causes your next Attacks to Trigger Bloodmoon Beams.
+Solerai's Spite
+Support , Lineage , Spell , Trigger , AoE , Fire , Duration
+Supports Spells you cast yourself which Hit . Supported Skills cannot Ignite and Consumes Ignite on Hit to create Solerai's Sun, which spreads the Consumed Ignite and follows enemies. Cannot Support Skills which already Consume Ignite , or Skills used by Minions .
+Silas' Hunger
+Support , Lineage , Attack , Melee , Strike
+Supports Strikes you use yourself, providing them a powerful Vampiric Boost at the cost of inflicting Corrupted Blood on you.
+Cannot Support Skills used by Minions .
+Bhatair's Vengeance
+Support , Attack , Warcry , Cold , Duration
+Supports Attacks and Warcries you use or Trigger yourself that Hit . Freezing a target with Supported Skills infuses you and your allies with Cold for a short time. Dropped by: Global
+Lundara's Gale
+Support , Spell , Trigger , Projectile , AoE , Physical , Duration , Wind , Storm
+Supports Storm Skills, causing them to Trigger Gale repeatedly for their duration, firing twisters that deal spell damage and gain extra damage from Elemental Ground Surfaces .
+Zarokh's Revolt
+Support , Spell
+Supports Repeatable Spells you cast yourself, Sealing them over time and giving them a moderate Cooldown. The Seals are broken when cast, each causing the Spell to Repeat . Cannot Support Skills which already have a Cooldown or gain seals. Dropped by: Zarokh, the Temporal
+LineageSupports Ref /91
+Lineage Supports
+Lineage Supports are powerful and transformative Support Gems which can drop in maps, or come from specific sources like a particular Boss.
+You may only Socket one copy of any given Lineage Support across all of your Skills at once.
+Oisín's Oath
+Support , Lineage
+Supports any Skill that Hits , causing it to Leech Mana based on [Elementaldamage|Elemental] damage instead of Physical damage.
+Vilenta's Propulsion
+Support , Lineage , Spell , Projectile
+Supports Spells that fire Projectiles , causing increases and reductions to cast speed to also apply to Projectile speed.
+Brutus' Brain
+Support , Lineage , Minion
+Supports Skills which create damageable Minions , causing those Minions to be unable to take or deal damage.
+Atalui's Bloodletting
+Support , Lineage , Physical
+Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit .
+Einhar's Beastrite
+Support , Lineage , Attack , Melee , Strike
+Supports Melee Strike Skills, causing them to steal a Modifier from Rare monsters they kill for a lengthy duration, but preventing them from damaging targets that are not on Low Life . Cannot Support Skills used by Minions .
+Ahn's Citadel
+Support , Lineage
+Supports Skills that create walls in a line, causing them to instead be created along a fissure.
+Eonyr's Thunder
+Support , Lineage , Spell , Trigger , AoE , Lightning
+Supports any Skill that Hits , causing its Lightning damage to Electrocute targets but preventing it from inflicting Shock . Targets slain while Electrocuted by Supported Skills explode, dealing a percentage of their maximum Life as Lightning damage.
+Tecrod's Revenge
+Support , Lineage , Minion , Persistent , Duration
+Supports Skills that create Reviving Minions , causing those Minions to fight on when they are fatally wounded, gaining Soul Eater and a burst of speed then dying after a short delay.
+Uruk's Smelting
+Support , Lineage , Physical
+Supports any Skill, causing Armour Break it inflicts to be stronger. Fully Breaking Armour with Supported Skills permanently increases the Physical damage taken by the target, up to a cap.
+Paquate's Pact
+Support , Lineage , Warcry , Trigger , Duration
+Supports Warcries , Triggering Twisted Pact to inflict Corrupted Blood on targets in their area of effect, at the cost of your Life.
+Ailith's Chimes
+Support , Lineage
+Supports Skills which can expend Combo . On expending Combo with Supported Skills, you gain a Power Charge
+Doedre's Undoing
+Support , Lineage , Spell , Trigger , AoE , Chaos , Curse
+Supports Curse Skills. Supported Skills create an area which Curses targets within it, and spawns Witchtoads in that area. Witchtoads leap at targets that get close, and seek out Cursed targets with higher aggression. Witchtoads violently explode when they land on a target, Triggering Dark Consequences.
+Ratha's Assault
+Support , Lineage , Ammunition , Projectile
+Supports Crossbow Ammunition Skills, causing them to load multiple extra bolts and Attack faster. Supported Skills cannot Reload normally, instead loading bolts when you Dodge Roll.
+Arjun's Medal
+Support , Lineage , Ammunition , Projectile
+Supports Crossbow Skills, causing them to load a bolt into all Crossbow Ammunition on kill.
+Kaom's Madness
+Support , Lineage , Attack , Melee
+Supports Skills which create fissures in the ground, causing them to create many additional fissures at the cost of damage, speed, and area of effect.
+Sione's Temper
+Support , Lineage , Spell , Projectile
+Supports Projectile Spells . Supported Spells have an increasingly higher chance to fire many additional Projectiles in a circle, resetting when they do.
+Guatelitzi's Ablation
+Support , Lineage
+Supports Offering Skills, causing them to Sacrifice a portion of your life. While Offering spikes from Supported Skills persist, you are periodically granted a Power Charge . When spikes from Supported Skills die, you Regenerate a percentage of your maximum Life and Mana per second based on the duration the Offering persisted.
+Ixchel's Torment
+Support , Lineage , Trigger
+Supports Skills which Trigger other Skills. Skills Triggered by Supported Skills have their damage, area of effect, and Projectile Speed randomly raised or lowered when Triggered , as well as recovering a random amount of their cost when Triggered .
+Cirel's Cultivation
+Support , Lineage , Totem
+Supports Skills which create Totems , preventing you from having more than one of that Totem but granting significant benefits for Supported Totems based how many allied Totems are near them. Does not Support Skills used by Minions .
+Romira's Requital
+Support , Lineage , Minion
+Supports Skills that create damageable Companions . Minions created by Supported Skills take a portion of Hit damage you would otherwise have taken, but have lowered maximum Life. A percentage of the redirected damage is Recouped by you as Life.
+Tawhoa's Tending
+Support , Lineage , Totem , Trigger , AoE , Physical
+Supports Skills which create Totems , causing those Totems to have more Life. Totems created by Supported Skills explode on death, dealing Physical damage based on their Life.
+Dominus' Grasp
+Support , Lineage , Projectile , Chaining
+Supports Projectile Skills and any other Skills that Chain , causing them to Chain more times.
+Dialla's Desire
+Support , Lineage
+Supports any Skill which has levels, increasing the level and Quality , while reducing the cost and Reservation .
+Kalisa's Crescendo
+Support , Lineage
+Supports Curse Skills. Targets Cursed by Supported Skills are Pacified for the final portion of the Supported Curse's duration.
+Xoph's Pyre
+Support , Lineage , Fire , Chaos
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Ignite .
+Esh's Radiance
+Support , Lineage , Lightning , Chaos
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Shock .
+Tul's Stillness
+Support , Lineage , Cold , Chaos
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Freeze Buildup .
+Uul-Netol's Embrace
+Support , Lineage , Physical , Chaos
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Break Armour .
+Rakiata's Flow
+Support , Lineage
+Supports Skills that Hit , causing those Hits to treat target Elemental Resistances as inverted.
+Rigwald's Ferocity
+Support , Lineage , Attack
+Supports Attacks , granting them Attack speed at the cost of damage or damage at the cost of Attack speed depending on the Weapon Set they are used in. Cannot Support Skills used by Minions .
+Uhtred's Exodus
+Support , Lineage
+Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen
+Support , Lineage
+Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury
+Support , Lineage
+Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Daresso's Passion
+Support , Banner , Lineage
+Supports Banner Skills, causing them to require significantly less Glory to use.
+Atziri's Allure
+Support , Lineage , Curse
+Supports Curse Spells you cast yourself, causing those Curses to ignore the usual Curse Limit , but be reflected back to you when inflicted.
+Atziri's Call
+Support , Lineage , Spell , Trigger , AoE
+[DNT-UNUSED] Supports Spells you use yourself which Hit targets. On Critical Hit with Supported Spells , Trigger Atziri's Storm at the location of the nearest target.
+Atziri's Communion
+Support , Lineage , Persistent
+Supports Persistent Skills, making them Reserve Life instead of Spirit . Cannot Support Skills which create Minions .
+Atziri's Impatience
+Support , Lineage
+Supports Skills you use yourself that have Cooldowns, dramatically increasing the rate at which those Cooldowns Recover , but causing you to lose Life, Mana, and Energy Shield when they are used. Cannot Support Meta Skills or Persistent Skills, or Skills used by Minions .
+Tacati's Ire
+Support , Lineage , Chaos
+Supports Skills which Hit . Poison inflicted with Supported Skills deals damage faster the higher your Rage .
+Zarokh's Refrain
+Support , Lineage , Spell , AoE
+Supports Cascadable Spells you cast yourself. Supported Spells Echo thrice, but gain a Cooldown. Cannot Support Skills which already have a Cooldown.
+Garukhan's Resolve
+Support , Lineage , Attack , Conditional
+Supports Attacks you use yourself that Hit and do not have a Usage Condition . Supported Skills cannot be used until enough Combo has been built up, have a maximum Critical Hit chance , and will Bifurcate Critical Hit Chance .
+Kurgal's Leash
+Support , Lineage , Minion , Chaos
+Supports Commandable Minions , causing you and the Supported Minion to gain Unholy Might when you Command them.
+Kulemak's Dominion
+Support , Lineage
+Supports Offering Skills, causing your Cascadable Spells to Cascade to the locations of Supported Offerings .
+Amanamu's Tithe
+Support , Lineage
+Supports any Skill that Hits , granting an Abyssal Monster Modifier when it Culls a target.
+Varashta's Blessing
+Support , Lineage
+Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions .
+Arbiter's Ignition
+Support , Lineage , Spell , Fire
+Supports Fire Spells , causing you to gain Elemental Archon when Igniting with them.
+Arakaali's Lust
+Support , Lineage
+Supports any Skill that Hits , causing it to deal more damage the more Poisons are on the target.
+Dreamer's Knell
+Support , Lineage , Attack , Trigger , Melee , AoE , Duration
+[DNT-UNUSED] Ezomyte Four
+Tasalio's Rhythm
+Support , Lineage
+Supports Skills which have a benefit for Perfectly Timing their use. On successfully executing Perfect Timing with Supported Skills, gain Tasalio's Rhythm. Tasalio's Rhythm causes Supported Skills to deal more damage and have shorter Perfect Timing windows for each stack. Failing to execute any Perfect Timing (even with Skills not Supported by Tasalio's Rhythm) will remove all Tasalio's Rhythm on you.
+Xibaqua's Rending
+Support , Lineage , Trigger , AoE , Fire
+Supports Skills you use yourself that leap into the air, causing them to Trigger Fiery Reclamation when landing.
+Khatal's Rejuvenation
+Support , Lineage , Remnant
+Supports Skills that generate Remnants . Picking up Remnants from Supported Skills grants Khatal's Rejuvenation .
+[DNT] Tangmazu Lineage
+Support , Lineage , Buff , Persistent
+[DNT-UNUSED] Tangmazu Lineage
+Morgana's Tempest
+Support , Lineage , Storm
+Supports Storm Skills, increasing their Limit and causing them to move quickly from the user to the target location. Cannot Support Triggered Skills.
+Hayoxi's Fulmination
+Support , Lineage , Spell , Trigger , AoE , Physical , Lightning , Cold , Fire , Chaos , Curse
+Supports Curse Skills you use yourself, giving them a short Cooldown but causing them to create areas which Curse targets so long as they are within them. Cursed areas from Supported Skills gather power before Triggering Annihilation after a moderate delay.
+Zerphi's Infamy
+Support , Lineage , Warcry
+Supports Attacks and Warcries you use yourself. Supported Skills gain a Glory requirement, and build Glory when you spend Life on Skills. Supported Skills deal more damage and have significantly
+increased area of effect.
+Helbrym's Hide
+Support , Lineage , Shapeshift , Buff
+Supports Shapeshifting Skills, causing them to grant Helbrym's Composure for a brief duration when they cause you to Shapeshift . Shapeshifting into a different form before the Buff expires causes it to be removed without effect.
+Her Declaration
+Support , Lineage , Buff , Persistent
+Supports Persistent Buff Skills, causing targets that enter your Presence to become Intimidated while the Skill is active.
+Prototype Seventeen
+Support , Lineage
+Supports non- Channelling Skills you use yourself that Hit , causing them to gain Critical Hit chance based on your Rage , but also remove all Rage upon Critically Hitting .
+Seraph's Heart
+Support , Lineage , Buff , Persistent
+Supports Persistent Buff Skills, providing a chance for targets to calculate their Hits as though your Resistances were 90% while the Skill is active.
+[DNT] Arbiters Calling
+Support , Lineage
+[DNT-UNUSED] Description
+Uhtred's Rite
+Support , Lineage , Duration
+Supports Skills with Cooldowns, causing them to grant Overflowing Chalice when used. Supported Skills deal more damage during the effect of your Life Flask and have increased Mana Cost Efficiency during the effect of your Mana Flask.
+[DNT-UNUSED] Wendigos Authority
+Support , Lineage
+[DNT] Description
+Trickster's Shard
+Support , Lineage , Spell , Trigger , AoE , Duration
+Supports non-instant Spells you cast yourself. Supported Spells will Trigger Fragment Self, creating a Fractured Mimic which will cast that Spell if you get enough of them.
+Arbiter's Reach
+Support , Lineage , Buff , Persistent , Duration
+Supports Persistent Buff Skills, causing you periodically grant Guard to allies in your Presence while the Skill is active.
+Tangmazu's Thurible
+Support , Lineage , Minion , Persistent
+Supports Skills which summon Companions , causing them to be Gigantic and gain Evasion and Deflection based on your own.
+[DNT] Wendigo's Pareidolia
+Support , Lineage
+[DNT] Description
+Esh's Prowess
+Support , Lineage , Lightning
+Supports Lightning Skills that Hit , granting them an additional level and causing them to only roll the minimum or maximum value for Lightning damage. Does not Support Skills which do not have levels.
+Breachlord's Rift
+Support , Lineage , Lightning , Cold
+Supports any Skill that Hits , causing it to Break Armour of targets it Freezes or Electrocutes , and also increases Cold and Lightning damage taken when Fully Breaking Armour .
+Breachlord's Amalgam
+Support , Lineage , Projectile , Lightning , Cold
+Supports Lightning or Cold Skills you use yourself which fire Projectiles and do not already have Cooldowns, adding a Cooldown and making the Projectiles return, piercing through targets as they do so.
+Vruun's Aftermath
+Support , Lineage , Warcry
+Supports Warcries , causing them to destroy Ice Crystals and Ice Fragments . Supported Skills Empower additional Attacks if they destroy enough Ice Crystals and Ice Fragments .
+Vruun's Inevitability
+Support , Lineage , Attack , Melee , Conditional
+Supports Melee Attacks , causing them to gain Combo when you successfully Strike targets with other Melee Attacks . Supported Skills expend their Combo when used, gaining more area of effect the higher Combo they had. Cannot Support Skills which already gain Combo , or Skills used by Minions .
+Uhtred's Constellation
+Support , Lineage
+Supports non-instant Skills you use yourself which have a Cooldown, granting them two additional Cooldown uses and more damage per different Skill with a Cooldown you have used recently.
+Medved's Felling
+Support , Lineage , Attack , Melee
+Supports Melee Attacks you use yourself, causing them to attack faster the more Rage you have and grant Rage on Hit, but also making you lose Life based on your Rage when using them.
+Vorana's Siege
+Support , Lineage , AoE
+Supports Skills which Hit targets and have an area of effect, increasing the affected area and causing it to Hit Isolated targets harder.
+[DNT] Vorana's Touch
+Support , Lineage
+[DNT] Description
+Styrn's Mountain
+Support , Lineage
+Supports Blocking Skills, causing your other Melee Attacks to deal more damage for a duration after you Block Hits with Supported Skills.
+Styrn's Ferocity
+Support , Lineage , Physical
+Supports Shield Skills that Hit , causing those Hits to Crush their targets, and Physical Hits against those targets while Crushed to Break their Armour .
+Styrn's Anthem
+Support , Lineage
+[DNT] Description
+Catha's Brilliance
+Support , Lineage , Minion , AoE , Fire
+Supports Skills which summon Companions , causing enemies near those Companions to be Blinded and Ignited . The damage of the Ignite is based on the Life of the Supported Minion .
+Mórrigan's Insight
+Support , Lineage , Trigger , Cold , Duration , Payoff
+Supports any Skill that Hits , causing it to deal more damage and trigger Nature's Exchange when consuming Freeze on targets. Cannot Support Skills that already Consume Freeze .
+[DNT] Mhacha's Guidance
+Support , Lineage
+[DNT] Description
+[DNT] Greybeard's Fuse
+Support , Lineage
+[DNT] Description
+Tul's Avalanche
+Support , Lineage , Spell , AoE
+Supports Cascadable Spells you cast yourself, Sealing them when you Block , The Seals are broken when used, each making the Spell Echo . Cannot Support Skills with a Cooldown or which already gain Seals.
+Olroth's Conviction
+Support , Lineage
+Supports Skills that can Empower a specific number of other Skills, causing them to apply to more Skill uses.
+Olroth's Hubris
+Support , Lineage
+Supports Attacks you use or Trigger yourself that Hit , causing them to cost Runic Ward to use but deal additional Physical and Cold damage based on their Runic Ward cost, in addition to causing Physical damage to Contribute to Freeze buildup. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Study the Chains
+SubTree: Breach
+Vruun, Marshal of Xesht has 50 % increased chance to drop Lineage Supports
+Support Gems
+Support Gems can be inserted into sockets on a Skill Gem in order to modify the effects of that Skill. They only apply to the Skill Gem they are socketed into.
+You cannot use multiple copies of the exact same Lineage Support across multiple Skills, or for Supports that grant global benefits to persistent reservation Skills while active.
+Cannot use multiple Support Gems of the same Category in one Skill.
+Abyssal Depths
+Abyssal Depths are an underground dungeon sometimes found when completing the final Abyss in the area.
+The Abyssal Depths contains many Abyssal monsters and all Rare monsters will have an Abyssal Modifier .
+At the end of the Abyssal Depths is a more powerful Rare with both a Lichborn Modifier and an Abyssal Modifier. Defeating this Rare will unlock valuable chests nearby.
+The chests at the end of the Abyssal Depths can also drop pieces of Preserved Bone , but also can rarely drop additional exclusive Omens and Lineage Supports .
+At higher levels the Abyssal Depths can lead to powerful Boss Fights.
+Deadly Map Boss
+Deadly Map Bosses are specific Powerful Map Bosses that appear in specific Maps and are more difficult and drop better rewards.
+These rewards are often accompanied by a specific item, usually from a pool of items. For example Unique Items, or Lineage Supports .
+Deadly Map Bosses can also drop items that grant access to Pinnacle Bosses .
+Anomaly Map
+Anomaly Maps have added requirements to access on the World Map.
+Bosses of these maps are Deadly and may drop an additional lineage support .
+Pinnacle of Power
+Citadel Bosses that have reached their Pinnacle of Power have double Effectiveness , drop double Crisis Fragments and drop an additional Lineage Support .
+Community Wiki
+Edit
+Lineage Support Gems
+These gems function much like unique items, but applied to supports, and represent a new layer of customization and power for builds.
+Exclusive Endgame Supports
+Unlike classic Gems available throughout the campaign, Lineage Supports can only be found in the endgame. They offer more powerful, sometimes radical, mechanics and can completely transform the use of a skill.
+Rarity and Obtainability
+Like unique items, Lineage Supports are not obtained through traditional gems (like the Uncut Support Gem). Their acquisition is based on exploration and combat.
+Some are only found by defeating specific bosses.
+Others are part of the endgame drop pool.
+Their rarity varies: some gems are relatively common, while others become essential for certain builds.
+Around 40+ new Lineage supports
+In total, there are approximately 40 Lineage Supports that will enrich the endgame, offering as many opportunities to strengthen or transform a character. Some provide a simple direct power boost, while others introduce new mechanics that will open the way to completely original builds.
+Eonyr&#39;s Thunder
+Helbrym&#39;s Hide
+Her Declaration
+Prototype Seventeen
+Seraph&#39;s Heart
+Uhtred&#39;s Rite
+Trickster&#39;s Shard
+Arbiter&#39;s Reach
+Tangmazu&#39;s Thurible
+Esh&#39;s Prowess
+Breachlord&#39;s Amalgam
+Vruun&#39;s Aftermath
+Vruun&#39;s Inevitability
+Uhtred&#39;s Constellation
+Medved&#39;s Felling
+Vorana&#39;s Siege
+Styrn&#39;s Mountain
+Styrn&#39;s Ferocity
+Catha&#39;s Brilliance
+Mórrigan&#39;s Insight : The Bodach
+Tul&#39;s Avalanche : It That Was Tul
+Olroth&#39;s Hubris : Olroth, Origin of the Fall
+Global
+Ahn&#39;s Citadel : Global
+Arjun&#39;s Medal : Global
+Atziri&#39;s Allure : Global
+Arakaali&#39;s Lust : Global
+Brutus&#39; Brain : Global
+Dialla&#39;s Desire : Global
+Daresso&#39;s Passion : Global
+Doedre&#39;s Undoing : Global
+Kalisa&#39;s Crescendo : Global
+Dominus&#39; Grasp : Global
+Romira&#39;s Requital : Global
+Ratha&#39;s Assault : Global
+Sione&#39;s Temper : Global
+Tecrod&#39;s Revenge : Global
+Uruk&#39;s Smelting : Global
+Vilenta&#39;s Propulsion : Global
+Xibaqua&#39;s Rending
+Oisín&#39;s Oath
+Morgana&#39;s Tempest
+Anomaly bosses
+Atalui&#39;s Bloodletting : Anomaly bosses Ytzara, Blood Oracle and Maztli, Flesh-Shaper in Sealed Vault
+Paquate&#39;s Pact : Anomaly bosses Ytzara, Blood Oracle and Maztli, Flesh-Shaper in Sealed Vault
+Tacati&#39;s Ire : Anomaly bosses Ytzara, Blood Oracle and Maztli, Flesh-Shaper in Sealed Vault
+Ailith&#39;s Chimes : Anomaly bosses Varloch, the Ashen Lord and Avelyne, the Withered Rose in Derelict Mansion
+Rigwald&#39;s Ferocity : Anomaly bosses Varloch, the Ashen Lord and Avelyne, the Withered Rose in Derelict Mansion
+Einhar&#39;s Beastrite : Anomaly bosses Varloch, the Ashen Lord and Avelyne, the Withered Rose in Derelict Mansion
+Rakiata&#39;s Flow : Anomaly boss Manoki, the Chosen in The Jade Isles
+Tawhoa&#39;s Tending : Anomaly boss Manoki, the Chosen in The Jade Isles
+Kaom&#39;s Madness : Anomaly boss Manoki, the Chosen in The Jade Isles
+Tasalio&#39;s Rhythm : Anomaly boss Manoki, the Chosen in The Jade Isles
+Varashta&#39;s Blessing : Anomaly boss Zahmir, the Blade Sovereign in Sacred Reservoir
+Zarokh&#39;s Refrain : Anomaly boss Zahmir, the Blade Sovereign in Sacred Reservoir and Zarokh, the Temporal
+Garukhan&#39;s Resolve : Anomaly boss Zahmir, the Blade Sovereign in Sacred Reservoir
+Khatal&#39;s Rejuvenation : Anomaly boss Zahmir, the Blade Sovereign in Sacred Reservoir
+Others
+Amanamu&#39;s Tithe : Large Abyssal Troves at the end of an Abyssal Depths
+Kurgal&#39;s Leash : Large Abyssal Troves at the end of an Abyssal Depths
+Kulemak&#39;s Dominion : Large Abyssal Troves at the end of an Abyssal Depths
+Arbiter&#39;s Ignition : The Arbiter of Ash
+Prototype Seventeen : The Arbiter of Divinity
+Ixchel&#39;s Torment : The Trialmaster
+Uhtred&#39;s Exodus : Olroth, Origin of the Fall
+Uhtred&#39;s Omen : Olroth, Origin of the Fall
+Uhtred&#39;s Augury : Olroth, Origin of the Fall
+Tul&#39;s Stillness : Xesht, We That Are One
+Uul-Netol&#39;s Embrace : Xesht, We That Are One
+Xoph&#39;s Pyre : Xesht, We That Are One
+Esh&#39;s Radiance : Xesht, We That Are One
+Atziri&#39;s Impatience : Atziri, the Red Queen
+Atziri&#39;s Communion : Atziri, the Red Queen
+Zerphi&#39;s Infamy : Atziri, the Red Queen
+Hayoxi&#39;s Fulmination : Xipocado, Royal Architect
+Guatelitzi&#39;s Ablation : Xipocado, Royal Architect
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.

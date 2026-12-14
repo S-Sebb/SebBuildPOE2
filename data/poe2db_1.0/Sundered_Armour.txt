@@ -1,0 +1,81 @@
+Sundered Armour - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+sundered_armour buff
+SunderedArmour Ref /1
+Sundered Armour
+Debuff negates all Armour , and causes increased Physical damage taken from Hits except on players.
+sundered_armor_physical_damage_taken_+%_from_hits
+sundered_armour_on_you_also_increases_fire_damage_taken
+sundered_armour_on_you_increases_all_damage_taken
+sundered_armour_on_you_also_increases_cold_damage_taken
+sundered_armour_on_you_also_increases_lightning_damage_taken
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+2
+Code sundered armor physical damage taken +% from hits IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 1
+Code sundered armour on you also increases fire damage taken IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 4
+Code sundered armour on you also increases cold damage taken IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 4
+Code sundered armour on you also increases lightning damage taken IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 4
+Code sundered armour on you increases all damage taken IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 4
+SunderedArmour Ref /1
+Sundered Armour
+Sundered Armour is a Debuff that can be applied to enemies with Fully Broken Armour that increases the Physical damage they take from Hits by an additional 25%. This effect stacks with the target's normal Fully Broken Armour .
+Sundered Armour has the same duration as Fully Broken Armour , and the duration is refreshed when applied.
+Unless otherwise specified, modifiers to Fully Broken Armour also apply to Sundered Armour. Enemies with Sundered Armour cannot get their Armour Broken further.
+Sunder
+Attack , Melee , Slam , AoE , Duration , Payoff
+Tier: 9
+Slam the ground, creating a roiling fissure that damages enemies in a sequence of areas in front of you. A number of enemies hit by the wave will release a shockwave, damaging other enemies. Hitting an enemy with Fully Broken Armour applies Sundered Armour , making it take additional increased Physical damage.
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

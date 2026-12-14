@@ -1,0 +1,1275 @@
+Overabundance III - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Overabundance III SupportGemOverabundanceThree
+Supported Gem /100
+SupportGemOverabundanceThree
+">
+Overabundance III
+Support
+Curse
+Category
+:
+Overabundance
+Support Requirements
+:
++5 Dex
+Supports Skills which have a
+Limit
+, doubling that
+Limit
+but
+Cursing
+yourself on use. Cannot Support
+Persistent
+Skills.
+A random
+Curse
+is inflicted on you when you use Supported Skills, ignoring
+Curse
+limit
+Limits
+of Supported Skills are doubled
+Place into a Skill's Support Gem socket in the Skills Panel to apply its effects to that Skill. You cannot have multiple Support Gems of the same Category socketed within one Skill.
+Show hidden stats
+Family
+Overabundance I
+·
+Overabundance II
+·
+Morgana's Tempest
+Level Effect /1
+Acronym
+Curse
+,
+Persistent
+,
+Limit
+Id
+IncreaseLimitSupportThree
+BaseType
+Overabundance III
+Class
+Support Gems
+ItemType
+Metadata/Items/Gems/SupportGemOverabundanceThree
+Version history /1
+Version
+Changes
+0.5.0
+*
+Overabundance III
+: Now properly describes that it cannot support Persistent Skills.
+Supported Gem /100
+Shockwave Totem
+Raise a
+Totem
+that
+Slams
+the ground around it, repeatedly damaging nearby enemies.
+Jagged Ground
+erupts when hit by this
+Slam
+, damaging enemies standing on it. The
+Totem
+cannot create
+Jagged Ground
+. This Skill can be used while
+Shapeshifted
+.
+Shockwave Totem
+Shockwave Slam
+Earthquake
+Smash the ground, dealing damage in an area and leaving behind
+Jagged Ground
+that slows enemies. The
+Jagged Ground
+erupts in a powerful
+Aftershock
+after its
+Detonation Time
+. Cannot create
+Jagged Ground
+if you already have the maximum number of active patches.
+Earthshatter
+Slam
+the ground, sending out a fissure that deals area damage to enemies it passes under and thrusts an
+Earthen
+pillar from the ground when it ends.
+Warcries
+performed near the
+Earthen
+pillar will cause it to shatter, damaging surrounding enemies.
+Volcanic Fissure
+Slam
+the ground, creating a branching
+Molten Fissure
+that deals damage as it travels and remains for a duration. Using a different
+Slam
+on a
+Molten Fissure
+creates a spreading
+Aftershock
+.
+Molten Forge
+Call down an Anvil from the sky,
+Slamming
+into the ground after a delay.
+Striking
+the Anvil creates a damaging shockwave, and builds up
+Forged in Flame
+on your Weapon, causing your
+Slam
+Skills to deal bonus
+Fire
+damage. When
+Ignited
+, the shockwaves deal extra
+Fire
+Damage.
+Molten Forge
+Molten Forge
+Shield Wall
+Ram your
+Shield
+into the ground, throwing up an
+Earthen
+wall. Enemies can attack your wall segments, and your
+Slams
+,
+Warcries
+, and Shield Charge will instantly shatter them all. The segments explode when shattered, damaging enemies in front of and around them.
+Forge Hammer
+Hurl a fiery hammer that
+Slams
+into the ground and lodges there. While the hammer is lodged in the ground, reusing this Skill recalls the hammer and resets the Skill's cooldown. Alternatively, using a
+Warcry
+near the lodged hammer causes it to shatter, releasing a number of
+Molten Fissures
+in a spiral.
+Sniper's Mark
+Mark
+a target. The next
+Critical Hit
+the target receives
+Activates
+the
+Mark
+,
+Consuming
+it to deal extra damage and grant you a
+Frenzy Charge
+, with higher
+Rarity
+monsters granting additional
+Charges
+.
+Rapid Assault
+Perform a series of six rapid stabs. The final stab inflicts
+Bleeding
+and leaves a spearhead stuck in the target,
+Maiming
+them for a duration.
+Detonator
+Skills will cause the stuck spearheads to explode, dealing further damage to the target and other nearby enemies.
+Toxic Growth
+Fire a rain of Toxic Pustules into the air. The Pustules deal damage on impact, then
+Detonate
+after a delay. They can also be
+Poisoned
+, causing them to
+Detonate
+faster and more violently.
+Gas Arrow
+Fire a noxious arrow at the ground, creating a cloud of flammable gas that inflicts
+Necrotic Poison
+on enemies within it. The cloud will detonate if hit by a
+Detonator
+Skill, creating a fiery blast.
+Vine Arrow
+Fire an arrow into the air that lands after a short delay, damaging enemies and causing a plant to spring up at the impact location. The plant sprouts vines that latch onto nearby enemies,
+Slowing
+their movement speed and dealing
+Chaos
+damage over time. The plant can be
+Poisoned
+, causing it to deal more damage.
+Explosive Spear
+Hurl a single payload
+Spear
+that pierces through enemies and lodges in terrain where it lands. The
+Spear
+will explode at the end of its
+Detonation Time
+or if
+Detonated
+. Consumes a
+Frenzy Charge
+if you have one to explode immediately, dealing more damage in a cross-shaped area and creating
+Ignited Ground
+.
+Voltaic Mark
+Mark
+a target, making them more susceptible to being
+Electrocuted
+. When the
+Marked
+target is
+Electrocuted
+, the
+Mark
+Activates
+, granting a
+Buff
+which gives extra
+Lightning
+damage and
+Consuming
+the
+Mark
+.
+Marking
+another target while you have the
+Buff
+will remove the
+Buff
+.
+Tornado Shot
+Fire a skyward shot that whips up a Tornado where it lands, dealing
+Physical
+damage over time and
+Hindering
+enemies standing in it. Arrows, thrown
+Spears
+and
+Crossbow
+bolts fired at the Tornado are sucked into it, causing the Tornado to spit out a ring of copied
+Projectiles
+. Copied
+Projectiles
+cannot be copied again, even by further Tornados.
+Blazing Vortex
+Fire a skyward shot that whips up a fiery Vortex where it lands, dealing
+Fire
+damage over time and
+Hindering
+enemies standing in it. Arrows, thrown
+Spears
+and
+Crossbow
+bolts fired at the Vortex are sucked into it, causing the Vortex to spit out a ring of copied
+Projectiles
+. Vortices last for a duration, or until they have copied a number of
+Projectiles
+. Copied
+Projectiles
+can be copied by other Vortices.
+Whirlwind Lance
+Throw a
+Spear
+with enough force to kick up a
+Whirlwind
+where it lands,
+Slowing
+enemies and
+Blinding
+them in its area of effect. Entering the
+Whirlwind
+collapses it, dealing damage and causing
+Knockback
+. Consumes a
+Frenzy Charge
+if possible to create the
+Whirlwind
+with one more than its normal maximum number of stages.
+Bloodhound's Mark
+Mark
+a target, making them suffer
+Heavy Stun
+build up from
+Blood Loss
+. The
+Mark
+will
+Activate
+,
+Consuming
+itself to
+Trigger
+Blood Explosion, when they are
+Heavy Stunned
+, or when they are killed if they suffered enough
+Blood Loss
+. The
+Mark
+'s duration does not expire while the
+Marked
+target is suffering
+Blood Loss
+.
+Bloodhound's Mark
+Blood Explosion
+Storm Lance
+Throw an electrified
+Spear
+that lodges in the ground and periodically zaps nearby enemies with
+Lightning
+bolts. If the
+Spear
+is
+Detonated
+by another Skill, it immediately unleashes a volley of bolts and expires. Consumes a
+Frenzy Charge
+if possible to fire bolts more frequently for a shorter duration, automatically Detonate at the end of its duration, and create
+Shocked Ground
+on Detonation.
+Raise Zombie
+Consume a
+Corpse
+or
+Power Charge
+to create a short-lived Zombie. Zombies created from
+Power Charges
+are
+Empowered
+and also create two additional non-empowered Zombies.
+Raise Husk
+Raise an
+Undead
+Husk
+Minion
+which leaves Poisoned Ground when it dies. Husks lose life every second and decay more rapidly as they persist.
+Firestorm
+Rain a storm of flaming bolts over the targeted area. Can
+Consume
+all three types of
+Elemental Infusion
+, creating a much larger storm when
+Fire-Infused
+, causing lightning bolts when
+Lightning-Infused
+, and raining ice bolts when
+Cold-Infused
+.
+Bone Offering
+Impale a Skeleton on a bone spike to shield your
+Minions
+while the spike remains, reducing the amount of damage taken from
+Hits
+. Taking a
+Hit
+that deals damage above a certain threshold will cause that
+Minion's
+shield to absorb all damage from that
+Hit
+, then explode. The bone spike is itself a
+Minion
+, and shields itself. If it dies, shields on your other
+Minions
+disappear.
+Frost Bomb
+Create a pulsing
+Orb
+of frost. Each pulse inflicts
+Elemental
+Exposure
+on nearby enemies. When the
+Orb
+'s duration ends, it
+Detonates
+, dealing
+Cold
+damage to surrounding enemies and leaving behind a
+Cold
+Infusion
+.
+Orb of Storms
+Create an
+Orb
+of electricity that fires
+Chaining
+Lightning
+bolts at nearby enemies. The
+Orb
+leaves behind a
+Lightning Infusion
+Remnant
+when it expires.
+Sigil of Power
+Place a Sigil on the ground, providing a powerful
+Spell
+Damage
+Buff
+to you and
+Allies
+while standing in it. The
+Buff
+becomes more powerful the more mana you spend while standing in the Sigil.
+Galvanic Field
+Gain a
+Buff
+that boosts your
+Shock
+chance.
+Shocking
+an enemy consumes the
+Buff
+to attach an
+Orb
+of electricity to that enemy. The
+Orb
+fires bolts of electricity at nearby enemies until it expires.
+Fungal Terrain
+Rapidly cultivate a field of
+Hazardous
+mushrooms around target location. The mushrooms remain for a duration, or explode when enemies touch them. The explosion deals
+Physical
+damage and leaves a spore cloud that deals
+Physical
+damage over time to enemies that enter the space.
+Pain Offering
+Skewer a Skeleton on a bone spike to send nearby
+Minions
+into a frenzy as long as the spike remains, making their skills faster and harder hitting.
+The bone spike is itself a
+Minion
+. If it dies, the effect ends immediately.
+Unearth
+Raise spikes of bone from the earth in front of you, damaging enemies. The bones of
+Corpses
+and dead
+Reviving
+Minions
+in the area are ripped out and reassembled into short-lived Bone Construct
+Undead
+Minions
+that fight for you. Larger
+Corpses
+create more than one Bone Construct.
+Solar Orb
+Create a fiery
+Orb
+that periodically releases fiery pulses. Enemies that are very close to the
+Orb
+are
+Ignited
+. Flameblast can target a Solar Orb to be centred on the Orb instead of your location.
+Geyser
+Create a geyser of water out of the ground that rapidly hits enemies with freezing
+Cold
+damage.
+Decompose
+Consume a
+Corpse
+to create a cloud of flammable gas that inflicts
+Necrotic Poison
+on enemies within it.
+Detonator
+Skills will explode the gas cloud, creating a fiery blast.
+Raging Spirits
+While active,
+Fire
+Spells
+you use yourself will also summon Raging Spirits, which are short-lived flaming skulls that rush at nearby enemies and rapidly
+Attack
+them, ignoring commands. Enemies will not directly engage these
+Minions
+, and can pass through them.
+Profane Ritual
+Mark a
+Corpse
+with a profane rune, dealing
+Chaos
+damage over time to nearby enemies. When the ritual is complete the
+Corpse
+is consumed and you gain a
+Power Charge
+.
+Soul Offering
+Skewer a Skeleton on a bone spike, granting you a powerful
+Spell
+damage
+Buff
+as long as the spike remains. Does not affect your
+Minions
+.
+The bone spike is itself a
+Minion
+. If it dies, the effect ends immediately.
+Dark Effigy
+Raise a
+Totem
+that bombards enemies afflicted by
+Chaos
+damage over time
+Debuffs
+.
+Dark Effigy
+Vile Effusion
+Burning Effigy
+Raise a
+Totem
+that bombards
+Ignited
+enemies with Molten Effusion.
+Burning Effigy
+Molten Effusion
+Living Bomb
+Plant a seed of
+Fire
+inside an enemy. Dealing enough damage to the enemy, or killing it outright, causes the seed to explode, dealing damage in an area and leaving behind a
+Fire Infusion
+Remnant
+.
+Untether
+Plant a seed of Abyssal Energy on the enemy's heart. Dealing enough damage to the enemy, or killing it outright, causes their heart to explode, dealing
+Physical
+damage in an area.
+Ravenous Swarm
+While active and enemies are present, swarms of insects emerge from your body to pursue nearby enemies. The swarms are untargetable
+Minions
+that
+Attack
+enemies
+poisoning
+them and
+Breaking
+their
+Armour
+.
+Icestorm
+Conjure a hail of icy bolts over the targeted area.
+Chill
+and
+Freeze
+on enemies in front of you are
+Consumed
+to fuel the Icestorm by creating improved bolts.
+Mirror of Refraction
+Mirrors of Refraction appear in your
+Presence
+periodically.
+Hitting
+a mirror with a
+Spell
+Projectile
+causes it to shatter, copying the projectiles in a nova around the destroyed mirror. Copied
+Projectiles
+may be copied again when colliding with other mirrors.
+Spirits of Solerai
+While active,
+Fire
+Spells
+you use yourself will also manifest a Spirit of Solerai for a short time. These invulnerable Spirits seek out enemies and cast your Spiritfire Spell.
+Spirits of Solerai
+Spiritfire
+Siege Ballista
+Deploy a
+Ballista
+Totem
+that fires bolts skyward, to explode a short time after landing.
+Siege Ballista
+Artillery
+Rite of Restoration
+Place a Sigil on the ground, providing a powerful
+Buff
+to you and
+Allies
+standing in it which grants Life Regeneration and amplifies
+Armour
+,
+Evasion
+and
+Energy Shield
+. The
+Buff
+becomes more powerful the more mana you spend while standing in the Sigil.
+Tornado
+Create a storm that sucks in enemies and deals
+Physical
+damage over time. A Tornado that overlaps an
+Elemental Ground Surface
+absorbs that surface's
+Debuff
+, applying it to enemies inside the Tornado and causing the Tornado to deal extra damage of that element.
+Artillery Ballista
+Deploy a
+Ballista
+Totem
+that rains down a salvo of
+Pinning
+,
+Maiming
+bolts.
+Artillery Ballista
+Bolts
+Volcano
+Uplift a volcano from the earth, damaging enemies standing on it and releasing a spray of molten
+Projectiles
+. While the volcano persists,
+Slamming
+it will cause another
+Projectile
+spray.
+Channelling
+this Skill for longer makes the initial eruption more violent, but does not affect subsequent
+Projectile
+sprays.
+Earthrend
+Gouge the ground with your sword, creating a damaging fissure that causes a blade to erupt at its terminus. If used from
+Ready Stance
+, instead create a series of blades along the length of the fissure.
+Blade Plunge
+Plunge your blade into the ground, damaging nearby targets and sending out multiple fissures that
+Trigger
+Buried Blade when they end. All Buried Blades explode after you finish
+Channelling
+.
+Channelling
+for an additional attack time primes the Buried Blades, causing their explosions to deal more damage in a larger area. Using this Skill from
+Blood Stance
+or
+Sand Stance
+creates
+Blood Pools
+or sand disks around the Buried Blades, damaging nearby enemies for as long as you hold the Skill.
+Pounce
+Shapeshift
+into a
+Werewolf
+and leap to a target location, damaging enemies in an area around where you land. Predator's Mark will be
+Triggered
+targeting the highest
+Rarity
+enemy
+Hit
+, or if a
+Mark
+gem is socketed into this Skill, that
+Mark
+will be
+Triggered
+instead. Using this Skill allows any Wolf
+Minions
+you have to leap immediately.
+Pounce
+Predator's Mark
+Summon Wolf
+Thunderstorm
+Conjure a thunderstorm which causes lightning strikes and torrential rain in an area. Enemies in the area are Drenched, causing them to become
+Shocked
+or
+Frozen
+more easily.
+Plants
+in the area become
+Overgrown
+.
+Spell Totem
+Consume any combination of 3
+Power and/or Endurance Charges
+to raise a
+Totem
+that uses socketed
+Spells
+. Cannot use Skills with Cooldowns.
+Gas Grenade
+Fire a bouncing
+Grenade
+that causes a burst of
+Poison
+gas when its fuse expires, damaging enemies and leaving behind a growing gas cloud that inflicts
+Necrotic Poison
+on enemies within it.
+Detonator
+skills will cause the cloud to explode in a fiery blast.
+Tempest Bell
+Build
+Combo
+by successfully
+Striking
+Enemies with other skills. After reaching maximum
+Combo
+, use this skill to cause the Bell on your staff to grow to massive size as you drop it on the ground. The Bell damages enemies on impact and can be
+Hit
+by your skills, creating a damaging shockwave.
+Elemental Ailments
+applied to the Bell cause its shockwaves to deal extra damage of the corresponding type, and
+Hits
+which would have caused
+Knockback
+increase the area of effect of the shockwaves.
+Frozen Locus
+Leap backward and crack the ground with your staff to call forth an
+Ice Crystal
+which can be damaged by you and enemies. If the
+Crystal
+is destroyed it causes an icy explosion. This skill can be used while using other skills.
+Shadow Assault
+Strike
+rapidly three times, with the
+Final Strike
+creating a
+Shade
+that dashes through enemies, and causing any other
+Shades
+you have to teleport to the target and repeat the dash. When
+Ambushing
+, dash to the target and immediately perform the
+Final Strike
+.
+Shadow Assault
+Shade Dash
+Decompose
+Consume a
+Corpse
+to create a cloud of flammable gas that inflicts
+Necrotic Poison
+on enemies within it.
+Detonator
+Skills will explode the gas cloud, creating a fiery blast.
+Freezing Mark
+Mark
+a target, making them more susceptible to being
+Frozen
+. When the
+Marked
+target is
+Frozen
+, the
+Mark
+Activates
+, granting you a
+Buff
+which gives extra
+Cold
+damage and
+Consuming
+the
+Mark
+.
+Marking
+another target while you have the
+Buff
+will remove the
+Buff
+.
+Ruzhan, the Blazing Sword
+Summon Ruzhan, an invulnerable Flame Djinn
+Minion
+, to do your bidding. Ruzhan emerges to
+Strike
+enemies with his greatsword whenever you use a damaging Skill, and casts devastating
+Fire
+Spells
+when
+Commanded
+to do so.
+Ruzhan, the Blazing Sword
+Command: {0}
+Ruzhan's Gambit
+Command: {0}
+Ruzhan's Gambit
+Hollow Focus
+While active, ethereal bells periodically appear near you. Your
+Hits
+immediately destroy the bells, creating a shockwave that damages nearby enemies and causes a
+Heavy Stun
+on enemies that are
+Primed for Stun
+. The bells are themselves always
+Primed for Stun
+, they can be
+Culled
+, and
+Hits
+against them are always
+Critical Hits
+.
+Void Illusion
+While active, creates a short-lived
+Shade
+whenever you dodge roll.
+Shades
+created this way have 1 Life, and
+Trigger
+an explosion if destroyed by an enemy
+Hit
+.
+Void Illusion
+Shadow Illusion
+While active, creates a short-lived
+Shade
+whenever you dodge roll.
+Shades
+created this way have 1 Life, and
+Trigger
+an explosion if destroyed by an enemy
+Hit
+. The same explosion is also
+Triggered
+if you are
+Hit
+while
+Sprinting
+.
+Shadow Illusion
+Entangle
+Conjures a rootbound fissure that crawls forward, damaging enemies in its path. While the fissure persists, vines lash out from it and attach to nearby enemies, damaging and
+Slowing
+them.
+Thrashing Vines
+Spur the growth of huge vines, which emerge randomly within the target area. The vines crash to the ground then retreat, targeting nearby enemies if possible.
+Mortar Cannon
+Raise a cannon
+Ballista
+Totem
+which uses socketed
+Grenade
+Skills, with significantly improved
+Cooldown Recovery Rate
+.
+Lightless Stalker
+Summons an immortal Lightless Stalker
+Minion
+which puts enemies it
+Hits
+under the Watcher's Gaze. Killing those enemies, or
+Hitting
+them if
+Rare
+or
+Unique
+, [Triggers] Foul Eye to summon a temporary
+Minions
+.
+Briarpatch
+While active, a portion of the
+Physical
+Attack
+damage you deal is stored. Casting a
+Spell
+uses the stored damage to create a patch of
+Thorny Ground
+that deals
+Spell
+damage to moving enemies.
+Azmerian Swarms
+While active, summons short-lived Azmerian Swarms when you kill enemies affected by
+Elemental Ailments
+or hit
+Rare or Unique
+enemies affected by
+Elemental Ailments
+. The swarms are untargetable
+Minions
+that pursue nearby enemies to
+Attack
+them and inflict
+Faerie Fire
+on
+Hit
+.
+Midnight Zenith
+While active,
+Critical
+Hits
+with other skills that kill targets, or hit powerful targets cause you to gain Arctic Petals. Once you have enough Arctic Petals they will be
+Consumed
+to create
+Ice Crystals
+near the most recent target.
+Grim Pillars
+Spend
+Runic Ward
+to cause damaging
+Ice-Crystal
+spears to erupt from the ground around you. These spears can be destroyed for an explosion of
+Cold
+damage.
+Fragments Of The Past
+Spend
+Runic Ward
+to create a Verisium volcano that deals damage on initial eruption and
+Triggers
+Ice Fragments
+.
+Fragments of the Past
+Ice Fragments
+Fragments Of The Past
+Spend
+Runic Ward
+to create a Verisium volcano that deals damage on initial eruption and
+Triggers
+Ice Fragments
+.
+Fragments of the Past
+Ice Fragments
+Conductive Runes
+Spend
+Runic Ward
+to create a number of
+Hazardous
+Runes in a cone in front of you, which arm after a time. After arming, these Runes will activate when enemies step on them, exploding to deal
+Attack
+damage that is not based on your
+Weapon
+'s damage and apply
+Electrocution
+buildup.
+Conductive Runes
+Spend
+Runic Ward
+to create a number of
+Hazardous
+Runes in a cone in front of you, which arm after a time. After arming, these Runes will activate when enemies step on them, exploding to deal
+Attack
+damage that is not based on your
+Weapon
+'s damage and apply
+Electrocution
+buildup.
+Rain of Steel
+Build
+Glory
+by
+Heavy Stunning
+enemies. When you have maximum
+Glory
+, you can call forth a hail of swords at the target location. Each sword damages enemies as it lands and leaves behind a Buried Blade.
+Rain of Steel
+Buried Blade
+Bloodstalker
+Single out your prey and close in for the kill, entering
+Stealth
+and creating a
+Shade
+. A random nearby enemy is chosen as your Prey, and all other nearby enemies are Deathtouched, reducing their detection range. Killing your Prey heals you and
+Triggers
+a bloodsoaked dagger that
+Chains
+between Deathtouched enemies. This Skill can be used while using other Skills to interrupt them.
+Bloodstalker
+Death's Dagger
+Shrapnel Trap
+Throw a
+Trap
+that sprays shards of metal when
+Triggered
+, damaging and
+Impaling
+nearby enemies.
+Shrapnel Trap
+Shrapnel Trap
+Poison Trap
+Throw a
+Trap
+that spews
+Poisonous
+gas when
+Triggered
+. The cloud will explode if hit by a
+Detonator
+Skill, creating a fiery blast.
+Release Toxins
+Releases a cloud of
+Poisonous
+gas when a
+Trap
+is
+Triggered
+. The cloud will explode if hit by a
+Detonator
+Skill, creating a fiery blast.
+Fire Trap
+Throw a
+Trap
+that deals
+Fire
+damage when
+Triggered
+and is particularly effective at
+Igniting
+targets.
+Fire Trap
+Fire Trap
+Concussive Trap
+Throw a
+Trap
+that emits a forceful blast wave when
+Triggered
+, causing significant
+Heavy Stun
+buildup.
+Frozen
+targets
+Hit
+have their icy coating shattered into an explosion,
+Ignited
+targets release a cone of embers that
+Spread
+the
+Ignite
+as
+Ignited Ground
+, and any gas clouds in the area are expanded.
+Concussive Trap
+Concussive Trap
+Freezing Trap
+Throw a
+Trap
+that emits an icy burst followed by a series of smaller explosions when
+Triggered
+, with very high potential to
+Freeze
+targets.
+Extracting Impale
+from a target
+Triggers
+Ice Fragments
+.
+Freezing Trap
+Freezing Trap
+Ice Fragments
+Electrocution Trap
+Throw a
+Trap
+that discharges a blast of electricity when
+Triggered
+,
+Electrocuting
+targets caught in the blast. Any
+Impale
+on targets
+Hit
+is
+Electrified
+, causing it to deal extra
+Lightning
+damage and also
+Electrocute
+when
+Extracted
+.
+Electrocution Trap
+Electrocution Trap
+Batwing Brume
+Dissolve into a swarm of bats, reappearing at target location and setting loose a
+Storm
+of bats. The
+Storm
+rapidly deals
+Attack
+damage to Enemies in it, and grants more
+Evasion
+to Allies.
+Pestilent Volley
+Jump back and throw multiple knives, which stick into their target or terrain and explode after a short delay. Knives lodged in a
+Poisoned
+enemy create a Gas Cloud in the same area,
+Spreading
+the strongest
+Poison
+affecting the enemy the knife lodged in as
+Necrotic Poison
+. The cloud will explode if hit by a
+Detonator
+Skill, creating a fiery blast.
+Shadowstep
+While active, replaces your dodge roll with a short-cooldown
+Spell
+that allows you to warp through the shadows, instantly reappearing a medium distance away, and leaving a
+Shade
+in the space you left.
+Shadow Extraction
+Spin forward,
+Hitting
+targets around you twice.
+Hitting
+an enemy that is
+Engulfed in Darkness
+Consumes
+the
+Debuff
+, manifesting a
+Shade
+that backstabs the enemy.
+Shadow Extraction
+Backstab
+Suspend in Time
+Creates a Sand Mimic of yourself, suspended in time at the point of casting the
+Triggering
+Spell
+. If you reach the
+Limit
+of Sand Mimics, they will all finish casting their
+Spells
+and disappear.
+Null Trap
+Throws a
+Trap
+that rips a hole in space when
+Triggered
+, dealing chaos damage and
+Triggering
+Grasp of Darkness on each target
+Hit
+.
+Null Trap
+Null Trap
+Grasp of Darkness
+Cluster Trap
+Throw a
+Trap
+that fires a mass of small bomb
+Projectiles
+when
+Triggered
+. The bombs explode after a delay, or when
+Detonated
+. Both the Trap and the bombs
+Impale
+enemies with shrapnel when they explode.
+Cluster Trap
+Cluster Trap
+Scapegoat
+When you're caught in a sticky situation, a decoy is the perfect tool to throw pursuers off the scent. While active, being
+Hit
+Triggers
+the creation of a
+Shade
+near you.
+Scapegoat
+Shade
+Nightmare
+Build
+Glory
+by creating
+Shades
+. When you have maximum
+Glory
+, invoke unspeakable powers to create a new
+Shade
+, then transform all of your
+Shades
+into invulnerable creatures of nightmare. These demonic shades act on their own and no longer copy your Skills or deal your damage, but can move and
+Attack
+freely until the energy animating them expires.
+Nightmare
+Shade Whip
+Duplicity
+Prepare yourself to bait an attack and take advantage. The next time a nearby enemy would
+Hit
+you, [EngulfInDarkness|Engulf] them and all nearby enemies in Darkness, and teleport behind them in
+Stealth
+, leaving a
+Shade
+in your position to take the
+Hit
+instead and retaliate. Avoiding damage in this way causes you to accumulate
+Heavy Stun
+buildup, and none of this Skill's other effects will occur if the
+Hit
+Heavy Stuns
+you.
+Duplicity
+Grasp of Darkness
+Curtain Call
+Triggers
+when your
+Marks
+activate to create a burst of smoke which
+Blinds
+nearby audience members, grants you
+Stealth
+, and leaves a
+Shade
+where you stood.
+Into The Shadows
+Your supernaturally enhanced reflexes allow you to turn the tables on enemies. This Skill is automatically
+Triggered
+when you are
+Hit
+, causing you to enter
+Stealth
+, create a
+Shade
+, and dull the senses of enemies around you, reducing their ability to detect you as if they were
+Blinded
+.
+Assassin's Mark
+Mark
+a target, making them more susceptible to being
+Immobilised
+.
+Immobilising
+the target
+Activates
+the
+Mark
+, inflicting potent
+Critical Weakness
+and
+Consuming
+the
+Mark
+.
+Crater
+Spends an
+Endurance Charge
+to create multiple Fissures when you
+Slam
+.
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright &copy; 2014-2026 PoE2DB.

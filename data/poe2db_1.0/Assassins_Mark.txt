@@ -1,0 +1,328 @@
+Assassins_Mark - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+Assassin's Mark SkillGemAssassinsMark
+Supported By /34
+assassins_mark buff
+SkillGemAssassinsMark ">
+Assassin's Mark
+Mark
+Duration
+Level: (1 — 20)
+Cost: (15 — 66) Mana
+Cooldown Time: 1.00 s
+Requires: Level (1 — 90)
+Mark a target, making them more susceptible to being Immobilised . Immobilising the target Activates the Mark , inflicting potent Critical Weakness and Consuming the Mark .
+Limit 1 Marked targets
+Hits against Marked target cause (25 — 35) % increased Immobilisation buildup
+Marked target is Frozen , Electrocuted , Stunned or Pinned when Hit while Primed for the corresponding Debuff
+Inflict 10 Critical Weakness with (25 — 44) % increased Magnitude on the target when Activated
+Mark duration is 4 seconds
+active skill show assassins mark freeze range [1]
+active skill show assassins mark overload range [1]
+active skill show assassins mark pin range [1]
+base deal no damage [1]
+can perform skill while moving [1]
+modifiers to mark effect also apply to critical weakness [1]
+movement speed +% final while performing action [-70]
+movement speed acceleration +% per second while performing action [160]
+movement speed while performing action locked duration % [50]
+Additional Effects From Quality:
+Hits against Marked target cause +(0 — 20) % increased Immobilisation buildup
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Recommended Support Gems /5
+Tier
+Gems
+1
+Efficiency I , Prolonged Duration I , Mark of Siphoning I
+2
+Second Wind I , Lifetap
+3
+Prolonged Duration II , Cooldown Recovery I , Eternal Mark
+4
+Efficiency II , Cooldown Recovery II , Mark of Siphoning II
+5
+Second Wind III , Charged Mark
+From /1
+Marked for Death
+Level Effect /40
+Level
+Requires Level
+Mana
+Hits against Marked target cause 25 % increased Immobilisation buildup
+Inflict 10 Critical Weakness with 25 % increased Magnitude on the target when Activated
+1
+0
+15
+25
+10, 25
+2
+3
+17
+26
+10, 26
+3
+6
+19
+26
+10, 27
+4
+10
+21
+27
+10, 28
+5
+14
+23
+27
+10, 29
+6
+18
+25
+28
+10, 30
+7
+22
+28
+28
+10, 31
+8
+26
+30
+29
+10, 32
+9
+31
+33
+29
+10, 33
+10
+36
+35
+30
+10, 34
+11
+41
+38
+30
+10, 35
+12
+46
+41
+31
+10, 36
+13
+52
+44
+31
+10, 37
+14
+58
+47
+32
+10, 38
+15
+64
+50
+32
+10, 39
+16
+66
+53
+33
+10, 40
+17
+72
+56
+33
+10, 41
+18
+78
+59
+34
+10, 42
+19
+84
+63
+34
+10, 43
+20
+90
+66
+35
+10, 44
+21
+70
+35
+10, 45
+22
+73
+36
+10, 46
+23
+77
+36
+10, 47
+24
+81
+37
+10, 48
+25
+85
+37
+10, 49
+26
+89
+38
+10, 50
+27
+94
+38
+10, 51
+28
+98
+39
+10, 52
+29
+103
+39
+10, 53
+30
+107
+40
+10, 54
+31
+112
+40
+10, 55
+32
+117
+41
+10, 56
+33
+122
+41
+10, 57
+34
+127
+42
+10, 58
+35
+133
+42
+10, 59
+36
+138
+43
+10, 60
+37
+144
+43
+10, 61
+38
+150
+44
+10, 62
+39
+156
+44
+10, 63
+40
+162
+45
+10, 64
+Id
+AssassinsMark
+BaseType
+Assassin's Mark
+Class
+Skill Gems
+TargetTypes
+Ground, Enemy,
+Type
+Totemable, Multicastable, Triggerable, Duration, UsableWhileMoving, Mark, Cooldown, Limit, UsableWhileMounted
+BuffIcon
+ItemType
+Metadata/Items/Gems/SkillGemAssassinsMark
+ActiveSkillsCode
+assassins_mark
+Supported By /34
+Efficiency I Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Efficiency II Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Lifetap Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit .
+Atalui's Bloodletting Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit .
+Compressed Duration I Tier: 1
+Supports any Skill with a duration, making that duration shorter.
+Compressed Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration shorter.
+Prolonged Duration I Tier: 1
+Supports any Skill with a duration, making that duration longer.
+Prolonged Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration longer.
+Mark for Death I Tier: 2 (Item Level 16)
+Supports Mark Skills. Armour Break applied to targets affected by Supported Marks is more effective.
+Mark for Death II Tier: 4 (Item Level 45)
+Supports Mark Skills. Armour Break applied to targets affected by Supported Marks is more effective.
+Uhtred's Exodus Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Second Wind I Tier: 2 (Item Level 16)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Second Wind II Tier: 4 (Item Level 45)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Second Wind III Tier: 5 (Item Level 55)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown and causing them to recover your Life when a Skill is used and goes on Cooldown.
+Overabundance I Tier: 1
+Supports Skills which have a Limit , increasing that Limit at the cost of their duration..
+Overabundance II Tier: 4 (Item Level 45)
+Supports Skills which have a Limit , increasing that Limit at the cost of their duration..
+Overabundance III Supports Skills which have a Limit , doubling that Limit but Cursing yourself on use. Cannot Support Persistent Skills.
+Mobility Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, allowing you to move faster while using them.
+Cooldown Recovery I Tier: 3 (Item Level 33)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Cooldown Recovery II Tier: 4 (Item Level 45)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Deliberation Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, causing you to move slower while using them, but granting more damage in exchange.
+Atziri's Impatience Supports Skills you use yourself that have Cooldowns, dramatically increasing the rate at which those Cooldowns Recover , but causing you to lose Life, Mana, and Energy Shield when they are used. Cannot Support Meta Skills or Persistent Skills, or Skills used by Minions .
+Charged Mark Tier: 5 (Item Level 55)
+Supports Mark Skills, causing them to Trigger Charged Mark when they are Activated . Charged Mark creates Shocked Ground at the target's location.
+Profanity Tier: 1
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Pervasive Profanity Tier: 5 (Item Level 55)
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Catharsis Disabled, does nothing.
+Mark of Siphoning I Tier: 1
+Supports Mark Skills, causing targets they Mark to Leech Mana to you when you Hit them with Attacks .
+Mark of Siphoning II Tier: 4 (Item Level 45)
+Supports Mark Skills, causing targets they Mark to Leech Life and Mana to you when you Hit them with Attacks .
+Eternal Mark Tier: 3 (Item Level 33)
+Supports Mark Skills, causing them to not be Consumed the first time they are Activated .
+Reprieve Tier: 3 (Item Level 33)
+Supports Skills you use yourself, causing nearby targets to be briefly Slowed on Skill use.
+Uhtred's Rite Supports Skills with Cooldowns, causing them to grant Overflowing Chalice when used. Supported Skills deal more damage during the effect of your Life Flask and have increased Mana Cost Efficiency during the effect of your Mana Flask.
+Uhtred's Constellation Supports non-instant Skills you use yourself which have a Cooldown, granting them two additional Cooldown uses and more damage per different Skill with a Cooldown you have used recently.
+Assassin's Mark
+Increases Immobilisation Buildup taken.
+hit_damage_immobilisation_multiplier_+%_taken
+IsSkillBuff
+1
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+14
+Buff Related /1
+tbl
+code
+mod
+MarkTypes
+AssassinsMark
+Code hit damage immobilisation multiplier +% taken IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 1
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.

@@ -1,0 +1,157 @@
+Crescent Dagger - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+FourDagger5Endgame
+">
+Crescent Dagger
+Daggers
+Physical
+Damage:
+22-50
+Critical Hit
+Chance:
+15%
+Attacks per Second:
+1.8
+Weapon Range:
+1.4
+Requires:
+Level 79
+,
+102 Dex
+,
+82 Int
+Ambushing
+Strikes
+are
+Lunaris Boosted
+DropLevel
+79
+BaseType
+Crescent Dagger
+Class
+Daggers
+Flags
+CanHaveInfluence
+,
+CanBeCorrupted
+,
+CanBeDoubleCorrupted
+,
+CanHaveIncubators
+,
+CanHaveAspects
+,
+CanHaveVeiledMods
+,
+CanScourge
+Type
+Metadata/Items/Weapons/OneHandWeapons/Daggers/FourDagger5Endgame
+Tags
+maraketh_basetype, dagger, one_hand_weapon, onehand, weapon
+Icon
+Art/2DItems/Weapons/OneHandWeapons/Daggers/Basetypes/Dagger05
+Ambushing
+Strikes
+are
+Lunaris Boosted
+Family
+LunarisBoost
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+ambushing strikes are lunaris boosted
+1
+—
+1
+Global
+Base.base_level
+1
+Base.tag
+default, weapon, onehand, dagger, one_hand_weapon
+client.RenderItem
+,
+Mods.stat_description_list
+Data/StatDescriptions/stat_descriptions.csd
+Mods.mod_stat_description_list
+Data/StatDescriptions/advanced_mod_stat_descriptions.csd
+Mods.enable_rarity
+normal, magic, rare, unique
+Mods.inventory_type
+Weapon
+AttributeRequirements.strength_requirement
+100
+AttributeRequirements.dexterity_requirement
+0
+AttributeRequirements.intelligence_requirement
+0
+Weapon.minimum_attack_distance
+0
+Weapon.maximum_attack_distance
+3
+Weapon.minimum_damage
+5
+Weapon.maximum_damage
+10
+Weapon.weapon_speed
+833
+Weapon.critical_chance
+500
+Quality.max_quality
+20
+Sockets.socket_info
+1:5:100
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

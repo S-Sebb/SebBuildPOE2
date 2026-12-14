@@ -1,0 +1,110 @@
+The Leviathan Chieftain Cuirass - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Unique "> The Leviathan
+The Leviathan
+Chieftain Cuirass
+Body Armours
+Quality : +20%
+Armour : 390
+Base Movement Speed: -0.05
+Requires: Level 50 , 80 Str
+230% increased Armour
++30 to Spirit
++43% to Fire and Cold Resistances
+Gain 1 Leviathan Scale every 4 seconds
+Gain 3 Leviathan Scales for each Endurance Charge you consume
+You have no Lightning Resistance
+Forged from the scales of that great beast, presumed
+immortal, until Valako's lightning pierced its hide.
+Vaal Orb Corrupted Enchantment /9
+1 1 1 Armour (15 — 25) % increased Armour
+Item Level Local Weight 1 (15 — 25) % increased Armour Armour 1
+Close
+1 1 1 (10 — 20) % reduced Attribute Requirements
+Item Level Local Weight 1 (10 — 20) % reduced Attribute Requirements 1
+Close
+1 1 1 Physical (3 — 5) % additional Physical Damage Reduction
+Item Level Global Weight 1 (3 — 5) % additional Physical Damage Reduction Physical 1
+Close
+1 1 1 Life (10 — 20) % of Damage taken Recouped as Life
+Item Level Global Weight 1 (10 — 20) % of Damage taken Recouped as Life Life 1
+Close
+1 1 1 Life Mana (10 — 20) % of Damage taken Recouped as Mana
+Item Level Global Weight 1 (10 — 20) % of Damage taken Recouped as Mana Life Mana 1
+Close
+1 1 1 Elemental Fire Cold Lightning Resistance +1 % to all Maximum Elemental Resistances
+Item Level Global Weight 1 +1 % to all Maximum Elemental Resistances Elemental Fire Cold Lightning Resistance 1
+Close
+1 1 1 Life +(30 — 40) to maximum Life
+Item Level Global Weight 1 +(30 — 40) to maximum Life Life 1
+Close
+1 1 1 Damage (40 — 50) % increased Thorns damage
+Item Level Global Weight 1 (40 — 50) % increased Thorns damage Damage 1
+Close
+1 1 1 Chaos Resistance +(13 — 19) % to Chaos Resistance
+Item Level Global Weight 1 +(13 — 19) % to Chaos Resistance Chaos Resistance 1
+Close
+9 1 Total
+Version history /1
+Version
+Changes
+1.0.0
+- New Unique item: The Leviathan .
+The Market
+The Market
+Icon
+Art/2DItems/Armours/BodyArmours/Uniques/TheLeviathan
+Release Version
+Conquerors of Wraeclast
+BaseType
+Chieftain Cuirass
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

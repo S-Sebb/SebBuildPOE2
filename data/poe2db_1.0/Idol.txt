@@ -1,0 +1,2916 @@
+Idol - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Idol Ref /38
+Idol /35
+Idol Ref /38
+Idol
+Idols are a type of
+Augment
+fashioned by the Azmeri.
+Idol of Sirrius
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Gloves
+:
+8
+% increased
+Attack
+Speed
+Sceptres
+:
+Allies
+in your
+Presence
+have
+8
+% increased Movement Speed
+Bonded
+:
+Gloves
+:
+20
+% reduced
+Slowing
+Potency of
+Debuffs
+on You
+Sceptres
+:
+4
+% increased Movement Speed
+Idol of Thruldana
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Martial Weapon
+:
+Poisons
+you inflict deal Damage
+10
+% slower, Targets can be affected by
++1
+of your
+Poisons
+at the same time
+Sceptres
+:
+Allies
+in your
+Presence
+deal
+13
+to
+27
+added
+Attack
+Chaos
+Damage
+Bonded
+:
+Martial Weapon
+:
+Gain
+13
+% of
+Physical
+Damage as extra
+Chaos
+Damage
+Sceptres
+:
+15
+% increased
+Withered
+Magnitude
+Idol of Grold
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Boots
+:
+50
+% increased total Power counted by Warcries
+Sceptres
+:
+15
+% increased Damage per each different
+Companion
+in your
+Presence
+Bonded
+:
+Boots
+:
+30
+% increased
+Glory
+generation
+Sceptres
+:
+15
+% increased
+Reservation
+Efficiency
+of
+Companion
+Skills
+Idol of Eeshta
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Helmets
+:
+15
+% increased Cost
+Efficiency
+Sceptres
+:
+15
+% increased Mana Recovery rate while your
+Companion
+is in your
+Presence
+Bonded
+:
+Helmets
+:
+Meta
+Skills have
+15
+% increased
+Reservation
+Efficiency
+Sceptres
+:
+8
+% increased Life Recovery Rate while your
+Companion
+is in your
+Presence
+Idol of Egrin
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Helmets
+: Enemies you
+Curse
+take
+6
+% increased Damage
+Sceptres
+:
+20
+% increased
+Curse
+Duration
+Bonded
+:
+Helmets
+:
+20
+% increased Area of Effect of
+Curses
+Sceptres
+:
+Curse
+zones erupt after
+20
+% reduced delay
+Idol of Maxarius
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Body Armours
+:
++1
+Charm
+Slots
+Sceptres
+:
+Flasks
+gain
+0.3
+charges per Second
+Bonded
+:
+Body Armours
+:
+Storm
+Skills have +
+1
+to
+Limit
+Sceptres
+:
+20
+% increased Life and Mana Recovery from
+Flasks
+Idol of Ralakesh
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Helmets
+:
+8
+% increased
+Reservation
+Efficiency
+of
+Minion
+Skills
+Sceptres
+:
+40
+% increased
+Armour
+,
+Evasion
+and
+Energy Shield
+while your
+Companion
+is in your
+Presence
+Bonded
+:
+Helmets
+:
+Minions
+Revive
+8
+% faster
+Sceptres
+:
+Companions
+have
+25
+% increased maximum Life
+Idol of Greust
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Parrying Shields
+: Gain
+Deflection Rating
+equal to
+20
+% of
+Evasion Rating
+Other Shields:
++25
+% of
+Armour
+also applies to
+Elemental Damage
+Sceptres
+:
+Companions
+deal
+10
+% more Damage for each different type of dead Companion you have
+Bonded
+:
+Parrying Shields
+:
+12
+% increased Damage for each type of
+Elemental Ailment
+on Enemy
+Other Shields:
+12
+% increased Damage for each type of
+Elemental Ailment
+on Enemy
+Sceptres
+: Recover
+3
+% of maximum Life when one of your
+Minions
+is
+Revived
+Idol of Yeena
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Boots
+:
+30
+% increased Skill Effect Duration for
+Plant
+Skills
+Sceptres
+:
+Plants
+have a
+25
+% chance to immediately
+Overgrow
+when they enter your
+Presence
+for the first time
+Bonded
+:
+Boots
+:
+Plants
+have a
+25
+% chance to immediately
+Overgrow
+when they enter your
+Presence
+for the first time
+Sceptres
+:
+30
+% increased Skill Effect Duration for
+Plant
+Skills
+Idol of Eramir
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Body Armours
+: Skills have
+10
+% chance to not remove
+Charges
+but still count as consuming them
+Sceptres
+:
+Allies
+in your
+Presence
+share
+Charges
+with you
+Bonded
+:
+Body Armours
+:
+15
+% chance for
+Charms
+you use to not consume Charges
+Sceptres
+:
+25
+% increased
+Endurance, Frenzy and Power Charge
+Duration
+Idol of Oak
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Boots
+:
+15
+% chance when you gain an
+Endurance Charge
+to gain an additional
+Endurance Charge
+Sceptres
+: If you would gain an
+Endurance Charge
+,
+Allies
+in your
+Presence
+gain that
+Charge
+instead
+Bonded
+:
+Boots
+:
++1
+to Maximum
+Endurance Charges
+Sceptres
+:
+40
+% increased
+Armour
+if you've consumed an
+Endurance Charge
+Recently
+Idol of Alira
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Helmets
+:
+15
+% chance when you gain a
+Power Charge
+to gain an additional
+Power Charge
+Sceptres
+: If you would gain a
+Power Charge
+,
+Allies
+in your
+Presence
+gain that
+Charge
+instead
+Bonded
+:
+Helmets
+:
++1
+to Maximum
+Power Charges
+Sceptres
+:
+40
+% increased maximum
+Energy Shield
+if you've consumed a
+Power Charge
+Recently
+Idol of Kraityn
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Gloves
+:
+15
+% chance when you gain a
+Frenzy Charge
+to gain an additional
+Frenzy Charge
+Sceptres
+: If you would gain a
+Frenzy Charge
+,
+Allies
+in your
+Presence
+gain that
+Charge
+instead
+Bonded
+:
+Gloves
+:
++1
+to Maximum
+Frenzy Charges
+Sceptres
+:
+40
+% increased
+Evasion Rating
+if you've consumed a
+Frenzy Charge
+Recently
+Idol of Silk
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Shields:
+15
+% increased
+Block
+chance while your
+Companion
+is in your
+Presence
+Bucklers
+:
+companions gain onslaught when you parry [1]
+Sceptres
+:
+Companions
+in your
+Presence
+gain
+1
+Rage
+on hit
+Bonded
+:
+Shields:
++3
+% to maximum
+Block
+chance
+Bucklers
+:
+30
+% increased
+Parry
+Range
+Sceptres
+:
+Companions
+have
+30
+% increased Area of Effect
+Idol of the Sycophant
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Martial Weapon
+, Wand or Staff:
+Gain
+20
+% of Damage as Extra Damage of a random
+Element
+,
+-20
+% to all
+Elemental
+Resistances
+Sceptres
+:
+Companions
+in your
+Presence
+have
+-20
+% to all
+Elemental
+Resistances
+,
+Companions
+in your
+Presence
+Gain
+20
+% of Damage as Extra Damage of a random
+Element
+Bonded
+:
+Martial Weapon
+, Wand or Staff:
+Gain
+20
+% of Damage as Extra
+Chaos
+Damage,
+-20
+% to
+Chaos Resistance
+Sceptres
+:
+Allies
+in your
+Presence
+Gain
+20
+% of Damage as Extra
+Chaos
+Damage,
+Companions
+in your
+Presence
+have
+-20
+% to
+Chaos Resistance
+Idol of the Martyr
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Martial Weapon
+, Wand or Staff:
+25
+% reduced
+Spirit
+,
+Meta
+Skills gain
+40
+% increased
+Energy
+Sceptres
+:
+40
+% reduced
+Presence
+Area of Effect,
+Aura
+Skills have
+25
+% increased
+Magnitudes
+Bonded
+:
+Martial Weapon
+, Wand or Staff:
+Invocated
+skills have
+25
+% increased Maximum
+Energy
+,
+Meta
+Skills have
+25
+% reduced
+Reservation
+Efficiency
+Sceptres
+:
+Allies
+in your
+Presence
+Regenerate
+3
+% of your Maximum Life per second,
+25
+% reduced Life Regeneration rate
+Idol of the Pharisee
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Martial Weapon
+, Wand or Staff:
+Gain
+2
+% of Damage as Extra
+Physical
+Damage per ten percent missing Mana,
+30
+% reduced maximum Mana
+Sceptres
+:
+30
+% reduced Mana Cost
+Efficiency
+of
+Command
+Skills,
+Minions
+deal
+60
+% increased Damage with
+Command
+Skills
+Bonded
+:
+Martial Weapon
+, Wand or Staff:
+30
+% reduced Mana Cost
+Efficiency
+,
+12
+% increased
+Skill Speed
+while on
+Low Mana
+Sceptres
+:
+Temporary Minion
+Skills have
++2
+to
+Limit
+of
+Minions
+summoned,
+25
+% reduced
+Reservation
+Efficiency
+of
+Minion
+Skills
+Panther Idol
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Body Armours
+:
++10
+% of
+Armour
+also applies to
+Chaos Damage
+Sceptres
+:
+Minions
+have
++20
+% to
+Chaos
+Resistance
+Bonded
+:
+Body Armours
+:
++8
+% to
+Chaos Resistance
+Sceptres
+:
+Minions
+have
+20
+% additional
+Physical
+Damage Reduction
+Hawk Idol
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Body Armours
+:
+10
+% increased
+Deflection Rating
+Sceptres
+:
+Companions
+have
+12
+% increased
+Attack
+Speed
+Bonded
+:
+Body Armours
+:
++12
+% to
+Cold Resistance
+Sceptres
+:
+8
+% increased
+Attack
+Speed while your
+Companion
+is in your
+Presence
+Stoat Idol
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Body Armours
+:
+5
+% of Damage taken bypasses
+Energy Shield
+Sceptres
+:
+Companions
+have
+25
+% increased maximum Life
+Bonded
+:
+Body Armours
+:
++12
+% to
+Lightning Resistance
+Sceptres
+:
+25
+% increased Damage while your
+Companion
+is in your
+Presence
+Snake Idol
+Stack Size:
+1 / 10
+Gloves
+:
+8
+% increased
+Curse
+Magnitudes
+Sceptres
+:
+Allies
+in your
+Presence
+have
+10
+% increased
+Attack
+Speed
+Bonded
+:
+Gloves
+:
+Remnants
+you create have
+15
+% increased effect
+Sceptres
+:
+10
+% increased
+Skill Speed
+while
+Shapeshifted
+Primate Idol
+Stack Size:
+1 / 10
+Helmets
+:
+Minions
+have
+15
+% increased maximum Life
+Sceptres
+:
+Allies
+in your
+Presence
+deal
+40
+% increased Damage
+Bonded
+:
+Helmets
+:
+Remnants
+can be collected from
+30
+% further away
+Sceptres
+:
+40
+% increased Damage while
+Shapeshifted
+Owl Idol
+Stack Size:
+1 / 10
+Foci
+:
+12
+% increased
+Cooldown Recovery Rate
+Sceptres
+:
+Allies
+in your
+Presence
+have
+10
+% increased Cast Speed
+Bonded
+:
+Foci
+:
+20
+% increased effect of
+Archon
+Buffs
+on you
+Sceptres
+:
+10
+% increased
+Skill Speed
+while
+Shapeshifted
+Cat Idol
+Stack Size:
+1 / 10
+Gloves
+:
+25
+% increased
+Accuracy
+Rating
+Sceptres
+:
+Allies
+in your
+Presence
+have
+14
+% increased
+Critical Hit
+Chance
+Bonded
+:
+Gloves
+:
+30
+% increased
+Charm
+Charges gained
+Sceptres
+:
+25
+% increased
+Critical Hit
+Chance while
+Shapeshifted
+Wolf Idol
+Stack Size:
+1 / 10
+Gloves
+:
+15
+% increased
+Magnitude
+of
+Bleeding
+you inflict
+Sceptres
+:
+Allies
+in your
+Presence
+have
+20
+% increased
+Critical Damage Bonus
+Bonded
+:
+Gloves
+:
+25
+% reduced
+Magnitude
+of
+Bleeding
+on You
+Sceptres
+:
+25
+% increased
+Critical Hit
+Chance while
+Shapeshifted
+Stag Idol
+Stack Size:
+1 / 10
+Limited to:
+1
+Helmets
+:
+Projectiles
+have
+15
+% chance to
+Fork
+Sceptres
+:
+Allies
+in your
+Presence
+deal
+1
+to
+40
+added
+Attack
+Lightning
+Damage
+Bonded
+:
+Helmets
+: Projectiles have
+25
+% chance for an additional Projectile when
+Forking
+Sceptres
+:
+40
+% increased
+Attack
+Damage while
+Shapeshifted
+Boar Idol
+Stack Size:
+1 / 10
+Gloves
+: Gain
+1
+Rage
+on
+Melee
+Hit
+Sceptres
+:
+Allies
+in your
+Presence
+Regenerate
+0.5
+% of your Maximum Life per second
+Bonded
+:
+Gloves
+:
+25
+% increased
+Warcry
+Cooldown Recovery Rate
+Sceptres
+:
+25
+% increased Life Regeneration rate while
+Shapeshifted
+Bear Idol
+Stack Size:
+1 / 10
+Helmets
+:
+10
+% increased Area of Effect
+Sceptres
+:
+Allies
+in your
+Presence
+deal
+12
+to
+18
+added
+Attack
+Physical
+Damage
+Bonded
+:
+Helmets
+:
+12
+% increased
+Reservation
+Efficiency
+of
+Companion
+Skills
+Sceptres
+:
+40
+% increased
+Attack
+Damage while
+Shapeshifted
+Ox Idol
+Stack Size:
+1 / 10
+Shields:
+15
+% increased
+Block
+chance
+Sceptres
+:
+Allies
+in your
+Presence
+have
++12
+% to all
+Elemental
+Resistances
+Bonded
+:
+Shields:
+15
+% chance for Damage of Enemies
+Hitting
+you to be
+Unlucky
+Sceptres
+:
++20
+% of
+Armour
+also applies to
+Elemental Damage
+while
+Shapeshifted
+Rabbit Idol
+Stack Size:
+1 / 10
+Limited to:
+1
+Body Armours
+:
+12
+% increased
+Rarity of Items
+found
+Sceptres
+:
+15
+% increased
+Spirit
+Bonded
+:
+Body Armours
+:
+10
+% increased Quantity of Gold Dropped by Slain Enemies
+Sceptres
+:
+Minions
+have
+30
+% increased
+Cooldown Recovery Rate
+for
+Command
+Skills
+Fox Idol
+Stack Size:
+1 / 10
+Limited to:
+1
+Body Armours
+: Other
+Idols
+socketed in this item gain the benefits of their
+Bonded
+modifiers,
+display additional socketable mods for idols [1]
+Sceptres
+:
+50
+% increased
+Presence
+Area of Effect
+Bonded
+:
+Body Armours
+:
++5
+% to
+Quality
+of all Skills
+Sceptres
+:
+Minions
+have
+30
+% increased Area of Effect
+Carved Cunning
+Limited to:
+1
+Ancient Augment
+Requires:
+Level 60
+Helmets
+: Enemies which are on Full Life cannot
+Evade
+your
+Hits
+Body Armours
+: Prevent
++5
+% of Damage from
+Deflected
+Hits
+if you've
+Deflected
+no
+Hits
+Recently
+Boots
+: Gain
+Onslaught
+for
+4
+seconds when your
+Marks
+Activate
+Bonded
+:
+Helmets
+:
+30
+% increased
+Accuracy
+Rating
+Body Armours
+:
+8
+% increased
+Deflection Rating
+Boots
+:
+Buffs
+on you expire
+10
+% slower
+Carved Majesty
+Limited to:
+1
+Ancient Augment
+Requires:
+Level 60
+Body Armours
+:
++3
+to
+Spirit
+per
+Idol
+socketed in your
+Equipment
+Gloves
+:
+Companions
+gain
+Onslaught
+for
+4
+seconds on
+Hitting
+your
+Marked
+targets
+Boots
+:
+1
+% increased Movement Speed while
+Sprinting
+per
+Persistent
+Minion
+Bonded
+:
+Body Armours
+:
+5
+% increased
+Spirit
+Gloves
+:
+Companions
+deal
+30
+% increased Damage
+Boots
+:
+Minions
+have
+12
+% increased maximum Life
+Carved Mischief
+Limited to:
+1
+Ancient Augment
+Requires:
+Level 60
+Helmets
+: Gain
+Guard
+equal to
+10
+% of maximum Life for 4 seconds on taking
+Savage Hit
+Gloves
+:
++5
+% to maximum
+Block
+chance if you've
+Blocked
+a
+Hit
+with a
+Blocking
+Skill
+Recently
+Body Armours
+:
+200
+% increased
+Stun Threshold
+if you've been
+Stunned
+Recently
+Bonded
+:
+Helmets
+:
+Buffs
+on you expire
+10
+% slower
+Gloves
+:
+20
+% increased
+Block
+chance
+Body Armours
+:
+25
+% increased
+Stun Threshold
+Carved Tenacity
+Limited to:
+1
+Ancient Augment
+Requires:
+Level 60
+Helmets
+: Enemies have no
+Critical Damage Bonus
+for
+4
+seconds after you Blind them
+Gloves
+: Enemies you
+Critically
+Hit
+get
+100
+% reduced Life Regeneration Rate for 4 seconds
+Boots
+: Your speed is unaffected by
+Slows
+while
+Sprinting
+Bonded
+:
+Helmets
+:
+20
+% increased
+Blind
+Effect
+Gloves
+:
+15
+% increased
+Critical Hit
+Chance
+Boots
+:
+8
+% increased Movement Speed while
+Sprinting
+Wisdom of the Maji
+Ascendancy:
+Shaman
+Character:
+Druid
+Gain the benefits of
+Bonded
+modifiers on
+Runes
+and
+Idols
+Idolatry
+Ascendancy:
+Spirit Walker
+Character:
+Huntress
+Companions
+deal
+10
+% increased damage per
+Idol
+in your
+Equipment
+2
+% increased
+Reservation
+Efficiency
+of Skills per
+Idol
+in your
+Equipment
+-4
+% to all Elemental
+Resistances
+per non-
+Idol
+Augment
+in your
+Equipment
+Bonded Modifiers
+Some modifiers on
+Runes
+and
+Idols
+are available only to players who have allocated the Shaman's Wisdom of the Maji Ascendancy Notable.
+Idol /35
+Idol
+Snake Idol
+Stack Size:
+1 / 10
+Gloves
+:
+8
+% increased
+Curse
+Magnitudes
+Sceptres
+:
+Allies
+in your
+Presence
+have
+10
+% increased
+Attack
+Speed
+Bonded
+:
+Gloves
+:
+Remnants
+you create have
+15
+% increased effect
+Sceptres
+:
+10
+% increased
+Skill Speed
+while
+Shapeshifted
+Primate Idol
+Stack Size:
+1 / 10
+Helmets
+:
+Minions
+have
+15
+% increased maximum Life
+Sceptres
+:
+Allies
+in your
+Presence
+deal
+40
+% increased Damage
+Bonded
+:
+Helmets
+:
+Remnants
+can be collected from
+30
+% further away
+Sceptres
+:
+40
+% increased Damage while
+Shapeshifted
+Owl Idol
+Stack Size:
+1 / 10
+Foci
+:
+12
+% increased
+Cooldown Recovery Rate
+Sceptres
+:
+Allies
+in your
+Presence
+have
+10
+% increased Cast Speed
+Bonded
+:
+Foci
+:
+20
+% increased effect of
+Archon
+Buffs
+on you
+Sceptres
+:
+10
+% increased
+Skill Speed
+while
+Shapeshifted
+Cat Idol
+Stack Size:
+1 / 10
+Gloves
+:
+25
+% increased
+Accuracy
+Rating
+Sceptres
+:
+Allies
+in your
+Presence
+have
+14
+% increased
+Critical Hit
+Chance
+Bonded
+:
+Gloves
+:
+30
+% increased
+Charm
+Charges gained
+Sceptres
+:
+25
+% increased
+Critical Hit
+Chance while
+Shapeshifted
+Wolf Idol
+Stack Size:
+1 / 10
+Gloves
+:
+15
+% increased
+Magnitude
+of
+Bleeding
+you inflict
+Sceptres
+:
+Allies
+in your
+Presence
+have
+20
+% increased
+Critical Damage Bonus
+Bonded
+:
+Gloves
+:
+25
+% reduced
+Magnitude
+of
+Bleeding
+on You
+Sceptres
+:
+25
+% increased
+Critical Hit
+Chance while
+Shapeshifted
+Stag Idol
+Stack Size:
+1 / 10
+Limited to:
+1
+Helmets
+:
+Projectiles
+have
+15
+% chance to
+Fork
+Sceptres
+:
+Allies
+in your
+Presence
+deal
+1
+to
+40
+added
+Attack
+Lightning
+Damage
+Bonded
+:
+Helmets
+: Projectiles have
+25
+% chance for an additional Projectile when
+Forking
+Sceptres
+:
+40
+% increased
+Attack
+Damage while
+Shapeshifted
+Boar Idol
+Stack Size:
+1 / 10
+Gloves
+: Gain
+1
+Rage
+on
+Melee
+Hit
+Sceptres
+:
+Allies
+in your
+Presence
+Regenerate
+0.5
+% of your Maximum Life per second
+Bonded
+:
+Gloves
+:
+25
+% increased
+Warcry
+Cooldown Recovery Rate
+Sceptres
+:
+25
+% increased Life Regeneration rate while
+Shapeshifted
+Bear Idol
+Stack Size:
+1 / 10
+Helmets
+:
+10
+% increased Area of Effect
+Sceptres
+:
+Allies
+in your
+Presence
+deal
+12
+to
+18
+added
+Attack
+Physical
+Damage
+Bonded
+:
+Helmets
+:
+12
+% increased
+Reservation
+Efficiency
+of
+Companion
+Skills
+Sceptres
+:
+40
+% increased
+Attack
+Damage while
+Shapeshifted
+Ox Idol
+Stack Size:
+1 / 10
+Shields:
+15
+% increased
+Block
+chance
+Sceptres
+:
+Allies
+in your
+Presence
+have
++12
+% to all
+Elemental
+Resistances
+Bonded
+:
+Shields:
+15
+% chance for Damage of Enemies
+Hitting
+you to be
+Unlucky
+Sceptres
+:
++20
+% of
+Armour
+also applies to
+Elemental Damage
+while
+Shapeshifted
+Rabbit Idol
+Stack Size:
+1 / 10
+Limited to:
+1
+Body Armours
+:
+12
+% increased
+Rarity of Items
+found
+Sceptres
+:
+15
+% increased
+Spirit
+Bonded
+:
+Body Armours
+:
+10
+% increased Quantity of Gold Dropped by Slain Enemies
+Sceptres
+:
+Minions
+have
+30
+% increased
+Cooldown Recovery Rate
+for
+Command
+Skills
+Fox Idol
+Stack Size:
+1 / 10
+Limited to:
+1
+Body Armours
+: Other
+Idols
+socketed in this item gain the benefits of their
+Bonded
+modifiers,
+display additional socketable mods for idols [1]
+Sceptres
+:
+50
+% increased
+Presence
+Area of Effect
+Bonded
+:
+Body Armours
+:
++5
+% to
+Quality
+of all Skills
+Sceptres
+:
+Minions
+have
+30
+% increased Area of Effect
+Idol of Sirrius
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Gloves
+:
+8
+% increased
+Attack
+Speed
+Sceptres
+:
+Allies
+in your
+Presence
+have
+8
+% increased Movement Speed
+Bonded
+:
+Gloves
+:
+20
+% reduced
+Slowing
+Potency of
+Debuffs
+on You
+Sceptres
+:
+4
+% increased Movement Speed
+Idol of Thruldana
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Martial Weapon
+:
+Poisons
+you inflict deal Damage
+10
+% slower, Targets can be affected by
++1
+of your
+Poisons
+at the same time
+Sceptres
+:
+Allies
+in your
+Presence
+deal
+13
+to
+27
+added
+Attack
+Chaos
+Damage
+Bonded
+:
+Martial Weapon
+:
+Gain
+13
+% of
+Physical
+Damage as extra
+Chaos
+Damage
+Sceptres
+:
+15
+% increased
+Withered
+Magnitude
+Idol of Grold
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Boots
+:
+50
+% increased total Power counted by Warcries
+Sceptres
+:
+15
+% increased Damage per each different
+Companion
+in your
+Presence
+Bonded
+:
+Boots
+:
+30
+% increased
+Glory
+generation
+Sceptres
+:
+15
+% increased
+Reservation
+Efficiency
+of
+Companion
+Skills
+Idol of Eeshta
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Helmets
+:
+15
+% increased Cost
+Efficiency
+Sceptres
+:
+15
+% increased Mana Recovery rate while your
+Companion
+is in your
+Presence
+Bonded
+:
+Helmets
+:
+Meta
+Skills have
+15
+% increased
+Reservation
+Efficiency
+Sceptres
+:
+8
+% increased Life Recovery Rate while your
+Companion
+is in your
+Presence
+Idol of Egrin
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Helmets
+: Enemies you
+Curse
+take
+6
+% increased Damage
+Sceptres
+:
+20
+% increased
+Curse
+Duration
+Bonded
+:
+Helmets
+:
+20
+% increased Area of Effect of
+Curses
+Sceptres
+:
+Curse
+zones erupt after
+20
+% reduced delay
+Idol of Maxarius
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Body Armours
+:
++1
+Charm
+Slots
+Sceptres
+:
+Flasks
+gain
+0.3
+charges per Second
+Bonded
+:
+Body Armours
+:
+Storm
+Skills have +
+1
+to
+Limit
+Sceptres
+:
+20
+% increased Life and Mana Recovery from
+Flasks
+Idol of Ralakesh
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Helmets
+:
+8
+% increased
+Reservation
+Efficiency
+of
+Minion
+Skills
+Sceptres
+:
+40
+% increased
+Armour
+,
+Evasion
+and
+Energy Shield
+while your
+Companion
+is in your
+Presence
+Bonded
+:
+Helmets
+:
+Minions
+Revive
+8
+% faster
+Sceptres
+:
+Companions
+have
+25
+% increased maximum Life
+Idol of Greust
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Parrying Shields
+: Gain
+Deflection Rating
+equal to
+20
+% of
+Evasion Rating
+Other Shields:
++25
+% of
+Armour
+also applies to
+Elemental Damage
+Sceptres
+:
+Companions
+deal
+10
+% more Damage for each different type of dead Companion you have
+Bonded
+:
+Parrying Shields
+:
+12
+% increased Damage for each type of
+Elemental Ailment
+on Enemy
+Other Shields:
+12
+% increased Damage for each type of
+Elemental Ailment
+on Enemy
+Sceptres
+: Recover
+3
+% of maximum Life when one of your
+Minions
+is
+Revived
+Idol of Yeena
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Boots
+:
+30
+% increased Skill Effect Duration for
+Plant
+Skills
+Sceptres
+:
+Plants
+have a
+25
+% chance to immediately
+Overgrow
+when they enter your
+Presence
+for the first time
+Bonded
+:
+Boots
+:
+Plants
+have a
+25
+% chance to immediately
+Overgrow
+when they enter your
+Presence
+for the first time
+Sceptres
+:
+30
+% increased Skill Effect Duration for
+Plant
+Skills
+Idol of Eramir
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Body Armours
+: Skills have
+10
+% chance to not remove
+Charges
+but still count as consuming them
+Sceptres
+:
+Allies
+in your
+Presence
+share
+Charges
+with you
+Bonded
+:
+Body Armours
+:
+15
+% chance for
+Charms
+you use to not consume Charges
+Sceptres
+:
+25
+% increased
+Endurance, Frenzy and Power Charge
+Duration
+Idol of Oak
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Boots
+:
+15
+% chance when you gain an
+Endurance Charge
+to gain an additional
+Endurance Charge
+Sceptres
+: If you would gain an
+Endurance Charge
+,
+Allies
+in your
+Presence
+gain that
+Charge
+instead
+Bonded
+:
+Boots
+:
++1
+to Maximum
+Endurance Charges
+Sceptres
+:
+40
+% increased
+Armour
+if you've consumed an
+Endurance Charge
+Recently
+Idol of Alira
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Helmets
+:
+15
+% chance when you gain a
+Power Charge
+to gain an additional
+Power Charge
+Sceptres
+: If you would gain a
+Power Charge
+,
+Allies
+in your
+Presence
+gain that
+Charge
+instead
+Bonded
+:
+Helmets
+:
++1
+to Maximum
+Power Charges
+Sceptres
+:
+40
+% increased maximum
+Energy Shield
+if you've consumed a
+Power Charge
+Recently
+Idol of Kraityn
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Gloves
+:
+15
+% chance when you gain a
+Frenzy Charge
+to gain an additional
+Frenzy Charge
+Sceptres
+: If you would gain a
+Frenzy Charge
+,
+Allies
+in your
+Presence
+gain that
+Charge
+instead
+Bonded
+:
+Gloves
+:
++1
+to Maximum
+Frenzy Charges
+Sceptres
+:
+40
+% increased
+Evasion Rating
+if you've consumed a
+Frenzy Charge
+Recently
+Idol of Silk
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Shields:
+15
+% increased
+Block
+chance while your
+Companion
+is in your
+Presence
+Bucklers
+:
+companions gain onslaught when you parry [1]
+Sceptres
+:
+Companions
+in your
+Presence
+gain
+1
+Rage
+on hit
+Bonded
+:
+Shields:
++3
+% to maximum
+Block
+chance
+Bucklers
+:
+30
+% increased
+Parry
+Range
+Sceptres
+:
+Companions
+have
+30
+% increased Area of Effect
+Idol of the Sycophant
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Martial Weapon
+, Wand or Staff:
+Gain
+20
+% of Damage as Extra Damage of a random
+Element
+,
+-20
+% to all
+Elemental
+Resistances
+Sceptres
+:
+Companions
+in your
+Presence
+have
+-20
+% to all
+Elemental
+Resistances
+,
+Companions
+in your
+Presence
+Gain
+20
+% of Damage as Extra Damage of a random
+Element
+Bonded
+:
+Martial Weapon
+, Wand or Staff:
+Gain
+20
+% of Damage as Extra
+Chaos
+Damage,
+-20
+% to
+Chaos Resistance
+Sceptres
+:
+Allies
+in your
+Presence
+Gain
+20
+% of Damage as Extra
+Chaos
+Damage,
+Companions
+in your
+Presence
+have
+-20
+% to
+Chaos Resistance
+Idol of the Martyr
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Martial Weapon
+, Wand or Staff:
+25
+% reduced
+Spirit
+,
+Meta
+Skills gain
+40
+% increased
+Energy
+Sceptres
+:
+40
+% reduced
+Presence
+Area of Effect,
+Aura
+Skills have
+25
+% increased
+Magnitudes
+Bonded
+:
+Martial Weapon
+, Wand or Staff:
+Invocated
+skills have
+25
+% increased Maximum
+Energy
+,
+Meta
+Skills have
+25
+% reduced
+Reservation
+Efficiency
+Sceptres
+:
+Allies
+in your
+Presence
+Regenerate
+3
+% of your Maximum Life per second,
+25
+% reduced Life Regeneration rate
+Idol of the Pharisee
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Martial Weapon
+, Wand or Staff:
+Gain
+2
+% of Damage as Extra
+Physical
+Damage per ten percent missing Mana,
+30
+% reduced maximum Mana
+Sceptres
+:
+30
+% reduced Mana Cost
+Efficiency
+of
+Command
+Skills,
+Minions
+deal
+60
+% increased Damage with
+Command
+Skills
+Bonded
+:
+Martial Weapon
+, Wand or Staff:
+30
+% reduced Mana Cost
+Efficiency
+,
+12
+% increased
+Skill Speed
+while on
+Low Mana
+Sceptres
+:
+Temporary Minion
+Skills have
++2
+to
+Limit
+of
+Minions
+summoned,
+25
+% reduced
+Reservation
+Efficiency
+of
+Minion
+Skills
+Panther Idol
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Body Armours
+:
++10
+% of
+Armour
+also applies to
+Chaos Damage
+Sceptres
+:
+Minions
+have
++20
+% to
+Chaos
+Resistance
+Bonded
+:
+Body Armours
+:
++8
+% to
+Chaos Resistance
+Sceptres
+:
+Minions
+have
+20
+% additional
+Physical
+Damage Reduction
+Hawk Idol
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Body Armours
+:
+10
+% increased
+Deflection Rating
+Sceptres
+:
+Companions
+have
+12
+% increased
+Attack
+Speed
+Bonded
+:
+Body Armours
+:
++12
+% to
+Cold Resistance
+Sceptres
+:
+8
+% increased
+Attack
+Speed while your
+Companion
+is in your
+Presence
+Stoat Idol
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Body Armours
+:
+5
+% of Damage taken bypasses
+Energy Shield
+Sceptres
+:
+Companions
+have
+25
+% increased maximum Life
+Bonded
+:
+Body Armours
+:
++12
+% to
+Lightning Resistance
+Sceptres
+:
+25
+% increased Damage while your
+Companion
+is in your
+Presence
+Carved Cunning
+Limited to:
+1
+Ancient Augment
+Requires:
+Level 60
+Helmets
+: Enemies which are on Full Life cannot
+Evade
+your
+Hits
+Body Armours
+: Prevent
++5
+% of Damage from
+Deflected
+Hits
+if you've
+Deflected
+no
+Hits
+Recently
+Boots
+: Gain
+Onslaught
+for
+4
+seconds when your
+Marks
+Activate
+Bonded
+:
+Helmets
+:
+30
+% increased
+Accuracy
+Rating
+Body Armours
+:
+8
+% increased
+Deflection Rating
+Boots
+:
+Buffs
+on you expire
+10
+% slower
+Carved Majesty
+Limited to:
+1
+Ancient Augment
+Requires:
+Level 60
+Body Armours
+:
++3
+to
+Spirit
+per
+Idol
+socketed in your
+Equipment
+Gloves
+:
+Companions
+gain
+Onslaught
+for
+4
+seconds on
+Hitting
+your
+Marked
+targets
+Boots
+:
+1
+% increased Movement Speed while
+Sprinting
+per
+Persistent
+Minion
+Bonded
+:
+Body Armours
+:
+5
+% increased
+Spirit
+Gloves
+:
+Companions
+deal
+30
+% increased Damage
+Boots
+:
+Minions
+have
+12
+% increased maximum Life
+Carved Mischief
+Limited to:
+1
+Ancient Augment
+Requires:
+Level 60
+Helmets
+: Gain
+Guard
+equal to
+10
+% of maximum Life for 4 seconds on taking
+Savage Hit
+Gloves
+:
++5
+% to maximum
+Block
+chance if you've
+Blocked
+a
+Hit
+with a
+Blocking
+Skill
+Recently
+Body Armours
+:
+200
+% increased
+Stun Threshold
+if you've been
+Stunned
+Recently
+Bonded
+:
+Helmets
+:
+Buffs
+on you expire
+10
+% slower
+Gloves
+:
+20
+% increased
+Block
+chance
+Body Armours
+:
+25
+% increased
+Stun Threshold
+Carved Tenacity
+Limited to:
+1
+Ancient Augment
+Requires:
+Level 60
+Helmets
+: Enemies have no
+Critical Damage Bonus
+for
+4
+seconds after you Blind them
+Gloves
+: Enemies you
+Critically
+Hit
+get
+100
+% reduced Life Regeneration Rate for 4 seconds
+Boots
+: Your speed is unaffected by
+Slows
+while
+Sprinting
+Bonded
+:
+Helmets
+:
+20
+% increased
+Blind
+Effect
+Gloves
+:
+15
+% increased
+Critical Hit
+Chance
+Boots
+:
+8
+% increased Movement Speed while
+Sprinting
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

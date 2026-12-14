@@ -1,0 +1,2449 @@
+Leech - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Skilltree
+Leech Ref /6
+Leech Acronym
+Leech
+Ascendancy:
+Acolyte of Chayula
+Character:
+Monk
+11
+% increased amount of Life
+Leeched
+11
+% increased amount of Mana
+Leeched
+ID
+AscendancyMonk3Small3
+Icon
+AscendancyID
+Acolyte of Chayula
+PassiveSkillsHash
+36788
+Tags
+isUsed: true
+Leech Ref /6
+Leech
+Leech recovers an amount of
+Life
+,
+Mana
+,
+Energy Shield
+, or
+Rage
+over one second, usually as a result of
+Hitting
+an enemy and based on the damage of the
+Hit
+.
+Only one instance of Leech for each resource can provide recovery at a time.
+Amulets
+Carnage Heart
+Amber Amulet
+Amulets
+Requires:
+Level 8
++(10
+—
+15)
+to
+Strength
+20
+% reduced maximum Life
++(10
+—
+20)
+to all
+Attributes
++(10
+—
+20)
+% to all
+Elemental
+Resistances
+(100
+—
+200)
+% increased amount of Life
+Leeched
+50
+% increased Damage while
+Leeching
+Shattering Spite
+Attack
+,
+AoE
+,
+Physical
+,
+Lightning
+,
+Fire
+Stamp your spear, destroying all Bloodstone Lances on each enemy in your
+Presence
+to cause a damaging explosion around that enemy. Each explosion gains new benefits when reaching higher thresholds of Bloodstone Lances removed from an enemy, causing them to deal more damage, have increased area of effect, and
+Leech
+Life from enemies caught in the blast.
+Wild Protector
+Minion
+,
+Companion
+,
+Persistent
+,
+Physical
+Call upon a Bear Spirit
+Companion
+to maul your foes. The Bear Spirit leaps at enemies to
+Maim
+them,
+Leeches
+Life with its slam, and periodically roars to
+Intimidate
+enemies. The Bear Spirit does not count toward your
+Companion
+limit.
+Wild Protector
+Ascendancy:
+Spirit Walker
+Character:
+Huntress
+Grants Skill:
+Wild Protector
+Bloodthirsty
+Liquid Emotions
+:
+Disgust
+,
+Disgust
+,
+Fear
+20
+% increased amount of Life
+Leeched
+15
+% increased Damage while
+Leeching
+30
+% increased
+Armour
+and
+Evasion
+Rating while Leeching
+Sap of Nightmares
+Ascendancy:
+Acolyte of Chayula
+Character:
+Monk
+Leech
+recovers based on
+Chaos
+Damage as well as
+Physical
+Damage
+Acronym
+">
+Leech
+Leech recovers an amount of
+Life
+,
+Mana
+,
+Energy Shield
+, or
+Rage
+over one second, usually as a result of
+Hitting
+an enemy and based on the damage of the
+Hit
+.
+Only one instance of Leech for each resource can provide recovery at a time.
+Skill Gem /6
+Orb of Storms
+Create an
+Orb
+of electricity that fires
+Chaining
+Lightning
+bolts at nearby enemies. The
+Orb
+leaves behind a
+Lightning Infusion
+Remnant
+when it expires.
+Mana Drain
+Leech
+Mana from an enemy over a prolonged period, as well as briefly
+Hindering
+them.
+Elemental Storm
+Create a stationary
+Fire
+,
+Cold
+or
+Lightning
+storm at a target location for a duration, based on the highest
+Elemental Damage
+type for the
+Hit
+that
+Triggered
+the storm.
+Hits
+which do not deal
+Elemental Damage
+will not
+Trigger
+the storm.
+Into the Breach
+Create a Breach around you, allowing you to see nearby
+Flames of Chayula
+. You are considered to be in a Breach while this skill is active.
+Shattering Spite
+Stamp your spear, destroying all Bloodstone Lances on each enemy in your
+Presence
+to cause a damaging explosion around that enemy. Each explosion gains new benefits when reaching higher thresholds of Bloodstone Lances removed from an enemy, causing them to deal more damage, have increased area of effect, and
+Leech
+Life from enemies caught in the blast.
+Wild Protector
+Call upon a Bear Spirit
+Companion
+to maul your foes. The Bear Spirit leaps at enemies to
+Maim
+them,
+Leeches
+Life with its slam, and periodically roars to
+Intimidate
+enemies. The Bear Spirit does not count toward your
+Companion
+limit.
+Skill Gem Quality /2
+Arcane Parry
+skill grants mana leech from physical main hand attack damage permyriad [0,200]
+Mana Drain
+Leeches
+(0
+—
+90)
+Mana
+Support Gem /10
+Life Leech I
+Supports
+Attacks
+that
+Hit
+, causing their
+Physical
+damage to
+Leech
+Life.
+Life Leech II
+Supports
+Attacks
+that
+Hit
+, causing their
+Physical
+damage to
+Leech
+Life.
+Life Leech III
+Supports
+Attacks
+that
+Hit
+, causing their
+Physical
+damage to
+Leech
+Life and preventing
+Leech
+gained this way from being removed at full Life.
+Mana Leech
+Supports
+Attacks
+that
+Hit
+, causing their
+Physical
+damage to
+Leech
+Mana.
+Oisín's Oath
+Supports any Skill that
+Hits
+, causing it to
+Leech Mana
+based on [Elementaldamage|Elemental] damage instead of
+Physical
+damage.
+Font of Blood
+Supports Skills which create
+Totems
+.
+Totems
+created by Supported Skills generate a Font of Blood which will
+Leech Life
+to
+Allies
+within it.
+Font of Mana
+Supports Skills which create
+Totems
+.
+Totems
+created by Supported Skills generate a Font of Mana which will
+Leech Mana
+to
+Allies
+within it.
+Font of Rage
+Supports Skills which create
+Totems
+.
+Totems
+created by Supported Skills generate a Font of Rage which will
+Leech Rage
+to
+Allies
+within it.
+Mark of Siphoning I
+Supports
+Mark
+Skills, causing targets they Mark to Leech
+Mana
+to you when you
+Hit
+them with
+Attacks
+.
+Mark of Siphoning II
+Supports
+Mark
+Skills, causing targets they Mark to Leech
+Life
+and
+Mana
+to you when you
+Hit
+them with
+Attacks
+.
+Item mods /23
+Name
+Level
+Pre/Suf
+Description
+Weight
+of the Locust
+21
+Suffix
+Leech
+(6
+—
+6.9)
+% of
+Physical
+Attack
+Damage as Life
+Life
+Physical
+Attack
+gloves
+1
+ring
+1
+default
+0
+of the Remora
+38
+Suffix
+Leech
+(7
+—
+7.9)
+% of
+Physical
+Attack
+Damage as Life
+Life
+Physical
+Attack
+gloves
+1
+ring
+1
+default
+0
+of the Lamprey
+54
+Suffix
+Leech
+(8
+—
+8.9)
+% of
+Physical
+Attack
+Damage as Life
+Life
+Physical
+Attack
+gloves
+1
+default
+0
+of the Vampire
+65
+Suffix
+Leech
+(9
+—
+9.9)
+% of
+Physical
+Attack
+Damage as Life
+Life
+Physical
+Attack
+gloves
+1
+default
+0
+of the Locust
+21
+Suffix
+Leeches
+(6
+—
+6.9)
+% of
+Physical
+Damage as Life
+Life
+Physical
+Attack
+weapon
+1
+default
+0
+of the Remora
+38
+Suffix
+Leeches
+(7
+—
+7.9)
+% of
+Physical
+Damage as Life
+Life
+Physical
+Attack
+weapon
+1
+default
+0
+of the Lamprey
+54
+Suffix
+Leeches
+(8
+—
+8.9)
+% of
+Physical
+Damage as Life
+Life
+Physical
+Attack
+weapon
+1
+default
+0
+of the Vampire
+65
+Suffix
+Leeches
+(9
+—
+9.9)
+% of
+Physical
+Damage as Life
+Life
+Physical
+Attack
+weapon
+1
+default
+0
+of the Parched
+21
+Suffix
+Leech
+(5
+—
+5.9)
+% of
+Physical
+Attack
+Damage as Mana
+Mana
+Physical
+Attack
+gloves
+1
+ring
+1
+default
+0
+of the Arid
+38
+Suffix
+Leech
+(6
+—
+6.9)
+% of
+Physical
+Attack
+Damage as Mana
+Mana
+Physical
+Attack
+gloves
+1
+ring
+1
+default
+0
+of the Drought
+54
+Suffix
+Leech
+(7
+—
+7.9)
+% of
+Physical
+Attack
+Damage as Mana
+Mana
+Physical
+Attack
+gloves
+1
+default
+0
+of the Desperate
+65
+Suffix
+Leech
+(8
+—
+8.9)
+% of
+Physical
+Attack
+Damage as Mana
+Mana
+Physical
+Attack
+gloves
+1
+default
+0
+of the Parched
+21
+Suffix
+Leeches
+(5
+—
+5.9)
+% of
+Physical
+Damage as Mana
+Mana
+Physical
+Attack
+weapon
+1
+default
+0
+of the Arid
+38
+Suffix
+Leeches
+(6
+—
+6.9)
+% of
+Physical
+Damage as Mana
+Mana
+Physical
+Attack
+weapon
+1
+default
+0
+of the Drought
+54
+Suffix
+Leeches
+(7
+—
+7.9)
+% of
+Physical
+Damage as Mana
+Mana
+Physical
+Attack
+weapon
+1
+default
+0
+of the Desperate
+65
+Suffix
+Leeches
+(8
+—
+8.9)
+% of
+Physical
+Damage as Mana
+Mana
+Physical
+Attack
+weapon
+1
+default
+0
+1
+Corrupted
+Leech
+3
+% of
+Physical
+Attack
+Damage as Life
+Life
+Physical
+Attack
+amulet
+1
+default
+0
+1
+Corrupted
+Leech
+2
+% of
+Physical
+Attack
+Damage as Mana
+Mana
+Physical
+Attack
+amulet
+1
+default
+0
+1
+Unique
+Leech
+9
+% of
+Physical
+Attack
+Damage as Life
+Life
+Physical
+Attack
+amulet
+1
+default
+0
+1
+Unique
+Leech
+6
+% of
+Physical
+Attack
+Damage as Mana
+Mana
+Physical
+Attack
+amulet
+1
+default
+0
+of Decay
+45
+Suffix
+Leech
+(8
+—
+12)
+% of
+Physical
+Attack
+Damage as Life
+Leech
+Life
+(15
+—
+25)
+% faster
+Life
+decay
+1
+default
+0
+of Decay
+45
+Suffix
+Leech
+(8
+—
+12)
+% of
+Physical
+Attack
+Damage as Life
+Leech
+Life
+(15
+—
+25)
+% slower
+Life
+decay
+1
+default
+0
+of Decay
+45
+Suffix
+(30
+—
+40)
+% increased amount of Life
+Leeched
+Life
+decay
+1
+default
+0
+Monsters mods /9
+Name
+Level
+Pre/Suf
+Description
+Weight
+of Congealment
+14
+Suffix
+energy shield leeched from -permyriad [6000]
+life leeched from -permyriad [6000]
+mana leeched from -permyriad [4000]
+default
+1
+of the Lamprey
+40
+Unique
+Leech
+100
+% of
+Physical
+Attack
+Damage as Life
+Life
+Physical
+Attack
+Caster 0
+default
+1
+1
+Unique
+Leech
+100
+% of
+Physical
+Attack
+Damage as Life
+Life
+Physical
+Attack
+1
+Unique
+Leech
+8
+% of
+Physical
+Attack
+Damage as Life
+Life
+Physical
+Attack
+1
+Unique
+base cannot have life leeched from [1]
+base cannot have mana leeched from [1]
+default
+1
+Cannibal's Touch
+1
+Torment
+Leech
+Life
+100
+% faster
+base life leech from any attack damage permyriad [50000]
+Life
+default
+1
+1
+Unique
+base cannot have life leeched from [1]
+1
+Unique
+Leech
+10
+% of
+Physical
+Attack
+Damage as Life
+Life
+Physical
+Attack
+1
+Unique
+Leech
+125
+% of
+Physical
+Attack
+Damage as Life
+Life
+Physical
+Attack
+Map mods /2
+Name
+Level
+Pre/Suf
+Description
+Weight
+of Congealment
+1
+Unique
+Cannot Leech from Monsters
+9
+% increased
+Rarity
+of Items found
+6
+% increased
+Pack
+Size
+map item drop quantity +% [16]
+top_tier_map
+1
+maven_map
+0
+expedition_logbook
+0
+primordial_map
+0
+default
+0
+of Congealment
+1
+Unique
+Cannot Leech from Monsters
+9
+% increased
+Rarity
+of Items found
+map item drop quantity +% [16]
+top_tier_map
+0
+maven_map
+1
+primordial_map
+1
+default
+0
+Heist Area mods /1
+Name
+Level
+Pre/Suf
+Description
+Weight
+of Congealment
+78
+Suffix
+Cannot Leech from Monsters
+heist contract alert level +% final [-6]
+heist contract lockdown timer +% [6]
+heist monster spawner alive limit +% [6]
+map item drop quantity +% [16]
+map item drop rarity +% [9]
+default
+1
+Misc mods /14
+Name
+Level
+Domain
+Pre/Suf
+Description
+Weight
+of Frenzy
+1
+Jewel
+Suffix
+(8
+—
+12)
+% increased amount of Life
+Leeched
+Life
+strjewel
+1
+default
+0
+of Thirsting
+1
+Jewel
+Suffix
+(8
+—
+12)
+% increased amount of Mana
+Leeched
+Mana
+dexjewel
+1
+default
+0
+of Frenzy
+1
+Jewel
+Suffix
+Small Passive
+Skills in Radius also grant
+(2
+—
+3)
+% increased amount of Life
+Leeched
+Life
+str_radius_jewel
+1
+default
+0
+of Thirsting
+1
+Jewel
+Suffix
+Small Passive
+Skills in Radius also grant
+(1
+—
+2)
+% increased amount of Mana
+Leeched
+Mana
+dex_radius_jewel
+1
+default
+0
+1
+Jewel
+Unique
+Leech
+Life
+(10
+—
+20)
+% slower
+Life
+Hungering
+1
+Jewel
+Unique
+Leech
+(0.2
+—
+0.4)
+% of
+Physical
+Attack
+Damage as Life
+Life
+Physical
+Attack
+not_str
+0
+default
+1
+Thirsting
+1
+Jewel
+Unique
+Leech
+(0.2
+—
+0.4)
+% of
+Physical
+Attack
+Damage as Mana
+Mana
+Physical
+Attack
+not_dex
+0
+default
+1
+1
+Jewel
+Unique
+(25
+—
+30)
+% increased Damage while
+Leeching
+Damage
+1
+Abyss
+Unique
+(8
+—
+15)
+% of Leech is Instant
+heart_unique_jewel_prefix
+0
+default
+0
+of Amanamu
+65
+Abyss
+Suffix
+(8
+—
+15)
+% of Leech is Instant
+amanamu
+dex_armour
+0
+int_armour
+0
+dex_int_armour
+0
+gloves
+0
+default
+0
+amanamu_mod
+0
+of Amanamu
+65
+Abyss
+Suffix
+(12
+—
+20)
+% increased amount of Life
+Leeched
+amanamu
+Life
+ring
+1
+default
+0
+amanamu_mod
+1
+of Kurgal
+65
+Abyss
+Suffix
+(12
+—
+20)
+% increased amount of Mana
+Leeched
+kurgal
+Mana
+ring
+1
+default
+0
+kurgal_mod
+1
+of Blood
+65
+PrimordialAltar
+Suffix
+Opening Blows
+Leech
+1
+% of
+Physical
+Attack
+Damage as Life
+amulet
+1
+default
+0
+1
+Sentinel
+Prefix
+base cannot have life leeched from [1]
+base cannot have mana leeched from [1]
+expedition_atoll_remnant_logbook
+1
+expedition_tundra_remnant_logbook
+1
+default
+0
+Item /17
+Runemastered Vampiric Longsword
+Physical
+Damage:
+28-47
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.45
+Weapon Range:
+1.6
+Requires:
+Level 65
+,
+94 Str
+,
+52 Dex
+Leeches
+(8
+—
+12)
+% of
+Physical
+Damage as Life
+Runemastered Vampiric Longsword
+Physical
+Damage:
+55-92
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.25
+Weapon Range:
+1.6
+Requires:
+Level 65
+,
+94 Str
+,
+52 Dex
+Leeches
+(8
+—
+12)
+% of
+Physical
+Damage as Life
+Your Sand Disks deal
+(25
+—
+35)
+% more Damage against
+Frozen
+enemies
+Runemastered Vampiric Longsword
+Physical
+Damage:
+45-75
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.25
+Weapon Range:
+1.6
+Requires:
+Level 65
+,
+94 Str
+,
+52 Dex
+Leeches
+(8
+—
+12)
+% of
+Physical
+Damage as Life
+Cold Damage
+also
+Contributes
+to
+Bleeding
+Magnitude
+Fangs of Agnar inflicts
+Bleeding
+Runemastered Vampiric Longsword
+Cold Damage:
+91-152
+Critical Hit
+Chance:
+7.5%
+Attacks per Second:
+1.25
+Weapon Range:
+1.6
+Requires:
+Level 65
+,
+94 Str
+,
+52 Dex
+Leeches
+(8
+—
+12)
+% of
+Physical
+Damage as Life
+local weapon implicit hidden % base damage is cold [100]
+Vampiric Longsword
+Physical
+Damage:
+15-25
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.25
+Weapon Range:
+1.6
+Requires:
+Level 9
+,
+14 Str
+,
+11 Dex
+Leeches
+(8
+—
+12)
+% of
+Physical
+Damage as Life
+Hungering Longsword
+Physical
+Damage:
+64-107
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.25
+Weapon Range:
+1.6
+Requires:
+Level 67
+,
+78 Str
+,
+56 Dex
+Leeches
+(10
+—
+15)
+% of
+Physical
+Damage as Life
+Covetous Blade
+Physical
+Damage:
+62-104
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.25
+Weapon Range:
+1.6
+Requires:
+Level 65
+,
+84 Str
+,
+59 Dex
+Leeches
+(15
+—
+20)
+% of
+Physical
+Damage as Life
+Bladed Spear
+Physical
+Damage:
+33-62
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.5
+Weapon Range:
+1.5
+Requires:
+Level 54
+,
+30 Str
+,
+75 Dex
+Grants Skill:
+Spear Throw
+(15
+—
+20)
+% of
+Blood Loss
+on enemies
+Leeched
+as Life on
+Killing Blow
+Body Rune
+Stack Size:
+1 / 10
+Requires:
+Level 15
+Martial Weapon
+:
+Leeches
+6
+% of
+Physical
+Damage as Life
+Wand or Staff:
++45
+to maximum
+Energy Shield
+Armour:
++60
+to maximum Life
+Bonded
+:
+Martial Weapon
+:
+5
+% increased maximum Life
+Wand or Staff:
+5
+% increased maximum Life
+Armour:
++20
+to maximum Life,
++20
+to maximum Mana
+Mind Rune
+Stack Size:
+1 / 10
+Requires:
+Level 15
+Martial Weapon
+:
+Leeches
+6
+% of
+Physical
+Damage as Mana
+Wand or Staff:
++60
+to maximum Mana
+Armour:
++30
+to maximum Mana
+Bonded
+:
+Martial Weapon
+:
+5
+% increased maximum Mana
+Wand or Staff:
+5
+% increased maximum Mana
+Armour:
++20
+to maximum Life,
++20
+to maximum Mana
+Lesser Body Rune
+Stack Size:
+1 / 10
+Martial Weapon
+:
+Leeches
+5
+% of
+Physical
+Damage as Life
+Wand or Staff:
++30
+to maximum
+Energy Shield
+Armour:
++30
+to maximum Life
+Bonded
+:
+Martial Weapon
+:
+5
+% increased maximum Life
+Wand or Staff:
+5
+% increased maximum Life
+Armour:
++20
+to maximum Life,
++20
+to maximum Mana
+Lesser Mind Rune
+Stack Size:
+1 / 10
+Martial Weapon
+:
+Leeches
+5
+% of
+Physical
+Damage as Mana
+Wand or Staff:
++45
+to maximum Mana
+Armour:
++20
+to maximum Mana
+Bonded
+:
+Martial Weapon
+:
+5
+% increased maximum Mana
+Wand or Staff:
+5
+% increased maximum Mana
+Armour:
++20
+to maximum Life,
++20
+to maximum Mana
+Greater Body Rune
+Stack Size:
+1 / 10
+Requires:
+Level 30
+Martial Weapon
+:
+Leeches
+7
+% of
+Physical
+Damage as Life
+Wand or Staff:
++60
+to maximum
+Energy Shield
+Armour:
++75
+to maximum Life
+Bonded
+:
+Martial Weapon
+:
+5
+% increased maximum Life
+Wand or Staff:
+5
+% increased maximum Life
+Armour:
++20
+to maximum Life,
++20
+to maximum Mana
+Greater Mind Rune
+Stack Size:
+1 / 10
+Requires:
+Level 30
+Martial Weapon
+:
+Leeches
+7
+% of
+Physical
+Damage as Mana
+Wand or Staff:
++75
+to maximum Mana
+Armour:
++40
+to maximum Mana
+Bonded
+:
+Martial Weapon
+:
+5
+% increased maximum Mana
+Wand or Staff:
+5
+% increased maximum Mana
+Armour:
++20
+to maximum Life,
++20
+to maximum Mana
+Perfect Body Rune
+Stack Size:
+1 / 10
+Requires:
+Level 50
+Martial Weapon
+:
+Leeches
+8
+% of
+Physical
+Damage as Life
+Wand or Staff:
++75
+to maximum
+Energy Shield
+Armour:
++90
+to maximum Life
+Bonded
+:
+Martial Weapon
+:
+5
+% increased maximum Life
+Wand or Staff:
+5
+% increased maximum Life
+Armour:
++20
+to maximum Life,
++20
+to maximum Mana
+Perfect Mind Rune
+Stack Size:
+1 / 10
+Requires:
+Level 50
+Martial Weapon
+:
+Leeches
+8
+% of
+Physical
+Damage as Mana
+Wand or Staff:
++90
+to maximum Mana
+Armour:
++50
+to maximum Mana
+Bonded
+:
+Martial Weapon
+:
+5
+% increased maximum Mana
+Wand or Staff:
+5
+% increased maximum Mana
+Armour:
++20
+to maximum Life,
++20
+to maximum Mana
+Crone Knife
+Physical
+Damage:
+4.5-9.75
+Cold Damage:
+1.5-3.25
+Critical Hit
+Chance:
+17%
+Attacks per Second:
+1.8
+Weapon Range:
+1.4
+Requires:
+Level 5
+,
+9 Dex
+,
+8 Int
+local weapon implicit hidden % base damage is cold [25]
+Unique /14
+Amulets
+Belts
+Body Armours
+Bows
+Crossbows
+Gloves
+Helmets
+Rings
+Sceptres
+Spears
+Two Hand Maces
+Wands
+Lifesprig
+Attuned Wand
+Wands
+Requires:
+Level 2
+Grants Skill:
+Mana Drain
++(10
+—
+20)
+to maximum Mana
++(1
+—
+3)
+to Level of all
+Spell
+Skills
+(5
+—
+10)
+% increased Cast Speed
+Leeches
+1
+% of maximum Life when you Cast a
+Spell
+Atziri's Acuity
+Moulded Mitts
+Gloves
+Requires:
+Level 33
+,
+42 Str
+Grants Skill: Level 9
+Herald of the Royal Queen
+(150
+—
+200)
+% increased
+Armour
++(100
+—
+150)
+to maximum Life
+Leech
+10
+% of
+Physical
+Attack
+Damage as Life
+10
+% of
+Physical
+damage dealt by your
+Hits
+causes
+Blood Loss
+Vaal Pact
+Couture of Crimson
+Gilded Vestments
+Body Armours
+Requires:
+Level 54
+,
+48 Str
+,
+48 Int
+(50
+—
+100)
+% increased
+Armour
+and
+Energy Shield
+(10
+—
+15)
+% increased maximum Life
+(40
+—
+60)
+% reduced Duration of
+Bleeding
+on You
+Life Leech
+can
+Overflow
+maximum Life
+Carnage Heart
+Amber Amulet
+Amulets
+Requires:
+Level 8
++(10
+—
+15)
+to
+Strength
+20
+% reduced maximum Life
++(10
+—
+20)
+to all
+Attributes
++(10
+—
+20)
+% to all
+Elemental
+Resistances
+(100
+—
+200)
+% increased amount of Life
+Leeched
+50
+% increased Damage while
+Leeching
+Soul Tether
+Long Belt
+Belts
+Requires:
+Level 20
+Has
+(1
+—
+3)
+Charm
+Slots
+(15
+—
+20)
+% increased
+Charm
+Effect Duration
++(40
+—
+60)
+to maximum
+Energy Shield
++(20
+—
+30)
+to
+Intelligence
+You lose
+5
+% of maximum
+Energy Shield
+per second
+Excess Life Recovery from
+Leech
+is applied to
+Energy Shield
+Corona of the Red Sun
+Warrior Greathelm
+Helmets
+Requires:
+Level 36
+,
+52 Str
++(100
+—
+150)
+to
+Accuracy
+Rating
++(60
+—
+80)
+to maximum Life
++(20
+—
+25)
+% to
+Fire Resistance
+25
+% increased
+Light Radius
+Leeching Life
+from your
+Hits
+causes Allies in your
+Presence
+to
+also Leech the
+same amount
+of Life
+Death Rush
+Emerald Ring
+Rings
+Requires:
+Level 26
++(120
+—
+160)
+to
+Accuracy
+Rating
++(75
+—
+125)
+to
+Accuracy
+Rating
++(75
+—
+125)
+to
+Evasion
+Rating
+Leech
+5
+% of
+Physical
+Attack
+Damage as Life
+You gain
+Onslaught
+for
+4
+seconds on Kill
+Font of Power
+Omen Sceptre
+Sceptres
+Requires:
+Level 16
+,
+12 Str
+,
+25 Int
+Grants Skill:
+Malice
+(30
+—
+50)
+% increased
+Spirit
++(40
+—
+60)
+to maximum Mana
+(20
+—
+30)
+% increased Mana Regeneration Rate
+When a Party Member in your
+Presence
+Casts a
+Spell
+, you
+Sacrifice
+20
+% of Mana and they
+Leech that Mana
+The Empty Roar
+Cultist Greathammer
+Two Hand Maces
+Requires:
+Level 22
+,
+41 Str
+Strikes
+deal
+Splash Damage
+Adds
+(25
+—
+35)
+to
+(40
+—
+50)
+Physical
+Damage
+Leeches
+10
+% of
+Physical
+Damage as Life
+(10
+—
+20)
+% chance to inflict
+Bleeding
+on
+Hit
+All Attacks count as
+Empowered Attacks
+Cannot use
+Warcries
+Slivertongue
+Zealot Bow
+Bows
+Requires:
+Level 39
+,
+70 Dex
+Adds
+(40
+—
+48)
+to
+(65
+—
+72)
+Physical
+Damage
++(4
+—
+6)
+% to
+Critical Hit
+Chance
+Leeches
+(5
+—
+8)
+% of
+Physical
+Damage as Life
+Leeches
+(4
+—
+7)
+% of
+Physical
+Damage as Mana
+Arrows
+Fork
+Arrows
+Pierce
+all targets after
+Forking
+Essentia Sanguis
+Furtive Wraps
+Gloves
+Requires:
+Level 54
+,
+37 Dex
+,
+37 Int
+(50
+—
+70)
+% increased
+Evasion
+and
+Energy Shield
+Adds
+1
+to
+(30
+—
+50)
+Lightning
+damage to
+Attacks
++(15
+—
+25)
+to
+Intelligence
++(25
+—
+35)
+% to
+Lightning Resistance
+Life Leech
+is
+Converted
+to
+Energy Shield Leech
+Spire of Ire
+Helix Spear
+Spears
+Requires:
+Level 61
+,
+34 Str
+,
+84 Dex
+Grants Skill:
+Spear Throw
+Grants Skill: Level 14
+Chaotic Surge
+Physical
+Damage with
+Hits
+is
+Lucky
+(15
+—
+20)
+% increased
+Attack
+Speed
+Leeches
+(10
+—
+20)
+% of
+Physical
+Damage as Life
+Adds
+(167
+—
+201)
+to
+(267
+—
+333)
+Chaos
+damage
+When you Consume a
+Charge
+Trigger
+Chaotic Surge to gain
+2
+Chaos Surges
+Life Leech
+recovers based on your
+Chaos
+damage instead of
+Physical
+damage
+The Last Lament
+Desolate Crossbow
+Crossbows
+Requires:
+Level 75
+,
+89 Str
+,
+89 Dex
+Grants Skill: Level 17
+Requiem
+(15
+—
+25)
+% increased
+Cooldown Recovery Rate
+(250
+—
+300)
+% increased
+Physical
+Damage
+(10
+—
+20)
+% increased
+Attack
+Speed
+(40
+—
+60)
+% reduced
+Reload
+speed
+Leeches
+(5
+—
+10)
+% of
+Physical
+Damage as Life
+(10
+—
+20)
+% chance to load a bolt into all
+Crossbow
+skills on Kill
+Sacrifice
+300
+Life to not consume the last bolt when firing
+enable grand design clip handling [1]
+The Ordained
+Grand Spear
+Spears
+Requires:
+Level 79
+,
+68 Str
+,
+109 Dex
+Grants Skill:
+Spear Throw
+Grants Skill: Level 18
+Righteous Descent
+25
+% increased
+Melee
+Strike
+Range with this weapon
+(100
+—
+150)
+% increased
+Physical
+Damage
+Adds
+1
+to
+(200
+—
+300)
+Lightning
+Damage
++(3
+—
+7)
+% to
+Critical Hit
+Chance
+Life Leech
+recovers based on your
+Lightning
+damage as well as
+Physical
+damage
+Create a
+Fragment of Divinity
+in your
+Presence
+every 4 seconds
+Passive /14
+Fortifying Blood
+Liquid Emotions
+:
+Greed
+,
+Paranoia
+,
+Fear
+15
+% increased amount of Life
+Leeched
+40
+% increased
+Armour
+and
+Evasion
+Rating while Leeching
+Voracious
+Liquid Emotions
+:
+Greed
+,
+Isolation
+,
+Suffering
+15
+% increased
+Attack
+Speed while Leeching
+Bloodthirsty
+Liquid Emotions
+:
+Disgust
+,
+Disgust
+,
+Fear
+20
+% increased amount of Life
+Leeched
+15
+% increased Damage while
+Leeching
+30
+% increased
+Armour
+and
+Evasion
+Rating while Leeching
+Goring
+Liquid Emotions
+:
+Ire
+,
+Isolation
+,
+Isolation
+3
+% increased maximum Life
+20
+% increased amount of Life
+Leeched
+Savoured Blood
+Liquid Emotions
+:
+Despair
+,
+Ire
+,
+Ire
+35
+% increased amount of Life
+Leeched
+Leech
+Life
+20
+% slower
+Vial of Tainted Blood
+Your next
+Strike
+Skill is
+Vampirically Boosted
+after using a Life
+Flask
+Requires
+Readied Recovery
+,
+Vial of Blood
+Readied Recovery
+Liquid Emotions
+:
+Suffering
+,
+Isolation
+,
+Suffering
+20
+% increased Damage while
+Leeching
+Life
+Skills used while
+Readied
+have
+30
+% increased amount
+Leeched
+Fuel the Fight
+Liquid Emotions
+:
+Fear
+,
+Despair
+,
+Guilt
+30
+% increased amount of Mana
+Leeched
+Leech
+Mana
+10
+% faster
+Siphon
+Liquid Emotions
+:
+Paranoia
+,
+Envy
+,
+Guilt
+Recover
+2
+% of maximum Mana on Kill
+25
+% increased amount of Mana
+Leeched
+Shuriken
+Liquid Emotions
+:
+Paranoia
+,
+Paranoia
+,
+Fear
+You can apply
++2
+Maximum
+Impales
+on targets
+25
+%
+Surpassing
+chance to extract an additional
+Impale
+Immortal Thirst
+Liquid Emotions
+:
+Guilt
+,
+Suffering
+,
+Guilt
+15
+% increased maximum
+Energy Shield
+25
+% increased amount of Mana
+Leeched
+Blood of the Wolf
+Liquid Emotions
+:
+Isolation
+,
+Ire
+,
+Despair
+15
+% increased amount of Life
+Leeched
+while
+Shapeshifted
+15
+% increased Life Regeneration rate while
+Shapeshifted
++1
+% to
+Maximum Cold Resistance
+while
+Shapeshifted
+Brother in Arms
+Liquid Emotions
+:
+Ire
+,
+Greed
+,
+Suffering
+Leeching Life
+from your
+Hits
+causes your
+Companion
+to also Leech the
+same amount
+of Life
+Vaal Pact
+50% more amount of
+Life Leeched
+Leech Life
+67% less quickly
+Cannot Recover Life other than from
+Leech
+Life Leech
+effects are not removed when
+Unreserved
+Life is Filled
+Ascendancy Passive /2
+Mystic Harvest
+Ascendancy:
+Amazon
+Character:
+Huntress
+Life Leech
+recovers based on your
+Elemental
+damage as well as
+Physical
+damage
+Sap of Nightmares
+Ascendancy:
+Acolyte of Chayula
+Character:
+Monk
+Leech
+recovers based on
+Chaos
+Damage as well as
+Physical
+Damage
+Timeless Jewel Passive /1
+War of Attrition
+10
+% increased amount of Life
+Leeched
+20
+% increased
+Magnitude
+of
+Poison
+you inflict
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright &copy; 2014-2026 PoE2DB.

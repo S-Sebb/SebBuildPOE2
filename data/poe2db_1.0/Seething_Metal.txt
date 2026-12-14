@@ -1,0 +1,2849 @@
+Seething Metal - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Seething Metal SkillGemSeethingMetal
+Supported By /227
+sword_assault_count buff
+SkillGemSeethingMetal
+">
+Seething Metal
+Attack
+Buff
+,
+Sword
+,
+Persistent
+,
+Trigger
+,
+Projectile
+,
+AoE
+,
+Duration
+Tier:
+4
+Level:
+(4
+—
+20)
+Reservation:
+30 Spirit
+Projectile Speed:
+26 metres per Second
+Requires:
+Level (10
+—
+90)
+,
+(13
+—
+86) Str
+,
+(13
+—
+86) Dex
+Requires:
+One Hand Swords
+,
+Two Hand Swords
+While active, Buried Blades in your
+Presence
+liquefy and reform as floating swords that travel with you. Using a Skill from
+Ready Stance
+fires the accumulated swords at targets in front of you.
+Buff
+Liquefies a
+Buried Blade
+every
+2
+seconds
+Modifiers to Cooldown Recovery Rate also apply to
+Buried Blade
+Liquefying frequency
+Modifiers to the number of
+Projectiles
+instead grant
+50
+%
+Surpassing
+chance to gain an additional Floating Sword
+Can have up to
+(6
+—
+9)
+floating swords
+base deal no damage [1]
+display statset hide usage stats [1]
+Additional Effects From Quality:
+Can have up to
+(0
+—
+2)
+floating swords
+(0
+—
+30)
+% increased
+Cooldown Recovery Rate
+Projectile
+Attack Damage:
+(107
+—
+327)% of base
+Projectile Speed:
+26 metres per Second
+Impact radius is
+1
+metre
+Seething Sword duration is
+(12
+—
+18)
+seconds
+base is projectile [1]
+is area damage [1]
+projectile uses contact position [1]
+projectiles fire at ground [1]
+secondary skill triggered by primary skill of gem [1]
+triggerable in any set [1]
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Recommended Support Gems /5
+Tier
+Gems
+1
+Magnified Area I
+,
+Brutality I
+,
+Prolonged Duration I
+2
+Multishot II
+,
+Brutality II
+,
+Longshot I
+3
+Prolonged Duration II
+,
+Cooldown Recovery I
+,
+Retreat II
+4
+Execute II
+,
+Stun II
+,
+Cooldown Recovery II
+5
+Life Leech III
+,
+Pure Brutality
+,
+Retreat III
+From /2
+Lament Amulet
+·
+Uncut Spirit Gem (Level 4)
+Level Effect /37
+Level
+Requires Level
+Str
+Dex
+Projectile
+Can have up to
+6
+floating swords
+Seething Sword duration is
+12
+seconds
+4
+10
+13
+13
+107%
+6
+12
+5
+14
+17
+17
+116%
+6
+12
+6
+18
+20
+20
+126%
+6
+12
+7
+22
+24
+24
+136%
+6
+12
+8
+26
+28
+28
+145%
+7
+14
+9
+31
+32
+32
+154%
+7
+14
+10
+36
+37
+37
+164%
+7
+14
+11
+41
+41
+41
+175%
+7
+14
+12
+46
+46
+46
+187%
+8
+16
+13
+52
+51
+51
+199%
+8
+16
+14
+58
+57
+57
+213%
+8
+16
+15
+64
+62
+62
+228%
+8
+16
+16
+66
+64
+64
+244%
+9
+18
+17
+72
+70
+70
+262%
+9
+18
+18
+78
+75
+75
+282%
+9
+18
+19
+84
+80
+80
+303%
+9
+18
+20
+90
+86
+86
+327%
+9
+18
+21
+352%
+9
+18
+22
+379%
+9
+18
+23
+408%
+9
+18
+24
+440%
+9
+18
+25
+474%
+9
+18
+26
+511%
+9
+18
+27
+550%
+9
+18
+28
+593%
+9
+18
+29
+638%
+9
+18
+30
+688%
+9
+18
+31
+741%
+9
+18
+32
+798%
+9
+18
+33
+860%
+9
+18
+34
+926%
+9
+18
+35
+998%
+9
+18
+36
+1075%
+9
+18
+37
+1158%
+9
+18
+38
+1248%
+9
+18
+39
+1344%
+9
+18
+40
+1448%
+9
+18
+Id
+SeethingMetal
+BaseType
+Seething Metal
+Class
+Skill Gems
+TargetTypes
+Any, Ground
+Type
+OngoingSkill, HasReservation, Buff, Persistent, Area, ProjectilesFromUser, Attack, Hit, RangedAttack, CannotChain, ProjectileNoCollision, GroundTargetedProjectile, UsableWhileMoving, Projectile, AffectedByCooldownRate
+ItemType
+Metadata/Items/Gems/SkillGemSeethingMetal
+ActiveSkillsCode
+seething_metal
+Version history /1
+Version
+Changes
+1.0.0
+- New Skill:
+Seething Metal
+.
+Supported By /227
+Fire Attunement
+Tier: 1
+Supports any Skill that
+Hits
+, causing it to
+Gain
+Fire
+damage but deal less
+Cold
+and
+Lightning
+damage.
+Seething Metal
+Floating Sword Projectile
+Efficiency I
+Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve
+Spirit
+.
+Seething Metal
+Floating Sword Projectile
+Efficiency II
+Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve
+Spirit
+.
+Seething Metal
+Floating Sword Projectile
+Knockback
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to
+Knock Back
+targets.
+Seething Metal
+Floating Sword Projectile
+Life Leech I
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+that
+Hit
+, causing their
+Physical
+damage to
+Leech
+Life.
+Seething Metal
+Floating Sword Projectile
+Life Leech II
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing their
+Physical
+damage to
+Leech
+Life.
+Seething Metal
+Floating Sword Projectile
+Life Leech III
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+that
+Hit
+, causing their
+Physical
+damage to
+Leech
+Life and preventing
+Leech
+gained this way from being removed at full Life.
+Seething Metal
+Floating Sword Projectile
+Fire Penetration II
+Supports any Skill that
+Hits
+, making those
+Hits
+ignore the target's
+Fire
+resistance.
+Seething Metal
+Floating Sword Projectile
+Bleed I
+Supports any Skill that
+Hits
+, giving it a chance to inflict
+Bleeding
+.
+Seething Metal
+Floating Sword Projectile
+Bleed II
+Supports any Skill that
+Hits
+, giving it a chance to inflict
+Bleeding
+.
+Seething Metal
+Floating Sword Projectile
+Bleed III
+Supports any Skill that
+Hits
+, causing it to inflict
+Bleeding
+.
+Seething Metal
+Floating Sword Projectile
+Bleed IV
+Supports any Skill that
+Hits
+, causing it to deal more
+Melee
+Physical
+damage to
+Bleeding
+targets, but be unable to inflict
+Bleeding
+itself. Supported Skills also inflict
+Incision
+on
+Hit
+.
+Seething Metal
+Floating Sword Projectile
+Immolate
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+, granting them extra
+Fire
+Damage against
+Ignited
+enemies but making them unable to
+Ignite
+enemies themselves.
+Brutality I
+Tier: 1
+Supports any Skill that deals damage, boosting its
+Physical
+damage at the expense of all other
+Damage Types
+.
+Seething Metal
+Floating Sword Projectile
+Brutality II
+Tier: 2 (Item Level 16)
+Supports any Skill that deals damage, boosting its
+Physical
+damage at the expense of all other
+Damage Types
+.
+Seething Metal
+Floating Sword Projectile
+Pure Brutality
+Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, boosting its
+Physical
+damage at the expense of all other
+Damage Types
+.
+Seething Metal
+Floating Sword Projectile
+Lifetap
+Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve
+Spirit
+.
+Seething Metal
+Floating Sword Projectile
+Atalui's Bloodletting
+Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also
+Gain
+a portion of their Life cost as extra
+Physical
+damage. Cannot Support Skills which reserve
+Spirit
+.
+Seething Metal
+Floating Sword Projectile
+Execute I
+Tier: 1
+Supports any Skill that
+Hits
+, causing it to deal more damage against targets on
+Low Life
+.
+Seething Metal
+Floating Sword Projectile
+Execute II
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to deal more damage against targets on
+Low Life
+.
+Seething Metal
+Floating Sword Projectile
+Execute III
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, causing it to deal more damage against targets on
+Low Life
+, as well as dealing more damage while you are on
+Low Life
+.
+Seething Metal
+Floating Sword Projectile
+Compressed Duration I
+Tier: 1
+Supports any Skill with a duration, making that duration shorter.
+Seething Metal
+Floating Sword Projectile
+Compressed Duration II
+Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration shorter.
+Seething Metal
+Floating Sword Projectile
+Prolonged Duration I
+Tier: 1
+Supports any Skill with a duration, making that duration longer.
+Seething Metal
+Floating Sword Projectile
+Prolonged Duration II
+Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration longer.
+Seething Metal
+Floating Sword Projectile
+Ignite I
+Tier: 1
+Supports any Skill that
+Hits
+, making it more likely to
+Ignite
+and causing inflicted
+Ignites
+to deal their damage more quickly.
+Seething Metal
+Floating Sword Projectile
+Ignite II
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, making it more likely to
+Ignite
+and causing inflicted
+Ignites
+to deal their damage more quickly.
+Seething Metal
+Floating Sword Projectile
+Ignite III
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, making it more likely to
+Ignite
+and causing inflicted
+Ignites
+to deal their damage more quickly.
+Seething Metal
+Floating Sword Projectile
+Searing Flame I
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing inflicted
+Ignites
+to deal more damage but its
+Hits
+to deal less damage.
+Seething Metal
+Floating Sword Projectile
+Searing Flame II
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing inflicted
+Ignites
+to deal more damage but its
+Hits
+to deal less damage.
+Seething Metal
+Floating Sword Projectile
+Searing Flame III
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing inflicted
+Ignites
+to deal more damage but its
+Hits
+to deal less damage.
+Seething Metal
+Floating Sword Projectile
+Eternal Flame I
+Tier: 1
+Supports any Skill that
+Hits
+, causing its
+Ignites
+to last longer.
+Seething Metal
+Floating Sword Projectile
+Eternal Flame II
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing its
+Ignites
+to last longer.
+Seething Metal
+Floating Sword Projectile
+Inferno
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to refresh
+Ignites
+on
+Critical Hit
+.
+Seething Metal
+Floating Sword Projectile
+Exploit Weakness
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing it to deal more damage against targets with
+Broken Armour
+but preventing it from
+Breaking Armour
+itself. Cannot Support Skills that
+Consume
+Broken Armour
+.
+Seething Metal
+Floating Sword Projectile
+Combustion
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+Skills. Killing an enemy
+Ignited
+by Supported Skills imbues your
+Attacks
+with
+Fire
+damage for a short time.
+Stun I
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing it to build up
+Stun
+more quickly.
+Seething Metal
+Floating Sword Projectile
+Stun II
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to build up
+Stun
+more quickly.
+Seething Metal
+Floating Sword Projectile
+Relentless Stun
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, causing it to build up
+Stun
+significantly more quickly, at the cost of damage.
+Seething Metal
+Floating Sword Projectile
+Break Endurance
+Tier: 2 (Item Level 16)
+Supports Skills that
+Hit
+, causing the Skill to have a chance based on the target's
+Power
+to grant an
+Endurance Charge
+when
+Fully Breaking
+target
+Armour
+.
+Seething Metal
+Floating Sword Projectile
+Armour Demolisher I
+Tier: 1
+Supports any Skill that
+Hits
+, causing
+Armour Break
+it inflicts to be stronger.
+Seething Metal
+Floating Sword Projectile
+Armour Demolisher II
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing
+Armour Break
+it inflicts to be stronger.
+Seething Metal
+Floating Sword Projectile
+Armour Explosion
+Tier: 1
+Supports
+Attacks
+and
+Warcries
+that
+Hit
+, causing them to
+Trigger
+a
+Fiery
+Explosion when they
+Fully Break
+an enemy's
+Armour
+.
+Seething Metal
+Floating Sword Projectile
+Armour Implosion
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+and
+Warcries
+that
+Hit
+, causing them to
+Trigger
+an Implosion when they
+Hit
+an enemy with
+Fully Broken Armour
+but preventing it from
+Breaking Armour
+itself. Cannot Support Skills that
+Consume
+Broken Armour
+.
+Seething Metal
+Floating Sword Projectile
+Fire Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to inflict
+Exposure
+when it inflicts
+Ignite
+Seething Metal
+Floating Sword Projectile
+Deep Cuts I
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to deal less damage but inflict more potent
+Bleeding
+.
+Seething Metal
+Floating Sword Projectile
+Deep Cuts II
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, causing it to deal less damage but inflict more potent
+Bleeding
+.
+Seething Metal
+Floating Sword Projectile
+Vitality I
+Tier: 1
+Supports
+Persistent
+Buff
+Skills, causing you to gain Life Regeneration while the Skill is active.
+Seething Metal
+Floating Sword Projectile
+Vitality II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain Life Regeneration while the Skill is active.
+Seething Metal
+Floating Sword Projectile
+Herbalism I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Life recovery from
+Flasks
+while the Skill is active.
+Seething Metal
+Floating Sword Projectile
+Herbalism II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Life recovery from
+Flasks
+while the Skill is active.
+Seething Metal
+Floating Sword Projectile
+Cannibalism I
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing you to recover Life on kill while the Skill is active.
+Seething Metal
+Floating Sword Projectile
+Cannibalism II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to recover Life on kill while the Skill is active.
+Seething Metal
+Floating Sword Projectile
+Compound Fracture
+Tier: 3 (Item Level 33)
+Supports Skills that
+Hit
+. Supported Skills
+Aggravate
+Bleeding
+on
+Hitting
+Heavily Stunned
+targets.
+Seething Metal
+Floating Sword Projectile
+Armour Break II
+Supports Skills that
+Hit
+, causing those
+Hits
+to
+Break Armour
+based on a portion of
+Physical damage
+dealt. On
+Fully Breaking Armour
+with Supported Skills, you have a chance to gain an
+Endurance Charge
+.
+Seething Metal
+Floating Sword Projectile
+Armour Break III
+Supports Skills that
+Hit
+, causing those
+Hits
+to
+Break Armour
+based on a portion of
+Physical damage
+dealt. On
+Fully Breaking Armour
+with Supported Skills, you have a chance to gain an
+Endurance Charge
+.
+Seething Metal
+Floating Sword Projectile
+Elemental Armament I
+Tier: 1
+Supports
+Attacks
+that
+Hit
+, causing them to deal more
+Elemental
+damage.
+Seething Metal
+Floating Sword Projectile
+Elemental Armament II
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more
+Elemental
+damage.
+Seething Metal
+Floating Sword Projectile
+Elemental Confluence
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more
+Elemental
+damage and to deal more damage for each
+Elemental Ailment
+on targets they
+Hit
+. Supported Skills cannot themselves inflict
+Elemental Ailments
+.
+Seething Metal
+Floating Sword Projectile
+Heft
+Tier: 5 (Item Level 55)
+Supports Skills which deal damage, increasing the maximum
+Physical
+damage of their
+Hits
+.
+Seething Metal
+Floating Sword Projectile
+Rusted Spikes
+Supports Skills which deal damage with
+Hits
+. When Supported Skills
+Pin
+a target, they also
+Aggravate
+Bleeding
+on that target.
+Seething Metal
+Floating Sword Projectile
+Thornskin I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Thorns
+damage while the Supported Skill is active.
+Seething Metal
+Floating Sword Projectile
+Thornskin II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Thorns
+damage while the Supported Skill is active.
+Seething Metal
+Floating Sword Projectile
+Direstrike I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Attack
+damage while on
+Low Life
+while the Supported Skill is active.
+Seething Metal
+Floating Sword Projectile
+Direstrike II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Attack
+damage while on
+Low Life
+while the Supported Skill is active.
+Seething Metal
+Floating Sword Projectile
+Cool Headed
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing
+Ignite
+applied to you to last for a shorter duration while the Supported Skill is active.
+Seething Metal
+Floating Sword Projectile
+Incision
+Supports
+Attacks
+that
+Hit
+. Supported Skills inflict
+Incision
+on
+Hit
+, which causes targets to be increasingly more likely to be inflicted with
+Bleeding
+. All
+Incision
+is removed from a target on inflicting it with
+Bleeding
+.
+Seething Metal
+Floating Sword Projectile
+Enduring Impact I
+Tier: 1
+Supports any Skill that
+Hits
+, giving it a chance to grant an
+Endurance Charge
+when causing a
+Heavy Stun
+.
+Seething Metal
+Floating Sword Projectile
+Enduring Impact II
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, giving it a chance to grant an
+Endurance Charge
+when causing a
+Heavy Stun
+.
+Seething Metal
+Floating Sword Projectile
+Xoph's Pyre
+Supports Skills that
+Hit
+, granting extra
+Chaos
+damage and causing
+Chaos
+damage to
+Contribute
+to
+Ignite
+.
+Seething Metal
+Floating Sword Projectile
+Uul-Netol's Embrace
+Supports Skills that
+Hit
+, granting extra
+Chaos
+damage and causing
+Chaos
+damage to
+Break Armour
+.
+Seething Metal
+Floating Sword Projectile
+Uhtred's Exodus
+Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen
+Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury
+Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Amanamu's Tithe
+Supports any Skill that
+Hits
+, granting an Abyssal Monster Modifier when it
+Culls
+a target.
+Seething Metal
+Floating Sword Projectile
+Open Wound
+Tier: 1
+Supports
+Attacks
+that
+Hit
+, causing targets to take increased
+Physical
+damage from all sources while inflicted with
+Bleeding
+from those skills.
+Seething Metal
+Floating Sword Projectile
+Open Wound II
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+that
+Hit
+, increasing the duration of
+Bleeding
+they inflict and making targets take increased
+Physical
+damage from all sources for as long as that
+Bleeding
+lasts.
+Seething Metal
+Floating Sword Projectile
+Sevira's Devotion
+Supports
+Attacks
+that
+Hit
+, triggering Blood Nova from the struck enemy.
+Seething Metal
+Floating Sword Projectile
+Breaking Pin
+Tier: 1
+Supports any Skill that
+Hits
+, causing targets
+Pinned
+by Supported Skills to also have their
+Armour Broken
+when
+Hit
+.
+Seething Metal
+Floating Sword Projectile
+Inner Rage
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+, causing them to grant
+Rage
+when
+Consuming
+Darkness
+.
+Rapid Attacks I
+Tier: 1
+Supports
+Attacks
+, causing them to
+Attack
+faster.
+Rapid Attacks II
+Tier: 4 (Item Level 45)
+Supports
+Attacks
+, causing them to
+Attack
+faster.
+Multishot I
+Tier: 1
+Supports
+Projectile
+Skills, making them fire extra
+Projectiles
+. Also lowers
+Attack
+and Cast speed of Supported Skills, as well as lessening their damage.
+Seething Metal
+Floating Sword Projectile
+Multishot II
+Tier: 2 (Item Level 16)
+Supports
+Projectile
+Skills, making them fire extra
+Projectiles
+. Also lowers
+Attack
+and Cast speed of Supported Skills, as well as lessening their damage.
+Seething Metal
+Floating Sword Projectile
+Nova Projectiles
+Tier: 2 (Item Level 16)
+Supports
+Projectile
+Skills, making them fire
+Projectiles
+in a circle. Does not Support Skills which rain down
+Projectiles
+from above.
+Seething Metal
+Floating Sword Projectile
+Projectile Acceleration
+Tier: 1
+Supports
+Projectile
+Skills, making those
+Projectiles
+travel faster.
+Phasing
+Tier: 4 (Item Level 45)
+Supports
+Projectile
+Skills, making those
+Projectiles
+travel faster, and causing them to not collide with nearby targets.
+Heightened Accuracy I
+Tier: 1
+Supports
+Attacks
+that
+Hit
+, causing them to gain
+Accuracy
+.
+Seething Metal
+Floating Sword Projectile
+Heightened Accuracy II
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing them to gain
+Accuracy
+, and never miss against targets on full Life.
+Seething Metal
+Floating Sword Projectile
+Lightning Attunement
+Tier: 1
+Supports any Skill that
+Hits
+, causing it to
+Gain
+Lightning
+damage but deal less
+Cold
+and
+Fire
+damage.
+Seething Metal
+Floating Sword Projectile
+Surprise Attack
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing it to
+Blind
+on
+Hit
+against targets on full life.
+Seething Metal
+Floating Sword Projectile
+Blinding Potency
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, causing
+Blind
+it inflicts to have increased effect.
+Seething Metal
+Floating Sword Projectile
+Heavy Projectiles I
+Tier: 1
+Supports
+Projectile
+Skills, making those
+Projectiles
+travel more slowly but deal more damage.
+Heavy Projectiles II
+Tier: 3 (Item Level 33)
+Supports
+Projectile
+Skills, making those
+Projectiles
+travel more slowly but deal more damage.
+Shock
+Tier: 1
+Supports any Skill that
+Hits
+, making it more likely to
+Shock
+.
+Seething Metal
+Floating Sword Projectile
+Poison I
+Supports any Skill that
+Hits
+, giving it a chance to
+Poison
+targets.
+Seething Metal
+Floating Sword Projectile
+Poison II
+Supports any Skill that
+Hits
+, giving it a chance to
+Poison
+targets.
+Seething Metal
+Floating Sword Projectile
+Poison III
+Supports any Skill that
+Hits
+, giving it a chance to
+Poison
+targets and causing it to inflict more powerful
+Poisons
+against
+Bleeding
+targets.
+Seething Metal
+Floating Sword Projectile
+Maim
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+that
+Hit
+, causing them to
+Maim
+targets.
+Seething Metal
+Floating Sword Projectile
+Lasting Shock
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+or inflicts
+Shock
+, causing its
+Shocks
+to be inflicted less often but last longer.
+Seething Metal
+Floating Sword Projectile
+Close Combat I
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more damage to targets based on how close they are to you.
+Seething Metal
+Floating Sword Projectile
+Close Combat II
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more damage to targets based on how close they are to you.
+Seething Metal
+Floating Sword Projectile
+Second Wind I
+Tier: 2 (Item Level 16)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Seething Metal
+Floating Sword Projectile
+Second Wind II
+Tier: 4 (Item Level 45)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Seething Metal
+Floating Sword Projectile
+Second Wind III
+Tier: 5 (Item Level 55)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown and causing them to recover your Life when a Skill is used and goes on Cooldown.
+Seething Metal
+Floating Sword Projectile
+Overamplification
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, making its
+Shocks
+more effective but reflecting them back to you as well.
+Seething Metal
+Floating Sword Projectile
+Neural Overload
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+. Nearby targets are marked when they are
+Primed for Electrocution
+, and hitting a marked target with a Supported Skill will
+Electrocute
+them.
+Seething Metal
+Floating Sword Projectile
+Corrosion
+Tier: 1
+Supports any Skill that
+Hits
+, causing
+Poison
+it applies to also
+Break
+target
+Armour
+. Cannot Support Skills that
+Consume
+Fully Broken
+Armour
+.
+Seething Metal
+Floating Sword Projectile
+Bursting Plague
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing enemies it
+Poisons
+to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by
+Minions
+.
+Seething Metal
+Floating Sword Projectile
+Electrocute
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing its
+Lightning
+damage to
+Electrocute
+targets.
+Seething Metal
+Floating Sword Projectile
+Eonyr's Thunder
+Supports any Skill that
+Hits
+, causing its
+Lightning
+damage to
+Electrocute
+targets but preventing it from inflicting
+Shock
+. Targets slain while
+Electrocuted
+by Supported Skills explode, dealing a percentage of their maximum Life as
+Lightning
+damage.
+Seething Metal
+Floating Sword Projectile
+Lockdown
+Supports any Skill that
+Hits
+, causing any
+Pin
+buildup it inflicts to be stronger the closer the target is to you.
+Seething Metal
+Floating Sword Projectile
+Mobility
+Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, allowing you to move faster while using them.
+Seething Metal
+Floating Sword Projectile
+Pin
+Tier: 1
+Supports any Skill that
+Hits
+, allowing its
+Physical
+damage to
+Pin
+targets but making it unable to
+Stun
+.
+Seething Metal
+Floating Sword Projectile
+Pin II
+Supports any Skill that
+Hits
+, allowing its
+Physical
+damage to
+Pin
+targets but making it unable to
+Stun
+, as well as granting
+Critical Hit Chance
+against
+Immobilised
+targets.
+Seething Metal
+Floating Sword Projectile
+Pin III
+Supports any Skill that
+Hits
+, allowing its
+Physical
+damage to
+Pin
+targets but making it unable to
+Stun
+.
+Pin
+buildup caused by Supported Skill is lessened, but
+Pin
+duration is significantly longer.
+Seething Metal
+Floating Sword Projectile
+Bounty
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing enemies it kills to grant
+Flask
+and
+Charm
+charges.
+Seething Metal
+Floating Sword Projectile
+Bounty II
+Supports any Skill that
+Hits
+, causing enemies it kills to grant more
+Flask
+and
+Charm
+charges.
+Seething Metal
+Floating Sword Projectile
+Mana Bounty
+Supports any Skill that
+Hits
+, causing enemies it kills to grant more Mana Flask charges.
+Seething Metal
+Floating Sword Projectile
+Life Bounty
+Supports any Skill that
+Hits
+, causing enemies it kills to grant more Life Flask charges.
+Seething Metal
+Floating Sword Projectile
+Life Drain
+Tier: 1
+Supports any Skill that
+Hits
+, causing you to recover Life when it
+Culls
+a target.
+Seething Metal
+Floating Sword Projectile
+Soul Drain
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing you to recover Mana when it
+Culls
+a target.
+Seething Metal
+Floating Sword Projectile
+Escalating Poison
+Tier: 1
+Supports any Skill that
+Hits
+, allowing it to inflict an extra
+Poison
+on targets but shortening the duration of those
+Poisons
+.
+Seething Metal
+Floating Sword Projectile
+Lightning Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to inflict
+Exposure
+when it inflicts
+Shock
+.
+Seething Metal
+Floating Sword Projectile
+Deadly Poison I
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing it to deal less damage but inflict more potent
+Poison
+.
+Seething Metal
+Floating Sword Projectile
+Deadly Poison II
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to deal less damage but inflict more potent
+Poison
+.
+Seething Metal
+Floating Sword Projectile
+Swift Affliction I
+Tier: 1
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Seething Metal
+Floating Sword Projectile
+Swift Affliction II
+Tier: 3 (Item Level 33)
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Seething Metal
+Floating Sword Projectile
+Acute Affliction
+Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non-
+Ailment
+damage over time.
+Seething Metal
+Floating Sword Projectile
+Slow Potency
+Tier: 1
+Supports any Skill, causing
+Slows
+it inflicts to be more powerful.
+Precision I
+Tier: 1
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased
+Accuracy
+while the Skill is active.
+Seething Metal
+Floating Sword Projectile
+Precision II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased
+Accuracy
+while the Skill is active.
+Seething Metal
+Floating Sword Projectile
+Culling Strike I
+Tier: 4 (Item Level 45)
+Supports
+Attack
+Skills that
+Hit
+, causing them to
+Cull
+Rare and Unique
+targets on
+Hit
+.
+Seething Metal
+Floating Sword Projectile
+Culling Strike II
+Tier: 5 (Item Level 55)
+Supports
+Attack
+Skills that
+Hit
+, causing them to
+Cull
+Rare and Unique
+targets on
+Hit
+, and increasing the threshold at which they will
+Cull
+targets.
+Seething Metal
+Floating Sword Projectile
+Longshot I
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more damage from farther away.
+Seething Metal
+Floating Sword Projectile
+Longshot II
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more damage from farther away.
+Seething Metal
+Floating Sword Projectile
+Break Posture
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing them to
+Daze
+targets when they fully
+Break Armour
+.
+Seething Metal
+Floating Sword Projectile
+Cooldown Recovery I
+Tier: 3 (Item Level 33)
+Supports Skills with Cooldowns, increasing the rate at which those
+Cooldowns Recover
+. Cannot Support the Skills of
+Minions
+.
+Seething Metal
+Floating Sword Projectile
+Cooldown Recovery II
+Tier: 4 (Item Level 45)
+Supports Skills with Cooldowns, increasing the rate at which those
+Cooldowns Recover
+. Cannot Support the Skills of
+Minions
+.
+Seething Metal
+Floating Sword Projectile
+Malady
+Supports Skills which
+Hit
+, causing base chance to inflict
+Bleeding
+with Supported Skills to instead apply to base chance to
+Poison
+and vice versa.
+Seething Metal
+Floating Sword Projectile
+Retreat I
+Tier: 1
+Supports Skills which create
+Projectiles
+. Supported Skills deal more damage with
+Projectiles
+if you have struck with a damaging
+Melee
+Hit
+in the last eight seconds, but cannot themselves deal
+Melee
+damage.
+Retreat II
+Tier: 3 (Item Level 33)
+Supports Skills which create
+Projectiles
+. Supported Skills deal more damage with
+Projectiles
+if you have struck with a damaging
+Melee
+Hit
+in the last eight seconds, but cannot themselves deal
+Melee
+damage.
+Retreat III
+Tier: 5 (Item Level 55)
+Supports Skills which create
+Projectiles
+. Supported Skills deal more damage with
+Projectiles
+if you have struck with a damaging
+Melee
+Hit
+Recently
+, but cannot themselves deal
+Melee
+damage.
+Overreach
+Supports
+Attacks
+which deal damage in an area. Supported Skills have significantly increased area of effect, but are less
+Accurate
+against nearby targets.
+Blindside
+Supports any Skill that
+Hits
+. Supported Skills are more likely to
+Critically Hit
+Blinded
+targets, and deal more damage with
+Critical Hits
+against
+Blinded
+targets, but cannot themselves inflict
+Blind
+.
+Seething Metal
+Floating Sword Projectile
+Warm Blooded
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing
+Freeze
+applied to you to last for a shorter duration while the Supported Skill is active.
+Seething Metal
+Floating Sword Projectile
+Impale
+Tier: 4 (Item Level 45)
+Supports
+Attacks
+that
+Hit
+, causing them to
+Impale
+on
+Hit
+, but be unable to extract
+Impales
+.
+Seething Metal
+Floating Sword Projectile
+Deliberation
+Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, causing you to move slower while using them, but granting more damage in exchange.
+Seething Metal
+Floating Sword Projectile
+Admixture
+Supports any Skill that
+Hits
+.
+Bleeding
+inflicted by those
+Hits
+is more effective against
+Poisoned
+targets, and
+Poison
+is more effective against
+Bleeding
+targets.
+Seething Metal
+Floating Sword Projectile
+Charge Inhibitor
+Tier: 2 (Item Level 16)
+Supports any Skill you use or
+Trigger
+yourself, causing it to deal more Damage if you have a
+Charge
+but prevents it from consuming
+Charges
+. Cannot Support Skills which require
+Charges
+to be used.
+Seething Metal
+Floating Sword Projectile
+Frozen Spite
+Tier: 2 (Item Level 16)
+Supports Skills that
+Hit
+, causing
+Killing Blows
+on
+Frozen
+targets to
+Trigger
+Ice Fragments
+. Cannot Support Skills used by
+Minions
+or
+Totems
+.
+Seething Metal
+Floating Sword Projectile
+Tul's Stillness
+Supports Skills that
+Hit
+, granting extra
+Chaos
+damage and causing
+Chaos
+damage to
+Contribute
+to
+Freeze Buildup
+.
+Seething Metal
+Floating Sword Projectile
+Rakiata's Flow
+Supports Skills that
+Hit
+, causing those
+Hits
+to treat target
+Elemental Resistances
+as inverted.
+Seething Metal
+Floating Sword Projectile
+Rigwald's Ferocity
+Supports
+Attacks
+, granting them
+Attack
+speed at the cost of damage or damage at the cost of
+Attack
+speed depending on the
+Weapon Set
+they are used in. Cannot Support Skills used by
+Minions
+.
+Tacati's Ire
+Supports Skills which
+Hit
+.
+Poison
+inflicted with Supported Skills deals damage faster the higher your
+Rage
+.
+Seething Metal
+Floating Sword Projectile
+Arakaali's Lust
+Supports any Skill that
+Hits
+, causing it to deal more damage the more
+Poisons
+are on the target.
+Seething Metal
+Floating Sword Projectile
+Hyrri's Draw
+Supports
+Bow
+Attacks
+, making them fire extra
+Projectiles
+but lowering their
+Attack
+speed and
+Projectile
+speed.
+Seething Metal
+Floating Sword Projectile
+Amplification
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, making its
+Shocks
+more effective.
+Seething Metal
+Floating Sword Projectile
+Sitting Duck
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing targets
+Pinned
+by Supported Skills to also take increased
+Physical
+damage while
+Pinned
+.
+Seething Metal
+Floating Sword Projectile
+Excision
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing them to remove an additional
+Impale
+on
+Hit
+.
+Seething Metal
+Floating Sword Projectile
+Cold Attunement
+Tier: 1
+Supports any Skill that
+Hits
+, causing it to
+Gain
+Cold
+damage but deal less
+Fire
+and
+Lightning
+damage.
+Seething Metal
+Floating Sword Projectile
+Magnified Area I
+Tier: 1
+Supports any Skill with an area of effect, making it larger.
+Magnified Area II
+Tier: 3 (Item Level 33)
+Supports any Skill with an area of effect, making it larger.
+Supercritical
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to deal more damage with
+Critical Hits
+but have less
+Critical Hit
+chance.
+Seething Metal
+Floating Sword Projectile
+Mana Leech
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+that
+Hit
+, causing their
+Physical
+damage to
+Leech
+Mana.
+Seething Metal
+Floating Sword Projectile
+Oisín's Oath
+Supports any Skill that
+Hits
+, causing it to
+Leech Mana
+based on [Elementaldamage|Elemental] damage instead of
+Physical
+damage.
+Seething Metal
+Floating Sword Projectile
+Chaos Attunement
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to
+Gain
+Chaos
+damage but cost more Mana.
+Seething Metal
+Floating Sword Projectile
+Concentrated Area
+Tier: 1
+Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher.
+Freeze
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, making it more effective at
+Freezing
+targets.
+Seething Metal
+Floating Sword Projectile
+Elemental Focus
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to deal more [Elementaldamage|Elemental damage] but be unable to inflict
+Elemental Ailments
+.
+Seething Metal
+Floating Sword Projectile
+Wildfire
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+,
+Spreading
+Ignites
+it inflicts to nearby targets after a delay.
+Seething Metal
+Floating Sword Projectile
+Withering Touch
+Tier: 1
+Supports any Skill that
+Hits
+, giving it a chance to
+Wither
+targets on
+Hit
+.
+Seething Metal
+Floating Sword Projectile
+Frost Nexus
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing it to create patches of
+Chilled Ground
+around
+Frozen
+targets.
+Seething Metal
+Floating Sword Projectile
+Shock Siphon
+Supports any Skill that
+Hits
+, causing you to recover
+Energy Shield
+when it kills a
+Shocked
+target.
+Seething Metal
+Floating Sword Projectile
+Shock Conduction I
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, giving it a chance to also
+Shock
+nearby targets when you
+Shock
+a target.
+Seething Metal
+Floating Sword Projectile
+Shock Conduction II
+Supports any Skill that
+Hits
+, giving it a chance to also
+Shock
+nearby targets when you
+Shock
+a target. Always
+Shocks
+targets which are
+Drenched
+.
+Seething Metal
+Floating Sword Projectile
+Deep Freeze
+Tier: 1
+Supports any Skill that
+Hits
+, causing
+Freeze
+it inflicts to last longer.
+Seething Metal
+Floating Sword Projectile
+Pinpoint Critical
+Supports any Skill that
+Hits
+, causing it to
+Critically Hit
+more often but deal less damage with
+Critical Hits
+.
+Seething Metal
+Floating Sword Projectile
+Frostfire
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to
+Consume
+Freeze
+completely on
+Igniting
+a
+Frozen
+target to boost the effect of the
+Ignite
+. Cannot Support Skills that
+Consume
+Freeze
+or
+Ignite
+.
+Seething Metal
+Floating Sword Projectile
+Stormfire
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+. Targets
+Shocked
+by Supported Skills take additional
+Lightning
+damage when taking
+Fire
+damage from
+Ignite
+.
+Seething Metal
+Floating Sword Projectile
+Biting Frost I
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to deal more damage to
+Frozen
+targets but consume their
+Freeze
+. Cannot Support Skills that already
+Consume
+Freeze
+.
+Seething Metal
+Floating Sword Projectile
+Biting Frost II
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, causing it to deal more damage to
+Frozen
+targets but consume their
+Freeze
+, leaving them
+Chilled
+. Cannot Support Skills that already
+Consume
+Freeze
+.
+Seething Metal
+Floating Sword Projectile
+Fiery Death
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing targets it
+Ignites
+to have a chance to explode on death.
+Seething Metal
+Floating Sword Projectile
+Find Weakness
+Tier: 1
+Supports any Skill that
+Hits
+, causing them to apply
+Critical Weakness
+to targets on full life.
+Seething Metal
+Floating Sword Projectile
+Cold Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to inflict
+Exposure
+when it inflicts
+Freeze
+.
+Seething Metal
+Floating Sword Projectile
+Clarity I
+Tier: 1
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Seething Metal
+Floating Sword Projectile
+Clarity II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Seething Metal
+Floating Sword Projectile
+Potent Exposure
+Tier: 2 (Item Level 16)
+Supports Skills which can inflict
+Exposure
+on targets, increasing the effect of that
+Exposure
+.
+Rising Tempest
+Tier: 2 (Item Level 16)
+Supports Skills which deal damage, raising
+Elemental damage
+dealt for each
+Elemental Type
+of Skills used in the past 8 seconds. Cannot Support Skills used by
+Minions
+.
+Seething Metal
+Floating Sword Projectile
+Bone Shrapnel
+Tier: 2 (Item Level 16)
+Seething Metal
+Floating Sword Projectile
+Embitter
+Tier: 2 (Item Level 16)
+Supports Skills which can damage targets with
+Hits
+, causing all sources of damage
+Gained
+to instead be treated as damage
+Gained
+as extra
+Cold
+for Supported Skills.
+Seething Metal
+Floating Sword Projectile
+Mysticism I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to deal more
+Spell
+damage while on full
+Energy Shield
+while the Supported Skill is active.
+Seething Metal
+Floating Sword Projectile
+Mysticism II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to deal more
+Spell
+damage while on full
+Energy Shield
+while the Supported Skill is active.
+Seething Metal
+Floating Sword Projectile
+Upwelling I
+Supports
+Persistent
+Buff
+Skills, causing your
+Minions
+to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Seething Metal
+Floating Sword Projectile
+Upwelling II
+Supports
+Persistent
+Buff
+Skills, causing your
+Minions
+to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Seething Metal
+Floating Sword Projectile
+Strong Hearted
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing
+Shock
+applied to you to last for a shorter duration while the Supported Skill is active.
+Seething Metal
+Floating Sword Projectile
+Static Shocks
+Tier: 3 (Item Level 33)
+Supports Skills which
+Hit
+.
+Shocking
+or
+Electrocuting
+a target with
+Hits
+from Supported Skills
+Triggers
+Static Shocks, causing that target to become a source of
+Lightning
+damage sending pulses towards nearby targets.
+Seething Metal
+Floating Sword Projectile
+Grounding Rod
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+which
+Hit
+, applying the Grounding Rod
+Debuff
+to enemies you
+Electrocute
+with Supported Skills.
+Hitting
+an enemy afflicted by Grounding Rod with a
+Chaining
+Lightning
+beam
+Triggers
+Lightning Burst. Grounding Rod is removed when the enemy is no longer
+Electrocuted
+.
+Living Lightning I
+Tier: 2 (Item Level 16)
+Supports Skills which
+Hit
+. When those skills deal
+Lightning
+damage with
+Hits
+they will
+Trigger
+Living Lightning to summon bolts of living electricity that use the
+Matching
+Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by
+Minions
+.
+Seething Metal
+Floating Sword Projectile
+Living Lightning II
+Tier: 4 (Item Level 45)
+Supports Skills which
+Hit
+. When those skills deal
+Lightning
+damage with
+Hits
+they will
+Trigger
+Living Lightning to summon bolts of living electricity that use the
+Matching
+Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by
+Minions
+.
+Seething Metal
+Floating Sword Projectile
+Electromagnetism
+Tier: 3 (Item Level 33)
+Supports Skills that
+Hit
+. When Supported Skills
+Hit
+a target that is near
+Shocked
+or
+Electrocuted
+targets, trigger Shocking Rift, sucking in nearby targets,
+Hindering
+them, and dealing
+Lightning
+damage at an interval.
+Seething Metal
+Floating Sword Projectile
+Esh's Radiance
+Supports Skills that
+Hit
+, granting extra
+Chaos
+damage and causing
+Chaos
+damage to
+Contribute
+to
+Shock
+.
+Seething Metal
+Floating Sword Projectile
+Atziri's Communion
+Supports
+Persistent
+Skills, making them
+Reserve
+Life instead of
+Spirit
+. Cannot Support Skills which create
+Minions
+.
+Seething Metal
+Floating Sword Projectile
+Varashta's Blessing
+Supports any Skill that can deal damage, causing it to deal more damage for each different
+Command
+Skill you have used in the past few seconds. Cannot Support Skills used by
+Minions
+.
+Seething Metal
+Floating Sword Projectile
+Coursing Current
+Tier: 1
+Supports Skills which
+Hit
+.
+Shocking
+or
+Electrocuting
+a target with Supported Skills
+Triggers
+Coursing Current, which sends
+Chaining
+Lightning
+Projectiles
+to nearby
+Drenched
+targets.
+Seething Metal
+Floating Sword Projectile
+Brittle Armour
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+.
+Freezing
+a target with Supported Skills causes
+Physical
+damage against them to
+Break Armour
+.
+Fully Breaking Armour
+with Supported Skills also increases
+Cold
+damage taken from
+Hits
+.
+Seething Metal
+Floating Sword Projectile
+Practical Magic
+Tier: 3 (Item Level 33)
+Supports Skills which
+Hit
+.
+Heavy Stunning
+a target with Supported Skills causes you to deal more
+Spell
+damage for a duration.
+Seething Metal
+Floating Sword Projectile
+Practical Magic II
+Supports Skills which
+Hit
+.
+Heavy Stunning
+a target with Supported Skills causes you to deal more
+Spell
+damage for a duration.
+Seething Metal
+Floating Sword Projectile
+Elemental Penetration
+Supports any Skill that
+Hits
+, making those
+Hits
+Penetrate
+target
+Elemental
+resistances.
+Seething Metal
+Floating Sword Projectile
+Atmospheric Mana
+Tier: 5 (Item Level 55)
+Supports
+Persistent
+Buff
+Skills, causing reaching
+Low Mana
+to cause insufficient Mana to not prevent your
+Spell
+casts or
+Triggers
+for a short duration.
+Seething Metal
+Floating Sword Projectile
+Pinned
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing any
+Pin
+it inflicts to last longer.
+Seething Metal
+Floating Sword Projectile
+Puppet Master I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, granting you a chance to gain a
+Puppet Master
+stack when one of your
+Minions
+is
+Revived
+while the Supported Skill is active.
+Seething Metal
+Floating Sword Projectile
+Puppet Master II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, granting you a chance to gain a
+Puppet Master
+stack when one of your
+Minions
+is
+Revived
+while the Supported Skill is active.
+Seething Metal
+Floating Sword Projectile
+Prolonged Electrocution
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing
+Electrocution
+it inflicts to last longer and apply
+Jolt
+stacks on targets, increasing the
+Lightning Damage
+they take.
+Seething Metal
+Floating Sword Projectile
+Sevira's Malice
+Supports any Skill that
+Hits
+, causing it to
+Consume
+Freeze
+on the target to inflict
+Corrupted Blood
+. Cannot Support Skills that already
+Consume
+Freeze
+.
+Seething Metal
+Floating Sword Projectile
+Darktongue's Reproach
+Seething Metal
+Floating Sword Projectile
+Her Declaration
+Supports
+Persistent
+Buff
+Skills, causing targets that enter your
+Presence
+to become
+Intimidated
+while the Skill is active.
+Seething Metal
+Floating Sword Projectile
+Seraph's Heart
+Supports
+Persistent
+Buff
+Skills, providing a chance for targets to calculate their
+Hits
+as though your
+Resistances
+were 90% while the Skill is active.
+Seething Metal
+Floating Sword Projectile
+Arbiter's Reach
+Supports
+Persistent
+Buff
+Skills, causing you periodically grant
+Guard
+to allies in your
+Presence
+while the Skill is active.
+Seething Metal
+Floating Sword Projectile
+Uhtred's Constellation
+Supports non-instant Skills you use yourself which have a Cooldown, granting them two additional Cooldown uses and more damage per different Skill with a Cooldown you have used recently.
+Seething Metal
+Floating Sword Projectile
+Vorana's Siege
+Supports Skills which
+Hit
+targets and have an area of effect, increasing the affected area and causing it to
+Hit
+Isolated
+targets harder.
+Mórrigan's Insight
+Supports any Skill that
+Hits
+, causing it to deal more damage and trigger Nature's Exchange when consuming
+Freeze
+on targets. Cannot Support Skills that already
+Consume
+Freeze
+.
+Seething Metal
+Floating Sword Projectile
+Concussive Runes
+Supports
+Attacks
+that
+Hit
+, causing a Runic Shockwave to erupt under targets they
+Heavy Stun
+. The Shockwave costs
+Runic Ward
+, and will not
+Trigger
+if you do not have enough
+Runic Ward
+.
+Seething Metal
+Floating Sword Projectile
+Runic Infusion
+Supports
+Attacks
+you use or
+Trigger
+yourself, causing them to cost
+Runic Ward
+to use but deal additional
+Physical
+damage based on their
+Runic Ward
+cost. Cannot Support
+Channelling
+Skills,
+Sustained
+Skills, or Skills without a cost.
+Seething Metal
+Floating Sword Projectile
+Runic Extraction
+Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a
+Verisium Infusion
+Remnant
+.
+Seething Metal
+Floating Sword Projectile
+Scouring Flame
+Supports any Skill that
+Hits
+, causing inflicted
+Ignites
+to deal more damage but the Skill to gain a
+Runic Ward
+cost.
+Seething Metal
+Floating Sword Projectile
+Healing Runes
+Supports
+Persistent
+Buff
+Skills, causing you to lose
+Runic Ward
+and heal nearby allies based on the
+Ward
+lost. Healing done is split between allies who are not on full Life.
+Seething Metal
+Floating Sword Projectile
+Seething Metal
+You have liquified Buried Blades.
+IsShowCount
+1
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+3
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

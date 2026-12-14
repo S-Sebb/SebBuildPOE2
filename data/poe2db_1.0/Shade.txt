@@ -1,0 +1,361 @@
+Shade - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+Shade Shade
+Shade Shade(Data\ActiveSkills/skill_cover_page - 1)
+Shade Ref /1
+Shade MTX /3
+Shade Acronym
+Shade " data-category="ActiveSkills">
+Shade
+Level: (1 — 40)
+create_shade
+Shades have (25 — 6912) maximum Life
+base deal no damage [1]
+display statset hide usage stats [1]
+secondary skill triggered by primary skill of gem [1]
+Level Effect /40
+Level
+Shades have 25 maximum Life
+1
+25
+2
+45
+3
+77
+4
+116
+5
+162
+6
+215
+7
+275
+8
+342
+9
+416
+10
+497
+11
+586
+12
+683
+13
+788
+14
+901
+15
+1022
+16
+1151
+17
+1288
+18
+1433
+19
+1586
+20
+1747
+21
+1917
+22
+2096
+23
+2284
+24
+2481
+25
+2687
+26
+2902
+27
+3126
+28
+3359
+29
+3601
+30
+3852
+31
+4113
+32
+4384
+33
+4665
+34
+4956
+35
+5257
+36
+5568
+37
+5889
+38
+6220
+39
+6561
+40
+6912
+BaseType
+Shade
+TargetTypes
+Ground
+Type
+Triggerable, Triggered, Duration, InbuiltTrigger, DoesNotBreakStealth, CreatesShades, Limit
+ActiveSkillsCode
+create_shade
+Supported By /17
+Efficiency I Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Efficiency II Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Lifetap Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit .
+Atalui's Bloodletting Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit .
+Compressed Duration I Supports any Skill with a duration, making that duration shorter.
+Compressed Duration II Supports any Skill with a duration, making that duration shorter.
+Prolonged Duration I Supports any Skill with a duration, making that duration longer.
+Prolonged Duration II Supports any Skill with a duration, making that duration longer.
+Uhtred's Exodus Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Overabundance I Supports Skills which have a Limit , increasing that Limit at the cost of their duration..
+Overabundance II Supports Skills which have a Limit , increasing that Limit at the cost of their duration..
+Overabundance III Supports Skills which have a Limit , doubling that Limit but Cursing yourself on use. Cannot Support Persistent Skills.
+Volatile Shades Supports Skills which create Shades , causing them to Trigger an explosion on death.
+Resilient Shades I Supports Skills which create Shades , bolstering the maximum life of the Shades created.
+Resilient Shades II Supports Skills which create Shades , bolstering the Elemental Resistances and maximum life of the Shades created.
+Shade " data-category="ActiveSkills">
+Shade
+Level: (1 — 40)
+Cooldown Time: 3.00 s
+create_shade_perfect_crime
+Shades have (25 — 6912) maximum Life
+base deal no damage [1]
+triggered by ascendancy create shade when hit [1]
+Level Effect /40
+Level
+Shades have 25 maximum Life
+1
+25
+2
+45
+3
+77
+4
+116
+5
+162
+6
+215
+7
+275
+8
+342
+9
+416
+10
+497
+11
+586
+12
+683
+13
+788
+14
+901
+15
+1022
+16
+1151
+17
+1288
+18
+1433
+19
+1586
+20
+1747
+21
+1917
+22
+2096
+23
+2284
+24
+2481
+25
+2687
+26
+2902
+27
+3126
+28
+3359
+29
+3601
+30
+3852
+31
+4113
+32
+4384
+33
+4665
+34
+4956
+35
+5257
+36
+5568
+37
+5889
+38
+6220
+39
+6561
+40
+6912
+BaseType
+Shade
+TargetTypes
+Ground
+Type
+Triggerable, Triggered, Duration, InbuiltTrigger, DoesNotBreakStealth, CreatesShades, Limit, Cooldown, Instant
+ActiveSkillsCode
+create_shade_perfect_crime
+Supported By /20
+Efficiency I Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Efficiency II Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Lifetap Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit .
+Atalui's Bloodletting Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit .
+Compressed Duration I Supports any Skill with a duration, making that duration shorter.
+Compressed Duration II Supports any Skill with a duration, making that duration shorter.
+Prolonged Duration I Supports any Skill with a duration, making that duration longer.
+Prolonged Duration II Supports any Skill with a duration, making that duration longer.
+Uhtred's Exodus Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Overabundance I Supports Skills which have a Limit , increasing that Limit at the cost of their duration..
+Overabundance II Supports Skills which have a Limit , increasing that Limit at the cost of their duration..
+Overabundance III Supports Skills which have a Limit , doubling that Limit but Cursing yourself on use. Cannot Support Persistent Skills.
+Cooldown Recovery I Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Cooldown Recovery II Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Volatile Shades Supports Skills which create Shades , causing them to Trigger an explosion on death.
+Resilient Shades I Supports Skills which create Shades , bolstering the maximum life of the Shades created.
+Resilient Shades II Supports Skills which create Shades , bolstering the Elemental Resistances and maximum life of the Shades created.
+Uhtred's Rite Supports Skills with Cooldowns, causing them to grant Overflowing Chalice when used. Supported Skills deal more damage during the effect of your Life Flask and have increased Mana Cost Efficiency during the effect of your Mana Flask.
+Shade Ref /1
+Shade
+Shades are spectral clones of you. Enemies cannot distinguish between you and your Shades, and will target a Shade as if it were you.
+Shades cannot move and will not act on their own, but Ambushing with a Melee Attack will cause your Shades to Echo that Attack if they are in range of a target.
+Shades have a default duration of 6 seconds (unless killed faster), affected by modifiers to Skill Effect Duration. You have a default Shade Limit of 3.
+Unlike most lingering effects of Skills, Shades are not tied to the Weapon Set that is active when they are created. They can weapon swap, and their Skills and Limit update based on your current active Weapon Set .
+Echoing Skills
+Clones of the player, such as Shades and Ancestral Spirits , can Echo Skills you are performing. The Echo deals 50% less damage, but is otherwise identical to the portion of the Skill you perform and is part of the same Skill use. Any damage dealt is dealt by you, not the clone.
+The damage penalty for Echoing Skills does not apply to other Skills performed by clones.
+Conditional Skills cannot be Echoed.
+Shade MTX /3
+Shade Portrait Frame
+Portrait Frame Modification , Shade
+Trial of the Ancestors supporter pack: Shade
+Adds the Shade Portrait Frame to this character.
+Haunting Shade Portrait Frame
+Portrait Frame Modification , Shade
+Trial of the Ancestors supporter pack: Haunting Shade
+Adds the Haunting Shade Portrait Frame to this character.
+Midnight Shade Portrait Frame
+Portrait Frame Modification , Shade
+Trial of the Ancestors supporter pack: Midnight Shade
+Adds the Midnight Shade Portrait Frame to this character.
+Acronym ">
+Shade
+Shades are spectral clones of you. Enemies cannot distinguish between you and your Shades, and will target a Shade as if it were you.
+Shades cannot move and will not act on their own, but Ambushing with a Melee Attack will cause your Shades to Echo that Attack if they are in range of a target.
+Shades have a default duration of 6 seconds (unless killed faster), affected by modifiers to Skill Effect Duration. You have a default Shade Limit of 3.
+Unlike most lingering effects of Skills, Shades are not tied to the Weapon Set that is active when they are created. They can weapon swap, and their Skills and Limit update based on your current active Weapon Set .
+Skill Gem Quality /1
+Shadow Assault
+(0 — 20) % increased Shade duration
+Item mods /1
+Name
+Level
+Pre/Suf
+Description
+Weight
+of Nightfall
+55
+Suffix
++1 to Shade Limit
+dagger 1
+default 0
+Misc mods /8
+Name
+Level
+Domain
+Pre/Suf
+Description
+Weight
+Deepening
+1
+Jewel
+Suffix
+Shades have (10 — 15) % increased maximum Life Life
+dexjewel 1
+intjewel 1
+default 0
+of Night
+1
+Jewel
+Suffix
+(10 — 15) % increased Shade duration
+dexjewel 1
+intjewel 1
+default 0
+Deepening
+1
+Jewel
+Suffix
+Small Passive Skills in Radius also grant Shades have (2 — 3) % increased maximum Life Life
+dex_radius_jewel 1
+int_radius_jewel 1
+default 0
+of Night
+1
+Jewel
+Suffix
+Small Passive Skills in Radius also grant (2 — 3) % increased Shade duration
+dex_radius_jewel 1
+int_radius_jewel 1
+default 0
+Kurgal's
+65
+Abyss
+Prefix
+(60 — 79) % increased damage with Shades Damage
+dagger 1
+default 0
+kurgal_mod 1
+Kurgal's
+65
+Abyss
+Prefix
+Shades have (20 — 30) % increased maximum Life Life
+dagger 1
+default 0
+kurgal_mod 1
+of Kurgal
+65
+Abyss
+Suffix
+(20 — 30) % increased Shade duration
+dagger 1
+default 0
+kurgal_mod 1
+of Kurgal
+65
+Abyss
+Suffix
++1 to Shade Limit
+dagger 1
+default 0
+kurgal_mod 1
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.

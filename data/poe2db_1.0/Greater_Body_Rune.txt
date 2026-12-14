@@ -1,0 +1,450 @@
+Greater Body Rune - PoE2DB, Path of Exile Wiki us
+window.nitroAds=window.nitroAds||{createAd:function(){return new Promise(e=>{window.nitroAds.queue.push(["createAd",arguments,e])})},addUserToken:function(){window.nitroAds.queue.push(["addUserToken",arguments])},queue:[]};
+Update cookie preferences
+if (window["nitroAds"] && window["nitroAds"].loaded) {
+document.getElementById("consent-box").style.display = window["__tcfapi"]
+? ""
+: "none";
+} else {
+document.addEventListener(
+"nitroAds.loaded",
+() =>
+(document.getElementById("consent-box").style.display = window["__tcfapi"]
+? ""
+: "none")
+);
+}
+window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag('js', new Date());
+gtag('config', 'G-6598Z863E2');
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+sidebar160("leftside_banner", "left");
+sidebar160("rightside_banner", "right");
+topbanner970("topbanner970");
+Greater Body Rune RuneLifeGreater
+Forge recipe
+Greater Body Rune /3
+Runeshape Combinations /1
+RuneLifeGreater
+">
+Greater Body Rune
+Rune
+Stack Size:
+1 / 10
+Requires:
+Level 30
+Martial Weapon
+:
+Leeches
+7
+% of
+Physical
+Damage as Life
+Wand or Staff:
++60
+to maximum
+Energy Shield
+Armour:
++75
+to maximum Life
+Bonded
+:
+Martial Weapon
+:
+5
+% increased maximum Life
+Wand or Staff:
+5
+% increased maximum Life
+Armour:
++20
+to maximum Life,
++20
+to maximum Mana
+Place into an empty
+Augment
+Socket in a Weapon or Armour to apply its effect to that item. Once socketed it cannot be retrieved but can be replaced by other
+Augment
+items.
+Shift click to unstack.
+Forge Recipe /1
+Used in Three to One Reforge Crafting Bench Craft.
+From
+To
+Body Rune
+x3
+Greater Body Rune
+x1
+Currency Exchange
+1000 Gold
+NoteCode
+greater-body-rune
+DropLevel
+57
+BaseType
+Greater Body Rune
+Class
+Augment
+Flags
+AlwaysAllocate
+Type
+Metadata/Items/SoulCores/RuneLifeGreater
+Tags
+rune, rune_greater
+Icon
+Art/2DItems/Currency/Runes/LifeRuneTier2
+MTX Tab Stacks
+5000
+Base.base_level
+1
+Base.tag
+default
+Base.x_size
+1
+Base.y_size
+1
+Base.description_text
+ItemDescriptionSoulCore
+client.RenderItem
+,
+Forge recipe
+相同物品 Recipe /1
+Offer
+Your Offer
+Note
+Greater Body Rune
+3x
+Body Rune
+Greater Body Rune /3
+US Realm Economy
+/
+Wiki
+24h Value
+24h volume traded
+1.37
+Exalted Orb
+1
+Greater Body Rune
+19,660
+1
+Chaos Orb
+1.64
+Greater Body Rune
+2,032
+1
+Divine Orb
+6
+Greater Body Rune
+6
+var chartDom = document.getElementById('maindBsnbEqL0V');
+var myChart = echarts.init(chartDom, 'dark');
+var option;
+const upColor = '#ec0000';
+const upBorderColor = '#8A0000';
+const downColor = '#00da3c';
+const downBorderColor = '#008F28';
+// Each item: open，close，lowest，highest
+const data0 = splitData([["2026-12-12",1.86,1.23,1.22,1.86],["2026-12-13",1.42,1.36,1.21,1.77],["2026-12-14",1.33,1.33,1.26,1.46]]);
+function splitData(rawData) {
+const categoryData = [];
+const values = [];
+for (var i = 0; i
+Exalted Orb",
+left: 0
+},
+tooltip: {
+trigger: 'axis',
+axisPointer: {
+type: 'cross'
+}
+},
+legend: {
+data: ['MA1', 'MA5', 'MA10', 'MA20', 'MA30'],
+top: 20
+},
+grid: {
+left: '10%',
+right: '10%',
+bottom: '15%'
+},
+xAxis: {
+type: 'category',
+data: data0.categoryData,
+boundaryGap: false,
+axisLine: { onZero: false },
+splitLine: { show: false },
+min: 'dataMin',
+max: 'dataMax'
+},
+yAxis: {
+scale: true,
+splitArea: {
+show: true
+}
+},
+dataZoom: [
+{
+type: 'slider',
+start: 0,
+end: 100
+},
+{
+show: true,
+type: 'slider',
+top: '90%',
+start: 0,
+end: 100
+}
+],
+series: [
+{
+name: 'MA1',
+type: 'candlestick',
+data: data0.values,
+itemStyle: {
+color: upColor,
+color0: downColor,
+borderColor: upBorderColor,
+borderColor0: downBorderColor
+},
+markPoint: {
+label: {
+formatter: function (param) {
+return param != null ? Math.round(param.value) + '' : '';
+}
+},
+data: [
+{
+name: 'Mark',
+coord: ['2013/5/31', 2300],
+value: 2300,
+itemStyle: {
+color: 'rgb(41,60,85)'
+}
+},
+{
+name: 'highest value',
+type: 'max',
+valueDim: 'highest'
+},
+{
+name: 'lowest value',
+type: 'min',
+valueDim: 'lowest'
+},
+{
+name: 'average value on close',
+type: 'average',
+valueDim: 'close'
+}
+],
+tooltip: {
+formatter: function (param) {
+return param.name + '
+' + (param.data.coord || '');
+}
+}
+},
+markLine: {
+symbol: ['none', 'none'],
+data: [
+[
+{
+name: 'from lowest to highest',
+type: 'min',
+valueDim: 'lowest',
+symbol: 'circle',
+symbolSize: 10,
+label: {
+show: false
+},
+emphasis: {
+label: {
+show: false
+}
+}
+},
+{
+type: 'max',
+valueDim: 'highest',
+symbol: 'circle',
+symbolSize: 10,
+label: {
+show: false
+},
+emphasis: {
+label: {
+show: false
+}
+}
+}
+],
+{
+name: 'min line on close',
+type: 'min',
+valueDim: 'close'
+},
+{
+name: 'max line on close',
+type: 'max',
+valueDim: 'close'
+}
+]
+}
+},
+{
+name: 'MA5',
+type: 'line',
+data: calculateMA(5),
+smooth: true,
+lineStyle: {
+opacity: 0.5
+}
+},
+{
+name: 'MA10',
+type: 'line',
+data: calculateMA(10),
+smooth: true,
+lineStyle: {
+opacity: 0.5
+}
+},
+{
+name: 'MA20',
+type: 'line',
+data: calculateMA(20),
+smooth: true,
+lineStyle: {
+opacity: 0.5
+}
+},
+{
+name: 'MA30',
+type: 'line',
+data: calculateMA(30),
+smooth: true,
+lineStyle: {
+opacity: 0.5
+}
+}
+]
+};
+option && myChart.setOption(option);
+$(function() {
+echarts.init(document.getElementById('ok2ttxpqQi'), 'dark').setOption({"title":{"text":"Greater Body Rune
+Exalted Orb day","left":0},"tooltip":{"trigger":"axis"},"axisPointer":{"link":{"xAxisIndex":"all"}},"dataZoom":[{"type":"slider","xAxisIndex":[0,1]},{"type":"slider","xAxisIndex":[0,1]}],"legend":{"data":["rate","volume traded"],"top":"20"},"grid":[{"left":"10%","height":"55%"},{"left":"10%","top":"75%","height":"15%"}],"xAxis":[{"name":"Date","data":["2026-12-12","2026-12-13","2026-12-14"]},{"name":"Date","data":["2026-12-12","2026-12-13","2026-12-14"],"gridIndex":1,"show":false}],"yAxis":[{"type":"value","name":"rate"},{"type":"value","name":"volume traded","gridIndex":1}],"series":[{"name":"rate","type":"line","markPoint":{"data":[{"type":"min","name":"Min"},{"type":"max","name":"Max"}]},"data":[1.39,1.34,1.37]},{"name":"volume traded","type":"bar","xAxisIndex":1,"yAxisIndex":1,"data":["2061","15009","10448"]}]});
+});
+$(function() {
+echarts.init(document.getElementById('VO4IAGwfIf'), 'dark').setOption({"title":{"text":"Greater Body Rune
+Exalted Orb hour","left":0},"tooltip":{"trigger":"axis"},"axisPointer":{"link":{"xAxisIndex":"all"}},"dataZoom":[{"type":"slider","xAxisIndex":[0,1]},{"type":"slider","xAxisIndex":[0,1]}],"legend":{"data":["rate","volume traded"],"top":"20"},"grid":[{"left":"10%","height":"55%"},{"left":"10%","top":"75%","height":"15%"}],"xAxis":[{"name":"Date","data":["12-12 02 UTC","12-12 03 UTC","12-12 04 UTC","12-12 05 UTC","12-12 06 UTC","12-12 07 UTC","12-12 08 UTC","12-12 09 UTC","12-12 10 UTC","12-12 11 UTC","12-12 12 UTC","12-12 13 UTC","12-12 14 UTC","12-12 15 UTC","12-12 16 UTC","12-12 17 UTC","12-12 18 UTC","12-12 19 UTC","12-12 20 UTC","12-12 21 UTC","12-12 22 UTC","12-12 23 UTC","12-13 00 UTC","12-13 01 UTC","12-13 02 UTC","12-13 03 UTC","12-13 04 UTC","12-13 05 UTC","12-13 06 UTC","12-13 07 UTC","12-13 08 UTC","12-13 09 UTC","12-13 10 UTC","12-13 11 UTC","12-13 12 UTC","12-13 13 UTC","12-13 14 UTC","12-13 15 UTC","12-13 16 UTC","12-13 17 UTC","12-13 18 UTC","12-13 19 UTC","12-13 20 UTC","12-13 21 UTC","12-13 22 UTC","12-13 23 UTC","12-14 00 UTC","12-14 01 UTC","12-14 02 UTC"]},{"name":"Date","data":["12-12 02 UTC","12-12 03 UTC","12-12 04 UTC","12-12 05 UTC","12-12 06 UTC","12-12 07 UTC","12-12 08 UTC","12-12 09 UTC","12-12 10 UTC","12-12 11 UTC","12-12 12 UTC","12-12 13 UTC","12-12 14 UTC","12-12 15 UTC","12-12 16 UTC","12-12 17 UTC","12-12 18 UTC","12-12 19 UTC","12-12 20 UTC","12-12 21 UTC","12-12 22 UTC","12-12 23 UTC","12-13 00 UTC","12-13 01 UTC","12-13 02 UTC","12-13 03 UTC","12-13 04 UTC","12-13 05 UTC","12-13 06 UTC","12-13 07 UTC","12-13 08 UTC","12-13 09 UTC","12-13 10 UTC","12-13 11 UTC","12-13 12 UTC","12-13 13 UTC","12-13 14 UTC","12-13 15 UTC","12-13 16 UTC","12-13 17 UTC","12-13 18 UTC","12-13 19 UTC","12-13 20 UTC","12-13 21 UTC","12-13 22 UTC","12-13 23 UTC","12-14 00 UTC","12-14 01 UTC","12-14 02 UTC"],"gridIndex":1,"show":false}],"yAxis":[{"type":"value","name":"rate"},{"type":"value","name":"volume traded","gridIndex":1}],"series":[{"name":"rate","type":"line","markPoint":{"data":[{"type":"min","name":"Min"},{"type":"max","name":"Max"}]},"data":[1.86,1.42,1.77,1.73,1.47,1.22,1.42,1.45,1.46,1.35,1.52,1.36,1.3,1.23,1.42,1.38,1.27,1.32,1.37,1.24,1.35,1.25,1.24,1.29,1.21,1.39,1.27,1.25,1.45,1.77,1.49,1.31,1.31,1.22,1.42,1.37,1.25,1.36,1.33,1.32,1.38,1.4,1.39,1.45,1.39,1.46,1.3,1.26,1.33]},{"name":"volume traded","type":"bar","xAxisIndex":1,"yAxisIndex":1,"data":["7","19","69","52","62","95","101","152","146","177","306","304","263","308","524","482","496","497","354","414","462","456","515","568","470","559","571","534","592","541","602","734","746","744","962","1028","1073","1085","1102","1011","1098","933","1012","1038","1001","1014","819","704","716"]}]});
+});
+$(function() {
+echarts.init(document.getElementById('KdVeK4ycIQ'), 'dark').setOption({"title":{"text":"Greater Body Rune
+Chaos Orb hour","left":0},"tooltip":{"trigger":"axis"},"axisPointer":{"link":{"xAxisIndex":"all"}},"dataZoom":[{"type":"slider","xAxisIndex":[0,1]},{"type":"slider","xAxisIndex":[0,1]}],"legend":{"data":["rate","volume traded"],"top":"20"},"grid":[{"left":"10%","height":"55%"},{"left":"10%","top":"75%","height":"15%"}],"xAxis":[{"name":"Date","data":["12-12 05 UTC","12-12 07 UTC","12-12 08 UTC","12-12 09 UTC","12-12 10 UTC","12-12 11 UTC","12-12 12 UTC","12-12 13 UTC","12-12 14 UTC","12-12 15 UTC","12-12 16 UTC","12-12 17 UTC","12-12 18 UTC","12-12 19 UTC","12-12 20 UTC","12-12 21 UTC","12-12 22 UTC","12-12 23 UTC","12-13 00 UTC","12-13 01 UTC","12-13 02 UTC","12-13 03 UTC","12-13 04 UTC","12-13 05 UTC","12-13 06 UTC","12-13 07 UTC","12-13 08 UTC","12-13 09 UTC","12-13 10 UTC","12-13 11 UTC","12-13 12 UTC","12-13 13 UTC","12-13 14 UTC","12-13 15 UTC","12-13 16 UTC","12-13 17 UTC","12-13 18 UTC","12-13 19 UTC","12-13 20 UTC","12-13 21 UTC","12-13 22 UTC","12-13 23 UTC","12-14 00 UTC","12-14 01 UTC","12-14 02 UTC"]},{"name":"Date","data":["12-12 05 UTC","12-12 07 UTC","12-12 08 UTC","12-12 09 UTC","12-12 10 UTC","12-12 11 UTC","12-12 12 UTC","12-12 13 UTC","12-12 14 UTC","12-12 15 UTC","12-12 16 UTC","12-12 17 UTC","12-12 18 UTC","12-12 19 UTC","12-12 20 UTC","12-12 21 UTC","12-12 22 UTC","12-12 23 UTC","12-13 00 UTC","12-13 01 UTC","12-13 02 UTC","12-13 03 UTC","12-13 04 UTC","12-13 05 UTC","12-13 06 UTC","12-13 07 UTC","12-13 08 UTC","12-13 09 UTC","12-13 10 UTC","12-13 11 UTC","12-13 12 UTC","12-13 13 UTC","12-13 14 UTC","12-13 15 UTC","12-13 16 UTC","12-13 17 UTC","12-13 18 UTC","12-13 19 UTC","12-13 20 UTC","12-13 21 UTC","12-13 22 UTC","12-13 23 UTC","12-14 00 UTC","12-14 01 UTC","12-14 02 UTC"],"gridIndex":1,"show":false}],"yAxis":[{"type":"value","name":"rate"},{"type":"value","name":"volume traded","gridIndex":1}],"series":[{"name":"rate","type":"line","markPoint":{"data":[{"type":"min","name":"Min"},{"type":"max","name":"Max"}]},"data":[2,1,1,1,1,1.75,1.14,1.25,0.933,1,1,1,0.643,1,0.905,0.8,0.88,0.692,0.917,0.667,0.708,1.5,0.917,0.816,0.848,0.667,0.5,0.574,0.626,0.622,0.577,0.61,0.603,0.71,0.973,0.98,0.8,0.559,0.496,0.494,0.484,0.566,0.533,0.42,0.701]},{"name":"volume traded","type":"bar","xAxisIndex":1,"yAxisIndex":1,"data":["1","5","2","4","5","4","7","8","15","13","8","9","14","10","21","20","25","13","12","42","24","20","24","38","33","78","48","54","91","90","97","105","68","93","73","51","75","145","113","168","188","122","120","81","77"]}]});
+});
+$(function() {
+echarts.init(document.getElementById('UDV7FLkgrs'), 'dark').setOption({"title":{"text":"Greater Body Rune
+Divine Orb hour","left":0},"tooltip":{"trigger":"axis"},"axisPointer":{"link":{"xAxisIndex":"all"}},"dataZoom":[{"type":"slider","xAxisIndex":[0,1]},{"type":"slider","xAxisIndex":[0,1]}],"legend":{"data":["rate","volume traded"],"top":"20"},"grid":[{"left":"10%","height":"55%"},{"left":"10%","top":"75%","height":"15%"}],"xAxis":[{"name":"Date","data":["12-13 22 UTC"]},{"name":"Date","data":["12-13 22 UTC"],"gridIndex":1,"show":false}],"yAxis":[{"type":"value","name":"rate"},{"type":"value","name":"volume traded","gridIndex":1}],"series":[{"name":"rate","type":"line","markPoint":{"data":[{"type":"min","name":"Min"},{"type":"max","name":"Max"}]},"data":[6]},{"name":"volume traded","type":"bar","xAxisIndex":1,"yAxisIndex":1,"data":["6"]}]});
+});
+Greater Body Rune /6
+US Realm Economy
+/
+Wiki
+24h Value
+24h volume traded
+1.37
+Exalted Orb
+1
+Greater Body Rune
+19,660
+1
+Chaos Orb
+1.64
+Greater Body Rune
+2,032
+1
+Divine Orb
+6
+Greater Body Rune
+6
+4
+Orb of Alchemy
+1
+Greater Body Rune
+2
+5
+Regal Orb
+1
+Greater Body Rune
+2
+5
+Orb of Augmentation
+1
+Greater Body Rune
+1
+Runeshape Combinations /1
+Greater Body Rune
+Lv30-74
+1.33
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright &copy; 2014-2026 PoE2DB.
+topbanner970("bottom_banner");
+$(document).ready(function()
+{
+if (window.location.hostname != "poedb.tw" && window.location.hostname != "poe2db.tw") {
+window.location.href="https://poedb.tw/";
+}
+});

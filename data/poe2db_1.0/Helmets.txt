@@ -1,0 +1,5073 @@
+Helmets - PoE2DB, Path of Exile Wiki us
+window.nitroAds=window.nitroAds||{createAd:function(){return new Promise(e=>{window.nitroAds.queue.push(["createAd",arguments,e])})},addUserToken:function(){window.nitroAds.queue.push(["addUserToken",arguments])},queue:[]};
+Update cookie preferences
+if (window["nitroAds"] && window["nitroAds"].loaded) {
+document.getElementById("consent-box").style.display = window["__tcfapi"]
+? ""
+: "none";
+} else {
+document.addEventListener(
+"nitroAds.loaded",
+() =>
+(document.getElementById("consent-box").style.display = window["__tcfapi"]
+? ""
+: "none")
+);
+}
+window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag('js', new Date());
+gtag('config', 'G-6598Z863E2');
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+sidebar160("leftside_banner", "left");
+sidebar160("rightside_banner", "right");
+topbanner970("topbanner970");
+Helmets Unique /52
+Helmets Item /262
+Vaal Orb Corrupted Enchantment /8
+Helmets Unique /52
+Helmets
+Innsmouth
+Shabby Hood
+Helmets
+Requires:
+Level 1
++(20
+—
+30)
+to
+Evasion
+Rating
+25
+% reduced maximum Mana
++(10
+—
+20)
+% to
+Cold Resistance
++(13
+—
+19)
+% to
+Chaos Resistance
+100
+% increased Mana Regeneration Rate
+Erian's Cobble
+Guarded Helm
+Helmets
+Requires:
+Level 11
+,
+11 Str
+,
+11 Dex
++(0
+—
+40)
+to
+Armour
++(0
+—
+30)
+to
+Evasion
+Rating
++(0
+—
+20)
+to maximum
+Energy Shield
++(0
+—
+60)
+to
+Accuracy
+Rating
++(0
+—
+30)
+to maximum Life
++(0
+—
+20)
+to maximum Mana
+(0
+—
+20)
+% increased
+Rarity of Items
+found
+(0
+—
+30)
+% increased
+Critical Hit
+Chance
++(0
+—
+10)
+to
+Strength
++(0
+—
+10)
+to
+Dexterity
++(0
+—
+10)
+to
+Intelligence
++(0
+—
+10)
+% to
+Fire Resistance
++(0
+—
+10)
+% to
+Cold Resistance
++(0
+—
+10)
+% to
+Lightning Resistance
+(0
+—
+6)
+Life Regeneration per second
+Goldrim
+Felt Cap
+Helmets
+Requires:
+Level 10
+,
+17 Dex
++(30
+—
+50)
+to
+Evasion
+Rating
+10
+% increased
+Rarity of Items
+found
++(25
+—
+35)
+% to all
+Elemental
+Resistances
+Veil of the Night
+Martyr Crown
+Helmets
+Requires:
+Level 28
+,
+23 Str
+,
+23 Int
+50
+% increased maximum Life
++(10
+—
+20)
+to all
+Attributes
+40
+% reduced
+Light Radius
+You have no
+Elemental
+Resistances
+Black Sun Crest
+Wrapped Greathelm
+Helmets
+Requires:
+Level 16
+,
+25 Str
+(50
+—
+80)
+% increased
+Armour
+(5
+—
+15)
+% increased
+Strength
+(5
+—
+15)
+% increased
+Dexterity
+(5
+—
+15)
+% increased
+Intelligence
+20
+% reduced
+Light Radius
+Radiant Grief
+Lace Hood
+Helmets
+Requires:
+Level 16
+,
+25 Dex
+(80
+—
+100)
+% increased
+Evasion
+Rating
++(25
+—
+35)
+% to
+Fire Resistance
+30
+% increased
+Light Radius
+Enemies in your
+Presence
+are
+Ignited
+as though dealt
+200
+Base
+Fire
+Damage
+Deidbell
+Elite Greathelm
+Helmets
+Requires:
+Level 33
+,
+48 Str
+(60
+—
+100)
+% increased
+Armour
++(10
+—
+20)
+to
+Strength
+(20
+—
+30)
+% increased
+Warcry
+Speed
+Warcries
+Explode
+Corpses
+dealing
+10
+% of their Life as
+Physical
+Damage
+Warcry
+Skills have
+(20
+—
+30)
+% increased Area of Effect
+Assailum
+Closed Helm
+Helmets
+Requires:
+Level 45
+,
+36 Str
+,
+36 Dex
+(200
+—
+300)
+% increased
+Armour
+and
+Evasion
++(200
+—
+400)
+to
+Accuracy
+Rating
+(30
+—
+50)
+% increased
+Critical Hit
+Chance
+Skills have a
+(100
+—
+150)
+% longer
+Perfect Timing
+window
+Keeper of the Arc
+Spiritbone Crown
+Helmets
+Requires:
+Level 62
+,
+36 Str
+,
+36 Int
+(240
+—
+340)
+% increased
+Armour
+and
+Energy Shield
+(15
+—
+25)
+Life Regeneration per second
+(15
+—
+25)
+% increased Mana Regeneration Rate
+Alternating every 5 seconds:
+Take
+40
+% less Damage from
+Hits
+Take
+40
+% less Damage over time
+Alpha's Howl
+Plumed Cap
+Helmets
+Requires:
+Level 61
+,
+86 Dex
+(80
+—
+100)
+% increased
+Evasion
+Rating
++60
+to
+Spirit
++(50
+—
+75)
+% to
+Cold Resistance
+Presence
+Radius is doubled
+Elevore
+Hunter Hood
+Helmets
+Requires:
+Level 33
+,
+48 Dex
+(50
+—
+80)
+% increased
+Evasion
+Rating
++(20
+—
+30)
+to
+Dexterity
++(1
+—
+2)
+Charm
+Slots
+Charms
+gain
+1
+charge per Second
+Constricting Command
+Viper Cap
+Helmets
+Requires:
+Level 38
+,
+54 Dex
++(80
+—
+120)
+to maximum Life
++(10
+—
+15)
+to all
+Attributes
+(8
+—
+12)
+Life Regeneration per second
+Require
+(2
+—
+4)
+fewer enemies to be
+Surrounded
+Starkonja's Head
+Leatherbound Hood
+Helmets
+Requires:
+Level 50
+,
+71 Dex
+(100
+—
+200)
+% increased
+Evasion
+Rating
+(15
+—
+25)
+% increased
+Critical Hit
+Chance
++(30
+—
+40)
+to
+Dexterity
+150
+% increased Global
+Evasion
+Rating when on
+Low Life
+15
+% of Damage from
+Hits
+is taken from your Damageable
+Companion
+'s Life before you
+Heatshiver
+Velvet Cap
+Helmets
+Requires:
+Level 54
+,
+77 Dex
+(50
+—
+70)
+% increased
+Evasion
+Rating
+Gain
+1
+% of
+Cold
+damage as Extra
+Fire
+damage per 1%
+Chill
+Magnitude
+on enemy
++(60
+—
+100)
+to maximum Mana
++(20
+—
+30)
+% to
+Fire Resistance
++(20
+—
+30)
+% to
+Cold Resistance
+Leer Cast
+Hooded Mask
+Helmets
+Requires:
+Level 16
+,
+15 Dex
+,
+15 Int
+Allies
+in your
+Presence
+deal
+50
+% increased Damage
++(30
+—
+50)
+to maximum Life
++(30
+—
+50)
+to maximum Mana
++(10
+—
+20)
+to
+Dexterity
+25
+% reduced Damage
+The Vertex
+Tribal Mask
+Helmets
+Requires:
+Level 33
+Has no
+Attribute
+Requirements
+(100
+—
+150)
+% increased
+Evasion
+and
+Energy Shield
+(20
+—
+30)
+% increased
+Critical Hit
+Chance
++(13
+—
+17)
+% to
+Chaos Resistance
+Skill Gems have no
+Attribute
+Requirements
+The Three Dragons
+Solid Mask
+Helmets
+Requires:
+Level 45
+,
+36 Dex
+,
+36 Int
+(40
+—
+60)
+% increased
+Evasion
+and
+Energy Shield
++(10
+—
+20)
+% to all
+Elemental
+Resistances
+Fire
+Damage from
+Hits
+Contributes
+to
+Shock
+Chance instead of
+Flammability
+and
+Ignite
+Magnitudes
+Cold
+Damage from
+Hits
+Contributes
+to
+Flammability
+and
+Ignite
+Magnitudes
+instead of
+Chill
+Magnitude or
+Freeze
+Buildup
+Lightning
+Damage from
+Hits
+Contributes
+to
+Freeze
+Buildup instead of
+Shock
+Chance
+Mind of the Council
+Death Mask
+Helmets
+Requires:
+Level 61
+,
+48 Dex
+,
+48 Int
+(150
+—
+200)
+% increased
+Evasion
+and
+Energy Shield
++(60
+—
+90)
+to maximum Mana
++(20
+—
+30)
+% to
+Lightning Resistance
+Attacks
+cost an additional
+6
+% of your maximum Mana
+Attacks
+have Added maximum
+Lightning
+Damage equal to
+(6
+—
+9)
+% of maximum Mana
+Crown of Thorns
+Twig Circlet
+Helmets
+Requires:
+Level 1
++(100
+—
+150)
+to maximum
+Energy Shield
+Lose
+5
+Life when you use a Skill
+(3
+—
+5)
+to
+(6
+—
+10)
+Physical
+Thorns
+damage
+Pain Attunement
+Visage of Ayah
+Beaded Circlet
+Helmets
+Requires:
+Level 16
+,
+25 Int
+(50
+—
+80)
+% increased
+Energy Shield
+(10
+—
+15)
+% increased
+Rarity of Items
+found
+(20
+—
+30)
+% increased
+Critical Hit
+Chance
++(10
+—
+20)
+% to
+Lightning Resistance
+Eldritch Battery
+Mask of the Stitched Demon
+Feathered Tiara
+Helmets
+Requires:
+Level 33
+,
+48 Int
+(120
+—
+160)
+% increased
+Energy Shield
++(17
+—
+23)
+% to
+Chaos Resistance
+Cannot have
+Energy Shield
+Regenerate
+0.05
+Life per second per Maximum
+Energy Shield
+Atziri's Disdain
+Gold Circlet
+Helmets
+Requires:
+Level 40
+,
+58 Int
++(60
+—
+100)
+to maximum Mana
+(10
+—
+20)
+% increased
+Rarity of Items
+found
+10
+% of Damage taken bypasses
+Energy Shield
+Gain
+(10
+—
+15)
+% of maximum Life as Extra maximum
+Energy Shield
+Wings of Caelyn
+Rusted Greathelm
+Helmets
+Requires:
+Level 1
++20
+to
+Armour
+(5
+—
+15)
+% increased
+Rarity of Items
+found
++(20
+—
+30)
+to
+Dexterity
+Gain
+1
+Rage
+on
+Melee
+Hit
+Every
+Rage
+also grants
+1
+% increased
+Stun Threshold
+Ezomyte Peak
+Soldier Greathelm
+Helmets
+Requires:
+Level 12
+,
+19 Str
+(50
+—
+100)
+% increased
+Armour
++(50
+—
+80)
+to maximum Life
+(3
+—
+6)
+Life Regeneration per second
+(15
+—
+25)
+% increased Area of Effect
+Unwavering Stance
+Thrillsteel
+Spired Greathelm
+Helmets
+Requires:
+Level 27
+,
+40 Str
+Onslaught
+Corona of the Red Sun
+Warrior Greathelm
+Helmets
+Requires:
+Level 36
+,
+52 Str
++(100
+—
+150)
+to
+Accuracy
+Rating
++(60
+—
+80)
+to maximum Life
++(20
+—
+25)
+% to
+Fire Resistance
+25
+% increased
+Light Radius
+Leeching Life
+from your
+Hits
+causes Allies in your
+Presence
+to
+also Leech the
+same amount
+of Life
+Blood Price
+Fierce Greathelm
+Helmets
+Requires:
+Level 51
+,
+73 Str
+(140
+—
+200)
+% increased
+Armour
+(30
+—
+60)
+% increased
+Presence
+Area of Effect
+(10
+—
+15)
+Life Regeneration per second
++(100
+—
+150)
+to
+Stun Threshold
+Enemies in your
+Presence
+have at least
+10
+% of Life
+Reserved
+Greymake
+Brimmed Helm
+Helmets
+Requires:
+Level 5
+,
+7 Str
+,
+7 Dex
++(30
+—
+50)
+to
+Strength
++(30
+—
+50)
+to
+Dexterity
++(30
+—
+50)
+to
+Intelligence
+-1
+to all
+Attributes
+per Level
+Has 4 Augment Sockets (Hidden)
+The Smiling Knight
+Cowled Helm
+Helmets
+Requires:
+Level 26
+,
+22 Str
+,
+22 Dex
++(50
+—
+100)
+to
+Accuracy
+Rating
+(150
+—
+200)
+% increased
+Armour
+and
+Evasion
+(15
+—
+25)
+% increased
+Critical Hit
+Chance
+Aggravate
+Bleeding
+on targets you
+Critically Hit
+with
+Attacks
+The Vile Knight
+Shielded Helm
+Helmets
+Requires:
+Level 33
+,
+27 Str
+,
+27 Dex
+(60
+—
+100)
+% increased
+Armour
+and
+Evasion
++(75
+—
+125)
+to
+Accuracy
+Rating
+(10
+—
+15)
+Life Regeneration per second
+Deal
+4
+% increased
+Damage with Hits
+to
+Rare or Unique
+Enemies for each second they've ever been in your
+Presence
+, up to a maximum of 200%
+Crown of the Victor
+Iron Crown
+Helmets
+Requires:
+Level 5
+,
+7 Str
+,
+7 Int
++1
+to Level of all Skills
+(10
+—
+15)
+% increased
+Rarity of Items
+found
+Gain
+10
+Life per enemy killed
+Gain
+10
+Mana per enemy killed
+Bronzebeard
+Horned Crown
+Helmets
+Requires:
+Level 10
+,
+10 Str
+,
+10 Int
+10
+% reduced Movement Speed
+(50
+—
+100)
+% increased
+Armour
+and
+Energy Shield
++100
+to maximum Life
+(35
+—
+50)
+% reduced Effect of
+Chill
+on you
+(35
+—
+50)
+% reduced
+Magnitude
+of
+Ignite
+on you
+(35
+—
+50)
+% reduced
+effect
+of
+Shock
+on you
+Crown of the Pale King
+Cultist Crown
+Helmets
+Requires:
+Level 16
+,
+15 Str
+,
+15 Int
+(50
+—
+100)
+% increased
+Armour
+and
+Energy Shield
++(40
+—
+80)
+to maximum Life
+10
+% increased
+Rarity of Items
+found
+(10
+—
+15)
+to
+(20
+—
+25)
+Physical
+Thorns
+damage
+Thorns
+can
+Retaliate against all
+Hits
+Cornathaum
+Heavy Crown
+Helmets
+Requires:
+Level 33
+,
+27 Str
+,
+27 Int
+(10
+—
+20)
+% increased
+Rarity of Items
+found
++(40
+—
+50)
+to
+Intelligence
+30
+% increased
+Light Radius
+5
+% increased Experience gain
+Solus Ipse
+Grand Visage
+Helmets
+Requires:
+Level 65
+,
+36 Str
+,
+36 Dex
+,
+36 Int
+(150
+—
+200)
+% increased
+Armour
+,
+Evasion
+and
+Energy Shield
++(60
+—
+100)
+to maximum Mana
+25
+% increased
+Light Radius
+Equipment and Skill Gems have
+25
+% increased
+Attribute
+Requirements
+You can Socket
+2
+additional copies of each Lineage
+Support Gem
+, in different Skills
+Sandstorm Visage
+Chain Tiara
+Helmets
+Requires:
+Level 52
+,
+38 Int
++(80
+—
+120)
+to maximum
+Energy Shield
++(20
+—
+30)
+to
+Dexterity
+Enemies in your
+Presence
+are
+Blinded
+Every second, inflicts
+Critical Weakness
+on enemies in your
+Presence
+for
+(15
+—
+20)
+seconds
+Glimpse of Chaos
+Tribal Mask
+Helmets
+Requires:
+Level 52
+,
+27 Dex
+,
+27 Int
+Can be modified while Corrupted
++(50
+—
+150)
+to maximum Life
++(50
+—
+150)
+to maximum Mana
+(-30
+—
+30)
+% to
+Fire Resistance
+(-30
+—
+30)
+% to
+Cold Resistance
+(-30
+—
+30)
+% to
+Lightning Resistance
+Chaos Resistance
+is zero
+The Devouring Diadem
+Wicker Tiara
+Helmets
+Requires:
+Level 10
+,
+17 Int
+(60
+—
+100)
+% increased
+Energy Shield
++(40
+—
+60)
+to maximum Life
++(10
+—
+20)
+to
+Intelligence
++(13
+—
+19)
+% to
+Chaos Resistance
+Every 3 seconds, Consume a nearby Corpse to Recover
+20
+% of maximum Life
+The Bringer of Rain
+Decorated Helm
+Helmets
+Requires:
+Level 54
+,
+42 Str
+,
+42 Dex
+(600
+—
+800)
+% increased
+Armour
+and
+Evasion
++(200
+—
+300)
+to
+Accuracy
+Rating
+100
+% increased
+Critical Hit
+Chance
+(30
+—
+60)
+Life Regeneration per second
+Can't use Body Armour
+You can wield
+Two-Handed
+Axes
+,
+Maces
+and
+Swords
+in one hand
+This item gains bonuses from Socketed Items as though it was a Body Armour
+Has 4 Augment Sockets (Hidden)
+Horns of Bynden
+Rusted Greathelm
+Helmets
+Requires:
+Level 1
++20
+to
+Armour
+(5
+—
+15)
+% increased
+Rarity of Items
+found
++(20
+—
+30)
+to
+Strength
+Every
+Rage
+also grants
+1
+% increased
+Armour
+Gain
+1
+Rage
+on
+Melee
+Hit
+The Hollow Mask
+Hewn Mask
+Helmets
+Requires:
+Level 5
+,
+7 Dex
+,
+7 Int
+Grants Skill: Level 2
+Wildwood's Gifts
++(60
+—
+80)
+to maximum Life
+15
+% additional
+Physical
+Damage Reduction
+-10
+% to all
+Elemental
+Resistances
++13
+% to
+Chaos Resistance
+Remnants
+you create affect
+Allies
+in your
+Presence
+as well as you when collected
+(80
+—
+100)
+% increased
+Reservation
+Efficiency
+of
+Remnant
+Skills
+Atsak's Sight
+Veiled Mask
+Helmets
+Requires:
+Level 28
+,
+23 Dex
+,
+23 Int
+(100
+—
+150)
+% increased
+Evasion
+and
+Energy Shield
+(30
+—
+40)
+% increased
+Critical Hit
+Chance
++(10
+—
+20)
+to
+Dexterity
++(10
+—
+20)
+to
+Intelligence
+Critical Hits
+Poison
+the enemy
+Ironride
+Visored Helm
+Helmets
+Requires:
+Level 16
+,
+15 Str
+,
+15 Dex
+(60
+—
+80)
+% increased
+Armour
+and
+Evasion
++(30
+—
+50)
+to maximum Life
++(30
+—
+50)
+to maximum Mana
++(10
+—
+15)
+% to
+Lightning Resistance
+You have no
+Accuracy
+Penalty at Distance
+Myris Uxor
+Covert Hood
+Helmets
+Requires:
+Level 57
+,
+81 Dex
+(40
+—
+60)
+% increased
+Evasion
+Rating
++(100
+—
+150)
+to
+Accuracy
+Rating
++(40
+—
+60)
+to maximum Mana
+100
+% increased
+Culling Strike
+Threshold
+Mask of the Sanguimancer
+Face Mask
+Helmets
+Requires:
+Level 10
+,
+10 Dex
+,
+10 Int
++(20
+—
+25)
+to
+Evasion
+Rating
++(10
+—
+15)
+to maximum
+Energy Shield
+(20
+—
+40)
+% increased
+Critical Hit Chance
+for
+Spells
++(10
+—
+20)
+to
+Strength
++(10
+—
+20)
+to
+Intelligence
+Blood Magic
+Indigon
+Magus Tiara
+Helmets
+Requires:
+Level 61
+,
+86 Int
+(100
+—
+140)
+% increased
+Energy Shield
++(80
+—
+120)
+to maximum Mana
+(5
+—
+10)
+% increased Cost of Skills for each 200 total Mana Spent
+Recently
+(10
+—
+15)
+% increased
+Spell
+damage for each 200 total Mana you have Spent
+Recently
+Mana Recovery other than Regeneration cannot Recover Mana
+Crown of Eyes
+Vermeil Circlet
+Helmets
+Requires:
+Level 45
+,
+64 Int
+(100
+—
+140)
+% increased
+Energy Shield
++(150
+—
+200)
+to
+Accuracy
+Rating
++(10
+—
+15)
+to all
+Attributes
+-10
+% to
+Fire Resistance
+Increases and Reductions to
+Spell
+damage also apply to
+Attacks
+Scold's Bridle
+Jade Tiara
+Helmets
+Requires:
+Level 50
+,
+71 Int
++(75
+—
+150)
+to maximum
+Energy Shield
+(60
+—
+100)
+% increased
+Spell
+Damage
++(80
+—
+100)
+to maximum Mana
+15
+% reduced Cast Speed
+Take
+(25
+—
+100)
+% of Mana Costs you pay for Skills as
+Physical
+Damage
+The Black Insignia
+Corsair Cap
+Helmets
+Requires:
+Level 45
+,
+64 Dex
+(70
+—
+100)
+% increased
+Evasion
+Rating
+(10
+—
+20)
+% increased
+Rarity of Items
+found
++(15
+—
+25)
+% to
+Lightning Resistance
+Gain
+Tailwind
+on
+Critical Hit
+, no more than once per second
+Lose all
+Tailwind
+when
+Hit
+Decree of Acuity
+Ancient Visor
+Helmets
+Requires:
+Level 65
+,
+59 Str
+,
+59 Dex
+(150
+—
+250)
+% increased
+Armour
+and
+Evasion
++(25
+—
+35)
+to
+Dexterity
+Gain
+(15
+—
+30)
+% of
+Evasion
+Rating as extra
+Armour
+You are
+Blind
+The Effect of
+Blind
+on you is reversed
+Vestige of Darkness
+Tenebrous Crown
+Helmets
+Requires:
+Level 65
+,
+59 Str
+,
+59 Int
+(150
+—
+200)
+% increased
+Armour
+and
+Energy Shield
++(20
+—
+30)
+to
+Strength
+and
+Intelligence
+Physical
+damage from
+Hits
+Contributes
+to
+Chill
+Magnitude
+and
+Freeze Buildup
+Enemies in your
+Presence
+are
+Blinded
+The Bodach haunts your
+Presence
+the wendigo manifestation delay randomisation ms [500]
+the wendigo manifests +% faster per enemy power in your presence [5]
+The Vertex
+Tribal Mask
+Helmets
+Requires:
+Level 33
+Has no
+Attribute
+Requirements
+(100
+—
+150)
+% increased
+Evasion
+and
+Energy Shield
+(20
+—
+30)
+% increased
+Critical Hit
+Chance
++(13
+—
+17)
+% to
+Chaos Resistance
+Equipment
+has no
+Attribute
+Requirements
+Helmets Item /262
+Golden Wreath
+Requires:
+Level 12
++(16
+—
+24)
+to all
+Attributes
+Golden Visage
+Requires:
+Level 12
++(8
+—
+16)
+% to all
+Elemental
+Resistances
+Rusted Greathelm
+Armour
+:
+29
+Soldier Greathelm
+Armour
+:
+80
+Requires:
+Level 12
+,
+19 Str
+Wrapped Greathelm
+Armour
+:
+99
+Requires:
+Level 16
+,
+25 Str
+Spired Greathelm
+Armour
+:
+149
+Requires:
+Level 27
+,
+40 Str
+Elite Greathelm
+Armour
+:
+177
+Requires:
+Level 33
+,
+48 Str
+Warrior Greathelm
+Armour
+:
+191
+Requires:
+Level 36
+,
+52 Str
+Commander Greathelm
+Armour
+:
+233
+Requires:
+Level 45
+,
+64 Str
+Fierce Greathelm
+Armour
+:
+260
+Requires:
+Level 51
+,
+73 Str
+Sentinel Greathelm
+Armour
+:
+274
+Requires:
+Level 54
+,
+77 Str
+Goliath Greathelm
+Armour
+:
+293
+Requires:
+Level 58
+,
+82 Str
+Guardian Greathelm
+Armour
+:
+306
+Requires:
+Level 61
+,
+86 Str
+Shabby Hood
+Evasion Rating
+:
+19
+Felt Cap
+Evasion Rating
+:
+58
+Requires:
+Level 10
+,
+17 Dex
+Lace Hood
+Evasion Rating
+:
+84
+Requires:
+Level 16
+,
+25 Dex
+Swathed Cap
+Evasion Rating
+:
+127
+Requires:
+Level 26
+,
+38 Dex
+Hunter Hood
+Evasion Rating
+:
+158
+Requires:
+Level 33
+,
+48 Dex
+Viper Cap
+Evasion Rating
+:
+179
+Requires:
+Level 38
+,
+54 Dex
+Corsair Cap
+Evasion Rating
+:
+210
+Requires:
+Level 45
+,
+64 Dex
+Leatherbound Hood
+Evasion Rating
+:
+231
+Requires:
+Level 50
+,
+71 Dex
+Velvet Cap
+Evasion Rating
+:
+248
+Requires:
+Level 54
+,
+77 Dex
+Covert Hood
+Evasion Rating
+:
+261
+Requires:
+Level 57
+,
+81 Dex
+Plumed Cap
+Evasion Rating
+:
+279
+Requires:
+Level 61
+,
+86 Dex
+Twig Circlet
+Energy Shield
+:
+19
+Wicker Tiara
+Energy Shield
+:
+29
+Requires:
+Level 10
+,
+17 Int
+Beaded Circlet
+Energy Shield
+:
+35
+Requires:
+Level 16
+,
+25 Int
+Chain Tiara
+Energy Shield
+:
+47
+Requires:
+Level 26
+,
+38 Int
+Feathered Tiara
+Energy Shield
+:
+54
+Requires:
+Level 33
+,
+48 Int
+Gold Circlet
+Energy Shield
+:
+62
+Requires:
+Level 40
+,
+58 Int
+Vermeil Circlet
+Energy Shield
+:
+68
+Requires:
+Level 45
+,
+64 Int
+Jade Tiara
+Energy Shield
+:
+73
+Requires:
+Level 50
+,
+71 Int
+Noble Circlet
+Energy Shield
+:
+78
+Requires:
+Level 54
+,
+77 Int
+Twilight Tiara
+Energy Shield
+:
+84
+Requires:
+Level 59
+,
+83 Int
+Magus Tiara
+Energy Shield
+:
+86
+Requires:
+Level 61
+,
+86 Int
+Brimmed Helm
+Armour
+:
+26
+Evasion Rating
+:
+20
+Requires:
+Level 5
+,
+7 Str
+,
+7 Dex
+Guarded Helm
+Armour
+:
+42
+Evasion Rating
+:
+34
+Requires:
+Level 11
+,
+11 Str
+,
+11 Dex
+Visored Helm
+Armour
+:
+54
+Evasion Rating
+:
+46
+Requires:
+Level 16
+,
+15 Str
+,
+15 Dex
+Cowled Helm
+Armour
+:
+80
+Evasion Rating
+:
+70
+Requires:
+Level 26
+,
+22 Str
+,
+22 Dex
+Shielded Helm
+Armour
+:
+97
+Evasion Rating
+:
+87
+Requires:
+Level 33
+,
+27 Str
+,
+27 Dex
+Closed Helm
+Armour
+:
+128
+Evasion Rating
+:
+115
+Requires:
+Level 45
+,
+36 Str
+,
+36 Dex
+Decorated Helm
+Armour
+:
+151
+Evasion Rating
+:
+137
+Requires:
+Level 54
+,
+42 Str
+,
+42 Dex
+Gallant Helm
+Armour
+:
+169
+Evasion Rating
+:
+153
+Requires:
+Level 61
+,
+48 Str
+,
+48 Dex
+Ancient Visor
+Armour
+:
+179
+Evasion Rating
+:
+163
+Requires:
+Level 65
+,
+59 Str
+,
+59 Dex
+Iron Crown
+Armour
+:
+26
+Energy Shield
+:
+13
+Requires:
+Level 5
+,
+7 Str
+,
+7 Int
+Horned Crown
+Armour
+:
+39
+Energy Shield
+:
+16
+Requires:
+Level 10
+,
+10 Str
+,
+10 Int
+Cultist Crown
+Armour
+:
+54
+Energy Shield
+:
+19
+Requires:
+Level 16
+,
+15 Str
+,
+15 Int
+Martyr Crown
+Armour
+:
+85
+Energy Shield
+:
+27
+Requires:
+Level 28
+,
+23 Str
+,
+23 Int
+Heavy Crown
+Armour
+:
+97
+Energy Shield
+:
+30
+Requires:
+Level 33
+,
+27 Str
+,
+27 Int
+Spiritbone Crown
+Armour
+:
+128
+Energy Shield
+:
+37
+Requires:
+Level 45
+,
+36 Str
+,
+36 Int
+Lavish Crown
+Armour
+:
+151
+Energy Shield
+:
+43
+Requires:
+Level 54
+,
+42 Str
+,
+42 Int
+Archon Crown
+Armour
+:
+169
+Energy Shield
+:
+47
+Requires:
+Level 61
+,
+48 Str
+,
+48 Int
+Tenebrous Crown
+Armour
+:
+179
+Energy Shield
+:
+50
+Requires:
+Level 65
+,
+59 Str
+,
+59 Int
+Hewn Mask
+Evasion Rating
+:
+20
+Energy Shield
+:
+13
+Requires:
+Level 5
+,
+7 Dex
+,
+7 Int
+Face Mask
+Evasion Rating
+:
+32
+Energy Shield
+:
+16
+Requires:
+Level 10
+,
+10 Dex
+,
+10 Int
+Hooded Mask
+Evasion Rating
+:
+46
+Energy Shield
+:
+19
+Requires:
+Level 16
+,
+15 Dex
+,
+15 Int
+Veiled Mask
+Evasion Rating
+:
+75
+Energy Shield
+:
+27
+Requires:
+Level 28
+,
+23 Dex
+,
+23 Int
+Tribal Mask
+Evasion Rating
+:
+87
+Energy Shield
+:
+30
+Requires:
+Level 33
+,
+27 Dex
+,
+27 Int
+Solid Mask
+Evasion Rating
+:
+115
+Energy Shield
+:
+37
+Requires:
+Level 45
+,
+36 Dex
+,
+36 Int
+Shaded Mask
+Evasion Rating
+:
+137
+Energy Shield
+:
+43
+Requires:
+Level 54
+,
+42 Dex
+,
+42 Int
+Death Mask
+Evasion Rating
+:
+153
+Energy Shield
+:
+47
+Requires:
+Level 61
+,
+48 Dex
+,
+48 Int
+Grand Visage
+Armour
+:
+119
+Evasion Rating
+:
+109
+Energy Shield
+:
+33
+Requires:
+Level 65
+,
+36 Str
+,
+36 Dex
+,
+36 Int
+Golden Visage
+Corroded Greathelm
+Armour
+:
+233
+Requires:
+Level 45
+,
+64 Str
+Mercenary Greathelm
+Armour
+:
+246
+Requires:
+Level 48
+,
+69 Str
+Homeguard Greathelm
+Armour
+:
+260
+Requires:
+Level 51
+,
+73 Str
+Elegant Greathelm
+Armour
+:
+274
+Requires:
+Level 54
+,
+77 Str
+Noble Greathelm
+Armour
+:
+297
+Requires:
+Level 59
+,
+83 Str
+Rotted Hood
+Evasion Rating
+:
+210
+Requires:
+Level 45
+,
+64 Dex
+Wool Cap
+Evasion Rating
+:
+222
+Requires:
+Level 48
+,
+69 Dex
+Narrow Hood
+Evasion Rating
+:
+235
+Requires:
+Level 51
+,
+73 Dex
+Wrapped Cap
+Evasion Rating
+:
+248
+Requires:
+Level 54
+,
+77 Dex
+Deerstalker Hood
+Evasion Rating
+:
+270
+Requires:
+Level 59
+,
+83 Dex
+Druidic Circlet
+Energy Shield
+:
+68
+Requires:
+Level 45
+,
+64 Int
+Avian Tiara
+Energy Shield
+:
+71
+Requires:
+Level 48
+,
+69 Int
+Desert Circlet
+Energy Shield
+:
+75
+Requires:
+Level 51
+,
+73 Int
+Sandsworn Tiara
+Energy Shield
+:
+78
+Requires:
+Level 54
+,
+77 Int
+Jungle Tiara
+Energy Shield
+:
+84
+Requires:
+Level 59
+,
+83 Int
+Domed Helm
+Armour
+:
+128
+Evasion Rating
+:
+115
+Requires:
+Level 45
+,
+36 Str
+,
+36 Dex
+Engraved Helm
+Armour
+:
+136
+Evasion Rating
+:
+122
+Requires:
+Level 48
+,
+38 Str
+,
+38 Dex
+Soldier Helm
+Armour
+:
+143
+Evasion Rating
+:
+129
+Requires:
+Level 51
+,
+40 Str
+,
+40 Dex
+Cabalist Helm
+Armour
+:
+151
+Evasion Rating
+:
+137
+Requires:
+Level 54
+,
+42 Str
+,
+42 Dex
+Cassis Helm
+Armour
+:
+163
+Evasion Rating
+:
+149
+Requires:
+Level 59
+,
+46 Str
+,
+46 Dex
+Mailed Crown
+Armour
+:
+128
+Energy Shield
+:
+37
+Requires:
+Level 45
+,
+36 Str
+,
+36 Int
+Forest Crown
+Armour
+:
+136
+Energy Shield
+:
+39
+Requires:
+Level 48
+,
+38 Str
+,
+38 Int
+Zealot Crown
+Armour
+:
+143
+Energy Shield
+:
+41
+Requires:
+Level 51
+,
+40 Str
+,
+40 Int
+Hallowed Crown
+Armour
+:
+151
+Energy Shield
+:
+43
+Requires:
+Level 54
+,
+42 Str
+,
+42 Int
+Inquisitor Crown
+Armour
+:
+163
+Energy Shield
+:
+46
+Requires:
+Level 59
+,
+46 Str
+,
+46 Int
+Oak Mask
+Evasion Rating
+:
+115
+Energy Shield
+:
+37
+Requires:
+Level 45
+,
+36 Dex
+,
+36 Int
+Bandit Mask
+Evasion Rating
+:
+122
+Energy Shield
+:
+39
+Requires:
+Level 48
+,
+38 Dex
+,
+38 Int
+Skulking Mask
+Evasion Rating
+:
+129
+Energy Shield
+:
+41
+Requires:
+Level 51
+,
+40 Dex
+,
+40 Int
+Pariah Mask
+Evasion Rating
+:
+137
+Energy Shield
+:
+43
+Requires:
+Level 54
+,
+42 Dex
+,
+42 Int
+Avian Mask
+Evasion Rating
+:
+149
+Energy Shield
+:
+46
+Requires:
+Level 59
+,
+46 Dex
+,
+46 Int
+Warmonger Greathelm
+Armour
+:
+325
+Requires:
+Level 65
+,
+91 Str
+Masked Greathelm
+Armour
+:
+341
+Requires:
+Level 70
+,
+99 Str
+Paragon Greathelm
+Armour
+:
+357
+Requires:
+Level 75
+,
+107 Str
+Imperial Greathelm
+Armour
+:
+374
+Requires:
+Level 80
+,
+115 Str
+Woven Cap
+Evasion Rating
+:
+296
+Requires:
+Level 65
+,
+91 Dex
+Desert Cap
+Evasion Rating
+:
+311
+Requires:
+Level 70
+,
+99 Dex
+Trapper Hood
+Evasion Rating
+:
+326
+Requires:
+Level 75
+,
+107 Dex
+Freebooter Cap
+Evasion Rating
+:
+340
+Requires:
+Level 80
+,
+115 Dex
+Skycrown Tiara
+Energy Shield
+:
+90
+Requires:
+Level 65
+,
+91 Int
+Sorcerous Tiara
+Energy Shield
+:
+97
+Requires:
+Level 70
+,
+99 Int
+Kamasan Tiara
+Energy Shield
+:
+103
+Requires:
+Level 75
+,
+107 Int
+Ancestral Tiara
+Energy Shield
+:
+109
+Requires:
+Level 80
+,
+115 Int
+Warded Helm
+Armour
+:
+179
+Evasion Rating
+:
+163
+Requires:
+Level 65
+,
+50 Str
+,
+50 Dex
+Cryptic Helm
+Armour
+:
+188
+Evasion Rating
+:
+171
+Requires:
+Level 70
+,
+54 Str
+,
+54 Dex
+Champion Helm
+Armour
+:
+197
+Evasion Rating
+:
+179
+Requires:
+Level 75
+,
+59 Str
+,
+59 Dex
+Gladiatorial Helm
+Armour
+:
+206
+Evasion Rating
+:
+187
+Requires:
+Level 80
+,
+63 Str
+,
+63 Dex
+Druidic Crown
+Armour
+:
+179
+Energy Shield
+:
+50
+Requires:
+Level 65
+,
+50 Str
+,
+50 Int
+Saintly Crown
+Armour
+:
+188
+Energy Shield
+:
+52
+Requires:
+Level 70
+,
+54 Str
+,
+54 Int
+Divine Crown
+Armour
+:
+197
+Energy Shield
+:
+55
+Requires:
+Level 75
+,
+59 Str
+,
+59 Int
+Cryptic Crown
+Armour
+:
+206
+Energy Shield
+:
+57
+Requires:
+Level 80
+,
+63 Str
+,
+63 Int
+Brigand Mask
+Evasion Rating
+:
+163
+Energy Shield
+:
+50
+Requires:
+Level 65
+,
+50 Dex
+,
+50 Int
+Faridun Mask
+Evasion Rating
+:
+171
+Energy Shield
+:
+52
+Requires:
+Level 70
+,
+54 Dex
+,
+54 Int
+Soaring Mask
+Evasion Rating
+:
+179
+Energy Shield
+:
+55
+Requires:
+Level 75
+,
+59 Dex
+,
+59 Int
+Grinning Mask
+Evasion Rating
+:
+187
+Energy Shield
+:
+57
+Requires:
+Level 80
+,
+63 Dex
+,
+63 Int
+Runeforged Rusted Greathelm
+Armour
+:
+29
+Runic Ward
+:
+19
+Runeforged Soldier Greathelm
+Armour
+:
+80
+Runic Ward
+:
+29
+Requires:
+Level 12
+,
+19 Str
+Runeforged Wrapped Greathelm
+Armour
+:
+99
+Runic Ward
+:
+35
+Requires:
+Level 16
+,
+25 Str
+Runeforged Spired Greathelm
+Armour
+:
+149
+Runic Ward
+:
+49
+Requires:
+Level 27
+,
+40 Str
+Runeforged Elite Greathelm
+Armour
+:
+177
+Runic Ward
+:
+49
+Requires:
+Level 33
+,
+48 Str
+Runeforged Warrior Greathelm
+Armour
+:
+191
+Runic Ward
+:
+50
+Requires:
+Level 36
+,
+52 Str
+Runeforged Commander Greathelm
+Armour
+:
+233
+Runic Ward
+:
+56
+Requires:
+Level 45
+,
+64 Str
+Runeforged Fierce Greathelm
+Armour
+:
+260
+Runic Ward
+:
+57
+Requires:
+Level 51
+,
+73 Str
+Runeforged Sentinel Greathelm
+Armour
+:
+274
+Runic Ward
+:
+63
+Requires:
+Level 54
+,
+77 Str
+Runeforged Goliath Greathelm
+Armour
+:
+263
+Runic Ward
+:
+82
+Requires:
+Level 58
+,
+82 Str
+Runeforged Guardian Greathelm
+Armour
+:
+245
+Runic Ward
+:
+133
+Requires:
+Level 61
+,
+86 Str
+Runeforged Shabby Hood
+Evasion Rating
+:
+19
+Runic Ward
+:
+19
+Runeforged Felt Cap
+Evasion Rating
+:
+58
+Runic Ward
+:
+27
+Requires:
+Level 10
+,
+17 Dex
+Runeforged Lace Hood
+Evasion Rating
+:
+84
+Runic Ward
+:
+35
+Requires:
+Level 16
+,
+25 Dex
+Runeforged Swathed Cap
+Evasion Rating
+:
+127
+Runic Ward
+:
+48
+Requires:
+Level 26
+,
+38 Dex
+Runeforged Hunter Hood
+Evasion Rating
+:
+158
+Runic Ward
+:
+49
+Requires:
+Level 33
+,
+48 Dex
+Runeforged Viper Cap
+Evasion Rating
+:
+179
+Runic Ward
+:
+52
+Requires:
+Level 38
+,
+54 Dex
+Runeforged Corsair Cap
+Evasion Rating
+:
+210
+Runic Ward
+:
+56
+Requires:
+Level 45
+,
+64 Dex
+Runeforged Leatherbound Hood
+Evasion Rating
+:
+231
+Runic Ward
+:
+56
+Requires:
+Level 50
+,
+71 Dex
+Runeforged Velvet Cap
+Evasion Rating
+:
+248
+Runic Ward
+:
+63
+Requires:
+Level 54
+,
+77 Dex
+Runeforged Covert Hood
+Evasion Rating
+:
+235
+Runic Ward
+:
+81
+Requires:
+Level 57
+,
+81 Dex
+Runeforged Plumed Cap
+Evasion Rating
+:
+223
+Runic Ward
+:
+133
+Requires:
+Level 61
+,
+86 Dex
+Runeforged Twig Circlet
+Energy Shield
+:
+19
+Runic Ward
+:
+19
+Runeforged Wicker Tiara
+Energy Shield
+:
+29
+Runic Ward
+:
+27
+Requires:
+Level 10
+,
+17 Int
+Runeforged Beaded Circlet
+Energy Shield
+:
+35
+Runic Ward
+:
+35
+Requires:
+Level 16
+,
+25 Int
+Runeforged Chain Tiara
+Energy Shield
+:
+47
+Runic Ward
+:
+48
+Requires:
+Level 26
+,
+38 Int
+Runeforged Feathered Tiara
+Energy Shield
+:
+54
+Runic Ward
+:
+49
+Requires:
+Level 33
+,
+48 Int
+Runeforged Gold Circlet
+Energy Shield
+:
+62
+Runic Ward
+:
+55
+Requires:
+Level 40
+,
+58 Int
+Runeforged Vermeil Circlet
+Energy Shield
+:
+68
+Runic Ward
+:
+56
+Requires:
+Level 45
+,
+64 Int
+Runeforged Jade Tiara
+Energy Shield
+:
+73
+Runic Ward
+:
+56
+Requires:
+Level 50
+,
+71 Int
+Runeforged Noble Circlet
+Energy Shield
+:
+78
+Runic Ward
+:
+63
+Requires:
+Level 54
+,
+77 Int
+Runeforged Twilight Tiara
+Energy Shield
+:
+75
+Runic Ward
+:
+83
+Requires:
+Level 59
+,
+83 Int
+Runeforged Magus Tiara
+Energy Shield
+:
+69
+Runic Ward
+:
+133
+Requires:
+Level 61
+,
+86 Int
+Runeforged Brimmed Helm
+Armour
+:
+26
+Evasion Rating
+:
+20
+Runic Ward
+:
+26
+Requires:
+Level 5
+,
+7 Str
+,
+7 Dex
+Runeforged Guarded Helm
+Armour
+:
+42
+Evasion Rating
+:
+34
+Runic Ward
+:
+32
+Requires:
+Level 11
+,
+11 Str
+,
+11 Dex
+Runeforged Visored Helm
+Armour
+:
+54
+Evasion Rating
+:
+46
+Runic Ward
+:
+35
+Requires:
+Level 16
+,
+15 Str
+,
+15 Dex
+Runeforged Cowled Helm
+Armour
+:
+80
+Evasion Rating
+:
+70
+Runic Ward
+:
+41
+Requires:
+Level 26
+,
+22 Str
+,
+22 Dex
+Runeforged Shielded Helm
+Armour
+:
+97
+Evasion Rating
+:
+87
+Runic Ward
+:
+44
+Requires:
+Level 33
+,
+27 Str
+,
+27 Dex
+Runeforged Closed Helm
+Armour
+:
+128
+Evasion Rating
+:
+115
+Runic Ward
+:
+52
+Requires:
+Level 45
+,
+36 Str
+,
+36 Dex
+Runeforged Decorated Helm
+Armour
+:
+151
+Evasion Rating
+:
+137
+Runic Ward
+:
+63
+Requires:
+Level 54
+,
+42 Str
+,
+42 Dex
+Runeforged Gallant Helm
+Armour
+:
+152
+Evasion Rating
+:
+138
+Runic Ward
+:
+85
+Requires:
+Level 61
+,
+48 Str
+,
+48 Dex
+Runeforged Iron Crown
+Armour
+:
+26
+Energy Shield
+:
+13
+Runic Ward
+:
+26
+Requires:
+Level 5
+,
+7 Str
+,
+7 Int
+Runeforged Horned Crown
+Armour
+:
+39
+Energy Shield
+:
+16
+Runic Ward
+:
+30
+Requires:
+Level 10
+,
+10 Str
+,
+10 Int
+Runeforged Cultist Crown
+Armour
+:
+54
+Energy Shield
+:
+19
+Runic Ward
+:
+35
+Requires:
+Level 16
+,
+15 Str
+,
+15 Int
+Runeforged Martyr Crown
+Armour
+:
+85
+Energy Shield
+:
+27
+Runic Ward
+:
+43
+Requires:
+Level 28
+,
+23 Str
+,
+23 Int
+Runeforged Heavy Crown
+Armour
+:
+97
+Energy Shield
+:
+30
+Runic Ward
+:
+44
+Requires:
+Level 33
+,
+27 Str
+,
+27 Int
+Runeforged Spiritbone Crown
+Armour
+:
+128
+Energy Shield
+:
+37
+Runic Ward
+:
+52
+Requires:
+Level 45
+,
+36 Str
+,
+36 Int
+Runeforged Lavish Crown
+Armour
+:
+151
+Energy Shield
+:
+43
+Runic Ward
+:
+63
+Requires:
+Level 54
+,
+42 Str
+,
+42 Int
+Runeforged Archon Crown
+Armour
+:
+152
+Energy Shield
+:
+42
+Runic Ward
+:
+85
+Requires:
+Level 61
+,
+48 Str
+,
+48 Int
+Runeforged Hewn Mask
+Evasion Rating
+:
+20
+Energy Shield
+:
+13
+Runic Ward
+:
+26
+Requires:
+Level 5
+,
+7 Dex
+,
+7 Int
+Runeforged Face Mask
+Evasion Rating
+:
+32
+Energy Shield
+:
+16
+Runic Ward
+:
+30
+Requires:
+Level 10
+,
+10 Dex
+,
+10 Int
+Runeforged Hooded Mask
+Evasion Rating
+:
+46
+Energy Shield
+:
+19
+Runic Ward
+:
+35
+Requires:
+Level 16
+,
+15 Dex
+,
+15 Int
+Runeforged Veiled Mask
+Evasion Rating
+:
+75
+Energy Shield
+:
+27
+Runic Ward
+:
+43
+Requires:
+Level 28
+,
+23 Dex
+,
+23 Int
+Runeforged Tribal Mask
+Evasion Rating
+:
+87
+Energy Shield
+:
+30
+Runic Ward
+:
+44
+Requires:
+Level 33
+,
+27 Dex
+,
+27 Int
+Runeforged Solid Mask
+Evasion Rating
+:
+115
+Energy Shield
+:
+37
+Runic Ward
+:
+52
+Requires:
+Level 45
+,
+36 Dex
+,
+36 Int
+Runeforged Shaded Mask
+Evasion Rating
+:
+137
+Energy Shield
+:
+43
+Runic Ward
+:
+63
+Requires:
+Level 54
+,
+42 Dex
+,
+42 Int
+Runeforged Death Mask
+Evasion Rating
+:
+138
+Energy Shield
+:
+42
+Runic Ward
+:
+85
+Requires:
+Level 61
+,
+48 Dex
+,
+48 Int
+Runeforged Elegant Greathelm
+Armour
+:
+252
+Runic Ward
+:
+60
+Requires:
+Level 54
+,
+77 Str
+Runeforged Noble Greathelm
+Armour
+:
+238
+Runic Ward
+:
+104
+Requires:
+Level 59
+,
+83 Str
+Runeforged Wrapped Cap
+Evasion Rating
+:
+219
+Runic Ward
+:
+72
+Requires:
+Level 54
+,
+77 Dex
+Runeforged Deerstalker Hood
+Evasion Rating
+:
+227
+Runic Ward
+:
+91
+Requires:
+Level 59
+,
+83 Dex
+Runeforged Sandsworn Tiara
+Energy Shield
+:
+75
+Runic Ward
+:
+48
+Requires:
+Level 54
+,
+77 Int
+Runeforged Jungle Tiara
+Energy Shield
+:
+67
+Runic Ward
+:
+104
+Requires:
+Level 59
+,
+83 Int
+Runeforged Cabalist Helm
+Armour
+:
+121
+Evasion Rating
+:
+109
+Runic Ward
+:
+96
+Requires:
+Level 54
+,
+42 Str
+,
+42 Dex
+Runeforged Gladiatorial Helm
+Armour
+:
+150
+Evasion Rating
+:
+137
+Runic Ward
+:
+65
+Requires:
+Level 59
+,
+46 Str
+,
+46 Dex
+Runeforged Hallowed Crown
+Armour
+:
+127
+Energy Shield
+:
+36
+Runic Ward
+:
+84
+Requires:
+Level 54
+,
+42 Str
+,
+42 Int
+Runeforged Inquisitor Crown
+Armour
+:
+157
+Energy Shield
+:
+44
+Runic Ward
+:
+52
+Requires:
+Level 59
+,
+46 Str
+,
+46 Int
+Runeforged Pariah Mask
+Evasion Rating
+:
+126
+Energy Shield
+:
+39
+Runic Ward
+:
+60
+Requires:
+Level 54
+,
+42 Dex
+,
+42 Int
+Runeforged Avian Mask
+Evasion Rating
+:
+125
+Energy Shield
+:
+39
+Runic Ward
+:
+91
+Requires:
+Level 59
+,
+46 Dex
+,
+46 Int
+Runeforged Grand Visage
+Armour
+:
+113
+Evasion Rating
+:
+103
+Energy Shield
+:
+31
+Runic Ward
+:
+56
+Requires:
+Level 65
+,
+36 Str
+,
+36 Dex
+,
+36 Int
+Runeforged Warmonger Greathelm
+Armour
+:
+305
+Runic Ward
+:
+56
+Requires:
+Level 65
+,
+91 Str
+Runeforged Masked Greathelm
+Armour
+:
+279
+Runic Ward
+:
+85
+Requires:
+Level 70
+,
+99 Str
+Runeforged Paragon Greathelm
+Armour
+:
+351
+Runic Ward
+:
+42
+Requires:
+Level 75
+,
+107 Str
+Runeforged Imperial Greathelm
+Armour
+:
+169
+Runic Ward
+:
+240
+Requires:
+Level 80
+,
+115 Str
+Runeforged Woven Cap
+Evasion Rating
+:
+290
+Runic Ward
+:
+42
+Requires:
+Level 65
+,
+91 Dex
+Runeforged Desert Cap
+Evasion Rating
+:
+243
+Runic Ward
+:
+99
+Requires:
+Level 70
+,
+99 Dex
+Runeforged Trapper Hood
+Evasion Rating
+:
+320
+Runic Ward
+:
+42
+Requires:
+Level 75
+,
+107 Dex
+Runeforged Freebooter Cap
+Evasion Rating
+:
+154
+Runic Ward
+:
+240
+Requires:
+Level 80
+,
+115 Dex
+Runeforged Skycrown Tiara
+Energy Shield
+:
+85
+Runic Ward
+:
+56
+Requires:
+Level 65
+,
+91 Int
+Runeforged Sorcerous Tiara
+Energy Shield
+:
+70
+Runic Ward
+:
+113
+Requires:
+Level 70
+,
+99 Int
+Runeforged Kamasan Tiara
+Energy Shield
+:
+97
+Runic Ward
+:
+42
+Requires:
+Level 75
+,
+107 Int
+Runeforged Ancestral Tiara
+Energy Shield
+:
+47
+Runic Ward
+:
+240
+Requires:
+Level 80
+,
+115 Int
+Runeforged Warded Helm
+Armour
+:
+172
+Evasion Rating
+:
+156
+Runic Ward
+:
+48
+Requires:
+Level 65
+,
+50 Str
+,
+50 Dex
+Runeforged Cryptic Helm
+Armour
+:
+154
+Evasion Rating
+:
+140
+Runic Ward
+:
+85
+Requires:
+Level 70
+,
+54 Str
+,
+54 Dex
+Runeforged Champion Helm
+Armour
+:
+186
+Evasion Rating
+:
+169
+Runic Ward
+:
+56
+Requires:
+Level 75
+,
+59 Str
+,
+59 Dex
+Runeforged Gladiatorial Helm
+Armour
+:
+86
+Evasion Rating
+:
+78
+Runic Ward
+:
+254
+Requires:
+Level 80
+,
+63 Str
+,
+63 Dex
+Runeforged Druidic Crown
+Armour
+:
+168
+Energy Shield
+:
+47
+Runic Ward
+:
+56
+Requires:
+Level 65
+,
+50 Str
+,
+50 Int
+Runeforged Saintly Crown
+Armour
+:
+139
+Energy Shield
+:
+39
+Runic Ward
+:
+113
+Requires:
+Level 70
+,
+54 Str
+,
+54 Int
+Runeforged Divine Crown
+Armour
+:
+186
+Energy Shield
+:
+52
+Runic Ward
+:
+56
+Requires:
+Level 75
+,
+59 Str
+,
+59 Int
+Runeforged Cryptic Crown
+Armour
+:
+86
+Energy Shield
+:
+24
+Runic Ward
+:
+254
+Requires:
+Level 80
+,
+63 Str
+,
+63 Int
+Runeforged Brigand Mask
+Evasion Rating
+:
+160
+Energy Shield
+:
+49
+Runic Ward
+:
+42
+Requires:
+Level 65
+,
+50 Dex
+,
+50 Int
+Runeforged Faridun Mask
+Evasion Rating
+:
+133
+Energy Shield
+:
+41
+Runic Ward
+:
+99
+Requires:
+Level 70
+,
+54 Dex
+,
+54 Int
+Runeforged Soaring Mask
+Evasion Rating
+:
+169
+Energy Shield
+:
+52
+Runic Ward
+:
+56
+Requires:
+Level 75
+,
+59 Dex
+,
+59 Int
+Runeforged Grinning Mask
+Evasion Rating
+:
+78
+Energy Shield
+:
+24
+Runic Ward
+:
+254
+Requires:
+Level 80
+,
+63 Dex
+,
+63 Int
+Runemastered Lace Hood
+Evasion Rating
+:
+90
+Runic Ward
+:
+72
+Requires:
+Level 38
+,
+54 Dex
+Runemastered Rusted Greathelm
+Armour
+:
+360
+Runic Ward
+:
+36
+Requires:
+Level 38
+,
+54 Str
+Runemastered Soldier Greathelm
+Armour
+:
+140
+Runic Ward
+:
+54
+Requires:
+Level 38
+,
+54 Str
+Runemastered Wrapped Greathelm
+Armour
+:
+170
+Runic Ward
+:
+27
+Requires:
+Level 38
+,
+54 Str
+Runemastered Spired Greathelm
+Armour
+:
+115
+Runic Ward
+:
+85
+Requires:
+Level 40
+,
+58 Str
+Runemastered Elite Greathelm
+Armour
+:
+209
+Runic Ward
+:
+61
+Requires:
+Level 55
+,
+78 Str
+Runemastered Warrior Greathelm
+Armour
+:
+111
+Runic Ward
+:
+147
+Requires:
+Level 55
+,
+78 Str
+Runemastered Fierce Greathelm
+Armour
+:
+334
+Runic Ward
+:
+24
+Requires:
+Level 55
+,
+78 Str
+Runemastered Shabby Hood
+Runic Ward
+:
+201
+Requires:
+Level 38
+,
+54 Dex
+Runemastered Felt Cap
+Evasion Rating
+:
+134
+Runic Ward
+:
+54
+Requires:
+Level 38
+,
+54 Dex
+Runemastered Hunter Hood
+Evasion Rating
+:
+73
+Runic Ward
+:
+75
+Requires:
+Level 40
+,
+58 Dex
+Runemastered Viper Cap
+Evasion Rating
+:
+139
+Runic Ward
+:
+110
+Requires:
+Level 55
+,
+78 Dex
+Runemastered Corsair Cap
+Evasion Rating
+:
+202
+Runic Ward
+:
+37
+Requires:
+Level 55
+,
+78 Dex
+Runemastered Leatherbound Hood
+Evasion Rating
+:
+266
+Runic Ward
+:
+28
+Requires:
+Level 65
+,
+91 Dex
+Runemastered Velvet Cap
+Evasion Rating
+:
+222
+Runic Ward
+:
+70
+Requires:
+Level 65
+,
+91 Dex
+Runemastered Covert Hood
+Evasion Rating
+:
+129
+Runic Ward
+:
+124
+Requires:
+Level 56
+,
+79 Dex
+Runemastered Plumed Cap
+Evasion Rating
+:
+178
+Runic Ward
+:
+113
+Requires:
+Level 65
+,
+91 Dex
+Runemastered Twig Circlet
+Energy Shield
+:
+48
+Runic Ward
+:
+36
+Requires:
+Level 38
+,
+54 Int
+Runemastered Wicker Tiara
+Energy Shield
+:
+45
+Runic Ward
+:
+45
+Requires:
+Level 38
+,
+54 Int
+Runemastered Beaded Circlet
+Energy Shield
+:
+24
+Runic Ward
+:
+72
+Requires:
+Level 38
+,
+54 Int
+Runemastered Chain Tiara
+Energy Shield
+:
+62
+Requires:
+Level 40
+,
+58 Int
+Runemastered Feathered Tiara
+Energy Shield
+:
+32
+Runic Ward
+:
+98
+Requires:
+Level 55
+,
+78 Int
+Runemastered Gold Circlet
+Energy Shield
+:
+16
+Runic Ward
+:
+196
+Requires:
+Level 55
+,
+78 Int
+Runemastered Vermeil Circlet
+Energy Shield
+:
+67
+Runic Ward
+:
+37
+Requires:
+Level 55
+,
+78 Int
+Runemastered Jade Tiara
+Energy Shield
+:
+45
+Runic Ward
+:
+141
+Requires:
+Level 65
+,
+91 Int
+Runemastered Twilight Tiara
+Energy Shield
+:
+72
+Runic Ward
+:
+56
+Requires:
+Level 65
+,
+91 Int
+Runemastered Magus Tiara
+Energy Shield
+:
+68
+Runic Ward
+:
+70
+Requires:
+Level 65
+,
+91 Int
+Runemastered Brimmed Helm
+Armour
+:
+44
+Evasion Rating
+:
+39
+Runic Ward
+:
+109
+Requires:
+Level 38
+,
+31 Str
+,
+31 Dex
+Runemastered Guarded Helm
+Armour
+:
+275
+Evasion Rating
+:
+247
+Runic Ward
+:
+36
+Requires:
+Level 38
+,
+31 Str
+,
+31 Dex
+Runemastered Visored Helm
+Armour
+:
+77
+Evasion Rating
+:
+69
+Runic Ward
+:
+54
+Requires:
+Level 38
+,
+31 Str
+,
+31 Dex
+Runemastered Cowled Helm
+Armour
+:
+104
+Evasion Rating
+:
+93
+Runic Ward
+:
+19
+Requires:
+Level 40
+,
+32 Str
+,
+32 Dex
+Runemastered Shielded Helm
+Armour
+:
+107
+Evasion Rating
+:
+97
+Runic Ward
+:
+122
+Requires:
+Level 55
+,
+43 Str
+,
+43 Dex
+Runemastered Decorated Helm
+Armour
+:
+161
+Evasion Rating
+:
+146
+Runic Ward
+:
+70
+Requires:
+Level 65
+,
+50 Str
+,
+50 Dex
+Runemastered Ancient Visor
+Armour
+:
+168
+Evasion Rating
+:
+153
+Runic Ward
+:
+59
+Requires:
+Level 65
+,
+59 Str
+,
+59 Dex
+Runemastered Iron Crown
+Armour
+:
+72
+Energy Shield
+:
+21
+Runic Ward
+:
+72
+Requires:
+Level 38
+,
+31 Str
+,
+31 Int
+Runemastered Horned Crown
+Armour
+:
+83
+Energy Shield
+:
+25
+Runic Ward
+:
+54
+Requires:
+Level 38
+,
+31 Str
+,
+31 Int
+Runemastered Cultist Crown
+Armour
+:
+165
+Energy Shield
+:
+50
+Runic Ward
+:
+49
+Requires:
+Level 38
+,
+31 Str
+,
+31 Int
+Runemastered Martyr Crown
+Armour
+:
+66
+Energy Shield
+:
+20
+Runic Ward
+:
+81
+Requires:
+Level 40
+,
+32 Str
+,
+32 Int
+Runemastered Heavy Crown
+Armour
+:
+77
+Energy Shield
+:
+22
+Runic Ward
+:
+122
+Requires:
+Level 55
+,
+43 Str
+,
+43 Int
+Runemastered Spiritbone Crown
+Armour
+:
+116
+Energy Shield
+:
+32
+Runic Ward
+:
+113
+Requires:
+Level 65
+,
+50 Str
+,
+50 Int
+Has
+3
+Sockets
+Runemastered Spiritbone Crown
+Armour
+:
+116
+Energy Shield
+:
+32
+Runic Ward
+:
+113
+Requires:
+Level 65
+,
+50 Str
+,
+50 Int
+(25
+—
+50)
+% increased
+Runic Ward
+Regeneration Rate
++250
+Intelligence
+Requirement
+100
+% reduced Duration of
+Curses
+on you
+Runemastered Spiritbone Crown
+Armour
+:
+116
+Energy Shield
+:
+32
+Runic Ward
+:
+113
+Requires:
+Level 65
+,
+50 Str
+,
+50 Int
+Every
+5
+seconds, gain a
+Verisium Infusion
+Runemastered Grand Visage
+Armour
+:
+95
+Evasion Rating
+:
+87
+Energy Shield
+:
+26
+Runic Ward
+:
+155
+Requires:
+Level 65
+,
+36 Str
+,
+36 Dex
+,
+36 Int
+Runemastered Tenebrous Crown
+Armour
+:
+143
+Energy Shield
+:
+40
+Runic Ward
+:
+56
+Requires:
+Level 65
+,
+59 Str
+,
+59 Int
+Runemastered Hewn Mask
+Evasion Rating
+:
+30
+Energy Shield
+:
+10
+Runic Ward
+:
+54
+Requires:
+Level 38
+,
+31 Dex
+,
+31 Int
+Runemastered Face Mask
+Evasion Rating
+:
+118
+Energy Shield
+:
+40
+Runic Ward
+:
+18
+Requires:
+Level 38
+,
+31 Dex
+,
+31 Int
+Runemastered Hooded Mask
+Evasion Rating
+:
+69
+Energy Shield
+:
+23
+Runic Ward
+:
+54
+Requires:
+Level 38
+,
+31 Dex
+,
+31 Int
+Runemastered Veiled Mask
+Evasion Rating
+:
+78
+Energy Shield
+:
+26
+Runic Ward
+:
+57
+Requires:
+Level 40
+,
+32 Dex
+,
+32 Int
+Runemastered Tribal Mask
+Evasion Rating
+:
+105
+Energy Shield
+:
+33
+Runic Ward
+:
+47
+Requires:
+Level 52
+,
+41 Dex
+,
+41 Int
+Runemastered Solid Mask
+Evasion Rating
+:
+125
+Energy Shield
+:
+39
+Runic Ward
+:
+37
+Requires:
+Level 55
+,
+43 Dex
+,
+43 Int
+Runemastered Death Mask
+Evasion Rating
+:
+130
+Energy Shield
+:
+40
+Runic Ward
+:
+70
+Requires:
+Level 65
+,
+50 Dex
+,
+50 Int
+Vaal Orb Corrupted Enchantment /8
+1
+1
+1
+(10
+—
+20)
+% reduced
+Attribute
+Requirements
+Item Level
+Local
+Weight
+1
+(10
+—
+20)
+% reduced
+Attribute
+Requirements
+1
+Close
+1
+1
+1
+Elemental
+Cold
+Resistance
++(1
+—
+3)
+% to
+Maximum Cold Resistance
+Item Level
+Global
+Weight
+1
++(1
+—
+3)
+% to
+Maximum Cold Resistance
+Elemental
+Cold
+Resistance
+1
+Close
+1
+1
+1
++(20
+—
+30)
+to
+Spirit
+Item Level
+Global
+Weight
+1
++(20
+—
+30)
+to
+Spirit
+1
+Close
+1
+1
+1
++1
+to Maximum
+Power Charges
+Item Level
+Global
+Weight
+1
++1
+to Maximum
+Power Charges
+1
+Close
+1
+1
+1
+Attack
++(50
+—
+100)
+to
+Accuracy
+Rating
+Item Level
+Global
+Weight
+1
++(50
+—
+100)
+to
+Accuracy
+Rating
+Attack
+1
+Close
+1
+1
+1
+Life
+(15
+—
+25)
+% increased Life Regeneration rate
+Item Level
+Global
+Weight
+1
+(15
+—
+25)
+% increased Life Regeneration rate
+Life
+1
+Close
+1
+1
+1
+Mana
+(20
+—
+30)
+% increased Mana Regeneration Rate
+Item Level
+Global
+Weight
+1
+(20
+—
+30)
+% increased Mana Regeneration Rate
+Mana
+1
+Close
+1
+1
+1
+Minion
+Gem
++1
+to Level of all
+Minion
+Skills
+Item Level
+Global
+Weight
+1
++1
+to Level of all
+Minion
+Skills
+Minion
+Gem
+1
+Close
+8
+1
+Total
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright &copy; 2014-2026 PoE2DB.
+topbanner970("bottom_banner");
+$(document).ready(function()
+{
+if (window.location.hostname != "poedb.tw" && window.location.hostname != "poe2db.tw") {
+window.location.href="https://poedb.tw/";
+}
+});

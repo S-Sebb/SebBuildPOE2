@@ -1,0 +1,2112 @@
+One Hand Swords - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+One Hand Swords Unique /2
+One Hand Swords Item /27
+Modifiers Calc
+Vaal Orb Corrupted Enchantment /12
+Skill Gems Gemcutting /7
+One Hand Sword /53
+Melee Skills /6
+One Hand Swords Unique /2
+One Hand Swords
+Elysium
+Sickle Sword
+One Hand Swords
+Requires:
+Level 27
+,
+24 Str
+,
+33 Dex
+Grants Skill: Level 8
+Siege of Sands
+25
+% increased
+Melee
+Strike
+Range with this weapon
+Gain
+Sand-Ingrained
+after using a Skill from
+Ready Stance
+Adds 29 to 41 [Physical
++239 to [Accuracy
+Hits [ArmourBreak
+14% increased
+Attack
+Speed
+23% increased Area of Effect
+Benevolence
+Commander Sword
+One Hand Swords
+Requires:
+Level 54
+,
+44 Str
+,
+62 Dex
+Grants Skill: Level 13
+Tear Through Reality
+Rallies
+for
+(10
+—
+12)
+% of Weapon Damage
+(200
+—
+300)
+% increased
+Magnitude
+of
+Ignite
+inflicted with this weapon
+Chaos Incarnate
+play makoto chaos slash effects on strikes [1]
++10.74% to [Critical
+Adds 144 to 295
+Chaos
+damage
+One Hand Swords Item /27
+Swords
+Swords are
+Melee
+weapons that can be
+One-Handed
+or
+Two-Handed
+. Swords require
+Strength
+and
+Dexterity
+to equip. Wielding a
+One-Handed
+Sword in your Off Hand grants
+Parry
+.
+Many Sword
+Attacks
+can be strung together into flowing combos.
+Golden Blade
+Physical
+Damage:
+3-28
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.1
+Weapon Range:
+1.3
++(16
+—
+24)
+to all
+Attributes
+Energy Blade
+Critical Hit
+Chance:
+7%
+Attacks per Second:
+1.7
+Weapon Range:
+1.3
+Shortsword
+Physical
+Damage:
+6-9
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.55
+Weapon Range:
+1.3
+Broadsword
+Physical
+Damage:
+9-12
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.5
+Weapon Range:
+1.3
+Requires:
+Level 5
+,
+8 Str
+,
+9 Dex
+Sanctuary Sword
+Physical
+Damage:
+10-17
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.45
+Weapon Range:
+1.3
+Requires:
+Level 10
+,
+11 Str
+,
+15 Dex
+Parried
+Debuff
+lasts for an additional
++1
+second
+Scimitar
+Physical
+Damage:
+14-23
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.55
+Weapon Range:
+1.3
+Requires:
+Level 16
+,
+16 Str
+,
+21 Dex
+Charred Shortsword
+Physical
+Damage:
+15.4-28.7
+Fire Damage:
+6.6-12.3
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.45
+Weapon Range:
+1.3
+Requires:
+Level 22
+,
+20 Str
+,
+28 Dex
+Ignites
+you inflict deal Damage
+(15
+—
+25)
+% faster
+local weapon implicit hidden % base damage is fire [30]
+Sickle Sword
+Physical
+Damage:
+17-36
+Critical Hit
+Chance:
+7%
+Attacks per Second:
+1.4
+Weapon Range:
+1.3
+Requires:
+Level 27
+,
+24 Str
+,
+33 Dex
+25
+% increased
+Melee
+Strike
+Range with this weapon
+Slaughter Blade
+Physical
+Damage:
+29-43
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.35
+Weapon Range:
+1.3
+Requires:
+Level 33
+,
+29 Str
+,
+39 Dex
+Treasured Blade
+Physical
+Damage:
+29-39
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.45
+Weapon Range:
+1.3
+Requires:
+Level 37
+,
+32 Str
+,
+44 Dex
+(15
+—
+20)
+% increased
+Rarity of Items
+found
+Cutlass
+Physical
+Damage:
+33-49
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.5
+Weapon Range:
+1.3
+Requires:
+Level 45
+,
+37 Str
+,
+52 Dex
+Ready Stance
+has
+25
+% less Movement Speed Penalty
+Runic Shortsword
+Physical
+Damage:
+25-51
+Critical Hit
+Chance:
+6%
+Attacks per Second:
+1.5
+Weapon Range:
+1.3
+Requires:
+Level 48
+,
+40 Str
+,
+55 Dex
++1
+to maximum Sockets
+Kopis
+Physical
+Damage:
+30-56
+Critical Hit
+Chance:
+8%
+Attacks per Second:
+1.4
+Weapon Range:
+1.3
+Requires:
+Level 51
+,
+42 Str
+,
+59 Dex
+Commander Sword
+Physical
+Damage:
+40-54
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.45
+Weapon Range:
+1.3
+Requires:
+Level 54
+,
+44 Str
+,
+62 Dex
+Rallies
+for
+(10
+—
+12)
+% of Weapon Damage
+Falchion
+Physical
+Damage:
+40-67
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.4
+Weapon Range:
+1.3
+Requires:
+Level 57
+,
+46 Str
+,
+65 Dex
+Gothic Sword
+Physical
+Damage:
+35-53
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.45
+Weapon Range:
+1.3
+Requires:
+Level 61
+,
+49 Str
+,
+69 Dex
+Your
+Strikes
+are
+Vampirically Boosted
+once every
+6
+seconds
+Dark Blade
+Physical
+Damage:
+33-69
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.45
+Weapon Range:
+1.3
+Requires:
+Level 63
+,
+51 Str
+,
+72 Dex
+Grants
+(2
+—
+3)
+Rage
+on
+Hit
+Gains
+1
+to
+2
+Added
+Chaos
+damage per
+Rage
+Mortuary Sword
+Physical
+Damage:
+40-67
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.45
+Weapon Range:
+1.3
+Requires:
+Level 67
+,
+57 Str
+,
+78 Dex
+Parried
+Debuff
+lasts for an additional
++1
+second
+Sabre
+Physical
+Damage:
+42-70
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.55
+Weapon Range:
+1.3
+Requires:
+Level 71
+,
+67 Str
+,
+88 Dex
+Molten Shortsword
+Physical
+Damage:
+43.4-79.8
+Fire Damage:
+18.6-34.2
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.45
+Weapon Range:
+1.3
+Requires:
+Level 79
+,
+82 Str
+,
+102 Dex
+Ignites
+you inflict deal Damage
+(15
+—
+25)
+% faster
+local weapon implicit hidden % base damage is fire [30]
+Messer
+Physical
+Damage:
+52-78
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.5
+Weapon Range:
+1.3
+Requires:
+Level 77
+,
+78 Str
+,
+98 Dex
+Ready Stance
+has
+25
+% less Movement Speed Penalty
+Machete
+Physical
+Damage:
+58-87
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.35
+Weapon Range:
+1.3
+Requires:
+Level 75
+,
+74 Str
+,
+94 Dex
+Kalguuran Shortsword
+Physical
+Damage:
+35-74
+Critical Hit
+Chance:
+6%
+Attacks per Second:
+1.5
+Weapon Range:
+1.3
+Requires:
+Level 73
+,
+76 Str
+,
+92 Dex
++1
+to maximum Sockets
+Imperial Sword
+Physical
+Damage:
+55-74
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.45
+Weapon Range:
+1.3
+Requires:
+Level 78
+,
+80 Str
+,
+100 Dex
+Rallies
+for
+(10
+—
+12)
+% of Weapon Damage
+Vampiric Sword
+Physical
+Damage:
+43-64
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.45
+Weapon Range:
+1.3
+Requires:
+Level 76
+,
+84 Str
+,
+96 Dex
+Your
+Strikes
+are
+Vampirically Boosted
+once every
+6
+seconds
+Temporal Blade
+Physical
+Damage:
+47-78
+Critical Hit
+Chance:
+7%
+Attacks per Second:
+1.4
+Weapon Range:
+1.3
+Requires:
+Level 76
+(8
+—
+12)
+% increased
+Skill Speed
+Golden Blade
+Physical
+Damage:
+6-9
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.55
+Weapon Range:
+1.3
+Show Crafting
+Ulaman
+Amanamu
+Kurgal
+Armour
+Gem
+Caster
+Fire
+Cold
+Lightning
+Chaos
+Physical
+Life
+Elemental
+Attack
+Minion
+Aura
+Mana
+Speed
+Critical
+Evasion
+Energy Shield
+Damage
+Resistance
+Attribute
+Ailment
+Curse
+Charm
+Import Item
+Toggle Hide
+Crafting Project
+Item Level
+:
+Reset
+P
+S
+Craft
+Minimum Modifier Level
+:
+Maximum Modifier Level
+:
+×
+Import Item
+Close
+Reset
+Import Item
+比重資訊
+非遊戲檔案資料。">
+Modifier weight
+information cannot be obtained from game files.
+Vaal Orb Corrupted Enchantment /12
+1
+1
+1
+(10
+—
+20)
+% reduced
+Attribute
+Requirements
+Item Level
+Local
+Weight
+1
+(10
+—
+20)
+% reduced
+Attribute
+Requirements
+1
+Close
+1
+1
+1
+Damage
+Physical
+Attack
+(15
+—
+25)
+% increased
+Physical
+Damage
+Item Level
+Local
+Weight
+1
+(15
+—
+25)
+% increased
+Physical
+Damage
+Damage
+Physical
+Attack
+1
+Close
+1
+1
+1
+Damage
+Elemental
+Fire
+Attack
+Adds
+(9
+—
+14)
+to
+(15
+—
+22)
+Fire
+Damage
+Item Level
+Local
+Weight
+1
+Adds
+(9
+—
+14)
+to
+(15
+—
+22)
+Fire
+Damage
+Damage
+Elemental
+Fire
+Attack
+1
+Close
+1
+1
+1
+Damage
+Elemental
+Cold
+Attack
+Adds
+(8
+—
+12)
+to
+(13
+—
+19)
+Cold
+Damage
+Item Level
+Local
+Weight
+1
+Adds
+(8
+—
+12)
+to
+(13
+—
+19)
+Cold
+Damage
+Damage
+Elemental
+Cold
+Attack
+1
+Close
+1
+1
+1
+Damage
+Elemental
+Lightning
+Attack
+Adds
+(1
+—
+2)
+to
+(29
+—
+43)
+Lightning
+Damage
+Item Level
+Local
+Weight
+1
+Adds
+(1
+—
+2)
+to
+(29
+—
+43)
+Lightning
+Damage
+Damage
+Elemental
+Lightning
+Attack
+1
+Close
+1
+1
+1
+Damage
+Chaos
+Attack
+Adds
+(7
+—
+11)
+to
+(12
+—
+18)
+Chaos
+damage
+Item Level
+Local
+Weight
+1
+Adds
+(7
+—
+11)
+to
+(12
+—
+18)
+Chaos
+damage
+Damage
+Chaos
+Attack
+1
+Close
+1
+1
+1
+Attack
+Speed
+(6
+—
+8)
+% increased
+Attack
+Speed
+Item Level
+Local
+Weight
+1
+(6
+—
+8)
+% increased
+Attack
+Speed
+Attack
+Speed
+1
+Close
+1
+1
+1
+Damage
+Attack
+Critical
++(5
+—
+10)
+% to
+Critical Damage Bonus
+Item Level
+Local
+Weight
+1
++(5
+—
+10)
+% to
+Critical Damage Bonus
+Damage
+Attack
+Critical
+1
+Close
+1
+1
+1
+Causes
+(20
+—
+30)
+% increased
+Stun
+Buildup
+Item Level
+Local
+Weight
+1
+Causes
+(20
+—
+30)
+% increased
+Stun
+Buildup
+1
+Close
+1
+1
+1
+Attack
+(10
+—
+20)
+% increased
+Melee
+Strike
+Range with this weapon
+Item Level
+Local
+Weight
+1
+(10
+—
+20)
+% increased
+Melee
+Strike
+Range with this weapon
+Attack
+1
+Close
+1
+1
+1
+Grants
+1
+Rage
+on
+Hit
+Item Level
+Local
+Weight
+1
+Grants
+1
+Rage
+on
+Hit
+1
+Close
+1
+1
+1
+Damage
+Elemental
+Fire
+Cold
+Lightning
+(20
+—
+30)
+% increased
+Elemental
+Damage with
+Attacks
+Item Level
+Global
+Weight
+1
+(20
+—
+30)
+% increased
+Elemental
+Damage with
+Attacks
+Damage
+Elemental
+Fire
+Cold
+Lightning
+1
+Close
+12
+1
+Total
+Skill Gems Gemcutting /7
+Sword
+Tier
+Gems
+1
+Bloodied Blade
+Sand Scour
+Engage
+Charged Slash
+3
+Haemorrhage
+Earthrend
+Intimidate
+5
+Blade Plunge
+Rending Dash
+Perforate
+7
+Skewer
+Cyclone
+Slicing Winds
+9
+Echoing Strikes
+Gladiator's Prowess
+Blade Conduit
+Bloodhound's Mark
+11
+Eviscerate
+Worldcutter
+13
+Rain of Steel
+Shock and Awe
+Sandblast
+Spirit Gems Gemcutting /3
+Sword
+Tier
+Gems
+4
+Arcane Parry
+War Banner
+Herald of Blood
+Seething Metal
+8
+Defiance Banner
+Overwhelming Presence
+Combat Frenzy
+14
+Dread Banner
+Berserk
+One Hand Sword /53
+AoE
+Attack
+Blocking
+Buff
+Chaining
+Channelling
+Chaos
+Cold
+Companion
+Conditional
+Duration
+Fire
+Fragment
+Herald
+Lightning
+Melee
+Meta
+Minion
+Nova
+Payoff
+Persistent
+Physical
+Projectile
+Slam
+Spell
+Staged
+Storm
+Strike
+Sustained
+Sword
+Totem
+Travel
+Trigger
+Warcry
+Wind
+Bow
+Dagger & Trap
+Mace
+Spear
+Crossbow
+Quarterstaff
+Primal
+CharacterMeleeSkills
+ItemInherentSkills
+Kalguuran
+PassiveSkills
+SkillGems
+UniqueItems
+Bow
+Wind Dancer
+(4)
+Buff
+,
+Attack
+,
+Persistent
+,
+Trigger
+,
+AoE
+,
+Staged
+Herald of Ice
+(4)
+Buff
+,
+Attack
+,
+Persistent
+,
+AoE
+,
+Cold
+,
+Herald
+,
+Payoff
+Herald of Thunder
+(4)
+Buff
+,
+Attack
+,
+Persistent
+,
+AoE
+,
+Lightning
+,
+Herald
+,
+Payoff
+Herald of Plague
+(8)
+Buff
+,
+Persistent
+,
+Chaos
+,
+Herald
+Sword
+Bloodied Blade
+(1)
+Attack
+,
+Sword
+,
+Melee
+,
+Strike
+,
+AoE
+,
+Physical
+,
+Channelling
+Charged Slash
+(1)
+Attack
+,
+Sword
+,
+Melee
+,
+Strike
+,
+Projectile
+,
+AoE
+,
+Lightning
+Engage
+(1)
+Attack
+,
+Sword
+,
+Melee
+,
+Strike
+,
+AoE
+,
+Payoff
+Sand Scour
+(1)
+Attack
+,
+Sword
+,
+Melee
+,
+Strike
+,
+AoE
+,
+Sustained
+,
+Duration
+,
+Channelling
+Earthrend
+(3)
+Attack
+,
+Sword
+,
+Trigger
+,
+Melee
+,
+AoE
+,
+Sustained
+,
+Duration
+Haemorrhage
+(3)
+Attack
+,
+Sword
+,
+Melee
+,
+Strike
+,
+AoE
+,
+Physical
+,
+Payoff
+Seething Metal
+(4)
+Attack
+,
+Buff
+,
+Sword
+,
+Persistent
+,
+Trigger
+,
+Projectile
+,
+AoE
+,
+Duration
+Herald of Blood
+(4)
+Buff
+,
+Attack
+,
+Persistent
+,
+AoE
+,
+Physical
+,
+Herald
+,
+Payoff
+Perforate
+(5)
+Attack
+,
+Sword
+,
+Melee
+,
+Strike
+,
+AoE
+,
+Sustained
+,
+Physical
+,
+Duration
+Rending Dash
+(5)
+Attack
+,
+Sword
+,
+Melee
+,
+AoE
+,
+Physical
+,
+Travel
+,
+Payoff
+Cyclone
+(7)
+Attack
+,
+Sword
+,
+Melee
+,
+Strike
+,
+AoE
+,
+Sustained
+,
+Duration
+,
+Channelling
+,
+Wind
+Skewer
+(7)
+Attack
+,
+Sword
+,
+Melee
+,
+Strike
+,
+Physical
+,
+Travel
+Slicing Winds
+(7)
+Spell
+,
+Attack
+,
+Buff
+,
+Sword
+,
+AoE
+,
+Physical
+,
+Duration
+,
+Conditional
+Blade Conduit
+(9)
+Attack
+,
+Sword
+,
+AoE
+,
+Lightning
+,
+Duration
+,
+Nova
+Echoing Strikes
+(9)
+Spell
+,
+Buff
+,
+Sword
+,
+Conditional
+Gladiator's Prowess
+(9)
+Attack
+,
+Sword
+,
+Melee
+,
+Strike
+,
+AoE
+,
+Sustained
+,
+Physical
+,
+Duration
+,
+Channelling
+Eviscerate
+(11)
+Attack
+,
+Sword
+,
+Melee
+,
+Strike
+,
+AoE
+,
+Physical
+,
+Conditional
+Rain of Steel
+(13)
+Attack
+,
+Sword
+,
+Trigger
+,
+Melee
+,
+Projectile
+,
+AoE
+,
+Sustained
+,
+Duration
+,
+Conditional
+Sandblast
+(13)
+Attack
+,
+Sword
+,
+Melee
+,
+Strike
+,
+AoE
+,
+Sustained
+,
+Physical
+,
+Duration
+,
+Conditional
+Shock and Awe
+(13)
+Spell
+,
+Attack
+,
+Buff
+,
+Sword
+,
+Projectile
+,
+Lightning
+,
+Duration
+,
+Conditional
+Dagger & Trap
+Jagged Edge
+(4)
+Buff
+,
+Persistent
+,
+Duration
+Herald of Plague
+(8)
+Buff
+,
+Persistent
+,
+Chaos
+,
+Herald
+Eclipse
+(13)
+Spell
+,
+Buff
+,
+Conditional
+Mace
+Shockwave Totem
+(3)
+Attack
+,
+Totem
+,
+Melee
+,
+Slam
+,
+AoE
+,
+Duration
+,
+Nova
+Herald of Ash
+(4)
+Attack
+,
+Buff
+,
+Persistent
+,
+AoE
+,
+Fire
+,
+Herald
+Ancestral Cry
+(13)
+Warcry
+,
+Attack
+,
+Buff
+,
+Trigger
+,
+Melee
+,
+Slam
+,
+Projectile
+,
+AoE
+,
+Fire
+,
+Duration
+,
+Nova
+,
+Conditional
+Spear
+Wind Dancer
+(4)
+Buff
+,
+Attack
+,
+Persistent
+,
+Trigger
+,
+AoE
+,
+Staged
+Herald of Blood
+(4)
+Buff
+,
+Attack
+,
+Persistent
+,
+AoE
+,
+Physical
+,
+Herald
+,
+Payoff
+Herald of Thunder
+(4)
+Buff
+,
+Attack
+,
+Persistent
+,
+AoE
+,
+Lightning
+,
+Herald
+,
+Payoff
+Crossbow
+Herald of Thunder
+(4)
+Buff
+,
+Attack
+,
+Persistent
+,
+AoE
+,
+Lightning
+,
+Herald
+,
+Payoff
+Quarterstaff
+Herald of Ice
+(4)
+Buff
+,
+Attack
+,
+Persistent
+,
+AoE
+,
+Cold
+,
+Herald
+,
+Payoff
+Herald of Thunder
+(4)
+Buff
+,
+Attack
+,
+Persistent
+,
+AoE
+,
+Lightning
+,
+Herald
+,
+Payoff
+Primal
+Shockwave Totem
+(3)
+Attack
+,
+Totem
+,
+Melee
+,
+Slam
+,
+AoE
+,
+Duration
+,
+Nova
+Herald of Ash
+(4)
+Attack
+,
+Buff
+,
+Persistent
+,
+AoE
+,
+Fire
+,
+Herald
+Herald of Ice
+(4)
+Buff
+,
+Attack
+,
+Persistent
+,
+AoE
+,
+Cold
+,
+Herald
+,
+Payoff
+CharacterMeleeSkills
+Parry
+(1)
+Blocking
+,
+Attack
+,
+Sword
+,
+Melee
+,
+AoE
+,
+Physical
+,
+Duration
+,
+Channelling
+Parry
+(1)
+Blocking
+,
+Attack
+,
+Sword
+,
+Melee
+,
+AoE
+,
+Physical
+,
+Duration
+,
+Channelling
+Sword Slash
+(1)
+Attack
+,
+Sword
+,
+Melee
+,
+Strike
+,
+AoE
+,
+Sustained
+,
+Duration
+Sword Slash
+(1)
+Attack
+,
+Sword
+,
+Melee
+,
+Strike
+,
+AoE
+,
+Sustained
+,
+Duration
+Sword Slash
+(1)
+Attack
+,
+Sword
+,
+Melee
+,
+Strike
+,
+AoE
+,
+Sustained
+,
+Duration
+ItemInherentSkills
+Maligaro's Extraction
+(1)
+Attack
+,
+Projectile
+,
+AoE
+,
+Physical
+,
+Channelling
+Kalguuran
+Fragments Of The Past
+(1)
+Attack
+,
+Trigger
+,
+Projectile
+,
+AoE
+,
+Sustained
+,
+Cold
+,
+Duration
+,
+Fragment
+Fragments Of The Past
+(1)
+Attack
+,
+Trigger
+,
+Projectile
+,
+AoE
+,
+Sustained
+,
+Cold
+,
+Duration
+,
+Fragment
+Rain of Blades
+(1)
+Attack
+,
+Buff
+,
+Trigger
+,
+AoE
+,
+Duration
+Voltaic Barrier
+(1)
+Attack
+,
+Trigger
+,
+AoE
+,
+Lightning
+,
+Duration
+,
+Chaining
+PassiveSkills
+Archon of Chayula
+(1)
+Buff
+,
+Attack
+,
+Trigger
+,
+AoE
+,
+Sustained
+,
+Physical
+,
+Chaos
+,
+Duration
+,
+Conditional
+,
+Storm
+Bloodstalker
+(1)
+Spell
+,
+Attack
+,
+Trigger
+,
+Projectile
+,
+AoE
+,
+Duration
+Herald of Chayula
+(1)
+Buff
+,
+Attack
+,
+Persistent
+,
+AoE
+,
+Chaos
+,
+Herald
+,
+Payoff
+Hollow Focus
+(1)
+Attack
+,
+Buff
+,
+Persistent
+,
+AoE
+,
+Duration
+Hollow Form
+(1)
+Attack
+,
+Melee
+,
+Sustained
+,
+Channelling
+,
+Meta
+Hollow Resonance
+(1)
+Attack
+,
+Trigger
+,
+AoE
+Manifest Weapon
+(1)
+Minion
+,
+Companion
+,
+Persistent
+Temper Weapon
+(1)
+Attack
+,
+Buff
+,
+Trigger
+,
+Melee
+,
+AoE
+,
+Fire
+,
+Channelling
+Vivid Stampede
+(1)
+Attack
+,
+Trigger
+,
+AoE
+,
+Lightning
+,
+Duration
+Void Illusion
+(1)
+Attack
+,
+Buff
+,
+Persistent
+,
+Trigger
+,
+AoE
+,
+Duration
+SkillGems
+Rending Dash
+(1)
+Attack
+,
+Sword
+,
+Melee
+,
+AoE
+,
+Physical
+,
+Travel
+,
+Payoff
+UniqueItems
+Herald of Ash
+(1)
+Attack
+,
+Buff
+,
+Persistent
+,
+AoE
+,
+Fire
+,
+Herald
+Herald of Ice
+(1)
+Buff
+,
+Attack
+,
+Persistent
+,
+AoE
+,
+Cold
+,
+Herald
+,
+Payoff
+Herald of Thunder
+(1)
+Buff
+,
+Attack
+,
+Persistent
+,
+AoE
+,
+Lightning
+,
+Herald
+,
+Payoff
+Melee Skills /6
+Main Hand
+Off Hand
+Melee Skills
+One Hand Swords
+Unarmed
+Sword Slash
+Unarmed
+One Hand Swords
+Sword Slash
+One Hand Swords
+One Hand Swords
+Sword Slash
+,
+Parry
+One Hand Swords
+Any
+Sword Slash
+Two Hand Swords
+One Hand Swords
+Sword Slash
+,
+Parry
+One Hand Swords
+Two Hand Swords
+Sword Slash
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

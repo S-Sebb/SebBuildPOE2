@@ -1,0 +1,1204 @@
+Slicing Winds - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Slicing Winds SkillGemSlicingWinds
+Supported By /243
+charged_sword buff
+SkillGemSlicingWinds ">
+Slicing Winds
+Spell
+Attack , Buff , Sword , AoE , Physical , Duration , Conditional
+Tier: 7
+Level: (7 — 20)
+Cost: (27 — 65) Mana
+Cast Time: 0.75 sec
+Requires: Level (22 — 90) , (24 — 86) Str , (24 — 86) Dex
+Requires: One Hand Swords , Two Hand Swords
+Consume all Frenzy Charges to envelop your Sword with wind, adding Physical damage, causing your Sword Attacks to apply Wind Blades , and adding a Physical wind wave to your Sword Attacks . Reusing this Skill while the Buff is active adds to the Buff 's duration and damage.
+Buff
+Hits inflict 1 Wind Blades
+Buff duration is 6 seconds per Frenzy Charge consumed
+Buff grants (1 — 2) to (1 — 4) Added Sword Attack Physical damage per Frenzy Charge Consumed, up to your maximum Frenzy Charges
+active skill requires X frenzy charges [1]
+base skill show average damage instead of dps [1]
+can perform skill while moving [1]
+cannot cancel skill before contact point [1]
+movement speed +% final while performing action [-70]
+movement speed acceleration +% per second while performing action [160]
+movement speed while performing action locked duration % [50]
+Additional Effects From Quality:
+(0 — 20) % increased Skill Effect Duration
+(0 — 10) % chance to not remove Charges on use
+Shockwave
+Cast Time: 1.00 sec
+Attack Damage: (40 — 66)% of base
+Hits inflict 1 Wind Blades
+Wave length is 4 metres
+attack is not melee override [1]
+charged staff bonus width [15]
+charged staff cone angle [75]
+display statset hide usage stats [1]
+is area damage [1]
+triggerable in any set [1]
+triggered by charged staff [1]
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Recommended Support Gems /5
+Tier
+Gems
+1
+Concentrated Area , Prolonged Duration I , Dismember I
+2
+Life Leech I , Brutality II
+3
+Life Leech II , Prolonged Duration II , Dismember II
+4
+Culling Strike I , Impale
+5
+Life Leech III , Physical Mastery , Heft
+From /1
+Uncut Skill Gem (Level 7)
+Level Effect /34
+Level
+Requires Level
+Str
+Dex
+Mana
+Shockwave
+Buff grants 1 to 1 Added Sword Attack Physical damage per Frenzy Charge Consumed, up to your maximum Frenzy Charges
+7
+22
+24
+24
+27
+40%
+1, 1
+8
+26
+28
+28
+30
+42%
+1, 1
+9
+31
+32
+32
+32
+44%
+1, 2
+10
+36
+37
+37
+35
+46%
+1, 2
+11
+41
+41
+41
+37
+48%
+1, 2
+12
+46
+46
+46
+40
+50%
+1, 2
+13
+52
+51
+51
+43
+52%
+1, 2
+14
+58
+57
+57
+46
+54%
+2, 2
+15
+64
+62
+62
+49
+56%
+2, 3
+16
+66
+64
+64
+52
+58%
+2, 3
+17
+72
+70
+70
+55
+60%
+2, 3
+18
+78
+75
+75
+58
+62%
+2, 3
+19
+84
+80
+80
+61
+64%
+2, 3
+20
+90
+86
+86
+65
+66%
+2, 4
+21
+68
+68%
+3, 4
+22
+72
+70%
+3, 4
+23
+76
+73%
+3, 4
+24
+80
+75%
+3, 5
+25
+84
+78%
+3, 5
+26
+88
+80%
+3, 5
+27
+92
+83%
+4, 5
+28
+96
+86%
+4, 6
+29
+101
+88%
+4, 6
+30
+105
+91%
+4, 6
+31
+110
+94%
+4, 7
+32
+115
+98%
+5, 7
+33
+120
+101%
+5, 7
+34
+125
+104%
+5, 8
+35
+131
+108%
+5, 8
+36
+136
+111%
+6, 8
+37
+142
+115%
+6, 9
+38
+147
+119%
+6, 9
+39
+153
+123%
+6, 9
+40
+159
+127%
+7, 10
+Id
+SlicingWinds
+BaseType
+Slicing Winds
+Class
+Skill Gems
+TargetTypes
+Any
+Type
+Spell, Duration, Buff, ConsumesCharges, SkillConsumesFrenzyChargesOnUse, HasUsageCondition, RequiresCharges, Physical, EmpowersOtherSkill, DoesNotBreakStealth
+ItemType
+Metadata/Items/Gems/SkillGemSlicingWinds
+ActiveSkillsCode
+slicing_winds
+Version history /1
+Version
+Changes
+1.0.0
+- New Skill: Slicing Winds .
+Supported By /243
+Fire Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Fire damage but deal less Cold and Lightning damage.
+Slicing Winds
+Wind Wave
+Efficiency I Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Efficiency II Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Knockback Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Knock Back targets.
+Slicing Winds
+Wind Wave
+Life Leech I Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Slicing Winds
+Wind Wave
+Life Leech II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Slicing Winds
+Wind Wave
+Life Leech III Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing their Physical damage to Leech Life and preventing Leech gained this way from being removed at full Life.
+Slicing Winds
+Wind Wave
+Fire Penetration II Supports any Skill that Hits , making those Hits ignore the target's Fire resistance.
+Slicing Winds
+Wind Wave
+Bleed I Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Slicing Winds
+Wind Wave
+Bleed II Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Slicing Winds
+Wind Wave
+Bleed III Supports any Skill that Hits , causing it to inflict Bleeding .
+Slicing Winds
+Wind Wave
+Bleed IV Supports any Skill that Hits , causing it to deal more Melee Physical damage to Bleeding targets, but be unable to inflict Bleeding itself. Supported Skills also inflict Incision on Hit .
+Slicing Winds
+Wind Wave
+Immolate Tier: 3 (Item Level 33)
+Supports Attacks , granting them extra Fire Damage against Ignited enemies but making them unable to Ignite enemies themselves.
+Slicing Winds
+Wind Wave
+Brutality I Tier: 1
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Slicing Winds
+Wind Wave
+Brutality II Tier: 2 (Item Level 16)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Slicing Winds
+Wind Wave
+Pure Brutality Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Slicing Winds
+Wind Wave
+Lifetap Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit .
+Atalui's Bloodletting Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit .
+Execute I Tier: 1
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Slicing Winds
+Wind Wave
+Execute II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Slicing Winds
+Wind Wave
+Execute III Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life , as well as dealing more damage while you are on Low Life .
+Slicing Winds
+Wind Wave
+Compressed Duration I Tier: 1
+Supports any Skill with a duration, making that duration shorter.
+Slicing Winds
+Wind Wave
+Compressed Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration shorter.
+Slicing Winds
+Wind Wave
+Prolonged Duration I Tier: 1
+Supports any Skill with a duration, making that duration longer.
+Slicing Winds
+Wind Wave
+Prolonged Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration longer.
+Slicing Winds
+Wind Wave
+Ignite I Tier: 1
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Slicing Winds
+Wind Wave
+Ignite II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Slicing Winds
+Wind Wave
+Ignite III Tier: 5 (Item Level 55)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Slicing Winds
+Wind Wave
+Searing Flame I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Slicing Winds
+Wind Wave
+Searing Flame II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Slicing Winds
+Wind Wave
+Searing Flame III Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Slicing Winds
+Wind Wave
+Eternal Flame I Tier: 1
+Supports any Skill that Hits , causing its Ignites to last longer.
+Slicing Winds
+Wind Wave
+Eternal Flame II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing its Ignites to last longer.
+Slicing Winds
+Wind Wave
+Inferno Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to refresh Ignites on Critical Hit .
+Slicing Winds
+Wind Wave
+Exploit Weakness Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal more damage against targets with Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Slicing Winds
+Wind Wave
+Combustion Tier: 3 (Item Level 33)
+Supports Attacks Skills. Killing an enemy Ignited by Supported Skills imbues your Attacks with Fire damage for a short time.
+Slicing Winds
+Wind Wave
+Stun I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Slicing Winds
+Wind Wave
+Stun II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Slicing Winds
+Wind Wave
+Relentless Stun Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to build up Stun significantly more quickly, at the cost of damage.
+Slicing Winds
+Wind Wave
+Break Endurance Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing the Skill to have a chance based on the target's Power to grant an Endurance Charge when Fully Breaking target Armour .
+Slicing Winds
+Wind Wave
+Armour Demolisher I Tier: 1
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Slicing Winds
+Wind Wave
+Armour Demolisher II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Slicing Winds
+Wind Wave
+Rageforged I Tier: 4 (Item Level 45)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage. If you don't have enough Rage to spend, the damage bonus will not apply.
+Slicing Winds
+Wind Wave
+Rageforged II Tier: 5 (Item Level 55)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage, with a chance to skip spending Rage while still benefitting as though it had. If you don't have enough Rage to spend, the damage bonus will not apply.
+Slicing Winds
+Wind Wave
+Armour Explosion Tier: 1
+Supports Attacks and Warcries that Hit , causing them to Trigger a Fiery Explosion when they Fully Break an enemy's Armour .
+Slicing Winds
+Wind Wave
+Armour Implosion Tier: 3 (Item Level 33)
+Supports Attacks and Warcries that Hit , causing them to Trigger an Implosion when they Hit an enemy with Fully Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Slicing Winds
+Wind Wave
+Fire Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Ignite
+Slicing Winds
+Wind Wave
+Deep Cuts I Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Slicing Winds
+Wind Wave
+Deep Cuts II Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Slicing Winds
+Wind Wave
+Compound Fracture Tier: 3 (Item Level 33)
+Supports Skills that Hit . Supported Skills Aggravate Bleeding on Hitting Heavily Stunned targets.
+Slicing Winds
+Wind Wave
+Armour Break II Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Slicing Winds
+Wind Wave
+Armour Break III Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Slicing Winds
+Wind Wave
+Elemental Armament I Tier: 1
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Slicing Winds
+Wind Wave
+Elemental Armament II Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Slicing Winds
+Wind Wave
+Elemental Confluence Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more Elemental damage and to deal more damage for each Elemental Ailment on targets they Hit . Supported Skills cannot themselves inflict Elemental Ailments .
+Slicing Winds
+Wind Wave
+Heft Tier: 5 (Item Level 55)
+Supports Skills which deal damage, increasing the maximum Physical damage of their Hits .
+Slicing Winds
+Wind Wave
+Rusted Spikes Supports Skills which deal damage with Hits . When Supported Skills Pin a target, they also Aggravate Bleeding on that target.
+Slicing Winds
+Wind Wave
+Concoct I Tier: 2 (Item Level 16)
+Supports Skills you use yourself which Hit . Supported Skills consume a percentage of your maximum Life Flask charges, inflicting more powerful Bleeding based on Life Flask charges consumed.
+Slicing Winds
+Wind Wave
+Concoct II Tier: 4 (Item Level 45)
+Supports Skills you use yourself which Hit . Supported Skills consume a percentage of your maximum Life Flask charges, inflicting more powerful Bleeding based on Life Flask charges consumed.
+Slicing Winds
+Wind Wave
+Defy I Tier: 2 (Item Level 16)
+Supports Attacks you use yourself that Hit . Hit damage from Supported Skills is Lucky if you are Surrounded .
+Slicing Winds
+Wind Wave
+Defy II Tier: 5 (Item Level 55)
+Supports Attacks you use yourself that Hit . Hit damage from Supported Skills is Lucky if you are Surrounded .
+Slicing Winds
+Wind Wave
+Haemocrystals Tier: 2 (Item Level 16)
+Supports Attacks you use yourself that Hit . Supported Skills cannot inflict Bleeding and Trigger Haemocrystals on Hitting a Bleeding target, to launch explosive blood-filled Fragments .
+Slicing Winds
+Wind Wave
+Dauntless Supports any Skill that Hits . Supported Skills cannot be used unless you have been stationary for a certain duration, but deal increasingly more damage the longer you are stationary. Cannot Support Skills which have a Cooldown or an existing Usage Condition .
+Slicing Winds
+Wind Wave
+Tireless Tier: 1
+Supports Skills that can Empower a specific number of other Skills. Attacks Empowered by Supported Skills have a chance not to lower the Empowerment count of Supported Skills when they are used.
+Slicing Winds
+Wind Wave
+Incision Supports Attacks that Hit . Supported Skills inflict Incision on Hit , which causes targets to be increasingly more likely to be inflicted with Bleeding . All Incision is removed from a target on inflicting it with Bleeding .
+Slicing Winds
+Wind Wave
+Stoicism I Tier: 3 (Item Level 33)
+Supports Attacks you use yourself that Hit . Supported Skills steadily gain more damage, up to a cap. This damage bonus is reset if you Dodge Roll or use a Travel Skill.
+Slicing Winds
+Wind Wave
+Stoicism II Tier: 5 (Item Level 55)
+Supports Attacks you use yourself that Hit . Supported Skills steadily gain more damage, up to a cap. This damage bonus is reset if you Dodge Roll or use a Travel Skill.
+Slicing Winds
+Wind Wave
+Enduring Impact I Tier: 1
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Slicing Winds
+Wind Wave
+Enduring Impact II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Slicing Winds
+Wind Wave
+Xoph's Pyre Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Ignite .
+Slicing Winds
+Wind Wave
+Uul-Netol's Embrace Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Break Armour .
+Slicing Winds
+Wind Wave
+Uhtred's Exodus Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Amanamu's Tithe Supports any Skill that Hits , granting an Abyssal Monster Modifier when it Culls a target.
+Slicing Winds
+Wind Wave
+Zerphi's Infamy Supports Attacks and Warcries you use yourself. Supported Skills gain a Glory requirement, and build Glory when you spend Life on Skills. Supported Skills deal more damage and have significantly
+increased area of effect.
+Slicing Winds
+Wind Wave
+Overpowering Fury Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Heavily Stunning a target with Supported Skills infuses your damage with Physical damage for a short time.
+Slicing Winds
+Wind Wave
+Open Wound Tier: 1
+Supports Attacks that Hit , causing targets to take increased Physical damage from all sources while inflicted with Bleeding from those skills.
+Slicing Winds
+Wind Wave
+Open Wound II Tier: 5 (Item Level 55)
+Supports Attacks that Hit , increasing the duration of Bleeding they inflict and making targets take increased Physical damage from all sources for as long as that Bleeding lasts.
+Slicing Winds
+Wind Wave
+Gouge Tier: 2 (Item Level 16)
+Supports Attacks you use yourself that Hit , causing them to carve Flesh Chunks from targets when inflicting Bleeding .
+Slicing Winds
+Wind Wave
+Sevira's Devotion Supports Attacks that Hit , triggering Blood Nova from the struck enemy.
+Slicing Winds
+Wind Wave
+Breaking Pin Tier: 1
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also have their Armour Broken when Hit .
+Slicing Winds
+Wind Wave
+Infernal Empowerment Tier: 1
+Supports Skills that can Empower Skills other than themselves. Melee Attacks Empowered by Supported Skills will cause targets to Combust when Killed .
+Slicing Winds
+Wind Wave
+Inner Rage Tier: 5 (Item Level 55)
+Supports Attacks , causing them to grant Rage when Consuming Darkness .
+Slicing Winds
+Wind Wave
+Rapid Attacks I Tier: 1
+Supports Attacks , causing them to Attack faster.
+Slicing Winds
+Wind Wave
+Rapid Attacks II Tier: 4 (Item Level 45)
+Supports Attacks , causing them to Attack faster.
+Slicing Winds
+Wind Wave
+Heightened Accuracy I Tier: 1
+Supports Attacks that Hit , causing them to gain Accuracy .
+Slicing Winds
+Wind Wave
+Heightened Accuracy II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to gain Accuracy , and never miss against targets on full Life.
+Slicing Winds
+Wind Wave
+Lightning Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Lightning damage but deal less Cold and Fire damage.
+Slicing Winds
+Wind Wave
+Surprise Attack Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to Blind on Hit against targets on full life.
+Slicing Winds
+Wind Wave
+Blinding Potency Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing Blind it inflicts to have increased effect.
+Slicing Winds
+Wind Wave
+Shock Tier: 1
+Supports any Skill that Hits , making it more likely to Shock .
+Slicing Winds
+Wind Wave
+Poison I Supports any Skill that Hits , giving it a chance to Poison targets.
+Slicing Winds
+Wind Wave
+Poison II Supports any Skill that Hits , giving it a chance to Poison targets.
+Slicing Winds
+Wind Wave
+Poison III Supports any Skill that Hits , giving it a chance to Poison targets and causing it to inflict more powerful Poisons against Bleeding targets.
+Slicing Winds
+Wind Wave
+Maim Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to Maim targets.
+Slicing Winds
+Wind Wave
+Lasting Shock Tier: 2 (Item Level 16)
+Supports any Skill that Hits or inflicts Shock , causing its Shocks to be inflicted less often but last longer.
+Slicing Winds
+Wind Wave
+Momentum Tier: 2 (Item Level 16)
+Supports any damaging Skill that you use yourself, causing it to deal more damage if you move a sufficient distance while using the Skill. Teleportation does not count towards the distance travelled.
+Slicing Winds
+Wind Wave
+Close Combat I Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Slicing Winds
+Wind Wave
+Close Combat II Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Slicing Winds
+Wind Wave
+Overamplification Tier: 4 (Item Level 45)
+Supports any Skill that Hits , making its Shocks more effective but reflecting them back to you as well.
+Slicing Winds
+Wind Wave
+Neural Overload Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Nearby targets are marked when they are Primed for Electrocution , and hitting a marked target with a Supported Skill will Electrocute them.
+Slicing Winds
+Wind Wave
+Corrosion Tier: 1
+Supports any Skill that Hits , causing Poison it applies to also Break target Armour . Cannot Support Skills that Consume Fully Broken Armour .
+Slicing Winds
+Wind Wave
+Bursting Plague Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it Poisons to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by Minions .
+Slicing Winds
+Wind Wave
+Electrocute Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing its Lightning damage to Electrocute targets.
+Slicing Winds
+Wind Wave
+Eonyr's Thunder Supports any Skill that Hits , causing its Lightning damage to Electrocute targets but preventing it from inflicting Shock . Targets slain while Electrocuted by Supported Skills explode, dealing a percentage of their maximum Life as Lightning damage.
+Slicing Winds
+Wind Wave
+Lockdown Supports any Skill that Hits , causing any Pin buildup it inflicts to be stronger the closer the target is to you.
+Slicing Winds
+Wind Wave
+Pin Tier: 1
+Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun .
+Slicing Winds
+Wind Wave
+Pin II Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun , as well as granting Critical Hit Chance against Immobilised targets.
+Slicing Winds
+Wind Wave
+Pin III Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun . Pin buildup caused by Supported Skill is lessened, but Pin duration is significantly longer.
+Slicing Winds
+Wind Wave
+Bounty Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it kills to grant Flask and Charm charges.
+Slicing Winds
+Wind Wave
+Bounty II Supports any Skill that Hits , causing enemies it kills to grant more Flask and Charm charges.
+Slicing Winds
+Wind Wave
+Mana Bounty Supports any Skill that Hits , causing enemies it kills to grant more Mana Flask charges.
+Slicing Winds
+Wind Wave
+Life Bounty Supports any Skill that Hits , causing enemies it kills to grant more Life Flask charges.
+Slicing Winds
+Wind Wave
+Life Drain Tier: 1
+Supports any Skill that Hits , causing you to recover Life when it Culls a target.
+Slicing Winds
+Wind Wave
+Soul Drain Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing you to recover Mana when it Culls a target.
+Slicing Winds
+Wind Wave
+Innervate Tier: 1
+Supports damaging Skills you use or Trigger yourself. Shocking or Electrocuting targets with Supported Skills imbues your damage with Lightning damage for a short time.
+Slicing Winds
+Wind Wave
+Escalating Poison Tier: 1
+Supports any Skill that Hits , allowing it to inflict an extra Poison on targets but shortening the duration of those Poisons .
+Slicing Winds
+Wind Wave
+Murderous Intent Supports Skills that can Empower Skills other than themselves, causing Skills they Empower to Cull targets.
+Slicing Winds
+Wind Wave
+Lightning Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Shock .
+Slicing Winds
+Wind Wave
+Deadly Poison I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Slicing Winds
+Wind Wave
+Deadly Poison II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Slicing Winds
+Wind Wave
+Swift Affliction I Tier: 1
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Slicing Winds
+Wind Wave
+Swift Affliction II Tier: 3 (Item Level 33)
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Slicing Winds
+Wind Wave
+Acute Affliction Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non- Ailment damage over time.
+Slicing Winds
+Wind Wave
+Slow Potency Tier: 1
+Supports any Skill, causing Slows it inflicts to be more powerful.
+Culling Strike I Tier: 4 (Item Level 45)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit .
+Slicing Winds
+Wind Wave
+Culling Strike II Tier: 5 (Item Level 55)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit , and increasing the threshold at which they will Cull targets.
+Slicing Winds
+Wind Wave
+Longshot I Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Slicing Winds
+Wind Wave
+Longshot II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Slicing Winds
+Wind Wave
+Break Posture Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to Daze targets when they fully Break Armour .
+Slicing Winds
+Wind Wave
+Ferocity Supports Skills that you use yourself. Supported Skills will consume a Frenzy Charge on use if possible, and will gain significant Skill Speed if they do, but cannot generate Frenzy Charges . Cannot Support Skills which already consume Frenzy Charges .
+Slicing Winds
+Wind Wave
+Cadence Tier: 2 (Item Level 16)
+Supports Attacks you use yourself. Supported Skills gain more Attack speed each time you use them, but will become unusable if used too frequently in a short time frame. Sustained Skills will instead gain Attack speed periodically while being used.
+Slicing Winds
+Wind Wave
+Malady Supports Skills which Hit , causing base chance to inflict Bleeding with Supported Skills to instead apply to base chance to Poison and vice versa.
+Slicing Winds
+Wind Wave
+Overextend Supports Attacks you use yourself that Hit . Supported Skills deal more damage with Critical Hits , but Critically Hitting a target with them will Daze you for a short time.
+Slicing Winds
+Wind Wave
+Overreach Supports Attacks which deal damage in an area. Supported Skills have significantly increased area of effect, but are less Accurate against nearby targets.
+Slicing Winds
+Wind Wave
+Commiserate Supports Skills you use or Trigger yourself which Hit . Supported Skills inflict more powerful Ailments if you are afflicted with those Ailments when you inflict them, while also removing from you any Ailment that they inflict.
+Slicing Winds
+Wind Wave
+Blindside Supports any Skill that Hits . Supported Skills are more likely to Critically Hit Blinded targets, and deal more damage with Critical Hits against Blinded targets, but cannot themselves inflict Blind .
+Slicing Winds
+Wind Wave
+Hit and Run Tier: 4 (Item Level 45)
+Supports Attack Skills you use yourself. Supported Skills can only be used after you have moved a certain distance, but have massively increased Skill Speed . Cannot Support Skills which have a Cooldown or an existing Usage Condition .
+Slicing Winds
+Wind Wave
+Frenzied Riposte Tier: 2 (Item Level 16)
+Supports Attacks you use or Trigger yourself that Hit , causing them to Consume the Parried Debuff on Hit to grant you a Frenzy Charge . Cannot Support Skills which already Consume the Parried Debuff .
+Slicing Winds
+Wind Wave
+Heightened Charges Tier: 2 (Item Level 16)
+Supports any Skill that consume Charges , granting a chance for benefits of that consumption to be doubled.
+Slicing Winds
+Wind Wave
+Delayed Gratification Tier: 2 (Item Level 16)
+Supports Skills with a Usage Condition . Supported Skills can be used an additional time after their Condition has been met, but meeting that Condition is harder.
+Slicing Winds
+Wind Wave
+Impale Tier: 4 (Item Level 45)
+Supports Attacks that Hit , causing them to Impale on Hit , but be unable to extract Impales .
+Slicing Winds
+Wind Wave
+Admixture Supports any Skill that Hits . Bleeding inflicted by those Hits is more effective against Poisoned targets, and Poison is more effective against Bleeding targets.
+Slicing Winds
+Wind Wave
+Charge Inhibitor Tier: 2 (Item Level 16)
+Supports any Skill you use or Trigger yourself, causing it to deal more Damage if you have a Charge but prevents it from consuming Charges . Cannot Support Skills which require Charges to be used.
+Slicing Winds
+Wind Wave
+Frozen Spite Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing Killing Blows on Frozen targets to Trigger Ice Fragments . Cannot Support Skills used by Minions or Totems .
+Slicing Winds
+Wind Wave
+Tul's Stillness Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Freeze Buildup .
+Slicing Winds
+Wind Wave
+Rakiata's Flow Supports Skills that Hit , causing those Hits to treat target Elemental Resistances as inverted.
+Slicing Winds
+Wind Wave
+Rigwald's Ferocity Supports Attacks , granting them Attack speed at the cost of damage or damage at the cost of Attack speed depending on the Weapon Set they are used in. Cannot Support Skills used by Minions .
+Slicing Winds
+Wind Wave
+Tacati's Ire Supports Skills which Hit . Poison inflicted with Supported Skills deals damage faster the higher your Rage .
+Slicing Winds
+Wind Wave
+Garukhan's Resolve Supports Attacks you use yourself that Hit and do not have a Usage Condition . Supported Skills cannot be used until enough Combo has been built up, have a maximum Critical Hit chance , and will Bifurcate Critical Hit Chance .
+Slicing Winds
+Wind Wave
+Arakaali's Lust Supports any Skill that Hits , causing it to deal more damage the more Poisons are on the target.
+Slicing Winds
+Wind Wave
+Amplification Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making its Shocks more effective.
+Slicing Winds
+Wind Wave
+Dismember I Tier: 1
+Supports Attacks you use yourself that Hit , causing them to carve Flesh Chunks from targets they Dismember .
+Slicing Winds
+Wind Wave
+Dismember II Tier: 3 (Item Level 33)
+Supports Attacks you use yourself that Hit , causing them to carve Flesh Chunks from targets they Dismember .
+Slicing Winds
+Wind Wave
+Sitting Duck Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also take increased Physical damage while Pinned .
+Slicing Winds
+Wind Wave
+Excision Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to remove an additional Impale on Hit .
+Slicing Winds
+Wind Wave
+Cold Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Cold damage but deal less Fire and Lightning damage.
+Slicing Winds
+Wind Wave
+Magnified Area I Tier: 1
+Supports any Skill with an area of effect, making it larger.
+Slicing Winds
+Wind Wave
+Magnified Area II Tier: 3 (Item Level 33)
+Supports any Skill with an area of effect, making it larger.
+Slicing Winds
+Wind Wave
+Supercritical Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage with Critical Hits but have less Critical Hit chance.
+Slicing Winds
+Wind Wave
+Mana Leech Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Mana.
+Slicing Winds
+Wind Wave
+Oisín's Oath Supports any Skill that Hits , causing it to Leech Mana based on [Elementaldamage|Elemental] damage instead of Physical damage.
+Slicing Winds
+Wind Wave
+Chaos Attunement Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Gain Chaos damage but cost more Mana.
+Slicing Winds
+Wind Wave
+Rapid Casting I Tier: 1
+Supports Spells , causing them to cast faster.
+Slicing Winds
+Wind Wave
+Rapid Casting II Tier: 4 (Item Level 45)
+Supports Spells , causing them to cast faster.
+Slicing Winds
+Wind Wave
+Shifting Rapid Casting Tier: 5 (Item Level 55)
+Supports Spells , causing them to cast faster for each different Spell you've cast in the last eight seconds.
+Slicing Winds
+Wind Wave
+Concentrated Area Tier: 1
+Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher.
+Slicing Winds
+Wind Wave
+Ice Bite I Tier: 1
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Slicing Winds
+Wind Wave
+Ice Bite II Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Slicing Winds
+Wind Wave
+Bhatair's Vengeance Supports Attacks and Warcries you use or Trigger yourself that Hit . Freezing a target with Supported Skills infuses you and your allies with Cold for a short time.
+Slicing Winds
+Wind Wave
+Freeze Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making it more effective at Freezing targets.
+Slicing Winds
+Wind Wave
+Elemental Focus Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more [Elementaldamage|Elemental damage] but be unable to inflict Elemental Ailments .
+Slicing Winds
+Wind Wave
+Wildfire Tier: 2 (Item Level 16)
+Supports any Skill that Hits , Spreading Ignites it inflicts to nearby targets after a delay.
+Slicing Winds
+Wind Wave
+Arcane Surge Tier: 1
+Supports Spells you cast yourself, tracking the mana you spend to cast them. Spending enough mana grants a burst of Mana Regeneration and Cast Speed.
+Slicing Winds
+Wind Wave
+Withering Touch Tier: 1
+Supports any Skill that Hits , giving it a chance to Wither targets on Hit .
+Slicing Winds
+Wind Wave
+Frost Nexus Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to create patches of Chilled Ground around Frozen targets.
+Slicing Winds
+Wind Wave
+Shock Siphon Supports any Skill that Hits , causing you to recover Energy Shield when it kills a Shocked target.
+Slicing Winds
+Wind Wave
+Shock Conduction I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target.
+Slicing Winds
+Wind Wave
+Shock Conduction II Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target. Always Shocks targets which are Drenched .
+Slicing Winds
+Wind Wave
+Deep Freeze Tier: 1
+Supports any Skill that Hits , causing Freeze it inflicts to last longer.
+Slicing Winds
+Wind Wave
+Pinpoint Critical Supports any Skill that Hits , causing it to Critically Hit more often but deal less damage with Critical Hits .
+Slicing Winds
+Wind Wave
+Perpetual Charge Tier: 1
+Supports Skills that consume Power, Frenzy or Endurance Charges on use, giving them a chance not to remove each Charge while still gaining the benefits of consuming them.
+Slicing Winds
+Wind Wave
+Frostfire Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Consume Freeze completely on Igniting a Frozen target to boost the effect of the Ignite . Cannot Support Skills that Consume Freeze or Ignite .
+Slicing Winds
+Wind Wave
+Stormfire Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Targets Shocked by Supported Skills take additional Lightning damage when taking Fire damage from Ignite .
+Slicing Winds
+Wind Wave
+Biting Frost I Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze . Cannot Support Skills that already Consume Freeze .
+Slicing Winds
+Wind Wave
+Biting Frost II Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze , leaving them Chilled . Cannot Support Skills that already Consume Freeze .
+Slicing Winds
+Wind Wave
+Hourglass Tier: 1
+Supports any damaging Skill that you use yourself, causing it to deal significantly more damage but gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
+Slicing Winds
+Wind Wave
+Fiery Death Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing targets it Ignites to have a chance to explode on death.
+Slicing Winds
+Wind Wave
+Mana Flare Tier: 2 (Item Level 16)
+Supports Skills you use yourself that Hit , causing them to trigger a Mana Flare on Critical Hit . The Mana Flare consumes your Mana to deal Fire damage.
+Slicing Winds
+Wind Wave
+Find Weakness Tier: 1
+Supports any Skill that Hits , causing them to apply Critical Weakness to targets on full life.
+Slicing Winds
+Wind Wave
+Minion Pact I Tier: 1
+Supports damaging Skills you use yourself, draining the life from one of your Minions on use in order to boost the Skill's damage. Only takes effect if you have a Minion with enough Life to drain the full amount.
+Slicing Winds
+Wind Wave
+Minion Pact II Tier: 4 (Item Level 45)
+Supports damaging Skills you use yourself, draining the life from one of your Minions on use in order to boost the Skill's damage. Only takes effect if you have a Minion with enough Life to drain the full amount.
+Slicing Winds
+Wind Wave
+Cold Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Freeze .
+Slicing Winds
+Wind Wave
+Physical Mastery Tier: 5 (Item Level 55)
+Supports Physical Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Slicing Winds
+Wind Wave
+Potent Exposure Tier: 2 (Item Level 16)
+Supports Skills which can inflict Exposure on targets, increasing the effect of that Exposure .
+Considered Casting Tier: 2 (Item Level 16)
+Supports Spell Skills that Hit and you cast yourself, boosting damage at the cost of Cast Speed.
+Slicing Winds
+Wind Wave
+Rising Tempest Tier: 2 (Item Level 16)
+Supports Skills which deal damage, raising Elemental damage dealt for each Elemental Type of Skills used in the past 8 seconds. Cannot Support Skills used by Minions .
+Slicing Winds
+Wind Wave
+Expanse Tier: 1
+Supports any Skill that you use yourself, granting it significantly larger area of effect but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
+Slicing Winds
+Wind Wave
+Excise Supports any damaging Skill that you use yourself that Hits , granting it significantly higher chance to Critically Hit , but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
+Slicing Winds
+Wind Wave
+Execrate Supports any damaging Skill that you use yourself, granting it significantly higher chance to inflict Ailments but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
+Slicing Winds
+Wind Wave
+Bone Shrapnel Tier: 2 (Item Level 16)
+Slicing Winds
+Wind Wave
+Derange Tier: 4 (Item Level 45)
+Supports Skills which you use yourself which can deal damage. Supported Skills gain an Energy Shield cost equal to their Mana cost, while also dealing more non- Ailment damage over time.
+Profanity Tier: 1
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Pervasive Profanity Tier: 5 (Item Level 55)
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Verglas Tier: 3 (Item Level 33)
+Supports Skills you use yourself which can Hit targets. Supported Skills Gain a percentage of their damage as Cold damage when you destroy Ice Crystals .
+Slicing Winds
+Wind Wave
+Embitter Tier: 2 (Item Level 16)
+Supports Skills which can damage targets with Hits , causing all sources of damage Gained to instead be treated as damage Gained as extra Cold for Supported Skills.
+Slicing Winds
+Wind Wave
+Ambrosia I Tier: 2 (Item Level 16)
+Supports Skills you use yourself which Hit . Supported Skills consume a percentage of your maximum Mana Flask charges, Gaining a percentage of damage as extra Lightning damage per Mana Flask charge consumed.
+Slicing Winds
+Wind Wave
+Ambrosia II Tier: 3 (Item Level 33)
+Supports Skills you use yourself which Hit . Supported Skills consume a percentage of your maximum Mana Flask charges, Gaining a percentage of damage as extra Lightning damage per Mana Flask charge consumed.
+Slicing Winds
+Wind Wave
+Volatility Supports any Skill that Hits . Supported Skills grant Volatility on Critical Hit .
+Slicing Winds
+Wind Wave
+Catharsis Disabled, does nothing.
+Slicing Winds
+Wind Wave
+Static Shocks Tier: 3 (Item Level 33)
+Supports Skills which Hit . Shocking or Electrocuting a target with Hits from Supported Skills Triggers Static Shocks, causing that target to become a source of Lightning damage sending pulses towards nearby targets.
+Slicing Winds
+Wind Wave
+Grounding Rod Tier: 3 (Item Level 33)
+Supports Attacks which Hit , applying the Grounding Rod Debuff to enemies you Electrocute with Supported Skills. Hitting an enemy afflicted by Grounding Rod with a Chaining Lightning beam Triggers Lightning Burst. Grounding Rod is removed when the enemy is no longer Electrocuted .
+Slicing Winds
+Wind Wave
+Living Lightning I Tier: 2 (Item Level 16)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Slicing Winds
+Wind Wave
+Living Lightning II Tier: 4 (Item Level 45)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Slicing Winds
+Wind Wave
+Electromagnetism Tier: 3 (Item Level 33)
+Supports Skills that Hit . When Supported Skills Hit a target that is near Shocked or Electrocuted targets, trigger Shocking Rift, sucking in nearby targets, Hindering them, and dealing Lightning damage at an interval.
+Slicing Winds
+Wind Wave
+Esh's Radiance Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Shock .
+Slicing Winds
+Wind Wave
+Atziri's Call [DNT-UNUSED] Supports Spells you use yourself which Hit targets. On Critical Hit with Supported Spells , Trigger Atziri's Storm at the location of the nearest target.
+Slicing Winds
+Wind Wave
+Varashta's Blessing Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions .
+Slicing Winds
+Wind Wave
+Thrill of the Kill I Tier: 1
+Supports any Skill you use yourself that Hits . Culling a Shocked or Electrocuted target with Supported Skills grants you Lightning damage for a short time.
+Slicing Winds
+Wind Wave
+Thrill of the Kill II Tier: 3 (Item Level 33)
+Supports any Skill you use yourself that Hits . Culling a Shocked or Electrocuted target with Supported Skills grants you Lightning damage and increased chance to Shock for a short time.
+Slicing Winds
+Wind Wave
+Coursing Current Tier: 1
+Supports Skills which Hit . Shocking or Electrocuting a target with Supported Skills Triggers Coursing Current, which sends Chaining Lightning Projectiles to nearby Drenched targets.
+Slicing Winds
+Wind Wave
+Brittle Armour Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Freezing a target with Supported Skills causes Physical damage against them to Break Armour . Fully Breaking Armour with Supported Skills also increases Cold damage taken from Hits .
+Slicing Winds
+Wind Wave
+Practical Magic Tier: 3 (Item Level 33)
+Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Slicing Winds
+Wind Wave
+Practical Magic II Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Slicing Winds
+Wind Wave
+Blazing Critical Tier: 4 (Item Level 45)
+Supports Skills you use yourself which Hit . Critical Hits with Supported Skills imbue all of your Attacks with Fire damage for a duration.
+Slicing Winds
+Wind Wave
+Elemental Penetration Supports any Skill that Hits , making those Hits Penetrate target Elemental resistances.
+Slicing Winds
+Wind Wave
+Pinned Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing any Pin it inflicts to last longer.
+Slicing Winds
+Wind Wave
+Reprieve Tier: 3 (Item Level 33)
+Supports Skills you use yourself, causing nearby targets to be briefly Slowed on Skill use.
+Prolonged Electrocution Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Electrocution it inflicts to last longer and apply Jolt stacks on targets, increasing the Lightning Damage they take.
+Slicing Winds
+Wind Wave
+Sevira's Malice Supports any Skill that Hits , causing it to Consume Freeze on the target to inflict Corrupted Blood . Cannot Support Skills that already Consume Freeze .
+Slicing Winds
+Wind Wave
+Darktongue's Reproach Slicing Winds
+Wind Wave
+Prototype Seventeen Supports non- Channelling Skills you use yourself that Hit , causing them to gain Critical Hit chance based on your Rage , but also remove all Rage upon Critically Hitting .
+Slicing Winds
+Wind Wave
+Trickster's Shard Supports non-instant Spells you cast yourself. Supported Spells will Trigger Fragment Self, creating a Fractured Mimic which will cast that Spell if you get enough of them.
+Slicing Winds
+Wind Wave
+Vorana's Siege Supports Skills which Hit targets and have an area of effect, increasing the affected area and causing it to Hit Isolated targets harder.
+Slicing Winds
+Wind Wave
+Mórrigan's Insight Supports any Skill that Hits , causing it to deal more damage and trigger Nature's Exchange when consuming Freeze on targets. Cannot Support Skills that already Consume Freeze .
+Slicing Winds
+Wind Wave
+Concussive Runes Supports Attacks that Hit , causing a Runic Shockwave to erupt under targets they Heavy Stun . The Shockwave costs Runic Ward , and will not Trigger if you do not have enough Runic Ward .
+Slicing Winds
+Wind Wave
+Runic Infusion Supports Attacks you use or Trigger yourself, causing them to cost Runic Ward to use but deal additional Physical damage based on their Runic Ward cost. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Slicing Winds
+Wind Wave
+Runeforged Blades Supports Attacks you use yourself that Hit , causing them to Consume Fully Broken Armour on targets to fire a nova of runic Projectiles at the cost of Runic Ward . The Projectiles cannot Hit the target from which they originated. Cannot Support Skills that Consume Broken Armour .
+Slicing Winds
+Wind Wave
+Runic Extraction Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a Verisium Infusion Remnant .
+Slicing Winds
+Wind Wave
+Scouring Flame Supports any Skill that Hits , causing inflicted Ignites to deal more damage but the Skill to gain a Runic Ward cost.
+Slicing Winds
+Wind Wave
+Olroth's Conviction Supports Skills that can Empower a specific number of other Skills, causing them to apply to more Skill uses.
+Slicing Winds
+Wind Wave
+Olroth's Hubris Supports Attacks you use or Trigger yourself that Hit , causing them to cost Runic Ward to use but deal additional Physical and Cold damage based on their Runic Ward cost, in addition to causing Physical damage to Contribute to Freeze buildup. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Slicing Winds
+Wind Wave
+Slicing Winds
+Your Sword Attacks apply Wind Blades , release slashing waves of wind, and are Physically empowered.
+attack_minimum_added_physical_damage_with_swords
+attack_maximum_added_physical_damage_with_swords
+IsShowCount
+1
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+13
+Code attack minimum added physical damage with swords IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 3
+Code attack maximum added physical damage with swords IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 3
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

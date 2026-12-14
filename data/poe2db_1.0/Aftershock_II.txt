@@ -1,0 +1,126 @@
+Aftershock II - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Aftershock II SupportGemAftershockTwo
+Supported Gem /24
+SupportGemAftershockTwo ">
+Aftershock II
+Support
+Attack , Melee , Slam
+Tier: 4 (Item Level 45)
+Category : Aftershock
+Support Requirements : +5 Str
+Supports Slams you use yourself, giving them a chance to create an Aftershock .
+Supported skills have 35 % Surpassing chance to cause an Aftershock
+Place into a Skill's Support Gem socket in the Skills Panel to apply its effects to that Skill. You cannot have multiple Support Gems of the same Category socketed within one Skill.
+Show hidden stats
+Skill Gems /5
+Tier
+Gems
+1
+Earthquake , Rolling Slam , Furious Slam
+5
+Vaulting Impact , Fury of the Mountain
+7
+Earthshatter
+9
+Sunder , Thunderous Leap
+11
+Supercharged Slam , Stampede
+Family
+Aftershock I · Aftershock III · Tectonic Slams
+From /1
+Uncut Support Gem (Level 4)
+Level Effect /1
+Acronym
+Slam , Aftershock
+Id
+AftershockChanceSupportTwo
+BaseType
+Aftershock II
+Class
+Support Gems
+ItemType
+Metadata/Items/Gems/SupportGemAftershockTwo
+Supported Gem /24
+Leap Slam Jump into the air, damaging and Knocking Back enemies with your mace where you land. Enemies you would land on are
+pushed out of the way.
+Earthquake Smash the ground, dealing damage in an area and leaving behind Jagged Ground that slows enemies. The Jagged Ground erupts in a powerful Aftershock after its Detonation Time . Cannot create Jagged Ground if you already have the maximum number of active patches.
+Sunder Slam the ground, creating a roiling fissure that damages enemies in a sequence of areas in front of you. A number of enemies hit by the wave will release a shockwave, damaging other enemies. Hitting an enemy with Fully Broken Armour applies Sundered Armour , making it take additional increased Physical damage.
+Earthshatter Slam the ground, sending out a fissure that deals area damage to enemies it passes under and thrusts an Earthen pillar from the ground when it ends. Warcries performed near the Earthen pillar will cause it to shatter, damaging surrounding enemies.
+Volcanic Fissure Slam the ground, creating a branching Molten Fissure that deals damage as it travels and remains for a duration. Using a different Slam on a Molten Fissure creates a spreading Aftershock .
+Rolling Slam Slam the ground to Stun enemies and knock them away , then continue forward and perform a devastating second Slam .
+Supercharged Slam Channel to charge up a heavy swing, drawing earth from the ground to enlarge your mace. Release to Slam the ground, dealing damage in an area around the impact, followed by Aftershocks dealing damage in a larger area. This Skill has its own Attack time, which is not affected by your weapon's attack speed and cannot be modified.
+Molten Forge Call down an Anvil from the sky, Slamming into the ground after a delay. Striking the Anvil creates a damaging shockwave, and builds up Forged in Flame on your Weapon, causing your Slam Skills to deal bonus Fire damage. When Ignited , the shockwaves deal extra Fire Damage.
+Molten Forge
+Molten Forge
+Hammer of the Gods Build Glory by Heavy Stunning enemies. When you have maximum Glory you may entreat the Ancestors to crush your enemies, manifesting a massive hammer that falls from the sky onto your target, Slamming into the ground after a short delay and dealing immense damage based on your weapon.
+Stampede Charge forward, cracking the earth and leaving a patch of Jagged Ground with every footstep. At the end of your charge, a massive leaping Slam damages enemies and causes all nearby patches of Jagged Ground to explode, damaging enemies standing on them. The speed of this Skill is affected by movement speed instead of Attack speed.
+Forge Hammer Hurl a fiery hammer that Slams into the ground and lodges there. While the hammer is lodged in the ground, reusing this Skill recalls the hammer and resets the Skill's cooldown. Alternatively, using a Warcry near the lodged hammer causes it to shatter, releasing a number of Molten Fissures in a spiral.
+Thunderous Leap Leap into the air and plunge your Spear into the ground at the target location, emitting a Lightning -charged shockwave.
+Molten Crash Shapeshift into a burning monstrosity and leap through the air to crash down upon the earth, Slamming twice and creating Molten Fissures . Consumes Rage to create additional Molten Fissures .
+Falling Thunder Suffuse your Quarterstaff with electrical energy, then Slam the ground to deal damage in a large cone in front of you. Consumes your Power Charges to fire Lightning Projectiles forwards from the impact.
+Pounce Shapeshift into a Werewolf and leap to a target location, damaging enemies in an area around where you land. Predator's Mark will be Triggered targeting the highest Rarity enemy Hit , or if a Mark gem is socketed into this Skill, that Mark will be Triggered instead. Using this Skill allows any Wolf Minions you have to leap immediately.
+Pounce
+Predator's Mark
+Summon Wolf
+Rampage Shapeshift into a Bear and charge forward, Slamming the ground as you run. Channelling ends after a short amount of time but can be prolonged by spending Rage .
+Furious Slam Shapeshift into a Bear and Slam the ground with great force, causing a pair of shockwaves. Can spend Rage to create larger shockwaves that leave behind Jagged Ground .
+Vaulting Impact Leap forward and Slam the ground, sending out a shockwave. The shockwave applies Broken Stance to Dazed enemies, causing any Hits against those enemies to deal extra damage.
+Righteous Descent Leap into the air carried by divine wings, damaging enemies with your spear where you land. If there is a Fragment of Divinity near you or the targeted location, this attack will Consume it when you leap to become Empowered , dealing more damage and granting life and mana recovery. This skill does not use up its Cooldown when empowered.
+Wild Protector Call upon a Bear Spirit Companion to maul your foes. The Bear Spirit leaps at enemies to Maim them, Leeches Life with its slam, and periodically roars to Intimidate enemies. The Bear Spirit does not count toward your Companion limit.
+Fury of the Mountain Shapeshift into a Bear and repeatedly pound the ground, creating Molten Fissures that travel randomly in a wide arc in front of you.
+Devour Shapeshift into a Wyvern and devour a Corpse or Cullable enemy, and additional nearby Corpses . For each enemy or corpse devoured, you regenerate life and gain a Power Charge . If the target is far enough away, you will leap to them and damage nearby enemies where you land. Targeting nearby enemies or corpses will not perform a leap or a Slam .
+Starborn Onslaught Build up Glory by Freezing or Chilling enemies. When you have maximum Glory you may jump backwards loosing your Mace with the force of a falling comet onto your target. The impact releases Fissures and causes stars to fall in the area for a brief period.
+Soaring Midnight Hurl your Shield as a Projectile which Returns to you at the end of its flight. While the Shield is in flight, this skill is replaced with Embrace the Fall. This skill's cooldown is skipped if you catch the Shield as it Returns , or destroy an Ice Crystal with the Embrace the Fall.
+Soaring Midnight
+Embrace The Fall
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

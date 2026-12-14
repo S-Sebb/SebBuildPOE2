@@ -1,0 +1,104 @@
+Styrn's Ferocity - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Styrn's Ferocity SupportGemStyrnsFerocity
+Supported Gem /9
+SupportGemStyrnsFerocity ">
+Styrn's Ferocity
+Support
+Lineage , Physical
+Category : Armour Break
+Requires: Level 65
+Supports Shield Skills that Hit , causing those Hits to Crush their targets, and Physical Hits against those targets while Crushed to Break their Armour .
+Supported Skills Crush targets they Hit for 8 seconds
+Hits against targets Crushed by Supported Skills Break Armour equal to 10 % of Physical damage dealt
+Each knight who encountered Styrn challenged
+him to the traditional duel. One by one, he fought
+his way across all of Middengard... and beyond.
+Place into a Skill's Support Gem socket in the Skills Panel to apply its effects to that Skill. You cannot have multiple Support Gems of the same Category socketed within one Skill.
+Show hidden stats
+Family
+Brittle Armour · Breachlord's Rift
+Level Effect /1
+Dropped by
+Styrn, Fallen Knight of Aldur
+Acronym
+Hit , Physical damage , Crush , Armour , Break , Break Armour , Hits
+Id
+StyrnsFerocitySupport
+DropLevel
+52
+BaseType
+Styrn's Ferocity
+Class
+Support Gems
+ItemType
+Metadata/Items/Gem/SupportGemStyrnsFerocity
+Version history /1
+Version
+Changes
+0.5.0
+* New Lineage Support: Styrn's Ferocity
+Supported Gem /9
+Shield Charge Channel to charge in the target direction. You will crash into enemies on your path, stopping your charge and dealing damage to enemies in an area, and extra damage to the enemies you collided with. While charging, your Shield is raised and you will Block all incoming Blockable hits.
+Resonating Shield Repeatedly hammer your Shield with your weapon causing damaging shockwaves in an area around you. Enemies hit by the shockwave lose Armour for a duration. While Channelling Resonating Shield, your Shield is raised and you will Block all incoming Blockable hits.
+Magma Barrier While active, increases your Block Chance passively and imbues your Shield with lava over time. When fully imbued, your next Block with your Shield raised will expend the lava to Trigger the Magma Spray skill and grant you an Endurance Charge .
+Magma Barrier
+Magma Spray
+Shield Wall Ram your Shield into the ground, throwing up an Earthen wall. Enemies can attack your wall segments, and your Slams , Warcries , and Shield Charge will instantly shatter them all. The segments explode when shattered, damaging enemies in front of and around them.
+Fortifying Cry Perform a Warcry that grants Guard and Triggers Shield Wave when subsequent Shield Attacks deal damage. This Skill's cooldown can be bypassed by expending an Endurance Charge .
+Raise Shield Raise your Shield to Block all incoming Blockable hits. Release immediately after Blocking when an enemy is close to perform a Shield Bash, damaging and Stunning enemies. While your Shield is raised you cannot be Light Stunned by hits you Block , but Blocking too much damage may Heavy Stun you. You cannot Evade while your Shield is raised, but Evasion instead grants an equal chance to avoid this Heavy Stun buildup.
+Arcane Parry While active, imbues your Parry with Arcane Force over time. When fully imbued, your next successful Parry will Trigger Arcane Wave, applying the Parried Debuff to all enemies Hit and enhancing your weapons with Mana Leech for a short duration.
+Arcane Parry
+Arcane Wave
+Parry Ready your Buckler or Targe to parry the next Hit you would take, Blocking the Hit and retaliating with a quick sweep that leaves enemies off balance, causing them to take massively increased Attack damage for a short duration. Parrying causes you to accumulate Heavy Stun buildup. You cannot Evade a Hit you could parry, but Evasion instead grants an equal chance to avoid this Heavy Stun buildup. Using this Skill in Ready Stance causes you to dash to the target before Parrying them.
+Soaring Midnight Hurl your Shield as a Projectile which Returns to you at the end of its flight. While the Shield is in flight, this skill is replaced with Embrace the Fall. This skill's cooldown is skipped if you catch the Shield as it Returns , or destroy an Ice Crystal with the Embrace the Fall.
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

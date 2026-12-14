@@ -1,0 +1,2044 @@
+Prism of Belief Diamond - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Prism of Belief Unique
+Trade Search /246
+Prism of Belief
+Prism of Belief
+Diamond
+Jewels
+Limited To:
+1
++
+(1
+—
+3)
+to Level of all  Skills
+Corrupted
+Entropy can be reversed.
+Place into an allocated Jewel Socket on the Passive Skill Tree. Right click to remove from the Socket.
+Vaal Orb Corrupted Enchantment /11
+1
+1
+1
+Attribute
++(4
+—
+6)
+to
+Strength
+Item Level
+Global
+Weight
+1
++(4
+—
+6)
+to
+Strength
+Attribute
+1
+Close
+1
+1
+1
+Attribute
++(4
+—
+6)
+to
+Dexterity
+Item Level
+Global
+Weight
+1
++(4
+—
+6)
+to
+Dexterity
+Attribute
+1
+Close
+1
+1
+1
+Attribute
++(4
+—
+6)
+to
+Intelligence
+Item Level
+Global
+Weight
+1
++(4
+—
+6)
+to
+Intelligence
+Attribute
+1
+Close
+1
+1
+1
+Elemental
+Fire
+Resistance
++(5
+—
+10)
+% to
+Fire Resistance
+Item Level
+Global
+Weight
+1
++(5
+—
+10)
+% to
+Fire Resistance
+Elemental
+Fire
+Resistance
+1
+Close
+1
+1
+1
+Elemental
+Cold
+Resistance
++(5
+—
+10)
+% to
+Cold Resistance
+Item Level
+Global
+Weight
+1
++(5
+—
+10)
+% to
+Cold Resistance
+Elemental
+Cold
+Resistance
+1
+Close
+1
+1
+1
+Elemental
+Lightning
+Resistance
++(5
+—
+10)
+% to
+Lightning Resistance
+Item Level
+Global
+Weight
+1
++(5
+—
+10)
+% to
+Lightning Resistance
+Elemental
+Lightning
+Resistance
+1
+Close
+1
+1
+1
+Chaos
+Resistance
++(3
+—
+7)
+% to
+Chaos Resistance
+Item Level
+Global
+Weight
+1
++(3
+—
+7)
+% to
+Chaos Resistance
+Chaos
+Resistance
+1
+Close
+1
+1
+1
+Immune to
+Maim
+Item Level
+Global
+Weight
+1
+Immune to
+Maim
+1
+Close
+1
+1
+1
+You cannot be Hindered
+Item Level
+Global
+Weight
+1
+You cannot be Hindered
+1
+Close
+1
+1
+1
+Physical
+Ailment
+Corrupted Blood
+cannot be inflicted on you
+Item Level
+Global
+Weight
+1
+Corrupted Blood
+cannot be inflicted on you
+Physical
+Ailment
+1
+Close
+1
+1
+1
+Cannot be
+Blinded
+Item Level
+Global
+Weight
+1
+Cannot be
+Blinded
+1
+Close
+11
+1
+Total
+Version history /4
+Version
+Changes
+0.5.5
+* Fixed a bug where it was possible to snapshot the effects of the Prism of Belief and From Nothing Unique Jewels.
+0.5.0
+* Fixed a bug where the Prism of Belief Unique Jewel could roll modifiers for Solar Orb.
+0.4.0d
+* Fixed a bug where the Unique Jewel Prism of Belief could not roll modifiers for Living Bomb.
+0.2.0h
+* Added Spectre and Tame Beast skills as outcomes to the Prism of Belief Unique Jewel.
+Limit
+「
+The Arbiter of Ash
+」Dropped by
+The Market
+The Market
+Icon
+Art/2DItems/Jewels/Uniques/PrismOfBelief
+Release Version
+Version 0.1.0
+BaseType
+Diamond
++
+(1
+—
+3)
+to Level of all  Skills
+Family
+UniqueJewelSpecificSkillLevelBonus
+Domains
+Jewel (11)
+GenerationType
+Unique (3)
+Stats
+unique jewel specific skill level + level
+1
+—
+3
+Global
+Trade Search /246
+# to Level of all # Skills
+skills
+The Market with 1
+Cast on Critical
++1
+The Market with 1.5
+Cast on Critical
++2 ·
+Cast on Dodge
++1
+The Market with 2
+Cast on Critical
++3 ·
+Cast on Dodge
++2 ·
+Blink
++1
+The Market with 2.5
+Cast on Dodge
++3 ·
+Blink
++2 ·
+Dread Banner
++1
+The Market with 3
+Blink
++3 ·
+Dread Banner
++2 ·
+Attrition
++1
+The Market with 3.5
+Dread Banner
++3 ·
+Attrition
++2 ·
+Elemental Conflux
++1
+The Market with 4
+Attrition
++3 ·
+Elemental Conflux
++2 ·
+Charge Regulation
++1
+The Market with 4.5
+Elemental Conflux
++3 ·
+Charge Regulation
++2 ·
+Alchemist's Boon
++1
+The Market with 5
+Charge Regulation
++3 ·
+Alchemist's Boon
++2 ·
+Reaper's Invocation
++1
+The Market with 5.5
+Alchemist's Boon
++3 ·
+Reaper's Invocation
++2 ·
+Sacrifice
++1
+The Market with 6
+Reaper's Invocation
++3 ·
+Sacrifice
++2 ·
+Archmage
++1
+The Market with 6.5
+Sacrifice
++3 ·
+Archmage
++2 ·
+Berserk
++1
+The Market with 7
+Archmage
++3 ·
+Berserk
++2 ·
+Flicker Strike
++1
+The Market with 7.5
+Berserk
++3 ·
+Flicker Strike
++2 ·
+Temporal Chains
++1
+The Market with 8
+Flicker Strike
++3 ·
+Temporal Chains
++2 ·
+Flameblast
++1
+The Market with 8.5
+Temporal Chains
++3 ·
+Flameblast
++2 ·
+Skeletal Brute
++1
+The Market with 9
+Flameblast
++3 ·
+Skeletal Brute
++2 ·
+Skeletal Cleric
++1
+The Market with 9.5
+Skeletal Brute
++3 ·
+Skeletal Cleric
++2 ·
+Eye of Winter
++1
+The Market with 10
+Skeletal Cleric
++3 ·
+Eye of Winter
++2 ·
+Lightning Conduit
++1
+The Market with 10.5
+Eye of Winter
++3 ·
+Lightning Conduit
++2 ·
+Spiral Volley
++1
+The Market with 11
+Lightning Conduit
++3 ·
+Spiral Volley
++2 ·
+Ancestral Warrior Totem
++1
+The Market with 11.5
+Spiral Volley
++3 ·
+Ancestral Warrior Totem
++2 ·
+Soul Offering
++1
+The Market with 12
+Ancestral Warrior Totem
++3 ·
+Soul Offering
++2 ·
+Hammer of the Gods
++1
+The Market with 12.5
+Soul Offering
++3 ·
+Hammer of the Gods
++2 ·
+Siege Cascade
++1
+The Market with 13
+Hammer of the Gods
++3 ·
+Siege Cascade
++2 ·
+Plasma Blast
++1
+The Market with 13.5
+Siege Cascade
++3 ·
+Plasma Blast
++2 ·
+Cluster Grenade
++1
+The Market with 14
+Plasma Blast
++3 ·
+Cluster Grenade
++2 ·
+Magnetic Salvo
++1
+The Market with 14.5
+Cluster Grenade
++3 ·
+Magnetic Salvo
++2 ·
+Gathering Storm
++1
+The Market with 15
+Magnetic Salvo
++3 ·
+Gathering Storm
++2 ·
+Firestorm
++1
+The Market with 15.5
+Gathering Storm
++3 ·
+Firestorm
++2 ·
+Ball Lightning
++1
+The Market with 16
+Firestorm
++3 ·
+Ball Lightning
++2 ·
+Bone Offering
++1
+The Market with 16.5
+Ball Lightning
++3 ·
+Bone Offering
++2 ·
+Skeletal Storm Mage
++1
+The Market with 17
+Bone Offering
++3 ·
+Skeletal Storm Mage
++2 ·
+Seismic Cry
++1
+The Market with 17.5
+Skeletal Storm Mage
++3 ·
+Seismic Cry
++2 ·
+Hexblast
++1
+The Market with 18
+Seismic Cry
++3 ·
+Hexblast
++2 ·
+Whirling Assault
++1
+The Market with 18.5
+Hexblast
++3 ·
+Whirling Assault
++2 ·
+Supercharged Slam
++1
+The Market with 19
+Whirling Assault
++3 ·
+Supercharged Slam
++2 ·
+Comet
++1
+The Market with 19.5
+Supercharged Slam
++3 ·
+Comet
++2 ·
+Shattering Palm
++1
+The Market with 20
+Comet
++3 ·
+Shattering Palm
++2 ·
+Stampede
++1
+The Market with 20.5
+Shattering Palm
++3 ·
+Stampede
++2 ·
+Hailstorm Rounds
++1
+The Market with 21
+Stampede
++3 ·
+Hailstorm Rounds
++2 ·
+Galvanic Rounds
++1
+The Market with 21.5
+Hailstorm Rounds
++3 ·
+Galvanic Rounds
++2 ·
+Shockchain Arrow
++1
+The Market with 22
+Galvanic Rounds
++3 ·
+Shockchain Arrow
++2 ·
+Emergency Reload
++1
+The Market with 22.5
+Shockchain Arrow
++3 ·
+Emergency Reload
++2 ·
+Tornado Shot
++1
+The Market with 23
+Emergency Reload
++3 ·
+Tornado Shot
++2 ·
+Frost Wall
++1
+The Market with 23.5
+Tornado Shot
++3 ·
+Frost Wall
++2 ·
+Despair
++1
+The Market with 24
+Frost Wall
++3 ·
+Despair
++2 ·
+Lightning Warp
++1
+The Market with 24.5
+Despair
++3 ·
+Lightning Warp
++2 ·
+Rain of Arrows
++1
+The Market with 25
+Lightning Warp
++3 ·
+Rain of Arrows
++2 ·
+Sunder
++1
+The Market with 25.5
+Rain of Arrows
++3 ·
+Sunder
++2 ·
+Skeletal Reaver
++1
+The Market with 26
+Sunder
++3 ·
+Skeletal Reaver
++2 ·
+Siege Ballista
++1
+The Market with 26.5
+Skeletal Reaver
++3 ·
+Siege Ballista
++2 ·
+Volcanic Fissure
++1
+The Market with 27
+Siege Ballista
++3 ·
+Volcanic Fissure
++2 ·
+Mana Tempest
++1
+The Market with 27.5
+Volcanic Fissure
++3 ·
+Mana Tempest
++2 ·
+Oil Grenade
++1
+The Market with 28
+Mana Tempest
++3 ·
+Oil Grenade
++2 ·
+Charged Staff
++1
+The Market with 28.5
+Oil Grenade
++3 ·
+Charged Staff
++2 ·
+Detonating Arrow
++1
+The Market with 29
+Charged Staff
++3 ·
+Detonating Arrow
++2 ·
+Fireball
++1
+The Market with 29.5
+Detonating Arrow
++3 ·
+Fireball
++2 ·
+Dark Effigy
++1
+The Market with 30
+Fireball
++3 ·
+Dark Effigy
++2 ·
+Stormblast Bolts
++1
+The Market with 30.5
+Dark Effigy
++3 ·
+Stormblast Bolts
++2 ·
+Mantra of Destruction
++1
+The Market with 31
+Stormblast Bolts
++3 ·
+Mantra of Destruction
++2 ·
+Ice Shot
++1
+The Market with 31.5
+Mantra of Destruction
++3 ·
+Ice Shot
++2 ·
+Hand of Chayula
++1
+The Market with 32
+Ice Shot
++3 ·
+Hand of Chayula
++2 ·
+Blasphemy
++1
+The Market with 32.5
+Hand of Chayula
++3 ·
+Blasphemy
++2 ·
+Cast on Shock
++1
+The Market with 33
+Blasphemy
++3 ·
+Cast on Shock
++2 ·
+Cast on Freeze
++1
+The Market with 33.5
+Cast on Shock
++3 ·
+Cast on Freeze
++2 ·
+Cast on Ignite
++1
+The Market with 34
+Cast on Freeze
++3 ·
+Cast on Ignite
++2 ·
+Barrier Invocation
++1
+The Market with 34.5
+Cast on Ignite
++3 ·
+Barrier Invocation
++2 ·
+Lingering Illusion
++1
+The Market with 35
+Barrier Invocation
++3 ·
+Lingering Illusion
++2 ·
+Cast on Minion Death
++1
+The Market with 35.5
+Lingering Illusion
++3 ·
+Cast on Minion Death
++2 ·
+Defiance Banner
++1
+The Market with 36
+Cast on Minion Death
++3 ·
+Defiance Banner
++2 ·
+Time of Need
++1
+The Market with 36.5
+Defiance Banner
++3 ·
+Time of Need
++2 ·
+Elemental Invocation
++1
+The Market with 37
+Time of Need
++3 ·
+Elemental Invocation
++2 ·
+Shard Scavenger
++1
+The Market with 37.5
+Elemental Invocation
++3 ·
+Shard Scavenger
++2 ·
+Overwhelming Presence
++1
+The Market with 38
+Shard Scavenger
++3 ·
+Overwhelming Presence
++2 ·
+Herald of Plague
++1
+The Market with 38.5
+Overwhelming Presence
++3 ·
+Herald of Plague
++2 ·
+Combat Frenzy
++1
+The Market with 39
+Herald of Plague
++3 ·
+Combat Frenzy
++2 ·
+Leap Slam
++1
+The Market with 39.5
+Combat Frenzy
++3 ·
+Leap Slam
++2 ·
+Detonate Dead
++1
+The Market with 40
+Leap Slam
++3 ·
+Detonate Dead
++2 ·
+Sniper's Mark
++1
+The Market with 40.5
+Detonate Dead
++3 ·
+Sniper's Mark
++2 ·
+Flammability
++1
+The Market with 41
+Sniper's Mark
++3 ·
+Flammability
++2 ·
+Hypothermia
++1
+The Market with 41.5
+Flammability
++3 ·
+Hypothermia
++2 ·
+Conductivity
++1
+The Market with 42
+Hypothermia
++3 ·
+Conductivity
++2 ·
+Vulnerability
++1
+The Market with 42.5
+Conductivity
++3 ·
+Vulnerability
++2 ·
+Earthshatter
++1
+The Market with 43
+Vulnerability
++3 ·
+Earthshatter
++2 ·
+Wave of Frost
++1
+The Market with 43.5
+Earthshatter
++3 ·
+Wave of Frost
++2 ·
+Artillery Ballista
++1
+The Market with 44
+Wave of Frost
++3 ·
+Artillery Ballista
++2 ·
+Voltaic Grenade
++1
+The Market with 44.5
+Artillery Ballista
++3 ·
+Voltaic Grenade
++2 ·
+Siphoning Strike
++1
+The Market with 45
+Voltaic Grenade
++3 ·
+Siphoning Strike
++2 ·
+Gas Arrow
++1
+The Market with 45.5
+Siphoning Strike
++3 ·
+Gas Arrow
++2 ·
+Profane Ritual
++1
+The Market with 46
+Gas Arrow
++3 ·
+Profane Ritual
++2 ·
+Shield Wall
++1
+The Market with 46.5
+Profane Ritual
++3 ·
+Shield Wall
++2 ·
+Explosive Shot
++1
+The Market with 47
+Shield Wall
++3 ·
+Explosive Shot
++2 ·
+Glacial Bolt
++1
+The Market with 47.5
+Explosive Shot
++3 ·
+Glacial Bolt
++2 ·
+Storm Wave
++1
+The Market with 48
+Glacial Bolt
++3 ·
+Storm Wave
++2 ·
+Freezing Mark
++1
+The Market with 48.5
+Storm Wave
++3 ·
+Freezing Mark
++2 ·
+Voltaic Mark
++1
+The Market with 49
+Freezing Mark
++3 ·
+Voltaic Mark
++2 ·
+Raise Zombie
++1
+The Market with 49.5
+Voltaic Mark
++3 ·
+Raise Zombie
++2 ·
+Arc
++1
+The Market with 50
+Raise Zombie
++3 ·
+Arc
++2 ·
+Incinerate
++1
+The Market with 50.5
+Arc
++3 ·
+Incinerate
++2 ·
+Barrage
++1
+The Market with 51
+Incinerate
++3 ·
+Barrage
++2 ·
+Skeletal Frost Mage
++1
+The Market with 51.5
+Barrage
++3 ·
+Skeletal Frost Mage
++2 ·
+Wind Blast
++1
+The Market with 52
+Skeletal Frost Mage
++3 ·
+Wind Blast
++2 ·
+Ice Strike
++1
+The Market with 52.5
+Wind Blast
++3 ·
+Ice Strike
++2 ·
+Gas Grenade
++1
+The Market with 53
+Ice Strike
++3 ·
+Gas Grenade
++2 ·
+Pain Offering
++1
+The Market with 53.5
+Gas Grenade
++3 ·
+Pain Offering
++2 ·
+Tempest Flurry
++1
+The Market with 54
+Pain Offering
++3 ·
+Tempest Flurry
++2 ·
+Bonestorm
++1
+The Market with 54.5
+Tempest Flurry
++3 ·
+Bonestorm
++2 ·
+Toxic Growth
++1
+The Market with 55
+Bonestorm
++3 ·
+Toxic Growth
++2 ·
+Solar Orb
++1
+The Market with 55.5
+Toxic Growth
++3 ·
+Solar Orb
++2 ·
+Electrocuting Arrow
++1
+The Market with 56
+Solar Orb
++3 ·
+Electrocuting Arrow
++2 ·
+Snap
++1
+The Market with 56.5
+Electrocuting Arrow
++3 ·
+Snap
++2 ·
+Perfect Strike
++1
+The Market with 57
+Snap
++3 ·
+Perfect Strike
++2 ·
+Resonating Shield
++1
+The Market with 57.5
+Perfect Strike
++3 ·
+Resonating Shield
++2 ·
+Molten Blast
++1
+The Market with 58
+Resonating Shield
++3 ·
+Molten Blast
++2 ·
+Rapid Shot
++1
+The Market with 58.5
+Molten Blast
++3 ·
+Rapid Shot
++2 ·
+Ice Shards
++1
+The Market with 59
+Rapid Shot
++3 ·
+Ice Shards
++2 ·
+Shockburst Shards
++1
+The Market with 59.5
+Ice Shards
++3 ·
+Shockburst Shards
++2 ·
+Freezing Salvo
++1
+The Market with 60
+Shockburst Shards
++3 ·
+Freezing Salvo
++2 ·
+Arctic Armour
++1
+The Market with 60.5
+Freezing Salvo
++3 ·
+Arctic Armour
++2 ·
+Herald of Ash
++1
+The Market with 61
+Arctic Armour
++3 ·
+Herald of Ash
++2 ·
+Herald of Ice
++1
+The Market with 61.5
+Herald of Ash
++3 ·
+Herald of Ice
++2 ·
+Herald of Thunder
++1
+The Market with 62
+Herald of Ice
++3 ·
+Herald of Thunder
++2 ·
+Plague Bearer
++1
+The Market with 62.5
+Herald of Thunder
++3 ·
+Plague Bearer
++2 ·
+Ghost Dance
++1
+The Market with 63
+Plague Bearer
++3 ·
+Ghost Dance
++2 ·
+Mana Remnants
++1
+The Market with 63.5
+Ghost Dance
++3 ·
+Mana Remnants
++2 ·
+Magma Barrier
++1
+The Market with 64
+Mana Remnants
++3 ·
+Magma Barrier
++2 ·
+Raging Spirits
++1
+The Market with 64.5
+Magma Barrier
++3 ·
+Raging Spirits
++2 ·
+Wind Dancer
++1
+The Market with 65
+Raging Spirits
++3 ·
+Wind Dancer
++2 ·
+Grim Feast
++1
+The Market with 65.5
+Wind Dancer
++3 ·
+Grim Feast
++2 ·
+Scavenged Plating
++1
+The Market with 66
+Grim Feast
++3 ·
+Scavenged Plating
++2 ·
+War Banner
++1
+The Market with 66.5
+Scavenged Plating
++3 ·
+War Banner
++2 ·
+Withering Presence
++1
+The Market with 67
+War Banner
++3 ·
+Withering Presence
++2 ·
+Shield Charge
++1
+The Market with 67.5
+Withering Presence
++3 ·
+Shield Charge
++2 ·
+Enfeeble
++1
+The Market with 68
+Shield Charge
++3 ·
+Enfeeble
++2 ·
+Armour Breaker
++1
+The Market with 68.5
+Enfeeble
++3 ·
+Armour Breaker
++2 ·
+Shockwave Totem
++1
+The Market with 69
+Armour Breaker
++3 ·
+Shockwave Totem
++2 ·
+Infernal Cry
++1
+The Market with 69.5
+Shockwave Totem
++3 ·
+Infernal Cry
++2 ·
+Orb of Storms
++1
+The Market with 70
+Infernal Cry
++3 ·
+Orb of Storms
++2 ·
+Essence Drain
++1
+The Market with 70.5
+Orb of Storms
++3 ·
+Essence Drain
++2 ·
+Frostbolt
++1
+The Market with 71
+Essence Drain
++3 ·
+Frostbolt
++2 ·
+Skeletal Arsonist
++1
+The Market with 71.5
+Frostbolt
++3 ·
+Skeletal Arsonist
++2 ·
+Flash Grenade
++1
+The Market with 72
+Skeletal Arsonist
++3 ·
+Flash Grenade
++2 ·
+Staggering Palm
++1
+The Market with 72.5
+Flash Grenade
++3 ·
+Staggering Palm
++2 ·
+Tempest Bell
++1
+The Market with 73
+Staggering Palm
++3 ·
+Tempest Bell
++2 ·
+Bone Cage
++1
+The Market with 73.5
+Tempest Bell
++3 ·
+Bone Cage
++2 ·
+Stormcaller Arrow
++1
+The Market with 74
+Bone Cage
++3 ·
+Stormcaller Arrow
++2 ·
+Snipe
++1
+The Market with 74.5
+Stormcaller Arrow
++3 ·
+Snipe
++2 ·
+Vine Arrow
++1
+The Market with 75
+Snipe
++3 ·
+Vine Arrow
++2 ·
+Ember Fusillade
++1
+The Market with 75.5
+Vine Arrow
++3 ·
+Ember Fusillade
++2 ·
+High Velocity Rounds
++1
+The Market with 76
+Ember Fusillade
++3 ·
+High Velocity Rounds
++2 ·
+Incendiary Shot
++1
+The Market with 76.5
+High Velocity Rounds
++3 ·
+Incendiary Shot
++2 ·
+Vaulting Impact
++1
+The Market with 77
+Incendiary Shot
++3 ·
+Vaulting Impact
++2 ·
+Ice Nova
++1
+The Market with 77.5
+Vaulting Impact
++3 ·
+Ice Nova
++2 ·
+Spark
++1
+The Market with 78
+Ice Nova
++3 ·
+Spark
++2 ·
+Falling Thunder
++1
+The Market with 78.5
+Spark
++3 ·
+Falling Thunder
++2 ·
+Lightning Arrow
++1
+The Market with 79
+Falling Thunder
++3 ·
+Lightning Arrow
++2 ·
+Frost Bomb
++1
+The Market with 79.5
+Lightning Arrow
++3 ·
+Frost Bomb
++2 ·
+Earthquake
++1
+The Market with 80
+Frost Bomb
++3 ·
+Earthquake
++2 ·
+Contagion
++1
+The Market with 80.5
+Earthquake
++3 ·
+Contagion
++2 ·
+Skeletal Sniper
++1
+The Market with 81
+Contagion
++3 ·
+Skeletal Sniper
++2 ·
+Skeletal Sniper
++1
+The Market with 81.5
+Skeletal Sniper
++3 ·
+Skeletal Sniper
++2 ·
+Flame Wall
++1
+The Market with 82
+Skeletal Sniper
++3 ·
+Flame Wall
++2 ·
+Boneshatter
++1
+The Market with 82.5
+Flame Wall
++3 ·
+Boneshatter
++2 ·
+Rolling Slam
++1
+The Market with 83
+Boneshatter
++3 ·
+Rolling Slam
++2 ·
+Escape Shot
++1
+The Market with 83.5
+Rolling Slam
++3 ·
+Escape Shot
++2 ·
+Glacial Cascade
++1
+The Market with 84
+Escape Shot
++3 ·
+Glacial Cascade
++2 ·
+Killing Palm
++1
+The Market with 84.5
+Glacial Cascade
++3 ·
+Killing Palm
++2 ·
+Explosive Grenade
++1
+The Market with 85
+Killing Palm
++3 ·
+Explosive Grenade
++2 ·
+Frozen Locus
++1
+The Market with 85.5
+Explosive Grenade
++3 ·
+Frozen Locus
++2 ·
+Unearth
++1
+The Market with 86
+Frozen Locus
++3 ·
+Unearth
++2 ·
+Poisonburst Arrow
++1
+The Market with 86.5
+Unearth
++3 ·
+Poisonburst Arrow
++2 ·
+Lightning Rod
++1
+The Market with 87
+Poisonburst Arrow
++3 ·
+Lightning Rod
++2 ·
+Fragmentation Rounds
++1
+The Market with 87.5
+Lightning Rod
++3 ·
+Fragmentation Rounds
++2 ·
+Armour Piercing Rounds
++1
+The Market with 88
+Fragmentation Rounds
++3 ·
+Armour Piercing Rounds
++2 ·
+Permafrost Bolts
++1
+The Market with 88.5
+Armour Piercing Rounds
++3 ·
+Permafrost Bolts
++2 ·
+Rapid Assault
++1
+The Market with 89
+Permafrost Bolts
++3 ·
+Rapid Assault
++2 ·
+Disengage
++1
+The Market with 89.5
+Rapid Assault
++3 ·
+Disengage
++2 ·
+Blood Hunt
++1
+The Market with 90
+Disengage
++3 ·
+Blood Hunt
++2 ·
+Whirling Slash
++1
+The Market with 90.5
+Blood Hunt
++3 ·
+Whirling Slash
++2 ·
+Spearfield
++1
+The Market with 91
+Whirling Slash
++3 ·
+Spearfield
++2 ·
+Lightning Spear
++1
+The Market with 91.5
+Spearfield
++3 ·
+Lightning Spear
++2 ·
+Glacial Lance
++1
+The Market with 92
+Lightning Spear
++3 ·
+Glacial Lance
++2 ·
+Twister
++1
+The Market with 92.5
+Glacial Lance
++3 ·
+Twister
++2 ·
+Explosive Spear
++1
+The Market with 93
+Twister
++3 ·
+Explosive Spear
++2 ·
+Thunderous Leap
++1
+The Market with 93.5
+Explosive Spear
++3 ·
+Thunderous Leap
++2 ·
+Herald of Blood
++1
+The Market with 94
+Thunderous Leap
++3 ·
+Herald of Blood
++2 ·
+Whirlwind Lance
++1
+The Market with 94.5
+Herald of Blood
++3 ·
+Whirlwind Lance
++2 ·
+Primal Strikes
++1
+The Market with 95
+Whirlwind Lance
++3 ·
+Primal Strikes
++2 ·
+Fangs of Frost
++1
+The Market with 95.5
+Primal Strikes
++3 ·
+Fangs of Frost
++2 ·
+Wind Serpent's Fury
++1
+The Market with 96
+Fangs of Frost
++3 ·
+Wind Serpent's Fury
++2 ·
+Rake
++1
+The Market with 96.5
+Wind Serpent's Fury
++3 ·
+Rake
++2 ·
+Bloodhound's Mark
++1
+The Market with 97
+Rake
++3 ·
+Bloodhound's Mark
++2 ·
+Companion: {0}
++1
+The Market with 97.5
+Bloodhound's Mark
++3 ·
+Companion: {0}
++2 ·
+Spear of Solaris
++1
+The Market with 98
+Companion: {0}
++3 ·
+Spear of Solaris
++2 ·
+Storm Lance
++1
+The Market with 98.5
+Spear of Solaris
++3 ·
+Storm Lance
++2 ·
+Elemental Sundering
++1
+The Market with 99
+Storm Lance
++3 ·
+Elemental Sundering
++2 ·
+Trinity
++1
+The Market with 99.5
+Elemental Sundering
++3 ·
+Trinity
++2 ·
+Trail of Caltrops
++1
+The Market with 100
+Trinity
++3 ·
+Trail of Caltrops
++2 ·
+Herald of Blood
++1
+The Market with 100.5
+Trail of Caltrops
++3 ·
+Herald of Blood
++2 ·
+Spectre: {0}
++1
+The Market with 101
+Herald of Blood
++3 ·
+Spectre: {0}
++2 ·
+Companion: {0}
++1
+The Market with 101.5
+Spectre: {0}
++3 ·
+Companion: {0}
++2 ·
+Convalescence
++1
+The Market with 102
+Companion: {0}
++3 ·
+Convalescence
++2 ·
+Cull The Weak
++1
+The Market with 102.5
+Convalescence
++3 ·
+Cull The Weak
++2 ·
+Ravenous Swarm
++1
+The Market with 103
+Cull The Weak
++3 ·
+Ravenous Swarm
++2 ·
+Iron Ward
++1
+The Market with 103.5
+Ravenous Swarm
++3 ·
+Iron Ward
++2 ·
+Fortifying Cry
++1
+The Market with 104
+Iron Ward
++3 ·
+Fortifying Cry
++2 ·
+Forge Hammer
++1
+The Market with 104.5
+Fortifying Cry
++3 ·
+Forge Hammer
++2 ·
+Ancestral Cry
++1
+The Market with 105
+Forge Hammer
++3 ·
+Ancestral Cry
++2 ·
+Toxic Domain
++1
+The Market with 105.5
+Ancestral Cry
++3 ·
+Toxic Domain
++2 ·
+Ice-Tipped Arrows
++1
+The Market with 106
+Toxic Domain
++3 ·
+Ice-Tipped Arrows
++2 ·
+Frost Darts
++1
+The Market with 106.5
+Ice-Tipped Arrows
++3 ·
+Frost Darts
++2 ·
+Mortar Cannon
++1
+The Market with 107
+Frost Darts
++3 ·
+Mortar Cannon
++2 ·
+Projected Mirage
++1
+The Market with 107.5
+Mortar Cannon
++3 ·
+Projected Mirage
++2 ·
+Siphon Elements
++1
+The Market with 108
+Projected Mirage
++3 ·
+Siphon Elements
++2 ·
+Cast on Elemental Ailment
++1
+The Market with 108.5
+Siphon Elements
++3 ·
+Cast on Elemental Ailment
++2 ·
+Elemental Weakness
++1
+The Market with 109
+Cast on Elemental Ailment
++3 ·
+Elemental Weakness
++2 ·
+Rolling Magma
++1
+The Market with 109.5
+Elemental Weakness
++3 ·
+Rolling Magma
++2 ·
+Tornado
++1
+The Market with 110
+Rolling Magma
++3 ·
+Tornado
++2 ·
+Volcano
++1
+The Market with 110.5
+Tornado
++3 ·
+Volcano
++2 ·
+Wolf Pack
++1
+The Market with 111
+Volcano
++3 ·
+Wolf Pack
++2 ·
+Pounce
++1
+The Market with 111.5
+Wolf Pack
++3 ·
+Pounce
++2 ·
+Rampage
++1
+The Market with 112
+Pounce
++3 ·
+Rampage
++2 ·
+Thunderstorm
++1
+The Market with 112.5
+Rampage
++3 ·
+Thunderstorm
++2 ·
+Furious Slam
++1
+The Market with 113
+Thunderstorm
++3 ·
+Furious Slam
++2 ·
+Ferocious Roar
++1
+The Market with 113.5
+Furious Slam
++3 ·
+Ferocious Roar
++2 ·
+Spell Totem
++1
+The Market with 114
+Ferocious Roar
++3 ·
+Spell Totem
++2 ·
+Wing Blast
++1
+The Market with 114.5
+Spell Totem
++3 ·
+Wing Blast
++2 ·
+Oil Barrage
++1
+The Market with 115
+Wing Blast
++3 ·
+Oil Barrage
++2 ·
+Flame Breath
++1
+The Market with 115.5
+Oil Barrage
++3 ·
+Flame Breath
++2 ·
+Entangle
++1
+The Market with 116
+Flame Breath
++3 ·
+Entangle
++2 ·
+Fury of the Mountain
++1
+The Market with 116.5
+Entangle
++3 ·
+Fury of the Mountain
++2 ·
+Cross Slash
++1
+The Market with 117
+Fury of the Mountain
++3 ·
+Cross Slash
++2 ·
+Lunar Assault
++1
+The Market with 117.5
+Cross Slash
++3 ·
+Lunar Assault
++2 ·
+Devour
++1
+The Market with 118
+Lunar Assault
++3 ·
+Devour
++2 ·
+Thrashing Vines
++1
+The Market with 118.5
+Devour
++3 ·
+Thrashing Vines
++2 ·
+Lunar Blessing
++1
+The Market with 119
+Thrashing Vines
++3 ·
+Lunar Blessing
++2 ·
+Arctic Howl
++1
+The Market with 119.5
+Lunar Blessing
++3 ·
+Arctic Howl
++2 ·
+Briarpatch
++1
+The Market with 120
+Arctic Howl
++3 ·
+Briarpatch
++2 ·
+Eternal Rage
++1
+The Market with 120.5
+Briarpatch
++3 ·
+Eternal Rage
++2 ·
+Savage Fury
++1
+The Market with 121
+Eternal Rage
++3 ·
+Savage Fury
++2 ·
+Walking Calamity
++1
+The Market with 121.5
+Savage Fury
++3 ·
+Walking Calamity
++2 ·
+Barkskin
++1
+The Market with 122
+Walking Calamity
++3 ·
+Barkskin
++2 ·
+Feral Invocation
++1
+The Market with 122.5
+Barkskin
++3 ·
+Feral Invocation
++2 ·
+Living Bomb
++1
+The Market with 123
+Feral Invocation
++3 ·
+Living Bomb
++2
+The Market with 123.5
+Living Bomb
++3
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

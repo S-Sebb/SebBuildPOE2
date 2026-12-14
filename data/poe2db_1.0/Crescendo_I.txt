@@ -1,0 +1,234 @@
+Crescendo I - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+Crescendo I SupportGemCrescendo
+Supported Gem /7
+SupportGemCrescendo
+">
+Crescendo I
+Support
+Attack
+,
+Melee
+,
+Strike
+Tier:
+1
+Category
+:
+Crescendo
+Cost Multiplier:
+120%
+Support Requirements
+:
++5 Int
+Supports
+Strikes
+that perform a
+Final Strike
+at the end of a combination of attacks, allowing you to use the
+Final Strike
+twice in succession.
+Final Strike
+of Supported Skills can
+be performed twice in succession
+Place into a Skill's Support Gem socket in the Skills Panel to apply its effects to that Skill. You cannot have multiple Support Gems of the same Category socketed within one Skill.
+Show hidden stats
+Skill Gems /3
+Tier
+Gems
+3
+Haemorrhage
+5
+Ice Strike
+,
+Tempest Flurry
+,
+Perforate
+,
+Shadow Assault
+9
+Primal Strikes
+Family
+Crescendo II
+·
+Ancestral Crescendo
+From /1
+Uncut Support Gem (Level 1)
+Level Effect /1
+Id
+CrescendoSupport
+BaseType
+Crescendo I
+Class
+Support Gems
+ItemType
+Metadata/Items/Gems/SupportGemCrescendo
+Version history /2
+Version
+Changes
+1.0.0
+-
+Crescendo II
+:Now grants Attacks with Supported Skills that are not Final Strikes have 25% increased Attack Speed (previously 15% more Attack Speed).
+- Crescendo III:Has been renamed to Ancestral Crescendo.
+0.4.0
+- Crescendo I, II, and III are now Intelligence Support gems (previously Dexterity).
+Supported Gem /7
+Primal Strikes
+Perform a
+Lightning
+-charged stab that can be chained into a combination of up to three attacks. The first two attacks conjure a charging Wildwood spirit if they
+Hit
+a
+Shocked
+enemy and refresh
+Shock
+duration. The third attack is a large swipe that inflicts
+Elemental
+Exposure
+, and can
+Consume
+Shock
+to conjure a stampede of spirits.
+Ice Strike
+Perform a fast icy
+Strike
+. Using this
+Attack
+three times in quick succession causes a final strike that is slower and more powerful.
+Tempest Flurry
+Perform a series of aggressive
+Strikes
+. When used in quick succession, the third use
+Strikes
+three times, and the fourth use performs a
+Final Strike
+that calls down a powerful
+Shocking
+bolt.
+Shadow Assault
+Strike
+rapidly three times, with the
+Final Strike
+creating a
+Shade
+that dashes through enemies, and causing any other
+Shades
+you have to teleport to the target and repeat the dash. When
+Ambushing
+, dash to the target and immediately perform the
+Final Strike
+.
+Shred
+Shapeshift
+into a
+Werewolf
+and lash out with a flurry of claw swipes. The first
+Attack
+can dash to faraway enemies and the final
+Attack
+Strikes
+twice.
+Attacking
+a
+Frozen
+enemy will
+Trigger
+Ice Fragments
+.
+Shred
+Ice Fragments
+Perforate
+Stab forward three times in rapid succession. The
+Final Strike
+in the sequence drills forward, causing rapid additional
+Hits
+that inflict
+Bleeding
+. Using this Skill from
+Ready Stance
+immediately performs the
+Final Strike
+, and additionally causes the drill's first
+Hit
+against each enemy to release a Blood Nova if you are in
+Blood Stance
+or Sand Disks if you are in
+Sand Stance
+.
+Haemorrhage
+Perform a series of three extended slashes that open wounds in your target.
+Bleeding
+targets
+Hit
+have their
+Bleeding
+Ruptured
+, causing the
+Bleeding
+damage to be dealt more quickly. The
+Final Strike
+has a longer range,
+Ruptures
+more
+Bleeding
+, and is performed immediately if you use this Skill from
+Ready Stance
+.
+Hitting
+a
+Bleeding
+target causes its blood to erupt in an explosion of gore.
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

@@ -1,0 +1,25 @@
+Belmunds_Bane - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+Unique "> Belmund&#039;s Bane
+Belmund's Bane
+Winged Dagger
+Grants Skill: Level 18 Batwing Brume
+Projectile Attacks Chain an additional time
+260% increased Physical Damage
++6.51% to Critical Hit Chance
+Hits with this Weapon Impale 5 times
+Extracting Impales causes you to recover 1% of Extracted damage as Life over 4 seconds
+Targets you have Extracted Impale from cannot ever recover Life
+Version history /1
+Version
+Changes
+1.0.0
+- New Unique item: Belmund's Bane .
+The Market
+The Market
+Release Version
+Conquerors of Wraeclast
+BaseType
+Winged Dagger
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.

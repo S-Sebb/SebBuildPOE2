@@ -1,0 +1,1279 @@
+Blade Plunge - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Blade Plunge SkillGemBladePlunge
+Supported By /280
+SkillGemBladePlunge ">
+Blade Plunge
+Attack
+Sword , Trigger , Melee , AoE , Sustained , Physical , Duration , Channelling
+Tier: 5
+Level: (5 — 20)
+Cost: (13.43 — 53.45) Mana per second
+Attack Speed: 90% of base
+Attack Damage: (43 — 94)% of base
+Requires: Level (14 — 90) , (17 — 86) Str , (17 — 86) Dex
+Requires: Two Hand Swords
+Plunge your blade into the ground, damaging nearby targets and sending out multiple fissures that Trigger Buried Blade when they end. All Buried Blades explode after you finish Channelling . Channelling for an additional attack time primes the Buried Blades, causing their explosions to deal more damage in a larger area. Using this Skill from Blood Stance or Sand Stance creates Blood Pools or sand disks around the Buried Blades, damaging nearby enemies for as long as you hold the Skill.
+Blade Plunge
+Creates 3 fissures
+While Dual Wielding , both weapons hit with 30 % less damage
+Modifers to Attack speed also affect this skill's cost
+Maximum Channelling time is 4 seconds
+Both weapons Hit separately while Dual Wielding
+Plunge damage radius is 1.1 metres
+Fissure branches do not create a Blade
+Triggers Buried Blade at fissure end location
+active skill base area of effect radius [80]
+attack maximum action distance + [50]
+base skill show average damage instead of dps [1]
+channel end duration as % of use time [80]
+channelled skill is treated as a non channelled for cancelling timing [1]
+fissures nova [1]
+is area damage [1]
+melee conditional step distance [20]
+plunging blade minimum target distance [30]
+triggered buried blades use both hands while dual wielding [1]
+Additional Effects From Quality:
+Creates (0 — 1) fissures
+(0 — 20) % more Area of Effect
+Explosion
+Attack Damage: (47 — 120)%
+Explosion radius is 1.4 metres
+Primed blade explosions deal 150 % more damage
+Primed blade explosions have +0.4 metres to radius
+Inflicts Bleeding on Hit if used from Blood Stance
+Charged Blade explosions Convert 60 % of Physical damage to Lightning damage and fire lightning bolts at nearby enemies
+While Dual Wielding , both weapons Hit separately with 30 %
+less damage
+attack maximum action distance + [50]
+base skill show average damage instead of dps [1]
+branched blade pillar fissures do not create blades [1]
+channel end duration as % of use time [80]
+channelled skill is treated as a non channelled for cancelling timing [1]
+fissures nova [1]
+is area damage [1]
+melee conditional step distance [20]
+plunging blade minimum target distance [30]
+skill specific stat description mode [1]
+triggered buried blades use both hands while dual wielding [1]
+Lightning Bolts
+Attack Damage: (32 — 80)%
+Converts 100 % of Physical damage to Lightning damage
+While Dual Wielding , both weapons Hit separately with 30 %
+less damage
+Zaps targets within 3.5 metre radius
+Zaps 5 targets
+attack maximum action distance + [50]
+base skill show average damage instead of dps [1]
+branched blade pillar fissures do not create blades [1]
+channel end duration as % of use time [80]
+channelled skill is treated as a non channelled for cancelling timing [1]
+fissures nova [1]
+is area damage [1]
+melee conditional step distance [20]
+plunging blade minimum target distance [30]
+skill specific stat description mode [1]
+triggered buried blades use both hands while dual wielding [1]
+Blood Ground
+Deals (34.8 — 536.9) Physical damage per second
+Maximum Channelling time is 4 seconds
+Blood Ground radius is 2 metres
+Blood Ground duration after Channelling ends is 4 seconds
+attack maximum action distance + [50]
+base skill show average damage instead of dps [1]
+branched blade pillar fissures do not create blades [1]
+channel end duration as % of use time [80]
+channelled skill is treated as a non channelled for cancelling timing [1]
+display skill hits with both weapons when dual wielding [1]
+fissures nova [1]
+ground blood art variation [1020]
+is area damage [1]
+melee conditional step distance [20]
+plunging blade minimum target distance [30]
+skill specific stat description mode [1]
+triggered buried blades use both hands while dual wielding [1]
+Sand Disks
+Attack Damage: (17 — 43)%
+While Dual Wielding , both weapons Hit separately with 30 %
+less damage
+Sends out + 1 Sand Disks
+Disks Hit every 0.15 seconds
+Disk radius is 1.8 metres
+Disk duration is 0.15 seconds
+Disks gain up to 100 % more area of effect over their base duration
+attack maximum action distance + [50]
+base skill show average damage instead of dps [1]
+branched blade pillar fissures do not create blades [1]
+channel end duration as % of use time [80]
+channelled skill is treated as a non channelled for cancelling timing [1]
+display statset hide usage stats [1]
+fissures nova [1]
+is area damage [1]
+is sand disk stat set [1]
+melee conditional step distance [20]
+plunging blade minimum target distance [30]
+sand disks do not move [1]
+sand disks unaffected by modifiers to number of disks [1]
+sand disks use both hands while dual wielding [1]
+skill specific stat description mode [1]
+triggered buried blades use both hands while dual wielding [1]
+Eruption
+Cost: 0 Mana
+Attack Damage: (36 — 78)% of base
+A blade erupts from the ground, damaging nearby enemies and persisting for a duration. Blades can be charged by Chaining Lightning beams, causing them to fire their own Chain Lightning at nearby targets.
+Eruption radius is 1 metre
+Blade duration is 8 seconds
+Limit 10 active Blades
+Blades charge for 4 seconds when Hit by Lightning beams
+display statset hide usage stats [1]
+is area damage [1]
+is buried blade stat set [1]
+secondary skill triggered by primary skill of gem [1]
+triggerable in any set [1]
+Additional Effects From Quality:
++(0 — 0.2) metres to eruption radius
+Charged Blades
+Attack Damage: (17 — 43)%
+Converts 100 % of Physical damage to Lightning damage
+Zaps every 0.8 seconds
+Zaps targets within 3.5 metre radius
+Zaps 3 targets
+attack is not melee override [1]
+base maximum number of blade pillars allowed [10]
+base secondary skill effect duration [4000]
+base skill effect duration [8000]
+display statset hide usage stats [1]
+is source of chaining lightning damage [1]
+secondary skill triggered by primary skill of gem [1]
+triggerable in any set [1]
+Skills can be managed in the Skills Panel.
+Show hidden stats Open Video
+Recommended Support Gems /5
+Tier
+Gems
+1
+Magnified Area I , Burgeon I , Quench
+2
+Brutality II , Stun I , Overchannel
+3
+Magnified Area II , Steadfast II , Stoicism I
+4
+Heavy Swing , Stun II , Impale
+5
+Pure Brutality , Seismic Upheaval , Heft
+From /1
+Uncut Skill Gem (Level 5)
+Level Effect /36
+Level
+Requires Level
+Str
+Dex
+Mana
+Base Damage
+BladePlungePlayer
+Explosion
+Lightning Bolts
+Sand Disks
+Eruption
+Charged Blades
+Deals 9.2 Physical damage per second
+5
+14
+17
+17
+13
+43%
+43%
+47%
+32%
+17%
+36%
+17%
+34.8
+6
+18
+20
+20
+15
+46%
+46%
+51%
+34%
+19%
+38%
+19%
+44.3
+7
+22
+24
+24
+17
+49%
+49%
+55%
+37%
+20%
+41%
+20%
+55.3
+8
+26
+28
+28
+19
+52%
+52%
+58%
+39%
+21%
+43%
+21%
+68.1
+9
+31
+32
+32
+21
+55%
+55%
+62%
+41%
+22%
+46%
+22%
+82.8
+10
+36
+37
+37
+23
+57%
+57%
+65%
+43%
+24%
+48%
+24%
+99.9
+11
+41
+41
+41
+25
+60%
+60%
+69%
+46%
+25%
+50%
+25%
+119.8
+12
+46
+46
+46
+28
+63%
+63%
+73%
+49%
+27%
+53%
+27%
+142.9
+13
+52
+51
+51
+30
+66%
+66%
+78%
+52%
+28%
+55%
+28%
+169.8
+14
+58
+57
+57
+33
+70%
+70%
+82%
+55%
+30%
+58%
+30%
+201.1
+15
+64
+62
+62
+36
+73%
+73%
+87%
+58%
+32%
+61%
+32%
+237.5
+16
+66
+64
+64
+39
+77%
+77%
+93%
+62%
+34%
+64%
+34%
+280.2
+17
+72
+70
+70
+42
+81%
+81%
+99%
+66%
+36%
+67%
+36%
+330
+18
+78
+75
+75
+46
+85%
+85%
+105%
+70%
+38%
+71%
+38%
+388.3
+19
+84
+80
+80
+49
+89%
+89%
+112%
+75%
+41%
+74%
+41%
+456.6
+20
+90
+86
+86
+53
+94%
+94%
+120%
+80%
+43%
+78%
+43%
+536.9
+21
+58
+98%
+98%
+127%
+85%
+46%
+82%
+46%
+631.3
+22
+62
+103%
+103%
+136%
+91%
+49%
+86%
+49%
+742.5
+23
+67
+108%
+108%
+145%
+97%
+53%
+90%
+53%
+873.6
+24
+72
+114%
+114%
+155%
+103%
+56%
+95%
+56%
+1028.4
+25
+77
+119%
+119%
+165%
+110%
+60%
+100%
+60%
+1211.7
+26
+83
+125%
+125%
+176%
+117%
+64%
+104%
+64%
+1429
+27
+89
+132%
+132%
+188%
+125%
+68%
+110%
+68%
+1686.9
+28
+95
+138%
+138%
+200%
+133%
+73%
+115%
+73%
+1993.7
+29
+102
+145%
+145%
+214%
+142%
+78%
+121%
+78%
+2359.3
+30
+109
+152%
+152%
+228%
+152%
+83%
+127%
+83%
+2795.7
+31
+117
+160%
+160%
+243%
+162%
+88%
+133%
+88%
+3317.5
+32
+125
+168%
+168%
+259%
+173%
+94%
+140%
+94%
+3942.6
+33
+133
+176%
+176%
+276%
+184%
+101%
+147%
+101%
+4693
+34
+142
+185%
+185%
+295%
+197%
+107%
+154%
+107%
+5595.3
+35
+152
+195%
+195%
+314%
+210%
+114%
+162%
+114%
+6682.6
+36
+162
+204%
+204%
+335%
+224%
+122%
+170%
+122%
+7995.2
+37
+173
+214%
+214%
+358%
+239%
+130%
+179%
+130%
+9583
+38
+184
+225%
+225%
+382%
+254%
+139%
+188%
+139%
+11507.4
+39
+196
+236%
+236%
+407%
+271%
+148%
+197%
+148%
+13844.7
+40
+208
+248%
+248%
+434%
+289%
+158%
+207%
+158%
+16689.1
+Id
+BladePlunge
+BaseType
+Blade Plunge
+Class
+Skill Gems
+TargetTypes
+Ground, Enemy
+Type
+Attack, Hit, Melee, AttackInPlace, Channel, CreatesFissure, Limit, Area, Duration, ConsumesCoating, Sustained, CreatesSandDisk, ReadiedSkill, CreatesGroundEffect, Physical, CreatesBuriedBlades
+ItemType
+Metadata/Items/Gems/SkillGemBladePlunge
+ActiveSkillsCode
+blade_plunge
+Version history /1
+Version
+Changes
+1.0.0
+- New Skill: Blade Plunge .
+Supported By /280
+Fire Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Fire damage but deal less Cold and Lightning damage.
+Efficiency I Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Efficiency II Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Knockback Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Knock Back targets.
+Life Leech I Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Life Leech II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Life Leech III Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing their Physical damage to Leech Life and preventing Leech gained this way from being removed at full Life.
+Heavy Swing Tier: 4 (Item Level 45)
+Supports Melee Attacks , boosting their Physical damage at the cost of Attack Speed.
+Bloodlust Supports Melee Attacks that Hit , causing them to deal more damage against Bleeding targets, but preventing them from inflicting Bleeding .
+Fire Penetration II Supports any Skill that Hits , making those Hits ignore the target's Fire resistance.
+Bleed I Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Bleed II Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Bleed III Supports any Skill that Hits , causing it to inflict Bleeding .
+Bleed IV Supports any Skill that Hits , causing it to deal more Melee Physical damage to Bleeding targets, but be unable to inflict Bleeding itself. Supported Skills also inflict Incision on Hit .
+Immolate Tier: 3 (Item Level 33)
+Supports Attacks , granting them extra Fire Damage against Ignited enemies but making them unable to Ignite enemies themselves.
+Brutality I Tier: 1
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Brutality II Tier: 2 (Item Level 16)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Pure Brutality Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Rage I Tier: 1
+Supports Melee Attacks that Hit , causing them to grant Rage on Hit .
+Rage II Tier: 4 (Item Level 45)
+Supports Melee Attacks that Hit , causing them to grant Rage on Hit .
+Rage III Tier: 5 (Item Level 55)
+Supports Melee Attacks , causing them to grant Rage on Hit . Supported Skills have signficantly higher Attack speed while the user is not at maximum Rage .
+Lifetap Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit .
+Atalui's Bloodletting Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit .
+Execute I Tier: 1
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Execute II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Execute III Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life , as well as dealing more damage while you are on Low Life .
+Compressed Duration I Tier: 1
+Supports any Skill with a duration, making that duration shorter.
+Compressed Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration shorter.
+Prolonged Duration I Tier: 1
+Supports any Skill with a duration, making that duration longer.
+Prolonged Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration longer.
+Ignite I Tier: 1
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Ignite II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Ignite III Tier: 5 (Item Level 55)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Searing Flame I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Searing Flame II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Searing Flame III Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Eternal Flame I Tier: 1
+Supports any Skill that Hits , causing its Ignites to last longer.
+Eternal Flame II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing its Ignites to last longer.
+Inferno Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to refresh Ignites on Critical Hit .
+Exploit Weakness Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal more damage against targets with Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Combustion Tier: 3 (Item Level 33)
+Supports Attacks Skills. Killing an enemy Ignited by Supported Skills imbues your Attacks with Fire damage for a short time.
+Stun I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Stun II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Relentless Stun Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to build up Stun significantly more quickly, at the cost of damage.
+Break Endurance Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing the Skill to have a chance based on the target's Power to grant an Endurance Charge when Fully Breaking target Armour .
+Armour Demolisher I Tier: 1
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Armour Demolisher II Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Rageforged I Tier: 4 (Item Level 45)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage. If you don't have enough Rage to spend, the damage bonus will not apply.
+Rageforged II Tier: 5 (Item Level 55)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage, with a chance to skip spending Rage while still benefitting as though it had. If you don't have enough Rage to spend, the damage bonus will not apply.
+Armour Explosion Tier: 1
+Supports Attacks and Warcries that Hit , causing them to Trigger a Fiery Explosion when they Fully Break an enemy's Armour .
+Armour Implosion Tier: 3 (Item Level 33)
+Supports Attacks and Warcries that Hit , causing them to Trigger an Implosion when they Hit an enemy with Fully Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Fire Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Ignite
+Deep Cuts I Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Deep Cuts II Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Compound Fracture Tier: 3 (Item Level 33)
+Supports Skills that Hit . Supported Skills Aggravate Bleeding on Hitting Heavily Stunned targets.
+Armour Break II Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Armour Break III Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Elemental Armament I Tier: 1
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Elemental Armament II Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Elemental Confluence Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more Elemental damage and to deal more damage for each Elemental Ailment on targets they Hit . Supported Skills cannot themselves inflict Elemental Ailments .
+Branching Fissures I Supports Skills which create Fissures in the ground, causing them to create additional secondary Fissures which branch off from the primary fissure, with lowered area of effect and damage.
+Blade Plunge
+Buried Blade
+Branching Fissures II Supports Skills which create Fissures in the ground, causing them to create additional secondary Fissures which branch off from the primary fissure, with lowered area of effect and damage.
+Blade Plunge
+Buried Blade
+Upheaval Tier: 1
+Supports Skills which create fissures in the ground, causing them to create an additional fissure at the cost of damage and speed.
+Blade Plunge
+Buried Blade
+Seismic Upheaval Tier: 5 (Item Level 55)
+Supports Skills which create fissures in the ground, causing them to create additional fissures at the cost of damage and speed.
+Blade Plunge
+Buried Blade
+Kaom's Madness Supports Skills which create fissures in the ground, causing them to create many additional fissures at the cost of damage, speed, and area of effect.
+Blade Plunge
+Buried Blade
+Heft Tier: 5 (Item Level 55)
+Supports Skills which deal damage, increasing the maximum Physical damage of their Hits .
+Retaliate I Tier: 2 (Item Level 16)
+Supports Melee Attack Skills you use yourself that Hit , causing them to deal more damage while you have Heavy Stun buildup.
+Blade Plunge
+Buried Blade
+Retaliate II Tier: 4 (Item Level 45)
+Supports Melee Attack Skills you use yourself that Hit , causing them to deal more damage and inflict more Stun Buildup while you have Heavy Stun buildup.
+Blade Plunge
+Buried Blade
+Steadfast I Tier: 1
+Supports Channelling Skills you use yourself, granting you higher Stun Threshold while Channelling them.
+Blade Plunge
+Buried Blade
+Steadfast II Tier: 3 (Item Level 33)
+Supports Channelling Skills you use yourself, granting you higher Stun Threshold and Ailment Threshold while Channelling them.
+Blade Plunge
+Buried Blade
+Rusted Spikes Supports Skills which deal damage with Hits . When Supported Skills Pin a target, they also Aggravate Bleeding on that target.
+Concoct I Tier: 2 (Item Level 16)
+Supports Skills you use yourself which Hit . Supported Skills consume a percentage of your maximum Life Flask charges, inflicting more powerful Bleeding based on Life Flask charges consumed.
+Blade Plunge
+Buried Blade
+Concoct II Tier: 4 (Item Level 45)
+Supports Skills you use yourself which Hit . Supported Skills consume a percentage of your maximum Life Flask charges, inflicting more powerful Bleeding based on Life Flask charges consumed.
+Blade Plunge
+Buried Blade
+Persistent Ground I Tier: 2 (Item Level 16)
+Supports Skills which create Ground Surfaces, causing created Surfaces to last much longer.
+Blade Plunge
+Buried Blade
+Persistent Ground II Tier: 5 (Item Level 55)
+Supports Skills which create Ground Surfaces, causing created Surfaces to last much longer and only end when their duration expires.
+Blade Plunge
+Buried Blade
+Persistent Ground III Supports Skills which create Ground Surfaces, causing created Surfaces to last much longer and lowering the Cooldown Recovery Speed of enemies standing on them. Ground Surfaces from Supported Skills only end when their duration expires.
+Blade Plunge
+Buried Blade
+Clash Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit . Supported Skills deal more damage while you have a lower percentage of your Life remaining than the target struck, but less damage when the reverse is true.
+Defy I Tier: 2 (Item Level 16)
+Supports Attacks you use yourself that Hit . Hit damage from Supported Skills is Lucky if you are Surrounded .
+Blade Plunge
+Buried Blade
+Defy II Tier: 5 (Item Level 55)
+Supports Attacks you use yourself that Hit . Hit damage from Supported Skills is Lucky if you are Surrounded .
+Blade Plunge
+Buried Blade
+Haemocrystals Tier: 2 (Item Level 16)
+Supports Attacks you use yourself that Hit . Supported Skills cannot inflict Bleeding and Trigger Haemocrystals on Hitting a Bleeding target, to launch explosive blood-filled Fragments .
+Blade Plunge
+Buried Blade
+Spar Supports Melee Attacks that Hit . Supported Skills are more capable of Stunning targets the closer you are to being Heavily Stunned .
+Dauntless Supports any Skill that Hits . Supported Skills cannot be used unless you have been stationary for a certain duration, but deal increasingly more damage the longer you are stationary. Cannot Support Skills which have a Cooldown or an existing Usage Condition .
+Blade Plunge
+Buried Blade
+Quill Burst Tier: 3 (Item Level 33)
+Supports Melee Attack Skills that Hit . Supported Skills trigger Quill Burst, which deals your Thorns damage in an Area around the target struck. Quill Burst can only be triggered on Hit after you've
+Retaliated with Thorns damage. Cannot Support Skills used by Minions .
+Rip Tier: 3 (Item Level 33)
+Supports Melee Attacks you use or Trigger yourself that Hit . Killing Blows with Supported Skills on Bleeding targets create a Blood Remnant , which can be collected to temporarily increase your Life Regeneration rate.
+Tear Tier: 3 (Item Level 33)
+Supports Melee Attacks you use or Trigger yourself that Hit . On-Kill effects caused by Killing Blows with Supported Skills on Bleeding targets have a chance to occur twice.
+Brink I Tier: 1
+Supports Melee Attacks that Hit . Supported Skills build up Heavy Stun more quickly, but cannot themselves Heavy Stun .
+Brink II Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit . Supported Skills build up Heavy Stun more quickly, but cannot themselves Heavy Stun .
+Incision Supports Attacks that Hit . Supported Skills inflict Incision on Hit , which causes targets to be increasingly more likely to be inflicted with Bleeding . All Incision is removed from a target on inflicting it with Bleeding .
+Stoicism I Tier: 3 (Item Level 33)
+Supports Attacks you use yourself that Hit . Supported Skills steadily gain more damage, up to a cap. This damage bonus is reset if you Dodge Roll or use a Travel Skill.
+Blade Plunge
+Buried Blade
+Stoicism II Tier: 5 (Item Level 55)
+Supports Attacks you use yourself that Hit . Supported Skills steadily gain more damage, up to a cap. This damage bonus is reset if you Dodge Roll or use a Travel Skill.
+Blade Plunge
+Buried Blade
+Enduring Impact I Tier: 1
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Enduring Impact II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Xoph's Pyre Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Ignite .
+Uul-Netol's Embrace Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Break Armour .
+Uhtred's Exodus Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Amanamu's Tithe Supports any Skill that Hits , granting an Abyssal Monster Modifier when it Culls a target.
+Zerphi's Infamy Supports Attacks and Warcries you use yourself. Supported Skills gain a Glory requirement, and build Glory when you spend Life on Skills. Supported Skills deal more damage and have significantly
+increased area of effect.
+Blade Plunge
+Buried Blade
+Meginord's Pride Supports Melee Attacks you use yourself, causing them to gain a Glory requirement and build Glory when Hitting enemies. Supported Skills deal more Damage and inflict Sundered Armour on targets with Fully Broken Armour . Cannot support skills which already require Glory .
+Blade Plunge
+Buried Blade
+Deadly Resolve Tier: 3 (Item Level 33)
+Supports Channelling Skills you use yourself. While Channelling Supported Skills, periodically gain stages of Deadly Resolve. Expend a stage of Deadly Resolve when a target Hits you to Trigger a deadly slash towards that target.
+Blade Plunge
+Buried Blade
+Vruun's Inevitability Supports Melee Attacks , causing them to gain Combo when you successfully Strike targets with other Melee Attacks . Supported Skills expend their Combo when used, gaining more area of effect the higher Combo they had. Cannot Support Skills which already gain Combo , or Skills used by Minions .
+Overpowering Fury Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Heavily Stunning a target with Supported Skills infuses your damage with Physical damage for a short time.
+Open Wound Tier: 1
+Supports Attacks that Hit , causing targets to take increased Physical damage from all sources while inflicted with Bleeding from those skills.
+Open Wound II Tier: 5 (Item Level 55)
+Supports Attacks that Hit , increasing the duration of Bleeding they inflict and making targets take increased Physical damage from all sources for as long as that Bleeding lasts.
+Eroding Sands Tier: 1
+Supports Skills which create Sand Disks, causing those Sand Disks to Break Armour on Hit.
+Blade Plunge
+Buried Blade
+Bloodthirst Tier: 2 (Item Level 16)
+Supports Melee Attacks that Hit , causing them to generate Rage on Hitting a Bleeding target.
+Gouge Tier: 2 (Item Level 16)
+Supports Attacks you use yourself that Hit , causing them to carve Flesh Chunks from targets when inflicting Bleeding .
+Blade Plunge
+Buried Blade
+Sevira's Devotion Supports Attacks that Hit , triggering Blood Nova from the struck enemy.
+Breaking Pin Tier: 1
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also have their Armour Broken when Hit .
+Inner Rage Tier: 5 (Item Level 55)
+Supports Attacks , causing them to grant Rage when Consuming Darkness .
+Rapid Attacks I Tier: 1
+Supports Attacks , causing them to Attack faster.
+Rapid Attacks II Tier: 4 (Item Level 45)
+Supports Attacks , causing them to Attack faster.
+Heightened Accuracy I Tier: 1
+Supports Attacks that Hit , causing them to gain Accuracy .
+Heightened Accuracy II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to gain Accuracy , and never miss against targets on full Life.
+Lightning Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Lightning damage but deal less Cold and Fire damage.
+Surprise Attack Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to Blind on Hit against targets on full life.
+Blinding Potency Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing Blind it inflicts to have increased effect.
+Shock Tier: 1
+Supports any Skill that Hits , making it more likely to Shock .
+Poison I Supports any Skill that Hits , giving it a chance to Poison targets.
+Poison II Supports any Skill that Hits , giving it a chance to Poison targets.
+Poison III Supports any Skill that Hits , giving it a chance to Poison targets and causing it to inflict more powerful Poisons against Bleeding targets.
+Maim Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to Maim targets.
+Lasting Shock Tier: 2 (Item Level 16)
+Supports any Skill that Hits or inflicts Shock , causing its Shocks to be inflicted less often but last longer.
+Momentum Tier: 2 (Item Level 16)
+Supports any damaging Skill that you use yourself, causing it to deal more damage if you move a sufficient distance while using the Skill. Teleportation does not count towards the distance travelled.
+Blade Plunge
+Buried Blade
+Close Combat I Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Close Combat II Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Overamplification Tier: 4 (Item Level 45)
+Supports any Skill that Hits , making its Shocks more effective but reflecting them back to you as well.
+Neural Overload Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Nearby targets are marked when they are Primed for Electrocution , and hitting a marked target with a Supported Skill will Electrocute them.
+Corrosion Tier: 1
+Supports any Skill that Hits , causing Poison it applies to also Break target Armour . Cannot Support Skills that Consume Fully Broken Armour .
+Bursting Plague Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it Poisons to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by Minions .
+Overabundance I Tier: 1
+Supports Skills which have a Limit , increasing that Limit at the cost of their duration..
+Overabundance II Tier: 4 (Item Level 45)
+Supports Skills which have a Limit , increasing that Limit at the cost of their duration..
+Overabundance III Supports Skills which have a Limit , doubling that Limit but Cursing yourself on use. Cannot Support Persistent Skills.
+Electrocute Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing its Lightning damage to Electrocute targets.
+Eonyr's Thunder Supports any Skill that Hits , causing its Lightning damage to Electrocute targets but preventing it from inflicting Shock . Targets slain while Electrocuted by Supported Skills explode, dealing a percentage of their maximum Life as Lightning damage.
+Lockdown Supports any Skill that Hits , causing any Pin buildup it inflicts to be stronger the closer the target is to you.
+Pin Tier: 1
+Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun .
+Pin II Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun , as well as granting Critical Hit Chance against Immobilised targets.
+Pin III Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun . Pin buildup caused by Supported Skill is lessened, but Pin duration is significantly longer.
+Bounty Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it kills to grant Flask and Charm charges.
+Bounty II Supports any Skill that Hits , causing enemies it kills to grant more Flask and Charm charges.
+Mana Bounty Supports any Skill that Hits , causing enemies it kills to grant more Mana Flask charges.
+Life Bounty Supports any Skill that Hits , causing enemies it kills to grant more Life Flask charges.
+Life Drain Tier: 1
+Supports any Skill that Hits , causing you to recover Life when it Culls a target.
+Soul Drain Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing you to recover Mana when it Culls a target.
+Innervate Tier: 1
+Supports damaging Skills you use or Trigger yourself. Shocking or Electrocuting targets with Supported Skills imbues your damage with Lightning damage for a short time.
+Escalating Poison Tier: 1
+Supports any Skill that Hits , allowing it to inflict an extra Poison on targets but shortening the duration of those Poisons .
+Lightning Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Shock .
+Deadly Poison I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Deadly Poison II Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Swift Affliction I Tier: 1
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Swift Affliction II Tier: 3 (Item Level 33)
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Acute Affliction Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non- Ailment damage over time.
+Combo Finisher I Tier: 1
+Supports Melee Attacks you use yourself. Supported Skills cannot be used until enough Combo has been built up, but deal more damage. Cannot Support Skills which already Combo .
+Blade Plunge
+Buried Blade
+Combo Finisher II Tier: 3 (Item Level 33)
+Supports Melee Attacks you use yourself. Supported Skills cannot be used until enough Combo has been built up, but deal massively more damage. Cannot Support Skills which already Combo .
+Blade Plunge
+Buried Blade
+Slow Potency Tier: 1
+Supports any Skill, causing Slows it inflicts to be more powerful.
+Culling Strike I Tier: 4 (Item Level 45)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit .
+Culling Strike II Tier: 5 (Item Level 55)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit , and increasing the threshold at which they will Cull targets.
+Longshot I Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Longshot II Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Break Posture Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to Daze targets when they fully Break Armour .
+Culmination I Tier: 3 (Item Level 33)
+Supports Melee Attack Skills you use yourself that Hit . Supported Skills gain Combo when you successfully Strike targets with other Melee Attacks . Supported Skills reset their Combo on use, dealing more damage the higher Combo you had on use. Cannot Support Skills which already gain Combo .
+Culmination II Tier: 5 (Item Level 55)
+Supports Melee Attack Skills you use yourself that Hit . Supported Skills gain Combo when you successfully Strike targets with other Melee Attacks . Supported Skills reset their Combo on use, dealing more damage the higher Combo you had on use. Cannot Support Skills which already gain Combo .
+Ferocity Supports Skills that you use yourself. Supported Skills will consume a Frenzy Charge on use if possible, and will gain significant Skill Speed if they do, but cannot generate Frenzy Charges . Cannot Support Skills which already consume Frenzy Charges .
+Blade Plunge
+Buried Blade
+Cadence Tier: 2 (Item Level 16)
+Supports Attacks you use yourself. Supported Skills gain more Attack speed each time you use them, but will become unusable if used too frequently in a short time frame. Sustained Skills will instead gain Attack speed periodically while being used.
+Blade Plunge
+Buried Blade
+Malady Supports Skills which Hit , causing base chance to inflict Bleeding with Supported Skills to instead apply to base chance to Poison and vice versa.
+Overextend Supports Attacks you use yourself that Hit . Supported Skills deal more damage with Critical Hits , but Critically Hitting a target with them will Daze you for a short time.
+Blade Plunge
+Buried Blade
+Pursuit I Tier: 1
+Supports Melee Attacks that Hit . Supported Skills deal more Melee damage if you have struck with a Projectile Attack Hit in the last eight seconds, but cannot themselves deal Projectile damage.
+Pursuit II Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit . Supported Skills deal more Melee damage if you have struck with a Projectile Attack Hit in the last eight seconds, but cannot themselves deal Projectile damage.
+Pursuit III Tier: 5 (Item Level 55)
+Supports Melee Attacks that Hit . Supported Skills deal more Melee damage if you have struck with a Projectile Attack Hit in the last two seconds, but cannot themselves deal Projectile damage.
+Overreach Supports Attacks which deal damage in an area. Supported Skills have significantly increased area of effect, but are less Accurate against nearby targets.
+Blade Plunge
+Buried Blade
+Commiserate Supports Skills you use or Trigger yourself which Hit . Supported Skills inflict more powerful Ailments if you are afflicted with those Ailments when you inflict them, while also removing from you any Ailment that they inflict.
+Blindside Supports any Skill that Hits . Supported Skills are more likely to Critically Hit Blinded targets, and deal more damage with Critical Hits against Blinded targets, but cannot themselves inflict Blind .
+Hit and Run Tier: 4 (Item Level 45)
+Supports Attack Skills you use yourself. Supported Skills can only be used after you have moved a certain distance, but have massively increased Skill Speed . Cannot Support Skills which have a Cooldown or an existing Usage Condition .
+Blade Plunge
+Buried Blade
+Punch Through Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit . Supported Skills apply Easy Target when Knocking Back targets, causing the next Projectile Attack Hit they take to deal increased damage.
+Frenzied Riposte Tier: 2 (Item Level 16)
+Supports Attacks you use or Trigger yourself that Hit , causing them to Consume the Parried Debuff on Hit to grant you a Frenzy Charge . Cannot Support Skills which already Consume the Parried Debuff .
+Impale Tier: 4 (Item Level 45)
+Supports Attacks that Hit , causing them to Impale on Hit , but be unable to extract Impales .
+Admixture Supports any Skill that Hits . Bleeding inflicted by those Hits is more effective against Poisoned targets, and Poison is more effective against Bleeding targets.
+Charge Inhibitor Tier: 2 (Item Level 16)
+Supports any Skill you use or Trigger yourself, causing it to deal more Damage if you have a Charge but prevents it from consuming Charges . Cannot Support Skills which require Charges to be used.
+Frozen Spite Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing Killing Blows on Frozen targets to Trigger Ice Fragments . Cannot Support Skills used by Minions or Totems .
+Tul's Stillness Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Freeze Buildup .
+Rakiata's Flow Supports Skills that Hit , causing those Hits to treat target Elemental Resistances as inverted.
+Rigwald's Ferocity Supports Attacks , granting them Attack speed at the cost of damage or damage at the cost of Attack speed depending on the Weapon Set they are used in. Cannot Support Skills used by Minions .
+Tacati's Ire Supports Skills which Hit . Poison inflicted with Supported Skills deals damage faster the higher your Rage .
+Garukhan's Resolve Supports Attacks you use yourself that Hit and do not have a Usage Condition . Supported Skills cannot be used until enough Combo has been built up, have a maximum Critical Hit chance , and will Bifurcate Critical Hit Chance .
+Blade Plunge
+Buried Blade
+Arakaali's Lust Supports any Skill that Hits , causing it to deal more damage the more Poisons are on the target.
+Sharpened Blades Tier: 2 (Item Level 16)
+Supports Melee Attacks that Hit and are made with Bladed weapons. When Supported Skills Dismember a target, you gain a Buff that causes you to deal extra Physical damage.
+Blood Reave Tier: 4 (Item Level 45)
+Supports Melee Attacks that Hit , causing you to gain Blood-Soaked when they kill a Bleeding target but preventing them from inflicting Bleeding .
+Sandstorm Tier: 2 (Item Level 16)
+Supports Skills which create Sand Disks, causing those Sand Disks to deal extra Lightning damage.
+Blade Plunge
+Buried Blade
+Wind Blades Tier: 5 (Item Level 55)
+Supports Melee Attacks that Hit and are made with Bladed weapons, causing them to inflict Wind Blades on Hit .
+Overchannel Tier: 2 (Item Level 16)
+Supports Channelling Skills. Channelling a Supported Skill for long enough causes it to deal more damage. Using a non- Channelling Skill immediately after you finish Channelling Empowers that Skill with the same bonus.
+Blade Plunge
+Buried Blade
+Amplification Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making its Shocks more effective.
+Dismember I Tier: 1
+Supports Attacks you use yourself that Hit , causing them to carve Flesh Chunks from targets they Dismember .
+Blade Plunge
+Buried Blade
+Dismember II Tier: 3 (Item Level 33)
+Supports Attacks you use yourself that Hit , causing them to carve Flesh Chunks from targets they Dismember .
+Blade Plunge
+Buried Blade
+Sitting Duck Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also take increased Physical damage while Pinned .
+Quench Tier: 1
+Supports both Buried Blade and skills which Trigger it, causing the Triggering Skill to consume a Frenzy Charge if possible to Gain Cold damage, and causing Buried Blade to Gain Cold damage and create Chilled Ground if a Frenzy Charge was consumed by the Triggering skill this way. Cannot Support Skills that already consume Frenzy Charges .
+Galvanising Blades I Tier: 1
+Supports Buried Blade skills, causing you and Allies to gain damage from neaby supported Buried Blades.
+Galvanising Blades II Tier: 3 (Item Level 33)
+Supports Buried Blade skills, causing you and Allies to gain more damage the more supported Buried Blades are nearby.
+Excision Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to remove an additional Impale on Hit .
+Dark Torture Tier: 5 (Item Level 55)
+Supports Melee Attacks , causing them to spend Darkness to count as Attacking from Stealth .
+Sand and Death Tier: 4 (Item Level 45)
+Supports Melee Skills which Hit enemies. Grants Sand-Ingrained on Killing a Blinded enemy with a Hit from supported Skills.
+Cold Attunement Tier: 1
+Supports any Skill that Hits , causing it to Gain Cold damage but deal less Fire and Lightning damage.
+Magnified Area I Tier: 1
+Supports any Skill with an area of effect, making it larger.
+Blade Plunge
+Buried Blade
+Magnified Area II Tier: 3 (Item Level 33)
+Supports any Skill with an area of effect, making it larger.
+Blade Plunge
+Buried Blade
+Supercritical Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage with Critical Hits but have less Critical Hit chance.
+Mana Leech Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Mana.
+Oisín's Oath Supports any Skill that Hits , causing it to Leech Mana based on [Elementaldamage|Elemental] damage instead of Physical damage.
+Chaos Attunement Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Gain Chaos damage but cost more Mana.
+Concentrated Area Tier: 1
+Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher.
+Blade Plunge
+Buried Blade
+Ice Bite I Tier: 1
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Ice Bite II Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Bhatair's Vengeance Supports Attacks and Warcries you use or Trigger yourself that Hit . Freezing a target with Supported Skills infuses you and your allies with Cold for a short time.
+Freeze Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making it more effective at Freezing targets.
+Elemental Focus Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more [Elementaldamage|Elemental damage] but be unable to inflict Elemental Ailments .
+Wildfire Tier: 2 (Item Level 16)
+Supports any Skill that Hits , Spreading Ignites it inflicts to nearby targets after a delay.
+Withering Touch Tier: 1
+Supports any Skill that Hits , giving it a chance to Wither targets on Hit .
+Frost Nexus Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to create patches of Chilled Ground around Frozen targets.
+Shock Siphon Supports any Skill that Hits , causing you to recover Energy Shield when it kills a Shocked target.
+Shock Conduction I Tier: 2 (Item Level 16)
+Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target.
+Shock Conduction II Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target. Always Shocks targets which are Drenched .
+Deep Freeze Tier: 1
+Supports any Skill that Hits , causing Freeze it inflicts to last longer.
+Pinpoint Critical Supports any Skill that Hits , causing it to Critically Hit more often but deal less damage with Critical Hits .
+Frostfire Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Consume Freeze completely on Igniting a Frozen target to boost the effect of the Ignite . Cannot Support Skills that Consume Freeze or Ignite .
+Stormfire Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Targets Shocked by Supported Skills take additional Lightning damage when taking Fire damage from Ignite .
+Biting Frost I Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze . Cannot Support Skills that already Consume Freeze .
+Biting Frost II Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze , leaving them Chilled . Cannot Support Skills that already Consume Freeze .
+Hourglass Tier: 1
+Supports any damaging Skill that you use yourself, causing it to deal significantly more damage but gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
+Blade Plunge
+Buried Blade
+Fiery Death Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing targets it Ignites to have a chance to explode on death.
+Mana Flare Tier: 2 (Item Level 16)
+Supports Skills you use yourself that Hit , causing them to trigger a Mana Flare on Critical Hit . The Mana Flare consumes your Mana to deal Fire damage.
+Blade Plunge
+Buried Blade
+Find Weakness Tier: 1
+Supports any Skill that Hits , causing them to apply Critical Weakness to targets on full life.
+Minion Pact I Tier: 1
+Supports damaging Skills you use yourself, draining the life from one of your Minions on use in order to boost the Skill's damage. Only takes effect if you have a Minion with enough Life to drain the full amount.
+Blade Plunge
+Buried Blade
+Minion Pact II Tier: 4 (Item Level 45)
+Supports damaging Skills you use yourself, draining the life from one of your Minions on use in order to boost the Skill's damage. Only takes effect if you have a Minion with enough Life to drain the full amount.
+Blade Plunge
+Buried Blade
+Cold Exposure Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Freeze .
+Physical Mastery Tier: 5 (Item Level 55)
+Supports Physical Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Blade Plunge
+Buried Blade
+Potent Exposure Tier: 2 (Item Level 16)
+Supports Skills which can inflict Exposure on targets, increasing the effect of that Exposure .
+Rising Tempest Tier: 2 (Item Level 16)
+Supports Skills which deal damage, raising Elemental damage dealt for each Elemental Type of Skills used in the past 8 seconds. Cannot Support Skills used by Minions .
+Expanse Tier: 1
+Supports any Skill that you use yourself, granting it significantly larger area of effect but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
+Blade Plunge
+Buried Blade
+Excise Supports any damaging Skill that you use yourself that Hits , granting it significantly higher chance to Critically Hit , but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
+Blade Plunge
+Buried Blade
+Execrate Supports any damaging Skill that you use yourself, granting it significantly higher chance to inflict Ailments but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
+Blade Plunge
+Buried Blade
+Bone Shrapnel Tier: 2 (Item Level 16)
+Derange Tier: 4 (Item Level 45)
+Supports Skills which you use yourself which can deal damage. Supported Skills gain an Energy Shield cost equal to their Mana cost, while also dealing more non- Ailment damage over time.
+Blade Plunge
+Buried Blade
+Profanity Tier: 1
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Blade Plunge
+Buried Blade
+Pervasive Profanity Tier: 5 (Item Level 55)
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Blade Plunge
+Buried Blade
+Burgeon I Tier: 1
+Supports Channelling Skills you use yourself, causing them to deal more damage the longer they have been Channelled .
+Blade Plunge
+Buried Blade
+Burgeon II Tier: 4 (Item Level 45)
+Supports Channelling Skills you use yourself, causing them to deal more damage the longer they have been Channelled .
+Blade Plunge
+Buried Blade
+Verglas Tier: 3 (Item Level 33)
+Supports Skills you use yourself which can Hit targets. Supported Skills Gain a percentage of their damage as Cold damage when you destroy Ice Crystals .
+Blade Plunge
+Buried Blade
+Embitter Tier: 2 (Item Level 16)
+Supports Skills which can damage targets with Hits , causing all sources of damage Gained to instead be treated as damage Gained as extra Cold for Supported Skills.
+Ambrosia I Tier: 2 (Item Level 16)
+Supports Skills you use yourself which Hit . Supported Skills consume a percentage of your maximum Mana Flask charges, Gaining a percentage of damage as extra Lightning damage per Mana Flask charge consumed.
+Blade Plunge
+Buried Blade
+Ambrosia II Tier: 3 (Item Level 33)
+Supports Skills you use yourself which Hit . Supported Skills consume a percentage of your maximum Mana Flask charges, Gaining a percentage of damage as extra Lightning damage per Mana Flask charge consumed.
+Blade Plunge
+Buried Blade
+Crackling Barrier Supports Channelling Skills. While Channelling Supported Skills, you gain Lightning Thorns based off of your maximum Mana.
+Blade Plunge
+Buried Blade
+Volatility Supports any Skill that Hits . Supported Skills grant Volatility on Critical Hit .
+Blade Plunge
+Buried Blade
+Catharsis Disabled, does nothing.
+Blade Plunge
+Buried Blade
+Static Shocks Tier: 3 (Item Level 33)
+Supports Skills which Hit . Shocking or Electrocuting a target with Hits from Supported Skills Triggers Static Shocks, causing that target to become a source of Lightning damage sending pulses towards nearby targets.
+Grounding Rod Tier: 3 (Item Level 33)
+Supports Attacks which Hit , applying the Grounding Rod Debuff to enemies you Electrocute with Supported Skills. Hitting an enemy afflicted by Grounding Rod with a Chaining Lightning beam Triggers Lightning Burst. Grounding Rod is removed when the enemy is no longer Electrocuted .
+Encroaching Ground Tier: 2 (Item Level 16)
+Supports Skills that create Ground Surfaces, causing those Surfaces to grow over time.
+Blade Plunge
+Buried Blade
+Living Lightning I Tier: 2 (Item Level 16)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Living Lightning II Tier: 4 (Item Level 45)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Electromagnetism Tier: 3 (Item Level 33)
+Supports Skills that Hit . When Supported Skills Hit a target that is near Shocked or Electrocuted targets, trigger Shocking Rift, sucking in nearby targets, Hindering them, and dealing Lightning damage at an interval.
+Esh's Radiance Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Shock .
+Varashta's Blessing Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions .
+Thrill of the Kill I Tier: 1
+Supports any Skill you use yourself that Hits . Culling a Shocked or Electrocuted target with Supported Skills grants you Lightning damage for a short time.
+Blade Plunge
+Buried Blade
+Thrill of the Kill II Tier: 3 (Item Level 33)
+Supports any Skill you use yourself that Hits . Culling a Shocked or Electrocuted target with Supported Skills grants you Lightning damage and increased chance to Shock for a short time.
+Blade Plunge
+Buried Blade
+Coursing Current Tier: 1
+Supports Skills which Hit . Shocking or Electrocuting a target with Supported Skills Triggers Coursing Current, which sends Chaining Lightning Projectiles to nearby Drenched targets.
+Brittle Armour Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Freezing a target with Supported Skills causes Physical damage against them to Break Armour . Fully Breaking Armour with Supported Skills also increases Cold damage taken from Hits .
+Practical Magic Tier: 3 (Item Level 33)
+Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Practical Magic II Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Blazing Critical Tier: 4 (Item Level 45)
+Supports Skills you use yourself which Hit . Critical Hits with Supported Skills imbue all of your Attacks with Fire damage for a duration.
+Blade Plunge
+Buried Blade
+Elemental Penetration Supports any Skill that Hits , making those Hits Penetrate target Elemental resistances.
+Pinned Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing any Pin it inflicts to last longer.
+Reprieve Tier: 3 (Item Level 33)
+Supports Skills you use yourself, causing nearby targets to be briefly Slowed on Skill use.
+Blade Plunge
+Buried Blade
+Prolonged Electrocution Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Electrocution it inflicts to last longer and apply Jolt stacks on targets, increasing the Lightning Damage they take.
+Sevira's Malice Supports any Skill that Hits , causing it to Consume Freeze on the target to inflict Corrupted Blood . Cannot Support Skills that already Consume Freeze .
+Darktongue's Reproach
+Medved's Felling Supports Melee Attacks you use yourself, causing them to attack faster the more Rage you have and grant Rage on Hit, but also making you lose Life based on your Rage when using them.
+Blade Plunge
+Buried Blade
+Vorana's Siege Supports Skills which Hit targets and have an area of effect, increasing the affected area and causing it to Hit Isolated targets harder.
+Blade Plunge
+Buried Blade
+Mórrigan's Insight Supports any Skill that Hits , causing it to deal more damage and trigger Nature's Exchange when consuming Freeze on targets. Cannot Support Skills that already Consume Freeze .
+Concussive Runes Supports Attacks that Hit , causing a Runic Shockwave to erupt under targets they Heavy Stun . The Shockwave costs Runic Ward , and will not Trigger if you do not have enough Runic Ward .
+Runic Extraction Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a Verisium Infusion Remnant .
+Scouring Flame Supports any Skill that Hits , causing inflicted Ignites to deal more damage but the Skill to gain a Runic Ward cost.
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

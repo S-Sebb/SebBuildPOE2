@@ -1,0 +1,4193 @@
+Curse - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+curse GemTags /22
+Curse Acronym
+curse GemTags /22
+Temporal Chains
+Spell
+,
+AoE
+,
+Duration
+,
+Curse
+,
+Repeatable
+Tier: 7
+Curse
+all enemies in an area,
+Slowing
+them and making other effects on them expire more slowly.
+Enfeeble
+Spell
+,
+AoE
+,
+Duration
+,
+Curse
+,
+Repeatable
+Tier: 3
+Curse
+all targets in an area after a short delay, making them deal less damage.
+Despair
+Spell
+,
+AoE
+,
+Chaos
+,
+Duration
+,
+Curse
+,
+Repeatable
+Tier: 9
+Curse
+all targets in an area after a short delay, lowering their
+Chaos
+Resistance
+.
+Flammability
+Spell
+,
+AoE
+,
+Fire
+,
+Duration
+,
+Curse
+,
+Repeatable
+Curse
+all targets in an area after a short delay, lowering their
+Fire
+Resistance
+.
+Hypothermia
+Spell
+,
+AoE
+,
+Cold
+,
+Duration
+,
+Curse
+,
+Repeatable
+Curse
+all targets in an area after a short delay, lowering their
+Cold
+Resistance
+.
+Conductivity
+Spell
+,
+AoE
+,
+Lightning
+,
+Duration
+,
+Curse
+,
+Repeatable
+Curse
+all targets in an area after a short delay, lowering their
+Lightning
+Resistance
+.
+Elemental Weakness
+Spell
+,
+AoE
+,
+Lightning
+,
+Cold
+,
+Fire
+,
+Duration
+,
+Curse
+,
+Repeatable
+Tier: 7
+Curse
+all targets in an area after a short delay, lowering their
+Elemental
+Resistances
+.
+Vulnerability
+Spell
+,
+AoE
+,
+Physical
+,
+Duration
+,
+Curse
+,
+Repeatable
+Tier: 7
+Curse
+all targets in an area after a short delay, making
+Hits
+against them ignore a portion of their
+Armour
+.
+Hex Bloom
+Support
+,
+AoE
+,
+Curse
+Tier: 2 (Item Level 16)
+Supports
+Curses
+, spreading their effects when a
+Cursed
+target dies.
+Overabundance III
+Support
+,
+Curse
+Supports Skills which have a
+Limit
+, doubling that
+Limit
+but
+Cursing
+yourself on use. Cannot Support
+Persistent
+Skills.
+Heightened Curse
+Support
+,
+Curse
+Tier: 5 (Item Level 55)
+Supports
+Curse
+Skills, magnifying their power.
+Decaying Hex
+Support
+,
+Spell
+,
+Trigger
+,
+Chaos
+,
+Duration
+,
+Curse
+Tier: 3 (Item Level 33)
+Supports
+Curse
+Skills. Supported Skills
+Trigger
+Profane Decay on each target they curse to inflict a non-damaging
+Debuff
+that inflicts
+Decay
+.
+Wasting Hex
+Support
+,
+Spell
+,
+Trigger
+,
+Chaos
+,
+Duration
+,
+Curse
+Tier: 3 (Item Level 33)
+Supports
+Curse
+Skills. Supported Skills
+Trigger
+Wasting Torment on each target they curse to inflict a damaging
+Debuff
+.
+Focused Curse
+Support
+,
+Curse
+Tier: 2 (Item Level 16)
+Supports
+Curse
+Skills, causing them to
+Curse
+targets more quickly after being cast.
+Ritualistic Curse
+Support
+,
+AoE
+,
+Curse
+Tier: 3 (Item Level 33)
+Supports
+Curse
+Skills, causing them to cover a larger area but take longer to
+Curse
+targets.
+Cursed Ground
+Support
+,
+Curse
+Tier: 3 (Item Level 33)
+Supports
+Curse
+Skills. Supported
+Curse
+Skills create areas which
+Curse
+targets so long as they are within them.
+Doedre's Undoing
+Support
+,
+Lineage
+,
+Spell
+,
+Trigger
+,
+AoE
+,
+Chaos
+,
+Curse
+Supports
+Curse
+Skills. Supported Skills create an area which
+Curses
+targets within it, and spawns Witchtoads in that area. Witchtoads leap at targets that get close, and seek out
+Cursed
+targets with higher aggression. Witchtoads violently explode when they land on a target,
+Triggering
+Dark Consequences.
+Dropped by:
+Global
+Abiding Hex
+Support
+,
+Curse
+Tier: 2 (Item Level 16)
+Supports
+Curse
+Skills you cast yourself. Supported Skills will consume a
+Power Charge
+on use, gaining significant
+Curse
+duration if they do. Cannot Support Skills which already consume
+Power Charges
+.
+Atziri's Allure
+Support
+,
+Lineage
+,
+Curse
+Supports
+Curse
+Spells
+you cast yourself, causing those
+Curses
+to ignore the usual
+Curse
+Limit
+, but be reflected back to you when inflicted.
+Dropped by:
+Maztli, Flesh-Shaper
+,
+Ytzara, Blood Oracle
+Hayoxi's Fulmination
+Support
+,
+Lineage
+,
+Spell
+,
+Trigger
+,
+AoE
+,
+Physical
+,
+Lightning
+,
+Cold
+,
+Fire
+,
+Chaos
+,
+Curse
+Supports
+Curse
+Skills you use yourself, giving them a short Cooldown but causing them to create areas which
+Curse
+targets so long as they are within them.
+Cursed
+areas from Supported Skills gather power before
+Triggering
+Annihilation after a moderate delay.
+Dropped by:
+Atziri's Temple
+Repulsion
+Spell
+,
+Attack
+,
+Trigger
+,
+AoE
+,
+Physical
+,
+Duration
+,
+Curse
+,
+Repeatable
+Spend
+Runic Ward
+to
+Curse
+enemies with a Verisium Rune, inflicting them with Fragility.
+Hitting
+these enemies removes the
+Curse
+to
+Trigger
+an explosion,
+Knocking Back
+nearby enemies and causing more
+Stun
+buildup based on the Fragility on the target
+Hit
+.
+Dominate
+Spell
+,
+Minion
+,
+Trigger
+,
+AoE
+,
+Duration
+,
+Curse
+,
+Repeatable
+Curse
+all targets in an area after a short delay, summoning any slain monsters under your control for a short duration.
+Acronym
+">
+Skill Gem /13
+Temporal Chains
+Curse
+all enemies in an area,
+Slowing
+them and making other effects on them expire more slowly.
+Enfeeble
+Curse
+all targets in an area after a short delay, making them deal less damage.
+Despair
+Curse
+all targets in an area after a short delay, lowering their
+Chaos
+Resistance
+.
+Flammability
+Curse
+all targets in an area after a short delay, lowering their
+Fire
+Resistance
+.
+Hypothermia
+Curse
+all targets in an area after a short delay, lowering their
+Cold
+Resistance
+.
+Conductivity
+Curse
+all targets in an area after a short delay, lowering their
+Lightning
+Resistance
+.
+Elemental Weakness
+Curse
+all targets in an area after a short delay, lowering their
+Elemental
+Resistances
+.
+Contagion
+Afflict a single enemy with a
+Debuff
+that deals
+Chaos
+damage over time. If the enemy dies while affected by Contagion, it spreads itself,
+Curses
+, and other
+Chaos
+damage over time
+Debuffs
+on the target to nearby enemies. Each
+Poison
+Spread
+this way is spread to one target in range, other spread [Debuffs] are spread to all targets. Reanimating or detonating a corpse affected by Contagion will cause the
+Minion
+or explosion to spread Contagion on hit.
+Vulnerability
+Curse
+all targets in an area after a short delay, making
+Hits
+against them ignore a portion of their
+Armour
+.
+Hexblast
+Detonate a
+Curse
+on every enemy in an area, causing explosions of
+Chaos
+damage but removing the
+Curse
+. The explosions are larger and more damaging from
+Curses
+for which at least half of the duration has expired.
+Coiling Bolts
+Simultaneously fires a
+Physical
+Projectile
+and a
+Chaos
+Projectile
+at the target. These projectiles
+Chain
+through any number of
+Cursed
+targets.
+Time of Need
+While active, periodically invokes divine blessings to heal you and remove
+Curses
+and
+Elemental Ailments
+from you.
+Repulsion
+Spend
+Runic Ward
+to
+Curse
+enemies with a Verisium Rune, inflicting them with Fragility.
+Hitting
+these enemies removes the
+Curse
+to
+Trigger
+an explosion,
+Knocking Back
+nearby enemies and causing more
+Stun
+buildup based on the Fragility on the target
+Hit
+.
+Skill Gem Quality /10
+Conductivity
+(0
+—
+10)
+% increased
+Curse
+Magnitudes
+Despair
+(0
+—
+10)
+% increased
+Curse
+Magnitudes
+Elemental Weakness
+(0
+—
+10)
+% increased
+Curse
+Magnitudes
+Enfeeble
+(0
+—
+10)
+% increased
+Curse
+Magnitudes
+Flammability
+(0
+—
+10)
+% increased
+Curse
+Magnitudes
+Hexblast
+Deals
+(0
+—
+50)
+% more damage if at least 50% of
+removed
+Curse
+duration had expired
+Hypothermia
+(0
+—
+10)
+% increased
+Curse
+Magnitudes
+Temporal Chains
+(0
+—
+10)
+% increased
+Curse
+Magnitudes
+Time of Need
+Blessing recovers
+(0
+—
+40)
+Life and removes
+Curses
+and
+Elemental Ailments
+Vulnerability
+(0
+—
+10)
+% increased
+Curse
+Magnitudes
+Support Gem /13
+Impending Doom
+Supports
+Curse
+Skills you cast yourself, causing them to trigger Doom Blast when
+Cursed
+targets die.
+Hex Bloom
+Supports
+Curses
+, spreading their effects when a
+Cursed
+target dies.
+Overabundance III
+Supports Skills which have a
+Limit
+, doubling that
+Limit
+but
+Cursing
+yourself on use. Cannot Support
+Persistent
+Skills.
+Heightened Curse
+Supports
+Curse
+Skills, magnifying their power.
+Decaying Hex
+Supports
+Curse
+Skills. Supported Skills
+Trigger
+Profane Decay on each target they curse to inflict a non-damaging
+Debuff
+that inflicts
+Decay
+.
+Focused Curse
+Supports
+Curse
+Skills, causing them to
+Curse
+targets more quickly after being cast.
+Ritualistic Curse
+Supports
+Curse
+Skills, causing them to cover a larger area but take longer to
+Curse
+targets.
+Cursed Ground
+Supports
+Curse
+Skills. Supported
+Curse
+Skills create areas which
+Curse
+targets so long as they are within them.
+Doedre's Undoing
+Supports
+Curse
+Skills. Supported Skills create an area which
+Curses
+targets within it, and spawns Witchtoads in that area. Witchtoads leap at targets that get close, and seek out
+Cursed
+targets with higher aggression. Witchtoads violently explode when they land on a target,
+Triggering
+Dark Consequences.
+Abiding Hex
+Supports
+Curse
+Skills you cast yourself. Supported Skills will consume a
+Power Charge
+on use, gaining significant
+Curse
+duration if they do. Cannot Support Skills which already consume
+Power Charges
+.
+Kalisa's Crescendo
+Supports
+Curse
+Skills. Targets
+Cursed
+by Supported Skills are
+Pacified
+for the final portion of the Supported
+Curse's
+duration.
+Atziri's Allure
+Supports
+Curse
+Spells
+you cast yourself, causing those
+Curses
+to ignore the usual
+Curse
+Limit
+, but be reflected back to you when inflicted.
+Hayoxi's Fulmination
+Supports
+Curse
+Skills you use yourself, giving them a short Cooldown but causing them to create areas which
+Curse
+targets so long as they are within them.
+Cursed
+areas from Supported Skills gather power before
+Triggering
+Annihilation after a moderate delay.
+Item mods /10
+Name
+Level
+Pre/Suf
+Description
+Weight
+of Affliction
+45
+Suffix
+(13
+—
+18)
+% increased
+Curse
+Magnitudes
+Caster
+Curse
+wand
+1
+staff
+1
+default
+0
+of Torment
+75
+Suffix
+(19
+—
+25)
+% increased
+Curse
+Magnitudes
+Caster
+Curse
+wand
+1
+staff
+1
+default
+0
+Hexing
+31
+Prefix
+(2
+—
+3)
+% increased
+Curse
+Magnitudes
+Caster
+Curse
+belt
+0
+genesis_tree_caster
+1
+default
+0
+Condemning
+47
+Prefix
+(4
+—
+6)
+% increased
+Curse
+Magnitudes
+Caster
+Curse
+belt
+0
+genesis_tree_caster
+1
+default
+0
+Maledicting
+61
+Prefix
+(7
+—
+9)
+% increased
+Curse
+Magnitudes
+Caster
+Curse
+belt
+0
+genesis_tree_caster
+1
+default
+0
+Dooming
+77
+Prefix
+(10
+—
+12)
+% increased
+Curse
+Magnitudes
+Caster
+Curse
+belt
+0
+genesis_tree_caster
+1
+default
+0
+of Decay
+45
+Suffix
+(15
+—
+21)
+% increased
+Curse
+Magnitudes
+Caster
+Curse
+decay
+1
+default
+0
+of Decay
+75
+Suffix
+(22
+—
+29)
+% increased
+Curse
+Magnitudes
+Caster
+Curse
+decay
+1
+default
+0
+of Decay
+75
+Suffix
+(50
+—
+99)
+% increased
+Curse
+Duration
+Caster
+Curse
+decay
+1
+default
+0
+of Decay
+75
+Suffix
+(20
+—
+30)
+% faster
+Curse
+Activation
+Caster
+Curse
+decay
+1
+default
+0
+Monsters mods /38
+Name
+Level
+Pre/Suf
+Description
+Weight
+1
+Unique
+curse effect on self +% final from rarity [-15]
+1
+Unique
+curse effect on self +% final from rarity [-30]
+1
+Unique
+curse effect on self +% final from rarity [-50]
+1
+Unique
+Curse
+Enemies with Vulnerability on Hit
+Caster
+Curse
+1
+Unique
+20
+% chance to
+Curse
+Enemies with Vulnerability on Hit
+Caster
+Curse
+1
+Unique
+curse on hit level projectile weakness [1]
+Caster
+Curse
+1
+Unique
+You can apply an additional
+Curse
+Caster
+Curse
+1
+Unique
+You can apply
+3
+additional
+Curses
+Caster
+Curse
+1
+Unique
+You can apply
+2
+additional
+Curses
+Caster
+Curse
+16
+Unique
+Immune to
+Curses
+Caster
+Curse
+16
+Unique
+You can apply
+5
+additional
+Curses
+100
+% more Effect of your
+Curses
+Caster
+Curse
+1
+Unique
+Curse
+Enemies with Enfeeble on Hit
+Caster
+Curse
+1
+Unique
+Curse
+Enemies with Temporal Chains on Hit
+Caster
+Curse
+1
+Unique
+25
+% chance to
+Curse
+Enemies with Temporal Chains on Hit
+Caster
+Curse
+1
+Unique
+50
+% chance to
+Curse
+Enemies with Vulnerability on Hit
+Caster
+Curse
+1
+Unique
+50
+% chance to
+Curse
+Enemies with Flammability on Hit
+Caster
+Curse
+1
+Unique
+monster casts elementral weakness curse text [1]
+1
+Unique
+monster casts enfeeble curse text [1]
+1
+Unique
+monster casts projectile vulnerability curse text [1]
+1
+Unique
+monster casts vulnerability curse text [1]
+1
+Unique
+Curse
+Skills have
+80
+% reduced Cast Speed
+Caster
+Speed
+Curse
+1
+Unique
+unique boss curse effect on self +% final [-33]
+Caster
+Curse
+1
+Unique
+unique boss curse effect on self +% final [-66]
+Caster
+Curse
+1
+Unique
+unique boss curse effect on self +% final [-10]
+Caster
+Curse
+Bringer of Weakness
+4
+Nemesis
+Curse
+Enemies with Enfeeble on Hit
+Caster
+Curse
+rare
+1
+default
+0
+Bringer of Fragility
+1
+Nemesis
+Curse
+Enemies with Vulnerability on Hit
+Caster
+Curse
+rare
+1
+default
+0
+Chronophage
+25
+Nemesis
+Curse
+Enemies with Temporal Chains on Hit
+Caster
+Curse
+rare
+1
+default
+0
+1
+Unique
+Curse
+Skills have
+50
+% reduced Skill Effect Duration
+Caster
+Curse
+1
+Unique
+Curse
+Skills have
+25
+% reduced Skill Effect Duration
+Caster
+Curse
+1
+Unique
+Curse
+Reflection
+Caster
+Curse
+1
+Unique
+Curses
+you inflict have infinite Duration
+Caster
+Curse
+Blasphemer's Touch
+1
+Torment
+apply X random curses on hit [1]
+Caster
+Curse
+default
+1
+Blasphemer's Grip
+1
+Torment
+You can apply an additional
+Curse
+Curse
+Reflection
+50
+% increased
+Curse
+Magnitudes
+apply X random curses on hit [2]
+Caster
+Curse
+default
+1
+Seditionist's Touch
+1
+Torment
+curse when hit % silence [100]
+Caster
+Curse
+default
+1
+1
+Unique
+Curse
+Skills have
+75
+% reduced Cast Speed
+Caster
+Speed
+Curse
+default
+1
+1
+Unique
+You can apply
+4
+additional
+Curses
+Caster
+Curse
+1
+Unique
+Curse
+Reflection
+Shock Reflection
+1
+Unique
+(40
+—
+60)
+% less
+effect
+of
+Curses
+on Monsters
+Map mods /51
+Name
+Level
+Pre/Suf
+Description
+Weight
+of Enfeebling
+1
+Suffix
+Players are periodically
+Cursed
+with
+Enfeeble
+Monsters have
+16
+% more
+Effectiveness
+20
+% more
+Waystones
+found in Area
+default
+1
+of Slowing
+1
+Suffix
+Players are periodically
+Cursed
+with
+Temporal Chains
+8
+% more Pack size
+20
+% more
+Waystones
+found in Area
+default
+1
+of Erosion
+1
+Suffix
+Players are periodically
+Cursed
+with
+Elemental Weakness
+13
+% more
+Rarity
+of Items found in this Area
+20
+% more
+Waystones
+found in Area
+default
+1
+of Hexwarding
+1
+Suffix
+(20
+—
+30)
+% less
+effect
+of
+Curses
+on Monsters
+10
+% more
+Rarity
+of Items found in this Area
+10
+% more
+Waystones
+found in Area
+map_key_low
+1
+default
+0
+of Hexwarding
+1
+Suffix
+(30
+—
+40)
+% less
+effect
+of
+Curses
+on Monsters
+10
+% more
+Rarity
+of Items found in this Area
+10
+% more
+Waystones
+found in Area
+map_key_medium
+1
+default
+0
+of Hexwarding
+1
+Suffix
+(40
+—
+50)
+% less
+effect
+of
+Curses
+on Monsters
+10
+% more
+Rarity
+of Items found in this Area
+10
+% more
+Waystones
+found in Area
+map_key_high
+1
+default
+0
+of Hexwarding
+1
+Suffix
+(40
+—
+50)
+% less
+effect
+of
+Curses
+on Monsters
+10
+% more
+Rarity
+of Items found in this Area
+10
+% more
+Waystones
+found in Area
+map_key_highest
+1
+default
+0
+of Elemental Weakness
+69
+Unique
+Players are
+Cursed
+with Elemental Weakness
+Found Items have
+(1
+—
+3)
+% chance to drop Corrupted in Area
+Area contains
+1
+additional packs of Corrupted Vaal Monsters
+map item drop quantity +% [15]
+Caster
+Curse
+secret_area
+1
+default
+0
+of Vulnerability
+69
+Unique
+Players are
+Cursed
+with Vulnerability
+Found Items have
+(1
+—
+3)
+% chance to drop Corrupted in Area
+Area contains
+1
+additional packs of Corrupted Vaal Monsters
+map item drop quantity +% [15]
+Caster
+Curse
+secret_area
+1
+default
+0
+of Enfeeblement
+69
+Unique
+Players are
+Cursed
+with Enfeeble
+Found Items have
+(1
+—
+3)
+% chance to drop Corrupted in Area
+Area contains
+1
+additional packs of Corrupted Vaal Monsters
+map item drop quantity +% [15]
+Caster
+Curse
+secret_area
+1
+default
+0
+of Temporal Chains
+69
+Unique
+Players are
+Cursed
+with Temporal Chains
+Found Items have
+(1
+—
+3)
+% chance to drop Corrupted in Area
+Area contains
+1
+additional packs of Corrupted Vaal Monsters
+map item drop quantity +% [15]
+Caster
+Curse
+secret_area
+1
+default
+0
+of Elemental Weakness
+1
+Unique
+Players are
+Cursed
+with Elemental Weakness
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+Caster
+Curse
+top_tier_map
+0
+expedition_logbook
+1
+default
+0
+of Elemental Weakness
+1
+Unique
+Players are
+Cursed
+with Elemental Weakness
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+Caster
+Curse
+mid_tier_map
+1
+expedition_logbook
+0
+primordial_map
+0
+default
+0
+of Elemental Weakness
+68
+Unique
+Players are
+Cursed
+with Elemental Weakness
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+Caster
+Curse
+top_tier_map
+0
+expedition_logbook
+1
+default
+0
+of Elemental Weakness
+1
+Unique
+Players are
+Cursed
+with Elemental Weakness
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+Caster
+Curse
+top_tier_map
+1
+maven_map
+0
+expedition_logbook
+0
+primordial_map
+0
+default
+0
+of Elemental Weakness
+1
+Unique
+Players are
+Cursed
+with Elemental Weakness
+8
+% increased
+Rarity
+of Items found
+map item drop quantity +% [13]
+Caster
+Curse
+top_tier_map
+0
+maven_map
+1
+primordial_map
+1
+default
+0
+of Elemental Weakness
+73
+Unique
+Players are
+Cursed
+with Elemental Weakness
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+Caster
+Curse
+top_tier_map
+0
+expedition_logbook
+1
+default
+0
+of Vulnerability
+1
+Unique
+Players are
+Cursed
+with Vulnerability
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+Caster
+Curse
+top_tier_map
+0
+expedition_logbook
+1
+default
+0
+of Vulnerability
+1
+Unique
+Players are
+Cursed
+with Vulnerability
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+Caster
+Curse
+mid_tier_map
+1
+expedition_logbook
+0
+primordial_map
+0
+default
+0
+of Vulnerability
+68
+Unique
+Players are
+Cursed
+with Vulnerability
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+Caster
+Curse
+top_tier_map
+0
+expedition_logbook
+1
+default
+0
+of Vulnerability
+1
+Unique
+Players are
+Cursed
+with Vulnerability
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+Caster
+Curse
+top_tier_map
+1
+maven_map
+0
+expedition_logbook
+0
+primordial_map
+0
+default
+0
+of Vulnerability
+1
+Unique
+Players are
+Cursed
+with Vulnerability
+8
+% increased
+Rarity
+of Items found
+map item drop quantity +% [13]
+Caster
+Curse
+top_tier_map
+0
+maven_map
+1
+primordial_map
+1
+default
+0
+of Vulnerability
+73
+Unique
+Players are
+Cursed
+with Vulnerability
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+Caster
+Curse
+top_tier_map
+0
+expedition_logbook
+1
+default
+0
+of Enfeeblement
+1
+Unique
+Players are
+Cursed
+with Enfeeble
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+Caster
+Curse
+top_tier_map
+0
+expedition_logbook
+1
+default
+0
+of Enfeeblement
+1
+Unique
+Players are
+Cursed
+with Enfeeble
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+Caster
+Curse
+mid_tier_map
+1
+expedition_logbook
+0
+primordial_map
+0
+default
+0
+of Enfeeblement
+68
+Unique
+Players are
+Cursed
+with Enfeeble
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+Caster
+Curse
+top_tier_map
+0
+expedition_logbook
+1
+default
+0
+of Enfeeblement
+1
+Unique
+Players are
+Cursed
+with Enfeeble
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+Caster
+Curse
+top_tier_map
+1
+maven_map
+0
+expedition_logbook
+0
+primordial_map
+0
+default
+0
+of Enfeeblement
+1
+Unique
+Players are
+Cursed
+with Enfeeble
+8
+% increased
+Rarity
+of Items found
+map item drop quantity +% [13]
+Caster
+Curse
+top_tier_map
+0
+maven_map
+1
+primordial_map
+1
+default
+0
+of Enfeeblement
+73
+Unique
+Players are
+Cursed
+with Enfeeble
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+Caster
+Curse
+top_tier_map
+0
+expedition_logbook
+1
+default
+0
+of Temporal Chains
+1
+Unique
+Players are
+Cursed
+with Temporal Chains
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+Caster
+Curse
+top_tier_map
+0
+expedition_logbook
+1
+default
+0
+of Temporal Chains
+1
+Unique
+Players are
+Cursed
+with Temporal Chains
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+Caster
+Curse
+mid_tier_map
+1
+expedition_logbook
+0
+primordial_map
+0
+default
+0
+of Temporal Chains
+68
+Unique
+Players are
+Cursed
+with Temporal Chains
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+Caster
+Curse
+top_tier_map
+0
+expedition_logbook
+1
+default
+0
+of Temporal Chains
+1
+Unique
+Players are
+Cursed
+with Temporal Chains
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+Caster
+Curse
+top_tier_map
+1
+maven_map
+0
+expedition_logbook
+0
+primordial_map
+0
+default
+0
+of Temporal Chains
+1
+Unique
+Players are
+Cursed
+with Temporal Chains
+8
+% increased
+Rarity
+of Items found
+map item drop quantity +% [13]
+Caster
+Curse
+top_tier_map
+0
+maven_map
+1
+primordial_map
+1
+default
+0
+of Temporal Chains
+73
+Unique
+Players are
+Cursed
+with Temporal Chains
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+Caster
+Curse
+top_tier_map
+0
+expedition_logbook
+1
+default
+0
+Hexwarded
+1
+Unique
+25
+% less
+effect
+of
+Curses
+on Monsters
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+Caster
+Curse
+low_tier_map
+1
+expedition_logbook
+0
+primordial_map
+0
+default
+0
+Hexwarded
+1
+Unique
+10
+% less
+effect
+of
+Curses
+on Monsters
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+Caster
+Curse
+top_tier_map
+0
+expedition_logbook
+1
+default
+0
+Hexwarded
+68
+Unique
+25
+% less
+effect
+of
+Curses
+on Monsters
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+Caster
+Curse
+top_tier_map
+0
+expedition_logbook
+1
+default
+0
+Hexwarded
+1
+Unique
+40
+% less
+effect
+of
+Curses
+on Monsters
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+Caster
+Curse
+mid_tier_map
+1
+expedition_logbook
+0
+primordial_map
+0
+default
+0
+Hexwarded
+73
+Unique
+40
+% less
+effect
+of
+Curses
+on Monsters
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+Caster
+Curse
+top_tier_map
+0
+expedition_logbook
+1
+default
+0
+Hexwarded
+1
+Unique
+60
+% less
+effect
+of
+Curses
+on Monsters
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+Caster
+Curse
+top_tier_map
+1
+maven_map
+0
+expedition_logbook
+0
+primordial_map
+0
+default
+0
+Hexwarded
+1
+Unique
+60
+% less
+effect
+of
+Curses
+on Monsters
+8
+% increased
+Rarity
+of Items found
+map item drop quantity +% [13]
+Caster
+Curse
+top_tier_map
+0
+maven_map
+1
+primordial_map
+1
+default
+0
+Hexwarded
+78
+Unique
+60
+% less
+effect
+of
+Curses
+on Monsters
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+Caster
+Curse
+top_tier_map
+0
+expedition_logbook
+1
+default
+0
+of Doubt
+1
+Unique
+Players have
+25
+% reduced effect of Non-Curse Auras from Skills
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+primordial_map
+0
+low_tier_map
+1
+default
+0
+of Doubt
+1
+Unique
+Players have
+40
+% reduced effect of Non-Curse Auras from Skills
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+primordial_map
+0
+mid_tier_map
+1
+default
+0
+of Doubt
+1
+Unique
+Players have
+60
+% reduced effect of Non-Curse Auras from Skills
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+primordial_map
+0
+top_tier_map
+1
+default
+0
+of Doubt
+1
+Unique
+Players have
+60
+% reduced effect of Non-Curse Auras from Skills
+8
+% increased
+Rarity
+of Items found
+map item drop quantity +% [13]
+maven_map
+1
+primordial_map
+1
+default
+0
+of Doubt
+1
+Unique
+Players have
+15
+% reduced effect of Non-Curse Auras from Skills
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+expedition_logbook
+1
+default
+0
+of Doubt
+68
+Unique
+Players have
+25
+% reduced effect of Non-Curse Auras from Skills
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+expedition_logbook
+1
+default
+0
+of Doubt
+73
+Unique
+Players have
+40
+% reduced effect of Non-Curse Auras from Skills
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+expedition_logbook
+1
+default
+0
+of Doubt
+78
+Unique
+Players have
+60
+% reduced effect of Non-Curse Auras from Skills
+8
+% increased
+Rarity
+of Items found
+5
+% increased
+Pack
+Size
+map item drop quantity +% [13]
+expedition_logbook
+1
+default
+0
+Delve Area mods /3
+Name
+Level
+Pre/Suf
+Description
+Weight
+1
+DelveArea
+25
+% less
+effect
+of
+Curses
+on Monsters
+(5
+—
+10)
+% increased Quantity of Items found in this Area
+(3
+—
+6)
+% increased
+Rarity
+of Items found in this Area
+(3
+—
+6)
+% increased Pack size
+Caster
+Curse
+default
+1
+52
+DelveArea
+40
+% less
+effect
+of
+Curses
+on Monsters
+(5
+—
+10)
+% increased Quantity of Items found in this Area
+(3
+—
+6)
+% increased
+Rarity
+of Items found in this Area
+(3
+—
+6)
+% increased Pack size
+Caster
+Curse
+default
+1
+173
+DelveArea
+60
+% less
+effect
+of
+Curses
+on Monsters
+(5
+—
+10)
+% increased Quantity of Items found in this Area
+(3
+—
+6)
+% increased
+Rarity
+of Items found in this Area
+(3
+—
+6)
+% increased Pack size
+Caster
+Curse
+default
+1
+Heist Area mods /16
+Name
+Level
+Pre/Suf
+Description
+Weight
+Hexwarded
+46
+Prefix
+15
+% less
+effect
+of
+Curses
+on Monsters
+heist contract alert level +% final [-5]
+heist contract lockdown timer +% [5]
+heist monster spawner alive limit +% [5]
+map item drop quantity +% [13]
+map item drop rarity +% [8]
+Caster
+Curse
+default
+1
+Hexwarded
+68
+Prefix
+25
+% less
+effect
+of
+Curses
+on Monsters
+heist contract alert level +% final [-5]
+heist contract lockdown timer +% [5]
+heist monster spawner alive limit +% [5]
+map item drop quantity +% [13]
+map item drop rarity +% [8]
+Caster
+Curse
+default
+1
+Hexwarded
+73
+Prefix
+40
+% less
+effect
+of
+Curses
+on Monsters
+heist contract alert level +% final [-5]
+heist contract lockdown timer +% [5]
+heist monster spawner alive limit +% [5]
+map item drop quantity +% [13]
+map item drop rarity +% [8]
+Caster
+Curse
+default
+1
+Hexwarded
+78
+Prefix
+60
+% less
+effect
+of
+Curses
+on Monsters
+heist contract alert level +% final [-5]
+heist contract lockdown timer +% [5]
+heist monster spawner alive limit +% [5]
+map item drop quantity +% [13]
+map item drop rarity +% [8]
+Caster
+Curse
+default
+1
+of Elemental Weakness
+73
+Suffix
+Players are
+Cursed
+with Elemental Weakness
+heist contract alert level +% final [-5]
+heist contract lockdown timer +% [5]
+heist monster spawner alive limit +% [5]
+map item drop quantity +% [13]
+map item drop rarity +% [8]
+Caster
+Curse
+default
+1
+of Elemental Weakness
+78
+Suffix
+Players are
+Cursed
+with Elemental Weakness
+heist contract alert level +% final [-5]
+heist contract lockdown timer +% [5]
+heist monster spawner alive limit +% [5]
+map item drop quantity +% [13]
+map item drop rarity +% [8]
+Caster
+Curse
+default
+1
+of Vulnerability
+73
+Suffix
+Players are
+Cursed
+with Vulnerability
+heist contract alert level +% final [-5]
+heist contract lockdown timer +% [5]
+heist monster spawner alive limit +% [5]
+map item drop quantity +% [13]
+map item drop rarity +% [8]
+Caster
+Curse
+default
+1
+of Vulnerability
+78
+Suffix
+Players are
+Cursed
+with Vulnerability
+heist contract alert level +% final [-5]
+heist contract lockdown timer +% [5]
+heist monster spawner alive limit +% [5]
+map item drop quantity +% [13]
+map item drop rarity +% [8]
+Caster
+Curse
+default
+1
+of Enfeeblement
+73
+Suffix
+Players are
+Cursed
+with Enfeeble
+heist contract alert level +% final [-5]
+heist contract lockdown timer +% [5]
+heist monster spawner alive limit +% [5]
+map item drop quantity +% [13]
+map item drop rarity +% [8]
+Caster
+Curse
+default
+1
+of Enfeeblement
+78
+Suffix
+Players are
+Cursed
+with Enfeeble
+heist contract alert level +% final [-5]
+heist contract lockdown timer +% [5]
+heist monster spawner alive limit +% [5]
+map item drop quantity +% [13]
+map item drop rarity +% [8]
+Caster
+Curse
+default
+1
+of Temporal Chains
+73
+Suffix
+Players are
+Cursed
+with Temporal Chains
+heist contract alert level +% final [-5]
+heist contract lockdown timer +% [5]
+heist monster spawner alive limit +% [5]
+map item drop quantity +% [13]
+map item drop rarity +% [8]
+Caster
+Curse
+default
+1
+of Temporal Chains
+78
+Suffix
+Players are
+Cursed
+with Temporal Chains
+heist contract alert level +% final [-5]
+heist contract lockdown timer +% [5]
+heist monster spawner alive limit +% [5]
+map item drop quantity +% [13]
+map item drop rarity +% [8]
+Caster
+Curse
+default
+1
+of Doubt
+46
+Suffix
+Players have
+15
+% reduced effect of Non-Curse Auras from Skills
+heist contract alert level +% final [-5]
+heist contract lockdown timer +% [5]
+heist monster spawner alive limit +% [5]
+map item drop quantity +% [13]
+map item drop rarity +% [8]
+default
+1
+of Doubt
+68
+Suffix
+Players have
+25
+% reduced effect of Non-Curse Auras from Skills
+heist contract alert level +% final [-5]
+heist contract lockdown timer +% [5]
+heist monster spawner alive limit +% [5]
+map item drop quantity +% [13]
+map item drop rarity +% [8]
+default
+1
+of Doubt
+73
+Suffix
+Players have
+40
+% reduced effect of Non-Curse Auras from Skills
+heist contract alert level +% final [-5]
+heist contract lockdown timer +% [5]
+heist monster spawner alive limit +% [5]
+map item drop quantity +% [13]
+map item drop rarity +% [8]
+default
+1
+of Doubt
+78
+Suffix
+Players have
+60
+% reduced effect of Non-Curse Auras from Skills
+heist contract alert level +% final [-5]
+heist contract lockdown timer +% [5]
+heist monster spawner alive limit +% [5]
+map item drop quantity +% [13]
+map item drop rarity +% [8]
+default
+1
+Misc mods /27
+Name
+Level
+Domain
+Pre/Suf
+Description
+Weight
+1
+Flask
+Unique
+Used when you become
+Cursed
+1
+Flask
+Unique
+Removes
+Curses
+on use
+Caster
+Curse
+1
+Flask
+Unique
+Immunity to Freeze, Chill,
+Curses
+and Stuns during Effect
+Frosted
+1
+Strongbox
+Prefix
+Cursed by Winter Hags
+chest play warning sound [1]
+strongbox_robot_rare_guard
+0
+default
+1
+Expanding
+1
+Jewel
+Prefix
+(8
+—
+12)
+% increased Area of Effect of
+Curses
+Caster
+Curse
+intjewel
+1
+default
+0
+of Chanting
+1
+Jewel
+Suffix
+8
+% faster
+Curse
+Activation
+Caster
+Curse
+intjewel
+1
+default
+0
+of Continuation
+1
+Jewel
+Suffix
+(16
+—
+24)
+% increased
+Curse
+Duration
+Caster
+Curse
+intjewel
+1
+default
+0
+Hexing
+1
+Jewel
+Prefix
+(2
+—
+4)
+% increased
+Curse
+Magnitudes
+Caster
+Curse
+intjewel
+1
+default
+0
+Expanding
+1
+Jewel
+Prefix
+Notable Passive Skills in Radius also grant
+(4
+—
+6)
+% increased Area of Effect of
+Curses
+Caster
+Curse
+int_radius_jewel
+1
+default
+0
+of Continuation
+1
+Jewel
+Suffix
+Small Passive
+Skills in Radius also grant
+(2
+—
+4)
+% increased
+Curse
+Duration
+Caster
+Curse
+int_radius_jewel
+1
+default
+0
+Hexing
+1
+Jewel
+Prefix
+Notable Passive Skills in Radius also grant
+1
+% increased
+Curse
+Magnitudes
+Caster
+Curse
+int_radius_jewel
+1
+default
+0
+1
+Jewel
+Unique
+3
+% increased
+Magnitudes
+of Non-Curse Auras from your Skills
+Aura
+of Hexwarding
+1
+Jewel
+Unique
+(25
+—
+30)
+% reduced
+effect
+of
+Curses
+on you
+Curse
+default
+1
+1
+Jewel
+Unique
+4
+% increased
+Curse
+Magnitudes
+Caster
+Curse
+1
+Jewel
+Unique
+(20
+—
+30)
+% chance to
+Curse
+you with Punishment on Kill
+Caster
+Curse
+1
+Jewel
+Unique
+1
+additional
+Curses
+can be applied to you
+Caster
+Curse
+1
+Jewel
+Unique
+(10
+—
+20)
+% increased Damage per
+Curse
+on you
+Damage
+Curse
+of Amanamu
+65
+Abyss
+Suffix
+(12
+—
+20)
+% increased Area of Effect of
+Curses
+amanamu
+Caster
+Curse
+str_armour
+0
+int_armour
+0
+str_int_armour
+0
+gloves
+1
+default
+0
+amanamu_mod
+1
+of Amanamu
+65
+Abyss
+Suffix
+(25
+—
+35)
+% reduced
+effect
+of
+Curses
+on you
+amanamu
+Caster
+Curse
+body_armour
+1
+shield
+1
+default
+0
+amanamu_mod
+1
+Amanamu's
+65
+Abyss
+Prefix
+(8
+—
+16)
+% increased
+Curse
+Magnitudes
+amanamu
+Caster
+Curse
+focus
+1
+default
+0
+amanamu_mod
+1
+of Amanamu
+65
+Abyss
+Suffix
+(10
+—
+20)
+% faster
+Curse
+Activation
+amanamu
+Caster
+Curse
+focus
+1
+default
+0
+amanamu_mod
+1
+1
+Abyss
+Suffix
+(11
+—
+21)
+% increased Area of Effect of
+Curses
+Curse
+watcher_abyss_suffix
+1
+default
+0
+1
+Abyss
+Suffix
+(11
+—
+18)
+% increased
+Curse
+Magnitudes
+Curse
+watcher_abyss_suffix
+1
+default
+0
+1
+Abyss
+Prefix
+(100
+—
+160)
+% increased
+Chaos
+Damage
+Enemies you
+Curse
+have
+(-8
+—
+-5)
+% to Chaos
+Resistance
+Damage
+Chaos
+kulemak_abyss_special_prefix
+1
+default
+0
+of Blood
+65
+PrimordialAltar
+Suffix
+Curse
+Skills have
+(-50
+—
+30)
+% reduced Skill Effect Duration
+Caster
+Curse
+helmet
+1
+default
+0
+1
+Sentinel
+Prefix
+apply X random curses on hit [1]
+expedition_atoll_remnant_logbook
+1
+expedition_tundra_remnant_logbook
+1
+default
+0
+of Hexing
+1
+IncursionLimb
+Suffix
+Players are
+Cursed
+with Enfeeble
+Players are
+Cursed
+with Temporal Chains
+Players are
+Cursed
+with Elemental Weakness
+default
+1
+Item /19
+Cleansing Charm
+Lasts
+3
+Second
+Consumes
+20
+of
+40
+Charges on use
+Currently has
+40
+Charges
+Grants Immunity to
+Curses
+Requires:
+Level 40
+Used when you become
+Cursed
+Runemastered Revered Vestments
+Armour
+:
+164
+Energy Shield
+:
+45
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+301
+Requires:
+Level 70
+,
+67 Str
+,
+67 Int
+Immune to
+Curses
+Runemastered Revered Vestments
+Armour
+:
+199
+Energy Shield
+:
+88
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+86
+Requires:
+Level 70
+,
+57 Str
+,
+85 Int
+Immune to
+Curses
+(10
+—
+15)
+% increased
+Energy Shield Recharge Rate
+Runemastered Revered Vestments
+Armour
+:
+232
+Energy Shield
+:
+64
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+86
+Requires:
+Level 70
+,
+67 Str
+,
+67 Int
+Immune to
+Curses
+(30
+—
+50)
+% increased
+effect
+of
+Arcane Surge
+on you
+Runeforged Revered Vestments
+Armour
+:
+193
+Energy Shield
+:
+54
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+203
+Requires:
+Level 61
+,
+62 Str
+,
+62 Int
+Immune to
+Curses
+Revered Vestments
+Armour
+:
+257
+Energy Shield
+:
+72
+Base Movement Speed:
+-0.04
+Requires:
+Level 61
+,
+62 Str
+,
+62 Int
+Immune to
+Curses
+Aeonic Quarterstaff
+Physical
+Damage:
+49-82
+Critical Hit
+Chance:
+10%
+Attacks per Second:
+1.3
+Weapon Range:
+1.4
+Requires:
+Level 61
+,
+84 Dex
+,
+34 Int
+You can apply an additional
+Curse
+Runemastered Spiritbone Crown
+Armour
+:
+116
+Energy Shield
+:
+32
+Runic Ward
+:
+113
+Requires:
+Level 65
+,
+50 Str
+,
+50 Int
+(25
+—
+50)
+% increased
+Runic Ward
+Regeneration Rate
++250
+Intelligence
+Requirement
+100
+% reduced Duration of
+Curses
+on you
+Craiceann's Rune of Warding
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Body Armours
+:
+50
+% reduced
+effect
+of
+Curses
+on you
+Bonded
+:
+Body Armours
+:
+8
+% increased
+Curse
+Magnitudes
+Idol of Egrin
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Helmets
+: Enemies you
+Curse
+take
+6
+% increased Damage
+Sceptres
+:
+20
+% increased
+Curse
+Duration
+Bonded
+:
+Helmets
+:
+20
+% increased Area of Effect of
+Curses
+Sceptres
+:
+Curse
+zones erupt after
+20
+% reduced delay
+Uromoti's Soul Core of Attenuation
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Boots
+:
+20
+% increased
+Curse
+Duration,
+20
+% increased
+Poison
+Duration
+Tacati's Soul Core of Affliction
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Helmets
+: Enemies you
+Curse
+have
+-5
+% to Chaos
+Resistance
+Jiquani's Soul Core of Malediction
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 50
+Weapon:
++1
+to Level of all
+Curse
+Skills
+Snake Idol
+Stack Size:
+1 / 10
+Gloves
+:
+8
+% increased
+Curse
+Magnitudes
+Sceptres
+:
+Allies
+in your
+Presence
+have
+10
+% increased
+Attack
+Speed
+Bonded
+:
+Gloves
+:
+Remnants
+you create have
+15
+% increased effect
+Sceptres
+:
+10
+% increased
+Skill Speed
+while
+Shapeshifted
+Head of the Winter Wolf
+Right-click to crush it, undoing the Crone's curse.
+Grants +10% to Cold Resistance
+Decrepifying Arm
+has incursion limb [1]
+(12
+—
+16)
+% increased
+Curse
+Magnitudes
+Ancient Rune of Witchcraft
+Stack Size:
+1 / 10
+Limited to:
+1
+Requires:
+Level 30
+Foci
+:
+40
+% increased Area of Effect of
+Curses
+Bonded
+:
+Foci
+:
+15
+% faster
+Curse
+Activation
+Legacy of Rondel de Ezo
+Limited to:
+1
+Aldur's Legacy
+Requires:
+Level 65
+Socket-bound
+Bucklers
+:
+Curse
+Enemies with
+Enfeeble
+on
+Block
+Bonded
+:
+Bucklers
+:
+100
+% increased
+Block
+chance against
+Projectiles
+Legacy of Cursecarver
+Limited to:
+1
+Aldur's Legacy
+Requires:
+Level 65
+Socket-bound
+Wands
+:
++3
+to Level of all
+Curse
+Skills
+Bonded
+:
+Wands
+:
+35
+% increased Mana Regeneration Rate
+Unique /10
+Body Armours
+Boots
+Bucklers
+Gloves
+Rings
+Wands
+Doedre's Damning
+Lazuli Ring
+Rings
+Requires:
+Level 1
++(20
+—
+30)
+to maximum Mana
++(5
+—
+15)
+% to all
+Elemental
+Resistances
+Gain
+(1
+—
+10)
+Mana per enemy killed
+You can apply an additional
+Curse
+Soul Mantle
+Sacrificial Mantle
+Body Armours
+Requires:
+Level 36
+,
+33 Str
+,
+33 Int
+(80
+—
+120)
+% increased
+Armour
+and
+Energy Shield
++75
+to
+Spirit
++10
+to
+Strength
++15
+to
+Intelligence
++1
+to maximum number of Summoned
+Totems
+Inflicts a random
+Curse
+on you when your
+Totems
+die, ignoring
+Curse
+limit
+Windscream
+Feathered Sandals
+Boots
+Requires:
+Level 33
+,
+45 Int
+(10
+—
+20)
+% increased Movement Speed
+(50
+—
+100)
+% increased
+Energy Shield
++(10
+—
+20)
+to
+Intelligence
+Curse
+Skills have
+(10
+—
+20)
+% increased Cast Speed
+Curses
+have no Activation Delay
+Shackles of the Wretched
+Aged Cuffs
+Gloves
+Requires:
+Level 16
+,
+13 Str
+,
+13 Int
+(30
+—
+50)
+% increased
+Armour
+and
+Energy Shield
+You cannot be
+Chilled
+for
+6
+seconds after being
+Chilled
+You cannot be
+Frozen
+for
+6
+seconds after being
+Frozen
+You cannot be
+Ignited
+for
+6
+seconds after being
+Ignited
+You cannot be
+Shocked
+for
+6
+seconds after being
+Shocked
+Curses
+you inflict are reflected back to you
+Rondel de Ezo
+Plated Buckler
+Bucklers
+Requires:
+Level 11
+,
+18 Dex
+(50
+—
+150)
+% increased
+Evasion
+Rating
++(10
+—
+20)
+to
+Dexterity
+5
+Life Regeneration per second
+100
+% increased
+Block
+chance against
+Projectiles
+Curse
+Enemies with
+Enfeeble
+on
+Block
+Thief's Torment
+Emerald Ring
+Rings
+Requires:
+Level 26
++(120
+—
+160)
+to
+Accuracy
+Rating
+(30
+—
+40)
+% increased
+Rarity of Items
+found
++(10
+—
+15)
+% to all
+Elemental
+Resistances
+Gain
+25
+Life per Enemy Hit with
+Attacks
+Can't use other Rings
+Gain
+15
+Mana per Enemy Hit with
+Attacks
+50
+% reduced Duration of
+Curses
+on you
+Cospri's Will
+Assassin Garb
+Body Armours
+Requires:
+Level 73
+,
+67 Dex
+,
+67 Int
+Grants Skill: Level 17
+Withering Presence
+(150
+—
+200)
+% increased
+Evasion
+and
+Energy Shield
++(23
+—
+29)
+% to
+Chaos Resistance
+Curses
+you inflict have infinite Duration
+Curses
+you inflict can affect
+Hexproof
+Enemies
+Withered
+you inflict has infinite Duration
+Cursecarver
+Acrid Wand
+Wands
+Requires:
+Level 33
+,
+60 Int
+Grants Skill:
+Decompose
+(80
+—
+100)
+% increased
+Spell
+Damage
+(10
+—
+20)
+% increased Cast Speed
+Lose
+10
+Life per enemy killed
+(30
+—
+50)
+% increased Mana Regeneration Rate
++4 to Level of [Random Curse] Skills
+Liminal Coil
+Twisted Wand
+Wands
+Requires:
+Level 65
+,
+114 Int
+Grants Skill:
+Coiling Bolts
+Spell Hits
+Gain
+(23
+—
+31)
+% of Damage as Extra
+Chaos
+Damage per
+Curse
+on target
+Spell Hits
+Gain
+(23
+—
+31)
+% of Damage as Extra
+Physical
+Damage per
+Curse
+on target
+(71
+—
+113)
+% increased
+Spell
+Damage
+(7
+—
+13)
+% increased Cast Speed
+Magnitudes
+of
+Curses
+you inflict are zero
+Curses
+you inflict ignore
+Curse
+limit
+Veilpiercer
+Amethyst Ring
+Rings
+Requires:
+Level 20
++(7
+—
+13)
+% to
+Chaos Resistance
++(60
+—
+100)
+to maximum Mana
++(15
+—
+25)
+to
+Intelligence
+Curses
+you inflict can affect
+Hexproof
+Enemies
+Curses
+you inflict spread to enemies within 3 metres when
+Cursed
+enemy dies
+Gain 1
+Dark Whisper
+every second there is a
+Cursed
+Enemy in your
+Presence
+(20
+—
+40)
+% increased Damage with
+Hits
+against targets in your
+Presence
+Passive /15
+Warding Fetish
+Liquid Emotions
+:
+Fear
+,
+Suffering
+,
+Envy
+30
+% increased Damage per
+Curse
+on you
+30
+% reduced
+effect
+of
+Curses
+on you
+60
+% increased
+Energy Shield
+from Equipped
+Focus
+Inner Faith
+Liquid Emotions
+:
+Envy
+,
+Greed
+,
+Isolation
+20
+% increased
+Evasion Rating
+20
+% increased maximum
+Energy Shield
+25
+% reduced
+effect
+of
+Curses
+on you
+The Hollowkeeper
+50
+% reduced
+effect
+of
+Curses
+on you
+35
+% reduced Effect of
+Non-Damaging Ailments
+on you
+Requires
+First Teachings of the Keeper
+,
+First Principle of the Hollow
+Dominus' Providence
+Liquid Emotions
+:
+Guilt
+,
+Suffering
+,
+Envy
++8
+% of
+Armour
+also applies to
+Elemental Damage
+10
+%
+faster start of Energy Shield Recharge
+30
+% reduced
+effect
+of
+Curses
+on you
+Immune to
+Exposure
+Impending Doom
+Liquid Emotions
+:
+Envy
+,
+Isolation
+,
+Ire
+40
+% faster
+Curse
+Activation
+Your
+Curses
+have
+20
+% increased
+Effect
+if 50% of
+Curse
+Duration expired
+Zone of Control
+Liquid Emotions
+:
+Isolation
+,
+Isolation
+,
+Envy
+20
+% increased Area of Effect of
+Curses
+10
+% increased
+Curse
+Magnitudes
+Enemies you
+Curse
+are
+Hindered
+, with 15% reduced Movement Speed
+Master of Hexes
+Liquid Emotions
+:
+Suffering
+,
+Fear
+,
+Suffering
+25
+% reduced
+Curse
+Duration
+18
+% increased
+Curse
+Magnitudes
+Fated End
+Liquid Emotions
+:
+Disgust
+,
+Isolation
+,
+Despair
+30
+% increased
+Curse
+Duration
+Targets
+Cursed
+by you have
+50
+% reduced Life Regeneration Rate
+Enemies you
+Curse
+cannot Recharge
+Energy Shield
+Lingering Whispers
+Liquid Emotions
+:
+Isolation
+,
+Despair
+,
+Envy
+40
+% increased
+Curse
+Duration
+10
+% increased
+Curse
+Magnitudes
+Decrepifying Curse
+Liquid Emotions
+:
+Isolation
+,
+Envy
+,
+Despair
+20
+% increased duration of
+Ailments
+you inflict against
+Cursed
+enemies
+Void
+Liquid Emotions
+:
+Isolation
+,
+Ire
+,
+Disgust
+29
+% increased
+Chaos
+Damage
+Enemies you
+Curse
+have
+-3
+% to Chaos
+Resistance
+Warding Potions
+Liquid Emotions
+:
+Greed
+,
+Envy
+,
+Paranoia
+10
+% reduced
+Flask
+Charges used from Mana
+Flasks
+Remove a
+Curse
+on you when you use a Mana
+Flask
+Necromantic Ward
+Liquid Emotions
+:
+Guilt
+,
+Envy
+,
+Fear
+20
+% increased Life Regeneration rate
+30
+% reduced
+effect
+of
+Curses
+on you
+30
+% increased damage against
+Undead
+enemies
+can see monster categories [1]
+Draiocht Cleansing
+Liquid Emotions
+:
+Despair
+,
+Ire
+,
+Suffering
+Channelling
+Skills deal
+20
+% increased Damage
+Remove up to
+1
+Curses
+after Channelling for 2 seconds
+Whispers of Doom
+You can apply an additional
+Curse
+Double Activation Delay of
+Curses
+Ascendancy Passive /4
+Blood Barbs
+Ascendancy:
+Blood Mage
+Character:
+Witch
+Grants Skill:
+Exsanguinate
+Whispers of the Flesh
+Ascendancy:
+Blood Mage
+Character:
+Witch
+Targets
+Cursed
+by you have
+100
+% reduced Life Regeneration Rate
+Targets
+Cursed
+by you have at least
+15
+% of Life
+Reserved
+Rupture the Soul
+Ascendancy:
+Lich
+Character:
+Witch
+Cursed
+Enemies killed by you, or by
+Allies
+in your
+Presence
+, have a
+33
+% chance to explode, dealing a quarter of their maximum Life as
+Chaos
+damage
+Incessant Cacophony
+Ascendancy:
+Lich
+Character:
+Witch
+Curses
+you inflict have infinite Duration
+You can apply an additional
+Curse
+Timeless Jewel Passive /7
+Aura Effect
+(2
+—
+4)
+% increased
+Magnitudes
+of Non-Curse Auras from your Skills
+Curse Effect
+2
+% increased
+Curse
+Magnitudes
+Commanding Presence
+20
+% increased Area of Effect of Aura Skills
+(7
+—
+10)
+% increased
+Magnitudes
+of Non-Curse Auras from your Skills
+Ancient Hex
+(4
+—
+6)
+% increased
+Curse
+Magnitudes
+Curse
+Skills have
+20
+% increased Skill Effect Duration
+Superiority
+12
+% increased
+Magnitudes
+of Non-Curse Auras from your Skills
+Runic Flows
+10
+% increased
+Curse
+Duration
+Regenerate
+1.5
+% of maximum Life per second
+Expedited Horrors
+3
+% faster
+Curse
+Activation per 20 Tribute
+3
+% increased
+Curse
+Duration per 10 Tribute
+Timeless Jewel Passive Additions /3
+Faction
+Category
+Show Full Descriptions
+Code
+Vaal
+Notable
+(2
+—
+4)
+% increased
+Magnitudes
+of Non-Curse Auras from your Skills
+vaal_small_aura_effect
+Vaal
+Notable
+2
+% increased
+Curse
+Magnitudes
+vaal_small_curse_effect
+Maraketh
+Notable
+8
+% increased
+Magnitudes
+of Non-Curse Auras from your Skills
+maraketh_notable_add_aura_effect
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

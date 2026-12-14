@@ -1,0 +1,490 @@
+Corona of the Red Sun Warrior Greathelm - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Unique
+">
+Corona of the Red Sun
+Corona of the Red Sun
+Warrior Greathelm
+Vaal Helmets
+Quality
+:
++20%
+Armour
+:
+191
+Requires:
+Level 36
+,
+52 Str
++(100
+—
+150)
+to
+Accuracy
+Rating
++(60
+—
+80)
+to maximum Life
++(20
+—
+25)
+% to
+Fire Resistance
+25
+% increased
+Light Radius
+Leeching Life
+from your
+Hits
+causes Allies in your
+Presence
+to
+also Leech the
+same amount
+of Life
+Only the High Priests could enact the sacrifices,
+but all who witnessed shared in exultation.
+Unique Runeforging /1
+Runemastered Warrior Greathelm
+Armour
+:
+111
+Runic Ward
+:
+147
+Requires:
+Level 55
+,
+78 Str
+Runeforging:
+Verisium
+320
+,
+Medved's Crest of the Circle
+1
+Cultivated Uniques
+Vaal Cultivation Orb
+/1
+Original
+Cultivated
++(60
+—
+80)
+to maximum Life
++(100
+—
+150)
+to
+Accuracy
+Rating
+25
+% increased
+Light Radius
+Leeching Life
+from your
+Hits
+causes Allies in your
+Presence
+to
+also Leech the
+same amount
+of Life
++(20
+—
+25)
+% to
+Fire Resistance
++(1
+—
+2)
+to Level of all
+Minion
+Skills
+(25
+—
+50)
+% increased
+Presence
+Area of Effect
++(100
+—
+150)
+to
+Armour
+Vaal Orb Corrupted Enchantment /9
+1
+1
+1
+Armour
+(15
+—
+25)
+% increased
+Armour
+Item Level
+Local
+Weight
+1
+(15
+—
+25)
+% increased
+Armour
+Armour
+1
+Close
+1
+1
+1
+(10
+—
+20)
+% reduced
+Attribute
+Requirements
+Item Level
+Local
+Weight
+1
+(10
+—
+20)
+% reduced
+Attribute
+Requirements
+1
+Close
+1
+1
+1
+Elemental
+Cold
+Resistance
++(1
+—
+3)
+% to
+Maximum Cold Resistance
+Item Level
+Global
+Weight
+1
++(1
+—
+3)
+% to
+Maximum Cold Resistance
+Elemental
+Cold
+Resistance
+1
+Close
+1
+1
+1
++(20
+—
+30)
+to
+Spirit
+Item Level
+Global
+Weight
+1
++(20
+—
+30)
+to
+Spirit
+1
+Close
+1
+1
+1
++1
+to Maximum
+Power Charges
+Item Level
+Global
+Weight
+1
++1
+to Maximum
+Power Charges
+1
+Close
+1
+1
+1
+Attack
++(50
+—
+100)
+to
+Accuracy
+Rating
+Item Level
+Global
+Weight
+1
++(50
+—
+100)
+to
+Accuracy
+Rating
+Attack
+1
+Close
+1
+1
+1
+Life
+(15
+—
+25)
+% increased Life Regeneration rate
+Item Level
+Global
+Weight
+1
+(15
+—
+25)
+% increased Life Regeneration rate
+Life
+1
+Close
+1
+1
+1
+Mana
+(20
+—
+30)
+% increased Mana Regeneration Rate
+Item Level
+Global
+Weight
+1
+(20
+—
+30)
+% increased Mana Regeneration Rate
+Mana
+1
+Close
+1
+1
+1
+Minion
+Gem
++1
+to Level of all
+Minion
+Skills
+Item Level
+Global
+Weight
+1
++1
+to Level of all
+Minion
+Skills
+Minion
+Gem
+1
+Close
+9
+1
+Total
+Version history /3
+Version
+Changes
+1.0.0
+- Rebalanced Unique item:
+Corona of the Red Sun
+.
+- No longer grants Accuracy Rating.
+- It now grants 40-60% increased Armour, Leech 5-15% of Physical Attack Damage as Life against Ignited Enemies, and Life Leech Recovers based on Fire Damage as well as Physical Damage. Existing items will not be affected by these changes.
+0.4.0b
+* Fixed a bug where the Vaal Modifier on the Corona of the Red Sun Unique Helmet was incorrectly granting negative Presence Radius instead of positive.
+0.1.1
+* The
+Corona of the Red Sun
+Unique Helmet now provides 20-25% to Fire Resistance.
+The Market
+The Market
+Acronym
+Hit
+,
+Accuracy
+,
+Resistance
+,
+Leech
+,
+Presence
+,
+Hits
+,
+Life
+Icon
+Art/2DItems/Armours/Helmets/Uniques/CoronaOfTheRedSun
+Release Version
+Version 0.1.0
+BaseType
+Warrior Greathelm
++(100
+—
+150)
+to
+Accuracy
+Rating
+Family
+IncreasedAccuracy
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+accuracy rating
+100
+—
+150
+Global
+Craft Tags
+Attack
++(60
+—
+80)
+to maximum Life
+Family
+IncreasedLife
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+base maximum life
+60
+—
+80
+Global
+Craft Tags
+resource
+Life
+25
+% increased
+Light Radius
+Family
+LightRadius
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+light radius +%
+25
+—
+25
+Global
+Leeching Life
+from your
+Hits
+causes Allies in your
+Presence
+to
+also Leech the
+same amount
+of Life
+Family
+LifeLeech
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+life leeched from hits also leeches same amount to allies in presence
+1
+—
+1
+Global
++(20
+—
+25)
+% to
+Fire Resistance
+Family
+FireResistance
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+base fire damage resistance %
+20
+—
+25
+Global
+Craft Tags
+elemental_resistance
+fire_resistance
+Elemental
+Fire
+Resistance
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

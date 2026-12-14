@@ -1,0 +1,1012 @@
+Blasphemy - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Blasphemy SkillGemBlasphemy
+Supported By /36
+Microtransactions /66
+blasphemy_reservation buff
+Blasphemy Monster /1
+SkillGemBlasphemy
+">
+Blasphemy
+Buff
+Persistent
+,
+AoE
+,
+Aura
+,
+Meta
+Tier:
+8
+Level:
+(8
+—
+20)
+Requires:
+Level (26
+—
+90)
+,
+(48
+—
+157) Int
+Turn socketed
+Curse
+skills into vile
+Auras
+, applying their effects to all nearby enemies.
+Buff
+Reserves
+60
+Spirit
+per socketed
+Curse
+Socketed
+Curse
+Skills apply in an
+Aura
+around you
+base deal no damage [1]
+Additional Effects From Quality:
+(0
+—
+10)
+% increased
+Reservation
+Efficiency
+Curses
+Supported
+Curses
+have
+(41
+—
+47)
+% less
+Magnitudes
+Socketed Skills have
++1
+metre to base radius
+curse apply as aura [1]
+curse supported by blasphemy [1]
+Additional Effects From Quality:
+Socketed
+Curses
+have
+(0
+—
+20)
+% increased
+Magnitudes
+Place one or more Skill Gems into this Meta Gem's sockets in the Skills Panel. The socketed Skills will be incorporated into the Meta Gem's effect.
+Show hidden stats
+Recommended Support Gems /4
+Tier
+Gems
+1
+Clarity I
+2
+Herbalism I
+,
+Mysticism I
+3
+Strong Hearted
+4
+Clarity II
+,
+Herbalism II
+From /1
+Uncut Spirit Gem (Level 8)
+Level Effect /33
+Level
+Requires Level
+Int
+Supported
+Curses
+have
+50
+% less
+Magnitudes
+8
+26
+48
+47
+9
+31
+57
+46
+10
+36
+65
+46
+11
+41
+74
+45
+12
+46
+82
+45
+13
+52
+92
+44
+14
+58
+103
+44
+15
+64
+113
+43
+16
+66
+116
+43
+17
+72
+126
+42
+18
+78
+137
+42
+19
+84
+147
+41
+20
+90
+157
+41
+21
+40
+22
+40
+23
+39
+24
+39
+25
+38
+26
+38
+27
+37
+28
+37
+29
+36
+30
+36
+31
+36
+32
+35
+33
+35
+34
+35
+35
+35
+36
+34
+37
+34
+38
+34
+39
+34
+40
+33
+Acronym
+Aura
+,
+Curse
+,
+Magnitude
+,
+Spirit
+Id
+Blasphemy
+BaseType
+Blasphemy
+Class
+Meta Skill Gem
+TargetTypes
+Any
+Type
+Area, Buff, HasReservation, Aura, AreaSpell, OngoingSkill, Persistent, Meta, IsBlasphemy, AttackInPlace
+ItemType
+Metadata/Items/Gems/SkillGemBlasphemy
+ActiveSkillsCode
+blasphemy
+Version history /2
+Version
+Changes
+0.4.0
+- Fixed a bug where Blasphemy did not display its icon while you have Show Aura Icons checked in the options menu.
+0.3.0c
+* Fixed a bug which caused Blasphemy to become indefinitely disabled in a weapon set after you failed to meet the Spirit requirements for it.
+Supported By /36
+Vitality I
+Tier: 1
+Supports
+Persistent
+Buff
+Skills, causing you to gain Life Regeneration while the Skill is active.
+Vitality II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain Life Regeneration while the Skill is active.
+Herbalism I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Life recovery from
+Flasks
+while the Skill is active.
+Herbalism II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Life recovery from
+Flasks
+while the Skill is active.
+Cannibalism I
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing you to recover Life on kill while the Skill is active.
+Cannibalism II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to recover Life on kill while the Skill is active.
+Thornskin I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Thorns
+damage while the Supported Skill is active.
+Thornskin II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Thorns
+damage while the Supported Skill is active.
+Direstrike I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Attack
+damage while on
+Low Life
+while the Supported Skill is active.
+Direstrike II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Attack
+damage while on
+Low Life
+while the Supported Skill is active.
+Cool Headed
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing
+Ignite
+applied to you to last for a shorter duration while the Supported Skill is active.
+Uhtred's Exodus
+Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen
+Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury
+Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Precision I
+Tier: 1
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased
+Accuracy
+while the Skill is active.
+Precision II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased
+Accuracy
+while the Skill is active.
+Warm Blooded
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing
+Freeze
+applied to you to last for a shorter duration while the Supported Skill is active.
+Magnified Area I
+Tier: 1
+Supports any Skill with an area of effect, making it larger.
+Magnified Area II
+Tier: 3 (Item Level 33)
+Supports any Skill with an area of effect, making it larger.
+Concentrated Area
+Tier: 1
+Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher.
+Heightened Curse
+Tier: 5 (Item Level 55)
+Supports
+Curse
+Skills, magnifying their power.
+Clarity I
+Tier: 1
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Clarity II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Mysticism I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to deal more
+Spell
+damage while on full
+Energy Shield
+while the Supported Skill is active.
+Mysticism II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to deal more
+Spell
+damage while on full
+Energy Shield
+while the Supported Skill is active.
+Upwelling I
+Supports
+Persistent
+Buff
+Skills, causing your
+Minions
+to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Upwelling II
+Supports
+Persistent
+Buff
+Skills, causing your
+Minions
+to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Strong Hearted
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing
+Shock
+applied to you to last for a shorter duration while the Supported Skill is active.
+Atziri's Communion
+Supports
+Persistent
+Skills, making them
+Reserve
+Life instead of
+Spirit
+. Cannot Support Skills which create
+Minions
+.
+Atmospheric Mana
+Tier: 5 (Item Level 55)
+Supports
+Persistent
+Buff
+Skills, causing reaching
+Low Mana
+to cause insufficient Mana to not prevent your
+Spell
+casts or
+Triggers
+for a short duration.
+Puppet Master I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, granting you a chance to gain a
+Puppet Master
+stack when one of your
+Minions
+is
+Revived
+while the Supported Skill is active.
+Puppet Master II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, granting you a chance to gain a
+Puppet Master
+stack when one of your
+Minions
+is
+Revived
+while the Supported Skill is active.
+Her Declaration
+Supports
+Persistent
+Buff
+Skills, causing targets that enter your
+Presence
+to become
+Intimidated
+while the Skill is active.
+Seraph's Heart
+Supports
+Persistent
+Buff
+Skills, providing a chance for targets to calculate their
+Hits
+as though your
+Resistances
+were 90% while the Skill is active.
+Arbiter's Reach
+Supports
+Persistent
+Buff
+Skills, causing you periodically grant
+Guard
+to allies in your
+Presence
+while the Skill is active.
+Healing Runes
+Supports
+Persistent
+Buff
+Skills, causing you to lose
+Runic Ward
+and heal nearby allies based on the
+Ward
+lost. Healing done is split between allies who are not on full Life.
+Microtransactions /66
+Invisible Buff Effect
+Item Skin
+,
+Miscellaneous
+Cost:
+40
+Removes the visual effects on the player from arctic armour, tempest shield, blood rage, molten shell, plague bearer, phase run, petrified blood, withering step, any aura, any blasphemied curse, or any herald gem.
+Force Field Aura Effect
+Aura Skin
+,
+Arcane
+Cost:
+120
+Your aura effect becomes a force field bubble.
+Lightning Skull Aura Effect
+Aura Skin
+,
+Lightning
+Cost:
+90
+Your aura effect becomes a circling, sparking skull.
+Infernal Skull Aura Effect
+Aura Skin
+,
+Infernal
+Cost:
+90
+Your aura effect becomes a circling, burning skull.
+Arctic Skull Aura Effect
+Aura Skin
+,
+Arctic
+Cost:
+90
+Your aura effect becomes a circling, freezing skull.
+Soul Nexus Aura Effect
+Aura Skin
+,
+Arcane
+Cost:
+100
+Your aura effect becomes a vortex of swirling spirits.
+Imp Aura Effect
+Aura Skin
+,
+Ghostflame
+Cost:
+100
+Your aura effect becomes the green imp demon effect.
+Carnage Aura Effect
+Aura Skin
+,
+Demonic
+Cost:
+100
+Your aura effect becomes the red carnage effect.
+Trinity Aura Effect
+Aura Skin
+,
+Miscellaneous
+Cost:
+100
+Your aura effect becomes the elemental trinity effect.
+Archon Aura Effect
+Aura Skin
+,
+Miscellaneous
+Cost:
+110
+Your aura effect becomes the archon effect.
+Mystic Aura Effect
+Aura Skin
+,
+Fairgraves
+Cost:
+125
+Your Aura becomes a Mystic Effect.
+Corsair Aura Effect
+Aura Skin
+,
+Fairgraves
+Cost:
+125
+Your Aura becomes a Corsair Effect.
+Betrayal Aura Effect
+Aura Skin
+,
+Betrayal
+Challenge Rewards:
+Betrayal
+Your Aura becomes a Betrayal Effect.
+Lava Aura Effect
+Aura Skin
+,
+Fire
+Cost:
+125
+Your Aura becomes a Lava Effect.
+Stygian Aura Effect
+Aura Skin
+,
+Stygian
+Cost:
+125
+Your Aura becomes a Stygian Effect.
+Celestial Aura Effect
+Aura Skin
+,
+Celestial
+Cost:
+130
+Your Aura becomes a Celestial Effect.
+Celestial Aura Effect I
+Aura Skin
+,
+Celestial
+Your Aura becomes a Celestial Effect.
+Celestial Aura Effect II
+Aura Skin
+,
+Celestial
+Your Aura becomes a Celestial Effect.
+Celestial Aura Effect III
+Aura Skin
+,
+Celestial
+Your Aura becomes a Celestial Effect.
+Madcap Aura Effect
+Aura Skin
+,
+Glimmerwood
+Cost:
+125
+Your Aura becomes a Madcap Effect.
+Huntsman Aura Effect
+Aura Skin
+,
+Glimmerwood
+Cost:
+125
+Your Aura becomes a Huntsman Effect.
+Zenith Aura Effect
+Aura Skin
+,
+Zenith
+Cost:
+125
+Your Aura becomes a Zenith Effect.
+Dragon Aura Effect
+Aura Skin
+,
+Dragon
+Cost:
+110
+Your Aura becomes a Dragon Effect.
+Blue Dragon Aura Effect
+Aura Skin
+,
+Dragon
+Cost:
+110
+Your Aura becomes a Blue Dragon Effect.
+Dual Dragon Aura Effect
+Aura Skin
+,
+Dragon
+Cost:
+110
+Your Aura becomes a Dual Dragon Effect.
+Wild Aura Effect
+Aura Skin
+,
+Frontier
+Cost:
+125
+Your Aura becomes a Wild Effect.
+Wrangler Aura Effect
+Aura Skin
+,
+Frontier
+Cost:
+125
+Your Aura becomes a Wrangler Effect.
+Illusionist Aura Effect
+Aura Skin
+,
+Illusionist
+Cost:
+125
+Your Aura becomes a Illusionist Effect.
+Monolith Aura Effect
+Aura Skin
+,
+Legion
+Challenge Rewards:
+Legion
+Your Aura becomes a Monolith Effect.
+Lich Aura Effect
+Aura Skin
+,
+Blight
+Blight supporter pack:
+Lich
+Your Aura becomes a Lich Effect.
+Ringmaster Aura Effect
+Aura Skin
+,
+Carnival
+Cost:
+125
+Your Aura becomes a Ringmaster Effect.
+Harlequin Aura Effect
+Aura Skin
+,
+Carnival
+Cost:
+125
+Your Aura becomes a Harlequin Effect.
+Void Emperor Aura Effect
+Aura Skin
+,
+Void Emperor
+Cost:
+130
+Your Aura becomes a Void Emperor Effect.
+Black Aura Effect
+Aura Skin
+,
+Polaris
+Cost:
+125
+Your Aura becomes a Black Effect.
+White Aura Effect
+Aura Skin
+,
+Polaris
+Cost:
+125
+Your Aura becomes a White Effect.
+Dragon Hunter Aura Effect
+Aura Skin
+,
+Dragon
+Cost:
+125
+Your Aura becomes a Dragon Hunter Effect.
+Project Aura Effect
+Aura Skin
+,
+Thaumaturgy
+Cost:
+125
+Your Aura becomes a Project Effect.
+Scientist Aura Effect
+Aura Skin
+,
+Thaumaturgy
+Cost:
+125
+Your Aura becomes a Scientist Effect.
+Balefire Aura Effect
+Aura Skin
+,
+Balefire
+Cost:
+125
+Your Aura becomes a Balefire Effect.
+Dark Magic Aura Effect
+Aura Skin
+,
+Dark Magic
+Cost:
+125
+Your Aura becomes a Dark Magic Effect.
+Angelic Aura Effect
+Aura Skin
+,
+Angels and Demons
+Cost:
+125
+Your Aura becomes an Angelic Effect.
+Demonic Aura Effect
+Aura Skin
+,
+Angels and Demons
+Cost:
+125
+Your Aura becomes a Demonic Effect.
+Frost Viking Aura Effect
+Viking Aura Skin
+,
+Frost Viking
+Cost:
+125
+Your Aura becomes a Frost Viking effect.
+Sunrise Aura Effect
+Aura Skin
+,
+Twilight
+Cost:
+125
+Your Aura becomes a Sunrise Effect.
+Nightfall Aura Effect
+Aura Skin
+,
+Twilight
+Cost:
+125
+Your Aura becomes a Nightfall Effect.
+Savage Ethercraft Aura Effect
+Aura Skin
+,
+Ethercraft
+Cost:
+125
+Your Aura becomes a Savage Ethercraft Effect.
+Enraged Ethercraft Aura Effect
+Aura Skin
+,
+Ethercraft
+Cost:
+125
+Your Aura becomes an Enraged Ethercraft Effect.
+Tranquil Ethercraft Aura Effect
+Aura Skin
+,
+Ethercraft
+Cost:
+125
+Your Aura becomes a Tranquil Ethercraft Effect.
+Chaotic Ethercraft Aura Effect
+Aura Skin
+,
+Ethercraft
+Cost:
+125
+Your Aura becomes a Chaotic Ethercraft Effect.
+Darkwood Aura Effect
+Aura Skin
+,
+Darkwood
+Cost:
+115
+Your Aura becomes a Darkwood Effect.
+Sun Aura Effect
+Aura Skin
+,
+Ultimatum
+Ultimatum supporter pack:
+Sun
+Your Aura becomes a Sun Effect.
+Suffering Aura Effect
+Aura Skin
+,
+Warlord
+Cost:
+125
+Your Aura becomes a Suffering Effect.
+Misery Aura Effect
+Aura Skin
+,
+Warlord
+Cost:
+125
+Your Aura becomes a Misery Effect.
+Lightbringer Aura Effect
+Aura Skin
+,
+Apollyon
+Cost:
+125
+Your Aura becomes a Lightbringer Effect.
+Darkshard Aura Effect
+Aura Skin
+,
+Apollyon
+Cost:
+125
+Your Aura becomes a Darkshard Effect.
+Merchant Aura Effect
+Aura Skin
+,
+Merchant
+Cost:
+120
+Your Aura becomes a Merchant Effect.
+Scavenger Aura Effect
+Aura Skin
+,
+Midnight Pact
+Cost:
+125
+Your Aura becomes a Scavenger Effect.
+Overseer Aura Effect
+Aura Skin
+,
+Midnight Pact
+Cost:
+125
+Your Aura becomes an Overseer Effect.
+Siren Aura Effect
+Aura Skin
+,
+Atlantis
+Cost:
+125
+Your Aura becomes a Siren Effect.
+Deepwater Aura Effect
+Aura Skin
+,
+Atlantis
+Cost:
+125
+Your Aura becomes a Deepwater Effect.
+Heritage Aura Effect
+Aura Skin
+,
+Harmony
+Cost:
+125
+Your Aura becomes a Heritage Effect.
+Divergence Aura Effect
+Aura Skin
+,
+Harmony
+Cost:
+125
+Your Aura becomes a Divergence Effect.
+Celestial Nova Aura Effect I
+Aura Skin
+,
+Celestial
+Your Aura becomes a Celestial Nova Effect.
+Celestial Nova Aura Effect II
+Aura Skin
+,
+Celestial
+Your Aura becomes a Celestial Nova Effect.
+Celestial Nova Aura Effect III
+Aura Skin
+,
+Celestial
+Your Aura becomes a Celestial Nova Effect.
+Blasphemy
+You are applying the effects of socketed
+Curse
+Skills to enemies in an area.
+IsSkillBuff
+1
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+1
+Blasphemy Monster /1
+Name
+Damage%
+Life%
+Spectre
+Ciara, the Curse Weaver
+175
+250
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

@@ -1,0 +1,694 @@
+Essentia Sanguis Furtive Wraps - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Essentia Sanguis Unique
+Fists of Stone
+Unique
+">
+Essentia Sanguis
+Essentia Sanguis
+Furtive Wraps
+Gloves
+Quality
+:
++20%
+Evasion Rating
+:
+(122-138)
+Energy Shield
+:
+(37-42)
+Requires:
+Level 54
+,
+37 Dex
+,
+37 Int
+(50
+—
+70)
+% increased
+Evasion
+and
+Energy Shield
+Adds
+1
+to
+(30
+—
+50)
+Lightning
+damage to
+Attacks
++(15
+—
+25)
+to
+Intelligence
++(25
+—
+35)
+% to
+Lightning Resistance
+Life Leech
+is
+Converted
+to
+Energy Shield Leech
+The darkest clouds clashed and coupled,
+giving birth to four lightning children of hate.
+Unique Runeforging /1
+Runemastered Furtive Wraps
+Evasion Rating
+:
+56
+Energy Shield
+:
+17
+Runic Ward
+:
+24
+Requires:
+Level 55
+,
+38 Dex
+,
+38 Int
+Runeforging:
+Verisium
+1960
+,
+Exceptional Verisium
+1
+,
+Uhtred's Crest of the Chalice
+1
+Vaal Orb Corrupted Enchantment /9
+1
+1
+1
+Evasion
+Energy Shield
+(15
+—
+25)
+% increased
+Evasion
+and
+Energy Shield
+Item Level
+Local
+Weight
+1
+(15
+—
+25)
+% increased
+Evasion
+and
+Energy Shield
+Evasion
+Energy Shield
+1
+Close
+1
+1
+1
+(10
+—
+20)
+% reduced
+Attribute
+Requirements
+Item Level
+Local
+Weight
+1
+(10
+—
+20)
+% reduced
+Attribute
+Requirements
+1
+Close
+1
+1
+1
+Damage
+Elemental
+Fire
+Damage
+Penetrates
+(10
+—
+15)
+%
+Fire Resistance
+Item Level
+Global
+Weight
+1
+Damage
+Penetrates
+(10
+—
+15)
+%
+Fire Resistance
+Damage
+Elemental
+Fire
+1
+Close
+1
+1
+1
+Damage
+Elemental
+Cold
+Damage
+Penetrates
+(10
+—
+15)
+%
+Cold Resistance
+Item Level
+Global
+Weight
+1
+Damage
+Penetrates
+(10
+—
+15)
+%
+Cold Resistance
+Damage
+Elemental
+Cold
+1
+Close
+1
+1
+1
+Damage
+Elemental
+Lightning
+Damage
+Penetrates
+(10
+—
+15)
+%
+Lightning Resistance
+Item Level
+Global
+Weight
+1
+Damage
+Penetrates
+(10
+—
+15)
+%
+Lightning Resistance
+Damage
+Elemental
+Lightning
+1
+Close
+1
+1
+1
+Break
+(10
+—
+15)
+% increased
+Armour
+Item Level
+Global
+Weight
+1
+Break
+(10
+—
+15)
+% increased
+Armour
+1
+Close
+1
+1
+1
+(5
+—
+10)
+% increased Quantity of Gold Dropped by Slain Enemies
+Item Level
+Global
+Weight
+1
+(5
+—
+10)
+% increased Quantity of Gold Dropped by Slain Enemies
+1
+Close
+1
+1
+1
++1
+to Maximum
+Frenzy Charges
+Item Level
+Global
+Weight
+1
++1
+to Maximum
+Frenzy Charges
+1
+Close
+1
+1
+1
+Attack
++1
+to Level of all
+Melee
+Skills
+Item Level
+Global
+Weight
+1
++1
+to Level of all
+Melee
+Skills
+Attack
+1
+Close
+9
+1
+Total
+The Market
+The Market
+Acronym
+Lightning damage
+,
+Evasion
+,
+Resistance
+,
+Leech
+,
+Life
+,
+Energy
+Icon
+Art/2DItems/Armours/Gloves/Uniques/EssentiaSanguis
+Release Version
+Dawn of the Hunt
+BaseType
+Furtive Wraps
+(50
+—
+70)
+% increased
+Evasion
+and
+Energy Shield
+Family
+DefencesPercent
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+local evasion and energy shield +%
+50
+—
+70
+Local
+Craft Tags
+defences
+Evasion
+Energy Shield
+Adds
+1
+to
+(30
+—
+50)
+Lightning
+damage to
+Attacks
+Family
+LightningDamage
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+attack maximum added lightning damage
+30
+—
+50
+Global
+attack minimum added lightning damage
+1
+—
+1
+Global
+Craft Tags
+elemental_damage
+Damage
+Elemental
+Lightning
+Attack
++(15
+—
+25)
+to
+Intelligence
+Family
+Intelligence
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+additional intelligence
+15
+—
+25
+Global
+Craft Tags
+Attribute
++(25
+—
+35)
+% to
+Lightning Resistance
+Family
+LightningResistance
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+base lightning damage resistance %
+25
+—
+35
+Global
+Craft Tags
+elemental_resistance
+lightning_resistance
+Elemental
+Lightning
+Resistance
+Life Leech
+is
+Converted
+to
+Energy Shield Leech
+Family
+LeechEnergyShieldInsteadofLife
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+convert all life leech to energy shield leech
+1
+—
+1
+Global
+— Unscalable Value
+Craft Tags
+defences
+resource
+Life
+Energy Shield
+Essentia Sanguis
+Fists of Stone
+Gloves
+Quality
+:
++20%
+Requires:
+Level 1
+Has
++3
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+local level requirement override [1]
+(15
+—
+20)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Attacks
+Gain
+(17
+—
+21)
+% of Damage as Extra
+Lightning
+Damage
++2
+% to
+Maximum Lightning Resistance
++(25
+—
+35)
+% to
+Lightning Resistance
+(20
+—
+30)
+% increased
+Cooldown Recovery Rate
+Mana Leech
+effects also Recover
+Energy Shield
+Unmodifiable
+The darkest clouds clashed and coupled,
+giving birth to four lightning children of hate.
+Has
++3
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+local level requirement override [1]
+Family
+HandWrapsImplicitLocalBaseEvasionAndEnergyShield
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+local level requirement override
+1
+—
+1
+Local
+local hand wraps energy shield per 2 levels
+1
+—
+1
+Local
+local hand wraps evasion rating per 2 levels
+3
+—
+3
+Local
+Family
+HandWrapsImplicitLocalBaseEvasionAndEnergyShield
+Domains
+Item (1)
+GenerationType
+Unique (3)
+(15
+—
+20)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Family
+EvasionEnergyShield
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+hand wraps evasion rating and energy shield +% final
+15
+—
+20
+Global
+Craft Tags
+defences
+Evasion
+Energy Shield
+Attacks
+Gain
+(17
+—
+21)
+% of Damage as Extra
+Lightning
+Damage
+Family
+AddedLightningDamage
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+non skill base all damage % to gain as lightning with attacks
+17
+—
+21
+Global
+Craft Tags
+Elemental
+Lightning
+Attack
+(20
+—
+30)
+% increased
+Cooldown Recovery Rate
+Family
+CooldownRecovery
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+base cooldown speed +%
+20
+—
+30
+Global
++2
+% to
+Maximum Lightning Resistance
++(25
+—
+35)
+% to
+Lightning Resistance
+Family
+LightningResistance
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+base lightning damage resistance %
+25
+—
+35
+Global
+base maximum lightning damage resistance %
+2
+—
+2
+Global
+Craft Tags
+elemental_resistance
+lightning_resistance
+Elemental
+Lightning
+Resistance
+Mana Leech
+effects also Recover
+Energy Shield
+Family
+ManaLeechAlsoRecoversEnergyShield
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+mana leech applies recovery to energy shield also
+1
+—
+1
+Global
+Craft Tags
+defences
+Energy Shield
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright &copy; 2014-2026 PoE2DB.

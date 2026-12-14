@@ -1,0 +1,125 @@
+Xibaqua's Rending - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Xibaqua's Rending SupportGemXibaquasRending
+Supported Gem /12
+Xibaqua's Rending
+SupportGemXibaquasRending ">
+Xibaqua's Rending
+Support
+Lineage , Trigger , AoE , Fire
+Category : Xibaqua's Rending
+Cost Multiplier: 115%
+Requires: Level 65
+Support Requirements : +5 Int
+Supports Skills you use yourself that leap into the air, causing them to Trigger Fiery Reclamation when landing.
+Support
+Supported Skills Trigger Fiery Reclamation on landing
+Fiery Reclamation
+Destroys corpses around you, dealing Fire damage in an area around each exploding Corpse based on its maximum Life.
+Explosion deals base Fire Damage equal to 10 % of the Corpse's Maximum Life
+Explosion radius is 2 metres
+Detonates Corpses in a radius of 3.5 metres
+detonate on landing maximum number of corpses to detonate [100]
+explosion delay ms [400]
+is area damage [1]
+skill triggered by support which grants it [1]
+Born of the gods, his treachery was met with divine fury.
+One by one, the gods reclaimed their flesh, until all that
+remained was a droplet of pure light: the first Vaal.
+Place into a Skill's Support Gem socket in the Skills Panel to apply its effects to that Skill. You cannot have multiple Support Gems of the same Category socketed within one Skill.
+Show hidden stats
+Level Effect /1
+Dropped by
+Maztli, Flesh-Shaper , Ytzara, Blood Oracle
+Acronym
+Fire damage , Corpses , Life
+Id
+XibaquasRendingSupport
+DropLevel
+52
+BaseType
+Xibaqua's Rending
+Class
+Support Gems
+ItemType
+Metadata/Items/Gem/SupportGemXibaquasRending
+Version history /1
+Version
+Changes
+1.0.0
+- Xibaqua's Rending :Explosion deals base Fire Damage equal to 10% of the Corpse's Maximum Life (previously 6%), and now has a radius of 2 metres (previously 1.5)
+Supported Gem /12
+Leap Slam Jump into the air, damaging and Knocking Back enemies with your mace where you land. Enemies you would land on are
+pushed out of the way.
+Stampede Charge forward, cracking the earth and leaving a patch of Jagged Ground with every footstep. At the end of your charge, a massive leaping Slam damages enemies and causes all nearby patches of Jagged Ground to explode, damaging enemies standing on them. The speed of this Skill is affected by movement speed instead of Attack speed.
+Disengage Jump back as you rupture the earth in front of you with spearpoints, damaging enemies. Consumes the Parried Debuff on Hitting enemies to release a shockwave and grant you a Frenzy Charge . This skill can be used while using other skills, and causes Strikes and Projectiles to miss you while jumping. This skill cannot be Ancestrally Boosted .
+Escape Shot Leap backwards, firing an icy arrow which can Chill or Freeze enemies around the location from which you escaped. This arrow will Trigger Ice Fragments on impact.
+Escape Shot
+Ice Fragments
+Thunderous Leap Leap into the air and plunge your Spear into the ground at the target location, emitting a Lightning -charged shockwave.
+Molten Crash Shapeshift into a burning monstrosity and leap through the air to crash down upon the earth, Slamming twice and creating Molten Fissures . Consumes Rage to create additional Molten Fissures .
+Wave of Frost Flip backwards and send forth a Freezing wave in front of you, immediately Freezing enemies which are Primed for Freeze .
+Pounce Shapeshift into a Werewolf and leap to a target location, damaging enemies in an area around where you land. Predator's Mark will be Triggered targeting the highest Rarity enemy Hit , or if a Mark gem is socketed into this Skill, that Mark will be Triggered instead. Using this Skill allows any Wolf Minions you have to leap immediately.
+Pounce
+Predator's Mark
+Summon Wolf
+Black Powder Blitz Replaces your dodge roll with an explosive-assisted leap, firing off a round from your prosthetic cannon leg that Blinds and Ignites enemies in the area you escape from. The explosion will cause any Grenades in its area of effect to also explode.
+Black Powder Blitz
+Black Powder Blitz
+Vaulting Impact Leap forward and Slam the ground, sending out a shockwave. The shockwave applies Broken Stance to Dazed enemies, causing any Hits against those enemies to deal extra damage.
+Righteous Descent Leap into the air carried by divine wings, damaging enemies with your spear where you land. If there is a Fragment of Divinity near you or the targeted location, this attack will Consume it when you leap to become Empowered , dealing more damage and granting life and mana recovery. This skill does not use up its Cooldown when empowered.
+Devour Shapeshift into a Wyvern and devour a Corpse or Cullable enemy, and additional nearby Corpses . For each enemy or corpse devoured, you regenerate life and gain a Power Charge . If the target is far enough away, you will leap to them and damage nearby enemies where you land. Targeting nearby enemies or corpses will not perform a leap or a Slam .
+Community Wiki
+Edit
+Xibaqua's Rending
+Item acquisition
+Xibaqua's Rending can drop anywhere.
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

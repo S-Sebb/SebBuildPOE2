@@ -1,0 +1,373 @@
+Whispers_of_the_Damned - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+Whispers of the Damned SkillGemWhispersOfTheDamned
+Supported By /48
+shadow_dark_whispers buff
+warcry_physical_dark_whispers buff
+SkillGemWhispersOfTheDamned ">
+Whispers of the Damned
+Warcry
+AoE , Chaos , Duration , Nova
+Tier: 5
+Level: (5 — 20)
+Cost: (30 — 85) Mana
+Cooldown Time: 6.00 s
+Use Time: 0.80 sec
+Requires: Level (14 — 90) , (17 — 86) Dex , (17 — 86) Int
+Whisper a malediction that condemns all who hear it to a shared fate. Chaos damage dealt to one linked target causes every other linked targets to Lose Life equal to a portion the Chaos damage dealt. Also Empowers your subsequent Attacks to deal extra Chaos damage. Does not break Stealth .
+Warcry radius is 6 metres
+Links enemies' fates for (6.5 — 8) second duration
+Chaos damage taken by a linked target causes other linked targets to lose Life equal to 25 % of damage taken
+10 % less life loss per linked target, up to 50 %
+Empowers one Attack per 10 enemy Power in
+range, counting up to 50 Power
+Empowered Attacks Gain (34 — 49) % of damage as extra Chaos damage
+can perform skill while moving [1]
+cannot cancel skill before contact point [1]
+movement speed +% final while performing action [-70]
+movement speed acceleration +% per second while performing action [160]
+movement speed while performing action locked duration % [50]
+warcry minimum benefit if monster power present [1]
+Additional Effects From Quality:
+Empowered Attacks Gain +(0 — 10) % of damage as extra Chaos damage
++(0 — 2) seconds to link duration
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Recommended Support Gems /5
+Tier
+Gems
+1
+Magnified Area I , Tireless , Infernal Empowerment
+2
+Second Wind I , Lifetap
+3
+Prolonged Duration II , Mobility , Cooldown Recovery I
+4
+Efficiency II , Cooldown Recovery II
+5
+Second Wind III , Corrupting Cry II , Chaos Mastery
+From /1
+Uncut Skill Gem (Level 5)
+Level Effect /36
+Level
+Requires Level
+Int
+Dex
+Mana
+Empowered Attacks Gain 30 % of damage as extra Chaos damage
+Links enemies' fates for 6.1 second duration
+5
+14
+17
+17
+30
+34
+6.5
+6
+18
+20
+20
+33
+35
+6.6
+7
+22
+24
+24
+36
+36
+6.7
+8
+26
+28
+28
+39
+37
+6.8
+9
+31
+32
+32
+42
+38
+6.9
+10
+36
+37
+37
+46
+39
+7
+11
+41
+41
+41
+49
+40
+7.1
+12
+46
+46
+46
+52
+41
+7.2
+13
+52
+51
+51
+56
+42
+7.3
+14
+58
+57
+57
+60
+43
+7.4
+15
+64
+62
+62
+64
+44
+7.5
+16
+66
+64
+64
+68
+45
+7.6
+17
+72
+70
+70
+72
+46
+7.7
+18
+78
+75
+75
+76
+47
+7.8
+19
+84
+80
+80
+80
+48
+7.9
+20
+90
+86
+86
+85
+49
+8
+21
+90
+50
+8.05
+22
+94
+51
+8.1
+23
+99
+52
+8.15
+24
+104
+53
+8.2
+25
+110
+54
+8.25
+26
+115
+55
+8.3
+27
+120
+56
+8.35
+28
+126
+57
+8.4
+29
+132
+58
+8.45
+30
+138
+59
+8.5
+31
+144
+60
+8.55
+32
+151
+61
+8.6
+33
+157
+62
+8.65
+34
+164
+63
+8.7
+35
+171
+64
+8.75
+36
+178
+65
+8.8
+37
+185
+66
+8.85
+38
+193
+67
+8.9
+39
+201
+68
+8.95
+40
+208
+69
+9
+Id
+WhispersOfTheDamned
+BaseType
+Whispers of the Damned
+Class
+Skill Gems
+TargetTypes
+Any
+Type
+Warcry, Area, Cooldown, UsableWhileMoving, Nova, EmpowersOtherSkill, DoesNotBreakStealth, Duration, Chaos
+BuffIcon
+ItemType
+Metadata/Items/Gems/SkillGemWhispersOfTheDamned
+ActiveSkillsCode
+whispers_of_the_damned
+Version history /1
+Version
+Changes
+1.0.0
+- New Skill: Whispers of the Damned .
+Supported By /48
+Efficiency I Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Efficiency II Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Lifetap Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit .
+Atalui's Bloodletting Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit .
+Compressed Duration I Tier: 1
+Supports any Skill with a duration, making that duration shorter.
+Compressed Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration shorter.
+Prolonged Duration I Tier: 1
+Supports any Skill with a duration, making that duration longer.
+Prolonged Duration II Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration longer.
+Enraged Warcry I Tier: 4 (Item Level 45)
+Supports Warcries , causing them to spend Rage to bypass their Cooldown.
+Enraged Warcry II Tier: 5 (Item Level 55)
+Supports Warcries , causing them to spend Rage to bypass their Cooldown.
+Raging Cry Tier: 2 (Item Level 16)
+Supports Warcry Skills, causing them to grant you Rage on use depending on counted monster Power .
+Corrupting Cry I Tier: 3 (Item Level 33)
+Supports Warcries , Triggering Corrupted Cry to inflict Corrupted Blood on targets in their area of effect.
+Corrupting Cry II Tier: 5 (Item Level 55)
+Supports Warcries , Triggering Corrupted Cry to inflict Corrupted Blood on targets in their area of effect.
+Paquate's Pact Supports Warcries , Triggering Twisted Pact to inflict Corrupted Blood on targets in their area of effect, at the cost of your Life.
+Battershout Tier: 1
+Supports Warcry Skills. Supported Skills Consume Fully Broken Armour to trigger Physical damage explosions on targets within their range but cannot themselves Break Armour .
+Tireless Tier: 1
+Supports Skills that can Empower a specific number of other Skills. Attacks Empowered by Supported Skills have a chance not to lower the Empowerment count of Supported Skills when they are used.
+Uhtred's Exodus Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Exposing Cry Tier: 4 (Item Level 45)
+Supports Warcries , causing them to apply Exposure on Hit .
+Zerphi's Infamy Supports Attacks and Warcries you use yourself. Supported Skills gain a Glory requirement, and build Glory when you spend Life on Skills. Supported Skills deal more damage and have significantly
+increased area of effect.
+Echoing Cry Tier: 4 (Item Level 45)
+Supports Warcries . Supported Skills Echo twice, and their area grows larger each time, but are less effective and require you to have travelled a certain distance before use.
+Overpowering Fury Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Heavily Stunning a target with Supported Skills infuses your damage with Physical damage for a short time.
+Infernal Empowerment Tier: 1
+Supports Skills that can Empower Skills other than themselves. Melee Attacks Empowered by Supported Skills will cause targets to Combust when Killed .
+Second Wind I Tier: 2 (Item Level 16)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Second Wind II Tier: 4 (Item Level 45)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Second Wind III Tier: 5 (Item Level 55)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown and causing them to recover your Life when a Skill is used and goes on Cooldown.
+Mobility Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, allowing you to move faster while using them.
+Murderous Intent Supports Skills that can Empower Skills other than themselves, causing Skills they Empower to Cull targets.
+Cooldown Recovery I Tier: 3 (Item Level 33)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Cooldown Recovery II Tier: 4 (Item Level 45)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
+Deliberation Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, causing you to move slower while using them, but granting more damage in exchange.
+Atziri's Impatience Supports Skills you use yourself that have Cooldowns, dramatically increasing the rate at which those Cooldowns Recover , but causing you to lose Life, Mana, and Energy Shield when they are used. Cannot Support Meta Skills or Persistent Skills, or Skills used by Minions .
+Magnified Area I Tier: 1
+Supports any Skill with an area of effect, making it larger.
+Magnified Area II Tier: 3 (Item Level 33)
+Supports any Skill with an area of effect, making it larger.
+Concentrated Area Tier: 1
+Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher.
+Ice Bite I Tier: 1
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Ice Bite II Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Chaos Mastery Tier: 5 (Item Level 55)
+Supports Chaos Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Astral Projection Tier: 3 (Item Level 33)
+Supports Nova Skills, causing those Skills to be centred on the target location instead of your location.
+Profanity Tier: 1
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Pervasive Profanity Tier: 5 (Item Level 55)
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Catharsis Disabled, does nothing.
+Reprieve Tier: 3 (Item Level 33)
+Supports Skills you use yourself, causing nearby targets to be briefly Slowed on Skill use.
+Uhtred's Rite Supports Skills with Cooldowns, causing them to grant Overflowing Chalice when used. Supported Skills deal more damage during the effect of your Life Flask and have increased Mana Cost Efficiency during the effect of your Mana Flask.
+Vruun's Aftermath Supports Warcries , causing them to destroy Ice Crystals and Ice Fragments . Supported Skills Empower additional Attacks if they destroy enough Ice Crystals and Ice Fragments .
+Uhtred's Constellation Supports non-instant Skills you use yourself which have a Cooldown, granting them two additional Cooldown uses and more damage per different Skill with a Cooldown you have used recently.
+Olroth's Conviction Supports Skills that can Empower a specific number of other Skills, causing them to apply to more Skill uses.
+Whispers of the Damned
+Taking Chaos damage causes other enemies afflicted by this Debuff to Lose Life equal to the damage taken.
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+9
+Whispers of the Damned
+Taking Chaos damage causes other enemies afflicted by this Debuff to Lose Life based on the damage taken.
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+9
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.

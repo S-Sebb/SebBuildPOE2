@@ -1,0 +1,539 @@
+Dual Wielding - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+DualWield Ref /29
+Dual Wielding
+Dual Wielding refers to using two
+Martial Weapons
+, one in each hand.
+Dual Wielding does not confer any passive benefits, but many
+Attacks
+change their behaviour while Dual Wielding.
+Attacks
+that do not specify their Dual Wielding behaviour will alternate which weapon is used each time you
+Attack
+.
+Leap Slam
+Attack
+,
+Melee
+,
+Slam
+,
+AoE
+,
+Travel
+,
+Payoff
+Tier: 7
+Jump into the air, damaging and
+Knocking Back
+enemies with your mace where you land. Enemies you would land on are
+pushed out of the way.
+Armour Breaker
+Attack
+,
+Melee
+,
+Strike
+,
+AoE
+,
+Physical
+Tier: 3
+Strike
+with a forceful blow, knocking enemies back and weakening their
+Armour
+.
+Earthquake
+Attack
+,
+Melee
+,
+Slam
+,
+AoE
+Tier: 1
+Smash the ground, dealing damage in an area and leaving behind
+Jagged Ground
+that slows enemies. The
+Jagged Ground
+erupts in a powerful
+Aftershock
+after its
+Detonation Time
+. Cannot create
+Jagged Ground
+if you already have the maximum number of active patches.
+Sunder
+Attack
+,
+Melee
+,
+Slam
+,
+AoE
+,
+Duration
+,
+Payoff
+Tier: 9
+Slam
+the ground, creating a roiling fissure that damages enemies in a sequence of areas in front of you. A number of enemies hit by the wave will release a shockwave, damaging other enemies. Hitting an enemy with
+Fully Broken Armour
+applies
+Sundered Armour
+, making it take additional increased
+Physical
+damage.
+Earthshatter
+Attack
+,
+Melee
+,
+Slam
+,
+AoE
+,
+Duration
+Tier: 7
+Slam
+the ground, sending out a fissure that deals area damage to enemies it passes under and thrusts an
+Earthen
+pillar from the ground when it ends.
+Warcries
+performed near the
+Earthen
+pillar will cause it to shatter, damaging surrounding enemies.
+Boneshatter
+Attack
+,
+Melee
+,
+Strike
+,
+AoE
+Tier: 1
+Attack enemies with a melee
+Strike
+. The
+Strike
+will cause a
+Heavy Stun
+on enemies that are
+Primed for Stun
+.
+Heavy Stunning
+enemies creates a Shockwave, dealing a large amount of damage in an area and granting an
+Endurance Charge
+, with higher
+Rarity
+monsters granting additional
+Charges
+.
+Volcanic Fissure
+Attack
+,
+Melee
+,
+Slam
+,
+AoE
+,
+Sustained
+,
+Fire
+,
+Duration
+Tier: 7
+Slam
+the ground, creating a branching
+Molten Fissure
+that deals damage as it travels and remains for a duration. Using a different
+Slam
+on a
+Molten Fissure
+creates a spreading
+Aftershock
+.
+Rolling Slam
+Attack
+,
+Melee
+,
+Slam
+,
+AoE
+Tier: 1
+Slam
+the ground to
+Stun
+enemies and
+knock them away
+, then continue forward and perform a devastating second
+Slam
+.
+Perfect Strike
+Attack
+,
+Melee
+,
+Strike
+,
+AoE
+,
+Fire
+,
+Channelling
+Tier: 5
+Channel
+to charge up your weapon with
+Fire
+. Releasing with
+Perfect Timing
+will create a damaging wave of intense
+Fire
+.
+Molten Blast
+Attack
+,
+Projectile
+,
+AoE
+,
+Fire
+Tier: 5
+Gouge molten rock from the ground and fling it at the target. The
+Projectile
+explodes on collision, damaging enemies and scattering shrapnel in a cone behind it.
+Hammer of the Gods
+Attack
+,
+Melee
+,
+Slam
+,
+AoE
+,
+Duration
+,
+Conditional
+Tier: 13
+Build
+Glory
+by
+Heavy Stunning
+enemies. When you have maximum
+Glory
+you may entreat the Ancestors to crush your enemies, manifesting a massive hammer that falls from the sky onto your target,
+Slamming
+into the ground after a short delay and dealing immense damage based on your weapon.
+[DNT] Hammer of Ngamahu
+Attack
+,
+Melee
+,
+Slam
+,
+AoE
+,
+Duration
+,
+Conditional
+[DNT] Build
+Glory
+by Break Armour and Igniting enemies. When you have maximum
+Glory
+you may entreat the Ancestors to crush your enemies, manifesting a massive hammer that falls from the sky onto your target,
+Slamming
+into the ground after a short delay and dealing immense damage based on your weapon.
+Stampede
+Attack
+,
+Melee
+,
+Slam
+,
+AoE
+,
+Duration
+,
+Travel
+Tier: 11
+Charge forward, cracking the earth and leaving a patch of
+Jagged Ground
+with every footstep. At the end of your charge, a massive leaping
+Slam
+damages enemies and causes all nearby patches of
+Jagged Ground
+to explode, damaging enemies standing on them. The speed of this Skill is affected by movement speed instead of
+Attack
+speed.
+Sword Slash
+Attack
+,
+Sword
+,
+Melee
+,
+Strike
+,
+AoE
+,
+Sustained
+,
+Duration
+Strike
+quickly with your Swords, alternating between them. Fires shockwaves if used in
+Ready Stance
+, blood waves from
+Blood Stance
+, or sand disks from
+Sand Stance
+.
+Axe Slash
+Attack
+,
+Melee
+,
+Strike
+,
+AoE
+Strike
+quickly with your Axes, alternating between them.
+Mace Strike
+Attack
+,
+Melee
+,
+Strike
+,
+AoE
+Strike
+quickly with your Maces, alternating between them.
+Claw Stab
+Attack
+,
+Melee
+,
+Strike
+,
+AoE
+Strike
+quickly with your Claws, alternating between them.
+Dagger Stab
+Attack
+,
+Melee
+,
+Strike
+,
+AoE
+Strike
+quickly with your Daggers, alternating between them. When
+Ambushing
+, dash to your target to
+Strike
+.
+Forge Hammer
+Attack
+,
+Melee
+,
+Slam
+,
+AoE
+,
+Fire
+,
+Duration
+Tier: 9
+Hurl a fiery hammer that
+Slams
+into the ground and lodges there. While the hammer is lodged in the ground, reusing this Skill recalls the hammer and resets the Skill's cooldown. Alternatively, using a
+Warcry
+near the lodged hammer causes it to shatter, releasing a number of
+Molten Fissures
+in a spiral.
+[DNT-UNUSED] Landslide
+Attack
+,
+Shapeshift
+,
+Bear
+,
+Melee
+,
+Slam
+,
+AoE
+,
+Duration
+,
+Payoff
+Cross Strike
+Liquid Emotions
+:
+Guilt
+,
+Greed
+,
+Envy
+20
+% increased Accuracy Rating while
+Dual Wielding
+3
+% increased Movement Speed while
+Dual Wielding
+Blade Flurry
+Liquid Emotions
+:
+Envy
+,
+Envy
+,
+Despair
+8
+% increased
+Attack
+Speed while
+Dual Wielding
+Sceptres
+Sceptres are
+One-Handed
+weapons that require
+Strength
+and
+Intelligence
+to equip. Sceptres can be equipped in your main hand or off hand, but you cannot
+Dual Wield
+two Sceptres.
+Sceptres cannot be used to
+Attack
+and do not grant bonuses to
+Spellcasting
+. Instead, they grant additional
+Spirit
+and can provide bonuses to your
+Allies
+.
+Wands
+Wands are
+One-Handed
+Spellcasting
+weapons that require
+Intelligence
+to equip.
+Wands cannot be
+Dual Wielded
+and cannot be used to
+Attack
+directly. However, they grant inbuilt
+Spells
+based on the wand type and powerful bonuses to spells.
+Claws
+Claws are
+One-Handed
+Melee
+weapons that require
+Dexterity
+to equip. Claws can be
+Dual Wielded
+with another Claw, but cannot be combined with other equipped items in the off hand.
+Claw
+Attacks
+are commonly fast and cause
+Bleeding
+.
+Spears
+Spears are
+One-Handed
+Melee
+weapons that require
+Strength
+and
+Dexterity
+to equip. Spears cannot be
+Dual Wielded
+.
+Spear combat is often a mix of both ranged and
+Melee
+, as many spear skills enable you to throw your spear.
+Flails
+Flails are
+One-Handed
+Melee
+weapons that require
+Strength
+and
+Intelligence
+to equip. Flails cannot be
+Dual Wielded
+.
+Flail
+Attacks
+tend to reward careful placement and long wind-up times with devastating effects.
+One-Handed
+One-handed weapons can be placed in the main weapon slot. Some one-handed weapon types can be
+Dual Wielded
+in both main and off hand weapon slots.
+Feral
+Shapeshifting
+Skills may be used with any
+Martial
+Melee
+Weapon
+Cannot
+Dual Wield
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

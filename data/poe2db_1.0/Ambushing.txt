@@ -1,0 +1,137 @@
+Ambushing - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+Ambushing Ref /2
+Ambushing Acronym
+Ambushing Ref /2
+Ambushing
+An Attack is Ambushing if it is used while you are in Stealth and causes you to break Stealth .
+Any Hit from an Ambushing Attack is an Ambushing Hit . If you deal an Ambushing Hit to a target, you have Ambushed that target.
+Shade
+Shades are spectral clones of you. Enemies cannot distinguish between you and your Shades, and will target a Shade as if it were you.
+Shades cannot move and will not act on their own, but Ambushing with a Melee Attack will cause your Shades to Echo that Attack if they are in range of a target.
+Shades have a default duration of 6 seconds (unless killed faster), affected by modifiers to Skill Effect Duration. You have a default Shade Limit of 3.
+Unlike most lingering effects of Skills, Shades are not tied to the Weapon Set that is active when they are created. They can weapon swap, and their Skills and Limit update based on your current active Weapon Set .
+Darkness
+Ambushing Attacks expend all of your Darkness to deal 2% more damage per Darkness expended. By default you have 30 maximum Darkness, and Darkness only decays if you do not gain any for 30 seconds.
+Darkness and Rage fight for control of your emotions. Gaining Darkness while you have Rage will cause you to lose Rage if there isn't space for both, and vice versa.
+Acronym ">
+Ambushing
+An Attack is Ambushing if it is used while you are in Stealth and causes you to break Stealth .
+Any Hit from an Ambushing Attack is an Ambushing Hit . If you deal an Ambushing Hit to a target, you have Ambushed that target.
+Misc mods /6
+Name
+Level
+Domain
+Pre/Suf
+Description
+Weight
+Surprising
+1
+Jewel
+Prefix
+(10 — 15) % increased Damage with Ambushing Skills Damage
+dexjewel 1
+default 0
+Surprising
+1
+Jewel
+Prefix
+Small Passive Skills in Radius also grant (2 — 3) % increased Damage with Ambushing Skills Damage
+dex_radius_jewel 1
+default 0
+Ulaman's
+65
+Abyss
+Prefix
+(60 — 79) % increased Damage with Ambushing Skills Damage
+dagger 1
+default 0
+ulaman_mod 1
+of Ulaman
+65
+Abyss
+Suffix
+(30 — 40) % increased Critical Hit chance with Ambushing Skills Critical
+trap 1
+default 0
+ulaman_mod 1
+of Amanamu
+65
+Abyss
+Suffix
+(25 — 35) % increased Immobilisation Buildup with Ambushing Skills Ailment
+trap 1
+default 0
+amanamu_mod 1
+of Blood
+65
+PrimordialAltar
+Suffix
+Ambushing Hits inflict Corrupted Blood equal to (30 — 50) % of Damage
+dagger 1
+default 0
+Item /10
+Crescent Dagger Physical Damage: 22-50
+Critical Hit Chance: 15%
+Attacks per Second: 1.8
+Weapon Range: 1.4
+Requires: Level 79 , 102 Dex , 82 Int
+Ambushing Strikes are Lunaris Boosted
+Moon Dagger Physical Damage: 9-20
+Critical Hit Chance: 15%
+Attacks per Second: 1.8
+Weapon Range: 1.4
+Requires: Level 20 , 25 Dex , 19 Int
+Ambushing Strikes are Lunaris Boosted
+Ornate Knife Physical Damage: 17-68
+Critical Hit Chance: 15%
+Attacks per Second: 1.6
+Weapon Range: 1.4
+Requires: Level 77 , 98 Dex , 78 Int
+Damage of Ambushing Hits with this weapon is Lucky
+Engraved Knife Physical Damage: 8-33
+Critical Hit Chance: 15%
+Attacks per Second: 1.6
+Weapon Range: 1.4
+Requires: Level 27 , 33 Dex , 24 Int
+Damage of Ambushing Hits with this weapon is Lucky
+Mail Breaker Physical Damage: 17-35
+Critical Hit Chance: 15%
+Attacks per Second: 1.8
+Weapon Range: 1.4
+Requires: Level 45 , 52 Dex , 37 Int
+Ambushing Hits with this weapon Break (400 — 500) Armour
+Plate Piercer Physical Damage: 24-50
+Critical Hit Chance: 15%
+Attacks per Second: 1.8
+Weapon Range: 1.4
+Requires: Level 75 , 94 Dex , 74 Int
+Ambushing Hits with this weapon Break (1500 — 2000) Armour
+Midnight Dirk Physical Damage: 16-49
+Critical Hit Chance: 17%
+Attacks per Second: 1.8
+Weapon Range: 1.4
+Requires: Level 74 , 92 Dex , 72 Int
+Ambushing Hits with this weapon inflict Bleeding
+Obsidian Dagger Physical Damage: 10-29
+Critical Hit Chance: 16%
+Attacks per Second: 1.8
+Weapon Range: 1.4
+Requires: Level 33 , 39 Dex , 29 Int
+Ambushing Hits with this weapon inflict Bleeding
+Ritual Dagger Physical Damage: 20-53
+Critical Hit Chance: 16%
+Attacks per Second: 1.7
+Weapon Range: 1.4
+Requires: Level 78 , 100 Dex , 80 Int
+Ambushing Hits with this Weapon inflict Corrupted Blood on
+Hit equal to (21 — 37) % of Damage dealt
+Bloodletting Dagger Physical Damage: 13-34
+Critical Hit Chance: 15%
+Attacks per Second: 1.7
+Weapon Range: 1.4
+Requires: Level 39 , 46 Dex , 33 Int
+Ambushing Hits with this Weapon inflict Corrupted Blood on
+Hit equal to (21 — 37) % of Damage dealt
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.

@@ -1,0 +1,661 @@
+Sorcery Ward - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Sorcery Ward SkillGemAscendancySorceryWard
+Supported By /40
+aegis_spell_buff buff
+aegis_spell_depleted buff
+SkillGemAscendancySorceryWard
+">
+Sorcery Ward
+Spell
+Buff
+,
+Persistent
+,
+Lightning
+,
+Cold
+,
+Fire
+Level:
+(1
+—
+20)
+Cast Time:
+1.00 sec
+Requires:
+Level (1
+—
+90)
+Passively manifests a protective barrier which takes
+Elemental Damage
+from
+Hits
+for you until depleted. The barrier instantly recharges to its full value a short time after it stops taking damage or is fully depleted.
+Barrier recharges after
+(6.1
+—
+8)
+seconds
+Elemental Damage
+from
+Hits
+is taken from the Barrier before your Life, Mana or
+Energy Shield
+Barrier can take
+Elemental Damage
+equal to
+30
+% of your
+Armour
+and
+Evasion Rating
+, up to a maximum of 5000
+active skill display aegis variation [4]
+aegis unique shield max value unscalable cap [5000]
+base deal no damage [1]
+display statset hide usage stats [1]
+skill desired amount override [1]
+Additional Effects From Quality:
+Barrier can take
+Elemental Damage
+equal to
++(0
+—
+5)
+% of your
+Armour
+and
+Evasion Rating
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Recommended Support Gems /5
+Tier
+Gems
+1
+Precision I
+,
+Vitality I
+2
+Herbalism I
+,
+Direstrike I
+3
+Cannibalism I
+,
+Warm Blooded
+4
+Precision II
+,
+Direstrike II
+5
+Fire Mastery
+,
+Cold Mastery
+From /1
+Obsessive Rituals
+Level Effect /40
+Level
+Requires Level
+Barrier recharges after
+8
+seconds
+1
+0
+8
+2
+3
+7.9
+3
+6
+7.8
+4
+10
+7.7
+5
+14
+7.6
+6
+18
+7.5
+7
+22
+7.4
+8
+26
+7.3
+9
+31
+7.2
+10
+36
+7.1
+11
+41
+7
+12
+46
+6.9
+13
+52
+6.8
+14
+58
+6.7
+15
+64
+6.6
+16
+66
+6.5
+17
+72
+6.4
+18
+78
+6.3
+19
+84
+6.2
+20
+90
+6.1
+21
+6
+22
+5.9
+23
+5.8
+24
+5.7
+25
+5.6
+26
+5.5
+27
+5.4
+28
+5.3
+29
+5.2
+30
+5.1
+31
+5.05
+32
+5
+33
+4.95
+34
+4.9
+35
+4.85
+36
+4.8
+37
+4.75
+38
+4.7
+39
+4.65
+40
+4.6
+Acronym
+Hit
+,
+Armour
+,
+Evasion
+,
+Hits
+,
+Mana
+,
+Life
+,
+Energy
+Id
+SorceryWard
+BaseType
+Sorcery Ward
+Class
+Skill Gems
+TargetTypes
+Any
+Type
+Spell, Aegis, Fire, Cold, Lightning, Buff, OngoingSkill, Persistent, HasReservation, AttackInPlace
+BuffIcon
+ItemType
+Metadata/Items/Gem/SkillGemAscendancySorceryWard
+ActiveSkillsCode
+sorcery_ward
+Version history /5
+Version
+Changes
+1.0.0
+- The
+Sorcery Ward
+Skill granted by the
+Obsessive Rituals
+Ascendancy Passive Skill now has Barrier can take Elemental Damage equal to 30% of your Armour and Evasion Rating, up to a maximum of 5,000 (previously 32,000).
+- Fixed a bug where the Witchhunter's Sorcery Ward Skill could fail to update the maximum Barrier amount in rare circumstances.
+0.5.3
+* Fixed a bug with Sorcery Ward where if enough defences contributed to the value of the barrier it could become negative and amplify hit damage, this value now cannot exceed 32,000. We will be reviewing Sorcery Ward in a future patch.
+0.4.0
+- Ceremonial Ablution now instead grants Sorcery Ward also protects against Physical and Chaos Damage.
+0.3.0
+- NEW: The recharge time of Sorcery Ward no longer restarts when your Armour or Evasion changes.
+- NEW: Sorcery Ward: Quality now grants Barrier can take Elemental Damage up to +0-5% of your Armour and Evasion Rating (previously +0-10%).
+- The recharge time of Sorcery Ward no longer restarts when your Armour or Evasion changes.
+- Sorcery Ward: Quality now grants Barrier can take Elemental Damage up to +0-5% of your Armour and Evasion Rating (previously +0-10%).
+0.2.0
+- The Obsessive Rituals Ascendancy Passive Skill now provides 35% less Armour and Evasion Rating (previously 50%). The Sorcery Ward Barrier recharge delay has also been reduced by 2 seconds at all Gem levels.
+- The Last Flame Unique Relic now has "Damage taken cannot be Absorbed", Absorption effects include Guard, Encased in Jade, and Sorcery Ward. Existing items are unaffected by this change.
+Supported By /40
+Vitality I
+Tier: 1
+Supports
+Persistent
+Buff
+Skills, causing you to gain Life Regeneration while the Skill is active.
+Vitality II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain Life Regeneration while the Skill is active.
+Herbalism I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Life recovery from
+Flasks
+while the Skill is active.
+Herbalism II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Life recovery from
+Flasks
+while the Skill is active.
+Cannibalism I
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing you to recover Life on kill while the Skill is active.
+Cannibalism II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to recover Life on kill while the Skill is active.
+Thornskin I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Thorns
+damage while the Supported Skill is active.
+Thornskin II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Thorns
+damage while the Supported Skill is active.
+Direstrike I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Attack
+damage while on
+Low Life
+while the Supported Skill is active.
+Direstrike II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Attack
+damage while on
+Low Life
+while the Supported Skill is active.
+Cool Headed
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing
+Ignite
+applied to you to last for a shorter duration while the Supported Skill is active.
+Uhtred's Exodus
+Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen
+Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury
+Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Slow Potency
+Tier: 1
+Supports any Skill, causing
+Slows
+it inflicts to be more powerful.
+Precision I
+Tier: 1
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased
+Accuracy
+while the Skill is active.
+Precision II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased
+Accuracy
+while the Skill is active.
+Warm Blooded
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing
+Freeze
+applied to you to last for a shorter duration while the Supported Skill is active.
+Rapid Casting I
+Tier: 1
+Supports
+Spells
+, causing them to cast faster.
+Rapid Casting II
+Tier: 4 (Item Level 45)
+Supports
+Spells
+, causing them to cast faster.
+Shifting Rapid Casting
+Tier: 5 (Item Level 55)
+Supports
+Spells
+, causing them to cast faster for each different
+Spell
+you've cast in the last eight seconds.
+Fire Mastery
+Tier: 5 (Item Level 55)
+Supports
+Fire
+Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Cold Mastery
+Tier: 5 (Item Level 55)
+Supports
+Cold
+Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Lightning Mastery
+Tier: 5 (Item Level 55)
+Supports
+Lightning
+Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Clarity I
+Tier: 1
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Clarity II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Potent Exposure
+Tier: 2 (Item Level 16)
+Supports Skills which can inflict
+Exposure
+on targets, increasing the effect of that
+Exposure
+.
+Mysticism I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to deal more
+Spell
+damage while on full
+Energy Shield
+while the Supported Skill is active.
+Mysticism II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to deal more
+Spell
+damage while on full
+Energy Shield
+while the Supported Skill is active.
+Upwelling I
+Supports
+Persistent
+Buff
+Skills, causing your
+Minions
+to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Upwelling II
+Supports
+Persistent
+Buff
+Skills, causing your
+Minions
+to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Strong Hearted
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing
+Shock
+applied to you to last for a shorter duration while the Supported Skill is active.
+Atziri's Communion
+Supports
+Persistent
+Skills, making them
+Reserve
+Life instead of
+Spirit
+. Cannot Support Skills which create
+Minions
+.
+Atmospheric Mana
+Tier: 5 (Item Level 55)
+Supports
+Persistent
+Buff
+Skills, causing reaching
+Low Mana
+to cause insufficient Mana to not prevent your
+Spell
+casts or
+Triggers
+for a short duration.
+Puppet Master I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, granting you a chance to gain a
+Puppet Master
+stack when one of your
+Minions
+is
+Revived
+while the Supported Skill is active.
+Puppet Master II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, granting you a chance to gain a
+Puppet Master
+stack when one of your
+Minions
+is
+Revived
+while the Supported Skill is active.
+Her Declaration
+Supports
+Persistent
+Buff
+Skills, causing targets that enter your
+Presence
+to become
+Intimidated
+while the Skill is active.
+Seraph's Heart
+Supports
+Persistent
+Buff
+Skills, providing a chance for targets to calculate their
+Hits
+as though your
+Resistances
+were 90% while the Skill is active.
+Arbiter's Reach
+Supports
+Persistent
+Buff
+Skills, causing you periodically grant
+Guard
+to allies in your
+Presence
+while the Skill is active.
+Healing Runes
+Supports
+Persistent
+Buff
+Skills, causing you to lose
+Runic Ward
+and heal nearby allies based on the
+Ward
+lost. Healing done is split between allies who are not on full Life.
+Sorcery Ward
+Elemental Damage
+from
+Hits
+is taken from this
+Buff
+before your Life or
+Energy Shield
+.
+has_aegis_shield_type
+IsShowCount
+1
+BuffGroupsID
+27
+IsBuffDefinition
+1
+BuffMergeModesID
+2
+Buff Related /1
+tbl
+code
+mod
+AegisVariations
+SorceryWard
+Code
+has aegis shield type
+IsPublic
+0
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+IsParty
+0
+IsVirtual
+0
+IsScalable
+0
+StatSemantics
+3
+Sorcery Ward
+The
+Buff
+is depleted. It will be restored to full value after a short delay.
+IsShowCount
+1
+BuffGroupsID
+27
+IsBuffDefinition
+1
+BuffMergeModesID
+2
+Buff Related /1
+tbl
+code
+mod
+AegisVariations
+SorceryWard
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright &copy; 2014-2026 PoE2DB.

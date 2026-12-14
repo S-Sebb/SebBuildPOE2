@@ -1,0 +1,245 @@
+Grim_Bargain - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+Grim Bargain SkillGemGrimBargain
+Supported By /32
+grim_bargain_reservation buff
+SkillGemGrimBargain ">
+Grim Bargain
+Buff
+Persistent
+Tier: 8
+Level: (8 — 20)
+Reservation: 60 Spirit
+Requires: Level (26 — 90) , (28 — 86) Dex , (28 — 86) Int
+You've made a dark deal with Prospero. While active, you gain Darkness regeneration when you Critically Hit and your Darkness is more powerful.
+Regenerate 3 Darkness per second if you've
+dealt a Critical Hit Recently
+Skills that consume Darkness count as consuming (10 — 22) % increased amount of Darkness
+Additional Effects From Quality:
+Skills that consume Darkness count as consuming (0 — 5) % increased amount of Darkness
+(0 — 20) % increased Critical Hit Chance while not at maximum Darkness
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Recommended Support Gems /4
+Tier
+Gems
+1
+Precision I , Clarity I , Vitality I
+2
+Herbalism I , Direstrike I
+3
+Cannibalism I , Warm Blooded
+4
+Precision II , Vitality II , Herbalism II
+From /2
+Portent Amulet · Uncut Spirit Gem (Level 8)
+Level Effect /33
+Level
+Requires Level
+Int
+Dex
+Skills that consume Darkness count as consuming 3 % increased amount of Darkness
+8
+26
+28
+28
+10
+9
+31
+32
+32
+11
+10
+36
+37
+37
+12
+11
+41
+41
+41
+13
+12
+46
+46
+46
+14
+13
+52
+51
+51
+15
+14
+58
+57
+57
+16
+15
+64
+62
+62
+17
+16
+66
+64
+64
+18
+17
+72
+70
+70
+19
+18
+78
+75
+75
+20
+19
+84
+80
+80
+21
+20
+90
+86
+86
+22
+21
+23
+22
+24
+23
+25
+24
+26
+25
+27
+26
+28
+27
+29
+28
+30
+29
+31
+30
+32
+31
+33
+32
+34
+33
+35
+34
+36
+35
+37
+36
+38
+37
+39
+38
+40
+39
+41
+40
+42
+Id
+GrimBargain
+BaseType
+Grim Bargain
+Class
+Skill Gems
+TargetTypes
+Any
+Type
+OngoingSkill, HasReservation, Buff, Persistent
+ItemType
+Metadata/Items/Gems/SkillGemGrimBargain
+ActiveSkillsCode
+grim_bargain
+Version history /1
+Version
+Changes
+1.0.0
+- New Skill: Grim Bargain .
+Supported By /32
+Vitality I Tier: 1
+Supports Persistent Buff Skills, causing you to gain Life Regeneration while the Skill is active.
+Vitality II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain Life Regeneration while the Skill is active.
+Herbalism I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to gain increased Life recovery from Flasks while the Skill is active.
+Herbalism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Life recovery from Flasks while the Skill is active.
+Cannibalism I Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing you to recover Life on kill while the Skill is active.
+Cannibalism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to recover Life on kill while the Skill is active.
+Thornskin I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal increased Thorns damage while the Supported Skill is active.
+Thornskin II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal increased Thorns damage while the Supported Skill is active.
+Direstrike I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal increased Attack damage while on Low Life while the Supported Skill is active.
+Direstrike II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal increased Attack damage while on Low Life while the Supported Skill is active.
+Cool Headed Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Ignite applied to you to last for a shorter duration while the Supported Skill is active.
+Uhtred's Exodus Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Precision I Tier: 1
+Supports Persistent Buff Skills, causing you to gain increased Accuracy while the Skill is active.
+Precision II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Accuracy while the Skill is active.
+Warm Blooded Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Freeze applied to you to last for a shorter duration while the Supported Skill is active.
+Clarity I Tier: 1
+Supports Persistent Buff Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Clarity II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Mysticism I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, causing you to deal more Spell damage while on full Energy Shield while the Supported Skill is active.
+Mysticism II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, causing you to deal more Spell damage while on full Energy Shield while the Supported Skill is active.
+Upwelling I Supports Persistent Buff Skills, causing your Minions to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Upwelling II Supports Persistent Buff Skills, causing your Minions to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Strong Hearted Tier: 3 (Item Level 33)
+Supports Persistent Buff Skills, causing Shock applied to you to last for a shorter duration while the Supported Skill is active.
+Atziri's Communion Supports Persistent Skills, making them Reserve Life instead of Spirit . Cannot Support Skills which create Minions .
+Atmospheric Mana Tier: 5 (Item Level 55)
+Supports Persistent Buff Skills, causing reaching Low Mana to cause insufficient Mana to not prevent your Spell casts or Triggers for a short duration.
+Puppet Master I Tier: 2 (Item Level 16)
+Supports Persistent Buff Skills, granting you a chance to gain a Puppet Master stack when one of your Minions is Revived while the Supported Skill is active.
+Puppet Master II Tier: 4 (Item Level 45)
+Supports Persistent Buff Skills, granting you a chance to gain a Puppet Master stack when one of your Minions is Revived while the Supported Skill is active.
+Her Declaration Supports Persistent Buff Skills, causing targets that enter your Presence to become Intimidated while the Skill is active.
+Seraph's Heart Supports Persistent Buff Skills, providing a chance for targets to calculate their Hits as though your Resistances were 90% while the Skill is active.
+Arbiter's Reach Supports Persistent Buff Skills, causing you periodically grant Guard to allies in your Presence while the Skill is active.
+Healing Runes Supports Persistent Buff Skills, causing you to lose Runic Ward and heal nearby allies based on the Ward lost. Healing done is split between allies who are not on full Life.
+Grim Bargain
+You gain Darkness regen if you have Critically Hit and your Darkness is more powerful.
+gain_X_darkness_on_crit
+skills_count_as_consuming_darkness_amount_+%
+critical_strike_chance_+%_while_not_at_maximum_darkness
+base_darkness_regeneration_per_minute_if_have_crit_recently
+IsSkillBuff
+1
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+3
+Buff Related /1
+tbl
+code
+mod
+OngoingBuffVariations
+Code gain X darkness on crit IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 3
+Code skills count as consuming darkness amount +% IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 1
+Code critical strike chance +% while not at maximum darkness IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 1
+Code base darkness regeneration per minute if have crit recently IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 0 IsVirtual 0 IsScalable 1 StatSemantics 3
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.

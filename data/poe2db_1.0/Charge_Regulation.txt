@@ -1,0 +1,605 @@
+Charge Regulation - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+Charge Regulation SkillGemChargeInfusion
+Supported By /32
+SkillGemChargeInfusion
+">
+Charge Regulation
+Buff
+Persistent
+Tier:
+14
+Level:
+(14
+—
+20)
+Reservation:
+30 Spirit
+Requires:
+Level (58
+—
+90)
+,
+(57
+—
+86) Dex
+,
+(57
+—
+86) Int
+While active, you gain powerful
+Buffs
+based on your active
+Charges
+. However, maintaining the
+Buff
+Consumes
+Charges
+every few seconds.
+(27
+—
+30)
+% increased
+Critical Hit
+Chance while
+you have a
+Power Charge
+(18
+—
+20)
+% more
+Armour
+,
+Evasion
+and
+Energy Shield
+while you have an
+Endurance Charge
+(18
+—
+19)
+% increased
+Skill Speed
+while you have a
+Frenzy Charge
+Consumes one of each
+Charge
+every
+10
+seconds
+base deal no damage [1]
+Additional Effects From Quality:
+Consumes one of each
+Charge
+every
+(0
+—
+2.4)
+seconds
+Buff
+grants
+(0
+—
+2)
+% increased damage per
+Charge
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Recommended Support Gems /4
+Tier
+Gems
+1
+Precision I
+,
+Clarity I
+2
+Herbalism I
+,
+Direstrike I
+3
+Cannibalism I
+,
+Strong Hearted
+4
+Clarity II
+,
+Direstrike II
+From /2
+Lament Amulet
+·
+Uncut Spirit Gem (Level 14)
+Level Effect /27
+Level
+Requires Level
+Int
+Dex
+15
+% increased
+Skill Speed
+while you have a
+Frenzy Charge
+20
+% increased
+Critical Hit
+Chance while
+you have a
+Power Charge
+15
+% more
+Armour
+,
+Evasion
+and
+Energy Shield
+while you have an
+Endurance Charge
+14
+58
+57
+57
+18
+27
+18
+15
+64
+62
+62
+18
+27
+19
+16
+66
+64
+64
+18
+28
+19
+17
+72
+70
+70
+19
+28
+19
+18
+78
+75
+75
+19
+29
+19
+19
+84
+80
+80
+19
+29
+20
+20
+90
+86
+86
+19
+30
+20
+21
+20
+30
+20
+22
+20
+31
+20
+23
+20
+31
+21
+24
+20
+32
+21
+25
+21
+32
+21
+26
+21
+33
+21
+27
+21
+33
+22
+28
+21
+34
+22
+29
+22
+34
+22
+30
+22
+35
+22
+31
+22
+35
+23
+32
+22
+36
+23
+33
+23
+36
+23
+34
+23
+37
+23
+35
+23
+37
+24
+36
+23
+38
+24
+37
+24
+38
+24
+38
+24
+39
+24
+39
+24
+39
+25
+40
+24
+40
+25
+Acronym
+Hit
+,
+Armour
+,
+Evasion
+,
+Buff
+,
+Consume
+,
+Energy
+Id
+ChargeRegulation
+BaseType
+Charge Regulation
+Class
+Skill Gems
+TargetTypes
+Any
+Type
+OngoingSkill, HasReservation, Buff, Persistent, AttackInPlace
+ItemType
+Metadata/Items/Gem/SkillGemChargeInfusion
+ActiveSkillsCode
+charge_regulation
+Version history /3
+Version
+Changes
+1.0.0
+-
+Charge Regulation
+: Now grants 27-30% increased Critical Hit Chance while you have a Power Charge at gem levels 14-20 (previously 24-26% more Critical Hit Chance while you have a Power Charge). It now also grants 18-19% increased Skill Speed while you have a Frenzy Charge at gem levels 14-20 (previously 24-25%).
+0.4.0
+- Charge Regulation: No longer grants more Skill Speed while you have a Frenzy Charge. Now grants 24-25% increased Skill Speed while you have a Frenzy Charge at Gem levels 14-20.
+0.3.0
+- The Charge Infusion Skill has been renamed to Charge Regulation.
+Supported By /32
+Vitality I
+Tier: 1
+Supports
+Persistent
+Buff
+Skills, causing you to gain Life Regeneration while the Skill is active.
+Vitality II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain Life Regeneration while the Skill is active.
+Herbalism I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Life recovery from
+Flasks
+while the Skill is active.
+Herbalism II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Life recovery from
+Flasks
+while the Skill is active.
+Cannibalism I
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing you to recover Life on kill while the Skill is active.
+Cannibalism II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to recover Life on kill while the Skill is active.
+Thornskin I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Thorns
+damage while the Supported Skill is active.
+Thornskin II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Thorns
+damage while the Supported Skill is active.
+Direstrike I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Attack
+damage while on
+Low Life
+while the Supported Skill is active.
+Direstrike II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Attack
+damage while on
+Low Life
+while the Supported Skill is active.
+Cool Headed
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing
+Ignite
+applied to you to last for a shorter duration while the Supported Skill is active.
+Uhtred's Exodus
+Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Uhtred's Omen
+Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Uhtred's Augury
+Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Precision I
+Tier: 1
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased
+Accuracy
+while the Skill is active.
+Precision II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased
+Accuracy
+while the Skill is active.
+Warm Blooded
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing
+Freeze
+applied to you to last for a shorter duration while the Supported Skill is active.
+Clarity I
+Tier: 1
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Clarity II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Mysticism I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to deal more
+Spell
+damage while on full
+Energy Shield
+while the Supported Skill is active.
+Mysticism II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to deal more
+Spell
+damage while on full
+Energy Shield
+while the Supported Skill is active.
+Upwelling I
+Supports
+Persistent
+Buff
+Skills, causing your
+Minions
+to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Upwelling II
+Supports
+Persistent
+Buff
+Skills, causing your
+Minions
+to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Strong Hearted
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing
+Shock
+applied to you to last for a shorter duration while the Supported Skill is active.
+Atziri's Communion
+Supports
+Persistent
+Skills, making them
+Reserve
+Life instead of
+Spirit
+. Cannot Support Skills which create
+Minions
+.
+Atmospheric Mana
+Tier: 5 (Item Level 55)
+Supports
+Persistent
+Buff
+Skills, causing reaching
+Low Mana
+to cause insufficient Mana to not prevent your
+Spell
+casts or
+Triggers
+for a short duration.
+Puppet Master I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, granting you a chance to gain a
+Puppet Master
+stack when one of your
+Minions
+is
+Revived
+while the Supported Skill is active.
+Puppet Master II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, granting you a chance to gain a
+Puppet Master
+stack when one of your
+Minions
+is
+Revived
+while the Supported Skill is active.
+Her Declaration
+Supports
+Persistent
+Buff
+Skills, causing targets that enter your
+Presence
+to become
+Intimidated
+while the Skill is active.
+Seraph's Heart
+Supports
+Persistent
+Buff
+Skills, providing a chance for targets to calculate their
+Hits
+as though your
+Resistances
+were 90% while the Skill is active.
+Arbiter's Reach
+Supports
+Persistent
+Buff
+Skills, causing you periodically grant
+Guard
+to allies in your
+Presence
+while the Skill is active.
+Healing Runes
+Supports
+Persistent
+Buff
+Skills, causing you to lose
+Runic Ward
+and heal nearby allies based on the
+Ward
+lost. Healing done is split between allies who are not on full Life.
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

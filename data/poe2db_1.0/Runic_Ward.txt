@@ -1,0 +1,3345 @@
+Runic_Ward - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+Skilltree
+Ward Ref /789
+Runic Ward
+Runic Ward
+Ascendancy: Infiltrator
+Character: Shadow
+5 % increased maximum Runic Ward
+ID
+AscendancyShadow2Small3
+Icon
+AscendancyID
+Infiltrator
+PassiveSkillsHash
+13317
+Tags
+isUsed: true
+Runic Ward
+Ascendancy: Infiltrator
+Character: Shadow
+5 % increased maximum Runic Ward
+ID
+AscendancyShadow2Small9
+Icon
+AscendancyID
+Infiltrator
+PassiveSkillsHash
+49902
+Ward Ref /789
+Runic Ward
+Runic Ward is a last line of protection, absorbing fatal damage instead of your Life. If you take damage that would cause your Life to reach 0 while you have Runic Ward, you will drop to 1 Life and your Runic Ward will take the remaining damage. You will still die if you do not have enough Runic Ward to absorb the remaining damage. Runic Ward does not protect against Life loss that is not caused by taking damage.
+Runic Ward constantly regenerates at a default rate of 5% per second.
+Monsters can also have Runic Ward. While a monster has Runic Ward, it cannot be Culled .
+Amulets Life Flasks Mana Flasks Quarterstaves Tower Shields
+Svalinn Crucible Tower Shield
+Tower Shields
+Requires: 64 Str
+Grants Skill: Cast on Block
++(50 — 100) to maximum Runic Ward
+(200 — 300) % increased Armour
+Chance to Block Damage is Lucky
+You take (0 — 20) % of damage from Blocked Hits
+Olroth's Resolve Ultimate Life Flask
+Life Flasks
+Requires: Level 60
+(100 — 150) % increased Charges per use
+Regenerate (2.5 — 5) % of maximum Runic Ward per second during Effect
+Gain Guard equal to Current Runic Ward for 10 seconds when Effect ends
+Eventide Petals Veridical Chain
+Amulets
+Requires: Level 55
+Grants Skill: Level 13 Midnight Zenith
++(30 — 40) to maximum Runic Ward
+(30 — 50) % increased Critical Hit Chance
++(25 — 35) to Intelligence
+(30 — 50) % increased Light Radius
+Ice Crystals have (-3 — 3) % reduced maximum Life per 5% Cold Resistance you have
+Duality Warding Quarterstaff
+Quarterstaves
+Requires: Level 65 , 127 Dex , 50 Int
++(30 — 50) to maximum Runic Ward
+(200 — 300) % increased Physical Damage
++(20 — 30) % to Critical Damage Bonus
+(12 — 22) % increased Attack Speed
+Gain Finality for 0.5 seconds per Combo expended when using Skills
+Gain (500 — 1000) Guard for 0.5 seconds per Combo expended when using Skills
+Uhtred's Chalice Transcendent Mana Flask
+Mana Flasks
+Requires: Level 50
+(200 — 300) % increased Amount Recovered
+70 % reduced Recovery rate
+(50 — 60) % reduced maximum Charges
+Lose 5 % Life per second while you have no Runic Ward during Effect
+Mana Recovery from Flasks can Overflow maximum Mana during Effect
+Hateforge Fists of Stone
+Requires: Level 1
++(70 — 100) to maximum Runic Ward
+Gain (6 — 8) Rage on Hit
+Lose all Rage on reaching Maximum Rage
+(-10 — 10) to Maximum Rage
+Recover (3 — 5) % of maximum Runic Ward on reaching Maximum Rage
+Demon Stitcher Fists of Stone
+Requires: Level 1
++(60 — 80) to maximum Runic Ward
++(130 — 160) to maximum Life
+(9 — 15) % increased Attack Speed
+Sacrifice (10 — 30) % of maximum Life to gain half that much Runic Ward when you Attack
+Killjoy Fists of Stone
+Requires: Level 1
++(50 — 70) to maximum Runic Ward
+(6 — 7) % less damage taken while on Low Life
++(1 — 2) % to Critical Hit Chance
+On-Kill Effects happen twice
+Recover 1 % of maximum Runic Ward on Kill
+Emergent Possibility Limited to: 1 Ancient Augment
+Requires: Level 60
+Body Armours : 15 % of Chaos Damage from Hits taken as Damage of a random Element
+Gloves : Gain 1 % of Damage as Extra Damage of a random Element per
+Rune Socketed in Equipped Items
+Boots : 50 % increased Runic Ward Regeneration Rate while Sprinting
+Bonded :
+Body Armours : +13 % to Chaos Resistance
+Gloves : 20 % increased Elemental Damage
+Boots : 15 % increased Runic Ward Cost Efficiency
+Runemastered Torment Club Physical Damage: 44-73
+Critical Hit Chance: 5%
+Attacks per Second: 1.45
+Weapon Range: 1.3
+Requires: Level 65 , 114 Str
+Skills Gain (4 — 6) % of damage as Extra Lightning damage per 50 Runic Ward Cost
+Runemastered Runic Fork Requires: Level 65 , 114 Int
++300 to maximum Runic Ward
+Veridical Chain Requires: Level 52
++(30 — 40) to maximum Runic Ward
+Runemastered Veridical Chain Requires: Level 65
++(30 — 40) to maximum Runic Ward
++(2 — 3) % to Maximum Cold Resistance
+Runemastered Veridical Chain Requires: Level 65
++(30 — 40) to maximum Runic Ward
++(1 — 2) to Level of all Cold Skills
+Runemastered Veridical Chain Requires: Level 65
+(15 — 20) % increased maximum Runic Ward
+Runemastered Heavy Belt Requires: Level 65
+Has (1 — 3) Charm Slots
+(20 — 30) % increased Stun Threshold
+(15 — 25) % Life Recovery from Flasks also applies to Runic Ward
+Runemastered Heavy Belt Requires: Level 65
+Has (1 — 3) Charm Slots
+(20 — 30) % increased Stun Threshold
+(20 — 40) % increased Runic Ward Regeneration Rate
+Runemastered Heavy Belt Requires: Level 65
+Has (1 — 3) Charm Slots
+(20 — 30) % increased Stun Threshold
+Runic Ward recovery can Overflow maximum Runic Ward
+Runeforged Grasping Mail Armour : 232
+Evasion Rating : 211
+Base Movement Speed: -0.04
+Runic Ward : 107
+Requires: Level 65 , 61 Str , 61 Dex
+Can roll Ring Modifiers
+Catalysts can be applied to this item
+Runeforged Grasping Mail Evasion Rating : 211
+Energy Shield : 64
+Base Movement Speed: -0.03
+Runic Ward : 107
+Requires: Level 65 , 61 Dex , 61 Int
+Can roll Ring Modifiers
+Catalysts can be applied to this item
+Runeforged Grasping Mail Armour : 232
+Energy Shield : 64
+Base Movement Speed: -0.04
+Runic Ward : 107
+Requires: Level 65 , 61 Str , 61 Int
+Can roll Ring Modifiers
+Catalysts can be applied to this item
+Runeforged Grasping Mail Armour : 136
+Evasion Rating : 124
+Energy Shield : 38
+Base Movement Speed: -0.04
+Runic Ward : 215
+Requires: Level 65 , 41 Str , 41 Dex , 41 Int
+Can roll Ring Modifiers
+Catalysts can be applied to this item
+Runemastered Grasping Mail Armour : 421
+Base Movement Speed: -0.04
+Runic Ward : 150
+Requires: Level 65 , 112 Str
+Can roll Ring Modifiers
+Catalysts can be applied to this item
+Runemastered Grasping Mail Evasion Rating : 384
+Base Movement Speed: -0.03
+Runic Ward : 150
+Requires: Level 65 , 112 Dex
+Can roll Ring Modifiers
+Catalysts can be applied to this item
+Runemastered Grasping Mail Energy Shield : 117
+Base Movement Speed: -0.04
+Runic Ward : 150
+Requires: Level 65 , 112 Int
+Can roll Ring Modifiers
+Catalysts can be applied to this item
+Runemastered Grasping Mail Armour : 136
+Evasion Rating : 124
+Energy Shield : 38
+Base Movement Speed: -0.04
+Runic Ward : 322
+Requires: Level 65 , 41 Str , 41 Dex , 41 Int
+Can roll Ring Modifiers
+Catalysts can be applied to this item
+Runefather's Grasping Mail Runic Ward : 550
+Requires: Level 65 , 57 Str , 57 Dex , 57 Int
+Can roll Ring Modifiers
+Catalysts can be applied to this item
+Runeforged Fists of Stone Has +2 to Evasion Rating per 2 player levels
+Has +1 to maximum Energy Shield per 2 player levels
+Has +1 to maximum Runic Ward per 2 player levels
+local level requirement override [1]
+Runeforged Rusted Cuirass Armour : 45
+Base Movement Speed: -0.05
+Runic Ward : 29
+Runeforged Fur Plate Armour : 66
+Base Movement Speed: -0.05
+Runic Ward : 33
+Requires: Level 4 , 10 Str
+Runeforged Iron Cuirass Armour : 115
+Base Movement Speed: -0.05
+Runic Ward : 43
+Requires: Level 11 , 21 Str
+Runeforged Raider Plate Armour : 150
+Base Movement Speed: -0.05
+Runic Ward : 53
+Requires: Level 16 , 28 Str
+Runeforged Maraketh Cuirass Armour : 178
+Base Movement Speed: -0.05
+Runic Ward : 61
+Requires: Level 20 , 34 Str
+Runeforged Steel Plate Armour : 228
+Base Movement Speed: -0.05
+Runic Ward : 64
+Requires: Level 27 , 45 Str
+Runeforged Full Plate Armour : 270
+Base Movement Speed: -0.05
+Runic Ward : 69
+Requires: Level 33 , 54 Str
+Runeforged Vaal Cuirass Armour : 298
+Base Movement Speed: -0.05
+Runic Ward : 70
+Requires: Level 37 , 60 Str
+Runeforged Juggernaut Plate Armour : 355
+Base Movement Speed: -0.05
+Runic Ward : 76
+Requires: Level 45 , 72 Str
+Runeforged Chieftain Cuirass Armour : 390
+Base Movement Speed: -0.05
+Runic Ward : 69
+Requires: Level 50 , 80 Str
+Runeforged Colosseum Plate Armour : 418
+Base Movement Speed: -0.05
+Runic Ward : 66
+Requires: Level 54 , 86 Str
+Cannot be Light Stunned
+Runeforged Champion Cuirass Armour : 402
+Base Movement Speed: -0.05
+Runic Ward : 117
+Requires: Level 58 , 92 Str
+Grants (10 — 15) % of this item's Armour to Allies in your Presence
+Runeforged Glorious Plate Armour : 351
+Base Movement Speed: -0.05
+Runic Ward : 203
+Requires: Level 61 , 113 Str
+Skills generate (3 — 5) Glory when you Warcry
+Runeforged Abyssal Cuirass Armour : 248
+Base Movement Speed: -0.05
+Runic Ward : 301
+Requires: Level 73 , 121 Str
+Runeforged Leather Vest Evasion Rating : 30
+Base Movement Speed: -0.03
+Runic Ward : 29
+Runeforged Quilted Vest Evasion Rating : 49
+Base Movement Speed: -0.03
+Runic Ward : 33
+Requires: Level 4 , 10 Dex
+Runeforged Pathfinder Coat Evasion Rating : 96
+Base Movement Speed: -0.03
+Runic Ward : 43
+Requires: Level 11 , 21 Dex
+Runeforged Shrouded Vest Evasion Rating : 128
+Base Movement Speed: -0.03
+Runic Ward : 53
+Requires: Level 16 , 28 Dex
+Runeforged Rhoahide Coat Evasion Rating : 168
+Base Movement Speed: -0.03
+Runic Ward : 65
+Requires: Level 22 , 37 Dex
+Runeforged Studded Vest Evasion Rating : 194
+Base Movement Speed: -0.03
+Runic Ward : 62
+Requires: Level 26 , 43 Dex
+Runeforged Scout's Vest Evasion Rating : 240
+Base Movement Speed: -0.03
+Runic Ward : 69
+Requires: Level 33 , 54 Dex
+Runeforged Serpentscale Coat Evasion Rating : 260
+Base Movement Speed: -0.03
+Runic Ward : 69
+Requires: Level 36 , 59 Dex
+Runeforged Corsair Vest Evasion Rating : 320
+Base Movement Speed: -0.03
+Runic Ward : 76
+Requires: Level 45 , 72 Dex
+Runeforged Smuggler Coat Evasion Rating : 359
+Base Movement Speed: -0.03
+Runic Ward : 70
+Requires: Level 51 , 82 Dex
+Runeforged Strider Vest Evasion Rating : 379
+Base Movement Speed: -0.03
+Runic Ward : 81
+Requires: Level 54 , 86 Dex
+(15 — 20) % increased Effect of your Mark Skills
+Runeforged Hardleather Coat Evasion Rating : 365
+Base Movement Speed: -0.03
+Runic Ward : 117
+Requires: Level 58 , 92 Dex
+Gain Deflection Rating equal to (15 — 20) % of Evasion Rating
+Runeforged Exquisite Vest Evasion Rating : 187
+Energy Shield : 58
+Base Movement Speed: -0.03
+Runic Ward : 142
+Requires: Level 61 , 80 Dex , 80 Int
+Ignore all Movement Penalties from Armour
+Runeforged Belted Coat Evasion Rating : 316
+Base Movement Speed: -0.03
+Runic Ward : 215
+Requires: Level 67 , 121 Dex
+Charms applied to you have (15 — 25) % increased Effect
+Runeforged Adorned Coat Evasion Rating : 203
+Base Movement Speed: -0.03
+Runic Ward : 344
+Requires: Level 73 , 121 Dex
+You are Immune to Bleeding
+Runeforged Tattered Robe Energy Shield : 28
+Base Movement Speed: -0.03
+Runic Ward : 29
+Runeforged Feathered Robe Energy Shield : 35
+Base Movement Speed: -0.03
+Runic Ward : 35
+Requires: Level 5 , 11 Int
+Runeforged Hexer's Robe Energy Shield : 45
+Base Movement Speed: -0.03
+Runic Ward : 43
+Requires: Level 11 , 21 Int
+Runeforged Bone Raiment Energy Shield : 54
+Base Movement Speed: -0.03
+Runic Ward : 53
+Requires: Level 16 , 28 Int
+Runeforged Silk Robe Energy Shield : 64
+Base Movement Speed: -0.03
+Runic Ward : 65
+Requires: Level 22 , 37 Int
+Runeforged Keth Raiment Energy Shield : 74
+Base Movement Speed: -0.03
+Runic Ward : 66
+Requires: Level 28 , 47 Int
+Runeforged Votive Raiment Energy Shield : 83
+Base Movement Speed: -0.03
+Runic Ward : 69
+Requires: Level 33 , 54 Int
+Runeforged Altar Robe Energy Shield : 95
+Base Movement Speed: -0.03
+Runic Ward : 75
+Requires: Level 40 , 65 Int
+Runeforged Elementalist Robe Energy Shield : 103
+Base Movement Speed: -0.03
+Runic Ward : 76
+Requires: Level 45 , 72 Int
+Runeforged Mystic Raiment Energy Shield : 110
+Base Movement Speed: -0.03
+Runic Ward : 68
+Requires: Level 49 , 78 Int
+Runeforged Imperial Robe Energy Shield : 119
+Base Movement Speed: -0.03
+Runic Ward : 73
+Requires: Level 54 , 86 Int
+Runeforged Scholar's Raiment Energy Shield : 113
+Base Movement Speed: -0.03
+Runic Ward : 117
+Requires: Level 58 , 92 Int
+Runeforged Havoc Raiment Energy Shield : 88
+Base Movement Speed: -0.03
+Runic Ward : 277
+Requires: Level 61 , 113 Int
+Offering Skills have (20 — 30) % increased Buff effect
+Runeforged Arcane Raiment Energy Shield : 113
+Base Movement Speed: -0.03
+Runic Ward : 181
+Requires: Level 67 , 121 Int
++1 to maximum number of Elemental Infusions
+Runeforged Enlightened Robe Energy Shield : 62
+Base Movement Speed: -0.03
+Runic Ward : 387
+Requires: Level 73 , 121 Int
+(25 — 35) % increased effect of Arcane Surge on you
+Runeforged Chain Mail Armour : 25
+Evasion Rating : 16
+Base Movement Speed: -0.04
+Runic Ward : 29
+Runeforged Rogue Armour Armour : 63
+Evasion Rating : 53
+Base Movement Speed: -0.04
+Runic Ward : 43
+Requires: Level 11 , 13 Str , 13 Dex
+Runeforged Vagabond Armour Armour : 83
+Evasion Rating : 71
+Base Movement Speed: -0.04
+Runic Ward : 53
+Requires: Level 16 , 17 Str , 17 Dex
+Runeforged Cloaked Mail Armour : 121
+Evasion Rating : 107
+Base Movement Speed: -0.04
+Runic Ward : 73
+Requires: Level 26 , 25 Str , 25 Dex
+Runeforged Explorer Armour Armour : 149
+Evasion Rating : 132
+Base Movement Speed: -0.04
+Runic Ward : 74
+Requires: Level 33 , 31 Str , 31 Dex
+Runeforged Scale Mail Armour : 164
+Evasion Rating : 147
+Base Movement Speed: -0.04
+Runic Ward : 78
+Requires: Level 37 , 34 Str , 34 Dex
+Runeforged Knight Armour Armour : 195
+Evasion Rating : 176
+Base Movement Speed: -0.04
+Runic Ward : 85
+Requires: Level 45 , 41 Str , 41 Dex
+Runeforged Ancestral Mail Armour : 214
+Evasion Rating : 194
+Base Movement Speed: -0.04
+Runic Ward : 86
+Requires: Level 50 , 44 Str , 44 Dex
+Runeforged Lamellar Mail Armour : 230
+Evasion Rating : 208
+Base Movement Speed: -0.04
+Runic Ward : 95
+Requires: Level 54 , 48 Str , 48 Dex
+(15 — 20) % increased Cooldown Recovery Rate
+Runeforged Gladiator Armour Armour : 221
+Evasion Rating : 201
+Base Movement Speed: -0.04
+Runic Ward : 129
+Requires: Level 58 , 51 Str , 51 Dex
+Generate 1 Glory when Hit by an Enemy
+Runeforged Heroic Armour Armour : 193
+Evasion Rating : 175
+Base Movement Speed: -0.04
+Runic Ward : 203
+Requires: Level 61 , 62 Str , 62 Dex
+Banner Skills have (12 — 20) % increased Aura Magnitudes
+Runeforged Tournament Mail Armour : 232
+Evasion Rating : 211
+Base Movement Speed: -0.04
+Runic Ward : 129
+Requires: Level 67 , 67 Str , 67 Dex
++(20 — 25) % to Fire Resistance
+Runeforged Tournament Mail Armour : 232
+Evasion Rating : 211
+Base Movement Speed: -0.04
+Runic Ward : 129
+Requires: Level 67 , 67 Str , 67 Dex
++(20 — 25) % to Cold Resistance
+Runeforged Tournament Mail Armour : 232
+Evasion Rating : 211
+Base Movement Speed: -0.04
+Runic Ward : 129
+Requires: Level 67 , 67 Str , 67 Dex
++(20 — 25) % to Lightning Resistance
+Runeforged Overclad Armour Armour : 136
+Evasion Rating : 124
+Base Movement Speed: -0.04
+Runic Ward : 344
+Requires: Level 73 , 67 Str , 67 Dex
+Gain (5 — 8) % of Evasion Rating as extra Armour
+Runeforged Pilgrim Vestments Armour : 25
+Energy Shield : 16
+Base Movement Speed: -0.04
+Runic Ward : 29
+Runeforged Pelt Mantle Armour : 59
+Energy Shield : 24
+Base Movement Speed: -0.04
+Runic Ward : 41
+Requires: Level 10 , 12 Str , 12 Int
+Runeforged Mail Vestments Armour : 83
+Energy Shield : 30
+Base Movement Speed: -0.04
+Runic Ward : 53
+Requires: Level 16 , 17 Str , 17 Int
+Runeforged Shaman Mantle Armour : 129
+Energy Shield : 41
+Base Movement Speed: -0.04
+Runic Ward : 77
+Requires: Level 28 , 26 Str , 26 Int
+Runeforged Ironclad Vestments Armour : 149
+Energy Shield : 46
+Base Movement Speed: -0.04
+Runic Ward : 74
+Requires: Level 33 , 31 Str , 31 Int
+Runeforged Sacrificial Mantle Armour : 160
+Energy Shield : 48
+Base Movement Speed: -0.04
+Runic Ward : 77
+Requires: Level 36 , 33 Str , 33 Int
+Runeforged Cleric Vestments Armour : 195
+Energy Shield : 57
+Base Movement Speed: -0.04
+Runic Ward : 85
+Requires: Level 45 , 41 Str , 41 Int
+Runeforged Tideseer Mantle Armour : 218
+Energy Shield : 63
+Base Movement Speed: -0.04
+Runic Ward : 87
+Requires: Level 51 , 45 Str , 45 Int
+Runeforged Gilded Vestments Armour : 230
+Energy Shield : 65
+Base Movement Speed: -0.04
+Runic Ward : 95
+Requires: Level 54 , 48 Str , 48 Int
+Runeforged Venerated Mantle Armour : 221
+Energy Shield : 62
+Base Movement Speed: -0.04
+Runic Ward : 125
+Requires: Level 58 , 51 Str , 51 Int
+Runeforged Revered Vestments Armour : 193
+Energy Shield : 54
+Base Movement Speed: -0.04
+Runic Ward : 203
+Requires: Level 61 , 62 Str , 62 Int
+Immune to Curses
+Runeforged Corvus Mantle Armour : 223
+Energy Shield : 62
+Base Movement Speed: -0.04
+Runic Ward : 172
+Requires: Level 67 , 67 Str , 67 Int
+Temporary Minion Skills have +(1 — 2) to Limit of Minions summoned
+Runeforged Zenith Vestments Armour : 82
+Energy Shield : 23
+Base Movement Speed: -0.04
+Runic Ward : 408
+Requires: Level 73 , 67 Str , 67 Int
+Runeforged Hermit Garb Evasion Rating : 16
+Energy Shield : 16
+Base Movement Speed: -0.03
+Runic Ward : 29
+Runeforged Waxed Jacket Evasion Rating : 53
+Energy Shield : 25
+Base Movement Speed: -0.03
+Runic Ward : 43
+Requires: Level 11 , 13 Dex , 13 Int
+Runeforged Marabout Garb Evasion Rating : 71
+Energy Shield : 30
+Base Movement Speed: -0.03
+Runic Ward : 53
+Requires: Level 16 , 17 Dex , 17 Int
+Runeforged Wayfarer Jacket Evasion Rating : 114
+Energy Shield : 41
+Base Movement Speed: -0.03
+Runic Ward : 77
+Requires: Level 28 , 26 Dex , 26 Int
+Runeforged Anchorite Garb Evasion Rating : 132
+Energy Shield : 46
+Base Movement Speed: -0.03
+Runic Ward : 74
+Requires: Level 33 , 31 Dex , 31 Int
+Runeforged Scalper's Jacket Evasion Rating : 154
+Energy Shield : 51
+Base Movement Speed: -0.03
+Runic Ward : 82
+Requires: Level 39 , 35 Dex , 35 Int
+Runeforged Scoundrel Jacket Evasion Rating : 176
+Energy Shield : 57
+Base Movement Speed: -0.03
+Runic Ward : 85
+Requires: Level 45 , 41 Dex , 41 Int
+Runeforged Ascetic Garb Evasion Rating : 197
+Energy Shield : 63
+Base Movement Speed: -0.03
+Runic Ward : 87
+Requires: Level 51 , 45 Dex , 45 Int
+Runeforged Clandestine Jacket Evasion Rating : 208
+Energy Shield : 65
+Base Movement Speed: -0.03
+Runic Ward : 92
+Requires: Level 54 , 48 Dex , 48 Int
+Runeforged Monastic Garb Evasion Rating : 201
+Energy Shield : 62
+Base Movement Speed: -0.03
+Runic Ward : 156
+Requires: Level 58 , 51 Dex , 51 Int
+Runeforged Reckoner Jacket Evasion Rating : 199
+Energy Shield : 61
+Base Movement Speed: -0.03
+Runic Ward : 163
+Requires: Level 61 , 62 Dex , 62 Int
+Gain 1 Tailwind when you enter Stealth
+Runeforged Umbral Garb Evasion Rating : 236
+Energy Shield : 72
+Base Movement Speed: -0.03
+Runic Ward : 64
+Requires: Level 67 , 67 Dex , 67 Int
+Gain Accuracy Rating equal to your Intelligence
+Runeforged Assassin Garb Evasion Rating : 124
+Energy Shield : 38
+Base Movement Speed: -0.03
+Runic Ward : 301
+Requires: Level 73 , 67 Dex , 67 Int
+Runeforged Garment Runic Ward : 100
+Runeforged Grand Regalia Armour : 182
+Evasion Rating : 165
+Energy Shield : 50
+Base Movement Speed: -0.04
+Runic Ward : 215
+Requires: Level 65 , 41 Str , 41 Dex , 41 Int
+Runeforged Sacrificial Regalia Armour : 200
+Evasion Rating : 182
+Energy Shield : 56
+Base Movement Speed: -0.03
+Runic Ward : 301
+Requires: Level 65 , 72 Str , 72 Dex , 72 Int
++1 to Level of all Corrupted Skill Gems
+Runeforged Sacrificial Regalia Armour : 273
+Evasion Rating : 248
+Base Movement Speed: -0.03
+Runic Ward : 129
+Requires: Level 65 , 80 Str , 80 Dex
++1 to Level of all Corrupted Skill Gems
+1 % increased Maximum Life for each Corrupted Item Equipped
+Runeforged Sacrificial Regalia Evasion Rating : 248
+Energy Shield : 76
+Base Movement Speed: -0.03
+Runic Ward : 129
+Requires: Level 65 , 80 Dex , 80 Int
++1 to Level of all Corrupted Skill Gems
++1 % to all Resistances for each Corrupted Item Equipped
+Runeforged Sacrificial Regalia Armour : 273
+Energy Shield : 76
+Base Movement Speed: -0.03
+Runic Ward : 129
+Requires: Level 65 , 80 Str , 80 Int
++1 to Level of all Corrupted Skill Gems
+(2 — 4) % increased Chaos Damage for each Corrupted Item Equipped
+Runeforged Elegant Plate Armour : 401
+Base Movement Speed: -0.05
+Runic Ward : 73
+Requires: Level 54 , 86 Str
+Runeforged Heavy Plate Armour : 363
+Base Movement Speed: -0.05
+Runic Ward : 158
+Requires: Level 59 , 94 Str
+Runeforged Stone Cuirass Armour : 417
+Base Movement Speed: -0.05
+Runic Ward : 103
+Requires: Level 62 , 98 Str
+Runeforged Layered Vest Evasion Rating : 364
+Base Movement Speed: -0.03
+Runic Ward : 73
+Requires: Level 54 , 86 Dex
+Runeforged Runner Vest Evasion Rating : 362
+Base Movement Speed: -0.03
+Runic Ward : 119
+Requires: Level 59 , 94 Dex
+Runeforged Lizardscale Coat Evasion Rating : 345
+Base Movement Speed: -0.03
+Runic Ward : 144
+Requires: Level 62 , 98 Dex
+Runeforged River Raiment Energy Shield : 114
+Base Movement Speed: -0.03
+Runic Ward : 73
+Requires: Level 54 , 86 Int
+Runeforged Adherent's Raiment Energy Shield : 107
+Base Movement Speed: -0.03
+Runic Ward : 138
+Requires: Level 59 , 94 Int
+Runeforged Ceremonial Robe Energy Shield : 117
+Base Movement Speed: -0.03
+Runic Ward : 103
+Requires: Level 62 , 98 Int
+Runeforged Mantled Mail Armour : 221
+Evasion Rating : 200
+Base Movement Speed: -0.04
+Runic Ward : 73
+Requires: Level 54 , 48 Str , 48 Dex
+Runeforged Trailblazer Armour Armour : 199
+Evasion Rating : 181
+Base Movement Speed: -0.04
+Runic Ward : 158
+Requires: Level 59 , 52 Str , 52 Dex
+Runeforged Golden Mail Armour : 235
+Evasion Rating : 214
+Base Movement Speed: -0.04
+Runic Ward : 124
+Requires: Level 62 , 54 Str , 54 Dex
+Runeforged Occultist Mantle Armour : 193
+Energy Shield : 55
+Base Movement Speed: -0.04
+Runic Ward : 128
+Requires: Level 54 , 48 Str , 48 Int
+Runeforged Plated Vestments Armour : 199
+Energy Shield : 56
+Base Movement Speed: -0.04
+Runic Ward : 158
+Requires: Level 59 , 52 Str , 52 Int
+Runeforged Heartcarver Mantle Armour : 230
+Energy Shield : 64
+Base Movement Speed: -0.04
+Runic Ward : 103
+Requires: Level 62 , 54 Str , 54 Int
+Runeforged Itinerant Jacket Evasion Rating : 192
+Energy Shield : 60
+Base Movement Speed: -0.03
+Runic Ward : 92
+Requires: Level 54 , 48 Dex , 48 Int
+Runeforged Hatungo Garb Evasion Rating : 181
+Energy Shield : 56
+Base Movement Speed: -0.03
+Runic Ward : 158
+Requires: Level 59 , 52 Dex , 52 Int
+Runeforged Hawker's Jacket Evasion Rating : 209
+Energy Shield : 64
+Base Movement Speed: -0.03
+Runic Ward : 103
+Requires: Level 62 , 54 Dex , 54 Int
+Runeforged Primal Markings Evasion Rating : 236
+Energy Shield : 72
+Base Movement Speed: -0.03
+Runic Ward : 86
+Requires: Level 70 , 67 Dex , 67 Int
+Runeforged Rusted Greathelm Armour : 29
+Runic Ward : 19
+Runeforged Soldier Greathelm Armour : 80
+Runic Ward : 29
+Requires: Level 12 , 19 Str
+Runeforged Wrapped Greathelm Armour : 99
+Runic Ward : 35
+Requires: Level 16 , 25 Str
+Runeforged Spired Greathelm Armour : 149
+Runic Ward : 49
+Requires: Level 27 , 40 Str
+Runeforged Elite Greathelm Armour : 177
+Runic Ward : 49
+Requires: Level 33 , 48 Str
+Runeforged Warrior Greathelm Armour : 191
+Runic Ward : 50
+Requires: Level 36 , 52 Str
+Runeforged Commander Greathelm Armour : 233
+Runic Ward : 56
+Requires: Level 45 , 64 Str
+Runeforged Fierce Greathelm Armour : 260
+Runic Ward : 57
+Requires: Level 51 , 73 Str
+Runeforged Sentinel Greathelm Armour : 274
+Runic Ward : 63
+Requires: Level 54 , 77 Str
+Runeforged Goliath Greathelm Armour : 263
+Runic Ward : 82
+Requires: Level 58 , 82 Str
+Runeforged Guardian Greathelm Armour : 245
+Runic Ward : 133
+Requires: Level 61 , 86 Str
+Runeforged Shabby Hood Evasion Rating : 19
+Runic Ward : 19
+Runeforged Felt Cap Evasion Rating : 58
+Runic Ward : 27
+Requires: Level 10 , 17 Dex
+Runeforged Lace Hood Evasion Rating : 84
+Runic Ward : 35
+Requires: Level 16 , 25 Dex
+Runeforged Swathed Cap Evasion Rating : 127
+Runic Ward : 48
+Requires: Level 26 , 38 Dex
+Runeforged Hunter Hood Evasion Rating : 158
+Runic Ward : 49
+Requires: Level 33 , 48 Dex
+Runeforged Viper Cap Evasion Rating : 179
+Runic Ward : 52
+Requires: Level 38 , 54 Dex
+Runeforged Corsair Cap Evasion Rating : 210
+Runic Ward : 56
+Requires: Level 45 , 64 Dex
+Runeforged Leatherbound Hood Evasion Rating : 231
+Runic Ward : 56
+Requires: Level 50 , 71 Dex
+Runeforged Velvet Cap Evasion Rating : 248
+Runic Ward : 63
+Requires: Level 54 , 77 Dex
+Runeforged Covert Hood Evasion Rating : 235
+Runic Ward : 81
+Requires: Level 57 , 81 Dex
+Runeforged Plumed Cap Evasion Rating : 223
+Runic Ward : 133
+Requires: Level 61 , 86 Dex
+Runeforged Twig Circlet Energy Shield : 19
+Runic Ward : 19
+Runeforged Wicker Tiara Energy Shield : 29
+Runic Ward : 27
+Requires: Level 10 , 17 Int
+Runeforged Beaded Circlet Energy Shield : 35
+Runic Ward : 35
+Requires: Level 16 , 25 Int
+Runeforged Chain Tiara Energy Shield : 47
+Runic Ward : 48
+Requires: Level 26 , 38 Int
+Runeforged Feathered Tiara Energy Shield : 54
+Runic Ward : 49
+Requires: Level 33 , 48 Int
+Runeforged Gold Circlet Energy Shield : 62
+Runic Ward : 55
+Requires: Level 40 , 58 Int
+Runeforged Vermeil Circlet Energy Shield : 68
+Runic Ward : 56
+Requires: Level 45 , 64 Int
+Runeforged Jade Tiara Energy Shield : 73
+Runic Ward : 56
+Requires: Level 50 , 71 Int
+Runeforged Noble Circlet Energy Shield : 78
+Runic Ward : 63
+Requires: Level 54 , 77 Int
+Runeforged Twilight Tiara Energy Shield : 75
+Runic Ward : 83
+Requires: Level 59 , 83 Int
+Runeforged Magus Tiara Energy Shield : 69
+Runic Ward : 133
+Requires: Level 61 , 86 Int
+Runeforged Brimmed Helm Armour : 26
+Evasion Rating : 20
+Runic Ward : 26
+Requires: Level 5 , 7 Str , 7 Dex
+Runeforged Guarded Helm Armour : 42
+Evasion Rating : 34
+Runic Ward : 32
+Requires: Level 11 , 11 Str , 11 Dex
+Runeforged Visored Helm Armour : 54
+Evasion Rating : 46
+Runic Ward : 35
+Requires: Level 16 , 15 Str , 15 Dex
+Runeforged Cowled Helm Armour : 80
+Evasion Rating : 70
+Runic Ward : 41
+Requires: Level 26 , 22 Str , 22 Dex
+Runeforged Shielded Helm Armour : 97
+Evasion Rating : 87
+Runic Ward : 44
+Requires: Level 33 , 27 Str , 27 Dex
+Runeforged Closed Helm Armour : 128
+Evasion Rating : 115
+Runic Ward : 52
+Requires: Level 45 , 36 Str , 36 Dex
+Runeforged Decorated Helm Armour : 151
+Evasion Rating : 137
+Runic Ward : 63
+Requires: Level 54 , 42 Str , 42 Dex
+Runeforged Gallant Helm Armour : 152
+Evasion Rating : 138
+Runic Ward : 85
+Requires: Level 61 , 48 Str , 48 Dex
+Runeforged Iron Crown Armour : 26
+Energy Shield : 13
+Runic Ward : 26
+Requires: Level 5 , 7 Str , 7 Int
+Runeforged Horned Crown Armour : 39
+Energy Shield : 16
+Runic Ward : 30
+Requires: Level 10 , 10 Str , 10 Int
+Runeforged Cultist Crown Armour : 54
+Energy Shield : 19
+Runic Ward : 35
+Requires: Level 16 , 15 Str , 15 Int
+Runeforged Martyr Crown Armour : 85
+Energy Shield : 27
+Runic Ward : 43
+Requires: Level 28 , 23 Str , 23 Int
+Runeforged Heavy Crown Armour : 97
+Energy Shield : 30
+Runic Ward : 44
+Requires: Level 33 , 27 Str , 27 Int
+Runeforged Spiritbone Crown Armour : 128
+Energy Shield : 37
+Runic Ward : 52
+Requires: Level 45 , 36 Str , 36 Int
+Runeforged Lavish Crown Armour : 151
+Energy Shield : 43
+Runic Ward : 63
+Requires: Level 54 , 42 Str , 42 Int
+Runeforged Archon Crown Armour : 152
+Energy Shield : 42
+Runic Ward : 85
+Requires: Level 61 , 48 Str , 48 Int
+Runeforged Hewn Mask Evasion Rating : 20
+Energy Shield : 13
+Runic Ward : 26
+Requires: Level 5 , 7 Dex , 7 Int
+Runeforged Face Mask Evasion Rating : 32
+Energy Shield : 16
+Runic Ward : 30
+Requires: Level 10 , 10 Dex , 10 Int
+Runeforged Hooded Mask Evasion Rating : 46
+Energy Shield : 19
+Runic Ward : 35
+Requires: Level 16 , 15 Dex , 15 Int
+Runeforged Veiled Mask Evasion Rating : 75
+Energy Shield : 27
+Runic Ward : 43
+Requires: Level 28 , 23 Dex , 23 Int
+Runeforged Tribal Mask Evasion Rating : 87
+Energy Shield : 30
+Runic Ward : 44
+Requires: Level 33 , 27 Dex , 27 Int
+Runeforged Solid Mask Evasion Rating : 115
+Energy Shield : 37
+Runic Ward : 52
+Requires: Level 45 , 36 Dex , 36 Int
+Runeforged Shaded Mask Evasion Rating : 137
+Energy Shield : 43
+Runic Ward : 63
+Requires: Level 54 , 42 Dex , 42 Int
+Runeforged Death Mask Evasion Rating : 138
+Energy Shield : 42
+Runic Ward : 85
+Requires: Level 61 , 48 Dex , 48 Int
+Runeforged Elegant Greathelm Armour : 252
+Runic Ward : 60
+Requires: Level 54 , 77 Str
+Runeforged Noble Greathelm Armour : 238
+Runic Ward : 104
+Requires: Level 59 , 83 Str
+Runeforged Wrapped Cap Evasion Rating : 219
+Runic Ward : 72
+Requires: Level 54 , 77 Dex
+Runeforged Deerstalker Hood Evasion Rating : 227
+Runic Ward : 91
+Requires: Level 59 , 83 Dex
+Runeforged Sandsworn Tiara Energy Shield : 75
+Runic Ward : 48
+Requires: Level 54 , 77 Int
+Runeforged Jungle Tiara Energy Shield : 67
+Runic Ward : 104
+Requires: Level 59 , 83 Int
+Runeforged Cabalist Helm Armour : 121
+Evasion Rating : 109
+Runic Ward : 96
+Requires: Level 54 , 42 Str , 42 Dex
+Runeforged Gladiatorial Helm Armour : 150
+Evasion Rating : 137
+Runic Ward : 65
+Requires: Level 59 , 46 Str , 46 Dex
+Runeforged Hallowed Crown Armour : 127
+Energy Shield : 36
+Runic Ward : 84
+Requires: Level 54 , 42 Str , 42 Int
+Runeforged Inquisitor Crown Armour : 157
+Energy Shield : 44
+Runic Ward : 52
+Requires: Level 59 , 46 Str , 46 Int
+Runeforged Pariah Mask Evasion Rating : 126
+Energy Shield : 39
+Runic Ward : 60
+Requires: Level 54 , 42 Dex , 42 Int
+Runeforged Avian Mask Evasion Rating : 125
+Energy Shield : 39
+Runic Ward : 91
+Requires: Level 59 , 46 Dex , 46 Int
+Runeforged Grand Visage Armour : 113
+Evasion Rating : 103
+Energy Shield : 31
+Runic Ward : 56
+Requires: Level 65 , 36 Str , 36 Dex , 36 Int
+Runeforged Stocky Mitts Armour : 15
+Runic Ward : 10
+Runeforged Riveted Mitts Armour : 38
+Runic Ward : 16
+Requires: Level 11 , 16 Str
+Runeforged Tempered Mitts Armour : 49
+Runic Ward : 17
+Requires: Level 16 , 22 Str
+Runeforged Bolstered Mitts Armour : 75
+Runic Ward : 21
+Requires: Level 27 , 35 Str
+Runeforged Moulded Mitts Armour : 89
+Runic Ward : 22
+Requires: Level 33 , 42 Str
+Runeforged Detailed Mitts Armour : 116
+Runic Ward : 26
+Requires: Level 45 , 56 Str
+Runeforged Titan Mitts Armour : 137
+Runic Ward : 31
+Requires: Level 54 , 67 Str
+Runeforged Destroyer Mitts Armour : 141
+Runic Ward : 48
+Requires: Level 61 , 76 Str
+Runeforged Suede Bracers Evasion Rating : 10
+Runic Ward : 10
+Runeforged Firm Bracers Evasion Rating : 31
+Runic Ward : 16
+Requires: Level 11 , 16 Dex
+Runeforged Bound Bracers Evasion Rating : 42
+Runic Ward : 17
+Requires: Level 16 , 22 Dex
+Runeforged Sectioned Bracers Evasion Rating : 68
+Runic Ward : 22
+Requires: Level 28 , 36 Dex
+Runeforged Spined Bracers Evasion Rating : 79
+Runic Ward : 22
+Requires: Level 33 , 42 Dex
+Runeforged Fine Bracers Evasion Rating : 105
+Runic Ward : 26
+Requires: Level 45 , 56 Dex
+Runeforged Hardened Bracers Evasion Rating : 124
+Runic Ward : 31
+Requires: Level 54 , 67 Dex
+Runeforged Engraved Bracers Evasion Rating : 128
+Runic Ward : 48
+Requires: Level 61 , 76 Dex
+Runeforged Torn Gloves Energy Shield : 9
+Runic Ward : 10
+Runeforged Sombre Gloves Energy Shield : 15
+Runic Ward : 17
+Requires: Level 12 , 17 Int
+Runeforged Stitched Gloves Energy Shield : 18
+Runic Ward : 17
+Requires: Level 16 , 22 Int
+Runeforged Jewelled Gloves Energy Shield : 23
+Runic Ward : 20
+Requires: Level 26 , 34 Int
+Runeforged Intricate Gloves Energy Shield : 27
+Runic Ward : 22
+Requires: Level 33 , 42 Int
+Runeforged Pauascale Gloves Energy Shield : 34
+Runic Ward : 26
+Requires: Level 45 , 56 Int
+Runeforged Embroidered Gloves Energy Shield : 39
+Runic Ward : 31
+Requires: Level 54 , 67 Int
+Runeforged Adorned Gloves Energy Shield : 39
+Runic Ward : 48
+Requires: Level 61 , 76 Int
+Runeforged Ringmail Gauntlets Armour : 14
+Evasion Rating : 11
+Runic Ward : 12
+Requires: Level 6 , 6 Str , 6 Dex
+Runeforged Layered Gauntlets Armour : 27
+Evasion Rating : 23
+Runic Ward : 17
+Requires: Level 16 , 13 Str , 13 Dex
+Runeforged Doubled Gauntlets Armour : 49
+Evasion Rating : 43
+Runic Ward : 24
+Requires: Level 33 , 24 Str , 24 Dex
+Runeforged Plate Gauntlets Armour : 64
+Evasion Rating : 58
+Runic Ward : 27
+Requires: Level 45 , 32 Str , 32 Dex
+Runeforged Burnished Gauntlets Armour : 75
+Evasion Rating : 68
+Runic Ward : 31
+Requires: Level 54 , 37 Str , 37 Dex
+Runeforged Ornate Gauntlets Armour : 78
+Evasion Rating : 70
+Runic Ward : 48
+Requires: Level 61 , 42 Str , 42 Dex
+Runeforged Rope Cuffs Armour : 13
+Energy Shield : 6
+Runic Ward : 11
+Requires: Level 5 , 6 Str , 6 Int
+Runeforged Aged Cuffs Armour : 27
+Energy Shield : 10
+Runic Ward : 17
+Requires: Level 16 , 13 Str , 13 Int
+Runeforged Goldcast Cuffs Armour : 49
+Energy Shield : 15
+Runic Ward : 24
+Requires: Level 33 , 24 Str , 24 Int
+Runeforged Kalguuran Cuffs Armour : 64
+Energy Shield : 19
+Runic Ward : 27
+Requires: Level 45 , 32 Str , 32 Int
+Runeforged Righteous Cuffs Armour : 75
+Energy Shield : 21
+Runic Ward : 31
+Requires: Level 54 , 37 Str , 37 Int
+Runeforged Signet Cuffs Armour : 78
+Energy Shield : 22
+Runic Ward : 48
+Requires: Level 61 , 42 Str , 42 Int
+Runeforged Gauze Wraps Evasion Rating : 9
+Energy Shield : 6
+Runic Ward : 11
+Requires: Level 4 , 6 Dex , 6 Int
+Runeforged Linen Wraps Evasion Rating : 23
+Energy Shield : 10
+Runic Ward : 17
+Requires: Level 16 , 13 Dex , 13 Int
+Runeforged Spiral Wraps Evasion Rating : 43
+Energy Shield : 15
+Runic Ward : 24
+Requires: Level 33 , 24 Dex , 24 Int
+Runeforged Buckled Wraps Evasion Rating : 58
+Energy Shield : 19
+Runic Ward : 27
+Requires: Level 45 , 32 Dex , 32 Int
+Runeforged Furtive Wraps Evasion Rating : 68
+Energy Shield : 21
+Runic Ward : 31
+Requires: Level 54 , 37 Dex , 37 Int
+Runeforged Utility Wraps Evasion Rating : 70
+Energy Shield : 22
+Runic Ward : 48
+Requires: Level 61 , 42 Dex , 42 Int
+Runeforged Ancient Mitts Armour : 110
+Runic Ward : 48
+Requires: Level 54 , 67 Str
+Runeforged Feathered Mitts Armour : 137
+Runic Ward : 32
+Requires: Level 59 , 73 Str
+Runeforged Refined Bracers Evasion Rating : 119
+Runic Ward : 24
+Requires: Level 54 , 67 Dex
+Runeforged Spiked Bracers Evasion Rating : 113
+Runic Ward : 45
+Requires: Level 59 , 73 Dex
+Runeforged Baroque Gloves Energy Shield : 34
+Runic Ward : 36
+Requires: Level 54 , 67 Int
+Runeforged Gold Gloves Energy Shield : 33
+Runic Ward : 52
+Requires: Level 59 , 73 Int
+Runeforged Zealot Gauntlets Armour : 78
+Evasion Rating : 71
+Runic Ward : 26
+Requires: Level 59 , 41 Str , 41 Dex
+Runeforged Ornate Cuffs Armour : 69
+Energy Shield : 19
+Runic Ward : 45
+Requires: Level 59 , 41 Str , 41 Int
+Runeforged Adorned Wraps Evasion Rating : 65
+Energy Shield : 20
+Runic Ward : 39
+Requires: Level 59 , 41 Dex , 41 Int
+Runeforged Grand Manchettes Armour : 15
+Evasion Rating : 14
+Energy Shield : 4
+Runic Ward : 123
+Requires: Level 65 , 32 Str , 32 Dex , 32 Int
+Runeforged Rough Greaves Armour : 22
+Runic Ward : 14
+Runeforged Iron Greaves Armour : 57
+Runic Ward : 21
+Requires: Level 11 , 17 Str
+Runeforged Bronze Greaves Armour : 74
+Runic Ward : 26
+Requires: Level 16 , 23 Str
+Runeforged Trimmed Greaves Armour : 112
+Runic Ward : 31
+Requires: Level 27 , 38 Str
+Runeforged Stone Greaves Armour : 133
+Runic Ward : 36
+Requires: Level 33 , 45 Str
+Runeforged Reefsteel Greaves Armour : 174
+Runic Ward : 39
+Requires: Level 45 , 60 Str
+Runeforged Monument Greaves Armour : 206
+Runic Ward : 45
+Requires: Level 54 , 72 Str
+Runeforged Totemic Greaves Armour : 207
+Runic Ward : 70
+Requires: Level 61 , 81 Str
+Runeforged Rawhide Boots Evasion Rating : 15
+Runic Ward : 14
+Runeforged Laced Boots Evasion Rating : 47
+Runic Ward : 21
+Requires: Level 11 , 17 Dex
+Runeforged Embossed Boots Evasion Rating : 63
+Runic Ward : 26
+Requires: Level 16 , 23 Dex
+Runeforged Studded Boots Evasion Rating : 102
+Runic Ward : 32
+Requires: Level 28 , 39 Dex
+Runeforged Lizardscale Boots Evasion Rating : 118
+Runic Ward : 36
+Requires: Level 33 , 45 Dex
+Runeforged Flared Boots Evasion Rating : 157
+Runic Ward : 39
+Requires: Level 45 , 60 Dex
+Runeforged Leatherplate Boots Evasion Rating : 186
+Runic Ward : 45
+Requires: Level 54 , 72 Dex
+Runeforged Embroidered Boots Evasion Rating : 188
+Runic Ward : 70
+Requires: Level 61 , 81 Dex
+Runeforged Straw Sandals Energy Shield : 14
+Runic Ward : 14
+Runeforged Wrapped Sandals Energy Shield : 22
+Runic Ward : 21
+Requires: Level 11 , 17 Int
+Runeforged Lattice Sandals Energy Shield : 27
+Runic Ward : 26
+Requires: Level 16 , 23 Int
+Runeforged Silk Slippers Energy Shield : 36
+Runic Ward : 31
+Requires: Level 27 , 38 Int
+Runeforged Feathered Sandals Energy Shield : 41
+Runic Ward : 36
+Requires: Level 33 , 45 Int
+Runeforged Flax Sandals Energy Shield : 51
+Runic Ward : 39
+Requires: Level 45 , 60 Int
+Runeforged Studded Sandals Energy Shield : 58
+Runic Ward : 45
+Requires: Level 54 , 72 Int
+Runeforged Elaborate Sandals Energy Shield : 58
+Runic Ward : 70
+Requires: Level 61 , 81 Int
+Runeforged Mail Sabatons Armour : 22
+Evasion Rating : 17
+Runic Ward : 18
+Requires: Level 6 , 7 Str , 7 Dex
+Runeforged Braced Sabatons Armour : 41
+Evasion Rating : 35
+Runic Ward : 26
+Requires: Level 16 , 14 Str , 14 Dex
+Runeforged Stacked Sabatons Armour : 73
+Evasion Rating : 65
+Runic Ward : 34
+Requires: Level 33 , 26 Str , 26 Dex
+Runeforged Covered Sabatons Armour : 96
+Evasion Rating : 86
+Runic Ward : 39
+Requires: Level 45 , 34 Str , 34 Dex
+Runeforged Flexile Sabatons Armour : 113
+Evasion Rating : 102
+Runic Ward : 45
+Requires: Level 54 , 40 Str , 40 Dex
+Runeforged Bold Sabatons Armour : 114
+Evasion Rating : 103
+Runic Ward : 70
+Requires: Level 61 , 45 Str , 45 Dex
+Runeforged Padded Leggings Armour : 20
+Energy Shield : 10
+Runic Ward : 17
+Requires: Level 5 , 7 Str , 7 Int
+Runeforged Secured Leggings Armour : 41
+Energy Shield : 15
+Runic Ward : 26
+Requires: Level 16 , 14 Str , 14 Int
+Runeforged Pelt Leggings Armour : 73
+Energy Shield : 22
+Runic Ward : 34
+Requires: Level 33 , 26 Str , 26 Int
+Runeforged Weaver Leggings Armour : 96
+Energy Shield : 28
+Runic Ward : 39
+Requires: Level 45 , 34 Str , 34 Int
+Runeforged Gilt Leggings Armour : 113
+Energy Shield : 32
+Runic Ward : 45
+Requires: Level 54 , 40 Str , 40 Int
+Runeforged Pious Leggings Armour : 114
+Energy Shield : 32
+Runic Ward : 70
+Requires: Level 61 , 45 Str , 45 Int
+Runeforged Frayed Shoes Evasion Rating : 15
+Energy Shield : 10
+Runic Ward : 17
+Requires: Level 5 , 7 Dex , 7 Int
+Runeforged Threaded Shoes Evasion Rating : 35
+Energy Shield : 15
+Runic Ward : 26
+Requires: Level 16 , 14 Dex , 14 Int
+Runeforged Hunting Shoes Evasion Rating : 65
+Energy Shield : 22
+Runic Ward : 34
+Requires: Level 33 , 26 Dex , 26 Int
+Runeforged Steelpoint Shoes Evasion Rating : 86
+Energy Shield : 28
+Runic Ward : 39
+Requires: Level 45 , 34 Dex , 34 Int
+Runeforged Velour Shoes Evasion Rating : 102
+Energy Shield : 32
+Runic Ward : 45
+Requires: Level 54 , 40 Dex , 40 Int
+Runeforged Bladed Shoes Evasion Rating : 103
+Energy Shield : 32
+Runic Ward : 70
+Requires: Level 61 , 45 Dex , 45 Int
+Runeforged Elegant Greaves Armour : 189
+Runic Ward : 45
+Requires: Level 54 , 72 Str
+Runeforged Carved Greaves Armour : 178
+Runic Ward : 78
+Requires: Level 59 , 78 Str
+Runeforged Studded Boots Evasion Rating : 179
+Runic Ward : 36
+Requires: Level 54 , 72 Dex
+Runeforged Serpentscale Boots Evasion Rating : 170
+Runic Ward : 68
+Requires: Level 59 , 78 Dex
+Runeforged Elegant Slippers Energy Shield : 51
+Runic Ward : 54
+Requires: Level 54 , 72 Int
+Runeforged Dunerunner Sandals Energy Shield : 58
+Runic Ward : 49
+Requires: Level 59 , 78 Int
+Runeforged Bastion Sabatons Armour : 118
+Evasion Rating : 107
+Runic Ward : 39
+Requires: Level 59 , 44 Str , 44 Dex
+Runeforged Shamanistic Leggings Armour : 113
+Energy Shield : 32
+Runic Ward : 49
+Requires: Level 59 , 44 Str , 44 Int
+Runeforged Treerunner Shoes Evasion Rating : 98
+Energy Shield : 30
+Runic Ward : 58
+Requires: Level 59 , 44 Dex , 44 Int
+Runeforged Grand Cuisses Armour : 67
+Evasion Rating : 61
+Energy Shield : 19
+Runic Ward : 53
+Requires: Level 65 , 34 Str , 34 Dex , 34 Int
+Runeforged Splintered Tower Shield Block chance: 26%
+Armour : 18
+Base Movement Speed: -0.03
+Runic Ward : 12
+Runeforged Painted Tower Shield Block chance: 26%
+Armour : 33
+Base Movement Speed: -0.03
+Runic Ward : 15
+Requires: 11 Str
+Runeforged Braced Tower Shield Block chance: 26%
+Armour : 50
+Base Movement Speed: -0.03
+Runic Ward : 18
+Requires: 19 Str
+Runeforged Barricade Tower Shield Block chance: 26%
+Armour : 62
+Base Movement Speed: -0.03
+Runic Ward : 22
+Requires: 25 Str
+Runeforged Effigial Tower Shield Block chance: 26%
+Armour : 76
+Base Movement Speed: -0.03
+Runic Ward : 25
+Requires: 32 Str
+Runeforged Rampart Tower Shield Block chance: 26%
+Armour : 96
+Base Movement Speed: -0.03
+Runic Ward : 27
+Requires: 42 Str
+Runeforged Heraldric Tower Shield Block chance: 26%
+Armour : 111
+Base Movement Speed: -0.03
+Runic Ward : 30
+Requires: 48 Str
+Runeforged Stone Tower Shield Block chance: 26%
+Armour : 119
+Base Movement Speed: -0.03
+Runic Ward : 33
+Requires: 52 Str
+Runeforged Crucible Tower Shield Block chance: 26%
+Armour : 145
+Base Movement Speed: -0.03
+Runic Ward : 36
+Requires: 64 Str
+Runeforged Ancestor Tower Shield Block chance: 26%
+Armour : 160
+Base Movement Speed: -0.03
+Runic Ward : 42
+Requires: 71 Str
+Runeforged Phalanx Tower Shield Block chance: 26%
+Armour : 171
+Base Movement Speed: -0.03
+Runic Ward : 42
+Requires: 77 Str
+Runeforged Defiant Tower Shield Block chance: 26%
+Armour : 165
+Base Movement Speed: -0.03
+Runic Ward : 64
+Requires: 82 Str
+Runeforged Blacksteel Tower Shield Block chance: 26%
+Armour : 153
+Base Movement Speed: -0.03
+Runic Ward : 83
+Requires: 86 Str
+Runeforged Hardwood Targe Block chance: 25%
+Armour : 10
+Evasion Rating : 7
+Base Movement Speed: -0.015
+Runic Ward : 12
+Runeforged Pelage Targe Block chance: 25%
+Armour : 21
+Evasion Rating : 17
+Base Movement Speed: -0.015
+Runic Ward : 17
+Requires: 9 Str , 9 Dex
+Runeforged Studded Targe Block chance: 25%
+Armour : 34
+Evasion Rating : 29
+Base Movement Speed: -0.015
+Runic Ward : 22
+Requires: 15 Str , 15 Dex
+Runeforged Crescent Targe Block chance: 25%
+Armour : 50
+Evasion Rating : 44
+Base Movement Speed: -0.015
+Runic Ward : 30
+Requires: 22 Str , 22 Dex
+Runeforged Chiseled Targe Block chance: 25%
+Armour : 61
+Evasion Rating : 54
+Base Movement Speed: -0.015
+Runic Ward : 33
+Requires: 27 Str , 27 Dex
+Runeforged Feathered Targe Block chance: 25%
+Armour : 67
+Evasion Rating : 60
+Base Movement Speed: -0.015
+Runic Ward : 34
+Requires: 30 Str , 30 Dex
+Runeforged Stratified Targe Block chance: 25%
+Armour : 82
+Evasion Rating : 74
+Base Movement Speed: -0.015
+Runic Ward : 38
+Requires: 37 Str , 37 Dex
+Runeforged Carved Targe Block chance: 25%
+Armour : 89
+Evasion Rating : 81
+Base Movement Speed: -0.015
+Runic Ward : 40
+Requires: 40 Str , 40 Dex
+Runeforged Mosaic Targe Block chance: 25%
+Armour : 94
+Evasion Rating : 85
+Base Movement Speed: -0.015
+Runic Ward : 42
+Requires: 42 Str , 42 Dex
+Runeforged Aureate Targe Block chance: 25%
+Armour : 89
+Evasion Rating : 81
+Base Movement Speed: -0.015
+Runic Ward : 63
+Requires: 45 Str , 45 Dex
+Runeforged Grand Targe Block chance: 25%
+Armour : 84
+Evasion Rating : 77
+Base Movement Speed: -0.015
+Runic Ward : 83
+Requires: 48 Str , 48 Dex
+[DNT-UNUSED] Venerable Defender Block chance: 25%
+Armour : 107
+Evasion Rating : 97
+Base Movement Speed: -0.015
+Runic Ward : 51
+Requires: 64 Str , 64 Dex
+Runeforged Blazon Crest Shield Block chance: 25%
+Armour : 10
+Energy Shield : 6
+Base Movement Speed: -0.015
+Runic Ward : 12
+Runeforged Sigil Crest Shield Block chance: 25%
+Armour : 20
+Energy Shield : 9
+Base Movement Speed: -0.015
+Runic Ward : 16
+Requires: 8 Str , 8 Int
+Runeforged Emblem Crest Shield Block chance: 25%
+Armour : 34
+Energy Shield : 12
+Base Movement Speed: -0.015
+Runic Ward : 22
+Requires: 15 Str , 15 Int
+Runeforged Jingling Crest Shield Block chance: 25%
+Armour : 53
+Energy Shield : 17
+Base Movement Speed: -0.015
+Runic Ward : 31
+Requires: 23 Str , 23 Int
+Runeforged Sectarian Crest Shield Block chance: 25%
+Armour : 61
+Energy Shield : 19
+Base Movement Speed: -0.015
+Runic Ward : 33
+Requires: 27 Str , 27 Int
+Runeforged Omen Crest Shield Block chance: 25%
+Armour : 66
+Energy Shield : 20
+Base Movement Speed: -0.015
+Runic Ward : 34
+Requires: 30 Str , 30 Int
+Runeforged Wayward Crest Shield Block chance: 25%
+Armour : 80
+Energy Shield : 23
+Base Movement Speed: -0.015
+Runic Ward : 38
+Requires: 36 Str , 36 Int
+Runeforged Seer Crest Shield Block chance: 25%
+Armour : 88
+Energy Shield : 25
+Base Movement Speed: -0.015
+Runic Ward : 40
+Requires: 39 Str , 39 Int
+Runeforged Stoic Crest Shield Block chance: 25%
+Armour : 94
+Energy Shield : 27
+Base Movement Speed: -0.015
+Runic Ward : 42
+Requires: 42 Str , 42 Int
+Runeforged Empyreal Crest Shield Block chance: 25%
+Armour : 89
+Energy Shield : 25
+Base Movement Speed: -0.015
+Runic Ward : 63
+Requires: 45 Str , 45 Int
+Runeforged Deified Crest Shield Block chance: 25%
+Armour : 84
+Energy Shield : 24
+Base Movement Speed: -0.015
+Runic Ward : 83
+Requires: 48 Str , 48 Int
+Runeforged Leather Buckler Block chance: 20%
+Evasion Rating : 10
+Runic Ward : 10
+Runeforged Wooden Buckler Block chance: 20%
+Evasion Rating : 18
+Runic Ward : 11
+Requires: Level 5 , 10 Dex
+Runeforged Plated Buckler Block chance: 20%
+Evasion Rating : 31
+Runic Ward : 14
+Requires: Level 11 , 18 Dex
+Runeforged Iron Buckler Block chance: 20%
+Evasion Rating : 42
+Runic Ward : 17
+Requires: Level 16 , 25 Dex
+Runeforged Ridged Buckler Block chance: 20%
+Evasion Rating : 55
+Runic Ward : 21
+Requires: Level 22 , 33 Dex
+Runeforged Spiked Buckler Block chance: 20%
+Evasion Rating : 64
+Runic Ward : 20
+Requires: Level 26 , 38 Dex
+Runeforged Ringed Buckler Block chance: 20%
+Evasion Rating : 79
+Runic Ward : 24
+Requires: Level 33 , 48 Dex
+Runeforged Edged Buckler Block chance: 20%
+Evasion Rating : 92
+Runic Ward : 28
+Requires: Level 39 , 56 Dex
+Runeforged Laminate Buckler Block chance: 20%
+Evasion Rating : 105
+Runic Ward : 29
+Requires: Level 45 , 64 Dex
+Runeforged Pearl Buckler Block chance: 20%
+Evasion Rating : 116
+Runic Ward : 29
+Requires: Level 50 , 71 Dex
+Runeforged Ornate Buckler Block chance: 20%
+Evasion Rating : 124
+Runic Ward : 34
+Requires: Level 54 , 77 Dex
+Runeforged Array Buckler Block chance: 20%
+Evasion Rating : 122
+Runic Ward : 52
+Requires: Level 59 , 83 Dex
+Runeforged Aegis Buckler Block chance: 20%
+Evasion Rating : 111
+Runic Ward : 67
+Requires: Level 61 , 86 Dex
+Runeforged Bulwark Tower Shield Block chance: 26%
+Armour : 144
+Base Movement Speed: -0.03
+Runic Ward : 53
+Requires: 77 Str
+Runeforged Noble Tower Shield Block chance: 26%
+Armour : 171
+Base Movement Speed: -0.03
+Runic Ward : 41
+Requires: 83 Str
+Runeforged Goldworked Tower Shield Block chance: 26%
+Armour : 153
+Base Movement Speed: -0.03
+Runic Ward : 58
+Requires: 86 Str
+Runeforged Polished Targe Block chance: 25%
+Armour : 79
+Evasion Rating : 72
+Base Movement Speed: -0.015
+Runic Ward : 53
+Requires: 42 Str , 42 Dex
+Runeforged Stone Targe Block chance: 25%
+Armour : 94
+Evasion Rating : 85
+Base Movement Speed: -0.015
+Runic Ward : 41
+Requires: 46 Str , 46 Dex
+Runeforged Avian Targe Block chance: 25%
+Armour : 86
+Evasion Rating : 78
+Base Movement Speed: -0.015
+Runic Ward : 59
+Requires: 48 Str , 48 Dex
+Runeforged Dekharan Crest Shield Block chance: 25%
+Armour : 79
+Energy Shield : 22
+Base Movement Speed: -0.015
+Runic Ward : 53
+Requires: 42 Str , 42 Int
+Runeforged Quartered Crest Shield Block chance: 25%
+Armour : 94
+Energy Shield : 26
+Base Movement Speed: -0.015
+Runic Ward : 41
+Requires: 46 Str , 46 Int
+Runeforged Glowering Crest Shield Block chance: 25%
+Armour : 86
+Energy Shield : 24
+Base Movement Speed: -0.015
+Runic Ward : 59
+Requires: 48 Str , 48 Int
+Runeforged Spikeward Buckler Block chance: 20%
+Evasion Rating : 104
+Runic Ward : 42
+Requires: Level 54 , 77 Dex
+Runeforged Jingling Buckler Block chance: 20%
+Evasion Rating : 124
+Runic Ward : 32
+Requires: Level 59 , 83 Dex
+Runeforged Bladeguard Buckler Block chance: 20%
+Evasion Rating : 111
+Runic Ward : 47
+Requires: Level 61 , 86 Dex
+Runeforged Twig Focus Energy Shield : 12
+Runic Ward : 12
+Runeforged Woven Focus Energy Shield : 15
+Runic Ward : 15
+Requires: Level 6 , 11 Int
+Runeforged Antler Focus Energy Shield : 18
+Runic Ward : 17
+Requires: Level 10 , 17 Int
+Runeforged Engraved Focus Energy Shield : 22
+Runic Ward : 22
+Requires: Level 16 , 25 Int
+Runeforged Tonal Focus Energy Shield : 26
+Runic Ward : 24
+Requires: Level 22 , 33 Int
+Runeforged Crystal Focus Energy Shield : 29
+Runic Ward : 25
+Requires: Level 26 , 38 Int
+Runeforged Voodoo Focus Energy Shield : 34
+Runic Ward : 28
+Requires: Level 33 , 48 Int
+Runeforged Plumed Focus Energy Shield : 36
+Runic Ward : 30
+Requires: Level 36 , 52 Int
+Runeforged Runed Focus Energy Shield : 42
+Runic Ward : 32
+Requires: Level 45 , 64 Int
+Runeforged Whorl Focus Energy Shield : 47
+Runic Ward : 34
+Requires: Level 51 , 73 Int
+Runeforged Elegant Focus Energy Shield : 49
+Runic Ward : 42
+Requires: Level 54 , 77 Int
+Runeforged Attuned Focus Energy Shield : 46
+Runic Ward : 63
+Requires: Level 57 , 81 Int
+Runeforged Magus Focus Energy Shield : 43
+Runic Ward : 83
+Requires: Level 61 , 86 Int
+Runeforged Arrayed Focus Energy Shield : 43
+Runic Ward : 45
+Requires: Level 54 , 77 Int
+Runeforged Cultist Focus Energy Shield : 50
+Runic Ward : 32
+Requires: Level 59 , 83 Int
+Runeforged Hallowed Focus Energy Shield : 43
+Runic Ward : 58
+Requires: Level 61 , 86 Int
+Runeforged Soldier Cuirass Armour : 258
+Base Movement Speed: -0.05
+Runic Ward : 365
+Requires: Level 65 , 121 Str
+Runeforged Ornate Plate Armour : 327
+Base Movement Speed: -0.05
+Runic Ward : 236
+Requires: Level 70 , 121 Str
+Regenerate (1.5 — 2.5) % of maximum Life per second
+Runeforged Utzaal Cuirass Armour : 446
+Base Movement Speed: -0.05
+Runic Ward : 107
+Requires: Level 75 , 121 Str
+(30 — 40) % increased Stun Threshold
+Runeforged Warlord Cuirass Armour : 466
+Base Movement Speed: -0.05
+Runic Ward : 86
+Requires: Level 80 , 121 Str
++(15 — 25) % of Armour also applies to Elemental Damage
+Runeforged Swiftstalker Coat Evasion Rating : 442
+Base Movement Speed: -0.03
+Runic Ward : 64
+Requires: Level 65 , 121 Dex
+(20 — 30) % reduced Slowing Potency of Debuffs on You
+Runeforged Slipstrike Vest Evasion Rating : 226
+Base Movement Speed: -0.03
+Runic Ward : 378
+Requires: Level 70 , 121 Dex
+Runeforged Wyrmscale Coat Evasion Rating : 298
+Base Movement Speed: -0.03
+Runic Ward : 236
+Requires: Level 75 , 121 Dex
+(30 — 40) % increased Elemental Ailment Threshold
+Runeforged Corsair Coat Evasion Rating : 406
+Base Movement Speed: -0.03
+Runic Ward : 107
+Requires: Level 80 , 121 Dex
+5 % increased Movement Speed
+Runeforged Vile Robe Energy Shield : 66
+Base Movement Speed: -0.03
+Runic Ward : 387
+Requires: Level 65 , 121 Int
+Runeforged Flowing Raiment Energy Shield : 91
+Base Movement Speed: -0.03
+Runic Ward : 236
+Requires: Level 70 , 121 Int
+(30 — 40) % increased Runic Ward Regeneration Rate
+Runeforged Sacramental Robe Energy Shield : 142
+Base Movement Speed: -0.03
+Runic Ward : 64
+Requires: Level 75 , 121 Int
+(20 — 25) % increased Energy Shield Recharge Rate
+Runeforged Feathered Raiment Energy Shield : 132
+Base Movement Speed: -0.03
+Runic Ward : 133
+Requires: Level 80 , 121 Int
+(5 — 10) % of Damage is taken from Mana before Life
+Runeforged Dastard Armour Armour : 180
+Evasion Rating : 164
+Base Movement Speed: -0.04
+Runic Ward : 236
+Requires: Level 65 , 67 Str , 67 Dex
++(60 — 80) to maximum Life
+Runeforged Shrouded Mail Armour : 245
+Evasion Rating : 223
+Base Movement Speed: -0.04
+Runic Ward : 107
+Requires: Level 70 , 67 Str , 67 Dex
++(20 — 25) % to Fire Resistance
+Runeforged Shrouded Mail Armour : 245
+Evasion Rating : 223
+Base Movement Speed: -0.04
+Runic Ward : 107
+Requires: Level 70 , 67 Str , 67 Dex
++(20 — 25) % to Cold Resistance
+Runeforged Shrouded Mail Armour : 245
+Evasion Rating : 223
+Base Movement Speed: -0.04
+Runic Ward : 107
+Requires: Level 70 , 67 Str , 67 Dex
++(20 — 25) % to Lightning Resistance
+Runeforged Death Mail Armour : 120
+Evasion Rating : 109
+Base Movement Speed: -0.04
+Runic Ward : 408
+Requires: Level 75 , 67 Str , 67 Dex
+Runeforged Thane Mail Armour : 267
+Evasion Rating : 243
+Base Movement Speed: -0.04
+Runic Ward : 64
+Requires: Level 80 , 67 Str , 67 Dex
+Hits against you have (15 — 25) % reduced Critical Damage Bonus
+Runeforged Wolfskin Mantle Armour : 114
+Energy Shield : 32
+Base Movement Speed: -0.04
+Runic Ward : 417
+Requires: Level 65 , 67 Str , 67 Int
+Runeforged Conjurer Mantle Armour : 245
+Energy Shield : 68
+Base Movement Speed: -0.04
+Runic Ward : 107
+Requires: Level 70 , 67 Str , 67 Int
++(20 — 30) to Spirit
+Runeforged Death Mantle Armour : 191
+Energy Shield : 53
+Base Movement Speed: -0.04
+Runic Ward : 215
+Requires: Level 75 , 67 Str , 67 Int
++1 % to all Maximum Elemental Resistances
+Runeforged Seastorm Mantle Armour : 112
+Energy Shield : 31
+Base Movement Speed: -0.04
+Runic Ward : 344
+Requires: Level 80 , 67 Str , 67 Int
+(8 — 14) % of Damage taken Recouped as Life
+Runeforged Sleek Jacket Evasion Rating : 114
+Energy Shield : 35
+Base Movement Speed: -0.03
+Runic Ward : 395
+Requires: Level 65 , 67 Dex , 67 Int
+Runeforged Rambler Jacket Evasion Rating : 223
+Energy Shield : 68
+Base Movement Speed: -0.03
+Runic Ward : 107
+Requires: Level 70 , 67 Dex , 67 Int
++(7 — 13) % to Chaos Resistance
+Runeforged Falconer's Jacket Evasion Rating : 186
+Energy Shield : 57
+Base Movement Speed: -0.03
+Runic Ward : 189
+Requires: Level 75 , 67 Dex , 67 Int
+5 % increased Movement Speed
+Runeforged Austere Garb Evasion Rating : 246
+Energy Shield : 75
+Base Movement Speed: -0.03
+Runic Ward : 86
+Requires: Level 80 , 67 Dex , 67 Int
+(10 — 15) % reduced Elemental Ailment Duration on you
+Runeforged Warmonger Greathelm Armour : 305
+Runic Ward : 56
+Requires: Level 65 , 91 Str
+Runeforged Masked Greathelm Armour : 279
+Runic Ward : 85
+Requires: Level 70 , 99 Str
+Runeforged Paragon Greathelm Armour : 351
+Runic Ward : 42
+Requires: Level 75 , 107 Str
+Runeforged Imperial Greathelm Armour : 169
+Runic Ward : 240
+Requires: Level 80 , 115 Str
+Runeforged Woven Cap Evasion Rating : 290
+Runic Ward : 42
+Requires: Level 65 , 91 Dex
+Runeforged Desert Cap Evasion Rating : 243
+Runic Ward : 99
+Requires: Level 70 , 99 Dex
+Runeforged Trapper Hood Evasion Rating : 320
+Runic Ward : 42
+Requires: Level 75 , 107 Dex
+Runeforged Freebooter Cap Evasion Rating : 154
+Runic Ward : 240
+Requires: Level 80 , 115 Dex
+Runeforged Skycrown Tiara Energy Shield : 85
+Runic Ward : 56
+Requires: Level 65 , 91 Int
+Runeforged Sorcerous Tiara Energy Shield : 70
+Runic Ward : 113
+Requires: Level 70 , 99 Int
+Runeforged Kamasan Tiara Energy Shield : 97
+Runic Ward : 42
+Requires: Level 75 , 107 Int
+Runeforged Ancestral Tiara Energy Shield : 47
+Runic Ward : 240
+Requires: Level 80 , 115 Int
+Runeforged Warded Helm Armour : 172
+Evasion Rating : 156
+Runic Ward : 48
+Requires: Level 65 , 50 Str , 50 Dex
+Runeforged Cryptic Helm Armour : 154
+Evasion Rating : 140
+Runic Ward : 85
+Requires: Level 70 , 54 Str , 54 Dex
+Runeforged Champion Helm Armour : 186
+Evasion Rating : 169
+Runic Ward : 56
+Requires: Level 75 , 59 Str , 59 Dex
+Runeforged Gladiatorial Helm Armour : 86
+Evasion Rating : 78
+Runic Ward : 254
+Requires: Level 80 , 63 Str , 63 Dex
+Runeforged Druidic Crown Armour : 168
+Energy Shield : 47
+Runic Ward : 56
+Requires: Level 65 , 50 Str , 50 Int
+Runeforged Saintly Crown Armour : 139
+Energy Shield : 39
+Runic Ward : 113
+Requires: Level 70 , 54 Str , 54 Int
+Runeforged Divine Crown Armour : 186
+Energy Shield : 52
+Runic Ward : 56
+Requires: Level 75 , 59 Str , 59 Int
+Runeforged Cryptic Crown Armour : 86
+Energy Shield : 24
+Runic Ward : 254
+Requires: Level 80 , 63 Str , 63 Int
+Runeforged Brigand Mask Evasion Rating : 160
+Energy Shield : 49
+Runic Ward : 42
+Requires: Level 65 , 50 Dex , 50 Int
+Runeforged Faridun Mask Evasion Rating : 133
+Energy Shield : 41
+Runic Ward : 99
+Requires: Level 70 , 54 Dex , 54 Int
+Runeforged Soaring Mask Evasion Rating : 169
+Energy Shield : 52
+Runic Ward : 56
+Requires: Level 75 , 59 Dex , 59 Int
+Runeforged Grinning Mask Evasion Rating : 78
+Energy Shield : 24
+Runic Ward : 254
+Requires: Level 80 , 63 Dex , 63 Int
+Runeforged Knightly Mitts Armour : 153
+Runic Ward : 28
+Requires: Level 65 , 80 Str
+Runeforged Ornate Mitts Armour : 120
+Runic Ward : 63
+Requires: Level 70 , 87 Str
+Runeforged Vaal Mitts Armour : 169
+Runic Ward : 28
+Requires: Level 75 , 94 Str
+Runeforged Massive Mitts Armour : 78
+Runic Ward : 127
+Requires: Level 80 , 101 Str
+Runeforged Stalking Bracers Evasion Rating : 139
+Runic Ward : 28
+Requires: Level 65 , 80 Dex
+Runeforged Grand Bracers Evasion Rating : 109
+Runic Ward : 63
+Requires: Level 70 , 87 Dex
+Runeforged Barbed Bracers Evasion Rating : 148
+Runic Ward : 35
+Requires: Level 75 , 94 Dex
+Runeforged Polished Bracers Evasion Rating : 77
+Runic Ward : 120
+Requires: Level 80 , 101 Dex
+Runeforged Grim Gloves Energy Shield : 42
+Runic Ward : 28
+Requires: Level 65 , 80 Int
+Runeforged Opulent Gloves Energy Shield : 33
+Runic Ward : 63
+Requires: Level 70 , 87 Int
+Runeforged Vaal Gloves Energy Shield : 49
+Runic Ward : 21
+Requires: Level 75 , 94 Int
+Runeforged Sirenscale Gloves Energy Shield : 21
+Runic Ward : 128
+Requires: Level 80 , 101 Int
+Runeforged Steelmail Gauntlets Armour : 84
+Evasion Rating : 76
+Runic Ward : 28
+Requires: Level 65 , 44 Str , 44 Dex
+Runeforged Commander Gauntlets Armour : 66
+Evasion Rating : 60
+Runic Ward : 63
+Requires: Level 70 , 48 Str , 48 Dex
+Runeforged Cultist Gauntlets Armour : 89
+Evasion Rating : 81
+Runic Ward : 35
+Requires: Level 75 , 52 Str , 52 Dex
+Runeforged Blacksteel Gauntlets Armour : 36
+Evasion Rating : 33
+Runic Ward : 141
+Requires: Level 80 , 55 Str , 55 Dex
+Runeforged Bound Cuffs Armour : 84
+Energy Shield : 23
+Runic Ward : 28
+Requires: Level 65 , 44 Str , 44 Int
+Runeforged Ancient Cuffs Armour : 66
+Energy Shield : 18
+Runic Ward : 63
+Requires: Level 70 , 48 Str , 48 Int
+Runeforged Gleaming Cuffs Armour : 93
+Energy Shield : 26
+Runic Ward : 28
+Requires: Level 75 , 52 Str , 52 Int
+Runeforged Adherent Cuffs Armour : 39
+Energy Shield : 11
+Runic Ward : 134
+Requires: Level 80 , 55 Str , 55 Int
+Runeforged War Wraps Evasion Rating : 76
+Energy Shield : 23
+Runic Ward : 28
+Requires: Level 65 , 44 Dex , 44 Int
+Runeforged Elegant Wraps Evasion Rating : 60
+Energy Shield : 18
+Runic Ward : 63
+Requires: Level 70 , 48 Dex , 48 Int
+Runeforged Vaal Wraps Evasion Rating : 85
+Energy Shield : 26
+Runic Ward : 28
+Requires: Level 75 , 52 Dex , 52 Int
+Runeforged Secured Wraps Evasion Rating : 34
+Energy Shield : 10
+Runic Ward : 138
+Requires: Level 80 , 55 Dex , 55 Int
+Runeforged Bulwark Greaves Armour : 229
+Runic Ward : 42
+Requires: Level 65 , 86 Str
+Runeforged Ornate Greaves Armour : 161
+Runic Ward : 116
+Requires: Level 70 , 93 Str
+Runeforged Vaal Greaves Armour : 253
+Runic Ward : 42
+Requires: Level 75 , 101 Str
+Runeforged Tasalian Greaves Armour : 127
+Runic Ward : 180
+Requires: Level 80 , 108 Str
+Runeforged Cinched Boots Evasion Rating : 209
+Runic Ward : 42
+Requires: Level 65 , 86 Dex
+Runeforged Cavalry Boots Evasion Rating : 146
+Runic Ward : 116
+Requires: Level 70 , 93 Dex
+Runeforged Dragonscale Boots Evasion Rating : 222
+Runic Ward : 53
+Requires: Level 75 , 101 Dex
+Runeforged Drakeskin Boots Evasion Rating : 124
+Runic Ward : 169
+Requires: Level 80 , 108 Dex
+Runeforged Bound Sandals Energy Shield : 64
+Runic Ward : 42
+Requires: Level 65 , 86 Int
+Runeforged Luxurious Slippers Energy Shield : 45
+Runic Ward : 116
+Requires: Level 70 , 93 Int
+Runeforged Sandsworn Sandals Energy Shield : 69
+Runic Ward : 49
+Requires: Level 75 , 101 Int
+Runeforged Sekhema Sandals Energy Shield : 34
+Runic Ward : 184
+Requires: Level 80 , 108 Int
+Runeforged Veteran Sabatons Armour : 133
+Evasion Rating : 121
+Runic Ward : 42
+Requires: Level 65 , 47 Str , 47 Dex
+Runeforged Noble Sabatons Armour : 95
+Evasion Rating : 87
+Runic Ward : 116
+Requires: Level 70 , 51 Str , 51 Dex
+Runeforged Fortress Sabatons Armour : 129
+Evasion Rating : 117
+Runic Ward : 63
+Requires: Level 75 , 56 Str , 56 Dex
+Runeforged Blacksteel Sabatons Armour : 64
+Evasion Rating : 59
+Runic Ward : 190
+Requires: Level 80 , 59 Str , 59 Dex
+Runeforged Faithful Leggings Armour : 126
+Energy Shield : 35
+Runic Ward : 42
+Requires: Level 65 , 47 Str , 47 Int
+Runeforged Apostle Leggings Armour : 88
+Energy Shield : 25
+Runic Ward : 116
+Requires: Level 70 , 51 Str , 51 Int
+Runeforged Warlock Leggings Armour : 139
+Energy Shield : 39
+Runic Ward : 42
+Requires: Level 75 , 56 Str , 56 Int
+Runeforged Cryptic Leggings Armour : 59
+Energy Shield : 16
+Runic Ward : 201
+Requires: Level 80 , 59 Str , 59 Int
+Runeforged Wanderer Shoes Evasion Rating : 115
+Energy Shield : 35
+Runic Ward : 42
+Requires: Level 65 , 47 Dex , 47 Int
+Runeforged Charmed Shoes Evasion Rating : 81
+Energy Shield : 25
+Runic Ward : 116
+Requires: Level 70 , 51 Dex , 51 Int
+Runeforged Quickslip Shoes Evasion Rating : 132
+Energy Shield : 40
+Runic Ward : 32
+Requires: Level 75 , 56 Dex , 56 Int
+Runeforged Daggerfoot Shoes Evasion Rating : 56
+Energy Shield : 17
+Runic Ward : 194
+Requires: Level 80 , 59 Dex , 59 Int
+Runeforged Royal Tower Shield Block chance: 26%
+Armour : 193
+Base Movement Speed: -0.03
+Runic Ward : 44
+Requires: 91 Str
+Runeforged Fortress Tower Shield Block chance: 26%
+Armour : 156
+Base Movement Speed: -0.03
+Runic Ward : 106
+Requires: 99 Str
+Runeforged Vaal Tower Shield Block chance: 26%
+Armour : 221
+Base Movement Speed: -0.03
+Runic Ward : 35
+Requires: 107 Str
+Runeforged Tawhoan Tower Shield Block chance: 26%
+Armour : 112
+Base Movement Speed: -0.03
+Runic Ward : 176
+Requires: 115 Str
+Runeforged Mammoth Targe Block chance: 25%
+Armour : 106
+Evasion Rating : 97
+Base Movement Speed: -0.015
+Runic Ward : 44
+Requires: 50 Str , 50 Dex
+Runeforged Baroque Targe Block chance: 25%
+Armour : 86
+Evasion Rating : 78
+Base Movement Speed: -0.015
+Runic Ward : 106
+Requires: 54 Str , 54 Dex
+Runeforged Soaring Targe Block chance: 25%
+Armour : 113
+Evasion Rating : 103
+Base Movement Speed: -0.015
+Runic Ward : 53
+Requires: 59 Str , 59 Dex
+Maintain Ready Stance when you Parry
+parry cant dash [1]
+Runeforged Golden Targe Block chance: 25%
+Armour : 57
+Evasion Rating : 52
+Base Movement Speed: -0.015
+Runic Ward : 185
+Requires: 63 Str , 63 Dex
+Runeforged Intricate Crest Shield Block chance: 25%
+Armour : 106
+Energy Shield : 29
+Base Movement Speed: -0.015
+Runic Ward : 44
+Requires: 50 Str , 50 Int
+Runeforged Sekheman Crest Shield Block chance: 25%
+Armour : 86
+Energy Shield : 24
+Base Movement Speed: -0.015
+Runic Ward : 106
+Requires: 54 Str , 54 Int
+Runeforged Vaal Crest Shield Block chance: 25%
+Armour : 126
+Energy Shield : 35
+Base Movement Speed: -0.015
+Runic Ward : 26
+Requires: 59 Str , 59 Int
+Runeforged Blacksteel Crest Shield Block chance: 25%
+Armour : 52
+Energy Shield : 15
+Base Movement Speed: -0.015
+Runic Ward : 194
+Requires: 63 Str , 63 Int
+Runeforged Ornate Buckler Block chance: 20%
+Evasion Rating : 141
+Runic Ward : 35
+Requires: Level 65 , 91 Dex
+Runeforged Gutspike Buckler Block chance: 20%
+Evasion Rating : 114
+Runic Ward : 85
+Requires: Level 70 , 99 Dex
+Runeforged Ancient Buckler Block chance: 20%
+Evasion Rating : 155
+Runic Ward : 35
+Requires: Level 75 , 107 Dex
+Runeforged Desert Buckler Block chance: 20%
+Evasion Rating : 87
+Runic Ward : 134
+Requires: Level 80 , 115 Dex
+Runeforged Druidic Focus Energy Shield : 55
+Runic Ward : 62
+Requires: Level 65 , 91 Int
+Runeforged Leyline Focus Energy Shield : 47
+Runic Ward : 114
+Requires: Level 70 , 99 Int
+Runeforged Sacred Focus Energy Shield : 68
+Runic Ward : 53
+Requires: Level 75 , 107 Int
+Runeforged Tasalian Focus Energy Shield : 36
+Runic Ward : 181
+Requires: Level 80 , 115 Int
+Runeforged Fur Plate Armour : 275
+Base Movement Speed: -0.05
+Runic Ward : 69
+Requires: Level 38 , 61 Str
+Runemastered Lace Hood Evasion Rating : 90
+Runic Ward : 72
+Requires: Level 38 , 54 Dex
+Runeforged Kalguuran Forgehammer Physical Damage: 59-99
+Critical Hit Chance: 5%
+Attacks per Second: 1.45
+Weapon Range: 1.3
+Requires: Level 65
+Has 3 Sockets
++(100 — 150) to maximum Runic Ward
+Warding Quarterstaff Physical Damage: 47-78
+Critical Hit Chance: 10%
+Attacks per Second: 1.4
+Weapon Range: 1.4
+Requires: Level 65 , 127 Dex , 50 Int
++(30 — 50) to maximum Runic Ward
+Runemastered Warding Quarterstaff Physical Damage: 47-78
+Critical Hit Chance: 10%
+Attacks per Second: 1.6
+Weapon Range: 1.4
+Requires: Level 65 , 127 Dex , 50 Int
++(30 — 50) to maximum Runic Ward
+Runemastered Warding Quarterstaff Physical Damage: 47-78
+Critical Hit Chance: 15%
+Attacks per Second: 1.4
+Weapon Range: 1.4
+Requires: Level 65 , 127 Dex , 50 Int
++(30 — 50) to maximum Runic Ward
+Runemastered Warding Quarterstaff Physical Damage: 78-129
+Critical Hit Chance: 10%
+Attacks per Second: 1.4
+Weapon Range: 1.4
+Requires: Level 65 , 127 Dex , 50 Int
++(30 — 50) to maximum Runic Ward
+Runic Alloy Stack Size: 1 / 10
+Removes a random modifier and augments a Rare item with a new guaranteed modifier
+Ring: +(37 — 49) to maximum Runic Ward
+Amulet: (6 — 10) % increased maximum Runic Ward
+Belt: (15 — 20) % increased Runic Ward Regeneration Rate
+Adaptive Alloy Stack Size: 1 / 10
+Removes a random modifier and augments a Rare item with a new guaranteed modifier
+Staff : Gain (42 — 52) % of Damage as Extra Fire Damage while you are missing Runic Ward
+Wand : Gain (21 — 26) % of Damage as Extra Fire Damage while you are missing Runic Ward
+Sceptre : (30 — 50) % Surpassing Chance to gain a Puppet Master stack whenever you use a Command Skill
+Gloves: (10 — 15) % increased Attack Speed while missing Runic Ward
+Protective Alloy Stack Size: 1 / 10
+Removes a random modifier and augments a Rare item with a new guaranteed modifier
+Belt: Recover (32 — 45) Runic Ward when a Charm is used
+Weapons: +(51 — 74) to maximum Runic Ward
+Shield : Recover (10 — 15) Runic Ward when you Block
+Sovereign Alloy Stack Size: 1 / 10
+Removes a random modifier and augments a Rare item with a new guaranteed modifier
+Weapons: (20 — 30) % increased effect of Socketed Augment Items
+Armour : (24 — 30) % increased Runic Ward
+Jewellery or Belt: (20 — 30) % increased Explicit Resistance Modifier magnitudes
+Lesser Ward Rune Stack Size: 1 / 10
+Armour: +15 to maximum Runic Ward
+Bonded :
+Armour: 15 % increased Global Armour , Evasion and Energy Shield
+Ward Rune Stack Size: 1 / 10
+Requires: Level 15
+Armour: +20 to maximum Runic Ward
+Bonded :
+Armour: 15 % increased Global Armour , Evasion and Energy Shield
+Greater Ward Rune Stack Size: 1 / 10
+Requires: Level 30
+Armour: +25 to maximum Runic Ward
+Bonded :
+Armour: 15 % increased Global Armour , Evasion and Energy Shield
+Perfect Ward Rune Stack Size: 1 / 10
+Requires: Level 50
+Armour: +30 to maximum Runic Ward
+Bonded :
+Armour: 15 % increased Global Armour , Evasion and Energy Shield
+Lesser Charging Rune Stack Size: 1 / 10
+Armour: 8 % increased Runic Ward Regeneration Rate
+Bonded :
+Armour: Regenerate 10 Runic Ward per second
+Charging Rune Stack Size: 1 / 10
+Requires: Level 15
+Armour: 12 % increased Runic Ward Regeneration Rate
+Bonded :
+Armour: Regenerate 15 Runic Ward per second
+Greater Charging Rune Stack Size: 1 / 10
+Requires: Level 30
+Armour: 16 % increased Runic Ward Regeneration Rate
+Bonded :
+Armour: Regenerate 20 Runic Ward per second
+Perfect Charging Rune Stack Size: 1 / 10
+Requires: Level 50
+Armour: 20 % increased Runic Ward Regeneration Rate
+Bonded :
+Armour: Regenerate 25 Runic Ward per second
+Warding Rune of Reinforcement Stack Size: 1 / 10
+Requires: Level 15
+Armour: 20 % increased Runic Ward
+Bonded :
+Armour: Gain 2 % of maximum Life as Extra maximum Runic Ward
+Warding Rune of Protection Stack Size: 1 / 10
+Limited to: 1
+Requires: Level 15
+Armour: Every 4 seconds, gain Guard equal to 20 % of maximum Runic Ward for 2 seconds
+Bonded :
+Armour: 8 % increased Guard gained
+Warding Rune of Disintegration Stack Size: 1 / 10
+Requires: Level 15
+Martial Weapon : Attacks Break Armour equal to 15 % of maximum Runic Ward
+Bonded :
+Martial Weapon : Break 10 % increased Armour
+Warding Rune of Symbiosis Stack Size: 1 / 10
+Limited to: 1
+Requires: Level 30
+Boots : 1% increased Energy Shield Recharge Rate per 30 maximum Runic Ward
+Bonded :
+Boots : Regenerate 1 % of maximum Energy Shield per second
+Warding Rune of Stability Stack Size: 1 / 10
+Requires: Level 30
+Shields: + 4 to Stun Threshold per 10 maximum Runic Ward
+Bonded :
+Shields: 15 % increased Stun buildup while Shapeshifted
+Warding Rune of Glancing Stack Size: 1 / 10
+Requires: Level 30
+Body Armours : + 3 to Deflection Rating per 10 maximum Runic Ward
+Bonded :
+Body Armours : Prevent +1 % of Damage from Deflected Hits
+Warding Rune of Heart Stack Size: 1 / 10
+Limited to: 1
+Requires: Level 30
+Body Armours : Gain 5 % of maximum Life as Extra maximum Runic Ward
+Bonded :
+Body Armours : 1% more Runic Ward Regeneration rate per 2 % of maximum Runic Ward lost from Hits Recently , up to 100% more
+Warding Rune of Nourishment Stack Size: 1 / 10
+Limited to: 1
+Requires: Level 15
+Armour: 15 % Life Recovery from Flasks also applies to Runic Ward
+Bonded :
+Armour: 15 % increased Life Recovery from Flasks
+Warding Rune of Annihilation Stack Size: 1 / 10
+Limited to: 1
+Requires: Level 30
+Martial Weapon : Attacks spend 5 % of your maximum Runic Ward if possible to gain that much added Physical damage
+Bonded :
+Martial Weapon : 10 % reduced Runic Ward Cost Efficiency
+Warding Rune of Armature Stack Size: 1 / 10
+Limited to: 1
+Requires: Level 45
+Martial Weapon : Gain maximum Runic Ward equal to 15 % of this Weapon's maximum damage
+Bonded :
+Martial Weapon : 5 % increased Attack Speed while missing Runic Ward
+Warding Rune of Obsession Stack Size: 1 / 10
+Limited to: 1
+Requires: Level 45
+Wands : All damage taken bypasses Runic Ward , Runic Ward Regeneration Rate is doubled
+Bonded :
+Wands : 12 % increased maximum Runic Ward
+Warding Rune of Equinox Stack Size: 1 / 10
+Limited to: 1
+Requires: Level 45
+Caster Weapon : 60 % less Mana Regeneration Rate, Mana Recovery from Regeneration is also applied to Runic Ward
+Bonded :
+Caster Weapon : 20 % increased Runic Ward Regeneration Rate if you've dealt a Critical Hit Recently
+Warding Rune of Salvaging Stack Size: 1 / 10
+Limited to: 1
+Requires: Level 30
+Sceptres : Recover 3 % of maximum Runic Ward when one of your Reviving Minions is Killed
+Bonded :
+Sceptres : Recover 3 % of maximum Life when one of your Minions is Revived
+Warding Rune of Bodyguards Stack Size: 1 / 10
+Limited to: 1
+Requires: Level 45
+Sceptres : Minions in your Presence have Onslaught while you are on Low Runic Ward
+Bonded :
+Sceptres : Damage of Enemies Hitting you is Unlucky if
+your Runic Ward has been damaged Recently
+Warding Rune of Hollowing Stack Size: 1 / 10
+Limited to: 1
+Requires: Level 45
+Caster Weapon : Gain 15 % of maximum Life as Extra maximum Runic Ward , 15 % less maximum Life
+Bonded :
+Caster Weapon : +1 % to all Maximum Elemental Resistances while on full Runic Ward
+Legacy of Svalinn Limited to: 1 Aldur's Legacy
+Requires: Level 65
+Socket-bound
+Shields: Chance to Block Damage is Lucky , You take 20 % of damage from Blocked Hits
+Bonded :
+Shields: +50 to maximum Runic Ward
+Runemastered Rusted Cuirass Armour : 244
+Base Movement Speed: -0.05
+Runic Ward : 110
+Requires: Level 38 , 61 Str
+Runemastered Iron Cuirass Armour : 260
+Base Movement Speed: -0.05
+Runic Ward : 55
+Requires: Level 38 , 61 Str
+Runemastered Raider Plate Armour : 61
+Base Movement Speed: -0.05
+Runic Ward : 221
+Requires: Level 38 , 61 Str
+Runemastered Maraketh Cuirass Armour : 275
+Base Movement Speed: -0.05
+Runic Ward : 28
+Requires: Level 38 , 61 Str
+Runemastered Steel Plate Armour : 271
+Base Movement Speed: -0.05
+Runic Ward : 43
+Requires: Level 40 , 65 Str
+Runemastered Full Plate Armour : 231
+Base Movement Speed: -0.05
+Runic Ward : 126
+Requires: Level 45 , 72 Str
+Runemastered Vaal Cuirass Armour : 340
+Base Movement Speed: -0.05
+Runic Ward : 93
+Requires: Level 55 , 87 Str
+Runemastered Leather Vest Evasion Rating : 82
+Base Movement Speed: -0.03
+Runic Ward : 165
+Requires: Level 38 , 61 Dex
+Runemastered Quilted Vest Evasion Rating : 178
+Base Movement Speed: -0.03
+Runic Ward : 152
+Requires: Level 38 , 61 Dex
+Runemastered Pathfinder Coat Evasion Rating : 219
+Base Movement Speed: -0.03
+Runic Ward : 55
+Requires: Level 38 , 61 Dex
+Runemastered Shrouded Vest Evasion Rating : 164
+Base Movement Speed: -0.03
+Runic Ward : 138
+Requires: Level 38 , 61 Dex
+Runemastered Rhoahide Coat Evasion Rating : 219
+Base Movement Speed: -0.03
+Runic Ward : 69
+Requires: Level 38 , 61 Dex
+Runemastered Studded Vest Evasion Rating : 301
+Base Movement Speed: -0.03
+Runic Ward : 29
+Requires: Level 40 , 65 Dex
+Runemastered Scout's Vest Evasion Rating : 270
+Base Movement Speed: -0.03
+Runic Ward : 130
+Requires: Level 55 , 87 Dex
+Runemastered Serpentscale Coat Evasion Rating : 385
+Base Movement Speed: -0.03
+Runic Ward : 19
+Requires: Level 55 , 87 Dex
+Runemastered Smuggler Coat Evasion Rating : 406
+Base Movement Speed: -0.03
+Runic Ward : 86
+Requires: Level 65 , 103 Dex
+Runemastered Strider Vest Evasion Rating : 384
+Base Movement Speed: -0.03
+Runic Ward : 107
+Requires: Level 70 , 103 Dex
+Runemastered Exquisite Vest Evasion Rating : 338
+Base Movement Speed: -0.03
+Runic Ward : 86
+Requires: Level 70 , 121 Dex
+Runemastered Adorned Coat Evasion Rating : 361
+Base Movement Speed: -0.03
+Runic Ward : 129
+Requires: Level 80 , 121 Dex
+(30 — 40) % increased Elemental Ailment Threshold
+Runemastered Tattered Robe Energy Shield : 9
+Base Movement Speed: -0.03
+Runic Ward : 138
+Requires: Level 38 , 61 Int
+Runemastered Feathered Robe Energy Shield : 55
+Base Movement Speed: -0.03
+Runic Ward : 99
+Requires: Level 38 , 61 Int
+Runemastered Hexer's Robe Energy Shield : 64
+Base Movement Speed: -0.03
+Runic Ward : 83
+Requires: Level 38 , 61 Int
+Runemastered Bone Raiment Energy Shield : 46
+Base Movement Speed: -0.03
+Runic Ward : 138
+Requires: Level 38 , 61 Int
+Runemastered Silk Robe Energy Shield : 27
+Base Movement Speed: -0.03
+Runic Ward : 110
+Requires: Level 38 , 61 Int
+Runemastered Keth Raiment Energy Shield : 73
+Base Movement Speed: -0.03
+Runic Ward : 55
+Requires: Level 38 , 61 Int
+Runemastered Votive Raiment Energy Shield : 48
+Base Movement Speed: -0.03
+Runic Ward : 186
+Requires: Level 55 , 87 Int
+Runemastered Altar Robe Energy Shield : 72
+Base Movement Speed: -0.03
+Runic Ward : 149
+Requires: Level 55 , 87 Int
+Runemastered Elementalist Robe Energy Shield : 96
+Base Movement Speed: -0.03
+Runic Ward : 75
+Requires: Level 55 , 87 Int
+Runemastered Scholar's Raiment Energy Shield : 124
+Base Movement Speed: -0.03
+Runic Ward : 43
+Requires: Level 65 , 103 Int
+Runemastered Havoc Raiment Energy Shield : 96
+Base Movement Speed: -0.03
+Runic Ward : 129
+Requires: Level 70 , 121 Int
+Runemastered Arcane Raiment Energy Shield : 124
+Base Movement Speed: -0.03
+Runic Ward : 86
+Requires: Level 75 , 121 Int
+(40 — 50) % increased Mana Regeneration Rate
+Runemastered Chain Mail Armour : 151
+Evasion Rating : 135
+Base Movement Speed: -0.04
+Runic Ward : 55
+Requires: Level 38 , 35 Str , 35 Dex
+Runemastered Rogue Armour Armour : 118
+Evasion Rating : 105
+Base Movement Speed: -0.04
+Runic Ward : 83
+Requires: Level 38 , 35 Str , 35 Dex
+Runemastered Vagabond Armour Armour : 143
+Evasion Rating : 128
+Base Movement Speed: -0.04
+Runic Ward : 41
+Requires: Level 38 , 35 Str , 35 Dex
+Runemastered Cloaked Mail Armour : 114
+Evasion Rating : 102
+Base Movement Speed: -0.04
+Runic Ward : 115
+Requires: Level 40 , 36 Str , 36 Dex
+Runemastered Explorer Armour Armour : 199
+Evasion Rating : 180
+Base Movement Speed: -0.04
+Runic Ward : 56
+Requires: Level 55 , 49 Str , 49 Dex
+Runemastered Scale Mail Armour : 187
+Evasion Rating : 170
+Base Movement Speed: -0.04
+Runic Ward : 75
+Requires: Level 55 , 49 Str , 49 Dex
+Runemastered Knight Armour Armour : 175
+Evasion Rating : 159
+Base Movement Speed: -0.04
+Runic Ward : 93
+Requires: Level 55 , 49 Str , 49 Dex
+Runemastered Ancestral Mail Armour : 191
+Evasion Rating : 174
+Base Movement Speed: -0.04
+Runic Ward : 107
+Requires: Level 65 , 57 Str , 57 Dex
+Runemastered Heroic Armour Armour : 136
+Evasion Rating : 124
+Base Movement Speed: -0.04
+Runic Ward : 215
+Requires: Level 65 , 67 Str , 67 Dex
++(60 — 80) to maximum Life
+Runemastered Pilgrim Vestments Armour : 202
+Energy Shield : 60
+Base Movement Speed: -0.04
+Runic Ward : 55
+Requires: Level 38 , 35 Str , 35 Int
+Runemastered Mail Vestments Armour : 118
+Energy Shield : 35
+Base Movement Speed: -0.04
+Runic Ward : 83
+Requires: Level 38 , 35 Str , 35 Int
+Runemastered Shaman Mantle Armour : 141
+Energy Shield : 42
+Base Movement Speed: -0.04
+Runic Ward : 44
+Requires: Level 38 , 35 Str , 35 Int
+Runemastered Ironclad Vestments Armour : 210
+Energy Shield : 60
+Base Movement Speed: -0.04
+Runic Ward : 37
+Requires: Level 55 , 49 Str , 49 Int
+Runemastered Sacrificial Mantle Armour : 210
+Energy Shield : 60
+Base Movement Speed: -0.04
+Runic Ward : 37
+Requires: Level 55 , 49 Str , 49 Int
+Runemastered Cleric Vestments Armour : 187
+Energy Shield : 53
+Base Movement Speed: -0.04
+Runic Ward : 75
+Requires: Level 55 , 49 Str , 49 Int
+Runemastered Tideseer Mantle Armour : 55
+Energy Shield : 15
+Base Movement Speed: -0.04
+Runic Ward : 129
+Requires: Level 65 , 57 Str , 57 Int
+Runemastered Gilded Vestments Armour : 218
+Energy Shield : 61
+Base Movement Speed: -0.04
+Runic Ward : 86
+Requires: Level 65 , 57 Str , 57 Int
+Runemastered Revered Vestments Armour : 232
+Energy Shield : 64
+Base Movement Speed: -0.04
+Runic Ward : 86
+Requires: Level 70 , 67 Str , 67 Int
+Immune to Curses
+(30 — 50) % increased effect of Arcane Surge on you
+Runemastered Revered Vestments Armour : 199
+Energy Shield : 88
+Base Movement Speed: -0.04
+Runic Ward : 86
+Requires: Level 70 , 57 Str , 85 Int
+Immune to Curses
+(10 — 15) % increased Energy Shield Recharge Rate
+Runemastered Revered Vestments Armour : 164
+Energy Shield : 45
+Base Movement Speed: -0.04
+Runic Ward : 301
+Requires: Level 70 , 67 Str , 67 Int
+Immune to Curses
+Runemastered Corvus Mantle Armour : 218
+Energy Shield : 61
+Base Movement Speed: -0.04
+Runic Ward : 86
+Requires: Level 70 , 67 Str , 67 Int
++(20 — 30) to Spirit
+Runemastered Ornate Ringmail Armour : 725
+Energy Shield : 206
+Base Movement Speed: -0.04
+Runic Ward : 130
+Requires: Level 55 , 57 Str , 57 Int
+Runemastered Ancient Mail Armour : 218
+Energy Shield : 61
+Base Movement Speed: -0.04
+Runic Ward : 86
+Requires: Level 70 , 67 Str , 67 Int
+Runemastered Hermit Garb Evasion Rating : 135
+Energy Shield : 45
+Base Movement Speed: -0.03
+Runic Ward : 28
+Requires: Level 38 , 35 Dex , 35 Int
+Runemastered Waxed Jacket Evasion Rating : 113
+Energy Shield : 38
+Base Movement Speed: -0.03
+Runic Ward : 69
+Requires: Level 38 , 35 Dex , 35 Int
+Runemastered Marabout Garb Evasion Rating : 90
+Energy Shield : 30
+Base Movement Speed: -0.03
+Runic Ward : 110
+Requires: Level 38 , 35 Dex , 35 Int
+Runemastered Wayfarer Jacket Evasion Rating : 134
+Energy Shield : 44
+Base Movement Speed: -0.03
+Runic Ward : 43
+Requires: Level 40 , 36 Dex , 36 Int
+Runemastered Anchorite Garb Evasion Rating : 138
+Energy Shield : 43
+Base Movement Speed: -0.03
+Runic Ward : 130
+Requires: Level 55 , 49 Dex , 49 Int
+Runemastered Scalper's Jacket Evasion Rating : 170
+Energy Shield : 53
+Base Movement Speed: -0.03
+Runic Ward : 75
+Requires: Level 55 , 49 Dex , 49 Int
+Runemastered Assassin Garb Evasion Rating : 223
+Energy Shield : 68
+Base Movement Speed: -0.03
+Runic Ward : 43
+Requires: Level 73 , 67 Dex , 67 Int
+5 % increased Movement Speed
+Runemastered Garment Runic Ward : 99
+Requires: Level 38
+Runemastered Grand Regalia Armour : 145
+Evasion Rating : 132
+Energy Shield : 40
+Base Movement Speed: -0.04
+Runic Ward : 86
+Requires: Level 65 , 41 Str , 41 Dex , 41 Int
+Runemastered Sacrificial Regalia Armour : 136
+Evasion Rating : 124
+Energy Shield : 38
+Base Movement Speed: -0.03
+Runic Ward : 215
+Requires: Level 65 , 72 Str , 72 Dex , 72 Int
++1 to Level of all Corrupted Skill Gems
+Runemastered Rusted Greathelm Armour : 360
+Runic Ward : 36
+Requires: Level 38 , 54 Str
+Runemastered Soldier Greathelm Armour : 140
+Runic Ward : 54
+Requires: Level 38 , 54 Str
+Runemastered Wrapped Greathelm Armour : 170
+Runic Ward : 27
+Requires: Level 38 , 54 Str
+Runemastered Spired Greathelm Armour : 115
+Runic Ward : 85
+Requires: Level 40 , 58 Str
+Runemastered Elite Greathelm Armour : 209
+Runic Ward : 61
+Requires: Level 55 , 78 Str
+Runemastered Warrior Greathelm Armour : 111
+Runic Ward : 147
+Requires: Level 55 , 78 Str
+Runemastered Fierce Greathelm Armour : 334
+Runic Ward : 24
+Requires: Level 55 , 78 Str
+Runemastered Shabby Hood Runic Ward : 201
+Requires: Level 38 , 54 Dex
+Runemastered Felt Cap Evasion Rating : 134
+Runic Ward : 54
+Requires: Level 38 , 54 Dex
+Runemastered Hunter Hood Evasion Rating : 73
+Runic Ward : 75
+Requires: Level 40 , 58 Dex
+Runemastered Viper Cap Evasion Rating : 139
+Runic Ward : 110
+Requires: Level 55 , 78 Dex
+Runemastered Corsair Cap Evasion Rating : 202
+Runic Ward : 37
+Requires: Level 55 , 78 Dex
+Runemastered Leatherbound Hood Evasion Rating : 266
+Runic Ward : 28
+Requires: Level 65 , 91 Dex
+Runemastered Velvet Cap Evasion Rating : 222
+Runic Ward : 70
+Requires: Level 65 , 91 Dex
+Runemastered Covert Hood Evasion Rating : 129
+Runic Ward : 124
+Requires: Level 56 , 79 Dex
+Runemastered Plumed Cap Evasion Rating : 178
+Runic Ward : 113
+Requires: Level 65 , 91 Dex
+Runemastered Twig Circlet Energy Shield : 48
+Runic Ward : 36
+Requires: Level 38 , 54 Int
+Runemastered Wicker Tiara Energy Shield : 45
+Runic Ward : 45
+Requires: Level 38 , 54 Int
+Runemastered Beaded Circlet Energy Shield : 24
+Runic Ward : 72
+Requires: Level 38 , 54 Int
+Runemastered Feathered Tiara Energy Shield : 32
+Runic Ward : 98
+Requires: Level 55 , 78 Int
+Runemastered Gold Circlet Energy Shield : 16
+Runic Ward : 196
+Requires: Level 55 , 78 Int
+Runemastered Vermeil Circlet Energy Shield : 67
+Runic Ward : 37
+Requires: Level 55 , 78 Int
+Runemastered Jade Tiara Energy Shield : 45
+Runic Ward : 141
+Requires: Level 65 , 91 Int
+Runemastered Twilight Tiara Energy Shield : 72
+Runic Ward : 56
+Requires: Level 65 , 91 Int
+Runemastered Magus Tiara Energy Shield : 68
+Runic Ward : 70
+Requires: Level 65 , 91 Int
+Runemastered Brimmed Helm Armour : 44
+Evasion Rating : 39
+Runic Ward : 109
+Requires: Level 38 , 31 Str , 31 Dex
+Runemastered Guarded Helm Armour : 275
+Evasion Rating : 247
+Runic Ward : 36
+Requires: Level 38 , 31 Str , 31 Dex
+Runemastered Visored Helm Armour : 77
+Evasion Rating : 69
+Runic Ward : 54
+Requires: Level 38 , 31 Str , 31 Dex
+Runemastered Cowled Helm Armour : 104
+Evasion Rating : 93
+Runic Ward : 19
+Requires: Level 40 , 32 Str , 32 Dex
+Runemastered Shielded Helm Armour : 107
+Evasion Rating : 97
+Runic Ward : 122
+Requires: Level 55 , 43 Str , 43 Dex
+Runemastered Decorated Helm Armour : 161
+Evasion Rating : 146
+Runic Ward : 70
+Requires: Level 65 , 50 Str , 50 Dex
+Runemastered Ancient Visor Armour : 168
+Evasion Rating : 153
+Runic Ward : 59
+Requires: Level 65 , 59 Str , 59 Dex
+Runemastered Iron Crown Armour : 72
+Energy Shield : 21
+Runic Ward : 72
+Requires: Level 38 , 31 Str , 31 Int
+Runemastered Horned Crown Armour : 83
+Energy Shield : 25
+Runic Ward : 54
+Requires: Level 38 , 31 Str , 31 Int
+Runemastered Cultist Crown Armour : 165
+Energy Shield : 50
+Runic Ward : 49
+Requires: Level 38 , 31 Str , 31 Int
+Runemastered Martyr Crown Armour : 66
+Energy Shield : 20
+Runic Ward : 81
+Requires: Level 40 , 32 Str , 32 Int
+Runemastered Heavy Crown Armour : 77
+Energy Shield : 22
+Runic Ward : 122
+Requires: Level 55 , 43 Str , 43 Int
+Runemastered Spiritbone Crown Armour : 116
+Energy Shield : 32
+Runic Ward : 113
+Requires: Level 65 , 50 Str , 50 Int
+Has 3 Sockets
+Runemastered Spiritbone Crown Armour : 116
+Energy Shield : 32
+Runic Ward : 113
+Requires: Level 65 , 50 Str , 50 Int
+(25 — 50) % increased Runic Ward Regeneration Rate
++250 Intelligence Requirement
+100 % reduced Duration of Curses on you
+Runemastered Spiritbone Crown Armour : 116
+Energy Shield : 32
+Runic Ward : 113
+Requires: Level 65 , 50 Str , 50 Int
+Every 5 seconds, gain a Verisium Infusion
+Runemastered Grand Visage Armour : 95
+Evasion Rating : 87
+Energy Shield : 26
+Runic Ward : 155
+Requires: Level 65 , 36 Str , 36 Dex , 36 Int
+Runemastered Tenebrous Crown Armour : 143
+Energy Shield : 40
+Runic Ward : 56
+Requires: Level 65 , 59 Str , 59 Int
+Runemastered Hewn Mask Evasion Rating : 30
+Energy Shield : 10
+Runic Ward : 54
+Requires: Level 38 , 31 Dex , 31 Int
+Runemastered Face Mask Evasion Rating : 118
+Energy Shield : 40
+Runic Ward : 18
+Requires: Level 38 , 31 Dex , 31 Int
+Runemastered Hooded Mask Evasion Rating : 69
+Energy Shield : 23
+Runic Ward : 54
+Requires: Level 38 , 31 Dex , 31 Int
+Runemastered Veiled Mask Evasion Rating : 78
+Energy Shield : 26
+Runic Ward : 57
+Requires: Level 40 , 32 Dex , 32 Int
+Runemastered Tribal Mask Evasion Rating : 105
+Energy Shield : 33
+Runic Ward : 47
+Requires: Level 52 , 41 Dex , 41 Int
+Runemastered Solid Mask Evasion Rating : 125
+Energy Shield : 39
+Runic Ward : 37
+Requires: Level 55 , 43 Dex , 43 Int
+Runemastered Death Mask Evasion Rating : 130
+Energy Shield : 40
+Runic Ward : 70
+Requires: Level 65 , 50 Dex , 50 Int
+Runemastered Stocky Mitts Armour : 50
+Runic Ward : 45
+Requires: Level 38 , 48 Str
+Runemastered Riveted Mitts Armour : 80
+Runic Ward : 23
+Requires: Level 38 , 48 Str
+Runemastered Tempered Mitts Armour : 95
+Runic Ward : 23
+Requires: Level 38 , 48 Str
+Runemastered Bolstered Mitts Armour : 80
+Runic Ward : 27
+Requires: Level 38 , 48 Str
+Runemastered Moulded Mitts Armour : 70
+Runic Ward : 61
+Requires: Level 55 , 68 Str
+Runemastered Titan Mitts Armour : 114
+Runic Ward : 49
+Requires: Level 65 , 80 Str
+Runemastered Suede Bracers Evasion Rating : 63
+Runic Ward : 20
+Requires: Level 38 , 48 Dex
+Runemastered Firm Bracers Evasion Rating : 63
+Runic Ward : 27
+Requires: Level 38 , 48 Dex
+Runemastered Sectioned Bracers Evasion Rating : 76
+Runic Ward : 18
+Requires: Level 38 , 48 Dex
+Runemastered Spined Bracers Evasion Rating : 72
+Runic Ward : 18
+Requires: Level 38 , 48 Dex
+Runemastered Fine Bracers Evasion Rating : 52
+Runic Ward : 52
+Requires: Level 45 , 56 Dex
+Runemastered Torn Gloves Energy Shield : 18
+Runic Ward : 36
+Requires: Level 38 , 48 Int
+Runemastered Sombre Gloves Energy Shield : 24
+Runic Ward : 18
+Requires: Level 39 , 49 Int
+Runemastered Stitched Gloves Energy Shield : 30
+Runic Ward : 23
+Requires: Level 38 , 48 Int
+Runemastered Jewelled Gloves Energy Shield : 21
+Runic Ward : 27
+Requires: Level 38 , 48 Int
+Runemastered Intricate Gloves Energy Shield : 47
+Runic Ward : 24
+Requires: Level 55 , 68 Int
+Runemastered Pauascale Gloves Energy Shield : 30
+Runic Ward : 31
+Requires: Level 55 , 68 Int
+Runemastered Embroidered Gloves Energy Shield : 26
+Runic Ward : 35
+Requires: Level 52 , 64 Int
+Runemastered Ringmail Gauntlets Armour : 44
+Evasion Rating : 39
+Runic Ward : 18
+Requires: Level 38 , 27 Str , 27 Dex
+Runemastered Layered Gauntlets Armour : 52
+Evasion Rating : 47
+Runic Ward : 14
+Requires: Level 38 , 27 Str , 27 Dex
+Runemastered Doubled Gauntlets Armour : 61
+Evasion Rating : 56
+Runic Ward : 24
+Requires: Level 55 , 38 Str , 38 Dex
+Runemastered Plate Gauntlets Armour : 69
+Evasion Rating : 63
+Runic Ward : 12
+Requires: Level 55 , 38 Str , 38 Dex
+Runemastered Burnished Gauntlets Armour : 36
+Evasion Rating : 33
+Runic Ward : 58
+Requires: Level 52 , 36 Str , 36 Dex
+Runemastered Rope Cuffs Armour : 33
+Energy Shield : 10
+Runic Ward : 36
+Requires: Level 38 , 27 Str , 27 Int
+Runemastered Aged Cuffs Armour : 44
+Energy Shield : 13
+Runic Ward : 18
+Requires: Level 38 , 27 Str , 27 Int
+Runemastered Goldcast Cuffs Armour : 77
+Energy Shield : 22
+Runic Ward : 37
+Requires: Level 55 , 38 Str , 38 Int
+Runemastered Verisium Cuffs Armour : 73
+Energy Shield : 21
+Runic Ward : 12
+Requires: Level 55 , 38 Str , 38 Int
+Runemastered Gauze Wraps Runic Ward : 90
+Requires: Level 38 , 27 Dex , 27 Int
+Runemastered Linen Wraps Evasion Rating : 37
+Energy Shield : 12
+Runic Ward : 23
+Requires: Level 38 , 27 Dex , 27 Int
+Runemastered Spiral Wraps Evasion Rating : 38
+Energy Shield : 12
+Runic Ward : 67
+Requires: Level 55 , 38 Dex , 38 Int
+Runemastered Furtive Wraps Evasion Rating : 56
+Energy Shield : 17
+Runic Ward : 24
+Requires: Level 55 , 38 Dex , 38 Int
+Runemastered Utility Wraps Evasion Rating : 49
+Energy Shield : 15
+Runic Ward : 56
+Requires: Level 65 , 44 Dex , 44 Int
+Runemastered Grand Manchettes Armour : 30
+Evasion Rating : 27
+Energy Shield : 8
+Runic Ward : 113
+Requires: Level 65 , 32 Str , 32 Dex , 32 Int
+Runemastered Rough Greaves Armour : 150
+Runic Ward : 27
+Requires: Level 38 , 51 Str
+10 % increased Movement Speed
+Runemastered Iron Greaves Armour : 120
+Runic Ward : 27
+Requires: Level 38 , 51 Str
+5 % increased Movement Speed
+Runemastered Bronze Greaves Armour : 135
+Runic Ward : 20
+Requires: Level 38 , 51 Str
+5 % increased Movement Speed
+Runemastered Trimmed Greaves Armour : 79
+Runic Ward : 71
+Requires: Level 40 , 54 Str
+5 % increased Movement Speed
+Runemastered Stone Greaves Armour : 157
+Runic Ward : 46
+Requires: Level 55 , 73 Str
+Runemastered Laced Boots Evasion Rating : 54
+Runic Ward : 81
+Requires: Level 38 , 51 Dex
+5 % increased Movement Speed
+Runemastered Embossed Boots Evasion Rating : 94
+Runic Ward : 41
+Requires: Level 38 , 51 Dex
+5 % increased Movement Speed
+Runemastered Studded Boots Evasion Rating : 113
+Runic Ward : 28
+Requires: Level 40 , 54 Dex
+Runemastered Lizardscale Boots Evasion Rating : 99
+Runic Ward : 42
+Requires: Level 40 , 54 Dex
+Runemastered Cinched Boots Evasion Rating : 178
+Runic Ward : 74
+Requires: Level 65 , 86 Dex
+Runemastered Straw Sandals Energy Shield : 45
+Runic Ward : 34
+Requires: Level 38 , 51 Int
+5 % increased Movement Speed
+Runemastered Wrapped Sandals Energy Shield : 41
+Runic Ward : 41
+Requires: Level 38 , 51 Int
+5 % increased Movement Speed
+Runemastered Lattice Sandals Energy Shield : 34
+Runic Ward : 34
+Requires: Level 38 , 51 Int
+5 % increased Movement Speed
+Runemastered Silk Slippers Energy Shield : 36
+Runic Ward : 54
+Requires: Level 38 , 51 Int
+Runemastered Feathered Sandals Energy Shield : 33
+Runic Ward : 42
+Requires: Level 40 , 54 Int
+Runemastered Mail Sabatons Armour : 50
+Evasion Rating : 44
+Runic Ward : 54
+Requires: Level 38 , 29 Str , 29 Dex
+5 % increased Movement Speed
+Runemastered Braced Sabatons Armour : 66
+Evasion Rating : 59
+Runic Ward : 34
+Requires: Level 38 , 29 Str , 29 Dex
+5 % increased Movement Speed
+Runemastered Stacked Sabatons Armour : 173
+Evasion Rating : 155
+Runic Ward : 21
+Requires: Level 40 , 30 Str , 30 Dex
+10 % increased Movement Speed
+Runemastered Covered Sabatons Armour : 69
+Evasion Rating : 63
+Runic Ward : 73
+Requires: Level 55 , 41 Str , 41 Dex
+Runemastered Secured Leggings Armour : 58
+Energy Shield : 17
+Runic Ward : 41
+Requires: Level 38 , 29 Str , 29 Int
+5 % increased Movement Speed
+Runemastered Ancient Leggings Armour : 107
+Energy Shield : 30
+Runic Ward : 53
+Requires: Level 65 , 56 Str , 56 Int
+Runemastered Threaded Shoes Evasion Rating : 55
+Energy Shield : 19
+Runic Ward : 34
+Requires: Level 38 , 29 Dex , 29 Int
+5 % increased Movement Speed
+Runemastered Hunting Shoes Evasion Rating : 70
+Energy Shield : 23
+Runic Ward : 28
+Requires: Level 40 , 30 Dex , 30 Int
+Runemastered Velour Shoes Evasion Rating : 85
+Energy Shield : 26
+Runic Ward : 63
+Requires: Level 65 , 47 Dex , 47 Int
+Runemastered Splintered Tower Shield Block chance: 26%
+Armour : 100
+Base Movement Speed: -0.03
+Runic Ward : 23
+Requires: 54 Str
+Runemastered Painted Tower Shield Block chance: 26%
+Armour : 63
+Base Movement Speed: -0.03
+Runic Ward : 57
+Requires: 54 Str
+Runemastered Braced Tower Shield Block chance: 26%
+Armour : 88
+Base Movement Speed: -0.03
+Runic Ward : 34
+Requires: 54 Str
+Runemastered Barricade Tower Shield Block chance: 26%
+Armour : 94
+Base Movement Speed: -0.03
+Runic Ward : 28
+Requires: 54 Str
+Runemastered Effigial Tower Shield Block chance: 26%
+Base Movement Speed: -0.03
+Runic Ward : 113
+Requires: 54 Str
+Runemastered Rampart Tower Shield Block chance: 26%
+Armour : 98
+Base Movement Speed: -0.03
+Runic Ward : 29
+Requires: 58 Str
+Runemastered Heraldric Tower Shield Block chance: 26%
+Armour : 200
+Base Movement Speed: -0.03
+Runic Ward : 42
+Requires: 71 Str
+Runemastered Grand Cuisses Armour : 67
+Evasion Rating : 61
+Energy Shield : 19
+Runic Ward : 148
+Requires: Level 65 , 34 Str , 34 Dex , 34 Int
+Runemastered Crucible Tower Shield Block chance: 26%
+Base Movement Speed: -0.03
+Runic Ward : 250
+Requires: 91 Str
+Runemastered Crucible Tower Shield Block chance: 26%
+Armour : 100
+Base Movement Speed: -0.03
+Runic Ward : 100
+Requires: 91 Str
+Recover (15 — 25) Runic Ward when you Block
+Runemastered Crucible Tower Shield Block chance: 26%
+Evasion Rating : 148
+Base Movement Speed: -0.03
+Runic Ward : 35
+Requires: 91 Dex
+Runemastered Crucible Tower Shield Block chance: 26%
+Armour : 162
+Base Movement Speed: -0.03
+Runic Ward : 35
+Requires: 91 Str
+(15 — 25) % of Damage is taken from Mana before Life
+Runemastered Blacksteel Tower Shield Block chance: 26%
+Armour : 102
+Base Movement Speed: -0.03
+Runic Ward : 88
+Requires: 91 Str
+Runemastered Vaal Tower Shield Block chance: 26%
+Armour : 203
+Base Movement Speed: -0.03
+Runic Ward : 70
+Requires: 107 Str
+Runemastered Glacial Fortress Block chance: 26%
+Armour : 203
+Base Movement Speed: -0.03
+Runic Ward : 53
+Requires: 99 Str
+Runemastered Hardwood Targe Block chance: 25%
+Armour : 55
+Evasion Rating : 49
+Base Movement Speed: -0.015
+Runic Ward : 23
+Requires: 31 Str , 31 Dex
+Runemastered Crescent Targe Block chance: 25%
+Armour : 52
+Evasion Rating : 46
+Base Movement Speed: -0.015
+Runic Ward : 28
+Requires: 31 Str , 31 Dex
+Runemastered Blazon Crest Shield Block chance: 25%
+Armour : 43
+Energy Shield : 13
+Base Movement Speed: -0.015
+Runic Ward : 47
+Requires: 32 Str , 32 Int
+Runemastered Sigil Crest Shield Block chance: 25%
+Armour : 65
+Energy Shield : 19
+Base Movement Speed: -0.015
+Runic Ward : 12
+Requires: 32 Str , 32 Int
+Runemastered Emblem Crest Shield Block chance: 25%
+Armour : 48
+Energy Shield : 14
+Base Movement Speed: -0.015
+Runic Ward : 34
+Requires: 31 Str , 31 Int
+Runemastered Jingling Crest Shield Block chance: 25%
+Armour : 41
+Energy Shield : 12
+Base Movement Speed: -0.015
+Runic Ward : 45
+Requires: 31 Str , 31 Int
+Runemastered Omen Crest Shield Block chance: 25%
+Armour : 42
+Energy Shield : 12
+Base Movement Speed: -0.015
+Runic Ward : 82
+Requires: 38 Str , 38 Int
+Runemastered Leather Buckler Block chance: 20%
+Evasion Rating : 108
+Runic Ward : 36
+Requires: Level 38 , 54 Dex
+Runemastered Wooden Buckler Block chance: 20%
+Evasion Rating : 90
+Runic Ward : 18
+Requires: Level 38 , 54 Dex
+Runemastered Plated Buckler Block chance: 20%
+Evasion Rating : 67
+Runic Ward : 23
+Requires: Level 38 , 54 Dex
+Runemastered Iron Buckler Block chance: 20%
+Evasion Rating : 45
+Runic Ward : 45
+Requires: Level 38 , 54 Dex
+Runemastered Ridged Buckler Block chance: 20%
+Evasion Rating : 66
+Runic Ward : 28
+Requires: Level 40 , 58 Dex
+Runemastered Spiked Buckler Block chance: 20%
+Evasion Rating : 61
+Runic Ward : 33
+Requires: Level 40 , 58 Dex
+Runemastered Ornate Buckler Block chance: 20%
+Evasion Rating : 114
+Runic Ward : 12
+Requires: Level 55 , 78 Dex
+Runemastered Array Buckler Block chance: 20%
+Evasion Rating : 103
+Runic Ward : 33
+Requires: Level 60 , 85 Dex
+Runemastered Venerable Defender Block chance: 26%
+Armour : 203
+Base Movement Speed: -0.03
+Runic Ward : 53
+Requires: 107 Str
+Runemastered Venerable Defender Block chance: 25%
+Energy Shield : 135
+Runic Ward : 53
+Requires: 107 Int
+Runemastered Venerable Defender Block chance: 20%
+Evasion Rating : 185
+Runic Ward : 53
+Requires: 107 Dex
+Runemastered Venerable Defender Block chance: 25%
+Armour : 112
+Evasion Rating : 102
+Base Movement Speed: -0.015
+Runic Ward : 53
+Requires: 67 Str , 67 Dex
+Runemastered Intricate Crest Shield Block chance: 25%
+Armour : 78
+Energy Shield : 22
+Base Movement Speed: -0.015
+Runic Ward : 62
+Requires: 50 Str , 50 Int
+Runemastered Twig Focus Energy Shield : 38
+Runic Ward : 23
+Requires: Level 38 , 54 Int
+Runemastered Woven Focus Energy Shield : 23
+Runic Ward : 45
+Requires: Level 38 , 54 Int
+Runemastered Antler Focus Energy Shield : 23
+Runic Ward : 34
+Requires: Level 38 , 54 Int
+Runemastered Engraved Focus Energy Shield : 38
+Runic Ward : 45
+Requires: Level 38 , 54 Int
+Runemastered Tonal Focus Energy Shield : 19
+Runic Ward : 57
+Requires: Level 38 , 54 Int
+Runemastered Crystal Focus Energy Shield : 23
+Runic Ward : 47
+Requires: Level 40 , 58 Int
+Runemastered Voodoo Focus Energy Shield : 40
+Runic Ward : 31
+Requires: Level 55 , 78 Int
+Runemastered Plumed Focus Energy Shield : 23
+Runic Ward : 106
+Requires: Level 75 , 91 Int
+Runemastered Primal Markings Evasion Rating : 223
+Energy Shield : 68
+Base Movement Speed: -0.03
+Runic Ward : 107
+Requires: Level 80 , 67 Dex , 67 Int
+Concussive Runes
+Support , Attack , Trigger , Melee , Slam , AoE
+Supports Attacks that Hit , causing a Runic Shockwave to erupt under targets they Heavy Stun . The Shockwave costs Runic Ward , and will not Trigger if you do not have enough Runic Ward .
+Leylines
+Buff , Persistent , AoE
+While active, areas of intense runic energy are revealed to you. Standing over them grants you a powerful damage boost but constantly drains your Runic Ward . Running out of Runic Ward causes the energy to temporarily dissipate.
+Hollow Shell
+Spell , Buff , AoE , Duration , Nova
+Sacrifice your Runic Ward to send out an energy pulse that grants nearby Allies Guard .
+Runic Infusion
+Support , Attack , Physical
+Supports Attacks you use or Trigger yourself, causing them to cost Runic Ward to use but deal additional Physical damage based on their Runic Ward cost. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Runeforged Blades
+Support , Attack , Trigger , Projectile , Payoff
+Supports Attacks you use yourself that Hit , causing them to Consume Fully Broken Armour on targets to fire a nova of runic Projectiles at the cost of Runic Ward . The Projectiles cannot Hit the target from which they originated. Cannot Support Skills that Consume Broken Armour .
+Powered by Verisium
+Spell , Repeatable
+Spends Ward to generate Verisium Infusions , which can be used in place of any Elemental Infusions .
+Refutation
+Buff , Spell , Duration , Repeatable
+Spends all your Runic Ward to gain a short-duration Buff that causes you to Block all Blockable Hits and apply Parried to enemies from which you've Blocked a Hit . This Buff is removed if you are Heavy Stunned . While this Buff is active, you cannot be Light Stunned , but Blocking too much damage may Heavy Stun you.
+Repulsion
+Spell , Attack , Trigger , AoE , Physical , Duration , Curse , Repeatable
+Spend Runic Ward to Curse enemies with a Verisium Rune, inflicting them with Fragility. Hitting these enemies removes the Curse to Trigger an explosion, Knocking Back nearby enemies and causing more Stun buildup based on the Fragility on the target Hit .
+Skyfall
+Spell , Minion , AoE , Physical , Cold , Duration , Conditional , Repeatable
+Build Glory by spending Runic Ward . When you have maximum Glory , you may call down a mass of Verisium from the sky, dealing high damage at the targeted location and summoning a Temporary Minion . Targeting close to you will cause you to jump back as you cast. Consumes a Verisium Infusion , if possible, to increase the number of Minions summoned.
+Detonate Living
+Spell , AoE , Physical , Repeatable
+Spend Runic Ward to cause a destabilising Hit against an enemy under the Culling Strike Threshold , making them violently explode. Highlights enemies under the Culling Strike Threshold .
+Animus Exchange
+Spell
+Sacrifice a portion of your Life to recover Runic Ward . Runic Ward recovered by this Skill can Overflow .
+Bitter Dead
+Spell , AoE , Cold , Duration , Repeatable
+Spend Runic Ward and target an area, transforming Corpses into bitter cores that seek out enemies and Chill enemies near them. The cores explode at the end of their duration, creating runes which deal additional Cold damage over time.
+Eternal March
+Spell , Minion
+Spend Runic Ward to instantly Revive your Minions . Prioritises the most powerful minions first.
+Grim Pillars
+Spell , AoE , Cold , Duration , Nova
+Spend Runic Ward to cause damaging Ice-Crystal spears to erupt from the ground around you. These spears can be destroyed for an explosion of Cold damage.
+Verisium Manifestations
+Buff , Minion , Persistent , Duration
+While active, Hitting with an Attack will spend Runic Ward to summon a Verisium Manifestation, a short-lived Temporary Minion that rapidly Attacks nearby enemies, ignoring commands. Enemies will not directly engage these Minions , and can pass through them.
+Remnants of Kalguur
+Buff , Persistent , Remnant
+While active, enemies you Immobilise or kill have a chance to generate a Runic Ward Remnant . These Remnants can Overflow your Runic Ward .
+Runic Extraction
+Support , Remnant
+Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a Verisium Infusion Remnant .
+Wardbound Minions
+Spell , Minion , Cold , Duration
+Spend all your Runic Ward to summon Temporary Wardbound Casters. These Minions target nearby enemies with damaging Cold Spells .
+Fragments Of The Past
+Attack , Trigger , Projectile , AoE , Sustained , Cold , Duration , Fragment
+Spend Runic Ward to create a Verisium volcano that deals damage on initial eruption and Triggers Ice Fragments .
+Conductive Runes
+Attack , AoE , Lightning , Duration , Hazard
+Spend Runic Ward to create a number of Hazardous Runes in a cone in front of you, which arm after a time. After arming, these Runes will activate when enemies step on them, exploding to deal Attack damage that is not based on your Weapon 's damage and apply Electrocution buildup.
+Animus Splinters
+Meta
+Expend a large amount of Runic Ward to instantly create a short-lived copy of yourself that uses a Socketed Skill once, then vanishes. This Skill's cost is equal to the total cost of Socketed Skills. The copy cannot perform Channelled , Remote , Cooldown or Conditional Skills, or summon Minions .
+Scouring Flame
+Support , Fire
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but the Skill to gain a Runic Ward cost.
+Runic Reprieve
+Blocking , Spell , Channelling
+Channel to create a protective bubble all around you, Blocking Hits against you. While Channelling this Skill, you cannot be Light Stunned by Hits you Block , and damage you take from Hits is also removed from Runic Ward . Blocking Hits this way causes you to accumulate Heavy Stun buildup. You cannot recover Runic Ward while this Skill is active.
+Fist Of Kalguur
+Support , Attack , Trigger , Melee , Slam , AoE , Physical , Duration
+Supports Slams you use yourself, allowing them to spend large amounts of Runic Ward to become Runically Boosted. Runically Boosted Slams are Empowered with extra Physical damage and create a rune the first time they hit a target. The rune erupts in an Aftershock after a duration. Cannot Support Channelling Skills.
+Voltaic Barrier
+Attack , Trigger , AoE , Lightning , Duration , Chaining
+Spend Runic Ward to raise a pair of electrified pylons in front of you which project a wall of electricity between them, damaging and Electrocuting enemies caught between them. Projectiles you fire through the wall become energised, and Trigger Voltaic Beam on Hit .
+Healing Runes
+Support , Buff , Persistent
+Supports Persistent Buff Skills, causing you to lose Runic Ward and heal nearby allies based on the Ward lost. Healing done is split between allies who are not on full Life.
+Olroth's Conviction
+Support , Lineage
+Supports Skills that can Empower a specific number of other Skills, causing them to apply to more Skill uses.
+Explosive Transmutation
+Buff , Spell , Persistent , Trigger , AoE , Physical , Lightning , Cold , Fire , Chaos
+While active, picking up Remnants Triggers a deadly explosion, dealing damage at the location of the Remnant based on the type of Remnant picked up.
+Rain of Blades
+Attack , Buff , Trigger , AoE , Duration
+Pour your Runic Ward into conjuring blades. For the duration of the Buff , these blades fall on enemies Hit by your Projectile Attacks .
+Olroth's Hubris
+Support , Lineage
+Supports Attacks you use or Trigger yourself that Hit , causing them to cost Runic Ward to use but deal additional Physical and Cold damage based on their Runic Ward cost, in addition to causing Physical damage to Contribute to Freeze buildup. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Quality
+Quality grants small bonuses to an item depending on the type of item, up to a default maximum of 20%.
+Martial Weapons gain 1% more Physical damage per Quality.
+Armours gain 1% more Armour , Evasion , Energy Shield and Runic Ward per Quality.
+Rings and Amulets have a number of possible quality types that provide bonuses to specific modifiers on the item.
+Flasks gain 1% more Life and Mana recovery per Quality.
+Charms gain 1% increased duration per Quality.
+Skill Gems or equipment that grant Skills grant a specific bonus to their Skill based on their Quality.
+Honour
+Honour is an additional resource you have to manage within the Trial of the Sekhemas. A percentage of the damage you take from enemies in the Trial will be taken from your Honour. If your Honour reaches zero then the Trial is failed.
+Your starting and maximum Honour are the sum of your maximum Life, Energy Shield and Runic Ward . Your maximum Mana is also added if you have [passive_keystone_mind_over_matter|Mind Over Matter].
+You take 35% less Honour damage from enemies within 2 metres of you, scaling to full damage from enemies at least 5 metres away from you.
+Low Runic Ward
+You are on Low Runic Ward if you have 35% of your maximum Runic Ward or less.
+Community Wiki
+Edit
+Runic Ward
+When you run out of life, your Runic Ward will kick in, sustaining your body until your life can return.
+It effectively acts as an extra life pool.
+Of course, when you take enough damage to run out of that, you will still die.
+Every single piece of armor in the game can be upgraded by Verisium Runeforging , even Uniques.
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.

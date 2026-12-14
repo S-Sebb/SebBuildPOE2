@@ -1,0 +1,209 @@
+Ritual Dagger - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+Ritual
+Mechanism
+Legacy of the Maji
+Mysterious Altars
+The Edge of Nothingness
+Omens
+Unique
+Beetlebite
+From Nothing
+Ingenuity
+Pragmatism
+The Burden of Shadows
+Freedom of Faith
+Item
+An Audience with the King
+Head of the King
+Call of the Shadows
+Ritual Tablet
+Omen of Refreshment
+Omen of Resurgence
+Omen of Amelioration
+Omen of Whittling
+Omen of Sinistral Erasure
+Omen of Dextral Erasure
+Omen of Sinistral Alchemy
+Omen of Dextral Alchemy
+Omen of Sinistral Coronation
+Omen of Dextral Coronation
+Omen of Greater Exaltation
+Omen of Sinistral Exaltation
+Omen of Dextral Exaltation
+Omen of Greater Annulment
+Omen of Sinistral Annulment
+Omen of Dextral Annulment
+Boss
+The King in the Mists
+Queen in the Mists
+The Bodach
+FourDagger8Endgame
+">
+Ritual Dagger
+Daggers
+Physical
+Damage:
+20-53
+Critical Hit
+Chance:
+16%
+Attacks per Second:
+1.7
+Weapon Range:
+1.4
+Requires:
+Level 78
+,
+100 Dex
+,
+80 Int
+Ambushing
+Hits
+with this Weapon inflict
+Corrupted Blood
+on
+Hit
+equal to
+(21
+—
+37)
+% of Damage dealt
+DropLevel
+78
+BaseType
+Ritual Dagger
+Class
+Daggers
+Flags
+CanHaveInfluence
+,
+CanBeCorrupted
+,
+CanBeDoubleCorrupted
+,
+CanHaveIncubators
+,
+CanHaveAspects
+,
+CanHaveVeiledMods
+,
+CanScourge
+Type
+Metadata/Items/Weapons/OneHandWeapons/Daggers/FourDagger8Endgame
+Tags
+vaal_basetype, dagger, one_hand_weapon, onehand, weapon
+Icon
+Art/2DItems/Weapons/OneHandWeapons/Daggers/Basetypes/Dagger08
+Ambushing
+Hits
+with this Weapon inflict
+Corrupted Blood
+on
+Hit
+equal to
+(21
+—
+37)
+% of Damage dealt
+Family
+CorruptedBloodFromAmbush
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+local ambushing strikes inflict corrupted blood % damage dealt
+21
+—
+37
+Local
+Base.base_level
+1
+Base.tag
+default, weapon, onehand, dagger, one_hand_weapon
+client.RenderItem
+,
+Mods.stat_description_list
+Data/StatDescriptions/stat_descriptions.csd
+Mods.mod_stat_description_list
+Data/StatDescriptions/advanced_mod_stat_descriptions.csd
+Mods.enable_rarity
+normal, magic, rare, unique
+Mods.inventory_type
+Weapon
+AttributeRequirements.strength_requirement
+100
+AttributeRequirements.dexterity_requirement
+0
+AttributeRequirements.intelligence_requirement
+0
+Weapon.minimum_attack_distance
+0
+Weapon.maximum_attack_distance
+3
+Weapon.minimum_damage
+5
+Weapon.maximum_damage
+10
+Weapon.weapon_speed
+833
+Weapon.critical_chance
+500
+Quality.max_quality
+20
+Sockets.socket_info
+1:5:100
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

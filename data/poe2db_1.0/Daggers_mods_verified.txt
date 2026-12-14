@@ -1,0 +1,18 @@
+VERBATIM 1.0.0 PoE2DB Dagger Modifiers (extracted from https://poe2db.tw/us/Daggers JSON):
+- Suffix T1 "of Unmaking" (ilvl 73, CriticalStrikeChanceIncrease): (57 — 66)% increased Critical Hit Chance
+- Suffix T2 "of Ruin" (ilvl 59, CriticalStrikeChanceIncrease): (47 — 56)% increased Critical Hit Chance
+- Prefix T1 "Merciless" (ilvl 82, LocalPhysicalDamagePercent): (170 — 179)% increased Physical Damage
+- Prefix T2 "Tyrannical" (ilvl 75, LocalPhysicalDamagePercent): (155 — 169)% increased Physical Damage
+- Prefix T1 "Flaring" (ilvl 75, PhysicalDamage): Adds (26 — 39) to (44 — 66) Physical Damage (avg 44)
+- Prefix T2 "Tempered" (ilvl 65, PhysicalDamage): Adds (21 — 31) to (36 — 53) Physical Damage (avg 35)
+- Suffix T1 "of Celebration" (ilvl 77, IncreasedAttackSpeed): (26 — 28)% increased Attack Speed
+
+Honest 10-25 Div 1-Socket Rare Craft Math (NO 2-socket corruption; 1x Iron Rune +20% is ADDITIVE local % inc Phys, 20% Quality is MULTIPLICATIVE x1.20):
+- Crescent Dagger (22-50 = 36 avg, 1.80 APS): (36 + 35) * (1 + 1.55 + 0.40 + 0.20) * 1.20 = 268.4 avg Phys @ 2.05 APS = 550 pDPS; T2/T1 Crit 56-60% -> 23.4-24.0% local crit!
+- Spectral Kris (18-55 = 36.5 avg, 1.75 APS, +7 Max Darkness): (36.5 + 35) * 3.15 * 1.20 = 270.3 avg Phys @ 2.00 APS = 540 pDPS!
+(Sim uses conservative 240-255 avg Phys @ 1.96-2.00 APS = ~475-505 pDPS, easily reachable with T2/T3 rolls + 1x Iron Rune + 20% Quality.)
+
+VERBATIM 1.0.0 PoE2DB Body Armour Bases (from Body_Armours.txt):
+- EV/ES Hybrid: Assassin Garb (Lv73): 285 EV / 87 ES (-3% MS, Gain Acc = Int); Falconer's Jacket (Lv75): 248 EV / 76 ES (+5% MS, -3% MS); Runeforged Assassin Garb (Lv73): 124 EV / 38 ES / 301 Runic Ward (-3% MS)
+- Pure EV: Slipstrike Vest (Lv70): 519 EV (-3% MS); Wyrmscale Coat (Lv75): 451 EV (-3% MS); Corsair Coat (Lv80): 451 EV (+5% MS, -3% MS)
+- EV/AR: Death Mail (Lv75): 313 AR / 285 EV (-4% MS); Overclad/Thane Mail (Lv73/80): 273 AR / 248 EV (-4% MS)

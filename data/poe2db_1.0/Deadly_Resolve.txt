@@ -1,0 +1,354 @@
+Deadly Resolve - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Deadly Resolve SupportGemDeadlyResolve
+Supported Gem /43
+dangerous_resolve_tracker buff
+dangerous_resolve_has_exploded_recently buff
+SupportGemDeadlyResolve ">
+Deadly Resolve
+Support
+Attack , Trigger , AoE , Physical , Channelling , Staged
+Tier: 3 (Item Level 33)
+Category : Deadly Resolve
+Support Requirements : +5 Str
+Supports Channelling Skills you use yourself. While Channelling Supported Skills, periodically gain stages of Deadly Resolve. Expend a stage of Deadly Resolve when a target Hits you to Trigger a deadly slash towards that target.
+Support
+Can Trigger Deadly Resolve once every 0.3 seconds
+Stage duration is 10 seconds
+Gain a stage every 1 second
+3 maximum stages
+Deadly Resolve
+Level: (1 — 20)
+This Skill will copy the Level of the Gem it is Socketed in
+Critical Hit Chance: 5.00%
+Attack Damage: (90 — 438)% of base
+Creates a deadly slash towards the target, dealing Attack damage which is not based on your Weapon .
+(7 — 196) to (11 — 294) base Physical Damage
+Slash radius is 3 metres
+active skill base secondary area of effect radius [0]
+dangerous resolve attack damage +1% final per X armour [5,108]
+dangerous resolve cone angle [120]
+dangerous resolve explosion on receive hit chance % [100]
+ignore skill weapon restrictions [1]
+ignore talisman inherent form restriction [1]
+is area damage [1]
+replace main hand unarmed attack stats with nothing type [1]
+shapeshift ignore form check [1]
+triggerable in any set [1]
+Place into a Skill's Support Gem socket in the Skills Panel to apply its effects to that Skill. You cannot have multiple Support Gems of the same Category socketed within one Skill.
+Show hidden stats
+Skill Gems /3
+Tier
+Gems
+3
+Snipe
+5
+Perfect Strike , Resonating Shield , Fury of the Mountain
+11
+Rampage , Worldcutter
+From /1
+Uncut Support Gem (Level 3)
+Level Effect /40
+Level
+Requires Level
+Str
+Mana
+CooldownTime
+TriggeredDeadlyResolvePlayer
+7 to 11 base Physical Damage
+1
+0
+0
+100%
+0
+90%
+7, 11
+2
+0
+99%
+12, 18
+3
+0
+109%
+18, 28
+4
+0
+120%
+25, 38
+5
+0
+130%
+33, 49
+6
+0
+141%
+41, 61
+7
+0
+153%
+49, 73
+8
+0
+165%
+57, 86
+9
+0
+177%
+67, 100
+10
+0
+189%
+76, 114
+11
+0
+204%
+86, 129
+12
+0
+219%
+97, 145
+13
+0
+237%
+108, 161
+14
+0
+257%
+119, 178
+15
+0
+279%
+131, 196
+16
+0
+304%
+143, 214
+17
+0
+332%
+156, 233
+18
+0
+363%
+169, 253
+19
+0
+398%
+182, 273
+20
+0
+438%
+196, 294
+21
+482%
+211, 316
+22
+530%
+226, 338
+23
+583%
+241, 361
+24
+642%
+257, 385
+25
+706%
+273, 409
+26
+776%
+289, 434
+27
+854%
+307, 460
+28
+939%
+324, 486
+29
+1033%
+342, 513
+30
+1136%
+360, 541
+31
+1250%
+379, 569
+32
+1375%
+399, 598
+33
+1513%
+418, 628
+34
+1664%
+439, 658
+35
+1830%
+459, 689
+36
+2013%
+480, 720
+37
+2215%
+502, 753
+38
+2436%
+524, 785
+39
+2680%
+546, 819
+40
+2948%
+569, 853
+Acronym
+Hit , Weapon , Channelling , Trigger , Armour , Gain , Hits
+Id
+DangerousResolveSupport
+BaseType
+Deadly Resolve
+Class
+Support Gems
+BuffIcon
+ItemType
+Metadata/Items/Gem/SupportGemDeadlyResolve
+Version history /2
+Version
+Changes
+1.0.0
+- Inherently Triggered Skills and Supports which had 0 Mana Cost now have no Cost. Previously this caused sources of added costs (Mana, Life cost, Rage) to apply to these Triggered Skills. The following Skills and Supports are affected by this change: Accelerated Growth, Armour Explosion, Battershout, Blood Explosion, Bone Shrapnel Explosion, Brambleslam, Burning Inscription, Bursting Fen Toads, Caltrops, Catalysing Discharge, Charged Mark Support, Corrupted Cry, Coursing Current, Crash Lightning, Crater, Creeping Chill, Dark Consequences, Deadly Resolve, Decompose, Electromagnetism, Elemental Discharge, Elemental Surge, Embrace The Fall, Empowered Sparks, Fan the Flames, Fiery Death, Fiery Reclamation, Flame Pillar, Fortifying Cry, Fragment Self, Gale Force, Grim Resurrection, Grisly Pyre, Haemocrystals, Hailstorm, Ice Fragments, Iron Ward, Living Lightning, Mana Flare, Meteor, Molten Shower, Plague Bearer, Plague Burst, Poison Spores, Profane Decay, Quill Burst, Righteous Descent, Shattering Spite, Skittering Stone, Soaring Midnight, Starborn Onslaught, Starfall, Static Shocks, Summon Wolf, Tawhoa's Vengeance, Twisted Pact, Valako's Charge, Volcanic Eruption, and Volcanic Steps.
+- Deadly Resolve :Now has 90-438% Attack Damage at gem levels 1-20 (previously 90-367%).
+0.4.0c
+* Updated Deadly Resolve 's description to clarify that stages are expended when triggered.
+Supported Gem /43
+Shield Charge Channel to charge in the target direction. You will crash into enemies on your path, stopping your charge and dealing damage to enemies in an area, and extra damage to the enemies you collided with. While charging, your Shield is raised and you will Block all incoming Blockable hits.
+Supercharged Slam Channel to charge up a heavy swing, drawing earth from the ground to enlarge your mace. Release to Slam the ground, dealing damage in an area around the impact, followed by Aftershocks dealing damage in a larger area. This Skill has its own Attack time, which is not affected by your weapon's attack speed and cannot be modified.
+Perfect Strike Channel to charge up your weapon with Fire . Releasing with Perfect Timing will create a damaging wave of intense Fire .
+Resonating Shield Repeatedly hammer your Shield with your weapon causing damaging shockwaves in an area around you. Enemies hit by the shockwave lose Armour for a duration. While Channelling Resonating Shield, your Shield is raised and you will Block all incoming Blockable hits.
+Detonating Arrow Channel to charge up before firing off a burning arrow. At maximum stages, the arrow will create a Detonating explosion at the end of its flight.
+Snipe Channel to charge up your bow before releasing a powerful shot. Releasing with Perfect Timing causes the arrow to explode on impact and Consume Freeze on directly Hitting . Consuming Freeze enhances the explosion.
+Incinerate Gain fuel by spending Mana on any Skill, then use the accumulated fuel to conjure a torrent of Fire from your hand, Igniting enemies in front of you. The flames grow stronger the longer you Channel . Consumes a Fire Infusion if possible to also create Ignited Ground . Cannot gain fuel while using this skill.
+Soul Extraction Reach forward and Channel to tear the souls of enemies in front of you, dealing Chaos Damage. Removes Decay on the enemy to do massively increased Damage.
+Flameblast Channel to build destructive energy around you. Releasing the energy causes a devastating explosion that is larger and more intense the longer you Channel for.
+Wither Channel a debilitating hex that Withers enemies in the area.
+Crushing Earth Channel to convene the earth around you into an immense boulder Projectile . Loosing the boulder causes a devastating impact at target location that is larger and more intense based on the length of time you spent Channelling .
+Bonestorm Channel to conjure a swarm of bone spikes in the air, then release to fire them at enemies and explode. Shrapnel Impales enemies Hit , causing subsequent Attack Hits against those targets to deal extra damage. Consumes your Power Charges to cause much larger explosions.
+Volcano Uplift a volcano from the earth, damaging enemies standing on it and releasing a spray of molten Projectiles . While the volcano persists, Slamming it will cause another Projectile spray. Channelling this Skill for longer makes the initial eruption more violent, but does not affect subsequent Projectile sprays.
+Blade Plunge Plunge your blade into the ground, damaging nearby targets and sending out multiple fissures that Trigger Buried Blade when they end. All Buried Blades explode after you finish Channelling . Channelling for an additional attack time primes the Buried Blades, causing their explosions to deal more damage in a larger area. Using this Skill from Blood Stance or Sand Stance creates Blood Pools or sand disks around the Buried Blades, damaging nearby enemies for as long as you hold the Skill.
+Blade Plunge
+Buried Blade
+Rampage Shapeshift into a Bear and charge forward, Slamming the ground as you run. Channelling ends after a short amount of time but can be prolonged by spending Rage .
+Raise Shield Raise your Shield to Block all incoming Blockable hits. Release immediately after Blocking when an enemy is close to perform a Shield Bash, damaging and Stunning enemies. While your Shield is raised you cannot be Light Stunned by hits you Block , but Blocking too much damage may Heavy Stun you. You cannot Evade while your Shield is raised, but Evasion instead grants an equal chance to avoid this Heavy Stun buildup.
+Plasma Blast Load your Crossbow with unstable bolts that require a lengthy charging period to fire but deal devastating damage, Pierce through enemies, and explode upon hitting terrain. Additional Projectiles are fired in a spread, unlike other Crossbow Skills.
+Load Plasma Blast
+Plasma Blast
+Meditate Channel to Recharge Energy Shield and allow that Recharge to Overflow . Channelling ends when you take damage or your Energy Shield is fully Overflowed .
+Kelari, the Tainted Sands Summon Kelari, an invulnerable Sand Djinn Minion , to do your bidding. Kelari will only act when you Command him to do so. Kelari delivers swift Hits with massive Critical Hit potential.
+Kelari, the Tainted Sands
+Command: {0}
+Kelari's Judgement
+Gathering Storm Flip backward and Channel to charge your Quarterstaff with Lightning . Releasing causes you to dash towards the target location, damaging enemies along the way. Releasing with Perfect Timing performs a Lightning -assisted dash that releases shockwaves from enemies you dash through. Perfectly Timed dash also explodes Tempest Bells on hit creating a shockwave that deals more damage and has a larger area, leaving Shocked Ground in its wake. This skill cannot be Ancestrally Boosted .
+Hollow Form Channel to create fleeting images of your astral self near the target location. The images perform a Socketed Melee Attack once then vanish, targeting the closest enemy if possible. The images cannot perform Channelled Skills or Conditional Skills. Consuming a Power Charge creates additional images.
+Parry Ready your Buckler or Targe to parry the next Hit you would take, Blocking the Hit and retaliating with a quick sweep that leaves enemies off balance, causing them to take massively increased Attack damage for a short duration. Parrying causes you to accumulate Heavy Stun buildup. You cannot Evade a Hit you could parry, but Evasion instead grants an equal chance to avoid this Heavy Stun buildup. Using this Skill in Ready Stance causes you to dash to the target before Parrying them.
+Parry Ready your Sword to parry the next Hit you would take, Blocking the Hit and retaliating with a quick sweep that leaves enemies off balance, causing them to take massively increased Attack damage for a short duration. Parrying causes you to accumulate Heavy Stun buildup. You cannot Evade a Hit you could parry, but Evasion instead grants an equal chance to avoid this Heavy Stun buildup.
+Parry Ready your Dagger to parry the next Hit you would take, Blocking the Hit and retaliating with a quick sweep that leaves enemies off balance, causing them to take massively increased Attack damage for a short duration. Parrying causes you to accumulate Heavy Stun buildup. You cannot Evade a Hit you could parry, but Evasion instead grants an equal chance to avoid this Heavy Stun buildup.
+Parry Ready your Sword to parry the next Hit you would take, Blocking the Hit and retaliating with a quick sweep that leaves enemies off balance, causing them to take massively increased Attack damage for a short duration. Parrying causes you to accumulate Heavy Stun buildup. You cannot Evade a Hit you could parry, but Evasion instead grants an equal chance to avoid this Heavy Stun buildup.
+Temper Weapon Channel to temper your main hand Melee Martial Weapon . Each hit of the hammer against the anvil Empowers subsequent Attacks to Combust when Hitting enemies.
+Temper Weapon
+Combust
+Oil Barrage Shapeshift into a Wyvern and spit Oil at enemies, creating Oil Ground where the Projectiles land. Consumes Power Charges if possible to instead Channel a sustained barrage of electrified Oil that does not create Oil Ground . Projectiles are fired in sequence, allowing multiple Projectiles to Hit the same target.
+Flame Breath Shapeshift into a Wyvern and take to the skies, immolating enemies with a jet of fire. Channelling ends after a short amount of time but can be prolonged by spending Rage . Consumes a Power Charge if possible to Empower the Skill, Gaining extra Lightning damage and spending Rage more slowly.
+Fury of the Mountain Shapeshift into a Bear and repeatedly pound the ground, creating Molten Fissures that travel randomly in a wide arc in front of you.
+Runic Tempering Channel to imbue your armour with Runic Plates. When you are Hit while you have these plates, some of the damage you would take will be prevented, and this skill will cause backlash, dealing your Thorns damage in an area around your attacker.
+Bloodied Blade Whirl forward and perform two slashing Strikes . Hitting a Parried target Consumes the Debuff to cause an explosion of gore that inflicts Bleeding , and expending a Frenzy Charge to use this Skill causes the explosion from every target Hit . Holding down the Skill places you in Ready Stance , or Blood Stance if it Consumed Parried or expended a Frenzy Charge .
+Bloodied Blade
+Ready Stance
+Sand Scour Step backwards and slash forward while flinging sand, Blinding enemies and Heavy Stunning enemies that are Primed for Stun . Consumes a Frenzy Charge if possible to additionally fire Sand Disks. This Skill can be used while using other Skills to interrupt them, and can be held to enter Ready Stance after use, or Sand Stance instead if an enemy was Heavy Stunned or a Frenzy Charge was Consumed.
+Sand Scour
+Ready Stance
+Gladiator's Prowess Whirl around you, Striking with both of your Swords . Hitting a Parried target Consumes the Debuff to cause an explosion of gore that inflicts Bleeding , and Hitting an enemy that is Primed for Stun will Heavy Stun them. Holding down the Skill places you in a Ready Stance . This Skill can place you in both Blood and Sand Stances . Gain Blood Stance if you caused a blood explosion and Sand Stance if you Heavy Stunned an enemy with this Skill. Consumes a Frenzy Charge if possible to cause Blood explosions on Hit , send out Sand Disks on use, and automatically enter Blood and Sand Stance .
+Gladiator's Prowess
+Ready Stance
+Cyclone Channel to spin rapidly, damaging targets around you and moving forward. Overlapping an Elemental Ground Surface takes on that Element , applying the Elemental Ground Surface 's Debuff to enemies Hit . Using this Skill from Blood or Sand Stances causes blood waves or sand disks to fly out for the first few seconds of Channelling , and spinning over Blood Ground causes it to become Blood-Enhanced .
+Worldcutter Channel to encase your sword with power and release to cleave the world in twain. Using this Skill from Blood or Sand Stances creates Blood Ground or a damaging wall of wind. Each Stage increases the area and damage of Strike . This Skill has its own Attack time.
+Runic Reprieve Channel to create a protective bubble all around you, Blocking Hits against you. While Channelling this Skill, you cannot be Light Stunned by Hits you Block , and damage you take from Hits is also removed from Runic Ward . Blocking Hits this way causes you to accumulate Heavy Stun buildup. You cannot recover Runic Ward while this Skill is active.
+Liberator's Chariot Build Glory by Attacking enemies. When you have maximum Glory , you may Channel to ride into battle on the Liberator's Chariot, causing significant Stun buildup, pushing through enemies and exploding when crashing into obstacles that cannot be pushed. Provides a Banner Aura while Channelling which is placed when the charge ends. The speed of this Skill is affected by movement speed insteaf of Attack speed.
+Dominate Curse all targets in an area after a short delay, summoning any slain monsters under your control for a short duration.
+Dominate
+Dominated Minion
+Blade Vortex Channel to periodically Extract Impales from targets in a large radius around you, creating blades that are pulled into orbit around you. These blades disintegrate after Hitting enemies a fixed number of times, but continue orbiting if you stop Channelling . Your weapon also orbits you as a blade while Channelling , but returns to your hand when you stop.
+Parry [DNT] Ready your Quarterstaff to parry the next Hit you would take, Blocking the Hit and retaliating with a quick sweep that leaves enemies off balance, causing them to take massively increased Attack damage for a short duration. Parrying causes you to accumulate Heavy Stun buildup. You cannot Evade a Hit you could parry, but Evasion instead grants an equal chance to avoid this Heavy Stun buildup.
+Duplicity Prepare yourself to bait an attack and take advantage. The next time a nearby enemy would Hit you, [EngulfInDarkness|Engulf] them and all nearby enemies in Darkness, and teleport behind them in Stealth , leaving a Shade in your position to take the Hit instead and retaliate. Avoiding damage in this way causes you to accumulate Heavy Stun buildup, and none of this Skill's other effects will occur if the Hit Heavy Stuns you.
+Duplicity
+Grasp of Darkness
+Maligaro's Extraction Channel Maligaro's Power, extend your arm and rip the Impales from targets in front of you, pulling the shards into your grasp. Releasing the Skill fires the shards.
+Deadly Resolve
+Getting Hit by an enemy will Trigger Deadly Resolve, dealing Physical damage in an area towards that enemy.
+dangerous_resolve_stack_count
+IsShowCount
+1
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+1
+Code dangerous resolve stack count IsPublic 0 IsLocal 0 IsWeaponLocal 0 IsProxied IsParty 1 IsVirtual 0 IsScalable 1 StatSemantics 3
+Deadly Resolve
+dangerous_resolve_has_exploded_recently
+IsInvisible
+1
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+3
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.
