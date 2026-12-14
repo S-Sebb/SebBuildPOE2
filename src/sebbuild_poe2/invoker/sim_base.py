@@ -586,6 +586,18 @@ def parse_node_stats(node):
             d["cold_res"] += v
             d["light_res"] += v
             continue
+        m = re.search(r"^\+(\d+)% to fire resistance$", low)
+        if m:
+            d["fire_res"] += float(m.group(1))
+            continue
+        m = re.search(r"^\+(\d+)% to cold resistance$", low)
+        if m:
+            d["cold_res"] += float(m.group(1))
+            continue
+        m = re.search(r"^\+(\d+)% to lightning resistance$", low)
+        if m:
+            d["light_res"] += float(m.group(1))
+            continue
         m = re.search(r"\+(\d+)% to chaos resistance$", low)
         if m:
             d["chaos_res"] += float(m.group(1))
@@ -593,6 +605,18 @@ def parse_node_stats(node):
         m = re.search(r"(\d+)% increased magnitude of shock", low)
         if m:
             d["shock_mag"] += float(m.group(1))
+            continue
+        m = re.search(r"^(\d+)% increased magnitude of chill you inflict$", low)
+        if m:
+            d["chill_mag"] += float(m.group(1))
+            continue
+        m = re.search(r"^(\d+)% increased freeze buildup$", low)
+        if m:
+            d["freeze_buildup_inc"] += float(m.group(1))
+            continue
+        m = re.search(r"^(\d+)% increased chance to shock$", low)
+        if m:
+            d["shock_chance_inc"] += float(m.group(1))
             continue
     return dict(d)
 

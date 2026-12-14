@@ -218,7 +218,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence66",
@@ -234,7 +234,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "unarmed4_",
@@ -306,7 +306,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity5",
@@ -867,7 +867,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (Lv20 + 20Q = 7.5s CD, or Lv1 + Second Wind II for 2 dashes):} +10 Darkness per Stealth (+15 Glory w/ Rune of Renown in Mid+).",
+      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (Lv17 + 20Q = 7.5s CD, or Lv1 + Second Wind II for 2 dashes):} +10 Darkness per Stealth (+15 Glory w/ Rune of Renown in Mid+).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemConceal",
@@ -1060,7 +1060,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Starter Amber Pendant (Amber Amulet, Req Lv8): Anoint: Celestial Concoction | +92 to maximum Life | +65 to maximum Energy Shield | 35% increased maximum Energy Shield | +2 to Level of all Melee Skills | 31% increased Critical Hit Chance | 54% increased Mana Regeneration Rate"
+      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Starter Amber Pendant (Amber Amulet, Req Lv8): +14 to Strength | Anoint: Celestial Concoction | +92 to maximum Life | +65 to maximum Energy Shield | 35% increased maximum Energy Shield | +2 to Level of all Melee Skills | 31% increased Critical Hit Chance | 54% increased Mana Regeneration Rate"
     },
     {
       "inventory_id": "Ring1",
@@ -1070,7 +1070,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Ring 1:} Gale Loop (Prismatic Ring, Req Lv64): Adds 9 to 16 Physical Damage to Attacks | +90 to maximum Life | +130 to maximum Mana | 54% increased Mana Regeneration Rate | +37% to Fire Resistance | +37% to Lightning Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Ring 1:} Gale Loop (Prismatic Ring, Req Lv64): +9% to all Elemental Resistances | Adds 9 to 16 Physical Damage to Attacks | +90 to maximum Life | +130 to maximum Mana | 54% increased Mana Regeneration Rate | +37% to Fire Resistance | +37% to Lightning Resistance"
     },
     {
       "inventory_id": "Ring2",
@@ -1080,7 +1080,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Ring 2:} Void Band (Amethyst Ring, Req Lv40): Adds 9 to 16 Physical Damage to Attacks | +90 to maximum Life | +130 to maximum Mana | 54% increased Mana Regeneration Rate | +37% to Cold Resistance | +20% to Chaos Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Ring 2:} Void Band (Amethyst Ring, Req Lv40): +11% to Chaos Resistance | Adds 9 to 16 Physical Damage to Attacks | +90 to maximum Life | +130 to maximum Mana | 54% increased Mana Regeneration Rate | +37% to Cold Resistance | +20% to Chaos Resistance"
     },
     {
       "inventory_id": "Belt1",
@@ -1090,7 +1090,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Belt:} Starter Heavy Belt (Heavy Belt, Req Lv8): +146 to maximum Life | +115 to maximum Mana | +24 to Strength | +37% to Fire Resistance | +37% to Lightning Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Belt:} Starter Heavy Belt (Heavy Belt, Req Lv8): 25% increased Stun Threshold | Has 1 Charm Slot | +146 to maximum Life | +115 to maximum Mana | +24 to Strength | +37% to Fire Resistance | +37% to Lightning Resistance"
     },
     {
       "inventory_id": "Flask1",

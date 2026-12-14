@@ -24,6 +24,18 @@ from sebbuild_poe2.invoker import sim_base as v10
 
 ADJ = {u: sorted(vs, key=int) for u, vs in v10.ADJ.items()}
 START = v10.START_ID
+POOL_FLOORS = dict(v7sim.POOL_FLOORS)
+
+
+def passes_hard_acceptance(res: dict | None, tier: str) -> bool:
+    """Hard acceptance gate: 0-OOM sustain_ok + defense Pool >= tier floor."""
+    if res is None:
+        return False
+    return bool(
+        res["sustain"]["sustain_ok"]
+        and res["sustain"]["oom_events"] == 0
+        and res["defenses"]["pool"] >= POOL_FLOORS[tier]
+    )
 
 
 def connected_from_start(nodes_set):
@@ -152,9 +164,16 @@ def optimize_chase_profile(args):
     req_jewels = 3
     pool_ids, dist = build_candidate_pool()
 
-    def eval_sc(alloc_no_start, full=False, penalize_junk=True):
+    def eval_sc(alloc_no_start, full=False, penalize_junk=True, enforce_pool=False):
         s = v7sim.eval_v7_build(
-            alloc_no_start, vk, tier, sup_key=spk, detailed=False, lavianga_roll_pct=75.0, full_cycles=full
+            alloc_no_start,
+            vk,
+            tier,
+            sup_key=spk,
+            detailed=False,
+            lavianga_roll_pct=75.0,
+            full_cycles=full,
+            enforce_pool_floor=enforce_pool,
         )
         if s is None:
             return -1.0
@@ -259,7 +278,7 @@ def optimize_chase_profile(args):
 
     def branch_polish(init_set, full=False, max_rounds=8):
         cur = set(init_set)
-        cur_sc = eval_sc(cur - {START}, full=full, penalize_junk=True)
+        cur_sc = eval_sc(cur - {START}, full=full, penalize_junk=True, enforce_pool=True)
         for _ in range(max_rounds):
             improved = False
             _, _, cyc, _ = tree_metrics(cur - {START})
@@ -271,7 +290,7 @@ def optimize_chase_profile(args):
                     if connected_from_start(base) == base:
                         cand = grow_to_budget(base, full=False)
                         if len(cand) - 1 == budget:
-                            sc = eval_sc(cand - {START}, full=full, penalize_junk=True)
+                            sc = eval_sc(cand - {START}, full=full, penalize_junk=True, enforce_pool=True)
                             if sc > cur_sc + 1e-6:
                                 cur, cur_sc, improved = cand, sc, True
                                 break
@@ -286,7 +305,7 @@ def optimize_chase_profile(args):
                 base = cur - br
                 cand = grow_to_budget(base, full=False)
                 if len(cand) - 1 == budget:
-                    sc = eval_sc(cand - {START}, full=full, penalize_junk=True)
+                    sc = eval_sc(cand - {START}, full=full, penalize_junk=True, enforce_pool=True)
                     if sc > best_sc + 1e-5:
                         best_sc, best_cand = sc, cand
             if best_cand is not None:
@@ -312,7 +331,7 @@ def optimize_chase_profile(args):
                     if not any(v in base for v in ADJ[add]):
                         continue
                     cand = base | {add}
-                    sc = eval_sc(cand - {START}, full=full, penalize_junk=True)
+                    sc = eval_sc(cand - {START}, full=full, penalize_junk=True, enforce_pool=True)
                     if sc > cur_sc + 1e-5:
                         cur, cur_sc, improved = cand, sc, True
                         break
@@ -326,8 +345,10 @@ def optimize_chase_profile(args):
     polished = []
     for sd in seeds:
         pol, _ = branch_polish(sd, full=False, max_rounds=5)
-        sc_full = eval_sc(pol - {START}, full=True, penalize_junk=True)
-        polished.append((sc_full, pol))
+        sc_full = eval_sc(pol - {START}, full=True, penalize_junk=True, enforce_pool=True)
+        if sc_full > 0:
+            polished.append((sc_full, pol))
+    assert polished, f"No Chase candidate satisfied hard defense pool floor >= {POOL_FLOORS[tier]}!"
     polished.sort(key=lambda x: -x[0])
 
     best_tree, best_sc = None, -1.0
@@ -350,7 +371,16 @@ def nested_prune_endgame(superset_nodes, target_budget, vk, tier, spk, req_jewel
         ns = s_with_start - {START}
         if sum(1 for x in ns if x in v10.JEWEL_NODES) < req_jewels:
             return -1.0
-        sc = v7sim.eval_v7_build(ns, vk, tier, spk, detailed=False, lavianga_roll_pct=75.0, full_cycles=full)
+        sc = v7sim.eval_v7_build(
+            ns,
+            vk,
+            tier,
+            spk,
+            detailed=False,
+            lavianga_roll_pct=75.0,
+            full_cycles=full,
+            enforce_pool_floor=True,
+        )
         if sc is None:
             return -1.0
         _, _, cyc, dead = tree_metrics(ns)
@@ -408,7 +438,10 @@ def nested_prune_endgame(superset_nodes, target_budget, vk, tier, spk, req_jewel
             break
 
     alloc = sorted(cur - {START}, key=int)
-    res = v7sim.eval_v7_build(alloc, vk, tier, spk, detailed=True, lavianga_roll_pct=75.0)
+    res = v7sim.eval_v7_build(alloc, vk, tier, spk, detailed=True, lavianga_roll_pct=75.0, enforce_pool_floor=True)
+    assert res is not None and res["defenses"]["pool"] >= POOL_FLOORS[tier], (
+        f"Pruned {tier} ({spk}) failed hard defense pool floor >= {POOL_FLOORS[tier]}"
+    )
     return alloc, res, tree_metrics(alloc)
 
 
@@ -541,12 +574,11 @@ if __name__ == "__main__":
                 flush=True,
             )
 
-    # Pick highest-scoring LEGAL Chase winner (sustain_ok=True, oom=0, pool>=7000)!
+    # Pick highest-scoring LEGAL Chase winner (hard gate: sustain_ok=True, oom=0, pool>=7000)!
     legal_chase = [
-        (res["score"], spk, res, tm)
-        for spk, (res, tm) in chase_res.items()
-        if res["sustain"]["sustain_ok"] and res["defenses"]["pool"] >= 7000
+        (res["score"], spk, res, tm) for spk, (res, tm) in chase_res.items() if passes_hard_acceptance(res, "chase")
     ]
+    assert legal_chase, f"No Chase profile passed hard acceptance gate (sustain_ok + pool>={POOL_FLOORS['chase']})!"
     legal_chase.sort(key=lambda x: -x[0])
     _, win_chase_spk, win_chase, win_chase_tm = legal_chase[0]
     print(
@@ -569,16 +601,23 @@ if __name__ == "__main__":
             f"Mana={lres['sustain']['mana_cost_norm']}/{lres['sustain']['rec_norm']} OK={lres['sustain']['sustain_ok']} tm={ltm}",
             flush=True,
         )
-        if lres["sustain"]["sustain_ok"]:
+        if passes_hard_acceptance(lres, "late"):
             late_cands.append((lres["score"], lspk, lnodes, lres, ltm))
+    assert late_cands, f"No Late profile passed hard acceptance gate (sustain_ok + pool>={POOL_FLOORS['late']})!"
     late_cands.sort(key=lambda x: -x[0])
     _, win_late_spk, late_nodes, win_late, late_tm = late_cands[0]
 
     mid_nodes, win_mid, mid_tm = nested_prune_endgame(
         late_nodes, 108, "v8_ele_honed", "mid", "v8_eff2_cc2_ea2_rapid2_ib2", req_jewels=2
     )
+    assert passes_hard_acceptance(win_mid, "mid"), (
+        f"Mid failed hard acceptance gate (sustain_ok + pool>={POOL_FLOORS['mid']}): pool={win_mid['defenses']['pool']}"
+    )
     early_nodes, win_early, early_tm = nested_prune_endgame(
         mid_nodes, 98, "v8_ele_early", "early", "v8_eff2_cc2_ea2_rapid2_ib2", req_jewels=2
+    )
+    assert passes_hard_acceptance(win_early, "early"), (
+        f"Early failed hard acceptance gate (sustain_ok + pool>={POOL_FLOORS['early']}): pool={win_early['defenses']['pool']}"
     )
     for lbl, r, tm in [
         ("Early (98p)", win_early, early_tm),

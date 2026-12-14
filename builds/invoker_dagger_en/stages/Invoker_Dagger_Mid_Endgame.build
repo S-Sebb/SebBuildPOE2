@@ -232,7 +232,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence66",
@@ -248,7 +248,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "unarmed4_",
@@ -320,7 +320,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals23",
@@ -961,7 +961,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (Lv20 + 20Q = 7.5s CD, or Lv1 + Second Wind II for 2 dashes):} +10 Darkness per Stealth (+15 Glory w/ Rune of Renown in Mid+).",
+      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (Lv19 + 20Q = 7.5s CD, or Lv1 + Second Wind II for 2 dashes):} +10 Darkness per Stealth (+15 Glory w/ Rune of Renown in Mid+).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemConceal",
@@ -1154,7 +1154,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Hinekora's Sight (Stellar Amulet, Req Lv24): Anoint: Celestial Concoction | +780 to Accuracy Rating | +780 to Evasion Rating | Cannot be Blinded | Inevitable Attack Critical Hits",
+      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Hinekora's Sight (Stellar Amulet, Req Lv24): +6 to all Attributes | Anoint: Celestial Concoction | +780 to Accuracy Rating | +780 to Evasion Rating | Cannot be Blinded | Inevitable Attack Critical Hits",
       "unique_name": "Hinekora's Sight"
     },
     {
@@ -1165,7 +1165,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Ring 1:} Gale Loop (Prismatic Ring, Req Lv64): Adds 12 to 21 Physical Damage to Attacks | +122 to maximum Life | +136 to maximum Mana | 60% increased Mana Regeneration Rate | +39% to Fire Resistance | +39% to Lightning Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Ring 1:} Gale Loop (Prismatic Ring, Req Lv64): +9% to all Elemental Resistances | Adds 12 to 21 Physical Damage to Attacks | +122 to maximum Life | +136 to maximum Mana | 60% increased Mana Regeneration Rate | +39% to Fire Resistance | +39% to Lightning Resistance"
     },
     {
       "inventory_id": "Ring2",
@@ -1175,7 +1175,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Ring 2:} Void Band (Amethyst Ring, Req Lv40): Adds 12 to 21 Physical Damage to Attacks | +122 to maximum Life | +136 to maximum Mana | 60% increased Mana Regeneration Rate | +39% to Cold Resistance | +22% to Chaos Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Ring 2:} Void Band (Amethyst Ring, Req Lv40): +11% to Chaos Resistance | Adds 12 to 21 Physical Damage to Attacks | +122 to maximum Life | +136 to maximum Mana | 60% increased Mana Regeneration Rate | +39% to Cold Resistance | +22% to Chaos Resistance"
     },
     {
       "inventory_id": "Belt1",
@@ -1185,7 +1185,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Belt:} Mid Shadow Sash (Heavy Belt, Req Lv8): +162 to maximum Life | +31 to Strength | +39% to Fire Resistance | +39% to Lightning Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Belt:} Mid Shadow Sash (Heavy Belt, Req Lv8): 25% increased Stun Threshold | Has 1 Charm Slot | +162 to maximum Life | +33 to Strength | +39% to Fire Resistance | +39% to Lightning Resistance"
     },
     {
       "inventory_id": "Flask1",
