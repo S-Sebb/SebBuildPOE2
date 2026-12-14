@@ -505,8 +505,6 @@ def build_monotonic_travel_plan(
         cs = (11.0 + tst["str"] + gs) * pm_s
         cd = (11.0 + tst["dex"] + gd) * pm_d
         ci = (7.0 + tst["int"] + gi) * pm_i
-        tr_d_pts = 0.0
-        tr_i_pts = 0.0
         new_tr: list[str] = []
         for tnid in sorted(tr_nodes, key=int):
             tr_step = 5.0 * max(0.0, 1.0 + tl_ratio.get(tnid, 0.0))
@@ -515,20 +513,22 @@ def build_monotonic_travel_plan(
                     cs += tr_step * pm_s
                 elif plan[tnid] == "dex":
                     cd += tr_step * pm_d
-                    tr_d_pts += tr_step
                 else:
                     ci += tr_step * pm_i
-                    tr_i_pts += tr_step
             else:
                 new_tr.append(tnid)
 
-        def any_future_needs(kind: str, td_p: float, ti_p: float, _idx: int = idx_s) -> bool:
+        def any_future_needs(kind: str, _idx: int = idx_s) -> bool:
             for j in range(_idx + 1, len(precomp)):
-                _, _, _, r_d, r_i, _, g_d, g_i, t_j, _, _, _, pm_d_j, pm_i_j = precomp[j]
-                if kind == "int" and math.floor((7.0 + t_j["int"] + g_i + ti_p) * pm_i_j) < r_i:
-                    return True
-                if kind == "dex" and math.floor((11.0 + t_j["dex"] + g_d + td_p) * pm_d_j) < r_d:
-                    return True
+                _, _, _, r_d, r_i, _, g_d, g_i, t_j, tr_j, tl_j, _, pm_d_j, pm_i_j = precomp[j]
+                if kind == "int":
+                    ti_j = sum(5.0 * max(0.0, 1.0 + tl_j.get(n, 0.0)) for n in tr_j if plan.get(n) == "int")
+                    if math.floor((7.0 + t_j["int"] + g_i + ti_j) * pm_i_j) < r_i:
+                        return True
+                if kind == "dex":
+                    td_j = sum(5.0 * max(0.0, 1.0 + tl_j.get(n, 0.0)) for n in tr_j if plan.get(n) == "dex")
+                    if math.floor((11.0 + t_j["dex"] + g_d + td_j) * pm_d_j) < r_d:
+                        return True
             return False
 
         for tnid in new_tr:
@@ -536,22 +536,18 @@ def build_monotonic_travel_plan(
             if math.floor(ci) < req_i:
                 plan[tnid] = "int"
                 ci += tr_step * pm_i
-                tr_i_pts += tr_step
             elif math.floor(cd) < req_d:
                 plan[tnid] = "dex"
                 cd += tr_step * pm_d
-                tr_d_pts += tr_step
             elif math.floor(cs) < req_s:
                 plan[tnid] = "str"
                 cs += tr_step * pm_s
-            elif any_future_needs("int", tr_d_pts, tr_i_pts):
+            elif any_future_needs("int"):
                 plan[tnid] = "int"
                 ci += tr_step * pm_i
-                tr_i_pts += tr_step
-            elif any_future_needs("dex", tr_d_pts, tr_i_pts):
+            elif any_future_needs("dex"):
                 plan[tnid] = "dex"
                 cd += tr_step * pm_d
-                tr_d_pts += tr_step
             else:
                 plan[tnid] = "str"
                 cs += tr_step * pm_s
@@ -873,7 +869,11 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
         if (end_result is not None and "max_rage" in end_result.get("offense", {}))
         else (39 if stage_num == 10 else 37)
     )
-    return [
+    sp_info = end_result.get("spirit", {}) if end_result is not None else {}
+    act_sp_gems = set(end_result.get("active_spirit_gems", ())) if end_result is not None else set()
+    include_berserk = (not act_sp_gems) or ("Berserk" in act_sp_gems)
+    use_prec1 = bool(sp_info.get("use_precision1_on_berserk", int(sp_info.get("total", 100)) >= 97))
+    bar_out: list[tuple[str, list[str], str]] = [
         ("Worldcutter", wc_sups, wc_note),
         (
             "Cyclone",
@@ -912,12 +912,25 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
             ["Prolonged Duration II", "Magnified Area II"],
             "<rgb(110, 195, 255)>{27 精魂（20% 品質）：}滿 100 榮耀插旗，+25% 更多攻擊傷害與提高 25% 攻擊速度。",
         ),
-        (
-            "Berserk",
-            ["Precision I"],
-            f"<orange>{{40 精魂（本體 30＋精準 I 10，20% 品質）：}}{berserk_max_rage} 層盛怒提供 +{68 if stage_num == 8 else 69}% 盛怒效果與 +30% 命中率，高生命偷取輕鬆覆蓋掉血。",
-        ),
     ]
+    if include_berserk:
+        if use_prec1:
+            bar_out.append(
+                (
+                    "Berserk",
+                    ["Precision I"],
+                    f"<orange>{{40 精魂（本體 30＋精準 I 10，20% 品質）：}}{berserk_max_rage} 層盛怒提供 +{68 if stage_num == 8 else 69}% 盛怒效果與 +30% 命中率，高生命偷取輕鬆覆蓋掉血。",
+                )
+            )
+        else:
+            bar_out.append(
+                (
+                    "Berserk",
+                    [],
+                    f"<orange>{{30 精魂（本體 30，20% 品質；精魂上限不足故卸除精準 I）：}}{berserk_max_rage} 層盛怒提供 +{68 if stage_num == 8 else 69}% 盛怒效果，高生命偷取輕鬆覆蓋掉血。",
+                )
+            )
+    return bar_out
 
 
 ZH_BASE_MAP = {
@@ -998,29 +1011,45 @@ ZH_KEYSTONE_MAP: dict[str, str] = {
 }
 ZH_NOTABLE_MAP: dict[str, str] = {
     "Acceleration": "加速",
+    "Admonisher": "告誡者",
     "Adrenaline Rush": "腎上腺素激增",
+    "Agile Succession": "敏捷演替",
     "Barbaric Strength": "蠻荒之力",
     "Battle Fever": "戰鬥狂熱",
     "Battle Trance": "戰鬥恍惚",
     "Blade Catcher": "接刃手",
     "Blood Rush": "血脈奔湧",
     "Bloodletting": "放血",
+    "Blurred Motion": "無影行蹤",
+    "Bolstering Yell": "壯膽咆哮",
+    "Bond of the Wolf": "狼之羈絆",
     "Breaking Point": "臨界點",
-    "Burning Strikes": "燃燒打擊",
+    "Brinerot Ferocity": "海盜兇殘",
+    "Burning Strikes": "灼熱打擊",
     "Chakra of Life": "生命脈輪",
+    "Chakra of Rhythm": "韻律脈輪",
+    "Champion of Sarn": "薩恩之冠",
+    "Champion of Theopolis": "費歐普羅斯之冠",
     "Colossal Weapon": "巨型武器",
+    "Concussive Attack": "連續攻擊",
     "Cooked": "熟透",
+    "Crushing Fear": "死懼碎擊",
+    "Crushing Judgement": "粉碎審判",
     "Crushing Verdict": "粉碎裁決",
     "Deafening Cries": "震耳吶喊",
     "Deep Trance": "深度恍惚",
+    "Desensitisation": "麻木適應",
     "Direct Approach": "直搗黃龍",
     "Dispatch Foes": "殲滅強敵",
     "Distant Dreamer": "遠方夢境者",
+    "Dizzying Sweep": "眩旋橫掃",
     "Drenched": "浸透",
     "Enhanced Reflexes": "強化反射",
     "Escape Strategy": "脫身策略",
     "Finality": "終結",
     "Finish the Job": "斬草除根",
+    "Giantslayer": "泰坦殺手",
+    "Goring": "刺穿",
     "Grace of the Ancestors": "先祖恩澤",
     "Greatsword": "巨劍專精",
     "Hale Heart": "強健之心",
@@ -1030,14 +1059,21 @@ ZH_NOTABLE_MAP: dict[str, str] = {
     "Jack of all Trades": "博學多才",
     "Killer Instinct": "殺手本能",
     "Lightning Rod": "避雷針",
+    "Mass Hysteria": "群體癲狂",
     "Master Fletching": "造箭大師",
+    "Overwhelm": "鎮壓",
+    "Overwhelming Strike": "鎮壓打擊",
     "Patient Barrier": "沉著屏障",
     "Polymathy": "通才",
+    "Precision Salvo": "精準齊射",
     "Price of Freedom": "自由之代價",
     "Pure Chaos": "純粹混沌",
     "Pure Power": "純粹力量",
+    "Reaching Strike": "延伸打擊",
+    "Reinvigoration": "重新振作",
     "Sand in the Eyes": "迷眼飛沙",
     "Savagery": "野蠻",
+    "Savoured Blood": "鮮味之血",
     "Shatter Palm": "碎掌",
     "Shattering": "碎裂",
     "Singular Purpose": "專一意志",
@@ -1045,17 +1081,22 @@ ZH_NOTABLE_MAP: dict[str, str] = {
     "Spaghettification": "麵條化",
     "Spectral Ward": "靈體護衛",
     "Stormcharged": "風暴充能",
+    "Stylebender": "風格轉換",
     "Subterfuge Mask": "詭計面具",
     "Tainted Strike": "汙染打擊",
+    "Tenfold Attacks": "十重打擊",
     "The Frenzied Bear": "狂暴巨熊",
     "Throatseeker": "割喉者",
     "Titanic": "泰坦之力",
+    "Unforgiving": "嚴苛",
+    "Urgent Call": "緊急呼喚",
     "Viciousness": "兇殘",
     "Wild Storm": "狂野風暴",
 }
 ZH_RING_MAP: dict[str, str] = {
     "Very Small": "極小型",
     "Small": "小型",
+    "Medium-Small": "中小型",
     "Medium": "中型",
     "Medium-Large": "中大型",
     "Large": "大型",
@@ -1220,6 +1261,7 @@ def translate_mod_zh(line: str) -> str:
         (r"^([0-9.]+)% increased Global Armour, Evasion and Energy Shield$", r"全域護甲、閃避與能量護盾提高 \1%"),
         (r"^([0-9.]+)% increased Armour$", r"護甲值提高 \1%"),
         (r"^([0-9.]+)% increased Evasion Rating$", r"閃避值提高 \1%"),
+        (r"^([0-9.]+)% increased maximum Life$", r"最大生命提高 \1%"),
         (r"^([0-9.]+)% increased maximum Energy Shield$", r"最大能量護盾提高 \1%"),
         (r"^([0-9.]+)% increased Accuracy Rating$", r"命中值提高 \1%"),
         (r"^([0-9.]+)% increased Strength$", r"力量提高 \1%"),
@@ -1230,24 +1272,82 @@ def translate_mod_zh(line: str) -> str:
         (r"^([0-9.]+)% increased Cast Speed$", r"施放速度提高 \1%"),
         (r"^([0-9.]+)% increased Movement Speed$", r"移動速度提高 \1%"),
         (r"^([0-9.]+)% increased Critical Hit Chance$", r"暴擊率提高 \1%"),
+        (r"^([0-9.]+)% increased Critical Hit Chance for Spells$", r"法術暴擊率提高 \1%"),
         (r"^([0-9.]+)% increased Critical Damage Bonus$", r"暴擊傷害加成提高 \1%"),
+        (r"^([0-9.]+)% increased Critical Spell Damage Bonus$", r"法術暴擊傷害加成提高 \1%"),
         (r"^([0-9.]+)% increased Area of Effect$", r"範圍效果提高 \1%"),
         (r"^([0-9.]+)% increased amount of Life Leeched$", r"生命偷取量提高 \1%"),
         (r"^([0-9.]+)% increased amount of Mana Leeched$", r"魔力偷取量提高 \1%"),
         (r"^([0-9.]+)% increased Life Regeneration rate$", r"生命回復率提高 \1%"),
         (r"^([0-9.]+)% increased Mana Regeneration Rate$", r"魔力回復率提高 \1%"),
+        (r"^([0-9.]+)% increased Mana Regeneration Rate while moving$", r"移動時魔力回復率提高 \1%"),
         (r"^([0-9.]+)% increased Cooldown Recovery Rate$", r"冷卻恢復速度提高 \1%"),
         (r"^([0-9.]+)% increased Warcry Cooldown Recovery Rate$", r"戰吼冷卻恢復速度提高 \1%"),
         (r"^([0-9.]+)% increased Warcry Speed$", r"戰吼速度提高 \1%"),
         (r"^([0-9.]+)% increased Impale Magnitude$", r"穿刺效果強度提高 \1%"),
         (r"^([0-9.]+)% increased Bleeding Duration$", r"流血持續時間延長 \1%"),
         (r"^([0-9.]+)% increased Magnitude of Bleeding you inflict$", r"造成流血效果強度提高 \1%"),
+        (r"^Damaging Ailments deal damage ([0-9.]+)% faster$", r"傷害性異常狀態造成傷害速度加快 \1%"),
+        (r"^Debuffs on you expire ([0-9.]+)% faster$", r"你身上的減益效果消退速度加快 \1%"),
+        (r"^([0-9.]+)% reduced Slowing Potency of Debuffs on You$", r"你身上減益效果的緩速強度降低 \1%"),
         (r"^([0-9.]+)% increased Armour Break Duration$", r"破甲持續時間延長 \1%"),
         (r"^Break ([0-9.]+)% increased Armour$", r"破甲量提高 \1%"),
         (r"^([0-9.]+)% increased Stun Threshold$", r"暈眩門檻提高 \1%"),
         (r"^([0-9.]+)% increased Stun Buildup$", r"暈眩累積提高 \1%"),
         (r"^([0-9.]+)% increased Skill Effect Duration$", r"技能效果持續時間延長 \1%"),
+        (r"^([0-9.]+)% increased Flask Effect Duration$", r"藥劑效果持續時間延長 \1%"),
+        (r"^([0-9.]+)% increased Flask Charges gained$", r"獲得藥劑充能提高 \1%"),
         (r"^([0-9.]+)% increased Mana Cost Efficiency$", r"魔力消耗效率提高 \1%"),
+        (r"^([0-9.]+)% increased Culling Strike Threshold$", r"撲殺門檻提高 \1%"),
+        (r"^([0-9.]+)% increased Exposure Effect$", r"曝曬效果提高 \1%"),
+        (r"^([0-9.]+)% increased Ice Crystal Life$", r"冰晶生命提高 \1%"),
+        (r"^([0-9.]+)% increased chance to inflict Ailments$", r"造成異常狀態的機率提高 \1%"),
+        (r"^([0-9.]+)% increased Elemental Ailment Threshold$", r"元素異常狀態門檻提高 \1%"),
+        (r"^([0-9.]+)% chance to Poison on Hit$", r"擊中有 \1% 機率造成中毒"),
+        (r"^([0-9.]+)% chance for Lightning Damage with Hits to be Lucky$", r"擊中閃電傷害有 \1% 機率為幸運"),
+        (r"^([0-9.]+)% increased Damage while your Companion is in your Presence$", r"夥伴在存在範圍內時傷害提高 \1%"),
+        (r"^([0-9.]+)% increased speed of Recoup Effects$", r"傷害轉化恢復速度提高 \1%"),
+        (r"^([0-9.]+)% of Physical Damage prevented Recouped as Life$", r"格擋減免物理傷害的 \1% 轉化為生命恢復"),
+        (r"^([0-9.]+)% of Damage taken Recouped as Mana$", r"承受傷害的 \1% 轉化為魔力恢復"),
+        (r"^Recover ([0-9.]+)% of maximum Life on Killing a Poisoned Enemy$", r"擊殺中毒敵人時回復 \1% 最大生命"),
+        (
+            r"^Regenerate ([0-9.]+)% of maximum Life per Second if you've used a Life Flask in the past 10 seconds$",
+            r"過去 10 秒內使用過生命藥劑時每秒回復 \1% 最大生命",
+        ),
+        (r"^Charms applied to you have ([0-9.]+)% increased Effect$", r"套用於你的護符效果提高 \1%"),
+        (
+            r"^([0-9.]+)% chance when a Charm is used to use another Charm without consuming Charges$",
+            r"使用護符時有 \1% 機率不消耗充能觸發另一護符",
+        ),
+        (r"^Recover ([0-9.]+)% of maximum Mana when a Charm is used$", r"使用護符時回復 \1% 最大魔力"),
+        (r"^Charms gain ([0-9.]+) charges per Second$", r"護符每秒獲得 \1 充能"),
+        (r"^Life Flasks gain ([0-9.]+) charges per Second$", r"生命藥劑每秒獲得 \1 充能"),
+        (r"^Mana Flasks gain ([0-9.]+) charges per Second$", r"魔力藥劑每秒獲得 \1 充能"),
+        (r"^\+([0-9.]+)% Surpassing chance to Pierce a target$", r"+\1% 超越穿透目標機率"),
+        (r"^\+([0-9.]+)% to Thorns Critical Hit Chance$", r"+\1% 荊棘暴擊率"),
+        (
+            r"^Gain Physical Thorns damage equal to ([0-9.]+)% of Item Armour on Equipped Body Armour$",
+            r"獲得等同裝備胸甲護甲值 \1% 的物理荊棘傷害",
+        ),
+        (
+            r"^([0-9.]+)% chance for Trigger skills to refund half of Energy Spent$",
+            r"觸發技能有 \1% 機率返還一半消耗能量",
+        ),
+        (
+            r"^Add ([0-9.]+)% of maximum Energy Shield to your Ailment Threshold$",
+            r"將 \1% 最大能量護盾計入異常狀態門檻",
+        ),
+        (r"^Add ([0-9.]+)% of maximum Energy Shield to your Stun Threshold$", r"將 \1% 最大能量護盾計入暈眩門檻"),
+        (
+            r"^Minions gain ([0-9.]+)% of their maximum Life as Extra maximum Energy Shield$",
+            r"召喚物獲得 \1% 最大生命的額外最大能量護盾",
+        ),
+        (r"^Minions Regenerate ([0-9.]+)% of maximum Life per second$", r"召喚物每秒回復 \1% 最大生命"),
+        (r"^Minions Revive ([0-9.]+)% faster$", r"召喚物復活速度加快 \1%"),
+        (r"^Minions have ([0-9.]+)% increased Attack and Cast Speed$", r"召喚物攻擊與施放速度提高 \1%"),
+        (r"^Minions have ([0-9.]+)% increased Critical Hit Chance$", r"召喚物暴擊率提高 \1%"),
+        (r"^Minions have \+([0-9.]+)% to all Elemental Resistances$", r"召喚物全部元素抗性 +\1%"),
+        (r"^Minions have ([0-9.]+)% additional Physical Damage Reduction$", r"召喚物獲得額外 \1% 物理傷害減免"),
         (
             r"^([0-9.]+)% increased Damage with Hits against Rare and Unique Enemies$",
             r"對稀有與傳奇敵人的擊中傷害提高 \1%",
@@ -1433,7 +1533,8 @@ def stage_gear_notes(stage_num: int, gear_list: list[dict] | None = None) -> lis
         if not it:
             continue
         augs = "、".join(ZH_AUG_MAP[a] for a in it["augments"]) if it["augments"] else "無"
-        anoint = "\n塗油：灼熱打擊" if it.get("anoint_name") == "Burning Strikes" else ""
+        anoint_nm = str(it.get("anoint_name") or "").strip()
+        anoint = f"\n塗油：{_translate_passive_node_name_zh(anoint_nm)}" if anoint_nm else ""
         prefix_note = ""
         if skey == "BodyArmour1":
             prefix_note = "<orange>{防禦核心：}烈炎之袍（絲質之袍，承受 50% 物理傷害轉為火焰傷害，需求 37 智慧），插 2 顆高階肉體符文（+150 生命）大幅拉高物理最大承傷。\n"
@@ -1531,7 +1632,8 @@ def assert_stage_legal(
     seen_lineage: set[str] = set()
     sp_used = 0
     for sk, sups, _ in sbar:
-        assert len(sups) >= 1, f"Stage {stage_num} {sk} has EMPTY support list!"
+        allow_empty_berserk = (sk == "Berserk") and (sp_cap < 97)
+        assert len(sups) >= 1 or allow_empty_berserk, f"Stage {stage_num} {sk} has EMPTY support list!"
         assert len(sups) <= max_sups, f"Stage {stage_num} {sk} has {len(sups)} supports > cap {max_sups}"
         if sk == "Herald of Blood":
             sp_used += 30
@@ -1664,6 +1766,354 @@ def _deserialize_stage_jewels(raw_stage: dict) -> tuple[tuple[je.Jewel, ...] | N
     return jewels, disc
 
 
+_SLOT_MAP_POB = {
+    "Weapon2": "Weapon 1 Swap",
+    "BodyArmour1": "Body Armour",
+    "Helm1": "Helmet",
+    "Gloves1": "Gloves",
+    "Boots1": "Boots",
+    "Amulet1": "Amulet",
+    "Ring1": "Ring 1",
+    "Ring2": "Ring 2",
+    "Belt1": "Belt",
+}
+_MAA_TRAVEL_LABEL_ZH = {"str": "選擇力量（+5 力量）", "dex": "選擇敏捷（+5 敏捷）", "int": "選擇智慧（+5 智慧）"}
+_MAA_ASC_CHOICE_NOTES_ZH = {
+    "32805": "<green>{武器專精套裝 I：}選擇「武器專精：毀滅」（擊殺生成 1 榮耀，加速充能戰爭之旗與沙暴）。",
+    "8478": "<orange>{武器專精套裝 II：}選擇「武器專精：惡意」（賦能攻擊擊中附加穿刺，配震耳吶喊每輪 100% 賦能）。",
+    "30726": "<green>{二昇選擇：}選擇「競技場之血」。",
+    "57008": "<green>{三昇選擇：}選擇「防禦架勢」（每 4 秒偏斜首次擊中並賦予狂怒球）。",
+    "34566": "<green>{四昇選擇：}選擇「卡魯神器」（+200 最大生命、攻擊獲得生命消耗 15% 附加物理傷害）。",
+}
+_MAA_SKILL_ZH = {
+    "Sword Slash": "劍刃斬",
+    "Cyclone": "旋風斬",
+    "Infernal Cry": "煉獄戰吼",
+    "Rending Dash": "風切突刺",
+    "Worldcutter": "滅世天切",
+    "Bloodied Blade": "浴血之刃",
+    "Sand Scour": "沙塵斬",
+    "Sandblast": "沙暴衝擊",
+    "Charged Slash": "充能斬",
+    "Perforate": "裂地刺穿",
+    "Herald of Blood": "鮮血之捷",
+    "War Banner": "戰爭之旗",
+    "Berserk": "狂戰",
+    "Sniper's Mark": "狙擊者印記",
+}
+# ZERO mid-boss weapon swaps: Set I = Rending Dash ONLY; Set II = ALL bossing & Cyclone skills; Both = Persistent Spirit buffs!
+_MAA_SKILL_WS_BINDING = {
+    "Rending Dash": ("I", "<green>{【套裝 I】}"),
+    "Worldcutter": ("II", "<orange>{【套裝 II】}"),
+    "Cyclone": ("II", "<orange>{【套裝 II】}"),
+    "Bloodied Blade": ("II", "<orange>{【套裝 II】}"),
+    "Sand Scour": ("II", "<orange>{【套裝 II】}"),
+    "Infernal Cry": ("II", "<orange>{【套裝 II】}"),
+    "Sandblast": ("II", "<orange>{【套裝 II】}"),
+    "Charged Slash": ("II", "<orange>{【套裝 II】}"),
+    "Perforate": ("II", "<orange>{【套裝 II】}"),
+    "Sniper's Mark": ("II", "<orange>{【套裝 II】}"),
+    "Herald of Blood": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}"),
+    "War Banner": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}"),
+    "Berserk": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}"),
+}
+
+
+def _build_stage_items_and_spec_xml(
+    *,
+    snum: int,
+    sname: str,
+    clv: int,
+    pts: int,
+    alloc_nodes: list[str],
+    disc_list: list[str],
+    ws1_nodes: list[str],
+    ws2_nodes: list[str],
+    asc_nodes: list[str],
+    ws1_tmap: dict[str, str],
+    gear_list: list[dict] | None,
+    next_iid: int,
+    include_flasks: bool = True,
+) -> tuple[list[str], str, str, int]:
+    """Single-source-of-truth PoB2 `<Item>` / `<ItemSet>` / `<Spec>` XML builder shared by `main()` and tests."""
+    items_xml: list[str] = []
+    srefs: list[str] = []
+    smap: dict[str, int] = {}
+    if gear_list is not None:
+        jewels = [it for it in gear_list if it["slot"].startswith("Jewel")]
+        equip = [it for it in gear_list if not it["slot"].startswith("Jewel")]
+        for it in equip:
+            items_xml.append(f'\t\t<Item id="{next_iid}">\n{sx.escape(exp3.item_summary_to_pob_text(it))}\n\t\t</Item>')
+            if it["slot"] == "Weapon2":
+                srefs.append(f'\t\t\t<Slot name="Weapon 1" itemId="{next_iid}"/>')
+                srefs.append(f'\t\t\t<Slot name="Weapon 1 Swap" itemId="{next_iid}"/>')
+            else:
+                srefs.append(f'\t\t\t<Slot name="{_SLOT_MAP_POB[it["slot"]]}" itemId="{next_iid}"/>')
+            next_iid += 1
+        alloc_js = [n for n in alloc_nodes if RAW_NODES[n].get("isJewelSocket")]
+        for jw, nid in _bind_jewels_to_sockets(jewels, alloc_js):
+            items_xml.append(f'\t\t<Item id="{next_iid}">\n{sx.escape(exp3.item_summary_to_pob_text(jw))}\n\t\t</Item>')
+            srefs.append(f'\t\t\t<Slot name="Jewel {nid}" itemId="{next_iid}"/>')
+            smap[nid] = next_iid
+            next_iid += 1
+
+    if include_flasks:
+        if snum <= 6:
+            camp_wep_defs = {
+                1: (
+                    "Vampiric Longsword",
+                    [
+                        "Implicits: 1",
+                        "Leeches 10% of Physical Damage as Life",
+                        "45% increased Physical Damage",
+                        "Adds 5 to 9 Physical Damage",
+                    ],
+                ),
+                2: ("Arced Blade", ["Implicits: 0", "55% increased Physical Damage", "Adds 9 to 16 Physical Damage"]),
+                3: (
+                    "Saw Blade",
+                    [
+                        "Implicits: 1",
+                        "Skills used while Readied have 22% increased Area of Effect",
+                        "65% increased Physical Damage",
+                        "Adds 13 to 22 Physical Damage",
+                    ],
+                ),
+                4: (
+                    "Claymore",
+                    [
+                        "Implicits: 1",
+                        "Culling Strike against Unique Enemies",
+                        "75% increased Physical Damage",
+                        "Adds 16 to 28 Physical Damage",
+                    ],
+                ),
+                5: (
+                    "Montante",
+                    [
+                        "Implicits: 1",
+                        "18% increased Area of Effect for Attacks",
+                        "85% increased Physical Damage",
+                        "Adds 18 to 32 Physical Damage",
+                    ],
+                ),
+                6: (
+                    "Covetous Blade",
+                    [
+                        "Implicits: 1",
+                        "Leeches 18% of Physical Damage as Life",
+                        "95% increased Physical Damage",
+                        "Adds 20 to 36 Physical Damage",
+                    ],
+                ),
+            }
+            wb, wi = camp_wep_defs[snum]
+            wtxt = "\n".join(["Rarity: RARE", f"Campaign Act {snum} 2H Sword", wb, f"Item Level: {clv}"] + wi)
+            items_xml.append(f'\t\t<Item id="{next_iid}">\n{sx.escape(wtxt)}\n\t\t</Item>')
+            srefs.append(f'\t\t\t<Slot name="Weapon 1" itemId="{next_iid}"/>')
+            if snum >= 2:
+                srefs.append(f'\t\t\t<Slot name="Weapon 1 Swap" itemId="{next_iid}"/>')
+            next_iid += 1
+            f_defs = [
+                ("MAGIC", "Campaign Life Flask", "Medium Life Flask", [f"Item Level: {clv}", "Implicits: 0"]),
+                ("MAGIC", "Campaign Mana Flask", "Medium Mana Flask", [f"Item Level: {clv}", "Implicits: 0"]),
+            ]
+        elif snum == 7:
+            f_defs = [
+                (
+                    "MAGIC",
+                    "Seething Ultimate Life Flask",
+                    "Ultimate Life Flask",
+                    ["Quality: 20", "Item Level: 75", "Implicits: 0", "Instant Recovery on Low Life"],
+                ),
+                (
+                    "MAGIC",
+                    "Starter Ultimate Mana Flask",
+                    "Ultimate Mana Flask",
+                    ["Quality: 20", "Item Level: 75", "Implicits: 0"],
+                ),
+            ]
+        else:
+            f_defs = [
+                (
+                    "MAGIC",
+                    "Seething Ultimate Life Flask",
+                    "Ultimate Life Flask",
+                    ["Quality: 20", "Item Level: 75", "Implicits: 0", "Instant Recovery on Low Life"],
+                ),
+                (
+                    "NORMAL",
+                    "Unused Mana Flask (Blood Magic)",
+                    "Ultimate Mana Flask",
+                    ["Quality: 0", "Item Level: 75", "Implicits: 0"],
+                ),
+            ]
+        for fidx, (frar, fname, fbase, fmods) in enumerate(f_defs, start=1):
+            ftxt = "\n".join([f"Rarity: {frar}", fname, fbase] + fmods)
+            items_xml.append(f'\t\t<Item id="{next_iid}">\n{sx.escape(ftxt)}\n\t\t</Item>')
+            srefs.append(f'\t\t\t<Slot name="Flask {fidx}" itemId="{next_iid}"/>')
+            next_iid += 1
+
+    use_ws2 = "true" if snum >= 2 else "false"
+    itemset_id = snum if include_flasks else 1
+    itemset_xml = (
+        f'\t\t<ItemSet id="{itemset_id}" title="{sx.escape(sname)}" useSecondWeaponSet="{use_ws2}">\n'
+        + "\n".join(srefs)
+        + "\n\t\t</ItemSet>"
+    )
+
+    all_nodes = sorted(set(alloc_nodes + disc_list + ws1_nodes + asc_nodes), key=int)
+    me_pairs = [
+        f"{{{tnid},{exp3.TRAVEL_EFFECT_ID[tc]}}}"
+        for tnid, tc in sorted(ws1_tmap.items(), key=lambda kv: int(kv[0]))
+        if tnid in set(alloc_nodes + disc_list + ws1_nodes)
+    ]
+    for anid, eff_id in exp3.ASC_VARIANT_EFFECTS.get("Duelist1", []):
+        if str(anid) in asc_nodes:
+            me_pairs.append(f"{{{anid},{eff_id}}}")
+    me_attr = f' masteryEffects="{",".join(me_pairs)}"' if me_pairs else ""
+    slines = "\n".join(
+        f'\t\t\t\t<Socket nodeId="{nid}" itemId="{iid}"/>' for nid, iid in sorted(smap.items(), key=lambda x: int(x[0]))
+    )
+    ws_xml_parts: list[str] = []
+    if ws1_nodes:
+        ws1_full_xml = sorted(set(ws1_nodes) | ({"32805"} if "32805" in asc_nodes else set()), key=int)
+        ws_xml_parts.append(f'\n\t\t\t<WeaponSet1 nodes="{",".join(ws1_full_xml)}"/>')
+    if ws2_nodes:
+        ws2_full_xml = sorted(set(ws2_nodes) | ({"8478"} if "8478" in asc_nodes else set()), key=int)
+        ws_xml_parts.append(f'\n\t\t\t<WeaponSet2 nodes="{",".join(ws2_full_xml)}"/>')
+    spec_xml = (
+        f'\t\t<Spec title="{sx.escape(sname)} (Lv{clv}, {pts} pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="{",".join(all_nodes)}"{me_attr}>\n'
+        f"\t\t\t<Sockets>\n{slines}\n\t\t\t</Sockets>{''.join(ws_xml_parts)}\n\t\t</Spec>"
+    )
+    return items_xml, itemset_xml, spec_xml, next_iid
+
+
+def _build_stage_build_doc(
+    *,
+    snum: int,
+    sname: str,
+    slug: str,
+    alloc_nodes: list[str],
+    disc_list: list[str],
+    asc_nodes: list[str],
+    ws1_nodes: list[str],
+    ws2_nodes: list[str],
+    tmap: dict[str, str],
+    sbar: list[tuple[str, list[str], str]],
+    gear_list: list[dict] | None,
+    guide_txt: str,
+    pob_url: str,
+) -> dict:
+    """Single-source-of-truth official `zh-TW` `.build` JSON builder & validator shared by `main()` and tests."""
+    disc_set = set(disc_list)
+    ws1_set, ws2_set = set(ws1_nodes), set(ws2_nodes)
+    jewels = [it for it in gear_list if it["slot"].startswith("Jewel")] if gear_list else []
+    alloc_js = [n for n in alloc_nodes if RAW_NODES[n].get("isJewelSocket")]
+    js_map = {nid: jw for jw, nid in _bind_jewels_to_sockets(jewels, alloc_js)}
+
+    passives: list[dict] = []
+    seen_ids: set[str] = set()
+    for nid in sorted(set(alloc_nodes) | disc_set | ws1_set, key=int) + asc_nodes:
+        pid = exp3.HASH_TO_ID.get(str(nid))
+        if not pid or pid in seen_ids:
+            continue
+        seen_ids.add(pid)
+        entry: dict = {"id": pid, "level_interval": [1, 100]}
+        if ws1_set and ((nid in ws1_set) or nid == "32805"):
+            entry["weapon_set"] = 1
+        elif ws2_set and ((nid in ws2_set) or nid == "8478"):
+            entry["weapon_set"] = 2
+        if nid in tmap and nid in set(alloc_nodes) | disc_set | ws1_set:
+            entry["additional_text"] = _MAA_TRAVEL_LABEL_ZH[tmap[nid]]
+        elif nid in js_map:
+            jw = js_map[nid]
+            if jw["rarity"] == "Unique":
+                entry["unique_name"] = jw["name"]
+            jname_zh = _jewel_display_name_zh(jw)
+            jbase_zh = ZH_BASE_MAP[jw["base"]]
+            jmods_zh = "\n".join(translate_mod_zh(x) for x in jw["lines"])
+            entry["additional_text"] = f"<green>{{珠寶：}}{jname_zh}（{jbase_zh}）\n{jmods_zh}"
+        elif nid in disc_set:
+            entry["additional_text"] = (
+                "<rgb(110, 195, 255)>{珠寶跨距配置：}透過虛空之中或受控蛻變珠寶半徑直接配置，無需與天賦樹相連。"
+            )
+        elif nid in alloc_js:
+            entry["additional_text"] = (
+                "<rgb(110, 195, 255)>{珠寶插槽：}插紅寶石（% 最大生命、近戰傷害、暴擊傷害加成）。"
+            )
+        elif nid in _MAA_ASC_CHOICE_NOTES_ZH:
+            entry["additional_text"] = _MAA_ASC_CHOICE_NOTES_ZH[nid]
+        elif nid in ws1_set:
+            entry["additional_text"] = "<green>{武器套裝 I 天賦（風切突刺清怪）：}使用武器套裝 I 天賦點數配置。"
+        elif nid in ws2_set:
+            entry["additional_text"] = "<orange>{武器套裝 II 天賦（王戰與旋風斬）：}使用武器套裝 II 天賦點數配置。"
+        passives.append(entry)
+
+    skills = []
+    ws1_names: list[str] = []
+    ws2_names: list[str] = []
+    wsb_names: list[str] = []
+    for sk, sups, note in sbar:
+        if snum >= 2:
+            ws_code, ws_prefix = _MAA_SKILL_WS_BINDING[sk]
+            note_out = ws_prefix + note
+            sk_zh = _MAA_SKILL_ZH[sk]
+            if ws_code == "I":
+                ws1_names.append(sk_zh)
+            elif ws_code == "II":
+                ws2_names.append(sk_zh)
+            else:
+                wsb_names.append(sk_zh)
+        else:
+            note_out = note
+        skills.append(
+            {
+                "id": GEM_META[sk],
+                "level_interval": [1, 100],
+                "additional_text": note_out,
+                "support_skills": [{"id": GEM_META[sn], "level_interval": [1, 100]} for sn in sups],
+            }
+        )
+
+    desc = guide_txt
+    if snum >= 2:
+        desc += (
+            f"\n\n<rgb(110, 195, 255)>{{套裝 I：}}{'、'.join(ws1_names)}\n"
+            f"<rgb(110, 195, 255)>{{套裝 II：}}{'、'.join(ws2_names)}\n"
+            f"<rgb(110, 195, 255)>{{兩套皆開：}}{'、'.join(wsb_names)}"
+        )
+    assert desc.count("{") == desc.count("}"), f"Unbalanced braces in {slug} description!"
+
+    def _assert_zh_clean(raw_s: str, ctx: str) -> None:
+        plain = re.sub(r"<[^>]+>", "", raw_s)
+        bad = [w for w in re.findall(r"[A-Za-z]+", plain) if w not in ("I", "II", "III")]
+        assert not bad, f"English leakage in {slug} {ctx}: {bad} | {plain[:120]}"
+
+    _assert_zh_clean(desc, "description")
+    for sk_o in skills:
+        _assert_zh_clean(sk_o["additional_text"], f"skill {sk_o['id']}")
+    for p_o in passives:
+        if "additional_text" in p_o:
+            _assert_zh_clean(p_o["additional_text"], f"passive {p_o['id']}")
+    inv_slots = stage_gear_notes(snum, gear_list)
+    for g_o in inv_slots:
+        _assert_zh_clean(g_o["additional_text"], f"gear {g_o['inventory_id']}")
+
+    doc = {
+        "name": sname,
+        "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v7.3 十階段流派包",
+        "link": pob_url,
+        "description": desc,
+        "ascendancy": "Duelist1",
+        "passives": passives,
+        "skills": skills,
+        "inventory_slots": inv_slots,
+    }
+    exp3.validate_schema(doc, slug)
+    return doc
+
+
 def export_endgame_stage_with_jewels(
     stage_num: int,
     sim_result: dict,
@@ -1674,9 +2124,8 @@ def export_endgame_stage_with_jewels(
     pob_url: str = "https://poe.ninja/poe2/pob/local-dry-run",
 ) -> tuple[dict, str]:
     """
-    Export an MAA endgame stage (`7..10`) with an explicit 9-family jewel loadout into BOTH a Draft 2020-12
-    validated official `zh-TW` `.build` dict (zero English leakage) AND a valid PoB2 XML document (with
-    exact `<Sockets><Socket nodeId="..." itemId="..."/>`, PoE2DB Time-Lost radius text, and disconnected passives).
+    Export an MAA endgame stage (`7..10`) with an explicit 9-family jewel loadout through the exact same
+    shared `_build_stage_items_and_spec_xml` & `_build_stage_build_doc` pipeline used by `main()`.
     """
     assert stage_num in (7, 8, 9, 10), f"Endgame stage must be 7..10, got {stage_num}"
     meta_by_stage = {
@@ -1710,7 +2159,9 @@ def export_endgame_stage_with_jewels(
     agg = v3items.aggregate_v3_loadout(equip_items, weapon_attr_red_pct=20.0)
     gg = agg["global"]
     gs_v, gd_v, gi_v = float(gg.get("str", 0)), float(gg.get("dex", 0)), float(gg.get("int", 0))
-    amulet_anoint = sim_result.get("anoint_name") or sim_result.get("anoint_node")
+    # Authoritative simulated anoint (explicit "" means un-anointed — never drift back to default!)
+    sim_anoint_name = str(sim_result.get("anoint_name") or "").strip()
+    amulet_anoint: str | None = sim_anoint_name if sim_anoint_name else None
 
     sbar = stage_skill_bar(stage_num, sim_result)
     sp_cap = int(sim_result.get("spirit", {}).get("total", 100))
@@ -1815,219 +2266,63 @@ def export_endgame_stage_with_jewels(
         amulet_anoint=amulet_anoint,
     )
 
-    gear_list = list(sim_result["gear_summary"])
+    gear_list = [dict(it) for it in sim_result["gear_summary"]]
+    for it in gear_list:
+        if it["slot"] == "Amulet1":
+            it["anoint_name"] = sim_anoint_name
     if j_seq is not None:
         geom = je.get_default_geometry()
         non_j = [it for it in gear_list if not it["slot"].startswith("Jewel")]
         j_dicts = [v4.jewel_to_item_summary(jw, i + 1, geom) for i, jw in enumerate(j_seq)]
         gear_list = non_j + j_dicts
 
-    # Build PoB2 XML
-    slot_map_pob = {
-        "Weapon2": "Weapon 1 Swap",
-        "BodyArmour1": "Body Armour",
-        "Helm1": "Helmet",
-        "Gloves1": "Gloves",
-        "Boots1": "Boots",
-        "Amulet1": "Amulet",
-        "Ring1": "Ring 1",
-        "Ring2": "Ring 2",
-        "Belt1": "Belt",
-    }
-    items_xml: list[str] = []
-    srefs: list[str] = []
-    smap: dict[str, int] = {}
-    next_iid = 1
-    jewels = [it for it in gear_list if it["slot"].startswith("Jewel")]
-    equip = [it for it in gear_list if not it["slot"].startswith("Jewel")]
-    for it in equip:
-        items_xml.append(f'\t\t<Item id="{next_iid}">\n{sx.escape(exp3.item_summary_to_pob_text(it))}\n\t\t</Item>')
-        if it["slot"] == "Weapon2":
-            srefs.append(f'\t\t\t<Slot name="Weapon 1" itemId="{next_iid}"/>')
-            srefs.append(f'\t\t\t<Slot name="Weapon 1 Swap" itemId="{next_iid}"/>')
-        else:
-            srefs.append(f'\t\t\t<Slot name="{slot_map_pob[it["slot"]]}" itemId="{next_iid}"/>')
-        next_iid += 1
-    alloc_js = [n for n in alloc_nodes if RAW_NODES[n].get("isJewelSocket")]
-    bound_jewels = _bind_jewels_to_sockets(jewels, alloc_js)
-    for jw, nid in bound_jewels:
-        items_xml.append(f'\t\t<Item id="{next_iid}">\n{sx.escape(exp3.item_summary_to_pob_text(jw))}\n\t\t</Item>')
-        srefs.append(f'\t\t\t<Slot name="Jewel {nid}" itemId="{next_iid}"/>')
-        smap[nid] = next_iid
-        next_iid += 1
-
-    all_nodes = sorted(set(alloc_nodes + disc_list + ws1_nodes + asc_nodes), key=int)
-    me_pairs = [
-        f"{{{tnid},{exp3.TRAVEL_EFFECT_ID[tc]}}}"
-        for tnid, tc in sorted(ws1_tmap.items(), key=lambda kv: int(kv[0]))
-        if tnid in set(alloc_nodes + disc_list + ws1_nodes)
-    ]
-    for anid, eff_id in exp3.ASC_VARIANT_EFFECTS.get("Duelist1", []):
-        if str(anid) in asc_nodes:
-            me_pairs.append(f"{{{anid},{eff_id}}}")
-    me_attr = f' masteryEffects="{",".join(me_pairs)}"' if me_pairs else ""
-    slines = "\n".join(
-        f'\t\t\t\t<Socket nodeId="{nid}" itemId="{iid}"/>' for nid, iid in sorted(smap.items(), key=lambda x: int(x[0]))
+    items_xml, itemset_xml, spec_xml, _ = _build_stage_items_and_spec_xml(
+        snum=stage_num,
+        sname=sname,
+        clv=clv,
+        pts=pts,
+        alloc_nodes=alloc_nodes,
+        disc_list=disc_list,
+        ws1_nodes=ws1_nodes,
+        ws2_nodes=ws2_nodes,
+        asc_nodes=asc_nodes,
+        ws1_tmap=ws1_tmap,
+        gear_list=gear_list,
+        next_iid=1,
+        include_flasks=False,
     )
-    ws_xml_parts: list[str] = []
-    if ws1_nodes:
-        ws1_full_xml = sorted(set(ws1_nodes) | ({"32805"} if "32805" in asc_nodes else set()), key=int)
-        ws_xml_parts.append(f'\n\t\t\t<WeaponSet1 nodes="{",".join(ws1_full_xml)}"/>')
-    if ws2_nodes:
-        ws2_full_xml = sorted(set(ws2_nodes) | ({"8478"} if "8478" in asc_nodes else set()), key=int)
-        ws_xml_parts.append(f'\n\t\t\t<WeaponSet2 nodes="{",".join(ws2_full_xml)}"/>')
     pob_xml = (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         "<PathOfBuilding2>\n"
         f'\t<Build level="{clv}" targetVersion="0_1" mainSocketGroup="1" viewMode="TREE" className="Duelist" ascendClassName="Master at Arms"/>\n'
         '\t<Tree activeSpec="1">\n'
-        f'\t\t<Spec title="{sx.escape(sname)} (Lv{clv}, {pts} pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="{",".join(all_nodes)}"{me_attr}>\n'
-        f"\t\t\t<Sockets>\n{slines}\n\t\t\t</Sockets>{''.join(ws_xml_parts)}\n"
-        "\t\t</Spec>\n"
+        f"{spec_xml}\n"
         "\t</Tree>\n"
         '\t<Items activeItemSet="1" useSecondWeaponSet="true">\n'
         + "\n".join(items_xml)
-        + f'\n\t\t<ItemSet id="1" title="{sx.escape(sname)}" useSecondWeaponSet="true">\n'
-        + "\n".join(srefs)
-        + "\n\t\t</ItemSet>\n\t</Items>\n</PathOfBuilding2>\n"
+        + "\n"
+        + itemset_xml
+        + "\n\t</Items>\n</PathOfBuilding2>\n"
     )
-
-    # Build official zh-TW .build JSON document
-    travel_label = {"str": "選擇力量（+5 力量）", "dex": "選擇敏捷（+5 敏捷）", "int": "選擇智慧（+5 智慧）"}
-    asc_choice_notes = {
-        "32805": "<green>{武器專精套裝 I：}選擇「武器專精：毀滅」（擊殺生成 1 榮耀，加速充能戰爭之旗與沙暴）。",
-        "8478": "<orange>{武器專精套裝 II：}選擇「武器專精：惡意」（賦能攻擊擊中附加穿刺，配震耳吶喊每輪 100% 賦能）。",
-        "30726": "<green>{二昇選擇：}選擇「競技場之血」。",
-        "57008": "<green>{三昇選擇：}選擇「防禦架勢」（每 4 秒偏斜首次擊中並賦予狂怒球）。",
-        "34566": "<green>{四昇選擇：}選擇「卡魯神器」（+200 最大生命、攻擊獲得生命消耗 15% 附加物理傷害）。",
-    }
-    MAA_SKILL_ZH = {
-        "Sword Slash": "劍刃斬",
-        "Cyclone": "旋風斬",
-        "Infernal Cry": "煉獄戰吼",
-        "Rending Dash": "風切突刺",
-        "Worldcutter": "滅世天切",
-        "Bloodied Blade": "浴血之刃",
-        "Sand Scour": "沙塵斬",
-        "Sandblast": "沙暴衝擊",
-        "Charged Slash": "充能斬",
-        "Perforate": "裂地刺穿",
-        "Herald of Blood": "鮮血之捷",
-        "War Banner": "戰爭之旗",
-        "Berserk": "狂戰",
-        "Sniper's Mark": "狙擊者印記",
-    }
-    MAA_SKILL_WS_BINDING = {
-        "Rending Dash": ("I", "<green>{【套裝 I】}"),
-        "Worldcutter": ("II", "<orange>{【套裝 II】}"),
-        "Cyclone": ("II", "<orange>{【套裝 II】}"),
-        "Bloodied Blade": ("II", "<orange>{【套裝 II】}"),
-        "Sand Scour": ("II", "<orange>{【套裝 II】}"),
-        "Infernal Cry": ("II", "<orange>{【套裝 II】}"),
-        "Sandblast": ("II", "<orange>{【套裝 II】}"),
-        "Charged Slash": ("II", "<orange>{【套裝 II】}"),
-        "Perforate": ("II", "<orange>{【套裝 II】}"),
-        "Sniper's Mark": ("II", "<orange>{【套裝 II】}"),
-        "Herald of Blood": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}"),
-        "War Banner": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}"),
-        "Berserk": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}"),
-    }
-    ws1_set, ws2_set = set(ws1_nodes), set(ws2_nodes)
-    js_map = {nid: jw for jw, nid in bound_jewels}
-    passives: list[dict] = []
-    seen_ids: set[str] = set()
-    for nid in sorted(set(alloc_nodes) | disc_set | ws1_set, key=int) + asc_nodes:
-        pid = exp3.HASH_TO_ID.get(str(nid))
-        if not pid or pid in seen_ids:
-            continue
-        seen_ids.add(pid)
-        entry: dict = {"id": pid, "level_interval": [1, 100]}
-        if ws1_set and ((nid in ws1_set) or nid == "32805"):
-            entry["weapon_set"] = 1
-        elif ws2_set and ((nid in ws2_set) or nid == "8478"):
-            entry["weapon_set"] = 2
-        if nid in ws1_tmap and nid in set(alloc_nodes) | disc_set | ws1_set:
-            entry["additional_text"] = travel_label[ws1_tmap[nid]]
-        elif nid in js_map:
-            jw = js_map[nid]
-            if jw["rarity"] == "Unique":
-                entry["unique_name"] = jw["name"]
-            jname_zh = _jewel_display_name_zh(jw)
-            jbase_zh = ZH_BASE_MAP[jw["base"]]
-            jmods_zh = "\n".join(translate_mod_zh(x) for x in jw["lines"])
-            entry["additional_text"] = f"<green>{{珠寶：}}{jname_zh}（{jbase_zh}）\n{jmods_zh}"
-        elif nid in disc_set:
-            entry["additional_text"] = (
-                "<rgb(110, 195, 255)>{珠寶跨距配置：}透過虛空之中或受控蛻變珠寶半徑直接配置，無需與天賦樹相連。"
-            )
-        elif nid in alloc_js:
-            entry["additional_text"] = (
-                "<rgb(110, 195, 255)>{珠寶插槽：}插紅寶石（% 最大生命、近戰傷害、暴擊傷害加成）。"
-            )
-        elif nid in asc_choice_notes:
-            entry["additional_text"] = asc_choice_notes[nid]
-        elif nid in ws1_set:
-            entry["additional_text"] = "<green>{武器套裝 I 天賦（風切突刺清怪）：}使用武器套裝 I 天賦點數配置。"
-        elif nid in ws2_set:
-            entry["additional_text"] = "<orange>{武器套裝 II 天賦（王戰與旋風斬）：}使用武器套裝 II 天賦點數配置。"
-        passives.append(entry)
-
-    skills = []
-    ws1_names: list[str] = []
-    ws2_names: list[str] = []
-    wsb_names: list[str] = []
-    for sk, sups, note in sbar:
-        ws_code, ws_prefix = MAA_SKILL_WS_BINDING[sk]
-        sk_zh = MAA_SKILL_ZH[sk]
-        if ws_code == "I":
-            ws1_names.append(sk_zh)
-        elif ws_code == "II":
-            ws2_names.append(sk_zh)
-        else:
-            wsb_names.append(sk_zh)
-        skills.append(
-            {
-                "id": GEM_META[sk],
-                "level_interval": [1, 100],
-                "additional_text": ws_prefix + note,
-                "support_skills": [{"id": GEM_META[sn], "level_interval": [1, 100]} for sn in sups],
-            }
-        )
-    desc = (
+    guide_txt = (
         "<green>{清怪：}風切突刺 → 每 6 秒補浴血之刃 → 旋風斬＋鮮血之捷。\n"
-        "<orange>{打王：}浴血之刃 → 旋風斬 1 秒 → 沙塵斬 → 煉獄戰吼 → 狙擊者印記 → 滅世天切蓄滿釋放。\n\n"
-        f"<rgb(110, 195, 255)>{{套裝 I：}}{'、'.join(ws1_names)}\n"
-        f"<rgb(110, 195, 255)>{{套裝 II：}}{'、'.join(ws2_names)}\n"
-        f"<rgb(110, 195, 255)>{{兩套皆開：}}{'、'.join(wsb_names)}"
+        "<orange>{打王：}浴血之刃 → 旋風斬 1 秒 → 沙塵斬 → 煉獄戰吼 → 狙擊者印記 → 滅世天切蓄滿釋放。"
     )
-    assert desc.count("{") == desc.count("}"), f"Unbalanced braces in {slug} description!"
-
-    def _assert_zh_clean(raw_s: str, ctx: str) -> None:
-        plain = re.sub(r"<[^>]+>", "", raw_s)
-        bad = [w for w in re.findall(r"[A-Za-z]+", plain) if w not in ("I", "II", "III")]
-        assert not bad, f"English leakage in {slug} {ctx}: {bad} | {plain[:120]}"
-
-    _assert_zh_clean(desc, "description")
-    for sk_o in skills:
-        _assert_zh_clean(sk_o["additional_text"], f"skill {sk_o['id']}")
-    for p_o in passives:
-        if "additional_text" in p_o:
-            _assert_zh_clean(p_o["additional_text"], f"passive {p_o['id']}")
-    inv_slots = stage_gear_notes(stage_num, gear_list)
-    for g_o in inv_slots:
-        _assert_zh_clean(g_o["additional_text"], f"gear {g_o['inventory_id']}")
-
-    doc = {
-        "name": sname,
-        "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v7.3 十階段流派包",
-        "link": pob_url,
-        "description": desc,
-        "ascendancy": "Duelist1",
-        "passives": passives,
-        "skills": skills,
-        "inventory_slots": inv_slots,
-    }
-    exp3.validate_schema(doc, slug)
+    doc = _build_stage_build_doc(
+        snum=stage_num,
+        sname=sname,
+        slug=slug,
+        alloc_nodes=alloc_nodes,
+        disc_list=disc_list,
+        asc_nodes=asc_nodes,
+        ws1_nodes=ws1_nodes,
+        ws2_nodes=ws2_nodes,
+        tmap=ws1_tmap,
+        sbar=sbar,
+        gear_list=gear_list,
+        guide_txt=guide_txt,
+        pob_url=pob_url,
+    )
     return doc, pob_xml
 
 
@@ -2465,17 +2760,6 @@ def main() -> None:
     items_xml: list[str] = []
     itemsets_xml: list[str] = []
     next_iid = 1
-    slot_map_pob = {
-        "Weapon2": "Weapon 1 Swap",
-        "BodyArmour1": "Body Armour",
-        "Helm1": "Helmet",
-        "Gloves1": "Gloves",
-        "Boots1": "Boots",
-        "Amulet1": "Amulet",
-        "Ring1": "Ring 1",
-        "Ring2": "Ring 2",
-        "Belt1": "Belt",
-    }
 
     stage_built: list[dict] = []
     # Strictly monotonic Set I & Set II branches across Act 2 -> Act 6 -> Early -> Mid -> Late!
@@ -2502,6 +2786,7 @@ def main() -> None:
         prev_shared_2_6 = c_set - set(ws2_by_stage[s_c])
     for snum, sname, slug, clv, pts, asc_pts, max_st, sp_cap, alloc_nodes, end_r, gear_list, guide_txt in STAGES:
         asc_nodes = ASC_STAGES[asc_pts]
+        eff_sp_cap = int(end_r["spirit"]["total"]) if end_r is not None else sp_cap
         sbar = stage_skill_bar(snum, end_r)
         st_j_load, st_j_disc, st_j_anoint = stage_jewel_extras.get(snum, (None, None, None))
         st_disc_list = sorted({str(n) for n in (st_j_disc or ())}, key=int)
@@ -2562,7 +2847,7 @@ def main() -> None:
                 amulet_anoint=st_j_anoint,
             )
             # Check Set I legality too!
-            assert_stage_legal(snum, sbar, clv, ts1, td1, ti1, max_st, sp_cap)
+            assert_stage_legal(snum, sbar, clv, ts1, td1, ti1, max_st, eff_sp_cap)
             if snum >= 7:
                 end_items_map = {7: early_items, 8: mid_items, 9: late_items, 10: chase_items}
                 assert_gear_attrs_legal(
@@ -2577,7 +2862,7 @@ def main() -> None:
                     amulet_anoint=st_j_anoint,
                 )
 
-        sp_used, sup_pool = assert_stage_legal(snum, sbar, clv, ts, td, ti, max_st, sp_cap)
+        sp_used, sup_pool = assert_stage_legal(snum, sbar, clv, ts, td, ti, max_st, eff_sp_cap)
         if snum >= 7:
             end_items_map = {7: early_items, 8: mid_items, 9: late_items, 10: chase_items}
             assert_gear_attrs_legal(
@@ -2627,157 +2912,25 @@ def main() -> None:
             + "\n\t\t</SkillSet>"
         )
 
-        # PoB2 ItemSet XML
-        smap: dict[str, int] = {}
-        srefs: list[str] = []
-        if gear_list is not None:
-            jewels = [it for it in gear_list if it["slot"].startswith("Jewel")]
-            equip = [it for it in gear_list if not it["slot"].startswith("Jewel")]
-            for it in equip:
-                items_xml.append(
-                    f'\t\t<Item id="{next_iid}">\n{sx.escape(exp3.item_summary_to_pob_text(it))}\n\t\t</Item>'
-                )
-                if it["slot"] == "Weapon2":
-                    srefs.append(f'\t\t\t<Slot name="Weapon 1" itemId="{next_iid}"/>')
-                    srefs.append(f'\t\t\t<Slot name="Weapon 1 Swap" itemId="{next_iid}"/>')
-                else:
-                    srefs.append(f'\t\t\t<Slot name="{slot_map_pob[it["slot"]]}" itemId="{next_iid}"/>')
-                next_iid += 1
-            alloc_js = [n for n in alloc_nodes if RAW_NODES[n].get("isJewelSocket")]
-            for jw, nid in _bind_jewels_to_sockets(jewels, alloc_js):
-                items_xml.append(
-                    f'\t\t<Item id="{next_iid}">\n{sx.escape(exp3.item_summary_to_pob_text(jw))}\n\t\t</Item>'
-                )
-                srefs.append(f'\t\t\t<Slot name="Jewel {nid}" itemId="{next_iid}"/>')
-                smap[nid] = next_iid
-                next_iid += 1
-        if snum <= 6:
-            camp_wep_defs = {
-                1: (
-                    "Vampiric Longsword",
-                    [
-                        "Implicits: 1",
-                        "Leeches 10% of Physical Damage as Life",
-                        "45% increased Physical Damage",
-                        "Adds 5 to 9 Physical Damage",
-                    ],
-                ),
-                2: ("Arced Blade", ["Implicits: 0", "55% increased Physical Damage", "Adds 9 to 16 Physical Damage"]),
-                3: (
-                    "Saw Blade",
-                    [
-                        "Implicits: 1",
-                        "Skills used while Readied have 22% increased Area of Effect",
-                        "65% increased Physical Damage",
-                        "Adds 13 to 22 Physical Damage",
-                    ],
-                ),
-                4: (
-                    "Claymore",
-                    [
-                        "Implicits: 1",
-                        "Culling Strike against Unique Enemies",
-                        "75% increased Physical Damage",
-                        "Adds 16 to 28 Physical Damage",
-                    ],
-                ),
-                5: (
-                    "Montante",
-                    [
-                        "Implicits: 1",
-                        "18% increased Area of Effect for Attacks",
-                        "85% increased Physical Damage",
-                        "Adds 18 to 32 Physical Damage",
-                    ],
-                ),
-                6: (
-                    "Covetous Blade",
-                    [
-                        "Implicits: 1",
-                        "Leeches 18% of Physical Damage as Life",
-                        "95% increased Physical Damage",
-                        "Adds 20 to 36 Physical Damage",
-                    ],
-                ),
-            }
-            wb, wi = camp_wep_defs[snum]
-            wtxt = "\n".join(["Rarity: RARE", f"Campaign Act {snum} 2H Sword", wb, f"Item Level: {clv}"] + wi)
-            items_xml.append(f'\t\t<Item id="{next_iid}">\n{sx.escape(wtxt)}\n\t\t</Item>')
-            srefs.append(f'\t\t\t<Slot name="Weapon 1" itemId="{next_iid}"/>')
-            if snum >= 2:
-                srefs.append(f'\t\t\t<Slot name="Weapon 1 Swap" itemId="{next_iid}"/>')
-            next_iid += 1
-            f_defs = [
-                ("MAGIC", "Campaign Life Flask", "Medium Life Flask", [f"Item Level: {clv}", "Implicits: 0"]),
-                ("MAGIC", "Campaign Mana Flask", "Medium Mana Flask", [f"Item Level: {clv}", "Implicits: 0"]),
-            ]
-        elif snum == 7:
-            f_defs = [
-                (
-                    "MAGIC",
-                    "Seething Ultimate Life Flask",
-                    "Ultimate Life Flask",
-                    ["Quality: 20", "Item Level: 75", "Implicits: 0", "Instant Recovery on Low Life"],
-                ),
-                (
-                    "MAGIC",
-                    "Starter Ultimate Mana Flask",
-                    "Ultimate Mana Flask",
-                    ["Quality: 20", "Item Level: 75", "Implicits: 0"],
-                ),
-            ]
-        else:
-            f_defs = [
-                (
-                    "MAGIC",
-                    "Seething Ultimate Life Flask",
-                    "Ultimate Life Flask",
-                    ["Quality: 20", "Item Level: 75", "Implicits: 0", "Instant Recovery on Low Life"],
-                ),
-                (
-                    "NORMAL",
-                    "Unused Mana Flask (Blood Magic)",
-                    "Ultimate Mana Flask",
-                    ["Quality: 0", "Item Level: 75", "Implicits: 0"],
-                ),
-            ]
-        for fidx, (frar, fname, fbase, fmods) in enumerate(f_defs, start=1):
-            ftxt = "\n".join([f"Rarity: {frar}", fname, fbase] + fmods)
-            items_xml.append(f'\t\t<Item id="{next_iid}">\n{sx.escape(ftxt)}\n\t\t</Item>')
-            srefs.append(f'\t\t\t<Slot name="Flask {fidx}" itemId="{next_iid}"/>')
-            next_iid += 1
-        use_ws2 = "true" if snum >= 2 else "false"
-        itemsets_xml.append(
-            f'\t\t<ItemSet id="{snum}" title="{sx.escape(sname)}" useSecondWeaponSet="{use_ws2}">\n'
-            + "\n".join(srefs)
-            + "\n\t\t</ItemSet>"
+        # PoB2 ItemSet & Spec XML (single-source-of-truth helper shared with export_endgame_stage_with_jewels!)
+        st_items_xml, st_itemset_xml, st_spec_xml, next_iid = _build_stage_items_and_spec_xml(
+            snum=snum,
+            sname=sname,
+            clv=clv,
+            pts=pts,
+            alloc_nodes=alloc_nodes,
+            disc_list=st_disc_list,
+            ws1_nodes=ws1_nodes,
+            ws2_nodes=ws2_nodes,
+            asc_nodes=asc_nodes,
+            ws1_tmap=ws1_tmap,
+            gear_list=gear_list,
+            next_iid=next_iid,
+            include_flasks=True,
         )
-
-        all_nodes = sorted(set(alloc_nodes + st_disc_list + ws1_nodes + asc_nodes), key=int)
-        me_pairs = [
-            f"{{{tnid},{exp3.TRAVEL_EFFECT_ID[tc]}}}"
-            for tnid, tc in sorted(ws1_tmap.items(), key=lambda kv: int(kv[0]))
-            if tnid in set(alloc_nodes + st_disc_list + ws1_nodes)
-        ]
-        for anid, eff_id in exp3.ASC_VARIANT_EFFECTS.get("Duelist1", []):
-            if str(anid) in asc_nodes:
-                me_pairs.append(f"{{{anid},{eff_id}}}")
-        me_attr = f' masteryEffects="{",".join(me_pairs)}"' if me_pairs else ""
-        slines = "\n".join(
-            f'\t\t\t\t<Socket nodeId="{nid}" itemId="{iid}"/>'
-            for nid, iid in sorted(smap.items(), key=lambda x: int(x[0]))
-        )
-        ws_xml_parts: list[str] = []
-        if ws1_nodes:
-            ws1_full_xml = sorted(set(ws1_nodes) | ({"32805"} if "32805" in asc_nodes else set()), key=int)
-            ws_xml_parts.append(f'\n\t\t\t<WeaponSet1 nodes="{",".join(ws1_full_xml)}"/>')
-        if ws2_nodes:
-            ws2_full_xml = sorted(set(ws2_nodes) | ({"8478"} if "8478" in asc_nodes else set()), key=int)
-            ws_xml_parts.append(f'\n\t\t\t<WeaponSet2 nodes="{",".join(ws2_full_xml)}"/>')
-        spec_xmls.append(
-            f'\t\t<Spec title="{sx.escape(sname)} (Lv{clv}, {pts} pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="{",".join(all_nodes)}"{me_attr}>\n'
-            f"\t\t\t<Sockets>\n{slines}\n\t\t\t</Sockets>{''.join(ws_xml_parts)}\n\t\t</Spec>"
-        )
+        items_xml.extend(st_items_xml)
+        itemsets_xml.append(st_itemset_xml)
+        spec_xmls.append(st_spec_xml)
 
         stage_built.append(
             {
@@ -2797,7 +2950,7 @@ def main() -> None:
                 "guide_txt": guide_txt,
                 "attrs": (ts, td, ti),
                 "sp_used": sp_used,
-                "sp_cap": sp_cap,
+                "sp_cap": eff_sp_cap,
                 "sup_pool": sup_pool,
             }
         )
@@ -2857,162 +3010,29 @@ def main() -> None:
         links["master_at_arms_sword_10stage"] = pob_url
         links_path.write_text(json.dumps(links, indent=2) + "\n")
 
-    travel_label = {"str": "選擇力量（+5 力量）", "dex": "選擇敏捷（+5 敏捷）", "int": "選擇智慧（+5 智慧）"}
-    asc_choice_notes = {
-        "32805": "<green>{武器專精套裝 I：}選擇「武器專精：毀滅」（擊殺生成 1 榮耀，加速充能戰爭之旗與沙暴）。",
-        "8478": "<orange>{武器專精套裝 II：}選擇「武器專精：惡意」（賦能攻擊擊中附加穿刺，配震耳吶喊每輪 100% 賦能）。",
-        "30726": "<green>{二昇選擇：}選擇「競技場之血」。",
-        "57008": "<green>{三昇選擇：}選擇「防禦架勢」（每 4 秒偏斜首次擊中並賦予狂怒球）。",
-        "34566": "<green>{四昇選擇：}選擇「卡魯神器」（+200 最大生命、攻擊獲得生命消耗 15% 附加物理傷害）。",
-    }
-    MAA_SKILL_ZH = {
-        "Sword Slash": "劍刃斬",
-        "Cyclone": "旋風斬",
-        "Infernal Cry": "煉獄戰吼",
-        "Rending Dash": "風切突刺",
-        "Worldcutter": "滅世天切",
-        "Bloodied Blade": "浴血之刃",
-        "Sand Scour": "沙塵斬",
-        "Sandblast": "沙暴衝擊",
-        "Charged Slash": "充能斬",
-        "Perforate": "裂地刺穿",
-        "Herald of Blood": "鮮血之捷",
-        "War Banner": "戰爭之旗",
-        "Berserk": "狂戰",
-        "Sniper's Mark": "狙擊者印記",
-    }
-    # ZERO mid-boss weapon swaps: Set I = Rending Dash ONLY; Set II = ALL bossing & Cyclone skills; Both = Persistent Spirit buffs!
-    MAA_SKILL_WS_BINDING = {
-        "Rending Dash": ("I", "<green>{【套裝 I】}"),
-        "Worldcutter": ("II", "<orange>{【套裝 II】}"),
-        "Cyclone": ("II", "<orange>{【套裝 II】}"),
-        "Bloodied Blade": ("II", "<orange>{【套裝 II】}"),
-        "Sand Scour": ("II", "<orange>{【套裝 II】}"),
-        "Infernal Cry": ("II", "<orange>{【套裝 II】}"),
-        "Sandblast": ("II", "<orange>{【套裝 II】}"),
-        "Charged Slash": ("II", "<orange>{【套裝 II】}"),
-        "Perforate": ("II", "<orange>{【套裝 II】}"),
-        "Sniper's Mark": ("II", "<orange>{【套裝 II】}"),
-        "Herald of Blood": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}"),
-        "War Banner": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}"),
-        "Berserk": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}"),
-    }
-
     for sd in stage_built:
         snum, sname, slug = sd["snum"], sd["sname"], sd["slug"]
-        alloc_nodes, asc_nodes, tmap = sd["alloc_nodes"], sd["asc_nodes"], sd["travel_allocs"]
-        disc_set = set(sd.get("disconnected_nodes", ()))
-        ws1_set, ws2_set = set(sd["ws1_nodes"]), set(sd["ws2_nodes"])
-        gear_list = sd["gear_list"]
-        jewels = [it for it in gear_list if it["slot"].startswith("Jewel")] if gear_list else []
-        alloc_js = [n for n in alloc_nodes if RAW_NODES[n].get("isJewelSocket")]
-        js_map = {nid: jw for jw, nid in _bind_jewels_to_sockets(jewels, alloc_js)}
-
-        passives: list[dict] = []
-        seen_ids: set[str] = set()
-        for nid in sorted(set(alloc_nodes) | disc_set | ws1_set, key=int) + asc_nodes:
-            pid = exp3.HASH_TO_ID.get(str(nid))
-            if not pid or pid in seen_ids:
-                continue
-            seen_ids.add(pid)
-            entry: dict = {"id": pid, "level_interval": [1, 100]}
-            if ws1_set and ((nid in ws1_set) or nid == "32805"):
-                entry["weapon_set"] = 1
-            elif ws2_set and ((nid in ws2_set) or nid == "8478"):
-                entry["weapon_set"] = 2
-            if nid in tmap and nid in set(alloc_nodes) | disc_set | ws1_set:
-                entry["additional_text"] = travel_label[tmap[nid]]
-            elif nid in js_map:
-                jw = js_map[nid]
-                if jw["rarity"] == "Unique":
-                    entry["unique_name"] = jw["name"]
-                jname_zh = _jewel_display_name_zh(jw)
-                jbase_zh = ZH_BASE_MAP[jw["base"]]
-                jmods_zh = "\n".join(translate_mod_zh(x) for x in jw["lines"])
-                entry["additional_text"] = f"<green>{{珠寶：}}{jname_zh}（{jbase_zh}）\n{jmods_zh}"
-            elif nid in disc_set:
-                entry["additional_text"] = (
-                    "<rgb(110, 195, 255)>{珠寶跨距配置：}透過虛空之中或受控蛻變珠寶半徑直接配置，無需與天賦樹相連。"
-                )
-            elif nid in alloc_js:
-                entry["additional_text"] = (
-                    "<rgb(110, 195, 255)>{珠寶插槽：}插紅寶石（% 最大生命、近戰傷害、暴擊傷害加成）。"
-                )
-            elif nid in asc_choice_notes:
-                entry["additional_text"] = asc_choice_notes[nid]
-            elif nid in ws1_set:
-                entry["additional_text"] = "<green>{武器套裝 I 天賦（風切突刺清怪）：}使用武器套裝 I 天賦點數配置。"
-            elif nid in ws2_set:
-                entry["additional_text"] = "<orange>{武器套裝 II 天賦（王戰與旋風斬）：}使用武器套裝 II 天賦點數配置。"
-            passives.append(entry)
-
-        skills = []
-        ws1_names: list[str] = []
-        ws2_names: list[str] = []
-        wsb_names: list[str] = []
-        for sk, sups, note in sd["sbar"]:
-            if snum >= 2:
-                ws_code, ws_prefix = MAA_SKILL_WS_BINDING[sk]
-                note_out = ws_prefix + note
-                sk_zh = MAA_SKILL_ZH[sk]
-                if ws_code == "I":
-                    ws1_names.append(sk_zh)
-                elif ws_code == "II":
-                    ws2_names.append(sk_zh)
-                else:
-                    wsb_names.append(sk_zh)
-            else:
-                note_out = note
-            skills.append(
-                {
-                    "id": GEM_META[sk],
-                    "level_interval": [1, 100],
-                    "additional_text": note_out,
-                    "support_skills": [{"id": GEM_META[sn], "level_interval": [1, 100]} for sn in sups],
-                }
-            )
-
-        desc = sd["guide_txt"]
-        if snum >= 2:
-            desc += (
-                f"\n\n<rgb(110, 195, 255)>{{套裝 I：}}{'、'.join(ws1_names)}\n"
-                f"<rgb(110, 195, 255)>{{套裝 II：}}{'、'.join(ws2_names)}\n"
-                f"<rgb(110, 195, 255)>{{兩套皆開：}}{'、'.join(wsb_names)}"
-            )
-        # Balanced brace check
-        assert desc.count("{") == desc.count("}"), f"Unbalanced braces in {slug} description!"
-
-        # Strict zero-English-leakage check across all visible zh-TW tooltips (allowing only tag names, Roman numerals I/II/III)!
-        def _assert_zh_clean(raw_s: str, ctx: str):
-            plain = re.sub(r"<[^>]+>", "", raw_s)
-            bad = [w for w in re.findall(r"[A-Za-z]+", plain) if w not in ("I", "II", "III")]
-            assert not bad, f"English leakage in {slug} {ctx}: {bad} | {plain[:120]}"
-
-        _assert_zh_clean(desc, "description")
-        for sk_o in skills:
-            _assert_zh_clean(sk_o["additional_text"], f"skill {sk_o['id']}")
-        for p_o in passives:
-            if "additional_text" in p_o:
-                _assert_zh_clean(p_o["additional_text"], f"passive {p_o['id']}")
-        inv_slots = stage_gear_notes(snum, gear_list)
-        for g_o in inv_slots:
-            _assert_zh_clean(g_o["additional_text"], f"gear {g_o['inventory_id']}")
-
-        doc = {
-            "name": sname,
-            "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v7.3 十階段流派包",
-            "link": pob_url,
-            "description": desc,
-            "ascendancy": "Duelist1",
-            "passives": passives,
-            "skills": skills,
-            "inventory_slots": inv_slots,
-        }
-        exp3.validate_schema(doc, slug)
+        alloc_nodes, asc_nodes = sd["alloc_nodes"], sd["asc_nodes"]
+        doc = _build_stage_build_doc(
+            snum=snum,
+            sname=sname,
+            slug=slug,
+            alloc_nodes=alloc_nodes,
+            disc_list=list(sd.get("disconnected_nodes", ())),
+            asc_nodes=asc_nodes,
+            ws1_nodes=sd["ws1_nodes"],
+            ws2_nodes=sd["ws2_nodes"],
+            tmap=sd["travel_allocs"],
+            sbar=sd["sbar"],
+            gear_list=sd["gear_list"],
+            guide_txt=sd["guide_txt"],
+            pob_url=pob_url,
+        )
         out_file = OUT_STAGES / f"{slug}.build"
         out_file.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
         ts, td, ti = sd["attrs"]
         sp = sd["sup_pool"]
+        skills = doc["skills"]
         print(
             f"  PASS Stage {snum:2d} {out_file.name:<40} | {len(alloc_nodes):3d} reg + {len(asc_nodes):2d} asc | "
             f"{len(skills):2d} skills (min {min(len(x['support_skills']) for x in skills)} sups) | "

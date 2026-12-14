@@ -375,9 +375,9 @@ def test_prism_of_belief_tier_gating_and_unsupported_skill_rejection(maa_ctx):
 
 def test_flesh_crucible_blood_magic_dump_stat_and_unmodeled_keystone_rejection(maa_ctx):
     """Flesh Crucible rewards Blood Magic less_mana arbitrage honestly, applies less_* penalties, rejects unmodeled KS."""
-    fc_mana = je.FleshCrucibleJewel("Unwavering Stance", "less_mana", 15.0, "15484")
-    fc_dmg = je.FleshCrucibleJewel("Unwavering Stance", "less_damage", 15.0, "15484")
-    fc_life = je.FleshCrucibleJewel("Unwavering Stance", "less_life", 15.0, "15484")
+    fc_mana = je.FleshCrucibleJewel("Iron Reflexes", "less_mana", 15.0, "15484")
+    fc_dmg = je.FleshCrucibleJewel("Iron Reflexes", "less_damage", 15.0, "15484")
+    fc_life = je.FleshCrucibleJewel("Iron Reflexes", "less_life", 15.0, "15484")
 
     res_mana = _sim_late(maa_ctx, (fc_mana, _rare_ruby("27860")))
     res_dmg = _sim_late(maa_ctx, (fc_dmg, _rare_ruby("27860")))
@@ -389,10 +389,11 @@ def test_flesh_crucible_blood_magic_dump_stat_and_unmodeled_keystone_rejection(m
     # Honest dump-stat arbitrage pricing: less_mana is priced higher than less_damage on Blood Magic MAA!
     assert res_mana["jewel_summary"]["per_jewel_prices"][0] > res_dmg["jewel_summary"]["per_jewel_prices"][0]
 
-    # Unmodeled keystone cleanly rejected!
-    fc_unmodeled = je.FleshCrucibleJewel("Hollow Palm Technique", "less_mana", 15.0, "15484")
-    with pytest.raises(ValueError, match=r"not modeled"):
-        _sim_late(maa_ctx, (fc_unmodeled, _rare_ruby("27860")), enforce_price_cap=False)
+    # Unmodeled keystones (both Hollow Palm Technique and Unwavering Stance) cleanly rejected!
+    for bad_ks in ("Hollow Palm Technique", "Unwavering Stance"):
+        fc_unmodeled = je.FleshCrucibleJewel(bad_ks, "less_mana", 15.0, "15484")
+        with pytest.raises(ValueError, match=r"not modeled"):
+            _sim_late(maa_ctx, (fc_unmodeled, _rare_ruby("27860")), enforce_price_cap=False)
 
 
 def test_megalomaniac_dedup_barbaric_strength_penalty_and_chaos_res_gate(maa_ctx):
@@ -519,6 +520,20 @@ def test_standard_rare_jewel_poe2db_validation_and_9_family_serialization_roundt
     )
     assert v4.validate_standard_rare_jewel_poe2db(wrong_base)
 
+    # Under-reported roll_quality on a max-roll 4-mod Ruby (trying to masquerade as cheap Mid roll) -> rejected!
+    under_reported = je.StandardRareJewel(
+        base_type="Ruby",
+        mods=(
+            je.RareJewelMod("max_rage", 2.0, "prefix", 0.5),
+            je.RareJewelMod("inc_sword", 12.0, "prefix", 0.5),
+            je.RareJewelMod("inc_crit_dmg", 18.0, "suffix", 0.5),
+            je.RareJewelMod("warcry_cdr", 12.0, "suffix", 0.5),
+        ),
+        socket_nid="15484",
+    )
+    errs_ur = v4.validate_standard_rare_jewel_poe2db(under_reported)
+    assert errs_ur and any("under-reported roll_quality" in e for e in errs_ur)
+
     # All 9 jewel families lossless round-trip (including corrupt implicit & Time-Lost desecrated mod)
     samples: tuple[je.Jewel, ...] = (
         je.FromNothingJewel("Ancestral Bond", "15484", corrupt_implicit=je.CorruptImplicit("strength", 8.0)),
@@ -545,7 +560,7 @@ def test_standard_rare_jewel_poe2db_validation_and_9_family_serialization_roundt
             socket_nid="15484",
         ),
         je.PrismOfBeliefJewel("Worldcutter", 3, "15484"),
-        je.FleshCrucibleJewel("Unwavering Stance", "less_mana", 15.0, "15484"),
+        je.FleshCrucibleJewel("Iron Reflexes", "less_mana", 15.0, "15484"),
         je.MegalomaniacJewel(("50562", "53150", "52245"), "15484"),
         je.AgainstTheDarknessJewel(
             mods=(
@@ -714,7 +729,7 @@ def test_end_to_end_builder_export_with_custom_jewels_and_disconnected_nodes(maa
             socket_nid="15484",
         ),
         je.PrismOfBeliefJewel("Worldcutter", 3, "15484"),
-        je.FleshCrucibleJewel("Unwavering Stance", "less_mana", 15.0, "15484"),
+        je.FleshCrucibleJewel("Iron Reflexes", "less_mana", 15.0, "15484"),
         je.MegalomaniacJewel(("50562", "53150", "52245"), "15484"),
         je.AgainstTheDarknessJewel(
             mods=(
@@ -748,3 +763,163 @@ def test_end_to_end_builder_export_with_custom_jewels_and_disconnected_nodes(maa
         full_zh = f"{zh_name}（{zh_base}）\n" + "\n".join(zh_lines)
         bad = [w for w in re.findall(r"[A-Za-z]+", full_zh) if w not in ("I", "II", "III")]
         assert not bad, f"English leakage in zh-TW jewel export for {jw.family}: {bad} | {full_zh}"
+
+
+# ---------------------------------------------------------------------------
+# 5. PR #9 Review Regression Tests (Translations, Early Time-Lost, Anoint, Spirit, Grand Scaling, Per-Set Dedup)
+# ---------------------------------------------------------------------------
+
+
+def test_exhaustive_candidate_zh_tw_translations_and_early_time_lost(maa_ctx):
+    """Every line of every generated candidate across all 4 tiers translates with 0 crashes, 0 English, 0 placeholders."""
+    geom: je.PassiveTreeGeometry = maa_ctx["geom"]
+    early_tl_found = 0
+    for tier in ("early", "mid", "late", "chase"):
+        t = maa_ctx["tiers"][tier]
+        d = t["data"]
+        bp = t["bp"]
+        tg = v4.TreeGraph(bp.class_name, ascendancy_id=bp.asc_id, asc_nodes=bp.asc_nodes, roots=["50986"])
+        alloc_set = set(d["alloc_nodes"])
+        sockets = [n for n in d["alloc_nodes"] if geom.is_regular_jewel_socket(n)]
+        for sid in sockets:
+            cands = opt._generate_maa_socket_candidates(
+                tier,
+                sid,
+                alloc_set,
+                tg.eff_nodes,
+                geom,
+                has_blood_magic=(tier != "early"),
+                amulet_anoint_nid=(None if tier == "early" else bp.anoint_node),
+                raw_ele_margin=14.0,
+                raw_chaos_margin=5.0,
+                allow_disconnected=True,
+                max_disconnected_picks=3,
+                max_droppable_leaves=3,
+                beam_width=25,
+            )
+            for c in cands:
+                if tier == "early" and c.jewel.family == "time_lost":
+                    assert c.price_div <= je.TIER_JEWEL_BUDGETS["early"].max_single_div + 1e-9
+                    early_tl_found += 1
+                js = v4.jewel_to_item_summary(c.jewel, 1, geom)
+                zh_head = f"{maa_builder._jewel_display_name_zh(js)}（{maa_builder.ZH_BASE_MAP[js['base']]}）"
+                for ln in js["lines"]:
+                    tr = maa_builder.translate_mod_zh(ln)
+                    plain = re.sub(r"<[^>]+>", "", f"{zh_head} {tr}")
+                    eng = [w for w in re.findall(r"[A-Za-z]+", plain) if w not in ("I", "II", "III")]
+                    assert not eng, f"English leakage in {tier} {c.jewel.family}: {eng} | {ln!r} -> {tr!r}"
+                    for ph in ("核心天賦節點 #", "指定環狀", "指定核心", "指定技能"):
+                        assert ph not in tr, f"Placeholder {ph!r} in {tier} {c.jewel.family}: {ln!r} -> {tr!r}"
+    # Review #2: Early Endgame MUST include affordable <= 2 Div Time-Lost candidates!
+    assert early_tl_found >= 2
+
+    # Explicitly verify previously missing lines & Medium-Small ring translate cleanly
+    assert "傷害性異常狀態" in maa_builder.translate_mod_zh("Damaging Ailments deal damage 4% faster")
+    assert "最大生命提高 1%" == maa_builder.translate_mod_zh("1% increased maximum Life")
+    assert "中小型" in maa_builder.translate_mod_zh("Only affects Passives in Medium-Small Ring")
+
+
+def test_authoritative_amulet_anoint_sim_and_export_alignment(maa_ctx):
+    """Simulated amulet_anoint propagates identically into gear_summary, PoB2 XML, and zh-TW .build export."""
+    t_late = maa_ctx["tiers"]["late"]
+    jewels = (_rare_ruby("15484"), _rare_ruby("27860"))
+    sim_hb = _sim_late(maa_ctx, jewels, amulet_anoint="Honed Blade")
+    assert sim_hb["anoint_name"] == "Honed Blade"
+    am_sum = next(it for it in sim_hb["gear_summary"] if it["slot"] == "Amulet1")
+    assert am_sum["anoint_name"] == "Honed Blade"
+
+    doc_hb, xml_hb = maa_builder.export_endgame_stage_with_jewels(9, sim_hb, t_late["items"], jewel_loadout=jewels)
+    assert "Allocates Honed Blade" in xml_hb
+    assert "Allocates Burning Strikes" not in xml_hb
+    am_slot = next(s for s in doc_hb["inventory_slots"] if s["inventory_id"] == "Amulet1")
+    assert "塗油：精磨利刃" in am_slot["additional_text"]
+    assert "灼熱打擊" not in am_slot["additional_text"]
+
+    # Early Starter Amber Pendant has no literal anoint -> jewel-engine mode aligns simulator & export cleanly!
+    t_early = maa_ctx["tiers"]["early"]
+    d_e = t_early["data"]
+    sim_e = v4.simulate_v3_build_tier(
+        t_early["bp"],
+        "early",
+        fixed_alloc_nodes=d_e["alloc_nodes"],
+        ws2_nodes_override=d_e["weapon_set_2_nodes"],
+        ws1_nodes_override=d_e["weapon_set_1_nodes"],
+        items_override=t_early["items"],
+        jewel_loadout=jewels,
+    )
+    assert sim_e["anoint_name"] == ""
+    assert sim_e["anoint_node"] is None
+    doc_e, xml_e = maa_builder.export_endgame_stage_with_jewels(7, sim_e, t_early["items"], jewel_loadout=jewels)
+    assert "Allocates " not in xml_e
+    am_slot_e = next(s for s in doc_e["inventory_slots"] if s["inventory_id"] == "Amulet1")
+    assert "塗油：" not in am_slot_e["additional_text"]
+
+
+def test_less_spirit_flesh_crucible_spirit_reservation_export_alignment(maa_ctx):
+    """Flesh Crucible with -10% less Spirit (90 Spirit -> 87/90 w/o Precision I) simulates & exports cleanly."""
+    t_late = maa_ctx["tiers"]["late"]
+    fc_sp = je.FleshCrucibleJewel("Iron Reflexes", "less_spirit", 10.0, "15484")
+    jewels = (fc_sp, _rare_ruby("27860"))
+    sim_sp = _sim_late(maa_ctx, jewels, enforce_price_cap=False)
+    assert sim_sp["spirit"]["total"] == 90
+    assert sim_sp["spirit"]["used"] == 87
+    assert sim_sp["spirit"]["use_precision1_on_berserk"] is False
+
+    # Export MUST align Spirit reservation (dropping Precision I from Berserk -> 87/90) without crashing!
+    doc_sp, _ = maa_builder.export_endgame_stage_with_jewels(9, sim_sp, t_late["items"], jewel_loadout=jewels)
+    berserk_id = maa_builder.GEM_META["Berserk"]
+    berserk_sk = next(sk for sk in doc_sp["skills"] if sk["id"] == berserk_id)
+    assert berserk_sk["support_skills"] == []
+
+
+def test_monotonic_travel_plan_grand_time_lost_future_scaling(maa_ctx):
+    """build_monotonic_travel_plan recalculates future stage Grand Time-Lost (-25%) travel scaling per node ID."""
+    d_mid = maa_ctx["tiers"]["mid"]["data"]
+    d_late = maa_ctx["tiers"]["late"]["data"]
+    # Socket 15484 Large radius covers travel nodes 17468 and 53405 (shrinks each +5 travel step to +3.75 with Grand -25%!)
+    tl_grand = je.TimeLostJewel(
+        base_type="Ruby",
+        radius_tier="large",
+        small_effect_pct=0.0,
+        small_grants=(je.TimeLostGrant("inc_melee", 2.0, "prefix", "small", "Clashing", "MeleeDamage"),),
+        notable_grants=(
+            je.TimeLostGrant("inc_crit_dmg", 8.0, "suffix", "notable", "of Potency", "CriticalStrikeMultiplier"),
+        ),
+        socket_nid="15484",
+    )
+    stage_inputs = [
+        (8, d_mid["alloc_nodes"], 120, 80, 32, 0.0, 0.0, 0.0),
+        # Tight Int req (37 Int) in Stage 9 where Grand Time-Lost shrinks travel nodes inside socket 15484 by -25%!
+        (9, d_late["alloc_nodes"], 120, 80, 37, 0.0, 0.0, 0.0),
+    ]
+    plan = maa_builder.build_monotonic_travel_plan(
+        stage_inputs,
+        d_late["alloc_nodes"],
+        stage_jewel_extras={9: ((tl_grand,), None, None)},
+    )
+    _, s9, d9, i9 = maa_builder.eval_stage_attrs(d_late["alloc_nodes"], plan, 0.0, 0.0, 0.0, jewel_loadout=(tl_grand,))
+    assert s9 >= 120 and d9 >= 80 and i9 >= 37
+
+
+def test_megalomaniac_per_set_deduplication_ws1_vs_ws2(maa_ctx):
+    """Megalomaniac deduplicates Set II vs Set I independently so Set II-exclusive tree notables still grant to Set I."""
+    d_late = maa_ctx["tiers"]["late"]["data"]
+    # Pick a Set II-exclusive notable inside weapon_set_2_nodes (9528 Deafening Cries is NOT in Set I!)
+    ws2_notables = [n for n in d_late["weapon_set_2_nodes"] if v4.RAW_NODES[n].get("isNotable")]
+    assert ws2_notables
+    ws2_only_nid = ws2_notables[0]
+    geom: je.PassiveTreeGeometry = maa_ctx["geom"]
+    # Confirm ws2_only_nid is in Set II but NOT in Set I
+    ws2_set = set(d_late["alloc_nodes"])
+    ws1_set = (ws2_set - set(d_late["weapon_set_2_nodes"])) | set(d_late["weapon_set_1_nodes"])
+    assert ws2_only_nid in ws2_set and ws2_only_nid not in ws1_set
+
+    mega = je.MegalomaniacJewel((ws2_only_nid, "53150"), "15484")
+    ev2 = je.evaluate_megalomaniac(mega, ws2_set, geom)
+    ev1 = je.evaluate_megalomaniac(mega, ws1_set, geom)
+    # Deduplicated on Set II, newly granted on Set I!
+    assert ws2_only_nid not in ev2.newly_granted_nids
+    assert ws2_only_nid in ev1.newly_granted_nids
+    # Simulate with mega and confirm Set I clear DPS reflects independent evaluation without crashing
+    res = _sim_late(maa_ctx, (mega, _rare_ruby("27860")), enforce_price_cap=False)
+    assert res["offense"]["clear_dps"] > 0

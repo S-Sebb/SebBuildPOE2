@@ -1912,8 +1912,6 @@ def compute_event_bleed_uptimes(
     ):
         return [0.0] * n_ev, 0.0, 0.0
 
-    sand_prob_fallback: dict[int, float] = {}
-
     def _classify_bleed_event(ev_k: str, ev_v: float, ev_ws1: bool, ev_ci: int) -> tuple[str | None, float]:
         """Return (group_kind, q_prob) where group_kind is 'blood', 'sand', 'indep', or None."""
         if stance_mode == "sand_wc_blood_cyc" and ev_v > 1e-9:
@@ -1931,7 +1929,6 @@ def compute_event_bleed_uptimes(
             q_hit = hc * bc
             return ("indep", q_hit) if q_hit > 1e-12 else (None, 0.0)
         if ev_k in ("wc_sand_emp", "wc_sand_un", "ss_disk") and ev_v > 1e-9:
-            sand_prob_fallback.setdefault(ev_ci, max(0.0, min(1.0, float(ev_v))))
             bc = bleed_chance_frac_ws1 if ev_ws1 else bleed_chance_frac_ws2
             hc = hit_chance_ws1 if ev_ws1 else hit_chance_ws2
             q_cond = hc * bc
@@ -1978,8 +1975,7 @@ def compute_event_bleed_uptimes(
                 if cond_sand_ci is not None and ci_k == cond_sand_ci:
                     ps_k = 1.0
                 else:
-                    ps_raw = cycle_records[ci_k].get("p_sand", sand_prob_fallback.get(ci_k, 0.0))
-                    ps_k = max(0.0, min(1.0, float(ps_raw)))
+                    ps_k = max(0.0, min(1.0, float(cycle_records[ci_k].get("p_sand", 0.0))))
                 p_no *= (1.0 - ps_k) + ps_k * p_no_given_s
         return max(0.0, min(1.0, 1.0 - p_no))
 
@@ -2521,13 +2517,14 @@ MAA_SUPPORTED_PRISM_SKILLS: dict[str, tuple[str, dict[int, object]]] = {
     "Gladiator's Prowess": ("gladiators_prowess_gem_lv", GLADIATORS_PROWESS_MANA),
 }
 
-# Only Keystones whose full PoE2 1.0 upsides & downsides are genuinely modeled in simulate_v3_build_tier!
+# Only Keystones whose PoE2 1.0 mechanics are modeled in simulate_v3_build_tier
+# (Unwavering Stance excluded — stun immunity / cannot-evade-hit-stun is not modeled as a combat gate;
+# Crimson Assault & Primal Hunger partial scope documented explicitly in MAA_JEWEL_ASSUMPTIONS['flesh_crucible_arbitrage'])
 MAA_SUPPORTED_FLESH_CRUCIBLE_KEYSTONES: frozenset[str] = frozenset(
     {
         "Blood Magic",
         "Iron Reflexes",
         "Resolute Technique",
-        "Unwavering Stance",
         "Glancing Blows",
         "Avatar of Fire",
         "Chaos Inoculation",
@@ -2600,14 +2597,16 @@ MAA_JEWEL_ASSUMPTIONS: dict[str, dict[str, object]] = {
         "id": "MAA-JWL-05",
         "name": "Flesh Crucible Modeled-Keystone Gate & Blood Magic less_mana Arbitrage",
         "formula": (
-            "Accepts ONLY the 11 keystones in MAA_SUPPORTED_FLESH_CRUCIBLE_KEYSTONES whose full PoE2 1.0 upsides and "
-            "downsides are modeled in simulate_v3_build_tier (rejecting unmodeled keystones cleanly). Strictly applies "
-            "multiplicative (10-20)% less penalties; on Blood Magic MAA (Mid/Late/Chase), less_mana is passed in "
-            "build_dump_stats={'less_mana'} for honest market-arbitrage pricing (3x multiplier)."
+            "Accepts ONLY the 10 keystones in MAA_SUPPORTED_FLESH_CRUCIBLE_KEYSTONES (excluding unmodeled keystones "
+            "such as Unwavering Stance and Hollow Palm Technique). Strictly applies multiplicative (10-20)% less "
+            "penalties; on Blood Magic MAA (Mid/Late/Chase), less_mana is passed in build_dump_stats={'less_mana'} for "
+            "honest market-arbitrage pricing (3x multiplier). Partial-scope notes: Crimson Assault models its 1.0s "
+            "Bleed duration (Aggravated Bleed DoT is omitted because MAA is hit-based); Primal Hunger models 2x max "
+            "Rage with 0% Rage attack-damage effect (auxiliary per-Rage conditional bonuses outside Berserk drain are omitted)."
         ),
         "rationale": (
             "Eliminates fake free keystones from unmodeled mechanics while accurately rewarding and pricing Blood Magic "
-            "dump-stat arbitrage."
+            "dump-stat arbitrage and transparently scoping partial hit-based keystones."
         ),
     },
     "megalomaniac_dedup_and_penalties": {
@@ -2762,8 +2761,18 @@ def _load_standard_rare_jewel_pool() -> dict[str, dict[str, _RareModPoolSpec]]:
     return pool
 
 
+def compute_rare_mod_roll_quality(base_type: str, stat_key: str, value: float) -> float:
+    """Derive exact `[0.0, 1.0]` PoE2DB roll quality from committed `{Ruby,Emerald,Sapphire}.json` bounds."""
+    spec = _load_standard_rare_jewel_pool().get(base_type, {}).get(stat_key)
+    if spec is None:
+        return 0.5
+    if spec.max_val <= spec.min_val + 1e-12:
+        return 1.0
+    return max(0.0, min(1.0, (float(value) - spec.min_val) / (spec.max_val - spec.min_val)))
+
+
 def validate_standard_rare_jewel_poe2db(jewel: je.StandardRareJewel) -> list[str]:
-    """Validate every mod on a `StandardRareJewel` against `Ruby.json`/`Emerald.json`/`Sapphire.json` ranges."""
+    """Validate every mod & derived roll_quality on a `StandardRareJewel` against PoE2DB JSON ranges."""
     pool = _load_standard_rare_jewel_pool()
     bmap = pool.get(jewel.base_type)
     if bmap is None:
@@ -2792,6 +2801,18 @@ def validate_standard_rare_jewel_poe2db(jewel: je.StandardRareJewel) -> list[str
                 f"StandardRareJewel ({jewel.base_type}) {mod.stat_key!r}={mod.value} outside PoE2DB "
                 f"{jewel.base_type}.json range [{spec.min_val}, {spec.max_val}]"
             )
+        else:
+            expected_q = (
+                1.0
+                if spec.max_val <= spec.min_val + 1e-12
+                else (float(mod.value) - spec.min_val) / (spec.max_val - spec.min_val)
+            )
+            if float(mod.roll_quality) < expected_q - 0.05:
+                errors.append(
+                    f"StandardRareJewel ({jewel.base_type}) {mod.stat_key!r}={mod.value} has under-reported "
+                    f"roll_quality={mod.roll_quality:.2f} (PoE2DB bounds [{spec.min_val}, {spec.max_val}] "
+                    f"require >= {expected_q:.2f})"
+                )
     return errors
 
 
@@ -3422,17 +3443,34 @@ def simulate_v3_build_tier(
 
     eff_anoint_nid: str | None = bp.anoint_node
     eff_anoint_name: str = bp.anoint_name
-    if amulet_anoint is not None and str(amulet_anoint).strip():
-        try:
-            eff_anoint_nid = geom.resolve_anointable_notable_nid(amulet_anoint)
-            eff_anoint_name = str(geom.anointable_notables[eff_anoint_nid]["name"])
-        except (KeyError, ValueError) as exc:
-            raise ValueError(f"Invalid amulet_anoint {amulet_anoint!r}: {exc}") from exc
+    if amulet_anoint is not None:
+        anoint_raw = str(amulet_anoint).strip()
+        if not anoint_raw:
+            eff_anoint_nid = None
+            eff_anoint_name = ""
+        else:
+            try:
+                eff_anoint_nid = geom.resolve_anointable_notable_nid(anoint_raw)
+                eff_anoint_name = str(geom.anointable_notables[eff_anoint_nid]["name"])
+            except (KeyError, ValueError) as exc:
+                raise ValueError(f"Invalid amulet_anoint {amulet_anoint!r}: {exc}") from exc
 
     # 1. Build verified literal gear loadout (strip legacy Jewel* slots when explicit jewel_loadout is provided)
     prism_skill = "Worldcutter" if bp.archetype == "worldcutter" else "Cyclone"
     if items_override is not None:
         items = list(items_override)
+        # Single authoritative Amulet Anoint in jewel-engine mode when amulet_anoint was not explicitly overridden:
+        # match the literal Amulet1 item's anoint (e.g., Early Starter Amber Pendant has no anoint)!
+        if amulet_anoint is None and jewel_loadout is not None:
+            am_item = next((it for it in items if it.slot == "Amulet1"), None)
+            if am_item is not None:
+                lit_an = (am_item.anoint_name or "").strip()
+                if not lit_an:
+                    eff_anoint_nid = None
+                    eff_anoint_name = ""
+                else:
+                    eff_anoint_nid = geom.resolve_anointable_notable_nid(lit_an)
+                    eff_anoint_name = str(geom.anointable_notables[eff_anoint_nid]["name"])
     else:
         items = v3items.build_v3_loadout(
             weapon_mode=bp.weapon_mode,
@@ -3985,16 +4023,25 @@ def simulate_v3_build_tier(
                 elif jw.penalty_type == "less_spirit":
                     fc_spirit_m *= p_mult
             elif isinstance(jw, je.MegalomaniacJewel):
-                meval = je.evaluate_megalomaniac(jw, alloc_all_ws2_set, geom, amulet_anoint=eff_anoint_nid)
-                megalomaniac_granted.extend(meval.newly_granted_notables)
-                megalomaniac_duplicates.extend(meval.duplicate_notables)
-                if meval.newly_granted_nids:
-                    m_st, _ = parse_v3_passive_stats(
-                        list(meval.newly_granted_nids), eff_nodes, anoint_node=None, hulking_form=False, is_dw=is_dw
+                # Evaluate deduplication independently for Set II (boss) vs Set I (clear) so a Set II-exclusive
+                # tree notable (e.g., Barbaric Strength) still grants its stats & penalties to Set I cleanly!
+                meval2 = je.evaluate_megalomaniac(jw, alloc_all_ws2_set, geom, amulet_anoint=eff_anoint_nid)
+                megalomaniac_granted.extend(meval2.newly_granted_notables)
+                megalomaniac_duplicates.extend(meval2.duplicate_notables)
+                if meval2.newly_granted_nids:
+                    m_st2, _ = parse_v3_passive_stats(
+                        list(meval2.newly_granted_nids), eff_nodes, anoint_node=None, hulking_form=False, is_dw=is_dw
                     )
-                    for k, v in m_st.items():
+                    for k, v in m_st2.items():
                         if abs(v) > 1e-9:
                             tst[k] = tst.get(k, 0.0) + v
+                meval1 = je.evaluate_megalomaniac(jw, alloc_all_ws1_set, geom, amulet_anoint=eff_anoint_nid)
+                if meval1.newly_granted_nids:
+                    m_st1, _ = parse_v3_passive_stats(
+                        list(meval1.newly_granted_nids), eff_nodes, anoint_node=None, hulking_form=False, is_dw=is_dw
+                    )
+                    for k, v in m_st1.items():
+                        if abs(v) > 1e-9:
                             tst_ws1[k] = tst_ws1.get(k, 0.0) + v
             elif isinstance(jw, je.AgainstTheDarknessJewel):
                 aeval2 = je.evaluate_against_the_darkness(jw, alloc_all_ws2_set, geom)
@@ -7544,7 +7591,11 @@ def simulate_v3_build_tier(
             "quality": it.quality,
             "lines": it.all_explicit_lines(),
             "augments": it.augments,
-            "anoint_name": it.anoint_name,
+            "anoint_name": (
+                eff_anoint_name
+                if (it.slot == "Amulet1" and (amulet_anoint is not None or jewel_loadout is not None))
+                else it.anoint_name
+            ),
             "notes": it.notes,
             "local": it.computed_local,
         }
@@ -7586,7 +7637,12 @@ def simulate_v3_build_tier(
         "boss_all_ws2": bp.boss_all_ws2,
         "heralds": bp.heralds,
         "active_spirit_gems": active_spirit_gems,
-        "spirit": {"used": sp_used, "total": total_spirit},
+        "spirit": {
+            "used": sp_used,
+            "total": total_spirit,
+            "use_precision1_on_berserk": use_precision1_on_berserk,
+            "use_vitality": use_vitality,
+        },
         "boss_lockdown": bp.boss_lockdown,
         "flashy_effects": dyn_flashy,
         "flashy_score": bp.flashy_score,

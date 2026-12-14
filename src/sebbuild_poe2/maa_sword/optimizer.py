@@ -407,7 +407,6 @@ def _proxy_score_jewel(
     if isinstance(jewel, je.FleshCrucibleJewel):
         ks = geom.canonical_keystone_name(jewel.keystone_name)
         ks_val = {
-            "Unwavering Stance": 4.0,
             "Iron Reflexes": 3.5,
             "Glancing Blows": 3.0,
             "Blood Magic": (0.0 if has_blood_magic else 8.0),
@@ -516,16 +515,19 @@ def _generate_maa_socket_candidates(
             return
         raw_cands.append((jw, disc))
 
-    # 1. Standard Rare Jewels (Ruby & Emerald, exact PoE2DB ranges & tier-realistic roll quality)
+    # 1. Standard Rare Jewels (Ruby & Emerald; exact PoE2DB ranges & PoE2DB-derived roll quality)
+    def _rmod(base_t: str, skey: str, val: float, atype: str) -> je.RareJewelMod:
+        return je.RareJewelMod(skey, val, atype, v4.compute_rare_mod_roll_quality(base_t, skey, val))
+
     if tier == "early":
         _add_if_legal(
             je.StandardRareJewel(
                 "Ruby",
                 socket_nid,
                 (
-                    je.RareJewelMod("max_rage", 2.0, "prefix", 0.70),
-                    je.RareJewelMod("inc_empowered", 15.0, "prefix", 0.50),
-                    je.RareJewelMod("inc_crit_dmg", 15.0, "suffix", 0.50),
+                    _rmod("Ruby", "max_rage", 1.0, "prefix"),
+                    _rmod("Ruby", "inc_empowered", 15.0, "prefix"),
+                    _rmod("Ruby", "inc_crit_dmg", 15.0, "suffix"),
                 ),
             )
         )
@@ -534,9 +536,9 @@ def _generate_maa_socket_candidates(
                 "Ruby",
                 socket_nid,
                 (
-                    je.RareJewelMod("max_rage", 2.0, "prefix", 0.75),
-                    je.RareJewelMod("rage_on_melee_hit", 1.0, "suffix", 0.80),
-                    je.RareJewelMod("inc_crit_dmg", 14.0, "suffix", 0.35),
+                    _rmod("Ruby", "max_rage", 2.0, "prefix"),
+                    _rmod("Ruby", "inc_melee", 10.0, "prefix"),
+                    _rmod("Ruby", "inc_crit_dmg", 14.0, "suffix"),
                 ),
             )
         )
@@ -545,14 +547,14 @@ def _generate_maa_socket_candidates(
                 "Emerald",
                 socket_nid,
                 (
-                    je.RareJewelMod("inc_attack", 11.0, "prefix", 0.65),
-                    je.RareJewelMod("inc_as", 3.0, "suffix", 0.50),
-                    je.RareJewelMod("inc_crit_dmg", 15.0, "suffix", 0.50),
+                    _rmod("Emerald", "inc_attack", 11.0, "prefix"),
+                    _rmod("Emerald", "inc_as", 3.0, "suffix"),
+                    _rmod("Emerald", "inc_crit_dmg", 15.0, "suffix"),
                 ),
             )
         )
     else:
-        q_roll = 0.65 if tier == "mid" else (0.85 if tier == "late" else 1.0)
+        mr_v = 1.0 if tier == "mid" else 2.0
         emp_v = 15.0 if tier == "mid" else (17.0 if tier == "late" else 18.0)
         cdb_v = 16.0 if tier == "mid" else (17.0 if tier == "late" else 18.0)
         as_v = 3.0 if tier == "mid" else 4.0
@@ -564,10 +566,10 @@ def _generate_maa_socket_candidates(
                 "Ruby",
                 socket_nid,
                 (
-                    je.RareJewelMod("max_rage", 2.0, "prefix", q_roll),
-                    je.RareJewelMod("inc_empowered", emp_v, "prefix", q_roll),
-                    je.RareJewelMod("inc_crit_dmg", cdb_v, "suffix", q_roll),
-                    je.RareJewelMod("rage_on_melee_hit", 1.0, "suffix", q_roll),
+                    _rmod("Ruby", "max_rage", mr_v, "prefix"),
+                    _rmod("Ruby", "inc_empowered", emp_v, "prefix"),
+                    _rmod("Ruby", "inc_crit_dmg", cdb_v, "suffix"),
+                    _rmod("Ruby", "rage_on_melee_hit", 1.0, "suffix"),
                 ),
             )
         )
@@ -576,10 +578,10 @@ def _generate_maa_socket_candidates(
                 "Ruby",
                 socket_nid,
                 (
-                    je.RareJewelMod("max_rage", 2.0, "prefix", q_roll),
-                    je.RareJewelMod("inc_sword", sw_v, "prefix", q_roll),
-                    je.RareJewelMod("inc_crit_dmg", cdb_v, "suffix", q_roll),
-                    je.RareJewelMod("warcry_cdr", wcdr_v, "suffix", q_roll),
+                    _rmod("Ruby", "max_rage", 2.0, "prefix"),
+                    _rmod("Ruby", "inc_sword", sw_v, "prefix"),
+                    _rmod("Ruby", "inc_crit_dmg", cdb_v, "suffix"),
+                    _rmod("Ruby", "warcry_cdr", wcdr_v, "suffix"),
                 ),
             )
         )
@@ -588,10 +590,10 @@ def _generate_maa_socket_candidates(
                 "Ruby",
                 socket_nid,
                 (
-                    je.RareJewelMod("max_rage", 2.0, "prefix", q_roll),
-                    je.RareJewelMod("inc_empowered", emp_v, "prefix", q_roll),
-                    je.RareJewelMod("inc_life_leeched", ll_v, "suffix", q_roll),
-                    je.RareJewelMod("rage_on_melee_hit", 1.0, "suffix", q_roll),
+                    _rmod("Ruby", "max_rage", mr_v, "prefix"),
+                    _rmod("Ruby", "inc_empowered", emp_v, "prefix"),
+                    _rmod("Ruby", "inc_life_leeched", ll_v, "suffix"),
+                    _rmod("Ruby", "rage_on_melee_hit", 1.0, "suffix"),
                 ),
             )
         )
@@ -600,10 +602,10 @@ def _generate_maa_socket_candidates(
                 "Emerald",
                 socket_nid,
                 (
-                    je.RareJewelMod("inc_attack", 11.0 if tier == "mid" else 12.0, "prefix", q_roll),
-                    je.RareJewelMod("inc_acc", 8.0 if tier == "mid" else 9.0, "prefix", q_roll),
-                    je.RareJewelMod("inc_as", as_v, "suffix", q_roll),
-                    je.RareJewelMod("inc_crit_dmg", cdb_v, "suffix", q_roll),
+                    _rmod("Emerald", "inc_attack", 11.0 if tier == "mid" else 12.0, "prefix"),
+                    _rmod("Emerald", "inc_acc", 8.0 if tier == "mid" else 9.0, "prefix"),
+                    _rmod("Emerald", "inc_as", as_v, "suffix"),
+                    _rmod("Emerald", "inc_crit_dmg", cdb_v, "suffix"),
                 ),
             )
         )
@@ -629,8 +631,77 @@ def _generate_maa_socket_candidates(
         description_match="1% increased maximum Life",
     )
     for rad in ("small", "medium", "large"):
-        # Time-Lost Ruby: Angry (+1 Max Rage / notable) + of Potency (CDB / notable) + Supremacy/Potency
+        # Time-Lost Ruby & Emerald: include affordable <= 2 Div 2-mod Small candidates so Time-Lost competes in Early!
         if rad == "small":
+            _add_if_legal(
+                je.TimeLostJewel(
+                    "Emerald",
+                    socket_nid,
+                    radius_tier="small",
+                    small_grants=(
+                        je.TimeLostGrant(
+                            "impale_magnitude_pct",
+                            tl_imp,
+                            "prefix",
+                            "small",
+                            name="Shanking",
+                            mod_family="ImpaleEffect",
+                        ),
+                        je.TimeLostGrant(
+                            "inc_attack", 2.0, "prefix", "small", name="Combat", mod_family="AttackDamage"
+                        ),
+                    ),
+                )
+            )
+            _add_if_legal(
+                je.TimeLostJewel(
+                    "Emerald",
+                    socket_nid,
+                    radius_tier="small",
+                    small_grants=(
+                        je.TimeLostGrant(
+                            "impale_magnitude_pct",
+                            tl_imp,
+                            "prefix",
+                            "small",
+                            name="Shanking",
+                            mod_family="ImpaleEffect",
+                        ),
+                    ),
+                    notable_grants=(
+                        je.TimeLostGrant(
+                            "inc_crit_dmg",
+                            tl_cdb,
+                            "suffix",
+                            "notable",
+                            name="of Potency",
+                            mod_family="CriticalStrikeMultiplier",
+                        ),
+                    ),
+                )
+            )
+            _add_if_legal(
+                je.TimeLostJewel(
+                    "Ruby",
+                    socket_nid,
+                    radius_tier="small",
+                    small_grants=(
+                        je.TimeLostGrant(
+                            "inc_melee", 2.0, "prefix", "small", name="Clashing", mod_family="MeleeDamage"
+                        ),
+                    ),
+                    notable_grants=(
+                        je.TimeLostGrant(
+                            "inc_crit_dmg",
+                            tl_cdb,
+                            "suffix",
+                            "notable",
+                            name="of Potency",
+                            mod_family="CriticalStrikeMultiplier",
+                        ),
+                    ),
+                )
+            )
             _add_if_legal(
                 je.TimeLostJewel(
                     "Ruby",
@@ -896,7 +967,7 @@ def _generate_maa_socket_candidates(
 
     # 7. Flesh Crucible (ONLY genuinely modeled keystones; real Blood Magic less_mana dump-stat arbitrage!)
     fc_pen_types: tuple[str, ...] = ("less_mana", "less_defences") if has_blood_magic else ("less_defences", "less_ms")
-    for ks_nm in ("Unwavering Stance", "Iron Reflexes", "Glancing Blows"):
+    for ks_nm in ("Iron Reflexes", "Glancing Blows"):
         for pt in fc_pen_types:
             _add_if_legal(
                 je.FleshCrucibleJewel(
@@ -1027,6 +1098,7 @@ def optimize_maa_jewels(
     ws2_nodes: Sequence[str] | None = None,
     ws1_nodes: Sequence[str] | None = None,
     prior_stage_nodes: Iterable[str] | None = None,
+    prior_disconnected_nodes: Iterable[str] | None = None,
     amulet_anoint: str | None = None,
     allow_disconnected: bool = True,
     max_disconnected_picks: int = 3,
@@ -1075,7 +1147,17 @@ def optimize_maa_jewels(
     )
     has_blood_magic = (bp.armor_mode == "armour_bp") and (tier != "early")
     raw_chaos_margin = base_st["chaos_res"] + gg.get("chaos_res", 0.0) - 86.0 if has_blood_magic else 999.0
-    eff_anoint_nid = geom.resolve_anointable_notable_nid(amulet_anoint) if amulet_anoint else bp.anoint_node
+    if amulet_anoint is not None:
+        eff_anoint_nid = geom.resolve_anointable_notable_nid(amulet_anoint) if str(amulet_anoint).strip() else None
+    else:
+        am_it = next((it for it in items if it.slot == "Amulet1"), None)
+        if am_it is not None:
+            lit_an = (am_it.anoint_name or "").strip()
+            eff_anoint_nid = geom.resolve_anointable_notable_nid(lit_an) if lit_an else None
+        else:
+            eff_anoint_nid = bp.anoint_node
+
+    prior_disc_req: set[str] = {str(n) for n in (prior_disconnected_nodes or ())} - alloc_set
 
     ws2_list = list(ws2_nodes) if ws2_nodes is not None else None
     ws1_list = list(ws1_nodes) if ws1_nodes is not None else None
@@ -1210,6 +1292,8 @@ def optimize_maa_jewels(
     for combo in ordered_combos:
         jewels_t = tuple(c.jewel for c in combo)
         disc_t = tuple(sorted({n for c in combo for n in c.disconnected_nodes}, key=int))
+        if prior_disc_req and not prior_disc_req.issubset(set(disc_t)):
+            continue
         trimmed = _trim_leaves_for_disconnected(alloc_base, len(disc_t), root_node, tg, protected)
         if trimmed is None:
             continue
@@ -1673,6 +1757,7 @@ def main():
         ws2_nodes=res_mid["weapon_set_2_nodes"],
         ws1_nodes=res_mid["weapon_set_1_nodes"],
         prior_stage_nodes=res_early["alloc_nodes"],
+        prior_disconnected_nodes=opt_j_early.disconnected_nodes,
     )
     res_mid = opt_j_mid.sim_result
 
@@ -1684,6 +1769,7 @@ def main():
         ws2_nodes=res_late["weapon_set_2_nodes"],
         ws1_nodes=res_late["weapon_set_1_nodes"],
         prior_stage_nodes=res_mid["alloc_nodes"],
+        prior_disconnected_nodes=opt_j_mid.disconnected_nodes,
     )
     res_late = opt_j_late.sim_result
 
@@ -1695,13 +1781,19 @@ def main():
         ws2_nodes=res_chase["weapon_set_2_nodes"],
         ws1_nodes=res_chase["weapon_set_1_nodes"],
         prior_stage_nodes=None,  # Stage 10 Chase permits respec
+        prior_disconnected_nodes=None,
     )
     res_chase = opt_j_chase.sim_result
 
-    # Hard monotonicity & connectivity assertions!
+    # Hard monotonicity & connectivity assertions (Stages 7-9 preserve both connected & disconnected passives)!
     assert set(res_early["alloc_nodes"]).issubset(set(res_mid["alloc_nodes"])) and set(res_mid["alloc_nodes"]).issubset(
         set(res_late["alloc_nodes"])
     ), "Non-monotonic Early ⊂ Mid ⊂ Late!"
+    assert set(opt_j_early.disconnected_nodes).issubset(
+        set(res_mid["alloc_nodes"]) | set(opt_j_mid.disconnected_nodes)
+    ) and set(opt_j_mid.disconnected_nodes).issubset(
+        set(res_late["alloc_nodes"]) | set(opt_j_late.disconnected_nodes)
+    ), "Non-monotonic Early ⊂ Mid ⊂ Late disconnected allocations!"
     for tk, r in [("early", res_early), ("mid", res_mid), ("late", res_late), ("chase", res_chase)]:
         a_set = set(r["alloc_nodes"])
         w1 = set(r["weapon_set_1_nodes"])
