@@ -617,8 +617,25 @@ def build_monotonic_travel_plan(
 
 
 def calc_stage_attrs(
-    nodes: list[str], travel_map: dict[str, str], gear_attrs: tuple[int, int, int]
+    nodes: list[str],
+    travel_map: dict[str, str],
+    gear_attrs: tuple[int, int, int],
+    *,
+    asc_nodes: Sequence[str] = (),
+    custom_jewels: Sequence[je.Jewel] | None = None,
+    disconnected_nodes: Sequence[str] | None = None,
+    amulet_anoint: str | int | None = "Celestial Concoction",
 ) -> tuple[int, int, int]:
+    if custom_jewels or disconnected_nodes:
+        return v7sim.compute_build_stage_attrs(
+            nodes,
+            asc_nodes,
+            travel_map,
+            gear_attrs,
+            custom_jewels=custom_jewels or (),
+            disconnected_nodes=disconnected_nodes or (),
+            amulet_anoint=amulet_anoint,
+        )
     gs, gd, gi = gear_attrs
     ts = v10.BASE_STR + gs + sum(int(v10.NODE_STATS[n].get("str", 0)) for n in nodes)
     td = v10.BASE_DEX + gd + sum(int(v10.NODE_STATS[n].get("dex", 0)) for n in nodes)
@@ -1451,9 +1468,9 @@ def format_pob2_jewel(jewel: je.Jewel, geom: je.PassiveTreeGeometry | None = Non
         title = f"{radius_prefix}{base_name}"
         mods: list[str] = []
         if jewel.radius_tier == "medium":
-            mods.append("Only affects Passives in Medium Ring")
+            mods.append("Upgrades Radius to Medium")
         elif jewel.radius_tier == "large":
-            mods.append("Only affects Passives in Large Ring")
+            mods.append("Upgrades Radius to Large")
             mods.append("25% reduced Effect of Small Passive Skills in Radius")
         if jewel.small_effect_pct > 0.0:
             mods.append(f"Small Passive Skills in Radius have {_fmt_num(jewel.small_effect_pct)}% increased Effect")
@@ -1942,19 +1959,6 @@ def main():
         "chase", body_mode="rare_garb", helm_mode="rare_tiara", use_hinekora=True, weapon_style="triple_ele"
     )
 
-    def gear_attr_and_sp(ilist):
-        a = dit.aggregate_dagger_loadout(ilist)
-        g = a["global"]
-        sp = 100 + int(a["body_local_evasion"] // 20) + int(a["body_local_es"] // 8)
-        return (int(g.get("str", 0)), int(g.get("dex", 0)), int(g.get("int", 0))), sp
-
-    for s, ilist in [(7, early_items), (8, mid_items), (9, late_items), (10, chase_items)]:
-        ga, sp = gear_attr_and_sp(ilist)
-        t = list(STAGE_META[s])
-        t[5] = sp
-        t[6] = ga
-        STAGE_META[s] = tuple(t)
-
     custom_jewels_by_stage: dict[int, list[je.Jewel]] = {}
     disc_nodes_by_stage: dict[int, list[str]] = {}
     for st_i, r_opt in [(7, res_early_opt), (8, res_mid_opt), (9, res_late_opt), (10, res_chase_opt)]:
@@ -1962,30 +1966,39 @@ def main():
             custom_jewels_by_stage[st_i] = [v7sim.deserialize_jewel(d) for d in r_opt["jewel_loadout"]]
             disc_nodes_by_stage[st_i] = sorted((str(n) for n in r_opt.get("disconnected_nodes", ())), key=int)
 
-    # ALL 10 stages strictly nested when using connected trees (or base_nodes + disconnected_nodes when custom jewels are active)
+    def gear_attr_and_sp(ilist, *, exclude_jewels: bool = False):
+        src = [it for it in ilist if not it.slot.startswith("Jewel")] if exclude_jewels else ilist
+        a = dit.aggregate_dagger_loadout(src)
+        g = a["global"]
+        sp = 100 + int(a["body_local_evasion"] // 20) + int(a["body_local_es"] // 8)
+        return (int(g.get("str", 0)), int(g.get("dex", 0)), int(g.get("int", 0))), sp
+
+    for s, ilist in [(7, early_items), (8, mid_items), (9, late_items), (10, chase_items)]:
+        ga, sp = gear_attr_and_sp(ilist, exclude_jewels=bool(custom_jewels_by_stage.get(s)))
+        t = list(STAGE_META[s])
+        t[5] = sp
+        t[6] = ga
+        STAGE_META[s] = tuple(t)
+
+    # ALL 10 stages strictly nested (`Stage s ⊂ Stage s+1`) with 0 respecs, including custom-jewel disconnected nodes!
     stages_nodes: dict[int, list[str]] = {s: camp_nodes[s] for s in range(1, 7)}
     stages_nodes[7] = sorted(res_early_opt.get("jewel_base_nodes", res_early_opt["nodes"]), key=int)
     stages_nodes[8] = sorted(res_mid_opt.get("jewel_base_nodes", res_mid_opt["nodes"]), key=int)
     stages_nodes[9] = sorted(res_late_opt.get("jewel_base_nodes", res_late_opt["nodes"]), key=int)
     stages_nodes[10] = sorted(res_chase_opt.get("jewel_base_nodes", res_chase_opt["nodes"]), key=int)
-    assert [len(stages_nodes[s]) + len(disc_nodes_by_stage.get(s, ())) for s in range(1, 11)] == [
-        19,
-        35,
-        55,
-        69,
-        79,
-        88,
-        98,
-        108,
-        115,
-        119,
-    ]
-    if not custom_jewels_by_stage:
-        for s in range(1, 10):
-            assert set(stages_nodes[s]) < set(stages_nodes[s + 1]), f"Stage {s} not strict subset of {s + 1}!"
+    expected_budgets = [19, 35, 55, 69, 79, 88, 98, 108, 115, 119]
+    assert [len(stages_nodes[s]) + len(disc_nodes_by_stage.get(s, ())) for s in range(1, 11)] == expected_budgets
+    for s in range(1, 10):
+        cur_all = set(stages_nodes[s]) | set(disc_nodes_by_stage.get(s, ()))
+        nxt_all = set(stages_nodes[s + 1]) | set(disc_nodes_by_stage.get(s + 1, ()))
+        assert cur_all < nxt_all, (
+            f"Stage {s} not strict subset of {s + 1}! Lost nodes: {sorted(cur_all - nxt_all, key=int)}"
+        )
+    geom_builder = je.get_default_geometry() if custom_jewels_by_stage else None
     for s in range(1, 11):
         verify_connected(stages_nodes[s])
-        # Hard topology gate: Cycles == 0 and Dead-end Attribute Leaves == 0 on ALL 10 stages!
+        # Hard topology gate: Cycles == 0 and Dead-end Attribute Leaves == 0 on the connected base tree of ALL 10 stages!
+        # Disconnected jewel-unlocked nodes are excluded from the connected-tree edge formula and validated separately below.
         nset = set(stages_nodes[s]) | {v10.START_ID}
         edges = sum(1 for u in nset for v in v10.ADJ.get(u, ()) if v in nset and int(u) < int(v))
         cycles = edges - len(nset) + 1
@@ -1994,12 +2007,28 @@ def main():
         ]
         assert cycles == 0, f"Stage {s} tree has {cycles} cycle(s)!"
         assert not dead_attr, f"Stage {s} tree has dead-end attr leaves: {dead_attr}"
+        disc_s = disc_nodes_by_stage.get(s, [])
+        if disc_s:
+            assert geom_builder is not None
+            assert set(stages_nodes[s]).isdisjoint(set(disc_s)), (
+                f"Stage {s} disconnected nodes overlap connected base tree!"
+            )
+            disc_errs = geom_builder.validate_disconnected_allocations(
+                stages_nodes[s],
+                disc_s,
+                custom_jewels_by_stage.get(s, ()),
+                budget=expected_budgets[s - 1],
+            )
+            assert not disc_errs, f"Stage {s} illegal disconnected allocations: {disc_errs}"
+
+    def _all_stage_nodes(s_idx: int) -> set[str]:
+        return set(stages_nodes[s_idx]) | set(disc_nodes_by_stage.get(s_idx, ()))
 
     respec_counts = {
-        7: len(set(stages_nodes[6]) - set(stages_nodes[7])),
-        8: len(set(stages_nodes[7]) - set(stages_nodes[8])),
-        9: len(set(stages_nodes[8]) - set(stages_nodes[9])),
-        10: len(set(stages_nodes[9]) - set(stages_nodes[10])),
+        7: len(_all_stage_nodes(6) - _all_stage_nodes(7)),
+        8: len(_all_stage_nodes(7) - _all_stage_nodes(8)),
+        9: len(_all_stage_nodes(8) - _all_stage_nodes(9)),
+        10: len(_all_stage_nodes(9) - _all_stage_nodes(10)),
     }
     print(
         f"Respec counts: Act6->Early={respec_counts[7]}, Early->Mid={respec_counts[8]}, Mid->Late={respec_counts[9]}, Late->Chase={respec_counts[10]}"
@@ -2060,10 +2089,42 @@ def main():
                 tm[flip_n] = def_k
                 counts[sur_k] -= 1
                 counts[def_k] += 1
-        ts, td, ti = calc_stage_attrs(nodes, tm, (gs, gd, gi))
+        ts, td, ti = calc_stage_attrs(
+            nodes,
+            tm,
+            (gs, gd, gi),
+            custom_jewels=custom_jewels_by_stage.get(s_idx),
+            disconnected_nodes=disc_nodes_by_stage.get(s_idx),
+        )
         req_i_min = 108 if s_idx == 7 else 115
-        assert ts >= ss and td >= max(103, sd) and ti >= max(req_i_min, si), (
-            f"Stage {s_idx} attr check failed: got {ts}/{td}/{ti} < req {ss}/{max(103, sd)}/{max(req_i_min, si)}"
+        req_s_min, req_d_min, req_i_req = ss, max(103, sd), max(req_i_min, si)
+        if custom_jewels_by_stage.get(s_idx):
+            # If Time-Lost travel-node scaling shifts an attribute by 1-2 points vs default_travel_map, rebalance minimally.
+            for _ in range(5):
+                if ts >= req_s_min and td >= req_d_min and ti >= req_i_req:
+                    break
+                def_k = "str" if ts < req_s_min else ("dex" if td < req_d_min else "int")
+                sur_candidates = [
+                    k
+                    for k, val, req in (("int", ti, req_i_req), ("dex", td, req_d_min), ("str", ts, req_s_min))
+                    if k != def_k and val >= req + 5
+                ]
+                if not sur_candidates:
+                    break
+                sur_k = sur_candidates[0]
+                flip_n = next((n for n in reversed(attr_nids) if tm[n] == sur_k), None)
+                if flip_n is None:
+                    break
+                tm[flip_n] = def_k
+                ts, td, ti = calc_stage_attrs(
+                    nodes,
+                    tm,
+                    (gs, gd, gi),
+                    custom_jewels=custom_jewels_by_stage.get(s_idx),
+                    disconnected_nodes=disc_nodes_by_stage.get(s_idx),
+                )
+        assert ts >= req_s_min and td >= req_d_min and ti >= req_i_req, (
+            f"Stage {s_idx} attr check failed: got {ts}/{td}/{ti} < req {req_s_min}/{req_d_min}/{req_i_req}"
         )
         return tm
 
@@ -2142,6 +2203,7 @@ def main():
         detailed=True,
         lavianga_roll_pct=75.0,
         attr_split_override=_split_for(stages_nodes[7], travel_maps[7]),
+        travel_map=travel_maps[7] if custom_jewels_by_stage.get(7) else None,
         enforce_pool_floor=True,
         jewel_loadout=custom_jewels_by_stage.get(7) or None,
         disconnected_nodes=disc_nodes_by_stage.get(7) or None,
@@ -2154,6 +2216,7 @@ def main():
         detailed=True,
         lavianga_roll_pct=75.0,
         attr_split_override=_split_for(stages_nodes[8], travel_maps[8]),
+        travel_map=travel_maps[8] if custom_jewels_by_stage.get(8) else None,
         enforce_pool_floor=True,
         jewel_loadout=custom_jewels_by_stage.get(8) or None,
         disconnected_nodes=disc_nodes_by_stage.get(8) or None,
@@ -2166,6 +2229,7 @@ def main():
         detailed=True,
         lavianga_roll_pct=75.0,
         attr_split_override=_split_for(stages_nodes[9], travel_maps[9]),
+        travel_map=travel_maps[9] if custom_jewels_by_stage.get(9) else None,
         enforce_pool_floor=True,
         jewel_loadout=custom_jewels_by_stage.get(9) or None,
         disconnected_nodes=disc_nodes_by_stage.get(9) or None,
@@ -2178,6 +2242,7 @@ def main():
         detailed=True,
         lavianga_roll_pct=75.0,
         attr_split_override=_split_for(stages_nodes[10], travel_maps[10]),
+        travel_map=travel_maps[10] if custom_jewels_by_stage.get(10) else None,
         enforce_pool_floor=True,
         jewel_loadout=custom_jewels_by_stage.get(10) or None,
         disconnected_nodes=disc_nodes_by_stage.get(10) or None,
@@ -2195,10 +2260,20 @@ def main():
             and rr["sustain"]["oom_events"] == 0
             and rr["sustain"]["lav75_stress_ok"]
         ), f"Invoker v8.2 {lbl} sustain check failed: {rr['sustain'] if rr else None}"
-        bs, bd, bi = calc_stage_attrs(stages_nodes[st_i], travel_maps[st_i], STAGE_META[st_i][6])
+        bs, bd, bi = calc_stage_attrs(
+            stages_nodes[st_i],
+            travel_maps[st_i],
+            STAGE_META[st_i][6],
+            custom_jewels=custom_jewels_by_stage.get(st_i),
+            disconnected_nodes=disc_nodes_by_stage.get(st_i),
+        )
         assert (bs, bd, bi) == (rr["attrs"]["str"], rr["attrs"]["dex"], rr["attrs"]["int"]), (
             f"{lbl} attr mismatch: build={(bs, bd, bi)} vs sim={(rr['attrs']['str'], rr['attrs']['dex'], rr['attrs']['int'])}"
         )
+        if custom_jewels_by_stage.get(st_i):
+            t_sp = list(STAGE_META[st_i])
+            t_sp[5] = rr["spirit"]["avail"]
+            STAGE_META[st_i] = tuple(t_sp)
         print(
             f"Synced Invoker v8.2 {lbl:5s}: Ecl={rr['offense']['ecl_burst_dps'] / 1e6:.2f}M "
             f"(Op={rr['offense']['opener_ecl_burst_dps'] / 1e6:.2f}M) Sust={rr['offense']['sustained_boss_dps'] / 1e6:.2f}M "
@@ -2216,7 +2291,13 @@ def main():
         asc_nodes = ASC_STAGES[asc_key]
         tmap = travel_maps[s]
         sbar = stage_skill_bar(s, res_stage=res_by_stage.get(s))
-        tot_s, tot_d, tot_i = calc_stage_attrs(reg_nodes, tmap, g_attrs)
+        tot_s, tot_d, tot_i = calc_stage_attrs(
+            reg_nodes,
+            tmap,
+            g_attrs,
+            custom_jewels=custom_jewels_by_stage.get(s),
+            disconnected_nodes=disc_nodes_by_stage.get(s),
+        )
         sp_used, sup_pool = assert_stage_legal(s, sbar, tot_s, tot_d, tot_i)
         assert_no_self_equip_gaps(s, char_lv, (tot_s, tot_d, tot_i), items_list=items_by_stage.get(s))
         stages_data.append(

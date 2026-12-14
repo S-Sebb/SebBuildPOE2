@@ -351,32 +351,47 @@ def test_flesh_crucible_applies_keystone_and_multiplicative_less_penalties():
     )
     assert res_base is not None
 
-    # Oasis (+30% more Flask Recovery) + 15% less Damage -> Lavianga recovery UP ~30%, DPS DOWN ~15%!
-    fc_oasis_dmg = je.FleshCrucibleJewel("Oasis", "less_damage", 15.0, "31683")
-    res_oasis = v7sim.eval_v7_build(
+    # Unmodeled/incomplete Flesh Crucible keystones MUST be rejected cleanly!
+    for bad_ks in ("Oasis", "Pain Attunement", "Blood Magic", "Giant's Blood", "Glancing Blows", "Zealot's Oath"):
+        fc_bad = je.FleshCrucibleJewel(bad_ks, "less_ms", 12.0, "31683")
+        assert (
+            v7sim.eval_v7_build(
+                chase_nodes,
+                "v8_ele_honed",
+                "chase",
+                "v8_chase_cc2_vorana_ea2_rig2_ib2",
+                detailed=True,
+                jewel_loadout=[fc_bad],
+            )
+            is None
+        ), f"Expected unmodeled Flesh Crucible keystone {bad_ks!r} to be rejected!"
+
+    # Iron Reflexes (supported: sets EV == 0) + 15% less Damage -> EV == 0 and DPS DOWN ~15%!
+    fc_ir_dmg = je.FleshCrucibleJewel("Iron Reflexes", "less_damage", 15.0, "31683")
+    res_ir = v7sim.eval_v7_build(
         chase_nodes,
         "v8_ele_honed",
         "chase",
         "v8_chase_cc2_vorana_ea2_rig2_ib2",
         detailed=True,
-        jewel_loadout=[fc_oasis_dmg],
+        jewel_loadout=[fc_ir_dmg],
     )
-    assert res_oasis is not None
-    assert "Oasis" in res_oasis["jewel_eval"]["active_keystones"]
-    assert res_oasis["sustain"]["lav_norm"] == pytest.approx(res_base["sustain"]["lav_norm"] * 1.30, rel=1e-2)
-    assert res_oasis["offense"]["clear_uncond_dps"] == pytest.approx(
+    assert res_ir is not None
+    assert "Iron Reflexes" in res_ir["jewel_eval"]["active_keystones"]
+    assert res_ir["defenses"]["ev_static"] == 0
+    assert res_ir["defenses"]["ev_combat"] == 0
+    assert res_ir["offense"]["clear_uncond_dps"] == pytest.approx(
         res_base["offense"]["clear_uncond_dps"] * 0.85, rel=1e-2
     )
-    assert res_oasis["offense"]["sustained_boss_dps"] < res_base["offense"]["sustained_boss_dps"] * 0.90
+    assert res_ir["offense"]["sustained_boss_dps"] < res_base["offense"]["sustained_boss_dps"] * 0.90
 
-    # less_defences (20%) strictly slashes ES & EV and fails hard POOL_FLOORS when pool drops below 7000!
-    fc_def = je.FleshCrucibleJewel("Oasis", "less_defences", 20.0, "31683")
+    # less_defences (20%) strictly slashes ES & fails hard POOL_FLOORS when pool drops below 7000!
+    fc_def = je.FleshCrucibleJewel("Iron Reflexes", "less_defences", 20.0, "31683")
     res_def = v7sim.eval_v7_build(
         chase_nodes, "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True, jewel_loadout=[fc_def]
     )
     assert res_def is not None
     assert res_def["defenses"]["es"] == pytest.approx(res_base["defenses"]["es"] * 0.80, rel=0.01)
-    assert res_def["defenses"]["ev_static"] == pytest.approx(res_base["defenses"]["ev_static"] * 0.80, rel=0.01)
     assert res_def["defenses"]["pool"] < v7sim.POOL_FLOORS["chase"]
     # With enforce_pool_floor=True it MUST be hard-rejected!
     assert (
@@ -400,8 +415,16 @@ def test_flesh_crucible_applies_keystone_and_multiplicative_less_penalties():
     assert res_ci["defenses"]["life"] == 1
     assert res_ci["res"]["chaos"] == 100
 
+    # Mind Over Matter sets mom_pct == 100 and halves mana recovery rate
+    fc_mom = je.FleshCrucibleJewel("Mind Over Matter", "less_damage", 10.0, "31683")
+    res_mom = v7sim.eval_v7_build(
+        chase_nodes, "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True, jewel_loadout=[fc_mom]
+    )
+    assert res_mom is not None
+    assert res_mom["sustain"]["rec_norm"] == pytest.approx(res_base["sustain"]["rec_norm"] * 0.50, rel=1e-2)
+
     # less_spirit reduces spirit_avail multiplicatively (Chase 243 -> 194 >= 186; Late 227 -> 181 < 192 -> rejected!)
-    fc_sp = je.FleshCrucibleJewel("Oasis", "less_spirit", 20.0, "31683")
+    fc_sp = je.FleshCrucibleJewel("Iron Reflexes", "less_spirit", 20.0, "31683")
     res_sp_chase = v7sim.eval_v7_build(
         chase_nodes, "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True, jewel_loadout=[fc_sp]
     )
@@ -420,13 +443,33 @@ def test_flesh_crucible_applies_keystone_and_multiplicative_less_penalties():
         is None
     )
 
-    # less_ms measurably reduces move_speed_pct
-    fc_ms = je.FleshCrucibleJewel("Oasis", "less_ms", 15.0, "31683")
-    res_ms = v7sim.eval_v7_build(
-        chase_nodes, "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True, jewel_loadout=[fc_ms]
+    # less_ms MUST penalize move_speed_pct, clear_uncond_dps, AND score (never zero-cost!)
+    fc_ms_10 = je.FleshCrucibleJewel("Iron Reflexes", "less_ms", 10.0, "31683")
+    fc_ms_20 = je.FleshCrucibleJewel("Iron Reflexes", "less_ms", 20.0, "31683")
+    res_ms_10 = v7sim.eval_v7_build(
+        chase_nodes,
+        "v8_ele_honed",
+        "chase",
+        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        detailed=True,
+        jewel_loadout=[fc_ms_10],
     )
-    assert res_ms is not None
-    assert res_ms["offense"]["move_speed_pct"] < res_base["offense"]["move_speed_pct"] - 10.0
+    res_ms_20 = v7sim.eval_v7_build(
+        chase_nodes,
+        "v8_ele_honed",
+        "chase",
+        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        detailed=True,
+        jewel_loadout=[fc_ms_20],
+    )
+    assert res_ms_10 is not None and res_ms_20 is not None
+    assert (
+        res_ms_20["offense"]["move_speed_pct"]
+        < res_ms_10["offense"]["move_speed_pct"]
+        < res_base["offense"]["move_speed_pct"]
+    )
+    assert res_ms_20["offense"]["clear_uncond_dps"] < res_ms_10["offense"]["clear_uncond_dps"]
+    assert res_ms_20["score"] < res_ms_10["score"]
 
 
 # ---------------------------------------------------------------------------
@@ -597,7 +640,7 @@ def test_jewel_serialization_roundtrip_all_9_families():
             "Sapphire", "53779", "medium", small_effect_pct=20.0, notable_effect_pct=22.0, small_grants=(g_es,)
         ),
         je.PrismOfBeliefJewel("Shadow Assault", 3, "31683"),
-        je.FleshCrucibleJewel("Oasis", "less_ms", 12.0, "25809"),
+        je.FleshCrucibleJewel("Iron Reflexes", "less_ms", 12.0, "25809"),
         je.MegalomaniacJewel(("Patient Barrier", "Wild Storm"), "53779"),
         je.AgainstTheDarknessJewel(
             "25809",
@@ -662,11 +705,13 @@ def test_optimize_invoker_jewels_respects_tier_caps_limit1_and_hard_gates(tier: 
     assert opt.passes_hard_acceptance(res, tier)
     assert out["winning_score"] >= out["baseline_rare_score"]
 
-    # Early/Mid allow cheap off-meta uniques (From Nothing 1D, budget Megalomaniac/Time-Lost) and block Chase rolls!
+    # Early/Mid allow cheap off-meta uniques (From Nothing 1D, budget Megalomaniac/Time-Lost/Whispers Prism) and block Chase rolls!
     if tier == "early":
         assert "from_nothing" in out["family_best_preview"]
         assert out["family_best_preview"]["from_nothing"]["est_price_div"] <= 2.0
-        assert "prism_of_belief" not in out["family_best_preview"]
+        assert all(not (isinstance(j, je.PrismOfBeliefJewel) and j.skill_name == "Shadow Assault") for j in loadout)
+        if "prism_of_belief" in out["family_best_preview"]:
+            assert out["family_best_preview"]["prism_of_belief"]["est_price_div"] <= 2.0
     if tier == "mid":
         assert "from_nothing" in out["family_best_preview"]
         assert all(not (isinstance(j, je.PrismOfBeliefJewel) and j.level_bonus >= 2) for j in loadout)
@@ -710,7 +755,7 @@ def test_pob2_xml_and_build_json_export_for_unique_and_time_lost_jewels():
         *custom_jewels,
         je.ControlledMetamorphosisJewel("large", "25809", -10.0),
         je.PrismOfBeliefJewel("Shadow Assault", 3, "31683"),
-        je.FleshCrucibleJewel("Oasis", "less_ms", 12.0, "53779"),
+        je.FleshCrucibleJewel("Iron Reflexes", "less_ms", 12.0, "53779"),
         je.MegalomaniacJewel(("Patient Barrier", "Wild Storm"), "31683"),
         je.AgainstTheDarknessJewel(
             "25809",
@@ -723,9 +768,15 @@ def test_pob2_xml_and_build_json_export_for_unique_and_time_lost_jewels():
     for jw in all_8:
         txt = inv_builder.format_pob2_jewel(jw, geom=geom)
         assert "Rarity: " in txt and "Implicits: " in txt
-    assert "25% reduced Effect of Small Passive Skills in Radius" in inv_builder.format_pob2_jewel(
-        custom_jewels[1], geom=geom
+    grand_txt = inv_builder.format_pob2_jewel(custom_jewels[1], geom=geom)
+    assert "Upgrades Radius to Large" in grand_txt
+    assert "Only affects Passives in Large Ring" not in grand_txt
+    assert "25% reduced Effect of Small Passive Skills in Radius" in grand_txt
+    greater_txt = inv_builder.format_pob2_jewel(
+        je.TimeLostJewel("Sapphire", "31683", "medium", notable_effect_pct=20.0), geom=geom
     )
+    assert "Upgrades Radius to Medium" in greater_txt
+    assert "Only affects Passives in Medium Ring" not in greater_txt
     assert "Passives in Radius of Resonance" in inv_builder.format_pob2_jewel(custom_jewels[2], geom=geom)
 
     # Full PoB2 XML export check (<Sockets><Socket nodeId="..." itemId="..."/> + disconnected node in Spec nodes)
@@ -793,3 +844,319 @@ def test_pob2_xml_and_build_json_export_for_unique_and_time_lost_jewels():
     assert by_pid[v10.RAW_NODES["25809"]["id"]]["unique_name"] == "Heart of the Well"
     assert by_pid[v10.RAW_NODES["53779"]["id"]]["unique_name"] == "From Nothing"
     assert "Resonance" in by_pid[v10.RAW_NODES["29306"]["id"]]["additional_text"]
+
+
+# ---------------------------------------------------------------------------
+# 12. Review-Fix Regression Tests (Findings #1-#7)
+# ---------------------------------------------------------------------------
+
+
+def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
+    # Finding #1: "% increased Mana Cost of Skills" MUST be parsed and applied before sustain checks!
+    assert v10.NODE_STATS["50562"]["mana_cost_inc"] == 10.0  # Barbaric Strength
+    assert v10.NODE_STATS["3567"]["mana_cost_inc"] == 10.0  # Raw Mana
+    assert v10.NODE_STATS["10295"]["mana_cost_inc"] == 15.0  # Overzealous
+
+    v8 = _v8_nested()
+    late_nodes = list(v8["late"]["nodes"])
+    res_base = v7sim.eval_v7_build(
+        late_nodes,
+        "v8_ele_honed",
+        "late",
+        "v8_late_cc2_vorana_ea2_rapid2_ib2",
+        detailed=True,
+        jewel_loadout=[],
+    )
+    mg_barbaric = je.MegalomaniacJewel(notables=("Barbaric Strength", "Patient Barrier"), socket_nid="31683")
+    res_barb = v7sim.eval_v7_build(
+        late_nodes,
+        "v8_ele_honed",
+        "late",
+        "v8_late_cc2_vorana_ea2_rapid2_ib2",
+        detailed=True,
+        jewel_loadout=[mg_barbaric],
+    )
+    assert res_base is not None and res_barb is not None
+    # +10% increased Mana Cost raises Shadow Assault mana cost & normal/eclipse mana/sec by ~10%!
+    assert res_barb["sustain"]["sa_cost"] == pytest.approx(res_base["sustain"]["sa_cost"] * 1.10, rel=1e-2)
+    assert res_barb["sustain"]["mana_cost_norm"] > res_base["sustain"]["mana_cost_norm"] * 1.08
+    # Marginal Late mana sustain MUST fail once Barbaric Strength's +10% Mana Cost is applied!
+    assert not opt.passes_hard_acceptance(res_barb, "late")
+
+
+def test_limit1_never_bypassed_when_tier_budget_disabled_and_fallback_hardened(monkeypatch):
+    # Finding #4: enforce_jewel_tier_budget=False MUST ONLY exempt price-cap errors, NEVER Limit: 1!
+    v8 = _v8_nested()
+    chase_nodes = list(v8["chase"]["nodes"])
+    p3_a = je.PrismOfBeliefJewel("Shadow Assault", 3, "31683")
+    p3_b = je.PrismOfBeliefJewel("Shadow Assault", 3, "53779")
+    assert (
+        v7sim.eval_v7_build(
+            chase_nodes,
+            "v8_ele_honed",
+            "chase",
+            "v8_chase_cc2_vorana_ea2_rig2_ib2",
+            detailed=True,
+            jewel_loadout=[p3_a, p3_b],
+            enforce_jewel_tier_budget=False,
+        )
+        is None
+    )
+
+    # Single +3 Shadow Assault in Early: rejected with budget enforced, allowed when budget enforcement disabled.
+    early_nodes = list(v8["early"]["nodes"])
+    assert (
+        v7sim.eval_v7_build(
+            early_nodes,
+            "v8_ele_early",
+            "early",
+            "v8_eff2_cc2_ea2_rapid2_ib2",
+            detailed=True,
+            jewel_loadout=[p3_a],
+            enforce_jewel_tier_budget=True,
+        )
+        is None
+    )
+    assert (
+        v7sim.eval_v7_build(
+            early_nodes,
+            "v8_ele_early",
+            "early",
+            "v8_eff2_cc2_ea2_rapid2_ib2",
+            detailed=True,
+            jewel_loadout=[p3_a],
+            enforce_jewel_tier_budget=False,
+        )
+        is not None
+    )
+
+    # Hardened fallback: optimize_invoker_jewels MUST raise RuntimeError if no legal loadout passes hard acceptance!
+    monkeypatch.setattr(opt, "passes_hard_acceptance", lambda res, tier: False)
+    with pytest.raises(RuntimeError, match="No legal jewel loadout passed hard acceptance"):
+        opt.optimize_invoker_jewels("early", early_nodes, top_per_socket=2, top_joint_full_verify=2)
+
+
+def test_prism_of_belief_early_whispers_and_all_supported_skills_no_keyerror():
+    # Finding #6: +1 Whispers of the Damned (0.8 Div, Early legal) must NOT crash with KeyError: 18!
+    v8 = _v8_nested()
+    early_nodes = list(v8["early"]["nodes"])
+    res_base = v7sim.eval_v7_build(
+        early_nodes, "v8_ele_early", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True, jewel_loadout=[]
+    )
+    p1_whisp = je.PrismOfBeliefJewel("Whispers of the Damned", 1, "31683")
+    res_whisp = v7sim.eval_v7_build(
+        early_nodes, "v8_ele_early", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True, jewel_loadout=[p1_whisp]
+    )
+    assert res_base is not None and res_whisp is not None
+    assert res_whisp["offense"]["opener_ecl_burst_dps"] > res_base["offense"]["opener_ecl_burst_dps"]
+
+    # Verify +1/+2/+3 across Eclipse, Grim Bargain, Shroud, and Whispers never raises KeyError in any tier!
+    for sk_nm in ("Whispers of the Damned", "Eclipse", "Grim Bargain", "Shroud"):
+        for lv_b in (1, 2, 3):
+            res_sk = v7sim.eval_v7_build(
+                early_nodes,
+                "v8_ele_early",
+                "early",
+                "v8_eff2_cc2_ea2_rapid2_ib2",
+                detailed=True,
+                jewel_loadout=[je.PrismOfBeliefJewel(sk_nm, lv_b, "31683")],
+                enforce_jewel_tier_budget=False,
+            )
+            assert res_sk is not None
+
+
+def test_time_lost_travel_scaling_cast_speed_and_emerald_bounds():
+    # Finding #7: Time-Lost small passive effect scales selected travel attribute nodes inside socket radius!
+    chase_nodes, _ = _chase_base_and_sockets()
+    geom = je.get_default_geometry()
+    # Socket 53779 Medium radius contains 1 allocated ATTR_NODE (14267); Large radius contains 2 (14262, 14267)
+    in_med = geom.nodes_in_circle("53779", "medium")
+    in_large = geom.nodes_in_circle("53779", "large")
+    attr_in_med = [n for n in chase_nodes if n in in_med and n in v10.ATTR_NODES]
+    attr_in_large = [n for n in chase_nodes if n in in_large and n in v10.ATTR_NODES]
+    assert len(attr_in_med) >= 1 and len(attr_in_large) >= 2
+
+    # Assign all travel nodes inside 53779 Large radius to "int", preserving the base split
+    res_empty = v7sim.eval_v7_build(
+        chase_nodes, "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True, jewel_loadout=[]
+    )
+    assert res_empty is not None
+    base_split = tuple(res_empty["attrs"]["split"])
+    tmap = v7sim.default_travel_map(chase_nodes, base_split)
+    outside_ints = [n for n, ch in tmap.items() if ch == "int" and n not in in_large]
+    for nid in attr_in_large:
+        if tmap[nid] != "int" and outside_ints:
+            other = outside_ints.pop()
+            tmap[other] = tmap[nid]
+            tmap[nid] = "int"
+
+    tl_pot = je.TimeLostJewel("Sapphire", "53779", "medium", small_effect_pct=24.0)
+    tl_grand = je.TimeLostJewel("Sapphire", "53779", "large", small_effect_pct=0.0)
+    res_tl_empty = v7sim.eval_v7_build(
+        chase_nodes,
+        "v8_ele_honed",
+        "chase",
+        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        detailed=True,
+        attr_split_override=base_split,
+        travel_map=tmap,
+        jewel_loadout=[],
+    )
+    res_tl_pot = v7sim.eval_v7_build(
+        chase_nodes,
+        "v8_ele_honed",
+        "chase",
+        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        detailed=True,
+        attr_split_override=base_split,
+        travel_map=tmap,
+        jewel_loadout=[tl_pot],
+    )
+    res_tl_grand = v7sim.eval_v7_build(
+        chase_nodes,
+        "v8_ele_honed",
+        "chase",
+        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        detailed=True,
+        attr_split_override=base_split,
+        travel_map=tmap,
+        jewel_loadout=[tl_grand],
+    )
+    assert res_tl_empty is not None and res_tl_pot is not None and res_tl_grand is not None
+    # +24% on 1x +5 Int travel node -> +1 Int; Grand -25% on 2x +5 Int travel nodes -> -3 Int!
+    assert res_tl_pot["attrs"]["int"] > res_tl_empty["attrs"]["int"]
+    assert res_tl_grand["attrs"]["int"] < res_tl_empty["attrs"]["int"]
+    # Shared compute_build_stage_attrs MUST match eval_v7_build 1-to-1 for both +24% and Grand -25%!
+    g_chase = v7sim.V7_GEAR_CACHE_NO_JEWELS[("chase", "v8_ele_honed")]
+    for tl_jw, r_tl in ((tl_pot, res_tl_pot), (tl_grand, res_tl_grand)):
+        shared_attrs = v7sim.compute_build_stage_attrs(
+            chase_nodes,
+            (),
+            tmap,
+            (int(g_chase["flat_str"]), int(g_chase["flat_dex"]), int(g_chase["flat_int"])),
+            custom_jewels=[tl_jw],
+        )
+        assert shared_attrs == (r_tl["attrs"]["str"], r_tl["attrs"]["dex"], r_tl["attrs"]["int"])
+
+    # Heart of the Well cast_speed speeds up Whispers/Eclipse cast times (increases sustained DPS slightly)
+    hotw_cs = je.HeartOfTheWellJewel(
+        socket_nid="31683",
+        prefixes=(je.HeartOfTheWellModRoll("extra_cold", 10.0), je.HeartOfTheWellModRoll("mana_cost_efficiency", 10.0)),
+        suffixes=(je.HeartOfTheWellModRoll("cast_speed", 3.0), je.HeartOfTheWellModRoll("stun_threshold", 8.0)),
+    )
+    hotw_no_cs = je.HeartOfTheWellJewel(
+        socket_nid="31683",
+        prefixes=(je.HeartOfTheWellModRoll("extra_cold", 10.0), je.HeartOfTheWellModRoll("mana_cost_efficiency", 10.0)),
+        suffixes=(
+            je.HeartOfTheWellModRoll("ele_ailment_threshold", 10.0),
+            je.HeartOfTheWellModRoll("stun_threshold", 8.0),
+        ),
+    )
+    r_cs = v7sim.eval_v7_build(
+        chase_nodes, "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True, jewel_loadout=[hotw_cs]
+    )
+    r_nocs = v7sim.eval_v7_build(
+        chase_nodes,
+        "v8_ele_honed",
+        "chase",
+        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        detailed=True,
+        jewel_loadout=[hotw_no_cs],
+    )
+    assert r_cs is not None and r_nocs is not None
+    assert r_cs["offense"]["sustained_boss_dps"] > r_nocs["offense"]["sustained_boss_dps"]
+
+    # All generated Standard Rare Emerald candidates MUST respect Emerald.json max Attack Speed <= 4.0%!
+    v8 = _v8_nested()
+    for tier_k in ("early", "mid", "late", "chase"):
+        cands = opt._generate_socket_jewel_candidates(tier_k, "31683", v8[tier_k]["nodes"], geom)
+        for jw, _ in cands:
+            if isinstance(jw, je.StandardRareJewel) and jw.base_type == "Emerald":
+                for mod in jw.mods:
+                    if mod.stat_key == "attack_speed":
+                        assert 2.0 <= mod.value <= 4.0, f"Illegal Emerald attack_speed {mod.value} in {tier_k}"
+
+
+def test_sequential_nesting_and_builder_main_end_to_end_custom_jewels(tmp_path, monkeypatch):
+    # Findings #2 & #3: Sequential Early -> Mid -> Late -> Chase 0-respec nesting + real builder.main() export!
+    import sys
+
+    v8_orig = json.loads(P.INVOKER_RESULTS_JSON.read_text())
+    v8_copy = json.loads(json.dumps(v8_orig))
+    nested = v8_copy["v8_2_nested"]
+    camp6 = set(nested["campaign_nodes"]["6"])
+
+    # Run sequential protected optimization Early -> Mid -> Late -> Chase
+    prev_base: set[str] = set(camp6)
+    prev_disc: set[str] = set()
+    for tier_k in ("early", "mid", "late", "chase"):
+        r_obj = nested[tier_k]
+        jopt = opt.optimize_invoker_jewels(
+            tier_k,
+            r_obj["nodes"],
+            variant_key=r_obj["variant"],
+            sup_key=r_obj["supports"],
+            top_per_socket=4,
+            top_joint_full_verify=3,
+            protected_nodes=prev_base,
+            required_disconnected_nodes=prev_disc,
+        )
+        cur_all = set(jopt["base_nodes"]) | set(jopt["disconnected_nodes"])
+        assert (prev_base | prev_disc) < cur_all, f"0-respec nesting broken at {tier_k}"
+        r_obj["jewel_loadout"] = jopt["serialized_loadout"]
+        r_obj["jewel_base_nodes"] = jopt["base_nodes"]
+        r_obj["disconnected_nodes"] = jopt["disconnected_nodes"]
+        prev_base = set(jopt["base_nodes"])
+        prev_disc = set(jopt["disconnected_nodes"])
+
+    # Also ensure Chase exercises a jewel with flat/pct attrs + Time-Lost + disconnected notable if optimizer picked none:
+    # (The sequential run already puts real optimized jewels in Early/Mid/Late/Chase; verify builder.main() runs cleanly!)
+    custom_res_json = tmp_path / "invoker_v7_results.json"
+    custom_res_json.write_text(json.dumps(v8_copy, indent=2) + "\n")
+    stages_dir = tmp_path / "stages"
+    pob_dir = tmp_path / "pob2"
+    out_root = tmp_path / "root"
+    out_root.mkdir(parents=True, exist_ok=True)
+
+    monkeypatch.setattr(inv_builder, "RES_JSON", custom_res_json)
+    monkeypatch.setattr(inv_builder, "STAGES_DIR", stages_dir)
+    monkeypatch.setattr(inv_builder, "POB_DIR", pob_dir)
+    monkeypatch.setattr(inv_builder, "OUT_ROOT", out_root)
+    monkeypatch.setattr(sys, "argv", ["builder", "--no-upload"])
+
+    # Run the REAL builder.main() end-to-end (must hit ZERO attr mismatch, ZERO nesting violation, valid schema & XML!)
+    inv_builder.main()
+
+    schema = json.loads(P.BUILD_SCHEMA_JSON.read_text())
+    stage_files = [
+        "Invoker_Dagger_Act_1.build",
+        "Invoker_Dagger_Act_2.build",
+        "Invoker_Dagger_Act_3.build",
+        "Invoker_Dagger_Act_4.build",
+        "Invoker_Dagger_Act_5.build",
+        "Invoker_Dagger_Act_6.build",
+        "Invoker_Dagger_Early_Endgame.build",
+        "Invoker_Dagger_Mid_Endgame.build",
+        "Invoker_Dagger_Late_Endgame.build",
+        "Invoker_Dagger_Chase.build",
+    ]
+    id2nid = {v["id"]: k for k, v in v10.RAW_NODES.items() if "id" in v}
+    asc_ids = {v10.RAW_NODES[n]["id"] for n in inv_builder.ASC_STAGES[8]} | {
+        v10.RAW_NODES[n]["id"] for n in inv_builder.ASC_STAGES[6]
+    }
+    prev_reg: set[str] = set()
+    for fn in stage_files:
+        doc = json.loads((stages_dir / fn).read_text())
+        jsonschema.validate(doc, schema)
+        reg = {id2nid[p["id"]] for p in doc["passives"] if p["id"] not in asc_ids}
+        assert prev_reg < reg, f"Exported {fn} broke strict subset nesting!"
+        prev_reg = reg
+
+    xml_root = ET.fromstring((pob_dir / "invoker.xml").read_text())
+    chase_spec = xml_root.findall("./Tree/Spec")[-1]
+    chase_socks = {el.attrib["nodeId"]: el.attrib["itemId"] for el in chase_spec.findall("./Sockets/Socket")}
+    assert set(chase_socks.keys()) == {"25809", "31683", "53779"}
+    # Ensure Time-Lost XML never uses annular ring wording
+    xml_raw = (pob_dir / "invoker.xml").read_text()
+    assert "Only affects Passives in Medium Ring" not in xml_raw
+    assert "Only affects Passives in Large Ring" not in xml_raw

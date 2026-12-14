@@ -571,6 +571,22 @@ INVOKER_GOOD_NOTABLES: frozenset[str] = frozenset(
 # Invoker uses Damage, Defences (EV+ES), Life, Mana, MS, and Spirit — no free dump stat.
 INVOKER_BUILD_DUMP_STATS: frozenset[str] = frozenset()
 
+# Strict allowlist of Flesh Crucible Keystones whose COMPLETE PoE2 1.0 upsides AND downsides
+# are faithfully modeled in Invoker's simulator. Unmodeled/incomplete keystones (e.g., Oasis
+# Charm loss, Pain Attunement hits-ignore-ES, Blood Magic Life-cost sustain, Giant's Blood,
+# Glancing Blows Deflect, Zealot's Oath, Necromantic Talisman full amulet loss) are rejected.
+SUPPORTED_FLESH_CRUCIBLE_KEYSTONES: frozenset[str] = frozenset(
+    {
+        "Avatar of Fire",
+        "Chaos Inoculation",
+        "Eldritch Battery",
+        "Embrace the Night",
+        "Iron Reflexes",
+        "Mind Over Matter",
+        "Resolute Technique",
+    }
+)
+
 # Structural/binary passive keys that must NOT be fractionally scaled by Time-Lost of Potency/Supremacy
 TIME_LOST_UNSCALABLE_KEYS: frozenset[str] = frozenset(
     {
@@ -583,6 +599,132 @@ TIME_LOST_UNSCALABLE_KEYS: frozenset[str] = frozenset(
         "spectral_ward",
     }
 )
+
+
+def _is_jewel_price_cap_error(err: str) -> bool:
+    """Return True ONLY for the two exact tier Divine price-cap errors from `validate_jewel_loadout`."""
+    return "single-jewel cap (" in err or "total cap (" in err
+
+
+def default_travel_map(all_nodes: Iterable[str | int], attr_split: tuple[int, int, int]) -> dict[str, str]:
+    """Deterministic assignment of `(n_str, n_dex, n_int)` across sorted allocated travel attribute nodes."""
+    attr_nids = sorted([str(n) for n in all_nodes if str(n) in v10.ATTR_NODES], key=int)
+    ns, nd, _ni = attr_split
+    out: dict[str, str] = {}
+    for idx, nid in enumerate(attr_nids):
+        if idx < ns:
+            out[nid] = "str"
+        elif idx < ns + nd:
+            out[nid] = "dex"
+        else:
+            out[nid] = "int"
+    return out
+
+
+def compute_time_lost_travel_attr_deltas(
+    tl_small_sets: Sequence[tuple[frozenset[str], float]],
+    travel_map: Mapping[str, str],
+) -> tuple[int, int, int]:
+    """Compute exact Str/Dex/Int deltas from Time-Lost small-passive scaling on allocated travel attribute nodes."""
+    if not tl_small_sets:
+        return 0, 0, 0
+    ds = dd = di = 0.0
+    for small_nodes, net_small_pct in tl_small_sets:
+        if net_small_pct == 0.0:
+            continue
+        ratio = net_small_pct / 100.0
+        for nid in small_nodes:
+            ch = travel_map.get(nid)
+            if ch == "str":
+                ds += 5.0 * ratio
+            elif ch == "dex":
+                dd += 5.0 * ratio
+            elif ch == "int":
+                di += 5.0 * ratio
+    return math.floor(ds), math.floor(dd), math.floor(di)
+
+
+def compute_build_stage_attrs(
+    reg_nodes: Sequence[str],
+    asc_nodes: Sequence[str],
+    travel_map: Mapping[str, str],
+    gear_attrs: tuple[int, int, int],
+    *,
+    custom_jewels: Sequence[je.Jewel] = (),
+    disconnected_nodes: Sequence[str] = (),
+    amulet_anoint: str | int | None = "Celestial Concoction",
+    geom: je.PassiveTreeGeometry | None = None,
+) -> tuple[int, int, int]:
+    """
+    Single-source-of-truth Invoker Str/Dex/Int computation shared between `sim.py` and `builder.py`:
+    includes base class attributes, gear flat attributes, connected + disconnected passives,
+    Ascendancy passives, selected `+5` travel nodes, jewel flat attributes (Megalomaniac, Time-Lost
+    scaled/grant/travel-node effects, CorruptImplicit), and `% increased Str/Dex/Int` (Against the Darkness).
+    """
+    all_nodes = [str(n) for n in reg_nodes] + [str(n) for n in disconnected_nodes]
+    agg: dict[str, float] = defaultdict(float)
+    for nid in asc_nodes:
+        for k, v in v10.parse_node_stats(v10.RAW_NODES[str(nid)]).items():
+            agg[k] += v
+    for nid in all_nodes:
+        for k, v in get_invoker_node_stats(nid).items():
+            agg[k] += v
+
+    tl_small_sets: list[tuple[frozenset[str], float]] = []
+    if custom_jewels:
+        g_geom = geom if geom is not None else je.get_default_geometry()
+        extra: dict[str, float] = {}
+        for jw in custom_jewels:
+            if jw.corrupt_implicit is not None:
+                _apply_jewel_stat(agg, extra, jw.corrupt_implicit.key, jw.corrupt_implicit.value)
+            if isinstance(jw, je.TimeLostJewel):
+                tl_eval = je.evaluate_time_lost_effects(jw, all_nodes, g_geom, get_invoker_node_stats)
+                for sk, sv in tl_eval.scaled_stat_deltas.items():
+                    if sk not in TIME_LOST_UNSCALABLE_KEYS:
+                        agg[sk] += sv
+                for gk, gv in tl_eval.grant_stat_deltas.items():
+                    _apply_jewel_stat(agg, extra, gk, gv)
+                if tl_eval.net_small_effect_pct != 0.0:
+                    tl_small_sets.append((tl_eval.small_nodes, tl_eval.net_small_effect_pct))
+            elif isinstance(jw, je.MegalomaniacJewel):
+                mg_eval = je.evaluate_megalomaniac(
+                    jw, all_nodes, g_geom, amulet_anoint=amulet_anoint, node_stat_fn=get_invoker_node_stats
+                )
+                for mk, mv in mg_eval.stat_totals.items():
+                    agg[mk] += mv
+            elif isinstance(jw, je.AgainstTheDarknessJewel):
+                atd_eval = je.evaluate_against_the_darkness(jw, all_nodes, g_geom)
+                for ak, av in atd_eval.stat_totals.items():
+                    _apply_jewel_stat(agg, extra, ak, av)
+            elif isinstance(jw, je.StandardRareJewel):
+                for rm in jw.mods:
+                    _apply_jewel_stat(agg, extra, rm.stat_key, rm.value)
+
+    gs, gd, gi = gear_attrs
+    ts = v10.BASE_STR + int(agg["str"]) + gs
+    td = v10.BASE_DEX + int(agg["dex"]) + gd
+    ti = v10.BASE_INT + int(agg["int"]) + gi
+    for nid in all_nodes:
+        if nid in v10.ATTR_NODES:
+            ch = travel_map[nid]
+            if ch == "str":
+                ts += 5
+            elif ch == "dex":
+                td += 5
+            else:
+                ti += 5
+    tl_ds, tl_dd, tl_di = compute_time_lost_travel_attr_deltas(tl_small_sets, travel_map)
+    ts += tl_ds
+    td += tl_dd
+    ti += tl_di
+    if agg["str_pct"] != 0.0:
+        ts = math.floor(ts * (1.0 + agg["str_pct"] / 100.0))
+    if agg["dex_pct"] != 0.0:
+        td = math.floor(td * (1.0 + agg["dex_pct"] / 100.0))
+    if agg["int_pct"] != 0.0:
+        ti = math.floor(ti * (1.0 + agg["int_pct"] / 100.0))
+    return ts, td, ti
+
 
 _EXTRA_NODE_STATS_CACHE: dict[str, dict[str, float]] = {}
 
@@ -616,6 +758,7 @@ _JEWEL_STAT_TO_AGG: dict[str, str | tuple[str, ...]] = {
     "crit_multi": "crit_multi",
     "attack_speed": "attack_speed",
     "attack_speed_boss": "attack_speed_boss",
+    "cast_speed": "cast_speed",
     "skill_speed": "skill_speed",
     "inc_attack": "inc_attack",
     "inc_melee": "inc_melee",
@@ -649,6 +792,7 @@ _JEWEL_STAT_TO_AGG: dict[str, str | tuple[str, ...]] = {
     "mana_pct": "mana_pct",
     "mana_regen_pct": "mana_regen_pct",
     "mana_cost_eff": "mana_cost_eff",
+    "mana_cost_inc": "mana_cost_inc",
     "flask_mana_rec_inc": "flask_mana_rec_inc",
     "mom_pct": "mom_pct",
     "move_speed": "move_speed",
@@ -1583,6 +1727,7 @@ def eval_v7_build(
     good_notables: Iterable[str] | None = None,
     build_dump_stats: Iterable[str] | None = None,
     enforce_jewel_tier_budget: bool = True,
+    travel_map: Mapping[str, str] | None = None,
 ):
     vc = V7_VARIANTS[variant_key]
     sp = V7_SUPPORT_PROFILES[sup_key]
@@ -1644,7 +1789,7 @@ def eval_v7_build(
         if not jewel_validation.valid:
             if enforce_jewel_tier_budget:
                 return None
-            non_budget_errs = [e for e in jewel_validation.errors if "exceeds " not in e]
+            non_budget_errs = [e for e in jewel_validation.errors if not _is_jewel_price_cap_error(e)]
             if non_budget_errs:
                 return None
 
@@ -1675,6 +1820,7 @@ def eval_v7_build(
         return None
 
     # Apply every equipped jewel family's real PoE2 1.0 mechanics cleanly
+    tl_small_sets: list[tuple[frozenset[str], float]] = []
     if use_custom_jewels and jewel_loadout:
         geom = je.get_default_geometry()
         for jewel in jewel_loadout:
@@ -1698,6 +1844,8 @@ def eval_v7_build(
                         agg[sk] += sv
                 for gk, gv in tl_eval.grant_stat_deltas.items():
                     _apply_jewel_stat(agg, jewel_extra, gk, gv)
+                if tl_eval.net_small_effect_pct != 0.0:
+                    tl_small_sets.append((tl_eval.small_nodes, tl_eval.net_small_effect_pct))
                 time_lost_reports.append(
                     {
                         "socket_nid": jewel.socket_nid,
@@ -1727,6 +1875,8 @@ def eval_v7_build(
 
             if isinstance(jewel, je.FleshCrucibleJewel):
                 ks_name = geom.canonical_keystone_name(jewel.keystone_name)
+                if ks_name not in SUPPORTED_FLESH_CRUCIBLE_KEYSTONES:
+                    return None
                 active_keystones.add(ks_name)
                 mult = jewel.penalty_multiplier()
                 if jewel.penalty_type == "less_damage":
@@ -1807,12 +1957,40 @@ def eval_v7_build(
     base_s = v10.BASE_STR + int(agg["str"]) + g["flat_str"]
     base_d = v10.BASE_DEX + int(agg["dex"]) + g["flat_dex"]
     base_i = v10.BASE_INT + int(agg["int"]) + g["flat_int"]
-    if attr_split_override is not None:
-        ns_o, nd_o, ni_o = attr_split_override
-        assert ns_o + nd_o + ni_o == n_attr, f"attr_split_override {attr_split_override} != n_attr {n_attr}"
+    if travel_map is not None:
+        ns_o = sum(1 for n in all_nodes if n in v10.ATTR_NODES and travel_map[n] == "str")
+        nd_o = sum(1 for n in all_nodes if n in v10.ATTR_NODES and travel_map[n] == "dex")
+        ni_o = sum(1 for n in all_nodes if n in v10.ATTR_NODES and travel_map[n] == "int")
+        assert ns_o + nd_o + ni_o == n_attr, f"travel_map count {(ns_o, nd_o, ni_o)} != n_attr {n_attr}"
+        eff_tmap: Mapping[str, str] = travel_map
         tot_str = base_s + 5 * ns_o
         tot_dex = base_d + 5 * nd_o
         tot_int = base_i + 5 * ni_o
+        tl_ds, tl_dd, tl_di = compute_time_lost_travel_attr_deltas(tl_small_sets, eff_tmap)
+        tot_str += tl_ds
+        tot_dex += tl_dd
+        tot_int += tl_di
+        if agg["str_pct"] != 0.0:
+            tot_str = math.floor(tot_str * (1.0 + agg["str_pct"] / 100.0))
+        if agg["dex_pct"] != 0.0:
+            tot_dex = math.floor(tot_dex * (1.0 + agg["dex_pct"] / 100.0))
+        if agg["int_pct"] != 0.0:
+            tot_int = math.floor(tot_int * (1.0 + agg["int_pct"] / 100.0))
+        attr_split = (ns_o, nd_o, ni_o)
+        attr_shortfall = 0
+        if tot_str < req_s or tot_dex < req_d or tot_int < req_i:
+            return None
+    elif attr_split_override is not None:
+        ns_o, nd_o, ni_o = attr_split_override
+        assert ns_o + nd_o + ni_o == n_attr, f"attr_split_override {attr_split_override} != n_attr {n_attr}"
+        eff_tmap = default_travel_map(all_nodes, (ns_o, nd_o, ni_o))
+        tot_str = base_s + 5 * ns_o
+        tot_dex = base_d + 5 * nd_o
+        tot_int = base_i + 5 * ni_o
+        tl_ds, tl_dd, tl_di = compute_time_lost_travel_attr_deltas(tl_small_sets, eff_tmap)
+        tot_str += tl_ds
+        tot_dex += tl_dd
+        tot_int += tl_di
         if agg["str_pct"] != 0.0:
             tot_str = math.floor(tot_str * (1.0 + agg["str_pct"] / 100.0))
         if agg["dex_pct"] != 0.0:
@@ -1839,20 +2017,26 @@ def eval_v7_build(
         else:
             ex_d = rem_a // 2
             ex_i = rem_a - ex_d
-        tot_str = base_s + 5 * min(n_attr, need_s)
-        tot_dex = base_d + 5 * (need_d + ex_d) if attr_shortfall == 0 else base_d + 5 * (max(0, n_attr - need_s) // 2)
-        tot_int = (
-            base_i + 5 * (need_i + ex_i)
-            if attr_shortfall == 0
-            else base_i + 5 * (max(0, n_attr - need_s) - max(0, n_attr - need_s) // 2)
-        )
+        ns_calc = min(n_attr, need_s)
+        nd_calc = (need_d + ex_d) if attr_shortfall == 0 else (max(0, n_attr - need_s) // 2)
+        ni_calc = (need_i + ex_i) if attr_shortfall == 0 else (max(0, n_attr - need_s) - max(0, n_attr - need_s) // 2)
+        attr_split = (ns_calc, nd_calc, ni_calc)
+        eff_tmap = default_travel_map(all_nodes, attr_split)
+        tot_str = base_s + 5 * ns_calc
+        tot_dex = base_d + 5 * nd_calc
+        tot_int = base_i + 5 * ni_calc
+        tl_ds, tl_dd, tl_di = compute_time_lost_travel_attr_deltas(tl_small_sets, eff_tmap)
+        tot_str += tl_ds
+        tot_dex += tl_dd
+        tot_int += tl_di
         if agg["str_pct"] != 0.0:
             tot_str = math.floor(tot_str * (1.0 + agg["str_pct"] / 100.0))
         if agg["dex_pct"] != 0.0:
             tot_dex = math.floor(tot_dex * (1.0 + agg["dex_pct"] / 100.0))
         if agg["int_pct"] != 0.0:
             tot_int = math.floor(tot_int * (1.0 + agg["int_pct"] / 100.0))
-        attr_split = (need_s, need_d + ex_d, need_i + ex_i)
+        if tl_small_sets and len(all_nodes) >= budget and (tot_str < req_s or tot_dex < req_d or tot_int < req_i):
+            return None
 
     # === SPIRIT (Lead me through Grace + Against the Darkness Spirit + Flesh Crucible penalties/Keystones) ===
     raw_spirit_avail = 100 + (g["body_ev"] // 20) + (g["body_es"] // 8) + round(jewel_extra.get("flat_spirit", 0.0))
@@ -1894,13 +2078,10 @@ def eval_v7_build(
 
     keystone_mana_cost_mult = 1.0
     keystone_mana_rec_mult = 1.0
-    keystone_flask_rec_mult = 1.30 if "Oasis" in active_keystones else 1.0
     if "Eldritch Battery" in active_keystones:
         mana += es
         es = 0
         keystone_mana_cost_mult *= 2.0
-    if "Blood Magic" in active_keystones:
-        mana = 0
     if "Mind Over Matter" in active_keystones:
         agg["mom_pct"] = 100.0
         keystone_mana_rec_mult *= 0.50
@@ -1958,9 +2139,6 @@ def eval_v7_build(
     enemy_acc = 1250.0
     ev_c_static = min(0.95, max(0.0, 1.0 - (1.25 * enemy_acc) / (enemy_acc + (ev_static * 0.25) ** 0.9)))
     ev_c_wd3 = min(0.95, max(0.0, 1.0 - (1.25 * enemy_acc) / (enemy_acc + (ev_wd3 * 0.25) ** 0.9)))
-    if "Glancing Blows" in active_keystones:
-        ev_c_static = ev_c_static * ev_c_static
-        ev_c_wd3 = ev_c_wd3 * ev_c_wd3
     ehp_static = int(v10.lua_round(pool_with_mom / max(0.05, (1.0 - ev_c_static))))
     ehp_med = int(v10.lua_round(pool_med_with_mom / max(0.05, (1.0 - ev_c_static))))
 
@@ -1975,9 +2153,15 @@ def eval_v7_build(
     killer_instinct_add = (
         full_life_uptime * agg["inc_atk_full_life"] + low_life_uptime * agg["inc_atk_low_life"]
     ) / 100.0
-    keystone_dmg_mult = fc_damage_mult * (
-        1.0 + (0.20 * low_life_uptime if "Pain Attunement" in active_keystones else 0.0)
+    keystone_dmg_mult = fc_damage_mult
+
+    # Movement speed floor check (less_ms is NEVER a zero-cost penalty!)
+    raw_ms_pct = g["inc_ms"] + agg["move_speed"] + g["ms_pen"]
+    eff_ms_pct = (
+        round(((1.0 + raw_ms_pct / 100.0) * fc_ms_mult - 1.0) * 100.0, 1) if fc_ms_mult != 1.0 else round(raw_ms_pct, 1)
     )
+    if fc_ms_mult < 1.0 and eff_ms_pct < 0.0:
+        return None
 
     # === OFFENSE ===
     acc_mult_ks = 2.0 if "Resolute Technique" in active_keystones else 1.0
@@ -2017,7 +2201,7 @@ def eval_v7_build(
     as_not_low_mana_add = agg["as_not_low_mana"] / 100.0
     as_sup = 0.20 if sp["rapid2"] else (-0.10 if sp["rigwald2"] else 0.0)
     weapon_avg_aps = 0.5 * (mh["aps"] + oh["aps"])
-    cast_spd = 1.0 + agg["skill_speed"] / 100.0
+    cast_spd = 1.0 + (agg["skill_speed"] + agg["cast_speed"]) / 100.0
 
     def _step_timings(not_low_mana: bool) -> tuple[float, float, float]:
         as_tot = as_inc_base + (as_not_low_mana_add if not_low_mana else 0.0)
@@ -2025,10 +2209,9 @@ def eval_v7_build(
         eff_aps = weapon_avg_aps * (1.0 + as_tot + as_sup)
         return 1.0 / (eff_aps * 1.10), 1.0 / (eff_aps * 0.90), 1.0 / max(0.5, 0.80 * base_aps)
 
-    necro_talisman = "Necromantic Talisman" in active_keystones
     resolute_tech = "Resolute Technique" in active_keystones
     avatar_of_fire = "Avatar of Fire" in active_keystones
-    inev = g["inev_crit"] and not resolute_tech and not necro_talisman
+    inev = g["inev_crit"] and not resolute_tech
     crit_inc_base = 1.0 + (agg["crit_chance_inc"] + g["inc_crit"]) / 100.0
     crit_inc_amb = crit_inc_base + (agg["cc_ambush"] + g["cc_ambush"]) / 100.0
     grim_crit_inc_bonus = grim_q / 100.0
@@ -2319,7 +2502,10 @@ def eval_v7_build(
     mg_boss = more_cc_b * more_iso * more_rig
 
     mana_cost_life_conv = min(0.50, jewel_extra.get("mana_cost_to_life", 0.0) / 100.0)
-    cost_div = (1.0 + agg["mana_cost_eff"] / 100.0) / max(0.01, (1.0 - mana_cost_life_conv) * keystone_mana_cost_mult)
+    mana_cost_inc_mult = 1.0 + agg["mana_cost_inc"] / 100.0
+    cost_div = (1.0 + agg["mana_cost_eff"] / 100.0) / max(
+        0.01, (1.0 - mana_cost_life_conv) * keystone_mana_cost_mult * mana_cost_inc_mult
+    )
     sa_cost = (sa_base_mana * sp["cost_mult"]) / cost_div
     ee_cost = (v10.EE_MANA[ee_gem_lv] * 0.60 * 1.20) / cost_div if vc["use_ee"] else 0.0
     whisp_one_cost = (v10.WHISPERS_MANA[whisp_lv_eff] * 0.60 * 1.30) / cost_div
@@ -2339,9 +2525,7 @@ def eval_v7_build(
     base_reg_ecl = (0.04 * mana) * (1.0 + tot_mreg_ecl / 100.0) * keystone_mana_rec_mult
     # Verbatim Lavianga's Spirits 20Q (Laviangas_Spirits.txt): 185 base Mana over 2.0s * (1 - roll/100) * 1.20 (20Q);
     # Flask Mana Recovery stacks ADDITIVELY with Celestial Concoction Mana Regen!
-    lav_base = (
-        (185.0 * (1.0 - lavianga_roll_pct / 100.0) * 1.20 / 2.0) * keystone_flask_rec_mult if tier != "early" else 0.0
-    )
+    lav_base = (185.0 * (1.0 - lavianga_roll_pct / 100.0) * 1.20 / 2.0) if tier != "early" else 0.0
     lav_norm = lav_base * (1.0 + (tot_mreg_pct + flask_mana_rec_pct) / 100.0) * keystone_mana_rec_mult
     lav_ecl = lav_base * (1.0 + (tot_mreg_ecl + flask_mana_rec_pct) / 100.0) * keystone_mana_rec_mult
     mreg_not_low_extra_ps = (0.04 * mana + lav_base) * (agg["mreg_not_low_mana"] / 100.0) * keystone_mana_rec_mult
@@ -3246,8 +3430,6 @@ def eval_v7_build(
     blind_acc_red = min(0.50, blind_uptime * 0.20 * (1.0 + agg["blind_effect_inc"] / 100.0))
     enemy_acc_combat = enemy_acc * (1.0 - blind_acc_red)
     ev_c_combat = min(0.95, max(0.0, 1.0 - (1.25 * enemy_acc_combat) / (enemy_acc_combat + (ev_combat * 0.25) ** 0.9)))
-    if "Glancing Blows" in active_keystones:
-        ev_c_combat = ev_c_combat * ev_c_combat
     mom_pool_combat = int(v10.lua_round(compute_mom_pool(life, min_mana_pool, agg["mom_pct"])))
     pool_combat = life + es + mom_pool_combat
     ehp_combat = int(v10.lua_round(pool_combat / max(0.05, 1.0 - ev_c_combat)))
@@ -3269,12 +3451,16 @@ def eval_v7_build(
     p2 = 1.0 - (1.0 - p1) ** 2
     ee_clr_p = (min(t_seq / ee_cd, 2.0 * p2 + p1)) if vc["use_ee"] else 0.0
     clear_dps = (
-        s1_c
-        + s2_c
-        + s1_c
-        + clear_shades * d1_c
-        + ee_clr_p * ee_hit_dmg(0, False, clr_taken, inc_cond_add=killer_instinct_add)
-    ) / t_seq
+        (
+            s1_c
+            + s2_c
+            + s1_c
+            + clear_shades * d1_c
+            + ee_clr_p * ee_hit_dmg(0, False, clr_taken, inc_cond_add=killer_instinct_add)
+        )
+        / t_seq
+        * fc_ms_mult
+    )
 
     mana_cost_ecl = sn["ecl_mana_spent"] / max(0.01, sn["ecl_time_tot"])
     mana_cost_norm = sn["norm_mana_spent"] / max(0.01, sn["norm_time_tot"])
@@ -3307,6 +3493,7 @@ def eval_v7_build(
     pool_floor = float(POOL_FLOORS[tier])
     phys_pen = 1.0 if pool >= pool_floor else (pool / pool_floor) ** 3.0
     attr_pen = 1.0 / (1.0 + 0.15 * attr_shortfall)
+    ms_pen = fc_ms_mult**1.5 if fc_ms_mult < 1.0 else 1.0
     score = (
         (sustained_boss_dps / 1_000_000.0) ** 0.45
         * (ecl_burst_dps / 1_000_000.0) ** 0.20
@@ -3317,6 +3504,7 @@ def eval_v7_build(
         * sustain_pen
         * phys_pen
         * attr_pen
+        * ms_pen
     )
 
     if not detailed:
@@ -3333,6 +3521,7 @@ def eval_v7_build(
         "good_notables": good_notables,
         "build_dump_stats": build_dump_stats,
         "enforce_jewel_tier_budget": enforce_jewel_tier_budget,
+        "travel_map": travel_map,
     }
     empty_ttk_22m = None
     lav75_ok = None
@@ -3396,11 +3585,6 @@ def eval_v7_build(
             )
         else:
             lav75_ok = True
-
-    raw_ms_pct = g["inc_ms"] + agg["move_speed"] + g["ms_pen"]
-    eff_ms_pct = (
-        round(((1.0 + raw_ms_pct / 100.0) * fc_ms_mult - 1.0) * 100.0, 1) if fc_ms_mult != 1.0 else round(raw_ms_pct, 1)
-    )
 
     res_out = {
         "score": round(score, 4),

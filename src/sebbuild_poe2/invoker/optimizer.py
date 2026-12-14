@@ -7,7 +7,7 @@ import json
 import multiprocessing
 import time
 from collections import deque
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from concurrent.futures import ProcessPoolExecutor
 
 from sebbuild_poe2.core import jewel_engine as je
@@ -630,6 +630,7 @@ def _invoker_node_heuristic(nid: str) -> float:
         + st.get("life_flat", 0.0) * 0.20
         + st.get("mana_regen_pct", 0.0) * 1.5
         + st.get("mana_cost_eff", 0.0) * 3.8
+        - st.get("mana_cost_inc", 0.0) * 3.8
         + st.get("stealth_mana_regen", 0.0) * 0.9
         + st.get("move_speed", 0.0) * 1.0
         + st.get("inc_aoe", 0.0) * 0.4
@@ -641,18 +642,33 @@ def _trim_base_leaves_for_disconnected(
     n_trim: int,
     protected_nodes: set[str],
 ) -> list[str] | None:
-    """Trim `n_trim` lowest-value leaf nodes from `base_nodes` to pay exact 1-pt cost per disconnected passive."""
+    """Trim `n_trim` lowest-value leaf nodes from `base_nodes` without breaking connectivity or leaving dead-end attr leaves."""
     if n_trim <= 0:
         return sorted((str(n) for n in base_nodes), key=int)
     cur = {str(n) for n in base_nodes} | {START}
-    prot = set(protected_nodes) | {START, "34300"}  # Never prune allocated jewel sockets or Conservative Casting
-    for _ in range(n_trim):
+    prot = set(protected_nodes) | {
+        START,
+        "34300",
+    }  # Never prune protected prior-stage nodes, jewel sockets, or Conservative Casting
+    for step in range(n_trim):
+        rem = n_trim - step
         leaves = [u for u in cur if u not in prot and sum(1 for nb in ADJ.get(u, ()) if nb in cur) == 1]
+        if rem == 1:
+            # Avoid leaving a dead-end ATTR_NODES leaf on the final trim step!
+            safe_leaves = []
+            for u in leaves:
+                parent = next(nb for nb in ADJ.get(u, ()) if nb in cur)
+                if parent in v10.ATTR_NODES and sum(1 for nb in ADJ.get(parent, ()) if nb in cur) == 2:
+                    continue
+                safe_leaves.append(u)
+            leaves = safe_leaves
         if not leaves:
             return None
         leaves.sort(key=lambda u: (_invoker_node_heuristic(u), 1 if v10.EFF_NODES[u].get("isNotable") else 0, int(u)))
         cur.remove(leaves[0])
     if connected_from_start(cur) != cur:
+        return None
+    if any(n in v10.ATTR_NODES and sum(1 for nb in ADJ.get(n, ()) if nb in cur) <= 1 for n in cur - {START}):
         return None
     return sorted(cur - {START}, key=int)
 
@@ -708,9 +724,11 @@ def _generate_socket_jewel_candidates(
     geom: je.PassiveTreeGeometry,
     *,
     amulet_anoint: str | int | None = "Celestial Concoction",
+    required_disc: set[str] | None = None,
 ) -> list[tuple[je.Jewel, tuple[str, ...]]]:
     """Generate realistic, PoE2DB-legal, tier-budget-compliant candidates across ALL 9 jewel families for `socket_nid`."""
     base_set = {str(n) for n in base_nodes}
+    req_missing = ({str(n) for n in required_disc} - base_set) if required_disc else set()
     anoint_nid: str | None = None
     if amulet_anoint is not None and str(amulet_anoint):
         try:
@@ -803,7 +821,7 @@ def _generate_socket_jewel_candidates(
                 mods=(
                     je.RareJewelMod("inc_ambush", 15.0, "prefix", 0.90),
                     je.RareJewelMod("evasion_pct", 17.0, "prefix", 0.85),
-                    je.RareJewelMod("attack_speed", 5.0, "suffix", 0.90),
+                    je.RareJewelMod("attack_speed", 4.0, "suffix", 0.90),
                     je.RareJewelMod("crit_multi", 18.0, "suffix", 0.90),
                 ),
             )
@@ -816,7 +834,7 @@ def _generate_socket_jewel_candidates(
                 mods=(
                     je.RareJewelMod("inc_ambush", 15.0, "prefix", 1.0),
                     je.RareJewelMod("inc_ele", 12.0, "prefix", 1.0),
-                    je.RareJewelMod("attack_speed", 5.0, "suffix", 1.0),
+                    je.RareJewelMod("attack_speed", 4.0, "suffix", 1.0),
                     je.RareJewelMod("crit_multi", 18.0, "suffix", 1.0),
                 ),
             )
@@ -824,6 +842,7 @@ def _generate_socket_jewel_candidates(
 
     # 2. From Nothing (scans all 38 keystones; cheap off-meta 1 Div keystones compete in Early/Mid!)
     fn_ranked: list[tuple[float, str, list[str]]] = []
+    fn_required_ks: set[str] = set()
     for ks_nid, ks_node in sorted(geom.keystones.items(), key=lambda kv: int(kv[0])):
         ks_name = str(ks_node.get("name", ""))
         cand_jw = je.FromNothingJewel(keystone_name=ks_name, socket_nid=socket_nid)
@@ -839,18 +858,30 @@ def _generate_socket_jewel_candidates(
         ):
             continue
         allocatable = geom.from_nothing_allocatable(ks_nid)
+        req_in_rad = sorted(allocatable & req_missing, key=int)
         unalloc_nots = [
             (nid, _invoker_node_heuristic(nid))
             for nid in allocatable
-            if geom.is_notable_passive(nid) and nid not in base_set and _invoker_node_heuristic(nid) >= 12.0
+            if geom.is_notable_passive(nid)
+            and nid not in base_set
+            and nid not in req_in_rad
+            and _invoker_node_heuristic(nid) >= 12.0
         ]
+        unalloc_nots.sort(key=lambda x: (-x[1], int(x[0])))
+        if req_in_rad:
+            fn_required_ks.add(ks_name)
+            _add(cand_jw, tuple(req_in_rad))
+            extra_nids = [nid for nid, _ in unalloc_nots[: max(0, 3 - len(req_in_rad))]]
+            for k in range(1, len(extra_nids) + 1):
+                _add(cand_jw, tuple(sorted(req_in_rad + extra_nids[:k], key=int)))
         if not unalloc_nots:
             continue
-        unalloc_nots.sort(key=lambda x: (-x[1], int(x[0])))
         top_nids = [nid for nid, _ in unalloc_nots[:3]]
         fn_ranked.append((sum(v for _, v in unalloc_nots[:2]), ks_name, top_nids))
     fn_ranked.sort(key=lambda x: (-x[0], x[1]))
     for _, ks_name, top_nids in fn_ranked[:4]:
+        if ks_name in fn_required_ks:
+            continue
         cand_jw = je.FromNothingJewel(keystone_name=ks_name, socket_nid=socket_nid)
         for k in range(1, min(len(top_nids), 3) + 1):
             _add(cand_jw, tuple(sorted(top_nids[:k], key=int)))
@@ -859,12 +890,16 @@ def _generate_socket_jewel_candidates(
     cm_pens = (-18.0, -14.0, -10.0, -6.0)
     for ring_name in je.CONTROLLED_METAMORPHOSIS_BASE_RINGS:
         allocatable = geom.controlled_metamorphosis_allocatable(socket_nid, ring_name)
+        req_in_rad = sorted(allocatable & req_missing, key=int)
         unalloc_nots = [
             (nid, _invoker_node_heuristic(nid))
             for nid in allocatable
-            if geom.is_notable_passive(nid) and nid not in base_set and _invoker_node_heuristic(nid) >= 12.0
+            if geom.is_notable_passive(nid)
+            and nid not in base_set
+            and nid not in req_in_rad
+            and _invoker_node_heuristic(nid) >= 12.0
         ]
-        if not unalloc_nots:
+        if not unalloc_nots and not req_in_rad:
             continue
         unalloc_nots.sort(key=lambda x: (-x[1], int(x[0])))
         top_nids = tuple(sorted([nid for nid, _ in unalloc_nots[:2]], key=int))
@@ -887,9 +922,14 @@ def _generate_socket_jewel_candidates(
                 best_cm = cand_cm
                 break
         if best_cm is not None:
-            _add(best_cm, (top_nids[0],))
-            if len(top_nids) >= 2:
-                _add(best_cm, top_nids)
+            if req_in_rad:
+                _add(best_cm, tuple(req_in_rad))
+                if top_nids:
+                    _add(best_cm, tuple(sorted(set(req_in_rad) | {top_nids[0]}, key=int)))
+            elif top_nids:
+                _add(best_cm, (top_nids[0],))
+                if len(top_nids) >= 2:
+                    _add(best_cm, top_nids)
 
     # 4. Time-Lost Jewels (verbatim PoE2DB grants, Small/Greater/Grand, of Potency/Supremacy, Desecrated)
     g_sap_es = je.TimeLostGrant(
@@ -1004,17 +1044,19 @@ def _generate_socket_jewel_candidates(
     for tl in tl_specs:
         _add(tl)
 
-    # 5. Prism of Belief (+1/+2/+3 Shadow Assault — tier-gated via INVOKER_META_SKILLS!)
-    for lv_bonus in (1, 2, 3):
-        _add(je.PrismOfBeliefJewel(skill_name="Shadow Assault", level_bonus=lv_bonus, socket_nid=socket_nid))
+    # 5. Prism of Belief (+1/+2/+3 Shadow Assault & budget +1/+2 Whispers — tier-gated via INVOKER_META_SKILLS!)
+    for sk_nm, lvs in (("Shadow Assault", (1, 2, 3)), ("Whispers of the Damned", (1, 2))):
+        for lv_bonus in lvs:
+            _add(je.PrismOfBeliefJewel(skill_name=sk_nm, level_bonus=lv_bonus, socket_nid=socket_nid))
 
-    # 6. Flesh Crucible (Keystone + multiplicative penalty)
+    # 6. Flesh Crucible (ONLY keystones in SUPPORTED_FLESH_CRUCIBLE_KEYSTONES with complete upside+downside modeling!)
     for ks_name, pen_type, pen_pct in (
-        ("Oasis", "less_ms", 15.0),
-        ("Oasis", "less_ms", 10.0),
-        ("Pain Attunement", "less_ms", 12.0),
-        ("Zealot's Oath", "less_ms", 12.0),
+        ("Chaos Inoculation", "less_life", 15.0),
+        ("Mind Over Matter", "less_ms", 12.0),
+        ("Iron Reflexes", "less_ms", 12.0),
+        ("Resolute Technique", "less_ms", 12.0),
     ):
+        assert ks_name in v7sim.SUPPORTED_FLESH_CRUCIBLE_KEYSTONES
         _add(
             je.FleshCrucibleJewel(
                 keystone_name=ks_name, penalty_type=pen_type, penalty_pct=pen_pct, socket_nid=socket_nid
@@ -1161,14 +1203,18 @@ def optimize_invoker_jewels(
     lavianga_roll_pct: float = 75.0,
     top_per_socket: int = 7,
     top_joint_full_verify: int = 8,
+    protected_nodes: Iterable[str | int] | None = None,
+    required_disconnected_nodes: Iterable[str | int] | None = None,
 ) -> dict:
     """
     Deterministic, tier-budget-compliant jewel loadout optimizer across all 8 unique & Time-Lost
     families plus Standard Rare Jewels for Invoker Dagger.
 
     Enforces `Limit: 1`, distinct allocated sockets, resistance caps, hard static Life+ES pool floors,
-    0-OOM sustain, exact passive point budget (trimming lowest-value base leaves for disconnected
-    `From Nothing` / `Controlled Metamorphosis` picks), and per-jewel + total tier Divine caps.
+    0-OOM sustain, exact passive point budget (trimming lowest-value unprotected base leaves for disconnected
+    `From Nothing` / `Controlled Metamorphosis` picks while preserving `protected_nodes` and
+    `required_disconnected_nodes` for strict 0-respec `Stage s ⊂ Stage s+1` nesting), and per-jewel + total
+    tier Divine caps.
     """
     if tier not in je.TIER_JEWEL_BUDGETS:
         raise ValueError(f"Unknown tier {tier!r}; expected one of {sorted(je.TIER_JEWEL_BUDGETS)}")
@@ -1179,10 +1225,13 @@ def optimize_invoker_jewels(
     budget_cap = je.TIER_JEWEL_BUDGETS[tier]
 
     base_nodes = sorted((str(n) for n in base_tree_nodes), key=int)
+    base_set = set(base_nodes)
     sockets = sorted([n for n in base_nodes if geom.is_regular_jewel_socket(n)], key=int)
     if not sockets:
         raise ValueError(f"No allocated regular jewel sockets in base_tree_nodes for tier {tier!r}")
-    protected_sockets = set(sockets)
+    required_disc_set = {str(n) for n in (required_disconnected_nodes or ())}
+    req_missing = required_disc_set - base_set
+    protected_base = set(sockets) | {str(n) for n in (protected_nodes or ())} | (required_disc_set & base_set)
 
     # Baseline: all sockets filled with standard rare jewels
     baseline_jewels = [_baseline_rare_jewel(tier, sid) for sid in sockets]
@@ -1205,7 +1254,7 @@ def optimize_invoker_jewels(
 
     def _get_trimmed(n_disc: int) -> list[str] | None:
         if n_disc not in trim_cache:
-            trim_cache[n_disc] = _trim_base_leaves_for_disconnected(base_nodes, n_disc, protected_sockets)
+            trim_cache[n_disc] = _trim_base_leaves_for_disconnected(base_nodes, n_disc, protected_base)
         return trim_cache[n_disc]
 
     def _price_of(jw: je.Jewel) -> float:
@@ -1219,15 +1268,18 @@ def optimize_invoker_jewels(
             good_notables=v7sim.INVOKER_GOOD_NOTABLES,
         )
 
-    # Stage 1: Per-socket screening across all 9 families (fast proxy sim + pool floor enforced!)
+    # Stage 1: Per-socket screening across all 9 families (always scored against rare baseline in other sockets!)
     shortlist_per_socket: list[list[tuple[float, float, je.Jewel, tuple[str, ...]]]] = []
     family_best_preview: dict[str, dict[str, object]] = {}
 
     for s_idx, sid in enumerate(sockets):
-        cands = _generate_socket_jewel_candidates(tier, sid, base_nodes, geom, amulet_anoint=amulet_anoint)
+        cands = _generate_socket_jewel_candidates(
+            tier, sid, base_nodes, geom, amulet_anoint=amulet_anoint, required_disc=required_disc_set
+        )
         scored_here: list[tuple[float, float, je.Jewel, tuple[str, ...]]] = []
         best_by_fam: dict[str, tuple[float, float, je.Jewel, tuple[str, ...]]] = {}
         best_synergy_by_fam: dict[str, tuple[float, float, je.Jewel, tuple[str, ...]]] = {}
+        req_preserving: list[tuple[float, float, je.Jewel, tuple[str, ...]]] = []
 
         for jw, disc in cands:
             trimmed = _get_trimmed(len(disc))
@@ -1236,11 +1288,8 @@ def optimize_invoker_jewels(
             trial = list(baseline_jewels)
             trial[s_idx] = jw
             price = _price_of(jw)
-            if sum(_price_of(x) for x in trial) > budget_cap.max_total_div:
-                # Allow screening single jewel against empty other sockets when total baseline + jewel slightly exceeds cap
-                trial_eval = [jw]
-            else:
-                trial_eval = trial
+            # Every `jw` already passed single-jewel `is_jewel_legal_for_tier`; screen against the full rare
+            # baseline (never empty other sockets!) with only the total-loadout price cap deferred to Stage 2/3.
             sc = v7sim.eval_v7_build(
                 trimmed,
                 vk,
@@ -1250,9 +1299,10 @@ def optimize_invoker_jewels(
                 lavianga_roll_pct=lavianga_roll_pct,
                 full_cycles=False,
                 enforce_pool_floor=True,
-                jewel_loadout=trial_eval,
+                jewel_loadout=trial,
                 disconnected_nodes=disc,
                 amulet_anoint=amulet_anoint,
+                enforce_jewel_tier_budget=False,
             )
             if sc is None:
                 # Still allow pure-offense jewels (e.g., Prism of Belief +3 SA) into Stage 2 joint search
@@ -1266,17 +1316,23 @@ def optimize_invoker_jewels(
                     lavianga_roll_pct=lavianga_roll_pct,
                     full_cycles=False,
                     enforce_pool_floor=False,
-                    jewel_loadout=trial_eval,
+                    jewel_loadout=trial,
                     disconnected_nodes=disc,
                     amulet_anoint=amulet_anoint,
+                    enforce_jewel_tier_budget=False,
                 )
                 if sc_syn is not None:
+                    syn_entry = (float(sc_syn), price, jw, disc)
                     prev_syn = best_synergy_by_fam.get(jw.family)
                     if prev_syn is None or sc_syn > prev_syn[0]:
-                        best_synergy_by_fam[jw.family] = (float(sc_syn), price, jw, disc)
+                        best_synergy_by_fam[jw.family] = syn_entry
+                    if req_missing and (set(disc) & req_missing):
+                        req_preserving.append(syn_entry)
                 continue
             entry = (float(sc), price, jw, disc)
             scored_here.append(entry)
+            if req_missing and (set(disc) & req_missing):
+                req_preserving.append(entry)
             prev = best_by_fam.get(jw.family)
             if prev is None or sc > prev[0]:
                 best_by_fam[jw.family] = entry
@@ -1291,11 +1347,17 @@ def optimize_invoker_jewels(
                 }
 
         scored_here.sort(key=lambda x: (-x[0], x[1], x[2].family))
-        # Retain top overall + best candidate from every family (including synergistic offense candidates for Stage 2)
+        req_preserving.sort(key=lambda x: (-x[0], x[1], x[2].family))
+        # Retain top overall + best candidate from every family + any candidate covering prior-stage disconnected nodes
         kept: list[tuple[float, float, je.Jewel, tuple[str, ...]]] = []
         seen_sig: set[str] = set()
         synergy_additions = [v for k, v in best_synergy_by_fam.items() if k not in best_by_fam]
-        for item in list(scored_here[:top_per_socket]) + list(best_by_fam.values()) + synergy_additions:
+        for item in (
+            list(scored_here[:top_per_socket])
+            + list(best_by_fam.values())
+            + synergy_additions
+            + list(req_preserving[:4])
+        ):
             sig = json.dumps([v7sim.serialize_jewel(item[2]), list(item[3])], sort_keys=True)
             if sig not in seen_sig:
                 seen_sig.add(sig)
@@ -1304,7 +1366,7 @@ def optimize_invoker_jewels(
             kept.append((baseline_score, _price_of(baseline_jewels[s_idx]), baseline_jewels[s_idx], ()))
         shortlist_per_socket.append(kept)
 
-    # Stage 2: Joint combination search across all allocated sockets enforcing Limit: 1 & total Divine cap
+    # Stage 2: Joint combination search across all allocated sockets enforcing Limit: 1, 0-respec nesting & total Divine cap
     joint_scored: list[tuple[float, float, list[je.Jewel], list[str], list[str]]] = []
     for combo in itertools.product(*shortlist_per_socket):
         total_p = round(sum(item[1] for item in combo), 2)
@@ -1325,6 +1387,8 @@ def optimize_invoker_jewels(
         disc_union = sorted({nid for item in combo for nid in item[3]}, key=int)
         trimmed = _get_trimmed(len(disc_union))
         if trimmed is None:
+            continue
+        if required_disc_set and not required_disc_set.issubset(set(disc_union) | set(trimmed)):
             continue
         loadout = [item[2] for item in combo]
         sc = v7sim.eval_v7_build(
@@ -1378,13 +1442,25 @@ def optimize_invoker_jewels(
             best_price = total_p
 
     if best_res is None:
-        best_res = baseline_res
-        best_loadout = baseline_jewels
-        best_base = base_nodes
-        best_disc = []
-        best_price = round(sum(_price_of(j) for j in baseline_jewels), 2)
+        baseline_price = round(sum(_price_of(j) for j in baseline_jewels), 2)
+        if (
+            passes_hard_acceptance(baseline_res, tier)
+            and baseline_price <= budget_cap.max_total_div
+            and required_disc_set.issubset(base_set)
+        ):
+            best_res = baseline_res
+            best_loadout = baseline_jewels
+            best_base = base_nodes
+            best_disc = []
+            best_price = baseline_price
+        else:
+            raise RuntimeError(
+                f"No legal jewel loadout passed hard acceptance (sustain_ok + oom==0 + pool>={v7sim.POOL_FLOORS[tier]}) "
+                f"for tier {tier!r} (baseline_ok={passes_hard_acceptance(baseline_res, tier)}, "
+                f"required_disc_missing={sorted(req_missing, key=int)})"
+            )
 
-    assert best_res is not None, f"No legal jewel loadout passed hard acceptance for tier {tier!r}"
+    assert best_res is not None
     return {
         "tier": tier,
         "variant": vk,
@@ -1489,7 +1565,20 @@ if __name__ == "__main__":
             flush=True,
         )
 
-    print("\n=== PHASE 2B: PRICE-EVALUATED UNIQUE & TIME-LOST JEWEL OPTIMIZATION ===")
+    print("\n=== PHASE 3: ZERO-RESPEC NESTED CAMPAIGN (Act 1 ⊂ ... ⊂ Act 6 ⊂ Early 98p) ===")
+    camp = build_nested_campaign(early_nodes)
+    for s in range(1, 7):
+        n_not, n_attr, cyc, dead = tree_metrics(camp[s])
+        nots = [v10.EFF_NODES[n].get("name") for n in camp[s] if v10.EFF_NODES[n].get("isNotable")]
+        print(
+            f"  Act {s} ({len(camp[s]):2d}p): Not={n_not:2d} Trav={n_attr:2d} ({100 * n_attr / len(camp[s]):4.1f}%) Cyc={cyc} Dead={dead} | {nots}"
+        )
+
+    print(
+        "\n=== PHASE 2B: SEQUENTIAL 0-RESPEC UNIQUE & TIME-LOST JEWEL OPTIMIZATION (Act 6 ⊂ Early ⊂ Mid ⊂ Late ⊂ Chase) ==="
+    )
+    prev_protected_base: set[str] = set(camp[6])
+    prev_required_disc: set[str] = set()
     for tier_k, r_obj in [
         ("early", win_early),
         ("mid", win_mid),
@@ -1501,7 +1590,16 @@ if __name__ == "__main__":
             r_obj["nodes"],
             variant_key=r_obj["variant"],
             sup_key=r_obj["supports"],
+            protected_nodes=prev_protected_base,
+            required_disconnected_nodes=prev_required_disc,
         )
+        next_all = set(jopt["base_nodes"]) | set(jopt["disconnected_nodes"])
+        prev_all = prev_protected_base | prev_required_disc
+        assert prev_all < next_all, (
+            f"0-respec nesting broken at tier {tier_k}: lost {sorted(prev_all - next_all, key=int)}"
+        )
+        prev_protected_base = set(jopt["base_nodes"])
+        prev_required_disc = set(jopt["disconnected_nodes"])
         r_obj["jewel_loadout"] = jopt["serialized_loadout"]
         r_obj["jewel_base_nodes"] = jopt["base_nodes"]
         r_obj["disconnected_nodes"] = jopt["disconnected_nodes"]
@@ -1514,15 +1612,6 @@ if __name__ == "__main__":
             f"price={jopt['total_price_div']:.2f}/{jopt['budget_cap_total_div']:.0f} Div | "
             f"fams={fams} | disc={jopt['disconnected_nodes']}",
             flush=True,
-        )
-
-    print("\n=== PHASE 3: ZERO-RESPEC NESTED CAMPAIGN (Act 1 ⊂ ... ⊂ Act 6 ⊂ Early 98p) ===")
-    camp = build_nested_campaign(early_nodes)
-    for s in range(1, 7):
-        n_not, n_attr, cyc, dead = tree_metrics(camp[s])
-        nots = [v10.EFF_NODES[n].get("name") for n in camp[s] if v10.EFF_NODES[n].get("isNotable")]
-        print(
-            f"  Act {s} ({len(camp[s]):2d}p): Not={n_not:2d} Trav={n_attr:2d} ({100 * n_attr / len(camp[s]):4.1f}%) Cyc={cyc} Dead={dead} | {nots}"
         )
 
     res_fp = _P.INVOKER_RESULTS_JSON
