@@ -3,25 +3,28 @@ PoE2 1.0 Passive-Tree Jewel Geometry, Family Models, Effect Evaluators, and Pric
 
 Single shared core engine for all SebBuildPOE2 optimizers covering:
 1. Exact PoE2 1.0 `(x, y)` passive-tree Euclidean geometry (`JEWEL_DISTANCE_MULTIPLIER_1_0 = 0.84`)
-   from `data/reference/tree-1.0.0.json` without relying on GGG's lossy `keystonesInRadius` field.
+   from `data/reference/tree-1.0.0.json` without relying on GGG's lossy `keystonesInRadius` field,
+   while enforcing `unlockConstraint` exclusions by default.
 2. All 8 PoE2 1.0 Unique & Time-Lost jewel families plus Standard Rare Jewels:
-   - `FromNothingJewel`
+   - `FromNothingJewel` (drops Corrupted)
    - `ControlledMetamorphosisJewel`
-   - `TimeLostJewel` (Emerald, Ruby, Sapphire, Diamond; Small / Greater / Grand with -25% small penalty)
-   - `PrismOfBeliefJewel`
-   - `FleshCrucibleJewel`
-   - `MegalomaniacJewel`
+   - `TimeLostJewel` (Emerald, Ruby, Sapphire, Diamond; Small / Greater / Grand with -25% small
+     penalty; every grant validated against committed PoE2DB 1.0 JSON mod pools)
+   - `PrismOfBeliefJewel` (drops Corrupted)
+   - `FleshCrucibleJewel` (drops Corrupted)
+   - `MegalomaniacJewel` (drops Corrupted; anointable notables resolved by canonical node ID)
    - `AgainstTheDarknessJewel` (21 active 1.0 mods, +6..8 Spirit)
-   - `HeartOfTheWellJewel` (35 prefixes, 38 suffixes)
+   - `HeartOfTheWellJewel` (35 prefixes, 38 suffixes; complete 2P + 2S split)
    - `StandardRareJewel`
-3. Deterministic PoE2 1.0 market-price tier gating (`early`, `mid`, `late`, `chase`) and full
-   loadout + disconnected passive allocation validation.
+3. Deterministic PoE2 1.0 market-price tier gating (`early`, `mid`, `late`, `chase`) with
+   canonicalized keystone/notable lookup and structured, crash-free loadout validation.
 """
 
 from __future__ import annotations
 
 import json
 import math
+import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -48,6 +51,9 @@ CIRCLE_EFFECTIVE_RADII: dict[str, tuple[float, float]] = {
     for name, (inner, outer) in CIRCLE_BASE_RADII.items()
 }
 
+# Verified directly from PathOfBuilding-PoE2 `src/Modules/Data.lua` (`data.jewelRadii["0_1"]`, lines 689-696).
+# Note: GGG's `very_large` ring intentionally steps +250 from `large` ((1400, 1700) -> (1650, 1950)),
+# then +150 to `massive` (1800, 2100).
 CONTROLLED_METAMORPHOSIS_BASE_RINGS: dict[str, tuple[float, float]] = {
     "very_small": (650.0, 950.0),
     "small": (800.0, 1100.0),
@@ -64,7 +70,8 @@ CONTROLLED_METAMORPHOSIS_EFFECTIVE_RINGS: dict[str, tuple[float, float]] = {
     for name, (inner, outer) in CONTROLLED_METAMORPHOSIS_BASE_RINGS.items()
 }
 
-ORPHANED_SOCKET_IDS: frozenset[str] = frozenset({"43398"})
+# Ascendancy jewel socket in `tree-1.0.0.json` (17788 = Witch3 Crystalline Phylactery).
+# Excluding `ascendancyId` yields the exact 66 regular jewel sockets in `tree-1.0.0.json`.
 ASCENDANCY_SOCKET_IDS: frozenset[str] = frozenset({"17788"})
 
 # ---------------------------------------------------------------------------
@@ -110,6 +117,20 @@ CORRUPTED_JEWEL_IMPLICITS: dict[str, tuple[float, float]] = {
     "corrupted_blood_immunity": (1.0, 1.0),
     "cannot_be_blinded": (1.0, 1.0),
 }
+
+
+@dataclass(frozen=True)
+class TimeLostModSpec:
+    """Normalized PoE2DB 1.0 Time-Lost grant modifier parsed from `data/poe2db_1.0/mods_json/`."""
+
+    name: str
+    affix_type: Literal["prefix", "suffix"]
+    mod_family: str
+    target: Literal["small", "notable"]
+    min_val: float
+    max_val: float
+    description: str
+    is_desecrated: bool
 
 
 @dataclass(frozen=True)
@@ -1013,24 +1034,20 @@ DEFAULT_META_SKILLS: frozenset[str] = frozenset(
     }
 )
 
+# Every entry is verified anointable (has `recipe` and unique display name) in `data/reference/tree-1.0.0.json`
 DEFAULT_META_NOTABLES: frozenset[str] = frozenset(
     {
         "Pure Power",
-        "Spaghettiification",
         "Spaghettification",
         "Wild Storm",
         "Lightning Rod",
-        "Heartstopping",
         "Subterfuge Mask",
         "Spectral Ward",
         "Patient Barrier",
         "Enhanced Reflexes",
         "Cooked",
-        "Deadly Force",
         "Killer Instinct",
-        "Falcon Dive",
         "Stormcharged",
-        "Struck Through",
         "Heavy Frost",
         "Shattering",
         "Blood Rush",
@@ -1038,10 +1055,107 @@ DEFAULT_META_NOTABLES: frozenset[str] = frozenset(
         "Jack of all Trades",
         "Polymathy",
         "Acceleration",
-        "Blur",
         "Escape Strategy",
+        "Breaking Point",
+        "Direct Approach",
+        "Barbaric Strength",
+        "Drenched",
+        "Master Fletching",
+        "Sniper",
     }
 )
+
+
+# ---------------------------------------------------------------------------
+# PoE2DB 1.0 Time-Lost Mod Pool Loader & Normalized Spec Cache
+# ---------------------------------------------------------------------------
+
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+_RANGE_RE = re.compile(r"\((\d+(?:\.\d+)?)[—–-](\d+(?:\.\d+)?)\)")
+_SINGLE_NUM_RE = re.compile(r"(\d+(?:\.\d+)?)")
+
+_TIME_LOST_SPEC_CACHE: dict[tuple[str, Path, bool], tuple[TimeLostModSpec, ...]] = {}
+
+
+def load_time_lost_mod_pool(
+    base_type: str,
+    *,
+    include_desecrated: bool = True,
+    mods_dir: Path = _P.MODS_DIR,
+) -> list[dict]:
+    """Load verbatim PoE2DB 1.0 Time-Lost modifier JSON entries for Emerald/Ruby/Sapphire/Diamond."""
+    if base_type not in TIME_LOST_BASE_TYPES:
+        raise ValueError(f"Unknown Time-Lost base_type {base_type!r}; expected one of {sorted(TIME_LOST_BASE_TYPES)}")
+    main_path = mods_dir / f"Time-Lost_{base_type}.json"
+    mods: list[dict] = json.loads(main_path.read_text(encoding="utf-8"))
+    if include_desecrated:
+        desc_path = mods_dir / f"Time-Lost_{base_type}_desecrated.json"
+        if desc_path.exists():
+            mods.extend(json.loads(desc_path.read_text(encoding="utf-8")))
+    return mods
+
+
+def _parse_time_lost_grant_spec(entry: Mapping[str, object], *, is_desecrated: bool) -> TimeLostModSpec | None:
+    raw_str = str(entry.get("str", "")).replace("<br>", " | ")
+    plain = _HTML_TAG_RE.sub("", raw_str).strip()
+    if plain.startswith("Small Passive Skills in Radius also grant "):
+        target: Literal["small", "notable"] = "small"
+        body = plain.split("also grant ", 1)[1].strip()
+    elif plain.startswith("Notable Passive Skills in Radius also grant "):
+        target = "notable"
+        body = plain.split("also grant ", 1)[1].strip()
+    else:
+        # Radius upgrades (Greater/Grand) and effect scalers (of Potency/of Supremacy) are modeled explicitly
+        return None
+
+    m_range = _RANGE_RE.search(body)
+    if m_range:
+        lo, hi = float(m_range.group(1)), float(m_range.group(2))
+    else:
+        m_num = _SINGLE_NUM_RE.search(body)
+        if not m_num:
+            return None
+        lo = hi = float(m_num.group(1))
+
+    gen_id = str(entry.get("ModGenerationTypeID", ""))
+    affix_type: Literal["prefix", "suffix"] = "prefix" if gen_id == "1" else "suffix"
+    fams = entry.get("ModFamilyList")
+    mod_family = str(fams[0]) if isinstance(fams, list) and fams else ""
+    return TimeLostModSpec(
+        name=str(entry.get("Name", "")),
+        affix_type=affix_type,
+        mod_family=mod_family,
+        target=target,
+        min_val=lo,
+        max_val=hi,
+        description=body,
+        is_desecrated=is_desecrated,
+    )
+
+
+def get_time_lost_mod_specs(
+    base_type: str,
+    *,
+    desecrated_only: bool = False,
+    mods_dir: Path = _P.MODS_DIR,
+) -> tuple[TimeLostModSpec, ...]:
+    """Return cached normalized PoE2DB 1.0 grant specs for `base_type` (main or desecrated pool)."""
+    if base_type not in TIME_LOST_BASE_TYPES:
+        raise ValueError(f"Unknown Time-Lost base_type {base_type!r}; expected one of {sorted(TIME_LOST_BASE_TYPES)}")
+    cache_key = (base_type, mods_dir, desecrated_only)
+    cached = _TIME_LOST_SPEC_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+
+    fp = mods_dir / (f"Time-Lost_{base_type}_desecrated.json" if desecrated_only else f"Time-Lost_{base_type}.json")
+    raw_entries: list[dict] = json.loads(fp.read_text(encoding="utf-8"))
+    specs = tuple(
+        spec
+        for entry in raw_entries
+        if (spec := _parse_time_lost_grant_spec(entry, is_desecrated=desecrated_only)) is not None
+    )
+    _TIME_LOST_SPEC_CACHE[cache_key] = specs
+    return specs
 
 
 # ---------------------------------------------------------------------------
@@ -1059,7 +1173,12 @@ class CorruptImplicit:
 
 @dataclass(frozen=True)
 class TimeLostGrant:
-    """Single per-node grant or desecrated mod on a Time-Lost Jewel."""
+    """
+    Single per-node grant or desecrated mod on a Time-Lost Jewel.
+
+    Must identify a valid PoE2DB 1.0 modifier via `mod_family` and/or `name` (plus optional
+    `description_match` when disambiguating mods sharing a family such as `AbyssRadiusJewelMod`).
+    """
 
     stat_key: str
     value: float
@@ -1067,6 +1186,7 @@ class TimeLostGrant:
     target: Literal["small", "notable"] = "notable"
     name: str = ""
     mod_family: str = ""
+    description_match: str = ""
 
 
 @dataclass(frozen=True)
@@ -1099,12 +1219,18 @@ def _norm_nid(nid: str | int) -> str:
     return str(nid)
 
 
+def _sort_node_ids(ids: Iterable[str]) -> list[str]:
+    """Deterministic sort placing numeric node IDs in integer order before any non-numeric strings."""
+    return sorted(ids, key=lambda x: (0, int(x), "") if x.isdigit() else (1, 0, x))
+
+
 @dataclass(frozen=True)
 class FromNothingJewel:
-    """From Nothing (Diamond, Limit: 1) — allocates passives in Small (840.0) radius of a Keystone."""
+    """From Nothing (Diamond, Limit: 1, drops Corrupted) — allocates passives in Small (840.0) radius of a Keystone."""
 
     family: ClassVar[str] = "from_nothing"
     unique_limit: ClassVar[int | None] = 1
+    allows_corrupt_implicit: ClassVar[bool] = False
 
     keystone_name: str
     socket_nid: str
@@ -1120,6 +1246,7 @@ class ControlledMetamorphosisJewel:
 
     family: ClassVar[str] = "controlled_metamorphosis"
     unique_limit: ClassVar[int | None] = 1
+    allows_corrupt_implicit: ClassVar[bool] = True
 
     ring_name: str
     socket_nid: str
@@ -1142,12 +1269,89 @@ class ControlledMetamorphosisJewel:
         }
 
 
+def _validate_time_lost_grant(
+    grant: TimeLostGrant,
+    *,
+    base_type: str,
+    expected_target: Literal["small", "notable"] | None,
+    is_desecrated: bool,
+    mods_dir: Path = _P.MODS_DIR,
+) -> tuple[TimeLostModSpec | None, list[str]]:
+    """Resolve and validate a single `TimeLostGrant` against the committed PoE2DB 1.0 JSON pool."""
+    errors: list[str] = []
+    label = "desecrated_mod" if is_desecrated else f"{expected_target}_grants"
+
+    if expected_target is not None and grant.target != expected_target:
+        errors.append(
+            f"Time-Lost {label} entry {grant.stat_key!r} has target={grant.target!r}, expected {expected_target!r}"
+        )
+
+    if not grant.mod_family and not grant.name:
+        errors.append(
+            f"Time-Lost {label} entry {grant.stat_key!r} must specify PoE2DB mod_family or name for pool validation"
+        )
+        return None, errors
+
+    specs = get_time_lost_mod_specs(base_type, desecrated_only=is_desecrated, mods_dir=mods_dir)
+    candidates = [
+        s
+        for s in specs
+        if (not grant.mod_family or s.mod_family == grant.mod_family)
+        and (not grant.name or s.name == grant.name)
+        and (not grant.description_match or grant.description_match.casefold() in s.description.casefold())
+    ]
+
+    if not candidates:
+        pool_kind = "desecrated" if is_desecrated else "explicit"
+        errors.append(
+            f"Time-Lost {label} entry {grant.stat_key!r} (name={grant.name!r}, mod_family={grant.mod_family!r}) "
+            f"not found in Time-Lost_{base_type} {pool_kind} pool"
+        )
+        return None, errors
+
+    target_matches = [s for s in candidates if s.target == grant.target]
+    if not target_matches:
+        valid_targets = sorted({s.target for s in candidates})
+        errors.append(
+            f"Time-Lost {label} entry {grant.stat_key!r} ({grant.name or grant.mod_family}) has target={grant.target!r}, "
+            f"but PoE2DB pool specifies target in {valid_targets}"
+        )
+        return None, errors
+
+    affix_matches = [s for s in target_matches if s.affix_type == grant.affix_type]
+    if not affix_matches:
+        valid_affixes = sorted({s.affix_type for s in target_matches})
+        errors.append(
+            f"Time-Lost {label} entry {grant.stat_key!r} ({grant.name or grant.mod_family}) has "
+            f"affix_type={grant.affix_type!r}, but PoE2DB pool specifies {valid_affixes}"
+        )
+        return None, errors
+
+    distinct_ranges = {(s.min_val, s.max_val) for s in affix_matches}
+    if len(distinct_ranges) > 1:
+        errors.append(
+            f"Time-Lost {label} entry {grant.stat_key!r} ambiguously matches multiple PoE2DB mods with different "
+            f"ranges {sorted(distinct_ranges)}; specify `name` or `description_match` to disambiguate"
+        )
+        return None, errors
+
+    resolved = affix_matches[0]
+    if not (resolved.min_val <= grant.value <= resolved.max_val):
+        errors.append(
+            f"Time-Lost {label} entry {grant.stat_key!r} ({resolved.name}/{resolved.mod_family}) value={grant.value} "
+            f"outside PoE2DB 1.0 range [{resolved.min_val}, {resolved.max_val}]"
+        )
+
+    return resolved, errors
+
+
 @dataclass(frozen=True)
 class TimeLostJewel:
     """Time-Lost Jewel (Emerald / Ruby / Sapphire / Diamond; Small / Greater / Grand)."""
 
     family: ClassVar[str] = "time_lost"
     unique_limit: ClassVar[int | None] = None
+    allows_corrupt_implicit: ClassVar[bool] = True
 
     base_type: Literal["Emerald", "Ruby", "Sapphire", "Diamond"]
     socket_nid: str
@@ -1204,13 +1408,14 @@ class TimeLostJewel:
     def total_explicit_mods(self) -> int:
         return self.prefix_count + self.suffix_count
 
-    def validate_affixes(self) -> list[str]:
-        """Validate PoE2 1.0 base type, radius tier, effect roll bounds, and affix slot legality."""
+    def validate_affixes(self, *, mods_dir: Path = _P.MODS_DIR) -> list[str]:
+        """Validate base type, radius tier, effect bounds, affix split, and PoE2DB 1.0 mod-pool legality."""
         errors: list[str] = []
-        if self.base_type not in TIME_LOST_BASE_TYPES:
-            errors.append(f"Invalid Time-Lost base_type '{self.base_type}'")
+        valid_base = self.base_type in TIME_LOST_BASE_TYPES
+        if not valid_base:
+            errors.append(f"Invalid Time-Lost base_type {self.base_type!r}")
         if self.radius_tier not in TIME_LOST_RADIUS_TIERS:
-            errors.append(f"Invalid Time-Lost radius_tier '{self.radius_tier}'")
+            errors.append(f"Invalid Time-Lost radius_tier {self.radius_tier!r}")
 
         lo, hi = TIME_LOST_EFFECT_ROLL_RANGE
         if self.small_effect_pct != 0.0 and not (lo <= self.small_effect_pct <= hi):
@@ -1230,15 +1435,67 @@ class TimeLostJewel:
             if p > 2 or s > 2:
                 errors.append(f"Time-Lost jewel has illegal affix split {p}P/{s}S (max 2P/2S without Liquid Contempt)")
 
+        if valid_base:
+            used_families: set[str] = set()
+            if self.radius_tier in ("medium", "large"):
+                used_families.add("JewelRadiusLargerRadius")
+            if self.small_effect_pct > 0.0:
+                used_families.add("JewelRadiusSmallNodeEffect")
+            if self.notable_effect_pct > 0.0:
+                used_families.add("JewelRadiusNotableEffect")
+
+            for grant in self.small_grants:
+                spec, g_errs = _validate_time_lost_grant(
+                    grant,
+                    base_type=self.base_type,
+                    expected_target="small",
+                    is_desecrated=False,
+                    mods_dir=mods_dir,
+                )
+                errors.extend(g_errs)
+                if spec is not None:
+                    if spec.mod_family in used_families:
+                        errors.append(f"Duplicate Time-Lost mod family {spec.mod_family!r}")
+                    used_families.add(spec.mod_family)
+
+            for grant in self.notable_grants:
+                spec, g_errs = _validate_time_lost_grant(
+                    grant,
+                    base_type=self.base_type,
+                    expected_target="notable",
+                    is_desecrated=False,
+                    mods_dir=mods_dir,
+                )
+                errors.extend(g_errs)
+                if spec is not None:
+                    if spec.mod_family in used_families:
+                        errors.append(f"Duplicate Time-Lost mod family {spec.mod_family!r}")
+                    used_families.add(spec.mod_family)
+
+            if self.desecrated_mod is not None:
+                spec, g_errs = _validate_time_lost_grant(
+                    self.desecrated_mod,
+                    base_type=self.base_type,
+                    expected_target=None,
+                    is_desecrated=True,
+                    mods_dir=mods_dir,
+                )
+                errors.extend(g_errs)
+                if spec is not None:
+                    if spec.mod_family in used_families:
+                        errors.append(f"Duplicate Time-Lost mod family {spec.mod_family!r}")
+                    used_families.add(spec.mod_family)
+
         return errors
 
 
 @dataclass(frozen=True)
 class PrismOfBeliefJewel:
-    """Prism of Belief (Diamond, Limit: 1) — +(1-3) to Level of a specific Skill."""
+    """Prism of Belief (Diamond, Limit: 1, drops Corrupted) — +(1-3) to Level of a specific Skill."""
 
     family: ClassVar[str] = "prism_of_belief"
     unique_limit: ClassVar[int | None] = 1
+    allows_corrupt_implicit: ClassVar[bool] = False
 
     skill_name: str
     level_bonus: int
@@ -1252,10 +1509,11 @@ class PrismOfBeliefJewel:
 
 @dataclass(frozen=True)
 class FleshCrucibleJewel:
-    """Flesh Crucible (Diamond, Limit: 1) — grants 1 random Keystone with (10-20)% less stat penalty."""
+    """Flesh Crucible (Diamond, Limit: 1, drops Corrupted) — grants 1 random Keystone with (10-20)% less stat penalty."""
 
     family: ClassVar[str] = "flesh_crucible"
     unique_limit: ClassVar[int | None] = 1
+    allows_corrupt_implicit: ClassVar[bool] = False
 
     keystone_name: str
     penalty_type: Literal["less_damage", "less_defences", "less_life", "less_mana", "less_ms", "less_spirit"]
@@ -1274,10 +1532,11 @@ class FleshCrucibleJewel:
 
 @dataclass(frozen=True)
 class MegalomaniacJewel:
-    """Megalomaniac (Diamond, Limit: 1) — allocates 2 or 3 distinct anointable Notables."""
+    """Megalomaniac (Diamond, Limit: 1, drops Corrupted) — allocates 2 or 3 distinct anointable Notables."""
 
     family: ClassVar[str] = "megalomaniac"
     unique_limit: ClassVar[int | None] = 1
+    allows_corrupt_implicit: ClassVar[bool] = False
 
     notables: tuple[str, ...]
     socket_nid: str
@@ -1285,7 +1544,7 @@ class MegalomaniacJewel:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "socket_nid", _norm_nid(self.socket_nid))
-        object.__setattr__(self, "notables", tuple(self.notables))
+        object.__setattr__(self, "notables", tuple(str(x) for x in self.notables))
 
     def effective_notables(self, already_allocated_names: Iterable[str]) -> tuple[str, ...]:
         """Return notables from this Megalomaniac not already allocated on tree or amulet."""
@@ -1305,6 +1564,7 @@ class AgainstTheDarknessJewel:
 
     family: ClassVar[str] = "against_the_darkness"
     unique_limit: ClassVar[int | None] = 1
+    allows_corrupt_implicit: ClassVar[bool] = True
 
     socket_nid: str
     mods: tuple[AgainstTheDarknessModRoll, ...]
@@ -1317,10 +1577,11 @@ class AgainstTheDarknessJewel:
 
 @dataclass(frozen=True)
 class HeartOfTheWellJewel:
-    """Heart of the Well (Diamond, Limit: 1, up to 2 Desecrated prefixes + up to 2 Desecrated suffixes)."""
+    """Heart of the Well (Diamond, Limit: 1, exact 2 Desecrated prefixes + 2 Desecrated suffixes)."""
 
     family: ClassVar[str] = "heart_of_the_well"
     unique_limit: ClassVar[int | None] = 1
+    allows_corrupt_implicit: ClassVar[bool] = True
 
     socket_nid: str
     prefixes: tuple[HeartOfTheWellModRoll, ...] = ()
@@ -1339,6 +1600,7 @@ class StandardRareJewel:
 
     family: ClassVar[str] = "standard_rare"
     unique_limit: ClassVar[int | None] = None
+    allows_corrupt_implicit: ClassVar[bool] = True
 
     base_type: Literal["Emerald", "Ruby", "Sapphire"]
     socket_nid: str
@@ -1409,10 +1671,12 @@ class AgainstTheDarknessEvaluation:
 
 @dataclass(frozen=True)
 class MegalomaniacEvaluation:
-    """Deduplicated Megalomaniac evaluation against allocated tree & amulet notables."""
+    """Deduplicated Megalomaniac evaluation resolved by canonical node IDs against tree & amulet notables."""
 
     newly_granted_notables: tuple[str, ...]
     duplicate_notables: tuple[str, ...]
+    newly_granted_nids: tuple[str, ...]
+    duplicate_nids: tuple[str, ...]
     stat_totals: dict[str, float]
 
 
@@ -1444,11 +1708,28 @@ def _is_radius_globally_excluded(node: Mapping[str, object]) -> bool:
     )
 
 
+def _satisfies_unlock_constraint(
+    node: Mapping[str, object],
+    *,
+    ascendancy_id: str = "",
+    unlocked_nodes: frozenset[str] = frozenset(),
+) -> bool:
+    """Return True iff `node` has no `unlockConstraint` or the build satisfies its requirements."""
+    uc = node.get("unlockConstraint")
+    if not uc or not isinstance(uc, Mapping):
+        return True
+    req_asc = uc.get("ascendancy")
+    if req_asc and str(req_asc) != ascendancy_id:
+        return False
+    req_nodes = uc.get("nodes") or ()
+    return all(str(rn) in unlocked_nodes for rn in req_nodes)
+
+
 class PassiveTreeGeometry:
     """Fast, cached PoE2 1.0 `(x, y)` passive-tree geometry index built from `tree-1.0.0.json`."""
 
     def __init__(self, tree_path: Path = _P.TREE_JSON, *, raw_tree: Mapping[str, object] | None = None) -> None:
-        raw = raw_tree if raw_tree is not None else json.loads(tree_path.read_text())
+        raw = raw_tree if raw_tree is not None else json.loads(tree_path.read_text(encoding="utf-8"))
         raw_nodes = raw["nodes"]
         assert isinstance(raw_nodes, dict)
 
@@ -1467,14 +1748,11 @@ class PassiveTreeGeometry:
                     adj_sets[nb_s].add(nid)
         self.adj: dict[str, frozenset[str]] = {nid: frozenset(nbs) for nid, nbs in adj_sets.items()}
 
-        # Regular Jewel Sockets (66 regular sockets; excludes ascendancyId & orphaned 43398)
+        # Regular Jewel Sockets (66 regular sockets; excludes ascendancyId socket 17788)
         self.regular_jewel_sockets: frozenset[str] = frozenset(
             nid
             for nid, n in self.nodes.items()
-            if n.get("isJewelSocket") is True
-            and not n.get("ascendancyId")
-            and nid not in ORPHANED_SOCKET_IDS
-            and nid not in ASCENDANCY_SOCKET_IDS
+            if n.get("isJewelSocket") is True and not n.get("ascendancyId") and nid not in ASCENDANCY_SOCKET_IDS
         )
 
         # Keystones (38 total)
@@ -1489,7 +1767,8 @@ class PassiveTreeGeometry:
             nid: str(n["name"]) for nid, n in self.keystones.items() if n.get("name")
         }
 
-        # Anointable Notables (958 total, including 17 isBlighted)
+        # Anointable Notables (958 total, including 17 isBlighted).
+        # Verified in `tree-1.0.0.json`: all class starting-area notables (hop dist <= 5) already omit `recipe`.
         self.anointable_notables: dict[str, dict] = {
             nid: n
             for nid, n in self.nodes.items()
@@ -1507,27 +1786,48 @@ class PassiveTreeGeometry:
             name: tuple(nids) for name, nids in name_to_nids.items()
         }
         self.anointable_notable_names: frozenset[str] = frozenset(self.notable_name_to_nids)
+        self.ambiguous_anointable_notable_names: frozenset[str] = frozenset(
+            name for name, nids in self.notable_name_to_nids.items() if len(nids) > 1
+        )
 
-        # Pre-classified non-excluded candidate pools for fast Euclidean radius queries
+        # Track unlockConstraint-gated nodes (e.g., Oracle Druid1 + 5571 node 40511)
+        self.constrained_nodes: frozenset[str] = frozenset(
+            nid for nid, n in self.nodes.items() if bool(n.get("unlockConstraint"))
+        )
+
+        # Pre-classified non-excluded candidate pools for fast Euclidean radius queries.
+        # Constrained nodes are segregated so they are excluded by default and only included
+        # when the caller satisfies their `unlockConstraint` or explicitly passes `eligible_nodes`.
         smalls: list[str] = []
         notables: list[str] = []
+        constrained_smalls: list[str] = []
+        constrained_notables: list[str] = []
         ks_candidates: list[str] = []
         socket_candidates: list[str] = []
         for nid, n in self.nodes.items():
             if nid not in self.coords or _is_radius_globally_excluded(n):
                 continue
+            is_constrained = bool(n.get("unlockConstraint"))
             if n.get("isKeystone") is True:
                 ks_candidates.append(nid)
             elif n.get("isJewelSocket") is True:
-                if nid not in ORPHANED_SOCKET_IDS and nid not in ASCENDANCY_SOCKET_IDS:
+                if nid not in ASCENDANCY_SOCKET_IDS:
                     socket_candidates.append(nid)
             elif n.get("isNotable") is True:
-                notables.append(nid)
+                if is_constrained:
+                    constrained_notables.append(nid)
+                else:
+                    notables.append(nid)
             else:
-                smalls.append(nid)
+                if is_constrained:
+                    constrained_smalls.append(nid)
+                else:
+                    smalls.append(nid)
 
         self.small_passives: frozenset[str] = frozenset(smalls)
         self.notable_passives: frozenset[str] = frozenset(notables)
+        self.all_small_passives: frozenset[str] = frozenset(smalls + constrained_smalls)
+        self.all_notable_passives: frozenset[str] = frozenset(notables + constrained_notables)
 
         # Compact coordinate tuples for tight inner-loop scans
         self._small_xy: tuple[tuple[str, float, float], ...] = tuple(
@@ -1536,6 +1836,12 @@ class PassiveTreeGeometry:
         self._notable_xy: tuple[tuple[str, float, float], ...] = tuple(
             (nid, self.coords[nid][0], self.coords[nid][1]) for nid in sorted(notables, key=int)
         )
+        self._constrained_small_xy: tuple[tuple[str, float, float], ...] = tuple(
+            (nid, self.coords[nid][0], self.coords[nid][1]) for nid in sorted(constrained_smalls, key=int)
+        )
+        self._constrained_notable_xy: tuple[tuple[str, float, float], ...] = tuple(
+            (nid, self.coords[nid][0], self.coords[nid][1]) for nid in sorted(constrained_notables, key=int)
+        )
         self._keystone_xy: tuple[tuple[str, float, float], ...] = tuple(
             (nid, self.coords[nid][0], self.coords[nid][1]) for nid in sorted(ks_candidates, key=int)
         )
@@ -1543,7 +1849,7 @@ class PassiveTreeGeometry:
             (nid, self.coords[nid][0], self.coords[nid][1]) for nid in sorted(socket_candidates, key=int)
         )
 
-        # Per-instance query caches
+        # Per-instance query caches (for default unconstrained queries)
         self._annulus_cache: dict[tuple[str, float, float, bool, bool, bool, bool], frozenset[str]] = {}
 
     # -- Lookup helpers --
@@ -1560,6 +1866,30 @@ class PassiveTreeGeometry:
             return self._keystone_lower_to_nid[lowered]
         raise KeyError(f"Unknown PoE2 1.0 keystone: {keystone_name_or_nid!r}")
 
+    def canonical_keystone_name(self, keystone_name_or_nid: str | int) -> str:
+        """Resolve any accepted keystone name (case-insensitive) or node ID to its canonical display name."""
+        nid = self.resolve_keystone_nid(keystone_name_or_nid)
+        return self.keystone_nid_to_name[nid]
+
+    def resolve_anointable_notable_nid(self, name_or_nid: str | int) -> str:
+        """
+        Resolve an anointable notable display name or numeric node ID to its canonical node ID.
+        Raises `ValueError` for ambiguous duplicate display names (e.g. `Devastation`, `Strike True`)
+        and `KeyError` for non-anointable or unknown notables.
+        """
+        key = str(name_or_nid)
+        if key in self.anointable_notables:
+            return key
+        nids = self.notable_name_to_nids.get(key)
+        if nids is None:
+            raise KeyError(f"Notable {name_or_nid!r} is not an anointable notable (missing recipe in tree-1.0.0.json)")
+        if len(nids) > 1:
+            raise ValueError(
+                f"Ambiguous notable display name {name_or_nid!r} matches multiple anointable node IDs {nids}; "
+                "pass an explicit node ID to disambiguate"
+            )
+        return nids[0]
+
     def is_regular_jewel_socket(self, nid: str | int) -> bool:
         return str(nid) in self.regular_jewel_sockets
 
@@ -1568,10 +1898,10 @@ class PassiveTreeGeometry:
         return key in self.anointable_notable_names or key in self.anointable_notables
 
     def is_small_passive(self, nid: str | int) -> bool:
-        return str(nid) in self.small_passives
+        return str(nid) in self.all_small_passives
 
     def is_notable_passive(self, nid: str | int) -> bool:
-        return str(nid) in self.notable_passives
+        return str(nid) in self.all_notable_passives
 
     def distance_sq(self, nid_a: str | int, nid_b: str | int) -> float:
         ax, ay = self.coords[str(nid_a)]
@@ -1595,16 +1925,26 @@ class PassiveTreeGeometry:
         include_notable: bool = True,
         include_keystone: bool = False,
         include_jewel_socket: bool = False,
+        ascendancy_id: str = "",
+        unlocked_nodes: Iterable[str | int] = (),
+        eligible_nodes: Iterable[str | int] | None = None,
     ) -> frozenset[str]:
         """
         Return all non-excluded passive node IDs satisfying:
             (base_inner * 0.84)^2 <= (nx - cx)^2 + (ny - cy)^2 <= (base_outer * 0.84)^2
-        Center node, ascendancy nodes, masteries, only-image nodes, blighted notables,
-        and class start nodes are always excluded.
+
+        Exclusions always applied: center node, ascendancyId, isMastery, isOnlyImage, isBlighted,
+        classStartIndex. Nodes with `unlockConstraint` are excluded by default unless their
+        constraint is satisfied by `(ascendancy_id, unlocked_nodes)` or explicitly present in
+        `eligible_nodes` (e.g., `TreeGraph.eff_nodes`).
         """
         cid = str(center_nid)
         if cid not in self.coords:
             raise KeyError(f"Unknown passive tree node ID with coordinates: {center_nid!r}")
+
+        unlocked_set = frozenset(str(n) for n in unlocked_nodes)
+        eligible_set = frozenset(str(n) for n in eligible_nodes) if eligible_nodes is not None else None
+        use_default_cache = not ascendancy_id and not unlocked_set and eligible_set is None
 
         cache_key = (
             cid,
@@ -1615,9 +1955,10 @@ class PassiveTreeGeometry:
             bool(include_keystone),
             bool(include_jewel_socket),
         )
-        cached = self._annulus_cache.get(cache_key)
-        if cached is not None:
-            return cached
+        if use_default_cache:
+            cached = self._annulus_cache.get(cache_key)
+            if cached is not None:
+                return cached
 
         cx, cy = self.coords[cid]
         eff_inner = base_inner * JEWEL_DISTANCE_MULTIPLIER_1_0
@@ -1625,20 +1966,44 @@ class PassiveTreeGeometry:
         inner_sq = eff_inner * eff_inner
         outer_sq = eff_outer * eff_outer
 
-        pools: list[tuple[tuple[str, float, float], ...]] = []
+        base_pools: list[tuple[tuple[str, float, float], ...]] = []
+        constrained_pools: list[tuple[tuple[str, float, float], ...]] = []
         if include_small:
-            pools.append(self._small_xy)
+            base_pools.append(self._small_xy)
+            if not use_default_cache:
+                constrained_pools.append(self._constrained_small_xy)
         if include_notable:
-            pools.append(self._notable_xy)
+            base_pools.append(self._notable_xy)
+            if not use_default_cache:
+                constrained_pools.append(self._constrained_notable_xy)
         if include_keystone:
-            pools.append(self._keystone_xy)
+            base_pools.append(self._keystone_xy)
         if include_jewel_socket:
-            pools.append(self._socket_xy)
+            base_pools.append(self._socket_xy)
 
         hits: set[str] = set()
-        for pool in pools:
+        for pool in base_pools:
             for nid, nx, ny in pool:
                 if nid == cid:
+                    continue
+                if eligible_set is not None and nid not in eligible_set:
+                    continue
+                dx = nx - cx
+                dy = ny - cy
+                d2 = dx * dx + dy * dy
+                if inner_sq <= d2 <= outer_sq:
+                    hits.add(nid)
+
+        for pool in constrained_pools:
+            for nid, nx, ny in pool:
+                if nid == cid:
+                    continue
+                if eligible_set is not None:
+                    if nid not in eligible_set:
+                        continue
+                elif not _satisfies_unlock_constraint(
+                    self.nodes[nid], ascendancy_id=ascendancy_id, unlocked_nodes=unlocked_set
+                ):
                     continue
                 dx = nx - cx
                 dy = ny - cy
@@ -1647,7 +2012,8 @@ class PassiveTreeGeometry:
                     hits.add(nid)
 
         result = frozenset(hits)
-        self._annulus_cache[cache_key] = result
+        if use_default_cache:
+            self._annulus_cache[cache_key] = result
         return result
 
     def nodes_in_circle(
@@ -1659,6 +2025,9 @@ class PassiveTreeGeometry:
         include_notable: bool = True,
         include_keystone: bool = False,
         include_jewel_socket: bool = False,
+        ascendancy_id: str = "",
+        unlocked_nodes: Iterable[str | int] = (),
+        eligible_nodes: Iterable[str | int] | None = None,
     ) -> frozenset[str]:
         """Return passive node IDs inside a PoE2 1.0 circular jewel radius (`small` | `medium` | `large`)."""
         if radius_name not in CIRCLE_BASE_RADII:
@@ -1672,6 +2041,9 @@ class PassiveTreeGeometry:
             include_notable=include_notable,
             include_keystone=include_keystone,
             include_jewel_socket=include_jewel_socket,
+            ascendancy_id=ascendancy_id,
+            unlocked_nodes=unlocked_nodes,
+            eligible_nodes=eligible_nodes,
         )
 
     def nodes_in_ring(
@@ -1683,6 +2055,9 @@ class PassiveTreeGeometry:
         include_notable: bool = True,
         include_keystone: bool = False,
         include_jewel_socket: bool = False,
+        ascendancy_id: str = "",
+        unlocked_nodes: Iterable[str | int] = (),
+        eligible_nodes: Iterable[str | int] | None = None,
     ) -> frozenset[str]:
         """Return passive node IDs inside one of the 8 Controlled Metamorphosis annular rings."""
         if ring_name not in CONTROLLED_METAMORPHOSIS_BASE_RINGS:
@@ -1699,6 +2074,9 @@ class PassiveTreeGeometry:
             include_notable=include_notable,
             include_keystone=include_keystone,
             include_jewel_socket=include_jewel_socket,
+            ascendancy_id=ascendancy_id,
+            unlocked_nodes=unlocked_nodes,
+            eligible_nodes=eligible_nodes,
         )
 
     def keystones_in_circle(self, center_nid: str | int, radius_name: str = "medium") -> frozenset[str]:
@@ -1712,10 +2090,18 @@ class PassiveTreeGeometry:
             include_jewel_socket=False,
         )
 
-    def from_nothing_allocatable(self, keystone_name_or_nid: str | int) -> frozenset[str]:
+    def from_nothing_allocatable(
+        self,
+        keystone_name_or_nid: str | int,
+        *,
+        ascendancy_id: str = "",
+        unlocked_nodes: Iterable[str | int] = (),
+        eligible_nodes: Iterable[str | int] | None = None,
+    ) -> frozenset[str]:
         """
         Return all passives (smalls & notables) allocatable via `From Nothing` around a Keystone.
-        Uses Small (840.0) radius and strictly excludes keystones, jewel sockets, blighted, and ascendancy nodes.
+        Uses Small (840.0) radius and strictly excludes keystones, jewel sockets, blighted,
+        ascendancy, and locked `unlockConstraint` nodes.
         """
         ks_nid = self.resolve_keystone_nid(keystone_name_or_nid)
         return self.nodes_in_circle(
@@ -1725,13 +2111,24 @@ class PassiveTreeGeometry:
             include_notable=True,
             include_keystone=False,
             include_jewel_socket=False,
+            ascendancy_id=ascendancy_id,
+            unlocked_nodes=unlocked_nodes,
+            eligible_nodes=eligible_nodes,
         )
 
-    def controlled_metamorphosis_allocatable(self, socket_nid: str | int, ring_name: str) -> frozenset[str]:
+    def controlled_metamorphosis_allocatable(
+        self,
+        socket_nid: str | int,
+        ring_name: str,
+        *,
+        ascendancy_id: str = "",
+        unlocked_nodes: Iterable[str | int] = (),
+        eligible_nodes: Iterable[str | int] | None = None,
+    ) -> frozenset[str]:
         """
         Return all passives (smalls & notables) allocatable via `Controlled Metamorphosis`
         in `ring_name` around regular jewel socket `socket_nid`.
-        Strictly excludes keystones, jewel sockets, blighted, and ascendancy nodes.
+        Strictly excludes keystones, jewel sockets, blighted, ascendancy, and locked `unlockConstraint` nodes.
         """
         sid = str(socket_nid)
         if sid not in self.regular_jewel_sockets:
@@ -1743,6 +2140,9 @@ class PassiveTreeGeometry:
             include_notable=True,
             include_keystone=False,
             include_jewel_socket=False,
+            ascendancy_id=ascendancy_id,
+            unlocked_nodes=unlocked_nodes,
+            eligible_nodes=eligible_nodes,
         )
 
     def validate_disconnected_allocations(
@@ -1750,16 +2150,27 @@ class PassiveTreeGeometry:
         base_tree_nodes: Iterable[str | int],
         disconnected_nodes: Iterable[str | int],
         equipped_jewels: Sequence[Jewel],
+        *,
+        ascendancy_id: str = "",
+        unlocked_nodes: Iterable[str | int] = (),
+        eligible_nodes: Iterable[str | int] | None = None,
     ) -> DisconnectedAllocationReport:
         """
         Verify every node in `disconnected_nodes`:
         1. Is directly unlocked by an equipped `FromNothingJewel` (in any allocated regular socket)
-           or `ControlledMetamorphosisJewel` (in its own allocated regular socket).
+           or `ControlledMetamorphosisJewel` (in its own allocated regular socket), respecting
+           `unlockConstraint` exclusions unless unlocked by `(ascendancy_id, unlocked_nodes)` or `eligible_nodes`.
         2. Costs 1 passive point each (tracked in `passive_point_cost`).
         3. Does NOT chain outward beyond the direct unlock radius/ring!
+
+        Precondition: `base_tree_nodes` is assumed to be a pre-validated connected passive tree
+        (for example, verified via `TreeGraph.is_connected`). Invalid / non-numeric node IDs are
+        reported as structured errors rather than raising exceptions.
         """
         base_set = {str(n) for n in base_tree_nodes}
         disc_set = {str(n) for n in disconnected_nodes}
+        unlocked_req_set = frozenset(str(n) for n in unlocked_nodes)
+        eligible_set = frozenset(str(n) for n in eligible_nodes) if eligible_nodes is not None else None
         errors: list[str] = []
 
         # Collect legal unlock union from equipped From Nothing & Controlled Metamorphosis jewels
@@ -1767,32 +2178,51 @@ class PassiveTreeGeometry:
         for jewel in equipped_jewels:
             if isinstance(jewel, FromNothingJewel):
                 if jewel.socket_nid not in self.regular_jewel_sockets:
-                    errors.append(f"From Nothing socket {jewel.socket_nid} is not a regular jewel socket")
+                    errors.append(f"From Nothing socket {jewel.socket_nid!r} is not a regular jewel socket")
                     continue
                 if jewel.socket_nid not in base_set:
-                    errors.append(f"From Nothing socket {jewel.socket_nid} is not allocated in base_tree_nodes")
+                    errors.append(f"From Nothing socket {jewel.socket_nid!r} is not allocated in base_tree_nodes")
                     continue
                 try:
-                    unlocked.update(self.from_nothing_allocatable(jewel.keystone_name))
+                    unlocked.update(
+                        self.from_nothing_allocatable(
+                            jewel.keystone_name,
+                            ascendancy_id=ascendancy_id,
+                            unlocked_nodes=unlocked_req_set,
+                            eligible_nodes=eligible_set,
+                        )
+                    )
                 except KeyError as exc:
                     errors.append(str(exc))
             elif isinstance(jewel, ControlledMetamorphosisJewel):
                 if jewel.socket_nid not in self.regular_jewel_sockets:
-                    errors.append(f"Controlled Metamorphosis socket {jewel.socket_nid} is not a regular jewel socket")
+                    errors.append(f"Controlled Metamorphosis socket {jewel.socket_nid!r} is not a regular jewel socket")
                     continue
                 if jewel.socket_nid not in base_set:
                     errors.append(
-                        f"Controlled Metamorphosis socket {jewel.socket_nid} is not allocated in base_tree_nodes"
+                        f"Controlled Metamorphosis socket {jewel.socket_nid!r} is not allocated in base_tree_nodes"
                     )
                     continue
                 try:
-                    unlocked.update(self.controlled_metamorphosis_allocatable(jewel.socket_nid, jewel.ring_name))
+                    unlocked.update(
+                        self.controlled_metamorphosis_allocatable(
+                            jewel.socket_nid,
+                            jewel.ring_name,
+                            ascendancy_id=ascendancy_id,
+                            unlocked_nodes=unlocked_req_set,
+                            eligible_nodes=eligible_set,
+                        )
+                    )
                 except ValueError as exc:
                     errors.append(str(exc))
 
         overlap = disc_set & base_set
         if overlap:
-            errors.append(f"Disconnected nodes already present in base_tree_nodes: {sorted(overlap, key=int)}")
+            errors.append(f"Disconnected nodes already present in base_tree_nodes: {_sort_node_ids(overlap)}")
+
+        unknown_disc = {nid for nid in disc_set if nid not in self.nodes}
+        if unknown_disc:
+            errors.append(f"Unknown passive tree node IDs in disconnected_nodes: {_sort_node_ids(unknown_disc)}")
 
         legal_disc = disc_set & unlocked
         illegal_disc = disc_set - unlocked
@@ -1800,7 +2230,6 @@ class PassiveTreeGeometry:
         # Identify outward chaining attempts: illegal disconnected nodes adjacent to a legal disconnected node
         chained: set[str] = set()
         if illegal_disc:
-            # BFS from legal_disc through illegal_disc to catch multi-hop chains too
             frontier = set(legal_disc)
             visited_chain: set[str] = set()
             while frontier:
@@ -1814,15 +2243,14 @@ class PassiveTreeGeometry:
             chained = visited_chain
 
             if chained:
-                errors.append(f"Illegal outward chaining from disconnected nodes: {sorted(chained, key=int)}")
-            non_chained_illegal = illegal_disc - chained
+                errors.append(f"Illegal outward chaining from disconnected nodes: {_sort_node_ids(chained)}")
+            non_chained_illegal = illegal_disc - chained - unknown_disc
             if non_chained_illegal:
                 errors.append(
-                    f"Disconnected nodes not unlocked by any equipped From Nothing / Controlled Metamorphosis: "
-                    f"{sorted(non_chained_illegal, key=int)}"
+                    "Disconnected nodes not unlocked by any equipped From Nothing / Controlled Metamorphosis: "
+                    f"{_sort_node_ids(non_chained_illegal)}"
                 )
 
-        # Each disconnected node costs exactly 1 passive point (excluding any erroneous base overlap)
         point_cost = len(disc_set - base_set)
         return DisconnectedAllocationReport(
             valid=(len(errors) == 0),
@@ -1848,29 +2276,6 @@ def get_default_geometry(tree_path: Path = _P.TREE_JSON) -> PassiveTreeGeometry:
 
 
 # ---------------------------------------------------------------------------
-# PoE2DB 1.0 Time-Lost Mod Pool Loader
-# ---------------------------------------------------------------------------
-
-
-def load_time_lost_mod_pool(
-    base_type: str,
-    *,
-    include_desecrated: bool = True,
-    mods_dir: Path = _P.MODS_DIR,
-) -> list[dict]:
-    """Load verbatim PoE2DB 1.0 Time-Lost modifier JSON entries for Emerald/Ruby/Sapphire/Diamond."""
-    if base_type not in TIME_LOST_BASE_TYPES:
-        raise ValueError(f"Unknown Time-Lost base_type {base_type!r}; expected one of {sorted(TIME_LOST_BASE_TYPES)}")
-    main_path = mods_dir / f"Time-Lost_{base_type}.json"
-    mods: list[dict] = json.loads(main_path.read_text())
-    if include_desecrated:
-        desc_path = mods_dir / f"Time-Lost_{base_type}_desecrated.json"
-        if desc_path.exists():
-            mods.extend(json.loads(desc_path.read_text()))
-    return mods
-
-
-# ---------------------------------------------------------------------------
 # Jewel Family Effect Evaluators
 # ---------------------------------------------------------------------------
 
@@ -1880,6 +2285,10 @@ def evaluate_time_lost_effects(
     allocated_nodes: Iterable[str | int],
     geom: PassiveTreeGeometry,
     node_stat_fn: Callable[[str], Mapping[str, float]],
+    *,
+    ascendancy_id: str = "",
+    unlocked_nodes: Iterable[str | int] = (),
+    eligible_nodes: Iterable[str | int] | None = None,
 ) -> TimeLostEvaluation:
     """
     Compute exact PoE2 1.0 radius-scaled stat deltas on allocated Small & Notable passives
@@ -1896,6 +2305,9 @@ def evaluate_time_lost_effects(
         include_notable=True,
         include_keystone=False,
         include_jewel_socket=False,
+        ascendancy_id=ascendancy_id,
+        unlocked_nodes=unlocked_nodes,
+        eligible_nodes=eligible_nodes,
     )
     small_nodes = frozenset(nid for nid in in_radius if nid in alloc_set and geom.is_small_passive(nid))
     notable_nodes = frozenset(nid for nid in in_radius if nid in alloc_set and geom.is_notable_passive(nid))
@@ -1953,6 +2365,10 @@ def evaluate_against_the_darkness(
     jewel: AgainstTheDarknessJewel,
     allocated_nodes: Iterable[str | int],
     geom: PassiveTreeGeometry,
+    *,
+    ascendancy_id: str = "",
+    unlocked_nodes: Iterable[str | int] = (),
+    eligible_nodes: Iterable[str | int] | None = None,
 ) -> AgainstTheDarknessEvaluation:
     """
     Evaluate an `AgainstTheDarknessJewel` in Small (`840.0`) radius of `jewel.socket_nid`,
@@ -1966,6 +2382,9 @@ def evaluate_against_the_darkness(
         include_notable=True,
         include_keystone=False,
         include_jewel_socket=False,
+        ascendancy_id=ascendancy_id,
+        unlocked_nodes=unlocked_nodes,
+        eligible_nodes=eligible_nodes,
     )
     small_nodes = frozenset(nid for nid in in_radius if nid in alloc_set and geom.is_small_passive(nid))
     notable_nodes = frozenset(nid for nid in in_radius if nid in alloc_set and geom.is_notable_passive(nid))
@@ -1995,36 +2414,52 @@ def evaluate_megalomaniac(
     allocated_nodes: Iterable[str | int],
     geom: PassiveTreeGeometry,
     *,
-    amulet_anoint: str | None = None,
+    amulet_anoint: str | int | None = None,
     node_stat_fn: Callable[[str], Mapping[str, float]] | None = None,
 ) -> MegalomaniacEvaluation:
     """
-    Evaluate a `MegalomaniacJewel`, deduplicating against all notables already allocated on the
-    passive tree (and optional amulet anoint) so identical notables are never double-counted.
+    Evaluate a `MegalomaniacJewel` by resolving all notables to canonical node IDs internally,
+    deduplicating against already-allocated tree notables and optional amulet anoint so identical
+    notables (and disambiguated duplicate display names like Devastation / Strike True) are handled
+    with exact node-ID accuracy.
     """
-    allocated_names: set[str] = set()
+    allocated_nids: set[str] = set()
     for nid in allocated_nodes:
-        n = geom.nodes.get(str(nid))
-        if n and n.get("isNotable") and n.get("name"):
-            allocated_names.add(str(n["name"]))
-    if amulet_anoint:
-        allocated_names.add(amulet_anoint)
+        sid = str(nid)
+        n = geom.nodes.get(sid)
+        if n and n.get("isNotable"):
+            allocated_nids.add(sid)
+    if amulet_anoint is not None and str(amulet_anoint):
+        allocated_nids.add(geom.resolve_anointable_notable_nid(amulet_anoint))
 
-    newly_granted = jewel.effective_notables(allocated_names)
-    newly_set = set(newly_granted)
-    duplicates = tuple(name for name in jewel.notables if name not in newly_set)
+    newly_names: list[str] = []
+    dup_names: list[str] = []
+    newly_nids: list[str] = []
+    dup_nids: list[str] = []
+    seen_nids: set[str] = set()
+
+    for entry in jewel.notables:
+        nid = geom.resolve_anointable_notable_nid(entry)
+        display_name = str(geom.anointable_notables[nid].get("name", entry))
+        if nid in allocated_nids or nid in seen_nids:
+            dup_nids.append(nid)
+            dup_names.append(display_name)
+        else:
+            seen_nids.add(nid)
+            newly_nids.append(nid)
+            newly_names.append(display_name)
 
     stat_totals: dict[str, float] = {}
     if node_stat_fn is not None:
-        for name in newly_granted:
-            nids = geom.notable_name_to_nids.get(name)
-            if nids:
-                for k, v in node_stat_fn(nids[0]).items():
-                    stat_totals[k] = stat_totals.get(k, 0.0) + float(v)
+        for nid in newly_nids:
+            for k, v in node_stat_fn(nid).items():
+                stat_totals[k] = stat_totals.get(k, 0.0) + float(v)
 
     return MegalomaniacEvaluation(
-        newly_granted_notables=newly_granted,
-        duplicate_notables=duplicates,
+        newly_granted_notables=tuple(newly_names),
+        duplicate_notables=tuple(dup_names),
+        newly_granted_nids=tuple(newly_nids),
+        duplicate_nids=tuple(dup_nids),
         stat_totals=stat_totals,
     )
 
@@ -2048,26 +2483,34 @@ def evaluate_heart_of_the_well(jewel: HeartOfTheWellJewel) -> dict[str, float]:
 # ---------------------------------------------------------------------------
 
 
-def validate_jewel_mechanics(jewel: Jewel, geom: PassiveTreeGeometry | None = None) -> list[str]:
-    """Validate PoE2 1.0 mod pools, value bounds, and affix legality for a single jewel."""
+def validate_jewel_mechanics(
+    jewel: Jewel,
+    geom: PassiveTreeGeometry | None = None,
+    *,
+    mods_dir: Path = _P.MODS_DIR,
+) -> list[str]:
+    """Validate PoE2 1.0 mod pools, value bounds, Corrupted-drop rules, and affix legality for a single jewel."""
     errors: list[str] = []
 
     if jewel.corrupt_implicit is not None:
-        ci = jewel.corrupt_implicit
-        bounds = CORRUPTED_JEWEL_IMPLICITS.get(ci.key)
-        if bounds is None:
-            errors.append(f"Unknown corrupted jewel implicit: {ci.key!r}")
-        elif not (bounds[0] <= ci.value <= bounds[1]):
-            errors.append(f"Corrupted implicit {ci.key}={ci.value} outside PoE2 1.0 range {bounds}")
+        if not jewel.allows_corrupt_implicit:
+            errors.append(
+                f"{jewel.family} drops already Corrupted in PoE2 1.0 and cannot receive a Vaal Orb corrupt_implicit"
+            )
+        else:
+            ci = jewel.corrupt_implicit
+            bounds = CORRUPTED_JEWEL_IMPLICITS.get(ci.key)
+            if bounds is None:
+                errors.append(f"Unknown corrupted jewel implicit: {ci.key!r}")
+            elif not (bounds[0] <= ci.value <= bounds[1]):
+                errors.append(f"Corrupted implicit {ci.key}={ci.value} outside PoE2 1.0 range {bounds}")
 
     if isinstance(jewel, FromNothingJewel):
-        if geom is not None:
-            try:
-                geom.resolve_keystone_nid(jewel.keystone_name)
-            except KeyError:
-                errors.append(f"From Nothing keystone {jewel.keystone_name!r} not found in tree-1.0.0.json")
-        elif not jewel.keystone_name:
-            errors.append("From Nothing keystone_name must be non-empty")
+        g = geom if geom is not None else get_default_geometry()
+        try:
+            g.resolve_keystone_nid(jewel.keystone_name)
+        except KeyError:
+            errors.append(f"From Nothing keystone {jewel.keystone_name!r} not found in tree-1.0.0.json")
 
     elif isinstance(jewel, ControlledMetamorphosisJewel):
         if jewel.ring_name not in CONTROLLED_METAMORPHOSIS_BASE_RINGS:
@@ -2084,7 +2527,7 @@ def validate_jewel_mechanics(jewel: Jewel, geom: PassiveTreeGeometry | None = No
             )
 
     elif isinstance(jewel, TimeLostJewel):
-        errors.extend(jewel.validate_affixes())
+        errors.extend(jewel.validate_affixes(mods_dir=mods_dir))
 
     elif isinstance(jewel, PrismOfBeliefJewel):
         if not jewel.skill_name.strip():
@@ -2094,13 +2537,11 @@ def validate_jewel_mechanics(jewel: Jewel, geom: PassiveTreeGeometry | None = No
             errors.append(f"Prism of Belief level_bonus={jewel.level_bonus} outside [{lo_l}, {hi_l}]")
 
     elif isinstance(jewel, FleshCrucibleJewel):
-        if geom is not None:
-            try:
-                geom.resolve_keystone_nid(jewel.keystone_name)
-            except KeyError:
-                errors.append(f"Flesh Crucible keystone {jewel.keystone_name!r} not found in tree-1.0.0.json")
-        elif not jewel.keystone_name:
-            errors.append("Flesh Crucible keystone_name must be non-empty")
+        g = geom if geom is not None else get_default_geometry()
+        try:
+            g.resolve_keystone_nid(jewel.keystone_name)
+        except KeyError:
+            errors.append(f"Flesh Crucible keystone {jewel.keystone_name!r} not found in tree-1.0.0.json")
         bounds = FLESH_CRUCIBLE_PENALTIES.get(jewel.penalty_type)
         if bounds is None:
             errors.append(f"Unknown Flesh Crucible penalty_type {jewel.penalty_type!r}")
@@ -2110,14 +2551,17 @@ def validate_jewel_mechanics(jewel: Jewel, geom: PassiveTreeGeometry | None = No
     elif isinstance(jewel, MegalomaniacJewel):
         if len(jewel.notables) not in (2, 3):
             errors.append(f"Megalomaniac must have 2 or 3 notables, got {len(jewel.notables)}")
-        if len(set(jewel.notables)) != len(jewel.notables):
-            errors.append(f"Megalomaniac cannot roll duplicate notables: {jewel.notables}")
-        if geom is not None:
-            for name in jewel.notables:
-                if name not in geom.anointable_notable_names:
-                    errors.append(
-                        f"Megalomaniac notable {name!r} is not an anointable notable (missing recipe in tree-1.0.0.json)"
-                    )
+        g = geom if geom is not None else get_default_geometry()
+        resolved_nids: set[str] = set()
+        for entry in jewel.notables:
+            try:
+                nid = g.resolve_anointable_notable_nid(entry)
+            except (KeyError, ValueError) as exc:
+                errors.append(f"Megalomaniac: {exc}")
+                continue
+            if nid in resolved_nids:
+                errors.append(f"Megalomaniac cannot roll duplicate notable {entry!r} (node {nid})")
+            resolved_nids.add(nid)
 
     elif isinstance(jewel, AgainstTheDarknessJewel):
         if len(jewel.mods) != 2:
@@ -2137,12 +2581,14 @@ def validate_jewel_mechanics(jewel: Jewel, geom: PassiveTreeGeometry | None = No
                 )
 
     elif isinstance(jewel, HeartOfTheWellJewel):
-        if len(jewel.prefixes) > 2:
-            errors.append(f"Heart of the Well allows at most 2 prefixes, got {len(jewel.prefixes)}")
-        if len(jewel.suffixes) > 2:
-            errors.append(f"Heart of the Well allows at most 2 suffixes, got {len(jewel.suffixes)}")
-        if len(jewel.prefixes) + len(jewel.suffixes) == 0:
-            errors.append("Heart of the Well must have at least 1 modifier")
+        if len(jewel.prefixes) != 2:
+            errors.append(
+                f"Heart of the Well requires exactly 2 Desecrated prefixes per PoE2DB 1.0, got {len(jewel.prefixes)}"
+            )
+        if len(jewel.suffixes) != 2:
+            errors.append(
+                f"Heart of the Well requires exactly 2 Desecrated suffixes per PoE2DB 1.0, got {len(jewel.suffixes)}"
+            )
         seen_p: set[str] = set()
         for roll in jewel.prefixes:
             if roll.mod_key in seen_p:
@@ -2207,11 +2653,27 @@ def _corrupt_implicit_premium(implicit: CorruptImplicit | None) -> float:
     return 0.5 + 0.5 * _roll_quality(implicit.value, 5.0, 10.0)
 
 
+def _safe_canonical_keystone(keystone_name_or_nid: str | int, geom: PassiveTreeGeometry) -> str:
+    try:
+        return geom.canonical_keystone_name(keystone_name_or_nid)
+    except KeyError:
+        return str(keystone_name_or_nid)
+
+
+def _safe_canonical_notable_name(entry: str | int, geom: PassiveTreeGeometry) -> str:
+    key = str(entry)
+    if key in geom.anointable_notables:
+        return str(geom.anointable_notables[key].get("name", key))
+    return key
+
+
 def estimate_jewel_price_div(
     jewel: Jewel,
     *,
+    geom: PassiveTreeGeometry | None = None,
     meta_skills: Iterable[str] = DEFAULT_META_SKILLS,
     meta_keystones: Iterable[str] = DEFAULT_META_KEYSTONES,
+    ultra_meta_keystones: Iterable[str] | None = None,
     build_dump_stats: Iterable[str] = (),
     meta_notables: Iterable[str] = DEFAULT_META_NOTABLES,
     good_notables: Iterable[str] = (),
@@ -2219,26 +2681,31 @@ def estimate_jewel_price_div(
     """
     Deterministic PoE2 1.0 market-price estimator (in Divine Orbs) for tier gating.
 
-    Calibrated to realistic PoE2 1.0 trade liquidity:
-    - Off-meta / heavy-penalty / budget 2-3 mod Small Time-Lost / 1-good Megalomaniac sit at 0.5-2 Div (Early/Mid).
-    - Mid-tier rolls (Greater Time-Lost, Medium/Med-Large Controlled Metamorphosis, 2-good Megalomaniac) sit at 3-15 Div (Mid).
-    - Meta high-end rolls (+3 meta Prism of Belief, meta From Nothing, dump-stat 15% Flesh Crucible) sit at 20-75 Div (Late).
-    - Perfect/double-BiS chase rolls (Massive -5% Controlled Metamorphosis, max double-BiS Against the Darkness,
-      4x BiS Heart of the Well, 3x S-tier Megalomaniac, double-effect Grand Time-Lost Diamond) sit at 80-250 Div (Chase).
+    Canonicalizes keystone inputs (case-insensitive names and numeric node IDs) through `geom`
+    so every accepted representation prices identically.
     """
-    meta_skill_set = set(meta_skills)
-    meta_ks_set = set(meta_keystones)
-    dump_stat_set = set(build_dump_stats)
-    meta_notable_set = set(meta_notables)
-    good_notable_set = set(good_notables)
+    g = geom if geom is not None else get_default_geometry()
+    meta_skill_set = frozenset(meta_skills)
+    meta_ks_set = frozenset(_safe_canonical_keystone(k, g) for k in meta_keystones)
+    ultra_ks_set = (
+        frozenset(_safe_canonical_keystone(k, g) for k in ultra_meta_keystones)
+        if ultra_meta_keystones is not None
+        else DEFAULT_ULTRA_META_KEYSTONES
+    )
+    dump_stat_set = frozenset(build_dump_stats)
+    meta_notable_set = frozenset(_safe_canonical_notable_name(n, g) for n in meta_notables)
+    good_notable_set = frozenset(_safe_canonical_notable_name(n, g) for n in good_notables)
     implicit_add = _corrupt_implicit_premium(jewel.corrupt_implicit)
 
     if isinstance(jewel, FromNothingJewel):
-        if jewel.keystone_name in DEFAULT_ULTRA_META_KEYSTONES and jewel.keystone_name in meta_ks_set:
+        ks_name = _safe_canonical_keystone(jewel.keystone_name, g)
+        # If caller explicitly customized `ultra_meta_keystones`, honor it directly;
+        # otherwise top-3 default ultra-meta keystones only command 85 Div if still in `meta_keystones`.
+        if ks_name in ultra_ks_set and (ultra_meta_keystones is not None or ks_name in meta_ks_set):
             base = 85.0
-        elif jewel.keystone_name in meta_ks_set:
+        elif ks_name in meta_ks_set:
             base = 48.0
-        elif jewel.keystone_name in DEFAULT_MID_KEYSTONES:
+        elif ks_name in DEFAULT_MID_KEYSTONES:
             base = 9.0
         else:
             base = 1.0
@@ -2256,19 +2723,14 @@ def estimate_jewel_price_div(
             "massive": 48.0,
         }
         ring_base = ring_base_map.get(jewel.ring_name, 10.0)
-        # Ele res roll in [-20, -5]: heavier penalty is much cheaper, -5..-6% commands a steep premium
         pen = jewel.all_ele_res_penalty
         if pen <= -16.0:
-            # -20 -> 0.85, -16 -> 1.05
             res_mult = 0.85 + 0.05 * (pen + 20.0)
         elif pen <= -11.0:
-            # -15 -> 1.25, -11 -> 1.65
             res_mult = 1.15 + 0.10 * (pen + 16.0)
         elif pen <= -7.0:
-            # -10 -> 1.90, -7 -> 2.65
             res_mult = 1.65 + 0.25 * (pen + 11.0)
         else:
-            # -6 -> 3.00, -5 -> 3.50
             res_mult = 2.65 + 0.425 * (pen + 7.0)
         return round(ring_base * res_mult + implicit_add, 2)
 
@@ -2284,11 +2746,10 @@ def estimate_jewel_price_div(
         q_pot = _roll_quality(jewel.small_effect_pct, *TIME_LOST_EFFECT_ROLL_RANGE) if has_potency else 0.0
         q_sup = _roll_quality(jewel.notable_effect_pct, *TIME_LOST_EFFECT_ROLL_RANGE) if has_supremacy else 0.0
 
-        radius_scale = {"small": 1.0, "medium": 2.4, "large": 4.2}[jewel.radius_tier]
+        radius_scale = {"small": 1.0, "medium": 2.4, "large": 4.2}.get(jewel.radius_tier, 1.0)
         diamond_scale = 2.2 if jewel.base_type == "Diamond" else 1.0
 
         if has_potency and has_supremacy:
-            # Double-effect suffix roll is rare & synergistic (especially on Grand / Diamond)
             avg_q = 0.5 * (q_pot + q_sup)
             price += (8.0 + 10.0 * avg_q) * radius_scale * diamond_scale
         elif has_potency or has_supremacy:
@@ -2299,7 +2760,6 @@ def estimate_jewel_price_div(
         if n_grants > 0:
             per_grant = (0.45 if jewel.radius_tier == "small" else 1.6) * (1.8 if jewel.base_type == "Diamond" else 1.0)
             price += n_grants * per_grant
-            # 4-mod finished jewel premium (when grants + effect/radius fill all 4 slots)
             if jewel.total_explicit_mods >= 4:
                 price *= 1.35 if jewel.radius_tier == "small" else 1.55
 
@@ -2320,14 +2780,15 @@ def estimate_jewel_price_div(
         return round(base + implicit_add, 2)
 
     if isinstance(jewel, FleshCrucibleJewel):
-        if jewel.keystone_name in meta_ks_set:
+        ks_name = _safe_canonical_keystone(jewel.keystone_name, g)
+        if ks_name in meta_ks_set or ks_name in ultra_ks_set:
             ks_base = 22.0
-        elif jewel.keystone_name in DEFAULT_MID_KEYSTONES:
+        elif ks_name in DEFAULT_MID_KEYSTONES:
             ks_base = 6.0
         else:
             ks_base = 1.5
 
-        universal_dumps = KEYSTONE_UNIVERSAL_DUMP_STATS.get(jewel.keystone_name, frozenset())
+        universal_dumps = KEYSTONE_UNIVERSAL_DUMP_STATS.get(ks_name, frozenset())
         is_dump = jewel.penalty_type in dump_stat_set or jewel.penalty_type in universal_dumps
         if is_dump:
             arb_mult = 3.0
@@ -2336,13 +2797,13 @@ def estimate_jewel_price_div(
         else:
             arb_mult = 0.70
 
-        # 10% penalty -> 1.60x, 15% -> 1.075x, 20% -> 0.55x
         roll_factor = max(0.55, 1.60 - 0.105 * (jewel.penalty_pct - 10.0))
         return round(ks_base * arb_mult * roll_factor + implicit_add, 2)
 
     if isinstance(jewel, MegalomaniacJewel):
-        n_meta = sum(1 for n in jewel.notables if n in meta_notable_set)
-        n_good = sum(1 for n in jewel.notables if n in good_notable_set and n not in meta_notable_set)
+        canonical_names = [_safe_canonical_notable_name(n, g) for n in jewel.notables]
+        n_meta = sum(1 for n in canonical_names if n in meta_notable_set)
+        n_good = sum(1 for n in canonical_names if n in good_notable_set and n not in meta_notable_set)
         if n_meta >= 3:
             base = 160.0
         elif n_meta == 2 and n_good >= 1:
@@ -2460,20 +2921,26 @@ def is_jewel_legal_for_tier(
     geom: PassiveTreeGeometry | None = None,
     meta_skills: Iterable[str] = DEFAULT_META_SKILLS,
     meta_keystones: Iterable[str] = DEFAULT_META_KEYSTONES,
+    ultra_meta_keystones: Iterable[str] | None = None,
     build_dump_stats: Iterable[str] = (),
     meta_notables: Iterable[str] = DEFAULT_META_NOTABLES,
     good_notables: Iterable[str] = (),
 ) -> bool:
-    """Return True iff `jewel` passes PoE2 1.0 mechanics checks and fits `tier`'s single-jewel price cap."""
+    """
+    Return True iff `tier` is a valid PoE2 endgame tier, `jewel` passes PoE2 1.0 mechanics checks,
+    and its estimated price fits `tier`'s single-jewel cap. Returns False (never raises) on unknown tier.
+    """
     budget = TIER_JEWEL_BUDGETS.get(tier)
     if budget is None:
-        raise ValueError(f"Unknown endgame tier {tier!r}; expected one of {sorted(TIER_JEWEL_BUDGETS)}")
+        return False
     if validate_jewel_mechanics(jewel, geom=geom):
         return False
     price = estimate_jewel_price_div(
         jewel,
+        geom=geom,
         meta_skills=meta_skills,
         meta_keystones=meta_keystones,
+        ultra_meta_keystones=ultra_meta_keystones,
         build_dump_stats=build_dump_stats,
         meta_notables=meta_notables,
         good_notables=good_notables,
@@ -2488,24 +2955,37 @@ def validate_jewel_loadout(
     geom: PassiveTreeGeometry,
     *,
     disconnected_nodes: Iterable[str | int] = (),
+    ascendancy_id: str = "",
+    unlocked_nodes: Iterable[str | int] = (),
+    eligible_nodes: Iterable[str | int] | None = None,
     meta_skills: Iterable[str] = DEFAULT_META_SKILLS,
     meta_keystones: Iterable[str] = DEFAULT_META_KEYSTONES,
+    ultra_meta_keystones: Iterable[str] | None = None,
     build_dump_stats: Iterable[str] = (),
     meta_notables: Iterable[str] = DEFAULT_META_NOTABLES,
     good_notables: Iterable[str] = (),
 ) -> JewelLoadoutValidation:
     """
     Validate a complete jewel loadout against PoE2 1.0 rules and market-price tier caps:
+    - Valid endgame tier (unknown tiers return structured failure without raising)
     - Distinct allocated regular jewel sockets
     - `Limit: 1` per unique jewel family
-    - Valid PoE2 1.0 mod rolls, ranges, and affix splits
+    - Valid PoE2 1.0 mod pools, roll ranges, Corrupted-drop rules, and affix splits
     - Per-jewel (`max_single_div`) and total-loadout (`max_total_div`) price budget caps
-    - Optional disconnected passive allocation legality (no outward chaining)
+    - Optional disconnected passive allocation legality (`unlockConstraint` + no outward chaining)
     """
     errors: list[str] = []
     budget = TIER_JEWEL_BUDGETS.get(tier)
     if budget is None:
         errors.append(f"Unknown endgame tier {tier!r}; expected one of {sorted(TIER_JEWEL_BUDGETS)}")
+
+    # Materialize all iterable market-reference arguments once so generators work across every jewel
+    meta_skill_set = frozenset(meta_skills)
+    meta_ks_set = frozenset(meta_keystones)
+    ultra_ks_set = frozenset(ultra_meta_keystones) if ultra_meta_keystones is not None else None
+    dump_stat_set = frozenset(build_dump_stats)
+    meta_notable_set = frozenset(meta_notables)
+    good_notable_set = frozenset(good_notables)
 
     alloc_set = {str(n) for n in allocated_nodes}
     used_sockets: set[str] = set()
@@ -2534,14 +3014,20 @@ def validate_jewel_loadout(
         for err in mech_errors:
             errors.append(f"Jewel #{idx} ({fam}): {err}")
 
-        # 4. Price estimation & single-jewel cap
+        # 4. Price estimation & single-jewel cap (skip pricing on mechanically invalid jewels so we never crash)
+        if mech_errors:
+            prices.append(0.0)
+            continue
+
         price = estimate_jewel_price_div(
             jewel,
-            meta_skills=meta_skills,
-            meta_keystones=meta_keystones,
-            build_dump_stats=build_dump_stats,
-            meta_notables=meta_notables,
-            good_notables=good_notables,
+            geom=geom,
+            meta_skills=meta_skill_set,
+            meta_keystones=meta_ks_set,
+            ultra_meta_keystones=ultra_ks_set,
+            build_dump_stats=dump_stat_set,
+            meta_notables=meta_notable_set,
+            good_notables=good_notable_set,
         )
         prices.append(price)
         if budget is not None and price > budget.max_single_div:
@@ -2560,7 +3046,14 @@ def validate_jewel_loadout(
     disc_report: DisconnectedAllocationReport | None = None
     disc_list = [str(n) for n in disconnected_nodes]
     if disc_list:
-        disc_report = geom.validate_disconnected_allocations(alloc_set, disc_list, jewels)
+        disc_report = geom.validate_disconnected_allocations(
+            alloc_set,
+            disc_list,
+            jewels,
+            ascendancy_id=ascendancy_id,
+            unlocked_nodes=unlocked_nodes,
+            eligible_nodes=eligible_nodes,
+        )
         if not disc_report.valid:
             errors.extend(disc_report.errors)
 
