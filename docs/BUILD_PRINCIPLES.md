@@ -1,5 +1,7 @@
 # Path of Exile 2 (1.0.0) — General Build Design Principles
 
+> **SebBuildPOE2 Project Version:** `v0.1.0` · **Target Game:** Path of Exile 2 `1.0.0`
+
 A concise, archetype-agnostic playbook for theorycrafting, auditing, and exporting PoE2 **1.0.0** builds. Every rule is backed by 1.0.0 GGPK datamines (`data/poe2db_1.0/`), verbatim patch notes (`Version_1.0.0.txt`), and PoB2 `v0.25.0` formulas.
 
 ---
