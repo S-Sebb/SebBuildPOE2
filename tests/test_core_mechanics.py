@@ -128,6 +128,12 @@ def test_respec_validator():
         assert m.STAGE_RESPEC_LIMITS[t] is None
         m.assert_stage_respec_legal(t, m.measure_stage_respec(prev, set()))
 
+    # Omitting a retained travel node from next_travel or prev_travel must raise instead of silently scoring 0 flips.
+    with pytest.raises(ValueError, match="next_travel"):
+        m.measure_stage_respec({1, 2}, {1, 2}, {2: "str"}, {})
+    with pytest.raises(ValueError, match="prev_travel"):
+        m.measure_stage_respec({1, 2}, {1, 2}, {}, {2: "dex"})
+
 
 # ---------------------------------------------------------------------------
 # Campaign ledger
@@ -224,6 +230,16 @@ def test_max_hit_solvers_and_chaos_inoculation():
     ci = m.DefenceProfile(life=1, energy_shield=8000, chaos_inoculation=True)
     assert m.chaos_max_hit(ci) == math.inf
     assert m.mitigate_hit(1e6, "chaos", ci).taken == 0.0
+    # CI forces Life = 1 even when caller passes pre-CI Life (`CalcDefence.lua:124-126`).
+    ci_raw = m.DefenceProfile(life=3000, energy_shield=2000, chaos_inoculation=True)
+    assert ci_raw.effective_life == 1.0
+    assert m.phys_max_hit(ci_raw) == pytest.approx(2001.0, rel=1e-6)
+    # ArmourDefense multiplier and flat damage taken (`CalcDefence.lua:2529,2628`).
+    arm_def = m.DefenceProfile(life=5000, armour=10000, armour_defence_inc=0.50, taken_flat={"physical": -100.0})
+    r_def = m.mitigate_hit(1000, "physical", arm_def)
+    # Effective armour = 15000 vs 1000 -> round(15000 / 25000 * 100) = 60% DR -> 400 - 100 = 300.
+    assert r_def.armour_dr == pytest.approx(0.60)
+    assert r_def.taken == pytest.approx(300.0)
 
 
 # ---------------------------------------------------------------------------
@@ -240,6 +256,13 @@ def test_inevitable_crit_additive_rerolls(p, less):
     rounded = m.effective_crit_expectation(p, 1.0, 1.0, inevitable=True)
     assert rounded.less_crit_bonus_pct == less
     assert rounded.damage_multiplier == pytest.approx(1 + (1 + less / 100))
+
+
+def test_inevitable_crit_two_decimal_rounding():
+    # CalcOffence.lua:4190: p=0.50 -> less=-37% -> 1.33 * 0.63 = 0.8379 -> round(..., 2) = 0.84 -> 1.84.
+    r = m.effective_crit_expectation(0.5, 1.0, 1.33, inevitable=True)
+    assert r.less_crit_bonus_pct == -37
+    assert r.damage_multiplier == pytest.approx(1.84)
 
 
 def test_crit_accuracy_check_and_lucky():
@@ -271,6 +294,11 @@ def test_ailments():
     assert m.shock_chance(0.5 * t, t) == pytest.approx(0.125)
     assert m.shock_chance(10 * t, t) == 1.0
     assert m.flammability_gain(2 * t, t) == pytest.approx(0.40)
+    # CalcOffence.lua:5996-6010: 8s Flammability accumulation across hits, capped at 100% Ignite chance.
+    ign_hit, ign_crit = m.ignite_chance_from_flammability(0.05, 0.15, crit_chance=0.5, hit_rate_per_s=1.0)
+    # avg=0.10, other=0.10 * (8 - 1) = 0.70 -> hit=0.75, crit=0.85
+    assert (ign_hit, ign_crit) == (pytest.approx(0.75), pytest.approx(0.85))
+    assert m.ignite_chance_from_flammability(0.2, 0.4, crit_chance=0.5, hit_rate_per_s=2.0) == (1.0, 1.0)
     pin = m.monster_stats(82, "pinnacle")
     frac = m.freeze_buildup_fraction(1_000_000, pin.poise_threshold, boss_threshold_mult=pin.poise_threshold_mult)
     assert frac == pytest.approx(2.1 * 1_000_000 / 13_333_013)
@@ -313,6 +341,13 @@ def test_resistance_floors_and_keystones():
         floors, hit_conversions={"fire": {"cold": 1.0}}, dot_conversions={"fire": {"cold": 1.0}}
     )
     assert both["fire"] is None
+    # Single-pass conversion: Phys->Fire + Fire->Chaos must NOT chain Phys->Chaos, regardless of dict order.
+    fwd = {"physical": {"fire": 1.0}, "fire": {"chaos": 1.0}}
+    rev = {"fire": {"chaos": 1.0}, "physical": {"fire": 1.0}}
+    r_fwd = m.resolve_resistance_floors(floors, chaos_immune=True, hit_conversions=fwd, dot_conversions=fwd)
+    r_rev = m.resolve_resistance_floors(floors, chaos_immune=True, hit_conversions=rev, dot_conversions=rev)
+    assert r_fwd == r_rev
+    assert r_fwd["fire"] == 0.75 and r_fwd["chaos"] is None
     assert m.validate_keystone_combination({"Chaos Inoculation", "Blood Magic"})
     assert m.validate_keystone_combination({"Chaos Inoculation", "Resolute Technique"}) == []
 
@@ -490,3 +525,42 @@ def test_standard_rare_jewel_publishability_and_recomputed_roll_quality():
         base_type="Sapphire", socket_nid="1", mods=(je.RareJewelMod("crit_chance", 10.0, "suffix"),)
     )
     assert any("not in PoE2DB" in e for e in je.validate_standard_rare_jewel_poe2db(bogus))
+
+    # StandardRareJewel must enforce tier roll-position caps, all-max rejection, and prefix/suffix split rules.
+    maxed_sapphire = je.recompute_standard_rare_jewel(
+        je.StandardRareJewel(
+            base_type="Sapphire",
+            socket_nid="1",
+            mods=(
+                je.RareJewelMod("inc_es", 18.0, "prefix"),
+                je.RareJewelMod("inc_crit_dmg", 18.0, "suffix"),
+            ),
+        )
+    )
+    errs_early = rp.validate_jewel_roll_realism(maxed_sapphire, "early")
+    assert any("roll position" in e for e in errs_early)
+    assert any("all-max" in e for e in errs_early)
+    assert rp.validate_jewel_roll_realism(maxed_sapphire, "chase")  # all-max still rejected in Chase
+
+    three_prefixes = je.recompute_standard_rare_jewel(
+        je.StandardRareJewel(
+            base_type="Sapphire",
+            socket_nid="1",
+            mods=(
+                je.RareJewelMod("inc_es", 15.0, "prefix"),
+                je.RareJewelMod("inc_ele", 10.0, "prefix"),
+                je.RareJewelMod("inc_cold", 10.0, "prefix"),
+            ),
+        )
+    )
+    assert any("illegal split 3P/0S" in e for e in je.validate_standard_rare_jewel_publishability(three_prefixes))
+    assert any("illegal split 3P/0S" in e for e in rp.validate_jewel_roll_realism(three_prefixes, "chase"))
+    fractured_3p = je.StandardRareJewel(
+        base_type="Sapphire", socket_nid="1", mods=three_prefixes.mods, has_liquid_contempt_fracture=True
+    )
+    assert rp.validate_jewel_roll_realism(fractured_3p, "chase") == []
+
+    # Decimal ranges must not be misclassified as 2-value rolls.
+    dec_roll = rp.UniqueRoll("life_regen_after_flask", 1.5, 1.0, 1.5)
+    assert dec_roll.possible_values == 6 and not dec_roll.is_two_value
+    assert rp.validate_unique_rolls("Heart of the Well", [dec_roll], "chase")

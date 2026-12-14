@@ -73,6 +73,19 @@ def _tier(tier: str) -> str:
     return t
 
 
+def _infer_roll_step(min_val: float, max_val: float, value: float) -> float:
+    """Infer roll step: `1.0` for integer ranges, or decimal precision (`0.1`, `0.01`, ...) for fractional bounds."""
+    vals = (min_val, max_val, value)
+    if all(abs(v - round(v)) <= _EPS for v in vals):
+        return 1.0
+    max_dec = 1
+    for v in vals:
+        s = f"{v:.6f}".rstrip("0").rstrip(".")
+        if "." in s:
+            max_dec = max(max_dec, len(s.split(".", 1)[1]))
+    return 10.0 ** (-max_dec)
+
+
 @dataclass(frozen=True)
 class UniqueRoll:
     """One numeric roll on a unique / jewel. `higher_is_better=False` for penalties (e.g. Flesh Crucible)."""
@@ -81,8 +94,14 @@ class UniqueRoll:
     value: float
     min_val: float
     max_val: float
-    step: float = 1.0
+    step: float | None = None
     higher_is_better: bool = True
+
+    @property
+    def effective_step(self) -> float:
+        if self.step is not None:
+            return self.step
+        return _infer_roll_step(self.min_val, self.max_val, self.value)
 
     @property
     def is_fixed(self) -> bool:
@@ -92,7 +111,7 @@ class UniqueRoll:
     def possible_values(self) -> int:
         if self.is_fixed:
             return 1
-        return round((self.max_val - self.min_val) / self.step) + 1
+        return round((self.max_val - self.min_val) / self.effective_step) + 1
 
     @property
     def is_two_value(self) -> bool:
@@ -219,7 +238,14 @@ def validate_jewel_roll_realism(jewel: je.Jewel, tier: str) -> list[str]:
     if isinstance(jewel, je.PrismOfBeliefJewel):
         return validate_prism_of_belief(jewel.level_bonus, t)
     if isinstance(jewel, je.StandardRareJewel):
-        return je.validate_standard_rare_jewel_publishability(jewel)
+        errors = je.validate_standard_rare_jewel_publishability(jewel)
+        bmap = je.load_standard_rare_jewel_pool().get(jewel.base_type, {})
+        rolls: list[UniqueRoll] = []
+        for mod in jewel.mods:
+            spec = bmap.get(je.canonical_rare_jewel_stat_key(mod.stat_key))
+            if spec is not None and spec.min_val <= float(mod.value) <= spec.max_val:
+                rolls.append(UniqueRoll(mod.stat_key, float(mod.value), spec.min_val, spec.max_val))
+        return errors + validate_unique_rolls(f"StandardRareJewel ({jewel.base_type})", rolls, t)
     if isinstance(jewel, je.HeartOfTheWellJewel):
         specs = {**je.HEART_OF_THE_WELL_PREFIXES, **je.HEART_OF_THE_WELL_SUFFIXES}
         rolls, errors = [], []

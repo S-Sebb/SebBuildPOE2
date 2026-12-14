@@ -3516,13 +3516,20 @@ def validate_standard_rare_jewel_poe2db(jewel: StandardRareJewel, *, mods_dir: P
 
 
 def validate_standard_rare_jewel_publishability(jewel: StandardRareJewel, *, mods_dir: Path = _P.MODS_DIR) -> list[str]:
-    """Publishing gate: `<= STANDARD_RARE_PUBLISHABLE_MAX_MODS` ideal mods + strict PoE2DB validation."""
+    """Publishing gate: `<= STANDARD_RARE_PUBLISHABLE_MAX_MODS` ideal mods, legal affix split + PoE2DB validation."""
     errors: list[str] = []
     if len(jewel.mods) > STANDARD_RARE_PUBLISHABLE_MAX_MODS:
         errors.append(
             f"StandardRareJewel has {len(jewel.mods)} ideal mods; publishable builds assume at most "
             f"{STANDARD_RARE_PUBLISHABLE_MAX_MODS} (PoE2 permits 4, but 4 ideal mods is unrealistic)"
         )
+    p = sum(1 for m in jewel.mods if m.affix_type == "prefix")
+    s = sum(1 for m in jewel.mods if m.affix_type == "suffix")
+    if jewel.has_liquid_contempt_fracture:
+        if not ((p <= 2 and s <= 2) or (p <= 3 and s <= 1) or (p <= 1 and s <= 3)):
+            errors.append(f"StandardRareJewel illegal fractured split {p}P/{s}S")
+    elif p > 2 or s > 2:
+        errors.append(f"StandardRareJewel illegal split {p}P/{s}S (max 2P/2S without Liquid Contempt fracture)")
     errors.extend(validate_standard_rare_jewel_poe2db(jewel, mods_dir=mods_dir))
     return errors
 

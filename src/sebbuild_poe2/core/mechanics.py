@@ -170,7 +170,15 @@ def measure_stage_respec(
     nxt = {str(n) for n in next_nodes}
     pt = {str(k): str(v).lower() for k, v in (prev_travel or {}).items()}
     nt = {str(k): str(v).lower() for k, v in (next_travel or {}).items()}
-    flips = frozenset(n for n in prev & nxt if n in pt and n in nt and pt[n] != nt[n])
+    kept = prev & nxt
+    if prev_travel is not None and next_travel is not None:
+        missing_next = sorted(n for n in kept if n in pt and n not in nt)
+        missing_prev = sorted(n for n in kept if n in nt and n not in pt)
+        if missing_next:
+            raise ValueError(f"Retained travel nodes missing from next_travel: {missing_next}")
+        if missing_prev:
+            raise ValueError(f"Retained travel nodes missing from prev_travel: {missing_prev}")
+    flips = frozenset(n for n in kept if n in pt and n in nt and pt[n] != nt[n])
     return RespecReport(removed_nodes=frozenset(prev - nxt), added_nodes=frozenset(nxt - prev), travel_flips=flips)
 
 
@@ -475,10 +483,11 @@ MONSTER_MAX_PHYS_DR: float = 0.75  # `Misc.lua` monsterConstants `maximum_physic
 LEECH_HIT_DAMAGE_CAP: float = 40_000.0  # `EffectiveMaxDamageForLeech` -> `data.misc.LeechDmgCap`
 FREEZE_DAMAGE_SCALE: float = 2.1  # `FreezeDamageScale`
 CHILL_EFFECT_MULTIPLIER: float = 100.0  # `ChillEffectMultiplier` (percent per 100% of threshold)
-CHILL_MIN_MAGNITUDE: float = 0.30  # `data.nonDamagingAilment.Chill.min` + Keywords "Chills smaller than 30% ignored"
+CHILL_MIN_MAGNITUDE: float = 0.30  # `data/poe2db_1.0/Keywords.txt:193-203` ("Chills smaller than 30% will be ignored")
 CHILL_MAX_MAGNITUDE: float = 0.50  # `ChillMaxEffect`
 SHOCK_CHANCE_MULTIPLIER: float = 0.25  # `ShockChanceMultiplier` 25 (percent)
 IGNITE_CHANCE_MULTIPLIER: float = 0.20  # `IgniteChanceMultiplier` 20 (Flammability percent)
+BASE_FLAMMABILITY_DURATION_S: float = 8.0  # `data.gameConstants.BaseFlammabilityDuration` (8s)
 BASE_DEFLECT_DR: float = 0.40  # `BasePercentDamageDeflected`
 DEFLECT_CHANCE_CAP: float = 0.95  # `data.misc.DeflectionChanceCap`
 EVADE_CHANCE_CAP: float = 0.95  # `DefaultMaxEvadeChancePercent`
@@ -739,6 +748,8 @@ class DefenceProfile:
     max_dr: float = PLAYER_MAX_PHYS_DR
     chaos_inoculation: bool = False
     taken_mult: Mapping[str, float] = field(default_factory=dict)  # increased/more damage taken per type
+    taken_flat: Mapping[str, float] = field(default_factory=dict)  # flat DamageTaken per type (`CalcDefence.lua:2550`)
+    armour_defence_inc: float = 0.0  # `output.ArmourDefense` fractional modifier (`CalcDefence.lua:2529`)
 
     def resistance(self, damage_type: str) -> float:
         return {
@@ -756,11 +767,17 @@ class DefenceProfile:
             return self.armour_applies_to_ele_pct
         return self.armour_applies_to_chaos_pct
 
+    @property
+    def effective_life(self) -> float:
+        """Maximum Life after Chaos Inoculation (`CalcDefence.lua:124-126` sets Life = 1 under CI)."""
+        return 1.0 if self.chaos_inoculation else self.life
+
     def pool(self, damage_type: str) -> float:
-        """Hit pool: Life + ES; Chaos deals double damage to ES so `Pool_Chaos = Life + ES/2` (`CalcDefence.lua:590`)."""
+        """Hit pool: Life + ES; Chaos deals double damage to ES (`CalcDefence.lua:590`). CI forces Life = 1."""
+        life = self.effective_life
         if damage_type == "chaos":
-            return self.life + self.energy_shield / 2.0
-        return self.life + self.energy_shield
+            return life + self.energy_shield / 2.0
+        return life + self.energy_shield
 
 
 @dataclass(frozen=True)
@@ -780,18 +797,19 @@ def mitigate_hit(
     enemy_pen_pct: float = 0.0,
     enemy_overwhelm: float = 0.0,
 ) -> MitigationResult:
-    """PoB2 hit mitigation ordering (`CalcDefence.lua:2509-2610`).
+    """PoB2 hit mitigation ordering (`CalcDefence.lua:2509-2630`).
 
-    1. Effective armour = `Armour * percentOfArmourApplies / 100` (100% for Physical; Rakiata etc. for Ele).
+    1. Effective armour = `(Armour * percentOfArmourApplies / 100) * (1 + armour_defence_inc)`.
     2. Armour DR = `round(armourReductionF(effectiveArmour, PRE-resistance hit))`, capped at `max_dr`.
     3. Total DR = `min(max_dr, armourDR + flat DR) - overwhelm`, clamped `>= 0`.
-    4. `resMult = 1 - (max(res - pen, 0) if res > 0 else res)`; taken = `raw * resMult * (1 - totalDR) * takenMult`.
+    4. `resMult = 1 - (max(res - pen, 0) if res > 0 else res)`;
+       taken = `max(raw * resMult * (1 - totalDR) + takenFlat, 0) * takenMult`.
     """
     dt = damage_type.lower()
     if dt == "chaos" and defences.chaos_inoculation:
         return MitigationResult(raw_hit, 0.0, 0.0, 0.0, 0.0)
     max_pct = defences.max_dr * 100.0
-    eff_armour = defences.armour * defences.armour_applies_pct(dt) / 100.0
+    eff_armour = (defences.armour * defences.armour_applies_pct(dt) / 100.0) * (1.0 + defences.armour_defence_inc)
     armour_pct = 0.0
     if eff_armour > 0:
         armour_pct = min(max_pct, 100.0 * armour_reduction(eff_armour, raw_hit, max_dr=1.0, rounded=True))
@@ -800,7 +818,8 @@ def mitigate_hit(
     reduct_mult = 1.0 - max(min(max_pct, total_pct - 100.0 * enemy_overwhelm), 0.0) / 100.0
     res_pct = 100.0 * defences.resistance(dt)
     res_mult = 1.0 - (max(res_pct - enemy_pen_pct, 0.0) if res_pct > 0 else res_pct) / 100.0
-    taken = max(raw_hit * res_mult * reduct_mult, 0.0) * float(defences.taken_mult.get(dt, 1.0))
+    taken_flat = float(defences.taken_flat.get(dt, 0.0))
+    taken = max(raw_hit * res_mult * reduct_mult + taken_flat, 0.0) * float(defences.taken_mult.get(dt, 1.0))
     return MitigationResult(raw_hit, taken, armour_pct / 100.0, 1.0 - reduct_mult, res_mult)
 
 
@@ -910,11 +929,16 @@ def effective_crit_expectation(
             bonus_mult = bonus_mult * 2.0 * pre_bif / c
         less = lua_round((1.0 - bonus_mult) * -100.0)
         factor = (1.0 + less / 100.0) if round_less_crit_bonus else bonus_mult
-        mult = 1.0 + max(0.0, cdb_bonus * factor)
+        extra = cdb_bonus * factor
+        if round_less_crit_bonus:
+            extra = lua_round_dec(extra, 2)
+        mult = 1.0 + max(0.0, extra)
         return CritExpectation(1.0, mult, bonus_mult, less)
     extra = cdb_bonus
     if bifurcate and c > 0:
         extra = cdb_bonus + (pre_bif**2 / c) * cdb_bonus
+    if round_less_crit_bonus:
+        extra = lua_round_dec(extra, 2)
     crit_mult = 1.0 + max(0.0, extra)
     return CritExpectation(c, 1.0 - c + c * crit_mult, 1.0, 0)
 
@@ -1006,6 +1030,27 @@ def flammability_gain(fire_dmg: float, ele_thresh: float, chance_mult: float = 1
     return IGNITE_CHANCE_MULTIPLIER * (fire_dmg / ele_thresh) * chance_mult
 
 
+def ignite_chance_from_flammability(
+    hit_flammability: float,
+    crit_flammability: float,
+    crit_chance: float,
+    hit_rate_per_s: float,
+    *,
+    duration_s: float = BASE_FLAMMABILITY_DURATION_S,
+) -> tuple[float, float]:
+    """PoB2 8-second Flammability accumulation and capped Ignite chance (`CalcOffence.lua:5996-6010`).
+
+    Returns `(ignite_chance_on_hit, ignite_chance_on_crit)` clamped to `[0, 1]`.
+    """
+    c = max(0.0, min(1.0, crit_chance))
+    avg = hit_flammability * (1.0 - c) + crit_flammability * c
+    other = avg * max(hit_rate_per_s * duration_s - 1.0, 0.0)
+    return (
+        max(0.0, min(1.0, hit_flammability + other)),
+        max(0.0, min(1.0, crit_flammability + other)),
+    )
+
+
 def freeze_buildup_fraction(
     cold_dmg: float,
     poise_thresh: float,
@@ -1071,16 +1116,28 @@ def attack_time_s(
 
 
 def _route(conversions: Mapping[str, Mapping[str, float]] | None, immune: set[str]) -> dict[str, float]:
-    weights = {t: 1.0 for t in DAMAGE_TYPES}
+    """Single-pass PoB2 damage-taken shift (`CalcDefence.lua:2357-2400`).
+
+    Each source damage type shifts independently from its original pre-shift weight; shifted damage never converts a
+    second time, making the result invariant to dictionary insertion order.
+    """
+    conv_map: dict[str, dict[str, float]] = {}
     for src, dsts in (conversions or {}).items():
         s = src.lower()
-        avail = weights.get(s, 0.0)
-        total = sum(max(0.0, float(v)) for v in dsts.values())
-        scale = min(1.0, total) / total if total > 0 else 0.0
+        row = conv_map.setdefault(s, {})
         for dst, frac in dsts.items():
-            moved = avail * max(0.0, float(frac)) * scale
-            weights[s] -= moved
-            weights[dst.lower()] = weights.get(dst.lower(), 0.0) + moved
+            d = dst.lower()
+            if d != s and float(frac) > 0.0:
+                row[d] = row.get(d, 0.0) + float(frac)
+    weights = {t: 0.0 for t in DAMAGE_TYPES}
+    for s in DAMAGE_TYPES:
+        dsts = conv_map.get(s, {})
+        total = sum(dsts.values())
+        scale = min(1.0, total) / total if total > 0.0 else 0.0
+        retained = max(0.0, 1.0 - min(1.0, total))
+        weights[s] += retained
+        for d, frac in dsts.items():
+            weights[d] = weights.get(d, 0.0) + frac * scale
     for t in immune:
         weights[t] = 0.0
     return weights
