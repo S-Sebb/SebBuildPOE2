@@ -1,6 +1,6 @@
 # PoE2 1.0.0 Local Datamine & Reusable Tooling Index
 
-> **SebBuildPOE2 Project Version:** `v0.1.0` · **Target Game:** Path of Exile 2 `1.0.0`
+> **SebBuildPOE2 Project Version:** `v0.1.0` · **Target Game:** Path of Exile 2 `1.0`
 
 All verbatim 1.0.0 GGPK datamines, passive tree JSONs, patch notes, `.build` validation schema, and deterministic theorycrafting/export scripts archived here for reuse in future PoE2 1.0 builds.
 

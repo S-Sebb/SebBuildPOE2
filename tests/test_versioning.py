@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import tomllib
+from importlib import metadata
+from pathlib import Path
 
 import pytest
 
@@ -15,22 +17,24 @@ from sebbuild_poe2.core.versions import (
     BuildManifest,
     get_build_manifest,
     get_project_version,
-    is_valid_semver,
     list_build_manifests,
+    parse_semver,
 )
 
 
 def test_project_version_single_source_of_truth():
     assert P.PROJECT_VERSION_FILE.is_file(), "Missing root VERSION file"
     root_version = P.PROJECT_VERSION_FILE.read_text(encoding="utf-8").strip()
-    assert is_valid_semver(root_version), f"Root VERSION is not valid SemVer: {root_version!r}"
+    parse_semver(root_version)
 
     pyproject = tomllib.loads((P.REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    pyproject_version = pyproject["project"]["version"]
+    assert "version" in pyproject["project"].get("dynamic", [])
+    assert "version" not in pyproject["project"]
+    assert pyproject["tool"]["setuptools"]["dynamic"]["version"] == {"file": "VERSION"}
 
-    assert pyproject_version == root_version
     assert sebbuild_poe2.__version__ == root_version
     assert get_project_version() == root_version
+    assert metadata.version("sebbuild-poe2") == root_version
 
 
 def test_docs_reference_current_project_version():
@@ -46,7 +50,7 @@ def test_docs_reference_current_project_version():
 
 
 def test_build_subfolders_and_manifests():
-    project_version = get_project_version()
+    project_semver = parse_semver(get_project_version())
     build_dirs = sorted(p for p in P.BUILDS_DIR.iterdir() if p.is_dir() and not p.name.startswith("."))
     assert {d.name for d in build_dirs} >= {"invoker_dagger_en", "maa_sword_zh_tw"}
 
@@ -54,28 +58,23 @@ def test_build_subfolders_and_manifests():
     assert [m.id for m in manifests] == [d.name for d in build_dirs]
 
     for build_dir in build_dirs:
-        version_file = build_dir / "VERSION"
         manifest_file = build_dir / "manifest.json"
         stages_dir = build_dir / "stages"
         pob2_dir = build_dir / "pob2"
 
-        assert version_file.is_file(), f"Missing {version_file}"
         assert manifest_file.is_file(), f"Missing {manifest_file}"
         assert stages_dir.is_dir(), f"Missing {stages_dir}"
         assert pob2_dir.is_dir(), f"Missing {pob2_dir}"
-
-        sibling_version = version_file.read_text(encoding="utf-8").strip()
-        assert is_valid_semver(sibling_version), f"Invalid build SemVer in {version_file}: {sibling_version!r}"
+        assert not (build_dir / "VERSION").exists(), f"Redundant per-build VERSION file in {build_dir}"
 
         raw = json.loads(manifest_file.read_text(encoding="utf-8"))
         for field in REQUIRED_MANIFEST_FIELDS:
             assert field in raw, f"{manifest_file} missing required field {field!r}"
+        assert "pob_url" not in raw, f"{manifest_file} should store pob_link_key instead of hardcoded pob_url"
 
         assert raw["id"] == build_dir.name
-        assert raw["version"] == sibling_version
-        assert is_valid_semver(raw["version"])
-        assert raw["built_with_project_version"] == project_version
-        assert is_valid_semver(raw["built_with_project_version"])
+        parse_semver(raw["version"])
+        assert parse_semver(raw["built_with_project_version"]) <= project_semver
         assert raw["stages_dir"] == "stages"
         assert raw["pob2_dir"] == "pob2"
 
@@ -85,23 +84,53 @@ def test_build_subfolders_and_manifests():
         )
 
         pob_links = json.loads((pob2_dir / "pob_links.json").read_text(encoding="utf-8"))
-        assert raw["pob_url"] in pob_links.values(), (
-            f"{manifest_file} pob_url={raw['pob_url']!r} not found in {pob2_dir / 'pob_links.json'}"
+        assert raw["pob_link_key"] in pob_links, (
+            f"{manifest_file} pob_link_key={raw['pob_link_key']!r} not found in {pob2_dir / 'pob_links.json'}"
         )
 
         loaded = get_build_manifest(build_dir.name)
         assert isinstance(loaded, BuildManifest)
-        assert loaded.version == sibling_version
+        assert loaded.version == raw["version"]
         assert loaded.stage_count == actual_stage_count
         assert loaded.rel_path == f"builds/{build_dir.name}"
+        assert loaded.pob_url == pob_links[raw["pob_link_key"]]
+        assert loaded.pob_url is not None and loaded.pob_url.startswith("https://")
 
-    assert P.INVOKER_VERSION_FILE.read_text(encoding="utf-8").strip() == "8.2.0"
     assert P.INVOKER_MANIFEST_JSON.is_file()
-    assert P.MAA_VERSION_FILE.read_text(encoding="utf-8").strip() == "7.3.0"
     assert P.MAA_MANIFEST_JSON.is_file()
 
     with pytest.raises(KeyError):
         get_build_manifest("nonexistent_build")
+
+
+def test_list_build_manifests_skips_stray_directories(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    (tmp_path / "stray_dir").mkdir()
+    valid_dir = tmp_path / "sample_build"
+    valid_dir.mkdir()
+    (valid_dir / "manifest.json").write_text(
+        json.dumps(
+            {
+                "id": "sample_build",
+                "name": "Sample Build",
+                "version": "1.0.0",
+                "game_version": "1.0",
+                "built_with_project_version": "0.1.0",
+                "language": "en",
+                "class": "Monk",
+                "ascendancy": "Invoker",
+                "stages_dir": "stages",
+                "pob2_dir": "pob2",
+                "stage_count": 0,
+                "pob_link_key": "sample",
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(P, "BUILDS_DIR", tmp_path)
+    manifests = list_build_manifests()
+    assert [m.id for m in manifests] == ["sample_build"]
+    assert manifests[0].pob_url is None
 
 
 def test_cli_version_subcommand_and_flag(capsys: pytest.CaptureFixture[str]):
@@ -126,7 +155,9 @@ def test_cli_version_subcommand_and_flag(capsys: pytest.CaptureFixture[str]):
     assert payload["project_version"] == project_version
     by_id = {b["id"]: b for b in payload["builds"]}
     assert by_id["invoker_dagger_en"]["version"] == invoker.version
+    assert by_id["invoker_dagger_en"]["pob_url"] == invoker.pob_url
     assert by_id["maa_sword_zh_tw"]["version"] == maa.version
+    assert by_id["maa_sword_zh_tw"]["pob_url"] == maa.pob_url
 
     with pytest.raises(SystemExit) as exc_info:
         cli_main(["--version"])

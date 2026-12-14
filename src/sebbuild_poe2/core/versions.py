@@ -11,7 +11,7 @@ from typing import Any
 
 from sebbuild_poe2.core import paths as P
 
-SEMVER_RE = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
+_SEMVER_RE = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 
 REQUIRED_MANIFEST_FIELDS: tuple[str, ...] = (
     "id",
@@ -25,13 +25,16 @@ REQUIRED_MANIFEST_FIELDS: tuple[str, ...] = (
     "stages_dir",
     "pob2_dir",
     "stage_count",
-    "pob_url",
+    "pob_link_key",
 )
 
 
-def is_valid_semver(version: str) -> bool:
-    """Return True if ``version`` is a valid ``X.Y.Z`` SemVer string."""
-    return bool(SEMVER_RE.fullmatch(version))
+def parse_semver(version: str) -> tuple[int, int, int]:
+    """Parse a strict ``X.Y.Z`` SemVer string into a ``(major, minor, patch)`` tuple."""
+    match = _SEMVER_RE.fullmatch(version)
+    if match is None:
+        raise ValueError(f"Invalid SemVer version: {version!r}")
+    return int(match.group(1)), int(match.group(2)), int(match.group(3))
 
 
 @dataclass(frozen=True)
@@ -49,7 +52,7 @@ class BuildManifest:
     stages_dir: str
     pob2_dir: str
     stage_count: int
-    pob_url: str
+    pob_link_key: str
     build_dir: Path
 
     @property
@@ -61,20 +64,16 @@ class BuildManifest:
             return self.build_dir.as_posix()
 
     @property
-    def version_file(self) -> Path:
-        return self.build_dir / "VERSION"
-
-    @property
-    def manifest_file(self) -> Path:
-        return self.build_dir / "manifest.json"
-
-    @property
-    def stages_path(self) -> Path:
-        return self.build_dir / self.stages_dir
-
-    @property
-    def pob2_path(self) -> Path:
-        return self.build_dir / self.pob2_dir
+    def pob_url(self) -> str | None:
+        """Resolve the current PoB2 share URL dynamically from ``pob2/pob_links.json``."""
+        links_path = self.build_dir / self.pob2_dir / "pob_links.json"
+        if not links_path.is_file():
+            return None
+        links = json.loads(links_path.read_text(encoding="utf-8"))
+        if not isinstance(links, dict):
+            return None
+        value = links.get(self.pob_link_key)
+        return str(value) if isinstance(value, str) and value else None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -89,6 +88,7 @@ class BuildManifest:
             "stages_dir": self.stages_dir,
             "pob2_dir": self.pob2_dir,
             "stage_count": self.stage_count,
+            "pob_link_key": self.pob_link_key,
             "pob_url": self.pob_url,
             "path": self.rel_path,
         }
@@ -100,8 +100,7 @@ def get_project_version() -> str:
         version = P.PROJECT_VERSION_FILE.read_text(encoding="utf-8").strip()
     else:
         version = metadata.version("sebbuild-poe2").strip()
-    if not is_valid_semver(version):
-        raise ValueError(f"Invalid project SemVer version: {version!r}")
+    parse_semver(version)
     return version
 
 
@@ -119,30 +118,37 @@ def _load_manifest(build_dir: Path) -> BuildManifest:
     if isinstance(stage_count, bool) or not isinstance(stage_count, int):
         raise TypeError(f"Manifest {manifest_path} has non-integer stage_count: {stage_count!r}")
 
+    version = str(raw["version"])
+    built_with_project_version = str(raw["built_with_project_version"])
+    parse_semver(version)
+    parse_semver(built_with_project_version)
+
     return BuildManifest(
         id=str(raw["id"]),
         name=str(raw["name"]),
-        version=str(raw["version"]),
+        version=version,
         game_version=str(raw["game_version"]),
-        built_with_project_version=str(raw["built_with_project_version"]),
+        built_with_project_version=built_with_project_version,
         language=str(raw["language"]),
         class_name=str(raw["class"]),
         ascendancy=str(raw["ascendancy"]),
         stages_dir=str(raw["stages_dir"]),
         pob2_dir=str(raw["pob2_dir"]),
         stage_count=stage_count,
-        pob_url=str(raw["pob_url"]),
+        pob_link_key=str(raw["pob_link_key"]),
         build_dir=build_dir,
     )
 
 
 def list_build_manifests() -> list[BuildManifest]:
-    """Return sorted ``BuildManifest`` records for every build subfolder under ``builds/``."""
+    """Return sorted ``BuildManifest`` records for every build subfolder containing ``manifest.json``."""
     if not P.BUILDS_DIR.is_dir():
         return []
     manifests: list[BuildManifest] = []
     for entry in sorted(P.BUILDS_DIR.iterdir(), key=lambda p: p.name):
         if not entry.is_dir() or entry.name.startswith("."):
+            continue
+        if not (entry / "manifest.json").is_file():
             continue
         manifests.append(_load_manifest(entry))
     return manifests
