@@ -53,12 +53,72 @@ def _load_sa_tables():
 
 SA_STRIKE_AD, SA_DASH_AD, SA_MANA = _load_sa_tables()
 
-WHISPERS_EXTRA_CH = {17: 0.46, 19: 0.48, 20: 0.49, 21: 0.50}
-WHISPERS_MANA = {17: 72, 19: 80, 20: 85, 21: 90}
-GRIM_DARK_INC = {17: 0.19, 19: 0.21, 20: 0.22, 21: 0.23, 22: 0.24}
-CLOAK_GUARD_PER_DARK = {17: 16, 19: 20, 20: 22, 21: 23, 22: 24}
-ECLIPSE_DRAIN_BASE = {17: 7.6, 19: 7.4, 20: 7.3, 21: 7.2}
-ECLIPSE_MANA = {17: 91, 19: 107, 20: 116, 21: 125}
+WHISPERS_EXTRA_CH = {
+    17: 0.46,
+    18: 0.47,
+    19: 0.48,
+    20: 0.49,
+    21: 0.50,
+    22: 0.51,
+    23: 0.52,
+    24: 0.53,
+    25: 0.54,
+}
+WHISPERS_MANA = {
+    17: 72,
+    18: 76,
+    19: 80,
+    20: 85,
+    21: 90,
+    22: 94,
+    23: 99,
+    24: 104,
+    25: 110,
+}
+GRIM_DARK_INC = {
+    17: 0.19,
+    18: 0.20,
+    19: 0.21,
+    20: 0.22,
+    21: 0.23,
+    22: 0.24,
+    23: 0.25,
+    24: 0.26,
+    25: 0.27,
+}
+CLOAK_GUARD_PER_DARK = {
+    17: 16,
+    18: 18,
+    19: 20,
+    20: 22,
+    21: 23,
+    22: 24,
+    23: 25,
+    24: 26,
+    25: 27,
+}
+ECLIPSE_DRAIN_BASE = {
+    17: 7.6,
+    18: 7.5,
+    19: 7.4,
+    20: 7.3,
+    21: 7.2,
+    22: 7.1,
+    23: 7.0,
+    24: 6.9,
+    25: 6.8,
+}
+ECLIPSE_MANA = {
+    17: 91,
+    18: 99,
+    19: 107,
+    20: 116,
+    21: 125,
+    22: 135,
+    23: 145,
+    24: 156,
+    25: 168,
+}
 # Verbatim PoE2DB Shroud mana by effective level (Shroud has the Melee tag -> scales with +Melee Skill Levels!)
 SHROUD_MANA = {
     17: 63,
@@ -66,6 +126,9 @@ SHROUD_MANA = {
     19: 74,
     20: 81,
     21: 87,
+    22: 94,
+    23: 101,
+    24: 109,
     25: 117,
     26: 125,
     27: 134,
@@ -196,10 +259,14 @@ def parse_node_stats(node):
         if "mana regeneration rate also" in low and "flasks" in low:
             d["celestial_concoction"] = 1.0
             continue
-        # Mana Cost Efficiency (exact PoE2 1.0 stat!)
+        # Mana Cost Efficiency & Increased Mana Cost downsides (exact PoE2 1.0 stats, e.g., Barbaric Strength +10% Cost!)
         m = re.search(r"(\d+)% increased mana cost efficiency$", low)
         if m:
             d["mana_cost_eff"] += float(m.group(1))
+            continue
+        m = re.search(r"^(\d+)% increased mana cost of skills$", low)
+        if m:
+            d["mana_cost_inc"] += float(m.group(1))
             continue
         # Teachings of the Brotherhood: 40% inc Mana Regen while in Stealth (active 100% during Eclipse!)
         m = re.search(r"(\d+)% increased mana regeneration rate while in stealth", low)

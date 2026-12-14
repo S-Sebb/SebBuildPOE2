@@ -33,10 +33,12 @@ import os
 import tempfile
 import time
 from collections import defaultdict, deque
+from collections.abc import Iterable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.invoker import items as v7it
 from sebbuild_poe2.invoker import items_base as dit
@@ -414,7 +416,7 @@ ASC_STATS_BY_SET = {
 }
 
 
-def _norm_v7_gear(tier, body_mode, helm_mode, weapon_style="phys"):
+def _norm_v7_gear(tier, body_mode, helm_mode, weapon_style="phys", *, include_jewels: bool = True):
     its = v7it.build_v7_dagger_loadout(
         tier=tier,
         body_mode=body_mode,
@@ -424,6 +426,8 @@ def _norm_v7_gear(tier, body_mode, helm_mode, weapon_style="phys"):
         ring2_nirvana=(tier != "early"),
         weapon_style=weapon_style,
     )
+    if not include_jewels:
+        its = [it for it in its if not it.slot.startswith("Jewel")]
     raw = dit.aggregate_dagger_loadout(its)
     gl = raw["global"]
     has_gear_pen = any("penetrate" in ln.lower() for it in its for ln in it.all_explicit_lines())
@@ -434,6 +438,8 @@ def _norm_v7_gear(tier, body_mode, helm_mode, weapon_style="phys"):
             "cold": 0.5 * (hd["cold_min"] + hd["cold_max"]),
             "fire": 0.5 * (hd.get("fire_min", 0.0) + hd.get("fire_max", 0.0)),
             "light": 0.5 * (hd.get("light_min", 0.0) + hd.get("light_max", 0.0)),
+            "light_min": float(hd.get("light_min", 0.0)),
+            "light_max": float(hd.get("light_max", 0.0)),
             "aps": hd["aps"],
             "local_crit": hd["crit_chance"] / 100.0,
             "lunaris_boost": raw["has_lunaris_ambush"],
@@ -484,10 +490,637 @@ def _norm_v7_gear(tier, body_mode, helm_mode, weapon_style="phys"):
 
 
 V7_GEAR_CACHE = {
-    (_t, _vk): _norm_v7_gear(_t, _vc["body_mode"], _vc["helm_mode"], _vc.get("weapon_style", "phys"))
+    (_t, _vk): _norm_v7_gear(
+        _t, _vc["body_mode"], _vc["helm_mode"], _vc.get("weapon_style", "phys"), include_jewels=True
+    )
     for _t in ("early", "mid", "late", "chase")
     for _vk, _vc in V7_VARIANTS.items()
 }
+
+V7_GEAR_CACHE_NO_JEWELS = {
+    (_t, _vk): _norm_v7_gear(
+        _t, _vc["body_mode"], _vc["helm_mode"], _vc.get("weapon_style", "phys"), include_jewels=False
+    )
+    for _t in ("early", "mid", "late", "chase")
+    for _vk, _vc in V7_VARIANTS.items()
+}
+
+# ---------------------------------------------------------------------------
+# Invoker Dagger Market Pricing Reference & Jewel Engine Helpers (Batch 3B)
+# ---------------------------------------------------------------------------
+
+# Shadow Assault & core Invoker Dagger skills are top PoE2 1.0 meta skills -> Prism +1/+2/+3 = 4/22/68 Div
+# (+3 Shadow Assault strictly blocked in Early/Mid and legal in Late/Chase).
+INVOKER_META_SKILLS: frozenset[str] = je.DEFAULT_META_SKILLS | frozenset(
+    {
+        "Shadow Assault",
+        "Eclipse",
+        "Grim Bargain",
+        "Shroud",
+    }
+)
+
+# Verified unambiguous anointable Invoker notables not already in DEFAULT_META_NOTABLES
+INVOKER_GOOD_NOTABLES: frozenset[str] = frozenset(
+    {
+        "A Debt to Darkness",
+        "Agile Succession",
+        "Ancient Aegis",
+        "Aspiring Genius",
+        "Biting Frost",
+        "Blinding Strike",
+        "Brain Storm",
+        "Celestial Concoction",
+        "Chakra of Impact",
+        "Chakra of Thought",
+        "Coming Calamity",
+        "Conservative Casting",
+        "Deceptive Coin",
+        "Desensitisation",
+        "Dissimulation",
+        "Dizzying Sweep",
+        "Echoing Flames",
+        "Echoing Frost",
+        "Echoing Thunder",
+        "Efficient Casting",
+        "Falcon Technique",
+        "First Principle of the Hollow",
+        "Harness the Elements",
+        "Heavy Buffer",
+        "Honed Blade",
+        "Inner Faith",
+        "Insightfulness",
+        "Invocated Efficiency",
+        "Melding",
+        "Mental Toughness",
+        "Mind Eraser",
+        "Oath of the Brotherhood",
+        "Pure Chaos",
+        "Rapier",
+        "Reaching Strike",
+        "Refocus",
+        "Shatter Palm",
+        "Silent Steps",
+        "Soul Bloom",
+        "The Soul Meridian",
+        "Throatseeker",
+        "Volcanic Skin",
+    }
+)
+
+# Invoker uses Damage, Defences (EV+ES), Life, Mana, MS, and Spirit — no free dump stat.
+INVOKER_BUILD_DUMP_STATS: frozenset[str] = frozenset()
+
+# Strict allowlist of Flesh Crucible Keystones whose PoE2 1.0 mechanics (upsides and downsides)
+# are modeled in Invoker's simulator. Unmodeled/incomplete keystones (e.g., Iron Reflexes
+# Armour mitigation, Oasis Charm loss, Pain Attunement hits-ignore-ES, Blood Magic Life-cost
+# sustain, Giant's Blood, Glancing Blows Deflect, Zealot's Oath, Necromantic Talisman) are rejected.
+SUPPORTED_FLESH_CRUCIBLE_KEYSTONES: frozenset[str] = frozenset(
+    {
+        "Avatar of Fire",
+        "Chaos Inoculation",
+        "Eldritch Battery",
+        "Embrace the Night",
+        "Mind Over Matter",
+        "Resolute Technique",
+    }
+)
+
+# Structural/binary passive keys that must NOT be fractionally scaled by Time-Lost of Potency/Supremacy
+TIME_LOST_UNSCALABLE_KEYS: frozenset[str] = frozenset(
+    {
+        "celestial_concoction",
+        "harness_elements",
+        "falcon_technique",
+        "falcon_as_rate",
+        "falcon_as_step",
+        "falcon_as_cap",
+        "spectral_ward",
+    }
+)
+
+
+def _is_jewel_price_cap_error(err: str) -> bool:
+    """Return True ONLY for the two exact tier Divine price-cap errors from `validate_jewel_loadout`."""
+    return "single-jewel cap (" in err or "total cap (" in err
+
+
+def default_travel_map(all_nodes: Iterable[str | int], attr_split: tuple[int, int, int]) -> dict[str, str]:
+    """Deterministic assignment of `(n_str, n_dex, n_int)` across sorted allocated travel attribute nodes."""
+    attr_nids = sorted([str(n) for n in all_nodes if str(n) in v10.ATTR_NODES], key=int)
+    ns, nd, _ni = attr_split
+    out: dict[str, str] = {}
+    for idx, nid in enumerate(attr_nids):
+        if idx < ns:
+            out[nid] = "str"
+        elif idx < ns + nd:
+            out[nid] = "dex"
+        else:
+            out[nid] = "int"
+    return out
+
+
+def compute_time_lost_travel_attr_deltas(
+    tl_small_sets: Sequence[tuple[frozenset[str], float]],
+    travel_map: Mapping[str, str],
+) -> tuple[int, int, int]:
+    """Compute exact Str/Dex/Int deltas from Time-Lost small-passive scaling on allocated travel attribute nodes."""
+    if not tl_small_sets:
+        return 0, 0, 0
+    ds = dd = di = 0.0
+    for small_nodes, net_small_pct in tl_small_sets:
+        if net_small_pct == 0.0:
+            continue
+        ratio = net_small_pct / 100.0
+        for nid in small_nodes:
+            ch = travel_map.get(nid)
+            if ch == "str":
+                ds += 5.0 * ratio
+            elif ch == "dex":
+                dd += 5.0 * ratio
+            elif ch == "int":
+                di += 5.0 * ratio
+    return math.floor(ds), math.floor(dd), math.floor(di)
+
+
+def compute_build_stage_attrs(
+    reg_nodes: Sequence[str],
+    asc_nodes: Sequence[str],
+    travel_map: Mapping[str, str],
+    gear_attrs: tuple[int, int, int],
+    *,
+    custom_jewels: Sequence[je.Jewel] = (),
+    disconnected_nodes: Sequence[str] = (),
+    amulet_anoint: str | int | None = "Celestial Concoction",
+    geom: je.PassiveTreeGeometry | None = None,
+) -> tuple[int, int, int]:
+    """
+    Single-source-of-truth Invoker Str/Dex/Int computation shared between `sim.py` and `builder.py`:
+    includes base class attributes, gear flat attributes, connected + disconnected passives,
+    Ascendancy passives, selected `+5` travel nodes, jewel flat attributes (Megalomaniac, Time-Lost
+    scaled/grant/travel-node effects, CorruptImplicit), and `% increased Str/Dex/Int` (Against the Darkness).
+    """
+    all_nodes = [str(n) for n in reg_nodes] + [str(n) for n in disconnected_nodes]
+    agg: dict[str, float] = defaultdict(float)
+    for nid in asc_nodes:
+        for k, v in v10.parse_node_stats(v10.RAW_NODES[str(nid)]).items():
+            agg[k] += v
+    for nid in all_nodes:
+        for k, v in get_invoker_node_stats(nid).items():
+            agg[k] += v
+
+    tl_small_sets: list[tuple[frozenset[str], float]] = []
+    if custom_jewels:
+        g_geom = geom if geom is not None else je.get_default_geometry()
+        extra: dict[str, float] = {}
+        for jw in custom_jewels:
+            if jw.corrupt_implicit is not None:
+                _apply_jewel_stat(agg, extra, jw.corrupt_implicit.key, jw.corrupt_implicit.value)
+            if isinstance(jw, je.TimeLostJewel):
+                tl_eval = je.evaluate_time_lost_effects(jw, all_nodes, g_geom, get_invoker_node_stats)
+                for sk, sv in tl_eval.scaled_stat_deltas.items():
+                    if sk not in TIME_LOST_UNSCALABLE_KEYS:
+                        agg[sk] += sv
+                for gk, gv in tl_eval.grant_stat_deltas.items():
+                    _apply_jewel_stat(agg, extra, gk, gv)
+                if tl_eval.net_small_effect_pct != 0.0:
+                    tl_small_sets.append((tl_eval.small_nodes, tl_eval.net_small_effect_pct))
+            elif isinstance(jw, je.MegalomaniacJewel):
+                mg_eval = je.evaluate_megalomaniac(
+                    jw, all_nodes, g_geom, amulet_anoint=amulet_anoint, node_stat_fn=get_invoker_node_stats
+                )
+                for mk, mv in mg_eval.stat_totals.items():
+                    agg[mk] += mv
+            elif isinstance(jw, je.AgainstTheDarknessJewel):
+                atd_eval = je.evaluate_against_the_darkness(jw, all_nodes, g_geom)
+                for ak, av in atd_eval.stat_totals.items():
+                    _apply_jewel_stat(agg, extra, ak, av)
+            elif isinstance(jw, je.StandardRareJewel):
+                for rm in jw.mods:
+                    _apply_jewel_stat(agg, extra, rm.stat_key, rm.value)
+
+    gs, gd, gi = gear_attrs
+    ts = v10.BASE_STR + int(agg["str"]) + gs
+    td = v10.BASE_DEX + int(agg["dex"]) + gd
+    ti = v10.BASE_INT + int(agg["int"]) + gi
+    for nid in all_nodes:
+        if nid in v10.ATTR_NODES:
+            ch = travel_map[nid]
+            if ch == "str":
+                ts += 5
+            elif ch == "dex":
+                td += 5
+            else:
+                ti += 5
+    tl_ds, tl_dd, tl_di = compute_time_lost_travel_attr_deltas(tl_small_sets, travel_map)
+    ts += tl_ds
+    td += tl_dd
+    ti += tl_di
+    if agg["str_pct"] != 0.0:
+        ts = math.floor(ts * (1.0 + agg["str_pct"] / 100.0))
+    if agg["dex_pct"] != 0.0:
+        td = math.floor(td * (1.0 + agg["dex_pct"] / 100.0))
+    if agg["int_pct"] != 0.0:
+        ti = math.floor(ti * (1.0 + agg["int_pct"] / 100.0))
+    return ts, td, ti
+
+
+_EXTRA_NODE_STATS_CACHE: dict[str, dict[str, float]] = {}
+
+
+def get_invoker_node_stats(nid: str) -> dict[str, float]:
+    """Return parsed Invoker passive stats for any node ID in tree-1.0.0.json (cached)."""
+    sid = str(nid)
+    cached = V7_NODE_STATS.get(sid)
+    if cached is not None:
+        return cached
+    cached2 = _EXTRA_NODE_STATS_CACHE.get(sid)
+    if cached2 is not None:
+        return cached2
+    raw = v10.RAW_NODES.get(sid)
+    if raw is None:
+        return {}
+    st = dict(v10.parse_node_stats(raw))
+    joined = " | ".join(v10.clean_stat(r).lower() for r in raw.get("stats", []))
+    if "while you have a totem" in joined:
+        st = {}
+    if raw.get("name") == "Harness the Elements":
+        st["harness_elements"] = 1.0
+    _EXTRA_NODE_STATS_CACHE[sid] = st
+    return st
+
+
+# Canonical mapping from PoE2DB / jewel_engine stat keys -> Invoker sim agg keys
+_JEWEL_STAT_TO_AGG: dict[str, str | tuple[str, ...]] = {
+    # Direct Invoker internal keys
+    "crit_chance_inc": "crit_chance_inc",
+    "crit_multi": "crit_multi",
+    "attack_speed": "attack_speed",
+    "attack_speed_boss": "attack_speed_boss",
+    "cast_speed": "cast_speed",
+    "skill_speed": "skill_speed",
+    "inc_attack": "inc_attack",
+    "inc_melee": "inc_melee",
+    "inc_dagger": "inc_dagger",
+    "inc_area": "inc_area",
+    "inc_aoe": "inc_aoe",
+    "inc_ele": "inc_ele",
+    "inc_cold": "inc_cold",
+    "inc_fire": "inc_fire",
+    "inc_light": "inc_light",
+    "inc_phys": "inc_phys",
+    "inc_chaos": "inc_chaos",
+    "inc_ambush": "inc_ambush",
+    "cm_ambush": "cm_ambush",
+    "cc_ambush": "cc_ambush",
+    "inc_hit_boss": "inc_hit_boss",
+    "extra_cold": "extra_cold",
+    "extra_light": "extra_light",
+    "extra_lightning": "extra_light",
+    "extra_fire": "extra_fire",
+    "extra_chaos": "extra_chaos",
+    "es_pct": "es_pct",
+    "evasion_pct": "evasion_pct",
+    "armour_pct": "armour_pct",
+    "body_es_inc": "body_es_inc",
+    "body_ev_inc": "body_ev_inc",
+    "helm_es_inc": "helm_es_inc",
+    "life_flat": "life_flat",
+    "life_pct": "life_pct",
+    "mana_flat": "mana_flat",
+    "mana_pct": "mana_pct",
+    "mana_regen_pct": "mana_regen_pct",
+    "mana_cost_eff": "mana_cost_eff",
+    "mana_cost_inc": "mana_cost_inc",
+    "flask_mana_rec_inc": "flask_mana_rec_inc",
+    "mom_pct": "mom_pct",
+    "move_speed": "move_speed",
+    "shade_dur_inc": "shade_dur_inc",
+    "freeze_buildup_inc": "freeze_buildup_inc",
+    "chill_dur_inc": "chill_dur_inc",
+    "chill_mag": "chill_mag",
+    "shock_mag": "shock_mag",
+    "shock_chance_inc": "shock_chance_inc",
+    "cdr_inc": "cdr_inc",
+    "str": "str",
+    "dex": "dex",
+    "int": "int",
+    "str_pct": "str_pct",
+    "dex_pct": "dex_pct",
+    "int_pct": "int_pct",
+    "fire_res": "fire_res",
+    "cold_res": "cold_res",
+    "light_res": "light_res",
+    "lightning_res": "light_res",
+    "chaos_res": "chaos_res",
+    "max_fire_res": "max_fire_res",
+    "max_cold_res": "max_cold_res",
+    "max_light_res": "max_light_res",
+    "max_lightning_res": "max_light_res",
+    "max_chaos_res": "max_chaos_res",
+    # CorruptImplicit keys
+    "strength": "str",
+    "dexterity": "dex",
+    "intelligence": "int",
+    # AgainstTheDarknessJewel stat_keys
+    "gain_extra_cold_pct": "extra_cold",
+    "gain_extra_lightning_pct": "extra_light",
+    "gain_extra_fire_pct": "extra_fire",
+    "gain_extra_chaos_pct": "extra_chaos",
+    "flat_life": "life_flat",
+    "flat_mana": "mana_flat",
+    "inc_str_pct": "str_pct",
+    "inc_dex_pct": "dex_pct",
+    "inc_int_pct": "int_pct",
+    # HeartOfTheWellJewel mod_keys
+    "attack_speed_presence": "attack_speed_boss",
+    "es_body_armour": "body_es_inc",
+    "evasion_body_armour": "body_ev_inc",
+    "mana_cost_efficiency": "mana_cost_eff",
+    "all_max_ele_res": ("max_fire_res", "max_cold_res", "max_light_res"),
+    "cooldown_recovery": "cdr_inc",
+    "cooldown_recovery_suffix": "cdr_inc",
+    "crit_chance": "crit_chance_inc",
+    "crit_damage_bonus": "crit_multi",
+    "damage_taken_from_mana": "mom_pct",
+    "mana_regen_rate": "mana_regen_pct",
+    "movement_speed": "move_speed",
+    "skill_effect_duration": "shade_dur_inc",
+    "skill_effect_duration_suffix": "shade_dur_inc",
+    # Time-Lost & Standard Rare PoE2DB canonical stat_keys
+    "critical_damage": "crit_multi",
+    "critical_chance": "crit_chance_inc",
+    "critical_hit": "crit_chance_inc",
+    "energy_shield": "es_pct",
+    "evasion": "evasion_pct",
+    "armour_evasion_energy_shield": ("armour_pct", "evasion_pct", "es_pct"),
+    "elemental_damage": "inc_ele",
+    "cold_damage": "inc_cold",
+    "lightning_damage": "inc_light",
+    "fire_damage": "inc_fire",
+    "chaos_damage": "inc_chaos",
+    "physical_damage": "inc_phys",
+    "attack_damage": "inc_attack",
+    "melee_damage": "inc_melee",
+    "damage_dagger": "inc_dagger",
+    "damage_ambushing": "inc_ambush",
+    "damage_hit_rare_unique": "inc_hit_boss",
+    "area": "inc_aoe",
+    "mana_regeneration": "mana_regen_pct",
+    "mana_recovery_flask": "flask_mana_rec_inc",
+    "damage_mana_life": "mom_pct",
+    "freeze_buildup": "freeze_buildup_inc",
+    "chill_duration": "chill_dur_inc",
+    "magnitude_shock": "shock_mag",
+    "shock": "shock_chance_inc",
+    "life": "life_pct",
+    "mana": "mana_pct",
+    "shade_duration": "shade_dur_inc",
+    "all_ele_res": ("fire_res", "cold_res", "light_res"),
+}
+
+
+def _apply_jewel_stat(agg: dict[str, float], extra: dict[str, float], stat_key: str, value: float) -> None:
+    """Apply a single jewel stat delta into Invoker's `agg` & `extra` state buckets."""
+    v = float(value)
+    if v == 0.0:
+        return
+    if stat_key == "flat_spirit":
+        extra["flat_spirit"] = extra.get("flat_spirit", 0.0) + v
+        return
+    if stat_key == "lightning_lucky":
+        extra["lightning_lucky_chance"] = extra.get("lightning_lucky_chance", 0.0) + v / 100.0
+        return
+    if stat_key in ("mana_cost_converted_to_life", "mana_costs_converted_life"):
+        extra["mana_cost_to_life"] = extra.get("mana_cost_to_life", 0.0) + v
+        return
+    if "penetration" in stat_key:
+        extra["has_penetration"] = 1.0
+        return
+    mapped = _JEWEL_STAT_TO_AGG.get(stat_key)
+    if mapped is None:
+        return
+    if isinstance(mapped, tuple):
+        for k in mapped:
+            agg[k] += v
+    else:
+        agg[mapped] += v
+
+
+def serialize_jewel(jewel: je.Jewel) -> dict[str, object]:
+    """Losslessly serialize any `core.jewel_engine.Jewel` into a deterministic JSON-safe dict."""
+    ci = (
+        {"key": jewel.corrupt_implicit.key, "value": jewel.corrupt_implicit.value}
+        if jewel.corrupt_implicit is not None
+        else None
+    )
+    if isinstance(jewel, je.FromNothingJewel):
+        return {
+            "family": jewel.family,
+            "socket_nid": jewel.socket_nid,
+            "keystone_name": jewel.keystone_name,
+            "corrupt_implicit": ci,
+        }
+    if isinstance(jewel, je.ControlledMetamorphosisJewel):
+        return {
+            "family": jewel.family,
+            "socket_nid": jewel.socket_nid,
+            "ring_name": jewel.ring_name,
+            "all_ele_res_penalty": jewel.all_ele_res_penalty,
+            "chaos_res_penalty": jewel.chaos_res_penalty,
+            "corrupt_implicit": ci,
+        }
+    if isinstance(jewel, je.TimeLostJewel):
+
+        def _ser_grant(g: je.TimeLostGrant) -> dict[str, object]:
+            return {
+                "stat_key": g.stat_key,
+                "value": g.value,
+                "affix_type": g.affix_type,
+                "target": g.target,
+                "name": g.name,
+                "mod_family": g.mod_family,
+                "description_match": g.description_match,
+            }
+
+        return {
+            "family": jewel.family,
+            "socket_nid": jewel.socket_nid,
+            "base_type": jewel.base_type,
+            "radius_tier": jewel.radius_tier,
+            "small_effect_pct": jewel.small_effect_pct,
+            "notable_effect_pct": jewel.notable_effect_pct,
+            "small_grants": [_ser_grant(g) for g in jewel.small_grants],
+            "notable_grants": [_ser_grant(g) for g in jewel.notable_grants],
+            "desecrated_mod": _ser_grant(jewel.desecrated_mod) if jewel.desecrated_mod is not None else None,
+            "has_liquid_contempt_fracture": jewel.has_liquid_contempt_fracture,
+            "corrupt_implicit": ci,
+        }
+    if isinstance(jewel, je.PrismOfBeliefJewel):
+        return {
+            "family": jewel.family,
+            "socket_nid": jewel.socket_nid,
+            "skill_name": jewel.skill_name,
+            "level_bonus": jewel.level_bonus,
+            "corrupt_implicit": ci,
+        }
+    if isinstance(jewel, je.FleshCrucibleJewel):
+        return {
+            "family": jewel.family,
+            "socket_nid": jewel.socket_nid,
+            "keystone_name": jewel.keystone_name,
+            "penalty_type": jewel.penalty_type,
+            "penalty_pct": jewel.penalty_pct,
+            "corrupt_implicit": ci,
+        }
+    if isinstance(jewel, je.MegalomaniacJewel):
+        return {
+            "family": jewel.family,
+            "socket_nid": jewel.socket_nid,
+            "notables": list(jewel.notables),
+            "corrupt_implicit": ci,
+        }
+    if isinstance(jewel, je.AgainstTheDarknessJewel):
+        return {
+            "family": jewel.family,
+            "socket_nid": jewel.socket_nid,
+            "mods": [{"mod_key": m.mod_key, "value": m.value} for m in jewel.mods],
+            "corrupt_implicit": ci,
+        }
+    if isinstance(jewel, je.HeartOfTheWellJewel):
+        return {
+            "family": jewel.family,
+            "socket_nid": jewel.socket_nid,
+            "prefixes": [{"mod_key": m.mod_key, "value": m.value} for m in jewel.prefixes],
+            "suffixes": [{"mod_key": m.mod_key, "value": m.value} for m in jewel.suffixes],
+            "corrupt_implicit": ci,
+        }
+    if isinstance(jewel, je.StandardRareJewel):
+        return {
+            "family": jewel.family,
+            "socket_nid": jewel.socket_nid,
+            "base_type": jewel.base_type,
+            "mods": [
+                {
+                    "stat_key": m.stat_key,
+                    "value": m.value,
+                    "affix_type": m.affix_type,
+                    "roll_quality": m.roll_quality,
+                }
+                for m in jewel.mods
+            ],
+            "has_liquid_contempt_fracture": jewel.has_liquid_contempt_fracture,
+            "corrupt_implicit": ci,
+        }
+    raise TypeError(f"Unsupported jewel type: {type(jewel).__name__}")
+
+
+def deserialize_jewel(data: Mapping[str, object]) -> je.Jewel:
+    """Reconstruct a typed `core.jewel_engine.Jewel` from a serialized dict."""
+    fam = str(data["family"])
+    sid = str(data["socket_nid"])
+    raw_ci = data.get("corrupt_implicit")
+    ci = (
+        je.CorruptImplicit(key=str(raw_ci["key"]), value=float(raw_ci.get("value", 1.0)))
+        if isinstance(raw_ci, Mapping)
+        else None
+    )
+    if fam == "from_nothing":
+        return je.FromNothingJewel(keystone_name=str(data["keystone_name"]), socket_nid=sid, corrupt_implicit=ci)
+    if fam == "controlled_metamorphosis":
+        return je.ControlledMetamorphosisJewel(
+            ring_name=str(data["ring_name"]),
+            socket_nid=sid,
+            all_ele_res_penalty=float(data["all_ele_res_penalty"]),
+            chaos_res_penalty=float(data.get("chaos_res_penalty", 0.0)),
+            corrupt_implicit=ci,
+        )
+    if fam == "time_lost":
+
+        def _deser_grant(g: Mapping[str, object]) -> je.TimeLostGrant:
+            return je.TimeLostGrant(
+                stat_key=str(g["stat_key"]),
+                value=float(g["value"]),
+                affix_type=str(g.get("affix_type", "prefix")),  # type: ignore[arg-type]
+                target=str(g.get("target", "notable")),  # type: ignore[arg-type]
+                name=str(g.get("name", "")),
+                mod_family=str(g.get("mod_family", "")),
+                description_match=str(g.get("description_match", "")),
+            )
+
+        raw_dm = data.get("desecrated_mod")
+        return je.TimeLostJewel(
+            base_type=str(data["base_type"]),  # type: ignore[arg-type]
+            socket_nid=sid,
+            radius_tier=str(data.get("radius_tier", "small")),  # type: ignore[arg-type]
+            small_effect_pct=float(data.get("small_effect_pct", 0.0)),
+            notable_effect_pct=float(data.get("notable_effect_pct", 0.0)),
+            small_grants=tuple(_deser_grant(x) for x in data.get("small_grants", ())),  # type: ignore[union-attr]
+            notable_grants=tuple(_deser_grant(x) for x in data.get("notable_grants", ())),  # type: ignore[union-attr]
+            desecrated_mod=_deser_grant(raw_dm) if isinstance(raw_dm, Mapping) else None,
+            has_liquid_contempt_fracture=bool(data.get("has_liquid_contempt_fracture", False)),
+            corrupt_implicit=ci,
+        )
+    if fam == "prism_of_belief":
+        return je.PrismOfBeliefJewel(
+            skill_name=str(data["skill_name"]),
+            level_bonus=int(data["level_bonus"]),
+            socket_nid=sid,
+            corrupt_implicit=ci,
+        )
+    if fam == "flesh_crucible":
+        return je.FleshCrucibleJewel(
+            keystone_name=str(data["keystone_name"]),
+            penalty_type=str(data["penalty_type"]),  # type: ignore[arg-type]
+            penalty_pct=float(data["penalty_pct"]),
+            socket_nid=sid,
+            corrupt_implicit=ci,
+        )
+    if fam == "megalomaniac":
+        return je.MegalomaniacJewel(
+            notables=tuple(str(x) for x in data["notables"]),  # type: ignore[union-attr]
+            socket_nid=sid,
+            corrupt_implicit=ci,
+        )
+    if fam == "against_the_darkness":
+        return je.AgainstTheDarknessJewel(
+            socket_nid=sid,
+            mods=tuple(
+                je.AgainstTheDarknessModRoll(mod_key=str(m["mod_key"]), value=float(m["value"]))
+                for m in data["mods"]  # type: ignore[union-attr]
+            ),
+            corrupt_implicit=ci,
+        )
+    if fam == "heart_of_the_well":
+        return je.HeartOfTheWellJewel(
+            socket_nid=sid,
+            prefixes=tuple(
+                je.HeartOfTheWellModRoll(mod_key=str(m["mod_key"]), value=float(m["value"]))
+                for m in data.get("prefixes", ())  # type: ignore[union-attr]
+            ),
+            suffixes=tuple(
+                je.HeartOfTheWellModRoll(mod_key=str(m["mod_key"]), value=float(m["value"]))
+                for m in data.get("suffixes", ())  # type: ignore[union-attr]
+            ),
+            corrupt_implicit=ci,
+        )
+    if fam == "standard_rare":
+        return je.StandardRareJewel(
+            base_type=str(data["base_type"]),  # type: ignore[arg-type]
+            socket_nid=sid,
+            mods=tuple(
+                je.RareJewelMod(
+                    stat_key=str(m["stat_key"]),
+                    value=float(m["value"]),
+                    affix_type=str(m.get("affix_type", "prefix")),  # type: ignore[arg-type]
+                    roll_quality=float(m.get("roll_quality", 0.65)),
+                )
+                for m in data.get("mods", ())  # type: ignore[union-attr]
+            ),
+            has_liquid_contempt_fracture=bool(data.get("has_liquid_contempt_fracture", False)),
+            corrupt_implicit=ci,
+        )
+    raise ValueError(f"Unknown serialized jewel family: {fam!r}")
 
 
 # ---------------------------------------------------------------------------
@@ -1084,20 +1717,89 @@ def eval_v7_build(
     shroud_blinds: bool = True,
     shroud_in_hit_range: bool = True,
     full_life_uptime_override: float | None = None,
+    jewel_loadout: Sequence[je.Jewel] | None = None,
+    disconnected_nodes: Iterable[str | int] | None = None,
+    amulet_anoint: str | int | None = "Celestial Concoction",
+    meta_skills: Iterable[str] | None = None,
+    meta_keystones: Iterable[str] | None = None,
+    meta_notables: Iterable[str] | None = None,
+    good_notables: Iterable[str] | None = None,
+    build_dump_stats: Iterable[str] | None = None,
+    enforce_jewel_tier_budget: bool = True,
+    travel_map: Mapping[str, str] | None = None,
 ):
     vc = V7_VARIANTS[variant_key]
     sp = V7_SUPPORT_PROFILES[sup_key]
-    g = V7_GEAR_CACHE[(tier, variant_key)]
+    use_custom_jewels = jewel_loadout is not None
+    g = V7_GEAR_CACHE_NO_JEWELS[(tier, variant_key)] if use_custom_jewels else V7_GEAR_CACHE[(tier, variant_key)]
     lv = {"early": 75, "mid": 85, "late": 92, "chase": 96}[tier]
     req_jewels = 3 if tier == "chase" else 2
     budget = STAGE_BUDGETS[tier]
+
+    base_nodes = [str(nid) for nid in node_ids]
+    disc_nodes = [str(nid) for nid in (disconnected_nodes or ())]
+    if len(set(disc_nodes)) != len(disc_nodes) or (set(base_nodes) & set(disc_nodes)):
+        return None
+    all_nodes = base_nodes + disc_nodes
+
+    # Strict Batch 3B Jewel Engine validation (geometry, sockets, Limit: 1, mod pools, tier price caps, disconnected budget)
+    jewel_validation: je.JewelLoadoutValidation | None = None
+    jewel_extra: dict[str, float] = {}
+    jewel_sa_lv = 0
+    jewel_shroud_lv = 0
+    jewel_whisp_lv = 0
+    jewel_ecl_lv = 0
+    jewel_grim_lv = 0
+    active_keystones: set[str] = set()
+    fc_damage_mult = 1.0
+    fc_defences_mult = 1.0
+    fc_life_mult = 1.0
+    fc_mana_mult = 1.0
+    fc_ms_mult = 1.0
+    fc_spirit_mult = 1.0
+    mega_granted_names: list[str] = []
+    mega_dup_names: list[str] = []
+    mega_granted_nids: list[str] = []
+    time_lost_reports: list[dict[str, object]] = []
+    atd_reports: list[dict[str, object]] = []
+
+    if use_custom_jewels or disc_nodes:
+        # Enforce exact stage passive point budget (each disconnected node costs 1 passive point!)
+        if len(all_nodes) > budget:
+            return None
+        geom = je.get_default_geometry()
+        jewels_seq = tuple(jewel_loadout) if jewel_loadout is not None else ()
+        eff_meta_skills = INVOKER_META_SKILLS if meta_skills is None else meta_skills
+        eff_meta_ks = je.DEFAULT_META_KEYSTONES if meta_keystones is None else meta_keystones
+        eff_meta_nots = je.DEFAULT_META_NOTABLES if meta_notables is None else meta_notables
+        eff_good_nots = INVOKER_GOOD_NOTABLES if good_notables is None else good_notables
+        eff_dump_stats = INVOKER_BUILD_DUMP_STATS if build_dump_stats is None else build_dump_stats
+
+        jewel_validation = je.validate_jewel_loadout(
+            jewels_seq,
+            tier,
+            base_nodes,
+            geom,
+            disconnected_nodes=disc_nodes,
+            meta_skills=eff_meta_skills,
+            meta_keystones=eff_meta_ks,
+            build_dump_stats=eff_dump_stats,
+            meta_notables=eff_meta_nots,
+            good_notables=eff_good_nots,
+        )
+        if not jewel_validation.valid:
+            if enforce_jewel_tier_budget:
+                return None
+            non_budget_errs = [e for e in jewel_validation.errors if not _is_jewel_price_cap_error(e)]
+            if non_budget_errs:
+                return None
 
     use_meditate = vc["use_meditate_chase"] and (tier == "chase")
     has_sunder = not use_meditate
     if sp["rakiata"]:
         if has_sunder or not g["mh"]["lunaris_boost"] or g["has_gear_pen"]:
             return None
-        if any(nid in V7_PEN_NODES for nid in node_ids):
+        if any(nid in V7_PEN_NODES for nid in all_nodes):
             return None
 
     asc_key = (
@@ -1107,16 +1809,135 @@ def eval_v7_build(
     )
     agg = defaultdict(float, ASC_STATS_BY_SET[asc_key])
     n_attr = n_jewel = 0
-    for nid in node_ids:
+    for nid in all_nodes:
         if nid in v10.ATTR_NODES:
             n_attr += 1
         if nid in v10.JEWEL_NODES:
             n_jewel += 1
-        for k, v in V7_NODE_STATS[nid].items():
+        for k, v in get_invoker_node_stats(nid).items():
             agg[k] += v
 
-    if len(node_ids) >= budget - 2 and n_jewel < req_jewels:
+    if len(all_nodes) >= budget - 2 and n_jewel < req_jewels:
         return None
+
+    # Apply every equipped jewel family's real PoE2 1.0 mechanics cleanly
+    tl_small_sets: list[tuple[frozenset[str], float]] = []
+    if use_custom_jewels and jewel_loadout:
+        geom = je.get_default_geometry()
+        for jewel in jewel_loadout:
+            if jewel.corrupt_implicit is not None:
+                _apply_jewel_stat(agg, jewel_extra, jewel.corrupt_implicit.key, jewel.corrupt_implicit.value)
+
+            if isinstance(jewel, je.FromNothingJewel):
+                # Disconnected nodes already validated & added to all_nodes above (1 passive point each)
+                continue
+
+            if isinstance(jewel, je.ControlledMetamorphosisJewel):
+                # Disconnected ring nodes already validated & added above; strictly apply ele/chaos res penalties
+                for rk, rv in jewel.resistance_deltas().items():
+                    _apply_jewel_stat(agg, jewel_extra, rk, rv)
+                continue
+
+            if isinstance(jewel, je.TimeLostJewel):
+                tl_eval = je.evaluate_time_lost_effects(jewel, all_nodes, geom, get_invoker_node_stats)
+                for sk, sv in tl_eval.scaled_stat_deltas.items():
+                    if sk not in TIME_LOST_UNSCALABLE_KEYS:
+                        agg[sk] += sv
+                for gk, gv in tl_eval.grant_stat_deltas.items():
+                    _apply_jewel_stat(agg, jewel_extra, gk, gv)
+                if tl_eval.net_small_effect_pct != 0.0:
+                    tl_small_sets.append((tl_eval.small_nodes, tl_eval.net_small_effect_pct))
+                time_lost_reports.append(
+                    {
+                        "socket_nid": jewel.socket_nid,
+                        "base_type": jewel.base_type,
+                        "radius_tier": jewel.radius_tier,
+                        "small_count": tl_eval.small_count,
+                        "notable_count": tl_eval.notable_count,
+                        "net_small_effect_pct": tl_eval.net_small_effect_pct,
+                        "net_notable_effect_pct": tl_eval.net_notable_effect_pct,
+                    }
+                )
+                continue
+
+            if isinstance(jewel, je.PrismOfBeliefJewel):
+                canon_skill = je.canonicalize_poe2_skill_name(jewel.skill_name)
+                if canon_skill == "Shadow Assault":
+                    jewel_sa_lv += jewel.level_bonus
+                elif canon_skill == "Shroud":
+                    jewel_shroud_lv += jewel.level_bonus
+                elif canon_skill == "Whispers of the Damned":
+                    jewel_whisp_lv += jewel.level_bonus
+                elif canon_skill == "Eclipse":
+                    jewel_ecl_lv += jewel.level_bonus
+                elif canon_skill == "Grim Bargain":
+                    jewel_grim_lv += jewel.level_bonus
+                continue
+
+            if isinstance(jewel, je.FleshCrucibleJewel):
+                ks_name = geom.canonical_keystone_name(jewel.keystone_name)
+                if ks_name not in SUPPORTED_FLESH_CRUCIBLE_KEYSTONES:
+                    return None
+                active_keystones.add(ks_name)
+                mult = jewel.penalty_multiplier()
+                if jewel.penalty_type == "less_damage":
+                    fc_damage_mult *= mult
+                elif jewel.penalty_type == "less_defences":
+                    fc_defences_mult *= mult
+                elif jewel.penalty_type == "less_life":
+                    fc_life_mult *= mult
+                elif jewel.penalty_type == "less_mana":
+                    fc_mana_mult *= mult
+                elif jewel.penalty_type == "less_ms":
+                    fc_ms_mult *= mult
+                elif jewel.penalty_type == "less_spirit":
+                    fc_spirit_mult *= mult
+                continue
+
+            if isinstance(jewel, je.MegalomaniacJewel):
+                mg_eval = je.evaluate_megalomaniac(
+                    jewel,
+                    all_nodes,
+                    geom,
+                    amulet_anoint=amulet_anoint,
+                    node_stat_fn=get_invoker_node_stats,
+                )
+                mega_granted_names.extend(mg_eval.newly_granted_notables)
+                mega_dup_names.extend(mg_eval.duplicate_notables)
+                mega_granted_nids.extend(mg_eval.newly_granted_nids)
+                for mk, mv in mg_eval.stat_totals.items():
+                    agg[mk] += mv
+                continue
+
+            if isinstance(jewel, je.AgainstTheDarknessJewel):
+                atd_eval = je.evaluate_against_the_darkness(jewel, all_nodes, geom)
+                for ak, av in atd_eval.stat_totals.items():
+                    _apply_jewel_stat(agg, jewel_extra, ak, av)
+                atd_reports.append(
+                    {
+                        "socket_nid": jewel.socket_nid,
+                        "small_count": atd_eval.small_count,
+                        "notable_count": atd_eval.notable_count,
+                        "stat_totals": dict(atd_eval.stat_totals),
+                    }
+                )
+                continue
+
+            if isinstance(jewel, je.HeartOfTheWellJewel):
+                hotw_totals = je.evaluate_heart_of_the_well(jewel)
+                for hk, hv in hotw_totals.items():
+                    _apply_jewel_stat(agg, jewel_extra, hk, hv)
+                continue
+
+            if isinstance(jewel, je.StandardRareJewel):
+                for rm in jewel.mods:
+                    _apply_jewel_stat(agg, jewel_extra, rm.stat_key, rm.value)
+                continue
+
+        if sp["rakiata"] and (
+            jewel_extra.get("has_penetration", 0.0) > 0.0 or any(nid in V7_PEN_NODES for nid in mega_granted_nids)
+        ):
+            return None
 
     # Full 3-color global support attribute check (+5 per matching color across full skill bar!):
     #   v8 Early (Thunder, no WB, no Unbound): Red=5 (Eff2x3, ElArm2, GlorCarn), Green=3 (Conceal, CDR2, Pin), Blue=4
@@ -1137,12 +1958,46 @@ def eval_v7_build(
     base_s = v10.BASE_STR + int(agg["str"]) + g["flat_str"]
     base_d = v10.BASE_DEX + int(agg["dex"]) + g["flat_dex"]
     base_i = v10.BASE_INT + int(agg["int"]) + g["flat_int"]
-    if attr_split_override is not None:
-        ns_o, nd_o, ni_o = attr_split_override
-        assert ns_o + nd_o + ni_o == n_attr, f"attr_split_override {attr_split_override} != n_attr {n_attr}"
+    if travel_map is not None:
+        ns_o = sum(1 for n in all_nodes if n in v10.ATTR_NODES and travel_map[n] == "str")
+        nd_o = sum(1 for n in all_nodes if n in v10.ATTR_NODES and travel_map[n] == "dex")
+        ni_o = sum(1 for n in all_nodes if n in v10.ATTR_NODES and travel_map[n] == "int")
+        assert ns_o + nd_o + ni_o == n_attr, f"travel_map count {(ns_o, nd_o, ni_o)} != n_attr {n_attr}"
+        eff_tmap: Mapping[str, str] = travel_map
         tot_str = base_s + 5 * ns_o
         tot_dex = base_d + 5 * nd_o
         tot_int = base_i + 5 * ni_o
+        tl_ds, tl_dd, tl_di = compute_time_lost_travel_attr_deltas(tl_small_sets, eff_tmap)
+        tot_str += tl_ds
+        tot_dex += tl_dd
+        tot_int += tl_di
+        if agg["str_pct"] != 0.0:
+            tot_str = math.floor(tot_str * (1.0 + agg["str_pct"] / 100.0))
+        if agg["dex_pct"] != 0.0:
+            tot_dex = math.floor(tot_dex * (1.0 + agg["dex_pct"] / 100.0))
+        if agg["int_pct"] != 0.0:
+            tot_int = math.floor(tot_int * (1.0 + agg["int_pct"] / 100.0))
+        attr_split = (ns_o, nd_o, ni_o)
+        attr_shortfall = 0
+        if tot_str < req_s or tot_dex < req_d or tot_int < req_i:
+            return None
+    elif attr_split_override is not None:
+        ns_o, nd_o, ni_o = attr_split_override
+        assert ns_o + nd_o + ni_o == n_attr, f"attr_split_override {attr_split_override} != n_attr {n_attr}"
+        eff_tmap = default_travel_map(all_nodes, (ns_o, nd_o, ni_o))
+        tot_str = base_s + 5 * ns_o
+        tot_dex = base_d + 5 * nd_o
+        tot_int = base_i + 5 * ni_o
+        tl_ds, tl_dd, tl_di = compute_time_lost_travel_attr_deltas(tl_small_sets, eff_tmap)
+        tot_str += tl_ds
+        tot_dex += tl_dd
+        tot_int += tl_di
+        if agg["str_pct"] != 0.0:
+            tot_str = math.floor(tot_str * (1.0 + agg["str_pct"] / 100.0))
+        if agg["dex_pct"] != 0.0:
+            tot_dex = math.floor(tot_dex * (1.0 + agg["dex_pct"] / 100.0))
+        if agg["int_pct"] != 0.0:
+            tot_int = math.floor(tot_int * (1.0 + agg["int_pct"] / 100.0))
         attr_split = (ns_o, nd_o, ni_o)
         attr_shortfall = 0
         if tot_str < req_s or tot_dex < req_d or tot_int < req_i:
@@ -1153,7 +2008,7 @@ def eval_v7_build(
         need_i = max(0, math.ceil((req_i - base_i) / 5.0))
         used_a = need_s + need_d + need_i
         attr_shortfall = max(0, used_a - n_attr)
-        if attr_shortfall > 0 and len(node_ids) >= budget:
+        if attr_shortfall > 0 and len(all_nodes) >= budget:
             return None
         rem_a = max(0, n_attr - used_a)
         # With Hinekora's Sight (+850/+920 Acc -> 100% hit), favor Int for extra Max Mana (+10/node -> stronger Mana sustain!)
@@ -1163,17 +2018,38 @@ def eval_v7_build(
         else:
             ex_d = rem_a // 2
             ex_i = rem_a - ex_d
-        tot_str = base_s + 5 * min(n_attr, need_s)
-        tot_dex = base_d + 5 * (need_d + ex_d) if attr_shortfall == 0 else base_d + 5 * (max(0, n_attr - need_s) // 2)
-        tot_int = (
-            base_i + 5 * (need_i + ex_i)
-            if attr_shortfall == 0
-            else base_i + 5 * (max(0, n_attr - need_s) - max(0, n_attr - need_s) // 2)
-        )
-        attr_split = (need_s, need_d + ex_d, need_i + ex_i)
+        ns_calc = min(n_attr, need_s)
+        nd_calc = (need_d + ex_d) if attr_shortfall == 0 else (max(0, n_attr - need_s) // 2)
+        ni_calc = (need_i + ex_i) if attr_shortfall == 0 else (max(0, n_attr - need_s) - max(0, n_attr - need_s) // 2)
+        attr_split = (ns_calc, nd_calc, ni_calc)
+        eff_tmap = default_travel_map(all_nodes, attr_split)
+        tot_str = base_s + 5 * ns_calc
+        tot_dex = base_d + 5 * nd_calc
+        tot_int = base_i + 5 * ni_calc
+        tl_ds, tl_dd, tl_di = compute_time_lost_travel_attr_deltas(tl_small_sets, eff_tmap)
+        tot_str += tl_ds
+        tot_dex += tl_dd
+        tot_int += tl_di
+        if agg["str_pct"] != 0.0:
+            tot_str = math.floor(tot_str * (1.0 + agg["str_pct"] / 100.0))
+        if agg["dex_pct"] != 0.0:
+            tot_dex = math.floor(tot_dex * (1.0 + agg["dex_pct"] / 100.0))
+        if agg["int_pct"] != 0.0:
+            tot_int = math.floor(tot_int * (1.0 + agg["int_pct"] / 100.0))
+        if tl_small_sets and len(all_nodes) >= budget and (tot_str < req_s or tot_dex < req_d or tot_int < req_i):
+            return None
 
-    # === SPIRIT (Lead me through Grace) ===
-    spirit_avail = 100 + (g["body_ev"] // 20) + (g["body_es"] // 8)
+    # === SPIRIT (Lead me through Grace + Against the Darkness Spirit + Flesh Crucible penalties/Keystones) ===
+    raw_spirit_avail = 100 + (g["body_ev"] // 20) + (g["body_es"] // 8) + round(jewel_extra.get("flat_spirit", 0.0))
+    if "Embrace the Night" in active_keystones:
+        spirit_avail = 0
+    else:
+        ks_spirit_mult = 0.50 if "Lord of the Wilds" in active_keystones else 1.0
+        spirit_avail = (
+            math.floor(raw_spirit_avail * fc_spirit_mult * ks_spirit_mult)
+            if (fc_spirit_mult != 1.0 or ks_spirit_mult != 1.0)
+            else raw_spirit_avail
+        )
     has_dialla = tier == "chase"
     grim_sp = 54 if has_dialla else 60
     her_decl_active = vc["uses_her_decl"] and (tier in ("late", "chase"))
@@ -1188,31 +2064,49 @@ def eval_v7_build(
     # === DEFENSES (Verbatim PoE2 1.0 Campaign Bonuses: Act 1 +20 Life, Act 4 Kaom's Lesson +30% AR/EV/ES,
     #     Act 4 Eye of Hinekora +5% Max Mana, Act 5 Mysterious Vial +5% Max Life; C2: 1.5x Meditate Overflow!) ===
     base_life = 28 + 12 * lv + 2 * tot_str + g["flat_life"] + agg["life_flat"] + 20.0
-    life = int(v10.lua_round(base_life * (1.0 + (agg["life_pct"] + 5.0) / 100.0)))
+    life = int(v10.lua_round(base_life * (1.0 + (agg["life_pct"] + 5.0) / 100.0) * fc_life_mult))
+    if "Chaos Inoculation" in active_keystones:
+        life = 1
     base_mana = 34 + 4 * lv + 2 * tot_int + g["flat_mana"] + agg["mana_flat"]
-    mana = int(v10.lua_round(base_mana * (1.0 + (agg["mana_pct"] + 5.0) / 100.0)))
+    mana = int(v10.lua_round(base_mana * (1.0 + (agg["mana_pct"] + 5.0) / 100.0) * fc_mana_mult))
 
     spec_ward_es = float(g["body_ev"] // 12) if agg["spectral_ward"] > 0 else 0.0
     es_glob = agg["es_pct"] + g["gear_es_pct"] + 30.0  # Act 4 Kaom's Lesson (+30% global EV/ES)
     body_es = g["body_es"] * (1.0 + (es_glob + agg["body_es_inc"]) / 100.0)
     helm_es = g["helm_es"] * (1.0 + (es_glob + agg["helm_es_inc"]) / 100.0)
     other_es = (g["flat_es"] - g["body_es"] - g["helm_es"] + spec_ward_es) * (1.0 + es_glob / 100.0)
-    es = int(v10.lua_round(body_es + helm_es + other_es))
+    es = int(v10.lua_round((body_es + helm_es + other_es) * fc_defences_mult))
+
+    keystone_mana_cost_mult = 1.0
+    keystone_mana_rec_mult = 1.0
+    if "Eldritch Battery" in active_keystones:
+        mana += es
+        es = 0
+        keystone_mana_cost_mult *= 2.0
+    if "Mind Over Matter" in active_keystones:
+        agg["mom_pct"] = 100.0
+        keystone_mana_rec_mult *= 0.50
 
     # Static out-of-combat pre-hit Evasion (STRICTLY 0% Agile Succession / 0% Blind!)
     ev_glob = agg["evasion_pct"] + 30.0  # Act 4 Kaom's Lesson (+30% global EV/ES)
     body_ev = g["body_ev"] * (1.0 + (ev_glob + agg["body_ev_inc"]) / 100.0)
     other_ev = (g["flat_ev"] - g["body_ev"]) * (1.0 + ev_glob / 100.0)
-    ev_static = int(v10.lua_round(body_ev + other_ev))
+    ev_static = int(v10.lua_round((body_ev + other_ev) * fc_defences_mult))
     ev_wd3 = int(v10.lua_round(ev_static * 1.30))
 
     # Verbatim PoE2 1.0 net res penalty: -60% (6 acts) + 10% (Acts 1-3) + 5% (Act 4 Tattoos) = -45% entering Early Maps;
     # -40% in Mid/Late/Chase once Atlas Expedition Vorana's Boon (+5% All Ele Res) is unlocked!
     res_pen = 45 if tier == "early" else 40
-    f_res = min(75, g["fire_res"] + int(agg["fire_res"]) - res_pen)
-    c_res = min(75, g["cold_res"] + int(agg["cold_res"]) - res_pen)
-    l_res = min(75, g["light_res"] + int(agg["light_res"]) - res_pen)
-    ch_res = min(75, g["chaos_res"] + int(agg["chaos_res"]))
+    max_f_res = min(90, 75 + int(agg["max_fire_res"]))
+    max_c_res = min(90, 75 + int(agg["max_cold_res"]))
+    max_l_res = min(90, 75 + int(agg["max_light_res"]))
+    max_ch_res = min(90, 75 + int(agg["max_chaos_res"]))
+    f_res = min(max_f_res, g["fire_res"] + round(agg["fire_res"]) - res_pen)
+    c_res = min(max_c_res, g["cold_res"] + round(agg["cold_res"]) - res_pen)
+    l_res = min(max_l_res, g["light_res"] + round(agg["light_res"]) - res_pen)
+    ch_res = (
+        100 if "Chaos Inoculation" in active_keystones else min(max_ch_res, g["chaos_res"] + round(agg["chaos_res"]))
+    )
     min_ch_req = 70 if tier == "early" else 75
     if min(f_res, c_res, l_res) < 75 or ch_res < min_ch_req:
         return None
@@ -1232,8 +2126,14 @@ def eval_v7_build(
     phys_mh_med = pool_med_with_mom
     ele_mh = int(v10.lua_round(pool_with_mom / max(0.10, 1.0 - min(f_res, c_res, l_res) / 100.0)))
     ele_mh_med = int(v10.lua_round(pool_med_with_mom / max(0.10, 1.0 - min(f_res, c_res, l_res) / 100.0)))
-    chaos_mh = int(v10.lua_round((life + mom_pool_static + es / 2.0) / max(0.10, 1.0 - ch_res / 100.0)))
-    chaos_mh_med = int(v10.lua_round((life + mom_pool_static + overflow_es / 2.0) / max(0.10, 1.0 - ch_res / 100.0)))
+    if "Chaos Inoculation" in active_keystones:
+        chaos_mh = int(v10.lua_round(pool_with_mom * 10.0))
+        chaos_mh_med = int(v10.lua_round(pool_med_with_mom * 10.0))
+    else:
+        chaos_mh = int(v10.lua_round((life + mom_pool_static + es / 2.0) / max(0.10, 1.0 - ch_res / 100.0)))
+        chaos_mh_med = int(
+            v10.lua_round((life + mom_pool_static + overflow_es / 2.0) / max(0.10, 1.0 - ch_res / 100.0))
+        )
 
     enemy_acc = 1250.0
     ev_c_static = min(0.95, max(0.0, 1.0 - (1.25 * enemy_acc) / (enemy_acc + (ev_static * 0.25) ** 0.9)))
@@ -1247,43 +2147,60 @@ def eval_v7_build(
         low_life_uptime = round(min(0.05, 0.05 * (1.0 - full_life_uptime)), 4)
     else:
         full_life_uptime, low_life_uptime = compute_killer_instinct_uptimes(
-            es, overflow_es, ev_c_static, ch_res, use_meditate
+            es, overflow_es, ev_c_static, min(75, ch_res), use_meditate
         )
     killer_instinct_add = (
         full_life_uptime * agg["inc_atk_full_life"] + low_life_uptime * agg["inc_atk_low_life"]
     ) / 100.0
+    keystone_dmg_mult = fc_damage_mult
+
+    # Movement speed floor check (less_ms is NEVER a zero-cost penalty!)
+    raw_ms_pct = g["inc_ms"] + agg["move_speed"] + g["ms_pen"]
+    eff_ms_pct = (
+        round(((1.0 + raw_ms_pct / 100.0) * fc_ms_mult - 1.0) * 100.0, 1) if fc_ms_mult != 1.0 else round(raw_ms_pct, 1)
+    )
+    if fc_ms_mult < 1.0 and eff_ms_pct < 0.0:
+        return None
 
     # === OFFENSE ===
-    acc = (6 * lv + 6 * tot_dex + g["flat_acc"] + agg["acc_flat"]) * (1.0 + agg["acc_pct"] / 100.0)
+    acc_mult_ks = 2.0 if "Resolute Technique" in active_keystones else 1.0
+    acc = (6 * lv + 6 * tot_dex + g["flat_acc"] + agg["acc_flat"]) * (1.0 + agg["acc_pct"] / 100.0) * acc_mult_ks
     hit_chance = v10.pob2_hit_chance(acc, 980.0)
 
     mh, oh = g["mh"], g["oh"]
     sa_base_lv = {"early": 17, "mid": 19, "late": 20, "chase": 21}[tier]
-    sa_lv = sa_base_lv + g["plus_melee"] + g["strike_gem_lv"] + g["sa_prism_lv"]
+    sa_lv = sa_base_lv + g["plus_melee"] + g["strike_gem_lv"] + g["sa_prism_lv"] + jewel_sa_lv
     sa_s_ad = v10.SA_STRIKE_AD[min(sa_lv, max(v10.SA_STRIKE_AD))]
     sa_d_ad = v10.SA_DASH_AD[min(sa_lv, max(v10.SA_DASH_AD))]
     sa_base_mana = v10.SA_MANA[min(sa_lv, max(v10.SA_MANA))]
 
     nonmelee_lv = {"early": 17, "mid": 19, "late": 20, "chase": 21}[tier]
     ee_gem_lv = min(20, nonmelee_lv)
-    shroud_eff_lv = min(20, nonmelee_lv) + g["plus_melee"]
-    grim_lv = nonmelee_lv + (1 if has_dialla else 0)
+    shroud_eff_lv = min(20, nonmelee_lv) + g["plus_melee"] + jewel_shroud_lv
+    grim_lv = min(max(v10.GRIM_DARK_INC), nonmelee_lv + (1 if has_dialla else 0) + jewel_grim_lv)
     grim_q = 25 if has_dialla else 20
-    whisp_ch = v10.WHISPERS_EXTRA_CH[nonmelee_lv] + 0.10
+    whisp_lv_eff = min(max(v10.WHISPERS_EXTRA_CH), nonmelee_lv + jewel_whisp_lv)
+    ecl_lv_eff = min(max(v10.ECLIPSE_DRAIN_BASE), nonmelee_lv + jewel_ecl_lv)
+    whisp_ch = v10.WHISPERS_EXTRA_CH[whisp_lv_eff] + 0.10
     max_dark = 30 + int(agg["max_darkness"])
     grim_dark_inc = v10.GRIM_DARK_INC[grim_lv] + 0.0025 * grim_q
     eff_dark = max_dark * (1.0 + grim_dark_inc)
     dark_more = 1.0 + 0.02 * eff_dark
-    cloak_guard = int(v10.lua_round(eff_dark * v10.CLOAK_GUARD_PER_DARK[nonmelee_lv])) if uses_cloak_tier else 0
+    cloak_guard = (
+        int(v10.lua_round(eff_dark * v10.CLOAK_GUARD_PER_DARK[min(nonmelee_lv, max(v10.CLOAK_GUARD_PER_DARK))]))
+        if uses_cloak_tier
+        else 0
+    )
     shades_total = 3 + int(agg["shade_limit"])
 
     # Falcon Technique (+1% AS per 20 Dexterity, capped at 12%) + Chakra of Thought (+15% AS while not on Low Mana)
     falcon_as_pct = compute_falcon_as_pct(tot_dex, agg)
-    as_inc_base = (agg["attack_speed"] + agg["skill_speed"] + g["inc_as"] + falcon_as_pct) / 100.0
+    as_inc_clear = (agg["attack_speed"] + agg["skill_speed"] + g["inc_as"] + falcon_as_pct) / 100.0
+    as_inc_base = as_inc_clear + agg["attack_speed_boss"] / 100.0
     as_not_low_mana_add = agg["as_not_low_mana"] / 100.0
     as_sup = 0.20 if sp["rapid2"] else (-0.10 if sp["rigwald2"] else 0.0)
     weapon_avg_aps = 0.5 * (mh["aps"] + oh["aps"])
-    cast_spd = 1.0 + agg["skill_speed"] / 100.0
+    cast_spd = 1.0 + (agg["skill_speed"] + agg["cast_speed"]) / 100.0
 
     def _step_timings(not_low_mana: bool) -> tuple[float, float, float]:
         as_tot = as_inc_base + (as_not_low_mana_add if not_low_mana else 0.0)
@@ -1291,12 +2208,16 @@ def eval_v7_build(
         eff_aps = weapon_avg_aps * (1.0 + as_tot + as_sup)
         return 1.0 / (eff_aps * 1.10), 1.0 / (eff_aps * 0.90), 1.0 / max(0.5, 0.80 * base_aps)
 
-    inev = g["inev_crit"]
+    resolute_tech = "Resolute Technique" in active_keystones
+    avatar_of_fire = "Avatar of Fire" in active_keystones
+    inev = g["inev_crit"] and not resolute_tech
     crit_inc_base = 1.0 + (agg["crit_chance_inc"] + g["inc_crit"]) / 100.0
     crit_inc_amb = crit_inc_base + (agg["cc_ambush"] + g["cc_ambush"]) / 100.0
     grim_crit_inc_bonus = grim_q / 100.0
 
     def get_crit(h_lcrit, cw=0, amb=False, below_max_dark=False):
+        if resolute_tech:
+            return 0.0
         cinc = (crit_inc_amb if amb else crit_inc_base) + (grim_crit_inc_bonus if below_max_dark else 0.0)
         return min(1.0, h_lcrit * cinc + 0.01 * min(10, cw))
 
@@ -1326,6 +2247,7 @@ def eval_v7_build(
     ex_chaos = agg["extra_chaos"] / 100.0
     ex_p_ch = agg["extra_phys_chaos"] / 100.0
     has_ice_bite2 = bool(sp.get("ice_bite2", False))
+    p_light_lucky = min(1.0, max(0.0, jewel_extra.get("lightning_lucky_chance", 0.0)))
 
     more_rig = 1.30 if sp["rigwald2"] else 1.0
     more_cc_b = 1.30 if sp["cc2"] else 1.0
@@ -1364,6 +2286,11 @@ def eval_v7_build(
         bc = h["cold"] * ad
         bf = h["fire"] * ad
         bl = h["light"] * ad
+        if p_light_lucky > 0.0 and h.get("light_max", 0.0) > h.get("light_min", 0.0):
+            l_lo, l_hi = h["light_min"], h["light_max"]
+            l_mean = 0.5 * (l_lo + l_hi)
+            l_lucky = (l_lo + 2.0 * l_hi) / 3.0
+            bl *= 1.0 + p_light_lucky * (l_lucky / l_mean - 1.0)
         # Live-verified PoE2 1.0 (Pin test): Lunaris Boosted ONLY empowers player's Ambushing Strike, NOT Shade Dash echoes!
         c_phys, c_cold, is_emp_lunaris = apply_lunaris_conversion(bp, bc, amb, h["lunaris_boost"], is_shade)
         is_empowered = is_emp_lunaris or (extra_ch_add > 0.0)
@@ -1372,7 +2299,9 @@ def eval_v7_build(
         ib_cold = 0.30 if (has_ice_bite2 and ice_bite_on) else 0.0
         ig = inc_g + harness_add
         # M2: For boss hits with Close Combat II, Shades average 1.15x instead of full 1.30x (player melee stays 1.30x)!
-        eff_more_g = more_g * (more_cc_shade / more_cc_b) if (is_shade and not is_clear and sp["cc2"]) else more_g
+        eff_more_g = (
+            more_g * (more_cc_shade / more_cc_b) if (is_shade and not is_clear and sp["cc2"]) else more_g
+        ) * keystone_dmg_mult
         dp = c_phys * (1.0 + ig + inc_phys) * eff_more_g
         df = (bf + btot * ex_fire) * (1.0 + ig + inc_fire + inc_ele_add) * eff_more_g * more_ea * more_fl * unb_ele
         dc = (
@@ -1380,6 +2309,17 @@ def eval_v7_build(
         )
         dl = (bl + btot * ex_light) * (1.0 + ig + inc_light + inc_ele_add) * eff_more_g * more_ea * more_fl * unb_ele
         dch = (btot * (ex_chaos + extra_ch_add) + bp * ex_p_ch) * (1.0 + ig + inc_chaos) * eff_more_g
+        if avatar_of_fire:
+            # Avatar of Fire: 75% of Damage Converted to Fire, deal no Non-Fire Damage
+            df = (
+                (bf + 0.75 * (c_phys + c_cold + bl) + btot * ex_fire)
+                * (1.0 + ig + inc_fire + inc_ele_add)
+                * eff_more_g
+                * more_ea
+                * more_fl
+                * unb_ele
+            )
+            dp = dc = dl = dch = 0.0
 
         eff_mon_ele = 0.0 if is_clear else mon_ele
         eff_mon_pdr = 0.0 if is_clear else mon_pdr
@@ -1496,7 +2436,7 @@ def eval_v7_build(
         ) / 100.0 + inc_cond_add
         inc_a = agg["inc_area"] / 100.0
         inc_pr = agg["inc_proj"] / 100.0
-        ee_more = 1.25
+        ee_more = 1.25 * keystone_dmg_mult
         ee_c = (agg["extra_cold"] + g["extra_cold"]) / 100.0
         ee_l = (agg["extra_light"] + g["extra_light"]) / 100.0
         ee_f = (agg["extra_fire"] + g["extra_fire"]) / 100.0
@@ -1546,26 +2486,31 @@ def eval_v7_build(
 
     # 2. CONTINUOUS 30-CYCLE DISCRETE-EVENT BOSS TIMELINE (5 warmup + 25 steady!)
     glory_gen_mult = 1.0 + g.get("inc_glory_gen", 0.0) / 100.0
-    whisp_cd = 6.0 / 1.40
+    cdr_add = agg["cdr_inc"] / 100.0
+    whisp_cd = 6.0 / (1.40 + cdr_add)
     if vc["shroud_1charge"]:
         shroud_max_ch = 1
-        shroud_cd = 9.0 / 1.20
+        shroud_cd = 9.0 / (1.20 + cdr_add)
         shroud_sw_mult = 1.00
     else:
         shroud_max_ch = 2
-        shroud_cd = 9.0 / (1.20 * 0.60)
+        shroud_cd = 9.0 / ((1.20 + cdr_add) * 0.60)
         shroud_sw_mult = 1.50
     t_whisp = 0.80 / cast_spd
     t_ecl_cast = 0.75 / cast_spd
     mg_boss = more_cc_b * more_iso * more_rig
 
-    cost_div = 1.0 + agg["mana_cost_eff"] / 100.0
+    mana_cost_life_conv = min(0.50, jewel_extra.get("mana_cost_to_life", 0.0) / 100.0)
+    mana_cost_inc_mult = 1.0 + agg["mana_cost_inc"] / 100.0
+    cost_div = (1.0 + agg["mana_cost_eff"] / 100.0) / max(
+        0.01, (1.0 - mana_cost_life_conv) * keystone_mana_cost_mult * mana_cost_inc_mult
+    )
     sa_cost = (sa_base_mana * sp["cost_mult"]) / cost_div
     ee_cost = (v10.EE_MANA[ee_gem_lv] * 0.60 * 1.20) / cost_div if vc["use_ee"] else 0.0
-    whisp_one_cost = (v10.WHISPERS_MANA[nonmelee_lv] * 0.60 * 1.30) / cost_div
+    whisp_one_cost = (v10.WHISPERS_MANA[whisp_lv_eff] * 0.60 * 1.30) / cost_div
     shroud_base_mana = v10.SHROUD_MANA[min(shroud_eff_lv, max(v10.SHROUD_MANA))]
     shroud_one_cost = (shroud_base_mana * 0.60 * 1.20 * shroud_sw_mult) / cost_div
-    ecl_one_cost = (v10.ECLIPSE_MANA[nonmelee_lv] * 0.60) / cost_div
+    ecl_one_cost = (v10.ECLIPSE_MANA[ecl_lv_eff] * 0.60) / cost_div
 
     clarity_reg = 50.0 if vc["uses_clarity2"] else 0.0
     # Act 3 Venom Draught of Clarity (+25% Mana Regeneration Rate) + Act 4 Goddess of Justice (+30% Flask Mana Recovery)
@@ -1575,14 +2520,14 @@ def eval_v7_build(
     tot_mreg_pct = g["mana_regen_pct"] + agg["mana_regen_pct"] + clarity_reg + 25.0
     tot_mreg_ecl = tot_mreg_pct + agg["stealth_mana_regen"]
     flask_mana_rec_pct = 30.0 + agg["flask_mana_rec_inc"]
-    base_reg_norm = (0.04 * mana) * (1.0 + tot_mreg_pct / 100.0)
-    base_reg_ecl = (0.04 * mana) * (1.0 + tot_mreg_ecl / 100.0)
+    base_reg_norm = (0.04 * mana) * (1.0 + tot_mreg_pct / 100.0) * keystone_mana_rec_mult
+    base_reg_ecl = (0.04 * mana) * (1.0 + tot_mreg_ecl / 100.0) * keystone_mana_rec_mult
     # Verbatim Lavianga's Spirits 20Q (Laviangas_Spirits.txt): 185 base Mana over 2.0s * (1 - roll/100) * 1.20 (20Q);
     # Flask Mana Recovery stacks ADDITIVELY with Celestial Concoction Mana Regen!
     lav_base = (185.0 * (1.0 - lavianga_roll_pct / 100.0) * 1.20 / 2.0) if tier != "early" else 0.0
-    lav_norm = lav_base * (1.0 + (tot_mreg_pct + flask_mana_rec_pct) / 100.0)
-    lav_ecl = lav_base * (1.0 + (tot_mreg_ecl + flask_mana_rec_pct) / 100.0)
-    mreg_not_low_extra_ps = (0.04 * mana + lav_base) * (agg["mreg_not_low_mana"] / 100.0)
+    lav_norm = lav_base * (1.0 + (tot_mreg_pct + flask_mana_rec_pct) / 100.0) * keystone_mana_rec_mult
+    lav_ecl = lav_base * (1.0 + (tot_mreg_ecl + flask_mana_rec_pct) / 100.0) * keystone_mana_rec_mult
+    mreg_not_low_extra_ps = (0.04 * mana + lav_base) * (agg["mreg_not_low_mana"] / 100.0) * keystone_mana_rec_mult
     shroud_shade_dur = 6.0 * (1.0 + agg["shade_dur_inc"] / 100.0)
     m_leech_pct = g.get("phys_mana_leech", 0.0)
 
@@ -1590,7 +2535,7 @@ def eval_v7_build(
     # CD = 12.0 / 1.40 = 8.571s!
     unb_lv = min(20, nonmelee_lv)
     unb_dur = {17: 9.6, 19: 9.8, 20: 9.9}[unb_lv] * 1.35
-    unb_cd = 12.0 / 1.40
+    unb_cd = 12.0 / (1.40 + cdr_add)
     freeze_buildup_mult = 1.0 + agg["freeze_buildup_inc"] / 100.0
     freeze_dur_mult = max(0.1, 1.0 + agg["freeze_dur_inc"] / 100.0)
     chill_dur_mult = max(0.1, 1.0 + agg["chill_dur_inc"] / 100.0)
@@ -1968,7 +2913,7 @@ def eval_v7_build(
                     ecl_start_dark,
                     3.0,
                     grace=5.0,
-                    base_drain=v10.ECLIPSE_DRAIN_BASE[nonmelee_lv] + 2.0,
+                    base_drain=v10.ECLIPSE_DRAIN_BASE[ecl_lv_eff] + 2.0,
                     max_dark=max_dark,
                 )
                 # M6: Exact deterministic 4-cycle retention pattern matching 25% chance to retain 40% Glory!
@@ -2476,7 +3421,7 @@ def eval_v7_build(
     ev_glob_combat = ev_glob + agg["ev_hit_recently"] * agile_succession_uptime
     body_ev_combat = g["body_ev"] * (1.0 + (ev_glob_combat + agg["body_ev_inc"]) / 100.0)
     other_ev_combat = (g["flat_ev"] - g["body_ev"]) * (1.0 + ev_glob_combat / 100.0)
-    ev_combat = int(v10.lua_round(body_ev_combat + other_ev_combat))
+    ev_combat = int(v10.lua_round((body_ev_combat + other_ev_combat) * fc_defences_mult))
     blind_acc_red = min(0.50, blind_uptime * 0.20 * (1.0 + agg["blind_effect_inc"] / 100.0))
     enemy_acc_combat = enemy_acc * (1.0 - blind_acc_red)
     ev_c_combat = min(0.95, max(0.0, 1.0 - (1.25 * enemy_acc_combat) / (enemy_acc_combat + (ev_combat * 0.25) ** 0.9)))
@@ -2486,7 +3431,7 @@ def eval_v7_build(
 
     # 1. Unconditional Clear DPS (fresh pack: 0% Biting Frost, 0% Vile Wounds, 0% Crashing Wave, 0% Echoing, 0% Blind;
     #    Falcon Technique + tracked Chakra of Thought AS uptime + Killer Instinct honest uptime apply!)
-    avg_aps = weapon_avg_aps * (1.0 + as_inc_base + as_not_low_mana_add * chakra_as_uptime + as_sup)
+    avg_aps = weapon_avg_aps * (1.0 + as_inc_clear + as_not_low_mana_add * chakra_as_uptime + as_sup)
     sa_strike_aps = avg_aps * 1.10
     sa_dash_aps = avg_aps * 0.90
     clr_taken = 1.10 if her_decl_active else 1.0  # Entering pack Presence triggers 4s Intimidate (+10% inc taken)
@@ -2501,12 +3446,16 @@ def eval_v7_build(
     p2 = 1.0 - (1.0 - p1) ** 2
     ee_clr_p = (min(t_seq / ee_cd, 2.0 * p2 + p1)) if vc["use_ee"] else 0.0
     clear_dps = (
-        s1_c
-        + s2_c
-        + s1_c
-        + clear_shades * d1_c
-        + ee_clr_p * ee_hit_dmg(0, False, clr_taken, inc_cond_add=killer_instinct_add)
-    ) / t_seq
+        (
+            s1_c
+            + s2_c
+            + s1_c
+            + clear_shades * d1_c
+            + ee_clr_p * ee_hit_dmg(0, False, clr_taken, inc_cond_add=killer_instinct_add)
+        )
+        / t_seq
+        * fc_ms_mult
+    )
 
     mana_cost_ecl = sn["ecl_mana_spent"] / max(0.01, sn["ecl_time_tot"])
     mana_cost_norm = sn["norm_mana_spent"] / max(0.01, sn["norm_time_tot"])
@@ -2539,6 +3488,7 @@ def eval_v7_build(
     pool_floor = float(POOL_FLOORS[tier])
     phys_pen = 1.0 if pool >= pool_floor else (pool / pool_floor) ** 3.0
     attr_pen = 1.0 / (1.0 + 0.15 * attr_shortfall)
+    ms_pen = fc_ms_mult**1.5 if fc_ms_mult < 1.0 else 1.0
     score = (
         (sustained_boss_dps / 1_000_000.0) ** 0.45
         * (ecl_burst_dps / 1_000_000.0) ** 0.20
@@ -2549,12 +3499,25 @@ def eval_v7_build(
         * sustain_pen
         * phys_pen
         * attr_pen
+        * ms_pen
     )
 
     if not detailed:
         return score
 
     # M3/M6: Independent empty-start (0 Glory, 0 Darkness, 0 Fury) & median 75% Lavianga roll stress checks!
+    jewel_fwd_kwargs = {
+        "jewel_loadout": jewel_loadout,
+        "disconnected_nodes": disconnected_nodes,
+        "amulet_anoint": amulet_anoint,
+        "meta_skills": meta_skills,
+        "meta_keystones": meta_keystones,
+        "meta_notables": meta_notables,
+        "good_notables": good_notables,
+        "build_dump_stats": build_dump_stats,
+        "enforce_jewel_tier_budget": enforce_jewel_tier_budget,
+        "travel_map": travel_map,
+    }
     empty_ttk_22m = None
     lav75_ok = None
     if not empty_start and lavianga_roll_pct == 75.0:
@@ -2571,6 +3534,7 @@ def eval_v7_build(
             shroud_blinds=shroud_blinds,
             shroud_in_hit_range=shroud_in_hit_range,
             full_life_uptime_override=full_life_uptime_override,
+            **jewel_fwd_kwargs,
         )
         empty_ttk_22m = r_empty["offense"]["ttk_uber_22m"] if r_empty else None
         lav75_ok = bool(sustain_ok_exact)
@@ -2588,6 +3552,7 @@ def eval_v7_build(
             shroud_blinds=shroud_blinds,
             shroud_in_hit_range=shroud_in_hit_range,
             full_life_uptime_override=full_life_uptime_override,
+            **jewel_fwd_kwargs,
         )
         empty_ttk_22m = r_empty["offense"]["ttk_uber_22m"] if r_empty else None
         if tier != "early":
@@ -2604,6 +3569,7 @@ def eval_v7_build(
                 shroud_blinds=shroud_blinds,
                 shroud_in_hit_range=shroud_in_hit_range,
                 full_life_uptime_override=full_life_uptime_override,
+                **jewel_fwd_kwargs,
             )
             lav75_ok = bool(
                 r_75
@@ -2615,7 +3581,7 @@ def eval_v7_build(
         else:
             lav75_ok = True
 
-    return {
+    res_out = {
         "score": round(score, 4),
         "variant": variant_key,
         "label": vc["label"],
@@ -2629,7 +3595,7 @@ def eval_v7_build(
         else (
             ASC_NODES_V6 if not vc["use_unbound"] else (ASC_NODES_V7_CHASE if use_meditate else ASC_NODES_V7_NONCHASE)
         ),
-        "points": len(node_ids),
+        "points": len(all_nodes),
         "jewels": n_jewel,
         "attrs": {
             "str": tot_str,
@@ -2709,7 +3675,7 @@ def eval_v7_build(
             "ttk_arbiter_5m": ttk_5m,
             "ttk_uber_22m": ttk_22m,
             "ttk_uber_22m_empty_start": empty_ttk_22m,
-            "move_speed_pct": round(g["inc_ms"] + agg["move_speed"] + g["ms_pen"], 1),
+            "move_speed_pct": eff_ms_pct,
             "inc_aoe_pct": round((35.0 if sp["vorana"] else 0.0) + g["inc_aoe"] + agg["inc_aoe"], 1),
         },
         "sustain": {
@@ -2750,9 +3716,25 @@ def eval_v7_build(
             "flask_mana_rec_inc": round(agg["flask_mana_rec_inc"], 1),
             "altered_brain_used_flask_uptime": 0.0,
         },
-        "notables": sorted([v10.EFF_NODES[n].get("name", "") for n in node_ids if v10.EFF_NODES[n].get("isNotable")]),
-        "nodes": sorted(node_ids, key=int),
+        "notables": sorted(
+            [v10.RAW_NODES[n].get("name", "") for n in all_nodes if v10.RAW_NODES.get(n, {}).get("isNotable")]
+        ),
+        "nodes": sorted(all_nodes, key=int),
     }
+    if use_custom_jewels or disc_nodes:
+        res_out["disconnected_nodes"] = sorted(disc_nodes, key=int)
+        res_out["jewel_eval"] = {
+            "tier": tier,
+            "total_price_div": jewel_validation.total_price_div if jewel_validation else 0.0,
+            "per_jewel_prices": list(jewel_validation.per_jewel_prices) if jewel_validation else [],
+            "jewels": [serialize_jewel(jw) for jw in (jewel_loadout or ())],
+            "active_keystones": sorted(active_keystones),
+            "megalomaniac_granted": mega_granted_names,
+            "megalomaniac_duplicates": mega_dup_names,
+            "time_lost": time_lost_reports,
+            "against_the_darkness": atd_reports,
+        }
+    return res_out
 
 
 def optimize_v7_variant(variant_key, tier, sup_key, budget):

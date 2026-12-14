@@ -5,11 +5,12 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections import defaultdict
+from collections import defaultdict, deque
 from pathlib import Path
 
 import jsonschema
 
+from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import paths as P
 
 SCHEMA = json.loads(P.BUILD_SCHEMA_JSON.read_text())
@@ -95,10 +96,52 @@ def test_invoker_pack_schema_topology_and_legality():
         assert prev_reg < set(reg_nids), f"{fn} is not a strict superset of previous stage"
         prev_reg = set(reg_nids)
 
-        # Cycles == 0 and no dead-end attribute leaves across ALL 10 stages
-        nset = set(reg_nids) | {monk_start}
-        edges = sum(1 for u in nset for v in ADJ[u] if v in nset and int(u) < int(v))
-        assert edges - len(nset) + 1 == 0, f"{fn} has passive tree cycle(s)"
+        # Connected base tree must have Cycles == 0; any disconnected nodes must be legally unlocked
+        # by an equipped From Nothing or Controlled Metamorphosis jewel in this stage's passives!
+        reg_set = set(reg_nids)
+        conn_nset: set[str] = {monk_start}
+        dq: deque[str] = deque([monk_start])
+        while dq:
+            u = dq.popleft()
+            for v in ADJ[u]:
+                if v in reg_set and v not in conn_nset:
+                    conn_nset.add(v)
+                    dq.append(v)
+        edges = sum(1 for u in conn_nset for v in ADJ[u] if v in conn_nset and int(u) < int(v))
+        assert edges - len(conn_nset) + 1 == 0, f"{fn} has passive tree cycle(s)"
+
+        disc_nids = sorted(reg_set - (conn_nset - {monk_start}), key=int)
+        if disc_nids:
+            geom = je.get_default_geometry()
+            unlocked: set[str] = set()
+            ring_by_lbl = {
+                "Very Small": "very_small",
+                "Small": "small",
+                "Medium-Small": "medium_small",
+                "Medium": "medium",
+                "Medium-Large": "medium_large",
+                "Large": "large",
+                "Very Large": "very_large",
+                "Massive": "massive",
+            }
+            for p_entry in doc["passives"]:
+                pnid = ID2NID[p_entry["id"]]
+                if pnid not in conn_nset or not geom.is_regular_jewel_socket(pnid):
+                    continue
+                uname = p_entry.get("unique_name")
+                atxt = p_entry.get("additional_text") or ""
+                if uname == "From Nothing":
+                    m = re.search(r"Passives in Radius of (.+?) can be Allocated", atxt)
+                    assert m, f"{fn}: From Nothing socket {pnid} missing keystone line"
+                    unlocked |= geom.from_nothing_allocatable(m.group(1).strip())
+                elif uname == "Controlled Metamorphosis":
+                    m = re.search(r"Only affects Passives in (.+?) Ring", atxt)
+                    assert m and m.group(1).strip() in ring_by_lbl, (
+                        f"{fn}: Controlled Metamorphosis socket {pnid} missing ring line"
+                    )
+                    unlocked |= geom.controlled_metamorphosis_allocatable(pnid, ring_by_lbl[m.group(1).strip()])
+            illegal_disc = [n for n in disc_nids if n not in unlocked]
+            assert not illegal_disc, f"{fn} has illegally disconnected passive(s): {illegal_disc}"
 
         for sk in doc["skills"]:
             sid = sk["id"]
