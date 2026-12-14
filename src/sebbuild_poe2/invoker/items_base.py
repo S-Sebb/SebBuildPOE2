@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 PoE2 1.0.0 Overhauled Invoker Dagger (v10) Literal Item Engine.
 

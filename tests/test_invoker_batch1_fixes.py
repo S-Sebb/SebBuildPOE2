@@ -210,7 +210,7 @@ def test_freeze_buildup_shock_chance_and_first_principle_parsing():
 
 def test_hard_defense_pool_floor_gates():
     assert v7sim.POOL_FLOORS == {"early": 5800, "mid": 6200, "late": 6800, "chase": 7000}
-    assert opt.POOL_FLOORS == v7sim.POOL_FLOORS
+    assert not hasattr(opt, "POOL_FLOORS")
 
     # Rejects below-floor candidates even when sustain_ok is True
     for tier, floor in v7sim.POOL_FLOORS.items():
@@ -311,10 +311,85 @@ def test_honest_ailment_and_unbound_fury_math():
     assert r_mid["offense"]["unb_uptime_pct"] < 25.0
     assert r_chase["offense"]["unb_uptime_pct"] < 40.0
 
-    # Verify sim source no longer has unconditional Chill or hardcoded 0.35 Shock/Ignite or 1.5 Fury/hit
-    sim_src = (Path(v7sim.__file__)).read_text()
-    assert "fury_per_hit = 1.0 +" not in sim_src
-    assert "shock_val * 0.35" not in sim_src
+    # Behavioral check 1: Small Cold hit below 30% Chill cutoff fails to Chill and awards 0 Fury
+    tr_chill = v7sim.AilmentTracker(boss_ail_thresh=5_000_000.0, use_unbound=True, has_harness=True)
+    tr_chill.on_hits(0.0, (2, 200_000.0, 200_000.0, 0.0, 0.0))  # 100k/hit -> chill_mag ~ 10.5% < 30%
+    assert tr_chill.chill_until_t < 0.0
+    assert tr_chill.unb_fury == 0.0
+    _, h_add_small = tr_chill.taken_and_harness(0.5)
+    assert h_add_small == 0.0
+
+    # Behavioral check 2: Rolling-duration Shock (8s) expires strictly without wholesale extension by a tiny hit
+    # and without double-counting Shock chance via an independent Shocked Ground roll!
+    tr_sh = v7sim.AilmentTracker(boss_ail_thresh=5_000_000.0, shock_chance_mult=1.45, use_unbound=True)
+    tr_sh.on_hits(0.0, (1, 4_000_000.0, 0.0, 0.0, 4_000_000.0))  # p_sh_1 = min(1, 0.25*0.8*1.45) = 0.29
+    p_sh_t1, _ = tr_sh.ailment_probs(1.0)
+    assert p_sh_t1 == pytest.approx(0.29, abs=1e-6)
+    # Tiny hit at t=7.5s adds only p=0.000725 and must NOT extend the 0.29 shock past t=8.0s!
+    tr_sh.on_hits(7.5, (1, 10_000.0, 0.0, 0.0, 10_000.0))
+    p_sh_t8_5, _ = tr_sh.ailment_probs(8.5)
+    assert p_sh_t8_5 == pytest.approx(0.25 * (10_000.0 / 5_000_000.0) * 1.45, abs=1e-6)
+    assert p_sh_t8_5 < 0.01
+
+
+def test_shade_triggered_freeze_does_not_award_unbound_fury():
+    # Setup: buildup is just below threshold; player hit alone does NOT cross, Shade hit DOES cross!
+    tr = v7sim.AilmentTracker(
+        boss_ail_thresh=5_000_000.0,
+        freeze_buildup_mult=1.0,
+        use_unbound=True,
+        has_ice_bite2=True,
+        has_harness=True,
+    )
+    tr.freeze_buildup = 4_700_000.0
+    # Player adds 100k Cold (4.8M < 5.0M, below Chill cutoff); Shades add 400k Cold (5.2M >= 5.0M -> Shade Freezes!)
+    tr.on_hits(
+        1.0,
+        player_group=(2, 100_000.0, 100_000.0, 0.0, 0.0),
+        shade_group=(4, 400_000.0, 400_000.0, 0.0, 0.0),
+        unb_on=False,
+        in_steady=True,
+    )
+    # Boss is Frozen, Chilled Ground & Ice Bite II trigger, ss_freezes incremented, but player gains 0 Unbound Fury!
+    assert tr.freeze_until_t == pytest.approx(5.0)
+    assert tr.chilled_ground_until_t == pytest.approx(7.0)
+    assert tr.ice_bite_until_t == pytest.approx(10.0)
+    assert tr.ss_freezes == 1
+    assert tr.unb_fury == 0.0
+
+    # Contrast: when the PLAYER hit itself crosses the Freeze threshold, player DOES gain +6 Unbound Fury!
+    tr_pl = v7sim.AilmentTracker(boss_ail_thresh=5_000_000.0, use_unbound=True)
+    tr_pl.freeze_buildup = 4_900_000.0
+    tr_pl.on_hits(
+        1.0,
+        player_group=(2, 200_000.0, 200_000.0, 0.0, 0.0),
+        shade_group=(4, 400_000.0, 400_000.0, 0.0, 0.0),
+        unb_on=False,
+    )
+    assert tr_pl.freeze_until_t == pytest.approx(5.0)
+    assert tr_pl.unb_fury == pytest.approx(6.0)
+
+
+def test_zero_fire_hit_with_existing_flammability_does_not_roll_ignite_or_award_fury():
+    tr = v7sim.AilmentTracker(boss_ail_thresh=5_000_000.0, use_unbound=True)
+    # Seed active Flammability on the target (e.g. 50% Flammability expiring at t=8.0) with no active Ignite yet
+    tr.flam_events.append((8.0, 0.50))
+    # Player lands a pure Physical/Cold hit with ZERO Fire damage (below 30% Chill cutoff, 0 Light)
+    tr.on_hits(1.0, player_group=(2, 100_000.0, 100_000.0, 0.0, 0.0), unb_on=False)
+    _, p_ig = tr.ailment_probs(1.0)
+    assert p_ig == 0.0
+    assert tr.ignite_events == []
+    assert tr.unb_fury == 0.0
+
+    # Contrast: a Fire-dealing hit DOES roll against total Flammability (0.50 + flam_1) and records Ignite + Fury
+    tr.on_hits(2.0, player_group=(1, 250_000.0, 0.0, 250_000.0, 0.0), unb_on=False)
+    _, p_ig_after = tr.ailment_probs(2.0)
+    expected_p = 0.50 + 0.20 * (250_000.0 / 5_000_000.0)
+    assert p_ig_after == pytest.approx(expected_p, abs=1e-6)
+    assert tr.unb_fury == pytest.approx(expected_p, abs=1e-6)
+    # Ignite expires strictly after 5.0s (at t=7.0s)
+    _, p_ig_expired = tr.ailment_probs(7.1)
+    assert p_ig_expired == 0.0
 
 
 # ---------------------------------------------------------------------------
@@ -355,7 +430,7 @@ def test_standalone_sim_main_uses_current_budgets_and_never_clobbers_v8_2_nested
     assert v7sim.STAGE_BUDGETS == {"early": 98, "mid": 108, "late": 115, "chase": 119}
     assert Path(v7sim.STANDALONE_OUT_JSON) != Path(v7sim.OUT_JSON)
 
-    # Even if targeting a file with v8_2_nested, _save_results_non_destructive preserves it!
+    # Even if targeting a file with v8_2_nested, _save_results_non_destructive preserves it atomically!
     target = tmp_path / "results.json"
     sentinel = {"v8_2_nested": {"early": {"points": 98}}, "other_key": 123}
     target.write_text(json.dumps(sentinel))
@@ -364,6 +439,20 @@ def test_standalone_sim_main_uses_current_budgets_and_never_clobbers_v8_2_nested
     assert merged["v8_2_nested"] == sentinel["v8_2_nested"]
     assert merged["other_key"] == 123
     assert merged["v8_ele_honed"] == {"chase": {"score": 1.0}}
+
+    # Must fail loudly on malformed JSON instead of silently overwriting it!
+    bad_json = tmp_path / "corrupt.json"
+    bad_json.write_text("{not valid json")
+    with pytest.raises(json.JSONDecodeError):
+        v7sim._save_results_non_destructive({"v8_ele_honed": {}}, str(bad_json))
+    assert bad_json.read_text() == "{not valid json"
+
+    # Must fail loudly on non-object JSON root!
+    list_json = tmp_path / "list.json"
+    list_json.write_text("[1, 2, 3]")
+    with pytest.raises(ValueError, match="Expected JSON object"):
+        v7sim._save_results_non_destructive({"v8_ele_honed": {}}, str(list_json))
+    assert list_json.read_text() == "[1, 2, 3]"
 
 
 # ---------------------------------------------------------------------------
@@ -418,15 +507,23 @@ def test_minors_lavianga_75_act6_boots_shroud_tooltips_no_lav72_and_lunaris():
         shroud_sk = next(s for s in doc["skills"] if "Shroud" in s["id"])
         assert f"Lv{expected_lv} + 20Q" in shroud_sk["additional_text"]
 
-    # Legacy lav72_stress_ok duplicate alias removed
+    # Legacy lav72_stress_ok duplicate alias removed from sim output across all endgame tiers
     v8 = _v8_nested()
-    r = v7sim.eval_v7_build(
-        v8["chase"]["nodes"], "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True
-    )
-    assert r is not None
-    assert "lav75_stress_ok" in r["sustain"]
-    assert "lav72_stress_ok" not in r["sustain"]
-    assert "lav72_stress_ok" not in Path(v7sim.__file__).read_text()
+    for tier, vk, spk in [
+        ("early", "v8_ele_early", "v8_eff2_cc2_ea2_rapid2_ib2"),
+        ("mid", "v8_ele_honed", "v8_eff2_cc2_ea2_rapid2_ib2"),
+        ("late", "v8_ele_honed", "v8_late_cc2_vorana_ea2_rapid2_ib2"),
+        ("chase", "v8_ele_honed", "v8_chase_cc2_vorana_ea2_rig2_ib2"),
+    ]:
+        r = v7sim.eval_v7_build(v8[tier]["nodes"], vk, tier, spk, detailed=True)
+        assert r is not None
+        assert "lav75_stress_ok" in r["sustain"]
+        assert "lav72_stress_ok" not in r["sustain"]
 
-    # Lunaris Boosted applies ONLY to main strike, never Shade Dash echoes
-    assert 'is_emp_lunaris = bool(amb and h["lunaris_boost"] and not is_shade)' in Path(v7sim.__file__).read_text()
+    # Behavioral check: Lunaris Boosted converts 100% Phys->Cold ONLY on player Ambushing strike, NEVER Shade echoes
+    p_pl, c_pl, emp_pl = v7sim.apply_lunaris_conversion(100.0, 25.0, amb=True, lunaris_boost=True, is_shade=False)
+    assert (p_pl, c_pl, emp_pl) == (0.0, 125.0, True)
+    p_sh, c_sh, emp_sh = v7sim.apply_lunaris_conversion(100.0, 25.0, amb=True, lunaris_boost=True, is_shade=True)
+    assert (p_sh, c_sh, emp_sh) == (100.0, 25.0, False)
+    p_na, c_na, emp_na = v7sim.apply_lunaris_conversion(100.0, 25.0, amb=False, lunaris_boost=True, is_shade=False)
+    assert (p_na, c_na, emp_na) == (100.0, 25.0, False)

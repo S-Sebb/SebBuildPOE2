@@ -1,30 +1,19 @@
-from sebbuild_poe2.core import paths as _P
-
-#!/usr/bin/env python3
 """
 PoE2 1.0 Invoker Dagger v8.2 — Full-Sim, Defense-Protected, Zero-Respec Nested Tree Optimizer.
-
-Fixes ALL Opus 5.5 audit findings on Invoker v8.1:
-  - M1: Honest Cold/Unbound damage-driven boss Freeze buildup (no hardcoded 6s/4.5s timer)
-  - M2: Honest Close Combat II Shade Dash distance average (1.15x Shades, 1.30x melee)
-  - M3: Verbatim Lavianga's Spirits (185/2s * 1.20) gated at MEDIAN 75% roll (+8 Mana/s cushion, 0 OOM!)
-  - M4: Tier-monotone static Pool floor (Early >= 5800, Mid >= 6200, Late >= 6800, Chase >= 7000) + % Life notables
-  - M5: Chase optimized with full 30-cycle scoring; Late (115) ⊂ Chase (119), Mid (108) ⊂ Late (115), Early (98) ⊂ Mid (108)
-  - M6: Early passive budget fixed to 98 points ((75 - 1) + 24)
-  - M7: Acts 1-6 (19/35/55/69/79/88) derived as strictly monotonic Cycles=0, DeadAttr=0 subsets of Early (98) -> ZERO respecs Act 1 -> Chase!
 """
+
 import json
 import multiprocessing
 import time
 from collections import deque
 from concurrent.futures import ProcessPoolExecutor
 
+from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.invoker import sim as v7sim
 from sebbuild_poe2.invoker import sim_base as v10
 
 ADJ = {u: sorted(vs, key=int) for u, vs in v10.ADJ.items()}
 START = v10.START_ID
-POOL_FLOORS = dict(v7sim.POOL_FLOORS)
 
 
 def passes_hard_acceptance(res: dict | None, tier: str) -> bool:
@@ -34,7 +23,7 @@ def passes_hard_acceptance(res: dict | None, tier: str) -> bool:
     return bool(
         res["sustain"]["sustain_ok"]
         and res["sustain"]["oom_events"] == 0
-        and res["defenses"]["pool"] >= POOL_FLOORS[tier]
+        and res["defenses"]["pool"] >= v7sim.POOL_FLOORS[tier]
     )
 
 
@@ -348,7 +337,7 @@ def optimize_chase_profile(args):
         sc_full = eval_sc(pol - {START}, full=True, penalize_junk=True, enforce_pool=True)
         if sc_full > 0:
             polished.append((sc_full, pol))
-    assert polished, f"No Chase candidate satisfied hard defense pool floor >= {POOL_FLOORS[tier]}!"
+    assert polished, f"No Chase candidate satisfied hard defense pool floor >= {v7sim.POOL_FLOORS[tier]}!"
     polished.sort(key=lambda x: -x[0])
 
     best_tree, best_sc = None, -1.0
@@ -439,8 +428,8 @@ def nested_prune_endgame(superset_nodes, target_budget, vk, tier, spk, req_jewel
 
     alloc = sorted(cur - {START}, key=int)
     res = v7sim.eval_v7_build(alloc, vk, tier, spk, detailed=True, lavianga_roll_pct=75.0, enforce_pool_floor=True)
-    assert res is not None and res["defenses"]["pool"] >= POOL_FLOORS[tier], (
-        f"Pruned {tier} ({spk}) failed hard defense pool floor >= {POOL_FLOORS[tier]}"
+    assert res is not None and res["defenses"]["pool"] >= v7sim.POOL_FLOORS[tier], (
+        f"Pruned {tier} ({spk}) failed hard defense pool floor >= {v7sim.POOL_FLOORS[tier]}"
     )
     return alloc, res, tree_metrics(alloc)
 
@@ -578,7 +567,9 @@ if __name__ == "__main__":
     legal_chase = [
         (res["score"], spk, res, tm) for spk, (res, tm) in chase_res.items() if passes_hard_acceptance(res, "chase")
     ]
-    assert legal_chase, f"No Chase profile passed hard acceptance gate (sustain_ok + pool>={POOL_FLOORS['chase']})!"
+    assert legal_chase, (
+        f"No Chase profile passed hard acceptance gate (sustain_ok + pool>={v7sim.POOL_FLOORS['chase']})!"
+    )
     legal_chase.sort(key=lambda x: -x[0])
     _, win_chase_spk, win_chase, win_chase_tm = legal_chase[0]
     print(
@@ -603,7 +594,7 @@ if __name__ == "__main__":
         )
         if passes_hard_acceptance(lres, "late"):
             late_cands.append((lres["score"], lspk, lnodes, lres, ltm))
-    assert late_cands, f"No Late profile passed hard acceptance gate (sustain_ok + pool>={POOL_FLOORS['late']})!"
+    assert late_cands, f"No Late profile passed hard acceptance gate (sustain_ok + pool>={v7sim.POOL_FLOORS['late']})!"
     late_cands.sort(key=lambda x: -x[0])
     _, win_late_spk, late_nodes, win_late, late_tm = late_cands[0]
 
@@ -611,13 +602,13 @@ if __name__ == "__main__":
         late_nodes, 108, "v8_ele_honed", "mid", "v8_eff2_cc2_ea2_rapid2_ib2", req_jewels=2
     )
     assert passes_hard_acceptance(win_mid, "mid"), (
-        f"Mid failed hard acceptance gate (sustain_ok + pool>={POOL_FLOORS['mid']}): pool={win_mid['defenses']['pool']}"
+        f"Mid failed hard acceptance gate (sustain_ok + pool>={v7sim.POOL_FLOORS['mid']}): pool={win_mid['defenses']['pool']}"
     )
     early_nodes, win_early, early_tm = nested_prune_endgame(
         mid_nodes, 98, "v8_ele_early", "early", "v8_eff2_cc2_ea2_rapid2_ib2", req_jewels=2
     )
     assert passes_hard_acceptance(win_early, "early"), (
-        f"Early failed hard acceptance gate (sustain_ok + pool>={POOL_FLOORS['early']}): pool={win_early['defenses']['pool']}"
+        f"Early failed hard acceptance gate (sustain_ok + pool>={v7sim.POOL_FLOORS['early']}): pool={win_early['defenses']['pool']}"
     )
     for lbl, r, tm in [
         ("Early (98p)", win_early, early_tm),

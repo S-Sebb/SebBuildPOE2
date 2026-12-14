@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 PoE2 1.0 Invoker Dagger v7.1 — Audited 30-Cycle Discrete-Event Simulator & Reproducible Optimizer.
 
@@ -29,9 +28,13 @@ from __future__ import annotations
 
 import json
 import math
+import os
+import tempfile
 import time
 from collections import defaultdict, deque
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from dataclasses import dataclass, field
+from pathlib import Path
 
 from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.invoker import items as v7it
@@ -454,8 +457,8 @@ def _norm_v7_gear(tier, body_mode, helm_mode, weapon_style="phys"):
         "flat_ar": float(raw["gear_local_armour"]),
         "flat_ev": float(raw["gear_local_evasion"]) + float(gl.get("global_flat_ev", 0.0)),
         "flat_es": float(raw["gear_local_es"]) + float(gl.get("global_flat_es", 0.0)),
-        "body_ev": int(round(raw["body_local_evasion"])),
-        "body_es": int(round(raw["body_local_es"])),
+        "body_ev": round(raw["body_local_evasion"]),
+        "body_es": round(raw["body_local_es"]),
         "helm_es": float(raw["helm_local_es"]),
         "gear_es_pct": float(gl.get("inc_es", 0.0)),
         "fire_res": int(gl.get("fire_res", 0)),
@@ -484,6 +487,159 @@ V7_GEAR_CACHE = {
     for _t in ("early", "mid", "late", "chase")
     for _vk, _vc in V7_VARIANTS.items()
 }
+
+
+def apply_lunaris_conversion(
+    bp: float, bc: float, amb: bool, lunaris_boost: bool, is_shade: bool
+) -> tuple[float, float, bool]:
+    """PoE2 1.0 Lunaris Boosted converts 100% Phys->Cold ONLY on the player's Ambushing Strike, never Shade echoes."""
+    is_emp_lunaris = bool(amb and lunaris_boost and not is_shade)
+    if is_emp_lunaris:
+        return 0.0, bc + bp, True
+    return bp, bc, False
+
+
+@dataclass
+class AilmentTracker:
+    """PoE2 1.0 honest boss ailment & Unbound Fury state tracker.
+
+    - Separate player vs Shade Freeze buildup in hit order: Shade-triggered Freeze can Freeze the boss and create
+      Chilled Ground / Ice Bite II, but ONLY a player-triggered Freeze awards +6 Unbound Fury.
+    - Threshold-gated Chill (>=30% magnitude cutoff, 8.0s) + 6.0s Chilled Ground on Freeze (I am the Blizzard...).
+    - Rolling-duration Shock (8.0s, 1% per 4% Ailment Threshold * shock_chance_mult; no independent Shocked Ground roll).
+    - Rolling-duration Flammability (8.0s, 1% per 5% Ailment Threshold) -> rolling-duration Ignite (5.0s),
+      strictly gated on hits contributing Fire/Ignite-capable damage (flam_1 > 0).
+    - Player-hit-only expected Unbound Fury (+1 per Chill/Shock/Ignite actually inflicted, +6 on player Freeze).
+    """
+
+    boss_ail_thresh: float = 5_000_000.0
+    freeze_buildup_mult: float = 1.0
+    shock_chance_mult: float = 1.0
+    chill_mag_mult: float = 1.0
+    shock_val: float = 0.20
+    use_unbound: bool = False
+    has_ice_bite2: bool = False
+    has_harness: bool = False
+    unb_fury: float = 0.0
+    freeze_buildup: float = 0.0
+    freeze_count: int = 0
+    ss_freezes: int = 0
+    last_freeze_t: float = -100.0
+    chill_until_t: float = -1.0
+    chilled_ground_until_t: float = -1.0
+    freeze_until_t: float = -1.0
+    ice_bite_until_t: float = -1.0
+    shock_events: list[tuple[float, float]] = field(default_factory=list)
+    flam_events: list[tuple[float, float]] = field(default_factory=list)
+    ignite_events: list[tuple[float, float]] = field(default_factory=list)
+
+    def on_hits(
+        self,
+        now_t: float,
+        player_group: tuple[int, float, float, float, float],
+        shade_group: tuple[int, float, float, float, float] | None = None,
+        *,
+        unb_on: bool = False,
+        in_steady: bool = False,
+    ) -> None:
+        self.shock_events[:] = [(ex, q) for ex, q in self.shock_events if ex > now_t + 1e-9]
+        self.flam_events[:] = [(ex, m) for ex, m in self.flam_events if ex > now_t + 1e-9]
+        self.ignite_events[:] = [(ex, q) for ex, q in self.ignite_events if ex > now_t + 1e-9]
+        cur_flam = sum(m for _, m in self.flam_events)
+
+        groups: list[tuple[bool, tuple[int, float, float, float, float]]] = [(True, player_group)]
+        if shade_group is not None and shade_group[0] > 0:
+            groups.append((False, shade_group))
+
+        for is_player, (grp_n, grp_tot, grp_cold, grp_fire, grp_light) in groups:
+            # Process Freeze buildup separately for player then Shades in hit order; ZERO buildup while already Frozen!
+            if now_t >= self.freeze_until_t:
+                if now_t - self.last_freeze_t > 30.0:
+                    self.freeze_count = 0
+                eff_freeze_thresh = self.boss_ail_thresh * min(4.0, 1.5**self.freeze_count)
+                freeze_contrib = (grp_tot if unb_on else grp_cold) * self.freeze_buildup_mult
+                if freeze_contrib > 0.0:
+                    self.freeze_buildup += freeze_contrib
+                    if self.freeze_buildup >= eff_freeze_thresh:
+                        self.freeze_buildup = 0.0
+                        self.freeze_count += 1
+                        if in_steady:
+                            self.ss_freezes += 1
+                        self.last_freeze_t = now_t
+                        self.freeze_until_t = now_t + 4.0
+                        # I am the Blizzard... (23587): On Freezing Enemies create Chilled Ground (6s duration)
+                        self.chilled_ground_until_t = max(self.chilled_ground_until_t, now_t + 6.0)
+                        if self.has_ice_bite2:
+                            self.ice_bite_until_t = max(self.ice_bite_until_t, now_t + 9.0)
+                        # Only award +6 Unbound Fury when the PLAYER hit crosses the Freeze threshold!
+                        if is_player and self.use_unbound and not unb_on:
+                            self.unb_fury = min(100.0, self.unb_fury + 6.0)
+
+            n_h = max(1, int(grp_n))
+            per_chill = max(0.0, grp_tot if unb_on else grp_cold) / n_h
+            per_shock = max(0.0, grp_tot if unb_on else grp_light) / n_h
+            per_fire = max(0.0, grp_tot if unb_on else grp_fire) / n_h
+
+            # Chill (Keywords.txt): 30% minimum magnitude cutoff; hits below 30% fail to Chill!
+            chill_mag = (
+                (0.50 * ((per_chill / self.boss_ail_thresh) ** 0.4) * self.chill_mag_mult) if per_chill > 0.0 else 0.0
+            )
+            did_chill = chill_mag >= 0.30
+            if did_chill:
+                self.chill_until_t = max(self.chill_until_t, now_t + 8.0)
+
+            # Shock (Keywords.txt): 1% chance per 4% Ailment Threshold, scaled by shock_chance_mult; rolling 8.0s!
+            p_sh_1 = (
+                min(1.0, (0.25 * per_shock / self.boss_ail_thresh) * self.shock_chance_mult) if per_shock > 0.0 else 0.0
+            )
+            if p_sh_1 > 0.0:
+                self.shock_events.append((now_t + 8.0, (1.0 - p_sh_1) ** n_h))
+
+            # Flammability (8.0s stacking, 1% per 5% Ailment Threshold) -> Ignite (5.0s rolling)!
+            # Strictly require flam_1 > 0.0 so zero-fire hits never roll Ignite or award Fury from leftover Flammability!
+            flam_1 = (0.20 * per_fire / self.boss_ail_thresh) if per_fire > 0.0 else 0.0
+            q_ig = 1.0
+            sum_p_ig = 0.0
+            if flam_1 > 0.0:
+                for _ in range(n_h):
+                    cur_flam += flam_1
+                    p_ig_k = min(1.0, cur_flam)
+                    q_ig *= 1.0 - p_ig_k
+                    sum_p_ig += p_ig_k
+                self.flam_events.append((now_t + 8.0, n_h * flam_1))
+                if q_ig < 1.0 - 1e-12:
+                    self.ignite_events.append((now_t + 5.0, q_ig))
+
+            # Unbound Fury (Unbound_Avatar.txt & Keywords.txt): player hits only, +1 per actual ailment inflicted!
+            if is_player and self.use_unbound and not unb_on:
+                fury_gain = (float(n_h) if did_chill else 0.0) + (n_h * p_sh_1) + sum_p_ig
+                self.unb_fury = min(100.0, self.unb_fury + fury_gain)
+
+    def ailment_probs(self, now_t: float) -> tuple[float, float]:
+        self.shock_events[:] = [(ex, q) for ex, q in self.shock_events if ex > now_t + 1e-9]
+        self.ignite_events[:] = [(ex, q) for ex, q in self.ignite_events if ex > now_t + 1e-9]
+        q_sh = 1.0
+        for _, q in self.shock_events:
+            q_sh *= q
+        q_ig = 1.0
+        for _, q in self.ignite_events:
+            q_ig *= q
+        return 1.0 - q_sh, 1.0 - q_ig
+
+    def taken_and_harness(
+        self, now_t: float, *, her_decl_active: bool = False, intimidate_until_t: float = -1.0
+    ) -> tuple[float, float]:
+        p_sh_any, p_ig_any = self.ailment_probs(now_t)
+        sh_active = p_sh_any * self.shock_val
+        in_active = 0.10 if (her_decl_active and now_t < intimidate_until_t) else 0.0
+        taken_m = 1.0 + sh_active + in_active
+        if self.has_harness:
+            chill_on = 1.0 if (now_t < self.chill_until_t or now_t < self.chilled_ground_until_t) else 0.0
+            freeze_on = 1.0 if now_t < self.freeze_until_t else 0.0
+            h_add = 0.20 * (chill_on + freeze_on + p_sh_any + p_ig_any)
+        else:
+            h_add = 0.0
+        return taken_m, h_add
 
 
 def meets_defense_pool_floor(res: dict | None, tier: str) -> bool:
@@ -576,7 +732,7 @@ def eval_v7_build(
         rem_a = max(0, n_attr - used_a)
         # With Hinekora's Sight (+850/+920 Acc -> 100% hit), favor Int for extra Max Mana (+10/node -> stronger Mana sustain!)
         if g["inev_crit"] and tier in ("late", "chase"):
-            ex_i = int(math.ceil(rem_a * 0.70))
+            ex_i = math.ceil(rem_a * 0.70)
             ex_d = rem_a - ex_i
         else:
             ex_d = rem_a // 2
@@ -719,8 +875,6 @@ def eval_v7_build(
     ex_fire = (agg["extra_fire"] + g["extra_fire"]) / 100.0
     ex_chaos = agg["extra_chaos"] / 100.0
     ex_p_ch = agg["extra_phys_chaos"] / 100.0
-    has_fire_hit = ex_fire > 0.0 or mh["fire"] > 0.0 or oh["fire"] > 0.0
-    has_light_hit = ex_light > 0.0 or mh["light"] > 0.0 or oh["light"] > 0.0
     has_ice_bite2 = bool(sp.get("ice_bite2", False))
 
     more_rig = 1.30 if sp["rigwald2"] else 1.0
@@ -759,12 +913,8 @@ def eval_v7_build(
         bf = h["fire"] * ad
         bl = h["light"] * ad
         # Live-verified PoE2 1.0 (Pin test): Lunaris Boosted ONLY empowers player's Ambushing Strike, NOT Shade Dash echoes!
-        is_emp_lunaris = bool(amb and h["lunaris_boost"] and not is_shade)
+        c_phys, c_cold, is_emp_lunaris = apply_lunaris_conversion(bp, bc, amb, h["lunaris_boost"], is_shade)
         is_empowered = is_emp_lunaris or (extra_ch_add > 0.0)
-        if is_emp_lunaris:
-            c_phys, c_cold = 0.0, bc + bp
-        else:
-            c_phys, c_cold = bp, bc
         btot = bp + bc + bf + bl
         unb_ele = 1.50 if unbound_on else 1.0
         ib_cold = 0.30 if (has_ice_bite2 and ice_bite_on) else 0.0
@@ -1013,26 +1163,22 @@ def eval_v7_build(
     shroud_amb_ready = False
     combo_step = 0
 
-    # M1/MAJ-1/MAJ-4 fix: Real Cold/Unbound Freeze buildup (scaled by parsed freeze_buildup_inc),
-    # threshold-gated Chill (>=30% magnitude) + Chilled Ground on Freeze, rolling-duration Shock (8s, scaled by
-    # parsed shock_chance_inc), rolling-duration Flammability (8s) -> Ignite (5s), and honest per-hit Unbound Fury!
-    unb_fury = 0.0 if (empty_start or not vc["use_unbound"]) else 100.0
+    # M1/MAJ-1/MAJ-4: Honest ailment tracker (separate player/Shade Freeze buildup, threshold-gated Chill,
+    # rolling-duration Shock & Flammability->Ignite, player-hit-only Unbound Fury)!
+    ail = AilmentTracker(
+        boss_ail_thresh=5_000_000.0,
+        freeze_buildup_mult=freeze_buildup_mult,
+        shock_chance_mult=shock_chance_mult,
+        chill_mag_mult=chill_mag_mult,
+        shock_val=shock_val,
+        use_unbound=bool(vc["use_unbound"]),
+        has_ice_bite2=has_ice_bite2,
+        has_harness=has_harness,
+        unb_fury=0.0 if (empty_start or not vc["use_unbound"]) else 100.0,
+    )
     unb_start_t = -1.0
     unb_end_t = -1.0
     unb_cd_ready_t = 0.0
-    freeze_buildup = 0.0
-    freeze_count = 0
-    ss_freezes = 0
-    last_freeze_t = -100.0
-    chill_until_t = -1.0
-    chilled_ground_until_t = -1.0
-    freeze_until_t = -1.0
-    ice_bite_until_t = -1.0  # Verbatim Ice Bite II: 6.0s * 1.50 = 9.0s buff on Freezing a Unique Boss (starts OFF!)
-    shock_events: list[tuple[float, float]] = []  # (exp_t, q_no_shock) rolling 8s (or 6s Shocked Ground)
-    flam_events: list[tuple[float, float]] = []  # (exp_t, flam_mag) rolling 8s independent stacks
-    ignite_events: list[tuple[float, float]] = []  # (exp_t, q_no_ignite) rolling 5s
-    # Conservative Pinnacle Boss Elemental Ailment Threshold (Keywords.txt: 1% Shock/4% thresh, 1% Flam/5% thresh)
-    boss_ail_thresh = 5_000_000.0
     has_crit_hit = (
         not empty_start
     )  # Grim Bargain (Grim_Bargain.txt:14) starts generating Darkness only after first Critical Hit!
@@ -1065,121 +1211,22 @@ def eval_v7_build(
         return vc["use_unbound"] and (unb_start_t <= now_t < unb_end_t - 1e-9)
 
     def _try_pop_unbound(now_t, force=False):
-        nonlocal unb_fury, unb_start_t, unb_end_t, unb_cd_ready_t
+        nonlocal unb_start_t, unb_end_t, unb_cd_ready_t
         if not vc["use_unbound"] or (unb_start_t <= now_t < unb_end_t - 1e-9):
             return
-        if unb_fury >= 100.0 - 1e-9 and now_t >= unb_cd_ready_t - 1e-9:
-            if force or glory < 65.0:
-                unb_fury = 0.0
-                unb_start_t = now_t
-                unb_end_t = now_t + unb_dur
-                unb_cd_ready_t = now_t + unb_cd
+        if ail.unb_fury >= 100.0 - 1e-9 and now_t >= unb_cd_ready_t - 1e-9 and (force or glory < 65.0):
+            ail.unb_fury = 0.0
+            unb_start_t = now_t
+            unb_end_t = now_t + unb_dur
+            unb_cd_ready_t = now_t + unb_cd
 
     def _on_player_hits(now_t, player_group, shade_group=None):
-        """M1/MAJ-1/MAJ-4: Honest Freeze buildup (+freeze_buildup_inc%), threshold-gated Chill (>=30% mag),
-        rolling-duration Shock (8s, +shock_chance_inc%), rolling Flammability (8s) -> Ignite (5s), and hit-based Fury."""
-        nonlocal unb_fury, freeze_buildup, freeze_count, ss_freezes, last_freeze_t
-        nonlocal chill_until_t, chilled_ground_until_t, freeze_until_t, ice_bite_until_t, has_crit_hit
+        nonlocal has_crit_hit
         has_crit_hit = True
-        unb_on = _is_unbound(now_t)
-        shock_events[:] = [(ex, q) for ex, q in shock_events if ex > now_t + 1e-9]
-        flam_events[:] = [(ex, m) for ex, m in flam_events if ex > now_t + 1e-9]
-        ignite_events[:] = [(ex, q) for ex, q in ignite_events if ex > now_t + 1e-9]
-        cur_flam = sum(m for _, m in flam_events)
-
-        pl_n, pl_tot, pl_cold, pl_fire, pl_light = player_group
-        tot_dmg_all = pl_tot + (shade_group[1] if shade_group else 0.0)
-        cold_dmg_all = pl_cold + (shade_group[2] if shade_group else 0.0)
-
-        # M1/MAJ-1: Real Freeze buildup scaled by parsed freeze_buildup_inc; ZERO buildup while already Frozen!
-        if now_t >= freeze_until_t:
-            if now_t - last_freeze_t > 30.0:
-                freeze_count = 0
-            eff_freeze_thresh = boss_ail_thresh * min(4.0, 1.5**freeze_count)
-            freeze_contrib = (tot_dmg_all if unb_on else cold_dmg_all) * freeze_buildup_mult
-            freeze_buildup += freeze_contrib
-            if freeze_buildup >= eff_freeze_thresh:
-                freeze_buildup = 0.0
-                freeze_count += 1
-                if in_steady:
-                    ss_freezes += 1
-                last_freeze_t = now_t
-                freeze_until_t = now_t + 4.0
-                # I am the Blizzard... (23587): On Freezing Enemies create Chilled Ground (6s duration)
-                chilled_ground_until_t = max(chilled_ground_until_t, now_t + 6.0)
-                if has_ice_bite2:
-                    ice_bite_until_t = max(ice_bite_until_t, now_t + 9.0)
-                if vc["use_unbound"] and not unb_on:
-                    unb_fury = min(100.0, unb_fury + 6.0)
-
-        groups = [(True, player_group)]
-        if shade_group is not None and shade_group[0] > 0:
-            groups.append((False, shade_group))
-
-        for is_player, (grp_n, grp_tot, grp_cold, grp_fire, grp_light) in groups:
-            n_h = max(1, int(grp_n))
-            per_chill = max(0.0, grp_tot if unb_on else grp_cold) / n_h
-            per_shock = max(0.0, grp_tot if unb_on else grp_light) / n_h
-            per_fire = max(0.0, grp_tot if unb_on else grp_fire) / n_h
-
-            # Chill (Keywords.txt): 30% minimum magnitude cutoff; hits below 30% fail to Chill!
-            chill_mag = (0.50 * ((per_chill / boss_ail_thresh) ** 0.4) * chill_mag_mult) if per_chill > 0.0 else 0.0
-            did_chill = chill_mag >= 0.30
-            if did_chill:
-                chill_until_t = max(chill_until_t, now_t + 8.0)
-
-            # Shock (Keywords.txt): 1% chance per 4% Ailment Threshold, scaled by parsed shock_chance_inc; rolling 8.0s!
-            p_sh_1 = min(1.0, (0.25 * per_shock / boss_ail_thresh) * shock_chance_mult) if per_shock > 0.0 else 0.0
-            if p_sh_1 > 0.0:
-                shock_events.append((now_t + 8.0, (1.0 - p_sh_1) ** n_h))
-                if vc.get("use_thunder"):
-                    shock_events.append((now_t + 6.0, (1.0 - 0.25 * p_sh_1) ** n_h))
-
-            # Flammability (8.0s stacking, 1% per 5% Ailment Threshold) -> Ignite (5.0s rolling)!
-            flam_1 = (0.20 * per_fire / boss_ail_thresh) if per_fire > 0.0 else 0.0
-            q_ig = 1.0
-            sum_p_ig = 0.0
-            if flam_1 > 0.0 or cur_flam > 0.0:
-                for _ in range(n_h):
-                    cur_flam += flam_1
-                    p_ig_k = min(1.0, cur_flam)
-                    q_ig *= 1.0 - p_ig_k
-                    sum_p_ig += p_ig_k
-                if flam_1 > 0.0:
-                    flam_events.append((now_t + 8.0, n_h * flam_1))
-                if q_ig < 1.0 - 1e-12:
-                    ignite_events.append((now_t + 5.0, q_ig))
-
-            # Unbound Fury (Unbound_Avatar.txt & Keywords.txt): player hits only, +1 per actual ailment inflicted!
-            if is_player and vc["use_unbound"] and not unb_on:
-                fury_gain = (float(n_h) if did_chill else 0.0) + (n_h * p_sh_1) + sum_p_ig
-                unb_fury = min(100.0, unb_fury + fury_gain)
+        ail.on_hits(now_t, player_group, shade_group=shade_group, unb_on=_is_unbound(now_t), in_steady=in_steady)
 
     def _taken_and_harness(now_t):
-        """M2/M3/MAJ-4: Rolling-duration expected Shock + Timed Intimidate & Harness the Elements."""
-        shock_events[:] = [(ex, q) for ex, q in shock_events if ex > now_t + 1e-9]
-        ignite_events[:] = [(ex, q) for ex, q in ignite_events if ex > now_t + 1e-9]
-        q_sh = 1.0
-        for _, q in shock_events:
-            q_sh *= q
-        p_sh_any = 1.0 - q_sh
-        q_ig = 1.0
-        for _, q in ignite_events:
-            q_ig *= q
-        p_ig_any = 1.0 - q_ig
-
-        sh_active = p_sh_any * shock_val
-        # M2: Intimidate is +10% INCREASED damage taken (ADDITIVE with Shock!) and only active while now_t < intimidate_until_t!
-        in_active = 0.10 if (her_decl_active and now_t < intimidate_until_t) else 0.0
-        taken_m = 1.0 + sh_active + in_active
-        # M3/MAJ-4: Harness the Elements (+20% inc dmg per active Elemental Ailment: Chill/Chilled Ground, Freeze, Shock, Ignite)
-        if has_harness:
-            chill_on = 1.0 if (now_t < chill_until_t or now_t < chilled_ground_until_t) else 0.0
-            freeze_on = 1.0 if now_t < freeze_until_t else 0.0
-            h_add = 0.20 * (chill_on + freeze_on + p_sh_any + p_ig_any)
-        else:
-            h_add = 0.0
-        return taken_m, h_add
+        return ail.taken_and_harness(now_t, her_decl_active=her_decl_active, intimidate_until_t=intimidate_until_t)
 
     def _tick_shroud_cd(dt_step, in_stealth_now):
         nonlocal shroud_charges, shroud_cd_rem
@@ -1392,10 +1439,10 @@ def eval_v7_build(
                 amb_dm = 1.0 + 0.02 * (spent_dark * (1.0 + grim_dark_inc))
                 cw_s = min(10, sum(st for exp_t, st in cw_events if t_now < exp_t))
                 ex_ch = whisp_ch if whisp_charges > 0 else 0.0
-                n_sh_pre = _prune_shades(t_now)
+                _prune_shades(t_now)
                 unb_on = _is_unbound(t_now)
                 t_mult, h_add = _taken_and_harness(t_now)
-                ib_on = (now_t < ice_bite_until_t) if False else (t_now < ice_bite_until_t)
+                ib_on = t_now < ail.ice_bite_until_t
                 sh_p, sh_p_ph, sh_p_cold, sh_p_fire, sh_p_light = dw_hit(
                     sa_s_ad,
                     cw_s,
@@ -1467,7 +1514,7 @@ def eval_v7_build(
                 )
                 _gain_dark_and_glory(3.0 * dt_d)
                 _try_pop_unbound(t_now, force=False)
-                cw_inf = min(10, int(round(2.0 * n_sh * hit_chance)))
+                cw_inf = min(10, round(2.0 * n_sh * hit_chance))
                 if cw_inf > 0:
                     cw_events.append((t_now + 8.0, cw_inf))
                 shroud_amb_ready = False
@@ -1486,7 +1533,7 @@ def eval_v7_build(
             ex_ch = whisp_ch if whisp_charges > 0 else 0.0
             unb_on = _is_unbound(t_now)
             t_mult, h_add = _taken_and_harness(t_now)
-            ib_on = t_now < ice_bite_until_t
+            ib_on = t_now < ail.ice_bite_until_t
             if combo_step == 0:
                 h_d, h_ph, h_cold, h_fire, h_light = dw_hit(
                     sa_s_ad,
@@ -1588,7 +1635,7 @@ def eval_v7_build(
                 h_d = p_d + n_sh * s_d
                 if n_sh > 0:
                     shade_grp_step = (2 * n_sh, n_sh * s_d, n_sh * s_d_cold, n_sh * s_d_fire, n_sh * s_d_light)
-                cw_inf = min(10, int(round(2.0 * n_sh * hit_chance)))
+                cw_inf = min(10, round(2.0 * n_sh * hit_chance))
                 if cw_inf > 0:
                     cw_events.append((t_now + 8.0, cw_inf))
             ee_d = p_ee * ee_hit_dmg(cw_s, True, t_mult, below_dark)
@@ -1662,7 +1709,7 @@ def eval_v7_build(
             unb_on = _is_unbound(t_now)
             t_mult, h_add = _taken_and_harness(t_now)
             mg_e = mg_boss * dark_more
-            ib_on = t_now < ice_bite_until_t
+            ib_on = t_now < ail.ice_bite_until_t
             p_d, p_ph, p_cold, p_fire, p_light = dw_hit(
                 sa_s_ad,
                 cw_s,
@@ -1725,7 +1772,7 @@ def eval_v7_build(
                 (2, p_d, p_cold, p_fire, p_light),
                 shade_group=(2 * n_sh, n_sh * s_d, n_sh * s_cold, n_sh * s_fire, n_sh * s_light) if n_sh > 0 else None,
             )
-            cw_inf = min(10, int(round(2.0 * n_sh * hit_chance)))
+            cw_inf = min(10, round(2.0 * n_sh * hit_chance))
             if cw_inf > 0:
                 cw_events.append((t_now + 8.0, cw_inf))
 
@@ -1923,7 +1970,7 @@ def eval_v7_build(
             "freeze_buildup_inc": round(agg["freeze_buildup_inc"], 1),
             "shock_chance_inc": round(agg["shock_chance_inc"], 1),
             "chill_mag_inc": round(agg["chill_mag"], 1),
-            "freezes_ss": ss_freezes,
+            "freezes_ss": ail.ss_freezes,
             "ecl_burst_dps": int(v10.lua_round(ecl_burst_dps)),
             "opener_ecl_burst_dps": int(v10.lua_round(opener_ecl_burst_dps)),
             "nonecl_boss_dps": int(v10.lua_round(nonecl_dps)),
@@ -2228,20 +2275,39 @@ def _run_task(args):
 
 
 def _save_results_non_destructive(results: dict, out_path: str) -> None:
-    """Persist standalone sim results without ever clobbering existing optimizer keys (e.g., v8_2_nested)."""
-    from pathlib import Path
+    """Atomically persist standalone sim results without clobbering existing optimizer keys (e.g., v8_2_nested).
 
+    Fails loudly if an existing file contains malformed JSON or a non-object root instead of silently overwriting.
+    """
     fp = Path(out_path)
     existing: dict = {}
     if fp.exists():
-        try:
-            loaded = json.loads(fp.read_text())
-            if isinstance(loaded, dict):
-                existing = loaded
-        except json.JSONDecodeError:
-            existing = {}
+        loaded = json.loads(fp.read_text())
+        if not isinstance(loaded, dict):
+            raise ValueError(f"Expected JSON object in {fp}, got {type(loaded).__name__}")
+        existing = loaded
     existing.update(results)
-    fp.write_text(json.dumps(existing, indent=2) + "\n")
+    payload = json.dumps(existing, indent=2) + "\n"
+    fp.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path: str | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=fp.parent,
+            prefix=f".{fp.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as tf:
+            tmp_path = tf.name
+            tf.write(payload)
+            tf.flush()
+            os.fsync(tf.fileno())
+        os.replace(tmp_path, fp)
+    except Exception:
+        if tmp_path is not None and os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+        raise
 
 
 def main(out_path: str | None = None):

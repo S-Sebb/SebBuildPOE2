@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 PoE2 1.0 Invoker Dagger v8.2 — Audited Zero-Respec 10-Stage Build Generator (English), PoB2 XML Exporter & Hard Legality Gate.
 
@@ -1275,7 +1274,7 @@ def assert_stage_legal(stage: int, sbar: list[tuple[str, list[str], str]], tot_s
         res_eff = 1.20 if (sk_name == "Ghost Dance" and stage >= 7) else 1.0
         res_mult = 0.90 if "Dialla's Desire" in sups else 1.0
         if base_res > 0:
-            sp_tot += int(math.floor(((base_res + host_add) * res_mult / res_eff) + 0.5))
+            sp_tot += math.floor(((base_res + host_add) * res_mult / res_eff) + 0.5)
         min_lv = GEM_ATTR_PROFILE[sk_name][0]
         assert GEM_REQ_LV[min_lv] <= char_lv, f"{name}: {sk_name} min Lv{min_lv} > Lv{char_lv}"
         seen_cats: set[str] = set()
@@ -1806,7 +1805,7 @@ def main():
     items_by_stage = {7: early_items, 8: mid_items, 9: late_items, 10: chase_items}
     stages_data = []
     for s in range(1, 11):
-        name, fname, char_lv, asc_key, max_st, sp_cap, g_attrs = STAGE_META[s]
+        name, fname, char_lv, asc_key, _max_st, sp_cap, g_attrs = STAGE_META[s]
         reg_nodes = stages_nodes[s]
         asc_nodes = ASC_STAGES[asc_key]
         tmap = travel_maps[s]
