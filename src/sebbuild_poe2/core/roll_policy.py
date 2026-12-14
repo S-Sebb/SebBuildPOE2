@@ -52,6 +52,7 @@ UNIQUE_ROLL_RANGES: dict[str, dict[str, tuple[float, float]]] = {
         "life": (180.0, 220.0),
         "life_cost_as_phys": (15.0, 20.0),
     },
+    # `data/poe2db_1.0/Hinekoras_Sight.txt:52-77` (1.0.0 rework: Req Lv 24, Inevitable Attack Critical Hits)
     "Hinekora's Sight": {
         "all_attributes": (5.0, 7.0),
         "accuracy": (500.0, 1000.0),
