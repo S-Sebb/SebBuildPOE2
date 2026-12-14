@@ -1,7 +1,7 @@
 {
   "name": "萬兵之主雙手劍 第 1 章",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v8.0.0 十階段流派包",
-  "link": "https://poe.ninja/poe2/pob/2d95a",
+  "link": "https://poe.ninja/poe2/pob/2d997",
   "description": "<green>{清怪：}按住浴血之刃（準備姿態）→ 充能斬。\n<orange>{打王：}戰爭之旗 → 非準備姿態輕點充能斬（感電）→ 按住劍刃斬；解鎖裂地刺穿後改準備姿態 → 煉獄戰吼 → 裂地刺穿。\n\n<rgb(110, 195, 255)>{備註：}打第 1 章尾王前向烏娜買藍玉戒指。",
   "ascendancy": "Duelist1",
   "passives": [
@@ -42,6 +42,13 @@
         100
       ],
       "additional_text": "選擇敏捷（+5 敏捷）"
+    },
+    {
+      "id": "armour_break29",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "strength86",
@@ -91,6 +98,13 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
+      "id": "armour_break37",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "strength31",
       "level_interval": [
         1,
@@ -113,21 +127,7 @@
       ]
     },
     {
-      "id": "area_attacks28",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "two_handed20",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "area_attacks22",
       "level_interval": [
         1,
         100

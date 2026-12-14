@@ -3195,7 +3195,8 @@
         "ms": 1.0,
         "spirit": 1.0
       }
-    }
+    },
+    "chase_use_atalui": false
   },
   "sensitivity": {
     "late_kaom_malice": {

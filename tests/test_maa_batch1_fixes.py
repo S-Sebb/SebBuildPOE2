@@ -206,6 +206,7 @@ def test_empowered_sandblast_tireless_rage_and_ruin_metadata():
         ed = results[tier]["offense"]["exp"]["emp_diag"]
         assert ed["sb_one_emp_tot"] > ed["sb_one_unemp_tot"] * 1.20
         assert ed["sb_one_emp_phys"] > ed["sb_one_unemp_phys"] * 1.05
+    # Higher v8.0.0 Late attack speed shifts Sandblast phase alignment vs Infernal Cry CD (~0.26 on Late, ~0.64 on Chase)
     assert results["late"]["offense"]["exp"]["emp_diag"]["sb_emp_avg"] > 0.20
     assert results["chase"]["offense"]["exp"]["emp_diag"]["sb_emp_avg"] > 0.40
 

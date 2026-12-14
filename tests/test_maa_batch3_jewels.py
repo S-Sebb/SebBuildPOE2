@@ -1203,3 +1203,55 @@ def test_maa_results_json_matches_fresh_post_jewel_eval(maa_ctx):
         assert saved["mobility"] == fresh["mobility"]
         assert saved["conditional_uptimes"] == fresh["conditional_uptimes"]
         assert saved["jewel_summary"] == fresh["jewel_summary"]
+
+
+def test_pob2_xml_time_lost_radius_small_and_dual_set_monotonicity():
+    """Verify Time-Lost items emit `Radius: Small` before `Implicits:` in PoB2 XML AND Set I / Set II are both monotonic Act 1 -> Late."""
+    from sebbuild_poe2.core import paths as P
+
+    # 1. Upstream PathOfBuilding-PoE2 requires `Radius: Small` before `Implicits:` on ALL Time-Lost jewels!
+    pob_xml = (P.MAA_POB_DIR / "master_at_arms_sword_10stage.xml").read_text(encoding="utf-8")
+    root = ET.fromstring(pob_xml)
+    tl_items = [el.text or "" for el in root.findall("./Items/Item") if "\nTime-Lost " in (el.text or "")]
+    assert len(tl_items) >= 4, f"Expected >=4 Time-Lost items across Mid/Late/Chase, found {len(tl_items)}"
+    for txt in tl_items:
+        assert "Radius: Small\nImplicits:" in txt, f"Missing `Radius: Small` header before Implicits:\n{txt}"
+
+    # 2. Independent monotonicity of BOTH Weapon Set I and Weapon Set II across Act 1 -> Act 6 -> Early -> Mid -> Late
+    id2nid = {v["id"]: str(k) for k, v in maa_builder.RAW_NODES.items() if str(k).isdigit() and "id" in v}
+    asc_set = set(maa_builder.ASC_STAGES[8])
+    chain_files = [
+        "Master_at_Arms_Sword_Act_1.build",
+        "Master_at_Arms_Sword_Act_2.build",
+        "Master_at_Arms_Sword_Act_3.build",
+        "Master_at_Arms_Sword_Act_4.build",
+        "Master_at_Arms_Sword_Act_5.build",
+        "Master_at_Arms_Sword_Act_6.build",
+        "Master_at_Arms_Sword_Early_Endgame.build",
+        "Master_at_Arms_Sword_Mid_Endgame.build",
+        "Master_at_Arms_Sword_Late_Endgame.build",
+    ]
+    prev_s1: set[str] | None = None
+    prev_s2: set[str] | None = None
+    for fn in chain_files:
+        raw_txt = (P.MAA_STAGES_DIR / fn).read_text(encoding="utf-8")
+        assert "右鍵" not in raw_txt, f"Patronizing mouse-click tutorial leaked into {fn}"
+        doc = json.loads(raw_txt)
+        shared, ws1, ws2 = set(), set(), set()
+        for p in doc["passives"]:
+            nid = id2nid[p["id"]]
+            if nid in asc_set:
+                continue
+            ws = p.get("weapon_set")
+            if ws == 1:
+                ws1.add(nid)
+            elif ws == 2:
+                ws2.add(nid)
+            else:
+                shared.add(nid)
+        set1 = shared | ws1
+        set2 = shared | ws2
+        if prev_s1 is not None and prev_s2 is not None:
+            assert prev_s1 < set1, f"{fn} broke Weapon Set I monotonicity: dropped {sorted(prev_s1 - set1, key=int)}"
+            assert prev_s2 < set2, f"{fn} broke Weapon Set II monotonicity: dropped {sorted(prev_s2 - set2, key=int)}"
+        prev_s1, prev_s2 = set1, set2

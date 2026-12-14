@@ -20,7 +20,7 @@
 		<PlayerStat stat="ChaosResist" value="75"/>
 	</Build>
 	<Tree activeSpec="10">
-		<Spec title="萬兵之主雙手劍 第 1 章 (Lv16, 19 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="7628,10247,14091,14997,16168,25374,28370,28510,32561,41646,42350,45969,47363,47856,48006,51825,55478,59779,61438" masteryEffects="{7628,14927},{10247,14927},{16168,14927},{25374,26297},{28370,26297},{28510,26297},{41646,26297},{42350,26297},{45969,26297},{61438,26297}">
+		<Spec title="萬兵之主雙手劍 第 1 章 (Lv16, 19 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="7628,10247,14091,14997,16168,23993,25374,28370,28510,32561,41646,42350,42981,45969,47363,47856,51825,59779,61438" masteryEffects="{7628,14927},{10247,14927},{16168,14927},{25374,26297},{28370,26297},{28510,26297},{41646,26297},{42350,26297},{45969,26297},{61438,26297}">
 			<Sockets>
 
 			</Sockets>
@@ -30,7 +30,7 @@
 
 			</Sockets>
 			<WeaponSet1 nodes="1913,4665,7721,18742,32805,61534,62732"/>
-			<WeaponSet2 nodes="8478,45363,47363,48006,51825,52392,55478"/>
+			<WeaponSet2 nodes="8478,26092,45363,48006,52392,55478,58528"/>
 		</Spec>
 		<Spec title="萬兵之主雙手劍 第 3 章 (Lv44, 56 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="1913,4665,5710,6015,7628,7721,8478,9528,10247,14091,14654,14997,16168,16725,17468,18742,21017,22616,22928,23993,25374,26070,26092,27373,28370,28510,28564,30123,30726,32561,32805,34210,34463,36629,38053,38130,38323,38707,41646,41665,42350,42981,44659,45363,45394,45969,47263,47363,47856,48006,50042,50562,51825,52392,53405,54232,54811,55478,55789,57703,58295,58528,59779,61438,61534,62216,62386,62732,64939" masteryEffects="{6015,57022},{7628,14927},{10247,14927},{14654,14927},{16168,14927},{16725,57022},{17468,14927},{22616,26297},{22928,14927},{25374,26297},{27373,14927},{28370,26297},{28510,26297},{36629,14927},{38323,14927},{38707,26297},{41646,26297},{42350,26297},{44659,26297},{45969,26297},{47263,14927},{53405,57022},{54232,26297},{54811,14927},{57703,14927},{58295,14927},{61438,26297},{30726,49529}">
 			<Sockets>
@@ -1097,6 +1097,7 @@ Rarity: RARE
 Time-Lost Emerald #2
 Time-Lost Emerald
 Item Level: 82
+Radius: Small
 Implicits: 0
 20% increased Effect of Small Passive Skills in Radius
 Small Passive Skills in Radius also grant 3% increased Impale Magnitude
@@ -1259,6 +1260,7 @@ Rarity: RARE
 Time-Lost Emerald #1
 Time-Lost Emerald
 Item Level: 82
+Radius: Small
 Implicits: 0
 Upgrades Radius to Medium
 22% increased Effect of Notable Passive Skills in Radius
@@ -1441,6 +1443,7 @@ Rarity: RARE
 Time-Lost Emerald #2
 Time-Lost Emerald
 Item Level: 82
+Radius: Small
 Implicits: 0
 Upgrades Radius to Medium
 24% increased Effect of Notable Passive Skills in Radius
@@ -1452,6 +1455,7 @@ Rarity: RARE
 Time-Lost Ruby #3
 Time-Lost Ruby
 Item Level: 82
+Radius: Small
 Implicits: 0
 Upgrades Radius to Large
 25% reduced Effect of Small Passive Skills in Radius
