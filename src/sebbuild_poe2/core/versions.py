@@ -121,7 +121,12 @@ def _load_manifest(build_dir: Path) -> BuildManifest:
     version = str(raw["version"])
     built_with_project_version = str(raw["built_with_project_version"])
     parse_semver(version)
-    parse_semver(built_with_project_version)
+    project_version = get_project_version()
+    if parse_semver(built_with_project_version) > parse_semver(project_version):
+        raise ValueError(
+            f"Manifest {manifest_path} built_with_project_version={built_with_project_version!r} "
+            f"is newer than current project version {project_version!r}"
+        )
 
     return BuildManifest(
         id=str(raw["id"]),

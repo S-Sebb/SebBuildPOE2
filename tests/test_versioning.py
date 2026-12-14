@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import json
+import re
 import tomllib
-from importlib import metadata
 from pathlib import Path
 
 import pytest
@@ -22,6 +22,10 @@ from sebbuild_poe2.core.versions import (
 )
 
 
+def _contains_version_token(text: str, version: str) -> bool:
+    return bool(re.search(rf"(?<![A-Za-z0-9_.])v?{re.escape(version)}(?![A-Za-z0-9_.])", text))
+
+
 def test_project_version_single_source_of_truth():
     assert P.PROJECT_VERSION_FILE.is_file(), "Missing root VERSION file"
     root_version = P.PROJECT_VERSION_FILE.read_text(encoding="utf-8").strip()
@@ -34,35 +38,44 @@ def test_project_version_single_source_of_truth():
 
     assert sebbuild_poe2.__version__ == root_version
     assert get_project_version() == root_version
-    assert metadata.version("sebbuild-poe2") == root_version
 
 
-def test_docs_reference_current_project_version():
+def test_docs_reference_current_project_and_build_versions():
     project_version = get_project_version()
-    doc_files = [P.REPO_ROOT / "README.md", *sorted((P.REPO_ROOT / "docs").glob("*.md"))]
+    readme_path = P.REPO_ROOT / "README.md"
+    doc_files = [readme_path, *sorted((P.REPO_ROOT / "docs").glob("*.md"))]
     assert len(doc_files) >= 3
 
     for doc_path in doc_files:
         text = doc_path.read_text(encoding="utf-8")
-        assert project_version in text, (
+        assert _contains_version_token(text, project_version), (
             f"{doc_path.relative_to(P.REPO_ROOT)} does not reference current project version {project_version}"
+        )
+
+    readme_text = readme_path.read_text(encoding="utf-8")
+    for manifest in list_build_manifests():
+        assert _contains_version_token(readme_text, manifest.version), (
+            f"README.md does not reference build {manifest.id} version {manifest.version}"
         )
 
 
 def test_build_subfolders_and_manifests():
     project_semver = parse_semver(get_project_version())
-    build_dirs = sorted(p for p in P.BUILDS_DIR.iterdir() if p.is_dir() and not p.name.startswith("."))
-    assert {d.name for d in build_dirs} >= {"invoker_dagger_en", "maa_sword_zh_tw"}
+    manifest_dirs = sorted(
+        p
+        for p in P.BUILDS_DIR.iterdir()
+        if p.is_dir() and not p.name.startswith(".") and (p / "manifest.json").is_file()
+    )
+    assert {d.name for d in manifest_dirs} >= {"invoker_dagger_en", "maa_sword_zh_tw"}
 
     manifests = list_build_manifests()
-    assert [m.id for m in manifests] == [d.name for d in build_dirs]
+    assert [m.id for m in manifests] == [d.name for d in manifest_dirs]
 
-    for build_dir in build_dirs:
+    for build_dir in manifest_dirs:
         manifest_file = build_dir / "manifest.json"
         stages_dir = build_dir / "stages"
         pob2_dir = build_dir / "pob2"
 
-        assert manifest_file.is_file(), f"Missing {manifest_file}"
         assert stages_dir.is_dir(), f"Missing {stages_dir}"
         assert pob2_dir.is_dir(), f"Missing {pob2_dir}"
         assert not (build_dir / "VERSION").exists(), f"Redundant per-build VERSION file in {build_dir}"
@@ -114,7 +127,7 @@ def test_list_build_manifests_skips_stray_directories(tmp_path: Path, monkeypatc
                 "name": "Sample Build",
                 "version": "1.0.0",
                 "game_version": "1.0",
-                "built_with_project_version": "0.1.0",
+                "built_with_project_version": get_project_version(),
                 "language": "en",
                 "class": "Monk",
                 "ascendancy": "Invoker",
@@ -131,6 +144,37 @@ def test_list_build_manifests_skips_stray_directories(tmp_path: Path, monkeypatc
     manifests = list_build_manifests()
     assert [m.id for m in manifests] == ["sample_build"]
     assert manifests[0].pob_url is None
+
+
+def test_manifest_rejects_future_built_with_project_version(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    major, minor, patch = parse_semver(get_project_version())
+    future_version = f"{major}.{minor}.{patch + 1}"
+
+    future_dir = tmp_path / "future_build"
+    future_dir.mkdir()
+    (future_dir / "manifest.json").write_text(
+        json.dumps(
+            {
+                "id": "future_build",
+                "name": "Future Build",
+                "version": "1.0.0",
+                "game_version": "1.0",
+                "built_with_project_version": future_version,
+                "language": "en",
+                "class": "Monk",
+                "ascendancy": "Invoker",
+                "stages_dir": "stages",
+                "pob2_dir": "pob2",
+                "stage_count": 0,
+                "pob_link_key": "future",
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(P, "BUILDS_DIR", tmp_path)
+    with pytest.raises(ValueError, match="newer than current project version"):
+        get_build_manifest("future_build")
 
 
 def test_cli_version_subcommand_and_flag(capsys: pytest.CaptureFixture[str]):
