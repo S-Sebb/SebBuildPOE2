@@ -1117,13 +1117,12 @@ def _parse_skill_weapon_sets(skill_elem: ET.Element, num_sets: int) -> tuple[set
             if idx <= 2 or not explicit_false_seen:
                 active.add(idx)
         else:
-            val = raw.strip().lower()
-            if val == "true":
+            if raw == "true":
                 active.add(idx)
-            elif val == "false":
+            elif raw == "false":
                 explicit_false_seen = True
             else:
-                errs.append(f"invalid {attr}={raw!r} (expected 'true' or 'false')")
+                errs.append(f"invalid {attr}={raw!r} (expected literal 'true' or 'false')")
     return active, errs
 
 

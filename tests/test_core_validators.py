@@ -442,6 +442,13 @@ def test_validate_pob_xml_export_weapon_sets_share_code_and_version():
         for e in v.validate_pob_xml_export(xml, declared_skill_bindings={"Worldcutter": {2, 3}}, num_weapon_sets=3)
     )
 
+    # Non-canonical casing like set3="True" must be rejected (PoB2 compares literal `"true"` in SkillsTab.lua:315-318).
+    bad_case_xml = xml.replace('set2="true" label="Worldcutter"', 'set2="true" set3="True" label="Worldcutter"')
+    errs_case = v.validate_pob_xml_export(
+        bad_case_xml, declared_skill_bindings={"Worldcutter": {2, 3}}, num_weapon_sets=3
+    )
+    assert any("invalid set3='True'" in e for e in errs_case)
+
     # Mismatched weapon-set binding fails.
     bad_bindings = {"Worldcutter": {1}, "Cyclone": {1}}
     assert any(
