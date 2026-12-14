@@ -15,6 +15,7 @@ from sebbuild_poe2.core.jewel_engine import (
     CONTROLLED_METAMORPHOSIS_BASE_RINGS,
     CONTROLLED_METAMORPHOSIS_EFFECTIVE_RINGS,
     DEFAULT_META_NOTABLES,
+    DEFAULT_META_SKILLS,
     FLESH_CRUCIBLE_PENALTIES,
     GRAND_TIME_LOST_SMALL_EFFECT_PENALTY_PCT,
     HEART_OF_THE_WELL_PREFIXES,
@@ -36,12 +37,14 @@ from sebbuild_poe2.core.jewel_engine import (
     StandardRareJewel,
     TimeLostGrant,
     TimeLostJewel,
+    canonicalize_poe2_skill_name,
     estimate_jewel_price_div,
     evaluate_against_the_darkness,
     evaluate_heart_of_the_well,
     evaluate_megalomaniac,
     evaluate_time_lost_effects,
     get_default_geometry,
+    get_poe2_active_skills,
     get_time_lost_mod_specs,
     is_jewel_legal_for_tier,
     load_time_lost_mod_pool,
@@ -127,9 +130,12 @@ def test_mod_pool_cardinalities_and_meta_notables_match_poe2_1_0(geom: PassiveTr
     assert CONTROLLED_METAMORPHOSIS_EFFECTIVE_RINGS["very_large"] == pytest.approx((1386.0, 1638.0))
     assert CONTROLLED_METAMORPHOSIS_EFFECTIVE_RINGS["massive"] == pytest.approx((1512.0, 1764.0))
 
-    # Every default meta notable must exist, be anointable, and have an unambiguous display name
+    # Every default meta notable & skill must exist in committed PoE2 1.0 data
     assert DEFAULT_META_NOTABLES <= geom.anointable_notable_names
     assert DEFAULT_META_NOTABLES.isdisjoint(geom.ambiguous_anointable_notable_names)
+    active_skills = get_poe2_active_skills()
+    assert len(active_skills) >= 240
+    assert DEFAULT_META_SKILLS <= active_skills
 
 
 # ---------------------------------------------------------------------------
@@ -319,6 +325,12 @@ def test_validate_disconnected_allocations_blocks_outward_chaining_and_bad_ids(g
     assert not non_num_report.valid
     assert "bad" in non_num_report.illegal_nodes
     assert any("bad" in e for e in non_num_report.errors)
+
+    # Overlapping node already in base_tree_nodes produces only the overlap error (no redundant 'not unlocked' error)
+    overlap_report = geom.validate_disconnected_allocations(base_tree, [socket_nid], [fn_jewel])
+    assert not overlap_report.valid
+    assert len(overlap_report.errors) == 1
+    assert "already present in base_tree_nodes" in overlap_report.errors[0]
 
     # Unallocated socket cannot unlock disconnected nodes
     unalloc_report = geom.validate_disconnected_allocations(set(), [legal_node], [fn_jewel])
@@ -566,6 +578,60 @@ def test_time_lost_rejects_forged_out_of_range_wrong_slot_and_duplicate_family_g
     )
     assert wrong_pool_desc.validate_affixes() != []
 
+    # 7. Require len(affix_matches) == 1 even when multiple mods share identical value range (Life vs Mana recoup)
+    ambig_recoup = TimeLostJewel(
+        base_type="Emerald",
+        socket_nid=sid,
+        desecrated_mod=TimeLostGrant(
+            stat_key="life_recoup",
+            value=1.0,
+            affix_type="prefix",
+            target="notable",
+            name="Lightless",
+            mod_family="AbyssRadiusJewelMod",
+            description_match="Recouped",
+        ),
+    )
+    assert any("ambiguously" in e for e in ambig_recoup.validate_affixes())
+
+    # 8. Bind stat_key strictly to resolved PoE2DB mod (forged stat_key on real mod MUST be rejected!)
+    forged_spirit_on_armoured = TimeLostJewel(
+        base_type="Ruby",
+        socket_nid=sid,
+        small_grants=(TimeLostGrant("spirit", 3.0, "prefix", "small", name="Armoured"),),
+    )
+    assert any("does not match resolved PoE2DB mod" in e for e in forged_spirit_on_armoured.validate_affixes())
+
+    mismatched_recoup_key = TimeLostJewel(
+        base_type="Emerald",
+        socket_nid=sid,
+        desecrated_mod=TimeLostGrant(
+            stat_key="mana_recoup",
+            value=1.0,
+            affix_type="prefix",
+            target="notable",
+            name="Lightless",
+            mod_family="AbyssRadiusJewelMod",
+            description_match="Recouped as Life",
+        ),
+    )
+    assert any("does not match resolved PoE2DB mod" in e for e in mismatched_recoup_key.validate_affixes())
+
+    exact_life_recoup = TimeLostJewel(
+        base_type="Emerald",
+        socket_nid=sid,
+        desecrated_mod=TimeLostGrant(
+            stat_key="life_recoup",
+            value=1.0,
+            affix_type="prefix",
+            target="notable",
+            name="Lightless",
+            mod_family="AbyssRadiusJewelMod",
+            description_match="Recouped as Life",
+        ),
+    )
+    assert exact_life_recoup.validate_affixes() == []
+
 
 def test_corrupted_drop_jewels_reject_vaal_corrupt_implicit(geom: PassiveTreeGeometry):
     sid = next(iter(sorted(geom.regular_jewel_sockets, key=int)))
@@ -655,6 +721,23 @@ def test_megalomaniac_anointable_only_disambiguation_and_deduplication(geom: Pas
     dup_by_id = MegalomaniacJewel(notables=("Pure Power", pp_nid), socket_nid=sid)
     assert any("duplicate" in e.lower() for e in validate_jewel_mechanics(dup_by_id, geom))
 
+    # effective_notables resolves canonical node IDs (allocated "Pure Power" deduplicates against pp_nid)
+    mega_by_id = MegalomaniacJewel(notables=(pp_nid, "Wild Storm"), socket_nid=sid)
+    assert mega_by_id.effective_notables({"Pure Power"}, geom=geom) == ("Wild Storm",)
+
+    # Pricing resolves notable node IDs so duplicate-name nodes (1155 vs 48006) never collide
+    p_dev_1155 = estimate_jewel_price_div(
+        MegalomaniacJewel(("1155", "Wild Storm"), sid),
+        geom=geom,
+        meta_notables={"1155", "Wild Storm"},
+    )
+    p_dev_48006 = estimate_jewel_price_div(
+        MegalomaniacJewel(("48006", "Wild Storm"), sid),
+        geom=geom,
+        meta_notables={"1155", "Wild Storm"},
+    )
+    assert p_dev_1155 == 38.0 and p_dev_48006 == 1.8
+
     # Non-anointable starting-area notable (no recipe) must be rejected
     non_anoint_name = next(
         str(n["name"])
@@ -734,6 +817,26 @@ def test_heart_of_the_well_evaluation_and_complete_2p_2s_split(geom: PassiveTree
         ),
     ):
         assert validate_jewel_mechanics(incomplete, geom) != []
+
+
+def test_prism_of_belief_skill_validation_and_canonical_pricing(geom: PassiveTreeGeometry):
+    sid = next(iter(sorted(geom.regular_jewel_sockets, key=int)))
+
+    # Valid PoE2 1.0 skills (both Prism_of_Belief.txt and 1.0 Dagger/Sword gems) pass
+    for skill in ("Lightning Arrow", "lightning arrow", "Whirling Blades", "Cyclone"):
+        pob = PrismOfBeliefJewel(skill_name=skill, level_bonus=3, socket_nid=sid)
+        assert validate_jewel_mechanics(pob, geom) == []
+    assert canonicalize_poe2_skill_name("lightning arrow") == "Lightning Arrow"
+
+    # Lowercase meta skill cannot bypass meta-skill pricing
+    p_upper = estimate_jewel_price_div(PrismOfBeliefJewel("Lightning Arrow", 3, sid), geom=geom)
+    p_lower = estimate_jewel_price_div(PrismOfBeliefJewel("lightning arrow", 3, sid), geom=geom)
+    assert p_upper == p_lower == 68.0
+
+    # Fabricated skill name MUST be rejected by mechanics validation & tier legality
+    fake_pob = PrismOfBeliefJewel(skill_name="Super Fake Laser", level_bonus=3, socket_nid=sid)
+    assert validate_jewel_mechanics(fake_pob, geom) != []
+    assert not is_jewel_legal_for_tier(fake_pob, "chase", geom=geom)
 
 
 def test_keystone_canonicalization_in_pricing(geom: PassiveTreeGeometry):

@@ -131,6 +131,8 @@ class TimeLostModSpec:
     max_val: float
     description: str
     is_desecrated: bool
+    canonical_stat_key: str
+    allowed_stat_tokens: frozenset[str]
 
 
 @dataclass(frozen=True)
@@ -1023,14 +1025,14 @@ DEFAULT_META_SKILLS: frozenset[str] = frozenset(
         "Archmage",
         "Gas Arrow",
         "Explosive Shot",
-        "Shockburst Rounds",
+        "Shockburst Shards",
         "Comet",
         "Lightning Conduit",
         "Detonate Dead",
         "Grim Feast",
-        "Blade Flurry",
+        "Blade Vortex",
         "Cyclone",
-        "Lacerate",
+        "Viper Strike",
     }
 )
 
@@ -1073,8 +1075,234 @@ DEFAULT_META_NOTABLES: frozenset[str] = frozenset(
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
 _RANGE_RE = re.compile(r"\((\d+(?:\.\d+)?)[—–-](\d+(?:\.\d+)?)\)")
 _SINGLE_NUM_RE = re.compile(r"(\d+(?:\.\d+)?)")
+_WORD_RE = re.compile(r"[a-z]+")
+_SKILL_GEM_LINE_RE = re.compile(r"^(.+?)\s+SkillGem([A-Za-z0-9_]+)$")
+
+# Generic noise words stripped when binding a caller's `TimeLostGrant.stat_key` to a PoE2DB mod spec
+_STAT_NOISE_WORDS: frozenset[str] = frozenset(
+    {
+        "a",
+        "add",
+        "additional",
+        "against",
+        "all",
+        "an",
+        "and",
+        "are",
+        "as",
+        "at",
+        "before",
+        "bonus",
+        "by",
+        "chance",
+        "create",
+        "deal",
+        "dealt",
+        "effect",
+        "effects",
+        "eight",
+        "enemies",
+        "enemy",
+        "equipped",
+        "flat",
+        "for",
+        "from",
+        "gain",
+        "gained",
+        "generation",
+        "global",
+        "have",
+        "if",
+        "in",
+        "inc",
+        "increased",
+        "inflict",
+        "is",
+        "less",
+        "max",
+        "maximum",
+        "more",
+        "of",
+        "on",
+        "or",
+        "past",
+        "pct",
+        "per",
+        "percent",
+        "rate",
+        "rating",
+        "recently",
+        "red",
+        "reduced",
+        "second",
+        "seconds",
+        "skill",
+        "skills",
+        "surpassing",
+        "taken",
+        "target",
+        "the",
+        "time",
+        "to",
+        "ve",
+        "while",
+        "with",
+        "you",
+        "your",
+    }
+)
+
+# Canonical singular/abbreviation normalization for Time-Lost stat-key binding
+_STAT_TOKEN_ALIASES: dict[str, str] = {
+    "ailments": "ailment",
+    "attacks": "attack",
+    "banners": "banner",
+    "bleeding": "bleed",
+    "bows": "bow",
+    "cd": "cooldown",
+    "cdr": "cooldown",
+    "charges": "charge",
+    "charms": "charm",
+    "companions": "companion",
+    "crit": "critical",
+    "curses": "curse",
+    "daggers": "dagger",
+    "debuffs": "debuff",
+    "def": "defence",
+    "defence": "defence",
+    "defences": "defence",
+    "defense": "defence",
+    "defenses": "defence",
+    "disks": "disk",
+    "dmg": "damage",
+    "dur": "duration",
+    "ele": "elemental",
+    "flasks": "flask",
+    "hazards": "hazard",
+    "hits": "hit",
+    "maces": "mace",
+    "mag": "magnitude",
+    "magnitudes": "magnitude",
+    "marks": "mark",
+    "minions": "minion",
+    "ms": "movement",
+    "parrying": "parry",
+    "pen": "penetration",
+    "penetrates": "penetration",
+    "phys": "physical",
+    "projectiles": "projectile",
+    "quarterstaves": "quarterstaff",
+    "recouped": "recoup",
+    "regen": "regenerate",
+    "res": "resistance",
+    "resist": "resistance",
+    "resistances": "resistance",
+    "shades": "shade",
+    "spears": "spear",
+    "spells": "spell",
+    "swords": "sword",
+    "totems": "totem",
+    "traps": "trap",
+    "warcries": "warcry",
+}
+
+_MULTI_WORD_ALIASES: dict[str, tuple[str, ...]] = {
+    "aoe": ("area",),
+    "es": ("energy", "shield"),
+}
 
 _TIME_LOST_SPEC_CACHE: dict[tuple[str, Path, bool], tuple[TimeLostModSpec, ...]] = {}
+_ACTIVE_SKILLS_CACHE: dict[Path, tuple[frozenset[str], dict[str, str]]] = {}
+
+
+def _tokenize_stat_text(text: str, *, is_description: bool = False) -> frozenset[str]:
+    lowered = text.lower()
+    if is_description:
+        # "Damage taken" / "Damage is taken" describes mitigation/recoup, NOT outgoing damage!
+        lowered = re.sub(r"\bdamage\s+(?:is\s+)?taken\b", "hit_taken", lowered)
+    raw_words = _WORD_RE.findall(lowered)
+    tokens: set[str] = set()
+    for w in raw_words:
+        if w in _MULTI_WORD_ALIASES:
+            tokens.update(_MULTI_WORD_ALIASES[w])
+            continue
+        norm = _STAT_TOKEN_ALIASES.get(w, w)
+        if norm not in _STAT_NOISE_WORDS and norm != "hit_taken":
+            tokens.add(norm)
+    if is_description and {"armour", "evasion", "energy", "shield"} <= tokens:
+        tokens.add("defence")
+    return frozenset(tokens)
+
+
+def _derive_canonical_stat_key(description: str) -> str:
+    cleaned = _RANGE_RE.sub("", description)
+    cleaned = _SINGLE_NUM_RE.sub("", cleaned)
+    words = [
+        _STAT_TOKEN_ALIASES.get(w, w)
+        for w in _WORD_RE.findall(cleaned.lower())
+        if _STAT_TOKEN_ALIASES.get(w, w) not in _STAT_NOISE_WORDS
+    ]
+    if not words:
+        return "stat"
+    # Deduplicate preserving order
+    seen: set[str] = set()
+    ordered = [w for w in words if not (w in seen or seen.add(w))]
+    return "_".join(ordered)
+
+
+def get_poe2_active_skills(poe2db_dir: Path = _P.POE2DB_DIR) -> frozenset[str]:
+    """
+    Return the cached set of canonical PoE2 1.0 active & spirit skill names parsed verbatim from
+    `data/poe2db_1.0/Prism_of_Belief.txt` plus individual non-support `SkillGem*` dumps in `poe2db_dir`.
+    """
+    cached = _ACTIVE_SKILLS_CACHE.get(poe2db_dir)
+    if cached is not None:
+        return cached[0]
+
+    skills: set[str] = set()
+    pob_path = poe2db_dir / "Prism_of_Belief.txt"
+    if pob_path.exists():
+        txt = pob_path.read_text(encoding="utf-8")
+        parts = txt.split("Trade Search /")
+        if len(parts) >= 3:
+            sec = parts[2].split("Community Wiki")[0]
+            lines = [line.strip() for line in sec.splitlines() if line.strip()]
+            for i, line in enumerate(lines):
+                if line in ("+1", "+1 ·", "+2", "+2 ·", "+3", "+3 ·") and i > 0:
+                    prev = lines[i - 1]
+                    if not prev.startswith("The Market") and prev not in ("skills", "# to Level of all # Skills"):
+                        skills.add(prev)
+
+    for fp in sorted(poe2db_dir.glob("*.txt")):
+        if fp.stem.endswith(("_kw", "_tw", "_sup")) or fp.name in (
+            "Support_Gems.txt",
+            "Prism_of_Belief.txt",
+            "Jewels.txt",
+        ):
+            continue
+        for line in fp.read_text(encoding="utf-8", errors="ignore").splitlines()[:120]:
+            m = _SKILL_GEM_LINE_RE.match(line.strip())
+            if not m:
+                continue
+            nm, gid = m.group(1).strip(), m.group(2)
+            if gid.startswith(("PlayerDefault", "Ascendancy", "Unique")):
+                continue
+            skills.add(nm)
+
+    frozen = frozenset(skills)
+    lower_map = {s.casefold(): s for s in sorted(frozen)}
+    _ACTIVE_SKILLS_CACHE[poe2db_dir] = (frozen, lower_map)
+    return frozen
+
+
+def canonicalize_poe2_skill_name(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> str:
+    """Resolve a PoE2 1.0 active/spirit skill name (case-insensitive) to its canonical display name."""
+    get_poe2_active_skills(poe2db_dir)
+    lower_map = _ACTIVE_SKILLS_CACHE[poe2db_dir][1]
+    canonical = lower_map.get(skill_name.strip().casefold())
+    if canonical is None:
+        raise KeyError(f"Unknown PoE2 1.0 active/spirit skill name: {skill_name!r}")
+    return canonical
 
 
 def load_time_lost_mod_pool(
@@ -1130,6 +1358,8 @@ def _parse_time_lost_grant_spec(entry: Mapping[str, object], *, is_desecrated: b
         max_val=hi,
         description=body,
         is_desecrated=is_desecrated,
+        canonical_stat_key=_derive_canonical_stat_key(body),
+        allowed_stat_tokens=_tokenize_stat_text(body, is_description=True),
     )
 
 
@@ -1327,15 +1557,22 @@ def _validate_time_lost_grant(
         )
         return None, errors
 
-    distinct_ranges = {(s.min_val, s.max_val) for s in affix_matches}
-    if len(distinct_ranges) > 1:
+    if len(affix_matches) != 1:
+        descs = [f"{s.name}: {s.description}" for s in affix_matches[:4]]
         errors.append(
-            f"Time-Lost {label} entry {grant.stat_key!r} ambiguously matches multiple PoE2DB mods with different "
-            f"ranges {sorted(distinct_ranges)}; specify `name` or `description_match` to disambiguate"
+            f"Time-Lost {label} entry {grant.stat_key!r} ambiguously matches {len(affix_matches)} PoE2DB mods "
+            f"({descs}); specify `name` and/or `description_match` to select exactly 1 mod"
         )
         return None, errors
 
     resolved = affix_matches[0]
+    grant_tokens = _tokenize_stat_text(grant.stat_key, is_description=False)
+    if not grant_tokens or not (grant_tokens <= resolved.allowed_stat_tokens):
+        errors.append(
+            f"Time-Lost {label} stat_key={grant.stat_key!r} does not match resolved PoE2DB mod "
+            f"'{resolved.name}' ({resolved.description!r}; canonical stat_key={resolved.canonical_stat_key!r})"
+        )
+
     if not (resolved.min_val <= grant.value <= resolved.max_val):
         errors.append(
             f"Time-Lost {label} entry {grant.stat_key!r} ({resolved.name}/{resolved.mod_family}) value={grant.value} "
@@ -1546,15 +1783,36 @@ class MegalomaniacJewel:
         object.__setattr__(self, "socket_nid", _norm_nid(self.socket_nid))
         object.__setattr__(self, "notables", tuple(str(x) for x in self.notables))
 
-    def effective_notables(self, already_allocated_names: Iterable[str]) -> tuple[str, ...]:
-        """Return notables from this Megalomaniac not already allocated on tree or amulet."""
-        allocated = set(already_allocated_names)
-        seen: set[str] = set()
+    def effective_notables(
+        self,
+        already_allocated: Iterable[str | int],
+        *,
+        geom: PassiveTreeGeometry | None = None,
+    ) -> tuple[str, ...]:
+        """
+        Return notables from this Megalomaniac not already allocated on tree or amulet,
+        resolving both inputs via canonical notable node IDs (e.g. `"Pure Power"` <-> `"28975"`).
+        """
+        g = geom if geom is not None else get_default_geometry()
+        allocated_nids: set[str] = set()
+        for item in already_allocated:
+            s = str(item)
+            if s in g.nodes and g.nodes[s].get("isNotable"):
+                allocated_nids.add(s)
+                continue
+            try:
+                allocated_nids.add(g.resolve_anointable_notable_nid(s))
+            except (KeyError, ValueError):
+                # Non-anointable or ambiguous bare tree notable name: add all matching notable nids if any
+                allocated_nids.update(g.notable_name_to_nids.get(s, ()))
+
+        seen_nids: set[str] = set()
         out: list[str] = []
-        for name in self.notables:
-            if name not in allocated and name not in seen:
-                out.append(name)
-                seen.add(name)
+        for entry in self.notables:
+            nid = g.resolve_anointable_notable_nid(entry)
+            if nid not in allocated_nids and nid not in seen_nids:
+                out.append(entry)
+                seen_nids.add(nid)
         return tuple(out)
 
 
@@ -2244,7 +2502,7 @@ class PassiveTreeGeometry:
 
             if chained:
                 errors.append(f"Illegal outward chaining from disconnected nodes: {_sort_node_ids(chained)}")
-            non_chained_illegal = illegal_disc - chained - unknown_disc
+            non_chained_illegal = illegal_disc - chained - unknown_disc - overlap
             if non_chained_illegal:
                 errors.append(
                     "Disconnected nodes not unlocked by any equipped From Nothing / Controlled Metamorphosis: "
@@ -2532,6 +2790,11 @@ def validate_jewel_mechanics(
     elif isinstance(jewel, PrismOfBeliefJewel):
         if not jewel.skill_name.strip():
             errors.append("Prism of Belief skill_name must be non-empty")
+        else:
+            try:
+                canonicalize_poe2_skill_name(jewel.skill_name)
+            except KeyError as exc:
+                errors.append(f"Prism of Belief: {exc}")
         lo_l, hi_l = PRISM_OF_BELIEF_LEVEL_RANGE
         if not (lo_l <= jewel.level_bonus <= hi_l):
             errors.append(f"Prism of Belief level_bonus={jewel.level_bonus} outside [{lo_l}, {hi_l}]")
@@ -2660,11 +2923,18 @@ def _safe_canonical_keystone(keystone_name_or_nid: str | int, geom: PassiveTreeG
         return str(keystone_name_or_nid)
 
 
-def _safe_canonical_notable_name(entry: str | int, geom: PassiveTreeGeometry) -> str:
-    key = str(entry)
-    if key in geom.anointable_notables:
-        return str(geom.anointable_notables[key].get("name", key))
-    return key
+def _safe_canonical_notable_nid(entry: str | int, geom: PassiveTreeGeometry) -> str | None:
+    try:
+        return geom.resolve_anointable_notable_nid(entry)
+    except (KeyError, ValueError):
+        return None
+
+
+def _safe_canonical_skill(skill_name: str) -> str:
+    try:
+        return canonicalize_poe2_skill_name(skill_name)
+    except KeyError:
+        return skill_name.strip()
 
 
 def estimate_jewel_price_div(
@@ -2681,11 +2951,11 @@ def estimate_jewel_price_div(
     """
     Deterministic PoE2 1.0 market-price estimator (in Divine Orbs) for tier gating.
 
-    Canonicalizes keystone inputs (case-insensitive names and numeric node IDs) through `geom`
-    so every accepted representation prices identically.
+    Canonicalizes keystone, skill, and notable inputs (case-insensitive names and numeric node IDs)
+    so every accepted representation prices identically and distinct duplicate-name notables never collide.
     """
     g = geom if geom is not None else get_default_geometry()
-    meta_skill_set = frozenset(meta_skills)
+    meta_skill_set = frozenset(_safe_canonical_skill(s) for s in meta_skills)
     meta_ks_set = frozenset(_safe_canonical_keystone(k, g) for k in meta_keystones)
     ultra_ks_set = (
         frozenset(_safe_canonical_keystone(k, g) for k in ultra_meta_keystones)
@@ -2693,8 +2963,8 @@ def estimate_jewel_price_div(
         else DEFAULT_ULTRA_META_KEYSTONES
     )
     dump_stat_set = frozenset(build_dump_stats)
-    meta_notable_set = frozenset(_safe_canonical_notable_name(n, g) for n in meta_notables)
-    good_notable_set = frozenset(_safe_canonical_notable_name(n, g) for n in good_notables)
+    meta_notable_nids = frozenset(nid for n in meta_notables if (nid := _safe_canonical_notable_nid(n, g)) is not None)
+    good_notable_nids = frozenset(nid for n in good_notables if (nid := _safe_canonical_notable_nid(n, g)) is not None)
     implicit_add = _corrupt_implicit_premium(jewel.corrupt_implicit)
 
     if isinstance(jewel, FromNothingJewel):
@@ -2772,7 +3042,7 @@ def estimate_jewel_price_div(
         return round(price + implicit_add, 2)
 
     if isinstance(jewel, PrismOfBeliefJewel):
-        is_meta = jewel.skill_name in meta_skill_set
+        is_meta = _safe_canonical_skill(jewel.skill_name) in meta_skill_set
         if is_meta:
             base = {1: 4.0, 2: 22.0, 3: 68.0}.get(jewel.level_bonus, 68.0)
         else:
@@ -2801,9 +3071,9 @@ def estimate_jewel_price_div(
         return round(ks_base * arb_mult * roll_factor + implicit_add, 2)
 
     if isinstance(jewel, MegalomaniacJewel):
-        canonical_names = [_safe_canonical_notable_name(n, g) for n in jewel.notables]
-        n_meta = sum(1 for n in canonical_names if n in meta_notable_set)
-        n_good = sum(1 for n in canonical_names if n in good_notable_set and n not in meta_notable_set)
+        canonical_nids = [nid for n in jewel.notables if (nid := _safe_canonical_notable_nid(n, g)) is not None]
+        n_meta = sum(1 for nid in canonical_nids if nid in meta_notable_nids)
+        n_good = sum(1 for nid in canonical_nids if nid in good_notable_nids and nid not in meta_notable_nids)
         if n_meta >= 3:
             base = 160.0
         elif n_meta == 2 and n_good >= 1:
