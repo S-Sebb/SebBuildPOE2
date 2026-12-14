@@ -1,10 +1,17 @@
 {
   "name": "Invoker Dagger Act 1",
-  "author": "PoE2 1.0 Invoker Dagger v8.2 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2d805",
-  "description": "<green>{Clear:} Small packs: Blade of Night (Shadow Assault Lv14+) + Herald of Ice, or ranged Ethereal Knives outside Stealth. Dense packs: Shroud -> Blade of Night.\n<orange>{Boss:} Shroud (Lv1) -> Ethereal Knives (Spectral Impale) -> Blade of Night / 0-Mana Dagger Stab.\n\n<rgb(110, 195, 255)>{Note:} Beach Trick for 2x Glass Shanks. Rush Conservative Casting + 2x Efficiency I & check vendors for Mana on Kill.",
+  "author": "PoE2 1.0 Invoker Dagger v9.0.0 10-Stage Pack",
+  "link": "https://poe.ninja/poe2/pob/2d8e5",
+  "description": "<green>{Clear:} Small packs: Blade of Night (Shadow Assault Lv14+) + Herald of Ice, or ranged Ethereal Knives outside Stealth. Dense packs: Shroud -> Blade of Night.\n<orange>{Boss:} Shroud (Lv1) -> Ethereal Knives (Spectral Impale) -> Blade of Night / 0-Mana Dagger Stab.\n\n<rgb(110, 195, 255)>{Note:} Beach Trick for 2x Glass Shanks. Rush Flow Like Water / Flow State + 2x Efficiency I & check vendors for Mana on Kill.",
   "ascendancy": "Monk2",
   "passives": [
+    {
+      "id": "criticals42",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
     {
       "id": "criticals11",
       "level_interval": [
@@ -28,12 +35,18 @@
       ]
     },
     {
-      "id": "attributes28",
+      "id": "criticals43_",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      ]
+    },
+    {
+      "id": "attack_speed46",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "intelligence4",
@@ -41,14 +54,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "evasion_and_energy_shield26",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack42",
@@ -58,21 +64,14 @@
       ]
     },
     {
-      "id": "mana_regeneration11",
+      "id": "criticals3",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "mana_regeneration8",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "mana_regeneration17",
+      "id": "attack_speed37",
       "level_interval": [
         1,
         100
@@ -87,6 +86,13 @@
     },
     {
       "id": "attack41__",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals15",
       "level_interval": [
         1,
         100
@@ -112,7 +118,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence3",
@@ -137,13 +143,6 @@
         100
       ],
       "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "evasion_and_energy_shield35_",
-      "level_interval": [
-        1,
-        100
-      ]
     }
   ],
   "skills": [
@@ -177,7 +176,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{KEEP AT LV1 FOR MANA (~8 Mana w/ Conservative Casting):} Same Stealth, Blind & kill-reset as Lv5 at half the cost! Save for big packs, rares & bosses.",
+      "additional_text": "<rgb(110, 195, 255)>{KEEP AT LV1 FOR MANA (~10 Mana w/ Efficiency I):} Same Stealth, Blind & kill-reset as Lv5 at half the cost! Save for big packs, rares & bosses.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemConceal",
@@ -225,7 +224,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{PACK DETONATOR (Lv6-13):} Efficiency I (-30% Cost) + Conservative Casting makes clearing smooth; detonate packs for Herald of Ice. Replace with Shadow Assault at Lv14.",
+      "additional_text": "<green>{PACK DETONATOR (Lv6-13):} Efficiency I (-30% Cost) + Flow Like Water makes clearing smooth; detonate packs for Herald of Ice. Replace with Shadow Assault at Lv14.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemColdInfusion",

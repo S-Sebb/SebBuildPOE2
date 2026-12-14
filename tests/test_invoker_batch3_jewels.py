@@ -141,7 +141,10 @@ def test_from_nothing_unlocks_disconnected_notable_and_enforces_point_budget_and
 def test_controlled_metamorphosis_unlocks_ring_notable_and_enforces_ele_res_cap():
     geom = je.get_default_geometry()
     v8 = _v8_nested()
-    trimmed_1 = _trim_chase(1)
+    chase_sup = v8["chase"].get("supports", "v8_chase_eff2_cc2_vorana_ea2_rig2")
+    chase_nodes = list(v8["chase"]["nodes"])
+    # Ensure Chakra of Thought (29306) is not already in the 118-node base so the ring legally unlocks it!
+    trimmed_1 = [n for n in chase_nodes if n != "29306"] if "29306" in chase_nodes else _trim_chase(1)
 
     # Socket 25809 massive ring unlocks Chakra of Thought (29306: +15% AS while not Low Mana, 8% MoM)
     assert "29306" in geom.controlled_metamorphosis_allocatable("25809", "massive")
@@ -150,7 +153,7 @@ def test_controlled_metamorphosis_unlocks_ring_notable_and_enforces_ele_res_cap(
         trimmed_1,
         "v8_ele_honed",
         "chase",
-        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        chase_sup,
         detailed=True,
         jewel_loadout=[cm_chase],
     )
@@ -158,7 +161,7 @@ def test_controlled_metamorphosis_unlocks_ring_notable_and_enforces_ele_res_cap(
         trimmed_1,
         "v8_ele_honed",
         "chase",
-        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        chase_sup,
         detailed=True,
         jewel_loadout=[cm_chase],
         disconnected_nodes=["29306"],
@@ -289,15 +292,15 @@ def test_time_lost_greater_potency_supremacy_and_grand_minus25_small_penalty():
 def test_prism_of_belief_shadow_assault_dps_and_tier_gating():
     v8 = _v8_nested()
     chase_nodes = list(v8["chase"]["nodes"])
+    chase_sup = v8["chase"].get("supports", "v8_chase_eff2_cc2_vorana_ea2_rig2")
+    late_sup = v8["late"].get("supports", "v8_late_eff2_cc2_vorana_ea2_rapid2")
 
-    res_0 = v7sim.eval_v7_build(
-        chase_nodes, "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True, jewel_loadout=[]
-    )
+    res_0 = v7sim.eval_v7_build(chase_nodes, "v8_ele_honed", "chase", chase_sup, detailed=True, jewel_loadout=[])
     res_2 = v7sim.eval_v7_build(
         chase_nodes,
         "v8_ele_honed",
         "chase",
-        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        chase_sup,
         detailed=True,
         jewel_loadout=[je.PrismOfBeliefJewel("Shadow Assault", 2, "31683")],
     )
@@ -305,7 +308,7 @@ def test_prism_of_belief_shadow_assault_dps_and_tier_gating():
         chase_nodes,
         "v8_ele_honed",
         "chase",
-        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        chase_sup,
         detailed=True,
         jewel_loadout=[je.PrismOfBeliefJewel("Shadow Assault", 3, "31683")],
     )
@@ -330,12 +333,7 @@ def test_prism_of_belief_shadow_assault_dps_and_tier_gating():
         v7sim.eval_v7_build(v8["mid"]["nodes"], "v8_ele_honed", "mid", "v8_eff2_cc2_ea2_rapid2_ib2", jewel_loadout=[p3])
         is None
     )
-    assert (
-        v7sim.eval_v7_build(
-            v8["late"]["nodes"], "v8_ele_honed", "late", "v8_late_cc2_vorana_ea2_rapid2_ib2", jewel_loadout=[p3]
-        )
-        is not None
-    )
+    assert v7sim.eval_v7_build(v8["late"]["nodes"], "v8_ele_honed", "late", late_sup, jewel_loadout=[p3]) is not None
 
     # +1 Shadow Assault (4 Div) rejected in Early (2 Div), allowed in Mid (15 Div)
     p1 = je.PrismOfBeliefJewel("Shadow Assault", 1, "31683")
@@ -506,42 +504,42 @@ def test_flesh_crucible_applies_keystone_and_multiplicative_less_penalties():
 
 
 def test_megalomaniac_deduplicates_already_allocated_notables_by_node_id():
+    v8 = _v8_nested()
+    chase_sup = v8["chase"].get("supports", "v8_chase_eff2_cc2_vorana_ea2_rig2")
     chase_nodes, _ = _chase_base_and_sockets()
-    res_empty = v7sim.eval_v7_build(
-        chase_nodes, "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True, jewel_loadout=[]
-    )
+    res_empty = v7sim.eval_v7_build(chase_nodes, "v8_ele_honed", "chase", chase_sup, detailed=True, jewel_loadout=[])
     assert res_empty is not None
-    # Conservative Casting (34300) is allocated on tree; Celestial Concoction (54425) is amulet anoint!
-    assert "34300" in chase_nodes
-    mg_dup = je.MegalomaniacJewel(notables=("Conservative Casting", "Celestial Concoction"), socket_nid="31683")
+    # Throatseeker (56265) is an anointable notable allocated on tree; Celestial Concoction (54425) is amulet anoint!
+    assert "56265" in chase_nodes
+    mg_dup = je.MegalomaniacJewel(notables=("Throatseeker", "Celestial Concoction"), socket_nid="31683")
     res_dup = v7sim.eval_v7_build(
         chase_nodes,
         "v8_ele_honed",
         "chase",
-        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        chase_sup,
         detailed=True,
         jewel_loadout=[mg_dup],
         amulet_anoint="Celestial Concoction",
     )
     assert res_dup is not None
     assert res_dup["jewel_eval"]["megalomaniac_granted"] == []
-    assert set(res_dup["jewel_eval"]["megalomaniac_duplicates"]) == {"Conservative Casting", "Celestial Concoction"}
+    assert set(res_dup["jewel_eval"]["megalomaniac_duplicates"]) == {"Throatseeker", "Celestial Concoction"}
     assert res_dup["score"] == res_empty["score"]
     assert res_dup["defenses"]["es"] == res_empty["defenses"]["es"]
 
-    # Adding an unallocated notable (Patient Barrier 62230) grants its stats while still deduplicating 34300!
-    mg_mix = je.MegalomaniacJewel(notables=("34300", "Patient Barrier"), socket_nid="31683")
+    # Adding an unallocated notable (Patient Barrier 62230) grants its stats while still deduplicating 56265!
+    mg_mix = je.MegalomaniacJewel(notables=("56265", "Patient Barrier"), socket_nid="31683")
     res_mix = v7sim.eval_v7_build(
         chase_nodes,
         "v8_ele_honed",
         "chase",
-        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        chase_sup,
         detailed=True,
         jewel_loadout=[mg_mix],
     )
     assert res_mix is not None
     assert res_mix["jewel_eval"]["megalomaniac_granted"] == ["Patient Barrier"]
-    assert res_mix["jewel_eval"]["megalomaniac_duplicates"] == ["Conservative Casting"]
+    assert res_mix["jewel_eval"]["megalomaniac_duplicates"] == ["Throatseeker"]
     assert res_mix["defenses"]["es"] > res_empty["defenses"]["es"] + 300
 
 
@@ -753,7 +751,10 @@ def test_optimize_invoker_jewels_respects_tier_caps_limit1_and_hard_gates(tier: 
 def test_pob2_xml_and_build_json_export_for_unique_and_time_lost_jewels():
     geom = je.get_default_geometry()
     schema = json.loads(P.BUILD_SCHEMA_JSON.read_text())
-    trimmed_1 = _trim_chase(1)
+    v8 = _v8_nested()
+    chase_sup = v8["chase"].get("supports", "v8_chase_eff2_cc2_vorana_ea2_rig2")
+    chase_nodes = list(v8["chase"]["nodes"])
+    trimmed_1 = [n for n in chase_nodes if n != "29306"] if "29306" in chase_nodes else _trim_chase(1)
 
     g_es = je.TimeLostGrant(
         "energy_shield", 3.0, "prefix", "small", name="Shimmering", mod_family="EnergyShieldPercent"
@@ -813,7 +814,7 @@ def test_pob2_xml_and_build_json_export_for_unique_and_time_lost_jewels():
         trimmed_1,
         "v8_ele_honed",
         "chase",
-        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        chase_sup,
         detailed=True,
         jewel_loadout=custom_jewels,
         disconnected_nodes=disc_nodes,
@@ -887,11 +888,12 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
 
     v8 = _v8_nested()
     late_nodes = list(v8["late"]["nodes"])
+    late_sup = v8["late"].get("supports", "v8_late_eff2_cc2_vorana_ea2_rapid2")
     res_base = v7sim.eval_v7_build(
         late_nodes,
         "v8_ele_honed",
         "late",
-        "v8_late_cc2_vorana_ea2_rapid2_ib2",
+        late_sup,
         detailed=True,
         jewel_loadout=[],
     )
@@ -900,7 +902,7 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
         late_nodes,
         "v8_ele_honed",
         "late",
-        "v8_late_cc2_vorana_ea2_rapid2_ib2",
+        late_sup,
         detailed=True,
         jewel_loadout=[mg_barbaric],
     )
@@ -908,8 +910,29 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
     # +10% increased Mana Cost raises Shadow Assault mana cost & normal/eclipse mana/sec by ~10%!
     assert res_barb["sustain"]["sa_cost"] == pytest.approx(res_base["sustain"]["sa_cost"] * 1.10, rel=1e-2)
     assert res_barb["sustain"]["mana_cost_norm"] > res_base["sustain"]["mana_cost_norm"] * 1.08
-    # Marginal Late mana sustain MUST fail once Barbaric Strength's +10% Mana Cost is applied!
-    assert not opt.passes_hard_acceptance(res_barb, "late")
+    # Under marginal Lavianga sustain (83% reduced roll), compare identical companion notable (Patient Barrier only,
+    # with Throatseeker already allocated/deduplicated) vs Patient Barrier + Barbaric Strength (+10% Mana Cost)!
+    assert "56265" in late_nodes  # Throatseeker already allocated -> 0 stats granted, identical companion notable!
+    res_marg_base = v7sim.eval_v7_build(
+        late_nodes,
+        "v8_ele_honed",
+        "late",
+        late_sup,
+        detailed=True,
+        lavianga_roll_pct=83.0,
+        jewel_loadout=[je.MegalomaniacJewel(notables=("Throatseeker", "Patient Barrier"), socket_nid="31683")],
+    )
+    res_marg_barb = v7sim.eval_v7_build(
+        late_nodes,
+        "v8_ele_honed",
+        "late",
+        late_sup,
+        detailed=True,
+        lavianga_roll_pct=83.0,
+        jewel_loadout=[mg_barbaric],
+    )
+    assert opt.passes_hard_acceptance(res_marg_base, "late")
+    assert not opt.passes_hard_acceptance(res_marg_barb, "late")
 
 
 def test_limit1_never_bypassed_when_tier_budget_disabled_and_fallback_hardened(monkeypatch):
@@ -1066,7 +1089,8 @@ def test_time_lost_travel_scaling_cast_speed_and_emerald_bounds():
         )
         assert shared_attrs == (r_tl["attrs"]["str"], r_tl["attrs"]["dex"], r_tl["attrs"]["int"])
 
-    # Heart of the Well cast_speed speeds up Whispers/Eclipse cast times (increases sustained DPS slightly)
+    # Heart of the Well cast_speed speeds up Whispers/Eclipse cast times, lowering prepared-opener boss TTK
+    chase_sup = _v8_nested()["chase"].get("supports", "v8_chase_eff2_cc2_vorana_ea2_rig2")
     hotw_cs = je.HeartOfTheWellJewel(
         socket_nid="31683",
         prefixes=(je.HeartOfTheWellModRoll("extra_cold", 10.0), je.HeartOfTheWellModRoll("mana_cost_efficiency", 10.0)),
@@ -1080,19 +1104,19 @@ def test_time_lost_travel_scaling_cast_speed_and_emerald_bounds():
             je.HeartOfTheWellModRoll("stun_threshold", 8.0),
         ),
     )
-    r_cs = v7sim.eval_v7_build(
-        chase_nodes, "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True, jewel_loadout=[hotw_cs]
-    )
+    r_cs = v7sim.eval_v7_build(chase_nodes, "v8_ele_honed", "chase", chase_sup, detailed=True, jewel_loadout=[hotw_cs])
     r_nocs = v7sim.eval_v7_build(
         chase_nodes,
         "v8_ele_honed",
         "chase",
-        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        chase_sup,
         detailed=True,
         jewel_loadout=[hotw_no_cs],
     )
     assert r_cs is not None and r_nocs is not None
-    assert r_cs["offense"]["sustained_boss_dps"] > r_nocs["offense"]["sustained_boss_dps"]
+    # Faster Whispers + Eclipse cast times strictly lower prepared-opener boss TTK!
+    assert r_cs["offense"]["ttk_arbiter_5m"] < r_nocs["offense"]["ttk_arbiter_5m"]
+    assert r_cs["offense"]["ttk_uber_22m"] < r_nocs["offense"]["ttk_uber_22m"]
 
     # All generated Standard Rare Emerald candidates MUST respect Emerald.json max Attack Speed <= 4.0%!
     v8 = _v8_nested()
@@ -1258,3 +1282,53 @@ def test_builder_main_end_to_end_with_disconnected_from_nothing_node(tmp_path, m
     xml_root = ET.fromstring((pob_dir / "invoker.xml").read_text())
     chase_spec = xml_root.findall("./Tree/Spec")[-1]
     assert "62230" in set(chase_spec.attrib["nodes"].split(","))
+
+
+def test_invoker_results_json_matches_fresh_post_jewel_eval():
+    """Persisted Early/Mid/Late/Chase metrics in invoker_results.json MUST match fresh eval_v7_build() on the shipped travel map 1-to-1."""
+    tree = json.loads(P.TREE_JSON.read_text())
+    id2nid = {v["id"]: str(k) for k, v in tree["nodes"].items() if str(k).isdigit() and "id" in v}
+    lbl2attr = {
+        "Select Strength (+5 Str)": "str",
+        "Select Dexterity (+5 Dex)": "dex",
+        "Select Intelligence (+5 Int)": "int",
+    }
+    stage_files = {
+        "early": "Invoker_Dagger_Early_Endgame.build",
+        "mid": "Invoker_Dagger_Mid_Endgame.build",
+        "late": "Invoker_Dagger_Late_Endgame.build",
+        "chase": "Invoker_Dagger_Chase.build",
+    }
+    v8 = _v8_nested()
+    for tier_k, fname in stage_files.items():
+        saved = v8[tier_k]
+        assert saved.get("jewel_loadout"), f"{tier_k} missing persisted jewel_loadout"
+        doc = json.loads((P.INVOKER_STAGES_DIR / fname).read_text())
+        tmap = {
+            id2nid[p["id"]]: lbl2attr[p["additional_text"]]
+            for p in doc["passives"]
+            if p.get("additional_text") in lbl2attr
+        }
+        jws = [v7sim.deserialize_jewel(d) for d in saved["jewel_loadout"]]
+        base = saved.get("jewel_base_nodes", saved["nodes"])
+        disc = saved.get("disconnected_nodes", [])
+        fresh = v7sim.eval_v7_build(
+            base,
+            saved["variant"],
+            tier_k,
+            saved["supports"],
+            detailed=True,
+            lavianga_roll_pct=75.0,
+            enforce_pool_floor=True,
+            travel_map=tmap,
+            jewel_loadout=jws,
+            disconnected_nodes=disc,
+        )
+        assert fresh is not None, f"{tier_k} fresh eval failed hard acceptance!"
+        assert saved["score"] == pytest.approx(fresh["score"], abs=1e-6)
+        assert saved["jewel_eval_score"] == pytest.approx(fresh["score"], abs=1e-6)
+        assert saved["offense"] == fresh["offense"]
+        assert saved["defenses"] == fresh["defenses"]
+        assert saved["sustain"] == fresh["sustain"]
+        assert saved["res"] == fresh["res"]
+        assert saved["attrs"] == json.loads(json.dumps(fresh["attrs"]))

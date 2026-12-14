@@ -1,12 +1,12 @@
 """
-PoE2 1.0 Invoker Dagger v8.2 — Audited Zero-Respec 10-Stage Build Generator (English), PoB2 XML Exporter & Hard Legality Gate.
+PoE2 1.0 Invoker Dagger — Audited Zero-Respec 10-Stage Build Generator (English), PoB2 XML Exporter & Hard Legality Gate.
 
-Single-source-of-truth builder reading directly from audited invoker_v7_results.json (v8_2_nested):
-  - ZERO passive respecs from Act 1 all the way to Chase (Act 1 ⊂ Act 2 ⊂ ... ⊂ Act 6 ⊂ Early 98p ⊂ Mid 108p ⊂ Late 115p ⊂ Chase 119p)!
-  - Cycles == 0 and Dead-End Attribute Leaves == 0 on ALL 10 stages; Conservative Casting active in ALL 10 stages!
-  - Triple-Ele Honed Daggers (1.90 APS) + Ice Bite II + Sunder my Enemies kept through Chase (0 Ascendancy respec Mid -> Late -> Chase)!
+Single-source-of-truth builder reading directly from audited invoker_results.json (v8_2_nested) and manifest.json:
+  - ZERO passive node respecs from Act 1 all the way to Chase (Act 1 ⊂ Act 2 ⊂ ... ⊂ Act 6 ⊂ Early 98p ⊂ Mid 108p ⊂ Late 115p ⊂ Chase 119p)!
+  - Cycles == 0 and Dead-End Attribute Leaves == 0 on ALL 10 stages; 0 travel-attribute flips across Acts 1-6 and Early -> Chase (4 Str->Int travel swaps at Act 6 -> Early once Heavy Belt + Amber Amulet cover Str)!
+  - Triple-Ele Honed Daggers (1.90 APS) + Sunder my Enemies + Unbound Avatar kept through Chase (0 Ascendancy respec Mid -> Late -> Chase)!
   - Audited simulator: real Cold/Unbound Freeze buildup, distance-averaged Shade Close Combat II (1.15x),
-    median 75% Lavianga's Spirits roll sustain (+15-19 Mana/s surplus, OOM=0), and tier-monotone Pool (6,012 -> 7,647)!
+    dynamic conditional passives, price-evaluated unique/Time-Lost jewels, median 75% Lavianga's Spirits roll sustain (OOM=0), and tier-monotone Pool floors!
   - Complete gear explicit lines (zero truncated resistances), Draft 2020-12 schema validation, PoB2 XML + live poe.ninja link!
 """
 
@@ -24,9 +24,17 @@ from collections.abc import Sequence
 from sebbuild_poe2.core import export_helpers as exp3
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import paths as _P
+from sebbuild_poe2.core.versions import get_build_manifest
 from sebbuild_poe2.invoker import items as v7it
 from sebbuild_poe2.invoker import sim as v7sim
 from sebbuild_poe2.invoker import sim_base as v10
+
+BUILD_ID = "invoker_dagger_en"
+
+
+def _get_build_version() -> str:
+    return get_build_manifest(BUILD_ID).version
+
 
 TREE_PATH = _P.TREE_JSON
 SCHEMA_PATH = _P.BUILD_SCHEMA_JSON
@@ -678,8 +686,7 @@ def stage_skill_bar(stage: int, res_stage: dict | None = None) -> list[tuple[str
     """
     Level-legal, Tier-legal, Spirit-legal, Attribute-legal skill bars across ALL 10 stages.
     Act 1 fills ALL 6 skills (Dagger Stab, Shroud, Ethereal Knives, Blade of Night, Shadow Assault, Herald of Ice)
-    with Conservative Casting (+31% Mana Cost Efficiency, +20% Mana Regen) + 11604 (+5 Str -> 12S/21D/21I = 2R/4G/4B = 10/10 supports!)
-    so BOTH Shroud (keep Lv1!) AND Blade of Night / Shadow Assault run Efficiency I (-30% Cost) with ZERO attribute gear!
+    with Flow Like Water / Flow State + 2x Efficiency I (-30% Cost) and ZERO attribute gear!
     """
     if stage == 1:
         return [
@@ -691,7 +698,7 @@ def stage_skill_bar(stage: int, res_stage: dict | None = None) -> list[tuple[str
             (
                 "Shroud",
                 ["Conceal", "Efficiency I"],
-                "<rgb(110, 195, 255)>{KEEP AT LV1 FOR MANA (~8 Mana w/ Conservative Casting):} Same Stealth, Blind & kill-reset as Lv5 at half the cost! Save for big packs, rares & bosses.",
+                "<rgb(110, 195, 255)>{KEEP AT LV1 FOR MANA (~10 Mana w/ Efficiency I):} Same Stealth, Blind & kill-reset as Lv5 at half the cost! Save for big packs, rares & bosses.",
             ),
             (
                 "Ethereal Knives",
@@ -701,7 +708,7 @@ def stage_skill_bar(stage: int, res_stage: dict | None = None) -> list[tuple[str
             (
                 "Blade of Night",
                 ["Cold Attunement", "Efficiency I"],
-                "<green>{PACK DETONATOR (Lv6-13):} Efficiency I (-30% Cost) + Conservative Casting makes clearing smooth; detonate packs for Herald of Ice. Replace with Shadow Assault at Lv14.",
+                "<green>{PACK DETONATOR (Lv6-13):} Efficiency I (-30% Cost) + Flow Like Water makes clearing smooth; detonate packs for Herald of Ice. Replace with Shadow Assault at Lv14.",
             ),
             (
                 "Shadow Assault",
@@ -860,22 +867,32 @@ def stage_skill_bar(stage: int, res_stage: dict | None = None) -> list[tuple[str
             ),
         ]
 
-    # Endgame Stages 7-10 — 100% synced with audited invoker_v7_results.json["v8_ele_honed"] (Triple-Ele Honed Daggers + Sunder + Ice Bite II)!
-    ecl_dur_v = res_stage["offense"]["ecl_dur_s"] if res_stage else 7.1
-    rech_v = res_stage["offense"]["recharge_s"] if res_stage else 17.8
+    # Endgame Stages 7-10 — 100% synced with audited invoker_results.json["v8_2_nested"]!
+    ecl_dur_v = res_stage["offense"]["ecl_dur_s"] if (res_stage and "offense" in res_stage) else 7.1
+    rech_v = res_stage["offense"]["recharge_s"] if (res_stage and "offense" in res_stage) else 17.8
     vaaled_tag = ", Lv21 / 20% Quality" if stage == 10 else ""
     unb_dur_stage = {8: 13.23, 9: 13.37, 10: 13.37}.get(stage, 13.37)
+    default_sup_key = {
+        7: "v8_eff2_cc2_ea2_rapid2_ib2",
+        8: "v8_eff2_cc2_ea2_rapid2_ib2",
+        9: "v8_late_eff2_cc2_vorana_ea2_rapid2",
+        10: "v8_chase_eff2_cc2_vorana_ea2_rig2",
+    }[stage]
+    sup_key = (res_stage or {}).get("supports") or default_sup_key
+    if res_stage and res_stage.get("supports_list"):
+        sa_sups = list(res_stage["supports_list"])
+    else:
+        sa_sups = list(v7sim.V7_SUPPORT_PROFILES[sup_key]["supports"])
     if stage == 7:
-        sa_sups = ["Efficiency II", "Close Combat II", "Elemental Armament II", "Rapid Attacks II", "Ice Bite II"]
         sa_note = "<orange>{MAIN SKILL (5 Supports):} Triple-Ele Honed Daggers (1.90 APS) + Ice Bite II (+30% Extra Cold on Freeze, NO Fire/Light penalty!). Optional clear swap: Magnified Area II."
     elif stage == 8:
-        sa_sups = ["Efficiency II", "Close Combat II", "Elemental Armament II", "Rapid Attacks II", "Ice Bite II"]
         sa_note = "<orange>{MAIN SKILL (5 Supports):} Triple-Ele Honed Daggers + Hinekora's Sight Inevitable Crits + Sunder my Enemies + Unbound Avatar. Optional clear swap: Magnified Area II."
     elif stage == 9:
-        sa_sups = ["Close Combat II", "Vorana's Siege", "Elemental Armament II", "Rapid Attacks II", "Ice Bite II"]
-        sa_note = "<orange>{MAIN SKILL (5 Damage Supports — No Efficiency II needed!):} Lavianga's Spirits + Clarity II + Act 3/4 Mana bonuses sustain full 5-damage Triple-Ele Shadow Assault."
+        if "Efficiency II" in sa_sups:
+            sa_note = "<orange>{MAIN SKILL (5 Supports):} Efficiency II maintains 0-OOM sustain on median 75% Lavianga without Conservative Casting, freeing passive points for Chakra of Thought (+15% AS & 8% MoM), Crashing Wave, and Killer Instinct."
+        else:
+            sa_note = "<orange>{MAIN SKILL (5 Damage Supports — No Efficiency II needed!):} Lavianga's Spirits + Clarity II + Act 3/4 Mana bonuses sustain full 5-damage Triple-Ele Shadow Assault."
     else:
-        sa_sups = ["Close Combat II", "Vorana's Siege", "Elemental Armament II", "Rigwald's Ferocity", "Ice Bite II"]
         sa_note = "<orange>{MAIN SKILL (Lv21 / 20% Quality):} Triple-Ele Honed Daggers + Sunder my Enemies (keeps Sunder — zero Ascendancy respec!). Weapon-Lock Daggers onto Set II for Rigwald's Ferocity."
 
     grim_sups = ["Dialla's Desire"] if stage == 10 else []
@@ -939,12 +956,12 @@ def stage_skill_bar(stage: int, res_stage: dict | None = None) -> list[tuple[str
     return skills
 
 
-def stage_description(stage: int, respec_counts: dict[int, int]) -> str:
+def stage_description(stage: int, respec_counts: dict[int, int], res_stage: dict | None = None) -> str:
     if stage == 1:
         return (
             "<green>{Clear:} Small packs: Blade of Night (Shadow Assault Lv14+) + Herald of Ice, or ranged Ethereal Knives outside Stealth. Dense packs: Shroud -> Blade of Night.\n"
             "<orange>{Boss:} Shroud (Lv1) -> Ethereal Knives (Spectral Impale) -> Blade of Night / 0-Mana Dagger Stab.\n\n"
-            "<rgb(110, 195, 255)>{Note:} Beach Trick for 2x Glass Shanks. Rush Conservative Casting + 2x Efficiency I & check vendors for Mana on Kill."
+            "<rgb(110, 195, 255)>{Note:} Beach Trick for 2x Glass Shanks. Rush Flow Like Water / Flow State + 2x Efficiency I & check vendors for Mana on Kill."
         )
     if stage == 2:
         return (
@@ -981,27 +998,33 @@ def stage_description(stage: int, respec_counts: dict[int, int]) -> str:
             "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala Relic | Act 3 Clarity | Act 4 Kaom's Lesson + 3x Res + 30% Mana Flask.\n\n"
             "<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice.\n"
             "<orange>{Boss:} Whispers of the Damned -> Eclipse -> hold Shadow Assault; weave Shroud while recharging (100% passive Thunder uptime).\n\n"
-            "<rgb(110, 195, 255)>{Note:} Zero passive respecs from Act 6 -> Early (98 pts)! Cap Wind Dancer at Lv14 (103 Dex); unlock Expedition Vorana's Boon (+5% All Res)."
+            "<rgb(110, 195, 255)>{Note:} Zero passive node respecs from Act 6 -> Early (98 pts); swap 4 Campaign Str travel nodes -> Int once Heavy Belt + Amber Amulet cover Str (0 travel flips Early -> Chase). Cap Wind Dancer Lv14 (103 Dex); unlock Vorana's Boon (+5% All Res)."
         )
     if stage == 8:
         return (
             "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Res + Mana Flask | Vorana's Boon (+5% All Res).\n\n"
             "<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice.\n"
             "<orange>{Boss:} Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault.\n\n"
-            "<rgb(110, 195, 255)>{Note:} Zero passive respecs! Swap 2 Asc pts Thunder -> Unbound Avatar; equip Lavianga's Spirits + Hinekora's Sight + Rune of Renown."
+            "<rgb(110, 195, 255)>{Note:} Zero passive or travel respecs! Swap 2 Asc pts Thunder -> Unbound Avatar; equip Lavianga's Spirits + Hinekora's Sight + Rune of Renown."
         )
     if stage == 9:
+        late_uses_eff2 = "eff2" in ((res_stage or {}).get("supports") or "")
+        late_note = (
+            "Zero passive or travel respecs! Keep Efficiency II to maintain 0-OOM sustain without Conservative Casting alongside Chakra of Thought (+15% AS & 8% MoM) on median 75% Lavianga roll. Cap Wind Dancer Lv14."
+            if late_uses_eff2
+            else "Zero passive or travel respecs! Drop Efficiency II (5-dmg supports sustain even on median 75% Lavianga roll). Cap Wind Dancer Lv14."
+        )
         return (
             "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Res + Mana Flask | Vorana's Boon (+5% All Res).\n\n"
             "<green>{Clear:} Shroud -> Shadow Assault + Herald of Ice (Her Declaration Intimidates packs on approach & Stealth exit).\n"
             "<orange>{Boss:} Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault.\n\n"
-            "<rgb(110, 195, 255)>{Note:} Zero passive respecs! Drop Efficiency II (5-dmg supports sustain even on median 75% Lavianga roll). Cap Wind Dancer Lv14."
+            f"<rgb(110, 195, 255)>{{Note:}} {late_note}"
         )
     return (
         "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Res + Mana Flask | Vorana's Boon (+5% All Res).\n\n"
         "<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice (Triple-Ele Shades shatter packs cleanly).\n"
         "<orange>{Boss:} Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault.\n\n"
-        "<rgb(110, 195, 255)>{Note:} Zero passive or Ascendancy respecs (keeps Sunder)! Bind all skills to Set II with locked Dual Honed Daggers for Rigwald's Ferocity."
+        "<rgb(110, 195, 255)>{Note:} Zero passive, travel, or Ascendancy respecs (keeps Sunder)! Bind all skills to Set II with locked Dual Honed Daggers for Rigwald's Ferocity; prioritize Megalomaniac (Patient Barrier) before DPS jewels."
     )
 
 
@@ -1711,7 +1734,17 @@ def format_pob_item(it) -> str:
     return "\n".join(lines)
 
 
-def generate_pob2_xml(stages_data: list[dict], early_items, mid_items, late_items, chase_items, res_chase: dict) -> str:
+def generate_pob2_xml(
+    stages_data: list[dict],
+    early_items,
+    mid_items,
+    late_items,
+    chase_items,
+    res_chase: dict,
+    *,
+    res_early: dict | None = None,
+    build_version: str | None = None,
+) -> str:
     import xml.etree.ElementTree as ET
 
     root = ET.Element("PathOfBuilding2")
@@ -1923,8 +1956,19 @@ def generate_pob2_xml(stages_data: list[dict], early_items, mid_items, late_item
         for nid, iid in sorted(stage_socket_maps.get(s, {}).items(), key=lambda x: int(x[0])):
             ET.SubElement(socks_el, "Socket", nodeId=str(nid), itemId=str(iid))
 
+    ver = build_version or _get_build_version()
+    pool_chase = cd["pool"]
+    pool_summary = (
+        f"Pool {res_early['defenses']['pool']}->{pool_chase}" if res_early is not None else f"Chase Pool {pool_chase}"
+    )
     notes_el = ET.SubElement(root, "Notes")
-    notes_el.text = "PoE2 1.0 Invoker Dagger v8.2 (0-respec Act 1 -> Chase nested trees: Cycles=0, 0 dead travel leaves, Pool 6012->7647, median 75% Lavianga roll OOM=0; Triple-Ele Honed Daggers 1.90 APS + Ice Bite II + Sunder through Chase; exact Act 1-6 budgets 19/35/55/69/79/88 + Early 98). All 10 Specs, SkillSets & ItemSets match Invoker_Dagger_*.build 1-to-1."
+    notes_el.text = (
+        f"PoE2 1.0 Invoker Dagger v{ver} (0 passive node respecs Act 1 -> Chase; 0 travel flips Acts 1-6 & Early -> Chase, "
+        f"4 Str->Int travel swaps Act 6 -> Early once Heavy Belt + Amber Amulet cover Str; Cycles=0, 0 dead travel leaves, "
+        f"{pool_summary}, median 75% Lavianga roll OOM=0; Triple-Ele Honed Daggers 1.90 APS + Sunder + Unbound Avatar + "
+        "price-evaluated Unique Jewels through Chase; exact Act 1-6 budgets 19/35/55/69/79/88 + Early 98). "
+        "All 10 Specs, SkillSets & ItemSets match Invoker_Dagger_*.build 1-to-1."
+    )
     cfg_el = ET.SubElement(root, "Config", activeConfigSet="1")
     cfg_set = ET.SubElement(cfg_el, "ConfigSet", id="1", title="Default")
     ET.SubElement(cfg_set, "Input", name="resistancePenalty", number="-40")
@@ -1937,6 +1981,7 @@ def main():
 
     from sebbuild_poe2.invoker import items_base as dit
 
+    build_ver = _get_build_version()
     schema = json.loads(SCHEMA_PATH.read_text())
     res_all = json.loads(RES_JSON.read_text())
     v8_all = res_all["v8_2_nested"]
@@ -2053,115 +2098,158 @@ def main():
         camp_gear_attrs,
     )
 
-    # Minimal-flip travel maps across Act 6 -> Early -> Mid -> Late -> Chase matching v8_2_nested["attrs"]["split"] 1-to-1!
-    def build_endgame_travel_map(
-        s_idx: int, nodes: list[str], opt_split: list[int], prev_map: dict[str, str]
-    ) -> dict[str, str]:
-        sbar_e = stage_skill_bar(s_idx)
-        ss, sd, si = calc_global_support_reqs(sbar_e, s_idx)
-        gs, gd, gi = STAGE_META[s_idx][6]
-        attr_nids = sorted([x for x in nodes if x in v10.ATTR_NODES], key=int)
-        ns, nd, ni = int(opt_split[0]), int(opt_split[1]), int(opt_split[2])
-        assert ns + nd + ni == len(attr_nids), (
-            f"Stage {s_idx} opt_split {opt_split} sum != len(attr_nids) {len(attr_nids)}"
-        )
-        tm: dict[str, str] = {}
-        new_nids = []
-        for n in attr_nids:
-            if n in prev_map:
-                tm[n] = prev_map[n]
-            else:
-                new_nids.append(n)
-        counts = {
-            "str": sum(1 for v in tm.values() if v == "str"),
-            "dex": sum(1 for v in tm.values() if v == "dex"),
-            "int": sum(1 for v in tm.values() if v == "int"),
-        }
-        targets = {"str": ns, "dex": nd, "int": ni}
-        for n in new_nids:
-            pick = max(("str", "dex", "int"), key=lambda k: (targets[k] - counts[k], k))
-            tm[n] = pick
-            counts[pick] += 1
-        for def_k in ("str", "dex", "int"):
-            while counts[def_k] < targets[def_k]:
-                sur_k = next(k for k in ("str", "dex", "int") if counts[k] > targets[k])
-                flip_n = next(n for n in reversed(attr_nids) if tm[n] == sur_k)
-                tm[flip_n] = def_k
-                counts[sur_k] -= 1
-                counts[def_k] += 1
-        ts, td, ti = calc_stage_attrs(
-            nodes,
-            tm,
-            (gs, gd, gi),
-            custom_jewels=custom_jewels_by_stage.get(s_idx),
-            disconnected_nodes=disc_nodes_by_stage.get(s_idx),
-        )
-        req_i_min = 108 if s_idx == 7 else 115
-        req_s_min, req_d_min, req_i_req = ss, max(103, sd), max(req_i_min, si)
-        if custom_jewels_by_stage.get(s_idx):
-            # If Time-Lost travel-node scaling shifts an attribute by 1-2 points vs default_travel_map, rebalance minimally.
-            for _ in range(5):
-                if ts >= req_s_min and td >= req_d_min and ti >= req_i_req:
-                    break
-                def_k = "str" if ts < req_s_min else ("dex" if td < req_d_min else "int")
-                sur_candidates = [
-                    k
-                    for k, val, req in (("int", ti, req_i_req), ("dex", td, req_d_min), ("str", ts, req_s_min))
-                    if k != def_k and val >= req + 5
-                ]
-                if not sur_candidates:
-                    break
-                sur_k = sur_candidates[0]
-                flip_n = next((n for n in reversed(attr_nids) if tm[n] == sur_k), None)
-                if flip_n is None:
-                    break
-                tm[flip_n] = def_k
-                ts, td, ti = calc_stage_attrs(
-                    nodes,
-                    tm,
-                    (gs, gd, gi),
-                    custom_jewels=custom_jewels_by_stage.get(s_idx),
-                    disconnected_nodes=disc_nodes_by_stage.get(s_idx),
-                )
-        assert ts >= req_s_min and td >= req_d_min and ti >= req_i_req, (
-            f"Stage {s_idx} attr check failed: got {ts}/{td}/{ti} < req {req_s_min}/{req_d_min}/{req_i_req}"
-        )
-        return tm
+    opt_by_stage = {7: res_early_opt, 8: res_mid_opt, 9: res_late_opt, 10: res_chase_opt}
+    items_by_stage = {7: early_items, 8: mid_items, 9: late_items, 10: chase_items}
 
-    # Compute live legal attribute splits via audited sim (zero self-equipping gaps + hard defense pool floors!)
-    live_endgame_specs = [
-        (7, "early", "v8_ele_early", "v8_eff2_cc2_ea2_rapid2_ib2"),
-        (8, "mid", "v8_ele_honed", "v8_eff2_cc2_ea2_rapid2_ib2"),
-        (9, "late", "v8_ele_honed", "v8_late_cc2_vorana_ea2_rapid2_ib2"),
-        (10, "chase", "v8_ele_honed", "v8_chase_cc2_vorana_ea2_rig2_ib2"),
-    ]
-    live_splits: dict[int, tuple[int, int, int]] = {}
-    for st_i, tier_k, vk_k, spk_k in live_endgame_specs:
-        jw_arg = custom_jewels_by_stage.get(st_i) or None
-        disc_arg = disc_nodes_by_stage.get(st_i) or None
-        r_live = v7sim.eval_v7_build(
-            stages_nodes[st_i],
-            vk_k,
-            tier_k,
-            spk_k,
-            detailed=True,
-            lavianga_roll_pct=75.0,
-            enforce_pool_floor=True,
-            jewel_loadout=jw_arg,
-            disconnected_nodes=disc_arg,
+    # Strictly monotonic Endgame travel-attribute planner (0 flips Early -> Mid -> Late -> Chase,
+    # and exact mathematical minimum Str->Int gold swap at Act 6 -> Early when 0-gear campaign Str nodes exceed Endgame slack!).
+    def build_monotonic_endgame_travel_maps(camp6_map: dict[str, str]) -> dict[int, dict[str, str]]:
+        from sebbuild_poe2.maa_sword import items_base as v2
+
+        endgame_reqs: dict[int, tuple[int, int, int]] = {}
+        endgame_needs: dict[int, tuple[int, int, int]] = {}
+        for s_idx in (7, 8, 9, 10):
+            sbar_e = stage_skill_bar(s_idx, res_stage=opt_by_stage[s_idx])
+            ss, sd, si = calc_global_support_reqs(sbar_e, s_idx)
+            src_items = [it for it in items_by_stage[s_idx] if not it.slot.startswith("Jewel")]
+            item_s = max(
+                (
+                    v2.BASES[it.base_name].req_str + int(it.computed_global.get("str", 0))
+                    for it in src_items
+                    if it.base_name in v2.BASES and v2.BASES[it.base_name].req_str > 0
+                ),
+                default=0,
+            )
+            item_d = max(
+                (
+                    v2.BASES[it.base_name].req_dex + int(it.computed_global.get("dex", 0))
+                    for it in src_items
+                    if it.base_name in v2.BASES and v2.BASES[it.base_name].req_dex > 0
+                ),
+                default=0,
+            )
+            item_i = max(
+                (
+                    v2.BASES[it.base_name].req_int + int(it.computed_global.get("int", 0))
+                    for it in src_items
+                    if it.base_name in v2.BASES and v2.BASES[it.base_name].req_int > 0
+                ),
+                default=0,
+            )
+            req_s = max(ss, item_s)
+            req_d = max(103, sd, item_d)
+            req_i = max(108 if s_idx == 7 else 115, si, item_i)
+            endgame_reqs[s_idx] = (req_s, req_d, req_i)
+
+            # Base attributes with zero travel nodes assigned
+            nodes_s = stages_nodes[s_idx]
+            non_attr_s = [n for n in nodes_s if n not in v10.ATTR_NODES]
+            bs0, bd0, bi0 = calc_stage_attrs(
+                non_attr_s,
+                {},
+                STAGE_META[s_idx][6],
+                custom_jewels=custom_jewels_by_stage.get(s_idx),
+                disconnected_nodes=disc_nodes_by_stage.get(s_idx),
+            )
+            endgame_needs[s_idx] = (
+                max(0, math.ceil((req_s - bs0) / 5.0)),
+                max(0, math.ceil((req_d - bd0) / 5.0)),
+                max(0, math.ceil((req_i - bi0) / 5.0)),
+            )
+
+        # Solve Stage 7 travel nodes to satisfy ALL of Early/Mid/Late/Chase with 0 Endgame flips while maximizing Act 6 preservation!
+        s7_attr = sorted([n for n in stages_nodes[7] if n in v10.ATTR_NODES], key=int)
+        min_s = max(endgame_needs[s][0] for s in (7, 8, 9, 10))
+        min_d = max(endgame_needs[s][1] for s in (7, 8, 9, 10))
+        min_i = max(endgame_needs[s][2] for s in (7, 8, 9, 10))
+        assert min_s + min_d + min_i <= len(s7_attr), (
+            f"Endgame travel nodes {len(s7_attr)} < required sum ({min_s}+{min_d}+{min_i})"
         )
-        assert_endgame_defense_floor(tier_k, r_live)
-        live_splits[st_i] = tuple(r_live["attrs"]["split"])
+
+        tm7: dict[str, str] = {}
+        new7: list[str] = []
+        for n in s7_attr:
+            if n in camp6_map:
+                tm7[n] = camp6_map[n]
+            else:
+                new7.append(n)
+
+        def _cnt(m: dict[str, str]) -> dict[str, int]:
+            return {k: sum(1 for v in m.values() if v == k) for k in ("str", "dex", "int")}
+
+        c7 = _cnt(tm7)
+        # Assign newly added Stage 7 travel nodes to shortfalls first (Dex -> Int -> Str), then Int (Max Mana/regen)
+        for n in new7:
+            if c7["dex"] < min_d:
+                ch = "dex"
+            elif c7["int"] < min_i:
+                ch = "int"
+            elif c7["str"] < min_s:
+                ch = "str"
+            else:
+                ch = "int"
+            tm7[n] = ch
+            c7[ch] += 1
+
+        # Only flip the exact mathematical minimum number of surplus Act 6 travel nodes when campaign choices exceed Endgame slack!
+        floors = {"str": min_s, "dex": min_d, "int": min_i}
+        for def_k in ("str", "dex", "int"):
+            while c7[def_k] < floors[def_k]:
+                # Flip from whichever attribute has the largest surplus above its Endgame floor (Str first, then Dex, then Int)
+                sur_k = next(k for k in ("str", "dex", "int") if k != def_k and c7[k] > floors[k])
+                flip_n = next(n for n in reversed(s7_attr) if tm7[n] == sur_k)
+                tm7[flip_n] = def_k
+                c7[sur_k] -= 1
+                c7[def_k] += 1
+
+        out_maps: dict[int, dict[str, str]] = {7: tm7}
+        for s_idx in (8, 9, 10):
+            tm = dict(out_maps[s_idx - 1])
+            attr_s = sorted([n for n in stages_nodes[s_idx] if n in v10.ATTR_NODES], key=int)
+            c_cur = _cnt(tm)
+            for n in attr_s:
+                if n not in tm:
+                    if c_cur["dex"] < min_d:
+                        ch = "dex"
+                    elif c_cur["int"] < min_i:
+                        ch = "int"
+                    elif c_cur["str"] < min_s:
+                        ch = "str"
+                    else:
+                        ch = "int"
+                    tm[n] = ch
+                    c_cur[ch] += 1
+            out_maps[s_idx] = tm
+
+        # Verify every Endgame stage meets all requirements with optional Time-Lost travel-node scaling
+        for s_idx in (7, 8, 9, 10):
+            ts, td, ti = calc_stage_attrs(
+                stages_nodes[s_idx],
+                out_maps[s_idx],
+                STAGE_META[s_idx][6],
+                custom_jewels=custom_jewels_by_stage.get(s_idx),
+                disconnected_nodes=disc_nodes_by_stage.get(s_idx),
+            )
+            req_s, req_d, req_i = endgame_reqs[s_idx]
+            assert ts >= req_s and td >= req_d and ti >= req_i, (
+                f"Stage {s_idx} monotonic attr check failed: got {ts}/{td}/{ti} < req {req_s}/{req_d}/{req_i}"
+            )
+        return out_maps
+
+    early_sup = res_early_opt.get("supports", "v8_eff2_cc2_ea2_rapid2_ib2")
+    mid_sup = res_mid_opt.get("supports", "v8_eff2_cc2_ea2_rapid2_ib2")
+    late_sup = res_late_opt.get("supports", "v8_late_eff2_cc2_vorana_ea2_rapid2")
+    chase_sup = res_chase_opt.get("supports", "v8_chase_eff2_cc2_vorana_ea2_rig2")
 
     travel_maps: dict[int, dict[str, str]] = {s: travel_map_camp for s in range(1, 7)}
-    travel_maps[7] = build_endgame_travel_map(7, stages_nodes[7], list(live_splits[7]), travel_maps[6])
-    travel_maps[8] = build_endgame_travel_map(8, stages_nodes[8], list(live_splits[8]), travel_maps[7])
-    travel_maps[9] = build_endgame_travel_map(9, stages_nodes[9], list(live_splits[9]), travel_maps[8])
-    travel_maps[10] = build_endgame_travel_map(10, stages_nodes[10], list(live_splits[10]), travel_maps[9])
-    for s in (7, 8, 9, 10):
+    travel_maps.update(build_monotonic_endgame_travel_maps(travel_map_camp))
+    for s in range(2, 11):
         shared_a = [n for n in stages_nodes[s - 1] if n in v10.ATTR_NODES and n in travel_maps[s]]
         flips = sum(1 for n in shared_a if travel_maps[s][n] != travel_maps[s - 1][n])
-        print(f"Travel attr flips Stage {s - 1}->{s}: {flips}")
+        if s != 7:
+            assert flips == 0, f"Non-monotonic travel attr flip at Stage {s - 1}->{s}: {flips} flips!"
+        if s >= 7:
+            print(f"Travel attr flips Stage {s - 1}->{s}: {flips}")
 
     def _split_for(nodes: list[str], tmap: dict[str, str]) -> tuple[int, int, int]:
         ns = nd = ni = 0
@@ -2199,7 +2287,7 @@ def main():
         stages_nodes[7],
         "v8_ele_early",
         "early",
-        "v8_eff2_cc2_ea2_rapid2_ib2",
+        early_sup,
         detailed=True,
         lavianga_roll_pct=75.0,
         attr_split_override=_split_for(stages_nodes[7], travel_maps[7]),
@@ -2212,7 +2300,7 @@ def main():
         stages_nodes[8],
         "v8_ele_honed",
         "mid",
-        "v8_eff2_cc2_ea2_rapid2_ib2",
+        mid_sup,
         detailed=True,
         lavianga_roll_pct=75.0,
         attr_split_override=_split_for(stages_nodes[8], travel_maps[8]),
@@ -2225,7 +2313,7 @@ def main():
         stages_nodes[9],
         "v8_ele_honed",
         "late",
-        "v8_late_cc2_vorana_ea2_rapid2_ib2",
+        late_sup,
         detailed=True,
         lavianga_roll_pct=75.0,
         attr_split_override=_split_for(stages_nodes[9], travel_maps[9]),
@@ -2238,7 +2326,7 @@ def main():
         stages_nodes[10],
         "v8_ele_honed",
         "chase",
-        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        chase_sup,
         detailed=True,
         lavianga_roll_pct=75.0,
         attr_split_override=_split_for(stages_nodes[10], travel_maps[10]),
@@ -2259,7 +2347,7 @@ def main():
             and rr["sustain"]["sustain_ok"]
             and rr["sustain"]["oom_events"] == 0
             and rr["sustain"]["lav75_stress_ok"]
-        ), f"Invoker v8.2 {lbl} sustain check failed: {rr['sustain'] if rr else None}"
+        ), f"Invoker v{build_ver} {lbl} sustain check failed: {rr['sustain'] if rr else None}"
         bs, bd, bi = calc_stage_attrs(
             stages_nodes[st_i],
             travel_maps[st_i],
@@ -2275,7 +2363,7 @@ def main():
             t_sp[5] = rr["spirit"]["avail"]
             STAGE_META[st_i] = tuple(t_sp)
         print(
-            f"Synced Invoker v8.2 {lbl:5s}: Ecl={rr['offense']['ecl_burst_dps'] / 1e6:.2f}M "
+            f"Synced Invoker v{build_ver} {lbl:5s}: Ecl={rr['offense']['ecl_burst_dps'] / 1e6:.2f}M "
             f"(Op={rr['offense']['opener_ecl_burst_dps'] / 1e6:.2f}M) Sust={rr['offense']['sustained_boss_dps'] / 1e6:.2f}M "
             f"Uber={rr['offense']['ttk_uber_22m']:.1f}s Pool={rr['defenses']['pool']} EleMH={rr['defenses']['ele_mh']} "
             f"Mana={rr['sustain']['mana_cost_norm']}/{rr['sustain']['rec_norm']} "
@@ -2283,7 +2371,6 @@ def main():
         )
 
     res_by_stage = {7: res_early, 8: res_mid, 9: res_late, 10: res_chase}
-    items_by_stage = {7: early_items, 8: mid_items, 9: late_items, 10: chase_items}
     stages_data = []
     for s in range(1, 11):
         name, fname, char_lv, asc_key, _max_st, sp_cap, g_attrs = STAGE_META[s]
@@ -2320,7 +2407,16 @@ def main():
         )
 
     POB_DIR.mkdir(parents=True, exist_ok=True)
-    xml_text = generate_pob2_xml(stages_data, early_items, mid_items, late_items, chase_items, res_chase)
+    xml_text = generate_pob2_xml(
+        stages_data,
+        early_items,
+        mid_items,
+        late_items,
+        chase_items,
+        res_chase,
+        res_early=res_early,
+        build_version=build_ver,
+    )
     (POB_DIR / "invoker.xml").write_text(xml_text)
     code = base64.urlsafe_b64encode(zlib.compress(xml_text.encode("utf-8"), 9)).decode("ascii")
     (POB_DIR / "invoker.pob2.txt").write_text(code + "\n")
@@ -2338,7 +2434,7 @@ def main():
         links["invoker_dagger_v71_10stage"] = url
         links["invoker"] = url
         links_fp.write_text(json.dumps(links, indent=2) + "\n")
-        print(f"Uploaded 10-Stage Invoker Dagger v8.2 PoB2 -> {url}")
+        print(f"Uploaded 10-Stage Invoker Dagger v{build_ver} PoB2 -> {url}")
 
     STAGES_DIR.mkdir(parents=True, exist_ok=True)
     for old in STAGES_DIR.glob("*.build"):
@@ -2389,12 +2485,12 @@ def main():
                 n_obj = v10.RAW_NODES[nid]
                 passives_arr.append({"id": n_obj["id"], "level_interval": [1, 100]})
 
-        desc = stage_description(s, respec_counts)
+        desc = stage_description(s, respec_counts, res_stage=res_by_stage.get(s))
         assert desc.count("{") == desc.count("}"), f"Unbalanced braces in Stage {s} description!"
 
         doc = {
             "name": sd["name"],
-            "author": "PoE2 1.0 Invoker Dagger v8.2 10-Stage Pack",
+            "author": f"PoE2 1.0 Invoker Dagger v{build_ver} 10-Stage Pack",
             "link": url,
             "description": desc,
             "ascendancy": "Monk2",
@@ -2425,7 +2521,7 @@ def main():
     late_doc = json.loads((STAGES_DIR / "Invoker_Dagger_Late_Endgame.build").read_text())
     late_doc["name"] = "Invoker Dagger (Late Summary)"
     (OUT_ROOT / "Invoker_ShadowAssault_Eclipse_1.0.build").write_text(json.dumps(late_doc, indent=2) + "\n")
-    print("\nALL 10 INVOKER DAGGER v8.2 STAGES BUILT, DRAFT 2020-12 SCHEMA-VALIDATED & LEGALITY-ASSERTED!")
+    print(f"\nALL 10 INVOKER DAGGER v{build_ver} STAGES BUILT, DRAFT 2020-12 SCHEMA-VALIDATED & LEGALITY-ASSERTED!")
 
 
 if __name__ == "__main__":

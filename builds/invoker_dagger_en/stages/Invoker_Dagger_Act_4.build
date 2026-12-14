@@ -1,7 +1,7 @@
 {
   "name": "Invoker Dagger Act 4",
-  "author": "PoE2 1.0 Invoker Dagger v8.2 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2d805",
+  "author": "PoE2 1.0 Invoker Dagger v9.0.0 10-Stage Pack",
+  "link": "https://poe.ninja/poe2/pob/2d8e5",
   "description": "<rgb(255, 220, 110)>{Quest:} Kaom's Lesson (+30% Global Defences) | 3x Karui Tattoos (+5% Ele Res) | Goddess of Justice (+30% Mana Flask).\n\n<green>{Clear:} Shroud (dash + Stealth + kill-reset) -> Shadow Assault + Herald of Ice.\n<orange>{Boss:} Shroud -> Whispers of the Damned -> Shadow Assault Ambush bursts.",
   "ascendancy": "Monk2",
   "passives": [
@@ -20,20 +20,26 @@
       ]
     },
     {
+      "id": "criticals42",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "dexterity46",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "dexterity58",
+      "id": "witch_sorceress_notable2",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      ]
     },
     {
       "id": "criticals11",
@@ -41,6 +47,14 @@
         1,
         100
       ]
+    },
+    {
+      "id": "intelligence81",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "shadow_stealth4",
@@ -51,13 +65,6 @@
     },
     {
       "id": "criticals89",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "melee13",
       "level_interval": [
         1,
         100
@@ -79,14 +86,6 @@
       ]
     },
     {
-      "id": "attributes28",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
       "id": "dexterity41",
       "level_interval": [
         1,
@@ -102,6 +101,13 @@
       ]
     },
     {
+      "id": "criticals43_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "dexterity42",
       "level_interval": [
         1,
@@ -111,6 +117,13 @@
     },
     {
       "id": "shadow_stealth12",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed46",
       "level_interval": [
         1,
         100
@@ -137,14 +150,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "melee38",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "evasion_and_energy_shield36",
@@ -154,7 +160,7 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield26",
+      "id": "attack16",
       "level_interval": [
         1,
         100
@@ -199,13 +205,6 @@
       ]
     },
     {
-      "id": "mana_regeneration11",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "criticals87",
       "level_interval": [
         1,
@@ -213,19 +212,12 @@
       ]
     },
     {
-      "id": "melee14_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "jewel_slot1963",
+      "id": "attributes40",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{JEWEL SOCKET:} Socket a Rare Emerald with % Attack Speed, Critical Damage Bonus, or % Maximum Energy Shield."
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity7",
@@ -237,13 +229,6 @@
     },
     {
       "id": "shadow_stealth21",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "mana_regeneration8",
       "level_interval": [
         1,
         100
@@ -274,7 +259,14 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "mana_regeneration17",
+      "id": "criticals3",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed37",
       "level_interval": [
         1,
         100
@@ -286,14 +278,6 @@
         1,
         100
       ]
-    },
-    {
-      "id": "dexterity59",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack45",
@@ -316,6 +300,14 @@
         100
       ],
       "additional_text": "Select Strength (+5 Str)"
+    },
+    {
+      "id": "attributes39",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "evasion_and_energy_shield8",
@@ -341,6 +333,13 @@
     },
     {
       "id": "attack18",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack13_",
       "level_interval": [
         1,
         100
@@ -390,6 +389,13 @@
       ]
     },
     {
+      "id": "attack14",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack43",
       "level_interval": [
         1,
@@ -402,7 +408,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence3",
@@ -428,13 +434,6 @@
       ]
     },
     {
-      "id": "melee27",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "evasion_and_energy_shield22",
       "level_interval": [
         1,
@@ -447,7 +446,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "evasion_and_energy_shield30",
@@ -471,6 +470,14 @@
       ]
     },
     {
+      "id": "intelligence19",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
       "id": "intelligence10",
       "level_interval": [
         1,
@@ -480,13 +487,6 @@
     },
     {
       "id": "elemental26",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "evasion_and_energy_shield35_",
       "level_interval": [
         1,
         100

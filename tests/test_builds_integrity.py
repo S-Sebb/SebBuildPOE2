@@ -84,12 +84,34 @@ def test_invoker_pack_schema_topology_and_legality():
     id_to_sup_name, id_to_skill_file = _load_poe2db_maps()
 
     prev_reg: set[str] = set()
+    prev_travel: dict[str, str] = {}
     for idx, fn in enumerate(stages):
         fp = P.INVOKER_STAGES_DIR / fn
         assert fp.exists(), f"Missing {fp}"
         doc = json.loads(fp.read_text())
         jsonschema.validate(doc, SCHEMA)
         assert doc["description"].count("{") == doc["description"].count("}")
+
+        cur_travel = {
+            ID2NID[x["id"]]: x["additional_text"]
+            for x in doc["passives"]
+            if (x.get("additional_text") or "").startswith("Select ")
+        }
+        if idx > 0:
+            flips = [nid for nid, lbl in prev_travel.items() if nid in cur_travel and cur_travel[nid] != lbl]
+            if idx == 6:
+                # Act 6 -> Early: exact mathematical minimum 4 Str->Int travel swaps once Heavy Belt + Amber Amulet cover Str
+                assert len(flips) == 4, f"{fn} expected exactly 4 travel flips from Act 6, got {len(flips)}: {flips}"
+                for nid in flips:
+                    assert prev_travel[nid] == "Select Strength (+5 Str)", (
+                        f"{fn} flip on {nid} started as {prev_travel[nid]!r}, expected Strength"
+                    )
+                    assert cur_travel[nid] == "Select Intelligence (+5 Int)", (
+                        f"{fn} flip on {nid} ended as {cur_travel[nid]!r}, expected Intelligence"
+                    )
+            else:
+                assert not flips, f"{fn} has non-monotonic travel attribute flips: {flips}"
+        prev_travel = cur_travel
 
         reg_nids = [ID2NID[x["id"]] for x in doc["passives"] if ID2NID[x["id"]] not in asc_set]
         assert len(reg_nids) == expected_pts[idx], f"{fn}: {len(reg_nids)} != {expected_pts[idx]}"

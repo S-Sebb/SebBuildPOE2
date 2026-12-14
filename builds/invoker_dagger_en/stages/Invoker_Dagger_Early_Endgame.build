@@ -1,8 +1,8 @@
 {
   "name": "Invoker Dagger Early Endgame",
-  "author": "PoE2 1.0 Invoker Dagger v8.2 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2d805",
-  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala Relic | Act 3 Clarity | Act 4 Kaom's Lesson + 3x Res + 30% Mana Flask.\n\n<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice.\n<orange>{Boss:} Whispers of the Damned -> Eclipse -> hold Shadow Assault; weave Shroud while recharging (100% passive Thunder uptime).\n\n<rgb(110, 195, 255)>{Note:} Zero passive respecs from Act 6 -> Early (98 pts)! Cap Wind Dancer at Lv14 (103 Dex); unlock Expedition Vorana's Boon (+5% All Res).",
+  "author": "PoE2 1.0 Invoker Dagger v9.0.0 10-Stage Pack",
+  "link": "https://poe.ninja/poe2/pob/2d8e5",
+  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala Relic | Act 3 Clarity | Act 4 Kaom's Lesson + 3x Res + 30% Mana Flask.\n\n<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice.\n<orange>{Boss:} Whispers of the Damned -> Eclipse -> hold Shadow Assault; weave Shroud while recharging (100% passive Thunder uptime).\n\n<rgb(110, 195, 255)>{Note:} Zero passive node respecs from Act 6 -> Early (98 pts); swap 4 Campaign Str travel nodes -> Int once Heavy Belt + Amber Amulet cover Str (0 travel flips Early -> Chase). Cap Wind Dancer Lv14 (103 Dex); unlock Vorana's Boon (+5% All Res).",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -20,7 +20,7 @@
       ]
     },
     {
-      "id": "criticals45",
+      "id": "criticals42",
       "level_interval": [
         1,
         100
@@ -32,7 +32,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "witch_sorceress_notable2",
@@ -40,14 +40,6 @@
         1,
         100
       ]
-    },
-    {
-      "id": "dexterity58",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "unarmed1",
@@ -69,17 +61,10 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "criticals13",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "criticals18",
+      "id": "monkchakra1",
       "level_interval": [
         1,
         100
@@ -107,19 +92,19 @@
       ]
     },
     {
-      "id": "melee13",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "intelligence9",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
+    },
+    {
+      "id": "energy_shield37",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "attack_speed25",
@@ -134,7 +119,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity41",
@@ -142,7 +127,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "elemental32",
@@ -152,7 +137,7 @@
       ]
     },
     {
-      "id": "criticals50",
+      "id": "criticals43_",
       "level_interval": [
         1,
         100
@@ -183,7 +168,21 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "energy_shield10_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "shadow_stealth12",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed46",
       "level_interval": [
         1,
         100
@@ -218,7 +217,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence66",
@@ -244,15 +243,22 @@
       ]
     },
     {
+      "id": "monkchakra2_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "intelligence4",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "melee38",
+      "id": "monkchakra3",
       "level_interval": [
         1,
         100
@@ -280,21 +286,7 @@
       ]
     },
     {
-      "id": "criticals29",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack16",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "evasion_and_energy_shield26",
       "level_interval": [
         1,
         100
@@ -309,12 +301,19 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "criticals23",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "dexterity5",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "unarmed5",
@@ -346,7 +345,7 @@
       ]
     },
     {
-      "id": "mana_regeneration11",
+      "id": "monkchakra6",
       "level_interval": [
         1,
         100
@@ -368,19 +367,13 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "melee14_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "jewel_slot1963",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL (Item Level 1):} Lunar Shard #1 (Sapphire)\n13% increased maximum Energy Shield\n13% increased Critical Damage Bonus"
+      "unique_name": "Megalomaniac",
+      "additional_text": "<orange>{UNIQUE JEWEL:} Megalomaniac (Diamond)\nAllocates Patient Barrier\nAllocates Beastial Skin\nCorrupted"
     },
     {
       "id": "dexterity7",
@@ -392,13 +385,6 @@
     },
     {
       "id": "shadow_stealth21",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "mana_regeneration8",
       "level_interval": [
         1,
         100
@@ -429,7 +415,14 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "mana_regeneration17",
+      "id": "criticals3",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed37",
       "level_interval": [
         1,
         100
@@ -450,15 +443,14 @@
       ]
     },
     {
-      "id": "dexterity59",
+      "id": "attack45",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      ]
     },
     {
-      "id": "attack45",
+      "id": "attack24",
       "level_interval": [
         1,
         100
@@ -477,7 +469,15 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "attributes25",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attributes39",
@@ -485,7 +485,14 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "attack22",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "evasion_and_energy_shield8",
@@ -593,7 +600,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL (Item Level 1):} Lunar Shard #2 (Sapphire)\n13% increased maximum Energy Shield\n13% increased Critical Damage Bonus"
+      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n14% increased maximum Energy Shield\n10% increased Damage with Daggers\n14% increased Critical Damage Bonus"
     },
     {
       "id": "attack43",
@@ -608,7 +615,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence3",
@@ -634,7 +641,7 @@
       ]
     },
     {
-      "id": "melee27",
+      "id": "attack27",
       "level_interval": [
         1,
         100
@@ -653,7 +660,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "evasion_and_energy_shield30",
@@ -694,13 +701,6 @@
     },
     {
       "id": "elemental26",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "evasion_and_energy_shield35_",
       "level_interval": [
         1,
         100

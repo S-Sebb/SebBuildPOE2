@@ -28,6 +28,46 @@ def passes_hard_acceptance(res: dict | None, tier: str) -> bool:
     )
 
 
+def quick_static_pool(alloc_no_start: Iterable[str], vk: str, tier: str) -> int:
+    """Exact static Life + ES pool on a tier's gear without running the combat timeline."""
+    vc = v7sim.V7_VARIANTS[vk]
+    use_meditate = bool(vc.get("use_meditate") and tier == "chase")
+    asc_key = (
+        "v7_thunder"
+        if vc.get("use_thunder")
+        else ("v6" if not vc["use_unbound"] else ("v7_chase" if use_meditate else "v7_nonchase"))
+    )
+    asc = v7sim.ASC_STATS_BY_SET[asc_key]
+    g = v7sim.V7_GEAR_CACHE[(tier, vk)]
+    lv = {"early": 75, "mid": 85, "late": 92, "chase": 96}[tier]
+    agg_life_flat = asc.get("life_flat", 0.0)
+    agg_life_pct = asc.get("life_pct", 0.0)
+    agg_es_pct = asc.get("es_pct", 0.0)
+    agg_body_es = asc.get("body_es_inc", 0.0)
+    agg_helm_es = asc.get("helm_es_inc", 0.0)
+    agg_str = asc.get("str", 0.0)
+    spec_ward = asc.get("spectral_ward", 0.0)
+    for nid in alloc_no_start:
+        st = v7sim.V7_NODE_STATS[nid]
+        agg_life_flat += st.get("life_flat", 0.0)
+        agg_life_pct += st.get("life_pct", 0.0)
+        agg_es_pct += st.get("es_pct", 0.0)
+        agg_body_es += st.get("body_es_inc", 0.0)
+        agg_helm_es += st.get("helm_es_inc", 0.0)
+        agg_str += st.get("str", 0.0)
+        spec_ward += st.get("spectral_ward", 0.0)
+    tot_str = v10.BASE_STR + g["flat_str"] + int(agg_str)
+    base_life = 28 + 12 * lv + 2 * tot_str + g["flat_life"] + agg_life_flat + 20.0
+    life = int(v10.lua_round(base_life * (1.0 + (agg_life_pct + 5.0) / 100.0)))
+    sw_es = float(g["body_ev"] // 12) if spec_ward > 0 else 0.0
+    es_glob = agg_es_pct + g["gear_es_pct"] + 30.0
+    body_es = g["body_es"] * (1.0 + (es_glob + agg_body_es) / 100.0)
+    helm_es = g["helm_es"] * (1.0 + (es_glob + agg_helm_es) / 100.0)
+    other_es = (g["flat_es"] - g["body_es"] - g["helm_es"] + sw_es) * (1.0 + es_glob / 100.0)
+    es = int(v10.lua_round(body_es + helm_es + other_es))
+    return life + es
+
+
 def connected_from_start(nodes_set):
     vis = {START}
     dq = deque([START])
@@ -173,6 +213,12 @@ def optimize_chase_profile(args):
     pool_ids, dist = build_candidate_pool()
 
     def eval_sc(alloc_no_start, full=False, penalize_junk=True, enforce_pool=False):
+        if enforce_pool and (
+            quick_static_pool(alloc_no_start, vk, "late") < v7sim.POOL_FLOORS["late"] + 50
+            or quick_static_pool(alloc_no_start, vk, "mid") < v7sim.POOL_FLOORS["mid"] + 50
+            or quick_static_pool(alloc_no_start, "v8_ele_early", "early") < v7sim.POOL_FLOORS["early"] + 50
+        ):
+            return -1.0
         s = v7sim.eval_v7_build(
             alloc_no_start,
             vk,
@@ -283,6 +329,10 @@ def optimize_chase_profile(args):
         if p:
             s_core |= set(p)
     seeds = [seed_clean, seed_es, grow_to_budget({START}), grow_to_budget(s_core)]
+    if "v8_2_nested" in res_prev and "chase" in res_prev["v8_2_nested"]:
+        seed_nested = set(res_prev["v8_2_nested"]["chase"]["nodes"]) | {START}
+        if len(seed_nested) - 1 == budget:
+            seeds.insert(0, seed_nested)
 
     def branch_polish(init_set, full=False, max_rounds=8):
         cur = set(init_set)
@@ -455,7 +505,7 @@ def nested_prune_endgame(superset_nodes, target_budget, vk, tier, spk, req_jewel
 
 def build_nested_campaign(early_nodes):
     """Derive Acts 1-6 (19/35/55/69/79/88) as strictly monotonic Cycles=0, DeadAttr=0 connected subsets of Early (98p)!
-    Act 1 rushes Conservative Casting (34300) + nearest Monk attack/speed/damage notables so leveling feels crisp!"""
+    Act 1 rushes nearest Monk speed/damage/mana notables (Flow Like Water, Flow State, Concussive Attack, Crashing Wave)."""
     allowed = set(early_nodes) | {START}
     by_name = {v10.EFF_NODES[n].get("name", ""): n for n in early_nodes if v10.EFF_NODES[n].get("isNotable")}
 
@@ -484,7 +534,7 @@ def build_nested_campaign(early_nodes):
     budgets = {1: 19, 2: 35, 3: 55, 4: 69, 5: 79, 6: 88}
     # Priority milestones for smooth leveling (Mana + Speed + Damage first, then Ele/Crit, then ES/Shades!)
     milestones = {
-        1: ["Flow Like Water", "Flow State", "Conservative Casting", "Concussive Attack"],
+        1: ["Flow Like Water", "Flow State", "Concussive Attack", "Crashing Wave"],
         2: [
             "Essence of the Mountain",
             "Essence of the Storm",
@@ -527,17 +577,51 @@ def build_nested_campaign(early_nodes):
             + 1.0
         )
 
+    def _find_clean_completion(base_set: set[str], target_b: int, stage: int) -> set[str] | None:
+        """DFS over complete paths to non-ATTR_NODES targets to reach exact budget with zero dead-end attr leaves."""
+        memo: set[frozenset[str]] = set()
+        best_res: tuple[float, set[str]] | None = None
+
+        def dfs(state: set[str]) -> None:
+            nonlocal best_res
+            rem = target_b - (len(state) - 1)
+            if rem == 0:
+                _, _, cyc, dead = tree_metrics(state - {START})
+                if cyc == 0 and not dead:
+                    sc = sum(node_camp_val(n, stage) for n in state - base_set)
+                    if best_res is None or sc > best_res[0]:
+                        best_res = (sc, set(state))
+                return
+            key = frozenset(state)
+            if key in memo or len(memo) > 2000:
+                return
+            memo.add(key)
+            cands: list[tuple[float, list[str]]] = []
+            for nid in sorted(allowed - state, key=int):
+                if nid in v10.ATTR_NODES:
+                    continue
+                p = path_in_allowed(state, nid)
+                if p and len(p) <= rem:
+                    cands.append((node_camp_val(nid, stage) / len(p), p))
+            cands.sort(key=lambda x: (-x[0], len(x[1]), int(x[1][-1])))
+            for _, p in cands[:12]:
+                dfs(state | set(p))
+
+        dfs(base_set)
+        return best_res[1] if best_res is not None else None
+
     cur = {START}
     out = {}
     for s in range(1, 7):
         b = budgets[s]
+        prev_cur = set(cur)
         # 1. Grab milestone notables in order if path fits
         for nm in milestones[s]:
             if nm in by_name and by_name[nm] not in cur:
                 p = path_in_allowed(cur, by_name[nm])
                 if p and len(cur) - 1 + len(p) <= b:
                     cur |= set(p)
-        # 2. Greedily add highest value-per-point remaining Notable (complete path -> ZERO dead attr leaves!)
+        # 2. Greedily add highest value-per-point remaining Notable or non-attr stat/jewel node (ZERO dead attr leaves!)
         while len(cur) - 1 < b:
             rem = b - (len(cur) - 1)
             best_score, best_p = -1e9, None
@@ -551,12 +635,31 @@ def build_nested_campaign(early_nodes):
             if best_p is not None:
                 cur |= set(best_p)
                 continue
-            # 3. Otherwise add best non-attr stat node (or attr node only if no stat node exists)
+            for nid in sorted(allowed - cur, key=int):
+                if nid not in v10.ATTR_NODES:
+                    p = path_in_allowed(cur, nid)
+                    if p and len(p) <= rem:
+                        sc = node_camp_val(nid, s) / len(p)
+                        if sc > best_score:
+                            best_score, best_p = sc, p
+            if best_p is not None:
+                cur |= set(best_p)
+                continue
+            # 3. Fallback: add best frontier node, then repair below if any dead-end attr leaf resulted
             front = sorted([v for v in allowed - cur if any(nb in cur for nb in ADJ[v])], key=int)
             front.sort(key=lambda nid: (-node_camp_val(nid, s), int(nid)))
             cur.add(front[0])
+
+        _, _, cyc, dead = tree_metrics(cur - {START})
+        if dead:
+            repaired = _find_clean_completion(prev_cur, b, s)
+            assert repaired is not None, f"Act {s} ({b}p) could not find zero-dead-attr completion from Act {s - 1}!"
+            cur = repaired
+            _, _, cyc, dead = tree_metrics(cur - {START})
         alloc = sorted(cur - {START}, key=int)
-        assert len(alloc) == b
+        assert len(alloc) == b and cyc == 0 and not dead, (
+            f"Act {s} invalid topology: len={len(alloc)}/{b} cyc={cyc} dead={dead}"
+        )
         out[s] = alloc
     return out
 
@@ -1480,7 +1583,7 @@ def optimize_invoker_jewels(
     }
 
 
-if __name__ == "__main__":
+def main() -> None:
     print("=== PHASE 1: FULL-SIM CHASE (119p, Pool>=7000, Median 75% Lavianga) ===")
     chase_profiles = [
         ("v8_chase_eff2_cc2_vorana_ea2_rig2", 119),
@@ -1534,7 +1637,7 @@ if __name__ == "__main__":
             late_cands.append((lres["score"], lspk, lnodes, lres, ltm))
     assert late_cands, f"No Late profile passed hard acceptance gate (sustain_ok + pool>={v7sim.POOL_FLOORS['late']})!"
     late_cands.sort(key=lambda x: -x[0])
-    _, win_late_spk, late_nodes, win_late, late_tm = late_cands[0]
+    _, _win_late_spk, late_nodes, win_late, late_tm = late_cands[0]
 
     mid_nodes, win_mid, mid_tm = nested_prune_endgame(
         late_nodes, 108, "v8_ele_honed", "mid", "v8_eff2_cc2_ea2_rapid2_ib2", req_jewels=2
@@ -1578,6 +1681,7 @@ if __name__ == "__main__":
     )
     prev_protected_base: set[str] = set(camp[6])
     prev_required_disc: set[str] = set()
+    final_by_tier: dict[str, dict] = {}
     for tier_k, r_obj in [
         ("early", win_early),
         ("mid", win_mid),
@@ -1599,12 +1703,15 @@ if __name__ == "__main__":
         )
         prev_protected_base = set(jopt["base_nodes"])
         prev_required_disc = set(jopt["disconnected_nodes"])
-        r_obj["jewel_loadout"] = jopt["serialized_loadout"]
-        r_obj["jewel_base_nodes"] = jopt["base_nodes"]
-        r_obj["disconnected_nodes"] = jopt["disconnected_nodes"]
-        r_obj["jewel_total_price_div"] = jopt["total_price_div"]
-        r_obj["jewel_per_price_div"] = jopt["per_jewel_prices"]
-        r_obj["jewel_eval_score"] = jopt["winning_score"]
+        final_obj = dict(jopt["eval_result"])
+        final_obj["pre_jewel_score"] = r_obj["score"]
+        final_obj["jewel_loadout"] = jopt["serialized_loadout"]
+        final_obj["jewel_base_nodes"] = jopt["base_nodes"]
+        final_obj["disconnected_nodes"] = jopt["disconnected_nodes"]
+        final_obj["jewel_total_price_div"] = jopt["total_price_div"]
+        final_obj["jewel_per_price_div"] = jopt["per_jewel_prices"]
+        final_obj["jewel_eval_score"] = jopt["winning_score"]
+        final_by_tier[tier_k] = final_obj
         fams = [j["family"] for j in jopt["serialized_loadout"]]
         print(
             f"  Jewels {tier_k:<5}: sc={jopt['winning_score']:.4f} (vs rare {jopt['baseline_rare_score']:.4f}) | "
@@ -1616,11 +1723,15 @@ if __name__ == "__main__":
     res_fp = _P.INVOKER_RESULTS_JSON
     res_all = json.loads(res_fp.read_text())
     res_all["v8_2_nested"] = {
-        "early": win_early,
-        "mid": win_mid,
-        "late": win_late,
-        "chase": win_chase,
+        "early": final_by_tier["early"],
+        "mid": final_by_tier["mid"],
+        "late": final_by_tier["late"],
+        "chase": final_by_tier["chase"],
         "campaign_nodes": {str(k): v for k, v in camp.items()},
     }
     res_fp.write_text(json.dumps(res_all, indent=2) + "\n")
-    print("\nSaved v8_2_nested to invoker_v7_results.json!")
+    print("\nSaved v8_2_nested to invoker_results.json!")
+
+
+if __name__ == "__main__":
+    main()

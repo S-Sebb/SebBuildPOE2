@@ -306,24 +306,25 @@ def test_chakra_of_thought_toggles_as_on_low_mana_and_applies_capped_mom():
     assert v7sim.compute_mom_pool(2000, 0.0, 8.0) == 0.0
 
     v8 = _v8_nested()
-    chase_nodes = list(v8["chase"]["nodes"])
+    chase_sup = v8["chase"].get("supports", "v8_chase_eff2_cc2_vorana_ea2_rig2")
+    chase_nodes_no_chakra = [n for n in v8["chase"]["nodes"] if n != "29306"]
     r_base = v7sim.eval_v7_build(
-        chase_nodes, "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True, lavianga_roll_pct=75.0
+        chase_nodes_no_chakra, "v8_ele_honed", "chase", chase_sup, detailed=True, lavianga_roll_pct=75.0
     )
     r_ch_hi = v7sim.eval_v7_build(
-        chase_nodes + ["29306"],
+        chase_nodes_no_chakra + ["29306"],
         "v8_ele_honed",
         "chase",
-        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        chase_sup,
         detailed=True,
         lavianga_roll_pct=75.0,
     )
     # 100% Lavianga roll zeroes flask mana recovery so Mana collapses below 35% (Low Mana!)
     r_ch_lo = v7sim.eval_v7_build(
-        chase_nodes + ["29306"],
+        chase_nodes_no_chakra + ["29306"],
         "v8_ele_honed",
         "chase",
-        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        chase_sup,
         detailed=True,
         lavianga_roll_pct=100.0,
     )
@@ -421,15 +422,14 @@ def test_not_on_low_mana_regen_mid_step_split_and_phase_specific_recovery():
     assert v7sim.V7_NODE_STATS["34717"] == {"mreg_not_low_mana": 16.0}
 
     v8 = _v8_nested()
+    chase_sup = v8["chase"].get("supports", "v8_chase_eff2_cc2_vorana_ea2_rig2")
     chase_nodes = list(v8["chase"]["nodes"])
-    r_base = v7sim.eval_v7_build(
-        chase_nodes, "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True, lavianga_roll_pct=75.0
-    )
+    r_base = v7sim.eval_v7_build(chase_nodes, "v8_ele_honed", "chase", chase_sup, detailed=True, lavianga_roll_pct=75.0)
     r_mreg_hi = v7sim.eval_v7_build(
         chase_nodes + ["14048", "34717"],
         "v8_ele_honed",
         "chase",
-        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        chase_sup,
         detailed=True,
         lavianga_roll_pct=75.0,
     )
@@ -437,7 +437,7 @@ def test_not_on_low_mana_regen_mid_step_split_and_phase_specific_recovery():
         chase_nodes + ["14048", "34717"],
         "v8_ele_honed",
         "chase",
-        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        chase_sup,
         detailed=True,
         lavianga_roll_pct=100.0,
     )
