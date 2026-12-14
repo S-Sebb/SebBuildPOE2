@@ -59,6 +59,38 @@ def test_docs_reference_current_project_and_build_versions():
         )
 
 
+def test_global_and_build_principles_and_assumptions_docs():
+    project_version = get_project_version()
+
+    for rel_doc in ("docs/BUILD_PRINCIPLES.md", "docs/ASSUMPTIONS.md"):
+        doc_path = P.REPO_ROOT / rel_doc
+        assert doc_path.is_file(), f"Missing required global doc {rel_doc}"
+        text = doc_path.read_text(encoding="utf-8")
+        assert _contains_version_token(text, project_version), (
+            f"{rel_doc} does not reference current project version {project_version}"
+        )
+
+    manifest_dirs = sorted(
+        p
+        for p in P.BUILDS_DIR.iterdir()
+        if p.is_dir() and not p.name.startswith(".") and (p / "manifest.json").is_file()
+    )
+    assert manifest_dirs, "Expected at least one build subfolder with manifest.json"
+
+    for build_dir in manifest_dirs:
+        principles_path = build_dir / "PRINCIPLES.md"
+        assert principles_path.is_file(), f"Missing build-specific {principles_path.relative_to(P.REPO_ROOT)}"
+        text = principles_path.read_text(encoding="utf-8")
+        assert text.strip(), f"{principles_path.relative_to(P.REPO_ROOT)} is empty"
+        assert _contains_version_token(text, project_version), (
+            f"{principles_path.relative_to(P.REPO_ROOT)} does not reference current project version {project_version}"
+        )
+        manifest = get_build_manifest(build_dir.name)
+        assert _contains_version_token(text, manifest.version), (
+            f"{principles_path.relative_to(P.REPO_ROOT)} does not reference build version {manifest.version}"
+        )
+
+
 def test_build_subfolders_and_manifests():
     project_semver = parse_semver(get_project_version())
     manifest_dirs = sorted(

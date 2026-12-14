@@ -17,12 +17,22 @@ Run `sebbuild --version` to print the project version, or `sebbuild version` to 
 
 ## Included Builds
 
-| Build | Build ID | Version | Language | Stages | Folder | Progression |
-|---|---|---|---|---|---|---|
-| **Invoker Dagger** (`Monk` / `Invoker`) | `invoker_dagger_en` | `v8.2.0` | `en` | 10 (Acts 1–6 + Early / Mid / Late / Chase) | `builds/invoker_dagger_en/` | 0-respec nested passive chain (`19 → 119` pts), Triple-Ele Honed Daggers, Shadow Assault + Eclipse + Unbound Avatar |
-| **Master at Arms Sword** (`Duelist` / `Master at Arms`) | `maa_sword_zh_tw` | `v7.3.0` | `zh-TW` | 10 (Acts 1–6 + Early / Mid / Late / Chase) | `builds/maa_sword_zh_tw/` | 0-respec `Act 1 → Late`, Cloak of Flame + Malice Impale + Worldcutter / Cyclone Weapon-Lock Set I/II |
+| Build | Build ID | Version | Language | Stages | Folder | Principles & Assumptions | Progression |
+|---|---|---|---|---|---|---|---|
+| **Invoker Dagger** (`Monk` / `Invoker`) | `invoker_dagger_en` | `v8.2.0` | `en` | 10 (Acts 1–6 + Early / Mid / Late / Chase) | `builds/invoker_dagger_en/` | [PRINCIPLES.md](builds/invoker_dagger_en/PRINCIPLES.md) | 0-respec nested passive chain (`19 → 119` pts), Triple-Ele Honed Daggers, Shadow Assault + Eclipse + Unbound Avatar |
+| **Master at Arms Sword** (`Duelist` / `Master at Arms`) | `maa_sword_zh_tw` | `v7.3.0` | `zh-TW` | 10 (Acts 1–6 + Early / Mid / Late / Chase) | `builds/maa_sword_zh_tw/` | [PRINCIPLES.md](builds/maa_sword_zh_tw/PRINCIPLES.md) | 0-respec `Act 1 → Late`, Cloak of Flame + Malice Impale + Worldcutter / Cyclone Weapon-Lock Set I/II |
 
-Every build subfolder under `builds/<build_id>/` includes `manifest.json`, `stages/`, and `pob2/` (alongside any build-specific top-level exports).
+Every build subfolder under `builds/<build_id>/` includes `manifest.json`, `PRINCIPLES.md`, `stages/`, and `pob2/` (alongside any build-specific top-level exports).
+
+## Principles & Modeling Assumptions
+
+Design rules and simulation assumptions are split strictly into **global** vs. **build-specific** documents:
+
+- **[docs/BUILD_PRINCIPLES.md](docs/BUILD_PRINCIPLES.md)** — Global, archetype-agnostic PoE2 1.0 build design principles (playability, usage-frequency Mana math, budget/jewel tier gating, core 1.0 mechanics, static Max Hit / EHP rules, and clean BuildPlanner export standards).
+- **[docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md)** — Global Modeling Assumptions & Rationale Registry auditing every shared monster benchmark, hit/evade, defense/EHP, curse penalty, leech resistance, campaign bonus, economy, and optimizer assumption across `src/sebbuild_poe2/`.
+- **Per-Build `PRINCIPLES.md` (`builds/<build_id>/PRINCIPLES.md`):**
+  - [builds/invoker_dagger_en/PRINCIPLES.md](builds/invoker_dagger_en/PRINCIPLES.md) — Invoker Dagger confirmed 1.0 mechanics, Defense Pool floors, 0-respec nested tree rules, and complete Invoker modeling assumptions table.
+  - [builds/maa_sword_zh_tw/PRINCIPLES.md](builds/maa_sword_zh_tw/PRINCIPLES.md) — Master at Arms Sword confirmed 1.0 mechanics (Weapon Lock, `Rending Dash` / `Ruin`, `Blood Price`, `Cloak of Flame`, `Bloodied Blade`), official `zh-TW` label rules, and complete MAA modeling assumptions table.
 
 ## Repository Layout
 
@@ -41,13 +51,18 @@ SebBuildPOE2/
 ├── builds/
 │   ├── invoker_dagger_en/    # Invoker Dagger v8.2.0 (English)
 │   │   ├── manifest.json     # Build SemVer (8.2.0), game version (1.0), stage count, and PoB2 link key
+│   │   ├── PRINCIPLES.md     # Invoker Dagger–specific principles, 1.0 mechanics & modeling assumptions
 │   │   ├── stages/           # 10-stage .build pack
 │   │   └── pob2/             # PoB2 XML, share code, and poe.ninja links
 │   └── maa_sword_zh_tw/      # Master at Arms Sword v7.3.0 (Official zh-TW)
 │       ├── manifest.json     # Build SemVer (7.3.0), game version (1.0), stage count, and PoB2 link key
+│       ├── PRINCIPLES.md     # Master at Arms–specific principles, 1.0 mechanics & modeling assumptions
 │       ├── stages/           # 10-stage .build pack
 │       └── pob2/             # PoB2 XML, share code, and poe.ninja links
-├── docs/                     # Build design principles and datamine index
+├── docs/
+│   ├── BUILD_PRINCIPLES.md   # Global, archetype-agnostic PoE2 1.0 build design principles
+│   ├── ASSUMPTIONS.md        # Global modeling assumptions & rationale registry
+│   └── DATAMINE_INDEX.md     # Local PoE2 1.0 datamine and reference data index
 └── tests/                    # Schema, PoE2DB legality, topology, versioning, and offline determinism tests
 ```
 
