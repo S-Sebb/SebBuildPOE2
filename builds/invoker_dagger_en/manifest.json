@@ -1,0 +1,14 @@
+{
+  "id": "invoker_dagger_en",
+  "name": "Invoker Dagger",
+  "version": "8.2.0",
+  "game_version": "1.0",
+  "built_with_project_version": "0.1.0",
+  "language": "en",
+  "class": "Monk",
+  "ascendancy": "Invoker",
+  "stages_dir": "stages",
+  "pob2_dir": "pob2",
+  "stage_count": 10,
+  "pob_link_key": "invoker"
+}

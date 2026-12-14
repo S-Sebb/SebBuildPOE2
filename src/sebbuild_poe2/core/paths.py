@@ -6,6 +6,7 @@ from pathlib import Path
 
 # src/sebbuild_poe2/core/paths.py -> parents[3] == repo root
 REPO_ROOT: Path = Path(__file__).resolve().parents[3]
+PROJECT_VERSION_FILE: Path = REPO_ROOT / "VERSION"
 
 DATA_DIR: Path = REPO_ROOT / "data"
 REF_DIR: Path = DATA_DIR / "reference"
@@ -23,9 +24,11 @@ MAA_V3_BASELINE_JSON: Path = RESULTS_DIR / "maa_sword_v3_baseline.json"
 BUILDS_DIR: Path = REPO_ROOT / "builds"
 
 INVOKER_BUILD_ROOT: Path = BUILDS_DIR / "invoker_dagger_en"
+INVOKER_MANIFEST_JSON: Path = INVOKER_BUILD_ROOT / "manifest.json"
 INVOKER_STAGES_DIR: Path = INVOKER_BUILD_ROOT / "stages"
 INVOKER_POB_DIR: Path = INVOKER_BUILD_ROOT / "pob2"
 
 MAA_BUILD_ROOT: Path = BUILDS_DIR / "maa_sword_zh_tw"
+MAA_MANIFEST_JSON: Path = MAA_BUILD_ROOT / "manifest.json"
 MAA_STAGES_DIR: Path = MAA_BUILD_ROOT / "stages"
 MAA_POB_DIR: Path = MAA_BUILD_ROOT / "pob2"

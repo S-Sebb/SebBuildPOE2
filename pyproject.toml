@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sebbuild-poe2"
-version = "0.1.0"
+dynamic = ["version"]
 description = "PoE2 1.0 discrete-event combat simulators, passive tree optimizers, and 10-stage BuildPlanner / PoB2 generators."
 readme = "README.md"
 license = { text = "Apache-2.0" }
@@ -21,6 +21,9 @@ dev = [
 
 [project.scripts]
 sebbuild = "sebbuild_poe2.cli:main"
+
+[tool.setuptools.dynamic]
+version = { file = "VERSION" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
