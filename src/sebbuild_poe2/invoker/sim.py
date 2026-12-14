@@ -571,17 +571,16 @@ INVOKER_GOOD_NOTABLES: frozenset[str] = frozenset(
 # Invoker uses Damage, Defences (EV+ES), Life, Mana, MS, and Spirit — no free dump stat.
 INVOKER_BUILD_DUMP_STATS: frozenset[str] = frozenset()
 
-# Strict allowlist of Flesh Crucible Keystones whose COMPLETE PoE2 1.0 upsides AND downsides
-# are faithfully modeled in Invoker's simulator. Unmodeled/incomplete keystones (e.g., Oasis
-# Charm loss, Pain Attunement hits-ignore-ES, Blood Magic Life-cost sustain, Giant's Blood,
-# Glancing Blows Deflect, Zealot's Oath, Necromantic Talisman full amulet loss) are rejected.
+# Strict allowlist of Flesh Crucible Keystones whose PoE2 1.0 mechanics (upsides and downsides)
+# are modeled in Invoker's simulator. Unmodeled/incomplete keystones (e.g., Iron Reflexes
+# Armour mitigation, Oasis Charm loss, Pain Attunement hits-ignore-ES, Blood Magic Life-cost
+# sustain, Giant's Blood, Glancing Blows Deflect, Zealot's Oath, Necromantic Talisman) are rejected.
 SUPPORTED_FLESH_CRUCIBLE_KEYSTONES: frozenset[str] = frozenset(
     {
         "Avatar of Fire",
         "Chaos Inoculation",
         "Eldritch Battery",
         "Embrace the Night",
-        "Iron Reflexes",
         "Mind Over Matter",
         "Resolute Technique",
     }
@@ -1739,6 +1738,8 @@ def eval_v7_build(
 
     base_nodes = [str(nid) for nid in node_ids]
     disc_nodes = [str(nid) for nid in (disconnected_nodes or ())]
+    if len(set(disc_nodes)) != len(disc_nodes) or (set(base_nodes) & set(disc_nodes)):
+        return None
     all_nodes = base_nodes + disc_nodes
 
     # Strict Batch 3B Jewel Engine validation (geometry, sockets, Limit: 1, mod pools, tier price caps, disconnected budget)
@@ -2090,9 +2091,7 @@ def eval_v7_build(
     ev_glob = agg["evasion_pct"] + 30.0  # Act 4 Kaom's Lesson (+30% global EV/ES)
     body_ev = g["body_ev"] * (1.0 + (ev_glob + agg["body_ev_inc"]) / 100.0)
     other_ev = (g["flat_ev"] - g["body_ev"]) * (1.0 + ev_glob / 100.0)
-    ev_static = (
-        0 if "Iron Reflexes" in active_keystones else int(v10.lua_round((body_ev + other_ev) * fc_defences_mult))
-    )
+    ev_static = int(v10.lua_round((body_ev + other_ev) * fc_defences_mult))
     ev_wd3 = int(v10.lua_round(ev_static * 1.30))
 
     # Verbatim PoE2 1.0 net res penalty: -60% (6 acts) + 10% (Acts 1-3) + 5% (Act 4 Tattoos) = -45% entering Early Maps;
@@ -3422,11 +3421,7 @@ def eval_v7_build(
     ev_glob_combat = ev_glob + agg["ev_hit_recently"] * agile_succession_uptime
     body_ev_combat = g["body_ev"] * (1.0 + (ev_glob_combat + agg["body_ev_inc"]) / 100.0)
     other_ev_combat = (g["flat_ev"] - g["body_ev"]) * (1.0 + ev_glob_combat / 100.0)
-    ev_combat = (
-        0
-        if "Iron Reflexes" in active_keystones
-        else int(v10.lua_round((body_ev_combat + other_ev_combat) * fc_defences_mult))
-    )
+    ev_combat = int(v10.lua_round((body_ev_combat + other_ev_combat) * fc_defences_mult))
     blind_acc_red = min(0.50, blind_uptime * 0.20 * (1.0 + agg["blind_effect_inc"] / 100.0))
     enemy_acc_combat = enemy_acc * (1.0 - blind_acc_red)
     ev_c_combat = min(0.95, max(0.0, 1.0 - (1.25 * enemy_acc_combat) / (enemy_acc_combat + (ev_combat * 0.25) ** 0.9)))

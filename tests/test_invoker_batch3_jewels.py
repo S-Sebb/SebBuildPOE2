@@ -120,6 +120,18 @@ def test_from_nothing_unlocks_disconnected_notable_and_enforces_point_budget_and
     )
     assert res_chained is None
 
+    # Duplicate disconnected_nodes MUST be rejected even when len(all_nodes) <= budget!
+    res_dup_disc = v7sim.eval_v7_build(
+        trimmed_2,
+        "v8_ele_honed",
+        "chase",
+        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        detailed=True,
+        jewel_loadout=[fn_jewel],
+        disconnected_nodes=["62230", "62230"],
+    )
+    assert res_dup_disc is None
+
 
 # ---------------------------------------------------------------------------
 # 2. Controlled Metamorphosis: Ring Notable + Strict -Ele Res Penalty
@@ -352,7 +364,15 @@ def test_flesh_crucible_applies_keystone_and_multiplicative_less_penalties():
     assert res_base is not None
 
     # Unmodeled/incomplete Flesh Crucible keystones MUST be rejected cleanly!
-    for bad_ks in ("Oasis", "Pain Attunement", "Blood Magic", "Giant's Blood", "Glancing Blows", "Zealot's Oath"):
+    for bad_ks in (
+        "Iron Reflexes",
+        "Oasis",
+        "Pain Attunement",
+        "Blood Magic",
+        "Giant's Blood",
+        "Glancing Blows",
+        "Zealot's Oath",
+    ):
         fc_bad = je.FleshCrucibleJewel(bad_ks, "less_ms", 12.0, "31683")
         assert (
             v7sim.eval_v7_build(
@@ -366,32 +386,40 @@ def test_flesh_crucible_applies_keystone_and_multiplicative_less_penalties():
             is None
         ), f"Expected unmodeled Flesh Crucible keystone {bad_ks!r} to be rejected!"
 
-    # Iron Reflexes (supported: sets EV == 0) + 15% less Damage -> EV == 0 and DPS DOWN ~15%!
-    fc_ir_dmg = je.FleshCrucibleJewel("Iron Reflexes", "less_damage", 15.0, "31683")
-    res_ir = v7sim.eval_v7_build(
+    # Resolute Technique (supported: doubles Accuracy, 0% Crit) + 15% less Damage vs 10% less Damage -> DPS scales honestly!
+    fc_rt_10 = je.FleshCrucibleJewel("Resolute Technique", "less_damage", 10.0, "31683")
+    fc_rt_20 = je.FleshCrucibleJewel("Resolute Technique", "less_damage", 20.0, "31683")
+    res_rt_10 = v7sim.eval_v7_build(
         chase_nodes,
         "v8_ele_honed",
         "chase",
         "v8_chase_cc2_vorana_ea2_rig2_ib2",
         detailed=True,
-        jewel_loadout=[fc_ir_dmg],
+        jewel_loadout=[fc_rt_10],
     )
-    assert res_ir is not None
-    assert "Iron Reflexes" in res_ir["jewel_eval"]["active_keystones"]
-    assert res_ir["defenses"]["ev_static"] == 0
-    assert res_ir["defenses"]["ev_combat"] == 0
-    assert res_ir["offense"]["clear_uncond_dps"] == pytest.approx(
-        res_base["offense"]["clear_uncond_dps"] * 0.85, rel=1e-2
+    res_rt_20 = v7sim.eval_v7_build(
+        chase_nodes,
+        "v8_ele_honed",
+        "chase",
+        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        detailed=True,
+        jewel_loadout=[fc_rt_20],
     )
-    assert res_ir["offense"]["sustained_boss_dps"] < res_base["offense"]["sustained_boss_dps"] * 0.90
+    assert res_rt_10 is not None and res_rt_20 is not None
+    assert "Resolute Technique" in res_rt_10["jewel_eval"]["active_keystones"]
+    assert res_rt_20["offense"]["clear_uncond_dps"] == pytest.approx(
+        res_rt_10["offense"]["clear_uncond_dps"] * (0.80 / 0.90), rel=1e-2
+    )
+    assert res_rt_20["offense"]["sustained_boss_dps"] < res_rt_10["offense"]["sustained_boss_dps"]
 
-    # less_defences (20%) strictly slashes ES & fails hard POOL_FLOORS when pool drops below 7000!
-    fc_def = je.FleshCrucibleJewel("Iron Reflexes", "less_defences", 20.0, "31683")
+    # less_defences (20%) strictly slashes ES & EV and fails hard POOL_FLOORS when pool drops below 7000!
+    fc_def = je.FleshCrucibleJewel("Resolute Technique", "less_defences", 20.0, "31683")
     res_def = v7sim.eval_v7_build(
         chase_nodes, "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True, jewel_loadout=[fc_def]
     )
     assert res_def is not None
     assert res_def["defenses"]["es"] == pytest.approx(res_base["defenses"]["es"] * 0.80, rel=0.01)
+    assert res_def["defenses"]["ev_static"] == pytest.approx(res_base["defenses"]["ev_static"] * 0.80, rel=0.01)
     assert res_def["defenses"]["pool"] < v7sim.POOL_FLOORS["chase"]
     # With enforce_pool_floor=True it MUST be hard-rejected!
     assert (
@@ -424,7 +452,7 @@ def test_flesh_crucible_applies_keystone_and_multiplicative_less_penalties():
     assert res_mom["sustain"]["rec_norm"] == pytest.approx(res_base["sustain"]["rec_norm"] * 0.50, rel=1e-2)
 
     # less_spirit reduces spirit_avail multiplicatively (Chase 243 -> 194 >= 186; Late 227 -> 181 < 192 -> rejected!)
-    fc_sp = je.FleshCrucibleJewel("Iron Reflexes", "less_spirit", 20.0, "31683")
+    fc_sp = je.FleshCrucibleJewel("Resolute Technique", "less_spirit", 20.0, "31683")
     res_sp_chase = v7sim.eval_v7_build(
         chase_nodes, "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True, jewel_loadout=[fc_sp]
     )
@@ -444,8 +472,8 @@ def test_flesh_crucible_applies_keystone_and_multiplicative_less_penalties():
     )
 
     # less_ms MUST penalize move_speed_pct, clear_uncond_dps, AND score (never zero-cost!)
-    fc_ms_10 = je.FleshCrucibleJewel("Iron Reflexes", "less_ms", 10.0, "31683")
-    fc_ms_20 = je.FleshCrucibleJewel("Iron Reflexes", "less_ms", 20.0, "31683")
+    fc_ms_10 = je.FleshCrucibleJewel("Resolute Technique", "less_ms", 10.0, "31683")
+    fc_ms_20 = je.FleshCrucibleJewel("Resolute Technique", "less_ms", 20.0, "31683")
     res_ms_10 = v7sim.eval_v7_build(
         chase_nodes,
         "v8_ele_honed",
@@ -640,7 +668,7 @@ def test_jewel_serialization_roundtrip_all_9_families():
             "Sapphire", "53779", "medium", small_effect_pct=20.0, notable_effect_pct=22.0, small_grants=(g_es,)
         ),
         je.PrismOfBeliefJewel("Shadow Assault", 3, "31683"),
-        je.FleshCrucibleJewel("Iron Reflexes", "less_ms", 12.0, "25809"),
+        je.FleshCrucibleJewel("Mind Over Matter", "less_ms", 12.0, "25809"),
         je.MegalomaniacJewel(("Patient Barrier", "Wild Storm"), "53779"),
         je.AgainstTheDarknessJewel(
             "25809",
@@ -755,7 +783,7 @@ def test_pob2_xml_and_build_json_export_for_unique_and_time_lost_jewels():
         *custom_jewels,
         je.ControlledMetamorphosisJewel("large", "25809", -10.0),
         je.PrismOfBeliefJewel("Shadow Assault", 3, "31683"),
-        je.FleshCrucibleJewel("Iron Reflexes", "less_ms", 12.0, "53779"),
+        je.FleshCrucibleJewel("Mind Over Matter", "less_ms", 12.0, "53779"),
         je.MegalomaniacJewel(("Patient Barrier", "Wild Storm"), "31683"),
         je.AgainstTheDarknessJewel(
             "25809",
@@ -1160,3 +1188,73 @@ def test_sequential_nesting_and_builder_main_end_to_end_custom_jewels(tmp_path, 
     xml_raw = (pob_dir / "invoker.xml").read_text()
     assert "Only affects Passives in Medium Ring" not in xml_raw
     assert "Only affects Passives in Large Ring" not in xml_raw
+
+
+def test_builder_main_end_to_end_with_disconnected_from_nothing_node(tmp_path, monkeypatch):
+    # Round-2 Blocker #1: prove builder.main() validates & exports custom loadouts WITH disconnected nodes!
+    import sys
+
+    v8_orig = json.loads(P.INVOKER_RESULTS_JSON.read_text())
+    v8_copy = json.loads(json.dumps(v8_orig))
+    nested = v8_copy["v8_2_nested"]
+    late_nodes = set(nested["late"]["nodes"])
+    chase_nodes = list(nested["chase"]["nodes"])
+
+    # Trim 1 Chase-only leaf while protecting all 115 Late nodes + 3 Chase sockets -> 118 connected base nodes!
+    protected = late_nodes | {"25809", "31683", "53779"}
+    chase_base_118 = opt._trim_base_leaves_for_disconnected(chase_nodes, 1, protected)
+    assert chase_base_118 is not None and len(chase_base_118) == 118
+    assert late_nodes < set(chase_base_118)
+
+    # Equip From Nothing (Withering Disintegration, 1 Div) unlocking Patient Barrier (62230, +60% ES) + 2 Rare Sapphires
+    chase_jewels = [
+        je.StandardRareJewel(
+            "Sapphire",
+            "25809",
+            mods=(
+                je.RareJewelMod("es_pct", 18.0, "prefix", 1.0),
+                je.RareJewelMod("crit_multi", 18.0, "suffix", 1.0),
+            ),
+        ),
+        je.StandardRareJewel(
+            "Sapphire",
+            "31683",
+            mods=(
+                je.RareJewelMod("es_pct", 18.0, "prefix", 1.0),
+                je.RareJewelMod("crit_multi", 18.0, "suffix", 1.0),
+            ),
+        ),
+        je.FromNothingJewel(keystone_name="Withering Disintegration", socket_nid="53779"),
+    ]
+    nested["chase"]["jewel_loadout"] = [v7sim.serialize_jewel(j) for j in chase_jewels]
+    nested["chase"]["jewel_base_nodes"] = chase_base_118
+    nested["chase"]["disconnected_nodes"] = ["62230"]
+
+    custom_res_json = tmp_path / "invoker_v7_results.json"
+    custom_res_json.write_text(json.dumps(v8_copy, indent=2) + "\n")
+    stages_dir = tmp_path / "stages"
+    pob_dir = tmp_path / "pob2"
+    out_root = tmp_path / "root"
+    out_root.mkdir(parents=True, exist_ok=True)
+
+    monkeypatch.setattr(inv_builder, "RES_JSON", custom_res_json)
+    monkeypatch.setattr(inv_builder, "STAGES_DIR", stages_dir)
+    monkeypatch.setattr(inv_builder, "POB_DIR", pob_dir)
+    monkeypatch.setattr(inv_builder, "OUT_ROOT", out_root)
+    monkeypatch.setattr(sys, "argv", ["builder", "--no-upload"])
+
+    inv_builder.main()
+
+    schema = json.loads(P.BUILD_SCHEMA_JSON.read_text())
+    chase_doc = json.loads((stages_dir / "Invoker_Dagger_Chase.build").read_text())
+    jsonschema.validate(chase_doc, schema)
+    by_pid = {p["id"]: p for p in chase_doc["passives"]}
+    pb_id = v10.RAW_NODES["62230"]["id"]
+    fn_sock_id = v10.RAW_NODES["53779"]["id"]
+    assert pb_id in by_pid
+    assert "Withering Disintegration" in by_pid[pb_id]["additional_text"]
+    assert by_pid[fn_sock_id]["unique_name"] == "From Nothing"
+
+    xml_root = ET.fromstring((pob_dir / "invoker.xml").read_text())
+    chase_spec = xml_root.findall("./Tree/Spec")[-1]
+    assert "62230" in set(chase_spec.attrib["nodes"].split(","))

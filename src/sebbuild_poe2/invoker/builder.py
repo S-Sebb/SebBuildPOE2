@@ -2010,16 +2010,16 @@ def main():
         disc_s = disc_nodes_by_stage.get(s, [])
         if disc_s:
             assert geom_builder is not None
+            assert len(set(disc_s)) == len(disc_s), f"Stage {s} has duplicate disconnected nodes: {disc_s}"
             assert set(stages_nodes[s]).isdisjoint(set(disc_s)), (
                 f"Stage {s} disconnected nodes overlap connected base tree!"
             )
-            disc_errs = geom_builder.validate_disconnected_allocations(
+            disc_report = geom_builder.validate_disconnected_allocations(
                 stages_nodes[s],
                 disc_s,
                 custom_jewels_by_stage.get(s, ()),
-                budget=expected_budgets[s - 1],
             )
-            assert not disc_errs, f"Stage {s} illegal disconnected allocations: {disc_errs}"
+            assert disc_report.valid, f"Stage {s} illegal disconnected allocations: {disc_report.errors}"
 
     def _all_stage_nodes(s_idx: int) -> set[str]:
         return set(stages_nodes[s_idx]) | set(disc_nodes_by_stage.get(s_idx, ()))

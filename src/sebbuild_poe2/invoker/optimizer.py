@@ -1053,7 +1053,6 @@ def _generate_socket_jewel_candidates(
     for ks_name, pen_type, pen_pct in (
         ("Chaos Inoculation", "less_life", 15.0),
         ("Mind Over Matter", "less_ms", 12.0),
-        ("Iron Reflexes", "less_ms", 12.0),
         ("Resolute Technique", "less_ms", 12.0),
     ):
         assert ks_name in v7sim.SUPPORTED_FLESH_CRUCIBLE_KEYSTONES
