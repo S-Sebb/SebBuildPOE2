@@ -26,7 +26,6 @@ Addresses every Phase 1 GPT 6.3 Astra adversarial finding (C1-C3, M1-M8, all Min
 
 from __future__ import annotations
 
-import itertools
 import json
 import math
 import os
@@ -1452,14 +1451,24 @@ class AilmentTracker:
         in_steady: bool = False,
         p_hit_crit: float = 0.0,
     ) -> None:
-        self.shock_events[:] = [(ex, q) for ex, q in self.shock_events if ex > now_t + 1e-9]
-        self.flam_events[:] = [(ex, m) for ex, m in self.flam_events if ex > now_t + 1e-9]
-        self.ignite_events[:] = [(ex, q) for ex, q in self.ignite_events if ex > now_t + 1e-9]
-        self.player_shock_rec_events[:] = [(ex, q) for ex, q in self.player_shock_rec_events if ex > now_t + 1e-9]
-        self.player_ignite_rec_events[:] = [(ex, q) for ex, q in self.player_ignite_rec_events if ex > now_t + 1e-9]
-        self.crit_8s_events[:] = [(ex, q) for ex, q in self.crit_8s_events if ex > now_t + 1e-9]
-        self.blind_events[:] = [(ex, q) for ex, q in self.blind_events if ex > now_t + 1e-9]
-        cur_flam = sum(m for _, m in self.flam_events)
+        cutoff = now_t + 1e-9
+        if self.shock_events and self.shock_events[0][0] <= cutoff:
+            self.shock_events[:] = [(ex, q) for ex, q in self.shock_events if ex > cutoff]
+        if self.flam_events and self.flam_events[0][0] <= cutoff:
+            self.flam_events[:] = [(ex, m) for ex, m in self.flam_events if ex > cutoff]
+        if self.ignite_events and self.ignite_events[0][0] <= cutoff:
+            self.ignite_events[:] = [(ex, q) for ex, q in self.ignite_events if ex > cutoff]
+        if self.player_shock_rec_events and self.player_shock_rec_events[0][0] <= cutoff:
+            self.player_shock_rec_events[:] = [(ex, q) for ex, q in self.player_shock_rec_events if ex > cutoff]
+        if self.player_ignite_rec_events and self.player_ignite_rec_events[0][0] <= cutoff:
+            self.player_ignite_rec_events[:] = [(ex, q) for ex, q in self.player_ignite_rec_events if ex > cutoff]
+        if self.crit_8s_events and self.crit_8s_events[0][0] <= cutoff:
+            self.crit_8s_events[:] = [(ex, q) for ex, q in self.crit_8s_events if ex > cutoff]
+        if self.blind_events and self.blind_events[0][0] <= cutoff:
+            self.blind_events[:] = [(ex, q) for ex, q in self.blind_events if ex > cutoff]
+        cur_flam = 0.0
+        for _, m in self.flam_events:
+            cur_flam += m
 
         if player_group[0] > 0 and player_group[1] > 0.0:
             self.last_hit_t = max(self.last_hit_t, now_t)
@@ -1555,11 +1564,145 @@ class AilmentTracker:
     @staticmethod
     def _queue_prob(events: list[tuple[float, float]], now_t: float, dur: float) -> float:
         """Read-only probability query over rolling events (exp_t, q_not_active) active at now_t."""
+        if not events:
+            return 0.0
+        lo = now_t + 1e-9
+        hi = now_t + dur + 1e-9
         q_tot = 1.0
         for ex, q in events:
-            if (ex - dur) - 1e-9 <= now_t < ex - 1e-9:
+            if lo < ex <= hi:
                 q_tot *= q
+                if q_tot == 0.0:
+                    return 1.0
         return 1.0 - q_tot
+
+    @staticmethod
+    def _integrate_queue(events: list[tuple[float, float]], dur: float, t_start: float, t_end: float) -> float:
+        """Exact piecewise-constant integral of `1 - prod(q_active)` over `[t_start, t_end]` for a single event queue."""
+        dt = t_end - t_start
+        if dt <= 1e-12 or not events:
+            return 0.0
+        lo_ex = t_start + 1e-9
+        hi_st = t_end + 1e-9
+        full_ex = t_end + 1e-9
+        cut_lo = t_start + 1e-12
+        cut_hi = t_end - 1e-12
+        base_q = 1.0
+        partial: list[tuple[float, float, float]] = []
+        cuts: list[float] | None = None
+        for ex, q in events:
+            if ex <= lo_ex:
+                continue
+            st = ex - dur
+            if st >= hi_st:
+                continue
+            if st <= t_start and ex >= full_ex:
+                base_q *= q
+                if base_q == 0.0:
+                    return dt
+            else:
+                partial.append((st, ex, q))
+                if cut_lo < st < cut_hi:
+                    if cuts is None:
+                        cuts = [t_start, t_end, st]
+                    else:
+                        cuts.append(st)
+                if cut_lo < ex < cut_hi:
+                    if cuts is None:
+                        cuts = [t_start, t_end, ex]
+                    else:
+                        cuts.append(ex)
+        if not partial:
+            return dt * (1.0 - base_q)
+        if cuts is None:
+            m = 0.5 * (t_start + t_end)
+            q_tot = base_q
+            for st, ex, q in partial:
+                if st - 1e-9 <= m < ex - 1e-9:
+                    q_tot *= q
+            return dt * (1.0 - q_tot)
+        cuts.sort()
+        total = 0.0
+        prev = cuts[0]
+        for cur in cuts[1:]:
+            w = cur - prev
+            if w > 1e-12:
+                m = 0.5 * (prev + cur)
+                q_tot = base_q
+                for st, ex, q in partial:
+                    if st - 1e-9 <= m < ex - 1e-9:
+                        q_tot *= q
+                total += w * (1.0 - q_tot)
+            prev = cur
+        return total
+
+    @staticmethod
+    def _integrate_two_queues(
+        ev1: list[tuple[float, float]],
+        dur1: float,
+        ev2: list[tuple[float, float]],
+        dur2: float,
+        t_start: float,
+        t_end: float,
+    ) -> float:
+        """Exact piecewise-constant integral of `1 - q1(t) * q2(t)` over `[t_start, t_end]`."""
+        dt = t_end - t_start
+        if dt <= 1e-12 or (not ev1 and not ev2):
+            return 0.0
+        lo_ex = t_start + 1e-9
+        hi_st = t_end + 1e-9
+        full_ex = t_end + 1e-9
+        cut_lo = t_start + 1e-12
+        cut_hi = t_end - 1e-12
+        base_q = 1.0
+        partial: list[tuple[float, float, float]] = []
+        cuts: list[float] | None = None
+        for events, dur in ((ev1, dur1), (ev2, dur2)):
+            for ex, q in events:
+                if ex <= lo_ex:
+                    continue
+                st = ex - dur
+                if st >= hi_st:
+                    continue
+                if st <= t_start and ex >= full_ex:
+                    base_q *= q
+                    if base_q == 0.0:
+                        return dt
+                else:
+                    partial.append((st, ex, q))
+                    if cut_lo < st < cut_hi:
+                        if cuts is None:
+                            cuts = [t_start, t_end, st]
+                        else:
+                            cuts.append(st)
+                    if cut_lo < ex < cut_hi:
+                        if cuts is None:
+                            cuts = [t_start, t_end, ex]
+                        else:
+                            cuts.append(ex)
+        if not partial:
+            return dt * (1.0 - base_q)
+        if cuts is None:
+            m = 0.5 * (t_start + t_end)
+            q_tot = base_q
+            for st, ex, q in partial:
+                if st - 1e-9 <= m < ex - 1e-9:
+                    q_tot *= q
+            return dt * (1.0 - q_tot)
+        cuts.sort()
+        total = 0.0
+        prev = cuts[0]
+        for cur in cuts[1:]:
+            w = cur - prev
+            if w > 1e-12:
+                m = 0.5 * (prev + cur)
+                q_tot = base_q
+                for st, ex, q in partial:
+                    if st - 1e-9 <= m < ex - 1e-9:
+                        q_tot *= q
+                total += w * (1.0 - q_tot)
+            prev = cur
+        return total
 
     def ailment_probs(self, now_t: float) -> tuple[float, float]:
         """Read-only Shock & Ignite active probabilities at timestamp now_t."""
@@ -1612,74 +1755,95 @@ class AilmentTracker:
         Splits cleanly at every event start/expiry timestamp strictly inside (t_start, t_end) so partial-step
         expirations are integrated to machine precision without midpoint approximation error.
         """
-        out = {
-            "biting_frost": 0.0,
-            "agile_rec": 0.0,
-            "crashing_wave": 0.0,
-            "vile_wounds": 0.0,
-            "echoing_frost": 0.0,
-            "echoing_thunder": 0.0,
-            "echoing_flames": 0.0,
-            "blind": 0.0,
-            "blind_on_hit": 0.0,
-            "blind_shroud": 0.0,
-        }
-        if t_end <= t_start + 1e-12:
-            return out
+        dt = t_end - t_start
+        if dt <= 1e-12:
+            return {
+                "biting_frost": 0.0,
+                "agile_rec": 0.0,
+                "crashing_wave": 0.0,
+                "vile_wounds": 0.0,
+                "echoing_frost": 0.0,
+                "echoing_thunder": 0.0,
+                "echoing_flames": 0.0,
+                "blind": 0.0,
+                "blind_on_hit": 0.0,
+                "blind_shroud": 0.0,
+            }
 
-        cuts = {t_start, t_end}
+        # Closed-form interval overlaps for single-window boolean states
+        if self.frozen_by_player and self.freeze_until_t > self.freeze_start_t:
+            bf_hi = min(self.freeze_until_t, t_end)
+            bf_lo = max(self.freeze_start_t, t_start)
+            biting_frost = bf_hi - bf_lo if bf_hi > bf_lo else 0.0
+        else:
+            biting_frost = 0.0
 
-        def _add_cut(ts: float) -> None:
-            if t_start + 1e-12 < ts < t_end - 1e-12:
-                cuts.add(ts)
-
-        _add_cut(self.freeze_start_t)
-        _add_cut(self.freeze_until_t)
-        _add_cut(self.chill_until_t)
-        _add_cut(self.chilled_ground_until_t)
-        if self.last_player_chill_t > -1e8:
-            _add_cut(self.last_player_chill_t)
-            _add_cut(self.last_player_chill_t + 4.0)
         if self.last_hit_t > -1e8:
-            _add_cut(self.last_hit_t)
-            _add_cut(self.last_hit_t + 4.0)
-        if self.shroud_blind_start_t > -1e8:
-            _add_cut(self.shroud_blind_start_t)
-            _add_cut(self.shroud_blind_until_t)
+            ag_hi = min(self.last_hit_t + 4.0, t_end)
+            ag_lo = max(self.last_hit_t, t_start)
+            agile_rec = ag_hi - ag_lo if ag_hi > ag_lo else 0.0
+        else:
+            agile_rec = 0.0
 
-        for events, dur in (
-            (self.shock_events, 8.0),
-            (self.ignite_events, 5.0),
-            (self.player_shock_rec_events, 4.0),
-            (self.player_ignite_rec_events, 4.0),
-            (self.crit_8s_events, 8.0),
-            (self.blind_events, self.blind_dur),
-        ):
-            for ex, _ in events:
-                _add_cut(ex - dur)
-                _add_cut(ex)
+        if self.last_player_chill_t > -1e8:
+            ef_hi = min(self.last_player_chill_t + 4.0, t_end)
+            ef_lo = max(self.last_player_chill_t, t_start)
+            echoing_frost = ef_hi - ef_lo if ef_hi > ef_lo else 0.0
+        else:
+            echoing_frost = 0.0
 
-        ordered = sorted(cuts)
-        for a, b in itertools.pairwise(ordered):
-            w = b - a
-            if w <= 1e-12:
-                continue
-            m = 0.5 * (a + b)
-            if self.is_frozen_by_player(m):
-                out["biting_frost"] += w
-            if self.hit_recently(m):
-                out["agile_rec"] += w
-            out["crashing_wave"] += w * self.p_crit_8s(m)
-            out["vile_wounds"] += w * self.p_any_ailment(m)
-            p_ch, p_sh, p_ig = self.echoing_probs(m)
-            out["echoing_frost"] += w * p_ch
-            out["echoing_thunder"] += w * p_sh
-            out["echoing_flames"] += w * p_ig
-            p_bl, p_bl_hit, p_bl_shr = self.blind_probs(m)
-            out["blind"] += w * p_bl
-            out["blind_on_hit"] += w * p_bl_hit
-            out["blind_shroud"] += w * p_bl_shr
-        return out
+        # Vile Wounds: 1.0 whenever Chill, Chilled Ground, or Freeze is active; otherwise Shock/Ignite union
+        cf_end = max(self.chill_until_t, self.chilled_ground_until_t, self.freeze_until_t)
+        if cf_end >= t_end - 1e-12:
+            vile_wounds = dt
+        elif cf_end <= t_start + 1e-12:
+            vile_wounds = self._integrate_two_queues(self.shock_events, 8.0, self.ignite_events, 5.0, t_start, t_end)
+        else:
+            vile_wounds = (cf_end - t_start) + self._integrate_two_queues(
+                self.shock_events, 8.0, self.ignite_events, 5.0, cf_end, t_end
+            )
+
+        crashing_wave = self._integrate_queue(self.crit_8s_events, 8.0, t_start, t_end)
+        echoing_thunder = self._integrate_queue(self.player_shock_rec_events, 4.0, t_start, t_end)
+        echoing_flames = self._integrate_queue(self.player_ignite_rec_events, 4.0, t_start, t_end)
+
+        # Blind: Shroud Unique Blind window vs rolling on-hit Blind queue
+        if self.shroud_blind_start_t > -1e8 and self.shroud_blind_until_t > self.shroud_blind_start_t:
+            sh_lo = max(self.shroud_blind_start_t, t_start)
+            sh_hi = min(self.shroud_blind_until_t, t_end)
+            blind_shroud = sh_hi - sh_lo if sh_hi > sh_lo else 0.0
+        else:
+            sh_lo = sh_hi = t_start
+            blind_shroud = 0.0
+
+        if not self.blind_events:
+            blind_on_hit = 0.0
+            blind_total = blind_shroud
+        else:
+            blind_on_hit = self._integrate_queue(self.blind_events, self.blind_dur, t_start, t_end)
+            if blind_shroud <= 0.0:
+                blind_total = blind_on_hit
+            elif blind_shroud >= dt - 1e-12:
+                blind_total = dt
+            else:
+                blind_total = blind_shroud
+                if sh_lo > t_start + 1e-12:
+                    blind_total += self._integrate_queue(self.blind_events, self.blind_dur, t_start, sh_lo)
+                if t_end > sh_hi + 1e-12:
+                    blind_total += self._integrate_queue(self.blind_events, self.blind_dur, sh_hi, t_end)
+
+        return {
+            "biting_frost": biting_frost,
+            "agile_rec": agile_rec,
+            "crashing_wave": crashing_wave,
+            "vile_wounds": vile_wounds,
+            "echoing_frost": echoing_frost,
+            "echoing_thunder": echoing_thunder,
+            "echoing_flames": echoing_flames,
+            "blind": blind_total,
+            "blind_on_hit": blind_on_hit,
+            "blind_shroud": blind_shroud,
+        }
 
     def taken_and_harness(
         self, now_t: float, *, her_decl_active: bool = False, intimidate_until_t: float = -1.0
@@ -1727,6 +1891,8 @@ def eval_v7_build(
     build_dump_stats: Iterable[str] | None = None,
     enforce_jewel_tier_budget: bool = True,
     travel_map: Mapping[str, str] | None = None,
+    _skip_uptimes: bool = False,
+    _ttk_22m_only: bool = False,
 ):
     vc = V7_VARIANTS[variant_key]
     sp = V7_SUPPORT_PROFILES[sup_key]
@@ -2677,26 +2843,60 @@ def eval_v7_build(
     def _taken_and_harness(now_t):
         return ail.taken_and_harness(now_t, her_decl_active=her_decl_active, intimidate_until_t=intimidate_until_t)
 
+    w_crit8 = agg["inc_dmg_crit_8s"] / 100.0
+    w_ail = agg["inc_hit_vs_ailment"] / 100.0
+    w_blind = agg["inc_hit_vs_blinded"] / 100.0
+    w_ech_ch = agg["inc_ele_chilled_rec"] / 100.0
+    w_ech_sh = agg["inc_ele_shocked_rec"] / 100.0
+    w_ech_ig = agg["inc_ele_ignited_rec"] / 100.0
+    need_uptimes = bool(detailed and not _skip_uptimes and not _ttk_22m_only)
+
+    def _active_cw(now_t: float) -> int:
+        if not cw_events:
+            return 0
+        if cw_events[0][0] <= now_t:
+            cw_events[:] = [(exp_t, st) for exp_t, st in cw_events if now_t < exp_t]
+        tot = 0
+        for _, st in cw_events:
+            tot += st
+        return min(tot, 10)
+
     def _hit_conditional_mods(now_t: float) -> tuple[float, float, float, float]:
         """Evaluate all combat-state conditional modifiers at now_t BEFORE this hit updates state."""
-        taken_m, h_add = _taken_and_harness(now_t)
+        p_sh_any, p_ig_any = ail.ailment_probs(now_t)
+        sh_active = p_sh_any * ail.shock_val
+        in_active = 0.10 if (her_decl_active and now_t < intimidate_until_t) else 0.0
+        taken_m = 1.0 + sh_active + in_active
+        if ail.has_harness:
+            chill_on = 1.0 if (now_t < ail.chill_until_t or now_t < ail.chilled_ground_until_t) else 0.0
+            freeze_on = 1.0 if now_t < ail.freeze_until_t else 0.0
+            h_add = 0.20 * (chill_on + freeze_on + p_sh_any + p_ig_any)
+        else:
+            h_add = 0.0
         cold_t_add = ail.cold_taken_add(now_t)
-        p_crit8 = ail.p_crit_8s(now_t)
-        p_ail = ail.p_any_ailment(now_t)
-        p_ch_r, p_sh_r, p_ig_r = ail.echoing_probs(now_t)
-        p_bl, _, _ = ail.blind_probs(now_t)
-        inc_gen_add = (
-            h_add
-            + p_crit8 * (agg["inc_dmg_crit_8s"] / 100.0)
-            + p_ail * (agg["inc_hit_vs_ailment"] / 100.0)
-            + p_bl * (agg["inc_hit_vs_blinded"] / 100.0)
-            + killer_instinct_add
-        )
-        inc_ele_add = (
-            p_ch_r * (agg["inc_ele_chilled_rec"] / 100.0)
-            + p_sh_r * (agg["inc_ele_shocked_rec"] / 100.0)
-            + p_ig_r * (agg["inc_ele_ignited_rec"] / 100.0)
-        )
+        inc_gen_add = h_add + killer_instinct_add
+        if w_crit8 != 0.0:
+            inc_gen_add += ail.p_crit_8s(now_t) * w_crit8
+        if w_ail != 0.0:
+            if (
+                (now_t < ail.chill_until_t - 1e-9)
+                or (now_t < ail.chilled_ground_until_t - 1e-9)
+                or (now_t < ail.freeze_until_t - 1e-9)
+            ):
+                p_ail = 1.0
+            else:
+                p_ail = 1.0 - (1.0 - p_sh_any) * (1.0 - p_ig_any)
+            inc_gen_add += p_ail * w_ail
+        if w_blind != 0.0:
+            p_bl, _, _ = ail.blind_probs(now_t)
+            inc_gen_add += p_bl * w_blind
+        inc_ele_add = 0.0
+        if w_ech_ch != 0.0 and ail.last_player_chill_t <= now_t and (now_t - ail.last_player_chill_t) <= 4.0 + 1e-9:
+            inc_ele_add += w_ech_ch
+        if w_ech_sh != 0.0:
+            inc_ele_add += ail._queue_prob(ail.player_shock_rec_events, now_t, 4.0) * w_ech_sh
+        if w_ech_ig != 0.0:
+            inc_ele_add += ail._queue_prob(ail.player_ignite_rec_events, now_t, 4.0) * w_ech_ig
         return taken_m, cold_t_add, inc_gen_add, inc_ele_add
 
     def _tick_shroud_cd(dt_step, in_stealth_now):
@@ -2737,17 +2937,18 @@ def eval_v7_build(
                     ss_unb_time += ov
             # Exact piecewise-constant integration splitting at every event start/expiry inside (t_start, t_now),
             # evaluated BEFORE any new hit/Shroud events at t_now are applied!
-            integ = ail.integrate_uptimes(t_start, t_now)
-            ss_biting_frost_time += integ["biting_frost"]
-            ss_agile_rec_time += integ["agile_rec"]
-            ss_crashing_wave_time += integ["crashing_wave"]
-            ss_vile_wounds_time += integ["vile_wounds"]
-            ss_echoing_frost_time += integ["echoing_frost"]
-            ss_echoing_thunder_time += integ["echoing_thunder"]
-            ss_echoing_flames_time += integ["echoing_flames"]
-            ss_blind_time += integ["blind"]
-            ss_blind_on_hit_time += integ["blind_on_hit"]
-            ss_blind_shroud_time += integ["blind_shroud"]
+            if need_uptimes:
+                integ = ail.integrate_uptimes(t_start, t_now)
+                ss_biting_frost_time += integ["biting_frost"]
+                ss_agile_rec_time += integ["agile_rec"]
+                ss_crashing_wave_time += integ["crashing_wave"]
+                ss_vile_wounds_time += integ["vile_wounds"]
+                ss_echoing_frost_time += integ["echoing_frost"]
+                ss_echoing_thunder_time += integ["echoing_thunder"]
+                ss_echoing_flames_time += integ["echoing_flames"]
+                ss_blind_time += integ["blind"]
+                ss_blind_on_hit_time += integ["blind_on_hit"]
+                ss_blind_shroud_time += integ["blind_shroud"]
         # M3/M5: Strict affordability gate BEFORE spending — unaffordable cast fails (0 damage, no mana spent)!
         affordable = mana_cur >= spend - 1e-6
         if not affordable:
@@ -2979,7 +3180,7 @@ def eval_v7_build(
                 spent_dark = dark
                 below_dark = True
                 amb_dm = 1.0 + 0.02 * (spent_dark * (1.0 + grim_dark_inc))
-                cw_s = min(10, sum(st for exp_t, st in cw_events if t_now < exp_t))
+                cw_s = _active_cw(t_now)
                 ex_ch = whisp_ch if whisp_charges > 0 else 0.0
                 _prune_shades(t_now)
                 unb_on = _is_unbound(t_now)
@@ -3053,6 +3254,8 @@ def eval_v7_build(
                     ttk_5m = round(t_now, 2)
                 if ttk_22m is None and cum_dmg >= 22_600_000.0:
                     ttk_22m = round(t_now, 2)
+                    if _ttk_22m_only:
+                        break
                 if in_steady:
                     ss_ee_norm += p_ee
                     ss_norm_dmg += tot_h
@@ -3083,7 +3286,7 @@ def eval_v7_build(
             if has_crit_hit:
                 _gain_dark_and_glory(3.0 * step_dt)
             below_dark = dark < float(max_dark) - 1e-6
-            cw_s = min(10, sum(st for exp_t, st in cw_events if t_now < exp_t))
+            cw_s = _active_cw(t_now)
             ex_ch = whisp_ch if whisp_charges > 0 else 0.0
             unb_on = _is_unbound(t_now)
             t_mult, cold_t_add, inc_cond_add, ele_cond_add = _hit_conditional_mods(t_now)
@@ -3210,6 +3413,8 @@ def eval_v7_build(
                 ttk_5m = round(t_now, 2)
             if ttk_22m is None and cum_dmg >= 22_600_000.0:
                 ttk_22m = round(t_now, 2)
+                if _ttk_22m_only:
+                    break
             if in_steady:
                 ss_ee_norm += p_ee
                 ss_norm_dmg += tot_h
@@ -3270,7 +3475,7 @@ def eval_v7_build(
                 min(float(max_dark), ecl_start_dark + 0.6 * min(5.0, elapsed_ecl)) if elapsed_ecl <= 5.0 else 0.0
             )
             below_dark = (cur_ecl_dark < float(max_dark) - 1e-6) or (elapsed_ecl > 5.0)
-            cw_s = min(10, sum(st for exp_t, st in cw_events if t_now < exp_t))
+            cw_s = _active_cw(t_now)
             ex_ch = whisp_ch if whisp_charges > 0 else 0.0
             _try_pop_unbound(t_now, force=True)
             unb_on = _is_unbound(t_now)
@@ -3341,6 +3546,8 @@ def eval_v7_build(
                 ttk_5m = round(t_now, 2)
             if ttk_22m is None and cum_dmg >= 22_600_000.0:
                 ttk_22m = round(t_now, 2)
+                if _ttk_22m_only:
+                    break
             if in_steady:
                 ss_ee_ecl += p_ee
                 ss_ecl_dmg += tot_h
@@ -3534,6 +3741,7 @@ def eval_v7_build(
             shroud_blinds=shroud_blinds,
             shroud_in_hit_range=shroud_in_hit_range,
             full_life_uptime_override=full_life_uptime_override,
+            _ttk_22m_only=True,
             **jewel_fwd_kwargs,
         )
         empty_ttk_22m = r_empty["offense"]["ttk_uber_22m"] if r_empty else None
@@ -3552,6 +3760,7 @@ def eval_v7_build(
             shroud_blinds=shroud_blinds,
             shroud_in_hit_range=shroud_in_hit_range,
             full_life_uptime_override=full_life_uptime_override,
+            _ttk_22m_only=True,
             **jewel_fwd_kwargs,
         )
         empty_ttk_22m = r_empty["offense"]["ttk_uber_22m"] if r_empty else None
@@ -3569,6 +3778,7 @@ def eval_v7_build(
                 shroud_blinds=shroud_blinds,
                 shroud_in_hit_range=shroud_in_hit_range,
                 full_life_uptime_override=full_life_uptime_override,
+                _skip_uptimes=True,
                 **jewel_fwd_kwargs,
             )
             lav75_ok = bool(

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import re
@@ -27,6 +28,7 @@ for _nid, _nd in NODES.items():
             ADJ[_o].add(_nid)
 
 
+@functools.lru_cache(maxsize=1)
 def _load_poe2db_maps() -> tuple[dict[str, str], dict[str, Path]]:
     id_to_sup_name: dict[str, str] = {}
     id_to_skill_file: dict[str, Path] = {}

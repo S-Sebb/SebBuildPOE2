@@ -28,9 +28,11 @@ Verbatim 1.0.0 mechanics modeled from PoE2DB dumps & tree-1.0.0.json:
 
 from __future__ import annotations
 
+import functools
 import heapq
 import json
 import math
+import operator
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
@@ -1488,30 +1490,61 @@ MAA_CONDITIONAL_ASSUMPTIONS: dict[str, dict[str, object]] = {
 }
 
 
+_ITEMGETTER_1 = operator.itemgetter(1)
+
+# Bit-packing layout for JointTirelessImpaleTracker state keys:
+#   bits  0..14: 5 cast slots (3 bits each, storing flag + 1 in 0..4 for flags -1..3)
+#   bits 15..17: 3 stance bits (0 or 1)
+#   bits 18..25: emp_charges (0..255)
+#   bits 26+   : interned impale queue ID (qid >= 0; qid == 0 is empty queue ())
+_META_BITS = 26
+_META_MASK = (1 << _META_BITS) - 1
+_CHARGE_SHIFT = 18
+_CHARGE_MASK = 0xFF << _CHARGE_SHIFT
+_CHARGE_UNIT = 1 << _CHARGE_SHIFT
+_INIT_META = (1 << 0) | (1 << 3) | (1 << 6) | (1 << 9) | (1 << 12)
+
+
 def _impale_q_weight(q: tuple[tuple[float, float], ...]) -> float:
-    return sum(w for _, w in q)
+    return sum([w for _, w in q])
 
 
-def _impale_q_push(
+def _impale_q_push_w(
     q: tuple[tuple[float, float], ...],
     val: float,
     w: float,
     max_stacks: float,
-) -> tuple[tuple[float, float], ...]:
-    """Insert (val, w) into descending-strength run-length Impale queue, trimming weakest stacks above max_stacks."""
+    old_w: float = -1.0,
+) -> tuple[tuple[tuple[float, float], ...], float]:
+    """Fast-path push returning (new_q, new_weight), preserving bit-exact trimming near max_stacks."""
     if val <= 1e-9 or w <= 1e-12:
-        return q
+        return q, old_w
+    if not q and w <= max_stacks + 1e-12:
+        return ((val, w),), w
+    # When strictly below max_stacks (with 1e-6 safety margin), no trimming can occur -> skip list/sum allocations!
+    if old_w >= 0.0 and old_w + w <= max_stacks - 1e-6:
+        for idx, (s, sw) in enumerate(q):
+            diff = s - val
+            if -1e-9 <= diff <= 1e-9:
+                return q[:idx] + ((s, sw + w),) + q[idx + 1 :], old_w + w
+            if diff < -1e-9:
+                return q[:idx] + ((val, w),) + q[idx:], old_w + w
+        return q + ((val, w),), old_w + w
     items = list(q)
     merged = False
+    insert_idx = len(items)
     for idx, (s, sw) in enumerate(items):
-        if abs(s - val) <= 1e-9:
+        diff = s - val
+        if -1e-9 <= diff <= 1e-9:
             items[idx] = (s, sw + w)
             merged = True
             break
+        if diff < -1e-9:
+            insert_idx = idx
+            break
     if not merged:
-        items.append((val, w))
-        items.sort(key=lambda x: x[0], reverse=True)
-    tot_w = sum(sw for _, sw in items)
+        items.insert(insert_idx, (val, w))
+    tot_w = sum([sw for _, sw in items])
     while tot_w > max_stacks + 1e-12 and items:
         excess = tot_w - max_stacks
         ls, lw = items[-1]
@@ -1521,7 +1554,17 @@ def _impale_q_push(
         else:
             items[-1] = (ls, lw - excess)
             tot_w = max_stacks
-    return tuple(items)
+    return tuple(items), tot_w
+
+
+def _impale_q_push(
+    q: tuple[tuple[float, float], ...],
+    val: float,
+    w: float,
+    max_stacks: float,
+) -> tuple[tuple[float, float], ...]:
+    """Insert (val, w) into descending-strength run-length Impale queue, trimming weakest stacks above max_stacks."""
+    return _impale_q_push_w(q, val, w, max_stacks)[0]
 
 
 def _impale_q_extract(
@@ -1599,17 +1642,32 @@ class JointTirelessImpaleTracker:
         max_stacks: float = 20.0,
         max_states: int = 0,
         impale_magnitude_pct: float = 0.0,
+        _shared_pool: JointTirelessImpaleTracker | None = None,
     ) -> None:
         self.p_mit_imp = max(1e-6, float(p_mit_imp))
         self.max_emp_charges = int(max_emp_charges)
+        assert 0 <= self.max_emp_charges < 256, f"max_emp_charges out of range: {self.max_emp_charges}"
         self.p_tireless_keep = max(0.0, min(1.0, float(p_tireless_keep)))
         self.max_stacks = float(max_stacks)
         self.max_states = int(max_states)
         self.impale_store_frac = 0.30 * max(0.0, 1.0 + float(impale_magnitude_pct) / 100.0)
-        # State key: (emp_charges, (wc_f, bb_f, cyc_f, ss_f, sb_f), (blood_st, sand_even_st, sand_odd_st), sorted_impale_queue_tuple)
-        self.states: dict[
-            tuple[int, tuple[int, int, int, int, int], tuple[int, int, int], tuple[tuple[float, float], ...]], float
-        ] = {(0, (0, 0, 0, 0, 0), (0, 0, 0), ()): 1.0}
+        # Interned impale queues: qid 0 is always empty queue () (optionally shared across trackers with same max_stacks)
+        if _shared_pool is not None and abs(_shared_pool.max_stacks - self.max_stacks) <= 1e-12:
+            self._q_tuples = _shared_pool._q_tuples
+            self._q_weights = _shared_pool._q_weights
+            self._q_to_id = _shared_pool._q_to_id
+            self._ext1_cache = _shared_pool._ext1_cache
+            self._push_by_val = _shared_pool._push_by_val
+            self._round_cache = _shared_pool._round_cache
+        else:
+            self._q_tuples: list[tuple[tuple[float, float], ...]] = [()]
+            self._q_weights: list[float] = [0.0]
+            self._q_to_id: dict[tuple[tuple[float, float], ...], int] = {(): 0}
+            self._ext1_cache: dict[int, tuple[int, float, float]] = {}
+            self._push_by_val: dict[float, dict[int, int]] = {}
+            self._round_cache: dict[float, float] = {}
+        # Bit-packed state key: (qid << _META_BITS) | meta
+        self.states: dict[int, float] = {_INIT_META: 1.0}
         self.stored_total: float = 0.0
         self.extracted_total: float = 0.0
         self.peak_stacks: float = 0.0
@@ -1618,45 +1676,79 @@ class JointTirelessImpaleTracker:
         self.tail_merged_mass_max_step: float = 0.0
         self.tail_merge_steps: int = 0
 
+    def _intern_q(self, q: tuple[tuple[float, float], ...]) -> int:
+        qid = self._q_to_id.get(q)
+        if qid is None:
+            qid = len(self._q_tuples)
+            self._q_to_id[q] = qid
+            self._q_tuples.append(q)
+            self._q_weights.append(-1.0)
+        return qid
+
     @property
     def tail_merged_mass(self) -> float:
         """Backward-compatible alias for `tail_merged_mass_max_step`."""
         return self.tail_merged_mass_max_step
 
-    def _prune_and_store(
-        self,
-        nxt: dict[
-            tuple[int, tuple[int, int, int, int, int], tuple[int, int, int], tuple[tuple[float, float], ...]], float
-        ],
-    ) -> None:
+    def _prune_and_store(self, nxt: dict[int, float]) -> None:
         if self.max_states > 0 and len(nxt) > self.max_states:
             # Preserve top states verbatim and merge only the low-probability tail per (emp_charges, active_casts, stances),
             # keeping probability conservation and marginal distributions exact to 1e-15.
-            ranked = sorted(nxt.items(), key=lambda kv: kv[1], reverse=True)
+            ranked = sorted(nxt.items(), key=_ITEMGETTER_1, reverse=True)
             keep_n = max(16, self.max_states - 32)
-            out: dict[
-                tuple[int, tuple[int, int, int, int, int], tuple[int, int, int], tuple[tuple[float, float], ...]], float
-            ] = dict(ranked[:keep_n])
-            tail_groups: dict[
-                tuple[int, tuple[int, int, int, int, int], tuple[int, int, int]],
-                list[tuple[tuple[tuple[float, float], ...], float]],
-            ] = {}
+            out: dict[int, float] = dict(ranked[:keep_n])
+            tail_groups: dict[int, list[tuple[int, float]]] = {}
             step_merged_p = 0.0
-            for (c, casts, st_bits, q), prob in ranked[keep_n:]:
-                tail_groups.setdefault((c, casts, st_bits), []).append((q, prob))
-            for (c, casts, st_bits), items in tail_groups.items():
-                grp_p = sum(p for _, p in items)
+            for sk, prob in ranked[keep_n:]:
+                bk = sk & _META_MASK
+                grp = tail_groups.get(bk)
+                if grp is None:
+                    tail_groups[bk] = [(sk >> _META_BITS, prob)]
+                else:
+                    grp.append((sk >> _META_BITS, prob))
+            q_tuples = self._q_tuples
+            max_st = self.max_stacks
+            out_get = out.get
+            intern_q = self._intern_q
+            round_cache = self._round_cache
+            rc_get = round_cache.get
+            for bk, items in tail_groups.items():
+                grp_p = sum([p for _, p in items])
                 if grp_p <= 0.0:
                     continue
                 step_merged_p += grp_p
                 # Probability-weighted expected queue within the same (emp_charges, active_casts, stances) bucket
-                merged_q: tuple[tuple[float, float], ...] = ()
-                for q, p in items:
+                acc: dict[float, float] = {}
+                acc_get = acc.get
+                for qid, p in items:
+                    if not qid:
+                        continue
                     w_scale = p / grp_p
-                    for s_val, s_w in q:
-                        merged_q = _impale_q_push(merged_q, round(s_val, 2), s_w * w_scale, self.max_stacks)
-                k = (c, casts, st_bits, merged_q)
-                out[k] = out.get(k, 0.0) + grp_p
+                    for s_val, s_w in q_tuples[qid]:
+                        rv = rc_get(s_val)
+                        if rv is None:
+                            rv = round(s_val, 2)
+                            round_cache[s_val] = rv
+                        w_add = s_w * w_scale
+                        if rv > 1e-9 and w_add > 1e-12:
+                            acc[rv] = acc_get(rv, 0.0) + w_add
+                if acc:
+                    m_items = sorted(acc.items(), reverse=True)
+                    tot_w = sum([sw for _, sw in m_items])
+                    while tot_w > max_st + 1e-12 and m_items:
+                        excess = tot_w - max_st
+                        ls, lw = m_items[-1]
+                        if lw <= excess + 1e-12:
+                            tot_w -= lw
+                            m_items.pop()
+                        else:
+                            m_items[-1] = (ls, lw - excess)
+                            tot_w = max_st
+                    merged_qid = intern_q(tuple(m_items))
+                else:
+                    merged_qid = 0
+                k = (merged_qid << _META_BITS) | bk
+                out[k] = out_get(k, 0.0) + grp_p
             if step_merged_p > 0.0:
                 self.tail_merged_mass_max_step = max(self.tail_merged_mass_max_step, step_merged_p)
                 self.tail_merge_steps += 1
@@ -1665,36 +1757,44 @@ class JointTirelessImpaleTracker:
         self.max_state_count = max(self.max_state_count, len(nxt))
 
     def total_weight(self) -> float:
-        return sum(prob * _impale_q_weight(q) for (_, _, _, q), prob in self.states.items())
+        q_weights = self._q_weights
+        q_tuples = self._q_tuples
+        tot = 0.0
+        for sk, prob in self.states.items():
+            qid = sk >> _META_BITS
+            if qid:
+                w = q_weights[qid]
+                if w < 0.0:
+                    w = sum([sw for _, sw in q_tuples[qid]])
+                    q_weights[qid] = w
+                tot += prob * w
+        return tot
 
     def charge_dist(self) -> list[float]:
         dist = [0.0] * (self.max_emp_charges + 1)
-        for (c, _, _, _), prob in self.states.items():
-            dist[c] += prob
+        for sk, prob in self.states.items():
+            dist[(sk >> _CHARGE_SHIFT) & 0xFF] += prob
         return dist
 
     def reset_charges(self, charges: int | None = None) -> None:
         target_c = self.max_emp_charges if charges is None else int(charges)
-        nxt: dict[
-            tuple[int, tuple[int, int, int, int, int], tuple[int, int, int], tuple[tuple[float, float], ...]], float
-        ] = {}
-        for (_, casts, st_bits, q), prob in self.states.items():
-            k = (target_c, casts, st_bits, q)
-            nxt[k] = nxt.get(k, 0.0) + prob
+        target_bits = target_c << _CHARGE_SHIFT
+        clear_c = ~_CHARGE_MASK
+        nxt: dict[int, float] = {}
+        nxt_get = nxt.get
+        for sk, prob in self.states.items():
+            k = (sk & clear_c) | target_bits
+            nxt[k] = nxt_get(k, 0.0) + prob
         self._prune_and_store(nxt)
 
     def clear_stance(self, stance_ch: int) -> None:
         """Clear a retained cycle stance bit once all dependent casts in that cycle have completed."""
-        nxt: dict[
-            tuple[int, tuple[int, int, int, int, int], tuple[int, int, int], tuple[tuple[float, float], ...]], float
-        ] = {}
-        for (c, casts, st_bits, q), prob in self.states.items():
-            if st_bits[stance_ch] != 0:
-                sb = list(st_bits)
-                sb[stance_ch] = 0
-                st_bits = (sb[0], sb[1], sb[2])
-            k = (c, casts, st_bits, q)
-            nxt[k] = nxt.get(k, 0.0) + prob
+        st_clear = ~(1 << (15 + stance_ch))
+        nxt: dict[int, float] = {}
+        nxt_get = nxt.get
+        for sk, prob in self.states.items():
+            k = sk & st_clear
+            nxt[k] = nxt_get(k, 0.0) + prob
         self._prune_and_store(nxt)
 
     def start_cast(
@@ -1719,84 +1819,120 @@ class JointTirelessImpaleTracker:
         pu = max(0.0, min(1.0, float(p_used)))
         ps = max(0.0, min(1.0, float(p_secondary)))
         pk = self.p_tireless_keep
-        nxt: dict[
-            tuple[int, tuple[int, int, int, int, int], tuple[int, int, int], tuple[tuple[float, float], ...]], float
-        ] = {}
+        nxt: dict[int, float] = {}
+        nxt_get = nxt.get
         p_emp_num = 0.0
 
-        def _set_bit(st_bits: tuple[int, int, int], ch: int | None, val: int) -> tuple[int, int, int]:
-            if ch is None or st_bits[ch] == val:
-                return st_bits
-            sb = list(st_bits)
-            sb[ch] = val
-            return (sb[0], sb[1], sb[2])
+        slot_shift = slot * 3
+        slot_clear = ~(7 << slot_shift)
+        # Pre-shifted flag values (flag + 1): -1->0, 0->1, 1->2, 2->3, 3->4
+        fl_un_on = 1 << slot_shift
+        fl_emp_on = 2 << slot_shift
+        fl_un_off = 3 << slot_shift
+        fl_emp_off = 4 << slot_shift
 
-        def _emit_with_sec(
-            c_out: int,
-            casts_base: tuple[int, int, int, int, int],
-            st_base: tuple[int, int, int],
-            q_out: tuple[tuple[float, float], ...],
-            p_mass: float,
-            is_emp: bool,
-        ) -> None:
-            if inherit_secondary_stance is not None:
-                sec_on = st_base[inherit_secondary_stance] == 1
-                c_next = list(casts_base)
-                c_next[slot] = (1 if is_emp else 0) if sec_on else (3 if is_emp else 2)
-                st_out = _set_bit(st_base, record_secondary_stance, 1 if sec_on else 0)
-                k = (c_out, tuple(c_next), st_out, q_out)
-                nxt[k] = nxt.get(k, 0.0) + p_mass
-                return
-            if ps > 1e-12:
-                c_on = list(casts_base)
-                c_on[slot] = 1 if is_emp else 0
-                st_on = _set_bit(st_base, record_secondary_stance, 1)
-                k_on = (c_out, tuple(c_on), st_on, q_out)
-                nxt[k_on] = nxt.get(k_on, 0.0) + p_mass * ps
-            if 1.0 - ps > 1e-12:
-                c_off = list(casts_base)
-                c_off[slot] = 3 if is_emp else 2
-                st_off = _set_bit(st_base, record_secondary_stance, 0)
-                k_off = (c_out, tuple(c_off), st_off, q_out)
-                nxt[k_off] = nxt.get(k_off, 0.0) + p_mass * (1.0 - ps)
+        rec_st_bit = (1 << (15 + record_stance)) if record_stance is not None else 0
+        rec_st_clear = ~rec_st_bit
+        rec_sec_bit = (1 << (15 + record_secondary_stance)) if record_secondary_stance is not None else 0
+        rec_sec_clear = ~rec_sec_bit
+        inh_sec_bit = (1 << (15 + inherit_secondary_stance)) if inherit_secondary_stance is not None else 0
 
-        for (c, casts, st_bits, q), prob in self.states.items():
-            if pu < 1.0 - 1e-12:
-                c_skip = list(casts)
-                c_skip[slot] = -1
-                st_skip = _set_bit(st_bits, record_stance, 0)
-                ks = (c, tuple(c_skip), st_skip, q)
-                nxt[ks] = nxt.get(ks, 0.0) + prob * (1.0 - pu)
-            if pu > 1e-12:
-                p_use = prob * pu
-                st_used = _set_bit(st_bits, record_stance, 1)
-                if c <= 0:
-                    _emit_with_sec(0, casts, st_used, q, p_use, is_emp=False)
-                else:
-                    p_emp_num += p_use
-                    if pk > 1e-12:
-                        _emit_with_sec(c, casts, st_used, q, p_use * pk, is_emp=True)
-                    if 1.0 - pk > 1e-12:
-                        _emit_with_sec(c - 1, casts, st_used, q, p_use * (1.0 - pk), is_emp=True)
+        has_skip = pu < 1.0 - 1e-12
+        has_use = pu > 1e-12
+        p_skip_f = 1.0 - pu
+        has_pk = pk > 1e-12
+        p_n_pk = 1.0 - pk
+        has_n_pk = p_n_pk > 1e-12
+        has_ps = ps > 1e-12
+        p_n_ps = 1.0 - ps
+        has_n_ps = p_n_ps > 1e-12
+
+        if inh_sec_bit:
+            for sk, prob in self.states.items():
+                if has_skip:
+                    ks = (sk & slot_clear) & rec_st_clear
+                    nxt[ks] = nxt_get(ks, 0.0) + prob * p_skip_f
+                if has_use:
+                    p_use = prob * pu
+                    base = (sk | rec_st_bit) & slot_clear
+                    c = (sk >> _CHARGE_SHIFT) & 0xFF
+                    sec_on = bool(base & inh_sec_bit)
+                    if sec_on:
+                        base_sec = base | rec_sec_bit
+                        if c <= 0:
+                            k = base_sec | fl_un_on
+                            nxt[k] = nxt_get(k, 0.0) + p_use
+                        else:
+                            p_emp_num += p_use
+                            k_keep = base_sec | fl_emp_on
+                            if has_pk:
+                                nxt[k_keep] = nxt_get(k_keep, 0.0) + p_use * pk
+                            if has_n_pk:
+                                k_dec = k_keep - _CHARGE_UNIT
+                                nxt[k_dec] = nxt_get(k_dec, 0.0) + p_use * p_n_pk
+                    else:
+                        base_sec = base & rec_sec_clear
+                        if c <= 0:
+                            k = base_sec | fl_un_off
+                            nxt[k] = nxt_get(k, 0.0) + p_use
+                        else:
+                            p_emp_num += p_use
+                            k_keep = base_sec | fl_emp_off
+                            if has_pk:
+                                nxt[k_keep] = nxt_get(k_keep, 0.0) + p_use * pk
+                            if has_n_pk:
+                                k_dec = k_keep - _CHARGE_UNIT
+                                nxt[k_dec] = nxt_get(k_dec, 0.0) + p_use * p_n_pk
+        else:
+            for sk, prob in self.states.items():
+                if has_skip:
+                    ks = (sk & slot_clear) & rec_st_clear
+                    nxt[ks] = nxt_get(ks, 0.0) + prob * p_skip_f
+                if has_use:
+                    p_use = prob * pu
+                    base = (sk | rec_st_bit) & slot_clear
+                    c = (sk >> _CHARGE_SHIFT) & 0xFF
+                    if c <= 0:
+                        if has_ps:
+                            k_on = (base | rec_sec_bit) | fl_un_on
+                            nxt[k_on] = nxt_get(k_on, 0.0) + p_use * ps
+                        if has_n_ps:
+                            k_off = (base & rec_sec_clear) | fl_un_off
+                            nxt[k_off] = nxt_get(k_off, 0.0) + p_use * p_n_ps
+                    else:
+                        p_emp_num += p_use
+                        if has_pk:
+                            pm = p_use * pk
+                            if has_ps:
+                                k_on = (base | rec_sec_bit) | fl_emp_on
+                                nxt[k_on] = nxt_get(k_on, 0.0) + pm * ps
+                            if has_n_ps:
+                                k_off = (base & rec_sec_clear) | fl_emp_off
+                                nxt[k_off] = nxt_get(k_off, 0.0) + pm * p_n_ps
+                        if has_n_pk:
+                            pm = p_use * p_n_pk
+                            base_dec = base - _CHARGE_UNIT
+                            if has_ps:
+                                k_on = (base_dec | rec_sec_bit) | fl_emp_on
+                                nxt[k_on] = nxt_get(k_on, 0.0) + pm * ps
+                            if has_n_ps:
+                                k_off = (base_dec & rec_sec_clear) | fl_emp_off
+                                nxt[k_off] = nxt_get(k_off, 0.0) + pm * p_n_ps
         self._prune_and_store(nxt)
-        return (p_emp_num / pu) if pu > 1e-12 else 0.0
+        return (p_emp_num / pu) if has_use else 0.0
 
     def finish_cast(self, slot: int, *, clear_stance: int | None = None) -> None:
         """Clear in-flight cast flag (and optional cycle stance channel) once all hits of `slot` have resolved."""
-        nxt: dict[
-            tuple[int, tuple[int, int, int, int, int], tuple[int, int, int], tuple[tuple[float, float], ...]], float
-        ] = {}
-        for (c, casts, st_bits, q), prob in self.states.items():
-            if casts[slot] != 0:
-                c2 = list(casts)
-                c2[slot] = 0
-                casts = tuple(c2)
-            if clear_stance is not None and st_bits[clear_stance] != 0:
-                sb = list(st_bits)
-                sb[clear_stance] = 0
-                st_bits = (sb[0], sb[1], sb[2])
-            k = (c, casts, st_bits, q)
-            nxt[k] = nxt.get(k, 0.0) + prob
+        slot_shift = slot * 3
+        clear_mask = ~(7 << slot_shift)
+        if clear_stance is not None:
+            clear_mask &= ~(1 << (15 + clear_stance))
+        slot_zero = 1 << slot_shift
+        nxt: dict[int, float] = {}
+        nxt_get = nxt.get
+        for sk, prob in self.states.items():
+            k = (sk & clear_mask) | slot_zero
+            nxt[k] = nxt_get(k, 0.0) + prob
         self._prune_and_store(nxt)
 
     def process_hit(
@@ -1816,54 +1952,133 @@ class JointTirelessImpaleTracker:
         emp_val = (
             self.impale_store_frac * float(emp_pre_mit_phys) if (can_push_emp and emp_pre_mit_phys > 1e-6) else 0.0
         )
-        nxt: dict[
-            tuple[int, tuple[int, int, int, int, int], tuple[int, int, int], tuple[tuple[float, float], ...]], float
-        ] = {}
+        can_push = emp_val > 1e-9
+        # Precompute action per encoded slot value raw in 0..4 (st_flag = raw - 1 in -1..3):
+        #   0 = keep unchanged, 1 = push emp_val, 2 = extract 1.0
+        push_act = 1 if can_push else 0
+        if require_secondary:
+            act_by_raw = (0, 2, push_act, 0, 0)
+        elif use_slot_skip:
+            act_by_raw = (0, 2, push_act, 2, push_act)
+        else:
+            act_by_raw = (push_act, 2, push_act, 2, push_act)
+
+        full_hp = hp >= 1.0 - 1e-12
+        miss_hp = 1.0 - hp
+        max_st = self.max_stacks
+        slot_shift = slot * 3
+        q_tuples = self._q_tuples
+        q_weights = self._q_weights
+        q_to_id = self._q_to_id
+        q_to_id_get = q_to_id.get
+        ext1_cache = self._ext1_cache
+        ext1_get = ext1_cache.get
+        val_push_cache: dict[int, int]
+        if can_push:
+            vp = self._push_by_val.get(emp_val)
+            if vp is None:
+                vp = {}
+                self._push_by_val[emp_val] = vp
+            val_push_cache = vp
+        else:
+            val_push_cache = {}
+        vp_get = val_push_cache.get
+        push_w_fn = _impale_q_push_w
+        extract_fn = _impale_q_extract
+        nxt: dict[int, float] = {}
+        nxt_get = nxt.get
         exp_pre = 0.0
         exp_ext_w = 0.0
         exp_push_w = 0.0
-        for (c, casts, st_bits, q), prob in self.states.items():
-            st_flag = casts[slot]
-            if (use_slot_skip and st_flag < 0) or (require_secondary and (st_flag < 0 or st_flag >= 2)):
-                k = (c, casts, st_bits, q)
-                nxt[k] = nxt.get(k, 0.0) + prob
-                continue
-            is_emp = (st_flag & 1) == 1
-            if is_emp:
-                if emp_val > 1e-9:
-                    if hp >= 1.0 - 1e-12:
-                        q_hit = _impale_q_push(q, emp_val, 1.0, self.max_stacks)
-                        k = (c, casts, st_bits, q_hit)
-                        nxt[k] = nxt.get(k, 0.0) + prob
-                        exp_push_w += prob
+
+        if full_hp:
+            for sk, prob in self.states.items():
+                act = act_by_raw[(sk >> slot_shift) & 7]
+                if act == 0:
+                    nxt[sk] = nxt_get(sk, 0.0) + prob
+                elif act == 1:
+                    qid = sk >> _META_BITS
+                    qid_hit = vp_get(qid)
+                    if qid_hit is None:
+                        q_new, new_w = push_w_fn(q_tuples[qid], emp_val, 1.0, max_st, q_weights[qid])
+                        qid_hit = q_to_id_get(q_new)
+                        if qid_hit is None:
+                            qid_hit = len(q_tuples)
+                            q_to_id[q_new] = qid_hit
+                            q_tuples.append(q_new)
+                            q_weights.append(new_w)
+                        val_push_cache[qid] = qid_hit
+                    kh = (qid_hit << _META_BITS) | (sk & _META_MASK)
+                    nxt[kh] = nxt_get(kh, 0.0) + prob
+                    exp_push_w += prob
+                else:
+                    qid = sk >> _META_BITS
+                    if not qid:
+                        nxt[sk] = nxt_get(sk, 0.0) + prob
                     else:
-                        q_hit = _impale_q_push(q, emp_val, 1.0, self.max_stacks)
-                        kh = (c, casts, st_bits, q_hit)
-                        km = (c, casts, st_bits, q)
-                        nxt[kh] = nxt.get(kh, 0.0) + prob * hp
-                        nxt[km] = nxt.get(km, 0.0) + prob * (1.0 - hp)
-                        exp_push_w += prob * hp
+                        ext_res = ext1_get(qid)
+                        if ext_res is None:
+                            q_new, pre_d, ew = extract_fn(q_tuples[qid], 1.0)
+                            qid_new = q_to_id_get(q_new)
+                            if qid_new is None:
+                                qid_new = len(q_tuples)
+                                q_to_id[q_new] = qid_new
+                                q_tuples.append(q_new)
+                                old_w = q_weights[qid]
+                                q_weights.append((old_w - ew) if old_w >= 0.0 else -1.0)
+                            ext_res = (qid_new, pre_d, ew)
+                            ext1_cache[qid] = ext_res
+                        qid_hit, pre_d, ew = ext_res
+                        kh = (qid_hit << _META_BITS) | (sk & _META_MASK)
+                        nxt[kh] = nxt_get(kh, 0.0) + prob
+                        exp_pre += prob * pre_d
+                        exp_ext_w += prob * ew
+        else:
+            for sk, prob in self.states.items():
+                act = act_by_raw[(sk >> slot_shift) & 7]
+                if act == 0:
+                    nxt[sk] = nxt_get(sk, 0.0) + prob
+                elif act == 1:
+                    qid = sk >> _META_BITS
+                    qid_hit = vp_get(qid)
+                    if qid_hit is None:
+                        q_new, new_w = push_w_fn(q_tuples[qid], emp_val, 1.0, max_st, q_weights[qid])
+                        qid_hit = q_to_id_get(q_new)
+                        if qid_hit is None:
+                            qid_hit = len(q_tuples)
+                            q_to_id[q_new] = qid_hit
+                            q_tuples.append(q_new)
+                            q_weights.append(new_w)
+                        val_push_cache[qid] = qid_hit
+                    kh = (qid_hit << _META_BITS) | (sk & _META_MASK)
+                    p_hit = prob * hp
+                    nxt[kh] = nxt_get(kh, 0.0) + p_hit
+                    nxt[sk] = nxt_get(sk, 0.0) + prob * miss_hp
+                    exp_push_w += p_hit
                 else:
-                    k = (c, casts, st_bits, q)
-                    nxt[k] = nxt.get(k, 0.0) + prob
-            else:
-                if not q:
-                    k = (c, casts, st_bits, q)
-                    nxt[k] = nxt.get(k, 0.0) + prob
-                elif hp >= 1.0 - 1e-12:
-                    q_hit, pre_d, ew = _impale_q_extract(q, 1.0)
-                    k = (c, casts, st_bits, q_hit)
-                    nxt[k] = nxt.get(k, 0.0) + prob
-                    exp_pre += prob * pre_d
-                    exp_ext_w += prob * ew
-                else:
-                    q_hit, pre_d, ew = _impale_q_extract(q, 1.0)
-                    kh = (c, casts, st_bits, q_hit)
-                    km = (c, casts, st_bits, q)
-                    nxt[kh] = nxt.get(kh, 0.0) + prob * hp
-                    nxt[km] = nxt.get(km, 0.0) + prob * (1.0 - hp)
-                    exp_pre += prob * hp * pre_d
-                    exp_ext_w += prob * hp * ew
+                    qid = sk >> _META_BITS
+                    if not qid:
+                        nxt[sk] = nxt_get(sk, 0.0) + prob
+                    else:
+                        ext_res = ext1_get(qid)
+                        if ext_res is None:
+                            q_new, pre_d, ew = extract_fn(q_tuples[qid], 1.0)
+                            qid_new = q_to_id_get(q_new)
+                            if qid_new is None:
+                                qid_new = len(q_tuples)
+                                q_to_id[q_new] = qid_new
+                                q_tuples.append(q_new)
+                                old_w = q_weights[qid]
+                                q_weights.append((old_w - ew) if old_w >= 0.0 else -1.0)
+                            ext_res = (qid_new, pre_d, ew)
+                            ext1_cache[qid] = ext_res
+                        qid_hit, pre_d, ew = ext_res
+                        kh = (qid_hit << _META_BITS) | (sk & _META_MASK)
+                        p_hit = prob * hp
+                        nxt[kh] = nxt_get(kh, 0.0) + p_hit
+                        nxt[sk] = nxt_get(sk, 0.0) + prob * miss_hp
+                        exp_pre += p_hit * pre_d
+                        exp_ext_w += p_hit * ew
         self._prune_and_store(nxt)
         if exp_push_w > 1e-12:
             self.stored_total += exp_push_w
@@ -3421,6 +3636,38 @@ def compute_jewel_attr_contributions(
     return tst, travel_nodes, travel_scale_ratio
 
 
+@functools.lru_cache(maxsize=32)
+def _get_v3_tree_and_node_cache(
+    class_name: str,
+    asc_id: str,
+    asc_nodes: tuple[str, ...],
+    root_node: str,
+    hulking_form: bool,
+    is_dw: bool,
+) -> tuple[TreeGraph, dict[str, dict[str, float]], set[str], set[str]]:
+    tg = TreeGraph(class_name, ascendancy_id=asc_id, asc_nodes=asc_nodes, roots=[root_node])
+    eff_nodes = tg.eff_nodes
+    node_cache: dict[str, dict[str, float]] = {}
+    travel_set: set[str] = set()
+    spell_only_notables: set[str] = set()
+    for nid, nobj in eff_nodes.items():
+        if nid == root_node:
+            continue
+        st1, tr1 = parse_v3_passive_stats([nid], eff_nodes, anoint_node=None, hulking_form=hulking_form, is_dw=is_dw)
+        nz = {k: v for k, v in st1.items() if abs(v) > 1e-9}
+        if nz:
+            node_cache[nid] = nz
+        if tr1:
+            travel_set.add(nid)
+        if nobj.get("isNotable"):
+            stxt = " ".join(nobj.get("stats", []))
+            if "Spell" in stxt and not any(
+                k in stxt for k in ("Attack", "Melee", "Energy Shield", "Evasion", "Armour", "Life")
+            ):
+                spell_only_notables.add(nid)
+    return tg, node_cache, travel_set, spell_only_notables
+
+
 def simulate_v3_build_tier(
     bp: V3Blueprint,
     tier: str,
@@ -3489,28 +3736,10 @@ def simulate_v3_build_tier(
     # 2. Build exact TreeGraph + pre-parsed per-node stat table for microsecond combinatorial search!
     _START_MAP = {**v2sim.CLASS_START_NODE, "Monk": "44683"}
     root_node = "47175" if bp.pathfinder_warrior_start else _START_MAP[bp.class_name]
-    tg = TreeGraph(bp.class_name, ascendancy_id=bp.asc_id, asc_nodes=bp.asc_nodes, roots=[root_node])
+    tg, NODE_CACHE, TRAVEL_SET, SPELL_ONLY_NOTABLES = _get_v3_tree_and_node_cache(
+        bp.class_name, bp.asc_id, tuple(bp.asc_nodes), root_node, bp.hulking_form, is_dw
+    )
     eff_nodes = tg.eff_nodes
-
-    NODE_CACHE: dict[str, dict[str, float]] = {}
-    TRAVEL_SET: set[str] = set()
-    SPELL_ONLY_NOTABLES: set[str] = set()
-    for nid in eff_nodes:
-        if nid == root_node:
-            continue
-        st1, tr1 = parse_v3_passive_stats([nid], eff_nodes, anoint_node=None, hulking_form=bp.hulking_form, is_dw=is_dw)
-        nz = {k: v for k, v in st1.items() if abs(v) > 1e-9}
-        if nz:
-            NODE_CACHE[nid] = nz
-        if tr1:
-            TRAVEL_SET.add(nid)
-        nobj = eff_nodes[nid]
-        if nobj.get("isNotable"):
-            stxt = " ".join(nobj.get("stats", []))
-            if "Spell" in stxt and not any(
-                k in stxt for k in ("Attack", "Melee", "Energy Shield", "Evasion", "Armour", "Life")
-            ):
-                SPELL_ONLY_NOTABLES.add(nid)
     ANOINT_ST, _ = parse_v3_passive_stats([], eff_nodes, anoint_node=eff_anoint_nid, hulking_form=False, is_dw=is_dw)
 
     cb_s, cb_d, cb_i = v2sim.CLASS_BASE_ATTRS[bp.class_name]
@@ -5239,6 +5468,8 @@ def simulate_v3_build_tier(
     cyc_radius_m = round(2.2 * math.sqrt((1.0 + cyc_inc_aoe / 100.0) * cyc_more_aoe), 2)
 
     # Exact DPS calculation across Std (12% PDR / 50% Ele / 30% Chaos) and Exp (20% PDR / 75% Ele / 50% Chaos)
+    _wc_stream_cache: dict[str, object] = {}
+
     def eval_profile(boss_pdr: float, boss_ele: float, boss_chaos: float = 0.0) -> dict[str, float]:
         # Sniper's Mark verbatim Mana (Lv20=79 on Invoker, Lv12=49 on non-Invoker; CDR II 1.30x -> 4.29s CD)
         sm_base_mana = 79.0 if bp.asc_id == "Monk2" else 49.0
@@ -6017,13 +6248,25 @@ def simulate_v3_build_tier(
                 return res_tr, fp_res
 
             # 100% Causal Forward-in-Time Discrete-Event Evaluation (ZERO outer War Banner/Rage fixed-point approximation!):
-            tr, fp_residual = _solve_fp([0.0, 0.0, 1.0, 0.0])
-            tr_zero, _ = _solve_fp([1.0, 0.0, 0.0, 0.0])
-            tr_worst_bb = (
-                _build_and_trace_stream([1.0] * N_DISC_CYCLES, [1.0] * N_DISC_CYCLES, [0.0, 0.0, 1.0, 0.0])
-                if is_maa_early_real
-                else None
-            )
+            # Event stream, bleed uptimes, rage trace, and empowerment probabilities are independent of boss resistances,
+            # so cache them cleanly across Std (12/50/30) and Exp (20/75/50) profile evaluations.
+            if "tr" in _wc_stream_cache:
+                tr = _wc_stream_cache["tr"]  # type: ignore[assignment]
+                fp_residual = _wc_stream_cache["fp_residual"]  # type: ignore[assignment]
+                tr_zero = _wc_stream_cache["tr_zero"]  # type: ignore[assignment]
+                tr_worst_bb = _wc_stream_cache["tr_worst_bb"]  # type: ignore[assignment]
+            else:
+                tr, fp_residual = _solve_fp([0.0, 0.0, 1.0, 0.0])
+                tr_zero, _ = _solve_fp([1.0, 0.0, 0.0, 0.0])
+                tr_worst_bb = (
+                    _build_and_trace_stream([1.0] * N_DISC_CYCLES, [1.0] * N_DISC_CYCLES, [0.0, 0.0, 1.0, 0.0])
+                    if is_maa_early_real
+                    else None
+                )
+                _wc_stream_cache["tr"] = tr
+                _wc_stream_cache["fp_residual"] = fp_residual
+                _wc_stream_cache["tr_zero"] = tr_zero
+                _wc_stream_cache["tr_worst_bb"] = tr_worst_bb
 
             all_events = tr["all_events"]
             ev_buff_mults = tr["ev_buff_mults"]
@@ -6375,18 +6618,29 @@ def simulate_v3_build_tier(
             sb_one_emp_tot, sb_one_emp_phys = hits_hi_0["sb_e"]
 
             # Causal per-event rolling Bleeding uptime (8.0s PoE2 1.0 monster base duration, scaled by faster/duration)
-            ev_bleed_probs, bleed_uptime_boss, bleed_uptime_boss_steady = compute_event_bleed_uptimes(
-                all_events,
-                cycle_records,
-                bleed_dur_s,
-                can_bleed_phys,
-                bleed_chance_frac_ws1,
-                bleed_chance_frac_ws2,
-                hit_chance_ws1 if use_ws1_ruin else hit_chance,
-                hit_chance,
-                bp.stance_mode,
-                tot_sched_t,
-            )
+            if "ev_bleed_probs" in _wc_stream_cache:
+                ev_bleed_probs = _wc_stream_cache["ev_bleed_probs"]  # type: ignore[assignment]
+                bleed_uptime_boss = _wc_stream_cache["bleed_uptime_boss"]  # type: ignore[assignment]
+                bleed_uptime_boss_steady = _wc_stream_cache["bleed_uptime_boss_steady"]  # type: ignore[assignment]
+                avg_rg_full = _wc_stream_cache["avg_rg_full"]  # type: ignore[assignment]
+            else:
+                ev_bleed_probs, bleed_uptime_boss, bleed_uptime_boss_steady = compute_event_bleed_uptimes(
+                    all_events,
+                    cycle_records,
+                    bleed_dur_s,
+                    can_bleed_phys,
+                    bleed_chance_frac_ws1,
+                    bleed_chance_frac_ws2,
+                    hit_chance_ws1 if use_ws1_ruin else hit_chance,
+                    hit_chance,
+                    bp.stance_mode,
+                    tot_sched_t,
+                )
+                avg_rg_full, _ = sim_event_stream_rage(all_events, tot_sched_t, tot_sched_t)
+                _wc_stream_cache["ev_bleed_probs"] = ev_bleed_probs
+                _wc_stream_cache["bleed_uptime_boss"] = bleed_uptime_boss
+                _wc_stream_cache["bleed_uptime_boss_steady"] = bleed_uptime_boss_steady
+                _wc_stream_cache["avg_rg_full"] = avg_rg_full
 
             # Continuous non-MAA auxiliary DPS (Seething Metal / Elemental Expression; identically 0.0 for Master at Arms Sword!)
             wb_steady_ev = (
@@ -6394,7 +6648,6 @@ def simulate_v3_build_tier(
                 if use_war_banner
                 else 0.0
             )
-            avg_rg_full, _ = sim_event_stream_rage(all_events, tot_sched_t, tot_sched_t)
 
             def _cont_dps_for(enemy_low_life: bool) -> tuple[float, float, float]:
                 seeth = 0.0
@@ -6430,15 +6683,25 @@ def simulate_v3_build_tier(
             has_tireless = bp.use_icry and (has_blood_magic or bp.warbringer_0cd_cry)
             p_tireless_keep = 0.25 if has_tireless else 0.0
             max_emp_charges = 3 if use_ws1_ruin else 2
-            ev_emp_probs, ev_cast_ids, emp_avgs = compute_event_emp_probs(
-                all_events, cycle_records, max_emp_charges, p_tireless_keep
-            )
+            if "ev_emp_probs" in _wc_stream_cache:
+                ev_emp_probs = _wc_stream_cache["ev_emp_probs"]  # type: ignore[assignment]
+                ev_cast_ids = _wc_stream_cache["ev_cast_ids"]  # type: ignore[assignment]
+                emp_avgs = _wc_stream_cache["emp_avgs"]  # type: ignore[assignment]
+                last_idx_for_cid = _wc_stream_cache["last_idx_for_cid"]  # type: ignore[assignment]
+            else:
+                ev_emp_probs, ev_cast_ids, emp_avgs = compute_event_emp_probs(
+                    all_events, cycle_records, max_emp_charges, p_tireless_keep
+                )
 
-            # Precompute final event index of each cast_id so in-flight cast slots clear immediately once done
-            last_idx_for_cid: dict[int, int] = {}
-            for _idx_c, _cid in enumerate(ev_cast_ids):
-                if _cid >= 0:
-                    last_idx_for_cid[_cid] = _idx_c
+                # Precompute final event index of each cast_id so in-flight cast slots clear immediately once done
+                last_idx_for_cid: dict[int, int] = {}
+                for _idx_c, _cid in enumerate(ev_cast_ids):
+                    if _cid >= 0:
+                        last_idx_for_cid[_cid] = _idx_c
+                _wc_stream_cache["ev_emp_probs"] = ev_emp_probs
+                _wc_stream_cache["ev_cast_ids"] = ev_cast_ids
+                _wc_stream_cache["emp_avgs"] = emp_avgs
+                _wc_stream_cache["last_idx_for_cid"] = last_idx_for_cid
 
             mark_cond_inc_frac_ll = (
                 (smark_cdb_raw * (2.0 * p_crit / (1.0 + p_crit)) / max(1.0, crit_mult_low_life))
@@ -6486,6 +6749,7 @@ def simulate_v3_build_tier(
                     max_stacks=20.0,
                     max_states=160,
                     impale_magnitude_pct=imp_mag_pct,
+                    _shared_pool=imp_f,
                 )
                 imp_dmg_f = 0.0
                 imp_dmg_s = 0.0
