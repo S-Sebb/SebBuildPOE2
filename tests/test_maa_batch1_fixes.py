@@ -256,36 +256,56 @@ def test_zh_tw_tooltips_and_berserk_max_rage():
 
 
 def test_correlated_impale_queue_preserves_cast_level_empowerment():
-    # Scenario 1: 1 existing Impale stack + a 2-hit Cyclone cast at p_emp = 0.4375 (q_unemp = 0.5625).
-    # In the empowered branch (0.4375), neither hit extracts; in the unempowered branch (0.5625),
-    # Hit 1 consumes the entire stack and Hit 2 finds an empty queue -> expected total extracted = 0.5625 (NOT 1.0!).
-    q = v4.CorrelatedImpaleQueue(p_mit_imp=1.0, max_stacks=20.0)
-    q.push(pre_mit_phys_val=1000.0, weight=1.0, cast_id=1)  # strength = 300.0, weight = 1.0
+    # Scenario 1: 1 existing Impale stack (300) + a 2-hit Cyclone cast at p_emp = 0.4375 (q_unemp = 0.5625)
+    # produced via 2 prior Tireless (p_keep=0.25) casts from 2 Infernal Cry charges (1 - 0.75^2 = 0.4375).
+    # In the empowered branch (0.4375), neither hit extracts and both push 60; in the unempowered branch (0.5625),
+    # Hit 1 consumes the entire 300 stack and Hit 2 finds an empty queue -> expected total extracted = 0.5625.
+    jt = v4.JointTirelessImpaleTracker(p_mit_imp=1.0, max_emp_charges=2, p_tireless_keep=0.25, max_stacks=20.0)
+    jt.reset_charges(2)
+    jt.start_cast(jt.SLOT_WC, 1.0)
+    assert jt.process_hit(jt.SLOT_WC, 1.0, 1000.0, can_push_emp=True) == 0.0  # strength = 300.0, weight = 1.0
+    jt.finish_cast(jt.SLOT_WC)
+    # Second empowered cast (no Impale push) leaves P(charges > 0) = 0.4375
+    jt.start_cast(jt.SLOT_BB, 1.0)
+    jt.finish_cast(jt.SLOT_BB)
 
-    dmg_hit1 = q.extract_hit(hit_prob=1.0, p_emp=0.4375, cast_id=2)
-    q.push(pre_mit_phys_val=200.0, weight=0.4375, cast_id=2)
-    dmg_hit2 = q.extract_hit(hit_prob=1.0, p_emp=0.4375, cast_id=2)
-    q.push(pre_mit_phys_val=200.0, weight=0.4375, cast_id=2)
+    p_cyc = jt.start_cast(jt.SLOT_CYC, 1.0)
+    assert math.isclose(p_cyc, 0.4375, rel_tol=1e-12)
+    dmg_hit1 = jt.process_hit(jt.SLOT_CYC, 1.0, 200.0, can_push_emp=True)
+    dmg_hit2 = jt.process_hit(jt.SLOT_CYC, 1.0, 200.0, can_push_emp=True)
+    jt.finish_cast(jt.SLOT_CYC)
 
     assert math.isclose(dmg_hit1, 0.5625 * 300.0, rel_tol=1e-12)
     assert math.isclose(dmg_hit2, 0.0, abs_tol=1e-12)
-    assert math.isclose(q.extracted_total, 0.5625, rel_tol=1e-12)
+    assert math.isclose(jt.extracted_total, 0.5625, rel_tol=1e-12)
 
-    # A subsequent deterministic unempowered cast (cast_id=3, p_emp=0.0) extracts the remaining 0.4375 of stack 1
-    # plus 0.5625 from cast 2's pushed stacks (total 1.0 stack extracted by that single hit).
-    dmg_next = q.extract_hit(hit_prob=1.0, p_emp=0.0, cast_id=3)
-    assert math.isclose(dmg_next, 0.4375 * 300.0 + 0.5625 * 60.0, rel_tol=1e-12)
+    # A subsequent deterministic unempowered cast only finds stack 1 (300) in the empowered cast-2 branch
+    # (prob 0.4375) and an empty queue in the unempowered cast-2 branch (prob 0.5625), yielding exact joint
+    # damage 0.4375 * 300.0 = 131.25 and leaving 0.4375 * 2 = 0.875 remaining weight.
+    jt.reset_charges(0)
+    jt.start_cast(jt.SLOT_SS, 1.0)
+    dmg_next = jt.process_hit(jt.SLOT_SS, 1.0, 0.0, can_push_emp=False)
+    jt.finish_cast(jt.SLOT_SS)
+    assert math.isclose(dmg_next, 131.25, rel_tol=1e-12)
+    assert math.isclose(jt.total_weight(), 0.875, rel_tol=1e-12)
 
     # Scenario 2: 2 existing stacks (300 and 200) + a 2-hit cast at p_emp = 0.4375 extracts 0.5625 of each (1.125 total).
-    q2 = v4.CorrelatedImpaleQueue(p_mit_imp=1.0, max_stacks=20.0)
-    q2.push(pre_mit_phys_val=1000.0, weight=1.0, cast_id=1)  # 300
-    q2.push(pre_mit_phys_val=2000.0 / 3.0, weight=1.0, cast_id=1)  # 200
-    d1 = q2.extract_hit(hit_prob=1.0, p_emp=0.4375, cast_id=2)
-    d2 = q2.extract_hit(hit_prob=1.0, p_emp=0.4375, cast_id=2)
+    jt2 = v4.JointTirelessImpaleTracker(p_mit_imp=1.0, max_emp_charges=2, p_tireless_keep=0.25, max_stacks=20.0)
+    jt2.reset_charges(2)
+    jt2.start_cast(jt2.SLOT_WC, 1.0)
+    jt2.process_hit(jt2.SLOT_WC, 1.0, 1000.0, can_push_emp=True)  # 300
+    jt2.process_hit(jt2.SLOT_WC, 1.0, 2000.0 / 3.0, can_push_emp=True)  # 200
+    jt2.finish_cast(jt2.SLOT_WC)
+    jt2.start_cast(jt2.SLOT_BB, 1.0)
+    jt2.finish_cast(jt2.SLOT_BB)
+    assert math.isclose(jt2.start_cast(jt2.SLOT_CYC, 1.0), 0.4375, rel_tol=1e-12)
+    d1 = jt2.process_hit(jt2.SLOT_CYC, 1.0, 0.0, can_push_emp=False)
+    d2 = jt2.process_hit(jt2.SLOT_CYC, 1.0, 0.0, can_push_emp=False)
+    jt2.finish_cast(jt2.SLOT_CYC)
     assert math.isclose(d1, 0.5625 * 300.0, rel_tol=1e-12)
     assert math.isclose(d2, 0.5625 * 200.0, rel_tol=1e-12)
-    assert math.isclose(q2.extracted_total, 1.125, rel_tol=1e-12)
-    assert math.isclose(q2.total_weight(), 0.875, rel_tol=1e-12)
+    assert math.isclose(jt2.extracted_total, 1.125, rel_tol=1e-12)
+    assert math.isclose(jt2.total_weight(), 0.875, rel_tol=1e-12)
 
 
 def test_sustain_leech_replay_uses_empowered_damage_and_probabilities():
