@@ -4,9 +4,13 @@
 from __future__ import annotations
 
 import dataclasses
+import itertools
 import json
+import math
 import time
+from collections.abc import Iterable, Sequence
 
+from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.maa_sword import engine as v4
 from sebbuild_poe2.maa_sword import items_v4 as v4s
@@ -165,6 +169,1283 @@ def pick_leaf_ws2_6(
         ws2.append(pick)
     assert verify_connected(sh - {root}, root, tg.adj), "Shared tree disconnected after peeling WS2!"
     return sorted(ws2, key=int)
+
+
+# ---------------------------------------------------------------------------
+# Batch 3B: Deterministic 9-Family Price-Evaluated MAA Jewel Optimizer
+# ---------------------------------------------------------------------------
+
+
+@dataclasses.dataclass(frozen=True)
+class MAAJewelOptimizationResult:
+    """Winning deterministic jewel loadout & full 48-cycle verification result for one MAA tier."""
+
+    tier: str
+    winning_jewels: tuple[je.Jewel, ...]
+    disconnected_nodes: tuple[str, ...]
+    trimmed_alloc_nodes: tuple[str, ...]
+    sim_result: dict
+    objective_score: float
+    total_price_div: float
+    per_jewel_prices: tuple[float, ...]
+    evaluated_loadouts: int
+    family_best_scores: dict[str, dict[str, object]]
+
+
+@dataclasses.dataclass(frozen=True)
+class _JewelCandidate:
+    jewel: je.Jewel
+    disconnected_nodes: tuple[str, ...] = ()
+    price_div: float = 0.0
+    proxy_score: float = 0.0
+
+
+def _score_maa_passive_node(nid: str, eff_nodes: dict[str, dict], *, has_blood_magic: bool) -> float:
+    """Fast analytical MAA Sword utility score for a single passive node (used to rank disconnected / Megalomaniac picks)."""
+    nobj = eff_nodes.get(nid)
+    if not nobj:
+        return -1e9
+    stxt = " ".join(nobj.get("stats", []))
+    if (
+        nobj.get("isNotable")
+        and "Spell" in stxt
+        and not any(k in stxt for k in ("Attack", "Melee", "Energy Shield", "Evasion", "Armour", "Life"))
+    ):
+        return -1e9
+    st, _ = v4.parse_v3_passive_stats([nid], eff_nodes, is_dw=False)
+    sc = (
+        st["inc_crit_dmg"] * 0.48
+        + st["inc_crit"] * 0.25
+        + (st["inc_as"] + st["inc_skill_speed"]) * 2.4
+        + (
+            st["inc_attack"]
+            + st["inc_melee"]
+            + st["inc_sword"]
+            + st["inc_2h"]
+            + st["inc_phys"]
+            + st["inc_generic_dmg"]
+            + st["inc_area_dmg"]
+            + st["boss_only_dmg"]
+        )
+        * 0.36
+        + st["inc_empowered"] * 0.32
+        + st["extra_chaos"] * 2.2
+        + st["extra_fire_from_phys"] * 1.1
+        + st["extra_light_from_phys"] * 1.1
+        + st["low_life_enemy_hit_dmg"] * 0.14
+        + st["low_life_enemy_crit_dmg"] * 0.18
+        + st["bleeding_enemy_attack_dmg"] * 0.30
+        + st["bleeding_enemy_crit_dmg"] * 0.35
+        + st["max_rage"] * (3.6 if has_blood_magic else 1.8)
+        + st["rage_on_melee_hit"] * 4.5
+        + st["pct_life"] * 2.2
+        + st["flat_life"] * 0.08
+        + st["inc_life_recovery_rate"] * 0.9
+        + st["inc_life_leeched"] * 0.35
+        + st["warcry_cdr"] * 0.55
+        + st["inc_cdr"] * 0.55
+        + st["inc_ms"] * 0.40
+        + st["inc_aoe"] * 0.20
+        + st["str"] * 0.12
+        + st["fire_res"] * 0.25
+        + st["cold_res"] * 0.25
+        + st["light_res"] * 0.25
+        + st["chaos_res"] * 0.35
+        + st["max_fire_res"] * 3.0
+        # Real downsides penalized honestly
+        - (st["life_cost_inc"] + st["mana_cost_inc"]) * 0.55
+        - max(0.0, -st["fire_res"]) * 2.5
+        - max(0.0, -st["cold_res"]) * 2.5
+        - max(0.0, -st["light_res"]) * 2.5
+        - max(0.0, -st["chaos_res"]) * 3.5
+        - max(0.0, -st["pct_life"]) * 3.0
+        - max(0.0, -st["less_life_log"]) * 120.0
+        - max(0.0, -st["inc_crit"]) * 0.35
+        - max(0.0, -st["inc_armour"]) * 0.20
+        - max(0.0, -st["inc_ms"]) * 1.2
+    )
+    return sc
+
+
+def _trim_leaves_for_disconnected(
+    base_alloc_nodes: Sequence[str],
+    drop_count: int,
+    root: str,
+    tg: v4.TreeGraph,
+    protected: set[str],
+) -> list[str] | None:
+    """Deterministically peel `drop_count` lowest-value leaf nodes while keeping connectivity and ALL protected nodes."""
+    if drop_count <= 0:
+        return sorted(base_alloc_nodes, key=int)
+    cur = set(base_alloc_nodes)
+    for _ in range(drop_count):
+        leaves = [
+            u
+            for u in sorted(cur, key=int)
+            if u not in protected
+            and not tg.eff_nodes[u].get("isJewelSocket")
+            and not tg.eff_nodes[u].get("isKeystone")
+            and sum(1 for nb in tg.adj.get(u, ()) if nb in (cur | {root})) == 1
+        ]
+        if not leaves:
+            return None
+        pick = min(
+            leaves,
+            key=lambda u: (_score_maa_passive_node(u, tg.eff_nodes, has_blood_magic=True), int(u)),
+        )
+        cur.remove(pick)
+    if not verify_connected(cur, root, tg.adj):
+        return None
+    return sorted(cur, key=int)
+
+
+def _maa_loadout_objective(res: dict) -> float:
+    """Balanced MAA objective matching MAA-OPT-01 (full 48-cycle Exp steady-state DPS + Max Hit + Clear + MS)."""
+    o = res["offense"]
+    d = res["defenses"]
+    m = res["mobility"]
+    exp_st = max(1.0, float(o["exp"]["steady_state_dps"]))
+    phys_mh = max(1.0, float(d["static_phys_mh"]))
+    ele_mh = max(1.0, float(d["static_ele_mh"]))
+    clr_dps = max(1.0, float(o["clear_dps"]))
+    walk_ms = float(m["walk_ms_pct"])
+    return (
+        math.log(exp_st)
+        + 0.22 * math.log(phys_mh)
+        + 0.08 * math.log(ele_mh)
+        + 0.06 * math.log(clr_dps)
+        + 0.002 * walk_ms
+    )
+
+
+def _check_ws1_attrs_ok(
+    res: dict,
+    bp: v4.V3Blueprint,
+    items: list[v4.v2_mod.LiteralItem],
+    jewels: Sequence[je.Jewel],
+    disc_nodes: Sequence[str],
+    eff_nodes: dict[str, dict],
+    geom: je.PassiveTreeGeometry,
+) -> bool:
+    """Verify Weapon Set I (shared + ws1_nodes + disconnected_nodes) satisfies Str/Dex/Int requirements."""
+    ws1_nodes = res.get("weapon_set_1_nodes") or []
+    ws2_nodes = res.get("weapon_set_2_nodes") or []
+    if not ws1_nodes:
+        return True
+    ws1_full = sorted((set(res["alloc_nodes"]) - set(ws2_nodes)) | set(ws1_nodes), key=int)
+    non_jwl = [it for it in items if not it.slot.startswith("Jewel")]
+    agg_g = v4.v3items.aggregate_v3_loadout(non_jwl, weapon_attr_red_pct=bp.weapon_attr_red_pct)["global"]
+    tst1, tr1, tr_scale1 = v4.compute_jewel_attr_contributions(
+        ws1_full,
+        eff_nodes,
+        jewel_loadout=jewels,
+        disconnected_nodes=disc_nodes,
+        amulet_anoint=res.get("anoint_node"),
+        geom=geom,
+        hulking_form=bp.hulking_form,
+        is_dw=(bp.weapon_mode == "crit_dw"),
+    )
+    cb_s, cb_d, cb_i = v4.v2sim.CLASS_BASE_ATTRS[bp.class_name]
+    less_attr_m = math.exp(tst1.get("less_attr_log", 0.0))
+    pm_s = max(0.1, (1.0 + (tst1["pct_attr"] + tst1.get("pct_str", 0.0)) / 100.0) * less_attr_m)
+    pm_d = max(0.1, (1.0 + (tst1["pct_attr"] + tst1.get("pct_dex", 0.0)) / 100.0) * less_attr_m)
+    pm_i = max(0.1, (1.0 + (tst1["pct_attr"] + tst1.get("pct_int", 0.0)) / 100.0) * less_attr_m)
+    cs = (cb_s + tst1["str"] + agg_g.get("str", 0.0)) * pm_s
+    cd = (cb_d + tst1["dex"] + agg_g.get("dex", 0.0)) * pm_d
+    ci = (cb_i + tst1["int"] + agg_g.get("int", 0.0)) * pm_i
+    tmap = dict(res["travel_allocs"])
+    for tnid, ch in res.get("ws1_travel_allocs", {}).items():
+        tmap[tnid] = ch
+    for tnid in tr1:
+        ch = tmap.get(tnid, "str")
+        step = 5.0 * max(0.0, 1.0 + tr_scale1.get(tnid, 0.0))
+        if ch == "str":
+            cs += step * pm_s
+        elif ch == "dex":
+            cd += step * pm_d
+        elif ch == "int":
+            ci += step * pm_i
+    attrs = res["attributes"]
+    return (
+        math.floor(cs) >= attrs["req_str"] and math.floor(cd) >= attrs["req_dex"] and math.floor(ci) >= attrs["req_int"]
+    )
+
+
+def _proxy_score_jewel(
+    jewel: je.Jewel,
+    disc_nodes: Sequence[str],
+    alloc_set: set[str],
+    eff_nodes: dict[str, dict],
+    geom: je.PassiveTreeGeometry,
+    *,
+    has_blood_magic: bool,
+    amulet_anoint_nid: str | None,
+) -> float:
+    """Fast analytical proxy score to pre-rank candidates per socket across all 9 jewel families."""
+    if isinstance(jewel, je.PrismOfBeliefJewel):
+        sk = je.canonicalize_poe2_skill_name(jewel.skill_name)
+        per_lv = {"Worldcutter": 18.0, "Cyclone": 5.5, "Sandblast": 4.5, "Infernal Cry": 3.5}.get(sk, 2.0)
+        return per_lv * jewel.level_bonus
+    if isinstance(jewel, je.FromNothingJewel):
+        if not disc_nodes:
+            return -10.0
+        # Opportunity cost ~5.0 per trimmed leaf node
+        return sum(_score_maa_passive_node(n, eff_nodes, has_blood_magic=has_blood_magic) - 5.0 for n in disc_nodes)
+    if isinstance(jewel, je.ControlledMetamorphosisJewel):
+        if not disc_nodes:
+            return -10.0
+        res_tax = abs(jewel.all_ele_res_penalty) * 0.25
+        return (
+            sum(_score_maa_passive_node(n, eff_nodes, has_blood_magic=has_blood_magic) - 5.0 for n in disc_nodes)
+            - res_tax
+        )
+    if isinstance(jewel, je.MegalomaniacJewel):
+        meval = je.evaluate_megalomaniac(jewel, alloc_set, geom, amulet_anoint=amulet_anoint_nid)
+        return sum(
+            _score_maa_passive_node(nid, eff_nodes, has_blood_magic=has_blood_magic) for nid in meval.newly_granted_nids
+        )
+    if isinstance(jewel, je.FleshCrucibleJewel):
+        ks = geom.canonical_keystone_name(jewel.keystone_name)
+        ks_val = {
+            "Iron Reflexes": 3.5,
+            "Glancing Blows": 3.0,
+            "Blood Magic": (0.0 if has_blood_magic else 8.0),
+            "Crimson Assault": -2.0,
+        }.get(ks, -15.0)
+        pen_cost = {
+            "less_mana": (0.0 if has_blood_magic else 20.0),
+            "less_defences": 12.0,
+            "less_life": 25.0,
+            "less_damage": 40.0,
+            "less_ms": 15.0,
+            "less_spirit": 30.0,
+        }.get(jewel.penalty_type, 20.0) * (jewel.penalty_pct / 15.0)
+        return ks_val - pen_cost
+    # Stat-bearing jewels (StandardRare, TimeLost, AgainstTheDarkness, HeartOfTheWell)
+    st_acc: dict[str, float] = {k: 0.0 for k in v4.parse_v3_passive_stats([], eff_nodes)[0]}
+    ex_acc: dict[str, float] = {}
+    if jewel.corrupt_implicit is not None:
+        v4._apply_jewel_stat_delta(st_acc, ex_acc, jewel.corrupt_implicit.key, jewel.corrupt_implicit.value)
+    if isinstance(jewel, je.StandardRareJewel):
+        for m in jewel.mods:
+            v4._apply_jewel_stat_delta(st_acc, ex_acc, m.stat_key, m.value)
+    elif isinstance(jewel, je.HeartOfTheWellJewel):
+        for k, v in je.evaluate_heart_of_the_well(jewel).items():
+            v4._apply_jewel_stat_delta(st_acc, ex_acc, k, v)
+    elif isinstance(jewel, je.AgainstTheDarknessJewel):
+        ae = je.evaluate_against_the_darkness(jewel, alloc_set, geom)
+        for k, v in ae.stat_totals.items():
+            v4._apply_jewel_stat_delta(st_acc, ex_acc, k, v)
+    elif isinstance(jewel, je.TimeLostJewel):
+
+        def _ns(nid: str) -> dict[str, float]:
+            s1, _ = v4.parse_v3_passive_stats([nid], eff_nodes, is_dw=False)
+            return {k: v for k, v in s1.items() if abs(v) > 1e-9}
+
+        te = je.evaluate_time_lost_effects(jewel, alloc_set, geom, _ns)
+        for k, v in te.total_stat_deltas.items():
+            v4._apply_jewel_stat_delta(st_acc, ex_acc, k, v)
+    return (
+        st_acc["inc_crit_dmg"] * 0.48
+        + st_acc["inc_crit"] * 0.25
+        + (st_acc["inc_as"] + st_acc["inc_skill_speed"] + ex_acc.get("boss_only_as", 0.0)) * 2.5
+        + (
+            st_acc["inc_attack"]
+            + st_acc["inc_melee"]
+            + st_acc["inc_sword"]
+            + st_acc["inc_phys"]
+            + st_acc["inc_generic_dmg"]
+        )
+        * 0.36
+        + st_acc["inc_empowered"] * 0.32
+        + st_acc["extra_chaos"] * 2.2
+        + (st_acc["extra_fire_all"] + st_acc["extra_cold_all"] + st_acc["extra_light_all"]) * 1.4
+        + st_acc["max_rage"] * (3.8 if has_blood_magic else 1.8)
+        + st_acc["rage_on_melee_hit"] * 4.5
+        + ex_acc.get("impale_magnitude_pct", 0.0) * 0.75
+        + ex_acc.get("instant_leech_pct", 0.0) * (0.45 if has_blood_magic else 0.1)
+        + ex_acc.get("flat_spirit", 0.0) * 0.45
+        + st_acc["pct_life"] * 2.2
+        + st_acc["flat_life"] * 0.08
+        + st_acc["inc_life_leeched"] * 0.35
+        + st_acc["warcry_cdr"] * 0.55
+        + st_acc["inc_cdr"] * 0.55
+        + st_acc["inc_ms"] * 0.45
+        + st_acc["max_fire_res"] * 3.0
+        + st_acc["str"] * 0.12
+        + st_acc["pct_str"] * 1.1
+        - (st_acc["life_cost_inc"] + st_acc["mana_cost_inc"]) * 0.55
+    )
+
+
+def _generate_maa_socket_candidates(
+    tier: str,
+    socket_nid: str,
+    alloc_set: set[str],
+    eff_nodes: dict[str, dict],
+    geom: je.PassiveTreeGeometry,
+    *,
+    has_blood_magic: bool,
+    amulet_anoint_nid: str | None,
+    raw_ele_margin: float,
+    raw_chaos_margin: float = 999.0,
+    allow_disconnected: bool,
+    max_disconnected_picks: int,
+    max_droppable_leaves: int,
+    beam_width: int,
+    required_disconnected_nodes: frozenset[str] = frozenset(),
+) -> list[_JewelCandidate]:
+    """Generate deterministic, PoE2DB-verified, tier-budget-compliant candidates across all 9 jewel families for `socket_nid`."""
+    budget = je.TIER_JEWEL_BUDGETS[tier]
+    dump_stats = frozenset({"less_mana"}) if has_blood_magic else frozenset()
+    raw_cands: list[tuple[je.Jewel, tuple[str, ...]]] = []
+
+    def _add_if_legal(jw: je.Jewel, disc: tuple[str, ...] = ()) -> None:
+        if isinstance(jw, je.StandardRareJewel) and v4.validate_standard_rare_jewel_poe2db(jw):
+            return
+        if not je.is_jewel_legal_for_tier(
+            jw,
+            tier,
+            geom=geom,
+            meta_skills=v4.MAA_META_SKILLS,
+            meta_keystones=v4.MAA_META_KEYSTONES,
+            build_dump_stats=dump_stats,
+            meta_notables=v4.MAA_META_NOTABLES,
+            good_notables=v4.MAA_GOOD_NOTABLES,
+        ):
+            return
+        raw_cands.append((jw, disc))
+
+    # 1. Standard Rare Jewels (Ruby & Emerald; exact PoE2DB ranges & PoE2DB-derived roll quality)
+    def _rmod(base_t: str, skey: str, val: float, atype: str) -> je.RareJewelMod:
+        return je.RareJewelMod(skey, val, atype, v4.compute_rare_mod_roll_quality(base_t, skey, val))
+
+    if tier == "early":
+        _add_if_legal(
+            je.StandardRareJewel(
+                "Ruby",
+                socket_nid,
+                (
+                    _rmod("Ruby", "max_rage", 1.0, "prefix"),
+                    _rmod("Ruby", "inc_empowered", 15.0, "prefix"),
+                    _rmod("Ruby", "inc_crit_dmg", 15.0, "suffix"),
+                ),
+            )
+        )
+        _add_if_legal(
+            je.StandardRareJewel(
+                "Ruby",
+                socket_nid,
+                (
+                    _rmod("Ruby", "max_rage", 2.0, "prefix"),
+                    _rmod("Ruby", "inc_melee", 10.0, "prefix"),
+                    _rmod("Ruby", "inc_crit_dmg", 14.0, "suffix"),
+                ),
+            )
+        )
+        _add_if_legal(
+            je.StandardRareJewel(
+                "Emerald",
+                socket_nid,
+                (
+                    _rmod("Emerald", "inc_attack", 11.0, "prefix"),
+                    _rmod("Emerald", "inc_as", 3.0, "suffix"),
+                    _rmod("Emerald", "inc_crit_dmg", 15.0, "suffix"),
+                ),
+            )
+        )
+    else:
+        mr_v = 1.0 if tier == "mid" else 2.0
+        emp_v = 15.0 if tier == "mid" else (17.0 if tier == "late" else 18.0)
+        cdb_v = 16.0 if tier == "mid" else (17.0 if tier == "late" else 18.0)
+        as_v = 3.0 if tier == "mid" else 4.0
+        sw_v = 11.0 if tier == "mid" else 12.0
+        ll_v = 10.0 if tier == "mid" else 12.0
+        wcdr_v = 10.0 if tier == "mid" else 12.0
+        _add_if_legal(
+            je.StandardRareJewel(
+                "Ruby",
+                socket_nid,
+                (
+                    _rmod("Ruby", "max_rage", mr_v, "prefix"),
+                    _rmod("Ruby", "inc_empowered", emp_v, "prefix"),
+                    _rmod("Ruby", "inc_crit_dmg", cdb_v, "suffix"),
+                    _rmod("Ruby", "rage_on_melee_hit", 1.0, "suffix"),
+                ),
+            )
+        )
+        _add_if_legal(
+            je.StandardRareJewel(
+                "Ruby",
+                socket_nid,
+                (
+                    _rmod("Ruby", "max_rage", 2.0, "prefix"),
+                    _rmod("Ruby", "inc_sword", sw_v, "prefix"),
+                    _rmod("Ruby", "inc_crit_dmg", cdb_v, "suffix"),
+                    _rmod("Ruby", "warcry_cdr", wcdr_v, "suffix"),
+                ),
+            )
+        )
+        _add_if_legal(
+            je.StandardRareJewel(
+                "Ruby",
+                socket_nid,
+                (
+                    _rmod("Ruby", "max_rage", mr_v, "prefix"),
+                    _rmod("Ruby", "inc_empowered", emp_v, "prefix"),
+                    _rmod("Ruby", "inc_life_leeched", ll_v, "suffix"),
+                    _rmod("Ruby", "rage_on_melee_hit", 1.0, "suffix"),
+                ),
+            )
+        )
+        _add_if_legal(
+            je.StandardRareJewel(
+                "Emerald",
+                socket_nid,
+                (
+                    _rmod("Emerald", "inc_attack", 11.0 if tier == "mid" else 12.0, "prefix"),
+                    _rmod("Emerald", "inc_acc", 8.0 if tier == "mid" else 9.0, "prefix"),
+                    _rmod("Emerald", "inc_as", as_v, "suffix"),
+                    _rmod("Emerald", "inc_crit_dmg", cdb_v, "suffix"),
+                ),
+            )
+        )
+
+    # 2. Prism of Belief (Worldcutter +1/+2/+3, Cyclone +1/+2, Sandblast +1/+2)
+    for sk_nm in ("Worldcutter", "Cyclone", "Sandblast"):
+        for lv_b in (1, 2, 3):
+            _add_if_legal(je.PrismOfBeliefJewel(sk_nm, lv_b, socket_nid))
+
+    # 3. Time-Lost Jewels (Ruby, Emerald, Diamond; Small / Greater / Grand with honest -25% small penalty)
+    tl_eff = 18.0 if tier == "early" else (20.0 if tier == "mid" else (22.0 if tier == "late" else 24.0))
+    tl_cdb = 7.0 if tier == "early" else (8.0 if tier == "mid" else 9.0)
+    tl_imp = 2.0 if tier == "early" else 3.0
+    tl_emp = 2.0 if tier == "early" else 3.0
+    tl_as = 1.0 if tier in ("early", "mid") else 2.0
+    desc_life = je.TimeLostGrant(
+        "pct_life",
+        1.0,
+        "prefix",
+        "notable",
+        name="Lightless",
+        mod_family="AbyssRadiusJewelMod",
+        description_match="1% increased maximum Life",
+    )
+    for rad in ("small", "medium", "large"):
+        # Time-Lost Ruby & Emerald: include affordable <= 2 Div 2-mod Small candidates so Time-Lost competes in Early!
+        if rad == "small":
+            _add_if_legal(
+                je.TimeLostJewel(
+                    "Emerald",
+                    socket_nid,
+                    radius_tier="small",
+                    small_grants=(
+                        je.TimeLostGrant(
+                            "impale_magnitude_pct",
+                            tl_imp,
+                            "prefix",
+                            "small",
+                            name="Shanking",
+                            mod_family="ImpaleEffect",
+                        ),
+                        je.TimeLostGrant(
+                            "inc_attack", 2.0, "prefix", "small", name="Combat", mod_family="AttackDamage"
+                        ),
+                    ),
+                )
+            )
+            _add_if_legal(
+                je.TimeLostJewel(
+                    "Emerald",
+                    socket_nid,
+                    radius_tier="small",
+                    small_grants=(
+                        je.TimeLostGrant(
+                            "impale_magnitude_pct",
+                            tl_imp,
+                            "prefix",
+                            "small",
+                            name="Shanking",
+                            mod_family="ImpaleEffect",
+                        ),
+                    ),
+                    notable_grants=(
+                        je.TimeLostGrant(
+                            "inc_crit_dmg",
+                            tl_cdb,
+                            "suffix",
+                            "notable",
+                            name="of Potency",
+                            mod_family="CriticalStrikeMultiplier",
+                        ),
+                    ),
+                )
+            )
+            _add_if_legal(
+                je.TimeLostJewel(
+                    "Ruby",
+                    socket_nid,
+                    radius_tier="small",
+                    small_grants=(
+                        je.TimeLostGrant(
+                            "inc_melee", 2.0, "prefix", "small", name="Clashing", mod_family="MeleeDamage"
+                        ),
+                    ),
+                    notable_grants=(
+                        je.TimeLostGrant(
+                            "inc_crit_dmg",
+                            tl_cdb,
+                            "suffix",
+                            "notable",
+                            name="of Potency",
+                            mod_family="CriticalStrikeMultiplier",
+                        ),
+                    ),
+                )
+            )
+            _add_if_legal(
+                je.TimeLostJewel(
+                    "Ruby",
+                    socket_nid,
+                    radius_tier="small",
+                    notable_effect_pct=tl_eff,
+                    notable_grants=(
+                        je.TimeLostGrant("max_rage", 1.0, "prefix", "notable", name="Angry", mod_family="MaximumRage"),
+                        je.TimeLostGrant(
+                            "inc_crit_dmg",
+                            tl_cdb,
+                            "suffix",
+                            "notable",
+                            name="of Potency",
+                            mod_family="CriticalStrikeMultiplier",
+                        ),
+                    ),
+                    small_grants=(
+                        je.TimeLostGrant(
+                            "inc_empowered",
+                            tl_emp,
+                            "prefix",
+                            "small",
+                            name="Empowering",
+                            mod_family="ExertedAttackDamage",
+                        ),
+                    ),
+                )
+            )
+            _add_if_legal(
+                je.TimeLostJewel(
+                    "Emerald",
+                    socket_nid,
+                    radius_tier="small",
+                    small_effect_pct=tl_eff,
+                    small_grants=(
+                        je.TimeLostGrant(
+                            "impale_magnitude_pct",
+                            tl_imp,
+                            "prefix",
+                            "small",
+                            name="Shanking",
+                            mod_family="ImpaleEffect",
+                        ),
+                        je.TimeLostGrant(
+                            "inc_attack", 2.0, "prefix", "small", name="Combat", mod_family="AttackDamage"
+                        ),
+                    ),
+                    notable_grants=(
+                        je.TimeLostGrant(
+                            "inc_crit_dmg",
+                            tl_cdb,
+                            "suffix",
+                            "notable",
+                            name="of Potency",
+                            mod_family="CriticalStrikeMultiplier",
+                        ),
+                    ),
+                )
+            )
+        else:
+            # Medium (Greater) or Large (Grand): 1 prefix is radius upgrade, leaving 1P + 2S!
+            _add_if_legal(
+                je.TimeLostJewel(
+                    "Ruby",
+                    socket_nid,
+                    radius_tier=rad,  # type: ignore[arg-type]
+                    small_effect_pct=(tl_eff if rad == "medium" else 0.0),
+                    notable_effect_pct=tl_eff,
+                    notable_grants=(
+                        je.TimeLostGrant("max_rage", 1.0, "prefix", "notable", name="Angry", mod_family="MaximumRage"),
+                    ),
+                )
+            )
+            _add_if_legal(
+                je.TimeLostJewel(
+                    "Ruby",
+                    socket_nid,
+                    radius_tier=rad,  # type: ignore[arg-type]
+                    notable_effect_pct=tl_eff,
+                    notable_grants=(
+                        je.TimeLostGrant("max_rage", 1.0, "prefix", "notable", name="Angry", mod_family="MaximumRage"),
+                        je.TimeLostGrant(
+                            "inc_crit_dmg",
+                            tl_cdb,
+                            "suffix",
+                            "notable",
+                            name="of Potency",
+                            mod_family="CriticalStrikeMultiplier",
+                        ),
+                    ),
+                )
+            )
+            _add_if_legal(
+                je.TimeLostJewel(
+                    "Emerald",
+                    socket_nid,
+                    radius_tier=rad,  # type: ignore[arg-type]
+                    small_effect_pct=(tl_eff if rad == "medium" else 0.0),
+                    notable_effect_pct=tl_eff,
+                    small_grants=(
+                        je.TimeLostGrant(
+                            "impale_magnitude_pct",
+                            tl_imp,
+                            "prefix",
+                            "small",
+                            name="Shanking",
+                            mod_family="ImpaleEffect",
+                        ),
+                    ),
+                )
+            )
+            _add_if_legal(
+                je.TimeLostJewel(
+                    "Emerald",
+                    socket_nid,
+                    radius_tier=rad,  # type: ignore[arg-type]
+                    notable_effect_pct=tl_eff,
+                    small_grants=(
+                        je.TimeLostGrant(
+                            "impale_magnitude_pct",
+                            tl_imp,
+                            "prefix",
+                            "small",
+                            name="Shanking",
+                            mod_family="ImpaleEffect",
+                        ),
+                    ),
+                    notable_grants=(
+                        je.TimeLostGrant(
+                            "attack_speed",
+                            tl_as,
+                            "suffix",
+                            "notable",
+                            name="of Alacrity",
+                            mod_family="IncreasedAttackSpeed",
+                        ),
+                    ),
+                )
+            )
+            if tier in ("late", "chase"):
+                _add_if_legal(
+                    je.TimeLostJewel(
+                        "Diamond",
+                        socket_nid,
+                        radius_tier=rad,  # type: ignore[arg-type]
+                        small_effect_pct=(tl_eff if rad == "medium" else 0.0),
+                        notable_effect_pct=tl_eff,
+                        desecrated_mod=desc_life,
+                    )
+                )
+
+    # 4. Against the Darkness (Small 840.0 radius around socket_nid)
+    atd_pairs = [
+        (("small_flat_life", 8.0), ("small_chaos_res", 3.0)),
+        (("notable_extra_fire", 3.0 if tier == "mid" else 4.0), ("small_flat_life", 8.0)),
+        (("notable_extra_chaos", 3.0 if tier == "mid" else 4.0), ("small_flat_life", 8.0)),
+        (("notable_extra_fire", 4.0), ("notable_pct_str", 3.0)),
+        (("notable_extra_fire", 4.0), ("notable_max_fire_res", 1.0)),
+        (("notable_extra_fire", 4.0), ("notable_extra_chaos", 4.0)),
+        (("notable_extra_fire", 4.0), ("notable_extra_cold", 4.0)),
+        (("notable_extra_fire", 4.0), ("notable_spirit", 8.0)),
+    ]
+    for (k1, v1), (k2, v2) in atd_pairs:
+        _add_if_legal(
+            je.AgainstTheDarknessJewel(
+                socket_nid,
+                (je.AgainstTheDarknessModRoll(k1, v1), je.AgainstTheDarknessModRoll(k2, v2)),
+            )
+        )
+
+    # 5. Heart of the Well (2P + 2S Desecrated combinations across Early/Mid/Late/Chase budgets)
+    hotw_templates = [
+        # Budget (0-1 BiS): fits Early/Mid!
+        (
+            (("armour_body_armour", 55.0), ("aggravate_bleeding_chance", 8.0)),
+            (("life_regen_rate", 10.0), ("bleed_chance", 8.0)),
+        ),
+        (
+            (("attack_speed_presence", 7.0), ("armour_body_armour", 55.0)),
+            (("life_regen_rate", 10.0), ("damaging_ailments_faster", 4.0)),
+        ),
+        # Mid-High (2 BiS): fits Mid/Late!
+        (
+            (("attack_speed_presence", 7.0), ("armour_body_armour", 55.0)),
+            (("crit_damage_bonus", 10.0), ("life_regen_rate", 10.0)),
+        ),
+        (
+            (("extra_fire", 13.0), ("armour_body_armour", 55.0)),
+            (("crit_damage_bonus", 10.0), ("damaging_ailments_faster", 4.0)),
+        ),
+        # Late (3 BiS): fits Late!
+        (
+            (("attack_speed_presence", 8.0), ("extra_fire", 14.0)),
+            (("crit_damage_bonus", 11.0), ("life_regen_rate", 11.0)),
+        ),
+        (
+            (("attack_speed_presence", 8.0), ("instant_leech", 14.0)),
+            (("crit_damage_bonus", 12.0), ("damaging_ailments_faster", 4.0)),
+        ),
+        # Chase (4 BiS T1): fits Chase!
+        (
+            (("attack_speed_presence", 8.0), ("extra_fire", 15.0)),
+            (("crit_damage_bonus", 12.0), ("attack_speed", 3.0)),
+        ),
+        (
+            (("attack_speed_presence", 8.0), ("skill_speed", 8.0)),
+            (("crit_damage_bonus", 12.0), ("attack_speed", 3.0)),
+        ),
+        (
+            (("extra_fire", 15.0), ("extra_chaos", 13.0)),
+            (("crit_damage_bonus", 12.0), ("attack_speed", 3.0)),
+        ),
+        (
+            (("attack_speed_presence", 8.0), ("extra_fire", 15.0)),
+            (("crit_damage_bonus", 12.0), ("rage_on_melee_hit", 1.0)),
+        ),
+    ]
+    for prefs, sufs in hotw_templates:
+        _add_if_legal(
+            je.HeartOfTheWellJewel(
+                socket_nid,
+                prefixes=tuple(je.HeartOfTheWellModRoll(k, v) for k, v in prefs),
+                suffixes=tuple(je.HeartOfTheWellModRoll(k, v) for k, v in sufs),
+            )
+        )
+
+    # 6. Megalomaniac (2- and 3-notable combinations ranked from unallocated anointable MAA notables!)
+    anoint_pool: list[tuple[float, str, str]] = []
+    for nid, nobj in geom.anointable_notables.items():
+        if nid in alloc_set or (amulet_anoint_nid and nid == amulet_anoint_nid):
+            continue
+        nst, _ = v4.parse_v3_passive_stats([nid], eff_nodes)
+        if has_blood_magic and nst.get("chaos_res", 0.0) < 0.0 and raw_chaos_margin + nst["chaos_res"] < 0.0:
+            continue
+        if min(nst.get("fire_res", 0.0), nst.get("cold_res", 0.0), nst.get("light_res", 0.0)) < 0.0 and (
+            raw_ele_margin + min(nst.get("fire_res", 0.0), nst.get("cold_res", 0.0), nst.get("light_res", 0.0)) < 0.0
+        ):
+            continue
+        sc = _score_maa_passive_node(nid, eff_nodes, has_blood_magic=has_blood_magic)
+        if sc >= 8.0:
+            anoint_pool.append((sc, nid, str(nobj["name"])))
+    anoint_pool.sort(key=lambda x: (-x[0], int(x[1])))
+    top_nids = [nid for _, nid, _ in anoint_pool[:12]]
+    # Also include high-value budget/off-meta notables (not in MAA_META_NOTABLES) so Early/Mid find cheap legal Megalomaniacs!
+    meta_nids = {
+        geom.resolve_anointable_notable_nid(nm)
+        for nm in v4.MAA_META_NOTABLES
+        if nm in geom.anointable_notable_names and nm not in geom.ambiguous_anointable_notable_names
+    }
+    good_nids = {
+        geom.resolve_anointable_notable_nid(nm)
+        for nm in v4.MAA_GOOD_NOTABLES
+        if nm in geom.anointable_notable_names and nm not in geom.ambiguous_anointable_notable_names
+    }
+    off_meta_nids = [nid for _, nid, _ in anoint_pool if nid not in meta_nids and nid not in good_nids][:6]
+    good_only_nids = [nid for _, nid, _ in anoint_pool if nid in good_nids and nid not in meta_nids][:6]
+    mega_pool = list(dict.fromkeys(top_nids[:6] + good_only_nids[:4] + off_meta_nids[:4]))
+    for pair in itertools.combinations(mega_pool[:10], 2):
+        _add_if_legal(je.MegalomaniacJewel(pair, socket_nid))
+    for tri in itertools.combinations(mega_pool[:8], 3):
+        _add_if_legal(je.MegalomaniacJewel(tri, socket_nid))
+
+    # 7. Flesh Crucible (ONLY genuinely modeled keystones; real Blood Magic less_mana dump-stat arbitrage!)
+    fc_pen_types: tuple[str, ...] = ("less_mana", "less_defences") if has_blood_magic else ("less_defences", "less_ms")
+    for ks_nm in ("Iron Reflexes", "Glancing Blows"):
+        for pt in fc_pen_types:
+            _add_if_legal(
+                je.FleshCrucibleJewel(
+                    ks_nm,
+                    pt,  # type: ignore[arg-type]
+                    15.0 if tier in ("early", "mid") else 10.0,
+                    socket_nid,
+                )
+            )
+
+    # 8 & 9. Disconnected passive jewels: From Nothing & Controlled Metamorphosis!
+    eff_max_disc = min(max_disconnected_picks, max_droppable_leaves) if allow_disconnected else 0
+    if eff_max_disc >= 1:
+        # 8. From Nothing: rank ALL 38 keystones by best unallocated nodes in Small (840.0) radius
+        fn_ranked: list[tuple[float, str, tuple[str, ...]]] = []
+        for ks_nm in sorted(geom.keystone_name_to_nid):
+            jw_fn = je.FromNothingJewel(ks_nm, socket_nid)
+            if not je.is_jewel_legal_for_tier(
+                jw_fn,
+                tier,
+                geom=geom,
+                meta_keystones=v4.MAA_META_KEYSTONES,
+            ):
+                continue
+            cand_nodes = [
+                nid
+                for nid in sorted(geom.from_nothing_allocatable(ks_nm), key=int)
+                if nid not in alloc_set and (amulet_anoint_nid is None or nid != amulet_anoint_nid)
+            ]
+            scored_n = sorted(
+                ((_score_maa_passive_node(nid, eff_nodes, has_blood_magic=has_blood_magic), nid) for nid in cand_nodes),
+                key=lambda x: (-x[0], int(x[1])),
+            )
+            good_picks = [(sc, nid) for sc, nid in scored_n if sc > 7.5][:eff_max_disc]
+            if good_picks:
+                tot_sc = sum(sc - 5.0 for sc, _ in good_picks)
+                fn_ranked.append((tot_sc, ks_nm, tuple(nid for _, nid in good_picks)))
+            # Force-preserve any legal From Nothing jewel covering required prior_disconnected_nodes!
+            if required_disconnected_nodes:
+                req_in_ks = sorted(required_disconnected_nodes & set(cand_nodes), key=int)
+                if req_in_ks and len(req_in_ks) <= eff_max_disc:
+                    _add_if_legal(jw_fn, tuple(req_in_ks))
+                    extra_good = [nid for _, nid in good_picks if nid not in req_in_ks]
+                    for extra_k in range(1, min(len(extra_good), eff_max_disc - len(req_in_ks)) + 1):
+                        _add_if_legal(jw_fn, tuple(sorted(req_in_ks + extra_good[:extra_k], key=int)))
+        fn_ranked.sort(key=lambda x: (-x[0], x[1]))
+        for _, ks_nm, picks in fn_ranked[:6]:
+            for k_cnt in range(1, len(picks) + 1):
+                _add_if_legal(je.FromNothingJewel(ks_nm, socket_nid), tuple(sorted(picks[:k_cnt], key=int)))
+
+        # 9. Controlled Metamorphosis: scan all 8 annular rings around socket_nid with res-legal penalties!
+        cm_pens = [p for p in (-18.0, -14.0, -10.0, -7.0, -5.0) if raw_ele_margin + p >= 0.0]
+        if cm_pens:
+            cm_ranked: list[tuple[float, str, float, tuple[str, ...]]] = []
+            for r_nm in je.CONTROLLED_METAMORPHOSIS_BASE_RINGS:
+                ring_nodes = [
+                    nid
+                    for nid in sorted(geom.controlled_metamorphosis_allocatable(socket_nid, r_nm), key=int)
+                    if nid not in alloc_set and (amulet_anoint_nid is None or nid != amulet_anoint_nid)
+                ]
+                scored_n = sorted(
+                    (
+                        (_score_maa_passive_node(nid, eff_nodes, has_blood_magic=has_blood_magic), nid)
+                        for nid in ring_nodes
+                    ),
+                    key=lambda x: (-x[0], int(x[1])),
+                )
+                good_picks = [(sc, nid) for sc, nid in scored_n if sc > 7.5][:eff_max_disc]
+                req_in_ring = (
+                    sorted(required_disconnected_nodes & set(ring_nodes), key=int)
+                    if required_disconnected_nodes
+                    else []
+                )
+                if not good_picks and not req_in_ring:
+                    continue
+                for pen in cm_pens:
+                    jw_cm = je.ControlledMetamorphosisJewel(r_nm, socket_nid, all_ele_res_penalty=pen)
+                    if je.is_jewel_legal_for_tier(jw_cm, tier, geom=geom):
+                        if good_picks:
+                            tot_sc = sum(sc - 5.0 for sc, _ in good_picks) - abs(pen) * 0.25
+                            cm_ranked.append((tot_sc, r_nm, pen, tuple(nid for _, nid in good_picks)))
+                        if req_in_ring and len(req_in_ring) <= eff_max_disc:
+                            _add_if_legal(jw_cm, tuple(req_in_ring))
+                            extra_good = [nid for _, nid in good_picks if nid not in req_in_ring]
+                            for extra_k in range(1, min(len(extra_good), eff_max_disc - len(req_in_ring)) + 1):
+                                _add_if_legal(jw_cm, tuple(sorted(req_in_ring + extra_good[:extra_k], key=int)))
+                        break  # pick cheapest legal res penalty that still fits res margin!
+            cm_ranked.sort(key=lambda x: (-x[0], x[1]))
+            for _, r_nm, pen, picks in cm_ranked[:4]:
+                for k_cnt in range(1, len(picks) + 1):
+                    _add_if_legal(
+                        je.ControlledMetamorphosisJewel(r_nm, socket_nid, all_ele_res_penalty=pen),
+                        tuple(sorted(picks[:k_cnt], key=int)),
+                    )
+
+    # Deduplicate, price, proxy-score, and select diverse top `beam_width` (guaranteeing representation from EVERY family!)
+    scored_by_fam: dict[str, list[_JewelCandidate]] = {}
+    seen_keys: set[tuple[str, tuple[str, ...]]] = set()
+    for jw, disc in raw_cands:
+        key = (json.dumps(v4.serialize_jewel(jw), sort_keys=True), disc)
+        if key in seen_keys:
+            continue
+        seen_keys.add(key)
+        price = je.estimate_jewel_price_div(
+            jw,
+            geom=geom,
+            meta_skills=v4.MAA_META_SKILLS,
+            meta_keystones=v4.MAA_META_KEYSTONES,
+            build_dump_stats=dump_stats,
+            meta_notables=v4.MAA_META_NOTABLES,
+            good_notables=v4.MAA_GOOD_NOTABLES,
+        )
+        if price > budget.max_single_div:
+            continue
+        psc = _proxy_score_jewel(
+            jw,
+            disc,
+            alloc_set,
+            eff_nodes,
+            geom,
+            has_blood_magic=has_blood_magic,
+            amulet_anoint_nid=amulet_anoint_nid,
+        )
+        scored_by_fam.setdefault(jw.family, []).append(_JewelCandidate(jw, disc, price, psc))
+
+    out: list[_JewelCandidate] = []
+    out_ids: set[int] = set()
+
+    def _keep(c: _JewelCandidate) -> None:
+        if id(c) not in out_ids:
+            out_ids.add(id(c))
+            out.append(c)
+
+    # Guarantee top 1 per family, then fill remaining slots by proxy_score
+    for fam in sorted(scored_by_fam):
+        scored_by_fam[fam].sort(key=lambda c: (-c.proxy_score, c.price_div))
+        _keep(scored_by_fam[fam][0])
+    all_rem = [c for fam, lst in scored_by_fam.items() for c in lst[1:]]
+    all_rem.sort(key=lambda c: (-c.proxy_score, c.price_div))
+    for c in all_rem:
+        if len(out) >= max(beam_width, len(scored_by_fam)):
+            break
+        _keep(c)
+    # Never prune away legal candidates covering required prior_disconnected_nodes!
+    if required_disconnected_nodes:
+        by_req_cov: dict[tuple[str, frozenset[str]], list[_JewelCandidate]] = {}
+        for fam, lst in scored_by_fam.items():
+            for c in lst:
+                cov = frozenset(c.disconnected_nodes) & required_disconnected_nodes
+                if cov:
+                    by_req_cov.setdefault((fam, cov), []).append(c)
+        for grp in by_req_cov.values():
+            best_by_proxy = min(grp, key=lambda c: (-c.proxy_score, c.price_div))
+            cheapest = min(grp, key=lambda c: (c.price_div, -c.proxy_score))
+            _keep(best_by_proxy)
+            _keep(cheapest)
+    out.sort(key=lambda c: (-c.proxy_score, c.price_div))
+    return out
+
+
+def optimize_maa_jewels(
+    tier: str,
+    bp: v4.V3Blueprint,
+    base_alloc_nodes: Sequence[str],
+    *,
+    items_override: list[v4.v2_mod.LiteralItem] | None = None,
+    ws2_nodes: Sequence[str] | None = None,
+    ws1_nodes: Sequence[str] | None = None,
+    prior_stage_nodes: Iterable[str] | None = None,
+    prior_disconnected_nodes: Iterable[str] | None = None,
+    amulet_anoint: str | None = None,
+    allow_disconnected: bool = True,
+    max_disconnected_picks: int = 3,
+    beam_width_per_socket: int = 9,
+    max_evals: int | None = None,
+) -> MAAJewelOptimizationResult:
+    """
+    Deterministically optimize MAA Sword jewel loadouts across all 9 PoE2 1.0 jewel families under exact
+    `(x, y)` geometry (`x0.84`), market-price tier caps, and ALL MAA hard acceptance gates.
+
+    Preserves monotonic `prior_stage_nodes` (Stages 2-9) when trimming leaves for disconnected `From Nothing` /
+    `Controlled Metamorphosis` allocations; pass `prior_stage_nodes=None` for Stage 10 Chase respec.
+    NEVER bypasses hard acceptance gates — raises `RuntimeError` if no legal loadout exists!
+    """
+    geom = je.get_default_geometry()
+    budget = je.TIER_JEWEL_BUDGETS.get(tier)
+    if budget is None:
+        raise ValueError(f"Unknown MAA tier {tier!r}; expected one of {sorted(je.TIER_JEWEL_BUDGETS)}")
+
+    _START_MAP = {**v4.v2sim.CLASS_START_NODE, "Monk": "44683"}
+    root_node = "47175" if bp.pathfinder_warrior_start else _START_MAP[bp.class_name]
+    tg = v4.TreeGraph(bp.class_name, ascendancy_id=bp.asc_id, asc_nodes=bp.asc_nodes, roots=[root_node])
+    eff_nodes = tg.eff_nodes
+    alloc_base = sorted({str(n) for n in base_alloc_nodes}, key=int)
+    alloc_set = set(alloc_base)
+    sockets = [n for n in alloc_base if geom.is_regular_jewel_socket(n)]
+    if not sockets:
+        raise ValueError(f"No allocated regular jewel sockets in base_alloc_nodes for tier={tier!r}")
+
+    items = (
+        list(items_override)
+        if items_override is not None
+        else v4s.build_maa_tier_items(tier, use_cloak=True, use_soul_tether=False)
+    )
+    non_jwl_items = [it for it in items if not it.slot.startswith("Jewel")]
+    agg = v4.v3items.aggregate_v3_loadout(non_jwl_items, weapon_attr_red_pct=bp.weapon_attr_red_pct)
+    gg = agg["global"]
+    ele_res_pen = 45.0 if tier == "early" else 40.0
+    base_st, _ = v4.parse_v3_passive_stats(
+        alloc_base, eff_nodes, anoint_node=bp.anoint_node, is_dw=(bp.weapon_mode == "crit_dw")
+    )
+    raw_ele_margin = min(
+        base_st["fire_res"] + gg.get("fire_res", 0.0) - ele_res_pen - 75.0,
+        base_st["cold_res"] + gg.get("cold_res", 0.0) - ele_res_pen - 75.0,
+        base_st["light_res"] + gg.get("light_res", 0.0) - ele_res_pen - 75.0,
+    )
+    has_blood_magic = (bp.armor_mode == "armour_bp") and (tier != "early")
+    raw_chaos_margin = base_st["chaos_res"] + gg.get("chaos_res", 0.0) - 86.0 if has_blood_magic else 999.0
+    if amulet_anoint is not None:
+        eff_anoint_nid = geom.resolve_anointable_notable_nid(amulet_anoint) if str(amulet_anoint).strip() else None
+    else:
+        am_it = next((it for it in items if it.slot == "Amulet1"), None)
+        if am_it is not None:
+            lit_an = (am_it.anoint_name or "").strip()
+            eff_anoint_nid = geom.resolve_anointable_notable_nid(lit_an) if lit_an else None
+        else:
+            eff_anoint_nid = bp.anoint_node
+
+    prior_disc_req: set[str] = {str(n) for n in (prior_disconnected_nodes or ())} - alloc_set
+
+    ws2_list = list(ws2_nodes) if ws2_nodes is not None else None
+    ws1_list = list(ws1_nodes) if ws1_nodes is not None else None
+    ws1_attach = (
+        {nb for u in (ws1_list or ()) for nb in tg.adj.get(u, ()) if nb in (alloc_set - set(ws2_list or ()))}
+        if ws1_list
+        else set()
+    )
+    protected = (
+        set(sockets)
+        | set(ws2_list or ())
+        | ws1_attach
+        | ({"39085"} if has_blood_magic else set())
+        | {str(n) for n in (prior_stage_nodes or ())}
+    )
+    # Count how many leaves can be safely trimmed without breaking monotonicity or protected nodes
+    max_droppable = 0
+    for k_try in range(1, max_disconnected_picks + 1):
+        if _trim_leaves_for_disconnected(alloc_base, k_try, root_node, tg, protected) is not None:
+            max_droppable = k_try
+        else:
+            break
+
+    if prior_disc_req:
+        req_sorted = sorted(prior_disc_req, key=int)
+        if not allow_disconnected:
+            raise RuntimeError(
+                f"Required prior_disconnected_nodes {req_sorted} are unreachable for tier={tier!r} "
+                f"because allow_disconnected=False"
+            )
+        if len(prior_disc_req) > min(max_disconnected_picks, max_droppable):
+            raise RuntimeError(
+                f"Required prior_disconnected_nodes {req_sorted} ({len(prior_disc_req)} nodes) exceed "
+                f"available disconnected budget (max_disconnected_picks={max_disconnected_picks}, "
+                f"max_droppable_leaves={max_droppable}) for tier={tier!r}"
+            )
+
+    per_socket_cands: list[list[_JewelCandidate]] = [
+        _generate_maa_socket_candidates(
+            tier,
+            sid,
+            alloc_set,
+            eff_nodes,
+            geom,
+            has_blood_magic=has_blood_magic,
+            amulet_anoint_nid=eff_anoint_nid,
+            raw_ele_margin=raw_ele_margin,
+            raw_chaos_margin=raw_chaos_margin,
+            allow_disconnected=allow_disconnected,
+            max_disconnected_picks=max_disconnected_picks,
+            max_droppable_leaves=max_droppable,
+            beam_width=beam_width_per_socket,
+            required_disconnected_nodes=frozenset(prior_disc_req),
+        )
+        for sid in sockets
+    ]
+
+    if prior_disc_req:
+        covered_by_any = {n for cands in per_socket_cands for c in cands for n in c.disconnected_nodes}
+        unreachable = sorted(prior_disc_req - covered_by_any, key=int)
+        if unreachable:
+            raise RuntimeError(
+                f"Required prior_disconnected_nodes {unreachable} are unreachable by any tier-legal "
+                f"jewel candidate for tier={tier!r} across sockets {sockets}"
+            )
+
+    cheapest_rares = [
+        min(
+            (c for c in cands if c.jewel.family == "standard_rare"),
+            key=lambda c: (c.price_div, -c.proxy_score),
+            default=cands[0],
+        )
+        for cands in per_socket_cands
+    ]
+
+    # Build top-ranked multi-socket combinations (respecting Limit: 1, total budget, & disjoint disconnected picks)
+    combo_queue: list[tuple[float, float, tuple[_JewelCandidate, ...]]] = []
+    # Keep top candidates per socket for cartesian beam search (bounded cleanly for 2 or 3 sockets),
+    # while ALWAYS preserving candidates that cover required prior_disconnected_nodes!
+    k_comb = 6 if len(sockets) <= 2 else 4
+    beam_lists: list[list[_JewelCandidate]] = []
+    for idx_s, cands in enumerate(per_socket_cands):
+        sub_b = list(cands[:k_comb])
+        if prior_disc_req:
+            seen_b = {id(c) for c in sub_b}
+            for c in cands[k_comb:]:
+                if (set(c.disconnected_nodes) & prior_disc_req) and id(c) not in seen_b:
+                    sub_b.append(c)
+                    seen_b.add(id(c))
+            if id(cheapest_rares[idx_s]) not in seen_b:
+                sub_b.append(cheapest_rares[idx_s])
+        beam_lists.append(sub_b)
+    for combo in itertools.product(*beam_lists):
+        tot_p = round(sum(c.price_div for c in combo), 2)
+        if tot_p > budget.max_total_div:
+            continue
+        fam_cnt: dict[str, int] = {}
+        ok_lim = True
+        for c in combo:
+            if c.jewel.unique_limit is not None:
+                fam_cnt[c.jewel.family] = fam_cnt.get(c.jewel.family, 0) + 1
+                if fam_cnt[c.jewel.family] > c.jewel.unique_limit:
+                    ok_lim = False
+                    break
+        if not ok_lim:
+            continue
+        disc_union = sorted({n for c in combo for n in c.disconnected_nodes}, key=int)
+        if len(disc_union) > max_droppable:
+            continue
+        if prior_disc_req and not prior_disc_req.issubset(set(disc_union)):
+            continue
+        tot_proxy = sum(c.proxy_score for c in combo)
+        combo_queue.append((tot_proxy, -tot_p, combo))
+
+    seen_combo_keys: set[tuple[str, ...]] = set()
+    ordered_combos: list[tuple[_JewelCandidate, ...]] = []
+    _SOCKET_SENSITIVE_FAMS = frozenset({"time_lost", "against_the_darkness", "controlled_metamorphosis"})
+
+    def _canonical_combo_key(combo: tuple[_JewelCandidate, ...]) -> tuple[str, ...]:
+        parts: list[str] = []
+        for c in combo:
+            d_ser = v4.serialize_jewel(c.jewel)
+            if c.jewel.family not in _SOCKET_SENSITIVE_FAMS:
+                d_ser = {k: v for k, v in d_ser.items() if k != "socket_nid"}
+            parts.append(json.dumps(d_ser, sort_keys=True) + "|" + ",".join(c.disconnected_nodes))
+        return tuple(sorted(parts))
+
+    def _enqueue_combo(combo: tuple[_JewelCandidate, ...]) -> None:
+        ck = _canonical_combo_key(combo)
+        if ck not in seen_combo_keys:
+            seen_combo_keys.add(ck)
+            ordered_combos.append(combo)
+
+    combo_queue.sort(key=lambda x: (-x[0], -x[1]))
+    eff_max_evals = max_evals if max_evals is not None else (16 if len(sockets) <= 2 else 18)
+    # Reserve 1 slot for the safe all-Rare baseline when no disconnected prior nodes are required!
+    rare_baseline = tuple(cheapest_rares)
+    include_rare_baseline = (not prior_disc_req) and (
+        round(sum(c.price_div for c in rare_baseline), 2) <= budget.max_total_div
+    )
+    q_cap = max(1, eff_max_evals - 1) if include_rare_baseline else eff_max_evals
+    for _, _, combo in combo_queue:
+        if len(ordered_combos) >= q_cap:
+            break
+        _enqueue_combo(combo)
+    if include_rare_baseline:
+        _enqueue_combo(rare_baseline)
+    for _, _, combo in combo_queue:
+        if len(ordered_combos) >= eff_max_evals:
+            break
+        _enqueue_combo(combo)
+    for fam_c in per_socket_cands[0]:
+        if max_evals is not None and len(ordered_combos) >= max_evals:
+            break
+        if prior_disc_req and not prior_disc_req.issubset(set(fam_c.disconnected_nodes)):
+            continue
+        combo = (fam_c, *cheapest_rares[1:])
+        if (
+            round(sum(c.price_div for c in combo), 2) <= budget.max_total_div
+            and len(fam_c.disconnected_nodes) <= max_droppable
+        ):
+            _enqueue_combo(combo)
+
+    if prior_disc_req and not ordered_combos:
+        raise RuntimeError(
+            f"Required prior_disconnected_nodes {sorted(prior_disc_req, key=int)} could not be jointly covered "
+            f"within tier={tier!r} budget ({budget.max_total_div} Div) and Limit: 1 across sockets {sockets}"
+        )
+
+    best_score = -1e18
+    best_payload: (
+        tuple[tuple[je.Jewel, ...], tuple[str, ...], tuple[str, ...], dict, float, tuple[float, ...]] | None
+    ) = None
+    family_best: dict[str, dict[str, object]] = {}
+    evaluated = 0
+
+    for combo in ordered_combos:
+        jewels_t = tuple(c.jewel for c in combo)
+        disc_t = tuple(sorted({n for c in combo for n in c.disconnected_nodes}, key=int))
+        if prior_disc_req and not prior_disc_req.issubset(set(disc_t)):
+            continue
+        trimmed = _trim_leaves_for_disconnected(alloc_base, len(disc_t), root_node, tg, protected)
+        if trimmed is None:
+            continue
+        evaluated += 1
+        try:
+            res = v4.simulate_v3_build_tier(
+                bp,
+                tier,
+                fixed_alloc_nodes=trimmed,
+                ws2_nodes_override=ws2_list,
+                ws1_nodes_override=ws1_list,
+                items_override=items,
+                jewel_loadout=jewels_t,
+                disconnected_nodes=disc_t,
+                amulet_anoint=amulet_anoint,
+                enforce_price_cap=True,
+            )
+        except (ValueError, AssertionError):
+            continue
+
+        # Hard acceptance gates — NEVER bypassed!
+        sd = res["offense"]["sustain_detail"]
+        if not sd.get("sustain_ok", False):
+            continue
+        if res["spirit"]["used"] > res["spirit"]["total"]:
+            continue
+        if not _check_ws1_attrs_ok(res, bp, items, jewels_t, disc_t, eff_nodes, geom):
+            continue
+
+        sc = _maa_loadout_objective(res)
+        tot_price = float(res["jewel_summary"]["total_price_div"])
+        per_prices = tuple(float(p) for p in res["jewel_summary"]["per_jewel_prices"])
+        for jw in jewels_t:
+            prev_f = family_best.get(jw.family)
+            if prev_f is None or sc > float(prev_f["objective_score"]):
+                family_best[jw.family] = {
+                    "objective_score": round(sc, 6),
+                    "exp_steady_dps": res["offense"]["exp"]["steady_state_dps"],
+                    "total_price_div": tot_price,
+                    "jewels": [v4.serialize_jewel(j) for j in jewels_t],
+                }
+        if sc > best_score or (
+            math.isclose(sc, best_score, rel_tol=1e-12) and best_payload is not None and tot_price < best_payload[4]
+        ):
+            best_score = sc
+            best_payload = (jewels_t, disc_t, tuple(trimmed), res, tot_price, per_prices)
+
+    if best_payload is None:
+        req_note = f", required prior_disconnected_nodes={sorted(prior_disc_req, key=int)}" if prior_disc_req else ""
+        raise RuntimeError(
+            f"No legal MAA jewel loadout satisfied all hard acceptance gates for tier={tier!r} "
+            f"(evaluated {evaluated} candidates across {len(sockets)} sockets{req_note})"
+        )
+
+    w_jwl, w_disc, w_trim, w_res, w_price, w_pprices = best_payload
+    return MAAJewelOptimizationResult(
+        tier=tier,
+        winning_jewels=w_jwl,
+        disconnected_nodes=w_disc,
+        trimmed_alloc_nodes=w_trim,
+        sim_result=w_res,
+        objective_score=round(best_score, 6),
+        total_price_div=w_price,
+        per_jewel_prices=w_pprices,
+        evaluated_loadouts=evaluated,
+        family_best_scores=family_best,
+    )
 
 
 def main():
@@ -540,10 +1821,65 @@ def main():
     res_late = _ensure_ws1_attrs(res_late, maa_final, "late", late_items)
     res_chase = _ensure_ws1_attrs(res_chase, maa_final, "chase", chase_items)
 
-    # Hard monotonicity & connectivity assertions!
-    assert set(early_nodes).issubset(set(mid_nodes)) and set(mid_nodes).issubset(set(res_late["alloc_nodes"])), (
-        "Non-monotonic Early ⊂ Mid ⊂ Late!"
+    # 5. Optimize price-evaluated Unique, Time-Lost & Standard Rare Jewels across all 4 tiers
+    #    (strictly preserving monotonic Early ⊂ Mid ⊂ Late connected trees; allowing respec only in Chase!)
+    print("4. Optimizing 9-family PoE2 1.0 jewel loadouts across Early / Mid / Late / Chase...", flush=True)
+    opt_j_early = optimize_maa_jewels(
+        "early",
+        maa_early_mid,
+        res_early["alloc_nodes"],
+        items_override=early_items,
+        ws2_nodes=res_early["weapon_set_2_nodes"],
+        ws1_nodes=res_early["weapon_set_1_nodes"],
+        prior_stage_nodes=res_early["alloc_nodes"],  # keep Early connected tree untouched for Act 1-6 monotonicity
     )
+    res_early = opt_j_early.sim_result
+
+    opt_j_mid = optimize_maa_jewels(
+        "mid",
+        maa_early_mid,
+        res_mid["alloc_nodes"],
+        items_override=mid_items,
+        ws2_nodes=res_mid["weapon_set_2_nodes"],
+        ws1_nodes=res_mid["weapon_set_1_nodes"],
+        prior_stage_nodes=res_early["alloc_nodes"],
+        prior_disconnected_nodes=opt_j_early.disconnected_nodes,
+    )
+    res_mid = opt_j_mid.sim_result
+
+    opt_j_late = optimize_maa_jewels(
+        "late",
+        maa_final,
+        res_late["alloc_nodes"],
+        items_override=late_items,
+        ws2_nodes=res_late["weapon_set_2_nodes"],
+        ws1_nodes=res_late["weapon_set_1_nodes"],
+        prior_stage_nodes=res_mid["alloc_nodes"],
+        prior_disconnected_nodes=opt_j_mid.disconnected_nodes,
+    )
+    res_late = opt_j_late.sim_result
+
+    opt_j_chase = optimize_maa_jewels(
+        "chase",
+        maa_final,
+        res_chase["alloc_nodes"],
+        items_override=chase_items,
+        ws2_nodes=res_chase["weapon_set_2_nodes"],
+        ws1_nodes=res_chase["weapon_set_1_nodes"],
+        prior_stage_nodes=None,  # Stage 10 Chase permits respec
+        prior_disconnected_nodes=None,
+    )
+    res_chase = opt_j_chase.sim_result
+
+    # Hard monotonicity & connectivity assertions (Stages 7-9 preserve both connected & disconnected passives)!
+    assert set(res_early["alloc_nodes"]).issubset(set(res_mid["alloc_nodes"])) and set(res_mid["alloc_nodes"]).issubset(
+        set(res_late["alloc_nodes"])
+    ), "Non-monotonic Early ⊂ Mid ⊂ Late!"
+    assert set(opt_j_early.disconnected_nodes).issubset(
+        set(res_mid["alloc_nodes"]) | set(opt_j_mid.disconnected_nodes)
+    ) and set(opt_j_mid.disconnected_nodes).issubset(
+        set(res_late["alloc_nodes"]) | set(opt_j_late.disconnected_nodes)
+    ), "Non-monotonic Early ⊂ Mid ⊂ Late disconnected allocations!"
     for tk, r in [("early", res_early), ("mid", res_mid), ("late", res_late), ("chase", res_chase)]:
         a_set = set(r["alloc_nodes"])
         w1 = set(r["weapon_set_1_nodes"])
