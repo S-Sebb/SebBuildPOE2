@@ -1,7 +1,7 @@
 {
   "name": "Invoker Dagger Early Endgame",
   "author": "PoE2 1.0 Invoker Dagger v9.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2d8e5",
+  "link": "https://poe.ninja/poe2/pob/2d9a9",
   "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala Relic | Act 3 Clarity | Act 4 Kaom's Lesson + 3x Res + 30% Mana Flask.\n\n<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice.\n<orange>{Boss:} Whispers of the Damned -> Eclipse -> hold Shadow Assault; weave Shroud while recharging (100% passive Thunder uptime).\n\n<rgb(110, 195, 255)>{Note:} Zero passive node respecs from Act 6 -> Early (98 pts); swap 4 Campaign Str travel nodes -> Int once Heavy Belt + Amber Amulet cover Str (0 travel flips Early -> Chase). Cap Wind Dancer Lv14 (103 Dex); unlock Vorana's Boon (+5% All Res).",
   "ascendancy": "Monk2",
   "passives": [

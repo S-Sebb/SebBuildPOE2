@@ -1332,3 +1332,59 @@ def test_invoker_results_json_matches_fresh_post_jewel_eval():
         assert saved["sustain"] == fresh["sustain"]
         assert saved["res"] == fresh["res"]
         assert saved["attrs"] == json.loads(json.dumps(fresh["attrs"]))
+
+
+def test_pob2_jewel_radius_header_precedes_implicits():
+    """PoB2 requires `Radius: Small` (or `Radius: Variable` on Controlled Metamorphosis) immediately before `Implicits:`."""
+    geom = je.get_default_geometry()
+
+    def _assert_radius_before_implicits(text: str, expected_radius: str) -> None:
+        lines = [ln.strip() for ln in text.strip().splitlines() if ln.strip()]
+        imp_idx = next(i for i, ln in enumerate(lines) if ln.startswith("Implicits:"))
+        assert imp_idx > 0 and lines[imp_idx - 1] == f"Radius: {expected_radius}", (
+            f"Expected 'Radius: {expected_radius}' immediately before 'Implicits:' in:\n{text}"
+        )
+
+    atd_txt = inv_builder.format_pob2_jewel(
+        je.AgainstTheDarknessJewel(
+            "25809",
+            (
+                je.AgainstTheDarknessModRoll("notable_extra_cold", 4.0),
+                je.AgainstTheDarknessModRoll("notable_extra_lightning", 4.0),
+            ),
+        ),
+        geom=geom,
+    )
+    _assert_radius_before_implicits(atd_txt, "Small")
+
+    for tier, expected_upgrade in (
+        ("small", None),
+        ("medium", "Upgrades Radius to Medium"),
+        ("large", "Upgrades Radius to Large"),
+    ):
+        tl_txt = inv_builder.format_pob2_jewel(
+            je.TimeLostJewel("Sapphire", "31683", tier, notable_effect_pct=20.0),
+            geom=geom,
+        )
+        _assert_radius_before_implicits(tl_txt, "Small")
+        if expected_upgrade is not None:
+            assert expected_upgrade in tl_txt
+
+    fn_txt = inv_builder.format_pob2_jewel(je.FromNothingJewel("Resonance", "53779"), geom=geom)
+    _assert_radius_before_implicits(fn_txt, "Small")
+
+    cm_txt = inv_builder.format_pob2_jewel(je.ControlledMetamorphosisJewel("large", "25809", -10.0), geom=geom)
+    _assert_radius_before_implicits(cm_txt, "Variable")
+
+    # Verify the shipped builds/invoker_dagger_en/pob2/invoker.xml emits Radius: Small immediately before Implicits:
+    xml_root = ET.fromstring((P.INVOKER_POB_DIR / "invoker.xml").read_text())
+    atd_items = [el.text or "" for el in xml_root.findall("./Items/Item") if "Against the Darkness" in (el.text or "")]
+    assert atd_items, "Expected Against the Darkness item in shipped invoker.xml"
+    for item_txt in atd_items:
+        _assert_radius_before_implicits(item_txt, "Small")
+
+    for el in xml_root.findall("./Items/Item"):
+        txt = el.text or ""
+        item_lines = [ln.strip() for ln in txt.strip().splitlines() if ln.strip()]
+        if len(item_lines) >= 3 and item_lines[2].startswith("Time-Lost "):
+            _assert_radius_before_implicits(txt, "Small")
