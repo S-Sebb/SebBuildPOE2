@@ -1253,11 +1253,11 @@ def assert_gear_attrs_legal(
     """Verify every equipped item meets Str/Dex/Int reqs with ZERO circular self-equipping gaps."""
     tst, _ = v4.parse_v3_passive_stats(alloc_nodes, RAW_NODES)
     pm = 1.0 + tst["pct_attr"] / 100.0
-    _, base_s_raw, base_d_raw, base_i_raw = eval_stage_attrs(alloc_nodes, tmap, 0.0, 0.0, 0.0)
-    # Track exact pre-multiplier attribute pool so topological equipping matches eval_stage_attrs identically.
-    tr_s = sum(5.0 for nid, ch in tmap.items() if ch == "str" and nid in set(alloc_nodes))
-    tr_d = sum(5.0 for nid, ch in tmap.items() if ch == "dex" and nid in set(alloc_nodes))
-    tr_i = sum(5.0 for nid, ch in tmap.items() if ch == "int" and nid in set(alloc_nodes))
+    sub_tmap, base_s_raw, base_d_raw, base_i_raw = eval_stage_attrs(alloc_nodes, tmap, 0.0, 0.0, 0.0)
+    # Reuse the resolved travel map returned by eval_stage_attrs so topological equipping matches identically.
+    tr_s = sum(5.0 for ch in sub_tmap.values() if ch == "str")
+    tr_d = sum(5.0 for ch in sub_tmap.values() if ch == "dex")
+    tr_i = sum(5.0 for ch in sub_tmap.values() if ch == "int")
     cur_s = 11.0 + tst["str"] + tr_s
     cur_d = 11.0 + tst["dex"] + tr_d
     cur_i = 7.0 + tst["int"] + tr_i

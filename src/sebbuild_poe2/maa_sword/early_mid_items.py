@@ -48,7 +48,7 @@ DUELIST_ROOT = "50986"
 BLOOD_MAGIC_NODE = "39085"
 
 # Exact connected Master at Arms (Duelist1) Ascendancy progression from asc_start 62386:
-#   2 Asc: 34463 (+1 Passive Pt) -> 50042 (Manifold Master) + FREE 32805 (Set I: Ruin -> Melee Splash + 1 Glory/kill + +1 Warcry Empowerment!) + FREE 13437 (Set II: Conviction -> Lucky Phys!)
+#   2 Asc: 34463 (+1 Passive Pt) -> 50042 (Manifold Master) + FREE 32805 (Set I: Ruin -> +1 Glory/kill + +1 Warcry Empowerment!) + FREE 13437 (Set II: Conviction -> Lucky Phys!)
 #   4 Asc: + 45394 (15% AR/EV) -> 30726 (Formative Years -> 49529 Blood of the Arena)
 #   6 Asc: + 1276 (15% AR/EV) -> 57008 (Defensive Styles -> 25284 Deflect First Hit Every 4s + Frenzy Charge!)
 #   8 Asc: + 27144 (15% Attack Dmg) -> 34566 (Traditions of Combat) + FREE 49874 (Karui Artefacts: +200 Life + 15% Life Cost as Added Phys!)

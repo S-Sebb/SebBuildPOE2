@@ -743,7 +743,7 @@ def get_v3_blueprints() -> list[V3Blueprint]:
                 "49874",
             ],
             asc_choices={
-                "Manifold Master (50042)": "Weapon-Locked Set I: Ruin (32805: Melee Splash + 1 Glory/kill + +1 Warcry Empowerment) + 6 Set I clear/warcry passives; Set II: Conviction (13437: Lucky Phys) + 6 Set II bossing passives",
+                "Manifold Master (50042)": "Weapon-Locked Set I: Ruin (32805: +1 Glory/kill + +1 Warcry Empowerment) + 6 Set I clear/warcry passives; Set II: Conviction (13437: Lucky Phys) + 6 Set II bossing passives",
                 "Formative Years (30726)": "Blood of the Arena (49529) — Physical Hits cause Blood Loss + Leech",
                 "Defensive Styles (57008)": "Deflect First Hit Every 4s -> Frenzy Charge (25284)",
                 "Traditions of Combat (34566)": "Karui Artefacts (49874) — +200 Life + 15% Life Cost as Added Phys",
@@ -1315,6 +1315,476 @@ def verify_asc_nodes(bp: V3Blueprint) -> dict[str, float]:
 # ---------------------------------------------------------------------------
 
 MAA_WS1_RUIN_6 = ["11916", "14926", "38779", "44836", "47150", "50609"]
+
+
+class CorrelatedImpaleQueue:
+    """Expected-value Malice Impale queue (20-stack cap, strongest-first extraction) preserving per-cast empowerment correlation.
+
+    Under Tireless (25% chance not to lower Infernal Cry empowerment charges), a single multi-hit cast C
+    is either empowered for ALL of its hits (prob p_emp: extracts 0 prior stacks, pushes empowered Impales)
+    or unempowered for ALL of its hits (prob q_C = 1 - p_emp: extracts up to n_hits prior stacks, pushes 0).
+
+    Per-stack lazy cast budgets (`cast_avail[cast_id] = q_C * stack.weight` on first touch) preserve
+    cast-level branching across all hits of cast C so subsequent hits of the same cast never extract the
+    protected `p_emp` fraction of pre-existing stacks. When another independent cast D reduces a stack's
+    weight from `w_old` to `w_new`, active budgets for other overlapping casts scale by `w_new / w_old`.
+    """
+
+    def __init__(self, p_mit_imp: float, max_stacks: float = 20.0) -> None:
+        self.p_mit_imp = max(1e-6, float(p_mit_imp))
+        self.max_stacks = float(max_stacks)
+        # Each entry: [strength_per_stack, weight, cast_id, cast_avail_dict]
+        self.stacks: list[list] = []
+        self.stored_total: float = 0.0
+        self.extracted_total: float = 0.0
+        self.peak_stacks: float = 0.0
+
+    def total_weight(self) -> float:
+        return sum(float(e[1]) for e in self.stacks)
+
+    def push(self, pre_mit_phys_val: float, weight: float = 1.0, cast_id: int = 0) -> None:
+        if pre_mit_phys_val <= 1e-6 or weight <= 1e-9:
+            return
+        val = 0.30 * pre_mit_phys_val
+        self.stacks.append([val, float(weight), int(cast_id), {}])
+        tot_w = self.total_weight()
+        while tot_w > self.max_stacks + 1e-9 and self.stacks:
+            min_i = min(range(len(self.stacks)), key=lambda i: self.stacks[i][0])
+            excess = tot_w - self.max_stacks
+            if self.stacks[min_i][1] <= excess + 1e-12:
+                tot_w -= self.stacks[min_i][1]
+                self.stacks.pop(min_i)
+            else:
+                w_old = self.stacks[min_i][1]
+                w_new = w_old - excess
+                self.stacks[min_i][1] = w_new
+                ratio = w_new / w_old if w_old > 1e-12 else 0.0
+                for k_c in self.stacks[min_i][3]:
+                    self.stacks[min_i][3][k_c] *= ratio
+                tot_w = self.max_stacks
+        self.stored_total += float(weight)
+        self.peak_stacks = max(self.peak_stacks, tot_w)
+
+    def extract_hit(self, hit_prob: float, p_emp: float, cast_id: int) -> float:
+        """Extract strongest eligible Impales for one hit of `cast_id` conditioned on cast empowerment prob `p_emp`."""
+        q_unemp = max(0.0, min(1.0, 1.0 - float(p_emp)))
+        rem = q_unemp * max(0.0, min(1.0, float(hit_prob)))
+        if (not self.stacks) or rem <= 1e-9:
+            return 0.0
+        extracted_pre = 0.0
+        extracted_w = 0.0
+        cid = int(cast_id)
+        while rem > 1e-9:
+            best_i = -1
+            best_v = -1.0
+            best_avail = 0.0
+            for i, e in enumerate(self.stacks):
+                if e[2] == cid or e[1] <= 1e-12:
+                    continue
+                avail = e[3][cid] if cid in e[3] else (q_unemp * e[1])
+                if avail > 1e-12 and e[0] > best_v:
+                    best_v = e[0]
+                    best_i = i
+                    best_avail = avail
+            if best_i < 0:
+                break
+            e = self.stacks[best_i]
+            if cid not in e[3]:
+                e[3][cid] = best_avail
+            take = min(rem, e[3][cid], e[1])
+            if take <= 1e-12:
+                e[3][cid] = 0.0
+                continue
+            w_old = e[1]
+            w_new = max(0.0, w_old - take)
+            e[1] = w_new
+            e[3][cid] = max(0.0, e[3][cid] - take)
+            if w_old > 1e-12 and len(e[3]) > 1:
+                ratio = w_new / w_old
+                for other_c in e[3]:
+                    if other_c != cid:
+                        e[3][other_c] *= ratio
+            extracted_pre += e[0] * take
+            extracted_w += take
+            rem -= take
+            if e[1] <= 1e-12:
+                self.stacks.pop(best_i)
+        if extracted_w > 1e-12:
+            self.extracted_total += extracted_w
+        return extracted_pre * self.p_mit_imp
+
+
+def compute_event_emp_probs(
+    all_events: list[tuple[float, str, float, bool, int]],
+    cycle_records: list[dict],
+    max_emp_charges: int,
+    p_tireless_keep: float,
+) -> tuple[list[float], list[int], dict[str, float]]:
+    """Exact discrete Markov tracker for Infernal Cry empowerment charges (incl. Tireless 25% retention).
+
+    Returns per-event `(ev_emp_probs, ev_cast_ids, emp_avgs)` so DPS/Impale evaluation and resource/leech replay
+    consume identical single-source-of-truth empowerment probabilities.
+    """
+    emp_dist: list[float] = [1.0] + [0.0] * max_emp_charges
+    ev_emp_probs = [0.0] * len(all_events)
+    ev_cast_ids = [-1] * len(all_events)
+
+    wc_emp_prob = bb_emp_prob = cyc_emp_prob = ss_emp_prob = sb_emp_prob = 0.0
+    cast_seq = 0
+    wc_cid = bb_cid = cyc_cid = ss_cid = sb_cid = -1
+    cyc_started_ci = -1
+    sums = {"wc": 0.0, "bb": 0.0, "cyc": 0.0, "ss": 0.0, "sb": 0.0}
+    cnts = {"wc": 0, "bb": 0, "cyc": 0, "ss": 0, "sb": 0}
+
+    def _consume(p_used: float = 1.0) -> float:
+        nonlocal emp_dist
+        p_emp = sum(emp_dist[1:])
+        if p_used > 1e-12:
+            pu = min(1.0, max(0.0, p_used))
+            nxt = [0.0] * (max_emp_charges + 1)
+            nxt[0] = emp_dist[0] + pu * emp_dist[1] * (1.0 - p_tireless_keep)
+            for k_c in range(1, max_emp_charges):
+                nxt[k_c] = (1.0 - pu) * emp_dist[k_c] + pu * (
+                    emp_dist[k_c] * p_tireless_keep + emp_dist[k_c + 1] * (1.0 - p_tireless_keep)
+                )
+            nxt[max_emp_charges] = (1.0 - pu) * emp_dist[max_emp_charges] + pu * emp_dist[
+                max_emp_charges
+            ] * p_tireless_keep
+            emp_dist = nxt
+        return p_emp
+
+    for idx_e, (_, ev_k, _, _, ev_ci) in enumerate(all_events):
+        if ev_k == "cost_icry":
+            emp_dist = [0.0] * max_emp_charges + [1.0]
+        elif ev_k == "cost_wc":
+            cast_seq += 1
+            wc_cid = cast_seq
+            wc_emp_prob = _consume(1.0)
+            sums["wc"] += wc_emp_prob
+            cnts["wc"] += 1
+            ev_emp_probs[idx_e] = wc_emp_prob
+            ev_cast_ids[idx_e] = wc_cid
+        elif ev_k == "cost_sb":
+            cast_seq += 1
+            sb_cid = cast_seq
+            sb_emp_prob = _consume(1.0)
+            sums["sb"] += sb_emp_prob
+            cnts["sb"] += 1
+            ev_emp_probs[idx_e] = sb_emp_prob
+            ev_cast_ids[idx_e] = sb_cid
+        elif ev_k == "cost_bb":
+            cast_seq += 1
+            bb_cid = cast_seq
+            pb = cycle_records[ev_ci]["p_blood"]
+            bb_emp_prob = _consume(pb)
+            if pb > 1e-9:
+                sums["bb"] += bb_emp_prob * pb
+                cnts["bb"] += 1
+            ev_emp_probs[idx_e] = bb_emp_prob
+            ev_cast_ids[idx_e] = bb_cid
+        elif ev_k in ("wc_strike", "wc_sand_emp", "wc_sand_un"):
+            ev_emp_probs[idx_e] = wc_emp_prob
+            ev_cast_ids[idx_e] = wc_cid
+        elif ev_k in ("cyc_hit", "cyc_wave"):
+            if ev_ci != cyc_started_ci:
+                cyc_started_ci = ev_ci
+                cast_seq += 1
+                cyc_cid = cast_seq
+                cyc_emp_prob = _consume(1.0)
+                sums["cyc"] += cyc_emp_prob
+                cnts["cyc"] += 1
+            ev_emp_probs[idx_e] = cyc_emp_prob
+            ev_cast_ids[idx_e] = cyc_cid
+        elif ev_k == "ss_hit":
+            cast_seq += 1
+            ss_cid = cast_seq
+            ss_emp_prob = _consume(1.0)
+            sums["ss"] += ss_emp_prob
+            cnts["ss"] += 1
+            ev_emp_probs[idx_e] = ss_emp_prob
+            ev_cast_ids[idx_e] = ss_cid
+        elif ev_k == "ss_disk":
+            ev_emp_probs[idx_e] = ss_emp_prob
+            ev_cast_ids[idx_e] = ss_cid
+        elif ev_k in ("bb_hit", "bb_expl"):
+            ev_emp_probs[idx_e] = bb_emp_prob
+            ev_cast_ids[idx_e] = bb_cid
+        elif ev_k == "sb_hit":
+            ev_emp_probs[idx_e] = sb_emp_prob
+            ev_cast_ids[idx_e] = sb_cid
+
+    avgs = {f"{k}_emp_avg": round(sums[k] / max(1, cnts[k]), 4) for k in sums}
+    return ev_emp_probs, ev_cast_ids, avgs
+
+
+def eval_empowered_leech_rate(
+    un_pair: tuple[float, float],
+    emp_pair: tuple[float, float],
+    scale: float,
+    p_emp: float,
+    leech_pct_val: float,
+    leech_inc_mult: float,
+) -> float:
+    """PoE2 1.0 40,000-capped Life/Mana Leech rate evaluated separately for empowered vs unempowered hits before weighting."""
+    if leech_pct_val <= 1e-9 or scale <= 1e-12:
+        return 0.0
+
+    def _single(pair: tuple[float, float]) -> float:
+        tot_hit = pair[0] * scale
+        phys_hit = pair[1] * scale
+        if tot_hit <= 1e-6 or phys_hit <= 1e-6:
+            return 0.0
+        # Verbatim Keywords.txt:413-415: hits > 40,000 capped at 40,000 total damage keeping damage-type ratios; 90% boss leech res!
+        capped_phys = min(40000.0, tot_hit) * (phys_hit / tot_hit)
+        return capped_phys * (leech_pct_val / 100.0) * leech_inc_mult * 0.10
+
+    pe = max(0.0, min(1.0, float(p_emp)))
+    if pe <= 1e-12:
+        return _single(un_pair)
+    if pe >= 1.0 - 1e-12:
+        return _single(emp_pair)
+    return pe * _single(emp_pair) + (1.0 - pe) * _single(un_pair)
+
+
+def run_wc_resource_sim(
+    prof_res: dict,
+    pool_max: float,
+    reg_ws1_s: float,
+    reg_ws2_s: float,
+    drain_s: float,
+    leech_pct_val: float,
+    leech_inc_mult: float,
+    *,
+    use_ws1_ruin: bool,
+    is_maa_early_real: bool,
+    cyc_spin_mps: float,
+) -> dict:
+    """Exact expiry-split discrete-event resource & PoE2 1.0 single-instance Leech replay synchronized with eval_profile."""
+    all_ev = prof_res["_all_events"]
+    ev_bm = prof_res.get("_ev_buff_mults", [1.0] * len(all_ev))
+    tot_time = prof_res["_tot_sched_t"]
+    cyc_recs = prof_res["_cycle_records"]
+    ev_emp = prof_res.get("_ev_emp_probs")
+    if ev_emp is None or len(ev_emp) != len(all_ev):
+        ev_emp, _, _ = compute_event_emp_probs(
+            all_ev,
+            cyc_recs,
+            int(prof_res.get("_max_emp_charges", 2)),
+            float(prof_res.get("_p_tireless_keep", 0.0)),
+        )
+
+    cyc_base = prof_res["_cyc_one"]
+    cyc_emp_base = prof_res.get("_cyc_one_emp", cyc_base)
+    bw_base = prof_res.get("_bw_one", (0.0, 0.0))
+    bw_emp_base = prof_res.get("_bw_one_emp", bw_base)
+    ss_base = prof_res["_ss_one"]
+    ss_emp_base = prof_res.get("_ss_one_emp", ss_base)
+    ss_d_base = prof_res.get("_ss_disk_one", (0.0, 0.0))
+    ss_d_emp_base = prof_res.get("_ss_disk_one_emp", ss_d_base)
+    bb_s_base = prof_res.get("_bb_strike_one", (0.0, 0.0))
+    bb_s_emp_base = prof_res.get("_bb_strike_one_emp", bb_s_base)
+    bb_e_base = prof_res.get("_bb_expl_one", (0.0, 0.0))
+    bb_e_emp_base = prof_res.get("_bb_expl_one_emp", bb_e_base)
+    wc_s_emp_base = prof_res["_wc_st_emp"]
+    wc_s_un_base = prof_res["_wc_st_un"]
+    wc_sn_emp_base = prof_res["_wc_sn_emp"]
+    wc_sn_un_base = prof_res["_wc_sn_un"]
+    sb_base = prof_res["_sb_one"]
+    sb_emp_base = prof_res.get("_sb_one_emp", sb_base)
+    peak_inst = 0.0
+
+    def _is_ws1_at(t_q: float) -> bool:
+        if not use_ws1_ruin:
+            return False
+        for cr in cyc_recs:
+            if cr["t_cyc_start"] <= t_q <= cr["t_cyc_start"] + cr["wt"]:
+                return True
+            iw = cr.get("icry_win")
+            if iw is not None and iw[0] <= t_q <= iw[1]:
+                return True
+        return False
+
+    cur = pool_max
+    min_v = pool_max
+    oom_events = 0
+    active_leeches: list[tuple[float, float]] = []
+    tot_reg = 0.0
+    tot_eff_reg = 0.0
+    tot_leech = 0.0
+    tot_cost_spent = 0.0
+    t_2m_res = 2.0 / cyc_spin_mps
+
+    def _integrate(t_a: float, t_b: float):
+        nonlocal cur, min_v, active_leeches, tot_reg, tot_eff_reg, tot_leech, tot_cost_spent
+        if t_b <= t_a + 1e-12:
+            return
+        t_p = t_a
+        ws_cuts = []
+        for cr in cyc_recs:
+            if t_a < cr["t_cyc_start"] < t_b:
+                ws_cuts.append(cr["t_cyc_start"])
+            t_ce = cr["t_cyc_start"] + cr["wt"]
+            if t_a < t_ce < t_b:
+                ws_cuts.append(t_ce)
+            iw = cr.get("icry_win")
+            if iw is not None:
+                if t_a < iw[0] < t_b:
+                    ws_cuts.append(iw[0])
+                if t_a < iw[1] < t_b:
+                    ws_cuts.append(iw[1])
+        while t_p < t_b - 1e-12:
+            active_leeches = [(ex, rt) for ex, rt in active_leeches if ex > t_p + 1e-9]
+            cuts = (
+                [t_b]
+                + [ex for ex, _ in active_leeches if t_p + 1e-9 < ex < t_b - 1e-12]
+                + [wc for wc in ws_cuts if t_p + 1e-9 < wc < t_b - 1e-12]
+            )
+            t_nxt = min(cuts)
+            seg = t_nxt - t_p
+            reg_now = reg_ws1_s if _is_ws1_at(0.5 * (t_p + t_nxt)) else reg_ws2_s
+            leech_now = max((rt for _, rt in active_leeches), default=0.0) if cur < pool_max - 1e-6 else 0.0
+            net_rate = reg_now + leech_now - drain_s
+            prev_v = cur
+            if prev_v < pool_max - 1e-9 and net_rate > 1e-9 and prev_v + net_rate * seg >= pool_max - 1e-9:
+                t_fill = min(seg, max(0.0, pool_max - prev_v) / net_rate)
+                tot_cost_spent += drain_s * t_fill
+                tot_reg += reg_now * t_fill
+                tot_eff_reg += reg_now * t_fill
+                if leech_now > 0.0:
+                    tot_leech += leech_now * t_fill
+                cur = pool_max
+                active_leeches.clear()  # Verbatim Keywords.txt:417: all Leech removed at full!
+                t_p += t_fill
+                if t_fill <= 1e-12:
+                    t_p = t_nxt
+                continue
+            tot_cost_spent += drain_s * seg
+            tot_reg += reg_now * seg
+            if cur + net_rate * seg >= pool_max - 1e-9:
+                tot_eff_reg += min(reg_now, drain_s) * seg
+                cur = pool_max
+                active_leeches.clear()  # Verbatim Keywords.txt:417: all Leech removed at full!
+            else:
+                tot_eff_reg += reg_now * seg
+                cur = max(0.0, cur + net_rate * seg)
+                min_v = min(min_v, cur)
+                if leech_now > 0.0:
+                    tot_leech += leech_now * seg
+            t_p = t_nxt
+
+    def _hit_rate(un_pair: tuple[float, float], emp_pair: tuple[float, float], sc: float, p_e: float) -> float:
+        return eval_empowered_leech_rate(un_pair, emp_pair, sc, p_e, leech_pct_val, leech_inc_mult)
+
+    t_prev = 0.0
+    for ev_i, (ev_t, ev_k, ev_v, _, ev_ci) in enumerate(all_ev):
+        _integrate(t_prev, ev_t)
+        t_prev = ev_t
+        bm = ev_bm[ev_i]
+        p_e = ev_emp[ev_i]
+        cr_ev = cyc_recs[ev_ci]
+        if ev_k in ("cost_bb", "cost_icry", "cost_smark", "cost_wc", "cost_sb"):
+            tot_cost_spent += ev_v
+            if cur < ev_v:
+                oom_events += 1
+            cur = max(0.0, cur - ev_v)
+            min_v = min(min_v, cur)
+        elif ev_k == "cyc_hit":
+            tot_cost_spent += ev_v
+            if cur < ev_v:
+                oom_events += 1
+            cur = max(0.0, cur - ev_v)
+            min_v = min(min_v, cur)
+            el_c = max(0.0, ev_t - cr_ev["t_cyc_start"])
+            c_mb = (1.40 if el_c >= t_2m_res else 1.0) * (1.0 if is_maa_early_real else (1.0 + min(0.40, 0.20 * el_c)))
+            sc = bm * c_mb
+            rt = _hit_rate(cyc_base, cyc_emp_base, sc, p_e)
+            peak_inst = max(peak_inst, rt)
+            if rt > 0.0 and cur < pool_max - 1e-6:
+                active_leeches.append((ev_t + 1.0, rt))
+        elif ev_k == "cyc_wave":
+            el_c = max(0.0, ev_t - cr_ev["t_cyc_start"])
+            c_mb = (1.40 if el_c >= t_2m_res else 1.0) * (1.0 if is_maa_early_real else (1.0 + min(0.40, 0.20 * el_c)))
+            sc = bm * c_mb
+            rt = _hit_rate(bw_base, bw_emp_base, sc, p_e) * ev_v
+            peak_inst = max(peak_inst, rt)
+            if rt > 0.0 and cur < pool_max - 1e-6:
+                active_leeches.append((ev_t + 1.0, rt))
+        elif ev_k == "bb_hit":
+            rt = _hit_rate(bb_s_base, bb_s_emp_base, bm, p_e) * ev_v
+            peak_inst = max(peak_inst, rt)
+            if rt > 0.0 and cur < pool_max - 1e-6:
+                active_leeches.append((ev_t + 1.0, rt))
+        elif ev_k == "bb_expl":
+            rt = _hit_rate(bb_e_base, bb_e_emp_base, bm, p_e) * ev_v
+            peak_inst = max(peak_inst, rt)
+            if rt > 0.0 and cur < pool_max - 1e-6:
+                active_leeches.append((ev_t + 1.0, rt))
+        elif ev_k == "ss_hit":
+            tot_cost_spent += ev_v
+            if cur < ev_v:
+                oom_events += 1
+            cur = max(0.0, cur - ev_v)
+            min_v = min(min_v, cur)
+            rt = _hit_rate(ss_base, ss_emp_base, bm, p_e)
+            peak_inst = max(peak_inst, rt)
+            if rt > 0.0 and cur < pool_max - 1e-6:
+                active_leeches.append((ev_t + 1.0, rt))
+        elif ev_k == "ss_disk":
+            rt = _hit_rate(ss_d_base, ss_d_emp_base, bm, p_e) * ev_v
+            peak_inst = max(peak_inst, rt)
+            if rt > 0.0 and cur < pool_max - 1e-6:
+                active_leeches.append((ev_t + 1.0, rt))
+        elif ev_k == "wc_strike":
+            sc = bm * cr_ev["wc_burgeon_m"]
+            rt = _hit_rate(wc_s_un_base, wc_s_emp_base, sc, p_e)
+            peak_inst = max(peak_inst, rt)
+            if rt > 0.0 and cur < pool_max - 1e-6:
+                active_leeches.append((ev_t + 1.0, rt))
+        elif ev_k in ("wc_sand_emp", "wc_sand_un"):
+            sc = bm * cr_ev["wc_burgeon_m"]
+            rt = _hit_rate(wc_sn_un_base, wc_sn_emp_base, sc, p_e) * ev_v
+            peak_inst = max(peak_inst, rt)
+            if rt > 0.0 and cur < pool_max - 1e-6:
+                active_leeches.append((ev_t + 1.0, rt))
+        elif ev_k == "sb_hit":
+            rt = _hit_rate(sb_base, sb_emp_base, bm, p_e)
+            peak_inst = max(peak_inst, rt)
+            if rt > 0.0 and cur < pool_max - 1e-6:
+                active_leeches.append((ev_t + 1.0, rt))
+    _integrate(t_prev, tot_time)
+
+    avg_reg_s = tot_reg / max(0.01, tot_time)
+    avg_eff_reg_s = tot_eff_reg / max(0.01, tot_time)
+    avg_leech_s = tot_leech / max(0.01, tot_time)
+    energy_res = (tot_eff_reg + tot_leech - tot_cost_spent) - (cur - pool_max)
+    if oom_events == 0 and min_v > 1e-6:
+        assert abs(energy_res) < 1e-6, f"Resource energy conservation drift: {energy_res:.3e}"
+    return {
+        "min_pct": round(100.0 * min_v / max(1.0, pool_max), 1),
+        "end_pct": round(100.0 * cur / max(1.0, pool_max), 1),
+        "avg_regen_s": round(avg_reg_s, 1),
+        "avg_eff_regen_s": round(avg_eff_reg_s, 1),
+        "avg_eff_leech_s": round(avg_leech_s, 1),
+        "peak_inst_leech_s": round(peak_inst, 1),
+        "realized_cost_s": round(tot_cost_spent / max(0.01, tot_time), 1),
+        "energy_residual": round(energy_res, 9),
+        "oom_events": oom_events,
+        "sb_casts": prof_res["_sb_casts"],
+        "first_sb_t": prof_res["_first_sb_t"],
+        "icry_casts": prof_res["_icry_casts"],
+        "smark_casts": prof_res["_smark_casts"],
+        "p_blood_avg": prof_res["_p_blood_avg"],
+        "p_sand_avg": prof_res["_p_sand_avg"],
+        "zero_entry_p_blood_avg": prof_res["_zero_entry_p_blood_avg"],
+        "zero_entry_p_sand_avg": prof_res["_zero_entry_p_sand_avg"],
+        "sb_mark_stolen": prof_res["_sb_mark_stolen"],
+        "wc_mark_landed": prof_res["_wc_mark_landed"],
+        "tot_mark_consumed": prof_res.get("_tot_mark_consumed", 0.0),
+        "avg_sb_dur_s": prof_res.get("_avg_sb_dur_s", 0.0),
+        "wb_uptime_steady": prof_res.get("_wb_uptime_steady", 0.0),
+        "wb_uptime_ttk": prof_res.get("_wb_uptime_ttk", 0.0),
+        "fp_residual": prof_res.get("_fp_residual", 0.0),
+    }
 
 
 def simulate_v3_build_tier(
@@ -3588,122 +4058,23 @@ def simulate_v3_build_tier(
             ee_dps, ee_mana_s = calc_ee_dps(boss_ele, is_boss=True)
             cont_dps = seething_dps + ee_dps
 
-            # Exact event-by-event causal boss damage accumulation & causal Malice Impale stack queue (max 20 stacks, strongest-first extraction!)
+            # Event-by-event causal boss damage accumulation & cast-correlated expected-value Malice Impale queue (20-stack cap, strongest-first extraction).
             # Verbatim PoE2 1.0 Infernal Cry (20 Boss Power -> 2 Empowered Attacks on Set II without Ruin; 3 with Ruin):
             #   Tireless (Tireless.txt:83-88): "Supported Skills have 25% chance to not count Attacks they Empower"
-            #   Tracked via exact discrete Markov distribution emp_dist[k] = P(k charges remaining) — 0 Monte Carlo noise!
-            #   Non-Empowered Attack Hits extract stored Impales; Empowered Attack Hits deal empowered damage & push Malice Impales.
+            #   Charge counts are tracked by an exact discrete Markov distribution (compute_event_emp_probs),
+            #   and multi-hit Impale extraction uses CorrelatedImpaleQueue so all hits of a single cast share
+            #   that cast's empowered vs unempowered outcome without over-extracting protected pre-existing weight.
             p_mit_imp = max(1e-6, 1.0 - boss_pdr)
-            imp_q_full: list[list[float]] = []  # [strength_per_stack, weight, cast_id]
-            imp_q_strike: list[list[float]] = []
-            imp_stored_full = 0.0
-            imp_extracted_full = 0.0
-            imp_peak_full = 0.0
+            imp_q_full = CorrelatedImpaleQueue(p_mit_imp, max_stacks=20.0)
+            imp_q_strike = CorrelatedImpaleQueue(p_mit_imp, max_stacks=20.0)
             imp_dmg_full = 0.0
             imp_dmg_strike = 0.0
             has_tireless = bp.use_icry and (has_blood_magic or bp.warbringer_0cd_cry)
             p_tireless_keep = 0.25 if has_tireless else 0.0
             max_emp_charges = 3 if use_ws1_ruin else 2
-            emp_dist: list[float] = [1.0] + [0.0] * max_emp_charges
-            wc_emp_prob = 0.0
-            bb_emp_prob = 0.0
-            cyc_emp_prob = 0.0
-            ss_emp_prob = 0.0
-            sb_emp_prob = 0.0
-            cast_seq = 0
-            wc_cast_id = -1
-            bb_cast_id = -1
-            cyc_cast_id = -1
-            cyc_started_ci = -1
-            ss_cast_id = -1
-            sb_cast_id = -1
-            wc_emp_sum = 0.0
-            wc_emp_cnt = 0
-            bb_emp_sum = 0.0
-            bb_emp_cnt = 0
-            cyc_emp_sum = 0.0
-            cyc_emp_cnt = 0
-            ss_emp_sum = 0.0
-            ss_emp_cnt = 0
-            sb_emp_sum = 0.0
-            sb_emp_cnt = 0
-
-            def _consume_emp_charge(p_used: float = 1.0) -> float:
-                nonlocal emp_dist
-                p_emp = sum(emp_dist[1:])
-                if p_used > 1e-12:
-                    pu = min(1.0, max(0.0, p_used))
-                    nxt = [0.0] * (max_emp_charges + 1)
-                    nxt[0] = emp_dist[0] + pu * emp_dist[1] * (1.0 - p_tireless_keep)
-                    for k_c in range(1, max_emp_charges):
-                        nxt[k_c] = (1.0 - pu) * emp_dist[k_c] + pu * (
-                            emp_dist[k_c] * p_tireless_keep + emp_dist[k_c + 1] * (1.0 - p_tireless_keep)
-                        )
-                    nxt[max_emp_charges] = (1.0 - pu) * emp_dist[max_emp_charges] + pu * emp_dist[
-                        max_emp_charges
-                    ] * p_tireless_keep
-                    emp_dist = nxt
-                return p_emp
-
-            def _push_impale(
-                q: list[list[float]],
-                pre_mit_phys_val: float,
-                weight: float = 1.0,
-                cast_id: int = 0,
-                count_metric: bool = False,
-            ):
-                nonlocal imp_stored_full, imp_peak_full
-                if pre_mit_phys_val <= 1e-6 or weight <= 1e-9:
-                    return
-                val = 0.30 * pre_mit_phys_val
-                q.append([val, weight, float(cast_id)])
-                tot_w = sum(e[1] for e in q)
-                while tot_w > 20.0 + 1e-9 and q:
-                    min_i = min(range(len(q)), key=lambda i: q[i][0])
-                    excess = tot_w - 20.0
-                    if q[min_i][1] <= excess + 1e-12:
-                        tot_w -= q[min_i][1]
-                        q.pop(min_i)
-                    else:
-                        q[min_i][1] -= excess
-                        tot_w = 20.0
-                if count_metric:
-                    imp_stored_full += weight
-                    imp_peak_full = max(imp_peak_full, tot_w)
-
-            def _extract_impale(
-                q: list[list[float]],
-                extract_w: float = 1.0,
-                exclude_cast_id: int = -1,
-                count_metric: bool = False,
-            ) -> float:
-                nonlocal imp_extracted_full
-                rem = min(1.0, extract_w)
-                if (not q) or rem <= 1e-9:
-                    return 0.0
-                # Verbatim PoE2 1.0 Impale: "Each Extracting Hit Extracts a single Impale, prioritising stronger ones."
-                # Conservation-exact weighted extraction skipping stacks belonging to the same skill cast.
-                extracted_pre = 0.0
-                extracted_w = 0.0
-                while rem > 1e-9:
-                    best_i = -1
-                    best_v = -1.0
-                    for i, e in enumerate(q):
-                        if int(e[2]) != exclude_cast_id and e[1] > 1e-12 and e[0] > best_v:
-                            best_v = e[0]
-                            best_i = i
-                    if best_i < 0:
-                        break
-                    take = min(rem, q[best_i][1])
-                    extracted_pre += q[best_i][0] * take
-                    extracted_w += take
-                    q[best_i][1] -= take
-                    rem -= take
-                    if q[best_i][1] <= 1e-12:
-                        q.pop(best_i)
-                if count_metric and extracted_w > 1e-12:
-                    imp_extracted_full += extracted_w
-                return extracted_pre * p_mit_imp
+            ev_emp_probs, ev_cast_ids, emp_avgs = compute_event_emp_probs(
+                all_events, cycle_records, max_emp_charges, p_tireless_keep
+            )
 
             cum_dmg = 0.0
             cum_dmg_strike = 0.0
@@ -3730,65 +4101,38 @@ def simulate_v3_build_tier(
                 t_prev_ev = ev_t
                 bm_ev = ev_buff_mults[idx_e]
                 mc_ev = ev_mark_cons[idx_e]
+                p_e = ev_emp_probs[idx_e]
+                cid = ev_cast_ids[idx_e]
                 cr_ev = cycle_records[ev_ci]
                 ev_dmg = 0.0
                 ev_dmg_st = 0.0
-                if ev_k == "cost_icry":
-                    emp_dist = [0.0] * max_emp_charges + [1.0]
-                elif ev_k == "cost_wc":
-                    cast_seq += 1
-                    wc_cast_id = cast_seq
-                    wc_emp_prob = _consume_emp_charge(1.0)
-                    wc_emp_sum += wc_emp_prob
-                    wc_emp_cnt += 1
-                elif ev_k == "cost_sb":
-                    cast_seq += 1
-                    sb_cast_id = cast_seq
-                    sb_emp_prob = _consume_emp_charge(1.0)
-                    sb_emp_sum += sb_emp_prob
-                    sb_emp_cnt += 1
-                elif ev_k == "cost_bb":
-                    cast_seq += 1
-                    bb_cast_id = cast_seq
-                    bb_emp_prob = _consume_emp_charge(cr_ev["p_blood"])
-                    if cr_ev["p_blood"] > 1e-9:
-                        bb_emp_sum += bb_emp_prob * cr_ev["p_blood"]
-                        bb_emp_cnt += 1
-                elif ev_k == "wc_strike":
+                if ev_k == "wc_strike":
                     m_mark = 1.0 + mc_ev * mark_cond_inc_frac
-                    p_e = wc_emp_prob
                     u = (p_e * st_te + (1.0 - p_e) * st_tu) * cr_ev["wc_burgeon_m"] * bm_ev
                     ev_dmg = m_mark * u
                     ev_dmg_st = ev_dmg
                     if bp.use_malice_impale:
                         if 1.0 - p_e > 1e-9:
-                            ex_f = _extract_impale(imp_q_full, 1.0 - p_e, exclude_cast_id=wc_cast_id, count_metric=True)
-                            ex_s = _extract_impale(
-                                imp_q_strike, 1.0 - p_e, exclude_cast_id=wc_cast_id, count_metric=False
-                            )
+                            ex_f = imp_q_full.extract_hit(1.0, p_e, cid)
+                            ex_s = imp_q_strike.extract_hit(1.0, p_e, cid)
                             imp_dmg_full += ex_f
                             imp_dmg_strike += ex_s
                             ev_dmg += ex_f
                             ev_dmg_st += ex_s
                         if p_e > 1e-9:
                             pre_p = (st_pe / p_mit_imp) * cr_ev["wc_burgeon_m"] * bm_ev * m_mark
-                            _push_impale(imp_q_full, pre_p, weight=p_e, cast_id=wc_cast_id, count_metric=True)
-                            _push_impale(imp_q_strike, pre_p, weight=p_e, cast_id=wc_cast_id, count_metric=False)
+                            imp_q_full.push(pre_p, weight=p_e, cast_id=cid)
+                            imp_q_strike.push(pre_p, weight=p_e, cast_id=cid)
                     wc_tot_all += ev_dmg
                 elif ev_k in ("wc_sand_emp", "wc_sand_un"):
                     m_mark = ev_v + mc_ev * mark_cond_inc_frac
-                    p_e = wc_emp_prob
                     u = (p_e * snt_te + (1.0 - p_e) * snt_tu) * cr_ev["wc_burgeon_m"] * bm_ev
                     ev_dmg = m_mark * u
                     ev_dmg_st = ev_dmg
                     if bp.use_malice_impale:
                         if ev_v * (1.0 - p_e) > 1e-9:
-                            ex_f = _extract_impale(
-                                imp_q_full, ev_v * (1.0 - p_e), exclude_cast_id=wc_cast_id, count_metric=True
-                            )
-                            ex_s = _extract_impale(
-                                imp_q_strike, ev_v * (1.0 - p_e), exclude_cast_id=wc_cast_id, count_metric=False
-                            )
+                            ex_f = imp_q_full.extract_hit(ev_v, p_e, cid)
+                            ex_s = imp_q_strike.extract_hit(ev_v, p_e, cid)
                             imp_dmg_full += ex_f
                             imp_dmg_strike += ex_s
                             ev_dmg += ex_f
@@ -3796,187 +4140,137 @@ def simulate_v3_build_tier(
                         if ev_v * p_e > 1e-9:
                             # Full model: Sandstorm ticks are hits of an Empowered Attack -> push Impale; Strike-only model: do NOT push!
                             pre_p = (snt_pe / p_mit_imp) * cr_ev["wc_burgeon_m"] * bm_ev * (m_mark / max(1e-9, ev_v))
-                            _push_impale(imp_q_full, pre_p, weight=ev_v * p_e, cast_id=wc_cast_id, count_metric=True)
+                            imp_q_full.push(pre_p, weight=ev_v * p_e, cast_id=cid)
                     wc_tot_all += ev_dmg
                 elif ev_k == "cyc_hit":
-                    if ev_ci != cyc_started_ci:
-                        cyc_started_ci = ev_ci
-                        cast_seq += 1
-                        cyc_cast_id = cast_seq
-                        cyc_emp_prob = _consume_emp_charge(1.0)
-                        cyc_emp_sum += cyc_emp_prob
-                        cyc_emp_cnt += 1
                     el_c = max(0.0, ev_t - cr_ev["t_cyc_start"])
                     c_mb = (1.40 if el_c >= t_2m else 1.0) * (
                         1.0 if is_maa_early_real else (1.0 + min(0.40, 0.20 * el_c))
                     )
-                    p_e = cyc_emp_prob
                     u_tot = (p_e * cyc_one_emp_tot + (1.0 - p_e) * cyc_one_tot) * c_mb * bm_ev
                     m_mark = 1.0 + mc_ev * mark_cond_inc_frac_ws1
                     ev_dmg = m_mark * u_tot
                     ev_dmg_st = ev_dmg
                     if bp.use_malice_impale:
                         if 1.0 - p_e > 1e-9:
-                            ex_f = _extract_impale(
-                                imp_q_full, 1.0 - p_e, exclude_cast_id=cyc_cast_id, count_metric=True
-                            )
-                            ex_s = _extract_impale(
-                                imp_q_strike, 1.0 - p_e, exclude_cast_id=cyc_cast_id, count_metric=False
-                            )
+                            ex_f = imp_q_full.extract_hit(1.0, p_e, cid)
+                            ex_s = imp_q_strike.extract_hit(1.0, p_e, cid)
                             imp_dmg_full += ex_f
                             imp_dmg_strike += ex_s
                             ev_dmg += ex_f
                             ev_dmg_st += ex_s
                         if p_e > 1e-9:
                             pre_p = (cyc_one_emp_phys / p_mit_imp) * c_mb * bm_ev * m_mark
-                            _push_impale(imp_q_full, pre_p, weight=p_e, cast_id=cyc_cast_id, count_metric=True)
+                            imp_q_full.push(pre_p, weight=p_e, cast_id=cid)
                 elif ev_k == "cyc_wave":
-                    if ev_ci != cyc_started_ci:
-                        cyc_started_ci = ev_ci
-                        cast_seq += 1
-                        cyc_cast_id = cast_seq
-                        cyc_emp_prob = _consume_emp_charge(1.0)
-                        cyc_emp_sum += cyc_emp_prob
-                        cyc_emp_cnt += 1
                     el_c = max(0.0, ev_t - cr_ev["t_cyc_start"])
                     c_mb = (1.40 if el_c >= t_2m else 1.0) * (
                         1.0 if is_maa_early_real else (1.0 + min(0.40, 0.20 * el_c))
                     )
-                    p_e = cyc_emp_prob
                     u_tot = (p_e * bw_hit_emp_tot + (1.0 - p_e) * bw_hit_tot) * c_mb * bm_ev
                     m_mark = ev_v + mc_ev * mark_cond_inc_frac_ws1
                     ev_dmg = m_mark * u_tot
                     ev_dmg_st = ev_dmg
                     if bp.use_malice_impale:
                         if ev_v * (1.0 - p_e) > 1e-9:
-                            ex_f = _extract_impale(
-                                imp_q_full, ev_v * (1.0 - p_e), exclude_cast_id=cyc_cast_id, count_metric=True
-                            )
-                            ex_s = _extract_impale(
-                                imp_q_strike, ev_v * (1.0 - p_e), exclude_cast_id=cyc_cast_id, count_metric=False
-                            )
+                            ex_f = imp_q_full.extract_hit(ev_v, p_e, cid)
+                            ex_s = imp_q_strike.extract_hit(ev_v, p_e, cid)
                             imp_dmg_full += ex_f
                             imp_dmg_strike += ex_s
                             ev_dmg += ex_f
                             ev_dmg_st += ex_s
                         if ev_v * p_e > 1e-9:
                             pre_p = (bw_hit_emp_phys / p_mit_imp) * c_mb * bm_ev * (m_mark / max(1e-9, ev_v))
-                            _push_impale(imp_q_full, pre_p, weight=ev_v * p_e, cast_id=cyc_cast_id, count_metric=True)
+                            imp_q_full.push(pre_p, weight=ev_v * p_e, cast_id=cid)
                     sec_tot_all += ev_dmg
                 elif ev_k == "ss_hit":
-                    cast_seq += 1
-                    ss_cast_id = cast_seq
-                    ss_emp_prob = _consume_emp_charge(1.0)
-                    ss_emp_sum += ss_emp_prob
-                    ss_emp_cnt += 1
-                    p_e = ss_emp_prob
                     m_mark = 1.0 + mc_ev * mark_cond_inc_frac
                     u = (p_e * ss_one_emp_tot + (1.0 - p_e) * ss_one_tot) * bm_ev
                     ev_dmg = m_mark * u
                     ev_dmg_st = ev_dmg
                     if bp.use_malice_impale:
                         if 1.0 - p_e > 1e-9:
-                            ex_f = _extract_impale(imp_q_full, 1.0 - p_e, exclude_cast_id=ss_cast_id, count_metric=True)
-                            ex_s = _extract_impale(
-                                imp_q_strike, 1.0 - p_e, exclude_cast_id=ss_cast_id, count_metric=False
-                            )
+                            ex_f = imp_q_full.extract_hit(1.0, p_e, cid)
+                            ex_s = imp_q_strike.extract_hit(1.0, p_e, cid)
                             imp_dmg_full += ex_f
                             imp_dmg_strike += ex_s
                             ev_dmg += ex_f
                             ev_dmg_st += ex_s
                         if p_e > 1e-9:
                             pre_p = (ss_one_emp_phys / p_mit_imp) * bm_ev * m_mark
-                            _push_impale(imp_q_full, pre_p, weight=p_e, cast_id=ss_cast_id, count_metric=True)
-                            _push_impale(imp_q_strike, pre_p, weight=p_e, cast_id=ss_cast_id, count_metric=False)
+                            imp_q_full.push(pre_p, weight=p_e, cast_id=cid)
+                            imp_q_strike.push(pre_p, weight=p_e, cast_id=cid)
                     sec_tot_all += ev_dmg
                 elif ev_k == "ss_disk":
-                    p_e = ss_emp_prob
                     m_mark = ev_v + mc_ev * mark_cond_inc_frac
                     u = (p_e * ss_disk_emp_tot + (1.0 - p_e) * ss_disk_tot) * bm_ev
                     ev_dmg = m_mark * u
                     ev_dmg_st = ev_dmg
                     if bp.use_malice_impale:
                         if ev_v * (1.0 - p_e) > 1e-9:
-                            ex_f = _extract_impale(
-                                imp_q_full, ev_v * (1.0 - p_e), exclude_cast_id=ss_cast_id, count_metric=True
-                            )
-                            ex_s = _extract_impale(
-                                imp_q_strike, ev_v * (1.0 - p_e), exclude_cast_id=ss_cast_id, count_metric=False
-                            )
+                            ex_f = imp_q_full.extract_hit(ev_v, p_e, cid)
+                            ex_s = imp_q_strike.extract_hit(ev_v, p_e, cid)
                             imp_dmg_full += ex_f
                             imp_dmg_strike += ex_s
                             ev_dmg += ex_f
                             ev_dmg_st += ex_s
                         if ev_v * p_e > 1e-9:
                             pre_p = (ss_disk_emp_phys / p_mit_imp) * bm_ev * (m_mark / max(1e-9, ev_v))
-                            _push_impale(imp_q_full, pre_p, weight=ev_v * p_e, cast_id=ss_cast_id, count_metric=True)
+                            imp_q_full.push(pre_p, weight=ev_v * p_e, cast_id=cid)
                     sec_tot_all += ev_dmg
                 elif ev_k == "bb_hit":
                     m_mark = ev_v + mc_ev * mark_cond_inc_frac
-                    p_e = bb_emp_prob
                     u = (p_e * bb_strike_emp_tot + (1.0 - p_e) * bb_strike_tot) * bm_ev
                     ev_dmg = m_mark * u
                     ev_dmg_st = ev_dmg
                     if bp.use_malice_impale:
                         if ev_v * (1.0 - p_e) > 1e-9:
-                            ex_f = _extract_impale(
-                                imp_q_full, ev_v * (1.0 - p_e), exclude_cast_id=bb_cast_id, count_metric=True
-                            )
-                            ex_s = _extract_impale(
-                                imp_q_strike, ev_v * (1.0 - p_e), exclude_cast_id=bb_cast_id, count_metric=False
-                            )
+                            ex_f = imp_q_full.extract_hit(ev_v, p_e, cid)
+                            ex_s = imp_q_strike.extract_hit(ev_v, p_e, cid)
                             imp_dmg_full += ex_f
                             imp_dmg_strike += ex_s
                             ev_dmg += ex_f
                             ev_dmg_st += ex_s
                         if ev_v * p_e > 1e-9:
                             pre_p = (bb_strike_emp_phys / p_mit_imp) * bm_ev * (m_mark / max(1e-9, ev_v))
-                            _push_impale(imp_q_full, pre_p, weight=ev_v * p_e, cast_id=bb_cast_id, count_metric=True)
-                            _push_impale(imp_q_strike, pre_p, weight=ev_v * p_e, cast_id=bb_cast_id, count_metric=False)
+                            imp_q_full.push(pre_p, weight=ev_v * p_e, cast_id=cid)
+                            imp_q_strike.push(pre_p, weight=ev_v * p_e, cast_id=cid)
                     sec_tot_all += ev_dmg
                 elif ev_k == "bb_expl":
                     m_mark = ev_v + mc_ev * mark_cond_inc_frac
-                    p_e = bb_emp_prob
                     u = (p_e * bb_expl_emp_tot + (1.0 - p_e) * bb_expl_tot) * bm_ev
                     ev_dmg = m_mark * u
                     ev_dmg_st = ev_dmg
                     if bp.use_malice_impale:
                         if ev_v * (1.0 - p_e) > 1e-9:
-                            ex_f = _extract_impale(
-                                imp_q_full, ev_v * (1.0 - p_e), exclude_cast_id=bb_cast_id, count_metric=True
-                            )
-                            ex_s = _extract_impale(
-                                imp_q_strike, ev_v * (1.0 - p_e), exclude_cast_id=bb_cast_id, count_metric=False
-                            )
+                            ex_f = imp_q_full.extract_hit(ev_v, p_e, cid)
+                            ex_s = imp_q_strike.extract_hit(ev_v, p_e, cid)
                             imp_dmg_full += ex_f
                             imp_dmg_strike += ex_s
                             ev_dmg += ex_f
                             ev_dmg_st += ex_s
                         if ev_v * p_e > 1e-9:
                             pre_p = (bb_expl_emp_phys / p_mit_imp) * bm_ev * (m_mark / max(1e-9, ev_v))
-                            _push_impale(imp_q_full, pre_p, weight=ev_v * p_e, cast_id=bb_cast_id, count_metric=True)
-                            _push_impale(imp_q_strike, pre_p, weight=ev_v * p_e, cast_id=bb_cast_id, count_metric=False)
+                            imp_q_full.push(pre_p, weight=ev_v * p_e, cast_id=cid)
+                            imp_q_strike.push(pre_p, weight=ev_v * p_e, cast_id=cid)
                     sec_tot_all += ev_dmg
                 elif ev_k == "sb_hit":
                     m_mark = 1.0 + mc_ev * mark_cond_inc_frac
-                    p_e = sb_emp_prob
                     u = (p_e * sb_one_emp_tot + (1.0 - p_e) * sb_one_tot) * bm_ev
                     ev_dmg = m_mark * u
                     ev_dmg_st = ev_dmg
                     if bp.use_malice_impale:
                         if 1.0 - p_e > 1e-9:
-                            ex_f = _extract_impale(imp_q_full, 1.0 - p_e, exclude_cast_id=sb_cast_id, count_metric=True)
-                            ex_s = _extract_impale(
-                                imp_q_strike, 1.0 - p_e, exclude_cast_id=sb_cast_id, count_metric=False
-                            )
+                            ex_f = imp_q_full.extract_hit(1.0, p_e, cid)
+                            ex_s = imp_q_strike.extract_hit(1.0, p_e, cid)
                             imp_dmg_full += ex_f
                             imp_dmg_strike += ex_s
                             ev_dmg += ex_f
                             ev_dmg_st += ex_s
                         if p_e > 1e-9:
                             pre_p = (sb_one_emp_phys / p_mit_imp) * bm_ev * m_mark
-                            _push_impale(imp_q_full, pre_p, weight=p_e, cast_id=sb_cast_id, count_metric=True)
-                            _push_impale(imp_q_strike, pre_p, weight=p_e, cast_id=sb_cast_id, count_metric=False)
+                            imp_q_full.push(pre_p, weight=p_e, cast_id=cid)
+                            imp_q_strike.push(pre_p, weight=p_e, cast_id=cid)
                     sb_tot_all += ev_dmg
                     sec_tot_all += ev_dmg
                 elif ev_k == "fangs_weave":
@@ -4048,21 +4342,17 @@ def simulate_v3_build_tier(
                 "ttk_s": round(ttk_s, 2),
                 "icry_cd_s": round(icry_cd, 3),
                 "impale_diag": {
-                    "stored": round(imp_stored_full, 2),
-                    "extracted": round(imp_extracted_full, 2),
-                    "peak_stacks": round(imp_peak_full, 2),
-                    "unextracted_end": round(sum(e[1] for e in imp_q_full), 2),
+                    "stored": round(imp_q_full.stored_total, 2),
+                    "extracted": round(imp_q_full.extracted_total, 2),
+                    "peak_stacks": round(imp_q_full.peak_stacks, 2),
+                    "unextracted_end": round(imp_q_full.total_weight(), 2),
                     "impale_dps_share_pct": round(100.0 * imp_dmg_full / max(1.0, cum_dmg), 1),
                     "strike_only_impale_dps_share_pct": round(100.0 * imp_dmg_strike / max(1.0, cum_dmg_strike), 1),
                 },
                 "emp_diag": {
                     "has_tireless": has_tireless,
                     "tireless_p_keep": p_tireless_keep,
-                    "wc_emp_avg": round(wc_emp_sum / max(1, wc_emp_cnt), 4),
-                    "bb_emp_avg": round(bb_emp_sum / max(1, bb_emp_cnt), 4),
-                    "cyc_emp_avg": round(cyc_emp_sum / max(1, cyc_emp_cnt), 4),
-                    "ss_emp_avg": round(ss_emp_sum / max(1, ss_emp_cnt), 4),
-                    "sb_emp_avg": round(sb_emp_sum / max(1, sb_emp_cnt), 4),
+                    **emp_avgs,
                     "sb_one_unemp_tot": round(sb_one_tot, 2),
                     "sb_one_emp_tot": round(sb_one_emp_tot, 2),
                     "sb_one_unemp_phys": round(sb_one_phys, 2),
@@ -4076,6 +4366,9 @@ def simulate_v3_build_tier(
                 "cost_per_s": round(cost_per_s, 1),
                 "_all_events": all_events,
                 "_ev_buff_mults": ev_buff_mults,
+                "_ev_emp_probs": ev_emp_probs,
+                "_max_emp_charges": max_emp_charges,
+                "_p_tireless_keep": p_tireless_keep,
                 "_cycle_records": cycle_records,
                 "_tot_sched_t": tot_sched_t,
                 "_tr_worst_bb": tr_worst_bb,
@@ -4106,12 +4399,19 @@ def simulate_v3_build_tier(
                 "_wc_sn_emp_noheft": (snt_te_noheft, snt_pe_noheft),
                 "_wc_sn_un_noheft": (snt_tu_noheft, snt_pu_noheft),
                 "_cyc_one": (cyc_one_tot, cyc_one_phys),
+                "_cyc_one_emp": (cyc_one_emp_tot, cyc_one_emp_phys),
                 "_bw_one": (bw_hit_tot, bw_hit_phys),
+                "_bw_one_emp": (bw_hit_emp_tot, bw_hit_emp_phys),
                 "_ss_one": (ss_one_tot, ss_one_phys),
+                "_ss_one_emp": (ss_one_emp_tot, ss_one_emp_phys),
                 "_ss_disk_one": (ss_disk_tot, ss_disk_phys),
+                "_ss_disk_one_emp": (ss_disk_emp_tot, ss_disk_emp_phys),
                 "_bb_strike_one": (bb_strike_tot, bb_strike_phys),
+                "_bb_strike_one_emp": (bb_strike_emp_tot, bb_strike_emp_phys),
                 "_bb_expl_one": (bb_expl_tot, bb_expl_phys),
+                "_bb_expl_one_emp": (bb_expl_emp_tot, bb_expl_emp_phys),
                 "_sb_one": (sb_one_tot, sb_one_phys),
+                "_sb_one_emp": (sb_one_emp_tot, sb_one_emp_phys),
             }
         else:
             smark_cd_dw = 6.0 / (1.0 + 0.40 + (tst["inc_cdr"] + asc_small["inc_cdr"]) / 100.0)
@@ -4350,7 +4650,7 @@ def simulate_v3_build_tier(
     clr_ee, _ = calc_ee_dps(0.0, is_boss=False)
     clear_dps = clr_spin + clr_waves + clr_ee
 
-    # Shared exact expiry-split 12-cycle resource simulator replaying the EXACT SAME discrete event list from eval_profile!
+    # Shared exact expiry-split 48-cycle resource simulator replaying the EXACT SAME discrete event list & empowerment probabilities from eval_profile!
     def _run_wc_resource_sim(
         prof_res: dict,
         pool_max: float,
@@ -4360,227 +4660,18 @@ def simulate_v3_build_tier(
         leech_pct_val: float,
         leech_inc_mult: float,
     ) -> dict:
-        def _rate(tot_hit: float, phys_hit: float) -> float:
-            if tot_hit <= 1e-6 or phys_hit <= 1e-6 or leech_pct_val <= 1e-9:
-                return 0.0
-            # Verbatim Keywords.txt:413-415: hits > 40,000 capped at 40,000 total damage keeping damage-type ratios; 90% boss leech res!
-            capped_phys = min(40000.0, tot_hit) * (phys_hit / tot_hit)
-            return capped_phys * (leech_pct_val / 100.0) * leech_inc_mult * 0.10
-
-        all_ev = prof_res["_all_events"]
-        ev_bm = prof_res.get("_ev_buff_mults", [1.0] * len(all_ev))
-        tot_time = prof_res["_tot_sched_t"]
-        cyc_recs = prof_res["_cycle_records"]
-        cyc_base = prof_res["_cyc_one"]
-        bw_base = prof_res.get("_bw_one", (0.0, 0.0))
-        ss_base = prof_res["_ss_one"]
-        ss_d_base = prof_res.get("_ss_disk_one", (0.0, 0.0))
-        bb_s_base = prof_res.get("_bb_strike_one", (0.0, 0.0))
-        bb_e_base = prof_res.get("_bb_expl_one", (0.0, 0.0))
-        wc_s_emp_base = prof_res["_wc_st_emp"]
-        wc_s_un_base = prof_res["_wc_st_un"]
-        wc_sn_emp_base = prof_res["_wc_sn_emp"]
-        wc_sn_un_base = prof_res["_wc_sn_un"]
-        sb_base = prof_res["_sb_one"]
-        peak_inst = 0.0
-
-        def _is_ws1_at(t_q: float) -> bool:
-            if not use_ws1_ruin:
-                return False
-            for cr in cyc_recs:
-                if cr["t_cyc_start"] <= t_q <= cr["t_cyc_start"] + cr["wt"]:
-                    return True
-                iw = cr.get("icry_win")
-                if iw is not None and iw[0] <= t_q <= iw[1]:
-                    return True
-            return False
-
-        cur = pool_max
-        min_v = pool_max
-        oom_events = 0
-        active_leeches: list[tuple[float, float]] = []
-        tot_reg = 0.0
-        tot_eff_reg = 0.0
-        tot_leech = 0.0
-        tot_cost_spent = 0.0
-        t_2m_res = 2.0 / cyc_spin_mps
-
-        def _integrate(t_a: float, t_b: float):
-            nonlocal cur, min_v, active_leeches, tot_reg, tot_eff_reg, tot_leech, tot_cost_spent
-            if t_b <= t_a + 1e-12:
-                return
-            t_p = t_a
-            # Split at exact leech expirations & WS1/WS2 boundaries inside [t_a, t_b] -> ZERO 10ms grid error!
-            ws_cuts = []
-            for cr in cyc_recs:
-                if t_a < cr["t_cyc_start"] < t_b:
-                    ws_cuts.append(cr["t_cyc_start"])
-                t_ce = cr["t_cyc_start"] + cr["wt"]
-                if t_a < t_ce < t_b:
-                    ws_cuts.append(t_ce)
-                iw = cr.get("icry_win")
-                if iw is not None:
-                    if t_a < iw[0] < t_b:
-                        ws_cuts.append(iw[0])
-                    if t_a < iw[1] < t_b:
-                        ws_cuts.append(iw[1])
-            while t_p < t_b - 1e-12:
-                active_leeches = [(ex, rt) for ex, rt in active_leeches if ex > t_p + 1e-9]
-                cuts = (
-                    [t_b]
-                    + [ex for ex, _ in active_leeches if t_p + 1e-9 < ex < t_b - 1e-12]
-                    + [wc for wc in ws_cuts if t_p + 1e-9 < wc < t_b - 1e-12]
-                )
-                t_nxt = min(cuts)
-                seg = t_nxt - t_p
-                reg_now = reg_ws1_s if _is_ws1_at(0.5 * (t_p + t_nxt)) else reg_ws2_s
-                leech_now = max((rt for _, rt in active_leeches), default=0.0) if cur < pool_max - 1e-6 else 0.0
-                net_rate = reg_now + leech_now - drain_s
-                prev_v = cur
-                # Exact mid-step split when hitting pool_max: clear all Leech immediately (Keywords.txt:417) and resume drain on remaining [t_p + t_fill, t_nxt]!
-                if prev_v < pool_max - 1e-9 and net_rate > 1e-9 and prev_v + net_rate * seg >= pool_max - 1e-9:
-                    t_fill = min(seg, max(0.0, pool_max - prev_v) / net_rate)
-                    tot_cost_spent += drain_s * t_fill
-                    tot_reg += reg_now * t_fill
-                    tot_eff_reg += reg_now * t_fill
-                    if leech_now > 0.0:
-                        tot_leech += leech_now * t_fill
-                    cur = pool_max
-                    active_leeches.clear()  # Verbatim Keywords.txt:417: all Leech removed at full!
-                    t_p += t_fill
-                    if t_fill <= 1e-12:
-                        t_p = t_nxt
-                    continue
-                tot_cost_spent += drain_s * seg
-                tot_reg += reg_now * seg
-                if cur + net_rate * seg >= pool_max - 1e-9:
-                    # Pool stays capped at pool_max -> only regeneration offsetting drain_s is absorbed (overflow excluded from energy balance)!
-                    tot_eff_reg += min(reg_now, drain_s) * seg
-                    cur = pool_max
-                    active_leeches.clear()  # Verbatim Keywords.txt:417: all Leech removed at full!
-                else:
-                    tot_eff_reg += reg_now * seg
-                    cur = max(0.0, cur + net_rate * seg)
-                    min_v = min(min_v, cur)
-                    if leech_now > 0.0:
-                        tot_leech += leech_now * seg
-                t_p = t_nxt
-
-        t_prev = 0.0
-        for ev_i, (ev_t, ev_k, ev_v, _, ev_ci) in enumerate(all_ev):
-            _integrate(t_prev, ev_t)
-            t_prev = ev_t
-            bm = ev_bm[ev_i]
-            cr_ev = cyc_recs[ev_ci]
-            if ev_k in ("cost_bb", "cost_icry", "cost_smark", "cost_wc", "cost_sb"):
-                tot_cost_spent += ev_v
-                if cur < ev_v:
-                    oom_events += 1
-                cur = max(0.0, cur - ev_v)
-                min_v = min(min_v, cur)
-            elif ev_k == "cyc_hit":
-                tot_cost_spent += ev_v
-                if cur < ev_v:
-                    oom_events += 1
-                cur = max(0.0, cur - ev_v)
-                min_v = min(min_v, cur)
-                el_c = max(0.0, ev_t - cr_ev["t_cyc_start"])
-                c_mb = (1.40 if el_c >= t_2m_res else 1.0) * (
-                    1.0 if is_maa_early_real else (1.0 + min(0.40, 0.20 * el_c))
-                )
-                sc = bm * c_mb
-                rt = _rate(cyc_base[0] * sc, cyc_base[1] * sc)
-                peak_inst = max(peak_inst, rt)
-                if rt > 0.0 and cur < pool_max - 1e-6:
-                    active_leeches.append((ev_t + 1.0, rt))
-            elif ev_k == "cyc_wave":
-                el_c = max(0.0, ev_t - cr_ev["t_cyc_start"])
-                c_mb = (1.40 if el_c >= t_2m_res else 1.0) * (
-                    1.0 if is_maa_early_real else (1.0 + min(0.40, 0.20 * el_c))
-                )
-                sc = bm * c_mb
-                rt = _rate(bw_base[0] * sc, bw_base[1] * sc) * ev_v
-                peak_inst = max(peak_inst, rt)
-                if rt > 0.0 and cur < pool_max - 1e-6:
-                    active_leeches.append((ev_t + 1.0, rt))
-            elif ev_k == "bb_hit":
-                rt = _rate(bb_s_base[0] * bm, bb_s_base[1] * bm) * ev_v
-                peak_inst = max(peak_inst, rt)
-                if rt > 0.0 and cur < pool_max - 1e-6:
-                    active_leeches.append((ev_t + 1.0, rt))
-            elif ev_k == "bb_expl":
-                rt = _rate(bb_e_base[0] * bm, bb_e_base[1] * bm) * ev_v
-                peak_inst = max(peak_inst, rt)
-                if rt > 0.0 and cur < pool_max - 1e-6:
-                    active_leeches.append((ev_t + 1.0, rt))
-            elif ev_k == "ss_hit":
-                tot_cost_spent += ev_v
-                if cur < ev_v:
-                    oom_events += 1
-                cur = max(0.0, cur - ev_v)
-                min_v = min(min_v, cur)
-                rt = _rate(ss_base[0] * bm, ss_base[1] * bm)
-                peak_inst = max(peak_inst, rt)
-                if rt > 0.0 and cur < pool_max - 1e-6:
-                    active_leeches.append((ev_t + 1.0, rt))
-            elif ev_k == "ss_disk":
-                rt = _rate(ss_d_base[0] * bm, ss_d_base[1] * bm) * ev_v
-                peak_inst = max(peak_inst, rt)
-                if rt > 0.0 and cur < pool_max - 1e-6:
-                    active_leeches.append((ev_t + 1.0, rt))
-            elif ev_k == "wc_strike":
-                sc = bm * cr_ev["wc_burgeon_m"]
-                b_pair = wc_s_emp_base if ev_v > 0.5 else wc_s_un_base
-                rt = _rate(b_pair[0] * sc, b_pair[1] * sc)
-                peak_inst = max(peak_inst, rt)
-                if rt > 0.0 and cur < pool_max - 1e-6:
-                    active_leeches.append((ev_t + 1.0, rt))
-            elif ev_k in ("wc_sand_emp", "wc_sand_un"):
-                sc = bm * cr_ev["wc_burgeon_m"]
-                b_pair = wc_sn_emp_base if ev_k == "wc_sand_emp" else wc_sn_un_base
-                rt = _rate(b_pair[0] * sc, b_pair[1] * sc) * ev_v
-                peak_inst = max(peak_inst, rt)
-                if rt > 0.0 and cur < pool_max - 1e-6:
-                    active_leeches.append((ev_t + 1.0, rt))
-            elif ev_k == "sb_hit":
-                rt = _rate(sb_base[0] * bm, sb_base[1] * bm)
-                peak_inst = max(peak_inst, rt)
-                if rt > 0.0 and cur < pool_max - 1e-6:
-                    active_leeches.append((ev_t + 1.0, rt))
-        _integrate(t_prev, tot_time)
-
-        avg_reg_s = tot_reg / max(0.01, tot_time)
-        avg_eff_reg_s = tot_eff_reg / max(0.01, tot_time)
-        avg_leech_s = tot_leech / max(0.01, tot_time)
-        energy_res = (tot_eff_reg + tot_leech - tot_cost_spent) - (cur - pool_max)
-        if oom_events == 0 and min_v > 1e-6:
-            assert abs(energy_res) < 1e-6, f"Resource energy conservation drift: {energy_res:.3e}"
-        return {
-            "min_pct": round(100.0 * min_v / max(1.0, pool_max), 1),
-            "end_pct": round(100.0 * cur / max(1.0, pool_max), 1),
-            "avg_regen_s": round(avg_reg_s, 1),
-            "avg_eff_regen_s": round(avg_eff_reg_s, 1),
-            "avg_eff_leech_s": round(avg_leech_s, 1),
-            "peak_inst_leech_s": round(peak_inst, 1),
-            "realized_cost_s": round(tot_cost_spent / max(0.01, tot_time), 1),
-            "energy_residual": round(energy_res, 9),
-            "oom_events": oom_events,
-            "sb_casts": prof_res["_sb_casts"],
-            "first_sb_t": prof_res["_first_sb_t"],
-            "icry_casts": prof_res["_icry_casts"],
-            "smark_casts": prof_res["_smark_casts"],
-            "p_blood_avg": prof_res["_p_blood_avg"],
-            "p_sand_avg": prof_res["_p_sand_avg"],
-            "zero_entry_p_blood_avg": prof_res["_zero_entry_p_blood_avg"],
-            "zero_entry_p_sand_avg": prof_res["_zero_entry_p_sand_avg"],
-            "sb_mark_stolen": prof_res["_sb_mark_stolen"],
-            "wc_mark_landed": prof_res["_wc_mark_landed"],
-            "tot_mark_consumed": prof_res.get("_tot_mark_consumed", 0.0),
-            "avg_sb_dur_s": prof_res.get("_avg_sb_dur_s", 0.0),
-            "wb_uptime_steady": prof_res.get("_wb_uptime_steady", 0.0),
-            "wb_uptime_ttk": prof_res.get("_wb_uptime_ttk", 0.0),
-            "fp_residual": prof_res.get("_fp_residual", 0.0),
-        }
+        return run_wc_resource_sim(
+            prof_res,
+            pool_max,
+            reg_ws1_s,
+            reg_ws2_s,
+            drain_s,
+            leech_pct_val,
+            leech_inc_mult,
+            use_ws1_ruin=use_ws1_ruin,
+            is_maa_early_real=is_maa_early_real,
+            cyc_spin_mps=cyc_spin_mps,
+        )
 
     # Sustain Audit — Exact PoE2 1.0 Expiry-Split Single-Instance Leech (Keywords.txt:412-422) & Zero-Flask Early Mana Audit!
     sustain_detail: dict[str, float] = {}
@@ -4682,6 +4773,7 @@ def simulate_v3_build_tier(
                 exp_res,
                 _all_events=tr_w["all_events"],
                 _ev_buff_mults=tr_w["ev_buff_mults"],
+                _ev_emp_probs=None,
                 _cycle_records=tr_w["cycle_records"],
                 _tot_sched_t=tr_w["tot_t"],
             )

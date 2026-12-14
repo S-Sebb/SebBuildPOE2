@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import math
 import re
 import xml.etree.ElementTree as ET
 
@@ -252,3 +253,128 @@ def test_zh_tw_tooltips_and_berserk_max_rage():
             f"{fn} Berserk tooltip should report {expected_rage} max Rage: {berserk['additional_text']}"
         )
         assert "35 層盛怒" not in berserk["additional_text"]
+
+
+def test_correlated_impale_queue_preserves_cast_level_empowerment():
+    # Scenario 1: 1 existing Impale stack + a 2-hit Cyclone cast at p_emp = 0.4375 (q_unemp = 0.5625).
+    # In the empowered branch (0.4375), neither hit extracts; in the unempowered branch (0.5625),
+    # Hit 1 consumes the entire stack and Hit 2 finds an empty queue -> expected total extracted = 0.5625 (NOT 1.0!).
+    q = v4.CorrelatedImpaleQueue(p_mit_imp=1.0, max_stacks=20.0)
+    q.push(pre_mit_phys_val=1000.0, weight=1.0, cast_id=1)  # strength = 300.0, weight = 1.0
+
+    dmg_hit1 = q.extract_hit(hit_prob=1.0, p_emp=0.4375, cast_id=2)
+    q.push(pre_mit_phys_val=200.0, weight=0.4375, cast_id=2)
+    dmg_hit2 = q.extract_hit(hit_prob=1.0, p_emp=0.4375, cast_id=2)
+    q.push(pre_mit_phys_val=200.0, weight=0.4375, cast_id=2)
+
+    assert math.isclose(dmg_hit1, 0.5625 * 300.0, rel_tol=1e-12)
+    assert math.isclose(dmg_hit2, 0.0, abs_tol=1e-12)
+    assert math.isclose(q.extracted_total, 0.5625, rel_tol=1e-12)
+
+    # A subsequent deterministic unempowered cast (cast_id=3, p_emp=0.0) extracts the remaining 0.4375 of stack 1
+    # plus 0.5625 from cast 2's pushed stacks (total 1.0 stack extracted by that single hit).
+    dmg_next = q.extract_hit(hit_prob=1.0, p_emp=0.0, cast_id=3)
+    assert math.isclose(dmg_next, 0.4375 * 300.0 + 0.5625 * 60.0, rel_tol=1e-12)
+
+    # Scenario 2: 2 existing stacks (300 and 200) + a 2-hit cast at p_emp = 0.4375 extracts 0.5625 of each (1.125 total).
+    q2 = v4.CorrelatedImpaleQueue(p_mit_imp=1.0, max_stacks=20.0)
+    q2.push(pre_mit_phys_val=1000.0, weight=1.0, cast_id=1)  # 300
+    q2.push(pre_mit_phys_val=2000.0 / 3.0, weight=1.0, cast_id=1)  # 200
+    d1 = q2.extract_hit(hit_prob=1.0, p_emp=0.4375, cast_id=2)
+    d2 = q2.extract_hit(hit_prob=1.0, p_emp=0.4375, cast_id=2)
+    assert math.isclose(d1, 0.5625 * 300.0, rel_tol=1e-12)
+    assert math.isclose(d2, 0.5625 * 200.0, rel_tol=1e-12)
+    assert math.isclose(q2.extracted_total, 1.125, rel_tol=1e-12)
+    assert math.isclose(q2.total_weight(), 0.875, rel_tol=1e-12)
+
+
+def test_sustain_leech_replay_uses_empowered_damage_and_probabilities():
+    # 1. 40,000-capped PoE2 1.0 Leech must be evaluated separately for empowered vs unempowered BEFORE weighting.
+    # Unempowered: (30000 tot, 30000 phys) -> uncapped phys = 30000.
+    # Empowered:   (60000 tot, 36000 phys) -> capped at 40000 preserving 60% phys ratio -> capped phys = 24000.
+    # True weighted rate at p_emp=0.5: 0.5*(24000) + 0.5*(30000) = 27000 * 0.10 * 0.10 = 270.0/s
+    # (vs wrong pre-averaged hit (45000, 33000) -> 293.33/s!).
+    rate = v4.eval_empowered_leech_rate(
+        un_pair=(30000.0, 30000.0),
+        emp_pair=(60000.0, 36000.0),
+        scale=1.0,
+        p_emp=0.5,
+        leech_pct_val=10.0,
+        leech_inc_mult=1.0,
+    )
+    assert math.isclose(rate, 270.0, rel_tol=1e-12)
+
+    # 2. Verify run_wc_resource_sim propagates empowered damage pairs and Tireless/per-cast p_emp into realized leech.
+    all_ev = [
+        (0.0, "cost_icry", 100.0, False, 0),
+        (0.2, "cost_wc", 100.0, False, 0),
+        (0.5, "cost_bb", 100.0, False, 0),
+        (0.6, "cyc_hit", 50.0, False, 0),
+        (0.8, "ss_hit", 50.0, False, 0),
+        (1.0, "cost_sb", 100.0, False, 0),
+        (1.2, "sb_hit", 0.0, False, 0),
+    ]
+    cyc_recs = [{"t_cyc_start": 0.6, "wt": 0.2, "wc_burgeon_m": 1.0, "p_blood": 1.0, "icry_win": None}]
+    base_prof = {
+        "_all_events": all_ev,
+        "_ev_buff_mults": [1.0] * len(all_ev),
+        "_cycle_records": cyc_recs,
+        "_tot_sched_t": 2.5,
+        "_max_emp_charges": 2,
+        "_p_tireless_keep": 0.25,
+        "_wc_st_un": (1000.0, 1000.0),
+        "_wc_st_emp": (2000.0, 1800.0),
+        "_wc_sn_un": (1000.0, 1000.0),
+        "_wc_sn_emp": (2000.0, 1800.0),
+        "_cyc_one": (5000.0, 5000.0),
+        "_cyc_one_emp": (15000.0, 12000.0),
+        "_bw_one": (0.0, 0.0),
+        "_bw_one_emp": (0.0, 0.0),
+        "_ss_one": (5000.0, 5000.0),
+        "_ss_one_emp": (15000.0, 12000.0),
+        "_ss_disk_one": (0.0, 0.0),
+        "_ss_disk_one_emp": (0.0, 0.0),
+        "_bb_strike_one": (0.0, 0.0),
+        "_bb_strike_one_emp": (0.0, 0.0),
+        "_bb_expl_one": (0.0, 0.0),
+        "_bb_expl_one_emp": (0.0, 0.0),
+        "_sb_one": (5000.0, 5000.0),
+        "_sb_one_emp": (20000.0, 16000.0),
+        "_sb_casts": 1,
+        "_first_sb_t": 1.0,
+        "_icry_casts": 1,
+        "_smark_casts": 0,
+        "_p_blood_avg": 1.0,
+        "_p_sand_avg": 1.0,
+        "_zero_entry_p_blood_avg": 1.0,
+        "_zero_entry_p_sand_avg": 1.0,
+        "_sb_mark_stolen": 0.0,
+        "_wc_mark_landed": 0.0,
+    }
+    rs_emp = v4.run_wc_resource_sim(
+        base_prof,
+        pool_max=3000.0,
+        reg_ws1_s=0.0,
+        reg_ws2_s=0.0,
+        drain_s=200.0,
+        leech_pct_val=10.0,
+        leech_inc_mult=1.0,
+        use_ws1_ruin=False,
+        is_maa_early_real=False,
+        cyc_spin_mps=4.0,
+    )
+    prof_unemp = dict(base_prof, _ev_emp_probs=[0.0] * len(all_ev))
+    rs_unemp = v4.run_wc_resource_sim(
+        prof_unemp,
+        pool_max=3000.0,
+        reg_ws1_s=0.0,
+        reg_ws2_s=0.0,
+        drain_s=200.0,
+        leech_pct_val=10.0,
+        leech_inc_mult=1.0,
+        use_ws1_ruin=False,
+        is_maa_early_real=False,
+        cyc_spin_mps=4.0,
+    )
+    assert rs_emp["peak_inst_leech_s"] > rs_unemp["peak_inst_leech_s"]
+    assert rs_emp["avg_eff_leech_s"] > rs_unemp["avg_eff_leech_s"]
