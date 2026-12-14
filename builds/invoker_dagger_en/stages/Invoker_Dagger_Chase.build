@@ -1,7 +1,7 @@
 {
   "name": "Invoker Dagger Chase",
   "author": "PoE2 1.0 Invoker Dagger v9.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2d8e5",
+  "link": "https://poe.ninja/poe2/pob/2d9a9",
   "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Res + Mana Flask | Vorana's Boon (+5% All Res).\n\n<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice (Triple-Ele Shades shatter packs cleanly).\n<orange>{Boss:} Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault.\n\n<rgb(110, 195, 255)>{Note:} Zero passive, travel, or Ascendancy respecs (keeps Sunder)! Bind all skills to Set II with locked Dual Honed Daggers for Rigwald's Ferocity; prioritize Megalomaniac (Patient Barrier) before DPS jewels.",
   "ascendancy": "Monk2",
   "passives": [
