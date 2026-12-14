@@ -26,6 +26,15 @@ def _contains_version_token(text: str, version: str) -> bool:
     return bool(re.search(rf"(?<![A-Za-z0-9_.])v?{re.escape(version)}(?![A-Za-z0-9_.])", text))
 
 
+def _assert_doc_contains_version(doc_path: Path, version: str, label: str = "current project version") -> str:
+    rel = doc_path.relative_to(P.REPO_ROOT)
+    assert doc_path.is_file(), f"Missing required doc {rel}"
+    text = doc_path.read_text(encoding="utf-8")
+    assert text.strip(), f"{rel} is empty"
+    assert _contains_version_token(text, version), f"{rel} does not reference {label} {version}"
+    return text
+
+
 def test_project_version_single_source_of_truth():
     assert P.PROJECT_VERSION_FILE.is_file(), "Missing root VERSION file"
     root_version = P.PROJECT_VERSION_FILE.read_text(encoding="utf-8").strip()
@@ -43,52 +52,23 @@ def test_project_version_single_source_of_truth():
 def test_docs_reference_current_project_and_build_versions():
     project_version = get_project_version()
     readme_path = P.REPO_ROOT / "README.md"
-    doc_files = [readme_path, *sorted((P.REPO_ROOT / "docs").glob("*.md"))]
-    assert len(doc_files) >= 3
+    docs_dir = P.REPO_ROOT / "docs"
+    doc_files = [readme_path, *sorted(docs_dir.glob("*.md"))]
+    assert {docs_dir / "BUILD_PRINCIPLES.md", docs_dir / "ASSUMPTIONS.md"}.issubset(doc_files)
 
     for doc_path in doc_files:
-        text = doc_path.read_text(encoding="utf-8")
-        assert _contains_version_token(text, project_version), (
-            f"{doc_path.relative_to(P.REPO_ROOT)} does not reference current project version {project_version}"
-        )
+        _assert_doc_contains_version(doc_path, project_version)
 
     readme_text = readme_path.read_text(encoding="utf-8")
-    for manifest in list_build_manifests():
+    manifests = list_build_manifests()
+    assert manifests, "Expected at least one build subfolder with manifest.json"
+    for manifest in manifests:
         assert _contains_version_token(readme_text, manifest.version), (
             f"README.md does not reference build {manifest.id} version {manifest.version}"
         )
-
-
-def test_global_and_build_principles_and_assumptions_docs():
-    project_version = get_project_version()
-
-    for rel_doc in ("docs/BUILD_PRINCIPLES.md", "docs/ASSUMPTIONS.md"):
-        doc_path = P.REPO_ROOT / rel_doc
-        assert doc_path.is_file(), f"Missing required global doc {rel_doc}"
-        text = doc_path.read_text(encoding="utf-8")
-        assert _contains_version_token(text, project_version), (
-            f"{rel_doc} does not reference current project version {project_version}"
-        )
-
-    manifest_dirs = sorted(
-        p
-        for p in P.BUILDS_DIR.iterdir()
-        if p.is_dir() and not p.name.startswith(".") and (p / "manifest.json").is_file()
-    )
-    assert manifest_dirs, "Expected at least one build subfolder with manifest.json"
-
-    for build_dir in manifest_dirs:
-        principles_path = build_dir / "PRINCIPLES.md"
-        assert principles_path.is_file(), f"Missing build-specific {principles_path.relative_to(P.REPO_ROOT)}"
-        text = principles_path.read_text(encoding="utf-8")
-        assert text.strip(), f"{principles_path.relative_to(P.REPO_ROOT)} is empty"
-        assert _contains_version_token(text, project_version), (
-            f"{principles_path.relative_to(P.REPO_ROOT)} does not reference current project version {project_version}"
-        )
-        manifest = get_build_manifest(build_dir.name)
-        assert _contains_version_token(text, manifest.version), (
-            f"{principles_path.relative_to(P.REPO_ROOT)} does not reference build version {manifest.version}"
-        )
+        principles_path = P.BUILDS_DIR / manifest.id / "PRINCIPLES.md"
+        _assert_doc_contains_version(principles_path, project_version)
+        _assert_doc_contains_version(principles_path, manifest.version, label=f"build {manifest.id} version")
 
 
 def test_build_subfolders_and_manifests():
