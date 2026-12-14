@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run full 48-cycle discrete-event Master at Arms Sword v7.1 Endgame optimization & sensitivity matrix."""
+"""Run full 48-cycle discrete-event Master at Arms Sword Endgame optimization, 9-family jewel search & sensitivity matrix."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from collections.abc import Iterable, Sequence
 
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import paths as _P
+from sebbuild_poe2.core.versions import get_build_manifest
 from sebbuild_poe2.maa_sword import engine as v4
 from sebbuild_poe2.maa_sword import items_v4 as v4s
 
@@ -29,18 +30,32 @@ def verify_connected(nodes: set[str], root: str, adj: dict[str, set[str]]) -> bo
 
 
 def find_connected_ws1_clear_6(shared_nodes: set[str], alloc_nodes: set[str], root: str, tg: v4.TreeGraph) -> list[str]:
-    """Find a 100% connected 6-node Set I Clear/Mobility/Regen branch disjoint from alloc_nodes and rooted on shared_nodes."""
+    """Find a 100% connected 6-node Set I Clear/Mobility/Regen branch disjoint from alloc_nodes and rooted near `root` (Act 2 compatible)."""
     # Prefer verified MAA_WS1_RUIN_6 if completely disjoint and connected to shared_nodes
     cand = set(v4.MAA_WS1_RUIN_6)
     if not (cand & alloc_nodes) and verify_connected(shared_nodes | cand, root, tg.adj):
         return sorted(cand, key=int)
-    # Otherwise greedily grow 6 highest-clear-value (AoE / MS / Life Regen / Attack Speed / Armour-EV) non-Jewel, non-Keystone nodes adjacent to shared_nodes!
+    # Compute hop distances from root inside shared_nodes so Set I attaches near Duelist start
+    # (guaranteeing Act 2's 36-point tree can reach Set I's attachment without exceeding its budget!).
+    dist_sh: dict[str, int] = {root: 0}
+    dq = [root]
+    while dq:
+        u = dq.pop(0)
+        for nb in tg.adj.get(u, ()):
+            if nb in shared_nodes and nb not in dist_sh:
+                dist_sh[nb] = dist_sh[u] + 1
+                dq.append(nb)
+    near_anchors = {u for u, d in dist_sh.items() if d <= 10}
+    if len(near_anchors) < 4:
+        near_anchors = {u for u, d in dist_sh.items() if d <= 16}
+
+    # Greedily grow 6 highest-clear-value (AoE / MS / Life Regen / Attack Speed / Armour-EV) non-Jewel, non-Keystone nodes
+    # rooted on near_anchors (preferring contiguous expansion of picked so Set I forms 1 compact branch!).
     picked: set[str] = set()
-    frontier_base = shared_nodes | {root}
     for _ in range(6):
         best_n = None
         best_sc = -1e9
-        cur = frontier_base | picked
+        cur = near_anchors | picked
         cands: set[str] = set()
         for u in cur:
             for nb in tg.adj.get(u, ()):
@@ -49,10 +64,20 @@ def find_connected_ws1_clear_6(shared_nodes: set[str], alloc_nodes: set[str], ro
                     if nobj.get("isJewelSocket") or nobj.get("isKeystone") or nobj.get("ascendancyId"):
                         continue
                     cands.add(nb)
+        if not cands:
+            for u in shared_nodes | {root} | picked:
+                for nb in tg.adj.get(u, ()):
+                    if nb not in alloc_nodes and nb not in picked and nb != root:
+                        nobj = tg.eff_nodes.get(nb, {})
+                        if nobj.get("isJewelSocket") or nobj.get("isKeystone") or nobj.get("ascendancyId"):
+                            continue
+                        cands.add(nb)
         for nb in sorted(cands, key=int):
             nobj = tg.eff_nodes[nb]
             stxt = " ".join(nobj.get("stats", [])).lower()
             sc = 0.0
+            if picked and any(adj_u in picked for adj_u in tg.adj.get(nb, ())):
+                sc += 4.0  # Keep Set I as one compact near-root branch
             if "area of effect" in stxt:
                 sc += 5.0
             if "movement speed" in stxt:
@@ -318,7 +343,7 @@ def _maa_loadout_objective(res: dict) -> float:
     )
 
 
-def _check_ws1_attrs_ok(
+def _ws1_attr_shortfalls(
     res: dict,
     bp: v4.V3Blueprint,
     items: list[v4.v2_mod.LiteralItem],
@@ -326,12 +351,14 @@ def _check_ws1_attrs_ok(
     disc_nodes: Sequence[str],
     eff_nodes: dict[str, dict],
     geom: je.PassiveTreeGeometry,
-) -> bool:
-    """Verify Weapon Set I (shared + ws1_nodes + disconnected_nodes) satisfies Str/Dex/Int requirements."""
+    *,
+    tmap_override: dict[str, str] | None = None,
+) -> tuple[int, int, int]:
+    """Return (short_str, short_dex, short_int) for Weapon Set I (shared + ws1_nodes + disconnected_nodes)."""
     ws1_nodes = res.get("weapon_set_1_nodes") or []
     ws2_nodes = res.get("weapon_set_2_nodes") or []
     if not ws1_nodes:
-        return True
+        return (0, 0, 0)
     ws1_full = sorted((set(res["alloc_nodes"]) - set(ws2_nodes)) | set(ws1_nodes), key=int)
     non_jwl = [it for it in items if not it.slot.startswith("Jewel")]
     agg_g = v4.v3items.aggregate_v3_loadout(non_jwl, weapon_attr_red_pct=bp.weapon_attr_red_pct)["global"]
@@ -353,7 +380,7 @@ def _check_ws1_attrs_ok(
     cs = (cb_s + tst1["str"] + agg_g.get("str", 0.0)) * pm_s
     cd = (cb_d + tst1["dex"] + agg_g.get("dex", 0.0)) * pm_d
     ci = (cb_i + tst1["int"] + agg_g.get("int", 0.0)) * pm_i
-    tmap = dict(res["travel_allocs"])
+    tmap = dict(tmap_override if tmap_override is not None else res["travel_allocs"])
     for tnid, ch in res.get("ws1_travel_allocs", {}).items():
         tmap[tnid] = ch
     for tnid in tr1:
@@ -367,8 +394,80 @@ def _check_ws1_attrs_ok(
             ci += step * pm_i
     attrs = res["attributes"]
     return (
-        math.floor(cs) >= attrs["req_str"] and math.floor(cd) >= attrs["req_dex"] and math.floor(ci) >= attrs["req_int"]
+        max(0, int(attrs["req_str"]) - math.floor(cs)),
+        max(0, int(attrs["req_dex"]) - math.floor(cd)),
+        max(0, int(attrs["req_int"]) - math.floor(ci)),
     )
+
+
+def _check_ws1_attrs_ok(
+    res: dict,
+    bp: v4.V3Blueprint,
+    items: list[v4.v2_mod.LiteralItem],
+    jewels: Sequence[je.Jewel],
+    disc_nodes: Sequence[str],
+    eff_nodes: dict[str, dict],
+    geom: je.PassiveTreeGeometry,
+) -> bool:
+    """Verify Weapon Set I (shared + ws1_nodes + disconnected_nodes) satisfies Str/Dex/Int requirements."""
+    return _ws1_attr_shortfalls(res, bp, items, jewels, disc_nodes, eff_nodes, geom) == (0, 0, 0)
+
+
+def _repair_ws1_travel_allocs(
+    res: dict,
+    bp: v4.V3Blueprint,
+    tier: str,
+    items: list[v4.v2_mod.LiteralItem],
+    jewels: Sequence[je.Jewel],
+    disc_nodes: Sequence[str],
+    eff_nodes: dict[str, dict],
+    geom: je.PassiveTreeGeometry,
+    *,
+    ws2_list: list[str] | None,
+    ws1_list: list[str] | None,
+    amulet_anoint: str | None,
+) -> dict | None:
+    """Flip shared travel nodes (never WS2-only nodes) so BOTH Set I and Set II meet attribute reqs, then re-simulate."""
+    if _ws1_attr_shortfalls(res, bp, items, jewels, disc_nodes, eff_nodes, geom) == (0, 0, 0):
+        return res
+    ws2_set = set(res.get("weapon_set_2_nodes") or ())
+    tmap = dict(res["travel_allocs"])
+    for _ in range(12):
+        short_s, short_d, short_i = _ws1_attr_shortfalls(
+            res, bp, items, jewels, disc_nodes, eff_nodes, geom, tmap_override=tmap
+        )
+        if short_s == 0 and short_d == 0 and short_i == 0:
+            break
+        shared_str = [n for n in sorted(tmap, key=int) if tmap[n] == "str" and n not in ws2_set]
+        if short_d > 0 and shared_str:
+            tmap[shared_str[0]] = "dex"
+        elif short_i > 0 and shared_str:
+            tmap[shared_str[0]] = "int"
+        else:
+            break
+    if tmap == res["travel_allocs"]:
+        return None
+    if _ws1_attr_shortfalls(res, bp, items, jewels, disc_nodes, eff_nodes, geom, tmap_override=tmap) != (0, 0, 0):
+        return None
+    try:
+        repaired = v4.simulate_v3_build_tier(
+            bp,
+            tier,
+            fixed_alloc_nodes=res["alloc_nodes"],
+            travel_allocs_override=tmap,
+            ws2_nodes_override=ws2_list,
+            ws1_nodes_override=ws1_list,
+            items_override=items,
+            jewel_loadout=jewels,
+            disconnected_nodes=disc_nodes,
+            amulet_anoint=amulet_anoint,
+            enforce_price_cap=True,
+        )
+    except (ValueError, AssertionError):
+        return None
+    if not _check_ws1_attrs_ok(repaired, bp, items, jewels, disc_nodes, eff_nodes, geom):
+        return None
+    return repaired
 
 
 def _proxy_score_jewel(
@@ -1373,6 +1472,8 @@ def optimize_maa_jewels(
     ) = None
     family_best: dict[str, dict[str, object]] = {}
     evaluated = 0
+    reject_counts: dict[str, int] = {"sim_exc": 0, "ws1_attr": 0, "sustain": 0, "spirit": 0}
+    sample_exc: str = ""
 
     for combo in ordered_combos:
         jewels_t = tuple(c.jewel for c in combo)
@@ -1396,16 +1497,38 @@ def optimize_maa_jewels(
                 amulet_anoint=amulet_anoint,
                 enforce_price_cap=True,
             )
-        except (ValueError, AssertionError):
+        except (ValueError, AssertionError) as exc:
+            reject_counts["sim_exc"] += 1
+            if not sample_exc:
+                sample_exc = str(exc)
             continue
+
+        # Repair shared travel attributes if default Set II allocation left Set I short (e.g. Chase Untouchable -5 Dex)
+        repaired = _repair_ws1_travel_allocs(
+            res,
+            bp,
+            tier,
+            items,
+            jewels_t,
+            disc_t,
+            eff_nodes,
+            geom,
+            ws2_list=ws2_list,
+            ws1_list=ws1_list,
+            amulet_anoint=amulet_anoint,
+        )
+        if repaired is None:
+            reject_counts["ws1_attr"] += 1
+            continue
+        res = repaired
 
         # Hard acceptance gates — NEVER bypassed!
         sd = res["offense"]["sustain_detail"]
         if not sd.get("sustain_ok", False):
+            reject_counts["sustain"] += 1
             continue
         if res["spirit"]["used"] > res["spirit"]["total"]:
-            continue
-        if not _check_ws1_attrs_ok(res, bp, items, jewels_t, disc_t, eff_nodes, geom):
+            reject_counts["spirit"] += 1
             continue
 
         sc = _maa_loadout_objective(res)
@@ -1428,9 +1551,10 @@ def optimize_maa_jewels(
 
     if best_payload is None:
         req_note = f", required prior_disconnected_nodes={sorted(prior_disc_req, key=int)}" if prior_disc_req else ""
+        exc_note = f", sample_exc={sample_exc!r}" if sample_exc else ""
         raise RuntimeError(
             f"No legal MAA jewel loadout satisfied all hard acceptance gates for tier={tier!r} "
-            f"(evaluated {evaluated} candidates across {len(sockets)} sockets{req_note})"
+            f"(evaluated {evaluated} candidates across {len(sockets)} sockets, rejects={reject_counts}{exc_note}{req_note})"
         )
 
     w_jwl, w_disc, w_trim, w_res, w_price, w_pprices = best_payload
@@ -1450,9 +1574,9 @@ def optimize_maa_jewels(
 
 def main():
     t0 = time.time()
+    build_ver = get_build_manifest("maa_sword_zh_tw").version
     bps = v4.get_v3_blueprints()
     maa_v6 = next(b for b in bps if b.key == "master_at_arms_blood_sand_sword")
-    v3_old = json.loads(_P.MAA_V3_BASELINE_JSON.read_text())["master_at_arms_blood_sand_sword"]
 
     maa_v7_base = dataclasses.replace(
         maa_v6,
@@ -1532,7 +1656,9 @@ def main():
         return sorted(cur, key=int)
 
     # 1. Optimize Late (Lv92) fresh with Cloak of Flame + Deafening Cries Set II (0 mid-boss swaps!)
-    print("1. Optimizing MAA v7.3 Late (Lv92, Cloak + Malice + Atalui + Deafening Cries Set II)...", flush=True)
+    print(
+        f"1. Optimizing MAA v{build_ver} Late (Lv92, Cloak + Malice + Atalui + Deafening Cries Set II)...", flush=True
+    )
     res_late_tmp = v4.simulate_v3_build_tier(maa_v7_base, "late", items_override=late_items)
     tg = v4.TreeGraph(
         "Duelist", ascendancy_id="Duelist1", asc_nodes=maa_v7_base.asc_nodes, roots=[res_late_tmp["root_node"]]
@@ -1557,7 +1683,7 @@ def main():
 
     # 2. Optimize Chase (Lv96) fresh with same Jewel Sockets + Deafening Cries Set II!
     print(
-        "2. Optimizing MAA v7.3 Chase (Lv96, 87/100 Sp, Cloak + Malice + Rakiata + Deafening Cries Set II)...",
+        f"2. Optimizing MAA v{build_ver} Chase (Lv96, 87/100 Sp, Cloak + Malice + Rakiata + Deafening Cries Set II)...",
         flush=True,
     )
     res_chase_tmp = v4.simulate_v3_build_tier(
@@ -1871,6 +1997,21 @@ def main():
     )
     res_chase = opt_j_chase.sim_result
 
+    # 6. Sync all 4 post-jewel tiers with the exact exported monotonic Act 1 -> Late + Chase travel plan
+    #    so data/results/maa_sword_results.json matches fresh simulate_v3_build_tier() on shipped .build stages 1-to-1!
+    print("5. Syncing post-jewel Early / Mid / Late / Chase with exact exported monotonic travel plan...", flush=True)
+    from sebbuild_poe2.maa_sword import builder as maa_builder
+
+    synced = maa_builder.sync_endgame_with_monotonic_travel(
+        res_early,
+        res_mid,
+        res_late,
+        res_chase,
+        karui_lesson=win_lesson,
+        chase_use_atalui=use_atalui_chase,
+    )
+    res_early, res_mid, res_late, res_chase = synced["E"], synced["M"], synced["L"], synced["C"]
+
     # Hard monotonicity & connectivity assertions (Stages 7-9 preserve both connected & disconnected passives)!
     assert set(res_early["alloc_nodes"]).issubset(set(res_mid["alloc_nodes"])) and set(res_mid["alloc_nodes"]).issubset(
         set(res_late["alloc_nodes"])
@@ -1893,7 +2034,7 @@ def main():
     out = {"early": res_early, "mid": res_mid, "late": res_late, "chase": res_chase, "sensitivity": sens}
     _P.MAA_RESULTS_JSON.write_text(json.dumps(out, indent=2))
 
-    print(f"\n=== MASTER AT ARMS SWORD v7.1 AUDITED 48-CYCLE RESULTS ({time.time() - t0:.1f}s) ===")
+    print(f"\n=== MASTER AT ARMS SWORD v{build_ver} AUDITED 48-CYCLE RESULTS ({time.time() - t0:.1f}s) ===")
     for k in ("early", "mid", "late", "chase"):
         r = out[k]
         o, d = r["offense"], r["defenses"]

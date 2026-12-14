@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-PoE2 1.0 Master at Arms Sword v7.1 — 10-Stage Progression Builder (Official zh-TW), PoB2 XML Exporter & Hard Legality Gate.
+PoE2 1.0 Master at Arms Sword — 10-Stage Progression Builder (Official zh-TW), PoB2 XML Exporter & Hard Legality Gate.
 
-Single-source-of-truth builder reading directly from audited duelist_v4_results.json:
+Single-source-of-truth builder reading directly from audited maa_sword_results.json and manifest.json:
   - Cloak of Flame (50% Phys taken as Fire, 2x Greater Body Rune = +150 Life) across Early/Mid/Late/Chase
   - Weapon Mastery: Malice (8478, Empowered Attacks Impale) + Deafening Cries on Set II -> ZERO mid-boss weapon swaps!
   - Weapon Mastery: Ruin (32805, +1 Glory/kill) on Set I strictly for Rending Dash clearing!
@@ -29,11 +29,19 @@ from sebbuild_poe2.core import export_helpers as exp3
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.core.tree_graph import TreeGraph
+from sebbuild_poe2.core.versions import get_build_manifest
 from sebbuild_poe2.maa_sword import engine as v4
 from sebbuild_poe2.maa_sword import items as v3items
 from sebbuild_poe2.maa_sword import items_base as v2items
 from sebbuild_poe2.maa_sword import items_v4 as v4s
 from sebbuild_poe2.maa_sword import optimizer as v4r
+
+BUILD_ID = "maa_sword_zh_tw"
+
+
+def _get_build_version() -> str:
+    return get_build_manifest(BUILD_ID).version
+
 
 OUT_ROOT = _P.MAA_BUILD_ROOT
 OUT_STAGES = _P.MAA_STAGES_DIR
@@ -383,14 +391,34 @@ def grow_campaign_inside_early(
     # Exact PoE2 1.0 Act 1-6 strictly monotonic progression grown directly inside Early (ZERO Projectile waste, ZERO Act 1 -> Late respecs!)
     cur: set[str] = set()
     out: dict[int, list[str]] = {}
-    ws1_attach = sorted({nb for u in (ws1_nodes or ()) for nb in tg.adj.get(u, ()) if nb in early_set}, key=int)
+    # Partition ws1_nodes into connected components; each component only needs ONE (its closest!) attachment node in Act 2
+    ws1_set = {str(u) for u in (ws1_nodes or ())}
+    ws1_comps: list[set[str]] = []
+    seen_w1: set[str] = set()
+    for u in sorted(ws1_set, key=int):
+        if u in seen_w1:
+            continue
+        comp = {u}
+        dq_c = deque([u])
+        seen_w1.add(u)
+        while dq_c:
+            x = dq_c.popleft()
+            for nb in tg.adj.get(x, ()):
+                if nb in ws1_set and nb not in seen_w1:
+                    seen_w1.add(nb)
+                    comp.add(nb)
+                    dq_c.append(nb)
+        ws1_comps.append(comp)
+
     for st_i, bgt in [(1, 19), (2, 36), (3, 56), (4, 70), (5, 80), (6, 89)]:
-        if st_i == 2 and ws1_attach:
-            # Connect shortest paths inside early_set to ALL ws1 attachment nodes so Set I stays 100% connected from Act 2 -> Chase!
-            for target_att in ws1_attach:
-                if target_att in cur:
+        if st_i == 2 and ws1_comps:
+            # Connect shortest path inside early_set to the closest attachment node of EACH ws1 component so Set I stays 100% connected from Act 2 -> Chase!
+            for comp in ws1_comps:
+                comp_att = {nb for u in comp for nb in tg.adj.get(u, ()) if nb in early_set or nb == DUELIST_ROOT}
+                if not comp_att or (comp_att & (cur | {DUELIST_ROOT})):
                     continue
-                par_w, vis_w = {}, set(cur) | {DUELIST_ROOT}
+                par_w: dict[str, str] = {}
+                vis_w = set(cur) | {DUELIST_ROOT}
                 dq_w = deque(sorted(vis_w, key=int))
                 hit = None
                 while dq_w and hit is None:
@@ -399,7 +427,7 @@ def grow_campaign_inside_early(
                         if nb not in vis_w:
                             vis_w.add(nb)
                             par_w[nb] = u
-                            if nb == target_att:
+                            if nb in comp_att:
                                 hit = nb
                                 break
                             dq_w.append(nb)
@@ -518,38 +546,74 @@ def build_monotonic_travel_plan(
             else:
                 new_tr.append(tnid)
 
-        def any_future_needs(kind: str, _idx: int = idx_s) -> bool:
+        def _future_stage_needs(j: int, cur_tnid: str) -> tuple[int, int, int, int]:
+            """Return (slack, need_str, need_dex, need_int) for future stage j if cur_tnid is in tr_j."""
+            _, _, r_s, r_d, r_i, g_s, g_d, g_i, t_j, tr_j, tl_j, pm_s_j, pm_d_j, pm_i_j = precomp[j]
+            if cur_tnid not in tr_j:
+                return (999, 0, 0, 0)
+            ts_j = sum(5.0 * max(0.0, 1.0 + tl_j.get(n, 0.0)) for n in tr_j if plan.get(n) == "str")
+            td_j = sum(5.0 * max(0.0, 1.0 + tl_j.get(n, 0.0)) for n in tr_j if plan.get(n) == "dex")
+            ti_j = sum(5.0 * max(0.0, 1.0 + tl_j.get(n, 0.0)) for n in tr_j if plan.get(n) == "int")
+            sh_s = max(0.0, r_s - math.floor((11.0 + t_j["str"] + g_s + ts_j) * pm_s_j))
+            sh_d = max(0.0, r_d - math.floor((11.0 + t_j["dex"] + g_d + td_j) * pm_d_j))
+            sh_i = max(0.0, r_i - math.floor((7.0 + t_j["int"] + g_i + ti_j) * pm_i_j))
+            rem_after = [n for n in tr_j if n not in plan and n != cur_tnid]
+            step_base = min((5.0 * max(0.0, 1.0 + tl_j.get(n, 0.0)) for n in rem_after), default=5.0)
+            if step_base <= 1e-9:
+                step_base = 5.0
+            ns = math.ceil(sh_s / (step_base * pm_s_j)) if sh_s > 0 else 0
+            nd = math.ceil(sh_d / (step_base * pm_d_j)) if sh_d > 0 else 0
+            ni = math.ceil(sh_i / (step_base * pm_i_j)) if sh_i > 0 else 0
+            slack = len(rem_after) - (ns + nd + ni)
+            return (slack, ns, nd, ni)
+
+        def _pick_future_attr(cur_tnid: str, _idx: int = idx_s) -> str:
+            """Earliest-deadline / minimum-slack monotonic selector across all future stages."""
+            critical: list[tuple[int, int, int, int, int]] = []
+            earliest_need: tuple[int, int, int, int] | None = None
             for j in range(_idx + 1, len(precomp)):
-                _, _, _, r_d, r_i, _, g_d, g_i, t_j, tr_j, tl_j, _, pm_d_j, pm_i_j = precomp[j]
-                if kind == "int":
-                    ti_j = sum(5.0 * max(0.0, 1.0 + tl_j.get(n, 0.0)) for n in tr_j if plan.get(n) == "int")
-                    if math.floor((7.0 + t_j["int"] + g_i + ti_j) * pm_i_j) < r_i:
-                        return True
-                if kind == "dex":
-                    td_j = sum(5.0 * max(0.0, 1.0 + tl_j.get(n, 0.0)) for n in tr_j if plan.get(n) == "dex")
-                    if math.floor((11.0 + t_j["dex"] + g_d + td_j) * pm_d_j) < r_d:
-                        return True
-            return False
+                slack, ns, nd, ni = _future_stage_needs(j, cur_tnid)
+                if ns + nd + ni <= 0:
+                    continue
+                if earliest_need is None:
+                    earliest_need = (j, ns, nd, ni)
+                if slack < 0:
+                    critical.append((slack, j, ns, nd, ni))
+            if critical:
+                critical.sort(key=lambda x: (x[0], x[1]))
+                _, _, ns, nd, ni = critical[0]
+                if ni > 0:
+                    return "int"
+                if nd > 0:
+                    return "dex"
+                if ns > 0:
+                    return "str"
+            if earliest_need is not None:
+                _, ns, nd, ni = earliest_need
+                if ns > 0:
+                    return "str"
+                if nd > 0:
+                    return "dex"
+                if ni > 0:
+                    return "int"
+            return "str"
 
         for tnid in new_tr:
             tr_step = 5.0 * max(0.0, 1.0 + tl_ratio.get(tnid, 0.0))
             if math.floor(ci) < req_i:
-                plan[tnid] = "int"
-                ci += tr_step * pm_i
+                ch = "int"
             elif math.floor(cd) < req_d:
-                plan[tnid] = "dex"
-                cd += tr_step * pm_d
+                ch = "dex"
             elif math.floor(cs) < req_s:
-                plan[tnid] = "str"
-                cs += tr_step * pm_s
-            elif any_future_needs("int"):
-                plan[tnid] = "int"
+                ch = "str"
+            else:
+                ch = _pick_future_attr(tnid)
+            plan[tnid] = ch
+            if ch == "int":
                 ci += tr_step * pm_i
-            elif any_future_needs("dex"):
-                plan[tnid] = "dex"
+            elif ch == "dex":
                 cd += tr_step * pm_d
             else:
-                plan[tnid] = "str"
                 cs += tr_step * pm_s
         ts, td, ti = math.floor(cs), math.floor(cd), math.floor(ci)
         assert ts >= req_s and td >= req_d and ti >= req_i, (
@@ -2116,9 +2180,10 @@ def _build_stage_build_doc(
     for g_o in inv_slots:
         _assert_zh_clean(g_o["additional_text"], f"gear {g_o['inventory_id']}")
 
+    build_ver = _get_build_version()
     doc = {
         "name": sname,
-        "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v7.3 十階段流派包",
+        "author": f"流亡黯道 2 1.0 萬兵之主雙手劍 v{build_ver} 十階段流派包",
         "link": pob_url,
         "description": desc,
         "ascendancy": "Duelist1",
@@ -2342,19 +2407,22 @@ def export_endgame_stage_with_jewels(
     return doc, pob_xml
 
 
-def main() -> None:
-    OUT_STAGES.mkdir(parents=True, exist_ok=True)
-    POB_DIR.mkdir(parents=True, exist_ok=True)
-    for old in OUT_STAGES.glob("*.build"):
-        old.unlink()
-
-    v4_all = json.loads(V4_RES_PATH.read_text())
-    E_raw, M_raw, L_raw, C_raw = v4_all["early"], v4_all["mid"], v4_all["late"], v4_all["chase"]
-
+def sync_endgame_with_monotonic_travel(
+    E_raw: dict,
+    M_raw: dict,
+    L_raw: dict,
+    C_raw: dict,
+    *,
+    karui_lesson: str | None = None,
+    chase_use_atalui: bool | None = None,
+) -> dict:
+    """
+    Build the single strictly monotonic Act 1 -> Late travel-attribute plan and Chase Set I/II travel plan,
+    and re-simulate Early / Mid / Late / Chase so `maa_sword_results.json`, `.build` stages, and PoB2 XML match 1-to-1.
+    """
+    build_ver = _get_build_version()
     tg = TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=ASC_STAGES[8], roots=[DUELIST_ROOT])
     camp_trees = grow_campaign_inside_early(E_raw["alloc_nodes"], tg, ws1_nodes=E_raw["weapon_set_1_nodes"])
-    act1_to_act2_refunds = sorted(set(camp_trees[1]) - set(camp_trees[2]), key=int)
-    print(f"Act 1 -> Act 2 Lab 1 gold refunds: {len(act1_to_act2_refunds)} nodes ({act1_to_act2_refunds})")
 
     e_jewels, e_disc = _deserialize_stage_jewels(E_raw)
     m_jewels, m_disc = _deserialize_stage_jewels(M_raw)
@@ -2481,7 +2549,12 @@ def main() -> None:
     )
     act1_travel_plan = dict(monotonic_travel_plan)
 
-    # Re-sync ALL 4 Endgame tiers through duelist_v4_engine with the EXACT monotonic travel plan so Simulator == .build == PoB2 XML 100%!
+    eff_karui = karui_lesson if karui_lesson is not None else str(L_raw.get("karui_lesson", "kaom"))
+    eff_chase_atalui = (
+        bool(chase_use_atalui) if chase_use_atalui is not None else bool(C_raw.get("chase_use_atalui", False))
+    )
+
+    # Re-sync ALL 4 Endgame tiers through engine with the EXACT monotonic travel plan so Simulator == .build == PoB2 XML 100%!
     bps = v4.get_v3_blueprints()
     maa_v6 = next(b for b in bps if b.key == "master_at_arms_blood_sand_sword")
     maa_v7 = dataclasses.replace(
@@ -2493,8 +2566,8 @@ def main() -> None:
         v7_maa_supports=True,
         boss_all_ws2=True,
         cc2_dist_m=1.25,
-        chase_use_atalui=False,
-        karui_lesson="kaom",
+        chase_use_atalui=eff_chase_atalui,
+        karui_lesson=eff_karui,
     )
     maa_em = dataclasses.replace(maa_v7, v7_maa_supports=False)
 
@@ -2593,12 +2666,68 @@ def main() -> None:
         disconnected_nodes=c_disc or None,
         amulet_anoint=stage_jewel_extras[10][2],
     )
+    if eff_chase_atalui:
+        C["chase_use_atalui"] = True
 
     for lbl, rr in [("Early", E), ("Mid", M), ("Late", L), ("Chase", C)]:
         sd = rr["offense"]["sustain_detail"]
-        assert sd.get("sustain_ok"), f"MAA v7.1 {lbl} sustain failed: {sd}"
+        assert sd.get("sustain_ok"), f"MAA v{build_ver} {lbl} sustain failed: {sd}"
+
+    return {
+        "tg": tg,
+        "camp_trees": camp_trees,
+        "stage_jewel_extras": stage_jewel_extras,
+        "early_items": early_items,
+        "mid_items": mid_items,
+        "late_items": late_items,
+        "chase_items": chase_items,
+        "gear_attrs": {
+            7: (eg_s, eg_d, eg_i),
+            8: (mg_s, mg_d, mg_i),
+            9: (lg_s, lg_d, lg_i),
+            10: (cg_s, cg_d, cg_i),
+        },
+        "monotonic_travel_plan": monotonic_travel_plan,
+        "act1_travel_plan": act1_travel_plan,
+        "E": E,
+        "M": M,
+        "L": L,
+        "C": C,
+    }
+
+
+def main() -> None:
+    build_ver = _get_build_version()
+    OUT_STAGES.mkdir(parents=True, exist_ok=True)
+    POB_DIR.mkdir(parents=True, exist_ok=True)
+    for old in OUT_STAGES.glob("*.build"):
+        old.unlink()
+
+    v4_all = json.loads(V4_RES_PATH.read_text())
+    E_raw, M_raw, L_raw, C_raw = v4_all["early"], v4_all["mid"], v4_all["late"], v4_all["chase"]
+
+    synced = sync_endgame_with_monotonic_travel(E_raw, M_raw, L_raw, C_raw)
+    tg = synced["tg"]
+    camp_trees = synced["camp_trees"]
+    stage_jewel_extras = synced["stage_jewel_extras"]
+    early_items = synced["early_items"]
+    mid_items = synced["mid_items"]
+    late_items = synced["late_items"]
+    chase_items = synced["chase_items"]
+    eg_s, eg_d, eg_i = synced["gear_attrs"][7]
+    mg_s, mg_d, mg_i = synced["gear_attrs"][8]
+    lg_s, lg_d, lg_i = synced["gear_attrs"][9]
+    cg_s, cg_d, cg_i = synced["gear_attrs"][10]
+    monotonic_travel_plan = synced["monotonic_travel_plan"]
+    act1_travel_plan = synced["act1_travel_plan"]
+    E, M, L, C = synced["E"], synced["M"], synced["L"], synced["C"]
+
+    act1_to_act2_refunds = sorted(set(camp_trees[1]) - set(camp_trees[2]), key=int)
+    print(f"Act 1 -> Act 2 Lab 1 gold refunds: {len(act1_to_act2_refunds)} nodes ({act1_to_act2_refunds})")
+
+    for lbl, rr in [("Early", E), ("Mid", M), ("Late", L), ("Chase", C)]:
         print(
-            f"Synced MAA v7.3 {lbl:5s}: StdSt={rr['offense']['std']['steady_state_dps'] / 1e6:.2f}M "
+            f"Synced MAA v{build_ver} {lbl:5s}: StdSt={rr['offense']['std']['steady_state_dps'] / 1e6:.2f}M "
             f"ExpSt={rr['offense']['exp']['steady_state_dps'] / 1e6:.2f}M TTK={rr['offense']['exp']['ttk_s']:.1f}s "
             f"Pool={rr['defenses']['life']}+{rr['defenses']['es']} PhysMH={rr['defenses']['static_phys_mh']} "
             f"EleMH={rr['defenses']['static_ele_mh']} ChMH={rr['defenses']['static_chaos_mh']} Res={rr['defenses']['res']} OK=True"
@@ -3014,7 +3143,7 @@ def main() -> None:
 \t\t\t<Input name="resistancePenalty" number="-40"/>
 \t\t</ConfigSet>
 \t</Config>
-\t<Notes>PoE2 1.0 Master at Arms Sword v7.3 (0-respec Act 1 -> Late; exact Act 1-6 budgets 19/36/56/70/80/89; dead Projectile branches removed; Cloak of Flame + Malice Impale + Deafening Cries Set II). All 10 Specs, SkillSets &amp; ItemSets match Master_at_Arms_Sword_*.build 1-to-1.</Notes>
+\t<Notes>PoE2 1.0 Master at Arms Sword v{build_ver} (0-respec Act 1 -> Late; exact Act 1-6 budgets 19/36/56/70/80/89; dead Projectile branches removed; Cloak of Flame + Malice Impale + Deafening Cries Set II + price-evaluated PoE2 1.0 Unique &amp; Time-Lost Jewels). All 10 Specs, SkillSets &amp; ItemSets match Master_at_Arms_Sword_*.build 1-to-1.</Notes>
 </PathOfBuilding2>
 """
     pob_code = exp3.encode_pob_code(pob_xml)
@@ -3027,7 +3156,7 @@ def main() -> None:
         print(f"Skipped poe.ninja upload (--no-upload); reusing {pob_url}")
     else:
         pob_url = exp3.upload_poe_ninja(pob_code)
-        print(f"Uploaded 10-stage Master at Arms Sword v7.1 PoB2 -> {pob_url}")
+        print(f"Uploaded 10-stage Master at Arms Sword v{build_ver} PoB2 -> {pob_url}")
         links["master_at_arms_sword_10stage"] = pob_url
         links_path.write_text(json.dumps(links, indent=2) + "\n")
 
@@ -3060,7 +3189,7 @@ def main() -> None:
             f"Sp {sd['sp_used']:2d}/{sd['sp_cap']:3d} | Attr {ts:3d}S/{td:3d}D/{ti:2d}I (sup {sp[0]:2d}/{sp[1]:2d}/{sp[2]:2d})"
         )
 
-    print(f"\nALL 10 MASTER AT ARMS SWORD v7.1 STAGES BUILT & SCHEMA-VALIDATED IN {OUT_STAGES}!")
+    print(f"\nALL 10 MASTER AT ARMS SWORD v{build_ver} STAGES BUILT & SCHEMA-VALIDATED IN {OUT_STAGES}!")
 
 
 if __name__ == "__main__":

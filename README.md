@@ -20,7 +20,7 @@ Run `sebbuild --version` to print the project version, or `sebbuild version` to 
 | Build | Build ID | Version | Language | Stages | Folder | Principles & Assumptions | Progression |
 |---|---|---|---|---|---|---|---|
 | **Invoker Dagger** (`Monk` / `Invoker`) | `invoker_dagger_en` | `v9.0.0` | `en` | 10 (Acts 1–6 + Early / Mid / Late / Chase) | `builds/invoker_dagger_en/` | [PRINCIPLES.md](builds/invoker_dagger_en/PRINCIPLES.md) | 0-respec nested passive chain (`19 → 119` pts), Triple-Ele Honed Daggers, Shadow Assault + Eclipse + Unbound Avatar |
-| **Master at Arms Sword** (`Duelist` / `Master at Arms`) | `maa_sword_zh_tw` | `v7.3.0` | `zh-TW` | 10 (Acts 1–6 + Early / Mid / Late / Chase) | `builds/maa_sword_zh_tw/` | [PRINCIPLES.md](builds/maa_sword_zh_tw/PRINCIPLES.md) | 0-respec `Act 1 → Late`, Cloak of Flame + Malice Impale + Worldcutter / Cyclone Weapon-Lock Set I/II |
+| **Master at Arms Sword** (`Duelist` / `Master at Arms`) | `maa_sword_zh_tw` | `v8.0.0` | `zh-TW` | 10 (Acts 1–6 + Early / Mid / Late / Chase) | `builds/maa_sword_zh_tw/` | [PRINCIPLES.md](builds/maa_sword_zh_tw/PRINCIPLES.md) | 0-respec `Act 1 → Late`, Cloak of Flame + Malice Impale + Worldcutter / Cyclone Weapon-Lock Set I/II |
 
 Every build subfolder under `builds/<build_id>/` includes `manifest.json`, `PRINCIPLES.md`, `stages/`, and `pob2/` (alongside any build-specific top-level exports).
 
@@ -54,8 +54,8 @@ SebBuildPOE2/
 │   │   ├── PRINCIPLES.md     # Invoker Dagger–specific principles, 1.0 mechanics & modeling assumptions
 │   │   ├── stages/           # 10-stage .build pack
 │   │   └── pob2/             # PoB2 XML, share code, and poe.ninja links
-│   └── maa_sword_zh_tw/      # Master at Arms Sword v7.3.0 (Official zh-TW)
-│       ├── manifest.json     # Build SemVer (7.3.0), game version (1.0), stage count, and PoB2 link key
+│   └── maa_sword_zh_tw/      # Master at Arms Sword v8.0.0 (Official zh-TW)
+│       ├── manifest.json     # Build SemVer (8.0.0), game version (1.0), stage count, and PoB2 link key
 │       ├── PRINCIPLES.md     # Master at Arms–specific principles, 1.0 mechanics & modeling assumptions
 │       ├── stages/           # 10-stage .build pack
 │       └── pob2/             # PoB2 XML, share code, and poe.ninja links
