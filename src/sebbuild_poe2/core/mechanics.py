@@ -1,0 +1,1302 @@
+"""
+PoE2 1.0 Core Mechanics — single source of truth shared by every SebBuildPOE2 simulator & optimizer.
+
+Every formula, constant and table in this module is transcribed from upstream `PathOfBuilding-PoE2` (`dev`) Lua
+(`src/Data/Misc.lua`, `src/Modules/{Data,CalcSetup,CalcPerform,CalcDefence,CalcOffence,CalcTools,ConfigOptions}.lua`,
+`src/Data/Skills/*.lua`, `src/Data/Bases/body.lua`) or from the committed PoE2DB 1.0 dumps in `data/poe2db_1.0/`
+(`Quest_us.txt`, `Keywords.txt`). Source lines are cited inline so every number can be re-verified.
+
+All functions are pure, deterministic and side-effect free. Percentages are passed as *fractions* (`0.30` = 30%)
+unless a parameter name ends in `_pct`, mirroring the PoB2 Lua argument exactly.
+
+Sections:
+  1. Lua rounding helpers
+  2. Character progression tiers, passive budgets & stage respec rules
+  3. Base character stats
+  4. PoE2 1.0 campaign permanent reward ledger (Acts 1-6) + Grand Expedition boons
+  5. Vendored PoB2 monster tables & unified enemy profiles
+  6. Hit / evade / deflect / armour / mitigation / max-hit
+  7. Critical hits, Lucky / Unlucky
+  8. Leech
+  9. Ailments (Chill / Shock / Flammability / Freeze buildup)
+ 10. Spirit reservation & skill timing
+ 11. Damage immunity, resistance floors & keystone exclusivity
+ 12. Ordinary vs. Gemling skill quality registry
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+from typing import Literal
+
+# ===========================================================================
+# 1. Lua rounding helpers
+# ===========================================================================
+
+
+def lua_round(x: float) -> int:
+    """PoB2 `round(val)` without decimals: `math.floor(val + 0.5)` (`src/Modules/Common.lua:732-738`).
+
+    Note: this is *round-half-up* for every sign (e.g. `lua_round(-2.5) == -2`), unlike Python's banker's `round`.
+    """
+    return math.floor(x + 0.5)
+
+
+def lua_round_dec(x: float, dec: int) -> float:
+    """PoB2 `round(val, dec)`: `math.floor(val * 10^dec + 0.5) / 10^dec` (`Common.lua:732-735`)."""
+    p = 10.0**dec
+    return math.floor(x * p + 0.5) / p
+
+
+def lua_floor_dec(x: float, dec: int) -> float:
+    """PoB2 `floor(val, dec)`: `math.floor(val * 10^dec + 0.0001) / 10^dec` (`Common.lua:744-751`)."""
+    p = 10.0**dec
+    return math.floor(x * p + 0.0001) / p
+
+
+def quality_stat_trunc(per_q: float, quality: int) -> int:
+    """Gem quality stat value: `math.modf(stat[2] * quality)` truncation toward zero (`CalcTools.lua:166-173`)."""
+    return int(math.modf(per_q * quality)[1])
+
+
+# ===========================================================================
+# 2. Character progression tiers, passive budgets & stage respec rules
+# ===========================================================================
+
+#: Character level reached at each Endgame publishing tier (user-confirmed).
+TIER_LEVELS: dict[str, int] = {"Early": 75, "Mid": 85, "Late": 95, "Chase": 98}
+
+#: Permanent quest passive points from Acts 1-6 (`Quest_us.txt:2250-2415`, 12 rewards x 2 points).
+#: Olroth's Boon (+1, Grand Expedition) is ultra-chase and is NEVER included here — see `ExpeditionBoons`.
+CAMPAIGN_QUEST_PASSIVES: int = 24
+
+#: Ordered 10-stage plan shared by both builds.
+STAGE_ORDER: tuple[str, ...] = (
+    "Act 1",
+    "Act 2",
+    "Act 3",
+    "Act 4",
+    "Act 5",
+    "Act 6",
+    "Early",
+    "Mid",
+    "Late",
+    "Chase",
+)
+
+
+def _canon_tier(tier: str) -> str:
+    for k in TIER_LEVELS:
+        if k.lower() == str(tier).strip().lower():
+            return k
+    raise KeyError(f"Unknown Endgame tier {tier!r}; expected one of {sorted(TIER_LEVELS)}")
+
+
+def stage_passive_budget(tier: str, extra_asc_pts: int = 0) -> int:
+    """Total regular passive points at an Endgame tier: `(level - 1) + 24 quest points + extra`.
+
+    Base budgets are Early 98 / Mid 108 / Late 118 / Chase 121 (99 / 109 / 119 / 122 with `extra_asc_pts=1`).
+    """
+    if extra_asc_pts < 0:
+        raise ValueError("extra_asc_pts must be >= 0")
+    return (TIER_LEVELS[_canon_tier(tier)] - 1) + CAMPAIGN_QUEST_PASSIVES + int(extra_asc_pts)
+
+
+def stage_transition_name(prev_stage: str, next_stage: str) -> str:
+    """Canonical transition key used by `STAGE_RESPEC_LIMITS` (e.g. `"Act 6 → Early"`)."""
+    return f"{prev_stage} → {next_stage}"
+
+
+#: Maximum respec points per stage transition (`None` = unlimited). One respec point = one removed passive node OR
+#: one attribute flip on a retained travel (+5 attribute) node, matching PoE2's per-node respec charge.
+STAGE_RESPEC_LIMITS: dict[str, int | None] = {
+    "Act 1 → Act 2": 0,
+    "Act 2 → Act 3": 0,
+    "Act 3 → Act 4": 0,
+    "Act 4 → Act 5": 0,
+    "Act 5 → Act 6": 0,
+    "Act 6 → Early": 10,
+    "Early → Mid": 10,
+    "Mid → Late": None,
+    "Late → Chase": None,
+}
+
+
+def _canon_transition(name: str) -> str:
+    key = " ".join(str(name).replace("->", "→").replace("=>", "→").split())
+    key = key.replace(" →", "→").replace("→ ", "→").replace("→", " → ")
+    for k in STAGE_RESPEC_LIMITS:
+        if k.lower() == key.lower():
+            return k
+    raise KeyError(f"Unknown stage transition {name!r}; expected one of {list(STAGE_RESPEC_LIMITS)}")
+
+
+@dataclass(frozen=True)
+class RespecReport:
+    """Exact respec cost between two consecutive stage trees."""
+
+    removed_nodes: frozenset[str]
+    added_nodes: frozenset[str]
+    travel_flips: frozenset[str]
+
+    @property
+    def removed_count(self) -> int:
+        return len(self.removed_nodes)
+
+    @property
+    def travel_flip_count(self) -> int:
+        return len(self.travel_flips)
+
+    @property
+    def respec_points(self) -> int:
+        """PoE2 respec charge: each removed node = 1, each retained travel-node attribute flip = 1."""
+        return self.removed_count + self.travel_flip_count
+
+
+def measure_stage_respec(
+    prev_nodes: Iterable[str | int],
+    next_nodes: Iterable[str | int],
+    prev_travel: Mapping[str | int, str] | None = None,
+    next_travel: Mapping[str | int, str] | None = None,
+) -> RespecReport:
+    """Measure node removals + travel-attribute flips on nodes allocated in BOTH stages.
+
+    `prev_travel` / `next_travel` map travel (attribute) node IDs to the chosen attribute (`"str"`/`"dex"`/`"int"`).
+    Newly allocated nodes are free; only removals and flips on retained nodes cost respec points.
+    """
+    prev = {str(n) for n in prev_nodes}
+    nxt = {str(n) for n in next_nodes}
+    pt = {str(k): str(v).lower() for k, v in (prev_travel or {}).items()}
+    nt = {str(k): str(v).lower() for k, v in (next_travel or {}).items()}
+    flips = frozenset(n for n in prev & nxt if n in pt and n in nt and pt[n] != nt[n])
+    return RespecReport(removed_nodes=frozenset(prev - nxt), added_nodes=frozenset(nxt - prev), travel_flips=flips)
+
+
+class StageRespecError(ValueError):
+    """Raised when a stage transition exceeds its user-confirmed respec budget."""
+
+
+def assert_stage_respec_legal(transition_name: str, report: RespecReport) -> None:
+    """Raise `StageRespecError` if `report` exceeds `STAGE_RESPEC_LIMITS[transition_name]`."""
+    key = _canon_transition(transition_name)
+    limit = STAGE_RESPEC_LIMITS[key]
+    if limit is None:
+        return
+    if report.respec_points > limit:
+        raise StageRespecError(
+            f"{key}: {report.respec_points} respec points ({report.removed_count} removed nodes + "
+            f"{report.travel_flip_count} travel flips) exceeds limit {limit}"
+        )
+
+
+# ===========================================================================
+# 3. Base character stats
+# ===========================================================================
+
+#: `data.characterConstants` (`Misc.lua:284-297`, `:382`) and `data.misc` (`Data.lua:250-273`).
+BASE_EVASION: int = 7
+LIFE_PER_LEVEL: int = 12
+MANA_PER_LEVEL: int = 4
+ACCURACY_PER_LEVEL: int = 6
+LIFE_PER_STRENGTH: int = 2  # `CalcPerform.lua:705`
+MANA_PER_INTELLIGENCE: int = 2  # `CalcPerform.lua:715`
+ACCURACY_PER_DEXTERITY: int = 6  # `Data.lua:250` AccuracyPerDexBase
+BASE_WALK_SPEED_INTERNAL: int = 37  # `Misc.lua:382` `base_speed`
+BASE_WALK_SPEED_MPS: float = 3.7
+BASE_MANA_REGEN_PCT_PER_S: float = 240 / 60  # 4.0 %/s (`Misc.lua:285`, `Data.lua:271`)
+BASE_ES_RECHARGE_PCT_PER_S: float = 750 / 60  # 12.5 %/s (`Misc.lua:284`, `Data.lua:272`)
+BASE_ES_RECHARGE_DELAY_S: float = 4.0  # `Data.lua:273`
+BASE_CRIT_DAMAGE_BONUS_PCT: int = 100  # `Misc.lua:297`
+PLAYER_MAX_PHYS_DR: float = 0.90  # `maximum_physical_damage_reduction_%`
+BASE_MAX_RES_PCT: int = 75
+
+#: Body armour base Movement Speed penalty in percentage points (`Data/Bases/body.lua` `MovementPenalty`,
+#: applied as `MovementSpeed BASE -penalty` in `Classes/Item.lua:2783-2784`). Hybrid `str_dex_int` bases vary
+#: between 3 and 4 per base and are intentionally omitted.
+BODY_ARMOUR_MS_PENALTY: dict[str, int] = {"ar": -5, "ar_ev": -4, "ar_es": -4, "ev": -3, "es": -3, "ev_es": -3}
+
+
+@dataclass(frozen=True)
+class BaseStats:
+    life: int
+    mana: int
+    accuracy: int
+    evasion: int
+    walk_speed_mps: float = BASE_WALK_SPEED_MPS
+    mana_regen_pct_per_s: float = BASE_MANA_REGEN_PCT_PER_S
+    es_recharge_pct_per_s: float = BASE_ES_RECHARGE_PCT_PER_S
+    es_recharge_delay_s: float = BASE_ES_RECHARGE_DELAY_S
+
+
+def base_stats(level: int, strength: int = 0, dexterity: int = 0, intelligence: int = 0) -> BaseStats:
+    """Un-modified base pools (`CalcSetup.lua:969-977` + attribute bonuses `CalcPerform.lua:694-718`).
+
+    Life `16 + 12*L + 2*Str`, Mana `30 + 4*L + 2*Int`, Accuracy `6*(L-1) + 6*Dex`, Evasion `7`.
+    """
+    lv = max(1, min(100, int(level)))
+    return BaseStats(
+        life=16 + LIFE_PER_LEVEL * lv + LIFE_PER_STRENGTH * int(strength),
+        mana=30 + MANA_PER_LEVEL * lv + MANA_PER_INTELLIGENCE * int(intelligence),
+        accuracy=ACCURACY_PER_LEVEL * (lv - 1) + ACCURACY_PER_DEXTERITY * int(dexterity),
+        evasion=BASE_EVASION,
+    )
+
+
+# ===========================================================================
+# 4. Campaign permanent reward ledger (PoE2DB 1.0 `Quest_us.txt:2250-2415`, `:90-280`)
+# ===========================================================================
+
+#: PoB2 default `resistancePenalty` after Act 6 (`CalcSetup.lua:980-983`): -60% Fire/Cold/Lightning, 0% Chaos.
+CAMPAIGN_ELE_RES_PENALTY_PCT: int = -60
+CAMPAIGN_CHAOS_RES_PENALTY_PCT: int = 0
+CAMPAIGN_SPIRIT: int = 100  # King in the Mists 30 + Ignagduk 30 + Blighted Revulsion 40
+CAMPAIGN_FLAT_LIFE: int = 20  # Candlemass
+CAMPAIGN_INC_LIFE_PCT: int = 5  # Mysterious Vial (Cisterns)
+CAMPAIGN_INC_MANA_PCT: int = 5  # Eye of Hinekora (Navali)
+CAMPAIGN_FIXED_RES_PCT: dict[str, int] = {"fire": 10, "cold": 10, "lightning": 10}  # Blackjaw / Beira / Garukhan
+
+_CHOICE_VALUES: dict[str, frozenset[str]] = {
+    "clan_relic": frozenset({"kabala", "sun"}),
+    "venom_draught": frozenset({"stone", "veil", "clarity"}),
+    "karui_lesson": frozenset({"kaom", "rakiata"}),
+    "tattoo_ngamahu": frozenset({"fire_res", "str"}),
+    "tattoo_tasalio": frozenset({"cold_res", "int"}),
+    "tattoo_tawhoa": frozenset({"light_res", "dex"}),
+    "goddess_of_justice": frozenset({"life_flask", "mana_flask"}),
+}
+
+
+@dataclass(frozen=True)
+class CampaignChoices:
+    """Mutually exclusive Act 1-6 permanent reward choices (each validated on construction)."""
+
+    clan_relic: Literal["kabala", "sun"] = "kabala"
+    venom_draught: Literal["stone", "veil", "clarity"] = "stone"
+    karui_lesson: Literal["kaom", "rakiata"] = "kaom"
+    tattoo_ngamahu: Literal["fire_res", "str"] = "fire_res"
+    tattoo_tasalio: Literal["cold_res", "int"] = "cold_res"
+    tattoo_tawhoa: Literal["light_res", "dex"] = "light_res"
+    goddess_of_justice: Literal["life_flask", "mana_flask"] = "life_flask"
+
+    def __post_init__(self) -> None:
+        for fname, allowed in _CHOICE_VALUES.items():
+            val = getattr(self, fname)
+            if val not in allowed:
+                raise ValueError(f"CampaignChoices.{fname}={val!r} not in {sorted(allowed)}")
+
+
+@dataclass(frozen=True)
+class ExpeditionBoons:
+    """Grand Expedition boons. Ultra-chase: ALL default to False and must never be assumed in any tier."""
+
+    olroth: bool = False  # +1 passive skill point
+    vorana: bool = False  # +5% to all Elemental Resistances
+    uhtred: bool = False  # +10 Spirit
+    medved: bool = False  # 5% increased maximum Life and Mana
+
+
+#: Zero boons assumed for every Endgame tier (user-confirmed).
+DEFAULT_ENDGAME_BOONS: ExpeditionBoons = ExpeditionBoons()
+
+
+@dataclass(frozen=True)
+class CampaignRewards:
+    """Resolved permanent stat ledger after Act 6 (+ optional Grand Expedition boons)."""
+
+    passive_points: int
+    spirit: int
+    flat_life: int
+    inc_life_pct: int
+    inc_mana_pct: int
+    res_pct: dict[str, int]  # raw quest resistances before the Act-6 penalty
+    net_res_pct: dict[str, int]  # after the -60% Ele penalty (chaos penalty 0)
+    ele_res_penalty_pct: int
+    strength: int = 0
+    dexterity: int = 0
+    intelligence: int = 0
+    charm_slots: int = 0
+    inc_charm_charges_gained_pct: int = 0
+    inc_charm_duration_pct: int = 0
+    inc_stun_threshold_pct: int = 0
+    inc_ele_ailment_threshold_pct: int = 0
+    inc_mana_regen_pct: int = 0
+    inc_global_defences_pct: int = 0  # Kaom: Armour, Evasion and Energy Shield
+    armour_applies_to_ele_pct: int = 0  # Rakiata
+    deflection_pct_of_evasion: int = 0  # Rakiata
+    faster_es_recharge_start_pct: int = 0  # Rakiata
+    inc_life_flask_recovery_pct: int = 0
+    inc_mana_flask_recovery_pct: int = 0
+    boons: ExpeditionBoons = field(default_factory=ExpeditionBoons)
+
+
+def resolve_campaign_rewards(
+    choices: CampaignChoices | None = None,
+    boons: ExpeditionBoons = DEFAULT_ENDGAME_BOONS,
+) -> CampaignRewards:
+    """Resolve the complete PoE2 1.0 Acts 1-6 permanent reward ledger for a set of choices.
+
+    With all three resistance tattoos and zero boons the net Elemental Resistance is `-60 + 10 + 5 = -45%`.
+    Rakiata's Lesson grants ALL three effects (15% Armour→Ele, Deflection = 12% of Evasion, 12% faster ES start).
+    """
+    c = choices if choices is not None else CampaignChoices()
+    res = dict(CAMPAIGN_FIXED_RES_PCT)
+    res["chaos"] = 0
+    strength = dexterity = intelligence = 0
+    if c.tattoo_ngamahu == "fire_res":
+        res["fire"] += 5
+    else:
+        strength += 5
+    if c.tattoo_tasalio == "cold_res":
+        res["cold"] += 5
+    else:
+        intelligence += 5
+    if c.tattoo_tawhoa == "light_res":
+        res["lightning"] += 5
+    else:
+        dexterity += 5
+
+    passive_points = CAMPAIGN_QUEST_PASSIVES + (1 if boons.olroth else 0)
+    spirit = CAMPAIGN_SPIRIT + (10 if boons.uhtred else 0)
+    inc_life = CAMPAIGN_INC_LIFE_PCT + (5 if boons.medved else 0)
+    inc_mana = CAMPAIGN_INC_MANA_PCT + (5 if boons.medved else 0)
+    if boons.vorana:
+        for k in ("fire", "cold", "lightning"):
+            res[k] += 5
+
+    net = {
+        k: v + (CAMPAIGN_ELE_RES_PENALTY_PCT if k != "chaos" else CAMPAIGN_CHAOS_RES_PENALTY_PCT)
+        for k, v in res.items()
+    }
+    rakiata = c.karui_lesson == "rakiata"
+    return CampaignRewards(
+        passive_points=passive_points,
+        spirit=spirit,
+        flat_life=CAMPAIGN_FLAT_LIFE,
+        inc_life_pct=inc_life,
+        inc_mana_pct=inc_mana,
+        res_pct=res,
+        net_res_pct=net,
+        ele_res_penalty_pct=CAMPAIGN_ELE_RES_PENALTY_PCT,
+        strength=strength,
+        dexterity=dexterity,
+        intelligence=intelligence,
+        charm_slots=1,
+        inc_charm_charges_gained_pct=30 if c.clan_relic == "kabala" else 0,
+        inc_charm_duration_pct=30 if c.clan_relic == "sun" else 0,
+        inc_stun_threshold_pct=25 if c.venom_draught == "stone" else 0,
+        inc_ele_ailment_threshold_pct=30 if c.venom_draught == "veil" else 0,
+        inc_mana_regen_pct=25 if c.venom_draught == "clarity" else 0,
+        inc_global_defences_pct=30 if c.karui_lesson == "kaom" else 0,
+        armour_applies_to_ele_pct=15 if rakiata else 0,
+        deflection_pct_of_evasion=12 if rakiata else 0,
+        faster_es_recharge_start_pct=12 if rakiata else 0,
+        inc_life_flask_recovery_pct=30 if c.goddess_of_justice == "life_flask" else 0,
+        inc_mana_flask_recovery_pct=30 if c.goddess_of_justice == "mana_flask" else 0,
+        boons=boons,
+    )
+
+
+# ===========================================================================
+# 5. Vendored PoB2 monster tables & unified enemy profiles
+# ===========================================================================
+
+# fmt: off
+# PoB2 `src/Data/Misc.lua:6` (`data.monsterEvasionTable`), index = monster level 1..100.
+MONSTER_EVASION_TABLE: tuple[int, ...] = (
+    24, 30, 36, 43, 49, 56, 63, 70, 77, 84, 91, 98, 105, 113, 120, 128, 136, 144, 152, 160, 168, 176, 185, 193,
+    202, 211, 220, 229, 238, 247, 257, 266, 276, 286, 296, 306, 316, 326, 337, 347, 358, 369, 380, 391, 403,
+    414, 426, 438, 449, 462, 474, 486, 499, 511, 524, 537, 551, 564, 578, 591, 605, 619, 634, 648, 663, 677,
+    692, 708, 723, 738, 754, 770, 786, 803, 819, 836, 853, 870, 887, 905, 923, 941, 959, 977, 996, 1015, 1034,
+    1053, 1073, 1093, 1113, 1133, 1154, 1174, 1195, 1217, 1238, 1260, 1282, 1304,
+)
+
+# PoB2 `src/Data/Misc.lua:7` (`data.monsterAccuracyTable`), index = monster level 1..100.
+MONSTER_ACCURACY_TABLE: tuple[int, ...] = (
+    32, 35, 39, 43, 48, 52, 57, 62, 67, 72, 78, 84, 90, 96, 103, 110, 117, 124, 132, 140, 149, 158, 167, 176,
+    186, 196, 207, 218, 230, 242, 254, 267, 281, 295, 309, 325, 340, 356, 373, 391, 409, 428, 447, 468, 489,
+    511, 533, 557, 581, 606, 632, 659, 688, 717, 747, 778, 810, 844, 878, 914, 951, 990, 1030, 1071, 1114, 1158,
+    1204, 1251, 1300, 1351, 1403, 1457, 1514, 1572, 1632, 1694, 1758, 1824, 1893, 1964, 2038, 2114, 2192, 2273,
+    2357, 2444, 2534, 2626, 2722, 2821, 2923, 3029, 3138, 3251, 3368, 3488, 3613, 3741, 3874, 4011,
+)
+
+# PoB2 `src/Data/Misc.lua:8` (`data.monsterLifeTable`), index = monster level 1..100.
+MONSTER_LIFE_TABLE: tuple[int, ...] = (
+    15, 20, 24, 28, 33, 38, 45, 50, 58, 67, 78, 89, 103, 118, 134, 158, 178, 200, 224, 249, 276, 305, 335, 366,
+    400, 434, 472, 510, 551, 593, 637, 683, 731, 790, 853, 921, 995, 1074, 1160, 1253, 1353, 1462, 1578, 1705,
+    1841, 1967, 2101, 2244, 2395, 2556, 2726, 2909, 3102, 3307, 3525, 3756, 4002, 4264, 4540, 4834, 5147, 5478,
+    5829, 6203, 6555, 7079, 7646, 8257, 8918, 11148, 11984, 12882, 13849, 14887, 18609, 20005, 21505, 23118,
+    24852, 31065, 31997, 32956, 33945, 34963, 36012, 37093, 38206, 39352, 40532, 41748, 43001, 44291, 45619,
+    46988, 48398, 49850, 51345, 52885, 54472, 56106,
+)
+
+# PoB2 `src/Data/Misc.lua:12` (`data.monsterArmourTable`), index = monster level 1..100.
+MONSTER_ARMOUR_TABLE: tuple[int, ...] = (
+    3, 6, 8, 10, 13, 16, 19, 22, 26, 30, 34, 39, 43, 49, 54, 60, 67, 73, 81, 89, 97, 106, 116, 126, 137, 149,
+    161, 174, 189, 204, 220, 237, 255, 274, 295, 317, 340, 364, 391, 418, 448, 479, 512, 547, 585, 624, 666,
+    711, 758, 808, 861, 917, 976, 1039, 1105, 1176, 1250, 1329, 1412, 1500, 1594, 1692, 1796, 1906, 2023, 2146,
+    2276, 2413, 2558, 2712, 2874, 3044, 3225, 3416, 3617, 3829, 4053, 4290, 4540, 4803, 5081, 5375, 5684, 6011,
+    6355, 6718, 7101, 7505, 7930, 8379, 8852, 9351, 9877, 10431, 11015, 11630, 12279, 12962, 13682, 14441,
+)
+
+# PoB2 `src/Data/Misc.lua:13` (`data.monsterAilmentThresholdTable`), index = monster level 1..100.
+MONSTER_AILMENT_THRESHOLD_TABLE: tuple[int, ...] = (
+    15, 20, 24, 28, 34, 39, 46, 52, 60, 70, 81, 95, 110, 126, 144, 171, 193, 218, 245, 275, 306, 340, 376, 413,
+    455, 497, 543, 590, 641, 695, 752, 812, 874, 950, 1033, 1123, 1220, 1326, 1442, 1568, 1705, 1854, 2015,
+    2192, 2384, 2564, 2757, 2966, 3188, 3426, 3681, 3955, 4247, 4560, 4895, 5254, 5638, 6049, 6489, 6959, 7462,
+    8001, 8576, 9193, 9649, 10228, 10841, 11492, 12181, 18272, 19369, 20531, 21763, 23068, 34602, 36679, 38879,
+    41212, 43685, 65527, 68415, 71303, 74191, 77079, 79967, 82855, 85743, 88631, 91519, 94407, 97295, 100183,
+    103071, 105959, 108847, 111735, 114623, 117511, 120399, 123287,
+)
+
+# PoB2 `src/Data/Misc.lua:14` (`data.monsterPoiseThresholdTable`), index = monster level 1..100.
+MONSTER_POISE_THRESHOLD_TABLE: tuple[int, ...] = (
+    30, 40, 48, 57, 67, 79, 93, 106, 122, 142, 165, 192, 220, 254, 290, 344, 390, 437, 488, 542, 599, 659, 724,
+    791, 862, 937, 1015, 1097, 1183, 1273, 1367, 1464, 1567, 1660, 1758, 1864, 1976, 2093, 2219, 2352, 2494,
+    2644, 2804, 2971, 3150, 3369, 3598, 3846, 4109, 4387, 4685, 5002, 5338, 5697, 6078, 6485, 6915, 7377, 7866,
+    8386, 8940, 9528, 10153, 10819, 26703, 28651, 30662, 32890, 35192, 53405, 57263, 61392, 65810, 70537,
+    106973, 114630, 122820, 131580, 140949, 213635, 225270, 236905, 248540, 260175, 271810, 283445, 295080,
+    306715, 318350, 329985, 341620, 353255, 364890, 376525, 388160, 399795, 411430, 423065, 434700, 446335,
+)
+
+# PoB2 `src/Data/Misc.lua:15` (`data.monsterLeechResistanceTable`), index = monster level 1..100.
+MONSTER_LEECH_RESISTANCE_BPS: tuple[int, ...] = (
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 248, 638, 987,
+    1416, 1835, 2246, 2634, 3013, 3384, 3742, 4077, 4405, 4717, 5022, 5307, 5453, 5601, 5749, 5892, 6038, 6178,
+    6314, 6453, 6586, 6718, 6848, 6973, 7097, 7218, 7336, 7453, 7565, 7674, 7781, 7884, 8003, 8119, 8227, 8332,
+    8432, 8528, 8619, 8706, 8789, 8867, 8942, 9013, 9080, 9144, 9204, 9262, 9316, 9367, 9415, 9460, 9502, 9542,
+    9579, 9613, 9645, 9675, 9703, 9729, 9752, 9775, 9795, 9814, 9831, 9847, 9861,
+)
+# fmt: on
+
+#: `data.gameConstants` / `data.misc` / `data.monsterConstants` values used below.
+MONSTER_MAX_PHYS_DR: float = 0.75  # `Misc.lua` monsterConstants `maximum_physical_damage_reduction_%`
+LEECH_HIT_DAMAGE_CAP: float = 40_000.0  # `EffectiveMaxDamageForLeech` -> `data.misc.LeechDmgCap`
+FREEZE_DAMAGE_SCALE: float = 2.1  # `FreezeDamageScale`
+CHILL_EFFECT_MULTIPLIER: float = 100.0  # `ChillEffectMultiplier` (percent per 100% of threshold)
+CHILL_MIN_MAGNITUDE: float = 0.30  # `data.nonDamagingAilment.Chill.min` + Keywords "Chills smaller than 30% ignored"
+CHILL_MAX_MAGNITUDE: float = 0.50  # `ChillMaxEffect`
+SHOCK_CHANCE_MULTIPLIER: float = 0.25  # `ShockChanceMultiplier` 25 (percent)
+IGNITE_CHANCE_MULTIPLIER: float = 0.20  # `IgniteChanceMultiplier` 20 (Flammability percent)
+BASE_DEFLECT_DR: float = 0.40  # `BasePercentDamageDeflected`
+DEFLECT_CHANCE_CAP: float = 0.95  # `data.misc.DeflectionChanceCap`
+EVADE_CHANCE_CAP: float = 0.95  # `DefaultMaxEvadeChancePercent`
+INEVITABLE_CRIT_BONUS_PER_REROLL: float = -0.50  # `data.inevitableCritDamageBonusPerReroll = -50`
+
+#: PoB2 ConfigOptions.lua:2028-2185 "Is the enemy a Boss?" MORE modifiers (rounded by `ModDB:More` to 2 dp).
+#: MonsterUnique2 `PoiseThreshold MORE 500` (x6); Map Boss `MORE 213` (x3.13); Pinnacle/Uber "Xesht" `MORE 838` (x9.38).
+POISE_MORE_UNIQUE: float = 6.0
+POISE_MORE_MAP_BOSS: float = lua_round_dec(6.0 * 3.13, 2)  # 18.78
+POISE_MORE_PINNACLE: float = lua_round_dec(6.0 * 9.38, 2)  # 56.28
+#: MonsterUnique13/14/11: Curse / Exposure / Slow effect on Unique enemies `MORE -50`.
+UNIQUE_DEBUFF_LESS_MULT: float = 0.50
+#: `data.bossStats` (`Data.lua:920-925`) computed from all 22 `Data/Bosses.lua` entries.
+PINNACLE_ARMOUR_MEAN: float = 1.50
+PINNACLE_EVASION_MEAN: float = 1.0 + 548.0 / 22.0 / 100.0  # 124.909...%
+UBER_ARMOUR_MEAN: float = 1.25
+UBER_EVASION_MEAN: float = 1.0 + 116.0 / 7.0 / 100.0  # 116.571...%
+PINNACLE_BOSS_ELE_PEN_PCT: float = 15 / 5  # `data.misc.pinnacleBossPen`
+UBER_BOSS_ELE_PEN_PCT: float = 40 / 5  # `data.misc.uberBossPen`
+
+#: Named time-to-kill HP scenario benchmarks shared by both builds (project benchmarks, NOT PoB2 data).
+SCENARIO_HP_ARBITER_T3: int = 5_040_000
+SCENARIO_HP_UBER: int = 22_600_000
+SCENARIO_HP_JUICED_UBER: int = 32_000_000
+
+
+def _table(tbl: tuple[int, ...], level: int) -> int:
+    if not 1 <= int(level) <= 100:
+        raise ValueError(f"monster level {level} outside 1..100")
+    return tbl[int(level) - 1]
+
+
+def monster_leech_resistance(level: int = 82) -> float:
+    """Enemy leech resistance fraction (`CalcOffence.lua:5153`: `table[level] / 100` percent; Lv82 = 0.9316)."""
+    return _table(MONSTER_LEECH_RESISTANCE_BPS, level) / 10_000.0
+
+
+MonsterProfileName = Literal["clear", "pob2_map_boss", "standard_boss", "pinnacle", "uber", "expedition_boss"]
+
+
+@dataclass(frozen=True)
+class MonsterProfile:
+    """Unified enemy profile consumed by every simulator."""
+
+    profile: str
+    level: int
+    accuracy: int
+    evasion: int
+    armour: int
+    base_life: int
+    fire_res: float
+    cold_res: float
+    lightning_res: float
+    chaos_res: float
+    ailment_threshold: int
+    poise_threshold: int  # raw `monsterPoiseThresholdTable[level]`
+    poise_threshold_mult: float  # PoB2 boss MORE multiplier on poise (Freeze/Electrocute/HeavyStun/Pin)
+    leech_resistance: float
+    boss_curse_mult: float = 1.0
+    exposure_effect_mult: float = 1.0
+    slow_effect_mult: float = 1.0
+    is_unique: bool = False
+    ele_pen_vs_player_pct: float = 0.0
+    damage_taken_mult: float = 1.0
+
+    @property
+    def effective_poise_threshold(self) -> int:
+        """`m_floor(table[level] * mod)` exactly as `CalcOffence.lua:5939`."""
+        return math.floor(self.poise_threshold * self.poise_threshold_mult)
+
+
+def monster_stats(level: int = 82, profile: MonsterProfileName = "pinnacle") -> MonsterProfile:
+    """Unified enemy profiles.
+
+    PoB2-faithful profiles (`ConfigOptions.lua:2028-2185`):
+      * ``clear`` — "None": normal monster, table Accuracy/Evasion/Armour, 0% resistances.
+      * ``pob2_map_boss`` — "Standard Boss": table EV/Armour, +30% Ele / 0% Chaos, poise x18.78.
+      * ``pinnacle`` — "Guardian/Pinnacle Boss": EV x1.249, Armour x1.50, 50% Ele / 0% Chaos, poise x56.28.
+      * ``uber`` — "Uber Pinnacle Boss": EV x1.166, Armour x1.25, 50% Ele / 0% Chaos, 70% less damage taken.
+
+    Project stress benchmarks (explicit, NOT PoB2 defaults):
+      * ``standard_boss`` — EV `round(941 * 1.249) = 1175`, table Armour, 50% Ele / 30% Chaos, poise x18.78.
+      * ``expedition_boss`` — Pinnacle EV/Armour/poise with 75% Ele / 50% Chaos.
+
+    Every boss profile applies MonsterUnique `UNIQUE_DEBUFF_LESS_MULT` to curses, exposure and slows.
+    Ailment threshold is never scaled for bosses in PoB2 (`CalcOffence.lua:5334` uses only `EnemyAilmentThreshold`).
+    """
+    lv = int(level)
+    acc = _table(MONSTER_ACCURACY_TABLE, lv)
+    ev = _table(MONSTER_EVASION_TABLE, lv)
+    arm = _table(MONSTER_ARMOUR_TABLE, lv)
+    common = {
+        "level": lv,
+        "accuracy": acc,
+        "base_life": _table(MONSTER_LIFE_TABLE, lv),
+        "ailment_threshold": _table(MONSTER_AILMENT_THRESHOLD_TABLE, lv),
+        "poise_threshold": _table(MONSTER_POISE_THRESHOLD_TABLE, lv),
+        "leech_resistance": monster_leech_resistance(lv),
+    }
+    unique = {
+        "boss_curse_mult": UNIQUE_DEBUFF_LESS_MULT,
+        "exposure_effect_mult": UNIQUE_DEBUFF_LESS_MULT,
+        "slow_effect_mult": UNIQUE_DEBUFF_LESS_MULT,
+        "is_unique": True,
+    }
+    pin_ev = lua_round(ev * PINNACLE_EVASION_MEAN)
+    pin_arm = lua_round(arm * PINNACLE_ARMOUR_MEAN)
+
+    def ele(e: float, c: float) -> dict[str, float]:
+        return {"fire_res": e, "cold_res": e, "lightning_res": e, "chaos_res": c}
+
+    if profile == "clear":
+        return MonsterProfile("clear", evasion=ev, armour=arm, poise_threshold_mult=1.0, **ele(0.0, 0.0), **common)
+    if profile == "pob2_map_boss":
+        return MonsterProfile(
+            "pob2_map_boss",
+            evasion=ev,
+            armour=arm,
+            poise_threshold_mult=POISE_MORE_MAP_BOSS,
+            **ele(0.30, 0.0),
+            **common,
+            **unique,
+        )
+    if profile == "standard_boss":
+        return MonsterProfile(
+            "standard_boss",
+            evasion=pin_ev,
+            armour=arm,
+            poise_threshold_mult=POISE_MORE_MAP_BOSS,
+            **ele(0.50, 0.30),
+            **common,
+            **unique,
+        )
+    if profile == "pinnacle":
+        return MonsterProfile(
+            "pinnacle",
+            evasion=pin_ev,
+            armour=pin_arm,
+            poise_threshold_mult=POISE_MORE_PINNACLE,
+            ele_pen_vs_player_pct=PINNACLE_BOSS_ELE_PEN_PCT,
+            **ele(0.50, 0.0),
+            **common,
+            **unique,
+        )
+    if profile == "uber":
+        return MonsterProfile(
+            "uber",
+            evasion=lua_round(ev * UBER_EVASION_MEAN),
+            armour=lua_round(arm * UBER_ARMOUR_MEAN),
+            poise_threshold_mult=POISE_MORE_PINNACLE,
+            ele_pen_vs_player_pct=UBER_BOSS_ELE_PEN_PCT,
+            damage_taken_mult=0.30,
+            **ele(0.50, 0.0),
+            **common,
+            **unique,
+        )
+    if profile == "expedition_boss":
+        return MonsterProfile(
+            "expedition_boss",
+            evasion=pin_ev,
+            armour=pin_arm,
+            poise_threshold_mult=POISE_MORE_PINNACLE,
+            ele_pen_vs_player_pct=PINNACLE_BOSS_ELE_PEN_PCT,
+            **ele(0.75, 0.50),
+            **common,
+            **unique,
+        )
+    raise KeyError(f"Unknown monster profile {profile!r}")
+
+
+# ===========================================================================
+# 6. Hit / evade / deflect / armour / mitigation / max hit (`CalcDefence.lua`)
+# ===========================================================================
+
+
+def player_hit_chance(accuracy: float, enemy_evasion: float, uncapped: bool = False) -> float:
+    """Player hit chance vs enemy evasion (`calcs.hitChance`, `CalcDefence.lua:33-39`).
+
+    `round(1.25 * acc / (acc + 0.3 * ev) * 100)` clamped to `[5%, 100%]` (lower clamp only when `uncapped`).
+    """
+    if accuracy < 0:
+        return 0.05
+    raw = (accuracy * 1.25) / (accuracy + enemy_evasion * 0.3) * 100.0
+    pct = max(lua_round(raw), 5) if uncapped else max(min(lua_round(raw), 100), 5)
+    return pct / 100.0
+
+
+def enemy_hit_chance(evasion: float, enemy_accuracy: float) -> float:
+    """Monster hit chance vs player evasion (`calcs.monsterHitChance`, `CalcDefence.lua:41-47`).
+
+    `round((1 - 0.95 * EV / (EV + 4 * Acc)) * 100)` clamped to `[5%, 100%]`.
+    """
+    if enemy_accuracy < 0:
+        return 0.05
+    raw = (1.0 - (0.95 * evasion) / (evasion + 4.0 * enemy_accuracy)) * 100.0
+    return max(min(lua_round(raw), 100), 5) / 100.0
+
+
+def player_evade_chance(evasion: float, enemy_accuracy: float) -> float:
+    """Chance to evade = `1 - enemy_hit_chance` (`0%-95%`)."""
+    return round(1.0 - enemy_hit_chance(evasion, enemy_accuracy), 10)
+
+
+def deflect_chance(deflection_rating: float, enemy_accuracy: float, cap: float = DEFLECT_CHANCE_CAP) -> float:
+    """Deflect chance (`calcs.deflectChance`, `CalcDefence.lua:49-55`).
+
+    `0` if rating < 1, else `clamp(100 - round(150 * acc / (acc + 0.12 * defl) - 50), 0, cap)`.
+    A deflected hit has `BASE_DEFLECT_DR` (40%) of its damage prevented.
+    """
+    if deflection_rating < 1:
+        return 0.0
+    not_deflect = enemy_accuracy / (enemy_accuracy + deflection_rating * 0.12) * 150.0 - 50.0
+    return max(min(100 - lua_round(not_deflect), cap * 100.0), 0) / 100.0
+
+
+ARMOUR_RATIO: float = 10.0  # `data.misc.ArmourRatio`
+
+
+def armour_reduction(
+    armour: float, raw_hit: float, max_dr: float = PLAYER_MAX_PHYS_DR, *, rounded: bool = False
+) -> float:
+    """Armour damage reduction fraction (`calcs.armourReductionF` / `armourReduction`, `CalcDefence.lua:57-70`).
+
+    `armour / (armour + 10 * raw_hit)`, capped at `max_dr`. With `rounded=True` the percentage is Lua-rounded to an
+    integer first, exactly as PoB2's hit-mitigation path does. Negative armour yields negative reduction.
+    """
+    if armour == 0 and raw_hit == 0:
+        return 0.0
+    if armour < 0:
+        a = -armour
+        pct = -(a / (a + raw_hit * ARMOUR_RATIO) * 100.0)
+    else:
+        pct = armour / (armour + raw_hit * ARMOUR_RATIO) * 100.0
+    if rounded:
+        pct = float(lua_round(pct))
+    return min(max_dr, pct / 100.0)
+
+
+DamageType = Literal["physical", "fire", "cold", "lightning", "chaos"]
+DAMAGE_TYPES: tuple[str, ...] = ("physical", "fire", "cold", "lightning", "chaos")
+ELEMENTAL_TYPES: frozenset[str] = frozenset({"fire", "cold", "lightning"})
+
+
+@dataclass(frozen=True)
+class DefenceProfile:
+    """Player defensive snapshot used by `mitigated_damage_and_max_hit` (resistances as fractions)."""
+
+    life: float
+    energy_shield: float = 0.0
+    armour: float = 0.0
+    armour_applies_to_ele_pct: float = 0.0  # e.g. Rakiata's Lesson 15
+    armour_applies_to_chaos_pct: float = 0.0
+    flat_dr: Mapping[str, float] = field(default_factory=dict)  # "Base X Damage Reduction" fractions
+    fire_res: float = 0.0
+    cold_res: float = 0.0
+    lightning_res: float = 0.0
+    chaos_res: float = 0.0
+    max_dr: float = PLAYER_MAX_PHYS_DR
+    chaos_inoculation: bool = False
+    taken_mult: Mapping[str, float] = field(default_factory=dict)  # increased/more damage taken per type
+
+    def resistance(self, damage_type: str) -> float:
+        return {
+            "physical": 0.0,
+            "fire": self.fire_res,
+            "cold": self.cold_res,
+            "lightning": self.lightning_res,
+            "chaos": self.chaos_res,
+        }[damage_type]
+
+    def armour_applies_pct(self, damage_type: str) -> float:
+        if damage_type == "physical":
+            return 100.0
+        if damage_type in ELEMENTAL_TYPES:
+            return self.armour_applies_to_ele_pct
+        return self.armour_applies_to_chaos_pct
+
+    def pool(self, damage_type: str) -> float:
+        """Hit pool: Life + ES; Chaos deals double damage to ES so `Pool_Chaos = Life + ES/2` (`CalcDefence.lua:590`)."""
+        if damage_type == "chaos":
+            return self.life + self.energy_shield / 2.0
+        return self.life + self.energy_shield
+
+
+@dataclass(frozen=True)
+class MitigationResult:
+    raw_hit: float
+    taken: float
+    armour_dr: float
+    total_dr: float
+    res_mult: float
+
+
+def mitigate_hit(
+    raw_hit: float,
+    damage_type: str,
+    defences: DefenceProfile,
+    *,
+    enemy_pen_pct: float = 0.0,
+    enemy_overwhelm: float = 0.0,
+) -> MitigationResult:
+    """PoB2 hit mitigation ordering (`CalcDefence.lua:2509-2610`).
+
+    1. Effective armour = `Armour * percentOfArmourApplies / 100` (100% for Physical; Rakiata etc. for Ele).
+    2. Armour DR = `round(armourReductionF(effectiveArmour, PRE-resistance hit))`, capped at `max_dr`.
+    3. Total DR = `min(max_dr, armourDR + flat DR) - overwhelm`, clamped `>= 0`.
+    4. `resMult = 1 - (max(res - pen, 0) if res > 0 else res)`; taken = `raw * resMult * (1 - totalDR) * takenMult`.
+    """
+    dt = damage_type.lower()
+    if dt == "chaos" and defences.chaos_inoculation:
+        return MitigationResult(raw_hit, 0.0, 0.0, 0.0, 0.0)
+    max_pct = defences.max_dr * 100.0
+    eff_armour = defences.armour * defences.armour_applies_pct(dt) / 100.0
+    armour_pct = 0.0
+    if eff_armour > 0:
+        armour_pct = min(max_pct, 100.0 * armour_reduction(eff_armour, raw_hit, max_dr=1.0, rounded=True))
+    flat_pct = 100.0 * float(defences.flat_dr.get(dt, 0.0))
+    total_pct = min(max_pct, armour_pct + flat_pct)
+    reduct_mult = 1.0 - max(min(max_pct, total_pct - 100.0 * enemy_overwhelm), 0.0) / 100.0
+    res_pct = 100.0 * defences.resistance(dt)
+    res_mult = 1.0 - (max(res_pct - enemy_pen_pct, 0.0) if res_pct > 0 else res_pct) / 100.0
+    taken = max(raw_hit * res_mult * reduct_mult, 0.0) * float(defences.taken_mult.get(dt, 1.0))
+    return MitigationResult(raw_hit, taken, armour_pct / 100.0, 1.0 - reduct_mult, res_mult)
+
+
+def max_hit_taken(damage_type: str, defences: DefenceProfile, *, enemy_pen_pct: float = 0.0) -> float:
+    """Largest single raw hit of `damage_type` the pool survives (exact bisection; `math.inf` if immune)."""
+    dt = damage_type.lower()
+    if dt == "chaos" and defences.chaos_inoculation:
+        return math.inf
+    pool = defences.pool(dt)
+
+    def taken(x: float) -> float:
+        return mitigate_hit(x, dt, defences, enemy_pen_pct=enemy_pen_pct).taken
+
+    hi = max(pool, 1.0)
+    while taken(hi) < pool:
+        hi *= 2.0
+        if hi > 1e15:
+            return math.inf
+    lo = 0.0
+    for _ in range(200):
+        mid = (lo + hi) / 2.0
+        if taken(mid) < pool:
+            lo = mid
+        else:
+            hi = mid
+        if hi - lo <= 1e-6 * max(1.0, hi):
+            break
+    return lo
+
+
+def phys_max_hit(defences: DefenceProfile) -> float:
+    return max_hit_taken("physical", defences)
+
+
+def ele_max_hit(defences: DefenceProfile, element: str = "fire", *, enemy_pen_pct: float = 0.0) -> float:
+    return max_hit_taken(element, defences, enemy_pen_pct=enemy_pen_pct)
+
+
+def chaos_max_hit(defences: DefenceProfile) -> float:
+    return max_hit_taken("chaos", defences)
+
+
+def mitigated_damage_and_max_hit(
+    raw_hit: float,
+    damage_type: str,
+    defences: DefenceProfile,
+    *,
+    enemy_pen_pct: float = 0.0,
+) -> tuple[float, float]:
+    """Return `(damage taken from raw_hit, static max hit of that type)`."""
+    res = mitigate_hit(raw_hit, damage_type, defences, enemy_pen_pct=enemy_pen_pct)
+    return res.taken, max_hit_taken(damage_type, defences, enemy_pen_pct=enemy_pen_pct)
+
+
+# ===========================================================================
+# 7. Critical hits, Lucky / Unlucky (`CalcOffence.lua:4049-4203`, `:4433-4443`)
+# ===========================================================================
+
+
+@dataclass(frozen=True)
+class CritExpectation:
+    effective_crit_chance: float  # after accuracy check / lucky / bifurcate; 1.0 under Inevitable
+    damage_multiplier: float  # PoB2 `CritEffect` = 1 - c + c * CritMultiplier
+    crit_bonus_multiplier: float  # Inevitable expected bonus factor `p * (1.5 - 0.5 p)`; 1.0 otherwise
+    less_crit_bonus_pct: int  # Inevitable rounded `CritMultiplier MORE` (e.g. -35); 0 otherwise
+
+
+def effective_crit_expectation(
+    raw_crit: float,
+    hit_chance: float,
+    cdb_bonus: float,
+    *,
+    lucky_crit: bool = False,
+    bifurcate: bool = False,
+    inevitable: bool = False,
+    accuracy_check: bool = True,
+    round_less_crit_bonus: bool = True,
+) -> CritExpectation:
+    """PoB2 effective crit expectation (`CalcOffence.lua:4057-4101`, `:4150-4202`).
+
+    * `c = raw_crit * hit_chance` when `accuracy_check` (a failed second accuracy roll nullifies the crit).
+    * Lucky: `c = 1 - (1 - c)^2`; Bifurcate rolls again the same way.
+    * Inevitable (`c > 0`): each re-roll stacks an *additive* -50% Crit Damage Bonus until no bonus is left, so
+      `bonus_mult = c + 0.5 * c * (1 - c) = c * (1.5 - 0.5 c)`; PoB2 applies it as a rounded
+      `CritMultiplier MORE round((1 - bonus_mult) * -100)` and treats every hit as a crit (`c = 1`).
+    `cdb_bonus` is the total Critical Damage Bonus as a fraction (`1.0` = +100%).
+    """
+    c = max(0.0, min(1.0, raw_crit))
+    if accuracy_check:
+        c *= max(0.0, min(1.0, hit_chance))
+    if lucky_crit:
+        c = 1.0 - (1.0 - c) ** 2
+    pre_bif = c
+    if bifurcate:
+        c = 1.0 - (1.0 - c) ** 2
+    if inevitable and c > 0:
+        q = 1.0 - c
+        bonus_mult = 0.0
+        rerolls = 0
+        while True:
+            b = 1.0 + INEVITABLE_CRIT_BONUS_PER_REROLL * rerolls
+            if b <= 0 or rerolls >= 100:
+                break
+            bonus_mult += b * (q**rerolls) * c
+            rerolls += 1
+        if bifurcate:
+            bonus_mult = bonus_mult * 2.0 * pre_bif / c
+        less = lua_round((1.0 - bonus_mult) * -100.0)
+        factor = (1.0 + less / 100.0) if round_less_crit_bonus else bonus_mult
+        mult = 1.0 + max(0.0, cdb_bonus * factor)
+        return CritExpectation(1.0, mult, bonus_mult, less)
+    extra = cdb_bonus
+    if bifurcate and c > 0:
+        extra = cdb_bonus + (pre_bif**2 / c) * cdb_bonus
+    crit_mult = 1.0 + max(0.0, extra)
+    return CritExpectation(c, 1.0 - c + c * crit_mult, 1.0, 0)
+
+
+def lucky_prob(p: float) -> float:
+    """Probability a Lucky roll succeeds: `1 - (1 - p)^2`."""
+    return 1.0 - (1.0 - p) ** 2
+
+
+def unlucky_prob(p: float) -> float:
+    """Probability an Unlucky roll succeeds: `p^2`."""
+    return p * p
+
+
+def lucky_range_expected(
+    min_val: float, max_val: float, mode: Literal["normal", "lucky", "unlucky"] = "normal"
+) -> float:
+    """Expected value of a uniform roll in `[min, max]` (`CalcOffence.lua:4441-4442`).
+
+    normal `(a+b)/2`, lucky `(a+2b)/3`, unlucky `(2a+b)/3`.
+    """
+    if mode == "normal":
+        return (min_val + max_val) / 2.0
+    if mode == "lucky":
+        return min_val / 3.0 + 2.0 * max_val / 3.0
+    if mode == "unlucky":
+        return 2.0 * min_val / 3.0 + max_val / 3.0
+    raise ValueError(f"Unknown roll mode {mode!r}")
+
+
+# ===========================================================================
+# 8. Leech (`CalcOffence.lua:4700-4725`, `:5150-5160`)
+# ===========================================================================
+
+
+def leech_hit_amount(
+    total_hit: float,
+    eligible_hit: float,
+    leech_pct: float,
+    amount_mult: float = 1.0,
+    monster_level: int = 82,
+) -> float:
+    """Leech recovered from one hit.
+
+    `min(LeechDmgCap, total) * (eligible / total) * leech_pct * amount_mult * max(1 - leech_res, 0)` where the
+    40,000 hit cap applies to the WHOLE hit before the eligible share is taken, and `leech_res` comes from
+    `MONSTER_LEECH_RESISTANCE_BPS` (Lv82 = 93.16%). `leech_pct` is a fraction (`0.08` = 8%).
+    """
+    if total_hit <= 0 or eligible_hit <= 0 or leech_pct <= 0:
+        return 0.0
+    share = min(1.0, eligible_hit / total_hit)
+    leechable = min(LEECH_HIT_DAMAGE_CAP, total_hit) * share
+    res_mod = max(1.0 - monster_leech_resistance(monster_level), 0.0)
+    return leechable * leech_pct * max(amount_mult, 0.0) * res_mod
+
+
+# ===========================================================================
+# 9. Ailments (`CalcOffence.lua:5334`, `:5919-6064`; `Data.lua:425-429`; Keywords.txt)
+# ===========================================================================
+
+
+def chill_magnitude(
+    cold_dmg: float,
+    ele_thresh: float,
+    effect_mult: float = 1.0,
+    min_cutoff: float = CHILL_MIN_MAGNITUDE,
+    max_cap: float = CHILL_MAX_MAGNITUDE,
+) -> float:
+    """Chill magnitude: linear `100 * dmg / thresh * effect` percent, capped 50%, ignored below 30% (fraction)."""
+    if ele_thresh <= 0 or cold_dmg <= 0:
+        return 0.0
+    mag = (CHILL_EFFECT_MULTIPLIER / 100.0) * (cold_dmg / ele_thresh) * effect_mult
+    if mag < min_cutoff:
+        return 0.0
+    return min(max_cap, mag)
+
+
+def shock_chance(light_dmg: float, ele_thresh: float, chance_mult: float = 1.0) -> float:
+    """Shock chance per hit: `min(1, 0.25 * dmg / thresh * mult)` (uses MITIGATED lightning damage in PoB2)."""
+    if ele_thresh <= 0 or light_dmg <= 0:
+        return 0.0
+    return min(1.0, SHOCK_CHANCE_MULTIPLIER * (light_dmg / ele_thresh) * chance_mult)
+
+
+def flammability_gain(fire_dmg: float, ele_thresh: float, chance_mult: float = 1.0) -> float:
+    """Flammability magnitude per hit: `0.20 * dmg / thresh * mult` (UNMITIGATED fire damage; uncapped per hit)."""
+    if ele_thresh <= 0 or fire_dmg <= 0:
+        return 0.0
+    return IGNITE_CHANCE_MULTIPLIER * (fire_dmg / ele_thresh) * chance_mult
+
+
+def freeze_buildup_fraction(
+    cold_dmg: float,
+    poise_thresh: float,
+    buildup_mult: float = 1.0,
+    boss_threshold_mult: float = 1.0,
+) -> float:
+    """Freeze buildup per hit as a fraction of the threshold (`CalcOffence.lua:5938-5945`).
+
+    `2.1 * dmg * buildup_mult / floor(poise_thresh * boss_threshold_mult)`. PoB2 boss multipliers are
+    `POISE_MORE_UNIQUE` (6.0), `POISE_MORE_MAP_BOSS` (18.78) and `POISE_MORE_PINNACLE` (56.28); prefer passing
+    `MonsterProfile.poise_threshold` + `.poise_threshold_mult`.
+    """
+    eff = math.floor(poise_thresh * boss_threshold_mult)
+    if eff <= 0:
+        return 0.0
+    return FREEZE_DAMAGE_SCALE * cold_dmg * buildup_mult / eff
+
+
+# ===========================================================================
+# 10. Spirit reservation & skill timing
+# ===========================================================================
+
+
+def host_spirit_reservation(
+    base: float,
+    extra: float = 0.0,
+    res_mult: float = 1.0,
+    inc_res: float = 0.0,
+    more_res: float = 1.0,
+    inc_eff: float = 0.0,
+    more_eff: float = 1.0,
+) -> int:
+    """Flat Spirit reserved by a persistent skill (`CalcDefence.lua:202-268`).
+
+    `round((base + ExtraSpirit) * floor(ReservationMultiplier, 4) * (100 + inc) / 100 * more
+    / (1 + max(eff, -100) / 100) / effMore)`, floored at 0. `inc_res` / `inc_eff` are percentage points.
+    Support-gem *cost* (Mana) multipliers never touch Spirit reservation — this function deliberately has no such input.
+    """
+    flat = (base + extra) * lua_floor_dec(res_mult, 4)
+    eff = max(inc_eff, -100.0)
+    if not (more_res > 0 and inc_res > -100 and flat != 0):
+        return 0
+    return max(lua_round(flat * (100.0 + inc_res) / 100.0 * more_res / (1.0 + eff / 100.0) / more_eff), 0)
+
+
+def attack_time_s(
+    weapon_aps: float,
+    skill_as_mult: float = 1.0,
+    added_time_s: float = 0.0,
+    total_speed_mult: float = 1.0,
+) -> float:
+    """Attack time (`CalcOffence.lua:3040-3053`): `(1/aps + added) / (skill_as_mult * total_speed_mult)`.
+
+    `skill_as_mult` is `1 + attackSpeedMultiplier/100` from the gem; PoB2 divides the flat added time
+    (`additionalAttackTime`, e.g. Bloodied Blade +0.50 s, Sand Scour +0.25 s) by the same skill multiplier.
+    """
+    return (1.0 / weapon_aps + added_time_s) / (skill_as_mult * total_speed_mult)
+
+
+# ===========================================================================
+# 11. Damage immunity, resistance floors & keystone exclusivity
+# ===========================================================================
+
+
+def _route(conversions: Mapping[str, Mapping[str, float]] | None, immune: set[str]) -> dict[str, float]:
+    weights = {t: 1.0 for t in DAMAGE_TYPES}
+    for src, dsts in (conversions or {}).items():
+        s = src.lower()
+        avail = weights.get(s, 0.0)
+        total = sum(max(0.0, float(v)) for v in dsts.values())
+        scale = min(1.0, total) / total if total > 0 else 0.0
+        for dst, frac in dsts.items():
+            moved = avail * max(0.0, float(frac)) * scale
+            weights[s] -= moved
+            weights[dst.lower()] = weights.get(dst.lower(), 0.0) + moved
+    for t in immune:
+        weights[t] = 0.0
+    return weights
+
+
+def resolve_resistance_floors(
+    base_floors: Mapping[str, float],
+    *,
+    chaos_immune: bool = False,
+    immune_types: Iterable[str] = (),
+    hit_conversions: Mapping[str, Mapping[str, float]] | None = None,
+    dot_conversions: Mapping[str, Mapping[str, float]] | None = None,
+) -> dict[str, float | None]:
+    """Resolve which resistance floors still apply after damage-taken routing and immunities.
+
+    Hits and DoTs are routed separately (`{"physical": {"fire": 0.5}}` = "50% of Physical Damage taken as Fire").
+    A floor is waived (`None`) ONLY when neither hits nor DoTs can deal that type to the player any more —
+    e.g. Chaos Inoculation waives the chaos floor, while Cloak of Flame (50% Phys→Fire) keeps the Fire floor.
+    """
+    immune = {t.lower() for t in immune_types}
+    if chaos_immune:
+        immune.add("chaos")
+    hit_w = _route(hit_conversions, immune)
+    dot_w = _route(dot_conversions, immune)
+    out: dict[str, float | None] = {}
+    for dtype, floor in base_floors.items():
+        t = dtype.lower()
+        reachable = hit_w.get(t, 0.0) > 1e-12 or dot_w.get(t, 0.0) > 1e-12
+        out[dtype] = floor if reachable else None
+    return out
+
+
+#: Keystone pairs our optimizers treat as illegal (mechanically self-defeating in PoE2 1.0; stats verbatim from
+#: `TreeData/1_0/tree.lua`).
+KEYSTONE_EXCLUSIONS: tuple[tuple[str, str, str], ...] = (
+    (
+        "Chaos Inoculation",
+        "Blood Magic",
+        "Maximum Life is 1 while every Mana cost is converted to a Life cost — no skill can be paid",
+    ),
+    ("Blood Magic", "Eldritch Battery", "'You have no Mana' contradicts converting Energy Shield to Mana"),
+    ("Blood Magic", "Mind Over Matter", "'You have no Mana' leaves Mind Over Matter with an empty pool"),
+    ("Chaos Inoculation", "Eternal Youth", "Life Recharge on a 1-Life pool replaces all Energy Shield recharge"),
+)
+
+
+def validate_keystone_combination(active_keystones: Iterable[str]) -> list[str]:
+    """Return human-readable violations for mutually exclusive keystones (empty list = legal)."""
+    active = {k.strip().lower() for k in active_keystones}
+    errors: list[str] = []
+    for a, b, why in KEYSTONE_EXCLUSIONS:
+        if a.lower() in active and b.lower() in active:
+            errors.append(f"Illegal keystone combination: {a} + {b} ({why})")
+    return errors
+
+
+# ===========================================================================
+# 12. Ordinary vs. Gemling skill quality registry (`Data/Skills/*.lua`, `CalcTools.lua:160-175`)
+# ===========================================================================
+
+
+@dataclass(frozen=True)
+class SkillQualitySpec:
+    """Verbatim PoB2 gem data. `quality_stats` apply to every gem; `alt_quality_stats` ONLY with Gemling's
+    `GemlingQuality` flag ("Gem Quality grants Socketed Skills an additional effect", `CalcSetup.lua:1153`)."""
+
+    name: str
+    skill_id: str
+    source: str
+    quality_stats: tuple[tuple[str, float], ...]
+    alt_quality_stats: tuple[tuple[str, float], ...]
+    cast_time_s: float
+    is_attack: bool = False
+    attack_speed_multiplier_pct: float = 0.0  # gem `attackSpeedMultiplier` (constant across gem levels)
+    additional_attack_time_s: float = 0.0  # gem `additionalAttackTime`
+    attack_time_override_s: float | None = None  # gem `attackTime` (ms/1000): own attack time replaces weapon APS
+    cooldown_s: float | None = None  # gem level 20
+    spirit_reservation_flat: int | None = None  # gem level 20
+
+    @property
+    def skill_as_mult(self) -> float:
+        return 1.0 + self.attack_speed_multiplier_pct / 100.0
+
+
+SKILL_QUALITY_SPECS: dict[str, SkillQualitySpec] = {
+    s.name: s
+    for s in (
+        # ---- Invoker (Monk) ------------------------------------------------------------------------------------
+        SkillQualitySpec(
+            "Shadow Assault", "ShadowAssaultPlayer", "act_int.lua:30177",
+            (("shade_duration_+%", 1.0),), (),
+            cast_time_s=1.0, is_attack=True, attack_speed_multiplier_pct=10.0,
+        ),
+        SkillQualitySpec(
+            "Shade Dash", "ShadowAssaultShadeStabPlayer", "act_int.lua:30300",
+            (("dummy_stat_display_nothing", 0.0),), (("apply_X_stacks_of_critical_weakness_on_hit", 0.05),),
+            cast_time_s=1.0, is_attack=True, attack_speed_multiplier_pct=-10.0,
+        ),
+        SkillQualitySpec(
+            "Grim Bargain", "GrimBargainPlayer", "act_int.lua:28537",
+            (("skill_buff_grants_skills_count_as_consuming_darkness_amount_+%", 0.25),),
+            (("skill_buff_grants_critical_strike_chance_+%_while_not_at_maximum_darkness", 1.0),),
+            cast_time_s=1.0, spirit_reservation_flat=60,
+        ),
+        SkillQualitySpec(
+            "Eclipse", "EclipsePlayer", "act_int.lua:26972",
+            (("chance_to_retain_40%_of_glory_on_use_%", 1.25),),
+            (("eclipse_duration_until_darkness_drain_starts_ms", 100.0), ("eclipse_base_darkness_drain_per_minute", 6.0)),
+            cast_time_s=0.75,
+        ),
+        SkillQualitySpec(
+            "Shroud", "ShroudPlayer", "act_int.lua:30921",
+            (("shade_maximum_life_+%", 1.0),), (("base_cooldown_speed_+%", 1.0),),
+            cast_time_s=1.0, is_attack=True, attack_speed_multiplier_pct=-20.0, cooldown_s=9.0,
+        ),
+        SkillQualitySpec(
+            "Whispers of the Damned", "WhispersOfTheDamnedPlayer", "act_int.lua:32211",
+            (("dark_whispers_cry_gain_all_damage_%_as_chaos", 0.5),), (("base_skill_effect_duration", 100.0),),
+            cast_time_s=0.8, cooldown_s=6.0,
+        ),
+        SkillQualitySpec(
+            "Unbound Avatar", "UnboundAvatarPlayer", "other.lua:19660",
+            (("base_skill_effect_duration", 50.0),), (),
+            cast_time_s=0.0, cooldown_s=12.0,
+        ),
+        SkillQualitySpec(
+            "Sniper's Mark", "SnipersMarkPlayer", "act_dex.lua:7523",
+            (("enemy_additional_critical_strike_multiplier_against_self", 0.75),),
+            (("gem_quality_marked_enemy_damage_dealt_+%_final", -0.5),),
+            cast_time_s=0.5, cooldown_s=6.0,
+        ),
+        # ---- Master at Arms (Duelist) ------------------------------------------------------------------------
+        SkillQualitySpec(
+            "Worldcutter", "WorldcutterPlayer", "act_str.lua:28240",
+            (("active_skill_stun_threshold_+%_while_performing_action", 5.0),),
+            (("world_cutter_damage_+%_final_per_additional_stage", 2.5),),
+            cast_time_s=1.0, is_attack=True, attack_time_override_s=2.666,
+        ),
+        SkillQualitySpec(
+            "Cyclone", "CyclonePlayer", "act_str.lua:23689",
+            (("movement_speed_penalty_+%_while_performing_action", -1.0),),
+            (("active_skill_area_of_effect_+%_final", 1.0),),
+            cast_time_s=1.0, is_attack=True, attack_speed_multiplier_pct=230.0,
+        ),
+        SkillQualitySpec(
+            "Bloodied Blade", "ChannelledBloodiedBladePlayer", "act_str.lua:23124",
+            (("active_skill_bleeding_effect_+%_final", 1.0),), (("active_skill_area_of_effect_+%_final", 1.0),),
+            cast_time_s=1.0, is_attack=True, attack_speed_multiplier_pct=-10.0, additional_attack_time_s=0.5,
+        ),
+        SkillQualitySpec(
+            "Sand Scour", "ChannelledSandScourPlayer", "act_str.lua:26844",
+            (("active_skill_hit_damage_stun_multiplier_+%_final", 1.5),),
+            (("sand_disk_base_number_of_disks_to_create", 0.05),),
+            cast_time_s=1.0, is_attack=True, additional_attack_time_s=0.25,
+        ),
+        SkillQualitySpec(
+            "Sandblast", "SandblastPlayer", "act_str.lua:27035",
+            (("base_skill_effect_duration", 150.0),), (("active_skill_base_area_of_effect_radius", 0.5),),
+            cast_time_s=0.75,
+        ),
+        SkillQualitySpec(
+            "War Banner", "WarBannerReservationPlayer", "act_str.lua:20631",
+            (("base_reservation_efficiency_+%", 0.5),), (("active_skill_area_of_effect_+%_final", 1.5),),
+            cast_time_s=1.0, spirit_reservation_flat=30,
+        ),
+        SkillQualitySpec(
+            "Infernal Cry", "InfernalCryPlayer", "act_str.lua:7704",
+            (("infernal_cry_exerted_attack_all_damage_%_to_gain_as_fire_%", 0.5),),
+            (("active_skill_area_of_effect_+%_final", 1.0),),
+            cast_time_s=0.8, cooldown_s=8.0,
+        ),
+        SkillQualitySpec(
+            "Berserk", "BerserkPlayer", "act_str.lua:1431",
+            (("skill_base_rage_effect_+%_to_apply", 0.5),), (("berserk_maximum_rage_granted_+", 0.25),),
+            cast_time_s=1.0, spirit_reservation_flat=30,
+        ),
+        SkillQualitySpec(
+            "Herald of Blood", "HeraldOfBloodPlayer", "act_str.lua:7491",
+            (("skill_herald_bleeding_enemies_explode_for_%_blood_loss_as_unscalable_physical_damage", 0.2),),
+            (("herald_of_blood_global_physical_damage_granted_+%", 1.0),),
+            cast_time_s=1.0, spirit_reservation_flat=30,
+        ),
+        SkillQualitySpec(
+            "Rending Dash", "RendingDashPlayer", "act_str.lua:26707",
+            (("active_skill_base_area_of_effect_radius", 0.2),), (("base_cooldown_speed_+%", 1.5),),
+            cast_time_s=1.0, is_attack=True, attack_speed_multiplier_pct=-10.0, cooldown_s=4.1,
+        ),
+    )
+}  # fmt: skip
+
+#: Base `constantStats` referenced by quality tests (verbatim from the same gem blocks).
+WORLDCUTTER_DAMAGE_PER_ADDITIONAL_STAGE_PCT: int = 150  # `act_str.lua` worldcutter_statset_0
+WORLDCUTTER_MAX_STAGES: int = 3
+ECLIPSE_BASE_DRAIN_DELAY_MS: int = 3000  # `act_int.lua` `eclipse_duration_until_darkness_drain_starts_ms`
+
+
+def get_skill_quality_effects(skill_name: str, quality: int = 20, gemling_quality: bool = False) -> dict[str, int]:
+    """Exact quality stat grants for a gem (`calcLib.buildSkillInstanceStats`, `CalcTools.lua:160-175`).
+
+    Ordinary `qualityStats` always apply; Gemling-only `altQualityStats` are added ONLY when `gemling_quality=True`.
+    Each value is `math.modf(per_quality * quality)` (truncated toward zero) and same-stat values are summed.
+    """
+    spec = SKILL_QUALITY_SPECS.get(skill_name)
+    if spec is None:
+        raise KeyError(f"Unknown skill {skill_name!r}; registered: {sorted(SKILL_QUALITY_SPECS)}")
+    out: dict[str, int] = {}
+    if quality <= 0:
+        return out
+    stats = list(spec.quality_stats) + (list(spec.alt_quality_stats) if gemling_quality else [])
+    for stat, per_q in stats:
+        out[stat] = out.get(stat, 0) + quality_stat_trunc(per_q, quality)
+    return out
+
+
+def skill_base_attack_time_s(skill_name: str, weapon_aps: float, total_speed_mult: float = 1.0) -> float:
+    """Attack time for a registered attack skill, honouring gem attack-time overrides and added attack time."""
+    spec = SKILL_QUALITY_SPECS[skill_name]
+    aps = 1.0 / spec.attack_time_override_s if spec.attack_time_override_s else weapon_aps
+    return attack_time_s(aps, spec.skill_as_mult, spec.additional_attack_time_s, total_speed_mult)
