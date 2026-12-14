@@ -104,6 +104,11 @@ def test_conditional_passive_parsing_is_isolated_from_unconditional_buckets():
     assert st_bl["bleed_faster_pct"] == 10.0
     assert st_bl["inc_attack"] == 0.0 and st_bl["inc_generic_dmg"] == 0.0
 
+    # Bleeding Critical Damage Bonus nodes (57227: +15%, 22864 Tainted Strike: +30%) stay isolated too
+    st_bl_crit, _ = v2sim.parse_passive_stats(["57227", "22864"], nodes)
+    assert st_bl_crit["bleeding_enemy_crit_dmg"] == 45.0
+    assert st_bl_crit["inc_crit_dmg"] == 0.0 and st_bl_crit["boss_only_crit_dmg"] == 0.0
+
     st_ar, _ = v2sim.parse_passive_stats([ADRENALINE_RUSH_NID], nodes)
     assert st_ar["killed_recently_as"] == 8.0
     assert st_ar["killed_recently_ms"] == 4.0
@@ -370,6 +375,159 @@ def test_exact_joint_tireless_impale_matches_brute_force_outcome_replay():
     assert math.isclose(jt.total_weight(), 0.875, rel_tol=1e-12)
 
 
+def test_fractional_hit_occurrence_branches_in_joint_impale_tracker():
+    # Two-hit counterexample: 50% empowered 1000-phys hit (strength 300) followed by an independent 50%
+    # unempowered hit must yield exact 0.5 * 0.5 * 300 = 75.0 damage and 0.25 expected stacks remaining
+    # (NOT 150.0 damage / 0.0 stacks from deterministic fractional stack weights!).
+    jt = v4.JointTirelessImpaleTracker(p_mit_imp=1.0, max_emp_charges=1, p_tireless_keep=0.0, max_stacks=20.0)
+    jt.reset_charges(1)
+    jt.start_cast(jt.SLOT_WC, 1.0)
+    assert jt.process_hit(jt.SLOT_WC, 0.5, 1000.0, can_push_emp=True) == 0.0
+    jt.finish_cast(jt.SLOT_WC)
+    assert math.isclose(jt.total_weight(), 0.5, rel_tol=1e-12)
+    assert math.isclose(sum(jt.states.values()), 1.0, rel_tol=1e-12)
+
+    jt.start_cast(jt.SLOT_SS, 1.0)
+    dmg = jt.process_hit(jt.SLOT_SS, 0.5, 0.0, can_push_emp=False)
+    jt.finish_cast(jt.SLOT_SS)
+    assert math.isclose(dmg, 75.0, rel_tol=1e-12)
+    assert math.isclose(jt.total_weight(), 0.25, rel_tol=1e-12)
+    assert math.isclose(sum(jt.states.values()), 1.0, rel_tol=1e-12)
+
+
+def test_bleed_bb_hit_shares_cycle_blood_activation_group_with_bb_expl():
+    # With p_blood = 0.5, 100% accuracy, and 100% explicit Bleed chance on WS2: 2 bb_hit + 1 bb_expl all depend on
+    # the SAME cycle Blood activation, so a subsequent hit sees exactly 50% Bleeding uptime (NOT 87.5%!).
+    events = [
+        (0.1, "bb_hit", 0.5, False, 0),
+        (0.2, "bb_hit", 0.5, False, 0),
+        (0.3, "bb_expl", 0.5, False, 0),
+        # Probe hit on WS1 (0% WS1 explicit bleed chance) so only the Blood-group events can inflict Bleed
+        (1.0, "wc_strike", 0.0, True, 0),
+    ]
+    cyc_recs = [{"p_blood": 0.5}]
+    ev_probs, avg_full, avg_steady = v4.compute_event_bleed_uptimes(
+        all_events=events,
+        cycle_records=cyc_recs,
+        bleed_dur_s=8.0,
+        can_bleed_phys=True,
+        bleed_chance_frac_ws1=0.0,
+        bleed_chance_frac_ws2=1.0,
+        hit_chance_ws1=1.0,
+        hit_chance_ws2=1.0,
+        stance_mode="sand_wc_blood_cyc",
+        tot_sched_t=2.0,
+    )
+    assert math.isclose(ev_probs[0], 0.0, abs_tol=1e-12)
+    # Within the same cycle, prior bb_hit/bb_expl still only occurred with prob p_blood = 0.5
+    assert math.isclose(ev_probs[1], 0.5, rel_tol=1e-12)
+    assert math.isclose(ev_probs[2], 0.5, rel_tol=1e-12)
+    assert math.isclose(ev_probs[3], 0.5, rel_tol=1e-12)
+    # Bleed active on [0.1, 2.0] with prob 0.5 -> full average = 0.5 * 1.9 / 2.0 = 0.475, steady [1.0, 2.0] = 0.5
+    assert math.isclose(avg_full, 0.475, rel_tol=1e-12)
+    assert math.isclose(avg_steady, 0.5, rel_tol=1e-12)
+
+
+def test_joint_tracker_matches_compute_event_emp_probs_and_bounded_cap_invariants():
+    # 1. Verify compute_event_emp_probs and JointTirelessImpaleTracker marginal empowerment probabilities agree
+    #    across a multi-cycle schedule with p_blood < 1.0, Tireless p_keep=0.25, and bounded max_states=160!
+    all_ev: list[tuple[float, str, float, bool, int]] = []
+    cyc_recs: list[dict] = []
+    t = 0.0
+    for ci in range(16):
+        pb = 0.85 if ci % 2 == 0 else 0.92
+        ps = 0.90 if ci % 3 == 0 else 1.0
+        cyc_recs.append({"p_blood": pb, "p_sand": ps})
+        all_ev.append((t + 0.0, "cost_bb", 10.0, False, ci))
+        all_ev.append((t + 0.1, "bb_hit", pb, False, ci))
+        all_ev.append((t + 0.2, "bb_expl", pb, False, ci))
+        all_ev.append((t + 0.3, "cyc_hit", 10.0, True, ci))
+        all_ev.append((t + 0.4, "cyc_wave", pb * 0.65, True, ci))
+        all_ev.append((t + 0.5, "cyc_hit", 10.0, True, ci))
+        if ci % 4 == 1:
+            all_ev.append((t + 0.6, "cost_sb", 10.0, False, ci))
+            all_ev.append((t + 0.75, "sb_hit", 0.0, False, ci))
+        all_ev.append((t + 0.8, "ss_hit", 10.0, False, ci))
+        all_ev.append((t + 0.95, "ss_disk", ps, False, ci))
+        if ci % 2 == 0:
+            all_ev.append((t + 1.0, "cost_icry", 10.0, True, ci))
+        all_ev.append((t + 1.1, "cost_wc", 10.0, False, ci))
+        all_ev.append((t + 1.3, "wc_strike", 1.0, False, ci))
+        all_ev.append((t + 1.45, "wc_sand_emp", ps, False, ci))
+        t += 2.0
+
+    ev_emp_probs, ev_cast_ids, _ = v4.compute_event_emp_probs(all_ev, cyc_recs, max_emp_charges=2, p_tireless_keep=0.25)
+    last_idx: dict[int, int] = {}
+    for idx_e, cid in enumerate(ev_cast_ids):
+        if cid >= 0:
+            last_idx[cid] = idx_e
+
+    jt = v4.JointTirelessImpaleTracker(
+        p_mit_imp=1.0, max_emp_charges=2, p_tireless_keep=0.25, max_stacks=20.0, max_states=160
+    )
+    cyc_started = -1
+    for idx_e, (_ev_t, ev_k, _ev_v, _ws1, ev_ci) in enumerate(all_ev):
+        cr = cyc_recs[ev_ci]
+        done_slot = -1
+        if ev_k == "cost_icry":
+            jt.reset_charges()
+        elif ev_k == "cost_bb":
+            p_j = jt.start_cast(jt.SLOT_BB, cr["p_blood"])
+            assert math.isclose(p_j, ev_emp_probs[idx_e], rel_tol=1e-11, abs_tol=1e-11)
+        elif ev_k == "cost_wc":
+            p_j = jt.start_cast(jt.SLOT_WC, 1.0, p_secondary=cr["p_sand"])
+            assert math.isclose(p_j, ev_emp_probs[idx_e], rel_tol=1e-11, abs_tol=1e-11)
+        elif ev_k == "cost_sb":
+            p_j = jt.start_cast(jt.SLOT_SB, 1.0)
+            assert math.isclose(p_j, ev_emp_probs[idx_e], rel_tol=1e-11, abs_tol=1e-11)
+        elif ev_k in ("cyc_hit", "cyc_wave"):
+            if ev_ci != cyc_started:
+                cyc_started = ev_ci
+                p_j = jt.start_cast(jt.SLOT_CYC, 1.0, p_secondary=cr["p_blood"])
+                assert math.isclose(p_j, ev_emp_probs[idx_e], rel_tol=1e-11, abs_tol=1e-11)
+            done_slot = jt.SLOT_CYC
+            if ev_k == "cyc_hit":
+                jt.process_hit(jt.SLOT_CYC, 1.0, 200.0 + ev_ci, can_push_emp=True)
+            else:
+                jt.process_hit(jt.SLOT_CYC, 0.65, 180.0 + ev_ci, can_push_emp=True, require_secondary=True)
+        elif ev_k == "ss_hit":
+            p_j = jt.start_cast(jt.SLOT_SS, 1.0, p_secondary=cr["p_sand"])
+            assert math.isclose(p_j, ev_emp_probs[idx_e], rel_tol=1e-11, abs_tol=1e-11)
+            done_slot = jt.SLOT_SS
+            jt.process_hit(jt.SLOT_SS, 1.0, 300.0 + ev_ci, can_push_emp=True)
+        elif ev_k == "ss_disk":
+            done_slot = jt.SLOT_SS
+            jt.process_hit(jt.SLOT_SS, 1.0, 120.0 + ev_ci, can_push_emp=True, require_secondary=True)
+        elif ev_k in ("bb_hit", "bb_expl"):
+            done_slot = jt.SLOT_BB
+            jt.process_hit(jt.SLOT_BB, 1.0, 250.0 + ev_ci, can_push_emp=True, use_slot_skip=True)
+        elif ev_k == "sb_hit":
+            done_slot = jt.SLOT_SB
+            jt.process_hit(jt.SLOT_SB, 1.0, 400.0 + ev_ci, can_push_emp=True)
+        elif ev_k == "wc_strike":
+            done_slot = jt.SLOT_WC
+            jt.process_hit(jt.SLOT_WC, 1.0, 1000.0 + ev_ci, can_push_emp=True)
+        elif ev_k == "wc_sand_emp":
+            done_slot = jt.SLOT_WC
+            jt.process_hit(jt.SLOT_WC, 1.0, 350.0 + ev_ci, can_push_emp=True, require_secondary=True)
+
+        cid = ev_cast_ids[idx_e]
+        if done_slot >= 0 and cid >= 0 and last_idx.get(cid) == idx_e:
+            jt.finish_cast(done_slot)
+
+    assert jt.max_state_count <= 160
+    assert math.isclose(sum(jt.states.values()), 1.0, rel_tol=1e-12)
+    assert 0.0 <= jt.tail_merged_mass <= 1.0
+
+    # 2. Verify production Late tier exposes tail_merged_mass and respects the 160-state bound
+    res_late = _sim_tier("late")
+    imp_d = res_late["offense"]["exp"]["impale_diag"]
+    cu = res_late["conditional_uptimes"]
+    assert imp_d["joint_max_states"] <= 160
+    assert "tail_merged_mass" in imp_d and 0.0 <= imp_d["tail_merged_mass"] <= 1.0
+    assert "impale_tail_merged_mass_exp" in cu and 0.0 <= cu["impale_tail_merged_mass_exp"] <= 1.0
+
+
 def test_assumptions_registry_and_conditional_uptimes_keys():
     required = {
         "finality",
@@ -384,3 +542,14 @@ def test_assumptions_registry_and_conditional_uptimes_keys():
         entry = v4.MAA_CONDITIONAL_ASSUMPTIONS[k]
         assert entry.get("verbatim_stats"), f"Missing verbatim_stats in {k}"
         assert entry.get("rationale"), f"Missing rationale in {k}"
+
+    # Verify explicit Hale Heart stream transparency & bounded tail-merging transparency
+    hh = v4.MAA_CONDITIONAL_ASSUMPTIONS["hale_heart"]
+    assert hh["applied_streams"] == ["life_regen", "life_leech"]
+    assert hh["diagnostic_only_streams"] == ["life_flask"]
+    assert hh["unmodeled_streams"] == ["recoup"]
+
+    ti = v4.MAA_CONDITIONAL_ASSUMPTIONS["tireless_impale_joint_state"]
+    assert ti["production_max_states"] == 160
+    assert "0.02%" in str(ti["measured_tail_bias_pct"])
+    assert "exact" not in str(ti["name"]).lower()

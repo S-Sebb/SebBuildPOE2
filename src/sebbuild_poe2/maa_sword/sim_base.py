@@ -736,6 +736,7 @@ def parse_passive_stats(
         "low_life_enemy_hit_dmg": 0.0,
         "low_life_enemy_crit_dmg": 0.0,
         "bleeding_enemy_attack_dmg": 0.0,
+        "bleeding_enemy_crit_dmg": 0.0,
         "bleed_faster_pct": 0.0,
         "inc_bleed_dur": 0.0,
         "bleed_chance": 0.0,
@@ -836,9 +837,14 @@ def parse_passive_stats(
                 ):
                     st["low_life_enemy_crit_dmg"] += float(m.group(1)) * sm
                     continue
-                # - Bloodletting (54990) & matching Bleeding nodes (58848, 58644, 10576, etc.)
+                # - Bloodletting (54990) & matching Bleeding nodes (58848, 58644, 10576, 57227, 22864 Tainted Strike)
                 if m := re.fullmatch(r"(\d+)% increased Attack Damage against Bleeding Enemies", s, re.IGNORECASE):
                     st["bleeding_enemy_attack_dmg"] += float(m.group(1)) * sm
+                    continue
+                if m := re.fullmatch(
+                    r"(\d+)% increased Critical Damage Bonus against Bleeding Enemies", s, re.IGNORECASE
+                ):
+                    st["bleeding_enemy_crit_dmg"] += float(m.group(1)) * sm
                     continue
                 if m := re.fullmatch(r"Bleeding you inflict deals damage (\d+)% faster", s, re.IGNORECASE):
                     st["bleed_faster_pct"] += float(m.group(1)) * sm
