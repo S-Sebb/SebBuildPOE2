@@ -501,6 +501,10 @@ def item_summary_to_pob_text(it: dict) -> str:
     if it.get("augments"):
         lines.append("Sockets: " + " ".join(["S"] * len(it["augments"])))
     lines.append(f"Item Level: {it['ilvl']}")
+    if str(it.get("base", "")).startswith("Time-Lost "):
+        # Upstream PathOfBuilding-PoE2 (src/Classes/Item.lua & CalcSetup.lua) requires Radius: Small before Implicits:
+        # to initialize jewelRadiusIndex on Time-Lost jewels (Greater/Grand then apply Upgrades Radius to Medium/Large).
+        lines.append("Radius: Small")
     base_def = BASES.get(it["base"])
     imps = list(base_def.implicit_lines) if base_def else []
     if it.get("anoint_name"):

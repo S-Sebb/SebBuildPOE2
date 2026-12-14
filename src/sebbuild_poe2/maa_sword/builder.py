@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-PoE2 1.0 Master at Arms Sword v7.1 — 10-Stage Progression Builder (Official zh-TW), PoB2 XML Exporter & Hard Legality Gate.
+PoE2 1.0 Master at Arms Sword — 10-Stage Progression Builder (Official zh-TW), PoB2 XML Exporter & Hard Legality Gate.
 
-Single-source-of-truth builder reading directly from audited duelist_v4_results.json:
+Single-source-of-truth builder reading directly from audited maa_sword_results.json and manifest.json:
   - Cloak of Flame (50% Phys taken as Fire, 2x Greater Body Rune = +150 Life) across Early/Mid/Late/Chase
   - Weapon Mastery: Malice (8478, Empowered Attacks Impale) + Deafening Cries on Set II -> ZERO mid-boss weapon swaps!
   - Weapon Mastery: Ruin (32805, +1 Glory/kill) on Set I strictly for Rending Dash clearing!
@@ -29,11 +29,19 @@ from sebbuild_poe2.core import export_helpers as exp3
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.core.tree_graph import TreeGraph
+from sebbuild_poe2.core.versions import get_build_manifest
 from sebbuild_poe2.maa_sword import engine as v4
 from sebbuild_poe2.maa_sword import items as v3items
 from sebbuild_poe2.maa_sword import items_base as v2items
 from sebbuild_poe2.maa_sword import items_v4 as v4s
 from sebbuild_poe2.maa_sword import optimizer as v4r
+
+BUILD_ID = "maa_sword_zh_tw"
+
+
+def _get_build_version() -> str:
+    return get_build_manifest(BUILD_ID).version
+
 
 OUT_ROOT = _P.MAA_BUILD_ROOT
 OUT_STAGES = _P.MAA_STAGES_DIR
@@ -287,14 +295,18 @@ def verify_connected(nodes: list[str], tg: TreeGraph, root: str = DUELIST_ROOT) 
 
 
 def grow_campaign_inside_early(
-    early_nodes: list[str], tg: TreeGraph, ws1_nodes: list[str] | None = None
+    early_nodes: list[str],
+    tg: TreeGraph,
+    ws1_nodes: list[str] | None = None,
+    ws2_nodes: list[str] | None = None,
 ) -> dict[int, list[str]]:
     """
-    Grow strictly monotonic Act 2 (33) ⊂ Act 3 (53) ⊂ Act 4 (67) ⊂ Act 5 (75) ⊂ Act 6 (83) ⊂ Early (99)
-    directly inside audited v7.1 early_nodes (ZERO Blood Magic, ZERO empty Jewel Sockets in Acts 1-6!).
-    Act 1 uses the exhaustively proven #1 14-pt zero-crit Duelist tree (clean Act 2 Lab 1 gold refund).
+    Grow strictly monotonic Act 1 (19) ⊂ Act 2 (36) ⊂ Act 3 (56) ⊂ Act 4 (70) ⊂ Act 5 (80) ⊂ Act 6 (89) ⊂ Early (99)
+    directly inside audited early_nodes (ZERO Blood Magic, ZERO empty Jewel Sockets in Acts 1-6!).
+    Act 1 excludes permanent `ws2_nodes` so Act 1 shared passives remain 100% monotonic into Weapon Set I & II!
     """
     early_set = set(early_nodes)
+    ws2_set = {str(u) for u in (ws2_nodes or ())}
     full_e = early_set | {DUELIST_ROOT}
     sub_adj: dict[str, list[str]] = {
         u: sorted([nb for nb in tg.adj.get(u, ()) if nb in full_e], key=int) for u in full_e
@@ -341,8 +353,9 @@ def grow_campaign_inside_early(
             - 5.0 * js_cnt
         )
 
-    def grow_to(cur: set[str], budget: int, stage_idx: int) -> set[str]:
+    def grow_to(cur: set[str], budget: int, stage_idx: int, forbid: set[str] | None = None) -> set[str]:
         cur = set(cur)
+        forbid_s = forbid or set()
         while len(cur) < budget:
             rem = budget - len(cur)
             parent: dict[str, str] = {}
@@ -356,7 +369,7 @@ def grow_campaign_inside_early(
                 if dist[u] >= min(rem, 14):
                     continue
                 for nb in sub_adj[u]:
-                    if nb not in dist:
+                    if nb not in dist and nb not in forbid_s:
                         dist[nb] = dist[u] + 1
                         parent[nb] = u
                         q.append(nb)
@@ -383,14 +396,34 @@ def grow_campaign_inside_early(
     # Exact PoE2 1.0 Act 1-6 strictly monotonic progression grown directly inside Early (ZERO Projectile waste, ZERO Act 1 -> Late respecs!)
     cur: set[str] = set()
     out: dict[int, list[str]] = {}
-    ws1_attach = sorted({nb for u in (ws1_nodes or ()) for nb in tg.adj.get(u, ()) if nb in early_set}, key=int)
+    # Partition ws1_nodes into connected components; each component only needs ONE (its closest!) attachment node in Act 2
+    ws1_set = {str(u) for u in (ws1_nodes or ())}
+    ws1_comps: list[set[str]] = []
+    seen_w1: set[str] = set()
+    for u in sorted(ws1_set, key=int):
+        if u in seen_w1:
+            continue
+        comp = {u}
+        dq_c = deque([u])
+        seen_w1.add(u)
+        while dq_c:
+            x = dq_c.popleft()
+            for nb in tg.adj.get(x, ()):
+                if nb in ws1_set and nb not in seen_w1:
+                    seen_w1.add(nb)
+                    comp.add(nb)
+                    dq_c.append(nb)
+        ws1_comps.append(comp)
+
     for st_i, bgt in [(1, 19), (2, 36), (3, 56), (4, 70), (5, 80), (6, 89)]:
-        if st_i == 2 and ws1_attach:
-            # Connect shortest paths inside early_set to ALL ws1 attachment nodes so Set I stays 100% connected from Act 2 -> Chase!
-            for target_att in ws1_attach:
-                if target_att in cur:
+        if st_i == 2 and ws1_comps:
+            # Connect shortest path inside early_set to the closest attachment node of EACH ws1 component so Set I stays 100% connected from Act 2 -> Chase!
+            for comp in ws1_comps:
+                comp_att = {nb for u in comp for nb in tg.adj.get(u, ()) if nb in early_set or nb == DUELIST_ROOT}
+                if not comp_att or (comp_att & (cur | {DUELIST_ROOT})):
                     continue
-                par_w, vis_w = {}, set(cur) | {DUELIST_ROOT}
+                par_w: dict[str, str] = {}
+                vis_w = set(cur) | {DUELIST_ROOT}
                 dq_w = deque(sorted(vis_w, key=int))
                 hit = None
                 while dq_w and hit is None:
@@ -399,7 +432,7 @@ def grow_campaign_inside_early(
                         if nb not in vis_w:
                             vis_w.add(nb)
                             par_w[nb] = u
-                            if nb == target_att:
+                            if nb in comp_att:
                                 hit = nb
                                 break
                             dq_w.append(nb)
@@ -408,7 +441,8 @@ def grow_campaign_inside_early(
                     while x not in cur and x != DUELIST_ROOT:
                         cur.add(x)
                         x = par_w[x]
-        cur = grow_to(cur, bgt, st_i)
+        # Exclude permanent Set II nodes from Act 1's shared 19-node plan so Act 1 -> Act 2 -> Late stays strictly monotonic on Set I!
+        cur = grow_to(cur, bgt, st_i, forbid=(ws2_set if st_i == 1 else None))
         alloc = sorted(cur, key=int)
         verify_connected(alloc, tg)
         out[st_i] = alloc
@@ -518,38 +552,74 @@ def build_monotonic_travel_plan(
             else:
                 new_tr.append(tnid)
 
-        def any_future_needs(kind: str, _idx: int = idx_s) -> bool:
+        def _future_stage_needs(j: int, cur_tnid: str) -> tuple[int, int, int, int]:
+            """Return (slack, need_str, need_dex, need_int) for future stage j if cur_tnid is in tr_j."""
+            _, _, r_s, r_d, r_i, g_s, g_d, g_i, t_j, tr_j, tl_j, pm_s_j, pm_d_j, pm_i_j = precomp[j]
+            if cur_tnid not in tr_j:
+                return (999, 0, 0, 0)
+            ts_j = sum(5.0 * max(0.0, 1.0 + tl_j.get(n, 0.0)) for n in tr_j if plan.get(n) == "str")
+            td_j = sum(5.0 * max(0.0, 1.0 + tl_j.get(n, 0.0)) for n in tr_j if plan.get(n) == "dex")
+            ti_j = sum(5.0 * max(0.0, 1.0 + tl_j.get(n, 0.0)) for n in tr_j if plan.get(n) == "int")
+            sh_s = max(0.0, r_s - math.floor((11.0 + t_j["str"] + g_s + ts_j) * pm_s_j))
+            sh_d = max(0.0, r_d - math.floor((11.0 + t_j["dex"] + g_d + td_j) * pm_d_j))
+            sh_i = max(0.0, r_i - math.floor((7.0 + t_j["int"] + g_i + ti_j) * pm_i_j))
+            rem_after = [n for n in tr_j if n not in plan and n != cur_tnid]
+            step_base = min((5.0 * max(0.0, 1.0 + tl_j.get(n, 0.0)) for n in rem_after), default=5.0)
+            if step_base <= 1e-9:
+                step_base = 5.0
+            ns = math.ceil(sh_s / (step_base * pm_s_j)) if sh_s > 0 else 0
+            nd = math.ceil(sh_d / (step_base * pm_d_j)) if sh_d > 0 else 0
+            ni = math.ceil(sh_i / (step_base * pm_i_j)) if sh_i > 0 else 0
+            slack = len(rem_after) - (ns + nd + ni)
+            return (slack, ns, nd, ni)
+
+        def _pick_future_attr(cur_tnid: str, _idx: int = idx_s) -> str:
+            """Earliest-deadline / minimum-slack monotonic selector across all future stages."""
+            critical: list[tuple[int, int, int, int, int]] = []
+            earliest_need: tuple[int, int, int, int] | None = None
             for j in range(_idx + 1, len(precomp)):
-                _, _, _, r_d, r_i, _, g_d, g_i, t_j, tr_j, tl_j, _, pm_d_j, pm_i_j = precomp[j]
-                if kind == "int":
-                    ti_j = sum(5.0 * max(0.0, 1.0 + tl_j.get(n, 0.0)) for n in tr_j if plan.get(n) == "int")
-                    if math.floor((7.0 + t_j["int"] + g_i + ti_j) * pm_i_j) < r_i:
-                        return True
-                if kind == "dex":
-                    td_j = sum(5.0 * max(0.0, 1.0 + tl_j.get(n, 0.0)) for n in tr_j if plan.get(n) == "dex")
-                    if math.floor((11.0 + t_j["dex"] + g_d + td_j) * pm_d_j) < r_d:
-                        return True
-            return False
+                slack, ns, nd, ni = _future_stage_needs(j, cur_tnid)
+                if ns + nd + ni <= 0:
+                    continue
+                if earliest_need is None:
+                    earliest_need = (j, ns, nd, ni)
+                if slack < 0:
+                    critical.append((slack, j, ns, nd, ni))
+            if critical:
+                critical.sort(key=lambda x: (x[0], x[1]))
+                _, _, ns, nd, ni = critical[0]
+                if ni > 0:
+                    return "int"
+                if nd > 0:
+                    return "dex"
+                if ns > 0:
+                    return "str"
+            if earliest_need is not None:
+                _, ns, nd, ni = earliest_need
+                if ns > 0:
+                    return "str"
+                if nd > 0:
+                    return "dex"
+                if ni > 0:
+                    return "int"
+            return "str"
 
         for tnid in new_tr:
             tr_step = 5.0 * max(0.0, 1.0 + tl_ratio.get(tnid, 0.0))
             if math.floor(ci) < req_i:
-                plan[tnid] = "int"
-                ci += tr_step * pm_i
+                ch = "int"
             elif math.floor(cd) < req_d:
-                plan[tnid] = "dex"
-                cd += tr_step * pm_d
+                ch = "dex"
             elif math.floor(cs) < req_s:
-                plan[tnid] = "str"
-                cs += tr_step * pm_s
-            elif any_future_needs("int"):
-                plan[tnid] = "int"
+                ch = "str"
+            else:
+                ch = _pick_future_attr(tnid)
+            plan[tnid] = ch
+            if ch == "int":
                 ci += tr_step * pm_i
-            elif any_future_needs("dex"):
-                plan[tnid] = "dex"
+            elif ch == "dex":
                 cd += tr_step * pm_d
             else:
-                plan[tnid] = "str"
                 cs += tr_step * pm_s
         ts, td, ti = math.floor(cs), math.floor(cd), math.floor(ci)
         assert ts >= req_s and td >= req_d and ti >= req_i, (
@@ -856,8 +926,19 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
         wc_sups = ["Combo Finisher II", "Burgeon II", "Close Combat II", "Vorana's Siege", "Atalui's Bloodletting"]
         wc_note = "<orange>{打王終結技（5 輔助）：}升級沃拉娜的圍攻＋阿特路伊的出血（依生命消耗轉 30% 額外物理傷害，大幅放大惡意穿刺）。"
     else:
-        wc_sups = ["Rakiata's Flow", "Close Combat II", "Rigwald's Ferocity", "Combo Finisher II", "Burgeon II"]
-        wc_note = "<orange>{打王終結技（21 等 20% 品質）：}萊基亞塔的流動反轉頭目 75% 元素抗性為 -75%，貼王吃滿近身戰 II＋瑞佛的狂暴＋惡意穿刺。"
+        chase_atalui = bool(end_result.get("chase_use_atalui", False)) if end_result is not None else False
+        if chase_atalui:
+            wc_sups = [
+                "Rakiata's Flow",
+                "Atalui's Bloodletting",
+                "Rigwald's Ferocity",
+                "Combo Finisher II",
+                "Burgeon II",
+            ]
+            wc_note = "<orange>{打王終結技（21 等 20% 品質）：}萊基亞塔的流動反轉頭目 75% 元素抗性為 -75%，串阿特路伊的出血＋瑞佛的狂暴＋惡意穿刺，不受距離限制。"
+        else:
+            wc_sups = ["Rakiata's Flow", "Close Combat II", "Rigwald's Ferocity", "Combo Finisher II", "Burgeon II"]
+            wc_note = "<orange>{打王終結技（21 等 20% 品質）：}萊基亞塔的流動反轉頭目 75% 元素抗性為 -75%，貼王吃滿近身戰 II＋瑞佛的狂暴＋惡意穿刺。"
 
     icry_end_note = (
         "<orange>{打王賦能（4.32 秒冷卻）：}套裝 II 震耳吶喊達成每輪 100% 賦能，觸發惡意穿刺與萊基亞塔的流動。"
@@ -1449,7 +1530,7 @@ def stage_gear_notes(stage_num: int, gear_list: list[dict] | None = None) -> lis
                     "slot_x": 0,
                     "slot_y": 0,
                     "level_interval": [1, 100],
-                    "additional_text": f"<orange>{{雙手劍（鎖定套裝 II，第 {stage_num} 章）：}}右鍵鎖定同一把雙手劍於套裝 I（風切突刺）與套裝 II（所有王戰與旋風斬技能，零切武保連擊）。",
+                    "additional_text": f"<orange>{{雙手劍（鎖定套裝 II，第 {stage_num} 章）：}}同一把雙手劍鎖定於套裝 I（風切突刺）與套裝 II（所有王戰與旋風斬技能，零切武保連擊）。",
                 }
             )
         return w_entries + [
@@ -2116,9 +2197,10 @@ def _build_stage_build_doc(
     for g_o in inv_slots:
         _assert_zh_clean(g_o["additional_text"], f"gear {g_o['inventory_id']}")
 
+    build_ver = _get_build_version()
     doc = {
         "name": sname,
-        "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v7.3 十階段流派包",
+        "author": f"流亡黯道 2 1.0 萬兵之主雙手劍 v{build_ver} 十階段流派包",
         "link": pob_url,
         "description": desc,
         "ascendancy": "Duelist1",
@@ -2342,19 +2424,28 @@ def export_endgame_stage_with_jewels(
     return doc, pob_xml
 
 
-def main() -> None:
-    OUT_STAGES.mkdir(parents=True, exist_ok=True)
-    POB_DIR.mkdir(parents=True, exist_ok=True)
-    for old in OUT_STAGES.glob("*.build"):
-        old.unlink()
-
-    v4_all = json.loads(V4_RES_PATH.read_text())
-    E_raw, M_raw, L_raw, C_raw = v4_all["early"], v4_all["mid"], v4_all["late"], v4_all["chase"]
-
+def sync_endgame_with_monotonic_travel(
+    E_raw: dict,
+    M_raw: dict,
+    L_raw: dict,
+    C_raw: dict,
+    *,
+    karui_lesson: str | None = None,
+    chase_use_atalui: bool | None = None,
+    sensitivity: dict | None = None,
+) -> dict:
+    """
+    Build the single strictly monotonic Act 1 -> Late travel-attribute plan and Chase Set I/II travel plan,
+    and re-simulate Early / Mid / Late / Chase so `maa_sword_results.json`, `.build` stages, and PoB2 XML match 1-to-1.
+    """
+    build_ver = _get_build_version()
     tg = TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=ASC_STAGES[8], roots=[DUELIST_ROOT])
-    camp_trees = grow_campaign_inside_early(E_raw["alloc_nodes"], tg, ws1_nodes=E_raw["weapon_set_1_nodes"])
-    act1_to_act2_refunds = sorted(set(camp_trees[1]) - set(camp_trees[2]), key=int)
-    print(f"Act 1 -> Act 2 Lab 1 gold refunds: {len(act1_to_act2_refunds)} nodes ({act1_to_act2_refunds})")
+    camp_trees = grow_campaign_inside_early(
+        E_raw["alloc_nodes"],
+        tg,
+        ws1_nodes=E_raw["weapon_set_1_nodes"],
+        ws2_nodes=E_raw["weapon_set_2_nodes"],
+    )
 
     e_jewels, e_disc = _deserialize_stage_jewels(E_raw)
     m_jewels, m_disc = _deserialize_stage_jewels(M_raw)
@@ -2481,7 +2572,34 @@ def main() -> None:
     )
     act1_travel_plan = dict(monotonic_travel_plan)
 
-    # Re-sync ALL 4 Endgame tiers through duelist_v4_engine with the EXACT monotonic travel plan so Simulator == .build == PoB2 XML 100%!
+    if karui_lesson is not None:
+        eff_karui = str(karui_lesson)
+    elif L_raw.get("karui_lesson"):
+        eff_karui = str(L_raw["karui_lesson"])
+    elif sensitivity and "late_rakiata_lesson" in sensitivity and "late_kaom_malice" in sensitivity:
+        eff_karui = (
+            "rakiata"
+            if (
+                sensitivity["late_rakiata_lesson"]["ele_mh"] + sensitivity["late_rakiata_lesson"]["phys_mh"]
+                > sensitivity["late_kaom_malice"]["ele_mh"] + sensitivity["late_kaom_malice"]["phys_mh"]
+            )
+            else "kaom"
+        )
+    else:
+        eff_karui = "kaom"
+
+    if chase_use_atalui is not None:
+        eff_chase_atalui = bool(chase_use_atalui)
+    elif "chase_use_atalui" in C_raw:
+        eff_chase_atalui = bool(C_raw["chase_use_atalui"])
+    elif sensitivity and "chase_atalui_anydist" in sensitivity and "chase_cc2_1.25m" in sensitivity:
+        eff_chase_atalui = (
+            sensitivity["chase_atalui_anydist"]["exp_steady"] >= sensitivity["chase_cc2_1.25m"]["exp_steady"] * 0.96
+        )
+    else:
+        eff_chase_atalui = False
+
+    # Re-sync ALL 4 Endgame tiers through engine with the EXACT monotonic travel plan so Simulator == .build == PoB2 XML 100%!
     bps = v4.get_v3_blueprints()
     maa_v6 = next(b for b in bps if b.key == "master_at_arms_blood_sand_sword")
     maa_v7 = dataclasses.replace(
@@ -2493,8 +2611,8 @@ def main() -> None:
         v7_maa_supports=True,
         boss_all_ws2=True,
         cc2_dist_m=1.25,
-        chase_use_atalui=False,
-        karui_lesson="kaom",
+        chase_use_atalui=eff_chase_atalui,
+        karui_lesson=eff_karui,
     )
     maa_em = dataclasses.replace(maa_v7, v7_maa_supports=False)
 
@@ -2539,7 +2657,8 @@ def main() -> None:
         amulet_anoint=stage_jewel_extras[9][2],
     )
     # Sync Chase travel plan guaranteeing BOTH Set I and Set II meet full gem + Cloak (37 Int) + support reqs!
-    chase_sbar = stage_skill_bar(10, C_raw)
+    C_raw_eff = dict(C_raw, chase_use_atalui=eff_chase_atalui)
+    chase_sbar = stage_skill_bar(10, C_raw_eff)
     c_gs, c_gd, c_gi = calc_global_support_reqs(chase_sbar)
     c_ps, c_pd, c_pi = calc_per_skill_support_reqs(chase_sbar, 96, 10)
     c_req_s = max(157, c_agg["req_str"], c_gs, c_ps)
@@ -2593,12 +2712,84 @@ def main() -> None:
         disconnected_nodes=c_disc or None,
         amulet_anoint=stage_jewel_extras[10][2],
     )
+    C["chase_use_atalui"] = eff_chase_atalui
 
     for lbl, rr in [("Early", E), ("Mid", M), ("Late", L), ("Chase", C)]:
         sd = rr["offense"]["sustain_detail"]
-        assert sd.get("sustain_ok"), f"MAA v7.1 {lbl} sustain failed: {sd}"
+        assert sd.get("sustain_ok"), f"MAA v{build_ver} {lbl} sustain failed: {sd}"
+
+    return {
+        "tg": tg,
+        "camp_trees": camp_trees,
+        "stage_jewel_extras": stage_jewel_extras,
+        "early_items": early_items,
+        "mid_items": mid_items,
+        "late_items": late_items,
+        "chase_items": chase_items,
+        "gear_attrs": {
+            7: (eg_s, eg_d, eg_i),
+            8: (mg_s, mg_d, mg_i),
+            9: (lg_s, lg_d, lg_i),
+            10: (cg_s, cg_d, cg_i),
+        },
+        "monotonic_travel_plan": monotonic_travel_plan,
+        "act1_travel_plan": act1_travel_plan,
+        "karui_lesson": eff_karui,
+        "chase_use_atalui": eff_chase_atalui,
+        "E": E,
+        "M": M,
+        "L": L,
+        "C": C,
+    }
+
+
+def main() -> None:
+    build_ver = _get_build_version()
+    OUT_STAGES.mkdir(parents=True, exist_ok=True)
+    POB_DIR.mkdir(parents=True, exist_ok=True)
+    for old in OUT_STAGES.glob("*.build"):
+        old.unlink()
+
+    v4_all = json.loads(V4_RES_PATH.read_text())
+    E_raw, M_raw, L_raw, C_raw = v4_all["early"], v4_all["mid"], v4_all["late"], v4_all["chase"]
+
+    synced = sync_endgame_with_monotonic_travel(
+        E_raw,
+        M_raw,
+        L_raw,
+        C_raw,
+        sensitivity=v4_all.get("sensitivity"),
+    )
+    eff_karui = synced["karui_lesson"]
+    eff_chase_atalui = synced["chase_use_atalui"]
+    karui_act4_zh = "萊基亞塔的教誨（15% 護甲套用元素傷害）" if eff_karui == "rakiata" else "岡姆的教誨（+30% 防禦）"
+    karui_short_zh = "萊基亞塔" if eff_karui == "rakiata" else "岡姆"
+    chase_sup_note_zh = (
+        "施放滅世天切搭配阿特路伊的出血與萊基亞塔的流動"
+        if eff_chase_atalui
+        else "貼王施放滅世天切吃滿近身戰 II 與萊基亞塔的流動"
+    )
+    tg = synced["tg"]
+    camp_trees = synced["camp_trees"]
+    stage_jewel_extras = synced["stage_jewel_extras"]
+    early_items = synced["early_items"]
+    mid_items = synced["mid_items"]
+    late_items = synced["late_items"]
+    chase_items = synced["chase_items"]
+    eg_s, eg_d, eg_i = synced["gear_attrs"][7]
+    mg_s, mg_d, mg_i = synced["gear_attrs"][8]
+    lg_s, lg_d, lg_i = synced["gear_attrs"][9]
+    cg_s, cg_d, cg_i = synced["gear_attrs"][10]
+    monotonic_travel_plan = synced["monotonic_travel_plan"]
+    act1_travel_plan = synced["act1_travel_plan"]
+    E, M, L, C = synced["E"], synced["M"], synced["L"], synced["C"]
+
+    act1_to_act2_refunds = sorted(set(camp_trees[1]) - set(camp_trees[2]), key=int)
+    print(f"Act 1 -> Act 2 Lab 1 gold refunds: {len(act1_to_act2_refunds)} nodes ({act1_to_act2_refunds})")
+
+    for lbl, rr in [("Early", E), ("Mid", M), ("Late", L), ("Chase", C)]:
         print(
-            f"Synced MAA v7.3 {lbl:5s}: StdSt={rr['offense']['std']['steady_state_dps'] / 1e6:.2f}M "
+            f"Synced MAA v{build_ver} {lbl:5s}: StdSt={rr['offense']['std']['steady_state_dps'] / 1e6:.2f}M "
             f"ExpSt={rr['offense']['exp']['steady_state_dps'] / 1e6:.2f}M TTK={rr['offense']['exp']['ttk_s']:.1f}s "
             f"Pool={rr['defenses']['life']}+{rr['defenses']['es']} PhysMH={rr['defenses']['static_phys_mh']} "
             f"EleMH={rr['defenses']['static_ele_mh']} ChMH={rr['defenses']['static_chaos_mh']} Res={rr['defenses']['res']} OK=True"
@@ -2667,7 +2858,7 @@ def main() -> None:
             camp_trees[4],
             None,
             None,
-            "<rgb(255, 220, 110)>{任務選擇：}岡姆的教誨（+30% 防禦）｜先祖刺青三抗 +5%｜正義女神 +30% 藥劑生命恢復。\n\n"
+            f"<rgb(255, 220, 110)>{{任務選擇：}}{karui_act4_zh}｜先祖刺青三抗 +5%｜正義女神 +30% 藥劑生命恢復。\n\n"
             "<green>{清怪：}風切突刺 → 浴血之刃 → 旋風斬＋鮮血之捷。\n"
             "<orange>{打王：}浴血之刃 → 旋風斬 1 秒 → 沙塵斬 → 煉獄戰吼 → 狙擊者印記 → 滅世天切蓄滿釋放。\n"
             "<rgb(110, 195, 255)>{備註：}狙擊者印記停在 8 等；沙暴衝擊與戰爭之旗滿 100 榮耀施放。",
@@ -2717,7 +2908,7 @@ def main() -> None:
             E["alloc_nodes"],
             E,
             E["gear_summary"],
-            "<rgb(255, 220, 110)>{任務選擇：}第 2 章卡巴拉聖物｜第 3 章暈眩門檻｜第 4 章岡姆＋三抗＋30% 生命藥劑。\n\n"
+            f"<rgb(255, 220, 110)>{{任務選擇：}}第 2 章卡巴拉聖物｜第 3 章暈眩門檻｜第 4 章{karui_short_zh}＋三抗＋30% 生命藥劑。\n\n"
             "<green>{清怪：}風切突刺 → 每 6 秒補浴血之刃 → 旋風斬＋鮮血之捷。\n"
             "<orange>{打王：}浴血之刃 → 旋風斬 1 秒 → 沙塵斬 → 煉獄戰吼 → 狙擊者印記 → 滅世天切蓄滿釋放。\n"
             "<rgb(110, 195, 255)>{備註：}狙擊者印記停在 12 等；穿烈炎之袍需 37 智慧；解異界沃拉娜的恩惠補 +5% 全元素抗性。",
@@ -2734,7 +2925,7 @@ def main() -> None:
             M["alloc_nodes"],
             M,
             M["gear_summary"],
-            "<rgb(255, 220, 110)>{任務選擇：}第 2 章卡巴拉｜第 3 章暈眩｜第 4 章岡姆＋三抗＋藥劑｜異界沃拉娜（+5% 全抗）。\n\n"
+            f"<rgb(255, 220, 110)>{{任務選擇：}}第 2 章卡巴拉｜第 3 章暈眩｜第 4 章{karui_short_zh}＋三抗＋藥劑｜異界沃拉娜（+5% 全抗）。\n\n"
             "<green>{清怪：}風切突刺 → 每 6 秒補浴血之刃 → 旋風斬＋鮮血之捷。\n"
             "<orange>{打王：}浴血之刃 → 旋風斬 1 秒 → 沙塵斬 → 煉獄戰吼 → 狙擊者印記 → 滅世天切蓄滿釋放。\n"
             "<rgb(110, 195, 255)>{備註：}裝備血之代價後開啟狂戰；血之代價插高階肉體符文；狙擊者印記停在 12 等。",
@@ -2751,7 +2942,7 @@ def main() -> None:
             L["alloc_nodes"],
             L,
             L["gear_summary"],
-            "<rgb(255, 220, 110)>{任務選擇：}第 2 章卡巴拉｜第 3 章暈眩｜第 4 章岡姆＋三抗＋藥劑｜異界沃拉娜（+5% 全抗）。\n\n"
+            f"<rgb(255, 220, 110)>{{任務選擇：}}第 2 章卡巴拉｜第 3 章暈眩｜第 4 章{karui_short_zh}＋三抗＋藥劑｜異界沃拉娜（+5% 全抗）。\n\n"
             "<green>{清怪：}風切突刺 → 每 6 秒補浴血之刃 → 旋風斬＋鮮血之捷。\n"
             "<orange>{打王：}浴血之刃 → 旋風斬 1 秒 → 沙塵斬 → 煉獄戰吼 → 狙擊者印記 → 滅世天切蓄滿釋放。\n"
             "<rgb(110, 195, 255)>{備註：}狙擊者印記停在 12 等；沙暴衝擊與戰爭之旗滿 100 榮耀施放。",
@@ -2768,10 +2959,10 @@ def main() -> None:
             C["alloc_nodes"],
             C,
             C["gear_summary"],
-            "<rgb(255, 220, 110)>{任務選擇：}第 2 章卡巴拉｜第 3 章暈眩｜第 4 章岡姆＋三抗＋藥劑｜異界沃拉娜（+5% 全抗）。\n\n"
+            f"<rgb(255, 220, 110)>{{任務選擇：}}第 2 章卡巴拉｜第 3 章暈眩｜第 4 章{karui_short_zh}＋三抗＋藥劑｜異界沃拉娜（+5% 全抗）。\n\n"
             "<green>{清怪：}風切突刺 → 每 6 秒補浴血之刃 → 旋風斬＋鮮血之捷。\n"
             "<orange>{打王：}浴血之刃 → 旋風斬 1 秒 → 沙塵斬 → 煉獄戰吼 → 狙擊者印記 → 滅世天切蓄滿釋放。\n"
-            "<rgb(110, 195, 255)>{備註：}狙擊者印記停在 12 等；貼王施放滅世天切吃滿近身戰 II 與萊基亞塔的流動；終局後期轉頂配需重配部分天賦與套裝 II 節點。",
+            f"<rgb(110, 195, 255)>{{備註：}}狙擊者印記停在 12 等；{chase_sup_note_zh}；終局後期轉頂配需重配部分天賦與套裝 II 節點。",
         ),
     ]
 
@@ -2783,20 +2974,24 @@ def main() -> None:
     next_iid = 1
 
     stage_built: list[dict] = []
-    # Strictly monotonic Set I & Set II branches across Act 2 -> Act 6 -> Early -> Mid -> Late!
+    # Strictly monotonic Set I & Set II branches across Act 1 -> Act 2 -> Act 6 -> Early -> Mid -> Late!
     # E["weapon_set_1_nodes"] attaches to Act 2+ with 0 overlap through Chase (ZERO Set I respec EVER!)
     ws1_perm = list(E["weapon_set_1_nodes"])
     ws2_end = list(E["weapon_set_2_nodes"])
+    assert not (set(camp_trees[1]) & set(ws2_end)), (
+        f"Act 1 shared tree overlaps permanent Set II nodes: {sorted(set(camp_trees[1]) & set(ws2_end), key=int)}"
+    )
     ws1_attach_prot = {nb for u in ws1_perm for nb in tg.adj.get(u, ()) if nb in set(camp_trees[2])}
     ws2_by_stage: dict[int, list[str]] = {}
-    prev_shared_2_6: set[str] = set()
+    # Seed prev_shared_2_6 with Act 1's shared nodes so Act 2 NEVER converts an Act 1 shared passive into Set II-only!
+    prev_shared_2_6: set[str] = set(camp_trees[1])
     for s_c in range(2, 7):
         c_set = set(camp_trees[s_c])
-        if set(ws2_end).issubset(c_set):
+        if set(ws2_end).issubset(c_set) and not (prev_shared_2_6 & set(ws2_end)):
             ws2_by_stage[s_c] = list(ws2_end)
         else:
             # Protect all nodes already in previous stage's Shared (= Set I) AND any ws1 attachment nodes,
-            # while preferring nodes from ws2_end so Set I & Set II are 100% strictly monotonic across Acts 2 -> Late!
+            # while preferring nodes from ws2_end so BOTH Set I & Set II are 100% strictly monotonic Act 1 -> Late!
             ws2_by_stage[s_c] = v4r.pick_leaf_ws2_6(
                 camp_trees[s_c],
                 DUELIST_ROOT,
@@ -2805,6 +3000,32 @@ def main() -> None:
                 set(ws2_end),
             )
         prev_shared_2_6 = c_set - set(ws2_by_stage[s_c])
+
+    # Hard assertion: BOTH Weapon Set I and Weapon Set II MUST be independently monotonic from Act 1 through Late!
+    prev_ws1_full: set[str] | None = None
+    prev_ws2_full: set[str] | None = None
+    for s_idx_m in range(1, 10):
+        if s_idx_m == 1:
+            cur_ws1_m = set(camp_trees[1])
+            cur_ws2_m = set(camp_trees[1])
+        elif s_idx_m <= 6:
+            cur_ws2_m = set(camp_trees[s_idx_m])
+            cur_ws1_m = (cur_ws2_m - set(ws2_by_stage[s_idx_m])) | set(ws1_perm)
+        else:
+            end_m = {7: E, 8: M, 9: L}[s_idx_m]
+            disc_m = set(stage_jewel_extras[s_idx_m][1] or ())
+            cur_ws2_m = set(end_m["alloc_nodes"]) | disc_m
+            cur_ws1_m = (
+                (set(end_m["alloc_nodes"]) - set(end_m["weapon_set_2_nodes"]))
+                | set(end_m["weapon_set_1_nodes"])
+                | disc_m
+            )
+        if prev_ws1_full is not None and prev_ws2_full is not None:
+            dropped_ws1 = sorted(prev_ws1_full - cur_ws1_m, key=int)
+            dropped_ws2 = sorted(prev_ws2_full - cur_ws2_m, key=int)
+            assert not dropped_ws1, f"Stage {s_idx_m - 1} -> {s_idx_m} broke Weapon Set I monotonicity: -{dropped_ws1}"
+            assert not dropped_ws2, f"Stage {s_idx_m - 1} -> {s_idx_m} broke Weapon Set II monotonicity: -{dropped_ws2}"
+        prev_ws1_full, prev_ws2_full = cur_ws1_m, cur_ws2_m
     for snum, sname, slug, clv, pts, asc_pts, max_st, sp_cap, alloc_nodes, end_r, gear_list, guide_txt in STAGES:
         asc_nodes = ASC_STAGES[asc_pts]
         eff_sp_cap = int(end_r["spirit"]["total"]) if end_r is not None else sp_cap
@@ -3014,7 +3235,7 @@ def main() -> None:
 \t\t\t<Input name="resistancePenalty" number="-40"/>
 \t\t</ConfigSet>
 \t</Config>
-\t<Notes>PoE2 1.0 Master at Arms Sword v7.3 (0-respec Act 1 -> Late; exact Act 1-6 budgets 19/36/56/70/80/89; dead Projectile branches removed; Cloak of Flame + Malice Impale + Deafening Cries Set II). All 10 Specs, SkillSets &amp; ItemSets match Master_at_Arms_Sword_*.build 1-to-1.</Notes>
+\t<Notes>PoE2 1.0 Master at Arms Sword v{build_ver} (0-respec Act 1 -> Late; exact Act 1-6 budgets 19/36/56/70/80/89; dead Projectile branches removed; Cloak of Flame + Malice Impale + Deafening Cries Set II + price-evaluated PoE2 1.0 Unique &amp; Time-Lost Jewels). All 10 Specs, SkillSets &amp; ItemSets match Master_at_Arms_Sword_*.build 1-to-1.</Notes>
 </PathOfBuilding2>
 """
     pob_code = exp3.encode_pob_code(pob_xml)
@@ -3027,7 +3248,7 @@ def main() -> None:
         print(f"Skipped poe.ninja upload (--no-upload); reusing {pob_url}")
     else:
         pob_url = exp3.upload_poe_ninja(pob_code)
-        print(f"Uploaded 10-stage Master at Arms Sword v7.1 PoB2 -> {pob_url}")
+        print(f"Uploaded 10-stage Master at Arms Sword v{build_ver} PoB2 -> {pob_url}")
         links["master_at_arms_sword_10stage"] = pob_url
         links_path.write_text(json.dumps(links, indent=2) + "\n")
 
@@ -3060,7 +3281,7 @@ def main() -> None:
             f"Sp {sd['sp_used']:2d}/{sd['sp_cap']:3d} | Attr {ts:3d}S/{td:3d}D/{ti:2d}I (sup {sp[0]:2d}/{sp[1]:2d}/{sp[2]:2d})"
         )
 
-    print(f"\nALL 10 MASTER AT ARMS SWORD v7.1 STAGES BUILT & SCHEMA-VALIDATED IN {OUT_STAGES}!")
+    print(f"\nALL 10 MASTER AT ARMS SWORD v{build_ver} STAGES BUILT & SCHEMA-VALIDATED IN {OUT_STAGES}!")
 
 
 if __name__ == "__main__":

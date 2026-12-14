@@ -1114,3 +1114,144 @@ def test_use_vitality_wired_in_stage_skill_bar_and_export(maa_ctx):
     plain_note = re.sub(r"<[^>]+>", "", hob_sk["additional_text"])
     bad_eng = [w for w in re.findall(r"[A-Za-z]+", plain_note) if w not in ("I", "II", "III")]
     assert not bad_eng, f"English leakage in Herald of Blood + Vitality II tooltip: {bad_eng}"
+
+
+def test_maa_results_json_matches_fresh_post_jewel_eval(maa_ctx):
+    """Persisted Early/Mid/Late/Chase metrics in maa_sword_results.json MUST match fresh simulation of the shipped .build stages 1-to-1."""
+    from sebbuild_poe2.core import paths as P
+
+    id2nid = {v["id"]: str(k) for k, v in maa_builder.RAW_NODES.items() if str(k).isdigit() and "id" in v}
+    asc_set = set(maa_builder.ASC_STAGES[8])
+    stage_files = {
+        "early": "Master_at_Arms_Sword_Early_Endgame.build",
+        "mid": "Master_at_Arms_Sword_Mid_Endgame.build",
+        "late": "Master_at_Arms_Sword_Late_Endgame.build",
+        "chase": "Master_at_Arms_Sword_Chase.build",
+    }
+    raw_all = maa_ctx["raw"]
+    for tier_k, fname in stage_files.items():
+        saved = raw_all[tier_k]
+        assert saved.get("jewel_summary") and saved["jewel_summary"].get("jewels"), (
+            f"{tier_k} missing persisted post-jewel jewel_summary"
+        )
+        doc = json.loads((P.MAA_STAGES_DIR / fname).read_text(encoding="utf-8"))
+        # Reconstruct shipped Set II travel map & passive sets directly from the shipped .build file
+        shipped_ws1: list[str] = []
+        shipped_ws2: list[str] = []
+        shipped_shared: list[str] = []
+        shipped_tmap: dict[str, str] = {}
+        for p in doc["passives"]:
+            nid = id2nid[p["id"]]
+            if nid in asc_set:
+                continue
+            ws = p.get("weapon_set")
+            if ws == 1:
+                shipped_ws1.append(nid)
+            elif ws == 2:
+                shipped_ws2.append(nid)
+            else:
+                shipped_shared.append(nid)
+            at = p.get("additional_text", "")
+            if "力量" in at:
+                shipped_tmap[nid] = "str"
+            elif "敏捷" in at:
+                shipped_tmap[nid] = "dex"
+            elif "智慧" in at:
+                shipped_tmap[nid] = "int"
+
+        shipped_set2_all = sorted(set(shipped_shared) | set(shipped_ws2), key=int)
+        disc_saved = sorted({str(n) for n in saved.get("disconnected_nodes", ())}, key=int)
+        shipped_conn = sorted(set(shipped_set2_all) - set(disc_saved), key=int)
+        assert shipped_conn == saved["alloc_nodes"], f"{tier_k} shipped connected nodes != saved alloc_nodes"
+        assert sorted(shipped_ws1, key=int) == saved["weapon_set_1_nodes"], f"{tier_k} WS1 mismatch"
+        assert sorted(shipped_ws2, key=int) == saved["weapon_set_2_nodes"], f"{tier_k} WS2 mismatch"
+        shipped_tmap_set2 = {k: shipped_tmap[k] for k in saved["travel_allocs"]}
+        assert shipped_tmap_set2 == saved["travel_allocs"], f"{tier_k} shipped travel map != saved travel_allocs"
+
+        j_load, j_disc = maa_builder._deserialize_stage_jewels(saved)
+        j_anoint = maa_builder._saved_stage_anoint(saved, j_load)
+        bp = dataclasses.replace(
+            maa_ctx["tiers"][tier_k]["bp"],
+            karui_lesson=str(saved.get("karui_lesson", "kaom")),
+            chase_use_atalui=bool(saved.get("chase_use_atalui", False)),
+        )
+        fresh = v4.simulate_v3_build_tier(
+            bp,
+            tier_k,
+            fixed_alloc_nodes=shipped_conn,
+            travel_allocs_override=shipped_tmap_set2,
+            ws2_nodes_override=sorted(shipped_ws2, key=int),
+            ws1_nodes_override=sorted(shipped_ws1, key=int),
+            items_override=maa_ctx["tiers"][tier_k]["items"],
+            jewel_loadout=j_load,
+            disconnected_nodes=j_disc or None,
+            amulet_anoint=j_anoint,
+            enforce_price_cap=True,
+        )
+        assert fresh["offense"]["sustain_detail"]["sustain_ok"] is True
+        assert fresh["defenses"]["res"].startswith("75/75/75/")
+        if tier_k != "early":
+            assert fresh["defenses"]["raw_res"]["chaos"] >= 86.0 - 1e-9
+        budget = je.TIER_JEWEL_BUDGETS[tier_k]
+        assert fresh["jewel_summary"]["total_price_div"] <= budget.max_total_div + 1e-9
+        assert all(p <= budget.max_single_div + 1e-9 for p in fresh["jewel_summary"]["per_jewel_prices"])
+
+        assert saved["offense"] == fresh["offense"]
+        assert saved["defenses"] == fresh["defenses"]
+        assert saved["attributes"] == fresh["attributes"]
+        assert saved["spirit"] == fresh["spirit"]
+        assert saved["mobility"] == fresh["mobility"]
+        assert saved["conditional_uptimes"] == fresh["conditional_uptimes"]
+        assert saved["jewel_summary"] == fresh["jewel_summary"]
+
+
+def test_pob2_xml_time_lost_radius_small_and_dual_set_monotonicity():
+    """Verify Time-Lost items emit `Radius: Small` before `Implicits:` in PoB2 XML AND Set I / Set II are both monotonic Act 1 -> Late."""
+    from sebbuild_poe2.core import paths as P
+
+    # 1. Upstream PathOfBuilding-PoE2 requires `Radius: Small` before `Implicits:` on ALL Time-Lost jewels!
+    pob_xml = (P.MAA_POB_DIR / "master_at_arms_sword_10stage.xml").read_text(encoding="utf-8")
+    root = ET.fromstring(pob_xml)
+    tl_items = [el.text or "" for el in root.findall("./Items/Item") if "\nTime-Lost " in (el.text or "")]
+    assert len(tl_items) >= 4, f"Expected >=4 Time-Lost items across Mid/Late/Chase, found {len(tl_items)}"
+    for txt in tl_items:
+        assert "Radius: Small\nImplicits:" in txt, f"Missing `Radius: Small` header before Implicits:\n{txt}"
+
+    # 2. Independent monotonicity of BOTH Weapon Set I and Weapon Set II across Act 1 -> Act 6 -> Early -> Mid -> Late
+    id2nid = {v["id"]: str(k) for k, v in maa_builder.RAW_NODES.items() if str(k).isdigit() and "id" in v}
+    asc_set = set(maa_builder.ASC_STAGES[8])
+    chain_files = [
+        "Master_at_Arms_Sword_Act_1.build",
+        "Master_at_Arms_Sword_Act_2.build",
+        "Master_at_Arms_Sword_Act_3.build",
+        "Master_at_Arms_Sword_Act_4.build",
+        "Master_at_Arms_Sword_Act_5.build",
+        "Master_at_Arms_Sword_Act_6.build",
+        "Master_at_Arms_Sword_Early_Endgame.build",
+        "Master_at_Arms_Sword_Mid_Endgame.build",
+        "Master_at_Arms_Sword_Late_Endgame.build",
+    ]
+    prev_s1: set[str] | None = None
+    prev_s2: set[str] | None = None
+    for fn in chain_files:
+        raw_txt = (P.MAA_STAGES_DIR / fn).read_text(encoding="utf-8")
+        assert "右鍵" not in raw_txt, f"Patronizing mouse-click tutorial leaked into {fn}"
+        doc = json.loads(raw_txt)
+        shared, ws1, ws2 = set(), set(), set()
+        for p in doc["passives"]:
+            nid = id2nid[p["id"]]
+            if nid in asc_set:
+                continue
+            ws = p.get("weapon_set")
+            if ws == 1:
+                ws1.add(nid)
+            elif ws == 2:
+                ws2.add(nid)
+            else:
+                shared.add(nid)
+        set1 = shared | ws1
+        set2 = shared | ws2
+        if prev_s1 is not None and prev_s2 is not None:
+            assert prev_s1 < set1, f"{fn} broke Weapon Set I monotonicity: dropped {sorted(prev_s1 - set1, key=int)}"
+            assert prev_s2 < set2, f"{fn} broke Weapon Set II monotonicity: dropped {sorted(prev_s2 - set2, key=int)}"
+        prev_s1, prev_s2 = set1, set2
