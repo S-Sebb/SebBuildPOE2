@@ -367,6 +367,8 @@ def parse_node_stats(node):
                 "while on chilled ground",
                 "while on shocked ground",
                 "while on ignited ground",
+                "while you have a totem",
+                "per buried blade in your presence",
                 "consumed a frenzy",
                 "consumed a power",
                 "consumed an endurance",
@@ -435,24 +437,24 @@ def parse_node_stats(node):
             d["cm_boss"] += float(m.group(1))
             continue
 
-        # Extra damage
-        m = re.search(r"gain (\d+)% of damage as extra cold damage", low)
-        if m and "empowered" not in low:
+        # Extra damage (anchored to exclude spells/totems/grenades/heat/empowered leaks)
+        m = re.search(r"^(?:attacks )?gain (\d+)% of damage as extra cold damage$", low)
+        if m:
             d["extra_cold"] += float(m.group(1))
             continue
-        m = re.search(r"gain (\d+)% of damage as extra lightning damage", low)
-        if m and "empowered" not in low:
+        m = re.search(r"^(?:attacks )?gain (\d+)% of damage as extra lightning damage$", low)
+        if m:
             d["extra_light"] += float(m.group(1))
             continue
-        m = re.search(r"gain (\d+)% of damage as extra fire damage", low)
-        if m and "empowered" not in low:
+        m = re.search(r"^(?:attacks )?gain (\d+)% of damage as extra fire damage$", low)
+        if m:
             d["extra_fire"] += float(m.group(1))
             continue
-        m = re.search(r"gain (\d+)% of damage as extra chaos damage", low)
+        m = re.search(r"^(?:attacks )?gain (\d+)% of damage as extra chaos damage$", low)
         if m:
             d["extra_chaos"] += float(m.group(1))
             continue
-        m = re.search(r"gain (\d+)% of physical damage as extra chaos damage", low)
+        m = re.search(r"^gain (\d+)% of physical damage as extra chaos damage$", low)
         if m:
             d["extra_phys_chaos"] += float(m.group(1))
             continue
@@ -690,7 +692,7 @@ def parse_node_stats(node):
         if m:
             d["chaos_res"] += float(m.group(1))
             continue
-        m = re.search(r"^(\d+)% increased magnitude of shock", low)
+        m = re.search(r"^(\d+)% increased magnitude of shock you inflict$", low)
         if m:
             d["shock_mag"] += float(m.group(1))
             continue

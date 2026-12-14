@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import stat
 from pathlib import Path
 
@@ -75,9 +76,13 @@ def test_all_batch2b_notables_parse_verbatim_without_unconditional_leaks():
     assert v7sim.V7_NODE_STATS["38459"] == {"blind_effect_inc": 25.0, "inc_hit_vs_blinded": 25.0}
     assert v7sim.V7_NODE_STATS["32721"] == {"inc_hit_vs_blinded": 20.0, "inc_ambush": 20.0}
 
-    # Regression check: anchored regexes block unrelated enemy/weapon/break leaks
+    # Regression check: anchored regexes block unrelated enemy/weapon/break/totem/buried-blade leaks
     assert "armour_pct" not in v10.NODE_STATS["21453"]  # Breakage: "Break 60% increased Armour"
     assert "move_speed" not in v10.NODE_STATS["50485"]  # Zone of Control: enemy Hinder slow
+    assert "extra_cold" not in v10.NODE_STATS["43396"]  # Tasalio's Torrent: "while you have a Totem"
+    assert "extra_light" not in v10.NODE_STATS["19249"]  # Valako's Tempest: "while you have a Totem"
+    assert "extra_fire" not in v10.NODE_STATS["24438"]  # Ngamahu's Scorching: "while you have a Totem"
+    assert "shock_mag" not in v10.NODE_STATS["49770"]  # Blade Transistor: "per Buried Blade in your Presence"
 
 
 # ---------------------------------------------------------------------------
@@ -324,16 +329,127 @@ def test_chakra_of_thought_toggles_as_on_low_mana_and_applies_capped_mom():
     )
     assert r_base and r_ch_hi and r_ch_lo
 
-    # Above Low Mana: +15% AS active, 8% MoM adds to static and combat pool
+    # Above Low Mana: +15% AS active, 8% MoM adds to pool_with_mom while pool stays strictly Life + ES!
     assert r_ch_hi["conditional_uptimes"]["chakra_as_uptime"] == 1.0
     assert r_ch_hi["offense"]["aps"] > r_base["offense"]["aps"]
     assert r_ch_hi["defenses"]["mom_pool_static"] > 0
-    assert r_ch_hi["defenses"]["pool"] == r_base["defenses"]["pool"] + r_ch_hi["defenses"]["mom_pool_static"]
+    assert r_ch_hi["defenses"]["pool"] == r_base["defenses"]["pool"]
+    assert r_ch_hi["defenses"]["pool_with_mom"] == r_base["defenses"]["pool"] + r_ch_hi["defenses"]["mom_pool_static"]
 
     # On Low Mana (<=35%): +15% AS toggles OFF and combat MoM collapses with Mana!
     assert r_ch_lo["conditional_uptimes"]["chakra_as_uptime"] < 0.25
     assert r_ch_lo["offense"]["aps"] < r_ch_hi["offense"]["aps"]
     assert r_ch_lo["defenses"]["mom_pool_combat"] < r_ch_hi["defenses"]["mom_pool_combat"]
+
+
+def test_mom_never_bypasses_static_life_plus_es_defense_pool_floor():
+    # Strip Pure Energy (2254: +30% ES) from Early so Life+ES drops just below 5800 (~5680),
+    # then add Chakra of Thought (29306: 8% MoM, +~170 pool_with_mom >= 5800).
+    v8 = _v8_nested()
+    early_stripped = [n for n in v8["early"]["nodes"] if n != "2254"] + ["29306"]
+    r_unfiltered = v7sim.eval_v7_build(
+        early_stripped,
+        "v8_ele_early",
+        "early",
+        "v8_eff2_cc2_ea2_rapid2_ib2",
+        detailed=True,
+        enforce_pool_floor=False,
+    )
+    assert r_unfiltered is not None
+    assert r_unfiltered["defenses"]["pool"] < v7sim.POOL_FLOORS["early"]
+    assert r_unfiltered["defenses"]["pool_with_mom"] >= v7sim.POOL_FLOORS["early"]
+    assert not v7sim.meets_defense_pool_floor(r_unfiltered, "early")
+    assert not opt.passes_hard_acceptance(r_unfiltered, "early")
+
+    # With enforce_pool_floor=True, eval_v7_build MUST reject it!
+    r_gated = v7sim.eval_v7_build(
+        early_stripped,
+        "v8_ele_early",
+        "early",
+        "v8_eff2_cc2_ea2_rapid2_ib2",
+        detailed=True,
+        enforce_pool_floor=True,
+    )
+    assert r_gated is None
+
+
+def test_readonly_queue_queries_and_exact_expiry_splitting_integration():
+    # 20% Blind event at t=0.0 expires at t=4.0:
+    # querying 4.1s then 3.9s MUST still return 20% at 3.9s (non-destructive read!),
+    # and interval integration across [3.5, 4.5] MUST return exact 0.10 weighted uptime!
+    tr = v7sim.AilmentTracker(blind_chance_on_hit=0.20, blind_dur=4.0)
+    tr.on_hits(0.0, (1, 100_000.0, 0.0, 0.0, 0.0), p_hit_crit=1.0)
+
+    assert tr.blind_probs(4.1) == (0.0, 0.0, 0.0)
+    p_tot, p_hit, p_shr = tr.blind_probs(3.9)
+    assert p_tot == pytest.approx(0.20, abs=1e-9)
+    assert p_hit == pytest.approx(0.20, abs=1e-9)
+    assert p_shr == 0.0
+
+    # Exact piecewise-constant integral across [3.5, 4.5] splits cleanly at t=4.0:
+    # 0.5s * 0.20 + 0.5s * 0.0 = 0.10 -> weighted uptime 0.10 / 1.0 = 0.10!
+    integ = tr.integrate_uptimes(3.5, 4.5)
+    assert integ["blind"] == pytest.approx(0.10, abs=1e-9)
+    assert integ["blind_on_hit"] == pytest.approx(0.10, abs=1e-9)
+    assert integ["agile_rec"] == pytest.approx(0.50, abs=1e-9)
+    # Crashing Wave lasts 8.0s -> active across entire [3.5, 4.5] (1.0s), then splits across [7.5, 8.5] (0.5s)!
+    assert integ["crashing_wave"] == pytest.approx(1.0, abs=1e-9)
+    assert tr.p_crit_8s(8.1) == 0.0
+    assert tr.p_crit_8s(7.9) == pytest.approx(1.0, abs=1e-9)
+    integ_cw = tr.integrate_uptimes(7.5, 8.5)
+    assert integ_cw["crashing_wave"] == pytest.approx(0.50, abs=1e-9)
+
+
+def test_shroud_separates_2_5m_hit_radius_from_8m_unique_blind_radius():
+    # Blind-only Shroud cast at >2.5m (within 8m Unique Blind radius): Blinds for 4.0s WITHOUT refreshing Hit Recently!
+    tr = v7sim.AilmentTracker()
+    tr.on_shroud_cast(1.0, applies_blind=True, hits_target=False)
+    assert tr.blind_probs(2.0) == (1.0, 0.0, 1.0)
+    assert tr.blind_probs(5.1) == (0.0, 0.0, 0.0)
+    assert not tr.hit_recently(2.0)
+
+    # Melee-range Shroud cast (<=2.5m): Blinds AND hits (refreshing Agile Succession for 4.0s)!
+    tr.on_shroud_cast(6.0, applies_blind=True, hits_target=True)
+    assert tr.blind_probs(7.0) == (1.0, 0.0, 1.0)
+    assert tr.hit_recently(7.0)
+    assert not tr.hit_recently(10.1)
+
+
+def test_not_on_low_mana_regen_mid_step_split_and_phase_specific_recovery():
+    # Small nodes 14048 + 34717 each grant "+16% increased Mana Regeneration Rate while not on Low Mana" (+32% total).
+    assert v7sim.V7_NODE_STATS["14048"] == {"mreg_not_low_mana": 16.0}
+    assert v7sim.V7_NODE_STATS["34717"] == {"mreg_not_low_mana": 16.0}
+
+    v8 = _v8_nested()
+    chase_nodes = list(v8["chase"]["nodes"])
+    r_base = v7sim.eval_v7_build(
+        chase_nodes, "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True, lavianga_roll_pct=75.0
+    )
+    r_mreg_hi = v7sim.eval_v7_build(
+        chase_nodes + ["14048", "34717"],
+        "v8_ele_honed",
+        "chase",
+        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        detailed=True,
+        lavianga_roll_pct=75.0,
+    )
+    r_mreg_lo = v7sim.eval_v7_build(
+        chase_nodes + ["14048", "34717"],
+        "v8_ele_honed",
+        "chase",
+        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        detailed=True,
+        lavianga_roll_pct=100.0,
+    )
+    assert r_base and r_mreg_hi and r_mreg_lo
+    # At 75% Lavianga roll: both Eclipse and Recharge stay above 35% Mana -> full +32% conditional mana regen!
+    assert r_mreg_hi["conditional_uptimes"]["chakra_as_uptime_ecl"] == 1.0
+    assert r_mreg_hi["conditional_uptimes"]["chakra_as_uptime_norm"] == 1.0
+    assert r_mreg_hi["sustain"]["rec_ecl"] > r_base["sustain"]["rec_ecl"]
+    assert r_mreg_hi["sustain"]["rec_norm"] > r_base["sustain"]["rec_norm"]
+    # At 100% Lavianga roll: Mana stays below 35% -> conditional mana regen drops to 0.0 in both phases!
+    assert r_mreg_lo["conditional_uptimes"]["chakra_as_uptime_ecl"] == 0.0
+    assert r_mreg_lo["conditional_uptimes"]["chakra_as_uptime_norm"] == 0.0
 
 
 # ---------------------------------------------------------------------------
@@ -421,11 +537,29 @@ def test_shattering_increases_freeze_buildup_chill_duration_and_boss_freezes():
 
 
 def test_killer_instinct_agile_succession_and_dizzying_sweep():
-    # Killer Instinct: never silently 100%; high ES buffer beats zero ES buffer
-    fl_no_es, ll_no_es = v7sim.compute_killer_instinct_uptimes(2200, 0, 0, 0.50, 75, False)
-    fl_hi_es, ll_hi_es = v7sim.compute_killer_instinct_uptimes(2200, 5500, 5500, 0.72, 75, False)
-    assert 0.20 <= fl_no_es < fl_hi_es < 0.90
-    assert 0.0 <= ll_hi_es < ll_no_es <= 0.05
+    # Killer Instinct numerical formula checks (never silently 100%; exact coefficients & clamps)
+    fl_zero, ll_zero = v7sim.compute_killer_instinct_uptimes(0, 0, 0.0, 75, False)
+    assert fl_zero == pytest.approx(0.35, abs=1e-4)  # 1 - 0.65
+    assert ll_zero == pytest.approx(0.0325, abs=1e-4)
+
+    fl_floor, ll_floor = v7sim.compute_killer_instinct_uptimes(0, 0, 0.0, 0, False)
+    assert fl_floor == pytest.approx(0.20, abs=1e-4)  # Clamped at lower bound 0.20
+    assert ll_floor == pytest.approx(0.04, abs=1e-4)
+
+    fl_hi_es, ll_hi_es = v7sim.compute_killer_instinct_uptimes(4000, 4000, 0.75, 75, False)
+    assert fl_hi_es == pytest.approx(0.825, abs=1e-4)  # 1 - (0.15 + 0.10 * 0.25)
+    assert ll_hi_es == pytest.approx(0.0088, abs=1e-4)
+
+    # Missing Chaos Res penalty (+0.004 per missing % below 75% -> 25% missing = -0.10 Full Life uptime)
+    fl_ch50, _ = v7sim.compute_killer_instinct_uptimes(4000, 4000, 0.75, 50, False)
+    assert fl_hi_es - fl_ch50 == pytest.approx(0.10, abs=1e-4)
+
+    # Upper clamp <= 0.85 even at max EV + huge ES, and Meditate overflow improves intermediate ES
+    fl_cap, _ = v7sim.compute_killer_instinct_uptimes(10000, 15000, 0.95, 75, True)
+    assert fl_cap <= 0.85
+    fl_no_med, _ = v7sim.compute_killer_instinct_uptimes(2500, 3750, 0.65, 75, False)
+    fl_med, _ = v7sim.compute_killer_instinct_uptimes(2500, 3750, 0.65, 75, True)
+    assert fl_med > fl_no_med
 
     # Agile Succession: 0% in static pre-hit defenses, +30% in active combat EV only!
     v8 = _v8_nested()
@@ -490,6 +624,19 @@ def test_assumptions_registry_conditional_uptimes_and_pr3_followups(tmp_path: Pa
         assert entry["model"]
         assert entry["parameter_or_rule"]
         assert entry["rationale"]
+        # Validate every documented verbatim_stats line against normalized tree-1.0.0.json stats!
+        tree_lines: set[str] = set()
+        for label in entry["notables"]:
+            m_id = re.search(r"\((\d+)\)", str(label))
+            assert m_id is not None, f"Missing node ID in {label}"
+            nid = m_id.group(1)
+            assert nid in v10.EFF_NODES, f"Unknown node ID {nid} in {k}"
+            for raw in v10.EFF_NODES[nid].get("stats", []):
+                tree_lines.add(v10.clean_stat(raw))
+        for vs in entry["verbatim_stats"]:
+            assert vs in tree_lines, (
+                f"Assumption {k} verbatim stat {vs!r} not found in {entry['notables']}: {tree_lines}"
+            )
 
     # conditional_uptimes keys present and bounded in [0, 1]
     v8 = _v8_nested()
