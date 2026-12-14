@@ -1,0 +1,827 @@
+Heart of the Well - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Heart of the Well Unique
+Heart of the Well Modifiers /73
+Heart of the Well
+Heart of the Well
+Heart of the Well
+Diamond
+Jewels
+Limited To:
+1
+[Custom Desecrated prefix]
+[Custom Desecrated prefix]
+[Custom Desecrated suffix]
+[Custom Desecrated suffix]
+Countless souls scream in agonising harmony,
+forever sinking under the weight of the newly dead.
+Place into an allocated Jewel Socket on the Passive Skill Tree. Right click to remove from the Socket.
+Vaal Orb Corrupted Enchantment /11
+1
+1
+1
+Attribute
++(4
+—
+6)
+to
+Strength
+Item Level
+Global
+Weight
+1
++(4
+—
+6)
+to
+Strength
+Attribute
+1
+Close
+1
+1
+1
+Attribute
++(4
+—
+6)
+to
+Dexterity
+Item Level
+Global
+Weight
+1
++(4
+—
+6)
+to
+Dexterity
+Attribute
+1
+Close
+1
+1
+1
+Attribute
++(4
+—
+6)
+to
+Intelligence
+Item Level
+Global
+Weight
+1
++(4
+—
+6)
+to
+Intelligence
+Attribute
+1
+Close
+1
+1
+1
+Elemental
+Fire
+Resistance
++(5
+—
+10)
+% to
+Fire Resistance
+Item Level
+Global
+Weight
+1
++(5
+—
+10)
+% to
+Fire Resistance
+Elemental
+Fire
+Resistance
+1
+Close
+1
+1
+1
+Elemental
+Cold
+Resistance
++(5
+—
+10)
+% to
+Cold Resistance
+Item Level
+Global
+Weight
+1
++(5
+—
+10)
+% to
+Cold Resistance
+Elemental
+Cold
+Resistance
+1
+Close
+1
+1
+1
+Elemental
+Lightning
+Resistance
++(5
+—
+10)
+% to
+Lightning Resistance
+Item Level
+Global
+Weight
+1
++(5
+—
+10)
+% to
+Lightning Resistance
+Elemental
+Lightning
+Resistance
+1
+Close
+1
+1
+1
+Chaos
+Resistance
++(3
+—
+7)
+% to
+Chaos Resistance
+Item Level
+Global
+Weight
+1
++(3
+—
+7)
+% to
+Chaos Resistance
+Chaos
+Resistance
+1
+Close
+1
+1
+1
+Immune to
+Maim
+Item Level
+Global
+Weight
+1
+Immune to
+Maim
+1
+Close
+1
+1
+1
+You cannot be Hindered
+Item Level
+Global
+Weight
+1
+You cannot be Hindered
+1
+Close
+1
+1
+1
+Physical
+Ailment
+Corrupted Blood
+cannot be inflicted on you
+Item Level
+Global
+Weight
+1
+Corrupted Blood
+cannot be inflicted on you
+Physical
+Ailment
+1
+Close
+1
+1
+1
+Cannot be
+Blinded
+Item Level
+Global
+Weight
+1
+Cannot be
+Blinded
+1
+Close
+11
+1
+Total
+Version history /1
+Version
+Changes
+0.4.0
+- The Grand Tribute notable from the Heart of the Well Unique Jewel now has Remnants can be collected from 80% further away if you have at least 100 Tribute (previously 50%).
+Limit
+「Abyss」Dropped by
+The Market
+The Market
+Icon
+Art/2DItems/Jewels/Uniques/ApostatesHeart
+Release Version
+Rise of the Abyssal
+BaseType
+Diamond
+Heart of the Well Modifiers /73
+Name
+Desc
+Prefix
+(5
+—
+10)
+% chance to
+Aggravate
+Bleeding
+on targets you
+Hit
+with
+Attacks
+Prefix
+(5
+—
+8)
+% increased
+Attack
+Speed while a
+Rare or Unique
+Enemy is in your
+Presence
+Prefix
+(40
+—
+60)
+% increased
+Armour
+from Equipped Body Armour
+Prefix
++(30
+—
+50)
+%
+Surpassing
+chance to
+Pierce
+a target
+Prefix
+(10
+—
+15)
+% chance when a
+Charm
+is used to use another Charm without consuming Charges
+Prefix
+Charms
+applied to you have
+(15
+—
+25)
+% increased Effect
+Prefix
+Recover
+(5
+—
+10)
+% of maximum Mana when a
+Charm
+is used
+Prefix
+(15
+—
+25)
+% increased
+Culling Strike
+Threshold
+Prefix
+Gain
+(9
+—
+15)
+% of Damage as Extra
+Lightning
+Damage
+Prefix
+Gain
+(7
+—
+13)
+% of Damage as Extra
+Chaos
+Damage
+Prefix
+Gain
+(9
+—
+15)
+% of Damage as Extra
+Fire
+Damage
+Prefix
+Gain
+(9
+—
+15)
+% of Damage as Extra
+Cold
+Damage
+Prefix
+(15
+—
+25)
+% increased Damage while your
+Companion
+is in your
+Presence
+Prefix
+(15
+—
+25)
+% increased
+Exposure
+Effect
+Prefix
+(40
+—
+60)
+% increased
+Evasion
+Rating from Equipped Body Armour
+Prefix
+Regenerate
+(1
+—
+1.5)
+% of maximum Life per Second if you've used a Life
+Flask
+in the past 10 seconds
+Prefix
+(10
+—
+18)
+% increased
+Cooldown Recovery Rate
+Prefix
+(40
+—
+60)
+% increased
+Ice Crystal
+Life
+Prefix
+(4
+—
+8)
+% increased
+Skill Speed
+Prefix
+(15
+—
+25)
+% chance for
+Lightning
+Damage with
+Hits
+to be
+Lucky
+Prefix
+(8
+—
+16)
+% increased Mana Cost
+Efficiency
+Prefix
+(20
+—
+30)
+% increased Mana Regeneration Rate while moving
+Prefix
++1
+% to all
+Maximum Elemental Resistances
+Prefix
+(40
+—
+60)
+% increased
+Energy Shield
+from Equipped Body Armour
+Prefix
+Minions
+gain
+(10
+—
+15)
+% of their maximum Life as Extra maximum
+Energy Shield
+Prefix
+Minions
+Regenerate
+(1
+—
+3)
+% of maximum Life per second
+Prefix
+Minions
+Revive
+(5
+—
+10)
+% faster
+Prefix
+(8
+—
+15)
+% of Leech is Instant
+Prefix
+(5
+—
+10)
+% of Physical Damage prevented
+Recouped
+as Life
+Prefix
+(8
+—
+14)
+% increased speed of
+Recoup
+Effects
+Prefix
+Recover
+(2
+—
+4)
+% of maximum Life on Killing a
+Poisoned
+Enemy
+Prefix
+(10
+—
+15)
+% increased Skill Effect Duration
+Prefix
++(2
+—
+4)
+% to Thorns
+Critical Hit
+Chance
+Prefix
+Gain
+Physical
+Thorns
+damage equal to
+(4
+—
+6)
+% of
+Item Armour
+on
+Equipped
+Body Armour
+Prefix
+(6
+—
+12)
+% chance for
+Trigger
+skills to refund half of
+Energy
+Spent
+Suffix
+(4
+—
+8)
+% increased chance to inflict
+Ailments
+Suffix
+Add
+(4
+—
+10)
+% of maximum
+Energy Shield
+to your
+Ailment Threshold
+Suffix
+(5
+—
+10)
+% chance to inflict
+Bleeding
+Suffix
+(5
+—
+10)
+% chance to
+Poison
+on
+Hit
+Suffix
+(4
+—
+8)
+% increased
+Critical Hit
+Chance
+Suffix
+(6
+—
+12)
+% increased
+Critical Damage Bonus
+Suffix
+(2
+—
+3)
+% of Damage is taken from Mana before Life
+Suffix
+Debuffs
+on you expire
+(4
+—
+8)
+% faster
+Suffix
+Damaging Ailments
+deal damage
+(2
+—
+4)
+% faster
+Suffix
+(4
+—
+8)
+% increased
+Flask
+Effect Duration
+Suffix
+Gain
+(1
+—
+2)
+Rage
+when
+Hit
+by an Enemy
+Suffix
+(2
+—
+3)
+% increased
+Cooldown Recovery Rate
+Suffix
+(6
+—
+12)
+% increased
+Elemental Ailment Threshold
+Suffix
+(2
+—
+3)
+% increased
+Attack
+Speed
+Suffix
+(2
+—
+3)
+% increased Cast Speed
+Suffix
+(4
+—
+8)
+% increased
+Flask
+Charges gained
+Suffix
+(5
+—
+10)
+% increased
+Stun Threshold
+Suffix
+(2
+—
+3)
+% of Skill Mana Costs
+Converted
+to Life Costs
+Suffix
+(2
+—
+3)
+% of Damage taken
+Recouped
+as Life
+Suffix
+(6
+—
+12)
+% increased Life Regeneration rate
+Suffix
+Recover
+(1
+—
+2)
+% of maximum Mana on Kill
+Suffix
+(4
+—
+8)
+% increased Mana Regeneration Rate
+Suffix
++1
+% to
+Maximum Cold Resistance
+Suffix
++1
+% to
+Maximum Fire Resistance
+Suffix
+Recover
+(1
+—
+2)
+% of maximum Life on Kill
+Suffix
++1
+% to
+Maximum Lightning Resistance
+Suffix
+Minions
+have
+(2
+—
+3)
+% increased
+Attack
+and Cast Speed
+Suffix
+Minions
+have
+(6
+—
+12)
+% increased
+Critical Hit Chance
+Suffix
+Minions
+have
++(3
+—
+4)
+% to all Elemental
+Resistances
+Suffix
+Minions
+have
+(3
+—
+12)
+% additional
+Physical
+Damage Reduction
+Suffix
+(1
+—
+2)
+% increased Movement Speed
+Suffix
+Gain
+1
+Rage
+on
+Melee
+Hit
+Suffix
+(3
+—
+8)
+% increased Skill Effect Duration
+Suffix
+(5
+—
+10)
+% reduced
+Slowing
+Potency of
+Debuffs
+on You
+Suffix
+(4
+—
+8)
+% increased
+Critical Hit Chance
+for
+Spells
+Suffix
+(6
+—
+12)
+% increased
+Critical Spell Damage Bonus
+Suffix
+(6
+—
+12)
+% increased
+Stun
+Buildup
+Suffix
+Add
+(4
+—
+10)
+% of maximum
+Energy Shield
+to your
+Stun Threshold
+Community Wiki
+Edit
+Heart of the Well
+Item acquisition
+Drops from Lichborn exiles in Abyss encounters.
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

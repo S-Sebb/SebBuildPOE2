@@ -1,0 +1,802 @@
+Flesh Crucible Diamond - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Flesh Crucible Unique
+Flesh Crucible Modifiers /6
+Passive /38
+Flesh Crucible
+Flesh Crucible
+Diamond
+Vaal Jewels
+Limited To:
+1
+Random 1 Keystone Passive Skill [1,38]
+(20-10)% less [random stat]
+Corrupted
+"Never mind the pain, it's only... making room. Unrelated fact,
+a person can live a normal life with just one kidney. Or just one
+lung. You never know what Vaal technology will cost you..."
+Place into an allocated Jewel Socket on the Passive Skill Tree. Right click to remove from the Socket.
+Cultivated Uniques
+Vaal Cultivation Orb
+/1
+Original
+Cultivated
+Random 1 Keystone Passive Skill [1,38]
+(10
+—
+20)
+% less maximum Life
+(10
+—
+20)
+% less maximum Mana
+(10
+—
+20)
+% less
+Armour
+,
+Evasion
+and
+Energy Shield
+(10
+—
+20)
+% less
+Spirit
+(10
+—
+20)
+% less Movement Speed
+(10
+—
+20)
+% less Damage
+Random 1 Keystone Passive Skill [1,38]
+(10
+—
+20)
+% less Damage
+(10
+—
+20)
+% less
+Armour
+,
+Evasion
+and
+Energy Shield
+(10
+—
+20)
+% less maximum Life
+(10
+—
+20)
+% less maximum Mana
+(10
+—
+20)
+% less Movement Speed
+(10
+—
+20)
+% less
+Spirit
+Vaal Orb Corrupted Enchantment /11
+1
+1
+1
+Attribute
++(4
+—
+6)
+to
+Strength
+Item Level
+Global
+Weight
+1
++(4
+—
+6)
+to
+Strength
+Attribute
+1
+Close
+1
+1
+1
+Attribute
++(4
+—
+6)
+to
+Dexterity
+Item Level
+Global
+Weight
+1
++(4
+—
+6)
+to
+Dexterity
+Attribute
+1
+Close
+1
+1
+1
+Attribute
++(4
+—
+6)
+to
+Intelligence
+Item Level
+Global
+Weight
+1
++(4
+—
+6)
+to
+Intelligence
+Attribute
+1
+Close
+1
+1
+1
+Elemental
+Fire
+Resistance
++(5
+—
+10)
+% to
+Fire Resistance
+Item Level
+Global
+Weight
+1
++(5
+—
+10)
+% to
+Fire Resistance
+Elemental
+Fire
+Resistance
+1
+Close
+1
+1
+1
+Elemental
+Cold
+Resistance
++(5
+—
+10)
+% to
+Cold Resistance
+Item Level
+Global
+Weight
+1
++(5
+—
+10)
+% to
+Cold Resistance
+Elemental
+Cold
+Resistance
+1
+Close
+1
+1
+1
+Elemental
+Lightning
+Resistance
++(5
+—
+10)
+% to
+Lightning Resistance
+Item Level
+Global
+Weight
+1
++(5
+—
+10)
+% to
+Lightning Resistance
+Elemental
+Lightning
+Resistance
+1
+Close
+1
+1
+1
+Chaos
+Resistance
++(3
+—
+7)
+% to
+Chaos Resistance
+Item Level
+Global
+Weight
+1
++(3
+—
+7)
+% to
+Chaos Resistance
+Chaos
+Resistance
+1
+Close
+1
+1
+1
+Immune to
+Maim
+Item Level
+Global
+Weight
+1
+Immune to
+Maim
+1
+Close
+1
+1
+1
+You cannot be Hindered
+Item Level
+Global
+Weight
+1
+You cannot be Hindered
+1
+Close
+1
+1
+1
+Physical
+Ailment
+Corrupted Blood
+cannot be inflicted on you
+Item Level
+Global
+Weight
+1
+Corrupted Blood
+cannot be inflicted on you
+Physical
+Ailment
+1
+Close
+1
+1
+1
+Cannot be
+Blinded
+Item Level
+Global
+Weight
+1
+Cannot be
+Blinded
+1
+Close
+11
+1
+Total
+Limit
+「Fate of the Vaal」Dropped by
+The Market
+The Market
+Icon
+Art/2DItems/Jewels/Uniques/Vivisection
+Release Version
+Fate of the Vaal
+BaseType
+Diamond
+Random 1 Keystone Passive Skill [1,38]
+Family
+Keystone
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+local vivisection random keystone index
+1
+—
+38
+Local
+Flesh Crucible Modifiers /6
+Description
+(10
+—
+20)
+% less Damage
+Damage
+(10
+—
+20)
+% less
+Armour
+,
+Evasion
+and
+Energy Shield
+(10
+—
+20)
+% less maximum Life
+Life
+(10
+—
+20)
+% less maximum Mana
+Mana
+(10
+—
+20)
+% less Movement Speed
+Speed
+(10
+—
+20)
+% less
+Spirit
+Passive /38
+Resolute Technique
+Accuracy
+Rating is Doubled
+Never deal
+Critical Hits
+Giant's Blood
+You can wield
+Two-Handed
+Axes
+,
+Maces
+and
+Swords
+in one hand
+Triple
+Attribute
+requirements of
+Martial Weapons
+Inherent Life granted by
+Strength
+is halved
+Unwavering Stance
+Cannot be
+Light Stunned
+Hits
+taken while
+Sprinting
+only cause 35%
+Heavy Stun
+buildup
+Movement Speed bonus from
+Sprinting
+is halved
+Avatar of Fire
+75% of Damage Converted to Fire Damage
+Deal no Non-Fire Damage
+Blood Magic
+You have no Mana
+Skill Mana Costs
+Converted
+to Life Costs
+Zealot's Oath
+Excess Life Recovery from Regeneration is applied to
+Energy Shield
+Energy Shield
+does not Recharge
+Ancestral Bond
+Your
+Totem
+Limit
+is doubled
+No
+Charge
+requirement for placing
+Totems
+Totems
+reserve 75
+Spirit
+each
+Pain Attunement
+Deal 20% more Damage for 8 seconds when you are
+Hit
+by an Enemy when on
+Low Life
+Hits against you have 50% more
+Critical Damage Bonus
+Chaos Inoculation
+Maximum Life is 1
+Immune to
+Chaos
+Damage and
+Bleeding
+Eldritch Battery
+Convert
+100% of maximum
+Energy Shield
+to maximum Mana
+Mana Costs are Doubled
+Mind Over Matter
+All
+Damage
+is taken from Mana before Life
+50% less Mana Recovery Rate
+Whispers of Doom
+You can apply an additional
+Curse
+Double Activation Delay of
+Curses
+Necromantic Talisman
+All bonuses from
+Equipped
+Amulet apply to your
+Minions
+instead of you
+Conduit
+If you would gain a
+Charge
+,
+Allies
+in your
+Presence
+gain that
+Charge
+instead
+Resonance
+Gain
+Power Charges
+instead of
+Frenzy Charges
+Gain
+Frenzy Charges
+instead of
+Endurance Charges
+Gain
+Endurance Charges
+instead of
+Power Charges
+Eternal Youth
+Life
+Recharges
+instead of
+Energy Shield
+50% less Life Recovery from
+Flasks
+Primal Hunger
+100% more Maximum
+Rage
+Regenerate 1
+Rage
+per second per 4
+Rage
+spent
+Recently
+No
+Rage
+effect
+Heartstopper
+Take 50% less Damage over Time if you've started taking Damage over Time in the past second
+Take 50% more Damage over Time if you haven't started taking Damage over Time in the past second
+Oasis
+Cannot use
+Charms
+30% more Recovery from
+Flasks
+Vaal Pact
+50% more amount of
+Life Leeched
+Leech Life
+67% less quickly
+Cannot Recover Life other than from
+Leech
+Life Leech
+effects are not removed when
+Unreserved
+Life is Filled
+Iron Reflexes
+Converts
+all
+Evasion Rating
+to
+Armour
+Glancing Blows
+Chance to
+Evade
+is
+Unlucky
+Chance to
+Deflect
+is
+Lucky
+Elemental Equilibrium
+Create
+Lightning
+Infusion
+Remnants
+instead of
+Fire
+Create
+Cold
+Infusion
+Remnants
+instead of
+Lightning
+Create
+Fire
+Infusion
+Remnants
+instead of
+Cold
+Bulwark
+Dodge Roll cannot Avoid Damage
+Take 30% less
+Damage from Hits
+while Dodge Rolling
+Crimson Assault
+Bleeding
+you inflict is
+Aggravated
+Base
+Bleeding
+Duration is 1 second
+50% more
+Magnitude
+of
+Bleeding
+you inflict
+Trusted Kinship
+You can have two
+Companions
+of different types
+30% more
+Reservation
+Efficiency
+of
+Companion
+Skills
+20% less
+Reservation
+Efficiency
+of non-
+Companion
+Skills
+Hollow Palm Technique
+Can
+Attack
+as though using a
+Quarterstaff
+while both of your hand slots are empty
+Unarmed Attacks
+that would use an
+Equipped
+Quarterstaff
+'s damage have:
+• Base
+Unarmed
+Physical
+damage replaced with damage based on their Skill Level
+• 1% more
+Attack
+Speed per 75
+Item Evasion
+on
+Equipped Armour Items
+• +0.1% to
+Critical Hit Chance
+per 10
+Item Energy Shield
+on
+Equipped Armour Items
+Blackflame Covenant
+Fire
+Spells
+Convert
+100% of Fire Damage to
+Chaos Damage
+Chaos Damage
+from
+Fire
+Spells
+Contributes
+to
+Flammability
+and
+Ignite
+Magnitudes
+Ignite
+inflicted with
+Fire
+Spells
+deals
+Chaos Damage
+instead of Fire Damage
+Ritual Cadence
+Invocation
+Skills instead
+Trigger
+Spells
+every 2 seconds
+Invocation
+Skills cannot gain
+Energy
+while
+Triggering
+Spells
+Invoked
+Spells consume 50% less
+Energy
+Scarred Faith
+5% of
+Physical
+Damage prevented
+Recouped
+as
+Energy Shield
+per monster
+Power
+Energy Shield
+does not
+Recharge
+You cannot Recover
+Energy Shield
+from Regeneration
+You cannot Recover
+Energy Shield
+to above
+Armour
+Lord of the Wilds
+You can equip a non-
+Unique
+Sceptre
+while wielding a
+Talisman
+50% less
+Spirit
+Non-
+Minion
+Skills have 50% less
+Reservation
+Efficiency
+Wildsurge Incantation
+Storm
+and
+Plant
+Spells
+:
+• deal 50% more damage
+• cost 50% less
+• have 75% less duration
+Indomitable Will
+Modifiers which add a percentage of maximum
+Energy Shield
+to your
+Stun
+or
+Ailment Threshold
+add a percentage of maximum Mana to your
+Stun
+or
+Ailment Threshold
+instead
+Embrace the Night
+You have no
+Spirit
+Base Maximum Nightguard is 100
++10 to Maximum Nightguard per Level
+If you would lose
+Energy Shield
+or Life from taking Damage,
+Reserve
+that much Nightguard instead if able
+Nightguard
+Reservation
+lasts for 5 seconds
+Withering Disintegration
+Withered
+you inflict also increases
+Chaos
+Hit
+Damage Taken
+You deal no Damage over Time
+Arcane Archery
+You can equip a
+Wand
+while wielding a
+Bow
+50% less bonuses gained from
+Equipped
+Wand
+Trarthan Ingenuity
+You can use
+Grenade
+Skills with any Main Hand
+Martial Weapon
+Grenade
+Skills require consuming 10 Mana
+Flask
+charges
+Emergency Aid
+Your
+Companions
+use your Life
+Flasks
+when reaching
+Low Life
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

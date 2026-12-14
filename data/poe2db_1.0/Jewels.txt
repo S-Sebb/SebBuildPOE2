@@ -1,0 +1,3571 @@
+Jewels - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Jewels Unique /16
+Jewels Item /9
+Jewels Desecrated Mods /32
+Jewel Ref /28
+Jewel Mods /205
+Jewel Corrupt Mods /11
+Jewels Unique /16
+Jewels
+Heroic Tragedy
+Timeless Jewel
+Jewels
+Remembrancing
+(100
+—
+8000)
+songworthy deeds by the line of Vorana
+Passives in radius are Conquered by the Kalguur
+Historic
+Undying Hate
+Timeless Jewel
+Jewels
+Glorifying the defilement of
+(79
+—
+30977)
+souls in tribute to Amanamu
+Passives in radius are Conquered by the Abyssals
+Desecration makes this item unstable
+Historic
+Grand Spectrum
+Ruby
+Jewels
+2
+% increased Maximum Life per socketed Grand Spectrum
+number of stackable unique jewels [1]
+Split Personality
+Ruby
+Jewels
+Can Allocate Passive Skills from the Sorceress's starting point
+Corrupted
+Grand Spectrum
+Emerald
+Jewels
+2
+% increased
+Spirit
+per socketed Grand Spectrum
+number of stackable unique jewels [1]
+Grand Spectrum
+Sapphire
+Jewels
++6
+% to all
+Elemental Resistances
+per socketed Grand Spectrum
+number of stackable unique jewels [1]
+Voices
+Sapphire
+Jewels
+Allocates
+2
+Sinister
+Jewel
+sockets
+Corrupted
+Voices
+Sapphire
+Jewels
+Allocates
+3
+Sinister
+Jewel
+sockets
+Corrupted
+Voices
+Sapphire
+Jewels
+Allocates
+4
+Sinister
+Jewel
+sockets
+Corrupted
+Controlled Metamorphosis
+Diamond
+Jewels
+Only affects Passives in Medium-Large Ring
+Passives in Radius can be Allocated without being connected to your tree
+(-20
+—
+-5)
+% to all
+Elemental
+Resistances
+Prism of Belief
+Diamond
+Jewels
++
+(1
+—
+3)
+to Level of all  Skills
+Corrupted
+The Adorned
+Diamond
+Jewels
+(13
+—
+127)
+% increased Effect of
+Jewel
+Socket Passive Skills
+containing
+Corrupted
+Magic
+Jewels
+Corrupted
+Heart of the Well
+Diamond
+Jewels
+[Custom Desecrated prefix]
+[Custom Desecrated prefix]
+[Custom Desecrated suffix]
+[Custom Desecrated suffix]
+Flesh Crucible
+Diamond
+Jewels
+Random 1 Keystone Passive Skill [1,38]
+(20-10)% less [random stat]
+Corrupted
+Pale Sovereign's Demand
+Diamond
+Jewels
+Grants a random
+Lesser Affinity
+Grants a random
+Moderate Affinity
+Against the Darkness
+Time-Lost Diamond
+Jewels
+local jewel effect base radius [1000]
+[2 Random Jewel Modifiers]
+Jewels Item /9
+Jewels
+Jewels are items that can be socketed into Jewel Sockets on the Passive Skill Tree to grant bonuses. Basic Jewels simply grant you the listed stats, while some other kinds of Jewel can have more complicated effects, such as modifying other Passive Skills within a certain radius.
+Timeless Jewel
+Ruby
+Emerald
+Sapphire
+Diamond
+Time-Lost Ruby
+local jewel effect base radius [1000]
+Time-Lost Emerald
+local jewel effect base radius [1000]
+Time-Lost Sapphire
+local jewel effect base radius [1000]
+Time-Lost Diamond
+local jewel effect base radius [1000]
+Jewels Desecrated Mods /32
+Name
+Level
+Pre/Suf
+Description
+Lightless
+1
+Prefix
+(5
+—
+10)
+% increased
+Armour
+(4
+—
+8)
+% increased
+Attack
+Damage
+Armour
+Damage
+Attack
+Lightless
+1
+Prefix
+(4
+—
+8)
+% increased
+Warcry
+Buff Effect
+(5
+—
+10)
+% increased Damage with
+Warcries
+Damage
+Lightless
+1
+Prefix
+(5
+—
+10)
+% increased
+Evasion Rating
+(4
+—
+8)
+% increased
+Totem
+Damage
+Evasion
+Damage
+Lightless
+1
+Prefix
+(5
+—
+10)
+% increased maximum
+Energy Shield
+(4
+—
+8)
+% increased
+Totem
+Damage
+Energy Shield
+Damage
+Lightless
+1
+Prefix
+(5
+—
+10)
+% increased
+Armour
+(4
+—
+8)
+% increased
+Totem
+Damage
+Armour
+Damage
+Lightless
+1
+Prefix
+(5
+—
+10)
+% increased
+Evasion Rating
+(4
+—
+8)
+% increased
+Thorns
+damage
+Evasion
+Damage
+Lightless
+1
+Prefix
+(5
+—
+10)
+% increased maximum
+Energy Shield
+(4
+—
+8)
+% increased
+Thorns
+damage
+Energy Shield
+Damage
+Lightless
+1
+Prefix
+(5
+—
+10)
+% increased
+Armour
+(4
+—
+8)
+% increased
+Thorns
+damage
+Armour
+Damage
+Lightless
+1
+Prefix
+(4
+—
+8)
+% increased
+Spell
+Damage
+(5
+—
+10)
+% increased
+Evasion Rating
+Evasion
+Damage
+Caster
+Lightless
+1
+Prefix
+(4
+—
+8)
+% increased
+Spell
+Damage
+(5
+—
+10)
+% increased maximum
+Energy Shield
+Energy Shield
+Damage
+Caster
+Lightless
+1
+Prefix
+(4
+—
+8)
+% increased
+Spell
+Damage
+(5
+—
+10)
+% increased
+Armour
+Armour
+Damage
+Caster
+Lightless
+1
+Prefix
+15
+% increased chance to Poison
+(5
+—
+10)
+% increased
+Magnitude
+of
+Poison
+you inflict
+Damage
+Ailment
+Lightless
+1
+Prefix
+(5
+—
+10)
+% increased
+Evasion Rating
+Minions
+deal
+(4
+—
+8)
+% increased Damage
+Evasion
+Damage
+Minion
+Lightless
+1
+Prefix
+(5
+—
+10)
+% increased maximum
+Energy Shield
+Minions
+deal
+(4
+—
+8)
+% increased Damage
+Energy Shield
+Damage
+Minion
+Lightless
+1
+Prefix
+(5
+—
+10)
+% increased
+Armour
+Minions
+deal
+(4
+—
+8)
+% increased Damage
+Armour
+Damage
+Minion
+Lightless
+1
+Prefix
+(4
+—
+8)
+% increased
+Lightning
+Damage
+Damage
+Penetrates
+(4
+—
+7)
+%
+Lightning Resistance
+Damage
+Elemental
+Lightning
+Lightless
+1
+Prefix
+(10
+—
+20)
+% increased
+Magnitude
+of
+Abyssal Wasting
+you inflict
+Lightless
+1
+Prefix
+(5
+—
+10)
+% increased maximum
+Energy Shield
+(4
+—
+8)
+% increased
+Attack
+Damage
+Energy Shield
+Damage
+Attack
+Lightless
+1
+Prefix
+(5
+—
+10)
+% increased
+Evasion Rating
+(4
+—
+8)
+% increased
+Attack
+Damage
+Evasion
+Damage
+Attack
+Lightless
+1
+Prefix
+(8
+—
+15)
+% increased
+Presence
+Area of Effect
+Aura
+Skills have
+(2
+—
+4)
+% increased
+Magnitudes
+Aura
+Lightless
+1
+Prefix
+(5
+—
+10)
+% increased
+Magnitude
+of
+Bleeding
+you inflict
+15
+% increased chance to inflict Bleeding
+Damage
+Physical
+Ailment
+Lightless
+1
+Prefix
+(4
+—
+8)
+% increased
+Chaos
+Damage
+(3
+—
+6)
+% increased
+Withered
+Magnitude
+Damage
+Chaos
+Lightless
+1
+Prefix
+(4
+—
+8)
+% increased
+Cold
+Damage
+Damage
+Penetrates
+(4
+—
+7)
+%
+Cold Resistance
+Damage
+Elemental
+Cold
+Lightless
+1
+Prefix
+Companions
+deal
+(5
+—
+10)
+% increased Damage
+Companions
+have
+(5
+—
+10)
+% increased maximum Life
+Life
+Damage
+Minion
+Lightless
+1
+Prefix
+(4
+—
+8)
+% increased
+Elemental Damage
+(4
+—
+8)
+% increased
+Magnitude
+of
+Ailments
+you inflict
+Damage
+Elemental
+Fire
+Cold
+Lightning
+Ailment
+Lightless
+1
+Prefix
+(4
+—
+8)
+% increased
+Exposure
+Effect
+Elemental
+Fire
+Cold
+Lightning
+Lightless
+1
+Prefix
+(4
+—
+8)
+% increased
+Fire
+Damage
+Damage
+Penetrates
+(4
+—
+7)
+%
+Fire Resistance
+Damage
+Elemental
+Fire
+Lightless
+1
+Prefix
+(4
+—
+8)
+% increased Global
+Physical
+Damage
+Break
+(4
+—
+8)
+% increased
+Armour
+Armour
+Damage
+Physical
+Lightless
+1
+Prefix
+Minions
+have
+(4
+—
+8)
+% increased maximum Life
+minion area of effect +% [3,6]
+Life
+Minion
+of the Abyss
+1
+Suffix
+(1
+—
+2)
+% increased
+Dexterity
+Attribute
+of the Abyss
+1
+Suffix
+(1
+—
+2)
+% increased
+Intelligence
+Attribute
+of the Abyss
+1
+Suffix
+(1
+—
+2)
+% increased
+Strength
+Attribute
+Jewel Ref /28
+Jewels
+Jewels are items that can be socketed into Jewel Sockets on the Passive Skill Tree to grant bonuses. Basic Jewels simply grant you the listed stats, while some other kinds of Jewel can have more complicated effects, such as modifying other Passive Skills within a certain radius.
+Jewels
+The Adorned
+Diamond
+Jewels
+(13
+—
+127)
+% increased Effect of
+Jewel
+Socket Passive Skills
+containing
+Corrupted
+Magic
+Jewels
+Corrupted
+Voices
+Sapphire
+Jewels
+Allocates
+2
+Sinister
+Jewel
+sockets
+Corrupted
+Voices
+Sapphire
+Jewels
+Allocates
+3
+Sinister
+Jewel
+sockets
+Corrupted
+Voices
+Sapphire
+Jewels
+Allocates
+4
+Sinister
+Jewel
+sockets
+Corrupted
+The Adorned
+(-30
+—
+30)
+% reduced Global
+Physical
+Damage
+(3
+—
+29)
+% increased Effect of
+Jewel
+Socket Passive Skills
+containing
+Corrupted
+Rare
+Jewels
+(-30
+—
+30)
+% reduced
+Fire
+Damage
+(-30
+—
+30)
+% reduced
+Cold
+Damage
+(-30
+—
+30)
+% reduced
+Lightning
+Damage
+(-30
+—
+30)
+% reduced
+Chaos
+Damage
+(-30
+—
+30)
+% reduced
+Armour
+(-30
+—
+30)
+% reduced
+Evasion Rating
+(-30
+—
+30)
+to maximum
+Energy Shield
+Minions
+deal
+(-30
+—
+30)
+% reduced Damage
+Architect's Orb
+Stack Size:
+1 / 10
+Modifies a
+Corrupted
+Equipment
+or
+Jewel
+item unpredictably or destroys it
+Ancient Diluted Liquid Ire
+Stack Size:
+1 / 10
+Removes a random modifer and Augments a
+Rare
+Time-Lost
+Jewel
+with a
+new guaranteed
+Crafted
+modifier
+Ruby Prefix:
+Small Passive
+Skills in Radius also grant
+(2
+—
+3)
+% increased
+Armour
+Sapphire Prefix:
+Small Passive
+Skills in Radius also grant
+(2
+—
+3)
+% increased maximum
+Energy Shield
+Emerald Prefix:
+Small Passive
+Skills in Radius also grant
+(2
+—
+3)
+% increased
+Evasion Rating
+Ancient Diluted Liquid Guilt
+Stack Size:
+1 / 10
+Removes a random modifer and Augments a
+Rare
+Time-Lost
+Jewel
+with a
+new guaranteed
+Crafted
+modifier
+Ruby Prefix:
+Small Passive
+Skills in Radius also grant
+(1
+—
+2)
+% increased
+Fire
+Damage
+Sapphire Prefix:
+Small Passive
+Skills in Radius also grant
+(1
+—
+2)
+% increased
+Cold
+Damage
+Emerald Prefix:
+Small Passive
+Skills in Radius also grant
+(1
+—
+2)
+% increased
+Lightning
+Damage
+Ancient Diluted Liquid Greed
+Stack Size:
+1 / 10
+Removes a random modifer and Augments a
+Rare
+Time-Lost
+Jewel
+with a
+new guaranteed
+Crafted
+modifier
+Ruby Prefix:
+Small Passive
+Skills in Radius also grant
+(1
+—
+2)
+% increased Global
+Physical
+Damage
+Sapphire Prefix:
+Small Passive
+Skills in Radius also grant
+(1
+—
+2)
+% increased
+Chaos
+Damage
+Emerald Prefix:
+Small Passive
+Skills in Radius also grant
+(1
+—
+2)
+% increased
+Elemental Damage
+Ancient Liquid Paranoia
+Stack Size:
+1 / 10
+Removes a random modifer and Augments a
+Rare
+Time-Lost
+Jewel
+with a
+new guaranteed
+Crafted
+modifier
+Ruby Prefix:
+Small Passive
+Skills in Radius also grant
+(1
+—
+2)
+% increased
+Attack
+Damage
+Sapphire Suffix: Notable Passive Skills in Radius also grant
+(1
+—
+2)
+% increased Cast Speed
+Emerald Suffix: Notable Passive Skills in Radius also grant
+(1
+—
+2)
+% increased
+Attack
+Speed
+Ancient Liquid Envy
+Stack Size:
+1 / 10
+Removes a random modifer and Augments a
+Rare
+Time-Lost
+Jewel
+with a
+new guaranteed
+Crafted
+modifier
+Ruby Suffix: Notable Passive Skills in Radius also grant
+(2
+—
+3)
+% of Skill Mana Costs
+Converted
+to Life Costs
+Sapphire Prefix:
+Small Passive
+Skills in Radius also grant
+(1
+—
+2)
+% increased
+Spell
+Damage
+Emerald Suffix: Notable Passive Skills in Radius also grant
+(1
+—
+3)
+% increased
+Cooldown Recovery Rate
+Ancient Liquid Disgust
+Stack Size:
+1 / 10
+Removes a random modifer and Augments a
+Rare
+Time-Lost
+Jewel
+with a
+new guaranteed
+Crafted
+modifier
+Ruby Suffix: Notable Passive Skills in Radius also grant
+(3
+—
+5)
+% increased Life Regeneration rate
+Sapphire Suffix: Notable Passive Skills in Radius also grant Recover
+1
+% of maximum Mana on Kill
+Emerald Suffix: Notable Passive Skills in Radius also grant Recover
+1
+% of maximum Life on Kill
+Ancient Liquid Despair
+Stack Size:
+1 / 10
+Removes a random modifer and Augments a
+Rare
+Time-Lost
+Jewel
+with a
+new guaranteed
+Crafted
+modifier
+Ruby Suffix: Notable Passive Skills in Radius also grant Gain
+1
+Rage
+on
+Melee
+Hit
+Sapphire Suffix: Notable Passive Skills in Radius also grant
+(3
+—
+5)
+% increased Skill Effect Duration
+Emerald Prefix: Notable Passive Skills in Radius also grant
+(4
+—
+6)
+% increased
+Magnitude
+of
+Ailments
+you inflict
+Ancient Concentrated Liquid Fear
+Stack Size:
+1 / 10
+Removes a random modifer and Augments a
+Rare
+Time-Lost
+Jewel
+with a
+new guaranteed
+Crafted
+modifier
+Ruby Suffix: Notable Passive Skills in Radius also grant
+(6
+—
+9)
+% increased
+Critical Damage Bonus
+Sapphire Suffix: Notable Passive Skills in Radius also grant
+(6
+—
+9)
+% increased
+Critical Damage Bonus
+Emerald Suffix: Notable Passive Skills in Radius also grant
+(6
+—
+9)
+% increased
+Critical Damage Bonus
+Ancient Concentrated Liquid Suffering
+Stack Size:
+1 / 10
+Removes a random modifer and Augments a
+Rare
+Time-Lost
+Jewel
+with a
+new guaranteed
+Crafted
+modifier
+Ruby Prefix: Notable Passive Skills in Radius also grant
++1
+to Maximum
+Rage
+Sapphire Prefix: Notable Passive Skills in Radius also grant
+(2
+—
+3)
+% increased Area of Effect
+Emerald Suffix: Notable Passive Skills in Radius also grant
+1
+% increased Movement Speed
+Ancient Concentrated Liquid Isolation
+Stack Size:
+1 / 10
+Removes a random modifer and Augments a
+Rare
+Time-Lost
+Jewel
+with a
+new guaranteed
+Crafted
+modifier
+Ruby Prefix: Increases and Reductions to
+Cold
+and
+Lightning
+Damage in Radius are transformed to apply to
+Fire
+Damage
+Sapphire Prefix: Increases and Reductions to
+Fire
+and
+Lightning
+Damage in Radius are transformed to apply to
+Cold
+Damage
+Emerald Prefix: Increases and Reductions to
+Cold
+and
+Fire
+Damage in Radius are transformed to apply to
+Lightning
+Damage
+Ancient Potent Liquid Melancholy
+Stack Size:
+1 / 10
+Removes a random modifer and Augments a
+Rare
+Time-Lost
+Jewel
+with a
+new guaranteed
+Crafted
+modifier
+Ruby Prefix: Upgrades Radius to Large
+25
+% reduced Effect of
+Small Passive
+Skills in Radius
+local jewel effect base radius [300]
+Sapphire Prefix: Upgrades Radius to Large
+25
+% reduced Effect of
+Small Passive
+Skills in Radius
+local jewel effect base radius [300]
+Emerald Prefix: Upgrades Radius to Large
+25
+% reduced Effect of
+Small Passive
+Skills in Radius
+local jewel effect base radius [300]
+Diamond Prefix: Upgrades Radius to Large
+25
+% reduced Effect of
+Small Passive
+Skills in Radius
+local jewel effect base radius [300]
+Ancient Potent Liquid Ferocity
+Stack Size:
+1 / 10
+Removes a random modifer and Augments a
+Rare
+Time-Lost
+Jewel
+with a
+new guaranteed
+Crafted
+modifier
+Ruby Suffix: Notable Passive Skills in Radius also grant
++(5
+—
+7)
+% to
+Fire Resistance
+Sapphire Suffix: Notable Passive Skills in Radius also grant
++(5
+—
+7)
+% to
+Cold Resistance
+Emerald Suffix: Notable Passive Skills in Radius also grant
++(5
+—
+7)
+% to
+Lightning Resistance
+Diamond Suffix: Notable Passive Skills in Radius also grant
++(4
+—
+5)
+% to
+Chaos Resistance
+Ancient Potent Liquid Contempt
+Stack Size:
+1 / 10
+Removes a random modifer and Augments a
+Rare
+Time-Lost
+Jewel
+with a
+new guaranteed
+Crafted
+Fractured
+modifier
+Ruby Prefix:
++1
+Suffix Modifier allowed
+Ruby Suffix:
++1
+Prefix Modifier allowed
+Sapphire Prefix:
++1
+Suffix Modifier allowed
+Sapphire Suffix:
++1
+Prefix Modifier allowed
+Emerald Prefix:
++1
+Suffix Modifier allowed
+Emerald Suffix:
++1
+Prefix Modifier allowed
+Diamond Prefix:
++1
+Suffix Modifier allowed
+Diamond Suffix:
++1
+Prefix Modifier allowed
+Preserved Cranium
+Stack Size:
+1 / 20
+Desecrates
+a
+Rare
+Jewel
+Cadigan's Epiphany
+Stack Size:
+1 / 10
+Limited to:
+1
+Socket-bound
+Gloves
+: Destroys all
+Augment
+Sockets on the item to create a
+Jewel
+Socket
+Raw Bloodstone
+Stack Size:
+1 / 20
+Applies a
+Forgemark
+in place of a modifier of your choice
+on a
+Jewel
+Zarokh's Gift
+Liquid Emotions
+:
+Melancholy
+,
+Ferocity
+,
+Contempt
+Sinister
+Jewel
+Socket
+Crystalline Phylactery
+Ascendancy:
+Lich
+Character:
+Witch
+Can Socket a
+non-Unique
+Basic Jewel
+into the Phylactery
+100
+% increased Effect of bonuses gained from Socketed
+Jewel
+50
+% more Mana Cost of Skills if you have no
+Energy Shield
+Baryanic Leylines
+Ascendancy:
+Disciple of Varashta
+Character:
+Sorceress
+Non-
+Unique
+Time-Lost
+Jewels
+have
+40
+% increased radius
+Catalysts
+Catalysts are Currency items that are exclusive drops from the
+Breach
+mechanic. Catalysts add
+Quality
+that affect certain modifiers on items. There are two categories of Catalyst, one that affects
+Jewellery
+and one that affects
+Jewels
+.
+Sinister Jewel Sockets
+Allocated Sinister
+Jewel
+Sockets are visible on the left edge of the character portrait in the centre of the passive skill tree.
+Unique
+Jewels
+cannot be socketed in Sinister Jewel Sockets, and modifiers to the effect of Jewel Sockets do not apply to Sinister Jewel Sockets.
+They are entirely disconnected from the rest of your passive skill tree - they are not considered to be within any radius of any other passive skill, and no passive skill is within any radius of a Sinister
+Jewel
+Socket. Multiple Sinister
+Jewel
+Sockets are also not within any radius of each other. Radius effects of
+Jewels
+will therefore have no effect when socketed in Sinister Sockets.
+Bejewelled
+Bejewelled items have one or more
+Jewel
+Sockets and cannot gain
+Augment
+Sockets.
+Jewel Mods /205
+Name
+Level
+Pre/Suf
+Description
+Accurate
+1
+Prefix
+(6
+—
+9)
+% increased
+Accuracy
+Rating
+Attack
+Acrimonious
+1
+Prefix
+(8
+—
+12)
+% increased
+Magnitude
+of
+Ailments
+you inflict
+Damage
+Ailment
+Blasting
+1
+Prefix
+(4
+—
+6)
+% increased Area of Effect
+Armoured
+1
+Prefix
+(12
+—
+18)
+% increased
+Armour
+Armour
+Shattering
+1
+Prefix
+Break
+(8
+—
+12)
+% increased
+Armour
+Combat
+1
+Prefix
+(8
+—
+12)
+% increased
+Attack
+Damage
+Damage
+Attack
+Commanding
+1
+Prefix
+Aura
+Skills have
+(4
+—
+6)
+% increased
+Magnitudes
+Aura
+Sinister
+1
+Prefix
+(8
+—
+12)
+% increased Damage with
+Axes
+Damage
+Attack
+Bleeding
+1
+Prefix
+(4
+—
+6)
+% chance to inflict
+Bleeding
+Physical
+Ailment
+Stifling
+1
+Prefix
+(6
+—
+9)
+% increased
+Blind
+Effect
+Protecting
+1
+Prefix
+(4
+—
+6)
+% increased
+Block
+chance
+Slaying
+1
+Prefix
+(12
+—
+18)
+% increased Damage with
+Hits
+against
+Rare and Unique
+Enemies
+Damage
+Precise
+1
+Prefix
+(8
+—
+12)
+% increased Accuracy Rating with Bows
+Attack
+Perforating
+1
+Prefix
+(9
+—
+12)
+% increased Damage with Bows
+Damage
+Attack
+Verdant
+1
+Prefix
+(12
+—
+18)
+% increased Damage while you have an active
+Charm
+Charm
+Damage
+Chaotic
+1
+Prefix
+(8
+—
+12)
+% increased
+Chaos
+Damage
+Damage
+Chaos
+Chilling
+1
+Prefix
+(8
+—
+12)
+% increased
+Cold
+Damage
+Damage
+Elemental
+Cold
+Numbing
+1
+Prefix
+Damage
+Penetrates
+(6
+—
+9)
+%
+Cold Resistance
+Damage
+Elemental
+Cold
+Necromantic
+1
+Prefix
+(12
+—
+18)
+% increased Damage if you have Consumed a
+Corpse
+Recently
+Damage
+Rancorous
+1
+Prefix
+(12
+—
+18)
+% increased
+Magnitude
+of
+Damaging Ailments
+you inflict with
+Critical Hits
+Damage
+Critical
+Ailment
+Bolting
+1
+Prefix
+(9
+—
+12)
+% increased Damage with
+Crossbows
+Damage
+Attack
+Expanding
+1
+Prefix
+(8
+—
+12)
+% increased Area of Effect of
+Curses
+Caster
+Curse
+Hexing
+1
+Prefix
+(2
+—
+4)
+% increased
+Curse
+Magnitudes
+Caster
+Curse
+Lethal
+1
+Prefix
+(9
+—
+12)
+% increased Damage with
+Daggers
+Damage
+Attack
+Exploiting
+1
+Prefix
+(16
+—
+24)
+% increased Damage against Enemies with
+Fully Broken Armour
+Damage
+Prismatic
+1
+Prefix
+(8
+—
+12)
+% increased
+Elemental Damage
+Damage
+Elemental
+Fire
+Cold
+Lightning
+Empowering
+1
+Prefix
+Empowered Attacks
+deal
+(12
+—
+18)
+% increased Damage
+Damage
+Attack
+Shimmering
+1
+Prefix
+(12
+—
+18)
+% increased maximum
+Energy Shield
+Energy Shield
+Serene
+1
+Prefix
+(10
+—
+15)
+%
+faster start of Energy Shield Recharge
+Energy Shield
+Fevered
+1
+Prefix
+(12
+—
+18)
+% increased
+Energy Shield Recharge Rate
+Energy Shield
+Evasive
+1
+Prefix
+(12
+—
+18)
+% increased
+Evasion Rating
+Evasion
+Flaming
+1
+Prefix
+(8
+—
+12)
+% increased
+Fire
+Damage
+Damage
+Elemental
+Fire
+Searing
+1
+Prefix
+Damage
+Penetrates
+(6
+—
+9)
+%
+Fire Resistance
+Damage
+Elemental
+Fire
+Flailing
+1
+Prefix
+(9
+—
+12)
+% increased Damage with
+Flails
+Damage
+Attack
+Focusing
+1
+Prefix
+(32
+—
+48)
+% increased
+Energy Shield
+from Equipped
+Focus
+Energy Shield
+Heralding
+1
+Prefix
+Herald
+Skills deal
+(16
+—
+24)
+% increased Damage
+Damage
+Burning
+1
+Prefix
+(8
+—
+12)
+% increased
+Ignite
+Magnitude
+Damage
+Elemental
+Fire
+Ailment
+Humming
+1
+Prefix
+(8
+—
+12)
+% increased
+Lightning
+Damage
+Damage
+Elemental
+Lightning
+Surging
+1
+Prefix
+Damage
+Penetrates
+(6
+—
+9)
+%
+Lightning Resistance
+Damage
+Elemental
+Lightning
+Beating
+1
+Prefix
+(9
+—
+12)
+% increased Damage with
+Maces
+Damage
+Attack
+Marking
+1
+Prefix
+(4
+—
+8)
+% increased Effect of your
+Mark
+Skills
+Angry
+1
+Prefix
++(1
+—
+2)
+to Maximum
+Rage
+Clashing
+1
+Prefix
+(8
+—
+12)
+% increased
+Melee
+Damage
+Damage
+Attack
+Training
+1
+Prefix
+(12
+—
+18)
+% increased
+Minion
+Accuracy
+Rating
+Attack
+Minion
+Companion
+1
+Prefix
+Minions
+have
+(5
+—
+8)
+% increased Area of Effect
+Minion
+Authoritative
+1
+Prefix
+Minions
+deal
+(8
+—
+12)
+% increased Damage
+Damage
+Minion
+Fortuitous
+1
+Prefix
+Minions
+have
+(8
+—
+12)
+% increased maximum Life
+Life
+Minion
+Sacrificial
+1
+Prefix
+Offerings
+have
+(16
+—
+24)
+% increased Maximum Life
+Life
+Minion
+Sharpened
+1
+Prefix
+(8
+—
+12)
+% increased Global
+Physical
+Damage
+Damage
+Physical
+Venomous
+1
+Prefix
+(8
+—
+12)
+% increased
+Magnitude
+of
+Poison
+you inflict
+Damage
+Ailment
+Archer's
+1
+Prefix
+(8
+—
+12)
+% increased
+Projectile
+Damage
+Damage
+Soaring
+1
+Prefix
+(4
+—
+8)
+% increased
+Projectile
+Speed
+Speed
+Monk's
+1
+Prefix
+(9
+—
+12)
+% increased Damage with
+Quarterstaves
+Damage
+Attack
+Fletching
+1
+Prefix
+(4
+—
+6)
+% increased bonuses gained from Equipped
+Quiver
+Shielding
+1
+Prefix
+(20
+—
+30)
+% increased
+Armour
+,
+Evasion
+and
+Energy Shield
+from Equipped
+Shield
+Jolting
+1
+Prefix
+(10
+—
+15)
+% increased
+Magnitude
+of
+Shock
+you inflict
+Elemental
+Lightning
+Ailment
+Spearheaded
+1
+Prefix
+(9
+—
+12)
+% increased Damage with
+Spears
+Damage
+Attack
+Mystic
+1
+Prefix
+(8
+—
+12)
+% increased
+Spell
+Damage
+Damage
+Caster
+Haemorrhaging
+1
+Prefix
+(8
+—
+12)
+% increased
+Magnitude
+of
+Bleeding
+you inflict
+Damage
+Physical
+Attack
+Ailment
+Vicious
+1
+Prefix
+(9
+—
+12)
+% increased Damage with Swords
+Damage
+Attack
+Retaliating
+1
+Prefix
+(12
+—
+18)
+% increased
+Thorns
+damage
+Damage
+Shaman's
+1
+Prefix
+(12
+—
+16)
+% increased
+Totem
+Damage
+Damage
+Carved
+1
+Prefix
+(12
+—
+18)
+% increased
+Totem
+Life
+Life
+Trapping
+1
+Prefix
+(9
+—
+12)
+% increased
+Trap
+Damage
+Damage
+Triggered
+1
+Prefix
+Triggered
+Spells
+deal
+(12
+—
+16)
+% increased
+Spell
+Damage
+Damage
+Caster
+Punching
+1
+Prefix
+(9
+—
+12)
+% increased Damage with
+Unarmed Attacks
+Damage
+Attack
+of Warcries
+1
+Prefix
+(8
+—
+12)
+% increased
+Warcry
+Buff Effect
+Yelling
+1
+Prefix
+(12
+—
+18)
+% increased Damage with
+Warcries
+Damage
+Withering
+1
+Prefix
+(6
+—
+9)
+% increased
+Withered
+Magnitude
+Chaos
+Retreating
+1
+Prefix
+(12
+—
+18)
+% increased
+Projectile
+Damage if you've dealt a
+Melee
+Hit
+in the past eight seconds
+Damage
+Attack
+Engaging
+1
+Prefix
+(12
+—
+18)
+% increased
+Melee
+Damage if you've dealt a
+Projectile
+Attack
+Hit
+in the past eight seconds
+Damage
+Attack
+Parrying
+1
+Prefix
+(16
+—
+24)
+% increased
+Parry
+Damage
+Damage
+Kinship
+1
+Prefix
+Companions
+deal
+(12
+—
+18)
+% increased Damage
+Damage
+Minion
+Kindred
+1
+Prefix
+Companions
+have
+(12
+—
+18)
+% increased maximum Life
+Life
+Minion
+Hazardous
+1
+Prefix
+(12
+—
+18)
+% increased
+Hazard
+Damage
+Damage
+Incise
+1
+Prefix
+(16
+—
+24)
+% chance for
+Attack
+Hits
+to apply
+Incision
+Physical
+Ailment
+Rallying
+1
+Prefix
+Banner
+Skills have
+(9
+—
+12)
+% increased Area of Effect
+Iconic
+1
+Prefix
+(16
+—
+24)
+% increased
+Presence
+Area of Effect
+Aura
+Surprising
+1
+Prefix
+(10
+—
+15)
+% increased Damage with
+Ambushing
+Skills
+Damage
+Shanking
+1
+Prefix
+(8
+—
+12)
+% increased
+Impale
+Magnitude
+Physical
+Sadistic
+1
+Prefix
+(6
+—
+10)
+%
+Surpassing
+chance to extract an additional
+Impale
+Damage
+Physical
+Clustered
+1
+Prefix
+Fragment
+Skills deal
+(10
+—
+15)
+% increased Damage
+Damage
+Delirious
+1
+Prefix
+(40
+—
+60)
+% increased Effect of Suffixes
+Delirious
+1
+Prefix
+Upgrades Radius to Very Large
+local jewel effect base radius [300]
+Delirious
+1
+Prefix
++1
+Suffix Modifier allowed
+Bestial
+1
+Prefix
+(5
+—
+15)
+% increased Damage while
+Shapeshifted
+Damage
+Overgrown
+1
+Prefix
+(5
+—
+15)
+% increased Damage with
+Plant
+Skills
+Damage
+of Ailing
+1
+Suffix
+(8
+—
+12)
+% increased chance to inflict
+Ailments
+Ailment
+of Enduring
+1
+Suffix
+(12
+—
+18)
+% increased
+Elemental Ailment Threshold
+Ailment
+of Resonating
+1
+Suffix
+(12
+—
+18)
+% increased
+Armour Break
+Duration
+of Deadliness
+1
+Suffix
+(9
+—
+12)
+% increased
+Critical Hit Chance
+for
+Attacks
+Attack
+Critical
+of Demolishing
+1
+Suffix
+(12
+—
+18)
+% increased
+Critical Damage Bonus
+for
+Attack
+Damage
+Damage
+Attack
+Critical
+of Alacrity
+1
+Suffix
+(2
+—
+4)
+% increased
+Attack
+Speed
+Attack
+Speed
+of Cleaving
+1
+Suffix
+(2
+—
+4)
+% increased
+Attack
+Speed with
+Axes
+Attack
+Speed
+of Haemophilia
+1
+Suffix
+(6
+—
+9)
+% increased
+Bleeding
+Duration
+Physical
+Attack
+Ailment
+of Blinding
+1
+Suffix
+(4
+—
+6)
+% chance to
+Blind
+Enemies on
+Hit
+with
+Attacks
+Attack
+of Nocking
+1
+Suffix
+(2
+—
+4)
+% increased
+Attack
+Speed with Bows
+Attack
+Speed
+of Enchanting
+1
+Suffix
+(2
+—
+4)
+% increased Cast Speed
+Caster
+Speed
+of Chaining
+1
+Suffix
+Projectiles
+have
+(3
+—
+5)
+% chance to
+Chain
+an additional time from terrain
+of the Woodland
+1
+Suffix
+(8
+—
+12)
+% increased
+Charm
+Effect Duration
+Charm
+of the Thicker
+1
+Suffix
+(8
+—
+12)
+% increased
+Charm
+Charges gained
+Charm
+of Frost
+1
+Suffix
+(16
+—
+24)
+% increased
+Chill
+Duration on Enemies
+Elemental
+Cold
+Ailment
+of Chronomancy
+1
+Suffix
+(3
+—
+5)
+% increased
+Cooldown Recovery Rate
+of Annihilation
+1
+Suffix
+(8
+—
+12)
+% increased
+Critical Hit
+Chance
+Critical
+of Potency
+1
+Suffix
+(12
+—
+18)
+% increased
+Critical Damage Bonus
+Damage
+Critical
+of Unmaking
+1
+Suffix
+(12
+—
+18)
+% increased
+Critical Spell Damage Bonus
+Damage
+Caster
+Critical
+of Reloading
+1
+Suffix
+(10
+—
+15)
+% increased
+Crossbow
+Reload
+speed
+Attack
+Speed
+of Rapidity
+1
+Suffix
+(2
+—
+4)
+% increased
+Attack
+Speed with
+Crossbows
+Attack
+Speed
+of Chanting
+1
+Suffix
+8
+% faster
+Curse
+Activation
+Caster
+Curse
+of Continuation
+1
+Suffix
+(16
+—
+24)
+% increased
+Curse
+Duration
+Caster
+Curse
+of Backstabbing
+1
+Suffix
+(9
+—
+12)
+% increased
+Critical Hit Chance
+with
+Daggers
+Attack
+Critical
+of Slicing
+1
+Suffix
+6
+% increased
+Attack
+Speed with
+Daggers
+Attack
+Speed
+of Mind
+1
+Suffix
+6
+% of Damage is taken from Mana before Life
+Life
+Mana
+of Suffusion
+1
+Suffix
+(6
+—
+9)
+% increased Duration of
+Damaging Ailments
+on Enemies
+Ailment
+of Dazing
+1
+Suffix
+(6
+—
+9)
+% chance to
+Daze
+on
+Hit
+of Diminishing
+1
+Suffix
+Debuffs
+on you expire
+(6
+—
+9)
+% faster
+of Suffering
+1
+Suffix
+(6
+—
+9)
+% increased Duration of
+Ignite
+,
+Shock
+and
+Chill
+on Enemies
+Elemental
+Fire
+Cold
+Lightning
+Ailment
+of Generation
+1
+Suffix
+Meta
+Skills gain
+(4
+—
+8)
+% increased
+Energy
+of Decrepifying
+1
+Suffix
+Damaging Ailments
+deal damage
+(4
+—
+6)
+% faster
+Damage
+Ailment
+of Thrashing
+1
+Suffix
+(9
+—
+12)
+% increased
+Critical Hit Chance
+with
+Flails
+Attack
+Critical
+of Gathering
+1
+Suffix
+(6
+—
+9)
+% increased
+Flask
+Charges gained
+of Prolonging
+1
+Suffix
+(6
+—
+9)
+% increased
+Flask
+Effect Duration
+of Forking
+1
+Suffix
+Projectiles have
+(10
+—
+15)
+% chance for an additional Projectile when
+Forking
+of Freezing
+1
+Suffix
+(12
+—
+18)
+% increased
+Freeze
+Buildup
+Elemental
+Cold
+Ailment
+of Snowbreathing
+1
+Suffix
+(20
+—
+30)
+% increased
+Freeze Threshold
+Elemental
+Cold
+Ailment
+of Ignition
+1
+Suffix
+(12
+—
+18)
+% increased
+Flammability
+Magnitude
+Elemental
+Fire
+Ailment
+of Lengthening
+1
+Suffix
+(6
+—
+9)
+% increased Skill Effect Duration
+of Fending
+1
+Suffix
+(8
+—
+12)
+% increased
+Knockback
+Distance
+of Sacrifice
+1
+Suffix
+(4
+—
+6)
+% of Skill Mana Costs
+Converted
+to Life Costs
+Life
+of Recovery
+1
+Suffix
+(8
+—
+12)
+% increased Life Recovery from
+Flasks
+Life
+of Pathfinding
+1
+Suffix
+(12
+—
+18)
+% increased Life
+Flask
+Charges gained
+of Frenzy
+1
+Suffix
+(8
+—
+12)
+% increased amount of Life
+Leeched
+Life
+of Success
+1
+Suffix
+Recover
+(1
+—
+2)
+% of maximum Life on Kill
+Life
+of Infusion
+1
+Suffix
+(2
+—
+3)
+% of Damage taken
+Recouped
+as Life
+Life
+of Regeneration
+1
+Suffix
+(6
+—
+9)
+% increased Life Regeneration rate
+Life
+of Thumping
+1
+Suffix
+(16
+—
+24)
+% increased
+Stun Buildup
+with
+Maces
+Attack
+of Quenching
+1
+Suffix
+(8
+—
+12)
+% increased Mana Recovery from
+Flasks
+Mana
+of Fountains
+1
+Suffix
+(12
+—
+18)
+% increased Mana
+Flask
+Charges gained
+of Thirsting
+1
+Suffix
+(8
+—
+12)
+% increased amount of Mana
+Leeched
+Mana
+of Osmosis
+1
+Suffix
+Recover
+(1
+—
+2)
+% of maximum Mana on Kill
+Mana
+of Energy
+1
+Suffix
+(8
+—
+12)
+% increased Mana Regeneration Rate
+Mana
+of Targeting
+1
+Suffix
+Mark
+Skills have
+(8
+—
+12)
+% increased Use Speed
+Speed
+of Tracking
+1
+Suffix
+Mark
+Skills have
+(20
+—
+30)
+% increased Skill Effect Duration
+of the Kraken
+1
+Suffix
++1
+% to
+Maximum Cold Resistance
+Elemental
+Cold
+Resistance
+of the Phoenix
+1
+Suffix
++1
+% to
+Maximum Fire Resistance
+Elemental
+Fire
+Resistance
+of the Leviathan
+1
+Suffix
++1
+% to
+Maximum Lightning Resistance
+Elemental
+Lightning
+Resistance
+of Orchestration
+1
+Suffix
+Minions
+have
+(2
+—
+4)
+% increased
+Attack
+and Cast Speed
+Attack
+Caster
+Speed
+Minion
+of Righteousness
+1
+Suffix
+Minions
+have
++(8
+—
+12)
+% to
+Chaos
+Resistance
+Chaos
+Resistance
+Minion
+of Marshalling
+1
+Suffix
+Minions
+have
+(12
+—
+18)
+% increased
+Critical Hit Chance
+Minion
+Critical
+of Gripping
+1
+Suffix
+Minions
+have
+(16
+—
+24)
+% increased
+Critical Damage Bonus
+Damage
+Minion
+Critical
+of Confidence
+1
+Suffix
+Minions
+have
+(9
+—
+12)
+% additional
+Physical
+Damage Reduction
+Physical
+Minion
+of Acclimatisation
+1
+Suffix
+Minions
+have
++(6
+—
+9)
+% to all Elemental
+Resistances
+Elemental
+Fire
+Cold
+Lightning
+Resistance
+Minion
+of Revival
+1
+Suffix
+Minions
+Revive
+(8
+—
+12)
+% faster
+Minion
+of Speed
+1
+Suffix
+(1
+—
+2)
+% increased Movement Speed
+Speed
+of Offering
+1
+Suffix
+Offering
+Skills have
+(16
+—
+24)
+% increased Duration
+Minion
+of Piercing
+1
+Suffix
++(12
+—
+18)
+%
+Surpassing
+chance to
+Pierce
+a target
+of Pinning
+1
+Suffix
+(12
+—
+18)
+% increased
+Pin
+Buildup
+of Poisoning
+1
+Suffix
+(6
+—
+9)
+% chance to
+Poison
+on
+Hit
+Ailment
+of Infection
+1
+Suffix
+(6
+—
+9)
+% increased
+Poison
+Duration
+Chaos
+Ailment
+of Glaciers
+1
+Suffix
+(12
+—
+18)
+% increased
+Freeze
+Buildup with
+Quarterstaves
+Elemental
+Cold
+Ailment
+of Sequencing
+1
+Suffix
+(2
+—
+4)
+% increased
+Attack
+Speed with
+Quarterstaves
+Attack
+Speed
+of Raging
+1
+Suffix
+Gain
+1
+Rage
+on
+Melee
+Hit
+Attack
+of Retribution
+1
+Suffix
+Gain
+(1
+—
+3)
+Rage
+when
+Hit
+by an Enemy
+of Shocking
+1
+Suffix
+(12
+—
+18)
+% increased chance to
+Shock
+Elemental
+Lightning
+Ailment
+of Paralyzing
+1
+Suffix
+(16
+—
+24)
+% increased
+Shock
+Duration
+Elemental
+Lightning
+Ailment
+of Hastening
+1
+Suffix
+6
+% reduced
+Slowing
+Potency of
+Debuffs
+on You
+of Spearing
+1
+Suffix
+(2
+—
+4)
+% increased
+Attack
+Speed with
+Spears
+Attack
+Speed
+of Hunting
+1
+Suffix
+(12
+—
+18)
+% increased
+Critical Damage Bonus
+with
+Spears
+Attack
+Critical
+of Annihilating
+1
+Suffix
+(8
+—
+12)
+% increased
+Critical Hit Chance
+for
+Spells
+Caster
+Critical
+of Stunning
+1
+Suffix
+(12
+—
+18)
+% increased
+Stun
+Buildup
+of Withstanding
+1
+Suffix
+(9
+—
+12)
+% increased
+Stun Threshold
+of Barriers
+1
+Suffix
+Add
+(8
+—
+12)
+% of maximum
+Energy Shield
+to your
+Stun Threshold
+of Inuring
+1
+Suffix
+Add
+(8
+—
+12)
+% of maximum
+Energy Shield
+to your
+Ailment Threshold
+Ailment
+of Stoutness
+1
+Suffix
+(16
+—
+24)
+% increased
+Stun Threshold
+if you haven't been
+Stunned
+Recently
+of Fencing
+1
+Suffix
+(2
+—
+4)
+% increased
+Attack
+Speed with Swords
+Attack
+Speed
+of Ancestry
+1
+Suffix
+(12
+—
+18)
+% increased
+Totem
+Placement speed
+Speed
+of Preparation
+1
+Suffix
+Speed
+of Rallying
+1
+Suffix
+(8
+—
+12)
+% increased
+Warcry
+Cooldown Recovery Rate
+of Lungs
+1
+Suffix
+(12
+—
+18)
+% increased
+Warcry
+Speed
+Speed
+of Swapping
+1
+Suffix
+(15
+—
+25)
+% increased Weapon Swap Speed
+Attack
+Speed
+of Jabbing
+1
+Suffix
+(2
+—
+4)
+% increased
+Unarmed
+Attack
+Speed
+Attack
+Speed
+of Unsettling
+1
+Suffix
+(10
+—
+15)
+% increased
+Parried Debuff
+Duration
+of Biding
+1
+Suffix
+(16
+—
+24)
+% increased
+Stun Threshold
+while
+Parrying
+of Volatility
+1
+Suffix
+(2
+—
+3)
+% chance to gain
+Volatility
+on Kill
+of Valour
+1
+Suffix
+(14
+—
+21)
+% increased
+Glory
+generation for
+Banner
+Skills
+of Inspiring
+1
+Suffix
+Banner
+Skills have
+(16
+—
+24)
+% increased Duration
+of Scavenging
+1
+Suffix
+(6
+—
+10)
+% increased
+Cooldown Recovery Rate
+for throwing
+Traps
+of Suffering
+1
+Suffix
+You can apply
++(1
+—
+2)
+Maximum
+Impales
+on targets
+Damage
+Physical
+Deepening
+1
+Suffix
+Shades
+have
+(10
+—
+15)
+% increased maximum Life
+Life
+of Night
+1
+Suffix
+(10
+—
+15)
+% increased
+Shade
+duration
+of Rearming
+1
+Suffix
+Hazards
+have
+(4
+—
+6)
+%
+Surpassing Chance
+to
+Rearm
+of Kinesis
+1
+Suffix
+Sand Disks have
+(4
+—
+6)
+% increased Area of Effect
+Physical
+of Hurling
+1
+Suffix
+(4
+—
+6)
+% increased Sand Disk Travel Distance
+Physical
+of Apocalypse
+1
+Suffix
+(6
+—
+10)
+%
+Surpassing Chance
+to create an additional Fissure
+Physical
+Elemental
+Fire
+of Delirium
+1
+Suffix
+(40
+—
+60)
+% increased Effect of Prefixes
+of Delirium
+1
+Suffix
+Notable Passive Skills in Radius also grant
++(5
+—
+7)
+% to
+Fire Resistance
+Elemental
+Fire
+Resistance
+of Delirium
+1
+Suffix
+Notable Passive Skills in Radius also grant
++(5
+—
+7)
+% to
+Cold Resistance
+Elemental
+Cold
+Resistance
+of Delirium
+1
+Suffix
+Notable Passive Skills in Radius also grant
++(5
+—
+7)
+% to
+Lightning Resistance
+Elemental
+Lightning
+Resistance
+of Delirium
+1
+Suffix
+Notable Passive Skills in Radius also grant
++(4
+—
+5)
+% to
+Chaos Resistance
+Chaos
+Resistance
+of Delirium
+1
+Suffix
++1
+% to
+Maximum Chaos Resistance
+Chaos
+Resistance
+of Delirium
+1
+Suffix
++1
+Prefix Modifier allowed
+of Delirium
+1
+Suffix
+Debilitate
+Enemies on
+Hit
+while you have an Emerald and a Sapphire socketed in your tree
+of Delirium
+1
+Suffix
+Blind
+Enemies on
+Hit
+while you have a Ruby and a Sapphire socketed in your tree
+of Delirium
+1
+Suffix
+Inflict
+Elemental
+Exposure
+on
+Hit
+while you have a Ruby and an Emerald socketed in your tree
+Elemental
+of the Wild
+1
+Suffix
+(2
+—
+4)
+% increased
+Skill Speed
+while
+Shapeshifted
+Speed
+Jewel Corrupt Mods /11
+Level
+Pre/Suf
+Description
+1
+Corrupted
++(4
+—
+6)
+to
+Strength
+Attribute
+1
+Corrupted
++(4
+—
+6)
+to
+Dexterity
+Attribute
+1
+Corrupted
++(4
+—
+6)
+to
+Intelligence
+Attribute
+1
+Corrupted
++(5
+—
+10)
+% to
+Fire Resistance
+Elemental
+Fire
+Resistance
+1
+Corrupted
++(5
+—
+10)
+% to
+Cold Resistance
+Elemental
+Cold
+Resistance
+1
+Corrupted
++(5
+—
+10)
+% to
+Lightning Resistance
+Elemental
+Lightning
+Resistance
+1
+Corrupted
++(3
+—
+7)
+% to
+Chaos Resistance
+Chaos
+Resistance
+1
+Corrupted
+Immune to
+Maim
+1
+Corrupted
+You cannot be Hindered
+1
+Corrupted
+Corrupted Blood
+cannot be inflicted on you
+Physical
+Ailment
+1
+Corrupted
+Cannot be
+Blinded
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.
