@@ -451,7 +451,6 @@ def make_hinekoras_sight(tier: str, anoint_name: str) -> LiteralItem:
             quality=0,
             affixes=[],
             unique_lines=[
-                "+6 to all Attributes",
                 f"+{acc} to Accuracy Rating",
                 f"+{ev} to Evasion Rating",
                 "Cannot be Blinded",

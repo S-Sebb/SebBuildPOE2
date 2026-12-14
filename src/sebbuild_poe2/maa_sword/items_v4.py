@@ -744,8 +744,8 @@ def eval_maa_config(
     ex_l_base = tst.get("extra_light_all", 0.0) + gg.get("extra_light_all", 0.0)
     ex_p_base = tst.get("extra_phys_all", 0.0)
     icry_ex_f = 45.0  # Level 20 Infernal Cry Empowered Extra Fire (35% early/mid? v3sim uses ~38-45%)
-    # Exact Rage & Berserk scaling (v3sim: 35 max rage w/ Berserk 20Q, rage_eff = 1.69 w/ Berserk vs 1.00 w/o!)
-    max_rage = 30 + (5 if use_berserk else 0)
+    # Exact Rage & Berserk scaling (base 30 + Berserk 20Q +5 + tree + gear/jewels: 37 Mid/Late, 39 Chase!)
+    max_rage = int(30 + (5 if use_berserk else 0) + tst.get("max_rage", 0.0) + gg.get("max_rage", 0.0))
     rage_eff = (1.68 if tier == "mid" else 1.69) if use_berserk else 1.00
     avg_rage_more = 1.0 + 0.01 * (0.90 * max_rage) * rage_eff
     intimidate_m = 1.10 if use_her_decl else 1.00

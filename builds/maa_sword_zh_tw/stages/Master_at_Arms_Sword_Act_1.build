@@ -2,7 +2,7 @@
   "name": "萬兵之主雙手劍 第 1 章",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v7.3 十階段流派包",
   "link": "https://poe.ninja/poe2/pob/2d7fb",
-  "description": "<green>{清怪：}短按浴血之刃（準備姿態）→ 充能斬。\n<orange>{打王：}戰爭之旗 → 非準備姿態輕點充能斬（感電）→ 按住劍刃斬；解鎖裂地刺穿後改準備姿態 → 煉獄戰吼 → 裂地刺穿。\n\n<rgb(110, 195, 255)>{備註：}打第 1 章尾王前向烏娜買藍玉戒指。",
+  "description": "<green>{清怪：}按住浴血之刃（準備姿態）→ 充能斬。\n<orange>{打王：}戰爭之旗 → 非準備姿態輕點充能斬（感電）→ 按住劍刃斬；解鎖裂地刺穿後改準備姿態 → 煉獄戰吼 → 裂地刺穿。\n\n<rgb(110, 195, 255)>{備註：}打第 1 章尾王前向烏娜買藍玉戒指。",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -181,7 +181,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{清怪與感電：}清怪先短按浴血之刃進準備姿態再放充能斬；打王在非準備姿態輕點上感電。",
+      "additional_text": "<green>{清怪與感電：}清怪先按住浴血之刃進準備姿態再放充能斬；打王在非準備姿態輕點上感電。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemLightningInfusion",
@@ -205,7 +205,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{準備姿態與盛怒：}短按進入準備姿態銜接充能斬或裂地刺穿，同時疊加盛怒。",
+      "additional_text": "<orange>{準備姿態與盛怒：}按住進入準備姿態銜接充能斬或裂地刺穿，同時疊加盛怒。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemRage",
@@ -270,7 +270,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{30 精魂：}打王滿 100 榮耀插旗，獲得 +25% 更多攻擊傷害與攻擊速度。",
+      "additional_text": "<orange>{30 精魂：}打王滿 100 榮耀插旗，獲得 +25% 更多攻擊傷害與提高 25% 攻擊速度。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemPersistence",
