@@ -776,12 +776,12 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
             (
                 "Charged Slash",
                 ["Lightning Attunement", "Elemental Armament I"],
-                "<green>{清怪與感電：}清怪時先短按浴血之刃進入準備姿態，再放充能斬（360度斬擊＋連鎖閃電，無法感電）。打王時先在非準備姿態輕點充能斬上感電，再放煉獄戰吼。",
+                "<green>{清怪與感電：}清怪時先按住浴血之刃進入準備姿態，再放充能斬（360度斬擊＋連鎖閃電，無法感電）。打王時先在非準備姿態輕點充能斬上感電，再放煉獄戰吼。",
             ),
             (
                 "Bloodied Blade",
                 ["Rage I", "Rapid Attacks I"],
-                "<orange>{準備姿態與盛怒：}短按進入準備姿態，用來觸發充能斬（清怪）或裂地刺穿（打王）並累積盛怒。",
+                "<orange>{準備姿態與盛怒：}按住進入準備姿態，用來觸發充能斬（清怪）或裂地刺穿（打王）並累積盛怒。",
             ),
             (
                 "Perforate",
@@ -796,7 +796,7 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
             (
                 "War Banner",
                 [],
-                "<orange>{30 精魂：}打王或稀有怪時滿 100 榮耀插旗，獲得 +25% 更多攻擊傷害、+25% 攻擊速度與 +50% 命中。",
+                "<orange>{30 精魂：}打王或稀有怪時滿 100 榮耀插旗，獲得 +25% 更多攻擊傷害、提高 25% 攻擊速度與提高 50% 命中。",
             ),
         ]
     if stage_num == 2:
@@ -868,7 +868,7 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
             (
                 "War Banner",
                 ["Prolonged Duration II"],
-                "<rgb(110, 195, 255)>{30 精魂：}滿 100 榮耀插旗，獲得 +25% 更多攻擊傷害與 +25% 攻擊速度。",
+                "<rgb(110, 195, 255)>{30 精魂：}滿 100 榮耀插旗，獲得 +25% 更多攻擊傷害與提高 25% 攻擊速度。",
             ),
         ]
     if stage_num == 4:
@@ -908,7 +908,7 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
             (
                 "War Banner",
                 ["Prolonged Duration II"],
-                "<rgb(110, 195, 255)>{30 精魂：}打王滿 100 榮耀插旗，獲得 +25% 更多攻擊傷害與攻擊速度。",
+                "<rgb(110, 195, 255)>{30 精魂：}打王滿 100 榮耀插旗，獲得 +25% 更多攻擊傷害與提高 25% 攻擊速度。",
             ),
         ]
     if stage_num in (5, 6):
@@ -949,7 +949,7 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
             (
                 "War Banner",
                 ["Prolonged Duration II"],
-                "<rgb(110, 195, 255)>{30 精魂：}打王滿 100 榮耀插旗，+25% 更多攻擊傷害與攻擊速度。",
+                "<rgb(110, 195, 255)>{30 精魂：}打王滿 100 榮耀插旗，+25% 更多攻擊傷害與提高 25% 攻擊速度。",
             ),
         ]
     assert end_result is not None
@@ -1412,7 +1412,7 @@ def main() -> None:
             camp_trees[1],
             None,
             None,
-            "<green>{清怪：}短按浴血之刃（準備姿態）→ 充能斬。\n"
+            "<green>{清怪：}按住浴血之刃（準備姿態）→ 充能斬。\n"
             "<orange>{打王：}戰爭之旗 → 非準備姿態輕點充能斬（感電）→ 按住劍刃斬；解鎖裂地刺穿後改為準備姿態 → 煉獄戰吼 → 裂地刺穿。\n\n"
             "<rgb(110, 195, 255)>{備註：}打第 1 章尾王前向烏娜買藍玉戒指。",
             "萬兵之主雙手劍 第 2 章",

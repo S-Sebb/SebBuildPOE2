@@ -5,7 +5,7 @@ PoE2 1.0 Master at Arms Sword v7.1 — 10-Stage Progression Builder (Official zh
 Single-source-of-truth builder reading directly from audited duelist_v4_results.json:
   - Cloak of Flame (50% Phys taken as Fire, 2x Greater Body Rune = +150 Life) across Early/Mid/Late/Chase
   - Weapon Mastery: Malice (8478, Empowered Attacks Impale) + Deafening Cries on Set II -> ZERO mid-boss weapon swaps!
-  - Weapon Mastery: Ruin (32805, Melee Splash + 1 Glory/kill) on Set I strictly for Rending Dash clearing!
+  - Weapon Mastery: Ruin (32805, +1 Glory/kill) on Set I strictly for Rending Dash clearing!
   - Blood Price (Greater Body Rune +75 Life, Chaos Res >= 86%) + Hinekora's Sight in Mid/Late/Chase
   - Late Worldcutter adds Atalui's Bloodletting; Chase Worldcutter runs Rakiata's Flow + Close Combat II + Rigwald's Ferocity
   - Verbatim PoE2 1.0 campaign bonuses (Kabala Clan Relic, Venom Draught of Stone, Kaom's Lesson +30%, 3x +5% Tattoos, Goddess of Justice +30% Life Flask, Mysterious Vial +5% Life, Gemcrust Skull +40 Spirit)
@@ -520,7 +520,7 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
     Level-legal, Support-Tier-legal, Spirit-legal, Attribute-legal skill bars across ALL 10 stages (Official zh-TW).
     ZERO empty support lists on ANY skill (including Act 1 innate 2H Sword Slash)!
     Stages 2-10 bind ALL boss/Cyclone skills to Weapon Set II (ZERO mid-boss weapon swaps -> Combo Finisher II 100% safe!)
-    and bind Rending Dash to Weapon Set I (Weapon Mastery: Ruin Melee Splash + 1 Glory/kill)!
+    and bind Rending Dash to Weapon Set I (Weapon Mastery: Ruin +1 Glory/kill; Rending Dash is not a Strike)!
     """
     if stage_num == 1:
         # Act 1 Duelist attrs: 36 Str / 26 Dex / 7 Int -> capacity 7 Red / 5 Green / 1 Blue!
@@ -534,12 +534,12 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
             (
                 "Charged Slash",
                 ["Lightning Attunement", "Elemental Armament I"],
-                "<green>{清怪與感電：}清怪先短按浴血之刃進準備姿態再放充能斬；打王在非準備姿態輕點上感電。",
+                "<green>{清怪與感電：}清怪先按住浴血之刃進準備姿態再放充能斬；打王在非準備姿態輕點上感電。",
             ),
             (
                 "Bloodied Blade",
                 ["Rage I", "Rapid Attacks I"],
-                "<orange>{準備姿態與盛怒：}短按進入準備姿態銜接充能斬或裂地刺穿，同時疊加盛怒。",
+                "<orange>{準備姿態與盛怒：}按住進入準備姿態銜接充能斬或裂地刺穿，同時疊加盛怒。",
             ),
             (
                 "Perforate",
@@ -554,7 +554,7 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
             (
                 "War Banner",
                 ["Prolonged Duration I", "Magnified Area I"],
-                "<orange>{30 精魂：}打王滿 100 榮耀插旗，獲得 +25% 更多攻擊傷害與攻擊速度。",
+                "<orange>{30 精魂：}打王滿 100 榮耀插旗，獲得 +25% 更多攻擊傷害與提高 25% 攻擊速度。",
             ),
         ]
     if stage_num == 2:
@@ -640,7 +640,7 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
             (
                 "War Banner",
                 ["Prolonged Duration II", "Magnified Area I"],
-                "<rgb(110, 195, 255)>{30 精魂：}滿 100 榮耀插旗，獲得 +25% 更多攻擊傷害與攻擊速度。",
+                "<rgb(110, 195, 255)>{30 精魂：}滿 100 榮耀插旗，獲得 +25% 更多攻擊傷害與提高 25% 攻擊速度。",
             ),
         ]
     if stage_num == 4:
@@ -689,7 +689,7 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
             (
                 "War Banner",
                 ["Prolonged Duration II", "Magnified Area II"],
-                "<rgb(110, 195, 255)>{30 精魂：}打王滿 100 榮耀插旗，+25% 更多攻擊傷害與攻擊速度。",
+                "<rgb(110, 195, 255)>{30 精魂：}打王滿 100 榮耀插旗，+25% 更多攻擊傷害與提高 25% 攻擊速度。",
             ),
         ]
     if stage_num in (5, 6):
@@ -739,7 +739,7 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
             (
                 "War Banner",
                 ["Prolonged Duration II", "Magnified Area II"],
-                "<rgb(110, 195, 255)>{30 精魂：}打王滿 100 榮耀插旗，+25% 更多攻擊傷害與攻擊速度。",
+                "<rgb(110, 195, 255)>{30 精魂：}打王滿 100 榮耀插旗，+25% 更多攻擊傷害與提高 25% 攻擊速度。",
             ),
         ]
 
@@ -795,7 +795,7 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
             (
                 "War Banner",
                 ["Prolonged Duration II", "Magnified Area II"],
-                "<rgb(110, 195, 255)>{27 精魂（20% 品質）：}滿 100 榮耀插旗，+25% 更多攻擊傷害與攻擊速度。",
+                "<rgb(110, 195, 255)>{27 精魂（20% 品質）：}滿 100 榮耀插旗，+25% 更多攻擊傷害與提高 25% 攻擊速度。",
             ),
         ]
 
@@ -814,6 +814,11 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
         "<orange>{打王賦能（4.32 秒冷卻）：}套裝 II 震耳吶喊達成每輪 100% 賦能，觸發惡意穿刺與萊基亞塔的流動。"
         if stage_num == 10
         else "<orange>{打王賦能（4.32 秒冷卻）：}套裝 II 震耳吶喊達成每輪 100% 賦能，每輪穩定附加惡意穿刺。"
+    )
+    berserk_max_rage = (
+        int(end_result["offense"]["max_rage"])
+        if (end_result is not None and "max_rage" in end_result.get("offense", {}))
+        else (39 if stage_num == 10 else 37)
     )
     return [
         ("Worldcutter", wc_sups, wc_note),
@@ -852,12 +857,12 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
         (
             "War Banner",
             ["Prolonged Duration II", "Magnified Area II"],
-            "<rgb(110, 195, 255)>{27 精魂（20% 品質）：}滿 100 榮耀插旗，+25% 更多攻擊傷害與攻擊速度。",
+            "<rgb(110, 195, 255)>{27 精魂（20% 品質）：}滿 100 榮耀插旗，+25% 更多攻擊傷害與提高 25% 攻擊速度。",
         ),
         (
             "Berserk",
             ["Precision I"],
-            f"<orange>{{40 精魂（本體 30＋精準 I 10，20% 品質）：}}35 層盛怒提供 +{68 if stage_num == 8 else 69}% 盛怒效果與 +30% 命中率，高生命偷取輕鬆覆蓋掉血。",
+            f"<orange>{{40 精魂（本體 30＋精準 I 10，20% 品質）：}}{berserk_max_rage} 層盛怒提供 +{68 if stage_num == 8 else 69}% 盛怒效果與 +30% 命中率，高生命偷取輕鬆覆蓋掉血。",
         ),
     ]
 
@@ -1237,6 +1242,52 @@ def assert_stage_legal(
     return sp_used, (gs, gd, gi)
 
 
+def assert_gear_attrs_legal(
+    stage_num: int,
+    items: list[v2items.LiteralItem],
+    alloc_nodes: list[str],
+    tmap: dict[str, str],
+    weapon_attr_red_pct: float,
+    label: str,
+) -> None:
+    """Verify every equipped item meets Str/Dex/Int reqs with ZERO circular self-equipping gaps."""
+    tst, _ = v4.parse_v3_passive_stats(alloc_nodes, RAW_NODES)
+    pm = 1.0 + tst["pct_attr"] / 100.0
+    _, base_s_raw, base_d_raw, base_i_raw = eval_stage_attrs(alloc_nodes, tmap, 0.0, 0.0, 0.0)
+    # Track exact pre-multiplier attribute pool so topological equipping matches eval_stage_attrs identically.
+    tr_s = sum(5.0 for nid, ch in tmap.items() if ch == "str" and nid in set(alloc_nodes))
+    tr_d = sum(5.0 for nid, ch in tmap.items() if ch == "dex" and nid in set(alloc_nodes))
+    tr_i = sum(5.0 for nid, ch in tmap.items() if ch == "int" and nid in set(alloc_nodes))
+    cur_s = 11.0 + tst["str"] + tr_s
+    cur_d = 11.0 + tst["dex"] + tr_d
+    cur_i = 7.0 + tst["int"] + tr_i
+    remaining = list(items)
+    while remaining:
+        progressed = False
+        nxt: list[v2items.LiteralItem] = []
+        eff_s, eff_d, eff_i = math.floor(cur_s * pm), math.floor(cur_d * pm), math.floor(cur_i * pm)
+        for it in remaining:
+            is_wep = it.slot in ("Weapon1", "Weapon2")
+            w_mult = max(0.0, 1.0 - weapon_attr_red_pct / 100.0) if is_wep else 1.0
+            rs = math.floor(it.req_str * w_mult)
+            rd = math.floor(it.req_dex * w_mult)
+            ri = math.floor(it.req_int * w_mult)
+            if eff_s >= rs and eff_d >= rd and eff_i >= ri:
+                cur_s += float(it.computed_global.get("str", 0.0))
+                cur_d += float(it.computed_global.get("dex", 0.0))
+                cur_i += float(it.computed_global.get("int", 0.0))
+                progressed = True
+            else:
+                nxt.append(it)
+        if not progressed:
+            blocked = [(it.slot, it.name, it.req_str, it.req_dex, it.req_int) for it in nxt]
+            raise AssertionError(
+                f"Stage {stage_num} ({label}) self-equipping/attr gap: have {eff_s}/{eff_d}/{eff_i} "
+                f"(base {base_s_raw}/{base_d_raw}/{base_i_raw}), blocked={blocked}"
+            )
+        remaining = nxt
+
+
 def main() -> None:
     OUT_STAGES.mkdir(parents=True, exist_ok=True)
     POB_DIR.mkdir(parents=True, exist_ok=True)
@@ -1256,10 +1307,11 @@ def main() -> None:
     late_items = v4s.build_maa_tier_items("late", use_cloak=True, use_soul_tether=False)
     chase_items = v4s.build_maa_tier_items("chase", use_cloak=True, use_soul_tether=False)
 
-    eg = v3items.aggregate_v3_loadout(early_items, weapon_attr_red_pct=20.0)["global"]
-    mg = v3items.aggregate_v3_loadout(mid_items, weapon_attr_red_pct=20.0)["global"]
-    lg = v3items.aggregate_v3_loadout(late_items, weapon_attr_red_pct=20.0)["global"]
-    cg = v3items.aggregate_v3_loadout(chase_items, weapon_attr_red_pct=20.0)["global"]
+    e_agg = v3items.aggregate_v3_loadout(early_items, weapon_attr_red_pct=20.0)
+    m_agg = v3items.aggregate_v3_loadout(mid_items, weapon_attr_red_pct=20.0)
+    l_agg = v3items.aggregate_v3_loadout(late_items, weapon_attr_red_pct=20.0)
+    c_agg = v3items.aggregate_v3_loadout(chase_items, weapon_attr_red_pct=20.0)
+    eg, mg, lg, cg = e_agg["global"], m_agg["global"], l_agg["global"], c_agg["global"]
     eg_s, eg_d, eg_i = float(eg.get("str", 0)), float(eg.get("dex", 0)), float(eg.get("int", 0))
     mg_s, mg_d, mg_i = float(mg.get("str", 0)), float(mg.get("dex", 0)), float(mg.get("int", 0))
     lg_s, lg_d, lg_i = float(lg.get("str", 0)), float(lg.get("dex", 0)), float(lg.get("int", 0))
@@ -1308,11 +1360,44 @@ def main() -> None:
                 )
             )
         elif snum == 7:
-            plan_inputs.append((snum, an, max(126, gs, ps), max(86, gd, pd), max(37, gi, pi), eg_s, eg_d, eg_i))
+            plan_inputs.append(
+                (
+                    snum,
+                    an,
+                    max(126, e_agg["req_str"], gs, ps),
+                    max(86, e_agg["req_dex"], gd, pd),
+                    max(37, e_agg["req_int"], gi, pi),
+                    eg_s,
+                    eg_d,
+                    eg_i,
+                )
+            )
         elif snum == 8:
-            plan_inputs.append((snum, an, max(147, gs, ps), max(86, gd, pd), max(37, gi, pi), mg_s, mg_d, mg_i))
+            plan_inputs.append(
+                (
+                    snum,
+                    an,
+                    max(147, m_agg["req_str"], gs, ps),
+                    max(86, m_agg["req_dex"], gd, pd),
+                    max(37, m_agg["req_int"], gi, pi),
+                    mg_s,
+                    mg_d,
+                    mg_i,
+                )
+            )
         else:
-            plan_inputs.append((snum, an, max(157, gs, ps), max(86, gd, pd), max(37, gi, pi), lg_s, lg_d, lg_i))
+            plan_inputs.append(
+                (
+                    snum,
+                    an,
+                    max(157, l_agg["req_str"], gs, ps),
+                    max(86, l_agg["req_dex"], gd, pd),
+                    max(37, l_agg["req_int"], gi, pi),
+                    lg_s,
+                    lg_d,
+                    lg_i,
+                )
+            )
     monotonic_travel_plan = build_monotonic_travel_plan(plan_inputs, L_raw["alloc_nodes"])
     act1_travel_plan = dict(monotonic_travel_plan)
 
@@ -1368,7 +1453,9 @@ def main() -> None:
     chase_sbar = stage_skill_bar(10)
     c_gs, c_gd, c_gi = calc_global_support_reqs(chase_sbar)
     c_ps, c_pd, c_pi = calc_per_skill_support_reqs(chase_sbar, 96, 10)
-    c_req_s, c_req_d, c_req_i = max(157, c_gs, c_ps), max(86, c_gd, c_pd), max(37, c_gi, c_pi)
+    c_req_s = max(157, c_agg["req_str"], c_gs, c_ps)
+    c_req_d = max(86, c_agg["req_dex"], c_gd, c_pd)
+    c_req_i = max(37, c_agg["req_int"], c_gi, c_pi)
     c_tplan = dict(C_raw["travel_allocs"])
     c_ws1_full = sorted(
         (set(C_raw["alloc_nodes"]) - set(C_raw["weapon_set_2_nodes"])) | set(C_raw["weapon_set_1_nodes"]), key=int
@@ -1420,7 +1507,7 @@ def main() -> None:
             camp_trees[1],
             None,
             None,
-            "<green>{清怪：}短按浴血之刃（準備姿態）→ 充能斬。\n"
+            "<green>{清怪：}按住浴血之刃（準備姿態）→ 充能斬。\n"
             "<orange>{打王：}戰爭之旗 → 非準備姿態輕點充能斬（感電）→ 按住劍刃斬；解鎖裂地刺穿後改準備姿態 → 煉獄戰吼 → 裂地刺穿。\n\n"
             "<rgb(110, 195, 255)>{備註：}打第 1 章尾王前向烏娜買藍玉戒指。",
         ),
@@ -1662,8 +1749,14 @@ def main() -> None:
             _, ts1, td1, ti1 = eval_stage_attrs(ws1_full, ws1_tmap, gs_v, gd_v, gi_v)
             # Check Set I legality too!
             assert_stage_legal(snum, sbar, clv, ts1, td1, ti1, max_st, sp_cap)
+            if snum >= 7:
+                end_items_map = {7: early_items, 8: mid_items, 9: late_items, 10: chase_items}
+                assert_gear_attrs_legal(snum, end_items_map[snum], ws1_full, ws1_tmap, 20.0, "Set I")
 
         sp_used, sup_pool = assert_stage_legal(snum, sbar, clv, ts, td, ti, max_st, sp_cap)
+        if snum >= 7:
+            end_items_map = {7: early_items, 8: mid_items, 9: late_items, 10: chase_items}
+            assert_gear_attrs_legal(snum, end_items_map[snum], alloc_nodes, tmap, 20.0, "Set II")
 
         # PoB2 SkillSet XML
         sblocks: list[str] = []
