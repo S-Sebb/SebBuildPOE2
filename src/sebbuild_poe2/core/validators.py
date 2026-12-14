@@ -9,11 +9,11 @@ Validators:
   1. `validate_stage_progression`       — passive budgets (0 Expedition Boons), tree connectivity, respec caps
   2. `validate_attribute_requirements`  — per-weapon-set gear (no self-equip loops), active gems, +5/support colour
   3. `validate_spirit_budget`           — persistent host Spirit sum + Lead me through Grace equipment/jewel block
-  4. `validate_resistance_floors`       — `resolve_resistance_floors` + CI waiver + optional Blood Price 86% Chaos
-  5. `validate_gem_and_support_legality`— Ascendancy Lv20/0%Q, Lineage max-1, support category dedup, non-Gemling alt Q
+  4. `validate_resistance_floors`       — `resolve_resistance_floors` + CI waiver + CI/Blood Magic keystone check
+  5. `validate_gem_and_support_legality`— Ascendancy Lv20/0%Q, Lineage cap, GGPK support families, non-Gemling alt Q
   6. `validate_limited_augments`        — PoE2DB/ModRunes Limited-to-1 (incl. Ancient/Aldur groups) + socket counts
   7. `validate_jewel_loadout_publication`— `jewel_engine` + `roll_policy` + per-set Anoint/Megalomaniac/tree dedup
-  8. `validate_pob_xml_export`          — PoB2 XML `<Skill>` weapon-set flags, `.pob2.txt` byte-identity, VERSION
+  8. `validate_pob_xml_export`          — PoB2 XML `<Skill>` weapon-set flags, `.pob2.txt` byte-identity, optional VERSION
 """
 
 from __future__ import annotations
@@ -37,6 +37,7 @@ from sebbuild_poe2.core import mechanics as m
 from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.core import roll_policy as rp
 from sebbuild_poe2.core import versions
+from sebbuild_poe2.core.support_families import SUPPORT_GEM_FAMILIES
 from sebbuild_poe2.core.tree_graph import TreeGraph
 
 # ===========================================================================
@@ -349,6 +350,68 @@ def _attr_shortfalls(avail: AttributeTriple, req_str: int, req_dex: int, req_int
     return out
 
 
+def _find_unequippable_items(
+    base: AttributeTriple,
+    items: Sequence[GearAttributeSpec],
+    inc_str_pct: float,
+    inc_dex_pct: float,
+    inc_int_pct: float,
+) -> list[GearAttributeSpec]:
+    """Return stuck items if no valid equip sequence exists (handles positive and mixed-sign grants)."""
+    n = len(items)
+    if n == 0:
+        return []
+    is_non_neg = [it.grant_str >= 0 and it.grant_dex >= 0 and it.grant_int >= 0 for it in items]
+    all_mask = (1 << n) - 1
+
+    def attrs_for(mask: int) -> AttributeTriple:
+        s, d, i = base.strength, base.dexterity, base.intelligence
+        for idx, it in enumerate(items):
+            if mask & (1 << idx):
+                s += it.grant_str
+                d += it.grant_dex
+                i += it.grant_int
+        return _scale_attrs(AttributeTriple(s, d, i), inc_str_pct, inc_dex_pct, inc_int_pct)
+
+    def absorb_non_neg(mask: int) -> int:
+        while True:
+            cur_eff = attrs_for(mask)
+            nxt = mask
+            for idx, it in enumerate(items):
+                if (nxt & (1 << idx)) or not is_non_neg[idx]:
+                    continue
+                if not _attr_shortfalls(cur_eff, it.req_str, it.req_dex, it.req_int):
+                    nxt |= 1 << idx
+            if nxt == mask:
+                return mask
+            mask = nxt
+
+    start = absorb_non_neg(0)
+    if start == all_mask:
+        return []
+
+    visited: set[int] = {start}
+    stack: list[int] = [start]
+    best_mask = start
+    while stack:
+        mask = stack.pop()
+        if mask.bit_count() > best_mask.bit_count():
+            best_mask = mask
+        cur_eff = attrs_for(mask)
+        for idx, it in enumerate(items):
+            if (mask & (1 << idx)) or is_non_neg[idx]:
+                continue
+            if not _attr_shortfalls(cur_eff, it.req_str, it.req_dex, it.req_int):
+                nxt = absorb_non_neg(mask | (1 << idx))
+                if nxt == all_mask:
+                    return []
+                if nxt not in visited:
+                    visited.add(nxt)
+                    stack.append(nxt)
+
+    return [items[i] for i in range(n) if not (best_mask & (1 << i))]
+
+
 def validate_attribute_requirements(
     base_attrs: AttributeTriple | Mapping[int, AttributeTriple],
     gear: Sequence[GearAttributeSpec] = (),
@@ -391,29 +454,9 @@ def validate_attribute_requirements(
                     f"(excluding own attributes: {', '.join(short)})"
                 )
 
-        # 2. Fixed-point equip-order check to catch multi-item circular self-equip loops
-        non_neg_indices = [
-            idx
-            for idx, it in enumerate(active_gear)
-            if idx not in direct_failed and it.grant_str >= 0 and it.grant_dex >= 0 and it.grant_int >= 0
-        ]
-        equipped: set[int] = set()
-        cur_raw = base
-        # Include any negative-grant items' requirements only after equipping non-negative items
-        while True:
-            progressed = False
-            cur_eff = _scale_attrs(cur_raw, inc_str_pct, inc_dex_pct, inc_int_pct)
-            for idx in non_neg_indices:
-                if idx in equipped:
-                    continue
-                it = active_gear[idx]
-                if not _attr_shortfalls(cur_eff, it.req_str, it.req_dex, it.req_int):
-                    equipped.add(idx)
-                    cur_raw = cur_raw + it.grants
-                    progressed = True
-            if not progressed:
-                break
-        stuck = [active_gear[i] for i in non_neg_indices if i not in equipped]
+        # 2. Equip-order reachability check (handles positive & mixed-sign grants; catches multi-item loops)
+        candidates = [it for idx, it in enumerate(active_gear) if idx not in direct_failed]
+        stuck = _find_unequippable_items(base, candidates, inc_str_pct, inc_dex_pct, inc_int_pct)
         if stuck:
             names = ", ".join(f"{it.slot} ({it.name})" for it in stuck)
             errors.append(f"Weapon Set {ws}: circular attribute self-equip loop among items: {names}")
@@ -500,6 +543,8 @@ def validate_spirit_budget(
     """
     if spirit_sources is None and total_spirit is None:
         raise ValueError("Provide either spirit_sources or total_spirit")
+    if spirit_sources is not None and total_spirit is not None:
+        raise ValueError("Provide either spirit_sources or total_spirit, not both")
 
     errors: list[str] = []
     legal_sources: list[SpiritSource] = []
@@ -532,8 +577,6 @@ def validate_spirit_budget(
 
         if spirit_sources is not None:
             avail = sum(s.amount for s in legal_sources if ws in s.weapon_sets)
-            if total_spirit is not None:
-                avail += total_spirit
         else:
             avail = float(total_spirit or 0.0)
 
@@ -547,12 +590,10 @@ def validate_spirit_budget(
 
 
 # ===========================================================================
-# 4. Resistance floors (with CI waiver & optional Blood Price 86% Chaos check)
+# 4. Resistance floors (with CI waiver & CI/Blood Magic keystone legality)
 # ===========================================================================
 
 DEFAULT_RESISTANCE_FLOORS: dict[str, float] = {"fire": 0.75, "cold": 0.75, "lightning": 0.75, "chaos": 0.0}
-#: Blood Price non-CI raw Chaos resistance floor (86%).
-BLOOD_PRICE_CHAOS_RES_FLOOR: float = 0.86
 
 
 def validate_resistance_floors(
@@ -564,9 +605,13 @@ def validate_resistance_floors(
     hit_conversions: Mapping[str, Mapping[str, float]] | None = None,
     dot_conversions: Mapping[str, Mapping[str, float]] | None = None,
     blood_price: bool = False,
-    blood_price_chaos_floor: float = BLOOD_PRICE_CHAOS_RES_FLOOR,
 ) -> list[str]:
-    """Validate character resistances against `resolve_resistance_floors`, CI waiver, and optional Blood Price gate."""
+    """Validate character resistances against `resolve_resistance_floors` with CI waiver.
+
+    Build-specific target floors (e.g. an 86% Chaos Resistance gate on Blood Price builds) belong in `base_floors`.
+    When `blood_price=True` (`Blood_Price.txt:401-413` grants Blood Magic) and `chaos_inoculation=True`, the objective
+    `Chaos Inoculation + Blood Magic` keystone incompatibility is enforced.
+    """
     errors: list[str] = []
     if blood_price and chaos_inoculation:
         errors.extend(m.validate_keystone_combination({"Chaos Inoculation", "Blood Magic"}))
@@ -579,14 +624,6 @@ def validate_resistance_floors(
         hit_conversions=hit_conversions,
         dot_conversions=dot_conversions,
     )
-
-    # Blood Price non-CI Chaos resistance floor (86% default)
-    if blood_price and not chaos_inoculation:
-        chaos_key = next((k for k in resolved if k.lower() == "chaos"), None)
-        if chaos_key is None:
-            resolved["chaos"] = blood_price_chaos_floor
-        elif resolved[chaos_key] is not None:
-            resolved[chaos_key] = max(float(resolved[chaos_key]), blood_price_chaos_floor)
 
     res_l = {k.lower(): float(v) for k, v in resistances.items()}
     for dtype, floor in resolved.items():
@@ -634,11 +671,21 @@ class SkillHostSpec:
 
 
 def support_category_key(name: str, category: str | None = None) -> str:
-    """Canonical support family key (explicit category, or name stripped of Roman tier suffix I..V)."""
+    """Fallback support family key (explicit category, or name stripped of Roman tier suffix I..V)."""
     if category is not None and category.strip():
         return _norm_key(category)
     stripped = _ROMAN_TIER_RE.sub("", name.strip())
     return _norm_key(stripped)
+
+
+def support_families(name: str, category: str | None = None) -> tuple[str, ...]:
+    """Return all GGPK support family keys for `name` (explicit `category` overrides; falls back to Roman stripping)."""
+    if category is not None and category.strip():
+        return (_norm_key(category),)
+    ggpk = SUPPORT_GEM_FAMILIES.get(_norm_key(name))
+    if ggpk is not None:
+        return tuple(f.lower() for f in ggpk)
+    return (support_category_key(name),)
 
 
 def validate_gem_and_support_legality(
@@ -647,20 +694,25 @@ def validate_gem_and_support_legality(
     is_gemling: bool = False,
     lineage_supports: Iterable[str] | None = None,
     max_supports_per_host: int = MAX_SUPPORT_SOCKETS_PER_HOST,
+    max_lineage_count: int = 1,
 ) -> list[str]:
     """Validate PoE2 1.0 gem and support legality across a character's skill bar.
 
     * Ascendancy-granted skills are capped at `Lv20 / 0%Q`.
-    * Lineage supports are capped at 1 copy per character (ordinary supports are allowed on multiple hosts).
-    * No duplicate support category/family on the same skill host (e.g., `Brutality I` + `Brutality II`).
+    * Lineage supports are capped at `max_lineage_count` copies per character (`CalcSetup.lua:1027` base `1`,
+      supporting `MaxLineageCount` mods; ordinary supports are allowed on multiple hosts).
+    * No overlapping GGPK `gemFamily` on the same skill host (e.g. `Brutality II` + `Pure Brutality`, `Lifetap` +
+      `Atalui's Bloodletting`, multi-family `Expanse`); falls back to Roman-numeral stripping for custom supports.
     * At most `max_supports_per_host` (5) supports per host.
     * Non-Gemling characters cannot use Gemling `altQualityStats`.
     """
+    if max_lineage_count < 1:
+        raise ValueError(f"max_lineage_count must be >= 1 (got {max_lineage_count})")
     lineage_set = (
         {_norm_key(x) for x in lineage_supports} if lineage_supports is not None else set(load_lineage_supports())
     )
     errors: list[str] = []
-    seen_lineage: dict[str, str] = {}
+    lineage_holders: dict[str, list[str]] = {}
 
     for host in hosts:
         if not host.enabled:
@@ -698,29 +750,29 @@ def validate_gem_and_support_legality(
                 f"Skill {host.name!r} has {len(host.supports)} supports, exceeding max {max_supports_per_host}"
             )
 
-        # 4. Per-host duplicate category & character-wide Lineage max-1
-        host_categories: dict[str, str] = {}
+        # 4. Per-host GGPK support family conflict check & character-wide Lineage cap
+        host_families: dict[str, str] = {}
         for raw_sup in host.supports:
             sup = SupportGemSpec(raw_sup) if isinstance(raw_sup, str) else raw_sup
-            cat = support_category_key(sup.name, sup.category)
-            if cat in host_categories:
-                errors.append(
-                    f"Skill {host.name!r} sockets duplicate support category {cat!r}: "
-                    f"{host_categories[cat]!r} and {sup.name!r}"
-                )
-            else:
-                host_categories[cat] = sup.name
+            for fam in support_families(sup.name, sup.category):
+                if fam in host_families:
+                    errors.append(
+                        f"Skill {host.name!r} sockets conflicting support family {fam!r}: "
+                        f"{host_families[fam]!r} and {sup.name!r}"
+                    )
+                else:
+                    host_families[fam] = sup.name
 
             sup_key = _norm_key(sup.name)
             is_lin = sup.is_lineage if sup.is_lineage is not None else (sup_key in lineage_set)
             if is_lin:
-                if sup_key in seen_lineage:
+                holders = lineage_holders.setdefault(sup_key, [])
+                holders.append(host.name)
+                if len(holders) > max_lineage_count:
                     errors.append(
-                        f"Lineage support {sup.name!r} exceeds max 1 per character "
-                        f"(already socketed on {seen_lineage[sup_key]!r}, repeated on {host.name!r})"
+                        f"Lineage support {sup.name!r} exceeds max {max_lineage_count} per character "
+                        f"(locations: {', '.join(holders)})"
                     )
-                else:
-                    seen_lineage[sup_key] = host.name
 
     return errors
 
@@ -729,50 +781,69 @@ def validate_gem_and_support_legality(
 # 6. Limited-to-1 augments & socket-count legality (`data/poe2db_1.0/`, `Data/ModRunes.lua`)
 # ===========================================================================
 
-#: PoE2 1.0 hard base `socketLimit` per item class (`PathOfBuilding-PoE2` `Data/Bases/*.lua`).
+#: PoE2 1.0 hard base `socketLimit` per item class (`PathOfBuilding-PoE2` `Data/Bases/*.lua`, singular canonical keys).
 BASE_AUGMENT_SOCKET_LIMITS: dict[str, int] = {
-    # Two-handed weapons & Body Armours: socketLimit = 4
-    "two hand swords": 4,
-    "two hand axes": 4,
-    "two hand maces": 4,
-    "bows": 4,
-    "crossbows": 4,
-    "staves": 4,
-    "quarterstaves": 4,
-    "warstaves": 4,
-    "talismans": 4,
-    "body armours": 4,
+    # Two-handed weapons & Body Armour: socketLimit = 4
+    "two hand sword": 4,
+    "two hand axe": 4,
+    "two hand mace": 4,
+    "bow": 4,
+    "crossbow": 4,
+    "staff": 4,
+    "quarterstaff": 4,
+    "warstaff": 4,
+    "talisman": 4,
+    "fishing rod": 4,
     "body armour": 4,
     # One-handed weapons, shields, foci & small armour pieces: socketLimit = 3
-    "one hand swords": 3,
-    "one hand axes": 3,
-    "one hand maces": 3,
-    "claws": 3,
-    "daggers": 3,
-    "flails": 3,
-    "sceptres": 3,
-    "spears": 3,
-    "wands": 3,
-    "helmets": 3,
+    "one hand sword": 3,
+    "one hand axe": 3,
+    "one hand mace": 3,
+    "claw": 3,
+    "dagger": 3,
+    "flail": 3,
+    "sceptre": 3,
+    "spear": 3,
+    "wand": 3,
     "helmet": 3,
     "gloves": 3,
+    "glove": 3,
     "boots": 3,
-    "shields": 3,
+    "boot": 3,
     "shield": 3,
-    "foci": 3,
     "focus": 3,
-    # Jewellery / Quivers / Flasks / Jewels: socketLimit = 0 by default
-    "amulets": 0,
+    # Jewellery / Quivers / Charms / Flasks / Jewels / Traps / Limb / Coin: socketLimit = 0 by default
     "amulet": 0,
-    "rings": 0,
     "ring": 0,
-    "belts": 0,
     "belt": 0,
-    "quivers": 0,
     "quiver": 0,
-    "flasks": 0,
-    "jewels": 0,
+    "charm": 0,
+    "flask": 0,
+    "jewel": 0,
+    "trap": 0,
+    "prospero's coin": 0,
+    "transcendent limb": 0,
 }
+
+_IRREGULAR_ITEM_CLASS_SINGULAR: dict[str, str] = {
+    "staves": "staff",
+    "quarterstaves": "quarterstaff",
+    "warstaves": "warstaff",
+    "foci": "focus",
+}
+
+
+def _lookup_base_socket_limit(item_class: str, slot: str) -> int | None:
+    """Resolve PoE2 1.0 base `socketLimit` for singular/plural `item_class` or fallback `slot`."""
+    if item_class:
+        key = _norm_key(item_class)
+        key = _IRREGULAR_ITEM_CLASS_SINGULAR.get(key, key)
+        if key in BASE_AUGMENT_SOCKET_LIMITS:
+            return BASE_AUGMENT_SOCKET_LIMITS[key]
+        if key.endswith("s") and key[:-1] in BASE_AUGMENT_SOCKET_LIMITS:
+            return BASE_AUGMENT_SOCKET_LIMITS[key[:-1]]
+    return _SLOT_FALLBACK_SOCKET_LIMITS.get(slot.strip().lower())
+
 
 _SLOT_FALLBACK_SOCKET_LIMITS: dict[str, int] = {
     "bodyarmour1": 4,
@@ -822,11 +893,7 @@ def validate_limited_augments(
 
     # 1. Per-item socket-count legality
     for item in items:
-        base_lim: int | None = None
-        if item.item_class:
-            base_lim = BASE_AUGMENT_SOCKET_LIMITS.get(_norm_key(item.item_class))
-        if base_lim is None:
-            base_lim = _SLOT_FALLBACK_SOCKET_LIMITS.get(item.slot.strip().lower())
+        base_lim = _lookup_base_socket_limit(item.item_class, item.slot)
 
         if item.max_sockets is not None:
             if item.max_sockets < 0:
@@ -885,34 +952,44 @@ def validate_limited_augments(
 # ===========================================================================
 
 
-def _resolve_notable_key(entry: str, geom: je.PassiveTreeGeometry) -> tuple[str, str]:
-    """Resolve a notable name or node ID to `(canonical_key, display_name)`."""
+@dataclass(frozen=True)
+class _ResolvedNotable:
+    nid: str | None
+    norm_name: str
+    display: str
+
+
+def _resolve_notable(entry: str, geom: je.PassiveTreeGeometry) -> _ResolvedNotable:
+    """Resolve a notable node ID or display name to canonical node ID (when unique) + normalized name."""
     s = str(entry).strip()
     if s in geom.nodes and geom.nodes[s].get("isNotable"):
         disp = str(geom.nodes[s].get("name") or s).strip()
-        return f"nid:{s}", disp
+        return _ResolvedNotable(nid=s, norm_name=_norm_key(disp), display=disp)
     try:
         nid = geom.resolve_anointable_notable_nid(s)
         disp = str(geom.nodes[nid].get("name") or s).strip()
-        return f"nid:{nid}", disp
+        return _ResolvedNotable(nid=nid, norm_name=_norm_key(disp), display=disp)
     except (KeyError, ValueError):
-        return f"name:{_norm_key(s)}", s
+        return _ResolvedNotable(nid=None, norm_name=_norm_key(s), display=s)
 
 
-def _allocated_notable_keys(
-    allocated: Iterable[str | int], geom: je.PassiveTreeGeometry
-) -> tuple[dict[str, str], dict[str, str]]:
-    """Return `(by_nid, by_norm_name)` maps for every allocated Notable passive in `allocated`."""
-    by_nid: dict[str, str] = {}
-    by_name: dict[str, str] = {}
+def _notables_conflict(a: _ResolvedNotable, b: _ResolvedNotable) -> bool:
+    """Compare strictly by canonical node ID whenever both resolve; fall back to name only when an ID is absent."""
+    if a.nid is not None and b.nid is not None:
+        return a.nid == b.nid
+    return a.norm_name == b.norm_name
+
+
+def _allocated_notables(allocated: Iterable[str | int], geom: je.PassiveTreeGeometry) -> list[_ResolvedNotable]:
+    """Return resolved `_ResolvedNotable` entries for every allocated Notable passive in `allocated`."""
+    out: list[_ResolvedNotable] = []
     for nid in allocated:
         s = str(nid)
         node = geom.nodes.get(s)
         if node and node.get("isNotable") and node.get("name"):
             display = str(node["name"]).strip()
-            by_nid[f"nid:{s}"] = display
-            by_name[f"name:{_norm_key(display)}"] = display
-    return by_nid, by_name
+            out.append(_ResolvedNotable(nid=s, norm_name=_norm_key(display), display=display))
+    return out
 
 
 def validate_jewel_loadout_publication(
@@ -970,17 +1047,15 @@ def validate_jewel_loadout_publication(
                 errors.append(f"Jewel #{idx} ({jewel.family}) roll realism: {err}")
 
     # 3. Per-weapon-set deduplication across Anoint + Megalomaniac + allocated tree notables
-    mega_notables: list[tuple[str, str]] = []
-    seen_mega: set[str] = set()
+    mega_notables: list[_ResolvedNotable] = []
     for jewel in jewels:
         if isinstance(jewel, je.MegalomaniacJewel):
             for entry in jewel.notables:
-                mk, mdisp = _resolve_notable_key(entry, tree_geom)
-                if mk in seen_mega:
-                    errors.append(f"Megalomaniac grants duplicate notable {mdisp!r}")
+                resolved = _resolve_notable(entry, tree_geom)
+                if any(_notables_conflict(resolved, prev) for prev in mega_notables):
+                    errors.append(f"Megalomaniac grants duplicate notable {resolved.display!r}")
                 else:
-                    seen_mega.add(mk)
-                    mega_notables.append((mk, mdisp))
+                    mega_notables.append(resolved)
 
     if allocated_nodes_by_set is not None:
         set_map: dict[int, Iterable[str | int]] = dict(allocated_nodes_by_set)
@@ -989,26 +1064,24 @@ def validate_jewel_loadout_publication(
 
     for ws, ws_nodes in sorted(set_map.items()):
         prefix = f"Weapon Set {ws}: " if allocated_nodes_by_set is not None else ""
-        tree_by_nid, tree_by_name = _allocated_notable_keys(ws_nodes, tree_geom)
+        tree_nots = _allocated_notables(ws_nodes, tree_geom)
         ws_anoint = (
             anoint_notables_by_set.get(ws, anoint_notable) if anoint_notables_by_set is not None else anoint_notable
         )
-        anoint_resolved = _resolve_notable_key(ws_anoint, tree_geom) if ws_anoint else None
+        anoint_resolved = _resolve_notable(ws_anoint, tree_geom) if ws_anoint else None
 
-        if anoint_resolved is not None:
-            ak, adisp = anoint_resolved
-            if ak in tree_by_nid or ak in tree_by_name or f"name:{_norm_key(adisp)}" in tree_by_name:
-                errors.append(f"{prefix}duplicate notable {adisp!r} granted by both Anoint and allocated passive tree")
+        if anoint_resolved is not None and any(_notables_conflict(anoint_resolved, tn) for tn in tree_nots):
+            errors.append(
+                f"{prefix}duplicate notable {anoint_resolved.display!r} granted by both Anoint and allocated passive tree"
+            )
 
-        for mk, mdisp in mega_notables:
-            if mk in tree_by_nid or mk in tree_by_name or f"name:{_norm_key(mdisp)}" in tree_by_name:
+        for mn in mega_notables:
+            if any(_notables_conflict(mn, tn) for tn in tree_nots):
                 errors.append(
-                    f"{prefix}duplicate notable {mdisp!r} granted by both Megalomaniac and allocated passive tree"
+                    f"{prefix}duplicate notable {mn.display!r} granted by both Megalomaniac and allocated passive tree"
                 )
-            if anoint_resolved is not None:
-                ak, adisp = anoint_resolved
-                if mk == ak or _norm_key(mdisp) == _norm_key(adisp):
-                    errors.append(f"{prefix}duplicate notable {mdisp!r} granted by both Anoint and Megalomaniac")
+            if anoint_resolved is not None and _notables_conflict(mn, anoint_resolved):
+                errors.append(f"{prefix}duplicate notable {mn.display!r} granted by both Anoint and Megalomaniac")
 
     return errors
 
@@ -1029,19 +1102,27 @@ def _skill_element_name(skill_elem: ET.Element) -> str:
 
 
 def _parse_skill_weapon_sets(skill_elem: ET.Element, num_sets: int) -> tuple[set[int], list[str]]:
-    """Read PoB2 XML `<Skill set1=... set2=...>` flags (`SkillsTab.lua:315-322,507-509`: omitted == enabled)."""
+    """Read PoB2 XML `<Skill set1=... set2=... set3=...>` flags (`SkillsTab.lua:315-322,507-509`).
+
+    An omitted `set1` or `set2` defaults to enabled; an omitted `set3` (or higher) defaults to disabled whenever any
+    preceding weapon set was explicitly set to `"false"` (matching `SkillsTab.lua:319-321`).
+    """
     active: set[int] = set()
     errs: list[str] = []
+    explicit_false_seen = False
     for idx in range(1, num_sets + 1):
         attr = f"set{idx}"
         raw = skill_elem.attrib.get(attr)
         if raw is None:
-            active.add(idx)
+            if idx <= 2 or not explicit_false_seen:
+                active.add(idx)
         else:
             val = raw.strip().lower()
             if val == "true":
                 active.add(idx)
-            elif val != "false":
+            elif val == "false":
+                explicit_false_seen = True
+            else:
                 errs.append(f"invalid {attr}={raw!r} (expected 'true' or 'false')")
     return active, errs
 
@@ -1051,7 +1132,7 @@ def validate_pob_xml_export(
     *,
     pob2_code_path_or_text: Path | str | None = None,
     declared_skill_bindings: Mapping[str, Iterable[int]] | Mapping[str, Mapping[str, Iterable[int]]] | None = None,
-    expected_project_version: str | None = "0.1.0",
+    expected_project_version: str | None = None,
     num_weapon_sets: int = 2,
 ) -> list[str]:
     """Verify PoB2 XML `<Skill>` weapon-set flags, `.pob2.txt` byte-identical decoding, and project `VERSION`.

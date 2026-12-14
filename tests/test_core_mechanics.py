@@ -627,11 +627,12 @@ def test_shifted_hit_mitigation_and_max_hit():
 
 
 def test_server_tick_cooldown():
-    assert m.SERVER_TICK_RATE == 30.0
+    assert m.SERVER_TICK_RATE == pytest.approx(1.0 / 0.033)
     assert m.server_tick_cooldown(0.0) == 0.0
-    assert m.server_tick_cooldown(0.2) == pytest.approx(6.0 / 30.0)  # exact 6 ticks
-    assert m.server_tick_cooldown(0.21) == pytest.approx(7.0 / 30.0)  # rounds up to 7 ticks
-    assert m.server_tick_cooldown(0.21, stored_uses=2) == pytest.approx(0.21)  # raw when stored_uses > 1
+    assert m.server_tick_cooldown(0.2) == pytest.approx(7 * 0.033)  # 0.231s (Data.lua:249 1/0.033 Hz)
+    assert m.server_tick_cooldown(0.5) == pytest.approx(16 * 0.033)  # 0.528s
+    assert m.server_tick_cooldown(1.0) == pytest.approx(31 * 0.033)  # 1.023s
+    assert m.server_tick_cooldown(0.5, stored_uses=2) == pytest.approx(0.5)  # raw when stored_uses > 1
     with pytest.raises(ValueError):
         m.server_tick_cooldown(-0.1)
     with pytest.raises(ValueError):
@@ -713,6 +714,14 @@ def test_unified_damage_pipeline():
     assert r3.max_by_type["physical"] == pytest.approx(260.0)  # 200 * 1.30
     assert r3.min_by_type["fire"] == pytest.approx(50.0)
     assert r3.max_by_type["fire"] == pytest.approx(100.0)  # untouched by Heft!
+
+    # 4. Default `round_endpoints=True` matches `CalcOffence.lua:225-226` (`5 * 1.10 = 5.5 -> 6`), opt-out preserves float.
+    r4_rounded = m.resolve_damage_pipeline({"physical": 5.0}, {"physical": 5.0}, global_inc=0.10)
+    assert r4_rounded.min_by_type["physical"] == 6.0
+    assert r4_rounded.max_by_type["physical"] == 6.0
+    r4_raw = m.resolve_damage_pipeline({"physical": 5.0}, {"physical": 5.0}, global_inc=0.10, round_endpoints=False)
+    assert r4_raw.min_by_type["physical"] == pytest.approx(5.5)
+    assert r4_raw.max_by_type["physical"] == pytest.approx(5.5)
 
 
 def test_effective_crit_expectation_enemy_self_crit_bonus():

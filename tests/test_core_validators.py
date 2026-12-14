@@ -5,6 +5,8 @@ from __future__ import annotations
 import base64
 import zlib
 
+import pytest
+
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import paths as P
 from sebbuild_poe2.core import validators as v
@@ -96,6 +98,22 @@ def test_validate_attribute_requirements_self_equip_and_supports():
     assert any("Weapon Set 2" in e and "cumulative support" in e for e in errs_ws)
     assert not any("Weapon Set 1" in e for e in errs_ws)
 
+    # Mixed-sign grants: legal item (+10 Str, -1 Dex) enables a 20 Str requirement from base (10, 10, 10).
+    mixed_base = v.AttributeTriple(strength=10, dexterity=10, intelligence=10)
+    mixed_ok = [
+        v.GearAttributeSpec("Ring1", "Mixed Ring", req_str=0, grant_str=10, grant_dex=-1),
+        v.GearAttributeSpec("BodyArmour1", "Str Vest", req_str=20),
+    ]
+    assert v.validate_attribute_requirements(mixed_base, gear=mixed_ok, weapon_sets=(1,)) == []
+
+    # Two mutually dependent items with negative grants are still rejected as circular.
+    mixed_loop = [
+        v.GearAttributeSpec("BodyArmour1", "Cursed Plate", req_str=100, grant_str=50, grant_dex=-5),
+        v.GearAttributeSpec("Helm1", "Cursed Helm", req_str=100, grant_str=50, grant_dex=-5),
+    ]
+    errs_mixed_loop = v.validate_attribute_requirements(base, gear=mixed_loop, weapon_sets=(1,))
+    assert any("circular attribute self-equip loop" in e for e in errs_mixed_loop)
+
 
 # ---------------------------------------------------------------------------
 # 3. Spirit budget & Lead me through Grace (`CalcSetup.lua:1522-1530`)
@@ -131,9 +149,13 @@ def test_validate_spirit_budget_and_lead_me_through_grace():
         v.validate_spirit_budget(hosts, spirit_sources=sources_illegal, cannot_gain_spirit_from_equipment=False) == []
     )
 
+    # Passing both spirit_sources and total_spirit raises ValueError to prevent silent double-counting.
+    with pytest.raises(ValueError, match="not both"):
+        v.validate_spirit_budget(hosts, spirit_sources=sources_ok, total_spirit=100)
+
 
 # ---------------------------------------------------------------------------
-# 4. Resistance floors (CI waiver & Blood Price 86% Chaos gate)
+# 4. Resistance floors (CI waiver & CI/Blood Magic keystone legality)
 # ---------------------------------------------------------------------------
 
 
@@ -142,15 +164,16 @@ def test_validate_resistance_floors_ci_and_blood_price():
     assert v.validate_resistance_floors(res_low_chaos, chaos_inoculation=True) == []
     assert any("chaos" in e for e in v.validate_resistance_floors(res_low_chaos, chaos_inoculation=False))
 
-    # Blood Price non-CI enforces >= 86% Chaos resistance.
-    res_bp_low = {"fire": 0.75, "cold": 0.75, "lightning": 0.75, "chaos": 0.80}
-    errs_bp = v.validate_resistance_floors(res_bp_low, blood_price=True)
-    assert any("chaos" in e and "86.0%" in e for e in errs_bp)
+    # Build-specific floors (e.g. MAA Blood Price 86% Chaos) are supplied via `base_floors`, not hardcoded in core.
+    res_bp_80 = {"fire": 0.75, "cold": 0.75, "lightning": 0.75, "chaos": 0.80}
+    assert v.validate_resistance_floors(res_bp_80, blood_price=True) == []
+    maa_floors = {"fire": 0.75, "cold": 0.75, "lightning": 0.75, "chaos": 0.86}
+    assert any("86.0%" in e for e in v.validate_resistance_floors(res_bp_80, base_floors=maa_floors, blood_price=True))
 
     res_bp_ok = {"fire": 0.75, "cold": 0.75, "lightning": 0.75, "chaos": 0.86}
-    assert v.validate_resistance_floors(res_bp_ok, blood_price=True) == []
+    assert v.validate_resistance_floors(res_bp_ok, base_floors=maa_floors, blood_price=True) == []
 
-    # Blood Price (grants Blood Magic) + Chaos Inoculation is an illegal keystone contradiction.
+    # Blood Price (grants Blood Magic) + Chaos Inoculation is an objective keystone contradiction.
     assert any(
         "Chaos Inoculation" in e
         for e in v.validate_resistance_floors(res_bp_ok, chaos_inoculation=True, blood_price=True)
@@ -179,17 +202,26 @@ def test_validate_gem_and_support_legality():
     assert any("level 21 exceeds Lv20" in e for e in errs_asc)
     assert any("quality 20% must be 0%" in e for e in errs_asc)
 
-    # Duplicate Lineage support across hosts fails (PoE2DB-backed, incl. diacritic folding for Oisín's Oath).
+    # Duplicate Lineage support across hosts fails by default (max_lineage_count=1); allowed when max_lineage_count=2.
     dup_lineage = [
         v.SkillHostSpec("Worldcutter", supports=("Atalui's Bloodletting", "Oisín's Oath")),
         v.SkillHostSpec("Cyclone", supports=("Atalui's Bloodletting", "Oisin's Oath")),
     ]
     errs_lin = v.validate_gem_and_support_legality(dup_lineage)
     assert sum("Lineage support" in e for e in errs_lin) == 2
+    assert v.validate_gem_and_support_legality(dup_lineage, max_lineage_count=2) == []
 
-    # Duplicate support category on one host (Brutality I + Brutality II) fails.
-    dup_cat = [v.SkillHostSpec("Worldcutter", supports=("Brutality I", "Brutality II"))]
-    assert any("duplicate support category" in e for e in v.validate_gem_and_support_legality(dup_cat))
+    # GGPK support family conflicts on one host (tiered AND cross-named / multi-family supports).
+    for pair, fam in (
+        (("Brutality I", "Brutality II"), "brutality"),
+        (("Brutality II", "Pure Brutality"), "brutality"),
+        (("Lifetap", "Atalui's Bloodletting"), "lifetap"),
+        (("Rage I", "Bloodthirst"), "rage"),
+        (("Font of Anger", "Font of Mana"), "font"),
+        (("Expanse", "Magnified Area II"), "increasedareaofeffect"),
+    ):
+        errs_fam = v.validate_gem_and_support_legality([v.SkillHostSpec("Worldcutter", supports=pair)])
+        assert any("conflicting support family" in e and fam in e for e in errs_fam), f"{pair} missed {fam}: {errs_fam}"
 
     # Non-Gemling character claiming Gemling altQualityStats fails; Gemling allows it.
     alt_q_host = [
@@ -254,7 +286,7 @@ def test_validate_limited_augments_and_sockets():
     ]
     assert any("Ancient Augment" in e for e in v.validate_limited_augments(dup_ancient))
 
-    # Socket count exceeding item max_sockets or PoE2 base socketLimit fails.
+    # Socket count exceeding item max_sockets or PoE2 base socketLimit (singular & plural item classes) fails.
     over_sock = [
         v.ItemAugmentSpec(
             "Helm1",
@@ -263,10 +295,18 @@ def test_validate_limited_augments_and_sockets():
             max_sockets=1,
         ),
         v.ItemAugmentSpec("Ring1", augments=("Greater Body Rune",), item_class="Rings"),
+        v.ItemAugmentSpec("Weapon1", augments=("Greater Iron Rune",) * 5, item_class="Bow"),
     ]
     errs_sock = v.validate_limited_augments(over_sock)
     assert any("exceed item max_sockets (1)" in e for e in errs_sock)
     assert any("Ring1" in e and "socketLimit 0" in e for e in errs_sock)
+    assert any("Weapon1" in e and "socketLimit 4" in e for e in errs_sock)
+    assert (
+        v.validate_limited_augments(
+            [v.ItemAugmentSpec("Weapon1", augments=("Greater Iron Rune",) * 4, item_class="Bow")]
+        )
+        == []
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -333,6 +373,23 @@ def test_validate_jewel_loadout_publication_and_notable_dedup():
     assert any("both Megalomaniac and allocated passive tree" in e for e in errs_mega)
     assert any("both Anoint and Megalomaniac" in e for e in errs_mega)
 
+    # Distinct passive nodes sharing the same display name (`Devastation` 1155 vs 48006) must NOT collide!
+    assert (
+        v.validate_jewel_loadout_publication(
+            [good_rare],
+            "late",
+            [sock, "1155"],
+            geom,
+            anoint_notable="48006",
+        )
+        == []
+    )
+    # Same node ID (`1155` allocated and `1155` anointed) IS flagged as a duplicate.
+    assert any(
+        "both Anoint and allocated passive tree" in e
+        for e in v.validate_jewel_loadout_publication([good_rare], "late", [sock, "1155"], geom, anoint_notable="1155")
+    )
+
     # Roll realism failure (all-max StandardRareJewel) is surfaced through the unified entry point.
     maxed_rare = je.recompute_standard_rare_jewel(
         je.StandardRareJewel(
@@ -377,6 +434,14 @@ def test_validate_pob_xml_export_weapon_sets_share_code_and_version():
 
     assert v.validate_pob_xml_export(xml, pob2_code_path_or_text=code, declared_skill_bindings=bindings) == []
 
+    # Omitted `set3` is disabled when preceding sets are explicitly `"false"` (`SkillsTab.lua:319-321`).
+    bindings_3set = {"Worldcutter": {2}, "Cyclone": {1}, "War Banner": {1, 2, 3}}
+    assert v.validate_pob_xml_export(xml, declared_skill_bindings=bindings_3set, num_weapon_sets=3) == []
+    assert any(
+        "weapon sets [2] != declared [2, 3]" in e
+        for e in v.validate_pob_xml_export(xml, declared_skill_bindings={"Worldcutter": {2, 3}}, num_weapon_sets=3)
+    )
+
     # Mismatched weapon-set binding fails.
     bad_bindings = {"Worldcutter": {1}, "Cyclone": {1}}
     assert any(
@@ -388,7 +453,8 @@ def test_validate_pob_xml_export_weapon_sets_share_code_and_version():
     altered_code = base64.urlsafe_b64encode(zlib.compress((xml + " ").encode("utf-8"), 9)).decode("ascii")
     assert any("not byte-identical" in e for e in v.validate_pob_xml_export(xml, pob2_code_path_or_text=altered_code))
 
-    # Project VERSION mismatch fails; current repo VERSION == "0.1.0" passes.
+    # Project VERSION check is opt-in (default None skips check); explicit expected_project_version enforces match.
+    assert v.validate_pob_xml_export(xml, expected_project_version="0.1.0") == []
     assert any("Project VERSION" in e for e in v.validate_pob_xml_export(xml, expected_project_version="9.9.9"))
 
     # Verify both committed repository PoB2 exports decode byte-identically and pass VERSION == "0.1.0".
@@ -396,6 +462,7 @@ def test_validate_pob_xml_export_weapon_sets_share_code_and_version():
         v.validate_pob_xml_export(
             P.INVOKER_POB_DIR / "invoker.xml",
             pob2_code_path_or_text=P.INVOKER_POB_DIR / "invoker.pob2.txt",
+            expected_project_version="0.1.0",
         )
         == []
     )
@@ -403,6 +470,7 @@ def test_validate_pob_xml_export_weapon_sets_share_code_and_version():
         v.validate_pob_xml_export(
             P.MAA_POB_DIR / "master_at_arms_sword_10stage.xml",
             pob2_code_path_or_text=P.MAA_POB_DIR / "master_at_arms_sword_10stage.pob2.txt",
+            expected_project_version="0.1.0",
         )
         == []
     )

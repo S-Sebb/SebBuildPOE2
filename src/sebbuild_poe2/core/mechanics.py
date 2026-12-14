@@ -917,7 +917,11 @@ def _route_single_source_hit(
     source_type: str,
     hit_conversions: Mapping[str, Mapping[str, float]] | None,
 ) -> dict[str, float]:
-    """Single-pass damage-taken shift for a single incoming `source_type` (`CalcDefence.lua:2363-2409`)."""
+    """Single-pass damage-taken shift for a single incoming `source_type` (`CalcDefence.lua:2363-2409`).
+
+    Note: outgoing shifts summing >100% are scaled proportionally to 100% so a single hit cannot multiply itself,
+    whereas PoB2's `CalcDefence.lua:2375` floors retained damage at 0 without normalizing oversubscribed shifts.
+    """
     src = source_type.lower()
     if src not in DAMAGE_TYPES:
         raise KeyError(f"Unknown damage type {source_type!r}; expected one of {DAMAGE_TYPES}")
@@ -1255,8 +1259,8 @@ def effective_rage(rage: float, rage_effect_mult: float = 1.0) -> int:
 # 10. Spirit reservation, server-tick cooldowns & skill timing
 # ===========================================================================
 
-#: PoE2 server tick rate (30 Hz / 33.33 ms ticks; `CalcOffence.lua:420-435`).
-SERVER_TICK_RATE: float = 30.0
+#: PoE2 server tick rate (`Modules/Data.lua:249`: `ServerTickRate = 1 / 0.033`, ~30.303 Hz).
+SERVER_TICK_RATE: float = 1.0 / 0.033
 
 
 def host_spirit_reservation(
@@ -1297,7 +1301,7 @@ def server_tick_cooldown(
         raise ValueError(f"tick_rate must be > 0.0 (got {tick_rate})")
     if cooldown_s == 0.0 or stored_uses > 1:
         return float(cooldown_s)
-    return math.ceil(cooldown_s * tick_rate - 1e-9) / tick_rate
+    return math.ceil(cooldown_s * tick_rate) / tick_rate
 
 
 def attack_time_s(
@@ -1637,7 +1641,7 @@ def resolve_damage_pipeline(
     global_more: float = 1.0,
     min_more_by_type: Mapping[str, float] | None = None,
     max_more_by_type: Mapping[str, float] | None = None,
-    round_final: bool = False,
+    round_endpoints: bool = True,
 ) -> DamagePipelineResult:
     """Unified 5-type PoE2 1.0 damage pipeline (`CalcOffence.lua:144-224,2598-2680,4346-4357`).
 
@@ -1650,6 +1654,8 @@ def resolve_damage_pipeline(
       4. Final-type-only increased/more scaling (`1 + global_inc + inc_by_type[t]`, `global_more * more_by_type[t]`)
          plus `min_more_by_type` / `max_more_by_type` (e.g. `Heft` `{"physical": 1.30}` applies ONLY to final max
          Physical and never leaks into generic extra Fire/Elemental damage).
+      5. When `round_endpoints=True` (default, matching `CalcOffence.lua:225-226`), final min/max endpoints are
+         rounded with `lua_round` (e.g. `5 * 1.10 -> 6`); pass `round_endpoints=False` for unrounded analytic floats.
     """
     b_min = {t: float(base_min.get(t, 0.0)) for t in DAMAGE_TYPES}
     b_max = {t: float(base_max.get(t, 0.0)) for t in DAMAGE_TYPES}
@@ -1771,7 +1777,7 @@ def resolve_damage_pipeline(
         max_m = max(0.0, max_m_l.get(dt, 1.0))
         f_min = s_min * inc * more * min_m
         f_max = s_max * inc * more * max_m
-        if round_final:
+        if round_endpoints:
             f_min = float(lua_round(f_min))
             f_max = float(lua_round(f_max))
         out_min[dt] = f_min
