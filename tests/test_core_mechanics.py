@@ -142,7 +142,14 @@ def test_respec_validator():
 
 def test_campaign_default_ledger_with_res_tattoos():
     r = m.resolve_campaign_rewards()
-    assert (r.passive_points, r.spirit, r.flat_life, r.inc_life_pct, r.inc_mana_pct) == (24, 100, 20, 5, 5)
+    assert (r.passive_points, r.weapon_set_passive_points, r.spirit, r.flat_life, r.inc_life_pct, r.inc_mana_pct) == (
+        24,
+        0,
+        100,
+        20,
+        5,
+        5,
+    )
     assert r.res_pct == {"fire": 15, "cold": 15, "lightning": 15, "chaos": 0}
     assert r.net_res_pct == {"fire": -45, "cold": -45, "lightning": -45, "chaos": 0}
     assert r.boons == m.DEFAULT_ENDGAME_BOONS == m.ExpeditionBoons()
@@ -182,7 +189,13 @@ def test_campaign_choices():
         m.CampaignChoices(karui_lesson="both")  # type: ignore[arg-type]
 
     boons = m.resolve_campaign_rewards(boons=m.ExpeditionBoons(True, True, True, True))
-    assert (boons.passive_points, boons.spirit, boons.inc_life_pct, boons.inc_mana_pct) == (25, 110, 10, 10)
+    assert (
+        boons.passive_points,
+        boons.weapon_set_passive_points,
+        boons.spirit,
+        boons.inc_life_pct,
+        boons.inc_mana_pct,
+    ) == (24, 1, 110, 10, 10)
     assert boons.net_res_pct["fire"] == -40
 
 
@@ -564,3 +577,187 @@ def test_standard_rare_jewel_publishability_and_recomputed_roll_quality():
     dec_roll = rp.UniqueRoll("life_regen_after_flask", 1.5, 1.0, 1.5)
     assert dec_roll.possible_values == 6 and not dec_roll.is_two_value
     assert rp.validate_unique_rolls("Heart of the Well", [dec_roll], "chase")
+
+
+# ---------------------------------------------------------------------------
+# Shifted hit mitigation, enemy armour, cooldowns, pen, bleed/rage, pipeline
+# ---------------------------------------------------------------------------
+
+
+def test_shifted_hit_mitigation_and_max_hit():
+    # 10,000 Phys with 50% Cloak of Flame shift -> 5,000 Phys + 5,000 Fire (pre-resistance).
+    # 20,000 Armour + Rakiata 15% Armour->Ele (3,000 effective Fire Armour) + 75% Fire Res:
+    #   Phys: 20,000 / (20,000 + 50,000) = 28.57% -> round = 29% DR -> 5,000 * 0.71 = 3,550
+    #   Fire:  3,000 / (3,000 + 50,000)  =  5.66% -> round =  6% DR -> 5,000 * 0.25 * 0.94 = 1,175
+    d = m.DefenceProfile(life=5000, armour=20000, armour_applies_to_ele_pct=15, fire_res=0.75)
+    cloak = {"physical": {"fire": 0.50}}
+    res = m.mitigate_shifted_hit(10_000, "physical", d, hit_conversions=cloak)
+    assert res.routed == {"physical": pytest.approx(5000.0), "fire": pytest.approx(5000.0)}
+    assert res.components["physical"].armour_dr == pytest.approx(0.29)
+    assert res.components["fire"].armour_dr == pytest.approx(0.06)
+    assert res.taken == pytest.approx(3550.0 + 1175.0)
+
+    # Single-pass shift: Phys->Fire + Fire->Cold must NOT chain Phys into Cold.
+    no_chain = m.mitigate_shifted_hit(
+        10_000, "physical", d, hit_conversions={"physical": {"fire": 0.50}, "fire": {"cold": 1.0}}
+    )
+    assert "cold" not in no_chain.routed
+    assert no_chain.taken == pytest.approx(res.taken)
+
+    # No conversions matches `mitigate_hit` & `max_hit_taken`.
+    assert m.mitigate_shifted_hit(5000, "fire", d).taken == pytest.approx(m.mitigate_hit(5000, "fire", d).taken)
+    assert m.shifted_max_hit("fire", d) == pytest.approx(m.ele_max_hit(d, "fire"), rel=1e-6)
+
+    # Shifted max hit brackets the exact pool boundary.
+    mh = m.shifted_max_hit("physical", d, hit_conversions=cloak)
+    assert m.mitigate_shifted_hit(mh * 0.999, "physical", d, hit_conversions=cloak).taken < 5000.0
+    assert m.mitigate_shifted_hit(mh * 1.001, "physical", d, hit_conversions=cloak).taken >= 5000.0
+
+    # Mixed Phys + Chaos with ES: Chaos consumes ES at 2x first (`CalcDefence.lua:585-620`).
+    es_def = m.DefenceProfile(life=2000, energy_shield=2000, chaos_res=0.0)
+    # 50% Phys + 50% Chaos of raw hit H: Chaos = 0.5H consumes 1.0H ES (max 2000 -> H=2000 exhausts all ES, 0 life).
+    # For H=3000: Chaos=1500 uses 2000 ES (=1000 dmg absorbed) + 500 Life; Phys=1500 hits Life -> 2000 Life lost!
+    assert m.shifted_max_hit("physical", es_def, hit_conversions={"physical": {"chaos": 0.50}}) == pytest.approx(
+        3000.0, rel=1e-5
+    )
+
+    # 100% Phys->Chaos with CI -> immune -> math.inf.
+    ci = m.DefenceProfile(life=1, energy_shield=5000, chaos_inoculation=True)
+    assert m.shifted_max_hit("physical", ci, hit_conversions={"physical": {"chaos": 1.0}}) == math.inf
+
+
+def test_server_tick_cooldown():
+    assert m.SERVER_TICK_RATE == pytest.approx(1.0 / 0.033)
+    assert m.server_tick_cooldown(0.0) == 0.0
+    assert m.server_tick_cooldown(0.2) == pytest.approx(7 * 0.033)  # 0.231s (Data.lua:249 1/0.033 Hz)
+    assert m.server_tick_cooldown(0.5) == pytest.approx(16 * 0.033)  # 0.528s
+    assert m.server_tick_cooldown(1.0) == pytest.approx(31 * 0.033)  # 1.023s
+    assert m.server_tick_cooldown(0.5, stored_uses=2) == pytest.approx(0.5)  # raw when stored_uses > 1
+    with pytest.raises(ValueError):
+        m.server_tick_cooldown(-0.1)
+    with pytest.raises(ValueError):
+        m.server_tick_cooldown(1.0, tick_rate=0.0)
+
+
+def test_penetration_floor():
+    assert m.effective_penetration_res(0.50, 0.20) == pytest.approx(0.30)
+    assert m.effective_penetration_res(0.50, 0.75) == 0.0  # floored at 0
+    assert m.effective_penetration_res(0.0, 0.30) == 0.0
+    assert m.effective_penetration_res(-0.50, 0.30) == pytest.approx(-0.50)  # negative res untouched
+    assert m.effective_penetration_res(0.50, -0.10) == pytest.approx(0.50)
+
+
+def test_enemy_armour_reduction_and_fully_broken():
+    assert m.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC == 0.25
+    assert m.FULLY_BROKEN_ARMOUR_DURATION_S == 15.0
+    assert m.enemy_armour_reduction(8063, 1000) == pytest.approx(8063 / (8063 + 10_000))
+    assert m.enemy_armour_reduction(100_000, 100) == 0.75  # monster cap 0.75
+    assert m.enemy_armour_reduction(8063, 1000, fully_broken=True) == 0.0
+    assert m.enemy_armour_reduction(0, 1000, fully_broken=True) == 0.0
+    # Negative armour (broken below 0) still yields negative DR (more damage taken) even with fully_broken=True.
+    assert m.enemy_armour_reduction(-5000, 500, fully_broken=True) == pytest.approx(-0.50)
+    assert m.enemy_armour_reduction(8063, 1000, rounded=True) == pytest.approx(0.45)
+
+
+def test_bleed_and_rage_constants_and_effective_rage():
+    assert m.BLEED_BASE_DPS_FRAC == 0.30
+    assert m.BLEED_DURATION_MONSTER_S == 8.0
+    assert m.BLEED_DURATION_PLAYER_S == 5.0
+    assert m.BLEED_AGGRAVATED_MULT == 2.0
+    assert (m.RAGE_BASE_MAX, m.RAGE_GAIN_ICD_S, m.RAGE_DECAY_DELAY_S, m.RAGE_DECAY_PER_S) == (30, 0.5, 4.0, 5.0)
+    assert m.effective_rage(30, 1.0) == 30
+    assert m.effective_rage(30, 1.15) == 34  # floor(34.5) = 34
+    assert m.effective_rage(-5, 1.2) == 0
+
+
+def test_unified_damage_pipeline():
+    # 1. 100% Phys->Fire leaves 0 Phys for Phys-as-Extra-Lightning, while gain_from_all still gains from Fire.
+    r1 = m.resolve_damage_pipeline(
+        {"physical": 100.0},
+        {"physical": 200.0},
+        skill_conv={"physical": {"fire": 1.0}},
+        gain_from_type={"physical": {"lightning": 0.50}},
+        gain_from_all={"fire": 0.20},
+        inc_by_type={"physical": 2.0, "fire": 1.0},  # +200% Phys must NOT scale Fire!
+    )
+    assert r1.post_conversion_min["physical"] == 0.0
+    assert r1.post_conversion_min["fire"] == pytest.approx(100.0)
+    assert r1.gained_min["lightning"] == 0.0  # 0 post-conv Phys -> 0 Phys-as-Extra-Lightning
+    assert r1.gained_min["fire"] == pytest.approx(20.0)
+    assert r1.min_by_type["fire"] == pytest.approx(120.0 * 2.0)  # only +100% Fire inc applies
+    assert r1.max_by_type["fire"] == pytest.approx(240.0 * 2.0)
+
+    # 2. Simultaneous global conversion applies to skill-converted damage, but never global->global chains.
+    r2 = m.resolve_damage_pipeline(
+        {"physical": 100.0},
+        {"physical": 100.0},
+        skill_conv={"physical": {"fire": 0.60}},
+        global_conv={"physical": {"lightning": 0.50}, "fire": {"cold": 0.50}, "cold": {"chaos": 1.0}},
+    )
+    # 40% unconverted Phys -> 20% Phys + 20% Light; 60% skill Fire -> 30% Fire + 30% Cold (NO Cold->Chaos chain!)
+    assert r2.post_conversion_min == {
+        "physical": pytest.approx(20.0),
+        "fire": pytest.approx(30.0),
+        "cold": pytest.approx(30.0),
+        "lightning": pytest.approx(20.0),
+        "chaos": pytest.approx(0.0),
+    }
+
+    # 3. Heft `max_more_by_type={"physical": 1.30}` scales ONLY final max Physical, never leaking into gained Fire.
+    r3 = m.resolve_damage_pipeline(
+        {"physical": 100.0},
+        {"physical": 200.0},
+        gain_from_all={"fire": 0.50},
+        max_more_by_type={"physical": 1.30},
+    )
+    assert r3.min_by_type["physical"] == pytest.approx(100.0)
+    assert r3.max_by_type["physical"] == pytest.approx(260.0)  # 200 * 1.30
+    assert r3.min_by_type["fire"] == pytest.approx(50.0)
+    assert r3.max_by_type["fire"] == pytest.approx(100.0)  # untouched by Heft!
+
+    # 4. Default `round_endpoints=True` matches `CalcOffence.lua:225-226` (`5 * 1.10 = 5.5 -> 6`), opt-out preserves float.
+    r4_rounded = m.resolve_damage_pipeline({"physical": 5.0}, {"physical": 5.0}, global_inc=0.10)
+    assert r4_rounded.min_by_type["physical"] == 6.0
+    assert r4_rounded.max_by_type["physical"] == 6.0
+    r4_raw = m.resolve_damage_pipeline({"physical": 5.0}, {"physical": 5.0}, global_inc=0.10, round_endpoints=False)
+    assert r4_raw.min_by_type["physical"] == pytest.approx(5.5)
+    assert r4_raw.max_by_type["physical"] == pytest.approx(5.5)
+
+
+def test_effective_crit_expectation_enemy_self_crit_bonus():
+    # Sniper's Mark (+0.92) added AFTER Inevitable lessCritBonus degradation (`CalcOffence.lua:4187-4202`).
+    # p=0.50 -> less=-37% -> 1.33 * 0.63 = 0.8379; + 0.92 = 1.7579 -> round(..., 2) = 1.76 -> mult = 2.76.
+    r = m.effective_crit_expectation(0.5, 1.0, 1.33, inevitable=True, enemy_self_crit_bonus=0.92)
+    assert r.less_crit_bonus_pct == -37
+    assert r.damage_multiplier == pytest.approx(2.76)
+
+    # Non-inevitable: c=0.5, cdb=1.0, enemy_self_crit_bonus=0.50 -> crit_mult=2.50 -> 0.5 + 0.5*2.50 = 1.75.
+    r_std = m.effective_crit_expectation(0.5, 1.0, 1.0, enemy_self_crit_bonus=0.50)
+    assert r_std.damage_multiplier == pytest.approx(1.75)
+
+
+def test_host_spirit_reservation_invalid_input_guards():
+    with pytest.raises(ValueError, match="inc_eff"):
+        m.host_spirit_reservation(30, inc_eff=-100.0)
+    with pytest.raises(ValueError, match="inc_eff"):
+        m.host_spirit_reservation(30, inc_eff=-120.0)
+    with pytest.raises(ValueError, match="more_eff"):
+        m.host_spirit_reservation(30, more_eff=0.0)
+    with pytest.raises(ValueError, match="more_eff"):
+        m.host_spirit_reservation(30, more_eff=-1.0)
+
+
+def test_hinekoras_sight_roll_ranges_match_poe2db_1_0():
+    # `data/poe2db_1.0/Hinekoras_Sight.txt:52-77`: (5-7) all attributes, (500-1000) accuracy, (500-1000) evasion.
+    assert rp.UNIQUE_ROLL_RANGES["Hinekora's Sight"] == {
+        "all_attributes": (5.0, 7.0),
+        "accuracy": (500.0, 1000.0),
+        "evasion": (500.0, 1000.0),
+    }
+    assert (
+        rp.validate_named_unique("Hinekora's Sight", {"all_attributes": 6, "accuracy": 850, "evasion": 800}, "late")
+        == []
+    )
+    assert rp.validate_named_unique(
+        "Hinekora's Sight", {"all_attributes": 7, "accuracy": 1000, "evasion": 1000}, "chase"
+    )

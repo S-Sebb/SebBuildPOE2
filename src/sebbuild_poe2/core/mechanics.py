@@ -15,13 +15,14 @@ Sections:
   3. Base character stats
   4. PoE2 1.0 campaign permanent reward ledger (Acts 1-6) + Grand Expedition boons
   5. Vendored PoB2 monster tables & unified enemy profiles
-  6. Hit / evade / deflect / armour / mitigation / max-hit
+  6. Hit / evade / deflect / armour / shifted mitigation / max-hit
   7. Critical hits, Lucky / Unlucky
   8. Leech
-  9. Ailments (Chill / Shock / Flammability / Freeze buildup)
- 10. Spirit reservation & skill timing
+  9. Ailments, Bleed & Rage
+ 10. Spirit reservation, server-tick cooldowns & skill timing
  11. Damage immunity, resistance floors & keystone exclusivity
  12. Ordinary vs. Gemling skill quality registry
+ 13. Penetration floor & unified 5-type PoE2 1.0 damage pipeline
 """
 
 from __future__ import annotations
@@ -297,9 +298,9 @@ class CampaignChoices:
 
 @dataclass(frozen=True)
 class ExpeditionBoons:
-    """Grand Expedition boons. Ultra-chase: ALL default to False and must never be assumed in any tier."""
+    """Grand Expedition boons (`Quest_us.txt:898-910`). Ultra-chase: ALL default to False in every tier."""
 
-    olroth: bool = False  # +1 passive skill point
+    olroth: bool = False  # +1 Weapon Set Passive Skill Point (NOT a regular passive point)
     vorana: bool = False  # +5% to all Elemental Resistances
     uhtred: bool = False  # +10 Spirit
     medved: bool = False  # 5% increased maximum Life and Mana
@@ -321,6 +322,7 @@ class CampaignRewards:
     res_pct: dict[str, int]  # raw quest resistances before the Act-6 penalty
     net_res_pct: dict[str, int]  # after the -60% Ele penalty (chaos penalty 0)
     ele_res_penalty_pct: int
+    weapon_set_passive_points: int = 0  # +1 from Olroth's Boon (`Quest_us.txt:898-901`)
     strength: int = 0
     dexterity: int = 0
     intelligence: int = 0
@@ -347,6 +349,8 @@ def resolve_campaign_rewards(
 
     With all three resistance tattoos and zero boons the net Elemental Resistance is `-60 + 10 + 5 = -45%`.
     Rakiata's Lesson grants ALL three effects (15% Armour→Ele, Deflection = 12% of Evasion, 12% faster ES start).
+    Olroth's Boon (`Quest_us.txt:898-901`) grants +1 Weapon Set Passive Skill Point (`weapon_set_passive_points`),
+    leaving regular quest `passive_points == 24`.
     """
     c = choices if choices is not None else CampaignChoices()
     res = dict(CAMPAIGN_FIXED_RES_PCT)
@@ -365,7 +369,8 @@ def resolve_campaign_rewards(
     else:
         dexterity += 5
 
-    passive_points = CAMPAIGN_QUEST_PASSIVES + (1 if boons.olroth else 0)
+    passive_points = CAMPAIGN_QUEST_PASSIVES
+    weapon_set_passive_points = 1 if boons.olroth else 0
     spirit = CAMPAIGN_SPIRIT + (10 if boons.uhtred else 0)
     inc_life = CAMPAIGN_INC_LIFE_PCT + (5 if boons.medved else 0)
     inc_mana = CAMPAIGN_INC_MANA_PCT + (5 if boons.medved else 0)
@@ -387,6 +392,7 @@ def resolve_campaign_rewards(
         res_pct=res,
         net_res_pct=net,
         ele_res_penalty_pct=CAMPAIGN_ELE_RES_PENALTY_PCT,
+        weapon_set_passive_points=weapon_set_passive_points,
         strength=strength,
         dexterity=dexterity,
         intelligence=intelligence,
@@ -704,6 +710,9 @@ def deflect_chance(deflection_rating: float, enemy_accuracy: float, cap: float =
 
 
 ARMOUR_RATIO: float = 10.0  # `data.misc.ArmourRatio`
+#: Fully Broken Armour on non-player targets (`Keywords.txt:1755-1778`): +25% Physical Hit damage taken for 15s.
+FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC: float = 0.25
+FULLY_BROKEN_ARMOUR_DURATION_S: float = 15.0
 
 
 def armour_reduction(
@@ -724,6 +733,24 @@ def armour_reduction(
     if rounded:
         pct = float(lua_round(pct))
     return min(max_dr, pct / 100.0)
+
+
+def enemy_armour_reduction(
+    enemy_armour: float,
+    phys_hit: float,
+    *,
+    fully_broken: bool = False,
+    max_dr: float = MONSTER_MAX_PHYS_DR,
+    rounded: bool = False,
+) -> float:
+    """Per-hit enemy Armour reduction (`Keywords.txt:1755-1778`, `CalcDefence.lua:57-69`, `CalcOffence.lua:4468-4494`).
+
+    Signed `A / (abs(A) + 10 * H)` capped at `max_dr` (monster cap `0.75`). When `fully_broken and enemy_armour >= 0`,
+    Armour grants `0.0` reduction (negative Armour broken below 0 still yields negative DR, increasing hit damage taken).
+    """
+    if fully_broken and enemy_armour >= 0.0:
+        return 0.0
+    return armour_reduction(enemy_armour, max(0.0, phys_hit), max_dr=max_dr, rounded=rounded)
 
 
 DamageType = Literal["physical", "fire", "cold", "lightning", "chaos"]
@@ -874,6 +901,143 @@ def mitigated_damage_and_max_hit(
     return res.taken, max_hit_taken(damage_type, defences, enemy_pen_pct=enemy_pen_pct)
 
 
+@dataclass(frozen=True)
+class ShiftedMitigationResult:
+    """Per-component breakdown of a single-pass shifted hit (`CalcDefence.lua:2363-2630`)."""
+
+    raw_hit: float
+    source_type: str
+    taken: float
+    routed: dict[str, float]
+    components: dict[str, MitigationResult]
+
+
+def _route_single_source_hit(
+    raw_hit: float,
+    source_type: str,
+    hit_conversions: Mapping[str, Mapping[str, float]] | None,
+) -> dict[str, float]:
+    """Single-pass damage-taken shift for a single incoming `source_type` (`CalcDefence.lua:2363-2409`).
+
+    Note: outgoing shifts summing >100% are scaled proportionally to 100% so a single hit cannot multiply itself,
+    whereas PoB2's `CalcDefence.lua:2375` floors retained damage at 0 without normalizing oversubscribed shifts.
+    """
+    src = source_type.lower()
+    if src not in DAMAGE_TYPES:
+        raise KeyError(f"Unknown damage type {source_type!r}; expected one of {DAMAGE_TYPES}")
+    if raw_hit <= 0.0:
+        return {src: 0.0}
+    dsts: dict[str, float] = {}
+    for s_key, targets in (hit_conversions or {}).items():
+        if s_key.lower() != src:
+            continue
+        for d_key, frac in targets.items():
+            d = d_key.lower()
+            if d not in DAMAGE_TYPES:
+                raise KeyError(f"Unknown destination damage type {d_key!r}; expected one of {DAMAGE_TYPES}")
+            if d != src and float(frac) > 0.0:
+                dsts[d] = dsts.get(d, 0.0) + float(frac)
+    total = sum(dsts.values())
+    scale = min(1.0, total) / total if total > 0.0 else 0.0
+    retained = max(0.0, 1.0 - min(1.0, total))
+    routed: dict[str, float] = {}
+    if retained > 0.0:
+        routed[src] = raw_hit * retained
+    for d in DAMAGE_TYPES:
+        if d in dsts:
+            routed[d] = raw_hit * dsts[d] * scale
+    return routed
+
+
+def mitigate_shifted_hit(
+    raw_hit: float,
+    source_type: str,
+    defences: DefenceProfile,
+    *,
+    hit_conversions: Mapping[str, Mapping[str, float]] | None = None,
+    enemy_pen_pct: float = 0.0,
+    enemy_overwhelm: float = 0.0,
+) -> ShiftedMitigationResult:
+    """Route `raw_hit` from `source_type` in a single pass, then mitigate each destination component.
+
+    Mirrors `CalcDefence.lua:2363-2630`: Armour (including Armour-to-Elemental such as Rakiata's Lesson) is evaluated
+    against each destination type's **pre-resistance routed amount**, resistance & DR are applied per destination,
+    and surviving damage is summed across components.
+    """
+    src = source_type.lower()
+    routed = _route_single_source_hit(raw_hit, src, hit_conversions)
+    components: dict[str, MitigationResult] = {}
+    total_taken = 0.0
+    for dt, amt in routed.items():
+        res = mitigate_hit(amt, dt, defences, enemy_pen_pct=enemy_pen_pct, enemy_overwhelm=enemy_overwhelm)
+        components[dt] = res
+        total_taken += res.taken
+    return ShiftedMitigationResult(
+        raw_hit=raw_hit,
+        source_type=src,
+        taken=total_taken,
+        routed=routed,
+        components=components,
+    )
+
+
+def _survives_shifted_hit(result: ShiftedMitigationResult, defences: DefenceProfile) -> bool:
+    """PoB2 mixed-type pool drain (`CalcDefence.lua:585-620`): Chaos drains ES at 2x first, then non-Chaos at 1x."""
+    es = max(0.0, float(defences.energy_shield))
+    life = float(defences.effective_life)
+    chaos_taken = result.components["chaos"].taken if "chaos" in result.components else 0.0
+    other_taken = sum(res.taken for dt, res in result.components.items() if dt != "chaos")
+
+    es_for_chaos = min(chaos_taken * 2.0, es)
+    es -= es_for_chaos
+    life_lost = chaos_taken - es_for_chaos / 2.0
+
+    es_for_other = min(other_taken, es)
+    life_lost += other_taken - es_for_other
+    return life_lost < life
+
+
+def shifted_max_hit(
+    source_type: str,
+    defences: DefenceProfile,
+    *,
+    hit_conversions: Mapping[str, Mapping[str, float]] | None = None,
+    enemy_pen_pct: float = 0.0,
+    enemy_overwhelm: float = 0.0,
+) -> float:
+    """Largest single raw hit of `source_type` survived after single-pass `hit_conversions` (`CalcDefence.lua:2363-2630`)."""
+    src = source_type.lower()
+    if src not in DAMAGE_TYPES:
+        raise KeyError(f"Unknown damage type {source_type!r}; expected one of {DAMAGE_TYPES}")
+
+    def survives(x: float) -> bool:
+        res = mitigate_shifted_hit(
+            x,
+            src,
+            defences,
+            hit_conversions=hit_conversions,
+            enemy_pen_pct=enemy_pen_pct,
+            enemy_overwhelm=enemy_overwhelm,
+        )
+        return _survives_shifted_hit(res, defences)
+
+    hi = max(defences.effective_life + defences.energy_shield, 1.0)
+    while survives(hi):
+        hi *= 2.0
+        if hi > 1e15:
+            return math.inf
+    lo = 0.0
+    for _ in range(200):
+        mid = (lo + hi) / 2.0
+        if survives(mid):
+            lo = mid
+        else:
+            hi = mid
+        if hi - lo <= 1e-6 * max(1.0, hi):
+            break
+    return lo
+
+
 # ===========================================================================
 # 7. Critical hits, Lucky / Unlucky (`CalcOffence.lua:4049-4203`, `:4433-4443`)
 # ===========================================================================
@@ -897,6 +1061,7 @@ def effective_crit_expectation(
     inevitable: bool = False,
     accuracy_check: bool = True,
     round_less_crit_bonus: bool = True,
+    enemy_self_crit_bonus: float = 0.0,
 ) -> CritExpectation:
     """PoB2 effective crit expectation (`CalcOffence.lua:4057-4101`, `:4150-4202`).
 
@@ -905,6 +1070,8 @@ def effective_crit_expectation(
     * Inevitable (`c > 0`): each re-roll stacks an *additive* -50% Crit Damage Bonus until no bonus is left, so
       `bonus_mult = c + 0.5 * c * (1 - c) = c * (1.5 - 0.5 c)`; PoB2 applies it as a rounded
       `CritMultiplier MORE round((1 - bonus_mult) * -100)` and treats every hit as a crit (`c = 1`).
+    * `enemy_self_crit_bonus` (e.g., `Sniper's Mark` `SelfCritMultiplier` on `enemyDB`, `CalcOffence.lua:4187-4202`)
+      is added to `extra` AFTER character Inevitable `lessCritBonus` degradation and BEFORE `round(..., 2)`.
     `cdb_bonus` is the total Critical Damage Bonus as a fraction (`1.0` = +100%).
     """
     c = max(0.0, min(1.0, raw_crit))
@@ -929,7 +1096,7 @@ def effective_crit_expectation(
             bonus_mult = bonus_mult * 2.0 * pre_bif / c
         less = lua_round((1.0 - bonus_mult) * -100.0)
         factor = (1.0 + less / 100.0) if round_less_crit_bonus else bonus_mult
-        extra = cdb_bonus * factor
+        extra = cdb_bonus * factor + enemy_self_crit_bonus
         if round_less_crit_bonus:
             extra = lua_round_dec(extra, 2)
         mult = 1.0 + max(0.0, extra)
@@ -937,6 +1104,7 @@ def effective_crit_expectation(
     extra = cdb_bonus
     if bifurcate and c > 0:
         extra = cdb_bonus + (pre_bif**2 / c) * cdb_bonus
+    extra += enemy_self_crit_bonus
     if round_less_crit_bonus:
         extra = lua_round_dec(extra, 2)
     crit_mult = 1.0 + max(0.0, extra)
@@ -1069,9 +1237,30 @@ def freeze_buildup_fraction(
     return FREEZE_DAMAGE_SCALE * cold_dmg * buildup_mult / eff
 
 
+#: PoE2 1.0 Bleeding constants (`data/poe2db_1.0/Keywords.txt:148-178`).
+BLEED_BASE_DPS_FRAC: float = 0.30  # 30% of pre-mitigation Physical hit per second
+BLEED_DURATION_MONSTER_S: float = 8.0  # 8s on non-players
+BLEED_DURATION_PLAYER_S: float = 5.0  # 5s on players
+BLEED_AGGRAVATED_MULT: float = 2.0  # +100% extra damage while moving or Aggravated
+
+#: PoE2 1.0 Rage constants (`data/poe2db_1.0/Rage.txt:794-806`, `CalcPerform.lua:1000-1018`).
+RAGE_BASE_MAX: int = 30
+RAGE_GAIN_ICD_S: float = 0.5  # only one Hit every 0.5s can grant Rage
+RAGE_DECAY_DELAY_S: float = 4.0  # Rage loss paused for 4s upon gaining Rage or taking damage
+RAGE_DECAY_PER_S: float = 5.0  # 1 Rage lost every 0.2s
+
+
+def effective_rage(rage: float, rage_effect_mult: float = 1.0) -> int:
+    """Effective Rage bonus stacks (`CalcPerform.lua:1004`: `math.floor(stacks * rageEffect)`)."""
+    return math.floor(max(0.0, rage) * max(0.0, rage_effect_mult))
+
+
 # ===========================================================================
-# 10. Spirit reservation & skill timing
+# 10. Spirit reservation, server-tick cooldowns & skill timing
 # ===========================================================================
+
+#: PoE2 server tick rate (`Modules/Data.lua:249`: `ServerTickRate = 1 / 0.033`, ~30.303 Hz).
+SERVER_TICK_RATE: float = 1.0 / 0.033
 
 
 def host_spirit_reservation(
@@ -1086,14 +1275,33 @@ def host_spirit_reservation(
     """Flat Spirit reserved by a persistent skill (`CalcDefence.lua:202-268`).
 
     `round((base + ExtraSpirit) * floor(ReservationMultiplier, 4) * (100 + inc) / 100 * more
-    / (1 + max(eff, -100) / 100) / effMore)`, floored at 0. `inc_res` / `inc_eff` are percentage points.
+    / (1 + eff / 100) / effMore)`, floored at 0. `inc_res` / `inc_eff` are percentage points.
     Support-gem *cost* (Mana) multipliers never touch Spirit reservation — this function deliberately has no such input.
     """
+    if inc_eff <= -100.0:
+        raise ValueError(f"inc_eff must be > -100.0 (got {inc_eff})")
+    if more_eff <= 0.0:
+        raise ValueError(f"more_eff must be > 0.0 (got {more_eff})")
     flat = (base + extra) * lua_floor_dec(res_mult, 4)
-    eff = max(inc_eff, -100.0)
     if not (more_res > 0 and inc_res > -100 and flat != 0):
         return 0
-    return max(lua_round(flat * (100.0 + inc_res) / 100.0 * more_res / (1.0 + eff / 100.0) / more_eff), 0)
+    return max(lua_round(flat * (100.0 + inc_res) / 100.0 * more_res / (1.0 + inc_eff / 100.0) / more_eff), 0)
+
+
+def server_tick_cooldown(
+    cooldown_s: float,
+    *,
+    stored_uses: int = 1,
+    tick_rate: float = SERVER_TICK_RATE,
+) -> float:
+    """Cooldown rounded up to server ticks when `stored_uses <= 1`, raw when `stored_uses > 1` (`CalcOffence.lua:420-435`)."""
+    if cooldown_s < 0.0:
+        raise ValueError(f"cooldown_s must be >= 0.0 (got {cooldown_s})")
+    if tick_rate <= 0.0:
+        raise ValueError(f"tick_rate must be > 0.0 (got {tick_rate})")
+    if cooldown_s == 0.0 or stored_uses > 1:
+        return float(cooldown_s)
+    return math.ceil(cooldown_s * tick_rate) / tick_rate
 
 
 def attack_time_s(
@@ -1357,3 +1565,231 @@ def skill_base_attack_time_s(skill_name: str, weapon_aps: float, total_speed_mul
     spec = SKILL_QUALITY_SPECS[skill_name]
     aps = 1.0 / spec.attack_time_override_s if spec.attack_time_override_s else weapon_aps
     return attack_time_s(aps, spec.skill_as_mult, spec.additional_attack_time_s, total_speed_mult)
+
+
+# ===========================================================================
+# 13. Penetration floor & unified 5-type PoE2 1.0 damage pipeline (`CalcOffence.lua`)
+# ===========================================================================
+
+
+def effective_penetration_res(enemy_res: float, pen: float) -> float:
+    """PoE2 penetration floor (`CalcOffence.lua:471-479`): penetration cannot lower resistance below 0%.
+
+    If `enemy_res > 0`, returns `max(enemy_res - max(0, pen), 0)`; if `enemy_res <= 0` (e.g. from Curse / Exposure /
+    Rakiata's Flow inversion), returns `enemy_res` unchanged.
+    """
+    if enemy_res > 0.0:
+        return max(enemy_res - max(0.0, pen), 0.0)
+    return enemy_res
+
+
+def _normalize_conv_row(row: Mapping[str, float] | None, src: str) -> tuple[dict[str, float], float]:
+    """Normalize outgoing conversion fractions from `src` (`CalcOffence.lua:74-103`), scaling if sum > 1.0."""
+    out: dict[str, float] = {}
+    total = 0.0
+    for dst_raw, frac_raw in (row or {}).items():
+        dst = dst_raw.lower()
+        if dst not in DAMAGE_TYPES:
+            raise KeyError(f"Unknown damage type {dst_raw!r}; expected one of {DAMAGE_TYPES}")
+        frac = float(frac_raw)
+        if dst != src and frac > 0.0:
+            out[dst] = out.get(dst, 0.0) + frac
+            total += frac
+    if total > 1.0:
+        scale = 1.0 / total
+        out = {d: v * scale for d, v in out.items()}
+        total = 1.0
+    return out, total
+
+
+@dataclass(frozen=True)
+class DamagePipelineResult:
+    """Resolved 5-type PoE2 1.0 damage pipeline outputs (`CalcOffence.lua:144-224,2598-2680`)."""
+
+    min_by_type: dict[str, float]
+    max_by_type: dict[str, float]
+    avg_by_type: dict[str, float]
+    post_conversion_min: dict[str, float]
+    post_conversion_max: dict[str, float]
+    gained_min: dict[str, float]
+    gained_max: dict[str, float]
+
+    @property
+    def total_min(self) -> float:
+        return sum(self.min_by_type.values())
+
+    @property
+    def total_max(self) -> float:
+        return sum(self.max_by_type.values())
+
+    @property
+    def total_avg(self) -> float:
+        return sum(self.avg_by_type.values())
+
+
+def resolve_damage_pipeline(
+    base_min: Mapping[str, float],
+    base_max: Mapping[str, float],
+    *,
+    skill_conv: Mapping[str, Mapping[str, float]] | None = None,
+    global_conv: Mapping[str, Mapping[str, float]] | None = None,
+    gain_from_type: Mapping[str, Mapping[str, float]] | None = None,
+    gain_from_all: Mapping[str, float] | None = None,
+    inc_by_type: Mapping[str, float] | None = None,
+    more_by_type: Mapping[str, float] | None = None,
+    global_inc: float = 0.0,
+    global_more: float = 1.0,
+    min_more_by_type: Mapping[str, float] | None = None,
+    max_more_by_type: Mapping[str, float] | None = None,
+    round_endpoints: bool = True,
+) -> DamagePipelineResult:
+    """Unified 5-type PoE2 1.0 damage pipeline (`CalcOffence.lua:144-224,2598-2680,4346-4357`).
+
+    All percentages are fractions (`0.50` = 50% conversion/gain/increased; `1.30` = 30% more).
+      1. Skill innate conversion (`skill_conv`, scaled if >100%).
+      2. Simultaneous global conversion (`global_conv`, applied to both unconverted and skill-converted damage in a
+         single pass without global-to-global chaining), rounded to whole percent (`round(amount * 100) / 100`).
+      3. Gains (`gain_from_type`, `gain_from_all`) computed strictly from **post-conversion** source damage
+         (e.g. 100% Phys→Fire leaves 0 Phys for Phys-as-Extra-Lightning).
+      4. Final-type-only increased/more scaling (`1 + global_inc + inc_by_type[t]`, `global_more * more_by_type[t]`)
+         plus `min_more_by_type` / `max_more_by_type` (e.g. `Heft` `{"physical": 1.30}` applies ONLY to final max
+         Physical and never leaks into generic extra Fire/Elemental damage).
+      5. When `round_endpoints=True` (default, matching `CalcOffence.lua:225-226`), final min/max endpoints are
+         rounded with `lua_round` (e.g. `5 * 1.10 -> 6`); pass `round_endpoints=False` for unrounded analytic floats.
+    """
+    b_min = {t: float(base_min.get(t, 0.0)) for t in DAMAGE_TYPES}
+    b_max = {t: float(base_max.get(t, 0.0)) for t in DAMAGE_TYPES}
+
+    skill_conv_l: dict[str, Mapping[str, float]] = {k.lower(): v for k, v in (skill_conv or {}).items()}
+    global_conv_l: dict[str, Mapping[str, float]] = {k.lower(): v for k, v in (global_conv or {}).items()}
+
+    # Pre-normalize global conversions per source type.
+    norm_global: dict[str, tuple[dict[str, float], float]] = {
+        t: _normalize_conv_row(global_conv_l.get(t), t) for t in DAMAGE_TYPES
+    }
+
+    # Step 1 (skill innate) + Step 2 (simultaneous global + whole-percent rounding).
+    conv_table: dict[str, dict[str, float]] = {t: {d: 0.0 for d in DAMAGE_TYPES} for t in DAMAGE_TYPES}
+    retained_mult: dict[str, float] = {t: 1.0 for t in DAMAGE_TYPES}
+
+    for src in DAMAGE_TYPES:
+        s_row, s_total = _normalize_conv_row(skill_conv_l.get(src), src)
+        s_retained = 1.0 - s_total
+
+        # Track destination weights after simultaneous global conversion.
+        dest_weights: dict[str, float] = {d: 0.0 for d in DAMAGE_TYPES}
+
+        # Unconverted share undergoes global conversion of `src`.
+        if s_retained > 0.0:
+            g_row, g_total = norm_global[src]
+            dest_weights[src] += s_retained * (1.0 - g_total)
+            for g_dst, g_frac in g_row.items():
+                dest_weights[g_dst] += s_retained * g_frac
+
+        # Skill-converted shares simultaneously undergo global conversion of their skill-converted type.
+        for s_dst, s_frac in s_row.items():
+            if s_frac > 0.0:
+                g_row, g_total = norm_global[s_dst]
+                dest_weights[s_dst] += s_frac * (1.0 - g_total)
+                for g_dst, g_frac in g_row.items():
+                    dest_weights[g_dst] += s_frac * g_frac
+
+        # PoE2 stores each outgoing conversion destination as a whole percent (`CalcOffence.lua:2668-2676`).
+        converted_pct_total = 0
+        for dst in DAMAGE_TYPES:
+            if dst == src:
+                continue
+            pct = lua_round(dest_weights[dst] * 100.0)
+            conv_table[src][dst] = pct / 100.0
+            converted_pct_total += pct
+        retained_mult[src] = max(0.0, 1.0 - min(converted_pct_total, 100) / 100.0)
+
+    post_min: dict[str, float] = {}
+    post_max: dict[str, float] = {}
+    for dt in DAMAGE_TYPES:
+        p_min = b_min[dt] * retained_mult[dt]
+        p_max = b_max[dt] * retained_mult[dt]
+        for src in DAMAGE_TYPES:
+            if src != dt:
+                c = conv_table[src][dt]
+                if c > 0.0:
+                    p_min += b_min[src] * c
+                    p_max += b_max[src] * c
+        post_min[dt] = p_min
+        post_max[dt] = p_max
+
+    # Step 3: Gains from POST-CONVERSION source damage (`CalcOffence.lua:162-179`).
+    gft_l: dict[str, dict[str, float]] = {}
+    for src_k, dst_map in (gain_from_type or {}).items():
+        s = src_k.lower()
+        if s not in DAMAGE_TYPES:
+            raise KeyError(f"Unknown gain source type {src_k!r}; expected one of {DAMAGE_TYPES}")
+        row = gft_l.setdefault(s, {})
+        for dst_k, val in dst_map.items():
+            d = dst_k.lower()
+            if d not in DAMAGE_TYPES:
+                raise KeyError(f"Unknown gain destination type {dst_k!r}; expected one of {DAMAGE_TYPES}")
+            if float(val) > 0.0:
+                row[d] = row.get(d, 0.0) + float(val)
+
+    gfa_l: dict[str, float] = {}
+    for dst_k, val in (gain_from_all or {}).items():
+        d = dst_k.lower()
+        if d not in DAMAGE_TYPES:
+            raise KeyError(f"Unknown gain_from_all destination {dst_k!r}; expected one of {DAMAGE_TYPES}")
+        if float(val) > 0.0:
+            gfa_l[d] = gfa_l.get(d, 0.0) + float(val)
+
+    gained_min: dict[str, float] = {t: 0.0 for t in DAMAGE_TYPES}
+    gained_max: dict[str, float] = {t: 0.0 for t in DAMAGE_TYPES}
+    for dst in DAMAGE_TYPES:
+        g_all = gfa_l.get(dst, 0.0)
+        g_min = 0.0
+        g_max = 0.0
+        for src in DAMAGE_TYPES:
+            g_mult = gft_l.get(src, {}).get(dst, 0.0) + g_all
+            if g_mult > 0.0:
+                g_min += post_min[src] * g_mult
+                g_max += post_max[src] * g_mult
+        gained_min[dst] = g_min
+        gained_max[dst] = g_max
+
+    # Step 4: Final-type-only increased/more scaling + min/max roll-specific more multipliers (`CalcOffence.lua:207-226`).
+    inc_l = {k.lower(): float(v) for k, v in (inc_by_type or {}).items()}
+    more_l = {k.lower(): float(v) for k, v in (more_by_type or {}).items()}
+    min_m_l = {k.lower(): float(v) for k, v in (min_more_by_type or {}).items()}
+    max_m_l = {k.lower(): float(v) for k, v in (max_more_by_type or {}).items()}
+
+    out_min: dict[str, float] = {}
+    out_max: dict[str, float] = {}
+    out_avg: dict[str, float] = {}
+    for dt in DAMAGE_TYPES:
+        s_min = post_min[dt] + gained_min[dt]
+        s_max = post_max[dt] + gained_max[dt]
+        if s_min == 0.0 and s_max == 0.0:
+            out_min[dt] = 0.0
+            out_max[dt] = 0.0
+            out_avg[dt] = 0.0
+            continue
+        inc = max(0.0, 1.0 + global_inc + inc_l.get(dt, 0.0))
+        more = max(0.0, global_more * more_l.get(dt, 1.0))
+        min_m = max(0.0, min_m_l.get(dt, 1.0))
+        max_m = max(0.0, max_m_l.get(dt, 1.0))
+        f_min = s_min * inc * more * min_m
+        f_max = s_max * inc * more * max_m
+        if round_endpoints:
+            f_min = float(lua_round(f_min))
+            f_max = float(lua_round(f_max))
+        out_min[dt] = f_min
+        out_max[dt] = f_max
+        out_avg[dt] = (f_min + f_max) / 2.0
+
+    return DamagePipelineResult(
+        min_by_type=out_min,
+        max_by_type=out_max,
+        avg_by_type=out_avg,
+        post_conversion_min=post_min,
+        post_conversion_max=post_max,
+        gained_min=gained_min,
+        gained_max=gained_max,
+    )
