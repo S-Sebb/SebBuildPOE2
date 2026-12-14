@@ -1566,11 +1566,9 @@ class AilmentTracker:
         """Read-only probability query over rolling events (exp_t, q_not_active) active at now_t."""
         if not events:
             return 0.0
-        lo = now_t + 1e-9
-        hi = now_t + dur + 1e-9
         q_tot = 1.0
         for ex, q in events:
-            if lo < ex <= hi:
+            if (ex - dur) - 1e-9 <= now_t < ex - 1e-9:
                 q_tot *= q
                 if q_tot == 0.0:
                     return 1.0
@@ -1582,9 +1580,10 @@ class AilmentTracker:
         dt = t_end - t_start
         if dt <= 1e-12 or not events:
             return 0.0
-        lo_ex = t_start + 1e-9
-        hi_st = t_end + 1e-9
-        full_ex = t_end + 1e-9
+        lo_ex = t_start + 5e-10
+        hi_st = t_end + 2e-9
+        full_st = t_start - 2e-9
+        full_ex = t_end + 2e-9
         cut_lo = t_start + 1e-12
         cut_hi = t_end - 1e-12
         base_q = 1.0
@@ -1596,7 +1595,7 @@ class AilmentTracker:
             st = ex - dur
             if st >= hi_st:
                 continue
-            if st <= t_start and ex >= full_ex:
+            if st <= full_st and ex >= full_ex:
                 base_q *= q
                 if base_q == 0.0:
                     return dt
@@ -1649,9 +1648,10 @@ class AilmentTracker:
         dt = t_end - t_start
         if dt <= 1e-12 or (not ev1 and not ev2):
             return 0.0
-        lo_ex = t_start + 1e-9
-        hi_st = t_end + 1e-9
-        full_ex = t_end + 1e-9
+        lo_ex = t_start + 5e-10
+        hi_st = t_end + 2e-9
+        full_st = t_start - 2e-9
+        full_ex = t_end + 2e-9
         cut_lo = t_start + 1e-12
         cut_hi = t_end - 1e-12
         base_q = 1.0
@@ -1664,7 +1664,7 @@ class AilmentTracker:
                 st = ex - dur
                 if st >= hi_st:
                     continue
-                if st <= t_start and ex >= full_ex:
+                if st <= full_st and ex >= full_ex:
                     base_q *= q
                     if base_q == 0.0:
                         return dt
@@ -1770,67 +1770,118 @@ class AilmentTracker:
                 "blind_shroud": 0.0,
             }
 
-        # Closed-form interval overlaps for single-window boolean states
-        if self.frozen_by_player and self.freeze_until_t > self.freeze_start_t:
-            bf_hi = min(self.freeze_until_t, t_end)
-            bf_lo = max(self.freeze_start_t, t_start)
-            biting_frost = bf_hi - bf_lo if bf_hi > bf_lo else 0.0
-        else:
-            biting_frost = 0.0
+        # Fast exact-cut midpoint integration for single-window boolean states (matches original
+        # midpoint predicate bit-for-bit even on epsilon-sensitive intervals near 1e-9 boundaries)
+        cut_lo = t_start + 1e-12
+        cut_hi = t_end - 1e-12
 
-        if self.last_hit_t > -1e8:
-            ag_hi = min(self.last_hit_t + 4.0, t_end)
-            ag_lo = max(self.last_hit_t, t_start)
-            agile_rec = ag_hi - ag_lo if ag_hi > ag_lo else 0.0
-        else:
-            agile_rec = 0.0
+        def _window_strict(a: float, b: float) -> float:
+            # Predicate: a <= m < b - 1e-9, cut at a and b
+            if b <= t_start - 2e-9 or a >= t_end + 2e-9:
+                return 0.0
+            if a <= t_start - 2e-9 and b >= t_end + 2e-9:
+                return dt
+            pts = [t_start]
+            if cut_lo < a < cut_hi:
+                pts.append(a)
+            if cut_lo < b < cut_hi:
+                pts.append(b)
+            pts.append(t_end)
+            if len(pts) == 4 and pts[1] > pts[2]:
+                pts[1], pts[2] = pts[2], pts[1]
+            tot = 0.0
+            for i in range(len(pts) - 1):
+                u, v = pts[i], pts[i + 1]
+                w = v - u
+                if w > 1e-12:
+                    m = 0.5 * (u + v)
+                    if a <= m < b - 1e-9:
+                        tot += w
+            return tot
 
-        if self.last_player_chill_t > -1e8:
-            ef_hi = min(self.last_player_chill_t + 4.0, t_end)
-            ef_lo = max(self.last_player_chill_t, t_start)
-            echoing_frost = ef_hi - ef_lo if ef_hi > ef_lo else 0.0
-        else:
-            echoing_frost = 0.0
+        def _window_recent(a: float) -> float:
+            # Predicate: a <= m and (m - a) <= 4.0 + 1e-9, cut at a and a + 4.0
+            b = a + 4.0
+            if b <= t_start - 2e-9 or a >= t_end + 2e-9:
+                return 0.0
+            if a <= t_start - 2e-9 and b >= t_end + 2e-9:
+                return dt
+            pts = [t_start]
+            if cut_lo < a < cut_hi:
+                pts.append(a)
+            if cut_lo < b < cut_hi:
+                pts.append(b)
+            pts.append(t_end)
+            tot = 0.0
+            for i in range(len(pts) - 1):
+                u, v = pts[i], pts[i + 1]
+                w = v - u
+                if w > 1e-12:
+                    m = 0.5 * (u + v)
+                    if a <= m and (m - a) <= 4.0 + 1e-9:
+                        tot += w
+            return tot
+
+        biting_frost = _window_strict(self.freeze_start_t, self.freeze_until_t) if self.frozen_by_player else 0.0
+        agile_rec = _window_recent(self.last_hit_t) if self.last_hit_t > -1e8 else 0.0
+        echoing_frost = _window_recent(self.last_player_chill_t) if self.last_player_chill_t > -1e8 else 0.0
 
         # Vile Wounds: 1.0 whenever Chill, Chilled Ground, or Freeze is active; otherwise Shock/Ignite union
         cf_end = max(self.chill_until_t, self.chilled_ground_until_t, self.freeze_until_t)
-        if cf_end >= t_end - 1e-12:
+        if cf_end >= t_end + 2e-9:
             vile_wounds = dt
-        elif cf_end <= t_start + 1e-12:
+        elif cf_end <= t_start - 2e-9:
             vile_wounds = self._integrate_two_queues(self.shock_events, 8.0, self.ignite_events, 5.0, t_start, t_end)
         else:
-            vile_wounds = (cf_end - t_start) + self._integrate_two_queues(
-                self.shock_events, 8.0, self.ignite_events, 5.0, cf_end, t_end
-            )
+            vile_wounds = 0.0
+            if cut_lo < cf_end < cut_hi:
+                spans = ((t_start, cf_end), (cf_end, t_end))
+            else:
+                spans = ((t_start, t_end),)
+            for u, v in spans:
+                w = v - u
+                if w > 1e-12:
+                    if 0.5 * (u + v) < cf_end - 1e-9:
+                        vile_wounds += w
+                    else:
+                        vile_wounds += self._integrate_two_queues(self.shock_events, 8.0, self.ignite_events, 5.0, u, v)
 
         crashing_wave = self._integrate_queue(self.crit_8s_events, 8.0, t_start, t_end)
         echoing_thunder = self._integrate_queue(self.player_shock_rec_events, 4.0, t_start, t_end)
         echoing_flames = self._integrate_queue(self.player_ignite_rec_events, 4.0, t_start, t_end)
 
         # Blind: Shroud Unique Blind window vs rolling on-hit Blind queue
-        if self.shroud_blind_start_t > -1e8 and self.shroud_blind_until_t > self.shroud_blind_start_t:
-            sh_lo = max(self.shroud_blind_start_t, t_start)
-            sh_hi = min(self.shroud_blind_until_t, t_end)
-            blind_shroud = sh_hi - sh_lo if sh_hi > sh_lo else 0.0
-        else:
-            sh_lo = sh_hi = t_start
-            blind_shroud = 0.0
+        sh_a = self.shroud_blind_start_t
+        sh_b = self.shroud_blind_until_t
+        has_sh = sh_a > -1e8 and sh_b > sh_a
+        blind_shroud = _window_strict(sh_a, sh_b) if has_sh else 0.0
 
         if not self.blind_events:
             blind_on_hit = 0.0
             blind_total = blind_shroud
         else:
             blind_on_hit = self._integrate_queue(self.blind_events, self.blind_dur, t_start, t_end)
-            if blind_shroud <= 0.0:
+            if not has_sh or sh_b <= t_start - 2e-9 or sh_a >= t_end + 2e-9:
                 blind_total = blind_on_hit
-            elif blind_shroud >= dt - 1e-12:
+            elif sh_a <= t_start - 2e-9 and sh_b >= t_end + 2e-9:
                 blind_total = dt
             else:
-                blind_total = blind_shroud
-                if sh_lo > t_start + 1e-12:
-                    blind_total += self._integrate_queue(self.blind_events, self.blind_dur, t_start, sh_lo)
-                if t_end > sh_hi + 1e-12:
-                    blind_total += self._integrate_queue(self.blind_events, self.blind_dur, sh_hi, t_end)
+                pts = [t_start]
+                if cut_lo < sh_a < cut_hi:
+                    pts.append(sh_a)
+                if cut_lo < sh_b < cut_hi:
+                    pts.append(sh_b)
+                pts.append(t_end)
+                blind_total = 0.0
+                for i in range(len(pts) - 1):
+                    u, v = pts[i], pts[i + 1]
+                    w = v - u
+                    if w > 1e-12:
+                        m = 0.5 * (u + v)
+                        if sh_a <= m < sh_b - 1e-9:
+                            blind_total += w
+                        else:
+                            blind_total += self._integrate_queue(self.blind_events, self.blind_dur, u, v)
 
         return {
             "biting_frost": biting_frost,

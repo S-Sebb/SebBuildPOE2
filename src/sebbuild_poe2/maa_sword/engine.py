@@ -1505,10 +1505,6 @@ _CHARGE_UNIT = 1 << _CHARGE_SHIFT
 _INIT_META = (1 << 0) | (1 << 3) | (1 << 6) | (1 << 9) | (1 << 12)
 
 
-def _impale_q_weight(q: tuple[tuple[float, float], ...]) -> float:
-    return sum([w for _, w in q])
-
-
 def _impale_q_push_w(
     q: tuple[tuple[float, float], ...],
     val: float,
@@ -1555,16 +1551,6 @@ def _impale_q_push_w(
             items[-1] = (ls, lw - excess)
             tot_w = max_stacks
     return tuple(items), tot_w
-
-
-def _impale_q_push(
-    q: tuple[tuple[float, float], ...],
-    val: float,
-    w: float,
-    max_stacks: float,
-) -> tuple[tuple[float, float], ...]:
-    """Insert (val, w) into descending-strength run-length Impale queue, trimming weakest stacks above max_stacks."""
-    return _impale_q_push_w(q, val, w, max_stacks)[0]
 
 
 def _impale_q_extract(
@@ -1646,7 +1632,8 @@ class JointTirelessImpaleTracker:
     ) -> None:
         self.p_mit_imp = max(1e-6, float(p_mit_imp))
         self.max_emp_charges = int(max_emp_charges)
-        assert 0 <= self.max_emp_charges < 256, f"max_emp_charges out of range: {self.max_emp_charges}"
+        if not (0 <= self.max_emp_charges < 256):
+            raise ValueError(f"max_emp_charges out of range 0..255: {self.max_emp_charges}")
         self.p_tireless_keep = max(0.0, min(1.0, float(p_tireless_keep)))
         self.max_stacks = float(max_stacks)
         self.max_states = int(max_states)
@@ -1778,6 +1765,8 @@ class JointTirelessImpaleTracker:
 
     def reset_charges(self, charges: int | None = None) -> None:
         target_c = self.max_emp_charges if charges is None else int(charges)
+        if not (0 <= target_c < 256):
+            raise ValueError(f"charges out of range 0..255: {target_c}")
         target_bits = target_c << _CHARGE_SHIFT
         clear_c = ~_CHARGE_MASK
         nxt: dict[int, float] = {}
@@ -1789,6 +1778,8 @@ class JointTirelessImpaleTracker:
 
     def clear_stance(self, stance_ch: int) -> None:
         """Clear a retained cycle stance bit once all dependent casts in that cycle have completed."""
+        if not (0 <= stance_ch < 3):
+            raise IndexError(f"stance channel out of range 0..2: {stance_ch}")
         st_clear = ~(1 << (15 + stance_ch))
         nxt: dict[int, float] = {}
         nxt_get = nxt.get
@@ -1816,6 +1807,14 @@ class JointTirelessImpaleTracker:
         - `inherit_secondary_stance`: reuses the retained cycle stance channel instead of independently resampling
           `p_secondary` (so `Cyclone` wave / `Worldcutter` sand stay 100% correlated with `Bloodied Blade` / `Sand Scour`).
         """
+        if not (0 <= slot < 5):
+            raise IndexError(f"slot out of range 0..4: {slot}")
+        if record_stance is not None and not (0 <= record_stance < 3):
+            raise IndexError(f"record_stance out of range 0..2: {record_stance}")
+        if record_secondary_stance is not None and not (0 <= record_secondary_stance < 3):
+            raise IndexError(f"record_secondary_stance out of range 0..2: {record_secondary_stance}")
+        if inherit_secondary_stance is not None and not (0 <= inherit_secondary_stance < 3):
+            raise IndexError(f"inherit_secondary_stance out of range 0..2: {inherit_secondary_stance}")
         pu = max(0.0, min(1.0, float(p_used)))
         ps = max(0.0, min(1.0, float(p_secondary)))
         pk = self.p_tireless_keep
@@ -1923,6 +1922,10 @@ class JointTirelessImpaleTracker:
 
     def finish_cast(self, slot: int, *, clear_stance: int | None = None) -> None:
         """Clear in-flight cast flag (and optional cycle stance channel) once all hits of `slot` have resolved."""
+        if not (0 <= slot < 5):
+            raise IndexError(f"slot out of range 0..4: {slot}")
+        if clear_stance is not None and not (0 <= clear_stance < 3):
+            raise IndexError(f"clear_stance out of range 0..2: {clear_stance}")
         slot_shift = slot * 3
         clear_mask = ~(7 << slot_shift)
         if clear_stance is not None:
@@ -1946,6 +1949,8 @@ class JointTirelessImpaleTracker:
         require_secondary: bool = False,
     ) -> float:
         """Resolve one hit of `slot` across all joint states, branching cleanly on fractional hit occurrence (`hit_prob` vs `1 - hit_prob`)."""
+        if not (0 <= slot < 5):
+            raise IndexError(f"slot out of range 0..4: {slot}")
         hp = max(0.0, min(1.0, float(hit_prob)))
         if hp <= 1e-9:
             return 0.0
