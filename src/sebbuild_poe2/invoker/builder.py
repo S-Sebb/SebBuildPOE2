@@ -1227,7 +1227,7 @@ CAMPAIGN_DAGGER_REQS: dict[int, tuple[int, int, int, int]] = {
 def assert_endgame_defense_floor(tier: str, res: dict) -> None:
     """MAJ-2 hard acceptance gate: Defense Pool must meet tier floor (5800/6200/6800/7000)."""
     floor = v7sim.POOL_FLOORS[tier]
-    assert res is not None and res["defenses"]["pool"] >= floor, (
+    assert v7sim.meets_defense_pool_floor(res, tier), (
         f"Invoker {tier} failed hard defense pool floor: {res['defenses']['pool'] if res else None} < {floor}"
     )
 

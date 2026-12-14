@@ -21,9 +21,7 @@ def passes_hard_acceptance(res: dict | None, tier: str) -> bool:
     if res is None:
         return False
     return bool(
-        res["sustain"]["sustain_ok"]
-        and res["sustain"]["oom_events"] == 0
-        and res["defenses"]["pool"] >= v7sim.POOL_FLOORS[tier]
+        res["sustain"]["sustain_ok"] and res["sustain"]["oom_events"] == 0 and v7sim.meets_defense_pool_floor(res, tier)
     )
 
 
@@ -107,6 +105,7 @@ def build_candidate_pool():
                     st.get("inc_attack", 0)
                     + st.get("inc_melee", 0)
                     + st.get("inc_dagger", 0)
+                    + st.get("inc_area", 0)
                     + st.get("inc_ele", 0)
                     + st.get("inc_cold", 0)
                     + st.get("inc_fire", 0)
@@ -116,6 +115,23 @@ def build_candidate_pool():
                 + st.get("inc_hit_boss", 0) * 0.25
                 + st.get("inc_ambush", 0) * 0.25
                 + st.get("cm_ambush", 0) * 0.45
+                + st.get("as_not_low_mana", 0) * 1.3
+                + st.get("mom_pct", 0) * 1.4
+                + st.get("inc_dmg_crit_8s", 0) * 0.35
+                + st.get("inc_hit_vs_ailment", 0) * 0.30
+                + (
+                    st.get("inc_ele_chilled_rec", 0)
+                    + st.get("inc_ele_shocked_rec", 0)
+                    + st.get("inc_ele_ignited_rec", 0)
+                )
+                * 0.24
+                + st.get("flask_mana_rec_inc", 0) * 0.75
+                + st.get("falcon_technique", 0) * 12.0
+                + st.get("inc_atk_full_life", 0) * 0.28
+                + st.get("ev_hit_recently", 0) * 0.25
+                + st.get("inc_hit_vs_blinded", 0) * 0.12
+                + st.get("frozen_cold_taken", 0) * 0.25
+                + st.get("freeze_buildup_inc", 0) * 0.25
                 + (
                     st.get("extra_cold", 0)
                     + st.get("extra_light", 0)
@@ -428,7 +444,7 @@ def nested_prune_endgame(superset_nodes, target_budget, vk, tier, spk, req_jewel
 
     alloc = sorted(cur - {START}, key=int)
     res = v7sim.eval_v7_build(alloc, vk, tier, spk, detailed=True, lavianga_roll_pct=75.0, enforce_pool_floor=True)
-    assert res is not None and res["defenses"]["pool"] >= v7sim.POOL_FLOORS[tier], (
+    assert v7sim.meets_defense_pool_floor(res, tier), (
         f"Pruned {tier} ({spk}) failed hard defense pool floor >= {v7sim.POOL_FLOORS[tier]}"
     )
     return alloc, res, tree_metrics(alloc)

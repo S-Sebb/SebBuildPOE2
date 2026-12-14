@@ -206,27 +206,124 @@ def parse_node_stats(node):
         if m:
             d["stealth_mana_regen"] += float(m.group(1))
             continue
+        # Enemies Frozen by you take X% increased Cold Damage (Biting Frost — NEVER unconditional player Cold Damage!)
+        m = re.search(r"^enemies frozen by you take (\d+)% increased cold damage$", low)
+        if m:
+            d["frozen_cold_taken"] += float(m.group(1))
+            continue
+        # Freeze / Chill duration on enemies (including Biting Frost's 20% reduced Freeze Duration & Shattering's 20% inc Chill Duration)
+        m = re.search(r"^(\d+)% reduced freeze duration on enemies$", low)
+        if m:
+            d["freeze_dur_inc"] -= float(m.group(1))
+            continue
+        m = re.search(r"^(\d+)% increased (chill and )?freeze duration on enemies$", low)
+        if m:
+            v = float(m.group(1))
+            d["freeze_dur_inc"] += v
+            if m.group(2):
+                d["chill_dur_inc"] += v
+            continue
+        m = re.search(r"^(\d+)% increased chill duration on enemies$", low)
+        if m:
+            d["chill_dur_inc"] += float(m.group(1))
+            continue
+        # Tracked combat-state conditional & complex notables (NEVER folded into unconditional buckets!)
+        m = re.search(r"^(\d+)% of damage is taken from mana before life$", low)
+        if m:
+            d["mom_pct"] += float(m.group(1))
+            continue
+        m = re.search(r"^(\d+)% increased attack speed while not on low mana$", low)
+        if m:
+            d["as_not_low_mana"] += float(m.group(1))
+            continue
+        m = re.search(r"^(\d+)% increased mana regeneration rate while not on low mana$", low)
+        if m:
+            d["mreg_not_low_mana"] += float(m.group(1))
+            continue
+        m = re.search(r"^(\d+)% increased damage if you've dealt a critical hit in the past 8 seconds$", low)
+        if m:
+            d["inc_dmg_crit_8s"] += float(m.group(1))
+            continue
+        m = re.search(r"^(\d+)% increased damage with hits against enemies affected by ailments$", low)
+        if m:
+            d["inc_hit_vs_ailment"] += float(m.group(1))
+            continue
+        m = re.search(r"^(\d+)% increased elemental damage if you've chilled an enemy recently$", low)
+        if m:
+            d["inc_ele_chilled_rec"] += float(m.group(1))
+            continue
+        m = re.search(r"^(\d+)% increased elemental damage if you've shocked an enemy recently$", low)
+        if m:
+            d["inc_ele_shocked_rec"] += float(m.group(1))
+            continue
+        m = re.search(r"^(\d+)% increased elemental damage if you've ignited an enemy recently$", low)
+        if m:
+            d["inc_ele_ignited_rec"] += float(m.group(1))
+            continue
+        m = re.search(r"^(\d+)% chance for flasks you use to not consume charges$", low)
+        if m:
+            d["flask_no_consume_chance"] += float(m.group(1))
+            continue
+        m = re.search(r"^(\d+)% increased (?:life and )?mana recovery from flasks$", low)
+        if m:
+            d["flask_mana_rec_inc"] += float(m.group(1))
+            continue
+        m = re.search(r"^(\d+)% increased mana recovery rate if you've used a mana flask in the past 8 seconds$", low)
+        if m:
+            d["mreg_used_mflask_8s"] += float(m.group(1))
+            continue
+        m = re.search(r"^(\d+)% increased attack speed per (\d+) dexterity, up to a maximum of (\d+)%$", low)
+        if m:
+            d["falcon_technique"] += 1.0
+            d["falcon_as_rate"] = float(m.group(1))
+            d["falcon_as_step"] = float(m.group(2))
+            d["falcon_as_cap"] += float(m.group(3))
+            continue
+        m = re.search(r"^(\d+)% increased attack damage while on full life$", low)
+        if m:
+            d["inc_atk_full_life"] += float(m.group(1))
+            continue
+        m = re.search(r"^(\d+)% increased attack damage while on low life$", low)
+        if m:
+            d["inc_atk_low_life"] += float(m.group(1))
+            continue
+        m = re.search(r"^(\d+)% increased evasion rating if you have hit an enemy recently$", low)
+        if m:
+            d["ev_hit_recently"] += float(m.group(1))
+            continue
+        m = re.search(r"^(\d+)% increased blind effect$", low)
+        if m:
+            d["blind_effect_inc"] += float(m.group(1))
+            continue
+        m = re.search(r"^(\d+)% increased damage with hits against blinded enemies$", low)
+        if m:
+            d["inc_hit_vs_blinded"] += float(m.group(1))
+            continue
+        m = re.search(r"^(\d+)% chance to blind enemies on hit$", low)
+        if m:
+            d["blind_chance_on_hit"] += float(m.group(1))
+            continue
         # Player downsides
-        m = re.search(r"(\d+)% reduced critical hit chance", low)
+        m = re.search(r"^(\d+)% reduced critical hit chance", low)
         if m and "enemies" not in low:
             d["crit_chance_inc"] -= float(m.group(1))
             continue
-        m = re.search(r"(\d+)% reduced armour, evasion and energy shield", low)
+        m = re.search(r"^(\d+)% reduced armour, evasion and energy shield", low)
         if m:
             v = float(m.group(1))
             d["armour_pct"] -= v
             d["evasion_pct"] -= v
             d["es_pct"] -= v
             continue
-        m = re.search(r"(\d+)% reduced (?:attack|skill) speed", low)
-        if m:
+        m = re.search(r"^(\d+)% reduced (?:attack|skill) speed", low)
+        if m and "enemies" not in low:
             d["attack_speed"] -= float(m.group(1))
             continue
-        m = re.search(r"(\d+)% reduced movement speed(?! penalty)", low)
-        if m:
+        m = re.search(r"^(\d+)% reduced movement speed(?! penalty)", low)
+        if m and "enemies" not in low:
             d["move_speed"] -= float(m.group(1))
             continue
-        m = re.search(r"(\d+)% reduced maximum mana", low)
+        m = re.search(r"^(\d+)% reduced maximum mana", low)
         if m:
             d["mana_pct"] -= float(m.group(1))
             continue
@@ -270,6 +367,8 @@ def parse_node_stats(node):
                 "while on chilled ground",
                 "while on shocked ground",
                 "while on ignited ground",
+                "while you have a totem",
+                "per buried blade in your presence",
                 "consumed a frenzy",
                 "consumed a power",
                 "consumed an endurance",
@@ -338,24 +437,24 @@ def parse_node_stats(node):
             d["cm_boss"] += float(m.group(1))
             continue
 
-        # Extra damage
-        m = re.search(r"gain (\d+)% of damage as extra cold damage", low)
-        if m and "empowered" not in low:
+        # Extra damage (anchored to exclude spells/totems/grenades/heat/empowered leaks)
+        m = re.search(r"^(?:attacks )?gain (\d+)% of damage as extra cold damage$", low)
+        if m:
             d["extra_cold"] += float(m.group(1))
             continue
-        m = re.search(r"gain (\d+)% of damage as extra lightning damage", low)
-        if m and "empowered" not in low:
+        m = re.search(r"^(?:attacks )?gain (\d+)% of damage as extra lightning damage$", low)
+        if m:
             d["extra_light"] += float(m.group(1))
             continue
-        m = re.search(r"gain (\d+)% of damage as extra fire damage", low)
-        if m and "empowered" not in low:
+        m = re.search(r"^(?:attacks )?gain (\d+)% of damage as extra fire damage$", low)
+        if m:
             d["extra_fire"] += float(m.group(1))
             continue
-        m = re.search(r"gain (\d+)% of damage as extra chaos damage", low)
+        m = re.search(r"^(?:attacks )?gain (\d+)% of damage as extra chaos damage$", low)
         if m:
             d["extra_chaos"] += float(m.group(1))
             continue
-        m = re.search(r"gain (\d+)% of physical damage as extra chaos damage", low)
+        m = re.search(r"^gain (\d+)% of physical damage as extra chaos damage$", low)
         if m:
             d["extra_phys_chaos"] += float(m.group(1))
             continue
@@ -428,94 +527,95 @@ def parse_node_stats(node):
             continue
 
         m = re.search(
-            r"(\d+)% increased critical hit chance(?: with (?:attacks|melee|daggers|one handed melee weapons))?$", low
+            r"^(\d+)% increased critical hit chance(?: with (?:attacks|melee|daggers|one handed melee weapons))?$", low
         )
         if m:
             d["crit_chance_inc"] += float(m.group(1))
             continue
         m = re.search(
-            r"(\d+)% increased critical damage bonus(?: with (?:attacks|melee|daggers|one handed melee weapons))?$", low
+            r"^(\d+)% increased critical damage bonus(?: with (?:attacks|melee|daggers|one handed melee weapons))?$",
+            low,
         )
         if m:
             d["crit_multi"] += float(m.group(1))
             continue
-        m = re.search(r"\+(\d+)% to critical damage bonus", low)
+        m = re.search(r"^\+(\d+)% to critical damage bonus$", low)
         if m:
             d["crit_multi"] += float(m.group(1))
             continue
 
-        m = re.search(r"(\d+)% increased attack speed while dual wielding", low)
+        m = re.search(r"^(\d+)% increased attack speed while dual wielding$", low)
         if m:
             d["attack_speed"] += float(m.group(1))
             continue
         m = re.search(
-            r"(\d+)% increased attack speed(?: with (?:daggers|one handed melee weapons|melee|attacks))?$", low
+            r"^(\d+)% increased attack speed(?: with (?:daggers|one handed melee weapons|melee|attacks))?$", low
         )
         if m:
             d["attack_speed"] += float(m.group(1))
             continue
-        m = re.search(r"(\d+)% increased skill speed$", low)
+        m = re.search(r"^(\d+)% increased skill speed$", low)
         if m:
             d["skill_speed"] += float(m.group(1))
             continue
-        m = re.search(r"(\d+)% increased movement speed$", low)
+        m = re.search(r"^(\d+)% increased movement speed$", low)
         if m:
             d["move_speed"] += float(m.group(1))
             continue
 
-        m = re.search(r"(\d+)% increased attack damage while dual wielding", low)
+        m = re.search(r"^(\d+)% increased attack damage while dual wielding$", low)
         if m:
             d["inc_attack"] += float(m.group(1))
             continue
-        m = re.search(r"(\d+)% increased (?:attack )?damage with daggers$", low)
+        m = re.search(r"^(\d+)% increased (?:attack )?damage with daggers$", low)
         if m:
             d["inc_dagger"] += float(m.group(1))
             continue
-        m = re.search(r"(\d+)% increased (?:attack )?damage with one handed melee weapons$", low)
+        m = re.search(r"^(\d+)% increased (?:attack )?damage with one handed melee weapons$", low)
         if m:
             d["inc_melee"] += float(m.group(1))
             continue
-        m = re.search(r"(\d+)% increased melee damage$", low)
+        m = re.search(r"^(\d+)% increased melee damage$", low)
         if m:
             d["inc_melee"] += float(m.group(1))
             continue
-        m = re.search(r"(\d+)% increased attack damage$", low)
+        m = re.search(r"^(\d+)% increased attack damage$", low)
         if m:
             d["inc_attack"] += float(m.group(1))
             continue
-        m = re.search(r"(\d+)% increased area damage$", low)
+        m = re.search(r"^(\d+)% increased (?:attack )?area damage$", low)
         if m:
             d["inc_area"] += float(m.group(1))
             continue
-        m = re.search(r"(\d+)% increased area of effect(?: of attacks)?$", low)
+        m = re.search(r"^(\d+)% increased area of effect(?: (?:of|for) attacks)?$", low)
         if m:
             d["inc_aoe"] += float(m.group(1))
             continue
-        m = re.search(r"(\d+)% increased projectile damage$", low)
+        m = re.search(r"^(\d+)% increased projectile damage$", low)
         if m:
             d["inc_proj"] += float(m.group(1))
             continue
-        m = re.search(r"(\d+)% increased physical damage$", low)
+        m = re.search(r"^(\d+)% increased physical damage$", low)
         if m:
             d["inc_phys"] += float(m.group(1))
             continue
-        m = re.search(r"(\d+)% increased elemental damage(?: with attacks)?$", low)
+        m = re.search(r"^(\d+)% increased elemental damage(?: with attacks)?$", low)
         if m:
             d["inc_ele"] += float(m.group(1))
             continue
-        m = re.search(r"(\d+)% increased cold damage$", low)
+        m = re.search(r"^(\d+)% increased cold damage$", low)
         if m:
             d["inc_cold"] += float(m.group(1))
             continue
-        m = re.search(r"(\d+)% increased lightning damage$", low)
+        m = re.search(r"^(\d+)% increased lightning damage$", low)
         if m:
             d["inc_light"] += float(m.group(1))
             continue
-        m = re.search(r"(\d+)% increased fire damage$", low)
+        m = re.search(r"^(\d+)% increased fire damage$", low)
         if m:
             d["inc_fire"] += float(m.group(1))
             continue
-        m = re.search(r"(\d+)% increased chaos damage$", low)
+        m = re.search(r"^(\d+)% increased chaos damage$", low)
         if m:
             d["inc_chaos"] += float(m.group(1))
             continue
@@ -524,52 +624,52 @@ def parse_node_stats(node):
             d["inc_attack"] += float(m.group(1))
             continue
 
-        m = re.search(r"(\d+)% increased evasion rating and energy shield$", low)
+        m = re.search(r"^(\d+)% increased evasion rating and energy shield$", low)
         if m:
             d["evasion_pct"] += float(m.group(1))
             d["es_pct"] += float(m.group(1))
             continue
-        m = re.search(r"(\d+)% increased evasion rating$", low)
+        m = re.search(r"^(\d+)% increased evasion rating$", low)
         if m:
             d["evasion_pct"] += float(m.group(1))
             continue
-        m = re.search(r"(\d+)% increased maximum energy shield$", low)
+        m = re.search(r"^(\d+)% increased maximum energy shield$", low)
         if m:
             d["es_pct"] += float(m.group(1))
             continue
-        m = re.search(r"(\d+)% increased armour$", low)
+        m = re.search(r"^(\d+)% increased armour$", low)
         if m:
             d["armour_pct"] += float(m.group(1))
             continue
-        m = re.search(r"\+(\d+) to maximum life$", low)
+        m = re.search(r"^\+(\d+) to maximum life$", low)
         if m:
             d["life_flat"] += float(m.group(1))
             continue
-        m = re.search(r"(\d+)% increased maximum life$", low)
+        m = re.search(r"^(\d+)% increased maximum life$", low)
         if m:
             d["life_pct"] += float(m.group(1))
             continue
-        m = re.search(r"\+(\d+) to maximum mana$", low)
+        m = re.search(r"^\+(\d+) to maximum mana$", low)
         if m:
             d["mana_flat"] += float(m.group(1))
             continue
-        m = re.search(r"(\d+)% increased maximum mana$", low)
+        m = re.search(r"^(\d+)% increased maximum mana$", low)
         if m:
             d["mana_pct"] += float(m.group(1))
             continue
-        m = re.search(r"(\d+)% increased mana regeneration rate$", low)
+        m = re.search(r"^(\d+)% increased mana regeneration rate$", low)
         if m:
             d["mana_regen_pct"] += float(m.group(1))
             continue
-        m = re.search(r"(\d+)% increased accuracy rating$", low)
+        m = re.search(r"^(\d+)% increased accuracy rating$", low)
         if m:
             d["acc_pct"] += float(m.group(1))
             continue
-        m = re.search(r"\+(\d+) to accuracy rating$", low)
+        m = re.search(r"^\+(\d+) to accuracy rating$", low)
         if m:
             d["acc_flat"] += float(m.group(1))
             continue
-        m = re.search(r"\+(\d+)% to all elemental resistances$", low)
+        m = re.search(r"^\+(\d+)% to all elemental resistances$", low)
         if m:
             v = float(m.group(1))
             d["fire_res"] += v
@@ -588,11 +688,11 @@ def parse_node_stats(node):
         if m:
             d["light_res"] += float(m.group(1))
             continue
-        m = re.search(r"\+(\d+)% to chaos resistance$", low)
+        m = re.search(r"^\+(\d+)% to chaos resistance$", low)
         if m:
             d["chaos_res"] += float(m.group(1))
             continue
-        m = re.search(r"(\d+)% increased magnitude of shock", low)
+        m = re.search(r"^(\d+)% increased magnitude of shock you inflict$", low)
         if m:
             d["shock_mag"] += float(m.group(1))
             continue

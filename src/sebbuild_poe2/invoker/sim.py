@@ -26,6 +26,7 @@ Addresses every Phase 1 GPT 6.3 Astra adversarial finding (C1-C3, M1-M8, all Min
 
 from __future__ import annotations
 
+import itertools
 import json
 import math
 import os
@@ -489,6 +490,244 @@ V7_GEAR_CACHE = {
 }
 
 
+# ---------------------------------------------------------------------------
+# Explicit Modeling Assumptions Registry (Invoker Dagger Conditional Passives)
+# Every conditional/complex notable is tracked honestly in combat state and
+# documented here with verbatim PoE2 1.0 text, formula, and rationale.
+#
+# Note on conditional_uptimes output:
+#   eval_v7_build(..., detailed=True)["conditional_uptimes"] always reports
+#   the underlying combat-state trigger availability (in [0.0, 1.0]) even when
+#   a conditional passive is NOT allocated on the tree, so optimizers, tests,
+#   and downstream reports can inspect real trigger availability directly.
+#   Passive effects themselves are strictly multiplied by the allocated stat
+#   value (0.0 when unallocated).
+# ---------------------------------------------------------------------------
+INVOKER_CONDITIONAL_ASSUMPTIONS: dict[str, dict[str, object]] = {
+    "biting_frost": {
+        "notables": ["Biting Frost (38329)"],
+        "verbatim_stats": [
+            "20% reduced Freeze Duration on Enemies",
+            "Enemies Frozen by you take 20% increased Cold Damage",
+        ],
+        "model": "Enemy Cold Damage Taken bucket += 0.20 ONLY on ticks when the boss is Frozen by the player; Freeze duration *= (1 + freeze_dur_inc / 100).",
+        "parameter_or_rule": "Active iff frozen_by_player and t < freeze_until_t; base Freeze 4.0s -> 3.2s with -20% duration; 0% in Clear and 0% when boss is not Frozen; Shade-triggered Freezes are excluded.",
+        "rationale": "Fixes the legacy parser bug that treated Biting Frost as unconditional player Cold Damage. Enemy Damage Taken stacks additively with Shock and Her Declaration Intimidate and affects only Cold damage, while -20% Freeze Duration shortens the Frozen window honestly. Excluding Shade-triggered Freezes matches our conservative PoE2 1.0 'by you' proxy-clone attribution used for Unbound Fury.",
+    },
+    "chakra_of_thought": {
+        "notables": ["Chakra of Thought (29306)"],
+        "verbatim_stats": [
+            "8% of Damage is taken from Mana before Life",
+            "15% increased Attack Speed while not on Low Mana",
+        ],
+        "model": "Dynamic per-action Attack Speed (+15% AS iff mana_cur > 0.35 * max_mana) + exact MoM pool contribution min(avail_mana, life * m / (1 - m)), with mid-step threshold splitting at 0.35 * max_mana and separate Eclipse/Recharge conditional mana regen accounting.",
+        "parameter_or_rule": "PoE2 1.0 Low Mana threshold = <= 35% of Maximum Mana (Keywords.txt:427); hard defense pool floor gates strictly on Life + ES (pool), while pool_with_mom / Max Hits / EHP add mom_pool_static (full unreserved Mana) or mom_pool_combat (min_mana_pool). Clear DPS borrows the boss steady-state chakra_as_uptime.",
+        "rationale": "Evaluated tick-by-tick against the real discrete-event Mana curve so Mana-starved builds lose the 15% AS whenever Mana dips to <=35%, MoM never bypasses the Life+ES defense floor or fabricates more mitigation than actual Mana available, and Clear DPS conservatively reuses boss mana stability rather than assuming 100%.",
+    },
+    "crashing_wave": {
+        "notables": ["Crashing Wave (34168)"],
+        "verbatim_stats": [
+            "35% increased Damage if you've dealt a Critical Hit in the past 8 seconds",
+        ],
+        "model": "Rolling 8.0s player-only Critical Hit probability queue: p_crit_8s(t) = 1 - prod((1 - p_hit_crit)^n_hits) over player hits in (t - 8.0, t].",
+        "parameter_or_rule": "0.0 before first player crit; 0.0 if crit chance is 0%; decays strictly to 0.0 after 8.0s without a player crit; evaluated BEFORE each hit updates state (so hit 1 gets 0%); Shade hits are excluded.",
+        "rationale": "Captures both Hinekora's Sight guaranteed crits (turning on after hit 1 and lasting 8.0s) and non-Hinekora Early probabilistic crit curves without ever granting pre-crit or post-expiry uptime, and conservatively excludes Shade echoes from player-only 'if you've' triggers.",
+    },
+    "vile_wounds": {
+        "notables": ["Vile Wounds (30695)", "Wasting (51213)"],
+        "verbatim_stats": [
+            "33% increased Damage with Hits against Enemies affected by Ailments",
+            "30% increased Damage with Hits against Enemies affected by Ailments",
+        ],
+        "model": "Dynamic hit-time AilmentTracker query: p_any_ailment(t) = 1.0 if Chill/Chilled Ground/Freeze active else 1 - (1 - p_shock(t)) * (1 - p_ignite(t)). Applies 33% for Vile Wounds (30695) and 30% for sibling Wasting (51213).",
+        "parameter_or_rule": "0.0 on fresh target / Clear opener and whenever all boss ailments have expired; weighted by exact p_any_ailment(t) on each boss hit.",
+        "rationale": "Prevents crediting Vile Wounds / Wasting before an ailment is actually inflicted or on low-damage hits that fail the 30% Chill threshold and miss Shock/Ignite.",
+    },
+    "echoing_frost": {
+        "notables": ["Echoing Frost (5257)"],
+        "verbatim_stats": [
+            "30% increased Elemental Damage if you've Chilled an Enemy Recently",
+        ],
+        "model": "Player-only Chill timestamp tracker: active iff player inflicted a >=30% magnitude Chill within the past 4.0s (Recently, Keywords.txt:570); Elemental damage only.",
+        "parameter_or_rule": "Active iff t - last_player_chill_t <= 4.0; 0.0 if Cold hit < 30% Chill cutoff or > 4.0s elapsed; applies to Fire/Cold/Lightning only (never Phys/Chaos); Shade hits are excluded.",
+        "rationale": "Enforces PoE2 1.0's 30% minimum Chill threshold, 4.0s Recently window, conservative player-only ('if you've') attribution excluding Shade echoes, and Elemental-only damage bucket.",
+    },
+    "echoing_thunder": {
+        "notables": ["Echoing Thunder (5703)"],
+        "verbatim_stats": [
+            "30% increased Elemental Damage if you've Shocked an Enemy Recently",
+        ],
+        "model": "Rolling 4.0s player-only Shock probability queue: p_shocked_rec(t) = 1 - prod((1 - p_sh_1)^n_h) over player hits in (t - 4.0, t]; Elemental damage only.",
+        "parameter_or_rule": "0.0 when Lightning hit damage is 0 (outside Unbound); decays strictly to 0.0 after 4.0s; Elemental damage only; Shade hits are excluded.",
+        "rationale": "Tracks actual probabilistic Shock procs from player hits over the exact 4.0s Recently window instead of assuming 100% Shock uptime, conservatively excluding Shade echoes from player-only 'if you've' triggers.",
+    },
+    "echoing_flames": {
+        "notables": ["Echoing Flames (60692)"],
+        "verbatim_stats": [
+            "30% increased Elemental Damage if you've Ignited an Enemy Recently",
+        ],
+        "model": "Rolling 4.0s player-only Ignite probability queue gated on Fire/Unbound hits (flam_1 > 0); Elemental damage only.",
+        "parameter_or_rule": "0.0 when Fire hit damage is 0 (outside Unbound); decays strictly to 0.0 after 4.0s; Elemental damage only; Shade hits are excluded.",
+        "rationale": "Ensures zero-Fire hits cannot trigger Echoing Flames even if leftover Flammability exists, enforces the exact 4.0s Recently expiry, and conservatively excludes Shade echoes from player-only 'if you've' triggers.",
+    },
+    "combat_alchemy": {
+        "notables": ["Combat Alchemy (10053)"],
+        "verbatim_stats": [
+            "10% chance for Flasks you use to not consume Charges",
+            "30% increased Life and Mana Recovery from Flasks",
+        ],
+        "model": "Adds +30% to flask_mana_rec_inc, stacking additively with Act 4 Goddess of Justice (+30%) and Celestial Concoction Mana Regen on Lavianga's Spirits recovery.",
+        "parameter_or_rule": "Applies to Mid/Late/Chase Lavianga's Spirits (lav_base * (1 + (tot_mreg_pct + 30 + flask_mana_rec_inc)/100)); 0 Mana/s in Early zero-flask mode.",
+        "rationale": "Lavianga's Spirits constantly applies its Mana Flask recovery effect, so Flask Mana Recovery scales it directly, while Charge non-consumption has no sustain effect because Lavianga cannot be Used.",
+    },
+    "altered_brain_chemistry": {
+        "notables": ["Altered Brain Chemistry (48974)"],
+        "verbatim_stats": [
+            "40% increased Mana Recovery from Flasks",
+            "10% increased Mana Recovery Rate if you've used a Mana Flask in the past 8 seconds",
+        ],
+        "model": "Adds +40% to flask_mana_rec_inc on Lavianga's Spirits; the conditional '+10% if you've used a Mana Flask in the past 8s' is strictly 0% uptime.",
+        "parameter_or_rule": "Lavianga's Spirits verbatim text: 'This Flask cannot be Used but applies its Effect constantly' -> used_mana_flask_8s_uptime = 0.0 (and 0.0 in Early zero-flask mode).",
+        "rationale": "Honors the exact distinction between passive Flask Recovery (+40%, applies to Lavianga) and 'used a Mana Flask' triggers (+10%, cannot trigger from Lavianga's Spirits).",
+    },
+    "shattering": {
+        "notables": ["Shattering (48658)"],
+        "verbatim_stats": [
+            "30% increased Freeze Buildup",
+            "20% increased Chill Duration on Enemies",
+            "20% increased Magnitude of Chill you inflict",
+        ],
+        "model": "Feeds +30% directly into freeze_buildup_mult, +20% into chill_dur_mult (8.0s -> 9.6s), and +20% into chill_mag_mult in AilmentTracker.",
+        "parameter_or_rule": "Unconditional ailment modifiers evaluated dynamically inside AilmentTracker's boss threshold/duration math.",
+        "rationale": "All three verbatim stats directly affect real Freeze frequency, Chill cutoff qualification, and Chill duration on Pinnacle bosses.",
+    },
+    "falcon_technique": {
+        "notables": ["Falcon Technique (31172)"],
+        "verbatim_stats": [
+            "1% increased Attack Speed per 20 Dexterity, up to a maximum of 12%",
+        ],
+        "model": "falcon_as_pct = min(12.0, float(tot_dex // 20)) computed dynamically from the build's exact total Dexterity (base + gear + passives + travel nodes).",
+        "parameter_or_rule": "Integer floor per 20 Dexterity, hard-capped at +12% Attack Speed (>=240 Dex).",
+        "rationale": "Uses the actual solved character Dexterity rather than a static placeholder and strictly enforces the 12% cap from tree-1.0.0.json.",
+    },
+    "killer_instinct": {
+        "notables": ["Killer Instinct (56453)"],
+        "verbatim_stats": [
+            "40% increased Attack Damage while on Full Life",
+            "60% increased Attack Damage while on Low Life",
+        ],
+        "model": "Explicit defensive-layer uptime model compute_killer_instinct_uptimes(es, overflow_es, ev_chance, chaos_res, use_meditate): linear interpolation between zero-ES and high-ES (>=3500 eff_es) off-Full-Life exposure, bounded in [0.20, 0.85] Full Life and <=0.05 Low Life. Clear DPS borrows these defensive-layer uptimes.",
+        "parameter_or_rule": (
+            "eff_es = overflow_es if use_meditate else es; es_prot = min(1.0, eff_es / 3500.0); "
+            "ev_prot = clamp(ev_chance, 0.0, 0.95); chaos_pen = 0.004 * max(0, 75 - chaos_res) (+0.4% per 1% missing Chaos Res); "
+            "off_full_no_es = 0.65 * (1 - 0.55 * ev_prot) + chaos_pen; "
+            "off_full_high_es = 0.15 + 0.10 * (1 - ev_prot) + chaos_pen; "
+            "off_full = off_full_no_es * (1 - es_prot) + off_full_high_es * es_prot; "
+            "full_life_uptime = clamp(1 - off_full, 0.20, 0.85); "
+            "low_life_uptime = min(0.05, 0.05 * (1 - full_life_uptime))."
+        ),
+        "rationale": (
+            "NEVER silently hardcoded to 100%. 3500 ES represents a full normal-hit ES buffer (scaled to 1.5x with Meditate overflow); "
+            "zero-ES melee builds take frequent direct Life hits (65% base off-Full-Life mitigated up to 55% by Evasion); "
+            "high-ES builds retain a 15% irreducible floor (Poison/Bleed/Chaos 2x-to-ES/ground DoTs) plus up to 10% non-evaded ES-breakage "
+            "and +0.4% per point of missing Chaos Res below 75%. Low Life (<=35% Life) is capped at 5% of off-Full-Life time (<=5% total) "
+            "because endgame builds recover immediately rather than sitting on Low Life."
+        ),
+    },
+    "dizzying_sweep": {
+        "notables": ["Dizzying Sweep (1420)"],
+        "verbatim_stats": [
+            "20% increased Attack Area Damage",
+            "10% increased Area of Effect for Attacks",
+        ],
+        "model": "Parsed cleanly into unconditional inc_area (+20%) and inc_aoe (+10%); applies to Shadow Assault (verbatim 'is area damage [1]' in Shadow_Assault.txt:24,35) and Fire EE.",
+        "parameter_or_rule": "Verified verbatim in tree-1.0.0.json: PoE2 1.0 Dizzying Sweep grants Attack Area Damage & Attack AoE (no Blind or Daze).",
+        "rationale": "Fixes the legacy parser gap where 'Attack Area Damage' and 'Area of Effect for Attacks' failed to match the narrower area regexes.",
+    },
+    "agile_succession": {
+        "notables": ["Agile Succession (56493)", "Afterimage (4716)"],
+        "verbatim_stats": [
+            "6% increased Attack Speed",
+            "30% increased Evasion Rating if you have Hit an Enemy Recently",
+            "60% increased Evasion Rating if you have Hit an Enemy Recently",
+        ],
+        "model": "+6% AS is unconditional; conditional Evasion Rating if Hit Recently (+30% Agile Succession, +60% Afterimage, +20% small node 47895) is 0% in static pre-hit defenses (ev_static/ehp_static) and dynamically integrated over the 4.0s post-hit window for combat Evasion (ev_combat/ehp_combat).",
+        "parameter_or_rule": "Active iff t - last_hit_t <= 4.0 (0.0 before first hit or after 4.0s gap); NEVER leaks into ev_static. Shroud casts refresh last_hit_t only when hits_target=True (melee boss range <= 2.5m, per Shroud.txt:22, vs 8.0m Unique Blind radius).",
+        "rationale": "Separates pre-hit / out-of-combat static survival (entering a room or taking an opening ambush) from sustained active-combat Evasion, and respects Shroud's separate 2.5m hit vs 8.0m Blind radii.",
+    },
+    "disorientation": {
+        "notables": ["Disorientation (38459)"],
+        "verbatim_stats": [
+            "25% increased Blind Effect",
+            "25% increased Damage with Hits against Blinded Enemies",
+        ],
+        "model": "Exact piecewise-integrated rolling 4.0s on-hit Blind probability queue (from equipped Blind support / gear / passive Blind chance; Blind support modeled at 20% on-hit chance when blind_sup=True, 0% on all shipped Invoker support profiles) combined with Shroud's verbatim 4.0s Unique Blind window (<= 8.0m, Shroud.txt:23) when Shroud is cast.",
+        "parameter_or_rule": "If blind_chance_on_hit == 0 and shroud_blinds is False (or in Clear where Shroud is not cast per pack), blind_uptime is strictly 0.0 and damage bonus is strictly 0%. Blind Effect scales Blind's 20% less Enemy Accuracy ONLY in ev_combat/ehp_combat with a conservative 50% cap: min(0.50, blind_uptime * 0.20 * (1 + blind_effect_inc/100)). Blind's 20% less Enemy Evasion is intentionally omitted (conservative; player hit chance is already 99-100%).",
+        "rationale": "Prevents phantom vs-Blinded damage when no Blind source is active; when Shroud is cast on cooldown during Recharge (4.0s window within 8.0m) or on-hit Blind chance > 0, scales strictly with actual combat Blind uptime without inflating static Evasion or double-counting Accuracy.",
+    },
+    "distracted_target": {
+        "notables": ["Distracted Target (32721)"],
+        "verbatim_stats": [
+            "20% increased Damage with Hits against Blinded Enemies",
+            "20% increased Damage with Ambushing Skills",
+        ],
+        "model": "+20% Ambushing Skill Damage applies on Ambushing Strikes; +20% Hit Damage vs Blinded Enemies uses the exact dynamic blind_probs(t) tracker.",
+        "parameter_or_rule": "Shares the exact rolling 4.0s on-hit + Shroud-cast (<= 8.0m) Blind tracker with Disorientation (0% vs-Blinded bonus when Blind uptime is 0.0).",
+        "rationale": "Evaluates the Ambushing line and conditional vs-Blinded line in their separate exact buckets rather than conflating or ignoring the Blind condition.",
+    },
+}
+
+
+def compute_mom_pool(life: int, avail_mana: float, mom_pct: float) -> float:
+    """Exact PoE2 1.0 Mind Over Matter / % Damage taken from Mana before Life extra EHP pool.
+
+    Given post-ES damage D, fraction m goes to Mana (capped at avail_mana) and (1-m) goes to Life.
+    Survivable Life+Mana damage is life + min(avail_mana, life * m / (1 - m)).
+    """
+    if mom_pct <= 0.0 or avail_mana <= 0.0 or life <= 0:
+        return 0.0
+    if mom_pct >= 100.0:
+        return float(avail_mana)
+    m = mom_pct / 100.0
+    return min(float(avail_mana), float(life) * m / (1.0 - m))
+
+
+def compute_falcon_as_pct(tot_dex: int, agg: dict[str, float]) -> float:
+    """Compute Falcon Technique Attack Speed bonus dynamically from actual build Dexterity (capped at 12%)."""
+    if agg.get("falcon_technique", 0.0) <= 0.0:
+        return 0.0
+    rate = agg.get("falcon_as_rate", 1.0)
+    step = max(1, round(agg.get("falcon_as_step", 20.0)))
+    cap = agg.get("falcon_as_cap", 12.0)
+    return min(float(cap), float(rate) * float(max(0, tot_dex) // step))
+
+
+def compute_killer_instinct_uptimes(
+    es: int, overflow_es: int, ev_chance: float, chaos_res: int, use_meditate: bool
+) -> tuple[float, float]:
+    """Explicit, honest Full Life & Low Life uptime estimate for Killer Instinct (NEVER hardcoded 100%).
+
+    Blends zero-ES melee exposure with high-ES protected exposure based on effective ES buffer
+    (es, or overflow_es when Meditate is active), Evasion chance, and Chaos Resistance:
+      - es_prot = min(1.0, eff_es / 3500.0)
+      - chaos_pen = 0.004 * max(0, 75 - chaos_res)
+      - off_full_no_es = 0.65 * (1 - 0.55 * ev_prot) + chaos_pen
+      - off_full_high_es = 0.15 + 0.10 * (1 - ev_prot) + chaos_pen
+      - full_life_uptime = clamp(1 - off_full, 0.20, 0.85)
+      - low_life_uptime = min(0.05, 0.05 * (1 - full_life_uptime))
+    """
+    eff_es = float(overflow_es if use_meditate else es)
+    es_prot = min(1.0, max(0.0, eff_es) / 3500.0)
+    ev_prot = max(0.0, min(0.95, float(ev_chance)))
+    chaos_pen = 0.004 * max(0, 75 - int(chaos_res))
+    off_full_no_es = 0.65 * (1.0 - 0.55 * ev_prot) + chaos_pen
+    off_full_high_es = 0.15 + 0.10 * (1.0 - ev_prot) + chaos_pen
+    off_full = off_full_no_es * (1.0 - es_prot) + off_full_high_es * es_prot
+    full_life_uptime = round(max(0.20, min(0.85, 1.0 - off_full)), 4)
+    low_life_uptime = round(min(0.05, 0.05 * (1.0 - full_life_uptime)), 4)
+    return full_life_uptime, low_life_uptime
+
+
 def apply_lunaris_conversion(
     bp: float, bc: float, amb: bool, lunaris_boost: bool, is_shade: bool
 ) -> tuple[float, float, bool]:
@@ -501,22 +740,34 @@ def apply_lunaris_conversion(
 
 @dataclass
 class AilmentTracker:
-    """PoE2 1.0 honest boss ailment & Unbound Fury state tracker.
+    """PoE2 1.0 honest boss ailment, Blind, Crit-history, Hit-history & Unbound Fury state tracker.
 
     - Separate player vs Shade Freeze buildup in hit order: Shade-triggered Freeze can Freeze the boss and create
-      Chilled Ground / Ice Bite II, but ONLY a player-triggered Freeze awards +6 Unbound Fury.
-    - Threshold-gated Chill (>=30% magnitude cutoff, 8.0s) + 6.0s Chilled Ground on Freeze (I am the Blizzard...).
-    - Rolling-duration Shock (8.0s, 1% per 4% Ailment Threshold * shock_chance_mult; no independent Shocked Ground roll).
-    - Rolling-duration Flammability (8.0s, 1% per 5% Ailment Threshold) -> rolling-duration Ignite (5.0s),
-      strictly gated on hits contributing Fire/Ignite-capable damage (flam_1 > 0).
+      Chilled Ground / Ice Bite II, but ONLY a player-triggered Freeze awards +6 Unbound Fury and triggers
+      Biting Frost ('Enemies Frozen by you take 20% increased Cold Damage').
+    - Freeze duration scaled by freeze_dur_mult (e.g. 0.80x = 3.2s with Biting Frost's 20% reduced Freeze Duration).
+    - Threshold-gated Chill (>=30% magnitude cutoff, 8.0s * chill_dur_mult) + 6.0s Chilled Ground on Freeze.
+    - Rolling-duration Shock (8.0s, 1% per 4% Ailment Threshold * shock_chance_mult) + 4.0s player-only Recently window.
+    - Rolling-duration Flammability (8.0s, 1% per 5% Ailment Threshold) -> rolling-duration Ignite (5.0s)
+      + 4.0s player-only Recently window, strictly gated on hits contributing Fire/Ignite-capable damage (flam_1 > 0).
+    - Rolling 8.0s player Critical Hit window (Crashing Wave) & 4.0s Hit Recently tracker (Agile Succession).
+    - Rolling 4.0s on-hit Blind probability queue + explicit 4.0s Shroud Unique Blind window (0.0 when no Blind source),
+      separating Shroud's 2.5m hit radius from its 8.0m Unique Blind radius (Shroud.txt:22-23).
+    - All probability query methods are strictly read-only (never destructively prune queues on read);
+      integrate_uptimes(t_start, t_end) performs exact piecewise-constant integration splitting at every event expiry.
     - Player-hit-only expected Unbound Fury (+1 per Chill/Shock/Ignite actually inflicted, +6 on player Freeze).
     """
 
     boss_ail_thresh: float = 5_000_000.0
     freeze_buildup_mult: float = 1.0
+    freeze_dur_mult: float = 1.0
+    chill_dur_mult: float = 1.0
     shock_chance_mult: float = 1.0
     chill_mag_mult: float = 1.0
     shock_val: float = 0.20
+    frozen_cold_taken_add: float = 0.0
+    blind_chance_on_hit: float = 0.0
+    blind_dur: float = 4.0
     use_unbound: bool = False
     has_ice_bite2: bool = False
     has_harness: bool = False
@@ -525,13 +776,38 @@ class AilmentTracker:
     freeze_count: int = 0
     ss_freezes: int = 0
     last_freeze_t: float = -100.0
+    freeze_start_t: float = -100.0
+    frozen_by_player: bool = False
     chill_until_t: float = -1.0
     chilled_ground_until_t: float = -1.0
     freeze_until_t: float = -1.0
     ice_bite_until_t: float = -1.0
+    last_player_chill_t: float = -1e9
+    last_player_shock_t: float = -1e9
+    last_player_ignite_t: float = -1e9
+    last_crit_t: float = -1e9
+    last_hit_t: float = -1e9
+    shroud_blind_start_t: float = -1e9
+    shroud_blind_until_t: float = -1.0
     shock_events: list[tuple[float, float]] = field(default_factory=list)
     flam_events: list[tuple[float, float]] = field(default_factory=list)
     ignite_events: list[tuple[float, float]] = field(default_factory=list)
+    player_shock_rec_events: list[tuple[float, float]] = field(default_factory=list)
+    player_ignite_rec_events: list[tuple[float, float]] = field(default_factory=list)
+    crit_8s_events: list[tuple[float, float]] = field(default_factory=list)
+    blind_events: list[tuple[float, float]] = field(default_factory=list)
+
+    def on_shroud_cast(self, now_t: float, *, applies_blind: bool = True, hits_target: bool = True) -> None:
+        """Record a Shroud cast: hits targets within 2.5m (Can't be Evaded) and Blinds Unique bosses within 8.0m (4.0s).
+
+        Separating hits_target (<=2.5m) from applies_blind (<=8.0m) ensures a ranged Blind-only Shroud cast (>2.5m)
+        applies 4.0s Blind without falsely refreshing 'Hit Recently' (Agile Succession).
+        """
+        if hits_target:
+            self.last_hit_t = max(self.last_hit_t, now_t)
+        if applies_blind:
+            self.shroud_blind_start_t = now_t
+            self.shroud_blind_until_t = max(self.shroud_blind_until_t, now_t + self.blind_dur)
 
     def on_hits(
         self,
@@ -541,11 +817,23 @@ class AilmentTracker:
         *,
         unb_on: bool = False,
         in_steady: bool = False,
+        p_hit_crit: float = 0.0,
     ) -> None:
         self.shock_events[:] = [(ex, q) for ex, q in self.shock_events if ex > now_t + 1e-9]
         self.flam_events[:] = [(ex, m) for ex, m in self.flam_events if ex > now_t + 1e-9]
         self.ignite_events[:] = [(ex, q) for ex, q in self.ignite_events if ex > now_t + 1e-9]
+        self.player_shock_rec_events[:] = [(ex, q) for ex, q in self.player_shock_rec_events if ex > now_t + 1e-9]
+        self.player_ignite_rec_events[:] = [(ex, q) for ex, q in self.player_ignite_rec_events if ex > now_t + 1e-9]
+        self.crit_8s_events[:] = [(ex, q) for ex, q in self.crit_8s_events if ex > now_t + 1e-9]
+        self.blind_events[:] = [(ex, q) for ex, q in self.blind_events if ex > now_t + 1e-9]
         cur_flam = sum(m for _, m in self.flam_events)
+
+        if player_group[0] > 0 and player_group[1] > 0.0:
+            self.last_hit_t = max(self.last_hit_t, now_t)
+            if p_hit_crit > 0.0:
+                self.last_crit_t = max(self.last_crit_t, now_t)
+                q_nc = (1.0 - min(1.0, p_hit_crit)) ** max(1, int(player_group[0]))
+                self.crit_8s_events.append((now_t + 8.0, q_nc))
 
         groups: list[tuple[bool, tuple[int, float, float, float, float]]] = [(True, player_group)]
         if shade_group is not None and shade_group[0] > 0:
@@ -566,7 +854,9 @@ class AilmentTracker:
                         if in_steady:
                             self.ss_freezes += 1
                         self.last_freeze_t = now_t
-                        self.freeze_until_t = now_t + 4.0
+                        self.freeze_start_t = now_t
+                        self.freeze_until_t = now_t + 4.0 * max(0.1, self.freeze_dur_mult)
+                        self.frozen_by_player = bool(is_player)
                         # I am the Blizzard... (23587): On Freezing Enemies create Chilled Ground (6s duration)
                         self.chilled_ground_until_t = max(self.chilled_ground_until_t, now_t + 6.0)
                         if self.has_ice_bite2:
@@ -586,14 +876,20 @@ class AilmentTracker:
             )
             did_chill = chill_mag >= 0.30
             if did_chill:
-                self.chill_until_t = max(self.chill_until_t, now_t + 8.0)
+                self.chill_until_t = max(self.chill_until_t, now_t + 8.0 * max(0.1, self.chill_dur_mult))
+                if is_player:
+                    self.last_player_chill_t = max(self.last_player_chill_t, now_t)
 
             # Shock (Keywords.txt): 1% chance per 4% Ailment Threshold, scaled by shock_chance_mult; rolling 8.0s!
             p_sh_1 = (
                 min(1.0, (0.25 * per_shock / self.boss_ail_thresh) * self.shock_chance_mult) if per_shock > 0.0 else 0.0
             )
             if p_sh_1 > 0.0:
-                self.shock_events.append((now_t + 8.0, (1.0 - p_sh_1) ** n_h))
+                q_sh_step = (1.0 - p_sh_1) ** n_h
+                self.shock_events.append((now_t + 8.0, q_sh_step))
+                if is_player:
+                    self.last_player_shock_t = max(self.last_player_shock_t, now_t)
+                    self.player_shock_rec_events.append((now_t + 4.0, q_sh_step))
 
             # Flammability (8.0s stacking, 1% per 5% Ailment Threshold) -> Ignite (5.0s rolling)!
             # Strictly require flam_1 > 0.0 so zero-fire hits never roll Ignite or award Fury from leftover Flammability!
@@ -609,22 +905,148 @@ class AilmentTracker:
                 self.flam_events.append((now_t + 8.0, n_h * flam_1))
                 if q_ig < 1.0 - 1e-12:
                     self.ignite_events.append((now_t + 5.0, q_ig))
+                    if is_player:
+                        self.last_player_ignite_t = max(self.last_player_ignite_t, now_t)
+                        self.player_ignite_rec_events.append((now_t + 4.0, q_ig))
+
+            # Rolling 4.0s on-hit Blind chance (0.0 when no on-hit Blind source is equipped/allocated!)
+            if self.blind_chance_on_hit > 0.0 and grp_tot > 0.0:
+                q_bl_step = (1.0 - min(1.0, self.blind_chance_on_hit)) ** n_h
+                self.blind_events.append((now_t + self.blind_dur, q_bl_step))
 
             # Unbound Fury (Unbound_Avatar.txt & Keywords.txt): player hits only, +1 per actual ailment inflicted!
             if is_player and self.use_unbound and not unb_on:
                 fury_gain = (float(n_h) if did_chill else 0.0) + (n_h * p_sh_1) + sum_p_ig
                 self.unb_fury = min(100.0, self.unb_fury + fury_gain)
 
+    @staticmethod
+    def _queue_prob(events: list[tuple[float, float]], now_t: float, dur: float) -> float:
+        """Read-only probability query over rolling events (exp_t, q_not_active) active at now_t."""
+        q_tot = 1.0
+        for ex, q in events:
+            if (ex - dur) - 1e-9 <= now_t < ex - 1e-9:
+                q_tot *= q
+        return 1.0 - q_tot
+
     def ailment_probs(self, now_t: float) -> tuple[float, float]:
-        self.shock_events[:] = [(ex, q) for ex, q in self.shock_events if ex > now_t + 1e-9]
-        self.ignite_events[:] = [(ex, q) for ex, q in self.ignite_events if ex > now_t + 1e-9]
-        q_sh = 1.0
-        for _, q in self.shock_events:
-            q_sh *= q
-        q_ig = 1.0
-        for _, q in self.ignite_events:
-            q_ig *= q
-        return 1.0 - q_sh, 1.0 - q_ig
+        """Read-only Shock & Ignite active probabilities at timestamp now_t."""
+        return (
+            self._queue_prob(self.shock_events, now_t, 8.0),
+            self._queue_prob(self.ignite_events, now_t, 5.0),
+        )
+
+    def is_frozen_by_player(self, now_t: float) -> bool:
+        return bool(self.frozen_by_player and self.freeze_start_t <= now_t < self.freeze_until_t - 1e-9)
+
+    def cold_taken_add(self, now_t: float) -> float:
+        """Enemy Cold Damage Taken bonus (Biting Frost) active ONLY while boss is Frozen by the player."""
+        return self.frozen_cold_taken_add if self.is_frozen_by_player(now_t) else 0.0
+
+    def p_any_ailment(self, now_t: float) -> float:
+        """Read-only probability enemy is affected by >= 1 Ailment (Chill, Freeze, Shock, or Ignite) for Vile Wounds."""
+        chill_on = (now_t < self.chill_until_t - 1e-9) or (now_t < self.chilled_ground_until_t - 1e-9)
+        freeze_on = now_t < self.freeze_until_t - 1e-9
+        if chill_on or freeze_on:
+            return 1.0
+        p_sh, p_ig = self.ailment_probs(now_t)
+        return 1.0 - (1.0 - p_sh) * (1.0 - p_ig)
+
+    def p_crit_8s(self, now_t: float) -> float:
+        """Read-only probability player dealt a Critical Hit in the past 8.0s (Crashing Wave)."""
+        return self._queue_prob(self.crit_8s_events, now_t, 8.0)
+
+    def echoing_probs(self, now_t: float) -> tuple[float, float, float]:
+        """Read-only player-only Recently (past 4.0s) probabilities for Echoing Frost, Echoing Thunder, Echoing Flames."""
+        p_ch = 1.0 if (self.last_player_chill_t <= now_t and (now_t - self.last_player_chill_t) <= 4.0 + 1e-9) else 0.0
+        p_sh = self._queue_prob(self.player_shock_rec_events, now_t, 4.0)
+        p_ig = self._queue_prob(self.player_ignite_rec_events, now_t, 4.0)
+        return p_ch, p_sh, p_ig
+
+    def blind_probs(self, now_t: float) -> tuple[float, float, float]:
+        """Read-only (p_blind_total, p_blind_on_hit, p_blind_shroud) at timestamp now_t."""
+        p_on_hit = self._queue_prob(self.blind_events, now_t, self.blind_dur)
+        p_shroud = 1.0 if (self.shroud_blind_start_t <= now_t < self.shroud_blind_until_t - 1e-9) else 0.0
+        p_total = 1.0 if p_shroud >= 1.0 else p_on_hit
+        return p_total, p_on_hit, p_shroud
+
+    def hit_recently(self, now_t: float) -> bool:
+        """Read-only check: True iff player has Hit an enemy in the past 4.0s (Agile Succession)."""
+        return bool(self.last_hit_t <= now_t and (now_t - self.last_hit_t) <= 4.0 + 1e-9)
+
+    def integrate_uptimes(self, t_start: float, t_end: float) -> dict[str, float]:
+        """Exact piecewise-constant integral of all tracked conditional probabilities over [t_start, t_end].
+
+        Splits cleanly at every event start/expiry timestamp strictly inside (t_start, t_end) so partial-step
+        expirations are integrated to machine precision without midpoint approximation error.
+        """
+        out = {
+            "biting_frost": 0.0,
+            "agile_rec": 0.0,
+            "crashing_wave": 0.0,
+            "vile_wounds": 0.0,
+            "echoing_frost": 0.0,
+            "echoing_thunder": 0.0,
+            "echoing_flames": 0.0,
+            "blind": 0.0,
+            "blind_on_hit": 0.0,
+            "blind_shroud": 0.0,
+        }
+        if t_end <= t_start + 1e-12:
+            return out
+
+        cuts = {t_start, t_end}
+
+        def _add_cut(ts: float) -> None:
+            if t_start + 1e-12 < ts < t_end - 1e-12:
+                cuts.add(ts)
+
+        _add_cut(self.freeze_start_t)
+        _add_cut(self.freeze_until_t)
+        _add_cut(self.chill_until_t)
+        _add_cut(self.chilled_ground_until_t)
+        if self.last_player_chill_t > -1e8:
+            _add_cut(self.last_player_chill_t)
+            _add_cut(self.last_player_chill_t + 4.0)
+        if self.last_hit_t > -1e8:
+            _add_cut(self.last_hit_t)
+            _add_cut(self.last_hit_t + 4.0)
+        if self.shroud_blind_start_t > -1e8:
+            _add_cut(self.shroud_blind_start_t)
+            _add_cut(self.shroud_blind_until_t)
+
+        for events, dur in (
+            (self.shock_events, 8.0),
+            (self.ignite_events, 5.0),
+            (self.player_shock_rec_events, 4.0),
+            (self.player_ignite_rec_events, 4.0),
+            (self.crit_8s_events, 8.0),
+            (self.blind_events, self.blind_dur),
+        ):
+            for ex, _ in events:
+                _add_cut(ex - dur)
+                _add_cut(ex)
+
+        ordered = sorted(cuts)
+        for a, b in itertools.pairwise(ordered):
+            w = b - a
+            if w <= 1e-12:
+                continue
+            m = 0.5 * (a + b)
+            if self.is_frozen_by_player(m):
+                out["biting_frost"] += w
+            if self.hit_recently(m):
+                out["agile_rec"] += w
+            out["crashing_wave"] += w * self.p_crit_8s(m)
+            out["vile_wounds"] += w * self.p_any_ailment(m)
+            p_ch, p_sh, p_ig = self.echoing_probs(m)
+            out["echoing_frost"] += w * p_ch
+            out["echoing_thunder"] += w * p_sh
+            out["echoing_flames"] += w * p_ig
+            p_bl, p_bl_hit, p_bl_shr = self.blind_probs(m)
+            out["blind"] += w * p_bl
+            out["blind_on_hit"] += w * p_bl_hit
+            out["blind_shroud"] += w * p_bl_shr
+        return out
 
     def taken_and_harness(
         self, now_t: float, *, her_decl_active: bool = False, intimidate_until_t: float = -1.0
@@ -658,6 +1080,10 @@ def eval_v7_build(
     attr_split_override=None,
     full_cycles=False,
     enforce_pool_floor=False,
+    blind_chance_override: float | None = None,
+    shroud_blinds: bool = True,
+    shroud_in_hit_range: bool = True,
+    full_life_uptime_override: float | None = None,
 ):
     vc = V7_VARIANTS[variant_key]
     sp = V7_SUPPORT_PROFILES[sup_key]
@@ -773,6 +1199,7 @@ def eval_v7_build(
     other_es = (g["flat_es"] - g["body_es"] - g["helm_es"] + spec_ward_es) * (1.0 + es_glob / 100.0)
     es = int(v10.lua_round(body_es + helm_es + other_es))
 
+    # Static out-of-combat pre-hit Evasion (STRICTLY 0% Agile Succession / 0% Blind!)
     ev_glob = agg["evasion_pct"] + 30.0  # Act 4 Kaom's Lesson (+30% global EV/ES)
     body_ev = g["body_ev"] * (1.0 + (ev_glob + agg["body_ev_inc"]) / 100.0)
     other_ev = (g["flat_ev"] - g["body_ev"]) * (1.0 + ev_glob / 100.0)
@@ -790,24 +1217,41 @@ def eval_v7_build(
     if min(f_res, c_res, l_res) < 75 or ch_res < min_ch_req:
         return None
 
+    # Hard defense pool floor gates strictly on static Life + ES (NEVER inflated by MoM Mana!).
     pool = life + es
     if enforce_pool_floor and pool < POOL_FLOORS[tier]:
         return None
+    # Exact Mind Over Matter / Chakra of Thought (8% Damage taken from Mana before Life, capped by actual Mana!)
+    mom_pool_static = int(v10.lua_round(compute_mom_pool(life, float(mana), agg["mom_pct"])))
+    pool_with_mom = pool + mom_pool_static
     # Verbatim Keywords.txt:2896: Recovery which Overflows its maximum can be recovered up to 1.5 times that maximum!
     overflow_es = int(v10.lua_round(1.5 * es)) if use_meditate else es
     pool_med = life + overflow_es
-    phys_mh_static = pool
-    phys_mh_med = pool_med
-    ele_mh = int(v10.lua_round(pool / max(0.10, 1.0 - min(f_res, c_res, l_res) / 100.0)))
-    ele_mh_med = int(v10.lua_round(pool_med / max(0.10, 1.0 - min(f_res, c_res, l_res) / 100.0)))
-    chaos_mh = int(v10.lua_round((life + es / 2.0) / max(0.10, 1.0 - ch_res / 100.0)))
-    chaos_mh_med = int(v10.lua_round((life + overflow_es / 2.0) / max(0.10, 1.0 - ch_res / 100.0)))
+    pool_med_with_mom = pool_med + mom_pool_static
+    phys_mh_static = pool_with_mom
+    phys_mh_med = pool_med_with_mom
+    ele_mh = int(v10.lua_round(pool_with_mom / max(0.10, 1.0 - min(f_res, c_res, l_res) / 100.0)))
+    ele_mh_med = int(v10.lua_round(pool_med_with_mom / max(0.10, 1.0 - min(f_res, c_res, l_res) / 100.0)))
+    chaos_mh = int(v10.lua_round((life + mom_pool_static + es / 2.0) / max(0.10, 1.0 - ch_res / 100.0)))
+    chaos_mh_med = int(v10.lua_round((life + mom_pool_static + overflow_es / 2.0) / max(0.10, 1.0 - ch_res / 100.0)))
 
     enemy_acc = 1250.0
     ev_c_static = min(0.95, max(0.0, 1.0 - (1.25 * enemy_acc) / (enemy_acc + (ev_static * 0.25) ** 0.9)))
     ev_c_wd3 = min(0.95, max(0.0, 1.0 - (1.25 * enemy_acc) / (enemy_acc + (ev_wd3 * 0.25) ** 0.9)))
-    ehp_static = int(v10.lua_round(pool / max(0.05, (1.0 - ev_c_static))))
-    ehp_med = int(v10.lua_round(pool_med / max(0.05, (1.0 - ev_c_static))))
+    ehp_static = int(v10.lua_round(pool_with_mom / max(0.05, (1.0 - ev_c_static))))
+    ehp_med = int(v10.lua_round(pool_med_with_mom / max(0.05, (1.0 - ev_c_static))))
+
+    # Killer Instinct: explicit defensive-layer Full Life & Low Life uptime (NEVER hardcoded 100%!)
+    if full_life_uptime_override is not None:
+        full_life_uptime = max(0.0, min(1.0, float(full_life_uptime_override)))
+        low_life_uptime = round(min(0.05, 0.05 * (1.0 - full_life_uptime)), 4)
+    else:
+        full_life_uptime, low_life_uptime = compute_killer_instinct_uptimes(
+            es, overflow_es, ev_c_static, ch_res, use_meditate
+        )
+    killer_instinct_add = (
+        full_life_uptime * agg["inc_atk_full_life"] + low_life_uptime * agg["inc_atk_low_life"]
+    ) / 100.0
 
     # === OFFENSE ===
     acc = (6 * lv + 6 * tot_dex + g["flat_acc"] + agg["acc_flat"]) * (1.0 + agg["acc_pct"] / 100.0)
@@ -833,13 +1277,19 @@ def eval_v7_build(
     cloak_guard = int(v10.lua_round(eff_dark * v10.CLOAK_GUARD_PER_DARK[nonmelee_lv])) if uses_cloak_tier else 0
     shades_total = 3 + int(agg["shade_limit"])
 
-    as_inc = (agg["attack_speed"] + agg["skill_speed"] + g["inc_as"]) / 100.0
+    # Falcon Technique (+1% AS per 20 Dexterity, capped at 12%) + Chakra of Thought (+15% AS while not on Low Mana)
+    falcon_as_pct = compute_falcon_as_pct(tot_dex, agg)
+    as_inc_base = (agg["attack_speed"] + agg["skill_speed"] + g["inc_as"] + falcon_as_pct) / 100.0
+    as_not_low_mana_add = agg["as_not_low_mana"] / 100.0
     as_sup = 0.20 if sp["rapid2"] else (-0.10 if sp["rigwald2"] else 0.0)
-    base_aps_no_sa_sup = 0.5 * (mh["aps"] + oh["aps"]) * (1.0 + as_inc)
-    avg_aps = 0.5 * (mh["aps"] + oh["aps"]) * (1.0 + as_inc + as_sup)
-    sa_strike_aps = avg_aps * 1.10
-    sa_dash_aps = avg_aps * 0.90
+    weapon_avg_aps = 0.5 * (mh["aps"] + oh["aps"])
     cast_spd = 1.0 + agg["skill_speed"] / 100.0
+
+    def _step_timings(not_low_mana: bool) -> tuple[float, float, float]:
+        as_tot = as_inc_base + (as_not_low_mana_add if not_low_mana else 0.0)
+        base_aps = weapon_avg_aps * (1.0 + as_tot)
+        eff_aps = weapon_avg_aps * (1.0 + as_tot + as_sup)
+        return 1.0 / (eff_aps * 1.10), 1.0 / (eff_aps * 0.90), 1.0 / max(0.5, 0.80 * base_aps)
 
     inev = g["inev_crit"]
     crit_inc_base = 1.0 + (agg["crit_chance_inc"] + g["inc_crit"]) / 100.0
@@ -907,6 +1357,8 @@ def eval_v7_build(
         return_split=False,
         is_shade=False,
         ice_bite_on=False,
+        cold_taken_add=0.0,
+        inc_ele_add=0.0,
     ):
         bp = (h["phys"] + g["glob_phys"]) * ad
         bc = h["cold"] * ad
@@ -922,21 +1374,28 @@ def eval_v7_build(
         # M2: For boss hits with Close Combat II, Shades average 1.15x instead of full 1.30x (player melee stays 1.30x)!
         eff_more_g = more_g * (more_cc_shade / more_cc_b) if (is_shade and not is_clear and sp["cc2"]) else more_g
         dp = c_phys * (1.0 + ig + inc_phys) * eff_more_g
-        df = (bf + btot * ex_fire) * (1.0 + ig + inc_fire) * eff_more_g * more_ea * more_fl * unb_ele
-        dc = (c_cold + btot * (ex_cold + ib_cold)) * (1.0 + ig + inc_cold) * eff_more_g * more_ea * unb_ele
-        dl = (bl + btot * ex_light) * (1.0 + ig + inc_light) * eff_more_g * more_ea * more_fl * unb_ele
+        df = (bf + btot * ex_fire) * (1.0 + ig + inc_fire + inc_ele_add) * eff_more_g * more_ea * more_fl * unb_ele
+        dc = (
+            (c_cold + btot * (ex_cold + ib_cold)) * (1.0 + ig + inc_cold + inc_ele_add) * eff_more_g * more_ea * unb_ele
+        )
+        dl = (bl + btot * ex_light) * (1.0 + ig + inc_light + inc_ele_add) * eff_more_g * more_ea * more_fl * unb_ele
         dch = (btot * (ex_chaos + extra_ch_add) + bp * ex_p_ch) * (1.0 + ig + inc_chaos) * eff_more_g
 
         eff_mon_ele = 0.0 if is_clear else mon_ele
         eff_mon_pdr = 0.0 if is_clear else mon_pdr
         eff_mon_ch = 0.0 if is_clear else mon_ch
+        cold_taken_mult = taken_mult + (0.0 if is_clear else cold_taken_add)
 
         if sp["rakiata"] and is_empowered:
             m_en = (1.0 + eff_mon_ele) * taken_mult
             m_ec = (1.0 + eff_mon_ele) * taken_mult
+            m_en_c = (1.0 + eff_mon_ele) * cold_taken_mult
+            m_ec_c = (1.0 + eff_mon_ele) * cold_taken_mult
         else:
             m_en = (1.0 - eff_mon_ele) * taken_mult
             m_ec = (1.0 - (0.0 if has_sunder else eff_mon_ele)) * taken_mult
+            m_en_c = (1.0 - eff_mon_ele) * cold_taken_mult
+            m_ec_c = (1.0 - (0.0 if has_sunder else eff_mon_ele)) * cold_taken_mult
         m_p = (1.0 - eff_mon_pdr) * taken_mult
         m_ch = (1.0 - eff_mon_ch) * taken_mult
 
@@ -944,17 +1403,17 @@ def eval_v7_build(
         if inev and cc > 0.0:
             eff_cm = 1.0 + (cmult - 1.0) * (2.0 * cc / (1.0 + cc))
             p_out = hit_chance * (dp * m_p) * eff_cm
-            c_out = hit_chance * (dc * m_ec) * eff_cm
+            c_out = hit_chance * (dc * m_ec_c) * eff_cm
             f_out = hit_chance * (df * m_ec) * eff_cm
             l_out = hit_chance * (dl * m_ec) * eff_cm
-            o_out = hit_chance * ((df + dc + dl) * m_ec + dch * m_ch) * eff_cm
+            o_out = hit_chance * (dc * m_ec_c + (df + dl) * m_ec + dch * m_ch) * eff_cm
             return (p_out + o_out, p_out, c_out, f_out, l_out) if return_split else (p_out + o_out)
         p_out = hit_chance * (dp * m_p) * ((1.0 - cc) + cc * cmult)
-        c_out = hit_chance * ((1.0 - cc) * (dc * m_en) + cc * (dc * m_ec * cmult))
+        c_out = hit_chance * ((1.0 - cc) * (dc * m_en_c) + cc * (dc * m_ec_c * cmult))
         f_out = hit_chance * ((1.0 - cc) * (df * m_en) + cc * (df * m_ec * cmult))
         l_out = hit_chance * ((1.0 - cc) * (dl * m_en) + cc * (dl * m_ec * cmult))
-        e_nc = (df + dc + dl) * m_en + dch * m_ch
-        e_cr = ((df + dc + dl) * m_ec + dch * m_ch) * cmult
+        e_nc = dc * m_en_c + (df + dl) * m_en + dch * m_ch
+        e_cr = (dc * m_ec_c + (df + dl) * m_ec + dch * m_ch) * cmult
         o_out = hit_chance * ((1.0 - cc) * e_nc + cc * e_cr)
         return (p_out + o_out, p_out, c_out, f_out, l_out) if return_split else (p_out + o_out)
 
@@ -974,6 +1433,8 @@ def eval_v7_build(
         return_split=False,
         is_shade=False,
         ice_bite_on=False,
+        cold_taken_add=0.0,
+        inc_ele_add=0.0,
     ):
         # Minor fix: evaluate MH and OH independently!
         t1, p1, c1, f1, l1 = hand_dmg(
@@ -993,6 +1454,8 @@ def eval_v7_build(
             return_split=True,
             is_shade=is_shade,
             ice_bite_on=ice_bite_on,
+            cold_taken_add=cold_taken_add,
+            inc_ele_add=inc_ele_add,
         )
         t2, p2, c2, f2, l2 = hand_dmg(
             oh,
@@ -1011,16 +1474,26 @@ def eval_v7_build(
             return_split=True,
             is_shade=is_shade,
             ice_bite_on=ice_bite_on,
+            cold_taken_add=cold_taken_add,
+            inc_ele_add=inc_ele_add,
         )
         return (t1 + t2, p1 + p2, c1 + c2, f1 + f2, l1 + l2) if return_split else (t1 + t2)
 
-    def ee_hit_dmg(cw, is_boss=True, taken_mult=1.0, below_max_dark=False):
+    def ee_hit_dmg(
+        cw,
+        is_boss=True,
+        taken_mult=1.0,
+        below_max_dark=False,
+        cold_taken_add=0.0,
+        inc_cond_add=0.0,
+        inc_ele_add=0.0,
+    ):
         if not vc["use_ee"]:
             return 0.0
         ad_f, ad_c, ad_l = v10.EE_AD[ee_gem_lv]
         inc_ee = (
             agg["inc_attack"] + agg["inc_dagger"] + agg["herald_inc_dmg"] + (agg["inc_hit_boss"] if is_boss else 0.0)
-        ) / 100.0
+        ) / 100.0 + inc_cond_add
         inc_a = agg["inc_area"] / 100.0
         inc_pr = agg["inc_proj"] / 100.0
         ee_more = 1.25
@@ -1032,8 +1505,11 @@ def eval_v7_build(
         cc = get_crit(mh["local_crit"], cw, False, below_max_dark)
         eff_ele = mon_ele if is_boss else 0.0
         eff_ch = mon_ch if is_boss else 0.0
+        cold_taken_mult = taken_mult + (cold_taken_add if is_boss else 0.0)
         m_en = (1.0 - eff_ele) * taken_mult
         m_ec = (1.0 - (0.0 if has_sunder else eff_ele)) * taken_mult
+        m_en_c = (1.0 - eff_ele) * cold_taken_mult
+        m_ec_c = (1.0 - (0.0 if has_sunder else eff_ele)) * cold_taken_mult
         m_ch = (1.0 - eff_ch) * taken_mult
 
         def sub(ad, conv, area=False, proj=False):
@@ -1045,15 +1521,15 @@ def eval_v7_build(
                 bc += bp
             btot = bf + bc + bl
             ig = inc_ee + (inc_a if area else 0.0) + (inc_pr if proj else 0.0)
-            df = (bf + btot * ee_f) * (1.0 + ig + inc_fire) * ee_more
-            dc = (bc + btot * ee_c) * (1.0 + ig + inc_cold) * ee_more
-            dl = (bl + btot * ee_l) * (1.0 + ig + inc_light) * ee_more
+            df = (bf + btot * ee_f) * (1.0 + ig + inc_fire + inc_ele_add) * ee_more
+            dc = (bc + btot * ee_c) * (1.0 + ig + inc_cold + inc_ele_add) * ee_more
+            dl = (bl + btot * ee_l) * (1.0 + ig + inc_light + inc_ele_add) * ee_more
             dch = (btot * ee_ch) * (1.0 + ig + inc_chaos)
             if inev and cc > 0.0:
                 eff_cm = 1.0 + (cm_ee - 1.0) * (2.0 * cc / (1.0 + cc))
-                return hit_chance * ((df + dc + dl) * m_ec + dch * m_ch) * eff_cm
-            nc = (df + dc + dl) * m_en + dch * m_ch
-            cr = ((df + dc + dl) * m_ec + dch * m_ch) * cm_ee
+                return hit_chance * (dc * m_ec_c + (df + dl) * m_ec + dch * m_ch) * eff_cm
+            nc = dc * m_en_c + (df + dl) * m_en + dch * m_ch
+            cr = (dc * m_ec_c + (df + dl) * m_ec + dch * m_ch) * cm_ee
             return hit_chance * ((1.0 - cc) * nc + cc * cr)
 
         tot_att = float(tot_str + tot_dex + tot_int)
@@ -1067,17 +1543,6 @@ def eval_v7_build(
 
     # M3 fix: include parsed Shade duration modifiers from tree + 20Q Shadow Assault!
     shade_dur = 6.0 * (1.0 + 0.20 + agg["shade_dur_inc"] / 100.0)
-    clr_taken = 1.10 if her_decl_active else 1.0  # Entering pack Presence triggers 4s Intimidate (+10% inc taken)
-    mg_clr = more_cc_c * more_rig
-    s1_c = dw_hit(sa_s_ad, 0, inc_gen_clear, mg_clr, cm_base, 0.0, False, clr_taken, is_clear=True)
-    s2_c = hand_dmg(mh, sa_s_ad, 0, inc_gen_clear, mg_clr, cm_base, 0.0, False, clr_taken, is_clear=True)
-    d1_c = dw_hit(sa_d_ad, 0, inc_gen_clear, mg_clr, cm_base, 0.0, False, clr_taken, is_clear=True)
-    t_seq = 2.0 / sa_strike_aps + 1.0 / sa_dash_aps
-    clear_shades = min(shades_total, max(1, int(shade_dur / max(0.1, t_seq))))
-    p1 = hit_chance * (1.0 if inev else crit_0)
-    p2 = 1.0 - (1.0 - p1) ** 2
-    ee_clr_p = (min(t_seq / ee_cd, 2.0 * p2 + p1)) if vc["use_ee"] else 0.0
-    clear_dps = (s1_c + s2_c + s1_c + clear_shades * d1_c + ee_clr_p * ee_hit_dmg(0, False, clr_taken)) / t_seq
 
     # 2. CONTINUOUS 30-CYCLE DISCRETE-EVENT BOSS TIMELINE (5 warmup + 25 steady!)
     glory_gen_mult = 1.0 + g.get("inc_glory_gen", 0.0) / 100.0
@@ -1092,9 +1557,6 @@ def eval_v7_build(
         shroud_sw_mult = 1.50
     t_whisp = 0.80 / cast_spd
     t_ecl_cast = 0.75 / cast_spd
-    t_shroud = 1.0 / max(0.5, 0.80 * base_aps_no_sa_sup)
-    dt_s = 1.0 / sa_strike_aps
-    dt_d = 1.0 / sa_dash_aps
     mg_boss = more_cc_b * more_iso * more_rig
 
     cost_div = 1.0 + agg["mana_cost_eff"] / 100.0
@@ -1106,16 +1568,21 @@ def eval_v7_build(
     ecl_one_cost = (v10.ECLIPSE_MANA[nonmelee_lv] * 0.60) / cost_div
 
     clarity_reg = 50.0 if vc["uses_clarity2"] else 0.0
-    # Act 3 Venom Draught of Clarity (+25% Mana Regeneration Rate) + Act 4 Goddess of Justice (+30% Flask Mana Recovery)!
+    # Act 3 Venom Draught of Clarity (+25% Mana Regeneration Rate) + Act 4 Goddess of Justice (+30% Flask Mana Recovery)
+    # + parsed tree Flask Mana Recovery (Combat Alchemy +30%, Altered Brain Chemistry +40%)!
+    # Note: Altered Brain Chemistry's "+10% Mana Recovery Rate if you've used a Mana Flask in past 8s" is strictly 0%
+    # because Lavianga's Spirits cannot be Used (Laviangas_Spirits.txt) and Early uses zero-flask sustain!
     tot_mreg_pct = g["mana_regen_pct"] + agg["mana_regen_pct"] + clarity_reg + 25.0
     tot_mreg_ecl = tot_mreg_pct + agg["stealth_mana_regen"]
+    flask_mana_rec_pct = 30.0 + agg["flask_mana_rec_inc"]
     base_reg_norm = (0.04 * mana) * (1.0 + tot_mreg_pct / 100.0)
     base_reg_ecl = (0.04 * mana) * (1.0 + tot_mreg_ecl / 100.0)
     # Verbatim Lavianga's Spirits 20Q (Laviangas_Spirits.txt): 185 base Mana over 2.0s * (1 - roll/100) * 1.20 (20Q);
-    # Act 4 Goddess of Justice (+30% increased Flask Mana Recovery) stacks ADDITIVELY with Celestial Concoction Mana Regen!
+    # Flask Mana Recovery stacks ADDITIVELY with Celestial Concoction Mana Regen!
     lav_base = (185.0 * (1.0 - lavianga_roll_pct / 100.0) * 1.20 / 2.0) if tier != "early" else 0.0
-    lav_norm = lav_base * (1.0 + (tot_mreg_pct + 30.0) / 100.0)
-    lav_ecl = lav_base * (1.0 + (tot_mreg_ecl + 30.0) / 100.0)
+    lav_norm = lav_base * (1.0 + (tot_mreg_pct + flask_mana_rec_pct) / 100.0)
+    lav_ecl = lav_base * (1.0 + (tot_mreg_ecl + flask_mana_rec_pct) / 100.0)
+    mreg_not_low_extra_ps = (0.04 * mana + lav_base) * (agg["mreg_not_low_mana"] / 100.0)
     shroud_shade_dur = 6.0 * (1.0 + agg["shade_dur_inc"] / 100.0)
     m_leech_pct = g.get("phys_mana_leech", 0.0)
 
@@ -1125,8 +1592,21 @@ def eval_v7_build(
     unb_dur = {17: 9.6, 19: 9.8, 20: 9.9}[unb_lv] * 1.35
     unb_cd = 12.0 / 1.40
     freeze_buildup_mult = 1.0 + agg["freeze_buildup_inc"] / 100.0
+    freeze_dur_mult = max(0.1, 1.0 + agg["freeze_dur_inc"] / 100.0)
+    chill_dur_mult = max(0.1, 1.0 + agg["chill_dur_inc"] / 100.0)
     shock_chance_mult = 1.0 + agg["shock_chance_inc"] / 100.0
     chill_mag_mult = 1.0 + agg["chill_mag"] / 100.0
+    if blind_chance_override is not None:
+        blind_chance_on_hit = max(0.0, min(1.0, float(blind_chance_override)))
+    else:
+        blind_chance_on_hit = max(
+            0.0,
+            min(
+                1.0,
+                (agg["blind_chance_on_hit"] + g.get("blind_chance_on_hit", 0.0)) / 100.0
+                + (0.20 if sp.get("blind_sup", False) else 0.0),
+            ),
+        )
 
     def _ee_try_trigger(now_t, p_crit_event, active_cds):
         if not vc["use_ee"]:
@@ -1163,14 +1643,17 @@ def eval_v7_build(
     shroud_amb_ready = False
     combo_step = 0
 
-    # M1/MAJ-1/MAJ-4: Honest ailment tracker (separate player/Shade Freeze buildup, threshold-gated Chill,
-    # rolling-duration Shock & Flammability->Ignite, player-hit-only Unbound Fury)!
+    # M1/MAJ-1/MAJ-4/Batch 2B: Honest combat-state ailment, Blind, Crit-history, and Hit-history tracker!
     ail = AilmentTracker(
         boss_ail_thresh=5_000_000.0,
         freeze_buildup_mult=freeze_buildup_mult,
+        freeze_dur_mult=freeze_dur_mult,
+        chill_dur_mult=chill_dur_mult,
         shock_chance_mult=shock_chance_mult,
         chill_mag_mult=chill_mag_mult,
         shock_val=shock_val,
+        frozen_cold_taken_add=agg["frozen_cold_taken"] / 100.0,
+        blind_chance_on_hit=blind_chance_on_hit,
         use_unbound=bool(vc["use_unbound"]),
         has_ice_bite2=has_ice_bite2,
         has_harness=has_harness,
@@ -1190,6 +1673,19 @@ def eval_v7_build(
     ss_ecl_time = ss_norm_time = ss_ecl_dmg = ss_norm_dmg = 0.0
     ss_ecl_mana = ss_norm_mana = ss_ee_ecl = ss_ee_norm = 0.0
     ss_unb_time = 0.0
+    ss_biting_frost_time = 0.0
+    ss_chakra_as_time = 0.0
+    ss_chakra_as_time_ecl = 0.0
+    ss_chakra_as_time_norm = 0.0
+    ss_crashing_wave_time = 0.0
+    ss_vile_wounds_time = 0.0
+    ss_echoing_frost_time = 0.0
+    ss_echoing_thunder_time = 0.0
+    ss_echoing_flames_time = 0.0
+    ss_agile_rec_time = 0.0
+    ss_blind_time = 0.0
+    ss_blind_on_hit_time = 0.0
+    ss_blind_shroud_time = 0.0
     ss_ecl_durs, ss_recharge_durs = [], []
     ecl_first_dmg = 0.0
     ecl_first_dur = 7.0
@@ -1203,6 +1699,7 @@ def eval_v7_build(
 
     mana_cur = float(mana)
     min_mana_pool = float(mana)
+    low_mana_thresh = 0.35 * float(mana)
     oom_events = 0
     active_m_leeches = []
     ss_m_leech_ecl = ss_m_leech_norm = 0.0
@@ -1220,13 +1717,42 @@ def eval_v7_build(
             unb_end_t = now_t + unb_dur
             unb_cd_ready_t = now_t + unb_cd
 
-    def _on_player_hits(now_t, player_group, shade_group=None):
+    def _on_player_hits(now_t, player_group, shade_group=None, p_hit_crit=0.0):
         nonlocal has_crit_hit
         has_crit_hit = True
-        ail.on_hits(now_t, player_group, shade_group=shade_group, unb_on=_is_unbound(now_t), in_steady=in_steady)
+        ail.on_hits(
+            now_t,
+            player_group,
+            shade_group=shade_group,
+            unb_on=_is_unbound(now_t),
+            in_steady=in_steady,
+            p_hit_crit=p_hit_crit,
+        )
 
     def _taken_and_harness(now_t):
         return ail.taken_and_harness(now_t, her_decl_active=her_decl_active, intimidate_until_t=intimidate_until_t)
+
+    def _hit_conditional_mods(now_t: float) -> tuple[float, float, float, float]:
+        """Evaluate all combat-state conditional modifiers at now_t BEFORE this hit updates state."""
+        taken_m, h_add = _taken_and_harness(now_t)
+        cold_t_add = ail.cold_taken_add(now_t)
+        p_crit8 = ail.p_crit_8s(now_t)
+        p_ail = ail.p_any_ailment(now_t)
+        p_ch_r, p_sh_r, p_ig_r = ail.echoing_probs(now_t)
+        p_bl, _, _ = ail.blind_probs(now_t)
+        inc_gen_add = (
+            h_add
+            + p_crit8 * (agg["inc_dmg_crit_8s"] / 100.0)
+            + p_ail * (agg["inc_hit_vs_ailment"] / 100.0)
+            + p_bl * (agg["inc_hit_vs_blinded"] / 100.0)
+            + killer_instinct_add
+        )
+        inc_ele_add = (
+            p_ch_r * (agg["inc_ele_chilled_rec"] / 100.0)
+            + p_sh_r * (agg["inc_ele_shocked_rec"] / 100.0)
+            + p_ig_r * (agg["inc_ele_ignited_rec"] / 100.0)
+        )
+        return taken_m, cold_t_add, inc_gen_add, inc_ele_add
 
     def _tick_shroud_cd(dt_step, in_stealth_now):
         nonlocal shroud_charges, shroud_cd_rem
@@ -1251,13 +1777,32 @@ def eval_v7_build(
             glory = min(100.0, glory + actual_gain * glory_gen_mult)
 
     def _advance_mana(dt_step, is_ecl, spend, hit_tot=0.0, hit_phys=0.0):
-        nonlocal mana_cur, min_mana_pool, oom_events, active_m_leeches, ss_m_leech_ecl, ss_m_leech_norm, ss_unb_time
+        nonlocal mana_cur, min_mana_pool, oom_events, active_m_leeches
+        nonlocal ss_m_leech_ecl, ss_m_leech_norm, ss_unb_time
+        nonlocal ss_biting_frost_time, ss_chakra_as_time, ss_chakra_as_time_ecl, ss_chakra_as_time_norm
+        nonlocal ss_crashing_wave_time, ss_vile_wounds_time
+        nonlocal ss_echoing_frost_time, ss_echoing_thunder_time, ss_echoing_flames_time
+        nonlocal ss_agile_rec_time, ss_blind_time, ss_blind_on_hit_time, ss_blind_shroud_time
         t_start = t_now - dt_step
-        # Exact [unb_start_t, unb_end_t] interval overlap (fixes M6 retroactive credit!)
-        if in_steady and vc["use_unbound"] and unb_end_t > unb_start_t:
-            ov = min(t_now, unb_end_t) - max(t_start, unb_start_t)
-            if ov > 0.0:
-                ss_unb_time += ov
+        if in_steady and dt_step > 0.0:
+            # Exact [unb_start_t, unb_end_t] interval overlap (fixes M6 retroactive credit!)
+            if vc["use_unbound"] and unb_end_t > unb_start_t:
+                ov = min(t_now, unb_end_t) - max(t_start, unb_start_t)
+                if ov > 0.0:
+                    ss_unb_time += ov
+            # Exact piecewise-constant integration splitting at every event start/expiry inside (t_start, t_now),
+            # evaluated BEFORE any new hit/Shroud events at t_now are applied!
+            integ = ail.integrate_uptimes(t_start, t_now)
+            ss_biting_frost_time += integ["biting_frost"]
+            ss_agile_rec_time += integ["agile_rec"]
+            ss_crashing_wave_time += integ["crashing_wave"]
+            ss_vile_wounds_time += integ["vile_wounds"]
+            ss_echoing_frost_time += integ["echoing_frost"]
+            ss_echoing_thunder_time += integ["echoing_thunder"]
+            ss_echoing_flames_time += integ["echoing_flames"]
+            ss_blind_time += integ["blind"]
+            ss_blind_on_hit_time += integ["blind_on_hit"]
+            ss_blind_shroud_time += integ["blind_shroud"]
         # M3/M5: Strict affordability gate BEFORE spending — unaffordable cast fails (0 damage, no mana spent)!
         affordable = mana_cur >= spend - 1e-6
         if not affordable:
@@ -1274,26 +1819,61 @@ def eval_v7_build(
             seg_dt = nxt_t - cur_t
             l_now = max((rt for _, rt in active_m_leeches), default=0.0) if mana_cur < mana - 1e-6 else 0.0
             prev_m = mana_cur
-            mana_cur += (reg_ps + l_now) * seg_dt
-            if mana_cur >= mana - 1e-9:
-                if l_now > 0.0 and (reg_ps + l_now) > 1e-9:
-                    t_fill = max(0.0, float(mana) - prev_m) / (reg_ps + l_now)
-                    l_gain = l_now * min(seg_dt, t_fill)
-                    if in_steady:
-                        if is_ecl:
-                            ss_m_leech_ecl += l_gain
-                        else:
-                            ss_m_leech_norm += l_gain
-                mana_cur = float(mana)
-                active_m_leeches.clear()
-            else:
-                if l_now > 0.0 and in_steady:
+            r_low = reg_ps + l_now
+            r_hi = reg_ps + mreg_not_low_extra_ps + l_now
+            non_low_dt = 0.0
+            l_gain = 0.0
+            if prev_m > low_mana_thresh:
+                # Entire sub-segment is strictly above 35% Low Mana threshold
+                non_low_dt = seg_dt
+                mana_cur = prev_m + r_hi * seg_dt
+                if mana_cur >= mana - 1e-9:
+                    if l_now > 0.0 and r_hi > 1e-9:
+                        l_gain = l_now * min(seg_dt, max(0.0, float(mana) - prev_m) / r_hi)
+                    mana_cur = float(mana)
+                    active_m_leeches.clear()
+                elif l_now > 0.0:
                     l_gain = l_now * seg_dt
-                    if in_steady:
-                        if is_ecl:
-                            ss_m_leech_ecl += l_gain
-                        else:
-                            ss_m_leech_norm += l_gain
+            elif r_low > 1e-9 and prev_m + r_low * seg_dt > low_mana_thresh:
+                # Exact mid-step crossing of 0.35 * max_mana: low-mana regen over dt_low, non-low regen over dt_hi!
+                dt_low = max(0.0, (low_mana_thresh - prev_m) / r_low)
+                dt_hi = max(0.0, seg_dt - dt_low)
+                non_low_dt = dt_hi
+                l_gain_low = l_now * dt_low if l_now > 0.0 else 0.0
+                mana_cur = low_mana_thresh + r_hi * dt_hi
+                if mana_cur >= mana - 1e-9:
+                    l_gain_hi = (
+                        l_now * min(dt_hi, max(0.0, float(mana) - low_mana_thresh) / r_hi)
+                        if (l_now > 0.0 and r_hi > 1e-9)
+                        else 0.0
+                    )
+                    l_gain = l_gain_low + l_gain_hi
+                    mana_cur = float(mana)
+                    active_m_leeches.clear()
+                else:
+                    l_gain = l_gain_low + (l_now * dt_hi if l_now > 0.0 else 0.0)
+            else:
+                # Stays at or below 35% Low Mana threshold for the entire sub-segment
+                mana_cur = prev_m + r_low * seg_dt
+                if mana_cur >= mana - 1e-9:
+                    if l_now > 0.0 and r_low > 1e-9:
+                        l_gain = l_now * min(seg_dt, max(0.0, float(mana) - prev_m) / r_low)
+                    mana_cur = float(mana)
+                    active_m_leeches.clear()
+                elif l_now > 0.0:
+                    l_gain = l_now * seg_dt
+            if in_steady:
+                if non_low_dt > 0.0:
+                    ss_chakra_as_time += non_low_dt
+                    if is_ecl:
+                        ss_chakra_as_time_ecl += non_low_dt
+                    else:
+                        ss_chakra_as_time_norm += non_low_dt
+                if l_gain > 0.0:
+                    if is_ecl:
+                        ss_m_leech_ecl += l_gain
+                    else:
+                        ss_m_leech_norm += l_gain
             cur_t = nxt_t
         if affordable and hit_tot > 0.0 and hit_phys > 0.0 and m_leech_pct > 0.0 and mana_cur < mana - 1e-6:
             rt_new = _mana_leech_rate(hit_tot, hit_phys)
@@ -1337,6 +1917,19 @@ def eval_v7_build(
                             "m_leech_rec_ecl": ss_m_leech_ecl,
                             "m_leech_rec_norm": ss_m_leech_norm,
                             "unb_time": ss_unb_time,
+                            "biting_frost_time": ss_biting_frost_time,
+                            "chakra_as_time": ss_chakra_as_time,
+                            "chakra_as_time_ecl": ss_chakra_as_time_ecl,
+                            "chakra_as_time_norm": ss_chakra_as_time_norm,
+                            "crashing_wave_time": ss_crashing_wave_time,
+                            "vile_wounds_time": ss_vile_wounds_time,
+                            "echoing_frost_time": ss_echoing_frost_time,
+                            "echoing_thunder_time": ss_echoing_thunder_time,
+                            "echoing_flames_time": ss_echoing_flames_time,
+                            "agile_rec_time": ss_agile_rec_time,
+                            "blind_time": ss_blind_time,
+                            "blind_on_hit_time": ss_blind_on_hit_time,
+                            "blind_shroud_time": ss_blind_shroud_time,
                             "ecl_durs": list(ss_ecl_durs),
                             "recharge_durs": list(ss_recharge_durs),
                         }
@@ -1398,10 +1991,11 @@ def eval_v7_build(
                 and dark >= 15.0
                 and (glory < shroud_glory_gate or dark >= float(max_dark) - 2.0)
             ):
-                t_now += t_shroud
+                _, _, t_shroud_cur = _step_timings(mana_cur > low_mana_thresh)
+                t_now += t_shroud_cur
                 if in_steady:
-                    ss_norm_time += t_shroud
-                if not _advance_mana(t_shroud, False, shroud_one_cost):
+                    ss_norm_time += t_shroud_cur
+                if not _advance_mana(t_shroud_cur, False, shroud_one_cost):
                     continue
                 shroud_charges -= 1
                 if shroud_charges == shroud_max_ch - 1:
@@ -1409,10 +2003,12 @@ def eval_v7_build(
                 if in_steady:
                     ss_norm_mana += shroud_one_cost
                 # Stealth.txt:53: Cooldowns do NOT recover while in actual Shroud Stealth!
-                if next_whisp_t > t_now - t_shroud:
-                    next_whisp_t += t_shroud
+                if next_whisp_t > t_now - t_shroud_cur:
+                    next_whisp_t += t_shroud_cur
                 _spawn_shade(t_now, from_shroud=True)
-                _gain_dark_and_glory(10.0 + (3.0 * t_shroud if has_crit_hit else 0.0))
+                # Verbatim Shroud.txt: Hits targets within 2.5m (Can't be Evaded) & Blinds Unique monsters within 8m (4.0s)!
+                ail.on_shroud_cast(t_now, applies_blind=shroud_blinds, hits_target=shroud_in_hit_range)
+                _gain_dark_and_glory(10.0 + (3.0 * t_shroud_cur if has_crit_hit else 0.0))
                 if t_now >= next_whisp_t:
                     t_now += t_whisp
                     if in_steady:
@@ -1428,9 +2024,10 @@ def eval_v7_build(
                 continue
 
             if shroud_amb_ready:
-                t_now += dt_d
+                _, dt_d_cur, _ = _step_timings(mana_cur > low_mana_thresh)
+                t_now += dt_d_cur
                 if in_steady:
-                    ss_norm_time += dt_d
+                    ss_norm_time += dt_d_cur
                 # Leaving actual Shroud Stealth on Ambush -> re-enter enemy Presence -> refreshes 4.0s Intimidate!
                 if her_decl_active:
                     intimidate_until_t = max(intimidate_until_t, t_now + 4.0)
@@ -1441,7 +2038,7 @@ def eval_v7_build(
                 ex_ch = whisp_ch if whisp_charges > 0 else 0.0
                 _prune_shades(t_now)
                 unb_on = _is_unbound(t_now)
-                t_mult, h_add = _taken_and_harness(t_now)
+                t_mult, cold_t_add, inc_cond_add, ele_cond_add = _hit_conditional_mods(t_now)
                 ib_on = t_now < ail.ice_bite_until_t
                 sh_p, sh_p_ph, sh_p_cold, sh_p_fire, sh_p_light = dw_hit(
                     sa_s_ad,
@@ -1455,20 +2052,20 @@ def eval_v7_build(
                     below_dark,
                     unb_on,
                     False,
-                    h_add,
+                    inc_cond_add,
                     return_split=True,
                     is_shade=False,
                     ice_bite_on=ib_on,
+                    cold_taken_add=cold_t_add,
+                    inc_ele_add=ele_cond_add,
                 )
-                p_c2 = (
-                    1.0
-                    - (1.0 - hit_chance * (1.0 if inev else get_crit(mh["local_crit"], cw_s, True, below_dark))) ** 2
-                )
+                p_hit_c = hit_chance * (1.0 if inev else get_crit(mh["local_crit"], cw_s, True, below_dark))
+                p_c2 = 1.0 - (1.0 - p_hit_c) ** 2
                 p_ee = _ee_try_trigger(t_now, p_c2, ee_cds) if mana_cur >= sa_cost - 1e-6 else 0.0
                 step_spend = sa_cost + p_ee * ee_cost
-                if not _advance_mana(dt_d, False, step_spend, hit_tot=0.5 * sh_p, hit_phys=0.5 * sh_p_ph):
+                if not _advance_mana(dt_d_cur, False, step_spend, hit_tot=0.5 * sh_p, hit_phys=0.5 * sh_p_ph):
                     if has_crit_hit:
-                        _gain_dark_and_glory(3.0 * dt_d)
+                        _gain_dark_and_glory(3.0 * dt_d_cur)
                     shroud_amb_ready = False
                     combo_step = 0
                     continue
@@ -1489,12 +2086,22 @@ def eval_v7_build(
                     below_dark,
                     unb_on,
                     False,
-                    h_add,
+                    inc_cond_add,
                     return_split=True,
                     is_shade=True,
                     ice_bite_on=ib_on,
+                    cold_taken_add=cold_t_add,
+                    inc_ele_add=ele_cond_add,
                 )
-                ee_d = p_ee * ee_hit_dmg(cw_s, True, t_mult, below_dark)
+                ee_d = p_ee * ee_hit_dmg(
+                    cw_s,
+                    True,
+                    t_mult,
+                    below_dark,
+                    cold_taken_add=cold_t_add,
+                    inc_cond_add=inc_cond_add,
+                    inc_ele_add=ele_cond_add,
+                )
                 tot_h = sh_p + n_sh * sh_s + ee_d
                 cum_dmg += tot_h
                 if ttk_5m is None and cum_dmg >= 5_040_000.0:
@@ -1511,8 +2118,9 @@ def eval_v7_build(
                     shade_group=(2 * n_sh, n_sh * sh_s, n_sh * sh_s_cold, n_sh * sh_s_fire, n_sh * sh_s_light)
                     if n_sh > 0
                     else None,
+                    p_hit_crit=p_hit_c,
                 )
-                _gain_dark_and_glory(3.0 * dt_d)
+                _gain_dark_and_glory(3.0 * dt_d_cur)
                 _try_pop_unbound(t_now, force=False)
                 cw_inf = min(10, round(2.0 * n_sh * hit_chance))
                 if cw_inf > 0:
@@ -1521,7 +2129,8 @@ def eval_v7_build(
                 combo_step = 0
                 continue
 
-            step_dt = dt_d if combo_step == 2 else dt_s
+            dt_s_cur, dt_d_cur, _ = _step_timings(mana_cur > low_mana_thresh)
+            step_dt = dt_d_cur if combo_step == 2 else dt_s_cur
             t_now += step_dt
             if in_steady:
                 ss_norm_time += step_dt
@@ -1532,8 +2141,9 @@ def eval_v7_build(
             cw_s = min(10, sum(st for exp_t, st in cw_events if t_now < exp_t))
             ex_ch = whisp_ch if whisp_charges > 0 else 0.0
             unb_on = _is_unbound(t_now)
-            t_mult, h_add = _taken_and_harness(t_now)
+            t_mult, cold_t_add, inc_cond_add, ele_cond_add = _hit_conditional_mods(t_now)
             ib_on = t_now < ail.ice_bite_until_t
+            p_hit_c = hit_chance * (1.0 if inev else get_crit(mh["local_crit"], cw_s, False, below_dark))
             if combo_step == 0:
                 h_d, h_ph, h_cold, h_fire, h_light = dw_hit(
                     sa_s_ad,
@@ -1547,14 +2157,13 @@ def eval_v7_build(
                     below_dark,
                     unb_on,
                     False,
-                    h_add,
+                    inc_cond_add,
                     return_split=True,
                     ice_bite_on=ib_on,
+                    cold_taken_add=cold_t_add,
+                    inc_ele_add=ele_cond_add,
                 )
-                p_tr = (
-                    1.0
-                    - (1.0 - hit_chance * (1.0 if inev else get_crit(mh["local_crit"], cw_s, False, below_dark))) ** 2
-                )
+                p_tr = 1.0 - (1.0 - p_hit_c) ** 2
                 n_pl = 2
                 leech_t, leech_p = 0.5 * h_d, 0.5 * h_ph
                 pl_tot_step = h_d
@@ -1572,11 +2181,13 @@ def eval_v7_build(
                     below_dark,
                     unb_on,
                     False,
-                    h_add,
+                    inc_cond_add,
                     return_split=True,
                     ice_bite_on=ib_on,
+                    cold_taken_add=cold_t_add,
+                    inc_ele_add=ele_cond_add,
                 )
-                p_tr = hit_chance * (1.0 if inev else get_crit(mh["local_crit"], cw_s, False, below_dark))
+                p_tr = p_hit_c
                 n_pl = 1
                 leech_t, leech_p = h_d, h_ph
                 pl_tot_step = h_d
@@ -1593,14 +2204,13 @@ def eval_v7_build(
                     below_dark,
                     unb_on,
                     False,
-                    h_add,
+                    inc_cond_add,
                     return_split=True,
                     ice_bite_on=ib_on,
+                    cold_taken_add=cold_t_add,
+                    inc_ele_add=ele_cond_add,
                 )
-                p_tr = (
-                    1.0
-                    - (1.0 - hit_chance * (1.0 if inev else get_crit(mh["local_crit"], cw_s, False, below_dark))) ** 2
-                )
+                p_tr = 1.0 - (1.0 - p_hit_c) ** 2
                 n_pl = 2
                 leech_t, leech_p = 0.5 * p_d, 0.5 * p_ph
                 pl_tot_step = p_d
@@ -1627,10 +2237,12 @@ def eval_v7_build(
                     below_dark,
                     unb_on,
                     False,
-                    h_add,
+                    inc_cond_add,
                     return_split=True,
                     is_shade=True,
                     ice_bite_on=ib_on,
+                    cold_taken_add=cold_t_add,
+                    inc_ele_add=ele_cond_add,
                 )
                 h_d = p_d + n_sh * s_d
                 if n_sh > 0:
@@ -1638,7 +2250,15 @@ def eval_v7_build(
                 cw_inf = min(10, round(2.0 * n_sh * hit_chance))
                 if cw_inf > 0:
                     cw_events.append((t_now + 8.0, cw_inf))
-            ee_d = p_ee * ee_hit_dmg(cw_s, True, t_mult, below_dark)
+            ee_d = p_ee * ee_hit_dmg(
+                cw_s,
+                True,
+                t_mult,
+                below_dark,
+                cold_taken_add=cold_t_add,
+                inc_cond_add=inc_cond_add,
+                inc_ele_add=ele_cond_add,
+            )
             tot_h = h_d + ee_d
             cum_dmg += tot_h
             if ttk_5m is None and cum_dmg >= 5_040_000.0:
@@ -1653,11 +2273,13 @@ def eval_v7_build(
                 t_now,
                 (n_pl, pl_tot_step, h_cold, h_fire, h_light),
                 shade_group=shade_grp_step,
+                p_hit_crit=p_hit_c,
             )
             _try_pop_unbound(t_now, force=False)
             combo_step = (combo_step + 1) % 3
         else:
-            if t_now + dt_d > ecl_end_t:
+            _, dt_d_cur, _ = _step_timings(mana_cur > low_mana_thresh)
+            if t_now + dt_d_cur > ecl_end_t:
                 rem_t = max(0.0, ecl_end_t - t_now)
                 if rem_t > 1e-9:
                     t_now = ecl_end_t
@@ -1681,7 +2303,7 @@ def eval_v7_build(
                 norm_start_t = t_now
                 combo_step = 0
                 continue
-            if t_now >= next_whisp_t and (t_now + t_whisp + 2 * dt_d <= ecl_end_t):
+            if t_now >= next_whisp_t and (t_now + t_whisp + 2 * dt_d_cur <= ecl_end_t):
                 t_now += t_whisp
                 if in_steady:
                     ss_ecl_time += t_whisp
@@ -1693,11 +2315,11 @@ def eval_v7_build(
                     whisp_charges = 2
                     next_whisp_t = t_now + whisp_cd
                 continue
-            t_now += dt_d
+            t_now += dt_d_cur
             if in_steady:
-                ss_ecl_time += dt_d
-            _pause_shades(dt_d)
-            _tick_shroud_cd(dt_d, False)
+                ss_ecl_time += dt_d_cur
+            _pause_shades(dt_d_cur)
+            _tick_shroud_cd(dt_d_cur, False)
             elapsed_ecl = t_now - ecl_start_t
             cur_ecl_dark = (
                 min(float(max_dark), ecl_start_dark + 0.6 * min(5.0, elapsed_ecl)) if elapsed_ecl <= 5.0 else 0.0
@@ -1707,7 +2329,7 @@ def eval_v7_build(
             ex_ch = whisp_ch if whisp_charges > 0 else 0.0
             _try_pop_unbound(t_now, force=True)
             unb_on = _is_unbound(t_now)
-            t_mult, h_add = _taken_and_harness(t_now)
+            t_mult, cold_t_add, inc_cond_add, ele_cond_add = _hit_conditional_mods(t_now)
             mg_e = mg_boss * dark_more
             ib_on = t_now < ail.ice_bite_until_t
             p_d, p_ph, p_cold, p_fire, p_light = dw_hit(
@@ -1722,17 +2344,18 @@ def eval_v7_build(
                 below_dark,
                 unb_on,
                 False,
-                h_add,
+                inc_cond_add,
                 return_split=True,
                 is_shade=False,
                 ice_bite_on=ib_on,
+                cold_taken_add=cold_t_add,
+                inc_ele_add=ele_cond_add,
             )
-            p_crit_2 = (
-                1.0 - (1.0 - hit_chance * (1.0 if inev else get_crit(mh["local_crit"], cw_s, True, below_dark))) ** 2
-            )
+            p_hit_c = hit_chance * (1.0 if inev else get_crit(mh["local_crit"], cw_s, True, below_dark))
+            p_crit_2 = 1.0 - (1.0 - p_hit_c) ** 2
             p_ee = _ee_try_trigger(t_now, p_crit_2, ee_cds) if mana_cur >= sa_cost - 1e-6 else 0.0
             step_spend = sa_cost + p_ee * ee_cost
-            if not _advance_mana(dt_d, True, step_spend, hit_tot=0.5 * p_d, hit_phys=0.5 * p_ph):
+            if not _advance_mana(dt_d_cur, True, step_spend, hit_tot=0.5 * p_d, hit_phys=0.5 * p_ph):
                 continue
             if whisp_charges > 0:
                 whisp_charges -= 1
@@ -1750,12 +2373,22 @@ def eval_v7_build(
                 below_dark,
                 unb_on,
                 False,
-                h_add,
+                inc_cond_add,
                 return_split=True,
                 is_shade=True,
                 ice_bite_on=ib_on,
+                cold_taken_add=cold_t_add,
+                inc_ele_add=ele_cond_add,
             )
-            ee_d = p_ee * ee_hit_dmg(cw_s, True, t_mult, below_dark)
+            ee_d = p_ee * ee_hit_dmg(
+                cw_s,
+                True,
+                t_mult,
+                below_dark,
+                cold_taken_add=cold_t_add,
+                inc_cond_add=inc_cond_add,
+                inc_ele_add=ele_cond_add,
+            )
             tot_h = p_d + n_sh * s_d + ee_d
             ecl_cur_dmg += tot_h
             cum_dmg += tot_h
@@ -1771,6 +2404,7 @@ def eval_v7_build(
                 t_now,
                 (2, p_d, p_cold, p_fire, p_light),
                 shade_group=(2 * n_sh, n_sh * s_d, n_sh * s_cold, n_sh * s_fire, n_sh * s_light) if n_sh > 0 else None,
+                p_hit_crit=p_hit_c,
             )
             cw_inf = min(10, round(2.0 * n_sh * hit_chance))
             if cw_inf > 0:
@@ -1793,6 +2427,19 @@ def eval_v7_build(
             "m_leech_rec_ecl": ss_m_leech_ecl,
             "m_leech_rec_norm": ss_m_leech_norm,
             "unb_time": ss_unb_time,
+            "biting_frost_time": ss_biting_frost_time,
+            "chakra_as_time": ss_chakra_as_time,
+            "chakra_as_time_ecl": ss_chakra_as_time_ecl,
+            "chakra_as_time_norm": ss_chakra_as_time_norm,
+            "crashing_wave_time": ss_crashing_wave_time,
+            "vile_wounds_time": ss_vile_wounds_time,
+            "echoing_frost_time": ss_echoing_frost_time,
+            "echoing_thunder_time": ss_echoing_thunder_time,
+            "echoing_flames_time": ss_echoing_flames_time,
+            "agile_rec_time": ss_agile_rec_time,
+            "blind_time": ss_blind_time,
+            "blind_on_hit_time": ss_blind_on_hit_time,
+            "blind_shroud_time": ss_blind_shroud_time,
             "ecl_durs": ss_ecl_durs or [ecl_first_dur],
             "recharge_durs": ss_recharge_durs or [20.0],
         }
@@ -1810,10 +2457,71 @@ def eval_v7_build(
     if ttk_22m is None:
         ttk_22m = round(22_600_000.0 / max(1.0, sustained_boss_dps), 2)
 
+    # Exact steady-state conditional uptimes (all strictly in [0.0, 1.0])
+    biting_frost_uptime = max(0.0, min(1.0, sn["biting_frost_time"] / tot_ss_t))
+    chakra_as_uptime = max(0.0, min(1.0, sn["chakra_as_time"] / tot_ss_t))
+    chakra_as_uptime_ecl = max(0.0, min(1.0, sn["chakra_as_time_ecl"] / max(0.01, sn["ecl_time_tot"])))
+    chakra_as_uptime_norm = max(0.0, min(1.0, sn["chakra_as_time_norm"] / max(0.01, sn["norm_time_tot"])))
+    crashing_wave_uptime = max(0.0, min(1.0, sn["crashing_wave_time"] / tot_ss_t))
+    vile_wounds_uptime = max(0.0, min(1.0, sn["vile_wounds_time"] / tot_ss_t))
+    echoing_frost_uptime = max(0.0, min(1.0, sn["echoing_frost_time"] / tot_ss_t))
+    echoing_thunder_uptime = max(0.0, min(1.0, sn["echoing_thunder_time"] / tot_ss_t))
+    echoing_flames_uptime = max(0.0, min(1.0, sn["echoing_flames_time"] / tot_ss_t))
+    agile_succession_uptime = max(0.0, min(1.0, sn["agile_rec_time"] / tot_ss_t))
+    blind_uptime = max(0.0, min(1.0, sn["blind_time"] / tot_ss_t))
+    blind_uptime_on_hit = max(0.0, min(1.0, sn["blind_on_hit_time"] / tot_ss_t))
+    blind_uptime_shroud = max(0.0, min(1.0, sn["blind_shroud_time"] / tot_ss_t))
+
+    # Active combat Evasion & EHP (includes Agile Succession Hit Recently + Blind enemy Accuracy debuff; NEVER leaks into ev_static!)
+    ev_glob_combat = ev_glob + agg["ev_hit_recently"] * agile_succession_uptime
+    body_ev_combat = g["body_ev"] * (1.0 + (ev_glob_combat + agg["body_ev_inc"]) / 100.0)
+    other_ev_combat = (g["flat_ev"] - g["body_ev"]) * (1.0 + ev_glob_combat / 100.0)
+    ev_combat = int(v10.lua_round(body_ev_combat + other_ev_combat))
+    blind_acc_red = min(0.50, blind_uptime * 0.20 * (1.0 + agg["blind_effect_inc"] / 100.0))
+    enemy_acc_combat = enemy_acc * (1.0 - blind_acc_red)
+    ev_c_combat = min(0.95, max(0.0, 1.0 - (1.25 * enemy_acc_combat) / (enemy_acc_combat + (ev_combat * 0.25) ** 0.9)))
+    mom_pool_combat = int(v10.lua_round(compute_mom_pool(life, min_mana_pool, agg["mom_pct"])))
+    pool_combat = life + es + mom_pool_combat
+    ehp_combat = int(v10.lua_round(pool_combat / max(0.05, 1.0 - ev_c_combat)))
+
+    # 1. Unconditional Clear DPS (fresh pack: 0% Biting Frost, 0% Vile Wounds, 0% Crashing Wave, 0% Echoing, 0% Blind;
+    #    Falcon Technique + tracked Chakra of Thought AS uptime + Killer Instinct honest uptime apply!)
+    avg_aps = weapon_avg_aps * (1.0 + as_inc_base + as_not_low_mana_add * chakra_as_uptime + as_sup)
+    sa_strike_aps = avg_aps * 1.10
+    sa_dash_aps = avg_aps * 0.90
+    clr_taken = 1.10 if her_decl_active else 1.0  # Entering pack Presence triggers 4s Intimidate (+10% inc taken)
+    mg_clr = more_cc_c * more_rig
+    inc_gen_clear_eff = inc_gen_clear + killer_instinct_add
+    s1_c = dw_hit(sa_s_ad, 0, inc_gen_clear_eff, mg_clr, cm_base, 0.0, False, clr_taken, is_clear=True)
+    s2_c = hand_dmg(mh, sa_s_ad, 0, inc_gen_clear_eff, mg_clr, cm_base, 0.0, False, clr_taken, is_clear=True)
+    d1_c = dw_hit(sa_d_ad, 0, inc_gen_clear_eff, mg_clr, cm_base, 0.0, False, clr_taken, is_clear=True)
+    t_seq = 2.0 / sa_strike_aps + 1.0 / sa_dash_aps
+    clear_shades = min(shades_total, max(1, int(shade_dur / max(0.1, t_seq))))
+    p1 = hit_chance * (1.0 if inev else crit_0)
+    p2 = 1.0 - (1.0 - p1) ** 2
+    ee_clr_p = (min(t_seq / ee_cd, 2.0 * p2 + p1)) if vc["use_ee"] else 0.0
+    clear_dps = (
+        s1_c
+        + s2_c
+        + s1_c
+        + clear_shades * d1_c
+        + ee_clr_p * ee_hit_dmg(0, False, clr_taken, inc_cond_add=killer_instinct_add)
+    ) / t_seq
+
     mana_cost_ecl = sn["ecl_mana_spent"] / max(0.01, sn["ecl_time_tot"])
     mana_cost_norm = sn["norm_mana_spent"] / max(0.01, sn["norm_time_tot"])
-    mana_rec_ecl = base_reg_ecl + lav_ecl + (sn["m_leech_rec_ecl"] / max(0.01, sn["ecl_time_tot"]))
-    mana_rec_norm = base_reg_norm + lav_norm + (sn["m_leech_rec_norm"] / max(0.01, sn["norm_time_tot"]))
+    mana_rec_ecl = (
+        base_reg_ecl
+        + lav_ecl
+        + mreg_not_low_extra_ps * chakra_as_uptime_ecl
+        + (sn["m_leech_rec_ecl"] / max(0.01, sn["ecl_time_tot"]))
+    )
+    mana_rec_norm = (
+        base_reg_norm
+        + lav_norm
+        + mreg_not_low_extra_ps * chakra_as_uptime_norm
+        + (sn["m_leech_rec_norm"] / max(0.01, sn["norm_time_tot"]))
+    )
     # M3 fix: Default evaluation uses median 75% Lavianga roll (or passed lavianga_roll_pct), requiring 0 OOM + >= +8 Mana/s margin!
     req_margin = 0.0 if tier == "early" else 8.0
     sustain_ok_exact = (
@@ -1827,9 +2535,9 @@ def eval_v7_build(
         mana_rec_ecl / max(1.0, mana_cost_ecl + req_margin), mana_rec_norm / max(1.0, mana_cost_norm + req_margin)
     )
     sustain_pen = 1.0 if (oom_events == 0 and sustain_ratio >= 1.0) else (0.25 * (sustain_ratio**4.0))
-    # M4/MAJ-2: Tier-monotone static Pool floor (Early >= 5800, Mid >= 6200, Late >= 6800, Chase >= 7000)
+    # M4/MAJ-2: Tier-monotone static Life+ES Pool floor (Early >= 5800, Mid >= 6200, Late >= 6800, Chase >= 7000)
     pool_floor = float(POOL_FLOORS[tier])
-    phys_pen = 1.0 if phys_mh_static >= pool_floor else (phys_mh_static / pool_floor) ** 3.0
+    phys_pen = 1.0 if pool >= pool_floor else (pool / pool_floor) ** 3.0
     attr_pen = 1.0 / (1.0 + 0.15 * attr_shortfall)
     score = (
         (sustained_boss_dps / 1_000_000.0) ** 0.45
@@ -1859,6 +2567,10 @@ def eval_v7_build(
             empty_start=True,
             lavianga_roll_pct=75.0,
             attr_split_override=attr_split_override,
+            blind_chance_override=blind_chance_override,
+            shroud_blinds=shroud_blinds,
+            shroud_in_hit_range=shroud_in_hit_range,
+            full_life_uptime_override=full_life_uptime_override,
         )
         empty_ttk_22m = r_empty["offense"]["ttk_uber_22m"] if r_empty else None
         lav75_ok = bool(sustain_ok_exact)
@@ -1872,6 +2584,10 @@ def eval_v7_build(
             empty_start=True,
             lavianga_roll_pct=70.0,
             attr_split_override=attr_split_override,
+            blind_chance_override=blind_chance_override,
+            shroud_blinds=shroud_blinds,
+            shroud_in_hit_range=shroud_in_hit_range,
+            full_life_uptime_override=full_life_uptime_override,
         )
         empty_ttk_22m = r_empty["offense"]["ttk_uber_22m"] if r_empty else None
         if tier != "early":
@@ -1884,6 +2600,10 @@ def eval_v7_build(
                 empty_start=False,
                 lavianga_roll_pct=75.0,
                 attr_split_override=attr_split_override,
+                blind_chance_override=blind_chance_override,
+                shroud_blinds=shroud_blinds,
+                shroud_in_hit_range=shroud_in_hit_range,
+                full_life_uptime_override=full_life_uptime_override,
             )
             lav75_ok = bool(
                 r_75
@@ -1933,12 +2653,18 @@ def eval_v7_build(
             "life": life,
             "es": es,
             "overflow_es_150": overflow_es,
+            "mom_pool_static": mom_pool_static,
+            "mom_pool_combat": mom_pool_combat,
             "pool": pool,
+            "pool_with_mom": pool_with_mom,
             "pool_meditate_150": pool_med,
+            "pool_meditate_150_with_mom": pool_med_with_mom,
             "ev_static": ev_static,
             "ev_wd3": ev_wd3,
+            "ev_combat": ev_combat,
             "ev_chance_static": round(ev_c_static * 100, 1),
             "ev_chance_wd3": round(ev_c_wd3 * 100, 1),
+            "ev_chance_combat": round(ev_c_combat * 100, 1),
             "phys_mh_static": phys_mh_static,
             "phys_mh_meditate_150": phys_mh_med,
             "ele_mh": ele_mh,
@@ -1946,12 +2672,14 @@ def eval_v7_build(
             "chaos_mh": chaos_mh,
             "chaos_mh_meditate_150": chaos_mh_med,
             "ehp_static": ehp_static,
+            "ehp_combat": ehp_combat,
             "ehp_meditate_150": ehp_med,
             "cloak_guard": cloak_guard,
         },
         "offense": {
             "sa_lv": sa_lv,
             "aps": round(avg_aps, 2),
+            "falcon_as_pct": round(falcon_as_pct, 2),
             "hit_pct": round(hit_chance * 100, 1),
             "inev_crit": inev,
             "crit_base_pct": round(crit_0 * 100, 1),
@@ -1968,6 +2696,8 @@ def eval_v7_build(
             "unb_lv": unb_lv,
             "unb_dur_s": round(unb_dur, 3),
             "freeze_buildup_inc": round(agg["freeze_buildup_inc"], 1),
+            "freeze_dur_inc": round(agg["freeze_dur_inc"], 1),
+            "chill_dur_inc": round(agg["chill_dur_inc"], 1),
             "shock_chance_inc": round(agg["shock_chance_inc"], 1),
             "chill_mag_inc": round(agg["chill_mag"], 1),
             "freezes_ss": ail.ss_freezes,
@@ -1986,6 +2716,9 @@ def eval_v7_build(
             "mana": mana,
             "cost_div": round(cost_div, 2),
             "tot_mreg_pct": round(tot_mreg_pct, 0),
+            "flask_mana_rec_inc": round(agg["flask_mana_rec_inc"], 1),
+            "lav_norm": round(lav_norm, 2),
+            "lav_ecl": round(lav_ecl, 2),
             "sa_cost": round(sa_cost, 1),
             "oom_events": oom_events,
             "mana_cost_ecl": round(mana_cost_ecl, 1),
@@ -1995,6 +2728,27 @@ def eval_v7_build(
             "min_mana_pct": round(100.0 * min_mana_pool / max(1.0, float(mana)), 1),
             "sustain_ok": sustain_ok_exact,
             "lav75_stress_ok": lav75_ok,
+        },
+        "conditional_uptimes": {
+            "biting_frost_uptime": round(biting_frost_uptime, 4),
+            "chakra_as_uptime": round(chakra_as_uptime, 4),
+            "chakra_as_uptime_ecl": round(chakra_as_uptime_ecl, 4),
+            "chakra_as_uptime_norm": round(chakra_as_uptime_norm, 4),
+            "crashing_wave_uptime": round(crashing_wave_uptime, 4),
+            "vile_wounds_uptime": round(vile_wounds_uptime, 4),
+            "echoing_frost_uptime": round(echoing_frost_uptime, 4),
+            "echoing_thunder_uptime": round(echoing_thunder_uptime, 4),
+            "echoing_flames_uptime": round(echoing_flames_uptime, 4),
+            "killer_instinct_uptime": round(full_life_uptime, 4),
+            "killer_instinct_low_life_uptime": round(low_life_uptime, 4),
+            "agile_succession_uptime": round(agile_succession_uptime, 4),
+            "blind_uptime": round(blind_uptime, 4),
+            "blind_uptime_on_hit": round(blind_uptime_on_hit, 4),
+            "blind_uptime_shroud": round(blind_uptime_shroud, 4),
+            "falcon_as_pct": round(falcon_as_pct, 2),
+            "mom_pct": round(agg["mom_pct"], 1),
+            "flask_mana_rec_inc": round(agg["flask_mana_rec_inc"], 1),
+            "altered_brain_used_flask_uptime": 0.0,
         },
         "notables": sorted([v10.EFF_NODES[n].get("name", "") for n in node_ids if v10.EFF_NODES[n].get("isNotable")]),
         "nodes": sorted(node_ids, key=int),
@@ -2039,6 +2793,7 @@ def optimize_v7_variant(variant_key, tier, sup_key, budget):
                     st.get("inc_attack", 0)
                     + st.get("inc_melee", 0)
                     + st.get("inc_dagger", 0)
+                    + st.get("inc_area", 0)
                     + st.get("inc_cold", 0)
                     + st.get("inc_ele", 0)
                 )
@@ -2046,6 +2801,23 @@ def optimize_v7_variant(variant_key, tier, sup_key, budget):
                 + st.get("inc_hit_boss", 0) * 0.25
                 + st.get("inc_ambush", 0) * 0.25
                 + st.get("cm_ambush", 0) * 0.45
+                + st.get("as_not_low_mana", 0) * 1.1
+                + st.get("mom_pct", 0) * 1.2
+                + st.get("inc_dmg_crit_8s", 0) * 0.30
+                + st.get("inc_hit_vs_ailment", 0) * 0.28
+                + (
+                    st.get("inc_ele_chilled_rec", 0)
+                    + st.get("inc_ele_shocked_rec", 0)
+                    + st.get("inc_ele_ignited_rec", 0)
+                )
+                * 0.22
+                + st.get("flask_mana_rec_inc", 0) * 0.65
+                + st.get("falcon_technique", 0) * 10.0
+                + st.get("inc_atk_full_life", 0) * 0.25
+                + st.get("ev_hit_recently", 0) * 0.25
+                + st.get("inc_hit_vs_blinded", 0) * 0.12
+                + st.get("frozen_cold_taken", 0) * 0.25
+                + st.get("freeze_buildup_inc", 0) * 0.25
                 + st.get("extra_cold", 0) * 2.5
                 + st.get("extra_light", 0) * 2.0
                 + st.get("extra_chaos", 0) * 2.2
@@ -2241,7 +3013,7 @@ def _run_task(args):
                 r["sustain"]["sustain_ok"]
                 and r["sustain"]["oom_events"] == 0
                 and r["sustain"]["lav75_stress_ok"]
-                and r["defenses"]["pool"] >= POOL_FLOORS[tier]
+                and meets_defense_pool_floor(r, tier)
             )
             if is_elig and (best_res is None or r["score"] > best_res["score"]):
                 best_nodes, best_sup, best_res = nodes, sk, r
@@ -2303,6 +3075,7 @@ def _save_results_non_destructive(results: dict, out_path: str) -> None:
             tf.write(payload)
             tf.flush()
             os.fsync(tf.fileno())
+        os.chmod(tmp_path, 0o644)
         os.replace(tmp_path, fp)
     except Exception:
         if tmp_path is not None and os.path.exists(tmp_path):
