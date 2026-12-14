@@ -730,6 +730,19 @@ def parse_passive_stats(
         "inc_life_leeched": 0.0,
         "life_regen_pct": 0.0,
         "inc_life_regen_rate": 0.0,
+        "inc_life_recovery_rate": 0.0,
+        "inc_flask_life_recovery_rate": 0.0,
+        # Dedicated dynamic conditional buckets (NEVER merged into unconditional player stats!)
+        "low_life_enemy_hit_dmg": 0.0,
+        "low_life_enemy_crit_dmg": 0.0,
+        "bleeding_enemy_attack_dmg": 0.0,
+        "bleed_faster_pct": 0.0,
+        "inc_bleed_dur": 0.0,
+        "bleed_chance": 0.0,
+        "killed_recently_as": 0.0,
+        "killed_recently_ms": 0.0,
+        "killed_recently_dmg": 0.0,
+        "killed_recently_aoe": 0.0,
         "life_cost_inc": 0.0,
         "mana_cost_inc": 0.0,
         "cost_efficiency": 0.0,
@@ -809,6 +822,47 @@ def parse_passive_stats(
                     r"(\d+)% increased Critical Damage Bonus against Enemies with Fully Broken Armour", s, re.IGNORECASE
                 ):
                     st["broken_armour_crit_dmg"] += float(m.group(1)) * sm
+                    continue
+                # Dynamic conditional notables (parsed into isolated conditional buckets; NEVER unconditional!)
+                # - Finality (51867) & matching small nodes (43131, 40719, 64995, 17924)
+                if m := re.fullmatch(
+                    r"(\d+)% increased Damage with Hits against Enemies that are on Low Life", s, re.IGNORECASE
+                ):
+                    st["low_life_enemy_hit_dmg"] += float(m.group(1)) * sm
+                    continue
+                # - Dispatch Foes (58939) & Finish the Job (61601)
+                if m := re.fullmatch(
+                    r"(\d+)% increased Critical Damage Bonus against Enemies that are on Low Life", s, re.IGNORECASE
+                ):
+                    st["low_life_enemy_crit_dmg"] += float(m.group(1)) * sm
+                    continue
+                # - Bloodletting (54990) & matching Bleeding nodes (58848, 58644, 10576, etc.)
+                if m := re.fullmatch(r"(\d+)% increased Attack Damage against Bleeding Enemies", s, re.IGNORECASE):
+                    st["bleeding_enemy_attack_dmg"] += float(m.group(1)) * sm
+                    continue
+                if m := re.fullmatch(r"Bleeding you inflict deals damage (\d+)% faster", s, re.IGNORECASE):
+                    st["bleed_faster_pct"] += float(m.group(1)) * sm
+                    continue
+                if m := re.fullmatch(r"(\d+)% increased Bleeding Duration", s, re.IGNORECASE):
+                    st["inc_bleed_dur"] += float(m.group(1)) * sm
+                    continue
+                if (m := re.fullmatch(r"(\d+)% chance to inflict Bleeding on Hit", s, re.IGNORECASE)) or (
+                    m := re.fullmatch(r"Attacks have (\d+)% chance to cause Bleeding", s, re.IGNORECASE)
+                ):
+                    st["bleed_chance"] += float(m.group(1)) * sm
+                    continue
+                # - Adrenaline Rush (17340) & matching Killed Recently clear-only nodes
+                if m := re.fullmatch(r"(\d+)% increased Attack Speed if you've killed Recently", s, re.IGNORECASE):
+                    st["killed_recently_as"] += float(m.group(1)) * sm
+                    continue
+                if m := re.fullmatch(r"(\d+)% increased Movement Speed if you've Killed Recently", s, re.IGNORECASE):
+                    st["killed_recently_ms"] += float(m.group(1)) * sm
+                    continue
+                if m := re.fullmatch(r"(\d+)% increased Damage if you've Killed Recently", s, re.IGNORECASE):
+                    st["killed_recently_dmg"] += float(m.group(1)) * sm
+                    continue
+                if m := re.fullmatch(r"(\d+)% increased Area of Effect if you've Killed Recently", s, re.IGNORECASE):
+                    st["killed_recently_aoe"] += float(m.group(1)) * sm
                     continue
                 if m := re.fullmatch(r"(\d+)% increased Armour from Equipped Body Armour", s, re.IGNORECASE):
                     st["body_armour_pct"] += float(m.group(1)) * sm
@@ -955,6 +1009,10 @@ def parse_passive_stats(
                     st["life_regen_pct"] += float(m.group(1)) * sm
                 elif m := re.fullmatch(r"(\d+)% increased Life Regeneration rate", s, re.IGNORECASE):
                     st["inc_life_regen_rate"] += float(m.group(1)) * sm
+                elif m := re.fullmatch(r"(\d+)% increased Life Recovery rate", s, re.IGNORECASE):
+                    st["inc_life_recovery_rate"] += float(m.group(1)) * sm
+                elif m := re.fullmatch(r"(\d+)% increased Flask Life Recovery rate", s, re.IGNORECASE):
+                    st["inc_flask_life_recovery_rate"] += float(m.group(1)) * sm
                 elif m := re.fullmatch(r"(\d+)% increased amount of Life Leeched", s, re.IGNORECASE):
                     st["inc_life_leeched"] += float(m.group(1)) * sm
                 # Defenses & Res

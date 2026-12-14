@@ -271,10 +271,12 @@ def test_correlated_impale_queue_preserves_cast_level_empowerment():
     assert math.isclose(dmg_hit2, 0.0, abs_tol=1e-12)
     assert math.isclose(q.extracted_total, 0.5625, rel_tol=1e-12)
 
-    # A subsequent deterministic unempowered cast (cast_id=3, p_emp=0.0) extracts the remaining 0.4375 of stack 1
-    # plus 0.5625 from cast 2's pushed stacks (total 1.0 stack extracted by that single hit).
+    # A subsequent deterministic unempowered cast (cast_id=3, p_emp=0.0) only finds stack 1 (300) in the
+    # empowered cast-2 branch (prob 0.4375) and an empty queue in the unempowered cast-2 branch (prob 0.5625),
+    # yielding exact joint damage 0.4375 * 300.0 = 131.25 and leaving 0.4375 * 2 = 0.875 remaining weight.
     dmg_next = q.extract_hit(hit_prob=1.0, p_emp=0.0, cast_id=3)
-    assert math.isclose(dmg_next, 0.4375 * 300.0 + 0.5625 * 60.0, rel_tol=1e-12)
+    assert math.isclose(dmg_next, 131.25, rel_tol=1e-12)
+    assert math.isclose(q.total_weight(), 0.875, rel_tol=1e-12)
 
     # Scenario 2: 2 existing stacks (300 and 200) + a 2-hit cast at p_emp = 0.4375 extracts 0.5625 of each (1.125 total).
     q2 = v4.CorrelatedImpaleQueue(p_mit_imp=1.0, max_stacks=20.0)

@@ -74,6 +74,14 @@ def _v4_parse_extra(line, is_weapon, is_armour, loc, glob):
         return True
     if "reduced Ignite Duration" in s:
         return True
+    if m := re.fullmatch(r"(\d+)% increased Life Recovery rate", s, re.IGNORECASE):
+        glob["inc_life_recovery_rate"] = glob.get("inc_life_recovery_rate", 0.0) + float(m.group(1))
+        return True
+    if (m := re.fullmatch(r"(\d+)% chance to inflict Bleeding on Hit", s, re.IGNORECASE)) or (
+        m := re.fullmatch(r"Attacks have (\d+)% chance to cause Bleeding", s, re.IGNORECASE)
+    ):
+        glob["bleed_chance"] = glob.get("bleed_chance", 0.0) + float(m.group(1))
+        return True
     return False
 
 
@@ -601,6 +609,7 @@ class V3Blueprint:
     warbringer_0cd_cry: bool = False
     warbringer_imploding: bool = False
     oracle_inevitable: bool = False
+    bleed_chance_pct: float = 0.0
 
 
 def get_v3_blueprints() -> list[V3Blueprint]:
@@ -1316,102 +1325,617 @@ def verify_asc_nodes(bp: V3Blueprint) -> dict[str, float]:
 
 MAA_WS1_RUIN_6 = ["11916", "14926", "38779", "44836", "47150", "50609"]
 
+# Explicit registry of all MAA Sword dynamic conditional & complex mechanics modeling assumptions.
+MAA_CONDITIONAL_ASSUMPTIONS: dict[str, dict[str, object]] = {
+    "finality": {
+        "node_id": "51867",
+        "name": "Finality",
+        "verbatim_stats": ["60% increased Damage with [Hit|Hits] against Enemies that are on [LowLife|Low Life]"],
+        "low_life_threshold_pct": 35.0,
+        "boss_low_life_hp_share_with_blood_price": 35.0 / 90.0,
+        "boss_low_life_hp_share_without_blood_price": 35.0 / 100.0,
+        "boss_formula": (
+            "Two-phase Boss HP bar combined via exact harmonic-mean TTK DPS: "
+            "DPS_eff = 1 / ((high_hp_share / DPS_high) + (low_hp_share / DPS_low)), "
+            "with exact causal crossing at boss_eff_hp - 0.35 * 32M in the discrete-event TTK trace."
+        ),
+        "clear_uptime": 0.0,
+        "rationale": (
+            "In PoE2 1.0 (Keywords.txt:426), Low Life is <= 35% of Maximum Life. With Blood Price reserving 10% of "
+            "enemy Maximum Life (fightable HP 90% -> 0%), enemies spend 35/90 = 38.89% of fightable HP on Low Life "
+            "(35.0% without Blood Price). Harmonic mean of phase DPS is mathematically exact for fixed-HP-pool TTK "
+            "(unlike linear averaging, which overestimates DPS). On 1-shot map clear, enemies start at 90-100% HP "
+            "(not Low Life), so clear uptime is strictly 0.0%."
+        ),
+    },
+    "dispatch_foes": {
+        "node_id": "58939",
+        "name": "Dispatch Foes",
+        "verbatim_stats": [
+            "50% increased [CriticalDamageBonus|Critical Damage Bonus] against Enemies that are on [LowLife|Low Life]"
+        ],
+        "low_life_threshold_pct": 35.0,
+        "boss_low_life_hp_share_with_blood_price": 35.0 / 90.0,
+        "boss_low_life_hp_share_without_blood_price": 35.0 / 100.0,
+        "boss_formula": (
+            "Evaluated jointly with Finality in the exact same two-phase Boss HP model (DPS_high on >35% Max Life, "
+            "DPS_low on <=35% Max Life with Low-Life Critical Damage Bonus active, combined via harmonic-mean TTK)."
+        ),
+        "clear_uptime": 0.0,
+        "rationale": (
+            "Uses identical PoE2 1.0 <=35% Low Life threshold and exact harmonic-mean TTK aggregation with Blood Price "
+            "(35/90) vs without Blood Price (35/100); strictly 0.0% on 1-shot clear hits."
+        ),
+    },
+    "hale_heart": {
+        "node_id": "15374",
+        "name": "Hale Heart",
+        "verbatim_stats": ["15% increased Life Recovery rate"],
+        "formula": (
+            "life_recovery_rate_mult = 1 + (tree_inc_life_recovery_rate + gear_inc_life_recovery_rate) / 100; "
+            "applied multiplicatively to Life Regen, Life Leech recovery rate, Life Flask recovery rate, and Recoup "
+            "(strictly excluded from Mana Regen and Mana Leech)."
+        ),
+        "rationale": (
+            "PoE2 1.0 increased Life Recovery rate scales the per-second rate of all Life recovery-over-time streams, "
+            "directly boosting Blood Magic sustain (both regen and single-instance 40K-capped Life Leech)."
+        ),
+    },
+    "bloodletting": {
+        "node_id": "54990",
+        "name": "Bloodletting",
+        "verbatim_stats": [
+            "20% increased [Attack] Damage against [Bleeding] Enemies",
+            "[Bleeding] you inflict deals damage 10% faster",
+        ],
+        "base_bleed_duration_monsters_s": 8.0,
+        "duration_formula": "bleed_dur_s = 8.0 * (1 + inc_bleed_dur / 100) / (1 + bleed_faster_pct / 100)",
+        "boss_formula": (
+            "Causal event-stream rolling Bleed probability tracked strictly from prior Physical Bleed-inflicting hits "
+            "within (t - bleed_dur_s, t): Bloodied Blade gore Explosion ('Inflicts Bleeding', Bloodied_Blade.txt:66), "
+            "Blood-Enhanced Cyclone Waves ('Inflicts Bleeding', Cyclone.txt:94), and explicit gear/tree/support "
+            "bleed_chance on Physical hits. Builds with 0% Bleed chance & no innate Bleed skills (or no Physical damage) "
+            "receive strictly 0.0% uptime."
+        ),
+        "clear_uptime": 0.0,
+        "rationale": (
+            "PoE2 1.0 (Keywords.txt:157, Version_1.0.0.txt:912) sets base Bleeding duration on Monsters to 8.0s "
+            "(updated from 5s) and Physical damage never inherently inflicts Bleeding without a source. Faster "
+            "Bleeding divides duration by (1 + faster%). Current hits never benefit from a Bleed they themselves inflict; "
+            "1-shot clear mobs die on Hit 1 while non-Bleeding (0.0% uptime)."
+        ),
+    },
+    "adrenaline_rush": {
+        "node_id": "17340",
+        "name": "Adrenaline Rush",
+        "verbatim_stats": [
+            "4% increased Movement Speed if you've Killed [Recently]",
+            "8% increased [Attack] Speed if you've killed [Recently]",
+        ],
+        "recently_window_s": 4.0,
+        "boss_uptime": 0.0,
+        "clear_uptime_formula": "min(1.0, 4.0 / (clear_pack_spacing_m / max(0.5, cyc_spin_mps))), clear_pack_spacing_m = 6.0m",
+        "rationale": (
+            "In PoE2 1.0 (Keywords.txt:570), Recently refers to the past 4.0 seconds. During a pure single-target "
+            "Pinnacle Boss fight (Set II), zero enemies are killed so Adrenaline Rush has strictly 0.0% uptime. "
+            "During Set I map clearing, pack kill cadence is derived from movement speed across 6.0m pack spacing."
+        ),
+    },
+    "tireless_impale_joint_state": {
+        "name": "Exact Joint (emp_charges, active_casts, impale_queue) State Tracking",
+        "verbatim_stats": [
+            "Tireless: Supported Skills have 25% chance to not count Attacks they Empower",
+            "Weapon Mastery: Malice: Empowered Attacks Impale (30% pre-mit Phys, 20-stack cap, strongest-first extraction)",
+        ],
+        "formula": (
+            "Exact probability distribution over (emp_charges, active_cast_emp_flags, sorted_impale_queue_tuple) "
+            "updated causally per event, merging identical states after every transition and resetting emp_charges "
+            "on Infernal Cry."
+        ),
+        "rationale": (
+            "Preserves both intra-cast and inter-cast branch correlation across consecutive attacks so an unempowered "
+            "follow-up hit can never extract Impale stacks that only exist in the mutually exclusive empowered branch "
+            "(fixing the branch-merging over-extraction bias of expected-value queues)."
+        ),
+    },
+}
+
+
+def _impale_q_weight(q: tuple[tuple[float, float], ...]) -> float:
+    return sum(w for _, w in q)
+
+
+def _impale_q_push(
+    q: tuple[tuple[float, float], ...],
+    val: float,
+    w: float,
+    max_stacks: float,
+) -> tuple[tuple[float, float], ...]:
+    """Insert (val, w) into descending-strength run-length Impale queue, trimming weakest stacks above max_stacks."""
+    if val <= 1e-9 or w <= 1e-12:
+        return q
+    items = list(q)
+    merged = False
+    for idx, (s, sw) in enumerate(items):
+        if abs(s - val) <= 1e-9:
+            items[idx] = (s, sw + w)
+            merged = True
+            break
+    if not merged:
+        items.append((val, w))
+        items.sort(key=lambda x: x[0], reverse=True)
+    tot_w = sum(sw for _, sw in items)
+    while tot_w > max_stacks + 1e-12 and items:
+        excess = tot_w - max_stacks
+        ls, lw = items[-1]
+        if lw <= excess + 1e-12:
+            tot_w -= lw
+            items.pop()
+        else:
+            items[-1] = (ls, lw - excess)
+            tot_w = max_stacks
+    return tuple(items)
+
+
+def _impale_q_extract(
+    q: tuple[tuple[float, float], ...],
+    want_w: float,
+) -> tuple[tuple[tuple[float, float], ...], float, float]:
+    """Extract up to `want_w` strongest Impale stack weight from descending queue; returns (new_q, pre_dmg, extracted_w)."""
+    if not q or want_w <= 1e-12:
+        return q, 0.0, 0.0
+    rem = want_w
+    pre_dmg = 0.0
+    ext_w = 0.0
+    idx = 0
+    n = len(q)
+    out: list[tuple[float, float]] = []
+    while idx < n and rem > 1e-12:
+        s, sw = q[idx]
+        if sw <= rem + 1e-12:
+            pre_dmg += s * sw
+            ext_w += sw
+            rem -= sw
+            idx += 1
+        else:
+            pre_dmg += s * rem
+            ext_w += rem
+            out.append((s, sw - rem))
+            rem = 0.0
+            idx += 1
+            break
+    if idx < n:
+        out.extend(q[idx:])
+    return tuple(out), pre_dmg, ext_w
+
 
 class CorrelatedImpaleQueue:
-    """Expected-value Malice Impale queue (20-stack cap, strongest-first extraction) preserving per-cast empowerment correlation.
+    """Exact branch-distribution Malice Impale queue (20-stack cap, strongest-first extraction).
 
-    Under Tireless (25% chance not to lower Infernal Cry empowerment charges), a single multi-hit cast C
-    is either empowered for ALL of its hits (prob p_emp: extracts 0 prior stacks, pushes empowered Impales)
-    or unempowered for ALL of its hits (prob q_C = 1 - p_emp: extracts up to n_hits prior stacks, pushes 0).
-
-    Per-stack lazy cast budgets (`cast_avail[cast_id] = q_C * stack.weight` on first touch) preserve
-    cast-level branching across all hits of cast C so subsequent hits of the same cast never extract the
-    protected `p_emp` fraction of pre-existing stacks. When another independent cast D reduces a stack's
-    weight from `w_old` to `w_new`, active budgets for other overlapping casts scale by `w_new / w_old`.
+    Maintains an exact probability distribution over `(impale_queue_tuple, active_cast_outcomes)` so BOTH
+    intra-cast and inter-cast empowerment correlation are preserved exactly across consecutive casts without
+    merging mutually exclusive empowered vs unempowered branches.
     """
 
     def __init__(self, p_mit_imp: float, max_stacks: float = 20.0) -> None:
         self.p_mit_imp = max(1e-6, float(p_mit_imp))
         self.max_stacks = float(max_stacks)
-        # Each entry: [strength_per_stack, weight, cast_id, cast_avail_dict]
-        self.stacks: list[list] = []
+        # Map: (queue_tuple, cast_outcomes_tuple) -> exact branch probability
+        self.states: dict[tuple[tuple[tuple[float, float], ...], tuple[tuple[int, bool], ...]], float] = {((), ()): 1.0}
         self.stored_total: float = 0.0
         self.extracted_total: float = 0.0
         self.peak_stacks: float = 0.0
 
     def total_weight(self) -> float:
-        return sum(float(e[1]) for e in self.stacks)
+        return sum(prob * _impale_q_weight(q) for (q, _), prob in self.states.items())
+
+    def _ensure_cast_branched(self, cid: int, p_emp: float) -> None:
+        p_e = max(0.0, min(1.0, float(p_emp)))
+        # Check if cid is already present in branch keys
+        sample_casts = next(iter(self.states))[1]
+        if any(c == cid for c, _ in sample_casts):
+            return
+        nxt: dict[tuple[tuple[tuple[float, float], ...], tuple[tuple[int, bool], ...]], float] = {}
+        for (q, casts), prob in self.states.items():
+            # Keep only the active cast outcome for cid (prior casts' queues are already exact per branch)
+            if p_e > 1e-12:
+                k_e = (q, ((cid, True),))
+                nxt[k_e] = nxt.get(k_e, 0.0) + prob * p_e
+            if 1.0 - p_e > 1e-12:
+                k_u = (q, ((cid, False),))
+                nxt[k_u] = nxt.get(k_u, 0.0) + prob * (1.0 - p_e)
+        self.states = nxt
 
     def push(self, pre_mit_phys_val: float, weight: float = 1.0, cast_id: int = 0) -> None:
         if pre_mit_phys_val <= 1e-6 or weight <= 1e-9:
             return
-        val = 0.30 * pre_mit_phys_val
-        self.stacks.append([val, float(weight), int(cast_id), {}])
-        tot_w = self.total_weight()
-        while tot_w > self.max_stacks + 1e-9 and self.stacks:
-            min_i = min(range(len(self.stacks)), key=lambda i: self.stacks[i][0])
-            excess = tot_w - self.max_stacks
-            if self.stacks[min_i][1] <= excess + 1e-12:
-                tot_w -= self.stacks[min_i][1]
-                self.stacks.pop(min_i)
-            else:
-                w_old = self.stacks[min_i][1]
-                w_new = w_old - excess
-                self.stacks[min_i][1] = w_new
-                ratio = w_new / w_old if w_old > 1e-12 else 0.0
-                for k_c in self.stacks[min_i][3]:
-                    self.stacks[min_i][3][k_c] *= ratio
-                tot_w = self.max_stacks
-        self.stored_total += float(weight)
-        self.peak_stacks = max(self.peak_stacks, tot_w)
+        val = 0.30 * float(pre_mit_phys_val)
+        cid = int(cast_id)
+        w = float(weight)
+
+        # Check if cid is currently branched on across states
+        p_emp_mass = sum(prob for (_, casts), prob in self.states.items() if (cid, True) in casts)
+        has_cid = any(any(c == cid for c, _ in casts) for _, casts in self.states)
+
+        nxt: dict[tuple[tuple[tuple[float, float], ...], tuple[tuple[int, bool], ...]], float] = {}
+        if has_cid:
+            if p_emp_mass <= 1e-12:
+                return
+            w_cond = w / p_emp_mass
+            for (q, casts), prob in self.states.items():
+                if (cid, True) in casts:
+                    q2 = _impale_q_push(q, val, w_cond, self.max_stacks)
+                else:
+                    q2 = q
+                k = (q2, casts)
+                nxt[k] = nxt.get(k, 0.0) + prob
+        else:
+            for (q, casts), prob in self.states.items():
+                q2 = _impale_q_push(q, val, w, self.max_stacks)
+                k = (q2, casts)
+                nxt[k] = nxt.get(k, 0.0) + prob
+        self.states = nxt
+        self.stored_total += w
+        self.peak_stacks = max(self.peak_stacks, self.total_weight())
 
     def extract_hit(self, hit_prob: float, p_emp: float, cast_id: int) -> float:
-        """Extract strongest eligible Impales for one hit of `cast_id` conditioned on cast empowerment prob `p_emp`."""
-        q_unemp = max(0.0, min(1.0, 1.0 - float(p_emp)))
-        rem = q_unemp * max(0.0, min(1.0, float(hit_prob)))
-        if (not self.stacks) or rem <= 1e-9:
-            return 0.0
-        extracted_pre = 0.0
-        extracted_w = 0.0
+        """Extract strongest Impale for one hit of `cast_id` on the exact unempowered branch distribution."""
+        hp = max(0.0, min(1.0, float(hit_prob)))
         cid = int(cast_id)
-        while rem > 1e-9:
-            best_i = -1
-            best_v = -1.0
-            best_avail = 0.0
-            for i, e in enumerate(self.stacks):
-                if e[2] == cid or e[1] <= 1e-12:
+        self._ensure_cast_branched(cid, p_emp)
+        if hp <= 1e-9:
+            return 0.0
+        nxt: dict[tuple[tuple[tuple[float, float], ...], tuple[tuple[int, bool], ...]], float] = {}
+        exp_pre = 0.0
+        exp_w = 0.0
+        for (q, casts), prob in self.states.items():
+            if (cid, False) in casts:
+                q2, pre_d, ew = _impale_q_extract(q, hp)
+                exp_pre += prob * pre_d
+                exp_w += prob * ew
+            else:
+                q2 = q
+            k = (q2, casts)
+            nxt[k] = nxt.get(k, 0.0) + prob
+        self.states = nxt
+        if exp_w > 1e-12:
+            self.extracted_total += exp_w
+        return exp_pre * self.p_mit_imp
+
+
+class JointTirelessImpaleTracker:
+    """Exact joint state distribution over `(emp_charges, active_casts, impale_queue_tuple) -> prob`.
+
+    Tracks Infernal Cry empowerment charges (with Tireless `p_tireless_keep` charge retention),
+    per-cast empowerment flags for up to 5 overlapping skill slots (`wc=0, bb=1, cyc=2, ss=3, sb=4`),
+    and the full Malice Impale stack queue jointly across consecutive casts. Identical states are merged
+    after every event so Infernal Cry charge resets and unempowered queue clears naturally collapse states.
+    """
+
+    SLOT_WC = 0
+    SLOT_BB = 1
+    SLOT_CYC = 2
+    SLOT_SS = 3
+    SLOT_SB = 4
+
+    def __init__(
+        self,
+        p_mit_imp: float,
+        max_emp_charges: int = 2,
+        p_tireless_keep: float = 0.0,
+        max_stacks: float = 20.0,
+        max_states: int = 0,
+    ) -> None:
+        self.p_mit_imp = max(1e-6, float(p_mit_imp))
+        self.max_emp_charges = int(max_emp_charges)
+        self.p_tireless_keep = max(0.0, min(1.0, float(p_tireless_keep)))
+        self.max_stacks = float(max_stacks)
+        self.max_states = int(max_states)
+        # State key: (emp_charges, (wc_e, bb_e, cyc_e, ss_e, sb_e), sorted_impale_queue_tuple)
+        self.states: dict[tuple[int, tuple[int, int, int, int, int], tuple[tuple[float, float], ...]], float] = {
+            (0, (0, 0, 0, 0, 0), ()): 1.0
+        }
+        self.stored_total: float = 0.0
+        self.extracted_total: float = 0.0
+        self.peak_stacks: float = 0.0
+        self.max_state_count: int = 1
+        self.tail_merged_mass: float = 0.0
+
+    def _prune_and_store(
+        self, nxt: dict[tuple[int, tuple[int, int, int, int, int], tuple[tuple[float, float], ...]], float]
+    ) -> None:
+        if self.max_states > 0 and len(nxt) > self.max_states:
+            # Preserve top exact states verbatim and merge only the tiny probability tail per (emp_charges, active_casts),
+            # keeping probability conservation and exact marginal (emp_charges, active_casts) distributions exact to 1e-15.
+            ranked = sorted(nxt.items(), key=lambda kv: kv[1], reverse=True)
+            keep_n = max(16, self.max_states - 32)
+            out: dict[tuple[int, tuple[int, int, int, int, int], tuple[tuple[float, float], ...]], float] = dict(
+                ranked[:keep_n]
+            )
+            tail_groups: dict[
+                tuple[int, tuple[int, int, int, int, int]],
+                list[tuple[tuple[tuple[float, float], ...], float]],
+            ] = {}
+            for (c, casts, q), prob in ranked[keep_n:]:
+                tail_groups.setdefault((c, casts), []).append((q, prob))
+            for (c, casts), items in tail_groups.items():
+                grp_p = sum(p for _, p in items)
+                if grp_p <= 0.0:
                     continue
-                avail = e[3][cid] if cid in e[3] else (q_unemp * e[1])
-                if avail > 1e-12 and e[0] > best_v:
-                    best_v = e[0]
-                    best_i = i
-                    best_avail = avail
-            if best_i < 0:
-                break
-            e = self.stacks[best_i]
-            if cid not in e[3]:
-                e[3][cid] = best_avail
-            take = min(rem, e[3][cid], e[1])
-            if take <= 1e-12:
-                e[3][cid] = 0.0
-                continue
-            w_old = e[1]
-            w_new = max(0.0, w_old - take)
-            e[1] = w_new
-            e[3][cid] = max(0.0, e[3][cid] - take)
-            if w_old > 1e-12 and len(e[3]) > 1:
-                ratio = w_new / w_old
-                for other_c in e[3]:
-                    if other_c != cid:
-                        e[3][other_c] *= ratio
-            extracted_pre += e[0] * take
-            extracted_w += take
-            rem -= take
-            if e[1] <= 1e-12:
-                self.stacks.pop(best_i)
-        if extracted_w > 1e-12:
-            self.extracted_total += extracted_w
-        return extracted_pre * self.p_mit_imp
+                self.tail_merged_mass += grp_p
+                # Exact probability-weighted expected queue within the same (emp_charges, active_casts) bucket
+                merged_q: tuple[tuple[float, float], ...] = ()
+                for q, p in items:
+                    w_scale = p / grp_p
+                    for s_val, s_w in q:
+                        merged_q = _impale_q_push(merged_q, round(s_val, 2), s_w * w_scale, self.max_stacks)
+                k = (c, casts, merged_q)
+                out[k] = out.get(k, 0.0) + grp_p
+            nxt = out
+        self.states = nxt
+        self.max_state_count = max(self.max_state_count, len(nxt))
+
+    def total_weight(self) -> float:
+        return sum(prob * _impale_q_weight(q) for (_, _, q), prob in self.states.items())
+
+    def charge_dist(self) -> list[float]:
+        dist = [0.0] * (self.max_emp_charges + 1)
+        for (c, _, _), prob in self.states.items():
+            dist[c] += prob
+        return dist
+
+    def reset_charges(self, charges: int | None = None) -> None:
+        target_c = self.max_emp_charges if charges is None else int(charges)
+        nxt: dict[tuple[int, tuple[int, int, int, int, int], tuple[tuple[float, float], ...]], float] = {}
+        for (_, casts, q), prob in self.states.items():
+            k = (target_c, casts, q)
+            nxt[k] = nxt.get(k, 0.0) + prob
+        self._prune_and_store(nxt)
+
+    def start_cast(self, slot: int, p_used: float = 1.0) -> float:
+        """Consume an Infernal Cry charge (with Tireless retention) for `slot` and record cast empowerment."""
+        pu = max(0.0, min(1.0, float(p_used)))
+        pk = self.p_tireless_keep
+        nxt: dict[tuple[int, tuple[int, int, int, int, int], tuple[tuple[float, float], ...]], float] = {}
+        p_emp_num = 0.0
+        for (c, casts, q), prob in self.states.items():
+            if pu < 1.0 - 1e-12:
+                c_skip = list(casts)
+                c_skip[slot] = -1
+                ks = (c, tuple(c_skip), q)
+                nxt[ks] = nxt.get(ks, 0.0) + prob * (1.0 - pu)
+            if pu > 1e-12:
+                p_use = prob * pu
+                if c <= 0:
+                    c_u = list(casts)
+                    c_u[slot] = 0
+                    ku = (0, tuple(c_u), q)
+                    nxt[ku] = nxt.get(ku, 0.0) + p_use
+                else:
+                    p_emp_num += p_use
+                    c_e = list(casts)
+                    c_e[slot] = 1
+                    ce_t = tuple(c_e)
+                    if pk > 1e-12:
+                        k_keep = (c, ce_t, q)
+                        nxt[k_keep] = nxt.get(k_keep, 0.0) + p_use * pk
+                    if 1.0 - pk > 1e-12:
+                        k_dec = (c - 1, ce_t, q)
+                        nxt[k_dec] = nxt.get(k_dec, 0.0) + p_use * (1.0 - pk)
+        self._prune_and_store(nxt)
+        return (p_emp_num / pu) if pu > 1e-12 else 0.0
+
+    def finish_cast(self, slot: int) -> None:
+        """Clear in-flight cast flag once all hits of `slot` have resolved so states merge cleanly."""
+        nxt: dict[tuple[int, tuple[int, int, int, int, int], tuple[tuple[float, float], ...]], float] = {}
+        for (c, casts, q), prob in self.states.items():
+            if casts[slot] != 0:
+                c2 = list(casts)
+                c2[slot] = 0
+                casts = tuple(c2)
+            k = (c, casts, q)
+            nxt[k] = nxt.get(k, 0.0) + prob
+        self._prune_and_store(nxt)
+
+    def process_hit(
+        self,
+        slot: int,
+        hit_prob: float,
+        emp_pre_mit_phys: float,
+        *,
+        can_push_emp: bool = True,
+        use_slot_skip: bool = False,
+    ) -> float:
+        """Resolve one hit of `slot` across all joint states: empowered pushes Impale, unempowered extracts strongest."""
+        hp = max(0.0, min(1.0, float(hit_prob)))
+        if hp <= 1e-9:
+            return 0.0
+        emp_val = 0.30 * float(emp_pre_mit_phys) if (can_push_emp and emp_pre_mit_phys > 1e-6) else 0.0
+        nxt: dict[tuple[int, tuple[int, int, int, int, int], tuple[tuple[float, float], ...]], float] = {}
+        exp_pre = 0.0
+        exp_ext_w = 0.0
+        exp_push_w = 0.0
+        for (c, casts, q), prob in self.states.items():
+            st_flag = casts[slot]
+            if use_slot_skip and st_flag < 0:
+                q2 = q
+            elif st_flag == 1:
+                if emp_val > 1e-9:
+                    q2 = _impale_q_push(q, emp_val, hp, self.max_stacks)
+                    exp_push_w += prob * hp
+                else:
+                    q2 = q
+            else:
+                q2, pre_d, ew = _impale_q_extract(q, hp)
+                exp_pre += prob * pre_d
+                exp_ext_w += prob * ew
+            k = (c, casts, q2)
+            nxt[k] = nxt.get(k, 0.0) + prob
+        self._prune_and_store(nxt)
+        if exp_push_w > 1e-12:
+            self.stored_total += exp_push_w
+            self.peak_stacks = max(self.peak_stacks, self.total_weight())
+        if exp_ext_w > 1e-12:
+            self.extracted_total += exp_ext_w
+        return exp_pre * self.p_mit_imp
+
+
+def compute_event_bleed_uptimes(
+    all_events: list[tuple[float, str, float, bool, int]],
+    cycle_records: list[dict],
+    bleed_dur_s: float,
+    can_bleed_phys: bool,
+    bleed_chance_frac_ws1: float,
+    bleed_chance_frac_ws2: float,
+    hit_chance_ws1: float,
+    hit_chance_ws2: float,
+    stance_mode: str,
+    tot_sched_t: float,
+) -> tuple[list[float], float, float]:
+    """Causal rolling-window Bleeding probability per event + time-averaged boss Bleeding uptime.
+
+    Tracks ONLY real Physical Bleed sources:
+      - Bloodied Blade Explosion (`bb_expl`, Bloodied_Blade.txt:66 "Inflicts Bleeding", conditioned on cycle `p_blood`)
+      - Blood-Enhanced Cyclone Waves (`cyc_wave`, Cyclone.txt:94 "Inflicts Bleeding", conditioned on cycle `p_blood`)
+      - Explicit gear/tree/support `bleed_chance` on Physical attack hits
+    Strictly excludes the current hit itself (so Hit 1 starts at 0.0% Bleeding uptime).
+    Returns `(ev_bleed_probs, avg_uptime_full, avg_uptime_steady)`.
+    """
+    n_ev = len(all_events)
+    if (
+        not can_bleed_phys
+        or bleed_dur_s <= 1e-9
+        or (stance_mode != "sand_wc_blood_cyc" and bleed_chance_frac_ws1 <= 1e-12 and bleed_chance_frac_ws2 <= 1e-12)
+    ):
+        return [0.0] * n_ev, 0.0, 0.0
+
+    ev_bleed_probs = [0.0] * n_ev
+    # Independent bleed-inflicting hits: (t_hit, q_inflict)
+    indep_hits: list[tuple[float, float]] = []
+    # Cycle-correlated Blood-stance innate bleed hits: cycle_idx -> list of (t_hit, q_cond_given_blood)
+    blood_cycle_hits: dict[int, list[tuple[float, float]]] = {}
+
+    def _p_bleed_at(t_q: float) -> float:
+        t_cut = t_q - bleed_dur_s
+        p_no = 1.0
+        for th, qh in indep_hits:
+            if t_cut < th < t_q - 1e-12:
+                p_no *= 1.0 - qh
+        for ci_k, hlist in blood_cycle_hits.items():
+            p_no_given_b = 1.0
+            any_act = False
+            for th, qcond in hlist:
+                if t_cut < th < t_q - 1e-12:
+                    p_no_given_b *= 1.0 - qcond
+                    any_act = True
+            if any_act:
+                pb_k = max(0.0, min(1.0, float(cycle_records[ci_k]["p_blood"])))
+                p_no *= (1.0 - pb_k) + pb_k * p_no_given_b
+        return max(0.0, min(1.0, 1.0 - p_no))
+
+    # Build change timestamps to integrate exact piecewise-constant Bleed uptime over [0, tot_sched_t]
+    for idx_e, (ev_t, ev_k, ev_v, ev_ws1, ev_ci) in enumerate(all_events):
+        t_cut = ev_t - bleed_dur_s
+        if indep_hits and indep_hits[0][0] <= t_cut:
+            indep_hits = [(th, qh) for th, qh in indep_hits if th > t_cut]
+        if blood_cycle_hits:
+            dead_cis = []
+            for ci_k, hlist in blood_cycle_hits.items():
+                nh = [(th, qc) for th, qc in hlist if th > t_cut]
+                if nh:
+                    blood_cycle_hits[ci_k] = nh
+                else:
+                    dead_cis.append(ci_k)
+            for ci_k in dead_cis:
+                del blood_cycle_hits[ci_k]
+
+        ev_bleed_probs[idx_e] = _p_bleed_at(ev_t)
+
+        # Record Bleed infliction AFTER evaluating current hit's damage!
+        if ev_k == "bb_expl" and stance_mode == "sand_wc_blood_cyc" and ev_v > 1e-9:
+            blood_cycle_hits.setdefault(ev_ci, []).append((ev_t, hit_chance_ws2))
+        elif ev_k == "cyc_wave" and stance_mode == "sand_wc_blood_cyc" and ev_v > 1e-9:
+            blood_cycle_hits.setdefault(ev_ci, []).append((ev_t, 0.65 * hit_chance_ws1))
+        elif ev_k in ("cyc_hit", "ss_hit", "wc_strike", "sb_hit"):
+            bc = bleed_chance_frac_ws1 if ev_ws1 else bleed_chance_frac_ws2
+            hc = hit_chance_ws1 if ev_ws1 else hit_chance_ws2
+            q_hit = hc * bc
+            if q_hit > 1e-12:
+                indep_hits.append((ev_t, q_hit))
+        elif ev_k in ("wc_sand_emp", "wc_sand_un", "ss_disk", "bb_hit"):
+            bc = bleed_chance_frac_ws1 if ev_ws1 else bleed_chance_frac_ws2
+            hc = hit_chance_ws1 if ev_ws1 else hit_chance_ws2
+            q_hit = max(0.0, min(1.0, float(ev_v))) * hc * bc
+            if q_hit > 1e-12:
+                indep_hits.append((ev_t, q_hit))
+
+    # Time-weighted average Bleed uptime across [0, tot_sched_t] and steady-state [0.5*tot_sched_t, tot_sched_t]
+    # Rebuild exact list of all infliction windows for piecewise-constant integration
+    all_indep: list[tuple[float, float]] = []
+    all_blood: dict[int, list[tuple[float, float]]] = {}
+    cuts_set: set[float] = {0.0, tot_sched_t, 0.5 * tot_sched_t}
+    for ev_t, ev_k, ev_v, ev_ws1, ev_ci in all_events:
+        if ev_k == "bb_expl" and stance_mode == "sand_wc_blood_cyc" and ev_v > 1e-9:
+            all_blood.setdefault(ev_ci, []).append((ev_t, hit_chance_ws2))
+            cuts_set.add(ev_t)
+            if ev_t + bleed_dur_s < tot_sched_t:
+                cuts_set.add(ev_t + bleed_dur_s)
+        elif ev_k == "cyc_wave" and stance_mode == "sand_wc_blood_cyc" and ev_v > 1e-9:
+            all_blood.setdefault(ev_ci, []).append((ev_t, 0.65 * hit_chance_ws1))
+            cuts_set.add(ev_t)
+            if ev_t + bleed_dur_s < tot_sched_t:
+                cuts_set.add(ev_t + bleed_dur_s)
+        elif ev_k in ("cyc_hit", "ss_hit", "wc_strike", "sb_hit"):
+            bc = bleed_chance_frac_ws1 if ev_ws1 else bleed_chance_frac_ws2
+            hc = hit_chance_ws1 if ev_ws1 else hit_chance_ws2
+            q_hit = hc * bc
+            if q_hit > 1e-12:
+                all_indep.append((ev_t, q_hit))
+                cuts_set.add(ev_t)
+                if ev_t + bleed_dur_s < tot_sched_t:
+                    cuts_set.add(ev_t + bleed_dur_s)
+        elif ev_k in ("wc_sand_emp", "wc_sand_un", "ss_disk", "bb_hit"):
+            bc = bleed_chance_frac_ws1 if ev_ws1 else bleed_chance_frac_ws2
+            hc = hit_chance_ws1 if ev_ws1 else hit_chance_ws2
+            q_hit = max(0.0, min(1.0, float(ev_v))) * hc * bc
+            if q_hit > 1e-12:
+                all_indep.append((ev_t, q_hit))
+                cuts_set.add(ev_t)
+                if ev_t + bleed_dur_s < tot_sched_t:
+                    cuts_set.add(ev_t + bleed_dur_s)
+
+    cuts = sorted(t for t in cuts_set if 0.0 <= t <= tot_sched_t)
+    t_mid = 0.5 * tot_sched_t
+    area_full = 0.0
+    area_steady = 0.0
+    for i_c in range(len(cuts) - 1):
+        t0, t1 = cuts[i_c], cuts[i_c + 1]
+        if t1 <= t0 + 1e-12:
+            continue
+        tm = 0.5 * (t0 + t1)
+        t_cut = tm - bleed_dur_s
+        p_no = 1.0
+        for th, qh in all_indep:
+            if t_cut < th < tm:
+                p_no *= 1.0 - qh
+        for ci_k, hlist in all_blood.items():
+            p_no_b = 1.0
+            any_act = False
+            for th, qcond in hlist:
+                if t_cut < th < tm:
+                    p_no_b *= 1.0 - qcond
+                    any_act = True
+            if any_act:
+                pb_k = max(0.0, min(1.0, float(cycle_records[ci_k]["p_blood"])))
+                p_no *= (1.0 - pb_k) + pb_k * p_no_b
+        p_b = max(0.0, min(1.0, 1.0 - p_no))
+        seg = t1 - t0
+        area_full += p_b * seg
+        if t1 > t_mid + 1e-12:
+            area_steady += p_b * (t1 - max(t0, t_mid))
+    avg_full = area_full / max(0.01, tot_sched_t)
+    avg_steady = area_steady / max(0.01, tot_sched_t - t_mid)
+    return ev_bleed_probs, avg_full, avg_steady
 
 
 def compute_event_emp_probs(
@@ -1993,6 +2517,33 @@ def simulate_v3_build_tier(
         ev_c = min(0.95, eff_ev / (eff_ev + 4.0 * 1400.0)) if eff_ev > 0 else 0.0
         ehp = pmh / max(0.12, 1.0 - 0.75 * ev_c)
 
+        # Dynamic conditional DPS proxies (NEVER unconditional!):
+        # - Finality & Dispatch Foes: exact two-phase harmonic mean over Boss HP bar ([90%->0%] w/ Blood Price, [100%->0%] w/o)
+        # - Bloodletting: scaled strictly by estimated boss Bleed uptime (0.0 if no Bleed sources or no Phys damage)
+        # - Adrenaline Rush: strictly 0% on single-target Boss DPS proxy!
+        boss_res_f_fast = gg.get("boss_life_reserved_pct", 0.0) / 100.0
+        bp_div_fast = max(0.10, 1.0 - boss_res_f_fast)
+        ll_hp_share_fast = min(1.0, 0.35 / bp_div_fast)
+        hl_hp_share_fast = max(0.0, 1.0 - ll_hp_share_fast)
+        can_bleed_fast = (base_p_hit > 0.0) and (gg.get("no_phys_dmg", 0.0) <= 0.0)
+        fast_bleed_chance = (
+            (st.get("bleed_chance", 0.0) + gg.get("bleed_chance", 0.0) + bp.bleed_chance_pct) if can_bleed_fast else 0.0
+        )
+        has_innate_bleed_fast = can_bleed_fast and (
+            bp.stance_mode == "sand_wc_blood_cyc" or (bp.archetype == "cyclone" and bp.stance_mode == "blood_sand_dw")
+        )
+        if not can_bleed_fast or (not has_innate_bleed_fast and fast_bleed_chance <= 1e-9):
+            fast_bleed_up = 0.0
+        else:
+            fast_bleed_dur = (
+                8.0
+                * (1.0 + st.get("inc_bleed_dur", 0.0) / 100.0)
+                / max(0.1, 1.0 + st.get("bleed_faster_pct", 0.0) / 100.0)
+            )
+            est_rate_fast = (0.55 if has_innate_bleed_fast else 0.0) + 4.0 * min(1.0, fast_bleed_chance / 100.0)
+            fast_bleed_up = 1.0 - math.exp(-est_rate_fast * fast_bleed_dur)
+        bleed_inc_fast = st.get("bleeding_enemy_attack_dmg", 0.0) * fast_bleed_up
+
         # Offense
         two_h = 0.0 if is_dw else st.get("inc_2h", 0.0)
         inc_com = (
@@ -2003,6 +2554,7 @@ def simulate_v3_build_tier(
             + st.get("inc_generic_dmg", 0.0)
             + st.get("inc_area_dmg", 0.0)
             + st.get("boss_only_dmg", 0.0)
+            + bleed_inc_fast
             + gg.get("inc_melee_dmg", 0.0)
             + gg.get("inc_attack_dmg", 0.0)
             + asc_small["inc_attack"]
@@ -2101,7 +2653,27 @@ def simulate_v3_build_tier(
 
         aoe_bonus = 0.0055 * min(120.0, st.get("inc_aoe", 0.0))  # Large Cyclone AoE comfort!
         ms_bonus = 0.0030 * st.get("inc_ms", 0.0)
-        dps_proxy = max(1.0, dmg_core * spd_m * crit_m)
+        dps_proxy_high = max(1.0, dmg_core * spd_m * crit_m)
+        ll_hit_add = st.get("low_life_enemy_hit_dmg", 0.0)
+        ll_cdb_add = st.get("low_life_enemy_crit_dmg", 0.0)
+        if ll_hit_add > 0.0 or ll_cdb_add > 0.0:
+            ll_frac = ll_hit_add / 100.0
+            dmg_core_low = (
+                (base_p_hit + base_tot_hit * ex_p) * 0.80 * (inc_p + ll_frac)
+                + (base_c_hit + base_tot_hit * ex_c) * c_mit * (inc_c + ll_frac)
+                + (base_f_hit + base_tot_hit * ex_f + base_p_hit * st.get("extra_fire_from_phys", 0.0) / 100.0)
+                * f_mit
+                * (inc_f + ll_frac)
+                + (base_tot_hit * ex_l + base_p_hit * st.get("extra_light_from_phys", 0.0) / 100.0)
+                * l_mit
+                * (inc_l + ll_frac)
+            )
+            cb_low = cb + ll_cdb_add / 100.0
+            crit_m_low = (1.0 + cb_low * (2.0 * p_crit / (1.0 + p_crit))) if is_inev else (1.0 + p_crit * cb_low)
+            dps_proxy_low = max(1.0, dmg_core_low * spd_m * crit_m_low)
+            dps_proxy = 1.0 / (hl_hp_share_fast / dps_proxy_high + ll_hp_share_fast / dps_proxy_low)
+        else:
+            dps_proxy = dps_proxy_high
 
         # Survivability floors
         if bp.armor_mode == "ev_es":
@@ -2393,6 +2965,10 @@ def simulate_v3_build_tier(
         / 100.0
     )
     crit_mult = (1.0 + cdb_base * (2.0 * p_crit / (1.0 + p_crit))) if is_inev else (1.0 + p_crit * cdb_base)
+    cdb_low_life = cdb_base + tst["low_life_enemy_crit_dmg"] / 100.0
+    crit_mult_low_life = (
+        (1.0 + cdb_low_life * (2.0 * p_crit / (1.0 + p_crit))) if is_inev else (1.0 + p_crit * cdb_low_life)
+    )
     crit_mult_clear = (
         1.0
         + (
@@ -2444,6 +3020,12 @@ def simulate_v3_build_tier(
     )
     crit_mult_ws1 = (
         (1.0 + cdb_base_ws1 * (2.0 * p_crit_ws1 / (1.0 + p_crit_ws1))) if is_inev else (1.0 + p_crit_ws1 * cdb_base_ws1)
+    )
+    cdb_low_life_ws1 = cdb_base_ws1 + tst_ws1["low_life_enemy_crit_dmg"] / 100.0
+    crit_mult_low_life_ws1 = (
+        (1.0 + cdb_low_life_ws1 * (2.0 * p_crit_ws1 / (1.0 + p_crit_ws1)))
+        if is_inev
+        else (1.0 + p_crit_ws1 * cdb_low_life_ws1)
     )
     crit_mult_clear_ws1 = (
         1.0
@@ -2774,6 +3356,9 @@ def simulate_v3_build_tier(
         use_ws1: bool = False,
         phys_more_mult: float = 1.0,
         return_split: bool = False,
+        enemy_low_life: bool = False,
+        enemy_bleeding_frac: float = 0.0,
+        clear_killed_dmg_add: float = 0.0,
     ):
         p_base_src = base_p_hit_unlucky if (use_ws1 and use_ws1_ruin) else base_p_hit
         p_raw = 0.0 if gg.get("no_phys_dmg", 0.0) > 0 else (p_base_src + added_bp_phys)
@@ -2791,44 +3376,67 @@ def simulate_v3_build_tier(
 
         st_ref = tst_ws1 if (use_ws1 and use_ws1_ruin) else tst
         emp_add = (st_ref["inc_empowered"] + gg.get("inc_empowered_dmg", 0.0)) / 100.0 if is_empowered else 0.0
+        cond_add = (
+            ((st_ref["low_life_enemy_hit_dmg"] / 100.0) if enemy_low_life else 0.0)
+            + ((st_ref["bleeding_enemy_attack_dmg"] * max(0.0, min(1.0, enemy_bleeding_frac))) / 100.0)
+            if is_boss
+            else (clear_killed_dmg_add / 100.0)
+        )
         ip_b = inc_p_m_ws1 if (use_ws1 and use_ws1_ruin) else inc_p_m
         ic_b = inc_c_m_ws1 if (use_ws1 and use_ws1_ruin) else inc_c_m
         if_b = inc_f_m_ws1 if (use_ws1 and use_ws1_ruin) else inc_f_m
         il_b = inc_l_m_ws1 if (use_ws1 and use_ws1_ruin) else inc_l_m
         icm_p = (
-            ip_b
-            if is_boss
-            else (
-                1.0
-                + (inc_clear_common + st_ref["inc_phys"] + (20.0 if "Herald of Blood" in bp.heralds else 0.0)) / 100.0
-            )
-        ) + emp_add
-        icm_c = (
-            ic_b
-            if is_boss
-            else (
-                1.0
-                + (
-                    inc_clear_common
-                    + st_ref["inc_cold"]
-                    + st_ref["inc_ele"]
-                    + gg.get("inc_cold", 0.0)
-                    + asc_small["inc_cold"]
-                    + asc_small["inc_ele"]
+            (
+                ip_b
+                if is_boss
+                else (
+                    1.0
+                    + (inc_clear_common + st_ref["inc_phys"] + (20.0 if "Herald of Blood" in bp.heralds else 0.0))
+                    / 100.0
                 )
-                / 100.0
             )
-        ) + emp_add
+            + emp_add
+            + cond_add
+        )
+        icm_c = (
+            (
+                ic_b
+                if is_boss
+                else (
+                    1.0
+                    + (
+                        inc_clear_common
+                        + st_ref["inc_cold"]
+                        + st_ref["inc_ele"]
+                        + gg.get("inc_cold", 0.0)
+                        + asc_small["inc_cold"]
+                        + asc_small["inc_ele"]
+                    )
+                    / 100.0
+                )
+            )
+            + emp_add
+            + cond_add
+        )
         icm_f = (
-            if_b
-            if is_boss
-            else (1.0 + (inc_clear_common + st_ref["inc_fire"] + st_ref["inc_ele"] + asc_small["inc_ele"]) / 100.0)
-        ) + emp_add
+            (
+                if_b
+                if is_boss
+                else (1.0 + (inc_clear_common + st_ref["inc_fire"] + st_ref["inc_ele"] + asc_small["inc_ele"]) / 100.0)
+            )
+            + emp_add
+            + cond_add
+        )
         icm_l = (
-            il_b
-            if is_boss
-            else (1.0 + (inc_clear_common + st_ref["inc_light"] + st_ref["inc_ele"] + asc_small["inc_ele"]) / 100.0)
-        ) + emp_add
+            (
+                il_b
+                if is_boss
+                else (1.0 + (inc_clear_common + st_ref["inc_light"] + st_ref["inc_ele"] + asc_small["inc_ele"]) / 100.0)
+            )
+            + emp_add
+            + cond_add
+        )
 
         # Unbound Avatar (+50% more Elemental Damage while Unbound; realistic 30% avg uptime incl. 100-Fury ramp -> 1.15x!)
         unbound_ele_m = 1.15 if (bp.invoker_unbound and is_boss) else (1.10 if bp.invoker_unbound else 1.0)
@@ -2873,10 +3481,10 @@ def simulate_v3_build_tier(
             else 1.0
         )
         if use_ws1 and use_ws1_ruin:
-            cm = crit_mult_ws1 if is_boss else crit_mult_clear_ws1
+            cm = (crit_mult_low_life_ws1 if enemy_low_life else crit_mult_ws1) if is_boss else crit_mult_clear_ws1
             hc = hit_chance_ws1
         else:
-            cm = crit_mult if is_boss else crit_mult_clear
+            cm = (crit_mult_low_life if enemy_low_life else crit_mult) if is_boss else crit_mult_clear
             hc = hit_chance
         p_out = d_p * p_mit * more_mult * shock_m * intimidate_m_v4 * cm * hc
         e_out = (d_c * e_mit_c + d_f * e_mit_f + d_l * e_mit_l) * more_mult * shock_m * intimidate_m_v4 * cm * hc
@@ -2887,7 +3495,40 @@ def simulate_v3_build_tier(
     # 8. Build Main Skill Bar, Supports, & Exact Boss + Clear DPS!
     # Support multiplier stacks (100% verbatim PoE2 1.0.0 supports, zero Concentrated Area, <=1 of each Lineage!)
     # Note: Rakiata's Flow is BETTER than Invoker Sunder when boss has 75% Res (1.75x vs 1.0x!!); on Invoker we only use Rakiata's on Worldcutter (for 1.75x!) while Sunder covers Cyclone/EE/HoI/Sandblast!
-    boss_eff_hp = 32_000_000.0 * (1.0 - gg.get("boss_life_reserved_pct", 0.0) / 100.0)
+    boss_res_frac = gg.get("boss_life_reserved_pct", 0.0) / 100.0
+    bp_res_div = max(0.10, 1.0 - boss_res_frac)
+    boss_eff_hp = 32_000_000.0 * bp_res_div
+    # Exact PoE2 1.0 Low Life HP phase shares (Keywords.txt:426: <= 35% Max Life):
+    #   With Blood Price (10% enemy Life reserved): 35/90 = 38.8889% Low Life, 55/90 = 61.1111% High Life.
+    #   Without Blood Price (0% reserved):          35/100 = 35.0% Low Life,   65/100 = 65.0% High Life.
+    low_life_hp_share = min(1.0, 0.35 / bp_res_div)
+    high_life_hp_share = max(0.0, 1.0 - low_life_hp_share)
+    low_life_dmg_threshold = max(0.0, boss_eff_hp - 32_000_000.0 * 0.35)
+    has_low_life_mods = (
+        tst["low_life_enemy_hit_dmg"] > 0.0
+        or tst["low_life_enemy_crit_dmg"] > 0.0
+        or (use_ws1_ruin and (tst_ws1["low_life_enemy_hit_dmg"] > 0.0 or tst_ws1["low_life_enemy_crit_dmg"] > 0.0))
+    )
+    # Real Bleeding sources & PoE2 1.0 duration (Keywords.txt:157, Version_1.0.0.txt:912: 8.0s base on Monsters)
+    can_bleed_phys = (base_p_hit > 0.0) and (gg.get("no_phys_dmg", 0.0) <= 0.0)
+    bleed_chance_pct_ws2 = (
+        (tst["bleed_chance"] + gg.get("bleed_chance", 0.0) + bp.bleed_chance_pct) if can_bleed_phys else 0.0
+    )
+    bleed_chance_pct_ws1 = (
+        (
+            (tst_ws1["bleed_chance"] if use_ws1_ruin else tst["bleed_chance"])
+            + gg.get("bleed_chance", 0.0)
+            + bp.bleed_chance_pct
+        )
+        if can_bleed_phys
+        else 0.0
+    )
+    bleed_chance_frac_ws2 = min(1.0, max(0.0, bleed_chance_pct_ws2 / 100.0))
+    bleed_chance_frac_ws1 = min(1.0, max(0.0, bleed_chance_pct_ws1 / 100.0))
+    bleed_dur_s = 8.0 * (1.0 + tst["inc_bleed_dur"] / 100.0) / max(0.1, 1.0 + tst["bleed_faster_pct"] / 100.0)
+    has_bleed_dmg_mod = (tst["bleeding_enemy_attack_dmg"] > 0.0) or (
+        use_ws1_ruin and tst_ws1["bleeding_enemy_attack_dmg"] > 0.0
+    )
     amazon_ow_avg = (1.0 - 0.45) * 1.0 + 0.45 * 1.50 if bp.amazon_predatory else 1.0  # 1.225x avg over full boss HP
     # Note: Spirit of Daresso (46565) only echoes Ready Stance (NOT Sand Stance), so zero echo multiplier is applied!
     # Conservative full-max_rage Berserk Life drain (0.1% max Life per Rage per second, Berserk.txt:48)
@@ -2924,18 +3565,31 @@ def simulate_v3_build_tier(
     # Elemental Expression DPS (VERBATIM PoE2 1.0.0 Element_Expression.txt — 3 independent outcomes weighted by STR/DEX/INT!)
     # Exported supports: Cooldown Recovery II (+40% CDR, 130% Cost) + Elemental Armament II (1.25x Ele, 120% Cost) + Efficiency II (40% less Cost = 0.60x)
     # Exact CD: 0.25s / (1 + 0.20 [20Q] + 0.40 [CDR II]) = 0.156s (max 6.4/s; conservative 4.2/s Cyclone, 2.0/s Worldcutter cycle)
-    def calc_ee_dps(boss_ele: float, is_boss: bool = True) -> tuple[float, float]:
+    def calc_ee_dps(
+        boss_ele: float,
+        is_boss: bool = True,
+        enemy_low_life: bool = False,
+        enemy_bleeding_frac: float = 0.0,
+        clear_killed_dmg_add: float = 0.0,
+    ) -> tuple[float, float]:
         if not bp.invoker_ee:
             return 0.0, 0.0
         procs_s = 4.2 if bp.archetype == "cyclone" else 2.0
         attr_sum = max(1.0, tot_str + tot_dex + tot_int)
         w_f, w_l, w_c = tot_str / attr_sum, tot_dex / attr_sum, tot_int / attr_sum
+        ee_cond_inc = (
+            (tst["low_life_enemy_hit_dmg"] if enemy_low_life else 0.0)
+            + tst["bleeding_enemy_attack_dmg"] * max(0.0, min(1.0, enemy_bleeding_frac))
+            if is_boss
+            else clear_killed_dmg_add
+        )
         ee_base_inc = (
             tst["inc_attack"]
             + tst["inc_sword"]
             + two_h
             + tst["inc_generic_dmg"]
             + (tst["boss_only_dmg"] if is_boss else 0.0)
+            + ee_cond_inc
             + gg.get("inc_attack_dmg", 0.0)
             + asc_small["inc_attack"]
             + tw_dmg_exact
@@ -2956,7 +3610,7 @@ def simulate_v3_build_tier(
         )
         inc_ee_l = 1.0 + (ee_base_inc + tst["inc_light"] + tst["inc_ele"] + asc_small["inc_ele"]) / 100.0
         e_mit = 1.0 if (not is_boss or bp.invoker_sunder) else (1.0 - boss_ele)
-        cm = crit_mult if is_boss else crit_mult_clear
+        cm = (crit_mult_low_life if enemy_low_life else crit_mult) if is_boss else crit_mult_clear
         ee_more = 1.25 * wb_more * rage_more  # Elemental Armament II (1.25x Ele) + War Banner + Rage!
         ee_hit_eff = 0.65 if is_boss else 0.90
 
@@ -3795,178 +4449,170 @@ def simulate_v3_build_tier(
             else:
                 wc_sup_base = 1.30 * 1.50 * vorana_or_atalui_more
 
-            def _wc_total_base(is_emp: bool, added_bp_ov: float | None = None):
-                abp = added_bp_for_wc if added_bp_ov is None else added_bp_ov
-                st_tot, st_p = eval_damage_hit(
-                    WC_FULL[wc_lv]["strike_pct"] * 5.0,
-                    wc_sup_base * amazon_ow_avg,
-                    boss_pdr,
-                    boss_ele,
-                    use_rakiata=(uses_rakiata_wc and is_emp),
-                    is_empowered=is_emp,
-                    is_ice_cyc=False,
-                    added_bp_phys=abp,
-                    is_boss=True,
-                    extra_phys_bonus=atalui_ex_p,
-                    phys_more_mult=wc_phys_more,
-                    return_split=True,
-                )
-                sn_tot, sn_p = eval_damage_hit(
-                    WC_FULL[wc_lv]["sand_pct"] * 4.0 * float(WC_SAND_TICKS),
-                    wc_sup_base * amazon_ow_avg,
-                    boss_pdr,
-                    boss_ele,
-                    use_rakiata=(uses_rakiata_wc and is_emp),
-                    is_empowered=is_emp,
-                    is_ice_cyc=False,
-                    added_bp_phys=abp,
-                    is_boss=True,
-                    extra_phys_bonus=atalui_ex_p,
-                    phys_more_mult=wc_phys_more,
-                    return_split=True,
-                )
-                return st_tot, st_p, sn_tot / float(WC_SAND_TICKS), sn_p / float(WC_SAND_TICKS)
+            def _build_phase_unit_hits(
+                enemy_low_life: bool, enemy_bleed_frac: float
+            ) -> dict[str, tuple[float, float] | float]:
+                def _wc_base(is_emp: bool, added_bp_ov: float | None = None):
+                    abp = added_bp_for_wc if added_bp_ov is None else added_bp_ov
+                    st_tot, st_p = eval_damage_hit(
+                        WC_FULL[wc_lv]["strike_pct"] * 5.0,
+                        wc_sup_base * amazon_ow_avg,
+                        boss_pdr,
+                        boss_ele,
+                        use_rakiata=(uses_rakiata_wc and is_emp),
+                        is_empowered=is_emp,
+                        is_ice_cyc=False,
+                        added_bp_phys=abp,
+                        is_boss=True,
+                        extra_phys_bonus=atalui_ex_p,
+                        phys_more_mult=wc_phys_more,
+                        return_split=True,
+                        enemy_low_life=enemy_low_life,
+                        enemy_bleeding_frac=enemy_bleed_frac,
+                    )
+                    sn_tot, sn_p = eval_damage_hit(
+                        WC_FULL[wc_lv]["sand_pct"] * 4.0 * float(WC_SAND_TICKS),
+                        wc_sup_base * amazon_ow_avg,
+                        boss_pdr,
+                        boss_ele,
+                        use_rakiata=(uses_rakiata_wc and is_emp),
+                        is_empowered=is_emp,
+                        is_ice_cyc=False,
+                        added_bp_phys=abp,
+                        is_boss=True,
+                        extra_phys_bonus=atalui_ex_p,
+                        phys_more_mult=wc_phys_more,
+                        return_split=True,
+                        enemy_low_life=enemy_low_life,
+                        enemy_bleeding_frac=enemy_bleed_frac,
+                    )
+                    return st_tot, st_p, sn_tot / float(WC_SAND_TICKS), sn_p / float(WC_SAND_TICKS)
 
-            st_te, st_pe, snt_te, snt_pe = _wc_total_base(True)
-            st_tu, st_pu, snt_tu, snt_pu = _wc_total_base(False)
-            st_te_noheft = st_pe_noheft = snt_te_noheft = snt_pe_noheft = st_tu_noheft = st_pu_noheft = (
-                snt_tu_noheft
-            ) = snt_pu_noheft = 0.0
-            if is_maa_early_real:
-                st_te_noheft, st_pe_noheft, snt_te_noheft, snt_pe_noheft = _wc_total_base(True, added_bp_ov=0.0)
-                st_tu_noheft, st_pu_noheft, snt_tu_noheft, snt_pu_noheft = _wc_total_base(False, added_bp_ov=0.0)
-            ss_one_tot, ss_one_phys = eval_damage_hit(
-                SAND_SCOUR_ATK_PCT[ss_eff_lv],
-                amazon_ow_avg,
-                boss_pdr,
-                boss_ele,
-                use_rakiata=False,
-                is_empowered=False,
-                is_ice_cyc=False,
-                added_bp_phys=ss_added_eval,
-                is_boss=True,
-                return_split=True,
-            )
-            ss_one_emp_tot, ss_one_emp_phys = eval_damage_hit(
-                SAND_SCOUR_ATK_PCT[ss_eff_lv],
-                amazon_ow_avg,
-                boss_pdr,
-                boss_ele,
-                use_rakiata=False,
-                is_empowered=True,
-                is_ice_cyc=False,
-                added_bp_phys=ss_added_eval,
-                is_boss=True,
-                return_split=True,
-            )
-            ss_disk_tot, ss_disk_phys = eval_damage_hit(
-                SAND_SCOUR_DISK_PCT[ss_eff_lv],
-                amazon_ow_avg,
-                boss_pdr,
-                boss_ele,
-                use_rakiata=False,
-                is_empowered=False,
-                is_ice_cyc=False,
-                added_bp_phys=ss_added_eval,
-                is_boss=True,
-                return_split=True,
-            )
-            ss_disk_emp_tot, ss_disk_emp_phys = eval_damage_hit(
-                SAND_SCOUR_DISK_PCT[ss_eff_lv],
-                amazon_ow_avg,
-                boss_pdr,
-                boss_ele,
-                use_rakiata=False,
-                is_empowered=True,
-                is_ice_cyc=False,
-                added_bp_phys=ss_added_eval,
-                is_boss=True,
-                return_split=True,
-            )
-            if bp.stance_mode == "sand_wc_blood_cyc":
-                bb_strike_tot, bb_strike_phys = eval_damage_hit(
-                    BLOODIED_BLADE_STRIKE_PCT[bb_eff_lv],
+                st_te_, st_pe_, snt_te_, snt_pe_ = _wc_base(True)
+                st_tu_, st_pu_, snt_tu_, snt_pu_ = _wc_base(False)
+                st_te_nh = st_pe_nh = snt_te_nh = snt_pe_nh = st_tu_nh = st_pu_nh = snt_tu_nh = snt_pu_nh = 0.0
+                if is_maa_early_real and (not enemy_low_life) and enemy_bleed_frac <= 0.0:
+                    st_te_nh, st_pe_nh, snt_te_nh, snt_pe_nh = _wc_base(True, added_bp_ov=0.0)
+                    st_tu_nh, st_pu_nh, snt_tu_nh, snt_pu_nh = _wc_base(False, added_bp_ov=0.0)
+                ss_u = eval_damage_hit(
+                    SAND_SCOUR_ATK_PCT[ss_eff_lv],
                     amazon_ow_avg,
                     boss_pdr,
                     boss_ele,
                     use_rakiata=False,
                     is_empowered=False,
                     is_ice_cyc=False,
-                    added_bp_phys=bb_added_eval,
+                    added_bp_phys=ss_added_eval,
                     is_boss=True,
                     return_split=True,
+                    enemy_low_life=enemy_low_life,
+                    enemy_bleeding_frac=enemy_bleed_frac,
                 )
-                bb_expl_tot, bb_expl_phys = eval_damage_hit(
-                    BLOODIED_BLADE_EXPL_PCT[bb_eff_lv],
+                ss_e = eval_damage_hit(
+                    SAND_SCOUR_ATK_PCT[ss_eff_lv],
+                    amazon_ow_avg,
+                    boss_pdr,
+                    boss_ele,
+                    use_rakiata=False,
+                    is_empowered=True,
+                    is_ice_cyc=False,
+                    added_bp_phys=ss_added_eval,
+                    is_boss=True,
+                    return_split=True,
+                    enemy_low_life=enemy_low_life,
+                    enemy_bleeding_frac=enemy_bleed_frac,
+                )
+                ssd_u = eval_damage_hit(
+                    SAND_SCOUR_DISK_PCT[ss_eff_lv],
                     amazon_ow_avg,
                     boss_pdr,
                     boss_ele,
                     use_rakiata=False,
                     is_empowered=False,
                     is_ice_cyc=False,
-                    added_bp_phys=bb_added_eval,
+                    added_bp_phys=ss_added_eval,
                     is_boss=True,
                     return_split=True,
+                    enemy_low_life=enemy_low_life,
+                    enemy_bleeding_frac=enemy_bleed_frac,
                 )
-                bb_strike_emp_tot, bb_strike_emp_phys = eval_damage_hit(
-                    BLOODIED_BLADE_STRIKE_PCT[bb_eff_lv],
+                ssd_e = eval_damage_hit(
+                    SAND_SCOUR_DISK_PCT[ss_eff_lv],
                     amazon_ow_avg,
                     boss_pdr,
                     boss_ele,
                     use_rakiata=False,
                     is_empowered=True,
                     is_ice_cyc=False,
-                    added_bp_phys=bb_added_eval,
+                    added_bp_phys=ss_added_eval,
                     is_boss=True,
                     return_split=True,
+                    enemy_low_life=enemy_low_life,
+                    enemy_bleeding_frac=enemy_bleed_frac,
                 )
-                bb_expl_emp_tot, bb_expl_emp_phys = eval_damage_hit(
-                    BLOODIED_BLADE_EXPL_PCT[bb_eff_lv],
-                    amazon_ow_avg,
-                    boss_pdr,
-                    boss_ele,
-                    use_rakiata=False,
-                    is_empowered=True,
-                    is_ice_cyc=False,
-                    added_bp_phys=bb_added_eval,
-                    is_boss=True,
-                    return_split=True,
-                )
-            else:
-                bb_strike_tot = bb_strike_phys = bb_expl_tot = bb_expl_phys = 0.0
-                bb_strike_emp_tot = bb_strike_emp_phys = bb_expl_emp_tot = bb_expl_emp_phys = 0.0
-
-            cyc_extra_base = 1.00 if (has_blood_magic or use_berserk or is_maa_early_real) else 1.12
-            is_ice_c = bp.invoker_blizzard
-            cyc_one_tot, cyc_one_phys = eval_damage_hit(
-                CYC_FULL[cyc_lv]["cyc_pct"],
-                cyc_extra_base * amazon_ow_avg,
-                boss_pdr,
-                boss_ele,
-                use_rakiata=False,
-                is_empowered=False,
-                is_ice_cyc=is_ice_c,
-                added_bp_phys=cyc_added_for_eval,
-                is_boss=True,
-                use_ws1=use_ws1_ruin,
-                return_split=True,
-            )
-            cyc_one_emp_tot, cyc_one_emp_phys = eval_damage_hit(
-                CYC_FULL[cyc_lv]["cyc_pct"],
-                cyc_extra_base * amazon_ow_avg,
-                boss_pdr,
-                boss_ele,
-                use_rakiata=False,
-                is_empowered=True,
-                is_ice_cyc=is_ice_c,
-                added_bp_phys=cyc_added_for_eval,
-                is_boss=True,
-                use_ws1=use_ws1_ruin,
-                return_split=True,
-            )
-            if bp.stance_mode == "sand_wc_blood_cyc":
-                bw_hit_tot, bw_hit_phys = eval_damage_hit(
-                    CYC_FULL[cyc_lv]["blood_pct"],
+                if bp.stance_mode == "sand_wc_blood_cyc":
+                    bbs_u = eval_damage_hit(
+                        BLOODIED_BLADE_STRIKE_PCT[bb_eff_lv],
+                        amazon_ow_avg,
+                        boss_pdr,
+                        boss_ele,
+                        use_rakiata=False,
+                        is_empowered=False,
+                        is_ice_cyc=False,
+                        added_bp_phys=bb_added_eval,
+                        is_boss=True,
+                        return_split=True,
+                        enemy_low_life=enemy_low_life,
+                        enemy_bleeding_frac=enemy_bleed_frac,
+                    )
+                    bbe_u = eval_damage_hit(
+                        BLOODIED_BLADE_EXPL_PCT[bb_eff_lv],
+                        amazon_ow_avg,
+                        boss_pdr,
+                        boss_ele,
+                        use_rakiata=False,
+                        is_empowered=False,
+                        is_ice_cyc=False,
+                        added_bp_phys=bb_added_eval,
+                        is_boss=True,
+                        return_split=True,
+                        enemy_low_life=enemy_low_life,
+                        enemy_bleeding_frac=enemy_bleed_frac,
+                    )
+                    bbs_e = eval_damage_hit(
+                        BLOODIED_BLADE_STRIKE_PCT[bb_eff_lv],
+                        amazon_ow_avg,
+                        boss_pdr,
+                        boss_ele,
+                        use_rakiata=False,
+                        is_empowered=True,
+                        is_ice_cyc=False,
+                        added_bp_phys=bb_added_eval,
+                        is_boss=True,
+                        return_split=True,
+                        enemy_low_life=enemy_low_life,
+                        enemy_bleeding_frac=enemy_bleed_frac,
+                    )
+                    bbe_e = eval_damage_hit(
+                        BLOODIED_BLADE_EXPL_PCT[bb_eff_lv],
+                        amazon_ow_avg,
+                        boss_pdr,
+                        boss_ele,
+                        use_rakiata=False,
+                        is_empowered=True,
+                        is_ice_cyc=False,
+                        added_bp_phys=bb_added_eval,
+                        is_boss=True,
+                        return_split=True,
+                        enemy_low_life=enemy_low_life,
+                        enemy_bleeding_frac=enemy_bleed_frac,
+                    )
+                else:
+                    bbs_u = bbe_u = bbs_e = bbe_e = (0.0, 0.0)
+                cyc_extra_base = 1.00 if (has_blood_magic or use_berserk or is_maa_early_real) else 1.12
+                is_ice_c = bp.invoker_blizzard
+                cyc_u = eval_damage_hit(
+                    CYC_FULL[cyc_lv]["cyc_pct"],
                     cyc_extra_base * amazon_ow_avg,
                     boss_pdr,
                     boss_ele,
@@ -3977,9 +4623,11 @@ def simulate_v3_build_tier(
                     is_boss=True,
                     use_ws1=use_ws1_ruin,
                     return_split=True,
+                    enemy_low_life=enemy_low_life,
+                    enemy_bleeding_frac=enemy_bleed_frac,
                 )
-                bw_hit_emp_tot, bw_hit_emp_phys = eval_damage_hit(
-                    CYC_FULL[cyc_lv]["blood_pct"],
+                cyc_e = eval_damage_hit(
+                    CYC_FULL[cyc_lv]["cyc_pct"],
                     cyc_extra_base * amazon_ow_avg,
                     boss_pdr,
                     boss_ele,
@@ -3990,50 +4638,160 @@ def simulate_v3_build_tier(
                     is_boss=True,
                     use_ws1=use_ws1_ruin,
                     return_split=True,
+                    enemy_low_life=enemy_low_life,
+                    enemy_bleeding_frac=enemy_bleed_frac,
                 )
+                if bp.stance_mode == "sand_wc_blood_cyc":
+                    bw_u = eval_damage_hit(
+                        CYC_FULL[cyc_lv]["blood_pct"],
+                        cyc_extra_base * amazon_ow_avg,
+                        boss_pdr,
+                        boss_ele,
+                        use_rakiata=False,
+                        is_empowered=False,
+                        is_ice_cyc=is_ice_c,
+                        added_bp_phys=cyc_added_for_eval,
+                        is_boss=True,
+                        use_ws1=use_ws1_ruin,
+                        return_split=True,
+                        enemy_low_life=enemy_low_life,
+                        enemy_bleeding_frac=enemy_bleed_frac,
+                    )
+                    bw_e = eval_damage_hit(
+                        CYC_FULL[cyc_lv]["blood_pct"],
+                        cyc_extra_base * amazon_ow_avg,
+                        boss_pdr,
+                        boss_ele,
+                        use_rakiata=False,
+                        is_empowered=True,
+                        is_ice_cyc=is_ice_c,
+                        added_bp_phys=cyc_added_for_eval,
+                        is_boss=True,
+                        use_ws1=use_ws1_ruin,
+                        return_split=True,
+                        enemy_low_life=enemy_low_life,
+                        enemy_bleeding_frac=enemy_bleed_frac,
+                    )
+                else:
+                    bw_u = bw_e = (0.0, 0.0)
+                fangs_h = 0.0
+                if bp.weapon_mode == "agnar":
+                    fangs_ad = 480.0 + 180.0 * 2.0 * 0.70 + 78.0 * 3.0 * 0.65
+                    fangs_h = eval_damage_hit(
+                        fangs_ad,
+                        1.25 * 1.25 * amazon_ow_avg,
+                        boss_pdr,
+                        boss_ele,
+                        use_rakiata=False,
+                        is_empowered=False,
+                        is_ice_cyc=False,
+                        is_boss=True,
+                        enemy_low_life=enemy_low_life,
+                        enemy_bleeding_frac=enemy_bleed_frac,
+                    )
+                if bp.use_sandblast:
+                    sb_u = eval_damage_hit(
+                        SANDBLAST_TBL[sb_lv]["disk_pct"],
+                        cc2_more * amazon_ow_avg,
+                        boss_pdr,
+                        boss_ele,
+                        use_rakiata=False,
+                        is_empowered=False,
+                        is_ice_cyc=False,
+                        added_bp_phys=sb_added_eval,
+                        is_boss=True,
+                        return_split=True,
+                        enemy_low_life=enemy_low_life,
+                        enemy_bleeding_frac=enemy_bleed_frac,
+                    )
+                    sb_e = eval_damage_hit(
+                        SANDBLAST_TBL[sb_lv]["disk_pct"],
+                        cc2_more * amazon_ow_avg,
+                        boss_pdr,
+                        boss_ele,
+                        use_rakiata=False,
+                        is_empowered=True,
+                        is_ice_cyc=False,
+                        added_bp_phys=sb_added_eval,
+                        is_boss=True,
+                        return_split=True,
+                        enemy_low_life=enemy_low_life,
+                        enemy_bleeding_frac=enemy_bleed_frac,
+                    )
+                else:
+                    sb_u = sb_e = (0.0, 0.0)
+                return {
+                    "wc_st_e": (st_te_, st_pe_),
+                    "wc_st_u": (st_tu_, st_pu_),
+                    "wc_sn_e": (snt_te_, snt_pe_),
+                    "wc_sn_u": (snt_tu_, snt_pu_),
+                    "wc_st_e_nh": (st_te_nh, st_pe_nh),
+                    "wc_st_u_nh": (st_tu_nh, st_pu_nh),
+                    "wc_sn_e_nh": (snt_te_nh, snt_pe_nh),
+                    "wc_sn_u_nh": (snt_tu_nh, snt_pu_nh),
+                    "ss_u": ss_u,
+                    "ss_e": ss_e,
+                    "ssd_u": ssd_u,
+                    "ssd_e": ssd_e,
+                    "bbs_u": bbs_u,
+                    "bbs_e": bbs_e,
+                    "bbe_u": bbe_u,
+                    "bbe_e": bbe_e,
+                    "cyc_u": cyc_u,
+                    "cyc_e": cyc_e,
+                    "bw_u": bw_u,
+                    "bw_e": bw_e,
+                    "sb_u": sb_u,
+                    "sb_e": sb_e,
+                    "fangs": fangs_h,
+                }
+
+            # Build phase unit hit tables: high-life (no bleed / with bleed) and, if Low-Life mods allocated, low-life too.
+            hits_hi_0 = _build_phase_unit_hits(False, 0.0)
+            hits_hi_b = _build_phase_unit_hits(False, 1.0) if has_bleed_dmg_mod else hits_hi_0
+            if has_low_life_mods:
+                hits_lo_0 = _build_phase_unit_hits(True, 0.0)
+                hits_lo_b = _build_phase_unit_hits(True, 1.0) if has_bleed_dmg_mod else hits_lo_0
             else:
-                bw_hit_tot, bw_hit_phys = 0.0, 0.0
-                bw_hit_emp_tot, bw_hit_emp_phys = 0.0, 0.0
-            fangs_base_hit = 0.0
-            if bp.weapon_mode == "agnar":
-                fangs_ad = 480.0 + 180.0 * 2.0 * 0.70 + 78.0 * 3.0 * 0.65
-                fangs_base_hit = eval_damage_hit(
-                    fangs_ad,
-                    1.25 * 1.25 * amazon_ow_avg,
-                    boss_pdr,
-                    boss_ele,
-                    use_rakiata=False,
-                    is_empowered=False,
-                    is_ice_cyc=False,
-                    is_boss=True,
-                )
-            sb_one_tot, sb_one_phys = (0.0, 0.0)
-            sb_one_emp_tot, sb_one_emp_phys = (0.0, 0.0)
-            if bp.use_sandblast:
-                sb_one_tot, sb_one_phys = eval_damage_hit(
-                    SANDBLAST_TBL[sb_lv]["disk_pct"],
-                    cc2_more * amazon_ow_avg,
-                    boss_pdr,
-                    boss_ele,
-                    use_rakiata=False,
-                    is_empowered=False,
-                    is_ice_cyc=False,
-                    added_bp_phys=sb_added_eval,
-                    is_boss=True,
-                    return_split=True,
-                )
-                sb_one_emp_tot, sb_one_emp_phys = eval_damage_hit(
-                    SANDBLAST_TBL[sb_lv]["disk_pct"],
-                    cc2_more * amazon_ow_avg,
-                    boss_pdr,
-                    boss_ele,
-                    use_rakiata=False,
-                    is_empowered=True,
-                    is_ice_cyc=False,
-                    added_bp_phys=sb_added_eval,
-                    is_boss=True,
-                    return_split=True,
-                )
+                hits_lo_0 = hits_hi_0
+                hits_lo_b = hits_hi_b
+
+            st_te, st_pe = hits_hi_0["wc_st_e"]
+            st_tu, st_pu = hits_hi_0["wc_st_u"]
+            snt_te, snt_pe = hits_hi_0["wc_sn_e"]
+            snt_tu, snt_pu = hits_hi_0["wc_sn_u"]
+            st_te_noheft, st_pe_noheft = hits_hi_0["wc_st_e_nh"]
+            st_tu_noheft, st_pu_noheft = hits_hi_0["wc_st_u_nh"]
+            snt_te_noheft, snt_pe_noheft = hits_hi_0["wc_sn_e_nh"]
+            snt_tu_noheft, snt_pu_noheft = hits_hi_0["wc_sn_u_nh"]
+            ss_one_tot, ss_one_phys = hits_hi_0["ss_u"]
+            ss_one_emp_tot, ss_one_emp_phys = hits_hi_0["ss_e"]
+            ss_disk_tot, ss_disk_phys = hits_hi_0["ssd_u"]
+            ss_disk_emp_tot, ss_disk_emp_phys = hits_hi_0["ssd_e"]
+            bb_strike_tot, bb_strike_phys = hits_hi_0["bbs_u"]
+            bb_strike_emp_tot, bb_strike_emp_phys = hits_hi_0["bbs_e"]
+            bb_expl_tot, bb_expl_phys = hits_hi_0["bbe_u"]
+            bb_expl_emp_tot, bb_expl_emp_phys = hits_hi_0["bbe_e"]
+            cyc_one_tot, cyc_one_phys = hits_hi_0["cyc_u"]
+            cyc_one_emp_tot, cyc_one_emp_phys = hits_hi_0["cyc_e"]
+            bw_hit_tot, bw_hit_phys = hits_hi_0["bw_u"]
+            bw_hit_emp_tot, bw_hit_emp_phys = hits_hi_0["bw_e"]
+            sb_one_tot, sb_one_phys = hits_hi_0["sb_u"]
+            sb_one_emp_tot, sb_one_emp_phys = hits_hi_0["sb_e"]
+
+            # Causal per-event rolling Bleeding uptime (8.0s PoE2 1.0 monster base duration, scaled by faster/duration)
+            ev_bleed_probs, bleed_uptime_boss, bleed_uptime_boss_steady = compute_event_bleed_uptimes(
+                all_events,
+                cycle_records,
+                bleed_dur_s,
+                can_bleed_phys,
+                bleed_chance_frac_ws1,
+                bleed_chance_frac_ws2,
+                hit_chance_ws1 if use_ws1_ruin else hit_chance,
+                hit_chance,
+                bp.stance_mode,
+                tot_sched_t,
+            )
 
             # Continuous non-MAA auxiliary DPS (Seething Metal / Elemental Expression; identically 0.0 for Master at Arms Sword!)
             wb_steady_ev = (
@@ -4042,33 +4800,43 @@ def simulate_v3_build_tier(
                 else 0.0
             )
             avg_rg_full, _ = sim_event_stream_rage(all_events, tot_sched_t, tot_sched_t)
-            seething_dps = 0.0
-            if bp.use_seething_metal and "Seething Metal" in active_spirit_gems:
-                swords_per_cycle = min(9.0, avg_cycle_t / 1.54) * 0.75
-                seething_dps = (swords_per_cycle / avg_cycle_t) * eval_damage_hit(
-                    SEETHING_TBL[sm_lv]["proj_pct"],
-                    1.15 * (1.0 + 0.25 * wb_steady_ev) * (1.0 + avg_rg_full * rage_eff / 100.0) * amazon_ow_avg,
-                    boss_pdr,
-                    boss_ele,
-                    use_rakiata=False,
-                    is_empowered=False,
-                    is_ice_cyc=False,
-                    is_boss=True,
-                )
-            ee_dps, ee_mana_s = calc_ee_dps(boss_ele, is_boss=True)
-            cont_dps = seething_dps + ee_dps
 
-            # Event-by-event causal boss damage accumulation & cast-correlated expected-value Malice Impale queue (20-stack cap, strongest-first extraction).
-            # Verbatim PoE2 1.0 Infernal Cry (20 Boss Power -> 2 Empowered Attacks on Set II without Ruin; 3 with Ruin):
-            #   Tireless (Tireless.txt:83-88): "Supported Skills have 25% chance to not count Attacks they Empower"
-            #   Charge counts are tracked by an exact discrete Markov distribution (compute_event_emp_probs),
-            #   and multi-hit Impale extraction uses CorrelatedImpaleQueue so all hits of a single cast share
-            #   that cast's empowered vs unempowered outcome without over-extracting protected pre-existing weight.
+            def _cont_dps_for(enemy_low_life: bool) -> tuple[float, float]:
+                seeth = 0.0
+                if bp.use_seething_metal and "Seething Metal" in active_spirit_gems:
+                    swords_per_cycle = min(9.0, avg_cycle_t / 1.54) * 0.75
+                    seeth = (swords_per_cycle / avg_cycle_t) * eval_damage_hit(
+                        SEETHING_TBL[sm_lv]["proj_pct"],
+                        1.15 * (1.0 + 0.25 * wb_steady_ev) * (1.0 + avg_rg_full * rage_eff / 100.0) * amazon_ow_avg,
+                        boss_pdr,
+                        boss_ele,
+                        use_rakiata=False,
+                        is_empowered=False,
+                        is_ice_cyc=False,
+                        is_boss=True,
+                        enemy_low_life=enemy_low_life,
+                        enemy_bleeding_frac=bleed_uptime_boss_steady,
+                    )
+                ee_d, ee_m = calc_ee_dps(
+                    boss_ele,
+                    is_boss=True,
+                    enemy_low_life=enemy_low_life,
+                    enemy_bleeding_frac=bleed_uptime_boss_steady,
+                )
+                return seeth + ee_d, ee_m
+
+            cont_dps_hi, ee_mana_s = _cont_dps_for(False)
+            cont_dps_lo = _cont_dps_for(True)[0] if has_low_life_mods else cont_dps_hi
+            seething_dps_hi = (
+                cont_dps_hi
+                - calc_ee_dps(
+                    boss_ele, is_boss=True, enemy_low_life=False, enemy_bleeding_frac=bleed_uptime_boss_steady
+                )[0]
+            )
+            ee_dps = cont_dps_hi - seething_dps_hi
+
+            # Event-by-event causal boss damage accumulation with EXACT JOINT `(emp_charges, active_casts, impale_queue)` state tracking!
             p_mit_imp = max(1e-6, 1.0 - boss_pdr)
-            imp_q_full = CorrelatedImpaleQueue(p_mit_imp, max_stacks=20.0)
-            imp_q_strike = CorrelatedImpaleQueue(p_mit_imp, max_stacks=20.0)
-            imp_dmg_full = 0.0
-            imp_dmg_strike = 0.0
             has_tireless = bp.use_icry and (has_blood_magic or bp.warbringer_0cd_cry)
             p_tireless_keep = 0.25 if has_tireless else 0.0
             max_emp_charges = 3 if use_ws1_ruin else 2
@@ -4076,225 +4844,380 @@ def simulate_v3_build_tier(
                 all_events, cycle_records, max_emp_charges, p_tireless_keep
             )
 
-            cum_dmg = 0.0
-            cum_dmg_strike = 0.0
-            cum_dmg_mid = 0.0
-            cum_dmg_strike_mid = 0.0
-            t_mid_sched = 0.5 * tot_sched_t
-            mid_recorded = False
-            ttk_s = -1.0
-            t_prev_ev = 0.0
-            wc_tot_all = 0.0
-            sec_tot_all = 0.0
-            sb_tot_all = 0.0
-            for idx_e, (ev_t, ev_k, ev_v, ev_ws1, ev_ci) in enumerate(all_events):
-                if not mid_recorded and ev_t >= t_mid_sched:
-                    cum_dmg_mid = cum_dmg + cont_dps * max(0.0, t_mid_sched - t_prev_ev)
-                    cum_dmg_strike_mid = cum_dmg_strike + cont_dps * max(0.0, t_mid_sched - t_prev_ev)
-                    mid_recorded = True
-                if cont_dps > 0.0 and ev_t > t_prev_ev:
-                    seg_cont = cont_dps * (ev_t - t_prev_ev)
-                    if ttk_s < 0.0 and cum_dmg + seg_cont >= boss_eff_hp:
-                        ttk_s = t_prev_ev + (boss_eff_hp - cum_dmg) / cont_dps
-                    cum_dmg += seg_cont
-                    cum_dmg_strike += seg_cont
-                t_prev_ev = ev_t
-                bm_ev = ev_buff_mults[idx_e]
-                mc_ev = ev_mark_cons[idx_e]
-                p_e = ev_emp_probs[idx_e]
-                cid = ev_cast_ids[idx_e]
-                cr_ev = cycle_records[ev_ci]
-                ev_dmg = 0.0
-                ev_dmg_st = 0.0
-                if ev_k == "wc_strike":
-                    m_mark = 1.0 + mc_ev * mark_cond_inc_frac
-                    u = (p_e * st_te + (1.0 - p_e) * st_tu) * cr_ev["wc_burgeon_m"] * bm_ev
-                    ev_dmg = m_mark * u
-                    ev_dmg_st = ev_dmg
-                    if bp.use_malice_impale:
-                        if 1.0 - p_e > 1e-9:
-                            ex_f = imp_q_full.extract_hit(1.0, p_e, cid)
-                            ex_s = imp_q_strike.extract_hit(1.0, p_e, cid)
-                            imp_dmg_full += ex_f
-                            imp_dmg_strike += ex_s
-                            ev_dmg += ex_f
-                            ev_dmg_st += ex_s
-                        if p_e > 1e-9:
-                            pre_p = (st_pe / p_mit_imp) * cr_ev["wc_burgeon_m"] * bm_ev * m_mark
-                            imp_q_full.push(pre_p, weight=p_e, cast_id=cid)
-                            imp_q_strike.push(pre_p, weight=p_e, cast_id=cid)
-                    wc_tot_all += ev_dmg
-                elif ev_k in ("wc_sand_emp", "wc_sand_un"):
-                    m_mark = ev_v + mc_ev * mark_cond_inc_frac
-                    u = (p_e * snt_te + (1.0 - p_e) * snt_tu) * cr_ev["wc_burgeon_m"] * bm_ev
-                    ev_dmg = m_mark * u
-                    ev_dmg_st = ev_dmg
-                    if bp.use_malice_impale:
-                        if ev_v * (1.0 - p_e) > 1e-9:
-                            ex_f = imp_q_full.extract_hit(ev_v, p_e, cid)
-                            ex_s = imp_q_strike.extract_hit(ev_v, p_e, cid)
-                            imp_dmg_full += ex_f
-                            imp_dmg_strike += ex_s
-                            ev_dmg += ex_f
-                            ev_dmg_st += ex_s
-                        if ev_v * p_e > 1e-9:
-                            # Full model: Sandstorm ticks are hits of an Empowered Attack -> push Impale; Strike-only model: do NOT push!
-                            pre_p = (snt_pe / p_mit_imp) * cr_ev["wc_burgeon_m"] * bm_ev * (m_mark / max(1e-9, ev_v))
-                            imp_q_full.push(pre_p, weight=ev_v * p_e, cast_id=cid)
-                    wc_tot_all += ev_dmg
-                elif ev_k == "cyc_hit":
-                    el_c = max(0.0, ev_t - cr_ev["t_cyc_start"])
-                    c_mb = (1.40 if el_c >= t_2m else 1.0) * (
-                        1.0 if is_maa_early_real else (1.0 + min(0.40, 0.20 * el_c))
-                    )
-                    u_tot = (p_e * cyc_one_emp_tot + (1.0 - p_e) * cyc_one_tot) * c_mb * bm_ev
-                    m_mark = 1.0 + mc_ev * mark_cond_inc_frac_ws1
-                    ev_dmg = m_mark * u_tot
-                    ev_dmg_st = ev_dmg
-                    if bp.use_malice_impale:
-                        if 1.0 - p_e > 1e-9:
-                            ex_f = imp_q_full.extract_hit(1.0, p_e, cid)
-                            ex_s = imp_q_strike.extract_hit(1.0, p_e, cid)
-                            imp_dmg_full += ex_f
-                            imp_dmg_strike += ex_s
-                            ev_dmg += ex_f
-                            ev_dmg_st += ex_s
-                        if p_e > 1e-9:
-                            pre_p = (cyc_one_emp_phys / p_mit_imp) * c_mb * bm_ev * m_mark
-                            imp_q_full.push(pre_p, weight=p_e, cast_id=cid)
-                elif ev_k == "cyc_wave":
-                    el_c = max(0.0, ev_t - cr_ev["t_cyc_start"])
-                    c_mb = (1.40 if el_c >= t_2m else 1.0) * (
-                        1.0 if is_maa_early_real else (1.0 + min(0.40, 0.20 * el_c))
-                    )
-                    u_tot = (p_e * bw_hit_emp_tot + (1.0 - p_e) * bw_hit_tot) * c_mb * bm_ev
-                    m_mark = ev_v + mc_ev * mark_cond_inc_frac_ws1
-                    ev_dmg = m_mark * u_tot
-                    ev_dmg_st = ev_dmg
-                    if bp.use_malice_impale:
-                        if ev_v * (1.0 - p_e) > 1e-9:
-                            ex_f = imp_q_full.extract_hit(ev_v, p_e, cid)
-                            ex_s = imp_q_strike.extract_hit(ev_v, p_e, cid)
-                            imp_dmg_full += ex_f
-                            imp_dmg_strike += ex_s
-                            ev_dmg += ex_f
-                            ev_dmg_st += ex_s
-                        if ev_v * p_e > 1e-9:
-                            pre_p = (bw_hit_emp_phys / p_mit_imp) * c_mb * bm_ev * (m_mark / max(1e-9, ev_v))
-                            imp_q_full.push(pre_p, weight=ev_v * p_e, cast_id=cid)
-                    sec_tot_all += ev_dmg
-                elif ev_k == "ss_hit":
-                    m_mark = 1.0 + mc_ev * mark_cond_inc_frac
-                    u = (p_e * ss_one_emp_tot + (1.0 - p_e) * ss_one_tot) * bm_ev
-                    ev_dmg = m_mark * u
-                    ev_dmg_st = ev_dmg
-                    if bp.use_malice_impale:
-                        if 1.0 - p_e > 1e-9:
-                            ex_f = imp_q_full.extract_hit(1.0, p_e, cid)
-                            ex_s = imp_q_strike.extract_hit(1.0, p_e, cid)
-                            imp_dmg_full += ex_f
-                            imp_dmg_strike += ex_s
-                            ev_dmg += ex_f
-                            ev_dmg_st += ex_s
-                        if p_e > 1e-9:
-                            pre_p = (ss_one_emp_phys / p_mit_imp) * bm_ev * m_mark
-                            imp_q_full.push(pre_p, weight=p_e, cast_id=cid)
-                            imp_q_strike.push(pre_p, weight=p_e, cast_id=cid)
-                    sec_tot_all += ev_dmg
-                elif ev_k == "ss_disk":
-                    m_mark = ev_v + mc_ev * mark_cond_inc_frac
-                    u = (p_e * ss_disk_emp_tot + (1.0 - p_e) * ss_disk_tot) * bm_ev
-                    ev_dmg = m_mark * u
-                    ev_dmg_st = ev_dmg
-                    if bp.use_malice_impale:
-                        if ev_v * (1.0 - p_e) > 1e-9:
-                            ex_f = imp_q_full.extract_hit(ev_v, p_e, cid)
-                            ex_s = imp_q_strike.extract_hit(ev_v, p_e, cid)
-                            imp_dmg_full += ex_f
-                            imp_dmg_strike += ex_s
-                            ev_dmg += ex_f
-                            ev_dmg_st += ex_s
-                        if ev_v * p_e > 1e-9:
-                            pre_p = (ss_disk_emp_phys / p_mit_imp) * bm_ev * (m_mark / max(1e-9, ev_v))
-                            imp_q_full.push(pre_p, weight=ev_v * p_e, cast_id=cid)
-                    sec_tot_all += ev_dmg
-                elif ev_k == "bb_hit":
-                    m_mark = ev_v + mc_ev * mark_cond_inc_frac
-                    u = (p_e * bb_strike_emp_tot + (1.0 - p_e) * bb_strike_tot) * bm_ev
-                    ev_dmg = m_mark * u
-                    ev_dmg_st = ev_dmg
-                    if bp.use_malice_impale:
-                        if ev_v * (1.0 - p_e) > 1e-9:
-                            ex_f = imp_q_full.extract_hit(ev_v, p_e, cid)
-                            ex_s = imp_q_strike.extract_hit(ev_v, p_e, cid)
-                            imp_dmg_full += ex_f
-                            imp_dmg_strike += ex_s
-                            ev_dmg += ex_f
-                            ev_dmg_st += ex_s
-                        if ev_v * p_e > 1e-9:
-                            pre_p = (bb_strike_emp_phys / p_mit_imp) * bm_ev * (m_mark / max(1e-9, ev_v))
-                            imp_q_full.push(pre_p, weight=ev_v * p_e, cast_id=cid)
-                            imp_q_strike.push(pre_p, weight=ev_v * p_e, cast_id=cid)
-                    sec_tot_all += ev_dmg
-                elif ev_k == "bb_expl":
-                    m_mark = ev_v + mc_ev * mark_cond_inc_frac
-                    u = (p_e * bb_expl_emp_tot + (1.0 - p_e) * bb_expl_tot) * bm_ev
-                    ev_dmg = m_mark * u
-                    ev_dmg_st = ev_dmg
-                    if bp.use_malice_impale:
-                        if ev_v * (1.0 - p_e) > 1e-9:
-                            ex_f = imp_q_full.extract_hit(ev_v, p_e, cid)
-                            ex_s = imp_q_strike.extract_hit(ev_v, p_e, cid)
-                            imp_dmg_full += ex_f
-                            imp_dmg_strike += ex_s
-                            ev_dmg += ex_f
-                            ev_dmg_st += ex_s
-                        if ev_v * p_e > 1e-9:
-                            pre_p = (bb_expl_emp_phys / p_mit_imp) * bm_ev * (m_mark / max(1e-9, ev_v))
-                            imp_q_full.push(pre_p, weight=ev_v * p_e, cast_id=cid)
-                            imp_q_strike.push(pre_p, weight=ev_v * p_e, cast_id=cid)
-                    sec_tot_all += ev_dmg
-                elif ev_k == "sb_hit":
-                    m_mark = 1.0 + mc_ev * mark_cond_inc_frac
-                    u = (p_e * sb_one_emp_tot + (1.0 - p_e) * sb_one_tot) * bm_ev
-                    ev_dmg = m_mark * u
-                    ev_dmg_st = ev_dmg
-                    if bp.use_malice_impale:
-                        if 1.0 - p_e > 1e-9:
-                            ex_f = imp_q_full.extract_hit(1.0, p_e, cid)
-                            ex_s = imp_q_strike.extract_hit(1.0, p_e, cid)
-                            imp_dmg_full += ex_f
-                            imp_dmg_strike += ex_s
-                            ev_dmg += ex_f
-                            ev_dmg_st += ex_s
-                        if p_e > 1e-9:
-                            pre_p = (sb_one_emp_phys / p_mit_imp) * bm_ev * m_mark
-                            imp_q_full.push(pre_p, weight=p_e, cast_id=cid)
-                            imp_q_strike.push(pre_p, weight=p_e, cast_id=cid)
-                    sb_tot_all += ev_dmg
-                    sec_tot_all += ev_dmg
-                elif ev_k == "fangs_weave":
-                    ev_dmg = ev_v * fangs_base_hit * bm_ev
-                    ev_dmg_st = ev_dmg
-                cum_dmg += ev_dmg
-                cum_dmg_strike += ev_dmg_st
-                if ttk_s < 0.0 and cum_dmg >= boss_eff_hp:
-                    ttk_s = ev_t
-            if cont_dps > 0.0 and tot_sched_t > t_prev_ev:
-                seg_cont = cont_dps * (tot_sched_t - t_prev_ev)
-                if ttk_s < 0.0 and cum_dmg + seg_cont >= boss_eff_hp:
-                    ttk_s = t_prev_ev + (boss_eff_hp - cum_dmg) / cont_dps
-                cum_dmg += seg_cont
-                cum_dmg_strike += seg_cont
-            if not mid_recorded:
-                cum_dmg_mid = 0.5 * cum_dmg
-                cum_dmg_strike_mid = 0.5 * cum_dmg_strike
-            tail_dps_raw = max(1.0, (cum_dmg - cum_dmg_mid) / max(0.01, tot_sched_t - t_mid_sched))
-            tail_dps_strike_raw = max(1.0, (cum_dmg_strike - cum_dmg_strike_mid) / max(0.01, tot_sched_t - t_mid_sched))
-            if ttk_s < 0.0:
-                ttk_s = tot_sched_t + (boss_eff_hp - cum_dmg) / tail_dps_raw
+            # Precompute final event index of each cast_id so in-flight cast slots clear immediately once done
+            last_idx_for_cid: dict[int, int] = {}
+            for _idx_c, _cid in enumerate(ev_cast_ids):
+                if _cid >= 0:
+                    last_idx_for_cid[_cid] = _idx_c
 
-            bp_res_div = max(0.10, 1.0 - gg.get("boss_life_reserved_pct", 0.0) / 100.0)
+            mark_cond_inc_frac_ll = (
+                (smark_cdb_raw * (2.0 * p_crit / (1.0 + p_crit)) / max(1.0, crit_mult_low_life))
+                if is_inev
+                else (smark_cdb_raw / max(1.0, crit_mult_low_life))
+            )
+            mark_cond_inc_frac_ws1_ll = (
+                (
+                    (smark_cdb_raw * (2.0 * p_crit_ws1 / (1.0 + p_crit_ws1)) / max(1.0, crit_mult_low_life_ws1))
+                    if is_inev
+                    else (smark_cdb_raw / max(1.0, crit_mult_low_life_ws1))
+                )
+                if use_ws1_ruin
+                else mark_cond_inc_frac_ll
+            )
+
+            def _interp_pair(h0: dict, hb: dict, key: str, p_bl: float) -> tuple[float, float]:
+                a0, b0 = h0[key]
+                if p_bl <= 1e-12 or (hb is h0):
+                    return a0, b0
+                a1, b1 = hb[key]
+                return a0 + p_bl * (a1 - a0), b0 + p_bl * (b1 - b0)
+
+            def _run_event_pass(phase_mode: str) -> dict:
+                """Run one causal 48-cycle pass with exact joint (emp_charges, active_casts, impale_queue) tracking.
+
+                phase_mode:
+                  - "high": boss strictly above 35% HP (Finality/Dispatch Foes OFF)
+                  - "low": boss strictly on Low Life <= 35% HP (Finality/Dispatch Foes ON)
+                  - "causal_ttk": starts high-life and switches to low-life once cum_dmg >= low_life_dmg_threshold
+                """
+                imp_f = JointTirelessImpaleTracker(
+                    p_mit_imp,
+                    max_emp_charges=max_emp_charges,
+                    p_tireless_keep=p_tireless_keep,
+                    max_stacks=20.0,
+                    max_states=160,
+                )
+                imp_s = JointTirelessImpaleTracker(
+                    p_mit_imp,
+                    max_emp_charges=max_emp_charges,
+                    p_tireless_keep=p_tireless_keep,
+                    max_stacks=20.0,
+                    max_states=160,
+                )
+                imp_dmg_f = 0.0
+                imp_dmg_s = 0.0
+                cum_d = 0.0
+                cum_ds = 0.0
+                cum_d_mid = 0.0
+                cum_ds_mid = 0.0
+                t_mid_s = 0.5 * tot_sched_t
+                mid_rec = False
+                ttk_v = -1.0
+                t_prev = 0.0
+                wc_tot = 0.0
+                sec_tot = 0.0
+                sb_tot = 0.0
+                cyc_started_ci = -1
+                slot_wc = JointTirelessImpaleTracker.SLOT_WC
+                slot_bb = JointTirelessImpaleTracker.SLOT_BB
+                slot_cyc = JointTirelessImpaleTracker.SLOT_CYC
+                slot_ss = JointTirelessImpaleTracker.SLOT_SS
+                slot_sb = JointTirelessImpaleTracker.SLOT_SB
+
+                for idx_e, (ev_t, ev_k, ev_v, ev_ws1, ev_ci) in enumerate(all_events):
+                    in_ll = (phase_mode == "low") or (phase_mode == "causal_ttk" and cum_d >= low_life_dmg_threshold)
+                    c_dps_now = cont_dps_lo if in_ll else cont_dps_hi
+                    if not mid_rec and ev_t >= t_mid_s:
+                        cum_d_mid = cum_d + c_dps_now * max(0.0, t_mid_s - t_prev)
+                        cum_ds_mid = cum_ds + c_dps_now * max(0.0, t_mid_s - t_prev)
+                        mid_rec = True
+                    if c_dps_now > 0.0 and ev_t > t_prev:
+                        seg_c = c_dps_now * (ev_t - t_prev)
+                        if ttk_v < 0.0 and cum_d + seg_c >= boss_eff_hp:
+                            ttk_v = t_prev + (boss_eff_hp - cum_d) / c_dps_now
+                        cum_d += seg_c
+                        cum_ds += seg_c
+                    t_prev = ev_t
+
+                    # Joint charge/cast transitions for Malice Impale
+                    if bp.use_malice_impale:
+                        if ev_k == "cost_icry":
+                            imp_f.reset_charges()
+                            imp_s.reset_charges()
+                        elif ev_k == "cost_wc":
+                            imp_f.start_cast(slot_wc, 1.0)
+                            imp_s.start_cast(slot_wc, 1.0)
+                        elif ev_k == "cost_sb":
+                            imp_f.start_cast(slot_sb, 1.0)
+                            imp_s.start_cast(slot_sb, 1.0)
+                        elif ev_k == "cost_bb":
+                            pb_c = cycle_records[ev_ci]["p_blood"]
+                            imp_f.start_cast(slot_bb, pb_c)
+                            imp_s.start_cast(slot_bb, pb_c)
+                        elif ev_k in ("cyc_hit", "cyc_wave") and ev_ci != cyc_started_ci:
+                            cyc_started_ci = ev_ci
+                            imp_f.start_cast(slot_cyc, 1.0)
+                            imp_s.start_cast(slot_cyc, 1.0)
+                        elif ev_k == "ss_hit":
+                            imp_f.start_cast(slot_ss, 1.0)
+                            imp_s.start_cast(slot_ss, 1.0)
+
+                    in_ll = (phase_mode == "low") or (phase_mode == "causal_ttk" and cum_d >= low_life_dmg_threshold)
+                    h0 = hits_lo_0 if in_ll else hits_hi_0
+                    hb = hits_lo_b if in_ll else hits_hi_b
+                    m_cf = mark_cond_inc_frac_ll if in_ll else mark_cond_inc_frac
+                    m_cf_w1 = mark_cond_inc_frac_ws1_ll if in_ll else mark_cond_inc_frac_ws1
+
+                    bm_ev = ev_buff_mults[idx_e]
+                    mc_ev = ev_mark_cons[idx_e]
+                    p_e = ev_emp_probs[idx_e]
+                    cid = ev_cast_ids[idx_e]
+                    p_bl = ev_bleed_probs[idx_e]
+                    cr_ev = cycle_records[ev_ci]
+                    ev_dmg = 0.0
+                    ev_dmg_st = 0.0
+                    done_slot = -1
+
+                    if ev_k == "wc_strike":
+                        done_slot = slot_wc
+                        t_e, p_ep = _interp_pair(h0, hb, "wc_st_e", p_bl)
+                        t_u, _ = _interp_pair(h0, hb, "wc_st_u", p_bl)
+                        m_mark = 1.0 + mc_ev * m_cf
+                        u = (p_e * t_e + (1.0 - p_e) * t_u) * cr_ev["wc_burgeon_m"] * bm_ev
+                        ev_dmg = m_mark * u
+                        ev_dmg_st = ev_dmg
+                        if bp.use_malice_impale:
+                            pre_p = (p_ep / p_mit_imp) * cr_ev["wc_burgeon_m"] * bm_ev * m_mark
+                            ex_f = imp_f.process_hit(slot_wc, 1.0, pre_p, can_push_emp=True)
+                            ex_s = imp_s.process_hit(slot_wc, 1.0, pre_p, can_push_emp=True)
+                            imp_dmg_f += ex_f
+                            imp_dmg_s += ex_s
+                            ev_dmg += ex_f
+                            ev_dmg_st += ex_s
+                        wc_tot += ev_dmg
+                    elif ev_k in ("wc_sand_emp", "wc_sand_un"):
+                        done_slot = slot_wc
+                        t_e, p_ep = _interp_pair(h0, hb, "wc_sn_e", p_bl)
+                        t_u, _ = _interp_pair(h0, hb, "wc_sn_u", p_bl)
+                        m_mark = ev_v + mc_ev * m_cf
+                        u = (p_e * t_e + (1.0 - p_e) * t_u) * cr_ev["wc_burgeon_m"] * bm_ev
+                        ev_dmg = m_mark * u
+                        ev_dmg_st = ev_dmg
+                        if bp.use_malice_impale and ev_v > 1e-9:
+                            pre_p = (p_ep / p_mit_imp) * cr_ev["wc_burgeon_m"] * bm_ev * (m_mark / max(1e-9, ev_v))
+                            ex_f = imp_f.process_hit(slot_wc, ev_v, pre_p, can_push_emp=True)
+                            ex_s = imp_s.process_hit(slot_wc, ev_v, pre_p, can_push_emp=False)
+                            imp_dmg_f += ex_f
+                            imp_dmg_s += ex_s
+                            ev_dmg += ex_f
+                            ev_dmg_st += ex_s
+                        wc_tot += ev_dmg
+                    elif ev_k == "cyc_hit":
+                        done_slot = slot_cyc
+                        t_e, p_ep = _interp_pair(h0, hb, "cyc_e", p_bl)
+                        t_u, _ = _interp_pair(h0, hb, "cyc_u", p_bl)
+                        el_c = max(0.0, ev_t - cr_ev["t_cyc_start"])
+                        c_mb = (1.40 if el_c >= t_2m else 1.0) * (
+                            1.0 if is_maa_early_real else (1.0 + min(0.40, 0.20 * el_c))
+                        )
+                        u_tot = (p_e * t_e + (1.0 - p_e) * t_u) * c_mb * bm_ev
+                        m_mark = 1.0 + mc_ev * m_cf_w1
+                        ev_dmg = m_mark * u_tot
+                        ev_dmg_st = ev_dmg
+                        if bp.use_malice_impale:
+                            pre_p = (p_ep / p_mit_imp) * c_mb * bm_ev * m_mark
+                            ex_f = imp_f.process_hit(slot_cyc, 1.0, pre_p, can_push_emp=True)
+                            ex_s = imp_s.process_hit(slot_cyc, 1.0, pre_p, can_push_emp=False)
+                            imp_dmg_f += ex_f
+                            imp_dmg_s += ex_s
+                            ev_dmg += ex_f
+                            ev_dmg_st += ex_s
+                    elif ev_k == "cyc_wave":
+                        done_slot = slot_cyc
+                        t_e, p_ep = _interp_pair(h0, hb, "bw_e", p_bl)
+                        t_u, _ = _interp_pair(h0, hb, "bw_u", p_bl)
+                        el_c = max(0.0, ev_t - cr_ev["t_cyc_start"])
+                        c_mb = (1.40 if el_c >= t_2m else 1.0) * (
+                            1.0 if is_maa_early_real else (1.0 + min(0.40, 0.20 * el_c))
+                        )
+                        u_tot = (p_e * t_e + (1.0 - p_e) * t_u) * c_mb * bm_ev
+                        m_mark = ev_v + mc_ev * m_cf_w1
+                        ev_dmg = m_mark * u_tot
+                        ev_dmg_st = ev_dmg
+                        if bp.use_malice_impale and ev_v > 1e-9:
+                            pre_p = (p_ep / p_mit_imp) * c_mb * bm_ev * (m_mark / max(1e-9, ev_v))
+                            ex_f = imp_f.process_hit(slot_cyc, ev_v, pre_p, can_push_emp=True)
+                            ex_s = imp_s.process_hit(slot_cyc, ev_v, pre_p, can_push_emp=False)
+                            imp_dmg_f += ex_f
+                            imp_dmg_s += ex_s
+                            ev_dmg += ex_f
+                            ev_dmg_st += ex_s
+                        sec_tot += ev_dmg
+                    elif ev_k == "ss_hit":
+                        done_slot = slot_ss
+                        t_e, p_ep = _interp_pair(h0, hb, "ss_e", p_bl)
+                        t_u, _ = _interp_pair(h0, hb, "ss_u", p_bl)
+                        m_mark = 1.0 + mc_ev * m_cf
+                        u = (p_e * t_e + (1.0 - p_e) * t_u) * bm_ev
+                        ev_dmg = m_mark * u
+                        ev_dmg_st = ev_dmg
+                        if bp.use_malice_impale:
+                            pre_p = (p_ep / p_mit_imp) * bm_ev * m_mark
+                            ex_f = imp_f.process_hit(slot_ss, 1.0, pre_p, can_push_emp=True)
+                            ex_s = imp_s.process_hit(slot_ss, 1.0, pre_p, can_push_emp=True)
+                            imp_dmg_f += ex_f
+                            imp_dmg_s += ex_s
+                            ev_dmg += ex_f
+                            ev_dmg_st += ex_s
+                        sec_tot += ev_dmg
+                    elif ev_k == "ss_disk":
+                        done_slot = slot_ss
+                        t_e, p_ep = _interp_pair(h0, hb, "ssd_e", p_bl)
+                        t_u, _ = _interp_pair(h0, hb, "ssd_u", p_bl)
+                        m_mark = ev_v + mc_ev * m_cf
+                        u = (p_e * t_e + (1.0 - p_e) * t_u) * bm_ev
+                        ev_dmg = m_mark * u
+                        ev_dmg_st = ev_dmg
+                        if bp.use_malice_impale and ev_v > 1e-9:
+                            pre_p = (p_ep / p_mit_imp) * bm_ev * (m_mark / max(1e-9, ev_v))
+                            ex_f = imp_f.process_hit(slot_ss, ev_v, pre_p, can_push_emp=True)
+                            ex_s = imp_s.process_hit(slot_ss, ev_v, pre_p, can_push_emp=False)
+                            imp_dmg_f += ex_f
+                            imp_dmg_s += ex_s
+                            ev_dmg += ex_f
+                            ev_dmg_st += ex_s
+                        sec_tot += ev_dmg
+                    elif ev_k == "bb_hit":
+                        done_slot = slot_bb
+                        t_e, p_ep = _interp_pair(h0, hb, "bbs_e", p_bl)
+                        t_u, _ = _interp_pair(h0, hb, "bbs_u", p_bl)
+                        m_mark = ev_v + mc_ev * m_cf
+                        u = (p_e * t_e + (1.0 - p_e) * t_u) * bm_ev
+                        ev_dmg = m_mark * u
+                        ev_dmg_st = ev_dmg
+                        if bp.use_malice_impale and ev_v > 1e-9:
+                            pre_p = (p_ep / p_mit_imp) * bm_ev * (m_mark / max(1e-9, ev_v))
+                            ex_f = imp_f.process_hit(slot_bb, 1.0, pre_p, can_push_emp=True, use_slot_skip=True)
+                            ex_s = imp_s.process_hit(slot_bb, 1.0, pre_p, can_push_emp=True, use_slot_skip=True)
+                            imp_dmg_f += ex_f
+                            imp_dmg_s += ex_s
+                            ev_dmg += ex_f
+                            ev_dmg_st += ex_s
+                        sec_tot += ev_dmg
+                    elif ev_k == "bb_expl":
+                        done_slot = slot_bb
+                        t_e, p_ep = _interp_pair(h0, hb, "bbe_e", p_bl)
+                        t_u, _ = _interp_pair(h0, hb, "bbe_u", p_bl)
+                        m_mark = ev_v + mc_ev * m_cf
+                        u = (p_e * t_e + (1.0 - p_e) * t_u) * bm_ev
+                        ev_dmg = m_mark * u
+                        ev_dmg_st = ev_dmg
+                        if bp.use_malice_impale and ev_v > 1e-9:
+                            pre_p = (p_ep / p_mit_imp) * bm_ev * (m_mark / max(1e-9, ev_v))
+                            ex_f = imp_f.process_hit(slot_bb, 1.0, pre_p, can_push_emp=True, use_slot_skip=True)
+                            ex_s = imp_s.process_hit(slot_bb, 1.0, pre_p, can_push_emp=True, use_slot_skip=True)
+                            imp_dmg_f += ex_f
+                            imp_dmg_s += ex_s
+                            ev_dmg += ex_f
+                            ev_dmg_st += ex_s
+                        sec_tot += ev_dmg
+                    elif ev_k == "sb_hit":
+                        done_slot = slot_sb
+                        t_e, p_ep = _interp_pair(h0, hb, "sb_e", p_bl)
+                        t_u, _ = _interp_pair(h0, hb, "sb_u", p_bl)
+                        m_mark = 1.0 + mc_ev * m_cf
+                        u = (p_e * t_e + (1.0 - p_e) * t_u) * bm_ev
+                        ev_dmg = m_mark * u
+                        ev_dmg_st = ev_dmg
+                        if bp.use_malice_impale:
+                            pre_p = (p_ep / p_mit_imp) * bm_ev * m_mark
+                            ex_f = imp_f.process_hit(slot_sb, 1.0, pre_p, can_push_emp=True)
+                            ex_s = imp_s.process_hit(slot_sb, 1.0, pre_p, can_push_emp=True)
+                            imp_dmg_f += ex_f
+                            imp_dmg_s += ex_s
+                            ev_dmg += ex_f
+                            ev_dmg_st += ex_s
+                        sb_tot += ev_dmg
+                        sec_tot += ev_dmg
+                    elif ev_k == "fangs_weave":
+                        f0 = float(h0["fangs"])
+                        f1 = float(hb["fangs"])
+                        f_h = f0 + p_bl * (f1 - f0) if p_bl > 1e-12 else f0
+                        ev_dmg = ev_v * f_h * bm_ev
+                        ev_dmg_st = ev_dmg
+
+                    if bp.use_malice_impale and done_slot >= 0 and cid >= 0 and last_idx_for_cid.get(cid) == idx_e:
+                        imp_f.finish_cast(done_slot)
+                        imp_s.finish_cast(done_slot)
+
+                    cum_d += ev_dmg
+                    cum_ds += ev_dmg_st
+                    if ttk_v < 0.0 and cum_d >= boss_eff_hp:
+                        ttk_v = ev_t
+
+                in_ll_end = (phase_mode == "low") or (phase_mode == "causal_ttk" and cum_d >= low_life_dmg_threshold)
+                c_dps_end = cont_dps_lo if in_ll_end else cont_dps_hi
+                if c_dps_end > 0.0 and tot_sched_t > t_prev:
+                    seg_c = c_dps_end * (tot_sched_t - t_prev)
+                    if ttk_v < 0.0 and cum_d + seg_c >= boss_eff_hp:
+                        ttk_v = t_prev + (boss_eff_hp - cum_d) / c_dps_end
+                    cum_d += seg_c
+                    cum_ds += seg_c
+                if not mid_rec:
+                    cum_d_mid = 0.5 * cum_d
+                    cum_ds_mid = 0.5 * cum_ds
+                if bp.use_malice_impale:
+                    assert abs(sum(imp_f.states.values()) - 1.0) < 1e-6, (
+                        f"Joint Impale probability drift: {sum(imp_f.states.values())}"
+                    )
+                tail_d = max(1.0, (cum_d - cum_d_mid) / max(0.01, tot_sched_t - t_mid_s))
+                tail_ds = max(1.0, (cum_ds - cum_ds_mid) / max(0.01, tot_sched_t - t_mid_s))
+                return {
+                    "imp_f": imp_f,
+                    "imp_s": imp_s,
+                    "imp_dmg_f": imp_dmg_f,
+                    "imp_dmg_s": imp_dmg_s,
+                    "cum_d": cum_d,
+                    "cum_ds": cum_ds,
+                    "tail_d": tail_d,
+                    "tail_ds": tail_ds,
+                    "ttk_v": ttk_v,
+                    "wc_tot": wc_tot,
+                    "sec_tot": sec_tot,
+                    "sb_tot": sb_tot,
+                }
+
+            pass_hi = _run_event_pass("high")
+            if has_low_life_mods:
+                pass_lo = _run_event_pass("low")
+                pass_ttk = _run_event_pass("causal_ttk")
+            else:
+                pass_lo = pass_hi
+                pass_ttk = pass_hi
+
+            tail_dps_hi = pass_hi["tail_d"]
+            tail_dps_lo = pass_lo["tail_d"]
+            tail_dps_strike_hi = pass_hi["tail_ds"]
+            tail_dps_strike_lo = pass_lo["tail_ds"]
+            # Exact harmonic-mean steady-state DPS over fightable HP bar [bp_res_div -> 0%]
+            tail_dps_raw = 1.0 / (high_life_hp_share / tail_dps_hi + low_life_hp_share / tail_dps_lo)
+            tail_dps_strike_raw = 1.0 / (
+                high_life_hp_share / tail_dps_strike_hi + low_life_hp_share / tail_dps_strike_lo
+            )
+            low_life_time_uptime = (low_life_hp_share / tail_dps_lo) / (
+                high_life_hp_share / tail_dps_hi + low_life_hp_share / tail_dps_lo
+            )
+
+            ttk_s = pass_ttk["ttk_v"]
+            if ttk_s < 0.0:
+                if pass_ttk["cum_d"] < low_life_dmg_threshold:
+                    ttk_s = (
+                        tot_sched_t
+                        + (low_life_dmg_threshold - pass_ttk["cum_d"]) / tail_dps_hi
+                        + (boss_eff_hp - low_life_dmg_threshold) / tail_dps_lo
+                    )
+                else:
+                    ttk_s = tot_sched_t + (boss_eff_hp - pass_ttk["cum_d"]) / tail_dps_lo
+
+            imp_q_full = pass_ttk["imp_f"]
+            imp_dmg_full = pass_ttk["imp_dmg_f"]
+            imp_dmg_strike = pass_ttk["imp_dmg_s"]
+            cum_dmg = pass_ttk["cum_d"]
+            cum_dmg_strike = pass_ttk["cum_ds"]
+            wc_tot_all = pass_ttk["wc_tot"]
+            sec_tot_all = pass_ttk["sec_tot"]
+            t_mid_sched = 0.5 * tot_sched_t
+
             steady_state_dps = tail_dps_raw / bp_res_div
             steady_state_dps_strike = tail_dps_strike_raw / bp_res_div
             raw_trace_dps = (cum_dmg / max(0.01, tot_sched_t)) / bp_res_div
@@ -4337,6 +5260,8 @@ def simulate_v3_build_tier(
                 "raw_dps": round(total_dps),
                 "eff_dps_32m": round(eff_dps_32m),
                 "steady_state_dps": round(steady_state_dps),
+                "steady_state_dps_high_life": round(tail_dps_hi / bp_res_div),
+                "steady_state_dps_low_life": round(tail_dps_lo / bp_res_div),
                 "steady_state_dps_strike_only_impale": round(steady_state_dps_strike),
                 "raw_trace_dps": round(raw_trace_dps),
                 "ttk_s": round(ttk_s, 2),
@@ -4348,6 +5273,7 @@ def simulate_v3_build_tier(
                     "unextracted_end": round(imp_q_full.total_weight(), 2),
                     "impale_dps_share_pct": round(100.0 * imp_dmg_full / max(1.0, cum_dmg), 1),
                     "strike_only_impale_dps_share_pct": round(100.0 * imp_dmg_strike / max(1.0, cum_dmg_strike), 1),
+                    "joint_max_states": imp_q_full.max_state_count,
                 },
                 "emp_diag": {
                     "has_tireless": has_tireless,
@@ -4362,8 +5288,12 @@ def simulate_v3_build_tier(
                 "wc_dps_share": round(
                     (wc_tot_all / max(0.01, tot_sched_t)) / max(1.0, cum_dmg / max(0.01, tot_sched_t)) * 100, 1
                 ),
-                "secondary_dps": round(seething_dps + ee_dps + sec_tot_all / max(0.01, tot_sched_t)),
+                "secondary_dps": round(seething_dps_hi + ee_dps + sec_tot_all / max(0.01, tot_sched_t)),
                 "cost_per_s": round(cost_per_s, 1),
+                "_low_life_time_uptime": low_life_time_uptime,
+                "_bleed_uptime_boss": bleed_uptime_boss,
+                "_bleed_uptime_boss_steady": bleed_uptime_boss_steady,
+                "_impale_joint_max_states": imp_q_full.max_state_count,
                 "_all_events": all_events,
                 "_ev_buff_mults": ev_buff_mults,
                 "_ev_emp_probs": ev_emp_probs,
@@ -4446,84 +5376,129 @@ def simulate_v3_build_tier(
             )
 
             cyc_up = 6.0 / 6.55
-            spin_dps = (
-                cyc_up
-                * cyc_hits_s
-                * eval_damage_hit(
-                    CYC_FULL[cyc_lv]["cyc_pct"],
-                    cyc_sup_more,
-                    boss_pdr,
-                    boss_ele,
-                    use_rakiata=False,
-                    is_empowered=False,
-                    is_ice_cyc=is_ice_c,
-                    added_bp_phys=added_bp,
-                    is_boss=True,
+            # Real rolling-duration Bleed uptime for Pure Cyclone (Blood Waves + explicit bleed_chance on Phys hits)
+            if can_bleed_phys and bleed_dur_s > 1e-9:
+                lam_bw = (
+                    cyc_up * (eff_as_cyc / 0.62) * 0.65 * hit_chance
+                    if bp.stance_mode in ("blood_sand_dw", "sand_wc_blood_cyc")
+                    else 0.0
                 )
-            )
-            wave_dps = (
-                cyc_up
-                * (eff_as_cyc / 0.62)
-                * 0.65
-                * eval_damage_hit(
-                    CYC_FULL[cyc_lv]["blood_pct"],
-                    cyc_sup_more,
-                    boss_pdr,
-                    boss_ele,
-                    use_rakiata=False,
-                    is_empowered=False,
-                    is_ice_cyc=is_ice_c,
-                    added_bp_phys=added_bp,
-                    is_boss=True,
-                )
-            )
-            # Sand-Enhanced Cyclone Sand Disks: 1 disk/0.33s, each lasts 1.2s hitting every 0.15s = 8 max ticks; 20% moving-disk boss overlap = 1.6 hits/disk!
-            disk_dps = (
-                cyc_up
-                * (1.0 / 0.33)
-                * (8.0 * 0.20)
-                * eval_damage_hit(
-                    CYC_FULL[cyc_lv]["sand_pct"],
-                    cyc_sup_more,
-                    boss_pdr,
-                    boss_ele,
-                    use_rakiata=False,
-                    is_empowered=False,
-                    is_ice_cyc=is_ice_c,
-                    added_bp_phys=added_bp,
-                    is_boss=True,
-                )
-            )
-            sb_dps, sb_cost_s = 0.0, 0.0
+                lam_spin = cyc_up * cyc_hits_s * hit_chance * bleed_chance_frac_ws2
+                lam_tot = lam_bw + lam_spin
+                cyc_bleed_up = (1.0 - math.exp(-lam_tot * bleed_dur_s)) if lam_tot > 1e-12 else 0.0
+            else:
+                cyc_bleed_up = 0.0
+
+            sb_cost_s = 0.0
+            sb_eff_up = 0.0
             if bp.use_sandblast:
                 sb_raw_up, sb_cycle_s = sim_glory_uptime(est_hits_s, 20.0)
                 sb_eff_up = sb_raw_up * 0.75
-                sb_dps = (
-                    sb_eff_up
-                    * (1.0 / 0.15)
+                sb_cost_m = 1.30 * 1.20 * 1.20
+                sb_cost_s = (SANDBLAST_TBL[sb_lv]["mana"] * sb_cost_m * cost_inc_m / cost_eff_div) / sb_cycle_s
+
+            def _eval_pure_cyc_phase(enemy_low_life: bool) -> tuple[float, float, float]:
+                sp_d = (
+                    cyc_up
+                    * cyc_hits_s
                     * eval_damage_hit(
-                        SANDBLAST_TBL[sb_lv]["disk_pct"],
-                        (1.0 + 0.30 * max(0.0, min(1.0, (3.5 - bp.cc2_dist_m) / 2.5)))
-                        * wb_more
-                        * rage_more
-                        * amazon_ow_avg,
+                        CYC_FULL[cyc_lv]["cyc_pct"],
+                        cyc_sup_more,
                         boss_pdr,
                         boss_ele,
                         use_rakiata=False,
                         is_empowered=False,
-                        is_ice_cyc=False,
+                        is_ice_cyc=is_ice_c,
+                        added_bp_phys=added_bp,
                         is_boss=True,
+                        enemy_low_life=enemy_low_life,
+                        enemy_bleeding_frac=cyc_bleed_up,
                     )
                 )
-                sb_cost_m = 1.30 * 1.20 * 1.20
-                sb_cost_s = (SANDBLAST_TBL[sb_lv]["mana"] * sb_cost_m * cost_inc_m / cost_eff_div) / sb_cycle_s
+                wv_d = (
+                    cyc_up
+                    * (eff_as_cyc / 0.62)
+                    * 0.65
+                    * eval_damage_hit(
+                        CYC_FULL[cyc_lv]["blood_pct"],
+                        cyc_sup_more,
+                        boss_pdr,
+                        boss_ele,
+                        use_rakiata=False,
+                        is_empowered=False,
+                        is_ice_cyc=is_ice_c,
+                        added_bp_phys=added_bp,
+                        is_boss=True,
+                        enemy_low_life=enemy_low_life,
+                        enemy_bleeding_frac=cyc_bleed_up,
+                    )
+                )
+                dk_d = (
+                    cyc_up
+                    * (1.0 / 0.33)
+                    * (8.0 * 0.20)
+                    * eval_damage_hit(
+                        CYC_FULL[cyc_lv]["sand_pct"],
+                        cyc_sup_more,
+                        boss_pdr,
+                        boss_ele,
+                        use_rakiata=False,
+                        is_empowered=False,
+                        is_ice_cyc=is_ice_c,
+                        added_bp_phys=added_bp,
+                        is_boss=True,
+                        enemy_low_life=enemy_low_life,
+                        enemy_bleeding_frac=cyc_bleed_up,
+                    )
+                )
+                sb_d = 0.0
+                if bp.use_sandblast:
+                    sb_d = (
+                        sb_eff_up
+                        * (1.0 / 0.15)
+                        * eval_damage_hit(
+                            SANDBLAST_TBL[sb_lv]["disk_pct"],
+                            (1.0 + 0.30 * max(0.0, min(1.0, (3.5 - bp.cc2_dist_m) / 2.5)))
+                            * wb_more
+                            * rage_more
+                            * amazon_ow_avg,
+                            boss_pdr,
+                            boss_ele,
+                            use_rakiata=False,
+                            is_empowered=False,
+                            is_ice_cyc=False,
+                            is_boss=True,
+                            enemy_low_life=enemy_low_life,
+                            enemy_bleeding_frac=cyc_bleed_up,
+                        )
+                    )
+                ee_d, ee_m = calc_ee_dps(
+                    boss_ele,
+                    is_boss=True,
+                    enemy_low_life=enemy_low_life,
+                    enemy_bleeding_frac=cyc_bleed_up,
+                )
+                return sp_d + wv_d + dk_d + sb_d + ee_d, wv_d + dk_d + sb_d + ee_d, ee_m
+
+            dps_hi_c, sec_hi_c, ee_mana_s = _eval_pure_cyc_phase(False)
+            if has_low_life_mods:
+                dps_lo_c, sec_lo_c, _ = _eval_pure_cyc_phase(True)
+                total_dps = 1.0 / (high_life_hp_share / max(1.0, dps_hi_c) + low_life_hp_share / max(1.0, dps_lo_c))
+                ll_time_c = (low_life_hp_share / max(1.0, dps_lo_c)) / (
+                    high_life_hp_share / max(1.0, dps_hi_c) + low_life_hp_share / max(1.0, dps_lo_c)
+                )
+                sec_dps_c = (1.0 - ll_time_c) * sec_hi_c + ll_time_c * sec_lo_c
+            else:
+                dps_lo_c = dps_hi_c
+                total_dps = dps_hi_c
+                ll_time_c = low_life_hp_share
+                sec_dps_c = sec_hi_c
+
             gp_eff_lv = min(40, 20 + melee_plus)
             gp_cost_s = (
                 GLADIATORS_PROWESS_MANA[gp_eff_lv] * 1.30 * cost_inc_m / cost_eff_div
             ) / 6.55  # Exact effective-level Gladiator's Prowess cost!
             bm_berserk_add = berserk_drain_s if has_blood_magic else 0.0
-            ee_dps, ee_mana_s = calc_ee_dps(boss_ele, is_boss=True)
-            total_dps = spin_dps + wave_dps + disk_dps + sb_dps + ee_dps
             ttk_s = boss_eff_hp / max(1.0, total_dps)
             eff_dps_32m = 32_000_000.0 / max(0.01, ttk_s)
             return {
@@ -4531,10 +5506,14 @@ def simulate_v3_build_tier(
                 "eff_dps_32m": round(eff_dps_32m),
                 "ttk_s": round(ttk_s, 2),
                 "wc_dps_share": 0.0,
-                "secondary_dps": round(wave_dps + disk_dps + sb_dps + ee_dps),
+                "secondary_dps": round(sec_dps_c),
                 "cost_per_s": round(
                     cyc_cost_s * cyc_up + gp_cost_s + sm_cost_s + sb_cost_s + ee_mana_s + bm_berserk_add, 1
                 ),
+                "_low_life_time_uptime": ll_time_c,
+                "_bleed_uptime_boss": cyc_bleed_up,
+                "_bleed_uptime_boss_steady": cyc_bleed_up,
+                "_impale_joint_max_states": 0,
             }
 
     std_res = eval_profile(0.12, 0.50)
@@ -4543,8 +5522,25 @@ def simulate_v3_build_tier(
     # Clear Cyclone DPS (unbuffed 6.0s Blood-Enhanced map clear loop: 0% War Banner AS & Damage; includes exact Bloodied Blade / GP refresh pause,
     # exact 6.0s integrated Momentum [2m threshold] & Burgeon II [+20%/s up to 40%], continuous-loop Rage + Rage III +10% AS below max Rage,
     # exact Heft endpoints & Blood Price Added Phys vs map trash 8% PDR / 0% Ele Res!)
+    # Dynamic Clear Context (NEVER leaked into Set II single-target Boss!):
+    #   - Adrenaline Rush (17340) / Killed Recently (4.0s window, Keywords.txt:570): active on Set I Clear derived from kill cadence
+    #     across standard 6.0m map pack spacing; strictly 0.0% on Set II single-target Pinnacle Boss!
+    #   - Finality / Dispatch Foes (Low Life <=35%) & Bloodletting (vs Bleeding): strictly 0.0% on 1-shot map trash!
+    clr_kr_st = tst_ws1 if ws1_nodes else tst
+    clear_pack_spacing_m = 6.0
+    clear_kill_cadence_s = clear_pack_spacing_m / max(0.5, cyc_spin_mps)
+    killed_recently_clear_uptime = min(1.0, 4.0 / max(1e-6, clear_kill_cadence_s))
+    clr_killed_as_add = clr_kr_st["killed_recently_as"] * killed_recently_clear_uptime
+    clr_killed_ms_add = clr_kr_st["killed_recently_ms"] * killed_recently_clear_uptime
+    clr_killed_dmg_add = clr_kr_st["killed_recently_dmg"] * killed_recently_clear_uptime
+    clr_killed_aoe_add = clr_kr_st["killed_recently_aoe"] * killed_recently_clear_uptime
+    clear_walk_ms = walk_ms + clr_killed_ms_add
+    clear_cyc_ms = ((1.0 + clear_walk_ms / 100.0) * (1.0 - cyc_pen / 100.0) - 1.0) * 100.0
+    clear_cyc_spin_mps = max(0.5, 3.8 * (1.0 + clear_cyc_ms / 100.0))
+    clear_cyc_radius_m = round(2.2 * math.sqrt((1.0 + (cyc_inc_aoe + clr_killed_aoe_add) / 100.0) * cyc_more_aoe), 2)
+
     is_ice_clr = bp.invoker_blizzard
-    clr_eff_as_s2 = max(0.5, 1.0 + (tot_inc_as + 20.0) / 100.0)
+    clr_eff_as_s2 = max(0.5, 1.0 + (tot_inc_as + clr_killed_as_add + 20.0) / 100.0)
     clr_refresh_t = (
         0.55
         if bp.archetype == "cyclone"
@@ -4556,7 +5552,12 @@ def simulate_v3_build_tier(
     clr_eff_as_cyc = max(
         0.5,
         1.0
-        + (cyc_as_src + ((10.0 * clr_rage_below) if has_rage3 else 0.0) + (-10.0 if bp.archetype == "cyclone" else 0.0))
+        + (
+            cyc_as_src
+            + clr_killed_as_add
+            + ((10.0 * clr_rage_below) if has_rage3 else 0.0)
+            + (-10.0 if bp.archetype == "cyclone" else 0.0)
+        )
         / 100.0,
     )
     clr_hits_s = agg["weapon_aps"] * 3.30 * (1.30 if is_dw else 1.0) * clr_eff_as_cyc
@@ -4589,7 +5590,7 @@ def simulate_v3_build_tier(
         )
     else:
         clr_added_for_eval = clr_added_bp
-    t_2m_clr = min(6.0, 2.0 / cyc_spin_mps)
+    t_2m_clr = min(6.0, 2.0 / clear_cyc_spin_mps)
     clr_mom_6s = (t_2m_clr * 1.0 + (6.0 - t_2m_clr) * 1.40) / 6.0
     if is_maa_early_real:
         clr_mom_burg_6s = clr_mom_6s  # Early 4-sup Cyclone (no Burgeon II yet!)
@@ -4627,6 +5628,7 @@ def simulate_v3_build_tier(
             added_bp_phys=clr_added_for_eval,
             is_boss=False,
             use_ws1=use_ws1_ruin,
+            clear_killed_dmg_add=clr_killed_dmg_add,
         )
     )
     clr_waves = (
@@ -4643,11 +5645,12 @@ def simulate_v3_build_tier(
             added_bp_phys=clr_added_for_eval,
             is_boss=False,
             use_ws1=use_ws1_ruin,
+            clear_killed_dmg_add=clr_killed_dmg_add,
         )
         if bp.stance_mode != "ice_sand_wc"
         else 0.0
     )
-    clr_ee, _ = calc_ee_dps(0.0, is_boss=False)
+    clr_ee, _ = calc_ee_dps(0.0, is_boss=False, clear_killed_dmg_add=clr_killed_dmg_add)
     clear_dps = clr_spin + clr_waves + clr_ee
 
     # Shared exact expiry-split 48-cycle resource simulator replaying the EXACT SAME discrete event list & empowerment probabilities from eval_profile!
@@ -4674,6 +5677,18 @@ def simulate_v3_build_tier(
         )
 
     # Sustain Audit — Exact PoE2 1.0 Expiry-Split Single-Instance Leech (Keywords.txt:412-422) & Zero-Flask Early Mana Audit!
+    # Hale Heart (15374: 15% increased Life Recovery rate) multiplies ALL Life Recovery-over-time streams (Regen, Leech, Flasks, Recoup),
+    # and NEVER applies to Mana Regen or Mana Leech!
+    life_rec_rate_m_ws2 = 1.0 + (tst["inc_life_recovery_rate"] + gg.get("inc_life_recovery_rate", 0.0)) / 100.0
+    life_rec_rate_m_ws1 = (
+        1.0
+        + (
+            (tst_ws1["inc_life_recovery_rate"] if use_ws1_ruin else tst["inc_life_recovery_rate"])
+            + gg.get("inc_life_recovery_rate", 0.0)
+        )
+        / 100.0
+    )
+    life_flask_rec_rate_m = (1.0 + tst["inc_flask_life_recovery_rate"] / 100.0) * life_rec_rate_m_ws2
     sustain_detail: dict[str, float] = {}
     if has_blood_magic:
         flat_reg_gear = gg.get("life_regen_flat", 0.0)
@@ -4681,18 +5696,20 @@ def simulate_v3_build_tier(
         regen_pct_ws1 = (2.0 if use_vitality else 0.0) + (
             tst_ws1["life_regen_pct"] if use_ws1_ruin else tst["life_regen_pct"]
         )
-        reg_s_ws2 = max_life * (regen_pct_ws2 / 100.0) * (1.0 + tst["inc_life_regen_rate"] / 100.0) + flat_reg_gear
+        reg_s_ws2 = (
+            max_life * (regen_pct_ws2 / 100.0) * (1.0 + tst["inc_life_regen_rate"] / 100.0) + flat_reg_gear
+        ) * life_rec_rate_m_ws2
         reg_s_ws1 = (
             max_life
             * (regen_pct_ws1 / 100.0)
             * (1.0 + (tst_ws1["inc_life_regen_rate"] if use_ws1_ruin else tst["inc_life_regen_rate"]) / 100.0)
             + flat_reg_gear
-        )
+        ) * life_rec_rate_m_ws1
         # Minor 7 fix: no silent 12.0 leech fallback (must come from gear!)
         leech_pct = gg.get("phys_life_leech", 0.0) + (5.0 if bp.vaal_fire_leech else 0.0)
         leech_inc_m = (
             1.0 + (tst["inc_life_leeched"] + asc_small["inc_life_leeched"] + gg.get("inc_life_leeched", 0.0)) / 100.0
-        )
+        ) * life_rec_rate_m_ws2
 
         if bp.archetype == "worldcutter" and "_all_events" in exp_res:
             rs = _run_wc_resource_sim(exp_res, max_life, reg_s_ws1, reg_s_ws2, berserk_drain_s, leech_pct, leech_inc_m)
@@ -4711,6 +5728,7 @@ def simulate_v3_build_tier(
                 "avg_regen_s": rs["avg_regen_s"],
                 "avg_eff_leech_s": rs["avg_eff_leech_s"],
                 "peak_instance_leech_s": rs["peak_inst_leech_s"],
+                "life_recovery_rate_mult": round(life_rec_rate_m_ws2, 4),
                 "realized_cost_s": rs["realized_cost_s"],
                 "icry_casts_48cyc": rs["icry_casts"],
                 "smark_casts_48cyc": rs["smark_casts"],
@@ -4842,20 +5860,48 @@ def simulate_v3_build_tier(
             )
             recovery_s = base_m_regen + lavianga_ps + boss_m_leech
             sustain_type = "Lavianga's + Mana Leech (0-btn)" if m_leech_pct > 0 else "Lavianga's 0-btn Mana"
-        # Separate explicit Life sustain balance for non-BM builds!
-        l_regen_s = max_life * (tst["life_regen_pct"] / 100.0) * (1.0 + tst["inc_life_regen_rate"] / 100.0) + gg.get(
-            "life_regen_flat", 0.0
-        )
+        # Separate explicit Life sustain balance for non-BM builds (Hale Heart scales Life Regen + Life Leech rate, never Mana!)
+        l_regen_s = (
+            max_life * (tst["life_regen_pct"] / 100.0) * (1.0 + tst["inc_life_regen_rate"] / 100.0)
+            + gg.get("life_regen_flat", 0.0)
+        ) * life_rec_rate_m_ws2
         l_leech_pct = gg.get("phys_life_leech", 0.0)
         boss_phys_share_l = (base_p_hit / base_tot_hit) * exp_res["raw_dps"] * 0.65
         boss_l_leech = (
-            min(max_life * 0.20, boss_phys_share_l * (l_leech_pct / 100.0) * 0.10) if l_leech_pct > 0 else 0.0
+            (min(max_life * 0.20, boss_phys_share_l * (l_leech_pct / 100.0) * 0.10) * life_rec_rate_m_ws2)
+            if l_leech_pct > 0
+            else 0.0
         )
         life_recovery_s = l_regen_s + boss_l_leech
         if use_berserk:
             assert life_recovery_s >= berserk_drain_s * 2.0, (
                 f"{bp.key} ({tier}): Berserk drain {berserk_drain_s:.1f} Life/s exceeds safe Life recovery {life_recovery_s:.1f} Life/s!"
             )
+
+    # Capture conditional uptime diagnostics before stripping internal keys
+    conditional_uptimes = {
+        "boss_low_life_hp_share": round(low_life_hp_share, 4),
+        "boss_low_life_time_uptime_std": round(float(std_res.get("_low_life_time_uptime", low_life_hp_share)), 4),
+        "boss_low_life_time_uptime_exp": round(float(exp_res.get("_low_life_time_uptime", low_life_hp_share)), 4),
+        "clear_low_life_uptime": 0.0,
+        "finality_parsed_pct": round(tst["low_life_enemy_hit_dmg"], 1),
+        "dispatch_foes_parsed_pct": round(tst["low_life_enemy_crit_dmg"], 1),
+        "boss_bleed_uptime_std": round(float(std_res.get("_bleed_uptime_boss", 0.0)), 4),
+        "boss_bleed_uptime_exp": round(float(exp_res.get("_bleed_uptime_boss", 0.0)), 4),
+        "boss_bleed_uptime_steady_exp": round(float(exp_res.get("_bleed_uptime_boss_steady", 0.0)), 4),
+        "clear_bleed_uptime": 0.0,
+        "bleed_duration_s": round(bleed_dur_s, 3),
+        "bleed_chance_pct": round(bleed_chance_pct_ws2, 1),
+        "bloodletting_parsed_pct": round(tst["bleeding_enemy_attack_dmg"], 1),
+        "hale_heart_life_recovery_rate_mult": round(life_rec_rate_m_ws2, 4),
+        "life_flask_recovery_rate_mult": round(life_flask_rec_rate_m, 4),
+        "adrenaline_rush_boss_uptime": 0.0,
+        "adrenaline_rush_clear_uptime": round(killed_recently_clear_uptime, 4),
+        "clear_kill_cadence_s": round(clear_kill_cadence_s, 3),
+        "adrenaline_rush_clear_as_pct": round(clr_killed_as_add, 2),
+        "adrenaline_rush_clear_ms_pct": round(clr_killed_ms_add, 2),
+        "impale_joint_max_states_exp": int(exp_res.get("_impale_joint_max_states", 0)),
+    }
 
     # Strip internal diagnostic keys from std_res / exp_res before JSON serialization
     for _d in (std_res, exp_res):
@@ -4933,6 +5979,7 @@ def simulate_v3_build_tier(
             "raw_crit_pct": round(100.0 * p_crit, 1),
             "cdb_pct": round(cdb_base * 100.0, 1),
             "cyc_radius_m": cyc_radius_m,
+            "clear_cyc_radius_m": clear_cyc_radius_m,
             "cyc_inc_aoe": round(cyc_inc_aoe, 1),
             "wc_lv": wc_lv,
             "cyc_lv": cyc_lv,
@@ -4960,7 +6007,13 @@ def simulate_v3_build_tier(
             "ehp_norm": round(ehp_norm),
             "res": f"{net_fire:.0f}/{net_cold:.0f}/{net_light:.0f}/{net_chaos:.0f}",
         },
-        "mobility": {"walk_ms_pct": round(walk_ms, 1), "cyclone_ms_pct": round(cyc_ms, 1)},
+        "mobility": {
+            "walk_ms_pct": round(walk_ms, 1),
+            "cyclone_ms_pct": round(cyc_ms, 1),
+            "clear_walk_ms_pct": round(clear_walk_ms, 1),
+            "clear_cyclone_ms_pct": round(clear_cyc_ms, 1),
+        },
+        "conditional_uptimes": conditional_uptimes,
         "gear_summary": [
             {
                 "slot": it.slot,
