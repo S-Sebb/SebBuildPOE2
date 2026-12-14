@@ -419,9 +419,11 @@ def test_bleed_bb_hit_shares_cycle_blood_activation_group_with_bb_expl():
         tot_sched_t=2.0,
     )
     assert math.isclose(ev_probs[0], 0.0, abs_tol=1e-12)
-    # Within the same cycle, prior bb_hit/bb_expl still only occurred with prob p_blood = 0.5
-    assert math.isclose(ev_probs[1], 0.5, rel_tol=1e-12)
-    assert math.isclose(ev_probs[2], 0.5, rel_tol=1e-12)
+    # Within the same cycle, bb_hit #2 and bb_expl ONLY occur when cycle 0 Blood activation succeeded, so
+    # conditioned on the attacking hit occurring, prior bb_hit #1 definitely occurred and bled (P = 1.0)!
+    assert math.isclose(ev_probs[1], 1.0, rel_tol=1e-12)
+    assert math.isclose(ev_probs[2], 1.0, rel_tol=1e-12)
+    # Unconditional subsequent hit (wc_strike) sees exact 50% Bleeding uptime (NOT 87.5%!).
     assert math.isclose(ev_probs[3], 0.5, rel_tol=1e-12)
     # Bleed active on [0.1, 2.0] with prob 0.5 -> full average = 0.5 * 1.9 / 2.0 = 0.475, steady [1.0, 2.0] = 0.5
     assert math.isclose(avg_full, 0.475, rel_tol=1e-12)

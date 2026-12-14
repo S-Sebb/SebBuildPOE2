@@ -679,12 +679,18 @@ def parse_passive_stats(
         "dex": 0.0,
         "int": 0.0,
         "pct_str": 0.0,
+        "pct_dex": 0.0,
+        "pct_int": 0.0,
         "pct_attr": 0.0,
         "flat_life": 0.0,
         "pct_life": 0.0,
+        "flat_mana": 0.0,
+        "pct_mana": 0.0,
         "flat_armour": 0.0,
         "inc_armour": 0.0,
         "body_armour_pct": 0.0,
+        "body_evasion_pct": 0.0,
+        "body_es_pct": 0.0,
         "inc_evasion": 0.0,
         "inc_block": 0.0,
         "max_block": 0.0,
@@ -701,9 +707,11 @@ def parse_passive_stats(
         "max_fire_res": 0.0,
         "max_cold_res": 0.0,
         "max_light_res": 0.0,
+        "max_chaos_res": 0.0,
         "inc_phys": 0.0,
         "inc_fire": 0.0,
         "inc_ele": 0.0,
+        "inc_chaos": 0.0,
         "inc_attack": 0.0,
         "inc_melee": 0.0,
         "inc_sword": 0.0,
@@ -747,6 +755,13 @@ def parse_passive_stats(
         "life_cost_inc": 0.0,
         "mana_cost_inc": 0.0,
         "cost_efficiency": 0.0,
+        "mana_cost_eff": 0.0,
+        "spirit_res_eff": 0.0,
+        "less_life_log": 0.0,
+        "less_mana_log": 0.0,
+        "less_armour_log": 0.0,
+        "less_evasion_log": 0.0,
+        "less_attr_log": 0.0,
         "inc_cdr": 0.0,
         "warcry_cdr": 0.0,
         "warcry_speed": 0.0,
@@ -808,6 +823,12 @@ def parse_passive_stats(
                     continue
                 if m := re.fullmatch(r"(\d+)% increased Cost Efficiency", s, re.IGNORECASE):
                     st["cost_efficiency"] += float(m.group(1)) * sm
+                    continue
+                if m := re.fullmatch(r"(\d+)% increased Mana Cost Efficiency", s, re.IGNORECASE):
+                    st["mana_cost_eff"] += float(m.group(1)) * sm
+                    continue
+                if m := re.fullmatch(r"(\d+)% reduced Spirit Reservation Efficiency of Skills", s, re.IGNORECASE):
+                    st["spirit_res_eff"] -= float(m.group(1)) * sm
                     continue
                 if m := re.fullmatch(
                     r"(\d+)% increased Critical Damage Bonus against Unique Enemies", s, re.IGNORECASE
@@ -1004,17 +1025,37 @@ def parse_passive_stats(
                     st["int"] += v
                 elif m := re.fullmatch(r"(\d+)% increased Strength", s):
                     st["pct_str"] += float(m.group(1)) * sm
+                elif m := re.fullmatch(r"(\d+)% increased Dexterity", s):
+                    st["pct_dex"] += float(m.group(1)) * sm
+                elif m := re.fullmatch(r"(\d+)% increased Intelligence", s):
+                    st["pct_int"] += float(m.group(1)) * sm
                 elif m := re.fullmatch(r"(\d+)% increased Attributes", s):
                     st["pct_attr"] += float(m.group(1)) * sm
-                # Life, Regen & Leech
+                elif m := re.fullmatch(r"(\d+)% less Attributes", s, re.IGNORECASE):
+                    st["less_attr_log"] += math.log(max(0.01, 1.0 - float(m.group(1)) * sm / 100.0))
+                # Life, Mana, Regen & Leech
                 elif m := re.fullmatch(r"\+(\d+) to maximum Life", s):
                     st["flat_life"] += float(m.group(1)) * sm
                 elif m := re.fullmatch(r"(\d+)% increased maximum Life", s):
                     st["pct_life"] += float(m.group(1)) * sm
+                elif m := re.fullmatch(r"(\d+)% reduced maximum Life", s, re.IGNORECASE):
+                    st["pct_life"] -= float(m.group(1)) * sm
+                elif m := re.fullmatch(r"(\d+)% less maximum Life", s, re.IGNORECASE):
+                    st["less_life_log"] += math.log(max(0.01, 1.0 - float(m.group(1)) * sm / 100.0))
+                elif m := re.fullmatch(r"\+(\d+) to maximum Mana", s):
+                    st["flat_mana"] += float(m.group(1)) * sm
+                elif m := re.fullmatch(r"(\d+)% increased maximum Mana", s):
+                    st["pct_mana"] += float(m.group(1)) * sm
+                elif m := re.fullmatch(r"(\d+)% reduced maximum Mana", s, re.IGNORECASE):
+                    st["pct_mana"] -= float(m.group(1)) * sm
+                elif m := re.fullmatch(r"(\d+)% less maximum Mana", s, re.IGNORECASE):
+                    st["less_mana_log"] += math.log(max(0.01, 1.0 - float(m.group(1)) * sm / 100.0))
                 elif m := re.fullmatch(r"Regenerate ([0-9.]+)% of maximum Life per second", s, re.IGNORECASE):
                     st["life_regen_pct"] += float(m.group(1)) * sm
                 elif m := re.fullmatch(r"(\d+)% increased Life Regeneration rate", s, re.IGNORECASE):
                     st["inc_life_regen_rate"] += float(m.group(1)) * sm
+                elif m := re.fullmatch(r"(\d+)% reduced Life Regeneration rate", s, re.IGNORECASE):
+                    st["inc_life_regen_rate"] -= float(m.group(1)) * sm
                 elif m := re.fullmatch(r"(\d+)% increased Life Recovery rate", s, re.IGNORECASE):
                     st["inc_life_recovery_rate"] += float(m.group(1)) * sm
                 elif m := re.fullmatch(r"(\d+)% increased Flask Life Recovery rate", s, re.IGNORECASE):
@@ -1029,6 +1070,20 @@ def parse_passive_stats(
                 elif m := re.fullmatch(r"(\d+)% increased Armour and Evasion Rating", s):
                     st["inc_armour"] += float(m.group(1)) * sm
                     st["inc_evasion"] += float(m.group(1)) * sm
+                elif m := re.fullmatch(r"(\d+)% increased Evasion Rating from Equipped Body Armour", s, re.IGNORECASE):
+                    st["body_evasion_pct"] += float(m.group(1)) * sm
+                elif m := re.fullmatch(r"(\d+)% increased Energy Shield from Equipped Body Armour", s, re.IGNORECASE):
+                    st["body_es_pct"] += float(m.group(1)) * sm
+                elif m := re.fullmatch(r"(\d+)% reduced Armour, Evasion and Energy Shield", s, re.IGNORECASE):
+                    v = float(m.group(1)) * sm
+                    st["inc_armour"] -= v
+                    st["inc_evasion"] -= v
+                elif m := re.fullmatch(r"(\d+)% less Armour and Evasion Rating", s, re.IGNORECASE):
+                    lg = math.log(max(0.01, 1.0 - float(m.group(1)) * sm / 100.0))
+                    st["less_armour_log"] += lg
+                    st["less_evasion_log"] += lg
+                elif m := re.fullmatch(r"(\d+)% less Evasion Rating", s, re.IGNORECASE):
+                    st["less_evasion_log"] += math.log(max(0.01, 1.0 - float(m.group(1)) * sm / 100.0))
                 elif m := re.fullmatch(r"(\d+)% increased Block chance", s, re.IGNORECASE):
                     st["inc_block"] += float(m.group(1)) * sm
                 elif m := re.fullmatch(r"\+(\d+)% of Armour also applies to Elemental Damage", s, re.IGNORECASE):
@@ -1041,19 +1096,38 @@ def parse_passive_stats(
                     st["armour_to_light"] += float(m.group(1)) * sm
                 elif m := re.fullmatch(r"\+(\d+)% to Fire Resistance", s):
                     st["fire_res"] += float(m.group(1)) * sm
+                elif m := re.fullmatch(r"-(\d+)% to Fire Resistance", s):
+                    st["fire_res"] -= float(m.group(1)) * sm
                 elif m := re.fullmatch(r"\+(\d+)% to Cold Resistance", s):
                     st["cold_res"] += float(m.group(1)) * sm
+                elif m := re.fullmatch(r"-(\d+)% to Cold Resistance", s):
+                    st["cold_res"] -= float(m.group(1)) * sm
                 elif m := re.fullmatch(r"\+(\d+)% to Lightning Resistance", s):
                     st["light_res"] += float(m.group(1)) * sm
+                elif m := re.fullmatch(r"-(\d+)% to Lightning Resistance", s):
+                    st["light_res"] -= float(m.group(1)) * sm
                 elif m := re.fullmatch(r"\+(\d+)% to Chaos Resistance", s):
                     st["chaos_res"] += float(m.group(1)) * sm
+                elif m := re.fullmatch(r"-(\d+)% to Chaos Resistance", s):
+                    st["chaos_res"] -= float(m.group(1)) * sm
                 elif m := re.fullmatch(r"\+(\d+)% to all Elemental Resistances", s):
                     v = float(m.group(1)) * sm
                     st["fire_res"] += v
                     st["cold_res"] += v
                     st["light_res"] += v
+                elif m := re.fullmatch(r"-(\d+)% to all Elemental Resistances", s):
+                    v = float(m.group(1)) * sm
+                    st["fire_res"] -= v
+                    st["cold_res"] -= v
+                    st["light_res"] -= v
                 elif m := re.fullmatch(r"\+(\d+)% to Maximum Fire Resistance", s, re.IGNORECASE):
                     st["max_fire_res"] += float(m.group(1)) * sm
+                elif m := re.fullmatch(r"\+(\d+)% to Maximum Cold Resistance", s, re.IGNORECASE):
+                    st["max_cold_res"] += float(m.group(1)) * sm
+                elif m := re.fullmatch(r"\+(\d+)% to Maximum Lightning Resistance", s, re.IGNORECASE):
+                    st["max_light_res"] += float(m.group(1)) * sm
+                elif m := re.fullmatch(r"\+(\d+)% to Maximum Chaos Resistance", s, re.IGNORECASE):
+                    st["max_chaos_res"] += float(m.group(1)) * sm
                 elif m := re.fullmatch(r"\+(\d+)% to all Maximum Elemental Resistances", s, re.IGNORECASE):
                     v = float(m.group(1)) * sm
                     st["max_fire_res"] += v
@@ -1066,6 +1140,8 @@ def parse_passive_stats(
                     st["inc_phys"] += float(m.group(1)) * sm
                 elif m := re.fullmatch(r"(\d+)% increased Fire Damage", s):
                     st["inc_fire"] += float(m.group(1)) * sm
+                elif m := re.fullmatch(r"(\d+)% increased Chaos Damage", s):
+                    st["inc_chaos"] += float(m.group(1)) * sm
                 elif (m := re.fullmatch(r"(\d+)% increased Elemental Damage with Attacks", s)) or (
                     m := re.fullmatch(r"(\d+)% increased Elemental Damage", s)
                 ):
@@ -1076,6 +1152,8 @@ def parse_passive_stats(
                     st["inc_melee"] += float(m.group(1)) * sm
                 elif m := re.fullmatch(r"(\d+)% increased Damage", s):
                     st["inc_generic_dmg"] += float(m.group(1)) * sm
+                elif m := re.fullmatch(r"(\d+)% reduced Damage", s, re.IGNORECASE):
+                    st["inc_generic_dmg"] -= float(m.group(1)) * sm
                 elif m := re.fullmatch(r"(\d+)% increased (?:Attack )?Area Damage", s):
                     st["inc_area_dmg"] += float(m.group(1)) * sm
                 elif m := re.fullmatch(r"(\d+)% increased Attack Speed", s):
@@ -1086,8 +1164,12 @@ def parse_passive_stats(
                     st["inc_ms"] += float(m.group(1)) * sm
                 elif m := re.fullmatch(r"(\d+)% increased Area of Effect(?: for Attacks)?", s):
                     st["inc_aoe"] += float(m.group(1)) * sm
+                elif m := re.fullmatch(r"(\d+)% reduced Area of Effect", s, re.IGNORECASE):
+                    st["inc_aoe"] -= float(m.group(1)) * sm
                 elif m := re.fullmatch(r"(\d+)% increased Critical Hit Chance", s):
                     st["inc_crit"] += float(m.group(1)) * sm
+                elif m := re.fullmatch(r"(\d+)% reduced Critical Hit Chance", s, re.IGNORECASE):
+                    st["inc_crit"] -= float(m.group(1)) * sm
                 elif m := re.fullmatch(r"(\d+)% increased Critical Damage Bonus", s):
                     st["inc_crit_dmg"] += float(m.group(1)) * sm
                 elif m := re.fullmatch(r"(\d+)% increased Accuracy Rating", s):

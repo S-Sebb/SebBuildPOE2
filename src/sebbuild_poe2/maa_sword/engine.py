@@ -32,10 +32,11 @@ import heapq
 import json
 import math
 import re
-from collections.abc import Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 
+from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.core.tree_graph import PassiveTreeOptimizer, TreeGraph
 from sebbuild_poe2.maa_sword import items as v3items
@@ -504,8 +505,15 @@ def parse_v3_passive_stats(
                     st["inc_evasion"] += float(m.group(1)) * sm
                 elif m := re.fullmatch(r"(\d+)% reduced Evasion Rating", s, re.IGNORECASE):
                     st["inc_evasion"] -= float(m.group(1)) * sm
-                elif m := re.fullmatch(r"(\d+)% reduced maximum Energy Shield", s, re.IGNORECASE):
+                elif (m := re.fullmatch(r"(\d+)% reduced maximum Energy Shield", s, re.IGNORECASE)) or (
+                    m := re.fullmatch(r"(\d+)% reduced Armour, Evasion and Energy Shield", s, re.IGNORECASE)
+                ):
                     st["inc_es"] -= float(m.group(1)) * sm
+                elif m := re.fullmatch(r"(\d+)% increased Global Armour, Evasion and Energy Shield", s, re.IGNORECASE):
+                    v = float(m.group(1)) * sm
+                    st["inc_armour"] += v
+                    st["inc_evasion"] += v
+                    st["inc_es"] += v
                 elif m := re.fullmatch(r"Gain Deflection Rating equal to (\d+)% of Evasion Rating", s, re.IGNORECASE):
                     st["ev_to_deflect"] += float(m.group(1)) * sm
                 elif m := re.fullmatch(r"(\d+)% increased Mana Regeneration Rate", s, re.IGNORECASE):
@@ -1401,10 +1409,15 @@ MAA_CONDITIONAL_ASSUMPTIONS: dict[str, dict[str, object]] = {
             "within (t - bleed_dur_s, t). Cycle-conditioned Blood activation group (all sharing cycle p_blood): "
             "Bloodied Blade Explosion (bb_expl: conditional prob = hit_chance, Bloodied_Blade.txt:66), Bloodied Blade "
             "Strikes (bb_hit: conditional prob = hit_chance * bleed_chance), and Blood-Enhanced Cyclone Waves "
-            "(cyc_wave: conditional prob = 0.65 * hit_chance, 0.65 boss-hit factor, Cyclone.txt:94). Independent hits "
-            "use explicit gear/tree/support bleed_chance on Physical hits. Builds with 0% Bleed chance & no innate "
-            "Bleed skills (or no Physical damage) receive strictly 0.0% uptime. Bleeding Attack Damage and Bleeding "
-            "Critical Damage Bonus are combined via Bernoulli expectation (1 - p_bleed)*hit(0) + p_bleed*hit(1)."
+            "(cyc_wave: conditional prob = 0.65 * hit_chance, 0.65 boss-hit factor, Cyclone.txt:94). Cycle-conditioned "
+            "Sand activation group (all sharing cycle p_sand): Sand Scour Disks (ss_disk) and Worldcutter Sandstorm "
+            "ticks (wc_sand_emp/wc_sand_un), each with conditional prob = hit_chance * bleed_chance. Independent hits "
+            "use explicit gear/tree/support bleed_chance on Physical hits. Each stance-dependent hit's Bleed damage "
+            "bonus conditions on its own cycle stance activation (blood_ci=1 or sand_ci=1) so "
+            "E[1_stance * dmg(bleed)] = P(stance) * E[dmg(bleed) | stance] is exact, while time-averaged uptimes "
+            "remain unconditional. Builds with 0% Bleed chance & no innate Bleed skills (or no Physical damage) "
+            "receive strictly 0.0% uptime. Bleeding Attack Damage and Bleeding Critical Damage Bonus are combined via "
+            "Bernoulli expectation (1 - p_bleed)*hit(0) + p_bleed*hit(1)."
         ),
         "fast_eval_proxy": (
             "Passive tree optimizer fast_eval estimates Bleed uptime via 1 - exp(-(0.55 [innate Blood-stance events/s] "
@@ -1419,7 +1432,9 @@ MAA_CONDITIONAL_ASSUMPTIONS: dict[str, dict[str, object]] = {
             "PoE2 1.0 (Keywords.txt:157, Version_1.0.0.txt:912) sets base Bleeding duration on Monsters to 8.0s "
             "(updated from 5s) and Physical damage never inherently inflicts Bleeding without a source. Faster "
             "Bleeding divides duration by (1 + faster%). Duration uses Set II tst stats (boss tree). Grouping bb_hit, "
-            "bb_expl, and cyc_wave under each cycle's shared p_blood prevents over-counting correlated Blood activations. "
+            "bb_expl, and cyc_wave under each cycle's shared p_blood (and ss_disk / wc_sand_* under each cycle's "
+            "shared p_sand) prevents over-counting correlated stance activations, and conditioning stance-dependent "
+            "hit damage on the attack's own stance avoids double-multiplying by p_blood or p_sand. "
             "Current hits never benefit from a Bleed they themselves inflict; 1-shot clear mobs die on Hit 1 (0.0% uptime)."
         ),
     },
@@ -1442,29 +1457,32 @@ MAA_CONDITIONAL_ASSUMPTIONS: dict[str, dict[str, object]] = {
         ),
     },
     "tireless_impale_joint_state": {
-        "name": "Joint (emp_charges, active_casts, impale_queue) State Tracking (Bounded Tail-Merging in 48-Cycle Runs)",
+        "name": "Joint (emp_charges, active_casts, cycle_stances, impale_queue) State Tracking (Bounded Tail-Merging in 48-Cycle Runs)",
         "verbatim_stats": [
             "Tireless: Supported Skills have 25% chance to not count Attacks they Empower",
             "Weapon Mastery: Malice: Empowered Attacks Impale (30% pre-mit Phys, 20-stack cap, strongest-first extraction)",
         ],
         "production_max_states": 160,
+        "max_states_is_soft_target": True,
         "measured_tail_bias_pct": "<0.02% steady-state DPS vs 4000 states",
         "formula": (
-            "Probability distribution over (emp_charges, active_cast_flags, sorted_impale_queue_tuple) updated "
-            "causally per event, branching on Tireless charge retention and fractional hit occurrence (p_hit hit vs "
-            "1 - p_hit miss), while preserving shared cast/stance outcomes (bb p_blood, wc_sand/ss_disk p_sand, "
-            "cyc_wave p_blood). Unbounded mode (max_states=0) is exact; 48-cycle production simulation caps state "
-            "count at max_states=160 by keeping the top 128 states verbatim and merging the low-probability tail "
-            "within each (emp_charges, active_casts) bucket (exposing tail_merged_mass in impale_diag and "
-            "conditional_uptimes)."
+            "Probability distribution over (emp_charges, active_cast_flags, cycle_stance_flags, sorted_impale_queue_tuple) "
+            "updated causally per event, branching on Tireless charge retention and fractional hit occurrence (p_hit hit vs "
+            "1 - p_hit miss), while retaining each cycle's shared p_blood / p_sand stance outcome across dependent casts "
+            "(Bloodied Blade -> Cyclone Blood Waves; Sand Scour -> Worldcutter Sandstorm) so dependent casts in the same "
+            "cycle never resample p_blood / p_sand independently. Unbounded mode (max_states=0) is exact; 48-cycle "
+            "production simulation uses max_states=160 as a soft pruning target: it keeps the top keep_n = max(16, max_states - 32) = 128 "
+            "states verbatim and merges the low-probability tail into 1 expected-queue state per active "
+            "(emp_charges, active_casts, cycle_stances) bucket (which can exceed 160 if >32 distinct buckets exist in the tail; "
+            "exposing tail_merged_mass_max_step in impale_diag and conditional_uptimes)."
         ),
         "rationale": (
-            "Preserves both intra-cast and inter-cast branch correlation across consecutive attacks so an unempowered "
-            "follow-up hit never extracts Impale stacks that only exist in the mutually exclusive empowered branch, "
-            "and fractional hits branch on occurrence rather than depositing deterministic fractional stacks. "
-            "Bounding production 48-cycle runs to max_states=160 preserves probability conservation and marginal "
-            "(emp_charges, active_casts) distributions to machine precision with measured <0.02% steady-state DPS "
-            "bias vs 4000 states while keeping full 4-tier simulation runtime fast (~3.4s/tier)."
+            "Preserves both intra-cast, inter-cast, and intra-cycle stance branch correlation across consecutive attacks "
+            "so an unempowered follow-up hit never extracts Impale stacks that only exist in the mutually exclusive empowered "
+            "or opposite-stance branch, and fractional hits branch on occurrence rather than depositing deterministic "
+            "fractional stacks. Soft-bounding production 48-cycle runs at max_states=160 preserves probability conservation "
+            "and marginal (emp_charges, active_casts, cycle_stances) distributions to machine precision with measured <0.02% "
+            "steady-state DPS bias vs 4000 states while keeping full 4-tier simulation runtime fast (~3.4s/tier)."
         ),
     },
 }
@@ -1539,11 +1557,13 @@ def _impale_q_extract(
 
 
 class JointTirelessImpaleTracker:
-    """Joint state distribution over `(emp_charges, active_casts, impale_queue_tuple) -> prob`.
+    """Joint state distribution over `(emp_charges, active_casts, cycle_stances, impale_queue_tuple) -> prob`.
 
     Tracks Infernal Cry empowerment charges (with Tireless `p_tireless_keep` charge retention),
     per-cast empowerment + optional shared secondary/stance outcome flags for up to 5 overlapping skill slots
-    (`wc=0, bb=1, cyc=2, ss=3, sb=4`), and the Malice Impale stack queue jointly across consecutive casts.
+    (`wc=0, bb=1, cyc=2, ss=3, sb=4`), retained cycle stance channels (`blood=0, sand_even=1, sand_odd=2`)
+    so dependent casts in the same cycle (`Bloodied Blade` -> `Cyclone` wave; `Sand Scour` -> `Worldcutter` sand)
+    share the exact same stance activation outcome without independent resampling, and the Malice Impale stack queue.
 
     Slot flag encoding:
       - `-1`: cast skipped (`1 - p_used`, e.g. `cost_bb` when Blood Stance did not activate)
@@ -1554,10 +1574,11 @@ class JointTirelessImpaleTracker:
 
     Mode:
       - `max_states == 0` (default): unbounded exact joint distribution (zero approximation).
-      - `max_states > 0` (production 48-cycle sim uses `160`): bounded tail-merging preserves the top
-        `max(16, max_states - 32)` states verbatim and merges only the remaining low-probability tail per
-        `(emp_charges, active_casts)` bucket, preserving probability conservation and marginal charge/cast
-        distributions to machine precision (measured `<0.02%` steady-state DPS bias at `max_states=160`).
+      - `max_states > 0` (production 48-cycle sim uses `160` as a soft pruning target): keeps the top
+        `keep_n = max(16, max_states - 32)` states verbatim and merges only the remaining low-probability tail per
+        `(emp_charges, active_casts, cycle_stances)` bucket (so total states can exceed `max_states` if >32 distinct
+        buckets appear in the tail), preserving probability conservation and marginal distributions to machine
+        precision (measured `<0.02%` steady-state DPS bias at `max_states=160`).
     """
 
     SLOT_WC = 0
@@ -1566,6 +1587,10 @@ class JointTirelessImpaleTracker:
     SLOT_SS = 3
     SLOT_SB = 4
 
+    STANCE_BLOOD = 0
+    STANCE_SAND_EVEN = 1
+    STANCE_SAND_ODD = 2
+
     def __init__(
         self,
         p_mit_imp: float,
@@ -1573,133 +1598,204 @@ class JointTirelessImpaleTracker:
         p_tireless_keep: float = 0.0,
         max_stacks: float = 20.0,
         max_states: int = 0,
+        impale_magnitude_pct: float = 0.0,
     ) -> None:
         self.p_mit_imp = max(1e-6, float(p_mit_imp))
         self.max_emp_charges = int(max_emp_charges)
         self.p_tireless_keep = max(0.0, min(1.0, float(p_tireless_keep)))
         self.max_stacks = float(max_stacks)
         self.max_states = int(max_states)
-        # State key: (emp_charges, (wc_f, bb_f, cyc_f, ss_f, sb_f), sorted_impale_queue_tuple)
-        self.states: dict[tuple[int, tuple[int, int, int, int, int], tuple[tuple[float, float], ...]], float] = {
-            (0, (0, 0, 0, 0, 0), ()): 1.0
-        }
+        self.impale_store_frac = 0.30 * max(0.0, 1.0 + float(impale_magnitude_pct) / 100.0)
+        # State key: (emp_charges, (wc_f, bb_f, cyc_f, ss_f, sb_f), (blood_st, sand_even_st, sand_odd_st), sorted_impale_queue_tuple)
+        self.states: dict[
+            tuple[int, tuple[int, int, int, int, int], tuple[int, int, int], tuple[tuple[float, float], ...]], float
+        ] = {(0, (0, 0, 0, 0, 0), (0, 0, 0), ()): 1.0}
         self.stored_total: float = 0.0
         self.extracted_total: float = 0.0
         self.peak_stacks: float = 0.0
         self.max_state_count: int = 1
-        # Maximum single-step probability mass folded into per-(charges, active_casts) tail buckets (in [0, 1])
-        self.tail_merged_mass: float = 0.0
+        # Maximum single-step probability mass folded into per-(charges, active_casts, stances) tail buckets (in [0, 1])
+        self.tail_merged_mass_max_step: float = 0.0
         self.tail_merge_steps: int = 0
 
+    @property
+    def tail_merged_mass(self) -> float:
+        """Backward-compatible alias for `tail_merged_mass_max_step`."""
+        return self.tail_merged_mass_max_step
+
     def _prune_and_store(
-        self, nxt: dict[tuple[int, tuple[int, int, int, int, int], tuple[tuple[float, float], ...]], float]
+        self,
+        nxt: dict[
+            tuple[int, tuple[int, int, int, int, int], tuple[int, int, int], tuple[tuple[float, float], ...]], float
+        ],
     ) -> None:
         if self.max_states > 0 and len(nxt) > self.max_states:
-            # Preserve top states verbatim and merge only the low-probability tail per (emp_charges, active_casts),
-            # keeping probability conservation and marginal (emp_charges, active_casts) distributions exact to 1e-15.
+            # Preserve top states verbatim and merge only the low-probability tail per (emp_charges, active_casts, stances),
+            # keeping probability conservation and marginal distributions exact to 1e-15.
             ranked = sorted(nxt.items(), key=lambda kv: kv[1], reverse=True)
             keep_n = max(16, self.max_states - 32)
-            out: dict[tuple[int, tuple[int, int, int, int, int], tuple[tuple[float, float], ...]], float] = dict(
-                ranked[:keep_n]
-            )
+            out: dict[
+                tuple[int, tuple[int, int, int, int, int], tuple[int, int, int], tuple[tuple[float, float], ...]], float
+            ] = dict(ranked[:keep_n])
             tail_groups: dict[
-                tuple[int, tuple[int, int, int, int, int]],
+                tuple[int, tuple[int, int, int, int, int], tuple[int, int, int]],
                 list[tuple[tuple[tuple[float, float], ...], float]],
             ] = {}
             step_merged_p = 0.0
-            for (c, casts, q), prob in ranked[keep_n:]:
-                tail_groups.setdefault((c, casts), []).append((q, prob))
-            for (c, casts), items in tail_groups.items():
+            for (c, casts, st_bits, q), prob in ranked[keep_n:]:
+                tail_groups.setdefault((c, casts, st_bits), []).append((q, prob))
+            for (c, casts, st_bits), items in tail_groups.items():
                 grp_p = sum(p for _, p in items)
                 if grp_p <= 0.0:
                     continue
                 step_merged_p += grp_p
-                # Probability-weighted expected queue within the same (emp_charges, active_casts) bucket
+                # Probability-weighted expected queue within the same (emp_charges, active_casts, stances) bucket
                 merged_q: tuple[tuple[float, float], ...] = ()
                 for q, p in items:
                     w_scale = p / grp_p
                     for s_val, s_w in q:
                         merged_q = _impale_q_push(merged_q, round(s_val, 2), s_w * w_scale, self.max_stacks)
-                k = (c, casts, merged_q)
+                k = (c, casts, st_bits, merged_q)
                 out[k] = out.get(k, 0.0) + grp_p
             if step_merged_p > 0.0:
-                self.tail_merged_mass = max(self.tail_merged_mass, step_merged_p)
+                self.tail_merged_mass_max_step = max(self.tail_merged_mass_max_step, step_merged_p)
                 self.tail_merge_steps += 1
             nxt = out
         self.states = nxt
         self.max_state_count = max(self.max_state_count, len(nxt))
 
     def total_weight(self) -> float:
-        return sum(prob * _impale_q_weight(q) for (_, _, q), prob in self.states.items())
+        return sum(prob * _impale_q_weight(q) for (_, _, _, q), prob in self.states.items())
 
     def charge_dist(self) -> list[float]:
         dist = [0.0] * (self.max_emp_charges + 1)
-        for (c, _, _), prob in self.states.items():
+        for (c, _, _, _), prob in self.states.items():
             dist[c] += prob
         return dist
 
     def reset_charges(self, charges: int | None = None) -> None:
         target_c = self.max_emp_charges if charges is None else int(charges)
-        nxt: dict[tuple[int, tuple[int, int, int, int, int], tuple[tuple[float, float], ...]], float] = {}
-        for (_, casts, q), prob in self.states.items():
-            k = (target_c, casts, q)
+        nxt: dict[
+            tuple[int, tuple[int, int, int, int, int], tuple[int, int, int], tuple[tuple[float, float], ...]], float
+        ] = {}
+        for (_, casts, st_bits, q), prob in self.states.items():
+            k = (target_c, casts, st_bits, q)
             nxt[k] = nxt.get(k, 0.0) + prob
         self._prune_and_store(nxt)
 
-    def start_cast(self, slot: int, p_used: float = 1.0, p_secondary: float = 1.0) -> float:
-        """Consume an Infernal Cry charge (with Tireless retention) for `slot` and record cast empowerment & optional secondary flag."""
+    def clear_stance(self, stance_ch: int) -> None:
+        """Clear a retained cycle stance bit once all dependent casts in that cycle have completed."""
+        nxt: dict[
+            tuple[int, tuple[int, int, int, int, int], tuple[int, int, int], tuple[tuple[float, float], ...]], float
+        ] = {}
+        for (c, casts, st_bits, q), prob in self.states.items():
+            if st_bits[stance_ch] != 0:
+                sb = list(st_bits)
+                sb[stance_ch] = 0
+                st_bits = (sb[0], sb[1], sb[2])
+            k = (c, casts, st_bits, q)
+            nxt[k] = nxt.get(k, 0.0) + prob
+        self._prune_and_store(nxt)
+
+    def start_cast(
+        self,
+        slot: int,
+        p_used: float = 1.0,
+        p_secondary: float = 1.0,
+        *,
+        record_stance: int | None = None,
+        record_secondary_stance: int | None = None,
+        inherit_secondary_stance: int | None = None,
+    ) -> float:
+        """Consume an Infernal Cry charge (with Tireless retention) for `slot` and record cast empowerment & stance flags.
+
+        - `record_stance`: stores whether this cast was used (`1`) vs skipped (`0`) in the given stance channel
+          (e.g., `cost_bb` sets `STANCE_BLOOD` so `Cyclone` waves reuse the exact same Blood Stance outcome).
+        - `record_secondary_stance`: stores this cast's sampled secondary outcome (`1` vs `0`) in the given stance
+          channel (e.g., `ss_hit` sets `STANCE_SAND_EVEN`/`STANCE_SAND_ODD` for `Worldcutter` Sandstorm).
+        - `inherit_secondary_stance`: reuses the retained cycle stance channel instead of independently resampling
+          `p_secondary` (so `Cyclone` wave / `Worldcutter` sand stay 100% correlated with `Bloodied Blade` / `Sand Scour`).
+        """
         pu = max(0.0, min(1.0, float(p_used)))
         ps = max(0.0, min(1.0, float(p_secondary)))
         pk = self.p_tireless_keep
-        nxt: dict[tuple[int, tuple[int, int, int, int, int], tuple[tuple[float, float], ...]], float] = {}
+        nxt: dict[
+            tuple[int, tuple[int, int, int, int, int], tuple[int, int, int], tuple[tuple[float, float], ...]], float
+        ] = {}
         p_emp_num = 0.0
+
+        def _set_bit(st_bits: tuple[int, int, int], ch: int | None, val: int) -> tuple[int, int, int]:
+            if ch is None or st_bits[ch] == val:
+                return st_bits
+            sb = list(st_bits)
+            sb[ch] = val
+            return (sb[0], sb[1], sb[2])
 
         def _emit_with_sec(
             c_out: int,
             casts_base: tuple[int, int, int, int, int],
+            st_base: tuple[int, int, int],
             q_out: tuple[tuple[float, float], ...],
             p_mass: float,
             is_emp: bool,
         ) -> None:
+            if inherit_secondary_stance is not None:
+                sec_on = st_base[inherit_secondary_stance] == 1
+                c_next = list(casts_base)
+                c_next[slot] = (1 if is_emp else 0) if sec_on else (3 if is_emp else 2)
+                st_out = _set_bit(st_base, record_secondary_stance, 1 if sec_on else 0)
+                k = (c_out, tuple(c_next), st_out, q_out)
+                nxt[k] = nxt.get(k, 0.0) + p_mass
+                return
             if ps > 1e-12:
                 c_on = list(casts_base)
                 c_on[slot] = 1 if is_emp else 0
-                k_on = (c_out, tuple(c_on), q_out)
+                st_on = _set_bit(st_base, record_secondary_stance, 1)
+                k_on = (c_out, tuple(c_on), st_on, q_out)
                 nxt[k_on] = nxt.get(k_on, 0.0) + p_mass * ps
             if 1.0 - ps > 1e-12:
                 c_off = list(casts_base)
                 c_off[slot] = 3 if is_emp else 2
-                k_off = (c_out, tuple(c_off), q_out)
+                st_off = _set_bit(st_base, record_secondary_stance, 0)
+                k_off = (c_out, tuple(c_off), st_off, q_out)
                 nxt[k_off] = nxt.get(k_off, 0.0) + p_mass * (1.0 - ps)
 
-        for (c, casts, q), prob in self.states.items():
+        for (c, casts, st_bits, q), prob in self.states.items():
             if pu < 1.0 - 1e-12:
                 c_skip = list(casts)
                 c_skip[slot] = -1
-                ks = (c, tuple(c_skip), q)
+                st_skip = _set_bit(st_bits, record_stance, 0)
+                ks = (c, tuple(c_skip), st_skip, q)
                 nxt[ks] = nxt.get(ks, 0.0) + prob * (1.0 - pu)
             if pu > 1e-12:
                 p_use = prob * pu
+                st_used = _set_bit(st_bits, record_stance, 1)
                 if c <= 0:
-                    _emit_with_sec(0, casts, q, p_use, is_emp=False)
+                    _emit_with_sec(0, casts, st_used, q, p_use, is_emp=False)
                 else:
                     p_emp_num += p_use
                     if pk > 1e-12:
-                        _emit_with_sec(c, casts, q, p_use * pk, is_emp=True)
+                        _emit_with_sec(c, casts, st_used, q, p_use * pk, is_emp=True)
                     if 1.0 - pk > 1e-12:
-                        _emit_with_sec(c - 1, casts, q, p_use * (1.0 - pk), is_emp=True)
+                        _emit_with_sec(c - 1, casts, st_used, q, p_use * (1.0 - pk), is_emp=True)
         self._prune_and_store(nxt)
         return (p_emp_num / pu) if pu > 1e-12 else 0.0
 
-    def finish_cast(self, slot: int) -> None:
-        """Clear in-flight cast flag once all hits of `slot` have resolved so states merge cleanly."""
-        nxt: dict[tuple[int, tuple[int, int, int, int, int], tuple[tuple[float, float], ...]], float] = {}
-        for (c, casts, q), prob in self.states.items():
+    def finish_cast(self, slot: int, *, clear_stance: int | None = None) -> None:
+        """Clear in-flight cast flag (and optional cycle stance channel) once all hits of `slot` have resolved."""
+        nxt: dict[
+            tuple[int, tuple[int, int, int, int, int], tuple[int, int, int], tuple[tuple[float, float], ...]], float
+        ] = {}
+        for (c, casts, st_bits, q), prob in self.states.items():
             if casts[slot] != 0:
                 c2 = list(casts)
                 c2[slot] = 0
                 casts = tuple(c2)
-            k = (c, casts, q)
+            if clear_stance is not None and st_bits[clear_stance] != 0:
+                sb = list(st_bits)
+                sb[clear_stance] = 0
+                st_bits = (sb[0], sb[1], sb[2])
+            k = (c, casts, st_bits, q)
             nxt[k] = nxt.get(k, 0.0) + prob
         self._prune_and_store(nxt)
 
@@ -1717,15 +1813,19 @@ class JointTirelessImpaleTracker:
         hp = max(0.0, min(1.0, float(hit_prob)))
         if hp <= 1e-9:
             return 0.0
-        emp_val = 0.30 * float(emp_pre_mit_phys) if (can_push_emp and emp_pre_mit_phys > 1e-6) else 0.0
-        nxt: dict[tuple[int, tuple[int, int, int, int, int], tuple[tuple[float, float], ...]], float] = {}
+        emp_val = (
+            self.impale_store_frac * float(emp_pre_mit_phys) if (can_push_emp and emp_pre_mit_phys > 1e-6) else 0.0
+        )
+        nxt: dict[
+            tuple[int, tuple[int, int, int, int, int], tuple[int, int, int], tuple[tuple[float, float], ...]], float
+        ] = {}
         exp_pre = 0.0
         exp_ext_w = 0.0
         exp_push_w = 0.0
-        for (c, casts, q), prob in self.states.items():
+        for (c, casts, st_bits, q), prob in self.states.items():
             st_flag = casts[slot]
             if (use_slot_skip and st_flag < 0) or (require_secondary and (st_flag < 0 or st_flag >= 2)):
-                k = (c, casts, q)
+                k = (c, casts, st_bits, q)
                 nxt[k] = nxt.get(k, 0.0) + prob
                 continue
             is_emp = (st_flag & 1) == 1
@@ -1733,33 +1833,33 @@ class JointTirelessImpaleTracker:
                 if emp_val > 1e-9:
                     if hp >= 1.0 - 1e-12:
                         q_hit = _impale_q_push(q, emp_val, 1.0, self.max_stacks)
-                        k = (c, casts, q_hit)
+                        k = (c, casts, st_bits, q_hit)
                         nxt[k] = nxt.get(k, 0.0) + prob
                         exp_push_w += prob
                     else:
                         q_hit = _impale_q_push(q, emp_val, 1.0, self.max_stacks)
-                        kh = (c, casts, q_hit)
-                        km = (c, casts, q)
+                        kh = (c, casts, st_bits, q_hit)
+                        km = (c, casts, st_bits, q)
                         nxt[kh] = nxt.get(kh, 0.0) + prob * hp
                         nxt[km] = nxt.get(km, 0.0) + prob * (1.0 - hp)
                         exp_push_w += prob * hp
                 else:
-                    k = (c, casts, q)
+                    k = (c, casts, st_bits, q)
                     nxt[k] = nxt.get(k, 0.0) + prob
             else:
                 if not q:
-                    k = (c, casts, q)
+                    k = (c, casts, st_bits, q)
                     nxt[k] = nxt.get(k, 0.0) + prob
                 elif hp >= 1.0 - 1e-12:
                     q_hit, pre_d, ew = _impale_q_extract(q, 1.0)
-                    k = (c, casts, q_hit)
+                    k = (c, casts, st_bits, q_hit)
                     nxt[k] = nxt.get(k, 0.0) + prob
                     exp_pre += prob * pre_d
                     exp_ext_w += prob * ew
                 else:
                     q_hit, pre_d, ew = _impale_q_extract(q, 1.0)
-                    kh = (c, casts, q_hit)
-                    km = (c, casts, q)
+                    kh = (c, casts, st_bits, q_hit)
+                    km = (c, casts, st_bits, q)
                     nxt[kh] = nxt.get(kh, 0.0) + prob * hp
                     nxt[km] = nxt.get(km, 0.0) + prob * (1.0 - hp)
                     exp_pre += prob * hp * pre_d
@@ -1793,9 +1893,15 @@ def compute_event_bleed_uptimes(
           * Bloodied Blade Explosion (`bb_expl`, Bloodied_Blade.txt:66 "Inflicts Bleeding", q_cond = hit_chance_ws2)
           * Bloodied Blade Strikes (`bb_hit`, explicit bleed_chance, q_cond = hit_chance_ws2 * bleed_chance_frac_ws2)
           * Blood-Enhanced Cyclone Waves (`cyc_wave`, Cyclone.txt:94 "Inflicts Bleeding", q_cond = 0.65 * hit_chance_ws1)
-      - Independent Physical attack hits (`cyc_hit`, `ss_hit`, `wc_strike`, `sb_hit`, `wc_sand_*`, `ss_disk`):
+      - Cycle-conditioned Sand activation group (all sharing cycle `p_sand`):
+          * Sand Scour Disks (`ss_disk`) and Worldcutter Sandstorm (`wc_sand_emp`, `wc_sand_un`),
+            each with explicit bleed_chance `q_cond = hit_chance * bleed_chance`
+      - Independent Physical attack hits (`cyc_hit`, `ss_hit`, `wc_strike`, `sb_hit`):
           * Explicit gear/tree/support `bleed_chance`
-    Strictly excludes the current hit itself (so Hit 1 starts at 0.0% Bleeding uptime).
+    Stance-dependent hits (`bb_hit`, `bb_expl`, `cyc_wave`; `ss_disk`, `wc_sand_*`) evaluate `ev_bleed_probs`
+    conditioned on their own cycle's stance activation (`blood_ci = 1` or `sand_ci = 1`) so
+    `E[1_stance * dmg(bleed)] = P(stance) * E[dmg(bleed) | stance]` is exact, while time-averaged uptimes
+    remain unconditional. Strictly excludes the current hit itself (so Hit 1 starts at 0.0% Bleeding uptime).
     Returns `(ev_bleed_probs, avg_uptime_full, avg_uptime_steady)`.
     """
     n_ev = len(all_events)
@@ -1806,8 +1912,10 @@ def compute_event_bleed_uptimes(
     ):
         return [0.0] * n_ev, 0.0, 0.0
 
-    def _classify_bleed_event(ev_k: str, ev_v: float, ev_ws1: bool) -> tuple[str | None, float]:
-        """Return (group_kind, q_prob) where group_kind is 'blood' (cycle-conditioned), 'indep', or None."""
+    sand_prob_fallback: dict[int, float] = {}
+
+    def _classify_bleed_event(ev_k: str, ev_v: float, ev_ws1: bool, ev_ci: int) -> tuple[str | None, float]:
+        """Return (group_kind, q_prob) where group_kind is 'blood', 'sand', 'indep', or None."""
         if stance_mode == "sand_wc_blood_cyc" and ev_v > 1e-9:
             if ev_k == "bb_expl":
                 return ("blood", hit_chance_ws2) if hit_chance_ws2 > 1e-12 else (None, 0.0)
@@ -1822,19 +1930,23 @@ def compute_event_bleed_uptimes(
             hc = hit_chance_ws1 if ev_ws1 else hit_chance_ws2
             q_hit = hc * bc
             return ("indep", q_hit) if q_hit > 1e-12 else (None, 0.0)
-        if ev_k in ("wc_sand_emp", "wc_sand_un", "ss_disk"):
+        if ev_k in ("wc_sand_emp", "wc_sand_un", "ss_disk") and ev_v > 1e-9:
+            sand_prob_fallback.setdefault(ev_ci, max(0.0, min(1.0, float(ev_v))))
             bc = bleed_chance_frac_ws1 if ev_ws1 else bleed_chance_frac_ws2
             hc = hit_chance_ws1 if ev_ws1 else hit_chance_ws2
-            q_hit = max(0.0, min(1.0, float(ev_v))) * hc * bc
-            return ("indep", q_hit) if q_hit > 1e-12 else (None, 0.0)
+            q_cond = hc * bc
+            return ("sand", q_cond) if q_cond > 1e-12 else (None, 0.0)
         return None, 0.0
 
     def _eval_bleed_prob_at(
         t_q: float,
         indep_src: list[tuple[float, float]],
         blood_src: dict[int, list[tuple[float, float]]],
+        sand_src: dict[int, list[tuple[float, float]]],
         *,
         strict_before: bool,
+        cond_blood_ci: int | None = None,
+        cond_sand_ci: int | None = None,
     ) -> float:
         t_cut = t_q - bleed_dur_s
         hi_lim = (t_q - 1e-12) if strict_before else t_q
@@ -1850,16 +1962,35 @@ def compute_event_bleed_uptimes(
                     p_no_given_b *= 1.0 - qcond
                     any_act = True
             if any_act:
-                pb_k = max(0.0, min(1.0, float(cycle_records[ci_k]["p_blood"])))
+                if cond_blood_ci is not None and ci_k == cond_blood_ci:
+                    pb_k = 1.0
+                else:
+                    pb_k = max(0.0, min(1.0, float(cycle_records[ci_k].get("p_blood", 0.0))))
                 p_no *= (1.0 - pb_k) + pb_k * p_no_given_b
+        for ci_k, hlist in sand_src.items():
+            p_no_given_s = 1.0
+            any_act = False
+            for th, qcond in hlist:
+                if t_cut < th < hi_lim:
+                    p_no_given_s *= 1.0 - qcond
+                    any_act = True
+            if any_act:
+                if cond_sand_ci is not None and ci_k == cond_sand_ci:
+                    ps_k = 1.0
+                else:
+                    ps_raw = cycle_records[ci_k].get("p_sand", sand_prob_fallback.get(ci_k, 0.0))
+                    ps_k = max(0.0, min(1.0, float(ps_raw)))
+                p_no *= (1.0 - ps_k) + ps_k * p_no_given_s
         return max(0.0, min(1.0, 1.0 - p_no))
 
     ev_bleed_probs = [0.0] * n_ev
     # Rolling active windows for O(1) causal per-event lookup + complete list for piecewise-constant integration
     indep_active: list[tuple[float, float]] = []
     blood_active: dict[int, list[tuple[float, float]]] = {}
+    sand_active: dict[int, list[tuple[float, float]]] = {}
     all_indep: list[tuple[float, float]] = []
     all_blood: dict[int, list[tuple[float, float]]] = {}
+    all_sand: dict[int, list[tuple[float, float]]] = {}
     cuts_set: set[float] = {0.0, tot_sched_t, 0.5 * tot_sched_t}
 
     for idx_e, (ev_t, ev_k, ev_v, ev_ws1, ev_ci) in enumerate(all_events):
@@ -1876,14 +2007,44 @@ def compute_event_bleed_uptimes(
                     dead_cis.append(ci_k)
             for ci_k in dead_cis:
                 del blood_active[ci_k]
+        if sand_active:
+            dead_s_cis = []
+            for ci_k, hlist in sand_active.items():
+                nh = [(th, qc) for th, qc in hlist if th > t_cut]
+                if nh:
+                    sand_active[ci_k] = nh
+                else:
+                    dead_s_cis.append(ci_k)
+            for ci_k in dead_s_cis:
+                del sand_active[ci_k]
 
-        ev_bleed_probs[idx_e] = _eval_bleed_prob_at(ev_t, indep_active, blood_active, strict_before=True)
+        cond_b = (
+            ev_ci
+            if (stance_mode == "sand_wc_blood_cyc" and ev_k in ("bb_hit", "bb_expl", "cyc_wave") and ev_v > 1e-9)
+            else None
+        )
+        cond_s = ev_ci if (ev_k in ("ss_disk", "wc_sand_emp", "wc_sand_un") and ev_v > 1e-9) else None
+        ev_bleed_probs[idx_e] = _eval_bleed_prob_at(
+            ev_t,
+            indep_active,
+            blood_active,
+            sand_active,
+            strict_before=True,
+            cond_blood_ci=cond_b,
+            cond_sand_ci=cond_s,
+        )
 
         # Record Bleed infliction AFTER evaluating current hit's damage!
-        grp, q_val = _classify_bleed_event(ev_k, ev_v, ev_ws1)
+        grp, q_val = _classify_bleed_event(ev_k, ev_v, ev_ws1, ev_ci)
         if grp == "blood":
             blood_active.setdefault(ev_ci, []).append((ev_t, q_val))
             all_blood.setdefault(ev_ci, []).append((ev_t, q_val))
+            cuts_set.add(ev_t)
+            if ev_t + bleed_dur_s < tot_sched_t:
+                cuts_set.add(ev_t + bleed_dur_s)
+        elif grp == "sand":
+            sand_active.setdefault(ev_ci, []).append((ev_t, q_val))
+            all_sand.setdefault(ev_ci, []).append((ev_t, q_val))
             cuts_set.add(ev_t)
             if ev_t + bleed_dur_s < tot_sched_t:
                 cuts_set.add(ev_t + bleed_dur_s)
@@ -1903,7 +2064,7 @@ def compute_event_bleed_uptimes(
         t0, t1 = cuts[i_c], cuts[i_c + 1]
         if t1 <= t0 + 1e-12:
             continue
-        p_b = _eval_bleed_prob_at(0.5 * (t0 + t1), all_indep, all_blood, strict_before=False)
+        p_b = _eval_bleed_prob_at(0.5 * (t0 + t1), all_indep, all_blood, all_sand, strict_before=False)
         seg = t1 - t0
         area_full += p_b * seg
         if t1 > t_mid + 1e-12:
@@ -2057,6 +2218,7 @@ def run_wc_resource_sim(
     use_ws1_ruin: bool,
     is_maa_early_real: bool,
     cyc_spin_mps: float,
+    instant_leech_frac: float = 0.0,
 ) -> dict:
     """Exact expiry-split discrete-event resource & PoE2 1.0 single-instance Leech replay synchronized with eval_profile."""
     all_ev = prof_res["_all_events"]
@@ -2174,6 +2336,25 @@ def run_wc_resource_sim(
     def _hit_rate(un_pair: tuple[float, float], emp_pair: tuple[float, float], sc: float, p_e: float) -> float:
         return eval_empowered_leech_rate(un_pair, emp_pair, sc, p_e, leech_pct_val, leech_inc_mult)
 
+    inst_f = max(0.0, min(1.0, float(instant_leech_frac)))
+
+    def _apply_hit_leech(rt: float, ev_t_now: float) -> None:
+        nonlocal cur, peak_inst, tot_leech
+        if rt <= 0.0:
+            return
+        if inst_f > 1e-9 and cur < pool_max - 1e-6:
+            inst_gain = min(pool_max - cur, rt * inst_f)
+            if inst_gain > 0.0:
+                cur += inst_gain
+                tot_leech += inst_gain
+                if cur >= pool_max - 1e-9:
+                    cur = pool_max
+                    active_leeches.clear()
+        rem_rt = rt * (1.0 - inst_f)
+        peak_inst = max(peak_inst, rem_rt)
+        if rem_rt > 0.0 and cur < pool_max - 1e-6:
+            active_leeches.append((ev_t_now + 1.0, rem_rt))
+
     t_prev = 0.0
     for ev_i, (ev_t, ev_k, ev_v, _, ev_ci) in enumerate(all_ev):
         _integrate(t_prev, ev_t)
@@ -2197,27 +2378,19 @@ def run_wc_resource_sim(
             c_mb = (1.40 if el_c >= t_2m_res else 1.0) * (1.0 if is_maa_early_real else (1.0 + min(0.40, 0.20 * el_c)))
             sc = bm * c_mb
             rt = _hit_rate(cyc_base, cyc_emp_base, sc, p_e)
-            peak_inst = max(peak_inst, rt)
-            if rt > 0.0 and cur < pool_max - 1e-6:
-                active_leeches.append((ev_t + 1.0, rt))
+            _apply_hit_leech(rt, ev_t)
         elif ev_k == "cyc_wave":
             el_c = max(0.0, ev_t - cr_ev["t_cyc_start"])
             c_mb = (1.40 if el_c >= t_2m_res else 1.0) * (1.0 if is_maa_early_real else (1.0 + min(0.40, 0.20 * el_c)))
             sc = bm * c_mb
             rt = _hit_rate(bw_base, bw_emp_base, sc, p_e) * ev_v
-            peak_inst = max(peak_inst, rt)
-            if rt > 0.0 and cur < pool_max - 1e-6:
-                active_leeches.append((ev_t + 1.0, rt))
+            _apply_hit_leech(rt, ev_t)
         elif ev_k == "bb_hit":
             rt = _hit_rate(bb_s_base, bb_s_emp_base, bm, p_e) * ev_v
-            peak_inst = max(peak_inst, rt)
-            if rt > 0.0 and cur < pool_max - 1e-6:
-                active_leeches.append((ev_t + 1.0, rt))
+            _apply_hit_leech(rt, ev_t)
         elif ev_k == "bb_expl":
             rt = _hit_rate(bb_e_base, bb_e_emp_base, bm, p_e) * ev_v
-            peak_inst = max(peak_inst, rt)
-            if rt > 0.0 and cur < pool_max - 1e-6:
-                active_leeches.append((ev_t + 1.0, rt))
+            _apply_hit_leech(rt, ev_t)
         elif ev_k == "ss_hit":
             tot_cost_spent += ev_v
             if cur < ev_v:
@@ -2225,31 +2398,21 @@ def run_wc_resource_sim(
             cur = max(0.0, cur - ev_v)
             min_v = min(min_v, cur)
             rt = _hit_rate(ss_base, ss_emp_base, bm, p_e)
-            peak_inst = max(peak_inst, rt)
-            if rt > 0.0 and cur < pool_max - 1e-6:
-                active_leeches.append((ev_t + 1.0, rt))
+            _apply_hit_leech(rt, ev_t)
         elif ev_k == "ss_disk":
             rt = _hit_rate(ss_d_base, ss_d_emp_base, bm, p_e) * ev_v
-            peak_inst = max(peak_inst, rt)
-            if rt > 0.0 and cur < pool_max - 1e-6:
-                active_leeches.append((ev_t + 1.0, rt))
+            _apply_hit_leech(rt, ev_t)
         elif ev_k == "wc_strike":
             sc = bm * cr_ev["wc_burgeon_m"]
             rt = _hit_rate(wc_s_un_base, wc_s_emp_base, sc, p_e)
-            peak_inst = max(peak_inst, rt)
-            if rt > 0.0 and cur < pool_max - 1e-6:
-                active_leeches.append((ev_t + 1.0, rt))
+            _apply_hit_leech(rt, ev_t)
         elif ev_k in ("wc_sand_emp", "wc_sand_un"):
             sc = bm * cr_ev["wc_burgeon_m"]
             rt = _hit_rate(wc_sn_un_base, wc_sn_emp_base, sc, p_e) * ev_v
-            peak_inst = max(peak_inst, rt)
-            if rt > 0.0 and cur < pool_max - 1e-6:
-                active_leeches.append((ev_t + 1.0, rt))
+            _apply_hit_leech(rt, ev_t)
         elif ev_k == "sb_hit":
             rt = _hit_rate(sb_base, sb_emp_base, bm, p_e)
-            peak_inst = max(peak_inst, rt)
-            if rt > 0.0 and cur < pool_max - 1e-6:
-                active_leeches.append((ev_t + 1.0, rt))
+            _apply_hit_leech(rt, ev_t)
     _integrate(t_prev, tot_time)
 
     avg_reg_s = tot_reg / max(0.01, tot_time)
@@ -2286,6 +2449,957 @@ def run_wc_resource_sim(
     }
 
 
+# ---------------------------------------------------------------------------
+# Batch 3B: PoE2 1.0 Unique, Time-Lost & Standard Rare Jewel Engine Integration
+# ---------------------------------------------------------------------------
+
+MAA_META_SKILLS: frozenset[str] = je.DEFAULT_META_SKILLS | frozenset(
+    {
+        "Worldcutter",
+        "Sandblast",
+        "Bloodied Blade",
+        "Sand Scour",
+        "Herald of Blood",
+    }
+)
+
+MAA_META_KEYSTONES: frozenset[str] = je.DEFAULT_META_KEYSTONES
+
+MAA_META_NOTABLES: frozenset[str] = je.DEFAULT_META_NOTABLES | frozenset(
+    {
+        "Barbaric Strength",
+        "Finality",
+        "Dispatch Foes",
+        "Hale Heart",
+        "Bloodletting",
+        "Adrenaline Rush",
+        "Crushing Verdict",
+        "Singular Purpose",
+        "Battle Trance",
+        "Pure Chaos",
+        "Throatseeker",
+    }
+)
+
+MAA_GOOD_NOTABLES: frozenset[str] = frozenset(
+    {
+        "Burning Strikes",
+        "Heavy Weaponry",
+        "Colossal Weapon",
+        "Deafening Cries",
+        "The Frenzied Bear",
+        "Savagery",
+        "Direct Approach",
+        "Breaking Point",
+        "Titanic",
+        "Polymathy",
+        "Jack of all Trades",
+        "Tainted Strike",
+        "Price of Freedom",
+        "Finish the Job",
+        "Blade Catcher",
+        "Viciousness",
+        "Deep Trance",
+        "Battle Fever",
+        "Honed Blade",
+        "Chakra of Life",
+        "Greatsword",
+        "Grace of the Ancestors",
+        "Shatter Palm",
+    }
+)
+
+# Canonical PoE2 1.0 active skills genuinely modeled by MAA's skill level tables
+MAA_SUPPORTED_PRISM_SKILLS: dict[str, tuple[str, dict[int, object]]] = {
+    "Worldcutter": ("worldcutter_gem_lv", WC_FULL),
+    "Cyclone": ("cyclone_gem_lv", CYC_FULL),
+    "Sandblast": ("sandblast_gem_lv", SANDBLAST_TBL),
+    "Sand Scour": ("sand_scour_gem_lv", SAND_SCOUR_ATK_PCT),
+    "Bloodied Blade": ("bloodied_blade_gem_lv", BLOODIED_BLADE_MANA),
+    "Infernal Cry": ("infernal_cry_gem_lv", ICRY_TBL),
+    "Seething Metal": ("seething_metal_gem_lv", SEETHING_TBL),
+    "Gladiator's Prowess": ("gladiators_prowess_gem_lv", GLADIATORS_PROWESS_MANA),
+}
+
+# Only Keystones whose full PoE2 1.0 upsides & downsides are genuinely modeled in simulate_v3_build_tier!
+MAA_SUPPORTED_FLESH_CRUCIBLE_KEYSTONES: frozenset[str] = frozenset(
+    {
+        "Blood Magic",
+        "Iron Reflexes",
+        "Resolute Technique",
+        "Unwavering Stance",
+        "Glancing Blows",
+        "Avatar of Fire",
+        "Chaos Inoculation",
+        "Mind Over Matter",
+        "Eldritch Battery",
+        "Primal Hunger",
+        "Crimson Assault",
+    }
+)
+
+# Explicit registry of all MAA Batch 3B jewel-engine modeling assumptions (synced to builds/maa_sword_zh_tw/PRINCIPLES.md).
+MAA_JEWEL_ASSUMPTIONS: dict[str, dict[str, object]] = {
+    "geometry_and_tier_gating": {
+        "id": "MAA-JWL-01",
+        "name": "PoE2 1.0 (x, y) Geometry (x0.84), Limit: 1 Uniqueness & Price-Tier Gating",
+        "formula": (
+            "All jewel loadouts are validated through core.jewel_engine.validate_jewel_loadout against tree-1.0.0.json "
+            "(x, y) Euclidean coordinates scaled by JEWEL_DISTANCE_MULTIPLIER_1_0 = 0.84, 66 regular sockets (excluding "
+            "ascendancy socket 17788), strict Limit: 1 per unique family (NEVER suppressed when enforce_price_cap=False), "
+            "and deterministic Divine Orb tier caps (early 2/4, mid 15/25, late 75/130, chase 400/800 Div)."
+        ),
+        "rationale": (
+            "Prevents illegal duplicate unique jewels, unallocated sockets, or Chase-tier jewels leaking into Early/Mid "
+            "builds while keeping price-cap overrides cleanly isolated from mechanical legality."
+        ),
+    },
+    "disconnected_allocations": {
+        "id": "MAA-JWL-02",
+        "name": "From Nothing (Small 840.0) & Controlled Metamorphosis Annular Rings (-20..-5% All Ele Res)",
+        "formula": (
+            "Disconnected nodes must lie directly inside From Nothing's Small (840.0) Keystone radius or Controlled "
+            "Metamorphosis's annular ring around its allocated regular socket, cost 1 passive point each from the stage "
+            "budget (len(alloc_nodes) + len(disconnected_nodes) <= point_budget), allow zero outward chaining, respect "
+            "unlockConstraint, and strictly apply Controlled Metamorphosis all_ele_res_penalty (-20..-5%) before the "
+            "75/75/75 Elemental Resistance cap check."
+        ),
+        "rationale": (
+            "Makes disconnected passive picks compete honestly on passive-point opportunity cost and real elemental "
+            "resistance headroom (no free passives, no chaining, no hidden resistance debt)."
+        ),
+    },
+    "time_lost_radius_and_travel": {
+        "id": "MAA-JWL-03",
+        "name": "Time-Lost Jewels (Small/Greater/Grand -25%, PoE2DB Grants, Travel Attributes & Impale Magnitude)",
+        "formula": (
+            "Evaluates core.jewel_engine.evaluate_time_lost_effects on allocated Smalls & Notables inside Small/Medium/Large "
+            "(840/966/1092) radius, applying Grand's -25% small-node penalty additively with of Potency (+16..24%), "
+            "scaling selected +5 travel attribute nodes inside radius by (1 + net_small_effect_pct/100), and enforcing "
+            "verbatim PoE2DB 1.0 mod pools (including Time-Lost Emerald Shanking Impale Magnitude scaling 0.30*(1+mag/100))."
+        ),
+        "rationale": (
+            "Honors PoE2 1.0's exact Grand radius trade-off and travel-node scaling while validating every explicit and "
+            "desecrated grant directly against committed PoE2DB JSON pools."
+        ),
+    },
+    "prism_of_belief_gating": {
+        "id": "MAA-JWL-04",
+        "name": "Prism of Belief Meta-Skill Pricing & Skill-Table Legality",
+        "formula": (
+            "Canonicalizes skill_name and rejects any skill outside MAA_SUPPORTED_PRISM_SKILLS or any resulting gem "
+            "level missing from the skill's PoE2DB level table. Worldcutter, Sandblast, Bloodied Blade, Sand Scour, "
+            "and Herald of Blood are in MAA_META_SKILLS (+1=4 Div, +2=22 Div, +3=68 Div -> +3 blocked in Early/Mid)."
+        ),
+        "rationale": (
+            "Prevents KeyError crashes on unsupported skills/levels and prices meta main-skill +3 Prisms realistically "
+            "in Late/Chase rather than Early/Mid."
+        ),
+    },
+    "flesh_crucible_arbitrage": {
+        "id": "MAA-JWL-05",
+        "name": "Flesh Crucible Modeled-Keystone Gate & Blood Magic less_mana Arbitrage",
+        "formula": (
+            "Accepts ONLY the 11 keystones in MAA_SUPPORTED_FLESH_CRUCIBLE_KEYSTONES whose full PoE2 1.0 upsides and "
+            "downsides are modeled in simulate_v3_build_tier (rejecting unmodeled keystones cleanly). Strictly applies "
+            "multiplicative (10-20)% less penalties; on Blood Magic MAA (Mid/Late/Chase), less_mana is passed in "
+            "build_dump_stats={'less_mana'} for honest market-arbitrage pricing (3x multiplier)."
+        ),
+        "rationale": (
+            "Eliminates fake free keystones from unmodeled mechanics while accurately rewarding and pricing Blood Magic "
+            "dump-stat arbitrage."
+        ),
+    },
+    "megalomaniac_dedup_and_penalties": {
+        "id": "MAA-JWL-06",
+        "name": "Megalomaniac Canonical-ID Deduplication & Full Notable Penalty Parsing",
+        "formula": (
+            "Deduplicates 2-3 anointable notables by canonical node ID against allocated tree nodes (including "
+            "disconnected picks) and amulet_anoint via evaluate_megalomaniac, then parses every newly granted notable "
+            "through parse_v3_passive_stats including all downsides (Barbaric Strength +10% skill cost, -Ele/-Chaos Res, "
+            "reduced/less Life/Mana/Armour/EV/ES/Crit/MS/Spirit)."
+        ),
+        "rationale": (
+            "Prevents double-counting notables already allocated or anointed and ensures high-DPS notables like Barbaric "
+            "Strength, Cooked, Throatseeker, and Spaghettification always pay their real sustain/defense/res penalties."
+        ),
+    },
+    "against_the_darkness_chaos_and_spirit": {
+        "id": "MAA-JWL-07",
+        "name": "Against the Darkness Small-Radius (840.0) Scaling, Boss Chaos Res & Spirit",
+        "formula": (
+            "Evaluates 2 active PoE2 1.0 modifiers multiplied by allocated Small/Notable counts within 840.0 of socket_nid; "
+            "Extra Chaos Damage is mitigated by Boss Chaos Res (30% Std / 50% Exp / 0% Clear, never inverted by Rakiata's "
+            "Flow); notable_spirit adds directly to total_spirit; notable_pct_str/dex/int scales attributes cleanly."
+        ),
+        "rationale": (
+            "Matches PoE2 1.0's 21-mod active pool and G-MON-03/G-MON-04 boss Chaos Resistance profiles without "
+            "over-crediting Extra Chaos against high-res bosses."
+        ),
+    },
+    "heart_of_the_well_mechanics": {
+        "id": "MAA-JWL-08",
+        "name": "Heart of the Well 2P+2S Desecrated Modifiers, Presence Isolation & Instant Leech",
+        "formula": (
+            "Maps all applicable 2P+2S modifiers: attack_speed_presence applies strictly to Bosses (0% on generic map "
+            "clear); instant_leech splits each physical hit's leech into immediate recovery + over-time leech inside "
+            "run_wc_resource_sim with exact energy conservation; mana_cost_efficiency is ignored under Blood Magic."
+        ),
+        "rationale": (
+            "Prevents boss-only Presence attack speed from leaking into generic map clear and models instant leech "
+            "honestly inside the 48-cycle Blood Magic sustain replay."
+        ),
+    },
+    "standard_rare_poe2db_validation": {
+        "id": "MAA-JWL-09",
+        "name": "Standard Rare Jewel PoE2DB Pool Validation & Blood Price >=86% Raw Chaos Gate",
+        "formula": (
+            "Every StandardRareJewel (Ruby/Emerald/Sapphire) mod is validated against committed data/poe2db_1.0/mods_json/ "
+            "ranges and affix types. All 9 jewel families compete under identical MAA hard gates: 75/75/75 Ele Res, "
+            ">=86% raw Chaos Res on Blood Price Mid/Late/Chase, 48-cycle sustain_ok, Set I & Set II Str/Dex/Int legality, "
+            "Spirit cap, and exact passive point budget."
+        ),
+        "rationale": (
+            "Guarantees apples-to-apples competition between Rare, Unique, and Time-Lost jewels with zero out-of-range "
+            "rolls and zero silent erosion of Blood Price's Chaos Res overcap."
+        ),
+    },
+}
+
+
+@dataclass(frozen=True)
+class _RareModPoolSpec:
+    stat_key: str
+    base_type: str
+    affix_type: str
+    mod_family: str
+    name: str
+    min_val: float
+    max_val: float
+    template: str
+
+
+# Mapping from (PoE2DB Name, ModFamily) -> canonical MAA StandardRareJewel stat_key
+_RARE_POE2DB_TO_STAT_KEY: dict[tuple[str, str], str] = {
+    ("Angry", "MaximumRage"): "max_rage",
+    ("Empowering", "ExertedAttackDamage"): "inc_empowered",
+    ("Clashing", "MeleeDamage"): "inc_melee",
+    ("Combat", "AttackDamage"): "inc_attack",
+    ("Sharpened", "PhysicalDamagePercent"): "inc_phys",
+    ("Vicious", "SpecificWeaponDamage"): "inc_sword",
+    ("Armoured", "IncreasedPhysicalDamageReductionRatingPercent"): "inc_armour",
+    ("Blasting", "AreaOfEffect"): "inc_aoe",
+    ("Flaming", "FireDamagePercentage"): "inc_fire",
+    ("Chilling", "ColdDamagePercentage"): "inc_cold",
+    ("Humming", "LightningDamagePercentage"): "inc_light",
+    ("Chaotic", "IncreasedChaosDamage"): "inc_chaos",
+    ("Prismatic", "ElementalDamagePercent"): "inc_ele",
+    ("Shattering", "ArmourBreak"): "inc_armour_break",
+    ("Accurate", "IncreasedAccuracyPercent"): "inc_acc",
+    ("Evasive", "EvasionRatingPercent"): "inc_evasion",
+    ("Shimmering", "EnergyShieldPercent"): "inc_es",
+    ("of Potency", "CriticalStrikeMultiplier"): "inc_crit_dmg",
+    ("of Raging", "RageOnHit"): "rage_on_melee_hit",
+    ("of Frenzy", "LifeLeech"): "inc_life_leeched",
+    ("of Regeneration", "LifeRegenerationRate"): "inc_life_regen_rate",
+    ("of the Phoenix", "MaximumFireResist"): "max_fire_res",
+    ("of the Kraken", "MaximumColdResist"): "max_cold_res",
+    ("of the Leviathan", "MaximumLightningResistance"): "max_light_res",
+    ("of Rallying", "WarcryCooldownSpeed"): "warcry_cdr",
+    ("of Lungs", "WarcrySpeed"): "warcry_speed",
+    ("of Haemophilia", "BleedDuration"): "inc_bleed_dur",
+    ("of Resonating", "ArmourBreakDuration"): "inc_armour_break_dur",
+    ("of Alacrity", "IncreasedAttackSpeed"): "inc_as",
+    ("of Speed", "MovementVelocity"): "inc_ms",
+    ("of Thirsting", "ManaLeechAmount"): "inc_mana_leeched",
+    ("of Energy", "ManaRegeneration"): "mana_regen_pct",
+}
+
+_RARE_JEWEL_POOL_CACHE: dict[str, dict[str, _RareModPoolSpec]] | None = None
+_RANGE_NUM_RE = re.compile(r"\((\d+(?:\.\d+)?)[—–-](\d+(?:\.\d+)?)\)")
+_ONE_NUM_RE = re.compile(r"(\d+(?:\.\d+)?)")
+_TAG_STRIP_RE = re.compile(r"<[^>]+>")
+
+
+def _load_standard_rare_jewel_pool() -> dict[str, dict[str, _RareModPoolSpec]]:
+    """Load exact PoE2DB 1.0 mod pools & roll ranges from `data/poe2db_1.0/mods_json/{Ruby,Emerald,Sapphire}.json`."""
+    global _RARE_JEWEL_POOL_CACHE
+    if _RARE_JEWEL_POOL_CACHE is not None:
+        return _RARE_JEWEL_POOL_CACHE
+    pool: dict[str, dict[str, _RareModPoolSpec]] = {}
+    for base in ("Ruby", "Emerald", "Sapphire"):
+        raw = json.loads((_P.MODS_DIR / f"{base}.json").read_text(encoding="utf-8"))
+        bmap: dict[str, _RareModPoolSpec] = {}
+        for entry in raw:
+            nm = str(entry.get("Name", ""))
+            fams = entry.get("ModFamilyList") or []
+            fam = str(fams[0]) if fams else ""
+            skey = _RARE_POE2DB_TO_STAT_KEY.get((nm, fam))
+            if skey is None:
+                continue
+            plain = _TAG_STRIP_RE.sub("", str(entry.get("str", ""))).strip()
+            m_rng = _RANGE_NUM_RE.search(plain)
+            if m_rng:
+                lo, hi = float(m_rng.group(1)), float(m_rng.group(2))
+            else:
+                m_one = _ONE_NUM_RE.search(plain)
+                if not m_one:
+                    continue
+                lo = hi = float(m_one.group(1))
+            atype = "prefix" if str(entry.get("ModGenerationTypeID", "")) == "1" else "suffix"
+            bmap[skey] = _RareModPoolSpec(
+                stat_key=skey,
+                base_type=base,
+                affix_type=atype,
+                mod_family=fam,
+                name=nm,
+                min_val=lo,
+                max_val=hi,
+                template=plain,
+            )
+        pool[base] = bmap
+    _RARE_JEWEL_POOL_CACHE = pool
+    return pool
+
+
+def validate_standard_rare_jewel_poe2db(jewel: je.StandardRareJewel) -> list[str]:
+    """Validate every mod on a `StandardRareJewel` against `Ruby.json`/`Emerald.json`/`Sapphire.json` ranges."""
+    pool = _load_standard_rare_jewel_pool()
+    bmap = pool.get(jewel.base_type)
+    if bmap is None:
+        return [f"Unknown StandardRareJewel base_type {jewel.base_type!r}"]
+    errors: list[str] = []
+    seen_fams: set[str] = set()
+    for mod in jewel.mods:
+        spec = bmap.get(mod.stat_key)
+        if spec is None:
+            errors.append(
+                f"StandardRareJewel ({jewel.base_type}) stat_key={mod.stat_key!r} is not in PoE2DB {jewel.base_type}.json pool"
+            )
+            continue
+        if mod.affix_type != spec.affix_type:
+            errors.append(
+                f"StandardRareJewel ({jewel.base_type}) {mod.stat_key!r} has affix_type={mod.affix_type!r}, "
+                f"expected {spec.affix_type!r} ({spec.name})"
+            )
+        if spec.mod_family in seen_fams:
+            errors.append(
+                f"StandardRareJewel ({jewel.base_type}) duplicate mod family {spec.mod_family!r} ({mod.stat_key!r})"
+            )
+        seen_fams.add(spec.mod_family)
+        if not (spec.min_val <= float(mod.value) <= spec.max_val):
+            errors.append(
+                f"StandardRareJewel ({jewel.base_type}) {mod.stat_key!r}={mod.value} outside PoE2DB "
+                f"{jewel.base_type}.json range [{spec.min_val}, {spec.max_val}]"
+            )
+    return errors
+
+
+def serialize_jewel(jewel: je.Jewel) -> dict[str, object]:
+    """Losslessly serialize any `core.jewel_engine.Jewel` into a deterministic JSON-safe dict."""
+    ci = (
+        {"key": jewel.corrupt_implicit.key, "value": float(jewel.corrupt_implicit.value)}
+        if jewel.corrupt_implicit is not None
+        else None
+    )
+    base: dict[str, object] = {
+        "family": jewel.family,
+        "socket_nid": jewel.socket_nid,
+        "corrupt_implicit": ci,
+    }
+    if isinstance(jewel, je.FromNothingJewel):
+        base["keystone_name"] = jewel.keystone_name
+    elif isinstance(jewel, je.ControlledMetamorphosisJewel):
+        base["ring_name"] = jewel.ring_name
+        base["all_ele_res_penalty"] = float(jewel.all_ele_res_penalty)
+        base["chaos_res_penalty"] = float(jewel.chaos_res_penalty)
+    elif isinstance(jewel, je.TimeLostJewel):
+        base["base_type"] = jewel.base_type
+        base["radius_tier"] = jewel.radius_tier
+        base["small_effect_pct"] = float(jewel.small_effect_pct)
+        base["notable_effect_pct"] = float(jewel.notable_effect_pct)
+        base["small_grants"] = [
+            {
+                "stat_key": g.stat_key,
+                "value": float(g.value),
+                "affix_type": g.affix_type,
+                "target": g.target,
+                "name": g.name,
+                "mod_family": g.mod_family,
+                "description_match": g.description_match,
+            }
+            for g in jewel.small_grants
+        ]
+        base["notable_grants"] = [
+            {
+                "stat_key": g.stat_key,
+                "value": float(g.value),
+                "affix_type": g.affix_type,
+                "target": g.target,
+                "name": g.name,
+                "mod_family": g.mod_family,
+                "description_match": g.description_match,
+            }
+            for g in jewel.notable_grants
+        ]
+        base["desecrated_mod"] = (
+            {
+                "stat_key": jewel.desecrated_mod.stat_key,
+                "value": float(jewel.desecrated_mod.value),
+                "affix_type": jewel.desecrated_mod.affix_type,
+                "target": jewel.desecrated_mod.target,
+                "name": jewel.desecrated_mod.name,
+                "mod_family": jewel.desecrated_mod.mod_family,
+                "description_match": jewel.desecrated_mod.description_match,
+            }
+            if jewel.desecrated_mod is not None
+            else None
+        )
+        base["has_liquid_contempt_fracture"] = bool(jewel.has_liquid_contempt_fracture)
+    elif isinstance(jewel, je.PrismOfBeliefJewel):
+        base["skill_name"] = jewel.skill_name
+        base["level_bonus"] = int(jewel.level_bonus)
+    elif isinstance(jewel, je.FleshCrucibleJewel):
+        base["keystone_name"] = jewel.keystone_name
+        base["penalty_type"] = jewel.penalty_type
+        base["penalty_pct"] = float(jewel.penalty_pct)
+    elif isinstance(jewel, je.MegalomaniacJewel):
+        base["notables"] = list(jewel.notables)
+    elif isinstance(jewel, je.AgainstTheDarknessJewel):
+        base["mods"] = [{"mod_key": r.mod_key, "value": float(r.value)} for r in jewel.mods]
+    elif isinstance(jewel, je.HeartOfTheWellJewel):
+        base["prefixes"] = [{"mod_key": r.mod_key, "value": float(r.value)} for r in jewel.prefixes]
+        base["suffixes"] = [{"mod_key": r.mod_key, "value": float(r.value)} for r in jewel.suffixes]
+    elif isinstance(jewel, je.StandardRareJewel):
+        base["base_type"] = jewel.base_type
+        base["mods"] = [
+            {
+                "stat_key": m.stat_key,
+                "value": float(m.value),
+                "affix_type": m.affix_type,
+                "roll_quality": float(m.roll_quality),
+            }
+            for m in jewel.mods
+        ]
+        base["has_liquid_contempt_fracture"] = bool(jewel.has_liquid_contempt_fracture)
+    else:
+        raise TypeError(f"Unsupported jewel type: {type(jewel).__name__}")
+    return base
+
+
+def deserialize_jewel(data: Mapping[str, object]) -> je.Jewel:
+    """Reconstruct a typed `core.jewel_engine.Jewel` from a serialized dict."""
+    fam = str(data["family"])
+    sid = str(data["socket_nid"])
+    ci_raw = data.get("corrupt_implicit")
+    ci = (
+        je.CorruptImplicit(key=str(ci_raw["key"]), value=float(ci_raw.get("value", 1.0)))
+        if isinstance(ci_raw, Mapping)
+        else None
+    )
+    if fam == "from_nothing":
+        return je.FromNothingJewel(keystone_name=str(data["keystone_name"]), socket_nid=sid, corrupt_implicit=ci)
+    if fam == "controlled_metamorphosis":
+        return je.ControlledMetamorphosisJewel(
+            ring_name=str(data["ring_name"]),
+            socket_nid=sid,
+            all_ele_res_penalty=float(data["all_ele_res_penalty"]),
+            chaos_res_penalty=float(data.get("chaos_res_penalty", 0.0)),
+            corrupt_implicit=ci,
+        )
+    if fam == "time_lost":
+
+        def _parse_grant(gd: Mapping[str, object]) -> je.TimeLostGrant:
+            return je.TimeLostGrant(
+                stat_key=str(gd["stat_key"]),
+                value=float(gd["value"]),
+                affix_type=str(gd.get("affix_type", "prefix")),  # type: ignore[arg-type]
+                target=str(gd.get("target", "notable")),  # type: ignore[arg-type]
+                name=str(gd.get("name", "")),
+                mod_family=str(gd.get("mod_family", "")),
+                description_match=str(gd.get("description_match", "")),
+            )
+
+        dm_raw = data.get("desecrated_mod")
+        return je.TimeLostJewel(
+            base_type=str(data["base_type"]),  # type: ignore[arg-type]
+            socket_nid=sid,
+            radius_tier=str(data.get("radius_tier", "small")),  # type: ignore[arg-type]
+            small_effect_pct=float(data.get("small_effect_pct", 0.0)),
+            notable_effect_pct=float(data.get("notable_effect_pct", 0.0)),
+            small_grants=tuple(_parse_grant(x) for x in (data.get("small_grants") or ())),  # type: ignore[arg-type]
+            notable_grants=tuple(_parse_grant(x) for x in (data.get("notable_grants") or ())),  # type: ignore[arg-type]
+            desecrated_mod=_parse_grant(dm_raw) if isinstance(dm_raw, Mapping) else None,
+            has_liquid_contempt_fracture=bool(data.get("has_liquid_contempt_fracture", False)),
+            corrupt_implicit=ci,
+        )
+    if fam == "prism_of_belief":
+        return je.PrismOfBeliefJewel(
+            skill_name=str(data["skill_name"]),
+            level_bonus=int(data["level_bonus"]),  # type: ignore[arg-type]
+            socket_nid=sid,
+            corrupt_implicit=ci,
+        )
+    if fam == "flesh_crucible":
+        return je.FleshCrucibleJewel(
+            keystone_name=str(data["keystone_name"]),
+            penalty_type=str(data["penalty_type"]),  # type: ignore[arg-type]
+            penalty_pct=float(data["penalty_pct"]),  # type: ignore[arg-type]
+            socket_nid=sid,
+            corrupt_implicit=ci,
+        )
+    if fam == "megalomaniac":
+        return je.MegalomaniacJewel(
+            notables=tuple(str(x) for x in (data.get("notables") or ())),  # type: ignore[arg-type]
+            socket_nid=sid,
+            corrupt_implicit=ci,
+        )
+    if fam == "against_the_darkness":
+        return je.AgainstTheDarknessJewel(
+            socket_nid=sid,
+            mods=tuple(
+                je.AgainstTheDarknessModRoll(mod_key=str(m["mod_key"]), value=float(m["value"]))
+                for m in (data.get("mods") or ())  # type: ignore[union-attr]
+            ),
+            corrupt_implicit=ci,
+        )
+    if fam == "heart_of_the_well":
+        return je.HeartOfTheWellJewel(
+            socket_nid=sid,
+            prefixes=tuple(
+                je.HeartOfTheWellModRoll(mod_key=str(m["mod_key"]), value=float(m["value"]))
+                for m in (data.get("prefixes") or ())  # type: ignore[union-attr]
+            ),
+            suffixes=tuple(
+                je.HeartOfTheWellModRoll(mod_key=str(m["mod_key"]), value=float(m["value"]))
+                for m in (data.get("suffixes") or ())  # type: ignore[union-attr]
+            ),
+            corrupt_implicit=ci,
+        )
+    if fam == "standard_rare":
+        return je.StandardRareJewel(
+            base_type=str(data["base_type"]),  # type: ignore[arg-type]
+            socket_nid=sid,
+            mods=tuple(
+                je.RareJewelMod(
+                    stat_key=str(m["stat_key"]),
+                    value=float(m["value"]),
+                    affix_type=str(m.get("affix_type", "prefix")),  # type: ignore[arg-type]
+                    roll_quality=float(m.get("roll_quality", 0.65)),
+                )
+                for m in (data.get("mods") or ())  # type: ignore[union-attr]
+            ),
+            has_liquid_contempt_fracture=bool(data.get("has_liquid_contempt_fracture", False)),
+            corrupt_implicit=ci,
+        )
+    raise ValueError(f"Unknown serialized jewel family: {fam!r}")
+
+
+def _is_jewel_price_cap_error(msg: str) -> bool:
+    """Return True ONLY for exact market-price cap errors from `validate_jewel_loadout` (NEVER Limit: 1!)."""
+    return (" single-jewel cap (" in msg) or (" total cap (" in msg)
+
+
+def _apply_jewel_stat_delta(st: dict[str, float], extra: dict[str, float], stat_key: str, value: float) -> None:
+    """Map any jewel stat delta (Rare, Time-Lost, Against the Darkness, Heart of the Well, CorruptImplicit) into MAA stats."""
+    v = float(value)
+    if abs(v) <= 1e-12:
+        return
+    # Direct stat keys present in parse_v3_passive_stats dict
+    if stat_key in st:
+        st[stat_key] += v
+        return
+    # Canonical aliases & jewel-specific stat keys
+    alias_map: dict[str, str] = {
+        "strength": "str",
+        "dexterity": "dex",
+        "intelligence": "int",
+        "inc_str_pct": "pct_str",
+        "inc_dex_pct": "pct_dex",
+        "inc_int_pct": "pct_int",
+        "lightning_res": "light_res",
+        "max_lightning_res": "max_light_res",
+        "gain_extra_chaos_pct": "extra_chaos",
+        "extra_chaos": "extra_chaos",
+        "gain_extra_cold_pct": "extra_cold_all",
+        "extra_cold": "extra_cold_all",
+        "gain_extra_fire_pct": "extra_fire_all",
+        "extra_fire": "extra_fire_all",
+        "gain_extra_lightning_pct": "extra_light_all",
+        "extra_lightning": "extra_light_all",
+        "armour_body_armour": "body_armour_pct",
+        "evasion_body_armour": "body_evasion_pct",
+        "es_body_armour": "body_es_pct",
+        "skill_speed": "inc_skill_speed",
+        "attack_speed": "inc_as",
+        "movement_speed": "inc_ms",
+        "crit_chance": "inc_crit",
+        "crit_damage_bonus": "inc_crit_dmg",
+        "cooldown_recovery": "inc_cdr",
+        "cooldown_recovery_suffix": "inc_cdr",
+        "mana_cost_efficiency": "mana_cost_eff",
+        "mana_regen_rate": "mana_regen_pct",
+        "mana_regen_moving": "mana_regen_pct",
+        "life_regen_rate": "inc_life_regen_rate",
+        "damaging_ailments_faster": "bleed_faster_pct",
+        "inc_attack_dmg": "inc_attack",
+        "inc_melee_dmg": "inc_melee",
+        "inc_phys_dmg": "inc_phys",
+        "inc_sword_dmg": "inc_sword",
+        "inc_empowered_dmg": "inc_empowered",
+        "inc_crit_dmg_bonus": "inc_crit_dmg",
+        "inc_attack_speed": "inc_as",
+        "inc_movement_speed": "inc_ms",
+        "inc_area_of_effect": "inc_aoe",
+        "inc_armour_pct": "inc_armour",
+        "inc_evasion_pct": "inc_evasion",
+        "inc_es_pct": "inc_es",
+        "inc_life_pct": "pct_life",
+        "inc_mana_pct": "pct_mana",
+        "inc_warcry_cdr": "warcry_cdr",
+        "inc_warcry_speed": "warcry_speed",
+        "inc_accuracy": "inc_acc",
+        "inc_bleeding_duration": "inc_bleed_dur",
+        "inc_life_leech": "inc_life_leeched",
+        "inc_life_regen": "inc_life_regen_rate",
+    }
+    mapped = alias_map.get(stat_key)
+    if mapped is not None and mapped in st:
+        st[mapped] += v
+        return
+    if stat_key == "all_max_ele_res":
+        st["max_fire_res"] += v
+        st["max_cold_res"] += v
+        st["max_light_res"] += v
+        return
+    if stat_key in ("inc_global_defences", "global_armour_evasion_energy_shield"):
+        st["inc_armour"] += v
+        st["inc_evasion"] += v
+        st["inc_es"] += v
+        return
+    # Dedicated jewel-engine extra buckets (boss-only Presence AS, Spirit, Instant Leech, Impale Magnitude, Lucky Lightning)
+    if stat_key == "attack_speed_presence":
+        extra["boss_only_as"] = extra.get("boss_only_as", 0.0) + v
+    elif stat_key in ("flat_spirit", "spirit"):
+        extra["flat_spirit"] = extra.get("flat_spirit", 0.0) + v
+    elif stat_key == "instant_leech":
+        extra["instant_leech_pct"] = extra.get("instant_leech_pct", 0.0) + v
+    elif stat_key in ("impale_magnitude", "impale_magnitude_pct", "inc_impale_magnitude"):
+        extra["impale_magnitude_pct"] = extra.get("impale_magnitude_pct", 0.0) + v
+    elif stat_key in ("impale_extra_extract_chance", "impale_surpassing_extraction"):
+        extra["impale_extra_extract_chance"] = extra.get("impale_extra_extract_chance", 0.0) + v
+    elif stat_key == "lightning_lucky":
+        extra["lightning_lucky_pct"] = extra.get("lightning_lucky_pct", 0.0) + v
+    elif stat_key in ("inc_mana_leeched", "mana_leech_amount"):
+        extra["inc_mana_leeched"] = extra.get("inc_mana_leeched", 0.0) + v
+    elif stat_key in (
+        "immune_maim",
+        "cannot_be_hindered",
+        "corrupted_blood_immunity",
+        "cannot_be_blinded",
+        "reduced_freeze_duration_pct",
+        "reduced_ignite_duration_pct",
+        "reduced_shock_duration_pct",
+        "aggravate_bleeding_chance",
+        "culling_strike_threshold",
+        "skill_effect_duration",
+        "skill_effect_duration_suffix",
+        "life_regen_after_flask",
+        "phys_prevented_recouped_life",
+        "recoup_speed",
+        "damage_recouped_as_life",
+        "damage_taken_from_mana",
+        "mana_cost_converted_to_life",
+        "recover_life_on_kill",
+        "recover_mana_on_kill",
+        "stun_threshold",
+        "es_to_ailment_threshold",
+        "es_to_stun_threshold",
+        "ele_ailment_threshold",
+        "debuffs_expire_faster",
+        "reduced_slow_potency",
+        "rage_when_hit",
+        "ailment_chance",
+        "poison_chance",
+        "stun_buildup",
+        "exposure_effect",
+        "surpassing_pierce_chance",
+        "charm_free_trigger_chance",
+        "charm_effect",
+        "charm_recover_mana",
+        "damage_companion_presence",
+        "ice_crystal_life",
+        "minions_life_as_extra_es",
+        "minions_life_regen",
+        "minions_revive_speed",
+        "minions_attack_cast_speed",
+        "minions_crit_chance",
+        "minions_all_ele_res",
+        "minions_pdr",
+        "recover_life_on_poisoned_kill",
+        "thorns_crit_chance",
+        "phys_thorns_from_body_armour",
+        "trigger_refund_half_energy",
+        "cast_speed",
+        "flask_duration",
+        "flask_charges_gained",
+        "spell_crit_chance",
+        "spell_crit_damage_bonus",
+    ):
+        extra[stat_key] = extra.get(stat_key, 0.0) + v
+
+
+def _fmt_rolled_poe2db_line(template: str, value: float) -> str:
+    """Substitute PoE2DB `(lo—hi)` range token with the exact rolled value cleanly."""
+    v_str = f"{round(value)}" if abs(value - round(value)) < 1e-6 else f"{value:g}"
+    if _RANGE_NUM_RE.search(template):
+        return _RANGE_NUM_RE.sub(v_str, template, count=1)
+    return template
+
+
+_CORRUPT_IMPLICIT_POB_LINES: dict[str, str] = {
+    "strength": "+{v} to Strength",
+    "dexterity": "+{v} to Dexterity",
+    "intelligence": "+{v} to Intelligence",
+    "fire_res": "+{v}% to Fire Resistance",
+    "cold_res": "+{v}% to Cold Resistance",
+    "lightning_res": "+{v}% to Lightning Resistance",
+    "chaos_res": "+{v}% to Chaos Resistance",
+    "immune_maim": "You cannot be Maimed",
+    "cannot_be_hindered": "You cannot be Hindered",
+    "corrupted_blood_immunity": "Corrupted Blood cannot be inflicted on you",
+    "cannot_be_blinded": "Cannot be Blinded",
+}
+
+_RING_DISPLAY_NAME: dict[str, str] = {
+    "very_small": "Very Small",
+    "small": "Small",
+    "medium_small": "Medium-Small",
+    "medium": "Medium",
+    "medium_large": "Medium-Large",
+    "large": "Large",
+    "very_large": "Very Large",
+    "massive": "Massive",
+}
+
+_FLESH_CRUCIBLE_PENALTY_LINE: dict[str, str] = {
+    "less_damage": "{v}% less Damage",
+    "less_defences": "{v}% less Defences",
+    "less_life": "{v}% less maximum Life",
+    "less_mana": "{v}% less maximum Mana",
+    "less_ms": "{v}% less Movement Speed",
+    "less_spirit": "{v}% less Spirit",
+}
+
+
+def jewel_to_item_summary(
+    jewel: je.Jewel,
+    slot_idx: int,
+    geom: je.PassiveTreeGeometry | None = None,
+) -> dict:
+    """Convert any of the 9 `core.jewel_engine.Jewel` types into a canonical `gear_summary` dict for PoB2 & `.build` export."""
+    g = geom if geom is not None else je.get_default_geometry()
+    slot = f"Jewel{slot_idx}"
+    lines: list[str] = []
+    implicits: list[str] = []
+    is_corrupted = not jewel.allows_corrupt_implicit
+
+    if jewel.corrupt_implicit is not None:
+        is_corrupted = True
+        ci = jewel.corrupt_implicit
+        v_s = f"{round(ci.value)}" if abs(ci.value - round(ci.value)) < 1e-6 else f"{ci.value:g}"
+        implicits.append(_CORRUPT_IMPLICIT_POB_LINES[ci.key].format(v=v_s))
+
+    if isinstance(jewel, je.FromNothingJewel):
+        ks_name = g.canonical_keystone_name(jewel.keystone_name)
+        rarity, name, base = "Unique", "From Nothing", "Diamond"
+        lines.append(f"Passives in radius of {ks_name} can be Allocated without being connected to your tree")
+    elif isinstance(jewel, je.ControlledMetamorphosisJewel):
+        rarity, name, base = "Unique", "Controlled Metamorphosis", "Diamond"
+        rdisp = _RING_DISPLAY_NAME[jewel.ring_name]
+        lines.append(f"Only affects Passives in {rdisp} Ring")
+        lines.append("Passives in Radius can be Allocated without being connected to your tree")
+        pen_s = f"{jewel.all_ele_res_penalty:g}"
+        lines.append(f"{pen_s}% to all Elemental Resistances")
+    elif isinstance(jewel, je.TimeLostJewel):
+        rarity = "Rare"
+        name = f"Time-Lost {jewel.base_type} #{slot_idx}"
+        base = f"Time-Lost {jewel.base_type}"
+        # Verbatim PoE2DB 1.0 Time-Lost radius text (NEVER annular ring text!)
+        if jewel.radius_tier == "medium":
+            lines.append("Upgrades Radius to Medium")
+        elif jewel.radius_tier == "large":
+            lines.append("Upgrades Radius to Large")
+            lines.append("25% reduced Effect of Small Passive Skills in Radius")
+        if jewel.small_effect_pct > 0.0:
+            lines.append(f"{jewel.small_effect_pct:g}% increased Effect of Small Passive Skills in Radius")
+        if jewel.notable_effect_pct > 0.0:
+            lines.append(f"{jewel.notable_effect_pct:g}% increased Effect of Notable Passive Skills in Radius")
+        for is_desc, grp in (
+            (False, jewel.small_grants),
+            (False, jewel.notable_grants),
+            (True, (jewel.desecrated_mod,) if jewel.desecrated_mod else ()),
+        ):
+            for gr in grp:
+                spec, _ = je._validate_time_lost_grant(
+                    gr,
+                    base_type=jewel.base_type,
+                    expected_target=None if is_desc else gr.target,
+                    is_desecrated=is_desc,
+                )
+                prefix_lbl = (
+                    "Small Passive Skills in Radius also grant "
+                    if gr.target == "small"
+                    else "Notable Passive Skills in Radius also grant "
+                )
+                body = (
+                    _fmt_rolled_poe2db_line(spec.description, gr.value)
+                    if spec is not None
+                    else f"{gr.value:g} {gr.stat_key}"
+                )
+                lines.append(prefix_lbl + body)
+    elif isinstance(jewel, je.PrismOfBeliefJewel):
+        rarity, name, base = "Unique", "Prism of Belief", "Diamond"
+        sk_name = je.canonicalize_poe2_skill_name(jewel.skill_name)
+        lines.append(f"+{jewel.level_bonus} to Level of all {sk_name} Skills")
+    elif isinstance(jewel, je.FleshCrucibleJewel):
+        rarity, name, base = "Unique", "Flesh Crucible", "Diamond"
+        ks_name = g.canonical_keystone_name(jewel.keystone_name)
+        v_s = (
+            f"{round(jewel.penalty_pct)}"
+            if abs(jewel.penalty_pct - round(jewel.penalty_pct)) < 1e-6
+            else f"{jewel.penalty_pct:g}"
+        )
+        lines.append(f"Allocates {ks_name}")
+        lines.append(_FLESH_CRUCIBLE_PENALTY_LINE[jewel.penalty_type].format(v=v_s))
+    elif isinstance(jewel, je.MegalomaniacJewel):
+        rarity, name, base = "Unique", "Megalomaniac", "Diamond"
+        for entry in jewel.notables:
+            nid = g.resolve_anointable_notable_nid(entry)
+            nm = str(g.anointable_notables[nid]["name"])
+            lines.append(f"Allocates {nm}")
+    elif isinstance(jewel, je.AgainstTheDarknessJewel):
+        rarity, name, base = "Unique", "Against the Darkness", "Time-Lost Diamond"
+        for roll in jewel.mods:
+            spec = je.AGAINST_THE_DARKNESS_MODS[roll.mod_key]
+            lines.append(_fmt_rolled_poe2db_line(spec.description, roll.value))
+    elif isinstance(jewel, je.HeartOfTheWellJewel):
+        rarity, name, base = "Unique", "Heart of the Well", "Diamond"
+        for roll in jewel.prefixes:
+            spec = je.HEART_OF_THE_WELL_PREFIXES[roll.mod_key]
+            lines.append(_fmt_rolled_poe2db_line(spec.description, roll.value))
+        for roll in jewel.suffixes:
+            spec = je.HEART_OF_THE_WELL_SUFFIXES[roll.mod_key]
+            lines.append(_fmt_rolled_poe2db_line(spec.description, roll.value))
+    elif isinstance(jewel, je.StandardRareJewel):
+        rarity, name, base = "Rare", f"Rare {jewel.base_type} #{slot_idx}", jewel.base_type
+        bmap = _load_standard_rare_jewel_pool()[jewel.base_type]
+        for mod in jewel.mods:
+            spec = bmap.get(mod.stat_key)
+            if spec is not None:
+                lines.append(_fmt_rolled_poe2db_line(spec.template, mod.value))
+            else:
+                lines.append(f"+{mod.value:g} {mod.stat_key}")
+    else:
+        raise TypeError(f"Unsupported jewel type: {type(jewel).__name__}")
+
+    if is_corrupted:
+        lines.append("Corrupted")
+
+    return {
+        "slot": slot,
+        "socket_nid": jewel.socket_nid,
+        "family": jewel.family,
+        "rarity": rarity,
+        "name": name,
+        "base": base,
+        "ilvl": 82,
+        "quality": 0,
+        "implicits": implicits,
+        "lines": implicits + lines,
+        "augments": [],
+        "anoint_name": "",
+        "notes": f"Socket {jewel.socket_nid}",
+        "local": {},
+    }
+
+
+def compute_jewel_attr_contributions(
+    alloc_nodes: Sequence[str],
+    eff_nodes: dict[str, dict],
+    jewel_loadout: Sequence[je.Jewel] | None = None,
+    disconnected_nodes: Iterable[str] | None = None,
+    amulet_anoint: str | None = None,
+    *,
+    geom: je.PassiveTreeGeometry | None = None,
+    hulking_form: bool = False,
+    is_dw: bool = False,
+) -> tuple[dict[str, float], list[str], dict[str, float]]:
+    """
+    Shared jewel-aware passive & attribute aggregator used by BOTH `engine.py` AND `builder.py` so travel
+    planning, `assert_gear_attrs_legal`, and simulator attributes agree 100% identically!
+
+    Returns `(tst_with_jewels, travel_nodes, travel_scale_ratio_by_nid)` where `travel_scale_ratio_by_nid[tnid]`
+    is the additive Time-Lost small-passive effect ratio (`net_small_effect_pct / 100.0`) covering travel node `tnid`.
+    """
+    g = geom if geom is not None else je.get_default_geometry()
+    disc_set = {str(n) for n in (disconnected_nodes or ())}
+    eff_anoint_nid: str | None = None
+    if amulet_anoint is not None and str(amulet_anoint):
+        eff_anoint_nid = g.resolve_anointable_notable_nid(amulet_anoint)
+    alloc_all = sorted({str(n) for n in alloc_nodes} | disc_set, key=int)
+    tst, travel_nodes = parse_v3_passive_stats(
+        alloc_all, eff_nodes, anoint_node=eff_anoint_nid, hulking_form=hulking_form, is_dw=is_dw
+    )
+    travel_scale_ratio: dict[str, float] = {}
+    if not jewel_loadout:
+        return tst, travel_nodes, travel_scale_ratio
+
+    extra_dummy: dict[str, float] = {}
+    alloc_all_set = set(alloc_all)
+
+    def _base_node_stats(nid: str) -> dict[str, float]:
+        s1, _ = parse_v3_passive_stats([nid], eff_nodes, anoint_node=None, hulking_form=False, is_dw=is_dw)
+        return {k: v for k, v in s1.items() if abs(v) > 1e-9}
+
+    for jw in jewel_loadout:
+        if jw.corrupt_implicit is not None:
+            _apply_jewel_stat_delta(tst, extra_dummy, jw.corrupt_implicit.key, jw.corrupt_implicit.value)
+        if isinstance(jw, je.ControlledMetamorphosisJewel):
+            for rk, rv in jw.resistance_deltas().items():
+                _apply_jewel_stat_delta(tst, extra_dummy, rk, rv)
+        elif isinstance(jw, je.MegalomaniacJewel):
+            meval = je.evaluate_megalomaniac(jw, alloc_all_set, g, amulet_anoint=eff_anoint_nid)
+            if meval.newly_granted_nids:
+                m_st, _ = parse_v3_passive_stats(
+                    list(meval.newly_granted_nids), eff_nodes, anoint_node=None, hulking_form=False, is_dw=is_dw
+                )
+                for k, v in m_st.items():
+                    if abs(v) > 1e-9:
+                        tst[k] = tst.get(k, 0.0) + v
+        elif isinstance(jw, je.AgainstTheDarknessJewel):
+            aeval = je.evaluate_against_the_darkness(jw, alloc_all_set, g)
+            for k, v in aeval.stat_totals.items():
+                _apply_jewel_stat_delta(tst, extra_dummy, k, v)
+        elif isinstance(jw, je.HeartOfTheWellJewel):
+            for k, v in je.evaluate_heart_of_the_well(jw).items():
+                _apply_jewel_stat_delta(tst, extra_dummy, k, v)
+        elif isinstance(jw, je.StandardRareJewel):
+            for mod in jw.mods:
+                _apply_jewel_stat_delta(tst, extra_dummy, mod.stat_key, mod.value)
+        elif isinstance(jw, je.TimeLostJewel):
+            teval = je.evaluate_time_lost_effects(jw, alloc_all_set, g, _base_node_stats)
+            for k, v in teval.total_stat_deltas.items():
+                _apply_jewel_stat_delta(tst, extra_dummy, k, v)
+            s_ratio = jw.net_small_effect_pct / 100.0
+            if abs(s_ratio) > 1e-12:
+                for tnid in travel_nodes:
+                    if tnid in teval.small_nodes:
+                        travel_scale_ratio[tnid] = travel_scale_ratio.get(tnid, 0.0) + s_ratio
+
+    return tst, travel_nodes, travel_scale_ratio
+
+
 def simulate_v3_build_tier(
     bp: V3Blueprint,
     tier: str,
@@ -2294,17 +3408,31 @@ def simulate_v3_build_tier(
     travel_allocs_override: dict[str, str] | None = None,
     ws2_nodes_override: list[str] | None = None,
     ws1_nodes_override: list[str] | None = None,
-    items_override: list[v2items.LiteralItem] | None = None,
+    items_override: list[v2_mod.LiteralItem] | None = None,
+    jewel_loadout: Sequence[je.Jewel] | None = None,
+    disconnected_nodes: Iterable[str] | None = None,
+    amulet_anoint: str | None = None,
+    enforce_price_cap: bool = True,
 ) -> dict:
     char_lv = {"early": 75, "mid": 85, "late": 92, "chase": 96}[tier]
     point_budget = (char_lv - 1) + 24 + bp.extra_passive_pts
     is_dw = bp.weapon_mode == "crit_dw"
     asc_small = verify_asc_nodes(bp)
+    geom = je.get_default_geometry()
 
-    # 1. Build verified literal gear loadout
+    eff_anoint_nid: str | None = bp.anoint_node
+    eff_anoint_name: str = bp.anoint_name
+    if amulet_anoint is not None and str(amulet_anoint).strip():
+        try:
+            eff_anoint_nid = geom.resolve_anointable_notable_nid(amulet_anoint)
+            eff_anoint_name = str(geom.anointable_notables[eff_anoint_nid]["name"])
+        except (KeyError, ValueError) as exc:
+            raise ValueError(f"Invalid amulet_anoint {amulet_anoint!r}: {exc}") from exc
+
+    # 1. Build verified literal gear loadout (strip legacy Jewel* slots when explicit jewel_loadout is provided)
     prism_skill = "Worldcutter" if bp.archetype == "worldcutter" else "Cyclone"
     if items_override is not None:
-        items = items_override
+        items = list(items_override)
     else:
         items = v3items.build_v3_loadout(
             weapon_mode=bp.weapon_mode,
@@ -2312,9 +3440,11 @@ def simulate_v3_build_tier(
             tier=("late" if tier in ("early", "mid", "late") else "chase"),
             char_lv=char_lv,
             use_hinekora=(bp.use_hinekora and tier != "early"),
-            anoint_name=bp.anoint_name,
+            anoint_name=eff_anoint_name,
             prism_skill=prism_skill,
         )
+    if jewel_loadout is not None:
+        items = [it for it in items if not it.slot.startswith("Jewel")]
     agg = v3items.aggregate_v3_loadout(items, weapon_attr_red_pct=bp.weapon_attr_red_pct)
     gg = agg["global"]
 
@@ -2343,7 +3473,7 @@ def simulate_v3_build_tier(
                 k in stxt for k in ("Attack", "Melee", "Energy Shield", "Evasion", "Armour", "Life")
             ):
                 SPELL_ONLY_NOTABLES.add(nid)
-    ANOINT_ST, _ = parse_v3_passive_stats([], eff_nodes, anoint_node=bp.anoint_node, hulking_form=False, is_dw=is_dw)
+    ANOINT_ST, _ = parse_v3_passive_stats([], eff_nodes, anoint_node=eff_anoint_nid, hulking_form=False, is_dw=is_dw)
 
     cb_s, cb_d, cb_i = v2sim.CLASS_BASE_ATTRS[bp.class_name]
     # Exact attribute requirements across gear AND every active gem!
@@ -2690,9 +3820,65 @@ def simulate_v3_build_tier(
     assert not (set(alloc_nodes) & SPELL_ONLY_NOTABLES), (
         f"{bp.key} ({tier}): allocated forbidden Spell-only notable(s): {set(alloc_nodes) & SPELL_ONLY_NOTABLES}"
     )
-    tst, travel_nodes = parse_v3_passive_stats(
-        alloc_nodes, eff_nodes, anoint_node=bp.anoint_node, hulking_form=bp.hulking_form, is_dw=is_dw
-    )
+
+    disc_list: list[str] = sorted({str(n) for n in (disconnected_nodes or ())}, key=int)
+    jewels_seq: tuple[je.Jewel, ...] = tuple(jewel_loadout) if jewel_loadout is not None else ()
+    has_jewel_engine_inputs = (jewel_loadout is not None) or bool(disc_list)
+
+    # Validate passive point budget, jewel legality, Limit: 1, PoE2DB mod pools, and tier price caps!
+    jewel_validation: je.JewelLoadoutValidation | None = None
+    if has_jewel_engine_inputs:
+        total_pts_spent = len(alloc_nodes) + len(disc_list)
+        if total_pts_spent > point_budget:
+            raise ValueError(
+                f"{bp.key} ({tier}): passive point budget exceeded ({len(alloc_nodes)} connected + "
+                f"{len(disc_list)} disconnected = {total_pts_spent} > {point_budget})"
+            )
+        dump_stats_for_pricing = frozenset({"less_mana"}) if has_blood_magic else frozenset()
+        jewel_validation = je.validate_jewel_loadout(
+            jewels_seq,
+            tier,
+            alloc_nodes,
+            geom,
+            disconnected_nodes=disc_list,
+            ascendancy_id=bp.asc_id,
+            unlocked_nodes=bp.asc_nodes,
+            meta_skills=MAA_META_SKILLS,
+            meta_keystones=MAA_META_KEYSTONES,
+            build_dump_stats=dump_stats_for_pricing,
+            meta_notables=MAA_META_NOTABLES,
+            good_notables=MAA_GOOD_NOTABLES,
+        )
+        active_val_errors = list(jewel_validation.errors)
+        if not enforce_price_cap:
+            # STRICTLY filter exact price-cap errors only — NEVER suppress Limit: 1 or mechanical errors!
+            active_val_errors = [e for e in active_val_errors if not _is_jewel_price_cap_error(e)]
+        for idx_j, jw in enumerate(jewels_seq):
+            if isinstance(jw, je.StandardRareJewel):
+                active_val_errors.extend(validate_standard_rare_jewel_poe2db(jw))
+            elif isinstance(jw, je.PrismOfBeliefJewel):
+                try:
+                    sk_canon = je.canonicalize_poe2_skill_name(jw.skill_name)
+                except KeyError:
+                    sk_canon = ""
+                if sk_canon and sk_canon not in MAA_SUPPORTED_PRISM_SKILLS:
+                    active_val_errors.append(
+                        f"Jewel #{idx_j} (prism_of_belief): unsupported MAA skill {sk_canon!r}; "
+                        f"supported={sorted(MAA_SUPPORTED_PRISM_SKILLS)}"
+                    )
+            elif isinstance(jw, je.FleshCrucibleJewel):
+                try:
+                    ks_canon = geom.canonical_keystone_name(jw.keystone_name)
+                except KeyError:
+                    ks_canon = ""
+                if ks_canon and ks_canon not in MAA_SUPPORTED_FLESH_CRUCIBLE_KEYSTONES:
+                    active_val_errors.append(
+                        f"Jewel #{idx_j} (flesh_crucible): keystone {ks_canon!r} is not modeled in MAA simulator; "
+                        f"supported={sorted(MAA_SUPPORTED_FLESH_CRUCIBLE_KEYSTONES)}"
+                    )
+        if active_val_errors:
+            raise ValueError(f"{bp.key} ({tier}) illegal jewel loadout: " + "; ".join(active_val_errors))
+
     alloc_js = [n for n in alloc_nodes if eff_nodes[n].get("isJewelSocket")]
 
     # Master at Arms 6 Weapon Set II leaf nodes + optional Weapon-Locked Set I Ruin 6-node clear/warcry branch!
@@ -2725,19 +3911,140 @@ def simulate_v3_build_tier(
                 ws1_nodes = cand_ws1
     use_ws1_ruin = bool(ws1_nodes) and (not bp.boss_all_ws2)
     ws1_full_nodes = sorted((set(alloc_nodes) - set(ws2_nodes)) | set(ws1_nodes), key=int) if ws1_nodes else alloc_nodes
+
+    alloc_all_ws2 = sorted(set(alloc_nodes) | set(disc_list), key=int)
+    alloc_all_ws1 = sorted(set(ws1_full_nodes) | set(disc_list), key=int)
+    tst, travel_nodes = parse_v3_passive_stats(
+        alloc_all_ws2, eff_nodes, anoint_node=eff_anoint_nid, hulking_form=bp.hulking_form, is_dw=is_dw
+    )
     tst_ws1, ws1_travel_nodes = parse_v3_passive_stats(
-        ws1_full_nodes, eff_nodes, anoint_node=bp.anoint_node, hulking_form=bp.hulking_form, is_dw=is_dw
+        alloc_all_ws1, eff_nodes, anoint_node=eff_anoint_nid, hulking_form=bp.hulking_form, is_dw=is_dw
     )
     ws1_travel_allocs: dict[str, str] = {}
     for tnid in sorted(ws1_travel_nodes, key=int):
         if tnid in set(ws1_nodes):
             ws1_travel_allocs[tnid] = "str"
 
-    # 3. Exact deterministic travel attribute allocation
-    pm = 1.0 + tst["pct_attr"] / 100.0
-    s0 = (cb_s + tst["str"] + gg.get("str", 0.0)) * pm
-    d0 = (cb_d + tst["dex"] + gg.get("dex", 0.0)) * pm
-    i0 = (cb_i + tst["int"] + gg.get("int", 0.0)) * pm
+    # Evaluate all 9 jewel families & populate active keystones, skill bonuses, multiplicative penalties, and travel scaling
+    jwl_extra: dict[str, float] = {}
+    jwl_extra_ws1: dict[str, float] = {}
+    prism_bonuses: dict[str, int] = {}
+    active_keystones: set[str] = set()
+    for nid in alloc_all_ws2:
+        if nid in geom.keystones:
+            active_keystones.add(geom.keystone_nid_to_name[nid])
+    if has_blood_magic:
+        active_keystones.add("Blood Magic")
+
+    fc_dmg_m = 1.0
+    fc_def_m = 1.0
+    fc_life_m = 1.0
+    fc_mana_m = 1.0
+    fc_ms_m = 1.0
+    fc_spirit_m = 1.0
+    megalomaniac_granted: list[str] = []
+    megalomaniac_duplicates: list[str] = []
+    time_lost_evals: list[dict[str, object]] = []
+    atd_evals: list[dict[str, object]] = []
+    tl_travel_ratio_ws2: dict[str, float] = {}
+
+    if jewels_seq:
+        alloc_all_ws2_set = set(alloc_all_ws2)
+        alloc_all_ws1_set = set(alloc_all_ws1)
+
+        def _node_stats_no_travel(nid: str) -> dict[str, float]:
+            s1, _ = parse_v3_passive_stats([nid], eff_nodes, anoint_node=None, hulking_form=False, is_dw=is_dw)
+            return {k: v for k, v in s1.items() if abs(v) > 1e-9}
+
+        for jw in jewels_seq:
+            if jw.corrupt_implicit is not None:
+                _apply_jewel_stat_delta(tst, jwl_extra, jw.corrupt_implicit.key, jw.corrupt_implicit.value)
+                _apply_jewel_stat_delta(tst_ws1, jwl_extra_ws1, jw.corrupt_implicit.key, jw.corrupt_implicit.value)
+            if isinstance(jw, je.ControlledMetamorphosisJewel):
+                for rk, rv in jw.resistance_deltas().items():
+                    _apply_jewel_stat_delta(tst, jwl_extra, rk, rv)
+                    _apply_jewel_stat_delta(tst_ws1, jwl_extra_ws1, rk, rv)
+            elif isinstance(jw, je.PrismOfBeliefJewel):
+                sk_canon = je.canonicalize_poe2_skill_name(jw.skill_name)
+                lv_key, _ = MAA_SUPPORTED_PRISM_SKILLS[sk_canon]
+                prism_bonuses[lv_key] = prism_bonuses.get(lv_key, 0) + int(jw.level_bonus)
+            elif isinstance(jw, je.FleshCrucibleJewel):
+                ks_canon = geom.canonical_keystone_name(jw.keystone_name)
+                active_keystones.add(ks_canon)
+                p_mult = jw.penalty_multiplier()
+                if jw.penalty_type == "less_damage":
+                    fc_dmg_m *= p_mult
+                elif jw.penalty_type == "less_defences":
+                    fc_def_m *= p_mult
+                elif jw.penalty_type == "less_life":
+                    fc_life_m *= p_mult
+                elif jw.penalty_type == "less_mana":
+                    fc_mana_m *= p_mult
+                elif jw.penalty_type == "less_ms":
+                    fc_ms_m *= p_mult
+                elif jw.penalty_type == "less_spirit":
+                    fc_spirit_m *= p_mult
+            elif isinstance(jw, je.MegalomaniacJewel):
+                meval = je.evaluate_megalomaniac(jw, alloc_all_ws2_set, geom, amulet_anoint=eff_anoint_nid)
+                megalomaniac_granted.extend(meval.newly_granted_notables)
+                megalomaniac_duplicates.extend(meval.duplicate_notables)
+                if meval.newly_granted_nids:
+                    m_st, _ = parse_v3_passive_stats(
+                        list(meval.newly_granted_nids), eff_nodes, anoint_node=None, hulking_form=False, is_dw=is_dw
+                    )
+                    for k, v in m_st.items():
+                        if abs(v) > 1e-9:
+                            tst[k] = tst.get(k, 0.0) + v
+                            tst_ws1[k] = tst_ws1.get(k, 0.0) + v
+            elif isinstance(jw, je.AgainstTheDarknessJewel):
+                aeval2 = je.evaluate_against_the_darkness(jw, alloc_all_ws2_set, geom)
+                for k, v in aeval2.stat_totals.items():
+                    _apply_jewel_stat_delta(tst, jwl_extra, k, v)
+                aeval1 = je.evaluate_against_the_darkness(jw, alloc_all_ws1_set, geom)
+                for k, v in aeval1.stat_totals.items():
+                    _apply_jewel_stat_delta(tst_ws1, jwl_extra_ws1, k, v)
+                atd_evals.append(
+                    {
+                        "socket_nid": jw.socket_nid,
+                        "small_count": aeval2.small_count,
+                        "notable_count": aeval2.notable_count,
+                        "stat_totals": {k: round(v, 4) for k, v in sorted(aeval2.stat_totals.items())},
+                    }
+                )
+            elif isinstance(jw, je.HeartOfTheWellJewel):
+                hotw_tot = je.evaluate_heart_of_the_well(jw)
+                for k, v in hotw_tot.items():
+                    _apply_jewel_stat_delta(tst, jwl_extra, k, v)
+                    _apply_jewel_stat_delta(tst_ws1, jwl_extra_ws1, k, v)
+            elif isinstance(jw, je.StandardRareJewel):
+                for mod in jw.mods:
+                    _apply_jewel_stat_delta(tst, jwl_extra, mod.stat_key, mod.value)
+                    _apply_jewel_stat_delta(tst_ws1, jwl_extra_ws1, mod.stat_key, mod.value)
+            elif isinstance(jw, je.TimeLostJewel):
+                teval2 = je.evaluate_time_lost_effects(jw, alloc_all_ws2_set, geom, _node_stats_no_travel)
+                for k, v in teval2.total_stat_deltas.items():
+                    _apply_jewel_stat_delta(tst, jwl_extra, k, v)
+                teval1 = je.evaluate_time_lost_effects(jw, alloc_all_ws1_set, geom, _node_stats_no_travel)
+                for k, v in teval1.total_stat_deltas.items():
+                    _apply_jewel_stat_delta(tst_ws1, jwl_extra_ws1, k, v)
+                s_ratio = jw.net_small_effect_pct / 100.0
+                if abs(s_ratio) > 1e-12:
+                    for tnid in travel_nodes:
+                        if tnid in teval2.small_nodes:
+                            tl_travel_ratio_ws2[tnid] = tl_travel_ratio_ws2.get(tnid, 0.0) + s_ratio
+
+    # Re-evaluate Blood Magic state if granted via Flesh Crucible / tree Keystone
+    if "Blood Magic" in active_keystones:
+        has_blood_magic = True
+
+    # 3. Exact deterministic travel attribute allocation (including % Str/Dex/Int, less_attr_log, & Time-Lost travel scaling!)
+    less_attr_m = math.exp(tst.get("less_attr_log", 0.0))
+    pm_s = max(0.1, (1.0 + (tst["pct_attr"] + tst.get("pct_str", 0.0)) / 100.0) * less_attr_m)
+    pm_d = max(0.1, (1.0 + (tst["pct_attr"] + tst.get("pct_dex", 0.0)) / 100.0) * less_attr_m)
+    pm_i = max(0.1, (1.0 + (tst["pct_attr"] + tst.get("pct_int", 0.0)) / 100.0) * less_attr_m)
+    s0 = (cb_s + tst["str"] + gg.get("str", 0.0)) * pm_s
+    d0 = (cb_d + tst["dex"] + gg.get("dex", 0.0)) * pm_d
+    i0 = (cb_i + tst["int"] + gg.get("int", 0.0)) * pm_i
     travel_allocs: dict[str, str] = {}
     cur_s, cur_d, cur_i = s0, d0, i0
     tw_dmg_exact = 0.0
@@ -2745,42 +4052,72 @@ def simulate_v3_build_tier(
         for tnid in sorted(travel_nodes, key=int):
             ch = travel_allocs_override[tnid]
             travel_allocs[tnid] = ch
+            tr_step = 5.0 * max(0.0, 1.0 + tl_travel_ratio_ws2.get(tnid, 0.0))
             if ch == "str":
-                cur_s += 5.0 * pm
+                cur_s += tr_step * pm_s
             elif ch == "dex":
-                cur_d += 5.0 * pm
+                cur_d += tr_step * pm_d
             elif ch == "int":
-                cur_i += 5.0 * pm
+                cur_i += tr_step * pm_i
             else:
                 tw_dmg_exact += 5.0
     else:
         for tnid in sorted(travel_nodes, key=int):
+            tr_step = 5.0 * max(0.0, 1.0 + tl_travel_ratio_ws2.get(tnid, 0.0))
             if cur_s < req_str:
                 travel_allocs[tnid] = "str"
-                cur_s += 5.0 * pm
+                cur_s += tr_step * pm_s
             elif cur_d < req_dex:
                 travel_allocs[tnid] = "dex"
-                cur_d += 5.0 * pm
+                cur_d += tr_step * pm_d
             elif cur_i < req_int:
                 travel_allocs[tnid] = "int"
-                cur_i += 5.0 * pm
+                cur_i += tr_step * pm_i
             elif bp.pathfinder_traveller_wisdom:
                 travel_allocs[tnid] = "dmg"
                 tw_dmg_exact += 5.0
             elif bp.armor_mode == "ev_es":
                 if cur_i <= cur_d:
                     travel_allocs[tnid] = "int"
-                    cur_i += 5.0 * pm
+                    cur_i += tr_step * pm_i
                 else:
                     travel_allocs[tnid] = "dex"
-                    cur_d += 5.0 * pm
+                    cur_d += tr_step * pm_d
             else:
                 travel_allocs[tnid] = "str"
-                cur_s += 5.0 * pm
+                cur_s += tr_step * pm_s
     tot_str, tot_dex, tot_int = math.floor(cur_s), math.floor(cur_d), math.floor(cur_i)
     assert tot_str >= req_str and tot_dex >= req_dex and tot_int >= req_int, (
         f"{bp.key} ({tier}): attr shortfall {tot_str}/{tot_dex}/{tot_int} vs {req_str}/{req_dex}/{req_int}"
     )
+
+    # Record complete Time-Lost evaluations INCLUDING resolved travel attribute node deltas for full diagnostics!
+    if jewels_seq:
+        alloc_all_ws2_set = set(alloc_all_ws2)
+
+        def _node_stats_with_travel(nid: str) -> dict[str, float]:
+            s1, tr1 = parse_v3_passive_stats([nid], eff_nodes, anoint_node=None, hulking_form=False, is_dw=is_dw)
+            nz_d = {k: v for k, v in s1.items() if abs(v) > 1e-9}
+            if tr1 and nid in travel_allocs and travel_allocs[nid] in ("str", "dex", "int"):
+                ak = travel_allocs[nid]
+                nz_d[ak] = nz_d.get(ak, 0.0) + 5.0
+            return nz_d
+
+        for jw in jewels_seq:
+            if isinstance(jw, je.TimeLostJewel):
+                teval_full = je.evaluate_time_lost_effects(jw, alloc_all_ws2_set, geom, _node_stats_with_travel)
+                time_lost_evals.append(
+                    {
+                        "socket_nid": jw.socket_nid,
+                        "base_type": jw.base_type,
+                        "radius_tier": jw.radius_tier,
+                        "small_count": teval_full.small_count,
+                        "notable_count": teval_full.notable_count,
+                        "net_small_effect_pct": teval_full.net_small_effect_pct,
+                        "net_notable_effect_pct": teval_full.net_notable_effect_pct,
+                        "total_stat_deltas": {k: round(v, 4) for k, v in sorted(teval_full.total_stat_deltas.items())},
+                    }
+                )
 
     # 4. Exact Defenses (PoB2 v0.25.0 additive Sturdy Metal + Stone Skin + EV/ES + Protect me from Harm + 1.0 Campaign Bonuses!)
     sat_life = 10.0 if (tst["sanguine_rite"] > 0 and bp.stance_mode == "blood_wc") else 0.0
@@ -2793,11 +4130,23 @@ def simulate_v3_build_tier(
         + bp.asc_flat_life
         + camp_flat_life
     )
-    max_life = base_life * (1.0 + (tst["pct_life"] + sat_life + camp_pct_life) / 100.0) * (1.0 + bp.asc_more_life)
+    max_life = (
+        base_life
+        * max(0.1, 1.0 + (tst["pct_life"] + sat_life + camp_pct_life) / 100.0)
+        * (1.0 + bp.asc_more_life)
+        * math.exp(tst.get("less_life_log", 0.0))
+        * fc_life_m
+    )
+    if "Chaos Inoculation" in active_keystones:
+        max_life = 1.0
 
     tot_inc_es = tst["inc_es"] + gg.get("inc_es", 0.0) + asc_small["inc_es"] + camp_kaom_def
     spec_es = (agg["body_local_evasion"] / 12.0) if tst["spectral_ward"] > 0 else 0.0
-    max_es = (agg["gear_local_es"] + gg.get("global_flat_es", 0.0) + spec_es) * max(0.2, 1.0 + tot_inc_es / 100.0)
+    body_es_c = agg["body_local_es"] * max(0.2, 1.0 + (tot_inc_es + tst.get("body_es_pct", 0.0)) / 100.0)
+    other_es_c = ((agg["gear_local_es"] - agg["body_local_es"]) + gg.get("global_flat_es", 0.0) + spec_es) * max(
+        0.2, 1.0 + tot_inc_es / 100.0
+    )
+    max_es = (body_es_c + other_es_c) * fc_def_m
 
     mota_def = 45.0 if (tst["champ_theopolis"] > 0 and tst["champ_sarn"] > 0) else 0.0
     tot_inc_ev = (
@@ -2808,7 +4157,11 @@ def simulate_v3_build_tier(
         + (mota_def if mota_def else (30.0 if tst["champ_sarn"] > 0 else 0.0))
     )
     sub_ev = (2.0 * agg["helm_local_es"]) if tst["subterfuge_mask"] > 0 else 0.0
-    raw_ev = (agg["gear_local_evasion"] + gg.get("global_flat_ev", 0.0) + sub_ev) * max(0.2, 1.0 + tot_inc_ev / 100.0)
+    body_ev_c = agg["body_local_evasion"] * max(0.2, 1.0 + (tot_inc_ev + tst.get("body_evasion_pct", 0.0)) / 100.0)
+    other_ev_c = (
+        (agg["gear_local_evasion"] - agg["body_local_evasion"]) + gg.get("global_flat_ev", 0.0) + sub_ev
+    ) * max(0.2, 1.0 + tot_inc_ev / 100.0)
+    raw_ev = (body_ev_c + other_ev_c) * math.exp(tst.get("less_evasion_log", 0.0)) * fc_def_m
     if bp.invoker_protect:
         eff_ev = raw_ev * 0.75
         ar_from_ev = eff_ev
@@ -2831,34 +4184,89 @@ def simulate_v3_build_tier(
     other_ar_c = (
         (agg["gear_local_armour"] - agg["body_local_armour"]) + gg.get("global_flat_ar", 0.0) + tst["flat_armour"]
     ) * max(0.2, 1.0 + tot_inc_ar / 100.0)
-    armour = body_ar_c + other_ar_c + ar_from_ev
+    armour = (body_ar_c + other_ar_c) * math.exp(tst.get("less_armour_log", 0.0)) * fc_def_m + ar_from_ev
+    if "Iron Reflexes" in active_keystones:
+        armour += eff_ev
+        eff_ev = 0.0
     deflect_r = (0.20 * armour if bp.tactician_deflect else 0.0) + eff_ev * (tst["ev_to_deflect"] / 100.0)
 
-    net_fire = min(75.0 + tst["max_fire_res"], tst["fire_res"] + gg.get("fire_res", 0.0) - ele_res_pen)
-    net_cold = min(75.0 + tst["max_cold_res"], tst["cold_res"] + gg.get("cold_res", 0.0) - ele_res_pen)
-    net_light = min(75.0 + tst["max_light_res"], tst["light_res"] + gg.get("light_res", 0.0) - ele_res_pen)
-    net_chaos = min(75.0, tst["chaos_res"] + gg.get("chaos_res", 0.0))
+    # Pre-compute Mana pool so Eldritch Battery / Mind Over Matter apply before Max Hit checks
+    eb_es_to_mana = max_es if "Eldritch Battery" in active_keystones else 0.0
+    if "Eldritch Battery" in active_keystones:
+        max_es = 0.0
+    raw_max_mana = (
+        (40.0 + 4.0 * char_lv + 2.0 * tot_int + tst.get("flat_mana", 0.0) + gg.get("flat_mana", 0.0))
+        * max(0.1, 1.0 + (camp_pct_mana + tst.get("pct_mana", 0.0)) / 100.0)
+        * math.exp(tst.get("less_mana_log", 0.0))
+        * fc_mana_m
+    ) + eb_es_to_mana
+    if has_blood_magic:
+        raw_max_mana = 0.0
+
+    raw_fire = tst["fire_res"] + gg.get("fire_res", 0.0) - ele_res_pen
+    raw_cold = tst["cold_res"] + gg.get("cold_res", 0.0) - ele_res_pen
+    raw_light = tst["light_res"] + gg.get("light_res", 0.0) - ele_res_pen
+    raw_chaos = tst["chaos_res"] + gg.get("chaos_res", 0.0)
+    net_fire = min(min(90.0, 75.0 + tst["max_fire_res"]), raw_fire)
+    net_cold = min(min(90.0, 75.0 + tst["max_cold_res"]), raw_cold)
+    net_light = min(min(90.0, 75.0 + tst["max_light_res"]), raw_light)
+    net_chaos = (
+        100.0
+        if "Chaos Inoculation" in active_keystones
+        else min(min(90.0, 75.0 + tst.get("max_chaos_res", 0.0)), raw_chaos)
+    )
     min_ch_req = 35.0 if tier == "early" else 75.0
     assert net_fire >= 75.0 and net_cold >= 75.0 and net_light >= 75.0 and net_chaos >= min_ch_req, (
-        f"{bp.key} ({tier}): Uncapped Res {net_fire}/{net_cold}/{net_light}/{net_chaos}"
+        f"{bp.key} ({tier}): Uncapped Res {net_fire}/{net_cold}/{net_light}/{net_chaos} "
+        f"(raw {raw_fire:.1f}/{raw_cold:.1f}/{raw_light:.1f}/{raw_chaos:.1f})"
     )
+    # Enforce MAA Blood Price >= 86% raw Chaos Res overcap gate (Greater Body Rune stays honest!)
+    if (
+        bp.key == "master_at_arms_blood_sand_sword"
+        and has_blood_magic
+        and gg.get("blood_price_pct", 0.0) > 0.0
+        and "Chaos Inoculation" not in active_keystones
+    ):
+        assert raw_chaos >= 86.0 - 1e-9, (
+            f"{bp.key} ({tier}): Blood Price raw Chaos Res {raw_chaos:.1f}% < 86.0% overcap gate!"
+        )
 
-    pool_tot = max_life + max_es
+    mom_mana_pool = raw_max_mana if ("Mind Over Matter" in active_keystones and not has_blood_magic) else 0.0
+    pool_tot = max_life + max_es + mom_mana_pool
     eff_ar_hit = armour * (2.0 if bp.tactician_200_ar else 1.0)
     static_phys_mh = exact_phys_max_hit_v4(pool_tot, eff_ar_hit, gg.get("phys_taken_as_fire", 0.0), net_fire)
     min_ele_res = min(net_fire, net_cold, net_light)
     static_ele_mh = exact_ele_max_hit_v4(pool_tot, eff_ar_hit, min_ele_res, camp_rakiata_ar_ele)
-    static_chaos_mh = (max_life + max_es / 2.0) / max(0.10, 1.0 - net_chaos / 100.0)
+    static_chaos_mh = (
+        999_999_999.0
+        if "Chaos Inoculation" in active_keystones
+        else (max_life + mom_mana_pool + max_es / 2.0) / max(0.10, 1.0 - net_chaos / 100.0)
+    )
     ev_c = min(0.95, eff_ev / (eff_ev + 4.0 * 1400.0)) if eff_ev > 0 else 0.0
     defl_c = min(0.95, deflect_r / (deflect_r + 4.0 * 1400.0)) if deflect_r > 0 else 0.0
+    if "Glancing Blows" in active_keystones:
+        ev_c = ev_c * ev_c
+        defl_c = 1.0 - (1.0 - defl_c) * (1.0 - defl_c)
     ehp_norm = static_phys_mh / max(0.08, (1.0 - 0.75 * ev_c) * (1.0 - 0.40 * defl_c))
 
     # 5. Exact Spirit Budget (Invoker Lead me through Grace: +1 per 20 Body EV, +1 per 8 Body ES!)
     if bp.invoker_grace:
-        total_spirit = math.floor(agg["body_local_evasion"] / 20.0) + math.floor(agg["body_local_es"] / 8.0)
+        total_spirit = math.floor(
+            (
+                math.floor(agg["body_local_evasion"] / 20.0)
+                + math.floor(agg["body_local_es"] / 8.0)
+                + jwl_extra.get("flat_spirit", 0.0)
+            )
+            * fc_spirit_m
+        )
     else:
-        total_spirit = math.floor((100.0 + gg.get("spirit", 0.0)) * (1.0 + asc_small["inc_spirit"] / 100.0))
-    sp_mult = 0.50 if bp.tactician_solid_plan else 1.0
+        total_spirit = math.floor(
+            (100.0 + gg.get("spirit", 0.0) + jwl_extra.get("flat_spirit", 0.0))
+            * (1.0 + asc_small["inc_spirit"] / 100.0)
+            * fc_spirit_m
+        )
+    sp_res_eff_div = max(0.2, 1.0 + tst.get("spirit_res_eff", 0.0) / 100.0)
+    sp_mult = (0.50 if bp.tactician_solid_plan else 1.0) / sp_res_eff_div
 
     # Spirit reservations: Heralds (30 ea), Seething Metal (30), Combat Frenzy (30), Ghost Dance (30), War Banner (30), Berserk (30), Vitality II (+40 only if spare Spirit!)
     sp_used = 0
@@ -2907,27 +4315,66 @@ def simulate_v3_build_tier(
     if use_vitality:
         sp_used += math.ceil(40 * sp_mult)  # Vitality II hosted on Herald only when spare Spirit allows!
 
-    # 6. Exact Gem Levels (NO double-counting!)
+    # 6. Exact Gem Levels (NO double-counting; Prism of Belief validates skill table bounds cleanly!)
     base_gem_lv = {"early": 17, "mid": 19, "late": 20, "chase": 21}[tier]
     melee_plus = int(gg.get("melee_gem_lv", 0.0))
-    wc_prism = int(gg.get("worldcutter_gem_lv", 0.0))
-    cyc_prism = int(gg.get("cyclone_gem_lv", 0.0))
-    wc_lv = min(40, base_gem_lv + melee_plus + wc_prism)
-    cyc_lv = min(40, base_gem_lv + melee_plus + cyc_prism)
-    sb_lv = min(40, min(20, base_gem_lv) + melee_plus)
-    sm_lv = min(20, base_gem_lv)
-    icry_lv = 16 if bp.asc_id == "Monk2" else min(20, base_gem_lv)
+    wc_prism = int(gg.get("worldcutter_gem_lv", 0.0)) + prism_bonuses.get("worldcutter_gem_lv", 0)
+    cyc_prism = int(gg.get("cyclone_gem_lv", 0.0)) + prism_bonuses.get("cyclone_gem_lv", 0)
+    sb_prism = prism_bonuses.get("sandblast_gem_lv", 0)
+    icry_prism = prism_bonuses.get("infernal_cry_gem_lv", 0)
+    ss_prism = prism_bonuses.get("sand_scour_gem_lv", 0)
+    bb_prism = prism_bonuses.get("bloodied_blade_gem_lv", 0)
+    sm_prism = prism_bonuses.get("seething_metal_gem_lv", 0)
+    gp_prism = prism_bonuses.get("gladiators_prowess_gem_lv", 0)
+    wc_lv = base_gem_lv + melee_plus + wc_prism
+    cyc_lv = base_gem_lv + melee_plus + cyc_prism
+    sb_lv = min(20, base_gem_lv) + melee_plus + sb_prism
+    sm_lv = min(20, base_gem_lv) + sm_prism
+    icry_lv = (16 if bp.asc_id == "Monk2" else min(20, base_gem_lv)) + icry_prism
+    if has_jewel_engine_inputs:
+        for _sk_lbl, _lv_val, _tbl_ref in (
+            ("Worldcutter", wc_lv, WC_FULL),
+            ("Cyclone", cyc_lv, CYC_FULL),
+            ("Sandblast", sb_lv, SANDBLAST_TBL),
+            ("Infernal Cry", icry_lv, ICRY_TBL),
+            ("Seething Metal", sm_lv, SEETHING_TBL),
+        ):
+            if _lv_val not in _tbl_ref:
+                raise ValueError(
+                    f"{bp.key} ({tier}): {_sk_lbl} effective level {_lv_val} not supported in PoE2DB skill table "
+                    f"[{min(_tbl_ref)}, {max(_tbl_ref)}]"
+                )
+    else:
+        wc_lv = min(40, wc_lv)
+        cyc_lv = min(40, cyc_lv)
+        sb_lv = min(40, sb_lv)
+        sm_lv = min(40, sm_lv)
+        icry_lv = min(40, icry_lv)
 
     # 7. Exact Hit & Combat Rotation Model (Exp 75/50 Uber Arbiter 32M HP + Std 50/30 + Map Clear!)
     prec1_acc = 30.0 if use_precision1_on_berserk else 0.0
-    tot_acc = (6.0 * char_lv + 6.0 * tot_dex + gg.get("flat_acc", 0.0)) * (
-        1.0 + (tst["inc_acc"] + asc_small["inc_acc"] + prec1_acc) / 100.0
+    rt_active = "Resolute Technique" in active_keystones
+    if rt_active:
+        is_inev = False
+    tot_acc = (
+        (6.0 * char_lv + 6.0 * tot_dex + gg.get("flat_acc", 0.0))
+        * max(0.1, 1.0 + (tst["inc_acc"] + asc_small["inc_acc"] + prec1_acc) / 100.0)
+        * (2.0 if rt_active else 1.0)
     )
     raw_hit = min(125.0, round(100.0 * 1.25 * tot_acc / (tot_acc + 0.3 * 1200.0)))
     hit_chance = min(1.0, raw_hit / 100.0)
     eb_crit = agg["weapon_crit"] + ((0.25 * max(0.0, raw_hit - 100.0)) if bp.amazon_crit_strike else 0.0)
-    p_crit = min(
-        1.0, (eb_crit / 100.0) * (1.0 + (tst["inc_crit"] + gg.get("inc_crit", 0.0) + asc_small["inc_crit"]) / 100.0)
+    p_crit = (
+        0.0
+        if rt_active
+        else max(
+            0.0,
+            min(
+                1.0,
+                (eb_crit / 100.0)
+                * max(0.0, 1.0 + (tst["inc_crit"] + gg.get("inc_crit", 0.0) + asc_small["inc_crit"]) / 100.0),
+            ),
+        )
     )
     cdb_base = (
         1.0
@@ -2973,15 +4420,25 @@ def simulate_v3_build_tier(
         )
     )
     # Isolated Set I (Ruin) Crit, Hit Chance & Attack Speed (ZERO leakage from Set II-only nodes like 50562!)
-    tot_acc_ws1 = (6.0 * char_lv + 6.0 * tot_dex + gg.get("flat_acc", 0.0)) * (
-        1.0 + (tst_ws1["inc_acc"] + asc_small["inc_acc"]) / 100.0
+    tot_acc_ws1 = (
+        (6.0 * char_lv + 6.0 * tot_dex + gg.get("flat_acc", 0.0))
+        * max(0.1, 1.0 + (tst_ws1["inc_acc"] + asc_small["inc_acc"]) / 100.0)
+        * (2.0 if rt_active else 1.0)
     )
     raw_hit_ws1 = min(125.0, round(100.0 * 1.25 * tot_acc_ws1 / (tot_acc_ws1 + 0.3 * 1200.0)))
     hit_chance_ws1 = min(1.0, raw_hit_ws1 / 100.0)
     eb_crit_ws1 = agg["weapon_crit"] + ((0.25 * max(0.0, raw_hit_ws1 - 100.0)) if bp.amazon_crit_strike else 0.0)
-    p_crit_ws1 = min(
-        1.0,
-        (eb_crit_ws1 / 100.0) * (1.0 + (tst_ws1["inc_crit"] + gg.get("inc_crit", 0.0) + asc_small["inc_crit"]) / 100.0),
+    p_crit_ws1 = (
+        0.0
+        if rt_active
+        else max(
+            0.0,
+            min(
+                1.0,
+                (eb_crit_ws1 / 100.0)
+                * max(0.0, 1.0 + (tst_ws1["inc_crit"] + gg.get("inc_crit", 0.0) + asc_small["inc_crit"]) / 100.0),
+            ),
+        )
     )
     cdb_base_ws1 = (
         1.0
@@ -3034,7 +4491,8 @@ def simulate_v3_build_tier(
     mota_spd = (
         15.0 if (tst["champ_theopolis"] > 0 and tst["champ_sarn"] > 0) else (10.0 if tst["champ_sarn"] > 0 else 0.0)
     )
-    tot_inc_as = (
+    boss_presence_as = jwl_extra.get("boss_only_as", 0.0)
+    tot_inc_as_clear = (
         tst["inc_as"]
         + tst["inc_skill_speed"]
         + tst["frenzy_speed_8s"]
@@ -3043,12 +4501,13 @@ def simulate_v3_build_tier(
         + gg.get("inc_skill_speed", 0.0)
         + asc_small["inc_skill_speed"]
     )
+    tot_inc_as = tot_inc_as_clear + boss_presence_as
     mota_spd_ws1 = (
         15.0
         if (tst_ws1["champ_theopolis"] > 0 and tst_ws1["champ_sarn"] > 0)
         else (10.0 if tst_ws1["champ_sarn"] > 0 else 0.0)
     )
-    tot_inc_as_ws1 = (
+    tot_inc_as_ws1_clear = (
         tst_ws1["inc_as"]
         + tst_ws1["inc_skill_speed"]
         + tst_ws1["frenzy_speed_8s"]
@@ -3057,6 +4516,7 @@ def simulate_v3_build_tier(
         + gg.get("inc_skill_speed", 0.0)
         + asc_small["inc_skill_speed"]
     )
+    tot_inc_as_ws1 = tot_inc_as_ws1_clear + boss_presence_as
 
     # Explicit 0.5s Glory ICD model (Keywords.txt:4443: max 1 Glory trigger per 0.5s per monster; Unique boss Power = 20 x 50% less Glory from Unique Monsters [War_Banner.txt:111-115, Sandblast.txt:97-101] = 10 Glory / 0.5s).
     # Average inter-trigger spacing under continuous hitting is icd_s + 0.5 / hits_per_s (zero synthetic dt-aliasing!).
@@ -3095,9 +4555,13 @@ def simulate_v3_build_tier(
     wb_more = 1.0 + 0.25 * wb_uptime
     wb_as_add = 25.0 * wb_uptime
 
-    # Rage (base 30 + Berserk 20Q +5 max Rage + tree + gear; Berserk Lv16 20Q = +65% on Invoker [116 Str], Lv19 20Q = +68% in Mid, Lv20 20Q = +69% in Late/Chase!)
+    # Rage (base 30 + Berserk 20Q +5 max Rage + tree + gear; Primal Hunger doubles max Rage with 0% Rage effect!)
     max_rage = int(30 + (5 if use_berserk else 0) + tst["max_rage"] + gg.get("max_rage", 0.0))
-    rage_eff = (1.65 if bp.asc_id == "Monk2" else (1.68 if tier == "mid" else 1.69)) if use_berserk else 1.0
+    if "Primal Hunger" in active_keystones:
+        max_rage *= 2
+        rage_eff = 0.0
+    else:
+        rage_eff = (1.65 if bp.asc_id == "Monk2" else (1.68 if tier == "mid" else 1.69)) if use_berserk else 1.0
     # Time-resolved 0.5s-ICD Rage ramp simulator (Rage.txt:796 / Keywords.txt: max 1 Rage-on-hit trigger per 0.5s, 4.0s grace before 5/s decay!)
     # Parse real Rage-on-melee-hit sources from passive tree (e.g. node 60068) + gear/jewels (e.g. Ruby jewel +1).
     has_rage3 = use_berserk or (bp.armor_mode != "ev_es")
@@ -3306,18 +4770,27 @@ def simulate_v3_build_tier(
     inc_f_m_ws1 = 1.0 + (inc_common_ws1 + tst_ws1["inc_fire"] + tst_ws1["inc_ele"] + asc_small["inc_ele"]) / 100.0
     inc_l_m_ws1 = 1.0 + (inc_common_ws1 + tst_ws1["inc_light"] + tst_ws1["inc_ele"] + asc_small["inc_ele"]) / 100.0
 
-    # Extra Damage multipliers (exact verbatim sources!)
+    # Extra Damage multipliers (exact verbatim sources, including tree & jewel Extra Ele / Chaos!)
     ex_cold_base = (
         gg.get("extra_cold_all", 0.0)
+        + tst.get("extra_cold_all", 0.0)
         + (15.0 if bp.invoker_blizzard else 0.0)
         + (15.0 if (bp.invoker_blizzard and tst["frostwalker"] > 0) else 0.0)
     )
-    ex_fire_base = gg.get("extra_fire_all", 0.0) + gg.get("sacrificial_flame_extra_fire", 0.0)
-    ex_light_base = gg.get("extra_light_all", 0.0) + (15.0 if bp.invoker_thunder else 0.0)
+    ex_fire_base = (
+        gg.get("extra_fire_all", 0.0) + tst.get("extra_fire_all", 0.0) + gg.get("sacrificial_flame_extra_fire", 0.0)
+    )
+    ex_light_base = (
+        gg.get("extra_light_all", 0.0) + tst.get("extra_light_all", 0.0) + (15.0 if bp.invoker_thunder else 0.0)
+    )
+    ex_chaos_base = tst.get("extra_chaos", 0.0) + gg.get("extra_chaos_all", 0.0)
     ex_phys_base = 20.0 if (tst["sanguine_rite"] > 0 and bp.stance_mode == "blood_wc") else 0.0
     icry_extra_fire = (ICRY_TBL[icry_lv]["extra_fire_pct"] + 10.0) if bp.use_icry else 0.0
+    aof_active = "Avatar of Fire" in active_keystones
+    # Heart of the Well Lucky Lightning chance: uniform [0.1, 1.9] mean=1.0 -> lucky mean = 1.30 (+30% avg * chance)
+    light_lucky_m = 1.0 + 0.30 * min(1.0, max(0.0, jwl_extra.get("lightning_lucky_pct", 0.0) / 100.0))
 
-    # Effective resistance multipliers (boss_ele = 50% Std / 75% Exp); returns (total, phys_part) when return_split=True!
+    # Effective resistance multipliers (boss_ele = 50% Std / 75% Exp, boss_chaos = 30% Std / 50% Exp); returns (total, phys_part) when return_split=True!
     def eval_damage_hit(
         ad_pct: float,
         more_mult: float,
@@ -3335,6 +4808,7 @@ def simulate_v3_build_tier(
         enemy_low_life: bool = False,
         enemy_bleeding_frac: float = 0.0,
         clear_killed_dmg_add: float = 0.0,
+        boss_chaos: float = 0.0,
     ):
         p_base_src = base_p_hit_unlucky if (use_ws1 and use_ws1_ruin) else base_p_hit
         p_raw = 0.0 if gg.get("no_phys_dmg", 0.0) > 0 else (p_base_src + added_bp_phys)
@@ -3348,6 +4822,7 @@ def simulate_v3_build_tier(
         ex_c = (ex_cold_base + (50.0 if is_ice_cyc else 0.0)) / 100.0
         ex_f = (ex_fire_base + (icry_extra_fire if is_empowered else 0.0)) / 100.0
         ex_l = ex_light_base / 100.0
+        ex_ch = ex_chaos_base / 100.0
         ex_p = (ex_phys_base + extra_phys_bonus) / 100.0
 
         st_ref = tst_ws1 if (use_ws1 and use_ws1_ruin) else tst
@@ -3413,30 +4888,61 @@ def simulate_v3_build_tier(
             + emp_add
             + cond_add
         )
+        icm_ch = (
+            1.0
+            + (
+                (inc_common_ws1 if (use_ws1 and use_ws1_ruin) else inc_common)
+                if is_boss
+                else inc_clear_common + st_ref.get("inc_chaos", 0.0)
+            )
+            / 100.0
+            + (st_ref.get("inc_chaos", 0.0) / 100.0 if is_boss else 0.0)
+            + emp_add
+            + cond_add
+        )
 
         # Unbound Avatar (+50% more Elemental Damage while Unbound; realistic 30% avg uptime incl. 100-Fury ramp -> 1.15x!)
         unbound_ele_m = 1.15 if (bp.invoker_unbound and is_boss) else (1.10 if bp.invoker_unbound else 1.0)
-        d_p = (p0 + t0 * ex_p) * icm_p * phys_more_mult
-        d_c = (c0 + t0 * ex_c) * icm_c * unbound_ele_m
-        d_f = (f0 + t0 * ex_f + p0 * tst["extra_fire_from_phys"] / 100.0) * icm_f * unbound_ele_m
-        d_l = (t0 * ex_l + p0 * tst["extra_light_from_phys"] / 100.0) * icm_l * unbound_ele_m
+        if aof_active:
+            # Avatar of Fire: 75% of Damage Converted to Fire Damage; Deal no Non-Fire Damage!
+            conv_fire = (
+                f0
+                + t0 * ex_f
+                + p0 * st_ref["extra_fire_from_phys"] / 100.0
+                + 0.75
+                * ((p0 + t0 * ex_p) + (c0 + t0 * ex_c) + (t0 * ex_l + p0 * st_ref["extra_light_from_phys"] / 100.0))
+            )
+            d_p = 0.0
+            d_c = 0.0
+            d_l = 0.0
+            d_ch = 0.0
+            d_f = conv_fire * icm_f * unbound_ele_m
+        else:
+            d_p = (p0 + t0 * ex_p) * icm_p * phys_more_mult
+            d_c = (c0 + t0 * ex_c) * icm_c * unbound_ele_m
+            d_f = (f0 + t0 * ex_f + p0 * tst["extra_fire_from_phys"] / 100.0) * icm_f * unbound_ele_m
+            d_l = (t0 * ex_l + p0 * tst["extra_light_from_phys"] / 100.0) * icm_l * unbound_ele_m * light_lucky_m
+            d_ch = (t0 * ex_ch) * icm_ch if ex_ch > 1e-12 else 0.0
 
-        # Elemental resistance mitigation (verbatim 1.0!)
+        # Elemental & Chaos resistance mitigation (verbatim 1.0: Rakiata inverts Ele Res ONLY, NEVER Chaos!)
         if not is_boss:
-            e_mit_c, e_mit_f, e_mit_l = 1.0, 1.0, 1.0
+            e_mit_c, e_mit_f, e_mit_l, ch_mit = 1.0, 1.0, 1.0, 1.0
         elif use_rakiata:
-            # Rakiata's Flow inverts boss resistance! (+50% -> -50% = 1.50x; +75% -> -75% = 1.75x!)
+            # Rakiata's Flow inverts boss Elemental resistance! (+50% -> -50% = 1.50x; +75% -> -75% = 1.75x!)
             e_mit_c = e_mit_f = e_mit_l = 1.0 + boss_ele
+            ch_mit = 1.0 - boss_chaos
         elif bp.invoker_sunder:
             # Sunder my Enemies: Crits IGNORE non-negative Ele Res -> p_crit gets 1.0x (100% if Inevitable!), non-crit gets (1 - boss_ele)!
             eff_sunder_p = 1.0 if is_inev else p_crit
             e_mit_c = e_mit_f = e_mit_l = eff_sunder_p * 1.0 + (1.0 - eff_sunder_p) * (1.0 - boss_ele)
+            ch_mit = 1.0 - boss_chaos
         else:
             # Agnar 50% Cold Pen vs Frozen (~50% Frozen uptime -> avg 25% pen)
             c_pen = 0.25 if bp.weapon_mode == "agnar" else 0.0
             e_mit_c = 1.0 - max(0.0, boss_ele - c_pen)
             e_mit_f = 1.0 - boss_ele
             e_mit_l = 1.0 - boss_ele
+            ch_mit = 1.0 - boss_chaos
 
         # Phys mitigation (Warbringer Imploding Impacts -> 1.25x ALL damage taken on Broken Armour!)
         if is_boss and bp.warbringer_imploding:
@@ -3444,6 +4950,7 @@ def simulate_v3_build_tier(
             e_mit_c *= 1.25
             e_mit_f *= 1.25
             e_mit_l *= 1.25
+            ch_mit *= 1.25
         else:
             p_mit = 1.0 - boss_pdr
 
@@ -3483,8 +4990,16 @@ def simulate_v3_build_tier(
             else:
                 cm = crit_mult_clear
             hc = hit_chance
-        p_out = d_p * p_mit * more_mult * shock_m * intimidate_m_v4 * cm * hc
-        e_out = (d_c * e_mit_c + d_f * e_mit_f + d_l * e_mit_l) * more_mult * shock_m * intimidate_m_v4 * cm * hc
+        eff_more = more_mult * fc_dmg_m
+        p_out = d_p * p_mit * eff_more * shock_m * intimidate_m_v4 * cm * hc
+        e_out = (
+            (d_c * e_mit_c + d_f * e_mit_f + d_l * e_mit_l + d_ch * ch_mit)
+            * eff_more
+            * shock_m
+            * intimidate_m_v4
+            * cm
+            * hc
+        )
         if return_split:
             return (p_out + e_out), p_out
         return p_out + e_out
@@ -3506,8 +5021,8 @@ def simulate_v3_build_tier(
         or tst["low_life_enemy_crit_dmg"] > 0.0
         or (use_ws1_ruin and (tst_ws1["low_life_enemy_hit_dmg"] > 0.0 or tst_ws1["low_life_enemy_crit_dmg"] > 0.0))
     )
-    # Real Bleeding sources & PoE2 1.0 duration (Keywords.txt:157, Version_1.0.0.txt:912: 8.0s base on Monsters)
-    can_bleed_phys = (base_p_hit > 0.0) and (gg.get("no_phys_dmg", 0.0) <= 0.0)
+    # Real Bleeding sources & PoE2 1.0 duration (Keywords.txt:157, Version_1.0.0.txt:912: 8.0s base on Monsters; Crimson Assault: 1.0s!)
+    can_bleed_phys = (base_p_hit > 0.0) and (gg.get("no_phys_dmg", 0.0) <= 0.0) and (not aof_active)
     bleed_chance_pct_ws2 = (
         (tst["bleed_chance"] + gg.get("bleed_chance", 0.0) + bp.bleed_chance_pct) if can_bleed_phys else 0.0
     )
@@ -3522,7 +5037,10 @@ def simulate_v3_build_tier(
     )
     bleed_chance_frac_ws2 = min(1.0, max(0.0, bleed_chance_pct_ws2 / 100.0))
     bleed_chance_frac_ws1 = min(1.0, max(0.0, bleed_chance_pct_ws1 / 100.0))
-    bleed_dur_s = 8.0 * (1.0 + tst["inc_bleed_dur"] / 100.0) / max(0.1, 1.0 + tst["bleed_faster_pct"] / 100.0)
+    base_bleed_dur = 1.0 if "Crimson Assault" in active_keystones else 8.0
+    bleed_dur_s = (
+        base_bleed_dur * (1.0 + tst["inc_bleed_dur"] / 100.0) / max(0.1, 1.0 + tst["bleed_faster_pct"] / 100.0)
+    )
     has_bleed_dmg_mod = (
         tst["bleeding_enemy_attack_dmg"] > 0.0
         or tst["bleeding_enemy_crit_dmg"] > 0.0
@@ -3548,17 +5066,28 @@ def simulate_v3_build_tier(
 
     # Walk / Cyclone MS (needed BEFORE eval_profile for exact Momentum 2.0m travel distance integration!)
     body_pen = agg["gear_ms_pen"]  # already in % (e.g. -3.0 or -5.0)
-    walk_ms = tst["inc_ms"] + gg.get("inc_ms", 0.0) + body_pen
+    walk_ms_raw = tst["inc_ms"] + gg.get("inc_ms", 0.0) + body_pen
+    walk_ms = ((1.0 + walk_ms_raw / 100.0) * fc_ms_m - 1.0) * 100.0
     cyc_pen = 40.0 * 0.80 * (1.0 - bp.pathfinder_ms_pen_red / 100.0)  # 20Q Cyclone reduces 40% pen by 20% -> 32%
     cyc_ms = ((1.0 + walk_ms / 100.0) * (1.0 - cyc_pen / 100.0) - 1.0) * 100.0
     cyc_spin_mps = max(0.5, 3.8 * (1.0 + cyc_ms / 100.0))  # PoE2 base 3.8 m/s scaled by Cyclone spinning MS!
 
     # Blood Magic vs Mana Sustain calculation (Set II vs isolated Set I cost multipliers!)
-    cost_inc_m = 1.0 + (tst["life_cost_inc"] + tst["mana_cost_inc"]) / 100.0
-    cost_eff_div = 1.0 + (tst["cost_efficiency"] + tst["mana_cost_red"]) / 100.0
-    cost_inc_m_ws1 = 1.0 + (tst_ws1["life_cost_inc"] + tst_ws1["mana_cost_inc"]) / 100.0 if use_ws1_ruin else cost_inc_m
+    # Note: Mana Cost Efficiency applies ONLY to Mana costs (not Blood Magic Life costs); Eldritch Battery doubles Mana costs!
+    eb_cost_m = 2.0 if ("Eldritch Battery" in active_keystones and not has_blood_magic) else 1.0
+    mana_eff_add_ws2 = 0.0 if has_blood_magic else tst.get("mana_cost_eff", 0.0)
+    mana_eff_add_ws1 = 0.0 if has_blood_magic else tst_ws1.get("mana_cost_eff", 0.0)
+    cost_inc_m = (1.0 + (tst["life_cost_inc"] + tst["mana_cost_inc"]) / 100.0) * eb_cost_m
+    cost_eff_div = max(0.2, 1.0 + (tst["cost_efficiency"] + tst["mana_cost_red"] + mana_eff_add_ws2) / 100.0)
+    cost_inc_m_ws1 = (
+        (1.0 + (tst_ws1["life_cost_inc"] + tst_ws1["mana_cost_inc"]) / 100.0) * eb_cost_m
+        if use_ws1_ruin
+        else cost_inc_m
+    )
     cost_eff_div_ws1 = (
-        1.0 + (tst_ws1["cost_efficiency"] + tst_ws1["mana_cost_red"]) / 100.0 if use_ws1_ruin else cost_eff_div
+        max(0.2, 1.0 + (tst_ws1["cost_efficiency"] + tst_ws1["mana_cost_red"] + mana_eff_add_ws1) / 100.0)
+        if use_ws1_ruin
+        else cost_eff_div
     )
 
     # Elemental Expression DPS (VERBATIM PoE2 1.0.0 Element_Expression.txt — 3 independent outcomes weighted by STR/DEX/INT!)
@@ -3662,8 +5191,8 @@ def simulate_v3_build_tier(
     cyc_more_aoe = 1.20  # 20Q Cyclone: +20% more AoE!
     cyc_radius_m = round(2.2 * math.sqrt((1.0 + cyc_inc_aoe / 100.0) * cyc_more_aoe), 2)
 
-    # Exact DPS calculation across Std (12% PDR / 50% Ele) and Exp (20% PDR / 75% Ele)
-    def eval_profile(boss_pdr: float, boss_ele: float) -> dict[str, float]:
+    # Exact DPS calculation across Std (12% PDR / 50% Ele / 30% Chaos) and Exp (20% PDR / 75% Ele / 50% Chaos)
+    def eval_profile(boss_pdr: float, boss_ele: float, boss_chaos: float = 0.0) -> dict[str, float]:
         # Sniper's Mark verbatim Mana (Lv20=79 on Invoker, Lv12=49 on non-Invoker; CDR II 1.30x -> 4.29s CD)
         sm_base_mana = 79.0 if bp.asc_id == "Monk2" else 49.0
         if bp.archetype == "worldcutter":
@@ -3758,8 +5287,16 @@ def simulate_v3_build_tier(
             # Skill levels & exact per-cast costs needed for the unified schedule
             # Minor 1 fix: Keep Bloodied Blade & Sand Scour leveled in Early (Lv17, matching Act 6 -> Early; no Lv1 downgrade!)
             ss_base_lv = 17 if (not has_blood_magic) else (19 if is_maa_mid_real else 20)
-            ss_eff_lv = min(40, ss_base_lv + melee_plus)
-            bb_eff_lv = min(40, ss_base_lv + melee_plus)
+            ss_eff_lv = ss_base_lv + melee_plus + ss_prism
+            bb_eff_lv = ss_base_lv + melee_plus + bb_prism
+            if has_jewel_engine_inputs:
+                if ss_eff_lv not in SAND_SCOUR_ATK_PCT or ss_eff_lv not in SAND_SCOUR_MANA:
+                    raise ValueError(f"{bp.key} ({tier}): Sand Scour level {ss_eff_lv} outside PoE2DB skill table")
+                if bb_eff_lv not in BLOODIED_BLADE_MANA:
+                    raise ValueError(f"{bp.key} ({tier}): Bloodied Blade level {bb_eff_lv} outside PoE2DB skill table")
+            else:
+                ss_eff_lv = min(40, ss_eff_lv)
+                bb_eff_lv = min(40, bb_eff_lv)
             sand_scour_cm = (1.00 * 0.60) if not has_blood_magic else (1.00 * 1.20)
             blood_blade_cm = (
                 (1.00 * 0.60) if not has_blood_magic else (1.00 * 1.20)
@@ -4459,9 +5996,13 @@ def simulate_v3_build_tier(
             def _build_phase_unit_hits(
                 enemy_low_life: bool, enemy_bleed_frac: float
             ) -> dict[str, tuple[float, float] | float]:
+                def _eh(*a, **kw):
+                    kw.setdefault("boss_chaos", boss_chaos)
+                    return eval_damage_hit(*a, **kw)
+
                 def _wc_base(is_emp: bool, added_bp_ov: float | None = None):
                     abp = added_bp_for_wc if added_bp_ov is None else added_bp_ov
-                    st_tot, st_p = eval_damage_hit(
+                    st_tot, st_p = _eh(
                         WC_FULL[wc_lv]["strike_pct"] * 5.0,
                         wc_sup_base * amazon_ow_avg,
                         boss_pdr,
@@ -4477,7 +6018,7 @@ def simulate_v3_build_tier(
                         enemy_low_life=enemy_low_life,
                         enemy_bleeding_frac=enemy_bleed_frac,
                     )
-                    sn_tot, sn_p = eval_damage_hit(
+                    sn_tot, sn_p = _eh(
                         WC_FULL[wc_lv]["sand_pct"] * 4.0 * float(WC_SAND_TICKS),
                         wc_sup_base * amazon_ow_avg,
                         boss_pdr,
@@ -4501,7 +6042,7 @@ def simulate_v3_build_tier(
                 if is_maa_early_real and (not enemy_low_life) and enemy_bleed_frac <= 0.0:
                     st_te_nh, st_pe_nh, snt_te_nh, snt_pe_nh = _wc_base(True, added_bp_ov=0.0)
                     st_tu_nh, st_pu_nh, snt_tu_nh, snt_pu_nh = _wc_base(False, added_bp_ov=0.0)
-                ss_u = eval_damage_hit(
+                ss_u = _eh(
                     SAND_SCOUR_ATK_PCT[ss_eff_lv],
                     amazon_ow_avg,
                     boss_pdr,
@@ -4515,7 +6056,7 @@ def simulate_v3_build_tier(
                     enemy_low_life=enemy_low_life,
                     enemy_bleeding_frac=enemy_bleed_frac,
                 )
-                ss_e = eval_damage_hit(
+                ss_e = _eh(
                     SAND_SCOUR_ATK_PCT[ss_eff_lv],
                     amazon_ow_avg,
                     boss_pdr,
@@ -4529,7 +6070,7 @@ def simulate_v3_build_tier(
                     enemy_low_life=enemy_low_life,
                     enemy_bleeding_frac=enemy_bleed_frac,
                 )
-                ssd_u = eval_damage_hit(
+                ssd_u = _eh(
                     SAND_SCOUR_DISK_PCT[ss_eff_lv],
                     amazon_ow_avg,
                     boss_pdr,
@@ -4543,7 +6084,7 @@ def simulate_v3_build_tier(
                     enemy_low_life=enemy_low_life,
                     enemy_bleeding_frac=enemy_bleed_frac,
                 )
-                ssd_e = eval_damage_hit(
+                ssd_e = _eh(
                     SAND_SCOUR_DISK_PCT[ss_eff_lv],
                     amazon_ow_avg,
                     boss_pdr,
@@ -4558,7 +6099,7 @@ def simulate_v3_build_tier(
                     enemy_bleeding_frac=enemy_bleed_frac,
                 )
                 if bp.stance_mode == "sand_wc_blood_cyc":
-                    bbs_u = eval_damage_hit(
+                    bbs_u = _eh(
                         BLOODIED_BLADE_STRIKE_PCT[bb_eff_lv],
                         amazon_ow_avg,
                         boss_pdr,
@@ -4572,7 +6113,7 @@ def simulate_v3_build_tier(
                         enemy_low_life=enemy_low_life,
                         enemy_bleeding_frac=enemy_bleed_frac,
                     )
-                    bbe_u = eval_damage_hit(
+                    bbe_u = _eh(
                         BLOODIED_BLADE_EXPL_PCT[bb_eff_lv],
                         amazon_ow_avg,
                         boss_pdr,
@@ -4586,7 +6127,7 @@ def simulate_v3_build_tier(
                         enemy_low_life=enemy_low_life,
                         enemy_bleeding_frac=enemy_bleed_frac,
                     )
-                    bbs_e = eval_damage_hit(
+                    bbs_e = _eh(
                         BLOODIED_BLADE_STRIKE_PCT[bb_eff_lv],
                         amazon_ow_avg,
                         boss_pdr,
@@ -4600,7 +6141,7 @@ def simulate_v3_build_tier(
                         enemy_low_life=enemy_low_life,
                         enemy_bleeding_frac=enemy_bleed_frac,
                     )
-                    bbe_e = eval_damage_hit(
+                    bbe_e = _eh(
                         BLOODIED_BLADE_EXPL_PCT[bb_eff_lv],
                         amazon_ow_avg,
                         boss_pdr,
@@ -4618,7 +6159,7 @@ def simulate_v3_build_tier(
                     bbs_u = bbe_u = bbs_e = bbe_e = (0.0, 0.0)
                 cyc_extra_base = 1.00 if (has_blood_magic or use_berserk or is_maa_early_real) else 1.12
                 is_ice_c = bp.invoker_blizzard
-                cyc_u = eval_damage_hit(
+                cyc_u = _eh(
                     CYC_FULL[cyc_lv]["cyc_pct"],
                     cyc_extra_base * amazon_ow_avg,
                     boss_pdr,
@@ -4633,7 +6174,7 @@ def simulate_v3_build_tier(
                     enemy_low_life=enemy_low_life,
                     enemy_bleeding_frac=enemy_bleed_frac,
                 )
-                cyc_e = eval_damage_hit(
+                cyc_e = _eh(
                     CYC_FULL[cyc_lv]["cyc_pct"],
                     cyc_extra_base * amazon_ow_avg,
                     boss_pdr,
@@ -4649,7 +6190,7 @@ def simulate_v3_build_tier(
                     enemy_bleeding_frac=enemy_bleed_frac,
                 )
                 if bp.stance_mode == "sand_wc_blood_cyc":
-                    bw_u = eval_damage_hit(
+                    bw_u = _eh(
                         CYC_FULL[cyc_lv]["blood_pct"],
                         cyc_extra_base * amazon_ow_avg,
                         boss_pdr,
@@ -4664,7 +6205,7 @@ def simulate_v3_build_tier(
                         enemy_low_life=enemy_low_life,
                         enemy_bleeding_frac=enemy_bleed_frac,
                     )
-                    bw_e = eval_damage_hit(
+                    bw_e = _eh(
                         CYC_FULL[cyc_lv]["blood_pct"],
                         cyc_extra_base * amazon_ow_avg,
                         boss_pdr,
@@ -4684,7 +6225,7 @@ def simulate_v3_build_tier(
                 fangs_h = 0.0
                 if bp.weapon_mode == "agnar":
                     fangs_ad = 480.0 + 180.0 * 2.0 * 0.70 + 78.0 * 3.0 * 0.65
-                    fangs_h = eval_damage_hit(
+                    fangs_h = _eh(
                         fangs_ad,
                         1.25 * 1.25 * amazon_ow_avg,
                         boss_pdr,
@@ -4697,7 +6238,7 @@ def simulate_v3_build_tier(
                         enemy_bleeding_frac=enemy_bleed_frac,
                     )
                 if bp.use_sandblast:
-                    sb_u = eval_damage_hit(
+                    sb_u = _eh(
                         SANDBLAST_TBL[sb_lv]["disk_pct"],
                         cc2_more * amazon_ow_avg,
                         boss_pdr,
@@ -4711,7 +6252,7 @@ def simulate_v3_build_tier(
                         enemy_low_life=enemy_low_life,
                         enemy_bleeding_frac=enemy_bleed_frac,
                     )
-                    sb_e = eval_damage_hit(
+                    sb_e = _eh(
                         SANDBLAST_TBL[sb_lv]["disk_pct"],
                         cc2_more * amazon_ow_avg,
                         boss_pdr,
@@ -4882,12 +6423,14 @@ def simulate_v3_build_tier(
                   - "low": boss strictly on Low Life <= 35% HP (Finality/Dispatch Foes ON)
                   - "causal_ttk": starts high-life and switches to low-life once cum_dmg >= low_life_dmg_threshold
                 """
+                imp_mag_pct = jwl_extra.get("impale_magnitude_pct", 0.0)
                 imp_f = JointTirelessImpaleTracker(
                     p_mit_imp,
                     max_emp_charges=max_emp_charges,
                     p_tireless_keep=p_tireless_keep,
                     max_stacks=20.0,
                     max_states=160,
+                    impale_magnitude_pct=imp_mag_pct,
                 )
                 imp_s = JointTirelessImpaleTracker(
                     p_mit_imp,
@@ -4895,6 +6438,7 @@ def simulate_v3_build_tier(
                     p_tireless_keep=p_tireless_keep,
                     max_stacks=20.0,
                     max_states=160,
+                    impale_magnitude_pct=imp_mag_pct,
                 )
                 imp_dmg_f = 0.0
                 imp_dmg_s = 0.0
@@ -4931,31 +6475,51 @@ def simulate_v3_build_tier(
                         cum_ds += seg_c
                     t_prev = ev_t
 
-                    # Joint charge/cast transitions for Malice Impale (sharing cycle p_blood / p_sand stance outcomes!)
+                    # Joint charge/cast transitions for Malice Impale (retaining shared cycle p_blood / p_sand stance outcomes!)
                     if bp.use_malice_impale:
                         if ev_k == "cost_icry":
                             imp_f.reset_charges()
                             imp_s.reset_charges()
                         elif ev_k == "cost_wc":
-                            ps_c = cycle_records[ev_ci]["p_sand"]
-                            imp_f.start_cast(slot_wc, 1.0, p_secondary=ps_c)
-                            imp_s.start_cast(slot_wc, 1.0, p_secondary=ps_c)
+                            s_ch = (
+                                JointTirelessImpaleTracker.STANCE_SAND_ODD
+                                if (ev_ci & 1)
+                                else JointTirelessImpaleTracker.STANCE_SAND_EVEN
+                            )
+                            imp_f.start_cast(slot_wc, 1.0, inherit_secondary_stance=s_ch)
+                            imp_s.start_cast(slot_wc, 1.0, inherit_secondary_stance=s_ch)
                         elif ev_k == "cost_sb":
                             imp_f.start_cast(slot_sb, 1.0)
                             imp_s.start_cast(slot_sb, 1.0)
                         elif ev_k == "cost_bb":
                             pb_c = cycle_records[ev_ci]["p_blood"]
-                            imp_f.start_cast(slot_bb, pb_c)
-                            imp_s.start_cast(slot_bb, pb_c)
+                            imp_f.start_cast(slot_bb, pb_c, record_stance=JointTirelessImpaleTracker.STANCE_BLOOD)
+                            imp_s.start_cast(slot_bb, pb_c, record_stance=JointTirelessImpaleTracker.STANCE_BLOOD)
                         elif ev_k in ("cyc_hit", "cyc_wave") and ev_ci != cyc_started_ci:
                             cyc_started_ci = ev_ci
-                            pb_c = cycle_records[ev_ci]["p_blood"]
-                            imp_f.start_cast(slot_cyc, 1.0, p_secondary=pb_c)
-                            imp_s.start_cast(slot_cyc, 1.0, p_secondary=pb_c)
+                            if bp.stance_mode == "sand_wc_blood_cyc":
+                                imp_f.start_cast(
+                                    slot_cyc,
+                                    1.0,
+                                    inherit_secondary_stance=JointTirelessImpaleTracker.STANCE_BLOOD,
+                                )
+                                imp_s.start_cast(
+                                    slot_cyc,
+                                    1.0,
+                                    inherit_secondary_stance=JointTirelessImpaleTracker.STANCE_BLOOD,
+                                )
+                            else:
+                                imp_f.start_cast(slot_cyc, 1.0, p_secondary=0.0)
+                                imp_s.start_cast(slot_cyc, 1.0, p_secondary=0.0)
                         elif ev_k == "ss_hit":
                             ps_c = cycle_records[ev_ci]["p_sand"]
-                            imp_f.start_cast(slot_ss, 1.0, p_secondary=ps_c)
-                            imp_s.start_cast(slot_ss, 1.0, p_secondary=ps_c)
+                            s_ch = (
+                                JointTirelessImpaleTracker.STANCE_SAND_ODD
+                                if (ev_ci & 1)
+                                else JointTirelessImpaleTracker.STANCE_SAND_EVEN
+                            )
+                            imp_f.start_cast(slot_ss, 1.0, p_secondary=ps_c, record_secondary_stance=s_ch)
+                            imp_s.start_cast(slot_ss, 1.0, p_secondary=ps_c, record_secondary_stance=s_ch)
 
                     in_ll = (phase_mode == "low") or (phase_mode == "causal_ttk" and cum_d >= low_life_dmg_threshold)
                     h0 = hits_lo_0 if in_ll else hits_hi_0
@@ -5142,8 +6706,17 @@ def simulate_v3_build_tier(
                         ev_dmg_st = ev_dmg
 
                     if bp.use_malice_impale and done_slot >= 0 and cid >= 0 and last_idx_for_cid.get(cid) == idx_e:
-                        imp_f.finish_cast(done_slot)
-                        imp_s.finish_cast(done_slot)
+                        clr_st: int | None = None
+                        if done_slot == slot_cyc:
+                            clr_st = JointTirelessImpaleTracker.STANCE_BLOOD
+                        elif done_slot == slot_wc:
+                            clr_st = (
+                                JointTirelessImpaleTracker.STANCE_SAND_ODD
+                                if (ev_ci & 1)
+                                else JointTirelessImpaleTracker.STANCE_SAND_EVEN
+                            )
+                        imp_f.finish_cast(done_slot, clear_stance=clr_st)
+                        imp_s.finish_cast(done_slot, clear_stance=clr_st)
 
                     cum_d += ev_dmg
                     cum_ds += ev_dmg_st
@@ -5279,7 +6852,8 @@ def simulate_v3_build_tier(
                     "impale_dps_share_pct": round(100.0 * imp_dmg_full / max(1.0, cum_dmg), 1),
                     "strike_only_impale_dps_share_pct": round(100.0 * imp_dmg_strike / max(1.0, cum_dmg_strike), 1),
                     "joint_max_states": imp_q_full.max_state_count,
-                    "tail_merged_mass": round(imp_q_full.tail_merged_mass, 6),
+                    "tail_merged_mass_max_step": round(imp_q_full.tail_merged_mass_max_step, 6),
+                    "tail_merged_mass": round(imp_q_full.tail_merged_mass_max_step, 6),
                     "tail_merge_steps": imp_q_full.tail_merge_steps,
                 },
                 "emp_diag": {
@@ -5301,7 +6875,8 @@ def simulate_v3_build_tier(
                 "_bleed_uptime_boss": bleed_uptime_boss,
                 "_bleed_uptime_boss_steady": bleed_uptime_boss_steady,
                 "_impale_joint_max_states": imp_q_full.max_state_count,
-                "_impale_tail_merged_mass": imp_q_full.tail_merged_mass,
+                "_impale_tail_merged_mass_max_step": imp_q_full.tail_merged_mass_max_step,
+                "_impale_tail_merged_mass": imp_q_full.tail_merged_mass_max_step,
                 "_all_events": all_events,
                 "_ev_buff_mults": ev_buff_mults,
                 "_ev_emp_probs": ev_emp_probs,
@@ -5502,7 +7077,10 @@ def simulate_v3_build_tier(
                 ll_time_c = low_life_hp_share
                 sec_dps_c = sec_hi_c
 
-            gp_eff_lv = min(40, 20 + melee_plus)
+            gp_eff_lv = 20 + melee_plus + gp_prism
+            if has_jewel_engine_inputs and gp_eff_lv not in GLADIATORS_PROWESS_MANA:
+                raise ValueError(f"{bp.key} ({tier}): Gladiator's Prowess level {gp_eff_lv} outside PoE2DB skill table")
+            gp_eff_lv = min(40, gp_eff_lv)
             gp_cost_s = (
                 GLADIATORS_PROWESS_MANA[gp_eff_lv] * 1.30 * cost_inc_m / cost_eff_div
             ) / 6.55  # Exact effective-level Gladiator's Prowess cost!
@@ -5524,8 +7102,8 @@ def simulate_v3_build_tier(
                 "_impale_joint_max_states": 0,
             }
 
-    std_res = eval_profile(0.12, 0.50)
-    exp_res = eval_profile(0.20, 0.75)
+    std_res = eval_profile(0.12, 0.50, 0.30)
+    exp_res = eval_profile(0.20, 0.75, 0.50)
 
     # Clear Cyclone DPS (unbuffed 6.0s Blood-Enhanced map clear loop: 0% War Banner AS & Damage; includes exact Bloodied Blade / GP refresh pause,
     # exact 6.0s integrated Momentum [2m threshold] & Burgeon II [+20%/s up to 40%], continuous-loop Rage + Rage III +10% AS below max Rage,
@@ -5542,13 +7120,13 @@ def simulate_v3_build_tier(
     clr_killed_ms_add = clr_kr_st["killed_recently_ms"] * killed_recently_clear_uptime
     clr_killed_dmg_add = clr_kr_st["killed_recently_dmg"] * killed_recently_clear_uptime
     clr_killed_aoe_add = clr_kr_st["killed_recently_aoe"] * killed_recently_clear_uptime
-    clear_walk_ms = walk_ms + clr_killed_ms_add
+    clear_walk_ms = ((1.0 + (walk_ms_raw + clr_killed_ms_add) / 100.0) * fc_ms_m - 1.0) * 100.0
     clear_cyc_ms = ((1.0 + clear_walk_ms / 100.0) * (1.0 - cyc_pen / 100.0) - 1.0) * 100.0
     clear_cyc_spin_mps = max(0.5, 3.8 * (1.0 + clear_cyc_ms / 100.0))
     clear_cyc_radius_m = round(2.2 * math.sqrt((1.0 + (cyc_inc_aoe + clr_killed_aoe_add) / 100.0) * cyc_more_aoe), 2)
 
     is_ice_clr = bp.invoker_blizzard
-    clr_eff_as_s2 = max(0.5, 1.0 + (tot_inc_as + clr_killed_as_add + 20.0) / 100.0)
+    clr_eff_as_s2 = max(0.5, 1.0 + (tot_inc_as_clear + clr_killed_as_add + 20.0) / 100.0)
     clr_refresh_t = (
         0.55
         if bp.archetype == "cyclone"
@@ -5557,11 +7135,12 @@ def simulate_v3_build_tier(
     clr_cyc_up = 6.0 / (6.0 + clr_refresh_t)
     clr_avg_rage, clr_rage_below = sim_time_avg_rage(30.0, 6.0, 6.0 + clr_refresh_t, pure_cyc=True)
     clr_rage_more = 1.0 + (clr_avg_rage * rage_eff) / 100.0
+    clr_cyc_as_src = tot_inc_as_ws1_clear if use_ws1_ruin else tot_inc_as_clear
     clr_eff_as_cyc = max(
         0.5,
         1.0
         + (
-            cyc_as_src
+            clr_cyc_as_src
             + clr_killed_as_add
             + ((10.0 * clr_rage_below) if has_rage3 else 0.0)
             + (-10.0 if bp.archetype == "cyclone" else 0.0)
@@ -5662,6 +7241,8 @@ def simulate_v3_build_tier(
     clear_dps = clr_spin + clr_waves + clr_ee
 
     # Shared exact expiry-split 48-cycle resource simulator replaying the EXACT SAME discrete event list & empowerment probabilities from eval_profile!
+    inst_leech_frac = min(1.0, max(0.0, jwl_extra.get("instant_leech_pct", 0.0) / 100.0))
+
     def _run_wc_resource_sim(
         prof_res: dict,
         pool_max: float,
@@ -5682,6 +7263,7 @@ def simulate_v3_build_tier(
             use_ws1_ruin=use_ws1_ruin,
             is_maa_early_real=is_maa_early_real,
             cyc_spin_mps=cyc_spin_mps,
+            instant_leech_frac=inst_leech_frac,
         )
 
     # Sustain Audit — Exact PoE2 1.0 Expiry-Split Single-Instance Leech (Keywords.txt:412-422) & Zero-Flask Early Mana Audit!
@@ -5773,12 +7355,21 @@ def simulate_v3_build_tier(
             else "Blood Magic (48-cycle unified discrete 1.0 leech)"
         )
     else:
-        max_mana = (40.0 + 4.0 * char_lv + 2.0 * tot_int + gg.get("flat_mana", 0.0)) * (1.0 + camp_pct_mana / 100.0)
-        base_m_regen = 0.04 * max_mana * (1.0 + (tst["mana_regen_pct"] + gg.get("mana_regen_pct", 0.0)) / 100.0)
+        max_mana = raw_max_mana
+        mom_rec_m = 0.50 if "Mind Over Matter" in active_keystones else 1.0
+        base_m_regen = (
+            0.04
+            * max_mana
+            * max(0.1, 1.0 + (tst["mana_regen_pct"] + gg.get("mana_regen_pct", 0.0)) / 100.0)
+            * mom_rec_m
+        )
         m_leech_pct = gg.get("phys_mana_leech", 0.0)
+        m_leech_inc_m = (1.0 + jwl_extra.get("inc_mana_leeched", 0.0) / 100.0) * mom_rec_m
         if is_maa_early_real:
-            rs_m = _run_wc_resource_sim(exp_res, max_mana, base_m_regen, base_m_regen, 0.0, m_leech_pct, 1.0)
-            rs_m_std = _run_wc_resource_sim(std_res, max_mana, base_m_regen, base_m_regen, 0.0, m_leech_pct, 1.0)
+            rs_m = _run_wc_resource_sim(exp_res, max_mana, base_m_regen, base_m_regen, 0.0, m_leech_pct, m_leech_inc_m)
+            rs_m_std = _run_wc_resource_sim(
+                std_res, max_mana, base_m_regen, base_m_regen, 0.0, m_leech_pct, m_leech_inc_m
+            )
             # Independent 4-support starter check (Efficiency II + Combo Finisher II + Burgeon II + Close Combat II, 0.864x cost AND true non-Heft damage!)
             wc_4sup_cost = exp_res["_wc_cost"] / 1.20
             ev_4sup = [
@@ -5792,7 +7383,9 @@ def simulate_v3_build_tier(
                 _wc_sn_emp=exp_res["_wc_sn_emp_noheft"],
                 _wc_sn_un=exp_res["_wc_sn_un_noheft"],
             )
-            rs_m_4sup = _run_wc_resource_sim(prof_4sup, max_mana, base_m_regen, base_m_regen, 0.0, m_leech_pct, 1.0)
+            rs_m_4sup = _run_wc_resource_sim(
+                prof_4sup, max_mana, base_m_regen, base_m_regen, 0.0, m_leech_pct, m_leech_inc_m
+            )
             # Independent worst-case deterministic all-48 Bloodied Blade integer path check!
             tr_w = exp_res["_tr_worst_bb"]
             prof_w = dict(
@@ -5803,7 +7396,9 @@ def simulate_v3_build_tier(
                 _cycle_records=tr_w["cycle_records"],
                 _tot_sched_t=tr_w["tot_t"],
             )
-            rs_m_worst = _run_wc_resource_sim(prof_w, max_mana, base_m_regen, base_m_regen, 0.0, m_leech_pct, 1.0)
+            rs_m_worst = _run_wc_resource_sim(
+                prof_w, max_mana, base_m_regen, base_m_regen, 0.0, m_leech_pct, m_leech_inc_m
+            )
             wc_open_cost = exp_res["_wc_cost"] + exp_res["_icry_full_cost"] + exp_res["_smark_cost"]
             recovery_s = rs_m["avg_eff_regen_s"] + rs_m["avg_eff_leech_s"]
             exp_res["cost_per_s"] = rs_m["realized_cost_s"]
@@ -5910,6 +7505,7 @@ def simulate_v3_build_tier(
         "adrenaline_rush_clear_as_pct": round(clr_killed_as_add, 2),
         "adrenaline_rush_clear_ms_pct": round(clr_killed_ms_add, 2),
         "impale_joint_max_states_exp": int(exp_res.get("_impale_joint_max_states", 0)),
+        "impale_tail_merged_mass_max_step_exp": round(float(exp_res.get("_impale_tail_merged_mass_max_step", 0.0)), 6),
         "impale_tail_merged_mass_exp": round(float(exp_res.get("_impale_tail_merged_mass", 0.0)), 6),
     }
 
@@ -5938,7 +7534,27 @@ def simulate_v3_build_tier(
         else:
             dyn_flashy.append(fe)
 
-    return {
+    gear_summary_out = [
+        {
+            "slot": it.slot,
+            "rarity": it.rarity,
+            "name": it.name,
+            "base": it.base_name,
+            "ilvl": it.ilvl,
+            "quality": it.quality,
+            "lines": it.all_explicit_lines(),
+            "augments": it.augments,
+            "anoint_name": it.anoint_name,
+            "notes": it.notes,
+            "local": it.computed_local,
+        }
+        for it in items
+    ]
+    if jewel_loadout is not None:
+        for idx_j, jw in enumerate(jewels_seq, start=1):
+            gear_summary_out.append(jewel_to_item_summary(jw, idx_j, geom))
+
+    out_dict = {
         "key": bp.key,
         "short_name": bp.short_name,
         "title": bp.title,
@@ -5952,15 +7568,16 @@ def simulate_v3_build_tier(
         "asc_choices": dyn_asc_choices,
         "root_node": root_node,
         "alloc_nodes": alloc_nodes,
+        "disconnected_nodes": disc_list,
         "weapon_set_1_nodes": ws1_nodes,
         "weapon_set_2_nodes": ws2_nodes,
         "ws1_travel_allocs": ws1_travel_allocs,
         "alloc_jewel_sockets": alloc_js,
-        "points_spent": len(alloc_nodes),
+        "points_spent": len(alloc_nodes) + len(disc_list),
         "point_budget": point_budget,
         "travel_allocs": travel_allocs,
-        "anoint_node": bp.anoint_node,
-        "anoint_name": bp.anoint_name,
+        "anoint_node": eff_anoint_nid,
+        "anoint_name": eff_anoint_name,
         "archetype": bp.archetype,
         "weapon_mode": bp.weapon_mode,
         "armor_mode": bp.armor_mode,
@@ -6016,6 +7633,12 @@ def simulate_v3_build_tier(
             "static_chaos_mh": round(static_chaos_mh),
             "ehp_norm": round(ehp_norm),
             "res": f"{net_fire:.0f}/{net_cold:.0f}/{net_light:.0f}/{net_chaos:.0f}",
+            "raw_res": {
+                "fire": round(raw_fire, 1),
+                "cold": round(raw_cold, 1),
+                "light": round(raw_light, 1),
+                "chaos": round(raw_chaos, 1),
+            },
         },
         "mobility": {
             "walk_ms_pct": round(walk_ms, 1),
@@ -6024,23 +7647,31 @@ def simulate_v3_build_tier(
             "clear_cyclone_ms_pct": round(clear_cyc_ms, 1),
         },
         "conditional_uptimes": conditional_uptimes,
-        "gear_summary": [
-            {
-                "slot": it.slot,
-                "rarity": it.rarity,
-                "name": it.name,
-                "base": it.base_name,
-                "ilvl": it.ilvl,
-                "quality": it.quality,
-                "lines": it.all_explicit_lines(),
-                "augments": it.augments,
-                "anoint_name": it.anoint_name,
-                "notes": it.notes,
-                "local": it.computed_local,
-            }
-            for it in items
-        ],
+        "gear_summary": gear_summary_out,
     }
+    if has_jewel_engine_inputs:
+        out_dict["jewel_summary"] = {
+            "tier": tier,
+            "jewels": [serialize_jewel(jw) for jw in jewels_seq],
+            "disconnected_nodes": disc_list,
+            "total_price_div": jewel_validation.total_price_div if jewel_validation is not None else 0.0,
+            "per_jewel_prices": list(jewel_validation.per_jewel_prices) if jewel_validation is not None else [],
+            "price_cap_enforced": bool(enforce_price_cap),
+            "active_keystones": sorted(active_keystones),
+            "megalomaniac_granted": megalomaniac_granted,
+            "megalomaniac_duplicates": megalomaniac_duplicates,
+            "time_lost_evals": time_lost_evals,
+            "against_the_darkness_evals": atd_evals,
+            "flesh_crucible_multipliers": {
+                "damage": round(fc_dmg_m, 4),
+                "defences": round(fc_def_m, 4),
+                "life": round(fc_life_m, 4),
+                "mana": round(fc_mana_m, 4),
+                "ms": round(fc_ms_m, 4),
+                "spirit": round(fc_spirit_m, 4),
+            },
+        }
+    return out_dict
 
 
 def _run_pair(bp: V3Blueprint) -> tuple[str, dict[str, dict]]:
