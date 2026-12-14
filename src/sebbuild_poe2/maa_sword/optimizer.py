@@ -493,6 +493,7 @@ def _generate_maa_socket_candidates(
     max_disconnected_picks: int,
     max_droppable_leaves: int,
     beam_width: int,
+    required_disconnected_nodes: frozenset[str] = frozenset(),
 ) -> list[_JewelCandidate]:
     """Generate deterministic, PoE2DB-verified, tier-budget-compliant candidates across all 9 jewel families for `socket_nid`."""
     budget = je.TIER_JEWEL_BUDGETS[tier]
@@ -1005,6 +1006,14 @@ def _generate_maa_socket_candidates(
             if good_picks:
                 tot_sc = sum(sc - 5.0 for sc, _ in good_picks)
                 fn_ranked.append((tot_sc, ks_nm, tuple(nid for _, nid in good_picks)))
+            # Force-preserve any legal From Nothing jewel covering required prior_disconnected_nodes!
+            if required_disconnected_nodes:
+                req_in_ks = sorted(required_disconnected_nodes & set(cand_nodes), key=int)
+                if req_in_ks and len(req_in_ks) <= eff_max_disc:
+                    _add_if_legal(jw_fn, tuple(req_in_ks))
+                    extra_good = [nid for _, nid in good_picks if nid not in req_in_ks]
+                    for extra_k in range(1, min(len(extra_good), eff_max_disc - len(req_in_ks)) + 1):
+                        _add_if_legal(jw_fn, tuple(sorted(req_in_ks + extra_good[:extra_k], key=int)))
         fn_ranked.sort(key=lambda x: (-x[0], x[1]))
         for _, ks_nm, picks in fn_ranked[:6]:
             for k_cnt in range(1, len(picks) + 1):
@@ -1028,13 +1037,24 @@ def _generate_maa_socket_candidates(
                     key=lambda x: (-x[0], int(x[1])),
                 )
                 good_picks = [(sc, nid) for sc, nid in scored_n if sc > 7.5][:eff_max_disc]
-                if not good_picks:
+                req_in_ring = (
+                    sorted(required_disconnected_nodes & set(ring_nodes), key=int)
+                    if required_disconnected_nodes
+                    else []
+                )
+                if not good_picks and not req_in_ring:
                     continue
                 for pen in cm_pens:
                     jw_cm = je.ControlledMetamorphosisJewel(r_nm, socket_nid, all_ele_res_penalty=pen)
                     if je.is_jewel_legal_for_tier(jw_cm, tier, geom=geom):
-                        tot_sc = sum(sc - 5.0 for sc, _ in good_picks) - abs(pen) * 0.25
-                        cm_ranked.append((tot_sc, r_nm, pen, tuple(nid for _, nid in good_picks)))
+                        if good_picks:
+                            tot_sc = sum(sc - 5.0 for sc, _ in good_picks) - abs(pen) * 0.25
+                            cm_ranked.append((tot_sc, r_nm, pen, tuple(nid for _, nid in good_picks)))
+                        if req_in_ring and len(req_in_ring) <= eff_max_disc:
+                            _add_if_legal(jw_cm, tuple(req_in_ring))
+                            extra_good = [nid for _, nid in good_picks if nid not in req_in_ring]
+                            for extra_k in range(1, min(len(extra_good), eff_max_disc - len(req_in_ring)) + 1):
+                                _add_if_legal(jw_cm, tuple(sorted(req_in_ring + extra_good[:extra_k], key=int)))
                         break  # pick cheapest legal res penalty that still fits res margin!
             cm_ranked.sort(key=lambda x: (-x[0], x[1]))
             for _, r_nm, pen, picks in cm_ranked[:4]:
@@ -1075,16 +1095,36 @@ def _generate_maa_socket_candidates(
         scored_by_fam.setdefault(jw.family, []).append(_JewelCandidate(jw, disc, price, psc))
 
     out: list[_JewelCandidate] = []
-    # Guarantee top 1-2 per family, then fill remaining slots by proxy_score
+    out_ids: set[int] = set()
+
+    def _keep(c: _JewelCandidate) -> None:
+        if id(c) not in out_ids:
+            out_ids.add(id(c))
+            out.append(c)
+
+    # Guarantee top 1 per family, then fill remaining slots by proxy_score
     for fam in sorted(scored_by_fam):
         scored_by_fam[fam].sort(key=lambda c: (-c.proxy_score, c.price_div))
-        out.append(scored_by_fam[fam][0])
+        _keep(scored_by_fam[fam][0])
     all_rem = [c for fam, lst in scored_by_fam.items() for c in lst[1:]]
     all_rem.sort(key=lambda c: (-c.proxy_score, c.price_div))
     for c in all_rem:
         if len(out) >= max(beam_width, len(scored_by_fam)):
             break
-        out.append(c)
+        _keep(c)
+    # Never prune away legal candidates covering required prior_disconnected_nodes!
+    if required_disconnected_nodes:
+        by_req_cov: dict[tuple[str, frozenset[str]], list[_JewelCandidate]] = {}
+        for fam, lst in scored_by_fam.items():
+            for c in lst:
+                cov = frozenset(c.disconnected_nodes) & required_disconnected_nodes
+                if cov:
+                    by_req_cov.setdefault((fam, cov), []).append(c)
+        for grp in by_req_cov.values():
+            best_by_proxy = min(grp, key=lambda c: (-c.proxy_score, c.price_div))
+            cheapest = min(grp, key=lambda c: (c.price_div, -c.proxy_score))
+            _keep(best_by_proxy)
+            _keep(cheapest)
     out.sort(key=lambda c: (-c.proxy_score, c.price_div))
     return out
 
@@ -1181,6 +1221,20 @@ def optimize_maa_jewels(
         else:
             break
 
+    if prior_disc_req:
+        req_sorted = sorted(prior_disc_req, key=int)
+        if not allow_disconnected:
+            raise RuntimeError(
+                f"Required prior_disconnected_nodes {req_sorted} are unreachable for tier={tier!r} "
+                f"because allow_disconnected=False"
+            )
+        if len(prior_disc_req) > min(max_disconnected_picks, max_droppable):
+            raise RuntimeError(
+                f"Required prior_disconnected_nodes {req_sorted} ({len(prior_disc_req)} nodes) exceed "
+                f"available disconnected budget (max_disconnected_picks={max_disconnected_picks}, "
+                f"max_droppable_leaves={max_droppable}) for tier={tier!r}"
+            )
+
     per_socket_cands: list[list[_JewelCandidate]] = [
         _generate_maa_socket_candidates(
             tier,
@@ -1196,15 +1250,46 @@ def optimize_maa_jewels(
             max_disconnected_picks=max_disconnected_picks,
             max_droppable_leaves=max_droppable,
             beam_width=beam_width_per_socket,
+            required_disconnected_nodes=frozenset(prior_disc_req),
         )
         for sid in sockets
     ]
 
+    if prior_disc_req:
+        covered_by_any = {n for cands in per_socket_cands for c in cands for n in c.disconnected_nodes}
+        unreachable = sorted(prior_disc_req - covered_by_any, key=int)
+        if unreachable:
+            raise RuntimeError(
+                f"Required prior_disconnected_nodes {unreachable} are unreachable by any tier-legal "
+                f"jewel candidate for tier={tier!r} across sockets {sockets}"
+            )
+
+    cheapest_rares = [
+        min(
+            (c for c in cands if c.jewel.family == "standard_rare"),
+            key=lambda c: (c.price_div, -c.proxy_score),
+            default=cands[0],
+        )
+        for cands in per_socket_cands
+    ]
+
     # Build top-ranked multi-socket combinations (respecting Limit: 1, total budget, & disjoint disconnected picks)
     combo_queue: list[tuple[float, float, tuple[_JewelCandidate, ...]]] = []
-    # Keep top candidates per socket for cartesian beam search (bounded cleanly for 2 or 3 sockets)
+    # Keep top candidates per socket for cartesian beam search (bounded cleanly for 2 or 3 sockets),
+    # while ALWAYS preserving candidates that cover required prior_disconnected_nodes!
     k_comb = 6 if len(sockets) <= 2 else 4
-    beam_lists = [cands[:k_comb] for cands in per_socket_cands]
+    beam_lists: list[list[_JewelCandidate]] = []
+    for idx_s, cands in enumerate(per_socket_cands):
+        sub_b = list(cands[:k_comb])
+        if prior_disc_req:
+            seen_b = {id(c) for c in sub_b}
+            for c in cands[k_comb:]:
+                if (set(c.disconnected_nodes) & prior_disc_req) and id(c) not in seen_b:
+                    sub_b.append(c)
+                    seen_b.add(id(c))
+            if id(cheapest_rares[idx_s]) not in seen_b:
+                sub_b.append(cheapest_rares[idx_s])
+        beam_lists.append(sub_b)
     for combo in itertools.product(*beam_lists):
         tot_p = round(sum(c.price_div for c in combo), 2)
         if tot_p > budget.max_total_div:
@@ -1222,18 +1307,11 @@ def optimize_maa_jewels(
         disc_union = sorted({n for c in combo for n in c.disconnected_nodes}, key=int)
         if len(disc_union) > max_droppable:
             continue
+        if prior_disc_req and not prior_disc_req.issubset(set(disc_union)):
+            continue
         tot_proxy = sum(c.proxy_score for c in combo)
         combo_queue.append((tot_proxy, -tot_p, combo))
 
-    # Also ensure every family's best single candidate on socket 0 paired with cheapest legal Rare on remaining sockets is evaluated!
-    cheapest_rares = [
-        min(
-            (c for c in cands if c.jewel.family == "standard_rare"),
-            key=lambda c: (c.price_div, -c.proxy_score),
-            default=cands[0],
-        )
-        for cands in per_socket_cands
-    ]
     seen_combo_keys: set[tuple[str, ...]] = set()
     ordered_combos: list[tuple[_JewelCandidate, ...]] = []
     _SOCKET_SENSITIVE_FAMS = frozenset({"time_lost", "against_the_darkness", "controlled_metamorphosis"})
@@ -1255,18 +1333,17 @@ def optimize_maa_jewels(
 
     combo_queue.sort(key=lambda x: (-x[0], -x[1]))
     eff_max_evals = max_evals if max_evals is not None else (16 if len(sockets) <= 2 else 18)
-    # Reserve 1 slot for the safe all-Rare baseline so small eval budgets still evaluate a non-drain baseline!
+    # Reserve 1 slot for the safe all-Rare baseline when no disconnected prior nodes are required!
     rare_baseline = tuple(cheapest_rares)
-    q_cap = (
-        max(1, eff_max_evals - 1)
-        if round(sum(c.price_div for c in rare_baseline), 2) <= budget.max_total_div
-        else eff_max_evals
+    include_rare_baseline = (not prior_disc_req) and (
+        round(sum(c.price_div for c in rare_baseline), 2) <= budget.max_total_div
     )
+    q_cap = max(1, eff_max_evals - 1) if include_rare_baseline else eff_max_evals
     for _, _, combo in combo_queue:
         if len(ordered_combos) >= q_cap:
             break
         _enqueue_combo(combo)
-    if round(sum(c.price_div for c in rare_baseline), 2) <= budget.max_total_div:
+    if include_rare_baseline:
         _enqueue_combo(rare_baseline)
     for _, _, combo in combo_queue:
         if len(ordered_combos) >= eff_max_evals:
@@ -1275,12 +1352,20 @@ def optimize_maa_jewels(
     for fam_c in per_socket_cands[0]:
         if max_evals is not None and len(ordered_combos) >= max_evals:
             break
+        if prior_disc_req and not prior_disc_req.issubset(set(fam_c.disconnected_nodes)):
+            continue
         combo = (fam_c, *cheapest_rares[1:])
         if (
             round(sum(c.price_div for c in combo), 2) <= budget.max_total_div
             and len(fam_c.disconnected_nodes) <= max_droppable
         ):
             _enqueue_combo(combo)
+
+    if prior_disc_req and not ordered_combos:
+        raise RuntimeError(
+            f"Required prior_disconnected_nodes {sorted(prior_disc_req, key=int)} could not be jointly covered "
+            f"within tier={tier!r} budget ({budget.max_total_div} Div) and Limit: 1 across sockets {sockets}"
+        )
 
     best_score = -1e18
     best_payload: (
@@ -1342,9 +1427,10 @@ def optimize_maa_jewels(
             best_payload = (jewels_t, disc_t, tuple(trimmed), res, tot_price, per_prices)
 
     if best_payload is None:
+        req_note = f", required prior_disconnected_nodes={sorted(prior_disc_req, key=int)}" if prior_disc_req else ""
         raise RuntimeError(
             f"No legal MAA jewel loadout satisfied all hard acceptance gates for tier={tier!r} "
-            f"(evaluated {evaluated} candidates across {len(sockets)} sockets)"
+            f"(evaluated {evaluated} candidates across {len(sockets)} sockets{req_note})"
         )
 
     w_jwl, w_disc, w_trim, w_res, w_price, w_pprices = best_payload

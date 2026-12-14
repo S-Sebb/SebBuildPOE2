@@ -9,6 +9,7 @@ import dataclasses
 import json
 import math
 import re
+import sys
 import xml.etree.ElementTree as ET
 
 import pytest
@@ -923,3 +924,193 @@ def test_megalomaniac_per_set_deduplication_ws1_vs_ws2(maa_ctx):
     # Simulate with mega and confirm Set I clear DPS reflects independent evaluation without crashing
     res = _sim_late(maa_ctx, (mega, _rare_ruby("27860")), enforce_price_cap=False)
     assert res["offense"]["clear_dps"] > 0
+
+
+# ---------------------------------------------------------------------------
+# 6. PR #9 Round-2 Polish Regression Tests (Prior Disconnected Preservation, 1e-6 Roll Quality, main() Anoint, Vitality II)
+# ---------------------------------------------------------------------------
+
+
+def test_prior_disconnected_nodes_preserved_during_pruning_and_unreachable_error(maa_ctx):
+    """optimize_maa_jewels preserves required prior_disconnected_nodes through candidate generation & beam pruning."""
+    t_early = maa_ctx["tiers"]["early"]
+    t_mid = maa_ctx["tiers"]["mid"]
+    d_early = t_early["data"]
+    d_mid = t_mid["data"]
+
+    # Early Distant Dreamer (52245) unlocked via From Nothing (Embrace the Night) carried monotonically into Mid!
+    assert "52245" not in set(d_mid["alloc_nodes"])
+    res = opt.optimize_maa_jewels(
+        "mid",
+        t_mid["bp"],
+        d_mid["alloc_nodes"],
+        items_override=t_mid["items"],
+        ws2_nodes=d_mid["weapon_set_2_nodes"],
+        ws1_nodes=d_mid["weapon_set_1_nodes"],
+        prior_stage_nodes=d_early["alloc_nodes"],
+        prior_disconnected_nodes={"52245"},
+        beam_width_per_socket=6,
+        max_evals=8,
+    )
+    assert "52245" in res.disconnected_nodes
+    assert set(d_early["alloc_nodes"]).issubset(set(res.trimmed_alloc_nodes))
+    assert res.sim_result["offense"]["sustain_detail"]["sustain_ok"]
+
+    # Genuinely unreachable disconnected node MUST raise a clear RuntimeError naming that node ID!
+    with pytest.raises(RuntimeError, match="9999999"):
+        opt.optimize_maa_jewels(
+            "mid",
+            t_mid["bp"],
+            d_mid["alloc_nodes"],
+            items_override=t_mid["items"],
+            ws2_nodes=d_mid["weapon_set_2_nodes"],
+            ws1_nodes=d_mid["weapon_set_1_nodes"],
+            prior_stage_nodes=d_early["alloc_nodes"],
+            prior_disconnected_nodes={"9999999"},
+            beam_width_per_socket=6,
+            max_evals=6,
+        )
+
+
+def test_rare_jewel_roll_quality_tight_tolerance_blocks_cap_evasion(maa_ctx):
+    """Understating rare roll_quality by 0.049 (trying to slip a 16.29 Div Ruby under Mid's 15 Div cap) is rejected."""
+    d_mid = maa_ctx["tiers"]["mid"]["data"]
+    understated_ruby = je.StandardRareJewel(
+        "Ruby",
+        "15484",
+        mods=(
+            je.RareJewelMod("max_rage", 2.0, "prefix", 0.951),
+            je.RareJewelMod("inc_sword", 12.0, "prefix", 0.951),
+            je.RareJewelMod("inc_crit_dmg", 18.0, "suffix", 0.951),
+            je.RareJewelMod("warcry_cdr", 12.0, "suffix", 0.951),
+        ),
+    )
+    errs = v4.validate_standard_rare_jewel_poe2db(understated_ruby)
+    assert any("under-reported roll_quality" in e for e in errs), f"Expected tight 1e-6 rejection, got: {errs}"
+
+    with pytest.raises(ValueError, match="under-reported roll_quality"):
+        v4.simulate_v3_build_tier(
+            maa_ctx["tiers"]["mid"]["bp"],
+            "mid",
+            fixed_alloc_nodes=d_mid["alloc_nodes"],
+            ws2_nodes_override=d_mid["weapon_set_2_nodes"],
+            ws1_nodes_override=d_mid["weapon_set_1_nodes"],
+            items_override=maa_ctx["tiers"]["mid"]["items"],
+            jewel_loadout=(understated_ruby, _rare_ruby("27860")),
+            enforce_price_cap=True,
+        )
+
+
+def test_builder_main_preserves_saved_explicit_amulet_anoint(maa_ctx, tmp_path, monkeypatch):
+    """builder.main() forwards saved explicit amulet_anoint (including '' on Early and 'Honed Blade' on Mid/Late/Chase)."""
+    jewels_2 = (_rare_ruby("15484"), _rare_ruby("27860"))
+    jewels_3 = (_rare_ruby("15484"), _rare_ruby("27860"), _rare_ruby("58953"))
+    saved_results: dict[str, dict] = {}
+    anoint_by_tier = {"early": "", "mid": "Honed Blade", "late": "Honed Blade", "chase": "Honed Blade"}
+    for tier in ("early", "mid", "late", "chase"):
+        t = maa_ctx["tiers"][tier]
+        d = t["data"]
+        jw = jewels_3 if tier == "chase" else jewels_2
+        saved_results[tier] = v4.simulate_v3_build_tier(
+            t["bp"],
+            tier,
+            fixed_alloc_nodes=d["alloc_nodes"],
+            ws2_nodes_override=d["weapon_set_2_nodes"],
+            ws1_nodes_override=d["weapon_set_1_nodes"],
+            items_override=t["items"],
+            jewel_loadout=jw,
+            amulet_anoint=anoint_by_tier[tier],
+            enforce_price_cap=True,
+        )
+        assert saved_results[tier]["anoint_name"] == anoint_by_tier[tier]
+
+    res_path = tmp_path / "maa_sword_results.json"
+    out_stages = tmp_path / "stages"
+    out_pob = tmp_path / "pob2"
+    res_path.write_text(json.dumps(saved_results, indent=2), encoding="utf-8")
+
+    monkeypatch.setattr(sys, "argv", ["sebbuild", "--no-upload"])
+    monkeypatch.setattr(maa_builder, "V4_RES_PATH", res_path)
+    monkeypatch.setattr(maa_builder, "OUT_STAGES", out_stages)
+    monkeypatch.setattr(maa_builder, "POB_DIR", out_pob)
+    maa_builder.main()
+
+    # Stage 7 Early MUST remain un-anointed (explicit "" preserved — NOT reverted to Burning Strikes!)
+    early_doc = json.loads((out_stages / "Master_at_Arms_Sword_Early_Endgame.build").read_text(encoding="utf-8"))
+    am7 = next(s for s in early_doc["inventory_slots"] if s["inventory_id"] == "Amulet1")
+    assert "塗油：" not in am7["additional_text"]
+
+    # Stages 8, 9, 10 MUST preserve explicit "Honed Blade" (精磨利刃) — NEVER reverting to Burning Strikes!
+    for fname in (
+        "Master_at_Arms_Sword_Mid_Endgame.build",
+        "Master_at_Arms_Sword_Late_Endgame.build",
+        "Master_at_Arms_Sword_Chase.build",
+    ):
+        st_doc = json.loads((out_stages / fname).read_text(encoding="utf-8"))
+        am_s = next(s for s in st_doc["inventory_slots"] if s["inventory_id"] == "Amulet1")
+        assert "塗油：精磨利刃" in am_s["additional_text"], f"{fname} lost explicit Honed Blade anoint!"
+        assert "灼熱打擊" not in am_s["additional_text"], f"{fname} reverted to Burning Strikes!"
+
+    pob_xml = (out_pob / "master_at_arms_sword_10stage.xml").read_text(encoding="utf-8")
+    assert pob_xml.count("Allocates Honed Blade") == 3
+    assert "Allocates Burning Strikes" not in pob_xml
+
+
+def test_use_vitality_wired_in_stage_skill_bar_and_export(maa_ctx):
+    """When spare Spirit activates Vitality II in simulator, builder exports SupportGemVitalityTwo on Herald of Blood."""
+    t_late = maa_ctx["tiers"]["late"]
+    d_late = t_late["data"]
+    # Give Late Amulet +25 flat Spirit + Against the Darkness (+16 Spirit from 2 notables in 15484) -> 141 Spirit >= 137!
+    items_sp = [
+        (
+            dataclasses.replace(it, computed_global={**it.computed_global, "spirit": 25.0})
+            if it.slot == "Amulet1"
+            else it
+        )
+        for it in t_late["items"]
+    ]
+    atd_sp = je.AgainstTheDarknessJewel(
+        socket_nid="15484",
+        mods=(
+            je.AgainstTheDarknessModRoll("notable_spirit", 8.0),
+            je.AgainstTheDarknessModRoll("small_flat_life", 8.0),
+        ),
+    )
+    jewels = (atd_sp, _rare_ruby("27860"))
+    sim_vit = v4.simulate_v3_build_tier(
+        t_late["bp"],
+        "late",
+        fixed_alloc_nodes=d_late["alloc_nodes"],
+        ws2_nodes_override=d_late["weapon_set_2_nodes"],
+        ws1_nodes_override=d_late["weapon_set_1_nodes"],
+        items_override=items_sp,
+        jewel_loadout=jewels,
+        enforce_price_cap=False,
+    )
+    assert sim_vit["spirit"]["total"] == 141
+    assert sim_vit["spirit"]["use_vitality"] is True
+    assert sim_vit["spirit"]["used"] == 137
+
+    sbar = maa_builder.stage_skill_bar(9, sim_vit)
+    hob_entry = next(x for x in sbar if x[0] == "Herald of Blood")
+    assert "Vitality II" in hob_entry[1]
+
+    doc_vit, _ = maa_builder.export_endgame_stage_with_jewels(9, sim_vit, items_sp, jewel_loadout=jewels)
+    exp3.validate_schema(doc_vit, "test_vitality_export")
+    hob_sk = next(sk for sk in doc_vit["skills"] if sk["id"] == maa_builder.GEM_META["Herald of Blood"])
+    assert any(s["id"] == maa_builder.GEM_META["Vitality II"] for s in hob_sk["support_skills"])
+    # Verify exact exported Spirit reservation == simulated Spirit reservation (137/141)
+    sp_used_export, _ = maa_builder.assert_stage_legal(
+        9,
+        sbar,
+        92,
+        max(sim_vit["attributes"]["str"], 170),
+        max(sim_vit["attributes"]["dex"], 100),
+        max(sim_vit["attributes"]["int"], 40),
+        99,
+        sim_vit["spirit"]["total"],
+    )
+    assert sp_used_export == sim_vit["spirit"]["used"] == 137
+    plain_note = re.sub(r"<[^>]+>", "", hob_sk["additional_text"])
+    bad_eng = [w for w in re.findall(r"[A-Za-z]+", plain_note) if w not in ("I", "II", "III")]
+    assert not bad_eng, f"English leakage in Herald of Blood + Vitality II tooltip: {bad_eng}"

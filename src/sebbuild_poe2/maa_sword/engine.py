@@ -2807,11 +2807,11 @@ def validate_standard_rare_jewel_poe2db(jewel: je.StandardRareJewel) -> list[str
                 if spec.max_val <= spec.min_val + 1e-12
                 else (float(mod.value) - spec.min_val) / (spec.max_val - spec.min_val)
             )
-            if float(mod.roll_quality) < expected_q - 0.05:
+            if float(mod.roll_quality) < expected_q - 1e-6:
                 errors.append(
                     f"StandardRareJewel ({jewel.base_type}) {mod.stat_key!r}={mod.value} has under-reported "
-                    f"roll_quality={mod.roll_quality:.2f} (PoE2DB bounds [{spec.min_val}, {spec.max_val}] "
-                    f"require >= {expected_q:.2f})"
+                    f"roll_quality={mod.roll_quality:.6f} (PoE2DB bounds [{spec.min_val}, {spec.max_val}] "
+                    f"require >= {expected_q:.6f})"
                 )
     return errors
 

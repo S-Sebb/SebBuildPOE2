@@ -873,6 +873,7 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
     act_sp_gems = set(end_result.get("active_spirit_gems", ())) if end_result is not None else set()
     include_berserk = (not act_sp_gems) or ("Berserk" in act_sp_gems)
     use_prec1 = bool(sp_info.get("use_precision1_on_berserk", int(sp_info.get("total", 100)) >= 97))
+    use_vit = bool(sp_info.get("use_vitality", False))
     bar_out: list[tuple[str, list[str], str]] = [
         ("Worldcutter", wc_sups, wc_note),
         (
@@ -906,7 +907,15 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
             ["Cooldown Recovery II"],
             "<rgb(110, 195, 255)>{打王印記（停在 12 等）：}滅世天切前施放，暴擊獲高額暴傷並回滿 3 顆狂怒球。",
         ),
-        ("Herald of Blood", ["Magnified Area II", "Brutality II", "Heft"], "<orange>{30 精魂：}引爆敵人失血連鎖清怪。"),
+        (
+            "Herald of Blood",
+            ["Magnified Area II", "Brutality II", "Heft", "Vitality II"]
+            if use_vit
+            else ["Magnified Area II", "Brutality II", "Heft"],
+            "<orange>{70 精魂（本體 30＋活力 II 40）：}引爆敵人失血連鎖清怪，並以多餘精魂附加活力 II 提供每秒 2% 最大生命回復。"
+            if use_vit
+            else "<orange>{30 精魂：}引爆敵人失血連鎖清怪。",
+        ),
         (
             "War Banner",
             ["Prolonged Duration II", "Magnified Area II"],
@@ -1766,6 +1775,13 @@ def _deserialize_stage_jewels(raw_stage: dict) -> tuple[tuple[je.Jewel, ...] | N
     return jewels, disc
 
 
+def _saved_stage_anoint(raw_stage: dict, jewels: Sequence[je.Jewel] | None) -> str | None:
+    """Return the saved explicit `amulet_anoint` (including `""` for un-anointed Early) when jewel-engine data is present."""
+    if jewels is None or "anoint_name" not in raw_stage:
+        return None
+    return str(raw_stage["anoint_name"] or "").strip()
+
+
 _SLOT_MAP_POB = {
     "Weapon2": "Weapon 1 Swap",
     "BodyArmour1": "Body Armour",
@@ -2345,10 +2361,10 @@ def main() -> None:
     l_jewels, l_disc = _deserialize_stage_jewels(L_raw)
     c_jewels, c_disc = _deserialize_stage_jewels(C_raw)
     stage_jewel_extras: dict[int, tuple[Sequence[je.Jewel] | None, Iterable[str] | None, str | None]] = {
-        7: (e_jewels, e_disc, E_raw.get("anoint_name") if e_jewels is not None else None),
-        8: (m_jewels, m_disc, M_raw.get("anoint_name") if m_jewels is not None else None),
-        9: (l_jewels, l_disc, L_raw.get("anoint_name") if l_jewels is not None else None),
-        10: (c_jewels, c_disc, C_raw.get("anoint_name") if c_jewels is not None else None),
+        7: (e_jewels, e_disc, _saved_stage_anoint(E_raw, e_jewels)),
+        8: (m_jewels, m_disc, _saved_stage_anoint(M_raw, m_jewels)),
+        9: (l_jewels, l_disc, _saved_stage_anoint(L_raw, l_jewels)),
+        10: (c_jewels, c_disc, _saved_stage_anoint(C_raw, c_jewels)),
     }
 
     early_items = v4s.build_maa_tier_items("early", use_cloak=True, use_soul_tether=False)
@@ -2399,9 +2415,10 @@ def main() -> None:
         (8, M_raw["alloc_nodes"]),
         (9, L_raw["alloc_nodes"]),
     ]
+    raw_end_by_snum = {7: E_raw, 8: M_raw, 9: L_raw}
     plan_inputs = []
     for snum, an in stage_node_seq:
-        sbar_tmp = stage_skill_bar(snum)
+        sbar_tmp = stage_skill_bar(snum, raw_end_by_snum.get(snum))
         gs, gd, gi = calc_global_support_reqs(sbar_tmp)
         ps, pd, pi = calc_per_skill_support_reqs(sbar_tmp, camp_lv_map[snum], snum)
         if snum <= 6:
@@ -2495,6 +2512,7 @@ def main() -> None:
         items_override=early_items,
         jewel_loadout=e_jewels,
         disconnected_nodes=e_disc or None,
+        amulet_anoint=stage_jewel_extras[7][2],
     )
     M = v4.simulate_v3_build_tier(
         maa_em,
@@ -2506,6 +2524,7 @@ def main() -> None:
         items_override=mid_items,
         jewel_loadout=m_jewels,
         disconnected_nodes=m_disc or None,
+        amulet_anoint=stage_jewel_extras[8][2],
     )
     L = v4.simulate_v3_build_tier(
         maa_v7,
@@ -2517,9 +2536,10 @@ def main() -> None:
         items_override=late_items,
         jewel_loadout=l_jewels,
         disconnected_nodes=l_disc or None,
+        amulet_anoint=stage_jewel_extras[9][2],
     )
     # Sync Chase travel plan guaranteeing BOTH Set I and Set II meet full gem + Cloak (37 Int) + support reqs!
-    chase_sbar = stage_skill_bar(10)
+    chase_sbar = stage_skill_bar(10, C_raw)
     c_gs, c_gd, c_gi = calc_global_support_reqs(chase_sbar)
     c_ps, c_pd, c_pi = calc_per_skill_support_reqs(chase_sbar, 96, 10)
     c_req_s = max(157, c_agg["req_str"], c_gs, c_ps)
@@ -2571,6 +2591,7 @@ def main() -> None:
         items_override=chase_items,
         jewel_loadout=c_jewels,
         disconnected_nodes=c_disc or None,
+        amulet_anoint=stage_jewel_extras[10][2],
     )
 
     for lbl, rr in [("Early", E), ("Mid", M), ("Late", L), ("Chase", C)]:
