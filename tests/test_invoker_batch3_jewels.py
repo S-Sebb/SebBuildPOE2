@@ -910,7 +910,9 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
     # +10% increased Mana Cost raises Shadow Assault mana cost & normal/eclipse mana/sec by ~10%!
     assert res_barb["sustain"]["sa_cost"] == pytest.approx(res_base["sustain"]["sa_cost"] * 1.10, rel=1e-2)
     assert res_barb["sustain"]["mana_cost_norm"] > res_base["sustain"]["mana_cost_norm"] * 1.08
-    # Under marginal Lavianga sustain (83% reduced roll), base sustains cleanly while Barbaric Strength's +10% Mana Cost fails!
+    # Under marginal Lavianga sustain (83% reduced roll), compare identical companion notable (Patient Barrier only,
+    # with Throatseeker already allocated/deduplicated) vs Patient Barrier + Barbaric Strength (+10% Mana Cost)!
+    assert "56265" in late_nodes  # Throatseeker already allocated -> 0 stats granted, identical companion notable!
     res_marg_base = v7sim.eval_v7_build(
         late_nodes,
         "v8_ele_honed",
@@ -918,7 +920,7 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
         late_sup,
         detailed=True,
         lavianga_roll_pct=83.0,
-        jewel_loadout=[je.MegalomaniacJewel(notables=("Patient Barrier", "Beastial Skin"), socket_nid="31683")],
+        jewel_loadout=[je.MegalomaniacJewel(notables=("Throatseeker", "Patient Barrier"), socket_nid="31683")],
     )
     res_marg_barb = v7sim.eval_v7_build(
         late_nodes,
@@ -1087,7 +1089,7 @@ def test_time_lost_travel_scaling_cast_speed_and_emerald_bounds():
         )
         assert shared_attrs == (r_tl["attrs"]["str"], r_tl["attrs"]["dex"], r_tl["attrs"]["int"])
 
-    # Heart of the Well cast_speed speeds up Whispers/Eclipse cast times (increases sustained DPS slightly)
+    # Heart of the Well cast_speed speeds up Whispers/Eclipse cast times, lowering prepared-opener boss TTK
     chase_sup = _v8_nested()["chase"].get("supports", "v8_chase_eff2_cc2_vorana_ea2_rig2")
     hotw_cs = je.HeartOfTheWellJewel(
         socket_nid="31683",
@@ -1280,3 +1282,33 @@ def test_builder_main_end_to_end_with_disconnected_from_nothing_node(tmp_path, m
     xml_root = ET.fromstring((pob_dir / "invoker.xml").read_text())
     chase_spec = xml_root.findall("./Tree/Spec")[-1]
     assert "62230" in set(chase_spec.attrib["nodes"].split(","))
+
+
+def test_invoker_results_json_matches_fresh_post_jewel_eval():
+    """Persisted Early/Mid/Late/Chase metrics in invoker_results.json MUST match fresh eval_v7_build() 1-to-1."""
+    v8 = _v8_nested()
+    for tier_k in ("early", "mid", "late", "chase"):
+        saved = v8[tier_k]
+        assert saved.get("jewel_loadout"), f"{tier_k} missing persisted jewel_loadout"
+        jws = [v7sim.deserialize_jewel(d) for d in saved["jewel_loadout"]]
+        base = saved.get("jewel_base_nodes", saved["nodes"])
+        disc = saved.get("disconnected_nodes", [])
+        fresh = v7sim.eval_v7_build(
+            base,
+            saved["variant"],
+            tier_k,
+            saved["supports"],
+            detailed=True,
+            lavianga_roll_pct=75.0,
+            enforce_pool_floor=True,
+            jewel_loadout=jws,
+            disconnected_nodes=disc,
+        )
+        assert fresh is not None, f"{tier_k} fresh eval failed hard acceptance!"
+        assert saved["score"] == pytest.approx(fresh["score"], abs=1e-6)
+        assert saved["jewel_eval_score"] == pytest.approx(fresh["score"], abs=1e-6)
+        assert saved["offense"] == fresh["offense"]
+        assert saved["defenses"] == fresh["defenses"]
+        assert saved["sustain"] == fresh["sustain"]
+        assert saved["res"] == fresh["res"]
+        assert saved["attrs"] == json.loads(json.dumps(fresh["attrs"]))

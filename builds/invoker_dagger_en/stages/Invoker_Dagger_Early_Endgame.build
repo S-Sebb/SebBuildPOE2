@@ -1,8 +1,8 @@
 {
   "name": "Invoker Dagger Early Endgame",
   "author": "PoE2 1.0 Invoker Dagger v9.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2d8bd",
-  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala Relic | Act 3 Clarity | Act 4 Kaom's Lesson + 3x Res + 30% Mana Flask.\n\n<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice.\n<orange>{Boss:} Whispers of the Damned -> Eclipse -> hold Shadow Assault; weave Shroud while recharging (100% passive Thunder uptime).\n\n<rgb(110, 195, 255)>{Note:} Zero passive respecs from Act 6 -> Early (98 pts)! Cap Wind Dancer at Lv14 (103 Dex); unlock Expedition Vorana's Boon (+5% All Res).",
+  "link": "https://poe.ninja/poe2/pob/2d8e5",
+  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala Relic | Act 3 Clarity | Act 4 Kaom's Lesson + 3x Res + 30% Mana Flask.\n\n<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice.\n<orange>{Boss:} Whispers of the Damned -> Eclipse -> hold Shadow Assault; weave Shroud while recharging (100% passive Thunder uptime).\n\n<rgb(110, 195, 255)>{Note:} Zero passive node respecs from Act 6 -> Early (98 pts); swap 4 Campaign Str travel nodes -> Int once Heavy Belt + Amber Amulet cover Str (0 travel flips Early -> Chase). Cap Wind Dancer Lv14 (103 Dex); unlock Vorana's Boon (+5% All Res).",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -97,7 +97,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "energy_shield37",
@@ -127,7 +127,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "elemental32",
@@ -217,7 +217,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence66",
@@ -313,7 +313,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "unarmed5",
@@ -469,7 +469,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attributes25",

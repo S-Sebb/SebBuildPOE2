@@ -1,8 +1,8 @@
 {
   "name": "Invoker Dagger (Late Summary)",
   "author": "PoE2 1.0 Invoker Dagger v9.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2d8bd",
-  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Res + Mana Flask | Vorana's Boon (+5% All Res).\n\n<green>{Clear:} Shroud -> Shadow Assault + Herald of Ice (Her Declaration Intimidates packs on approach & Stealth exit).\n<orange>{Boss:} Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault.\n\n<rgb(110, 195, 255)>{Note:} Zero passive respecs! Keep Efficiency II + Chakra of Thought (+15% AS & 8% MoM) for effortless 0-OOM sustain on median 75% Lavianga roll. Cap Wind Dancer Lv14.",
+  "link": "https://poe.ninja/poe2/pob/2d8e5",
+  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Res + Mana Flask | Vorana's Boon (+5% All Res).\n\n<green>{Clear:} Shroud -> Shadow Assault + Herald of Ice (Her Declaration Intimidates packs on approach & Stealth exit).\n<orange>{Boss:} Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault.\n\n<rgb(110, 195, 255)>{Note:} Zero passive or travel respecs! Keep Efficiency II to maintain 0-OOM sustain without Conservative Casting alongside Chakra of Thought (+15% AS & 8% MoM) on median 75% Lavianga roll. Cap Wind Dancer Lv14.",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -118,7 +118,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "energy_shield37",
@@ -148,7 +148,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "elemental32",
@@ -252,7 +252,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence66",
@@ -369,7 +369,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "unarmed5",
@@ -569,7 +569,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals37",
@@ -614,7 +614,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "criticals15",
@@ -671,7 +671,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "shadow_stealth10",
@@ -738,7 +738,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity6",
@@ -746,7 +746,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "criticals90",
@@ -812,7 +812,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "elemental26",
@@ -920,7 +920,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{MAIN SKILL (5 Supports):} Efficiency II frees passive points for Chakra of Thought (+15% AS & 8% MoM), Crashing Wave, and Killer Instinct while sustaining effortlessly on median 75% Lavianga.",
+      "additional_text": "<orange>{MAIN SKILL (5 Supports):} Efficiency II maintains 0-OOM sustain on median 75% Lavianga without Conservative Casting, freeing passive points for Chakra of Thought (+15% AS & 8% MoM), Crashing Wave, and Killer Instinct.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemInspirationTwo",

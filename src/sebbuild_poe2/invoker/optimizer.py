@@ -505,7 +505,7 @@ def nested_prune_endgame(superset_nodes, target_budget, vk, tier, spk, req_jewel
 
 def build_nested_campaign(early_nodes):
     """Derive Acts 1-6 (19/35/55/69/79/88) as strictly monotonic Cycles=0, DeadAttr=0 connected subsets of Early (98p)!
-    Act 1 rushes Conservative Casting (34300) + nearest Monk attack/speed/damage notables so leveling feels crisp!"""
+    Act 1 rushes nearest Monk speed/damage/mana notables (Flow Like Water, Flow State, Concussive Attack, Crashing Wave)."""
     allowed = set(early_nodes) | {START}
     by_name = {v10.EFF_NODES[n].get("name", ""): n for n in early_nodes if v10.EFF_NODES[n].get("isNotable")}
 
@@ -534,7 +534,7 @@ def build_nested_campaign(early_nodes):
     budgets = {1: 19, 2: 35, 3: 55, 4: 69, 5: 79, 6: 88}
     # Priority milestones for smooth leveling (Mana + Speed + Damage first, then Ele/Crit, then ES/Shades!)
     milestones = {
-        1: ["Flow Like Water", "Flow State", "Conservative Casting", "Concussive Attack"],
+        1: ["Flow Like Water", "Flow State", "Concussive Attack", "Crashing Wave"],
         2: [
             "Essence of the Mountain",
             "Essence of the Storm",
@@ -1681,6 +1681,7 @@ def main() -> None:
     )
     prev_protected_base: set[str] = set(camp[6])
     prev_required_disc: set[str] = set()
+    final_by_tier: dict[str, dict] = {}
     for tier_k, r_obj in [
         ("early", win_early),
         ("mid", win_mid),
@@ -1702,12 +1703,15 @@ def main() -> None:
         )
         prev_protected_base = set(jopt["base_nodes"])
         prev_required_disc = set(jopt["disconnected_nodes"])
-        r_obj["jewel_loadout"] = jopt["serialized_loadout"]
-        r_obj["jewel_base_nodes"] = jopt["base_nodes"]
-        r_obj["disconnected_nodes"] = jopt["disconnected_nodes"]
-        r_obj["jewel_total_price_div"] = jopt["total_price_div"]
-        r_obj["jewel_per_price_div"] = jopt["per_jewel_prices"]
-        r_obj["jewel_eval_score"] = jopt["winning_score"]
+        final_obj = dict(jopt["eval_result"])
+        final_obj["pre_jewel_score"] = r_obj["score"]
+        final_obj["jewel_loadout"] = jopt["serialized_loadout"]
+        final_obj["jewel_base_nodes"] = jopt["base_nodes"]
+        final_obj["disconnected_nodes"] = jopt["disconnected_nodes"]
+        final_obj["jewel_total_price_div"] = jopt["total_price_div"]
+        final_obj["jewel_per_price_div"] = jopt["per_jewel_prices"]
+        final_obj["jewel_eval_score"] = jopt["winning_score"]
+        final_by_tier[tier_k] = final_obj
         fams = [j["family"] for j in jopt["serialized_loadout"]]
         print(
             f"  Jewels {tier_k:<5}: sc={jopt['winning_score']:.4f} (vs rare {jopt['baseline_rare_score']:.4f}) | "
@@ -1719,10 +1723,10 @@ def main() -> None:
     res_fp = _P.INVOKER_RESULTS_JSON
     res_all = json.loads(res_fp.read_text())
     res_all["v8_2_nested"] = {
-        "early": win_early,
-        "mid": win_mid,
-        "late": win_late,
-        "chase": win_chase,
+        "early": final_by_tier["early"],
+        "mid": final_by_tier["mid"],
+        "late": final_by_tier["late"],
+        "chase": final_by_tier["chase"],
         "campaign_nodes": {str(k): v for k, v in camp.items()},
     }
     res_fp.write_text(json.dumps(res_all, indent=2) + "\n")
