@@ -452,7 +452,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{BOOTS:} Highest Movement Speed (18-23%), Elemental Resistances, and Life."
+      "additional_text": "<green>{BOOTS:} Highest Movement Speed (15%), Elemental Resistances, and Life."
     },
     {
       "inventory_id": "Amulet1",

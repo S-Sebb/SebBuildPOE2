@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 PoE2 1.0.0 Overhauled Invoker Dagger (v10) Literal Item Engine.
 
@@ -783,7 +782,7 @@ def build_dagger_loadout(
                 "Mid Shadow Sash",
                 "Heavy Belt",
                 "Belts",
-                [("Fecund", (162.0,)), ("of the Titan", (31.0,)), ("of Magma", (39.0,)), ("of the Lightning", (39.0,))],
+                [("Fecund", (162.0,)), ("of the Titan", (33.0,)), ("of Magma", (39.0,)), ("of the Lightning", (39.0,))],
                 [],
                 quality=0,
             )
@@ -795,7 +794,7 @@ def build_dagger_loadout(
                 "Shadow Sash",
                 "Heavy Belt",
                 "Belts",
-                [("Fecund", (166.0,)), ("of the Titan", (32.0,)), ("of Tzteosh", (43.0,)), ("of Ephij", (43.0,))],
+                [("Fecund", (166.0,)), ("of the Titan", (33.0,)), ("of Tzteosh", (43.0,)), ("of Ephij", (43.0,))],
                 [],
                 quality=0,
             )
@@ -856,6 +855,27 @@ def aggregate_dagger_loadout(items: list[LiteralItem]) -> dict[str, any]:
     agg["weapon_aps"] = 0.5 * (mh.computed_local.get("aps", 1.8) + oh.computed_local.get("aps", 1.8))
     agg["weapon_crit"] = 0.5 * (mh.computed_local.get("crit_chance", 15.0) + oh.computed_local.get("crit_chance", 15.0))
     agg["has_lunaris_ambush"] = mh.base_name == "Crescent Dagger" or oh.base_name == "Crescent Dagger"
+    # Per-item attribute contributions & base requirements for strict zero self-equipping gap checks
+    slot_attr_reqs: list[dict[str, int | str]] = []
+    for it in items:
+        base = v2.BASES.get(it.base_name)
+        if base is None:
+            continue
+        slot_attr_reqs.append(
+            {
+                "slot": it.slot,
+                "name": it.name,
+                "base_name": it.base_name,
+                "req_lv": int(it.req_lv),
+                "req_str": int(base.req_str),
+                "req_dex": int(base.req_dex),
+                "req_int": int(base.req_int),
+                "give_str": int(it.computed_global.get("str", 0.0)),
+                "give_dex": int(it.computed_global.get("dex", 0.0)),
+                "give_int": int(it.computed_global.get("int", 0.0)),
+            }
+        )
+    agg["slot_attr_reqs"] = slot_attr_reqs
     # Prism of Belief +2 Shadow Assault already parsed in _v10_dagger_parse!
     return agg
 

@@ -1,25 +1,14 @@
-from sebbuild_poe2.core import paths as _P
-
-#!/usr/bin/env python3
 """
 PoE2 1.0 Invoker Dagger v10 — Exact Simulator & Fast Exhaustive Tree Optimizer.
-Compares 4 zero-respec Invoker Dagger architectures at Late (Lv92, 115 pts) and Chase (Lv96, 119 pts):
-  1. blizzard_grace_hinekora  (I am the Blizzard + Sunder + EE + Lead me through Grace + Hinekora's Sight)
-  2. grace_protect_hinekora   (Sunder + EE + Lead me through Grace + Protect me from Harm + Hinekora's Sight)
-  3. blizzard_grace_rare      (Blizzard + Sunder + EE + Grace + Rare +3 Melee Amulet)
-  4. blizzard_thunder_solar   (Blizzard + Thunder + Sunder + EE + Solar +48 Spirit Amulet)
-Enforces 100% honest PoE2 1.0 rules:
-  - Strict Eclipse Mana Sustain (0 Phys Mana Leech during 100% Cold-converted Eclipse!)
-    via Celestial Concoction anoint + Lavianga's Spirits 20Q (33.3/s base) + Clarity II (+20 Sp, +50% Mana Regen) + Efficiency II!
-  - Regular Shades ONLY echo Ambush attacks (never non-Ambush swings!).
-  - Exact Spirit budget, exact global +5/support attribute pool, exact 75/75/75/75 Res, zero jewel double-counting!
 """
+
 import json
 import math
 import re
 import time
 from collections import defaultdict, deque
 
+from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.invoker import items_base as dit
 
 TREE_PATH = str(_P.TREE_JSON)
@@ -36,7 +25,8 @@ def lua_round(x):
 
 # ===== VERBATIM PoE2 1.0 SHADOW ASSAULT TABLE (parsed directly from Shadow_Assault.txt) =====
 def _load_sa_tables():
-    txt = open(str(_P.POE2DB_DIR / "Shadow_Assault.txt")).read()
+    with open(str(_P.POE2DB_DIR / "Shadow_Assault.txt")) as f:
+        txt = f.read()
     lines = [l.strip() for l in txt.splitlines() if l.strip()]
     idx = lines.index("Shades have 20 maximum Life") + 1
     out_s, out_d, out_m = {}, {}, {}
@@ -586,6 +576,18 @@ def parse_node_stats(node):
             d["cold_res"] += v
             d["light_res"] += v
             continue
+        m = re.search(r"^\+(\d+)% to fire resistance$", low)
+        if m:
+            d["fire_res"] += float(m.group(1))
+            continue
+        m = re.search(r"^\+(\d+)% to cold resistance$", low)
+        if m:
+            d["cold_res"] += float(m.group(1))
+            continue
+        m = re.search(r"^\+(\d+)% to lightning resistance$", low)
+        if m:
+            d["light_res"] += float(m.group(1))
+            continue
         m = re.search(r"\+(\d+)% to chaos resistance$", low)
         if m:
             d["chaos_res"] += float(m.group(1))
@@ -593,6 +595,18 @@ def parse_node_stats(node):
         m = re.search(r"(\d+)% increased magnitude of shock", low)
         if m:
             d["shock_mag"] += float(m.group(1))
+            continue
+        m = re.search(r"^(\d+)% increased magnitude of chill you inflict$", low)
+        if m:
+            d["chill_mag"] += float(m.group(1))
+            continue
+        m = re.search(r"^(\d+)% increased freeze buildup$", low)
+        if m:
+            d["freeze_buildup_inc"] += float(m.group(1))
+            continue
+        m = re.search(r"^(\d+)% increased chance to shock$", low)
+        if m:
+            d["shock_chance_inc"] += float(m.group(1))
             continue
     return dict(d)
 
@@ -647,14 +661,13 @@ def build_monk_graph():
         ):
             continue
         csi = n.get("classStartIndex")
-        if csi is not None:
-            if (isinstance(csi, list) and cidx not in csi) or (isinstance(csi, int) and csi != cidx):
-                continue
+        if csi is not None and ((isinstance(csi, list) and cidx not in csi) or (isinstance(csi, int) and csi != cidx)):
+            continue
         valid.add(nid)
     adj_s = defaultdict(set)
     for nid in valid:
         n = eff[nid]
-        nbrs = set(str(x) for x in n.get("out", []) + n.get("in", []))
+        nbrs = {str(x) for x in n.get("out", []) + n.get("in", [])}
         for c in n.get("connections", []):
             if isinstance(c, dict) and "to" in c:
                 nbrs.add(str(c["to"]))
@@ -722,8 +735,8 @@ def _norm_dagger_gear(tier, use_solar, use_hinekora):
         "flat_ar": float(raw["gear_local_armour"]),
         "flat_ev": float(raw["gear_local_evasion"]) + float(gl.get("global_flat_ev", 0.0)),
         "flat_es": float(raw["gear_local_es"]) + float(gl.get("global_flat_es", 0.0)),
-        "body_ev": int(round(raw["body_local_evasion"])),
-        "body_es": int(round(raw["body_local_es"])),
+        "body_ev": round(raw["body_local_evasion"]),
+        "body_es": round(raw["body_local_es"]),
         "helm_es": float(raw["helm_local_es"]),
         "gear_es_pct": float(gl.get("inc_es", 0.0)),
         "fire_res": int(gl.get("fire_res", 0)),
@@ -1530,7 +1543,7 @@ def eval_invoker_build(
                     below_max_dark=below_dark,
                     return_split=True,
                 )
-                sh_s, sh_s_ph = hand_dmg(
+                sh_s, _sh_s_ph = hand_dmg(
                     mh,
                     sa_d_ad,
                     cw_s,
@@ -1559,7 +1572,7 @@ def eval_invoker_build(
                     ss_norm_mana += step_spend
                 _advance_mana(dt_d, False, step_spend, hit_tot=sh_p, hit_phys=sh_p_ph)
                 _gain_dark_and_glory(3.0 * dt_d)
-                cw_inf = min(10, int(round(2.0 * n_sh * hit_chance)))
+                cw_inf = min(10, round(2.0 * n_sh * hit_chance))
                 if cw_inf > 0:
                     cw_events.append((t_now + 8.0, cw_inf))
                 shroud_amb_ready = False
@@ -1638,7 +1651,7 @@ def eval_invoker_build(
                 )
                 h_d = 2.0 * h_one + n_sh * (2.0 * d_one)
                 p_tr = 1.0 - (1.0 - hit_chance * (1.0 if inev else get_crit(cw_s, False, below_dark))) ** 2
-                cw_inf = min(10, int(round(2.0 * n_sh * hit_chance)))
+                cw_inf = min(10, round(2.0 * n_sh * hit_chance))
                 if cw_inf > 0:
                     cw_events.append((t_now + 8.0, cw_inf))
             p_ee = _ee_try_trigger(t_now, p_tr, ee_cds)
@@ -1738,7 +1751,7 @@ def eval_invoker_build(
                 ss_ecl_dmg += tot_h
                 ss_ecl_mana += step_spend
             _advance_mana(dt_d, True, step_spend, hit_tot=p_one, hit_phys=p_ph)
-            cw_inf = min(10, int(round(2.0 * n_sh * hit_chance)))
+            cw_inf = min(10, round(2.0 * n_sh * hit_chance))
             if cw_inf > 0:
                 cw_events.append((t_now + 8.0, cw_inf))
 
@@ -1781,7 +1794,6 @@ def eval_invoker_build(
 
     mana_cost_ecl = sn["ecl_mana_spent"] / max(0.01, sn["ecl_time_tot"])
     mana_cost_norm = sn["norm_mana_spent"] / max(0.01, sn["norm_time_tot"])
-    mana_cost_max = max(mana_cost_ecl, mana_cost_norm)
     mana_rec_ecl = base_reg_ecl + lav_ecl + (sn["m_leech_rec_ecl"] / max(0.01, sn["ecl_time_tot"]))
     mana_rec_norm = base_reg_norm + lav_norm + (sn["m_leech_rec_norm"] / max(0.01, sn["norm_time_tot"]))
     sustain_ok_exact = mana_rec_ecl >= mana_cost_ecl and mana_rec_norm >= mana_cost_norm and min_mana_pool > 0.05 * mana

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 PoE2 1.0 Invoker Dagger v8.2 — Audited Zero-Respec 10-Stage Build Generator (English), PoB2 XML Exporter & Hard Legality Gate.
 
@@ -846,7 +845,7 @@ def stage_skill_bar(stage: int, res_stage: dict | None = None) -> list[tuple[str
     ecl_dur_v = res_stage["offense"]["ecl_dur_s"] if res_stage else 7.1
     rech_v = res_stage["offense"]["recharge_s"] if res_stage else 17.8
     vaaled_tag = ", Lv21 / 20% Quality" if stage == 10 else ""
-    unb_dur_stage = {8: 13.23, 9: 13.37, 10: 13.50}.get(stage, 13.37)
+    unb_dur_stage = {8: 13.23, 9: 13.37, 10: 13.37}.get(stage, 13.37)
     if stage == 7:
         sa_sups = ["Efficiency II", "Close Combat II", "Elemental Armament II", "Rapid Attacks II", "Ice Bite II"]
         sa_note = "<orange>{MAIN SKILL (5 Supports):} Triple-Ele Honed Daggers (1.90 APS) + Ice Bite II (+30% Extra Cold on Freeze, NO Fire/Light penalty!). Optional clear swap: Magnified Area II."
@@ -873,10 +872,11 @@ def stage_skill_bar(stage: int, res_stage: dict | None = None) -> list[tuple[str
         else "<green>{30 SPIRIT — CAP AT LV14 (103 Dex):} Gives the full 30% more Evasion at 3 stages without needing 157 Dex."
     )
 
+    shroud_lv = {7: 17, 8: 19, 9: 20, 10: 20}[stage]
     shroud_end_note = (
-        "<rgb(110, 195, 255)>{STEALTH & GLORY (Lv20 + 20Q = 7.5s CD, or Lv1 + Second Wind II for 2 dashes):} +10 Darkness (+15 Glory w/ Rune of Renown); exiting Stealth refreshes Her Declaration."
+        f"<rgb(110, 195, 255)>{{STEALTH & GLORY (Lv{shroud_lv} + 20Q = 7.5s CD, or Lv1 + Second Wind II for 2 dashes):}} +10 Darkness (+15 Glory w/ Rune of Renown); exiting Stealth refreshes Her Declaration."
         if stage >= 9
-        else "<rgb(110, 195, 255)>{STEALTH & GLORY (Lv20 + 20Q = 7.5s CD, or Lv1 + Second Wind II for 2 dashes):} +10 Darkness per Stealth (+15 Glory w/ Rune of Renown in Mid+)."
+        else f"<rgb(110, 195, 255)>{{STEALTH & GLORY (Lv{shroud_lv} + 20Q = 7.5s CD, or Lv1 + Second Wind II for 2 dashes):}} +10 Darkness per Stealth (+15 Glory w/ Rune of Renown in Mid+)."
     )
     whisp_end_note = (
         f"<orange>{{ECLIPSE OPENER (4.3s CD{vaaled_tag}):}} Cast right before Eclipse (+60% Extra Chaos on your opening strikes)."
@@ -1008,6 +1008,15 @@ def stage_gear_slots(stage: int, early_items, mid_items, late_items, chase_items
             if stage <= 5
             else "<rgb(110, 195, 255)>{ARMOUR (Act 6):} Cap 75% Elemental Resistances + flat Life, and collect high EV/ES Assassin Garb + ES Tiara for Lead me through Grace."
         )
+        # Exact PoE2DB Boots_dex_int.json ilvl-legal Movement Speed tiers (35% Hellion's requires ilvl 82!)
+        camp_boot_ms = {
+            1: "10-15%",
+            2: "15%",
+            3: "15-20%",
+            4: "20-25%",
+            5: "25%",
+            6: "25-30%",
+        }
         return [
             _slot_obj("Weapon1", weps[stage], x=0),
             _slot_obj("Weapon1", weps[stage], x=1),
@@ -1019,7 +1028,7 @@ def stage_gear_slots(stage: int, early_items, mid_items, late_items, chase_items
             ),
             _slot_obj(
                 "Boots1",
-                f"<green>{{BOOTS:}} Highest Movement Speed ({10 + stage * 4}-{15 + stage * 4}%), Elemental Resistances, and Life.",
+                f"<green>{{BOOTS:}} Highest Movement Speed ({camp_boot_ms[stage]}), Elemental Resistances, and Life.",
             ),
             _slot_obj(
                 "Amulet1",
@@ -1064,10 +1073,15 @@ def stage_gear_slots(stage: int, early_items, mid_items, late_items, chase_items
         "Ring2": "Ring 2",
         "Belt1": "Belt",
     }
+    from sebbuild_poe2.maa_sword import items_base as v2
+
     for it in items_src:
         if it.slot.startswith("Jewel"):
             continue
         lines = []
+        base_def = v2.BASES.get(it.base_name)
+        if base_def and base_def.implicit_lines:
+            lines.extend(base_def.implicit_lines)
         if it.anoint_name:
             lines.append(f"Anoint: {it.anoint_name}")
         if it.augments:
@@ -1129,6 +1143,122 @@ STAGE_META = {
 }
 
 
+# Verbatim PoE2DB 1.0 campaign XML daggers (every mod verified against Daggers.json ilvl tiers & Daggers.txt base implicits!)
+CAMPAIGN_XML_DAGGERS: dict[int, tuple[str, str, int, list[str], list[str]]] = {
+    1: (
+        "Act 1 Starter Dagger",
+        "Simple Dagger",
+        16,
+        [],
+        [
+            "Adds 4 to 8 Cold Damage",  # Chilled (ilvl 8: 3-5 to 6-9 Cold)
+            "Adds 5 to 9 Physical Damage",  # Burnished (ilvl 8: 4-6 to 7-11 Phys)
+            "8% increased Attack Speed",  # of Ease (ilvl 11: 8-10% AS)
+        ],
+    ),
+    2: (
+        "Act 2 Cold Dagger",
+        "Engraved Knife",
+        28,
+        ["Damage of Ambushing Hits with this weapon is Lucky"],
+        [
+            "Adds 8 to 14 Cold Damage",  # Icy (ilvl 16: 6-9 to 10-16 Cold)
+            "Adds 7 to 13 Physical Damage",  # Polished (ilvl 16: 6-9 to 11-16 Phys)
+            "11% increased Attack Speed",  # of Mastery (ilvl 22: 11-13% AS)
+        ],
+    ),
+    3: (
+        "Act 3 Obsidian Dagger",
+        "Obsidian Dagger",
+        44,
+        ["Ambushing Hits with this weapon inflict Bleeding"],
+        [
+            "Adds 13 to 21 Cold Damage",  # Frigid (ilvl 33: 11-15 to 17-24 Cold)
+            "Adds 2 to 44 Lightning Damage",  # Crackling (ilvl 33: 1-2 to 36-52 Light)
+            "12% increased Attack Speed",  # of Mastery (ilvl 22: 11-13% AS)
+        ],
+    ),
+    4: (
+        "Act 4 Shadow Kris",
+        "Phantom Kris",
+        54,
+        ["+6 to Maximum Darkness"],
+        [
+            "Adds 25 to 39 Cold Damage",  # Frozen (ilvl 54: 22-29 to 34-44 Cold)
+            "Adds 22 to 34 Fire Damage",  # Flaming (ilvl 46: 20-24 to 32-37 Fire)
+            "14% increased Attack Speed",  # of Renown (ilvl 30: 14-16% AS)
+        ],
+    ),
+    5: (
+        "Act 5 Parrying Dagger",
+        "Parrying Dagger",
+        60,
+        ["Grants Skill: Parry"],
+        [
+            "Adds 33 to 52 Cold Damage",  # Glaciated (ilvl 60: 31-38 to 47-59 Cold)
+            "Adds 3 to 72 Lightning Damage",  # Arcing (ilvl 54: 1-4 to 63-82 Light)
+            "15% increased Attack Speed",  # of Renown (ilvl 30: 14-16% AS)
+        ],
+    ),
+    6: (
+        "Act 6 Cinquedea",
+        "Cinquedea",
+        65,
+        ["Extracts up to 1 additional Impales on Hit"],
+        [
+            "Adds 35 to 54 Cold Damage",  # Glaciated (ilvl 60: 31-38 to 47-59 Cold)
+            "Adds 28 to 48 Fire Damage",  # Scorching (ilvl 54: 25-33 to 38-54 Fire)
+            "16% increased Attack Speed",  # of Renown (ilvl 30: 14-16% AS)
+        ],
+    ),
+}
+
+# Exact PoE2DB Daggers.txt base requirements for Acts 1-6 campaign daggers: (req_lv, req_str, req_dex, req_int)
+CAMPAIGN_DAGGER_REQS: dict[int, tuple[int, int, int, int]] = {
+    1: (10, 0, 15, 11),  # Simple Dagger
+    2: (27, 0, 33, 24),  # Engraved Knife
+    3: (33, 0, 39, 29),  # Obsidian Dagger
+    4: (49, 0, 57, 40),  # Phantom Kris
+    5: (54, 0, 62, 44),  # Parrying Dagger
+    6: (61, 0, 69, 49),  # Cinquedea
+}
+
+
+def assert_endgame_defense_floor(tier: str, res: dict) -> None:
+    """MAJ-2 hard acceptance gate: Defense Pool must meet tier floor (5800/6200/6800/7000)."""
+    floor = v7sim.POOL_FLOORS[tier]
+    assert res is not None and res["defenses"]["pool"] >= floor, (
+        f"Invoker {tier} failed hard defense pool floor: {res['defenses']['pool'] if res else None} < {floor}"
+    )
+
+
+def assert_no_self_equip_gaps(stage: int, char_lv: int, attrs: tuple[int, int, int], items_list=None) -> None:
+    """Verify every equipped item satisfies req_lv and Str/Dex/Int strictly BEFORE its own attributes."""
+    from sebbuild_poe2.maa_sword import items_base as v2
+
+    tot_s, tot_d, tot_i = attrs
+    if stage <= 6:
+        rlv, rs, rd, ri = CAMPAIGN_DAGGER_REQS[stage]
+        d_name = CAMPAIGN_XML_DAGGERS[stage][1]
+        assert char_lv >= rlv and tot_s >= rs and tot_d >= rd and tot_i >= ri, (
+            f"Stage {stage} campaign dagger {d_name} req Lv{rlv} ({rs}S/{rd}D/{ri}I) > Lv{char_lv} ({tot_s}S/{tot_d}D/{tot_i}I)"
+        )
+        return
+    assert items_list is not None
+    for it in items_list:
+        base = v2.BASES.get(it.base_name)
+        if base is None:
+            continue
+        assert it.req_lv <= char_lv, f"Stage {stage} item {it.name} req Lv{it.req_lv} > Lv{char_lv}"
+        pre_s = tot_s - int(it.computed_global.get("str", 0.0))
+        pre_d = tot_d - int(it.computed_global.get("dex", 0.0))
+        pre_i = tot_i - int(it.computed_global.get("int", 0.0))
+        assert pre_s >= base.req_str and pre_d >= base.req_dex and pre_i >= base.req_int, (
+            f"Stage {stage} self-equipping gap on {it.slot} {it.name} ({it.base_name}): "
+            f"pre-item attrs {pre_s}S/{pre_d}D/{pre_i}I < req {base.req_str}S/{base.req_dex}D/{base.req_int}I"
+        )
+
+
 def assert_stage_legal(stage: int, sbar: list[tuple[str, list[str], str]], tot_s: int, tot_d: int, tot_i: int):
     name, _, char_lv, _, max_st, sp_cap, _ = STAGE_META[stage]
     max_sups_allowed = 2 if stage == 1 else (3 if stage in (2, 3) else (4 if stage <= 6 else 5))
@@ -1144,7 +1274,7 @@ def assert_stage_legal(stage: int, sbar: list[tuple[str, list[str], str]], tot_s
         res_eff = 1.20 if (sk_name == "Ghost Dance" and stage >= 7) else 1.0
         res_mult = 0.90 if "Dialla's Desire" in sups else 1.0
         if base_res > 0:
-            sp_tot += int(math.floor(((base_res + host_add) * res_mult / res_eff) + 0.5))
+            sp_tot += math.floor(((base_res + host_add) * res_mult / res_eff) + 0.5)
         min_lv = GEM_ATTR_PROFILE[sk_name][0]
         assert GEM_REQ_LV[min_lv] <= char_lv, f"{name}: {sk_name} min Lv{min_lv} > Lv{char_lv}"
         seen_cats: set[str] = set()
@@ -1320,51 +1450,7 @@ def generate_pob2_xml(stages_data: list[dict], early_items, mid_items, late_item
                 smap[nid] = item_id
                 item_id += 1
         if s <= 6:
-            camp_dags = {
-                1: (
-                    "Act 1 Starter Dagger",
-                    "Simple Dagger",
-                    16,
-                    [],
-                    ["Adds 4 to 8 Cold Damage", "Adds 5 to 9 Physical Damage", "8% increased Attack Speed"],
-                ),
-                2: (
-                    "Act 2 Cold Dagger",
-                    "Engraved Knife",
-                    28,
-                    [],
-                    ["Adds 10 to 18 Cold Damage", "Adds 7 to 13 Physical Damage", "10% increased Attack Speed"],
-                ),
-                3: (
-                    "Act 3 Obsidian Dagger",
-                    "Obsidian Dagger",
-                    44,
-                    ["Ambushing Hits with this weapon inflict Bleeding"],
-                    ["Adds 16 to 28 Cold Damage", "Adds 12 to 24 Lightning Damage", "12% increased Attack Speed"],
-                ),
-                4: (
-                    "Act 4 Shadow Kris",
-                    "Phantom Kris",
-                    54,
-                    ["+6 to Maximum Darkness"],
-                    ["Adds 24 to 42 Cold Damage", "Adds 18 to 36 Fire Damage", "14% increased Attack Speed"],
-                ),
-                5: (
-                    "Act 5 Parrying Dagger",
-                    "Parrying Dagger",
-                    60,
-                    ["Grants Skill: Parry"],
-                    ["Adds 30 to 52 Cold Damage", "Adds 22 to 44 Lightning Damage", "15% increased Attack Speed"],
-                ),
-                6: (
-                    "Act 6 Cinquedea",
-                    "Cinquedea",
-                    65,
-                    ["Extracts up to 1 additional Impales on Hit"],
-                    ["Adds 36 to 62 Cold Damage", "Adds 28 to 54 Fire Damage", "16% increased Attack Speed"],
-                ),
-            }
-            d_name, d_base, d_ilvl, d_imps, d_mods = camp_dags[s]
+            d_name, d_base, d_ilvl, d_imps, d_mods = CAMPAIGN_XML_DAGGERS[s]
             for wslot in ("Weapon 1", "Weapon 2"):
                 iel = ET.SubElement(items_el, "Item", id=str(item_id))
                 d_lines = (
@@ -1410,7 +1496,7 @@ def generate_pob2_xml(stages_data: list[dict], early_items, mid_items, late_item
                         "Quality: 20",
                         "Item Level: 75",
                         "Implicits: 0",
-                        "70% reduced Amount Recovered",
+                        "75% reduced Amount Recovered",
                         "Cannot be Used, but applies its Effect constantly",
                     ],
                 ),
@@ -1587,11 +1673,32 @@ def main():
         )
         return tm
 
+    # Compute live legal attribute splits via audited sim (zero self-equipping gaps + hard defense pool floors!)
+    live_endgame_specs = [
+        (7, "early", "v8_ele_early", "v8_eff2_cc2_ea2_rapid2_ib2"),
+        (8, "mid", "v8_ele_honed", "v8_eff2_cc2_ea2_rapid2_ib2"),
+        (9, "late", "v8_ele_honed", "v8_late_cc2_vorana_ea2_rapid2_ib2"),
+        (10, "chase", "v8_ele_honed", "v8_chase_cc2_vorana_ea2_rig2_ib2"),
+    ]
+    live_splits: dict[int, tuple[int, int, int]] = {}
+    for st_i, tier_k, vk_k, spk_k in live_endgame_specs:
+        r_live = v7sim.eval_v7_build(
+            stages_nodes[st_i],
+            vk_k,
+            tier_k,
+            spk_k,
+            detailed=True,
+            lavianga_roll_pct=75.0,
+            enforce_pool_floor=True,
+        )
+        assert_endgame_defense_floor(tier_k, r_live)
+        live_splits[st_i] = tuple(r_live["attrs"]["split"])
+
     travel_maps: dict[int, dict[str, str]] = {s: travel_map_camp for s in range(1, 7)}
-    travel_maps[7] = build_endgame_travel_map(7, stages_nodes[7], res_early_opt["attrs"]["split"], travel_maps[6])
-    travel_maps[8] = build_endgame_travel_map(8, stages_nodes[8], res_mid_opt["attrs"]["split"], travel_maps[7])
-    travel_maps[9] = build_endgame_travel_map(9, stages_nodes[9], res_late_opt["attrs"]["split"], travel_maps[8])
-    travel_maps[10] = build_endgame_travel_map(10, stages_nodes[10], res_chase_opt["attrs"]["split"], travel_maps[9])
+    travel_maps[7] = build_endgame_travel_map(7, stages_nodes[7], list(live_splits[7]), travel_maps[6])
+    travel_maps[8] = build_endgame_travel_map(8, stages_nodes[8], list(live_splits[8]), travel_maps[7])
+    travel_maps[9] = build_endgame_travel_map(9, stages_nodes[9], list(live_splits[9]), travel_maps[8])
+    travel_maps[10] = build_endgame_travel_map(10, stages_nodes[10], list(live_splits[10]), travel_maps[9])
     for s in (7, 8, 9, 10):
         shared_a = [n for n in stages_nodes[s - 1] if n in v10.ATTR_NODES and n in travel_maps[s]]
         flips = sum(1 for n in shared_a if travel_maps[s][n] != travel_maps[s - 1][n])
@@ -1637,6 +1744,7 @@ def main():
         detailed=True,
         lavianga_roll_pct=75.0,
         attr_split_override=_split_for(stages_nodes[7], travel_maps[7]),
+        enforce_pool_floor=True,
     )
     res_mid = v7sim.eval_v7_build(
         stages_nodes[8],
@@ -1646,6 +1754,7 @@ def main():
         detailed=True,
         lavianga_roll_pct=75.0,
         attr_split_override=_split_for(stages_nodes[8], travel_maps[8]),
+        enforce_pool_floor=True,
     )
     res_late = v7sim.eval_v7_build(
         stages_nodes[9],
@@ -1655,6 +1764,7 @@ def main():
         detailed=True,
         lavianga_roll_pct=75.0,
         attr_split_override=_split_for(stages_nodes[9], travel_maps[9]),
+        enforce_pool_floor=True,
     )
     res_chase = v7sim.eval_v7_build(
         stages_nodes[10],
@@ -1664,13 +1774,15 @@ def main():
         detailed=True,
         lavianga_roll_pct=75.0,
         attr_split_override=_split_for(stages_nodes[10], travel_maps[10]),
+        enforce_pool_floor=True,
     )
-    for lbl, st_i, rr in [
-        ("Early", 7, res_early),
-        ("Mid", 8, res_mid),
-        ("Late", 9, res_late),
-        ("Chase", 10, res_chase),
+    for lbl, tier_k, st_i, rr in [
+        ("Early", "early", 7, res_early),
+        ("Mid", "mid", 8, res_mid),
+        ("Late", "late", 9, res_late),
+        ("Chase", "chase", 10, res_chase),
     ]:
+        assert_endgame_defense_floor(tier_k, rr)
         assert (
             rr is not None
             and rr["sustain"]["sustain_ok"]
@@ -1690,15 +1802,17 @@ def main():
         )
 
     res_by_stage = {7: res_early, 8: res_mid, 9: res_late, 10: res_chase}
+    items_by_stage = {7: early_items, 8: mid_items, 9: late_items, 10: chase_items}
     stages_data = []
     for s in range(1, 11):
-        name, fname, char_lv, asc_key, max_st, sp_cap, g_attrs = STAGE_META[s]
+        name, fname, char_lv, asc_key, _max_st, sp_cap, g_attrs = STAGE_META[s]
         reg_nodes = stages_nodes[s]
         asc_nodes = ASC_STAGES[asc_key]
         tmap = travel_maps[s]
         sbar = stage_skill_bar(s, res_stage=res_by_stage.get(s))
         tot_s, tot_d, tot_i = calc_stage_attrs(reg_nodes, tmap, g_attrs)
         sp_used, sup_pool = assert_stage_legal(s, sbar, tot_s, tot_d, tot_i)
+        assert_no_self_equip_gaps(s, char_lv, (tot_s, tot_d, tot_i), items_list=items_by_stage.get(s))
         stages_data.append(
             {
                 "stage": s,
