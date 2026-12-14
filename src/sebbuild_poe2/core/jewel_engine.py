@@ -26,7 +26,7 @@ import json
 import math
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import ClassVar, Literal
 
@@ -3335,3 +3335,218 @@ def validate_jewel_loadout(
         errors=tuple(errors),
         disconnected_report=disc_report,
     )
+
+
+# ---------------------------------------------------------------------------
+# PoE2DB-Strict Standard Rare Jewel Pool, Roll Quality & Publishability (shared by every build)
+# ---------------------------------------------------------------------------
+
+#: PoE2 allows 4 explicit mods on a Rare Jewel, but published builds may only assume <= 3 *ideal* mods.
+STANDARD_RARE_PUBLISHABLE_MAX_MODS: int = 3
+
+
+@dataclass(frozen=True)
+class RareJewelPoolSpec:
+    """Exact PoE2DB 1.0 roll range for one canonical Standard Rare Jewel `stat_key` on one base."""
+
+    stat_key: str
+    base_type: str
+    affix_type: Literal["prefix", "suffix"]
+    mod_family: str
+    name: str
+    min_val: float
+    max_val: float
+    template: str
+
+
+#: (PoE2DB `Name`, first `ModFamilyList` entry) -> canonical `RareJewelMod.stat_key` (union of Invoker + MAA keys).
+STANDARD_RARE_POE2DB_TO_STAT_KEY: dict[tuple[str, str], str] = {
+    ("Angry", "MaximumRage"): "max_rage",
+    ("Empowering", "ExertedAttackDamage"): "inc_empowered",
+    ("Clashing", "MeleeDamage"): "inc_melee",
+    ("Combat", "AttackDamage"): "inc_attack",
+    ("Sharpened", "PhysicalDamagePercent"): "inc_phys",
+    ("Vicious", "SpecificWeaponDamage"): "inc_sword",
+    ("Lethal", "SpecificWeaponDamage"): "inc_dagger",
+    ("Armoured", "IncreasedPhysicalDamageReductionRatingPercent"): "inc_armour",
+    ("Blasting", "AreaOfEffect"): "inc_aoe",
+    ("Flaming", "FireDamagePercentage"): "inc_fire",
+    ("Chilling", "ColdDamagePercentage"): "inc_cold",
+    ("Humming", "LightningDamagePercentage"): "inc_light",
+    ("Chaotic", "IncreasedChaosDamage"): "inc_chaos",
+    ("Prismatic", "ElementalDamagePercent"): "inc_ele",
+    ("Shattering", "ArmourBreak"): "inc_armour_break",
+    ("Accurate", "IncreasedAccuracyPercent"): "inc_acc",
+    ("Evasive", "EvasionRatingPercent"): "inc_evasion",
+    ("Shimmering", "EnergyShieldPercent"): "inc_es",
+    ("Serene", "EnergyShieldDelay"): "faster_es_start",
+    ("Surprising", "AmbushDamage"): "inc_ambush",
+    ("Slaying", "DamageVsRareOrUnique"): "inc_dmg_vs_rare_unique",
+    ("Deepening", "ShadeLife"): "shade_life",
+    ("of Night", "ShadeDuration"): "shade_duration",
+    ("of Potency", "CriticalStrikeMultiplier"): "inc_crit_dmg",
+    ("of Raging", "RageOnHit"): "rage_on_melee_hit",
+    ("of Frenzy", "LifeLeech"): "inc_life_leeched",
+    ("of Regeneration", "LifeRegenerationRate"): "inc_life_regen_rate",
+    ("of the Phoenix", "MaximumFireResist"): "max_fire_res",
+    ("of the Kraken", "MaximumColdResist"): "max_cold_res",
+    ("of the Leviathan", "MaximumLightningResistance"): "max_light_res",
+    ("of Rallying", "WarcryCooldownSpeed"): "warcry_cdr",
+    ("of Lungs", "WarcrySpeed"): "warcry_speed",
+    ("of Haemophilia", "BleedDuration"): "inc_bleed_dur",
+    ("of Resonating", "ArmourBreakDuration"): "inc_armour_break_dur",
+    ("of Alacrity", "IncreasedAttackSpeed"): "inc_as",
+    ("of Enchanting", "IncreasedCastSpeed"): "inc_cast_speed",
+    ("of Chronomancy", "CooldownRecovery"): "cdr",
+    ("of Speed", "MovementVelocity"): "inc_ms",
+    ("of Thirsting", "ManaLeechAmount"): "inc_mana_leeched",
+    ("of Energy", "ManaRegeneration"): "mana_regen_pct",
+    ("of Mind", "DamageRemovedFromManaBeforeLife"): "mom_pct",
+    ("of Enduring", "AilmentThreshold"): "inc_ele_ailment_threshold",
+    ("of Withstanding", "IncreasedStunThreshold"): "inc_stun_threshold",
+}
+
+#: Legacy optimizer aliases -> canonical key (Invoker historically used different names for the same mods).
+STANDARD_RARE_STAT_KEY_ALIASES: dict[str, str] = {
+    "es_pct": "inc_es",
+    "crit_multi": "inc_crit_dmg",
+    "attack_speed": "inc_as",
+    "evasion_pct": "inc_evasion",
+}
+
+_STD_RARE_POOL_CACHE: dict[Path, dict[str, dict[str, RareJewelPoolSpec]]] = {}
+
+
+def canonical_rare_jewel_stat_key(stat_key: str) -> str:
+    return STANDARD_RARE_STAT_KEY_ALIASES.get(stat_key, stat_key)
+
+
+def load_standard_rare_jewel_pool(mods_dir: Path = _P.MODS_DIR) -> dict[str, dict[str, RareJewelPoolSpec]]:
+    """Load exact roll ranges from `data/poe2db_1.0/mods_json/{Ruby,Emerald,Sapphire}.json` (cached per dir)."""
+    key = Path(mods_dir).resolve()
+    if key in _STD_RARE_POOL_CACHE:
+        return _STD_RARE_POOL_CACHE[key]
+    pool: dict[str, dict[str, RareJewelPoolSpec]] = {}
+    for base in sorted(STANDARD_RARE_BASE_TYPES):
+        raw = json.loads((key / f"{base}.json").read_text(encoding="utf-8"))
+        bmap: dict[str, RareJewelPoolSpec] = {}
+        for entry in raw:
+            name = str(entry.get("Name", ""))
+            fams = entry.get("ModFamilyList") or []
+            fam = str(fams[0]) if fams else ""
+            skey = STANDARD_RARE_POE2DB_TO_STAT_KEY.get((name, fam))
+            if skey is None:
+                continue
+            plain = _HTML_TAG_RE.sub("", str(entry.get("str", ""))).strip()
+            m_rng = _RANGE_RE.search(plain)
+            if m_rng:
+                lo, hi = float(m_rng.group(1)), float(m_rng.group(2))
+            else:
+                m_one = _SINGLE_NUM_RE.search(plain)
+                if not m_one:
+                    continue
+                lo = hi = float(m_one.group(1))
+            atype: Literal["prefix", "suffix"] = (
+                "prefix" if str(entry.get("ModGenerationTypeID", "")) == "1" else "suffix"
+            )
+            bmap[skey] = RareJewelPoolSpec(skey, base, atype, fam, name, lo, hi, plain)
+        pool[base] = bmap
+    _STD_RARE_POOL_CACHE[key] = pool
+    return pool
+
+
+def compute_rare_mod_roll_quality(
+    base_type: str, stat_key: str, value: float, *, mods_dir: Path = _P.MODS_DIR
+) -> float:
+    """Exact `[0, 1]` roll position from PoE2DB bounds; raises `KeyError` for mods absent from the base's pool."""
+    spec = load_standard_rare_jewel_pool(mods_dir).get(base_type, {}).get(canonical_rare_jewel_stat_key(stat_key))
+    if spec is None:
+        raise KeyError(f"{stat_key!r} is not a PoE2DB 1.0 {base_type} Jewel modifier")
+    return _roll_quality(float(value), spec.min_val, spec.max_val)
+
+
+def recompute_standard_rare_jewel(jewel: StandardRareJewel, *, mods_dir: Path = _P.MODS_DIR) -> StandardRareJewel:
+    """Return a copy whose every `roll_quality` is re-derived from PoE2DB (unknown mods are left untouched)."""
+    mods = []
+    for m in jewel.mods:
+        try:
+            q = compute_rare_mod_roll_quality(jewel.base_type, m.stat_key, m.value, mods_dir=mods_dir)
+        except KeyError:
+            mods.append(m)
+            continue
+        mods.append(replace(m, roll_quality=q))
+    return replace(jewel, mods=tuple(mods))
+
+
+def validate_standard_rare_jewel_poe2db(jewel: StandardRareJewel, *, mods_dir: Path = _P.MODS_DIR) -> list[str]:
+    """Validate pool membership, affix type, duplicate family, range, and *exact* PoE2DB-derived `roll_quality`."""
+    bmap = load_standard_rare_jewel_pool(mods_dir).get(jewel.base_type)
+    if bmap is None:
+        return [f"Unknown StandardRareJewel base_type {jewel.base_type!r}"]
+    errors: list[str] = []
+    seen_fams: set[str] = set()
+    for mod in jewel.mods:
+        spec = bmap.get(canonical_rare_jewel_stat_key(mod.stat_key))
+        if spec is None:
+            errors.append(
+                f"StandardRareJewel ({jewel.base_type}) {mod.stat_key!r} is not in PoE2DB {jewel.base_type}.json"
+            )
+            continue
+        if mod.affix_type != spec.affix_type:
+            errors.append(
+                f"StandardRareJewel ({jewel.base_type}) {mod.stat_key!r} affix_type={mod.affix_type!r}, "
+                f"PoE2DB '{spec.name}' is a {spec.affix_type}"
+            )
+        if spec.mod_family in seen_fams:
+            errors.append(f"StandardRareJewel ({jewel.base_type}) duplicate mod family {spec.mod_family!r}")
+        seen_fams.add(spec.mod_family)
+        if not (spec.min_val <= float(mod.value) <= spec.max_val):
+            errors.append(
+                f"StandardRareJewel ({jewel.base_type}) {mod.stat_key!r}={mod.value} outside PoE2DB range "
+                f"[{spec.min_val:g}, {spec.max_val:g}]"
+            )
+            continue
+        expected = _roll_quality(float(mod.value), spec.min_val, spec.max_val)
+        if abs(float(mod.roll_quality) - expected) > 1e-6:
+            errors.append(
+                f"StandardRareJewel ({jewel.base_type}) {mod.stat_key!r}={mod.value:g} declares roll_quality="
+                f"{mod.roll_quality:.4f} but PoE2DB [{spec.min_val:g}, {spec.max_val:g}] gives {expected:.4f}"
+            )
+    return errors
+
+
+def validate_standard_rare_jewel_publishability(jewel: StandardRareJewel, *, mods_dir: Path = _P.MODS_DIR) -> list[str]:
+    """Publishing gate: `<= STANDARD_RARE_PUBLISHABLE_MAX_MODS` ideal mods, legal affix split + PoE2DB validation."""
+    errors: list[str] = []
+    if len(jewel.mods) > STANDARD_RARE_PUBLISHABLE_MAX_MODS:
+        errors.append(
+            f"StandardRareJewel has {len(jewel.mods)} ideal mods; publishable builds assume at most "
+            f"{STANDARD_RARE_PUBLISHABLE_MAX_MODS} (PoE2 permits 4, but 4 ideal mods is unrealistic)"
+        )
+    p = sum(1 for m in jewel.mods if m.affix_type == "prefix")
+    s = sum(1 for m in jewel.mods if m.affix_type == "suffix")
+    if jewel.has_liquid_contempt_fracture:
+        if not ((p <= 2 and s <= 2) or (p <= 3 and s <= 1) or (p <= 1 and s <= 3)):
+            errors.append(f"StandardRareJewel illegal fractured split {p}P/{s}S")
+    elif p > 2 or s > 2:
+        errors.append(f"StandardRareJewel illegal split {p}P/{s}S (max 2P/2S without Liquid Contempt fracture)")
+    errors.extend(validate_standard_rare_jewel_poe2db(jewel, mods_dir=mods_dir))
+    return errors
+
+
+def resolve_time_lost_grant_spec(
+    grant: TimeLostGrant,
+    *,
+    base_type: str,
+    is_desecrated: bool = False,
+    mods_dir: Path = _P.MODS_DIR,
+) -> TimeLostModSpec | None:
+    """Public wrapper resolving a `TimeLostGrant` to its unique PoE2DB 1.0 spec (or `None` if unresolvable)."""
+    spec, _ = _validate_time_lost_grant(
+        grant,
+        base_type=base_type,
+        expected_target=None if is_desecrated else grant.target,
+        is_desecrated=is_desecrated,
+        mods_dir=mods_dir,
+    )
+    return spec
