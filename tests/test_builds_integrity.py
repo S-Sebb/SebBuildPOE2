@@ -101,7 +101,14 @@ def test_invoker_pack_schema_topology_and_legality():
             flips = [nid for nid, lbl in prev_travel.items() if nid in cur_travel and cur_travel[nid] != lbl]
             if idx == 6:
                 # Act 6 -> Early: exact mathematical minimum 4 Str->Int travel swaps once Heavy Belt + Amber Amulet cover Str
-                assert len(flips) <= 4, f"{fn} has {len(flips)} travel flips from Act 6 (> 4): {flips}"
+                assert len(flips) == 4, f"{fn} expected exactly 4 travel flips from Act 6, got {len(flips)}: {flips}"
+                for nid in flips:
+                    assert prev_travel[nid] == "Select Strength (+5 Str)", (
+                        f"{fn} flip on {nid} started as {prev_travel[nid]!r}, expected Strength"
+                    )
+                    assert cur_travel[nid] == "Select Intelligence (+5 Int)", (
+                        f"{fn} flip on {nid} ended as {cur_travel[nid]!r}, expected Intelligence"
+                    )
             else:
                 assert not flips, f"{fn} has non-monotonic travel attribute flips: {flips}"
         prev_travel = cur_travel

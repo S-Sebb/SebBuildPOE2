@@ -8216,7 +8216,7 @@
   },
   "v8_2_nested": {
     "early": {
-      "score": 0.6022,
+      "score": 0.6036,
       "variant": "v8_ele_early",
       "label": "v8.0 Early Triple-Ele Honed (Blizzard+Sunder+Thunder+Grace | 100% passive)",
       "tier": "early",
@@ -8244,13 +8244,13 @@
       "points": 98,
       "jewels": 2,
       "attrs": {
-        "str": 45,
-        "dex": 111,
-        "int": 145,
+        "str": 55,
+        "dex": 106,
+        "int": 140,
         "split": [
-          0,
-          15,
-          18
+          2,
+          14,
+          17
         ],
         "n_attr": 33,
         "req_s": 35,
@@ -8271,30 +8271,30 @@
         "chaos": 71
       },
       "defenses": {
-        "life": 2101,
+        "life": 2122,
         "es": 4234,
         "overflow_es_150": 4234,
-        "mom_pool_static": 183,
-        "mom_pool_combat": 183,
-        "pool": 6335,
-        "pool_with_mom": 6518,
-        "pool_meditate_150": 6335,
-        "pool_meditate_150_with_mom": 6518,
+        "mom_pool_static": 185,
+        "mom_pool_combat": 185,
+        "pool": 6356,
+        "pool_with_mom": 6541,
+        "pool_meditate_150": 6356,
+        "pool_meditate_150_with_mom": 6541,
         "ev_static": 5090,
         "ev_wd3": 6617,
         "ev_combat": 5090,
         "ev_chance_static": 16.6,
         "ev_chance_wd3": 23.3,
         "ev_chance_combat": 17.9,
-        "phys_mh_static": 6518,
-        "phys_mh_meditate_150": 6518,
-        "ele_mh": 26072,
-        "ele_mh_meditate_150": 26072,
-        "chaos_mh": 15176,
-        "chaos_mh_meditate_150": 15176,
-        "ehp_static": 7811,
-        "ehp_combat": 7940,
-        "ehp_meditate_150": 7811,
+        "phys_mh_static": 6541,
+        "phys_mh_meditate_150": 6541,
+        "ele_mh": 26164,
+        "ele_mh_meditate_150": 26164,
+        "chaos_mh": 15255,
+        "chaos_mh_meditate_150": 15255,
+        "ehp_static": 7839,
+        "ehp_combat": 7968,
+        "ehp_meditate_150": 7839,
         "cloak_guard": 0
       },
       "offense": {
@@ -8334,7 +8334,7 @@
         "inc_aoe_pct": 0.0
       },
       "sustain": {
-        "mana": 1049,
+        "mana": 1038,
         "cost_div": 1.0,
         "tot_mreg_pct": 272.0,
         "flask_mana_rec_inc": 0.0,
@@ -8344,9 +8344,9 @@
         "oom_events": 0,
         "mana_cost_ecl": 114.6,
         "mana_cost_norm": 144.8,
-        "rec_ecl": 156.1,
-        "rec_norm": 156.1,
-        "min_mana_pct": 91.9,
+        "rec_ecl": 154.5,
+        "rec_norm": 154.5,
+        "min_mana_pct": 91.8,
         "sustain_ok": true,
         "lav75_stress_ok": true
       },
@@ -8690,10 +8690,10 @@
         1.8,
         1.08
       ],
-      "jewel_eval_score": 0.6022
+      "jewel_eval_score": 0.6036
     },
     "mid": {
-      "score": 1.3008,
+      "score": 1.3036,
       "variant": "v8_ele_honed",
       "label": "v8.0 Triple-Ele Honed + Sunder + Unbound + Clarity2 | Rare Garb + Tiara",
       "tier": "mid",
@@ -8721,13 +8721,13 @@
       "points": 108,
       "jewels": 2,
       "attrs": {
-        "str": 46,
-        "dex": 118,
-        "int": 163,
+        "str": 56,
+        "dex": 123,
+        "int": 148,
         "split": [
-          0,
-          13,
-          20
+          2,
+          14,
+          17
         ],
         "n_attr": 33,
         "req_s": 40,
@@ -8748,30 +8748,30 @@
         "chaos": 75
       },
       "defenses": {
-        "life": 2113,
+        "life": 2134,
         "es": 4631,
         "overflow_es_150": 4631,
-        "mom_pool_static": 184,
-        "mom_pool_combat": 184,
-        "pool": 6744,
-        "pool_with_mom": 6928,
-        "pool_meditate_150": 6744,
-        "pool_meditate_150_with_mom": 6928,
+        "mom_pool_static": 186,
+        "mom_pool_combat": 186,
+        "pool": 6765,
+        "pool_with_mom": 6951,
+        "pool_meditate_150": 6765,
+        "pool_meditate_150_with_mom": 6951,
         "ev_static": 8808,
         "ev_wd3": 11450,
         "ev_combat": 8808,
         "ev_chance_static": 31.2,
         "ev_chance_wd3": 38.5,
         "ev_chance_combat": 32.2,
-        "phys_mh_static": 6928,
-        "phys_mh_meditate_150": 6928,
-        "ele_mh": 27712,
-        "ele_mh_meditate_150": 27712,
-        "chaos_mh": 18450,
-        "chaos_mh_meditate_150": 18450,
-        "ehp_static": 10064,
-        "ehp_combat": 10223,
-        "ehp_meditate_150": 10064,
+        "phys_mh_static": 6951,
+        "phys_mh_meditate_150": 6951,
+        "ele_mh": 27804,
+        "ele_mh_meditate_150": 27804,
+        "chaos_mh": 18542,
+        "chaos_mh_meditate_150": 18542,
+        "ehp_static": 10098,
+        "ehp_combat": 10257,
+        "ehp_meditate_150": 10098,
         "cloak_guard": 0
       },
       "offense": {
@@ -8811,7 +8811,7 @@
         "inc_aoe_pct": 0.0
       },
       "sustain": {
-        "mana": 1021,
+        "mana": 989,
         "cost_div": 1.0,
         "tot_mreg_pct": 237.0,
         "flask_mana_rec_inc": 0.0,
@@ -8821,9 +8821,9 @@
         "oom_events": 0,
         "mana_cost_ecl": 130.9,
         "mana_cost_norm": 163.4,
-        "rec_ecl": 239.5,
-        "rec_norm": 239.5,
-        "min_mana_pct": 91.7,
+        "rec_ecl": 235.2,
+        "rec_norm": 235.2,
+        "min_mana_pct": 91.5,
         "sustain_ok": true,
         "lav75_stress_ok": true
       },
@@ -9187,10 +9187,10 @@
         11.78,
         1.8
       ],
-      "jewel_eval_score": 1.3008
+      "jewel_eval_score": 1.3036
     },
     "late": {
-      "score": 2.9947,
+      "score": 3.0006,
       "variant": "v8_ele_honed",
       "label": "v8.0 Triple-Ele Honed + Sunder + Unbound + Clarity2 | Rare Garb + Tiara",
       "tier": "late",
@@ -9218,13 +9218,13 @@
       "points": 115,
       "jewels": 3,
       "attrs": {
-        "str": 46,
-        "dex": 114,
-        "int": 179,
+        "str": 56,
+        "dex": 134,
+        "int": 149,
         "split": [
-          0,
-          10,
-          23
+          2,
+          14,
+          17
         ],
         "n_attr": 33,
         "req_s": 40,
@@ -9245,30 +9245,30 @@
         "chaos": 75
       },
       "defenses": {
-        "life": 2228,
+        "life": 2249,
         "es": 5139,
         "overflow_es_150": 5139,
-        "mom_pool_static": 194,
-        "mom_pool_combat": 194,
-        "pool": 7367,
-        "pool_with_mom": 7561,
-        "pool_meditate_150": 7367,
-        "pool_meditate_150_with_mom": 7561,
+        "mom_pool_static": 196,
+        "mom_pool_combat": 196,
+        "pool": 7388,
+        "pool_with_mom": 7584,
+        "pool_meditate_150": 7388,
+        "pool_meditate_150_with_mom": 7584,
         "ev_static": 7779,
         "ev_wd3": 10113,
         "ev_combat": 7779,
         "ev_chance_static": 27.7,
         "ev_chance_wd3": 35.0,
         "ev_chance_combat": 29.6,
-        "phys_mh_static": 7561,
-        "phys_mh_meditate_150": 7561,
-        "ele_mh": 30244,
-        "ele_mh_meditate_150": 30244,
-        "chaos_mh": 19966,
-        "chaos_mh_meditate_150": 19966,
-        "ehp_static": 10462,
-        "ehp_combat": 10738,
-        "ehp_meditate_150": 10462,
+        "phys_mh_static": 7584,
+        "phys_mh_meditate_150": 7584,
+        "ele_mh": 30336,
+        "ele_mh_meditate_150": 30336,
+        "chaos_mh": 20058,
+        "chaos_mh_meditate_150": 20058,
+        "ehp_static": 10494,
+        "ehp_combat": 10771,
+        "ehp_meditate_150": 10494,
         "cloak_guard": 0
       },
       "offense": {
@@ -9308,7 +9308,7 @@
         "inc_aoe_pct": 35.0
       },
       "sustain": {
-        "mana": 1092,
+        "mana": 1029,
         "cost_div": 1.0,
         "tot_mreg_pct": 242.0,
         "flask_mana_rec_inc": 0.0,
@@ -9318,9 +9318,9 @@
         "oom_events": 0,
         "mana_cost_ecl": 188.3,
         "mana_cost_norm": 229.8,
-        "rec_ecl": 252.6,
-        "rec_norm": 252.6,
-        "min_mana_pct": 90.4,
+        "rec_ecl": 244.0,
+        "rec_norm": 244.0,
+        "min_mana_pct": 89.4,
         "sustain_ok": true,
         "lav75_stress_ok": true
       },
@@ -9715,10 +9715,10 @@
         38.0,
         22.0
       ],
-      "jewel_eval_score": 2.9947
+      "jewel_eval_score": 3.0006
     },
     "chase": {
-      "score": 7.697,
+      "score": 7.7113,
       "variant": "v8_ele_honed",
       "label": "v8.0 Triple-Ele Honed + Sunder + Unbound + Clarity2 | Rare Garb + Tiara",
       "tier": "chase",
@@ -9746,13 +9746,13 @@
       "points": 119,
       "jewels": 3,
       "attrs": {
-        "str": 45,
-        "dex": 115,
-        "int": 182,
+        "str": 55,
+        "dex": 135,
+        "int": 152,
         "split": [
-          0,
-          10,
-          23
+          2,
+          14,
+          17
         ],
         "n_attr": 33,
         "req_s": 40,
@@ -9773,30 +9773,30 @@
         "chaos": 75
       },
       "defenses": {
-        "life": 2008,
+        "life": 2029,
         "es": 5585,
         "overflow_es_150": 5585,
-        "mom_pool_static": 175,
-        "mom_pool_combat": 175,
-        "pool": 7593,
-        "pool_with_mom": 7768,
-        "pool_meditate_150": 7593,
-        "pool_meditate_150_with_mom": 7768,
+        "mom_pool_static": 176,
+        "mom_pool_combat": 176,
+        "pool": 7614,
+        "pool_with_mom": 7790,
+        "pool_meditate_150": 7614,
+        "pool_meditate_150_with_mom": 7790,
         "ev_static": 8486,
         "ev_wd3": 11032,
         "ev_combat": 8486,
         "ev_chance_static": 30.1,
         "ev_chance_wd3": 37.5,
         "ev_chance_combat": 32.0,
-        "phys_mh_static": 7768,
-        "phys_mh_meditate_150": 7768,
-        "ele_mh": 31072,
-        "ele_mh_meditate_150": 31072,
-        "chaos_mh": 19902,
-        "chaos_mh_meditate_150": 19902,
-        "ehp_static": 11117,
-        "ehp_combat": 11426,
-        "ehp_meditate_150": 11117,
+        "phys_mh_static": 7790,
+        "phys_mh_meditate_150": 7790,
+        "ele_mh": 31160,
+        "ele_mh_meditate_150": 31160,
+        "chaos_mh": 19990,
+        "chaos_mh_meditate_150": 19990,
+        "ehp_static": 11149,
+        "ehp_combat": 11459,
+        "ehp_meditate_150": 11149,
         "cloak_guard": 0
       },
       "offense": {
@@ -9836,7 +9836,7 @@
         "inc_aoe_pct": 35.0
       },
       "sustain": {
-        "mana": 1178,
+        "mana": 1115,
         "cost_div": 1.0,
         "tot_mreg_pct": 242.0,
         "flask_mana_rec_inc": 0.0,
@@ -9846,9 +9846,9 @@
         "oom_events": 0,
         "mana_cost_ecl": 186.6,
         "mana_cost_norm": 229.8,
-        "rec_ecl": 264.4,
-        "rec_norm": 264.4,
-        "min_mana_pct": 89.9,
+        "rec_ecl": 255.8,
+        "rec_norm": 255.8,
+        "min_mana_pct": 89.3,
         "sustain_ok": true,
         "lav75_stress_ok": true
       },
@@ -10280,7 +10280,7 @@
         180.0,
         160.0
       ],
-      "jewel_eval_score": 7.697
+      "jewel_eval_score": 7.7113
     },
     "campaign_nodes": {
       "1": [

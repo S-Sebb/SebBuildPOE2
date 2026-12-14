@@ -1285,11 +1285,30 @@ def test_builder_main_end_to_end_with_disconnected_from_nothing_node(tmp_path, m
 
 
 def test_invoker_results_json_matches_fresh_post_jewel_eval():
-    """Persisted Early/Mid/Late/Chase metrics in invoker_results.json MUST match fresh eval_v7_build() 1-to-1."""
+    """Persisted Early/Mid/Late/Chase metrics in invoker_results.json MUST match fresh eval_v7_build() on the shipped travel map 1-to-1."""
+    tree = json.loads(P.TREE_JSON.read_text())
+    id2nid = {v["id"]: str(k) for k, v in tree["nodes"].items() if str(k).isdigit() and "id" in v}
+    lbl2attr = {
+        "Select Strength (+5 Str)": "str",
+        "Select Dexterity (+5 Dex)": "dex",
+        "Select Intelligence (+5 Int)": "int",
+    }
+    stage_files = {
+        "early": "Invoker_Dagger_Early_Endgame.build",
+        "mid": "Invoker_Dagger_Mid_Endgame.build",
+        "late": "Invoker_Dagger_Late_Endgame.build",
+        "chase": "Invoker_Dagger_Chase.build",
+    }
     v8 = _v8_nested()
-    for tier_k in ("early", "mid", "late", "chase"):
+    for tier_k, fname in stage_files.items():
         saved = v8[tier_k]
         assert saved.get("jewel_loadout"), f"{tier_k} missing persisted jewel_loadout"
+        doc = json.loads((P.INVOKER_STAGES_DIR / fname).read_text())
+        tmap = {
+            id2nid[p["id"]]: lbl2attr[p["additional_text"]]
+            for p in doc["passives"]
+            if p.get("additional_text") in lbl2attr
+        }
         jws = [v7sim.deserialize_jewel(d) for d in saved["jewel_loadout"]]
         base = saved.get("jewel_base_nodes", saved["nodes"])
         disc = saved.get("disconnected_nodes", [])
@@ -1301,6 +1320,7 @@ def test_invoker_results_json_matches_fresh_post_jewel_eval():
             detailed=True,
             lavianga_roll_pct=75.0,
             enforce_pool_floor=True,
+            travel_map=tmap,
             jewel_loadout=jws,
             disconnected_nodes=disc,
         )
