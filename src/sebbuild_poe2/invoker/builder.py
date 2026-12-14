@@ -19,8 +19,10 @@ import re
 import sys
 import zlib
 from collections import deque
+from collections.abc import Sequence
 
 from sebbuild_poe2.core import export_helpers as exp3
+from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.invoker import items as v7it
 from sebbuild_poe2.invoker import sim as v7sim
@@ -1301,6 +1303,367 @@ def assert_stage_legal(stage: int, sbar: list[tuple[str, list[str], str]], tot_s
     return sp_tot, (sup_s, sup_d, sup_i)
 
 
+_RING_DISPLAY_NAMES: dict[str, str] = {
+    "very_small": "Very Small",
+    "small": "Small",
+    "medium_small": "Medium-Small",
+    "medium": "Medium",
+    "medium_large": "Medium-Large",
+    "large": "Large",
+    "very_large": "Very Large",
+    "massive": "Massive",
+}
+
+_FLESH_CRUCIBLE_PENALTY_LABELS: dict[str, str] = {
+    "less_damage": "Damage",
+    "less_defences": "Global Defences",
+    "less_life": "Maximum Life",
+    "less_mana": "Maximum Mana",
+    "less_ms": "Movement Speed",
+    "less_spirit": "Maximum Spirit",
+}
+
+_CORRUPT_IMPLICIT_TEMPLATES: dict[str, str] = {
+    "strength": "+{v} to Strength",
+    "dexterity": "+{v} to Dexterity",
+    "intelligence": "+{v} to Intelligence",
+    "fire_res": "+{v}% to Fire Resistance",
+    "cold_res": "+{v}% to Cold Resistance",
+    "lightning_res": "+{v}% to Lightning Resistance",
+    "chaos_res": "+{v}% to Chaos Resistance",
+    "immune_maim": "You cannot be Maimed",
+    "cannot_be_hindered": "You cannot be Hindered",
+    "corrupted_blood_immunity": "Corrupted Blood cannot be inflicted on you",
+    "cannot_be_blinded": "You cannot be Blinded",
+}
+
+_RARE_MOD_TEMPLATES: dict[str, str] = {
+    "es_pct": "{v}% increased maximum Energy Shield",
+    "energy_shield": "{v}% increased maximum Energy Shield",
+    "evasion_pct": "{v}% increased Evasion Rating",
+    "evasion": "{v}% increased Evasion Rating",
+    "crit_multi": "{v}% increased Critical Damage Bonus",
+    "critical_damage": "{v}% increased Critical Damage Bonus",
+    "crit_chance_inc": "{v}% increased Critical Hit Chance",
+    "attack_speed": "{v}% increased Attack Speed",
+    "skill_speed": "{v}% increased Skill Speed",
+    "inc_dagger": "{v}% increased Damage with Daggers",
+    "damage_dagger": "{v}% increased Damage with Daggers",
+    "inc_ele": "{v}% increased Elemental Damage",
+    "elemental_damage": "{v}% increased Elemental Damage",
+    "inc_cold": "{v}% increased Cold Damage",
+    "inc_light": "{v}% increased Lightning Damage",
+    "inc_fire": "{v}% increased Fire Damage",
+    "inc_attack": "{v}% increased Attack Damage",
+    "inc_melee": "{v}% increased Melee Damage",
+    "inc_ambush": "{v}% increased Damage with Ambushing Skills",
+    "inc_aoe": "{v}% increased Area of Effect",
+    "mana_regen_pct": "{v}% increased Mana Regeneration Rate",
+    "flask_mana_rec_inc": "{v}% increased Mana Recovery from Flasks",
+    "mom_pct": "{v}% of Damage is taken from Mana before Life",
+    "shade_dur_inc": "{v}% increased Shade Duration",
+    "max_cold_res": "+{v}% to Maximum Cold Resistance",
+    "max_fire_res": "+{v}% to Maximum Fire Resistance",
+    "max_light_res": "+{v}% to Maximum Lightning Resistance",
+}
+
+
+def _fmt_num(val: float) -> str:
+    return str(round(val)) if abs(val - round(val)) < 1e-6 else f"{val:g}"
+
+
+def _subst_rolled_description(desc: str, value: float) -> str:
+    """Substitute a rolled value into a PoE2DB range template like '(9-15)% increased ...'."""
+    v_str = _fmt_num(value)
+    return re.sub(r"\(\d+(?:\.\d+)?[—–-]\d+(?:\.\d+)?\)", v_str, desc, count=1)
+
+
+def _format_corrupt_implicit_line(ci: je.CorruptImplicit) -> str:
+    tmpl = _CORRUPT_IMPLICIT_TEMPLATES.get(ci.key)
+    if tmpl is None:
+        return f"{ci.key}: {_fmt_num(ci.value)}"
+    return tmpl.format(v=_fmt_num(ci.value))
+
+
+def _format_time_lost_grant_line(grant: je.TimeLostGrant, base_type: str, *, is_desecrated: bool = False) -> str:
+    prefix = (
+        "Small Passive Skills in Radius also grant "
+        if grant.target == "small"
+        else "Notable Passive Skills in Radius also grant "
+    )
+    specs = je.get_time_lost_mod_specs(base_type, desecrated_only=is_desecrated)
+    for sp in specs:
+        if (
+            (not grant.mod_family or sp.mod_family == grant.mod_family)
+            and (not grant.name or sp.name == grant.name)
+            and (not grant.description_match or grant.description_match.casefold() in sp.description.casefold())
+            and sp.target == grant.target
+            and sp.affix_type == grant.affix_type
+        ):
+            return prefix + _subst_rolled_description(sp.description, grant.value)
+    tmpl = _RARE_MOD_TEMPLATES.get(grant.stat_key, f"{grant.stat_key} +{{v}}")
+    return prefix + tmpl.format(v=_fmt_num(grant.value))
+
+
+def format_pob2_jewel(jewel: je.Jewel, geom: je.PassiveTreeGeometry | None = None) -> str:
+    """Format any `core.jewel_engine.Jewel` (all 8 unique/Time-Lost families + Standard Rare) as exact PoB2 item text."""
+    g = geom if geom is not None else je.get_default_geometry()
+    imps: list[str] = []
+    if jewel.corrupt_implicit is not None:
+        imps.append(_format_corrupt_implicit_line(jewel.corrupt_implicit))
+
+    if isinstance(jewel, je.FromNothingJewel):
+        ks = g.canonical_keystone_name(jewel.keystone_name)
+        lines = [
+            "Rarity: UNIQUE",
+            "From Nothing",
+            "Diamond",
+            "Item Level: 80",
+            f"Implicits: {len(imps)}",
+            *imps,
+            f"Passives in Radius of {ks} can be Allocated without being connected to your tree",
+            "Limited to: 1",
+            "Corrupted",
+        ]
+        return "\n".join(lines)
+
+    if isinstance(jewel, je.ControlledMetamorphosisJewel):
+        ring_lbl = _RING_DISPLAY_NAMES.get(jewel.ring_name, jewel.ring_name)
+        lines = [
+            "Rarity: UNIQUE",
+            "Controlled Metamorphosis",
+            "Diamond",
+            "Item Level: 80",
+            f"Implicits: {len(imps)}",
+            *imps,
+            f"Only affects Passives in {ring_lbl} Ring",
+            "Passives in Radius can be Allocated without being connected to your tree",
+            f"{_fmt_num(jewel.all_ele_res_penalty)}% to all Elemental Resistances",
+            "Limited to: 1",
+        ]
+        if jewel.corrupt_implicit is not None:
+            lines.append("Corrupted")
+        return "\n".join(lines)
+
+    if isinstance(jewel, je.TimeLostJewel):
+        base_name = f"Time-Lost {jewel.base_type}"
+        radius_prefix = {"small": "", "medium": "Greater ", "large": "Grand "}.get(jewel.radius_tier, "")
+        title = f"{radius_prefix}{base_name}"
+        mods: list[str] = []
+        if jewel.radius_tier == "medium":
+            mods.append("Only affects Passives in Medium Ring")
+        elif jewel.radius_tier == "large":
+            mods.append("Only affects Passives in Large Ring")
+            mods.append("25% reduced Effect of Small Passive Skills in Radius")
+        if jewel.small_effect_pct > 0.0:
+            mods.append(f"Small Passive Skills in Radius have {_fmt_num(jewel.small_effect_pct)}% increased Effect")
+        if jewel.notable_effect_pct > 0.0:
+            mods.append(f"Notable Passive Skills in Radius have {_fmt_num(jewel.notable_effect_pct)}% increased Effect")
+        for gr in jewel.small_grants:
+            mods.append(_format_time_lost_grant_line(gr, jewel.base_type, is_desecrated=False))
+        for gr in jewel.notable_grants:
+            mods.append(_format_time_lost_grant_line(gr, jewel.base_type, is_desecrated=False))
+        if jewel.desecrated_mod is not None:
+            mods.append(_format_time_lost_grant_line(jewel.desecrated_mod, jewel.base_type, is_desecrated=True))
+        lines = [
+            "Rarity: RARE",
+            title,
+            base_name,
+            "Item Level: 80",
+            f"Implicits: {len(imps)}",
+            *imps,
+            *mods,
+        ]
+        if jewel.corrupt_implicit is not None:
+            lines.append("Corrupted")
+        return "\n".join(lines)
+
+    if isinstance(jewel, je.PrismOfBeliefJewel):
+        sk = je.canonicalize_poe2_skill_name(jewel.skill_name)
+        lines = [
+            "Rarity: UNIQUE",
+            "Prism of Belief",
+            "Diamond",
+            "Item Level: 80",
+            f"Implicits: {len(imps)}",
+            *imps,
+            f"+{jewel.level_bonus} to Level of all {sk} Skills",
+            "Limited to: 1",
+            "Corrupted",
+        ]
+        return "\n".join(lines)
+
+    if isinstance(jewel, je.FleshCrucibleJewel):
+        ks = g.canonical_keystone_name(jewel.keystone_name)
+        pen_lbl = _FLESH_CRUCIBLE_PENALTY_LABELS.get(jewel.penalty_type, jewel.penalty_type)
+        lines = [
+            "Rarity: UNIQUE",
+            "Flesh Crucible",
+            "Diamond",
+            "Item Level: 80",
+            f"Implicits: {len(imps)}",
+            *imps,
+            f"Allocates {ks}",
+            f"{_fmt_num(jewel.penalty_pct)}% less {pen_lbl}",
+            "Limited to: 1",
+            "Corrupted",
+        ]
+        return "\n".join(lines)
+
+    if isinstance(jewel, je.MegalomaniacJewel):
+        notable_lines = []
+        for entry in jewel.notables:
+            nid = g.resolve_anointable_notable_nid(entry)
+            nm = str(g.anointable_notables[nid].get("name", entry))
+            notable_lines.append(f"Allocates {nm}")
+        lines = [
+            "Rarity: UNIQUE",
+            "Megalomaniac",
+            "Diamond",
+            "Item Level: 80",
+            f"Implicits: {len(imps)}",
+            *imps,
+            *notable_lines,
+            "Limited to: 1",
+            "Corrupted",
+        ]
+        return "\n".join(lines)
+
+    if isinstance(jewel, je.AgainstTheDarknessJewel):
+        mod_lines = []
+        for roll in jewel.mods:
+            spec = je.AGAINST_THE_DARKNESS_MODS[roll.mod_key]
+            mod_lines.append(_subst_rolled_description(spec.description, roll.value))
+        lines = [
+            "Rarity: UNIQUE",
+            "Against the Darkness",
+            "Time-Lost Diamond",
+            "Item Level: 80",
+            f"Implicits: {len(imps)}",
+            *imps,
+            *mod_lines,
+            "Limited to: 1",
+        ]
+        if jewel.corrupt_implicit is not None:
+            lines.append("Corrupted")
+        return "\n".join(lines)
+
+    if isinstance(jewel, je.HeartOfTheWellJewel):
+        mod_lines = []
+        for roll in jewel.prefixes:
+            spec = je.HEART_OF_THE_WELL_PREFIXES[roll.mod_key]
+            mod_lines.append(_subst_rolled_description(spec.description, roll.value))
+        for roll in jewel.suffixes:
+            spec = je.HEART_OF_THE_WELL_SUFFIXES[roll.mod_key]
+            mod_lines.append(_subst_rolled_description(spec.description, roll.value))
+        lines = [
+            "Rarity: UNIQUE",
+            "Heart of the Well",
+            "Diamond",
+            "Item Level: 80",
+            f"Implicits: {len(imps)}",
+            *imps,
+            *mod_lines,
+            "Limited to: 1",
+        ]
+        if jewel.corrupt_implicit is not None:
+            lines.append("Corrupted")
+        return "\n".join(lines)
+
+    if isinstance(jewel, je.StandardRareJewel):
+        mod_lines = [
+            _RARE_MOD_TEMPLATES.get(m.stat_key, f"{m.stat_key} +{{v}}").format(v=_fmt_num(m.value)) for m in jewel.mods
+        ]
+        lines = [
+            "Rarity: RARE",
+            f"Invoker {jewel.base_type}",
+            jewel.base_type,
+            "Item Level: 80",
+            f"Implicits: {len(imps)}",
+            *imps,
+            *mod_lines,
+        ]
+        if jewel.corrupt_implicit is not None:
+            lines.append("Corrupted")
+        return "\n".join(lines)
+
+    raise TypeError(f"Unsupported jewel type: {type(jewel).__name__}")
+
+
+def format_build_jewel_note(jewel: je.Jewel, geom: je.PassiveTreeGeometry | None = None) -> tuple[str | None, str]:
+    """Return `(unique_name_or_None, additional_text)` for an in-game `.build` socket passive entry."""
+    pob_lines = format_pob2_jewel(jewel, geom=geom).splitlines()
+    rarity = pob_lines[0].replace("Rarity: ", "").strip()
+    name = pob_lines[1].strip()
+    base = pob_lines[2].strip()
+    imp_idx = next(i for i, ln in enumerate(pob_lines) if ln.startswith("Implicits:"))
+    body_lines = [ln for ln in pob_lines[imp_idx + 1 :] if ln not in ("Limited to: 1",)]
+    unique_name = name if rarity == "UNIQUE" else None
+    header = f"<orange>{{UNIQUE JEWEL:}} {name} ({base})" if unique_name else f"<green>{{JEWEL:}} {name} ({base})"
+    return unique_name, header + ("\n" + "\n".join(body_lines) if body_lines else "")
+
+
+def _disconnected_source_note(
+    nid: str,
+    custom_jewels: Sequence[je.Jewel],
+    geom: je.PassiveTreeGeometry,
+) -> str | None:
+    """Identify which equipped From Nothing or Controlled Metamorphosis unlocks disconnected passive `nid`."""
+    sid = str(nid)
+    for jw in custom_jewels:
+        if isinstance(jw, je.FromNothingJewel):
+            if sid in geom.from_nothing_allocatable(jw.keystone_name):
+                ks = g_ks if (g_ks := geom.canonical_keystone_name(jw.keystone_name)) else jw.keystone_name
+                return f"Allocated via From Nothing ({ks})"
+        elif isinstance(jw, je.ControlledMetamorphosisJewel) and sid in geom.controlled_metamorphosis_allocatable(
+            jw.socket_nid, jw.ring_name
+        ):
+            rlbl = _RING_DISPLAY_NAMES.get(jw.ring_name, jw.ring_name)
+            return f"Allocated via Controlled Metamorphosis ({rlbl} Ring)"
+    return None
+
+
+def build_stage_passives_with_jewels(
+    reg_nodes: Sequence[str],
+    asc_nodes: Sequence[str],
+    travel_map: dict[str, str],
+    custom_jewels: Sequence[je.Jewel],
+    *,
+    disconnected_nodes: Sequence[str] = (),
+    geom: je.PassiveTreeGeometry | None = None,
+) -> list[dict]:
+    """Build schema-valid `.build` `passives` array including equipped unique/Time-Lost jewels and disconnected nodes."""
+    g = geom if geom is not None else je.get_default_geometry()
+    attr_label = {
+        "str": "Select Strength (+5 Str)",
+        "dex": "Select Dexterity (+5 Dex)",
+        "int": "Select Intelligence (+5 Int)",
+    }
+    jewel_by_sock = {jw.socket_nid: jw for jw in custom_jewels}
+    disc_set = {str(n) for n in disconnected_nodes}
+    all_reg = sorted({str(n) for n in reg_nodes} | disc_set, key=int)
+    passives_arr: list[dict] = []
+    for nid in all_reg:
+        n_obj = v10.RAW_NODES[nid]
+        entry: dict = {"id": n_obj["id"], "level_interval": [1, 100]}
+        if nid in v10.ATTR_NODES and nid in travel_map:
+            entry["additional_text"] = attr_label[travel_map[nid]]
+        elif nid in jewel_by_sock:
+            uname, txt = format_build_jewel_note(jewel_by_sock[nid], geom=g)
+            if uname:
+                entry["unique_name"] = uname
+            entry["additional_text"] = txt
+        elif nid in disc_set:
+            src_note = _disconnected_source_note(nid, custom_jewels, g)
+            if src_note:
+                entry["additional_text"] = src_note
+        passives_arr.append(entry)
+    for nid in asc_nodes:
+        n_obj = v10.RAW_NODES[str(nid)]
+        passives_arr.append({"id": n_obj["id"], "level_interval": [1, 100]})
+    return passives_arr
+
+
 def format_pob_item(it) -> str:
     from sebbuild_poe2.maa_sword import items_base as v2
 
@@ -1442,13 +1805,24 @@ def generate_pob2_xml(stages_data: list[dict], early_items, mid_items, late_item
                 if it.slot in slot_map:
                     ET.SubElement(iset, "Slot", name=slot_map[it.slot], itemId=str(item_id))
                 item_id += 1
-            alloc_js = sorted([n for n in sd["reg_nodes"] if n in v10.JEWEL_NODES], key=int)
-            for jw, nid in zip(jewels, alloc_js):
-                iel = ET.SubElement(items_el, "Item", id=str(item_id))
-                iel.text = "\n" + format_pob_item(jw) + "\n"
-                ET.SubElement(iset, "Slot", name=f"Jewel {nid}", itemId=str(item_id))
-                smap[nid] = item_id
-                item_id += 1
+            custom_jewels: Sequence[je.Jewel] = sd.get("custom_jewels") or ()
+            if custom_jewels:
+                geom_pob = je.get_default_geometry()
+                for jw in sorted(custom_jewels, key=lambda x: int(x.socket_nid)):
+                    nid = jw.socket_nid
+                    iel = ET.SubElement(items_el, "Item", id=str(item_id))
+                    iel.text = "\n" + format_pob2_jewel(jw, geom=geom_pob) + "\n"
+                    ET.SubElement(iset, "Slot", name=f"Jewel {nid}", itemId=str(item_id))
+                    smap[nid] = item_id
+                    item_id += 1
+            else:
+                alloc_js = sorted([n for n in sd["reg_nodes"] if n in v10.JEWEL_NODES], key=int)
+                for jw, nid in zip(jewels, alloc_js):
+                    iel = ET.SubElement(items_el, "Item", id=str(item_id))
+                    iel.text = "\n" + format_pob_item(jw) + "\n"
+                    ET.SubElement(iset, "Slot", name=f"Jewel {nid}", itemId=str(item_id))
+                    smap[nid] = item_id
+                    item_id += 1
         if s <= 6:
             d_name, d_base, d_ilvl, d_imps, d_mods = CAMPAIGN_XML_DAGGERS[s]
             for wslot in ("Weapon 1", "Weapon 2"):
@@ -1511,14 +1885,15 @@ def generate_pob2_xml(stages_data: list[dict], early_items, mid_items, late_item
     tree_el = ET.SubElement(root, "Tree", activeSpec="10")
     for idx, sd in enumerate(stages_data, 1):
         s = sd["stage"]
-        all_nodes = sorted(set(sd["reg_nodes"]) | set(sd["asc_nodes"]), key=int)
+        disc_s = sd.get("disconnected_nodes") or ()
+        all_nodes = sorted(set(sd["reg_nodes"]) | set(disc_s) | set(sd["asc_nodes"]), key=int)
         me_pairs = [
             f"{{{n},{exp3.TRAVEL_EFFECT_ID[sd['travel_map'][n]]}}}"
             for n in sorted(sd["reg_nodes"], key=int)
             if n in v10.ATTR_NODES
         ]
         spec_attrs = {
-            "title": f"{sd['name']} (Lv{sd['char_lv']}, {len(sd['reg_nodes'])} pts)",
+            "title": f"{sd['name']} (Lv{sd['char_lv']}, {len(set(sd['reg_nodes']) | set(disc_s))} pts)",
             "treeVersion": "1_0",
             "classId": "10",
             "ascendClassId": "2",
@@ -1580,15 +1955,34 @@ def main():
         t[6] = ga
         STAGE_META[s] = tuple(t)
 
-    # ALL 10 stages strictly nested (Act 1 ⊂ ... ⊂ Act 6 ⊂ Early 98 ⊂ Mid 108 ⊂ Late 115 ⊂ Chase 119 -> ZERO respecs!)
+    custom_jewels_by_stage: dict[int, list[je.Jewel]] = {}
+    disc_nodes_by_stage: dict[int, list[str]] = {}
+    for st_i, r_opt in [(7, res_early_opt), (8, res_mid_opt), (9, res_late_opt), (10, res_chase_opt)]:
+        if r_opt.get("jewel_loadout"):
+            custom_jewels_by_stage[st_i] = [v7sim.deserialize_jewel(d) for d in r_opt["jewel_loadout"]]
+            disc_nodes_by_stage[st_i] = sorted((str(n) for n in r_opt.get("disconnected_nodes", ())), key=int)
+
+    # ALL 10 stages strictly nested when using connected trees (or base_nodes + disconnected_nodes when custom jewels are active)
     stages_nodes: dict[int, list[str]] = {s: camp_nodes[s] for s in range(1, 7)}
-    stages_nodes[7] = sorted(res_early_opt["nodes"], key=int)
-    stages_nodes[8] = sorted(res_mid_opt["nodes"], key=int)
-    stages_nodes[9] = sorted(res_late_opt["nodes"], key=int)
-    stages_nodes[10] = sorted(res_chase_opt["nodes"], key=int)
-    assert [len(stages_nodes[s]) for s in range(1, 11)] == [19, 35, 55, 69, 79, 88, 98, 108, 115, 119]
-    for s in range(1, 10):
-        assert set(stages_nodes[s]) < set(stages_nodes[s + 1]), f"Stage {s} not strict subset of {s + 1}!"
+    stages_nodes[7] = sorted(res_early_opt.get("jewel_base_nodes", res_early_opt["nodes"]), key=int)
+    stages_nodes[8] = sorted(res_mid_opt.get("jewel_base_nodes", res_mid_opt["nodes"]), key=int)
+    stages_nodes[9] = sorted(res_late_opt.get("jewel_base_nodes", res_late_opt["nodes"]), key=int)
+    stages_nodes[10] = sorted(res_chase_opt.get("jewel_base_nodes", res_chase_opt["nodes"]), key=int)
+    assert [len(stages_nodes[s]) + len(disc_nodes_by_stage.get(s, ())) for s in range(1, 11)] == [
+        19,
+        35,
+        55,
+        69,
+        79,
+        88,
+        98,
+        108,
+        115,
+        119,
+    ]
+    if not custom_jewels_by_stage:
+        for s in range(1, 10):
+            assert set(stages_nodes[s]) < set(stages_nodes[s + 1]), f"Stage {s} not strict subset of {s + 1}!"
     for s in range(1, 11):
         verify_connected(stages_nodes[s])
         # Hard topology gate: Cycles == 0 and Dead-end Attribute Leaves == 0 on ALL 10 stages!
@@ -1682,6 +2076,8 @@ def main():
     ]
     live_splits: dict[int, tuple[int, int, int]] = {}
     for st_i, tier_k, vk_k, spk_k in live_endgame_specs:
+        jw_arg = custom_jewels_by_stage.get(st_i) or None
+        disc_arg = disc_nodes_by_stage.get(st_i) or None
         r_live = v7sim.eval_v7_build(
             stages_nodes[st_i],
             vk_k,
@@ -1690,6 +2086,8 @@ def main():
             detailed=True,
             lavianga_roll_pct=75.0,
             enforce_pool_floor=True,
+            jewel_loadout=jw_arg,
+            disconnected_nodes=disc_arg,
         )
         assert_endgame_defense_floor(tier_k, r_live)
         live_splits[st_i] = tuple(r_live["attrs"]["split"])
@@ -1745,6 +2143,8 @@ def main():
         lavianga_roll_pct=75.0,
         attr_split_override=_split_for(stages_nodes[7], travel_maps[7]),
         enforce_pool_floor=True,
+        jewel_loadout=custom_jewels_by_stage.get(7) or None,
+        disconnected_nodes=disc_nodes_by_stage.get(7) or None,
     )
     res_mid = v7sim.eval_v7_build(
         stages_nodes[8],
@@ -1755,6 +2155,8 @@ def main():
         lavianga_roll_pct=75.0,
         attr_split_override=_split_for(stages_nodes[8], travel_maps[8]),
         enforce_pool_floor=True,
+        jewel_loadout=custom_jewels_by_stage.get(8) or None,
+        disconnected_nodes=disc_nodes_by_stage.get(8) or None,
     )
     res_late = v7sim.eval_v7_build(
         stages_nodes[9],
@@ -1765,6 +2167,8 @@ def main():
         lavianga_roll_pct=75.0,
         attr_split_override=_split_for(stages_nodes[9], travel_maps[9]),
         enforce_pool_floor=True,
+        jewel_loadout=custom_jewels_by_stage.get(9) or None,
+        disconnected_nodes=disc_nodes_by_stage.get(9) or None,
     )
     res_chase = v7sim.eval_v7_build(
         stages_nodes[10],
@@ -1775,6 +2179,8 @@ def main():
         lavianga_roll_pct=75.0,
         attr_split_override=_split_for(stages_nodes[10], travel_maps[10]),
         enforce_pool_floor=True,
+        jewel_loadout=custom_jewels_by_stage.get(10) or None,
+        disconnected_nodes=disc_nodes_by_stage.get(10) or None,
     )
     for lbl, tier_k, st_i, rr in [
         ("Early", "early", 7, res_early),
@@ -1821,6 +2227,8 @@ def main():
                 "char_lv": char_lv,
                 "asc_nodes": asc_nodes,
                 "reg_nodes": reg_nodes,
+                "disconnected_nodes": disc_nodes_by_stage.get(s, []),
+                "custom_jewels": custom_jewels_by_stage.get(s, []),
                 "travel_map": tmap,
                 "sbar": sbar,
                 "attrs": (tot_s, tot_d, tot_i),
@@ -1862,32 +2270,43 @@ def main():
     }
     for sd in stages_data:
         s = sd["stage"]
-        ilist_s = {7: early_items, 8: mid_items, 9: late_items, 10: chase_items}.get(s, [])
-        jewels_s = [it for it in ilist_s if it.slot.startswith("Jewel")]
-        alloc_js = sorted([n for n in sd["reg_nodes"] if n in v10.JEWEL_NODES], key=int)
-        js_map = {nid: jw for nid, jw in zip(alloc_js, jewels_s)}
-        passives_arr = []
-        for nid in sd["reg_nodes"]:
-            n_obj = v10.RAW_NODES[nid]
-            entry = {"id": n_obj["id"], "level_interval": [1, 100]}
-            if nid in v10.ATTR_NODES:
-                entry["additional_text"] = attr_label[sd["travel_map"][nid]]
-            elif nid in js_map:
-                jw = js_map[nid]
-                if jw.rarity == "Unique":
-                    entry["unique_name"] = jw.name
-                entry["additional_text"] = (
-                    f"<green>{{JEWEL (Item Level {jw.ilvl}):}} {jw.name} ({jw.base_name})\n"
-                    + "\n".join(jw.all_explicit_lines())
-                )
-            elif nid in alloc_js:
-                entry["additional_text"] = (
-                    "<rgb(110, 195, 255)>{JEWEL SOCKET:} Socket a Rare Emerald with % Attack Speed, Critical Damage Bonus, or % Maximum Energy Shield."
-                )
-            passives_arr.append(entry)
-        for nid in sd["asc_nodes"]:
-            n_obj = v10.RAW_NODES[nid]
-            passives_arr.append({"id": n_obj["id"], "level_interval": [1, 100]})
+        custom_jws = sd.get("custom_jewels") or []
+        disc_s = sd.get("disconnected_nodes") or []
+        if custom_jws:
+            passives_arr = build_stage_passives_with_jewels(
+                sd["reg_nodes"],
+                sd["asc_nodes"],
+                sd["travel_map"],
+                custom_jws,
+                disconnected_nodes=disc_s,
+            )
+        else:
+            ilist_s = {7: early_items, 8: mid_items, 9: late_items, 10: chase_items}.get(s, [])
+            jewels_s = [it for it in ilist_s if it.slot.startswith("Jewel")]
+            alloc_js = sorted([n for n in sd["reg_nodes"] if n in v10.JEWEL_NODES], key=int)
+            js_map = {nid: jw for nid, jw in zip(alloc_js, jewels_s)}
+            passives_arr = []
+            for nid in sd["reg_nodes"]:
+                n_obj = v10.RAW_NODES[nid]
+                entry = {"id": n_obj["id"], "level_interval": [1, 100]}
+                if nid in v10.ATTR_NODES:
+                    entry["additional_text"] = attr_label[sd["travel_map"][nid]]
+                elif nid in js_map:
+                    jw = js_map[nid]
+                    if jw.rarity == "Unique":
+                        entry["unique_name"] = jw.name
+                    entry["additional_text"] = (
+                        f"<green>{{JEWEL (Item Level {jw.ilvl}):}} {jw.name} ({jw.base_name})\n"
+                        + "\n".join(jw.all_explicit_lines())
+                    )
+                elif nid in alloc_js:
+                    entry["additional_text"] = (
+                        "<rgb(110, 195, 255)>{JEWEL SOCKET:} Socket a Rare Emerald with % Attack Speed, Critical Damage Bonus, or % Maximum Energy Shield."
+                    )
+                passives_arr.append(entry)
+            for nid in sd["asc_nodes"]:
+                n_obj = v10.RAW_NODES[nid]
+                passives_arr.append({"id": n_obj["id"], "level_interval": [1, 100]})
 
         desc = stage_description(s, respec_counts)
         assert desc.count("{") == desc.count("}"), f"Unbalanced braces in Stage {s} description!"
