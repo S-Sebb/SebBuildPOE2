@@ -85,9 +85,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "optimize":
         if args.target == "invoker":
-            import runpy
+            from sebbuild_poe2.invoker import optimizer as inv_opt
 
-            runpy.run_module("sebbuild_poe2.invoker.optimizer", run_name="__main__")
+            inv_opt.main()
         else:
             from sebbuild_poe2.maa_sword import optimizer as maa_opt
 

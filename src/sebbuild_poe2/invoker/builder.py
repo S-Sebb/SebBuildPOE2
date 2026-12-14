@@ -1,12 +1,12 @@
 """
-PoE2 1.0 Invoker Dagger v8.2 — Audited Zero-Respec 10-Stage Build Generator (English), PoB2 XML Exporter & Hard Legality Gate.
+PoE2 1.0 Invoker Dagger — Audited Zero-Respec 10-Stage Build Generator (English), PoB2 XML Exporter & Hard Legality Gate.
 
-Single-source-of-truth builder reading directly from audited invoker_v7_results.json (v8_2_nested):
+Single-source-of-truth builder reading directly from audited invoker_results.json (v8_2_nested) and manifest.json:
   - ZERO passive respecs from Act 1 all the way to Chase (Act 1 ⊂ Act 2 ⊂ ... ⊂ Act 6 ⊂ Early 98p ⊂ Mid 108p ⊂ Late 115p ⊂ Chase 119p)!
   - Cycles == 0 and Dead-End Attribute Leaves == 0 on ALL 10 stages; Conservative Casting active in ALL 10 stages!
   - Triple-Ele Honed Daggers (1.90 APS) + Ice Bite II + Sunder my Enemies kept through Chase (0 Ascendancy respec Mid -> Late -> Chase)!
   - Audited simulator: real Cold/Unbound Freeze buildup, distance-averaged Shade Close Combat II (1.15x),
-    median 75% Lavianga's Spirits roll sustain (+15-19 Mana/s surplus, OOM=0), and tier-monotone Pool (6,012 -> 7,647)!
+    dynamic conditional passives, price-evaluated unique/Time-Lost jewels, median 75% Lavianga's Spirits roll sustain (OOM=0), and tier-monotone Pool floors!
   - Complete gear explicit lines (zero truncated resistances), Draft 2020-12 schema validation, PoB2 XML + live poe.ninja link!
 """
 
@@ -24,9 +24,17 @@ from collections.abc import Sequence
 from sebbuild_poe2.core import export_helpers as exp3
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import paths as _P
+from sebbuild_poe2.core.versions import get_build_manifest
 from sebbuild_poe2.invoker import items as v7it
 from sebbuild_poe2.invoker import sim as v7sim
 from sebbuild_poe2.invoker import sim_base as v10
+
+BUILD_ID = "invoker_dagger_en"
+
+
+def _get_build_version() -> str:
+    return get_build_manifest(BUILD_ID).version
+
 
 TREE_PATH = _P.TREE_JSON
 SCHEMA_PATH = _P.BUILD_SCHEMA_JSON
@@ -691,7 +699,7 @@ def stage_skill_bar(stage: int, res_stage: dict | None = None) -> list[tuple[str
             (
                 "Shroud",
                 ["Conceal", "Efficiency I"],
-                "<rgb(110, 195, 255)>{KEEP AT LV1 FOR MANA (~8 Mana w/ Conservative Casting):} Same Stealth, Blind & kill-reset as Lv5 at half the cost! Save for big packs, rares & bosses.",
+                "<rgb(110, 195, 255)>{KEEP AT LV1 FOR MANA (~10 Mana w/ Efficiency I):} Same Stealth, Blind & kill-reset as Lv5 at half the cost! Save for big packs, rares & bosses.",
             ),
             (
                 "Ethereal Knives",
@@ -701,7 +709,7 @@ def stage_skill_bar(stage: int, res_stage: dict | None = None) -> list[tuple[str
             (
                 "Blade of Night",
                 ["Cold Attunement", "Efficiency I"],
-                "<green>{PACK DETONATOR (Lv6-13):} Efficiency I (-30% Cost) + Conservative Casting makes clearing smooth; detonate packs for Herald of Ice. Replace with Shadow Assault at Lv14.",
+                "<green>{PACK DETONATOR (Lv6-13):} Efficiency I (-30% Cost) + Flow Like Water makes clearing smooth; detonate packs for Herald of Ice. Replace with Shadow Assault at Lv14.",
             ),
             (
                 "Shadow Assault",
@@ -860,22 +868,80 @@ def stage_skill_bar(stage: int, res_stage: dict | None = None) -> list[tuple[str
             ),
         ]
 
-    # Endgame Stages 7-10 — 100% synced with audited invoker_v7_results.json["v8_ele_honed"] (Triple-Ele Honed Daggers + Sunder + Ice Bite II)!
-    ecl_dur_v = res_stage["offense"]["ecl_dur_s"] if res_stage else 7.1
-    rech_v = res_stage["offense"]["recharge_s"] if res_stage else 17.8
+    # Endgame Stages 7-10 — 100% synced with audited invoker_results.json["v8_2_nested"]!
+    ecl_dur_v = res_stage["offense"]["ecl_dur_s"] if (res_stage and "offense" in res_stage) else 7.1
+    rech_v = res_stage["offense"]["recharge_s"] if (res_stage and "offense" in res_stage) else 17.8
     vaaled_tag = ", Lv21 / 20% Quality" if stage == 10 else ""
     unb_dur_stage = {8: 13.23, 9: 13.37, 10: 13.37}.get(stage, 13.37)
+    sup_key = (res_stage or {}).get("supports")
+    sa_sups_by_key = {
+        "v8_eff2_cc2_ea2_rapid2_ib2": [
+            "Efficiency II",
+            "Close Combat II",
+            "Elemental Armament II",
+            "Rapid Attacks II",
+            "Ice Bite II",
+        ],
+        "v8_late_eff2_cc2_vorana_ea2_rapid2": [
+            "Efficiency II",
+            "Close Combat II",
+            "Vorana's Siege",
+            "Elemental Armament II",
+            "Rapid Attacks II",
+        ],
+        "v8_late_eff2_cc2_vorana_ea2_ib2": [
+            "Efficiency II",
+            "Close Combat II",
+            "Vorana's Siege",
+            "Elemental Armament II",
+            "Ice Bite II",
+        ],
+        "v8_late_cc2_vorana_ea2_rapid2_ib2": [
+            "Close Combat II",
+            "Vorana's Siege",
+            "Elemental Armament II",
+            "Rapid Attacks II",
+            "Ice Bite II",
+        ],
+        "v8_chase_eff2_cc2_vorana_ea2_rig2": [
+            "Efficiency II",
+            "Close Combat II",
+            "Vorana's Siege",
+            "Elemental Armament II",
+            "Rigwald's Ferocity",
+        ],
+        "v8_chase_cc2_vorana_ea2_rig2_ib2": [
+            "Close Combat II",
+            "Vorana's Siege",
+            "Elemental Armament II",
+            "Rigwald's Ferocity",
+            "Ice Bite II",
+        ],
+    }
     if stage == 7:
-        sa_sups = ["Efficiency II", "Close Combat II", "Elemental Armament II", "Rapid Attacks II", "Ice Bite II"]
+        sa_sups = sa_sups_by_key.get(
+            sup_key, ["Efficiency II", "Close Combat II", "Elemental Armament II", "Rapid Attacks II", "Ice Bite II"]
+        )
         sa_note = "<orange>{MAIN SKILL (5 Supports):} Triple-Ele Honed Daggers (1.90 APS) + Ice Bite II (+30% Extra Cold on Freeze, NO Fire/Light penalty!). Optional clear swap: Magnified Area II."
     elif stage == 8:
-        sa_sups = ["Efficiency II", "Close Combat II", "Elemental Armament II", "Rapid Attacks II", "Ice Bite II"]
+        sa_sups = sa_sups_by_key.get(
+            sup_key, ["Efficiency II", "Close Combat II", "Elemental Armament II", "Rapid Attacks II", "Ice Bite II"]
+        )
         sa_note = "<orange>{MAIN SKILL (5 Supports):} Triple-Ele Honed Daggers + Hinekora's Sight Inevitable Crits + Sunder my Enemies + Unbound Avatar. Optional clear swap: Magnified Area II."
     elif stage == 9:
-        sa_sups = ["Close Combat II", "Vorana's Siege", "Elemental Armament II", "Rapid Attacks II", "Ice Bite II"]
-        sa_note = "<orange>{MAIN SKILL (5 Damage Supports — No Efficiency II needed!):} Lavianga's Spirits + Clarity II + Act 3/4 Mana bonuses sustain full 5-damage Triple-Ele Shadow Assault."
+        sa_sups = sa_sups_by_key.get(
+            sup_key,
+            ["Efficiency II", "Close Combat II", "Vorana's Siege", "Elemental Armament II", "Rapid Attacks II"],
+        )
+        if "Efficiency II" in sa_sups:
+            sa_note = "<orange>{MAIN SKILL (5 Supports):} Efficiency II frees passive points for Chakra of Thought (+15% AS & 8% MoM), Crashing Wave, and Killer Instinct while sustaining effortlessly on median 75% Lavianga."
+        else:
+            sa_note = "<orange>{MAIN SKILL (5 Damage Supports — No Efficiency II needed!):} Lavianga's Spirits + Clarity II + Act 3/4 Mana bonuses sustain full 5-damage Triple-Ele Shadow Assault."
     else:
-        sa_sups = ["Close Combat II", "Vorana's Siege", "Elemental Armament II", "Rigwald's Ferocity", "Ice Bite II"]
+        sa_sups = sa_sups_by_key.get(
+            sup_key,
+            ["Efficiency II", "Close Combat II", "Vorana's Siege", "Elemental Armament II", "Rigwald's Ferocity"],
+        )
         sa_note = "<orange>{MAIN SKILL (Lv21 / 20% Quality):} Triple-Ele Honed Daggers + Sunder my Enemies (keeps Sunder — zero Ascendancy respec!). Weapon-Lock Daggers onto Set II for Rigwald's Ferocity."
 
     grim_sups = ["Dialla's Desire"] if stage == 10 else []
@@ -939,12 +1005,12 @@ def stage_skill_bar(stage: int, res_stage: dict | None = None) -> list[tuple[str
     return skills
 
 
-def stage_description(stage: int, respec_counts: dict[int, int]) -> str:
+def stage_description(stage: int, respec_counts: dict[int, int], res_stage: dict | None = None) -> str:
     if stage == 1:
         return (
             "<green>{Clear:} Small packs: Blade of Night (Shadow Assault Lv14+) + Herald of Ice, or ranged Ethereal Knives outside Stealth. Dense packs: Shroud -> Blade of Night.\n"
             "<orange>{Boss:} Shroud (Lv1) -> Ethereal Knives (Spectral Impale) -> Blade of Night / 0-Mana Dagger Stab.\n\n"
-            "<rgb(110, 195, 255)>{Note:} Beach Trick for 2x Glass Shanks. Rush Conservative Casting + 2x Efficiency I & check vendors for Mana on Kill."
+            "<rgb(110, 195, 255)>{Note:} Beach Trick for 2x Glass Shanks. Rush Flow Like Water / Flow State + 2x Efficiency I & check vendors for Mana on Kill."
         )
     if stage == 2:
         return (
@@ -991,11 +1057,17 @@ def stage_description(stage: int, respec_counts: dict[int, int]) -> str:
             "<rgb(110, 195, 255)>{Note:} Zero passive respecs! Swap 2 Asc pts Thunder -> Unbound Avatar; equip Lavianga's Spirits + Hinekora's Sight + Rune of Renown."
         )
     if stage == 9:
+        late_uses_eff2 = "eff2" in ((res_stage or {}).get("supports") or "")
+        late_note = (
+            "Zero passive respecs! Keep Efficiency II + Chakra of Thought (+15% AS & 8% MoM) for effortless 0-OOM sustain on median 75% Lavianga roll. Cap Wind Dancer Lv14."
+            if late_uses_eff2
+            else "Zero passive respecs! Drop Efficiency II (5-dmg supports sustain even on median 75% Lavianga roll). Cap Wind Dancer Lv14."
+        )
         return (
             "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Res + Mana Flask | Vorana's Boon (+5% All Res).\n\n"
             "<green>{Clear:} Shroud -> Shadow Assault + Herald of Ice (Her Declaration Intimidates packs on approach & Stealth exit).\n"
             "<orange>{Boss:} Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault.\n\n"
-            "<rgb(110, 195, 255)>{Note:} Zero passive respecs! Drop Efficiency II (5-dmg supports sustain even on median 75% Lavianga roll). Cap Wind Dancer Lv14."
+            f"<rgb(110, 195, 255)>{{Note:}} {late_note}"
         )
     return (
         "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Res + Mana Flask | Vorana's Boon (+5% All Res).\n\n"
@@ -1711,7 +1783,17 @@ def format_pob_item(it) -> str:
     return "\n".join(lines)
 
 
-def generate_pob2_xml(stages_data: list[dict], early_items, mid_items, late_items, chase_items, res_chase: dict) -> str:
+def generate_pob2_xml(
+    stages_data: list[dict],
+    early_items,
+    mid_items,
+    late_items,
+    chase_items,
+    res_chase: dict,
+    *,
+    res_early: dict | None = None,
+    build_version: str | None = None,
+) -> str:
     import xml.etree.ElementTree as ET
 
     root = ET.Element("PathOfBuilding2")
@@ -1923,8 +2005,18 @@ def generate_pob2_xml(stages_data: list[dict], early_items, mid_items, late_item
         for nid, iid in sorted(stage_socket_maps.get(s, {}).items(), key=lambda x: int(x[0])):
             ET.SubElement(socks_el, "Socket", nodeId=str(nid), itemId=str(iid))
 
+    ver = build_version or _get_build_version()
+    pool_chase = cd["pool"]
+    pool_summary = (
+        f"Pool {res_early['defenses']['pool']}->{pool_chase}" if res_early is not None else f"Chase Pool {pool_chase}"
+    )
     notes_el = ET.SubElement(root, "Notes")
-    notes_el.text = "PoE2 1.0 Invoker Dagger v8.2 (0-respec Act 1 -> Chase nested trees: Cycles=0, 0 dead travel leaves, Pool 6012->7647, median 75% Lavianga roll OOM=0; Triple-Ele Honed Daggers 1.90 APS + Ice Bite II + Sunder through Chase; exact Act 1-6 budgets 19/35/55/69/79/88 + Early 98). All 10 Specs, SkillSets & ItemSets match Invoker_Dagger_*.build 1-to-1."
+    notes_el.text = (
+        f"PoE2 1.0 Invoker Dagger v{ver} (0-respec Act 1 -> Chase nested trees: Cycles=0, 0 dead travel leaves, "
+        f"{pool_summary}, median 75% Lavianga roll OOM=0; Triple-Ele Honed Daggers 1.90 APS + Sunder + Unbound Avatar + "
+        "price-evaluated Unique Jewels through Chase; exact Act 1-6 budgets 19/35/55/69/79/88 + Early 98). "
+        "All 10 Specs, SkillSets & ItemSets match Invoker_Dagger_*.build 1-to-1."
+    )
     cfg_el = ET.SubElement(root, "Config", activeConfigSet="1")
     cfg_set = ET.SubElement(cfg_el, "ConfigSet", id="1", title="Default")
     ET.SubElement(cfg_set, "Input", name="resistancePenalty", number="-40")
@@ -1937,6 +2029,7 @@ def main():
 
     from sebbuild_poe2.invoker import items_base as dit
 
+    build_ver = _get_build_version()
     schema = json.loads(SCHEMA_PATH.read_text())
     res_all = json.loads(RES_JSON.read_text())
     v8_all = res_all["v8_2_nested"]
@@ -2053,11 +2146,13 @@ def main():
         camp_gear_attrs,
     )
 
+    opt_by_stage = {7: res_early_opt, 8: res_mid_opt, 9: res_late_opt, 10: res_chase_opt}
+
     # Minimal-flip travel maps across Act 6 -> Early -> Mid -> Late -> Chase matching v8_2_nested["attrs"]["split"] 1-to-1!
     def build_endgame_travel_map(
         s_idx: int, nodes: list[str], opt_split: list[int], prev_map: dict[str, str]
     ) -> dict[str, str]:
-        sbar_e = stage_skill_bar(s_idx)
+        sbar_e = stage_skill_bar(s_idx, res_stage=opt_by_stage.get(s_idx))
         ss, sd, si = calc_global_support_reqs(sbar_e, s_idx)
         gs, gd, gi = STAGE_META[s_idx][6]
         attr_nids = sorted([x for x in nodes if x in v10.ATTR_NODES], key=int)
@@ -2129,11 +2224,15 @@ def main():
         return tm
 
     # Compute live legal attribute splits via audited sim (zero self-equipping gaps + hard defense pool floors!)
+    early_sup = res_early_opt.get("supports", "v8_eff2_cc2_ea2_rapid2_ib2")
+    mid_sup = res_mid_opt.get("supports", "v8_eff2_cc2_ea2_rapid2_ib2")
+    late_sup = res_late_opt.get("supports", "v8_late_eff2_cc2_vorana_ea2_rapid2")
+    chase_sup = res_chase_opt.get("supports", "v8_chase_eff2_cc2_vorana_ea2_rig2")
     live_endgame_specs = [
-        (7, "early", "v8_ele_early", "v8_eff2_cc2_ea2_rapid2_ib2"),
-        (8, "mid", "v8_ele_honed", "v8_eff2_cc2_ea2_rapid2_ib2"),
-        (9, "late", "v8_ele_honed", "v8_late_cc2_vorana_ea2_rapid2_ib2"),
-        (10, "chase", "v8_ele_honed", "v8_chase_cc2_vorana_ea2_rig2_ib2"),
+        (7, "early", "v8_ele_early", early_sup),
+        (8, "mid", "v8_ele_honed", mid_sup),
+        (9, "late", "v8_ele_honed", late_sup),
+        (10, "chase", "v8_ele_honed", chase_sup),
     ]
     live_splits: dict[int, tuple[int, int, int]] = {}
     for st_i, tier_k, vk_k, spk_k in live_endgame_specs:
@@ -2199,7 +2298,7 @@ def main():
         stages_nodes[7],
         "v8_ele_early",
         "early",
-        "v8_eff2_cc2_ea2_rapid2_ib2",
+        early_sup,
         detailed=True,
         lavianga_roll_pct=75.0,
         attr_split_override=_split_for(stages_nodes[7], travel_maps[7]),
@@ -2212,7 +2311,7 @@ def main():
         stages_nodes[8],
         "v8_ele_honed",
         "mid",
-        "v8_eff2_cc2_ea2_rapid2_ib2",
+        mid_sup,
         detailed=True,
         lavianga_roll_pct=75.0,
         attr_split_override=_split_for(stages_nodes[8], travel_maps[8]),
@@ -2225,7 +2324,7 @@ def main():
         stages_nodes[9],
         "v8_ele_honed",
         "late",
-        "v8_late_cc2_vorana_ea2_rapid2_ib2",
+        late_sup,
         detailed=True,
         lavianga_roll_pct=75.0,
         attr_split_override=_split_for(stages_nodes[9], travel_maps[9]),
@@ -2238,7 +2337,7 @@ def main():
         stages_nodes[10],
         "v8_ele_honed",
         "chase",
-        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        chase_sup,
         detailed=True,
         lavianga_roll_pct=75.0,
         attr_split_override=_split_for(stages_nodes[10], travel_maps[10]),
@@ -2259,7 +2358,7 @@ def main():
             and rr["sustain"]["sustain_ok"]
             and rr["sustain"]["oom_events"] == 0
             and rr["sustain"]["lav75_stress_ok"]
-        ), f"Invoker v8.2 {lbl} sustain check failed: {rr['sustain'] if rr else None}"
+        ), f"Invoker v{build_ver} {lbl} sustain check failed: {rr['sustain'] if rr else None}"
         bs, bd, bi = calc_stage_attrs(
             stages_nodes[st_i],
             travel_maps[st_i],
@@ -2275,7 +2374,7 @@ def main():
             t_sp[5] = rr["spirit"]["avail"]
             STAGE_META[st_i] = tuple(t_sp)
         print(
-            f"Synced Invoker v8.2 {lbl:5s}: Ecl={rr['offense']['ecl_burst_dps'] / 1e6:.2f}M "
+            f"Synced Invoker v{build_ver} {lbl:5s}: Ecl={rr['offense']['ecl_burst_dps'] / 1e6:.2f}M "
             f"(Op={rr['offense']['opener_ecl_burst_dps'] / 1e6:.2f}M) Sust={rr['offense']['sustained_boss_dps'] / 1e6:.2f}M "
             f"Uber={rr['offense']['ttk_uber_22m']:.1f}s Pool={rr['defenses']['pool']} EleMH={rr['defenses']['ele_mh']} "
             f"Mana={rr['sustain']['mana_cost_norm']}/{rr['sustain']['rec_norm']} "
@@ -2320,7 +2419,16 @@ def main():
         )
 
     POB_DIR.mkdir(parents=True, exist_ok=True)
-    xml_text = generate_pob2_xml(stages_data, early_items, mid_items, late_items, chase_items, res_chase)
+    xml_text = generate_pob2_xml(
+        stages_data,
+        early_items,
+        mid_items,
+        late_items,
+        chase_items,
+        res_chase,
+        res_early=res_early,
+        build_version=build_ver,
+    )
     (POB_DIR / "invoker.xml").write_text(xml_text)
     code = base64.urlsafe_b64encode(zlib.compress(xml_text.encode("utf-8"), 9)).decode("ascii")
     (POB_DIR / "invoker.pob2.txt").write_text(code + "\n")
@@ -2338,7 +2446,7 @@ def main():
         links["invoker_dagger_v71_10stage"] = url
         links["invoker"] = url
         links_fp.write_text(json.dumps(links, indent=2) + "\n")
-        print(f"Uploaded 10-Stage Invoker Dagger v8.2 PoB2 -> {url}")
+        print(f"Uploaded 10-Stage Invoker Dagger v{build_ver} PoB2 -> {url}")
 
     STAGES_DIR.mkdir(parents=True, exist_ok=True)
     for old in STAGES_DIR.glob("*.build"):
@@ -2389,12 +2497,12 @@ def main():
                 n_obj = v10.RAW_NODES[nid]
                 passives_arr.append({"id": n_obj["id"], "level_interval": [1, 100]})
 
-        desc = stage_description(s, respec_counts)
+        desc = stage_description(s, respec_counts, res_stage=res_by_stage.get(s))
         assert desc.count("{") == desc.count("}"), f"Unbalanced braces in Stage {s} description!"
 
         doc = {
             "name": sd["name"],
-            "author": "PoE2 1.0 Invoker Dagger v8.2 10-Stage Pack",
+            "author": f"PoE2 1.0 Invoker Dagger v{build_ver} 10-Stage Pack",
             "link": url,
             "description": desc,
             "ascendancy": "Monk2",
@@ -2425,7 +2533,7 @@ def main():
     late_doc = json.loads((STAGES_DIR / "Invoker_Dagger_Late_Endgame.build").read_text())
     late_doc["name"] = "Invoker Dagger (Late Summary)"
     (OUT_ROOT / "Invoker_ShadowAssault_Eclipse_1.0.build").write_text(json.dumps(late_doc, indent=2) + "\n")
-    print("\nALL 10 INVOKER DAGGER v8.2 STAGES BUILT, DRAFT 2020-12 SCHEMA-VALIDATED & LEGALITY-ASSERTED!")
+    print(f"\nALL 10 INVOKER DAGGER v{build_ver} STAGES BUILT, DRAFT 2020-12 SCHEMA-VALIDATED & LEGALITY-ASSERTED!")
 
 
 if __name__ == "__main__":

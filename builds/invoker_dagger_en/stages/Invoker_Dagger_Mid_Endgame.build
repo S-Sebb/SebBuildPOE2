@@ -1,7 +1,7 @@
 {
   "name": "Invoker Dagger Mid Endgame",
-  "author": "PoE2 1.0 Invoker Dagger v8.2 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2d805",
+  "author": "PoE2 1.0 Invoker Dagger v9.0.0 10-Stage Pack",
+  "link": "https://poe.ninja/poe2/pob/2d8bd",
   "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Res + Mana Flask | Vorana's Boon (+5% All Res).\n\n<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice.\n<orange>{Boss:} Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault.\n\n<rgb(110, 195, 255)>{Note:} Zero passive respecs! Swap 2 Asc pts Thunder -> Unbound Avatar; equip Lavianga's Spirits + Hinekora's Sight + Rune of Renown.",
   "ascendancy": "Monk2",
   "passives": [
@@ -27,12 +27,19 @@
       ]
     },
     {
+      "id": "criticals42",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "dexterity46",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "witch_sorceress_notable2",
@@ -40,14 +47,6 @@
         1,
         100
       ]
-    },
-    {
-      "id": "dexterity58",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "unarmed1",
@@ -69,7 +68,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "criticals13",
@@ -80,6 +79,13 @@
     },
     {
       "id": "criticals18",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "monkchakra1",
       "level_interval": [
         1,
         100
@@ -107,19 +113,19 @@
       ]
     },
     {
-      "id": "melee13",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "intelligence9",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "energy_shield37",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "attack_speed25",
@@ -134,7 +140,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity41",
@@ -190,6 +196,13 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "energy_shield10_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "shadow_stealth12",
       "level_interval": [
         1,
@@ -197,14 +210,14 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield33",
+      "id": "attack_speed46",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "energy_shield27",
+      "id": "evasion_and_energy_shield33",
       "level_interval": [
         1,
         100
@@ -258,15 +271,22 @@
       ]
     },
     {
+      "id": "monkchakra2_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "intelligence4",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "melee38",
+      "id": "monkchakra3",
       "level_interval": [
         1,
         100
@@ -367,7 +387,7 @@
       ]
     },
     {
-      "id": "mana_regeneration11",
+      "id": "monkchakra6",
       "level_interval": [
         1,
         100
@@ -389,19 +409,13 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "melee14_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "jewel_slot1963",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL (Item Level 1):} Lunar Shard #1 (Sapphire)\n14% increased maximum Energy Shield\n5% increased Area of Effect\n14% increased Critical Damage Bonus"
+      "unique_name": "Heart of the Well",
+      "additional_text": "<orange>{UNIQUE JEWEL:} Heart of the Well (Diamond)\nGain 12% of Damage as Extra Cold Damage\n52% increased Energy Shield from Equipped Body Armour\n7% increased Mana Regeneration Rate\n10% increased Elemental Ailment Threshold"
     },
     {
       "id": "dexterity7",
@@ -413,13 +427,6 @@
     },
     {
       "id": "shadow_stealth21",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "mana_regeneration8",
       "level_interval": [
         1,
         100
@@ -457,14 +464,14 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "energy_shield21",
+      "id": "criticals3",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "mana_regeneration17",
+      "id": "attack_speed37",
       "level_interval": [
         1,
         100
@@ -485,28 +492,6 @@
       ]
     },
     {
-      "id": "dexterity59",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "lightning41",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "lightning42",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack45",
       "level_interval": [
         1,
@@ -514,7 +499,7 @@
       ]
     },
     {
-      "id": "criticals17",
+      "id": "attack24",
       "level_interval": [
         1,
         100
@@ -543,12 +528,27 @@
       ]
     },
     {
-      "id": "attributes39",
+      "id": "attributes25",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "attributes39",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "attack22",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "evasion_and_energy_shield8",
@@ -663,7 +663,8 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL (Item Level 1):} Lunar Shard #2 (Sapphire)\n14% increased maximum Energy Shield\n5% increased Area of Effect\n14% increased Critical Damage Bonus"
+      "unique_name": "Megalomaniac",
+      "additional_text": "<orange>{UNIQUE JEWEL:} Megalomaniac (Diamond)\nAllocates Patient Barrier\nAllocates Beastial Skin\nCorrupted"
     },
     {
       "id": "attack43",
@@ -678,7 +679,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence3",
@@ -694,7 +695,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals90",
@@ -704,7 +705,7 @@
       ]
     },
     {
-      "id": "melee27",
+      "id": "attack27",
       "level_interval": [
         1,
         100
