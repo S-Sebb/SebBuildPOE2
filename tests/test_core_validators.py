@@ -406,6 +406,111 @@ def test_validate_jewel_loadout_publication_and_notable_dedup():
 
 
 # ---------------------------------------------------------------------------
+# 7b. Campaign jewel socket & 1-desired-mod jewel legality (Act 1 vs Act 2–6)
+# ---------------------------------------------------------------------------
+
+
+def test_validate_campaign_jewel_socket_legality_and_roll_policy():
+    from sebbuild_poe2.core import roll_policy as rp
+
+    assert rp.CAMPAIGN_JEWEL_MIN_ACT == 2
+    assert rp.CAMPAIGN_JEWEL_MAX_MODS == 1
+    assert v.CAMPAIGN_JEWEL_MIN_ACT == 2
+    assert v.CAMPAIGN_JEWEL_MAX_MODS == 1
+
+    geom = je.get_default_geometry()
+    sockets = sorted(geom.regular_jewel_sockets, key=int)
+    sock_a, sock_b = sockets[0], sockets[1]
+    non_socket = next(
+        nid for nid, nd in sorted(geom.nodes.items(), key=lambda kv: int(kv[0])) if not nd.get("isJewelSocket")
+    )
+
+    # Realistic 1-mod StandardRareJewel (Sapphire inc_es 10..18 -> 14.0 is pos 0.50 <= early cap 0.55)
+    one_mod_ok = je.recompute_standard_rare_jewel(
+        je.StandardRareJewel(
+            base_type="Sapphire",
+            socket_nid=sock_a,
+            mods=(je.RareJewelMod("inc_es", 14.0, "prefix"),),
+        )
+    )
+    # Over-rolled 1-mod StandardRareJewel (18.0 -> pos 1.0 > early cap 0.55)
+    one_mod_over = je.recompute_standard_rare_jewel(
+        je.StandardRareJewel(
+            base_type="Sapphire",
+            socket_nid=sock_a,
+            mods=(je.RareJewelMod("inc_es", 18.0, "prefix"),),
+        )
+    )
+    # 2-mod StandardRareJewel (even with realistic early rolls, > 1 mod forbidden in campaign!)
+    two_mod_rare = je.recompute_standard_rare_jewel(
+        je.StandardRareJewel(
+            base_type="Sapphire",
+            socket_nid=sock_a,
+            mods=(
+                je.RareJewelMod("inc_es", 13.0, "prefix"),
+                je.RareJewelMod("inc_crit_dmg", 13.0, "suffix"),
+            ),
+        )
+    )
+    unique_prism = je.PrismOfBeliefJewel(skill_name="Siphoning Strike", level_bonus=2, socket_nid=sock_a)
+    unique_hotw = je.HeartOfTheWellJewel(
+        prefixes=(je.HeartOfTheWellModRoll("extra_fire", 8.0),),
+        suffixes=(je.HeartOfTheWellModRoll("inc_crit_chance", 16.0),),
+        socket_nid=sock_a,
+    )
+    time_lost = je.TimeLostJewel(base_type="Sapphire", socket_nid=sock_a, radius_tier="medium", small_effect_pct=18.0)
+
+    # 1. Act 1: 0 jewel sockets and 0 jewels allowed.
+    assert v.validate_campaign_jewel_socket_legality("Act 1", [non_socket], (), geom=geom) == []
+    assert v.validate_campaign_jewel_socket_legality(1, [non_socket], (), geom=geom) == []
+    errs_act1_sock = v.validate_campaign_jewel_socket_legality("Act 1", [non_socket, sock_a], (), geom=geom)
+    assert any("Act 1" in e and "0 jewel sockets" in e and sock_a in e for e in errs_act1_sock)
+    errs_act1_jwl = v.validate_campaign_jewel_socket_legality("Act 1", [non_socket, sock_a], [one_mod_ok], geom=geom)
+    assert any("0 jewel sockets" in e for e in errs_act1_jwl)
+    assert any("0 jewels allowed" in e for e in errs_act1_jwl)
+    assert rp.validate_jewel_roll_realism(one_mod_ok, "act1") != []
+
+    # 2. Act 2–6: jewel sockets allowed, 1-mod realistic StandardRareJewel accepted across all Act 2..6 forms.
+    for stage in ("Act 2", "Act 3", "Act 4", "Act 5", "Act 6", "act2", "act6", 2, 6):
+        assert v.validate_campaign_jewel_socket_legality(stage, [non_socket, sock_a], (), geom=geom) == []
+        assert v.validate_campaign_jewel_socket_legality(stage, [non_socket, sock_a], [one_mod_ok], geom=geom) == []
+
+    for tier_lbl in ("campaign", "act2", "act3", "act4", "act5", "act6", "Act 2"):
+        assert rp.validate_jewel_roll_realism(one_mod_ok, tier_lbl) == []
+
+    # 3. Act 2–6 rejects 2-mod rare, over-rolled 1-mod rare, Unique jewels, and Time-Lost jewels!
+    errs_2mod = v.validate_campaign_jewel_socket_legality("Act 3", [sock_a], [two_mod_rare], geom=geom)
+    assert any("2 desired mods exceeds campaign" in e for e in errs_2mod)
+    assert any("2 desired mods exceeds campaign" in e for e in rp.validate_jewel_roll_realism(two_mod_rare, "campaign"))
+
+    errs_over = v.validate_campaign_jewel_socket_legality("Act 4", [sock_a], [one_mod_over], geom=geom)
+    assert any("early cap 0.55" in e for e in errs_over)
+    assert any("early cap 0.55" in e for e in rp.validate_jewel_roll_realism(one_mod_over, "campaign"))
+
+    for forbidden in (unique_prism, unique_hotw, time_lost):
+        errs_f = v.validate_campaign_jewel_socket_legality("Act 5", [sock_a], [forbidden], geom=geom)
+        assert any("only allows StandardRareJewel" in e for e in errs_f), f"expected rejection for {forbidden.family}"
+        errs_rp = rp.validate_jewel_roll_realism(forbidden, "campaign")
+        assert any("only allows StandardRareJewel" in e for e in errs_rp), (
+            f"expected rp rejection for {forbidden.family}"
+        )
+
+    # 4. Socket allocation & duplicate socket checks in Act 2–6.
+    errs_unalloc = v.validate_campaign_jewel_socket_legality("Act 2", [sock_b], [one_mod_ok], geom=geom)
+    assert any("not in allocated_nodes" in e for e in errs_unalloc)
+    errs_dup = v.validate_campaign_jewel_socket_legality("Act 2", [sock_a], [one_mod_ok, one_mod_ok], geom=geom)
+    assert any("duplicate jewel socket" in e for e in errs_dup)
+
+    # 5. Invalid campaign stage raises ValueError (and unknown roll_policy tier still raises KeyError).
+    with pytest.raises(ValueError):
+        v.validate_campaign_jewel_socket_legality("Act 7", [non_socket], (), geom=geom)
+    with pytest.raises(ValueError):
+        v.validate_campaign_jewel_socket_legality(0, [non_socket], (), geom=geom)
+    with pytest.raises(KeyError):
+        rp.validate_jewel_roll_realism(one_mod_ok, "nonexistent_tier")
+
+
+# ---------------------------------------------------------------------------
 # 8. PoB2 XML & `.pob2.txt` export validation
 # ---------------------------------------------------------------------------
 

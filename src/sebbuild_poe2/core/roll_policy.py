@@ -16,16 +16,26 @@ Published stages must assume gear a real player can buy or craft at that tier �
     Mageblood duplicate effect (25-50%) <= 40% and Charm Slots (1-3) <= 2 unless explicitly justified;
     Prism of Belief <= +2 Early/Mid/Late and +3 only in Chase.
 * Standard Rare Jewels: <= 3 ideal mods with `roll_quality` recomputed from PoE2DB (`core.jewel_engine`).
+* Campaign Jewels (Act 2–6): Act 1 allows 0 jewel sockets/jewels; Act 2–6 allow jewel sockets on the 0-respec tree
+  with at most 1 desired mod on a `StandardRareJewel` (no Unique/Time-Lost jewels, realistic rolls within `early` caps).
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from sebbuild_poe2.core import jewel_engine as je
 
 TIERS: tuple[str, ...] = ("early", "mid", "late", "chase")
+
+#: Earliest campaign act where passive-tree jewel sockets & jewels are allowed (Act 1 = 0 jewel sockets).
+CAMPAIGN_JEWEL_MIN_ACT: int = 2
+#: Max desired mods allowed on a campaign (Act 2–6) jewel (`StandardRareJewel` only, `early` roll caps).
+CAMPAIGN_JEWEL_MAX_MODS: int = 1
+#: Campaign jewel tiers accepted by `validate_jewel_roll_realism`.
+CAMPAIGN_JEWEL_TIERS: tuple[str, ...] = ("campaign", "act2", "act3", "act4", "act5", "act6")
 
 #: Max normalized roll position for continuous unique / jewel rolls.
 UNIQUE_ROLL_POSITION_CAP: dict[str, float] = {"early": 0.55, "mid": 0.60, "late": 0.70, "chase": 0.80}
@@ -72,6 +82,35 @@ def _tier(tier: str) -> str:
     if t not in TIERS:
         raise KeyError(f"Unknown tier {tier!r}; expected one of {TIERS}")
     return t
+
+
+_CAMPAIGN_ACT_TIER_RE = re.compile(r"^act\s*[-_]?\s*([1-6])$", re.IGNORECASE)
+_CAMPAIGN_STAGE_RE = re.compile(r"^(?:act\s*[-_]?\s*)?([1-6])$", re.IGNORECASE)
+
+
+def parse_campaign_act_number(stage: str | int) -> int:
+    """Parse a campaign stage label (`'Act 1'`..`'Act 6'`, `'act2'`, or int `1`..`6`) into act number `1..6`."""
+    if isinstance(stage, bool):
+        raise TypeError(f"Campaign stage must be str or int (1..6), not bool: {stage!r}")
+    if isinstance(stage, int):
+        if 1 <= stage <= 6:
+            return stage
+        raise ValueError(f"Campaign stage {stage!r} out of range 1..6")
+    match = _CAMPAIGN_STAGE_RE.match(str(stage).strip())
+    if match is None:
+        raise ValueError(f"Unknown campaign stage {stage!r}; expected Act 1..Act 6 or 1..6")
+    return int(match.group(1))
+
+
+def _parse_campaign_jewel_tier(tier: str) -> str | None:
+    """Return normalized campaign jewel tier (`'act1'`, `'campaign'`, `'act2'`..`'act6'`) or `None`."""
+    raw = str(tier).strip()
+    if raw.lower() == "campaign":
+        return "campaign"
+    match = _CAMPAIGN_ACT_TIER_RE.match(raw)
+    if match is not None:
+        return f"act{match.group(1)}"
+    return None
 
 
 def _infer_roll_step(min_val: float, max_val: float, value: float) -> float:
@@ -234,7 +273,39 @@ def _effect_rolls(jewel: je.TimeLostJewel) -> list[UniqueRoll]:
 
 
 def validate_jewel_roll_realism(jewel: je.Jewel, tier: str) -> list[str]:
-    """Dispatch the roll-realism policy for any `core.jewel_engine` jewel family."""
+    """Dispatch the roll-realism policy for any `core.jewel_engine` jewel family.
+
+    Supports endgame tiers (`early`, `mid`, `late`, `chase`) and campaign stages (`campaign`, `act2`..`act6`, plus
+    `act1` which rejects all jewels). Campaign Act 2–6 stages enforce `StandardRareJewel` only with
+    `<= CAMPAIGN_JEWEL_MAX_MODS` (1) desired mod and `early` roll caps.
+    """
+    camp_t = _parse_campaign_jewel_tier(tier)
+    if camp_t is not None:
+        if camp_t == "act1":
+            return [
+                f"Campaign Act 1 allows 0 jewels (jewels unlock in Act {CAMPAIGN_JEWEL_MIN_ACT}); got {jewel.family}"
+            ]
+        if not isinstance(jewel, je.StandardRareJewel):
+            return [
+                (
+                    f"Campaign ({tier}) only allows StandardRareJewel with <= {CAMPAIGN_JEWEL_MAX_MODS} desired mod "
+                    f"(no Unique or Time-Lost jewels); got {jewel.family}"
+                )
+            ]
+        errors = list(je.validate_standard_rare_jewel_publishability(jewel))
+        if len(jewel.mods) > CAMPAIGN_JEWEL_MAX_MODS:
+            errors.append(
+                f"StandardRareJewel ({jewel.base_type}): {len(jewel.mods)} desired mods exceeds "
+                f"campaign ({tier}) max {CAMPAIGN_JEWEL_MAX_MODS}"
+            )
+        bmap = je.load_standard_rare_jewel_pool().get(jewel.base_type, {})
+        rolls: list[UniqueRoll] = []
+        for mod in jewel.mods:
+            spec = bmap.get(je.canonical_rare_jewel_stat_key(mod.stat_key))
+            if spec is not None and spec.min_val <= float(mod.value) <= spec.max_val:
+                rolls.append(UniqueRoll(mod.stat_key, float(mod.value), spec.min_val, spec.max_val))
+        return errors + validate_unique_rolls(f"StandardRareJewel ({jewel.base_type})", rolls, "early")
+
     t = _tier(tier)
     if isinstance(jewel, je.PrismOfBeliefJewel):
         return validate_prism_of_belief(jewel.level_bonus, t)

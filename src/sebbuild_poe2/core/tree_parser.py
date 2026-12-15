@@ -34,6 +34,7 @@ import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import MappingProxyType
 from typing import Literal
 
 from sebbuild_poe2.core import paths as _P
@@ -365,7 +366,8 @@ def classify_node_kind(node: Mapping[str, object]) -> NodeKind:
     if not stats:
         return "empty"
     for raw in stats:
-        if "+5 to any attribute" in clean_stat_text(str(raw)).lower():
+        raw_s = str(raw)
+        if "attribute" in raw_s.lower() and "+5 to any attribute" in clean_stat_text(raw_s).lower():
             return "travel"
     return "small"
 
@@ -2252,16 +2254,35 @@ def _parse_single_clause(
     return ParsedStatLine(s, None, None, 0.0, miss_reason=None)
 
 
-def parse_single_node(
+_EMPTY_STAT_MAP: Mapping[str, float] = MappingProxyType({})
+
+
+@functools.lru_cache(maxsize=16384)
+def _parse_single_node_cached(
     node_id: str,
-    node: Mapping[str, object],
+    kind: NodeKind,
+    name: str,
+    stats: tuple[str, ...],
     profile: BuildArchetypeProfile,
 ) -> ParsedNodeStats:
-    """Parse one `tree-1.0.0.json` node into a `ParsedNodeStats` record for `profile`."""
-    kind = classify_node_kind(node)
-    name = str(node.get("name", ""))
+    """Memoized immutable `ParsedNodeStats` builder keyed by `(node_id, kind, name, stats, profile)`."""
     if kind in ("empty", "jewel_socket"):
-        return ParsedNodeStats(node_id=str(node_id), name=name, kind=kind, is_travel=False)
+        return ParsedNodeStats(
+            node_id=node_id,
+            name=name,
+            kind=kind,
+            is_travel=False,
+            boss=_EMPTY_STAT_MAP,
+            clear=_EMPTY_STAT_MAP,
+            offence=_EMPTY_STAT_MAP,
+            defence=_EMPTY_STAT_MAP,
+            sustain=_EMPTY_STAT_MAP,
+            utility=_EMPTY_STAT_MAP,
+            attributes=_EMPTY_STAT_MAP,
+            conditionals=_EMPTY_STAT_MAP,
+            downsides=_EMPTY_STAT_MAP,
+            flat_stats=_EMPTY_STAT_MAP,
+        )
 
     buckets: dict[str, dict[str, float]] = {
         "boss": {},
@@ -2278,8 +2299,8 @@ def parse_single_node(
     missed_lines: list[tuple[str, str]] = []
     unparsed_lines: list[str] = []
 
-    for raw in node.get("stats", []) or ():
-        for clause in split_stat_clauses(str(raw)):
+    for raw in stats:
+        for clause in split_stat_clauses(raw):
             pl = _parse_single_clause(clause, profile, name, buckets)
             parsed_lines.append(pl)
             if pl.miss_reason is not None:
@@ -2333,24 +2354,37 @@ def parse_single_node(
 
     is_travel = kind == "travel" or ("travel_attr_choice" in buckets["attributes"])
     return ParsedNodeStats(
-        node_id=str(node_id),
+        node_id=node_id,
         name=name,
         kind=kind,
         is_travel=is_travel,
-        boss=buckets["boss"],
-        clear=buckets["clear"],
-        offence=buckets["offence"],
-        defence=buckets["defence"],
-        sustain=buckets["sustain"],
-        utility=buckets["utility"],
-        attributes=buckets["attributes"],
-        conditionals=buckets["conditionals"],
-        downsides=buckets["downsides"],
-        flat_stats=flat,
+        boss=MappingProxyType(buckets["boss"]) if buckets["boss"] else _EMPTY_STAT_MAP,
+        clear=MappingProxyType(buckets["clear"]) if buckets["clear"] else _EMPTY_STAT_MAP,
+        offence=MappingProxyType(buckets["offence"]) if buckets["offence"] else _EMPTY_STAT_MAP,
+        defence=MappingProxyType(buckets["defence"]) if buckets["defence"] else _EMPTY_STAT_MAP,
+        sustain=MappingProxyType(buckets["sustain"]) if buckets["sustain"] else _EMPTY_STAT_MAP,
+        utility=MappingProxyType(buckets["utility"]) if buckets["utility"] else _EMPTY_STAT_MAP,
+        attributes=MappingProxyType(buckets["attributes"]) if buckets["attributes"] else _EMPTY_STAT_MAP,
+        conditionals=MappingProxyType(buckets["conditionals"]) if buckets["conditionals"] else _EMPTY_STAT_MAP,
+        downsides=MappingProxyType(buckets["downsides"]) if buckets["downsides"] else _EMPTY_STAT_MAP,
+        flat_stats=MappingProxyType(flat) if flat else _EMPTY_STAT_MAP,
         parsed_lines=tuple(parsed_lines),
         missed_lines=tuple(missed_lines),
         unparsed_lines=tuple(unparsed_lines),
     )
+
+
+def parse_single_node(
+    node_id: str,
+    node: Mapping[str, object],
+    profile: BuildArchetypeProfile,
+) -> ParsedNodeStats:
+    """Parse one `tree-1.0.0.json` node into a cached immutable `ParsedNodeStats` record for `profile`."""
+    kind = classify_node_kind(node)
+    name = str(node.get("name", ""))
+    raw_stats = node.get("stats")
+    stats_t = tuple(str(r) for r in raw_stats) if raw_stats else ()
+    return _parse_single_node_cached(str(node_id), kind, name, stats_t, profile)
 
 
 # ===========================================================================
