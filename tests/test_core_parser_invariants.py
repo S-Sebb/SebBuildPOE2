@@ -327,10 +327,35 @@ def test_phantom_defensive_equipment_local_and_conditional_mappings(profile: tp.
     assert pmap["17955"].conditionals.get("evasion_if_not_hit_recently") == 100.0
     assert "evasion_pct" not in pmap["17955"].defence
 
-    # 50062 Barrier of Venarius: Defend with 120% of Armour -> defend_with_armour_pct, NEVER phantom es_pct=140!
-    assert pmap["50062"].defence.get("defend_with_armour_pct") == 120.0
+    # 50062 Barrier of Venarius, 17029 Blade Catcher, 65023 Impenetrable Shell, 32637 Stay Light, Use Cover, 21453 Breakage
+    assert pmap["50062"].conditionals.get("defend_with_armour_not_low_es_pct") == 120.0
+    assert "defend_with_armour_pct" not in pmap["50062"].defence
     assert pmap["50062"].defence.get("es_pct") == 20.0
     assert "armour_pct" not in pmap["50062"].defence
+    if profile.uses_armour:
+        assert pmap["17029"].conditionals.get("defend_with_armour_vs_crit_pct") == 200.0
+        assert "defend_with_armour_pct" not in pmap["17029"].defence
+        assert pmap["65023"].conditionals.get("defend_with_armour_vs_far_pct") == 150.0
+        assert "defend_with_armour_pct" not in pmap["65023"].defence
+        assert pmap["21453"].defence.get("defend_with_armour_chance_pct") == 10.0
+        assert pmap["21453"].defence.get("defend_with_armour_chance_mult_pct") == 200.0
+        assert "defend_with_armour_pct" not in pmap["21453"].defence
+        assert pmap["32637"].defence.get("defend_with_armour_pct") == 200.0
+
+    # 20831 Catlike Agility, 8896 Agile Sprinter, 19546 Favourable Odds, 32976 Gem Enthusiast
+    assert pmap["20831"].defence.get("evasion_pct") == 25.0
+    assert pmap["20831"].conditionals.get("evasion_if_dodge_rolled_recently") == 40.0
+    assert "evasion_pct" not in pmap["8896"].defence
+    assert pmap["8896"].conditionals.get("evasion_while_sprinting") == 100.0
+    assert "deflect_rating_inc" not in pmap["19546"].defence
+    assert pmap["19546"].conditionals.get("deflect_rating_while_surrounded") == 10.0
+    assert "life_pct" not in pmap["32976"].defence
+    assert pmap["32976"].conditionals.get("life_pct_if_red_supports") == 5.0
+
+    # 41751 Martial Adept vs 46091 The Fourth Teaching: per-Combo recharge delay stays separate from flat delay reduction
+    assert "es_recharge_delay_flat_red" not in pmap["41751"].sustain
+    assert pmap["41751"].conditionals.get("es_recharge_delay_red_per_combo") == pytest.approx(0.2)
+    assert pmap["46091"].sustain.get("es_recharge_delay_flat_red") == pytest.approx(1.0)
 
 
 def test_maa_profile_evasion_and_armour_conversion_nodes() -> None:

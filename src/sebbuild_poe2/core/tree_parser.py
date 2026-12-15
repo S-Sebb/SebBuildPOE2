@@ -1676,6 +1676,9 @@ def _parse_single_clause(
         return ParsedStatLine(s, "conditionals", "evasion_if_es_recharge_2s", v)
     if m := re.search(r"-(\d+(?:\.\d+)?) seconds? to (?:base |current )?energy shield recharge delay", sl):
         v = float(m.group(1))
+        if "per combo" in sl or "when using skills" in sl:
+            _add(buckets, "conditionals", "es_recharge_delay_red_per_combo", v)
+            return ParsedStatLine(s, "conditionals", "es_recharge_delay_red_per_combo", v)
         _add(buckets, "sustain", "es_recharge_delay_flat_red", v)
         return ParsedStatLine(s, "sustain", "es_recharge_delay_flat_red", v)
     if "energy shield recharge" in sl and (v := _extract_num(sl)) is not None:
@@ -1763,16 +1766,28 @@ def _parse_single_clause(
     if "deflect" in sl and (v := _extract_num(sl)) is not None:
         if "prevent" in sl and "deflected" in sl:
             k = "deflect_crit_prevent_pct" if "critical" in sl else "deflect_prevent_pct"
-        elif "equal to" in sl and "armour" in sl and "evasion" not in sl:
-            k = "armour_to_deflect"
-        elif "equal to" in sl:
-            k = "ev_to_deflect"
-        elif "damage prevented" in sl:
-            k = "deflect_dr_inc"
-        else:
-            k = "deflect_rating_inc"
-        _add(buckets, "defence", k, v)
-        return ParsedStatLine(s, "defence", k, v)
+            _add(buckets, "defence", k, v)
+            return ParsedStatLine(s, "defence", k, v)
+        if "equal to" in sl and "armour" in sl and "evasion" not in sl:
+            _add(buckets, "defence", "armour_to_deflect", v)
+            return ParsedStatLine(s, "defence", "armour_to_deflect", v)
+        if "equal to" in sl:
+            _add(buckets, "defence", "ev_to_deflect", v)
+            return ParsedStatLine(s, "defence", "ev_to_deflect", v)
+        if "damage prevented" in sl:
+            _add(buckets, "defence", "deflect_dr_inc", v)
+            return ParsedStatLine(s, "defence", "deflect_dr_inc", v)
+        if "while surrounded" in sl:
+            _add(buckets, "conditionals", "deflect_rating_while_surrounded", v)
+            return ParsedStatLine(s, "conditionals", "deflect_rating_while_surrounded", v)
+        if "while moving" in sl:
+            _add(buckets, "conditionals", "deflect_rating_while_moving", v)
+            return ParsedStatLine(s, "conditionals", "deflect_rating_while_moving", v)
+        if "in the past" in sl and "flask" in sl:
+            _add(buckets, "conditionals", "deflect_rating_if_flask_recent", v)
+            return ParsedStatLine(s, "conditionals", "deflect_rating_if_flask_recent", v)
+        _add(buckets, "defence", "deflect_rating_inc", v)
+        return ParsedStatLine(s, "defence", "deflect_rating_inc", v)
     if "gain stun threshold equal to the lowest of evasion and armour on your helmet" in sl:
         _add(buckets, "defence", "helmet_stun_thresh_conversion", 1.0)
         return ParsedStatLine(s, "defence", "helmet_stun_thresh_conversion", 1.0)
@@ -1832,6 +1847,14 @@ def _parse_single_clause(
         return ParsedStatLine(s, "defence", "life_pct", v)
     if (
         "maximum life" in sl
+        and "if you have at least" in sl
+        and "support gems socketed" in sl
+        and (v := _extract_num(sl)) is not None
+    ):
+        _add(buckets, "conditionals", "life_pct_if_red_supports", v)
+        return ParsedStatLine(s, "conditionals", "life_pct_if_red_supports", v)
+    if (
+        "maximum life" in sl
         and not re.search(r"\b(?:shades?|minions?|allies|ally|companions?|totems?|enemies|their)\b", sl)
         and (v := _extract_num(sl)) is not None
     ):
@@ -1859,7 +1882,23 @@ def _parse_single_clause(
     if "current energy shield is added to your armour" in sl and (v := _extract_num(sl)) is not None:
         _add(buckets, "defence", "es_added_to_armour_pdr_pct", v)
         return ParsedStatLine(s, "defence", "es_added_to_armour_pdr_pct", v)
-    if "defend with" in sl and "of armour" in sl and (v := _extract_num(sl)) is not None:
+    if m := re.search(r"(\d+(?:\.\d+)?)% chance to defend with (\d+(?:\.\d+)?)% of armour", sl):
+        chance = float(m.group(1))
+        mult_pct = float(m.group(2))
+        _add(buckets, "defence", "defend_with_armour_chance_pct", chance)
+        _add(buckets, "defence", "defend_with_armour_chance_mult_pct", mult_pct)
+        return ParsedStatLine(s, "defence", "defend_with_armour_chance_pct", chance)
+    if m := re.search(r"defend with (\d+(?:\.\d+)?)% of armour", sl):
+        v = float(m.group(1))
+        if "while not on low energy shield" in sl:
+            _add(buckets, "conditionals", "defend_with_armour_not_low_es_pct", v)
+            return ParsedStatLine(s, "conditionals", "defend_with_armour_not_low_es_pct", v)
+        if "against critical hits" in sl:
+            _add(buckets, "conditionals", "defend_with_armour_vs_crit_pct", v)
+            return ParsedStatLine(s, "conditionals", "defend_with_armour_vs_crit_pct", v)
+        if "against hits from enemies" in sl or "further than" in sl:
+            _add(buckets, "conditionals", "defend_with_armour_vs_far_pct", v)
+            return ParsedStatLine(s, "conditionals", "defend_with_armour_vs_far_pct", v)
         _add(buckets, "defence", "defend_with_armour_pct", v)
         return ParsedStatLine(s, "defence", "defend_with_armour_pct", v)
     if "every rage also grants" in sl and (v := _extract_num(sl)) is not None:
@@ -1932,6 +1971,21 @@ def _parse_single_clause(
         k = "armour_if_not_hit_recently" if "haven't been hit" in sl else "armour_if_hit_recently"
         _add(buckets, "defence", k, v)
         return ParsedStatLine(s, "defence", k, v)
+    if "evasion" in sl and "if you've dodge rolled recently" in sl and (v := _extract_num(sl)) is not None:
+        _add(buckets, "conditionals", "evasion_if_dodge_rolled_recently", v)
+        return ParsedStatLine(s, "conditionals", "evasion_if_dodge_rolled_recently", v)
+    if "evasion" in sl and "while sprinting" in sl and (v := _extract_num(sl)) is not None:
+        _add(buckets, "conditionals", "evasion_while_sprinting", v)
+        return ParsedStatLine(s, "conditionals", "evasion_while_sprinting", v)
+    if "evasion" in sl and "while surrounded" in sl and (v := _extract_num(sl)) is not None:
+        _add(buckets, "conditionals", "evasion_while_surrounded", v)
+        return ParsedStatLine(s, "conditionals", "evasion_while_surrounded", v)
+    if "evasion" in sl and "while moving" in sl and (v := _extract_num(sl)) is not None:
+        _add(buckets, "conditionals", "evasion_while_moving", v)
+        return ParsedStatLine(s, "conditionals", "evasion_while_moving", v)
+    if "evasion" in sl and "in the past" in sl and "flask" in sl and (v := _extract_num(sl)) is not None:
+        _add(buckets, "conditionals", "evasion_if_flask_recent", v)
+        return ParsedStatLine(s, "conditionals", "evasion_if_flask_recent", v)
     if ("evasion" in sl or "energy shield" in sl or ("armour" in sl and "break" not in sl and "broken" not in sl)) and (
         v := _extract_num(sl)
     ) is not None:
