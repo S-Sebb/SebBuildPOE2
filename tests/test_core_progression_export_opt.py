@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -1248,3 +1249,287 @@ def test_review_d14_d15_d16_d17_d18_tree_opt_helpers_adversarial():
             amulet_anoint=far_notable_name,
             enforce_roll_policy=False,
         )
+
+
+def test_pob2_xml_overrides_attribute_variant_weapon_sets_and_mastery_compat():
+    """Verify <Overrides> (<AttributeOverride> + <VariantOverride>) survive XML & share-code serialization
+    across all specs (including empty, weapon-set travel nodes, and legacy masteryEffects consumers)."""
+    geom = je.get_default_geometry()
+    tg = TreeGraph("Duelist", ascendancy_id="Duelist1", roots=["50986"])
+    # Pick 6 distinct real generic-attribute travel nodes reachable from Duelist start
+    attr_nodes = sorted(
+        (n for n in tg.eff_nodes if geom.nodes[n].get("isGenericAttribute") and tg.root_dist.get(n, 999) <= 15),
+        key=int,
+    )[:6]
+    assert len(attr_nodes) == 6
+    a_str, a_dex, a_int, a_dmg, a_ws1_str, a_ws2_int = attr_nodes
+
+    # MAA ascendancy multi-choice variant nodes from tree-1.0.0.json:
+    # 30726 (Formative Years -> 49529 Pit Fighter / Blood of the Arena)
+    # 57008 (Defensive Styles -> 25284 Bait and Switch)
+    asc_nodes = ["62386", "34463", "50042", "45394", "30726", "1276", "57008"]
+
+    # Stage 1: zero travel_map, zero variants — PoB2 PassiveSpec.lua:245-259 still expects <Overrides><AttributeOverride>
+    s1 = se.PobStageSpec(
+        title="Stage 1 Empty Overrides",
+        char_level=16,
+        class_id=3,
+        ascend_class_id=0,
+        nodes=["50986"],
+        skills=[se.PobSkillSpec("Sword Slash", level=5, weapon_sets=frozenset({1, 2}))],
+    )
+
+    # Stage 2: shared Str/Dex/Int/Dmg travel nodes + ascendancy variants via extra_mastery_effects
+    s2_nodes = sorted({"50986", a_str, a_dex, a_int, a_dmg, *asc_nodes}, key=int)
+    s2 = se.PobStageSpec(
+        title="Stage 2 Shared Attrs and Asc Variants",
+        char_level=75,
+        class_id=3,
+        ascend_class_id=1,
+        nodes=s2_nodes,
+        travel_map={
+            a_str: "str",
+            a_dex: "DEX",
+            a_int: "int",
+            a_dmg: "dmg",
+            a_ws2_int: "int",  # unallocated in Stage 2 -> must NOT leak into overrides
+        },
+        extra_mastery_effects=[(30726, 49529), (57008, 25284)],
+        skills=[se.PobSkillSpec("Worldcutter", level=20, supports=("Heft",), weapon_sets=frozenset({2}))],
+        use_second_weapon_set=True,
+    )
+
+    # Stage 3: weapon-set-bound travel nodes (a_ws1_str ONLY in ws1_nodes, a_ws2_int ONLY in ws2_nodes)
+    # + explicit variant_overrides alongside extra_mastery_effects deduplication
+    s3_shared = sorted({"50986", a_dex, "62386", "34463", "50042", "45394", "30726"}, key=int)
+    s3 = se.PobStageSpec(
+        title="Stage 3 Weapon Set Travel Overrides",
+        char_level=95,
+        class_id=3,
+        ascend_class_id=1,
+        nodes=s3_shared,
+        ws1_nodes=[a_ws1_str],
+        ws2_nodes=[a_ws2_int],
+        travel_map={a_dex: "dex", a_ws1_str: "str", a_ws2_int: "int"},
+        extra_mastery_effects=[(30726, 49529)],
+        variant_overrides={30726: 49529, 57008: 25284},  # 57008 unallocated in Stage 3 -> omitted cleanly
+        skills=[
+            se.PobSkillSpec("Rending Dash", level=20, weapon_sets=frozenset({1})),
+            se.PobSkillSpec("Worldcutter", level=20, supports=("Heft",), weapon_sets=frozenset({2})),
+        ],
+        use_second_weapon_set=True,
+    )
+
+    xml_text = se.build_pob2_xml_with_weapon_sets(
+        [s1, s2, s3],
+        class_name="Duelist",
+        ascend_class_name="Master at Arms",
+        geom=geom,
+        validate=True,
+    )
+    # Survive full .pob2.txt share-code round-trip byte-identically
+    decoded_xml = se.decode_pob_code(se.encode_pob_code(xml_text))
+    assert decoded_xml == xml_text
+
+    root = ET.fromstring(decoded_xml)
+    specs = root.findall("./Tree/Spec")
+    assert len(specs) == 3
+
+    # Spec 1: empty <Overrides><AttributeOverride strNodes="" dexNodes="" intNodes=""/>
+    ov1 = specs[0].find("Overrides")
+    assert ov1 is not None
+    ao1 = ov1.find("AttributeOverride")
+    assert ao1 is not None
+    assert ao1.attrib == {"strNodes": "", "dexNodes": "", "intNodes": ""}
+    assert ov1.findall("VariantOverride") == []
+
+    # Spec 2: all 4 travel attr categories + both MAA VariantOverrides + masteryEffects compatibility
+    ov2 = specs[1].find("Overrides")
+    assert ov2 is not None
+    ao2 = ov2.find("AttributeOverride")
+    assert ao2 is not None
+    assert ao2.attrib == {"strNodes": a_str, "dexNodes": a_dex, "intNodes": a_int}
+    assert [(o.attrib["id"], o.attrib["dn"]) for o in ao2.findall("other")] == [(a_dmg, "Damage")]
+    assert [(vo.attrib["nodeId"], vo.attrib["effectId"]) for vo in ov2.findall("VariantOverride")] == [
+        ("30726", "49529"),
+        ("57008", "25284"),
+    ]
+    me2 = dict(re.findall(r"\{(\d+),(\d+)\}", specs[1].attrib.get("masteryEffects", "")))
+    assert me2[a_str] == str(se.TRAVEL_EFFECT_ID["str"])
+    assert me2[a_dex] == str(se.TRAVEL_EFFECT_ID["dex"])
+    assert me2[a_int] == str(se.TRAVEL_EFFECT_ID["int"])
+    assert me2[a_dmg] == str(se.TRAVEL_EFFECT_ID["dmg"])
+    assert me2["30726"] == "49529" and me2["57008"] == "25284"
+    assert a_ws2_int not in me2
+
+    # Spec 3: weapon-set travel nodes preserved in nodes, WeaponSet1/2, <AttributeOverride>, and masteryEffects
+    sp3_nodes = set(specs[2].attrib["nodes"].split(","))
+    assert {a_dex, a_ws1_str, a_ws2_int} <= sp3_nodes
+    assert specs[2].find("WeaponSet1").attrib["nodes"] == a_ws1_str  # type: ignore[union-attr]
+    assert specs[2].find("WeaponSet2").attrib["nodes"] == a_ws2_int  # type: ignore[union-attr]
+    ov3 = specs[2].find("Overrides")
+    assert ov3 is not None
+    ao3 = ov3.find("AttributeOverride")
+    assert ao3 is not None
+    assert ao3.attrib == {"strNodes": a_ws1_str, "dexNodes": a_dex, "intNodes": a_ws2_int}
+    assert [(vo.attrib["nodeId"], vo.attrib["effectId"]) for vo in ov3.findall("VariantOverride")] == [
+        ("30726", "49529"),
+    ]
+    me3_pairs = re.findall(r"\{(\d+),(\d+)\}", specs[2].attrib.get("masteryEffects", ""))
+    assert len(me3_pairs) == len(set(me3_pairs))  # deduplicated across extra_mastery_effects + variant_overrides
+    assert dict(me3_pairs) == {
+        a_dex: str(se.TRAVEL_EFFECT_ID["dex"]),
+        a_ws1_str: str(se.TRAVEL_EFFECT_ID["str"]),
+        a_ws2_int: str(se.TRAVEL_EFFECT_ID["int"]),
+        "30726": "49529",
+    }
+
+    # Invalid variant effectId / non-variant node / conflicting overrides rejected fail-fast
+    with pytest.raises(ValueError, match="invalid variant effectId"):
+        se.build_pob2_xml_with_weapon_sets(
+            [
+                se.PobStageSpec(
+                    title="Bad Variant Effect",
+                    char_level=75,
+                    class_id=3,
+                    ascend_class_id=1,
+                    nodes=["50986", "30726"],
+                    skills=[],
+                    extra_mastery_effects=[(30726, 99999)],
+                )
+            ],
+            class_name="Duelist",
+            ascend_class_name="Master at Arms",
+            geom=geom,
+        )
+    with pytest.raises(ValueError, match="not a multi-choice variant node"):
+        se.build_pob2_xml_with_weapon_sets(
+            [
+                se.PobStageSpec(
+                    title="Non-Variant Node",
+                    char_level=75,
+                    class_id=3,
+                    ascend_class_id=1,
+                    nodes=["50986", a_str],
+                    skills=[],
+                    variant_overrides={a_str: 49529},
+                )
+            ],
+            class_name="Duelist",
+            ascend_class_name="Master at Arms",
+            geom=geom,
+        )
+    with pytest.raises(ValueError, match="conflicting variant override"):
+        se.build_pob2_xml_with_weapon_sets(
+            [
+                se.PobStageSpec(
+                    title="Conflicting Variant",
+                    char_level=75,
+                    class_id=3,
+                    ascend_class_id=1,
+                    nodes=["50986", "30726"],
+                    skills=[],
+                    extra_mastery_effects=[(30726, 49529)],
+                    variant_overrides={30726: 19496},
+                )
+            ],
+            class_name="Duelist",
+            ascend_class_name="Master at Arms",
+            geom=geom,
+        )
+
+
+def test_time_lost_jewel_pob2_wording_matches_datamine_and_parser():
+    """Time-Lost Potency/Supremacy/Greater/Grand lines match PoE2DB/ModJewel.lua & PoB2 ModParser.lua."""
+    geom = je.get_default_geometry()
+    tg = TreeGraph("Duelist", ascendancy_id="Duelist1", roots=["50986"])
+    sid = min(
+        (n for n in tg.eff_nodes if tg.eff_nodes[n].get("isJewelSocket") and tg.root_dist.get(n, 999) <= 12),
+        key=int,
+    )
+    nodes = topt.route_steiner_tree("50986", [sid], tg.adj)
+    tl_specs = je.get_time_lost_mod_specs("Emerald", desecrated_only=False)
+    tl_desc_specs = je.get_time_lost_mod_specs("Emerald", desecrated_only=True)
+    small_sp = next(sp for sp in tl_specs if sp.target == "small" and sp.affix_type == "prefix")
+    notable_sp = next(sp for sp in tl_specs if sp.target == "notable" and sp.affix_type == "prefix")
+    desc_sp = next(sp for sp in tl_desc_specs if sp.affix_type == "suffix")
+
+    # Small radius with both of Potency & of Supremacy
+    tl_small = je.TimeLostJewel(
+        base_type="Emerald",
+        socket_nid=sid,
+        radius_tier="small",
+        small_effect_pct=20.0,
+        notable_effect_pct=18.0,
+        small_grants=(
+            je.TimeLostGrant(
+                stat_key=small_sp.canonical_stat_key,
+                value=small_sp.min_val,
+                affix_type=small_sp.affix_type,
+                target="small",
+                name=small_sp.name,
+                mod_family=small_sp.mod_family,
+            ),
+        ),
+        notable_grants=(
+            je.TimeLostGrant(
+                stat_key=notable_sp.canonical_stat_key,
+                value=notable_sp.min_val,
+                affix_type=notable_sp.affix_type,
+                target="notable",
+                name=notable_sp.name,
+                mod_family=notable_sp.mod_family,
+            ),
+        ),
+    )
+    txt_small = se.format_pob2_jewel(tl_small, geom=geom)
+    lines_small = txt_small.splitlines()
+    assert "20% increased Effect of Small Passive Skills in Radius" in lines_small
+    assert "18% increased Effect of Notable Passive Skills in Radius" in lines_small
+    assert "Small Passive Skills in Radius have" not in txt_small
+    assert "Notable Passive Skills in Radius have" not in txt_small
+    assert lines_small.index("Radius: Small") < lines_small.index("Implicits: 0")
+
+    # Grand (Large) radius with of Supremacy + desecrated grant serialized into PoB2 XML
+    tl_grand = je.TimeLostJewel(
+        base_type="Emerald",
+        socket_nid=sid,
+        radius_tier="large",
+        notable_effect_pct=20.0,
+        desecrated_mod=je.TimeLostGrant(
+            stat_key=desc_sp.canonical_stat_key,
+            value=desc_sp.min_val,
+            affix_type=desc_sp.affix_type,
+            target=desc_sp.target,
+            name=desc_sp.name,
+            mod_family=desc_sp.mod_family,
+            description_match=desc_sp.description,
+        ),
+    )
+    xml_text = se.build_pob2_xml_with_weapon_sets(
+        [
+            se.PobStageSpec(
+                title="Time-Lost XML Test",
+                char_level=95,
+                class_id=3,
+                ascend_class_id=1,
+                nodes=nodes,
+                skills=[se.PobSkillSpec("Worldcutter", level=20, weapon_sets=frozenset({1, 2}))],
+                jewels=[tl_grand],
+            )
+        ],
+        class_name="Duelist",
+        ascend_class_name="Master at Arms",
+        geom=geom,
+        validate=True,
+    )
+    root = ET.fromstring(xml_text)
+    item_texts = [el.text or "" for el in root.findall("./Items/Item")]
+    assert len(item_texts) == 1
+    item_lines = [ln.strip() for ln in item_texts[0].splitlines() if ln.strip()]
+    assert "Radius: Small" in item_lines
+    assert item_lines.index("Radius: Small") < item_lines.index("Implicits: 0")
+    assert "Upgrades Radius to Large" in item_lines
+    assert "25% reduced Effect of Small Passive Skills in Radius" in item_lines
+    assert "20% increased Effect of Notable Passive Skills in Radius" in item_lines
+    assert "Notable Passive Skills in Radius have" not in item_texts[0]
