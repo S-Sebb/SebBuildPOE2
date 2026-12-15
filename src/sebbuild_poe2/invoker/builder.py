@@ -314,6 +314,63 @@ def _plan_endgame_travel_maps(
     return out_maps
 
 
+_ASC_DISPLAY_LABELS: tuple[tuple[str, str], ...] = (
+    ("23587", "I am the Blizzard (+15% Extra Cold)"),
+    ("7621", "I am the Thunder (+15% Extra Lightning)"),
+    ("64031", "Unbound Avatar (+50% more Ele)"),
+    ("63713", "Sunder my Enemies"),
+    ("52448", "...and Scatter Them to the Winds (Elemental Expression)"),
+    ("8143", "Lead me through Grace"),
+    ("65173", "...and Protect me from Harm (25% less EV, combined Armour+EV PDR)"),
+    ("12876", "Faith is a Choice (Meditate)"),
+    ("63236", "The Soul Springs Eternal"),
+)
+
+
+def _resolve_stage_asc_set(stage: int, res_stage: dict | None = None) -> set[str]:
+    """Return the active Invoker ascendancy node IDs for ``stage`` from ``res_stage`` (never stale defaults)."""
+    if res_stage:
+        if res_stage.get("asc_nodes"):
+            return {str(n) for n in res_stage["asc_nodes"]}
+        vcfg = v7sim.V7_VARIANTS.get(str(res_stage.get("variant") or ""))
+        if vcfg:
+            is_ch = stage == 10
+            use_med = bool(vcfg.get("use_meditate", False) or (vcfg.get("use_meditate_chase", False) and is_ch))
+            use_sun = False if (vcfg.get("use_meditate_chase", False) and is_ch) else bool(vcfg.get("use_sunder", True))
+            return set(
+                v7sim._asc_nodes_for_flags(
+                    use_blizzard=bool(vcfg.get("use_blizzard", True)),
+                    use_thunder=bool(vcfg.get("use_thunder", False)),
+                    use_unbound=bool(vcfg.get("use_unbound", False)),
+                    use_sunder=use_sun,
+                    use_ee=bool(vcfg.get("use_ee", False)),
+                    use_grace=bool(vcfg.get("use_grace", True)),
+                    use_protect=bool(vcfg.get("use_protect", False)),
+                    use_meditate=use_med,
+                )
+            )
+    asc_key = STAGE_META[stage][3]
+    return {str(n) for n in ASC_STAGES[asc_key]}
+
+
+def _describe_selected_ascendancy(asc_set: set[str]) -> list[str]:
+    """Return human-readable labels for ONLY the allocated Invoker ascendancy notables."""
+    return [lbl for nid, lbl in _ASC_DISPLAY_LABELS if nid in asc_set]
+
+
+def _boss_rotation_for_asc(asc_set: set[str]) -> str:
+    """Derive endgame boss rotation string strictly from allocated ascendancy notables."""
+    if "64031" in asc_set:
+        if "52448" in asc_set:
+            return "Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault (Melee Crits trigger Elemental Expression on CD)."
+        return "Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault."
+    if "52448" in asc_set:
+        return (
+            "Whispers of the Damned -> Eclipse -> hold Shadow Assault (Melee Crits trigger Elemental Expression on CD)."
+        )
+    return "Whispers of the Damned -> Eclipse -> hold Shadow Assault."
+
+
 def stage_skill_bar(stage: int, res_stage: dict | None = None) -> list[tuple[str, list[str], str]]:
     """Level-legal, Tier-legal, Spirit-legal, Attribute-legal skill bars across ALL 10 stages (PoE2 1.0)."""
     if stage == 1:
@@ -512,17 +569,38 @@ def stage_skill_bar(stage: int, res_stage: dict | None = None) -> list[tuple[str
     else:
         sa_sups = list(v7sim.V7_SUPPORT_PROFILES[sup_key]["supports"])
 
+    res_off = (res_stage or {}).get("offense") or {}
+    res_spirit = (res_stage or {}).get("spirit") or {}
+    res_asc = _resolve_stage_asc_set(stage, res_stage) if stage >= 7 else set()
+    inev_on = bool(res_off.get("inev_crit", stage >= 8))
+
     if stage == 7:
         sa_note = "<orange>{MAIN SKILL (5 Supports):} Triple-Ele Honed Daggers (1.90 APS) + Ice Bite II (+30% Extra Cold on Freeze, NO Fire/Light penalty!). Optional clear swap: Magnified Area II."
     elif stage == 8:
-        sa_note = "<orange>{MAIN SKILL (5 Supports):} Triple-Ele Honed Daggers + Hinekora's Sight Inevitable Attack Crits + Sunder my Enemies + Unbound Avatar. Optional clear swap: Magnified Area II."
+        mid_tags = ["Triple-Ele Honed Daggers"]
+        if inev_on:
+            mid_tags.append("Hinekora's Sight Inevitable Attack Crits")
+        if "63713" in res_asc:
+            mid_tags.append("Sunder my Enemies")
+        if "64031" in res_asc:
+            mid_tags.append("Unbound Avatar")
+        if "52448" in res_asc:
+            mid_tags.append("Elemental Expression")
+        sa_note = (
+            f"<orange>{{MAIN SKILL (5 Supports):}} {' + '.join(mid_tags)}. Optional clear swap: Magnified Area II."
+        )
     elif stage == 9:
         if "Efficiency II" in sa_sups:
             sa_note = "<orange>{MAIN SKILL (5 Supports):} Efficiency II maintains 0-OOM sustain on median 75% Lavianga alongside Chakra of Thought (+15% AS & 8% MoM)."
         else:
             sa_note = "<orange>{MAIN SKILL (5 Damage Supports):} Lavianga's Spirits + Celestial Concoction + Clarity II + Act 3/4 Mana bonuses sustain full 5-damage Triple-Ele Shadow Assault."
     else:
-        sa_note = "<orange>{MAIN SKILL (Lv21 / 20% Quality):} Triple-Ele Honed Daggers + Sunder my Enemies. Weapon-Lock Daggers onto Set II for Rigwald's Ferocity."
+        chase_tags = ["Triple-Ele Honed Daggers"]
+        if "63713" in res_asc:
+            chase_tags.append("Sunder my Enemies")
+        if "52448" in res_asc:
+            chase_tags.append("Elemental Expression")
+        sa_note = f"<orange>{{MAIN SKILL (Lv21 / 20% Quality):}} {' + '.join(chase_tags)}. Weapon-Lock Daggers onto Set II for Rigwald's Ferocity."
 
     grim_sups = ["Dialla's Desire"] if stage == 10 else []
     grim_note = (
@@ -530,8 +608,6 @@ def stage_skill_bar(stage: int, res_stage: dict | None = None) -> list[tuple[str
         if stage == 10
         else "<orange>{60 SPIRIT (20% Quality):} 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness from ordinary 20Q)."
     )
-    res_off = (res_stage or {}).get("offense") or {}
-    res_spirit = (res_stage or {}).get("spirit") or {}
     her_decl_on = bool(res_spirit.get("her_decl", stage >= 9)) if res_spirit else (stage >= 9)
     wd_sups = ["Her Declaration", "Pin"] if her_decl_on else ["Pin"]
     wd_note = (
@@ -551,17 +627,14 @@ def stage_skill_bar(stage: int, res_stage: dict | None = None) -> list[tuple[str
         else "<orange>{ECLIPSE OPENER (4.3s CD):} Cast right before Eclipse (+56-59% Extra Chaos from all damage on empowered opening strikes)."
     )
     skills: list[tuple[str, list[str], str]] = [("Shadow Assault", sa_sups, sa_note)]
-    res_asc = {str(n) for n in (res_stage or {}).get("asc_nodes", ())}
     res_vcfg = v7sim.V7_VARIANTS.get(str((res_stage or {}).get("variant") or ""), {})
-    has_unbound = (
-        ("64031" in res_asc) if res_asc else (bool(res_vcfg.get("use_unbound", False)) if res_vcfg else (stage >= 8))
-    )
+    has_unbound = "64031" in res_asc
     if has_unbound:
         skills.append(
             (
                 "Unbound Avatar",
                 ["Prolonged Duration II", "Cooldown Recovery II"],
-                f"<orange>{{ASCENDANCY BURST (0% Quality, {unb_dur_stage:.2f}s dur / 8.6s CD):}} Swap 2 Asc pts from I am the Thunder at Mid+ — pop with Eclipse for +50% more Ele Damage on ALL Triple-Ele Shade Dashes!",
+                f"<orange>{{ASCENDANCY BURST (0% Quality, {unb_dur_stage:.2f}s dur / 8.6s CD):}} Pop with Eclipse for +50% more Ele Damage on ALL Triple-Ele Shade Dashes!",
             )
         )
     ee_enabled = bool(
@@ -649,38 +722,44 @@ def stage_description(stage: int, respec_counts: dict[int, int], res_stage: dict
             "<orange>{Boss:} Whispers of the Damned -> Eclipse -> hold Shadow Assault. Grim Bargain refills Eclipse Glory on Crit.\n\n"
             "<rgb(110, 195, 255)>{Note:} 3rd Ascendancy takes I am the Thunder (+15% Extra Lightning & Shocked Ground — 100% passive uptime, 0 extra buttons)."
         )
+    asc_set = _resolve_stage_asc_set(stage, res_stage)
+    asc_list_str = " + ".join(_describe_selected_ascendancy(asc_set))
+    boss_rot = _boss_rotation_for_asc(asc_set)
+    inev_on = bool(((res_stage or {}).get("offense") or {}).get("inev_crit", stage >= 8))
+    amulet_lbl = "Hinekora's Sight" if inev_on else "Solar Amulet"
+
     if stage == 7:
         return (
             "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala Relic | Act 3 Clarity | Act 4 Kaom's Lesson + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + 30% Mana Flask.\n\n"
             "<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice.\n"
-            "<orange>{Boss:} Whispers of the Damned -> Eclipse -> hold Shadow Assault; weave Shroud while recharging.\n\n"
-            f"<rgb(110, 195, 255)>{{Note:}} Lv75 Early Endgame (<=10 respec pts Act 6 -> Early: {respec_counts.get(7, 0)} node removals). Cap Wind Dancer Lv14 (103 Dex)."
+            f"<orange>{{Boss:}} {boss_rot} Weave Shroud while recharging.\n\n"
+            f"<rgb(110, 195, 255)>{{Note:}} Lv75 Early Endgame (<=10 respec pts Act 6 -> Early: {respec_counts.get(7, 0)} node removals). Ascendancy: {asc_list_str}. Cap Wind Dancer Lv14 (103 Dex)."
         )
     if stage == 8:
         return (
             "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n"
             "<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice.\n"
-            "<orange>{Boss:} Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault.\n\n"
-            "<rgb(110, 195, 255)>{Note:} Lv85 Mid Endgame. Swap 2 Asc pts Thunder -> Unbound Avatar (+50% more Ele in 1.0); equip Lavianga's Spirits + Celestial Concoction + Hinekora's Sight + Rune of Renown."
+            f"<orange>{{Boss:}} {boss_rot}\n\n"
+            f"<rgb(110, 195, 255)>{{Note:}} Lv85 Mid Endgame. Ascendancy: {asc_list_str}; equip Lavianga's Spirits + Celestial Concoction + {amulet_lbl} + Rune of Renown."
         )
     if stage == 9:
         late_uses_eff2 = "eff2" in ((res_stage or {}).get("supports") or "")
         late_note = (
-            "Lv95 Late Endgame. Efficiency II maintains 0-OOM sustain on median 75% Lavianga roll alongside Chakra of Thought. Cap Wind Dancer Lv14."
+            f"Lv95 Late Endgame. Ascendancy: {asc_list_str}. Efficiency II maintains 0-OOM sustain on median 75% Lavianga roll alongside Chakra of Thought. Cap Wind Dancer Lv14."
             if late_uses_eff2
-            else "Lv95 Late Endgame. Full 5-damage Shadow Assault sustains on median 75% Lavianga roll with Celestial Concoction. Cap Wind Dancer Lv14."
+            else f"Lv95 Late Endgame. Ascendancy: {asc_list_str}. Full 5-damage Shadow Assault sustains on median 75% Lavianga roll with Celestial Concoction. Cap Wind Dancer Lv14."
         )
         return (
             "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n"
             "<green>{Clear:} Shroud -> Shadow Assault + Herald of Ice (Her Declaration Intimidates packs on approach & Stealth exit).\n"
-            "<orange>{Boss:} Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault.\n\n"
+            f"<orange>{{Boss:}} {boss_rot}\n\n"
             f"<rgb(110, 195, 255)>{{Note:}} {late_note}"
         )
     return (
         "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n"
         "<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice (Triple-Ele Shades shatter packs cleanly).\n"
-        "<orange>{Boss:} Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault.\n\n"
-        "<rgb(110, 195, 255)>{Note:} Lv98 Chase Endgame. Bind Shadow Assault to Weapon Set II with locked Dual Honed Daggers for Rigwald's Ferocity; prioritize defense jewels before pure DPS jewels."
+        f"<orange>{{Boss:}} {boss_rot}\n\n"
+        f"<rgb(110, 195, 255)>{{Note:}} Lv98 Chase Endgame. Ascendancy: {asc_list_str}. Bind Shadow Assault to Weapon Set II with locked Dual Honed Daggers for Rigwald's Ferocity; prioritize defense jewels before pure DPS jewels."
     )
 
 
@@ -1227,10 +1306,14 @@ def generate_pob2_xml(
     pool_summary = (
         f"Pool {res_early['defenses']['pool']}->{pool_chase}" if res_early is not None else f"Chase Pool {pool_chase}"
     )
+    chase_asc_raw = res_chase.get("asc_nodes") or (stages_data[-1].get("asc_nodes") if stages_data else ())
+    chase_asc_set = {str(n) for n in chase_asc_raw}
+    chase_asc_str = " + ".join(_describe_selected_ascendancy(chase_asc_set))
+    amulet_note = "Hinekora's Sight Inevitable Crits" if co.get("inev_crit", True) else "Solar Amulet"
     notes = (
         f"PoE2 1.0 Invoker Dagger v{ver} (Zero Expedition Boons, -45% net Ele Res, Early Lv75 / Mid Lv85 / "
         f"Late Lv95 / Chase Lv98; {pool_summary}, median 75% Lavianga roll OOM=0; Triple-Ele Honed Daggers 1.90 APS "
-        "+ Hinekora's Sight Inevitable Crits + Unbound Avatar 50% more Ele). "
+        f"+ {amulet_note}; Ascendancy: {chase_asc_str}). "
         "All 10 Specs, SkillSets & ItemSets match Invoker_Dagger_*.build 1-to-1."
     )
     return se.build_pob2_xml_with_weapon_sets(

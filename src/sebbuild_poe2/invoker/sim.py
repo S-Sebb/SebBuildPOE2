@@ -66,6 +66,7 @@ __all__ = [
     "compute_time_lost_travel_attr_deltas",
     "default_travel_map",
     "deserialize_jewel",
+    "enumerate_invoker_ascendancies",
     "eval_v7_build",
     "get_invoker_node_stats",
     "meets_defense_pool_floor",
@@ -152,6 +153,121 @@ def validate_ascendancy_tree(asc_nodes: Sequence[str], *, max_points: int = 8) -
     if disconnected:
         return False, f"Disconnected Invoker ascendancy node(s): {disconnected}"
     return True, ""
+
+
+# Mapping from Invoker ascendancy notable node IDs (`data/reference/tree-1.0.0.json`) to eval_v7_build flags
+INVOKER_ASC_NOTABLE_FLAGS: dict[str, str] = {
+    "23587": "use_blizzard",
+    "7621": "use_thunder",
+    "64031": "use_unbound",
+    "63713": "use_sunder",
+    "52448": "use_ee",
+    "8143": "use_grace",
+    "65173": "use_protect",
+    "12876": "use_meditate",
+}
+_INVOKER_ASC_SLUG: dict[str, str] = {
+    "23587": "blizzard",
+    "7621": "thunder",
+    "64031": "unbound",
+    "63713": "sunder",
+    "52448": "ee",
+    "8143": "grace",
+    "65173": "protect",
+    "12876": "meditate",
+    "63236": "soul_springs",
+}
+_INVOKER_META_SPELL_NODES: frozenset[str] = frozenset({"13065", "63236"})
+
+
+def enumerate_invoker_ascendancies(
+    *,
+    num_notables: int = 4,
+    max_points: int = 8,
+    include_meta_spell_branch: bool = False,
+) -> list[dict]:
+    """Dynamically enumerate ALL legal connected Invoker Ascendancy allocations from ``tree-1.0.0.json``.
+
+    Traverses the Invoker ascendancy subgraph rooted at ``9994`` (excluding Monk main-tree start ``44683``).
+    With ``num_notables=4, max_points=8, include_meta_spell_branch=False`` (the 8 Attack/Defence Invoker
+    notables modeled by the Dagger simulator), returns all **31** unique legal connected 4-notable
+    allocations; with ``include_meta_spell_branch=True`` includes ``The Soul Springs Eternal (63236)`` (56).
+    """
+    excluded_branch = set() if include_meta_spell_branch else set(_INVOKER_META_SPELL_NODES)
+    subgraph: dict[str, dict] = {"9994": v10.RAW_NODES["9994"]}
+    q: deque[str] = deque(["9994"])
+    while q:
+        cur = q.popleft()
+        raw = v10.RAW_NODES[cur]
+        for nb in list(raw.get("out", ())) + list(raw.get("in", ())):
+            snb = str(nb)
+            if snb == v10.START_ID or snb in excluded_branch or snb in subgraph:
+                continue
+            if snb in v10.RAW_NODES:
+                subgraph[snb] = v10.RAW_NODES[snb]
+                q.append(snb)
+
+    adj: dict[str, list[str]] = {
+        nid: sorted(
+            {str(x) for x in (list(n.get("out", ())) + list(n.get("in", ()))) if str(x) in subgraph},
+            key=int,
+        )
+        for nid, n in subgraph.items()
+    }
+    notable_ids_all = {nid for nid, n in subgraph.items() if n.get("isNotable")}
+    target_size = 1 + max_points
+
+    raw_allocs: list[frozenset[str]] = []
+
+    def _dfs(cur_set: frozenset[str], frontier: frozenset[str], blocked: frozenset[str]) -> None:
+        if len(cur_set) == target_size:
+            if len(cur_set & notable_ids_all) == num_notables:
+                raw_allocs.append(cur_set)
+            return
+        if not frontier:
+            return
+        rem = target_size - len(cur_set)
+        if len(cur_set & notable_ids_all) + rem < num_notables:
+            return
+        nxt = min(frontier, key=int)
+        new_set = cur_set | {nxt}
+        new_front = (frontier - {nxt}) | (frozenset(adj[nxt]) - new_set - blocked)
+        _dfs(new_set, new_front, blocked)
+        _dfs(cur_set, frontier - {nxt}, blocked | {nxt})
+
+    _dfs(frozenset({"9994"}), frozenset(adj["9994"]), frozenset({"9994"}))
+
+    # Deduplicate by unique notable set (e.g. Blizzard+Thunder+Unbound can connect via 29133 or 55611, identical +12% Ele)
+    by_notables: dict[tuple[str, ...], list[str]] = {}
+    for alloc in raw_allocs:
+        n_key = tuple(sorted(alloc & notable_ids_all, key=int))
+        cand_list = sorted(alloc, key=int)
+        prev = by_notables.get(n_key)
+        # Prefer canonical 29133 path when Blizzard + Thunder + Unbound are all allocated
+        if prev is None or ("29133" in cand_list and "29133" not in prev):
+            by_notables[n_key] = cand_list
+
+    out: list[dict] = []
+    for n_key in sorted(by_notables.keys()):
+        asc_list = by_notables[n_key]
+        ok, err = validate_ascendancy_tree(asc_list, max_points=max_points)
+        if not ok:
+            raise AssertionError(f"Enumerated invalid Invoker ascendancy {asc_list}: {err}")
+        slugs = sorted(_INVOKER_ASC_SLUG.get(nid, nid) for nid in n_key)
+        flags = {flag: (nid in n_key) for nid, flag in INVOKER_ASC_NOTABLE_FLAGS.items()}
+        out.append(
+            {
+                "key": "asc_" + "_".join(slugs),
+                "notable_ids": n_key,
+                "notable_names": tuple(str(subgraph[nid].get("name", nid)) for nid in n_key),
+                "asc_nodes": asc_list,
+                "asc_overrides": flags,
+                "use_ee": "52448" in n_key,
+                "use_grace": "8143" in n_key,
+            }
+        )
+    out.sort(key=lambda d: d["key"])
+    return out
 
 
 def _asc_nodes_for_flags(
@@ -1627,6 +1743,7 @@ def eval_v7_build(
     ee_quality: int = 20,
     asc_overrides: Mapping[str, bool] | None = None,
     boss_enemy_power: int = 20,
+    use_solar_amulet: bool | None = None,
     _ttk_22m_only: bool = False,
     _skip_uptimes: bool = False,
 ) -> dict | None:
@@ -1670,7 +1787,11 @@ def eval_v7_build(
 
     use_custom_jewels = jewel_loadout is not None
     w_style = vc.get("weapon_style", "phys")
-    use_solar = bool(vc.get("use_solar_amulet", False) or (not use_grace and not is_early))
+    use_solar = (
+        bool(use_solar_amulet)
+        if use_solar_amulet is not None
+        else bool(vc.get("use_solar_amulet", False) or (not use_grace and not is_early))
+    )
     gear = _get_v7_gear(
         tier,
         "rare_garb" if is_early else vc["body_mode"],
@@ -1920,8 +2041,9 @@ def eval_v7_build(
     # Spirit ledger via core.sustain_combat.compute_spirit_ledger!
     # Exact PoE2 1.0 Invoker Spirit reservation (Grim Bargain 60, Herald of Ice 30, Ghost Dance 20Q + Clarity II = 42,
     # Wind Dancer 30 + Her Declaration 30 = 60 in Late/Chase; optional Dialla's Desire 0.90x on Grim Bargain in Chase!)
-    uses_cloak_tier = bool(vc.get("uses_cloak", False) and not is_early)
-    her_decl_active = bool(vc.get("uses_her_decl", False) and tier in ("late", "chase"))
+    uses_cloak_tier = bool(vc.get("uses_cloak", False) and not is_early and use_grace)
+    her_decl_active = bool(vc.get("uses_her_decl", False) and tier in ("late", "chase") and use_grace)
+    clarity2_active = bool(vc.get("uses_clarity2", True) and use_grace)
     has_dialla_grim = is_chase and not any("Dialla" in s for s in sp["supports"])
     spirit_skills: list[sc.PersistentSpiritSkill] = [
         sc.PersistentSpiritSkill("Grim Bargain", 60.0, res_mult=0.90 if has_dialla_grim else 1.0),
@@ -1929,7 +2051,7 @@ def eval_v7_build(
         sc.PersistentSpiritSkill(
             "Ghost Dance",
             30.0,
-            extra_spirit=20.0 if vc.get("uses_clarity2", True) else 0.0,
+            extra_spirit=20.0 if clarity2_active else 0.0,
             inc_eff=0.20,
         ),
         sc.PersistentSpiritSkill("Wind Dancer", 30.0, extra_spirit=30.0 if her_decl_active else 0.0),
@@ -2179,10 +2301,7 @@ def eval_v7_build(
     # Mana regeneration & Lavianga's Spirits rate (includes Act 3 Clarity +25% Mana Regen & Act 4 Goddess +30% Mana Flask!)
     keystone_mana_rec_mult = 0.50 if has_mom_ks else 1.0
     tot_mreg_pct_base = (
-        g["mreg"]
-        + agg["mana_regen_pct"]
-        + float(camp_rew.inc_mana_regen_pct)
-        + (50.0 if vc.get("uses_clarity2", True) else 0.0)
+        g["mreg"] + agg["mana_regen_pct"] + float(camp_rew.inc_mana_regen_pct) + (50.0 if clarity2_active else 0.0)
     )
     tot_mreg_pct = tot_mreg_pct_base + agg["mreg_not_low_mana"]
     flask_rec_inc_tot = float(camp_rew.inc_mana_flask_recovery_pct) + agg["flask_mana_rec_inc"]
@@ -2710,8 +2829,10 @@ def eval_v7_build(
             mana_ledger.on_hit(t_now, total_hit=p_tot, eligible_hit=p_phys)
 
         # Elemental Expression trigger on player Melee Crit off cooldown (FIX #3 & #7: exact probabilistic cooldown!)
+        # Note: mech.effective_crit_expectation(..., accuracy_check=True) already folds hit_chance into p_crit when
+        # inevitable=False, and only sets effective_crit_chance=1.0 (skipping hit_chance) when inevitable=True!
         ee_step_dmg = 0.0
-        p_hit_and_crit = hit_chance * p_crit
+        p_hit_and_crit = (hit_chance * p_crit) if inev else p_crit
         p_any_crit_swing = 1.0 - (1.0 - p_hit_and_crit) ** n_player_hits
         if use_ee and p_any_crit_swing > 0.0:
             p_ee_trig = step_ee_cooldown_prob(ee_cd_events, t_now, ee_cd_s, p_any_crit_swing)
@@ -2823,7 +2944,8 @@ def eval_v7_build(
         boss_ele_res=0.25,
         is_clear=True,
     )
-    ee_clear_dps = (min(clear_aps * hit_chance * clear_pc, 1.0 / ee_cd_s) * ee_clear_hit) if use_ee else 0.0
+    clear_p_hit_and_crit = (hit_chance * clear_pc) if inev else clear_pc
+    ee_clear_dps = (min(clear_aps * clear_p_hit_and_crit, 1.0 / ee_cd_s) * ee_clear_hit) if use_ee else 0.0
     # Herald of Ice & Herald of Thunder single-proc explosion damage (STRICTLY NO self-chaining!)
     # Verified: Herald_of_Ice.txt:139 `never freeze [1]`, Herald_of_Thunder.txt:37 `never shock [1]`
     herald_inc = 1.0 + (agg["herald_inc_dmg"] + agg["inc_ele"] + agg["inc_cold"] + agg["inc_area"]) / 100.0
@@ -2955,6 +3077,7 @@ def eval_v7_build(
             ee_quality=ee_quality,
             asc_overrides=asc_overrides,
             boss_enemy_power=boss_enemy_power,
+            use_solar_amulet=use_solar_amulet,
             _ttk_22m_only=True,
             _skip_uptimes=True,
         )
@@ -2991,7 +3114,7 @@ def eval_v7_build(
             "stripped_item_spirit": sp_ledger.stripped_item_spirit,
             "cloak": uses_cloak_tier,
             "her_decl": her_decl_active,
-            "clarity2": vc.get("uses_clarity2", True),
+            "clarity2": clarity2_active,
         },
         "res": {"fire": f_res, "cold": c_res, "light": l_res, "chaos": ch_res},
         "defenses": {

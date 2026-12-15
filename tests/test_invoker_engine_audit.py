@@ -878,3 +878,181 @@ def test_review10_shroud_20q_shade_life_mult_wired():
     r = v7sim.eval_v7_build(cn, "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True)
     assert r is not None
     assert r["offense"]["shroud_shade_life_mult"] == pytest.approx(1.20)
+
+
+# ===========================================================================
+# 9. Round 2 Dual-Review Regression Suite (Claude R2 + Codex R2)
+# ===========================================================================
+
+
+def test_r2_ee_hit_chance_not_double_counted_for_non_inevitable(monkeypatch: pytest.MonkeyPatch):
+    """R2 Fix #1: Non-Inevitable EE trigger probability MUST NOT double-multiply hit_chance; Inevitable MUST apply it."""
+    en = list(_v8_nested()["early"]["nodes"])
+    cn = list(_v8_nested()["chase"]["nodes"])
+    forced_hit = 0.80
+    monkeypatch.setattr(mech, "player_hit_chance", lambda *a, **k: forced_hit)
+
+    seen_p_swings: list[float] = []
+    orig_step = v7sim.step_ee_cooldown_prob
+
+    def _spy_step(cd_events, now_t, cd_s, p_swing_crit):
+        seen_p_swings.append(float(p_swing_crit))
+        return orig_step(cd_events, now_t, cd_s, p_swing_crit)
+
+    monkeypatch.setattr(v7sim, "step_ee_cooldown_prob", _spy_step)
+
+    # 1a. Non-Inevitable Early (inev=False, hit_chance=0.80):
+    # effective_crit_expectation(..., accuracy_check=True) already multiplied crit by 0.80 once -> p_crit = raw_crit * 0.80.
+    # On 2-hit Ambush swings, p_swing_crit MUST equal 1 - (1 - p_crit)^2, NOT 1 - (1 - 0.80 * p_crit)^2!
+    r_early = v7sim.eval_v7_build(en, "v10_ee_sunder", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True)
+    assert r_early is not None
+    assert r_early["offense"]["inev_crit"] is False
+    assert r_early["offense"]["hit_pct"] == pytest.approx(80.0, abs=0.1)
+    raw_amb = r_early["offense"]["crit_10cw_amb_pct"] / 100.0
+    p_single_once = raw_amb * forced_hit
+    p_single_doubled = raw_amb * forced_hit * forced_hit
+    exp_2hit_once = 1.0 - (1.0 - p_single_once) ** 2
+    exp_2hit_doubled = 1.0 - (1.0 - p_single_doubled) ** 2
+    assert seen_p_swings
+    # First swing in Eclipse is a 2-hit Ambush strike
+    assert seen_p_swings[0] == pytest.approx(exp_2hit_once, rel=0.02)
+    assert abs(seen_p_swings[0] - exp_2hit_doubled) > 0.03
+
+    # 1b. Inevitable Chase (Hinekora's Sight, inev=True, hit_chance=0.80):
+    # effective_crit_expectation returns effective_crit_chance=1.0, so EE trigger MUST still apply hit_chance (0.80)!
+    seen_p_swings.clear()
+    r_chase = v7sim.eval_v7_build(cn, "v10_ee_sunder", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True)
+    assert r_chase is not None
+    assert r_chase["offense"]["inev_crit"] is True
+    assert seen_p_swings
+    # First Eclipse swing is 2 hits -> 1 - (1 - 0.80)^2 = 0.96 (strictly < 1.0!)
+    assert seen_p_swings[0] == pytest.approx(1.0 - (1.0 - forced_hit) ** 2, abs=1e-6)
+    # 1-hit non-final strike during Recharge -> 0.80
+    assert any(abs(p - forced_hit) < 1e-6 for p in seen_p_swings)
+
+
+def test_r2_dynamic_enumeration_of_all_31_invoker_ascendancies():
+    """R2 Fix #2: Exhaustive graph enumeration finds ALL 31 connected 4-notable Invoker Ascendancies & competes them."""
+    ascs = opt.enumerate_invoker_ascendancies()
+    assert len(ascs) == 31
+    assert len(opt.ENUMERATED_ASCENDANCIES) == 31
+    assert len(opt.enumerate_invoker_ascendancies(include_meta_spell_branch=True)) == 56
+
+    seen_notable_sets: set[frozenset[str]] = set()
+    for spec in ascs:
+        ok, err = v7sim.validate_ascendancy_tree(spec["asc_nodes"], max_points=8)
+        assert ok, f"Enumerated allocation {spec['key']} failed validation: {err}"
+        assert len(spec["asc_nodes"]) == 9  # root 9994 + 8 spent points
+        assert len(spec["notable_ids"]) == 4
+        seen_notable_sets.add(frozenset(spec["notable_ids"]))
+    assert len(seen_notable_sets) == 31
+
+    # Thunder (7621) + Sunder (63713) + Grace (8143) + Protect (65173) MUST be included and evaluate cleanly across ALL 4 tiers!
+    tsgp = next(spec for spec in ascs if set(spec["notable_ids"]) == {"7621", "63713", "8143", "65173"})
+    v8 = _v8_nested()
+    for tier, spk in (
+        ("early", "v8_eff2_cc2_ea2_rapid2_ib2"),
+        ("mid", "v8_eff2_cc2_ea2_rapid2_ib2"),
+        ("late", "v8_late_eff2_cc2_vorana_ea2_rapid2"),
+        ("chase", "v8_chase_eff2_cc2_vorana_ea2_rig2"),
+    ):
+        r = v7sim.eval_v7_build(
+            list(v8[tier]["nodes"]),
+            "v8_ele_early" if tier == "early" else "v8_ele_honed",
+            tier,
+            spk,
+            detailed=False,
+            asc_overrides=tsgp["asc_overrides"],
+        )
+        assert r is not None, f"Thunder+Sunder+Grace+Protect returned None on {tier}"
+
+    # Default compete_ascendancy_and_ee_profiles (variants=None) exhaustively competes ALL 31 connected allocations!
+    ranked = opt.compete_ascendancy_and_ee_profiles(
+        list(v8["chase"]["nodes"]),
+        "chase",
+        sup_keys=("v8_chase_eff2_cc2_vorana_ea2_rig2",),
+        detailed=False,
+    )
+    ranked_keys = {row["ascendancy_key"] for row in ranked}
+    assert len(ranked_keys) == 31
+    assert tsgp["key"] in ranked_keys
+    # EE allocations compete across all 3 EE_SUPPORT_PROFILES
+    ee_profs = {row["ee_support_profile"] for row in ranked if row["ascendancy_key"] == "asc_blizzard_ee_grace_sunder"}
+    assert ee_profs == set(v7sim.EE_SUPPORT_PROFILES.keys())
+
+
+def test_r2_builder_descriptions_and_pob_notes_match_selected_ascendancy():
+    """R2 Fix #3: Stage descriptions, skill notes & PoB2 XML <Notes> MUST derive dynamically from selected asc_nodes."""
+    v8 = _v8_nested()
+    stage_tiers = [
+        (8, "mid", list(v8["mid"]["nodes"]), "v8_eff2_cc2_ea2_rapid2_ib2"),
+        (9, "late", list(v8["late"]["nodes"]), "v8_late_eff2_cc2_vorana_ea2_rapid2"),
+        (10, "chase", list(v8["chase"]["nodes"]), "v8_chase_eff2_cc2_vorana_ea2_rig2"),
+    ]
+    respec_dummy = {7: 0, 8: 0, 9: 0, 10: 0}
+
+    r_ee_chase = None
+    r_unb_chase = None
+    for st, tier, nodes, spk in stage_tiers:
+        r_ee = v7sim.eval_v7_build(nodes, "v10_ee_sunder", tier, spk, detailed=True)
+        r_unb = v7sim.eval_v7_build(nodes, "v8_ele_honed", tier, spk, detailed=True)
+        assert r_ee is not None and r_unb is not None
+        assert "64031" not in r_ee["asc_nodes"]
+        assert "64031" in r_unb["asc_nodes"]
+
+        desc_ee = inv_builder.stage_description(st, respec_dummy, res_stage=r_ee)
+        desc_unb = inv_builder.stage_description(st, respec_dummy, res_stage=r_unb)
+        assert desc_ee.count("{") == desc_ee.count("}")
+        assert desc_unb.count("{") == desc_unb.count("}")
+
+        # v10_ee_sunder (no 64031): MUST NOT prescribe Unbound Avatar anywhere in description or skill bar!
+        assert "Unbound Avatar" not in desc_ee, f"Stage {st} EE description leaked 'Unbound Avatar': {desc_ee}"
+        assert "Elemental Expression" in desc_ee
+        assert "Sunder my Enemies" in desc_ee
+        sbar_ee = inv_builder.stage_skill_bar(st, res_stage=r_ee)
+        for sk_name, _sups, note in sbar_ee:
+            assert sk_name != "Unbound Avatar"
+            assert "Unbound Avatar" not in note, f"Stage {st} skill note for {sk_name} leaked 'Unbound Avatar'"
+
+        # v8_ele_honed (with 64031): MUST include Unbound Avatar in description & skill bar!
+        assert "Unbound Avatar" in desc_unb
+        sbar_unb = inv_builder.stage_skill_bar(st, res_stage=r_unb)
+        assert any(sk_name == "Unbound Avatar" for sk_name, _, _ in sbar_unb)
+
+        if st == 10:
+            r_ee_chase = r_ee
+            r_unb_chase = r_unb
+
+    assert r_ee_chase is not None and r_unb_chase is not None
+    cn = list(v8["chase"]["nodes"])
+    chase_items = v7it.build_v7_dagger_loadout("chase", weapon_style="triple_ele")
+
+    for res_c, expect_unbound in ((r_ee_chase, False), (r_unb_chase, True)):
+        tmap = v7sim.default_travel_map(cn, res_c["attrs"]["split"])
+        stages_data = [
+            {
+                "stage": 10,
+                "name": "Invoker Dagger Chase",
+                "fname": "Invoker_Dagger_Chase.build",
+                "char_lv": 98,
+                "asc_nodes": res_c["asc_nodes"],
+                "reg_nodes": cn,
+                "disconnected_nodes": [],
+                "custom_jewels": [],
+                "travel_map": tmap,
+                "sbar": inv_builder.stage_skill_bar(10, res_stage=res_c),
+                "ee_quality": int(res_c["offense"].get("ee_quality", 20)),
+                "attrs": (res_c["attrs"]["str"], res_c["attrs"]["dex"], res_c["attrs"]["int"]),
+            }
+        ]
+        xml_txt = inv_builder.generate_pob2_xml(stages_data, chase_items, chase_items, chase_items, chase_items, res_c)
+        assert not val.validate_pob_xml_export(xml_txt)
+        root = ET.fromstring(xml_txt)
+        notes_el = root.find("./Notes")
+        assert notes_el is not None and notes_el.text
+        if expect_unbound:
+            assert "Unbound Avatar" in notes_el.text
+        else:
+            assert "Unbound Avatar" not in notes_el.text
+            assert "Elemental Expression" in notes_el.text
+            assert "Sunder my Enemies" in notes_el.text
