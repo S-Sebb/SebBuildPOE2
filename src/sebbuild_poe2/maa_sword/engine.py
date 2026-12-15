@@ -706,6 +706,7 @@ def run_wc_resource_sim(
     """
     all_ev = prof_res["_all_events"]
     ev_bm = prof_res.get("_ev_buff_mults", [1.0] * len(all_ev))
+    ev_hc = prof_res.get("_ev_hc_mults", [1.0] * len(all_ev))
     tot_time = float(prof_res["_tot_sched_t"])
     cyc_recs = prof_res["_cycle_records"]
     ev_emp = prof_res.get("_ev_emp_probs")
@@ -856,6 +857,7 @@ def run_wc_resource_sim(
     for ev_i, (ev_t, ev_k, ev_v, _, ev_ci) in enumerate(all_ev):
         _advance_chronological(ev_t)
         bm = ev_bm[ev_i]
+        hc_m = ev_hc[ev_i]
         p_e = ev_emp[ev_i]
         cr_ev = cyc_recs[ev_ci]
         if ev_k in ("cost_bb", "cost_icry", "cost_smark", "cost_wc", "cost_sb"):
@@ -864,26 +866,26 @@ def run_wc_resource_sim(
             ledger.spend(ev_t, ev_v * cost_scale)
             el_c = max(0.0, ev_t - cr_ev["t_cyc_start"])
             c_mb = (1.40 if el_c >= t_2m_res else 1.0) * (1.0 if is_maa_early_real else (1.0 + min(0.40, 0.20 * el_c)))
-            _apply_hit(ev_t, cyc_base, cyc_emp_base, bm * c_mb, p_e, 1.0)
+            _apply_hit(ev_t, cyc_base, cyc_emp_base, bm * c_mb, p_e, hc_m)
         elif ev_k == "cyc_wave":
             el_c = max(0.0, ev_t - cr_ev["t_cyc_start"])
             c_mb = (1.40 if el_c >= t_2m_res else 1.0) * (1.0 if is_maa_early_real else (1.0 + min(0.40, 0.20 * el_c)))
-            _apply_hit(ev_t, bw_base, bw_emp_base, bm * c_mb, p_e, ev_v)
+            _apply_hit(ev_t, bw_base, bw_emp_base, bm * c_mb, p_e, ev_v * hc_m)
         elif ev_k == "bb_hit":
-            _apply_hit(ev_t, bb_s_base, bb_s_emp_base, bm, p_e, ev_v)
+            _apply_hit(ev_t, bb_s_base, bb_s_emp_base, bm, p_e, ev_v * hc_m)
         elif ev_k == "bb_expl":
-            _apply_hit(ev_t, bb_e_base, bb_e_emp_base, bm, p_e, ev_v)
+            _apply_hit(ev_t, bb_e_base, bb_e_emp_base, bm, p_e, ev_v * hc_m)
         elif ev_k == "ss_hit":
             ledger.spend(ev_t, ev_v * cost_scale)
-            _apply_hit(ev_t, ss_base, ss_emp_base, bm, p_e, 1.0)
+            _apply_hit(ev_t, ss_base, ss_emp_base, bm, p_e, hc_m)
         elif ev_k == "ss_disk":
-            _apply_hit(ev_t, ss_d_base, ss_d_emp_base, bm, p_e, ev_v)
+            _apply_hit(ev_t, ss_d_base, ss_d_emp_base, bm, p_e, ev_v * hc_m)
         elif ev_k == "wc_strike":
-            _apply_hit(ev_t, wc_s_un_base, wc_s_emp_base, bm * cr_ev["wc_burgeon_m"], p_e, 1.0)
+            _apply_hit(ev_t, wc_s_un_base, wc_s_emp_base, bm * cr_ev["wc_burgeon_m"], p_e, hc_m)
         elif ev_k in ("wc_sand_emp", "wc_sand_un"):
-            _apply_hit(ev_t, wc_sn_un_base, wc_sn_emp_base, bm * cr_ev["wc_burgeon_m"], p_e, ev_v)
+            _apply_hit(ev_t, wc_sn_un_base, wc_sn_emp_base, bm * cr_ev["wc_burgeon_m"], p_e, ev_v * hc_m)
         elif ev_k == "sb_hit":
-            _apply_hit(ev_t, sb_base, sb_emp_base, bm, p_e, 1.0)
+            _apply_hit(ev_t, sb_base, sb_emp_base, bm, p_e, hc_m)
 
     _advance_chronological(tot_time)
     rep = ledger.report()
@@ -1640,26 +1642,72 @@ def simulate_v3_build_tier(
                 ws1_nodes = cand_ws1
     use_ws1_ruin = bool(ws1_nodes) and (not bp.boss_all_ws2)
     ws1_full_nodes = sorted((set(alloc_nodes) - set(ws2_nodes)) | set(ws1_nodes), key=int) if ws1_nodes else alloc_nodes
-    if fixed_alloc_nodes is not None and not _allow_disconnected_probe and ws1_nodes:
-        conn_ws1_set = set(ws1_full_nodes) - set(disc_list)
-        if conn_ws1_set:
-            seen_ws1: set[str] = {root_node}
-            q_ws1: list[str] = [root_node]
-            while q_ws1:
-                u_n = q_ws1.pop()
-                for nb_n in tg.adj.get(u_n, ()):
-                    if nb_n in conn_ws1_set and nb_n not in seen_ws1:
-                        seen_ws1.add(nb_n)
-                        q_ws1.append(nb_n)
-            unreach_ws1 = sorted(conn_ws1_set - seen_ws1, key=int)
-            if unreach_ws1:
-                raise ValueError(
-                    f"{bp.key} ({tier_norm}): disconnected passive node(s) in Set I without authorizing jewel: "
-                    f"{unreach_ws1}"
-                )
-
     alloc_all_ws2 = sorted(set(alloc_nodes) | set(disc_list), key=int)
     alloc_all_ws1 = sorted(set(ws1_full_nodes) | set(disc_list), key=int)
+
+    if (
+        fixed_alloc_nodes is not None or ws2_nodes_override is not None or ws1_nodes_override is not None
+    ) and not _allow_disconnected_probe:
+        bad_ws2_unk = sorted(set(ws2_nodes) - set(eff_nodes), key=int)
+        if bad_ws2_unk:
+            raise ValueError(f"{bp.key} ({tier_norm}): unknown Set II passive node(s): {bad_ws2_unk}")
+        bad_ws1_unk = sorted(set(ws1_nodes) - set(eff_nodes), key=int)
+        if bad_ws1_unk:
+            raise ValueError(f"{bp.key} ({tier_norm}): unknown Set I passive node(s): {bad_ws1_unk}")
+        ws2_not_in_alloc = sorted(set(ws2_nodes) - set(alloc_nodes), key=int)
+        if ws2_not_in_alloc:
+            raise ValueError(
+                f"{bp.key} ({tier_norm}): Set II node(s) not present in allocated passive tree: {ws2_not_in_alloc}"
+            )
+        ws_overlap = sorted(set(ws1_nodes) & set(ws2_nodes), key=int)
+        if ws_overlap:
+            raise ValueError(f"{bp.key} ({tier_norm}): passive node(s) assigned to both Set I and Set II: {ws_overlap}")
+        shared_nodes_set = set(alloc_nodes) - set(ws2_nodes)
+        ws1_in_shared = sorted(set(ws1_nodes) & shared_nodes_set, key=int)
+        if ws1_in_shared:
+            raise ValueError(
+                f"{bp.key} ({tier_norm}): Set I exclusive node(s) already present in shared tree: {ws1_in_shared}"
+            )
+        max_ws_pts = M.CAMPAIGN_QUEST_PASSIVES
+        if len(ws2_nodes) > max_ws_pts:
+            raise ValueError(
+                f"{bp.key} ({tier_norm}): Set II weapon-set point cap exceeded ({len(ws2_nodes)} > {max_ws_pts})"
+            )
+        if len(ws1_nodes) > max_ws_pts:
+            raise ValueError(
+                f"{bp.key} ({tier_norm}): Set I weapon-set point cap exceeded ({len(ws1_nodes)} > {max_ws_pts})"
+            )
+        if len(alloc_all_ws2) > point_budget:
+            raise ValueError(
+                f"{bp.key} ({tier_norm}): Set II passive point budget exceeded ({len(alloc_all_ws2)} > {point_budget})"
+            )
+        if len(alloc_all_ws1) > point_budget:
+            raise ValueError(
+                f"{bp.key} ({tier_norm}): Set I passive point budget exceeded ({len(alloc_all_ws1)} > {point_budget})"
+            )
+
+        def _check_connected(node_set: set[str], label: str) -> None:
+            if not node_set:
+                return
+            seen_c: set[str] = {root_node}
+            q_c: list[str] = [root_node]
+            while q_c:
+                u_n = q_c.pop()
+                for nb_n in tg.adj.get(u_n, ()):
+                    if nb_n in node_set and nb_n not in seen_c:
+                        seen_c.add(nb_n)
+                        q_c.append(nb_n)
+            unreach_c = sorted(node_set - seen_c, key=int)
+            if unreach_c:
+                raise ValueError(
+                    f"{bp.key} ({tier_norm}): disconnected passive node(s) in {label} without authorizing jewel: "
+                    f"{unreach_c}"
+                )
+
+        if ws2_nodes:
+            _check_connected(shared_nodes_set - set(disc_list), "shared tree")
+        if ws1_nodes:
+            _check_connected(set(ws1_full_nodes) - set(disc_list), "Set I")
     tst, travel_nodes = parse_v3_passive_stats(
         alloc_all_ws2, eff_nodes, anoint_node=eff_anoint_nid, hulking_form=bp.hulking_form, is_dw=is_dw
     )
@@ -3202,16 +3250,19 @@ def simulate_v3_build_tier(
                 _close_sb(min(tot_t, sb_until_t))
             avg_sb_dur_s = (sum(sb_durs) / len(sb_durs)) if sb_durs else 0.0
             merged = [(e[0], e[1], e[2], e[3], e[4]) for e in processed_ev]
-            # Per-event buff multiplier includes War Banner +25% MORE, floored Rage, dynamic WB Accuracy ratio!
+            # Keep true single-hit damage multiplier (Rage * War Banner +25% MORE) strictly separate
+            # from War Banner Accuracy hit-chance ratio so hit chance NEVER inflates single-hit Armour penetration!
             hc_wb_ratio_ws2 = hit_chance_wb / max(1e-6, hit_chance)
             hc_wb_ratio_ws1 = hit_chance_ws1_wb / max(1e-6, hit_chance_ws1)
             ev_buff_mults: list[float] = []
+            ev_hc_mults: list[float] = []
             ev_timed_inc: list[float] = []
             for e in processed_ev:
                 wb_on_e = e[7]
                 ws1_e = e[3]
                 hc_rat = (hc_wb_ratio_ws1 if (ws1_e and use_ws1_ruin) else hc_wb_ratio_ws2) if wb_on_e else 1.0
-                ev_buff_mults.append(e[5] * e[6] * hc_rat)
+                ev_buff_mults.append(e[5] * e[6])
+                ev_hc_mults.append(hc_rat)
                 st_e = tst_ws1 if (ws1_e and use_ws1_ruin) else tst
                 timed_inc = st_e["frenzy_dmg_8s"] * e[8] + st_e.get("dmg_per_recent_warcry", 0.0) * float(e[9])
                 ev_timed_inc.append(timed_inc)
@@ -3373,6 +3424,7 @@ def simulate_v3_build_tier(
             return {
                 "all_events": merged,
                 "ev_buff_mults": ev_buff_mults,
+                "ev_hc_mults": ev_hc_mults,
                 "ev_timed_inc": ev_timed_inc,
                 "cycle_records": cyc_recs,
                 "tot_t": tot_t,
@@ -3433,6 +3485,7 @@ def simulate_v3_build_tier(
 
         all_events = tr["all_events"]
         ev_buff_mults = tr["ev_buff_mults"]
+        ev_hc_mults = tr["ev_hc_mults"]
         cycle_records = tr["cycle_records"]
         tot_sched_t = tr["tot_t"]
         ev_mark_cons = tr["ev_mark_cons"]
@@ -3782,9 +3835,12 @@ def simulate_v3_build_tier(
 
         broken_phys_m = (1.0 + M.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC) if bp.enemy_fully_broken_armour else 1.0
 
-        def _resolve_hit_with_armour(e_np: float, pre_hc: float, pre_hit: float, mult: float) -> tuple[float, float]:
-            """Resolve post-multiplier nonlinear PoE2 Enemy Armour (`A / (A + 10*D)`) on a single hit."""
-            if mult <= 1e-12:
+        def _resolve_hit_with_armour(
+            e_np: float, pre_hc: float, pre_hit: float, mult: float, hc_mult: float = 1.0
+        ) -> tuple[float, float]:
+            """Resolve post-multiplier nonlinear PoE2 Enemy Armour (`A / (A + 10*D)`) on a single hit,
+            then apply War Banner accuracy/hit-chance scaling strictly AFTER Armour mitigation."""
+            if mult <= 1e-12 or hc_mult <= 1e-12:
                 return 0.0, 0.0
             scaled_hit = pre_hit * mult
             ar_dr = (
@@ -3792,20 +3848,8 @@ def simulate_v3_build_tier(
                 if (boss_armour > 0.0 and scaled_hit > 0.0)
                 else 0.0
             )
-            phys_post = pre_hc * mult * (1.0 - ar_dr) * broken_phys_m
-            return e_np * mult + phys_post, phys_post
-
-        def _mitigate_impale(raw_ex: float, extract_pre_hit: float) -> float:
-            """Mitigate extracted Impale Phys against the resolved extracting hit's Physical damage."""
-            if raw_ex <= 1e-12:
-                return 0.0
-            comb_hit = max(1.0, extract_pre_hit + raw_ex)
-            ar_dr = (
-                M.enemy_armour_reduction(boss_armour, comb_hit, fully_broken=bp.enemy_fully_broken_armour)
-                if boss_armour > 0.0
-                else 0.0
-            )
-            return raw_ex * (1.0 - ar_dr) * broken_phys_m
+            phys_post = pre_hc * mult * (1.0 - ar_dr) * broken_phys_m * hc_mult
+            return e_np * mult * hc_mult + phys_post, phys_post
 
         has_tireless = bp.use_icry and has_blood_magic
         p_tireless_keep = 0.25 if has_tireless else 0.0
@@ -3905,6 +3949,67 @@ def simulate_v3_build_tier(
                     if b_rate > 1e-6:
                         active_bleeds.append((ev_t + bleed_dur_s, b_rate))
 
+            def _resolve_ev(
+                slot_id: int,
+                en_e_: float,
+                ph_e_: float,
+                hit_e_: float,
+                en_u_: float,
+                ph_u_: float,
+                hit_u_: float,
+                sc_m: float,
+                p_e_: float,
+                hc_ev_: float,
+                hc_eff_: float,
+                *,
+                ev_mult_v: float = 1.0,
+                imp_hit_prob: float = 1.0,
+                can_push_f: bool = True,
+                can_push_s: bool = True,
+                use_skip: bool = False,
+                req_sec: bool = False,
+            ) -> tuple[float, float]:
+                nonlocal imp_dmg_f, imp_dmg_s
+                if ev_mult_v <= 1e-9 or sc_m <= 1e-12 or hc_eff_ <= 1e-12:
+                    return 0.0, 0.0
+                if bp.use_malice_impale:
+                    # Per-outcome combined (base_phys + extracted_impale) resolved BEFORE nonlinear Armour
+                    # and BEFORE probability weighting across empowered/unempowered & queue outcomes!
+                    nonphys_ev = ev_mult_v * (p_e_ * en_e_ + (1.0 - p_e_) * en_u_) * sc_m * hc_ev_
+                    phys_f, ex_f = imp_f.process_hit(
+                        slot_id,
+                        imp_hit_prob,
+                        hit_e_ * sc_m,
+                        can_push_emp=can_push_f,
+                        use_slot_skip=use_skip,
+                        require_secondary=req_sec,
+                        base_extract_phys_hit=hit_u_ * sc_m,
+                        base_emp_phys_hit=hit_e_ * sc_m,
+                        boss_armour=boss_armour,
+                        fully_broken_armour=bp.enemy_fully_broken_armour,
+                        return_combined_phys=True,
+                    )
+                    phys_s, ex_s = imp_s.process_hit(
+                        slot_id,
+                        imp_hit_prob,
+                        hit_e_ * sc_m,
+                        can_push_emp=can_push_s,
+                        use_slot_skip=use_skip,
+                        require_secondary=req_sec,
+                        base_extract_phys_hit=hit_u_ * sc_m,
+                        base_emp_phys_hit=hit_e_ * sc_m,
+                        boss_armour=boss_armour,
+                        fully_broken_armour=bp.enemy_fully_broken_armour,
+                        return_combined_phys=True,
+                    )
+                    imp_dmg_f += ex_f
+                    imp_dmg_s += ex_s
+                    return nonphys_ev + phys_f, nonphys_ev + phys_s
+                tot_e_, _ = _resolve_hit_with_armour(en_e_, ph_e_, hit_e_, sc_m, hc_ev_)
+                tot_u_, _ = _resolve_hit_with_armour(en_u_, ph_u_, hit_u_, sc_m, hc_ev_)
+                d_no_imp = ev_mult_v * (p_e_ * tot_e_ + (1.0 - p_e_) * tot_u_)
+                return d_no_imp, d_no_imp
+
             for idx_e, (ev_t, ev_k, ev_v, ev_ws1, ev_ci) in enumerate(all_events):
                 _advance_bleed_to(ev_t)
 
@@ -3956,6 +4061,9 @@ def simulate_v3_build_tier(
                 m_cf_w1 = mark_cond_inc_frac_ws1_ll if in_ll else mark_cond_inc_frac_ws1
 
                 bm_ev = ev_buff_mults[idx_e]
+                hc_ev = ev_hc_mults[idx_e]
+                hc_base_ev = hit_chance_ws1 if (ev_ws1 and use_ws1_ruin) else hit_chance
+                hc_eff = min(1.0, hc_base_ev * hc_ev)
                 mc_ev = ev_mark_cons[idx_e]
                 p_e = ev_emp_probs[idx_e]
                 cid = ev_cast_ids[idx_e]
@@ -3971,20 +4079,25 @@ def simulate_v3_build_tier(
                     en_u, ph_u, hit_u = _interp_triple(h0, hb, "wc_st_u", p_bl)
                     m_mark = 1.0 + mc_ev * m_cf
                     sc_wc = wc_combo_m * cr_ev["wc_burgeon_m"] * bm_ev * m_mark
-                    tot_e, _ = _resolve_hit_with_armour(en_e, ph_e, hit_e, sc_wc)
-                    tot_u, _ = _resolve_hit_with_armour(en_u, ph_u, hit_u, sc_wc)
-                    ev_dmg = ev_dmg_st = p_e * tot_e + (1.0 - p_e) * tot_u
-                    _maybe_inflict_bleed(ev_t, (p_e * ph_e + (1.0 - p_e) * ph_u) * sc_wc, bleed_chance_frac_ws2)
-                    if bp.use_malice_impale:
-                        pre_p = ph_e * sc_wc
-                        raw_f = imp_f.process_hit(slot_wc, 1.0, pre_p, can_push_emp=True)
-                        raw_s = imp_s.process_hit(slot_wc, 1.0, pre_p, can_push_emp=True)
-                        ex_f = _mitigate_impale(raw_f, hit_u * sc_wc)
-                        ex_s = _mitigate_impale(raw_s, hit_u * sc_wc)
-                        imp_dmg_f += ex_f
-                        imp_dmg_s += ex_s
-                        ev_dmg += ex_f
-                        ev_dmg_st += ex_s
+                    ev_dmg, ev_dmg_st = _resolve_ev(
+                        slot_wc,
+                        en_e,
+                        ph_e,
+                        hit_e,
+                        en_u,
+                        ph_u,
+                        hit_u,
+                        sc_wc,
+                        p_e,
+                        hc_ev,
+                        hc_eff,
+                        imp_hit_prob=hc_eff,
+                        can_push_f=True,
+                        can_push_s=True,
+                    )
+                    _maybe_inflict_bleed(
+                        ev_t, (p_e * hit_e + (1.0 - p_e) * hit_u) * sc_wc, bleed_chance_frac_ws2 * hc_eff
+                    )
                     wc_tot += ev_dmg
                 elif ev_k in ("wc_sand_emp", "wc_sand_un"):
                     done_slot = slot_wc
@@ -3992,24 +4105,29 @@ def simulate_v3_build_tier(
                     en_u, ph_u, hit_u = _interp_triple(h0, hb, "wc_sn_u", p_bl)
                     m_mark = ev_v + mc_ev * m_cf
                     per_hit_m = wc_combo_m * cr_ev["wc_burgeon_m"] * bm_ev * (m_mark / max(1e-9, ev_v))
-                    tot_e, _ = _resolve_hit_with_armour(en_e, ph_e, hit_e, per_hit_m)
-                    tot_u, _ = _resolve_hit_with_armour(en_u, ph_u, hit_u, per_hit_m)
-                    ev_dmg = ev_dmg_st = ev_v * (p_e * tot_e + (1.0 - p_e) * tot_u)
+                    ev_dmg, ev_dmg_st = _resolve_ev(
+                        slot_wc,
+                        en_e,
+                        ph_e,
+                        hit_e,
+                        en_u,
+                        ph_u,
+                        hit_u,
+                        per_hit_m,
+                        p_e,
+                        hc_ev,
+                        hc_eff,
+                        ev_mult_v=ev_v,
+                        imp_hit_prob=hc_eff,
+                        can_push_f=True,
+                        can_push_s=False,
+                        req_sec=True,
+                    )
                     _maybe_inflict_bleed(
                         ev_t,
-                        (p_e * ph_e + (1.0 - p_e) * ph_u) * wc_combo_m * cr_ev["wc_burgeon_m"] * bm_ev,
-                        bleed_chance_frac_ws2 * ev_v,
+                        (p_e * hit_e + (1.0 - p_e) * hit_u) * wc_combo_m * cr_ev["wc_burgeon_m"] * bm_ev,
+                        bleed_chance_frac_ws2 * ev_v * hc_eff,
                     )
-                    if bp.use_malice_impale and ev_v > 1e-9:
-                        pre_p = ph_e * per_hit_m
-                        raw_f = imp_f.process_hit(slot_wc, 1.0, pre_p, can_push_emp=True, require_secondary=True)
-                        raw_s = imp_s.process_hit(slot_wc, 1.0, pre_p, can_push_emp=False, require_secondary=True)
-                        ex_f = _mitigate_impale(raw_f, hit_u * per_hit_m)
-                        ex_s = _mitigate_impale(raw_s, hit_u * per_hit_m)
-                        imp_dmg_f += ex_f
-                        imp_dmg_s += ex_s
-                        ev_dmg += ex_f
-                        ev_dmg_st += ex_s
                     wc_tot += ev_dmg
                 elif ev_k == "cyc_hit":
                     done_slot = slot_cyc
@@ -4021,20 +4139,25 @@ def simulate_v3_build_tier(
                     )
                     m_mark = 1.0 + mc_ev * m_cf_w1
                     sc_cyc = c_mb * bm_ev * m_mark
-                    tot_e, _ = _resolve_hit_with_armour(en_e, ph_e, hit_e, sc_cyc)
-                    tot_u, _ = _resolve_hit_with_armour(en_u, ph_u, hit_u, sc_cyc)
-                    ev_dmg = ev_dmg_st = p_e * tot_e + (1.0 - p_e) * tot_u
-                    _maybe_inflict_bleed(ev_t, (p_e * ph_e + (1.0 - p_e) * ph_u) * c_mb * bm_ev, bleed_chance_frac_ws1)
-                    if bp.use_malice_impale:
-                        pre_p = ph_e * sc_cyc
-                        raw_f = imp_f.process_hit(slot_cyc, 1.0, pre_p, can_push_emp=True)
-                        raw_s = imp_s.process_hit(slot_cyc, 1.0, pre_p, can_push_emp=False)
-                        ex_f = _mitigate_impale(raw_f, hit_u * sc_cyc)
-                        ex_s = _mitigate_impale(raw_s, hit_u * sc_cyc)
-                        imp_dmg_f += ex_f
-                        imp_dmg_s += ex_s
-                        ev_dmg += ex_f
-                        ev_dmg_st += ex_s
+                    ev_dmg, ev_dmg_st = _resolve_ev(
+                        slot_cyc,
+                        en_e,
+                        ph_e,
+                        hit_e,
+                        en_u,
+                        ph_u,
+                        hit_u,
+                        sc_cyc,
+                        p_e,
+                        hc_ev,
+                        hc_eff,
+                        imp_hit_prob=hc_eff,
+                        can_push_f=True,
+                        can_push_s=False,
+                    )
+                    _maybe_inflict_bleed(
+                        ev_t, (p_e * hit_e + (1.0 - p_e) * hit_u) * c_mb * bm_ev, bleed_chance_frac_ws1 * hc_eff
+                    )
                 elif ev_k == "cyc_wave":
                     done_slot = slot_cyc
                     en_e, ph_e, hit_e = _interp_triple(h0, hb, "bw_e", p_bl)
@@ -4045,21 +4168,26 @@ def simulate_v3_build_tier(
                     )
                     m_mark = ev_v + mc_ev * m_cf_w1
                     per_hit_m = c_mb * bm_ev * (m_mark / max(1e-9, ev_v))
-                    tot_e, _ = _resolve_hit_with_armour(en_e, ph_e, hit_e, per_hit_m)
-                    tot_u, _ = _resolve_hit_with_armour(en_u, ph_u, hit_u, per_hit_m)
-                    ev_dmg = ev_dmg_st = ev_v * (p_e * tot_e + (1.0 - p_e) * tot_u)
+                    ev_dmg, ev_dmg_st = _resolve_ev(
+                        slot_cyc,
+                        en_e,
+                        ph_e,
+                        hit_e,
+                        en_u,
+                        ph_u,
+                        hit_u,
+                        per_hit_m,
+                        p_e,
+                        hc_ev,
+                        hc_eff,
+                        ev_mult_v=ev_v,
+                        imp_hit_prob=0.65 * hc_eff,
+                        can_push_f=True,
+                        can_push_s=False,
+                        req_sec=True,
+                    )
                     # Blood Waves innately inflict Bleeding on hit (Cyclone.txt:94)
-                    _maybe_inflict_bleed(ev_t, (p_e * ph_e + (1.0 - p_e) * ph_u) * c_mb * bm_ev, ev_v)
-                    if bp.use_malice_impale and ev_v > 1e-9:
-                        pre_p = ph_e * per_hit_m
-                        raw_f = imp_f.process_hit(slot_cyc, 0.65, pre_p, can_push_emp=True, require_secondary=True)
-                        raw_s = imp_s.process_hit(slot_cyc, 0.65, pre_p, can_push_emp=False, require_secondary=True)
-                        ex_f = _mitigate_impale(raw_f, hit_u * per_hit_m)
-                        ex_s = _mitigate_impale(raw_s, hit_u * per_hit_m)
-                        imp_dmg_f += ex_f
-                        imp_dmg_s += ex_s
-                        ev_dmg += ex_f
-                        ev_dmg_st += ex_s
+                    _maybe_inflict_bleed(ev_t, (p_e * hit_e + (1.0 - p_e) * hit_u) * c_mb * bm_ev, ev_v * hc_eff)
                     sec_tot += ev_dmg
                 elif ev_k == "ss_hit":
                     done_slot = slot_ss
@@ -4067,20 +4195,25 @@ def simulate_v3_build_tier(
                     en_u, ph_u, hit_u = _interp_triple(h0, hb, "ss_u", p_bl)
                     m_mark = 1.0 + mc_ev * m_cf
                     sc_ss = bm_ev * m_mark
-                    tot_e, _ = _resolve_hit_with_armour(en_e, ph_e, hit_e, sc_ss)
-                    tot_u, _ = _resolve_hit_with_armour(en_u, ph_u, hit_u, sc_ss)
-                    ev_dmg = ev_dmg_st = p_e * tot_e + (1.0 - p_e) * tot_u
-                    _maybe_inflict_bleed(ev_t, (p_e * ph_e + (1.0 - p_e) * ph_u) * bm_ev, bleed_chance_frac_ws2)
-                    if bp.use_malice_impale:
-                        pre_p = ph_e * sc_ss
-                        raw_f = imp_f.process_hit(slot_ss, 1.0, pre_p, can_push_emp=True)
-                        raw_s = imp_s.process_hit(slot_ss, 1.0, pre_p, can_push_emp=True)
-                        ex_f = _mitigate_impale(raw_f, hit_u * sc_ss)
-                        ex_s = _mitigate_impale(raw_s, hit_u * sc_ss)
-                        imp_dmg_f += ex_f
-                        imp_dmg_s += ex_s
-                        ev_dmg += ex_f
-                        ev_dmg_st += ex_s
+                    ev_dmg, ev_dmg_st = _resolve_ev(
+                        slot_ss,
+                        en_e,
+                        ph_e,
+                        hit_e,
+                        en_u,
+                        ph_u,
+                        hit_u,
+                        sc_ss,
+                        p_e,
+                        hc_ev,
+                        hc_eff,
+                        imp_hit_prob=hc_eff,
+                        can_push_f=True,
+                        can_push_s=True,
+                    )
+                    _maybe_inflict_bleed(
+                        ev_t, (p_e * hit_e + (1.0 - p_e) * hit_u) * bm_ev, bleed_chance_frac_ws2 * hc_eff
+                    )
                     sec_tot += ev_dmg
                 elif ev_k == "ss_disk":
                     done_slot = slot_ss
@@ -4088,19 +4221,24 @@ def simulate_v3_build_tier(
                     en_u, ph_u, hit_u = _interp_triple(h0, hb, "ssd_u", p_bl)
                     m_mark = ev_v + mc_ev * m_cf
                     per_hit_m = bm_ev * (m_mark / max(1e-9, ev_v))
-                    tot_e, _ = _resolve_hit_with_armour(en_e, ph_e, hit_e, per_hit_m)
-                    tot_u, _ = _resolve_hit_with_armour(en_u, ph_u, hit_u, per_hit_m)
-                    ev_dmg = ev_dmg_st = ev_v * (p_e * tot_e + (1.0 - p_e) * tot_u)
-                    if bp.use_malice_impale and ev_v > 1e-9:
-                        pre_p = ph_e * per_hit_m
-                        raw_f = imp_f.process_hit(slot_ss, 1.0, pre_p, can_push_emp=True, require_secondary=True)
-                        raw_s = imp_s.process_hit(slot_ss, 1.0, pre_p, can_push_emp=False, require_secondary=True)
-                        ex_f = _mitigate_impale(raw_f, hit_u * per_hit_m)
-                        ex_s = _mitigate_impale(raw_s, hit_u * per_hit_m)
-                        imp_dmg_f += ex_f
-                        imp_dmg_s += ex_s
-                        ev_dmg += ex_f
-                        ev_dmg_st += ex_s
+                    ev_dmg, ev_dmg_st = _resolve_ev(
+                        slot_ss,
+                        en_e,
+                        ph_e,
+                        hit_e,
+                        en_u,
+                        ph_u,
+                        hit_u,
+                        per_hit_m,
+                        p_e,
+                        hc_ev,
+                        hc_eff,
+                        ev_mult_v=ev_v,
+                        imp_hit_prob=hc_eff,
+                        can_push_f=True,
+                        can_push_s=False,
+                        req_sec=True,
+                    )
                     sec_tot += ev_dmg
                 elif ev_k == "bb_hit":
                     done_slot = slot_bb
@@ -4108,20 +4246,27 @@ def simulate_v3_build_tier(
                     en_u, ph_u, hit_u = _interp_triple(h0, hb, "bbs_u", p_bl)
                     m_mark = ev_v + mc_ev * m_cf
                     per_hit_m = bm_ev * (m_mark / max(1e-9, ev_v))
-                    tot_e, _ = _resolve_hit_with_armour(en_e, ph_e, hit_e, per_hit_m)
-                    tot_u, _ = _resolve_hit_with_armour(en_u, ph_u, hit_u, per_hit_m)
-                    ev_dmg = ev_dmg_st = ev_v * (p_e * tot_e + (1.0 - p_e) * tot_u)
-                    _maybe_inflict_bleed(ev_t, (p_e * ph_e + (1.0 - p_e) * ph_u) * bm_ev, bleed_chance_frac_ws2 * ev_v)
-                    if bp.use_malice_impale and ev_v > 1e-9:
-                        pre_p = ph_e * per_hit_m
-                        raw_f = imp_f.process_hit(slot_bb, 1.0, pre_p, can_push_emp=True, use_slot_skip=True)
-                        raw_s = imp_s.process_hit(slot_bb, 1.0, pre_p, can_push_emp=True, use_slot_skip=True)
-                        ex_f = _mitigate_impale(raw_f, hit_u * per_hit_m)
-                        ex_s = _mitigate_impale(raw_s, hit_u * per_hit_m)
-                        imp_dmg_f += ex_f
-                        imp_dmg_s += ex_s
-                        ev_dmg += ex_f
-                        ev_dmg_st += ex_s
+                    ev_dmg, ev_dmg_st = _resolve_ev(
+                        slot_bb,
+                        en_e,
+                        ph_e,
+                        hit_e,
+                        en_u,
+                        ph_u,
+                        hit_u,
+                        per_hit_m,
+                        p_e,
+                        hc_ev,
+                        hc_eff,
+                        ev_mult_v=ev_v,
+                        imp_hit_prob=hc_eff,
+                        can_push_f=True,
+                        can_push_s=True,
+                        use_skip=True,
+                    )
+                    _maybe_inflict_bleed(
+                        ev_t, (p_e * hit_e + (1.0 - p_e) * hit_u) * bm_ev, bleed_chance_frac_ws2 * ev_v * hc_eff
+                    )
                     sec_tot += ev_dmg
                 elif ev_k == "bb_expl":
                     done_slot = slot_bb
@@ -4129,21 +4274,26 @@ def simulate_v3_build_tier(
                     en_u, ph_u, hit_u = _interp_triple(h0, hb, "bbe_u", p_bl)
                     m_mark = ev_v + mc_ev * m_cf
                     per_hit_m = bm_ev * (m_mark / max(1e-9, ev_v))
-                    tot_e, _ = _resolve_hit_with_armour(en_e, ph_e, hit_e, per_hit_m)
-                    tot_u, _ = _resolve_hit_with_armour(en_u, ph_u, hit_u, per_hit_m)
-                    ev_dmg = ev_dmg_st = ev_v * (p_e * tot_e + (1.0 - p_e) * tot_u)
+                    ev_dmg, ev_dmg_st = _resolve_ev(
+                        slot_bb,
+                        en_e,
+                        ph_e,
+                        hit_e,
+                        en_u,
+                        ph_u,
+                        hit_u,
+                        per_hit_m,
+                        p_e,
+                        hc_ev,
+                        hc_eff,
+                        ev_mult_v=ev_v,
+                        imp_hit_prob=hc_eff,
+                        can_push_f=True,
+                        can_push_s=True,
+                        use_skip=True,
+                    )
                     # Bloodied Blade explosion innately inflicts Bleeding (Bloodied_Blade.txt:66)
-                    _maybe_inflict_bleed(ev_t, (p_e * ph_e + (1.0 - p_e) * ph_u) * bm_ev, ev_v)
-                    if bp.use_malice_impale and ev_v > 1e-9:
-                        pre_p = ph_e * per_hit_m
-                        raw_f = imp_f.process_hit(slot_bb, 1.0, pre_p, can_push_emp=True, use_slot_skip=True)
-                        raw_s = imp_s.process_hit(slot_bb, 1.0, pre_p, can_push_emp=True, use_slot_skip=True)
-                        ex_f = _mitigate_impale(raw_f, hit_u * per_hit_m)
-                        ex_s = _mitigate_impale(raw_s, hit_u * per_hit_m)
-                        imp_dmg_f += ex_f
-                        imp_dmg_s += ex_s
-                        ev_dmg += ex_f
-                        ev_dmg_st += ex_s
+                    _maybe_inflict_bleed(ev_t, (p_e * hit_e + (1.0 - p_e) * hit_u) * bm_ev, ev_v * hc_eff)
                     sec_tot += ev_dmg
                 elif ev_k == "sb_hit":
                     done_slot = slot_sb
@@ -4151,19 +4301,22 @@ def simulate_v3_build_tier(
                     en_u, ph_u, hit_u = _interp_triple(h0, hb, "sb_u", p_bl)
                     m_mark = 1.0 + mc_ev * m_cf
                     sc_sb = bm_ev * m_mark
-                    tot_e, _ = _resolve_hit_with_armour(en_e, ph_e, hit_e, sc_sb)
-                    tot_u, _ = _resolve_hit_with_armour(en_u, ph_u, hit_u, sc_sb)
-                    ev_dmg = ev_dmg_st = p_e * tot_e + (1.0 - p_e) * tot_u
-                    if bp.use_malice_impale:
-                        pre_p = ph_e * sc_sb
-                        raw_f = imp_f.process_hit(slot_sb, 1.0, pre_p, can_push_emp=True)
-                        raw_s = imp_s.process_hit(slot_sb, 1.0, pre_p, can_push_emp=True)
-                        ex_f = _mitigate_impale(raw_f, hit_u * sc_sb)
-                        ex_s = _mitigate_impale(raw_s, hit_u * sc_sb)
-                        imp_dmg_f += ex_f
-                        imp_dmg_s += ex_s
-                        ev_dmg += ex_f
-                        ev_dmg_st += ex_s
+                    ev_dmg, ev_dmg_st = _resolve_ev(
+                        slot_sb,
+                        en_e,
+                        ph_e,
+                        hit_e,
+                        en_u,
+                        ph_u,
+                        hit_u,
+                        sc_sb,
+                        p_e,
+                        hc_ev,
+                        hc_eff,
+                        imp_hit_prob=hc_eff,
+                        can_push_f=True,
+                        can_push_s=True,
+                    )
                     sb_tot += ev_dmg
                     sec_tot += ev_dmg
 
@@ -4329,6 +4482,7 @@ def simulate_v3_build_tier(
             "_impale_tail_merged_mass": imp_q_full.tail_merged_mass_max_step,
             "_all_events": all_events,
             "_ev_buff_mults": ev_buff_mults,
+            "_ev_hc_mults": ev_hc_mults,
             "_ev_emp_probs": ev_emp_probs,
             "_max_emp_charges": max_emp_charges,
             "_p_tireless_keep": p_tireless_keep,
@@ -4683,6 +4837,7 @@ def simulate_v3_build_tier(
             exp_res,
             _all_events=tr_w["all_events"],
             _ev_buff_mults=tr_w["ev_buff_mults"],
+            _ev_hc_mults=tr_w["ev_hc_mults"],
             _ev_emp_probs=None,
             _cycle_records=tr_w["cycle_records"],
             _tot_sched_t=tr_w["tot_t"],

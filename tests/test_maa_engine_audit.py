@@ -791,3 +791,221 @@ def test_builder_main_generates_valid_v9_pack_atomically(maa_saved, tmp_path: Pa
         for attr in ("set1", "set2"):
             if attr in sk.attrib:
                 assert sk.attrib[attr] in ("true", "false")
+
+
+# ---------------------------------------------------------------------------
+# 9. Round 2 Review Correctness Regressions (Set I/II Budgets, Per-Outcome Impale Armour, WB Accuracy, Atomic PoB Sync)
+# ---------------------------------------------------------------------------
+
+
+def test_ws2_membership_and_resolved_set1_set2_budgets_enforced(maa_saved, maa_blueprints):
+    """Set II membership AND both resolved Set I & Set II passive budgets must be strictly validated."""
+    early_ws2 = list(maa_saved["early"]["weapon_set_2_nodes"])
+    assert "52392" in early_ws2
+
+    # Repro A: removing 52392 from Early Set II override leaves 94 shared + 6 Set I = 100/99 Set I -> MUST raise!
+    ws2_missing = [n for n in early_ws2 if n != "52392"]
+    with pytest.raises(ValueError, match=r"Set I passive point budget exceeded"):
+        _sim("early", maa_saved, maa_blueprints, ws2_nodes_override=ws2_missing)
+
+    # Repro B: replacing 52392 with isolated Finality (51867) in Set II override -> MUST raise!
+    ws2_isolated = [n for n in early_ws2 if n != "52392"] + ["51867"]
+    with pytest.raises(ValueError, match=r"Set II node\(s\) not present in allocated passive tree"):
+        _sim("early", maa_saved, maa_blueprints, ws2_nodes_override=ws2_isolated)
+
+
+def test_impale_combined_hit_before_nonlinear_armour_and_emp_weighting():
+    """Extracted Impale is added to base Physical hit BEFORE nonlinear Armour (`Keywords.txt:3857-3863`) per outcome."""
+    ar = 8063.0  # Pinnacle Lv82 Boss Armour
+
+    def _mit(phys: float) -> float:
+        return phys * (1.0 - M.enemy_armour_reduction(ar, phys))
+
+    # 1. Exact single-outcome verification: 1,000 base phys + 1,200 stored Impale -> 2,200 mitigated once (~1,609.95, NOT 1,431.77!)
+    jt = E.JointTirelessImpaleTracker(1.0, max_emp_charges=1, p_tireless_keep=0.0, max_states=0)
+    jt.reset_charges()
+    jt.start_cast(jt.SLOT_WC, 1.0)
+    # 4,000 * 0.30 = 1,200 stored Impale
+    jt.process_hit(jt.SLOT_WC, 1.0, 4000.0, can_push_emp=True)
+    jt.finish_cast(jt.SLOT_WC)
+
+    jt.start_cast(jt.SLOT_CYC, 1.0)  # 0 charges left -> 100% unempowered
+    tot_phys, imp_delta = jt.process_hit(
+        jt.SLOT_CYC,
+        1.0,
+        0.0,
+        can_push_emp=False,
+        base_extract_phys_hit=1000.0,
+        base_emp_phys_hit=1000.0,
+        boss_armour=ar,
+        return_combined_phys=True,
+    )
+    expected_combined = _mit(1000.0 + 1200.0)  # 2200 * (1 - 8063 / 30063) = 1609.952433...
+    wrong_separate = _mit(1000.0) + 1200.0 * (1.0 - M.enemy_armour_reduction(ar, 2200.0))  # 1431.7738...
+    assert math.isclose(tot_phys, expected_combined, rel_tol=1e-9)
+    assert math.isclose(tot_phys, 1609.9524332235638, abs_tol=1e-6)
+    assert abs(tot_phys - wrong_separate) > 170.0
+    assert math.isclose(imp_delta, expected_combined - _mit(1000.0), rel_tol=1e-9)
+
+    # 2. Empowered vs unempowered outcome weighting (50% empowered hit=1,400 pushing; 50% unempowered hit=1,000 extracting 1,200)
+    jt2 = E.JointTirelessImpaleTracker(1.0, max_emp_charges=1, p_tireless_keep=0.5, max_states=0)
+    jt2.reset_charges()
+    jt2.start_cast(jt2.SLOT_WC, 1.0)  # 50% keeps charge (1 left), 50% consumes charge (0 left)
+    jt2.process_hit(jt2.SLOT_WC, 1.0, 4000.0, can_push_emp=True)  # pushes 1,200 in BOTH branches
+    jt2.finish_cast(jt2.SLOT_WC)
+
+    jt2.start_cast(jt2.SLOT_CYC, 1.0)  # 50% empowered (hit_e=1,400), 50% unempowered (hit_u=1,000 extracting 1,200)
+    tot_mix, imp_mix = jt2.process_hit(
+        jt2.SLOT_CYC,
+        1.0,
+        1400.0,
+        can_push_emp=True,
+        base_extract_phys_hit=1000.0,
+        base_emp_phys_hit=1400.0,
+        boss_armour=ar,
+        return_combined_phys=True,
+    )
+    expected_mix = 0.5 * _mit(1400.0) + 0.5 * _mit(1000.0 + 1200.0)
+    assert math.isclose(tot_mix, expected_mix, rel_tol=1e-9)
+    assert math.isclose(imp_mix, 0.5 * (_mit(2200.0) - _mit(1000.0)), rel_tol=1e-9)
+
+    # 3. Per-outcome Armour BEFORE probability weighting: 50% empty queue + 50% 1,200 stack > mit(1000 + 600)
+    jt3 = E.JointTirelessImpaleTracker(1.0, max_emp_charges=1, p_tireless_keep=0.0, max_states=0)
+    jt3.reset_charges()
+    jt3.start_cast(jt3.SLOT_WC, 1.0)
+    jt3.process_hit(jt3.SLOT_WC, 0.5, 4000.0, can_push_emp=True)  # 50% stores 1,200, 50% misses (empty queue)
+    jt3.finish_cast(jt3.SLOT_WC)
+
+    jt3.start_cast(jt3.SLOT_CYC, 1.0)
+    tot_prob, _ = jt3.process_hit(
+        jt3.SLOT_CYC,
+        1.0,
+        0.0,
+        can_push_emp=False,
+        base_extract_phys_hit=1000.0,
+        base_emp_phys_hit=1000.0,
+        boss_armour=ar,
+        return_combined_phys=True,
+    )
+    expected_per_outcome = 0.5 * _mit(1000.0) + 0.5 * _mit(2200.0)
+    averaged_before_armour = _mit(1000.0 + 600.0)
+    assert math.isclose(tot_prob, expected_per_outcome, rel_tol=1e-9)
+    assert tot_prob > averaged_before_armour + 15.0
+
+
+def test_war_banner_accuracy_applied_after_armour_not_hit_size(maa_saved, maa_blueprints):
+    """War Banner hit-chance boost scales expected DPS linearly AFTER Armour, never inflating single-hit Armour pen."""
+    maa_em, _ = maa_blueprints
+    early_items = I4.build_maa_tier_items("early", use_cloak=True, use_soul_tether=False)
+
+    # Clone Early items with +100 flat Accuracy on Ring1 (94% -> 96%, keeping identical 9-hit Cyclone weave schedule!).
+    # Under the old bug, 94% -> 100% WB inflated single-hit Armour size by +6.38% vs +4.17% for 96% -> 100%, so raising
+    # base accuracy paradoxically REDUCED Armour penetration during War Banner!
+    boost_items = [
+        dataclasses.replace(
+            it,
+            computed_global={**it.computed_global, "flat_acc": it.computed_global.get("flat_acc", 0.0) + 100.0},
+        )
+        if it.slot == "Ring1"
+        else it
+        for it in early_items
+    ]
+
+    bp_base = dataclasses.replace(maa_em, boss_all_ws2=True, use_malice_impale=False)
+    bp_broken = dataclasses.replace(bp_base, enemy_fully_broken_armour=True)
+
+    r_ar_base = _sim("early", maa_saved, maa_blueprints, bp=bp_base, items_override=early_items)
+    r_ar_hi = _sim("early", maa_saved, maa_blueprints, bp=bp_base, items_override=boost_items)
+    r_br_base = _sim("early", maa_saved, maa_blueprints, bp=bp_broken, items_override=early_items)
+    r_br_hi = _sim("early", maa_saved, maa_blueprints, bp=bp_broken, items_override=boost_items)
+
+    hc_base = r_ar_base["offense"]["hit_chance_pct"] / 100.0
+    hc_hi = r_ar_hi["offense"]["hit_chance_pct"] / 100.0
+    hc_wb = r_ar_base["offense"]["hit_chance_wb_pct"] / 100.0
+    assert hc_base < hc_hi < hc_wb <= 1.0, f"Expected hc_base < hc_hi < hc_wb, got {hc_base}, {hc_hi}, {hc_wb}"
+
+    ratio_under_armour = r_ar_hi["bossing"]["exp_steady_state_dps"] / r_ar_base["bossing"]["exp_steady_state_dps"]
+    ratio_under_broken = r_br_hi["bossing"]["exp_steady_state_dps"] / r_br_base["bossing"]["exp_steady_state_dps"]
+    assert ratio_under_armour > 1.0, (
+        f"Raising base accuracy must strictly increase DPS under Armour, got {ratio_under_armour:.6f}"
+    )
+    assert math.isclose(ratio_under_armour, ratio_under_broken, rel_tol=0.002), (
+        f"Hit chance must scale DPS linearly after Armour: armour_ratio={ratio_under_armour:.6f} vs "
+        f"broken_ratio={ratio_under_broken:.6f}"
+    )
+
+    # Pure formula sanity check: 0.94 -> 1.00 scales expected phys damage by EXACTLY 1.00/0.94, never more!
+    ar = float(M.monster_stats(82).armour)
+    phys_hit = 3000.0
+    dmg_94 = phys_hit * (1.0 - M.enemy_armour_reduction(ar, phys_hit)) * 0.94
+    dmg_100 = phys_hit * (1.0 - M.enemy_armour_reduction(ar, phys_hit)) * 1.00
+    assert math.isclose(dmg_100 / dmg_94, 1.00 / 0.94, rel_tol=1e-12)
+    inflated_dmg_100 = (
+        (phys_hit * (1.00 / 0.94)) * (1.0 - M.enemy_armour_reduction(ar, phys_hit * (1.00 / 0.94))) * 0.94
+    )
+    assert inflated_dmg_100 > dmg_100 + 20.0
+
+
+def test_builder_main_defers_pob_sync_until_all_stages_render(
+    maa_saved, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """If stage rendering fails mid-way, `builder.main()` must NOT write PoB files or overwrite `.build` outputs."""
+    v9_saved = json.loads(json.dumps(maa_saved))
+
+    def _legal_ruby(sid: str) -> dict:
+        return E.serialize_jewel(
+            je.StandardRareJewel(
+                "Ruby",
+                sid,
+                mods=(
+                    je.RareJewelMod("inc_melee", 10.0, "prefix", 0.5),
+                    je.RareJewelMod("inc_crit_dmg", 15.0, "suffix", 0.5),
+                ),
+            )
+        )
+
+    for tier_k in ("early", "mid", "late", "chase"):
+        socks = [n for n in v9_saved[tier_k]["alloc_nodes"] if je.get_default_geometry().is_regular_jewel_socket(n)]
+        v9_saved[tier_k]["jewel_summary"] = {
+            "tier": tier_k,
+            "jewels": [_legal_ruby(s) for s in socks],
+            "disconnected_nodes": [],
+        }
+        v9_saved[tier_k]["disconnected_nodes"] = []
+
+    v9_res_path = tmp_path / "v9_fail_render.json"
+    v9_res_path.write_text(json.dumps(v9_saved))
+
+    tmp_root = tmp_path / "maa_render_fail"
+    tmp_stages = tmp_root / "stages"
+    tmp_pob = tmp_root / "pob2"
+    tmp_stages.mkdir(parents=True, exist_ok=True)
+    tmp_pob.mkdir(parents=True, exist_ok=True)
+    sentinel = tmp_stages / "Master_at_Arms_Sword_Act_1.build"
+    sentinel.write_text('{"sentinel": true}\n')
+
+    orig_render = B._build_stage_build_doc
+
+    def _boom_on_stage_5(*args, **kwargs):
+        if kwargs.get("snum") == 5:
+            raise RuntimeError("simulated stage 5 render failure")
+        return orig_render(*args, **kwargs)
+
+    monkeypatch.setattr(B, "V4_RES_PATH", v9_res_path)
+    monkeypatch.setattr(B, "OUT_ROOT", tmp_root)
+    monkeypatch.setattr(B, "OUT_STAGES", tmp_stages)
+    monkeypatch.setattr(B, "POB_DIR", tmp_pob)
+    monkeypatch.setattr(P, "MAA_POB_DIR", tmp_pob)
+    monkeypatch.setattr(B, "_build_stage_build_doc", _boom_on_stage_5)
+    monkeypatch.setattr(sys, "argv", ["builder", "--no-upload"])
+
+    with pytest.raises(RuntimeError, match="simulated stage 5 render failure"):
+        B.main()
+
+    # Neither POB_DIR nor OUT_STAGES should have been mutated!
+    assert list(tmp_pob.iterdir()) == [], (
+        f"POB_DIR was mutated before stage render completed: {list(tmp_pob.iterdir())}"
+    )
+    assert sentinel.is_file()
+    assert sentinel.read_text() == '{"sentinel": true}\n'
+    assert len(list(tmp_stages.glob("*.build"))) == 1

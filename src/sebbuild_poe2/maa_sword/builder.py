@@ -2458,17 +2458,9 @@ def main() -> None:
         gem_meta_map=_CORE_GEM_META,
         validate=True,
     )
-    # Build & schema-validate all 10 stage documents in memory BEFORE touching disk!
-    POB_DIR.mkdir(parents=True, exist_ok=True)
-    sync_res = SE.sync_pob_links_and_manifest(
-        pob_xml,
-        pob_dir=POB_DIR,
-        stem="master_at_arms_sword_10stage",
-        link_key="master_at_arms_sword_10stage",
-        upload=("--no-upload" not in sys.argv),
-        upload_fn=exp3.upload_poe_ninja,
-    )
-    rendered_stages: list[tuple[str, str]] = []
+    # Build & schema-validate ALL 10 stage documents in memory BEFORE touching POB_DIR or OUT_STAGES!
+    pending_pob_url = "https://poe.ninja/poe2/pob/pending"
+    rendered_docs: list[tuple[str, dict]] = []
     for sd in stage_built:
         doc = _build_stage_build_doc(
             snum=sd["snum"],
@@ -2483,9 +2475,28 @@ def main() -> None:
             sbar=sd["sbar"],
             gear_list=sd["gear_list"],
             guide_txt=sd["guide_txt"],
-            pob_url=sync_res.pob_url,
+            pob_url=pending_pob_url,
         )
-        rendered_stages.append((f"{sd['slug']}.build", json.dumps(doc, indent=2, ensure_ascii=False) + "\n"))
+        rendered_docs.append((f"{sd['slug']}.build", doc))
+
+    # Only write PoB XML / sync poe.ninja manifest AFTER all 10 stage docs render & pass validation!
+    POB_DIR.mkdir(parents=True, exist_ok=True)
+    sync_res = SE.sync_pob_links_and_manifest(
+        pob_xml,
+        pob_dir=POB_DIR,
+        stem="master_at_arms_sword_10stage",
+        link_key="master_at_arms_sword_10stage",
+        upload=("--no-upload" not in sys.argv),
+        upload_fn=exp3.upload_poe_ninja,
+    )
+    rendered_stages: list[tuple[str, str]] = []
+    for fname, doc in rendered_docs:
+        if sync_res.pob_url:
+            doc["link"] = str(sync_res.pob_url)
+        else:
+            doc.pop("link", None)
+        exp3.validate_schema(doc, fname)
+        rendered_stages.append((fname, json.dumps(doc, indent=2, ensure_ascii=False) + "\n"))
 
     # Atomic replace into OUT_STAGES only AFTER all simulations, schemas, and PoB2 XML pass!
     OUT_STAGES.mkdir(parents=True, exist_ok=True)

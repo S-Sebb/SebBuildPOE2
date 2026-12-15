@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import operator
 
+from sebbuild_poe2.core import mechanics as M
+
 _ITEMGETTER_1 = operator.itemgetter(1)
 
 # Bit-packing layout for JointTirelessImpaleTracker state keys:
@@ -67,36 +69,53 @@ def _impale_q_push_w(
     return tuple(items), tot_w
 
 
-def _impale_q_extract(
+def _impale_q_extract_items(
     q: tuple[tuple[float, float], ...],
     want_w: float,
-) -> tuple[tuple[tuple[float, float], ...], float, float]:
-    """Extract up to `want_w` strongest Impale stack weight from descending queue; returns (new_q, pre_dmg, extracted_w)."""
+) -> tuple[tuple[tuple[float, float], ...], float, float, tuple[tuple[float, float], ...]]:
+    """Extract up to `want_w` strongest Impale stack weight from descending queue.
+
+    Returns ``(new_q, pre_dmg, extracted_w, extracted_items)`` where ``extracted_items`` is a tuple of
+    ``(stack_strength, extracted_weight)`` pairs so nonlinear per-outcome Armour mitigation can be
+    evaluated on ``base_hit + stack_strength`` BEFORE probability weighting across outcomes.
+    """
     if not q or want_w <= 1e-12:
-        return q, 0.0, 0.0
+        return q, 0.0, 0.0, ()
     rem = want_w
     pre_dmg = 0.0
     ext_w = 0.0
     idx = 0
     n = len(q)
     out: list[tuple[float, float]] = []
+    ext_items: list[tuple[float, float]] = []
     while idx < n and rem > 1e-12:
         s, sw = q[idx]
         if sw <= rem + 1e-12:
             pre_dmg += s * sw
             ext_w += sw
+            ext_items.append((s, sw))
             rem -= sw
             idx += 1
         else:
             pre_dmg += s * rem
             ext_w += rem
+            ext_items.append((s, rem))
             out.append((s, sw - rem))
             rem = 0.0
             idx += 1
             break
     if idx < n:
         out.extend(q[idx:])
-    return tuple(out), pre_dmg, ext_w
+    return tuple(out), pre_dmg, ext_w, tuple(ext_items)
+
+
+def _impale_q_extract(
+    q: tuple[tuple[float, float], ...],
+    want_w: float,
+) -> tuple[tuple[tuple[float, float], ...], float, float]:
+    """Extract up to `want_w` strongest Impale stack weight from descending queue; returns (new_q, pre_dmg, extracted_w)."""
+    new_q, pre_dmg, ext_w, _ = _impale_q_extract_items(q, want_w)
+    return new_q, pre_dmg, ext_w
 
 
 class JointTirelessImpaleTracker:
@@ -164,7 +183,7 @@ class JointTirelessImpaleTracker:
             self._q_tuples: list[tuple[tuple[float, float], ...]] = [()]
             self._q_weights: list[float] = [0.0]
             self._q_to_id: dict[tuple[tuple[float, float], ...], int] = {(): 0}
-            self._ext1_cache: dict[int, tuple[int, float, float]] = {}
+            self._ext1_cache: dict[int, tuple[int, float, float, tuple[tuple[float, float], ...]]] = {}
             self._push_by_val: dict[float, dict[int, int]] = {}
             self._round_cache: dict[float, float] = {}
         # Bit-packed state key: (qid << _META_BITS) | meta
@@ -461,26 +480,68 @@ class JointTirelessImpaleTracker:
         can_push_emp: bool = True,
         use_slot_skip: bool = False,
         require_secondary: bool = False,
-    ) -> float:
-        """Resolve one hit of `slot` across all joint states, branching cleanly on fractional hit occurrence (`hit_prob` vs `1 - hit_prob`)."""
+        base_extract_phys_hit: float | None = None,
+        base_emp_phys_hit: float | None = None,
+        boss_armour: float = 0.0,
+        fully_broken_armour: bool = False,
+        return_combined_phys: bool = False,
+    ) -> float | tuple[float, float]:
+        """Resolve one hit of `slot` across all joint states, branching cleanly on fractional hit occurrence (`hit_prob` vs `1 - hit_prob`).
+
+        When ``base_extract_phys_hit`` is provided with ``boss_armour > 0``, evaluates PoE2 1.0 nonlinear
+        Enemy Armour (``A / (A + 10 * D)``, 75% monster cap; ``Keywords.txt:3857-3863``: extracted Impale
+        stored damage is added to Pre-mitigation Physical hit damage BEFORE Armour mitigation) on
+        ``base_extract_phys_hit + impale_phys`` per tracker outcome BEFORE probability weighting across states.
+        When ``return_combined_phys=True``, returns ``(total_phys_mit, impale_delta_mit)`` directly across
+        empowered (``base_emp_phys_hit``) and unempowered (``base_extract_phys_hit + impale_phys``) outcomes.
+        """
         if not (0 <= slot < 5):
             raise IndexError(f"slot out of range 0..4: {slot}")
         hp = max(0.0, min(1.0, float(hit_prob)))
         if hp <= 1e-9:
-            return 0.0
+            return (0.0, 0.0) if return_combined_phys else 0.0
         emp_val = (
             self.impale_store_frac * float(emp_pre_mit_phys) if (can_push_emp and emp_pre_mit_phys > 1e-6) else 0.0
         )
         can_push = emp_val > 1e-9
         # Precompute action per encoded slot value raw in 0..4 (st_flag = raw - 1 in -1..3):
         #   0 = keep unchanged, 1 = push emp_val, 2 = extract 1.0
+        # And hit role per raw (for return_combined_phys):
+        #   0 = skipped (no hit), 1 = unempowered hit, 2 = empowered hit
         push_act = 1 if can_push else 0
         if require_secondary:
             act_by_raw = (0, 2, push_act, 0, 0)
+            role_by_raw = (0, 1, 2, 0, 0)
         elif use_slot_skip:
             act_by_raw = (0, 2, push_act, 2, push_act)
+            role_by_raw = (0, 1, 2, 1, 2)
         else:
             act_by_raw = (push_act, 2, push_act, 2, push_act)
+            role_by_raw = (2, 1, 2, 1, 2)
+
+        ar = float(boss_armour)
+        broken_m = (1.0 + M.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC) if fully_broken_armour else 1.0
+        use_nl_ar = (base_extract_phys_hit is not None) and (ar > 0.0) and (not fully_broken_armour)
+        use_broken_scale = (base_extract_phys_hit is not None) or return_combined_phys
+        h_unemp = max(0.0, float(base_extract_phys_hit)) if base_extract_phys_hit is not None else 0.0
+        h_emp = max(0.0, float(base_emp_phys_hit)) if base_emp_phys_hit is not None else h_unemp
+        if use_nl_ar:
+            if h_unemp > 0.0:
+                dr_u = min(ar / (ar + 10.0 * h_unemp), 0.75)
+                mit_u_pre = h_unemp * (1.0 - dr_u)
+            else:
+                mit_u_pre = 0.0
+            if return_combined_phys:
+                if h_emp > 0.0:
+                    dr_e = min(ar / (ar + 10.0 * h_emp), 0.75)
+                    mit_e_pre = h_emp * (1.0 - dr_e)
+                else:
+                    mit_e_pre = 0.0
+            else:
+                mit_e_pre = 0.0
+        else:
+            mit_u_pre = h_unemp
+            mit_e_pre = h_emp
 
         full_hp = hp >= 1.0 - 1e-12
         miss_hp = 1.0 - hp
@@ -503,16 +564,24 @@ class JointTirelessImpaleTracker:
             val_push_cache = {}
         vp_get = val_push_cache.get
         push_w_fn = _impale_q_push_w
-        extract_fn = _impale_q_extract
+        extract_items_fn = _impale_q_extract_items
         nxt: dict[int, float] = {}
         nxt_get = nxt.get
         exp_pre = 0.0
+        exp_base_phys = 0.0
         exp_ext_w = 0.0
         exp_push_w = 0.0
 
         if full_hp:
             for sk, prob in self.states.items():
-                act = act_by_raw[(sk >> slot_shift) & 7]
+                raw = (sk >> slot_shift) & 7
+                act = act_by_raw[raw]
+                if return_combined_phys:
+                    role = role_by_raw[raw]
+                    if role == 1:
+                        exp_base_phys += prob * mit_u_pre
+                    elif role == 2:
+                        exp_base_phys += prob * mit_e_pre
                 if act == 0:
                     nxt[sk] = nxt_get(sk, 0.0) + prob
                 elif act == 1:
@@ -537,7 +606,7 @@ class JointTirelessImpaleTracker:
                     else:
                         ext_res = ext1_get(qid)
                         if ext_res is None:
-                            q_new, pre_d, ew = extract_fn(q_tuples[qid], 1.0)
+                            q_new, pre_d, ew, ext_items = extract_items_fn(q_tuples[qid], 1.0)
                             qid_new = q_to_id_get(q_new)
                             if qid_new is None:
                                 qid_new = len(q_tuples)
@@ -545,16 +614,38 @@ class JointTirelessImpaleTracker:
                                 q_tuples.append(q_new)
                                 old_w = q_weights[qid]
                                 q_weights.append((old_w - ew) if old_w >= 0.0 else -1.0)
-                            ext_res = (qid_new, pre_d, ew)
+                            ext_res = (qid_new, pre_d, ew, ext_items)
                             ext1_cache[qid] = ext_res
-                        qid_hit, pre_d, ew = ext_res
+                        qid_hit, pre_d, ew, ext_items = ext_res
                         kh = (qid_hit << _META_BITS) | (sk & _META_MASK)
                         nxt[kh] = nxt_get(kh, 0.0) + prob
-                        exp_pre += prob * pre_d
+                        if use_nl_ar:
+                            if len(ext_items) == 1:
+                                s0, w0 = ext_items[0]
+                                comb = h_unemp + s0
+                                dr_c = min(ar / (ar + 10.0 * comb), 0.75)
+                                exp_pre += prob * w0 * (comb * (1.0 - dr_c) - mit_u_pre)
+                            else:
+                                delta_d = 0.0
+                                for s_i, w_i in ext_items:
+                                    comb = h_unemp + s_i
+                                    dr_c = min(ar / (ar + 10.0 * comb), 0.75)
+                                    delta_d += w_i * (comb * (1.0 - dr_c) - mit_u_pre)
+                                exp_pre += prob * delta_d
+                        else:
+                            exp_pre += prob * pre_d
                         exp_ext_w += prob * ew
         else:
             for sk, prob in self.states.items():
-                act = act_by_raw[(sk >> slot_shift) & 7]
+                raw = (sk >> slot_shift) & 7
+                act = act_by_raw[raw]
+                p_hit = prob * hp
+                if return_combined_phys:
+                    role = role_by_raw[raw]
+                    if role == 1:
+                        exp_base_phys += p_hit * mit_u_pre
+                    elif role == 2:
+                        exp_base_phys += p_hit * mit_e_pre
                 if act == 0:
                     nxt[sk] = nxt_get(sk, 0.0) + prob
                 elif act == 1:
@@ -570,7 +661,6 @@ class JointTirelessImpaleTracker:
                             q_weights.append(new_w)
                         val_push_cache[qid] = qid_hit
                     kh = (qid_hit << _META_BITS) | (sk & _META_MASK)
-                    p_hit = prob * hp
                     nxt[kh] = nxt_get(kh, 0.0) + p_hit
                     nxt[sk] = nxt_get(sk, 0.0) + prob * miss_hp
                     exp_push_w += p_hit
@@ -581,7 +671,7 @@ class JointTirelessImpaleTracker:
                     else:
                         ext_res = ext1_get(qid)
                         if ext_res is None:
-                            q_new, pre_d, ew = extract_fn(q_tuples[qid], 1.0)
+                            q_new, pre_d, ew, ext_items = extract_items_fn(q_tuples[qid], 1.0)
                             qid_new = q_to_id_get(q_new)
                             if qid_new is None:
                                 qid_new = len(q_tuples)
@@ -589,14 +679,27 @@ class JointTirelessImpaleTracker:
                                 q_tuples.append(q_new)
                                 old_w = q_weights[qid]
                                 q_weights.append((old_w - ew) if old_w >= 0.0 else -1.0)
-                            ext_res = (qid_new, pre_d, ew)
+                            ext_res = (qid_new, pre_d, ew, ext_items)
                             ext1_cache[qid] = ext_res
-                        qid_hit, pre_d, ew = ext_res
+                        qid_hit, pre_d, ew, ext_items = ext_res
                         kh = (qid_hit << _META_BITS) | (sk & _META_MASK)
-                        p_hit = prob * hp
                         nxt[kh] = nxt_get(kh, 0.0) + p_hit
                         nxt[sk] = nxt_get(sk, 0.0) + prob * miss_hp
-                        exp_pre += p_hit * pre_d
+                        if use_nl_ar:
+                            if len(ext_items) == 1:
+                                s0, w0 = ext_items[0]
+                                comb = h_unemp + s0
+                                dr_c = min(ar / (ar + 10.0 * comb), 0.75)
+                                exp_pre += p_hit * w0 * (comb * (1.0 - dr_c) - mit_u_pre)
+                            else:
+                                delta_d = 0.0
+                                for s_i, w_i in ext_items:
+                                    comb = h_unemp + s_i
+                                    dr_c = min(ar / (ar + 10.0 * comb), 0.75)
+                                    delta_d += w_i * (comb * (1.0 - dr_c) - mit_u_pre)
+                                exp_pre += p_hit * delta_d
+                        else:
+                            exp_pre += p_hit * pre_d
                         exp_ext_w += p_hit * ew
         self._prune_and_store(nxt)
         if exp_push_w > 1e-12:
@@ -604,7 +707,11 @@ class JointTirelessImpaleTracker:
             self.peak_stacks = max(self.peak_stacks, self.total_weight())
         if exp_ext_w > 1e-12:
             self.extracted_total += exp_ext_w
-        return exp_pre * self.p_mit_imp
+        out_scale = (broken_m if use_broken_scale else 1.0) * self.p_mit_imp
+        imp_delta_out = exp_pre * out_scale
+        if return_combined_phys:
+            return (exp_base_phys + exp_pre) * out_scale, imp_delta_out
+        return imp_delta_out
 
 
 def compute_event_bleed_uptimes(

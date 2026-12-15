@@ -89,11 +89,14 @@ def _sim_late(
 ) -> dict:
     t = maa_ctx["tiers"]["late"]
     d = t["data"]
+    eff_alloc = alloc_nodes if alloc_nodes is not None else d["alloc_nodes"]
+    eff_alloc_set = set(eff_alloc)
+    eff_ws2 = [n for n in d["weapon_set_2_nodes"] if n in eff_alloc_set]
     return v4.simulate_v3_build_tier(
         t["bp"],
         "late",
-        fixed_alloc_nodes=alloc_nodes if alloc_nodes is not None else d["alloc_nodes"],
-        ws2_nodes_override=d["weapon_set_2_nodes"],
+        fixed_alloc_nodes=eff_alloc,
+        ws2_nodes_override=eff_ws2,
         ws1_nodes_override=d["weapon_set_1_nodes"],
         items_override=t["items"],
         jewel_loadout=jewels,
