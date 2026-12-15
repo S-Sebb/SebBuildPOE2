@@ -103,6 +103,11 @@ def _sim_late(
     )
 
 
+@pytest.fixture(scope="module")
+def maa_late_rare_base(maa_ctx: dict) -> dict:
+    return _sim_late(maa_ctx, (_rare_ruby("15484"), _rare_ruby("27860")))
+
+
 # ---------------------------------------------------------------------------
 # 1. PR #7 R2 Follow-Up: Cycle-Stance Correlation & Naming Regression Tests
 # ---------------------------------------------------------------------------
@@ -293,7 +298,7 @@ def test_controlled_metamorphosis_annular_ring_and_ele_res_penalty_enforced(maa_
         _sim_late(maa_ctx, cm_bad, alloc_nodes=trimmed, disconnected_nodes={ring_cand})
 
 
-def test_time_lost_small_medium_grand_travel_attributes_and_impale_magnitude(maa_ctx):
+def test_time_lost_small_medium_grand_travel_attributes_and_impale_magnitude(maa_ctx, maa_late_rare_base):
     """Time-Lost models Small/Greater/Grand(-25%), of Potency/Supremacy, Shanking Impale Magnitude, & travel attrs."""
     # Socket 27860 has allocated travel node 47263 inside Small (840.0) radius; socket 15484 has 17468 & 53405 in Large!
     tl_small = je.TimeLostJewel(
@@ -324,7 +329,7 @@ def test_time_lost_small_medium_grand_travel_attributes_and_impale_magnitude(maa
         ),
         socket_nid="15484",
     )
-    res_base = _sim_late(maa_ctx, (_rare_ruby("15484"), _rare_ruby("27860")))
+    res_base = maa_late_rare_base
     res_sm = _sim_late(maa_ctx, (_rare_ruby("15484"), tl_small))
     res_gr = _sim_late(maa_ctx, (tl_grand, _rare_ruby("27860")), enforce_price_cap=False)
 
@@ -445,7 +450,7 @@ def test_megalomaniac_dedup_barbaric_strength_penalty_and_chaos_res_gate(maa_ctx
         )
 
 
-def test_against_the_darkness_radius_chaos_res_spirit_and_pct_str(maa_ctx):
+def test_against_the_darkness_radius_chaos_res_spirit_and_pct_str(maa_ctx, maa_late_rare_base):
     """Against the Darkness scales by Small/Notable counts in 840.0 radius, adds Spirit & %Str, mitigates Extra Chaos."""
     atd = je.AgainstTheDarknessJewel(
         mods=(
@@ -461,7 +466,7 @@ def test_against_the_darkness_radius_chaos_res_spirit_and_pct_str(maa_ctx):
         ),
         socket_nid="15484",
     )
-    res_base = _sim_late(maa_ctx, (_rare_ruby("15484"), _rare_ruby("27860")))
+    res_base = maa_late_rare_base
     res_atd = _sim_late(maa_ctx, (atd, _rare_ruby("27860")), enforce_price_cap=False)
     res_str = _sim_late(maa_ctx, (atd_str, _rare_ruby("27860")), enforce_price_cap=False)
 

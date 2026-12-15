@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import json
 import xml.etree.ElementTree as ET
 
@@ -17,8 +18,34 @@ from sebbuild_poe2.invoker import sim as v7sim
 from sebbuild_poe2.invoker import sim_base as v10
 
 
+@functools.lru_cache(maxsize=1)
 def _v8_nested() -> dict:
     return json.loads(P.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
+
+
+@pytest.fixture(scope="module")
+def chase_empty_eval() -> dict:
+    chase_nodes, _ = _chase_base_and_sockets()
+    res = v7sim.eval_v7_build(
+        chase_nodes,
+        "v8_ele_honed",
+        "chase",
+        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        detailed=True,
+        jewel_loadout=[],
+    )
+    assert res is not None
+    return res
+
+
+@pytest.fixture(scope="module")
+def chase_default_empty_eval() -> dict:
+    v8 = _v8_nested()
+    chase_nodes = list(v8["chase"]["nodes"])
+    chase_sup = v8["chase"].get("supports", "v8_chase_eff2_cc2_vorana_ea2_rig2")
+    res = v7sim.eval_v7_build(chase_nodes, "v8_ele_honed", "chase", chase_sup, detailed=True, jewel_loadout=[])
+    assert res is not None
+    return res
 
 
 def _chase_base_and_sockets() -> tuple[list[str], list[str]]:
@@ -218,16 +245,9 @@ def test_controlled_metamorphosis_unlocks_ring_notable_and_enforces_ele_res_cap(
 # ---------------------------------------------------------------------------
 
 
-def test_time_lost_greater_potency_supremacy_and_grand_minus25_small_penalty():
+def test_time_lost_greater_potency_supremacy_and_grand_minus25_small_penalty(chase_empty_eval):
     chase_nodes, _ = _chase_base_and_sockets()
-    res_empty = v7sim.eval_v7_build(
-        chase_nodes,
-        "v8_ele_honed",
-        "chase",
-        "v8_chase_cc2_vorana_ea2_rig2_ib2",
-        detailed=True,
-        jewel_loadout=[],
-    )
+    res_empty = chase_empty_eval
     assert res_empty is not None
 
     # Greater (Medium radius) Sapphire in socket 25809 (5 smalls + 2 notables: Silent Steps, Oath of the Brotherhood)
@@ -289,13 +309,13 @@ def test_time_lost_greater_potency_supremacy_and_grand_minus25_small_penalty():
 # ---------------------------------------------------------------------------
 
 
-def test_prism_of_belief_shadow_assault_dps_and_tier_gating():
+def test_prism_of_belief_shadow_assault_dps_and_tier_gating(chase_default_empty_eval):
     v8 = _v8_nested()
     chase_nodes = list(v8["chase"]["nodes"])
     chase_sup = v8["chase"].get("supports", "v8_chase_eff2_cc2_vorana_ea2_rig2")
     late_sup = v8["late"].get("supports", "v8_late_eff2_cc2_vorana_ea2_rapid2")
 
-    res_0 = v7sim.eval_v7_build(chase_nodes, "v8_ele_honed", "chase", chase_sup, detailed=True, jewel_loadout=[])
+    res_0 = chase_default_empty_eval
     res_2 = v7sim.eval_v7_build(
         chase_nodes,
         "v8_ele_honed",
@@ -354,11 +374,9 @@ def test_prism_of_belief_shadow_assault_dps_and_tier_gating():
 # ---------------------------------------------------------------------------
 
 
-def test_flesh_crucible_applies_keystone_and_multiplicative_less_penalties():
+def test_flesh_crucible_applies_keystone_and_multiplicative_less_penalties(chase_empty_eval):
     chase_nodes, _ = _chase_base_and_sockets()
-    res_base = v7sim.eval_v7_build(
-        chase_nodes, "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True, jewel_loadout=[]
-    )
+    res_base = chase_empty_eval
     assert res_base is not None
 
     # Unmodeled/incomplete Flesh Crucible keystones MUST be rejected cleanly!
@@ -503,11 +521,11 @@ def test_flesh_crucible_applies_keystone_and_multiplicative_less_penalties():
 # ---------------------------------------------------------------------------
 
 
-def test_megalomaniac_deduplicates_already_allocated_notables_by_node_id():
+def test_megalomaniac_deduplicates_already_allocated_notables_by_node_id(chase_default_empty_eval):
     v8 = _v8_nested()
     chase_sup = v8["chase"].get("supports", "v8_chase_eff2_cc2_vorana_ea2_rig2")
     chase_nodes, _ = _chase_base_and_sockets()
-    res_empty = v7sim.eval_v7_build(chase_nodes, "v8_ele_honed", "chase", chase_sup, detailed=True, jewel_loadout=[])
+    res_empty = chase_default_empty_eval
     assert res_empty is not None
     # Throatseeker (56265) is an anointable notable allocated on tree; Celestial Concoction (54425) is amulet anoint!
     assert "56265" in chase_nodes
@@ -588,12 +606,10 @@ def test_against_the_darkness_scales_with_allocated_notable_and_small_counts():
 # ---------------------------------------------------------------------------
 
 
-def test_heart_of_the_well_applies_2p_2s_mods_and_tier_price_gating():
+def test_heart_of_the_well_applies_2p_2s_mods_and_tier_price_gating(chase_empty_eval):
     v8 = _v8_nested()
     chase_nodes = list(v8["chase"]["nodes"])
-    res_empty = v7sim.eval_v7_build(
-        chase_nodes, "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True, jewel_loadout=[]
-    )
+    res_empty = chase_empty_eval
     assert res_empty is not None
 
     # 4-BiS Chase Heart of the Well (180 Div): attack_speed_presence (boss only!) + lightning_lucky + crit_multi + max_cold_res
