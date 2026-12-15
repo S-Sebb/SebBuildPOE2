@@ -13,7 +13,8 @@ Validators:
   5. `validate_gem_and_support_legality`— Ascendancy Lv20/0%Q, Lineage cap, GGPK support families, non-Gemling alt Q
   6. `validate_limited_augments`        — PoE2DB/ModRunes Limited-to-1 (incl. Ancient/Aldur groups) + socket counts
   7. `validate_jewel_loadout_publication`— `jewel_engine` + `roll_policy` + per-set Anoint/Megalomaniac/tree dedup
-  8. `validate_pob_xml_export`          — PoB2 XML `<Skill>` weapon-set flags, `.pob2.txt` byte-identity, optional VERSION
+  8. `validate_campaign_jewel_socket_legality` — Act 1 0-socket cap & Act 2–6 1-desired-mod StandardRareJewel rule
+  9. `validate_pob_xml_export`          — PoB2 XML `<Skill>` weapon-set flags, `.pob2.txt` byte-identity, optional VERSION
 """
 
 from __future__ import annotations
@@ -1082,6 +1083,90 @@ def validate_jewel_loadout_publication(
                 )
             if anoint_resolved is not None and _notables_conflict(mn, anoint_resolved):
                 errors.append(f"{prefix}duplicate notable {mn.display!r} granted by both Anoint and Megalomaniac")
+
+    return errors
+
+
+# ===========================================================================
+# 7b. Campaign jewel socket & 1-desired-mod jewel legality (Act 1 vs Act 2–6)
+# ===========================================================================
+
+CAMPAIGN_JEWEL_MIN_ACT: int = rp.CAMPAIGN_JEWEL_MIN_ACT
+CAMPAIGN_JEWEL_MAX_MODS: int = rp.CAMPAIGN_JEWEL_MAX_MODS
+
+_CAMPAIGN_ACT_RE = re.compile(r"^(?:act\s*[-_]?\s*)?([1-6])$", re.IGNORECASE)
+
+
+def _parse_campaign_act_number(stage: str | int) -> int:
+    """Parse a campaign stage label (`'Act 1'`..`'Act 6'`, `'act2'`, or int `1`..`6`) into act number `1..6`."""
+    if isinstance(stage, bool):
+        raise TypeError(f"Campaign stage must be str or int (1..6), not bool: {stage!r}")
+    if isinstance(stage, int):
+        if 1 <= stage <= 6:
+            return stage
+        raise ValueError(f"Campaign stage {stage!r} out of range 1..6")
+    match = _CAMPAIGN_ACT_RE.match(str(stage).strip())
+    if match is None:
+        raise ValueError(f"Unknown campaign stage {stage!r}; expected Act 1..Act 6 or 1..6")
+    return int(match.group(1))
+
+
+def validate_campaign_jewel_socket_legality(
+    stage: str | int,
+    allocated_nodes: Iterable[str | int],
+    jewel_loadout: Sequence[je.Jewel] = (),
+    *,
+    geom: je.PassiveTreeGeometry | None = None,
+    nodes_by_id: Mapping[str, Mapping[str, object]] | None = None,
+) -> list[str]:
+    """Validate campaign jewel socket & jewel legality for Act 1–6 stages.
+
+    * **Act 1** (`stage < CAMPAIGN_JEWEL_MIN_ACT`): `0` jewel sockets allowed — allocating any `isJewelSocket`
+      passive node or equipping any jewel in `jewel_loadout` is a validation error.
+    * **Act 2–6** (`2 <= stage <= 6`): jewel sockets ARE allowed on the 0-respec campaign tree, and every jewel in
+      `jewel_loadout` must occupy a unique allocated jewel socket, be a `StandardRareJewel` with
+      `<= CAMPAIGN_JEWEL_MAX_MODS` (1) desired mod (no Unique or Time-Lost jewels), and satisfy `"early"` roll caps.
+    """
+    act_num = _parse_campaign_act_number(stage)
+    stage_label = f"Act {act_num}"
+    if nodes_by_id is not None:
+        node_map: Mapping[str, Mapping[str, object]] = nodes_by_id
+    else:
+        tree_geom = geom if geom is not None else je.get_default_geometry()
+        node_map = tree_geom.nodes
+
+    alloc_set = {str(n) for n in allocated_nodes}
+    alloc_sockets = sorted(nid for nid in alloc_set if bool(node_map.get(nid, {}).get("isJewelSocket")))
+    errors: list[str] = []
+
+    if act_num < CAMPAIGN_JEWEL_MIN_ACT:
+        if alloc_sockets:
+            errors.append(
+                f"{stage_label}: 0 jewel sockets allowed before Act {CAMPAIGN_JEWEL_MIN_ACT} "
+                f"(allocated jewel socket node(s): {alloc_sockets})"
+            )
+        if jewel_loadout:
+            errors.append(
+                f"{stage_label}: 0 jewels allowed before Act {CAMPAIGN_JEWEL_MIN_ACT} "
+                f"(got {len(jewel_loadout)} jewel(s))"
+            )
+        return errors
+
+    seen_sockets: set[str] = set()
+    camp_tier = f"act{act_num}"
+    for idx, jewel in enumerate(jewel_loadout):
+        sid = str(jewel.socket_nid)
+        if sid not in alloc_set:
+            errors.append(f"{stage_label}: Jewel #{idx} ({jewel.family}) socket {sid!r} is not in allocated_nodes")
+        elif not bool(node_map.get(sid, {}).get("isJewelSocket")):
+            errors.append(f"{stage_label}: Jewel #{idx} ({jewel.family}) node {sid!r} is not a jewel socket")
+        elif sid in seen_sockets:
+            errors.append(f"{stage_label}: duplicate jewel socket {sid!r} used by Jewel #{idx} ({jewel.family})")
+        else:
+            seen_sockets.add(sid)
+
+        for err in rp.validate_jewel_roll_realism(jewel, camp_tier):
+            errors.append(f"{stage_label}: Jewel #{idx} ({jewel.family}): {err}")
 
     return errors
 

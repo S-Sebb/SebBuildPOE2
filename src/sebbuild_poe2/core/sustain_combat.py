@@ -47,6 +47,16 @@ PROTECT_ME_FROM_HARM_EV_MULT: float = 0.75
 #: `Celestial Concoction` passive tree node ID (`tree-1.0.0.json` node `54425`).
 CELESTIAL_CONCOCTION_NODE_ID: str = "54425"
 
+# Module-level cached constants from `core.mechanics` for hot-loop access
+_FREEZE_DMG_SCALE: float = mech.FREEZE_DAMAGE_SCALE
+_CHILL_EFF_FRAC: float = mech.CHILL_EFFECT_MULTIPLIER / 100.0
+_CHILL_MIN_MAG: float = mech.CHILL_MIN_MAGNITUDE
+_SHOCK_CHANCE_MULT: float = mech.SHOCK_CHANCE_MULTIPLIER
+_IGNITE_CHANCE_MULT: float = mech.IGNITE_CHANCE_MULTIPLIER
+_FLAM_DUR_S: float = mech.BASE_FLAMMABILITY_DURATION_S
+_MATH_FLOOR = math.floor
+_MATH_PROD = math.prod
+
 
 # ===========================================================================
 # 1. Unified Fast Rolling Ailment, Bleed, Blind & Combat-State Tracker
@@ -110,6 +120,8 @@ class AilmentTracker:
     use_unbound: bool = False
     has_ice_bite2: bool = False
     has_harness: bool = False
+    track_echoing: bool = True
+    track_crit_8s: bool = True
 
     # Dynamic combat state
     unb_fury: float = 0.0
@@ -147,6 +159,12 @@ class AilmentTracker:
     crit_8s_events: list[tuple[float, float]] = field(default_factory=list)
     blind_events: list[tuple[float, float]] = field(default_factory=list)
 
+    # Internal fast-path caches (auto-resync if lists are mutated externally)
+    _last_pruned_t: float = field(default=-1e18, init=False, repr=False, compare=False)
+    _flam_sum: float = field(default=0.0, init=False, repr=False, compare=False)
+    _flam_synced_len: int = field(default=0, init=False, repr=False, compare=False)
+    _shock_qs: list[float] = field(default_factory=list, init=False, repr=False, compare=False)
+
     @classmethod
     def for_monster(cls, monster: mech.MonsterProfile, **kwargs: object) -> AilmentTracker:
         """Create an `AilmentTracker` pre-populated with exact PoB2 Lv-matched `MonsterProfile` thresholds."""
@@ -157,24 +175,118 @@ class AilmentTracker:
             **kwargs,  # type: ignore[arg-type]
         )
 
+    @staticmethod
+    def _prune_ev_list(events: list, cutoff: float) -> None:
+        if events and events[0][0] <= cutoff:
+            if events[-1][0] <= cutoff:
+                events.clear()
+                return
+            i = 1
+            n = len(events)
+            while i < n and events[i][0] <= cutoff:
+                i += 1
+            del events[:i]
+
     def _prune(self, now_t: float) -> None:
+        if now_t == self._last_pruned_t:
+            return
+        self._last_pruned_t = now_t
         cutoff = now_t + 1e-9
-        if self.shock_events and self.shock_events[0][0] <= cutoff:
-            self.shock_events[:] = [(ex, q) for ex, q in self.shock_events if ex > cutoff]
-        if self.flam_events and self.flam_events[0][0] <= cutoff:
-            self.flam_events[:] = [(ex, m) for ex, m in self.flam_events if ex > cutoff]
-        if self.ignite_events and self.ignite_events[0][0] <= cutoff:
-            self.ignite_events[:] = [(ex, q) for ex, q in self.ignite_events if ex > cutoff]
-        if self.bleed_events and self.bleed_events[0][0] <= cutoff:
-            self.bleed_events[:] = [(ex, q, dps) for ex, q, dps in self.bleed_events if ex > cutoff]
-        if self.player_shock_rec_events and self.player_shock_rec_events[0][0] <= cutoff:
-            self.player_shock_rec_events[:] = [(ex, q) for ex, q in self.player_shock_rec_events if ex > cutoff]
-        if self.player_ignite_rec_events and self.player_ignite_rec_events[0][0] <= cutoff:
-            self.player_ignite_rec_events[:] = [(ex, q) for ex, q in self.player_ignite_rec_events if ex > cutoff]
-        if self.crit_8s_events and self.crit_8s_events[0][0] <= cutoff:
-            self.crit_8s_events[:] = [(ex, q) for ex, q in self.crit_8s_events if ex > cutoff]
-        if self.blind_events and self.blind_events[0][0] <= cutoff:
-            self.blind_events[:] = [(ex, q) for ex, q in self.blind_events if ex > cutoff]
+        ev = self.shock_events
+        if ev and ev[0][0] <= cutoff:
+            if ev[-1][0] <= cutoff:
+                ev.clear()
+                self._shock_qs.clear()
+            else:
+                i = 1
+                n = len(ev)
+                while i < n and ev[i][0] <= cutoff:
+                    i += 1
+                sync_sh = len(self._shock_qs) == n
+                del ev[:i]
+                if sync_sh:
+                    del self._shock_qs[:i]
+                else:
+                    self._shock_qs.clear()
+        ev = self.flam_events
+        if ev and ev[0][0] <= cutoff:
+            if ev[-1][0] <= cutoff:
+                ev.clear()
+                self._flam_sum = 0.0
+                self._flam_synced_len = 0
+            else:
+                i = 1
+                n = len(ev)
+                while i < n and ev[i][0] <= cutoff:
+                    i += 1
+                if self._flam_synced_len == n:
+                    sub = 0.0
+                    for j in range(i):
+                        sub += ev[j][1]
+                    del ev[:i]
+                    self._flam_sum -= sub
+                    self._flam_synced_len = len(ev)
+                    if self._flam_sum < 1.5:
+                        s = 0.0
+                        for _, m in ev:
+                            s += m
+                        self._flam_sum = s
+                else:
+                    del ev[:i]
+                    self._flam_synced_len = -1
+        ev = self.ignite_events
+        if ev and ev[0][0] <= cutoff:
+            if ev[-1][0] <= cutoff:
+                ev.clear()
+            else:
+                i = 1
+                n = len(ev)
+                while i < n and ev[i][0] <= cutoff:
+                    i += 1
+                del ev[:i]
+        ev_b = self.bleed_events
+        if ev_b and ev_b[0][0] <= cutoff:
+            self._prune_ev_list(ev_b, cutoff)
+        ev = self.player_shock_rec_events
+        if ev and ev[0][0] <= cutoff:
+            if ev[-1][0] <= cutoff:
+                ev.clear()
+            else:
+                i = 1
+                n = len(ev)
+                while i < n and ev[i][0] <= cutoff:
+                    i += 1
+                del ev[:i]
+        ev = self.player_ignite_rec_events
+        if ev and ev[0][0] <= cutoff:
+            if ev[-1][0] <= cutoff:
+                ev.clear()
+            else:
+                i = 1
+                n = len(ev)
+                while i < n and ev[i][0] <= cutoff:
+                    i += 1
+                del ev[:i]
+        ev = self.crit_8s_events
+        if ev and ev[0][0] <= cutoff:
+            if ev[-1][0] <= cutoff:
+                ev.clear()
+            else:
+                i = 1
+                n = len(ev)
+                while i < n and ev[i][0] <= cutoff:
+                    i += 1
+                del ev[:i]
+        ev = self.blind_events
+        if ev and ev[0][0] <= cutoff:
+            if ev[-1][0] <= cutoff:
+                ev.clear()
+            else:
+                i = 1
+                n = len(ev)
+                while i < n and ev[i][0] <= cutoff:
+                    i += 1
+                del ev[:i]
 
     def on_shroud_cast(self, now_t: float, *, applies_blind: bool = True, hits_target: bool = True) -> None:
         """Record a Shroud cast separating <=2.5m hit radius from <=8.0m Unique Blind radius."""
@@ -183,6 +295,213 @@ class AilmentTracker:
         if applies_blind:
             self.shroud_blind_start_t = now_t
             self.shroud_blind_until_t = max(self.shroud_blind_until_t, now_t + self.blind_dur)
+
+    def _on_hit_group_pos(
+        self,
+        now_t: float,
+        n_hits: int,
+        total_dmg: float,
+        cold_dmg: float,
+        fire_dmg: float,
+        light_dmg: float,
+        phys_pre_mit_dmg: float,
+        flags: HitSourceFlags,
+        unb_on: bool,
+        in_steady: bool,
+        p_hit_crit: float,
+        bleed_chance_override: float | None,
+        enemy_moving: bool,
+    ) -> None:
+        self._prune(now_t)
+        n_h = int(n_hits)
+        if n_h <= 0 or total_dmg <= 0.0:
+            return
+
+        is_player = flags.is_player
+        if is_player:
+            self.last_hit_t = max(self.last_hit_t, now_t)
+            if p_hit_crit > 0.0:
+                self.last_crit_t = max(self.last_crit_t, now_t)
+                if self.track_crit_8s:
+                    q_nc = (1.0 - (min(1.0, p_hit_crit))) ** n_h
+                    ex_c = now_t + 8.0
+                    c_ev = self.crit_8s_events
+                    if c_ev and c_ev[-1][0] == ex_c:
+                        c_ev[-1] = (ex_c, c_ev[-1][1] * q_nc)
+                    else:
+                        c_ev.append((ex_c, q_nc))
+
+        # Unbound Avatar (PoE2 1.0): All Hit damage contributes to Chill/Freeze/Shock/Ignite; ZERO ailment bonus!
+        inv_n = 1.0 / n_h
+        per_tot = total_dmg * inv_n
+        per_cold = per_tot if unb_on else (cold_dmg * inv_n if cold_dmg > 0.0 else 0.0)
+        per_fire = per_tot if unb_on else (fire_dmg * inv_n if fire_dmg > 0.0 else 0.0)
+        per_light = per_tot if unb_on else (light_dmg * inv_n if light_dmg > 0.0 else 0.0)
+        per_phys = phys_pre_mit_dmg * inv_n if phys_pre_mit_dmg > 0.0 else 0.0
+
+        # 1. Freeze buildup (`core.mechanics.freeze_buildup_fraction`); strictly gated on `flags.can_freeze`!
+        if flags.can_freeze and now_t >= self.freeze_until_t and per_cold > 0.0:
+            if now_t - self.last_freeze_t > 30.0:
+                self.freeze_count = 0
+            diminish = 1.5**self.freeze_count
+            diminish = min(diminish, 4.0)
+            eff_th = _MATH_FLOOR(self.poise_threshold * (self.boss_poise_mult * diminish))
+            step_frac = (
+                (_FREEZE_DMG_SCALE * (per_cold * n_h) * self.freeze_buildup_mult / eff_th) if eff_th > 0 else 0.0
+            )
+            if step_frac > 0.0:
+                self.freeze_buildup += step_frac
+                if self.freeze_buildup >= 1.0:
+                    self.freeze_buildup = 0.0
+                    self.freeze_count += 1
+                    if in_steady:
+                        self.ss_freezes += 1
+                    self.last_freeze_t = now_t
+                    self.freeze_start_t = now_t
+                    f_dur = max(0.1, self.freeze_dur_mult)
+                    f_end = now_t + 4.0 * f_dur
+                    self.freeze_until_t = f_end
+                    self.freeze_windows.append((now_t, f_end))
+                    self.frozen_by_player = is_player
+                    if is_player:
+                        self.player_freeze_windows.append((now_t, f_end))
+                    cg_end = now_t + 6.0
+                    self.chilled_ground_until_t = max(self.chilled_ground_until_t, cg_end)
+                    cg_w = self.chilled_ground_windows
+                    if cg_w and cg_w[-1][0] <= now_t <= cg_w[-1][1]:
+                        if cg_end > cg_w[-1][1]:
+                            cg_w[-1] = (cg_w[-1][0], cg_end)
+                    else:
+                        cg_w.append((now_t, cg_end))
+                    if self.has_ice_bite2:
+                        ib_end = now_t + 9.0
+                        self.ice_bite_until_t = max(self.ice_bite_until_t, ib_end)
+                    if is_player and flags.can_grant_unbound_fury and self.use_unbound and not unb_on:
+                        uf = self.unb_fury + 6.0
+                        self.unb_fury = min(uf, 100.0)
+
+        ail_th = self.ailment_threshold
+        # 2. Chill (`core.mechanics.chill_magnitude`: linear `(CHILL_EFFECT_MULTIPLIER / 100) * (cold / thresh) * mult`, `<30%` ignored!)
+        did_chill = False
+        if flags.can_chill and per_cold > 0.0 and ail_th > 0.0:
+            cmag = _CHILL_EFF_FRAC * (per_cold / ail_th) * self.chill_mag_mult
+            if cmag >= _CHILL_MIN_MAG:
+                did_chill = True
+                c_dur = max(0.1, self.chill_dur_mult)
+                c_end = now_t + 8.0 * c_dur
+                self.chill_until_t = max(self.chill_until_t, c_end)
+                cw = self.chill_windows
+                if cw and cw[-1][0] <= now_t <= cw[-1][1]:
+                    if c_end > cw[-1][1]:
+                        cw[-1] = (cw[-1][0], c_end)
+                else:
+                    cw.append((now_t, c_end))
+                if is_player and now_t > self.last_player_chill_t:
+                    self.last_player_chill_t = now_t
+
+        # 3. Shock (`core.mechanics.shock_chance`: `min(1, SHOCK_CHANCE_MULTIPLIER * (light / thresh) * mult)`, rolling 8.0s)
+        p_sh_1 = 0.0
+        if flags.can_shock and per_light > 0.0 and ail_th > 0.0:
+            p_sh_1 = _SHOCK_CHANCE_MULT * (per_light / ail_th) * self.shock_chance_mult
+            p_sh_1 = min(p_sh_1, 1.0)
+            if p_sh_1 > 0.0:
+                q_sh = (1.0 - p_sh_1) ** n_h
+                ex_sh = now_t + 8.0
+                sh_ev = self.shock_events
+                sh_qs = self._shock_qs
+                if sh_ev and sh_ev[-1][0] == ex_sh:
+                    nq = sh_ev[-1][1] * q_sh
+                    sh_ev[-1] = (ex_sh, nq)
+                    if len(sh_qs) == len(sh_ev):
+                        sh_qs[-1] = nq
+                else:
+                    was_sync = len(sh_qs) == len(sh_ev)
+                    sh_ev.append((ex_sh, q_sh))
+                    if was_sync:
+                        sh_qs.append(q_sh)
+                if is_player:
+                    self.last_player_shock_t = max(self.last_player_shock_t, now_t)
+                    if self.track_echoing:
+                        ex_sr = now_t + 4.0
+                        sr_ev = self.player_shock_rec_events
+                        if sr_ev and sr_ev[-1][0] == ex_sr:
+                            sr_ev[-1] = (ex_sr, sr_ev[-1][1] * q_sh)
+                        else:
+                            sr_ev.append((ex_sr, q_sh))
+
+        # 4. Flammability (8.0s rolling) -> Ignite (5.0s rolling); exact mirror of `mech.flammability_gain`
+        sum_p_ig = 0.0
+        if flags.can_ignite and per_fire > 0.0 and ail_th > 0.0:
+            flam_ev = self.flam_events
+            if self._flam_synced_len != len(flam_ev):
+                s_fl = 0.0
+                for _, m in flam_ev:
+                    s_fl += m
+                self._flam_sum = s_fl
+                self._flam_synced_len = len(flam_ev)
+            cur_flam = self._flam_sum
+            flam_1 = _IGNITE_CHANCE_MULT * (per_fire / ail_th) * self.ignite_chance_mult
+            if flam_1 > 0.0:
+                if cur_flam >= 1.0:
+                    q_ig = 0.0
+                    sum_p_ig = float(n_h)
+                else:
+                    q_ig = 1.0
+                    for _ in range(n_h):
+                        cur_flam += flam_1
+                        p_ig_k = min(1.0, cur_flam)
+                        q_ig *= 1.0 - p_ig_k
+                        sum_p_ig += p_ig_k
+                ex_fl = now_t + _FLAM_DUR_S
+                fl_add = n_h * flam_1
+                if flam_ev and flam_ev[-1][0] == ex_fl:
+                    flam_ev[-1] = (ex_fl, flam_ev[-1][1] + fl_add)
+                else:
+                    flam_ev.append((ex_fl, fl_add))
+                    self._flam_synced_len += 1
+                self._flam_sum += fl_add
+                if q_ig < 1.0 - 1e-12:
+                    ex_ig = now_t + 5.0
+                    ig_ev = self.ignite_events
+                    if ig_ev and ig_ev[-1][0] == ex_ig:
+                        ig_ev[-1] = (ex_ig, ig_ev[-1][1] * q_ig)
+                    else:
+                        ig_ev.append((ex_ig, q_ig))
+                    if is_player:
+                        self.last_player_ignite_t = max(self.last_player_ignite_t, now_t)
+                        if self.track_echoing:
+                            ex_ir = now_t + 4.0
+                            ir_ev = self.player_ignite_rec_events
+                            if ir_ev and ir_ev[-1][0] == ex_ir:
+                                ir_ev[-1] = (ex_ir, ir_ev[-1][1] * q_ig)
+                            else:
+                                ir_ev.append((ex_ir, q_ig))
+
+        # 5. Bleed (`core.mechanics`: 30%/s, 8.0s on monsters, x2 moving/Aggravated, bypasses ES); gated on `flags.can_bleed`!
+        p_bleed = self.bleed_chance if bleed_chance_override is None else float(bleed_chance_override)
+        if flags.can_bleed and p_bleed > 0.0 and per_phys > 0.0:
+            p_b = max(0.0, min(1.0, p_bleed))
+            q_b = (1.0 - p_b) ** n_h
+            agg_mult = mech.BLEED_AGGRAVATED_MULT if (self.bleed_aggravated or enemy_moving) else 1.0
+            bleed_dps = per_phys * mech.BLEED_BASE_DPS_FRAC * self.bleed_mag_mult * self.bleed_faster_mult * agg_mult
+            bleed_dur = mech.BLEED_DURATION_MONSTER_S * max(0.1, self.bleed_dur_mult) / max(0.1, self.bleed_faster_mult)
+            self.bleed_events.append((now_t + bleed_dur, q_b, bleed_dps))
+
+        # 6. Rolling 4.0s on-hit Blind
+        if flags.can_blind and self.blind_chance_on_hit > 0.0:
+            q_bl = (1.0 - (min(1.0, self.blind_chance_on_hit))) ** n_h
+            ex_bl = now_t + self.blind_dur
+            bl_ev = self.blind_events
+            if bl_ev and bl_ev[-1][0] == ex_bl:
+                bl_ev[-1] = (ex_bl, bl_ev[-1][1] * q_bl)
+            else:
+                bl_ev.append((ex_bl, q_bl))
+
+        # 7. Unbound Fury (+1 per actual player Elemental Ailment inflicted; never while Unbound!)
+        if is_player and flags.can_grant_unbound_fury and self.use_unbound and not unb_on:
+            fury_gain = (float(n_h) if did_chill else 0.0) + (n_h * p_sh_1) + sum_p_ig
+            uf = self.unb_fury + fury_gain
+            self.unb_fury = min(uf, 100.0)
 
     def on_hit_group(
         self,
@@ -202,120 +521,21 @@ class AilmentTracker:
         enemy_moving: bool = False,
     ) -> None:
         """Process one group of hits with full PoE2 1.0 ailment, Bleed, Blind & Herald self-chain rules."""
-        self._prune(now_t)
-        n_h = max(0, int(n_hits))
-        if n_h == 0 or total_dmg <= 0.0:
-            return
-
-        if flags.is_player:
-            self.last_hit_t = max(self.last_hit_t, now_t)
-            if p_hit_crit > 0.0:
-                self.last_crit_t = max(self.last_crit_t, now_t)
-                q_nc = (1.0 - min(1.0, p_hit_crit)) ** n_h
-                self.crit_8s_events.append((now_t + 8.0, q_nc))
-
-        # Unbound Avatar (PoE2 1.0): All Hit damage contributes to Chill/Freeze/Shock/Ignite; ZERO ailment bonus!
-        per_tot = total_dmg / n_h
-        per_cold = per_tot if unb_on else max(0.0, cold_dmg) / n_h
-        per_fire = per_tot if unb_on else max(0.0, fire_dmg) / n_h
-        per_light = per_tot if unb_on else max(0.0, light_dmg) / n_h
-        per_phys = max(0.0, phys_pre_mit_dmg) / n_h
-
-        # 1. Freeze buildup (`core.mechanics.freeze_buildup_fraction`); strictly gated on `flags.can_freeze`!
-        if flags.can_freeze and now_t >= self.freeze_until_t and per_cold > 0.0:
-            if now_t - self.last_freeze_t > 30.0:
-                self.freeze_count = 0
-            diminish = min(4.0, 1.5**self.freeze_count)
-            step_frac = mech.freeze_buildup_fraction(
-                per_cold * n_h,
-                self.poise_threshold,
-                buildup_mult=self.freeze_buildup_mult,
-                boss_threshold_mult=self.boss_poise_mult * diminish,
-            )
-            if step_frac > 0.0:
-                self.freeze_buildup += step_frac
-                if self.freeze_buildup >= 1.0:
-                    self.freeze_buildup = 0.0
-                    self.freeze_count += 1
-                    if in_steady:
-                        self.ss_freezes += 1
-                    self.last_freeze_t = now_t
-                    self.freeze_start_t = now_t
-                    f_end = now_t + 4.0 * max(0.1, self.freeze_dur_mult)
-                    self.freeze_until_t = f_end
-                    self.freeze_windows.append((now_t, f_end))
-                    self.frozen_by_player = bool(flags.is_player)
-                    if flags.is_player:
-                        self.player_freeze_windows.append((now_t, f_end))
-                    cg_end = now_t + 6.0
-                    self.chilled_ground_until_t = max(self.chilled_ground_until_t, cg_end)
-                    self.chilled_ground_windows.append((now_t, cg_end))
-                    if self.has_ice_bite2:
-                        self.ice_bite_until_t = max(self.ice_bite_until_t, now_t + 9.0)
-                    if flags.is_player and flags.can_grant_unbound_fury and self.use_unbound and not unb_on:
-                        self.unb_fury = min(100.0, self.unb_fury + 6.0)
-
-        # 2. Chill (`core.mechanics.chill_magnitude`: `<30%` ignored!)
-        did_chill = False
-        if flags.can_chill and per_cold > 0.0:
-            cmag = mech.chill_magnitude(per_cold, self.ailment_threshold, effect_mult=self.chill_mag_mult)
-            if cmag >= mech.CHILL_MIN_MAGNITUDE:
-                did_chill = True
-                c_end = now_t + 8.0 * max(0.1, self.chill_dur_mult)
-                self.chill_until_t = max(self.chill_until_t, c_end)
-                self.chill_windows.append((now_t, c_end))
-                if flags.is_player:
-                    self.last_player_chill_t = max(self.last_player_chill_t, now_t)
-
-        # 3. Shock (`core.mechanics.shock_chance`, rolling 8.0s); strictly gated on `flags.can_shock`!
-        p_sh_1 = 0.0
-        if flags.can_shock and per_light > 0.0:
-            p_sh_1 = mech.shock_chance(per_light, self.ailment_threshold, chance_mult=self.shock_chance_mult)
-            if p_sh_1 > 0.0:
-                q_sh = (1.0 - p_sh_1) ** n_h
-                self.shock_events.append((now_t + 8.0, q_sh))
-                if flags.is_player:
-                    self.last_player_shock_t = max(self.last_player_shock_t, now_t)
-                    self.player_shock_rec_events.append((now_t + 4.0, q_sh))
-
-        # 4. Flammability (8.0s rolling) -> Ignite (5.0s rolling); gated on `flags.can_ignite` & `per_fire > 0`!
-        sum_p_ig = 0.0
-        if flags.can_ignite and per_fire > 0.0:
-            cur_flam = sum(m for _, m in self.flam_events)
-            flam_1 = mech.flammability_gain(per_fire, self.ailment_threshold, chance_mult=self.ignite_chance_mult)
-            if flam_1 > 0.0:
-                q_ig = 1.0
-                for _ in range(n_h):
-                    cur_flam += flam_1
-                    p_ig_k = min(1.0, cur_flam)
-                    q_ig *= 1.0 - p_ig_k
-                    sum_p_ig += p_ig_k
-                self.flam_events.append((now_t + mech.BASE_FLAMMABILITY_DURATION_S, n_h * flam_1))
-                if q_ig < 1.0 - 1e-12:
-                    self.ignite_events.append((now_t + 5.0, q_ig))
-                    if flags.is_player:
-                        self.last_player_ignite_t = max(self.last_player_ignite_t, now_t)
-                        self.player_ignite_rec_events.append((now_t + 4.0, q_ig))
-
-        # 5. Bleed (`core.mechanics`: 30%/s, 8.0s on monsters, x2 moving/Aggravated, bypasses ES); gated on `flags.can_bleed`!
-        p_bleed = self.bleed_chance if bleed_chance_override is None else float(bleed_chance_override)
-        if flags.can_bleed and p_bleed > 0.0 and per_phys > 0.0:
-            p_b = max(0.0, min(1.0, p_bleed))
-            q_b = (1.0 - p_b) ** n_h
-            agg_mult = mech.BLEED_AGGRAVATED_MULT if (self.bleed_aggravated or enemy_moving) else 1.0
-            bleed_dps = per_phys * mech.BLEED_BASE_DPS_FRAC * self.bleed_mag_mult * self.bleed_faster_mult * agg_mult
-            bleed_dur = mech.BLEED_DURATION_MONSTER_S * max(0.1, self.bleed_dur_mult) / max(0.1, self.bleed_faster_mult)
-            self.bleed_events.append((now_t + bleed_dur, q_b, bleed_dps))
-
-        # 6. Rolling 4.0s on-hit Blind
-        if flags.can_blind and self.blind_chance_on_hit > 0.0:
-            q_bl = (1.0 - min(1.0, self.blind_chance_on_hit)) ** n_h
-            self.blind_events.append((now_t + self.blind_dur, q_bl))
-
-        # 7. Unbound Fury (+1 per actual player Elemental Ailment inflicted; never while Unbound!)
-        if flags.is_player and flags.can_grant_unbound_fury and self.use_unbound and not unb_on:
-            fury_gain = (float(n_h) if did_chill else 0.0) + (n_h * p_sh_1) + sum_p_ig
-            self.unb_fury = min(100.0, self.unb_fury + fury_gain)
+        self._on_hit_group_pos(
+            now_t,
+            n_hits,
+            total_dmg,
+            cold_dmg,
+            fire_dmg,
+            light_dmg,
+            phys_pre_mit_dmg,
+            flags,
+            unb_on,
+            in_steady,
+            p_hit_crit,
+            bleed_chance_override,
+            enemy_moving,
+        )
 
     def on_hits(
         self,
@@ -330,30 +550,25 @@ class AilmentTracker:
         """Backward-compatible Invoker `(n, tot, cold, fire, light)` player + Shade batch hit interface."""
         pn, ptot, pcold, pfire, plight = player_group
         if pn > 0 and ptot > 0.0:
-            self.on_hit_group(
+            self._on_hit_group_pos(
                 now_t,
-                n_hits=pn,
-                total_dmg=ptot,
-                cold_dmg=pcold,
-                fire_dmg=pfire,
-                light_dmg=plight,
-                flags=DEFAULT_PLAYER_FLAGS,
-                unb_on=unb_on,
-                in_steady=in_steady,
-                p_hit_crit=p_hit_crit,
+                pn,
+                ptot,
+                pcold,
+                pfire,
+                plight,
+                0.0,
+                DEFAULT_PLAYER_FLAGS,
+                unb_on,
+                in_steady,
+                p_hit_crit,
+                None,
+                False,
             )
         if shade_group is not None and shade_group[0] > 0 and shade_group[1] > 0.0:
             sn, stot, scold, sfire, slight = shade_group
-            self.on_hit_group(
-                now_t,
-                n_hits=sn,
-                total_dmg=stot,
-                cold_dmg=scold,
-                fire_dmg=sfire,
-                light_dmg=slight,
-                flags=SHADE_HIT_FLAGS,
-                unb_on=unb_on,
-                in_steady=in_steady,
+            self._on_hit_group_pos(
+                now_t, sn, stot, scold, sfire, slight, 0.0, SHADE_HIT_FLAGS, unb_on, in_steady, 0.0, None, False
             )
 
     def on_elemental_expression_hit(
@@ -418,8 +633,19 @@ class AilmentTracker:
         if not events:
             return 0.0
         q_tot = 1.0
-        for ex, q in events:
+        # Fast path when all entries in monotonic queue are active at now_t (skips per-element timestamp math)
+        if events[0][0] - 1e-9 > now_t and (events[-1][0] - dur) - 1e-9 <= now_t:
+            for _, q in reversed(events):
+                if q == 0.0:
+                    return 1.0
+                q_tot *= q
+                if q_tot == 0.0:
+                    return 1.0
+            return 1.0 - q_tot
+        for ex, q in reversed(events):
             if (ex - dur) - 1e-9 <= now_t < ex - 1e-9:
+                if q == 0.0:
+                    return 1.0
                 q_tot *= q
                 if q_tot == 0.0:
                     return 1.0
@@ -535,9 +761,21 @@ class AilmentTracker:
             prev = cur
         return total
 
+    def _shock_prob_fast(self, now_t: float) -> float:
+        ev = self.shock_events
+        if not ev:
+            return 0.0
+        if ev[0][0] - 1e-9 > now_t and (ev[-1][0] - 8.0) - 1e-9 <= now_t:
+            qs = self._shock_qs
+            if len(qs) != len(ev):
+                qs = [q for _, q in ev]
+                self._shock_qs = qs
+            return 1.0 - _MATH_PROD(qs)
+        return self._queue_prob(ev, now_t, 8.0)
+
     def ailment_probs(self, now_t: float) -> tuple[float, float]:
         return (
-            self._queue_prob(self.shock_events, now_t, 8.0),
+            self._shock_prob_fast(now_t),
             self._queue_prob(self.ignite_events, now_t, 5.0),
         )
 
@@ -574,7 +812,12 @@ class AilmentTracker:
 
     @staticmethod
     def _in_any_window(windows: Sequence[tuple[float, float]], now_t: float) -> bool:
-        return any(st - 1e-9 <= now_t < ex - 1e-9 for st, ex in windows)
+        if not windows:
+            return False
+        for st, ex in reversed(windows):
+            if st - 1e-9 <= now_t < ex - 1e-9:
+                return True
+        return False
 
     @staticmethod
     def _integrate_windows_union(windows: Sequence[tuple[float, float]], t_start: float, t_end: float) -> float:
@@ -676,7 +919,13 @@ class AilmentTracker:
         return 1.0 - (1.0 - p_sh) * (1.0 - p_ig) * (1.0 - p_bl)
 
     def p_crit_8s(self, now_t: float) -> float:
-        return self._queue_prob(self.crit_8s_events, now_t, 8.0)
+        ev = self.crit_8s_events
+        if not ev:
+            return 0.0
+        last_ex, last_q = ev[-1]
+        if last_q == 0.0 and (last_ex - 8.0) - 1e-9 <= now_t < last_ex - 1e-9:
+            return 1.0
+        return self._queue_prob(ev, now_t, 8.0)
 
     def echoing_probs(self, now_t: float) -> tuple[float, float, float]:
         p_ch = 1.0 if (self.last_player_chill_t <= now_t and (now_t - self.last_player_chill_t) <= 4.0 + 1e-9) else 0.0
@@ -959,96 +1208,188 @@ class LeechSustainLedger:
 
     def advance_to(self, target_t: float) -> None:
         """Advance chronological state to `target_t`, splitting exactly at every leech/recoup expiry and full-pool hit."""
-        if target_t <= self.now_t + 1e-12:
-            return
         t_p = self.now_t
-        reg_s = self.regen_per_s
+        if target_t <= t_p + 1e-12:
+            return
+        pool_max = self.pool_max
+        pool_max_m = pool_max - 1e-9
+        cur = self.cur
+        min_pool = self.min_pool
+        drain_s = self.drain_s
+        vaal_pact = self.vaal_pact
+        base_combined = self.flat_regen_s + pool_max * (self.pct_regen_per_s * 0.01)
+        reg_s = base_combined * self.regen_rate_mult * self.recovery_rate_mult
+        reg_s = max(reg_s, 0.0)
         flk_s = self.flask_rate_s
+        leeches = self._active_leeches
+        recoups = self._active_recoups
 
-        while t_p < target_t - 1e-12:
-            self._active_leeches = [(ex, rt) for ex, rt in self._active_leeches if ex > t_p + 1e-9]
-            self._active_recoups = [(ex, rt) for ex, rt in self._active_recoups if ex > t_p + 1e-9]
-
-            cuts = [target_t]
-            for ex, _ in self._active_leeches:
-                if t_p + 1e-9 < ex < target_t - 1e-12:
-                    cuts.append(ex)
-            for ex, _ in self._active_recoups:
-                if t_p + 1e-9 < ex < target_t - 1e-12:
-                    cuts.append(ex)
-            t_nxt = min(cuts)
-            seg = t_nxt - t_p
-
-            leech_s = (
-                max((rt for _, rt in self._active_leeches), default=0.0)
-                if (self.cur < self.pool_max - 1e-9 or self.vaal_pact)
-                else 0.0
-            )
-            recoup_s = sum(rt for _, rt in self._active_recoups)
-            inflow_s = reg_s + flk_s + leech_s + recoup_s
-            net_s = inflow_s - self.drain_s
-
-            # Case 1: Pool fills to `pool_max` mid-segment
-            if self.cur < self.pool_max - 1e-9 and net_s > 1e-9 and self.cur + net_s * seg >= self.pool_max - 1e-9:
-                t_fill = min(seg, max(0.0, self.pool_max - self.cur) / net_s)
-                self.total_spent += self.drain_s * t_fill
+        # Fast path: no active leeches and no active recoups -> single continuous segment!
+        if not leeches and not recoups:
+            seg = target_t - t_p
+            inflow_s = reg_s + flk_s
+            net_s = inflow_s - drain_s
+            if cur < pool_max_m and net_s > 1e-9 and cur + net_s * seg >= pool_max_m:
+                t_fill = (pool_max - cur) / net_s
+                if t_fill < 0.0:
+                    t_fill = 0.0
+                elif t_fill > seg:
+                    t_fill = seg
+                self.total_spent += drain_s * t_fill
                 self.total_regen_effective += reg_s * t_fill
                 self.total_flask_effective += flk_s * t_fill
-                self.total_leech_effective += leech_s * t_fill
-                self.total_recoup_effective += recoup_s * t_fill
-                self.cur = self.pool_max
-                if not self.vaal_pact:
-                    self._active_leeches.clear()
-                t_p += t_fill if t_fill > 1e-12 else seg
-                continue
-
-            # Case 2: Continuous drain exhausts pool (`cur -> 0`) mid-segment or while already at `0`!
-            if net_s < -1e-9 and self.cur + net_s * seg < -1e-9:
-                if self.cur > 1e-9:
-                    t_empty = min(seg, self.cur / (-net_s))
-                    self.total_spent += self.drain_s * t_empty
+                cur = pool_max
+                rem_after = seg - t_fill if t_fill > 1e-12 else 0.0
+                if rem_after > 1e-12:
+                    self.total_spent += drain_s * rem_after
+                    if inflow_s > 1e-12:
+                        frac = (drain_s * rem_after) / (inflow_s * rem_after)
+                        frac = min(frac, 1.0)
+                        self.total_regen_effective += reg_s * rem_after * frac
+                        self.total_flask_effective += flk_s * rem_after * frac
+            elif net_s < -1e-9 and cur + net_s * seg < -1e-9:
+                if cur > 1e-9:
+                    t_empty = cur / (-net_s)
+                    t_empty = min(t_empty, seg)
+                    self.total_spent += drain_s * t_empty
                     self.total_regen_effective += reg_s * t_empty
                     self.total_flask_effective += flk_s * t_empty
-                    self.total_leech_effective += leech_s * t_empty
-                    self.total_recoup_effective += recoup_s * t_empty
-                    self.cur = 0.0
-                    self.min_pool = 0.0
+                    cur = 0.0
+                    min_pool = 0.0
                     rem = seg - t_empty
                 else:
                     rem = seg
                 if rem > 1e-12:
-                    self.total_spent += self.drain_s * rem
+                    self.total_spent += drain_s * rem
+                    self.total_drain_deficit += (-net_s) * rem
+                    self.total_regen_effective += reg_s * rem
+                    self.total_flask_effective += flk_s * rem
+                    cur = 0.0
+                    min_pool = 0.0
+                    self.oom_events += 1
+            else:
+                self.total_spent += drain_s * seg
+                if cur + net_s * seg >= pool_max_m:
+                    eff_needed = drain_s * seg + (pool_max - cur if pool_max > cur else 0.0)
+                    if inflow_s > 1e-12:
+                        frac = eff_needed / (inflow_s * seg)
+                        frac = min(frac, 1.0)
+                        self.total_regen_effective += reg_s * seg * frac
+                        self.total_flask_effective += flk_s * seg * frac
+                    cur = pool_max
+                else:
+                    self.total_regen_effective += reg_s * seg
+                    self.total_flask_effective += flk_s * seg
+                    cur = cur + net_s * seg
+                    cur = max(cur, 0.0)
+                    min_pool = min(min_pool, cur)
+            self.cur = cur
+            self.min_pool = min_pool
+            self.now_t = target_t
+            return
+
+        target_m = target_t - 1e-12
+        while t_p < target_m:
+            t_p_eps = t_p + 1e-9
+            if leeches and leeches[0][0] <= t_p_eps:
+                leeches = [x for x in leeches if x[0] > t_p_eps]
+                self._active_leeches = leeches
+            if recoups and recoups[0][0] <= t_p_eps:
+                recoups = [x for x in recoups if x[0] > t_p_eps]
+                self._active_recoups = recoups
+
+            t_nxt = target_t
+            if leeches:
+                for ex, _ in leeches:
+                    if t_p_eps < ex < target_m and ex < t_nxt:
+                        t_nxt = ex
+            if recoups:
+                for ex, _ in recoups:
+                    if t_p_eps < ex < target_m and ex < t_nxt:
+                        t_nxt = ex
+            seg = t_nxt - t_p
+
+            leech_s = 0.0
+            if leeches and (cur < pool_max_m or vaal_pact):
+                for _, rt in leeches:
+                    leech_s = max(leech_s, rt)
+            recoup_s = 0.0
+            if recoups:
+                for _, rt in recoups:
+                    recoup_s += rt
+            inflow_s = reg_s + flk_s + leech_s + recoup_s
+            net_s = inflow_s - drain_s
+
+            # Case 1: Pool fills to `pool_max` mid-segment
+            if cur < pool_max_m and net_s > 1e-9 and cur + net_s * seg >= pool_max_m:
+                t_fill = (pool_max - cur) / net_s
+                if t_fill < 0.0:
+                    t_fill = 0.0
+                elif t_fill > seg:
+                    t_fill = seg
+                self.total_spent += drain_s * t_fill
+                self.total_regen_effective += reg_s * t_fill
+                self.total_flask_effective += flk_s * t_fill
+                self.total_leech_effective += leech_s * t_fill
+                self.total_recoup_effective += recoup_s * t_fill
+                cur = pool_max
+                if not vaal_pact:
+                    leeches.clear()
+                t_p += t_fill if t_fill > 1e-12 else seg
+                continue
+
+            # Case 2: Continuous drain exhausts pool (`cur -> 0`) mid-segment or while already at `0`!
+            if net_s < -1e-9 and cur + net_s * seg < -1e-9:
+                if cur > 1e-9:
+                    t_empty = cur / (-net_s)
+                    t_empty = min(t_empty, seg)
+                    self.total_spent += drain_s * t_empty
+                    self.total_regen_effective += reg_s * t_empty
+                    self.total_flask_effective += flk_s * t_empty
+                    self.total_leech_effective += leech_s * t_empty
+                    self.total_recoup_effective += recoup_s * t_empty
+                    cur = 0.0
+                    min_pool = 0.0
+                    rem = seg - t_empty
+                else:
+                    rem = seg
+                if rem > 1e-12:
+                    self.total_spent += drain_s * rem
                     self.total_drain_deficit += (-net_s) * rem
                     self.total_regen_effective += reg_s * rem
                     self.total_flask_effective += flk_s * rem
                     self.total_leech_effective += leech_s * rem
                     self.total_recoup_effective += recoup_s * rem
-                    self.cur = 0.0
-                    self.min_pool = 0.0
+                    cur = 0.0
+                    min_pool = 0.0
                     self.oom_events += 1
                 t_p = t_nxt
                 continue
 
-            self.total_spent += self.drain_s * seg
-            if self.cur + net_s * seg >= self.pool_max - 1e-9:
-                eff_needed = self.drain_s * seg + max(0.0, self.pool_max - self.cur)
+            self.total_spent += drain_s * seg
+            if cur + net_s * seg >= pool_max_m:
+                eff_needed = drain_s * seg + (pool_max - cur if pool_max > cur else 0.0)
                 if inflow_s > 1e-12:
-                    frac = min(1.0, eff_needed / (inflow_s * seg))
+                    frac = eff_needed / (inflow_s * seg)
+                    frac = min(frac, 1.0)
                     self.total_regen_effective += reg_s * seg * frac
                     self.total_flask_effective += flk_s * seg * frac
                     self.total_leech_effective += leech_s * seg * frac
                     self.total_recoup_effective += recoup_s * seg * frac
-                self.cur = self.pool_max
-                if not self.vaal_pact:
-                    self._active_leeches.clear()
+                cur = pool_max
+                if not vaal_pact:
+                    leeches.clear()
             else:
                 self.total_regen_effective += reg_s * seg
                 self.total_flask_effective += flk_s * seg
                 self.total_leech_effective += leech_s * seg
                 self.total_recoup_effective += recoup_s * seg
-                self.cur = max(0.0, self.cur + net_s * seg)
-                self.min_pool = min(self.min_pool, self.cur)
+                cur = cur + net_s * seg
+                cur = max(cur, 0.0)
+                min_pool = min(min_pool, cur)
             t_p = t_nxt
+        self.cur = cur
+        self.min_pool = min_pool
         self.now_t = target_t
 
     def spend(self, t: float, cost: float) -> bool:

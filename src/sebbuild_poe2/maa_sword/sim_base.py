@@ -8,6 +8,7 @@ strict conditional isolation for MAA combat buckets (`Finality`, `Dispatch Foes`
 
 from __future__ import annotations
 
+import functools
 import math
 import re
 from collections.abc import Iterable, Mapping
@@ -299,6 +300,216 @@ _NAMED_FLAGS: dict[str, str] = {
 }
 
 
+_BASE_STAT_TEMPLATE: dict[str, float] = {k: 0.0 for k in _BASE_STAT_KEYS}
+
+_RE_BLEED_ATK = re.compile(r"(\d+(?:\.\d+)?)% increased (?:Attack )?Damage against Bleeding Enemies", re.IGNORECASE)
+_RE_BLEED_CRIT = re.compile(r"(\d+(?:\.\d+)?)% increased Critical Damage Bonus against Bleeding Enemies", re.IGNORECASE)
+_RE_BLEED_MAG = re.compile(r"(\d+(?:\.\d+)?)% increased Magnitude of Bleeding you inflict", re.IGNORECASE)
+_RE_BLEED_CHANCE = re.compile(
+    r"(\d+(?:\.\d+)?)% chance to (?:inflict )?Bleed(?:ing)?(?:\s+on\s+Hit|\s+with\s+.*)?", re.IGNORECASE
+)
+_RE_CRIT_DMG = re.compile(r"\+?(\d+(?:\.\d+)?)% (?:increased|to) Critical Damage Bonus", re.IGNORECASE)
+_RE_LIFE_REC = re.compile(r"(\d+(?:\.\d+)?)% increased Life Recovery rate", re.IGNORECASE)
+_RE_GEN_DMG = re.compile(r"(\d+(?:\.\d+)?)% increased Damage", re.IGNORECASE)
+_RE_CRIT8_DMG = re.compile(
+    r"(\d+(?:\.\d+)?)% increased Damage if you've dealt a Critical Hit in the past 8 seconds", re.IGNORECASE
+)
+_RE_1H_DMG = re.compile(r"(\d+(?:\.\d+)?)% increased Damage with One Handed Weapons", re.IGNORECASE)
+_RE_BODY_AR = re.compile(r"(\d+(?:\.\d+)?)% increased Armour from Equipped Body Armour", re.IGNORECASE)
+_RE_BODY_EV = re.compile(r"(\d+(?:\.\d+)?)% increased Evasion Rating from Equipped Body Armour", re.IGNORECASE)
+_RE_BODY_ES = re.compile(r"(\d+(?:\.\d+)?)% increased Energy Shield from Equipped Body Armour", re.IGNORECASE)
+_RE_INC_SPIRIT = re.compile(r"(\d+(?:\.\d+)?)% increased Spirit", re.IGNORECASE)
+_RE_RED_MS = re.compile(r"(\d+(?:\.\d+)?)% reduced Movement Speed", re.IGNORECASE)
+_RE_RED_ACC = re.compile(r"(\d+(?:\.\d+)?)% reduced Accuracy Rating", re.IGNORECASE)
+_RE_RED_EV = re.compile(r"(\d+(?:\.\d+)?)% reduced Evasion Rating", re.IGNORECASE)
+_RE_RED_ES = re.compile(r"(\d+(?:\.\d+)?)% reduced maximum Energy Shield", re.IGNORECASE)
+_RE_RED_MANA_COST = re.compile(r"(\d+(?:\.\d+)?)% reduced Mana Cost of Skills", re.IGNORECASE)
+_RE_LESS_LIFE = re.compile(r"(\d+(?:\.\d+)?)% less maximum Life", re.IGNORECASE)
+_RE_LESS_MANA = re.compile(r"(\d+(?:\.\d+)?)% less maximum Mana", re.IGNORECASE)
+_RE_LESS_ATTR = re.compile(r"(\d+(?:\.\d+)?)% less Attributes", re.IGNORECASE)
+_RE_LESS_AR = re.compile(r"(\d+(?:\.\d+)?)% less Armour", re.IGNORECASE)
+_RE_LESS_EV = re.compile(r"(\d+(?:\.\d+)?)% less Evasion Rating", re.IGNORECASE)
+
+
+@functools.lru_cache(maxsize=16384)
+def _parse_maa_node_deltas_cached(
+    nid: str,
+    kind: tp.NodeKind,
+    name: str,
+    stats: tuple[str, ...],
+    is_dw: bool,
+) -> tuple[bool, bool, tuple[str, ...], tuple[tuple[str, float], ...], tuple[tuple[str, float], ...]]:
+    """Return immutable `(is_travel, is_small_kind, flags, scaled_deltas, unscaled_deltas)` for one node."""
+    pn = tp._parse_single_node_cached(nid, kind, name, stats, tp.MAA_2H_SWORD_PROFILE)
+    if pn.is_travel:
+        return True, False, (), (), ()
+
+    is_small_kind = pn.kind == "small"
+    flags: list[str] = []
+    flag_k = _NAMED_FLAGS.get(pn.name)
+    if flag_k:
+        flags.append(flag_k)
+
+    scaled: dict[str, float] = {}
+    unscaled: dict[str, float] = {}
+
+    for src_bucket, mapping in (
+        (pn.offence, _CORE_OFFENCE_MAP),
+        (pn.boss, _CORE_BOSS_MAP),
+        (pn.clear, _CORE_CLEAR_MAP),
+        (pn.defence, _CORE_DEFENCE_MAP),
+        (pn.sustain, _CORE_SUSTAIN_MAP),
+        (pn.utility, _CORE_UTILITY_MAP),
+        (pn.attributes, _CORE_ATTR_MAP),
+    ):
+        for ck, cv in src_bucket.items():
+            dst = mapping.get(ck)
+            if dst is not None:
+                scaled[dst] = scaled.get(dst, 0.0) + float(cv)
+
+    if "self_blind_on_blind_hit" in pn.downsides:
+        flags.append("self_blind_on_blind_hit")
+    for dk, dv in pn.downsides.items():
+        fv = float(dv)
+        if dk == "life_cost_inc":
+            scaled["life_cost_inc"] = scaled.get("life_cost_inc", 0.0) + fv
+        elif dk == "mana_cost_inc":
+            scaled["mana_cost_inc"] = scaled.get("mana_cost_inc", 0.0) + fv
+        elif dk == "minus_chaos_res":
+            scaled["chaos_res"] = scaled.get("chaos_res", 0.0) - fv
+        elif dk == "minus_all_elemental_res":
+            scaled["fire_res"] = scaled.get("fire_res", 0.0) - fv
+            scaled["cold_res"] = scaled.get("cold_res", 0.0) - fv
+            scaled["light_res"] = scaled.get("light_res", 0.0) - fv
+        elif dk in ("reduced_attack_speed", "reduced_skill_speed"):
+            scaled["inc_as"] = scaled.get("inc_as", 0.0) - fv
+        elif dk == "reduced_movement_speed":
+            scaled["inc_ms"] = scaled.get("inc_ms", 0.0) - fv
+        elif dk == "reduced_critical_hit_chance":
+            scaled["inc_crit"] = scaled.get("inc_crit", 0.0) - fv
+        elif dk == "reduced_damage":
+            scaled["inc_generic_dmg"] = scaled.get("inc_generic_dmg", 0.0) - fv
+        elif dk == "reduced_armour":
+            scaled["inc_armour"] = scaled.get("inc_armour", 0.0) - fv
+        elif dk == "reduced_armour_and_evasion_rating":
+            scaled["inc_armour"] = scaled.get("inc_armour", 0.0) - fv
+            scaled["inc_evasion"] = scaled.get("inc_evasion", 0.0) - fv
+        elif dk == "reduced_armour_evasion_and_energy_shield":
+            scaled["inc_armour"] = scaled.get("inc_armour", 0.0) - fv
+            scaled["inc_evasion"] = scaled.get("inc_evasion", 0.0) - fv
+            scaled["inc_es"] = scaled.get("inc_es", 0.0) - fv
+        elif dk == "reduced_maximum_life":
+            scaled["pct_life"] = scaled.get("pct_life", 0.0) - fv
+        elif dk == "reduced_maximum_energy_shield":
+            scaled["inc_es"] = scaled.get("inc_es", 0.0) - fv
+        elif dk == "reduced_accuracy_rating":
+            scaled["inc_acc"] = scaled.get("inc_acc", 0.0) - fv
+        elif dk == "reduced_area_of_effect":
+            scaled["inc_aoe"] = scaled.get("inc_aoe", 0.0) - fv
+        elif dk == "reduced_life_regeneration_rate":
+            scaled["inc_life_regen_rate"] = scaled.get("inc_life_regen_rate", 0.0) - fv
+        elif dk == "reduced_attributes":
+            scaled["pct_attr"] = scaled.get("pct_attr", 0.0) - fv
+
+    for raw_line in stats:
+        for sub in raw_line.splitlines():
+            s = tp.clean_stat_text(sub)
+            if not s:
+                continue
+            sl = s.lower()
+            if m := _RE_BLEED_ATK.fullmatch(s):
+                scaled["bleeding_enemy_attack_dmg"] = scaled.get("bleeding_enemy_attack_dmg", 0.0) + float(m.group(1))
+                continue
+            if m := _RE_BLEED_CRIT.fullmatch(s):
+                scaled["bleeding_enemy_crit_dmg"] = scaled.get("bleeding_enemy_crit_dmg", 0.0) + float(m.group(1))
+                continue
+            if m := _RE_BLEED_MAG.fullmatch(s):
+                scaled["bleed_mag_inc"] = scaled.get("bleed_mag_inc", 0.0) + float(m.group(1))
+                continue
+            if (
+                "knock back" not in sl
+                and "maim" not in sl
+                and "aggravate" not in sl
+                and (m := _RE_BLEED_CHANCE.fullmatch(s))
+            ):
+                scaled["bleed_chance"] = scaled.get("bleed_chance", 0.0) + float(m.group(1))
+                continue
+            if (
+                "bleeding" not in sl
+                and "low life" not in sl
+                and "unique" not in sl
+                and "high alert" not in sl
+                and (m := _RE_CRIT_DMG.fullmatch(s))
+            ):
+                scaled["inc_crit_dmg"] = scaled.get("inc_crit_dmg", 0.0) + float(m.group(1))
+                continue
+            if (
+                "missing life" not in sl
+                and "flask" not in sl
+                and "minion" not in sl
+                and "companion" not in sl
+                and (m := _RE_LIFE_REC.fullmatch(s))
+            ):
+                scaled["inc_life_recovery_rate"] = scaled.get("inc_life_recovery_rate", 0.0) + float(m.group(1))
+                continue
+            if m := _RE_GEN_DMG.fullmatch(s):
+                scaled["inc_generic_dmg"] = scaled.get("inc_generic_dmg", 0.0) + float(m.group(1))
+                continue
+            if m := _RE_CRIT8_DMG.fullmatch(s):
+                scaled["inc_generic_dmg"] = scaled.get("inc_generic_dmg", 0.0) + float(m.group(1))
+                continue
+            if is_dw and (m := _RE_1H_DMG.fullmatch(s)):
+                scaled["inc_attack"] = scaled.get("inc_attack", 0.0) + float(m.group(1))
+                continue
+            if m := _RE_BODY_AR.fullmatch(s):
+                scaled["body_armour_pct"] = scaled.get("body_armour_pct", 0.0) + float(m.group(1))
+                continue
+            if m := _RE_BODY_EV.fullmatch(s):
+                scaled["body_evasion_pct"] = scaled.get("body_evasion_pct", 0.0) + float(m.group(1))
+                continue
+            if m := _RE_BODY_ES.fullmatch(s):
+                scaled["body_es_pct"] = scaled.get("body_es_pct", 0.0) + float(m.group(1))
+                continue
+            if "to maximum fire resistance if you have at least 5 red" in sl:
+                unscaled["max_fire_res"] = unscaled.get("max_fire_res", 0.0) + 2.0
+                continue
+            if m := _RE_INC_SPIRIT.fullmatch(s):
+                scaled["inc_spirit"] = scaled.get("inc_spirit", 0.0) + float(m.group(1))
+                continue
+            if m := _RE_RED_MS.fullmatch(s):
+                scaled["inc_ms"] = scaled.get("inc_ms", 0.0) - float(m.group(1))
+            elif m := _RE_RED_ACC.fullmatch(s):
+                scaled["inc_acc"] = scaled.get("inc_acc", 0.0) - float(m.group(1))
+            elif m := _RE_RED_EV.fullmatch(s):
+                scaled["inc_evasion"] = scaled.get("inc_evasion", 0.0) - float(m.group(1))
+            elif m := _RE_RED_ES.fullmatch(s):
+                scaled["inc_es"] = scaled.get("inc_es", 0.0) - float(m.group(1))
+            elif m := _RE_RED_MANA_COST.fullmatch(s):
+                scaled["mana_cost_red"] = scaled.get("mana_cost_red", 0.0) + float(m.group(1))
+            elif m := _RE_LESS_LIFE.fullmatch(s):
+                unscaled["less_life_log"] = unscaled.get("less_life_log", 0.0) + math.log(
+                    max(0.05, 1.0 - float(m.group(1)) / 100.0)
+                )
+            elif m := _RE_LESS_MANA.fullmatch(s):
+                unscaled["less_mana_log"] = unscaled.get("less_mana_log", 0.0) + math.log(
+                    max(0.05, 1.0 - float(m.group(1)) / 100.0)
+                )
+            elif m := _RE_LESS_ATTR.fullmatch(s):
+                unscaled["less_attr_log"] = unscaled.get("less_attr_log", 0.0) + math.log(
+                    max(0.05, 1.0 - float(m.group(1)) / 100.0)
+                )
+            elif m := _RE_LESS_AR.fullmatch(s):
+                unscaled["less_armour_log"] = unscaled.get("less_armour_log", 0.0) + math.log(
+                    max(0.05, 1.0 - float(m.group(1)) / 100.0)
+                )
+            elif m := _RE_LESS_EV.fullmatch(s):
+                unscaled["less_evasion_log"] = unscaled.get("less_evasion_log", 0.0) + math.log(
+                    max(0.05, 1.0 - float(m.group(1)) / 100.0)
+                )
+
+    return False, is_small_kind, tuple(flags), tuple(scaled.items()), tuple(unscaled.items())
+
+
 def parse_passive_stats(
     alloc_nodes: Iterable[str],
     nodes: Mapping[str, dict],
@@ -306,205 +517,50 @@ def parse_passive_stats(
     hulking_form: bool = False,
     is_dw: bool = False,
 ) -> tuple[dict[str, float], list[str]]:
-    """Parse allocated passive nodes via `core.tree_parser` with strict MAA conditional isolation."""
-    st: dict[str, float] = {k: 0.0 for k in _BASE_STAT_KEYS}
+    """Parse allocated passive nodes via cached `core.tree_parser` with strict MAA conditional isolation."""
+    st: dict[str, float] = _BASE_STAT_TEMPLATE.copy()
     travel_nodes: list[str] = []
 
     all_nids = [str(n) for n in alloc_nodes]
     if anoint_node and str(anoint_node) not in all_nids and str(anoint_node) in nodes:
         all_nids.append(str(anoint_node))
 
+    nodes_get = nodes.get
+    raw_get = RAW_NODES.get
+    classify = tp.classify_node_kind
+    parse_cached = _parse_maa_node_deltas_cached
+
     for nid in all_nids:
-        nd = nodes.get(nid, RAW_NODES.get(nid))
-        if not nd:
-            continue
-        pn = tp.parse_single_node(nid, nd, tp.MAA_2H_SWORD_PROFILE)
-        if pn.is_travel:
+        nd = nodes_get(nid)
+        if nd is None:
+            nd = raw_get(nid)
+            if nd is None:
+                continue
+        raw_stats = nd.get("stats")
+        stats_t = tuple(str(r) for r in raw_stats) if raw_stats else ()
+        is_travel, is_small_kind, flags, scaled, unscaled = parse_cached(
+            nid,
+            classify(nd),
+            str(nd.get("name", "")),
+            stats_t,
+            is_dw,
+        )
+        if is_travel:
             travel_nodes.append(nid)
             continue
 
-        is_small = pn.kind == "small" and nid != anoint_node
-        sm = 1.5 if (hulking_form and is_small) else 1.0
+        for fk in flags:
+            st[fk] = 1.0
 
-        flag_k = _NAMED_FLAGS.get(pn.name)
-        if flag_k:
-            st[flag_k] = 1.0
+        if hulking_form and is_small_kind and nid != anoint_node:
+            for k, v in scaled:
+                st[k] += v * 1.5
+        else:
+            for k, v in scaled:
+                st[k] += v
 
-        # Apply direct bucket mappings from core.tree_parser (scaling small passives by Hulking Form when applicable)
-        for src_bucket, mapping in (
-            (pn.offence, _CORE_OFFENCE_MAP),
-            (pn.boss, _CORE_BOSS_MAP),
-            (pn.clear, _CORE_CLEAR_MAP),
-            (pn.defence, _CORE_DEFENCE_MAP),
-            (pn.sustain, _CORE_SUSTAIN_MAP),
-            (pn.utility, _CORE_UTILITY_MAP),
-            (pn.attributes, _CORE_ATTR_MAP),
-        ):
-            for ck, cv in src_bucket.items():
-                dst = mapping.get(ck)
-                if dst is not None:
-                    st[dst] += float(cv) * sm
-
-        if "self_blind_on_blind_hit" in pn.downsides:
-            st["self_blind_on_blind_hit"] = 1.0
-        for dk, dv in pn.downsides.items():
-            fv = float(dv) * sm
-            if dk == "life_cost_inc":
-                st["life_cost_inc"] += fv
-            elif dk == "mana_cost_inc":
-                st["mana_cost_inc"] += fv
-            elif dk == "minus_chaos_res":
-                st["chaos_res"] -= fv
-            elif dk == "minus_all_elemental_res":
-                st["fire_res"] -= fv
-                st["cold_res"] -= fv
-                st["light_res"] -= fv
-            elif dk in ("reduced_attack_speed", "reduced_skill_speed"):
-                st["inc_as"] -= fv
-            elif dk == "reduced_movement_speed":
-                st["inc_ms"] -= fv
-            elif dk == "reduced_critical_hit_chance":
-                st["inc_crit"] -= fv
-            elif dk == "reduced_damage":
-                st["inc_generic_dmg"] -= fv
-            elif dk == "reduced_armour":
-                st["inc_armour"] -= fv
-            elif dk == "reduced_armour_and_evasion_rating":
-                st["inc_armour"] -= fv
-                st["inc_evasion"] -= fv
-            elif dk == "reduced_armour_evasion_and_energy_shield":
-                st["inc_armour"] -= fv
-                st["inc_evasion"] -= fv
-                st["inc_es"] -= fv
-            elif dk == "reduced_maximum_life":
-                st["pct_life"] -= fv
-            elif dk == "reduced_maximum_energy_shield":
-                st["inc_es"] -= fv
-            elif dk == "reduced_accuracy_rating":
-                st["inc_acc"] -= fv
-            elif dk == "reduced_area_of_effect":
-                st["inc_aoe"] -= fv
-            elif dk == "reduced_life_regeneration_rate":
-                st["inc_life_regen_rate"] -= fv
-            elif dk == "reduced_attributes":
-                st["pct_attr"] -= fv
-
-        # Fine-grained line checks for conditional isolation, body-armour-local multipliers, less_*_log, and DW/2H nuances
-        for raw_line in nd.get("stats", ()) or ():
-            for sub in str(raw_line).splitlines():
-                s = tp.clean_stat_text(sub)
-                sl = s.lower()
-                if not s:
-                    continue
-                # Isolate Bleeding-enemy Attack Damage & Crit Multi strictly (NEVER unconditional!)
-                if m := re.fullmatch(
-                    r"(\d+(?:\.\d+)?)% increased (?:Attack )?Damage against Bleeding Enemies", s, re.IGNORECASE
-                ):
-                    st["bleeding_enemy_attack_dmg"] += float(m.group(1)) * sm
-                    continue
-                if m := re.fullmatch(
-                    r"(\d+(?:\.\d+)?)% increased Critical Damage Bonus against Bleeding Enemies", s, re.IGNORECASE
-                ):
-                    st["bleeding_enemy_crit_dmg"] += float(m.group(1)) * sm
-                    continue
-                if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Magnitude of Bleeding you inflict", s, re.IGNORECASE):
-                    st["bleed_mag_inc"] += float(m.group(1)) * sm
-                    continue
-                # Strict Bleed infliction chance ONLY (excludes Knock Back / Maim / Aggravate against Bleeding Enemies!)
-                if (
-                    "knock back" not in sl
-                    and "maim" not in sl
-                    and "aggravate" not in sl
-                    and (
-                        m := re.fullmatch(
-                            r"(\d+(?:\.\d+)?)% chance to (?:inflict )?Bleed(?:ing)?(?:\s+on\s+Hit|\s+with\s+.*)?",
-                            s,
-                            re.IGNORECASE,
-                        )
-                    )
-                ):
-                    st["bleed_chance"] += float(m.group(1)) * sm
-                    continue
-                # Unconditional Critical Damage Bonus (excluding Bleeding / Low-Life / Unique / High-Alert conditionals!)
-                if (
-                    "bleeding" not in sl
-                    and "low life" not in sl
-                    and "unique" not in sl
-                    and "high alert" not in sl
-                    and (
-                        m := re.fullmatch(
-                            r"\+?(\d+(?:\.\d+)?)% (?:increased|to) Critical Damage Bonus", s, re.IGNORECASE
-                        )
-                    )
-                ):
-                    st["inc_crit_dmg"] += float(m.group(1)) * sm
-                    continue
-                # Unconditional Life Recovery Rate (excluding missing-life / flask-only guard nodes like 62804!)
-                if (
-                    "missing life" not in sl
-                    and "flask" not in sl
-                    and "minion" not in sl
-                    and "companion" not in sl
-                    and (m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Life Recovery rate", s, re.IGNORECASE))
-                ):
-                    st["inc_life_recovery_rate"] += float(m.group(1)) * sm
-                    continue
-                # Generic Damage (unconditional or 8s crit)
-                if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Damage", s, re.IGNORECASE):
-                    st["inc_generic_dmg"] += float(m.group(1)) * sm
-                    continue
-                if m := re.fullmatch(
-                    r"(\d+(?:\.\d+)?)% increased Damage if you've dealt a Critical Hit in the past 8 seconds",
-                    s,
-                    re.IGNORECASE,
-                ):
-                    st["inc_generic_dmg"] += float(m.group(1)) * sm
-                    continue
-                if is_dw and (
-                    m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Damage with One Handed Weapons", s, re.IGNORECASE)
-                ):
-                    st["inc_attack"] += float(m.group(1)) * sm
-                    continue
-                # Body Armour / Equipped Armour local modifiers & Spirit
-                if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Armour from Equipped Body Armour", s, re.IGNORECASE):
-                    st["body_armour_pct"] += float(m.group(1)) * sm
-                    continue
-                if m := re.fullmatch(
-                    r"(\d+(?:\.\d+)?)% increased Evasion Rating from Equipped Body Armour", s, re.IGNORECASE
-                ):
-                    st["body_evasion_pct"] += float(m.group(1)) * sm
-                    continue
-                if m := re.fullmatch(
-                    r"(\d+(?:\.\d+)?)% increased Energy Shield from Equipped Body Armour", s, re.IGNORECASE
-                ):
-                    st["body_es_pct"] += float(m.group(1)) * sm
-                    continue
-                if "to maximum fire resistance if you have at least 5 red" in sl:
-                    st["max_fire_res"] += 2.0
-                    continue
-                if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Spirit", s, re.IGNORECASE):
-                    st["inc_spirit"] += float(m.group(1)) * sm
-                    continue
-                # Negative / reduced / less penalties
-                if m := re.fullmatch(r"(\d+(?:\.\d+)?)% reduced Movement Speed", s, re.IGNORECASE):
-                    st["inc_ms"] -= float(m.group(1)) * sm
-                elif m := re.fullmatch(r"(\d+(?:\.\d+)?)% reduced Accuracy Rating", s, re.IGNORECASE):
-                    st["inc_acc"] -= float(m.group(1)) * sm
-                elif m := re.fullmatch(r"(\d+(?:\.\d+)?)% reduced Evasion Rating", s, re.IGNORECASE):
-                    st["inc_evasion"] -= float(m.group(1)) * sm
-                elif m := re.fullmatch(r"(\d+(?:\.\d+)?)% reduced maximum Energy Shield", s, re.IGNORECASE):
-                    st["inc_es"] -= float(m.group(1)) * sm
-                elif m := re.fullmatch(r"(\d+(?:\.\d+)?)% reduced Mana Cost of Skills", s, re.IGNORECASE):
-                    st["mana_cost_red"] += float(m.group(1)) * sm
-                elif m := re.fullmatch(r"(\d+(?:\.\d+)?)% less maximum Life", s, re.IGNORECASE):
-                    st["less_life_log"] += math.log(max(0.05, 1.0 - float(m.group(1)) / 100.0))
-                elif m := re.fullmatch(r"(\d+(?:\.\d+)?)% less maximum Mana", s, re.IGNORECASE):
-                    st["less_mana_log"] += math.log(max(0.05, 1.0 - float(m.group(1)) / 100.0))
-                elif m := re.fullmatch(r"(\d+(?:\.\d+)?)% less Attributes", s, re.IGNORECASE):
-                    st["less_attr_log"] += math.log(max(0.05, 1.0 - float(m.group(1)) / 100.0))
-                elif m := re.fullmatch(r"(\d+(?:\.\d+)?)% less Armour", s, re.IGNORECASE):
-                    st["less_armour_log"] += math.log(max(0.05, 1.0 - float(m.group(1)) / 100.0))
-                elif m := re.fullmatch(r"(\d+(?:\.\d+)?)% less Evasion Rating", s, re.IGNORECASE):
-                    st["less_evasion_log"] += math.log(max(0.05, 1.0 - float(m.group(1)) / 100.0))
+        if unscaled:
+            for k, v in unscaled:
+                st[k] += v
 
     return st, travel_nodes

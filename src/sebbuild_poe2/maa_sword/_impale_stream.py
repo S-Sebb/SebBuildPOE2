@@ -21,6 +21,42 @@ _CHARGE_UNIT = 1 << _CHARGE_SHIFT
 _INIT_META = (1 << 0) | (1 << 3) | (1 << 6) | (1 << 9) | (1 << 12)
 
 
+def _impale_q_push_1_exact(
+    q: tuple[tuple[float, float], ...],
+    val: float,
+    max_stacks: float,
+    old_w: float,
+) -> tuple[tuple[tuple[float, float], ...], float]:
+    """Bit-exact fast path for pushing weight 1.0 into an integer-weight queue (zero list/sum allocations)."""
+    if not q:
+        return ((val, 1.0),), 1.0
+    if old_w < max_stacks:
+        n = len(q)
+        for idx in range(n):
+            s, sw = q[idx]
+            diff = s - val
+            if diff <= 1e-9:
+                if diff >= -1e-9:
+                    return q[:idx] + ((s, sw + 1.0),) + q[idx + 1 :], old_w + 1.0
+                return q[:idx] + ((val, 1.0),) + q[idx:], old_w + 1.0
+        return q + ((val, 1.0),), old_w + 1.0
+    # old_w == max_stacks (all weights are positive integers summing to max_stacks)
+    ls, lw = q[-1]
+    if val <= ls + 1e-9:
+        return q, max_stacks
+    # val > ls + 1e-9 -> insert strictly before tail and trim 1.0 from tail
+    n_m1 = len(q) - 1
+    tail = ((ls, lw - 1.0),) if lw > 1.0 else ()
+    for idx in range(n_m1):
+        s, sw = q[idx]
+        diff = s - val
+        if diff <= 1e-9:
+            if diff >= -1e-9:
+                return q[:idx] + ((s, sw + 1.0),) + q[idx + 1 : n_m1] + tail, max_stacks
+            return q[:idx] + ((val, 1.0),) + q[idx:n_m1] + tail, max_stacks
+    return q[:n_m1] + ((val, 1.0),) + tail, max_stacks
+
+
 def _impale_q_push_w(
     q: tuple[tuple[float, float], ...],
     val: float,
@@ -33,6 +69,9 @@ def _impale_q_push_w(
         return q, old_w
     if not q and w <= max_stacks + 1e-12:
         return ((val, w),), w
+    # O(1) no-op when queue is already at max_stacks and incoming stack is strictly weaker than tail!
+    if old_w >= max_stacks - 1e-12 and q and val < q[-1][0] - 1e-9:
+        return q, old_w
     # When strictly below max_stacks (with 1e-6 safety margin), no trimming can occur -> skip list/sum allocations!
     if old_w >= 0.0 and old_w + w <= max_stacks - 1e-6:
         for idx, (s, sw) in enumerate(q):
@@ -81,6 +120,12 @@ def _impale_q_extract_items(
     """
     if not q or want_w <= 1e-12:
         return q, 0.0, 0.0, ()
+    # Fast path for the overwhelmingly common single-head extraction (sw0 >= want_w - 1e-12)
+    s0, sw0 = q[0]
+    if sw0 > want_w + 1e-12:
+        return ((s0, sw0 - want_w),) + q[1:], s0 * want_w, want_w, ((s0, want_w),)
+    if sw0 >= want_w - 1e-12:
+        return q[1:], s0 * sw0, sw0, ((s0, sw0),)
     rem = want_w
     pre_dmg = 0.0
     ext_w = 0.0
@@ -175,6 +220,8 @@ class JointTirelessImpaleTracker:
         if _shared_pool is not None and abs(_shared_pool.max_stacks - self.max_stacks) <= 1e-12:
             self._q_tuples = _shared_pool._q_tuples
             self._q_weights = _shared_pool._q_weights
+            self._q_exact = _shared_pool._q_exact
+            self._q_full_tail = _shared_pool._q_full_tail
             self._q_to_id = _shared_pool._q_to_id
             self._ext1_cache = _shared_pool._ext1_cache
             self._push_by_val = _shared_pool._push_by_val
@@ -182,8 +229,17 @@ class JointTirelessImpaleTracker:
         else:
             self._q_tuples: list[tuple[tuple[float, float], ...]] = [()]
             self._q_weights: list[float] = [0.0]
+            # True iff every weight in q is an exact positive integer summing to _q_weights[qid] (and max_stacks is integer)
+            self._q_exact: list[bool] = [abs(self.max_stacks - round(self.max_stacks)) <= 1e-12]
+            # Tail threshold for O(1) push no-op: when exact & full, skip if val <= tail + 1e-9 (stored as tail + 1e-9);
+            # when non-exact & full, skip if val < tail - 1e-9 (stored as tail - 1e-9); else -1.0.
+            self._q_full_tail: list[float] = [-1.0]
             self._q_to_id: dict[tuple[tuple[float, float], ...], int] = {(): 0}
-            self._ext1_cache: dict[int, tuple[int, float, float, tuple[tuple[float, float], ...]]] = {}
+            # Indexed directly by qid for O(1) list lookup; entry stores (qid_new << _META_BITS, pre_d, ew, s0, w0, ext_items)
+            self._ext1_cache: list[tuple[int, float, float, float, float, tuple[tuple[float, float], ...]] | None] = [
+                None
+            ]
+            # Maps emp_val -> {qid: (qid_hit << _META_BITS)}
             self._push_by_val: dict[float, dict[int, int]] = {}
             self._round_cache: dict[float, float] = {}
         # Bit-packed state key: (qid << _META_BITS) | meta
@@ -196,13 +252,25 @@ class JointTirelessImpaleTracker:
         self.tail_merged_mass_max_step: float = 0.0
         self.tail_merge_steps: int = 0
 
-    def _intern_q(self, q: tuple[tuple[float, float], ...]) -> int:
+    def _intern_q(self, q: tuple[tuple[float, float], ...], weight: float = -1.0, exact: bool = False) -> int:
         qid = self._q_to_id.get(q)
         if qid is None:
             qid = len(self._q_tuples)
             self._q_to_id[q] = qid
             self._q_tuples.append(q)
-            self._q_weights.append(-1.0)
+            self._q_weights.append(weight)
+            self._q_exact.append(exact)
+            self._ext1_cache.append(None)
+            if q and weight >= self.max_stacks - 1e-12:
+                self._q_full_tail.append((q[-1][0] + 1e-9) if exact else (q[-1][0] - 1e-9))
+            else:
+                self._q_full_tail.append(-1.0)
+        elif weight >= 0.0 and self._q_weights[qid] < 0.0:
+            self._q_weights[qid] = weight
+            if exact:
+                self._q_exact[qid] = True
+            if q and weight >= self.max_stacks - 1e-12:
+                self._q_full_tail[qid] = (q[-1][0] + 1e-9) if self._q_exact[qid] else (q[-1][0] - 1e-9)
         return qid
 
     @property
@@ -228,10 +296,8 @@ class JointTirelessImpaleTracker:
                     grp.append((sk >> _META_BITS, prob))
             q_tuples = self._q_tuples
             max_st = self.max_stacks
-            out_get = out.get
             intern_q = self._intern_q
             round_cache = self._round_cache
-            rc_get = round_cache.get
             for bk, items in tail_groups.items():
                 grp_p = sum([p for _, p in items])
                 if grp_p <= 0.0:
@@ -239,19 +305,22 @@ class JointTirelessImpaleTracker:
                 step_merged_p += grp_p
                 # Probability-weighted expected queue within the same (emp_charges, active_casts, stances) bucket
                 acc: dict[float, float] = {}
-                acc_get = acc.get
                 for qid, p in items:
                     if not qid:
                         continue
                     w_scale = p / grp_p
                     for s_val, s_w in q_tuples[qid]:
-                        rv = rc_get(s_val)
-                        if rv is None:
+                        try:
+                            rv = round_cache[s_val]
+                        except KeyError:
                             rv = round(s_val, 2)
                             round_cache[s_val] = rv
                         w_add = s_w * w_scale
                         if rv > 1e-9 and w_add > 1e-12:
-                            acc[rv] = acc_get(rv, 0.0) + w_add
+                            if rv in acc:
+                                acc[rv] += w_add
+                            else:
+                                acc[rv] = w_add
                 if acc:
                     m_items = sorted(acc.items(), reverse=True)
                     tot_w = sum([sw for _, sw in m_items])
@@ -268,7 +337,10 @@ class JointTirelessImpaleTracker:
                 else:
                     merged_qid = 0
                 k = (merged_qid << _META_BITS) | bk
-                out[k] = out_get(k, 0.0) + grp_p
+                if k in out:
+                    out[k] += grp_p
+                else:
+                    out[k] = grp_p
             if step_merged_p > 0.0:
                 self.tail_merged_mass_max_step = max(self.tail_merged_mass_max_step, step_merged_p)
                 self.tail_merge_steps += 1
@@ -303,10 +375,12 @@ class JointTirelessImpaleTracker:
         target_bits = target_c << _CHARGE_SHIFT
         clear_c = ~_CHARGE_MASK
         nxt: dict[int, float] = {}
-        nxt_get = nxt.get
         for sk, prob in self.states.items():
             k = (sk & clear_c) | target_bits
-            nxt[k] = nxt_get(k, 0.0) + prob
+            if k in nxt:
+                nxt[k] += prob
+            else:
+                nxt[k] = prob
         self._prune_and_store(nxt)
 
     def clear_stance(self, stance_ch: int) -> None:
@@ -315,10 +389,12 @@ class JointTirelessImpaleTracker:
             raise IndexError(f"stance channel out of range 0..2: {stance_ch}")
         st_clear = ~(1 << (15 + stance_ch))
         nxt: dict[int, float] = {}
-        nxt_get = nxt.get
         for sk, prob in self.states.items():
             k = sk & st_clear
-            nxt[k] = nxt_get(k, 0.0) + prob
+            if k in nxt:
+                nxt[k] += prob
+            else:
+                nxt[k] = prob
         self._prune_and_store(nxt)
 
     def start_cast(
@@ -465,10 +541,12 @@ class JointTirelessImpaleTracker:
             clear_mask &= ~(1 << (15 + clear_stance))
         slot_zero = 1 << slot_shift
         nxt: dict[int, float] = {}
-        nxt_get = nxt.get
         for sk, prob in self.states.items():
             k = (sk & clear_mask) | slot_zero
-            nxt[k] = nxt_get(k, 0.0) + prob
+            if k in nxt:
+                nxt[k] += prob
+            else:
+                nxt[k] = prob
         self._prune_and_store(nxt)
 
     def process_hit(
@@ -504,20 +582,18 @@ class JointTirelessImpaleTracker:
             self.impale_store_frac * float(emp_pre_mit_phys) if (can_push_emp and emp_pre_mit_phys > 1e-6) else 0.0
         )
         can_push = emp_val > 1e-9
-        # Precompute action per encoded slot value raw in 0..4 (st_flag = raw - 1 in -1..3):
-        #   0 = keep unchanged, 1 = push emp_val, 2 = extract 1.0
-        # And hit role per raw (for return_combined_phys):
-        #   0 = skipped (no hit), 1 = unempowered hit, 2 = empowered hit
-        push_act = 1 if can_push else 0
+        # Combined action+role code per encoded slot value raw in 0..4 (st_flag = raw - 1 in -1..3):
+        #   0 = keep unchanged, role 0 (skipped)
+        #   1 = push emp_val,   role 2 (empowered hit)
+        #   2 = extract 1.0,    role 1 (unempowered hit)
+        #   3 = keep unchanged, role 2 (empowered hit with can_push=False)
+        push_code = 1 if can_push else 3
         if require_secondary:
-            act_by_raw = (0, 2, push_act, 0, 0)
-            role_by_raw = (0, 1, 2, 0, 0)
+            code_by_raw = (0, 2, push_code, 0, 0)
         elif use_slot_skip:
-            act_by_raw = (0, 2, push_act, 2, push_act)
-            role_by_raw = (0, 1, 2, 1, 2)
+            code_by_raw = (0, 2, push_code, 2, push_code)
         else:
-            act_by_raw = (push_act, 2, push_act, 2, push_act)
-            role_by_raw = (2, 1, 2, 1, 2)
+            code_by_raw = (push_code, 2, push_code, 2, push_code)
 
         ar = float(boss_armour)
         broken_m = (1.0 + M.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC) if fully_broken_armour else 1.0
@@ -546,130 +622,305 @@ class JointTirelessImpaleTracker:
         full_hp = hp >= 1.0 - 1e-12
         miss_hp = 1.0 - hp
         max_st = self.max_stacks
+        max_st_m = max_st - 1e-12
         slot_shift = slot * 3
         q_tuples = self._q_tuples
         q_weights = self._q_weights
+        q_exact = self._q_exact
+        q_full_tail = self._q_full_tail
         q_to_id = self._q_to_id
         q_to_id_get = q_to_id.get
         ext1_cache = self._ext1_cache
-        ext1_get = ext1_cache.get
         val_push_cache: dict[int, int]
         if can_push:
-            vp = self._push_by_val.get(emp_val)
-            if vp is None:
-                vp = {}
-                self._push_by_val[emp_val] = vp
-            val_push_cache = vp
+            val_push_cache = self._push_by_val.get(emp_val)  # type: ignore[assignment]
+            if val_push_cache is None:
+                val_push_cache = {}
+                self._push_by_val[emp_val] = val_push_cache
         else:
             val_push_cache = {}
         vp_get = val_push_cache.get
+        push_1_exact_fn = _impale_q_push_1_exact
         push_w_fn = _impale_q_push_w
         extract_items_fn = _impale_q_extract_items
         nxt: dict[int, float] = {}
-        nxt_get = nxt.get
         exp_pre = 0.0
         exp_base_phys = 0.0
         exp_ext_w = 0.0
         exp_push_w = 0.0
 
         if full_hp:
-            for sk, prob in self.states.items():
-                raw = (sk >> slot_shift) & 7
-                act = act_by_raw[raw]
-                if return_combined_phys:
-                    role = role_by_raw[raw]
-                    if role == 1:
-                        exp_base_phys += prob * mit_u_pre
-                    elif role == 2:
+            if return_combined_phys and use_nl_ar:
+                for sk, prob in self.states.items():
+                    code = code_by_raw[(sk >> slot_shift) & 7]
+                    if code == 1:
                         exp_base_phys += prob * mit_e_pre
-                if act == 0:
-                    nxt[sk] = nxt_get(sk, 0.0) + prob
-                elif act == 1:
-                    qid = sk >> _META_BITS
-                    qid_hit = vp_get(qid)
-                    if qid_hit is None:
-                        q_new, new_w = push_w_fn(q_tuples[qid], emp_val, 1.0, max_st, q_weights[qid])
-                        qid_hit = q_to_id_get(q_new)
-                        if qid_hit is None:
-                            qid_hit = len(q_tuples)
-                            q_to_id[q_new] = qid_hit
-                            q_tuples.append(q_new)
-                            q_weights.append(new_w)
-                        val_push_cache[qid] = qid_hit
-                    kh = (qid_hit << _META_BITS) | (sk & _META_MASK)
-                    nxt[kh] = nxt_get(kh, 0.0) + prob
-                    exp_push_w += prob
-                else:
-                    qid = sk >> _META_BITS
-                    if not qid:
-                        nxt[sk] = nxt_get(sk, 0.0) + prob
-                    else:
-                        ext_res = ext1_get(qid)
-                        if ext_res is None:
-                            q_new, pre_d, ew, ext_items = extract_items_fn(q_tuples[qid], 1.0)
-                            qid_new = q_to_id_get(q_new)
-                            if qid_new is None:
-                                qid_new = len(q_tuples)
-                                q_to_id[q_new] = qid_new
-                                q_tuples.append(q_new)
-                                old_w = q_weights[qid]
-                                q_weights.append((old_w - ew) if old_w >= 0.0 else -1.0)
-                            ext_res = (qid_new, pre_d, ew, ext_items)
-                            ext1_cache[qid] = ext_res
-                        qid_hit, pre_d, ew, ext_items = ext_res
-                        kh = (qid_hit << _META_BITS) | (sk & _META_MASK)
-                        nxt[kh] = nxt_get(kh, 0.0) + prob
-                        if use_nl_ar:
-                            if len(ext_items) == 1:
-                                s0, w0 = ext_items[0]
+                        qid = sk >> _META_BITS
+                        if emp_val < q_full_tail[qid]:
+                            if sk in nxt:
+                                nxt[sk] += prob
+                            else:
+                                nxt[sk] = prob
+                        else:
+                            qid_sh = vp_get(qid)
+                            if qid_sh is None:
+                                is_ex = q_exact[qid]
+                                if is_ex:
+                                    q_new, new_w = push_1_exact_fn(q_tuples[qid], emp_val, max_st, q_weights[qid])
+                                else:
+                                    q_new, new_w = push_w_fn(q_tuples[qid], emp_val, 1.0, max_st, q_weights[qid])
+                                qid_hit = q_to_id_get(q_new)
+                                if qid_hit is None:
+                                    qid_hit = len(q_tuples)
+                                    q_to_id[q_new] = qid_hit
+                                    q_tuples.append(q_new)
+                                    q_weights.append(new_w)
+                                    q_exact.append(is_ex)
+                                    ext1_cache.append(None)
+                                    if q_new and new_w >= max_st_m:
+                                        q_full_tail.append((q_new[-1][0] + 1e-9) if is_ex else (q_new[-1][0] - 1e-9))
+                                    else:
+                                        q_full_tail.append(-1.0)
+                                qid_sh = qid_hit << _META_BITS
+                                val_push_cache[qid] = qid_sh
+                            kh = qid_sh | (sk & _META_MASK)
+                            if kh in nxt:
+                                nxt[kh] += prob
+                            else:
+                                nxt[kh] = prob
+                        exp_push_w += prob
+                    elif code == 2:
+                        exp_base_phys += prob * mit_u_pre
+                        qid = sk >> _META_BITS
+                        if not qid:
+                            if sk in nxt:
+                                nxt[sk] += prob
+                            else:
+                                nxt[sk] = prob
+                        else:
+                            ext_res = ext1_cache[qid]
+                            if ext_res is None:
+                                q_new, pre_d, ew, ext_items = extract_items_fn(q_tuples[qid], 1.0)
+                                qid_new = q_to_id_get(q_new)
+                                if qid_new is None:
+                                    qid_new = len(q_tuples)
+                                    q_to_id[q_new] = qid_new
+                                    q_tuples.append(q_new)
+                                    is_ex = q_exact[qid]
+                                    old_w = q_weights[qid]
+                                    nw = (old_w - ew) if old_w >= 0.0 else -1.0
+                                    q_weights.append(nw)
+                                    q_exact.append(is_ex)
+                                    ext1_cache.append(None)
+                                    if q_new and nw >= max_st_m:
+                                        q_full_tail.append((q_new[-1][0] + 1e-9) if is_ex else (q_new[-1][0] - 1e-9))
+                                    else:
+                                        q_full_tail.append(-1.0)
+                                qid_new_sh = qid_new << _META_BITS
+                                if len(ext_items) == 1:
+                                    s0, w0 = ext_items[0]
+                                    ext_res = (qid_new_sh, pre_d, ew, s0, w0, ext_items)
+                                else:
+                                    ext_res = (qid_new_sh, pre_d, ew, -1.0, 0.0, ext_items)
+                                ext1_cache[qid] = ext_res
+                            qid_sh, _, ew, s0, w0, ext_items = ext_res
+                            kh = qid_sh | (sk & _META_MASK)
+                            if kh in nxt:
+                                nxt[kh] += prob
+                            else:
+                                nxt[kh] = prob
+                            if s0 >= 0.0:
                                 comb = h_unemp + s0
-                                dr_c = min(ar / (ar + 10.0 * comb), 0.75)
+                                dr_c = ar / (ar + 10.0 * comb)
+                                dr_c = min(dr_c, 0.75)
                                 exp_pre += prob * w0 * (comb * (1.0 - dr_c) - mit_u_pre)
                             else:
                                 delta_d = 0.0
                                 for s_i, w_i in ext_items:
                                     comb = h_unemp + s_i
-                                    dr_c = min(ar / (ar + 10.0 * comb), 0.75)
+                                    dr_c = ar / (ar + 10.0 * comb)
+                                    dr_c = min(dr_c, 0.75)
                                     delta_d += w_i * (comb * (1.0 - dr_c) - mit_u_pre)
                                 exp_pre += prob * delta_d
+                            exp_ext_w += prob * ew
+                    elif code == 3:
+                        exp_base_phys += prob * mit_e_pre
+                        nxt[sk] = prob
+                    else:
+                        nxt[sk] = prob
+            else:
+                for sk, prob in self.states.items():
+                    code = code_by_raw[(sk >> slot_shift) & 7]
+                    if code == 0:
+                        nxt[sk] = prob
+                    elif code == 3:
+                        if return_combined_phys:
+                            exp_base_phys += prob * mit_e_pre
+                        nxt[sk] = prob
+                    elif code == 1:
+                        if return_combined_phys:
+                            exp_base_phys += prob * mit_e_pre
+                        qid = sk >> _META_BITS
+                        if emp_val < q_full_tail[qid]:
+                            if sk in nxt:
+                                nxt[sk] += prob
+                            else:
+                                nxt[sk] = prob
                         else:
-                            exp_pre += prob * pre_d
-                        exp_ext_w += prob * ew
+                            qid_sh = vp_get(qid)
+                            if qid_sh is None:
+                                is_ex = q_exact[qid]
+                                if is_ex:
+                                    q_new, new_w = push_1_exact_fn(q_tuples[qid], emp_val, max_st, q_weights[qid])
+                                else:
+                                    q_new, new_w = push_w_fn(q_tuples[qid], emp_val, 1.0, max_st, q_weights[qid])
+                                qid_hit = q_to_id_get(q_new)
+                                if qid_hit is None:
+                                    qid_hit = len(q_tuples)
+                                    q_to_id[q_new] = qid_hit
+                                    q_tuples.append(q_new)
+                                    q_weights.append(new_w)
+                                    q_exact.append(is_ex)
+                                    ext1_cache.append(None)
+                                    if q_new and new_w >= max_st_m:
+                                        q_full_tail.append((q_new[-1][0] + 1e-9) if is_ex else (q_new[-1][0] - 1e-9))
+                                    else:
+                                        q_full_tail.append(-1.0)
+                                qid_sh = qid_hit << _META_BITS
+                                val_push_cache[qid] = qid_sh
+                            kh = qid_sh | (sk & _META_MASK)
+                            if kh in nxt:
+                                nxt[kh] += prob
+                            else:
+                                nxt[kh] = prob
+                        exp_push_w += prob
+                    else:
+                        if return_combined_phys:
+                            exp_base_phys += prob * mit_u_pre
+                        qid = sk >> _META_BITS
+                        if not qid:
+                            if sk in nxt:
+                                nxt[sk] += prob
+                            else:
+                                nxt[sk] = prob
+                        else:
+                            ext_res = ext1_cache[qid]
+                            if ext_res is None:
+                                q_new, pre_d, ew, ext_items = extract_items_fn(q_tuples[qid], 1.0)
+                                qid_new = q_to_id_get(q_new)
+                                if qid_new is None:
+                                    qid_new = len(q_tuples)
+                                    q_to_id[q_new] = qid_new
+                                    q_tuples.append(q_new)
+                                    is_ex = q_exact[qid]
+                                    old_w = q_weights[qid]
+                                    nw = (old_w - ew) if old_w >= 0.0 else -1.0
+                                    q_weights.append(nw)
+                                    q_exact.append(is_ex)
+                                    ext1_cache.append(None)
+                                    if q_new and nw >= max_st_m:
+                                        q_full_tail.append((q_new[-1][0] + 1e-9) if is_ex else (q_new[-1][0] - 1e-9))
+                                    else:
+                                        q_full_tail.append(-1.0)
+                                qid_new_sh = qid_new << _META_BITS
+                                if len(ext_items) == 1:
+                                    s0, w0 = ext_items[0]
+                                    ext_res = (qid_new_sh, pre_d, ew, s0, w0, ext_items)
+                                else:
+                                    ext_res = (qid_new_sh, pre_d, ew, -1.0, 0.0, ext_items)
+                                ext1_cache[qid] = ext_res
+                            qid_sh, pre_d, ew, s0, w0, ext_items = ext_res
+                            kh = qid_sh | (sk & _META_MASK)
+                            if kh in nxt:
+                                nxt[kh] += prob
+                            else:
+                                nxt[kh] = prob
+                            if use_nl_ar:
+                                if s0 >= 0.0:
+                                    comb = h_unemp + s0
+                                    dr_c = ar / (ar + 10.0 * comb)
+                                    dr_c = min(dr_c, 0.75)
+                                    exp_pre += prob * w0 * (comb * (1.0 - dr_c) - mit_u_pre)
+                                else:
+                                    delta_d = 0.0
+                                    for s_i, w_i in ext_items:
+                                        comb = h_unemp + s_i
+                                        dr_c = ar / (ar + 10.0 * comb)
+                                        dr_c = min(dr_c, 0.75)
+                                        delta_d += w_i * (comb * (1.0 - dr_c) - mit_u_pre)
+                                    exp_pre += prob * delta_d
+                            else:
+                                exp_pre += prob * pre_d
+                            exp_ext_w += prob * ew
         else:
             for sk, prob in self.states.items():
-                raw = (sk >> slot_shift) & 7
-                act = act_by_raw[raw]
+                code = code_by_raw[(sk >> slot_shift) & 7]
                 p_hit = prob * hp
-                if return_combined_phys:
-                    role = role_by_raw[raw]
-                    if role == 1:
-                        exp_base_phys += p_hit * mit_u_pre
-                    elif role == 2:
+                if code == 0:
+                    if sk in nxt:
+                        nxt[sk] += prob
+                    else:
+                        nxt[sk] = prob
+                elif code == 3:
+                    if return_combined_phys:
                         exp_base_phys += p_hit * mit_e_pre
-                if act == 0:
-                    nxt[sk] = nxt_get(sk, 0.0) + prob
-                elif act == 1:
+                    if sk in nxt:
+                        nxt[sk] += prob
+                    else:
+                        nxt[sk] = prob
+                elif code == 1:
+                    if return_combined_phys:
+                        exp_base_phys += p_hit * mit_e_pre
                     qid = sk >> _META_BITS
-                    qid_hit = vp_get(qid)
-                    if qid_hit is None:
-                        q_new, new_w = push_w_fn(q_tuples[qid], emp_val, 1.0, max_st, q_weights[qid])
-                        qid_hit = q_to_id_get(q_new)
-                        if qid_hit is None:
-                            qid_hit = len(q_tuples)
-                            q_to_id[q_new] = qid_hit
-                            q_tuples.append(q_new)
-                            q_weights.append(new_w)
-                        val_push_cache[qid] = qid_hit
-                    kh = (qid_hit << _META_BITS) | (sk & _META_MASK)
-                    nxt[kh] = nxt_get(kh, 0.0) + p_hit
-                    nxt[sk] = nxt_get(sk, 0.0) + prob * miss_hp
+                    if emp_val < q_full_tail[qid]:
+                        if sk in nxt:
+                            nxt[sk] += p_hit
+                        else:
+                            nxt[sk] = p_hit
+                        nxt[sk] += prob * miss_hp
+                    else:
+                        qid_sh = vp_get(qid)
+                        if qid_sh is None:
+                            is_ex = q_exact[qid]
+                            if is_ex:
+                                q_new, new_w = push_1_exact_fn(q_tuples[qid], emp_val, max_st, q_weights[qid])
+                            else:
+                                q_new, new_w = push_w_fn(q_tuples[qid], emp_val, 1.0, max_st, q_weights[qid])
+                            qid_hit = q_to_id_get(q_new)
+                            if qid_hit is None:
+                                qid_hit = len(q_tuples)
+                                q_to_id[q_new] = qid_hit
+                                q_tuples.append(q_new)
+                                q_weights.append(new_w)
+                                q_exact.append(is_ex)
+                                ext1_cache.append(None)
+                                if q_new and new_w >= max_st_m:
+                                    q_full_tail.append((q_new[-1][0] + 1e-9) if is_ex else (q_new[-1][0] - 1e-9))
+                                else:
+                                    q_full_tail.append(-1.0)
+                            qid_sh = qid_hit << _META_BITS
+                            val_push_cache[qid] = qid_sh
+                        kh = qid_sh | (sk & _META_MASK)
+                        if kh in nxt:
+                            nxt[kh] += p_hit
+                        else:
+                            nxt[kh] = p_hit
+                        if sk in nxt:
+                            nxt[sk] += prob * miss_hp
+                        else:
+                            nxt[sk] = prob * miss_hp
                     exp_push_w += p_hit
                 else:
+                    if return_combined_phys:
+                        exp_base_phys += p_hit * mit_u_pre
                     qid = sk >> _META_BITS
                     if not qid:
-                        nxt[sk] = nxt_get(sk, 0.0) + prob
+                        if sk in nxt:
+                            nxt[sk] += prob
+                        else:
+                            nxt[sk] = prob
                     else:
-                        ext_res = ext1_get(qid)
+                        ext_res = ext1_cache[qid]
                         if ext_res is None:
                             q_new, pre_d, ew, ext_items = extract_items_fn(q_tuples[qid], 1.0)
                             qid_new = q_to_id_get(q_new)
@@ -677,34 +928,61 @@ class JointTirelessImpaleTracker:
                                 qid_new = len(q_tuples)
                                 q_to_id[q_new] = qid_new
                                 q_tuples.append(q_new)
+                                is_ex = q_exact[qid]
                                 old_w = q_weights[qid]
-                                q_weights.append((old_w - ew) if old_w >= 0.0 else -1.0)
-                            ext_res = (qid_new, pre_d, ew, ext_items)
-                            ext1_cache[qid] = ext_res
-                        qid_hit, pre_d, ew, ext_items = ext_res
-                        kh = (qid_hit << _META_BITS) | (sk & _META_MASK)
-                        nxt[kh] = nxt_get(kh, 0.0) + p_hit
-                        nxt[sk] = nxt_get(sk, 0.0) + prob * miss_hp
-                        if use_nl_ar:
+                                nw = (old_w - ew) if old_w >= 0.0 else -1.0
+                                q_weights.append(nw)
+                                q_exact.append(is_ex)
+                                ext1_cache.append(None)
+                                if q_new and nw >= max_st_m:
+                                    q_full_tail.append((q_new[-1][0] + 1e-9) if is_ex else (q_new[-1][0] - 1e-9))
+                                else:
+                                    q_full_tail.append(-1.0)
+                            qid_new_sh = qid_new << _META_BITS
                             if len(ext_items) == 1:
                                 s0, w0 = ext_items[0]
+                                ext_res = (qid_new_sh, pre_d, ew, s0, w0, ext_items)
+                            else:
+                                ext_res = (qid_new_sh, pre_d, ew, -1.0, 0.0, ext_items)
+                            ext1_cache[qid] = ext_res
+                        qid_sh, pre_d, ew, s0, w0, ext_items = ext_res
+                        kh = qid_sh | (sk & _META_MASK)
+                        if kh in nxt:
+                            nxt[kh] += p_hit
+                        else:
+                            nxt[kh] = p_hit
+                        if sk in nxt:
+                            nxt[sk] += prob * miss_hp
+                        else:
+                            nxt[sk] = prob * miss_hp
+                        if use_nl_ar:
+                            if s0 >= 0.0:
                                 comb = h_unemp + s0
-                                dr_c = min(ar / (ar + 10.0 * comb), 0.75)
+                                dr_c = ar / (ar + 10.0 * comb)
+                                dr_c = min(dr_c, 0.75)
                                 exp_pre += p_hit * w0 * (comb * (1.0 - dr_c) - mit_u_pre)
                             else:
                                 delta_d = 0.0
                                 for s_i, w_i in ext_items:
                                     comb = h_unemp + s_i
-                                    dr_c = min(ar / (ar + 10.0 * comb), 0.75)
+                                    dr_c = ar / (ar + 10.0 * comb)
+                                    dr_c = min(dr_c, 0.75)
                                     delta_d += w_i * (comb * (1.0 - dr_c) - mit_u_pre)
                                 exp_pre += p_hit * delta_d
                         else:
                             exp_pre += p_hit * pre_d
                         exp_ext_w += p_hit * ew
-        self._prune_and_store(nxt)
+        n_nxt = len(nxt)
+        if self.max_states > 0 and n_nxt > self.max_states:
+            self._prune_and_store(nxt)
+        else:
+            self.states = nxt
+            self.max_state_count = max(self.max_state_count, n_nxt)
         if exp_push_w > 1e-12:
             self.stored_total += exp_push_w
-            self.peak_stacks = max(self.peak_stacks, self.total_weight())
+            if self.peak_stacks < max_st_m:
+                tw = self.total_weight()
+                self.peak_stacks = max(self.peak_stacks, tw)
         if exp_ext_w > 1e-12:
             self.extracted_total += exp_ext_w
         out_scale = (broken_m if use_broken_scale else 1.0) * self.p_mit_imp
@@ -753,28 +1031,13 @@ def compute_event_bleed_uptimes(
     ):
         return [0.0] * n_ev, 0.0, 0.0
 
-    def _classify_bleed_event(ev_k: str, ev_v: float, ev_ws1: bool, ev_ci: int) -> tuple[str | None, float]:
-        """Return (group_kind, q_prob) where group_kind is 'blood', 'sand', 'indep', or None."""
-        if stance_mode == "sand_wc_blood_cyc" and ev_v > 1e-9:
-            if ev_k == "bb_expl":
-                return ("blood", hit_chance_ws2) if hit_chance_ws2 > 1e-12 else (None, 0.0)
-            if ev_k == "bb_hit":
-                q_bb = hit_chance_ws2 * bleed_chance_frac_ws2
-                return ("blood", q_bb) if q_bb > 1e-12 else (None, 0.0)
-            if ev_k == "cyc_wave":
-                q_cw = 0.65 * hit_chance_ws1
-                return ("blood", q_cw) if q_cw > 1e-12 else (None, 0.0)
-        if ev_k in ("cyc_hit", "ss_hit", "wc_strike", "sb_hit"):
-            bc = bleed_chance_frac_ws1 if ev_ws1 else bleed_chance_frac_ws2
-            hc = hit_chance_ws1 if ev_ws1 else hit_chance_ws2
-            q_hit = hc * bc
-            return ("indep", q_hit) if q_hit > 1e-12 else (None, 0.0)
-        if ev_k in ("wc_sand_emp", "wc_sand_un", "ss_disk") and ev_v > 1e-9:
-            bc = bleed_chance_frac_ws1 if ev_ws1 else bleed_chance_frac_ws2
-            hc = hit_chance_ws1 if ev_ws1 else hit_chance_ws2
-            q_cond = hc * bc
-            return ("sand", q_cond) if q_cond > 1e-12 else (None, 0.0)
-        return None, 0.0
+    p_blood_arr = [max(0.0, min(1.0, float(cr.get("p_blood", 0.0)))) for cr in cycle_records]
+    p_sand_arr = [max(0.0, min(1.0, float(cr.get("p_sand", 0.0)))) for cr in cycle_records]
+    is_sand_wc_blood_cyc = stance_mode == "sand_wc_blood_cyc"
+    q_bb_hit = hit_chance_ws2 * bleed_chance_frac_ws2
+    q_cw_hit = 0.65 * hit_chance_ws1
+    q_indep_ws1 = hit_chance_ws1 * bleed_chance_frac_ws1
+    q_indep_ws2 = hit_chance_ws2 * bleed_chance_frac_ws2
 
     def _eval_bleed_prob_at(
         t_q: float,
@@ -800,10 +1063,7 @@ def compute_event_bleed_uptimes(
                     p_no_given_b *= 1.0 - qcond
                     any_act = True
             if any_act:
-                if cond_blood_ci is not None and ci_k == cond_blood_ci:
-                    pb_k = 1.0
-                else:
-                    pb_k = max(0.0, min(1.0, float(cycle_records[ci_k].get("p_blood", 0.0))))
+                pb_k = 1.0 if (cond_blood_ci is not None and ci_k == cond_blood_ci) else p_blood_arr[ci_k]
                 p_no *= (1.0 - pb_k) + pb_k * p_no_given_b
         for ci_k, hlist in sand_src.items():
             p_no_given_s = 1.0
@@ -813,99 +1073,197 @@ def compute_event_bleed_uptimes(
                     p_no_given_s *= 1.0 - qcond
                     any_act = True
             if any_act:
-                if cond_sand_ci is not None and ci_k == cond_sand_ci:
-                    ps_k = 1.0
-                else:
-                    ps_k = max(0.0, min(1.0, float(cycle_records[ci_k].get("p_sand", 0.0))))
+                ps_k = 1.0 if (cond_sand_ci is not None and ci_k == cond_sand_ci) else p_sand_arr[ci_k]
                 p_no *= (1.0 - ps_k) + ps_k * p_no_given_s
-        return max(0.0, min(1.0, 1.0 - p_no))
+        res = 1.0 - p_no
+        if res < 0.0:
+            return 0.0
+        if res > 1.0:
+            return 1.0
+        return res
 
     ev_bleed_probs = [0.0] * n_ev
-    # Rolling active windows for O(1) causal per-event lookup + complete list for piecewise-constant integration
+    # Rolling active windows for O(1) causal per-event lookup + chronological source stream for O(N) integration
     indep_active: list[tuple[float, float]] = []
     blood_active: dict[int, list[tuple[float, float]]] = {}
     sand_active: dict[int, list[tuple[float, float]]] = {}
-    all_indep: list[tuple[float, float]] = []
-    all_blood: dict[int, list[tuple[float, float]]] = {}
-    all_sand: dict[int, list[tuple[float, float]]] = {}
+    bleed_events_chrono: list[tuple[float, int, int, float]] = []  # (t, grp_id: 0=indep,1=blood,2=sand, ci, q)
     cuts_set: set[float] = {0.0, tot_sched_t, 0.5 * tot_sched_t}
+    _indep_kinds = ("cyc_hit", "ss_hit", "wc_strike", "sb_hit")
+    _sand_kinds = ("wc_sand_emp", "wc_sand_un", "ss_disk")
+    _blood_kinds = ("bb_hit", "bb_expl", "cyc_wave")
 
     for idx_e, (ev_t, ev_k, ev_v, ev_ws1, ev_ci) in enumerate(all_events):
         t_cut = ev_t - bleed_dur_s
         if indep_active and indep_active[0][0] <= t_cut:
-            indep_active = [(th, qh) for th, qh in indep_active if th > t_cut]
+            i_p = 1
+            n_ia = len(indep_active)
+            while i_p < n_ia and indep_active[i_p][0] <= t_cut:
+                i_p += 1
+            del indep_active[:i_p]
         if blood_active:
             dead_cis = []
             for ci_k, hlist in blood_active.items():
-                nh = [(th, qc) for th, qc in hlist if th > t_cut]
-                if nh:
-                    blood_active[ci_k] = nh
-                else:
-                    dead_cis.append(ci_k)
+                if hlist[0][0] <= t_cut:
+                    i_p = 1
+                    n_hl = len(hlist)
+                    while i_p < n_hl and hlist[i_p][0] <= t_cut:
+                        i_p += 1
+                    if i_p >= n_hl:
+                        dead_cis.append(ci_k)
+                    else:
+                        del hlist[:i_p]
             for ci_k in dead_cis:
                 del blood_active[ci_k]
         if sand_active:
             dead_s_cis = []
             for ci_k, hlist in sand_active.items():
-                nh = [(th, qc) for th, qc in hlist if th > t_cut]
-                if nh:
-                    sand_active[ci_k] = nh
-                else:
-                    dead_s_cis.append(ci_k)
+                if hlist[0][0] <= t_cut:
+                    i_p = 1
+                    n_hl = len(hlist)
+                    while i_p < n_hl and hlist[i_p][0] <= t_cut:
+                        i_p += 1
+                    if i_p >= n_hl:
+                        dead_s_cis.append(ci_k)
+                    else:
+                        del hlist[:i_p]
             for ci_k in dead_s_cis:
                 del sand_active[ci_k]
 
-        cond_b = (
-            ev_ci
-            if (stance_mode == "sand_wc_blood_cyc" and ev_k in ("bb_hit", "bb_expl", "cyc_wave") and ev_v > 1e-9)
-            else None
-        )
-        cond_s = ev_ci if (ev_k in ("ss_disk", "wc_sand_emp", "wc_sand_un") and ev_v > 1e-9) else None
-        ev_bleed_probs[idx_e] = _eval_bleed_prob_at(
-            ev_t,
-            indep_active,
-            blood_active,
-            sand_active,
-            strict_before=True,
-            cond_blood_ci=cond_b,
-            cond_sand_ci=cond_s,
-        )
+        if indep_active or blood_active or sand_active:
+            cond_b = ev_ci if (is_sand_wc_blood_cyc and ev_k in _blood_kinds and ev_v > 1e-9) else None
+            cond_s = ev_ci if (ev_k in _sand_kinds and ev_v > 1e-9) else None
+            ev_bleed_probs[idx_e] = _eval_bleed_prob_at(
+                ev_t,
+                indep_active,
+                blood_active,
+                sand_active,
+                strict_before=True,
+                cond_blood_ci=cond_b,
+                cond_sand_ci=cond_s,
+            )
 
         # Record Bleed infliction AFTER evaluating current hit's damage!
-        grp, q_val = _classify_bleed_event(ev_k, ev_v, ev_ws1, ev_ci)
-        if grp == "blood":
-            blood_active.setdefault(ev_ci, []).append((ev_t, q_val))
-            all_blood.setdefault(ev_ci, []).append((ev_t, q_val))
-            cuts_set.add(ev_t)
-            if ev_t + bleed_dur_s < tot_sched_t:
-                cuts_set.add(ev_t + bleed_dur_s)
-        elif grp == "sand":
-            sand_active.setdefault(ev_ci, []).append((ev_t, q_val))
-            all_sand.setdefault(ev_ci, []).append((ev_t, q_val))
-            cuts_set.add(ev_t)
-            if ev_t + bleed_dur_s < tot_sched_t:
-                cuts_set.add(ev_t + bleed_dur_s)
-        elif grp == "indep":
-            indep_active.append((ev_t, q_val))
-            all_indep.append((ev_t, q_val))
+        grp_id = -1
+        q_val = 0.0
+        if is_sand_wc_blood_cyc and ev_v > 1e-9:
+            if ev_k == "bb_expl" and hit_chance_ws2 > 1e-12:
+                grp_id = 1
+                q_val = hit_chance_ws2
+            elif ev_k == "bb_hit" and q_bb_hit > 1e-12:
+                grp_id = 1
+                q_val = q_bb_hit
+            elif ev_k == "cyc_wave" and q_cw_hit > 1e-12:
+                grp_id = 1
+                q_val = q_cw_hit
+        if grp_id < 0:
+            if ev_k in _indep_kinds:
+                q_hit = q_indep_ws1 if ev_ws1 else q_indep_ws2
+                if q_hit > 1e-12:
+                    grp_id = 0
+                    q_val = q_hit
+            elif ev_k in _sand_kinds and ev_v > 1e-9:
+                q_cond = q_indep_ws1 if ev_ws1 else q_indep_ws2
+                if q_cond > 1e-12:
+                    grp_id = 2
+                    q_val = q_cond
+
+        if grp_id >= 0:
+            bleed_events_chrono.append((ev_t, grp_id, ev_ci, q_val))
+            if grp_id == 1:
+                hl = blood_active.get(ev_ci)
+                if hl is None:
+                    blood_active[ev_ci] = [(ev_t, q_val)]
+                else:
+                    hl.append((ev_t, q_val))
+            elif grp_id == 2:
+                hl = sand_active.get(ev_ci)
+                if hl is None:
+                    sand_active[ev_ci] = [(ev_t, q_val)]
+                else:
+                    hl.append((ev_t, q_val))
+            else:
+                indep_active.append((ev_t, q_val))
             cuts_set.add(ev_t)
             if ev_t + bleed_dur_s < tot_sched_t:
                 cuts_set.add(ev_t + bleed_dur_s)
 
     # Time-weighted average Bleed uptime across [0, tot_sched_t] and steady-state [0.5*tot_sched_t, tot_sched_t]
+    # Use a monotonic sliding window over `bleed_events_chrono` for exact O(N) integration.
     cuts = sorted(t for t in cuts_set if 0.0 <= t <= tot_sched_t)
     t_mid = 0.5 * tot_sched_t
     area_full = 0.0
     area_steady = 0.0
+    int_indep: list[tuple[float, float]] = []
+    int_blood: dict[int, list[tuple[float, float]]] = {}
+    int_sand: dict[int, list[tuple[float, float]]] = {}
+    ev_ptr = 0
+    n_be = len(bleed_events_chrono)
     for i_c in range(len(cuts) - 1):
         t0, t1 = cuts[i_c], cuts[i_c + 1]
         if t1 <= t0 + 1e-12:
             continue
-        p_b = _eval_bleed_prob_at(0.5 * (t0 + t1), all_indep, all_blood, all_sand, strict_before=False)
-        seg = t1 - t0
-        area_full += p_b * seg
-        if t1 > t_mid + 1e-12:
-            area_steady += p_b * (t1 - max(t0, t_mid))
+        t_q = 0.5 * (t0 + t1)
+        # Add all bleed events with th < t_q
+        while ev_ptr < n_be and bleed_events_chrono[ev_ptr][0] < t_q:
+            th, g_id, g_ci, qv = bleed_events_chrono[ev_ptr]
+            if g_id == 0:
+                int_indep.append((th, qv))
+            elif g_id == 1:
+                hl = int_blood.get(g_ci)
+                if hl is None:
+                    int_blood[g_ci] = [(th, qv)]
+                else:
+                    hl.append((th, qv))
+            else:
+                hl = int_sand.get(g_ci)
+                if hl is None:
+                    int_sand[g_ci] = [(th, qv)]
+                else:
+                    hl.append((th, qv))
+            ev_ptr += 1
+        # Prune expired events with th <= t_q - bleed_dur_s
+        t_cut = t_q - bleed_dur_s
+        if int_indep and int_indep[0][0] <= t_cut:
+            i_p = 1
+            n_ia = len(int_indep)
+            while i_p < n_ia and int_indep[i_p][0] <= t_cut:
+                i_p += 1
+            del int_indep[:i_p]
+        if int_blood:
+            dead_cis = []
+            for ci_k, hlist in int_blood.items():
+                if hlist[0][0] <= t_cut:
+                    i_p = 1
+                    n_hl = len(hlist)
+                    while i_p < n_hl and hlist[i_p][0] <= t_cut:
+                        i_p += 1
+                    if i_p >= n_hl:
+                        dead_cis.append(ci_k)
+                    else:
+                        del hlist[:i_p]
+            for ci_k in dead_cis:
+                del int_blood[ci_k]
+        if int_sand:
+            dead_s_cis = []
+            for ci_k, hlist in int_sand.items():
+                if hlist[0][0] <= t_cut:
+                    i_p = 1
+                    n_hl = len(hlist)
+                    while i_p < n_hl and hlist[i_p][0] <= t_cut:
+                        i_p += 1
+                    if i_p >= n_hl:
+                        dead_s_cis.append(ci_k)
+                    else:
+                        del hlist[:i_p]
+            for ci_k in dead_s_cis:
+                del int_sand[ci_k]
+        if int_indep or int_blood or int_sand:
+            p_b = _eval_bleed_prob_at(t_q, int_indep, int_blood, int_sand, strict_before=False)
+            seg = t1 - t0
+            area_full += p_b * seg
+            if t1 > t_mid + 1e-12:
+                area_steady += p_b * (t1 - (max(t_mid, t0)))
     avg_full = area_full / max(0.01, tot_sched_t)
     avg_steady = area_steady / max(0.01, tot_sched_t - t_mid)
     return ev_bleed_probs, avg_full, avg_steady

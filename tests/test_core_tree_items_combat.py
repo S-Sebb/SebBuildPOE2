@@ -1008,3 +1008,97 @@ def test_defense_summary_and_spirit_ledger() -> None:
     # 100 * (1 - 0.34) = 65.99999999999999 in IEEE 754; must floor to 66, NOT 65!
     sp_round = sc.compute_spirit_ledger([], campaign_spirit=100, less_spirit_pct=34.0)
     assert sp_round.total_capacity == 66
+
+
+# ===========================================================================
+# 5. Fast-Sim Cache Immutability & Exact-Parity Regressions
+# ===========================================================================
+
+
+def test_fast_sim_cache_immutability_and_exact_parity() -> None:
+    """Verify memoized tree parsing cannot leak mutations and fast-path sim primitives match exact baselines."""
+    from types import MappingProxyType
+
+    from sebbuild_poe2.maa_sword._impale_stream import _impale_q_push_1_exact, _impale_q_push_w
+
+    # 1. Cached `parse_single_node` returns read-only MappingProxyType buckets (no cross-caller dict mutation leaks).
+    nodes = tp.load_tree_data()["nodes"]
+    sample_nid = "54425"  # Celestial Concoction
+    pn1 = tp.parse_single_node(sample_nid, nodes[sample_nid], tp.INVOKER_DAGGER_PROFILE)
+    pn2 = tp.parse_single_node(sample_nid, nodes[sample_nid], tp.INVOKER_DAGGER_PROFILE)
+    assert pn1 == pn2
+    assert isinstance(pn1.sustain, MappingProxyType)
+    assert isinstance(pn1.flat_stats, MappingProxyType)
+    with pytest.raises(TypeError):
+        pn1.sustain["leaked"] = 999.0  # type: ignore[index]
+
+    # 2. `shifted_max_hit` scalar fast path matches full `mitigate_shifted_hit` survival bisection across all 5 types.
+    prof_plain = mech.DefenceProfile(
+        life=2400.0,
+        energy_shield=1800.0,
+        armour=12_500.0,
+        armour_defence_inc=0.20,
+        fire_res=0.78,
+        cold_res=0.75,
+        lightning_res=0.76,
+        chaos_res=0.45,
+        flat_dr={"physical": 0.08, "fire": 0.05},
+        taken_mult={"physical": 0.92, "chaos": 1.0},
+    )
+    for dt in ("physical", "fire", "cold", "lightning", "chaos"):
+        mh = mech.shifted_max_hit(dt, prof_plain)
+        assert mech._survives_shifted_hit(mech.mitigate_shifted_hit(mh * (1.0 - 1e-5), dt, prof_plain), prof_plain)
+        assert not mech._survives_shifted_hit(mech.mitigate_shifted_hit(mh * (1.0 + 1e-5), dt, prof_plain), prof_plain)
+
+    # 3. `AilmentTracker` positional fast path (`_on_hit_group_pos`) & window merging match public `on_hit_group`.
+    t_pub = sc.AilmentTracker(ailment_threshold=5000.0)
+    t_pos = sc.AilmentTracker(ailment_threshold=5000.0)
+    flags = sc.HitSourceFlags()
+    for step in range(12):
+        t_now = step * 0.25
+        t_pub.on_hit_group(
+            t_now,
+            n_hits=2,
+            total_dmg=1370.0,
+            cold_dmg=420.0,
+            fire_dmg=350.0,
+            light_dmg=600.0,
+            phys_pre_mit_dmg=0.0,
+            flags=flags,
+            unb_on=False,
+            in_steady=(step >= 4),
+            p_hit_crit=0.45,
+        )
+        t_pos._on_hit_group_pos(
+            t_now,
+            2,
+            1370.0,
+            420.0,
+            350.0,
+            600.0,
+            0.0,
+            flags,
+            False,
+            step >= 4,
+            0.45,
+            None,
+            False,
+        )
+        assert t_pub.ailment_probs(t_now) == pytest.approx(t_pos.ailment_probs(t_now), abs=1e-12)
+        assert t_pub.p_any_ailment(t_now) == pytest.approx(t_pos.p_any_ailment(t_now), abs=1e-12)
+        assert t_pub.p_crit_8s(t_now) == pytest.approx(t_pos.p_crit_8s(t_now), abs=1e-12)
+    assert t_pub.integrate_uptimes(0.0, 4.0) == pytest.approx(t_pos.integrate_uptimes(0.0, 4.0), abs=1e-12)
+
+    # 4. `_impale_q_push_1_exact` matches `_impale_q_push_w(..., w=1.0)` bit-for-bit across all queue boundary cases.
+    q_cases = [
+        ((), 0.0, 100.0),  # empty
+        (((200.0, 2.0), (100.0, 1.0)), 3.0, 150.0),  # below cap insert
+        (((200.0, 2.0), (100.0, 1.0)), 3.0, 200.0),  # below cap merge
+        (((300.0, 2.0), (200.0, 2.0), (100.0, 1.0)), 5.0, 50.0),  # full, weaker than tail -> no-op
+        (((300.0, 2.0), (200.0, 2.0), (100.0, 1.0)), 5.0, 100.0),  # full, equal to tail -> no-op
+        (((300.0, 2.0), (200.0, 2.0), (100.0, 1.0)), 5.0, 250.0),  # full, tail weight == 1 -> drop tail
+        (((300.0, 2.0), (100.0, 3.0)), 5.0, 250.0),  # full, tail weight > 1 -> decrement tail
+        (((300.0, 2.0), (100.0, 3.0)), 5.0, 300.0),  # full, merge at head + decrement tail
+    ]
+    for q_in, old_w, val in q_cases:
+        assert _impale_q_push_1_exact(q_in, val, 5.0, old_w) == _impale_q_push_w(q_in, val, 1.0, 5.0, old_w)

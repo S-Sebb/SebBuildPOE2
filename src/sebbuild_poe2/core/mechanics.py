@@ -1010,6 +1010,69 @@ def shifted_max_hit(
     if src not in DAMAGE_TYPES:
         raise KeyError(f"Unknown damage type {source_type!r}; expected one of {DAMAGE_TYPES}")
 
+    # Fast bit-exact scalar path when no hit_conversions route `src` to other damage types
+    src_conv = (
+        hit_conversions.get(src)
+        if (hit_conversions and src in hit_conversions)
+        else (next((v for k, v in hit_conversions.items() if k.lower() == src), None) if hit_conversions else None)
+    )
+    if not src_conv or not any(d.lower() != src and float(v) > 0.0 for d, v in src_conv.items()):
+        if src == "chaos" and defences.chaos_inoculation:
+            return math.inf
+        es = max(0.0, float(defences.energy_shield))
+        life = float(defences.effective_life)
+        is_chaos = src == "chaos"
+        max_pct = defences.max_dr * 100.0
+        eff_armour = (defences.armour * defences.armour_applies_pct(src) / 100.0) * (1.0 + defences.armour_defence_inc)
+        flat_pct = 100.0 * float(defences.flat_dr.get(src, 0.0))
+        overwhelm_pct = 100.0 * float(enemy_overwhelm)
+        res_pct = 100.0 * defences.resistance(src)
+        res_mult = 1.0 - (max(res_pct - enemy_pen_pct, 0.0) if res_pct > 0 else res_pct) / 100.0
+        taken_flat = float(defences.taken_flat.get(src, 0.0))
+        taken_mult = float(defences.taken_mult.get(src, 1.0))
+        ar_ratio = ARMOUR_RATIO
+        _floor = math.floor
+
+        def survives_fast(x: float) -> bool:
+            if eff_armour > 0.0:
+                pct = eff_armour / (eff_armour + x * ar_ratio) * 100.0
+                pct_r = float(_floor(pct + 0.5))
+                armour_pct = min(pct_r, max_pct)
+            else:
+                armour_pct = 0.0
+            total_pct = armour_pct + flat_pct
+            total_pct = min(total_pct, max_pct)
+            red_pct = total_pct - overwhelm_pct
+            if red_pct > max_pct:
+                red_pct = max_pct
+            elif red_pct < 0.0:
+                red_pct = 0.0
+            reduct_mult = 1.0 - red_pct / 100.0
+            raw_t = x * res_mult * reduct_mult + taken_flat
+            taken = (raw_t * taken_mult) if raw_t > 0.0 else 0.0
+            if is_chaos:
+                es_for_c = taken * 2.0
+                es_for_c = min(es_for_c, es)
+                return (taken - es_for_c / 2.0) < life
+            es_for_o = min(es, taken)
+            return (taken - es_for_o) < life
+
+        hi = max(life + es, 1.0)
+        while survives_fast(hi):
+            hi *= 2.0
+            if hi > 1e15:
+                return math.inf
+        lo = 0.0
+        for _ in range(200):
+            mid = (lo + hi) / 2.0
+            if survives_fast(mid):
+                lo = mid
+            else:
+                hi = mid
+            if hi - lo <= 1e-6 * (max(1.0, hi)):
+                break
+        return lo
+
     def survives(x: float) -> bool:
         res = mitigate_shifted_hit(
             x,

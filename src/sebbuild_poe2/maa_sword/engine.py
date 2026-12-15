@@ -83,6 +83,18 @@ MAA_WS2_DEAFENING_6 = ["9528", "28564", "38053", "38707", "47263", "58295"]
 MAA_WS1_DEAFENING_6 = MAA_WS2_DEAFENING_6
 MAA_WS1_RUIN_6 = ["11916", "14926", "38779", "44836", "47150", "50609"]
 
+# Precomputed 64-state Markov transition index tables for Sniper's Mark / Frenzy tracking
+_MARK_ALL_32: tuple[int, ...] = tuple(i for i in range(64) if i & 8)
+_UNMARKED_32: tuple[int, ...] = tuple(i for i in range(64) if not (i & 8))
+_MARK_CONSUME_PAIRS: dict[int, tuple[tuple[int, int], ...]] = {
+    req: tuple((i, 48 | (i & 7)) for i in range(64) if (i & (8 | req)) == (8 | req)) for req in (0, 1, 2, 4)
+}
+_GLORY_RAGE_KINDS: frozenset[str] = frozenset(
+    {"cyc_hit", "ss_hit", "wc_strike", "wc_sand_emp", "wc_sand_un", "ss_disk", "bb_hit", "bb_expl"}
+)
+_WEIGHTED_GLORY_KINDS: frozenset[str] = frozenset({"wc_sand_emp", "wc_sand_un", "ss_disk", "bb_hit", "bb_expl"})
+_MATH_FLOOR = math.floor
+
 
 def exact_phys_max_hit_v4(pool: float, armour: float, phys_as_fire_pct: float, fire_res_pct: float) -> float:
     """Delegate directly to `core.mechanics.shifted_max_hit` (pre-Armour Phys->Fire shift)."""
@@ -476,8 +488,11 @@ def get_v3_blueprints() -> list[V3Blueprint]:
     ]
 
 
-def verify_asc_nodes(bp: V3Blueprint) -> dict[str, float]:
-    asc_all = {nid for nid, n in RAW_NODES.items() if n.get("ascendancyId") == bp.asc_id}
+@functools.lru_cache(maxsize=64)
+def _verify_asc_nodes_cached(
+    bp_key: str, asc_id: str, asc_start: str, asc_nodes_t: tuple[str, ...]
+) -> tuple[tuple[str, float], ...]:
+    asc_all = {nid for nid, n in RAW_NODES.items() if n.get("ascendancyId") == asc_id}
     adj: dict[str, set[str]] = {nid: set() for nid in asc_all}
     for nid in asc_all:
         n = RAW_NODES[nid]
@@ -486,19 +501,19 @@ def verify_asc_nodes(bp: V3Blueprint) -> dict[str, float]:
             if ns in asc_all:
                 adj[nid].add(ns)
                 adj[ns].add(nid)
-    chosen = set(bp.asc_nodes)
-    free_ch = {"13437", "8478", "32805", "49122", "49874", "1718"} if bp.asc_id == "Duelist1" else set()
-    paid = [x for x in bp.asc_nodes if x not in free_ch]
-    assert len(paid) == 8, f"{bp.key}: expected 8 paid asc nodes, got {len(paid)} ({bp.asc_nodes})"
-    seen = {bp.asc_start}
-    q = [bp.asc_start]
+    chosen = set(asc_nodes_t)
+    free_ch = {"13437", "8478", "32805", "49122", "49874", "1718"} if asc_id == "Duelist1" else set()
+    paid = [x for x in asc_nodes_t if x not in free_ch]
+    assert len(paid) == 8, f"{bp_key}: expected 8 paid asc nodes, got {len(paid)} ({list(asc_nodes_t)})"
+    seen = {asc_start}
+    q = [asc_start]
     while q:
         u = q.pop(0)
         for v in sorted(adj[u], key=int):
             if v in chosen and v not in seen:
                 seen.add(v)
                 q.append(v)
-    assert seen == (chosen | {bp.asc_start}), f"{bp.key}: disconnected asc {(chosen | {bp.asc_start}) - seen}"
+    assert seen == (chosen | {asc_start}), f"{bp_key}: disconnected asc {(chosen | {asc_start}) - seen}"
 
     small = {
         "inc_attack": 0.0,
@@ -517,13 +532,17 @@ def verify_asc_nodes(bp: V3Blueprint) -> dict[str, float]:
         "warcry_speed": 0.0,
         "inc_cdr": 0.0,
     }
-    small_nids = [nid for nid in bp.asc_nodes if not RAW_NODES[nid].get("isNotable") and nid not in free_ch]
+    small_nids = [nid for nid in asc_nodes_t if not RAW_NODES[nid].get("isNotable") and nid not in free_ch]
     if small_nids:
         st_small, _ = parse_v3_passive_stats(small_nids, RAW_NODES)
         for k in small:
             if k in st_small:
                 small[k] += float(st_small[k])
-    return small
+    return tuple(small.items())
+
+
+def verify_asc_nodes(bp: V3Blueprint) -> dict[str, float]:
+    return dict(_verify_asc_nodes_cached(bp.key, bp.asc_id, bp.asc_start, tuple(bp.asc_nodes)))
 
 
 # ---------------------------------------------------------------------------
@@ -760,7 +779,7 @@ def run_wc_resource_sim(
         mana_regen_inc_pct=mana_regen_inc_pct,
     )
 
-    # Pre-build WS1 intervals for fast binary/linear switching
+    # Pre-build WS1 intervals with O(1) monotonic cursor lookup
     ws1_intervals: list[tuple[float, float]] = []
     if use_ws1_ruin:
         for cr in cyc_recs:
@@ -769,43 +788,72 @@ def run_wc_resource_sim(
             if iw is not None:
                 ws1_intervals.append((iw[0], iw[1]))
         ws1_intervals.sort()
+        # Merge overlapping intervals so a single monotonic cursor is 100% exact
+        if len(ws1_intervals) > 1:
+            merged_iv: list[tuple[float, float]] = [ws1_intervals[0]]
+            for a, b in ws1_intervals[1:]:
+                pa, pb = merged_iv[-1]
+                if a <= pb:
+                    if b > pb:
+                        merged_iv[-1] = (pa, b)
+                else:
+                    merged_iv.append((a, b))
+            ws1_intervals = merged_iv
+
+    n_ws1_iv = len(ws1_intervals)
+    ws1_iv_idx = 0
 
     def _is_ws1_at(t_q: float) -> bool:
-        for a, b in ws1_intervals:
-            if a <= t_q <= b:
-                return True
-            if a > t_q:
-                break
-        return False
+        nonlocal ws1_iv_idx
+        while ws1_iv_idx < n_ws1_iv and ws1_intervals[ws1_iv_idx][1] < t_q:
+            ws1_iv_idx += 1
+        return ws1_iv_idx < n_ws1_iv and ws1_intervals[ws1_iv_idx][0] <= t_q
 
     ws_cut_pts: list[float] = sorted({pt for iv in ws1_intervals for pt in iv})
     drain_pts: list[tuple[float, float]] = list(drain_trace) if drain_trace else []
+    n_ws_cuts = len(ws_cut_pts)
+    n_drain_pts = len(drain_pts)
     drain_idx = 0
     ws_idx = 0
     tot_reg_gross = 0.0
     peak_inst = 0.0
     t_2m_res = 2.0 / max(0.5, cyc_spin_mps)
+    inv_rec_m = 1.0 / rec_m
+    reg_ws1_div = reg_ws1_s * inv_rec_m
+    reg_ws2_div = reg_ws2_s * inv_rec_m
+    leech_pct_frac = leech_pct_val * 0.01
+    leech_res_mult = max(1.0 - M.monster_leech_resistance(monster_level), 0.0) * max(leech_inc_mult, 0.0)
+    leech_cap_val = M.LEECH_HIT_DAMAGE_CAP
+    pool_max_m = ledger.pool_max - 1e-9
+    one_m_inst = 1.0 - inst_f
+    ledger_adv = ledger.advance_to
+    has_leech = leech_pct_val > 1e-9
 
     def _advance_chronological(t_target: float) -> None:
         nonlocal ws_idx, drain_idx, tot_reg_gross
         t_cur = ledger.now_t
         if t_target <= t_cur + 1e-12:
             return
-        while t_cur < t_target - 1e-12:
-            while ws_idx < len(ws_cut_pts) and ws_cut_pts[ws_idx] <= t_cur + 1e-12:
+        t_targ_m = t_target - 1e-12
+        while t_cur < t_targ_m:
+            t_cur_p = t_cur + 1e-12
+            while ws_idx < n_ws_cuts and ws_cut_pts[ws_idx] <= t_cur_p:
                 ws_idx += 1
-            while drain_idx < len(drain_pts) and drain_pts[drain_idx][0] <= t_cur + 1e-12:
+            while drain_idx < n_drain_pts and drain_pts[drain_idx][0] <= t_cur_p:
                 ledger.drain_s = drain_pts[drain_idx][1]
                 drain_idx += 1
             t_next = t_target
-            if ws_idx < len(ws_cut_pts) and ws_cut_pts[ws_idx] < t_next:
+            if ws_idx < n_ws_cuts and ws_cut_pts[ws_idx] < t_next:
                 t_next = ws_cut_pts[ws_idx]
-            if drain_idx < len(drain_pts) and drain_pts[drain_idx][0] < t_next:
+            if drain_idx < n_drain_pts and drain_pts[drain_idx][0] < t_next:
                 t_next = drain_pts[drain_idx][0]
-            reg_now = reg_ws1_s if (use_ws1_ruin and _is_ws1_at(0.5 * (t_cur + t_next))) else reg_ws2_s
-            ledger.flat_regen_s = reg_now / rec_m
-            tot_reg_gross += ledger.regen_per_s * (t_next - t_cur)
-            ledger.advance_to(t_next)
+            if use_ws1_ruin and _is_ws1_at(0.5 * (t_cur + t_next)):
+                ledger.flat_regen_s = reg_ws1_div
+                tot_reg_gross += (max(0.0, reg_ws1_s)) * (t_next - t_cur)
+            else:
+                ledger.flat_regen_s = reg_ws2_div
+                tot_reg_gross += (max(0.0, reg_ws2_s)) * (t_next - t_cur)
+            ledger_adv(t_next)
             t_cur = ledger.now_t
 
     def _apply_hit(
@@ -821,42 +869,59 @@ def run_wc_resource_sim(
         oh_w = leech_weight if on_hit_weight is None else on_hit_weight
         if oh_w > 1e-12 and on_hit_flat > 0.0:
             ledger.on_hit(ev_t, total_hit=0.0, eligible_hit=0.0, on_hit_flat=on_hit_flat * oh_w)
-        if leech_weight <= 1e-12:
+        if not has_leech or leech_weight <= 1e-12 or scale <= 1e-12:
             return
-        if leech_pct_val <= 1e-9 or scale <= 1e-12:
-            return
-        # Evaluate empowered vs unempowered 40K-capped leech separately before weighting (Keywords.txt:413-415)
-        pe = max(0.0, min(1.0, float(p_e)))
-        base_amt = (
-            eval_empowered_leech_rate(
-                un_pair,
-                emp_pair,
-                scale,
-                pe,
-                leech_pct_val,
-                leech_inc_mult,
-                monster_level=monster_level,
-            )
-            * leech_weight
-        )
+        pe = 0.0 if p_e <= 0.0 else (min(1.0, p_e))
+        if pe <= 1e-12:
+            th = un_pair[0] * scale
+            ph = un_pair[1] * scale
+            if th <= 1e-6 or ph <= 1e-6:
+                return
+            share = 1.0 if ph >= th else (ph / th)
+            leechable = (min(th, leech_cap_val)) * share
+            raw_amt = leechable * leech_pct_frac * leech_res_mult
+        elif pe >= 1.0 - 1e-12:
+            th = emp_pair[0] * scale
+            ph = emp_pair[1] * scale
+            if th <= 1e-6 or ph <= 1e-6:
+                return
+            share = 1.0 if ph >= th else (ph / th)
+            leechable = (min(th, leech_cap_val)) * share
+            raw_amt = leechable * leech_pct_frac * leech_res_mult
+        else:
+            th_e = emp_pair[0] * scale
+            ph_e = emp_pair[1] * scale
+            if th_e > 1e-6 and ph_e > 1e-6:
+                sh_e = 1.0 if ph_e >= th_e else (ph_e / th_e)
+                amt_e = (min(th_e, leech_cap_val)) * sh_e * leech_pct_frac * leech_res_mult
+            else:
+                amt_e = 0.0
+            th_u = un_pair[0] * scale
+            ph_u = un_pair[1] * scale
+            if th_u > 1e-6 and ph_u > 1e-6:
+                sh_u = 1.0 if ph_u >= th_u else (ph_u / th_u)
+                amt_u = (min(th_u, leech_cap_val)) * sh_u * leech_pct_frac * leech_res_mult
+            else:
+                amt_u = 0.0
+            raw_amt = pe * amt_e + (1.0 - pe) * amt_u
+        base_amt = raw_amt * leech_weight
         if base_amt <= 1e-12:
             return
-        # Inject exact weighted base_amt into LeechSustainLedger:
-        # instant portion = base_amt * inst_f (NO recovery_rate_mult!);
-        # over-time portion = base_amt * (1 - inst_f) * recovery_rate_mult (1.0s single-instance)!
-        ledger.advance_to(ev_t)
-        if inst_f > 1e-9 and ledger.cur < ledger.pool_max - 1e-9:
-            inst_gain = min(ledger.pool_max - ledger.cur, base_amt * inst_f)
+        ledger_adv(ev_t)
+        if inst_f > 1e-9 and ledger.cur < pool_max_m:
+            rem_cap = ledger.pool_max - ledger.cur
+            inst_raw = base_amt * inst_f
+            inst_gain = min(inst_raw, rem_cap)
             if inst_gain > 0.0:
                 ledger.cur += inst_gain
                 ledger.total_instant_leech += inst_gain
                 ledger.total_leech_effective += inst_gain
-                if ledger.cur >= ledger.pool_max - 1e-9:
+                if ledger.cur >= pool_max_m:
                     ledger.cur = ledger.pool_max
                     ledger._active_leeches.clear()
-        dot_rate = base_amt * (1.0 - inst_f) * rec_m
+        dot_rate = base_amt * one_m_inst * rec_m
         peak_inst = max(peak_inst, dot_rate)
-        if dot_rate > 0.0 and ledger.cur < ledger.pool_max - 1e-9:
+        if dot_rate > 0.0 and ledger.cur < pool_max_m:
             ledger._active_leeches.append((ev_t + 1.0, dot_rate))
 
     for ev_i, (ev_t, ev_k, ev_v, _, ev_ci) in enumerate(all_ev):
@@ -2809,14 +2874,20 @@ def simulate_v3_build_tier(
             mark_cond_inc_frac_ws1 = mark_cond_inc_frac
             mark_cond_inc_frac_ws1_ll = mark_cond_inc_frac_ll
 
-        def _build_and_trace_stream(p_blood_in: list[float], p_sand_in: list[float], init_frenzy: list[float]):
+        def _build_and_trace_stream(
+            p_blood_in: list[float],
+            p_sand_in: list[float],
+            init_frenzy: list[float],
+            *,
+            check_fp: bool = False,
+        ):
             t_cur_s = 0.0
             next_icry_t = 0.0
             next_smark_t = 0.0
             ev_heap: list[tuple[float, int, int, str, float, bool, int]] = []
             ev_seq = 0
-            # (ev_t, ev_k, ev_v, ev_ws1, ev_ci, wb_m_ev, rg_m_ev, wb_on_ev, frenzy_8s_ev, recent_wc_cnt)
-            processed_ev: list[tuple[float, str, float, bool, int, float, float, bool, float, int]] = []
+            # (ev_t, ev_k, ev_v, ev_ws1, ev_ci, wb_on_ev, rage_v_ev, fr_len, ic_len)
+            processed_ev: list[tuple[float, str, float, bool, int, bool, float, int, int]] = []
             cyc_recs: list[dict] = []
             icry_c = 0
             smark_c = 0
@@ -2837,6 +2908,8 @@ def simulate_v3_build_tier(
             wb_glory_v = 0.0
             wb_last_g_t = -999.0
             wb_until_t = -1.0
+            wb_last_ws = -1.0
+            wb_last_we = -1.0
             wb_windows: list[tuple[float, float]] = []
             wb_cast_windows: list[tuple[float, float]] = []
 
@@ -2857,10 +2930,22 @@ def simulate_v3_build_tier(
             combo_ready_cycles = 0
             combo_stacks_at_wc: list[int] = []
 
+            rage_decay_delay = M.RAGE_DECAY_DELAY_S
+            rage_decay_per_s = M.RAGE_DECAY_PER_S
+            rage_icd_m = M.RAGE_GAIN_ICD_S - 1e-9
+            heappush = heapq.heappush
+            heappop = heapq.heappop
+            proc_append = processed_ev.append
+            use_sb_bp = bp.use_sandblast
+            fr_spd_ws2_base = tst["frenzy_speed_8s"]
+            fr_spd_ws1_base = tst_ws1["frenzy_speed_8s"] if use_ws1_ruin else fr_spd_ws2_base
+            has_fr_spd = (fr_spd_ws2_base != 0.0) or (fr_spd_ws1_base != 0.0)
+            has_glory_passive = glory_passive_s > 0.0
+
             def _record_drain(t_q: float) -> None:
                 if not use_berserk:
                     return
-                not_losing = (t_q - rage_last_g_t) <= M.RAGE_DECAY_DELAY_S + 1e-9 and rage_v > 0.0
+                not_losing = (t_q - rage_last_g_t) <= rage_decay_delay + 1e-9 and rage_v > 0.0
                 dr_now = (max_life * 0.001 * rage_v) if not_losing else 0.0
                 if abs(dr_now - drain_trace[-1][1]) > 1e-6:
                     drain_trace.append((t_q, dr_now))
@@ -2870,21 +2955,28 @@ def simulate_v3_build_tier(
                 if glory_passive_s > 0.0 and t_to > glory_t_cur + 1e-12:
                     dt_g = t_to - glory_t_cur
                     if use_war_banner:
-                        wb_glory_v = min(100.0, wb_glory_v + glory_passive_s * dt_g)
-                    if bp.use_sandblast and sb_active_start < 0.0 and t_to >= sb_until_t:
-                        glory_v = min(100.0, glory_v + glory_passive_s * dt_g)
+                        wg = wb_glory_v + glory_passive_s * dt_g
+                        wb_glory_v = min(wg, 100.0)
+                    if use_sb_bp and sb_active_start < 0.0 and t_to >= sb_until_t:
+                        gv = glory_v + glory_passive_s * dt_g
+                        glory_v = min(gv, 100.0)
                     glory_t_cur = t_to
                 if t_to <= rage_t_cur + 1e-12:
                     return
-                t_dec = min(t_to, max(rage_t_cur, rage_last_g_t + M.RAGE_DECAY_DELAY_S))
+                t_dec_raw = rage_last_g_t + rage_decay_delay
+                t_dec = max(t_dec_raw, rage_t_cur)
+                t_dec = min(t_dec, t_to)
                 if t_dec > rage_t_cur:
                     rage_area += rage_v * (t_dec - rage_t_cur)
                 if t_to > t_dec:
-                    _record_drain(t_dec)
+                    if use_berserk:
+                        _record_drain(t_dec)
                     if rage_v > 0.0:
-                        t_zero = min(t_to, t_dec + rage_v / M.RAGE_DECAY_PER_S)
+                        t_zero = t_dec + rage_v / rage_decay_per_s
+                        t_zero = min(t_zero, t_to)
                         dt_act = t_zero - t_dec
-                        r_end = max(0.0, rage_v - M.RAGE_DECAY_PER_S * dt_act)
+                        r_end = rage_v - rage_decay_per_s * dt_act
+                        r_end = max(r_end, 0.0)
                         rage_area += 0.5 * (rage_v + r_end) * dt_act
                         rage_v = r_end
                     if use_berserk and drain_trace[-1][1] > 1e-6:
@@ -2892,52 +2984,83 @@ def simulate_v3_build_tier(
                 rage_t_cur = t_to
 
             def _wb_active_at(t_q: float) -> bool:
-                if not use_war_banner:
+                if not use_war_banner or not wb_windows:
+                    return False
+                ws, we = wb_windows[-1]
+                if ws <= t_q < we:
+                    return True
+                if t_q >= we:
                     return False
                 for ws, we in wb_windows:
                     if ws <= t_q < we:
                         return True
                 return False
 
-            def _frenzy_8s_prob_at(t_q: float) -> float:
+            def _frenzy_8s_prob_at(t_q: float, limit: int = -1) -> float:
                 # Probability at least one Frenzy charge was expended within (t_q - 8.0, t_q]
+                n_f = len(frenzy_spend_events) if limit < 0 else limit
+                if not n_f:
+                    return 0.0
                 p_none = 1.0
-                for tf, pf in reversed(frenzy_spend_events):
-                    if t_q - tf > 8.0 + 1e-9:
+                t_lo = t_q - 8.0 - 1e-9
+                t_hi = t_q + 1e-9
+                for idx_f in range(n_f - 1, -1, -1):
+                    tf, pf = frenzy_spend_events[idx_f]
+                    if tf < t_lo:
                         break
-                    if tf <= t_q + 1e-9:
-                        p_none *= max(0.0, 1.0 - pf)
+                    if tf <= t_hi:
+                        if pf >= 1.0:
+                            return 1.0
+                        p_none *= 1.0 - pf
                 return 1.0 - p_none
 
-            def _recent_warcry_count_at(t_q: float) -> int:
+            def _recent_warcry_count_at(t_q: float, limit: int = -1) -> int:
+                n_i = len(icry_times) if limit < 0 else limit
+                if not n_i:
+                    return 0
                 cnt = 0
-                for tc in reversed(icry_times):
-                    if t_q - tc > 4.0 + 1e-9:
+                t_lo = t_q - 4.0 - 1e-9
+                t_hi = t_q + 1e-9
+                for idx_i in range(n_i - 1, -1, -1):
+                    tc = icry_times[idx_i]
+                    if tc < t_lo:
                         break
-                    if tc <= t_q + 1e-9:
+                    if tc <= t_hi:
                         cnt += 1
                 return cnt
 
             def _eff_as_now(t_q: float) -> tuple[float, float, float]:
-                _adv_rage_to(t_q)
-                wb_on = _wb_active_at(t_q)
-                wb_as_n = 25.0 if wb_on else 0.0
+                if has_glory_passive or t_q > rage_t_cur + 1e-12:
+                    _adv_rage_to(t_q)
+                if not use_war_banner:
+                    wb_as_n = 0.0
+                elif wb_last_ws <= t_q < wb_last_we:
+                    wb_as_n = 25.0
+                elif t_q >= wb_last_we:
+                    wb_as_n = 0.0
+                else:
+                    wb_as_n = 25.0 if _wb_active_at(t_q) else 0.0
                 r3_as_n = 10.0 if (has_rage3 and rage_v < max_r_f - 1e-6) else 0.0
-                fr_p = _frenzy_8s_prob_at(t_q)
-                fr_spd_ws2 = tst["frenzy_speed_8s"] * fr_p
-                fr_spd_ws1 = (tst_ws1["frenzy_speed_8s"] if use_ws1_ruin else tst["frenzy_speed_8s"]) * fr_p
-                as_wc = max(
-                    0.5, (1.0 + (tot_inc_as + wb_as_n + fr_spd_ws2 + rigwald_wc_pen) / 100.0) * heavy_swing_as_m
-                )
-                as_cyc = max(0.5, 1.0 + (cyc_as_src + wb_as_n + fr_spd_ws1 + r3_as_n) / 100.0)
-                as_s2 = max(0.5, 1.0 + (tot_inc_as + wb_as_n + fr_spd_ws2 + 20.0) / 100.0)
+                if has_fr_spd:
+                    fr_p = _frenzy_8s_prob_at(t_q)
+                    fr_spd_ws2 = fr_spd_ws2_base * fr_p
+                    fr_spd_ws1 = fr_spd_ws1_base * fr_p
+                else:
+                    fr_spd_ws2 = 0.0
+                    fr_spd_ws1 = 0.0
+                as_wc = (1.0 + (tot_inc_as + wb_as_n + fr_spd_ws2 + rigwald_wc_pen) * 0.01) * heavy_swing_as_m
+                as_wc = max(as_wc, 0.5)
+                as_cyc = 1.0 + (cyc_as_src + wb_as_n + fr_spd_ws1 + r3_as_n) * 0.01
+                as_cyc = max(as_cyc, 0.5)
+                as_s2 = 1.0 + (tot_inc_as + wb_as_n + fr_spd_ws2 + 20.0) * 0.01
+                as_s2 = max(as_s2, 0.5)
                 return as_wc, as_cyc, as_s2
 
             def _push_ev(t_ev: float, k_ev: str, v_ev: float, ws1_ev: bool, ci_ev: int) -> None:
                 nonlocal ev_seq
                 ev_seq += 1
                 prio = 0 if k_ev == "smark_apply" else 1
-                heapq.heappush(ev_heap, (t_ev, prio, ev_seq, k_ev, v_ev, ws1_ev, ci_ev))
+                heappush(ev_heap, (t_ev, prio, ev_seq, k_ev, v_ev, ws1_ev, ci_ev))
 
             def _close_sb(end_t: float) -> None:
                 nonlocal sb_active_start
@@ -2951,7 +3074,7 @@ def simulate_v3_build_tier(
                 if t_ev > combo_expiry_t + 1e-9 or ws_id != combo_active_ws:
                     combo_stacks = 0
                 combo_active_ws = ws_id
-                combo_stacks = min(100, combo_stacks + 1)
+                combo_stacks = combo_stacks + 1 if combo_stacks < 100 else 100
                 combo_expiry_t = t_ev + 6.0
 
             def _combo_check_swap(t_ev: float, ws_id: int) -> None:
@@ -2962,107 +3085,129 @@ def simulate_v3_build_tier(
 
             def _advance_state_to(t_lim: float, ci_tag: int) -> None:
                 nonlocal glory_v, last_g_t, sb_active_start, sb_until_t, sb_ext_frac, sb_next_tick_t
-                nonlocal wb_glory_v, wb_last_g_t, rage_v, rage_last_g_t, last_popped_t
+                nonlocal wb_glory_v, wb_last_g_t, rage_v, rage_last_g_t, rage_t_cur, rage_area, last_popped_t
                 while True:
                     has_sb_tick = sb_active_start >= 0.0 and sb_next_tick_t <= t_lim and sb_next_tick_t < sb_until_t
                     has_heap_ev = bool(ev_heap) and ev_heap[0][0] <= t_lim
                     if has_sb_tick and (not has_heap_ev or sb_next_tick_t < ev_heap[0][0]):
                         t_tk = sb_next_tick_t
-                        assert t_tk >= last_popped_t
+                        if t_tk < last_popped_t:
+                            raise AssertionError("Non-monotonic sb_tick")
                         last_popped_t = t_tk
                         sb_next_tick_t += SB_TICK_DT
-                        _adv_rage_to(t_tk)
-                        wb_on = _wb_active_at(t_tk)
-                        wb_m_ev = 1.25 if wb_on else 1.0
-                        rg_m_ev = 1.0 + M.effective_rage(rage_v, rage_eff) / 100.0
-                        processed_ev.append(
+                        if not has_glory_passive and t_tk <= rage_last_g_t + rage_decay_delay:
+                            if t_tk > rage_t_cur + 1e-12:
+                                rage_area += rage_v * (t_tk - rage_t_cur)
+                                rage_t_cur = t_tk
+                        else:
+                            _adv_rage_to(t_tk)
+                        if not use_war_banner:
+                            wb_on = False
+                        elif wb_last_ws <= t_tk < wb_last_we:
+                            wb_on = True
+                        elif t_tk >= wb_last_we:
+                            wb_on = False
+                        else:
+                            wb_on = _wb_active_at(t_tk)
+                        proc_append(
                             (
                                 t_tk,
                                 "sb_hit",
                                 0.0,
                                 False,
                                 ci_tag,
-                                wb_m_ev,
-                                rg_m_ev,
                                 wb_on,
-                                _frenzy_8s_prob_at(t_tk),
-                                _recent_warcry_count_at(t_tk),
+                                rage_v,
+                                len(frenzy_spend_events),
+                                len(icry_times),
                             )
                         )
                         if use_war_banner and (t_tk - wb_last_g_t) >= 0.50 - 1e-9:
-                            wb_glory_v = min(100.0, wb_glory_v + 10.0)
+                            wg = wb_glory_v + 10.0
+                            wb_glory_v = min(wg, 100.0)
                             wb_last_g_t = t_tk
-                        if rage_on_hit_ws2 > 0.0 and (t_tk - rage_last_g_t) >= M.RAGE_GAIN_ICD_S - 1e-9:
-                            rage_v = min(max_r_f, rage_v + rage_on_hit_ws2)
+                        if rage_on_hit_ws2 > 0.0 and (t_tk - rage_last_g_t) >= rage_icd_m:
+                            rv = rage_v + rage_on_hit_ws2
+                            rage_v = min(rv, max_r_f)
                             rage_last_g_t = t_tk
-                            _record_drain(t_tk)
+                            if use_berserk:
+                                _record_drain(t_tk)
                     elif has_heap_ev:
-                        ev_t, _, _, ev_k, ev_v, ev_ws1, ev_ci = heapq.heappop(ev_heap)
-                        assert ev_t >= last_popped_t
+                        ev_t, _, _, ev_k, ev_v, ev_ws1, ev_ci = heappop(ev_heap)
+                        if ev_t < last_popped_t:
+                            raise AssertionError("Non-monotonic heap event")
                         last_popped_t = ev_t
                         if sb_active_start >= 0.0 and ev_t >= sb_until_t:
                             _close_sb(sb_until_t)
-                        _adv_rage_to(ev_t)
-                        wb_on = _wb_active_at(ev_t)
-                        wb_m_ev = 1.25 if wb_on else 1.0
-                        rg_m_ev = 1.0 + M.effective_rage(rage_v, rage_eff) / 100.0
-                        processed_ev.append(
+                        if not has_glory_passive and ev_t <= rage_last_g_t + rage_decay_delay:
+                            if ev_t > rage_t_cur + 1e-12:
+                                rage_area += rage_v * (ev_t - rage_t_cur)
+                                rage_t_cur = ev_t
+                        else:
+                            _adv_rage_to(ev_t)
+                        if not use_war_banner:
+                            wb_on = False
+                        elif wb_last_ws <= ev_t < wb_last_we:
+                            wb_on = True
+                        elif ev_t >= wb_last_we:
+                            wb_on = False
+                        else:
+                            wb_on = _wb_active_at(ev_t)
+                        proc_append(
                             (
                                 ev_t,
                                 ev_k,
                                 ev_v,
                                 ev_ws1,
                                 ev_ci,
-                                wb_m_ev,
-                                rg_m_ev,
                                 wb_on,
-                                _frenzy_8s_prob_at(ev_t),
-                                _recent_warcry_count_at(ev_t),
+                                rage_v,
+                                len(frenzy_spend_events),
+                                len(icry_times),
                             )
                         )
                         if ev_k == "ss_hit" and sb_active_start >= 0.0 and ev_t < sb_until_t:
                             # Ordinary 20Q Sand Scour fires 3 disks (NOT 4!)
                             added_m = ss_disks_per_cast * 0.7 * p_sand_in[ev_ci]
-                            sb_ext_frac = min(1.0, sb_ext_frac + 0.10 * added_m)
+                            se_n = sb_ext_frac + 0.10 * added_m
+                            sb_ext_frac = min(se_n, 1.0)
                             sb_until_t = sb_active_start + sb_dur_20q * (1.0 + sb_ext_frac)
-                        if ev_k in (
-                            "cyc_hit",
-                            "ss_hit",
-                            "wc_strike",
-                            "wc_sand_emp",
-                            "wc_sand_un",
-                            "ss_disk",
-                            "bb_hit",
-                            "bb_expl",
-                        ):
-                            g_weight = (
-                                ev_v if ev_k in ("wc_sand_emp", "wc_sand_un", "ss_disk", "bb_hit", "bb_expl") else 1.0
-                            )
+                        if ev_k in _GLORY_RAGE_KINDS:
+                            g_weight = ev_v if ev_k in _WEIGHTED_GLORY_KINDS else 1.0
                             if g_weight >= 1.0 - 1e-9:
                                 if use_war_banner and (ev_t - wb_last_g_t) >= 0.50 - 1e-9:
-                                    wb_glory_v = min(100.0, wb_glory_v + 10.0)
+                                    wg = wb_glory_v + 10.0
+                                    wb_glory_v = min(wg, 100.0)
                                     wb_last_g_t = ev_t
                                 if (
-                                    bp.use_sandblast
+                                    use_sb_bp
                                     and sb_active_start < 0.0
                                     and ev_t >= sb_until_t
                                     and (ev_t - last_g_t) >= 0.50 - 1e-9
                                 ):
-                                    glory_v = min(100.0, glory_v + 10.0)
+                                    gv = glory_v + 10.0
+                                    glory_v = min(gv, 100.0)
                                     last_g_t = ev_t
                                 r_gain = cyc_rage_gain if ev_k == "cyc_hit" else rage_on_hit_ws2
-                                if r_gain > 0.0 and (ev_t - rage_last_g_t) >= M.RAGE_GAIN_ICD_S - 1e-9:
-                                    rage_v = min(max_r_f, rage_v + r_gain)
+                                if r_gain > 0.0 and (ev_t - rage_last_g_t) >= rage_icd_m:
+                                    rv = rage_v + r_gain
+                                    rage_v = min(rv, max_r_f)
                                     rage_last_g_t = ev_t
-                                    _record_drain(ev_t)
+                                    if use_berserk:
+                                        _record_drain(ev_t)
                     else:
                         break
                 if sb_active_start >= 0.0 and t_lim >= sb_until_t:
                     _close_sb(sb_until_t)
-                _adv_rage_to(t_lim)
+                if not has_glory_passive and t_lim <= rage_last_g_t + rage_decay_delay:
+                    if t_lim > rage_t_cur + 1e-12:
+                        rage_area += rage_v * (t_lim - rage_t_cur)
+                        rage_t_cur = t_lim
+                else:
+                    _adv_rage_to(t_lim)
 
             def _try_cast_glory_skills(ci_tag: int) -> None:
-                nonlocal t_cur_s, wb_glory_v, wb_until_t, glory_v, sb_c, first_sb
+                nonlocal t_cur_s, wb_glory_v, wb_until_t, wb_last_ws, wb_last_we, glory_v, sb_c, first_sb
                 nonlocal sb_active_start, sb_ext_frac, sb_until_t, sb_next_tick_t
                 _advance_state_to(t_cur_s, ci_tag)
                 if use_war_banner and wb_glory_v >= 100.0 - 1e-9 and t_cur_s >= wb_until_t:
@@ -3072,6 +3217,8 @@ def simulate_v3_build_tier(
                     t_cur_s += WB_CAST_T
                     wb_cast_windows.append((t_w0, t_cur_s))
                     wb_until_t = t_cur_s + wb_dur_s
+                    wb_last_ws = t_cur_s
+                    wb_last_we = wb_until_t
                     wb_windows.append((t_cur_s, wb_until_t))
                     _advance_state_to(t_cur_s, ci_tag)
                 if bp.use_sandblast and glory_v >= 100.0 - 1e-9 and sb_active_start < 0.0 and t_cur_s >= sb_until_t:
@@ -3254,37 +3401,14 @@ def simulate_v3_build_tier(
             _advance_state_to(tot_t, N_DISC_CYCLES - 1)
             if sb_active_start >= 0.0:
                 _close_sb(min(tot_t, sb_until_t))
-            avg_sb_dur_s = (sum(sb_durs) / len(sb_durs)) if sb_durs else 0.0
-            merged = [(e[0], e[1], e[2], e[3], e[4]) for e in processed_ev]
-            # Keep true single-hit damage multiplier (Rage * War Banner +25% MORE) strictly separate
-            # from War Banner Accuracy hit-chance ratio so hit chance NEVER inflates single-hit Armour penetration!
-            hc_wb_ratio_ws2 = hit_chance_wb / max(1e-6, hit_chance)
-            hc_wb_ratio_ws1 = hit_chance_ws1_wb / max(1e-6, hit_chance_ws1)
-            ev_buff_mults: list[float] = []
-            ev_hc_mults: list[float] = []
-            ev_hit_probs: list[float] = []
-            ev_timed_inc: list[float] = []
-            for e in processed_ev:
-                wb_on_e = e[7]
-                ws1_e = e[3]
-                hc_rat = (hc_wb_ratio_ws1 if (ws1_e and use_ws1_ruin) else hc_wb_ratio_ws2) if wb_on_e else 1.0
-                hit_p_e = (
-                    (hit_chance_ws1_wb if wb_on_e else hit_chance_ws1)
-                    if (ws1_e and use_ws1_ruin)
-                    else (hit_chance_wb if wb_on_e else hit_chance)
-                )
-                ev_buff_mults.append(e[5] * e[6])
-                ev_hc_mults.append(hc_rat)
-                ev_hit_probs.append(max(0.0, min(1.0, float(hit_p_e))))
-                st_e = tst_ws1 if (ws1_e and use_ws1_ruin) else tst
-                timed_inc = st_e["frenzy_dmg_8s"] * e[8] + st_e.get("dmg_per_recent_warcry", 0.0) * float(e[9])
-                ev_timed_inc.append(timed_inc)
 
             # 64-state Markov chain for Sniper's Mark consumption & Frenzy stance transitions
+            n_proc = len(processed_ev)
             joint = [0.0] * 64
             for fk in range(4):
                 joint[fk << 4] = init_frenzy[fk]
             mark_exp_t = -1.0
+            mark_active = False
             cons_by_kind = {
                 "sb_hit": 0.0,
                 "wc_strike_emp": 0.0,
@@ -3300,19 +3424,10 @@ def simulate_v3_build_tier(
             }
             tot_mark_cons = 0.0
             tot_frenzy_refills = 0.0
-            ev_mark_cons: list[float] = [0.0] * len(merged)
+            ev_mark_cons: list[float] = [0.0] * n_proc
             p_blood_out = [0.0] * N_DISC_CYCLES
             p_sand_out = [0.0] * N_DISC_CYCLES
             bb_checked = [False] * N_DISC_CYCLES
-
-            def _expire_mark_if_needed(now_t: float) -> None:
-                if now_t > mark_exp_t + 1e-9:
-                    for idx in range(64):
-                        if idx & 8:
-                            v = joint[idx]
-                            if v:
-                                joint[idx & ~8] += v
-                                joint[idx] = 0.0
 
             def _do_bb(ci_idx: int) -> None:
                 nonlocal joint
@@ -3342,54 +3457,55 @@ def simulate_v3_build_tier(
                 joint = nxt
 
             def _consume_mark_hit(ev_idx: int, kind_key: str, p_c_val: float, req_mask: int = 0) -> None:
-                nonlocal tot_mark_cons, tot_frenzy_refills, joint
-                c_prob = 0.0
-                full_mask = 8 | req_mask
-                for idx, v in enumerate(joint):
-                    if v and (idx & full_mask) == full_mask:
-                        c_prob += v * p_c_val
+                nonlocal tot_mark_cons, tot_frenzy_refills, mark_active
+                pairs = _MARK_CONSUME_PAIRS[req_mask]
+                mass = 0.0
+                for idx, _ in pairs:
+                    mass += joint[idx]
+                c_prob = mass * p_c_val
                 if c_prob > 1e-12:
                     cons_by_kind[kind_key] += c_prob
                     ev_mark_cons[ev_idx] = c_prob
                     tot_mark_cons += c_prob
-                    nxt = [0.0] * 64
+                    keep = 1.0 - p_c_val
+                    # Source indices (bit 3 = 1) and destination indices `48 | (idx & 7)` (bit 3 = 0) are disjoint -> in-place!
                     refilled = 0.0
-                    for idx, v in enumerate(joint):
-                        if not v:
-                            continue
-                        if (idx & full_mask) == full_mask:
-                            nxt[idx] += v * (1.0 - p_c_val)
-                            refilled += v * p_c_val
-                            nxt[48 | (idx & 0b00111)] += v * p_c_val
-                        else:
-                            nxt[idx] += v
+                    for idx, dst in pairs:
+                        v = joint[idx]
+                        if v:
+                            delta = v * p_c_val
+                            joint[idx] = v * keep
+                            joint[dst] += delta
+                            refilled += delta
                     tot_frenzy_refills += refilled
-                    joint = nxt
+                    if req_mask == 0 and keep <= 1e-15:
+                        mark_active = False
 
-            for ev_idx, (ev_t, ev_k, ev_v, ev_ws1, ev_ci) in enumerate(merged):
-                _expire_mark_if_needed(ev_t)
-                wb_on_m = processed_ev[ev_idx][7]
-                hc2_m = hit_chance_wb if wb_on_m else hit_chance
-                hc1_m = (hit_chance_ws1_wb if wb_on_m else hit_chance_ws1) if use_ws1_ruin else hc2_m
-                p_hit_c_ws2 = hc2_m * (1.0 if is_inev else p_crit)
-                p_hit_c_ws1 = hc1_m * (1.0 if is_inev else (p_crit_ws1 if use_ws1_ruin else p_crit))
+            p_crit_ws2_eff = 1.0 if is_inev else p_crit
+            p_crit_ws1_eff = 1.0 if is_inev else (p_crit_ws1 if use_ws1_ruin else p_crit)
+            hc2_no_wb = hit_chance * p_crit_ws2_eff
+            hc2_wb = hit_chance_wb * p_crit_ws2_eff
+            hc1_no_wb = (hit_chance_ws1 if use_ws1_ruin else hit_chance) * p_crit_ws1_eff
+            hc1_wb = (hit_chance_ws1_wb if use_ws1_ruin else hit_chance_wb) * p_crit_ws1_eff
+
+            for ev_idx, (ev_t, ev_k, ev_v, ev_ws1, ev_ci, wb_on_ev, _, _, _) in enumerate(processed_ev):
+                if mark_active and ev_t > mark_exp_t + 1e-9:
+                    for idx in _MARK_ALL_32:
+                        v = joint[idx]
+                        if v:
+                            joint[idx & ~8] += v
+                            joint[idx] = 0.0
+                    mark_active = False
                 if ev_k == "cost_bb":
                     _do_bb(ev_ci)
-                elif ev_k in ("bb_hit", "bb_expl"):
-                    if not bb_checked[ev_ci]:
-                        _do_bb(ev_ci)
-                    if ev_t <= mark_exp_t + 1e-9:
-                        _consume_mark_hit(ev_idx, ev_k, p_hit_c_ws2, req_mask=4)
-                elif ev_k == "cyc_hit":
-                    if not bb_checked[ev_ci]:
-                        _do_bb(ev_ci)
-                    if ev_t <= mark_exp_t + 1e-9:
-                        _consume_mark_hit(ev_idx, "cyc_hit", p_hit_c_ws1)
-                elif ev_k == "cyc_wave":
-                    if not bb_checked[ev_ci]:
-                        _do_bb(ev_ci)
-                    if ev_t <= mark_exp_t + 1e-9:
-                        _consume_mark_hit(ev_idx, "cyc_wave", p_hit_c_ws1 * 0.65, req_mask=4)
+                elif ev_k == "smark_apply":
+                    for idx in _UNMARKED_32:
+                        v = joint[idx]
+                        if v:
+                            joint[idx | 8] += v
+                            joint[idx] = 0.0
+                    mark_exp_t = ev_t + 8.0
+                    mark_active = True
                 elif ev_k == "ss_hit":
                     if not bb_checked[ev_ci]:
                         _do_bb(ev_ci)
@@ -3409,30 +3525,101 @@ def simulate_v3_build_tier(
                             nxt_s[low] += v
                     p_sand_out[ev_ci] = ps_val
                     joint = nxt_s
-                    if ev_t <= mark_exp_t + 1e-9:
-                        _consume_mark_hit(ev_idx, "ss_hit", p_hit_c_ws2)
-                elif ev_k == "ss_disk":
-                    if ev_t <= mark_exp_t + 1e-9:
-                        _consume_mark_hit(ev_idx, "ss_disk", p_hit_c_ws2, req_mask=(1 if (ev_ci & 1) else 2))
-                elif ev_k == "smark_apply":
-                    for idx in range(64):
-                        if not (idx & 8):
-                            v = joint[idx]
-                            if v:
-                                joint[idx | 8] += v
-                                joint[idx] = 0.0
-                    mark_exp_t = ev_t + 8.0
-                elif ev_k == "sb_hit":
-                    if ev_t <= mark_exp_t + 1e-9:
-                        _consume_mark_hit(ev_idx, "sb_hit", p_hit_c_ws2)
-                elif ev_k == "wc_strike":
-                    if ev_t <= mark_exp_t + 1e-9:
-                        _consume_mark_hit(ev_idx, "wc_strike_emp" if ev_v > 0.5 else "wc_strike_un", p_hit_c_ws2)
-                elif ev_k in ("wc_sand_emp", "wc_sand_un") and ev_t <= mark_exp_t + 1e-9:
-                    _consume_mark_hit(ev_idx, ev_k, p_hit_c_ws2, req_mask=(1 if (ev_ci & 1) else 2))
+                    if mark_active:
+                        _consume_mark_hit(ev_idx, "ss_hit", hc2_wb if wb_on_ev else hc2_no_wb)
+                elif ev_k == "cyc_hit":
+                    if not bb_checked[ev_ci]:
+                        _do_bb(ev_ci)
+                    if mark_active:
+                        _consume_mark_hit(ev_idx, "cyc_hit", hc1_wb if wb_on_ev else hc1_no_wb)
+                elif ev_k == "cyc_wave":
+                    if not bb_checked[ev_ci]:
+                        _do_bb(ev_ci)
+                    if mark_active:
+                        _consume_mark_hit(ev_idx, "cyc_wave", (hc1_wb if wb_on_ev else hc1_no_wb) * 0.65, req_mask=4)
+                elif ev_k == "bb_hit" or ev_k == "bb_expl":
+                    if not bb_checked[ev_ci]:
+                        _do_bb(ev_ci)
+                    if mark_active:
+                        _consume_mark_hit(ev_idx, ev_k, hc2_wb if wb_on_ev else hc2_no_wb, req_mask=4)
+                elif mark_active:
+                    if ev_k == "ss_disk":
+                        _consume_mark_hit(
+                            ev_idx,
+                            "ss_disk",
+                            hc2_wb if wb_on_ev else hc2_no_wb,
+                            req_mask=(1 if (ev_ci & 1) else 2),
+                        )
+                    elif ev_k == "sb_hit":
+                        _consume_mark_hit(ev_idx, "sb_hit", hc2_wb if wb_on_ev else hc2_no_wb)
+                    elif ev_k == "wc_strike":
+                        _consume_mark_hit(
+                            ev_idx,
+                            "wc_strike_emp" if ev_v > 0.5 else "wc_strike_un",
+                            hc2_wb if wb_on_ev else hc2_no_wb,
+                        )
+                    elif ev_k == "wc_sand_emp" or ev_k == "wc_sand_un":
+                        _consume_mark_hit(
+                            ev_idx,
+                            ev_k,
+                            hc2_wb if wb_on_ev else hc2_no_wb,
+                            req_mask=(1 if (ev_ci & 1) else 2),
+                        )
 
             assert abs(sum(joint) - 1.0) < 1e-12
             assert abs(tot_mark_cons - tot_frenzy_refills) < 1e-12
+
+            if check_fp:
+                res_max_fp = max(
+                    max(abs(p_blood_out[i] - p_blood_in[i]) for i in range(N_DISC_CYCLES)),
+                    max(abs(p_sand_out[i] - p_sand_in[i]) for i in range(N_DISC_CYCLES)),
+                )
+                if res_max_fp >= 1e-6:
+                    return {
+                        "p_blood_out": p_blood_out,
+                        "p_sand_out": p_sand_out,
+                        "_res_max": res_max_fp,
+                    }
+            else:
+                res_max_fp = -1.0
+
+            avg_sb_dur_s = (sum(sb_durs) / len(sb_durs)) if sb_durs else 0.0
+            merged = [(e[0], e[1], e[2], e[3], e[4]) for e in processed_ev]
+            # Keep true single-hit damage multiplier (Rage * War Banner +25% MORE) strictly separate
+            # from War Banner Accuracy hit-chance ratio so hit chance NEVER inflates single-hit Armour penetration!
+            hc_wb_ratio_ws2 = hit_chance_wb / max(1e-6, hit_chance)
+            hc_wb_ratio_ws1 = hit_chance_ws1_wb / max(1e-6, hit_chance_ws1)
+            ev_buff_mults: list[float] = []
+            ev_hc_mults: list[float] = []
+            ev_hit_probs: list[float] = []
+            ev_timed_inc: list[float] = []
+            fr_dmg_ws2 = tst["frenzy_dmg_8s"]
+            fr_dmg_ws1 = tst_ws1["frenzy_dmg_8s"] if use_ws1_ruin else fr_dmg_ws2
+            wc_dmg_ws2 = tst.get("dmg_per_recent_warcry", 0.0)
+            wc_dmg_ws1 = tst_ws1.get("dmg_per_recent_warcry", 0.0) if use_ws1_ruin else wc_dmg_ws2
+            sum_fr_8s = 0.0
+            sum_rec_wc = 0
+            for ev_t, _, _, ws1_e, _, wb_on_e, rv_e, fr_lim, ic_lim in processed_ev:
+                hc_rat = (hc_wb_ratio_ws1 if (ws1_e and use_ws1_ruin) else hc_wb_ratio_ws2) if wb_on_e else 1.0
+                hit_p_e = (
+                    (hit_chance_ws1_wb if wb_on_e else hit_chance_ws1)
+                    if (ws1_e and use_ws1_ruin)
+                    else (hit_chance_wb if wb_on_e else hit_chance)
+                )
+                wb_m_e = 1.25 if wb_on_e else 1.0
+                rg_m_e = 1.0 + _MATH_FLOOR(rv_e * rage_eff) * 0.01
+                ev_buff_mults.append(wb_m_e * rg_m_e)
+                ev_hc_mults.append(hc_rat)
+                ev_hit_probs.append(max(0.0, min(1.0, float(hit_p_e))))
+                fr_8s_e = _frenzy_8s_prob_at(ev_t, fr_lim)
+                rec_wc_e = _recent_warcry_count_at(ev_t, ic_lim)
+                sum_fr_8s += fr_8s_e
+                sum_rec_wc += rec_wc_e
+                if ws1_e and use_ws1_ruin:
+                    ev_timed_inc.append(fr_dmg_ws1 * fr_8s_e + wc_dmg_ws1 * float(rec_wc_e))
+                else:
+                    ev_timed_inc.append(fr_dmg_ws2 * fr_8s_e + wc_dmg_ws2 * float(rec_wc_e))
+
             moving_time_s = sum(cr["wt"] for cr in cyc_recs)
             return {
                 "all_events": merged,
@@ -3453,26 +3640,36 @@ def simulate_v3_build_tier(
                 "ev_mark_cons": ev_mark_cons,
                 "p_blood_out": p_blood_out,
                 "p_sand_out": p_sand_out,
+                "_res_max": res_max_fp,
                 "avg_rage": rage_area / max(0.01, tot_t),
                 "drain_trace": drain_trace,
                 "moving_uptime_frac": min(1.0, moving_time_s / max(0.01, tot_t)),
                 "combo_ready_frac": combo_ready_cycles / max(1, N_DISC_CYCLES),
                 "combo_avg_stacks": sum(combo_stacks_at_wc) / max(1, len(combo_stacks_at_wc)),
-                "avg_frenzy_8s_uptime": sum(e[8] for e in processed_ev) / max(1, len(processed_ev)),
-                "avg_recent_warcries": sum(e[9] for e in processed_ev) / max(1, len(processed_ev)),
+                "avg_frenzy_8s_uptime": sum_fr_8s / max(1, n_proc),
+                "avg_recent_warcries": sum_rec_wc / max(1, n_proc),
             }
 
-        def _solve_fp(init_fr: list[float]) -> tuple[dict, float]:
-            pb_g = [0.0] * N_DISC_CYCLES
-            ps_g = [1.0] * N_DISC_CYCLES
+        def _solve_fp(
+            init_fr: list[float],
+            pb_init: list[float] | None = None,
+            ps_init: list[float] | None = None,
+        ) -> tuple[dict, float]:
+            pb_g = list(pb_init) if pb_init is not None else [0.0] * N_DISC_CYCLES
+            ps_g = list(ps_init) if ps_init is not None else [1.0] * N_DISC_CYCLES
             tr_cur: dict = {}
             res_max = 1.0
-            for _ in range(18):
-                tr_cur = _build_and_trace_stream(pb_g, ps_g, init_fr)
+            for fp_it in range(18):
+                is_last = fp_it == 17
+                tr_cur = _build_and_trace_stream(pb_g, ps_g, init_fr, check_fp=not is_last)
                 pb_n, ps_n = tr_cur["p_blood_out"], tr_cur["p_sand_out"]
-                res_max = max(
-                    max(abs(pb_n[i] - pb_g[i]) for i in range(N_DISC_CYCLES)),
-                    max(abs(ps_n[i] - ps_g[i]) for i in range(N_DISC_CYCLES)),
+                res_max = (
+                    tr_cur["_res_max"]
+                    if not is_last
+                    else max(
+                        max(abs(pb_n[i] - pb_g[i]) for i in range(N_DISC_CYCLES)),
+                        max(abs(ps_n[i] - ps_g[i]) for i in range(N_DISC_CYCLES)),
+                    )
                 )
                 pb_g, ps_g = pb_n, ps_n
                 if res_max < 1e-6:
@@ -3486,7 +3683,7 @@ def simulate_v3_build_tier(
             tr_worst_bb = _wc_stream_cache["tr_worst_bb"]  # type: ignore[assignment]
         else:
             tr, fp_residual = _solve_fp([0.0, 1.0, 0.0, 0.0])
-            tr_zero, _ = _solve_fp([1.0, 0.0, 0.0, 0.0])
+            tr_zero, _ = _solve_fp([1.0, 0.0, 0.0, 0.0], tr["p_blood_out"], tr["p_sand_out"])
             tr_worst_bb = (
                 _build_and_trace_stream([1.0] * N_DISC_CYCLES, [1.0] * N_DISC_CYCLES, [0.0, 0.0, 0.0, 1.0])
                 if is_maa_early_real
@@ -3896,25 +4093,41 @@ def simulate_v3_build_tier(
             return a0 + p_bl * (a1 - a0), b0 + p_bl * (b1 - b0), c0 + p_bl * (c1 - c0)
 
         def _run_event_pass(phase_mode: str) -> dict:
+            # Physical + Impale outcomes depend ONLY on (phase_mode, boss_armour), NOT boss_ele or boss_chaos!
+            # Reuse cached physical+impale trace across std_res (50% ele) and exp_res (75% ele) for bit-exact parity.
+            imp_cache_key = (
+                f"imp_phys:{phase_mode}:{boss_armour}"
+                if (bp.use_malice_impale and phase_mode in ("high", "low"))
+                else None
+            )
+            imp_cached = _wc_stream_cache.get(imp_cache_key) if imp_cache_key is not None else None
+            use_imp_cache = imp_cached is not None
+            rec_imp_cache = (imp_cache_key is not None) and (not use_imp_cache)
+
             imp_mag_pct = jwl_extra.get("impale_magnitude_pct", 0.0)
-            imp_f = JointTirelessImpaleTracker(
-                1.0,
-                max_emp_charges=max_emp_charges,
-                p_tireless_keep=p_tireless_keep,
-                max_stacks=20.0,
-                max_states=160,
-                impale_magnitude_pct=imp_mag_pct,
-            )
-            imp_s = JointTirelessImpaleTracker(
-                1.0,
-                max_emp_charges=max_emp_charges,
-                p_tireless_keep=p_tireless_keep,
-                max_stacks=20.0,
-                max_states=160,
-                impale_magnitude_pct=imp_mag_pct,
-                _shared_pool=imp_f,
-            )
-            imp_dmg_f = imp_dmg_s = 0.0
+            if use_imp_cache:
+                imp_f, imp_s, cached_phys_f, cached_phys_s, imp_dmg_f, imp_dmg_s = imp_cached  # type: ignore[misc]
+            else:
+                imp_f = JointTirelessImpaleTracker(
+                    1.0,
+                    max_emp_charges=max_emp_charges,
+                    p_tireless_keep=p_tireless_keep,
+                    max_stacks=20.0,
+                    max_states=160,
+                    impale_magnitude_pct=imp_mag_pct,
+                )
+                imp_s = JointTirelessImpaleTracker(
+                    1.0,
+                    max_emp_charges=max_emp_charges,
+                    p_tireless_keep=p_tireless_keep,
+                    max_stacks=20.0,
+                    max_states=160,
+                    impale_magnitude_pct=imp_mag_pct,
+                    _shared_pool=imp_f,
+                )
+                imp_dmg_f = imp_dmg_s = 0.0
+                cached_phys_f = [0.0] * len(all_events) if rec_imp_cache else []
+                cached_phys_s = [0.0] * len(all_events) if rec_imp_cache else []
             cum_d = cum_ds = cum_d_mid = cum_ds_mid = 0.0
             bleed_dmg_tot = 0.0
             active_bleeds: list[tuple[float, float]] = []  # (expiry_t, dps_rate)
@@ -3929,20 +4142,34 @@ def simulate_v3_build_tier(
             slot_cyc = JointTirelessImpaleTracker.SLOT_CYC
             slot_ss = JointTirelessImpaleTracker.SLOT_SS
             slot_sb = JointTirelessImpaleTracker.SLOT_SB
+            cur_ev_idx = 0
 
             def _advance_bleed_to(t_to: float) -> None:
                 nonlocal active_bleeds, bleed_dmg_tot, cum_d, cum_ds, ttk_v, t_prev, mid_rec, cum_d_mid, cum_ds_mid
                 if t_to <= t_prev + 1e-12:
                     t_prev = t_to
                     return
+                if not active_bleeds:
+                    if not mid_rec and t_to >= t_mid_s - 1e-12:
+                        cum_d_mid = cum_d
+                        cum_ds_mid = cum_ds
+                        mid_rec = True
+                    t_prev = t_to
+                    return
                 tp = t_prev
-                while tp < t_to - 1e-12:
-                    active_bleeds = [(ex, r) for ex, r in active_bleeds if ex > tp + 1e-9]
-                    cuts = [t_to] + [ex for ex, _ in active_bleeds if tp + 1e-9 < ex < t_to - 1e-12]
-                    if not mid_rec and tp < t_mid_s < t_to:
-                        cuts.append(t_mid_s)
-                    tn = min(cuts)
-                    bdps = max((r for _, r in active_bleeds), default=0.0)
+                t_to_m = t_to - 1e-12
+                while tp < t_to_m:
+                    tp_eps = tp + 1e-9
+                    if active_bleeds and active_bleeds[0][0] <= tp_eps:
+                        active_bleeds = [x for x in active_bleeds if x[0] > tp_eps]
+                    tn = t_to
+                    if not mid_rec and tp < t_mid_s < tn:
+                        tn = t_mid_s
+                    bdps = 0.0
+                    for ex, r in active_bleeds:
+                        if tp_eps < ex < t_to_m and ex < tn:
+                            tn = ex
+                        bdps = max(bdps, r)
                     if bdps > 0.0:
                         seg_b = bdps * (tn - tp)
                         if ttk_v < 0.0 and cum_d + seg_b >= boss_eff_hp:
@@ -3960,7 +4187,7 @@ def simulate_v3_build_tier(
             def _maybe_inflict_bleed(ev_t: float, pre_mit_phys: float, chance: float) -> None:
                 if can_bleed_phys and pre_mit_phys > 1e-6 and chance > 1e-9:
                     # Expected strongest-instance bleed rate (30%/s of pre-mit phys hit, 8s monster dur, bypasses ES)
-                    b_rate = pre_mit_phys * bleed_mag_mult * min(1.0, chance)
+                    b_rate = pre_mit_phys * bleed_mag_mult * (min(1.0, chance))
                     if b_rate > 1e-6:
                         active_bleeds.append((ev_t + bleed_dur_s, b_rate))
 
@@ -3988,9 +4215,11 @@ def simulate_v3_build_tier(
                 if ev_mult_v <= 1e-9 or sc_m <= 1e-12 or hc_eff_ <= 1e-12:
                     return 0.0, 0.0
                 if bp.use_malice_impale:
+                    nonphys_ev = ev_mult_v * (p_e_ * en_e_ + (1.0 - p_e_) * en_u_) * sc_m * hc_ev_
+                    if use_imp_cache:
+                        return nonphys_ev + cached_phys_f[cur_ev_idx], nonphys_ev + cached_phys_s[cur_ev_idx]
                     # Per-outcome combined (base_phys + extracted_impale) resolved BEFORE nonlinear Armour
                     # and BEFORE probability weighting across empowered/unempowered & queue outcomes!
-                    nonphys_ev = ev_mult_v * (p_e_ * en_e_ + (1.0 - p_e_) * en_u_) * sc_m * hc_ev_
                     phys_f, ex_f = imp_f.process_hit(
                         slot_id,
                         imp_hit_prob,
@@ -4019,6 +4248,9 @@ def simulate_v3_build_tier(
                     )
                     imp_dmg_f += ex_f
                     imp_dmg_s += ex_s
+                    if rec_imp_cache:
+                        cached_phys_f[cur_ev_idx] = phys_f
+                        cached_phys_s[cur_ev_idx] = phys_s
                     return nonphys_ev + phys_f, nonphys_ev + phys_s
                 tot_e_, _ = _resolve_hit_with_armour(en_e_, ph_e_, hit_e_, sc_m, hc_ev_)
                 tot_u_, _ = _resolve_hit_with_armour(en_u_, ph_u_, hit_u_, sc_m, hc_ev_)
@@ -4026,9 +4258,10 @@ def simulate_v3_build_tier(
                 return d_no_imp, d_no_imp
 
             for idx_e, (ev_t, ev_k, ev_v, ev_ws1, ev_ci) in enumerate(all_events):
+                cur_ev_idx = idx_e
                 _advance_bleed_to(ev_t)
 
-                if bp.use_malice_impale:
+                if bp.use_malice_impale and not use_imp_cache:
                     if ev_k == "cost_icry":
                         imp_f.reset_charges()
                         imp_s.reset_charges()
@@ -4335,7 +4568,13 @@ def simulate_v3_build_tier(
                     sb_tot += ev_dmg
                     sec_tot += ev_dmg
 
-                if bp.use_malice_impale and done_slot >= 0 and cid >= 0 and last_idx_for_cid.get(cid) == idx_e:
+                if (
+                    bp.use_malice_impale
+                    and (not use_imp_cache)
+                    and done_slot >= 0
+                    and cid >= 0
+                    and last_idx_for_cid.get(cid) == idx_e
+                ):
                     clr_st: int | None = None
                     if done_slot == slot_cyc:
                         clr_st = JointTirelessImpaleTracker.STANCE_BLOOD
@@ -4357,8 +4596,17 @@ def simulate_v3_build_tier(
             if not mid_rec:
                 cum_d_mid = 0.5 * cum_d
                 cum_ds_mid = 0.5 * cum_ds
-            if bp.use_malice_impale:
+            if bp.use_malice_impale and not use_imp_cache:
                 assert abs(sum(imp_f.states.values()) - 1.0) < 1e-6
+                if rec_imp_cache and imp_cache_key is not None:
+                    _wc_stream_cache[imp_cache_key] = (
+                        imp_f,
+                        imp_s,
+                        cached_phys_f,
+                        cached_phys_s,
+                        imp_dmg_f,
+                        imp_dmg_s,
+                    )
             tail_d = max(1.0, (cum_d - cum_d_mid) / max(0.01, tot_sched_t - t_mid_s))
             tail_ds = max(1.0, (cum_ds - cum_ds_mid) / max(0.01, tot_sched_t - t_mid_s))
             return {
