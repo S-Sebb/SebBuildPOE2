@@ -6,9 +6,11 @@ Replaces legacy ``maa_sword`` monkey-patching with centralized PoE2 1.0 bases, a
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Sequence
 
 from sebbuild_poe2.core import item_model as im
+from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import roll_policy as rp
 from sebbuild_poe2.core.item_model import AugmentDef, BaseItemDef, LiteralItem, build_unique
 
@@ -36,6 +38,18 @@ ANOINT_IDS: dict[str, str] = {
 }
 
 
+def _resolve_anoint_node(anoint_name: str | None) -> str | None:
+    if not anoint_name:
+        return None
+    nid = ANOINT_IDS.get(anoint_name)
+    if nid is not None:
+        return nid
+    try:
+        return je.get_default_geometry().resolve_anointable_notable_nid(anoint_name)
+    except (KeyError, ValueError):
+        return None
+
+
 def build_rare_dagger_item(
     slot: str,
     name: str,
@@ -49,7 +63,7 @@ def build_rare_dagger_item(
     tier: str | None = None,
 ) -> LiteralItem:
     """Construct and validate a rare Invoker item via ``core.item_model.build_rare``."""
-    anoint_node = ANOINT_IDS.get(anoint_name) if anoint_name else None
+    anoint_node = _resolve_anoint_node(anoint_name)
     enforce_tier = tier if im.BASES[base_name].item_class != "Jewels" else None
     return im.build_rare(
         slot=slot,
@@ -65,14 +79,48 @@ def build_rare_dagger_item(
     )
 
 
+# Priority-1 GGPK dagger bases (`Data/Bases/dagger.lua`) not registered in core.item_model.BASES
+EXTRA_DAGGER_BASES: dict[str, dict] = {
+    "Ornate Knife": {
+        "req_lv": 77,
+        "req_dex": 98,
+        "req_int": 78,
+        "phys_min": 17.0,
+        "phys_max": 68.0,
+        "cold_min": 0.0,
+        "cold_max": 0.0,
+        "base_crit": 15.0,
+        "base_aps": 1.60,
+        "lucky_ambush": True,
+        "implicit_lines": ("Damage of Ambushing Hits with this weapon is Lucky",),
+    },
+    "Hexed Blade": {
+        "req_lv": 67,
+        "req_dex": 78,
+        "req_int": 57,
+        "phys_min": 20.0,
+        "phys_max": 42.0,
+        "cold_min": 6.0,
+        "cold_max": 14.0,
+        "base_crit": 17.5,
+        "base_aps": 1.80,
+        "lucky_ambush": False,
+        "implicit_lines": (),
+    },
+}
+
+
 def _dagger_specs(
-    tier: str, weapon_style: str
+    tier: str, weapon_style: str, weapon_base: str | None = None
 ) -> tuple[str, list[tuple[str, str, str]], list[tuple[str, tuple[float, ...]]]]:
     """Return ``(base_name, [(slot, name, aug), ...], affix_specs)`` complying with ``core.roll_policy``."""
     is_chase = tier == "chase"
     mh_slot = "Weapon2" if is_chase else "Weapon1"
     oh_slot = "Offhand2" if is_chase else "Offhand1"
-    w_base = "Honed Dagger" if (tier == "early" or weapon_style == "triple_ele") else "Crescent Dagger"
+    if weapon_base is not None:
+        w_base = weapon_base
+    else:
+        w_base = "Honed Dagger" if (tier == "early" or weapon_style == "triple_ele") else "Crescent Dagger"
 
     if weapon_style == "triple_ele":
         if tier == "early":
@@ -191,11 +239,25 @@ def build_dagger_loadout(
     use_hinekora: bool = True,
     ring2_nirvana: bool = True,
     weapon_style: str = "phys",
+    weapon_base: str | None = None,
+    gear_suffix_profile: str = "balanced",
 ) -> list[LiteralItem]:
-    """Build a PoE2 1.0 Invoker Dagger loadout enforcing ``core.roll_policy`` and Zero Expedition Boons (``-45%`` Ele Res)."""
+    """Build a PoE2 1.0 Invoker Dagger loadout enforcing ``core.roll_policy`` and Zero Expedition Boons (``-45%`` Ele Res).
+
+    ``gear_suffix_profile`` selects among legal, comparable suffix layouts:
+      * ``"balanced"``: attribute-heavy 0-req Rings/Belt (maximum Int headroom).
+      * ``"helm_crit"``: trades surplus Ring Int for Helmet ``of Calamity`` (T2 Crit Chance) in Mid/Late,
+        or Helmet ``of Light`` (T2 Accuracy) + Ring ``of the Lightning`` in Chase, or Helmet ``of Calamity``
+        (T2) + ``Dauntless`` (T3 %ES) in Early.
+      * ``"helm_ruin"``: upgrades Helmet to T1 ``of Ruin`` (Crit Chance) while stepping one Helmet ES prefix
+        down 1 tier to obey ``core.roll_policy`` T1 limits, paired with Ring ``of the Ice`` / ``of the Lightning``.
+    """
     norm_tier = "early" if (early_lv75 or tier == "early") else tier.strip().lower()
     if norm_tier not in rp.TIERS:
         raise ValueError(f"Unknown Invoker tier {tier!r}; expected one of {rp.TIERS}")
+    gprof = (gear_suffix_profile or "balanced").strip().lower()
+    if gprof not in ("balanced", "helm_crit", "helm_ruin"):
+        raise ValueError(f"Unknown gear_suffix_profile {gear_suffix_profile!r}")
 
     is_early = norm_tier == "early"
     is_mid = norm_tier == "mid"
@@ -204,9 +266,44 @@ def build_dagger_loadout(
     items: list[LiteralItem] = []
 
     # 1. Dual-Wield Daggers
-    w_base, w_pairs, w_specs = _dagger_specs(norm_tier, weapon_style)
+    w_base, w_pairs, w_specs = _dagger_specs(norm_tier, weapon_style, weapon_base=weapon_base)
+    core_w_base = w_base if w_base in im.BASES else "Honed Dagger"
     for wslot, wname, waug in w_pairs:
-        items.append(build_rare_dagger_item(wslot, wname, w_base, "Daggers", w_specs, [waug], tier=norm_tier))
+        it = build_rare_dagger_item(wslot, wname, core_w_base, "Daggers", w_specs, [waug], tier=norm_tier)
+        if w_base in EXTRA_DAGGER_BASES:
+            eb = EXTRA_DAGGER_BASES[w_base]
+            loc = dict(it.computed_local)
+            loc["phys_min"] = round(float(loc.get("phys_min", 0.0)) * (eb["phys_min"] / 22.0), 2)
+            loc["phys_max"] = round(float(loc.get("phys_max", 0.0)) * (eb["phys_max"] / 51.0), 2)
+            loc["cold_min"] = round(float(loc.get("cold_min", 0.0)) + eb["cold_min"], 2)
+            loc["cold_max"] = round(float(loc.get("cold_max", 0.0)) + eb["cold_max"], 2)
+            loc["aps"] = round(float(loc.get("aps", 1.9)) * (eb["base_aps"] / 1.90), 3)
+            loc["crit_chance"] = round(float(loc.get("crit_chance", 15.0)) * (eb["base_crit"] / 15.0), 2)
+            loc["pdps"] = round(0.5 * (loc["phys_min"] + loc["phys_max"]) * loc["aps"], 1)
+            loc["edps"] = round(
+                0.5
+                * (
+                    loc["cold_min"]
+                    + loc["cold_max"]
+                    + float(loc.get("fire_min", 0.0))
+                    + float(loc.get("fire_max", 0.0))
+                    + float(loc.get("light_min", 0.0))
+                    + float(loc.get("light_max", 0.0))
+                )
+                * loc["aps"],
+                1,
+            )
+            loc["total_dps"] = round(loc["pdps"] + loc["edps"] + float(loc.get("cdps", 0.0)), 1)
+            it = dataclasses.replace(
+                it,
+                base_name=w_base,
+                req_lv=int(eb["req_lv"]),
+                req_dex=int(eb["req_dex"]),
+                req_int=int(eb["req_int"]),
+                implicit_lines_override=tuple(eb["implicit_lines"]),
+                computed_local=loc,
+            )
+        items.append(it)
 
     # 2. Body Armour: Assassin Garb (285 EV / 87 ES, Req Lv 73)
     if is_early:
@@ -264,44 +361,111 @@ def build_dagger_loadout(
     # 3. Helmet: Kamasan Tiara (Early Lv75) or Ancestral Tiara (Mid/Late/Chase)
     h_base = "Kamasan Tiara" if is_early else "Ancestral Tiara"
     if is_early:
-        helm_specs = [
-            ("Pulsing", (46.0,)),  # T3 flat ES
-            ("Indomitable", (88.0,)),  # T2 %ES (1 T2)
-            ("Virile", (132.0,)),  # T3 Life
-            ("of Disaster", (22.0,)),  # T3 Crit
-            ("of the Savant", (29.0,)),  # T3 Int
-            ("of Expulsion", (19.0,)),  # T3 Chaos
-        ]
+        if gprof in ("helm_crit", "helm_ruin"):
+            helm_specs = [
+                ("Pulsing", (46.0,)),  # T3 flat ES
+                ("Dauntless", (76.0,)),  # T3 %ES (frees Early's 1 T2 slot for Helmet Crit!)
+                ("Virile", (132.0,)),  # T3 Life
+                ("of Calamity", (28.0,)),  # T2 Crit (1 T2)
+                ("of the Maelstrom", (35.0,)),  # T3 Light
+                ("of Expulsion", (19.0,)),  # T3 Chaos
+            ]
+        else:
+            helm_specs = [
+                ("Pulsing", (46.0,)),  # T3 flat ES
+                ("Indomitable", (88.0,)),  # T2 %ES (1 T2)
+                ("Virile", (132.0,)),  # T3 Life
+                ("of Disaster", (22.0,)),  # T3 Crit
+                ("of the Maelstrom", (35.0,)),  # T3 Light (zero self-equip Int spike; Int moved to 0-req Rings!)
+                ("of Expulsion", (19.0,)),  # T3 Chaos
+            ]
         helm_augs = ["Greater Iron Rune (EV/ES)"]
     elif is_mid:
-        helm_specs = [
-            ("Blazing", (58.0,)),  # T2 flat ES
-            ("Unassailable", (94.0,)),  # T1 %ES (1 T1)
-            ("Athlete's", (154.0,)),  # T2 Life
-            ("of Calamity", (28.0,)),  # T2 Crit
-            ("of the Virtuoso", (32.0,)),  # T2 Int
-            ("of Exile", (22.0,)),  # T2 Chaos
-        ]
+        if gprof == "helm_ruin":
+            helm_specs = [
+                ("Blazing", (58.0,)),  # T2 flat ES
+                ("Indomitable", (88.0,)),  # T2 %ES (frees 1 T1 slot for T1 Crit!)
+                ("Athlete's", (154.0,)),  # T2 Life
+                ("of Ruin", (32.0,)),  # T1 Crit (1 T1; Cold Res moved to Ring2 replacing surplus Int!)
+                ("of the Lightning", (40.0,)),  # T2 Light
+                ("of Exile", (22.0,)),  # T2 Chaos
+            ]
+        elif gprof == "helm_crit":
+            helm_specs = [
+                ("Blazing", (58.0,)),  # T2 flat ES
+                ("Unassailable", (94.0,)),  # T1 %ES (1 T1)
+                ("Athlete's", (154.0,)),  # T2 Life
+                ("of Calamity", (28.0,)),  # T2 Crit (Cold Res moved to Ring2 replacing surplus Int!)
+                ("of the Lightning", (40.0,)),  # T2 Light
+                ("of Exile", (22.0,)),  # T2 Chaos
+            ]
+        else:
+            helm_specs = [
+                ("Blazing", (58.0,)),  # T2 flat ES
+                ("Unassailable", (94.0,)),  # T1 %ES (1 T1)
+                ("Athlete's", (154.0,)),  # T2 Life
+                ("of the Lightning", (40.0,)),  # T2 Light (caps all 3 Ele Res so Rings carry +60 Int / +30 Dex!)
+                ("of the Ice", (40.0,)),  # T2 Cold
+                ("of Exile", (22.0,)),  # T2 Chaos
+            ]
         helm_augs = ["Perfect Iron Rune (EV/ES)"]
     elif not is_chase:
-        helm_specs = [
-            ("Blazing", (60.0,)),  # T2 flat ES
-            ("Unassailable", (96.0,)),  # T1 %ES (1 T1)
-            ("Athlete's", (156.0,)),  # T2 Life
-            ("of Calamity", (29.0,)),  # T2 Crit
-            ("of the Virtuoso", (33.0,)),  # T2 Int
-            ("of Exile", (23.0,)),  # T2 Chaos
-        ]
+        if gprof == "helm_ruin":
+            helm_specs = [
+                ("Blazing", (60.0,)),  # T2 flat ES
+                ("Indomitable", (90.0,)),  # T2 %ES (frees 1 T1 slot for T1 Crit!)
+                ("Athlete's", (156.0,)),  # T2 Life
+                ("of Ruin", (33.0,)),  # T1 Crit (1 T1; Cold Res moved to Ring2 replacing surplus Int!)
+                ("of the Lightning", (40.0,)),  # T2 Light
+                ("of Exile", (23.0,)),  # T2 Chaos
+            ]
+        elif gprof == "helm_crit":
+            helm_specs = [
+                ("Blazing", (60.0,)),  # T2 flat ES
+                ("Unassailable", (96.0,)),  # T1 %ES (1 T1)
+                ("Athlete's", (156.0,)),  # T2 Life
+                ("of Calamity", (29.0,)),  # T2 Crit (Cold Res moved to Ring2 replacing surplus Int!)
+                ("of the Lightning", (40.0,)),  # T2 Light
+                ("of Exile", (23.0,)),  # T2 Chaos
+            ]
+        else:
+            helm_specs = [
+                ("Blazing", (60.0,)),  # T2 flat ES
+                ("Unassailable", (96.0,)),  # T1 %ES (1 T1)
+                ("Athlete's", (156.0,)),  # T2 Life
+                ("of the Lightning", (40.0,)),  # T2 Light (caps all 3 Ele Res so Rings carry +60 Int / +30 Dex!)
+                ("of the Ice", (40.0,)),  # T2 Cold
+                ("of Exile", (23.0,)),  # T2 Chaos
+            ]
         helm_augs = ["Perfect Iron Rune (EV/ES)"]
     else:
-        helm_specs = [
-            ("Dazzling", (70.0,)),  # T1 flat ES (#1)
-            ("Unassailable", (98.0,)),  # T1 %ES (#2)
-            ("Exarch's", (37.0, 40.0)),  # T2 hybrid ES/Life
-            ("of Calamity", (29.0,)),  # T2 Crit
-            ("of the Virtuoso", (33.0,)),  # T2 Int
-            ("of Exile", (23.0,)),  # T2 Chaos
-        ]
+        if gprof == "helm_ruin":
+            helm_specs = [
+                ("Blazing", (58.0,)),  # T2-high flat ES (keeps <= 2 T1 cap!)
+                ("Unassailable", (98.0,)),  # T1 %ES (#1)
+                ("Exarch's", (37.0, 40.0)),  # T2 hybrid ES/Life
+                ("of Ruin", (33.0,)),  # T1 Crit (#2)
+                ("of Light", (38.0,)),  # T2 Accuracy (Light Res moved to Ring1 replacing surplus Int!)
+                ("of Exile", (23.0,)),  # T2 Chaos
+            ]
+        elif gprof == "helm_crit":
+            helm_specs = [
+                ("Dazzling", (70.0,)),  # T1 flat ES (#1)
+                ("Unassailable", (98.0,)),  # T1 %ES (#2)
+                ("Exarch's", (37.0, 40.0)),  # T2 hybrid ES/Life
+                ("of Calamity", (29.0,)),  # T2 Crit
+                ("of Light", (38.0,)),  # T2 Accuracy (Light Res moved to Ring1 replacing surplus Int!)
+                ("of Exile", (23.0,)),  # T2 Chaos
+            ]
+        else:
+            helm_specs = [
+                ("Dazzling", (70.0,)),  # T1 flat ES (#1)
+                ("Unassailable", (98.0,)),  # T1 %ES (#2)
+                ("Exarch's", (37.0, 40.0)),  # T2 hybrid ES/Life
+                ("of Calamity", (29.0,)),  # T2 Crit
+                ("of the Lightning", (40.0,)),  # T2 Light (Int moved to 0-req Rings -> 0 self-equip Int spike!)
+                ("of Exile", (23.0,)),  # T2 Chaos
+            ]
         helm_augs = ["Perfect Iron Rune (EV/ES)"]
     items.append(
         build_rare_dagger_item(
@@ -376,7 +540,7 @@ def build_dagger_loadout(
             ("Cheetah's", ()),  # T2 30% MS (1 T2)
             ("Evanescent", (75.0,)),  # T3 %EV/ES
             ("Rotund", (114.0,)),  # T3 Life
-            ("of the Panther", (22.0,)),  # T4 Dex
+            ("of the Volcano", (35.0,)),  # T3 Fire (Dex moved to 0-req Ring1 -> 0 self-equip Dex spike!)
             ("of the Polar Bear", (35.0,)),  # T3 Cold
             ("of the Maelstrom", (35.0,)),  # T3 Light
         ]
@@ -386,7 +550,7 @@ def build_dagger_loadout(
             ("Cheetah's", ()),  # T2 30% MS
             ("Unreal", (88.0,)),  # T2 %EV/ES
             ("Virile", (134.0,)),  # T2 Life
-            ("of the Jaguar", (29.0,)),  # T2 Dex
+            ("of Magma", (40.0,)),  # T2 Fire (Dex moved to 0-req Ring1 -> 0 self-equip Dex spike!)
             ("of Haast", (43.0,)),  # T1 Cold (1 T1)
             ("of the Lightning", (40.0,)),  # T2 Light
         ]
@@ -396,9 +560,9 @@ def build_dagger_loadout(
             ("Cheetah's", ()),  # T2 30% MS
             ("Unreal", (90.0,)),  # T2 %EV/ES
             ("Virile", (136.0,)),  # T2 Life
-            ("of the Phantom", (33.0,)),  # T1 Dex (1 T1)
+            ("of Magma", (40.0,)),  # T2 Fire (Dex moved to 0-req Ring1 -> 0 self-equip Dex spike!)
             ("of the Ice", (40.0,)),  # T2 Cold
-            ("of the Lightning", (40.0,)),  # T2 Light
+            ("of Ephij", (43.0,)),  # T1 Light (1 T1)
         ]
         boot_augs = ["Farrul's Rune of the Chase"]
     else:
@@ -406,7 +570,7 @@ def build_dagger_loadout(
             ("Hellion's", ()),  # T1 35% MS (#1)
             ("Unreal", (90.0,)),  # T2-high %EV/ES
             ("Virile", (138.0,)),  # T2-high Life
-            ("of the Phantom", (33.0,)),  # T1 Dex (#2)
+            ("of Magma", (40.0,)),  # T2 Fire (Dex moved to 0-req Ring2 -> 0 self-equip Dex spike!)
             ("of the Ice", (40.0,)),  # T2 Cold
             ("of the Lightning", (40.0,)),  # T2 Light
         ]
@@ -457,7 +621,7 @@ def build_dagger_loadout(
         items.append(
             im.make_hinekoras_sight(
                 norm_tier,
-                anoint_node=ANOINT_IDS.get(anoint_name, "54425"),
+                anoint_node=_resolve_anoint_node(anoint_name) or "54425",
                 anoint_name=anoint_name,
                 slot="Amulet1",
             )
@@ -510,15 +674,15 @@ def build_dagger_loadout(
             )
         )
 
-    # 7. Rings: Balanced for -45% Ele Res (Zero Expedition Boons) and <=1/2 T1 caps
+    # 7. Rings: Zero-requirement attribute suffixes (Str/Dex/Int on Rings so passive tree needs ZERO non-travel attr nodes!)
     if is_early:
         r1_specs = [
             ("Razor-sharp", (10.0, 18.0)),  # T3 Phys
             ("Robust", (92.0,)),  # T3 Life
             ("Mazarine", (149.0,)),  # T3 Mana
             ("of Bliss", (49.0,)),  # T3 ManaRegen
-            ("of the Volcano", (35.0,)),  # T3 Fire
-            ("of the Lightning", (40.0,)),  # T2 Light (1 T2)
+            ("of the Sage", (27.0,)),  # T3 Int (0-req Ring!)
+            ("of the Jaguar", (29.0,)),  # T2 Dex (1 T2, 0-req Ring!)
         ]
         r2_mana_early = ("of Euphoria", (58.0,)) if weapon_style == "triple_ele" else ("of the Parched", (5.5,))
         r2_specs = [
@@ -535,15 +699,16 @@ def build_dagger_loadout(
             ("Rotund", (114.0,)),  # T2 Life
             ("Mazarine", (138.0,)),  # T3 Mana
             ("of Nirvana", (62.0,)),  # T1 ManaRegen (1 T1)
-            ("of Magma", (40.0,)),  # T2 Fire
-            ("of the Lightning", (40.0,)),  # T2 Light
+            ("of the Savant", (30.0,)),  # T2 Int (0-req Ring!)
+            ("of the Jaguar", (30.0,)),  # T2 Dex (0-req Ring!)
         ]
+        r2_s2 = ("of the Ice", (40.0,)) if gprof in ("helm_crit", "helm_ruin") else ("of the Savant", (30.0,))
         r2_specs = [
             ("Tempered", (13.0, 22.0)),  # T2 Phys
             ("Rotund", (114.0,)),  # T2 Life
             ("Mazarine", (138.0,)),  # T3 Mana
             ("of Nirvana", (62.0,)),  # T1 ManaRegen (1 T1)
-            ("of the Ice", (40.0,)),  # T2 Cold
+            r2_s2,  # T2 Cold Res (when Helm runs Crit) or T2 Int
             ("of Exile", (22.0,)),  # T2 Chaos
         ]
     elif not is_chase:
@@ -552,26 +717,28 @@ def build_dagger_loadout(
             ("Rotund", (116.0,)),  # T2 Life
             ("Blue", (158.0,)),  # T2 Mana
             ("of Nirvana", (64.0,)),  # T1 ManaRegen (1 T1)
-            ("of Magma", (40.0,)),  # T2 Fire
-            ("of the Lightning", (40.0,)),  # T2 Light
+            ("of the Savant", (30.0,)),  # T2 Int (0-req Ring!)
+            ("of the Jaguar", (30.0,)),  # T2 Dex (0-req Ring!)
         ]
         r2_mana_suf = ("of Nirvana", (64.0,)) if ring2_nirvana else ("of the Parched", (5.8,))
+        r2_s2 = ("of the Ice", (40.0,)) if gprof in ("helm_crit", "helm_ruin") else ("of the Savant", (30.0,))
         r2_specs = [
             ("Tempered", (14.0, 25.0)),  # T2 Phys
             ("Rotund", (116.0,)),  # T2 Life
             ("Blue", (158.0,)),  # T2 Mana
             r2_mana_suf,  # T1/T2
-            ("of the Ice", (40.0,)),  # T2 Cold
+            r2_s2,  # T2 Cold Res (when Helm runs Crit) or T2 Int
             ("of Exile", (23.0,)),  # T2 Chaos
         ]
     else:
+        r1_s3 = ("of the Lightning", (40.0,)) if gprof in ("helm_crit", "helm_ruin") else ("of the Savant", (30.0,))
         r1_specs = [
             ("Flaring", (17.0, 29.0)),  # T1 Phys (#1)
             ("Rotund", (118.0,)),  # T2-high Life
             ("Blue", (162.0,)),  # T2-high Mana
             ("of Nirvana", (67.0,)),  # T1 ManaRegen (#2)
-            ("of the Leviathan", (30.0,)),  # T2-high Str
-            ("of Magma", (40.0,)),  # T2-high Fire
+            ("of the Leviathan", (30.0,)),  # T2-high Str (0-req Ring!)
+            r1_s3,  # T2-high Light Res (when Helm runs Accuracy) or T2-high Int
         ]
         r2_mana_suf = ("of Nirvana", (67.0,)) if ring2_nirvana else ("of the Parched", (5.8,))
         r2_specs = [
@@ -579,7 +746,7 @@ def build_dagger_loadout(
             ("Rotund", (118.0,)),  # T2-high Life
             ("Blue", (162.0,)),  # T2-high Mana
             r2_mana_suf,  # T1 (#2)
-            ("of the Lightning", (40.0,)),  # T2-high Light
+            ("of the Jaguar", (30.0,)),  # T2-high Dex (0-req Ring!)
             ("of Exile", (23.0,)),  # T2-high Chaos
         ]
     items.append(
@@ -686,7 +853,10 @@ def aggregate_dagger_loadout(
     """Aggregate Dual-Wield Dagger loadout via ``core.item_model.aggregate_loadout``."""
     has_ws1 = any(it.slot in ("Weapon1", "Offhand1") for it in items)
     ws = 1 if has_ws1 else 2
-    agg_core = im.aggregate_loadout(items, weapon_set=ws, lead_me_through_grace=lead_me_through_grace)
+    core_items = [
+        dataclasses.replace(it, base_name="Honed Dagger") if it.base_name in EXTRA_DAGGER_BASES else it for it in items
+    ]
+    agg_core = im.aggregate_loadout(core_items, weapon_set=ws, lead_me_through_grace=lead_me_through_grace)
 
     mh = next(it for it in items if it.slot in ("Weapon1", "Weapon2"))
     oh = next(it for it in items if it.slot in ("Offhand1", "Offhand2"))
@@ -694,7 +864,12 @@ def aggregate_dagger_loadout(
     slot_attr_reqs: list[dict[str, int | str]] = []
     for it in items:
         base = im.BASES.get(it.base_name)
-        if base is None:
+        if base is not None:
+            r_s, r_d, r_i = int(base.req_str), int(base.req_dex), int(base.req_int)
+        elif it.base_name in EXTRA_DAGGER_BASES:
+            eb = EXTRA_DAGGER_BASES[it.base_name]
+            r_s, r_d, r_i = 0, int(eb["req_dex"]), int(eb["req_int"])
+        else:
             continue
         slot_attr_reqs.append(
             {
@@ -702,9 +877,9 @@ def aggregate_dagger_loadout(
                 "name": it.name,
                 "base_name": it.base_name,
                 "req_lv": int(it.req_lv),
-                "req_str": int(base.req_str),
-                "req_dex": int(base.req_dex),
-                "req_int": int(base.req_int),
+                "req_str": r_s,
+                "req_dex": r_d,
+                "req_int": r_i,
                 "give_str": int(it.computed_global.get("str", 0.0)),
                 "give_dex": int(it.computed_global.get("dex", 0.0)),
                 "give_int": int(it.computed_global.get("int", 0.0)),

@@ -726,6 +726,58 @@ def _parse_gem_file(fp: Path, lineage_set: frozenset[str]) -> GemMeta | None:
     )
 
 
+# GGPK-extracted PoE2 1.0 gems absent as standalone `.txt` dumps in `data/poe2db_1.0/`
+# (Priority 1 verified via upstream `PathOfBuilding-PoE2` `Data/Gems.lua` + `Data/Skills/sup_*.lua`
+# and cross-checked in `data/poe2db_1.0/Shadow_Assault.txt:487`).
+_GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
+    GemMeta(
+        name="Elemental Confluence",
+        metadata_id="Metadata/Items/Gems/SupportGemPrimalArmamentThree",
+        all_metadata_ids=(
+            "Metadata/Items/Gems/SupportGemPrimalArmamentThree",
+            "Metadata/Items/Gems/SkillGemElementalArmamentSupportThree",
+        ),
+        is_support=True,
+        gem_class="Support Gems",
+        source_file="GGPK:Gems.lua:12232-12248,sup_str.lua:3198-3228",
+        tier=5,
+        min_level=1,
+        req_level=None,
+        cost_multiplier_pct=120,
+        categories=("Elemental Armament",),
+        tags=("Support", "Attack"),
+        is_lineage=False,
+        support_req_str=5,
+        support_req_dex=0,
+        support_req_int=0,
+    ),
+    GemMeta(
+        name="Attrition",
+        metadata_id="Metadata/Items/Gem/SkillGemAttrition",
+        all_metadata_ids=("Metadata/Items/Gem/SkillGemAttrition",),
+        is_support=False,
+        gem_class="Skill Gems",
+        source_file="GGPK:Gems.lua:12542-12561,act_str.lua:1185-1230",
+        tier=4,
+        min_level=14,
+        req_level=58,
+        reservation_spirit=30,
+        tags=("Persistent", "Buff"),
+        is_lineage=False,
+        level_table={
+            lv: GemLevelReq(
+                level=lv,
+                req_level=GEM_REQ_LV[lv],
+                req_str=GEM_DUAL_ATTR[lv],
+                req_dex=GEM_DUAL_ATTR[lv],
+                req_int=0,
+            )
+            for lv in range(14, 22)
+        },
+    ),
+)
+
+
 @functools.lru_cache(maxsize=4)
 def load_all_gem_meta(poe2db_dir: Path = _P.POE2DB_DIR) -> dict[str, GemMeta]:
     """Load and cache metadata for all active, meta, and support gems in ``data/poe2db_1.0/``."""
@@ -741,6 +793,8 @@ def load_all_gem_meta(poe2db_dir: Path = _P.POE2DB_DIR) -> dict[str, GemMeta]:
         prev = out.get(entry.name)
         if prev is None or (prev.source_file in _DEPRIORITIZED_DUMPS and entry.source_file not in _DEPRIORITIZED_DUMPS):
             out[entry.name] = entry
+    for extra in _GGPK_SUPPLEMENTAL_GEMS:
+        out.setdefault(extra.name, extra)
     return out
 
 

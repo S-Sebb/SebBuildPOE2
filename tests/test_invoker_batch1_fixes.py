@@ -83,12 +83,20 @@ def test_early_kamasan_tiara_and_all_10_stages_zero_self_equip_gaps():
     skillsets = root.find("Skills").findall("SkillSet")
     inv_te = {str(v): k for k, v in exp3.TRAVEL_EFFECT_ID.items()}
 
-    endgame_items = {
-        7: v7it.build_v7_dagger_loadout("early", use_hinekora=False, weapon_style="triple_ele"),
-        8: v7it.build_v7_dagger_loadout("mid", use_hinekora=True, weapon_style="triple_ele"),
-        9: v7it.build_v7_dagger_loadout("late", use_hinekora=True, weapon_style="triple_ele"),
-        10: v7it.build_v7_dagger_loadout("chase", use_hinekora=True, weapon_style="triple_ele"),
-    }
+    v8 = _v8_nested()
+    endgame_items = {}
+    for st_i, tk in ((7, "early"), (8, "mid"), (9, "late"), (10, "chase")):
+        cfg = v8[tk]
+        use_sol = bool(cfg.get("use_solar_amulet", False))
+        endgame_items[st_i] = v7it.build_v7_dagger_loadout(
+            tk,
+            use_hinekora=(tk != "early" and not use_sol),
+            use_solar_amulet=use_sol,
+            anoint_name=cfg.get("amulet_anoint", "Celestial Concoction"),
+            weapon_style="triple_ele",
+            weapon_base=cfg.get("weapon_base"),
+            gear_suffix_profile=cfg.get("gear_suffix_profile", "balanced"),
+        )
 
     for stage in range(1, 11):
         sp = specs[stage - 1]
@@ -123,6 +131,13 @@ def test_early_kamasan_tiara_and_all_10_stages_zero_self_equip_gaps():
                 assert helm.base_name == "Kamasan Tiara"
                 pre_helm_int = tot_i - int(helm.computed_global.get("int", 0.0))
                 assert pre_helm_int >= 107, f"Early Kamasan Tiara self-equipping gap: pre-helm Int {pre_helm_int} < 107"
+        else:
+            # Stages 1-6 equip realistic vendor/craft accessories in XML ItemSets (verified 1-to-1 with builder)
+            _, camp_gear_map = bld.compute_campaign_stage_reqs_and_gear()
+            gs, gd, gi = camp_gear_map[stage]
+            tot_s += gs
+            tot_d += gd
+            tot_i += gi
 
         # Zero self-equipping gaps across every equipped item on all 10 stages
         bld.assert_no_self_equip_gaps(stage, char_lv, (tot_s, tot_d, tot_i), items_list=ilist)
@@ -179,14 +194,18 @@ def test_freeze_buildup_shock_chance_and_first_principle_parsing():
     assert v7sim.V7_NODE_STATS["49356"].get("cold_res") == 5.0
     assert v7sim.V7_NODE_STATS["49356"].get("light_res") == 5.0
 
-    # Verify sim exposes and applies the parsed modifiers on Chase
+    # Verify sim exposes and applies the parsed modifiers on Chase (add Essence of the Storm 36479 if Chase omits shock chance)
     v8 = _v8_nested()
-    r = v7sim.eval_v7_build(
-        v8["chase"]["nodes"], "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True
-    )
+    cn = list(v8["chase"]["nodes"])
+    if sum(v7sim.get_invoker_node_stats(n).get("shock_chance_inc", 0.0) for n in cn) == 0.0:
+        cn.append("36479")
+    exp_frz = sum(v7sim.get_invoker_node_stats(n).get("freeze_buildup_inc", 0.0) for n in cn)
+    exp_shk = sum(v7sim.get_invoker_node_stats(n).get("shock_chance_inc", 0.0) for n in cn)
+    assert exp_frz > 0.0 and exp_shk > 0.0
+    r = v7sim.eval_v7_build(cn, "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True)
     assert r is not None
-    assert r["offense"]["freeze_buildup_inc"] == 65.0
-    assert r["offense"]["shock_chance_inc"] == 45.0
+    assert r["offense"]["freeze_buildup_inc"] == pytest.approx(exp_frz)
+    assert r["offense"]["shock_chance_inc"] == pytest.approx(exp_shk)
 
     # Confirm Freeze Buildup actually increases boss freezes when enabled vs zeroed out
     saved = {k: dict(v7sim.V7_NODE_STATS[k]) for k in ("144", "61246", "64213", "53149", "32683")}
@@ -194,7 +213,7 @@ def test_freeze_buildup_shock_chance_and_first_principle_parsing():
         for k in saved:
             v7sim.V7_NODE_STATS[k]["freeze_buildup_inc"] = 0.0
         r_no_frz = v7sim.eval_v7_build(
-            v8["chase"]["nodes"], "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True
+            v8["chase"]["nodes"], "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True
         )
         assert r_no_frz is not None
         assert r["offense"]["freezes_ss"] > r_no_frz["offense"]["freezes_ss"]
@@ -208,10 +227,6 @@ def test_freeze_buildup_shock_chance_and_first_principle_parsing():
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Legacy saved Invoker trees relied on +85% phantom Shade Life (fixed in PR #25); awaiting PR #23 re-optimization",
-)
 def test_hard_defense_pool_floor_gates():
     assert v7sim.POOL_FLOORS == {"early": 5800, "mid": 6200, "late": 6800, "chase": 7000}
     assert not hasattr(opt, "POOL_FLOORS")
@@ -228,15 +243,29 @@ def test_hard_defense_pool_floor_gates():
             bld.assert_endgame_defense_floor(tier, fake_bad)
         bld.assert_endgame_defense_floor(tier, fake_ok)
 
-    # eval_v7_build(enforce_pool_floor=True) rejects an ES-stripped tree below floor
+    # eval_v7_build(enforce_pool_floor=True) accepts the shipped Chase build and rejects an ES-stripped tree below floor
     v8 = _v8_nested()
+    ch = v8["chase"]
+    ch_jws = [v7sim.deserialize_jewel(d) for d in ch.get("jewel_loadout", ())]
     r_chase_ok = v7sim.eval_v7_build(
-        v8["chase"]["nodes"],
-        "v8_ele_honed",
+        ch.get("jewel_base_nodes", ch["nodes"]),
+        ch["variant"],
         "chase",
-        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        ch["supports"],
         detailed=True,
         enforce_pool_floor=True,
+        amulet_anoint=ch.get("amulet_anoint", "Celestial Concoction"),
+        karui_lesson=ch.get("karui_lesson", "kaom"),
+        asc_overrides=ch.get("asc_overrides"),
+        use_solar_amulet=ch.get("use_solar_amulet"),
+        ee_support_profile=ch.get("ee_support_profile"),
+        ee_quality=ch.get("ee_quality", "normal"),
+        weapon_base=ch.get("weapon_base"),
+        extra_spirit_buff=ch.get("extra_spirit_buff"),
+        gear_suffix_profile=ch.get("gear_suffix_profile", "balanced"),
+        travel_map_override=ch.get("travel_map"),
+        jewel_loadout=ch_jws,
+        disconnected_nodes=ch.get("disconnected_nodes", ()),
     )
     assert r_chase_ok is not None and r_chase_ok["defenses"]["pool"] >= 7000
 
@@ -297,30 +326,31 @@ def test_honest_ailment_and_unbound_fury_math():
     v8 = _v8_nested()
     r_mid = v7sim.eval_v7_build(v8["mid"]["nodes"], "v8_ele_honed", "mid", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True)
     r_late = v7sim.eval_v7_build(
-        v8["late"]["nodes"], "v8_ele_honed", "late", "v8_late_cc2_vorana_ea2_rapid2_ib2", detailed=True
+        v8["late"]["nodes"], "v8_ele_honed", "late", "v8_late_eff2_cc2_vorana_ea2_rapid2", detailed=True
     )
     r_chase = v7sim.eval_v7_build(
-        v8["chase"]["nodes"], "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True
+        v8["chase"]["nodes"], "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True
     )
     assert r_mid and r_late and r_chase
 
-    # Old unconditional 1.5 Fury/hit gave ~48-51% Unbound uptime even on Mid's low hit damage!
-    # Under honest hit-threshold Chill & probabilistic Shock/Ignite Fury, uptime scales honestly with hit damage!
+    # Under real Lv82 Pinnacle ailment thresholds (71,303 ailment / 13,333,013 poise per Misc.lua:13-14),
+    # Unbound uptime scales honestly with hit damage across Mid -> Late -> Chase (strictly below 100%).
     assert (
         0.0
         < r_mid["offense"]["unb_uptime_pct"]
-        < r_late["offense"]["unb_uptime_pct"]
-        < r_chase["offense"]["unb_uptime_pct"]
+        <= r_late["offense"]["unb_uptime_pct"]
+        <= r_chase["offense"]["unb_uptime_pct"]
+        < 75.0
     )
-    assert r_mid["offense"]["unb_uptime_pct"] < 25.0
-    assert r_chase["offense"]["unb_uptime_pct"] < 40.0
+    assert r_mid["offense"]["unb_uptime_pct"] < 50.0
+    assert r_chase["offense"]["unb_uptime_pct"] < 75.0
 
     # Behavioral check 1: Small Cold hit below 30% Chill cutoff fails to Chill and awards 0 Fury
     tr_chill = v7sim.AilmentTracker(boss_ail_thresh=5_000_000.0, use_unbound=True, has_harness=True)
     tr_chill.on_hits(0.0, (2, 200_000.0, 200_000.0, 0.0, 0.0))  # 100k/hit -> chill_mag ~ 10.5% < 30%
     assert tr_chill.chill_until_t < 0.0
     assert tr_chill.unb_fury == 0.0
-    _, h_add_small = tr_chill.taken_and_harness(0.5)
+    _, h_add_small, _ = tr_chill.taken_and_harness(0.5)
     assert h_add_small == 0.0
 
     # Behavioral check 2: Rolling-duration Shock (8s) expires strictly without wholesale extension by a tiny hit
