@@ -1,0 +1,461 @@
+"""Comprehensive PoE2 1.0 Invoker engine audit regression suite (PR #20).
+
+Verifies all 7 mandatory PoE2 1.0 Invoker engine fixes, centralized ``core/`` wiring,
+open Ascendancy competition, Bossing vs. Clearing split, and whole-tree zero-value audit.
+"""
+
+from __future__ import annotations
+
+import ast
+import copy
+import json
+import math
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import pytest
+
+from sebbuild_poe2.core import gem_meta as gm
+from sebbuild_poe2.core import item_model as im
+from sebbuild_poe2.core import jewel_engine as je
+from sebbuild_poe2.core import mechanics as mech
+from sebbuild_poe2.core import paths as _P
+from sebbuild_poe2.core import roll_policy as rp
+from sebbuild_poe2.core import stage_export as se
+from sebbuild_poe2.core import sustain_combat as sc
+from sebbuild_poe2.core import tree_audit as ta
+from sebbuild_poe2.core import tree_parser as tp
+from sebbuild_poe2.core import validators as val
+from sebbuild_poe2.invoker import builder as inv_builder
+from sebbuild_poe2.invoker import items as v7it
+from sebbuild_poe2.invoker import optimizer as opt
+from sebbuild_poe2.invoker import sim as v7sim
+from sebbuild_poe2.invoker import sim_base as v10
+
+
+def _v8_nested() -> dict:
+    return json.loads(_P.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
+
+
+# ===========================================================================
+# 1. Tier Levels, Zero Expedition Boons, Respec Policy & Roll Policy
+# ===========================================================================
+
+
+def test_tier_levels_budgets_zero_expedition_boons_and_karui_lessons():
+    assert v7sim.TIER_LEVELS == {"early": 75, "mid": 85, "late": 95, "chase": 98}
+    assert v7sim.STAGE_BUDGETS == {"early": 98, "mid": 108, "late": 118, "chase": 121}
+    assert inv_builder.STAGE_META[7][2] == 75
+    assert inv_builder.STAGE_META[8][2] == 85
+    assert inv_builder.STAGE_META[9][2] == 95
+    assert inv_builder.STAGE_META[10][2] == 98
+
+    # Zero Expedition Boons via core.sustain_combat.campaign_ledger
+    _, rew_rak = sc.campaign_ledger(98, choices=mech.CampaignChoices(karui_lesson="rakiata"))
+    assert rew_rak.passive_points == 24
+    assert rew_rak.spirit == 100
+    assert rew_rak.net_res_pct == {"fire": -45, "cold": -45, "lightning": -45, "chaos": 0}
+    assert rew_rak.armour_applies_to_ele_pct == 15.0
+    assert rew_rak.deflection_pct_of_evasion == 12.0
+    assert rew_rak.faster_es_recharge_start_pct == 12.0
+    assert rew_rak.boons == mech.ExpeditionBoons(olroth=False, vorana=False, uhtred=False, medved=False)
+
+    # Full 3-part Rakiata's Lesson vs Kaom's Lesson wired in eval_v7_build
+    cn = list(_v8_nested()["chase"]["nodes"])
+    r_rak = v7sim.eval_v7_build(
+        cn, "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True, karui_lesson="rakiata"
+    )
+    r_kaom = v7sim.eval_v7_build(
+        cn, "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True, karui_lesson="kaom"
+    )
+    assert r_rak is not None and r_kaom is not None
+    assert r_rak["defenses"]["armour_to_ele_pct"] == pytest.approx(15.0)
+    assert r_rak["defenses"]["faster_es_recharge_start_pct"] == pytest.approx(12.0)
+    assert r_rak["defenses"]["deflect_chance"] > r_kaom["defenses"]["deflect_chance"]
+    assert r_kaom["defenses"]["armour_to_ele_pct"] == 0.0
+
+
+def test_respec_policy_and_roll_realism_across_all_tiers():
+    # Respec caps: Act 1->6 == 0, Act 6->Early <= 10, Early->Mid <= 10, Mid->Late & Late->Chase unlimited
+    assert mech.STAGE_RESPEC_LIMITS["Act 1 → Act 2"] == 0
+    assert mech.STAGE_RESPEC_LIMITS["Act 5 → Act 6"] == 0
+    assert mech.STAGE_RESPEC_LIMITS["Act 6 → Early"] == 10
+    assert mech.STAGE_RESPEC_LIMITS["Early → Mid"] == 10
+    assert mech.STAGE_RESPEC_LIMITS["Mid → Late"] is None
+    assert mech.STAGE_RESPEC_LIMITS["Late → Chase"] is None
+
+    # Campaign progression built by optimizer is strictly 0-respec nested
+    cn = list(_v8_nested()["chase"]["nodes"])
+    camp = opt.build_nested_campaign(cn)
+    for s in range(1, 6):
+        rep = mech.measure_stage_respec(camp[str(s)], camp[str(s + 1)])
+        assert rep.removed_count == 0
+        assert rep.respec_points == 0
+
+    # Every Invoker rare & unique item across all 4 tiers complies with core.roll_policy
+    for tier in ("early", "mid", "late", "chase"):
+        for body in ("rare_garb",) if tier == "early" else ("rare_garb", "sorrowshroud"):
+            for helm in ("rare_tiara",) if tier == "early" else ("rare_tiara", "fidelio"):
+                its = v7it.build_v7_dagger_loadout(tier, body_mode=body, helm_mode=helm, weapon_style="triple_ele")
+                for it in its:
+                    if it.rarity == "Rare" and it.affixes and not it.slot.startswith("Jewel"):
+                        errs = rp.validate_rare_tier_density([a.affix_tier for a in it.affixes], tier)
+                        assert not errs, f"{tier} {body}/{helm} {it.name} failed roll_policy: {errs}"
+                    if it.name == "Hinekora's Sight":
+                        assert it.req_lv == 24
+                        assert it.computed_global.get("flat_acc", 0.0) <= 900.0
+                        assert it.computed_global.get("global_flat_ev", 0.0) <= 900.0
+
+    # Jewel roll realism: Prism <= +2 Early-Late / +3 Chase-only; StandardRare <= 3 ideal mods
+    assert rp.validate_jewel_roll_realism(je.PrismOfBeliefJewel("Shadow Assault", 3, "31683"), "late")
+    assert not rp.validate_jewel_roll_realism(je.PrismOfBeliefJewel("Shadow Assault", 2, "31683"), "late")
+    assert not rp.validate_jewel_roll_realism(je.PrismOfBeliefJewel("Shadow Assault", 3, "31683"), "chase")
+
+
+# ===========================================================================
+# 2. Hinekora's Sight & Additive Inevitable Attack Critical Hits
+# ===========================================================================
+
+
+def test_hinekoras_sight_and_additive_inevitable_crit_formula():
+    hs = im.make_hinekoras_sight("chase")
+    assert hs.req_lv == 24
+    assert hs.computed_global["inevitable_attack_crits"] == 1.0
+    assert hs.computed_global["cannot_be_blinded"] == 1.0
+    assert hs.computed_global["flat_acc"] <= 900.0
+    assert hs.computed_global["global_flat_ev"] <= 900.0
+
+    # Verify additive p * (1.5 - 0.5 * p) via core.mechanics, NOT old geometric 2p / (1 + p)!
+    p = 0.40
+    ce = mech.effective_crit_expectation(p, 1.0, 2.0, inevitable=True, accuracy_check=True)
+    expected_additive = p * (1.5 - 0.5 * p)  # 0.40 * 1.30 = 0.52
+    old_geometric = 2.0 * p / (1.0 + p)  # 0.80 / 1.40 = 0.5714...
+    assert ce.effective_crit_chance == pytest.approx(1.0)
+    assert ce.crit_bonus_multiplier == pytest.approx(expected_additive, abs=1e-4)
+    assert abs(ce.crit_bonus_multiplier - old_geometric) > 0.04
+
+    # 2nd accuracy check scales Inevitable Crit bonus multiplier when hit_chance < 1.0
+    ce_miss = mech.effective_crit_expectation(p, 0.90, 2.0, inevitable=True, accuracy_check=True)
+    assert ce_miss.crit_bonus_multiplier < ce.crit_bonus_multiplier
+    assert ce_miss.damage_multiplier < ce.damage_multiplier
+
+    # End-to-end eval uses Hinekora's Sight Inevitable Crits on Mid/Late/Chase
+    mid_nodes = list(_v8_nested()["mid"]["nodes"])
+    r_mid = v7sim.eval_v7_build(mid_nodes, "v8_ele_honed", "mid", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True)
+    assert r_mid is not None and r_mid["offense"]["inev_crit"] is True
+
+
+# ===========================================================================
+# 3. Elemental Expression 4-Bug Fix & Open Ascendancy Competition
+# ===========================================================================
+
+
+def test_elemental_expression_5type_damage_supports_competition_and_ailments(monkeypatch: pytest.MonkeyPatch):
+    cn = list(_v8_nested()["chase"]["nodes"])
+
+    # 3a. Open Ascendancy competition: all v10_* presets evaluate cleanly without hardcoded use_ee=False lock!
+    for preset in ("v10_ee_unbound", "v10_ee_sunder", "v10_ee_protect", "v10_protect_unbound", "v10_thunder_ee"):
+        r = v7sim.eval_v7_build(cn, preset, "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True)
+        assert r is not None, f"Open competition preset {preset} returned None"
+        if v7sim.V7_VARIANTS[preset]["use_ee"]:
+            assert r["offense"]["ee_enabled"] is True
+            assert r["offense"]["ee_boss_dps"] > 0
+            assert r["offense"]["ee_clear_dps"] > 0
+            assert len(r["offense"]["ee_supports"]) == 5
+
+    # 3b. Exact server-tick cooldown for 0.25s base CD + 20Q (+20% CDR) + Cooldown Recovery II (+40% CDR)
+    r_ee = v7sim.eval_v7_build(
+        cn, "v10_ee_unbound", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True, ee_quality=20
+    )
+    assert r_ee is not None
+    expected_cd = mech.server_tick_cooldown(0.25 / (1.0 + 0.20 + 0.40))
+    assert r_ee["offense"]["ee_cd_s"] == pytest.approx(expected_cd, abs=1e-3)
+
+    # 3c. Real 5-support link legality via core.gem_meta.validate_skill_bar_legality
+    for prof_key, prof in v7sim.EE_SUPPORT_PROFILES.items():
+        errs = gm.validate_skill_bar_legality(
+            [
+                gm.SkillBarEntry(
+                    name="Elemental Expression",
+                    supports=tuple(prof["supports"]),
+                    level=20,
+                    quality=0,
+                    is_ascendancy_granted=True,
+                )
+            ],
+            char_lv=98,
+            attrs=(120, 200, 200),
+            total_spirit=200,
+        )
+        assert not errs, f"EE support profile {prof_key} illegal: {errs}"
+
+    # 3d. Full 5-type weapon + global flat damage (varying mh["fire"], mh["light"], and g["glob_cold/fire/light"])!
+    gear_key = ("chase", "rare_garb", "rare_tiara", "triple_ele")
+    base_gear = copy.deepcopy(v7sim.V7_GEAR_CACHE[gear_key])
+    boosted_gear = copy.deepcopy(base_gear)
+    boosted_gear["mh"]["fire"] = (base_gear["mh"]["fire"][0] + 120.0, base_gear["mh"]["fire"][1] + 200.0)
+    boosted_gear["mh"]["light"] = (base_gear["mh"]["light"][0] + 50.0, base_gear["mh"]["light"][1] + 250.0)
+    boosted_gear["g"]["glob_cold"] = (40.0, 80.0)
+    boosted_gear["g"]["glob_fire"] = (40.0, 80.0)
+    boosted_gear["g"]["glob_light"] = (20.0, 120.0)
+
+    monkeypatch.setitem(v7sim.V7_GEAR_CACHE, gear_key, boosted_gear)
+    r_ee_boost = v7sim.eval_v7_build(
+        cn, "v10_ee_unbound", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True, ee_quality=20
+    )
+    assert r_ee_boost is not None
+    assert r_ee_boost["offense"]["ee_boss_dps"] > r_ee["offense"]["ee_boss_dps"] * 1.25
+    assert r_ee_boost["offense"]["ee_clear_dps"] > r_ee["offense"]["ee_clear_dps"] * 1.25
+
+    # 3e. EE elemental hits feed AilmentTracker (Chill/Freeze/Shock/Ignite/Unbound Fury/Echoing*)
+    tr = v7sim.AilmentTracker(boss_ail_thresh=5_000_000.0, use_unbound=True, has_harness=True)
+    tr.on_elemental_expression_hit(
+        1.0, cold_dmg=2_000_000.0, fire_dmg=2_000_000.0, light_dmg=2_000_000.0, unb_on=False, p_hit_crit=1.0
+    )
+    assert tr.chill_until_t > 1.0
+    assert tr.freeze_buildup > 0.0
+    p_sh, p_ig = tr.ailment_probs(1.5)
+    assert p_sh > 0.0 and p_ig > 0.0
+    assert tr.unb_fury > 0.0
+    p_ech_c, p_ech_s, p_ech_f = tr.echoing_probs(1.5)
+    assert p_ech_c == 1.0 and p_ech_s > 0.0 and p_ech_f > 0.0
+
+
+# ===========================================================================
+# 4. PoE2 1.0 Invoker Buffs & Lead me through Grace Jewel-Spirit Stripping
+# ===========================================================================
+
+
+def test_unbound_50pct_protect_25pct_and_grace_strips_jewel_spirit():
+    assert sc.UNBOUND_AVATAR_MORE_ELE == pytest.approx(1.50)
+    assert sc.PROTECT_ME_FROM_HARM_EV_MULT == pytest.approx(0.75)
+
+    cn = list(_v8_nested()["chase"]["nodes"])
+    r_base = v7sim.eval_v7_build(cn, "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True)
+    r_prot = v7sim.eval_v7_build(
+        cn,
+        "v8_ele_honed",
+        "chase",
+        "v8_chase_eff2_cc2_vorana_ea2_rig2",
+        detailed=True,
+        asc_overrides={"use_protect": True, "use_sunder": False},
+    )
+    assert r_base is not None and r_prot is not None
+    assert r_base["offense"]["unb_more_ele"] == pytest.approx(1.50)
+    # Protect me from Harm: 25% less Evasion (0.75x) + combined armour on phys hits -> strictly higher phys max hit!
+    # (Travel node 16100 adds +20% inc EV before the 0.75x multiplier, so ratio is ~0.75..0.81, strictly > old 0.65x!)
+    assert 0.74 <= (r_prot["defenses"]["ev_static"] / r_base["defenses"]["ev_static"]) <= 0.82
+    assert r_prot["defenses"]["phys_mh_static"] > r_base["defenses"]["phys_mh_static"]
+
+    # Lead me through Grace: strips flat Spirit from BOTH equipment AND jewel items, keeps passive-area Spirit!
+    ledger = sc.compute_spirit_ledger(
+        [sc.PersistentSpiritSkill("Grim Bargain", 60.0)],
+        campaign_spirit=100,
+        equipment_flat_spirit=50.0,
+        jewel_item_flat_spirit=20.0,
+        passive_area_spirit=16.0,
+        lead_me_through_grace=True,
+        body_local_evasion=1000.0,
+        body_local_es=400.0,
+    )
+    assert ledger.stripped_item_spirit == pytest.approx(70.0)
+    assert ledger.passive_area_spirit == pytest.approx(16.0)
+    assert ledger.total_capacity == 100 + 50 + 50 + 16  # campaign + body EV//20 + body ES//8 + passive_area
+
+    # End-to-end eval: Against the Darkness notable_spirit IS kept under Lead me through Grace!
+    atd = je.AgainstTheDarknessJewel(
+        "31683",
+        (
+            je.AgainstTheDarknessModRoll("notable_spirit", 7.0),
+            je.AgainstTheDarknessModRoll("notable_extra_cold", 3.0),
+        ),
+    )
+    r_no_atd = v7sim.eval_v7_build(
+        cn, "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True, jewel_loadout=[]
+    )
+    r_atd = v7sim.eval_v7_build(
+        cn, "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True, jewel_loadout=[atd]
+    )
+    assert r_no_atd is not None and r_atd is not None
+    assert r_atd["spirit"]["passive_area_spirit"] >= 7
+    assert r_atd["spirit"]["avail"] == r_no_atd["spirit"]["avail"] + r_atd["spirit"]["passive_area_spirit"]
+
+
+# ===========================================================================
+# 5. All 4 Ordinary 20Q Fixes (Zero Gemling Alt-Quality Leaks)
+# ===========================================================================
+
+
+def test_four_ordinary_20q_skills_no_gemling_alt_quality_leaks():
+    # 5a. Grim Bargain ordinary 20Q: +5% counted Darkness ONLY, NO +20% crit below max Darkness
+    gb_q = mech.get_skill_quality_effects("Grim Bargain", quality=20, gemling_quality=False)
+    assert gb_q.get("skill_buff_grants_skills_count_as_consuming_darkness_amount_+%", 0) == 5
+    assert not any("crit" in k.lower() for k in gb_q)
+
+    # 5b. Eclipse ordinary 20Q: 25% retain 40% Glory, 3.0s grace, stepped 1000ms drain
+    ecl_q = mech.get_skill_quality_effects("Eclipse", quality=20, gemling_quality=False)
+    assert ecl_q.get("chance_to_retain_40%_of_glory_on_use_%", 0) == 25
+    assert sc.eclipse_duration_stepped(100.0, 0.0, skill_level=20) == pytest.approx(
+        sc.sim_glory_uptime(
+            mode="eclipse", start_darkness=100.0, max_darkness=100.0, darkness_regen_per_s=0.0, eclipse_level=20
+        ).active_duration_s,
+        abs=0.05,
+    )
+    assert v10.eclipse_duration(100.0, 0.0, skill_level=20) >= 3.0
+
+    # 5c. Shroud ordinary 20Q: +20% Shade Life ONLY, NO +20% CDR (base 9.0s CD!)
+    sh_q = mech.get_skill_quality_effects("Shroud", quality=20, gemling_quality=False)
+    assert not any("cooldown" in k.lower() for k in sh_q)
+    cn = list(_v8_nested()["chase"]["nodes"])
+    r_ch = v7sim.eval_v7_build(cn, "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True)
+    assert r_ch is not None
+    assert r_ch["offense"]["shroud_cd_s"] == pytest.approx(mech.server_tick_cooldown(9.0), abs=1e-3)
+
+    # 5d. Shade Dash ordinary 20Q: ZERO Critical Weakness stacks (cw_stacks == 0)
+    assert r_ch["offense"]["cw_stacks"] == 0
+
+
+# ===========================================================================
+# 6. Celestial Concoction, Leech Res, Extra Chaos, Rakiata+Sunder, No Herald Chain, CI & XML
+# ===========================================================================
+
+
+def test_celestial_concoction_gating_rakiata_sunder_no_herald_chain_ci_and_pob_xml():
+    cn = list(_v8_nested()["chase"]["nodes"])
+
+    # 6a. Celestial Concoction (54425) strictly gates Lavianga's Spirits tot_mreg_pct scaling!
+    r_with_cc = v7sim.eval_v7_build(
+        cn,
+        "v8_ele_honed",
+        "chase",
+        "v8_chase_eff2_cc2_vorana_ea2_rig2",
+        detailed=True,
+        amulet_anoint="Celestial Concoction",
+    )
+    r_no_cc = v7sim.eval_v7_build(
+        cn,
+        "v8_ele_honed",
+        "chase",
+        "v8_chase_eff2_cc2_vorana_ea2_rig2",
+        detailed=True,
+        amulet_anoint=None,
+    )
+    assert r_with_cc is not None and r_no_cc is not None
+    assert r_with_cc["sustain"]["has_celestial_concoction"] is True
+    assert r_no_cc["sustain"]["has_celestial_concoction"] is False
+    assert r_with_cc["sustain"]["lav_norm"] > r_no_cc["sustain"]["lav_norm"] * 2.5
+
+    # 6b. Lv82 93.16% leech resistance via LeechSustainLedger
+    assert mech.monster_stats(82, "pinnacle").leech_resistance == pytest.approx(0.9316, abs=1e-4)
+
+    # 6c. Rakiata's Flow does NOT block Sunder my Enemies or penetration!
+    r_rak_sunder = v7sim.eval_v7_build(
+        cn,
+        "v8_ele_honed",
+        "chase",
+        "chase_rakiata_eff2_cc2_vorana_rigwald2",
+        detailed=True,
+        asc_overrides={"use_sunder": True},
+    )
+    assert r_rak_sunder is not None
+    assert "63713" in r_rak_sunder["asc_nodes"]  # Sunder my Enemies kept!
+
+    # 6d. ZERO Herald self-chaining!
+    assert sc.HERALD_OF_ICE_FLAGS.can_freeze is False
+    assert sc.HERALD_OF_THUNDER_FLAGS.can_shock is False
+    assert r_with_cc["clearing"]["herald_self_chain_credited"] is False
+
+    # 6e. Chaos Inoculation: life == 1, chaos_mh == inf, chaos res == 100
+    fc_ci = je.FleshCrucibleJewel("Chaos Inoculation", "less_life", 15.0, "31683")
+    r_ci = v7sim.eval_v7_build(
+        cn, "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True, jewel_loadout=[fc_ci]
+    )
+    assert r_ci is not None
+    assert r_ci["defenses"]["life"] == 1
+    assert r_ci["defenses"]["chaos_inoculation"] is True
+    assert math.isinf(r_ci["defenses"]["chaos_mh"])
+    assert r_ci["res"]["chaos"] == 100
+
+    # 6f. PoB2 XML export passes core.validators.validate_pob_xml_export with strict lowercase set1/set2!
+    chase_items = v7it.build_v7_dagger_loadout("chase", weapon_style="triple_ele")
+    tmap = v7sim.default_travel_map(cn, r_with_cc["attrs"]["split"])
+    stages_data = [
+        {
+            "stage": 10,
+            "name": "Invoker Dagger Chase",
+            "fname": "Invoker_Dagger_Chase.build",
+            "char_lv": 98,
+            "asc_nodes": inv_builder.ASC_STAGES[8],
+            "reg_nodes": cn,
+            "disconnected_nodes": [],
+            "custom_jewels": [],
+            "travel_map": tmap,
+            "sbar": inv_builder.stage_skill_bar(10, res_stage=r_with_cc),
+            "attrs": (r_with_cc["attrs"]["str"], r_with_cc["attrs"]["dex"], r_with_cc["attrs"]["int"]),
+        }
+    ]
+    xml_text = inv_builder.generate_pob2_xml(stages_data, chase_items, chase_items, chase_items, chase_items, r_with_cc)
+    errs = val.validate_pob_xml_export(xml_text, pob2_code_path_or_text=se.encode_pob_code(xml_text))
+    assert not errs, f"PoB2 XML failed validate_pob_xml_export: {errs}"
+    root = ET.fromstring(xml_text)
+    for sk in root.findall("./Skills/SkillSet/Skill"):
+        assert sk.attrib.get("set1") in ("true", "false")
+        assert sk.attrib.get("set2") in ("true", "false")
+
+
+# ===========================================================================
+# 7. Whole-Tree Zero-Value Audit, Bossing vs. Clearing Split & Clean Imports
+# ===========================================================================
+
+
+def test_whole_tree_zero_value_audit_boss_clear_split_and_zero_forbidden_imports():
+    # 7a. Whole-tree zero-value audit passes with 0 unexplained zeros & 0 unparsed lines!
+    rep = ta.audit_tree_zero_value(tp.INVOKER_DAGGER_PROFILE)
+    assert rep.passed, f"Zero-value audit failed: {rep.unexplained_zero_nodes[:10]}"
+    assert len(rep.unexplained_zero_nodes) == 0
+    assert len(rep.unparsed_line_nodes) == 0
+
+    # 7b. Previously-zeroed Invoker notables now score non-zero via centralized score_node_boss_clear!
+    target_names = {
+        "Direct Approach",
+        "Marked for Death",
+        "Exploit the Elements",
+        "Finality",
+        "Dispatch Foes",
+        "Finish the Job",
+        "Glorious Anticipation",
+        "High Alert",
+        "Chakra of Breathing",
+        "First Approach",
+        "Mending Deflection",
+        "Bounty Hunter",
+    }
+    name_to_nid = {n.get("name"): nid for nid, n in v10.EFF_NODES.items() if n.get("isNotable")}
+    for nm in target_names:
+        assert nm in name_to_nid, f"Expected notable {nm!r} in Monk tree"
+        nid = name_to_nid[nm]
+        bd = opt.score_node_breakdown(nid)
+        assert bd.total_score > 0.0, f"Audited notable {nm} ({nid}) scored 0!"
+
+    # 7c. Explicit Bossing vs Clearing metrics exposed in eval_v7_build
+    cn = list(_v8_nested()["chase"]["nodes"])
+    r = v7sim.eval_v7_build(cn, "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True)
+    assert r is not None
+    assert r["bossing"]["sustained_dps"] == r["offense"]["sustained_boss_dps"]
+    assert r["clearing"]["clear_dps"] == r["offense"]["clear_uncond_dps"]
+    assert r["bossing"]["boss_score"] > 0.0 and r["clearing"]["clear_score"] > 0.0
+    assert r["clearing"]["herald_self_chain_credited"] is False
+
+    # 7d. Zero runtime imports from maa_sword or scratch/ anywhere in src/sebbuild_poe2/invoker/
+    inv_dir = Path(_P.REPO_ROOT) / "src" / "sebbuild_poe2" / "invoker"
+    for py_file in sorted(inv_dir.glob("*.py")):
+        tree = ast.parse(py_file.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    assert "maa_sword" not in alias.name, f"Forbidden maa_sword import in {py_file.name}"
+                    assert "scratch" not in alias.name, f"Forbidden scratch import in {py_file.name}"
+            elif isinstance(node, ast.ImportFrom):
+                mod = node.module or ""
+                assert "maa_sword" not in mod, f"Forbidden maa_sword import in {py_file.name}"
+                assert "scratch" not in mod, f"Forbidden scratch import in {py_file.name}"

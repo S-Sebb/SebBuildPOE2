@@ -100,14 +100,16 @@ def test_biting_frost_only_applies_while_frozen_by_player_and_shortens_freeze():
     assert tr.cold_taken_add(0.0) == 0.0
 
     # Shade-triggered Freeze does NOT qualify for "Enemies Frozen by you"
-    tr.freeze_buildup = 4_800_000.0
+    # PoE2 freeze_buildup_fraction = 2.1 * cold / poise_threshold (100k -> 0.042, 300k -> 0.126):
+    # Starting at 0.92: player adds 0.042 (0.962 < 1.0), then Shade adds 0.126 (1.088 >= 1.0 -> Shade Freezes!)
+    tr.freeze_buildup = 0.92
     tr.on_hits(1.0, (1, 100_000.0, 100_000.0, 0.0, 0.0), shade_group=(2, 300_000.0, 300_000.0, 0.0, 0.0))
     assert tr.freeze_until_t == pytest.approx(4.2)  # 1.0 + 4.0 * 0.80 = 3.2s
     assert not tr.frozen_by_player
     assert tr.cold_taken_add(2.0) == 0.0
 
     # After Shade Freeze expires (t=5.0), player hit crosses Freeze threshold -> +20% enemy Cold Damage Taken!
-    tr.freeze_buildup = 7_400_000.0  # 2nd Freeze threshold = 5M * 1.5 = 7.5M
+    tr.freeze_buildup = 7_400_000.0 / 7_500_000.0  # 2nd Freeze threshold = 5M * 1.5 = 7.5M
     tr.on_hits(5.0, (1, 200_000.0, 200_000.0, 0.0, 0.0))
     assert tr.frozen_by_player
     assert tr.freeze_until_t == pytest.approx(8.2)
@@ -174,14 +176,15 @@ def test_vile_wounds_echoing_and_crashing_wave_dynamic_triggers_and_decay():
     # End-to-end sim check: Crashing Wave & Vile Wounds add 0 to fresh-pack Clear DPS, positive Boss DPS
     v8 = _v8_nested()
     chase_nodes = list(v8["chase"]["nodes"])
+    chase_nodes_no_cw = [n for n in chase_nodes if n not in {"34168", "30695"}]
     r_base = v7sim.eval_v7_build(
-        chase_nodes, "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True
+        chase_nodes_no_cw, "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True
     )
     r_cw = v7sim.eval_v7_build(
-        chase_nodes + ["34168"], "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True
+        chase_nodes_no_cw + ["34168"], "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True
     )
     r_vw = v7sim.eval_v7_build(
-        chase_nodes + ["30695"], "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True
+        chase_nodes_no_cw + ["30695"], "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True
     )
     assert r_base and r_cw and r_vw
     assert r_cw["offense"]["clear_uncond_dps"] == r_base["offense"]["clear_uncond_dps"]
@@ -344,10 +347,11 @@ def test_chakra_of_thought_toggles_as_on_low_mana_and_applies_capped_mom():
 
 
 def test_mom_never_bypasses_static_life_plus_es_defense_pool_floor():
-    # Strip Pure Energy (2254: +30% ES) from Early so Life+ES drops just below 5800 (~5680),
-    # then add Chakra of Thought (29306: 8% MoM, +~170 pool_with_mom >= 5800).
+    # Strip ES nodes from Early so Life+ES drops just below 5800 (~5740),
+    # then add Chakra of Thought (29306: 8% MoM -> pool_with_mom >= 5800).
     v8 = _v8_nested()
-    early_stripped = [n for n in v8["early"]["nodes"] if n != "2254"] + ["29306"]
+    drop_es = {"2254", "9642", "34324", "18314", "26034", "42805", "56838"}
+    early_stripped = [n for n in v8["early"]["nodes"] if n not in drop_es] + ["29306"]
     r_unfiltered = v7sim.eval_v7_build(
         early_stripped,
         "v8_ele_early",

@@ -341,8 +341,8 @@ def test_shade_triggered_freeze_does_not_award_unbound_fury():
         has_ice_bite2=True,
         has_harness=True,
     )
-    tr.freeze_buildup = 4_700_000.0
-    # Player adds 100k Cold (4.8M < 5.0M, below Chill cutoff); Shades add 400k Cold (5.2M >= 5.0M -> Shade Freezes!)
+    tr.freeze_buildup = 0.94  # 4.7M / 5.0M normalized freeze buildup fraction
+    # Player adds 100k Cold (0.96 < 1.0, below Chill cutoff); Shades add 400k Cold (1.04 >= 1.0 -> Shade Freezes!)
     tr.on_hits(
         1.0,
         player_group=(2, 100_000.0, 100_000.0, 0.0, 0.0),
@@ -359,7 +359,7 @@ def test_shade_triggered_freeze_does_not_award_unbound_fury():
 
     # Contrast: when the PLAYER hit itself crosses the Freeze threshold, player DOES gain +6 Unbound Fury!
     tr_pl = v7sim.AilmentTracker(boss_ail_thresh=5_000_000.0, use_unbound=True)
-    tr_pl.freeze_buildup = 4_900_000.0
+    tr_pl.freeze_buildup = 0.98  # 4.9M / 5.0M normalized freeze buildup fraction
     tr_pl.on_hits(
         1.0,
         player_group=(2, 200_000.0, 200_000.0, 0.0, 0.0),
@@ -427,7 +427,7 @@ def test_chase_unbound_avatar_xml_sim_and_tooltip_aligned():
 
 
 def test_standalone_sim_main_uses_current_budgets_and_never_clobbers_v8_2_nested(tmp_path: Path):
-    assert v7sim.STAGE_BUDGETS == {"early": 98, "mid": 108, "late": 115, "chase": 119}
+    assert v7sim.STAGE_BUDGETS == {"early": 98, "mid": 108, "late": 118, "chase": 121}
     assert Path(v7sim.STANDALONE_OUT_JSON) != Path(v7sim.OUT_JSON)
 
     # Even if targeting a file with v8_2_nested, _save_results_non_destructive preserves it atomically!
