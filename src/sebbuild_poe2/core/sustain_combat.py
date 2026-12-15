@@ -94,6 +94,11 @@ class _TrackedEventList(list):
 
     __slots__ = ("_ver",)
 
+    def __new__(cls, *args, **kwargs):
+        obj = super().__new__(cls)
+        obj._ver = 0
+        return obj
+
     def __init__(self, iterable=()):
         super().__init__(iterable)
         self._ver = 0
@@ -233,11 +238,19 @@ class AilmentTracker:
 
     def __post_init__(self) -> None:
         if isinstance(self.shock_events, _TrackedEventList):
-            self._shock_list_ref = self.shock_events
-            self._shock_ver = self.shock_events._ver
+            ev = self.shock_events
+            self._shock_list_ref = ev
+            self._shock_ver = ev._ver
+            if ev:
+                self._shock_qs = [q for _, q in ev]
+                self._shock_monotonic = all(ev[i][0] <= ev[i + 1][0] for i in range(len(ev) - 1))
+                self._shock_last_ex = ev[-1][0]
         if isinstance(self.flam_events, _TrackedEventList):
-            self._flam_list_ref = self.flam_events
-            self._flam_ver = self.flam_events._ver
+            fl = self.flam_events
+            self._flam_list_ref = fl
+            self._flam_ver = fl._ver
+            if fl:
+                self._flam_sum = sum(m for _, m in fl)
 
     @classmethod
     def for_monster(cls, monster: mech.MonsterProfile, **kwargs: object) -> AilmentTracker:

@@ -1179,3 +1179,21 @@ def test_fast_path_edge_case_regressions() -> None:
     for bad_tier in ("act--2", "a-c-t-2", "act__3"):
         with pytest.raises(KeyError):
             rp.validate_jewel_roll_realism(jw_1mod, bad_tier)
+
+    # 7. dataclasses.replace() and pickle roundtrip on populated AilmentTracker keep caches consistent (Codex R2)
+    import dataclasses
+    import pickle
+
+    tr_pop = sc.AilmentTracker(ailment_threshold=100.0, poise_threshold=1e9, boss_poise_mult=1.0)
+    tr_pop.on_hit_group(0.0, n_hits=1, total_dmg=100.0, light_dmg=100.0, fire_dmg=100.0)
+    tr_unp = pickle.loads(pickle.dumps(tr_pop))
+    assert tr_unp.ailment_probs(0.5)[0] == pytest.approx(0.25)
+    tr_unp.on_hit_group(0.0, n_hits=1, total_dmg=100.0, light_dmg=100.0)
+    assert tr_unp.ailment_probs(0.5)[0] == pytest.approx(1.0 - 0.75 * 0.75)
+
+    tr_rep = dataclasses.replace(tr_pop)
+    assert tr_rep.ailment_probs(0.5)[0] == pytest.approx(0.25)
+    tr_rep.on_hit_group(0.0, n_hits=1, total_dmg=100.0, light_dmg=100.0)
+    assert tr_rep.ailment_probs(0.5)[0] == pytest.approx(1.0 - 0.75 * 0.75)
+    # Shared list mutated via tr_rep also stays consistent on tr_pop via _ver check!
+    assert tr_pop.ailment_probs(0.5)[0] == pytest.approx(1.0 - 0.75 * 0.75)
