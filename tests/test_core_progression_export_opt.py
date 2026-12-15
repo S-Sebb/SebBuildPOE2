@@ -823,3 +823,408 @@ def test_generate_jewel_candidates_and_optimize_loadout_roll_policy():
     assert len(unique_fams) == len(set(unique_fams))
     assert any(isinstance(jw, je.PrismOfBeliefJewel) and jw.level_bonus == 3 for jw in opt_res.jewels)
     assert any(isinstance(jw, je.HeartOfTheWellJewel) for jw in opt_res.jewels)
+
+
+# ===========================================================================
+# 5. Adversarial regression tests for PR #17 dual-review fixes (Items 1-18)
+# ===========================================================================
+
+
+def test_review_a1_a2_a3_gem_meta_min_level_variable_width_and_wrapped_quality():
+    # A.1: Explicit gem level below min_level rejected (Worldcutter min Lv11, req char Lv41)
+    wc = gm.get_gem_meta("Worldcutter")
+    with pytest.raises(ValueError, match="below minimum gem level"):
+        wc.req_at_level(1)
+    errs_lv1 = gm.validate_skill_bar_legality(
+        [gm.SkillBarEntry("Worldcutter", (), level=1)], char_lv=1, attrs=(10, 10, 10)
+    )
+    assert any("below minimum gem level Lv11" in e for e in errs_lv1)
+    assert any("requires character Lv41" in e for e in errs_lv1)
+
+    # A.2: Variable-width level table (Bloodied Blade drops a column at Lv8) parses ALL levels 1..20
+    bb = gm.get_gem_meta("Bloodied Blade")
+    assert set(bb.level_table.keys()) == set(range(1, 21))
+    assert bb.level_table[8] == gm.GemLevelReq(8, 26, 28, 28, 0)
+    assert bb.level_table[20] == gm.GemLevelReq(20, 90, 86, 86, 0)
+    all_meta = gm.load_all_gem_meta()
+    assert [x.name for x in all_meta.values() if not x.is_support and x.level_table and max(x.level_table) < 20] == []
+
+    # A.3: Wrapped multi-line quality effects rejoin cleanly without bare range fragments
+    hoi = gm.get_gem_meta("Herald of Ice")
+    assert hoi.quality_effects == (
+        "Explosion radius is (0 — 0.4) metres",
+        "Buff grants (0 — 20)% increased Cold damage",
+    )
+    bon = gm.get_gem_meta("Blade of Night")
+    assert bon.quality_effects == ("Gains (0 — 20)% of damage as Chaos damage",)
+    for gem in all_meta.values():
+        for q_line in gem.quality_effects:
+            assert q_line not in ("—", "(0", "+(0", "(-")
+
+
+def test_review_b4_b5_b6_b7_b8_progression_adversarial():
+    # B.4: Disconnected passive removal counts toward respec & flip budget
+    tr_ids = [str(i) for i in range(1, 20)]
+    res_disc_a12 = prog.plan_stage_travel_attributes(
+        {"Act 1": tr_ids[:4], "Act 2": tr_ids[:5]},
+        {"Act 1": (5, 5, 5), "Act 2": (5, 5, 5)},
+        travel_node_ids=tr_ids,
+        base_attrs=(10, 10, 10),
+        stage_disconnected_nodes={"Act 1": ["999"], "Act 2": []},
+    )
+    assert res_disc_a12.respec_reports["Act 1 → Act 2"].removed_count == 1
+    assert any("exceeds limit 0" in e for e in res_disc_a12.errors)
+    with pytest.raises(m.StageRespecError, match="exceeds limit 0"):
+        prog.plan_stage_travel_attributes(
+            {"Act 1": tr_ids[:4], "Act 2": tr_ids[:5]},
+            {"Act 1": (5, 5, 5), "Act 2": (5, 5, 5)},
+            travel_node_ids=tr_ids,
+            base_attrs=(10, 10, 10),
+            stage_disconnected_nodes={"Act 1": ["999"], "Act 2": []},
+            strict=True,
+        )
+
+    # B.5: Independent WS1 & WS2 validation catches WS2-only self-equip & WS2-only gem shortfall (no cross-set grant leak)
+    ws2_self_loop = [
+        v.GearAttributeSpec("Weapon2", "WS2 Greatsword", req_str=100, grant_str=100, weapon_sets=frozenset({2})),
+    ]
+    res_ws2 = prog.plan_stage_travel_attributes(
+        {"Early": tr_ids[:4]},
+        {"Early": (0, 0, 0)},
+        travel_node_ids=tr_ids,
+        base_attrs=(0, 0, 0),
+        stage_gear_specs={"Early": ws2_self_loop},
+        stage_active_gems={
+            "Early": [v.ActiveGemRequirement("Worldcutter", level=20, req_dex=120, weapon_sets=frozenset({2}))]
+        },
+    )
+    assert any("Weapon Set 2" in e and "cannot self-equip" in e for e in res_ws2.errors)
+    assert any("Weapon Set 2" in e and "Worldcutter" in e for e in res_ws2.errors)
+
+    # B.6: validate_stage_progression ALWAYS runs even without tree_graph:
+    #   - rejects 99 Early passives (budget 98, zero Expedition Boons)
+    #   - rejects Act 1 -> Act 2 removal even if respec_limits passes None to try to loosen it
+    #   - rejects unknown stage transition
+    over_99 = [str(i) for i in range(1, 100)]
+    res_over = prog.plan_stage_travel_attributes(
+        {"Early": over_99},
+        {"Early": (0, 0, 0)},
+        travel_node_ids=[],
+        base_attrs=(10, 10, 10),
+    )
+    assert any("exceeds budget 98" in e for e in res_over.errors)
+
+    res_loosen = prog.plan_stage_travel_attributes(
+        {"Act 1": tr_ids[:4], "Act 2": tr_ids[:3]},
+        {"Act 1": (0, 0, 0), "Act 2": (0, 0, 0)},
+        travel_node_ids=tr_ids,
+        base_attrs=(10, 10, 10),
+        respec_limits={"Act 1 -> Act 2": None},
+    )
+    assert any("exceeds limit 0" in e for e in res_loosen.errors)
+
+    res_unk = prog.plan_stage_travel_attributes(
+        {"FooStage": tr_ids[:2], "BarStage": tr_ids[:2]},
+        {"FooStage": (0, 0, 0), "BarStage": (0, 0, 0)},
+        travel_node_ids=tr_ids,
+        base_attrs=(10, 10, 10),
+    )
+    assert any("unknown stage transition" in e for e in res_unk.errors)
+
+    # grow_campaign_progression rejects duplicate stage names
+    root, adj, chain = _build_chain_graph(12)
+    with pytest.raises(ValueError, match="Duplicate stage name"):
+        prog.grow_campaign_progression(chain[:10], [("Act 1", 3), ("Act 1", 5)], root, adj)
+
+    # B.7: Unallocated / duplicate / non-regular jewel socket rejected for Time-Lost deltas
+    geom = je.get_default_geometry()
+    sid = min(geom.regular_jewel_sockets, key=int)
+    attr_near = next(nid for nid in geom.nodes_in_circle(sid, "small") if geom.nodes[nid].get("isGenericAttribute"))
+    tl_unalloc = je.TimeLostJewel(base_type="Emerald", socket_nid=sid, radius_tier="small", small_effect_pct=20.0)
+    with pytest.raises(ValueError, match="not allocated"):
+        prog.compute_time_lost_travel_ratios([attr_near], [tl_unalloc], geom=geom)
+    # Duplicate socket rejected
+    with pytest.raises(ValueError, match="duplicate occupancy"):
+        prog.compute_time_lost_travel_ratios([sid, attr_near], [tl_unalloc, tl_unalloc], geom=geom)
+    # In plan_stage_travel_attributes, unallocated socket fails strict validation AND grants 0 delta
+    res_unalloc_tl = prog.plan_stage_travel_attributes(
+        {"Early": [attr_near]},
+        {"Early": (5, 0, 0)},
+        travel_node_ids=[attr_near],
+        base_attrs=(0, 0, 0),
+        stage_jewels={"Early": [tl_unalloc]},
+        geom=geom,
+    )
+    assert any("not allocated" in e for e in res_unalloc_tl.errors)
+    assert res_unalloc_tl.attrs_by_stage["Early"][0] == 5  # NOT 6!
+
+    # B.8: exclusive_branch ONLY strips removed target's stem (never unrelated leaves) & refuses to drop protected descendants
+    nodes_two_wings = set(chain[:6]) | {"101", "102", "103", "201", "202", "203"}
+    # No protected nodes on other leaves ('6', '203') — pruning '103' MUST still leave '6' and '201..203' untouched!
+    assert prog.exclusive_branch(nodes_two_wings, "103", root, adj) == {"101", "102", "103"}
+    # Removing ancestor '101' when descendant '103' is protected MUST return empty set (refuse to prune!)
+    assert prog.exclusive_branch(nodes_two_wings, "101", root, adj, protected={"103"}) == set()
+
+
+def test_review_c9_c10_c11_c12_c13_stage_export_adversarial(tmp_path: Path):
+    geom = je.get_default_geometry()
+    tg = TreeGraph("Duelist", ascendancy_id="Duelist1", roots=["50986"])
+    sid = min(
+        (n for n in tg.eff_nodes if tg.eff_nodes[n].get("isJewelSocket") and tg.root_dist.get(n, 999) <= 12),
+        key=int,
+    )
+    backbone = topt.route_steiner_tree("50986", [sid], tg.adj)
+    ks_name = next(
+        name for name in sorted(geom.keystones) if len(geom.from_nothing_allocatable(name) - set(backbone)) >= 1
+    )
+    legal_disc = min(geom.from_nothing_allocatable(ks_name) - set(backbone), key=int)
+
+    # C.9: RareJewelPoolSpec.template used cleanly (no AttributeError) & verbatim PoE2DB text prioritized
+    ruby_rare = je.StandardRareJewel(
+        base_type="Ruby",
+        socket_nid=sid,
+        mods=(
+            je.RareJewelMod("inc_phys", 10.0, "prefix", 0.5),
+            je.RareJewelMod("max_rage", 2.0, "prefix", 0.5),
+        ),
+    )
+    pob_rare = se.format_pob2_jewel(ruby_rare, geom=geom)
+    assert "10% increased Global Physical Damage" in pob_rare
+    assert "+2 to Maximum Rage" in pob_rare
+
+    # C.10: Duplicate sockets & Limit: 1 violations rejected BEFORE building socket map
+    fn_jw = je.FromNothingJewel(keystone_name=ks_name, socket_nid=sid)
+    prism_dup_sock = je.PrismOfBeliefJewel(skill_name="Worldcutter", level_bonus=2, socket_nid=sid)
+    with pytest.raises(ValueError, match="Duplicate jewel socket"):
+        se.build_stage_passives_with_jewels(
+            backbone, [], {}, [fn_jw, prism_dup_sock], disconnected_nodes=[legal_disc], geom=geom
+        )
+
+    # Disconnected node overlapping reg_nodes rejected
+    with pytest.raises(ValueError, match="Illegal disconnected passive"):
+        se.build_stage_passives_with_jewels(
+            backbone + [legal_disc], [], {}, [fn_jw], disconnected_nodes=[legal_disc], geom=geom
+        )
+
+    # From Nothing socket allocated on WS2 IS recognized for disconnected-node validation
+    shared_no_sid = [n for n in backbone if n != sid]
+    p_ws2_fn = se.build_stage_passives_with_jewels(
+        shared_no_sid, [], {}, [fn_jw], disconnected_nodes=[legal_disc], ws2_nodes=[sid], geom=geom
+    )
+    assert any(p.get("unique_name") == "From Nothing" and p.get("weapon_set") == 2 for p in p_ws2_fn)
+
+    # C.13: zh-TW dmg label, invalid travel code rejection, unknown node rejection, int asc_notes keys, support braces
+    assert "dmg" in se.DEFAULT_TRAVEL_LABELS_ZH_TW
+    attr_nid = next(n for n in backbone if geom.nodes[n].get("isGenericAttribute"))
+    with pytest.raises(ValueError, match="Invalid travel attribute code"):
+        se.build_stage_passives_with_jewels(backbone, [], {attr_nid: "bogus"}, geom=geom)
+    with pytest.raises(ValueError, match="Unknown passive node ID"):
+        se.build_stage_passives_with_jewels(backbone + ["999999999"], [], {}, geom=geom)
+    p_asc = se.build_stage_passives_with_jewels(backbone, [62386], {}, asc_notes={62386: "Start note"}, geom=geom)
+    assert any(p.get("additional_text") == "Start note" for p in p_asc)
+
+    # Unbalanced braces inside support_skills[*].additional_text caught
+    with pytest.raises(ValueError, match="support_skills"):
+        se.assemble_build_stage_doc(
+            name="Bad Support Brace",
+            ascendancy="Duelist1",
+            passives=p_asc,
+            skills=[
+                {
+                    "id": gm.get_gem_meta("Worldcutter").metadata_id,
+                    "support_skills": [
+                        {"id": gm.get_gem_meta("Heft").metadata_id, "additional_text": "<orange>{UNCLOSED"}
+                    ],
+                }
+            ],
+            inventory_slots=[],
+        )
+
+    # C.11 & C.13: Repeated skill names across weapon sets validated per-occurrence + point_budget enforced
+    rep_stage = se.PobStageSpec(
+        title="Repeated Skills Stage",
+        char_level=95,
+        class_id=3,
+        ascend_class_id=1,
+        nodes=backbone,
+        travel_map={attr_nid: "STR"},  # uppercase normalized case-insensitively
+        skills=[
+            se.PobSkillSpec("Worldcutter", level=20, supports=("Heft",), weapon_sets=frozenset({1}), label="WC Set I"),
+            se.PobSkillSpec(
+                "Worldcutter", level=20, supports=("Burgeon II",), weapon_sets=frozenset({2}), label="WC Set II"
+            ),
+        ],
+        point_budget=len(backbone),
+    )
+    xml_rep = se.build_pob2_xml_with_weapon_sets(
+        [rep_stage], class_name="Duelist", ascend_class_name="Master at Arms", geom=geom, validate=True
+    )
+    parsed_sks = ET.fromstring(xml_rep).findall("./Skills/SkillSet/Skill")
+    assert [(e.attrib["set1"], e.attrib["set2"]) for e in parsed_sks] == [("true", "false"), ("false", "true")]
+
+    # point_budget overflow rejected
+    over_budget_stage = se.PobStageSpec(
+        title="Over Budget",
+        char_level=95,
+        class_id=3,
+        ascend_class_id=1,
+        nodes=backbone,
+        skills=[],
+        point_budget=1,
+    )
+    with pytest.raises(ValueError, match="exceeding point_budget"):
+        se.build_pob2_xml_with_weapon_sets(
+            [over_budget_stage], class_name="Duelist", ascend_class_name="Master at Arms", geom=geom
+        )
+
+    # C.12 & C.13: sync_pob_links_and_manifest validates IN MEMORY before touching disk & preserves key order
+    pob_dir = tmp_path / "pob2_atomic"
+    pob_dir.mkdir()
+    existing_xml = pob_dir / "keep.xml"
+    existing_xml.write_text("SENTINEL_EXISTING_XML", encoding="utf-8")
+    with pytest.raises(ValueError, match="PoB2 export verification failed"):
+        se.sync_pob_links_and_manifest("<NotValidXml", pob_dir=pob_dir, stem="keep", link_key="k", upload=False)
+    assert existing_xml.read_text(encoding="utf-8") == "SENTINEL_EXISTING_XML"
+
+    links_fp = pob_dir / "pob_links.json"
+    links_fp.write_text(json.dumps({"z_first": "https://a", "a_second": "https://b"}, indent=2) + "\n")
+    se.sync_pob_links_and_manifest(
+        xml_rep,
+        pob_dir=pob_dir,
+        stem="keep",
+        link_key="m_third",
+        upload=True,
+        upload_fn=lambda _c: "https://c",
+    )
+    assert list(json.loads(links_fp.read_text()).keys()) == ["z_first", "a_second", "m_third"]
+
+
+def test_review_d14_d15_d16_d17_d18_tree_opt_helpers_adversarial():
+    root, adj, _chain = _build_chain_graph(12)
+
+    # D.14: route_steiner_tree rejects unknown, unreachable (max_hops), or over-budget mandatory targets
+    with pytest.raises(ValueError, match="Unknown mandatory"):
+        topt.route_steiner_tree(root, ["999999"], adj)
+    with pytest.raises(ValueError, match="Unable to route mandatory"):
+        topt.route_steiner_tree(root, ["10"], adj, max_hops=3)
+    with pytest.raises(ValueError, match="Unable to route mandatory"):
+        topt.route_steiner_tree(root, ["103", "203"], adj, point_budget=5)
+    # Optional targets ARE skipped gracefully when over budget
+    st_opt = topt.route_steiner_tree(root, ["3"], adj, opt_targets=["12"], point_budget=4)
+    assert set(st_opt) == {"1", "2", "3"}
+
+    # D.15: prune_tree_to_budget works cleanly on a pure cycle (0 degree-1 leaves!)
+    cyc_adj = {"0": ["1", "3"], "1": ["0", "2"], "2": ["1", "3"], "3": ["2", "0"]}
+    pruned_cyc = topt.prune_tree_to_budget(
+        {"1", "2", "3"},
+        budget=2,
+        start_nid="0",
+        adj=cyc_adj,
+        eval_fn=lambda ns: sum({"1": 10.0, "2": 1.0, "3": 10.0}[x] for x in ns),
+    )
+    assert pruned_cyc == ["1", "3"]
+    assert prog.verify_connected(pruned_cyc, "0", cyc_adj)
+
+    # D.16: local_branch_swap_search keeps protected descendants intact & does NOT double-count disconnected nodes
+    # Linear chain 0-1-2-3-4 where '3' is already allocated as disconnected; budget=4 should be able to reach '4' via '2','3'!
+    lin_adj = {"0": ["1"], "1": ["0", "2"], "2": ["1", "3"], "3": ["2", "4"], "4": ["3"]}
+    ls_disc = topt.local_branch_swap_search(
+        {"1", "3"},
+        budget=4,
+        candidate_pool=["4"],
+        start_nid="0",
+        adj=lin_adj,
+        eval_fn=lambda ns: sum({"1": 1.0, "2": 1.0, "3": 10.0, "4": 100.0}[x] for x in ns),
+        disconnected_allowed={"3"},
+    )
+    assert set(ls_disc.alloc_nodes) == {"1", "2", "3", "4"}
+    # Protected descendant '103' cannot be dropped when swapping ancestor '101'
+    ls_prot = topt.local_branch_swap_search(
+        {"1", "2", "3", "101", "102", "103"},
+        budget=6,
+        candidate_pool=["101", "203"],
+        start_nid=root,
+        adj=adj,
+        eval_fn=lambda ns: sum({"203": 500.0, "202": 1.0, "201": 1.0}.get(x, 1.0) for x in ns),
+        protected={"103"},
+    )
+    assert "103" in ls_prot.alloc_nodes
+
+    # D.17: trim_leaves_for_disconnected guards bare str, protects base & disc overlap, enforces dead-end at every step
+    with pytest.raises(TypeError, match="bare str"):
+        topt.trim_leaves_for_disconnected(["1", "2", "3"], "103", root, adj, lambda _u: 1.0)
+    # Overlap: '103' is in BOTH base and add_disconnected -> must NOT trim '103' away when trimming 1 for '203'!
+    trimmed_ov = topt.trim_leaves_for_disconnected(
+        ["1", "2", "3", "4", "101", "102", "103"],
+        add_disconnected=["103", "203"],
+        start_nid=root,
+        adj=adj,
+        score_fn=lambda u: 0.01 if u == "103" else 5.0,
+        protect_sockets_and_keystones=False,
+    )
+    assert trimmed_ov is not None
+    assert "103" in trimmed_ov
+    assert len(set(trimmed_ov) | {"103", "203"}) == 7  # exact original budget preserved!
+
+    # Multi-step dead-end enforcement: n_trim=2 on 0-1-2-3-(4-5, 101-102) with '101' in avoid_dead_end_nodes and protected
+    # Even on step 1 (rem=2), '102' must NOT be peeled since '101' is protected & avoid_dead!
+    trimmed_2 = topt.trim_leaves_for_disconnected(
+        ["1", "2", "3", "4", "5", "101", "102"],
+        add_disconnected=2,
+        start_nid=root,
+        adj=adj,
+        score_fn=lambda u: 0.01 if u == "102" else 2.0,
+        protected={"101"},
+        avoid_dead_end_nodes={"101"},
+        protect_sockets_and_keystones=False,
+    )
+    assert trimmed_2 == ["1", "2", "3", "101", "102"]
+
+    # D.18: fractional realistic_roll_value + optimize_jewel_loadout edge cases
+    assert topt.realistic_roll_value(1.0, 1.5, "late") == pytest.approx(1.3)
+    assert topt.realistic_roll_value(1.0, 1.5, "chase") == pytest.approx(1.4)
+
+    geom = je.get_default_geometry()
+    sid = min(geom.regular_jewel_sockets, key=int)
+    far_notable = min(geom.anointable_notables.keys(), key=int)
+    far_notable_name = str(geom.anointable_notables[far_notable]["name"])
+
+    # Empty candidates MUST NOT bypass disconnected_nodes legality!
+    with pytest.raises(ValueError, match="No legal jewel loadout"):
+        topt.optimize_jewel_loadout(
+            {}, "chase", allocated_nodes=[sid], eval_fn=lambda _c: 1.0, geom=geom, disconnected_nodes=[far_notable]
+        )
+
+    # Empty socket candidate list raises clearly unless allow_empty_sockets=True
+    with pytest.raises(ValueError, match="empty jewel candidate list"):
+        topt.optimize_jewel_loadout({sid: []}, "chase", allocated_nodes=[sid], eval_fn=lambda _c: 1.0, geom=geom)
+    res_allow_empty = topt.optimize_jewel_loadout(
+        {sid: []}, "chase", allocated_nodes=[sid], eval_fn=lambda _c: 42.0, geom=geom, allow_empty_sockets=True
+    )
+    assert res_allow_empty.jewels == () and res_allow_empty.score == 42.0
+
+    # Integer socket keys + top_k_per_socket without proxy_score_fn
+    c1 = je.PrismOfBeliefJewel("Worldcutter", 1, sid)
+    c2 = je.PrismOfBeliefJewel("Worldcutter", 2, sid)
+    res_topk = topt.optimize_jewel_loadout(
+        {int(sid): [c1, c2]},
+        "chase",
+        allocated_nodes=[sid],
+        eval_fn=lambda combo: float(combo[0].level_bonus),  # type: ignore[union-attr]
+        geom=geom,
+        top_k_per_socket=1,
+    )
+    assert res_topk.evaluated_count == 1
+    assert res_topk.jewels == (c1,)
+
+    # Duplicate amulet_anoint vs tree notable rejected EVEN when enforce_roll_policy=False
+    with pytest.raises(ValueError, match="No legal jewel loadout"):
+        topt.optimize_jewel_loadout(
+            {sid: [c1]},
+            "chase",
+            allocated_nodes=[sid, far_notable],
+            eval_fn=lambda _c: 1.0,
+            geom=geom,
+            amulet_anoint=far_notable_name,
+            enforce_roll_policy=False,
+        )

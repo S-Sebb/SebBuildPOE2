@@ -194,8 +194,13 @@ class GemMeta:
         )
 
     def req_at_level(self, level: int) -> GemLevelReq:
-        """Return exact PoE2DB requirements at intrinsic gem ``level`` (Lv21+ inherits Lv20 reqs)."""
+        """Return exact PoE2DB requirements at intrinsic gem ``level`` (Lv21+ inherits Lv20 reqs).
+
+        Raises ``ValueError`` if ``level < self.min_level`` (e.g. Worldcutter Lv1 when min level is 11).
+        """
         lv = int(level)
+        if lv < self.min_level:
+            raise ValueError(f"Gem {self.name!r} level {lv} is below minimum gem level {self.min_level}")
         if lv in self.level_table:
             return self.level_table[lv]
         if lv >= 21 and 20 in self.level_table:
@@ -261,11 +266,16 @@ class SkillBarEntry:
 
 
 def _parse_level_table(txt: str) -> dict[int, GemLevelReq]:
-    """Parse exact per-level ``(req_level, req_str, req_dex, req_int)`` from PoE2DB ``Level Effect``."""
+    """Parse exact per-level ``(req_level, req_str, req_dex, req_int)`` from PoE2DB ``Level Effect``.
+
+    Handles variable-width trailing stat columns (e.g. ``Bloodied_Blade.txt`` where an optional stat column
+    disappears at Lv8) by matching leading requirement columns ``(Level, Requires Level, Str?, Dex?, Int?)``
+    independently of trailing columns across intrinsic levels 1..20.
+    """
     idx = txt.find("Level Effect /")
     if idx == -1:
         return {}
-    chunk = txt[idx : idx + 24000]
+    chunk = txt[idx : idx + 28000]
     lines = [ln.strip() for ln in chunk.splitlines() if ln.strip()]
     if len(lines) < 5 or lines[1] != "Level":
         return {}
@@ -275,82 +285,305 @@ def _parse_level_table(txt: str) -> dict[int, GemLevelReq]:
     for ci, cname in enumerate(lines[1:7]):
         if cname in ("Str", "Dex", "Int"):
             attr_indices[cname.lower()] = ci
+    min_row_len = max([2] + [ci + 1 for ci in attr_indices.values()])
 
-    # Locate the first data row by finding a consistent (lv, lv+1, lv+2) stride of columns
+    def _valid_row_at(
+        pos: int, expected_lv: int, prev_req: int, prev_attrs: tuple[int, int, int]
+    ) -> GemLevelReq | None:
+        if pos + min_row_len > len(lines):
+            return None
+        if lines[pos] != str(expected_lv) or not lines[pos + 1].isdigit():
+            return None
+        req_lv = int(lines[pos + 1])
+        # PoE2 Lv1 gems may list Requires Level 0 or 1; all other levels match GEM_REQ_LV (<= 95, non-decreasing)
+        exp_req = GEM_REQ_LV.get(expected_lv)
+        if expected_lv == 1:
+            if req_lv not in (0, 1):
+                return None
+        elif exp_req is not None:
+            if req_lv != exp_req:
+                return None
+        elif not (prev_req <= req_lv <= 95):
+            return None
+        if req_lv < prev_req:
+            return None
+
+        vals = {"str": 0, "dex": 0, "int": 0}
+        for aname, ci in attr_indices.items():
+            tok = lines[pos + ci]
+            if not tok.isdigit():
+                return None
+            v_int = int(tok)
+            if not (0 <= v_int <= 220):
+                return None
+            vals[aname] = v_int
+        ps, pd, pi = prev_attrs
+        if vals["str"] < ps or vals["dex"] < pd or vals["int"] < pi:
+            return None
+        return GemLevelReq(expected_lv, req_lv, vals["str"], vals["dex"], vals["int"])
+
+    # Locate the first valid data row (lv0 in 1..20) confirmed by lv0+1 (and lv0+2 if <=20)
     start_pos: int | None = None
-    ncols: int | None = None
-    max_header_scan = min(len(lines) - 4, 80)
-    for pos in range(3, max_header_scan):
+    first_req: GemLevelReq | None = None
+    first_stride: int = min_row_len
+    max_header_scan = min(len(lines) - min_row_len, 90)
+    for pos in range(2, max_header_scan):
         ln = lines[pos]
         if not ln.isdigit():
             continue
         lv0 = int(ln)
         if not (1 <= lv0 <= 20):
             continue
-        if not lines[pos + 1].isdigit():
+        r0 = _valid_row_at(pos, lv0, 0, (0, 0, 0))
+        if r0 is None:
             continue
-        r0 = int(lines[pos + 1])
-        if not (0 <= r0 <= 95):
-            continue
-        for k in range(2, min(28, len(lines) - pos - 1)):
-            if lines[pos + k] == str(lv0 + 1) and lines[pos + k + 1].isdigit():
-                r1 = int(lines[pos + k + 1])
-                if r0 <= r1 <= 95:
-                    if pos + 2 * k + 1 < len(lines):
-                        if lines[pos + 2 * k] == str(lv0 + 2) and lines[pos + 2 * k + 1].isdigit():
-                            r2 = int(lines[pos + 2 * k + 1])
-                            if r1 <= r2 <= 95:
-                                start_pos = pos
-                                ncols = k
-                                break
-                    elif lv0 + 1 >= 20:
-                        start_pos = pos
-                        ncols = k
-                        break
-        if start_pos is not None:
+        if lv0 == 20:
+            start_pos = pos
+            first_req = r0
+            break
+        # Find next row lv0+1 within plausible column stride
+        found_next = False
+        for k in range(min_row_len, min(30, len(lines) - pos - min_row_len + 1)):
+            r1 = _valid_row_at(pos + k, lv0 + 1, r0.req_level, (r0.req_str, r0.req_dex, r0.req_int))
+            if r1 is None:
+                continue
+            if lv0 + 1 == 20:
+                found_next = True
+                first_stride = k
+                break
+            # Confirm lv0+2 exists within +/- 4 columns of stride k (handles variable-width rows!)
+            for k2 in range(max(min_row_len, k - 4), min(30, len(lines) - (pos + k) - min_row_len + 1)):
+                r2 = _valid_row_at(pos + k + k2, lv0 + 2, r1.req_level, (r1.req_str, r1.req_dex, r1.req_int))
+                if r2 is not None:
+                    found_next = True
+                    first_stride = k
+                    break
+            if found_next:
+                break
+        if found_next:
+            start_pos = pos
+            first_req = r0
             break
 
-    if start_pos is None or ncols is None:
+    if start_pos is None or first_req is None:
         return {}
 
-    table: dict[int, GemLevelReq] = {}
+    table: dict[int, GemLevelReq] = {first_req.level: first_req}
     cur = start_pos
-    exp_lv = int(lines[start_pos])
-    # PoE2DB Level Effect tables only include Requires Level / Str / Dex / Int columns on intrinsic levels 1..20;
-    # rows 21+ omit those columns and inherit Lv20 requirements.
-    while cur + ncols <= len(lines) and lines[cur] == str(exp_lv) and exp_lv <= 20:
-        row = lines[cur : cur + ncols]
-        if not row[1].isdigit():
+    prev = first_req
+    cur_stride = first_stride
+
+    for exp_lv in range(first_req.level + 1, 21):
+        # Search starting at expected stride first (exact match when width is constant), then nearby widths
+        candidate_offsets = [cur_stride] + [
+            off
+            for delta in range(1, 22)
+            for off in (cur_stride - delta, cur_stride + delta)
+            if min_row_len <= off <= 30
+        ]
+        matched_pos: int | None = None
+        matched_req: GemLevelReq | None = None
+        for off in candidate_offsets:
+            cand_pos = cur + off
+            r = _valid_row_at(cand_pos, exp_lv, prev.req_level, (prev.req_str, prev.req_dex, prev.req_int))
+            if r is not None:
+                matched_pos = cand_pos
+                matched_req = r
+                break
+        if matched_pos is None or matched_req is None:
             break
-        req_lv = int(row[1])
-        rs = int(row[attr_indices["str"]]) if "str" in attr_indices and row[attr_indices["str"]].isdigit() else 0
-        rd = int(row[attr_indices["dex"]]) if "dex" in attr_indices and row[attr_indices["dex"]].isdigit() else 0
-        ri = int(row[attr_indices["int"]]) if "int" in attr_indices and row[attr_indices["int"]].isdigit() else 0
-        table[exp_lv] = GemLevelReq(exp_lv, req_lv, rs, rd, ri)
-        cur += ncols
-        exp_lv += 1
+        cur_stride = matched_pos - cur
+        cur = matched_pos
+        prev = matched_req
+        table[exp_lv] = matched_req
+
     return table
 
 
+_ZERO_BOUND_RANGE_RE = re.compile(r"[+-]?\(\s*(?:0\s*[—–-]\s*\d+(?:\.\d+)?|-\d+(?:\.\d+)?\s*[—–-]\s*0)\s*\)")
+_ANY_RANGE_RE = re.compile(r"[+-]?\(\s*-?\d+(?:\.\d+)?\s*[—–-]\s*-?\d+(?:\.\d+)?\s*\)")
+
+
+def _clean_joined_quality_text(tokens: Sequence[str]) -> str:
+    text = " ".join(tokens)
+    text = re.sub(r"\(\s+", "(", text)
+    text = re.sub(r"\s+\)", ")", text)
+    text = re.sub(r"\s*([—–])\s*", " — ", text)
+    text = re.sub(r"\)\s*%", ")%", text)
+    text = re.sub(r"\s+([,.:])", r"\1", text)
+    return " ".join(text.split())
+
+
 def _parse_quality_effects(head: str) -> tuple[str, ...]:
-    """Extract verbatim lines under ``Additional Effects From Quality:``."""
+    """Extract clean, rejoined quality effect lines under ``Additional Effects From Quality:``."""
     marker = "Additional Effects From Quality:"
     idx = head.find(marker)
     if idx == -1:
         return ()
     tail = head[idx + len(marker) :]
-    lines: list[str] = []
+    raw_lines: list[str] = []
     for raw in tail.splitlines():
         s = raw.strip()
         if not s:
             continue
         if s.startswith(("Skills can be managed", "Place into a Skill", "Show hidden stats")):
             break
-        # Stop at sub-skill headers (e.g. "Blood-Enhanced", "Sand-Enhanced", "Strike")
-        if lines and re.fullmatch(r"[A-Z][A-Za-z -]{2,30}", s) and "%" not in s and not any(ch.isdigit() for ch in s):
+        raw_lines.append(s)
+
+    if not raw_lines:
+        return ()
+
+    is_wrapped = any(
+        ln in ("—", "–", "(0", "+(0", "-(0")
+        or (ln.startswith("(") and ")" not in ln)
+        or (ln.startswith("(-") and ")" not in ln)
+        or ln.startswith("%")
+        for ln in raw_lines[:15]
+    )
+
+    if not is_wrapped:
+        out: list[str] = []
+        for s in raw_lines:
+            if out and re.fullmatch(r"[A-Z][A-Za-z -]{2,30}", s) and "%" not in s and not any(ch.isdigit() for ch in s):
+                break
+            out.append(s)
+        return tuple(out)
+
+    # Multi-line HTML dump: coalesce range triples ("(0", "—", "20)") first
+    merged_tokens: list[str] = []
+    i = 0
+    while i < len(raw_lines):
+        tok = raw_lines[i]
+        if (
+            i + 2 < len(raw_lines)
+            and ("(" in tok and ")" not in tok)
+            and raw_lines[i + 1] in ("—", "–", "-")
+            and ")" in raw_lines[i + 2]
+        ):
+            merged_tokens.append(f"{tok} — {raw_lines[i + 2]}")
+            i += 3
+        else:
+            merged_tokens.append(tok)
+            i += 1
+
+    # Walk tokens into complete quality effect statements, stopping before any sub-skill section
+    effects: list[str] = []
+    cur_buf: list[str] = []
+    cur_has_zero_range = False
+    subskill_markers = ("Critical Hit", "Attack Damage:", "Attack Time:", "Cast Time:", "Cost:", "Mana")
+
+    for idx_t, tok in enumerate(merged_tokens):
+        if any(tok.startswith(sm) for sm in subskill_markers):
+            # Drop any trailing sub-skill title already buffered after the last completed effect
+            if cur_buf and not cur_has_zero_range:
+                cur_buf.clear()
             break
-        lines.append(s)
-    return tuple(lines)
+
+        has_any_range = bool(_ANY_RANGE_RE.search(tok))
+        has_zero_range = bool(_ZERO_BOUND_RANGE_RE.search(tok))
+        # A non-zero-anchored range (e.g. "(41 — 47)") or bare numeric stat right after a title indicates a sub-skill
+        if has_any_range and not has_zero_range:
+            if cur_buf and not cur_has_zero_range:
+                cur_buf.clear()
+            elif cur_buf and cur_has_zero_range:
+                while (
+                    len(cur_buf) > 1
+                    and not _ZERO_BOUND_RANGE_RE.search(cur_buf[-1])
+                    and cur_buf[-1] in ("have", "Supported", "Curses", "Curse", "deal", "deals", "gains", "grants")
+                ):
+                    cur_buf.pop()
+            break
+
+        # Detect sub-skill header: after finishing a zero-range effect, a capitalized header followed by a bare
+        # number (e.g. "Ambushing", "40", "% more") or sub-skill stat header marks the end of Quality effects
+        if cur_has_zero_range and idx_t + 1 < len(merged_tokens):
+            nxt = merged_tokens[idx_t + 1]
+            if (
+                re.fullmatch(r"[A-Z][A-Za-z -]{2,30}", tok)
+                and not tok.startswith(("Buff", "Grants", "Gains", "Marked", "Supported", "Consumes", "Explosion"))
+                and (
+                    re.fullmatch(r"[+-]?\d+(?:\.\d+)?%?", nxt)
+                    or any(nxt.startswith(sm) for sm in subskill_markers)
+                    or (bool(_ANY_RANGE_RE.search(nxt)) and not bool(_ZERO_BOUND_RANGE_RE.search(nxt)))
+                )
+            ):
+                effects.append(_clean_joined_quality_text(cur_buf))
+                cur_buf = []
+                cur_has_zero_range = False
+                break
+
+        # Start a new quality effect when current buffer already completed a zero-anchored range and a new
+        # effect opener appears (another zero-anchored range, or a capitalized clause starter when next tokens
+        # contain another zero-anchored range)
+        if cur_has_zero_range:
+            starts_new_range = has_zero_range
+            starts_new_clause = (
+                bool(re.match(r"^[A-Z]", tok))
+                and tok
+                not in (
+                    "Cold",
+                    "Fire",
+                    "Lightning",
+                    "Chaos",
+                    "Physical",
+                    "Elemental",
+                    "Attack",
+                    "Spell",
+                    "Melee",
+                    "Projectile",
+                    "Area",
+                    "Life",
+                    "Mana",
+                    "Energy",
+                    "Shield",
+                    "Evasion",
+                    "Armour",
+                    "Spirit",
+                    "Flask",
+                    "Charge",
+                    "Frenzy",
+                    "Power",
+                    "Endurance",
+                    "Blood",
+                    "Corrupted",
+                    "Heavy",
+                    "Stun",
+                    "Shock",
+                    "Freeze",
+                    "Chill",
+                    "Ignite",
+                    "Poison",
+                    "Bleed",
+                    "Bleeding",
+                    "Reservation",
+                    "Efficiency",
+                    "Speed",
+                    "Damage",
+                    "Duration",
+                    "Chance",
+                    "Critical",
+                    "Hit",
+                    "Hits",
+                    "Effect",
+                    "Curse",
+                    "Curses",
+                )
+                and any(_ZERO_BOUND_RANGE_RE.search(t) for t in merged_tokens[idx_t + 1 : idx_t + 7])
+            )
+            if starts_new_range or starts_new_clause:
+                effects.append(_clean_joined_quality_text(cur_buf))
+                cur_buf = [tok]
+                cur_has_zero_range = has_zero_range
+                continue
+
+        cur_buf.append(tok)
+        if has_zero_range:
+            cur_has_zero_range = True
+
+    if cur_buf and cur_has_zero_range:
+        effects.append(_clean_joined_quality_text(cur_buf))
+
+    return tuple(effects)
 
 
 def _parse_header_tags(head: str, name: str) -> tuple[str, ...]:
@@ -720,7 +953,12 @@ def validate_skill_bar_legality(
             else:
                 resolved_lv = max(gm.min_level, 20)
 
-        lv_req = gm.req_at_level(resolved_lv)
+        if resolved_lv < gm.min_level:
+            errors.append(f"Skill {gm.name!r} Lv{resolved_lv} is below minimum gem level Lv{gm.min_level}")
+            lv_req = gm.req_at_level(gm.min_level)
+        else:
+            lv_req = gm.req_at_level(resolved_lv)
+
         if char_lv is not None and lv_req.req_level > char_lv:
             errors.append(f"Skill {gm.name!r} Lv{resolved_lv} requires character Lv{lv_req.req_level} > Lv{char_lv}")
 

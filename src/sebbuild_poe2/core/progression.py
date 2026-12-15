@@ -149,8 +149,11 @@ def exclusive_branch(
 ) -> set[str]:
     """Return the exclusive branch removed when pruning ``root`` from ``nodes``.
 
-    Includes ``root``, any non-root nodes disconnected from ``start_nid`` once ``root`` is removed, and any
-    dangling degree-<=1 non-protected stem nodes that only existed to reach ``root``.
+    1. Finds ``root`` plus any nodes disconnected from ``start_nid`` when ``root`` is removed.
+    2. If any ``protected`` node would be disconnected, returns ``set()`` (refuses to prune).
+    3. Walks back ONLY along attachment neighbors of the removed subgraph, peeling dangling
+       degree-<=1 non-protected stem nodes that exclusively fed ``root`` (never touches
+       unrelated leaves elsewhere in the tree).
     """
     starts = _norm_roots(start_nid)
     target = str(root)
@@ -161,23 +164,31 @@ def exclusive_branch(
 
     rem = cur - {target}
     kept = connected_component(rem, starts, adj)
+    cut = cur - kept
 
-    changed = True
-    while changed:
-        changed = False
-        to_drop: list[str] = []
-        for u in _sort_nids(kept):
-            if u in prot:
+    # Never remove a branch that disconnects any protected descendant
+    if cut & prot:
+        return set()
+
+    # Walk strictly backward from the attachment points of `cut` into `kept`
+    frontier: set[str] = {nb for u in cut for nb in _neighbors(adj, u) if nb in kept}
+    while frontier:
+        next_frontier: set[str] = set()
+        for u in _sort_nids(frontier):
+            if u not in kept or u in prot:
                 continue
-            deg = sum(1 for nb in _neighbors(adj, u) if nb in kept)
-            if deg <= 1:
-                to_drop.append(u)
-        if to_drop:
-            for u in to_drop:
+            nbs_in_kept = [nb for nb in _neighbors(adj, u) if nb in kept]
+            if len(nbs_in_kept) <= 1:
                 kept.remove(u)
-            changed = True
+                cut.add(u)
+                for nb in nbs_in_kept:
+                    if nb in kept and nb not in prot:
+                        next_frontier.add(nb)
+        frontier = next_frontier
 
-    return cur - kept
+    # Invariant: every originally allocated protected node remains in `kept`
+    assert (prot & cur).issubset(kept), "exclusive_branch violated protected node invariant"
+    return cut
 
 
 # ===========================================================================
@@ -217,7 +228,11 @@ def grow_campaign_progression(
         return {}
 
     prev_budget = -1
+    seen_stage_names: set[str] = set()
     for sname, bud in items:
+        if sname in seen_stage_names:
+            raise ValueError(f"Duplicate stage name {sname!r} in stage_budgets")
+        seen_stage_names.add(sname)
         if bud < 0:
             raise ValueError(f"Stage {sname!r} has negative passive budget {bud}")
         if bud < prev_budget:
@@ -275,8 +290,11 @@ def grow_campaign_progression(
             raise RuntimeError(f"Stage {sname!r} failed connectivity verification")
         out[sname] = _sort_nids(cur)
 
-    # Final strict nesting assertion
+    # Verify every stage sits inside anchor_set and consecutive stages strictly nest with 0 removals
     stage_names = [sname for sname, _ in items]
+    for sname in stage_names:
+        if not set(out[sname]).issubset(anchor_set):
+            raise RuntimeError(f"Stage {sname!r} escaped anchor_nodes")
     for a, b in itertools.pairwise(stage_names):
         rep = m.measure_stage_respec(out[a], out[b])
         if rep.removed_count != 0:
@@ -290,29 +308,64 @@ def grow_campaign_progression(
 # ===========================================================================
 
 
+def _validate_stage_jewel_sockets(
+    alloc_set: set[str],
+    jewel_loadout: Sequence[je.Jewel],
+    geom: je.PassiveTreeGeometry,
+) -> list[str]:
+    """Validate that every jewel occupies a distinct, allocated, regular PoE2 1.0 jewel socket."""
+    errors: list[str] = []
+    seen_sockets: set[str] = set()
+    for idx, jw in enumerate(jewel_loadout):
+        sid = str(jw.socket_nid)
+        if sid not in geom.regular_jewel_sockets:
+            errors.append(f"Jewel #{idx} ({jw.family}): socket {sid!r} is not a regular PoE2 1.0 jewel socket")
+            continue
+        if sid not in alloc_set:
+            errors.append(f"Jewel #{idx} ({jw.family}): socket {sid!r} is not allocated in stage passive tree")
+            continue
+        if sid in seen_sockets:
+            errors.append(f"Jewel #{idx} ({jw.family}): duplicate occupancy of jewel socket {sid!r}")
+            continue
+        seen_sockets.add(sid)
+    return errors
+
+
 def compute_time_lost_travel_ratios(
     alloc_nodes: Iterable[str | int],
     jewel_loadout: Sequence[je.Jewel] | None,
     geom: je.PassiveTreeGeometry | None = None,
+    *,
+    strict_sockets: bool = True,
 ) -> dict[str, float]:
     """Return additive fractional effect modifier per allocated small node from ``TimeLostJewel`` loadouts.
 
-    Example: a ``Time-Lost`` jewel with ``+20%`` ``of Potency`` gives ``+0.20`` on small passives in radius; a
-    ``Grand`` jewel (``-25%`` small penalty) with ``+20%`` ``of Potency`` gives ``-0.05`` (net ``net_small_effect_pct``).
+    Validates socket eligibility (must be a regular PoE2 1.0 jewel socket), allocation (must be present in
+    ``alloc_nodes``), and distinctness (no duplicate sockets). When ``strict_sockets=True`` (default), raises
+    ``ValueError`` on invalid sockets; when ``False``, skips invalid jewels without applying their deltas.
     """
     if not jewel_loadout:
         return {}
     g = geom if geom is not None else je.get_default_geometry()
     alloc_set = {str(n) for n in alloc_nodes}
+    sock_errors = _validate_stage_jewel_sockets(alloc_set, jewel_loadout, g)
+    if sock_errors and strict_sockets:
+        raise ValueError("; ".join(sock_errors))
+
+    seen_sockets: set[str] = set()
     ratios: dict[str, float] = {}
     for jw in jewel_loadout:
+        sid = str(jw.socket_nid)
+        if sid not in g.regular_jewel_sockets or sid not in alloc_set or sid in seen_sockets:
+            continue
+        seen_sockets.add(sid)
         if not isinstance(jw, je.TimeLostJewel):
             continue
         net_pct = float(jw.net_small_effect_pct)
         if abs(net_pct) <= 1e-12:
             continue
         delta_ratio = net_pct / 100.0
-        for nid in g.nodes_in_circle(jw.socket_nid, jw.radius_tier):
+        for nid in g.nodes_in_circle(sid, jw.radius_tier):
             if nid not in alloc_set:
                 continue
             node = g.nodes.get(nid)
@@ -329,9 +382,11 @@ def compute_time_lost_travel_attr_deltas(
     travel_map: Mapping[str, str],
     jewel_loadout: Sequence[je.Jewel] | None,
     geom: je.PassiveTreeGeometry | None = None,
+    *,
+    strict_sockets: bool = True,
 ) -> tuple[int, int, int]:
     """Compute exact ``(delta_str, delta_dex, delta_int)`` from ``TimeLostJewel`` small-passive scaling on travel nodes."""
-    ratios = compute_time_lost_travel_ratios(alloc_nodes, jewel_loadout, geom=geom)
+    ratios = compute_time_lost_travel_ratios(alloc_nodes, jewel_loadout, geom=geom, strict_sockets=strict_sockets)
     if not ratios:
         return (0, 0, 0)
     ds = dd = di = 0.0
@@ -360,24 +415,50 @@ class TravelPlanResult:
     errors: list[str] = field(default_factory=list)
 
 
-def _stage_respec_limit(
+def _resolve_stage_respec_limit(
     prev_stage: str,
     next_stage: str,
     respec_limits: Mapping[str, int | None] | None,
-) -> int | None:
+) -> tuple[int | None, bool]:
+    """Return ``(effective_limit, is_known_transition)`` respecting global ``STAGE_RESPEC_LIMITS``.
+
+    An override in ``respec_limits`` may tighten a known global transition or specify a custom transition,
+    but can NEVER loosen a known global cap from ``core.mechanics.STAGE_RESPEC_LIMITS``.
+    """
     trans = m.stage_transition_name(prev_stage, next_stage)
-    norm_trans = " ".join(trans.replace("->", "→").replace("=>", "→").split())
-    norm_trans = norm_trans.replace(" →", "→").replace("→ ", "→").replace("→", " → ").lower()
+    try:
+        canon_global = m._canon_transition(trans)
+        global_known = True
+        global_lim: int | None = m.STAGE_RESPEC_LIMITS[canon_global]
+    except KeyError:
+        global_known = False
+        global_lim = None
+
+    override_known = False
+    override_lim: int | None = None
     if respec_limits is not None:
+        norm_trans = " ".join(trans.replace("->", "→").replace("=>", "→").split())
+        norm_trans = norm_trans.replace(" →", "→").replace("→ ", "→").replace("→", " → ").lower()
         for k, lim in respec_limits.items():
             kn = " ".join(str(k).replace("->", "→").replace("=>", "→").split())
             kn = kn.replace(" →", "→").replace("→ ", "→").replace("→", " → ").lower()
             if kn == norm_trans:
-                return lim
-    for k, lim in m.STAGE_RESPEC_LIMITS.items():
-        if k.lower() == norm_trans:
-            return lim
-    return 0
+                override_known = True
+                override_lim = lim
+                break
+
+    if not global_known and not override_known:
+        return (None, False)
+    if global_known and not override_known:
+        return (global_lim, True)
+    if override_known and not global_known:
+        return (override_lim, True)
+    # Both known: take the stricter cap (never loosen global policy!)
+    if global_lim is None:
+        return (override_lim, True)
+    if override_lim is None:
+        return (global_lim, True)
+    return (min(global_lim, override_lim), True)
 
 
 def _eval_stage_pool(
@@ -421,6 +502,7 @@ def plan_stage_travel_attributes(
     gear_grants_included_in_fixed: bool = False,
     stage_active_gems: Mapping[str, Sequence[v.ActiveGemRequirement]] | None = None,
     stage_support_gems: Mapping[str, Sequence[v.SupportGemRequirement]] | None = None,
+    weapon_sets: Sequence[int] | None = None,
     default_attr: AttrName = "int",
     respec_limits: Mapping[str, int | None] | None = None,
     tree_graph: TreeGraph | None = None,
@@ -430,15 +512,15 @@ def plan_stage_travel_attributes(
 ) -> TravelPlanResult:
     """Optimize travel Str/Dex/Int assignments jointly across ordered stages while obeying PoE2 respec caps.
 
-    Policy enforced automatically via ``core.mechanics.STAGE_RESPEC_LIMITS`` (unless overridden via ``respec_limits``):
-      * ``Act 1 → Act 6``: 0 flips (earliest-deadline lookahead across future zero-respec stages).
-      * ``Act 6 → Early`` & ``Early → Mid``: <= 10 total respec points (node removals + travel flips combined).
-      * ``Mid → Late`` & ``Late → Chase``: unlimited flips (freely re-optimizes travel nodes).
+    Policy enforced automatically via ``core.mechanics.STAGE_RESPEC_LIMITS`` + ``core.validators.validate_stage_progression``:
+      * Early = Lv75 (98 base) / Mid = Lv85 (108) / Late = Lv95 (118) / Chase = Lv98 (121), 0 Expedition Boons.
+      * ``Act 1 → Act 6``: 0 respec (removals + travel flips; includes disconnected nodes).
+      * ``Act 6 → Early`` & ``Early → Mid``: <= 10 total respec points (removals + travel flips combined).
+      * ``Mid → Late`` & ``Late → Chase``: unlimited respec.
 
-    When ``stage_gear_specs`` / ``stage_active_gems`` / ``stage_support_gems`` are supplied, every stage is also
-    verified for attribute fixpoint (zero self-equip loops) via ``core.validators.validate_attribute_requirements``.
-    When ``tree_graph`` is supplied, full stage budgets, connectivity, and respec limits are checked via
-    ``core.validators.validate_stage_progression``.
+    Always runs ``core.validators.validate_stage_progression`` (even when ``tree_graph=None``), validates
+    ``Time-Lost`` jewel socket allocation & distinctness, and checks attribute fixpoint independently across
+    all active weapon sets (default ``(1, 2)``) when gear or gems are supplied.
     """
     stage_names = list(stage_nodes.keys())
     if not stage_names:
@@ -456,43 +538,74 @@ def plan_stage_travel_attributes(
     jewel_map = stage_jewels or {}
     disc_map = stage_disconnected_nodes or {}
 
-    # Precompute per-stage normalized nodes, travel nodes, Time-Lost ratios, base/fixed/mults
     stage_reg: dict[str, list[str]] = {}
+    stage_all: dict[str, list[str]] = {}
     stage_tr: dict[str, list[str]] = {}
     stage_tl: dict[str, dict[str, float]] = {}
     stage_base: dict[str, tuple[float, float, float]] = {}
-    stage_fix: dict[str, tuple[float, float, float]] = {}
+    stage_fix_raw: dict[str, tuple[float, float, float]] = {}
+    stage_fix_plan: dict[str, tuple[float, float, float]] = {}
     stage_mul: dict[str, tuple[float, float, float]] = {}
+    stage_active_ws: dict[str, tuple[int, ...]] = {}
+
+    travel_by_stage: dict[str, dict[str, AttrName]] = {}
+    attrs_by_stage: dict[str, tuple[int, int, int]] = {}
+    respec_reports: dict[str, m.RespecReport] = {}
+    errors: list[str] = []
 
     for s in stage_names:
         reg = _sort_nids(stage_nodes[s])
         disc = _sort_nids(disc_map.get(s, ()))
         all_s = _sort_nids(set(reg) | set(disc))
         stage_reg[s] = reg
+        stage_all[s] = all_s
         stage_tr[s] = [n for n in all_s if n in travel_pool]
+
         jws = jewel_map.get(s)
-        stage_tl[s] = compute_time_lost_travel_ratios(all_s, jws, geom=g) if jws else {}
+        if jws:
+            assert g is not None
+            sock_errs = _validate_stage_jewel_sockets(set(all_s), jws, g)
+            for se_msg in sock_errs:
+                errors.append(f"{s}: {se_msg}")
+            stage_tl[s] = compute_time_lost_travel_ratios(all_s, jws, geom=g, strict_sockets=False)
+        else:
+            stage_tl[s] = {}
+
         if isinstance(base_attrs, Mapping):
             b = base_attrs.get(s, (0, 0, 0))
         else:
             b = base_attrs
         stage_base[s] = (float(b[0]), float(b[1]), float(b[2]))
-        fx = fixed_map.get(s, (0, 0, 0))
-        gear_s_pre = stage_gear_specs.get(s, ()) if stage_gear_specs else ()
-        if gear_s_pre and not gear_grants_included_in_fixed:
-            g_add_s = sum(it.grant_str for it in gear_s_pre)
-            g_add_d = sum(it.grant_dex for it in gear_s_pre)
-            g_add_i = sum(it.grant_int for it in gear_s_pre)
-            stage_fix[s] = (float(fx[0] + g_add_s), float(fx[1] + g_add_d), float(fx[2] + g_add_i))
+
+        gear_s_pre = list(stage_gear_specs.get(s, ())) if stage_gear_specs else []
+        gems_s_pre = list(stage_active_gems.get(s, ())) if stage_active_gems else []
+        sups_s_pre = list(stage_support_gems.get(s, ())) if stage_support_gems else []
+        if weapon_sets is not None:
+            active_ws = tuple(int(w) for w in weapon_sets)
         else:
-            stage_fix[s] = (float(fx[0]), float(fx[1]), float(fx[2]))
+            ws_seen: set[int] = {1, 2}
+            for it in gear_s_pre:
+                ws_seen.update(it.weapon_sets)
+            for gspec in gems_s_pre:
+                ws_seen.update(gspec.weapon_sets)
+            for sspec in sups_s_pre:
+                ws_seen.update(sspec.weapon_sets)
+            active_ws = tuple(sorted(ws_seen))
+        stage_active_ws[s] = active_ws
+
+        fx = fixed_map.get(s, (0, 0, 0))
+        stage_fix_raw[s] = (float(fx[0]), float(fx[1]), float(fx[2]))
+        if gear_s_pre and not gear_grants_included_in_fixed:
+            # Use the tightest (minimum) weapon-set gear grant when planning travel nodes so EVERY weapon set passes
+            min_gs = min(sum(it.grant_str for it in gear_s_pre if ws in it.weapon_sets) for ws in active_ws)
+            min_gd = min(sum(it.grant_dex for it in gear_s_pre if ws in it.weapon_sets) for ws in active_ws)
+            min_gi = min(sum(it.grant_int for it in gear_s_pre if ws in it.weapon_sets) for ws in active_ws)
+            stage_fix_plan[s] = (float(fx[0] + min_gs), float(fx[1] + min_gd), float(fx[2] + min_gi))
+        else:
+            stage_fix_plan[s] = (float(fx[0]), float(fx[1]), float(fx[2]))
+
         ml = mult_map.get(s, (1.0, 1.0, 1.0))
         stage_mul[s] = (max(0.1, float(ml[0])), max(0.1, float(ml[1])), max(0.1, float(ml[2])))
-
-    travel_by_stage: dict[str, dict[str, AttrName]] = {}
-    attrs_by_stage: dict[str, tuple[int, int, int]] = {}
-    respec_reports: dict[str, m.RespecReport] = {}
-    errors: list[str] = []
 
     def _future_lookahead_choice(
         idx_cur: int,
@@ -500,11 +613,10 @@ def plan_stage_travel_attributes(
         cur_tmap: Mapping[str, AttrName],
     ) -> AttrName:
         """Earliest-deadline / minimum-slack selector across future constrained stages."""
-        # Look ahead through all future stages until an unlimited-respec transition (e.g. Mid -> Late)
         horizon: list[int] = []
         for j in range(idx_cur + 1, len(stage_names)):
-            lim = _stage_respec_limit(stage_names[j - 1], stage_names[j], respec_limits)
-            if lim is None:
+            lim, known = _resolve_stage_respec_limit(stage_names[j - 1], stage_names[j], respec_limits)
+            if not known or lim is None:
                 break
             horizon.append(j)
 
@@ -521,7 +633,7 @@ def plan_stage_travel_attributes(
                 continue
             tl_j = stage_tl[sj]
             req_s, req_d, req_i = stage_reqs.get(sj, (0, 0, 0))
-            cs, cd, ci = _eval_stage_pool(stage_base[sj], stage_fix[sj], stage_mul[sj], tr_j, cur_tmap, tl_j)
+            cs, cd, ci = _eval_stage_pool(stage_base[sj], stage_fix_plan[sj], stage_mul[sj], tr_j, cur_tmap, tl_j)
             sh_s = max(0, req_s - cs)
             sh_d = max(0, req_d - cd)
             sh_i = max(0, req_i - ci)
@@ -550,7 +662,6 @@ def plan_stage_travel_attributes(
                     return attr
         if earliest_need is not None:
             _, ns, nd, ni = earliest_need
-            # Prefer non-default attributes first when needed so surplus naturally flows to default_attr
             order: list[tuple[AttrName, int]] = [("str", ns), ("dex", nd), ("int", ni)]
             order.sort(key=lambda kv: (kv[0] == default_attr, -kv[1]))
             for attr, need in order:
@@ -566,26 +677,27 @@ def plan_stage_travel_attributes(
 
         if idx_s == 0:
             limit: int | None = None
+            known_trans = True
             prev_tmap: dict[str, AttrName] = {}
             removed_nodes_count = 0
         else:
             prev_s = stage_names[idx_s - 1]
-            limit = _stage_respec_limit(prev_s, s, respec_limits)
+            limit, known_trans = _resolve_stage_respec_limit(prev_s, s, respec_limits)
             prev_tmap = travel_by_stage[prev_s]
-            removed_nodes_count = len(set(stage_reg[prev_s]) - set(stage_reg[s]))
+            # Count ALL removed passives (backbone + disconnected) toward the transition's respec budget!
+            removed_nodes_count = len(set(stage_all[prev_s]) - set(stage_all[s]))
 
         cur_tmap: dict[str, AttrName] = {}
         new_tr: list[str] = []
 
-        if limit is None and idx_s > 0:
+        if known_trans and limit is None and idx_s > 0:
             # Unlimited respec transition (e.g., Mid -> Late, Late -> Chase): optimize all travel nodes freely.
-            # Sort descending by effective Time-Lost step so highest-value nodes fill shortfalls first.
             ordered_tr = sorted(
                 tr_s,
                 key=lambda n: (-round(5.0 * max(0.0, 1.0 + tl_s.get(n, 0.0)), 6), int(n) if n.isdigit() else 0),
             )
             for nid in ordered_tr:
-                cs, cd, ci = _eval_stage_pool(stage_base[s], stage_fix[s], stage_mul[s], tr_s, cur_tmap, tl_s)
+                cs, cd, ci = _eval_stage_pool(stage_base[s], stage_fix_plan[s], stage_mul[s], tr_s, cur_tmap, tl_s)
                 shortfalls = {"str": req_s - cs, "dex": req_d - cd, "int": req_i - ci}
                 worst_attr = max(_ATTR_ORDER, key=lambda a: (shortfalls[a], a != default_attr))
                 if shortfalls[worst_attr] > 0:
@@ -600,22 +712,19 @@ def plan_stage_travel_attributes(
                 else:
                     new_tr.append(nid)
 
-            # 1. Assign newly allocated travel nodes first (zero respec cost!)
             for nid in new_tr:
-                cs, cd, ci = _eval_stage_pool(stage_base[s], stage_fix[s], stage_mul[s], tr_s, cur_tmap, tl_s)
+                cs, cd, ci = _eval_stage_pool(stage_base[s], stage_fix_plan[s], stage_mul[s], tr_s, cur_tmap, tl_s)
                 shortfalls = {"str": req_s - cs, "dex": req_d - cd, "int": req_i - ci}
-                # Pick largest shortfall first
                 worst_attr = max(_ATTR_ORDER, key=lambda a: (shortfalls[a], a != default_attr))
                 if shortfalls[worst_attr] > 0:
                     cur_tmap[nid] = worst_attr
                 else:
                     cur_tmap[nid] = _future_lookahead_choice(idx_s, nid, cur_tmap)
 
-            # 2. If shortfalls remain and flips are permitted, flip retained travel nodes from surplus attributes
-            max_flips = 0 if limit is None else max(0, limit - removed_nodes_count)
+            max_flips = 0 if (not known_trans or limit is None) else max(0, limit - removed_nodes_count)
             flips_used = 0
             while flips_used < max_flips:
-                cs, cd, ci = _eval_stage_pool(stage_base[s], stage_fix[s], stage_mul[s], tr_s, cur_tmap, tl_s)
+                cs, cd, ci = _eval_stage_pool(stage_base[s], stage_fix_plan[s], stage_mul[s], tr_s, cur_tmap, tl_s)
                 cur_vals = {"str": cs, "dex": cd, "int": ci}
                 reqs_d = {"str": req_s, "dex": req_d, "int": req_i}
                 shortfalls = {a: reqs_d[a] - cur_vals[a] for a in _ATTR_ORDER}
@@ -623,7 +732,6 @@ def plan_stage_travel_attributes(
                 if shortfalls[need_attr] <= 0:
                     break
 
-                # Candidate retained travel nodes whose current attribute has enough surplus to spare a flip
                 best_nid: str | None = None
                 best_key: tuple[float, float, int] | None = None
                 for nid in tr_s:
@@ -633,10 +741,11 @@ def plan_stage_travel_attributes(
                     if old_a == need_attr or old_a != prev_tmap[nid]:
                         continue
                     step = 5.0 * max(0.0, 1.0 + tl_s.get(nid, 0.0))
-                    # Check if removing this node from old_a keeps old_a >= reqs_d[old_a]
                     test_map = dict(cur_tmap)
                     test_map[nid] = need_attr
-                    ts2, td2, ti2 = _eval_stage_pool(stage_base[s], stage_fix[s], stage_mul[s], tr_s, test_map, tl_s)
+                    ts2, td2, ti2 = _eval_stage_pool(
+                        stage_base[s], stage_fix_plan[s], stage_mul[s], tr_s, test_map, tl_s
+                    )
                     after = {"str": ts2, "dex": td2, "int": ti2}
                     if after[old_a] < reqs_d[old_a]:
                         continue
@@ -650,72 +759,72 @@ def plan_stage_travel_attributes(
                 cur_tmap[best_nid] = need_attr
                 flips_used += 1
 
-        # Record final stage travel map & computed attributes
         travel_by_stage[s] = {nid: cur_tmap[nid] for nid in tr_s}
-        final_attrs = _eval_stage_pool(stage_base[s], stage_fix[s], stage_mul[s], tr_s, travel_by_stage[s], tl_s)
+        final_attrs = _eval_stage_pool(stage_base[s], stage_fix_plan[s], stage_mul[s], tr_s, travel_by_stage[s], tl_s)
         attrs_by_stage[s] = final_attrs
 
-        # Check stage requirement satisfaction
         for idx_a, aname in enumerate(("Str", "Dex", "Int")):
             if final_attrs[idx_a] < req_tuple[idx_a]:
                 errors.append(
                     f"{s}: travel plan shortfall on {aname} ({final_attrs[idx_a]} < required {req_tuple[idx_a]})"
                 )
 
-        # Measure and verify respec against previous stage
         if idx_s > 0:
             prev_s = stage_names[idx_s - 1]
             trans = m.stage_transition_name(prev_s, s)
+            # Measure respec across complete allocation union (backbone + disconnected)
             rep = m.measure_stage_respec(
-                stage_reg[prev_s],
-                stage_reg[s],
+                stage_all[prev_s],
+                stage_all[s],
                 travel_by_stage[prev_s],
                 travel_by_stage[s],
             )
             respec_reports[trans] = rep
-            lim = _stage_respec_limit(prev_s, s, respec_limits)
-            if lim is not None and rep.respec_points > lim:
-                errors.append(
-                    f"{trans}: {rep.respec_points} respec points ({rep.removed_count} removed nodes + "
-                    f"{rep.travel_flip_count} travel flips) exceeds limit {lim}"
-                )
 
-        # Optional per-stage attribute fixpoint validation (zero self-equip loops + gems + supports)
+        # Per-weapon-set attribute fixpoint validation (zero cross-set grant leakage, zero self-equip loops)
         if stage_gear_specs is not None or stage_active_gems is not None or stage_support_gems is not None:
             gear_s = list(stage_gear_specs.get(s, ())) if stage_gear_specs else []
             gems_s = list(stage_active_gems.get(s, ())) if stage_active_gems else []
             sups_s = list(stage_support_gems.get(s, ())) if stage_support_gems else []
-            # Base attributes before gear grants: subtract gear grants from final_attrs if gear was included in fixed_attrs
-            gear_grant_s = sum(it.grant_str for it in gear_s)
-            gear_grant_d = sum(it.grant_dex for it in gear_s)
-            gear_grant_i = sum(it.grant_int for it in gear_s)
-            # Compute raw tree+base+travel without gear grants so validate_attribute_requirements checks true equip order
-            raw_no_gear_s = stage_base[s][0] + stage_fix[s][0] - gear_grant_s
-            raw_no_gear_d = stage_base[s][1] + stage_fix[s][1] - gear_grant_d
-            raw_no_gear_i = stage_base[s][2] + stage_fix[s][2] - gear_grant_i
+            active_ws = stage_active_ws[s]
+
+            tr_s_sum = tr_d_sum = tr_i_sum = 0.0
             for nid in tr_s:
                 step = 5.0 * max(0.0, 1.0 + tl_s.get(nid, 0.0))
                 ch = travel_by_stage[s][nid]
                 if ch == "str":
-                    raw_no_gear_s += step
+                    tr_s_sum += step
                 elif ch == "dex":
-                    raw_no_gear_d += step
+                    tr_d_sum += step
                 else:
-                    raw_no_gear_i += step
-            base_triple = v.AttributeTriple(
-                strength=math.floor(raw_no_gear_s),
-                dexterity=math.floor(raw_no_gear_d),
-                intelligence=math.floor(raw_no_gear_i),
-            )
+                    tr_i_sum += step
+
+            base_by_ws: dict[int, v.AttributeTriple] = {}
+            for ws in active_ws:
+                if gear_grants_included_in_fixed:
+                    g_ws_s = sum(it.grant_str for it in gear_s if ws in it.weapon_sets)
+                    g_ws_d = sum(it.grant_dex for it in gear_s if ws in it.weapon_sets)
+                    g_ws_i = sum(it.grant_int for it in gear_s if ws in it.weapon_sets)
+                else:
+                    g_ws_s = g_ws_d = g_ws_i = 0
+                raw_s = stage_base[s][0] + stage_fix_raw[s][0] - g_ws_s + tr_s_sum
+                raw_d = stage_base[s][1] + stage_fix_raw[s][1] - g_ws_d + tr_d_sum
+                raw_i = stage_base[s][2] + stage_fix_raw[s][2] - g_ws_i + tr_i_sum
+                base_by_ws[ws] = v.AttributeTriple(
+                    strength=math.floor(raw_s + 1e-9),
+                    dexterity=math.floor(raw_d + 1e-9),
+                    intelligence=math.floor(raw_i + 1e-9),
+                )
+
             inc_s = (stage_mul[s][0] - 1.0) * 100.0
             inc_d = (stage_mul[s][1] - 1.0) * 100.0
             inc_i = (stage_mul[s][2] - 1.0) * 100.0
             attr_errs = v.validate_attribute_requirements(
-                base_triple,
+                base_by_ws,
                 gear=gear_s,
                 active_gems=gems_s,
                 support_gems=sups_s,
-                weapon_sets=(1,),
+                weapon_sets=active_ws,
                 inc_str_pct=inc_s,
                 inc_dex_pct=inc_d,
                 inc_int_pct=inc_i,
@@ -723,29 +832,28 @@ def plan_stage_travel_attributes(
             for ae in attr_errs:
                 errors.append(f"{s}: {ae}")
 
-    # Optional full tree progression validation via core.validators.validate_stage_progression
-    if tree_graph is not None:
-        snaps = [
-            v.StageTreeSnapshot(
-                stage=s,
-                allocated_nodes=frozenset(stage_reg[s]) | frozenset(str(x) for x in disc_map.get(s, ())),
-                travel_attrs=travel_by_stage[s],
-                disconnected_nodes=frozenset(str(x) for x in disc_map.get(s, ())),
-            )
-            for s in stage_names
-        ]
-        prog_errs = v.validate_stage_progression(
-            snaps,
-            tree_graph=tree_graph,
-            bonus_asc_passives=bonus_asc_passives,
-            respec_cap_overrides=respec_limits,
+    # ALWAYS invoke core.validators.validate_stage_progression (enforces tier budgets with 0 Expedition Boons,
+    # canonical global respec limits, unknown-transition rejection, and optional TreeGraph connectivity!)
+    snaps = [
+        v.StageTreeSnapshot(
+            stage=s,
+            allocated_nodes=frozenset(stage_all[s]),
+            travel_attrs=travel_by_stage[s],
+            disconnected_nodes=frozenset(str(x) for x in disc_map.get(s, ())),
         )
-        for pe in prog_errs:
-            if pe not in errors:
-                errors.append(pe)
+        for s in stage_names
+    ]
+    prog_errs = v.validate_stage_progression(
+        snaps,
+        tree_graph=tree_graph,
+        bonus_asc_passives=bonus_asc_passives,
+        respec_cap_overrides=respec_limits,
+    )
+    for pe in prog_errs:
+        if pe not in errors:
+            errors.append(pe)
 
     if strict and errors:
-        # Raise StageRespecError if any respec cap was violated, otherwise ValueError
         if any("exceeds limit" in e or "exceeds build override cap" in e for e in errors):
             raise m.StageRespecError("; ".join(errors))
         raise ValueError("; ".join(errors))

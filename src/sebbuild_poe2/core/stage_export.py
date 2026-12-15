@@ -17,7 +17,9 @@ from __future__ import annotations
 import base64
 import functools
 import json
+import os
 import re
+import tempfile
 import xml.etree.ElementTree as ET
 import zlib
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -53,6 +55,7 @@ DEFAULT_TRAVEL_LABELS_ZH_TW: dict[str, str] = {
     "str": "選擇力量（+5 力量）",
     "dex": "選擇敏捷（+5 敏捷）",
     "int": "選擇智慧（+5 智慧）",
+    "dmg": "選擇傷害（+5% 傷害）",
 }
 
 _RING_DISPLAY_NAMES: dict[str, str] = {
@@ -396,13 +399,14 @@ def _format_time_lost_grant_line(grant: je.TimeLostGrant, base_type: str, *, is_
 
 
 def _format_rare_jewel_mod_line(base_type: str, mod: je.RareJewelMod) -> str:
+    """Format a Standard Rare Jewel modifier prioritizing verbatim PoE2DB ``RareJewelPoolSpec.template``."""
+    pool = je.load_standard_rare_jewel_pool().get(base_type, {})
+    spec = pool.get(je.canonical_rare_jewel_stat_key(mod.stat_key))
+    if spec is not None and spec.template:
+        return _subst_rolled_description(spec.template, mod.value)
     tmpl = _RARE_MOD_TEMPLATES.get(mod.stat_key)
     if tmpl is not None:
         return tmpl.format(v=_fmt_num(mod.value))
-    pool = je.load_standard_rare_jewel_pool().get(base_type, {})
-    spec = pool.get(je.canonical_rare_jewel_stat_key(mod.stat_key))
-    if spec is not None and spec.description:
-        return _subst_rolled_description(spec.description, mod.value)
     return f"{mod.stat_key} +{_fmt_num(mod.value)}"
 
 
@@ -650,6 +654,45 @@ def _disconnected_source_note(
     return None
 
 
+def _validate_exported_jewels(
+    custom_jewels: Sequence[je.Jewel],
+    allocated_tree_nodes: set[str],
+    geom: je.PassiveTreeGeometry,
+) -> dict[str, je.Jewel]:
+    """Validate duplicate sockets, socket allocation/eligibility, and Limit: 1 unique caps BEFORE export."""
+    jewel_by_sock: dict[str, je.Jewel] = {}
+    unique_counts: dict[str, int] = {}
+    errors: list[str] = []
+
+    for idx, jw in enumerate(custom_jewels):
+        sid = str(jw.socket_nid)
+        if sid not in geom.regular_jewel_sockets:
+            errors.append(f"Jewel #{idx} ({jw.family}): socket {sid!r} is not a regular PoE2 1.0 jewel socket")
+        elif sid not in allocated_tree_nodes:
+            errors.append(f"Jewel #{idx} ({jw.family}): socket {sid!r} is not allocated in stage passive tree")
+        elif sid in jewel_by_sock:
+            errors.append(
+                f"Duplicate jewel socket {sid!r}: occupied by both {jewel_by_sock[sid].family!r} and {jw.family!r}"
+            )
+        else:
+            jewel_by_sock[sid] = jw
+
+        if jw.unique_limit is not None:
+            unique_counts[jw.family] = unique_counts.get(jw.family, 0) + 1
+            if unique_counts[jw.family] > jw.unique_limit:
+                errors.append(
+                    f"Unique jewel family {jw.family!r} exceeds Limit: {jw.unique_limit} ({unique_counts[jw.family]} equipped)"
+                )
+
+        mech_errs = je.validate_jewel_mechanics(jw, geom)
+        for me in mech_errs:
+            errors.append(f"Jewel #{idx} ({jw.family}): {me}")
+
+    if errors:
+        raise ValueError(f"Illegal jewel loadout for export: {errors}")
+    return jewel_by_sock
+
+
 def build_stage_passives_with_jewels(
     reg_nodes: Sequence[str | int],
     asc_nodes: Sequence[str | int],
@@ -659,7 +702,7 @@ def build_stage_passives_with_jewels(
     disconnected_nodes: Sequence[str | int] = (),
     ws1_nodes: Iterable[str | int] = (),
     ws2_nodes: Iterable[str | int] = (),
-    asc_notes: Mapping[str, str] | None = None,
+    asc_notes: Mapping[str | int, str] | None = None,
     travel_labels: Mapping[str, str] | None = None,
     translator: Callable[[str], str] | None = None,
     rare_name_prefix: str = "Rare",
@@ -668,24 +711,31 @@ def build_stage_passives_with_jewels(
     hash_to_id: Mapping[str, str] | None = None,
     level_interval: tuple[int, int] = (1, 100),
 ) -> list[dict]:
-    """Assemble schema-valid ``.build`` ``passives`` entries for EN or ``zh-TW`` with disconnected-node checks.
+    """Assemble schema-valid ``.build`` ``passives`` entries for EN or ``zh-TW`` with jewel & disconnected checks.
 
-    When ``verify_disconnected=True`` (default), verifies every node in ``disconnected_nodes`` is legally unlocked
-    by an equipped ``FromNothingJewel`` or ``ControlledMetamorphosisJewel`` in ``custom_jewels`` (raising
-    ``ValueError`` if any disconnected pick is illegal or chained).
+    Validates duplicate sockets, unique ``Limit: 1`` exclusivity, socket allocation (including WS1/WS2 nodes),
+    travel attribute codes, unknown node IDs, and (when ``verify_disconnected=True``) disconnected-node unlock
+    legality via ``core.jewel_engine.PassiveTreeGeometry.validate_disconnected_allocations``.
     """
     g = geom if geom is not None else je.get_default_geometry()
-    labels = dict(DEFAULT_TRAVEL_LABELS_EN if travel_labels is None else travel_labels)
+    labels_norm = {
+        str(k).strip().lower(): str(v)
+        for k, v in (DEFAULT_TRAVEL_LABELS_EN if travel_labels is None else travel_labels).items()
+    }
     disc_set = {str(n) for n in disconnected_nodes}
     reg_set = {str(n) for n in reg_nodes}
     ws1_set = {str(n) for n in ws1_nodes}
     ws2_set = {str(n) for n in ws2_nodes}
     asc_list = [str(n) for n in asc_nodes]
-    jewel_by_sock = {jw.socket_nid: jw for jw in custom_jewels}
+
+    # Include WS1/WS2 nodes in base tree so sockets allocated on weapon sets are recognized, and do NOT strip
+    # `disc_set` so `validate_disconnected_allocations` catches overlap if a node is listed in both!
+    base_tree_nodes = reg_set | ws1_set | ws2_set
+    jewel_by_sock = _validate_exported_jewels(custom_jewels, base_tree_nodes, g)
 
     if verify_disconnected and disc_set:
         rep = g.validate_disconnected_allocations(
-            reg_set - disc_set,
+            base_tree_nodes,
             disc_set,
             custom_jewels,
         )
@@ -695,13 +745,22 @@ def build_stage_passives_with_jewels(
                 f"chained={sorted(rep.chained_nodes)}, errors={list(rep.errors)}"
             )
 
-    def _node_pid(nid: str) -> str | None:
+    def _node_pid(nid: str) -> str:
         if hash_to_id is not None and nid in hash_to_id:
             return hash_to_id[nid]
         node = g.nodes.get(nid)
         if node and node.get("id"):
             return str(node["id"])
-        return None
+        raise ValueError(f"Unknown passive node ID {nid!r} (not found in tree or hash_to_id)")
+
+    travel_norm: dict[str, str] = {}
+    for k, val in travel_map.items():
+        code = str(val).strip().lower()
+        if code not in TRAVEL_EFFECT_ID:
+            raise ValueError(
+                f"Invalid travel attribute code {val!r} on node {k!r}; expected one of {sorted(TRAVEL_EFFECT_ID)}"
+            )
+        travel_norm[str(k)] = code
 
     all_reg = sorted(
         reg_set | disc_set | ws1_set | ws2_set, key=lambda x: (0, int(x), "") if x.isdigit() else (1, 0, x)
@@ -712,7 +771,7 @@ def build_stage_passives_with_jewels(
 
     for nid in all_reg:
         pid = _node_pid(nid)
-        if not pid or pid in seen_pids:
+        if pid in seen_pids:
             continue
         seen_pids.add(pid)
         entry: dict = {"id": pid, "level_interval": list(iv)}
@@ -722,8 +781,9 @@ def build_stage_passives_with_jewels(
             entry["weapon_set"] = 2
 
         node = g.nodes.get(nid, {})
-        if node.get("isGenericAttribute") and nid in travel_map:
-            raw_lbl = labels.get(travel_map[nid], DEFAULT_TRAVEL_LABELS_EN[travel_map[nid]])
+        if node.get("isGenericAttribute") and nid in travel_norm:
+            tc = travel_norm[nid]
+            raw_lbl = labels_norm.get(tc, DEFAULT_TRAVEL_LABELS_EN[tc])
             entry["additional_text"] = (
                 translator(raw_lbl) if (translator is not None and travel_labels is None) else raw_lbl
             )
@@ -743,10 +803,10 @@ def build_stage_passives_with_jewels(
                 entry["additional_text"] = src_note
         passives_arr.append(entry)
 
-    asc_note_map = asc_notes or {}
+    asc_note_map = {str(k): str(v) for k, v in (asc_notes or {}).items()}
     for nid in asc_list:
         pid = _node_pid(nid)
-        if not pid or pid in seen_pids:
+        if pid in seen_pids:
             continue
         seen_pids.add(pid)
         entry = {"id": pid, "level_interval": list(iv)}
@@ -880,8 +940,14 @@ def assemble_build_stage_doc(
             if isinstance(p, Mapping) and p.get("additional_text"):
                 check_balanced_braces(str(p["additional_text"]), label=f"{name}.passives[{idx}]")
         for idx, sk in enumerate(skills):
-            if isinstance(sk, Mapping) and sk.get("additional_text"):
-                check_balanced_braces(str(sk["additional_text"]), label=f"{name}.skills[{idx}]")
+            if isinstance(sk, Mapping):
+                if sk.get("additional_text"):
+                    check_balanced_braces(str(sk["additional_text"]), label=f"{name}.skills[{idx}]")
+                for sidx, sup in enumerate(sk.get("support_skills") or ()):
+                    if isinstance(sup, Mapping) and sup.get("additional_text"):
+                        check_balanced_braces(
+                            str(sup["additional_text"]), label=f"{name}.skills[{idx}].support_skills[{sidx}]"
+                        )
         for idx, sl in enumerate(inventory_slots):
             if isinstance(sl, Mapping) and sl.get("additional_text"):
                 check_balanced_braces(str(sl["additional_text"]), label=f"{name}.inventory_slots[{idx}]")
@@ -1008,14 +1074,16 @@ def build_pob2_xml_with_weapon_sets(
     for stat_k, stat_v in (player_stats or {}).items():
         ET.SubElement(build_el, "PlayerStat", stat=str(stat_k), value=str(stat_v))
 
-    # Build <Skills> with strict lowercase set1/set2 attributes
+    # Build <Skills> with strict lowercase set1/set2 attributes and per-occurrence validation records
     skills_el = ET.SubElement(root, "Skills", activeSkillSet=str(active_idx))
-    declared_bindings: dict[str, dict[str, frozenset[int]]] = {}
+    declared_occurrences: dict[str, list[tuple[str, frozenset[int]]]] = {}
+    unique_declared_bindings: dict[str, dict[str, frozenset[int]]] = {}
 
     for idx, st in enumerate(stages, start=1):
         ss_id = str(idx)
         ss_el = ET.SubElement(skills_el, "SkillSet", id=ss_id, title=st.title)
-        ss_bindings: dict[str, frozenset[int]] = {}
+        occ_list: list[tuple[str, frozenset[int]]] = []
+        name_counts: dict[str, int] = {}
         for sk in st.skills:
             ws_attrs = format_skill_weapon_set_attrs(sk.weapon_sets, num_weapon_sets=num_weapon_sets)
             sk_attrs = {
@@ -1046,17 +1114,27 @@ def build_pob2_xml_with_weapon_sets(
                     quality=str(sk.support_quality),
                     enabled="true" if sk.enabled else "false",
                 )
-            ss_bindings[sk.name] = sk.weapon_sets
-        if ss_bindings:
-            declared_bindings[ss_id] = ss_bindings
+            occ_list.append((sk.name, frozenset(int(w) for w in sk.weapon_sets)))
+            name_counts[sk.name] = name_counts.get(sk.name, 0) + 1
+        if occ_list:
+            declared_occurrences[ss_id] = occ_list
+            # Only pass non-duplicated skill names to name-keyed validator; repeated skill names are validated
+            # per-occurrence below so two weapon-set copies of the same skill never overwrite each other!
+            uniq_map = {nm: ws for nm, ws in occ_list if name_counts[nm] == 1}
+            if uniq_map:
+                unique_declared_bindings[ss_id] = uniq_map
 
-    # Build <Items> and socket maps
+    # Build <Items> and socket maps (validating duplicate sockets & Limit: 1 before emitting!)
     use_ws2_global = "true" if active_stage.use_second_weapon_set else "false"
     items_el = ET.SubElement(root, "Items", activeItemSet=str(active_idx), useSecondWeaponSet=use_ws2_global)
     item_id = 1
     socket_maps: dict[int, dict[str, int]] = {}
 
     for idx, st in enumerate(stages, start=1):
+        stage_all_nodes = {str(n) for n in st.nodes} | {str(n) for n in st.ws1_nodes} | {str(n) for n in st.ws2_nodes}
+        if st.jewels:
+            _validate_exported_jewels(st.jewels, stage_all_nodes, g)
+
         iset_el = ET.SubElement(
             items_el,
             "ItemSet",
@@ -1087,14 +1165,41 @@ def build_pob2_xml_with_weapon_sets(
             {str(n) for n in st.nodes} | {str(n) for n in st.ws1_nodes} | {str(n) for n in st.ws2_nodes},
             key=lambda x: (0, int(x), "") if x.isdigit() else (1, 0, x),
         )
-        me_pairs = [
-            f"{{{tnid},{TRAVEL_EFFECT_ID[tc.lower()]}}}"
-            for tnid, tc in sorted(
-                st.travel_map.items(),
-                key=lambda kv: (0, int(kv[0]), "") if str(kv[0]).isdigit() else (1, 0, str(kv[0])),
-            )
-            if str(tnid) in set(all_nodes) and tc.lower() in TRAVEL_EFFECT_ID
-        ]
+        all_nodes_set = set(all_nodes)
+        unknown_nodes = [nid for nid in all_nodes if nid not in g.nodes]
+        if unknown_nodes:
+            raise ValueError(f"Spec {st.title!r} contains unknown passive node ID(s): {unknown_nodes}")
+        if st.point_budget is not None:
+            # Count regular passive points (excluding ascendancy nodes and class start nodes)
+            reg_only = [
+                nid
+                for nid in all_nodes
+                if not g.nodes[nid].get("ascendancyId") and g.nodes[nid].get("classStartIndex") is None
+            ]
+            # Weapon-set split pairs share budget (max(len(ws1), len(ws2)) + shared)
+            ws1_reg = {str(n) for n in st.ws1_nodes if str(n) in set(reg_only)}
+            ws2_reg = {str(n) for n in st.ws2_nodes if str(n) in set(reg_only)}
+            shared_reg = set(reg_only) - ws1_reg - ws2_reg
+            effective_pts = len(shared_reg) + max(len(ws1_reg), len(ws2_reg))
+            if effective_pts > st.point_budget:
+                raise ValueError(
+                    f"Spec {st.title!r} allocates {effective_pts} regular passive points, exceeding point_budget={st.point_budget}"
+                )
+
+        me_pairs: list[str] = []
+        for tnid_raw, tc_raw in sorted(
+            st.travel_map.items(),
+            key=lambda kv: (0, int(kv[0]), "") if str(kv[0]).isdigit() else (1, 0, str(kv[0])),
+        ):
+            tnid = str(tnid_raw)
+            tc = str(tc_raw).strip().lower()
+            if tc not in TRAVEL_EFFECT_ID:
+                raise ValueError(
+                    f"Spec {st.title!r}: invalid travel attribute code {tc_raw!r} on node {tnid!r}; "
+                    f"expected one of {sorted(TRAVEL_EFFECT_ID)}"
+                )
+            if tnid in all_nodes_set:
+                me_pairs.append(f"{{{tnid},{TRAVEL_EFFECT_ID[tc]}}}")
         for anid, eff_id in st.extra_mastery_effects:
             me_pairs.append(f"{{{anid},{eff_id}}}")
 
@@ -1143,9 +1248,32 @@ def build_pob2_xml_with_weapon_sets(
         errs = _V.validate_pob_xml_export(
             xml_text,
             pob2_code_path_or_text=code,
-            declared_skill_bindings=declared_bindings or None,
+            declared_skill_bindings=unique_declared_bindings or None,
             num_weapon_sets=num_weapon_sets,
         )
+        # Per-occurrence validation catches repeated skill names across different weapon sets!
+        parsed_root = ET.fromstring(xml_text)
+        for ss_el in parsed_root.findall("./Skills/SkillSet"):
+            ss_id = ss_el.attrib.get("id", "")
+            expected_occs = declared_occurrences.get(ss_id, [])
+            actual_elems = ss_el.findall("Skill")
+            if len(actual_elems) != len(expected_occs):
+                errs.append(
+                    f"SkillSet {ss_id!r}: XML has {len(actual_elems)} <Skill> elements, expected {len(expected_occs)}"
+                )
+                continue
+            for occ_idx, (sk_elem, (exp_name, exp_ws)) in enumerate(zip(actual_elems, expected_occs)):
+                act_name = _V._skill_element_name(sk_elem)
+                if act_name != exp_name:
+                    errs.append(f"SkillSet {ss_id!r} skill #{occ_idx}: name {act_name!r} != {exp_name!r}")
+                max_s = max(num_weapon_sets, max(exp_ws, default=num_weapon_sets))
+                act_ws, parse_errs = _V._parse_skill_weapon_sets(sk_elem, max_s)
+                for pe in parse_errs:
+                    errs.append(f"SkillSet {ss_id!r} skill #{occ_idx} ({exp_name!r}): {pe}")
+                if not parse_errs and act_ws != set(exp_ws):
+                    errs.append(
+                        f"SkillSet {ss_id!r} skill #{occ_idx} ({exp_name!r}): XML weapon sets {sorted(act_ws)} != declared {sorted(exp_ws)}"
+                    )
         if errs:
             raise ValueError(f"Generated PoB2 XML failed self-validation: {errs}")
 
@@ -1168,6 +1296,21 @@ class PobSyncResult:
     uploaded: bool
 
 
+def _atomic_write_text(dest: Path, content: str) -> None:
+    """Atomically write UTF-8 text to ``dest`` via a same-directory temp file + ``os.replace``."""
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{dest.name}.", dir=str(dest.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(content)
+        os.replace(tmp_name, dest)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
 def sync_pob_links_and_manifest(
     xml_text: str,
     *,
@@ -1182,31 +1325,30 @@ def sync_pob_links_and_manifest(
     declared_skill_bindings: Mapping[str, Iterable[int]] | Mapping[str, Mapping[str, Iterable[int]]] | None = None,
     expected_project_version: str | None = None,
 ) -> PobSyncResult:
-    """Write ``<stem>.xml`` and ``<stem>.pob2.txt``, verify byte-identity, and sync ``pob_links.json``.
+    """Validate PoB2 XML & share code IN MEMORY, then atomically write ``<stem>.xml``/``.pob2.txt`` & sync links.
 
-    When ``upload=False`` (``--no-upload``), performs ZERO network calls and deterministically reuses the existing
-    URL from ``pob_links.json`` (falling back to ``fallback_keys`` or ``default_offline_url``).
-    When ``upload=True``, calls ``upload_fn(code)`` (or ``core.export_helpers.upload_poe_ninja``) and persists the
-    updated ``pob_links.json``.
+    Invalid exports fail BEFORE touching or overwriting any existing files on disk. Preserves existing key order
+    in ``pob_links.json``.
     """
-    pob_dir.mkdir(parents=True, exist_ok=True)
-    xml_path = pob_dir / f"{stem}.xml"
-    code_path = pob_dir / f"{stem}.pob2.txt"
-    links_path = pob_dir / "pob_links.json"
-
     code = encode_pob_code(xml_text)
-    xml_path.write_text(xml_text, encoding="utf-8")
-    code_path.write_text(code + "\n", encoding="utf-8")
 
-    # Self-verify written XML & .pob2.txt files are byte-identical and valid
+    # Validate completely in memory BEFORE creating or overwriting any files on disk
     errs = _V.validate_pob_xml_export(
-        xml_path,
-        pob2_code_path_or_text=code_path,
+        xml_text,
+        pob2_code_path_or_text=code,
         declared_skill_bindings=declared_skill_bindings,
         expected_project_version=expected_project_version,
     )
     if errs:
         raise ValueError(f"PoB2 export verification failed for {stem!r}: {errs}")
+
+    pob_dir.mkdir(parents=True, exist_ok=True)
+    xml_path = pob_dir / f"{stem}.xml"
+    code_path = pob_dir / f"{stem}.pob2.txt"
+    links_path = pob_dir / "pob_links.json"
+
+    _atomic_write_text(xml_path, xml_text)
+    _atomic_write_text(code_path, code + "\n")
 
     links: dict[str, str] = {}
     if links_path.is_file():
@@ -1240,7 +1382,8 @@ def sync_pob_links_and_manifest(
     links[link_key] = url
     for ak in alias_keys:
         links[str(ak)] = url
-    links_path.write_text(json.dumps(links, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    # Preserve existing key insertion order in pob_links.json
+    _atomic_write_text(links_path, json.dumps(links, indent=2) + "\n")
     return PobSyncResult(
         xml_path=xml_path,
         code_path=code_path,

@@ -24,25 +24,7 @@ from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import progression as prog
 from sebbuild_poe2.core import roll_policy as rp
 from sebbuild_poe2.core import validators as _V
-
-
-def _sort_nids(nids: Iterable[str | int]) -> list[str]:
-    return sorted({str(n) for n in nids}, key=lambda x: (0, int(x), "") if x.isdigit() else (1, 0, x))
-
-
-def _norm_roots(start_nid: str | int | Iterable[str | int]) -> set[str]:
-    if isinstance(start_nid, (str, int)):
-        return {str(start_nid)}
-    roots = {str(r) for r in start_nid}
-    if not roots:
-        raise ValueError("start_nid must contain at least one root node ID")
-    return roots
-
-
-def _neighbors(adj: Mapping[str, Iterable[str]], u: str) -> list[str]:
-    raw = adj.get(u, ())
-    return sorted((str(x) for x in raw), key=lambda x: (0, int(x), "") if x.isdigit() else (1, 0, x))
-
+from sebbuild_poe2.core.progression import _neighbors, _norm_roots, _sort_nids
 
 # ===========================================================================
 # 1. Multi-source value-aware shortest paths & Steiner tree routing
@@ -135,6 +117,12 @@ def route_steiner_tree(
     allocated: set[str] = set(roots)
     bfs_cache: dict[frozenset[str], tuple[dict[str, int], dict[str, str | None]]] = {}
 
+    # Reject unknown mandatory targets up front rather than silently dropping them
+    req_targets = [str(t) for t in target_nids]
+    unknown_req = _sort_nids(t for t in req_targets if t not in adj and t not in roots)
+    if unknown_req:
+        raise ValueError(f"Unknown mandatory Steiner target(s) not in graph: {unknown_req}")
+
     def _get_bfs(cur_set: set[str]) -> tuple[dict[str, int], dict[str, str | None]]:
         key = frozenset(cur_set)
         cached = bfs_cache.get(key)
@@ -143,8 +131,14 @@ def route_steiner_tree(
             bfs_cache[key] = cached
         return cached
 
-    def _route_phase(targets: Sequence[str | int], *, stop_after: int | None = None) -> None:
+    def _route_phase(
+        targets: Sequence[str | int],
+        *,
+        required: bool = False,
+        stop_after: int | None = None,
+    ) -> list[str]:
         remaining = _sort_nids(t for t in targets if str(t) not in allocated and str(t) in adj)
+        skipped_budget: list[str] = []
         added = 0
         while remaining:
             if stop_after is not None and added >= stop_after:
@@ -168,20 +162,35 @@ def route_steiner_tree(
             if best_t is None or best_new is None:
                 break
             if point_budget is not None and len(allocated - roots) + len(best_new) > point_budget:
+                skipped_budget.append(best_t)
                 remaining.remove(best_t)
                 continue
             allocated.update(best_new)
             remaining.remove(best_t)
             added += 1
 
-    _route_phase(target_nids)
-    if min_jewel_sockets > 0 and jewel_socket_ids:
+        unsatisfied = _sort_nids(set(remaining) | set(skipped_budget))
+        if required and unsatisfied:
+            raise ValueError(
+                f"Unable to route mandatory Steiner target(s) within budget={point_budget} / max_hops={max_hops}: "
+                f"{unsatisfied}"
+            )
+        return unsatisfied
+
+    _route_phase(req_targets, required=True)
+    if min_jewel_sockets > 0:
         js_set = {str(j) for j in jewel_socket_ids}
         have_js = sum(1 for n in allocated if n in js_set)
         if have_js < min_jewel_sockets:
-            _route_phase(jewel_socket_ids, stop_after=min_jewel_sockets - have_js)
+            if jewel_socket_ids:
+                _route_phase(jewel_socket_ids, required=False, stop_after=min_jewel_sockets - have_js)
+            have_js_after = sum(1 for n in allocated if n in js_set)
+            if have_js_after < min_jewel_sockets:
+                raise ValueError(
+                    f"Unable to route required min_jewel_sockets={min_jewel_sockets} (only reached {have_js_after})"
+                )
     if opt_targets:
-        _route_phase(opt_targets)
+        _route_phase(opt_targets, required=False)
 
     result = _sort_nids(allocated - roots)
     prog.verify_connected(result, roots, adj, strict=True)
@@ -245,27 +254,30 @@ def prune_tree_to_budget(
             memo[k] = val
         return val
 
-    while len(backbone) + len(kept_disc) > budget:
+    while len(backbone | kept_disc) > budget:
         full_bb = backbone | roots
-        leaves = [
-            u
-            for u in _sort_nids(backbone)
-            if u not in prot and sum(1 for nb in _neighbors(adj, u) if nb in full_bb) == 1
-        ]
-        if not leaves:
+        # Allow removing ANY unprotected non-articulation node (both degree-1 leaves and cycle nodes!)
+        removable: list[str] = []
+        for u in _sort_nids(backbone):
+            if u in prot:
+                continue
+            deg = sum(1 for nb in _neighbors(adj, u) if nb in full_bb)
+            if deg <= 1 or prog.verify_connected(backbone - {u}, roots, adj):
+                removable.append(u)
+        if not removable:
             raise ValueError(
-                f"Cannot prune further: {len(backbone) + len(kept_disc)} > budget {budget} with 0 removable leaves"
+                f"Cannot prune further: {len(backbone | kept_disc)} > budget {budget} with 0 removable non-articulation nodes"
             )
-        best_leaf: str | None = None
+        best_node: str | None = None
         best_score = -1e18
-        for u in leaves:
+        for u in removable:
             cand = (backbone - {u}) | kept_disc
             sc = _eval(cand)
-            if best_leaf is None or sc > best_score + 1e-12:
+            if best_node is None or sc > best_score + 1e-12:
                 best_score = sc
-                best_leaf = u
-        assert best_leaf is not None
-        backbone.remove(best_leaf)
+                best_node = u
+        assert best_node is not None
+        backbone.remove(best_node)
 
     prog.verify_connected(backbone, roots, adj, strict=True)
     return _sort_nids(backbone | kept_disc)
@@ -328,7 +340,8 @@ def local_branch_swap_search(
         return val
 
     def _spent(bb: set[str]) -> int:
-        return len(bb) + len(kept_disc)
+        # Union prevents double-counting when a connected path passes through an already-paid disconnected node!
+        return len(bb | kept_disc)
 
     def _greedy_fill(bb: set[str]) -> tuple[set[str], float]:
         cur = set(bb)
@@ -336,7 +349,10 @@ def local_branch_swap_search(
         while _spent(cur) < budget:
             rem = budget - _spent(cur)
             dist_h, parent = _multi_source_shortest_paths(
-                cur | roots, adj, max_hops=min(rem, max_path_hops), node_weights=node_weights
+                cur | roots,
+                adj,
+                max_hops=min(rem + len(kept_disc), max_path_hops),
+                node_weights=node_weights,
             )
             best_ratio = 0.0
             best_new: list[str] | None = None
@@ -344,18 +360,18 @@ def local_branch_swap_search(
             for t in pool:
                 if t in cur or t in kept_disc or t not in dist_h:
                     continue
-                cost = dist_h[t]
-                if cost <= 0 or cost > rem:
+                if dist_h[t] <= 0:
                     continue
                 new_nodes = _extract_new_nodes(parent, cur | roots, t)
-                if len(new_nodes) > rem:
-                    continue
                 cand = cur | set(new_nodes)
+                inc_cost = _spent(cand) - _spent(cur)
+                if inc_cost <= 0 or inc_cost > rem:
+                    continue
                 csc = _eval(cand)
                 gain = csc - sc
                 if gain <= 1e-9:
                     continue
-                ratio = gain / len(new_nodes)
+                ratio = gain / inc_cost
                 if ratio > best_ratio + 1e-12:
                     best_ratio = ratio
                     best_new = new_nodes
@@ -426,15 +442,18 @@ def local_branch_swap_search(
             if rem <= 0:
                 continue
             dist_h, parent = _multi_source_shortest_paths(
-                pr | roots, adj, max_hops=min(rem, max_path_hops), node_weights=node_weights
+                pr | roots,
+                adj,
+                max_hops=min(rem + len(kept_disc), max_path_hops),
+                node_weights=node_weights,
             )
             for w in unalloc_cands:
-                if w not in dist_h or dist_h[w] <= 0 or dist_h[w] > rem:
+                if w not in dist_h or dist_h[w] <= 0:
                     continue
                 new_nodes = _extract_new_nodes(parent, pr | roots, w)
-                if len(new_nodes) > rem:
-                    continue
                 cand = pr | set(new_nodes)
+                if _spent(cand) > budget:
+                    continue
                 csc = _eval(cand)
                 if csc > best_sc + 1e-9:
                     best_sc = csc
@@ -481,8 +500,11 @@ def local_branch_swap_search(
             break
 
     prog.verify_connected(backbone, roots, adj, strict=True)
+    final_all = backbone | kept_disc
+    orig_prot = {str(p) for p in protected} & cur_all
+    assert orig_prot.issubset(final_all), f"local_branch_swap_search dropped protected node(s): {orig_prot - final_all}"
     return LocalSearchResult(
-        alloc_nodes=_sort_nids(backbone | kept_disc),
+        alloc_nodes=_sort_nids(final_all),
         score=cur_sc,
         rounds=rounds_run,
         eval_count=eval_count,
@@ -503,24 +525,43 @@ def trim_leaves_for_disconnected(
     *,
     protected: Iterable[str | int] = (),
     avoid_dead_end_nodes: Iterable[str | int] = (),
+    protect_sockets_and_keystones: bool = True,
+    geom: je.PassiveTreeGeometry | None = None,
 ) -> list[str] | None:
     """Peel lowest-``score_fn`` leaf nodes from ``base_nodes`` to free passive points for disconnected picks.
 
-    ``add_disconnected`` may be either an integer count of leaves to peel, or the iterable of disconnected node IDs
-    to be added (in which case only nodes not already in ``base_nodes`` count toward the trim count).
-    Returns sorted trimmed ``base_nodes`` (without ``start_nid``), or ``None`` if trimming safely is impossible.
+    ``add_disconnected`` may be either an integer count of leaves to peel, or an iterable of disconnected node IDs
+    to be added (bare ``str``/``bytes`` raises ``TypeError``). Automatically protects ``protected``, ``start_nid``,
+    any intersection ``base_nodes & add_disconnected`` (preventing post-union budget overflow), and (when
+    ``protect_sockets_and_keystones=True``) PoE2 jewel sockets & keystones. Enforces dead-end avoidance on
+    ``avoid_dead_end_nodes`` at every step.
     """
+    if isinstance(add_disconnected, (str, bytes)):
+        raise TypeError("add_disconnected must be an int or iterable of node IDs, not a bare str/bytes")
+
     roots = _norm_roots(start_nid)
     base_set = {str(n) for n in base_nodes} - roots
+    disc_overlap: set[str] = set()
+    if isinstance(add_disconnected, bool):
+        raise TypeError("add_disconnected must be an int or iterable of node IDs, not bool")
     if isinstance(add_disconnected, int):
         n_trim = add_disconnected
     else:
-        n_trim = len({str(n) for n in add_disconnected} - base_set - roots)
+        disc_req = {str(n) for n in add_disconnected} - roots
+        disc_overlap = base_set & disc_req
+        n_trim = len(disc_req - base_set)
 
     if n_trim <= 0:
         return _sort_nids(base_set)
 
-    prot = {str(p) for p in protected} | roots
+    prot = {str(p) for p in protected} | roots | disc_overlap
+    if protect_sockets_and_keystones:
+        g = geom if geom is not None else je.get_default_geometry()
+        for nid in base_set:
+            node = g.nodes.get(nid)
+            if node and (node.get("isJewelSocket") or node.get("isKeystone")):
+                prot.add(nid)
+
     avoid_dead = {str(x) for x in avoid_dead_end_nodes}
     cur = set(base_set) | roots
 
@@ -531,16 +572,31 @@ def trim_leaves_for_disconnected(
             for u in _sort_nids(cur - roots)
             if u not in prot and sum(1 for nb in _neighbors(adj, u) if nb in cur) == 1
         ]
-        if rem == 1 and avoid_dead:
-            safe_leaves = []
-            for u in leaves:
-                parent = next(nb for nb in _neighbors(adj, u) if nb in cur)
-                if parent in avoid_dead and sum(1 for nb in _neighbors(adj, parent) if nb in cur) == 2:
-                    continue
-                safe_leaves.append(u)
-            leaves = safe_leaves
         if not leaves:
             return None
+
+        if avoid_dead:
+            # If any avoid_dead node is ALREADY a dangling leaf (not protected), peel it immediately!
+            dangling_avoid = [u for u in leaves if u in avoid_dead]
+            if dangling_avoid:
+                leaves = dangling_avoid
+            else:
+                # Enforce dead-end avoidance at EVERY step: prefer leaves whose removal does NOT expose
+                # an avoid_dead parent as a new degree-1 leaf (or only allow exposing an unprotected avoid_dead
+                # parent if rem >= 2 so the next step can peel it cleanly).
+                strictly_safe: list[str] = []
+                peelable_chain: list[str] = []
+                for u in leaves:
+                    parent = next(nb for nb in _neighbors(adj, u) if nb in cur)
+                    exposes_dead = parent in avoid_dead and sum(1 for nb in _neighbors(adj, parent) if nb in cur) == 2
+                    if not exposes_dead:
+                        strictly_safe.append(u)
+                    elif rem >= 2 and parent not in prot:
+                        peelable_chain.append(u)
+                leaves = strictly_safe if strictly_safe else peelable_chain
+                if not leaves:
+                    return None
+
         pick = min(
             leaves,
             key=lambda u: (round(float(score_fn(u)), 9), int(u) if u.isdigit() else 0),
@@ -567,20 +623,31 @@ def realistic_roll_value(
     *,
     higher_is_better: bool = True,
     abs_cap: float | None = None,
+    step: float | None = None,
 ) -> float:
-    """Return the highest integer roll compliant with ``core.roll_policy.UNIQUE_ROLL_POSITION_CAP[tier]``."""
+    """Return the highest grid-aligned roll compliant with ``core.roll_policy.UNIQUE_ROLL_POSITION_CAP[tier]``.
+
+    Preserves fractional step precision (e.g. ``0.1`` for ``1.0..1.5`` or ``0.01`` for ``0.05..0.15``) using
+    ``core.roll_policy._infer_roll_step`` so fractional mods are never truncated to integers.
+    """
     t = tier.strip().lower()
     pos_cap = rp.UNIQUE_ROLL_POSITION_CAP[t]
     lo, hi = min(min_val, max_val), max(min_val, max_val)
     if hi - lo <= 1e-9:
         return lo
+    eff_step = float(step) if step is not None else rp._infer_roll_step(lo, hi, lo)
+    if eff_step <= 0.0:
+        eff_step = 1.0
+    span = hi - lo
     if higher_is_better:
-        val = float(math.floor(lo + (hi - lo) * pos_cap + 1e-9))
+        steps = math.floor((span * pos_cap + 1e-9) / eff_step)
+        val = round(lo + steps * eff_step, 6)
         if abs_cap is not None:
             val = min(val, float(abs_cap))
         return max(lo, min(hi, val))
     # Lower value is better (e.g. Flesh Crucible penalty): position = (hi - val) / (hi - lo) <= pos_cap
-    val = float(math.ceil(hi - (hi - lo) * pos_cap - 1e-9))
+    steps = math.floor((span * pos_cap + 1e-9) / eff_step)
+    val = round(hi - steps * eff_step, 6)
     if abs_cap is not None:
         val = max(val, float(abs_cap))
     return max(lo, min(hi, val))
@@ -859,7 +926,7 @@ class JewelLoadoutOptResult:
 
 
 def optimize_jewel_loadout(
-    candidates_by_socket: Mapping[str, Sequence[je.Jewel]],
+    candidates_by_socket: Mapping[str | int, Sequence[je.Jewel]],
     tier: str,
     allocated_nodes: Sequence[str | int],
     eval_fn: Callable[[tuple[je.Jewel, ...]], float],
@@ -871,48 +938,58 @@ def optimize_jewel_loadout(
     proxy_score_fn: Callable[[je.Jewel], float] | None = None,
     top_k_per_socket: int | None = None,
     enforce_roll_policy: bool = True,
+    allow_empty_sockets: bool = False,
 ) -> JewelLoadoutOptResult:
     """Deterministic combinatorial search over per-socket jewel candidates with full legality & roll-policy gating.
 
-    Enforces ``unique_limit == 1`` across sockets, PoE2DB tier total price caps, disconnected-node legality,
-    Anoint/Megalomaniac/tree notable deduplication, and (when ``enforce_roll_policy=True``) ``core.roll_policy``.
+    Enforces ``unique_limit == 1`` across sockets, PoE2DB tier total price caps, disconnected-node legality (even
+    when zero jewels are equipped), Anoint/Megalomaniac/tree notable deduplication (regardless of
+    ``enforce_roll_policy``), and (when ``enforce_roll_policy=True``) ``core.roll_policy``.
     """
     t = tier.strip().lower()
     g = geom if geom is not None else je.get_default_geometry()
-    sockets = _sort_nids(candidates_by_socket.keys())
-    if not sockets:
-        return JewelLoadoutOptResult((), float(eval_fn(())), 0.0, 1)
+    norm_cands: dict[str, list[je.Jewel]] = {str(k): list(v) for k, v in candidates_by_socket.items()}
+    sockets = _sort_nids(norm_cands.keys())
 
     ps = profile_specs or JewelProfileSpec()
-    per_socket_lists: list[list[je.Jewel]] = []
-    for sid in sockets:
-        cands = list(candidates_by_socket[sid])
-        if proxy_score_fn is not None and top_k_per_socket is not None and len(cands) > top_k_per_socket:
-            cands.sort(key=lambda jw: (-round(float(proxy_score_fn(jw)), 9), jw.family))
-            cands = cands[:top_k_per_socket]
-        per_socket_lists.append(cands)
-
     alloc_list = [str(n) for n in allocated_nodes]
     disc_list = [str(n) for n in disconnected_nodes]
 
-    best_jewels: tuple[je.Jewel, ...] | None = None
-    best_score = -1e18
-    best_price = 0.0
-    evaluated = 0
+    # Build per-socket candidate lists, handling empty sockets & top_k_per_socket (with or without proxy_score_fn)
+    per_socket_lists: list[list[je.Jewel]] = []
+    for sid in sockets:
+        cands = norm_cands[sid]
+        if not cands:
+            if allow_empty_sockets:
+                continue
+            raise ValueError(f"Socket {sid!r} has an empty jewel candidate list (set allow_empty_sockets=True to skip)")
+        if proxy_score_fn is not None:
+            cands = sorted(cands, key=lambda jw: (-round(float(proxy_score_fn(jw)), 9), jw.family))
+        if top_k_per_socket is not None and len(cands) > top_k_per_socket:
+            cands = cands[:top_k_per_socket]
+        per_socket_lists.append(cands)
 
-    for combo in itertools.product(*per_socket_lists):
-        # Fast Limit: 1 unique family filter before running full validator
-        seen_uniques: set[str] = set()
-        dup_unique = False
+    def _check_anoint_and_mega_dedup(combo: Sequence[je.Jewel]) -> bool:
+        """Preserve Anoint / Megalomaniac / tree notable dedup even when enforce_roll_policy=False."""
+        tree_nots = _V._allocated_notables(alloc_list, g)
+        anoint_res = _V._resolve_notable(amulet_anoint, g) if amulet_anoint else None
+        if anoint_res is not None and any(_V._notables_conflict(anoint_res, tn) for tn in tree_nots):
+            return False
+        mega_nots: list[_V._ResolvedNotable] = []
         for jw in combo:
-            if jw.unique_limit == 1:
-                if jw.family in seen_uniques:
-                    dup_unique = True
-                    break
-                seen_uniques.add(jw.family)
-        if dup_unique:
-            continue
+            if isinstance(jw, je.MegalomaniacJewel):
+                for entry in jw.notables:
+                    res = _V._resolve_notable(entry, g)
+                    if any(_V._notables_conflict(res, prev) for prev in mega_nots):
+                        return False
+                    if any(_V._notables_conflict(res, tn) for tn in tree_nots):
+                        return False
+                    if anoint_res is not None and _V._notables_conflict(res, anoint_res):
+                        return False
+                    mega_nots.append(res)
+        return True
 
+    def _is_combo_legal(combo: tuple[je.Jewel, ...]) -> bool:
         if enforce_roll_policy:
             pub_errs = _V.validate_jewel_loadout_publication(
                 combo,
@@ -927,23 +1004,44 @@ def optimize_jewel_loadout(
                 meta_notables=ps.meta_notables,
                 good_notables=ps.good_notables,
             )
-            if pub_errs:
-                continue
-        else:
-            val_rep = je.validate_jewel_loadout(
-                combo,
-                t,
-                alloc_list,
-                g,
-                disconnected_nodes=disc_list,
-                meta_skills=ps.meta_skills,
-                meta_keystones=ps.meta_keystones,
-                build_dump_stats=ps.build_dump_stats,
-                meta_notables=ps.meta_notables,
-                good_notables=ps.good_notables,
-            )
-            if not val_rep.valid:
-                continue
+            return not pub_errs
+        val_rep = je.validate_jewel_loadout(
+            combo,
+            t,
+            alloc_list,
+            g,
+            disconnected_nodes=disc_list,
+            meta_skills=ps.meta_skills,
+            meta_keystones=ps.meta_keystones,
+            build_dump_stats=ps.build_dump_stats,
+            meta_notables=ps.meta_notables,
+            good_notables=ps.good_notables,
+        )
+        return val_rep.valid and _check_anoint_and_mega_dedup(combo)
+
+    # Never bypass legality validation for empty loadouts (e.g. illegal disconnected_nodes or duplicate Anoint)
+    combos_iter: Iterable[tuple[je.Jewel, ...]] = itertools.product(*per_socket_lists) if per_socket_lists else [()]
+
+    best_jewels: tuple[je.Jewel, ...] | None = None
+    best_score = -1e18
+    best_price = 0.0
+    evaluated = 0
+
+    for combo in combos_iter:
+        # Fast Limit: 1 unique family filter before running full validator
+        seen_uniques: set[str] = set()
+        dup_unique = False
+        for jw in combo:
+            if jw.unique_limit == 1:
+                if jw.family in seen_uniques:
+                    dup_unique = True
+                    break
+                seen_uniques.add(jw.family)
+        if dup_unique:
+            continue
+
+        if not _is_combo_legal(combo):
+            continue
 
         evaluated += 1
         sc = float(eval_fn(combo))
