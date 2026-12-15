@@ -346,10 +346,6 @@ def test_chakra_of_thought_toggles_as_on_low_mana_and_applies_capped_mom():
     assert r_ch_lo["defenses"]["mom_pool_combat"] < r_ch_hi["defenses"]["mom_pool_combat"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Legacy saved Invoker trees relied on +85% phantom Shade Life (fixed in PR #25); awaiting PR #23 re-optimization",
-)
 def test_mom_never_bypasses_static_life_plus_es_defense_pool_floor():
     # Strip one small ES node from Early so Life+ES drops just below 5800 (~5680),
     # then add Chakra of Thought (29306: 8% MoM -> pool_with_mom >= 5800).

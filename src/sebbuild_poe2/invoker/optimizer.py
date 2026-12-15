@@ -97,12 +97,17 @@ def _invoker_node_heuristic(nid: str) -> float:
     sid = str(nid)
     bd = _NODE_SCORES.get(sid)
     if bd is not None:
-        return bd.total_score
-    raw = v10.EFF_NODES.get(sid) or v10.RAW_NODES.get(sid)
-    if raw is None:
-        return 0.0
-    pn = tp.parse_single_node(sid, raw, tp.INVOKER_DAGGER_PROFILE)
-    return ta.score_node_boss_clear(pn, tp.INVOKER_DAGGER_PROFILE).total_score
+        base = bd.total_score
+    else:
+        raw = v10.EFF_NODES.get(sid) or v10.RAW_NODES.get(sid)
+        if raw is None:
+            return 0.0
+        pn = tp.parse_single_node(sid, raw, tp.INVOKER_DAGGER_PROFILE)
+        base = ta.score_node_boss_clear(pn, tp.INVOKER_DAGGER_PROFILE).total_score
+    st = v7sim.V7_NODE_STATS.get(sid)
+    if st:
+        base += 80.0 * float(st.get("shade_limit", 0.0)) + 6.0 * float(st.get("max_darkness", 0.0))
+    return base
 
 
 def score_node_breakdown(nid: str) -> ta.NodeScoreBreakdown:
@@ -127,6 +132,27 @@ def exclusive_branch(alloc_with_start: Iterable[str], target: str, protected: It
     return prog.exclusive_branch(alloc_with_start, target, v10.START_ID, v10.ADJ, protected=protected)
 
 
+# Strategic keystones & high-synergy notables guaranteed inclusion in `build_candidate_pool()`
+# (never locked out by linear heuristic top-N truncation!)
+GUARANTEED_CANDIDATE_NODES: tuple[str, ...] = (
+    "56349",  # Chaos Inoculation (100% Chaos & Bleed immunity; pure ES pool)
+    "52971",  # The Soul Meridian (+10% Spirit Res Eff, +10% Mana Cost Eff, 8% EV->Deflect, 8% ES Recharge)
+    "55193",  # Subterfuge Mask (+1 EV per 1 Helm ES)
+    "40166",  # Deep Trance (+15% Cost Efficiency, +10% Skill Speed)
+    "3688",  # Dynamism (+40% Damage if Triggered Recently -> EE synergy)
+    "5207",  # Dissimulation (+1 Shade Limit!)
+    "19206",  # Deceptive Coin (+1 Shade Limit + 25% Unlucky enemy hit damage!)
+    "47569",  # A Debt to Darkness (+5 Max Darkness, +20% Shade duration)
+    "36479",  # Essence of the Storm (+5% Extra Lightning, 30% Shock Chance)
+    "40480",  # Harmonic Generator (+40% Shock Mag)
+    "17372",  # Reaching Strike (+25% Melee Damage, +0.2m Range)
+    "62230",  # Patient Barrier (+60% ES)
+    "34324",  # Spectral Ward (+1 ES per 12 Body EV)
+    "19156",  # Immaterial (+30% EV while has ES)
+    "44299",  # Enhanced Barrier (+25% ES, 5% Life->ES)
+)
+
+
 def build_candidate_pool(*, max_hops: int = 24, top_n: int = 180) -> list[str]:
     """Rank reachable Invoker passive notables/keystones/sockets using ``core.tree_audit.score_node_boss_clear``."""
     cands: list[tuple[float, int, str]] = []
@@ -139,10 +165,16 @@ def build_candidate_pool(*, max_hops: int = 24, top_n: int = 180) -> list[str]:
             continue
         if node.get("isNotable") or node.get("isKeystone"):
             sc = _invoker_node_heuristic(nid)
-            if sc > 0.0:
-                cands.append((sc / (1.0 + 0.12 * dist), int(nid), nid))
+            if sc > 0.0 or nid in GUARANTEED_CANDIDATE_NODES:
+                cands.append((max(sc, 15.0) / (1.0 + 0.12 * dist), int(nid), nid))
     cands.sort(key=lambda x: (-round(x[0], 9), x[1]))
-    return [nid for _, _, nid in cands[:top_n]]
+    pool = [nid for _, _, nid in cands[:top_n]]
+    pool_set = set(pool)
+    for gn in GUARANTEED_CANDIDATE_NODES:
+        if gn in v10.MONK_GRAPH.root_dist and gn not in pool_set:
+            pool.insert(0, gn)
+            pool_set.add(gn)
+    return pool
 
 
 def campaign_1mod_jewel_for_socket(
@@ -340,6 +372,10 @@ def optimize_chase_profile(
     ee_support_profile: str | None = None,
     asc_overrides: dict[str, bool] | None = None,
     use_solar_amulet: bool | None = None,
+    weapon_base: str | None = None,
+    extra_spirit_buff: str = "none",
+    amulet_anoint: str | None = "Celestial Concoction",
+    karui_lesson: str = "kaom",
 ) -> dict | None:
     """Optimize a single Invoker variant/ascendancy using ``core.tree_opt_helpers`` Steiner + local branch-swap search."""
     bud = budget if budget is not None else v7sim.STAGE_BUDGETS[tier]
@@ -369,6 +405,10 @@ def optimize_chase_profile(
             ee_support_profile=ee_support_profile,
             asc_overrides=asc_overrides,
             use_solar_amulet=use_solar_amulet,
+            weapon_base=weapon_base,
+            extra_spirit_buff=extra_spirit_buff,  # type: ignore[arg-type]
+            amulet_anoint=amulet_anoint,
+            karui_lesson=karui_lesson,  # type: ignore[arg-type]
         )
         if r is None:
             return -1e9
@@ -378,7 +418,7 @@ def optimize_chase_profile(
     ls = toh.local_branch_swap_search(
         start_nodes,
         bud,
-        pool[:80],
+        pool[:120],
         v10.START_ID,
         v10.ADJ,
         _eval,
@@ -394,6 +434,10 @@ def optimize_chase_profile(
         ee_support_profile=ee_support_profile,
         asc_overrides=asc_overrides,
         use_solar_amulet=use_solar_amulet,
+        weapon_base=weapon_base,
+        extra_spirit_buff=extra_spirit_buff,  # type: ignore[arg-type]
+        amulet_anoint=amulet_anoint,
+        karui_lesson=karui_lesson,  # type: ignore[arg-type]
     )
 
 
@@ -411,6 +455,7 @@ def compete_ascendancy_and_ee_profiles(
     disconnected_nodes: Sequence[str] = (),
     travel_map: dict[str, str] | None = None,
     compete_amulet: bool = False,
+    weapon_base: str | None = None,
 ) -> list[dict]:
     """Exhaustively compete ALL legal connected Invoker Ascendancies, SA supports & EE support profiles for ``tier``.
 
@@ -494,6 +539,7 @@ def compete_ascendancy_and_ee_profiles(
                             ee_support_profile=ee_pk,
                             asc_overrides=asc_spec["asc_overrides"],
                             use_solar_amulet=use_sol,
+                            weapon_base=weapon_base,
                         )
                         if res is None:
                             continue
@@ -718,6 +764,8 @@ def optimize_invoker_jewels(
     ee_support_profile: str | None = None,
     ee_quality: int = 20,
     travel_map: dict[str, str] | None = None,
+    weapon_base: str | None = None,
+    extra_spirit_buff: str = "none",
 ) -> dict:
     """Optimize Invoker jewel loadout across all allocated sockets obeying tier budgets, Limit: 1, and roll_policy."""
     t = tier.strip().lower()
@@ -745,6 +793,8 @@ def optimize_invoker_jewels(
         "karui_lesson": karui_lesson,
         "ee_support_profile": ee_support_profile,
         "ee_quality": ee_quality,
+        "weapon_base": weapon_base,
+        "extra_spirit_buff": extra_spirit_buff,
     }
     if travel_map is not None:
         eval_extra_kw["travel_map"] = travel_map

@@ -1,19 +1,12 @@
 {
   "name": "Invoker Dagger Early Endgame",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2dd58",
+  "link": "https://poe.ninja/poe2/pob/2ddc2",
   "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala Relic | Act 3 Clarity | Act 4 Kaom's Lesson + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + 30% Mana Flask.\n\n<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice.\n<orange>{Boss:} Whispers of the Damned -> Eclipse -> hold Shadow Assault. Weave Shroud while recharging.\n\n<rgb(110, 195, 255)>{Note:} Lv75 Early Endgame (<=10 respec pts Act 6 -> Early: 0 node removals). Ascendancy: I am the Blizzard (+15% Extra Cold) + I am the Thunder (+15% Extra Lightning) + Sunder my Enemies + Lead me through Grace. Anoint: Patient Barrier. Cap Wind Dancer Lv14 (103 Dex).",
   "ascendancy": "Monk2",
   "passives": [
     {
       "id": "elemental27",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "shadow_stealth23_",
       "level_interval": [
         1,
         100
@@ -35,21 +28,7 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "area_attacks58",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "witch_sorceress_notable2",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "shadow_stealth22_",
       "level_interval": [
         1,
         100
@@ -75,7 +54,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "criticals13",
@@ -99,7 +78,14 @@
       ]
     },
     {
-      "id": "area_attacks44",
+      "id": "shadow_stealth4",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "shadow_stealth20",
       "level_interval": [
         1,
         100
@@ -111,7 +97,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed25",
@@ -134,17 +120,10 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "elemental32",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "lightning43",
       "level_interval": [
         1,
         100
@@ -178,7 +157,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity42",
@@ -186,7 +165,14 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "attack_speed46",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "evasion_and_energy_shield33",
@@ -201,7 +187,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity47",
@@ -217,7 +203,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence66",
@@ -225,7 +211,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence7",
@@ -255,7 +241,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "monkchakra3",
@@ -273,6 +259,13 @@
     },
     {
       "id": "evasion_and_energy_shield36",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "shadow_stealth5",
       "level_interval": [
         1,
         100
@@ -343,7 +336,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack42",
@@ -386,7 +379,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "jewel_slot1963",
@@ -405,12 +398,19 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "shadow_stealth21",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attributes22_",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity39",
@@ -436,6 +436,13 @@
       ]
     },
     {
+      "id": "attack_speed37",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "evasion_and_energy_shield11",
       "level_interval": [
         1,
@@ -450,7 +457,7 @@
       ]
     },
     {
-      "id": "lightning41",
+      "id": "shadow_stealth19",
       "level_interval": [
         1,
         100
@@ -458,13 +465,6 @@
     },
     {
       "id": "attack45",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "area_attacks48",
       "level_interval": [
         1,
         100
@@ -498,7 +498,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attributes39",
@@ -506,7 +506,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack22",
@@ -552,21 +552,14 @@
       ]
     },
     {
+      "id": "shadow_impale18",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack13_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "area_attacks47",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "shadow_stealth6",
       "level_interval": [
         1,
         100
@@ -586,6 +579,13 @@
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "shadow_impale24",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "accuracy30",
@@ -637,7 +637,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity6",
@@ -677,13 +677,6 @@
       ]
     },
     {
-      "id": "shadow_stealth24",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "evasion_and_energy_shield32",
       "level_interval": [
         1,
@@ -704,10 +697,17 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "elemental26",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "shadow_stealth11",
       "level_interval": [
         1,
         100
@@ -798,7 +798,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{MAIN SKILL (5 Supports):} Triple-Ele Honed Daggers (1.90 APS) + Ice Bite II (+30% Extra Cold on Freeze, NO Fire/Light penalty!). Optional clear swap: Magnified Area II.",
+      "additional_text": "<orange>{MAIN SKILL (5 Supports):} Triple-Ele Hexed Blades (17.5% base crit) + Efficiency II, Close Combat II, Elemental Armament II, Overabundance II, Ice Bite II. Optional clear swap: Magnified Area II.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
@@ -822,7 +822,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
+          "id": "Metadata/Items/Gems/SupportGemOverabundanceTwo",
           "level_interval": [
             1,
             100
@@ -843,7 +843,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS BURST (5.7s window, ~30s recharge):} 3.0s grace + stepped 1s Glory drain; ordinary 20Q grants 25% chance to retain 40% Glory.",
+      "additional_text": "<orange>{BOSS BURST (5.4s window, ~22s recharge):} 3.0s grace + stepped 1s Glory drain; ordinary 20Q grants 25% chance to retain 40% Glory.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
@@ -962,10 +962,10 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{42 SPIRIT (20% Quality + Clarity II):} Restores Energy Shield when hit and grants +50% Mana Regeneration Rate.",
+      "additional_text": "<rgb(110, 195, 255)>{25 SPIRIT (20% Quality + Cooldown Recovery II):} Restores Energy Shield when hit with faster Ghost Shroud regeneration (+0 Spirit).",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemClarityTwo",
+          "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
           "level_interval": [
             1,
             100
@@ -979,10 +979,27 @@
         1,
         100
       ],
-      "additional_text": "<green>{30 SPIRIT \u2014 CAP AT LV14 (103 Dex):} Gives the full 30% more Evasion at 3 stages without needing 157 Dex.",
+      "additional_text": "<green>{30 SPIRIT \u2014 CAP AT LV10-14:} Grants the full 30% more Evasion at 3 stages at all gem levels without needing 157 Dex.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemPin",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gem/SkillGemElementalConflux",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<orange>{60 SPIRIT (20% Quality):} +63-69% more damage with a randomly cycling Element (+21-23% expected Ele multiplier with 0 ramp; funded by Lead me through Grace).",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemPersistenceTwo",
           "level_interval": [
             1,
             100
@@ -1000,7 +1017,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Main Hand:} Starter Spark Dagger (Honed Dagger, Req Lv72): Augments: Greater Glacial Rune (Weapon) | Adds 52 to 82 Fire Damage | Adds 4 to 130 Lightning Damage | Adds 45 to 70 Cold Damage | +2 to Level of all Melee Skills | 12% increased Attack Speed | 42% increased Critical Hit Chance"
+      "additional_text": "<rgb(110, 195, 255)>{Main Hand:} Starter Spark Dagger (Hexed Blade, Req Lv72): Augments: Greater Glacial Rune (Weapon) | Adds 52 to 82 Fire Damage | Adds 4 to 130 Lightning Damage | Adds 45 to 70 Cold Damage | +2 to Level of all Melee Skills | 12% increased Attack Speed | 42% increased Critical Hit Chance"
     },
     {
       "inventory_id": "Weapon1",
@@ -1010,7 +1027,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Off-Hand:} Starter Frost Dagger (Honed Dagger, Req Lv72): Augments: Greater Glacial Rune (Weapon) | Adds 52 to 82 Fire Damage | Adds 4 to 130 Lightning Damage | Adds 45 to 70 Cold Damage | +2 to Level of all Melee Skills | 12% increased Attack Speed | 42% increased Critical Hit Chance"
+      "additional_text": "<rgb(110, 195, 255)>{Off-Hand:} Starter Frost Dagger (Hexed Blade, Req Lv72): Augments: Greater Glacial Rune (Weapon) | Adds 52 to 82 Fire Damage | Adds 4 to 130 Lightning Damage | Adds 45 to 70 Cold Damage | +2 to Level of all Melee Skills | 12% increased Attack Speed | 42% increased Critical Hit Chance"
     },
     {
       "inventory_id": "BodyArmour1",
@@ -1110,7 +1127,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{BACKUP MANA FLASK:} Gargantuan Mana Flask (emergency backup; Amulet + double Ring Mana Regen + Clarity II + Act 3 Clarity sustain automatically)."
+      "additional_text": "<rgb(110, 195, 255)>{BACKUP MANA FLASK:} Gargantuan Mana Flask (emergency backup; Amulet + double Ring Mana Regen + Act 3 Clarity sustain automatically)."
     },
     {
       "inventory_id": "Charm1",

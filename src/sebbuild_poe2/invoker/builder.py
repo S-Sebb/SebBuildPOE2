@@ -70,6 +70,7 @@ _INVOKER_ACTIVE_SKILLS = (
     "Wind Dancer",
     "Ghost Dance",
     "Grim Bargain",
+    "Elemental Conflux",
 )
 GEM_ATTR_PROFILE: dict[str, tuple[int, str, str, str]] = {
     name: gm.get_gem_meta(name, meta=_ALL_GEM_META).attr_profile for name in _INVOKER_ACTIVE_SKILLS
@@ -223,31 +224,38 @@ def _plan_endgame_travel_maps(
         sbar_e = stage_skill_bar(s_idx, res_stage=opt_by_stage[s_idx])
         ss, sd, si = calc_global_support_reqs(sbar_e, s_idx)
         src_items = [it for it in items_by_stage[s_idx] if not it.slot.startswith("Jewel")]
+
+        def _item_reqs(it_obj) -> tuple[int, int, int]:
+            bdef = im.BASES.get(it_obj.base_name)
+            if bdef is not None:
+                return bdef.req_str, bdef.req_dex, bdef.req_int
+            ebdef = dit.EXTRA_DAGGER_BASES.get(it_obj.base_name)
+            if ebdef is not None:
+                return int(ebdef.get("req_str", 0)), int(ebdef["req_dex"]), int(ebdef["req_int"])
+            return 0, 0, 0
+
         item_s = max(
-            (
-                im.BASES[it.base_name].req_str + int(it.computed_global.get("str", 0))
-                for it in src_items
-                if it.base_name in im.BASES and im.BASES[it.base_name].req_str > 0
-            ),
+            (rs + int(it.computed_global.get("str", 0)) for it in src_items if (rs := _item_reqs(it)[0]) > 0),
             default=0,
         )
         item_d = max(
-            (
-                im.BASES[it.base_name].req_dex + int(it.computed_global.get("dex", 0))
-                for it in src_items
-                if it.base_name in im.BASES and im.BASES[it.base_name].req_dex > 0
-            ),
+            (rd + int(it.computed_global.get("dex", 0)) for it in src_items if (rd := _item_reqs(it)[1]) > 0),
             default=0,
         )
         item_i = max(
-            (
-                im.BASES[it.base_name].req_int + int(it.computed_global.get("int", 0))
-                for it in src_items
-                if it.base_name in im.BASES and im.BASES[it.base_name].req_int > 0
-            ),
+            (ri + int(it.computed_global.get("int", 0)) for it in src_items if (ri := _item_reqs(it)[2]) > 0),
             default=0,
         )
-        req_s, req_d, req_i = max(ss, item_s), max(103, sd, item_d), max(108 if s_idx == 7 else 115, si, item_i)
+        uses_conflux_s = str(opt_by_stage[s_idx].get("extra_spirit_buff") or "") == "elemental_conflux" or bool(
+            (opt_by_stage[s_idx].get("spirit") or {}).get("elemental_conflux")
+        )
+        conflux_i = ({7: 126, 8: 144, 9: 157, 10: 157}[s_idx]) if uses_conflux_s else 0
+        dual_dex = {7: 70, 8: 80, 9: 86, 10: 89}[s_idx]
+        req_s, req_d, req_i = (
+            max(ss, item_s),
+            max(dual_dex, sd, item_d),
+            max(108 if s_idx == 7 else 115, si, item_i, conflux_i),
+        )
         endgame_reqs[s_idx] = (req_s, req_d, req_i)
         asc_by_stage[s_idx] = sorted(_resolve_stage_asc_set(s_idx, opt_by_stage[s_idx]), key=int)
 
@@ -328,7 +336,7 @@ def _plan_endgame_travel_maps(
             cnt[need_k] += 1
 
         # Convert surplus str/dex travel nodes into int (for Mana/ES) within transition respec budget
-        kfl = {"str": k_s, "dex": k_d, "int": k_i}
+        kfl = {"str": 0, "dex": 0, "int": 0} if max_flips is None else {"str": k_s, "dex": k_d, "int": k_i}
         for sur_k in ("str", "dex"):
             while cnt[sur_k] > kfl[sur_k]:
                 if max_flips is not None and _flips_used() >= max_flips:
@@ -652,10 +660,18 @@ def stage_skill_bar(stage: int, res_stage: dict | None = None) -> list[tuple[str
     inev_on = bool(res_off.get("inev_crit", stage >= 8))
 
     clarity2_on = bool(res_spirit.get("clarity2", True)) if res_spirit else True
+    wb_raw = str((res_stage or {}).get("weapon_base") or "Honed Dagger")
+    wb_plural = {
+        "Hexed Blade": "Hexed Blades (17.5% base crit)",
+        "Honed Dagger": "Honed Daggers (1.90 APS)",
+        "Spectral Kris": "Spectral Krises (+14 Max Darkness)",
+        "Ornate Knife": "Ornate Knives (Lucky Ambush)",
+        "Crescent Dagger": "Crescent Daggers",
+    }.get(wb_raw, f"{wb_raw}s")
     if stage == 7:
-        sa_note = "<orange>{MAIN SKILL (5 Supports):} Triple-Ele Honed Daggers (1.90 APS) + Ice Bite II (+30% Extra Cold on Freeze, NO Fire/Light penalty!). Optional clear swap: Magnified Area II."
+        sa_note = f"<orange>{{MAIN SKILL (5 Supports):}} Triple-Ele {wb_plural} + {', '.join(sa_sups)}. Optional clear swap: Magnified Area II."
     elif stage == 8:
-        mid_tags = ["Triple-Ele Honed Daggers"]
+        mid_tags = [f"Triple-Ele {wb_plural}"]
         if inev_on:
             mid_tags.append("Hinekora's Sight Inevitable Attack Crits")
         if "63713" in res_asc:
@@ -669,17 +685,18 @@ def stage_skill_bar(stage: int, res_stage: dict | None = None) -> list[tuple[str
         )
     elif stage == 9:
         if "Efficiency II" in sa_sups:
-            sa_note = "<orange>{MAIN SKILL (5 Supports):} Efficiency II maintains 0-OOM sustain on median 75% Lavianga alongside Chakra of Thought (+15% AS & 8% MoM)."
+            sa_note = f"<orange>{{MAIN SKILL (5 Supports):}} Triple-Ele {wb_plural}; Efficiency II maintains 0-OOM sustain on median 75% Lavianga alongside Chakra of Thought (+15% AS & 8% MoM)."
         else:
             cl_str = " + Clarity II" if clarity2_on else ""
-            sa_note = f"<orange>{{MAIN SKILL (5 Damage Supports):}} Lavianga's Spirits + Celestial Concoction{cl_str} + Act 3/4 Mana bonuses sustain full 5-damage Triple-Ele Shadow Assault."
+            sa_note = f"<orange>{{MAIN SKILL (5 Damage Supports):}} Triple-Ele {wb_plural}; Lavianga's Spirits + Celestial Concoction{cl_str} + Act 3/4 Mana bonuses sustain full 5-damage Shadow Assault."
     else:
-        chase_tags = ["Triple-Ele Honed Daggers"]
+        chase_tags = [f"Triple-Ele {wb_plural}"]
         if "63713" in res_asc:
             chase_tags.append("Sunder my Enemies")
         if "52448" in res_asc:
             chase_tags.append("Elemental Expression")
-        sa_note = f"<orange>{{MAIN SKILL (Lv21 / 20% Quality):}} {' + '.join(chase_tags)}. Weapon-Lock Daggers onto Set II for Rigwald's Ferocity."
+        rig_txt = " Weapon-Lock Daggers onto Set II for Rigwald's Ferocity." if "Rigwald's Ferocity" in sa_sups else ""
+        sa_note = f"<orange>{{MAIN SKILL (Lv21 / 20% Quality):}} {' + '.join(chase_tags)}.{rig_txt}"
 
     grim_sups = ["Dialla's Desire"] if stage == 10 else []
     grim_note = (
@@ -690,9 +707,9 @@ def stage_skill_bar(stage: int, res_stage: dict | None = None) -> list[tuple[str
     her_decl_on = bool(res_spirit.get("her_decl", stage >= 9)) if res_spirit else (stage >= 9)
     wd_sups = ["Her Declaration", "Pin"] if her_decl_on else ["Pin"]
     wd_note = (
-        "<green>{60 SPIRIT (30 base + 30 Her Declaration) — CAP AT LV14 (103 Dex):} 30% more Evasion + 4s Intimidate (+10% dmg taken) on entering pack Presence or exiting Shroud Stealth."
+        "<green>{60 SPIRIT (30 base + 30 Her Declaration) — CAP AT LV10-14:} Full 30% more Evasion at 3 stages at all gem levels + 4s Intimidate (+10% dmg taken) on entering pack Presence or exiting Shroud Stealth."
         if her_decl_on
-        else "<green>{30 SPIRIT — CAP AT LV14 (103 Dex):} Gives the full 30% more Evasion at 3 stages without needing 157 Dex."
+        else "<green>{30 SPIRIT — CAP AT LV10-14:} Grants the full 30% more Evasion at 3 stages at all gem levels without needing 157 Dex."
     )
     shroud_lv = {7: 17, 8: 19, 9: 20, 10: 20}[stage]
     shroud_end_note = (
@@ -763,6 +780,17 @@ def stage_skill_bar(stage: int, res_stage: dict | None = None) -> list[tuple[str
             ("Wind Dancer", wd_sups, wd_note),
         ]
     )
+    if (
+        bool(res_spirit.get("elemental_conflux"))
+        or str((res_stage or {}).get("extra_spirit_buff") or "") == "elemental_conflux"
+    ):
+        skills.append(
+            (
+                "Elemental Conflux",
+                ["Prolonged Duration II"],
+                "<orange>{60 SPIRIT (20% Quality):} +63-69% more damage with a randomly cycling Element (+21-23% expected Ele multiplier with 0 ramp; funded by Lead me through Grace).",
+            )
+        )
     return skills
 
 
@@ -847,11 +875,18 @@ def stage_description(stage: int, respec_counts: dict[int, int], res_stage: dict
             f"<orange>{{Boss:}} {boss_rot}\n\n"
             f"<rgb(110, 195, 255)>{{Note:}} {late_note}"
         )
+    chase_wb = str((res_stage or {}).get("weapon_base") or "Honed Dagger")
+    chase_sups_list = list((res_stage or {}).get("supports_list") or ())
+    chase_rig_note = (
+        f"Bind Shadow Assault to Weapon Set II with locked Dual {chase_wb}s for Rigwald's Ferocity; "
+        if "Rigwald's Ferocity" in chase_sups_list
+        else f"Dual Triple-Ele {chase_wb}s + Overabundance II (+1 Shade Limit) + Deceptive Coin + Dissimulation = 6 Shades; "
+    )
     return (
         f"<rgb(255, 220, 110)>{{Quest:}} Act 2 Kabala | Act 3 Clarity | Act 4 {karui_short} + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n"
         "<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice (Triple-Ele Shades shatter packs cleanly).\n"
         f"<orange>{{Boss:}} {boss_rot}\n\n"
-        f"<rgb(110, 195, 255)>{{Note:}} Lv98 Chase Endgame. Ascendancy: {asc_list_str}. Bind Shadow Assault to Weapon Set II with locked Dual Honed Daggers for Rigwald's Ferocity; prioritize defense jewels before pure DPS jewels."
+        f"<rgb(110, 195, 255)>{{Note:}} Lv98 Chase Endgame. Ascendancy: {asc_list_str}. {chase_rig_note}prioritize defense jewels before pure DPS jewels."
     )
 
 
@@ -940,9 +975,12 @@ def stage_gear_slots(
         if it.slot.startswith("Jewel"):
             continue
         lines: list[str] = []
-        base_def = im.BASES.get(it.base_name)
-        if base_def and base_def.implicit_lines:
-            lines.extend(base_def.implicit_lines)
+        if getattr(it, "implicit_lines_override", None) is not None:
+            lines.extend(it.implicit_lines_override)
+        else:
+            base_def = im.BASES.get(it.base_name)
+            if base_def and base_def.implicit_lines:
+                lines.extend(base_def.implicit_lines)
         if it.anoint_name:
             lines.append(f"Anoint: {it.anoint_name}")
         if it.augments:
@@ -1088,15 +1126,20 @@ def assert_no_self_equip_gaps(stage: int, char_lv: int, attrs: tuple[int, int, i
     assert items_list is not None
     for it in items_list:
         base = im.BASES.get(it.base_name)
-        if base is None:
+        if base is not None:
+            req_s, req_d, req_i = base.req_str, base.req_dex, base.req_int
+        elif it.base_name in dit.EXTRA_DAGGER_BASES:
+            eb = dit.EXTRA_DAGGER_BASES[it.base_name]
+            req_s, req_d, req_i = int(eb.get("req_str", 0)), int(eb["req_dex"]), int(eb["req_int"])
+        else:
             continue
         assert it.req_lv <= char_lv, f"Stage {stage} item {it.name} req Lv{it.req_lv} > Lv{char_lv}"
         pre_s = tot_s - int(it.computed_global.get("str", 0.0))
         pre_d = tot_d - int(it.computed_global.get("dex", 0.0))
         pre_i = tot_i - int(it.computed_global.get("int", 0.0))
-        assert pre_s >= base.req_str and pre_d >= base.req_dex and pre_i >= base.req_int, (
+        assert pre_s >= req_s and pre_d >= req_d and pre_i >= req_i, (
             f"Stage {stage} self-equipping gap on {it.slot} {it.name} ({it.base_name}): "
-            f"pre-item attrs {pre_s}S/{pre_d}D/{pre_i}I < req {base.req_str}S/{base.req_dex}D/{base.req_int}I"
+            f"pre-item attrs {pre_s}S/{pre_d}D/{pre_i}I < req {req_s}S/{req_d}D/{req_i}I"
         )
 
 
@@ -1109,6 +1152,7 @@ def assert_stage_legal(
     *,
     stage_meta: dict[int, tuple] | None = None,
     ee_quality: int = 20,
+    global_inc_res_eff_pct: float = 0.0,
 ) -> tuple[int, tuple[int, int, int]]:
     meta_map = stage_meta if stage_meta is not None else STAGE_META
     name, _, char_lv, _, max_st, sp_cap, _ = meta_map[stage]
@@ -1123,12 +1167,11 @@ def assert_stage_legal(
         sm = gm.get_gem_meta(sk_name, meta=_ALL_GEM_META)
         base_res = sm.reservation_spirit
         host_add = sum(gm.get_gem_meta(sn, meta=_ALL_GEM_META).additional_reservation_spirit for sn in sups)
-        res_eff = 1.20 if (sk_name == "Ghost Dance" and stage >= 7) else 1.0
+        skill_res_eff_pct = 20.0 if (sk_name == "Ghost Dance" and stage >= 7) else 0.0
+        tot_res_eff_pct = skill_res_eff_pct + float(global_inc_res_eff_pct)
         res_mult = 0.90 if "Dialla's Desire" in sups else 1.0
         if base_res > 0:
-            sp_tot += mech.host_spirit_reservation(
-                base_res, extra=host_add, res_mult=res_mult, inc_eff=(res_eff - 1.0) * 100.0
-            )
+            sp_tot += mech.host_spirit_reservation(base_res, extra=host_add, res_mult=res_mult, inc_eff=tot_res_eff_pct)
         else:
             sp_tot += host_add
         for sn in sups:
@@ -1157,7 +1200,7 @@ def assert_stage_legal(
                 enabled=not (stage == 1 and sk_name == "Blade of Night"),
                 is_ascendancy_granted=is_asc_zero_q,
                 spirit_res_mult=res_mult,
-                spirit_inc_eff=(res_eff - 1.0) * 100.0,
+                spirit_inc_eff=tot_res_eff_pct,
             )
         )
 
@@ -1218,8 +1261,11 @@ def format_pob_item(it) -> str:
     if it.augments:
         lines.append("Sockets: " + " ".join(["S"] * len(it.augments)))
     lines.append(f"Item Level: {it.ilvl}")
-    base_def = im.BASES.get(it.base_name)
-    imps: list[str] = list(base_def.implicit_lines) if (base_def and base_def.implicit_lines) else []
+    if getattr(it, "implicit_lines_override", None) is not None:
+        imps: list[str] = list(it.implicit_lines_override)
+    else:
+        base_def = im.BASES.get(it.base_name)
+        imps = list(base_def.implicit_lines) if (base_def and base_def.implicit_lines) else []
     if it.anoint_name:
         imps.append(f"Allocates {it.anoint_name}")
     lines.append(f"Implicits: {len(imps)}")
@@ -1312,7 +1358,11 @@ def generate_pob2_xml(
                 q = 0
             else:
                 q = 20
-            ws_bind = frozenset({2}) if (s == 10 and sk_name == "Shadow Assault") else frozenset({1, 2})
+            ws_bind = (
+                frozenset({2})
+                if (s == 10 and sk_name == "Shadow Assault" and "Rigwald's Ferocity" in sups)
+                else frozenset({1, 2})
+            )
             skills_specs.append(
                 se.PobSkillSpec(
                     name=sk_name,
@@ -1403,7 +1453,7 @@ def generate_pob2_xml(
                 travel_map={n: sd["travel_map"][n] for n in sd["reg_nodes"] if n in v10.ATTR_NODES},
                 items_by_slot=items_by_slot,
                 jewels=tuple(custom_jewels),
-                use_second_weapon_set=(s == 10),
+                use_second_weapon_set=any(sk.weapon_sets == frozenset({2}) for sk in skills_specs),
             )
         )
 
@@ -1416,9 +1466,10 @@ def generate_pob2_xml(
     chase_asc_set = {str(n) for n in chase_asc_raw}
     chase_asc_str = " + ".join(_describe_selected_ascendancy(chase_asc_set))
     amulet_note = "Hinekora's Sight Inevitable Crits" if co.get("inev_crit", True) else "Solar Amulet"
+    chase_wb_xml = str(res_chase.get("weapon_base") or "Honed Dagger")
     notes = (
         f"PoE2 1.0 Invoker Dagger v{ver} (Zero Expedition Boons, -45% net Ele Res, Early Lv75 / Mid Lv85 / "
-        f"Late Lv95 / Chase Lv98; {pool_summary}, median 75% Lavianga roll OOM=0; Triple-Ele Honed Daggers 1.90 APS "
+        f"Late Lv95 / Chase Lv98; {pool_summary}, median 75% Lavianga roll OOM=0; Triple-Ele {chase_wb_xml}s "
         f"+ {amulet_note}; Ascendancy: {chase_asc_str}). "
         "All 10 Specs, SkillSets & ItemSets match Invoker_Dagger_*.build 1-to-1."
     )
@@ -1502,6 +1553,12 @@ def main() -> None:
     karui_by_stage: dict[int, str] = {
         st_i: str(r_opt.get("karui_lesson") or "rakiata") for st_i, r_opt in opt_by_stage_raw.items()
     }
+    weapon_base_by_stage: dict[int, str | None] = {
+        st_i: r_opt.get("weapon_base") for st_i, r_opt in opt_by_stage_raw.items()
+    }
+    extra_buff_by_stage: dict[int, str] = {
+        st_i: str(r_opt.get("extra_spirit_buff") or "none") for st_i, r_opt in opt_by_stage_raw.items()
+    }
 
     def _build_tier_items(tier_name: str, st_i: int):
         vcfg = v7sim.V7_VARIANTS[variant_by_stage[st_i]]
@@ -1515,6 +1572,7 @@ def main() -> None:
             anoint_name=anoint_by_stage[st_i],
             weapon_style=vcfg.get("weapon_style", "triple_ele"),
             use_solar_amulet=use_sol,
+            weapon_base=weapon_base_by_stage[st_i],
         )
 
     early_items = _build_tier_items("early", 7)
@@ -1705,6 +1763,8 @@ def main() -> None:
             ee_quality=ee_q_val,
             asc_overrides=asc_ovr_k,
             use_solar_amulet=use_sol_k,
+            weapon_base=weapon_base_by_stage[st_i],
+            extra_spirit_buff=extra_buff_by_stage[st_i],
         )
         assert_endgame_defense_floor(tier_k, rr)
         assert (
@@ -1767,7 +1827,16 @@ def main() -> None:
             amulet_anoint=anoint_by_stage[s] if s >= 7 else None,
         )
         sp_used, sup_pool = assert_stage_legal(
-            s, sbar, tot_s, tot_d, tot_i, stage_meta=stage_meta, ee_quality=ee_q_stage
+            s,
+            sbar,
+            tot_s,
+            tot_d,
+            tot_i,
+            stage_meta=stage_meta,
+            ee_quality=ee_q_stage,
+            global_inc_res_eff_pct=float(
+                ((res_by_stage.get(s) or {}).get("spirit") or {}).get("global_inc_res_eff_pct", 0.0)
+            ),
         )
         assert_no_self_equip_gaps(s, char_lv, (tot_s, tot_d, tot_i), items_list=items_by_stage.get(s))
         stages_data.append(

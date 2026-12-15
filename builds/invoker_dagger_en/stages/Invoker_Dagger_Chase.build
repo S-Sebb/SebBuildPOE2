@@ -1,19 +1,12 @@
 {
   "name": "Invoker Dagger Chase",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2dd58",
-  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice (Triple-Ele Shades shatter packs cleanly).\n<orange>{Boss:} Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault.\n\n<rgb(110, 195, 255)>{Note:} Lv98 Chase Endgame. Ascendancy: I am the Blizzard (+15% Extra Cold) + I am the Thunder (+15% Extra Lightning) + Unbound Avatar (+50% more Ele) + Sunder my Enemies. Bind Shadow Assault to Weapon Set II with locked Dual Honed Daggers for Rigwald's Ferocity; prioritize defense jewels before pure DPS jewels.",
+  "link": "https://poe.ninja/poe2/pob/2ddc2",
+  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice (Triple-Ele Shades shatter packs cleanly).\n<orange>{Boss:} Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault.\n\n<rgb(110, 195, 255)>{Note:} Lv98 Chase Endgame. Ascendancy: I am the Blizzard (+15% Extra Cold) + I am the Thunder (+15% Extra Lightning) + Unbound Avatar (+50% more Ele) + Sunder my Enemies. Dual Triple-Ele Hexed Blades + Overabundance II (+1 Shade Limit) + Deceptive Coin + Dissimulation = 6 Shades; prioritize defense jewels before pure DPS jewels.",
   "ascendancy": "Monk2",
   "passives": [
     {
       "id": "elemental27",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "shadow_stealth23_",
       "level_interval": [
         1,
         100
@@ -49,13 +42,6 @@
       ]
     },
     {
-      "id": "physical1",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "witch_sorceress_notable2",
       "level_interval": [
         1,
@@ -75,7 +61,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "unarmed1",
@@ -105,7 +91,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "criticals13",
@@ -129,7 +115,7 @@
       ]
     },
     {
-      "id": "criticals89",
+      "id": "shadow_stealth4",
       "level_interval": [
         1,
         100
@@ -143,12 +129,19 @@
       ]
     },
     {
+      "id": "shadow_stealth20",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "intelligence9",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "energy_shield37",
@@ -178,7 +171,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "elemental32",
@@ -215,7 +208,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity42",
@@ -223,7 +216,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "energy_shield10_",
@@ -252,7 +245,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity47",
@@ -268,7 +261,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence66",
@@ -276,7 +269,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence7",
@@ -306,7 +299,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "monkchakra3",
@@ -324,6 +317,13 @@
     },
     {
       "id": "evasion_and_energy_shield36",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "shadow_stealth5",
       "level_interval": [
         1,
         100
@@ -414,8 +414,8 @@
         1,
         100
       ],
-      "unique_name": "Against the Darkness",
-      "additional_text": "<orange>{UNIQUE JEWEL:} Against the Darkness (Time-Lost Diamond)\nNotable Passive Skills in Radius also grant Gain 3% of Damage as Extra Cold Damage\nNotable Passive Skills in Radius also grant Gain 3% of Damage as Extra Lightning Damage"
+      "unique_name": "Heart of the Well",
+      "additional_text": "<orange>{UNIQUE JEWEL:} Heart of the Well (Diamond)\nGain 13% of Damage as Extra Lightning Damage\n56% increased Energy Shield from Equipped Body Armour\n10% increased Critical Damage Bonus\n7% increased Mana Regeneration Rate"
     },
     {
       "id": "dexterity40",
@@ -423,7 +423,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack42",
@@ -434,6 +434,13 @@
     },
     {
       "id": "ailments47",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "unarmed11",
       "level_interval": [
         1,
         100
@@ -459,17 +466,10 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dagger11",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "physical5",
       "level_interval": [
         1,
         100
@@ -481,8 +481,7 @@
         1,
         100
       ],
-      "unique_name": "Heart of the Well",
-      "additional_text": "<orange>{UNIQUE JEWEL:} Heart of the Well (Diamond)\nGain 13% of Damage as Extra Lightning Damage\n56% increased Energy Shield from Equipped Body Armour\n7% increased Mana Regeneration Rate\n10% increased Critical Damage Bonus"
+      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n16% increased maximum Energy Shield\n11% increased Elemental Damage\n16% increased Critical Damage Bonus"
     },
     {
       "id": "dexterity7",
@@ -493,12 +492,19 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "shadow_stealth21",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attributes22_",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity39",
@@ -545,7 +551,7 @@
       ]
     },
     {
-      "id": "physical2",
+      "id": "shadow_stealth19",
       "level_interval": [
         1,
         100
@@ -616,19 +622,12 @@
       ]
     },
     {
-      "id": "physical30",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attributes25",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "attributes39",
@@ -682,6 +681,13 @@
       ]
     },
     {
+      "id": "shadow_impale18",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack13_",
       "level_interval": [
         1,
@@ -690,13 +696,6 @@
     },
     {
       "id": "area_attacks47",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "shadow_stealth6",
       "level_interval": [
         1,
         100
@@ -732,14 +731,14 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "shadow_stealth10",
+      "id": "dagger9",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "dagger9",
+      "id": "shadow_impale24",
       "level_interval": [
         1,
         100
@@ -779,8 +778,8 @@
         1,
         100
       ],
-      "unique_name": "Prism of Belief",
-      "additional_text": "<orange>{UNIQUE JEWEL:} Prism of Belief (Diamond)\n+3 to Level of all Shadow Assault Skills\nCorrupted"
+      "unique_name": "Against the Darkness",
+      "additional_text": "<orange>{UNIQUE JEWEL:} Against the Darkness (Time-Lost Diamond)\nNotable Passive Skills in Radius also grant Gain 3% of Damage as Extra Cold Damage\nNotable Passive Skills in Radius also grant Gain 3% of Damage as Extra Lightning Damage"
     },
     {
       "id": "attack43",
@@ -814,22 +813,14 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "dexterity9",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "evasion_and_energy_shield30",
+      "id": "criticals90",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "shadow_stealth24",
+      "id": "evasion_and_energy_shield30",
       "level_interval": [
         1,
         100
@@ -863,7 +854,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "elemental26",
@@ -874,6 +865,13 @@
     },
     {
       "id": "evasion_and_energy_shield35_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "shadow_stealth11",
       "level_interval": [
         1,
         100
@@ -964,7 +962,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{MAIN SKILL (Lv21 / 20% Quality):} Triple-Ele Honed Daggers + Sunder my Enemies. Weapon-Lock Daggers onto Set II for Rigwald's Ferocity.",
+      "additional_text": "<orange>{MAIN SKILL (Lv21 / 20% Quality):} Triple-Ele Hexed Blades (17.5% base crit) + Sunder my Enemies.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
@@ -995,7 +993,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemRigwaldsFerocity",
+          "id": "Metadata/Items/Gems/SupportGemOverabundanceTwo",
           "level_interval": [
             1,
             100
@@ -1033,7 +1031,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS BURST (5.9s window, ~30s recharge, Lv21 / 20% Quality):} 3.0s grace + stepped 1s Glory drain; ordinary 20Q grants 25% chance to retain 40% Glory.",
+      "additional_text": "<orange>{BOSS BURST (5.5s window, ~15s recharge, Lv21 / 20% Quality):} 3.0s grace + stepped 1s Glory drain; ordinary 20Q grants 25% chance to retain 40% Glory.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
@@ -1177,7 +1175,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{30 SPIRIT \u2014 CAP AT LV14 (103 Dex):} Gives the full 30% more Evasion at 3 stages without needing 157 Dex.",
+      "additional_text": "<green>{30 SPIRIT \u2014 CAP AT LV10-14:} Grants the full 30% more Evasion at 3 stages at all gem levels without needing 157 Dex.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemPin",
@@ -1198,7 +1196,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Main Hand (Set II):} Tempest Fang (Honed Dagger, Req Lv72): Augments: Saqawal's Rune of the Sky | Adds 84 to 128 Fire Damage | Adds 10 to 224 Lightning Damage | Adds 68 to 104 Cold Damage | +4 to Level of all Melee Skills | 25% increased Attack Speed | 55% increased Critical Hit Chance"
+      "additional_text": "<rgb(110, 195, 255)>{Main Hand (Set II):} Tempest Fang (Hexed Blade, Req Lv72): Augments: Saqawal's Rune of the Sky | Adds 84 to 128 Fire Damage | Adds 10 to 224 Lightning Damage | Adds 68 to 104 Cold Damage | +4 to Level of all Melee Skills | 25% increased Attack Speed | 55% increased Critical Hit Chance"
     },
     {
       "inventory_id": "Weapon2",
@@ -1208,7 +1206,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Off-Hand (Set II):} Glacier Edge (Honed Dagger, Req Lv72): Augments: Jiquani's Soul Core of Severing | Adds 84 to 128 Fire Damage | Adds 10 to 224 Lightning Damage | Adds 68 to 104 Cold Damage | +4 to Level of all Melee Skills | 25% increased Attack Speed | 55% increased Critical Hit Chance"
+      "additional_text": "<rgb(110, 195, 255)>{Off-Hand (Set II):} Glacier Edge (Hexed Blade, Req Lv72): Augments: Jiquani's Soul Core of Severing | Adds 84 to 128 Fire Damage | Adds 10 to 224 Lightning Damage | Adds 68 to 104 Cold Damage | +4 to Level of all Melee Skills | 25% increased Attack Speed | 55% increased Critical Hit Chance"
     },
     {
       "inventory_id": "BodyArmour1",

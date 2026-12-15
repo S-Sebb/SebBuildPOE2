@@ -384,10 +384,6 @@ def test_prism_of_belief_shadow_assault_dps_and_tier_gating(chase_default_empty_
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Legacy saved Invoker trees relied on +85% phantom Shade Life (fixed in PR #25); awaiting PR #23 re-optimization",
-)
 def test_flesh_crucible_applies_keystone_and_multiplicative_less_penalties(chase_empty_eval):
     chase_nodes, _ = _chase_base_and_sockets()
     res_base = chase_empty_eval
@@ -742,27 +738,7 @@ def test_jewel_serialization_roundtrip_all_9_families():
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "tier",
-    [
-        pytest.param(
-            "early",
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="Legacy saved Invoker trees relied on +85% phantom Shade Life (fixed in PR #25); awaiting PR #23 re-optimization",
-            ),
-        ),
-        pytest.param(
-            "mid",
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="Legacy saved Invoker trees relied on +85% phantom Shade Life (fixed in PR #25); awaiting PR #23 re-optimization",
-            ),
-        ),
-        "late",
-        "chase",
-    ],
-)
+@pytest.mark.parametrize("tier", ["early", "mid", "late", "chase"])
 def test_optimize_invoker_jewels_respects_tier_caps_limit1_and_hard_gates(tier: str):
     v8 = _v8_nested()
     geom = je.get_default_geometry()
@@ -961,10 +937,6 @@ def test_pob2_xml_and_build_json_export_for_unique_and_time_lost_jewels():
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Legacy saved Invoker trees relied on +85% phantom Shade Life (fixed in PR #25); awaiting PR #23 re-optimization",
-)
 def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
     # Finding #1: "% increased Mana Cost of Skills" MUST be parsed and applied before sustain checks!
     assert v10.NODE_STATS["50562"]["mana_cost_inc"] == 10.0  # Barbaric Strength
@@ -1228,10 +1200,6 @@ def test_time_lost_travel_scaling_cast_speed_and_emerald_bounds():
                         assert 2.0 <= mod.value <= 4.0, f"Illegal Emerald attack_speed {mod.value} in {tier_k}"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Legacy saved Invoker trees relied on +85% phantom Shade Life (fixed in PR #25); awaiting PR #23 re-optimization",
-)
 def test_sequential_nesting_and_builder_main_end_to_end_custom_jewels(tmp_path, monkeypatch):
     # Findings #2 & #3: Sequential Early -> Mid -> Late -> Chase 0-respec nesting + real builder.main() export!
     import sys
@@ -1277,6 +1245,8 @@ def test_sequential_nesting_and_builder_main_end_to_end_custom_jewels(tmp_path, 
             karui_lesson=r_obj.get("karui_lesson", "kaom"),
             asc_overrides=r_obj.get("asc_overrides"),
             use_solar_amulet=r_obj.get("use_solar_amulet"),
+            weapon_base=r_obj.get("weapon_base"),
+            extra_spirit_buff=r_obj.get("extra_spirit_buff", "none"),
             travel_map=ship_tmap,
             top_per_socket=4,
             top_joint_full_verify=3,
@@ -1466,6 +1436,8 @@ def test_invoker_results_json_matches_fresh_post_jewel_eval():
             use_solar_amulet=saved.get("use_solar_amulet"),
             ee_support_profile=saved.get("ee_support_profile"),
             ee_quality=int(saved.get("ee_quality", 20)),
+            weapon_base=saved.get("weapon_base"),
+            extra_spirit_buff=saved.get("extra_spirit_buff", "none"),
         )
         assert fresh is not None, f"{tier_k} fresh eval failed hard acceptance!"
         assert saved["score"] == pytest.approx(fresh["score"], abs=1e-6)

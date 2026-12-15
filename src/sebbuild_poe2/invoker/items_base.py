@@ -6,6 +6,7 @@ Replaces legacy ``maa_sword`` monkey-patching with centralized PoE2 1.0 bases, a
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Sequence
 
 from sebbuild_poe2.core import item_model as im
@@ -78,14 +79,48 @@ def build_rare_dagger_item(
     )
 
 
+# Priority-1 GGPK dagger bases (`Data/Bases/dagger.lua`) not registered in core.item_model.BASES
+EXTRA_DAGGER_BASES: dict[str, dict] = {
+    "Ornate Knife": {
+        "req_lv": 77,
+        "req_dex": 98,
+        "req_int": 78,
+        "phys_min": 17.0,
+        "phys_max": 68.0,
+        "cold_min": 0.0,
+        "cold_max": 0.0,
+        "base_crit": 15.0,
+        "base_aps": 1.60,
+        "lucky_ambush": True,
+        "implicit_lines": ("Damage of Ambushing Hits with this weapon is Lucky",),
+    },
+    "Hexed Blade": {
+        "req_lv": 67,
+        "req_dex": 78,
+        "req_int": 57,
+        "phys_min": 20.0,
+        "phys_max": 42.0,
+        "cold_min": 6.0,
+        "cold_max": 14.0,
+        "base_crit": 17.5,
+        "base_aps": 1.80,
+        "lucky_ambush": False,
+        "implicit_lines": (),
+    },
+}
+
+
 def _dagger_specs(
-    tier: str, weapon_style: str
+    tier: str, weapon_style: str, weapon_base: str | None = None
 ) -> tuple[str, list[tuple[str, str, str]], list[tuple[str, tuple[float, ...]]]]:
     """Return ``(base_name, [(slot, name, aug), ...], affix_specs)`` complying with ``core.roll_policy``."""
     is_chase = tier == "chase"
     mh_slot = "Weapon2" if is_chase else "Weapon1"
     oh_slot = "Offhand2" if is_chase else "Offhand1"
-    w_base = "Honed Dagger" if (tier == "early" or weapon_style == "triple_ele") else "Crescent Dagger"
+    if weapon_base is not None:
+        w_base = weapon_base
+    else:
+        w_base = "Honed Dagger" if (tier == "early" or weapon_style == "triple_ele") else "Crescent Dagger"
 
     if weapon_style == "triple_ele":
         if tier == "early":
@@ -204,6 +239,7 @@ def build_dagger_loadout(
     use_hinekora: bool = True,
     ring2_nirvana: bool = True,
     weapon_style: str = "phys",
+    weapon_base: str | None = None,
 ) -> list[LiteralItem]:
     """Build a PoE2 1.0 Invoker Dagger loadout enforcing ``core.roll_policy`` and Zero Expedition Boons (``-45%`` Ele Res)."""
     norm_tier = "early" if (early_lv75 or tier == "early") else tier.strip().lower()
@@ -217,9 +253,44 @@ def build_dagger_loadout(
     items: list[LiteralItem] = []
 
     # 1. Dual-Wield Daggers
-    w_base, w_pairs, w_specs = _dagger_specs(norm_tier, weapon_style)
+    w_base, w_pairs, w_specs = _dagger_specs(norm_tier, weapon_style, weapon_base=weapon_base)
+    core_w_base = w_base if w_base in im.BASES else "Honed Dagger"
     for wslot, wname, waug in w_pairs:
-        items.append(build_rare_dagger_item(wslot, wname, w_base, "Daggers", w_specs, [waug], tier=norm_tier))
+        it = build_rare_dagger_item(wslot, wname, core_w_base, "Daggers", w_specs, [waug], tier=norm_tier)
+        if w_base in EXTRA_DAGGER_BASES:
+            eb = EXTRA_DAGGER_BASES[w_base]
+            loc = dict(it.computed_local)
+            loc["phys_min"] = round(float(loc.get("phys_min", 0.0)) * (eb["phys_min"] / 22.0), 2)
+            loc["phys_max"] = round(float(loc.get("phys_max", 0.0)) * (eb["phys_max"] / 51.0), 2)
+            loc["cold_min"] = round(float(loc.get("cold_min", 0.0)) + eb["cold_min"], 2)
+            loc["cold_max"] = round(float(loc.get("cold_max", 0.0)) + eb["cold_max"], 2)
+            loc["aps"] = round(float(loc.get("aps", 1.9)) * (eb["base_aps"] / 1.90), 3)
+            loc["crit_chance"] = round(float(loc.get("crit_chance", 15.0)) * (eb["base_crit"] / 15.0), 2)
+            loc["pdps"] = round(0.5 * (loc["phys_min"] + loc["phys_max"]) * loc["aps"], 1)
+            loc["edps"] = round(
+                0.5
+                * (
+                    loc["cold_min"]
+                    + loc["cold_max"]
+                    + float(loc.get("fire_min", 0.0))
+                    + float(loc.get("fire_max", 0.0))
+                    + float(loc.get("light_min", 0.0))
+                    + float(loc.get("light_max", 0.0))
+                )
+                * loc["aps"],
+                1,
+            )
+            loc["total_dps"] = round(loc["pdps"] + loc["edps"] + float(loc.get("cdps", 0.0)), 1)
+            it = dataclasses.replace(
+                it,
+                base_name=w_base,
+                req_lv=max(int(eb["req_lv"]), int(it.req_lv)),
+                req_dex=int(eb["req_dex"]),
+                req_int=int(eb["req_int"]),
+                implicit_lines_override=tuple(eb["implicit_lines"]),
+                computed_local=loc,
+            )
+        items.append(it)
 
     # 2. Body Armour: Assassin Garb (285 EV / 87 ES, Req Lv 73)
     if is_early:
@@ -699,7 +770,10 @@ def aggregate_dagger_loadout(
     """Aggregate Dual-Wield Dagger loadout via ``core.item_model.aggregate_loadout``."""
     has_ws1 = any(it.slot in ("Weapon1", "Offhand1") for it in items)
     ws = 1 if has_ws1 else 2
-    agg_core = im.aggregate_loadout(items, weapon_set=ws, lead_me_through_grace=lead_me_through_grace)
+    core_items = [
+        dataclasses.replace(it, base_name="Honed Dagger") if it.base_name in EXTRA_DAGGER_BASES else it for it in items
+    ]
+    agg_core = im.aggregate_loadout(core_items, weapon_set=ws, lead_me_through_grace=lead_me_through_grace)
 
     mh = next(it for it in items if it.slot in ("Weapon1", "Weapon2"))
     oh = next(it for it in items if it.slot in ("Offhand1", "Offhand2"))
@@ -707,7 +781,12 @@ def aggregate_dagger_loadout(
     slot_attr_reqs: list[dict[str, int | str]] = []
     for it in items:
         base = im.BASES.get(it.base_name)
-        if base is None:
+        if base is not None:
+            r_s, r_d, r_i = int(base.req_str), int(base.req_dex), int(base.req_int)
+        elif it.base_name in EXTRA_DAGGER_BASES:
+            eb = EXTRA_DAGGER_BASES[it.base_name]
+            r_s, r_d, r_i = 0, int(eb["req_dex"]), int(eb["req_int"])
+        else:
             continue
         slot_attr_reqs.append(
             {
@@ -715,9 +794,9 @@ def aggregate_dagger_loadout(
                 "name": it.name,
                 "base_name": it.base_name,
                 "req_lv": int(it.req_lv),
-                "req_str": int(base.req_str),
-                "req_dex": int(base.req_dex),
-                "req_int": int(base.req_int),
+                "req_str": r_s,
+                "req_dex": r_d,
+                "req_int": r_i,
                 "give_str": int(it.computed_global.get("str", 0.0)),
                 "give_dex": int(it.computed_global.get("dex", 0.0)),
                 "give_int": int(it.computed_global.get("int", 0.0)),

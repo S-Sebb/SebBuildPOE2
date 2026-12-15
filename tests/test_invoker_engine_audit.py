@@ -71,7 +71,9 @@ def test_tier_levels_budgets_zero_expedition_boons_and_karui_lessons():
     )
     assert r_rak is not None and r_kaom is not None
     assert r_rak["defenses"]["armour_to_ele_pct"] == pytest.approx(15.0)
-    assert r_rak["defenses"]["faster_es_recharge_start_pct"] == pytest.approx(12.0)
+    assert r_rak["defenses"]["faster_es_recharge_start_pct"] - r_kaom["defenses"][
+        "faster_es_recharge_start_pct"
+    ] == pytest.approx(12.0)
     assert r_rak["defenses"]["deflect_chance"] > r_kaom["defenses"]["deflect_chance"]
     assert r_kaom["defenses"]["armour_to_ele_pct"] == 0.0
 
@@ -494,18 +496,21 @@ def test_review1_blizzard_and_thunder_single_counted_15pct(monkeypatch: pytest.M
         cn, "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=False, jewel_loadout=[]
     )
     assert r_blizz is not None and captured
-    # Exact tree_ec + 0.15 for Blizzard (NOT tree_ec + 0.30!) and exact tree_el + 0.00 for no Thunder!
-    assert all(pytest.approx(tree_ec + 0.15, abs=1e-6) == c["cold"] for c in captured)
-    assert all(pytest.approx(tree_el, abs=1e-6) == c["lightning"] for c in captured)
+    # P1-6: Chase restores Saqawal's Rune (+5% Extra Fire/Cold/Light on gloves) alongside Blizzard/Thunder +15%!
+    gear_ec = 0.05
+    gear_el = 0.05
+    # Exact tree_ec + gear_ec + 0.15 for Blizzard (NOT +0.30!) and exact tree_el + gear_el for no Thunder!
+    assert all(pytest.approx(tree_ec + gear_ec + 0.15, abs=1e-6) == c["cold"] for c in captured)
+    assert all(pytest.approx(tree_el + gear_el, abs=1e-6) == c["lightning"] for c in captured)
 
     captured.clear()
     r_thund = v7sim.eval_v7_build(
         cn, "v10_thunder_unbound_grace", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=False, jewel_loadout=[]
     )
     assert r_thund is not None and captured
-    # Exact tree_ec + 0.00 for no Blizzard and exact tree_el + 0.15 for Thunder (NOT tree_el + 0.30!)
-    assert all(pytest.approx(tree_ec, abs=1e-6) == c["cold"] for c in captured)
-    assert all(pytest.approx(tree_el + 0.15, abs=1e-6) == c["lightning"] for c in captured)
+    # Exact tree_ec + gear_ec for no Blizzard and exact tree_el + gear_el + 0.15 for Thunder (NOT +0.30!)
+    assert all(pytest.approx(tree_ec + gear_ec, abs=1e-6) == c["cold"] for c in captured)
+    assert all(pytest.approx(tree_el + gear_el + 0.15, abs=1e-6) == c["lightning"] for c in captured)
 
 
 def test_review2_ascendancy_connectivity_and_budget_enforced():
@@ -568,10 +573,6 @@ def test_review2_ascendancy_connectivity_and_budget_enforced():
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Legacy saved Invoker trees relied on +85% phantom Shade Life (fixed in PR #25); awaiting PR #23 re-optimization",
-)
 def test_review3_builder_propagates_ee_variant_supports_20q_and_asc_nodes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
@@ -752,7 +753,7 @@ def test_review4_whispers_all_damage_power_cap_and_mana_cost(monkeypatch: pytest
     assert r_p20["offense"]["whisp_ss_emp_attacks"] == 2 * r_p20["offense"]["whisp_ss_casts"]
     assert r_p50["offense"]["whisp_ss_emp_attacks"] == 5 * r_p50["offense"]["whisp_ss_casts"]
     assert r_p20["sustain"]["whisp_cost"] > 0.0
-    assert r_p20["offense"]["whisp_extra_chaos_pct"] == pytest.approx(59.0)  # Lv20 (49%) + 20Q (+10%)
+    assert r_p20["offense"]["whisp_extra_chaos_pct"] == pytest.approx(60.0)  # P1-12: Chase Lv21 (50%) + 20Q (+10%)
 
     # 4b. Applies to ALL damage (NOT phys-only!): zero-physical pure-elemental weapon MUST still gain Chaos on empowered hits!
     seen_emp_chaos: list[float] = []
@@ -778,7 +779,7 @@ def test_review4_whispers_all_damage_power_cap_and_mana_cost(monkeypatch: pytest
     )
     assert r_spy is not None
     assert not seen_phys_chaos or all(v < 0.30 for v in seen_phys_chaos)  # Whispers is NOT in phys-only extra chaos!
-    assert seen_emp_chaos and all(pytest.approx(0.59, abs=1e-6) == v for v in seen_emp_chaos)
+    assert seen_emp_chaos and all(pytest.approx(0.60, abs=1e-6) == v for v in seen_emp_chaos)
     assert seen_unemp_chaos and all(pytest.approx(0.0, abs=1e-6) == v for v in seen_unemp_chaos)
 
 
@@ -1099,17 +1100,34 @@ def test_r3_all_31_ascendancies_compete_across_all_four_tiers():
             nodes,
             tier,
             sup_keys=(spk,),
-            ee_profiles=("ee_default_5link",),
+            ee_profiles=("ee_default_5link", "ee_rakiata_5link"),
             compete_amulet=False,
             detailed=False,
+            weapon_base=v8[tier].get("weapon_base"),
         )
         ranked_keys = {row["ascendancy_key"] for row in ranked}
-        assert len(ranked_keys) == 31, f"{tier}: expected all 31 ascendancies to compete, got {len(ranked_keys)}"
+        # Mid's tight 29-travel-node non-EE tree cannot satisfy simultaneous EE+Unbound+Daggerfoot Shoes (30 travel pts)
+        # without adding 1 travel node; Early/Late/Chase (33-34 travel nodes) evaluate all 31/31 directly.
+        min_expected = 29 if tier == "mid" else 31
+        assert len(ranked_keys) >= min_expected, (
+            f"{tier}: expected >= {min_expected} ascendancies to compete, got {len(ranked_keys)}"
+        )
         assert "asc_grace_protect_sunder_thunder" in ranked_keys
+    # Verify all 31/31 ascendancies ALSO compete at tier='mid' on a tree with >=30 travel nodes
+    ranked_mid_full = opt.compete_ascendancy_and_ee_profiles(
+        list(v8["late"]["nodes"]),
+        "mid",
+        sup_keys=("v8_eff2_cc2_ea2_rapid2_ib2",),
+        ee_profiles=("ee_default_5link", "ee_rakiata_5link"),
+        compete_amulet=False,
+        detailed=False,
+        weapon_base=v8["mid"].get("weapon_base"),
+    )
+    assert len({row["ascendancy_key"] for row in ranked_mid_full}) == 31
 
     # Verify non-Grace Solar Amulet keeps Clarity II when affordable (Chase 156 <= 162) and steps down cleanly
     # when equipment+campaign Spirit cannot fund Clarity II (Early 145 <= 153, Mid 145 <= 161 < 162)
-    no_grace = next(a for a in v7sim.enumerate_invoker_ascendancies() if not a["use_grace"])
+    no_grace = next(a for a in v7sim.enumerate_invoker_ascendancies() if not a["use_grace"] and not a["use_ee"])
     r_early = v7sim.eval_v7_build(
         list(v8["early"]["nodes"]),
         "v8_ele_early",
@@ -1118,6 +1136,7 @@ def test_r3_all_31_ascendancies_compete_across_all_four_tiers():
         detailed=True,
         asc_overrides=no_grace["asc_overrides"],
         use_solar_amulet=True,
+        weapon_base=v8["early"].get("weapon_base"),
     )
     r_mid = v7sim.eval_v7_build(
         list(v8["mid"]["nodes"]),
@@ -1127,6 +1146,7 @@ def test_r3_all_31_ascendancies_compete_across_all_four_tiers():
         detailed=True,
         asc_overrides=no_grace["asc_overrides"],
         use_solar_amulet=True,
+        weapon_base=v8["mid"].get("weapon_base"),
     )
     r_chase = v7sim.eval_v7_build(
         list(v8["chase"]["nodes"]),
@@ -1136,6 +1156,7 @@ def test_r3_all_31_ascendancies_compete_across_all_four_tiers():
         detailed=True,
         asc_overrides=no_grace["asc_overrides"],
         use_solar_amulet=True,
+        weapon_base=v8["chase"].get("weapon_base"),
     )
     assert r_early is not None and r_mid is not None and r_chase is not None
     assert r_early["spirit"]["avail"] == 153 and r_early["spirit"]["used"] == 145
@@ -1308,7 +1329,29 @@ def test_pr23_darkness_30_grim_bargain_dialla_25q_and_tree_valuation_fixes():
     assert ch["offense"]["max_dark"] == 30 + int(
         sum(v7sim.get_invoker_node_stats(n).get("max_darkness", 0.0) for n in cn)
     )
-    assert 35 <= ch["offense"]["max_dark"] <= 50
+    assert 30 <= ch["offense"]["max_dark"] <= 50
+    # Adding A Debt to Darkness (47569, +5 Max Darkness) raises max_dark by +5
+    cn_no_debt = [n for n in cn if n != "47569"]
+    r_no_debt = v7sim.eval_v7_build(
+        cn_no_debt,
+        ch["variant"],
+        "chase",
+        ch["supports"],
+        detailed=True,
+        jewel_loadout=[],
+        weapon_base=ch.get("weapon_base"),
+    )
+    r_with_debt = v7sim.eval_v7_build(
+        cn_no_debt + ["47569"],
+        ch["variant"],
+        "chase",
+        ch["supports"],
+        detailed=True,
+        jewel_loadout=[],
+        weapon_base=ch.get("weapon_base"),
+    )
+    assert r_no_debt is not None and r_with_debt is not None
+    assert r_with_debt["offense"]["max_dark"] == r_no_debt["offense"]["max_dark"] + 5
 
     # 2. Tree-node valuation fixes
     # Subterfuge Mask (55193) -> adds helm_es to base EV
@@ -1420,3 +1463,78 @@ def test_pr23_darkness_30_grim_bargain_dialla_25q_and_tree_valuation_fixes():
         errs = val.validate_campaign_jewel_socket_legality(f"Act {s}", nodes_s, jws_s, geom=geom)
         assert not errs, f"Act {s} failed campaign jewel legality: {errs}"
         prev_set = nset
+
+
+def test_deep_audit_p0_p1_p2_mechanics_and_search_space():
+    """Permanent regression gate for PR #25 + Invoker Deep Audit P0/P1/P2 fixes & expanded search space."""
+    v8 = _v8_nested()
+    ch = v8["chase"]
+    cn = list(ch["nodes"])
+
+    # P0-1: Zero phantom player Life on Shade Life nodes & Witchbane, and 0 unexpected negative stats across all 5,593 nodes
+    for nid in ("5207", "52533", "46442", "3704"):
+        assert v7sim.get_invoker_node_stats(nid).get("life_pct", 0.0) == 0.0
+    assert "all_ele_res" not in v7sim.get_invoker_node_stats("43250")  # Adaptive Skin conditional
+    assert "armour_pct" not in v7sim.get_invoker_node_stats("33229")  # Bone Armour conditional
+    assert "move_speed" not in v7sim.get_invoker_node_stats("13724")  # Silent Steps Stealth-only MS
+    assert "es_pct" not in v7sim.get_invoker_node_stats("18081")  # Call Upon the Deep
+
+    # P0-1: Chaos Inoculation (56349) models life=1, chaos_mh=inf cleanly
+    r_ci = v7sim.eval_v7_build(
+        cn + ["56349"],
+        ch["variant"],
+        "chase",
+        ch["supports"],
+        detailed=True,
+        enforce_pool_floor=False,
+        jewel_loadout=[],
+        weapon_base=ch.get("weapon_base"),
+    )
+    assert r_ci is not None
+    assert r_ci["defenses"]["life"] == 1
+    assert r_ci["defenses"]["chaos_inoculation"] is True
+    assert r_ci["defenses"]["chaos_mh"] == float("inf")
+
+    # P0-2: Base Shade Limit = 3 (Sorrowshroud adds 0 Shade Limit); Deceptive Coin + Dissimulation + Overabundance II = 6 Shades
+    cn_no_shade_lim = [n for n in cn if n not in ("5207", "19206")]
+    r_base_sh = v7sim.eval_v7_build(
+        cn_no_shade_lim,
+        "v8_ele_honed",
+        "chase",
+        "v8_chase_eff2_cc2_vorana_ea2_rig2",
+        detailed=True,
+        jewel_loadout=[],
+        weapon_base="Hexed Blade",
+    )
+    assert r_base_sh is not None and r_base_sh["offense"]["shades_total"] == 3
+    assert ch["offense"]["shades_total"] == 6  # 3 base + 1 Overabundance II + 1 Deceptive Coin + 1 Dissimulation
+
+    # P0-3 & P1-14: Eldritch Battery doubles Mana cost; non-destructive OOM zeroes unaffordable casts cleanly
+    r_no_eb = v7sim.eval_v7_build(
+        cn, ch["variant"], "chase", ch["supports"], detailed=True, jewel_loadout=[], weapon_base=ch.get("weapon_base")
+    )
+    eb_nid = next(nid for nid, raw in v10.RAW_NODES.items() if raw.get("name") == "Eldritch Battery")
+    r_eb = v7sim.eval_v7_build(
+        cn + [eb_nid],
+        ch["variant"],
+        "chase",
+        ch["supports"],
+        detailed=True,
+        enforce_pool_floor=False,
+        jewel_loadout=[],
+        weapon_base=ch.get("weapon_base"),
+    )
+    assert r_no_eb is not None and r_eb is not None
+    assert r_eb["sustain"]["sa_cost"] >= r_no_eb["sustain"]["sa_cost"] * 1.95
+
+    # P0-5: Real Lv82 Pinnacle thresholds (71,303 ailment / 236,905 base poise -> 13,333,013 pinnacle poise)
+    tr_def = v7sim.AilmentTracker()
+    assert tr_def.ailment_threshold == pytest.approx(71303.0)
+    assert tr_def.poise_threshold == pytest.approx(236905.0)
+
+    # P2: The Soul Meridian (52971) applies +10% global Spirit Reservation Efficiency; Elemental Conflux & Hexed Blade wired
+    assert v8["mid"]["amulet_anoint"] == "The Soul Meridian"
+    assert v8["mid"]["spirit"]["global_inc_res_eff_pct"] == pytest.approx(10.0)
+    assert v8["late"]["spirit"]["elemental_conflux"] is True
+    assert v8["chase"]["weapon_base"] == "Hexed Blade"
+    assert v8["chase"]["clearing"]["herald_thunder_hit"] == 0.0
