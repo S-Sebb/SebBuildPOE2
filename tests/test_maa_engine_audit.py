@@ -1009,3 +1009,72 @@ def test_builder_main_defers_pob_sync_until_all_stages_render(
     assert sentinel.is_file()
     assert sentinel.read_text() == '{"sentinel": true}\n'
     assert len(list(tmp_stages.glob("*.build"))) == 1
+
+
+def test_flat_on_hit_recovery_uses_absolute_hit_prob_not_banner_ratio():
+    """R3 Fix (Codex): Flat Life/Mana on Hit scales by absolute hit_prob <= 1.0, never War Banner's accuracy ratio."""
+    # Repro: 94% base accuracy -> 100% under War Banner gives ratio 1.0/0.94 = 1.06383.
+    # A single guaranteed hit with +10 on-hit recovery MUST restore 10.0 (not 10.6383)!
+    base_prof = {
+        "_all_events": [
+            (0.0, "cost_wc", 50.0, False, 0),
+            (0.5, "wc_strike", 1.0, False, 0),
+        ],
+        "_ev_buff_mults": [1.0, 1.0],
+        "_ev_hc_mults": [1.0, 1.0 / 0.94],
+        "_ev_hit_probs": [1.0, 1.0],
+        "_ev_emp_probs": [0.0, 0.0],
+        "_cycle_records": [{"t_cyc_start": 0.0, "wc_burgeon_m": 1.0}],
+        "_tot_sched_t": 1.0,
+        "_cyc_one": (0.0, 0.0),
+        "_ss_one": (0.0, 0.0),
+        "_wc_st_emp": (0.0, 0.0),
+        "_wc_st_un": (0.0, 0.0),
+        "_wc_sn_emp": (0.0, 0.0),
+        "_wc_sn_un": (0.0, 0.0),
+        "_sb_one": (0.0, 0.0),
+        "_sb_casts": 0,
+        "_first_sb_t": -1.0,
+        "_icry_casts": 0,
+        "_smark_casts": 0,
+        "_p_blood_avg": 0.0,
+        "_p_sand_avg": 0.0,
+        "_zero_entry_p_blood_avg": 0.0,
+        "_zero_entry_p_sand_avg": 0.0,
+        "_sb_mark_stolen": 0.0,
+        "_wc_mark_landed": 0.0,
+    }
+    res_100 = E.run_wc_resource_sim(
+        base_prof,
+        pool_max=100.0,
+        reg_ws1_s=0.0,
+        reg_ws2_s=0.0,
+        drain_s=0.0,
+        leech_pct_val=0.0,
+        leech_inc_mult=1.0,
+        use_ws1_ruin=False,
+        is_maa_early_real=False,
+        cyc_spin_mps=0.0,
+        on_hit_flat=10.0,
+    )
+    # 100 - 50 spend + 10.0 on-hit recovery = 60.0 (exact 60.0%, NOT 60.638%!)
+    assert res_100["end_pct_exact"] == pytest.approx(60.0, abs=1e-6)
+    assert res_100["avg_on_hit_s"] == pytest.approx(10.0, abs=1e-6)
+
+    # Without War Banner (94% absolute hit chance), expected flat recovery is 9.4 (59.4% end pool)
+    prof_94 = dict(base_prof, _ev_hc_mults=[1.0, 1.0], _ev_hit_probs=[1.0, 0.94])
+    res_94 = E.run_wc_resource_sim(
+        prof_94,
+        pool_max=100.0,
+        reg_ws1_s=0.0,
+        reg_ws2_s=0.0,
+        drain_s=0.0,
+        leech_pct_val=0.0,
+        leech_inc_mult=1.0,
+        use_ws1_ruin=False,
+        is_maa_early_real=False,
+        cyc_spin_mps=0.0,
+        on_hit_flat=10.0,
+    )
+    assert res_94["end_pct_exact"] == pytest.approx(59.4, abs=1e-6)
+    assert res_94["avg_on_hit_s"] == pytest.approx(9.4, abs=1e-6)

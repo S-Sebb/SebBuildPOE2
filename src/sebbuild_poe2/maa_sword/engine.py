@@ -707,6 +707,9 @@ def run_wc_resource_sim(
     all_ev = prof_res["_all_events"]
     ev_bm = prof_res.get("_ev_buff_mults", [1.0] * len(all_ev))
     ev_hc = prof_res.get("_ev_hc_mults", [1.0] * len(all_ev))
+    ev_hit_p = prof_res.get("_ev_hit_probs")
+    if ev_hit_p is None or len(ev_hit_p) != len(all_ev):
+        ev_hit_p = [1.0] * len(all_ev)
     tot_time = float(prof_res["_tot_sched_t"])
     cyc_recs = prof_res["_cycle_records"]
     ev_emp = prof_res.get("_ev_emp_probs")
@@ -811,13 +814,15 @@ def run_wc_resource_sim(
         emp_pair: tuple[float, float],
         scale: float,
         p_e: float,
-        weight: float = 1.0,
+        leech_weight: float = 1.0,
+        on_hit_weight: float | None = None,
     ) -> None:
         nonlocal peak_inst
-        if weight <= 1e-12:
+        oh_w = leech_weight if on_hit_weight is None else on_hit_weight
+        if oh_w > 1e-12 and on_hit_flat > 0.0:
+            ledger.on_hit(ev_t, total_hit=0.0, eligible_hit=0.0, on_hit_flat=on_hit_flat * oh_w)
+        if leech_weight <= 1e-12:
             return
-        if on_hit_flat > 0.0:
-            ledger.on_hit(ev_t, total_hit=0.0, eligible_hit=0.0, on_hit_flat=on_hit_flat * weight)
         if leech_pct_val <= 1e-9 or scale <= 1e-12:
             return
         # Evaluate empowered vs unempowered 40K-capped leech separately before weighting (Keywords.txt:413-415)
@@ -832,7 +837,7 @@ def run_wc_resource_sim(
                 leech_inc_mult,
                 monster_level=monster_level,
             )
-            * weight
+            * leech_weight
         )
         if base_amt <= 1e-12:
             return
@@ -858,6 +863,7 @@ def run_wc_resource_sim(
         _advance_chronological(ev_t)
         bm = ev_bm[ev_i]
         hc_m = ev_hc[ev_i]
+        hit_p = max(0.0, min(1.0, float(ev_hit_p[ev_i])))
         p_e = ev_emp[ev_i]
         cr_ev = cyc_recs[ev_ci]
         if ev_k in ("cost_bb", "cost_icry", "cost_smark", "cost_wc", "cost_sb"):
@@ -866,26 +872,26 @@ def run_wc_resource_sim(
             ledger.spend(ev_t, ev_v * cost_scale)
             el_c = max(0.0, ev_t - cr_ev["t_cyc_start"])
             c_mb = (1.40 if el_c >= t_2m_res else 1.0) * (1.0 if is_maa_early_real else (1.0 + min(0.40, 0.20 * el_c)))
-            _apply_hit(ev_t, cyc_base, cyc_emp_base, bm * c_mb, p_e, hc_m)
+            _apply_hit(ev_t, cyc_base, cyc_emp_base, bm * c_mb, p_e, hc_m, hit_p)
         elif ev_k == "cyc_wave":
             el_c = max(0.0, ev_t - cr_ev["t_cyc_start"])
             c_mb = (1.40 if el_c >= t_2m_res else 1.0) * (1.0 if is_maa_early_real else (1.0 + min(0.40, 0.20 * el_c)))
-            _apply_hit(ev_t, bw_base, bw_emp_base, bm * c_mb, p_e, ev_v * hc_m)
+            _apply_hit(ev_t, bw_base, bw_emp_base, bm * c_mb, p_e, ev_v * hc_m, ev_v * hit_p)
         elif ev_k == "bb_hit":
-            _apply_hit(ev_t, bb_s_base, bb_s_emp_base, bm, p_e, ev_v * hc_m)
+            _apply_hit(ev_t, bb_s_base, bb_s_emp_base, bm, p_e, ev_v * hc_m, ev_v * hit_p)
         elif ev_k == "bb_expl":
-            _apply_hit(ev_t, bb_e_base, bb_e_emp_base, bm, p_e, ev_v * hc_m)
+            _apply_hit(ev_t, bb_e_base, bb_e_emp_base, bm, p_e, ev_v * hc_m, ev_v * hit_p)
         elif ev_k == "ss_hit":
             ledger.spend(ev_t, ev_v * cost_scale)
-            _apply_hit(ev_t, ss_base, ss_emp_base, bm, p_e, hc_m)
+            _apply_hit(ev_t, ss_base, ss_emp_base, bm, p_e, hc_m, hit_p)
         elif ev_k == "ss_disk":
-            _apply_hit(ev_t, ss_d_base, ss_d_emp_base, bm, p_e, ev_v * hc_m)
+            _apply_hit(ev_t, ss_d_base, ss_d_emp_base, bm, p_e, ev_v * hc_m, ev_v * hit_p)
         elif ev_k == "wc_strike":
-            _apply_hit(ev_t, wc_s_un_base, wc_s_emp_base, bm * cr_ev["wc_burgeon_m"], p_e, hc_m)
+            _apply_hit(ev_t, wc_s_un_base, wc_s_emp_base, bm * cr_ev["wc_burgeon_m"], p_e, hc_m, hit_p)
         elif ev_k in ("wc_sand_emp", "wc_sand_un"):
-            _apply_hit(ev_t, wc_sn_un_base, wc_sn_emp_base, bm * cr_ev["wc_burgeon_m"], p_e, ev_v * hc_m)
+            _apply_hit(ev_t, wc_sn_un_base, wc_sn_emp_base, bm * cr_ev["wc_burgeon_m"], p_e, ev_v * hc_m, ev_v * hit_p)
         elif ev_k == "sb_hit":
-            _apply_hit(ev_t, sb_base, sb_emp_base, bm, p_e, hc_m)
+            _apply_hit(ev_t, sb_base, sb_emp_base, bm, p_e, hc_m, hit_p)
 
     _advance_chronological(tot_time)
     rep = ledger.report()
@@ -3256,13 +3262,20 @@ def simulate_v3_build_tier(
             hc_wb_ratio_ws1 = hit_chance_ws1_wb / max(1e-6, hit_chance_ws1)
             ev_buff_mults: list[float] = []
             ev_hc_mults: list[float] = []
+            ev_hit_probs: list[float] = []
             ev_timed_inc: list[float] = []
             for e in processed_ev:
                 wb_on_e = e[7]
                 ws1_e = e[3]
                 hc_rat = (hc_wb_ratio_ws1 if (ws1_e and use_ws1_ruin) else hc_wb_ratio_ws2) if wb_on_e else 1.0
+                hit_p_e = (
+                    (hit_chance_ws1_wb if wb_on_e else hit_chance_ws1)
+                    if (ws1_e and use_ws1_ruin)
+                    else (hit_chance_wb if wb_on_e else hit_chance)
+                )
                 ev_buff_mults.append(e[5] * e[6])
                 ev_hc_mults.append(hc_rat)
+                ev_hit_probs.append(max(0.0, min(1.0, float(hit_p_e))))
                 st_e = tst_ws1 if (ws1_e and use_ws1_ruin) else tst
                 timed_inc = st_e["frenzy_dmg_8s"] * e[8] + st_e.get("dmg_per_recent_warcry", 0.0) * float(e[9])
                 ev_timed_inc.append(timed_inc)
@@ -3425,6 +3438,7 @@ def simulate_v3_build_tier(
                 "all_events": merged,
                 "ev_buff_mults": ev_buff_mults,
                 "ev_hc_mults": ev_hc_mults,
+                "ev_hit_probs": ev_hit_probs,
                 "ev_timed_inc": ev_timed_inc,
                 "cycle_records": cyc_recs,
                 "tot_t": tot_t,
@@ -3486,6 +3500,7 @@ def simulate_v3_build_tier(
         all_events = tr["all_events"]
         ev_buff_mults = tr["ev_buff_mults"]
         ev_hc_mults = tr["ev_hc_mults"]
+        ev_hit_probs = tr["ev_hit_probs"]
         cycle_records = tr["cycle_records"]
         tot_sched_t = tr["tot_t"]
         ev_mark_cons = tr["ev_mark_cons"]
@@ -4483,6 +4498,7 @@ def simulate_v3_build_tier(
             "_all_events": all_events,
             "_ev_buff_mults": ev_buff_mults,
             "_ev_hc_mults": ev_hc_mults,
+            "_ev_hit_probs": ev_hit_probs,
             "_ev_emp_probs": ev_emp_probs,
             "_max_emp_charges": max_emp_charges,
             "_p_tireless_keep": p_tireless_keep,
@@ -4838,6 +4854,7 @@ def simulate_v3_build_tier(
             _all_events=tr_w["all_events"],
             _ev_buff_mults=tr_w["ev_buff_mults"],
             _ev_hc_mults=tr_w["ev_hc_mults"],
+            _ev_hit_probs=tr_w["ev_hit_probs"],
             _ev_emp_probs=None,
             _cycle_records=tr_w["cycle_records"],
             _tot_sched_t=tr_w["tot_t"],
