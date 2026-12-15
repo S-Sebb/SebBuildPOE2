@@ -260,7 +260,9 @@ def test_maa_pack_schema_zh_clean_and_legality():
                 uid = sup["id"]
                 if "Dialla" in uid:
                     continue
-                assert id_to_sup_name[uid] in stxt, f"Illegal support {uid} on {sid} in {fn}"
+                sup_nm = id_to_sup_name[uid]
+                stxt_norm = stxt.replace("'", "").replace("\u2019", "")
+                assert sup_nm in stxt or sup_nm.replace("'", "") in stxt_norm, f"Illegal support {uid} on {sid} in {fn}"
 
 
 def _run_invoker_offline_rebuild(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path, Path]:

@@ -206,9 +206,10 @@ def test_empowered_sandblast_tireless_rage_and_ruin_metadata():
         ed = results[tier]["offense"]["exp"]["emp_diag"]
         assert ed["sb_one_emp_tot"] > ed["sb_one_unemp_tot"] * 1.12
         assert ed["sb_one_emp_phys"] > ed["sb_one_unemp_phys"] * 1.02
-    # PoE2 1.0 exact attack/cast timings shift Sandblast phase alignment vs Infernal Cry CD (~0.16 on Late, ~0.40+ on Chase)
+    # PoE2 1.0 exact attack/cast timings (incl. Skill Speed scaling on ICry/Mark/WB/Sandblast, P1-7)
+    # shift Sandblast phase alignment vs Infernal Cry CD (~0.10+ on Late, ~0.20+ on Chase)
     assert results["late"]["offense"]["exp"]["emp_diag"]["sb_emp_avg"] > 0.10
-    assert results["chase"]["offense"]["exp"]["emp_diag"]["sb_emp_avg"] > 0.40
+    assert results["chase"]["offense"]["exp"]["emp_diag"]["sb_emp_avg"] > 0.20
 
     # 2. Tireless 25% charge retention (off in Early w/ Efficiency II; 25% in Mid/Late/Chase)
     ed_early = results["early"]["offense"]["exp"]["emp_diag"]

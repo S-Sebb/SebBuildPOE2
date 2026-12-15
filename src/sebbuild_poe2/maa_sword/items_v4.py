@@ -66,6 +66,37 @@ def build_maa_tier_items(
     if use_cloak:
         by_slot["BodyArmour1"] = make_cloak_of_flame(t)
         if t == "early":
+            by_slot["Helm1"] = v3it.build_rare_v3(
+                "Helm1",
+                "Starter Greathelm",
+                "Fierce Greathelm",
+                "Helmets_str",
+                [
+                    ("Virile", (132.0,)),
+                    ("Thickened", (76.0,)),
+                    ("of the Sage", (26.0,)),
+                    ("of the Polar Bear", (35.0,)),
+                    ("of Exile", (22.0,)),
+                ],
+                ["Greater Body Rune"],
+                quality=20,
+                tier="early",
+            )
+            by_slot["Amulet1"] = v3it.build_rare_v3(
+                "Amulet1",
+                "Starter Amber Pendant",
+                "Amber Amulet",
+                "Amulets",
+                [
+                    ("Rotund", (112.0,)),
+                    ("of Dueling", ()),
+                    ("of the Galaxy", (17.0,)),
+                    ("of the Leopard", (26.0,)),
+                ],
+                [],
+                quality=0,
+                tier="early",
+            )
             by_slot["Ring1"] = v3it.build_rare_v3(
                 "Ring1",
                 "Starter Bloodband",
@@ -78,6 +109,23 @@ def build_maa_tier_items(
                     ("of the Ice", (38.0,)),
                     ("of the Maelstrom", (35.0,)),
                     ("of Expulsion", (19.0,)),
+                ],
+                [],
+                quality=0,
+                tier="early",
+            )
+            by_slot["Ring2"] = v3it.build_rare_v3(
+                "Ring2",
+                "Starter Leech Band",
+                "Prismatic Ring",
+                "Rings",
+                [
+                    ("Razor-sharp", (9.0, 16.0)),
+                    ("Robust", (92.0,)),
+                    ("Mazarine", (135.0,)),
+                    ("of the Parched", (5.8,)),
+                    ("of the Volcano", (35.0,)),
+                    ("of the Goliath", (26.0,)),
                 ],
                 [],
                 quality=0,
@@ -126,7 +174,7 @@ def build_maa_tier_items(
                     ("Tempered", (13.0, 23.0)),
                     ("Rotund", (114.0,)),
                     ("of Variegation", (14.0,)),
-                    ("of Haast", (44.0,)),
+                    ("of the Ice", (40.0,)),
                     ("of the Lightning", (40.0,)),
                 ],
                 [],
@@ -150,12 +198,19 @@ def build_maa_tier_items(
                 quality=20,
                 tier="mid",
             )
+            glv_m = by_slot["Gloves1"]
+            by_slot["Gloves1"] = v3it.finalize_v3_item(dataclasses.replace(glv_m, augments=["Perfect Glacial Rune"]))
             by_slot["Belt1"] = v3it.build_rare_v3(
                 "Belt1",
                 "Titan's Clasp",
                 "Heavy Belt",
                 "Belts",
-                [("Athlete's", (152.0,)), ("of Tzteosh", (43.0,)), ("of Recuperation", (21.0,)), ("of Exile", (23.0,))],
+                [
+                    ("Athlete's", (152.0,)),
+                    ("of Tzteosh", (44.0,)),
+                    ("of the Leviathan", (29.0,)),
+                    ("of Exile", (23.0,)),
+                ],
                 [],
                 quality=0,
                 tier="mid",
@@ -186,8 +241,8 @@ def build_maa_tier_items(
                     ("Tempered", (14.0, 24.0)),
                     ("Rotund", (116.0,)),
                     ("of Variegation", (14.0,)),
-                    ("of Haast", (44.0,)),
-                    ("of the Lightning", (40.0,)),
+                    ("of the Ice", (40.0,)),
+                    ("of Ephij", (44.0,)),
                 ],
                 [],
                 quality=0,
@@ -211,19 +266,19 @@ def build_maa_tier_items(
                 tier="late",
             )
             glv_l = by_slot["Gloves1"]
-            by_slot["Gloves1"] = v3it.finalize_v3_item(dataclasses.replace(glv_l, augments=["Perfect Storm Rune"]))
+            by_slot["Gloves1"] = v3it.finalize_v3_item(dataclasses.replace(glv_l, augments=["Perfect Glacial Rune"]))
             by_slot["Belt1"] = v3it.build_rare_v3(
                 "Belt1",
                 "Titan's Clasp",
                 "Heavy Belt",
                 "Belts",
-                [("Athlete's", (156.0,)), ("of Magma", (40.0,)), ("of Recuperation", (22.0,)), ("of Bameth", (25.0,))],
+                [("Athlete's", (156.0,)), ("of Magma", (40.0,)), ("of the Titan", (32.0,)), ("of Bameth", (25.0,))],
                 [],
                 quality=0,
                 tier="late",
             )
         else:
-            # Chase: Mageblood speed_res (+63% All Ele Res) + Cloak (+46% Fire) + honest flat Life Regen & 90% raw Chaos Res
+            # Chase: Mageblood speed_res (+63% All Ele Res) + Cloak (+46% Fire) + explicit gear Attributes & 90% Chaos Res
             by_slot["Ring1"] = v3it.build_rare_v3(
                 "Ring1",
                 "Sanguine Loop",
@@ -248,7 +303,7 @@ def build_maa_tier_items(
                 [
                     ("Tempered", (15.0, 25.0)),
                     ("Rotund", (118.0,)),
-                    ("of the Troll", (12.5,)),
+                    ("of the Meteor", (10.0,)),
                     ("of Ephij", (43.0,)),
                     ("of Bameth", (25.0,)),
                 ],
@@ -265,7 +320,7 @@ def build_maa_tier_items(
                     ("Hellion's", ()),
                     ("Virile", (138.0,)),
                     ("Girded", (90.0,)),
-                    ("of Convalescence", (17.5,)),
+                    ("of the Leviathan", (29.0,)),
                     ("of Haast", (43.0,)),
                     ("of Expulsion", (18.0,)),
                 ],

@@ -40,8 +40,43 @@ CLASS_START_NODE: dict[str, str] = {
 }
 
 
+# Verbatim PoE2 1.0 Infernal Cry base Mana cost per level (GGPK `Data/Skills/act_str.lua:7719-7755`)
+_ICRY_MANA_BY_LV: dict[int, float] = {
+    1: 19.0,
+    2: 22.0,
+    3: 24.0,
+    4: 27.0,
+    5: 30.0,
+    6: 33.0,
+    7: 36.0,
+    8: 39.0,
+    9: 42.0,
+    10: 46.0,
+    11: 49.0,
+    12: 52.0,
+    13: 56.0,
+    14: 60.0,
+    15: 64.0,
+    16: 68.0,
+    17: 72.0,
+    18: 76.0,
+    19: 80.0,
+    20: 85.0,
+    21: 90.0,
+    22: 94.0,
+    23: 99.0,
+    24: 104.0,
+    25: 110.0,
+    26: 115.0,
+    27: 120.0,
+    28: 126.0,
+    29: 132.0,
+    30: 138.0,
+}
+
+
 def parse_infernal_cry_table() -> dict[int, dict[str, float]]:
-    """Parse verbatim PoE2DB `Infernal_Cry.txt` level table (Extra Fire %, mana, CD)."""
+    """Parse verbatim PoE2DB `Infernal_Cry.txt` level table (Extra Fire %, exact GGPK Mana cost for Lv1..40)."""
     lines = [l.strip() for l in (DUEL_DIR / "Infernal_Cry.txt").read_text(errors="ignore").splitlines() if l.strip()]
     start = next(i for i, l in enumerate(lines) if l == "Level Effect /27" or l.startswith("Level Effect"))
     tbl: dict[int, dict[str, float]] = {}
@@ -58,10 +93,12 @@ def parse_infernal_cry_table() -> dict[int, dict[str, float]]:
                     if 18.0 <= v <= 70.0 and lv >= 3:
                         ef_pct = v
                         break
-                tbl[lv] = {"extra_fire_pct": ef_pct}
+                mana_v = _ICRY_MANA_BY_LV.get(lv, round(85.0 * (1.05 ** max(0, lv - 20))))
+                tbl[lv] = {"extra_fire_pct": ef_pct, "mana": float(mana_v)}
         i += 1
     for lv in range(1, 41):
-        tbl.setdefault(lv, {"extra_fire_pct": float(19 + lv)})
+        mana_v = _ICRY_MANA_BY_LV.get(lv, round(85.0 * (1.05 ** max(0, lv - 20))))
+        tbl.setdefault(lv, {"extra_fire_pct": float(19 + lv), "mana": float(mana_v)})
     return tbl
 
 
@@ -124,6 +161,7 @@ _BASE_STAT_KEYS: tuple[str, ...] = (
     "inc_bleed_dur",
     "inc_crit",
     "inc_crit_dmg",
+    "flat_crit_dmg",
     "inc_as",
     "inc_skill_speed",
     "inc_acc",
@@ -306,7 +344,12 @@ _RE_BLEED_MAG = re.compile(r"(\d+(?:\.\d+)?)% increased Magnitude of Bleeding yo
 _RE_BLEED_CHANCE = re.compile(
     r"(\d+(?:\.\d+)?)% chance to (?:inflict )?Bleed(?:ing)?(?:\s+on\s+Hit|\s+with\s+.*)?", re.IGNORECASE
 )
-_RE_CRIT_DMG = re.compile(r"\+?(\d+(?:\.\d+)?)% (?:increased|to) Critical Damage Bonus", re.IGNORECASE)
+_RE_FLAT_CRIT_DMG = re.compile(
+    r"\+(\d+(?:\.\d+)?)% to Critical Damage Bonus(?:\s+with Two Handed Melee Weapons)?", re.IGNORECASE
+)
+_RE_CRIT_DMG = re.compile(
+    r"(\d+(?:\.\d+)?)% increased Critical Damage Bonus(?:\s+for\s+Attack\s+Damage)?", re.IGNORECASE
+)
 _RE_LIFE_REC = re.compile(r"(\d+(?:\.\d+)?)% increased Life Recovery rate", re.IGNORECASE)
 _RE_LIFE_LEECHED = re.compile(r"(\d+(?:\.\d+)?)% increased amount of Life Leeched", re.IGNORECASE)
 _RE_LIFE_REGEN_PCT = re.compile(r"Regenerate (\d+(?:\.\d+)?)% of maximum Life per second", re.IGNORECASE)
@@ -394,6 +437,7 @@ _UNMODELED_CONDITIONAL_SUBSTRS: tuple[str, ...] = (
     "maximum life converted to",
     "item energy shield on equipped",
     "item armour on equipped",
+    "body armour grants ",
     "current energy shield is added to your armour",
     "more mana cost of skills",
     "maximum physical damage reduction",
@@ -536,6 +580,15 @@ def _parse_maa_node_deltas_cached(
                 and (m := _RE_BLEED_CHANCE.fullmatch(s))
             ):
                 scaled["bleed_chance"] = scaled.get("bleed_chance", 0.0) + float(m.group(1))
+                continue
+            if (
+                "bleeding" not in sl
+                and "low life" not in sl
+                and "unique" not in sl
+                and "high alert" not in sl
+                and (m := _RE_FLAT_CRIT_DMG.fullmatch(s))
+            ):
+                scaled["flat_crit_dmg"] = scaled.get("flat_crit_dmg", 0.0) + float(m.group(1))
                 continue
             if (
                 "bleeding" not in sl

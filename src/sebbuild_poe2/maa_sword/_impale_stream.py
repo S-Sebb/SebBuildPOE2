@@ -251,6 +251,7 @@ class JointTirelessImpaleTracker:
         # Maximum single-step probability mass folded into per-(charges, active_casts, stances) tail buckets (in [0, 1])
         self.tail_merged_mass_max_step: float = 0.0
         self.tail_merge_steps: int = 0
+        self.last_capped_phys: float = 0.0
 
     def _intern_q(self, q: tuple[tuple[float, float], ...], weight: float = -1.0, exact: bool = False) -> int:
         qid = self._q_to_id.get(q)
@@ -563,6 +564,10 @@ class JointTirelessImpaleTracker:
         boss_armour: float = 0.0,
         fully_broken_armour: bool = False,
         return_combined_phys: bool = False,
+        phys_taken_mult: float = 1.0,
+        leech_hit_cap: float = 0.0,
+        nonphys_emp_hit: float = 0.0,
+        nonphys_extract_hit: float = 0.0,
     ) -> float | tuple[float, float]:
         """Resolve one hit of `slot` across all joint states, branching cleanly on fractional hit occurrence (`hit_prob` vs `1 - hit_prob`).
 
@@ -577,6 +582,7 @@ class JointTirelessImpaleTracker:
             raise IndexError(f"slot out of range 0..4: {slot}")
         hp = max(0.0, min(1.0, float(hit_prob)))
         if hp <= 1e-9:
+            self.last_capped_phys = 0.0
             return (0.0, 0.0) if return_combined_phys else 0.0
         emp_val = (
             self.impale_store_frac * float(emp_pre_mit_phys) if (can_push_emp and emp_pre_mit_phys > 1e-6) else 0.0
@@ -596,9 +602,16 @@ class JointTirelessImpaleTracker:
             code_by_raw = (push_code, 2, push_code, 2, push_code)
 
         ar = float(boss_armour)
-        broken_m = (1.0 + M.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC) if fully_broken_armour else 1.0
+        broken_m = ((1.0 + M.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC) if fully_broken_armour else 1.0) * float(
+            phys_taken_mult
+        )
         use_nl_ar = (base_extract_phys_hit is not None) and (ar > 0.0) and (not fully_broken_armour)
         use_broken_scale = (base_extract_phys_hit is not None) or return_combined_phys
+        cap_leech = float(leech_hit_cap)
+        track_leech = cap_leech > 0.0
+        np_e_hit = max(0.0, float(nonphys_emp_hit))
+        np_u_hit = max(0.0, float(nonphys_extract_hit))
+        out_scale = (broken_m if use_broken_scale else 1.0) * self.p_mit_imp
         h_unemp = max(0.0, float(base_extract_phys_hit)) if base_extract_phys_hit is not None else 0.0
         h_emp = max(0.0, float(base_emp_phys_hit)) if base_emp_phys_hit is not None else h_unemp
         if use_nl_ar:
@@ -618,6 +631,16 @@ class JointTirelessImpaleTracker:
         else:
             mit_u_pre = h_unemp
             mit_e_pre = h_emp
+        if track_leech:
+            p_e_s = mit_e_pre * out_scale
+            t_e_s = p_e_s + np_e_hit
+            cap_e_pre = p_e_s if t_e_s <= cap_leech else (cap_leech * (p_e_s / t_e_s))
+            p_u_s = mit_u_pre * out_scale
+            t_u_s = p_u_s + np_u_hit
+            cap_u_pre = p_u_s if t_u_s <= cap_leech else (cap_leech * (p_u_s / t_u_s))
+        else:
+            cap_e_pre = 0.0
+            cap_u_pre = 0.0
 
         full_hp = hp >= 1.0 - 1e-12
         miss_hp = 1.0 - hp
@@ -646,6 +669,7 @@ class JointTirelessImpaleTracker:
         nxt: dict[int, float] = {}
         exp_pre = 0.0
         exp_base_phys = 0.0
+        exp_capped_phys = 0.0
         exp_ext_w = 0.0
         exp_push_w = 0.0
 
@@ -655,6 +679,8 @@ class JointTirelessImpaleTracker:
                     code = code_by_raw[(sk >> slot_shift) & 7]
                     if code == 1:
                         exp_base_phys += prob * mit_e_pre
+                        if track_leech:
+                            exp_capped_phys += prob * cap_e_pre
                         qid = sk >> _META_BITS
                         if emp_val < q_full_tail[qid]:
                             if sk in nxt:
@@ -693,6 +719,8 @@ class JointTirelessImpaleTracker:
                         exp_base_phys += prob * mit_u_pre
                         qid = sk >> _META_BITS
                         if not qid:
+                            if track_leech:
+                                exp_capped_phys += prob * cap_u_pre
                             if sk in nxt:
                                 nxt[sk] += prob
                             else:
@@ -733,18 +761,36 @@ class JointTirelessImpaleTracker:
                                 comb = h_unemp + s0
                                 dr_c = ar / (ar + 10.0 * comb)
                                 dr_c = min(dr_c, 0.75)
-                                exp_pre += prob * w0 * (comb * (1.0 - dr_c) - mit_u_pre)
+                                mit_c = comb * (1.0 - dr_c)
+                                exp_pre += prob * w0 * (mit_c - mit_u_pre)
+                                if track_leech:
+                                    p_c_s = mit_c * out_scale
+                                    t_c_s = p_c_s + np_u_hit
+                                    c_c_s = p_c_s if t_c_s <= cap_leech else (cap_leech * (p_c_s / t_c_s))
+                                    exp_capped_phys += prob * (w0 * c_c_s + (1.0 - w0) * cap_u_pre)
                             else:
                                 delta_d = 0.0
+                                cap_acc = 0.0
                                 for s_i, w_i in ext_items:
                                     comb = h_unemp + s_i
                                     dr_c = ar / (ar + 10.0 * comb)
                                     dr_c = min(dr_c, 0.75)
-                                    delta_d += w_i * (comb * (1.0 - dr_c) - mit_u_pre)
+                                    mit_c = comb * (1.0 - dr_c)
+                                    delta_d += w_i * (mit_c - mit_u_pre)
+                                    if track_leech:
+                                        p_c_s = mit_c * out_scale
+                                        t_c_s = p_c_s + np_u_hit
+                                        cap_acc += w_i * (
+                                            p_c_s if t_c_s <= cap_leech else (cap_leech * (p_c_s / t_c_s))
+                                        )
                                 exp_pre += prob * delta_d
+                                if track_leech:
+                                    exp_capped_phys += prob * (cap_acc + max(0.0, 1.0 - ew) * cap_u_pre)
                             exp_ext_w += prob * ew
                     elif code == 3:
                         exp_base_phys += prob * mit_e_pre
+                        if track_leech:
+                            exp_capped_phys += prob * cap_e_pre
                         nxt[sk] = prob
                     else:
                         nxt[sk] = prob
@@ -756,10 +802,14 @@ class JointTirelessImpaleTracker:
                     elif code == 3:
                         if return_combined_phys:
                             exp_base_phys += prob * mit_e_pre
+                        if track_leech:
+                            exp_capped_phys += prob * cap_e_pre
                         nxt[sk] = prob
                     elif code == 1:
                         if return_combined_phys:
                             exp_base_phys += prob * mit_e_pre
+                        if track_leech:
+                            exp_capped_phys += prob * cap_e_pre
                         qid = sk >> _META_BITS
                         if emp_val < q_full_tail[qid]:
                             if sk in nxt:
@@ -799,6 +849,8 @@ class JointTirelessImpaleTracker:
                             exp_base_phys += prob * mit_u_pre
                         qid = sk >> _META_BITS
                         if not qid:
+                            if track_leech:
+                                exp_capped_phys += prob * cap_u_pre
                             if sk in nxt:
                                 nxt[sk] += prob
                             else:
@@ -840,17 +892,48 @@ class JointTirelessImpaleTracker:
                                     comb = h_unemp + s0
                                     dr_c = ar / (ar + 10.0 * comb)
                                     dr_c = min(dr_c, 0.75)
-                                    exp_pre += prob * w0 * (comb * (1.0 - dr_c) - mit_u_pre)
+                                    mit_c = comb * (1.0 - dr_c)
+                                    exp_pre += prob * w0 * (mit_c - mit_u_pre)
+                                    if track_leech:
+                                        p_c_s = mit_c * out_scale
+                                        t_c_s = p_c_s + np_u_hit
+                                        c_c_s = p_c_s if t_c_s <= cap_leech else (cap_leech * (p_c_s / t_c_s))
+                                        exp_capped_phys += prob * (w0 * c_c_s + (1.0 - w0) * cap_u_pre)
                                 else:
                                     delta_d = 0.0
+                                    cap_acc = 0.0
                                     for s_i, w_i in ext_items:
                                         comb = h_unemp + s_i
                                         dr_c = ar / (ar + 10.0 * comb)
                                         dr_c = min(dr_c, 0.75)
-                                        delta_d += w_i * (comb * (1.0 - dr_c) - mit_u_pre)
+                                        mit_c = comb * (1.0 - dr_c)
+                                        delta_d += w_i * (mit_c - mit_u_pre)
+                                        if track_leech:
+                                            p_c_s = mit_c * out_scale
+                                            t_c_s = p_c_s + np_u_hit
+                                            cap_acc += w_i * (
+                                                p_c_s if t_c_s <= cap_leech else (cap_leech * (p_c_s / t_c_s))
+                                            )
                                     exp_pre += prob * delta_d
+                                    if track_leech:
+                                        exp_capped_phys += prob * (cap_acc + max(0.0, 1.0 - ew) * cap_u_pre)
                             else:
                                 exp_pre += prob * pre_d
+                                if track_leech:
+                                    if s0 >= 0.0:
+                                        p_c_s = (h_unemp + s0) * out_scale
+                                        t_c_s = p_c_s + np_u_hit
+                                        c_c_s = p_c_s if t_c_s <= cap_leech else (cap_leech * (p_c_s / t_c_s))
+                                        exp_capped_phys += prob * (w0 * c_c_s + (1.0 - w0) * cap_u_pre)
+                                    else:
+                                        cap_acc = 0.0
+                                        for s_i, w_i in ext_items:
+                                            p_c_s = (h_unemp + s_i) * out_scale
+                                            t_c_s = p_c_s + np_u_hit
+                                            cap_acc += w_i * (
+                                                p_c_s if t_c_s <= cap_leech else (cap_leech * (p_c_s / t_c_s))
+                                            )
+                                        exp_capped_phys += prob * (cap_acc + max(0.0, 1.0 - ew) * cap_u_pre)
                             exp_ext_w += prob * ew
         else:
             for sk, prob in self.states.items():
@@ -864,6 +947,8 @@ class JointTirelessImpaleTracker:
                 elif code == 3:
                     if return_combined_phys:
                         exp_base_phys += p_hit * mit_e_pre
+                    if track_leech:
+                        exp_capped_phys += p_hit * cap_e_pre
                     if sk in nxt:
                         nxt[sk] += prob
                     else:
@@ -871,6 +956,8 @@ class JointTirelessImpaleTracker:
                 elif code == 1:
                     if return_combined_phys:
                         exp_base_phys += p_hit * mit_e_pre
+                    if track_leech:
+                        exp_capped_phys += p_hit * cap_e_pre
                     qid = sk >> _META_BITS
                     if emp_val < q_full_tail[qid]:
                         if sk in nxt:
@@ -915,6 +1002,8 @@ class JointTirelessImpaleTracker:
                         exp_base_phys += p_hit * mit_u_pre
                     qid = sk >> _META_BITS
                     if not qid:
+                        if track_leech:
+                            exp_capped_phys += p_hit * cap_u_pre
                         if sk in nxt:
                             nxt[sk] += prob
                         else:
@@ -960,17 +1049,48 @@ class JointTirelessImpaleTracker:
                                 comb = h_unemp + s0
                                 dr_c = ar / (ar + 10.0 * comb)
                                 dr_c = min(dr_c, 0.75)
-                                exp_pre += p_hit * w0 * (comb * (1.0 - dr_c) - mit_u_pre)
+                                mit_c = comb * (1.0 - dr_c)
+                                exp_pre += p_hit * w0 * (mit_c - mit_u_pre)
+                                if track_leech:
+                                    p_c_s = mit_c * out_scale
+                                    t_c_s = p_c_s + np_u_hit
+                                    c_c_s = p_c_s if t_c_s <= cap_leech else (cap_leech * (p_c_s / t_c_s))
+                                    exp_capped_phys += p_hit * (w0 * c_c_s + (1.0 - w0) * cap_u_pre)
                             else:
                                 delta_d = 0.0
+                                cap_acc = 0.0
                                 for s_i, w_i in ext_items:
                                     comb = h_unemp + s_i
                                     dr_c = ar / (ar + 10.0 * comb)
                                     dr_c = min(dr_c, 0.75)
-                                    delta_d += w_i * (comb * (1.0 - dr_c) - mit_u_pre)
+                                    mit_c = comb * (1.0 - dr_c)
+                                    delta_d += w_i * (mit_c - mit_u_pre)
+                                    if track_leech:
+                                        p_c_s = mit_c * out_scale
+                                        t_c_s = p_c_s + np_u_hit
+                                        cap_acc += w_i * (
+                                            p_c_s if t_c_s <= cap_leech else (cap_leech * (p_c_s / t_c_s))
+                                        )
                                 exp_pre += p_hit * delta_d
+                                if track_leech:
+                                    exp_capped_phys += p_hit * (cap_acc + max(0.0, 1.0 - ew) * cap_u_pre)
                         else:
                             exp_pre += p_hit * pre_d
+                            if track_leech:
+                                if s0 >= 0.0:
+                                    p_c_s = (h_unemp + s0) * out_scale
+                                    t_c_s = p_c_s + np_u_hit
+                                    c_c_s = p_c_s if t_c_s <= cap_leech else (cap_leech * (p_c_s / t_c_s))
+                                    exp_capped_phys += p_hit * (w0 * c_c_s + (1.0 - w0) * cap_u_pre)
+                                else:
+                                    cap_acc = 0.0
+                                    for s_i, w_i in ext_items:
+                                        p_c_s = (h_unemp + s_i) * out_scale
+                                        t_c_s = p_c_s + np_u_hit
+                                        cap_acc += w_i * (
+                                            p_c_s if t_c_s <= cap_leech else (cap_leech * (p_c_s / t_c_s))
+                                        )
+                                    exp_capped_phys += p_hit * (cap_acc + max(0.0, 1.0 - ew) * cap_u_pre)
                         exp_ext_w += p_hit * ew
         n_nxt = len(nxt)
         if self.max_states > 0 and n_nxt > self.max_states:
@@ -985,7 +1105,7 @@ class JointTirelessImpaleTracker:
                 self.peak_stacks = max(self.peak_stacks, tw)
         if exp_ext_w > 1e-12:
             self.extracted_total += exp_ext_w
-        out_scale = (broken_m if use_broken_scale else 1.0) * self.p_mit_imp
+        self.last_capped_phys = exp_capped_phys
         imp_delta_out = exp_pre * out_scale
         if return_combined_phys:
             return (exp_base_phys + exp_pre) * out_scale, imp_delta_out
@@ -1003,6 +1123,8 @@ def compute_event_bleed_uptimes(
     hit_chance_ws2: float,
     stance_mode: str,
     tot_sched_t: float,
+    *,
+    no_bleed_kinds: frozenset[str] = frozenset(),
 ) -> tuple[list[float], float, float]:
     """Causal rolling-window Bleeding probability per event + time-averaged boss Bleeding uptime.
 
@@ -1144,6 +1266,8 @@ def compute_event_bleed_uptimes(
             )
 
         # Record Bleed infliction AFTER evaluating current hit's damage!
+        if ev_k in no_bleed_kinds:
+            continue
         grp_id = -1
         q_val = 0.0
         if is_sand_wc_blood_cyc and ev_v > 1e-9:

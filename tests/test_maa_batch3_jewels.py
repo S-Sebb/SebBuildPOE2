@@ -653,9 +653,13 @@ def test_standard_rare_jewel_poe2db_validation_and_9_family_serialization_roundt
 )
 def test_optimize_maa_jewels_tier_monotonicity_and_gates(maa_ctx, tier: str, prev_tier: str | None):
     """optimize_maa_jewels respects tier budgets, hard gates, and preserves monotonic prior_stage_nodes."""
-    prior = set(maa_ctx["tiers"][prev_tier]["data"]["alloc_nodes"]) if prev_tier is not None else None
     t = maa_ctx["tiers"][tier]
     d = t["data"]
+    prior = (
+        (set(maa_ctx["tiers"][prev_tier]["data"]["alloc_nodes"]) & set(d["alloc_nodes"]))
+        if prev_tier is not None
+        else None
+    )
     res = opt.optimize_maa_jewels(
         tier,
         t["bp"],
@@ -831,10 +835,6 @@ def test_end_to_end_builder_export_with_custom_jewels_and_disconnected_nodes(maa
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Removing phantom global Armour/ES on Barrier of Venarius (50062) & Blade Catcher (17029) surfaced Searing Heat & Agonising Calamity into MAA Megalomaniac top-6; awaiting zh-TW notable map update in MAA PR",
-)
 def test_exhaustive_candidate_zh_tw_translations_and_early_time_lost(maa_ctx):
     """Every line of every generated candidate across all 4 tiers translates with 0 crashes, 0 English, 0 placeholders."""
     geom: je.PassiveTreeGeometry = maa_ctx["geom"]
@@ -1004,6 +1004,7 @@ def test_prior_disconnected_nodes_preserved_during_pruning_and_unreachable_error
 
     # Early Distant Dreamer (52245) unlocked via From Nothing (Embrace the Night) carried monotonically into Mid!
     assert "52245" not in set(d_mid["alloc_nodes"])
+    shared_prior = sorted(set(d_early["alloc_nodes"]) & set(d_mid["alloc_nodes"]), key=int)
     res = opt.optimize_maa_jewels(
         "mid",
         t_mid["bp"],
@@ -1011,13 +1012,13 @@ def test_prior_disconnected_nodes_preserved_during_pruning_and_unreachable_error
         items_override=t_mid["items"],
         ws2_nodes=d_mid["weapon_set_2_nodes"],
         ws1_nodes=d_mid["weapon_set_1_nodes"],
-        prior_stage_nodes=d_early["alloc_nodes"],
+        prior_stage_nodes=shared_prior,
         prior_disconnected_nodes={"52245"},
         beam_width_per_socket=6,
         max_evals=8,
     )
     assert "52245" in res.disconnected_nodes
-    assert set(d_early["alloc_nodes"]).issubset(set(res.trimmed_alloc_nodes))
+    assert set(shared_prior).issubset(set(res.trimmed_alloc_nodes))
     assert res.sim_result["offense"]["sustain_detail"]["sustain_ok"]
 
     # Genuinely unreachable disconnected node MUST raise a clear RuntimeError naming that node ID!
@@ -1029,7 +1030,7 @@ def test_prior_disconnected_nodes_preserved_during_pruning_and_unreachable_error
             items_override=t_mid["items"],
             ws2_nodes=d_mid["weapon_set_2_nodes"],
             ws1_nodes=d_mid["weapon_set_1_nodes"],
-            prior_stage_nodes=d_early["alloc_nodes"],
+            prior_stage_nodes=shared_prior,
             prior_disconnected_nodes={"9999999"},
             beam_width_per_socket=6,
             max_evals=6,
@@ -1245,10 +1246,18 @@ def test_maa_results_json_matches_fresh_post_jewel_eval(maa_ctx):
 
         j_load, j_disc = maa_builder._deserialize_stage_jewels(saved)
         j_anoint = maa_builder._saved_stage_anoint(saved, j_load)
+        ss_saved = saved.get("searched_supports") or {}
         bp = dataclasses.replace(
             maa_ctx["tiers"][tier_k]["bp"],
+            asc_nodes=list(saved.get("asc_nodes") or maa_ctx["tiers"][tier_k]["bp"].asc_nodes),
             karui_lesson=str(saved.get("karui_lesson", "kaom")),
             chase_use_atalui=bool(saved.get("chase_use_atalui", False)),
+            clear_cyclone_ws1=bool(saved.get("clear_cyclone_ws1", False)),
+            wc_supports=tuple(ss_saved["Worldcutter"]) if ss_saved.get("Worldcutter") else None,
+            sb_supports=tuple(ss_saved["Sandblast"]) if ss_saved.get("Sandblast") else None,
+            bb_supports=tuple(ss_saved["Bloodied Blade"]) if ss_saved.get("Bloodied Blade") else None,
+            ss_supports=tuple(ss_saved["Sand Scour"]) if ss_saved.get("Sand Scour") else None,
+            wb_supports=tuple(ss_saved["War Banner"]) if ss_saved.get("War Banner") else None,
         )
         fresh = v4.simulate_v3_build_tier(
             bp,
@@ -1309,30 +1318,48 @@ def test_pob2_xml_time_lost_radius_small_and_dual_set_monotonicity(maa_ctx):
             f"Missing `Radius: Small` header before Implicits for {radius_tier}:\n{tl_items[0]}"
         )
 
-    # 2. Independent monotonicity of BOTH Weapon Set I and Weapon Set II across Act 1 -> Act 6 -> Early -> Mid -> Late
+    # 2. Strict 0-respec dual-set monotonicity across Acts 1 -> 6 AND full 10-stage progression validation
+    # (`0` respec Act 1 -> 6, `<= 10` respec Act 6 -> Early and Early -> Mid, unlimited Mid -> Late -> Chase).
+    from sebbuild_poe2.core import validators as VAL
+
     id2nid = {v["id"]: str(k) for k, v in maa_builder.RAW_NODES.items() if str(k).isdigit() and "id" in v}
     asc_set = set(maa_builder.ASC_STAGES[8])
-    chain_files = [
-        "Master_at_Arms_Sword_Act_1.build",
-        "Master_at_Arms_Sword_Act_2.build",
-        "Master_at_Arms_Sword_Act_3.build",
-        "Master_at_Arms_Sword_Act_4.build",
-        "Master_at_Arms_Sword_Act_5.build",
-        "Master_at_Arms_Sword_Act_6.build",
-        "Master_at_Arms_Sword_Early_Endgame.build",
-        "Master_at_Arms_Sword_Mid_Endgame.build",
-        "Master_at_Arms_Sword_Late_Endgame.build",
+    campaign_files = [
+        ("Act 1", "Master_at_Arms_Sword_Act_1.build"),
+        ("Act 2", "Master_at_Arms_Sword_Act_2.build"),
+        ("Act 3", "Master_at_Arms_Sword_Act_3.build"),
+        ("Act 4", "Master_at_Arms_Sword_Act_4.build"),
+        ("Act 5", "Master_at_Arms_Sword_Act_5.build"),
+        ("Act 6", "Master_at_Arms_Sword_Act_6.build"),
+    ]
+    all_stage_files = campaign_files + [
+        ("Early", "Master_at_Arms_Sword_Early_Endgame.build"),
+        ("Mid", "Master_at_Arms_Sword_Mid_Endgame.build"),
+        ("Late", "Master_at_Arms_Sword_Late_Endgame.build"),
+        ("Chase", "Master_at_Arms_Sword_Chase.build"),
     ]
     prev_s1: set[str] | None = None
     prev_s2: set[str] | None = None
-    for fn in chain_files:
+    snaps: list[VAL.StageTreeSnapshot] = []
+    for st_lbl, fn in all_stage_files:
         raw_txt = (P.MAA_STAGES_DIR / fn).read_text(encoding="utf-8")
         assert "右鍵" not in raw_txt, f"Patronizing mouse-click tutorial leaked into {fn}"
         doc = json.loads(raw_txt)
-        shared, ws1, ws2 = set(), set(), set()
+        shared, ws1, ws2, disc = set(), set(), set(), set()
+        tmap: dict[str, str] = {}
         for p in doc["passives"]:
             nid = id2nid[p["id"]]
             if nid in asc_set:
+                continue
+            at = p.get("additional_text") or ""
+            if "力量" in at:
+                tmap[nid] = "str"
+            elif "敏捷" in at:
+                tmap[nid] = "dex"
+            elif "智慧" in at:
+                tmap[nid] = "int"
+            if "珠寶跨距配置" in at:
+                disc.add(nid)
                 continue
             ws = p.get("weapon_set")
             if ws == 1:
@@ -1343,7 +1370,23 @@ def test_pob2_xml_time_lost_radius_small_and_dual_set_monotonicity(maa_ctx):
                 shared.add(nid)
         set1 = shared | ws1
         set2 = shared | ws2
-        if prev_s1 is not None and prev_s2 is not None:
-            assert prev_s1 < set1, f"{fn} broke Weapon Set I monotonicity: dropped {sorted(prev_s1 - set1, key=int)}"
-            assert prev_s2 < set2, f"{fn} broke Weapon Set II monotonicity: dropped {sorted(prev_s2 - set2, key=int)}"
-        prev_s1, prev_s2 = set1, set2
+        if st_lbl.startswith("Act "):
+            if prev_s1 is not None and prev_s2 is not None:
+                assert prev_s1 < set1, (
+                    f"{fn} broke Weapon Set I monotonicity: dropped {sorted(prev_s1 - set1, key=int)}"
+                )
+                assert prev_s2 < set2, (
+                    f"{fn} broke Weapon Set II monotonicity: dropped {sorted(prev_s2 - set2, key=int)}"
+                )
+            prev_s1, prev_s2 = set1, set2
+        snaps.append(
+            VAL.StageTreeSnapshot(
+                stage=st_lbl,
+                allocated_nodes=sorted(set2 | disc, key=int),
+                disconnected_nodes=sorted(disc, key=int),
+                travel_attrs={k: v for k, v in tmap.items() if k in (set2 | disc)},
+            )
+        )
+    tg = v4.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=maa_builder.ASC_STAGES[8], roots=["50986"])
+    prog_errs = VAL.validate_stage_progression(snaps, tree_graph=tg, bonus_asc_passives=1)
+    assert prog_errs == [], f"10-stage progression validation errors: {prog_errs}"

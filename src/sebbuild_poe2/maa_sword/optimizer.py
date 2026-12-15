@@ -10,6 +10,7 @@ import math
 import time
 from collections.abc import Iterable, Sequence
 
+from sebbuild_poe2.core import gem_meta as GM
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import mechanics as M
 from sebbuild_poe2.core import paths as _P
@@ -56,6 +57,295 @@ def _score_maa_passive_node(nid: str, eff_nodes: dict[str, dict], *, has_blood_m
         if rel.status == "architectural_miss":
             return -1e6
     return TA.score_node_boss_clear(pnode, prof).total_score
+
+
+@dataclasses.dataclass(frozen=True)
+class AttributeHygieneReport:
+    """Strict non-travel Attribute node hygiene report for one allocated passive set."""
+
+    attr_nodes: tuple[str, ...]
+    dead_end_attrs: tuple[str, ...]
+    redundant_attrs: tuple[str, ...]
+    zero_notable_sub_attrs: tuple[str, ...]
+
+    @property
+    def is_clean(self) -> bool:
+        return not (self.dead_end_attrs or self.redundant_attrs or self.zero_notable_sub_attrs)
+
+
+def _is_attr_node(nid: str, raw_nodes: dict[str, dict]) -> bool:
+    nd = raw_nodes.get(str(nid), {})
+    return nd.get("name") == "Attribute" or bool(nd.get("isGenericAttribute"))
+
+
+def audit_attribute_node_hygiene(
+    alloc_nodes: Iterable[str],
+    adj: dict[str, set[str]] | dict[str, list[str]],
+    raw_nodes: dict[str, dict],
+    *,
+    root: str = "50986",
+) -> AttributeHygieneReport:
+    """Audit an allocated passive set for non-travel Attribute nodes.
+
+    Checks all three strict user build-craft invariants:
+    1. `dead_end_attrs`: 0 Attribute leaves (`deg <= 1`) after iterative leaf peeling.
+    2. `redundant_attrs`: 0 cycle/redundant Attribute nodes (removable without disconnecting any non-Attribute node).
+    3. `zero_notable_sub_attrs`: 0 Attribute nodes whose subtree away from `root` has 0 notables/keystones/jewel sockets.
+    """
+    alloc_set = {str(n) for n in alloc_nodes} - {root}
+    s = alloc_set | {root}
+    attrs = tuple(sorted((n for n in alloc_set if _is_attr_node(n, raw_nodes)), key=int))
+
+    # 1. Iterative leaf peeling of dead-end Attribute nodes
+    cur = set(s)
+    dead_ends: list[str] = []
+    while True:
+        leaves = sorted(
+            (
+                n
+                for n in cur
+                if n != root and _is_attr_node(n, raw_nodes) and sum(1 for nb in adj.get(n, ()) if nb in cur) <= 1
+            ),
+            key=int,
+        )
+        if not leaves:
+            break
+        for lf in leaves:
+            dead_ends.append(lf)
+            cur.remove(lf)
+
+    dead_set = set(dead_ends)
+    non_attrs = {n for n in alloc_set if not _is_attr_node(n, raw_nodes)}
+    redundant: list[str] = []
+    zero_notable_sub: list[str] = []
+    for a in attrs:
+        if a in dead_set:
+            continue
+        rem = s - {a}
+        vis = {root}
+        q = [root]
+        for u in q:
+            for nb in adj.get(u, ()):
+                if nb in rem and nb not in vis:
+                    vis.add(nb)
+                    q.append(nb)
+        disc = rem - vis
+        if not (disc & non_attrs):
+            redundant.append(a)
+        elif not any(
+            raw_nodes.get(x, {}).get("isNotable")
+            or raw_nodes.get(x, {}).get("isKeystone")
+            or raw_nodes.get(x, {}).get("isJewelSocket")
+            for x in disc
+        ):
+            zero_notable_sub.append(a)
+
+    return AttributeHygieneReport(
+        attr_nodes=attrs,
+        dead_end_attrs=tuple(sorted(dead_ends, key=int)),
+        redundant_attrs=tuple(sorted(redundant, key=int)),
+        zero_notable_sub_attrs=tuple(sorted(zero_notable_sub, key=int)),
+    )
+
+
+def _pick_attr_clean_ws2_leaves(
+    alloc_list: list[str],
+    count: int,
+    root: str,
+    tg: v4.TreeGraph,
+    protected: set[str],
+    preferred: set[str],
+) -> list[str]:
+    """Peel `count` Set II leaves while keeping the remaining `shared` tree 100% Attribute-hygiene-clean."""
+    # First try PR.pick_ws_leaves directly — if the resulting `shared` passes hygiene cleanly, keep it!
+    cand = PR.pick_ws_leaves(alloc_list, count, root, tg.adj, protected=protected, preferred=preferred)
+    shared0 = set(alloc_list) - set(cand)
+    if (
+        verify_connected(shared0, root, tg.adj)
+        and audit_attribute_node_hygiene(shared0, tg.adj, tg.eff_nodes, root=root).is_clean
+    ):
+        return sorted(cand, key=int)
+
+    # Otherwise search clean sub-branch peels (peeling whole notable+small+travel twigs first so removing `ws2`
+    # NEVER leaves a 0-notable-subtree Attribute highway stranded in `shared`!).
+    cur = set(alloc_list)
+    peeled: list[str] = []
+    while len(peeled) < count:
+        rem = count - len(peeled)
+        s_root = cur | {root}
+        # Collect all removable connected subtrees of size 1..rem not touching `protected`
+        best_sub: list[str] | None = None
+        best_key: tuple[int, int, int, int, int] = (-10, -100, -10, -10, 0)
+        for u in sorted(cur - protected, key=int):
+            rem_g = s_root - {u}
+            vis = {root}
+            q = [root]
+            for x in q:
+                for nb in tg.adj.get(x, ()):
+                    if nb in rem_g and nb not in vis:
+                        vis.add(nb)
+                        q.append(nb)
+            sub = (rem_g - vis) | {u}
+            if len(sub) < 1 or len(sub) > rem or (sub & protected):
+                continue
+            nxt = cur - sub
+            rep = audit_attribute_node_hygiene(nxt, tg.adj, tg.eff_nodes, root=root)
+            is_clean = 1 if rep.is_clean else 0
+            bad_cnt = len(rep.dead_end_attrs) + len(rep.zero_notable_sub_attrs)
+            pref_cnt = sum(1 for x in sub if x in preferred)
+            key = (is_clean, -bad_cnt, pref_cnt, len(sub), -int(u))
+            if key > best_key:
+                best_key = key
+                best_sub = sorted(sub, key=int)
+        if best_sub is None:
+            break
+        cur -= set(best_sub)
+        peeled.extend(best_sub)
+    assert len(peeled) == count, f"Could only peel {len(peeled)}/{count} clean WS2 leaves"
+    assert verify_connected(cur, root, tg.adj), "Shared tree disconnected after peeling WS2!"
+    return sorted(peeled, key=int)
+
+
+def find_connected_ws1_clear_split(
+    alloc_nodes: Sequence[str],
+    ws_pts: int,
+    root: str,
+    tg: v4.TreeGraph,
+    js_set: set[str],
+    prefer_warcry: set[str],
+    *,
+    has_blood_magic: bool = True,
+) -> tuple[list[str], list[str]]:
+    """Build a legal `(ws1_clear_nodes, ws2_boss_nodes)` split of size `ws_pts <= 30` (24 campaign + 6 Manifold Master).
+
+    - Peels `ws_pts` non-socket, non-keystone Set II bossing leaves (preferring Warcry/Boss/Crit/Empower nodes),
+      preserving 0 dead-end/redundant/zero-notable-subtree Attribute nodes in `shared`.
+    - Grows `ws_pts` connected Set I Clear nodes attached to the shared tree, prioritizing Movement Speed,
+      Onslaught/Killed-Recently, AoE, and Clear Attack Speed while keeping Set I 100% Attribute-hygiene-clean.
+    """
+    if ws_pts < 1 or ws_pts > 30:
+        raise ValueError(f"ws_pts must be in 1..30 (24 campaign + 6 Manifold Master), got {ws_pts}")
+    alloc_list = sorted({str(n) for n in alloc_nodes}, key=int)
+    alloc_set = set(alloc_list)
+    prot = set(js_set) | {u for u in alloc_list if tg.eff_nodes.get(u, {}).get("isKeystone")}
+    prof, parsed_map = _maa_tree_parsed(has_blood_magic)
+    boss_pref: set[str] = set(prefer_warcry)
+    for nid in alloc_list:
+        if nid in prot:
+            continue
+        pn = parsed_map.get(nid)
+        if pn is None:
+            continue
+        bd = TA.score_node_boss_clear(pn, prof)
+        if bd.boss_score > bd.clear_score + 0.5 and bd.defence_score <= 1.0:
+            boss_pref.add(nid)
+    ws2 = _pick_attr_clean_ws2_leaves(alloc_list, ws_pts, root, tg, prot, boss_pref)
+    shared = alloc_set - set(ws2)
+    assert verify_connected(shared, root, tg.adj), "Shared tree disconnected after peeling WS2!"
+
+    # Grow `ws_pts` connected Set I Clear nodes from the shared tree targeting MS / AoE / Clear AS / Killed-Recently
+    picked: set[str] = set()
+    # Pre-find high-value clear notables within 6 hops of shared tree to guide multi-node branches!
+    dist_sh: dict[str, int] = {u: 0 for u in shared}
+    parent_sh: dict[str, str | None] = {u: None for u in shared}
+    dq = sorted(shared, key=int)
+    while dq:
+        u = dq.pop(0)
+        du = dist_sh[u]
+        if du >= 7:
+            continue
+        for nb in sorted(tg.adj.get(u, ()), key=int):
+            if nb not in dist_sh and nb not in alloc_set and nb != root:
+                en = tg.eff_nodes.get(nb, {})
+                if en.get("isJewelSocket") or en.get("isKeystone") or en.get("ascendancyId"):
+                    continue
+                dist_sh[nb] = du + 1
+                parent_sh[nb] = u
+                dq.append(nb)
+
+    def _clear_node_value(nid: str) -> float:
+        st, _ = v4.parse_v3_passive_stats([nid], tg.eff_nodes)
+        ms_v = st["inc_ms"] * 1.8 + st["killed_recently_ms"] * 1.1
+        aoe_v = st["inc_aoe"] * 0.35 + st["killed_recently_aoe"] * 0.25
+        as_v = st["inc_as"] * 0.9 + st["inc_skill_speed"] * 1.0 + st["killed_recently_as"] * 0.55
+        dmg_v = (
+            st["inc_attack"]
+            + st["inc_melee"]
+            + st["inc_sword"]
+            + st["inc_2h"]
+            + st["inc_phys"]
+            + st["inc_area_dmg"]
+            + st["inc_generic_dmg"]
+            + st["killed_recently_dmg"] * 0.6
+        ) * 0.14
+        crit_v = st["inc_crit"] * 0.08 + st["inc_crit_dmg"] * 0.12
+        extra_v = (st["extra_fire_from_phys"] + st["extra_fire_all"] + st["extra_light_from_phys"]) * 0.55
+        life_v = st["pct_life"] * 0.8 + st["flat_life"] * 0.02
+        bd = _score_maa_passive_node_breakdown(nid, has_blood_magic=has_blood_magic)
+        return ms_v + aoe_v + as_v + dmg_v + crit_v + extra_v + life_v - bd.penalty_score
+
+    # Rank candidate clear branches (path to each reachable clear notable) by value/cost
+    while len(picked) < ws_pts:
+        rem = ws_pts - len(picked)
+        cur_base = shared | picked
+        # Recompute shortest paths from cur_base for remaining budget
+        d_cur: dict[str, int] = {u: 0 for u in cur_base}
+        p_cur: dict[str, str | None] = {u: None for u in cur_base}
+        q = sorted(cur_base, key=int)
+        max_h = min(6, rem)
+        while q:
+            u = q.pop(0)
+            du = d_cur[u]
+            if du >= max_h:
+                continue
+            for nb in sorted(tg.adj.get(u, ()), key=int):
+                if nb not in d_cur and nb not in alloc_set and nb not in picked and nb != root:
+                    en = tg.eff_nodes.get(nb, {})
+                    if en.get("isJewelSocket") or en.get("isKeystone") or en.get("ascendancyId"):
+                        continue
+                    d_cur[nb] = du + 1
+                    p_cur[nb] = u
+                    q.append(nb)
+
+        best_path: list[str] | None = None
+        best_ratio = -1e18
+        for target, dist in d_cur.items():
+            if dist <= 0 or dist > rem:
+                continue
+            if _is_attr_node(target, tg.eff_nodes) or _clear_node_value(target) <= 0.0:
+                continue
+            path: list[str] = []
+            cur_n: str | None = target
+            while cur_n is not None and cur_n not in cur_base:
+                path.append(cur_n)
+                cur_n = p_cur[cur_n]
+            if not path or len(path) > rem:
+                continue
+            # Never add a branch that creates a dead-end, redundant, or zero-notable-subtree Attribute node in Set I!
+            if any(_is_attr_node(x, tg.eff_nodes) for x in path):
+                if not tg.eff_nodes.get(target, {}).get("isNotable"):
+                    continue
+                if not audit_attribute_node_hygiene(cur_base | set(path), tg.adj, tg.eff_nodes, root=root).is_clean:
+                    continue
+            val = sum(_clear_node_value(x) for x in path)
+            ratio = val / len(path)
+            if ratio > best_ratio or (
+                math.isclose(ratio, best_ratio, rel_tol=1e-12)
+                and best_path is not None
+                and int(target) < int(best_path[0])
+            ):
+                best_ratio = ratio
+                best_path = path
+        if not best_path:
+            break
+        picked.update(best_path)
+
+    assert len(picked) == ws_pts, f"Expected {ws_pts} Set I nodes, got {len(picked)}"
+    assert not (picked & alloc_set), "Set I nodes overlap Set II alloc_nodes!"
+    assert verify_connected(shared | picked, root, tg.adj), "Set I tree disconnected!"
+    rep1 = audit_attribute_node_hygiene(shared | picked, tg.adj, tg.eff_nodes, root=root)
+    assert rep1.is_clean, f"Set I failed attribute hygiene: {rep1}"
+    return sorted(picked, key=int), sorted(ws2, key=int)
 
 
 def find_connected_ws1_clear_6(shared_nodes: set[str], alloc_nodes: set[str], root: str, tg: v4.TreeGraph) -> list[str]:
@@ -145,18 +435,9 @@ def prune_tree_monotonically(
 def pick_leaf_ws2_6(
     alloc_nodes: list[str], root: str, tg: v4.TreeGraph, js_set: set[str], prefer_warcry: set[str]
 ) -> list[str]:
-    """Delegate Weapon Set II 6-leaf peeling to `core.progression.pick_ws_leaves`."""
+    """Peel 6 Set II leaves while keeping `shared` connected and 100% Attribute-hygiene-clean."""
     prot = set(js_set) | {u for u in alloc_nodes if tg.eff_nodes.get(u, {}).get("isKeystone")}
-    ws2 = PR.pick_ws_leaves(
-        alloc_nodes,
-        6,
-        root,
-        tg.adj,
-        protected=prot,
-        preferred=prefer_warcry,
-    )
-    assert verify_connected(set(alloc_nodes) - set(ws2), root, tg.adj), "Shared tree disconnected after peeling WS2!"
-    return sorted(ws2, key=int)
+    return _pick_attr_clean_ws2_leaves(list(alloc_nodes), 6, root, tg, prot, set(prefer_warcry))
 
 
 # ---------------------------------------------------------------------------
@@ -209,24 +490,268 @@ def _trim_leaves_for_disconnected(
     )
 
 
+# Tier survivability floors (Life, Static Phys Max Hit, Static Ele Max Hit, Static Chaos Max Hit)
+MAA_SURVIVABILITY_FLOORS: dict[str, tuple[float, float, float, float]] = {
+    "early": (2850.0, 5100.0, 11800.0, 7200.0),
+    "mid": (2900.0, 5250.0, 12100.0, 11600.0),
+    "late": (3050.0, 5500.0, 12800.0, 12200.0),
+    "chase": (3050.0, 5500.0, 12800.0, 12200.0),
+}
+
+
 def _maa_loadout_objective(res: dict) -> float:
-    """Balanced Bossing + Clearing MAA objective using explicit `bossing` & `clearing` splits."""
+    """Honest TTK + Hard Survivability Floors + Clear DPS & Cyclone MS objective (Deep Audit 4 P0-1/P1-2).
+
+    - Optimizes **effective boss TTK DPS (`eff_dps_32m`)** (85% weight) + steady-state DPS (15% weight)
+      instead of post-ramp `steady_state_dps`, eliminating slow-ramp gimmick inflation.
+    - Enforces strong concave defence weights (Life, Phys/Ele/Chaos Max Hit) AND steep floor penalties
+      below tier survivability floors so Late/Chase are never fragile 2.8k-Life glass cannons.
+    - Gives real weight to map-clear DPS (`pack_clear_dps`) AND Cyclone spinning movement speed (`clear_cyc_ms_pct`).
+    """
     b = res.get("bossing") or {}
     c = res.get("clearing") or {}
     o = res["offense"]
     d = res["defenses"]
     m = res["mobility"]
+    tier_k = str(res.get("tier") or "late").strip().lower()
+
+    exp_ttk = max(1.0, float(b.get("exp_eff_dps_32m", o["exp"]["eff_dps_32m"])))
     exp_st = max(1.0, float(b.get("exp_steady_state_dps", o["exp"]["steady_state_dps"])))
+    life = max(1.0, float(d["life"]))
     phys_mh = max(1.0, float(d["static_phys_mh"]))
     ele_mh = max(1.0, float(d["static_ele_mh"]))
+    chaos_mh = max(1.0, float(d["static_chaos_mh"]))
     pack_clr = max(1.0, float(c.get("pack_clear_dps", o["clear_dps"])))
-    walk_ms = float(m["walk_ms_pct"])
+    clear_cyc_ms = float(c.get("clear_cyc_ms_pct", m.get("cyclone_ms_pct", m["walk_ms_pct"])))
+
+    f_life, f_pmh, f_emh, f_cmh = MAA_SURVIVABILITY_FLOORS.get(tier_k, (3000.0, 5400.0, 12500.0, 12000.0))
+    floor_pen = 0.0
+    if life < f_life:
+        floor_pen += 5.0 * ((f_life - life) / f_life)
+    if phys_mh < f_pmh:
+        floor_pen += 5.0 * ((f_pmh - phys_mh) / f_pmh)
+    if ele_mh < f_emh:
+        floor_pen += 3.0 * ((f_emh - ele_mh) / f_emh)
+    if chaos_mh < f_cmh:
+        floor_pen += 2.5 * ((f_cmh - chaos_mh) / f_cmh)
+
     return (
-        math.log(exp_st)
-        + 0.22 * math.log(phys_mh)
-        + 0.08 * math.log(ele_mh)
-        + 0.08 * math.log(pack_clr)
-        + 0.002 * walk_ms
+        0.85 * math.log(exp_ttk)
+        + 0.15 * math.log(exp_st)
+        + 0.22 * math.log(life)
+        + 0.42 * math.log(phys_mh)
+        + 0.22 * math.log(ele_mh)
+        + 0.14 * math.log(chaos_mh)
+        + 0.16 * math.log(pack_clr)
+        + 0.005 * clear_cyc_ms
+        - floor_pen
+    )
+
+
+def search_maa_supports(
+    tier: str,
+    bp: v4.V3Blueprint,
+    alloc_nodes: Sequence[str],
+    *,
+    ws2_nodes: Sequence[str] | None = None,
+    ws1_nodes: Sequence[str] | None = None,
+    items_override: list[v4.v2_mod.LiteralItem] | None = None,
+    jewel_loadout: Sequence[je.Jewel] | None = None,
+    disconnected_nodes: Sequence[str] | None = None,
+    amulet_anoint: str | None = None,
+    travel_allocs: dict[str, str] | None = None,
+) -> tuple[dict[str, tuple[str, ...]], dict]:
+    """Search Priority-1-verified, PoE2 1.0 Lineage-unique support combinations across all 5 active boss skills.
+
+    - Strictly excludes unobtainable legacy gems (`Bloodlust` has `legacy = true` / `Tier = 0` in PoE2 1.0 GGPK
+      `sup_str.lua:1155` & `Gems.lua:1137`) and gems absent from `core.gem_meta`.
+    - Strictly enforces PoE2 1.0 Lineage uniqueness (`<= 1` copy across all skills; `0` Lineage in Early & Mid).
+    - Validates every candidate skill bar via `core.gem_meta.validate_skill_bar_legality`!
+    """
+    t = tier.strip().lower()
+    char_lv = M.TIER_LEVELS[t.capitalize()]
+    allow_lineage = t in ("late", "chase")
+
+    # 1. Bloodied Blade & Sand Scour support candidates (Open Wound +15% Phys taken from ALL sources!)
+    if t == "early":
+        bb_cands = [
+            ("Rapid Attacks II", "Efficiency II"),
+            ("Rapid Attacks II", "Open Wound", "Efficiency II"),
+        ]
+        ss_cands = [
+            ("Rapid Attacks II", "Efficiency II"),
+            ("Rapid Attacks II", "Open Wound", "Efficiency II"),
+        ]
+    else:
+        bb_cands = [
+            ("Rapid Attacks II", "Heft"),
+            ("Rapid Attacks II", "Open Wound", "Heft"),
+            ("Rapid Attacks II", "Open Wound"),
+        ]
+        ss_cands = [
+            ("Rapid Attacks II", "Heft"),
+            ("Rapid Attacks II", "Open Wound", "Heft"),
+        ]
+
+    # 2. War Banner support candidates (Daresso's Passion 50% less Glory on Late/Chase!)
+    if t == "early":
+        wb_cands = [("Prolonged Duration I", "Magnified Area II")]
+    elif t == "mid":
+        wb_cands = [("Prolonged Duration II", "Magnified Area II")]
+    else:
+        wb_cands = [
+            ("Prolonged Duration II", "Magnified Area II"),
+            ("Daresso's Passion", "Prolonged Duration II", "Magnified Area II"),
+        ]
+
+    # 3. Worldcutter (5 supports) candidates
+    if t == "early":
+        wc_cands = [
+            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Heft", "Efficiency II"),
+            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Concentrated Area", "Efficiency II"),
+            ("Combo Finisher II", "Burgeon II", "Concentrated Area", "Heavy Swing", "Efficiency II"),
+            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Execute II", "Efficiency II"),
+            ("Combo Finisher II", "Close Combat II", "Concentrated Area", "Execute II", "Efficiency II"),
+            ("Combo Finisher II", "Burgeon II", "Concentrated Area", "Heft", "Efficiency II"),
+            ("Culmination II", "Burgeon II", "Close Combat II", "Concentrated Area", "Efficiency II"),
+        ]
+    elif t == "mid":
+        wc_cands = [
+            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Heavy Swing", "Heft"),
+            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Concentrated Area", "Heavy Swing"),
+            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Concentrated Area", "Heft"),
+            ("Combo Finisher II", "Burgeon II", "Concentrated Area", "Heavy Swing", "Execute II"),
+            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Concentrated Area", "Execute II"),
+            ("Combo Finisher II", "Close Combat II", "Concentrated Area", "Heavy Swing", "Execute II"),
+            ("Combo Finisher II", "Burgeon II", "Concentrated Area", "Brutality II", "Heavy Swing"),
+            ("Culmination II", "Burgeon II", "Close Combat II", "Concentrated Area", "Heavy Swing"),
+        ]
+    else:
+        wc_cands = [
+            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Vorana's Siege", "Atalui's Bloodletting"),
+            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Concentrated Area", "Atalui's Bloodletting"),
+            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Concentrated Area", "Rigwald's Ferocity"),
+            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Concentrated Area", "Rakiata's Flow"),
+            ("Combo Finisher II", "Burgeon II", "Concentrated Area", "Rakiata's Flow", "Rigwald's Ferocity"),
+            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Rakiata's Flow", "Rigwald's Ferocity"),
+            ("Combo Finisher II", "Burgeon II", "Concentrated Area", "Rigwald's Ferocity", "Atalui's Bloodletting"),
+            ("Combo Finisher II", "Burgeon II", "Concentrated Area", "Heavy Swing", "Atalui's Bloodletting"),
+            ("Combo Finisher II", "Burgeon II", "Concentrated Area", "Execute II", "Rigwald's Ferocity"),
+            ("Combo Finisher II", "Burgeon II", "Concentrated Area", "Execute II", "Rakiata's Flow"),
+            ("Combo Finisher II", "Close Combat II", "Concentrated Area", "Rakiata's Flow", "Rigwald's Ferocity"),
+            ("Combo Finisher II", "Burgeon II", "Concentrated Area", "Heavy Swing", "Rakiata's Flow"),
+            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Concentrated Area", "Heavy Swing"),
+            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Concentrated Area", "Execute II"),
+            ("Combo Finisher II", "Concentrated Area", "Heavy Swing", "Rakiata's Flow", "Atalui's Bloodletting"),
+            ("Culmination II", "Burgeon II", "Concentrated Area", "Rakiata's Flow", "Rigwald's Ferocity"),
+        ]
+
+    # 4. Sandblast (3-4 supports) candidates
+    sb_cands_base = [
+        ("Close Combat II", "Heft", "Magnified Area II"),
+        ("Close Combat II", "Concentrated Area", "Heavy Swing", "Heft"),
+        ("Close Combat II", "Concentrated Area", "Heavy Swing", "Execute II"),
+        ("Close Combat II", "Concentrated Area", "Brutality II", "Heavy Swing"),
+        ("Concentrated Area", "Heavy Swing", "Brutality II", "Execute II"),
+        ("Close Combat II", "Concentrated Area", "Heft", "Execute II"),
+    ]
+    if allow_lineage:
+        sb_cands_base.extend(
+            [
+                ("Close Combat II", "Concentrated Area", "Heavy Swing", "Atalui's Bloodletting"),
+                ("Close Combat II", "Concentrated Area", "Heavy Swing", "Rigwald's Ferocity"),
+                ("Close Combat II", "Concentrated Area", "Heavy Swing", "Rakiata's Flow"),
+            ]
+        )
+
+    def _is_bar_legal(wc_s, sb_s, bb_s, ss_s, wb_s) -> bool:
+        bar = [
+            ("Worldcutter", list(wc_s)),
+            ("Sandblast", list(sb_s)),
+            ("Bloodied Blade", list(bb_s)),
+            ("Sand Scour", list(ss_s)),
+            ("War Banner", list(wb_s)),
+        ]
+        if not allow_lineage:
+            for _, slist in bar:
+                for sn in slist:
+                    if GM.get_gem_meta(sn).is_lineage:
+                        return False
+        errs = GM.validate_skill_bar_legality(bar, char_lv=char_lv, max_lineage_count=1)
+        return len(errs) == 0
+
+    def _eval_cfg(wc_s, sb_s, bb_s, ss_s, wb_s) -> tuple[float, dict | None]:
+        if not _is_bar_legal(wc_s, sb_s, bb_s, ss_s, wb_s):
+            return -1e18, None
+        bp_try = dataclasses.replace(
+            bp,
+            wc_supports=wc_s,
+            sb_supports=sb_s,
+            bb_supports=bb_s,
+            ss_supports=ss_s,
+            wb_supports=wb_s,
+            chase_use_atalui=("Atalui's Bloodletting" in wc_s),
+        )
+        try:
+            r = v4.simulate_v3_build_tier(
+                bp_try,
+                t,
+                fixed_alloc_nodes=alloc_nodes,
+                travel_allocs_override=travel_allocs,
+                ws2_nodes_override=ws2_nodes,
+                ws1_nodes_override=ws1_nodes,
+                items_override=items_override,
+                jewel_loadout=jewel_loadout,
+                disconnected_nodes=disconnected_nodes,
+                amulet_anoint=amulet_anoint,
+                enforce_price_cap=False,
+            )
+        except (ValueError, AssertionError):
+            return -1e18, None
+        if not r["offense"]["sustain_detail"].get("sustain_ok", False):
+            return -1e18, None
+        if r["spirit"]["used"] > r["spirit"]["total"]:
+            return -1e18, None
+        return _maa_loadout_objective(r), r
+
+    # Coordinate-ascent search over (bb/ss, wb, wc, sb) with 2 full sweeps -> fast & thorough!
+    best_bb = bb_cands[0]
+    best_ss = ss_cands[0]
+    best_wb = wb_cands[-1]
+    best_wc = wc_cands[0]
+    best_sb = sb_cands_base[0]
+    best_sc, best_res = _eval_cfg(best_wc, best_sb, best_bb, best_ss, best_wb)
+
+    for _sweep in range(2):
+        # Sweep Worldcutter + War Banner jointly
+        for wb_s in wb_cands:
+            for wc_s in wc_cands:
+                sc, r = _eval_cfg(wc_s, best_sb, best_bb, best_ss, wb_s)
+                if sc > best_sc and r is not None:
+                    best_sc, best_res, best_wc, best_wb = sc, r, wc_s, wb_s
+        # Sweep Bloodied Blade + Sand Scour (Open Wound)
+        for bb_s in bb_cands:
+            for ss_s in ss_cands:
+                sc, r = _eval_cfg(best_wc, best_sb, bb_s, ss_s, best_wb)
+                if sc > best_sc and r is not None:
+                    best_sc, best_res, best_bb, best_ss = sc, r, bb_s, ss_s
+        # Sweep Sandblast (respecting Lineage uniqueness against winning WC/WB!)
+        for sb_s in sb_cands_base:
+            sc, r = _eval_cfg(best_wc, sb_s, best_bb, best_ss, best_wb)
+            if sc > best_sc and r is not None:
+                best_sc, best_res, best_sb = sc, r, sb_s
+
+    if best_res is None:
+        raise RuntimeError(f"search_maa_supports: no legal sustaining support combo found for tier={tier!r}")
+    return (
+        {
+            "Worldcutter": best_wc,
+            "Sandblast": best_sb,
+            "Bloodied Blade": best_bb,
+            "Sand Scour": best_ss,
+            "War Banner": best_wb,
+        },
+        best_res,
     )
 
 
