@@ -3,9 +3,16 @@ Whole-Tree Zero-Value Auditor & Deterministic Bossing/Clearing Node Scorer.
 
 Enforces the strict SebBuildPOE2 rule:
   **NO relevant passive node (small passive, `+5` attribute travel node, notable, or keystone) in
-  `data/reference/tree-1.0.0.json` may ever evaluate to `0.0` across all scenarios (Bossing + Clearing +
-  Defence/Sustain/Utility); ONLY verified architectural misses for the given `BuildArchetypeProfile` may
-  evaluate to `0.0`.**
+  `data/reference/tree-1.0.0.json` may have ANY unparsed relevant stat line OR evaluate to `0.0` across all scenarios
+  (Bossing + Clearing + Defence/Sustain/Utility + Downside); ONLY verified architectural misses for the given
+  `BuildArchetypeProfile` may evaluate to `0.0`.**
+
+Strict anti-inflation guarantees:
+  * ZERO generic catch-all fallback keys (`*_stat`)
+  * ZERO artificial `±1e-4` non-zero clamping
+  * ZERO flat `+12.0 * count` conditional flag padding
+  * Every score derives strictly from concrete parsed semantic stats; `audit_tree_zero_value` fails if ANY relevant
+    line is unparsed OR if ANY relevant node produces `0.0` across all components.
 """
 
 from __future__ import annotations
@@ -45,7 +52,7 @@ class NodeRelevance:
     reason: str
     relevant_lines: tuple[str, ...] = ()
     missed_lines: tuple[tuple[str, str], ...] = ()
-    unmatched_lines: tuple[str, ...] = ()
+    unparsed_lines: tuple[str, ...] = ()
 
 
 def classify_node_relevance(
@@ -72,25 +79,15 @@ def classify_node_relevance(
         )
 
     rel_lines = tuple(pl.raw_line for pl in pn.parsed_lines if pl.bucket is not None)
-    if pn.has_relevant_stats or pn.unmatched_lines:
-        if pn.unmatched_lines and not pn.has_relevant_stats:
-            reason = f"unparsed_relevant_lines:{len(pn.unmatched_lines)}"
+    if pn.has_relevant_stats or pn.unparsed_lines:
+        if pn.unparsed_lines:
+            reason = f"unparsed_relevant_lines:{len(pn.unparsed_lines)}"
         elif pn.is_travel:
             reason = "travel_attribute_node"
         else:
             active_buckets = [
                 b
-                for b in (
-                    "boss",
-                    "clear",
-                    "offence",
-                    "defence",
-                    "sustain",
-                    "utility",
-                    "attributes",
-                    "conditionals",
-                    "downsides",
-                )
+                for b in ("boss", "clear", "offence", "defence", "sustain", "utility", "attributes", "downsides")
                 if getattr(pn, b)
             ]
             reason = "relevant:" + ",".join(active_buckets)
@@ -102,10 +99,9 @@ def classify_node_relevance(
             reason=reason,
             relevant_lines=rel_lines,
             missed_lines=pn.missed_lines,
-            unmatched_lines=pn.unmatched_lines,
+            unparsed_lines=pn.unparsed_lines,
         )
 
-    # Every stat line was a verified architectural miss!
     miss_reasons = sorted({r for _, r in pn.missed_lines})
     reason = "architectural_miss:" + (",".join(miss_reasons) if miss_reasons else "no_applicable_stats")
     return NodeRelevance(
@@ -116,7 +112,7 @@ def classify_node_relevance(
         reason=reason,
         relevant_lines=(),
         missed_lines=pn.missed_lines,
-        unmatched_lines=(),
+        unparsed_lines=(),
     )
 
 
@@ -135,21 +131,22 @@ class ScoreWeights:
     sustain_weight: float = 0.65
     utility_weight: float = 0.45
     attribute_weight: float = 0.50
-    downside_weight: float = 0.40
+    downside_weight: float = 0.45
 
 
 DEFAULT_SCORE_WEIGHTS: ScoreWeights = ScoreWeights()
 
-# Per-key normalization multipliers so 1% AS, 10% inc dmg, +5 attr, binary conditionals all land on a clean scale.
 _OFFENCE_KEY_WEIGHT: dict[str, float] = {
     "attack_speed": 2.2,
     "skill_speed": 2.4,
+    "warcry_speed": 0.9,
     "crit_chance_inc": 0.9,
     "crit_multi": 1.1,
     "extra_cold": 2.5,
     "extra_fire": 2.5,
     "extra_light": 2.5,
     "extra_chaos": 2.5,
+    "extra_phys": 2.5,
     "extra_phys_cold": 2.2,
     "extra_phys_fire": 2.2,
     "extra_phys_light": 2.2,
@@ -157,9 +154,24 @@ _OFFENCE_KEY_WEIGHT: dict[str, float] = {
     "pen_fire": 1.6,
     "pen_cold": 1.6,
     "pen_light": 1.6,
-    "pen_elemental": 1.8,
+    "pen_chaos": 1.6,
+    "pen_ele": 1.8,
+    "exposure_effect": 1.1,
+    "ignore_enemy_res": 20.0,
+    "invert_ele_res_chance": 1.4,
+    "skill_level_bonus": 18.0,
+    "skill_quality_bonus": 2.0,
+    "ready_stance_echo_chance": 1.2,
+    "culling_strike": 15.0,
+    "culling_threshold_inc": 0.55,
+    "hits_cannot_be_evaded": 14.0,
+    "resolute_technique_acc": 0.25,
+    "giants_blood_wield": 22.0,
+    "avatar_of_fire_conv": 0.20,
+    "crimson_assault_aggravate": 18.0,
     "max_rage": 3.0,
     "rage_on_melee_hit": 5.0,
+    "rage_effect_or_gain": 1.0,
     "acc_pct": 0.45,
     "acc_flat": 0.08,
     "frenzy_dmg_8s": 0.85,
@@ -167,9 +179,47 @@ _OFFENCE_KEY_WEIGHT: dict[str, float] = {
     "dmg_per_recent_warcry": 1.5,
     "inc_atk_full_life": 0.65,
     "inc_atk_low_life": 0.35,
-    "ailment_scaling": 0.60,
-    "bleed_scaling": 0.70,
-    "offence_stat": 0.55,
+    "frozen_cold_taken": 1.4,
+    "armour_break_inc": 0.65,
+    "stun_buildup_inc": 0.45,
+    "immob_buildup_inc": 0.55,
+    "bleed_chance": 0.60,
+    "bleed_mag_inc": 0.70,
+    "bleed_faster_pct": 1.0,
+    "inc_bleed_dur": 0.40,
+    "impale_effect_inc": 0.75,
+    "buried_blade_limit": 8.0,
+    "blind_effect_inc": 0.50,
+    "blind_chance_on_hit": 0.60,
+    "inc_hit_vs_blinded": 0.75,
+    "freeze_buildup_inc": 0.65,
+    "shock_chance_inc": 0.55,
+    "flammability_mag_inc": 0.55,
+    "ignite_faster_pct": 0.90,
+    "ailment_dur_inc": 0.45,
+    "ailment_mag_inc": 0.75,
+    "ailment_chance_inc": 0.55,
+    "inc_dmg_with_ailment_cond": 0.80,
+    "combo_generation": 0.75,
+    "stance_or_onslaught_bonus": 1.2,
+    "warcry_offence": 0.75,
+    "banner_offence": 0.75,
+    "mark_offence": 0.75,
+    "herald_dmg_inc": 0.65,
+    "inc_empowered": 0.80,
+    "inc_ambush": 0.85,
+    "inc_dagger": 0.85,
+    "inc_sword": 0.85,
+    "inc_2h": 0.85,
+    "inc_area": 0.80,
+    "inc_phys": 0.80,
+    "inc_ele": 0.80,
+    "inc_cold": 0.80,
+    "inc_fire": 0.80,
+    "inc_light": 0.80,
+    "inc_chaos": 0.80,
+    "inc_melee": 0.80,
+    "inc_attack": 0.80,
 }
 
 _BOSS_KEY_WEIGHT: dict[str, float] = {
@@ -178,13 +228,12 @@ _BOSS_KEY_WEIGHT: dict[str, float] = {
     "ailment_chance_vs_rare_unique": 0.8,
     "glory_per_s_rare_unique": 24.0,
     "culling_vs_marked": 14.0,
-    "culling_strike": 15.0,
-    "culling_threshold_inc": 0.6,
+    "culling_threshold_boss": 0.55,
     "low_life_enemy_hit_dmg": 0.55,
     "low_life_enemy_crit_dmg": 0.65,
     "high_alert_enemy_crit_dmg": 0.70,
-    "opening_blow_dmg": 0.35,
-    "boss_conditional_bonus": 0.80,
+    "valour_vs_rare_unique": 2.5,
+    "dmg_vs_rare_unique": 0.85,
 }
 
 _CLEAR_KEY_WEIGHT: dict[str, float] = {
@@ -194,21 +243,37 @@ _CLEAR_KEY_WEIGHT: dict[str, float] = {
     "killed_recently_aoe": 1.0,
     "life_on_kill": 2.5,
     "mana_on_kill": 2.5,
-    "on_kill_bonus": 1.5,
+    "es_on_kill": 2.5,
+    "rage_on_kill": 2.0,
+    "charge_on_kill": 1.8,
+    "on_kill_explode_chance": 2.2,
+    "on_cull_bonus": 1.5,
+    "on_kill_utility": 1.0,
     "opening_blow_dmg": 0.65,
-    "culling_strike": 10.0,
-    "culling_threshold_inc": 0.45,
-    "inc_aoe": 1.0,
 }
 
 _DEFENCE_KEY_WEIGHT: dict[str, float] = {
     "life_flat": 0.30,
     "life_pct": 3.0,
     "evasion_pct": 0.75,
+    "evasion_flat": 0.06,
     "es_pct": 0.90,
+    "es_flat": 0.35,
     "armour_pct": 0.75,
+    "armour_flat": 0.06,
     "ev_to_deflect": 1.1,
+    "deflect_dr_inc": 1.5,
+    "deflect_rating_inc": 0.70,
     "armour_to_ele": 0.95,
+    "armour_to_fire": 0.60,
+    "armour_to_cold": 0.60,
+    "armour_to_light": 0.60,
+    "armour_to_chaos": 0.75,
+    "heavy_armour_str_req_pct": 0.14,  # 150% -> ~21.0 (not inflated by raw percentage!)
+    "ev_per_glove_armour": 14.0,
+    "life_per_str": 20.0,
+    "life_per_dex": 20.0,
+    "life_per_int": 20.0,
     "fire_res": 1.2,
     "cold_res": 1.2,
     "light_res": 1.2,
@@ -220,15 +285,48 @@ _DEFENCE_KEY_WEIGHT: dict[str, float] = {
     "mom_pct": 0.85,
     "spectral_ward": 25.0,
     "subterfuge_mask": 25.0,
-    "cannot_be_blinded_full_life": 8.0,
+    "iron_reflexes": 18.0,
+    "lucky_deflect": 18.0,
+    "chaos_and_bleed_immune": 35.0,
+    "poison_immune": 16.0,
+    "bleed_immune": 16.0,
+    "ailment_or_debuff_immunity": 12.0,
+    "enemy_effect_prevention": 10.0,
+    "enemy_offence_debuff": 0.60,
+    "reduced_crit_dmg_taken": 0.65,
+    "ignite_on_you_red": 0.35,
+    "chill_on_you_red": 0.35,
+    "shock_on_you_red": 0.40,
+    "curse_on_you_red": 0.35,
+    "corrupted_blood_red": 0.40,
+    "slow_potency_red": 0.45,
+    "debuff_expire_faster": 0.45,
+    "ailment_on_you_red": 0.40,
+    "phys_dr_pct": 3.0,
+    "damage_taken_shift_pct": 1.8,
+    "damage_taken_red_pct": 1.4,
+    "stun_threshold_pct": 0.40,
+    "stun_thresh_full_life": 0.35,
+    "es_to_stun_threshold": 0.45,
+    "freeze_threshold_pct": 0.40,
+    "ele_ailment_threshold_pct": 0.45,
+    "es_to_ailment_threshold": 0.45,
+    "stun_recovery_pct": 0.35,
     "evasion_full_life": 0.50,
-    "stun_thresh_full_life": 0.40,
     "evasion_while_has_es": 0.65,
-    "defence_stat": 0.55,
+    "dodge_or_avoid_bonus": 0.55,
+    "defence_vs_rare_unique": 0.70,
+    "nightguard_mechanic": 0.18,
+    "indomitable_will_mana_thresh": 12.0,
 }
 
 _SUSTAIN_KEY_WEIGHT: dict[str, float] = {
-    "celestial_concoction": 30.0,
+    "celestial_concoction": 28.0,
+    "blood_magic_life_costs": 16.0,
+    "eldritch_battery_es_to_mana": 0.18,
+    "eternal_youth_life_recharge": 14.0,
+    "zealots_oath_es_regen": 14.0,
+    "vaal_pact_overleech": 20.0,
     "mana_cost_eff": 1.3,
     "cost_efficiency": 1.4,
     "attack_cost_efficiency": 1.4,
@@ -236,29 +334,69 @@ _SUSTAIN_KEY_WEIGHT: dict[str, float] = {
     "mana_regen_pct": 0.65,
     "stealth_mana_regen": 0.60,
     "mreg_on_full_life": 0.45,
+    "mreg_not_low_mana": 0.55,
     "life_regen_pct": 8.0,
+    "es_regen_pct": 7.0,
+    "rage_regen_s": 6.0,
     "inc_life_regen_rate": 0.70,
     "inc_life_recovery_rate": 1.2,
+    "mana_recovery_inc": 0.75,
+    "es_recovery_inc": 0.75,
     "inc_life_leeched": 0.85,
-    "life_recoup_pct": 0.80,
+    "inc_mana_leeched": 0.75,
+    "instant_leech_pct": 1.4,
+    "life_recoup_pct": 0.85,
     "mana_recoup_pct": 0.65,
+    "es_recoup_pct": 0.75,
+    "recoup_speed_pct": 0.50,
     "deflected_recoup_life": 0.65,
     "faster_es_recharge_start": 0.65,
     "faster_es_recharge_not_full_life": 0.55,
     "es_recharge_rate": 0.60,
     "flask_mana_rec_inc": 0.65,
     "flask_life_rec_inc": 0.65,
+    "flask_rec_inc": 0.65,
+    "flask_charges_gained": 0.55,
+    "flask_charges_used_red": 0.65,
+    "flask_duration_inc": 0.50,
     "flask_no_consume_chance": 0.90,
+    "flask_vs_rare_unique": 0.65,
+    "spirit_flat": 1.2,
+    "spirit_res_eff": 1.4,
+    "herald_res_eff": 0.90,
     "mana_flat": 0.15,
     "mana_pct": 0.70,
-    "sustain_stat": 0.55,
 }
 
 _UTILITY_KEY_WEIGHT: dict[str, float] = {
     "move_speed": 3.0,
+    "ms_penalty_red": 1.2,
     "warcry_cdr": 0.95,
-    "inc_aoe": 0.50,
-    "utility_stat": 0.50,
+    "cdr_inc": 1.1,
+    "inc_aoe": 0.95,
+    "presence_aoe_inc": 0.55,
+    "melee_range_inc": 0.85,
+    "skill_dur_inc": 0.50,
+    "buff_slower_expiry": 1.1,
+    "shade_dur_inc": 0.80,
+    "shade_limit": 18.0,
+    "shade_utility": 12.0,
+    "charm_dur_inc": 0.45,
+    "charm_utility": 0.45,
+    "glory_gen_inc": 0.75,
+    "max_darkness": 1.2,
+    "stealth_or_darkness_utility": 0.75,
+    "aura_magnitude_inc": 1.1,
+    "slow_magnitude_inc": 0.50,
+    "weapon_swap_speed": 0.45,
+    "knockback_utility": 0.30,
+    "attr_req_red_pct": 0.50,
+    "loot_or_light_utility": 0.30,
+    "extra_skill_slots": 12.0,
+    "thaumaturgical_dynamism": 14.0,
+    "resonance_charge_swap": 12.0,
+    "charge_utility": 0.55,
+    "presence_utility": 0.50,
 }
 
 _ATTR_KEY_WEIGHT: dict[str, float] = {
@@ -270,7 +408,29 @@ _ATTR_KEY_WEIGHT: dict[str, float] = {
     "pct_str": 2.2,
     "pct_dex": 2.2,
     "pct_int": 2.2,
-    "attr_stat": 0.70,
+}
+
+_DOWNSIDE_KEY_WEIGHT: dict[str, float] = {
+    "amulet_disabled_for_player": 35.0,
+    "never_crit": 25.0,
+    "no_spirit": 30.0,
+    "no_non_fire_dmg": 18.0,
+    "no_rage_effect": 18.0,
+    "evade_unlucky": 14.0,
+    "es_no_recharge": 12.0,
+    "cannot_use_charms": 10.0,
+    "leech_only_life_recovery": 12.0,
+    "es_recovery_restricted": 10.0,
+    "dodge_roll_no_avoid": 10.0,
+    "self_blind_on_blind_hit": 6.0,
+    "short_base_bleed_dur": 8.0,
+    "triple_weapon_attr_req": 0.08,
+    "mana_cost_doubled": 0.25,
+    "str_life_halved": 0.30,
+    "less_spirit_res_eff": 0.85,
+    "less_spirit": 0.85,
+    "mana_cost_inc": 0.65,
+    "life_cost_inc": 0.65,
 }
 
 
@@ -299,12 +459,8 @@ class NodeScoreBreakdown:
         )
 
 
-def _sum_weighted(bucket: Mapping[str, float], table: Mapping[str, float], default_w: float = 0.75) -> float:
-    tot = 0.0
-    for k, val in bucket.items():
-        w = table.get(k, default_w)
-        tot += abs(float(val)) * w
-    return tot
+def _sum_weighted(bucket: Mapping[str, float], table: Mapping[str, float], default_w: float = 0.60) -> float:
+    return sum(abs(float(val)) * table.get(k, default_w) for k, val in bucket.items())
 
 
 def score_node_boss_clear(
@@ -312,45 +468,34 @@ def score_node_boss_clear(
     profile: BuildArchetypeProfile,
     weights: ScoreWeights | None = None,
 ) -> NodeScoreBreakdown:
-    """Compute a clean deterministic Bossing vs. Clearing + Defence/Sustain/Utility score for `parsed_node`.
+    """Compute a clean deterministic Bossing vs. Clearing + Defence/Sustain/Utility score strictly from parsed stats.
 
-    * Pure Bossing stats contribute ONLY to `boss_score` (never `clear_score`).
-    * Pure Clearing stats contribute ONLY to `clear_score` (never `boss_score`).
-    * Shared offence stats contribute to BOTH `boss_score` and `clear_score`.
-    * Attributes contribute to `utility_score` (and `defence_score` for Str/Int/Dex secondary scaling).
-    * Downsides are reported in `penalty_score` and subtracted from `total_score` (and if a node is pure downside,
-      `total_score < 0.0` so its non-zero negative impact is still visible to any optimizer or auditor!).
+    * Pure Bossing stats (`parsed_node.boss`) contribute ONLY to `boss_score`.
+    * Pure Clearing stats (`parsed_node.clear`) contribute ONLY to `clear_score`.
+    * Shared offence (`parsed_node.offence`) contributes to BOTH `boss_score` and `clear_score`.
+    * AoE (`utility["inc_aoe"]`) is stored ONCE in `utility` (never doubled in aggregation) and derives clearing
+      scenario value cleanly during scoring.
+    * NO artificial `±1e-4` clamp and NO flat `+12.0 * count` conditional flag padding!
     """
     w = weights if weights is not None else DEFAULT_SCORE_WEIGHTS
     if not parsed_node.has_relevant_stats:
         return NodeScoreBreakdown(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
 
-    shared_off = _sum_weighted(parsed_node.offence, _OFFENCE_KEY_WEIGHT, default_w=0.80)
-    boss_only = _sum_weighted(parsed_node.boss, _BOSS_KEY_WEIGHT, default_w=0.85)
-    clear_only = _sum_weighted(parsed_node.clear, _CLEAR_KEY_WEIGHT, default_w=0.85)
+    shared_off = _sum_weighted(parsed_node.offence, _OFFENCE_KEY_WEIGHT)
+    boss_only = _sum_weighted(parsed_node.boss, _BOSS_KEY_WEIGHT)
+    clear_only = _sum_weighted(parsed_node.clear, _CLEAR_KEY_WEIGHT)
+    # Derive clear-speed valuation from AoE without storing inc_aoe in two buckets
+    aoe_clear = abs(parsed_node.utility.get("inc_aoe", 0.0)) * 0.65
 
     boss_score = boss_only + shared_off
-    clear_score = clear_only + shared_off
-    defence_score = _sum_weighted(parsed_node.defence, _DEFENCE_KEY_WEIGHT, default_w=0.65)
-    sustain_score = _sum_weighted(parsed_node.sustain, _SUSTAIN_KEY_WEIGHT, default_w=0.65)
-    utility_score = _sum_weighted(parsed_node.utility, _UTILITY_KEY_WEIGHT, default_w=0.55)
-    attr_score = _sum_weighted(parsed_node.attributes, _ATTR_KEY_WEIGHT, default_w=0.80)
+    clear_score = clear_only + shared_off + aoe_clear
+    defence_score = _sum_weighted(parsed_node.defence, _DEFENCE_KEY_WEIGHT)
+    sustain_score = _sum_weighted(parsed_node.sustain, _SUSTAIN_KEY_WEIGHT)
+    utility_score = _sum_weighted(parsed_node.utility, _UTILITY_KEY_WEIGHT)
+    attr_score = _sum_weighted(parsed_node.attributes, _ATTR_KEY_WEIGHT)
     utility_score += attr_score * w.attribute_weight
 
-    # Keystones / binary conditionals that carry major build-defining impact even without numeric small stats
-    # (never inflate pure-downside nodes like Overzealous for Attack builds or Raw Mana under Blood Magic!)
-    if (
-        parsed_node.conditionals
-        and not parsed_node.downsides
-        and (boss_score + clear_score + defence_score + sustain_score + utility_score) == 0.0
-    ):
-        cond_bonus = 12.0 * len(parsed_node.conditionals)
-        if parsed_node.kind == "keystone":
-            defence_score += cond_bonus
-        else:
-            utility_score += cond_bonus
-
-    penalty_score = sum(max(1.0, abs(float(v))) * 0.65 for v in parsed_node.downsides.values())
+    penalty_score = _sum_weighted(parsed_node.downsides, _DOWNSIDE_KEY_WEIGHT, default_w=0.65)
 
     total_score = (
         boss_score * w.boss_weight
@@ -360,12 +505,6 @@ def score_node_boss_clear(
         + utility_score * w.utility_weight
         - penalty_score * w.downside_weight
     )
-    # Guard against accidental exact cancellation when both positive and negative terms exist on a relevant node
-    if (
-        abs(total_score) < 1e-9
-        and (boss_score + clear_score + defence_score + sustain_score + utility_score + penalty_score) > 0.0
-    ):
-        total_score = 1e-4 if penalty_score <= 0.0 else -1e-4
 
     return NodeScoreBreakdown(
         boss_score=round(boss_score, 4),
@@ -379,19 +518,19 @@ def score_node_boss_clear(
 
 
 # ===========================================================================
-# 3. Whole-Tree Zero-Value Auditor
+# 3. Whole-Tree Zero-Value & Unparsed-Line Auditor
 # ===========================================================================
 
 
 @dataclass(frozen=True)
 class ZeroNodeRecord:
-    """One unexplained zero-value relevant node caught by `audit_tree_zero_value`."""
+    """One unexplained zero-value or unparsed relevant node caught by `audit_tree_zero_value`."""
 
     node_id: str
     name: str
     kind: NodeKind
     stats: tuple[str, ...]
-    unmatched_lines: tuple[str, ...]
+    unparsed_lines: tuple[str, ...]
     reason: str
 
 
@@ -414,11 +553,12 @@ class TreeAuditReport:
     empty_or_socket_nodes: int
     by_kind: dict[str, KindAuditStats]
     unexplained_zero_nodes: tuple[ZeroNodeRecord, ...] = ()
+    unparsed_line_nodes: tuple[ZeroNodeRecord, ...] = ()
     architectural_miss_reasons: dict[str, int] = field(default_factory=dict)
 
     @property
     def passed(self) -> bool:
-        return len(self.unexplained_zero_nodes) == 0
+        return len(self.unexplained_zero_nodes) == 0 and len(self.unparsed_line_nodes) == 0
 
     def summary_markdown(self) -> str:
         """Render a concise Markdown audit summary table suitable for PR descriptions or logs."""
@@ -437,6 +577,7 @@ class TreeAuditReport:
         tot_m = sum(st.architectural_miss for st in self.by_kind.values())
         tot_z = sum(st.unexplained_zero for st in self.by_kind.values())
         lines.append(f"| **Total active** | **{tot_n}** | **{tot_r}** | **{tot_m}** | **{tot_z}** |")
+        lines.append(f"\nUnparsed relevant line nodes: **{len(self.unparsed_line_nodes)}**")
         return "\n".join(lines)
 
 
@@ -448,21 +589,23 @@ def audit_tree_zero_value(
 ) -> TreeAuditReport:
     """Audit EVERY non-ascendancy node in `data/reference/tree-1.0.0.json` against `profile`.
 
-    A relevant node passes iff its evaluation is non-zero across at least one scenario/component (`boss_score`,
-    `clear_score`, `defence_score`, `sustain_score`, `utility_score`, `penalty_score`, or `total_score`).
+    Passes ONLY when:
+      1. ZERO relevant stat lines anywhere in the tree are unparsed (`len(unparsed_line_nodes) == 0`), AND
+      2. ZERO relevant nodes evaluate to `0.0` across all scenarios/components (`len(unexplained_zero_nodes) == 0`).
     """
     raw = load_tree_data(tree_path)
     parsed_map = parse_tree_nodes(profile, tree_path)
     scorer = score_fn if score_fn is not None else score_node_boss_clear
 
     counts: dict[str, list[int]] = {
-        "small": [0, 0, 0, 0],  # total, relevant_nonzero, arch_miss, unexplained_zero
+        "small": [0, 0, 0, 0],
         "travel": [0, 0, 0, 0],
         "notable": [0, 0, 0, 0],
         "keystone": [0, 0, 0, 0],
     }
     miss_reasons: Counter[str] = Counter()
     unexplained: list[ZeroNodeRecord] = []
+    unparsed_recs: list[ZeroNodeRecord] = []
     empty_or_socket = 0
     total_non_asc = 0
 
@@ -478,18 +621,26 @@ def audit_tree_zero_value(
         kind_key = pn.kind if pn.kind in counts else "small"
         counts[kind_key][0] += 1
 
+        if pn.unparsed_lines:
+            unparsed_recs.append(
+                ZeroNodeRecord(
+                    node_id=pn.node_id,
+                    name=pn.name,
+                    kind=pn.kind,
+                    stats=tuple(str(x) for x in (ndata.get("stats") or ())),
+                    unparsed_lines=pn.unparsed_lines,
+                    reason=f"unparsed_lines:{len(pn.unparsed_lines)}",
+                )
+            )
+
         if rel.status == "ARCHITECTURAL_MISS":
             counts[kind_key][2] += 1
             for _, r in rel.missed_lines:
                 miss_reasons[r] += 1
             continue
 
-        # Relevant node: verify score is strictly non-zero!
         sc = scorer(pn, profile)
-        if isinstance(sc, NodeScoreBreakdown):
-            is_nonzero = sc.max_abs_component > 0.0
-        else:
-            is_nonzero = abs(float(sc)) > 0.0
+        is_nonzero = sc.max_abs_component > 0.0 if isinstance(sc, NodeScoreBreakdown) else abs(float(sc)) > 0.0
 
         if is_nonzero:
             counts[kind_key][1] += 1
@@ -501,7 +652,7 @@ def audit_tree_zero_value(
                     name=pn.name,
                     kind=pn.kind,
                     stats=tuple(str(x) for x in (ndata.get("stats") or ())),
-                    unmatched_lines=pn.unmatched_lines,
+                    unparsed_lines=pn.unparsed_lines,
                     reason=rel.reason,
                 )
             )
@@ -516,5 +667,6 @@ def audit_tree_zero_value(
         empty_or_socket_nodes=empty_or_socket,
         by_kind=by_kind,
         unexplained_zero_nodes=tuple(unexplained),
+        unparsed_line_nodes=tuple(unparsed_recs),
         architectural_miss_reasons=dict(miss_reasons.most_common()),
     )

@@ -70,7 +70,10 @@ class HitSourceFlags:
 DEFAULT_PLAYER_FLAGS: HitSourceFlags = HitSourceFlags()
 SHADE_HIT_FLAGS: HitSourceFlags = HitSourceFlags(is_player=False, can_grant_unbound_fury=False)
 ELEMENTAL_EXPRESSION_FLAGS: HitSourceFlags = HitSourceFlags(is_player=True, can_bleed=False)
-#: PoE2 1.0 Herald self-chain bans (`Herald_of_Ice.txt:139` `never freeze [1]`, HoT `never shock`, HoB `never bleed`).
+#: PoE2 1.0 Herald self-chain bans verified in Priority 1 datamines:
+#: - `Herald of Ice`: `data/poe2db_1.0/Herald_of_Ice.txt:139` (`never freeze [1]`)
+#: - `Herald of Thunder`: `data/poe2db_1.0/Herald_of_Thunder.txt:37` (`never shock [1]`)
+#: - `Herald of Blood`: PoB2 GGPK `Data/Skills/act_str.lua:7650` (`cannot_cause_bleeding` on Explosion statSet[2])
 HERALD_OF_ICE_FLAGS: HitSourceFlags = HitSourceFlags(can_freeze=False)
 HERALD_OF_THUNDER_FLAGS: HitSourceFlags = HitSourceFlags(can_shock=False)
 HERALD_OF_BLOOD_FLAGS: HitSourceFlags = HitSourceFlags(can_bleed=False)
@@ -127,6 +130,12 @@ class AilmentTracker:
     last_hit_t: float = -1e9
     shroud_blind_start_t: float = -1e9
     shroud_blind_until_t: float = -1.0
+
+    # Exact active `(start_t, end_t)` intervals (preventing retroactive uptime before a hit occurred!)
+    chill_windows: list[tuple[float, float]] = field(default_factory=list)
+    chilled_ground_windows: list[tuple[float, float]] = field(default_factory=list)
+    freeze_windows: list[tuple[float, float]] = field(default_factory=list)
+    player_freeze_windows: list[tuple[float, float]] = field(default_factory=list)
 
     # Rolling queues: (expiry_t, q_not_active) or (expiry_t, magnitude)
     shock_events: list[tuple[float, float]] = field(default_factory=list)
@@ -232,9 +241,15 @@ class AilmentTracker:
                         self.ss_freezes += 1
                     self.last_freeze_t = now_t
                     self.freeze_start_t = now_t
-                    self.freeze_until_t = now_t + 4.0 * max(0.1, self.freeze_dur_mult)
+                    f_end = now_t + 4.0 * max(0.1, self.freeze_dur_mult)
+                    self.freeze_until_t = f_end
+                    self.freeze_windows.append((now_t, f_end))
                     self.frozen_by_player = bool(flags.is_player)
-                    self.chilled_ground_until_t = max(self.chilled_ground_until_t, now_t + 6.0)
+                    if flags.is_player:
+                        self.player_freeze_windows.append((now_t, f_end))
+                    cg_end = now_t + 6.0
+                    self.chilled_ground_until_t = max(self.chilled_ground_until_t, cg_end)
+                    self.chilled_ground_windows.append((now_t, cg_end))
                     if self.has_ice_bite2:
                         self.ice_bite_until_t = max(self.ice_bite_until_t, now_t + 9.0)
                     if flags.is_player and flags.can_grant_unbound_fury and self.use_unbound and not unb_on:
@@ -246,7 +261,9 @@ class AilmentTracker:
             cmag = mech.chill_magnitude(per_cold, self.ailment_threshold, effect_mult=self.chill_mag_mult)
             if cmag >= mech.CHILL_MIN_MAGNITUDE:
                 did_chill = True
-                self.chill_until_t = max(self.chill_until_t, now_t + 8.0 * max(0.1, self.chill_dur_mult))
+                c_end = now_t + 8.0 * max(0.1, self.chill_dur_mult)
+                self.chill_until_t = max(self.chill_until_t, c_end)
+                self.chill_windows.append((now_t, c_end))
                 if flags.is_player:
                     self.last_player_chill_t = max(self.last_player_chill_t, now_t)
 
@@ -555,16 +572,104 @@ class AilmentTracker:
             prob_none_higher *= q
         return exp_dps
 
+    @staticmethod
+    def _in_any_window(windows: Sequence[tuple[float, float]], now_t: float) -> bool:
+        return any(st - 1e-9 <= now_t < ex - 1e-9 for st, ex in windows)
+
+    @staticmethod
+    def _integrate_windows_union(windows: Sequence[tuple[float, float]], t_start: float, t_end: float) -> float:
+        """Exact union length of `(start_t, end_t)` intervals clipped to `[t_start, t_end]`."""
+        if not windows or t_end <= t_start + 1e-12:
+            return 0.0
+        clipped = sorted(
+            (max(t_start, st), min(t_end, ex)) for st, ex in windows if ex > t_start + 1e-12 and st < t_end - 1e-12
+        )
+        if not clipped:
+            return 0.0
+        tot = 0.0
+        cur_a, cur_b = clipped[0]
+        for a, b in clipped[1:]:
+            if a <= cur_b + 1e-12:
+                cur_b = max(cur_b, b)
+            else:
+                tot += max(0.0, cur_b - cur_a)
+                cur_a, cur_b = a, b
+        tot += max(0.0, cur_b - cur_a)
+        return tot
+
+    @staticmethod
+    def _integrate_joint_union(
+        certain_windows: Sequence[tuple[float, float]],
+        prob_queues: Sequence[tuple[Sequence[tuple[float, float]], float]],
+        t_start: float,
+        t_end: float,
+    ) -> float:
+        """Exact piecewise-constant integral of `1 - prod(q_i(t))` over `[t_start, t_end]` across all windows & queues."""
+        dt = t_end - t_start
+        if dt <= 1e-12:
+            return 0.0
+        cut_lo, cut_hi = t_start + 1e-12, t_end - 1e-12
+        cuts: list[float] = [t_start, t_end]
+        active_wins: list[tuple[float, float]] = []
+        for st, ex in certain_windows:
+            if ex <= t_start + 5e-10 or st >= t_end + 2e-9:
+                continue
+            active_wins.append((st, ex))
+            if cut_lo < st < cut_hi:
+                cuts.append(st)
+            if cut_lo < ex < cut_hi:
+                cuts.append(ex)
+
+        active_events: list[tuple[float, float, float]] = []
+        for events, dur in prob_queues:
+            for ex, q in events:
+                if ex <= t_start + 5e-10:
+                    continue
+                st = ex - dur
+                if st >= t_end + 2e-9:
+                    continue
+                active_events.append((st, ex, q))
+                if cut_lo < st < cut_hi:
+                    cuts.append(st)
+                if cut_lo < ex < cut_hi:
+                    cuts.append(ex)
+
+        if not active_wins and not active_events:
+            return 0.0
+        cuts.sort()
+        total = 0.0
+        prev = cuts[0]
+        for cur in cuts[1:]:
+            w = cur - prev
+            if w > 1e-12:
+                m = 0.5 * (prev + cur)
+                if any(st - 1e-9 <= m < ex - 1e-9 for st, ex in active_wins):
+                    total += w
+                else:
+                    q_tot = 1.0
+                    for st, ex, q in active_events:
+                        if st - 1e-9 <= m < ex - 1e-9:
+                            q_tot *= q
+                            if q_tot == 0.0:
+                                break
+                    total += w * (1.0 - q_tot)
+            prev = cur
+        return total
+
     def is_frozen_by_player(self, now_t: float) -> bool:
+        if self.player_freeze_windows:
+            return self._in_any_window(self.player_freeze_windows, now_t)
         return bool(self.frozen_by_player and self.freeze_start_t <= now_t < self.freeze_until_t - 1e-9)
 
     def cold_taken_add(self, now_t: float) -> float:
         return self.frozen_cold_taken_add if self.is_frozen_by_player(now_t) else 0.0
 
     def p_any_ailment(self, now_t: float) -> float:
-        chill_on = (now_t < self.chill_until_t - 1e-9) or (now_t < self.chilled_ground_until_t - 1e-9)
-        freeze_on = now_t < self.freeze_until_t - 1e-9
-        if chill_on or freeze_on:
+        if (
+            self._in_any_window(self.chill_windows, now_t)
+            or self._in_any_window(self.chilled_ground_windows, now_t)
+            or self._in_any_window(self.freeze_windows, now_t)
+        ):
             return 1.0
         p_sh, p_ig = self.ailment_probs(now_t)
         p_bl = self.bleed_prob(now_t)
@@ -657,7 +762,11 @@ class AilmentTracker:
                     tot += w
             return tot
 
-        biting_frost = _window_strict(self.freeze_start_t, self.freeze_until_t) if self.frozen_by_player else 0.0
+        biting_frost = (
+            self._integrate_windows_union(self.player_freeze_windows, t_start, t_end)
+            if self.player_freeze_windows
+            else (_window_strict(self.freeze_start_t, self.freeze_until_t) if self.frozen_by_player else 0.0)
+        )
         agile_rec = _window_recent(self.last_hit_t) if self.last_hit_t > -1e8 else 0.0
         echoing_frost = _window_recent(self.last_player_chill_t) if self.last_player_chill_t > -1e8 else 0.0
         crashing_wave = self._integrate_queue(self.crit_8s_events, 8.0, t_start, t_end)
@@ -667,26 +776,14 @@ class AilmentTracker:
         bleed_q = [(ex, q) for ex, q, _ in self.bleed_events]
         bleed_u = self._integrate_queue(bleed_q, bleed_dur, t_start, t_end)
 
-        cf_end = max(self.chill_until_t, self.chilled_ground_until_t, self.freeze_until_t)
-        if cf_end >= t_end + 2e-9:
-            vile_wounds = dt
-        elif cf_end <= t_start - 2e-9:
-            vile_wounds = max(
-                bleed_u, self._integrate_two_queues(self.shock_events, 8.0, self.ignite_events, 5.0, t_start, t_end)
-            )
-        else:
-            spans = ((t_start, cf_end), (cf_end, t_end)) if cut_lo < cf_end < cut_hi else ((t_start, t_end),)
-            vile_wounds = 0.0
-            for u, v in spans:
-                w = v - u
-                if w > 1e-12:
-                    if 0.5 * (u + v) < cf_end - 1e-9:
-                        vile_wounds += w
-                    else:
-                        vile_wounds += max(
-                            self._integrate_queue(bleed_q, bleed_dur, u, v),
-                            self._integrate_two_queues(self.shock_events, 8.0, self.ignite_events, 5.0, u, v),
-                        )
+        # True joint probability union `∫ 1 - q_chill * q_cg * q_freeze * q_shock * q_ignite * q_bleed dt`
+        certain_ail_wins = [*self.chill_windows, *self.chilled_ground_windows, *self.freeze_windows]
+        vile_wounds = self._integrate_joint_union(
+            certain_ail_wins,
+            [(self.shock_events, 8.0), (self.ignite_events, 5.0), (bleed_q, bleed_dur)],
+            t_start,
+            t_end,
+        )
 
         sh_a, sh_b = self.shroud_blind_start_t, self.shroud_blind_until_t
         has_sh = sh_a > -1e8 and sh_b > sh_a
@@ -769,6 +866,7 @@ class SustainLedgerReport:
     end_pct_exact: float
     oom_events: int
     total_spent: float
+    total_drain_deficit: float
     total_regen_effective: float
     total_leech_effective: float
     total_instant_leech: float
@@ -845,6 +943,7 @@ class LeechSustainLedger:
         self._active_recoups: list[tuple[float, float]] = []  # (expiry_t, rate_per_s)
 
         self.total_spent = 0.0
+        self.total_drain_deficit = 0.0
         self.total_regen_effective = 0.0
         self.total_leech_effective = 0.0
         self.total_instant_leech = 0.0
@@ -889,6 +988,7 @@ class LeechSustainLedger:
             inflow_s = reg_s + flk_s + leech_s + recoup_s
             net_s = inflow_s - self.drain_s
 
+            # Case 1: Pool fills to `pool_max` mid-segment
             if self.cur < self.pool_max - 1e-9 and net_s > 1e-9 and self.cur + net_s * seg >= self.pool_max - 1e-9:
                 t_fill = min(seg, max(0.0, self.pool_max - self.cur) / net_s)
                 self.total_spent += self.drain_s * t_fill
@@ -902,9 +1002,35 @@ class LeechSustainLedger:
                 t_p += t_fill if t_fill > 1e-12 else seg
                 continue
 
+            # Case 2: Continuous drain exhausts pool (`cur -> 0`) mid-segment or while already at `0`!
+            if net_s < -1e-9 and self.cur + net_s * seg < -1e-9:
+                if self.cur > 1e-9:
+                    t_empty = min(seg, self.cur / (-net_s))
+                    self.total_spent += self.drain_s * t_empty
+                    self.total_regen_effective += reg_s * t_empty
+                    self.total_flask_effective += flk_s * t_empty
+                    self.total_leech_effective += leech_s * t_empty
+                    self.total_recoup_effective += recoup_s * t_empty
+                    self.cur = 0.0
+                    self.min_pool = 0.0
+                    rem = seg - t_empty
+                else:
+                    rem = seg
+                if rem > 1e-12:
+                    self.total_spent += self.drain_s * rem
+                    self.total_drain_deficit += (-net_s) * rem
+                    self.total_regen_effective += reg_s * rem
+                    self.total_flask_effective += flk_s * rem
+                    self.total_leech_effective += leech_s * rem
+                    self.total_recoup_effective += recoup_s * rem
+                    self.cur = 0.0
+                    self.min_pool = 0.0
+                    self.oom_events += 1
+                t_p = t_nxt
+                continue
+
             self.total_spent += self.drain_s * seg
             if self.cur + net_s * seg >= self.pool_max - 1e-9:
-                # At cap: only recovery offsetting drain is effective (keep exact energy conservation!)
                 eff_needed = self.drain_s * seg + max(0.0, self.pool_max - self.cur)
                 if inflow_s > 1e-12:
                     frac = min(1.0, eff_needed / (inflow_s * seg))
@@ -933,6 +1059,7 @@ class LeechSustainLedger:
         ok = self.cur >= c - 1e-9
         if not ok:
             self.oom_events += 1
+            self.total_drain_deficit += max(0.0, c - self.cur)
         self.cur = max(0.0, self.cur - c)
         self.min_pool = min(self.min_pool, self.cur)
         return ok
@@ -1010,9 +1137,12 @@ class LeechSustainLedger:
             + self.total_recoup_effective
             + self.total_on_hit_effective
         )
-        energy_residual = (inflow_tot - self.total_spent) - (self.cur - self.start_pool)
-        # Strictly evaluate gate on UNROUNDED floats!
-        sustainable = (allow_oom or self.oom_events == 0) and (min_pct_exact >= float(min_pool_pct_gate))
+        covered_spent = self.total_spent - self.total_drain_deficit
+        energy_residual = (inflow_tot - covered_spent) - (self.cur - self.start_pool)
+        # Strictly evaluate gate on UNROUNDED floats; uncovered continuous drain ALWAYS fails sustainability!
+        sustainable = (allow_oom or (self.oom_events == 0 and self.total_drain_deficit <= 1e-9)) and (
+            min_pct_exact >= float(min_pool_pct_gate)
+        )
         return SustainLedgerReport(
             pool_max=self.pool_max,
             min_pool=self.min_pool,
@@ -1021,6 +1151,7 @@ class LeechSustainLedger:
             end_pct_exact=end_pct_exact,
             oom_events=self.oom_events,
             total_spent=self.total_spent,
+            total_drain_deficit=self.total_drain_deficit,
             total_regen_effective=self.total_regen_effective,
             total_leech_effective=self.total_leech_effective,
             total_instant_leech=self.total_instant_leech,
@@ -1102,6 +1233,98 @@ class GloryUptimeResult:
     effective_glory_per_s: float
 
 
+def _eclipse_expected_active_time(
+    fight_dur_s: float,
+    first_charge_t: float,
+    charge_no_retain_t: float,
+    charge_retain_t: float,
+    cast_t: float,
+    active_dur: float,
+    retain_prob: float,
+    can_gen_while_active: bool,
+) -> float:
+    """Exact probabilistic Markov/branching expected active time over `[0, fight_dur_s]` for Eclipse Glory retention."""
+    p = max(0.0, min(1.0, float(retain_prob)))
+    memo: dict[int, float] = {}
+
+    def _from_post_cast(t_cast_start: float) -> float:
+        # Active window starts after cast_t
+        t_act_start = t_cast_start + cast_t
+        if t_act_start >= fight_dur_s - 1e-12:
+            return 0.0
+        key = round(t_cast_start * 1_000_000)
+        if key in memo:
+            return memo[key]
+        act_here = min(active_dur, fight_dur_s - t_act_start)
+        t_act_end = t_act_start + active_dur
+        if t_act_end >= fight_dur_s - 1e-12:
+            memo[key] = act_here
+            return act_here
+
+        # Next cast timestamp depends on whether Glory was retained on THIS cast (prob p vs 1-p)
+        if can_gen_while_active:
+            next_ret = t_act_start + max(active_dur, charge_retain_t)
+            next_no = t_act_start + max(active_dur, charge_no_retain_t)
+        else:
+            next_ret = t_act_end + charge_retain_t
+            next_no = t_act_end + charge_no_retain_t
+
+        future = 0.0
+        if p > 0.0 and next_ret < fight_dur_s - 1e-12:
+            future += p * _from_post_cast(next_ret)
+        if p < 1.0 and next_no < fight_dur_s - 1e-12:
+            future += (1.0 - p) * _from_post_cast(next_no)
+        ans = act_here + future
+        memo[key] = ans
+        return ans
+
+    return _from_post_cast(first_charge_t)
+
+
+def _war_banner_discrete_charge_time(
+    hits_per_s: float,
+    max_glory: float,
+    glory_per_hit_eff: float,
+    icd_s: float,
+    passive_glory_s: float,
+    *,
+    start_glory: float = 0.0,
+) -> float:
+    """Exact time to reach `max_glory` from `start_glory` under discrete hit timestamps `t_k = k / hits_per_s` + Glory ICD."""
+    if start_glory >= max_glory - 1e-12:
+        return 0.0
+    if hits_per_s <= 0.0 or glory_per_hit_eff <= 0.0:
+        if passive_glory_s <= 0.0:
+            return 999.0
+        return (max_glory - start_glory) / passive_glory_s
+
+    hit_dt = 1.0 / float(hits_per_s)
+    # Discrete step between eligible Glory-generating hits: smallest multiple of `hit_dt` >= `icd_s`
+    # e.g. hits_per_s=0.1 -> hit_dt=10s >= 0.5s -> eligible hits at t=0, 10, 20, ..., 90s (90s for 10 hits)!
+    hits_per_icd = max(1, math.ceil(icd_s / hit_dt - 1e-12))
+    elig_step = hits_per_icd * hit_dt
+
+    glory = float(start_glory)
+    t_now = 0.0
+    # First eligible hit lands at t = 0.0
+    glory += glory_per_hit_eff
+    if glory >= max_glory - 1e-12:
+        return 0.0
+
+    for _ in range(100_000):
+        t_next_hit = t_now + elig_step
+        if passive_glory_s > 0.0:
+            g_before_hit = glory + passive_glory_s * elig_step
+            if g_before_hit >= max_glory - 1e-12:
+                return t_now + (max_glory - glory) / passive_glory_s
+            glory = g_before_hit
+        t_now = t_next_hit
+        glory += glory_per_hit_eff
+        if glory >= max_glory - 1e-12:
+            return t_now
+    return t_now
+
+
 def sim_glory_uptime(
     *,
     mode: Literal["war_banner", "eclipse"] = "war_banner",
@@ -1127,11 +1350,11 @@ def sim_glory_uptime(
 ) -> GloryUptimeResult:
     """Shared PoE2 1.0 Glory ICD & uptime simulator for BOTH `War Banner` and `Eclipse`.
 
-    * `War Banner`: 0.5s ICD (`Keywords.txt:4443`), `glory_per_hit=10` vs Unique Boss (`War_Banner.txt:111-115`),
-      `can_gen_while_active=True` (`War_Banner.txt:154`), plus optional `Glorious Anticipation` (`+0.5 Glory/s` per
-      Rare/Unique in Presence).
-    * `Eclipse`: ordinary 20Q `25%` chance to retain `40%` Glory (`expected_glory_retained = 10.0`), `3.0s` grace,
-      stepped `1000ms` drain via `eclipse_duration_stepped`, Darkness-driven Glory generation + optional
+    * `War Banner`: discrete eligible hit timestamps respecting Glory ICD (`Keywords.txt:4443`), `glory_per_hit=10`
+      vs Unique Boss (`War_Banner.txt:111-115`), `can_gen_while_active=True` (`War_Banner.txt:154`), plus optional
+      `Glorious Anticipation` (`+0.5 Glory/s` per Rare/Unique in Presence).
+    * `Eclipse`: exact probabilistic branching over ordinary 20Q `25%` chance to retain `40%` Glory (`Eclipse.txt:31`),
+      `3.0s` grace, stepped `1000ms` drain via `eclipse_duration_stepped`, Darkness-driven Glory generation + optional
       `Glorious Anticipation` (`+0.5 Glory/s` per Rare/Unique in Presence).
     """
     gen_mult = max(0.0, 1.0 + float(glory_gen_inc_pct) / 100.0)
@@ -1159,14 +1382,20 @@ def sim_glory_uptime(
         if glory_rate_s <= 0.0 or fight_dur_s <= 0.0:
             return GloryUptimeResult("eclipse", 0.0, 999.0, 999.0, active_dur, exp_retained, 0.0)
         first_charge_t = max_glory / glory_rate_s
+        charge_no_ret_t = max_glory / glory_rate_s
+        charge_ret_t = max(0.0, max_glory - 40.0) / glory_rate_s
         steady_charge_t = max(0.0, max_glory - exp_retained) / glory_rate_s
         period = (max(active_dur, steady_charge_t) + cast_t) if can_gen else (steady_charge_t + cast_t + active_dur)
-        rem = max(0.0, fight_dur_s - (first_charge_t + cast_t))
-        if rem <= 0.0:
-            return GloryUptimeResult("eclipse", 0.0, period, steady_charge_t, active_dur, exp_retained, glory_rate_s)
-        n_full = int(rem // period)
-        tail = rem - n_full * period
-        active_time = n_full * active_dur + min(active_dur, tail)
+        active_time = _eclipse_expected_active_time(
+            fight_dur_s=float(fight_dur_s),
+            first_charge_t=first_charge_t,
+            charge_no_retain_t=charge_no_ret_t,
+            charge_retain_t=charge_ret_t,
+            cast_t=cast_t,
+            active_dur=active_dur,
+            retain_prob=retain_chance,
+            can_gen_while_active=can_gen,
+        )
         return GloryUptimeResult(
             mode="eclipse",
             uptime=min(1.0, active_time / fight_dur_s),
@@ -1177,24 +1406,26 @@ def sim_glory_uptime(
             effective_glory_per_s=glory_rate_s,
         )
 
-    # War Banner mode
+    # War Banner mode: exact discrete eligible hit timestamps respecting Glory ICD (`Keywords.txt:4443`)
     active_dur = 10.0 if duration_s is None else float(duration_s)
     cast_t = 0.45 if cast_time_s is None else float(cast_time_s)
     can_gen = True if can_gen_while_active is None else bool(can_gen_while_active)
+    g_per_hit_eff = float(glory_per_hit) * gen_mult
     hit_glory_s = 0.0
-    if hits_per_s > 0.0 and glory_per_hit > 0.0:
-        step_g = icd_s + 0.5 / float(hits_per_s)
-        hit_glory_s = (float(glory_per_hit) * gen_mult) / step_g
+    if hits_per_s > 0.0 and g_per_hit_eff > 0.0:
+        hit_dt = 1.0 / float(hits_per_s)
+        elig_step = max(1, math.ceil(icd_s / hit_dt - 1e-12)) * hit_dt
+        hit_glory_s = g_per_hit_eff / elig_step
     tot_glory_s = hit_glory_s + passive_glory_s
     if tot_glory_s <= 0.0 or fight_dur_s <= 0.0:
         return GloryUptimeResult("war_banner", 0.0, 999.0, 999.0, active_dur, 0.0, 0.0)
-    # First trigger occurs at t=0 when hitting, subsequent triggers spaced by step_g
-    if passive_glory_s <= 0.0 and hits_per_s > 0.0:
-        n_triggers = max(1.0, max_glory / (float(glory_per_hit) * gen_mult))
-        charge_t = (n_triggers - 1.0) * (icd_s + 0.5 / float(hits_per_s))
-    else:
-        rem_g = max(0.0, max_glory - (float(glory_per_hit) * gen_mult if hits_per_s > 0.0 else 0.0))
-        charge_t = rem_g / tot_glory_s
+    charge_t = _war_banner_discrete_charge_time(
+        hits_per_s=float(hits_per_s),
+        max_glory=float(max_glory),
+        glory_per_hit_eff=g_per_hit_eff,
+        icd_s=float(icd_s),
+        passive_glory_s=passive_glory_s,
+    )
     period = (max(active_dur, charge_t) + cast_t) if can_gen else (charge_t + cast_t + active_dur)
     rem = max(0.0, fight_dur_s - (charge_t + cast_t))
     if rem <= 0.0:
@@ -1269,7 +1500,7 @@ class DefenseSummary:
     phys_ehp: float
     ele_ehp: float
     chaos_ehp: float
-    campaign_net_ele_res_pct: int
+    campaign_net_ele_res_pct: dict[str, int]
     armour_applies_to_ele_pct: float
     faster_es_recharge_start_pct: float
     enemy_accuracy_eff: float
@@ -1360,25 +1591,19 @@ def compute_defense_summary(
         p_row = merged_conv.setdefault("physical", {})
         p_row["fire"] = p_row.get("fire", 0.0) + float(phys_taken_as_fire_pct) / 100.0
 
-    # `...and Protect me from Harm` adds EV to Armour ONLY for Physical DR (ele uses regular `eff_armour`)
-    dprof_phys = mech.DefenceProfile(
+    # Single unified `DefenceProfile`: under `...and Protect me from Harm`, ALL routed Physical damage (including
+    # elemental hits shifted to Physical!) uses combined `eff_armour + eff_ev`, while Elemental damage uses ONLY
+    # `eff_armour * tot_armour_to_ele / 100` (via scaling `armour_applies_to_ele_pct` by `eff_armour / phys_armour`).
+    ele_armour_pct_eff = (
+        (tot_armour_to_ele * eff_armour / phys_armour)
+        if (protect_me_from_harm and phys_armour > 0.0)
+        else tot_armour_to_ele
+    )
+    dprof = mech.DefenceProfile(
         life=mom_life,
         energy_shield=eff_es,
         armour=phys_armour,
-        armour_applies_to_ele_pct=tot_armour_to_ele
-        if not protect_me_from_harm
-        else (tot_armour_to_ele * eff_armour / max(1.0, phys_armour)),
-        fire_res=net_fire / 100.0,
-        cold_res=net_cold / 100.0,
-        lightning_res=net_light / 100.0,
-        chaos_res=net_chaos / 100.0,
-        chaos_inoculation=chaos_inoculation,
-    )
-    dprof_ele = mech.DefenceProfile(
-        life=mom_life,
-        energy_shield=eff_es,
-        armour=eff_armour,
-        armour_applies_to_ele_pct=tot_armour_to_ele,
+        armour_applies_to_ele_pct=ele_armour_pct_eff,
         fire_res=net_fire / 100.0,
         cold_res=net_cold / 100.0,
         lightning_res=net_light / 100.0,
@@ -1387,12 +1612,12 @@ def compute_defense_summary(
     )
 
     ele_pen = monster.ele_pen_vs_player_pct if include_boss_ele_pen else 0.0
-    phys_mh = mech.shifted_max_hit("physical", dprof_phys, hit_conversions=merged_conv or None, enemy_pen_pct=ele_pen)
-    fire_mh = mech.shifted_max_hit("fire", dprof_ele, hit_conversions=merged_conv or None, enemy_pen_pct=ele_pen)
-    cold_mh = mech.shifted_max_hit("cold", dprof_ele, hit_conversions=merged_conv or None, enemy_pen_pct=ele_pen)
-    light_mh = mech.shifted_max_hit("lightning", dprof_ele, hit_conversions=merged_conv or None, enemy_pen_pct=ele_pen)
+    phys_mh = mech.shifted_max_hit("physical", dprof, hit_conversions=merged_conv or None, enemy_pen_pct=ele_pen)
+    fire_mh = mech.shifted_max_hit("fire", dprof, hit_conversions=merged_conv or None, enemy_pen_pct=ele_pen)
+    cold_mh = mech.shifted_max_hit("cold", dprof, hit_conversions=merged_conv or None, enemy_pen_pct=ele_pen)
+    light_mh = mech.shifted_max_hit("lightning", dprof, hit_conversions=merged_conv or None, enemy_pen_pct=ele_pen)
     chaos_mh = (
-        math.inf if chaos_inoculation else mech.shifted_max_hit("chaos", dprof_ele, hit_conversions=merged_conv or None)
+        math.inf if chaos_inoculation else mech.shifted_max_hit("chaos", dprof, hit_conversions=merged_conv or None)
     )
     ele_mh = min(fire_mh, cold_mh, light_mh)
 
@@ -1427,7 +1652,11 @@ def compute_defense_summary(
         phys_ehp=phys_ehp,
         ele_ehp=ele_ehp,
         chaos_ehp=chaos_ehp,
-        campaign_net_ele_res_pct=rewards.net_res_pct["fire"],
+        campaign_net_ele_res_pct={
+            "fire": rewards.net_res_pct["fire"],
+            "cold": rewards.net_res_pct["cold"],
+            "lightning": rewards.net_res_pct["lightning"],
+        },
         armour_applies_to_ele_pct=tot_armour_to_ele,
         faster_es_recharge_start_pct=tot_es_start,
         enemy_accuracy_eff=enemy_acc_eff,
@@ -1508,10 +1737,14 @@ def compute_spirit_ledger(
     raw_cap = int(campaign_spirit) + eq_eff + jwl_eff + area_sp + grace_sp
     less_mult = max(0.0, 1.0 - float(less_spirit_pct) / 100.0)
     inc_mult = max(0.0, 1.0 + float(inc_spirit_pct) / 100.0)
-    total_cap = max(0, math.floor(raw_cap * inc_mult * less_mult))
+    # Round to 9 dp before flooring so IEEE-754 artefacts like `100 * (1 - 0.34) = 65.99999999999999` floor to 66!
+    total_cap = max(0, math.floor(round(raw_cap * inc_mult * less_mult, 9)))
 
     res_map: dict[str, int] = {}
+    tot_res = 0
     for sk in skills:
+        if sk.name in res_map:
+            raise ValueError(f"Duplicate persistent Spirit skill reservation name: {sk.name!r}")
         cost = mech.host_spirit_reservation(
             base=sk.base_spirit,
             extra=sk.extra_spirit,
@@ -1522,7 +1755,7 @@ def compute_spirit_ledger(
             more_eff=sk.more_eff,
         )
         res_map[sk.name] = cost
-    tot_res = sum(res_map.values())
+        tot_res += cost
     unres = total_cap - tot_res
     return SpiritLedger(
         campaign_spirit=int(campaign_spirit),

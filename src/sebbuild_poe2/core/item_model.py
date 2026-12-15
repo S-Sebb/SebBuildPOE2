@@ -418,6 +418,97 @@ MAGEBLOOD_LEGACY_BASE: dict[str, tuple[str, dict[str, float]]] = {
 # ===========================================================================
 
 
+#: Allowed `BaseItemDef.item_class` (and optional defence-attr or base-name constraint) per PoE2DB `mods_json` table.
+#: Prevents cross-class illegal crafting (e.g. putting a `Two_Hand_Swords` Merciless prefix onto a `Ring`).
+MOD_TABLE_COMPATIBILITY: dict[str, tuple[str, str | None]] = {
+    # table_name -> (required_item_class, optional_tag_or_base)
+    "Two_Hand_Swords": ("Two Hand Swords", None),
+    "One_Hand_Swords": ("One Hand Swords", None),
+    "Daggers": ("Daggers", None),
+    "Rings": ("Rings", None),
+    "Amulets": ("Amulets", None),
+    "Belts": ("Belts", None),
+    "Body_Armours_str": ("Body Armours", "str"),
+    "Body_Armours_dex": ("Body Armours", "dex"),
+    "Body_Armours_int": ("Body Armours", "int"),
+    "Body_Armours_str_dex": ("Body Armours", "str_dex"),
+    "Body_Armours_str_int": ("Body Armours", "str_int"),
+    "Body_Armours_dex_int": ("Body Armours", "dex_int"),
+    "Helmets_str": ("Helmets", "str"),
+    "Helmets_dex": ("Helmets", "dex"),
+    "Helmets_int": ("Helmets", "int"),
+    "Helmets_str_dex": ("Helmets", "str_dex"),
+    "Helmets_str_int": ("Helmets", "str_int"),
+    "Helmets_dex_int": ("Helmets", "dex_int"),
+    "Gloves_str": ("Gloves", "str"),
+    "Gloves_dex": ("Gloves", "dex"),
+    "Gloves_int": ("Gloves", "int"),
+    "Gloves_str_dex": ("Gloves", "str_dex"),
+    "Gloves_str_int": ("Gloves", "str_int"),
+    "Gloves_dex_int": ("Gloves", "dex_int"),
+    "Boots_str": ("Boots", "str"),
+    "Boots_dex": ("Boots", "dex"),
+    "Boots_int": ("Boots", "int"),
+    "Boots_str_dex": ("Boots", "str_dex"),
+    "Boots_str_int": ("Boots", "str_int"),
+    "Boots_dex_int": ("Boots", "dex_int"),
+    "Ruby": ("Jewels", "Ruby"),
+    "Sapphire": ("Jewels", "Sapphire"),
+    "Emerald": ("Jewels", "Emerald"),
+    "Diamond": ("Jewels", "Diamond"),
+    "Time-Lost_Ruby": ("Jewels", "Ruby"),
+    "Time-Lost_Ruby_desecrated": ("Jewels", "Ruby"),
+    "Time-Lost_Sapphire": ("Jewels", "Sapphire"),
+    "Time-Lost_Sapphire_desecrated": ("Jewels", "Sapphire"),
+    "Time-Lost_Emerald": ("Jewels", "Emerald"),
+    "Time-Lost_Emerald_desecrated": ("Jewels", "Emerald"),
+    "Time-Lost_Diamond": ("Jewels", "Diamond"),
+    "Time-Lost_Diamond_desecrated": ("Jewels", "Diamond"),
+}
+
+
+def _armour_defence_tag(base: BaseItemDef) -> str:
+    """Derive a PoE2 armour base's defence tag (`str`, `dex`, `int`, `str_dex`, `str_int`, `dex_int`)."""
+    tags: list[str] = []
+    if base.base_armour > 0.0:
+        tags.append("str")
+    if base.base_evasion > 0.0:
+        tags.append("dex")
+    if base.base_es > 0.0:
+        tags.append("int")
+    return "_".join(tags)
+
+
+def validate_mod_table_for_base(table: str, base: BaseItemDef) -> None:
+    """Validate that a PoE2DB `mods_json` table is legal for `base` (raises `ValueError` on mismatch)."""
+    spec = MOD_TABLE_COMPATIBILITY.get(table)
+    if spec is None:
+        # Derive expected class for any non-listed future table by matching normalized item_class prefix
+        norm_tbl = table.lower().replace("_", " ")
+        norm_cls = base.item_class.lower()
+        if not norm_tbl.startswith(norm_cls):
+            raise ValueError(
+                f"Mod table {table!r} is incompatible with base {base.base_name!r} (item_class={base.item_class!r})"
+            )
+        return
+    req_cls, req_tag = spec
+    if base.item_class != req_cls:
+        raise ValueError(
+            f"Mod table {table!r} requires item_class={req_cls!r}, but {base.base_name!r} has item_class={base.item_class!r}"
+        )
+    if req_tag is not None:
+        if req_cls == "Jewels":
+            if base.base_name != req_tag:
+                raise ValueError(f"Jewel mod table {table!r} requires base {req_tag!r}, got {base.base_name!r}")
+        elif req_cls in ARMOUR_CLASSES:
+            actual_tag = _armour_defence_tag(base)
+            if actual_tag and actual_tag != req_tag:
+                raise ValueError(
+                    f"Armour mod table {table!r} requires defence tag {req_tag!r}, "
+                    f"but {base.base_name!r} has {actual_tag!r}"
+                )
+
+
 def _clean_html(s: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", s)).strip()
 
@@ -807,6 +898,12 @@ def parse_mod_line(
     if s == "No Physical Damage":
         glob["no_phys_dmg"] = 1.0
         return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% of Flask Recovery applied Instantly", s):
+        glob["instant_flask_recovery_pct"] = glob.get("instant_flask_recovery_pct", 0.0) + float(m.group(1))
+        return
+    if "Consecrated Ground" in s and "stationary" in s.lower():
+        glob["sulphur_consecrated_ground"] = 1.0
+        return
     if m := re.fullmatch(r"Mageblood Legacy \(([^)]+)\): (.+)", s):
         eff = m.group(2).strip()
         if eff.startswith("+") and "increased" in eff:
@@ -824,7 +921,6 @@ def parse_mod_line(
             "Charm Slot",
             "Charm Effect Duration",
             "Flask Life Recovery",
-            "Flask Recovery applied Instantly",
             "Corrupted",
             "Legacy of Mage",
             "Mage's Legacies",
@@ -855,6 +951,8 @@ def finalize_item(item: LiteralItem, *, req_lv_override: int | None = None) -> L
     is_armour = base.item_class in ARMOUR_CLASSES
 
     if item.rarity == "Rare":
+        for a in item.affixes:
+            validate_mod_table_for_base(a.table, base)
         p_cnt = sum(1 for a in item.affixes if a.gen == "P")
         s_cnt = sum(1 for a in item.affixes if a.gen == "S")
         max_p = 2 if base.item_class == "Jewels" else 3
@@ -976,7 +1074,9 @@ def build_rare(
     tier: str | None = None,
     mods_dir: Path = _P.MODS_DIR,
 ) -> LiteralItem:
-    """Construct and validate a rare item from PoE2DB `mods_json` (enforcing `roll_policy` if `tier` is given)."""
+    """Construct and validate a rare item from PoE2DB `mods_json` (enforcing base-class compatibility & `roll_policy`)."""
+    base = BASES[base_name]
+    validate_mod_table_for_base(table, base)
     affs = [make_affix(table, mname, vals, mods_dir=mods_dir) for mname, vals in affix_specs]
     if tier is not None:
         errs = rp.validate_rare_tier_density([a.affix_tier for a in affs], tier, item_name=name)
@@ -1240,6 +1340,11 @@ def make_mageblood(
         first_val = next(iter(base_effs.values()))
         scaled = math.floor(first_val * eff_mult + 1e-9)
         leg_lines.append(f"Mageblood Legacy ({leg}): {tmpl.format(v=scaled)}")
+        if leg == "Sulphur":
+            # Verbatim `Mageblood.txt:615-620`: Sulphur also creates Consecrated Ground within 2.5m while stationary.
+            leg_lines.append(
+                "Mageblood Legacy (Sulphur Ground): Makes the area within 2.5 metres of you Consecrated Ground while you're stationary"
+            )
         # Ruby/Sapphire/Topaz also grant +5% max res (scaled!)
         for mk in ("max_fire_res", "max_cold_res", "max_light_res"):
             if mk in base_effs:
@@ -1255,6 +1360,7 @@ def make_mageblood(
         req_lv=55,
         unique_lines=[
             f"Has {charm_slots} Charm Slots",
+            "20% of Flask Recovery applied Instantly",
             f"All Mage's Legacies have {duplicate_effect}% increased effect per duplicate Mage's Legacy you have",
             *leg_lines,
         ],
