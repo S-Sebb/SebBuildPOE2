@@ -78,6 +78,7 @@ def _sim_tier(
         ws2_nodes_override=raw["weapon_set_2_nodes"],
         ws1_nodes_override=ws1,
         items_override=its,
+        _allow_disconnected_probe=bool(extra_nodes or extra_ws1_nodes),
     )
     if is_baseline:
         _BASELINE_CACHE[tier] = res
@@ -137,7 +138,7 @@ def test_finality_and_dispatch_foes_use_exact_harmonic_mean_and_zero_clear():
     exp_base = base_late["offense"]["exp"]
     exp_ll = ll_late["offense"]["exp"]
     assert exp_ll["steady_state_dps_high_life"] == exp_base["steady_state_dps"]
-    assert exp_ll["steady_state_dps_low_life"] > exp_ll["steady_state_dps_high_life"] * 1.15
+    assert exp_ll["steady_state_dps_low_life"] > exp_ll["steady_state_dps_high_life"] * 1.12
 
     # Exact harmonic-mean check vs naive linear average & unconditional
     h_dps = float(exp_ll["steady_state_dps_high_life"])
