@@ -31,7 +31,7 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q -n auto --dist worksteal"
+addopts = "-q"
 
 [tool.ruff]
 line-length = 120

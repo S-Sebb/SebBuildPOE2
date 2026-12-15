@@ -265,8 +265,13 @@ def test_offline_rebuilds_are_deterministic(tmp_path: Path, monkeypatch: pytest.
             tmp_inv_root / "Invoker_ShadowAssault_Eclipse_1.0.build",
         ),
         (P.INVOKER_POB_DIR / "invoker.xml", tmp_inv_pob / "invoker.xml"),
+        (P.INVOKER_POB_DIR / "invoker.pob2.txt", tmp_inv_pob / "invoker.pob2.txt"),
         *((src, tmp_maa_stages / src.name) for src in committed_maa_stages),
         (P.MAA_POB_DIR / "master_at_arms_sword_10stage.xml", tmp_maa_pob / "master_at_arms_sword_10stage.xml"),
+        (
+            P.MAA_POB_DIR / "master_at_arms_sword_10stage.pob2.txt",
+            tmp_maa_pob / "master_at_arms_sword_10stage.pob2.txt",
+        ),
     ]
 
     monkeypatch.setattr(inv_builder, "OUT_ROOT", tmp_inv_root)

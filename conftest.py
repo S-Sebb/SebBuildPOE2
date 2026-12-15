@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 
+import pytest
+
 _BUCKET_ORDER = (0, 4, 2, 6, 1, 5, 3, 7)
 _SNAKE_BUCKETS = _BUCKET_ORDER + _BUCKET_ORDER[::-1]
 
@@ -43,9 +45,33 @@ def _item_weight(nodeid: str) -> int:
     return _MODULE_WEIGHTS.get(filename, 10)
 
 
-def pytest_xdist_auto_num_workers(config) -> int:
-    """Cap `-n auto` at 8 workers to avoid high-core thrashing while saturating CI runners."""
+@pytest.hookimpl(tryfirst=True)
+def pytest_cmdline_main(config: pytest.Config) -> None:
+    """Default to `-n auto --dist worksteal` only on controller when pytest-xdist is active and not overridden."""
+    if (
+        hasattr(config, "workerinput")
+        or "PYTEST_XDIST_WORKER" in os.environ
+        or config.getoption("usepdb", False)
+        or not config.pluginmanager.hasplugin("xdist")
+    ):
+        return
+    if getattr(config.option, "numprocesses", None) is None and not getattr(config.option, "tx", None):
+        config.option.numprocesses = "auto"
+    if (
+        getattr(config.option, "numprocesses", None) not in (None, 0)
+        and getattr(config.option, "dist", "no") == "no"
+        and not getattr(config.option, "distload", False)
+    ):
+        config.option.dist = "worksteal"
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_xdist_auto_num_workers(config: pytest.Config) -> int:
+    """Cap `-n auto` at 8 workers unless PYTEST_XDIST_AUTO_NUM_WORKERS overrides it."""
     del config
+    env_val = os.environ.get("PYTEST_XDIST_AUTO_NUM_WORKERS", "").strip()
+    if env_val.isdigit() and int(env_val) > 0:
+        return int(env_val)
     return min(os.cpu_count() or 1, 8)
 
 
