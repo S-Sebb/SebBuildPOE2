@@ -241,6 +241,109 @@ def test_tree_parser_adversarial_regressions() -> None:
     assert ta.score_node_boss_clear(aa, tp.INVOKER_DAGGER_PROFILE).clear_score > 0.0
 
 
+def test_tree_parser_no_fabricated_fallbacks_or_defaults() -> None:
+    """Round 2 review regression: ZERO fallback defaults (`ailment_chance_inc`, `inc_attack`, `10.0`) on unmatched lines.
+
+    Verifies Priority 1 `tree-1.0.0.json` exact semantic parsing on `Light on your Feet` (55131),
+    `Crystallised Immunities` (5332), `Maiming Strike` (41580), and 14+ other utility/debuff/immunity/keystone nodes,
+    plus whole-tree invariants (zero negative parsed values, zero fabricated numberless defaults).
+    """
+    import re
+
+    inv_map = tp.parse_tree_nodes(tp.INVOKER_DAGGER_PROFILE)
+    maa_map = tp.parse_tree_nodes(tp.MAA_2H_SWORD_PROFILE)
+
+    for prof, pmap in ((tp.INVOKER_DAGGER_PROFILE, inv_map), (tp.MAA_2H_SWORD_PROFILE, maa_map)):
+        # 1. Light on your Feet (55131): 3% MS + Immune to Hinder + Immune to Maim -> ZERO inc_attack!
+        loyf = pmap["55131"]
+        assert loyf.name == "Light on your Feet"
+        assert "inc_attack" not in loyf.flat_stats
+        assert loyf.defence.get("hinder_immune") == 1.0
+        assert loyf.defence.get("maim_immune") == 1.0
+        assert loyf.utility.get("move_speed") == 3.0
+        assert ta.score_node_boss_clear(loyf, prof).defence_score > 0.0
+
+        # 2. Crystallised Immunities (5332): conditional ele ailment immunity -> ZERO ailment_chance_inc!
+        ci_node = pmap["5332"]
+        assert ci_node.name == "Crystallised Immunities"
+        assert "ailment_chance_inc" not in ci_node.flat_stats
+        assert ci_node.defence.get("conditional_ignite_immune") == 1.0
+        assert ci_node.defence.get("conditional_shock_immune") == 1.0
+        assert ci_node.defence.get("conditional_chill_immune") == 1.0
+        assert ta.score_node_boss_clear(ci_node, prof).defence_score > 0.0
+
+        # 3. Maiming Strike (41580): 25% Attack Damage + 25% Maim chance (NEVER doubled to 50% inc_attack!)
+        ms_node = pmap["41580"]
+        assert ms_node.name == "Maiming Strike"
+        assert ms_node.offence.get("inc_attack") == 25.0
+        assert ms_node.offence.get("maim_chance_on_hit") == 25.0
+
+        # 4. 14+ representative previously fallback-prone utility/debuff/immunity/keystone nodes:
+        #    ZERO fabricated inc_attack or ailment_chance_inc!
+        no_fake_attack_nodes = (
+            "16981",  # For Justice (Intimidate chance/effect)
+            "19206",  # Deceptive Coin (Unlucky enemy hit damage)
+            "59451",  # Withering Disintegration (No DoT downside)
+            "750",  # Tribal Fury (Strikes deal Splash Damage -> clear)
+            "51602",  # Unsight (Marked enemies no crit + nearby blind -> defence)
+            "44765",  # Momentum (Ignore Armour MS penalties + slow potency red)
+            "22532",  # Fearful Paralysis (Intimidate on immobilise)
+        )
+        for nid in no_fake_attack_nodes:
+            pn = pmap[nid]
+            assert "inc_attack" not in pn.flat_stats, f"{prof.name}/{nid} ({pn.name}) fabricated inc_attack"
+            assert "ailment_chance_inc" not in pn.flat_stats, (
+                f"{prof.name}/{nid} ({pn.name}) fabricated ailment_chance_inc"
+            )
+
+        # Specific semantic assertions on those nodes
+        assert pmap["46696"].offence.get("maim_chance_on_hit") == 10.0  # Impair
+        assert pmap["16981"].offence.get("intimidate_chance") == 50.0  # For Justice
+        assert pmap["16981"].offence.get("intimidate_effect_inc") == 30.0
+        assert pmap["11774"].offence.get("inc_attack") == 20.0  # The Spring Hare (real 20% dmg, NOT 40%!)
+        assert pmap["11774"].defence.get("enemy_hit_damage_unlucky_chance") == 20.0
+        assert pmap["19206"].defence.get("enemy_hit_damage_unlucky_chance") == 25.0  # Deceptive Coin
+        assert pmap["59451"].downsides.get("no_damage_over_time") == 1.0  # Withering Disintegration
+        assert pmap["23630"].downsides.get("self_ignite_reflect") == 1.0  # Self Immolation
+        assert "ailment_chance_inc" not in pmap["23630"].flat_stats
+        assert pmap["14343"].defence.get("damaging_ailment_cap_immunity") == 1.0  # Deterioration
+        assert "ailment_chance_inc" not in pmap["14343"].flat_stats
+        assert pmap["10169"].defence.get("bleed_immune") == 1.0  # Unfettered
+        assert "bleed_mag_inc" not in pmap["10169"].flat_stats
+        assert pmap["58894"].defence.get("exposure_immune") == 1.0  # Dominus' Providence
+        assert "exposure_effect" not in pmap["58894"].flat_stats
+        assert pmap["750"].clear.get("strike_splash") == 1.0  # Tribal Fury
+        assert pmap["51602"].defence.get("marked_enemies_no_crit") == 1.0  # Unsight
+        assert pmap["51602"].defence.get("mark_nearby_blind") == 1.0
+        assert pmap["54911"].offence.get("enemy_fire_res_red_on_ailment") == 5.0  # Firestarter (positive, NOT -5!)
+        assert "ailment_chance_inc" not in pmap["54911"].flat_stats
+        assert pmap["22532"].offence.get("intimidate_on_immobilise_dur") == 4.0  # Fearful Paralysis
+        # Electrocution (36364): enemy-targeted Electrocute damage taken -> architectural miss when unused
+        assert ta.classify_node_relevance(pmap["36364"], prof).status == "ARCHITECTURAL_MISS"
+
+        # 5. Whole-tree invariants across all 4,409 non-ascendancy nodes:
+        #    ZERO negative parsed values, ZERO fabricated numberless defaults (only 1.0 or 5 exact keystone constants)
+        exact_keystone_ids = {"32349", "44017", "45918", "57513", "14793"}
+        for nid, pn in pmap.items():
+            if pn.kind not in ("small", "travel", "notable", "keystone"):
+                continue
+            for pl in pn.parsed_lines:
+                if pl.bucket is None:
+                    continue
+                assert pl.value >= 0.0, f"{prof.name}/{nid} ({pn.name}) negative value {pl}"
+                if not re.search(r"\d", pl.raw_line) and pl.value != 1.0:
+                    assert nid in exact_keystone_ids, (
+                        f"{prof.name}/{nid} ({pn.name}) fabricated numeric default {pl.value} for numberless line {pl.raw_line!r}"
+                    )
+
+    # Profile-specific semantic checks: Momentum (MAA wears Armour), Brain Freeze (Invoker Freezes), Punctured Lung (MAA Armour Breaks)
+    assert maa_map["44765"].utility.get("ignore_armour_ms_penalty") == 1.0
+    assert inv_map["24721"].offence.get("enemy_cold_res_red_on_ailment") == 8.0
+    assert maa_map["13482"].offence.get("maim_on_full_armour_break") == 1.0
+    assert maa_map["13482"].offence.get("broken_armour_no_enemy_regen") == 1.0
+    assert maa_map["6655"].offence.get("aggravate_old_bleed") == 1.0
+
+
 def test_architectural_miss_classification_and_aggregation() -> None:
     """Architectural misses report explicit reasons; aggregate_allocated_nodes respects travel_map, Hulking Form, and jewel deltas."""
     inv_map = tp.parse_tree_nodes(tp.INVOKER_DAGGER_PROFILE)
