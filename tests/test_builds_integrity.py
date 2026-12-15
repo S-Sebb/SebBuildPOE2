@@ -6,10 +6,12 @@ import functools
 import hashlib
 import json
 import re
+import shutil
 from collections import defaultdict, deque
 from pathlib import Path
 
 import jsonschema
+import pytest
 
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import paths as P
@@ -231,19 +233,58 @@ def test_maa_pack_schema_zh_clean_and_legality():
                 assert id_to_sup_name[uid] in stxt, f"Illegal support {uid} on {sid} in {fn}"
 
 
-def test_offline_rebuilds_are_deterministic():
+def test_offline_rebuilds_are_deterministic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     from sebbuild_poe2.cli import main as cli_main
+    from sebbuild_poe2.invoker import builder as inv_builder
+    from sebbuild_poe2.maa_sword import builder as maa_builder
 
-    targets = [
-        *(P.INVOKER_STAGES_DIR.glob("*.build")),
-        P.INVOKER_POB_DIR / "invoker.xml",
-        *(P.MAA_STAGES_DIR.glob("*.build")),
-        P.MAA_POB_DIR / "master_at_arms_sword_10stage.xml",
+    committed_inv_stages = sorted(P.INVOKER_STAGES_DIR.glob("*.build"))
+    committed_maa_stages = sorted(P.MAA_STAGES_DIR.glob("*.build"))
+    assert len(committed_inv_stages) == 10
+    assert len(committed_maa_stages) == 10
+
+    tmp_inv_root = tmp_path / "invoker_dagger_en"
+    tmp_inv_stages = tmp_inv_root / "stages"
+    tmp_inv_pob = tmp_inv_root / "pob2"
+    tmp_maa_root = tmp_path / "maa_sword_zh_tw"
+    tmp_maa_stages = tmp_maa_root / "stages"
+    tmp_maa_pob = tmp_maa_root / "pob2"
+
+    # Seed only pob_links.json so --no-upload reuses committed share URLs without
+    # mutating live builds/; leave all .build and .xml outputs absent beforehand so
+    # every checked artifact is guaranteed to be freshly generated into tmp_path.
+    tmp_inv_pob.mkdir(parents=True, exist_ok=True)
+    tmp_maa_pob.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(P.INVOKER_POB_DIR / "pob_links.json", tmp_inv_pob / "pob_links.json")
+    shutil.copy2(P.MAA_POB_DIR / "pob_links.json", tmp_maa_pob / "pob_links.json")
+
+    targets: list[tuple[Path, Path]] = [
+        *((src, tmp_inv_stages / src.name) for src in committed_inv_stages),
+        (
+            P.INVOKER_BUILD_ROOT / "Invoker_ShadowAssault_Eclipse_1.0.build",
+            tmp_inv_root / "Invoker_ShadowAssault_Eclipse_1.0.build",
+        ),
+        (P.INVOKER_POB_DIR / "invoker.xml", tmp_inv_pob / "invoker.xml"),
+        *((src, tmp_maa_stages / src.name) for src in committed_maa_stages),
+        (P.MAA_POB_DIR / "master_at_arms_sword_10stage.xml", tmp_maa_pob / "master_at_arms_sword_10stage.xml"),
     ]
-    before = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in targets}
+
+    monkeypatch.setattr(inv_builder, "OUT_ROOT", tmp_inv_root)
+    monkeypatch.setattr(inv_builder, "STAGES_DIR", tmp_inv_stages)
+    monkeypatch.setattr(inv_builder, "POB_DIR", tmp_inv_pob)
+    monkeypatch.setattr(maa_builder, "OUT_ROOT", tmp_maa_root)
+    monkeypatch.setattr(maa_builder, "OUT_STAGES", tmp_maa_stages)
+    monkeypatch.setattr(maa_builder, "POB_DIR", tmp_maa_pob)
+    monkeypatch.setattr(P, "INVOKER_POB_DIR", tmp_inv_pob)
+    monkeypatch.setattr(P, "MAA_POB_DIR", tmp_maa_pob)
 
     assert cli_main(["build", "all", "--no-upload"]) == 0
 
-    for p, h0 in before.items():
-        h1 = hashlib.sha256(p.read_bytes()).hexdigest()
-        assert h1 == h0, f"Offline rebuild changed {p.relative_to(P.REPO_ROOT)}"
+    assert sorted(p.name for p in tmp_inv_stages.glob("*.build")) == [p.name for p in committed_inv_stages]
+    assert sorted(p.name for p in tmp_maa_stages.glob("*.build")) == [p.name for p in committed_maa_stages]
+
+    for committed, rebuilt in targets:
+        assert rebuilt.is_file(), f"Offline rebuild did not generate {rebuilt.name}"
+        h0 = hashlib.sha256(committed.read_bytes()).hexdigest()
+        h1 = hashlib.sha256(rebuilt.read_bytes()).hexdigest()
+        assert h1 == h0, f"Offline rebuild changed {committed.relative_to(P.REPO_ROOT)}"
