@@ -181,12 +181,14 @@ def test_freeze_buildup_shock_chance_and_first_principle_parsing():
 
     # Verify sim exposes and applies the parsed modifiers on Chase
     v8 = _v8_nested()
-    r = v7sim.eval_v7_build(
-        v8["chase"]["nodes"], "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True
-    )
+    cn = list(v8["chase"]["nodes"])
+    exp_frz = sum(v7sim.get_invoker_node_stats(n).get("freeze_buildup_inc", 0.0) for n in cn)
+    exp_shk = sum(v7sim.get_invoker_node_stats(n).get("shock_chance_inc", 0.0) for n in cn)
+    assert exp_frz > 0.0 and exp_shk > 0.0
+    r = v7sim.eval_v7_build(cn, "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True)
     assert r is not None
-    assert r["offense"]["freeze_buildup_inc"] == 65.0
-    assert r["offense"]["shock_chance_inc"] == 45.0
+    assert r["offense"]["freeze_buildup_inc"] == pytest.approx(exp_frz)
+    assert r["offense"]["shock_chance_inc"] == pytest.approx(exp_shk)
 
     # Confirm Freeze Buildup actually increases boss freezes when enabled vs zeroed out
     saved = {k: dict(v7sim.V7_NODE_STATS[k]) for k in ("144", "61246", "64213", "53149", "32683")}

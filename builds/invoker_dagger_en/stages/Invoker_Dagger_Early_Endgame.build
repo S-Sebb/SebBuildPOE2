@@ -1,12 +1,19 @@
 {
   "name": "Invoker Dagger Early Endgame",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2dd2f",
+  "link": "https://poe.ninja/poe2/pob/2dd58",
   "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala Relic | Act 3 Clarity | Act 4 Kaom's Lesson + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + 30% Mana Flask.\n\n<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice.\n<orange>{Boss:} Whispers of the Damned -> Eclipse -> hold Shadow Assault. Weave Shroud while recharging.\n\n<rgb(110, 195, 255)>{Note:} Lv75 Early Endgame (<=10 respec pts Act 6 -> Early: 0 node removals). Ascendancy: I am the Blizzard (+15% Extra Cold) + I am the Thunder (+15% Extra Lightning) + Sunder my Enemies + Lead me through Grace. Anoint: Patient Barrier. Cap Wind Dancer Lv14 (103 Dex).",
   "ascendancy": "Monk2",
   "passives": [
     {
       "id": "elemental27",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "shadow_stealth23_",
       "level_interval": [
         1,
         100
@@ -42,6 +49,13 @@
       ]
     },
     {
+      "id": "shadow_stealth22_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "unarmed1",
       "level_interval": [
         1,
@@ -61,7 +75,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals13",
@@ -120,7 +134,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "elemental32",
@@ -156,7 +170,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity48",
@@ -187,7 +201,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity47",
@@ -211,7 +225,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence7",
@@ -259,13 +273,6 @@
     },
     {
       "id": "evasion_and_energy_shield36",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "criticals14",
       "level_interval": [
         1,
         100
@@ -379,7 +386,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "jewel_slot1963",
@@ -471,13 +478,6 @@
       ]
     },
     {
-      "id": "criticals17",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack41__",
       "level_interval": [
         1,
@@ -493,13 +493,6 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "criticals37",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attributes25",
       "level_interval": [
         1,
@@ -513,7 +506,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack22",
@@ -535,7 +528,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals15",
@@ -567,6 +560,13 @@
     },
     {
       "id": "area_attacks47",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "shadow_stealth6",
       "level_interval": [
         1,
         100
@@ -637,7 +637,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity6",
@@ -677,14 +677,14 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield32",
+      "id": "shadow_stealth24",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "criticals88_",
+      "id": "evasion_and_energy_shield32",
       "level_interval": [
         1,
         100
@@ -696,7 +696,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence10",
@@ -843,7 +843,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS BURST (7.7s window, ~30s recharge):} 3.0s grace + stepped 1s Glory drain; ordinary 20Q grants 25% chance to retain 40% Glory.",
+      "additional_text": "<orange>{BOSS BURST (5.7s window, ~30s recharge):} 3.0s grace + stepped 1s Glory drain; ordinary 20Q grants 25% chance to retain 40% Glory.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemInspirationTwo",

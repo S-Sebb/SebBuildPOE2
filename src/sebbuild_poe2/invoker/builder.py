@@ -683,7 +683,7 @@ def stage_skill_bar(stage: int, res_stage: dict | None = None) -> list[tuple[str
 
     grim_sups = ["Dialla's Desire"] if stage == 10 else []
     grim_note = (
-        "<orange>{54 SPIRIT (Lv21 / 20% Quality + Dialla's Desire -> Lv22 / 30Q):} 3 Darkness/s on Crit and extra counted Darkness (ordinary quality grants counted Darkness only, no alt-quality Crit)."
+        "<orange>{54 SPIRIT (Lv21 / 20% Quality + Dialla's Desire -> Lv22 / 25Q):} 3 Darkness/s on Crit and extra counted Darkness (Dialla's Desire adds +1 Level & +5% Quality; ordinary quality grants counted Darkness only, no alt-quality Crit)."
         if stage == 10
         else "<orange>{60 SPIRIT (20% Quality):} 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness from ordinary 20Q)."
     )
@@ -1600,8 +1600,9 @@ def main() -> None:
     camp_gear_attrs: dict[int, tuple[int, int, int]] = {}
     for s in range(1, 7):
         sup_s, sup_d, sup_i = calc_global_support_reqs(stage_skill_bar(s), s)
+        _, dag_s, dag_d, dag_i = CAMPAIGN_DAGGER_REQS[s]
         g_d, g_i = {1: (17, 17), 2: (28, 28), 3: (46, 41), 4: (62, 44), 5: (69, 57), 6: (78, 62)}[s]
-        camp_reqs[s] = (max(sup_s, 0), max(sup_d, g_d), max(sup_i, g_i))
+        camp_reqs[s] = (max(sup_s, dag_s), max(sup_d, g_d, dag_d), max(sup_i, g_i, dag_i))
         camp_gear_attrs[s] = stage_meta[s][6]
     travel_map_camp = _plan_campaign_travel(stages_nodes, camp_reqs, camp_gear_attrs)
 

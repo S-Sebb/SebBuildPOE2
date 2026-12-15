@@ -40,7 +40,6 @@ SPELL_ONLY_BANNED: set[str] = {
     "Practiced Signs",
     "Pure Power",
     "Arcane Intensity",
-    "Volatile Catalyst",
     "Spellblade",
     "Archon",
     "Eldritch Will",
@@ -230,7 +229,7 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
         elif k == "downside_reduced_maximum_life":
             d["life_pct"] -= float(v)
         elif k == "downside_reduced_evasion_rating":
-            if nm != "...and Protect me from Harm":
+            if nm not in ("...and Protect me from Harm", "Escape Strategy", "Careful Consideration"):
                 d["evasion_pct"] -= float(v)
         elif k == "downside_reduced_maximum_energy_shield":
             d["es_pct"] -= float(v)
@@ -241,7 +240,8 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
         elif k == "downside_less_spirit":
             d["less_spirit"] += float(v)
         elif k == "downside_reduced_freeze_duration":
-            d["freeze_dur_inc"] -= float(v)
+            if nm != "Warm the Heart":
+                d["freeze_dur_inc"] -= float(v)
         elif k in ("killer_instinct", "barbaric_strength"):
             continue
         elif not k.startswith("downside_"):
@@ -340,7 +340,7 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                     val = float(m.group(1))
                     d["inc_cold"] = max(0.0, d["inc_cold"] - val)
                     d["hoi_inc_cold"] += val
-            elif "reduced freeze duration" in low:
+            elif "reduced freeze duration" in low and "on you" not in low:
                 if "downside_reduced_freeze_duration" not in pn.flat_stats and (
                     m := re.search(r"(\d+(?:\.\d+)?)% reduced freeze duration", low)
                 ):
@@ -406,7 +406,11 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                     d["attack_speed"] -= val
                     d["as_been_hit_recently"] += val
                 if m := re.search(r"(\d+(?:\.\d+)?)% increased (?:armour and )?evasion rating", low):
-                    d["evasion_pct"] -= float(m.group(1))
+                    val = float(m.group(1))
+                    d["evasion_pct"] -= val
+                    d["ev_been_hit_rec"] += val
+                if m := re.search(r"(\d+(?:\.\d+)?)% reduced (?:armour and )?evasion rating", low):
+                    d["ev_been_hit_rec"] -= float(m.group(1))
             if ("if you've dodge rolled recently" in low or "if you have dodge rolled recently" in low) and (
                 m := re.search(r"(\d+(?:\.\d+)?)% increased evasion rating", low)
             ):
@@ -417,12 +421,17 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                 and (m := re.search(r"(\d+(?:\.\d+)?)% increased (?:armour and )?evasion rating", low))
             ):
                 d["evasion_pct"] -= float(m.group(1))
-            if (
-                "if you haven't been hit recently" in low
-                and "evasion rating" in low
-                and (m := re.search(r"(\d+(?:\.\d+)?)% increased (?:armour and )?evasion rating", low))
-            ):
-                d["evasion_pct"] -= float(m.group(1))
+            if "if you haven't been hit recently" in low and "evasion rating" in low:
+                if m := re.search(r"(\d+(?:\.\d+)?)% increased (?:armour and )?evasion rating", low):
+                    val = float(m.group(1))
+                    d["evasion_pct"] -= val
+                    d["ev_not_been_hit_rec"] += val
+                if m := re.search(r"(\d+(?:\.\d+)?)% reduced (?:armour and )?evasion rating", low):
+                    d["ev_not_been_hit_rec"] -= float(m.group(1))
+            if "while sprinting" in low and (m := re.search(r"(\d+(?:\.\d+)?)% increased evasion rating", low)):
+                val = float(m.group(1))
+                d["evasion_pct"] -= val
+                d["ev_while_sprinting"] += val
             if "while on shocked ground" in low and (
                 m := re.search(r"gain (\d+(?:\.\d+)?)% of damage as extra lightning", low)
             ):
@@ -435,12 +444,34 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                 m := re.search(r"gain (\d+(?:\.\d+)?)% of damage as extra fire", low)
             ):
                 d["extra_fire"] -= float(m.group(1))
+            if "empowered attacks" in low and (
+                m := re.search(r"gain (\d+(?:\.\d+)?)% of damage as extra (cold|lightning|fire)", low)
+            ):
+                d[f"emp_extra_{m.group(2)}"] += float(m.group(1))
             if m := re.search(
                 r"gain (\d+(?:\.\d+)?)% of (cold|lightning|fire) damage as extra (cold|lightning|fire)", low
             ):
-                # Single-element gain (e.g. Ice Storm / Lightning Storm) is NOT all-damage extra!
+                # Element-to-element gain (Drenched, Ice Storm, Lightning Storm, Climate Change): route to gain_from_type!
                 val = float(m.group(1))
+                src_el, dst_el = m.group(2), m.group(3)
                 d["extra_cold"] = max(0.0, d["extra_cold"] - val)
+                if "against frozen" in low:
+                    d[f"gain_{src_el}_as_{dst_el}_frozen"] += val
+                else:
+                    d[f"gain_{src_el}_as_{dst_el}"] += val
+            if "triggered a skill recently" in low and (m := re.search(r"(\d+(?:\.\d+)?)% increased damage", low)):
+                d["inc_dmg_triggered_rec"] += float(m.group(1))
+            if "if on low mana" in low and (
+                m := re.search(r"penetrates (\d+(?:\.\d+)?)% (cold|fire|lightning) resistance", low)
+            ):
+                el_key = "light" if m.group(2) == "lightning" else m.group(2)
+                val = float(m.group(1))
+                d[f"pen_{el_key}"] = max(0.0, d[f"pen_{el_key}"] - val)
+                d[f"pen_{el_key}_low_mana"] += val
+            if "reduced freeze duration on you" in low and (
+                m := re.search(r"(\d+(?:\.\d+)?)% reduced freeze duration on you", low)
+            ):
+                d["freeze_dur_on_you_red"] += float(m.group(1))
             if "reduced mana regeneration rate while stationary" in low:
                 # Ether Flow: 50% inc while moving + 25% red while stationary -> ~+12.5% net average, not +50% static!
                 d["mana_regen_pct"] -= 37.5
@@ -463,7 +494,10 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                 and "enemies" not in low
                 and (m := re.search(r"(\d+(?:\.\d+)?)% reduced accuracy rating", low))
             ):
-                d["acc_pct"] -= float(m.group(1))
+                if "while moving" in low:
+                    d["acc_while_moving"] -= float(m.group(1))
+                else:
+                    d["acc_pct"] -= float(m.group(1))
             if "critical hit chance of herald skills" in low and (
                 m := re.search(r"\+?(\d+(?:\.\d+)?)% to critical hit chance of herald skills", low)
             ):
@@ -510,6 +544,7 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
             if "per 1 item energy shield on equipped helmet" in low:
                 d["es_pct"] = max(0.0, d["es_pct"] - 1.0)
                 d["evasion_pct"] = max(0.0, d["evasion_pct"] - 1.0)
+                d["subterfuge_mask"] = 1.0
             if "per 8 item armour on equipped helmet" in low:
                 d["es_pct"] = max(0.0, d["es_pct"] - 1.0)
             if (

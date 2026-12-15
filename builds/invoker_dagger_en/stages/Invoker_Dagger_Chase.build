@@ -1,7 +1,7 @@
 {
   "name": "Invoker Dagger Chase",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2dd2f",
+  "link": "https://poe.ninja/poe2/pob/2dd58",
   "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice (Triple-Ele Shades shatter packs cleanly).\n<orange>{Boss:} Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault.\n\n<rgb(110, 195, 255)>{Note:} Lv98 Chase Endgame. Ascendancy: I am the Blizzard (+15% Extra Cold) + I am the Thunder (+15% Extra Lightning) + Unbound Avatar (+50% more Ele) + Sunder my Enemies. Bind Shadow Assault to Weapon Set II with locked Dual Honed Daggers for Rigwald's Ferocity; prioritize defense jewels before pure DPS jewels.",
   "ascendancy": "Monk2",
   "passives": [
@@ -70,6 +70,14 @@
       ]
     },
     {
+      "id": "attributes76",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Strength (+5 Str)"
+    },
+    {
       "id": "unarmed1",
       "level_interval": [
         1,
@@ -89,7 +97,15 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "intelligence64",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals13",
@@ -162,7 +178,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "elemental32",
@@ -191,7 +207,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity48",
@@ -231,19 +247,12 @@
       ]
     },
     {
-      "id": "energy_shield27",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attributes34",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity47",
@@ -267,7 +276,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence7",
@@ -328,14 +337,14 @@
       ]
     },
     {
-      "id": "dagger7",
+      "id": "criticals29",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "criticals29",
+      "id": "attack_speed10",
       "level_interval": [
         1,
         100
@@ -450,7 +459,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dagger11",
@@ -473,7 +482,7 @@
         100
       ],
       "unique_name": "Heart of the Well",
-      "additional_text": "<orange>{UNIQUE JEWEL:} Heart of the Well (Diamond)\nGain 13% of Damage as Extra Lightning Damage\n56% increased Energy Shield from Equipped Body Armour\n10% increased Critical Damage Bonus\n7% increased Mana Regeneration Rate"
+      "additional_text": "<orange>{UNIQUE JEWEL:} Heart of the Well (Diamond)\nGain 13% of Damage as Extra Lightning Damage\n56% increased Energy Shield from Equipped Body Armour\n7% increased Mana Regeneration Rate\n10% increased Critical Damage Bonus"
     },
     {
       "id": "dexterity7",
@@ -492,13 +501,6 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "cold39__",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "dexterity39",
       "level_interval": [
         1,
@@ -513,13 +515,6 @@
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "energy_shield21",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "criticals3",
@@ -537,6 +532,13 @@
     },
     {
       "id": "criticals10",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "mana36",
       "level_interval": [
         1,
         100
@@ -578,13 +580,6 @@
       ]
     },
     {
-      "id": "attack24",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "criticals17",
       "level_interval": [
         1,
@@ -593,6 +588,13 @@
     },
     {
       "id": "attack41__",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed36",
       "level_interval": [
         1,
         100
@@ -626,7 +628,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attributes39",
@@ -634,7 +636,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack22",
@@ -649,10 +651,17 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals15",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed26",
       "level_interval": [
         1,
         100
@@ -771,7 +780,7 @@
         100
       ],
       "unique_name": "Prism of Belief",
-      "additional_text": "<orange>{UNIQUE JEWEL:} Prism of Belief (Diamond)\n+3 to Level of all Grim Bargain Skills\nCorrupted"
+      "additional_text": "<orange>{UNIQUE JEWEL:} Prism of Belief (Diamond)\n+3 to Level of all Shadow Assault Skills\nCorrupted"
     },
     {
       "id": "attack43",
@@ -803,13 +812,6 @@
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "attack27",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "dexterity9",
@@ -1031,7 +1033,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS BURST (8.1s window, ~30s recharge, Lv21 / 20% Quality):} 3.0s grace + stepped 1s Glory drain; ordinary 20Q grants 25% chance to retain 40% Glory.",
+      "additional_text": "<orange>{BOSS BURST (5.9s window, ~30s recharge, Lv21 / 20% Quality):} 3.0s grace + stepped 1s Glory drain; ordinary 20Q grants 25% chance to retain 40% Glory.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
@@ -1110,7 +1112,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{54 SPIRIT (Lv21 / 20% Quality + Dialla's Desire -> Lv22 / 30Q):} 3 Darkness/s on Crit and extra counted Darkness (ordinary quality grants counted Darkness only, no alt-quality Crit).",
+      "additional_text": "<orange>{54 SPIRIT (Lv21 / 20% Quality + Dialla's Desire -> Lv22 / 25Q):} 3 Darkness/s on Crit and extra counted Darkness (Dialla's Desire adds +1 Level & +5% Quality; ordinary quality grants counted Darkness only, no alt-quality Crit).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemDiallasDesire",

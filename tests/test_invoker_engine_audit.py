@@ -908,7 +908,14 @@ def test_review10_shroud_20q_shade_life_mult_wired():
 
 
 def test_r2_ee_hit_chance_not_double_counted_for_non_inevitable(monkeypatch: pytest.MonkeyPatch):
-    """R2 Fix #1: Non-Inevitable EE trigger probability MUST NOT double-multiply hit_chance; Inevitable MUST apply it."""
+    """Priority 2 CalcOffence.lua:4059-4061: P(hit AND crit) = hit_chance * effective_crit_chance on BOTH paths!
+
+    In PoE2, non-Inevitable attacks roll accuracy to hit (`hit_chance`), roll crit (`crit`), and roll a second
+    accuracy confirmation (`hit_chance`), so `effective_crit_expectation(..., accuracy_check=True)` returns
+    `effective_crit_chance = crit * hit_chance`, and the probability a single swing both hits AND critically strikes
+    to trigger Elemental Expression is `P(hit AND crit) = hit_chance * effective_crit_chance = raw_crit * hit^2`.
+    Inevitable crits skip the crit/confirmation roll (`effective_crit_chance = 1.0`), giving `P(hit AND crit) = hit`.
+    """
     en = list(_v8_nested()["early"]["nodes"])
     cn = list(_v8_nested()["chase"]["nodes"])
     forced_hit = 0.80
@@ -924,24 +931,21 @@ def test_r2_ee_hit_chance_not_double_counted_for_non_inevitable(monkeypatch: pyt
     monkeypatch.setattr(v7sim, "step_ee_cooldown_prob", _spy_step)
 
     # 1a. Non-Inevitable Early (inev=False, hit_chance=0.80):
-    # effective_crit_expectation(..., accuracy_check=True) already multiplied crit by 0.80 once -> p_crit = raw_crit * 0.80.
-    # On 2-hit Ambush swings, p_swing_crit MUST equal 1 - (1 - p_crit)^2, NOT 1 - (1 - 0.80 * p_crit)^2!
+    # CalcOffence.lua:4059-4061: P(hit AND crit) = hit_chance * (raw_crit * hit_chance) = raw_crit * 0.80^2.
+    # On 2-hit Ambush swings, p_swing_crit MUST equal 1 - (1 - raw_amb * 0.80^2)^2!
     r_early = v7sim.eval_v7_build(en, "v10_ee_sunder", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True)
     assert r_early is not None
     assert r_early["offense"]["inev_crit"] is False
     assert r_early["offense"]["hit_pct"] == pytest.approx(80.0, abs=0.1)
     raw_amb = r_early["offense"]["crit_10cw_amb_pct"] / 100.0
-    p_single_once = raw_amb * forced_hit
-    p_single_doubled = raw_amb * forced_hit * forced_hit
-    exp_2hit_once = 1.0 - (1.0 - p_single_once) ** 2
-    exp_2hit_doubled = 1.0 - (1.0 - p_single_doubled) ** 2
+    p_single_hit_and_crit = raw_amb * forced_hit * forced_hit
+    exp_2hit_hit_and_crit = 1.0 - (1.0 - p_single_hit_and_crit) ** 2
     assert seen_p_swings
     # First swing in Eclipse is a 2-hit Ambush strike
-    assert seen_p_swings[0] == pytest.approx(exp_2hit_once, rel=0.02)
-    assert abs(seen_p_swings[0] - exp_2hit_doubled) > 0.03
+    assert seen_p_swings[0] == pytest.approx(exp_2hit_hit_and_crit, rel=0.02)
 
     # 1b. Inevitable Chase (Hinekora's Sight, inev=True, hit_chance=0.80):
-    # effective_crit_expectation returns effective_crit_chance=1.0, so EE trigger MUST still apply hit_chance (0.80)!
+    # effective_crit_expectation returns effective_crit_chance=1.0, so P(hit AND crit) = hit_chance (0.80)!
     seen_p_swings.clear()
     r_chase = v7sim.eval_v7_build(cn, "v10_ee_sunder", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True)
     assert r_chase is not None
@@ -1281,3 +1285,138 @@ def test_v10_diff_audit_priority1_fixes():
             parsed = v7sim.get_invoker_node_stats(nid)
             assert "life_pct" not in parsed, f"Shade Life node {nid} leaked into player life_pct: {parsed}"
             assert parsed.get("shade_life_pct", 0.0) > 0.0
+
+
+def test_pr23_darkness_30_grim_bargain_dialla_25q_and_tree_valuation_fixes():
+    """PR #23 dual-review regression suite:
+    1. Base Maximum Darkness == 30 (Ambushing.txt:15); Grim Bargain eff_dark & Chase Dialla's 25Q / Lv22 parity.
+    2. Subterfuge Mask (55193), Dynamism (3688), Deep Trance (40166) cost_efficiency, gain_from_type notables,
+       and zero unconditional leaks on Escape Strategy / Careful Consideration / Agile Sprinter / Overload / Warm the Heart.
+    3. Act 1-6 campaign progression: >=1 notable added in every act, 0 sockets in Act 1, 0 dead-end attr leaves,
+       and validate_campaign_jewel_socket_legality passes on Acts 1-6.
+    """
+    from sebbuild_poe2.core import jewel_engine as je
+    from sebbuild_poe2.core import validators as val
+
+    v8 = _v8_nested()
+    ch = v8["chase"]
+    cn = list(ch["nodes"])
+
+    # 1. Darkness = 30 base + tree max_darkness; Chase Grim Bargain Lv22 / 25Q (Dialla's +1 Lv, +5% Q)
+    assert ch["offense"]["grim_lv"] == 22
+    assert ch["offense"]["grim_quality"] == 25
+    assert ch["offense"]["max_dark"] == 30 + int(
+        sum(v7sim.get_invoker_node_stats(n).get("max_darkness", 0.0) for n in cn)
+    )
+    assert 35 <= ch["offense"]["max_dark"] <= 50
+
+    # 2. Tree-node valuation fixes
+    # Subterfuge Mask (55193) -> adds helm_es to base EV
+    assert v7sim.get_invoker_node_stats("55193").get("subterfuge_mask") == 1.0
+    cn_no_sm = [n for n in cn if n != "55193"]
+    r_no_sm = v7sim.eval_v7_build(
+        cn_no_sm, ch["variant"], "chase", ch["supports"], detailed=True, jewel_loadout=[], karui_lesson="kaom"
+    )
+    r_with_sm = v7sim.eval_v7_build(
+        cn_no_sm + ["55193"],
+        ch["variant"],
+        "chase",
+        ch["supports"],
+        detailed=True,
+        jewel_loadout=[],
+        karui_lesson="kaom",
+    )
+    assert r_no_sm is not None and r_with_sm is not None
+    assert r_with_sm["defenses"]["ev_static"] > r_no_sm["defenses"]["ev_static"] + 800
+
+    # Dynamism (3688) -> +40% inc damage ONLY when EE is active
+    assert v7sim.get_invoker_node_stats("3688").get("inc_dmg_triggered_rec") == 40.0
+    cn_no_dyn = [n for n in cn if n != "3688"]
+    r_unb_0 = v7sim.eval_v7_build(
+        cn_no_dyn, ch["variant"], "chase", ch["supports"], detailed=True, jewel_loadout=[], karui_lesson="kaom"
+    )
+    r_unb_1 = v7sim.eval_v7_build(
+        cn_no_dyn + ["3688"],
+        ch["variant"],
+        "chase",
+        ch["supports"],
+        detailed=True,
+        jewel_loadout=[],
+        karui_lesson="kaom",
+    )
+    assert r_unb_0 is not None and r_unb_1 is not None
+    assert r_unb_1["bossing"]["sustained_dps"] == r_unb_0["bossing"]["sustained_dps"]
+
+    r_ee_0 = v7sim.eval_v7_build(
+        cn_no_dyn,
+        "v10_ee_sunder",
+        "chase",
+        ch["supports"],
+        detailed=True,
+        jewel_loadout=[],
+        ee_support_profile="ee_focus_eff_5link",
+    )
+    r_ee_1 = v7sim.eval_v7_build(
+        cn_no_dyn + ["3688"],
+        "v10_ee_sunder",
+        "chase",
+        ch["supports"],
+        detailed=True,
+        jewel_loadout=[],
+        ee_support_profile="ee_focus_eff_5link",
+    )
+    assert r_ee_0 is not None and r_ee_1 is not None
+    assert r_ee_1["bossing"]["sustained_dps"] > r_ee_0["bossing"]["sustained_dps"]
+
+    # Deep Trance (40166) -> cost_efficiency lowers skill mana cost
+    assert v7sim.get_invoker_node_stats("40166").get("cost_efficiency", 0.0) > 0.0
+    cn_no_dt = [n for n in cn if n != "40166"]
+    r_no_dt = v7sim.eval_v7_build(
+        cn_no_dt, ch["variant"], "chase", ch["supports"], detailed=True, jewel_loadout=[], karui_lesson="kaom"
+    )
+    r_dt = v7sim.eval_v7_build(
+        cn_no_dt + ["40166"],
+        ch["variant"],
+        "chase",
+        ch["supports"],
+        detailed=True,
+        jewel_loadout=[],
+        karui_lesson="kaom",
+    )
+    assert r_no_dt is not None and r_dt is not None
+    assert r_dt["sustain"]["sa_cost"] < r_no_dt["sustain"]["sa_cost"]
+
+    # Element-to-element extra damage & zero conditional penalty/bonus leaks
+    assert v7sim.get_invoker_node_stats("40073").get("gain_lightning_as_cold") == 5.0  # Drenched
+    assert v7sim.get_invoker_node_stats("23907").get("gain_cold_as_lightning") == 6.0  # Ice Storm
+    assert v7sim.get_invoker_node_stats("60878").get("gain_lightning_as_cold") == 6.0  # Lightning Storm
+    assert v7sim.get_invoker_node_stats("4627").get("gain_cold_as_fire_frozen") == 25.0  # Climate Change
+    assert "evasion_pct" not in v7sim.get_invoker_node_stats("5227")  # Escape Strategy
+    assert "evasion_pct" not in v7sim.get_invoker_node_stats("17955")  # Careful Consideration
+    assert "evasion_pct" not in v7sim.get_invoker_node_stats("8896")  # Agile Sprinter
+    assert "acc_pct" not in v7sim.get_invoker_node_stats("23736")  # Spray and Pray
+    assert v7sim.get_invoker_node_stats("47635").get("pen_light") == 15.0  # Overload (not 25%!)
+    assert v7sim.get_invoker_node_stats("47635").get("pen_light_low_mana") == 10.0
+    assert "freeze_dur_inc" not in v7sim.get_invoker_node_stats("12998")  # Warm the Heart
+
+    # 3. Act 1-6 campaign progression & jewel legality
+    camp = v8["campaign_nodes"]
+    camp_jws = v8["campaign_jewels"]
+    geom = je.get_default_geometry()
+    prev_set: set[str] = set()
+    for s in ("1", "2", "3", "4", "5", "6"):
+        nodes_s = camp[s]
+        nset = set(nodes_s)
+        assert prev_set.issubset(nset), f"Act {s} broke 0-respec campaign nesting!"
+        added_notables = [n for n in nodes_s if n not in prev_set and v10.EFF_NODES[n].get("isNotable")]
+        assert len(added_notables) >= 1, f"Act {s} added 0 notables!"
+        full = nset | {v10.START_ID}
+        dead_attr = [n for n in nodes_s if n in v10.ATTR_NODES and sum(1 for nb in v10.ADJ[n] if nb in full) <= 1]
+        assert not dead_attr, f"Act {s} has dead-end attr leaves: {dead_attr}"
+        jws_s = [v7sim.deserialize_jewel(j) for j in camp_jws.get(s, [])]
+        if s == "1":
+            assert not [n for n in nodes_s if n in v10.JEWEL_NODES]
+            assert not jws_s
+        errs = val.validate_campaign_jewel_socket_legality(f"Act {s}", nodes_s, jws_s, geom=geom)
+        assert not errs, f"Act {s} failed campaign jewel legality: {errs}"
+        prev_set = nset

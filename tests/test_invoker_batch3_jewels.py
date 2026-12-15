@@ -999,6 +999,8 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
     # with Dizzying Sweep already allocated/deduplicated) vs Patient Barrier + Barbaric Strength (+10% Mana Cost)!
     late_cfg = v8["late"]
     assert "1420" in late_nodes  # Dizzying Sweep already allocated -> 0 stats granted, identical companion notable!
+    late_shipped_jws = [v7sim.deserialize_jewel(d) for d in late_cfg["jewel_loadout"]]
+    other_late_jws = [j for j in late_shipped_jws if j.socket_nid != "31683"]
     late_kw = {
         "amulet_anoint": late_cfg.get("amulet_anoint", "Celestial Concoction"),
         "karui_lesson": late_cfg.get("karui_lesson", "kaom"),
@@ -1011,8 +1013,11 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
         "late",
         late_sup,
         detailed=True,
-        lavianga_roll_pct=75.0,
-        jewel_loadout=[je.MegalomaniacJewel(notables=("Dizzying Sweep", "Patient Barrier"), socket_nid="31683")],
+        lavianga_roll_pct=70.0,
+        jewel_loadout=[
+            *other_late_jws,
+            je.MegalomaniacJewel(notables=("Dizzying Sweep", "Patient Barrier"), socket_nid="31683"),
+        ],
         **late_kw,
     )
     res_marg_barb = v7sim.eval_v7_build(
@@ -1021,8 +1026,8 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
         "late",
         late_sup,
         detailed=True,
-        lavianga_roll_pct=75.0,
-        jewel_loadout=[mg_barbaric],
+        lavianga_roll_pct=70.0,
+        jewel_loadout=[*other_late_jws, mg_barbaric],
         **late_kw,
     )
     assert opt.passes_hard_acceptance(res_marg_base, "late")

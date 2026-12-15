@@ -172,34 +172,131 @@ def campaign_1mod_jewel_for_socket(
 
 
 def build_nested_campaign(early_nodes: Sequence[str]) -> dict[str, list[str]]:
-    """Build strictly 0-respec nested Act 1 -> Act 6 campaign stages via ``core.progression.grow_campaign_progression``.
+    """Build stage-paced, strictly 0-respec Act 1 -> Act 6 campaign progression via ``core.progression``.
 
-    Enforces PoE2 1.0 campaign jewel policy:
+    Enforces PoE2 1.0 campaign progression & jewel rules:
+      * Strictly 0 respec (``Act 1 ⊂ Act 2 ⊂ ... ⊂ Act 6``), 0 cycles, 0 dead-end attr leaves.
       * Act 1: strictly excludes all jewel sockets (``0`` sockets, ``0`` jewels).
-      * Act 2–6: jewel sockets compete fairly on the 0-respec tree at realistic 1-desired-mod standard jewel value.
+      * Acts 2–6: jewel sockets compete fairly at realistic 1-desired-mod standard jewel value.
+      * Reserves up to 2 deep non-bridge leaf notables strictly for Act 6 so EVERY act (Act 1..6)
+        delivers real notable power spikes rather than dead travel filler, while keeping 0 node
+        removals on ``Act 6 -> Early`` (leaving full headroom for travel flips within ``<= 10``).
     """
     anchor = sorted([str(n) for n in early_nodes if str(n) != v10.START_ID], key=int)
-    # 1-mod Sapphire (+13% ES or +12% Crit Damage) heuristic value on Acts 2-6 campaign tree (~18.0 pts)
-    camp_1mod_socket_val = 18.0
+    anchor_full = set(anchor) | {v10.START_ID}
+    camp_1mod_socket_val = 48.0
 
     def _camp_score(nid: str, stage: str) -> float:
         if nid in v10.JEWEL_NODES:
             return 0.0 if stage == "1" else camp_1mod_socket_val
-        return _invoker_node_heuristic(nid)
+        if nid in v10.ATTR_NODES:
+            return -100.0
+        base = _invoker_node_heuristic(nid)
+        if stage in ("1", "2", "3") and v10.EFF_NODES.get(nid, {}).get("isNotable"):
+            st = v7sim.get_invoker_node_stats(nid)
+            return (
+                base
+                + 1.5 * st.get("attack_speed", 0.0)
+                + 0.35 * (st.get("inc_attack", 0.0) + st.get("inc_melee", 0.0) + st.get("inc_ele", 0.0))
+                + 0.60 * st.get("es_pct", 0.0)
+                + 0.50 * st.get("life_pct", 0.0)
+                + 1.2 * (st.get("str", 0.0) + st.get("dex", 0.0) + st.get("int", 0.0))
+            )
+        return base
+
+    # Reserve 2 deep non-bridge leaf notables (whose single neighbor is non-attribute so excluding
+    # them never leaves a dead-end attr leaf in Act 5) as Act 6 milestone unlocks!
+    anchor_notables = [n for n in anchor if v10.EFF_NODES.get(n, {}).get("isNotable")]
+    leaf_notables = [
+        n
+        for n in anchor_notables
+        if len(nbs := [nb for nb in v10.ADJ.get(n, ()) if nb in anchor_full]) == 1
+        and nbs[0] not in v10.ATTR_NODES
+        and v10.MONK_GRAPH.root_dist.get(n, 0) >= 12
+    ]
+    leaf_notables.sort(key=lambda n: (-v10.MONK_GRAPH.root_dist.get(n, 0), int(n)))
+    act6_reserved: set[str] = set(leaf_notables[:2])
+
+    # Prioritize close, high-ROI leveling notables first (distance-weighted!) so Act 1-4 grab nearby
+    # Monk power spikes cleanly instead of burning all of Act 1 rushing a distant wheel!
+    def _prio_key(nid: str) -> tuple[float, int]:
+        dist = max(1, v10.MONK_GRAPH.root_dist.get(nid, 20))
+        val_n = camp_1mod_socket_val if nid in v10.JEWEL_NODES else _camp_score(nid, "1")
+        return (-round(val_n / (1.0 + 0.08 * dist), 9), int(nid))
 
     prio = sorted(
         [n for n in anchor if v10.EFF_NODES.get(n, {}).get("isNotable") or n in v10.JEWEL_NODES],
-        key=lambda n: (-round(camp_1mod_socket_val if n in v10.JEWEL_NODES else _invoker_node_heuristic(n), 9), int(n)),
+        key=_prio_key,
     )
-    return prog.grow_campaign_progression(
-        anchor,
-        CAMPAIGN_BUDGETS,
-        v10.START_ID,
-        v10.ADJ,
-        priority_order=prio,
-        score_fn=_camp_score,
-        excluded_nodes_by_stage={"1": v10.JEWEL_NODES},
-    )
+    anchor_set = set(anchor)
+    non_attr_all = [n for n in anchor if n not in v10.ATTR_NODES]
+
+    def _greedy_non_attr_fill(start_cur: set[str], budget: int, allowed: set[str], stage: str) -> set[str]:
+        c = set(start_cur)
+        while len(c) < budget:
+            rem = budget - len(c)
+            best_p: list[str] | None = None
+            best_key: tuple[float, int, int] | None = None
+            for target in non_attr_all:
+                if target in c or target not in allowed:
+                    continue
+                p = prog.path_within_allowed(c | {v10.START_ID}, target, allowed, v10.ADJ, include_src=False)
+                if p is None or len(p) > rem:
+                    continue
+                tot_val = sum(max(0.0, _camp_score(x, stage)) for x in p)
+                key = (round(tot_val / len(p), 9), -len(p), -int(target))
+                if best_key is None or key > best_key:
+                    best_key = key
+                    best_p = p
+            if best_p is None:
+                break
+            c.update(best_p)
+        return c
+
+    cur: set[str] = set()
+    out: dict[str, list[str]] = {}
+    for stage, budget in CAMPAIGN_BUDGETS:
+        excl: set[str] = set()
+        if stage == "1":
+            excl |= v10.JEWEL_NODES
+        if stage in ("1", "2", "3", "4", "5"):
+            excl |= act6_reserved
+        allowed = (anchor_set - excl) | {v10.START_ID}
+
+        # Phase 1: route priority targets (notables & sockets) that fit remaining budget
+        for target in prio:
+            if target in cur or target not in allowed:
+                continue
+            rem = budget - len(cur)
+            if rem <= 0:
+                break
+            p = prog.path_within_allowed(cur | {v10.START_ID}, target, allowed, v10.ADJ, include_src=False)
+            if p is not None and len(p) <= rem:
+                cur.update(p)
+
+        # Phase 2: greedy non-attr path fill (provably zero dead-end attr leaves!)
+        filled = _greedy_non_attr_fill(cur, budget, allowed, stage)
+        if len(filled) < budget:
+            best_alt = filled
+            best_alt_score = -1e18
+            rem0 = budget - len(cur)
+            for target in non_attr_all:
+                if target in cur or target not in allowed:
+                    continue
+                p = prog.path_within_allowed(cur | {v10.START_ID}, target, allowed, v10.ADJ, include_src=False)
+                if p is None or len(p) <= 1 or len(p) > rem0:
+                    continue
+                cand = _greedy_non_attr_fill(cur | set(p), budget, allowed, stage)
+                cand_score = sum(_camp_score(x, stage) for x in cand)
+                if len(cand) > len(best_alt) or (len(cand) == len(best_alt) and cand_score > best_alt_score):
+                    best_alt = cand
+                    best_alt_score = cand_score
+            filled = best_alt
+        cur = filled
+        if not prog.verify_connected(cur, v10.START_ID, v10.ADJ):
+            raise RuntimeError(f"Campaign Act {stage} tree failed connectivity verification")
+        out[stage] = sorted(cur, key=int)
+    return out
 
 
 def nested_prune_endgame(
@@ -667,7 +764,7 @@ def optimize_invoker_jewels(
 
     for s_idx, sid in enumerate(sockets):
         cands = _generate_socket_jewel_candidates(t, sid, base_list, geom=g, amulet_anoint=amulet_anoint)
-        scored_cands: list[tuple[float, float, je.Jewel, tuple[str, ...]]] = []
+        scored_cands: list[tuple[float, float, int, je.Jewel, tuple[str, ...]]] = []
         for jw, disc in cands:
             trial_base = base_list
             if disc:
@@ -690,8 +787,9 @@ def optimize_invoker_jewels(
             if r is None:
                 continue
             raw_sc = float(r["score"])
+            pool_val = int(r["defenses"]["pool"])
             sc_val = raw_sc + (0.0 if passes_hard_acceptance(r, t) else -5000.0)
-            scored_cands.append((sc_val, raw_sc, jw, disc))
+            scored_cands.append((sc_val, raw_sc, pool_val, jw, disc))
             price_d = je.estimate_jewel_price_div(
                 jw,
                 geom=g,
@@ -709,24 +807,40 @@ def optimize_invoker_jewels(
                     "est_price_div": round(price_d, 2),
                     "socket_nid": sid,
                 }
-        # Keep top passing candidates AND top raw-score candidates per family so high-DPS uniques
-        # (Prism +3, Against the Darkness, Megalomaniac) can pair with defensive jewels (Heart of the Well,
-        # From Nothing -> Patient Barrier) in the joint combinatorial search!
-        scored_cands.sort(key=lambda x: (-round(x[0], 9), x[2].family))
+        # Keep top passing candidates, top raw-score per family, highest-Pool anchor, AND sustain rares
+        # so high-DPS uniques (Prism +3, Against the Darkness, Megalomaniac) can pair with defensive &
+        # sustain jewels (Heart of the Well, Sustain Sapphire) in the joint combinatorial search!
+        scored_cands.sort(key=lambda x: (-round(x[0], 9), x[3].family))
         top_list: list[tuple[je.Jewel, tuple[str, ...]]] = []
         seen_jw: set[tuple] = set()
-        for _, _, jw, disc in scored_cands[: max(3, top_per_socket // 2)]:
+        for _, _, _, jw, disc in scored_cands[: max(3, top_per_socket // 2)]:
             key = (jw, disc)
             if key not in seen_jw:
                 seen_jw.add(key)
                 top_list.append(key)
+        # Always include highest-Pool candidate on this socket (e.g. Heart of the Well +ES Body Armour)
+        if scored_cands:
+            _, _, _, best_pool_jw, best_pool_disc = max(scored_cands, key=lambda x: (x[2], round(x[1], 9)))
+            if (best_pool_jw, best_pool_disc) not in seen_jw:
+                seen_jw.add((best_pool_jw, best_pool_disc))
+                top_list.append((best_pool_jw, best_pool_disc))
+        # Always include sustain rare Sapphire (mana_regen_pct) so multi-socket sustain synergies survive Stage 1
+        for _, _, _, jw, disc in scored_cands:
+            if (
+                isinstance(jw, je.StandardRareJewel)
+                and any(m.stat_key == "mana_regen_pct" for m in jw.mods)
+                and (jw, disc) not in seen_jw
+            ):
+                seen_jw.add((jw, disc))
+                top_list.append((jw, disc))
+                break
         best_by_fam_raw: dict[str, tuple[float, je.Jewel, tuple[str, ...]]] = {}
-        for _, raw_sc, jw, disc in scored_cands:
+        for _, raw_sc, _, jw, disc in scored_cands:
             prev_f = best_by_fam_raw.get(jw.family)
             if prev_f is None or raw_sc > prev_f[0]:
                 best_by_fam_raw[jw.family] = (raw_sc, jw, disc)
         for _, jw, disc in sorted(best_by_fam_raw.values(), key=lambda x: -round(x[0], 9)):
-            if len(top_list) >= top_per_socket + 3:
+            if len(top_list) >= top_per_socket + 4:
                 break
             key = (jw, disc)
             if key not in seen_jw:
