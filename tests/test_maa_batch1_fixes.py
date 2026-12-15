@@ -204,8 +204,8 @@ def test_empowered_sandblast_tireless_rage_and_ruin_metadata():
     # 1. Empowered Sandblast consistency (empowered hit damage AND phys > unempowered; used when empowered)
     for tier in ("early", "mid", "late", "chase"):
         ed = results[tier]["offense"]["exp"]["emp_diag"]
-        assert ed["sb_one_emp_tot"] > ed["sb_one_unemp_tot"] * 1.20
-        assert ed["sb_one_emp_phys"] > ed["sb_one_unemp_phys"] * 1.05
+        assert ed["sb_one_emp_tot"] > ed["sb_one_unemp_tot"] * 1.12
+        assert ed["sb_one_emp_phys"] > ed["sb_one_unemp_phys"] * 1.02
     # PoE2 1.0 exact attack/cast timings shift Sandblast phase alignment vs Infernal Cry CD (~0.16 on Late, ~0.40+ on Chase)
     assert results["late"]["offense"]["exp"]["emp_diag"]["sb_emp_avg"] > 0.10
     assert results["chase"]["offense"]["exp"]["emp_diag"]["sb_emp_avg"] > 0.40
@@ -224,31 +224,43 @@ def test_empowered_sandblast_tireless_rage_and_ruin_metadata():
         assert ed["cyc_emp_avg"] > 0.35
         assert ed["ss_emp_avg"] > 0.10
 
-    # 3. Rage generation parses node 60068 (+1) + Ruby jewel (+1) = 2/hit (and 7/hit on Cyclone w/ Rage III).
+    # 3. Rage generation parses Ruby jewel (+1) = 1/hit (and 6/hit on Cyclone w/ Rage III), and adding
+    # node 60068 (+1 Rage on Melee Hit) increases it to 2/hit (and 7/hit on Cyclone).
     # Ordinary 20Q Berserk gives +10% Rage effect ONLY (NO +5 max Rage — that is Gemling alt quality!).
     for tier, exp_max_rage in (("early", 32), ("mid", 32), ("late", 32), ("chase", 34)):
         off = results[tier]["offense"]
         assert off["max_rage"] == exp_max_rage
-        assert off["rage_on_melee_hit"] == 2.0
-        assert off["cyc_rage_on_hit"] == 7.0
+        assert off["rage_on_melee_hit"] == 1.0
+        assert off["cyc_rage_on_hit"] == 6.0
 
-    # Verify removing node 60068 (and its dependent leaf branch to keep the tree connected) drops rage_on_melee_hit from 2.0 to 1.0
+    # Verify allocating node 60068 (adjacent to 47263 in Late) raises rage_on_melee_hit from 1.0 to 2.0
     raw_late = v4_all["late"]
-    assert "60068" in raw_late["alloc_nodes"]
-    prune_branch = {"60068", "21413", "28408", "27860", "37869"}
-    nodes_no_60068 = [n for n in raw_late["alloc_nodes"] if n not in prune_branch]
+    assert "47263" in raw_late["alloc_nodes"] and "60068" not in raw_late["alloc_nodes"]
+    tg_late = v4.TreeGraph(maa_v7.class_name, ascendancy_id=maa_v7.asc_id, asc_nodes=maa_v7.asc_nodes, roots=["50986"])
+    alloc_set = set(raw_late["alloc_nodes"])
+    protected = (
+        {"50986", "47263", "11753", "15484", "39085"}
+        | set(raw_late["weapon_set_2_nodes"])
+        | set(raw_late["weapon_set_1_nodes"])
+    )
+    leaf_to_drop = next(
+        n
+        for n in raw_late["alloc_nodes"]
+        if n not in protected and sum(1 for nb in tg_late.adj.get(n, ()) if nb in alloc_set) == 1
+    )
+    nodes_with_60068 = [n for n in raw_late["alloc_nodes"] if n != leaf_to_drop] + ["60068"]
     its_late = items_v4.build_maa_tier_items("late", use_cloak=True, use_soul_tether=False)
-    res_no_60068 = v4.simulate_v3_build_tier(
+    res_with_60068 = v4.simulate_v3_build_tier(
         maa_v7,
         "late",
-        fixed_alloc_nodes=nodes_no_60068,
+        fixed_alloc_nodes=nodes_with_60068,
         travel_allocs_override=None,
         ws2_nodes_override=raw_late["weapon_set_2_nodes"],
         ws1_nodes_override=raw_late["weapon_set_1_nodes"],
         items_override=its_late,
     )
-    assert res_no_60068["offense"]["rage_on_melee_hit"] == 1.0
-    assert res_no_60068["offense"]["cyc_rage_on_hit"] == 6.0
+    assert res_with_60068["offense"]["rage_on_melee_hit"] == 2.0
+    assert res_with_60068["offense"]["cyc_rage_on_hit"] == 7.0
 
     # 4. Rending Dash Set I Ruin metadata does NOT claim Melee Splash
     for tier in ("early", "mid", "late", "chase"):

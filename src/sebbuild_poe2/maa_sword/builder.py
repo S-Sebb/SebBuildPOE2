@@ -21,6 +21,10 @@ from sebbuild_poe2.core import mechanics as M
 from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.core import progression as PR
 from sebbuild_poe2.core import stage_export as SE
+from sebbuild_poe2.core import tree_audit as TA
+from sebbuild_poe2.core import tree_opt_helpers as TOH
+from sebbuild_poe2.core import tree_parser as TP
+from sebbuild_poe2.core import validators as VAL
 from sebbuild_poe2.core.tree_graph import TreeGraph
 from sebbuild_poe2.core.versions import get_build_manifest
 from sebbuild_poe2.maa_sword import engine as v4
@@ -128,21 +132,104 @@ def verify_connected(nodes: list[str], tg: TreeGraph, root: str = DUELIST_ROOT) 
     PR.verify_connected(nodes, root, tg.adj, strict=True)
 
 
+def build_campaign_jewels(stage_num: int, alloc_nodes: Sequence[str]) -> tuple[je.Jewel, ...]:
+    """Build legal 1-desired-mod campaign standard jewels for Act 2–6 sockets (strictly 0 in Act 1).
+
+    Every returned jewel is a `StandardRareJewel` with exactly 1 PoE2DB-verified mod within `"early"` roll caps
+    and passes `core.validators.validate_campaign_jewel_socket_legality`.
+    """
+    alloc_list = [str(n) for n in alloc_nodes]
+    if stage_num < VAL.CAMPAIGN_JEWEL_MIN_ACT:
+        errs = VAL.validate_campaign_jewel_socket_legality(stage_num, alloc_list, (), nodes_by_id=RAW_NODES)
+        assert not errs, f"Act {stage_num} campaign jewel socket violation: {errs}"
+        return ()
+
+    alloc_sockets = sorted(
+        (nid for nid in set(alloc_list) if RAW_NODES.get(nid, {}).get("isJewelSocket")),
+        key=int,
+    )
+    if not alloc_sockets:
+        return ()
+
+    pool = je.load_standard_rare_jewel_pool()
+    spec = pool["Ruby"][je.canonical_rare_jewel_stat_key("inc_sword")]
+    roll_val = TOH.realistic_roll_value(spec.min_val, spec.max_val, "early", step=1.0)
+    rq = v4.compute_rare_mod_roll_quality("Ruby", "inc_sword", roll_val)
+    jewels = tuple(
+        je.StandardRareJewel(
+            "Ruby",
+            sid,
+            (je.RareJewelMod("inc_sword", roll_val, spec.affix_type, rq),),
+        )
+        for sid in alloc_sockets
+    )
+    errs = VAL.validate_campaign_jewel_socket_legality(stage_num, alloc_list, jewels, nodes_by_id=RAW_NODES)
+    assert not errs, f"Act {stage_num} campaign jewel validation failed: {errs}"
+    return jewels
+
+
+def _campaign_1mod_jewel_score(stage_lbl: str) -> float:
+    """Exact `core.tree_audit` boss+clear score of our legal 1-desired-mod campaign Ruby (`inc_sword`)."""
+    prof = dataclasses.replace(TP.MAA_2H_SWORD_PROFILE, uses_blood_magic=False)
+    pool = je.load_standard_rare_jewel_pool()
+    spec = pool["Ruby"][je.canonical_rare_jewel_stat_key("inc_sword")]
+    roll_val = round(TOH.realistic_roll_value(spec.min_val, spec.max_val, "early", step=1.0))
+    pnode = TP._parse_single_node_cached(
+        "maa_camp_1mod_jewel",
+        "small",
+        "Campaign 1-Mod Ruby",
+        (f"{roll_val}% increased Damage with Swords",),
+        prof,
+    )
+    bd = TA.score_node_boss_clear(pnode, prof)
+    w_clear = 1.1 if stage_lbl in ("Act 1", "Act 2", "Act 3") else 0.7
+    return bd.boss_score + w_clear * bd.clear_score + 0.5 * bd.defence_score + 0.8 * bd.utility_score - bd.penalty_score
+
+
 def grow_campaign_inside_early(
     early_nodes: list[str],
     tg: TreeGraph,
     ws1_nodes: list[str] | None = None,
     ws2_nodes: list[str] | None = None,
 ) -> dict[int, list[str]]:
-    """Grow strictly monotonic 0-respec Act 1..6 trees inside `early_nodes` via `core.progression`."""
+    """Grow strictly monotonic 0-respec Act 1..6 trees inside `early_nodes` with cluster-aware lookahead.
+
+    Act 1 strictly forbids allocating any jewel socket (`0` sockets, `0` jewels). Acts 2–6 allow jewel sockets
+    whenever a realistic 1-desired-mod standard jewel beats competing passives on the 0-respec campaign tree,
+    and every Act 1–6 completes whole notable/socket clusters instead of stranding travel stubs in Act 6.
+    """
     early_set = set(early_nodes)
     ws2_set = {str(u) for u in (ws2_nodes or ())}
     ws1_set = {str(u) for u in (ws1_nodes or ())}
-    ws1_attach = [nb for u in sorted(ws1_set, key=int) for nb in sorted(tg.adj.get(u, ()), key=int) if nb in early_set]
+    jewel_sockets = {nid for nid in early_set if RAW_NODES.get(nid, {}).get("isJewelSocket")}
+    ws1_attach = {nb for u in ws1_set for nb in tg.adj.get(u, ()) if nb in early_set}
+    jewel_score_early = _campaign_1mod_jewel_score("Act 2")
+    jewel_score_late = _campaign_1mod_jewel_score("Act 4")
 
-    def _camp_score(nid: str, stage_lbl: str) -> float:
-        if RAW_NODES.get(nid, {}).get("isJewelSocket"):
-            return -50.0
+    # Build shortest-path parent map inside `early_set` rooted at DUELIST_ROOT
+    parent: dict[str, str | None] = {DUELIST_ROOT: None}
+    q = [DUELIST_ROOT]
+    for u in q:
+        for nb in sorted(tg.adj.get(u, ()), key=int):
+            if nb in early_set and nb not in parent:
+                parent[nb] = u
+                q.append(nb)
+
+    def _path_to_root(nid: str) -> list[str]:
+        path: list[str] = []
+        cur: str | None = nid
+        while cur is not None and cur != DUELIST_ROOT:
+            path.append(cur)
+            cur = parent.get(cur)
+        path.reverse()
+        return path
+
+    def _node_val(nid: str, stage_lbl: str) -> float:
+        nd = RAW_NODES.get(nid, {})
+        if nd.get("isJewelSocket"):
+            if stage_lbl == "Act 1":
+                return -1e6
+            return jewel_score_early if stage_lbl in ("Act 2", "Act 3") else jewel_score_late
         bd = v4r._score_maa_passive_node_breakdown(nid, has_blood_magic=False)
         w_clear = 1.1 if stage_lbl in ("Act 1", "Act 2", "Act 3") else 0.7
         return (
@@ -154,17 +241,102 @@ def grow_campaign_inside_early(
         )
 
     stage_budgets = [("Act 1", 19), ("Act 2", 36), ("Act 3", 56), ("Act 4", 70), ("Act 5", 80), ("Act 6", 89)]
-    excluded = {"Act 1": ws2_set} if ws2_set else None
-    grown = PR.grow_campaign_progression(
-        early_nodes,
-        stage_budgets,
-        DUELIST_ROOT,
-        tg.adj,
-        priority_order=ws1_attach or None,
-        score_fn=_camp_score,
-        excluded_nodes_by_stage=excluded,
-    )
-    out = {i: grown[f"Act {i}"] for i in range(1, 7)}
+    alloc: set[str] = set()
+    out: dict[int, list[str]] = {}
+
+    for act_idx, (stage_lbl, budget) in enumerate(stage_budgets, start=1):
+        forbidden = (ws2_set | jewel_sockets) if act_idx == 1 else set()
+
+        # In Act 1/2, first ensure WS1 attachment anchor(s) are connected so Set I stays connected from Act 2 onward
+        if act_idx == 1 and ws1_attach:
+            for anc in sorted(ws1_attach, key=int):
+                p = [n for n in _path_to_root(anc) if n not in alloc]
+                if p and not (set(p) & forbidden) and len(alloc) + len(p) <= budget:
+                    alloc.update(p)
+
+        # Repeatedly complete the highest value-per-point Notable/JewelSocket cluster that fits in remaining budget
+        while len(alloc) < budget:
+            rem = budget - len(alloc)
+            # In Act 2/4/6, guarantee enough travel/attribute budget before finishing remaining points
+            tr_now = sum(1 for n in alloc if RAW_NODES.get(n, {}).get("isGenericAttribute"))
+            min_tr_by_act = {2: 18, 4: 29, 6: 39}
+            need_tr = max(0, min_tr_by_act.get(act_idx, 0) - tr_now)
+
+            best_path: list[str] | None = None
+            best_score = -1e18
+            for target in sorted(early_set - alloc, key=int):
+                nd = RAW_NODES.get(target, {})
+                if not (nd.get("isNotable") or nd.get("isJewelSocket")):
+                    continue
+                if target in forbidden:
+                    continue
+                step_path = [n for n in _path_to_root(target) if n not in alloc]
+                if not step_path or len(step_path) > rem or (set(step_path) & forbidden):
+                    continue
+                # If Act 2/4 still needs travel nodes, prefer paths that contribute travel nodes
+                tr_gain = sum(1 for n in step_path if RAW_NODES.get(n, {}).get("isGenericAttribute"))
+                if need_tr > tr_gain and rem - len(step_path) < (need_tr - tr_gain):
+                    continue
+                # Cluster efficiency = sum of node values along path / steps (with slight bonus for finishing notables/sockets)
+                val_sum = sum(_node_val(n, stage_lbl) for n in step_path)
+                if need_tr > 0:
+                    val_sum += 18.0 * min(need_tr, tr_gain)
+                # Slightly favor 1-mod jewel sockets in Act 2..6 so Act 2/3 unlocks the first socket early
+                if nd.get("isJewelSocket") and act_idx >= 2:
+                    val_sum += 12.0
+                eff = val_sum / len(step_path)
+                if eff > best_score:
+                    best_score = eff
+                    best_path = step_path
+
+            if best_path is not None:
+                alloc.update(best_path)
+                continue
+
+            # No full notable/socket cluster fits in remaining `rem` points: advance 1 connected step toward the best
+            # remaining target (preferring travel nodes in Act 2 if still needed)
+            frontier = [
+                nb
+                for u in (alloc | {DUELIST_ROOT})
+                for nb in sorted(tg.adj.get(u, ()), key=int)
+                if nb in early_set and nb not in alloc and nb not in forbidden
+            ]
+            if not frontier:
+                break
+            # Compute lookahead score for each frontier node based on best descendant notable/socket
+            rem_targets = [
+                t
+                for t in (early_set - alloc - forbidden)
+                if RAW_NODES.get(t, {}).get("isNotable") or RAW_NODES.get(t, {}).get("isJewelSocket")
+            ]
+            target_paths = {t: [n for n in _path_to_root(t) if n not in alloc] for t in rem_targets}
+
+            def _step_rank(
+                nb: str,
+                *,
+                _stage_lbl: str = stage_lbl,
+                _need_tr: int = need_tr,
+                _target_paths: dict[str, list[str]] = target_paths,
+            ) -> tuple[float, int]:
+                sc = _node_val(nb, _stage_lbl)
+                if _need_tr > 0 and RAW_NODES.get(nb, {}).get("isGenericAttribute"):
+                    sc += 50.0
+                best_desc = 0.0
+                for t, tp_nodes in _target_paths.items():
+                    if nb in tp_nodes:
+                        best_desc = max(best_desc, _node_val(t, _stage_lbl) / max(1, len(tp_nodes)))
+                return (sc + 0.8 * best_desc, -int(nb))
+
+            alloc.add(max(set(frontier), key=_step_rank))
+
+        assert len(alloc) == budget, f"{stage_lbl}: expected {budget} nodes, got {len(alloc)}"
+        out[act_idx] = sorted(alloc, key=int)
+        verify_connected(out[act_idx], tg)
+
+    for i in range(1, 7):
+        camp_jwls = build_campaign_jewels(i, out[i])
+        errs = VAL.validate_campaign_jewel_socket_legality(i, out[i], camp_jwls, nodes_by_id=RAW_NODES)
+        assert not errs, f"Act {i} campaign jewel legality error: {errs}"
     for i in range(1, 6):
         M.assert_stage_respec_legal(
             f"Act {i} → Act {i + 1}",
@@ -421,7 +593,7 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
             (
                 "War Banner",
                 ["Prolonged Duration II", "Magnified Area I"],
-                "<rgb(110, 195, 255)>{30 精魂：}滿 100 榮耀插旗，獲得 +25% 更多攻擊傷害、+25% 攻速與 +50% 命中值。",
+                "<rgb(110, 195, 255)>{30 精魂：}滿 100 榮耀插旗，獲得 +25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
             ),
         ]
     if stage_num == 4:
@@ -462,7 +634,7 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
             (
                 "War Banner",
                 ["Prolonged Duration II", "Magnified Area II"],
-                "<rgb(110, 195, 255)>{30 精魂：}滿 100 榮耀插旗。",
+                "<rgb(110, 195, 255)>{30 精魂：}滿 100 榮耀插旗，獲得 +25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
             ),
         ]
     if stage_num in (5, 6):
@@ -500,7 +672,7 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
             (
                 "War Banner",
                 ["Prolonged Duration II", "Magnified Area II"],
-                "<rgb(110, 195, 255)>{30 精魂：}滿 100 榮耀插旗。",
+                "<rgb(110, 195, 255)>{30 精魂：}滿 100 榮耀插旗，獲得 +25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
             ),
         ]
     if stage_num == 7:
@@ -549,7 +721,7 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
             (
                 "War Banner",
                 ["Prolonged Duration I", "Magnified Area II"],
-                "<rgb(110, 195, 255)>{27 精魂（20% 品質）：}滿 100 榮耀插旗，+25% 更多傷害、+25% 攻速與 +50% 命中值。",
+                "<rgb(110, 195, 255)>{27 精魂（20% 品質）：}滿 100 榮耀插旗，+25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
             ),
         ]
 
@@ -627,7 +799,7 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
         (
             "War Banner",
             ["Prolonged Duration II", "Magnified Area II"],
-            "<rgb(110, 195, 255)>{27 精魂（20% 品質）：}滿 100 榮耀插旗，+25% 更多傷害、+25% 攻速與 +50% 命中值。",
+            "<rgb(110, 195, 255)>{27 精魂（20% 品質）：}滿 100 榮耀插旗，+25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
         ),
     ]
     if include_berserk:
@@ -739,6 +911,7 @@ ZH_NOTABLE_MAP: dict[str, str] = {
     "Champion of Sarn": "薩恩之冠",
     "Champion of Theopolis": "費歐普羅斯之冠",
     "Colossal Weapon": "巨型武器",
+    "Combat Prowess": "精準果斷",
     "Concussive Attack": "連續攻擊",
     "Cooked": "熟透",
     "Crushing Fear": "死懼碎擊",
@@ -777,6 +950,7 @@ ZH_NOTABLE_MAP: dict[str, str] = {
     "Price of Freedom": "自由之代價",
     "Pure Chaos": "純粹混沌",
     "Pure Power": "純粹力量",
+    "Rapid Strike": "迅捷打擊",
     "Reaching Strike": "延伸打擊",
     "Reinvigoration": "重新振作",
     "Sand in the Eyes": "迷眼飛沙",
@@ -1745,10 +1919,13 @@ def export_endgame_stage_with_jewels(
         if min(s1, s2) >= need_s and min(d1, d2) >= need_d and min(i1, i2) >= need_i:
             break
         sh_str = [k for k in sorted(sub2, key=int) if sub2[k] == "str" and k not in set(ws2_nodes)]
+        sh_dex = [k for k in sorted(sub2, key=int) if sub2[k] == "dex" and k not in set(ws2_nodes)]
         if min(d1, d2) < need_d and sh_str:
             tmap[sh_str[0]] = "dex"
         elif min(i1, i2) < need_i and sh_str:
             tmap[sh_str[0]] = "int"
+        elif min(s1, s2) < need_s and sh_dex:
+            tmap[sh_dex[0]] = "str"
         else:
             break
 
@@ -1884,12 +2061,16 @@ def sync_endgame_with_monotonic_travel(
     m_jewels, m_disc = _deserialize_stage_jewels(M_raw)
     l_jewels, l_disc = _deserialize_stage_jewels(L_raw)
     c_jewels, c_disc = _deserialize_stage_jewels(C_raw)
-    stage_jewel_extras = {
+    stage_jewel_extras: dict[int, tuple[Sequence[je.Jewel] | None, list[str], str | None]] = {
         7: (e_jewels, e_disc, _saved_stage_anoint(E_raw, e_jewels)),
         8: (m_jewels, m_disc, _saved_stage_anoint(M_raw, m_jewels)),
         9: (l_jewels, l_disc, _saved_stage_anoint(L_raw, l_jewels)),
         10: (c_jewels, c_disc, _saved_stage_anoint(C_raw, c_jewels)),
     }
+    for act_i in range(1, 7):
+        camp_jwls = build_campaign_jewels(act_i, camp_trees[act_i])
+        if camp_jwls:
+            stage_jewel_extras[act_i] = (camp_jwls, [], None)
 
     early_items = v4s.build_maa_tier_items("early", use_cloak=True, use_soul_tether=False)
     mid_items = v4s.build_maa_tier_items("mid", use_cloak=True, use_soul_tether=False)
@@ -1960,7 +2141,7 @@ def sync_endgame_with_monotonic_travel(
                     snum,
                     an,
                     max(126, e_agg["req_str"], gs, ps),
-                    max(86, e_agg["req_dex"], gd, pd),
+                    max(86, e_agg["req_dex"], gd, pd) + 5,
                     max(37, e_agg["req_int"], gi, pi),
                     eg_s,
                     eg_d,
@@ -2089,10 +2270,15 @@ def sync_endgame_with_monotonic_travel(
         sh_str = [
             k for k in sorted(c_tplan, key=int) if c_tplan[k] == "str" and k not in set(C_raw["weapon_set_2_nodes"])
         ]
+        sh_dex = [
+            k for k in sorted(c_tplan, key=int) if c_tplan[k] == "dex" and k not in set(C_raw["weapon_set_2_nodes"])
+        ]
         if min(d1, d2) < c_req_d and sh_str:
             c_tplan[sh_str[0]] = "dex"
         elif min(i1, i2) < c_req_i and sh_str:
             c_tplan[sh_str[0]] = "int"
+        elif min(s1, s2) < c_req_s and sh_dex:
+            c_tplan[sh_dex[0]] = "str"
         else:
             break
     C = v4.simulate_v3_build_tier(
@@ -2302,14 +2488,16 @@ def main() -> None:
     prev_shared = set(camp_trees[1])
     for s_c in range(2, 7):
         c_set = set(camp_trees[s_c])
+        camp_js_prot = {n for n in c_set if RAW_NODES.get(n, {}).get("isJewelSocket")}
         if set(ws2_end).issubset(c_set) and not (prev_shared & set(ws2_end)):
             ws2_by_stage[s_c] = list(ws2_end)
         else:
             ws2_by_stage[s_c] = v4r.pick_leaf_ws2_6(
-                camp_trees[s_c], DUELIST_ROOT, tg, ws1_attach_prot | prev_shared, set(ws2_end)
+                camp_trees[s_c], DUELIST_ROOT, tg, ws1_attach_prot | prev_shared | camp_js_prot, set(ws2_end)
             )
         prev_shared = c_set - set(ws2_by_stage[s_c])
 
+    geom_camp = je.get_default_geometry()
     pob_stage_specs: list[SE.PobStageSpec] = []
     stage_built: list[dict] = []
     for snum, sname, slug, clv, pts, asc_pts, max_st, sp_cap, alloc_nodes, end_r, gear_list, guide_txt in STAGES:
@@ -2318,11 +2506,20 @@ def main() -> None:
         sbar = stage_skill_bar(snum, end_r)
         st_j_load, st_j_disc, st_j_anoint = stage_jewel_extras.get(snum, (None, None, None))
         st_disc_list = sorted({str(n) for n in (st_j_disc or ())}, key=int)
+        if snum <= 6:
+            camp_errs = VAL.validate_campaign_jewel_socket_legality(
+                snum, alloc_nodes, st_j_load or (), nodes_by_id=RAW_NODES
+            )
+            assert not camp_errs, f"Act {snum} failed campaign jewel legality gate: {camp_errs}"
+            if st_j_load:
+                gear_list = [v4.jewel_to_item_summary(jw, i + 1, geom_camp) for i, jw in enumerate(st_j_load)]
         if snum == 1:
             tmap, ts, td, ti = eval_stage_attrs(alloc_nodes, act1_travel_plan, 0.0, 0.0, 0.0)
             ws1_nodes, ws2_nodes = [], []
         elif snum <= 6:
-            tmap, ts, td, ti = eval_stage_attrs(alloc_nodes, monotonic_travel_plan, 0.0, 0.0, 0.0)
+            tmap, ts, td, ti = eval_stage_attrs(
+                alloc_nodes, monotonic_travel_plan, 0.0, 0.0, 0.0, jewel_loadout=st_j_load
+            )
             ws1_nodes, ws2_nodes = list(ws1_perm), list(ws2_by_stage[snum])
         else:
             gs_v, gd_v, gi_v = synced["gear_attrs"][snum]

@@ -686,8 +686,28 @@ def test_war_banner_duration_derived_from_base_10s_and_prolonged_duration(maa_sa
     assert "Prolonged Duration II" in bar_late["War Banner"]
 
 
-def test_builder_main_preserves_existing_outputs_on_validation_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_builder_main_preserves_existing_outputs_on_validation_error(
+    maa_saved, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
     """`builder.main()` validates all stages BEFORE touching disk — failing configs never wipe existing `.build` files."""
+    bad_saved = json.loads(json.dumps(maa_saved))
+    bad_early_sock = bad_saved["early"]["alloc_jewel_sockets"][0]
+    bad_saved["early"]["jewel_summary"] = {
+        "tier": "early",
+        "jewels": [
+            E.serialize_jewel(
+                je.StandardRareJewel(
+                    "Emerald",
+                    bad_early_sock,
+                    mods=(je.RareJewelMod("inc_attack", 12.0, "prefix", 1.0),),
+                )
+            )
+        ],
+        "disconnected_nodes": [],
+    }
+    bad_res_path = tmp_path / "bad_results.json"
+    bad_res_path.write_text(json.dumps(bad_saved))
+
     tmp_root = tmp_path / "maa_fail"
     tmp_stages = tmp_root / "stages"
     tmp_pob = tmp_root / "pob2"
@@ -696,13 +716,13 @@ def test_builder_main_preserves_existing_outputs_on_validation_error(tmp_path: P
     sentinel = tmp_stages / "Master_at_Arms_Sword_Act_1.build"
     sentinel.write_text('{"sentinel": true}\n')
 
+    monkeypatch.setattr(B, "V4_RES_PATH", bad_res_path)
     monkeypatch.setattr(B, "OUT_ROOT", tmp_root)
     monkeypatch.setattr(B, "OUT_STAGES", tmp_stages)
     monkeypatch.setattr(B, "POB_DIR", tmp_pob)
     monkeypatch.setattr(P, "MAA_POB_DIR", tmp_pob)
     monkeypatch.setattr(sys, "argv", ["builder", "--no-upload"])
 
-    # Shipped pre-PR#23 results.json has an Early Emerald roll exceeding 0.55 cap -> raises ValueError
     with pytest.raises(ValueError, match=r"illegal jewel loadout"):
         B.main()
 
@@ -715,7 +735,7 @@ def test_builder_main_generates_valid_v9_pack_atomically(maa_saved, tmp_path: Pa
     """`builder.main()` builds all 10 schema-valid `.build` files & strict PoB2 XML atomically from v9-legal configs."""
     v9_saved = json.loads(json.dumps(maa_saved))
 
-    # Replace shipped pre-PR#23 jewel payloads with v9 roll-policy-legal jewels across all 4 tiers!
+    # Replace jewel payloads with minimal v9 roll-policy-legal jewels across all 4 tiers!
     def _legal_ruby(sid: str) -> dict:
         return E.serialize_jewel(
             je.StandardRareJewel(
@@ -728,23 +748,23 @@ def test_builder_main_generates_valid_v9_pack_atomically(maa_saved, tmp_path: Pa
             )
         )
 
-    legal_hotw_chase = E.serialize_jewel(
-        je.HeartOfTheWellJewel(
-            socket_nid="15484",
-            prefixes=(
-                je.HeartOfTheWellModRoll("attack_speed_presence", 7.0),
-                je.HeartOfTheWellModRoll("instant_leech", 13.0),
-            ),
-            suffixes=(
-                je.HeartOfTheWellModRoll("crit_damage_bonus", 10.0),
-                je.HeartOfTheWellModRoll("attack_speed", 2.0),
-            ),
-        )
-    )
     for tier_k in ("early", "mid", "late", "chase"):
         socks = [n for n in v9_saved[tier_k]["alloc_nodes"] if je.get_default_geometry().is_regular_jewel_socket(n)]
         if tier_k == "chase":
-            jws = [legal_hotw_chase] + [_legal_ruby(s) for s in socks if s != "15484"]
+            legal_hotw_chase = E.serialize_jewel(
+                je.HeartOfTheWellJewel(
+                    socket_nid=socks[0],
+                    prefixes=(
+                        je.HeartOfTheWellModRoll("attack_speed_presence", 7.0),
+                        je.HeartOfTheWellModRoll("instant_leech", 13.0),
+                    ),
+                    suffixes=(
+                        je.HeartOfTheWellModRoll("crit_damage_bonus", 10.0),
+                        je.HeartOfTheWellModRoll("attack_speed", 2.0),
+                    ),
+                )
+            )
+            jws = [legal_hotw_chase] + [_legal_ruby(s) for s in socks[1:]]
         else:
             jws = [_legal_ruby(s) for s in socks]
         v9_saved[tier_k]["jewel_summary"] = {
@@ -801,15 +821,16 @@ def test_builder_main_generates_valid_v9_pack_atomically(maa_saved, tmp_path: Pa
 def test_ws2_membership_and_resolved_set1_set2_budgets_enforced(maa_saved, maa_blueprints):
     """Set II membership AND both resolved Set I & Set II passive budgets must be strictly validated."""
     early_ws2 = list(maa_saved["early"]["weapon_set_2_nodes"])
-    assert "52392" in early_ws2
+    assert len(early_ws2) == 6
+    drop_ws2 = early_ws2[-1]
 
-    # Repro A: removing 52392 from Early Set II override leaves 94 shared + 6 Set I = 100/99 Set I -> MUST raise!
-    ws2_missing = [n for n in early_ws2 if n != "52392"]
+    # Repro A: removing 1 WS2 node from Early Set II override leaves 94 shared + 6 Set I = 100/99 Set I -> MUST raise!
+    ws2_missing = [n for n in early_ws2 if n != drop_ws2]
     with pytest.raises(ValueError, match=r"Set I passive point budget exceeded"):
         _sim("early", maa_saved, maa_blueprints, ws2_nodes_override=ws2_missing)
 
-    # Repro B: replacing 52392 with isolated Finality (51867) in Set II override -> MUST raise!
-    ws2_isolated = [n for n in early_ws2 if n != "52392"] + ["51867"]
+    # Repro B: replacing 1 WS2 node with isolated Finality (51867) in Set II override -> MUST raise!
+    ws2_isolated = [n for n in early_ws2 if n != drop_ws2] + ["51867"]
     with pytest.raises(ValueError, match=r"Set II node\(s\) not present in allocated passive tree"):
         _sim("early", maa_saved, maa_blueprints, ws2_nodes_override=ws2_isolated)
 
@@ -1078,3 +1099,46 @@ def test_flat_on_hit_recovery_uses_absolute_hit_prob_not_banner_ratio():
     )
     assert res_94["end_pct_exact"] == pytest.approx(59.4, abs=1e-6)
     assert res_94["avg_on_hit_s"] == pytest.approx(9.4, abs=1e-6)
+
+
+def test_maa_campaign_act1_to_act6_jewel_socket_legality(maa_saved):
+    """Act 1 MUST allocate 0 jewel sockets/jewels; Acts 2-6 pass `validate_campaign_jewel_socket_legality` (<=1-mod standard jewel)."""
+    from sebbuild_poe2.core import validators as VAL
+
+    tg = E.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=B.ASC_STAGES[8], roots=[B.DUELIST_ROOT])
+    camp_trees = B.grow_campaign_inside_early(
+        maa_saved["early"]["alloc_nodes"],
+        tg,
+        ws1_nodes=maa_saved["early"]["weapon_set_1_nodes"],
+        ws2_nodes=maa_saved["early"]["weapon_set_2_nodes"],
+    )
+    id2nid = {v["id"]: str(k) for k, v in B.RAW_NODES.items() if str(k).isdigit() and "id" in v}
+    pob_xml = (P.MAA_POB_DIR / "master_at_arms_sword_10stage.xml").read_text(encoding="utf-8")
+
+    act2_to_6_any_socket = False
+    for act_i in range(1, 7):
+        nodes = camp_trees[act_i]
+        jwls = B.build_campaign_jewels(act_i, nodes)
+        errs = VAL.validate_campaign_jewel_socket_legality(f"Act {act_i}", nodes, jwls, nodes_by_id=B.RAW_NODES)
+        assert not errs, f"Act {act_i} campaign jewel legality failed: {errs}"
+
+        doc = json.loads((P.MAA_STAGES_DIR / f"Master_at_Arms_Sword_Act_{act_i}.build").read_text(encoding="utf-8"))
+        shipped_sockets = [
+            id2nid[p["id"]] for p in doc["passives"] if B.RAW_NODES.get(id2nid[p["id"]], {}).get("isJewelSocket")
+        ]
+        if act_i == 1:
+            assert shipped_sockets == [], f"Act 1 must allocate 0 jewel sockets, got {shipped_sockets}"
+            assert jwls == ()
+        else:
+            assert len(jwls) == len(shipped_sockets)
+            for jw in jwls:
+                assert isinstance(jw, je.StandardRareJewel)
+                assert len(jw.mods) <= VAL.CAMPAIGN_JEWEL_MAX_MODS
+            if shipped_sockets:
+                act2_to_6_any_socket = True
+                for sid in shipped_sockets:
+                    p_entry = next(p for p in doc["passives"] if id2nid[p["id"]] == sid)
+                    assert "珠寶：" in p_entry.get("additional_text", "")
+                    assert "劍類傷害提高" in p_entry.get("additional_text", "")
+                    assert f'nodeId="{sid}"' in pob_xml
+    assert act2_to_6_any_socket, "Expected at least one Act 2-6 stage to allocate a campaign jewel socket"

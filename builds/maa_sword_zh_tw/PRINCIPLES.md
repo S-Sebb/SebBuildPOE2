@@ -1,6 +1,6 @@
 # Master at Arms Sword (`maa_sword_zh_tw`) — Build Principles & Modeling Assumptions
 
-> **Build ID:** `maa_sword_zh_tw` · **Build Version:** `v8.0.0` · **SebBuildPOE2:** `v0.1.0` · **Target Game:** Path of Exile 2 `1.0` · **Language:** `zh-TW`
+> **Build ID:** `maa_sword_zh_tw` · **Build Version:** `v9.0.0` · **SebBuildPOE2:** `v0.1.0` · **Target Game:** Path of Exile 2 `1.0` · **Language:** `zh-TW`
 
 This document scopes all **Master at Arms Sword–specific** design principles, confirmed PoE2 1.0 mechanics, Weapon-Lock / Blood Magic / Cloak of Flame architecture rules, official Traditional Chinese (`zh-TW`) BuildPlanner label standards, and **every build-specific modeling assumption and its rationale** audited from `src/sebbuild_poe2/maa_sword/`.
 
@@ -25,9 +25,10 @@ For shared, archetype-agnostic PoE2 1.0 rules and global simulation constants (m
    - `50% of Physical Damage taken as Fire Damage` + `44–50%` Fire Res + `2× Greater Body Rune` (`+150` Life) across all four Endgame tiers increases static Physical Max Hit by `+50–65%` over rare Armour chests while keeping a `-3%` (not `-5%`) Movement Speed penalty (`maa_sword/items_v4.py:133-156`).
 5. **`Bloodied Blade` (`浴血之刃`) Hold & Stance Mechanics:**
    - Verbatim `data/poe2db_1.0/Bloodied_Blade.txt:50,76-83`: whirls forward for `2` slashing Strikes + `1` gore Explosion (`1.5m`, inflicts Bleeding) when expending a Frenzy Charge; **holding (`按住`)** the skill enters `Ready Stance`, or **`Blood Stance`** if it expended a Frenzy Charge (or consumed Parried), empowering `Cyclone` to emit Blood Waves every `0.62s` (scaled by AS) and fueling `Herald of Blood` explosions. `Bloodied Blade` remains on the skill bar across all 10 stages (`maa_sword/early_mid_items.py:22`).
-6. **Zero-Respec Progression (`Act 1 → Late`) & Dead-Branch Hygiene:**
-   - Monotonic passive subset chain `Early (99p) ⊂ Mid (109p) ⊂ Late (116p)` preserving the exact same Set I and Set II branches (`Blood Magic` `39085` only dropped in Early) (`maa_sword/optimizer.py:445-477,544`).
-   - Dead Projectile-only 1–2 node branches (e.g., `13081+44605 Remorseless`) are automatically scrubbed and replaced by melee/crit/speed/life nodes (`maa_sword/optimizer.py:194-251`).
+6. **Zero-Respec Progression (`Act 1 → Late`), Act 2–6 1-Mod Campaign Jewels & Dead-Branch Hygiene:**
+   - Monotonic passive subset chain `Act 1 (19p) ⊂ ... ⊂ Act 6 (89p) ⊂ Early (99p) ⊂ Mid (109p) ⊂ Late (119p)` (`0` respec `Act 1 → Late`, `0` travel flips `Act 1 → Late`, `0` cycles, `0` dead-end attribute leaves) with Chase (`122p`, unlimited `Late → Chase` respec).
+   - **Campaign Jewel Policy (`core.validators.validate_campaign_jewel_socket_legality`):** Act 1 strictly allocates `0` jewel sockets / `0` jewels; Acts 2–6 allow jewel sockets on the 0-respec campaign tree whenever a realistic 1-desired-mod `StandardRareJewel` (`Ruby`, `10% increased Damage with Swords`, `"early"` roll caps) beats competing passives (unlocking socket `11753` in Act 2 and `15484` in Act 4).
+   - **Chase Blood Magic Sustain (`v9.0.0`):** Under true PoE2 1.0 Lv82 `93.16%` leech resistance, Chase solves Blood Magic sustain cleanly (`69.8%` min Life `>= 60%`, `100.0%` end Life, `0` OOM) via a roll-policy-compliant `Heart of the Well` (`13%` Extra Fire + `13%` Instant Leech + `10%` Crit Damage Bonus + `2%` Attack Speed) paired with `Prism of Belief (+3 Worldcutter)` and `Megalomaniac` (`Burning Strikes` + `Honed Blade` + `Direct Approach`), hitting `2,744,924` Exp Boss Steady DPS and `475,177` Clear DPS.
 7. **Official `zh-TW` BuildPlanner Labels & Clean Export Standards:**
    - Stage titles follow clean official Traditional Chinese naming (`萬兵之主雙手劍 第 1 章` .. `萬兵之主雙手劍 第 6 章`, `終局前期`, `終局中期`, `終局後期`, `頂配`) with verbatim `zh-TW` PoE2DB skill/item/unique translations (`滅世天切`, `旋風斬`, `浴血之刃`, `沙塵斬`, `風切突刺`, `煉獄戰吼`, `沙暴衝擊`, `狙擊者印記`, `鮮血之捷`, `戰爭之旗`, `狂戰`, `血之代價`, `烈炎之袍`, `悉妮蔻拉之眼`, `魔血`, `信仰棱鏡`).
    - **Builder standards:** Keep every active skill's support list non-empty (including Act 1 innate `Sword Slash`) and keep tooltips concise without patronizing UI instructions.

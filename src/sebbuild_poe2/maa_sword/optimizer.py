@@ -343,6 +343,70 @@ def _repair_ws1_travel_allocs(
     return repaired
 
 
+def _score_maa_sim_notable(nid: str, eff_nodes: dict[str, dict], *, has_blood_magic: bool = True) -> float:
+    """Simulator-grounded notable score on the exact same scale as `_proxy_score_jewel`."""
+    if str(nid) not in eff_nodes:
+        return -1e9
+    prof, parsed_map = _maa_tree_parsed(has_blood_magic)
+    pnode = parsed_map.get(str(nid))
+    if (
+        pnode is not None
+        and pnode.kind == "notable"
+        and TA.classify_node_relevance(pnode, prof, node_id=str(nid)).status == "architectural_miss"
+    ):
+        return -1e6
+    st, _ = v4.parse_v3_passive_stats([str(nid)], eff_nodes)
+    return (
+        st["inc_crit_dmg"] * 0.48
+        + st["inc_crit"] * 0.25
+        + (st["inc_as"] + st["inc_skill_speed"] + st["frenzy_speed_8s"] * 0.85) * 2.5
+        + (
+            st["inc_attack"]
+            + st["inc_melee"]
+            + st["inc_sword"]
+            + st["inc_2h"]
+            + st["inc_phys"]
+            + st["inc_generic_dmg"]
+            + st["inc_area_dmg"]
+            + st["frenzy_dmg_8s"] * 0.70
+            + st["dmg_per_recent_warcry"] * 0.90
+        )
+        * 0.36
+        + st["inc_empowered"] * 0.32
+        + st["boss_only_dmg"] * 0.36
+        + st["boss_only_crit_dmg"] * 0.48
+        + st["low_life_enemy_hit_dmg"] * 0.14
+        + st["low_life_enemy_crit_dmg"] * 0.19
+        + st["bleeding_enemy_attack_dmg"] * 0.25
+        + st["bleeding_enemy_crit_dmg"] * 0.32
+        + st["extra_chaos"] * 2.2
+        + (
+            st["extra_fire_all"]
+            + st["extra_fire_from_phys"]
+            + st["extra_cold_all"]
+            + st["extra_light_all"]
+            + st["extra_light_from_phys"]
+        )
+        * 1.4
+        + st["max_rage"] * (2.8 if has_blood_magic else 1.8)
+        + st["rage_on_melee_hit"] * 4.5
+        + st["pct_life"] * 2.2
+        + st["flat_life"] * 0.08
+        + st["inc_life_recovery_rate"] * (1.8 if has_blood_magic else 0.3)
+        + st["inc_life_leeched"] * (0.45 if has_blood_magic else 0.15)
+        + st["life_regen_pct"] * (8.0 if has_blood_magic else 1.5)
+        + (st["cost_efficiency"] + st["attack_cost_efficiency"] * 0.85) * (1.0 if has_blood_magic else 0.4)
+        + st["inc_armour"] * 0.10
+        + st["warcry_cdr"] * 0.55
+        + st["inc_cdr"] * 0.55
+        + st["inc_ms"] * 0.45
+        + st["max_fire_res"] * 3.0
+        + st["str"] * 0.12
+        + st["pct_str"] * 1.1
+        - (st["life_cost_inc"] + st["mana_cost_inc"]) * 0.55
+    )
+
+
 def _proxy_score_jewel(
     jewel: je.Jewel,
     disc_nodes: Sequence[str],
@@ -363,19 +427,19 @@ def _proxy_score_jewel(
         return (
             -10.0
             if not disc_nodes
-            else sum(_score_maa_passive_node(n, eff_nodes, has_blood_magic=has_blood_magic) - 10.0 for n in disc_nodes)
+            else sum(_score_maa_sim_notable(n, eff_nodes, has_blood_magic=has_blood_magic) - 5.0 for n in disc_nodes)
         )
     if isinstance(jewel, je.ControlledMetamorphosisJewel):
         if not disc_nodes:
             return -10.0
         return (
-            sum(_score_maa_passive_node(n, eff_nodes, has_blood_magic=has_blood_magic) - 10.0 for n in disc_nodes)
+            sum(_score_maa_sim_notable(n, eff_nodes, has_blood_magic=has_blood_magic) - 5.0 for n in disc_nodes)
             - abs(jewel.all_ele_res_penalty) * 0.25
         )
     if isinstance(jewel, je.MegalomaniacJewel):
         meval = je.evaluate_megalomaniac(jewel, alloc_set, geom, amulet_anoint=amulet_anoint_nid)
         return sum(
-            _score_maa_passive_node(nid, eff_nodes, has_blood_magic=has_blood_magic) for nid in meval.newly_granted_nids
+            _score_maa_sim_notable(nid, eff_nodes, has_blood_magic=has_blood_magic) for nid in meval.newly_granted_nids
         )
     if isinstance(jewel, je.FleshCrucibleJewel):
         ks = geom.canonical_keystone_name(jewel.keystone_name)
@@ -501,6 +565,8 @@ def _generate_maa_socket_candidates(
         ("Ruby", (("max_rage", "prefix"), ("inc_empowered", "prefix"), ("inc_crit_dmg", "suffix"))),
         ("Ruby", (("max_rage", "prefix"), ("inc_melee", "prefix"), ("inc_crit_dmg", "suffix"))),
         ("Ruby", (("max_rage", "prefix"), ("inc_empowered", "prefix"), ("inc_life_leeched", "suffix"))),
+        ("Ruby", (("inc_melee", "prefix"), ("inc_empowered", "prefix"), ("inc_life_leeched", "suffix"))),
+        ("Ruby", (("inc_empowered", "prefix"), ("inc_crit_dmg", "suffix"), ("inc_life_leeched", "suffix"))),
         ("Ruby", (("inc_sword", "prefix"), ("inc_crit_dmg", "suffix"), ("warcry_cdr", "suffix"))),
         ("Ruby", (("max_rage", "prefix"), ("inc_empowered", "prefix"), ("rage_on_melee_hit", "suffix"))),
         ("Emerald", (("inc_attack", "prefix"), ("inc_as", "suffix"), ("inc_crit_dmg", "suffix"))),
@@ -628,6 +694,7 @@ def _generate_maa_socket_candidates(
 
     for k1, k2 in (
         ("small_flat_life", "small_chaos_res"),
+        ("small_flat_life", "notable_spirit"),
         ("notable_extra_fire", "small_flat_life"),
         ("notable_extra_chaos", "small_flat_life"),
         ("notable_extra_fire", "notable_pct_str"),
@@ -635,6 +702,7 @@ def _generate_maa_socket_candidates(
         ("notable_extra_fire", "notable_extra_chaos"),
         ("notable_extra_fire", "notable_extra_cold"),
         ("notable_extra_fire", "notable_spirit"),
+        ("notable_extra_chaos", "notable_spirit"),
     ):
         _add_if_legal(je.AgainstTheDarknessJewel(socket_nid, (_atd_roll(k1), _atd_roll(k2))))
 
@@ -654,11 +722,14 @@ def _generate_maa_socket_candidates(
         (("extra_fire", "armour_body_armour"), ("crit_damage_bonus", "damaging_ailments_faster")),
         (("attack_speed_presence", "extra_fire"), ("crit_damage_bonus", "life_regen_rate")),
         (("attack_speed_presence", "instant_leech"), ("crit_damage_bonus", "damaging_ailments_faster")),
+        (("attack_speed_presence", "instant_leech"), ("crit_damage_bonus", "life_regen_rate")),
         (("attack_speed_presence", "instant_leech"), ("crit_damage_bonus", "attack_speed")),
+        (("extra_fire", "instant_leech"), ("crit_damage_bonus", "life_regen_rate")),
         (("extra_fire", "instant_leech"), ("crit_damage_bonus", "attack_speed")),
         (("attack_speed_presence", "extra_fire"), ("crit_damage_bonus", "attack_speed")),
         (("attack_speed_presence", "skill_speed"), ("crit_damage_bonus", "attack_speed")),
         (("extra_fire", "extra_chaos"), ("crit_damage_bonus", "attack_speed")),
+        (("extra_fire", "extra_chaos"), ("crit_damage_bonus", "life_regen_rate")),
         (("attack_speed_presence", "extra_fire"), ("crit_damage_bonus", "rage_on_melee_hit")),
     ):
         _add_if_legal(
@@ -669,7 +740,7 @@ def _generate_maa_socket_candidates(
             )
         )
 
-    # 6. Megalomaniac (ranked via whole-tree audited `_score_maa_passive_node`)
+    # 6. Megalomaniac (ranked via simulator-grounded `_score_maa_sim_notable`)
     anoint_pool: list[tuple[float, str, str]] = []
     for nid, nobj in geom.anointable_notables.items():
         if nid in alloc_set or (amulet_anoint_nid and nid == amulet_anoint_nid):
@@ -680,8 +751,8 @@ def _generate_maa_socket_candidates(
         min_e_res = min(nst.get("fire_res", 0.0), nst.get("cold_res", 0.0), nst.get("light_res", 0.0))
         if min_e_res < 0.0 and raw_ele_margin + min_e_res < 0.0:
             continue
-        sc = _score_maa_passive_node(nid, eff_nodes, has_blood_magic=has_blood_magic)
-        if sc >= 15.0:
+        sc = _score_maa_sim_notable(nid, eff_nodes, has_blood_magic=has_blood_magic)
+        if sc >= 8.0:
             anoint_pool.append((sc, nid, str(nobj["name"])))
     anoint_pool.sort(key=lambda x: (-x[0], int(x[1])))
     top_nids = [nid for _, nid, _ in anoint_pool[:12]]
@@ -725,12 +796,12 @@ def _generate_maa_socket_candidates(
                 if nid not in alloc_set and (amulet_anoint_nid is None or nid != amulet_anoint_nid)
             ]
             scored_n = sorted(
-                ((_score_maa_passive_node(nid, eff_nodes, has_blood_magic=has_blood_magic), nid) for nid in cand_nodes),
+                ((_score_maa_sim_notable(nid, eff_nodes, has_blood_magic=has_blood_magic), nid) for nid in cand_nodes),
                 key=lambda x: (-x[0], int(x[1])),
             )
-            good_picks = [(sc, nid) for sc, nid in scored_n if sc > 15.0][:eff_max_disc]
+            good_picks = [(sc, nid) for sc, nid in scored_n if sc > 6.0][:eff_max_disc]
             if good_picks:
-                fn_ranked.append((sum(sc - 10.0 for sc, _ in good_picks), ks_nm, tuple(nid for _, nid in good_picks)))
+                fn_ranked.append((sum(sc - 5.0 for sc, _ in good_picks), ks_nm, tuple(nid for _, nid in good_picks)))
             if required_disconnected_nodes:
                 req_in_ks = sorted(required_disconnected_nodes & set(cand_nodes), key=int)
                 if req_in_ks and len(req_in_ks) <= eff_max_disc:
@@ -758,12 +829,12 @@ def _generate_maa_socket_candidates(
                 ]
                 scored_n = sorted(
                     (
-                        (_score_maa_passive_node(nid, eff_nodes, has_blood_magic=has_blood_magic), nid)
+                        (_score_maa_sim_notable(nid, eff_nodes, has_blood_magic=has_blood_magic), nid)
                         for nid in ring_nodes
                     ),
                     key=lambda x: (-x[0], int(x[1])),
                 )
-                good_picks = [(sc, nid) for sc, nid in scored_n if sc > 15.0][:eff_max_disc]
+                good_picks = [(sc, nid) for sc, nid in scored_n if sc > 6.0][:eff_max_disc]
                 req_in_ring = (
                     sorted(required_disconnected_nodes & set(ring_nodes), key=int)
                     if required_disconnected_nodes
@@ -779,7 +850,7 @@ def _generate_maa_socket_candidates(
                         if good_picks:
                             cm_ranked.append(
                                 (
-                                    sum(sc - 10.0 for sc, _ in good_picks) - abs(pen) * 0.25,
+                                    sum(sc - 5.0 for sc, _ in good_picks) - abs(pen) * 0.25,
                                     r_nm,
                                     pen,
                                     tuple(nid for _, nid in good_picks),
@@ -833,6 +904,13 @@ def _generate_maa_socket_candidates(
     for fam in sorted(scored_by_fam):
         scored_by_fam[fam].sort(key=lambda c: (-c.proxy_score, c.price_div))
         _keep(scored_by_fam[fam][0])
+        if len(scored_by_fam[fam]) > 1 and fam in (
+            "heart_of_the_well",
+            "time_lost",
+            "standard_rare",
+            "against_the_darkness",
+        ):
+            _keep(scored_by_fam[fam][1])
     all_rem = [c for fam, lst in scored_by_fam.items() for c in lst[1:]]
     all_rem.sort(key=lambda c: (-c.proxy_score, c.price_div))
     for c in all_rem:
@@ -975,13 +1053,27 @@ def optimize_maa_jewels(
         for cands in per_socket_cands
     ]
 
-    k_comb = 6 if len(sockets) <= 2 else 4
+    k_comb = 8 if len(sockets) <= 2 else 7
     beam_lists: list[list[_JewelCandidate]] = []
     for idx_s, cands in enumerate(per_socket_cands):
-        sub_b = list(cands[:k_comb])
+        # Guarantee family diversity in `beam_lists` so multi-family combinations (e.g. Prism + HotW + Time-Lost)
+        # are ALWAYS explored rather than crowded out by a single family.
+        sub_b: list[_JewelCandidate] = []
+        seen_b: set[int] = set()
+        seen_fams: set[str] = set()
+        for c in cands:
+            if c.jewel.family not in seen_fams:
+                seen_fams.add(c.jewel.family)
+                sub_b.append(c)
+                seen_b.add(id(c))
+        for c in cands:
+            if len(sub_b) >= max(k_comb, len(seen_fams)):
+                break
+            if id(c) not in seen_b:
+                sub_b.append(c)
+                seen_b.add(id(c))
         if prior_disc_req:
-            seen_b = {id(c) for c in sub_b}
-            for c in cands[k_comb:]:
+            for c in cands:
                 if (set(c.disconnected_nodes) & prior_disc_req) and id(c) not in seen_b:
                     sub_b.append(c)
                     seen_b.add(id(c))

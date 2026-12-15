@@ -258,10 +258,7 @@ _CORE_SUSTAIN_MAP: dict[str, str] = {
     "mana_flat": "flat_mana",
     "mana_pct": "pct_mana",
     "mana_regen_pct": "mana_regen_pct",
-    "life_regen_pct": "life_regen_pct",
     "life_regen_flat": "life_regen_flat",
-    "inc_life_regen_rate": "inc_life_regen_rate",
-    "inc_life_leeched": "inc_life_leeched",
     "mana_cost_eff": "mana_cost_eff",
     "cost_efficiency": "cost_efficiency",
     "attack_cost_efficiency": "attack_cost_efficiency",
@@ -310,6 +307,10 @@ _RE_BLEED_CHANCE = re.compile(
 )
 _RE_CRIT_DMG = re.compile(r"\+?(\d+(?:\.\d+)?)% (?:increased|to) Critical Damage Bonus", re.IGNORECASE)
 _RE_LIFE_REC = re.compile(r"(\d+(?:\.\d+)?)% increased Life Recovery rate", re.IGNORECASE)
+_RE_LIFE_LEECHED = re.compile(r"(\d+(?:\.\d+)?)% increased amount of Life Leeched", re.IGNORECASE)
+_RE_LIFE_REGEN_PCT = re.compile(r"Regenerate (\d+(?:\.\d+)?)% of maximum Life per second", re.IGNORECASE)
+_RE_INC_LIFE_REGEN_RATE = re.compile(r"(\d+(?:\.\d+)?)% increased Life Regeneration rate", re.IGNORECASE)
+_RE_RED_LIFE_REGEN_RATE = re.compile(r"(\d+(?:\.\d+)?)% reduced Life Regeneration rate", re.IGNORECASE)
 _RE_GEN_DMG = re.compile(r"(\d+(?:\.\d+)?)% increased Damage", re.IGNORECASE)
 _RE_CRIT8_DMG = re.compile(
     r"(\d+(?:\.\d+)?)% increased Damage if you've dealt a Critical Hit in the past 8 seconds", re.IGNORECASE
@@ -331,6 +332,75 @@ _RE_LESS_AR = re.compile(r"(\d+(?:\.\d+)?)% less Armour", re.IGNORECASE)
 _RE_LESS_EV = re.compile(r"(\d+(?:\.\d+)?)% less Evasion Rating", re.IGNORECASE)
 
 
+_UNMODELED_CONDITIONAL_SUBSTRS: tuple[str, ...] = (
+    "while surrounded",
+    "heavy stunned",
+    "against stunned",
+    "been hit recently",
+    "if you have been hit",
+    "used a flask",
+    "used a life flask",
+    "used a mana flask",
+    "while ignited",
+    "ignited ground",
+    "chilled ground",
+    "shocked ground",
+    "against ignited",
+    "against frozen",
+    "against shocked",
+    "against chilled",
+    "against poisoned",
+    "consuming heat",
+    "skills that have consumed a frenzy charge",
+    "skills that have consumed a power charge",
+    "skills that have consumed an endurance charge",
+    "while shapeshifted",
+    "while in stealth",
+    "while you have a totem",
+    "while affected by herald of",
+    "defend with ",
+    "against demons",
+    "against beasts",
+    "against undead",
+    "against constructs",
+    "spent a frenzy charge recently",
+    "skills used while readied",
+    "empowered attacks gain",
+    "skill that requires glory",
+    "while stationary",
+    "while moving",
+    "while on low life",
+    "while on full life",
+    "while on full mana",
+    "while leeching",
+    "when stunned",
+    "over 1 second",
+    "surrounded area of effect",
+    "area of effect of ground surfaces",
+    "sand disk travel distance",
+    "sand disks have",
+    "warcry skills have",
+    "herald skills have",
+    "ancestrally boosted",
+    "gain up to your maximum rage",
+    "if you have stunned an enemy recently",
+    "if you've stunned",
+    "if you have at least 10 ",
+    "banners also grant",
+)
+
+
+def _filter_modeled_stat_lines(stats: tuple[str, ...]) -> tuple[str, ...]:
+    """Strip unmodeled conditional/off-archetype stat lines before feeding `core.tree_parser`."""
+    kept: list[str] = []
+    for raw_line in stats:
+        joined = " ".join(tp.clean_stat_text(p) for p in raw_line.splitlines()).lower()
+        if any(bad in joined for bad in _UNMODELED_CONDITIONAL_SUBSTRS):
+            continue
+        kept.append(raw_line)
+    return tuple(kept)
+
+
 @functools.lru_cache(maxsize=16384)
 def _parse_maa_node_deltas_cached(
     nid: str,
@@ -340,7 +410,8 @@ def _parse_maa_node_deltas_cached(
     is_dw: bool,
 ) -> tuple[bool, bool, tuple[str, ...], tuple[tuple[str, float], ...], tuple[tuple[str, float], ...]]:
     """Return immutable `(is_travel, is_small_kind, flags, scaled_deltas, unscaled_deltas)` for one node."""
-    pn = tp._parse_single_node_cached(nid, kind, name, stats, tp.MAA_2H_SWORD_PROFILE)
+    modeled_stats = _filter_modeled_stat_lines(stats)
+    pn = tp._parse_single_node_cached(nid, kind, name, modeled_stats, tp.MAA_2H_SWORD_PROFILE)
     if pn.is_travel:
         return True, False, (), (), ()
 
@@ -406,8 +477,6 @@ def _parse_maa_node_deltas_cached(
             scaled["inc_acc"] = scaled.get("inc_acc", 0.0) - fv
         elif dk == "reduced_area_of_effect":
             scaled["inc_aoe"] = scaled.get("inc_aoe", 0.0) - fv
-        elif dk == "reduced_life_regeneration_rate":
-            scaled["inc_life_regen_rate"] = scaled.get("inc_life_regen_rate", 0.0) - fv
         elif dk == "reduced_attributes":
             scaled["pct_attr"] = scaled.get("pct_attr", 0.0) - fv
 
@@ -452,8 +521,17 @@ def _parse_maa_node_deltas_cached(
             ):
                 scaled["inc_life_recovery_rate"] = scaled.get("inc_life_recovery_rate", 0.0) + float(m.group(1))
                 continue
-            if m := _RE_GEN_DMG.fullmatch(s):
-                scaled["inc_generic_dmg"] = scaled.get("inc_generic_dmg", 0.0) + float(m.group(1))
+            if m := _RE_LIFE_LEECHED.fullmatch(s):
+                scaled["inc_life_leeched"] = scaled.get("inc_life_leeched", 0.0) + float(m.group(1))
+                continue
+            if m := _RE_LIFE_REGEN_PCT.fullmatch(s):
+                scaled["life_regen_pct"] = scaled.get("life_regen_pct", 0.0) + float(m.group(1))
+                continue
+            if m := _RE_INC_LIFE_REGEN_RATE.fullmatch(s):
+                scaled["inc_life_regen_rate"] = scaled.get("inc_life_regen_rate", 0.0) + float(m.group(1))
+                continue
+            if m := _RE_RED_LIFE_REGEN_RATE.fullmatch(s):
+                scaled["inc_life_regen_rate"] = scaled.get("inc_life_regen_rate", 0.0) - float(m.group(1))
                 continue
             if m := _RE_CRIT8_DMG.fullmatch(s):
                 scaled["inc_generic_dmg"] = scaled.get("inc_generic_dmg", 0.0) + float(m.group(1))

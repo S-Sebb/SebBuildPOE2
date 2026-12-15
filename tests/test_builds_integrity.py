@@ -329,7 +329,6 @@ def test_offline_rebuilds_are_deterministic_invoker(tmp_path: Path, monkeypatch:
         assert h1 == h0, f"Offline rebuild changed {committed.relative_to(P.REPO_ROOT)}"
 
 
-@pytest.mark.xfail(strict=True, reason="Pending PR #23 MAA v9.0.0 rebuild")
 def test_maa_offline_rebuild_is_deterministic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     from sebbuild_poe2.cli import main as cli_main
     from sebbuild_poe2.maa_sword import builder as maa_builder
