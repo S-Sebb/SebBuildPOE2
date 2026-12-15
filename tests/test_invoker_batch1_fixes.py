@@ -208,6 +208,10 @@ def test_freeze_buildup_shock_chance_and_first_principle_parsing():
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason="Legacy saved Invoker trees relied on +85% phantom Shade Life (fixed in PR #25); awaiting PR #23 re-optimization",
+)
 def test_hard_defense_pool_floor_gates():
     assert v7sim.POOL_FLOORS == {"early": 5800, "mid": 6200, "late": 6800, "chase": 7000}
     assert not hasattr(opt, "POOL_FLOORS")

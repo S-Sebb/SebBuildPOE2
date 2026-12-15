@@ -75,18 +75,24 @@ class HitSourceFlags:
     can_blind: bool = True
     can_grant_unbound_fury: bool = True
     is_player: bool = True
+    is_shade: bool = False
+    source_skill: str | None = None
 
 
 DEFAULT_PLAYER_FLAGS: HitSourceFlags = HitSourceFlags()
-SHADE_HIT_FLAGS: HitSourceFlags = HitSourceFlags(is_player=False, can_grant_unbound_fury=False)
-ELEMENTAL_EXPRESSION_FLAGS: HitSourceFlags = HitSourceFlags(is_player=True, can_bleed=False)
+#: Shade Echoes/Dashes are actor-distinct (`is_player=False, is_shade=True`) while preserving their originating skill
+#: provenance via `source_skill` (`data/poe2db_1.0/Shade.txt:252`, `Shadow_Assault.txt:40-49`).
+SHADE_HIT_FLAGS: HitSourceFlags = HitSourceFlags(is_player=False, is_shade=True, can_grant_unbound_fury=False)
+ELEMENTAL_EXPRESSION_FLAGS: HitSourceFlags = HitSourceFlags(
+    is_player=True, can_bleed=False, source_skill="elemental_expression"
+)
 #: PoE2 1.0 Herald self-chain bans verified in Priority 1 datamines:
 #: - `Herald of Ice`: `data/poe2db_1.0/Herald_of_Ice.txt:139` (`never freeze [1]`)
 #: - `Herald of Thunder`: `data/poe2db_1.0/Herald_of_Thunder.txt:37` (`never shock [1]`)
 #: - `Herald of Blood`: PoB2 GGPK `Data/Skills/act_str.lua:7650` (`cannot_cause_bleeding` on Explosion statSet[2])
-HERALD_OF_ICE_FLAGS: HitSourceFlags = HitSourceFlags(can_freeze=False)
-HERALD_OF_THUNDER_FLAGS: HitSourceFlags = HitSourceFlags(can_shock=False)
-HERALD_OF_BLOOD_FLAGS: HitSourceFlags = HitSourceFlags(can_bleed=False)
+HERALD_OF_ICE_FLAGS: HitSourceFlags = HitSourceFlags(can_freeze=False, source_skill="herald_of_ice")
+HERALD_OF_THUNDER_FLAGS: HitSourceFlags = HitSourceFlags(can_shock=False, source_skill="herald_of_thunder")
+HERALD_OF_BLOOD_FLAGS: HitSourceFlags = HitSourceFlags(can_bleed=False, source_skill="herald_of_blood")
 
 
 class _TrackedEventList(list):
@@ -188,6 +194,10 @@ class AilmentTracker:
     has_harness: bool = False
     track_echoing: bool = True
     track_crit_8s: bool = True
+    #: Optional keyword-only skill identifier restricting `Ice Bite` buff triggers strictly to Freezes inflicted by the
+    #: supported skill (`data/poe2db_1.0/Ice_Bite_II.txt:65-88`). Kept `kw_only=True` so positional `AilmentTracker`
+    #: construction never shifts, and defaulting to `None` preserves backward compatibility for legacy callers.
+    ice_bite_source_skill: str | None = field(default=None, kw_only=True)
 
     # Dynamic combat state
     unb_fury: float = 0.0
@@ -407,6 +417,7 @@ class AilmentTracker:
         p_hit_crit: float,
         bleed_chance_override: float | None,
         enemy_moving: bool,
+        source_skill: str | None = None,
     ) -> None:
         self._prune(now_t)
         n_h = int(n_hits)
@@ -469,9 +480,13 @@ class AilmentTracker:
                             cg_w[-1] = (cg_w[-1][0], cg_end)
                     else:
                         cg_w.append((now_t, cg_end))
+                    # PoE2 1.0 Ice Bite (`data/poe2db_1.0/Ice_Bite_II.txt:65-88`):
+                    # Supported Skills grant Ice Bite Buff when Freezing a target (50% more duration vs Unique -> 9.0s).
                     if self.has_ice_bite2:
-                        ib_end = now_t + 9.0
-                        self.ice_bite_until_t = max(self.ice_bite_until_t, ib_end)
+                        eff_source = source_skill if source_skill is not None else flags.source_skill
+                        if self.ice_bite_source_skill is None or eff_source == self.ice_bite_source_skill:
+                            ib_end = now_t + 9.0
+                            self.ice_bite_until_t = max(self.ice_bite_until_t, ib_end)
                     if is_player and flags.can_grant_unbound_fury and self.use_unbound and not unb_on:
                         uf = self.unb_fury + 6.0
                         self.unb_fury = min(uf, 100.0)
@@ -627,6 +642,7 @@ class AilmentTracker:
         p_hit_crit: float = 0.0,
         bleed_chance_override: float | None = None,
         enemy_moving: bool = False,
+        source_skill: str | None = None,
     ) -> None:
         """Process one group of hits with full PoE2 1.0 ailment, Bleed, Blind & Herald self-chain rules."""
         self._on_hit_group_pos(
@@ -643,6 +659,7 @@ class AilmentTracker:
             p_hit_crit,
             bleed_chance_override,
             enemy_moving,
+            source_skill,
         )
 
     def on_hits(
@@ -654,8 +671,14 @@ class AilmentTracker:
         unb_on: bool = False,
         in_steady: bool = False,
         p_hit_crit: float = 0.0,
+        player_source_skill: str | None = None,
+        shade_source_skill: str | None = None,
     ) -> None:
-        """Backward-compatible Invoker `(n, tot, cold, fire, light)` player + Shade batch hit interface."""
+        """Backward-compatible Invoker `(n, tot, cold, fire, light)` player + Shade batch hit interface.
+
+        Per `data/poe2db_1.0/Shade.txt:252` & `Shadow_Assault.txt:40-49`, Shade Echoes/Dashes belong to the originating
+        skill being performed, so `shade_group` inherits `player_source_skill` unless `shade_source_skill` is given.
+        """
         pn, ptot, pcold, pfire, plight = player_group
         if pn > 0 and ptot > 0.0:
             self._on_hit_group_pos(
@@ -672,11 +695,26 @@ class AilmentTracker:
                 p_hit_crit,
                 None,
                 False,
+                player_source_skill,
             )
         if shade_group is not None and shade_group[0] > 0 and shade_group[1] > 0.0:
             sn, stot, scold, sfire, slight = shade_group
+            eff_shade_source = shade_source_skill if shade_source_skill is not None else player_source_skill
             self._on_hit_group_pos(
-                now_t, sn, stot, scold, sfire, slight, 0.0, SHADE_HIT_FLAGS, unb_on, in_steady, 0.0, None, False
+                now_t,
+                sn,
+                stot,
+                scold,
+                sfire,
+                slight,
+                0.0,
+                SHADE_HIT_FLAGS,
+                unb_on,
+                in_steady,
+                0.0,
+                None,
+                False,
+                eff_shade_source,
             )
 
     def on_elemental_expression_hit(

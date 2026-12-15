@@ -380,6 +380,9 @@ _DEFENCE_KEY_WEIGHT: dict[str, float] = {
     "marked_enemies_no_crit": 14.0,
     "mark_nearby_blind": 10.0,
     "warcry_debilitate": 12.0,
+    "defend_with_armour_pct": 0.15,
+    "defend_with_armour_chance_pct": 0.0,
+    "defend_with_armour_chance_mult_pct": 0.0,
     "flat_phys_dmg_taken_red": 0.12,
     "sprint_stun_buildup_red": 0.15,
     "helmet_stun_thresh_conversion": 12.0,
@@ -520,6 +523,32 @@ _ATTR_KEY_WEIGHT: dict[str, float] = {
     "pct_int": 2.2,
 }
 
+_CONDITIONAL_KEY_WEIGHT: dict[str, float] = {
+    "evasion_if_es_recharge_2s": 0.25,
+    "evasion_if_hit_recently": 0.30,
+    "evasion_if_not_hit_recently": 0.30,
+    "evasion_if_dodge_rolled_recently": 0.25,
+    "evasion_while_sprinting": 0.10,
+    "evasion_while_surrounded": 0.25,
+    "evasion_while_moving": 0.30,
+    "evasion_if_hit_enemy_recently": 0.35,
+    "evasion_if_flask_recent": 0.25,
+    "ar_ev_low_life_pct": 0.20,
+    "evasion_low_life_pct": 0.20,
+    "armour_low_life_pct": 0.20,
+    "es_low_life_pct": 0.20,
+    "deflect_rating_while_surrounded": 0.25,
+    "deflect_rating_while_moving": 0.30,
+    "deflect_rating_if_flask_recent": 0.25,
+    "life_pct_if_red_supports": 0.80,
+    "defend_with_armour_not_low_es_pct": 0.15,
+    "defend_with_armour_vs_crit_pct": 0.15,
+    "defend_with_armour_vs_far_pct": 0.10,
+    "es_recharge_delay_red_per_combo": 6.0,
+    "helmet_armour_bleed_immune": 6.0,
+    "helmet_ev_poison_immune": 6.0,
+}
+
 _DOWNSIDE_KEY_WEIGHT: dict[str, float] = {
     "amulet_disabled_for_player": 35.0,
     "never_crit": 25.0,
@@ -604,6 +633,11 @@ def score_node_boss_clear(
     boss_score = boss_only + shared_off
     clear_score = clear_only + shared_off + aoe_clear
     defence_score = _sum_weighted(parsed_node.defence, _DEFENCE_KEY_WEIGHT)
+    if "defend_with_armour_chance_pct" in parsed_node.defence:
+        chance_frac = max(0.0, float(parsed_node.defence.get("defend_with_armour_chance_pct", 0.0))) / 100.0
+        extra_mult_pct = max(0.0, float(parsed_node.defence.get("defend_with_armour_chance_mult_pct", 100.0)) - 100.0)
+        defence_score += chance_frac * extra_mult_pct * _DEFENCE_KEY_WEIGHT["defend_with_armour_pct"]
+    defence_score += _sum_weighted(parsed_node.conditionals, _CONDITIONAL_KEY_WEIGHT, default_w=0.0)
     sustain_score = _sum_weighted(parsed_node.sustain, _SUSTAIN_KEY_WEIGHT)
     utility_score = _sum_weighted(parsed_node.utility, _UTILITY_KEY_WEIGHT)
     attr_score = _sum_weighted(parsed_node.attributes, _ATTR_KEY_WEIGHT)
