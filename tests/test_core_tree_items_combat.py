@@ -107,11 +107,17 @@ def test_bossing_vs_clearing_separation_and_special_notables() -> None:
     assert site.offence["attack_speed"] == 9.0
     assert site.downsides["self_blind_on_blind_hit"] == 1.0
 
-    # Chakra of Breathing & Mending Deflection: EV+ES on Invoker; ES-only (no EV leak) on MAA
+    # Chakra of Breathing & Mending Deflection: EV+ES on Invoker AND MAA (Hinekora's Sight + Deflection);
+    # pure non-evasion profile still excludes EV cleanly (no EV leak)
     cob_inv = ta.score_node_boss_clear(inv_by_name["Chakra of Breathing"], tp.INVOKER_DAGGER_PROFILE)
     assert cob_inv.defence_score > 0.0 and cob_inv.sustain_score > 0.0
     cob_maa = ta.score_node_boss_clear(maa_by_name["Chakra of Breathing"], tp.MAA_2H_SWORD_PROFILE)
-    assert cob_maa.defence_score == 0.0 and cob_maa.sustain_score > 0.0
+    assert cob_maa.defence_score > 0.0 and cob_maa.sustain_score > 0.0
+    no_ev_prof = tp.BuildArchetypeProfile(name="no_ev_es_only", uses_evasion=False, uses_es=True)
+    cob_no_ev = ta.score_node_boss_clear(
+        tp.parse_single_node("32664", tp.load_tree_data()["nodes"]["32664"], no_ev_prof), no_ev_prof
+    )
+    assert cob_no_ev.defence_score == 0.0 and cob_no_ev.sustain_score > 0.0
 
     md_inv = ta.score_node_boss_clear(inv_by_name["Mending Deflection"], tp.INVOKER_DAGGER_PROFILE)
     assert md_inv.sustain_score > 0.0

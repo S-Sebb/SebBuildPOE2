@@ -270,7 +270,7 @@ MAA_2H_SWORD_PROFILE: BuildArchetypeProfile = BuildArchetypeProfile(
     uses_shield=False,
     uses_focus=False,
     uses_armour=True,
-    uses_evasion=False,
+    uses_evasion=True,  # Hinekora's Sight flat EV + Master at Arms Armour & Evasion ascendancy nodes (1276, 45394)
     uses_es=True,  # Cloak of Flame / Soul Tether hybrid ES
     uses_shades=False,
     uses_stealth=False,
@@ -283,7 +283,7 @@ MAA_2H_SWORD_PROFILE: BuildArchetypeProfile = BuildArchetypeProfile(
     uses_endurance_charges=False,
     uses_blind=False,
     uses_crit=True,
-    uses_deflection=False,
+    uses_deflection=True,  # Hinekora's Sight flat EV + Deflection layer
     uses_leech=True,
     uses_regen=True,
     uses_recoup=True,
@@ -595,7 +595,7 @@ def line_architectural_miss_reason(line_lower: str, profile: BuildArchetypeProfi
         return "impale_only"
     if not profile.uses_sand_blood_stance and re.search(
         r"\bblood stance\b|\bsand stance\b|\bchampion of sarn\b|\bchampion of theopolis\b|\bmaster of the arena\b|"
-        r"\bsand disk\b|\bblood ground\b|\bsatiated\b",
+        r"\bsand disks?\b|\bblood ground\b|\bsatiated\b",
         s,
     ):
         return "sand_blood_stance_only"
@@ -887,7 +887,7 @@ def _parse_single_clause(
     if "all bonuses from equipped amulet apply to your minions instead of you" in sl:
         _add(buckets, "downsides", "amulet_disabled_for_player", 1.0)
         return ParsedStatLine(s, "downsides", "amulet_disabled_for_player", 1.0)
-    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% less spirit", sl):
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% (?:less|reduced) spirit", sl):
         v = float(m.group(1))
         _add(buckets, "downsides", "less_spirit", v)
         return ParsedStatLine(s, "downsides", "less_spirit", v)
@@ -1236,9 +1236,16 @@ def _parse_single_clause(
             return ParsedStatLine(s, "defence", "reduced_crit_dmg_taken", v)
         _add(buckets, "defence", "enemy_offence_debuff", v)
         return ParsedStatLine(s, "defence", "enemy_offence_debuff", v)
+    if ("blood fever" in sl or ("corrupted blood" in sl and "enemies" in sl)) and (v := _extract_num(sl)) is not None:
+        _add(buckets, "offence", "enemy_blood_fever_cb_pct", v)
+        return ParsedStatLine(s, "offence", "enemy_blood_fever_cb_pct", v)
+    if "reduced armour break taken" in sl and (v := _extract_num(sl)) is not None:
+        _add(buckets, "defence", "armour_break_taken_red", v)
+        return ParsedStatLine(s, "defence", "armour_break_taken_red", v)
     if (
         re.search(
-            r"reduced (?:magnitude|effect|duration) of (?:ignite|chill|shock|curses?|ailments?|bleeding|poison|debuffs?|slowing)",
+            r"reduced (?:magnitude|effect|duration) of (?:ignite|chill|shock|curses?|ailments?|bleeding|poison|debuffs?|slowing)|"
+            r"reduced (?:freeze|ignite|chill|shock|bleeding|poison|ailments?) duration on you",
             sl,
         )
         or "reduced slowing potency of debuffs on you" in sl
@@ -1248,6 +1255,8 @@ def _parse_single_clause(
     ) and (v := _extract_num(sl)) is not None:
         if "ignite" in sl:
             k = "ignite_on_you_red"
+        elif "freeze" in sl:
+            k = "freeze_on_you_red"
         elif "chill" in sl:
             k = "chill_on_you_red"
         elif "shock" in sl:
@@ -1303,7 +1312,7 @@ def _parse_single_clause(
     if (
         (
             m := re.search(
-                r"(\d+(?:\.\d+)?)% (?:reduced|less) (skill speed|attack speed|movement speed|critical hit chance|critical damage bonus|accuracy rating|damage|area of effect|skill effect duration|presence area of effect|freeze duration on enemies|maximum life|maximum mana|maximum energy shield|armour, evasion and energy shield|armour and evasion rating|armour|evasion rating|life regeneration rate|mana regeneration rate|life recovery from flasks|mana recovery rate|spirit reservation efficiency of skills|attributes|bleeding duration|ignite duration)",
+                r"(\d+(?:\.\d+)?)% (?:reduced|less) (skill speed|attack speed|movement speed|critical hit chance|critical damage bonus|accuracy rating|damage|area of effect|skill effect duration|presence area of effect|freeze duration on enemies|maximum life|maximum mana|maximum energy shield|energy shield recharge rate|armour, evasion and energy shield|armour and evasion rating|armour|evasion rating|life regeneration rate|mana regeneration rate|life recovery from flasks|mana recovery rate|spirit reservation efficiency of skills|attributes|bleeding duration|ignite duration|sand disk travel distance|magnitude of shock you inflict|magnitude of chill you inflict)",
                 sl,
             )
         )
@@ -1335,6 +1344,10 @@ def _parse_single_clause(
     if sl == "movement speed bonus from sprinting is halved":
         _add(buckets, "downsides", "sprint_ms_halved", 1.0)
         return ParsedStatLine(s, "downsides", "sprint_ms_halved", 1.0)
+    if m := re.search(r"lose (\d+(?:\.\d+)?) defiler", sl):
+        v = float(m.group(1))
+        _add(buckets, "downsides", "lose_defiler_on_phys_hit", v)
+        return ParsedStatLine(s, "downsides", "lose_defiler_on_phys_hit", v)
     if m := re.search(
         r"(\d+(?:\.\d+)?)% faster start of inherent rage loss|leech (?:life|mana) (\d+(?:\.\d+)?)% (?:slower|less quickly)|lose (\d+(?:\.\d+)?)% of",
         sl,
@@ -1496,6 +1509,9 @@ def _parse_single_clause(
         return ParsedStatLine(s, "utility", "travel_node_alt_defences_pct", v)
 
     # 11. Sustain (Recoup, Leech, Regen, ES Recharge, Flasks, Cost Efficiency, Spirit/Reservation)
+    if "recoup" in sl and "shade" in sl and (v := _extract_num(sl)) is not None:
+        _add(buckets, "sustain", "shade_dmg_recoup_life", v)
+        return ParsedStatLine(s, "sustain", "shade_dmg_recoup_life", v)
     if "recoup" in sl and (v := _extract_num(sl)) is not None:
         if "speed of recoup" in sl or "recoup effects" in sl:
             _add(buckets, "sustain", "recoup_speed_pct", v)
@@ -1692,7 +1708,49 @@ def _parse_single_clause(
     if "stun recovery" in sl and (v := _extract_num(sl)) is not None:
         _add(buckets, "defence", "stun_recovery_pct", v)
         return ParsedStatLine(s, "defence", "stun_recovery_pct", v)
-    if "maximum life" in sl and (v := _extract_num(sl)) is not None:
+    # Non-player maximum Life & enemy Concentration lines MUST be matched BEFORE generic player `life_pct`!
+    if "shade" in sl and "maximum life" in sl and (v := _extract_num(sl)) is not None:
+        _add(buckets, "utility", "shade_life_inc", v)
+        return ParsedStatLine(s, "utility", "shade_life_inc", v)
+    if "concentration" in sl and "more damage" not in sl and (v := _extract_num(sl)) is not None:
+        if "break enemy concentration" in sl:
+            _add(buckets, "offence", "enemy_concentration_break_pct", v)
+            return ParsedStatLine(s, "offence", "enemy_concentration_break_pct", v)
+        if "regain" in sl:
+            _add(buckets, "utility", "enemy_concentration_regain_pct", v)
+            return ParsedStatLine(s, "utility", "enemy_concentration_regain_pct", v)
+        if "enemies have maximum concentration" in sl:
+            _add(buckets, "utility", "enemy_concentration_max_life_pct", v)
+            return ParsedStatLine(s, "utility", "enemy_concentration_max_life_pct", v)
+    if "of maximum life converted to energy shield" in sl and (v := _extract_num(sl)) is not None:
+        _add(buckets, "defence", "life_to_es_conv_pct", v)
+        return ParsedStatLine(s, "defence", "life_to_es_conv_pct", v)
+    if m := re.search(r"\+(\d+(?:\.\d+)?) to maximum mana per (\d+(?:\.\d+)?) maximum life", sl):
+        v = float(m.group(1)) / max(1.0, float(m.group(2)))
+        _add(buckets, "sustain", "mana_per_max_life", v)
+        return ParsedStatLine(s, "sustain", "mana_per_max_life", v)
+    if m := re.search(r"\+(\d+(?:\.\d+)?) to maximum energy shield per (\d+(?:\.\d+)?) maximum life", sl):
+        v = float(m.group(1)) / max(1.0, float(m.group(2)))
+        _add(buckets, "defence", "es_per_max_life", v)
+        return ParsedStatLine(s, "defence", "es_per_max_life", v)
+    if "additional maximum life equal to" in sl and "energy shield" in sl and (v := _extract_num(sl)) is not None:
+        _add(buckets, "defence", "body_es_to_max_life_pct", v)
+        return ParsedStatLine(s, "defence", "body_es_to_max_life_pct", v)
+    if "maximum life, mana and energy shield" in sl and (v := _extract_num(sl)) is not None:
+        _add(buckets, "defence", "life_pct", v)
+        if profile.uses_mana:
+            _add(buckets, "sustain", "mana_pct", v)
+        if profile.uses_es:
+            _add(buckets, "defence", "es_pct", v)
+        return ParsedStatLine(s, "defence", "life_pct", v)
+    if (
+        "maximum life" in sl
+        and not re.search(r"\b(?:shades?|minions?|allies|ally|companions?|totems?|enemies|their)\b", sl)
+        and (v := _extract_num(sl)) is not None
+    ):
+        if "more maximum life" in sl:
+            _add(buckets, "defence", "more_life_pct", v)
+            return ParsedStatLine(s, "defence", "more_life_pct", v)
         k = "life_pct" if "%" in sl else "life_flat"
         _add(buckets, "defence", k, v)
         return ParsedStatLine(s, "defence", k, v)
@@ -1806,7 +1864,13 @@ def _parse_single_clause(
         _add(buckets, "offence", "armour_break_inc", v)
         return ParsedStatLine(s, "offence", "armour_break_inc", v)
     if "rage" in sl and (v := _extract_num(sl)) is not None:
-        if "maximum rage" in sl:
+        if "more maximum rage" in sl:
+            _add(buckets, "conditionals", "more_max_rage_pct", v)
+            return ParsedStatLine(s, "conditionals", "more_max_rage_pct", v)
+        if "gain up to your maximum rage" in sl:
+            _add(buckets, "offence", "rage_fill_chance_on_hit", v)
+            return ParsedStatLine(s, "offence", "rage_fill_chance_on_hit", v)
+        if re.search(r"\+\d+(?:\.\d+)? (?:to )?maximum rage", sl):
             k = "max_rage"
         elif "on melee hit" in sl or "on hit" in sl:
             k = "rage_on_melee_hit"
@@ -2194,9 +2258,16 @@ def _parse_single_clause(
         k = "ms_penalty_red" if "penalty" in sl else "move_speed"
         _add(buckets, "utility", k, v)
         return ParsedStatLine(s, "utility", k, v)
-    if ("area of effect" in sl or "strike range" in sl or "melee range" in sl or "sand disk" in sl) and (
-        v := _extract_num(sl)
-    ) is not None:
+    if "sand disk" in sl and (v := _extract_num(sl)) is not None:
+        if "wind blade" in sl:
+            _add(buckets, "offence", "sand_disk_wind_blade", v)
+            return ParsedStatLine(s, "offence", "sand_disk_wind_blade", v)
+        if "travel distance" in sl:
+            _add(buckets, "utility", "sand_disk_travel_distance_inc", v)
+            return ParsedStatLine(s, "utility", "sand_disk_travel_distance_inc", v)
+        _add(buckets, "utility", "sand_disk_aoe_inc", v)
+        return ParsedStatLine(s, "utility", "sand_disk_aoe_inc", v)
+    if ("area of effect" in sl or "strike range" in sl or "melee range" in sl) and (v := _extract_num(sl)) is not None:
         k = "presence_aoe_inc" if "presence" in sl else ("melee_range_inc" if "range" in sl else "inc_aoe")
         _add(buckets, "utility", k, v)
         return ParsedStatLine(s, "utility", k, v)
