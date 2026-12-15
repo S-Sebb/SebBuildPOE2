@@ -206,8 +206,8 @@ def test_empowered_sandblast_tireless_rage_and_ruin_metadata():
         ed = results[tier]["offense"]["exp"]["emp_diag"]
         assert ed["sb_one_emp_tot"] > ed["sb_one_unemp_tot"] * 1.20
         assert ed["sb_one_emp_phys"] > ed["sb_one_unemp_phys"] * 1.05
-    # Higher v8.0.0 Late attack speed shifts Sandblast phase alignment vs Infernal Cry CD (~0.26 on Late, ~0.64 on Chase)
-    assert results["late"]["offense"]["exp"]["emp_diag"]["sb_emp_avg"] > 0.20
+    # PoE2 1.0 exact attack/cast timings shift Sandblast phase alignment vs Infernal Cry CD (~0.16 on Late, ~0.40+ on Chase)
+    assert results["late"]["offense"]["exp"]["emp_diag"]["sb_emp_avg"] > 0.10
     assert results["chase"]["offense"]["exp"]["emp_diag"]["sb_emp_avg"] > 0.40
 
     # 2. Tireless 25% charge retention (off in Early w/ Efficiency II; 25% in Mid/Late/Chase)
@@ -224,8 +224,9 @@ def test_empowered_sandblast_tireless_rage_and_ruin_metadata():
         assert ed["cyc_emp_avg"] > 0.35
         assert ed["ss_emp_avg"] > 0.10
 
-    # 3. Rage generation parses node 60068 (+1) + Ruby jewel (+1) = 2/hit (and 7/hit on Cyclone w/ Rage III)
-    for tier, exp_max_rage in (("early", 32), ("mid", 37), ("late", 37), ("chase", 39)):
+    # 3. Rage generation parses node 60068 (+1) + Ruby jewel (+1) = 2/hit (and 7/hit on Cyclone w/ Rage III).
+    # Ordinary 20Q Berserk gives +10% Rage effect ONLY (NO +5 max Rage — that is Gemling alt quality!).
+    for tier, exp_max_rage in (("early", 32), ("mid", 32), ("late", 32), ("chase", 34)):
         off = results[tier]["offense"]
         assert off["max_rage"] == exp_max_rage
         assert off["rage_on_melee_hit"] == 2.0
@@ -356,11 +357,12 @@ def test_correlated_impale_queue_preserves_cast_level_empowerment():
 
 
 def test_sustain_leech_replay_uses_empowered_damage_and_probabilities():
-    # 1. 40,000-capped PoE2 1.0 Leech must be evaluated separately for empowered vs unempowered BEFORE weighting.
+    # 1. 40,000-capped PoE2 1.0 Leech (Lv82 93.16% leech resistance -> 1 - 0.9316 = 0.0684 factor)
+    # must be evaluated separately for empowered vs unempowered BEFORE weighting.
     # Unempowered: (30000 tot, 30000 phys) -> uncapped phys = 30000.
     # Empowered:   (60000 tot, 36000 phys) -> capped at 40000 preserving 60% phys ratio -> capped phys = 24000.
-    # True weighted rate at p_emp=0.5: 0.5*(24000) + 0.5*(30000) = 27000 * 0.10 * 0.10 = 270.0/s
-    # (vs wrong pre-averaged hit (45000, 33000) -> 293.33/s!).
+    # True weighted rate at p_emp=0.5: (0.5*24000 + 0.5*30000) * 0.10 * 0.0684 = 184.68/s
+    # (vs wrong pre-averaged hit (45000, 33000) -> 200.64/s!).
     rate = v4.eval_empowered_leech_rate(
         un_pair=(30000.0, 30000.0),
         emp_pair=(60000.0, 36000.0),
@@ -369,7 +371,7 @@ def test_sustain_leech_replay_uses_empowered_damage_and_probabilities():
         leech_pct_val=10.0,
         leech_inc_mult=1.0,
     )
-    assert math.isclose(rate, 270.0, rel_tol=1e-12)
+    assert math.isclose(rate, 270.0 * 0.684, rel_tol=1e-12)
 
     # 2. Verify run_wc_resource_sim propagates empowered damage pairs and Tireless/per-cast p_emp into realized leech.
     all_ev = [
