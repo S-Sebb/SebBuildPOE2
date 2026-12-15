@@ -95,6 +95,7 @@ def test_early_kamasan_tiara_and_all_10_stages_zero_self_equip_gaps():
             anoint_name=cfg.get("amulet_anoint", "Celestial Concoction"),
             weapon_style="triple_ele",
             weapon_base=cfg.get("weapon_base"),
+            gear_suffix_profile=cfg.get("gear_suffix_profile", "balanced"),
         )
 
     for stage in range(1, 11):
@@ -130,6 +131,13 @@ def test_early_kamasan_tiara_and_all_10_stages_zero_self_equip_gaps():
                 assert helm.base_name == "Kamasan Tiara"
                 pre_helm_int = tot_i - int(helm.computed_global.get("int", 0.0))
                 assert pre_helm_int >= 107, f"Early Kamasan Tiara self-equipping gap: pre-helm Int {pre_helm_int} < 107"
+        else:
+            # Stages 1-6 equip realistic vendor/craft accessories in XML ItemSets (verified 1-to-1 with builder)
+            _, camp_gear_map = bld.compute_campaign_stage_reqs_and_gear()
+            gs, gd, gi = camp_gear_map[stage]
+            tot_s += gs
+            tot_d += gd
+            tot_i += gi
 
         # Zero self-equipping gaps across every equipped item on all 10 stages
         bld.assert_no_self_equip_gaps(stage, char_lv, (tot_s, tot_d, tot_i), items_list=ilist)
@@ -250,6 +258,12 @@ def test_hard_defense_pool_floor_gates():
         karui_lesson=ch.get("karui_lesson", "kaom"),
         asc_overrides=ch.get("asc_overrides"),
         use_solar_amulet=ch.get("use_solar_amulet"),
+        ee_support_profile=ch.get("ee_support_profile"),
+        ee_quality=ch.get("ee_quality", "normal"),
+        weapon_base=ch.get("weapon_base"),
+        extra_spirit_buff=ch.get("extra_spirit_buff"),
+        gear_suffix_profile=ch.get("gear_suffix_profile", "balanced"),
+        travel_map_override=ch.get("travel_map"),
         jewel_loadout=ch_jws,
         disconnected_nodes=ch.get("disconnected_nodes", ()),
     )
@@ -312,10 +326,10 @@ def test_honest_ailment_and_unbound_fury_math():
     v8 = _v8_nested()
     r_mid = v7sim.eval_v7_build(v8["mid"]["nodes"], "v8_ele_honed", "mid", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True)
     r_late = v7sim.eval_v7_build(
-        v8["late"]["nodes"], "v8_ele_honed", "late", "v8_late_cc2_vorana_ea2_rapid2_ib2", detailed=True
+        v8["late"]["nodes"], "v8_ele_honed", "late", "v8_late_eff2_cc2_vorana_ea2_rapid2", detailed=True
     )
     r_chase = v7sim.eval_v7_build(
-        v8["chase"]["nodes"], "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True
+        v8["chase"]["nodes"], "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True
     )
     assert r_mid and r_late and r_chase
 

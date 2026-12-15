@@ -88,6 +88,7 @@ def build_v7_dagger_loadout(
     weapon_style: str = "phys",
     use_solar_amulet: bool = False,
     weapon_base: str | None = None,
+    gear_suffix_profile: str = "balanced",
 ) -> list[LiteralItem]:
     """Build a PoE2 1.0 Invoker Dagger loadout across Early/Mid/Late/Chase with Sorrowshroud/Fidelio support."""
     t = tier.strip().lower()
@@ -108,6 +109,7 @@ def build_v7_dagger_loadout(
             ring2_nirvana=False,
             weapon_style=weapon_style,
             weapon_base=weapon_base,
+            gear_suffix_profile=gear_suffix_profile,
         )
 
     items = dit.build_dagger_loadout(
@@ -118,6 +120,7 @@ def build_v7_dagger_loadout(
         ring2_nirvana=ring2_nirvana,
         weapon_style=weapon_style,
         weapon_base=weapon_base,
+        gear_suffix_profile=gear_suffix_profile,
     )
     if body_mode == "rare_garb" and helm_mode == "rare_tiara":
         return items

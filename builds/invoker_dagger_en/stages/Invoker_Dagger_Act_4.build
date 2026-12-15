@@ -1,7 +1,7 @@
 {
   "name": "Invoker Dagger Act 4",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2ddef",
+  "link": "https://poe.ninja/poe2/pob/2de0e",
   "description": "<rgb(255, 220, 110)>{Quest:} Kaom's Lesson (+30% Global Defences) or Rakiata's Lesson | 3x Karui Tattoos (+5% Ele Res) | Goddess of Justice (+30% Mana Flask).\n\n<green>{Clear:} Shroud (dash + Stealth + kill-reset) -> Shadow Assault + Herald of Ice.\n<orange>{Boss:} Shroud -> Whispers of the Damned -> Shadow Assault Ambush bursts.",
   "ascendancy": "Monk2",
   "passives": [
@@ -75,7 +75,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "dexterity41",
@@ -87,6 +87,13 @@
     },
     {
       "id": "elemental32",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "lightning43",
       "level_interval": [
         1,
         100
@@ -124,6 +131,13 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
+      "id": "attack_speed46",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attributes34",
       "level_interval": [
         1,
@@ -145,7 +159,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence7",
@@ -218,7 +232,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity5",
@@ -226,7 +240,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "unarmed5",
@@ -288,27 +302,12 @@
       "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased maximum Energy Shield"
     },
     {
-      "id": "attributes22_",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "cold39__",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "dexterity39",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals3",
@@ -318,7 +317,21 @@
       ]
     },
     {
+      "id": "attack_speed37",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "criticals10",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "lightning41",
       "level_interval": [
         1,
         100
@@ -359,7 +372,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack22",
@@ -374,7 +387,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack18",
@@ -405,21 +418,7 @@
       ]
     },
     {
-      "id": "cold29",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "accuracy30",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "ailments48",
       "level_interval": [
         1,
         100

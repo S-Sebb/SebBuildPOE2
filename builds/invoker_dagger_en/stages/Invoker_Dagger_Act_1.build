@@ -1,7 +1,7 @@
 {
   "name": "Invoker Dagger Act 1",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2ddef",
+  "link": "https://poe.ninja/poe2/pob/2de0e",
   "description": "<green>{Clear:} Small packs: Blade of Night (Shadow Assault Lv14+) + Herald of Ice, or ranged Ethereal Knives outside Stealth. Dense packs: Shroud -> Blade of Night.\n<orange>{Boss:} Shroud (Lv1) -> Ethereal Knives (Spectral Impale) -> Blade of Night / 0-Mana Dagger Stab.\n\n<rgb(110, 195, 255)>{Note:} Beach Trick for 2x Glass Shanks. Rush Flow Like Water / Flow State + 2x Efficiency I & check vendors for Mana on Kill.",
   "ascendancy": "Monk2",
   "passives": [
@@ -28,6 +28,20 @@
       ]
     },
     {
+      "id": "lightning43",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed46",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "intelligence4",
       "level_interval": [
         1,
@@ -43,22 +57,7 @@
       ]
     },
     {
-      "id": "dexterity5",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Strength (+5 Str)"
-    },
-    {
       "id": "attack42",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "cold39__",
       "level_interval": [
         1,
         100
@@ -72,7 +71,14 @@
       ]
     },
     {
-      "id": "attack45",
+      "id": "attack_speed37",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "lightning41",
       "level_interval": [
         1,
         100
@@ -87,13 +93,6 @@
     },
     {
       "id": "shadow_monk_notable1",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "cold29",
       "level_interval": [
         1,
         100

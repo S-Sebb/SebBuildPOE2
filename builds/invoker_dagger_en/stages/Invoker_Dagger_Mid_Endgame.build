@@ -1,8 +1,8 @@
 {
   "name": "Invoker Dagger Mid Endgame",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2ddef",
-  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice.\n<orange>{Boss:} Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault.\n\n<rgb(110, 195, 255)>{Note:} Lv85 Mid Endgame. Ascendancy: I am the Thunder (+15% Extra Lightning) + Unbound Avatar (+50% more Ele) + Sunder my Enemies + Lead me through Grace; equip Lavianga's Spirits + Patient Barrier + Hinekora's Sight + Rune of Renown.",
+  "link": "https://poe.ninja/poe2/pob/2de0e",
+  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice.\n<orange>{Boss:} Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault.\n\n<rgb(110, 195, 255)>{Note:} Lv85 Mid Endgame. Ascendancy: I am the Blizzard (+15% Extra Cold) + I am the Thunder (+15% Extra Lightning) + Unbound Avatar (+50% more Ele) + Sunder my Enemies; equip Lavianga's Spirits + The Soul Meridian + Solar Amulet + Rune of Renown.",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -20,12 +20,26 @@
       ]
     },
     {
+      "id": "criticals42",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "dexterity46",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "area_attacks58",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "unarmed1",
@@ -63,14 +77,14 @@
       ]
     },
     {
-      "id": "shadow_stealth4",
+      "id": "criticals89",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "criticals89",
+      "id": "area_attacks44",
       "level_interval": [
         1,
         100
@@ -104,7 +118,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "evasion_and_energy_shield9_",
@@ -137,6 +151,13 @@
     },
     {
       "id": "lightning43",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals43_",
       "level_interval": [
         1,
         100
@@ -217,7 +238,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence7",
@@ -311,7 +332,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "criticals23",
@@ -327,13 +348,6 @@
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "area_attacks53",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "unarmed5",
@@ -370,7 +384,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack42",
@@ -424,13 +438,6 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "shadow_stealth21",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attributes22_",
       "level_interval": [
         1,
@@ -452,13 +459,6 @@
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "area_attacks55",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "attributes75",
@@ -497,13 +497,6 @@
       ]
     },
     {
-      "id": "shadow_stealth19",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "lightning41",
       "level_interval": [
         1,
@@ -518,7 +511,21 @@
       ]
     },
     {
+      "id": "area_attacks48",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack24",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals17",
       "level_interval": [
         1,
         100
@@ -613,6 +620,13 @@
     },
     {
       "id": "attack13_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "area_attacks47",
       "level_interval": [
         1,
         100
@@ -715,13 +729,6 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "criticals90",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack27",
       "level_interval": [
         1,
@@ -773,13 +780,6 @@
       ]
     },
     {
-      "id": "shadow_stealth11",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "elemental16",
       "level_interval": [
         1,
@@ -801,6 +801,20 @@
       ]
     },
     {
+      "id": "AscendancyMonk2Small4",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "AscendancyMonk2Notable4",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "AscendancyMonk2Small3",
       "level_interval": [
         1,
@@ -815,7 +829,7 @@
       ]
     },
     {
-      "id": "AscendancyMonk2Small5",
+      "id": "AscendancyMonk2Small6",
       "level_interval": [
         1,
         100
@@ -841,20 +855,6 @@
         1,
         100
       ]
-    },
-    {
-      "id": "AscendancyMonk2Small1",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "AscendancyMonk2Notable1_",
-      "level_interval": [
-        1,
-        100
-      ]
     }
   ],
   "skills": [
@@ -864,7 +864,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{MAIN SKILL (5 Supports):} Triple-Ele Hexed Blades (17.5% base crit) + Hinekora's Sight Inevitable Attack Crits + Sunder my Enemies + Unbound Avatar. Optional clear swap: Magnified Area II.",
+      "additional_text": "<orange>{MAIN SKILL (5 Supports):} Triple-Ele Hexed Blades (17.5% base crit) + Sunder my Enemies + Unbound Avatar. Optional clear swap: Magnified Area II.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
@@ -1079,23 +1079,6 @@
           ]
         }
       ]
-    },
-    {
-      "id": "Metadata/Items/Gem/SkillGemElementalConflux",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<orange>{60 SPIRIT (20% Quality):} +63-69% more damage with a randomly cycling Element (+21-23% expected Ele multiplier with 0 ramp; funded by Lead me through Grace).",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemPersistenceTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
     }
   ],
   "inventory_slots": [
@@ -1137,7 +1120,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Helmet:} Shadow Crown (Ancestral Tiara, Req Lv80): Augments: Perfect Iron Rune (EV/ES) | +58 to maximum Energy Shield | 94% increased Energy Shield | +154 to maximum Life | +40% to Lightning Resistance | +40% to Cold Resistance | +22% to Chaos Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Helmet:} Shadow Crown (Ancestral Tiara, Req Lv80): Augments: Perfect Iron Rune (EV/ES) | +58 to maximum Energy Shield | 88% increased Energy Shield | +154 to maximum Life | 32% increased Critical Hit Chance | +40% to Lightning Resistance | +22% to Chaos Resistance"
     },
     {
       "inventory_id": "Gloves1",
@@ -1167,8 +1150,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Hinekora's Sight (Stellar Amulet, Req Lv24): +6 to all Attributes | Anoint: Patient Barrier | +780 to Accuracy Rating | +780 to Evasion Rating | Cannot be Blinded | Inevitable Attack Critical Hits",
-      "unique_name": "Hinekora's Sight"
+      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Solar Pendant (Solar Amulet, Req Lv30): +13 to Spirit | Anoint: The Soul Meridian | +48 to Spirit | +76 to maximum Energy Shield | 42% increased maximum Energy Shield | +2 to Level of all Melee Skills | 34% increased Critical Hit Chance | 34% increased Critical Damage Bonus"
     },
     {
       "inventory_id": "Ring1",
@@ -1188,7 +1170,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Ring 2:} Void Band (Amethyst Ring, Req Lv40): +11% to Chaos Resistance | Adds 13 to 22 Physical Damage to Attacks | +114 to maximum Life | +138 to maximum Mana | 62% increased Mana Regeneration Rate | +30 to Intelligence | +22% to Chaos Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Ring 2:} Void Band (Amethyst Ring, Req Lv40): +11% to Chaos Resistance | Adds 13 to 22 Physical Damage to Attacks | +114 to maximum Life | +138 to maximum Mana | 62% increased Mana Regeneration Rate | +40% to Cold Resistance | +22% to Chaos Resistance"
     },
     {
       "inventory_id": "Belt1",

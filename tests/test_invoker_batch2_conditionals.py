@@ -539,10 +539,10 @@ def test_shattering_increases_freeze_buildup_chill_duration_and_boss_freezes():
     v8 = _v8_nested()
     chase_nodes = list(v8["chase"]["nodes"])
     r_base = v7sim.eval_v7_build(
-        chase_nodes, "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True
+        chase_nodes, "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True
     )
     r_shat = v7sim.eval_v7_build(
-        chase_nodes + ["48658"], "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True
+        chase_nodes + ["48658"], "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True
     )
     assert r_base and r_shat
     assert r_shat["offense"]["freeze_buildup_inc"] == r_base["offense"]["freeze_buildup_inc"] + 30.0

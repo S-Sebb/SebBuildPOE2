@@ -240,11 +240,24 @@ def build_dagger_loadout(
     ring2_nirvana: bool = True,
     weapon_style: str = "phys",
     weapon_base: str | None = None,
+    gear_suffix_profile: str = "balanced",
 ) -> list[LiteralItem]:
-    """Build a PoE2 1.0 Invoker Dagger loadout enforcing ``core.roll_policy`` and Zero Expedition Boons (``-45%`` Ele Res)."""
+    """Build a PoE2 1.0 Invoker Dagger loadout enforcing ``core.roll_policy`` and Zero Expedition Boons (``-45%`` Ele Res).
+
+    ``gear_suffix_profile`` selects among legal, comparable suffix layouts:
+      * ``"balanced"``: attribute-heavy 0-req Rings/Belt (maximum Int headroom).
+      * ``"helm_crit"``: trades surplus Ring Int for Helmet ``of Calamity`` (T2 Crit Chance) in Mid/Late,
+        or Helmet ``of Light`` (T2 Accuracy) + Ring ``of the Lightning`` in Chase, or Helmet ``of Calamity``
+        (T2) + ``Dauntless`` (T3 %ES) in Early.
+      * ``"helm_ruin"``: upgrades Helmet to T1 ``of Ruin`` (Crit Chance) while stepping one Helmet ES prefix
+        down 1 tier to obey ``core.roll_policy`` T1 limits, paired with Ring ``of the Ice`` / ``of the Lightning``.
+    """
     norm_tier = "early" if (early_lv75 or tier == "early") else tier.strip().lower()
     if norm_tier not in rp.TIERS:
         raise ValueError(f"Unknown Invoker tier {tier!r}; expected one of {rp.TIERS}")
+    gprof = (gear_suffix_profile or "balanced").strip().lower()
+    if gprof not in ("balanced", "helm_crit", "helm_ruin"):
+        raise ValueError(f"Unknown gear_suffix_profile {gear_suffix_profile!r}")
 
     is_early = norm_tier == "early"
     is_mid = norm_tier == "mid"
@@ -348,44 +361,111 @@ def build_dagger_loadout(
     # 3. Helmet: Kamasan Tiara (Early Lv75) or Ancestral Tiara (Mid/Late/Chase)
     h_base = "Kamasan Tiara" if is_early else "Ancestral Tiara"
     if is_early:
-        helm_specs = [
-            ("Pulsing", (46.0,)),  # T3 flat ES
-            ("Indomitable", (88.0,)),  # T2 %ES (1 T2)
-            ("Virile", (132.0,)),  # T3 Life
-            ("of Disaster", (22.0,)),  # T3 Crit
-            ("of the Maelstrom", (35.0,)),  # T3 Light (zero self-equip Int spike; Int moved to 0-req Rings!)
-            ("of Expulsion", (19.0,)),  # T3 Chaos
-        ]
+        if gprof in ("helm_crit", "helm_ruin"):
+            helm_specs = [
+                ("Pulsing", (46.0,)),  # T3 flat ES
+                ("Dauntless", (76.0,)),  # T3 %ES (frees Early's 1 T2 slot for Helmet Crit!)
+                ("Virile", (132.0,)),  # T3 Life
+                ("of Calamity", (28.0,)),  # T2 Crit (1 T2)
+                ("of the Maelstrom", (35.0,)),  # T3 Light
+                ("of Expulsion", (19.0,)),  # T3 Chaos
+            ]
+        else:
+            helm_specs = [
+                ("Pulsing", (46.0,)),  # T3 flat ES
+                ("Indomitable", (88.0,)),  # T2 %ES (1 T2)
+                ("Virile", (132.0,)),  # T3 Life
+                ("of Disaster", (22.0,)),  # T3 Crit
+                ("of the Maelstrom", (35.0,)),  # T3 Light (zero self-equip Int spike; Int moved to 0-req Rings!)
+                ("of Expulsion", (19.0,)),  # T3 Chaos
+            ]
         helm_augs = ["Greater Iron Rune (EV/ES)"]
     elif is_mid:
-        helm_specs = [
-            ("Blazing", (58.0,)),  # T2 flat ES
-            ("Unassailable", (94.0,)),  # T1 %ES (1 T1)
-            ("Athlete's", (154.0,)),  # T2 Life
-            ("of the Lightning", (40.0,)),  # T2 Light (caps all 3 Ele Res so Rings carry +60 Int / +30 Dex!)
-            ("of the Ice", (40.0,)),  # T2 Cold
-            ("of Exile", (22.0,)),  # T2 Chaos
-        ]
+        if gprof == "helm_ruin":
+            helm_specs = [
+                ("Blazing", (58.0,)),  # T2 flat ES
+                ("Indomitable", (88.0,)),  # T2 %ES (frees 1 T1 slot for T1 Crit!)
+                ("Athlete's", (154.0,)),  # T2 Life
+                ("of Ruin", (32.0,)),  # T1 Crit (1 T1; Cold Res moved to Ring2 replacing surplus Int!)
+                ("of the Lightning", (40.0,)),  # T2 Light
+                ("of Exile", (22.0,)),  # T2 Chaos
+            ]
+        elif gprof == "helm_crit":
+            helm_specs = [
+                ("Blazing", (58.0,)),  # T2 flat ES
+                ("Unassailable", (94.0,)),  # T1 %ES (1 T1)
+                ("Athlete's", (154.0,)),  # T2 Life
+                ("of Calamity", (28.0,)),  # T2 Crit (Cold Res moved to Ring2 replacing surplus Int!)
+                ("of the Lightning", (40.0,)),  # T2 Light
+                ("of Exile", (22.0,)),  # T2 Chaos
+            ]
+        else:
+            helm_specs = [
+                ("Blazing", (58.0,)),  # T2 flat ES
+                ("Unassailable", (94.0,)),  # T1 %ES (1 T1)
+                ("Athlete's", (154.0,)),  # T2 Life
+                ("of the Lightning", (40.0,)),  # T2 Light (caps all 3 Ele Res so Rings carry +60 Int / +30 Dex!)
+                ("of the Ice", (40.0,)),  # T2 Cold
+                ("of Exile", (22.0,)),  # T2 Chaos
+            ]
         helm_augs = ["Perfect Iron Rune (EV/ES)"]
     elif not is_chase:
-        helm_specs = [
-            ("Blazing", (60.0,)),  # T2 flat ES
-            ("Unassailable", (96.0,)),  # T1 %ES (1 T1)
-            ("Athlete's", (156.0,)),  # T2 Life
-            ("of the Lightning", (40.0,)),  # T2 Light (caps all 3 Ele Res so Rings carry +60 Int / +30 Dex!)
-            ("of the Ice", (40.0,)),  # T2 Cold
-            ("of Exile", (23.0,)),  # T2 Chaos
-        ]
+        if gprof == "helm_ruin":
+            helm_specs = [
+                ("Blazing", (60.0,)),  # T2 flat ES
+                ("Indomitable", (90.0,)),  # T2 %ES (frees 1 T1 slot for T1 Crit!)
+                ("Athlete's", (156.0,)),  # T2 Life
+                ("of Ruin", (33.0,)),  # T1 Crit (1 T1; Cold Res moved to Ring2 replacing surplus Int!)
+                ("of the Lightning", (40.0,)),  # T2 Light
+                ("of Exile", (23.0,)),  # T2 Chaos
+            ]
+        elif gprof == "helm_crit":
+            helm_specs = [
+                ("Blazing", (60.0,)),  # T2 flat ES
+                ("Unassailable", (96.0,)),  # T1 %ES (1 T1)
+                ("Athlete's", (156.0,)),  # T2 Life
+                ("of Calamity", (29.0,)),  # T2 Crit (Cold Res moved to Ring2 replacing surplus Int!)
+                ("of the Lightning", (40.0,)),  # T2 Light
+                ("of Exile", (23.0,)),  # T2 Chaos
+            ]
+        else:
+            helm_specs = [
+                ("Blazing", (60.0,)),  # T2 flat ES
+                ("Unassailable", (96.0,)),  # T1 %ES (1 T1)
+                ("Athlete's", (156.0,)),  # T2 Life
+                ("of the Lightning", (40.0,)),  # T2 Light (caps all 3 Ele Res so Rings carry +60 Int / +30 Dex!)
+                ("of the Ice", (40.0,)),  # T2 Cold
+                ("of Exile", (23.0,)),  # T2 Chaos
+            ]
         helm_augs = ["Perfect Iron Rune (EV/ES)"]
     else:
-        helm_specs = [
-            ("Dazzling", (70.0,)),  # T1 flat ES (#1)
-            ("Unassailable", (98.0,)),  # T1 %ES (#2)
-            ("Exarch's", (37.0, 40.0)),  # T2 hybrid ES/Life
-            ("of Calamity", (29.0,)),  # T2 Crit
-            ("of the Lightning", (40.0,)),  # T2 Light (Int moved to 0-req Rings -> 0 self-equip Int spike!)
-            ("of Exile", (23.0,)),  # T2 Chaos
-        ]
+        if gprof == "helm_ruin":
+            helm_specs = [
+                ("Blazing", (58.0,)),  # T2-high flat ES (keeps <= 2 T1 cap!)
+                ("Unassailable", (98.0,)),  # T1 %ES (#1)
+                ("Exarch's", (37.0, 40.0)),  # T2 hybrid ES/Life
+                ("of Ruin", (33.0,)),  # T1 Crit (#2)
+                ("of Light", (38.0,)),  # T2 Accuracy (Light Res moved to Ring1 replacing surplus Int!)
+                ("of Exile", (23.0,)),  # T2 Chaos
+            ]
+        elif gprof == "helm_crit":
+            helm_specs = [
+                ("Dazzling", (70.0,)),  # T1 flat ES (#1)
+                ("Unassailable", (98.0,)),  # T1 %ES (#2)
+                ("Exarch's", (37.0, 40.0)),  # T2 hybrid ES/Life
+                ("of Calamity", (29.0,)),  # T2 Crit
+                ("of Light", (38.0,)),  # T2 Accuracy (Light Res moved to Ring1 replacing surplus Int!)
+                ("of Exile", (23.0,)),  # T2 Chaos
+            ]
+        else:
+            helm_specs = [
+                ("Dazzling", (70.0,)),  # T1 flat ES (#1)
+                ("Unassailable", (98.0,)),  # T1 %ES (#2)
+                ("Exarch's", (37.0, 40.0)),  # T2 hybrid ES/Life
+                ("of Calamity", (29.0,)),  # T2 Crit
+                ("of the Lightning", (40.0,)),  # T2 Light (Int moved to 0-req Rings -> 0 self-equip Int spike!)
+                ("of Exile", (23.0,)),  # T2 Chaos
+            ]
         helm_augs = ["Perfect Iron Rune (EV/ES)"]
     items.append(
         build_rare_dagger_item(
@@ -622,12 +702,13 @@ def build_dagger_loadout(
             ("of the Savant", (30.0,)),  # T2 Int (0-req Ring!)
             ("of the Jaguar", (30.0,)),  # T2 Dex (0-req Ring!)
         ]
+        r2_s2 = ("of the Ice", (40.0,)) if gprof in ("helm_crit", "helm_ruin") else ("of the Savant", (30.0,))
         r2_specs = [
             ("Tempered", (13.0, 22.0)),  # T2 Phys
             ("Rotund", (114.0,)),  # T2 Life
             ("Mazarine", (138.0,)),  # T3 Mana
             ("of Nirvana", (62.0,)),  # T1 ManaRegen (1 T1)
-            ("of the Savant", (30.0,)),  # T2 Int (0-req Ring!)
+            r2_s2,  # T2 Cold Res (when Helm runs Crit) or T2 Int
             ("of Exile", (22.0,)),  # T2 Chaos
         ]
     elif not is_chase:
@@ -640,22 +721,24 @@ def build_dagger_loadout(
             ("of the Jaguar", (30.0,)),  # T2 Dex (0-req Ring!)
         ]
         r2_mana_suf = ("of Nirvana", (64.0,)) if ring2_nirvana else ("of the Parched", (5.8,))
+        r2_s2 = ("of the Ice", (40.0,)) if gprof in ("helm_crit", "helm_ruin") else ("of the Savant", (30.0,))
         r2_specs = [
             ("Tempered", (14.0, 25.0)),  # T2 Phys
             ("Rotund", (116.0,)),  # T2 Life
             ("Blue", (158.0,)),  # T2 Mana
             r2_mana_suf,  # T1/T2
-            ("of the Savant", (30.0,)),  # T2 Int (0-req Ring!)
+            r2_s2,  # T2 Cold Res (when Helm runs Crit) or T2 Int
             ("of Exile", (23.0,)),  # T2 Chaos
         ]
     else:
+        r1_s3 = ("of the Lightning", (40.0,)) if gprof in ("helm_crit", "helm_ruin") else ("of the Savant", (30.0,))
         r1_specs = [
             ("Flaring", (17.0, 29.0)),  # T1 Phys (#1)
             ("Rotund", (118.0,)),  # T2-high Life
             ("Blue", (162.0,)),  # T2-high Mana
             ("of Nirvana", (67.0,)),  # T1 ManaRegen (#2)
             ("of the Leviathan", (30.0,)),  # T2-high Str (0-req Ring!)
-            ("of the Savant", (30.0,)),  # T2-high Int (0-req Ring!)
+            r1_s3,  # T2-high Light Res (when Helm runs Accuracy) or T2-high Int
         ]
         r2_mana_suf = ("of Nirvana", (67.0,)) if ring2_nirvana else ("of the Parched", (5.8,))
         r2_specs = [

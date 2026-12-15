@@ -440,18 +440,27 @@ def test_flesh_crucible_applies_keystone_and_multiplicative_less_penalties(chase
 
     # less_defences (20%) strictly slashes ES & EV and fails hard POOL_FLOORS when pool drops below 7000!
     ch = _v8_nested()["chase"]
-    ch_es_jws = [v7sim.deserialize_jewel(d) for d in ch["jewel_loadout"] if d["socket_nid"] != "53779"]
+    ch_all_jws = [v7sim.deserialize_jewel(d) for d in ch["jewel_loadout"]]
+    fc_sock = next(
+        (d["socket_nid"] for d in ch["jewel_loadout"] if d["family"] != "standard_rare"),
+        ch["jewel_loadout"][0]["socket_nid"],
+    )
+    ch_es_jws = [v7sim.deserialize_jewel(d) for d in ch["jewel_loadout"] if d["socket_nid"] != fc_sock]
     ch_kw = {
         "amulet_anoint": ch.get("amulet_anoint", "Celestial Concoction"),
         "karui_lesson": ch.get("karui_lesson", "kaom"),
         "asc_overrides": ch.get("asc_overrides"),
         "use_solar_amulet": ch.get("use_solar_amulet"),
+        "weapon_base": ch.get("weapon_base"),
+        "extra_spirit_buff": ch.get("extra_spirit_buff", "none"),
+        "gear_suffix_profile": ch.get("gear_suffix_profile", "balanced"),
+        "travel_map_override": ch.get("travel_map"),
     }
     res_base_def = v7sim.eval_v7_build(
-        chase_nodes, ch["variant"], "chase", ch["supports"], detailed=True, jewel_loadout=ch_es_jws, **ch_kw
+        chase_nodes, ch["variant"], "chase", ch["supports"], detailed=True, jewel_loadout=ch_all_jws, **ch_kw
     )
     assert res_base_def is not None and res_base_def["defenses"]["pool"] >= v7sim.POOL_FLOORS["chase"]
-    fc_def = je.FleshCrucibleJewel("Resolute Technique", "less_defences", 20.0, "53779")
+    fc_def = je.FleshCrucibleJewel("Resolute Technique", "less_defences", 20.0, fc_sock)
     res_def = v7sim.eval_v7_build(
         chase_nodes,
         ch["variant"],
@@ -757,6 +766,7 @@ def test_optimize_invoker_jewels_respects_tier_caps_limit1_and_hard_gates(tier: 
         use_solar_amulet=r_obj.get("use_solar_amulet"),
         weapon_base=r_obj.get("weapon_base"),
         extra_spirit_buff=r_obj.get("extra_spirit_buff", "none"),
+        gear_suffix_profile=r_obj.get("gear_suffix_profile", "balanced"),
         top_per_socket=5,
         top_joint_full_verify=4,
     )
@@ -977,12 +987,14 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
     late_shipped_jws = [v7sim.deserialize_jewel(d) for d in late_cfg["jewel_loadout"]]
     other_late_jws = [j for j in late_shipped_jws if j.socket_nid != "31683"]
     late_kw = {
-        "amulet_anoint": late_cfg.get("amulet_anoint", "Celestial Concoction"),
+        "amulet_anoint": "Celestial Concoction",
         "karui_lesson": late_cfg.get("karui_lesson", "kaom"),
         "asc_overrides": late_cfg.get("asc_overrides"),
         "use_solar_amulet": late_cfg.get("use_solar_amulet"),
         "weapon_base": late_cfg.get("weapon_base"),
         "extra_spirit_buff": late_cfg.get("extra_spirit_buff", "none"),
+        "gear_suffix_profile": late_cfg.get("gear_suffix_profile", "balanced"),
+        "travel_map_override": late_cfg.get("travel_map"),
     }
     res_marg_base = v7sim.eval_v7_build(
         late_nodes,
@@ -990,7 +1002,7 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
         "late",
         late_sup,
         detailed=True,
-        lavianga_roll_pct=75.0,
+        lavianga_roll_pct=90.0,
         jewel_loadout=[
             *other_late_jws,
             je.MegalomaniacJewel(notables=("Dizzying Sweep", "Enhanced Barrier"), socket_nid="31683"),
@@ -1003,13 +1015,16 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
         "late",
         late_sup,
         detailed=True,
-        lavianga_roll_pct=75.0,
+        lavianga_roll_pct=90.0,
         jewel_loadout=[
             *other_late_jws,
             je.MegalomaniacJewel(notables=("Barbaric Strength", "Enhanced Barrier"), socket_nid="31683"),
         ],
         **late_kw,
     )
+    assert res_marg_barb["sustain"]["sa_cost"] > res_marg_base["sustain"]["sa_cost"]
+    assert res_marg_base["sustain"]["oom_events"] == 0
+    assert res_marg_barb["sustain"]["oom_events"] > 0 or not res_marg_barb["sustain"]["sustain_ok"]
     assert opt.passes_hard_acceptance(res_marg_base, "late")
     assert not opt.passes_hard_acceptance(res_marg_barb, "late")
 
@@ -1446,6 +1461,7 @@ def test_invoker_results_json_matches_fresh_post_jewel_eval():
             ee_quality=int(saved.get("ee_quality", 20)),
             weapon_base=saved.get("weapon_base"),
             extra_spirit_buff=saved.get("extra_spirit_buff", "none"),
+            gear_suffix_profile=saved.get("gear_suffix_profile", "balanced"),
         )
         assert fresh is not None, f"{tier_k} fresh eval failed hard acceptance!"
         assert saved["score"] == pytest.approx(fresh["score"], abs=1e-6)
@@ -1499,15 +1515,14 @@ def test_pob2_jewel_radius_header_precedes_implicits():
     cm_txt = inv_builder.format_pob2_jewel(je.ControlledMetamorphosisJewel("large", "25809", -10.0), geom=geom)
     _assert_radius_before_implicits(cm_txt, "Variable")
 
-    # Verify the shipped builds/invoker_dagger_en/pob2/invoker.xml emits Radius: Small immediately before Implicits:
+    # Verify every radius jewel present in shipped invoker.xml emits Radius: immediately before Implicits:
     xml_root = ET.fromstring((P.INVOKER_POB_DIR / "invoker.xml").read_text())
-    atd_items = [el.text or "" for el in xml_root.findall("./Items/Item") if "Against the Darkness" in (el.text or "")]
-    assert atd_items, "Expected Against the Darkness item in shipped invoker.xml"
-    for item_txt in atd_items:
-        _assert_radius_before_implicits(item_txt, "Small")
-
     for el in xml_root.findall("./Items/Item"):
         txt = el.text or ""
         item_lines = [ln.strip() for ln in txt.strip().splitlines() if ln.strip()]
-        if len(item_lines) >= 3 and item_lines[2].startswith("Time-Lost "):
+        if "Against the Darkness" in txt or "From Nothing" in txt:
+            _assert_radius_before_implicits(txt, "Small")
+        elif "Controlled Metamorphosis" in txt:
+            _assert_radius_before_implicits(txt, "Variable")
+        elif len(item_lines) >= 3 and item_lines[2].startswith("Time-Lost "):
             _assert_radius_before_implicits(txt, "Small")

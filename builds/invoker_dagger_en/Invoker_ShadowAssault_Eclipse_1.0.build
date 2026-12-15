@@ -1,7 +1,7 @@
 {
   "name": "Invoker Dagger (Late Summary)",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2ddef",
+  "link": "https://poe.ninja/poe2/pob/2de0e",
   "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice.\n<orange>{Boss:} Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault.\n\n<rgb(110, 195, 255)>{Note:} Lv95 Late Endgame. Ascendancy: I am the Blizzard (+15% Extra Cold) + Unbound Avatar (+50% more Ele) + Sunder my Enemies + Lead me through Grace. Efficiency II maintains 0-OOM sustain on median 75% Lavianga roll alongside Chakra of Thought. Cap Wind Dancer Lv14.",
   "ascendancy": "Monk2",
   "passives": [
@@ -82,7 +82,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals13",
@@ -106,6 +106,13 @@
       ]
     },
     {
+      "id": "criticals89",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "area_attacks44",
       "level_interval": [
         1,
@@ -120,13 +127,6 @@
       ]
     },
     {
-      "id": "criticals92",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "intelligence9",
       "level_interval": [
         1,
@@ -135,7 +135,7 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "criticals47",
+      "id": "energy_shield37",
       "level_interval": [
         1,
         100
@@ -154,7 +154,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity41",
@@ -210,6 +210,13 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
+      "id": "energy_shield10_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack_speed46",
       "level_interval": [
         1,
@@ -218,13 +225,6 @@
     },
     {
       "id": "evasion_and_energy_shield33",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "energy_shield27",
       "level_interval": [
         1,
         100
@@ -260,7 +260,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence7",
@@ -328,6 +328,13 @@
       ]
     },
     {
+      "id": "evasion_and_energy_shield26",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "criticals39",
       "level_interval": [
         1,
@@ -340,7 +347,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "criticals23",
@@ -371,7 +378,7 @@
         100
       ],
       "unique_name": "Heart of the Well",
-      "additional_text": "<orange>{UNIQUE JEWEL:} Heart of the Well (Diamond)\nGain 13% of Damage as Extra Lightning Damage\n54% increased Energy Shield from Equipped Body Armour\n2% increased Attack Speed\n6% increased Mana Regeneration Rate"
+      "additional_text": "<orange>{UNIQUE JEWEL:} Heart of the Well (Diamond)\nGain 13% of Damage as Extra Cold Damage\n54% increased Energy Shield from Equipped Body Armour\n2% increased Attack Speed\n6% increased Mana Regeneration Rate"
     },
     {
       "id": "attack_speed30",
@@ -430,13 +437,6 @@
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "dagger11",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "jewel_slot1963",
@@ -514,6 +514,13 @@
       ]
     },
     {
+      "id": "passive_keystone_heartstopper",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "criticals10",
       "level_interval": [
         1,
@@ -522,20 +529,6 @@
     },
     {
       "id": "shadow_stealth19",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "lightning41",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "lightning42",
       "level_interval": [
         1,
         100
@@ -644,6 +637,13 @@
     },
     {
       "id": "ailments46",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals48",
       "level_interval": [
         1,
         100
@@ -789,13 +789,6 @@
       ]
     },
     {
-      "id": "criticals49",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "evasion_and_energy_shield22",
       "level_interval": [
         1,
@@ -842,6 +835,13 @@
     },
     {
       "id": "elemental26",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "evasion_and_energy_shield35_",
       "level_interval": [
         1,
         100
@@ -1212,7 +1212,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Helmet:} Shadow Crown (Ancestral Tiara, Req Lv80): Augments: Perfect Iron Rune (EV/ES) | +60 to maximum Energy Shield | 96% increased Energy Shield | +156 to maximum Life | +40% to Lightning Resistance | +40% to Cold Resistance | +23% to Chaos Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Helmet:} Shadow Crown (Ancestral Tiara, Req Lv80): Augments: Perfect Iron Rune (EV/ES) | +60 to maximum Energy Shield | 90% increased Energy Shield | +156 to maximum Life | 33% increased Critical Hit Chance | +40% to Lightning Resistance | +23% to Chaos Resistance"
     },
     {
       "inventory_id": "Gloves1",
@@ -1242,7 +1242,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Hinekora's Sight (Stellar Amulet, Req Lv24): +6 to all Attributes | Anoint: Patient Barrier | +850 to Accuracy Rating | +850 to Evasion Rating | Cannot be Blinded | Inevitable Attack Critical Hits",
+      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Hinekora's Sight (Stellar Amulet, Req Lv24): +6 to all Attributes | Anoint: Deep Trance | +850 to Accuracy Rating | +850 to Evasion Rating | Cannot be Blinded | Inevitable Attack Critical Hits",
       "unique_name": "Hinekora's Sight"
     },
     {
@@ -1263,7 +1263,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Ring 2:} Void Band (Amethyst Ring, Req Lv40): +11% to Chaos Resistance | Adds 14 to 25 Physical Damage to Attacks | +116 to maximum Life | +158 to maximum Mana | 64% increased Mana Regeneration Rate | +30 to Intelligence | +23% to Chaos Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Ring 2:} Void Band (Amethyst Ring, Req Lv40): +11% to Chaos Resistance | Adds 14 to 25 Physical Damage to Attacks | +116 to maximum Life | +158 to maximum Mana | 64% increased Mana Regeneration Rate | +40% to Cold Resistance | +23% to Chaos Resistance"
     },
     {
       "inventory_id": "Belt1",

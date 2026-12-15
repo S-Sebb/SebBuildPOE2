@@ -175,6 +175,64 @@ def calc_global_support_reqs(sbar: list[tuple[str, list[str], str]], stage: int)
     return gm.calc_global_support_reqs(sbar, meta=_ALL_GEM_META)
 
 
+def compute_stage_gem_attr_reqs(
+    stage: int,
+    sbar: Sequence[tuple[str, Sequence[str], str]],
+    char_lv: int,
+) -> tuple[int, int, int]:
+    """Compute exact Str/Dex/Int requirements for all active + support gems in ``sbar`` directly from ``core.gem_meta``."""
+    sup_s, sup_d, sup_i = calc_global_support_reqs(sbar, stage)
+    req_s, req_d, req_i = sup_s, sup_d, sup_i
+    for sk_name, _sups, _ in sbar:
+        if stage == 1 and sk_name == "Blade of Night":
+            continue
+        if sk_name in _ASC_GRANTED_SKILLS or sk_name == "Dagger Stab":
+            continue
+        prof = GEM_ATTR_PROFILE.get(sk_name)
+        if prof is None:
+            prof = gm.get_gem_meta(sk_name, meta=_ALL_GEM_META).attr_profile
+        _min_lv, s_curve, d_curve, i_curve = prof
+        if s_curve == "none" and d_curve == "none" and i_curve == "none":
+            continue
+        if stage <= 5 and sk_name == "Shroud":
+            cap = 1
+        elif sk_name == "Wind Dancer":
+            cap = 12  # Pure-Dex Wind Dancer capped at Lv12 (`GEM_SINGLE_ATTR[12] == 82` Dex; same +30% more EV!)
+        elif stage == 10 and sk_name in ("Shadow Assault", "Grim Bargain", "Eclipse", "Whispers of the Damned"):
+            cap = 20  # Lv21 corrupted gem keeps Lv20 attribute requirements (`GEM_DUAL_ATTR[21] == 86`)
+        else:
+            cap = 20
+        glv = max_legal_gem_lv(sk_name, char_lv, 999, 999, 999, cap_override=cap)
+        if glv <= 0:
+            continue
+        if s_curve == "single":
+            req_s = max(req_s, GEM_SINGLE_ATTR[glv])
+        elif s_curve == "dual":
+            req_s = max(req_s, GEM_DUAL_ATTR[glv])
+        if d_curve == "single":
+            req_d = max(req_d, GEM_SINGLE_ATTR[glv])
+        elif d_curve == "dual":
+            req_d = max(req_d, GEM_DUAL_ATTR[glv])
+        if i_curve == "single":
+            req_i = max(req_i, GEM_SINGLE_ATTR[glv])
+        elif i_curve == "dual":
+            req_i = max(req_i, GEM_DUAL_ATTR[glv])
+    return req_s, req_d, req_i
+
+
+def compute_campaign_stage_reqs_and_gear() -> tuple[dict[int, tuple[int, int, int]], dict[int, tuple[int, int, int]]]:
+    """Derive Act 1–6 `(req_str, req_dex, req_int)` and campaign gear `(str, dex, int)` dynamically from real gear + gems."""
+    camp_reqs: dict[int, tuple[int, int, int]] = {}
+    camp_gear_attrs: dict[int, tuple[int, int, int]] = {}
+    for s in range(1, 7):
+        char_lv = int(STAGE_META[s][2])
+        gem_s, gem_d, gem_i = compute_stage_gem_attr_reqs(s, stage_skill_bar(s), char_lv)
+        _, dag_s, dag_d, dag_i = CAMPAIGN_DAGGER_REQS[s]
+        camp_reqs[s] = (max(gem_s, dag_s), max(gem_d, dag_d), max(gem_i, dag_i))
+        camp_gear_attrs[s] = STAGE_META[s][6]
+    return camp_reqs, camp_gear_attrs
+
+
 def _plan_campaign_travel(
     stages_nodes: dict[int, list[str]],
     stage_reqs: dict[int, tuple[int, int, int]],
@@ -224,7 +282,6 @@ def _plan_endgame_travel_maps(
 
     for s_idx in (7, 8, 9, 10):
         sbar_e = stage_skill_bar(s_idx, res_stage=opt_by_stage[s_idx])
-        ss, sd, si = calc_global_support_reqs(sbar_e, s_idx)
         src_items = [it for it in items_by_stage[s_idx] if not it.slot.startswith("Jewel")]
 
         def _item_reqs(it_obj) -> tuple[int, int, int]:
@@ -248,15 +305,11 @@ def _plan_endgame_travel_maps(
             (ri + int(it.computed_global.get("int", 0)) for it in src_items if (ri := _item_reqs(it)[2]) > 0),
             default=0,
         )
-        uses_conflux_s = str(opt_by_stage[s_idx].get("extra_spirit_buff") or "") == "elemental_conflux" or bool(
-            (opt_by_stage[s_idx].get("spirit") or {}).get("elemental_conflux")
-        )
-        conflux_i = ({7: 126, 8: 144, 9: 157, 10: 157}[s_idx]) if uses_conflux_s else 0
-        dual_dex = {7: 70, 8: 80, 9: 86, 10: 89}[s_idx]
+        gem_s, gem_d, gem_i = compute_stage_gem_attr_reqs(s_idx, sbar_e, int(stage_meta[s_idx][2]))
         req_s, req_d, req_i = (
-            max(ss, item_s),
-            max(dual_dex, sd, item_d),
-            max(108 if s_idx == 7 else 115, si, item_i, conflux_i),
+            max(gem_s, item_s),
+            max(gem_d, item_d),
+            max(gem_i, item_i),
         )
         endgame_reqs[s_idx] = (req_s, req_d, req_i)
         asc_by_stage[s_idx] = sorted(_resolve_stage_asc_set(s_idx, opt_by_stage[s_idx]), key=int)
@@ -1041,15 +1094,94 @@ def stage_gear_slots(
 # Canonical PoE2 1.0 stage levels (Early=75, Mid=85, Late=95, Chase=98; zero Expedition Boons)
 STAGE_META: dict[int, tuple] = {
     1: ("Invoker Dagger Act 1", "Invoker_Dagger_Act_1.build", 16, 0, 1, 30, (0, 0, 0)),
-    2: ("Invoker Dagger Act 2", "Invoker_Dagger_Act_2.build", 28, 2, 2, 30, (0, 0, 0)),
-    3: ("Invoker Dagger Act 3", "Invoker_Dagger_Act_3.build", 44, 2, 3, 60, (0, 0, 0)),
-    4: ("Invoker Dagger Act 4", "Invoker_Dagger_Act_4.build", 54, 4, 4, 60, (0, 0, 0)),
-    5: ("Invoker Dagger Act 5", "Invoker_Dagger_Act_5.build", 60, 4, 5, 100, (0, 0, 0)),
-    6: ("Invoker Dagger Act 6", "Invoker_Dagger_Act_6.build", 65, 6, 5, 100, (0, 0, 0)),
+    2: ("Invoker Dagger Act 2", "Invoker_Dagger_Act_2.build", 28, 2, 2, 30, (0, 12, 10)),
+    3: ("Invoker Dagger Act 3", "Invoker_Dagger_Act_3.build", 44, 2, 3, 60, (14, 12, 12)),
+    4: ("Invoker Dagger Act 4", "Invoker_Dagger_Act_4.build", 54, 4, 4, 60, (14, 28, 16)),
+    5: ("Invoker Dagger Act 5", "Invoker_Dagger_Act_5.build", 60, 4, 5, 100, (14, 34, 34)),
+    6: ("Invoker Dagger Act 6", "Invoker_Dagger_Act_6.build", 65, 6, 5, 100, (15, 38, 38)),
     7: ("Invoker Dagger Early Endgame", "Invoker_Dagger_Early_Endgame.build", 75, 7, 99, 210, (0, 0, 0)),
     8: ("Invoker Dagger Mid Endgame", "Invoker_Dagger_Mid_Endgame.build", 85, 8, 99, 223, (0, 0, 0)),
     9: ("Invoker Dagger Late Endgame", "Invoker_Dagger_Late_Endgame.build", 95, 8, 99, 227, (0, 0, 0)),
     10: ("Invoker Dagger Chase", "Invoker_Dagger_Chase.build", 98, 8, 99, 243, (0, 0, 0)),
+}
+
+# Realistic vendor/drop campaign jewelry for Acts 2–6 (100% PoB2-parseable; matches STAGE_META[1..6][6] 1-to-1!)
+CAMPAIGN_XML_ACCESSORIES: dict[int, list[tuple[str, str, str, int, list[str], list[str]]]] = {
+    1: [],
+    2: [
+        (
+            "Amulet",
+            "Act 2 Leveling Amulet",
+            "Jade Amulet",
+            24,
+            ["+12 to Dexterity"],
+            ["+10 to Intelligence", "+28 to maximum Life"],
+        ),
+    ],
+    3: [
+        (
+            "Amulet",
+            "Act 3 Leveling Amulet",
+            "Amber Amulet",
+            40,
+            ["+14 to Strength"],
+            ["+12 to Dexterity", "+12 to Intelligence", "+42 to maximum Life"],
+        ),
+    ],
+    4: [
+        (
+            "Amulet",
+            "Act 4 Leveling Amulet",
+            "Amber Amulet",
+            50,
+            ["+14 to Strength"],
+            ["+16 to Dexterity", "+16 to Intelligence", "+54 to maximum Life"],
+        ),
+        (
+            "Ring 1",
+            "Act 4 Leveling Ring",
+            "Sapphire Ring",
+            50,
+            ["+22% to Cold Resistance"],
+            ["+12 to Dexterity", "+40 to maximum Life"],
+        ),
+    ],
+    5: [
+        (
+            "Amulet",
+            "Act 5 Leveling Amulet",
+            "Amber Amulet",
+            56,
+            ["+14 to Strength"],
+            ["+18 to Dexterity", "+18 to Intelligence", "+62 to maximum Life"],
+        ),
+        (
+            "Ring 1",
+            "Act 5 Leveling Ring",
+            "Sapphire Ring",
+            56,
+            ["+24% to Cold Resistance"],
+            ["+16 to Dexterity", "+16 to Intelligence", "+48 to maximum Life"],
+        ),
+    ],
+    6: [
+        (
+            "Amulet",
+            "Act 6 Leveling Amulet",
+            "Amber Amulet",
+            62,
+            ["+15 to Strength"],
+            ["+20 to Dexterity", "+20 to Intelligence", "+68 to maximum Life"],
+        ),
+        (
+            "Ring 1",
+            "Act 6 Leveling Ring",
+            "Sapphire Ring",
+            62,
+            ["+26% to Cold Resistance"],
+            ["+18 to Dexterity", "+18 to Intelligence", "+52 to maximum Life"],
+        ),
+    ],
 }
 
 CAMPAIGN_XML_DAGGERS: dict[int, tuple[str, str, int, list[str], list[str]]] = {
@@ -1347,8 +1479,8 @@ def generate_pob2_xml(
             )
             if s <= 5 and sk_name == "Shroud":
                 cap = 1
-            elif sk_name == "Wind Dancer" and s >= 7:
-                cap = 14
+            elif sk_name == "Wind Dancer":
+                cap = 12
             elif s == 10 and sk_name in ("Shadow Assault", "Grim Bargain", "Eclipse", "Whispers of the Damned"):
                 cap = 21
             else:
@@ -1398,6 +1530,12 @@ def generate_pob2_xml(
             )
             items_by_slot["Weapon 1"] = d_txt
             items_by_slot["Weapon 2"] = d_txt
+            for acc_slot, acc_name, acc_base, acc_ilvl, acc_imps, acc_mods in CAMPAIGN_XML_ACCESSORIES.get(s, ()):
+                items_by_slot[acc_slot] = "\n".join(
+                    ["Rarity: RARE", acc_name, acc_base, f"Item Level: {acc_ilvl}", f"Implicits: {len(acc_imps)}"]
+                    + acc_imps
+                    + acc_mods
+                )
             f_defs = [
                 ("MAGIC", "Campaign Life Flask", "Medium Life Flask", [f"Item Level: {sd['char_lv']}", "Implicits: 0"]),
                 ("MAGIC", "Campaign Mana Flask", "Medium Mana Flask", [f"Item Level: {sd['char_lv']}", "Implicits: 0"]),
@@ -1486,36 +1624,38 @@ def generate_pob2_xml(
         gem_meta_map=_ALL_GEM_META,
         validate=True,
     )
-    # Encode PoE2 1.0 Campaign Rewards (Zero Expedition Boons) into PoB2 <ConfigSet><Input name="customMods">
-    # so PoB2 recalculates exact simulated defences (-60% + 15% Tattoos = -45% net Ele Res, Kaom's/Rakiata's Lesson,
-    # Act 3 Draught of Clarity, Act 4 Goddess of Justice, Act 5 Mysterious Vial, +100 Campaign Spirit)!
+    # Encode PoE2 1.0 Choice Campaign Rewards via PoB2's native `<Input name="quest..." string="..."/>` inputs
+    # (`Data/QuestRewards.lua`, `Modules/ConfigOptions.lua:68-107`). Non-choice quests (+100 Spirit, +20 Life,
+    # +5% max Life, +5% max Mana, +10% Ele Res) are ALREADY enabled by default in PoB2 (`defaultState = true`)
+    # so emitting them in `customMods` would double-count them!
     karui_chase = str(res_chase.get("karui_lesson") or "kaom").lower()
-    custom_lines = [
-        "# PoE2 1.0 Campaign Rewards (Zero Expedition Boons)",
-        "+15% to all Elemental Resistances",
-        "5% increased maximum Life",
-        "25% increased Mana Regeneration Rate",
-        "30% increased Mana Recovery from Flasks",
-        "+100 to Spirit",
+    tribal_med_str = (
+        "+15% of Armour also applies to Elemental Damage\n\tGain Deflection Rating equal to 12% of Evasion Rating\n\t12% faster start of Energy Shield Recharge"
+        if karui_chase == "rakiata"
+        else "30% increased Global Armour, Evasion and Energy Shield"
+    )
+    quest_inputs = [
+        ("questAct 2Valley of the TitansMedallion", "30% increased Charm Charges Gained\n\t+1 Charm Slot"),
+        ("questAct 3Venom CryptsVenom Draught", "25% increased Mana Regeneration Rate"),
+        ("questAct 4Eye of HinekoraTribal Medicine", tribal_med_str),
+        ("questAct 4Halls Of The DeadNgamahu's Test", "+5% to Fire Resistance"),
+        ("questAct 4Halls Of The DeadTasalio's Test", "+5% to Cold Resistance"),
+        ("questAct 4Halls Of The DeadTawhoa's Test", "+5% to Lightning Resistance"),
+        ("questAct 4Abandoned PrisonGoddess of Justice", "30% increased Mana Recovery from Flasks"),
     ]
-    if karui_chase == "rakiata":
-        custom_lines.extend(
-            [
-                "15% of Armour applies to Elemental Damage",
-                "Gain Deflection Rating equal to 12% of Evasion Rating",
-                "12% faster start of Energy Shield Recharge",
-            ]
-        )
-    else:
-        custom_lines.append("30% increased Global Defences")
     root_el = ET.fromstring(xml_text)
     cfg_set = root_el.find("./Config/ConfigSet")
     if cfg_set is not None:
-        ET.SubElement(cfg_set, "Input", name="customMods", string="\n".join(custom_lines))
+        existing_inputs = {el.attrib.get("name"): el for el in cfg_set.findall("Input")}
+        for q_name, q_val in quest_inputs:
+            if q_name in existing_inputs:
+                existing_inputs[q_name].attrib["string"] = q_val
+            else:
+                ET.SubElement(cfg_set, "Input", name=q_name, string=q_val)
     ET.indent(root_el, space="  ")
     xml_out = ET.tostring(root_el, encoding="unicode")
     xml_errs = val.validate_pob_xml_export(xml_out)
-    assert not xml_errs, f"PoB2 XML validation failed after Config customMods injection: {xml_errs}"
+    assert not xml_errs, f"PoB2 XML validation failed after native Quest config injection: {xml_errs}"
     return xml_out
 
 
@@ -1537,6 +1677,83 @@ def _verify_ascendancy_connected() -> None:
                         vis_a.add(v)
                         dq_a.append(v)
             assert vis_a == aset, f"Disconnected Ascendancy stage {ak}: missing {aset - vis_a}"
+
+
+def plan_10stage_travel_maps_for_results(v8_all: dict) -> dict[int, dict[str, str]]:
+    """Compute the exact 10-stage travel maps (Acts 1–6 + Early/Mid/Late/Chase) for a ``v8_2_nested`` payload.
+
+    Shared between ``optimizer.optimize_full_v10_pack`` and ``builder.main`` so saved metrics and exported
+    stage trees use the exact same final travel allocation with zero Early/Endgame drift.
+    """
+    camp_nodes = {int(k): sorted(v, key=int) for k, v in v8_all["campaign_nodes"].items()}
+    opt_by_stage = {7: v8_all["early"], 8: v8_all["mid"], 9: v8_all["late"], 10: v8_all["chase"]}
+    stages_nodes: dict[int, list[str]] = {s: camp_nodes[s] for s in range(1, 7)}
+    for st_i, r_opt in opt_by_stage.items():
+        stages_nodes[st_i] = sorted(r_opt.get("jewel_base_nodes", r_opt["nodes"]), key=int)
+
+    anoint_by_stage: dict[int, str] = {
+        st_i: str(r_opt.get("amulet_anoint") or "Celestial Concoction") for st_i, r_opt in opt_by_stage.items()
+    }
+    weapon_base_by_stage: dict[int, str | None] = {
+        st_i: r_opt.get("weapon_base") for st_i, r_opt in opt_by_stage.items()
+    }
+    gear_suffix_by_stage: dict[int, str] = {
+        st_i: str(r_opt.get("gear_suffix_profile") or "balanced") for st_i, r_opt in opt_by_stage.items()
+    }
+
+    items_by_stage: dict[int, list] = {}
+    custom_jewels_by_stage: dict[int, list[je.Jewel]] = {}
+    disc_nodes_by_stage: dict[int, list[str]] = {}
+    stage_meta = dict(STAGE_META)
+    for st_i, tier_name in ((7, "early"), (8, "mid"), (9, "late"), (10, "chase")):
+        r_opt = opt_by_stage[st_i]
+        vk = str(r_opt.get("variant") or ("v8_ele_early" if tier_name == "early" else "v8_ele_honed"))
+        vcfg = v7sim.V7_VARIANTS.get(vk, v7sim.V7_VARIANTS["v8_ele_honed"])
+        use_sol = (
+            bool(r_opt["use_solar_amulet"])
+            if r_opt.get("use_solar_amulet") is not None
+            else bool(vcfg.get("use_solar_amulet", False))
+        )
+        is_early_t = tier_name == "early"
+        ilist = v7it.build_v7_dagger_loadout(
+            tier_name,
+            body_mode="rare_garb" if is_early_t else vcfg["body_mode"],
+            helm_mode="rare_tiara" if is_early_t else vcfg["helm_mode"],
+            use_hinekora=(not is_early_t and not use_sol),
+            anoint_name=anoint_by_stage[st_i],
+            weapon_style=vcfg.get("weapon_style", "triple_ele"),
+            use_solar_amulet=use_sol,
+            weapon_base=weapon_base_by_stage[st_i],
+            gear_suffix_profile=gear_suffix_by_stage[st_i],
+        )
+        items_by_stage[st_i] = ilist
+        if r_opt.get("jewel_loadout"):
+            custom_jewels_by_stage[st_i] = [v7sim.deserialize_jewel(d) for d in r_opt["jewel_loadout"]]
+            disc_nodes_by_stage[st_i] = sorted((str(n) for n in r_opt.get("disconnected_nodes", ())), key=int)
+        src = [it for it in ilist if not it.slot.startswith("Jewel")] if custom_jewels_by_stage.get(st_i) else ilist
+        a = dit.aggregate_dagger_loadout(src)
+        g = a["global"]
+        t_row = list(stage_meta[st_i])
+        t_row[5] = 100 + int(a["body_local_evasion"] // 20) + int(a["body_local_es"] // 8)
+        t_row[6] = (int(g.get("str", 0)), int(g.get("dex", 0)), int(g.get("int", 0)))
+        stage_meta[st_i] = tuple(t_row)
+
+    camp_reqs, camp_gear_attrs = compute_campaign_stage_reqs_and_gear()
+    travel_map_camp = _plan_campaign_travel(stages_nodes, camp_reqs, camp_gear_attrs)
+    travel_maps: dict[int, dict[str, str]] = {s: travel_map_camp for s in range(1, 7)}
+    travel_maps.update(
+        _plan_endgame_travel_maps(
+            travel_map_camp,
+            stages_nodes,
+            stage_meta,
+            opt_by_stage,
+            items_by_stage,
+            custom_jewels_by_stage,
+            disc_nodes_by_stage,
+            anoint_by_stage=anoint_by_stage,
+        )
+    )
+    return travel_maps
 
 
 def main() -> None:
@@ -1592,6 +1809,9 @@ def main() -> None:
     extra_buff_by_stage: dict[int, str] = {
         st_i: str(r_opt.get("extra_spirit_buff") or "none") for st_i, r_opt in opt_by_stage_raw.items()
     }
+    gear_suffix_by_stage: dict[int, str] = {
+        st_i: str(r_opt.get("gear_suffix_profile") or "balanced") for st_i, r_opt in opt_by_stage_raw.items()
+    }
 
     def _build_tier_items(tier_name: str, st_i: int):
         vcfg = v7sim.V7_VARIANTS[variant_by_stage[st_i]]
@@ -1606,6 +1826,7 @@ def main() -> None:
             weapon_style=vcfg.get("weapon_style", "triple_ele"),
             use_solar_amulet=use_sol,
             weapon_base=weapon_base_by_stage[st_i],
+            gear_suffix_profile=gear_suffix_by_stage[st_i],
         )
 
     early_items = _build_tier_items("early", 7)
@@ -1695,14 +1916,7 @@ def main() -> None:
             )
             assert disc_report.valid, f"Stage {s} illegal disconnected allocations: {disc_report.errors}"
 
-    camp_reqs: dict[int, tuple[int, int, int]] = {}
-    camp_gear_attrs: dict[int, tuple[int, int, int]] = {}
-    for s in range(1, 7):
-        sup_s, sup_d, sup_i = calc_global_support_reqs(stage_skill_bar(s), s)
-        _, dag_s, dag_d, dag_i = CAMPAIGN_DAGGER_REQS[s]
-        g_d, g_i = {1: (17, 17), 2: (28, 28), 3: (46, 41), 4: (62, 44), 5: (69, 57), 6: (78, 62)}[s]
-        camp_reqs[s] = (max(sup_s, dag_s), max(sup_d, g_d, dag_d), max(sup_i, g_i, dag_i))
-        camp_gear_attrs[s] = stage_meta[s][6]
+    camp_reqs, camp_gear_attrs = compute_campaign_stage_reqs_and_gear()
     travel_map_camp = _plan_campaign_travel(stages_nodes, camp_reqs, camp_gear_attrs)
 
     opt_by_stage = {7: res_early_opt, 8: res_mid_opt, 9: res_late_opt, 10: res_chase_opt}
@@ -1806,6 +2020,7 @@ def main() -> None:
             use_solar_amulet=use_sol_k,
             weapon_base=weapon_base_by_stage[st_i],
             extra_spirit_buff=extra_buff_by_stage[st_i],
+            gear_suffix_profile=gear_suffix_by_stage[st_i],
         )
         assert_endgame_defense_floor(tier_k, rr)
         assert (

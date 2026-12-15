@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import math
 import os
 import time
 from collections import deque
@@ -95,6 +96,7 @@ CANDIDATE_WEAPON_BASES: tuple[str, ...] = (
 )
 CANDIDATE_SPIRIT_BUFFS: tuple[str, ...] = ("none", "attrition", "elemental_conflux")
 CANDIDATE_KARUI_LESSONS: tuple[str, ...] = ("kaom", "rakiata")
+CANDIDATE_GEAR_SUFFIX_PROFILES: tuple[str, ...] = ("balanced", "helm_crit", "helm_ruin")
 CANDIDATE_AMULET_ANOINTS: tuple[str, ...] = (
     "Celestial Concoction",
     "Patient Barrier",
@@ -407,9 +409,36 @@ def build_nested_campaign(early_nodes: Sequence[str]) -> dict[str, list[str]]:
         or n in v10.JEWEL_NODES
     ]
 
-    # Minimum travel nodes needed per Act for naked-gear (0,0,0) PoE2 1.0 campaign gem/dagger Str+Dex+Int reqs.
-    # Used ONLY to order valid pre-pathing toward Early's existing notables/sockets (never adds non-Early nodes!).
-    _act_min_travel = {"1": 1, "2": 12, "3": 16, "4": 19, "5": 26, "6": 29}
+    # Derive Act 1-6 travel deficits dynamically from real campaign gear + gem/support/dagger requirements
+    # (no hardcoded `_act_min_travel` table; campaign equipment covers realistic deficits cleanly!).
+    from sebbuild_poe2.invoker import builder as _inv_b
+
+    camp_reqs, camp_gear = _inv_b.compute_campaign_stage_reqs_and_gear()
+
+    def _dynamic_attr_deficit(stage_str: str, cur_nodes: set[str]) -> int:
+        s_i = int(stage_str)
+        rs, rd, ri = camp_reqs[s_i]
+        gs, gd, gi = camp_gear[s_i]
+        fs = (
+            v10.BASE_STR
+            + gs
+            + sum(int(v10.NODE_STATS.get(n, {}).get("str", 0)) for n in cur_nodes if n not in v10.ATTR_NODES)
+        )
+        fd = (
+            v10.BASE_DEX
+            + gd
+            + sum(int(v10.NODE_STATS.get(n, {}).get("dex", 0)) for n in cur_nodes if n not in v10.ATTR_NODES)
+        )
+        fi = (
+            v10.BASE_INT
+            + gi
+            + sum(int(v10.NODE_STATS.get(n, {}).get("int", 0)) for n in cur_nodes if n not in v10.ATTR_NODES)
+        )
+        need_tot = (
+            max(0, math.ceil((rs - fs) / 5.0)) + max(0, math.ceil((rd - fd) / 5.0)) + max(0, math.ceil((ri - fi) / 5.0))
+        )
+        cur_attr = sum(1 for x in cur_nodes if x in v10.ATTR_NODES)
+        return max(0, need_tot - cur_attr)
 
     def _can_reach_attr_deficit(cur_nodes: set[str], rem_pts: int, need_attrs: int, allow_set: set[str]) -> bool:
         """Return True iff at least ``need_attrs`` unallocated Attribute nodes can be reached within ``rem_pts``."""
@@ -444,8 +473,6 @@ def build_nested_campaign(early_nodes: Sequence[str]) -> dict[str, list[str]]:
         # Phase 1: dynamically pick highest-ROI complete notable/keystone/socket branch within remaining budget
         while len(cur) < budget:
             rem = budget - len(cur)
-            cur_attr = sum(1 for x in cur if x in v10.ATTR_NODES)
-            deficit_attr = max(0, _act_min_travel.get(stage, 0) - cur_attr)
             best_p: list[str] | None = None
             best_key: tuple[int, float, int, int] | None = None
             for target in target_pool:
@@ -454,9 +481,9 @@ def build_nested_campaign(early_nodes: Sequence[str]) -> dict[str, list[str]]:
                 p = prog.path_within_allowed(cur | {v10.START_ID}, target, allowed, v10.ADJ, include_src=False)
                 if p is None or len(p) > rem:
                     continue
-                n_attr_p = sum(1 for x in p if x in v10.ATTR_NODES)
-                # Never take a branch that makes this Act's gem/dagger attribute requirements unachievable
-                if not _can_reach_attr_deficit(cur | set(p), rem - len(p), max(0, deficit_attr - n_attr_p), allowed):
+                trial_cur = cur | set(p)
+                rem_def = _dynamic_attr_deficit(stage, trial_cur)
+                if rem_def > 0 and not _can_reach_attr_deficit(trial_cur, rem - len(p), rem_def, allowed):
                     continue
                 val_p = sum(
                     (camp_1mod_socket_val if x in v10.JEWEL_NODES else max(0.0, _camp_score(x, stage))) for x in p
@@ -472,8 +499,7 @@ def build_nested_campaign(early_nodes: Sequence[str]) -> dict[str, list[str]]:
         # Phase 2: valid ongoing pre-pathing along highest-ROI next notable/socket in Early (no forced junk leaves!)
         while len(cur) < budget:
             rem = budget - len(cur)
-            cur_attr = sum(1 for x in cur if x in v10.ATTR_NODES)
-            need_travel = cur_attr < _act_min_travel.get(stage, 0)
+            need_travel = _dynamic_attr_deficit(stage, cur) > 0
             best_prefix: list[str] | None = None
             best_key2: tuple[int, float, int, int] | None = None
             for target in target_pool:
@@ -488,10 +514,11 @@ def build_nested_campaign(early_nodes: Sequence[str]) -> dict[str, list[str]]:
                 val_p = sum(
                     (camp_1mod_socket_val if x in v10.JEWEL_NODES else max(0.0, _camp_score(x, stage))) for x in p
                 )
+                trial_cur = cur | set(prefix)
                 n_attr_gain = sum(1 for x in prefix if x in v10.ATTR_NODES)
-                rem_def_after = max(0, _act_min_travel.get(stage, 0) - cur_attr - n_attr_gain)
+                rem_def_after = _dynamic_attr_deficit(stage, trial_cur)
                 if rem_def_after > 0 and not _can_reach_attr_deficit(
-                    cur | set(prefix), rem - len(prefix), rem_def_after, allowed
+                    trial_cur, rem - len(prefix), rem_def_after, allowed
                 ):
                     continue
                 travel_prio = 1 if (need_travel and n_attr_gain > 0) else 0
@@ -986,6 +1013,7 @@ def optimize_invoker_jewels(
     travel_map: dict[str, str] | None = None,
     weapon_base: str | None = None,
     extra_spirit_buff: str = "none",
+    gear_suffix_profile: str = "balanced",
 ) -> dict:
     """Optimize Invoker jewel loadout across all allocated sockets obeying tier budgets, Limit: 1, and roll_policy."""
     t = tier.strip().lower()
@@ -1015,6 +1043,7 @@ def optimize_invoker_jewels(
         "ee_quality": ee_quality,
         "weapon_base": weapon_base,
         "extra_spirit_buff": extra_spirit_buff,
+        "gear_suffix_profile": gear_suffix_profile,
     }
     if travel_map is not None:
         eval_extra_kw["travel_map"] = travel_map
@@ -1250,11 +1279,7 @@ def _worker_phase_a_pack(task: dict) -> list[dict]:
     asc_spec = task["asc_spec"]
     vk = "v8_ele_early" if tier == "early" else "v8_ele_honed"
     anoint = "Patient Barrier" if tier == "early" else "Celestial Concoction"
-    sups = [
-        k
-        for k, sp in v7sim.V7_SUPPORT_PROFILES.items()
-        if tier in sp["tiers"] and not sp.get("cold_att") and "Elemental Confluence" not in sp["supports"]
-    ]
+    sups = [k for k, sp in v7sim.V7_SUPPORT_PROFILES.items() if tier in sp["tiers"] and not sp.get("cold_att")]
     ee_list: list[str | None] = list(v7sim.EE_SUPPORT_PROFILES.keys()) if asc_spec["use_ee"] else [None]
     solar_opts = [False] if (tier == "early" or asc_spec["use_grace"]) else [True]
     buff_opts = list(CANDIDATE_SPIRIT_BUFFS) if asc_spec["use_grace"] else ["none"]
@@ -1293,6 +1318,7 @@ def _worker_phase_a_pack(task: dict) -> list[dict]:
                             "sup": spk,
                             "ee_prof": ee_pk,
                             "weapon_base": "Hexed Blade",
+                            "gear_suffix_profile": "balanced",
                             "anoint": anoint,
                             "karui": "kaom",
                             "ok": passes_hard_acceptance(r, tier),
@@ -1304,7 +1330,7 @@ def _worker_phase_a_pack(task: dict) -> list[dict]:
 
 
 def _worker_refine_config_pack(task: dict) -> dict:
-    """Parallel worker for 5-dagger x 17-anoint x 2-Karui x Spirit-buff refinement."""
+    """Parallel worker for 5-dagger x 3-gear-suffix x 17-anoint x 2-Karui x Spirit-buff refinement."""
     tier = task["tier"]
     cfg = dict(task["cfg"])
     nodes = task["nodes"]
@@ -1313,38 +1339,47 @@ def _worker_refine_config_pack(task: dict) -> dict:
     buff_opts = list(CANDIDATE_SPIRIT_BUFFS) if cfg["use_grace"] else ["none"]
     best_row: dict | None = None
     for wb in CANDIDATE_WEAPON_BASES:
-        for buff in buff_opts:
-            for kar in CANDIDATE_KARUI_LESSONS:
-                for an in CANDIDATE_AMULET_ANOINTS:
-                    r = v7sim.eval_v7_build(
-                        nodes,
-                        vk,
-                        tier,
-                        cfg["sup"],
-                        detailed=False,
-                        enforce_pool_floor=False,
-                        jewel_loadout=jws,
-                        amulet_anoint=an,
-                        karui_lesson=kar,  # type: ignore[arg-type]
-                        ee_support_profile=cfg["ee_prof"],
-                        asc_overrides=cfg["asc_overrides"],
-                        use_solar_amulet=cfg["use_solar"],
-                        weapon_base=wb,
-                        extra_spirit_buff=buff,  # type: ignore[arg-type]
-                    )
-                    if r is None:
-                        continue
-                    ok = passes_hard_acceptance(r, tier)
-                    sc = float(r["score"])
-                    rk = (1 if ok else 0, sc)
-                    if best_row is None or rk > best_row["_rk"]:
-                        best_row = {
-                            "_rk": rk,
-                            "tag": task["tag"],
-                            "cfg": {**cfg, "weapon_base": wb, "buff": buff, "karui": kar, "anoint": an},
-                            "ok": ok,
-                            "score": sc,
-                        }
+        for gprof in CANDIDATE_GEAR_SUFFIX_PROFILES:
+            for buff in buff_opts:
+                for kar in CANDIDATE_KARUI_LESSONS:
+                    for an in CANDIDATE_AMULET_ANOINTS:
+                        r = v7sim.eval_v7_build(
+                            nodes,
+                            vk,
+                            tier,
+                            cfg["sup"],
+                            detailed=False,
+                            enforce_pool_floor=False,
+                            jewel_loadout=jws,
+                            amulet_anoint=an,
+                            karui_lesson=kar,  # type: ignore[arg-type]
+                            ee_support_profile=cfg["ee_prof"],
+                            asc_overrides=cfg["asc_overrides"],
+                            use_solar_amulet=cfg["use_solar"],
+                            weapon_base=wb,
+                            extra_spirit_buff=buff,  # type: ignore[arg-type]
+                            gear_suffix_profile=gprof,
+                        )
+                        if r is None:
+                            continue
+                        ok = passes_hard_acceptance(r, tier)
+                        sc = float(r["score"])
+                        rk = (1 if ok else 0, sc)
+                        if best_row is None or rk > best_row["_rk"]:
+                            best_row = {
+                                "_rk": rk,
+                                "tag": task["tag"],
+                                "cfg": {
+                                    **cfg,
+                                    "weapon_base": wb,
+                                    "gear_suffix_profile": gprof,
+                                    "buff": buff,
+                                    "karui": kar,
+                                    "anoint": an,
+                                },
+                                "ok": ok,
+                                "score": sc,
+                            }
     assert best_row is not None
     best_row.pop("_rk", None)
     return best_row
@@ -1395,7 +1430,18 @@ def _worker_opt_tree_pack(task: dict) -> dict | None:
         pool_use = list(dict.fromkeys(es_nots + pool))[:140]
         prot = {"56349"} | {n for n in seed if n in v10.JEWEL_NODES}
     else:
-        pool_use = pool[:140]
+        es_nots_h = [
+            n
+            for n, st in v7sim.V7_NODE_STATS.items()
+            if (
+                st.get("es_pct", 0) >= 20
+                or st.get("body_es_inc", 0) >= 40
+                or st.get("helm_es_inc", 0) >= 40
+                or st.get("spectral_ward", 0) > 0
+            )
+            and v10.MONK_GRAPH.root_dist.get(n, 999) <= 24
+        ]
+        pool_use = list(dict.fromkeys(pool[:125] + es_nots_h))[:155]
         prot = {n for n in seed if n in v10.JEWEL_NODES}
 
     def _eval(nset: set[str]) -> float:
@@ -1423,6 +1469,7 @@ def _worker_opt_tree_pack(task: dict) -> dict | None:
             use_solar_amulet=cfg["use_solar"],
             weapon_base=cfg["weapon_base"],
             extra_spirit_buff=cfg["buff"],  # type: ignore[arg-type]
+            gear_suffix_profile=cfg.get("gear_suffix_profile", "balanced"),
         )
         if r is None:
             return -1e9
@@ -1496,6 +1543,7 @@ def _worker_jewels_pack(task: dict) -> dict | None:
             use_solar_amulet=cfg["use_solar"],
             weapon_base=cfg["weapon_base"],
             extra_spirit_buff=cfg["buff"],
+            gear_suffix_profile=cfg.get("gear_suffix_profile", "balanced"),
         )
     except (RuntimeError, ValueError) as exc:
         return {"tier": tier, "tag": task["tag"], "is_ci": task["is_ci"], "error": str(exc)}
@@ -1667,6 +1715,7 @@ def optimize_full_v10_pack(
                 use_solar_amulet=mc["use_solar"],
                 weapon_base=mc["weapon_base"],
                 extra_spirit_buff=mc["buff"],  # type: ignore[arg-type]
+                gear_suffix_profile=mc.get("gear_suffix_profile", "balanced"),
             )
             if r is None:
                 return -1e9
@@ -1695,6 +1744,7 @@ def optimize_full_v10_pack(
             use_solar_amulet=mc["use_solar"],
             weapon_base=mc["weapon_base"],
             extra_spirit_buff=mc["buff"],
+            gear_suffix_profile=mc.get("gear_suffix_profile", "balanced"),
             protected_nodes=early_set & set(ls_m.alloc_nodes),
         )
         winners["mid"] = {
@@ -1747,9 +1797,64 @@ def optimize_full_v10_pack(
             r["karui_lesson"] = c["karui"]
             r["weapon_base"] = c["weapon_base"]
             r["extra_spirit_buff"] = c["buff"]
+            r["gear_suffix_profile"] = c.get("gear_suffix_profile", "balanced")
             r["ee_support_profile"] = c.get("ee_prof")
             r["ee_quality"] = 20 if c["asc_overrides"].get("use_ee") else 0
+            if c["sup"] == "chase_v6_eff2_cc2_vorana_ea2_rigwald2":
+                c["sup"] = "v8_chase_eff2_cc2_vorana_ea2_rig2"
+                r["supports"] = "v8_chase_eff2_cc2_vorana_ea2_rig2"
             saved_nested[tk] = r
+
+        # Compute exact final 10-stage travel allocation via `builder.plan_10stage_travel_maps_for_results`
+        # and re-evaluate/persist ALL 4 endgame tiers on their exact final travel map (zero Early/Endgame drift!).
+        from sebbuild_poe2.invoker import builder as _inv_b
+
+        final_tmaps = _inv_b.plan_10stage_travel_maps_for_results(saved_nested)
+        for st_i, tk in ((7, "early"), (8, "mid"), (9, "late"), (10, "chase")):
+            rec = saved_nested[tk]
+            jws_f = [v7sim.deserialize_jewel(j) for j in rec["jewel_loadout"]]
+            r_final = v7sim.eval_v7_build(
+                rec["jewel_base_nodes"],
+                rec["variant"],
+                tk,
+                rec["supports"],
+                detailed=True,
+                lavianga_roll_pct=75.0,
+                enforce_pool_floor=True,
+                travel_map=final_tmaps[st_i],
+                jewel_loadout=jws_f,
+                disconnected_nodes=rec.get("disconnected_nodes", ()),
+                amulet_anoint=rec.get("amulet_anoint"),
+                karui_lesson=rec.get("karui_lesson", "kaom"),
+                asc_overrides=rec.get("asc_overrides"),
+                use_solar_amulet=rec.get("use_solar_amulet"),
+                ee_support_profile=rec.get("ee_support_profile"),
+                ee_quality=int(rec.get("ee_quality", 20)),
+                weapon_base=rec.get("weapon_base"),
+                extra_spirit_buff=rec.get("extra_spirit_buff", "none"),
+                gear_suffix_profile=rec.get("gear_suffix_profile", "balanced"),
+            )
+            if r_final is None or not passes_hard_acceptance(r_final, tk):
+                raise RuntimeError(f"Final travel-map replay failed hard acceptance for {tk}!")
+            for fld in (
+                "score",
+                "offense",
+                "defenses",
+                "sustain",
+                "res",
+                "attrs",
+                "clearing",
+                "spirit",
+                "jewel_eval",
+                "points",
+                "asc_nodes",
+            ):
+                if fld in r_final:
+                    rec[fld] = r_final[fld]
+            rec["jewel_eval_score"] = r_final["score"]
+            winners[tk]["res"] = r_final
+            winners[tk]["score"] = float(r_final["score"])
+
         saved_all["v8_2_nested"] = saved_nested
         res_file.write_text(json.dumps(saved_all, indent=2) + "\n")
 
@@ -1762,17 +1867,36 @@ def optimize_full_v10_pack(
     }
 
 
-def main(tiers: Sequence[str] = ("early", "mid", "late", "chase")) -> None:
+def main(
+    tiers: Sequence[str] = ("early", "mid", "late", "chase"),
+    *,
+    max_workers: int | None = None,
+    write_results: bool = False,
+) -> None:
     """Run the full reproducible Invoker Dagger v10.0.0 optimization and print tier summaries."""
     _ = tiers
-    out = optimize_full_v10_pack(write_results=False)
+    out = optimize_full_v10_pack(max_workers=max_workers, write_results=write_results)
     for tk in ("early", "mid", "late", "chase"):
         w = out["winners"][tk]
         r = w["res"]
         c = w["cfg"]
         n_attr = sum(1 for n in w["nodes"] if n in v10.ATTR_NODES)
         print(
-            f"[{tk:5s}] {c['asc_key']} | {c['weapon_base']} | buff={c['buff']} | an={c['anoint']} | "
+            f"[{tk:5s}] {c['asc_key']} | {c['weapon_base']} | gp={c.get('gear_suffix_profile', 'balanced')} "
+            f"| buff={c['buff']} | an={c['anoint']} | sup={c['sup']} | "
             f"Boss={r['offense']['sustained_boss_dps']:,} Clear={r['clearing']['clear_dps']:,} "
-            f"Pool={r['defenses']['pool']} Attr={n_attr}/{len(w['nodes'])} Score={w['score']:.2f}"
+            f"Pool={r['defenses']['pool']} (L={r['defenses']['life']}/ES={r['defenses']['es']}) "
+            f"Attr={n_attr}/{len(w['nodes'])} Score={w['score']:.2f}"
         )
+
+
+if __name__ == "__main__":
+    import argparse
+
+    _ap = argparse.ArgumentParser(description="Run full reproducible Invoker Dagger v10.0.0 optimization.")
+    _ap.add_argument("--workers", type=int, default=None, help="Max worker processes (default: min(24, cpu_count)).")
+    _ap.add_argument(
+        "--write", action="store_true", help="Persist winning results to data/results/invoker_results.json."
+    )
+    _args = _ap.parse_args()
+    main(max_workers=_args.workers, write_results=_args.write)

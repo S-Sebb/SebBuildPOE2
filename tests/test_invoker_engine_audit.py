@@ -1598,13 +1598,23 @@ def test_round2_mechanics_support_validation_and_pob2_xml_config():
     hb_mh = next(it for it in hb_items if it.slot in ("Weapon1", "Weapon2"))
     assert hb_mh.base_name == "Hexed Blade" and hb_mh.req_lv == 67
 
-    # #8: PoB2 XML <ConfigSet> encodes Kaom's Lesson & 3x Resistance Tattoos (+15% all Ele Res -> -45% net)
+    # #8: PoB2 XML <ConfigSet> encodes native choice quests ONCE (zero duplicate customMods over PoB2 default-on quests!)
     xml_root = ET.fromstring((_P.INVOKER_POB_DIR / "invoker.xml").read_text())
     cfg_inputs = {el.attrib["name"]: el.attrib for el in xml_root.findall("./Config/ConfigSet/Input")}
-    assert "customMods" in cfg_inputs, "PoB2 XML missing <Input name='customMods'> for campaign rewards!"
-    cmods = cfg_inputs["customMods"]["string"]
-    assert "+15% to all Elemental Resistances" in cmods
-    assert ("30% increased Global Defences" in cmods) or ("15% of Armour applies to Elemental Damage" in cmods)
+    assert "customMods" not in cfg_inputs, "PoB2 XML must NOT emit duplicate customMods over default-on QuestRewards!"
+    assert cfg_inputs["resistancePenalty"]["number"] == "-60"
+    assert cfg_inputs["questAct 4Halls Of The DeadNgamahu's Test"]["string"] == "+5% to Fire Resistance"
+    assert cfg_inputs["questAct 4Halls Of The DeadTasalio's Test"]["string"] == "+5% to Cold Resistance"
+    assert cfg_inputs["questAct 4Halls Of The DeadTawhoa's Test"]["string"] == "+5% to Lightning Resistance"
+    assert cfg_inputs["questAct 3Venom CryptsVenom Draught"]["string"] == "25% increased Mana Regeneration Rate"
+    assert (
+        cfg_inputs["questAct 4Abandoned PrisonGoddess of Justice"]["string"]
+        == "30% increased Mana Recovery from Flasks"
+    )
+    tribal = cfg_inputs["questAct 4Eye of HinekoraTribal Medicine"]["string"]
+    assert ("30% increased Global Armour, Evasion and Energy Shield" in tribal) or (
+        "15% of Armour also applies to Elemental Damage" in tribal
+    )
 
     # #8: pob_links.json has no stale v10 key
     links = json.loads((_P.INVOKER_POB_DIR / "pob_links.json").read_text())
@@ -1661,3 +1671,198 @@ def test_round2_mechanics_support_validation_and_pob2_xml_config():
     )
     assert r_rapid is not None and r_rig is not None
     assert r_rapid["offense"]["aps"] > r_rig["offense"]["aps"]
+
+
+def test_round3_pob2_parity_eclipse_clear_confluence_and_gear_fixes():
+    """Permanent regression gate for PR #23 Round 3 PoB2 validation & mechanics audit fixes."""
+    from sebbuild_poe2.core import gem_meta as gm
+    from sebbuild_poe2.core import sustain_combat as sc
+    from sebbuild_poe2.invoker import builder as inv_b
+
+    # 1. Eclipse normal 20Q (`gemling_quality=False` -> 3.0s grace, 7.3/s base drain) + shared stepped 1000ms drain
+    q_norm = mech.get_skill_quality_effects("Eclipse", quality=20, gemling_quality=False)
+    assert q_norm.get("eclipse_duration_until_darkness_drain_starts_ms", 0) == 0
+    assert q_norm.get("eclipse_base_darkness_drain_per_minute", 0) == 0
+    assert q_norm.get("chance_to_retain_40%_of_glory_on_use_%", 0) == 25
+    exp_dur = sc.eclipse_duration_stepped(
+        30.0, 3.0, skill_level=20, quality=20, gemling_quality=False, max_darkness=30.0
+    )
+    dk, et, alive = 30.0, 0.0, True
+    t_sim = 0.0
+    while alive and t_sim < 20.0:
+        dk, et, alive = v7sim.advance_eclipse_stepped_darkness(
+            dk, et, 0.001, max_dark=30.0, dark_regen_in_ecl_s=0.6, grace_s=3.0, base_drain_s=7.3
+        )
+        t_sim += 0.001
+    assert t_sim == pytest.approx(exp_dur, abs=0.005)
+    assert 5.0 <= exp_dur <= 6.0  # Normal 20Q (~5.44s), NOT Gemling alt-quality (~7.4s)!
+
+    # 2. Shared Shadow Assault combo progression (`sa_combo_step`) restarts at Strike 1 after Ambush
+    assert v7sim.sa_combo_step(0, is_ambush=True, has_crescendo2=False) == (True, 2, 0)
+    assert v7sim.sa_combo_step(0, is_ambush=False, has_crescendo2=False) == (False, 2, 1)
+    assert v7sim.sa_combo_step(1, is_ambush=False, has_crescendo2=False) == (False, 1, 2)
+    assert v7sim.sa_combo_step(2, is_ambush=False, has_crescendo2=False) == (True, 2, 0)
+    assert v7sim.sa_combo_step(2, is_ambush=False, has_crescendo2=True) == (True, 2, 3)
+    assert v7sim.sa_combo_step(3, is_ambush=False, has_crescendo2=True) == (True, 2, 0)
+
+    # 3. Elemental Confluence registered directly in core.gem_meta (no validation bypass!) & evaluates cleanly
+    assert not hasattr(v7sim, "GGPK_EXTRA_SUPPORT_GEMS")
+    ec_meta = gm.get_gem_meta("Elemental Confluence")
+    assert ec_meta.is_support is True
+    assert ec_meta.metadata_id == "Metadata/Items/Gems/SupportGemPrimalArmamentThree"
+    assert ec_meta.cost_multiplier_pct == 120 and ec_meta.support_req_str == 5
+    assert v7sim.validate_support_profile_gems() == []
+
+    v8 = _v8_nested()
+    late = v8["late"]
+    ln = list(late["nodes"])
+    r_confl = v7sim.eval_v7_build(
+        ln,
+        "v8_ele_honed",
+        "late",
+        "v10_late_eff2_cc2_vorana_confl_cresc2",
+        detailed=True,
+        jewel_loadout=[],
+        weapon_base="Hexed Blade",
+        enforce_pool_floor=False,
+    )
+    assert r_confl is not None and r_confl["offense"]["sustained_boss_dps"] > 0
+
+    # 4. PoB2 additive per-slot ES formula (`CalcDefence.lua:1243-1265, 1443-1453`): NO multiplicative double-dip!
+    ch = v8["chase"]
+    cn = list(ch["nodes"])
+    r_no_hotw = v7sim.eval_v7_build(
+        cn,
+        ch["variant"],
+        "chase",
+        ch["supports"],
+        detailed=True,
+        jewel_loadout=[],
+        weapon_base=ch.get("weapon_base"),
+        gear_suffix_profile=ch.get("gear_suffix_profile", "balanced"),
+        amulet_anoint=ch.get("amulet_anoint"),
+        karui_lesson=ch.get("karui_lesson", "kaom"),
+        asc_overrides=ch.get("asc_overrides"),
+        use_solar_amulet=ch.get("use_solar_amulet"),
+        enforce_pool_floor=False,
+    )
+    hotw_es = je.HeartOfTheWellJewel(
+        socket_nid="31683",
+        prefixes=(
+            je.HeartOfTheWellModRoll("es_body_armour", 60.0),
+            je.HeartOfTheWellModRoll("extra_cold", 12.0),
+        ),
+        suffixes=(
+            je.HeartOfTheWellModRoll("crit_damage_bonus", 10.0),
+            je.HeartOfTheWellModRoll("attack_speed", 3.0),
+        ),
+    )
+    r_with_hotw = v7sim.eval_v7_build(
+        cn,
+        ch["variant"],
+        "chase",
+        ch["supports"],
+        detailed=True,
+        jewel_loadout=[hotw_es],
+        weapon_base=ch.get("weapon_base"),
+        gear_suffix_profile=ch.get("gear_suffix_profile", "balanced"),
+        amulet_anoint=ch.get("amulet_anoint"),
+        karui_lesson=ch.get("karui_lesson", "kaom"),
+        asc_overrides=ch.get("asc_overrides"),
+        use_solar_amulet=ch.get("use_solar_amulet"),
+        enforce_pool_floor=False,
+    )
+    assert r_no_hotw is not None and r_with_hotw is not None
+    # Additive: +60% Body ES adds ~0.60 * body_es (~330 ES), NOT ~900+ ES from double-dipping global %ES!
+    delta_es = r_with_hotw["defenses"]["es"] - r_no_hotw["defenses"]["es"]
+    assert 200 <= delta_es <= 420, f"Expected additive Body ES delta ~330, got {delta_es} (double-dip regression!)"
+
+    # 5. Multiplicative BASE movement penalty (`Item.lua:2783-2784`, `CalcDefence.lua:1893`): -3% * 1.35 = +31.0% (not +32.0%)
+    assert v8["mid"]["offense"]["move_speed_pct"] == pytest.approx(31.0, abs=0.2)
+    assert v8["early"]["offense"]["move_speed_pct"] == pytest.approx(26.1, abs=0.2)
+
+    # 6. Exact Str/Dex requirements (incl. Wind Dancer Lv12=82 Dex & Elemental Conflux Prolonged Duration II +5 Str)
+    for tk in ("early", "mid", "late"):
+        if v8[tk].get("extra_spirit_buff") == "elemental_conflux":
+            assert v8[tk]["attrs"]["req_s"] >= 45
+        assert v8[tk]["attrs"]["req_d"] >= 82
+
+    # 7. Clear Mana enforcement: unaffordable high-cost supports strictly stall Clear rotation & lower Clear DPS
+    r_cl_ok = v7sim.eval_v7_build(
+        cn,
+        ch["variant"],
+        "chase",
+        ch["supports"],
+        detailed=True,
+        jewel_loadout=[],
+        weapon_base=ch.get("weapon_base"),
+        gear_suffix_profile=ch.get("gear_suffix_profile", "balanced"),
+        amulet_anoint=ch.get("amulet_anoint"),
+        karui_lesson=ch.get("karui_lesson", "kaom"),
+        asc_overrides=ch.get("asc_overrides"),
+        use_solar_amulet=ch.get("use_solar_amulet"),
+        travel_map_override=ch.get("travel_map"),
+        enforce_pool_floor=False,
+    )
+    r_cl_no_eff = v7sim.eval_v7_build(
+        cn,
+        ch["variant"],
+        "chase",
+        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        detailed=True,
+        jewel_loadout=[],
+        weapon_base=ch.get("weapon_base"),
+        gear_suffix_profile=ch.get("gear_suffix_profile", "balanced"),
+        amulet_anoint=ch.get("amulet_anoint"),
+        karui_lesson=ch.get("karui_lesson", "kaom"),
+        asc_overrides=ch.get("asc_overrides"),
+        use_solar_amulet=ch.get("use_solar_amulet"),
+        travel_map_override=ch.get("travel_map"),
+        enforce_pool_floor=False,
+    )
+    assert r_cl_ok is not None and r_cl_no_eff is not None
+    assert r_cl_no_eff["sustain"]["sa_cost"] > r_cl_ok["sustain"]["sa_cost"]
+    assert r_cl_no_eff["clearing"]["clear_dps"] < r_cl_ok["clearing"]["clear_dps"]
+
+    # 8. Legal `helm_crit` suffix swap beats `balanced` on Mid/Late without losing ES or Res caps
+    mid = v8["mid"]
+    r_mid_bal = v7sim.eval_v7_build(
+        mid["nodes"],
+        mid["variant"],
+        "mid",
+        mid["supports"],
+        detailed=True,
+        jewel_loadout=[],
+        weapon_base=mid.get("weapon_base"),
+        amulet_anoint=mid.get("amulet_anoint"),
+        karui_lesson=mid.get("karui_lesson", "kaom"),
+        asc_overrides=mid.get("asc_overrides"),
+        use_solar_amulet=mid.get("use_solar_amulet"),
+        extra_spirit_buff=mid.get("extra_spirit_buff", "none"),
+        gear_suffix_profile="balanced",
+        enforce_pool_floor=False,
+    )
+    r_mid_hc = v7sim.eval_v7_build(
+        mid["nodes"],
+        mid["variant"],
+        "mid",
+        mid["supports"],
+        detailed=True,
+        jewel_loadout=[],
+        weapon_base=mid.get("weapon_base"),
+        amulet_anoint=mid.get("amulet_anoint"),
+        karui_lesson=mid.get("karui_lesson", "kaom"),
+        asc_overrides=mid.get("asc_overrides"),
+        use_solar_amulet=mid.get("use_solar_amulet"),
+        extra_spirit_buff=mid.get("extra_spirit_buff", "none"),
+        gear_suffix_profile="helm_crit",
+        enforce_pool_floor=False,
+    )
+    assert r_mid_bal is not None and r_mid_hc is not None
+    assert r_mid_hc["defenses"]["es"] == r_mid_bal["defenses"]["es"]
+    assert r_mid_hc["offense"]["sustained_boss_dps"] > r_mid_bal["offense"]["sustained_boss_dps"] * 1.05
+
+    # 9. Campaign usable gear matches STAGE_META[1..6][6] & dynamic campaign requirements
+    c_reqs, c_gear = inv_b.compute_campaign_stage_reqs_and_gear()
+    assert len(c_reqs) == 6 and c_gear[5][1] > 0 and c_gear[5][2] > 0
+    assert inv_b.CAMPAIGN_XML_ACCESSORIES[5] and inv_b.CAMPAIGN_XML_ACCESSORIES[6]
