@@ -1,19 +1,19 @@
 {
   "name": "Invoker Dagger Act 3",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2ddc2",
+  "link": "https://poe.ninja/poe2/pob/2ddef",
   "description": "<rgb(255, 220, 110)>{Quest:} Servi's Venom Draught -> Draught of Clarity (+25% Mana Regeneration Rate).\n\n<green>{Clear:} Shroud (dash + Stealth + kill-reset) -> Shadow Assault + Herald of Ice.\n<orange>{Boss:} Shroud -> Whispers of the Damned -> Shadow Assault Ambush -> 3-strike combos while Shroud recharges.",
   "ascendancy": "Monk2",
   "passives": [
     {
-      "id": "criticals45",
+      "id": "elemental27",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "witch_sorceress_notable2",
+      "id": "criticals45",
       "level_interval": [
         1,
         100
@@ -25,14 +25,6 @@
         1,
         100
       ]
-    },
-    {
-      "id": "intelligence81",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "criticals13",
@@ -49,7 +41,7 @@
       ]
     },
     {
-      "id": "shadow_stealth20",
+      "id": "monkchakra1",
       "level_interval": [
         1,
         100
@@ -61,7 +53,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack_speed25",
@@ -76,7 +68,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity41",
@@ -84,10 +76,10 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "criticals43_",
+      "id": "elemental32",
       "level_interval": [
         1,
         100
@@ -101,7 +93,23 @@
       ]
     },
     {
+      "id": "attributes27",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
       "id": "dexterity42",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "attributes34",
       "level_interval": [
         1,
         100
@@ -114,7 +122,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence66",
@@ -130,7 +138,14 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "monkchakra2_",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "intelligence4",
@@ -138,10 +153,10 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "shadow_stealth5",
+      "id": "monkchakra3",
       "level_interval": [
         1,
         100
@@ -162,12 +177,19 @@
       ]
     },
     {
+      "id": "evasion_and_energy_shield26",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "dexterity11",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "dexterity5",
@@ -175,7 +197,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "jewel_slot2004",
@@ -201,20 +223,26 @@
       ]
     },
     {
-      "id": "attributes40",
+      "id": "monkchakra6",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "Select Strength (+5 Str)"
+      ]
     },
     {
-      "id": "attributes22_",
+      "id": "jewel_slot1963",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased maximum Energy Shield"
+    },
+    {
+      "id": "cold39__",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "dexterity39",
@@ -222,15 +250,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "attributes75",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "criticals3",
@@ -276,12 +296,12 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "attributes39",
+      "id": "attributes25",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack22",
@@ -299,20 +319,6 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "attack18",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "shadow_impale18",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack13_",
       "level_interval": [
         1,
@@ -327,22 +333,7 @@
       ]
     },
     {
-      "id": "attributes35",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "shadow_impale24",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "accuracy30",
+      "id": "cold29",
       "level_interval": [
         1,
         100
@@ -376,7 +367,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "dexterity6",
@@ -384,7 +375,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "attack27",
@@ -394,23 +385,29 @@
       ]
     },
     {
-      "id": "intelligence19",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
       "id": "intelligence10",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
-      "id": "mana_leech2",
+      "id": "elemental26",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "evasion_and_energy_shield35_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "elemental16",
       "level_interval": [
         1,
         100

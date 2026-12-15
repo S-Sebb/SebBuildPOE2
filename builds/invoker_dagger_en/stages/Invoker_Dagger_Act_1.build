@@ -1,17 +1,10 @@
 {
   "name": "Invoker Dagger Act 1",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2ddc2",
+  "link": "https://poe.ninja/poe2/pob/2ddef",
   "description": "<green>{Clear:} Small packs: Blade of Night (Shadow Assault Lv14+) + Herald of Ice, or ranged Ethereal Knives outside Stealth. Dense packs: Shroud -> Blade of Night.\n<orange>{Boss:} Shroud (Lv1) -> Ethereal Knives (Spectral Impale) -> Blade of Night / 0-Mana Dagger Stab.\n\n<rgb(110, 195, 255)>{Note:} Beach Trick for 2x Glass Shanks. Rush Flow Like Water / Flow State + 2x Efficiency I & check vendors for Mana on Kill.",
   "ascendancy": "Monk2",
   "passives": [
-    {
-      "id": "witch_sorceress_notable2",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
     {
       "id": "criticals11",
       "level_interval": [
@@ -20,20 +13,12 @@
       ]
     },
     {
-      "id": "intelligence81",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
       "id": "intelligence9",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack_speed25",
@@ -43,54 +28,58 @@
       ]
     },
     {
-      "id": "attributes28",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Strength (+5 Str)"
-    },
-    {
-      "id": "intelligence7",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Strength (+5 Str)"
-    },
-    {
       "id": "intelligence4",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "attributes40",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Strength (+5 Str)"
-    },
-    {
-      "id": "attack24",
+      "id": "evasion_and_energy_shield26",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attributes39",
+      "id": "dexterity5",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
-      "id": "attack22",
+      "id": "attack42",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "cold39__",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals3",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack45",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack41__",
       "level_interval": [
         1,
         100
@@ -98,6 +87,20 @@
     },
     {
       "id": "shadow_monk_notable1",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "cold29",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack43",
       "level_interval": [
         1,
         100
@@ -117,7 +120,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "dexterity6",
@@ -125,22 +128,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "attack27",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "intelligence19",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "intelligence10",
@@ -148,7 +136,14 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
+    },
+    {
+      "id": "evasion_and_energy_shield35_",
+      "level_interval": [
+        1,
+        100
+      ]
     }
   ],
   "skills": [

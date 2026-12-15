@@ -635,10 +635,10 @@ def test_against_the_darkness_scales_with_allocated_notable_and_small_counts():
 # ---------------------------------------------------------------------------
 
 
-def test_heart_of_the_well_applies_2p_2s_mods_and_tier_price_gating(chase_empty_eval):
+def test_heart_of_the_well_applies_2p_2s_mods_and_tier_price_gating(chase_default_empty_eval):
     v8 = _v8_nested()
     chase_nodes = list(v8["chase"]["nodes"])
-    res_empty = chase_empty_eval
+    res_empty = chase_default_empty_eval
     assert res_empty is not None
 
     # 4-BiS Chase Heart of the Well (180 Div): attack_speed_presence (boss only!) + lightning_lucky + crit_multi + max_cold_res
@@ -653,11 +653,12 @@ def test_heart_of_the_well_applies_2p_2s_mods_and_tier_price_gating(chase_empty_
             je.HeartOfTheWellModRoll("max_cold_res", 1.0),
         ),
     )
+    chase_sup = v8["chase"].get("supports", "v8_chase_eff2_cc2_vorana_ea2_rig2")
     res_hotw = v7sim.eval_v7_build(
         chase_nodes,
         "v8_ele_honed",
         "chase",
-        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        chase_sup,
         detailed=True,
         jewel_loadout=[hotw_chase],
     )
@@ -754,6 +755,8 @@ def test_optimize_invoker_jewels_respects_tier_caps_limit1_and_hard_gates(tier: 
         karui_lesson=r_obj.get("karui_lesson", "kaom"),
         asc_overrides=r_obj.get("asc_overrides"),
         use_solar_amulet=r_obj.get("use_solar_amulet"),
+        weapon_base=r_obj.get("weapon_base"),
+        extra_spirit_buff=r_obj.get("extra_spirit_buff", "none"),
         top_per_socket=5,
         top_joint_full_verify=4,
     )
@@ -967,8 +970,8 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
     # +10% increased Mana Cost raises Shadow Assault mana cost & normal/eclipse mana/sec by ~10%!
     assert res_barb["sustain"]["sa_cost"] == pytest.approx(res_base["sustain"]["sa_cost"] * 1.10, rel=1e-2)
     assert res_barb["sustain"]["mana_cost_norm"] > res_base["sustain"]["mana_cost_norm"] * 1.08
-    # Under 75% Lavianga sustain, compare identical companion notable (Patient Barrier only,
-    # with Dizzying Sweep already allocated/deduplicated) vs Patient Barrier + Barbaric Strength (+10% Mana Cost)!
+    # Under 75% Lavianga sustain, compare identical companion notable (Enhanced Barrier, not yet allocated/anointed,
+    # with Dizzying Sweep already allocated/deduplicated) vs Enhanced Barrier + Barbaric Strength (+10% Mana Cost)!
     late_cfg = v8["late"]
     assert "1420" in late_nodes  # Dizzying Sweep already allocated -> 0 stats granted, identical companion notable!
     late_shipped_jws = [v7sim.deserialize_jewel(d) for d in late_cfg["jewel_loadout"]]
@@ -978,6 +981,8 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
         "karui_lesson": late_cfg.get("karui_lesson", "kaom"),
         "asc_overrides": late_cfg.get("asc_overrides"),
         "use_solar_amulet": late_cfg.get("use_solar_amulet"),
+        "weapon_base": late_cfg.get("weapon_base"),
+        "extra_spirit_buff": late_cfg.get("extra_spirit_buff", "none"),
     }
     res_marg_base = v7sim.eval_v7_build(
         late_nodes,
@@ -985,10 +990,10 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
         "late",
         late_sup,
         detailed=True,
-        lavianga_roll_pct=70.0,
+        lavianga_roll_pct=75.0,
         jewel_loadout=[
             *other_late_jws,
-            je.MegalomaniacJewel(notables=("Dizzying Sweep", "Patient Barrier"), socket_nid="31683"),
+            je.MegalomaniacJewel(notables=("Dizzying Sweep", "Enhanced Barrier"), socket_nid="31683"),
         ],
         **late_kw,
     )
@@ -998,8 +1003,11 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
         "late",
         late_sup,
         detailed=True,
-        lavianga_roll_pct=70.0,
-        jewel_loadout=[*other_late_jws, mg_barbaric],
+        lavianga_roll_pct=75.0,
+        jewel_loadout=[
+            *other_late_jws,
+            je.MegalomaniacJewel(notables=("Barbaric Strength", "Enhanced Barrier"), socket_nid="31683"),
+        ],
         **late_kw,
     )
     assert opt.passes_hard_acceptance(res_marg_base, "late")

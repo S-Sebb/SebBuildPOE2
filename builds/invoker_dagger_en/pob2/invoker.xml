@@ -1,19 +1,18 @@
-<?xml version="1.0" encoding="UTF-8"?>
 <PathOfBuilding2>
   <Build level="98" targetVersion="0_1" className="Monk" ascendClassName="Invoker" mainSocketGroup="1" viewMode="TREE">
-    <PlayerStat stat="TotalDPS" value="9636673" />
-    <PlayerStat stat="CombinedDPS" value="18625027" />
-    <PlayerStat stat="FullDPS" value="9636673" />
-    <PlayerStat stat="Life" value="1940" />
+    <PlayerStat stat="TotalDPS" value="7838352" />
+    <PlayerStat stat="CombinedDPS" value="12642061" />
+    <PlayerStat stat="FullDPS" value="7838352" />
+    <PlayerStat stat="Life" value="1951" />
     <PlayerStat stat="EnergyShield" value="5334" />
     <PlayerStat stat="Evasion" value="6288" />
     <PlayerStat stat="Armour" value="0" />
-    <PlayerStat stat="TotalEHP" value="11543" />
-    <PlayerStat stat="PhysicalMaximumHitTaken" value="7443" />
-    <PlayerStat stat="FireMaximumHitTaken" value="29771" />
-    <PlayerStat stat="ColdMaximumHitTaken" value="29771" />
-    <PlayerStat stat="LightningMaximumHitTaken" value="29771" />
-    <PlayerStat stat="ChaosMaximumHitTaken" value="19103" />
+    <PlayerStat stat="TotalEHP" value="11561" />
+    <PlayerStat stat="PhysicalMaximumHitTaken" value="7455" />
+    <PlayerStat stat="FireMaximumHitTaken" value="29819" />
+    <PlayerStat stat="ColdMaximumHitTaken" value="29819" />
+    <PlayerStat stat="LightningMaximumHitTaken" value="29819" />
+    <PlayerStat stat="ChaosMaximumHitTaken" value="19151" />
     <PlayerStat stat="FireResist" value="75" />
     <PlayerStat stat="ColdResist" value="75" />
     <PlayerStat stat="LightningResist" value="75" />
@@ -98,13 +97,13 @@
         <Gem nameSpec="Elemental Armament II" gemId="Metadata/Items/Gems/SupportGemPrimalArmamentTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Wind Dancer" set1="true" set2="true">
-        <Gem nameSpec="Wind Dancer" gemId="Metadata/Items/Gem/SkillGemWindDancer" level="11" quality="0" enabled="true" />
+        <Gem nameSpec="Wind Dancer" gemId="Metadata/Items/Gem/SkillGemWindDancer" level="10" quality="0" enabled="true" />
         <Gem nameSpec="Pin" gemId="Metadata/Items/Gems/SupportGemPin" level="1" quality="0" enabled="true" />
       </Skill>
     </SkillSet>
     <SkillSet id="4" title="Invoker Dagger Act 4 (Lv54, 69 pts)">
       <Skill enabled="true" mainActiveSkill="1" label="Shadow Assault" set1="true" set2="true">
-        <Gem nameSpec="Shadow Assault" gemId="Metadata/Items/Gem/SkillGemShadowAssault" level="13" quality="0" enabled="true" />
+        <Gem nameSpec="Shadow Assault" gemId="Metadata/Items/Gem/SkillGemShadowAssault" level="12" quality="0" enabled="true" />
         <Gem nameSpec="Ice Bite II" gemId="Metadata/Items/Gems/SupportGemIceBiteTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Close Combat I" gemId="Metadata/Items/Gems/SupportGemCloseCombat" level="1" quality="0" enabled="true" />
@@ -117,18 +116,18 @@
         <Gem nameSpec="Second Wind II" gemId="Metadata/Items/Gems/SupportGemSecondWindTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Whispers of the Damned" set1="true" set2="true">
-        <Gem nameSpec="Whispers of the Damned" gemId="Metadata/Items/Gems/SkillGemWhispersOfTheDamned" level="13" quality="0" enabled="true" />
+        <Gem nameSpec="Whispers of the Damned" gemId="Metadata/Items/Gems/SkillGemWhispersOfTheDamned" level="12" quality="0" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Herald of Ice" set1="true" set2="true">
-        <Gem nameSpec="Herald of Ice" gemId="Metadata/Items/Gems/SkillGemHeraldOfIce" level="13" quality="0" enabled="true" />
+        <Gem nameSpec="Herald of Ice" gemId="Metadata/Items/Gems/SkillGemHeraldOfIce" level="12" quality="0" enabled="true" />
         <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Elemental Armament II" gemId="Metadata/Items/Gems/SupportGemPrimalArmamentTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Cold Attunement" gemId="Metadata/Items/Gems/SupportGemColdInfusion" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Wind Dancer" set1="true" set2="true">
-        <Gem nameSpec="Wind Dancer" gemId="Metadata/Items/Gem/SkillGemWindDancer" level="11" quality="0" enabled="true" />
+        <Gem nameSpec="Wind Dancer" gemId="Metadata/Items/Gem/SkillGemWindDancer" level="10" quality="0" enabled="true" />
         <Gem nameSpec="Pin" gemId="Metadata/Items/Gems/SupportGemPin" level="1" quality="0" enabled="true" />
       </Skill>
     </SkillSet>
@@ -208,6 +207,11 @@
         <Gem nameSpec="Elemental Armament II" gemId="Metadata/Items/Gems/SupportGemPrimalArmamentTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Overabundance II" gemId="Metadata/Items/Gems/SupportGemOverabundanceTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Ice Bite II" gemId="Metadata/Items/Gems/SupportGemIceBiteTwo" level="1" quality="0" enabled="true" />
+      </Skill>
+      <Skill enabled="true" mainActiveSkill="1" label="Unbound Avatar" set1="true" set2="true">
+        <Gem nameSpec="Unbound Avatar" gemId="Metadata/Items/Gem/SkillGemAscendancyUnboundAvatar" level="17" quality="0" enabled="true" />
+        <Gem nameSpec="Prolonged Duration II" gemId="Metadata/Items/Gems/SupportGemPersistenceTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Eclipse" set1="true" set2="true">
         <Gem nameSpec="Eclipse" gemId="Metadata/Items/Gems/SkillGemEclipse" level="17" quality="20" enabled="true" />
@@ -294,6 +298,10 @@
         <Gem nameSpec="Wind Dancer" gemId="Metadata/Items/Gem/SkillGemWindDancer" level="12" quality="20" enabled="true" />
         <Gem nameSpec="Pin" gemId="Metadata/Items/Gems/SupportGemPin" level="1" quality="0" enabled="true" />
       </Skill>
+      <Skill enabled="true" mainActiveSkill="1" label="Elemental Conflux" set1="true" set2="true">
+        <Gem nameSpec="Elemental Conflux" gemId="Metadata/Items/Gem/SkillGemElementalConflux" level="19" quality="20" enabled="true" />
+        <Gem nameSpec="Prolonged Duration II" gemId="Metadata/Items/Gems/SupportGemPersistenceTwo" level="1" quality="0" enabled="true" />
+      </Skill>
     </SkillSet>
     <SkillSet id="9" title="Invoker Dagger Late Endgame (Lv95, 118 pts)">
       <Skill enabled="true" mainActiveSkill="1" label="Shadow Assault" set1="true" set2="true">
@@ -339,7 +347,7 @@
         <Gem nameSpec="Clarity II" gemId="Metadata/Items/Gems/SupportGemClarityTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Wind Dancer" set1="true" set2="true">
-        <Gem nameSpec="Wind Dancer" gemId="Metadata/Items/Gem/SkillGemWindDancer" level="13" quality="20" enabled="true" />
+        <Gem nameSpec="Wind Dancer" gemId="Metadata/Items/Gem/SkillGemWindDancer" level="12" quality="20" enabled="true" />
         <Gem nameSpec="Pin" gemId="Metadata/Items/Gems/SupportGemPin" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Elemental Conflux" set1="true" set2="true">
@@ -348,13 +356,13 @@
       </Skill>
     </SkillSet>
     <SkillSet id="10" title="Invoker Dagger Chase (Lv98, 121 pts)">
-      <Skill enabled="true" mainActiveSkill="1" label="Shadow Assault" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Shadow Assault" set1="false" set2="true">
         <Gem nameSpec="Shadow Assault" gemId="Metadata/Items/Gem/SkillGemShadowAssault" level="21" quality="20" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Vorana's Siege" gemId="Metadata/Items/Gem/SupportGemVoranasSiege" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Elemental Armament II" gemId="Metadata/Items/Gems/SupportGemPrimalArmamentTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Overabundance II" gemId="Metadata/Items/Gems/SupportGemOverabundanceTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Rigwald's Ferocity" gemId="Metadata/Items/Gem/SupportGemRigwaldsFerocity" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Unbound Avatar" set1="true" set2="true">
         <Gem nameSpec="Unbound Avatar" gemId="Metadata/Items/Gem/SkillGemAscendancyUnboundAvatar" level="20" quality="0" enabled="true" />
@@ -392,12 +400,12 @@
         <Gem nameSpec="Clarity II" gemId="Metadata/Items/Gems/SupportGemClarityTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Wind Dancer" set1="true" set2="true">
-        <Gem nameSpec="Wind Dancer" gemId="Metadata/Items/Gem/SkillGemWindDancer" level="13" quality="20" enabled="true" />
+        <Gem nameSpec="Wind Dancer" gemId="Metadata/Items/Gem/SkillGemWindDancer" level="12" quality="20" enabled="true" />
         <Gem nameSpec="Pin" gemId="Metadata/Items/Gems/SupportGemPin" level="1" quality="0" enabled="true" />
       </Skill>
     </SkillSet>
   </Skills>
-  <Items activeItemSet="10" useSecondWeaponSet="false">
+  <Items activeItemSet="10" useSecondWeaponSet="true">
     <ItemSet id="1" title="Invoker Dagger Act 1 (Lv16, 19 pts)" useSecondWeaponSet="false">
       <Slot name="Weapon 1" itemId="1" />
       <Slot name="Weapon 2" itemId="2" />
@@ -443,6 +451,7 @@ Implicits: 0
       <Slot name="Weapon 2" itemId="6" />
       <Slot name="Flask 1" itemId="7" />
       <Slot name="Flask 2" itemId="8" />
+      <Slot name="Jewel 25809" itemId="9" />
     </ItemSet>
     <Item id="5">
 Rarity: RARE
@@ -480,24 +489,22 @@ Medium Mana Flask
 Item Level: 28
 Implicits: 0
 </Item>
-    <ItemSet id="3" title="Invoker Dagger Act 3 (Lv44, 55 pts)" useSecondWeaponSet="false">
-      <Slot name="Weapon 1" itemId="9" />
-      <Slot name="Weapon 2" itemId="10" />
-      <Slot name="Flask 1" itemId="11" />
-      <Slot name="Flask 2" itemId="12" />
-      <Slot name="Jewel 25809" itemId="13" />
-    </ItemSet>
     <Item id="9">
 Rarity: RARE
-Act 3 Obsidian Dagger
-Obsidian Dagger
-Item Level: 44
-Implicits: 1
-Ambushing Hits with this weapon inflict Bleeding
-Adds 13 to 21 Cold Damage
-Adds 2 to 44 Lightning Damage
-12% increased Attack Speed
+Rare Sapphire
+Sapphire
+Item Level: 80
+Implicits: 0
+15% increased maximum Energy Shield
 </Item>
+    <ItemSet id="3" title="Invoker Dagger Act 3 (Lv44, 55 pts)" useSecondWeaponSet="false">
+      <Slot name="Weapon 1" itemId="10" />
+      <Slot name="Weapon 2" itemId="11" />
+      <Slot name="Flask 1" itemId="12" />
+      <Slot name="Flask 2" itemId="13" />
+      <Slot name="Jewel 25809" itemId="14" />
+      <Slot name="Jewel 31683" itemId="15" />
+    </ItemSet>
     <Item id="10">
 Rarity: RARE
 Act 3 Obsidian Dagger
@@ -510,20 +517,39 @@ Adds 2 to 44 Lightning Damage
 12% increased Attack Speed
 </Item>
     <Item id="11">
+Rarity: RARE
+Act 3 Obsidian Dagger
+Obsidian Dagger
+Item Level: 44
+Implicits: 1
+Ambushing Hits with this weapon inflict Bleeding
+Adds 13 to 21 Cold Damage
+Adds 2 to 44 Lightning Damage
+12% increased Attack Speed
+</Item>
+    <Item id="12">
 Rarity: MAGIC
 Campaign Life Flask
 Medium Life Flask
 Item Level: 44
 Implicits: 0
 </Item>
-    <Item id="12">
+    <Item id="13">
 Rarity: MAGIC
 Campaign Mana Flask
 Medium Mana Flask
 Item Level: 44
 Implicits: 0
 </Item>
-    <Item id="13">
+    <Item id="14">
+Rarity: RARE
+Rare Sapphire
+Sapphire
+Item Level: 80
+Implicits: 0
+15% increased maximum Energy Shield
+</Item>
+    <Item id="15">
 Rarity: RARE
 Rare Sapphire
 Sapphire
@@ -532,50 +558,51 @@ Implicits: 0
 15% increased maximum Energy Shield
 </Item>
     <ItemSet id="4" title="Invoker Dagger Act 4 (Lv54, 69 pts)" useSecondWeaponSet="false">
-      <Slot name="Weapon 1" itemId="14" />
-      <Slot name="Weapon 2" itemId="15" />
-      <Slot name="Flask 1" itemId="16" />
-      <Slot name="Flask 2" itemId="17" />
-      <Slot name="Jewel 25809" itemId="18" />
-      <Slot name="Jewel 31683" itemId="19" />
+      <Slot name="Weapon 1" itemId="16" />
+      <Slot name="Weapon 2" itemId="17" />
+      <Slot name="Flask 1" itemId="18" />
+      <Slot name="Flask 2" itemId="19" />
+      <Slot name="Jewel 25809" itemId="20" />
+      <Slot name="Jewel 31683" itemId="21" />
+      <Slot name="Jewel 53779" itemId="22" />
     </ItemSet>
-    <Item id="14">
-Rarity: RARE
-Act 4 Shadow Kris
-Phantom Kris
-Item Level: 54
-Implicits: 1
-+6 to Maximum Darkness
-Adds 25 to 39 Cold Damage
-Adds 22 to 34 Fire Damage
-14% increased Attack Speed
-</Item>
-    <Item id="15">
-Rarity: RARE
-Act 4 Shadow Kris
-Phantom Kris
-Item Level: 54
-Implicits: 1
-+6 to Maximum Darkness
-Adds 25 to 39 Cold Damage
-Adds 22 to 34 Fire Damage
-14% increased Attack Speed
-</Item>
     <Item id="16">
+Rarity: RARE
+Act 4 Shadow Kris
+Phantom Kris
+Item Level: 54
+Implicits: 1
++6 to Maximum Darkness
+Adds 25 to 39 Cold Damage
+Adds 22 to 34 Fire Damage
+14% increased Attack Speed
+</Item>
+    <Item id="17">
+Rarity: RARE
+Act 4 Shadow Kris
+Phantom Kris
+Item Level: 54
+Implicits: 1
++6 to Maximum Darkness
+Adds 25 to 39 Cold Damage
+Adds 22 to 34 Fire Damage
+14% increased Attack Speed
+</Item>
+    <Item id="18">
 Rarity: MAGIC
 Campaign Life Flask
 Medium Life Flask
 Item Level: 54
 Implicits: 0
 </Item>
-    <Item id="17">
+    <Item id="19">
 Rarity: MAGIC
 Campaign Mana Flask
 Medium Mana Flask
 Item Level: 54
 Implicits: 0
 </Item>
-    <Item id="18">
+    <Item id="20">
 Rarity: RARE
 Rare Sapphire
 Sapphire
@@ -583,7 +610,15 @@ Item Level: 80
 Implicits: 0
 15% increased maximum Energy Shield
 </Item>
-    <Item id="19">
+    <Item id="21">
+Rarity: RARE
+Rare Sapphire
+Sapphire
+Item Level: 80
+Implicits: 0
+15% increased maximum Energy Shield
+</Item>
+    <Item id="22">
 Rarity: RARE
 Rare Sapphire
 Sapphire
@@ -592,14 +627,15 @@ Implicits: 0
 15% increased maximum Energy Shield
 </Item>
     <ItemSet id="5" title="Invoker Dagger Act 5 (Lv60, 79 pts)" useSecondWeaponSet="false">
-      <Slot name="Weapon 1" itemId="20" />
-      <Slot name="Weapon 2" itemId="21" />
-      <Slot name="Flask 1" itemId="22" />
-      <Slot name="Flask 2" itemId="23" />
-      <Slot name="Jewel 25809" itemId="24" />
-      <Slot name="Jewel 31683" itemId="25" />
+      <Slot name="Weapon 1" itemId="23" />
+      <Slot name="Weapon 2" itemId="24" />
+      <Slot name="Flask 1" itemId="25" />
+      <Slot name="Flask 2" itemId="26" />
+      <Slot name="Jewel 25809" itemId="27" />
+      <Slot name="Jewel 31683" itemId="28" />
+      <Slot name="Jewel 53779" itemId="29" />
     </ItemSet>
-    <Item id="20">
+    <Item id="23">
 Rarity: RARE
 Act 5 Parrying Dagger
 Parrying Dagger
@@ -610,7 +646,7 @@ Adds 33 to 52 Cold Damage
 Adds 3 to 72 Lightning Damage
 15% increased Attack Speed
 </Item>
-    <Item id="21">
+    <Item id="24">
 Rarity: RARE
 Act 5 Parrying Dagger
 Parrying Dagger
@@ -621,21 +657,21 @@ Adds 33 to 52 Cold Damage
 Adds 3 to 72 Lightning Damage
 15% increased Attack Speed
 </Item>
-    <Item id="22">
+    <Item id="25">
 Rarity: MAGIC
 Campaign Life Flask
 Medium Life Flask
 Item Level: 60
 Implicits: 0
 </Item>
-    <Item id="23">
+    <Item id="26">
 Rarity: MAGIC
 Campaign Mana Flask
 Medium Mana Flask
 Item Level: 60
 Implicits: 0
 </Item>
-    <Item id="24">
+    <Item id="27">
 Rarity: RARE
 Rare Sapphire
 Sapphire
@@ -643,7 +679,15 @@ Item Level: 80
 Implicits: 0
 15% increased maximum Energy Shield
 </Item>
-    <Item id="25">
+    <Item id="28">
+Rarity: RARE
+Rare Sapphire
+Sapphire
+Item Level: 80
+Implicits: 0
+15% increased maximum Energy Shield
+</Item>
+    <Item id="29">
 Rarity: RARE
 Rare Sapphire
 Sapphire
@@ -652,15 +696,15 @@ Implicits: 0
 15% increased maximum Energy Shield
 </Item>
     <ItemSet id="6" title="Invoker Dagger Act 6 (Lv65, 88 pts)" useSecondWeaponSet="false">
-      <Slot name="Weapon 1" itemId="26" />
-      <Slot name="Weapon 2" itemId="27" />
-      <Slot name="Flask 1" itemId="28" />
-      <Slot name="Flask 2" itemId="29" />
-      <Slot name="Jewel 25809" itemId="30" />
-      <Slot name="Jewel 31683" itemId="31" />
-      <Slot name="Jewel 53779" itemId="32" />
+      <Slot name="Weapon 1" itemId="30" />
+      <Slot name="Weapon 2" itemId="31" />
+      <Slot name="Flask 1" itemId="32" />
+      <Slot name="Flask 2" itemId="33" />
+      <Slot name="Jewel 25809" itemId="34" />
+      <Slot name="Jewel 31683" itemId="35" />
+      <Slot name="Jewel 53779" itemId="36" />
     </ItemSet>
-    <Item id="26">
+    <Item id="30">
 Rarity: RARE
 Act 6 Cinquedea
 Cinquedea
@@ -671,7 +715,7 @@ Adds 35 to 54 Cold Damage
 Adds 28 to 48 Fire Damage
 16% increased Attack Speed
 </Item>
-    <Item id="27">
+    <Item id="31">
 Rarity: RARE
 Act 6 Cinquedea
 Cinquedea
@@ -682,21 +726,21 @@ Adds 35 to 54 Cold Damage
 Adds 28 to 48 Fire Damage
 16% increased Attack Speed
 </Item>
-    <Item id="28">
+    <Item id="32">
 Rarity: MAGIC
 Campaign Life Flask
 Medium Life Flask
 Item Level: 65
 Implicits: 0
 </Item>
-    <Item id="29">
+    <Item id="33">
 Rarity: MAGIC
 Campaign Mana Flask
 Medium Mana Flask
 Item Level: 65
 Implicits: 0
 </Item>
-    <Item id="30">
+    <Item id="34">
 Rarity: RARE
 Rare Sapphire
 Sapphire
@@ -704,7 +748,7 @@ Item Level: 80
 Implicits: 0
 15% increased maximum Energy Shield
 </Item>
-    <Item id="31">
+    <Item id="35">
 Rarity: RARE
 Rare Sapphire
 Sapphire
@@ -712,7 +756,7 @@ Item Level: 80
 Implicits: 0
 15% increased maximum Energy Shield
 </Item>
-    <Item id="32">
+    <Item id="36">
 Rarity: RARE
 Rare Sapphire
 Sapphire
@@ -721,23 +765,23 @@ Implicits: 0
 15% increased maximum Energy Shield
 </Item>
     <ItemSet id="7" title="Invoker Dagger Early Endgame (Lv75, 98 pts)" useSecondWeaponSet="false">
-      <Slot name="Weapon 1" itemId="33" />
-      <Slot name="Weapon 2" itemId="34" />
-      <Slot name="Body Armour" itemId="35" />
-      <Slot name="Helmet" itemId="36" />
-      <Slot name="Gloves" itemId="37" />
-      <Slot name="Boots" itemId="38" />
-      <Slot name="Amulet" itemId="39" />
-      <Slot name="Ring 1" itemId="40" />
-      <Slot name="Ring 2" itemId="41" />
-      <Slot name="Belt" itemId="42" />
-      <Slot name="Flask 1" itemId="43" />
-      <Slot name="Flask 2" itemId="44" />
-      <Slot name="Jewel 25809" itemId="45" />
-      <Slot name="Jewel 31683" itemId="46" />
-      <Slot name="Jewel 53779" itemId="47" />
+      <Slot name="Weapon 1" itemId="37" />
+      <Slot name="Weapon 2" itemId="38" />
+      <Slot name="Body Armour" itemId="39" />
+      <Slot name="Helmet" itemId="40" />
+      <Slot name="Gloves" itemId="41" />
+      <Slot name="Boots" itemId="42" />
+      <Slot name="Amulet" itemId="43" />
+      <Slot name="Ring 1" itemId="44" />
+      <Slot name="Ring 2" itemId="45" />
+      <Slot name="Belt" itemId="46" />
+      <Slot name="Flask 1" itemId="47" />
+      <Slot name="Flask 2" itemId="48" />
+      <Slot name="Jewel 25809" itemId="49" />
+      <Slot name="Jewel 31683" itemId="50" />
+      <Slot name="Jewel 53779" itemId="51" />
     </ItemSet>
-    <Item id="33">
+    <Item id="37">
 Rarity: RARE
 Starter Spark Dagger
 Hexed Blade
@@ -753,7 +797,7 @@ Adds 45 to 70 Cold Damage
 42% increased Critical Hit Chance
 {crafted}Adds 9 to 15 Cold Damage
 </Item>
-    <Item id="34">
+    <Item id="38">
 Rarity: RARE
 Starter Frost Dagger
 Hexed Blade
@@ -769,7 +813,7 @@ Adds 45 to 70 Cold Damage
 42% increased Critical Hit Chance
 {crafted}Adds 9 to 15 Cold Damage
 </Item>
-    <Item id="35">
+    <Item id="39">
 Rarity: RARE
 Starter Assassin Garb
 Assassin Garb
@@ -789,7 +833,7 @@ Implicits: 0
 {crafted}18% increased Armour, Evasion and Energy Shield
 {crafted}18% increased Armour, Evasion and Energy Shield
 </Item>
-    <Item id="36">
+    <Item id="40">
 Rarity: RARE
 Starter Tiara
 Kamasan Tiara
@@ -801,11 +845,11 @@ Implicits: 0
 88% increased Energy Shield
 +132 to maximum Life
 22% increased Critical Hit Chance
-+29 to Intelligence
++35% to Lightning Resistance
 +19% to Chaos Resistance
 {crafted}18% increased Armour, Evasion and Energy Shield
 </Item>
-    <Item id="37">
+    <Item id="41">
 Rarity: RARE
 Starter Wraps
 Furtive Wraps
@@ -821,7 +865,7 @@ Adds 10 to 17 Physical Damage to Attacks
 22% increased Critical Hit Chance
 {crafted}+75 to maximum Life
 </Item>
-    <Item id="38">
+    <Item id="42">
 Rarity: RARE
 Starter Shoes
 Velour Shoes
@@ -832,12 +876,12 @@ Implicits: 0
 30% increased Movement Speed
 75% increased Evasion and Energy Shield
 +114 to maximum Life
-+22 to Dexterity
++35% to Fire Resistance
 +35% to Cold Resistance
 +35% to Lightning Resistance
 {crafted}+75 to maximum Life
 </Item>
-    <Item id="39">
+    <Item id="43">
 Rarity: RARE
 Starter Amber Pendant
 Amber Amulet
@@ -852,21 +896,21 @@ Allocates Patient Barrier
 +13% to all Elemental Resistances
 49% increased Mana Regeneration Rate
 </Item>
-    <Item id="40">
+    <Item id="44">
 Rarity: RARE
 Gale Loop
 Prismatic Ring
-Item Level: 71
+Item Level: 66
 Implicits: 1
 +9% to all Elemental Resistances
 Adds 10 to 18 Physical Damage to Attacks
 +92 to maximum Life
 +149 to maximum Mana
 49% increased Mana Regeneration Rate
-+35% to Fire Resistance
-+40% to Lightning Resistance
++27 to Intelligence
++29 to Dexterity
 </Item>
-    <Item id="41">
+    <Item id="45">
 Rarity: RARE
 Void Band
 Amethyst Ring
@@ -880,7 +924,7 @@ Adds 10 to 18 Physical Damage to Attacks
 +35% to Cold Resistance
 +19% to Chaos Resistance
 </Item>
-    <Item id="42">
+    <Item id="46">
 Rarity: RARE
 Starter Heavy Belt
 Heavy Belt
@@ -894,7 +938,7 @@ Has 1 Charm Slot
 +40% to Fire Resistance
 +35% to Lightning Resistance
 </Item>
-    <Item id="43">
+    <Item id="47">
 Rarity: MAGIC
 Seething Ultimate Life Flask
 Ultimate Life Flask
@@ -903,7 +947,7 @@ Item Level: 75
 Implicits: 0
 Instant Recovery on Low Life
 </Item>
-    <Item id="44">
+    <Item id="48">
 Rarity: MAGIC
 Starter Gargantuan Mana Flask
 Gargantuan Mana Flask
@@ -911,7 +955,7 @@ Quality: 20
 Item Level: 75
 Implicits: 0
 </Item>
-    <Item id="45">
+    <Item id="49">
 Rarity: RARE
 Rare Emerald
 Emerald
@@ -920,7 +964,7 @@ Implicits: 0
 15% increased Critical Damage Bonus
 3% increased Attack Speed
 </Item>
-    <Item id="46">
+    <Item id="50">
 Rarity: RARE
 Rare Sapphire
 Sapphire
@@ -929,7 +973,7 @@ Implicits: 0
 15% increased maximum Energy Shield
 15% increased Critical Damage Bonus
 </Item>
-    <Item id="47">
+    <Item id="51">
 Rarity: RARE
 Rare Sapphire
 Sapphire
@@ -939,23 +983,23 @@ Implicits: 0
 15% increased Critical Damage Bonus
 </Item>
     <ItemSet id="8" title="Invoker Dagger Mid Endgame (Lv85, 108 pts)" useSecondWeaponSet="false">
-      <Slot name="Weapon 1" itemId="48" />
-      <Slot name="Weapon 2" itemId="49" />
-      <Slot name="Body Armour" itemId="50" />
-      <Slot name="Helmet" itemId="51" />
-      <Slot name="Gloves" itemId="52" />
-      <Slot name="Boots" itemId="53" />
-      <Slot name="Amulet" itemId="54" />
-      <Slot name="Ring 1" itemId="55" />
-      <Slot name="Ring 2" itemId="56" />
-      <Slot name="Belt" itemId="57" />
-      <Slot name="Flask 1" itemId="58" />
-      <Slot name="Flask 2" itemId="59" />
-      <Slot name="Jewel 25809" itemId="60" />
-      <Slot name="Jewel 31683" itemId="61" />
-      <Slot name="Jewel 53779" itemId="62" />
+      <Slot name="Weapon 1" itemId="52" />
+      <Slot name="Weapon 2" itemId="53" />
+      <Slot name="Body Armour" itemId="54" />
+      <Slot name="Helmet" itemId="55" />
+      <Slot name="Gloves" itemId="56" />
+      <Slot name="Boots" itemId="57" />
+      <Slot name="Amulet" itemId="58" />
+      <Slot name="Ring 1" itemId="59" />
+      <Slot name="Ring 2" itemId="60" />
+      <Slot name="Belt" itemId="61" />
+      <Slot name="Flask 1" itemId="62" />
+      <Slot name="Flask 2" itemId="63" />
+      <Slot name="Jewel 25809" itemId="64" />
+      <Slot name="Jewel 31683" itemId="65" />
+      <Slot name="Jewel 53779" itemId="66" />
     </ItemSet>
-    <Item id="48">
+    <Item id="52">
 Rarity: RARE
 Tempest Fang
 Hexed Blade
@@ -971,7 +1015,7 @@ Adds 62 to 94 Cold Damage
 51% increased Critical Hit Chance
 {crafted}Adds 9 to 15 Cold Damage
 </Item>
-    <Item id="49">
+    <Item id="53">
 Rarity: RARE
 Glacier Edge
 Hexed Blade
@@ -987,7 +1031,7 @@ Adds 62 to 94 Cold Damage
 51% increased Critical Hit Chance
 {crafted}+1 to Level of all Strike Skill Gems
 </Item>
-    <Item id="50">
+    <Item id="54">
 Rarity: RARE
 Eclipse Garb
 Assassin Garb
@@ -1007,7 +1051,7 @@ Implicits: 0
 {crafted}20% increased Armour, Evasion and Energy Shield
 {crafted}20% increased Armour, Evasion and Energy Shield
 </Item>
-    <Item id="51">
+    <Item id="55">
 Rarity: RARE
 Shadow Crown
 Ancestral Tiara
@@ -1018,12 +1062,12 @@ Implicits: 0
 +58 to maximum Energy Shield
 94% increased Energy Shield
 +154 to maximum Life
-28% increased Critical Hit Chance
-+32 to Intelligence
++40% to Lightning Resistance
++40% to Cold Resistance
 +22% to Chaos Resistance
 {crafted}20% increased Armour, Evasion and Energy Shield
 </Item>
-    <Item id="52">
+    <Item id="56">
 Rarity: RARE
 Nightfall Wraps
 Secured Wraps
@@ -1039,7 +1083,7 @@ Adds 13 to 22 Physical Damage to Attacks
 28% increased Critical Hit Chance
 {crafted}50% increased Glory generation
 </Item>
-    <Item id="53">
+    <Item id="57">
 Rarity: RARE
 Phantom Stride
 Daggerfoot Shoes
@@ -1050,27 +1094,25 @@ Implicits: 0
 30% increased Movement Speed
 88% increased Evasion and Energy Shield
 +134 to maximum Life
-+29 to Dexterity
++40% to Fire Resistance
 +43% to Cold Resistance
 +40% to Lightning Resistance
 {crafted}5% increased Movement Speed
 </Item>
-    <Item id="54">
-Rarity: RARE
-Solar Pendant
-Solar Amulet
-Item Level: 70
+    <Item id="58">
+Rarity: UNIQUE
+Hinekora's Sight
+Stellar Amulet
+Item Level: 80
 Implicits: 2
-+13 to Spirit
-Allocates The Soul Meridian
-+48 to Spirit
-+76 to maximum Energy Shield
-42% increased maximum Energy Shield
-+2 to Level of all Melee Skills
-34% increased Critical Hit Chance
-34% increased Critical Damage Bonus
++6 to all Attributes
+Allocates Patient Barrier
++780 to Accuracy Rating
++780 to Evasion Rating
+Cannot be Blinded
+Inevitable Attack Critical Hits
 </Item>
-    <Item id="55">
+    <Item id="59">
 Rarity: RARE
 Gale Loop
 Prismatic Ring
@@ -1081,10 +1123,10 @@ Adds 13 to 22 Physical Damage to Attacks
 +114 to maximum Life
 +138 to maximum Mana
 62% increased Mana Regeneration Rate
-+40% to Fire Resistance
-+40% to Lightning Resistance
++30 to Intelligence
++30 to Dexterity
 </Item>
-    <Item id="56">
+    <Item id="60">
 Rarity: RARE
 Void Band
 Amethyst Ring
@@ -1095,10 +1137,10 @@ Adds 13 to 22 Physical Damage to Attacks
 +114 to maximum Life
 +138 to maximum Mana
 62% increased Mana Regeneration Rate
-+40% to Cold Resistance
++30 to Intelligence
 +22% to Chaos Resistance
 </Item>
-    <Item id="57">
+    <Item id="61">
 Rarity: RARE
 Mid Shadow Sash
 Heavy Belt
@@ -1111,7 +1153,7 @@ Has 1 Charm Slot
 +40% to Fire Resistance
 +43% to Lightning Resistance
 </Item>
-    <Item id="58">
+    <Item id="62">
 Rarity: MAGIC
 Seething Ultimate Life Flask
 Ultimate Life Flask
@@ -1120,7 +1162,7 @@ Item Level: 75
 Implicits: 0
 Instant Recovery on Low Life
 </Item>
-    <Item id="59">
+    <Item id="63">
 Rarity: UNIQUE
 Lavianga's Spirits
 Gargantuan Mana Flask
@@ -1130,7 +1172,7 @@ Implicits: 0
 75% reduced Amount Recovered
 Cannot be Used, but applies its Effect constantly
 </Item>
-    <Item id="60">
+    <Item id="64">
 Rarity: RARE
 Rare Sapphire
 Sapphire
@@ -1140,7 +1182,7 @@ Implicits: 0
 10% increased Elemental Damage
 15% increased Critical Damage Bonus
 </Item>
-    <Item id="61">
+    <Item id="65">
 Rarity: RARE
 Rare Sapphire
 Sapphire
@@ -1150,7 +1192,7 @@ Implicits: 0
 10% increased Elemental Damage
 15% increased Critical Damage Bonus
 </Item>
-    <Item id="62">
+    <Item id="66">
 Rarity: RARE
 Rare Sapphire
 Sapphire
@@ -1161,23 +1203,23 @@ Implicits: 0
 15% increased Critical Damage Bonus
 </Item>
     <ItemSet id="9" title="Invoker Dagger Late Endgame (Lv95, 118 pts)" useSecondWeaponSet="false">
-      <Slot name="Weapon 1" itemId="63" />
-      <Slot name="Weapon 2" itemId="64" />
-      <Slot name="Body Armour" itemId="65" />
-      <Slot name="Helmet" itemId="66" />
-      <Slot name="Gloves" itemId="67" />
-      <Slot name="Boots" itemId="68" />
-      <Slot name="Amulet" itemId="69" />
-      <Slot name="Ring 1" itemId="70" />
-      <Slot name="Ring 2" itemId="71" />
-      <Slot name="Belt" itemId="72" />
-      <Slot name="Flask 1" itemId="73" />
-      <Slot name="Flask 2" itemId="74" />
-      <Slot name="Jewel 25809" itemId="75" />
-      <Slot name="Jewel 31683" itemId="76" />
-      <Slot name="Jewel 53779" itemId="77" />
+      <Slot name="Weapon 1" itemId="67" />
+      <Slot name="Weapon 2" itemId="68" />
+      <Slot name="Body Armour" itemId="69" />
+      <Slot name="Helmet" itemId="70" />
+      <Slot name="Gloves" itemId="71" />
+      <Slot name="Boots" itemId="72" />
+      <Slot name="Amulet" itemId="73" />
+      <Slot name="Ring 1" itemId="74" />
+      <Slot name="Ring 2" itemId="75" />
+      <Slot name="Belt" itemId="76" />
+      <Slot name="Flask 1" itemId="77" />
+      <Slot name="Flask 2" itemId="78" />
+      <Slot name="Jewel 25809" itemId="79" />
+      <Slot name="Jewel 31683" itemId="80" />
+      <Slot name="Jewel 53779" itemId="81" />
     </ItemSet>
-    <Item id="63">
+    <Item id="67">
 Rarity: RARE
 Tempest Fang
 Hexed Blade
@@ -1193,7 +1235,7 @@ Adds 66 to 100 Cold Damage
 60% increased Critical Hit Chance
 {crafted}Gain 5% of Damage as Extra Damage of all Elements
 </Item>
-    <Item id="64">
+    <Item id="68">
 Rarity: RARE
 Glacier Edge
 Hexed Blade
@@ -1209,7 +1251,7 @@ Adds 66 to 100 Cold Damage
 60% increased Critical Hit Chance
 {crafted}+1 to Level of all Strike Skill Gems
 </Item>
-    <Item id="65">
+    <Item id="69">
 Rarity: RARE
 Eclipse Garb
 Assassin Garb
@@ -1229,7 +1271,7 @@ Implicits: 0
 {crafted}20% increased Armour, Evasion and Energy Shield
 {crafted}20% increased Armour, Evasion and Energy Shield
 </Item>
-    <Item id="66">
+    <Item id="70">
 Rarity: RARE
 Shadow Crown
 Ancestral Tiara
@@ -1240,12 +1282,12 @@ Implicits: 0
 +60 to maximum Energy Shield
 96% increased Energy Shield
 +156 to maximum Life
-29% increased Critical Hit Chance
-+33 to Intelligence
++40% to Lightning Resistance
++40% to Cold Resistance
 +23% to Chaos Resistance
 {crafted}20% increased Armour, Evasion and Energy Shield
 </Item>
-    <Item id="67">
+    <Item id="71">
 Rarity: RARE
 Nightfall Wraps
 Secured Wraps
@@ -1261,23 +1303,23 @@ Adds 14 to 24 Physical Damage to Attacks
 29% increased Critical Hit Chance
 {crafted}50% increased Glory generation
 </Item>
-    <Item id="68">
+    <Item id="72">
 Rarity: RARE
 Phantom Stride
 Daggerfoot Shoes
 Quality: 20
 Sockets: S
-Item Level: 80
+Item Level: 82
 Implicits: 0
 30% increased Movement Speed
 90% increased Evasion and Energy Shield
 +136 to maximum Life
-+33 to Dexterity
++40% to Fire Resistance
 +40% to Cold Resistance
-+40% to Lightning Resistance
++43% to Lightning Resistance
 {crafted}5% increased Movement Speed
 </Item>
-    <Item id="69">
+    <Item id="73">
 Rarity: UNIQUE
 Hinekora's Sight
 Stellar Amulet
@@ -1290,7 +1332,7 @@ Allocates Patient Barrier
 Cannot be Blinded
 Inevitable Attack Critical Hits
 </Item>
-    <Item id="70">
+    <Item id="74">
 Rarity: RARE
 Gale Loop
 Prismatic Ring
@@ -1301,10 +1343,10 @@ Adds 14 to 25 Physical Damage to Attacks
 +116 to maximum Life
 +158 to maximum Mana
 64% increased Mana Regeneration Rate
-+40% to Fire Resistance
-+40% to Lightning Resistance
++30 to Intelligence
++30 to Dexterity
 </Item>
-    <Item id="71">
+    <Item id="75">
 Rarity: RARE
 Void Band
 Amethyst Ring
@@ -1315,10 +1357,10 @@ Adds 14 to 25 Physical Damage to Attacks
 +116 to maximum Life
 +158 to maximum Mana
 64% increased Mana Regeneration Rate
-+40% to Cold Resistance
++30 to Intelligence
 +23% to Chaos Resistance
 </Item>
-    <Item id="72">
+    <Item id="76">
 Rarity: RARE
 Shadow Sash
 Heavy Belt
@@ -1331,7 +1373,7 @@ Has 1 Charm Slot
 +40% to Fire Resistance
 +40% to Lightning Resistance
 </Item>
-    <Item id="73">
+    <Item id="77">
 Rarity: MAGIC
 Seething Ultimate Life Flask
 Ultimate Life Flask
@@ -1340,7 +1382,7 @@ Item Level: 75
 Implicits: 0
 Instant Recovery on Low Life
 </Item>
-    <Item id="74">
+    <Item id="78">
 Rarity: UNIQUE
 Lavianga's Spirits
 Gargantuan Mana Flask
@@ -1350,19 +1392,19 @@ Implicits: 0
 75% reduced Amount Recovered
 Cannot be Used, but applies its Effect constantly
 </Item>
-    <Item id="75">
+    <Item id="79">
 Rarity: UNIQUE
 Heart of the Well
 Diamond
 Item Level: 80
 Implicits: 0
-Gain 13% of Damage as Extra Cold Damage
+Gain 13% of Damage as Extra Lightning Damage
 54% increased Energy Shield from Equipped Body Armour
 2% increased Attack Speed
 6% increased Mana Regeneration Rate
 Limited to: 1
 </Item>
-    <Item id="76">
+    <Item id="80">
 Rarity: RARE
 Rare Sapphire
 Sapphire
@@ -1372,7 +1414,7 @@ Implicits: 0
 10% increased Elemental Damage
 16% increased Critical Damage Bonus
 </Item>
-    <Item id="77">
+    <Item id="81">
 Rarity: RARE
 Rare Sapphire
 Sapphire
@@ -1382,24 +1424,24 @@ Implicits: 0
 10% increased Elemental Damage
 16% increased Critical Damage Bonus
 </Item>
-    <ItemSet id="10" title="Invoker Dagger Chase (Lv98, 121 pts)" useSecondWeaponSet="false">
-      <Slot name="Weapon 1 Swap" itemId="78" />
-      <Slot name="Weapon 2 Swap" itemId="79" />
-      <Slot name="Body Armour" itemId="80" />
-      <Slot name="Helmet" itemId="81" />
-      <Slot name="Gloves" itemId="82" />
-      <Slot name="Boots" itemId="83" />
-      <Slot name="Amulet" itemId="84" />
-      <Slot name="Ring 1" itemId="85" />
-      <Slot name="Ring 2" itemId="86" />
-      <Slot name="Belt" itemId="87" />
-      <Slot name="Flask 1" itemId="88" />
-      <Slot name="Flask 2" itemId="89" />
-      <Slot name="Jewel 25809" itemId="90" />
-      <Slot name="Jewel 31683" itemId="91" />
-      <Slot name="Jewel 53779" itemId="92" />
+    <ItemSet id="10" title="Invoker Dagger Chase (Lv98, 121 pts)" useSecondWeaponSet="true">
+      <Slot name="Weapon 1 Swap" itemId="82" />
+      <Slot name="Weapon 2 Swap" itemId="83" />
+      <Slot name="Body Armour" itemId="84" />
+      <Slot name="Helmet" itemId="85" />
+      <Slot name="Gloves" itemId="86" />
+      <Slot name="Boots" itemId="87" />
+      <Slot name="Amulet" itemId="88" />
+      <Slot name="Ring 1" itemId="89" />
+      <Slot name="Ring 2" itemId="90" />
+      <Slot name="Belt" itemId="91" />
+      <Slot name="Flask 1" itemId="92" />
+      <Slot name="Flask 2" itemId="93" />
+      <Slot name="Jewel 25809" itemId="94" />
+      <Slot name="Jewel 31683" itemId="95" />
+      <Slot name="Jewel 53779" itemId="96" />
     </ItemSet>
-    <Item id="78">
+    <Item id="82">
 Rarity: RARE
 Tempest Fang
 Hexed Blade
@@ -1415,7 +1457,7 @@ Adds 68 to 104 Cold Damage
 55% increased Critical Hit Chance
 {crafted}Gain 5% of Damage as Extra Damage of all Elements
 </Item>
-    <Item id="79">
+    <Item id="83">
 Rarity: RARE
 Glacier Edge
 Hexed Blade
@@ -1431,7 +1473,7 @@ Adds 68 to 104 Cold Damage
 55% increased Critical Hit Chance
 {crafted}+1 to Level of all Strike Skill Gems
 </Item>
-    <Item id="80">
+    <Item id="84">
 Rarity: RARE
 Eclipse Garb
 Assassin Garb
@@ -1451,7 +1493,7 @@ Implicits: 0
 {crafted}20% increased Armour, Evasion and Energy Shield
 {crafted}20% increased Armour, Evasion and Energy Shield
 </Item>
-    <Item id="81">
+    <Item id="85">
 Rarity: RARE
 Shadow Crown
 Ancestral Tiara
@@ -1464,11 +1506,11 @@ Implicits: 0
 37% increased Energy Shield
 +40 to maximum Life
 29% increased Critical Hit Chance
-+33 to Intelligence
++40% to Lightning Resistance
 +23% to Chaos Resistance
 {crafted}20% increased Armour, Evasion and Energy Shield
 </Item>
-    <Item id="82">
+    <Item id="86">
 Rarity: RARE
 Nightfall Wraps
 Secured Wraps
@@ -1484,7 +1526,7 @@ Adds 15 to 26 Physical Damage to Attacks
 29% increased Critical Hit Chance
 {crafted}50% increased Glory generation
 </Item>
-    <Item id="83">
+    <Item id="87">
 Rarity: RARE
 Phantom Stride
 Daggerfoot Shoes
@@ -1495,12 +1537,12 @@ Implicits: 0
 35% increased Movement Speed
 90% increased Evasion and Energy Shield
 +138 to maximum Life
-+33 to Dexterity
++40% to Fire Resistance
 +40% to Cold Resistance
 +40% to Lightning Resistance
 {crafted}5% increased Movement Speed
 </Item>
-    <Item id="84">
+    <Item id="88">
 Rarity: RARE
 Solar Pendant
 Solar Amulet
@@ -1515,7 +1557,7 @@ Allocates Celestial Concoction
 34% increased Critical Hit Chance
 34% increased Critical Damage Bonus
 </Item>
-    <Item id="85">
+    <Item id="89">
 Rarity: RARE
 Gale Loop
 Prismatic Ring
@@ -1527,9 +1569,9 @@ Adds 17 to 29 Physical Damage to Attacks
 +162 to maximum Mana
 67% increased Mana Regeneration Rate
 +30 to Strength
-+40% to Fire Resistance
++30 to Intelligence
 </Item>
-    <Item id="86">
+    <Item id="90">
 Rarity: RARE
 Void Band
 Amethyst Ring
@@ -1540,10 +1582,10 @@ Adds 17 to 29 Physical Damage to Attacks
 +118 to maximum Life
 +162 to maximum Mana
 67% increased Mana Regeneration Rate
-+40% to Lightning Resistance
++30 to Dexterity
 +23% to Chaos Resistance
 </Item>
-    <Item id="87">
+    <Item id="91">
 Rarity: UNIQUE
 Mageblood
 Utility Belt
@@ -1557,7 +1599,7 @@ All Mage's Legacies have 40% increased effect per duplicate Mage's Legacy you ha
 42% increased Movement Speed
 +63% to all Elemental Resistances
 </Item>
-    <Item id="88">
+    <Item id="92">
 Rarity: MAGIC
 Seething Ultimate Life Flask
 Ultimate Life Flask
@@ -1566,7 +1608,7 @@ Item Level: 75
 Implicits: 0
 Instant Recovery on Low Life
 </Item>
-    <Item id="89">
+    <Item id="93">
 Rarity: UNIQUE
 Lavianga's Spirits
 Gargantuan Mana Flask
@@ -1576,29 +1618,29 @@ Implicits: 0
 75% reduced Amount Recovered
 Cannot be Used, but applies its Effect constantly
 </Item>
-    <Item id="90">
-Rarity: UNIQUE
-Heart of the Well
-Diamond
-Item Level: 80
-Implicits: 0
-Gain 13% of Damage as Extra Lightning Damage
-56% increased Energy Shield from Equipped Body Armour
-10% increased Critical Damage Bonus
-7% increased Mana Regeneration Rate
-Limited to: 1
-</Item>
-    <Item id="91">
+    <Item id="94">
 Rarity: RARE
 Rare Sapphire
 Sapphire
 Item Level: 80
 Implicits: 0
 16% increased maximum Energy Shield
-11% increased Elemental Damage
 16% increased Critical Damage Bonus
+11% increased Mana Regeneration Rate
 </Item>
-    <Item id="92">
+    <Item id="95">
+Rarity: UNIQUE
+Heart of the Well
+Diamond
+Item Level: 80
+Implicits: 0
+Gain 13% of Damage as Extra Cold Damage
+56% increased Energy Shield from Equipped Body Armour
+10% increased Critical Damage Bonus
+7% increased Critical Hit Chance
+Limited to: 1
+</Item>
+    <Item id="96">
 Rarity: UNIQUE
 Against the Darkness
 Time-Lost Diamond
@@ -1611,69 +1653,75 @@ Limited to: 1
 </Item>
   </Items>
   <Tree activeSpec="10">
-    <Spec title="Invoker Dagger Act 1 (Lv16, 19 pts)" treeVersion="1_0" classId="10" ascendClassId="2" nodes="2254,4157,4203,8975,10364,11604,17088,17248,30555,37691,42736,42750,49220,53960,55342,56045,56453,60685,61196" masteryEffects="{4203,14927},{8975,26297},{11604,26297},{17088,26297},{17248,14927},{30555,26297},{42736,14927},{53960,26297},{55342,14927},{56045,57022},{60685,14927},{61196,14927}">
+    <Spec title="Invoker Dagger Act 1 (Lv16, 19 pts)" treeVersion="1_0" classId="10" ascendClassId="2" nodes="4157,8975,10364,17248,21336,24647,27910,32683,34168,36931,38676,49220,53149,53938,53960,55342,56045,61196,62984" masteryEffects="{8975,14927},{17248,57022},{24647,26297},{53960,26297},{55342,26297},{56045,26297},{61196,26297}">
       <Sockets />
     </Spec>
-    <Spec title="Invoker Dagger Act 2 (Lv28, 35 pts)" treeVersion="1_0" classId="10" ascendClassId="2" nodes="2254,4157,4203,7207,8975,9994,10364,11604,12253,13419,14658,17088,17248,19206,21746,23587,24647,25434,26598,30555,32183,32701,33463,34168,37691,42736,42750,43691,46442,49220,49996,53065,53960,55342,56045,56453,60685,61196" masteryEffects="{4203,14927},{8975,26297},{11604,26297},{12253,57022},{14658,57022},{17088,26297},{17248,14927},{21746,14927},{24647,14927},{26598,14927},{30555,26297},{32183,14927},{32701,57022},{33463,26297},{42736,14927},{43691,14927},{49996,57022},{53960,26297},{55342,14927},{56045,57022},{60685,14927},{61196,14927}">
-      <Sockets />
-    </Spec>
-    <Spec title="Invoker Dagger Act 3 (Lv44, 55 pts)" treeVersion="1_0" classId="10" ascendClassId="2" nodes="535,2254,4157,4203,4346,4519,7207,8975,9994,10364,11604,12253,13419,13724,14658,16387,16705,17088,17248,19206,20677,20916,21746,23587,24647,25434,25809,26598,27910,30555,32183,32701,33463,34168,34621,36931,37691,38676,41017,42736,42750,43691,45012,46442,46782,49220,49996,53065,53150,53698,53938,53960,55342,56045,56453,60685,61196,64462" masteryEffects="{4203,14927},{8975,26297},{11604,26297},{12253,57022},{14658,57022},{16387,57022},{16705,57022},{17088,26297},{17248,14927},{21746,14927},{24647,14927},{26598,14927},{30555,26297},{32183,14927},{32701,57022},{33463,26297},{41017,14927},{42736,14927},{43691,14927},{49996,57022},{53960,26297},{55342,14927},{56045,57022},{60685,14927},{61196,14927}">
+    <Spec title="Invoker Dagger Act 2 (Lv28, 35 pts)" treeVersion="1_0" classId="10" ascendClassId="2" nodes="535,4157,4346,4519,4552,8975,9994,10364,11604,13724,16387,16705,17088,17248,20677,21336,23587,24647,25434,25809,27910,32683,34168,34621,36931,37691,38676,42379,42750,49220,53149,53938,53960,55342,56045,56453,61196,62984" masteryEffects="{8975,14927},{11604,14927},{16387,14927},{16705,57022},{17088,14927},{17248,57022},{24647,26297},{42379,57022},{53960,26297},{55342,26297},{56045,26297},{61196,26297}">
       <Sockets>
-        <Socket nodeId="25809" itemId="13" />
+        <Socket nodeId="25809" itemId="9" />
       </Sockets>
     </Spec>
-    <Spec title="Invoker Dagger Act 4 (Lv54, 69 pts)" treeVersion="1_0" classId="10" ascendClassId="2" nodes="144,535,2254,4157,4203,4346,4519,4552,7207,8975,9994,10364,11604,12253,12611,13419,13724,14658,14725,16387,16705,17088,17215,17248,17668,19206,20677,20916,21746,23587,23915,24647,25434,25809,26598,27910,29306,30555,31683,32183,32701,33463,34168,34233,34621,36931,37691,38676,41017,42379,42736,42750,43691,44223,44357,45012,46442,46782,49220,49996,53065,53150,53698,53938,53960,55342,56045,56453,60685,61196,61246,63713,64213,64462" masteryEffects="{4203,14927},{8975,26297},{11604,26297},{12253,57022},{14658,57022},{16387,57022},{16705,57022},{17088,26297},{17248,14927},{21746,14927},{24647,14927},{26598,14927},{30555,26297},{32183,14927},{32701,57022},{33463,26297},{41017,14927},{42379,14927},{42736,14927},{43691,14927},{49996,57022},{53960,26297},{55342,14927},{56045,57022},{60685,14927},{61196,14927}">
+    <Spec title="Invoker Dagger Act 3 (Lv44, 55 pts)" treeVersion="1_0" classId="10" ascendClassId="2" nodes="144,535,4157,4346,4519,4552,8975,9994,10364,11604,12253,12611,13724,14262,14658,15671,16387,16705,17088,17215,17248,17668,20677,20916,21336,21746,23587,24647,25434,25809,26598,27910,29306,31683,32683,32701,34168,34621,36931,37691,38676,41017,42379,42750,43691,46782,49220,53149,53698,53938,53960,55342,56045,56453,61196,61246,62984,64213" masteryEffects="{8975,14927},{11604,14927},{12253,14927},{14262,57022},{14658,14927},{15671,57022},{16387,14927},{16705,57022},{17088,14927},{17248,57022},{21746,26297},{24647,26297},{26598,14927},{32701,14927},{41017,14927},{42379,57022},{43691,14927},{53960,26297},{55342,26297},{56045,26297},{61196,26297}">
       <Sockets>
-        <Socket nodeId="25809" itemId="18" />
-        <Socket nodeId="31683" itemId="19" />
+        <Socket nodeId="25809" itemId="14" />
+        <Socket nodeId="31683" itemId="15" />
       </Sockets>
     </Spec>
-    <Spec title="Invoker Dagger Act 5 (Lv60, 79 pts)" treeVersion="1_0" classId="10" ascendClassId="2" nodes="144,535,2254,3640,4157,4203,4346,4519,4552,7207,8975,9994,10364,11604,12253,12611,13419,13724,14262,14267,14658,14725,15671,16387,16705,17088,17101,17215,17248,17668,17724,19206,20677,20916,21746,23587,23915,24647,25362,25434,25809,26598,27910,28859,29306,30555,31683,32183,32701,33463,34168,34233,34621,36931,37691,38676,41017,42379,42736,42750,43691,44223,44357,45012,45382,46442,46782,49220,49996,53065,53150,53265,53698,53938,53960,55342,56045,56453,60685,61196,61246,63713,64213,64462" masteryEffects="{4203,14927},{8975,26297},{11604,26297},{12253,57022},{14262,57022},{14267,57022},{14658,57022},{15671,57022},{16387,57022},{16705,57022},{17088,26297},{17248,14927},{21746,14927},{24647,14927},{26598,14927},{30555,26297},{32183,14927},{32701,57022},{33463,26297},{41017,14927},{42379,14927},{42736,14927},{43691,14927},{49996,57022},{53960,26297},{55342,14927},{56045,57022},{60685,14927},{61196,14927}">
+    <Spec title="Invoker Dagger Act 4 (Lv54, 69 pts)" treeVersion="1_0" classId="10" ascendClassId="2" nodes="144,535,3640,4157,4346,4519,4552,8975,9994,10364,11604,12253,12611,13724,14262,14267,14658,15671,16387,16705,17088,17101,17215,17248,17668,17724,20677,20916,21336,21746,23587,24647,25362,25434,25809,26598,27910,28859,28963,29306,31683,32183,32683,32701,34168,34621,36931,37691,38676,41017,42379,42750,43691,44357,45012,45382,46782,49220,53149,53150,53265,53698,53779,53938,53960,55342,56045,56453,61196,61246,62984,63713,64213,64462" masteryEffects="{8975,14927},{11604,14927},{12253,14927},{14262,57022},{14267,57022},{14658,14927},{15671,57022},{16387,14927},{16705,57022},{17088,14927},{17248,57022},{21746,26297},{24647,26297},{26598,14927},{32183,14927},{32701,14927},{41017,14927},{42379,57022},{43691,14927},{53960,26297},{55342,26297},{56045,26297},{61196,26297}">
       <Sockets>
-        <Socket nodeId="25809" itemId="24" />
-        <Socket nodeId="31683" itemId="25" />
+        <Socket nodeId="25809" itemId="20" />
+        <Socket nodeId="31683" itemId="21" />
+        <Socket nodeId="53779" itemId="22" />
       </Sockets>
     </Spec>
-    <Spec title="Invoker Dagger Act 6 (Lv65, 88 pts)" treeVersion="1_0" classId="10" ascendClassId="2" nodes="144,535,722,2254,3640,4157,4203,4346,4519,4552,7207,7621,8975,9994,10364,11604,12253,12611,13419,13724,14262,14267,14658,14725,15343,15671,15775,16387,16705,17088,17101,17215,17248,17268,17668,17724,18314,19206,20677,20916,21746,23587,23915,24647,25362,25434,25809,26598,27910,28859,28963,29306,29959,30555,31683,32183,32701,33463,34168,34233,34621,36931,37691,38676,41017,42379,42736,42750,43691,44223,44357,45012,45382,46442,46782,49220,49996,53065,53150,53265,53698,53779,53938,53960,55342,56045,56453,58593,60239,60685,61196,61246,63713,64213,64462" masteryEffects="{722,57022},{4203,14927},{8975,26297},{11604,26297},{12253,57022},{14262,57022},{14267,57022},{14658,57022},{15671,57022},{15775,57022},{16387,57022},{16705,57022},{17088,26297},{17248,14927},{21746,14927},{24647,14927},{26598,14927},{30555,26297},{32183,14927},{32701,57022},{33463,26297},{41017,14927},{42379,14927},{42736,14927},{43691,14927},{49996,57022},{53960,26297},{55342,14927},{56045,57022},{60685,14927},{61196,14927}">
+    <Spec title="Invoker Dagger Act 5 (Lv60, 79 pts)" treeVersion="1_0" classId="10" ascendClassId="2" nodes="144,535,722,3640,4157,4346,4519,4552,8975,9994,10364,11604,12253,12611,13724,14262,14267,14658,15343,15671,15775,16387,16705,17088,17101,17215,17248,17668,17724,18314,20677,20916,21336,21746,23587,24647,25362,25434,25809,26598,27910,28859,28963,29306,31683,31765,31840,32183,32683,32701,33463,34168,34621,36931,37691,38676,41017,42379,42750,43691,44357,45012,45382,46782,49220,49996,53149,53150,53265,53698,53779,53938,53960,55342,56045,56453,58593,60239,61196,61246,62984,63713,64213,64462" masteryEffects="{722,57022},{8975,14927},{11604,14927},{12253,14927},{14262,57022},{14267,57022},{14658,14927},{15671,57022},{15775,57022},{16387,14927},{16705,57022},{17088,14927},{17248,57022},{21746,26297},{24647,26297},{26598,14927},{31765,57022},{32183,14927},{32701,14927},{33463,14927},{41017,14927},{42379,57022},{43691,14927},{49996,14927},{53960,26297},{55342,26297},{56045,26297},{61196,26297}">
       <Sockets>
-        <Socket nodeId="25809" itemId="30" />
-        <Socket nodeId="31683" itemId="31" />
-        <Socket nodeId="53779" itemId="32" />
+        <Socket nodeId="25809" itemId="27" />
+        <Socket nodeId="31683" itemId="28" />
+        <Socket nodeId="53779" itemId="29" />
       </Sockets>
     </Spec>
-    <Spec title="Invoker Dagger Early Endgame (Lv75, 98 pts)" treeVersion="1_0" classId="10" ascendClassId="2" nodes="144,535,722,2254,3640,4157,4203,4346,4519,4552,5207,7207,7621,8143,8975,9994,10364,11604,12253,12611,13419,13724,14262,14267,14658,14725,15343,15671,15775,16387,16705,17088,17101,17215,17248,17268,17668,17724,18314,19206,20677,20916,21746,23415,23587,23915,24647,25362,25434,25809,26034,26598,27910,28859,28963,29306,29959,30555,31683,31765,31840,32183,32701,33463,34168,34233,34324,34621,34814,36931,37691,38676,41017,42379,42736,42750,42805,43691,44223,44357,45012,45382,46442,46782,49220,49996,53065,53150,53265,53698,53779,53938,53960,55342,56045,56453,56838,57821,58593,60239,60685,61196,61246,63084,63713,64213,64462" masteryEffects="{722,57022},{4203,14927},{8975,57022},{11604,57022},{12253,57022},{14262,57022},{14267,57022},{14658,57022},{15671,57022},{15775,57022},{16387,57022},{16705,57022},{17088,57022},{17248,14927},{21746,14927},{24647,14927},{26598,14927},{30555,57022},{31765,57022},{32183,14927},{32701,57022},{33463,57022},{41017,14927},{42379,14927},{42736,14927},{43691,57022},{49996,57022},{53960,57022},{55342,57022},{56045,57022},{57821,57022},{60685,57022},{61196,57022}">
+    <Spec title="Invoker Dagger Act 6 (Lv65, 88 pts)" treeVersion="1_0" classId="10" ascendClassId="2" nodes="144,535,722,3640,4157,4346,4519,4552,5207,7207,7621,8975,9994,10364,11604,12253,12611,13724,14262,14267,14658,15343,15671,15775,16387,16705,17088,17101,17215,17248,17268,17668,17724,18314,19206,20677,20916,21336,21746,23587,24647,25362,25434,25809,26034,26598,27910,28859,28963,29306,31683,31765,31840,32183,32683,32701,33463,34168,34621,34814,36931,37691,38676,41017,42379,42750,43691,44357,45012,45382,46442,46782,49220,49996,53065,53149,53150,53265,53698,53779,53938,53960,55342,56045,56453,57821,58593,60239,61196,61246,62984,63084,63713,64213,64462" masteryEffects="{722,57022},{8975,14927},{11604,14927},{12253,14927},{14262,57022},{14267,57022},{14658,14927},{15671,57022},{15775,57022},{16387,14927},{16705,57022},{17088,14927},{17248,57022},{21746,26297},{24647,26297},{26598,14927},{31765,57022},{32183,14927},{32701,14927},{33463,14927},{41017,14927},{42379,57022},{43691,14927},{49996,14927},{53960,26297},{55342,26297},{56045,26297},{57821,57022},{61196,26297}">
       <Sockets>
-        <Socket nodeId="25809" itemId="45" />
-        <Socket nodeId="31683" itemId="46" />
-        <Socket nodeId="53779" itemId="47" />
+        <Socket nodeId="25809" itemId="34" />
+        <Socket nodeId="31683" itemId="35" />
+        <Socket nodeId="53779" itemId="36" />
       </Sockets>
     </Spec>
-    <Spec title="Invoker Dagger Mid Endgame (Lv85, 108 pts)" treeVersion="1_0" classId="10" ascendClassId="2" nodes="144,535,722,3640,4157,4346,4519,4552,5207,6891,7207,7621,8975,9994,10364,11252,11604,12249,12253,12611,12761,12925,13724,14262,14267,14658,14725,15343,15671,15775,16387,16705,17088,17101,17215,17248,17268,17367,17668,17724,18314,19156,19206,20677,20916,21380,21746,23587,23915,24647,25070,25362,25434,25565,25809,26034,26598,27910,28859,28963,29133,29306,29959,31683,31765,31840,32183,32701,32903,33463,34168,34233,34324,34621,34814,36479,36931,37691,38676,41017,41529,42379,42750,42805,42857,43691,44223,44357,45012,45382,46442,46782,49220,49356,49996,53065,53150,53265,53698,53779,53938,53960,55342,56045,56265,56453,56838,57821,58593,60239,61196,61246,63084,63713,64031,64213,64462" masteryEffects="{722,57022},{8975,57022},{11604,57022},{12253,57022},{14262,57022},{14267,57022},{14658,57022},{15671,57022},{15775,57022},{16387,57022},{16705,57022},{17088,57022},{17248,14927},{21746,14927},{24647,14927},{26598,14927},{31765,57022},{32183,14927},{32701,57022},{33463,57022},{41017,14927},{42379,14927},{43691,57022},{49996,57022},{53960,57022},{55342,57022},{56045,57022},{57821,14927},{61196,14927}">
+    <Spec title="Invoker Dagger Early Endgame (Lv75, 98 pts)" treeVersion="1_0" classId="10" ascendClassId="2" nodes="144,535,630,722,3640,4157,4346,4519,4552,5207,7207,7621,8143,8975,9994,10364,11604,12253,12611,13419,13724,14262,14267,14658,14725,15343,15671,15775,16387,16705,17088,17101,17215,17248,17268,17668,17724,18314,19206,20677,20916,21336,21746,23415,23915,24647,25362,25809,26034,26598,27910,28859,28963,29306,29959,31683,31765,31840,32183,32683,32701,33463,34168,34324,34621,34814,36931,37691,38676,41017,41529,42379,42750,42805,43691,44223,44357,45012,45382,46442,46782,49220,49996,53065,53149,53150,53265,53698,53779,53938,53960,55342,55611,56045,56453,56838,57821,58593,60239,61196,61246,62984,63084,63713,64031,64213,64462" masteryEffects="{722,57022},{8975,14927},{11604,14927},{12253,14927},{14262,57022},{14267,57022},{14658,14927},{15671,57022},{15775,57022},{16387,14927},{16705,57022},{17088,14927},{17248,57022},{21746,57022},{24647,57022},{26598,14927},{31765,57022},{32183,14927},{32701,14927},{33463,57022},{41017,57022},{42379,57022},{43691,57022},{49996,57022},{53960,57022},{55342,57022},{56045,57022},{57821,57022},{61196,57022}">
       <Sockets>
-        <Socket nodeId="25809" itemId="60" />
-        <Socket nodeId="31683" itemId="61" />
-        <Socket nodeId="53779" itemId="62" />
+        <Socket nodeId="25809" itemId="49" />
+        <Socket nodeId="31683" itemId="50" />
+        <Socket nodeId="53779" itemId="51" />
       </Sockets>
     </Spec>
-    <Spec title="Invoker Dagger Late Endgame (Lv95, 118 pts)" treeVersion="1_0" classId="10" ascendClassId="2" nodes="144,535,630,722,1420,2254,3419,3458,3640,4157,4203,4346,4519,5207,7054,7207,7353,7621,8143,8975,9046,9994,10364,11604,12253,12611,13419,13724,14262,14267,14658,14725,15343,15408,15671,15775,16387,16705,17088,17101,17248,17268,17724,18314,19206,20024,20677,20916,21336,21380,21746,23415,23915,24647,25362,25809,25971,26034,26598,27910,28859,28963,29959,30555,31683,31765,31840,32183,32683,32701,33463,34168,34233,34324,34621,34814,36479,36778,36931,37250,37691,38676,39569,41017,41529,42736,42750,42805,43691,44223,44357,45012,45382,46442,46782,47009,48773,49220,49356,49996,50635,53065,53149,53150,53265,53698,53779,53938,53960,55342,55611,56045,56453,56776,56838,57821,58593,60239,60685,61196,61246,62984,63084,63713,64031,64213,64462" masteryEffects="{722,57022},{4203,57022},{8975,57022},{11604,57022},{12253,57022},{14262,57022},{14267,57022},{14658,57022},{15671,57022},{15775,57022},{16387,57022},{16705,57022},{17088,57022},{17248,14927},{21746,14927},{24647,14927},{26598,14927},{30555,57022},{31765,57022},{32183,14927},{32701,57022},{33463,57022},{41017,14927},{42736,57022},{43691,57022},{48773,57022},{49996,57022},{53960,57022},{55342,57022},{56045,57022},{57821,14927},{60685,57022},{61196,14927}">
+    <Spec title="Invoker Dagger Mid Endgame (Lv85, 108 pts)" treeVersion="1_0" classId="10" ascendClassId="2" nodes="144,535,722,3640,4157,4346,4519,4552,5207,6891,7207,7621,8143,8975,9994,10364,11604,12249,12253,12611,12761,12925,13724,14262,14267,14658,14725,15343,15671,15775,16387,16705,17088,17101,17215,17248,17268,17367,17668,17724,18314,19206,20677,20916,21380,21746,23415,23915,24647,25070,25362,25565,25809,26034,26598,27910,28859,28963,29306,29959,31683,31765,31840,32183,32683,32701,32903,33463,34168,34233,34324,34621,34814,36479,36931,37691,38676,41017,41529,42379,42750,42805,42857,43691,44223,44357,45012,45382,46442,46782,49220,49356,49996,53065,53149,53150,53265,53698,53779,53938,53960,55342,55611,56045,56265,56453,56838,57821,58593,60239,61196,61246,63084,63713,64031,64213,64462" masteryEffects="{722,57022},{8975,14927},{11604,14927},{12253,14927},{14262,57022},{14267,57022},{14658,14927},{15671,57022},{15775,57022},{16387,14927},{16705,57022},{17088,14927},{17248,57022},{21746,57022},{24647,57022},{26598,57022},{31765,57022},{32183,57022},{32701,57022},{33463,57022},{41017,57022},{42379,57022},{43691,57022},{49996,57022},{53960,57022},{55342,57022},{56045,57022},{57821,57022},{61196,57022}">
       <Sockets>
-        <Socket nodeId="25809" itemId="75" />
-        <Socket nodeId="31683" itemId="76" />
-        <Socket nodeId="53779" itemId="77" />
+        <Socket nodeId="25809" itemId="64" />
+        <Socket nodeId="31683" itemId="65" />
+        <Socket nodeId="53779" itemId="66" />
       </Sockets>
     </Spec>
-    <Spec title="Invoker Dagger Chase (Lv98, 121 pts)" treeVersion="1_0" classId="10" ascendClassId="2" nodes="144,535,630,722,1420,2254,3419,3463,3640,4157,4203,4328,4346,4519,4552,5207,7054,7207,7621,8975,9642,9994,10364,11604,12253,12611,13419,13724,14262,14267,14658,14666,14725,15343,15671,15775,16387,16705,17088,17101,17215,17248,17268,17668,17724,18314,19206,20024,20677,20820,20916,21336,21380,21713,21746,23587,23915,24647,25362,25434,25809,26598,27910,28859,28963,29133,29306,29959,30555,30973,31683,31765,31840,32183,32701,33463,34168,34233,34621,34717,34814,36479,36778,36931,37250,38541,38676,40166,41017,41529,42379,42736,42750,43691,44223,44357,44628,45012,45382,46442,46782,47009,49220,49320,49356,49996,52215,53065,53149,53150,53265,53698,53779,53938,53960,55342,56045,56265,58593,60239,60362,60685,61196,61246,62984,63084,63713,64031,64213,64462" masteryEffects="{722,57022},{3463,14927},{4203,57022},{4328,14927},{8975,57022},{11604,57022},{12253,57022},{14262,57022},{14267,57022},{14658,57022},{15671,57022},{15775,57022},{16387,57022},{16705,57022},{17088,57022},{17248,14927},{21746,14927},{24647,14927},{26598,14927},{30555,57022},{31765,57022},{32183,14927},{32701,57022},{33463,57022},{41017,14927},{42379,26297},{42736,57022},{43691,57022},{49996,57022},{53960,57022},{55342,57022},{56045,57022},{60685,57022},{61196,14927}">
+    <Spec title="Invoker Dagger Late Endgame (Lv95, 118 pts)" treeVersion="1_0" classId="10" ascendClassId="2" nodes="144,535,630,722,1420,2254,3419,3458,3640,4157,4203,4346,4519,5207,7054,7207,7353,8143,8975,9046,9994,10364,11604,12253,12611,13419,13724,14262,14267,14658,14725,15343,15408,15671,15775,16387,16705,17088,17101,17248,17724,18314,19206,20024,20677,20916,21380,21746,23415,23587,23915,24647,25362,25434,25809,25971,26034,26598,27910,28859,28963,29133,29959,30555,30973,31683,31765,31840,32183,32683,32701,33463,34168,34233,34324,34621,34814,36479,36778,36931,37250,37691,38541,38676,39569,41017,41529,42736,42750,42805,43691,44223,44357,45012,45382,46442,46782,47009,48773,49220,49356,49996,50635,53065,53149,53150,53265,53698,53779,53938,53960,55342,56045,56453,56776,56838,57821,58593,60239,60685,61196,61246,63084,63713,64031,64213,64462" masteryEffects="{722,57022},{4203,14927},{8975,14927},{11604,14927},{12253,14927},{14262,57022},{14267,57022},{14658,14927},{15671,57022},{15775,57022},{16387,14927},{16705,57022},{17088,14927},{17248,57022},{21746,57022},{24647,57022},{26598,57022},{30555,57022},{31765,57022},{32183,57022},{32701,57022},{33463,57022},{41017,57022},{42736,57022},{43691,57022},{48773,57022},{49996,57022},{53960,57022},{55342,57022},{56045,57022},{57821,57022},{60685,57022},{61196,57022}">
       <Sockets>
-        <Socket nodeId="25809" itemId="90" />
-        <Socket nodeId="31683" itemId="91" />
-        <Socket nodeId="53779" itemId="92" />
+        <Socket nodeId="25809" itemId="79" />
+        <Socket nodeId="31683" itemId="80" />
+        <Socket nodeId="53779" itemId="81" />
+      </Sockets>
+    </Spec>
+    <Spec title="Invoker Dagger Chase (Lv98, 121 pts)" treeVersion="1_0" classId="10" ascendClassId="2" nodes="144,535,630,722,1420,2254,3419,3463,3640,4157,4203,4328,4346,4519,4552,5207,7054,7207,7621,8975,9642,9994,10364,11604,12253,12611,13419,13724,14262,14267,14658,14666,14725,15343,15671,15775,16387,16705,17088,17101,17215,17248,17268,17668,17724,18314,19206,20024,20677,20820,20916,21336,21380,21746,23587,23915,24647,25362,25434,25809,25971,26598,27910,28859,28963,29133,29306,29959,30555,30973,31683,31765,31840,32183,32701,33463,33866,34168,34233,34621,34814,36931,37250,37691,38541,38676,40166,41017,41529,42379,42736,42750,43691,44223,44357,44628,45012,45382,46442,46782,47009,49220,49320,49356,49996,50635,52215,53065,53150,53265,53698,53779,53938,53960,55342,56045,56265,56453,58593,60239,60362,60685,61196,61246,62984,63084,63713,64031,64213,64462" masteryEffects="{722,57022},{3463,14927},{4203,14927},{4328,14927},{8975,14927},{11604,14927},{12253,14927},{14262,57022},{14267,57022},{14658,14927},{15671,57022},{15775,57022},{16387,14927},{16705,57022},{17088,14927},{17248,57022},{21746,57022},{24647,57022},{26598,57022},{30555,57022},{31765,57022},{32183,57022},{32701,57022},{33463,57022},{41017,57022},{42379,57022},{42736,57022},{43691,57022},{49996,57022},{53960,57022},{55342,57022},{56045,57022},{60685,57022},{61196,57022}">
+      <Sockets>
+        <Socket nodeId="25809" itemId="94" />
+        <Socket nodeId="31683" itemId="95" />
+        <Socket nodeId="53779" itemId="96" />
       </Sockets>
     </Spec>
   </Tree>
-  <Notes>PoE2 1.0 Invoker Dagger v10.0.0 (Zero Expedition Boons, -45% net Ele Res, Early Lv75 / Mid Lv85 / Late Lv95 / Chase Lv98; Pool 5804-&gt;7274, median 75% Lavianga roll OOM=0; Triple-Ele Hexed Blades + Solar Amulet; Ascendancy: I am the Blizzard (+15% Extra Cold) + I am the Thunder (+15% Extra Lightning) + Unbound Avatar (+50% more Ele) + Sunder my Enemies). All 10 Specs, SkillSets &amp; ItemSets match Invoker_Dagger_*.build 1-to-1.</Notes>
+  <Notes>PoE2 1.0 Invoker Dagger v10.0.0 (Zero Expedition Boons, -45% net Ele Res, Early Lv75 / Mid Lv85 / Late Lv95 / Chase Lv98; Pool 5866-&gt;7285, median 75% Lavianga roll OOM=0; Triple-Ele Hexed Blades + Solar Amulet; Ascendancy: I am the Blizzard (+15% Extra Cold) + I am the Thunder (+15% Extra Lightning) + Unbound Avatar (+50% more Ele) + Sunder my Enemies). All 10 Specs, SkillSets &amp; ItemSets match Invoker_Dagger_*.build 1-to-1.</Notes>
   <Config activeConfigSet="1">
     <ConfigSet id="1" title="Default">
       <Input name="resistancePenalty" number="-60" />
+      <Input name="customMods" string="# PoE2 1.0 Campaign Rewards (Zero Expedition Boons)&#10;+15% to all Elemental Resistances&#10;5% increased maximum Life&#10;25% increased Mana Regeneration Rate&#10;30% increased Mana Recovery from Flasks&#10;+100 to Spirit&#10;30% increased Global Defences" />
     </ConfigSet>
   </Config>
 </PathOfBuilding2>

@@ -284,7 +284,7 @@ def build_dagger_loadout(
             it = dataclasses.replace(
                 it,
                 base_name=w_base,
-                req_lv=max(int(eb["req_lv"]), int(it.req_lv)),
+                req_lv=int(eb["req_lv"]),
                 req_dex=int(eb["req_dex"]),
                 req_int=int(eb["req_int"]),
                 implicit_lines_override=tuple(eb["implicit_lines"]),
@@ -353,7 +353,7 @@ def build_dagger_loadout(
             ("Indomitable", (88.0,)),  # T2 %ES (1 T2)
             ("Virile", (132.0,)),  # T3 Life
             ("of Disaster", (22.0,)),  # T3 Crit
-            ("of the Savant", (29.0,)),  # T3 Int
+            ("of the Maelstrom", (35.0,)),  # T3 Light (zero self-equip Int spike; Int moved to 0-req Rings!)
             ("of Expulsion", (19.0,)),  # T3 Chaos
         ]
         helm_augs = ["Greater Iron Rune (EV/ES)"]
@@ -362,8 +362,8 @@ def build_dagger_loadout(
             ("Blazing", (58.0,)),  # T2 flat ES
             ("Unassailable", (94.0,)),  # T1 %ES (1 T1)
             ("Athlete's", (154.0,)),  # T2 Life
-            ("of Calamity", (28.0,)),  # T2 Crit
-            ("of the Virtuoso", (32.0,)),  # T2 Int
+            ("of the Lightning", (40.0,)),  # T2 Light (caps all 3 Ele Res so Rings carry +60 Int / +30 Dex!)
+            ("of the Ice", (40.0,)),  # T2 Cold
             ("of Exile", (22.0,)),  # T2 Chaos
         ]
         helm_augs = ["Perfect Iron Rune (EV/ES)"]
@@ -372,8 +372,8 @@ def build_dagger_loadout(
             ("Blazing", (60.0,)),  # T2 flat ES
             ("Unassailable", (96.0,)),  # T1 %ES (1 T1)
             ("Athlete's", (156.0,)),  # T2 Life
-            ("of Calamity", (29.0,)),  # T2 Crit
-            ("of the Virtuoso", (33.0,)),  # T2 Int
+            ("of the Lightning", (40.0,)),  # T2 Light (caps all 3 Ele Res so Rings carry +60 Int / +30 Dex!)
+            ("of the Ice", (40.0,)),  # T2 Cold
             ("of Exile", (23.0,)),  # T2 Chaos
         ]
         helm_augs = ["Perfect Iron Rune (EV/ES)"]
@@ -383,7 +383,7 @@ def build_dagger_loadout(
             ("Unassailable", (98.0,)),  # T1 %ES (#2)
             ("Exarch's", (37.0, 40.0)),  # T2 hybrid ES/Life
             ("of Calamity", (29.0,)),  # T2 Crit
-            ("of the Virtuoso", (33.0,)),  # T2 Int
+            ("of the Lightning", (40.0,)),  # T2 Light (Int moved to 0-req Rings -> 0 self-equip Int spike!)
             ("of Exile", (23.0,)),  # T2 Chaos
         ]
         helm_augs = ["Perfect Iron Rune (EV/ES)"]
@@ -460,7 +460,7 @@ def build_dagger_loadout(
             ("Cheetah's", ()),  # T2 30% MS (1 T2)
             ("Evanescent", (75.0,)),  # T3 %EV/ES
             ("Rotund", (114.0,)),  # T3 Life
-            ("of the Panther", (22.0,)),  # T4 Dex
+            ("of the Volcano", (35.0,)),  # T3 Fire (Dex moved to 0-req Ring1 -> 0 self-equip Dex spike!)
             ("of the Polar Bear", (35.0,)),  # T3 Cold
             ("of the Maelstrom", (35.0,)),  # T3 Light
         ]
@@ -470,7 +470,7 @@ def build_dagger_loadout(
             ("Cheetah's", ()),  # T2 30% MS
             ("Unreal", (88.0,)),  # T2 %EV/ES
             ("Virile", (134.0,)),  # T2 Life
-            ("of the Jaguar", (29.0,)),  # T2 Dex
+            ("of Magma", (40.0,)),  # T2 Fire (Dex moved to 0-req Ring1 -> 0 self-equip Dex spike!)
             ("of Haast", (43.0,)),  # T1 Cold (1 T1)
             ("of the Lightning", (40.0,)),  # T2 Light
         ]
@@ -480,9 +480,9 @@ def build_dagger_loadout(
             ("Cheetah's", ()),  # T2 30% MS
             ("Unreal", (90.0,)),  # T2 %EV/ES
             ("Virile", (136.0,)),  # T2 Life
-            ("of the Phantom", (33.0,)),  # T1 Dex (1 T1)
+            ("of Magma", (40.0,)),  # T2 Fire (Dex moved to 0-req Ring1 -> 0 self-equip Dex spike!)
             ("of the Ice", (40.0,)),  # T2 Cold
-            ("of the Lightning", (40.0,)),  # T2 Light
+            ("of Ephij", (43.0,)),  # T1 Light (1 T1)
         ]
         boot_augs = ["Farrul's Rune of the Chase"]
     else:
@@ -490,7 +490,7 @@ def build_dagger_loadout(
             ("Hellion's", ()),  # T1 35% MS (#1)
             ("Unreal", (90.0,)),  # T2-high %EV/ES
             ("Virile", (138.0,)),  # T2-high Life
-            ("of the Phantom", (33.0,)),  # T1 Dex (#2)
+            ("of Magma", (40.0,)),  # T2 Fire (Dex moved to 0-req Ring2 -> 0 self-equip Dex spike!)
             ("of the Ice", (40.0,)),  # T2 Cold
             ("of the Lightning", (40.0,)),  # T2 Light
         ]
@@ -594,15 +594,15 @@ def build_dagger_loadout(
             )
         )
 
-    # 7. Rings: Balanced for -45% Ele Res (Zero Expedition Boons) and <=1/2 T1 caps
+    # 7. Rings: Zero-requirement attribute suffixes (Str/Dex/Int on Rings so passive tree needs ZERO non-travel attr nodes!)
     if is_early:
         r1_specs = [
             ("Razor-sharp", (10.0, 18.0)),  # T3 Phys
             ("Robust", (92.0,)),  # T3 Life
             ("Mazarine", (149.0,)),  # T3 Mana
             ("of Bliss", (49.0,)),  # T3 ManaRegen
-            ("of the Volcano", (35.0,)),  # T3 Fire
-            ("of the Lightning", (40.0,)),  # T2 Light (1 T2)
+            ("of the Sage", (27.0,)),  # T3 Int (0-req Ring!)
+            ("of the Jaguar", (29.0,)),  # T2 Dex (1 T2, 0-req Ring!)
         ]
         r2_mana_early = ("of Euphoria", (58.0,)) if weapon_style == "triple_ele" else ("of the Parched", (5.5,))
         r2_specs = [
@@ -619,15 +619,15 @@ def build_dagger_loadout(
             ("Rotund", (114.0,)),  # T2 Life
             ("Mazarine", (138.0,)),  # T3 Mana
             ("of Nirvana", (62.0,)),  # T1 ManaRegen (1 T1)
-            ("of Magma", (40.0,)),  # T2 Fire
-            ("of the Lightning", (40.0,)),  # T2 Light
+            ("of the Savant", (30.0,)),  # T2 Int (0-req Ring!)
+            ("of the Jaguar", (30.0,)),  # T2 Dex (0-req Ring!)
         ]
         r2_specs = [
             ("Tempered", (13.0, 22.0)),  # T2 Phys
             ("Rotund", (114.0,)),  # T2 Life
             ("Mazarine", (138.0,)),  # T3 Mana
             ("of Nirvana", (62.0,)),  # T1 ManaRegen (1 T1)
-            ("of the Ice", (40.0,)),  # T2 Cold
+            ("of the Savant", (30.0,)),  # T2 Int (0-req Ring!)
             ("of Exile", (22.0,)),  # T2 Chaos
         ]
     elif not is_chase:
@@ -636,8 +636,8 @@ def build_dagger_loadout(
             ("Rotund", (116.0,)),  # T2 Life
             ("Blue", (158.0,)),  # T2 Mana
             ("of Nirvana", (64.0,)),  # T1 ManaRegen (1 T1)
-            ("of Magma", (40.0,)),  # T2 Fire
-            ("of the Lightning", (40.0,)),  # T2 Light
+            ("of the Savant", (30.0,)),  # T2 Int (0-req Ring!)
+            ("of the Jaguar", (30.0,)),  # T2 Dex (0-req Ring!)
         ]
         r2_mana_suf = ("of Nirvana", (64.0,)) if ring2_nirvana else ("of the Parched", (5.8,))
         r2_specs = [
@@ -645,7 +645,7 @@ def build_dagger_loadout(
             ("Rotund", (116.0,)),  # T2 Life
             ("Blue", (158.0,)),  # T2 Mana
             r2_mana_suf,  # T1/T2
-            ("of the Ice", (40.0,)),  # T2 Cold
+            ("of the Savant", (30.0,)),  # T2 Int (0-req Ring!)
             ("of Exile", (23.0,)),  # T2 Chaos
         ]
     else:
@@ -654,8 +654,8 @@ def build_dagger_loadout(
             ("Rotund", (118.0,)),  # T2-high Life
             ("Blue", (162.0,)),  # T2-high Mana
             ("of Nirvana", (67.0,)),  # T1 ManaRegen (#2)
-            ("of the Leviathan", (30.0,)),  # T2-high Str
-            ("of Magma", (40.0,)),  # T2-high Fire
+            ("of the Leviathan", (30.0,)),  # T2-high Str (0-req Ring!)
+            ("of the Savant", (30.0,)),  # T2-high Int (0-req Ring!)
         ]
         r2_mana_suf = ("of Nirvana", (67.0,)) if ring2_nirvana else ("of the Parched", (5.8,))
         r2_specs = [
@@ -663,7 +663,7 @@ def build_dagger_loadout(
             ("Rotund", (118.0,)),  # T2-high Life
             ("Blue", (162.0,)),  # T2-high Mana
             r2_mana_suf,  # T1 (#2)
-            ("of the Lightning", (40.0,)),  # T2-high Light
+            ("of the Jaguar", (30.0,)),  # T2-high Dex (0-req Ring!)
             ("of Exile", (23.0,)),  # T2-high Chaos
         ]
     items.append(

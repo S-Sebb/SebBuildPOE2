@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import math
 import sys
+import xml.etree.ElementTree as ET
 from collections import deque
 from collections.abc import Sequence
 
@@ -30,6 +31,7 @@ from sebbuild_poe2.core import validators as val
 from sebbuild_poe2.core.versions import get_build_manifest
 from sebbuild_poe2.invoker import items as v7it
 from sebbuild_poe2.invoker import items_base as dit
+from sebbuild_poe2.invoker import optimizer as opt
 from sebbuild_poe2.invoker import sim as v7sim
 from sebbuild_poe2.invoker import sim_base as v10
 
@@ -1473,7 +1475,7 @@ def generate_pob2_xml(
         f"+ {amulet_note}; Ascendancy: {chase_asc_str}). "
         "All 10 Specs, SkillSets & ItemSets match Invoker_Dagger_*.build 1-to-1."
     )
-    return se.build_pob2_xml_with_weapon_sets(
+    xml_text = se.build_pob2_xml_with_weapon_sets(
         pob_stages,
         class_name="Monk",
         ascend_class_name="Invoker",
@@ -1484,6 +1486,37 @@ def generate_pob2_xml(
         gem_meta_map=_ALL_GEM_META,
         validate=True,
     )
+    # Encode PoE2 1.0 Campaign Rewards (Zero Expedition Boons) into PoB2 <ConfigSet><Input name="customMods">
+    # so PoB2 recalculates exact simulated defences (-60% + 15% Tattoos = -45% net Ele Res, Kaom's/Rakiata's Lesson,
+    # Act 3 Draught of Clarity, Act 4 Goddess of Justice, Act 5 Mysterious Vial, +100 Campaign Spirit)!
+    karui_chase = str(res_chase.get("karui_lesson") or "kaom").lower()
+    custom_lines = [
+        "# PoE2 1.0 Campaign Rewards (Zero Expedition Boons)",
+        "+15% to all Elemental Resistances",
+        "5% increased maximum Life",
+        "25% increased Mana Regeneration Rate",
+        "30% increased Mana Recovery from Flasks",
+        "+100 to Spirit",
+    ]
+    if karui_chase == "rakiata":
+        custom_lines.extend(
+            [
+                "15% of Armour applies to Elemental Damage",
+                "Gain Deflection Rating equal to 12% of Evasion Rating",
+                "12% faster start of Energy Shield Recharge",
+            ]
+        )
+    else:
+        custom_lines.append("30% increased Global Defences")
+    root_el = ET.fromstring(xml_text)
+    cfg_set = root_el.find("./Config/ConfigSet")
+    if cfg_set is not None:
+        ET.SubElement(cfg_set, "Input", name="customMods", string="\n".join(custom_lines))
+    ET.indent(root_el, space="  ")
+    xml_out = ET.tostring(root_el, encoding="unicode")
+    xml_errs = val.validate_pob_xml_export(xml_out)
+    assert not xml_errs, f"PoB2 XML validation failed after Config customMods injection: {xml_errs}"
+    return xml_out
 
 
 def _verify_ascendancy_connected() -> None:
@@ -1641,10 +1674,18 @@ def main() -> None:
         nset = set(stages_nodes[s]) | {v10.START_ID}
         edges = sum(1 for u in nset for v in v10.ADJ.get(u, ()) if v in nset and int(u) < int(v))
         assert edges - len(nset) + 1 == 0, f"Stage {s} tree has cycle(s)!"
-        dead_attr = [
-            n for n in stages_nodes[s] if n in v10.ATTR_NODES and sum(1 for nb in v10.ADJ.get(n, ()) if nb in nset) <= 1
-        ]
-        assert not dead_attr, f"Stage {s} tree has dead-end attr leaves: {dead_attr}"
+        if s <= 6:
+            perm_dead, cycle_attr, perm_zero = opt.audit_campaign_attribute_bloat(stages_nodes[s], stages_nodes[7])
+            assert not perm_dead, (
+                f"Stage {s} tree has permanent dead-end attr leaves not completed by Early: {perm_dead}"
+            )
+            assert not cycle_attr, f"Stage {s} tree has redundant cycle attr nodes: {cycle_attr}"
+            assert not perm_zero, f"Stage {s} tree has permanent 0-notable-subtree attr nodes: {perm_zero}"
+        else:
+            dead_attr, cycle_attr, zero_target_attr = opt.audit_attribute_node_bloat(stages_nodes[s])
+            assert not dead_attr, f"Stage {s} tree has dead-end attr leaves: {dead_attr}"
+            assert not cycle_attr, f"Stage {s} tree has redundant cycle attr nodes: {cycle_attr}"
+            assert not zero_target_attr, f"Stage {s} tree has 0-notable-subtree attr nodes: {zero_target_attr}"
         disc_s = disc_nodes_by_stage.get(s, [])
         if disc_s:
             assert geom_builder is not None
@@ -1875,7 +1916,7 @@ def main() -> None:
         stem="invoker",
         link_key="invoker_dagger_v71_10stage",
         upload="--no-upload" not in sys.argv,
-        alias_keys=("invoker",),
+        alias_keys=("invoker", "invoker_dagger_v10_10stage"),
         fallback_keys=("invoker_dagger_v10_10stage",),
     )
     url = sync_res.pob_url

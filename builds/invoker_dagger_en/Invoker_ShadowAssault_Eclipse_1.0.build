@@ -1,8 +1,8 @@
 {
   "name": "Invoker Dagger (Late Summary)",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2ddc2",
-  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice.\n<orange>{Boss:} Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault.\n\n<rgb(110, 195, 255)>{Note:} Lv95 Late Endgame. Ascendancy: I am the Thunder (+15% Extra Lightning) + Unbound Avatar (+50% more Ele) + Sunder my Enemies + Lead me through Grace. Efficiency II maintains 0-OOM sustain on median 75% Lavianga roll alongside Chakra of Thought. Cap Wind Dancer Lv14.",
+  "link": "https://poe.ninja/poe2/pob/2ddef",
+  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice.\n<orange>{Boss:} Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault.\n\n<rgb(110, 195, 255)>{Note:} Lv95 Late Endgame. Ascendancy: I am the Blizzard (+15% Extra Cold) + Unbound Avatar (+50% more Ele) + Sunder my Enemies + Lead me through Grace. Efficiency II maintains 0-OOM sustain on median 75% Lavianga roll alongside Chakra of Thought. Cap Wind Dancer Lv14.",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -82,7 +82,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "criticals13",
@@ -132,7 +132,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "criticals47",
@@ -154,7 +154,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity41",
@@ -162,7 +162,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "elemental32",
@@ -207,7 +207,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack_speed46",
@@ -252,7 +252,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence66",
@@ -268,7 +268,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "unarmed4_",
@@ -283,7 +283,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "unarmed3",
@@ -328,13 +328,6 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield26",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "criticals39",
       "level_interval": [
         1,
@@ -347,7 +340,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals23",
@@ -362,7 +355,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "unarmed5",
@@ -378,7 +371,7 @@
         100
       ],
       "unique_name": "Heart of the Well",
-      "additional_text": "<orange>{UNIQUE JEWEL:} Heart of the Well (Diamond)\nGain 13% of Damage as Extra Cold Damage\n54% increased Energy Shield from Equipped Body Armour\n2% increased Attack Speed\n6% increased Mana Regeneration Rate"
+      "additional_text": "<orange>{UNIQUE JEWEL:} Heart of the Well (Diamond)\nGain 13% of Damage as Extra Lightning Damage\n54% increased Energy Shield from Equipped Body Armour\n2% increased Attack Speed\n6% increased Mana Regeneration Rate"
     },
     {
       "id": "attack_speed30",
@@ -400,7 +393,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack42",
@@ -439,6 +432,13 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "dagger11",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "jewel_slot1963",
       "level_interval": [
         1,
@@ -467,7 +467,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "cold39__",
@@ -563,6 +563,13 @@
       ]
     },
     {
+      "id": "criticals17",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack41__",
       "level_interval": [
         1,
@@ -582,7 +589,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals37",
@@ -801,7 +808,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "evasion_and_energy_shield30",
@@ -831,17 +838,10 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "elemental26",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "evasion_and_energy_shield35_",
       "level_interval": [
         1,
         100
@@ -876,21 +876,21 @@
       ]
     },
     {
-      "id": "AscendancyMonk2Small3",
+      "id": "AscendancyMonk2Small4",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "AscendancyMonk2Notable3",
+      "id": "AscendancyMonk2Notable4",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "AscendancyMonk2Small5",
+      "id": "AscendancyMonk2Small6",
       "level_interval": [
         1,
         100
@@ -1008,7 +1008,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS BURST (5.5s window, ~15s recharge):} 3.0s grace + stepped 1s Glory drain; ordinary 20Q grants 25% chance to retain 40% Glory.",
+      "additional_text": "<orange>{BOSS BURST (5.4s window, ~20s recharge):} 3.0s grace + stepped 1s Glory drain; ordinary 20Q grants 25% chance to retain 40% Glory.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
@@ -1182,7 +1182,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Main Hand:} Tempest Fang (Hexed Blade, Req Lv72): Augments: Saqawal's Rune of the Sky | Adds 80 to 124 Fire Damage | Adds 8 to 188 Lightning Damage | Adds 66 to 100 Cold Damage | +3 to Level of all Melee Skills | 24% increased Attack Speed | 60% increased Critical Hit Chance"
+      "additional_text": "<rgb(110, 195, 255)>{Main Hand:} Tempest Fang (Hexed Blade, Req Lv67): Augments: Saqawal's Rune of the Sky | Adds 80 to 124 Fire Damage | Adds 8 to 188 Lightning Damage | Adds 66 to 100 Cold Damage | +3 to Level of all Melee Skills | 24% increased Attack Speed | 60% increased Critical Hit Chance"
     },
     {
       "inventory_id": "Weapon1",
@@ -1192,7 +1192,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Off-Hand:} Glacier Edge (Hexed Blade, Req Lv72): Augments: Jiquani's Soul Core of Severing | Adds 80 to 124 Fire Damage | Adds 8 to 188 Lightning Damage | Adds 66 to 100 Cold Damage | +3 to Level of all Melee Skills | 24% increased Attack Speed | 60% increased Critical Hit Chance"
+      "additional_text": "<rgb(110, 195, 255)>{Off-Hand:} Glacier Edge (Hexed Blade, Req Lv67): Augments: Jiquani's Soul Core of Severing | Adds 80 to 124 Fire Damage | Adds 8 to 188 Lightning Damage | Adds 66 to 100 Cold Damage | +3 to Level of all Melee Skills | 24% increased Attack Speed | 60% increased Critical Hit Chance"
     },
     {
       "inventory_id": "BodyArmour1",
@@ -1212,7 +1212,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Helmet:} Shadow Crown (Ancestral Tiara, Req Lv80): Augments: Perfect Iron Rune (EV/ES) | +60 to maximum Energy Shield | 96% increased Energy Shield | +156 to maximum Life | 29% increased Critical Hit Chance | +33 to Intelligence | +23% to Chaos Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Helmet:} Shadow Crown (Ancestral Tiara, Req Lv80): Augments: Perfect Iron Rune (EV/ES) | +60 to maximum Energy Shield | 96% increased Energy Shield | +156 to maximum Life | +40% to Lightning Resistance | +40% to Cold Resistance | +23% to Chaos Resistance"
     },
     {
       "inventory_id": "Gloves1",
@@ -1232,7 +1232,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Boots:} Phantom Stride (Daggerfoot Shoes, Req Lv80): Augments: Farrul's Rune of the Chase | 30% increased Movement Speed | 90% increased Evasion and Energy Shield | +136 to maximum Life | +33 to Dexterity | +40% to Cold Resistance | +40% to Lightning Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Boots:} Phantom Stride (Daggerfoot Shoes, Req Lv80): Augments: Farrul's Rune of the Chase | 30% increased Movement Speed | 90% increased Evasion and Energy Shield | +136 to maximum Life | +40% to Fire Resistance | +40% to Cold Resistance | +43% to Lightning Resistance"
     },
     {
       "inventory_id": "Amulet1",
@@ -1253,7 +1253,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Ring 1:} Gale Loop (Prismatic Ring, Req Lv64): +9% to all Elemental Resistances | Adds 14 to 25 Physical Damage to Attacks | +116 to maximum Life | +158 to maximum Mana | 64% increased Mana Regeneration Rate | +40% to Fire Resistance | +40% to Lightning Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Ring 1:} Gale Loop (Prismatic Ring, Req Lv64): +9% to all Elemental Resistances | Adds 14 to 25 Physical Damage to Attacks | +116 to maximum Life | +158 to maximum Mana | 64% increased Mana Regeneration Rate | +30 to Intelligence | +30 to Dexterity"
     },
     {
       "inventory_id": "Ring2",
@@ -1263,7 +1263,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Ring 2:} Void Band (Amethyst Ring, Req Lv40): +11% to Chaos Resistance | Adds 14 to 25 Physical Damage to Attacks | +116 to maximum Life | +158 to maximum Mana | 64% increased Mana Regeneration Rate | +40% to Cold Resistance | +23% to Chaos Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Ring 2:} Void Band (Amethyst Ring, Req Lv40): +11% to Chaos Resistance | Adds 14 to 25 Physical Damage to Attacks | +116 to maximum Life | +158 to maximum Mana | 64% increased Mana Regeneration Rate | +30 to Intelligence | +23% to Chaos Resistance"
     },
     {
       "inventory_id": "Belt1",

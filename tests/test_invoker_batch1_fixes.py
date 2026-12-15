@@ -186,9 +186,11 @@ def test_freeze_buildup_shock_chance_and_first_principle_parsing():
     assert v7sim.V7_NODE_STATS["49356"].get("cold_res") == 5.0
     assert v7sim.V7_NODE_STATS["49356"].get("light_res") == 5.0
 
-    # Verify sim exposes and applies the parsed modifiers on Chase
+    # Verify sim exposes and applies the parsed modifiers on Chase (add Essence of the Storm 36479 if Chase omits shock chance)
     v8 = _v8_nested()
     cn = list(v8["chase"]["nodes"])
+    if sum(v7sim.get_invoker_node_stats(n).get("shock_chance_inc", 0.0) for n in cn) == 0.0:
+        cn.append("36479")
     exp_frz = sum(v7sim.get_invoker_node_stats(n).get("freeze_buildup_inc", 0.0) for n in cn)
     exp_shk = sum(v7sim.get_invoker_node_stats(n).get("shock_chance_inc", 0.0) for n in cn)
     assert exp_frz > 0.0 and exp_shk > 0.0

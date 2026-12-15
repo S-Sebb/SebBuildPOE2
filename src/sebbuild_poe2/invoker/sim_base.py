@@ -524,7 +524,30 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
             if "while affected by herald of thunder" in low and (
                 m := re.search(r"(\d+(?:\.\d+)?)% increased lightning damage", low)
             ):
-                d["inc_light"] -= float(m.group(1))
+                d["inc_light"] = max(0.0, d["inc_light"] - float(m.group(1)))
+            if "while affected by herald of plague" in low and (
+                m := re.search(r"(\d+(?:\.\d+)?)% increased chaos damage", low)
+            ):
+                d["inc_chaos"] = max(0.0, d["inc_chaos"] - float(m.group(1)))
+            if "while affected by herald of blood" in low and (
+                m := re.search(r"(\d+(?:\.\d+)?)% increased physical damage", low)
+            ):
+                d["inc_phys"] = max(0.0, d["inc_phys"] - float(m.group(1)))
+            if (("consume" in low and "maximum mana" in low) or ("per 100 maximum mana" in low)) and (
+                m := re.search(r"(\d+(?:\.\d+)?)%", low)
+            ):
+                d["mana_pct"] = max(0.0, d["mana_pct"] - float(m.group(1)))
+            if "while shocked" in low and (m := re.search(r"(\d+(?:\.\d+)?)% increased mana regeneration", low)):
+                d["mana_regen_pct"] = max(0.0, d["mana_regen_pct"] - float(m.group(1)))
+            if "while ignited" in low and (m := re.search(r"(\d+(?:\.\d+)?)% increased life regeneration", low)):
+                d["inc_life_regen_rate"] = max(0.0, d["inc_life_regen_rate"] - float(m.group(1)))
+            if "if you have at least" in low and "support gems socketed" in low:
+                if m := re.search(r"(\d+(?:\.\d+)?)% increased maximum mana", low):
+                    d["mana_pct"] = max(0.0, d["mana_pct"] - float(m.group(1)))
+                if m := re.search(r"(\d+(?:\.\d+)?)% increased movement speed", low):
+                    d["move_speed"] = max(0.0, d["move_speed"] - float(m.group(1)))
+            if "while surrounded" in low and (m := re.search(r"(\d+(?:\.\d+)?)% increased movement speed", low)):
+                d["move_speed"] = max(0.0, d["move_speed"] - float(m.group(1)))
             if "of damage taken bypasses energy shield" in low and (
                 m := re.search(r"(\d+(?:\.\d+)?)% of damage taken bypasses energy shield", low)
             ):

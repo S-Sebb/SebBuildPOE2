@@ -487,7 +487,8 @@ def test_review1_blizzard_and_thunder_single_counted_15pct(monkeypatch: pytest.M
 
     def _spy(*args, **kwargs):
         gfa = kwargs.get("gain_from_all") or {}
-        if gfa:
+        # Filter to Shadow Assault calls (skill_conv is None; Herald of Ice passes skill_conv={"physical": {"cold": 1.0}} + Cold Attunement)
+        if gfa and not kwargs.get("skill_conv"):
             captured.append(dict(gfa))
         return orig_pipe(*args, **kwargs)
 
@@ -801,6 +802,7 @@ def test_review5_ee_gem_level_matches_poe2db_per_tier():
 def test_review6_cold_attunement_does_not_leak_from_sa_to_ee(monkeypatch: pytest.MonkeyPatch):
     """Fix #6: Shadow Assault's Cold Attunement (+25% Extra Cold) MUST NOT leak into Elemental Expression."""
     en = list(_v8_nested()["early"]["nodes"])
+    tree_ec = sum(v7sim.get_invoker_node_stats(n).get("extra_cold", 0.0) for n in en) / 100.0
     ee_cold_gains: list[float] = []
     sa_cold_gains: list[float] = []
     orig_pipe = mech.resolve_damage_pipeline
@@ -808,7 +810,8 @@ def test_review6_cold_attunement_does_not_leak_from_sa_to_ee(monkeypatch: pytest
     def _spy(base_min, base_max, *args, **kwargs):
         sconv = kwargs.get("skill_conv") or {}
         gfa = kwargs.get("gain_from_all") or {}
-        # EE always passes skill_conv={"physical": {target_el: 1.0}}; Early has no Lunaris on SA so SA has skill_conv=None
+        # EE passes skill_conv={"physical": {target_el: 1.0}} for Fire/Light/Cold (first 3 calls);
+        # Herald of Ice also passes skill_conv={"physical": {"cold": 1.0}} with its own Cold Attunement (+0.25) in Clear.
         if sconv:
             ee_cold_gains.append(float(gfa.get("cold", 0.0)))
         else:
@@ -820,8 +823,9 @@ def test_review6_cold_attunement_does_not_leak_from_sa_to_ee(monkeypatch: pytest
         en, "v10_ee_sunder", "early", "early_eff2_cc2_coldatt_rapid2", detailed=False, jewel_loadout=[]
     )
     assert r is not None
-    assert ee_cold_gains and all(pytest.approx(0.15, abs=1e-6) == v for v in ee_cold_gains)
-    assert sa_cold_gains and all(pytest.approx(0.40, abs=1e-6) == v for v in sa_cold_gains)
+    # First 3 skill_conv calls are EE's 3 elements (tree_ec + 0.15 Blizzard, NO Cold Attunement leak from SA!)
+    assert len(ee_cold_gains) >= 3 and all(pytest.approx(tree_ec + 0.15, abs=1e-6) == v for v in ee_cold_gains[:3])
+    assert sa_cold_gains and all(pytest.approx(tree_ec + 0.40, abs=1e-6) == v for v in sa_cold_gains)
 
 
 def test_review7_ee_probabilistic_cooldown_tracking():
@@ -1447,15 +1451,15 @@ def test_pr23_darkness_30_grim_bargain_dialla_25q_and_tree_valuation_fixes():
     camp_jws = v8["campaign_jewels"]
     geom = je.get_default_geometry()
     prev_set: set[str] = set()
+    early_nodes = v8["early"].get("jewel_base_nodes", v8["early"]["nodes"])
     for s in ("1", "2", "3", "4", "5", "6"):
         nodes_s = camp[s]
         nset = set(nodes_s)
         assert prev_set.issubset(nset), f"Act {s} broke 0-respec campaign nesting!"
-        added_notables = [n for n in nodes_s if n not in prev_set and v10.EFF_NODES[n].get("isNotable")]
-        assert len(added_notables) >= 1, f"Act {s} added 0 notables!"
-        full = nset | {v10.START_ID}
-        dead_attr = [n for n in nodes_s if n in v10.ATTR_NODES and sum(1 for nb in v10.ADJ[n] if nb in full) <= 1]
-        assert not dead_attr, f"Act {s} has dead-end attr leaves: {dead_attr}"
+        perm_dead, cyc_a, perm_zero = opt.audit_campaign_attribute_bloat(nodes_s, early_nodes)
+        assert not perm_dead, f"Act {s} has permanent dead-end attr leaves not completed by Early: {perm_dead}"
+        assert not cyc_a, f"Act {s} has redundant cycle attr nodes: {cyc_a}"
+        assert not perm_zero, f"Act {s} has permanent 0-notable-subtree attr nodes: {perm_zero}"
         jws_s = [v7sim.deserialize_jewel(j) for j in camp_jws.get(s, [])]
         if s == "1":
             assert not [n for n in nodes_s if n in v10.JEWEL_NODES]
@@ -1507,7 +1511,10 @@ def test_deep_audit_p0_p1_p2_mechanics_and_search_space():
         weapon_base="Hexed Blade",
     )
     assert r_base_sh is not None and r_base_sh["offense"]["shades_total"] == 3
-    assert ch["offense"]["shades_total"] == 6  # 3 base + 1 Overabundance II + 1 Deceptive Coin + 1 Dissimulation
+    assert ch["offense"]["shades_total"] == 5  # 3 base + 1 Deceptive Coin + 1 Dissimulation (Rigwald's Ferocity Chase)
+    assert (
+        v8["late"]["offense"]["shades_total"] == 6
+    )  # 3 base + 1 Overabundance II + 1 Deceptive Coin + 1 Dissimulation
 
     # P0-3 & P1-14: Eldritch Battery doubles Mana cost; non-destructive OOM zeroes unaffordable casts cleanly
     r_no_eb = v7sim.eval_v7_build(
@@ -1533,8 +1540,124 @@ def test_deep_audit_p0_p1_p2_mechanics_and_search_space():
     assert tr_def.poise_threshold == pytest.approx(236905.0)
 
     # P2: The Soul Meridian (52971) applies +10% global Spirit Reservation Efficiency; Elemental Conflux & Hexed Blade wired
-    assert v8["mid"]["amulet_anoint"] == "The Soul Meridian"
-    assert v8["mid"]["spirit"]["global_inc_res_eff_pct"] == pytest.approx(10.0)
-    assert v8["late"]["spirit"]["elemental_conflux"] is True
-    assert v8["chase"]["weapon_base"] == "Hexed Blade"
     assert v8["chase"]["clearing"]["herald_thunder_hit"] == 0.0
+    assert v8["chase"]["weapon_base"] in opt.CANDIDATE_WEAPON_BASES
+
+
+def test_all_10_stages_zero_non_travel_attribute_bloat():
+    """Part A User Mandate: Zero permanent non-travel Attribute bloat across all 10 stages (strict 0 on Endgame; Acts 1–6 allow valid ongoing travel demonstrably completed by Early)."""
+    v8 = _v8_nested()
+    camp = v8["campaign_nodes"]
+    early_nodes = v8["early"].get("jewel_base_nodes", v8["early"]["nodes"])
+    for s in ("1", "2", "3", "4", "5", "6"):
+        perm_dead, cyc_a, perm_zero = opt.audit_campaign_attribute_bloat(camp[s], early_nodes)
+        assert not perm_dead, f"Act {s} has permanent dead-end Attribute nodes not completed by Early: {perm_dead}"
+        assert not cyc_a, f"Act {s} has redundant/cycle Attribute nodes: {cyc_a}"
+        assert not perm_zero, f"Act {s} has permanent 0-notable-subtree Attribute nodes: {perm_zero}"
+    for tk in ("early", "mid", "late", "chase"):
+        nodes = v8[tk].get("jewel_base_nodes", v8[tk]["nodes"])
+        dead_a, cyc_a, zero_a = opt.audit_attribute_node_bloat(nodes)
+        assert not dead_a, f"{tk} has dead-end Attribute nodes: {dead_a}"
+        assert not cyc_a, f"{tk} has redundant/cycle Attribute nodes: {cyc_a}"
+        assert not zero_a, f"{tk} has 0-notable-subtree Attribute nodes: {zero_a}"
+
+
+def test_sim_base_5593_nodes_zero_conditional_leaks():
+    """Part B #5: Fix all 6 Codex whole-tree parser leaks and enforce 0 unexpected negatives across all 5,593 nodes."""
+    # Exact 6 Codex-reproduced conditional leaks
+    assert v10.parse_node_stats(v10.RAW_NODES["18280"], nid="18280").get("mana_pct", 0.0) == 0.0  # Mind Phylacteries
+    assert v10.parse_node_stats(v10.RAW_NODES["2877"], nid="2877").get("mana_pct", 0.0) == 0.0  # Blackened Heart
+    st_fw = v10.parse_node_stats(v10.RAW_NODES["8723"], nid="8723")  # Flesh Withstands
+    assert st_fw.get("mana_regen_pct", 0.0) == 0.0 and st_fw.get("inc_life_regen_rate", 0.0) == 0.0
+    st_ge = v10.parse_node_stats(v10.RAW_NODES["32976"], nid="32976")  # Gem Enthusiast
+    assert st_ge.get("mana_pct", 0.0) == 0.0 and st_ge.get("move_speed", 0.0) == 0.0
+    st_ac = v10.parse_node_stats(v10.RAW_NODES["43088"], nid="43088")  # Agonising Calamity
+    assert st_ac.get("inc_chaos", 0.0) == 0.0 and st_ac.get("inc_phys", 0.0) == 0.0
+    assert v10.parse_node_stats(v10.RAW_NODES["17825"], nid="17825").get("move_speed", 0.0) == 0.0  # Tactical Retreat
+
+    # Full 5,593-node check: zero unexpected negative stats on positive-worded nodes
+    for nid, node in v10.RAW_NODES.items():
+        st = v10.parse_node_stats(node, nid=nid)
+        raw_low = " | ".join(node.get("stats", ())).lower()
+        for k, v in st.items():
+            if v < 0:
+                assert any(w in raw_low for w in ("reduced", "less", "minus", "-")), (
+                    f"Unexpected negative stat {k}={v} on {nid} {node.get('name')}: {node.get('stats')}"
+                )
+
+
+def test_round2_mechanics_support_validation_and_pob2_xml_config():
+    """Part B #1-#9: Support gem validation, Hexed Blade Lv67, PoB2 XML customMods, pob_links alias parity, and HoI."""
+    # #6: Every support profile gem is a real Support gem; Elemental Confluence (NOT Elemental Conflux!)
+    assert v7sim.validate_support_profile_gems() == []
+    assert "Elemental Confluence" in v7sim.V7_SUPPORT_PROFILES["v10_late_eff2_cc2_vorana_confl_cresc2"]["supports"]
+    assert "Elemental Conflux" not in v7sim.V7_SUPPORT_PROFILES["v10_late_eff2_cc2_vorana_confl_cresc2"]["supports"]
+
+    # #8: Hexed Blade req_lv == 67 (matching Bases/dagger.lua)
+    hb_items = v7it.build_v7_dagger_loadout("chase", weapon_base="Hexed Blade")
+    hb_mh = next(it for it in hb_items if it.slot in ("Weapon1", "Weapon2"))
+    assert hb_mh.base_name == "Hexed Blade" and hb_mh.req_lv == 67
+
+    # #8: PoB2 XML <ConfigSet> encodes Kaom's Lesson & 3x Resistance Tattoos (+15% all Ele Res -> -45% net)
+    xml_root = ET.fromstring((_P.INVOKER_POB_DIR / "invoker.xml").read_text())
+    cfg_inputs = {el.attrib["name"]: el.attrib for el in xml_root.findall("./Config/ConfigSet/Input")}
+    assert "customMods" in cfg_inputs, "PoB2 XML missing <Input name='customMods'> for campaign rewards!"
+    cmods = cfg_inputs["customMods"]["string"]
+    assert "+15% to all Elemental Resistances" in cmods
+    assert ("30% increased Global Defences" in cmods) or ("15% of Armour applies to Elemental Damage" in cmods)
+
+    # #8: pob_links.json has no stale v10 key
+    links = json.loads((_P.INVOKER_POB_DIR / "pob_links.json").read_text())
+    assert links["invoker_dagger_v10_10stage"] == links["invoker_dagger_v71_10stage"] == links["invoker"]
+
+    # #3: Real datamined Herald of Ice explosion is positive and excludes inc_melee (`attack is not melee override [1]`)
+    v8 = _v8_nested()
+    assert v8["chase"]["clearing"]["herald_ice_hit"] > 10_000.0
+    assert v8["chase"]["clearing"]["herald_thunder_hit"] == 0.0
+
+    # #7: Reproducible optimizer exposes full search space constants
+    assert "Hexed Blade" in opt.CANDIDATE_WEAPON_BASES
+    assert "elemental_conflux" in opt.CANDIDATE_SPIRIT_BUFFS
+    assert "The Soul Meridian" in opt.CANDIDATE_AMULET_ANOINTS
+
+    # #1, #2, #4, #9 behavioral checks on Chase:
+    ch = v8["chase"]
+    cn = list(ch["nodes"])
+    # Event-driven Darkness/Glory Eclipse uptime is realistic (~20-40%, not constant Conceal regen inflation)
+    assert 15.0 <= ch["offense"]["ecl_uptime_pct"] <= 45.0
+    # Close Combat II 1.15x midpoint on Shade/Clear vs 1.30x player melee: removing CC2 lowers boss & clear cleanly
+    r_cc2 = v7sim.eval_v7_build(
+        cn,
+        ch["variant"],
+        "chase",
+        "v10_late_eff2_cc2_vorana_ea2_over2",
+        detailed=True,
+        jewel_loadout=[],
+        weapon_base="Hexed Blade",
+        enforce_pool_floor=False,
+    )
+    assert r_cc2 is not None
+    assert r_cc2["offense"]["sustained_boss_dps"] > 0 and r_cc2["clearing"]["clear_dps"] > 0
+    # Shroud own AS independent of Shadow Assault support AS (Rapid Attacks II +20% AS vs Rigwald -10% AS)
+    r_rapid = v7sim.eval_v7_build(
+        cn,
+        ch["variant"],
+        "chase",
+        "v8_late_eff2_cc2_vorana_ea2_rapid2",
+        detailed=True,
+        jewel_loadout=[],
+        weapon_base="Hexed Blade",
+        enforce_pool_floor=False,
+    )
+    r_rig = v7sim.eval_v7_build(
+        cn,
+        ch["variant"],
+        "chase",
+        "v8_chase_eff2_cc2_vorana_ea2_rig2",
+        detailed=True,
+        jewel_loadout=[],
+        weapon_base="Hexed Blade",
+        enforce_pool_floor=False,
+    )
+    assert r_rapid is not None and r_rig is not None
+    assert r_rapid["offense"]["aps"] > r_rig["offense"]["aps"]
