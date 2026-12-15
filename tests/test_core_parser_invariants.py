@@ -401,6 +401,12 @@ def test_primal_hunger_vastiri_storm_and_dekhara_swiftness_invariants() -> None:
     assert ph.conditionals.get("more_max_rage_pct") == 100.0
     assert ph.conditionals.get("rage_regen_per_4_spent_recently") == 1.0
     assert ph.downsides.get("no_rage_effect") == 1.0
+    from sebbuild_poe2.core import tree_audit as ta
+
+    assert ta.score_node_boss_clear(ph, tp.MAA_2H_SWORD_PROFILE).defence_score == 0.0
+    brk_def = ta.score_node_boss_clear(maa_map["21453"], tp.MAA_2H_SWORD_PROFILE).defence_score
+    uncond_def = ta.score_node_boss_clear(maa_map["32637"], tp.MAA_2H_SWORD_PROFILE).defence_score
+    assert 0.0 < brk_def < uncond_def
 
     # Sudden Infuriation (29372): 4% chance to fill to max Rage -> NOT +4 flat max_rage!
     si = maa_map["29372"]

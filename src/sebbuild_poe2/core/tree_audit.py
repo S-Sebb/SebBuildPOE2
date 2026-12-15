@@ -380,6 +380,9 @@ _DEFENCE_KEY_WEIGHT: dict[str, float] = {
     "marked_enemies_no_crit": 14.0,
     "mark_nearby_blind": 10.0,
     "warcry_debilitate": 12.0,
+    "defend_with_armour_pct": 0.15,
+    "defend_with_armour_chance_pct": 0.0,
+    "defend_with_armour_chance_mult_pct": 0.0,
     "flat_phys_dmg_taken_red": 0.12,
     "sprint_stun_buildup_red": 0.15,
     "helmet_stun_thresh_conversion": 12.0,
@@ -544,8 +547,6 @@ _CONDITIONAL_KEY_WEIGHT: dict[str, float] = {
     "es_recharge_delay_red_per_combo": 6.0,
     "helmet_armour_bleed_immune": 6.0,
     "helmet_ev_poison_immune": 6.0,
-    "more_max_rage_pct": 0.15,
-    "rage_regen_per_4_spent_recently": 4.0,
 }
 
 _DOWNSIDE_KEY_WEIGHT: dict[str, float] = {
@@ -632,6 +633,10 @@ def score_node_boss_clear(
     boss_score = boss_only + shared_off
     clear_score = clear_only + shared_off + aoe_clear
     defence_score = _sum_weighted(parsed_node.defence, _DEFENCE_KEY_WEIGHT)
+    if "defend_with_armour_chance_pct" in parsed_node.defence:
+        chance_frac = max(0.0, float(parsed_node.defence.get("defend_with_armour_chance_pct", 0.0))) / 100.0
+        extra_mult_pct = max(0.0, float(parsed_node.defence.get("defend_with_armour_chance_mult_pct", 100.0)) - 100.0)
+        defence_score += chance_frac * extra_mult_pct * _DEFENCE_KEY_WEIGHT["defend_with_armour_pct"]
     defence_score += _sum_weighted(parsed_node.conditionals, _CONDITIONAL_KEY_WEIGHT, default_w=0.0)
     sustain_score = _sum_weighted(parsed_node.sustain, _SUSTAIN_KEY_WEIGHT)
     utility_score = _sum_weighted(parsed_node.utility, _UTILITY_KEY_WEIGHT)
