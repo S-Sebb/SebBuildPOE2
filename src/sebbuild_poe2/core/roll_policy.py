@@ -22,6 +22,7 @@ Published stages must assume gear a real player can buy or craft at that tier â€
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
@@ -83,11 +84,32 @@ def _tier(tier: str) -> str:
     return t
 
 
+_CAMPAIGN_ACT_TIER_RE = re.compile(r"^act\s*[-_]?\s*([1-6])$", re.IGNORECASE)
+_CAMPAIGN_STAGE_RE = re.compile(r"^(?:act\s*[-_]?\s*)?([1-6])$", re.IGNORECASE)
+
+
+def parse_campaign_act_number(stage: str | int) -> int:
+    """Parse a campaign stage label (`'Act 1'`..`'Act 6'`, `'act2'`, or int `1`..`6`) into act number `1..6`."""
+    if isinstance(stage, bool):
+        raise TypeError(f"Campaign stage must be str or int (1..6), not bool: {stage!r}")
+    if isinstance(stage, int):
+        if 1 <= stage <= 6:
+            return stage
+        raise ValueError(f"Campaign stage {stage!r} out of range 1..6")
+    match = _CAMPAIGN_STAGE_RE.match(str(stage).strip())
+    if match is None:
+        raise ValueError(f"Unknown campaign stage {stage!r}; expected Act 1..Act 6 or 1..6")
+    return int(match.group(1))
+
+
 def _parse_campaign_jewel_tier(tier: str) -> str | None:
     """Return normalized campaign jewel tier (`'act1'`, `'campaign'`, `'act2'`..`'act6'`) or `None`."""
-    compact = str(tier).strip().lower().replace(" ", "").replace("_", "").replace("-", "")
-    if compact == "act1" or compact in CAMPAIGN_JEWEL_TIERS:
-        return compact
+    raw = str(tier).strip()
+    if raw.lower() == "campaign":
+        return "campaign"
+    match = _CAMPAIGN_ACT_TIER_RE.match(raw)
+    if match is not None:
+        return f"act{match.group(1)}"
     return None
 
 

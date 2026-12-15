@@ -1102,3 +1102,80 @@ def test_fast_sim_cache_immutability_and_exact_parity() -> None:
     ]
     for q_in, old_w, val in q_cases:
         assert _impale_q_push_1_exact(q_in, val, 5.0, old_w) == _impale_q_push_w(q_in, val, 1.0, 5.0, old_w)
+
+
+def test_fast_path_edge_case_regressions() -> None:
+    """PR #22 Codex R1 regressions: direct division, non-monotonic streams, external queue mutation,
+    multi-case hit conversions, out-of-order bleed integration, and strict campaign tier parsing."""
+    from sebbuild_poe2.core import jewel_engine as je
+    from sebbuild_poe2.core import roll_policy as rp
+    from sebbuild_poe2.maa_sword._impale_stream import compute_event_bleed_uptimes
+
+    # 1. Exact division (not reciprocal multiplication): 3 hits totaling 93.6 cold vs threshold 104 -> 8s chill & 3 Fury
+    tr_div = sc.AilmentTracker(ailment_threshold=104.0, poise_threshold=1e9, boss_poise_mult=1.0, use_unbound=True)
+    tr_div.on_hit_group(0.0, n_hits=3, total_dmg=93.6, cold_dmg=93.6)
+    assert tr_div.chill_until_t == pytest.approx(8.0)
+    assert tr_div.unb_fury == pytest.approx(3.0)
+
+    # 2. Non-monotonic shock events at t=0, 5, 1 (each p=0.25 -> 2 active at t=1 => 1 - 0.75^2 = 0.4375, not 0.578125)
+    tr_nm = sc.AilmentTracker(ailment_threshold=100.0, poise_threshold=1e9, boss_poise_mult=1.0)
+    for t_hit in (0.0, 5.0, 1.0):
+        tr_nm.on_hit_group(t_hit, n_hits=1, total_dmg=100.0, light_dmg=100.0)
+    assert tr_nm.ailment_probs(1.0)[0] == pytest.approx(0.4375, abs=1e-12)
+
+    # 3. Same-length external queue replacement (both attribute rebind & in-place index mutation) invalidates caches!
+    tr_mut = sc.AilmentTracker(ailment_threshold=100.0, poise_threshold=1e9, boss_poise_mult=1.0)
+    tr_mut.on_hit_group(0.0, n_hits=1, total_dmg=100.0, light_dmg=100.0, fire_dmg=100.0)
+    assert tr_mut.ailment_probs(0.5)[0] == pytest.approx(0.25)
+    # 3a. In-place element replacement (same length!)
+    tr_mut.shock_events[0] = (8.0, 0.1)
+    tr_mut.flam_events[0] = (8.0, 0.9)
+    tr_mut.ignite_events.clear()
+    assert tr_mut.ailment_probs(0.5)[0] == pytest.approx(0.9)
+    tr_mut.on_hit_group(0.5, n_hits=1, total_dmg=1e-6, fire_dmg=1e-6)
+    assert tr_mut.ailment_probs(0.6)[1] == pytest.approx(0.9, abs=1e-4)
+    # 3b. Plain list rebind (same length!)
+    tr_mut.shock_events = [(8.0, 0.05)]
+    assert tr_mut.ailment_probs(0.5)[0] == pytest.approx(0.95)
+    tr_mut.flam_events = [(8.0, 0.85)]
+    tr_mut.ignite_events.clear()
+    tr_mut.on_hit_group(0.6, n_hits=1, total_dmg=1e-6, fire_dmg=1e-6)
+    assert tr_mut.ailment_probs(0.7)[1] == pytest.approx(0.85, abs=1e-4)
+
+    # 4. shifted_max_hit inspects ALL case-insensitive matching source keys & validates unknown dest types
+    prof = mech.DefenceProfile(life=1000.0, energy_shield=0.0, fire_res=0.75)
+    mh = mech.shifted_max_hit("physical", prof, hit_conversions={"physical": {}, "Physical": {"fire": 1.0}})
+    assert mh == pytest.approx(4000.0, rel=1e-3)
+    with pytest.raises(KeyError):
+        mech.shifted_max_hit("physical", prof, hit_conversions={"physical": {"not_a_type": 0.0}})
+
+    # 5. compute_event_bleed_uptimes sorts out-of-order source timestamps (2s bleeds at t=5 then t=1 over 10s -> 0.40)
+    all_ev = [
+        (5.0, "wc_strike", 1.0, False, 0),
+        (1.0, "wc_strike", 1.0, False, 0),
+    ]
+    _, avg_full, _ = compute_event_bleed_uptimes(
+        all_ev,
+        [{"p_blood": 0.0, "p_sand": 0.0}],
+        2.0,
+        True,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        "none",
+        10.0,
+    )
+    assert avg_full == pytest.approx(0.40, abs=1e-9)
+
+    # 6. Strict campaign tier parsing in roll_policy rejects malformed 'act--2' and 'a-c-t-2'
+    jw_1mod = je.StandardRareJewel(
+        base_type="Ruby",
+        socket_nid="31683",
+        mods=(je.RareJewelMod("inc_armour", 15.0, "prefix", roll_quality=0.5),),
+    )
+    assert rp.validate_jewel_roll_realism(jw_1mod, "act2") == []
+    assert rp.validate_jewel_roll_realism(jw_1mod, "Act 2") == []
+    for bad_tier in ("act--2", "a-c-t-2", "act__3"):
+        with pytest.raises(KeyError):
+            rp.validate_jewel_roll_realism(jw_1mod, bad_tier)

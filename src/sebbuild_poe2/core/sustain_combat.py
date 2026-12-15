@@ -89,6 +89,67 @@ HERALD_OF_THUNDER_FLAGS: HitSourceFlags = HitSourceFlags(can_shock=False)
 HERALD_OF_BLOOD_FLAGS: HitSourceFlags = HitSourceFlags(can_bleed=False)
 
 
+class _TrackedEventList(list):
+    """Lightweight `list` subclass with a mutation counter so `AilmentTracker` caches never go stale."""
+
+    __slots__ = ("_ver",)
+
+    def __init__(self, iterable=()):
+        super().__init__(iterable)
+        self._ver = 0
+
+    def __setitem__(self, idx, val):
+        super().__setitem__(idx, val)
+        self._ver += 1
+
+    def __delitem__(self, idx):
+        super().__delitem__(idx)
+        self._ver += 1
+
+    def append(self, val):
+        super().append(val)
+        self._ver += 1
+
+    def extend(self, vals):
+        super().extend(vals)
+        self._ver += 1
+
+    def insert(self, idx, val):
+        super().insert(idx, val)
+        self._ver += 1
+
+    def pop(self, idx=-1):
+        res = super().pop(idx)
+        self._ver += 1
+        return res
+
+    def remove(self, val):
+        super().remove(val)
+        self._ver += 1
+
+    def clear(self):
+        super().clear()
+        self._ver += 1
+
+    def sort(self, *, key=None, reverse=False):
+        super().sort(key=key, reverse=reverse)
+        self._ver += 1
+
+    def reverse(self):
+        super().reverse()
+        self._ver += 1
+
+    def __iadd__(self, other):
+        res = super().__iadd__(other)
+        self._ver += 1
+        return res
+
+    def __imul__(self, n):
+        res = super().__imul__(n)
+        self._ver += 1
+        return res
+
+
 @dataclass
 class AilmentTracker:
     """Fast rolling PoE2 1.0 ailment, Bleed, Blind, Crit-history, Hit-history & Unbound Fury tracker.
@@ -150,8 +211,8 @@ class AilmentTracker:
     player_freeze_windows: list[tuple[float, float]] = field(default_factory=list)
 
     # Rolling queues: (expiry_t, q_not_active) or (expiry_t, magnitude)
-    shock_events: list[tuple[float, float]] = field(default_factory=list)
-    flam_events: list[tuple[float, float]] = field(default_factory=list)
+    shock_events: list[tuple[float, float]] = field(default_factory=_TrackedEventList)
+    flam_events: list[tuple[float, float]] = field(default_factory=_TrackedEventList)
     ignite_events: list[tuple[float, float]] = field(default_factory=list)
     bleed_events: list[tuple[float, float, float]] = field(default_factory=list)  # (expiry_t, q_not_bleed, bleed_dps)
     player_shock_rec_events: list[tuple[float, float]] = field(default_factory=list)
@@ -159,11 +220,24 @@ class AilmentTracker:
     crit_8s_events: list[tuple[float, float]] = field(default_factory=list)
     blind_events: list[tuple[float, float]] = field(default_factory=list)
 
-    # Internal fast-path caches (auto-resync if lists are mutated externally)
+    # Internal fast-path caches (auto-invalidated on any external rebind or in-place mutation)
     _last_pruned_t: float = field(default=-1e18, init=False, repr=False, compare=False)
     _flam_sum: float = field(default=0.0, init=False, repr=False, compare=False)
-    _flam_synced_len: int = field(default=0, init=False, repr=False, compare=False)
+    _flam_list_ref: _TrackedEventList | None = field(default=None, init=False, repr=False, compare=False)
+    _flam_ver: int = field(default=-1, init=False, repr=False, compare=False)
     _shock_qs: list[float] = field(default_factory=list, init=False, repr=False, compare=False)
+    _shock_list_ref: _TrackedEventList | None = field(default=None, init=False, repr=False, compare=False)
+    _shock_ver: int = field(default=-1, init=False, repr=False, compare=False)
+    _shock_monotonic: bool = field(default=True, init=False, repr=False, compare=False)
+    _shock_last_ex: float = field(default=-1e18, init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        if isinstance(self.shock_events, _TrackedEventList):
+            self._shock_list_ref = self.shock_events
+            self._shock_ver = self.shock_events._ver
+        if isinstance(self.flam_events, _TrackedEventList):
+            self._flam_list_ref = self.flam_events
+            self._flam_ver = self.flam_events._ver
 
     @classmethod
     def for_monster(cls, monster: mech.MonsterProfile, **kwargs: object) -> AilmentTracker:
@@ -188,52 +262,61 @@ class AilmentTracker:
             del events[:i]
 
     def _prune(self, now_t: float) -> None:
-        if now_t == self._last_pruned_t:
+        if (
+            now_t == self._last_pruned_t
+            and self.shock_events is self._shock_list_ref
+            and self.flam_events is self._flam_list_ref
+            and self.shock_events._ver == self._shock_ver
+            and self.flam_events._ver == self._flam_ver
+        ):
             return
         self._last_pruned_t = now_t
         cutoff = now_t + 1e-9
         ev = self.shock_events
         if ev and ev[0][0] <= cutoff:
-            if ev[-1][0] <= cutoff:
+            sh_synced = ev is self._shock_list_ref and ev._ver == self._shock_ver
+            if sh_synced and self._shock_monotonic and ev[-1][0] <= cutoff:
                 ev.clear()
                 self._shock_qs.clear()
-            else:
+                self._shock_ver = ev._ver
+                self._shock_last_ex = -1e18
+            elif sh_synced and self._shock_monotonic:
                 i = 1
                 n = len(ev)
                 while i < n and ev[i][0] <= cutoff:
                     i += 1
-                sync_sh = len(self._shock_qs) == n
                 del ev[:i]
-                if sync_sh:
-                    del self._shock_qs[:i]
-                else:
-                    self._shock_qs.clear()
+                del self._shock_qs[:i]
+                self._shock_ver = ev._ver
+            else:
+                ev[:] = [e for e in ev if e[0] > cutoff]
+                self._shock_qs.clear()
         ev = self.flam_events
         if ev and ev[0][0] <= cutoff:
-            if ev[-1][0] <= cutoff:
+            fl_synced = ev is self._flam_list_ref and ev._ver == self._flam_ver
+            if ev[-1][0] <= cutoff and fl_synced:
                 ev.clear()
                 self._flam_sum = 0.0
-                self._flam_synced_len = 0
-            else:
+                self._flam_ver = ev._ver
+            elif fl_synced:
                 i = 1
                 n = len(ev)
                 while i < n and ev[i][0] <= cutoff:
                     i += 1
-                if self._flam_synced_len == n:
-                    sub = 0.0
-                    for j in range(i):
-                        sub += ev[j][1]
-                    del ev[:i]
-                    self._flam_sum -= sub
-                    self._flam_synced_len = len(ev)
-                    if self._flam_sum < 1.5:
-                        s = 0.0
-                        for _, m in ev:
-                            s += m
-                        self._flam_sum = s
-                else:
-                    del ev[:i]
-                    self._flam_synced_len = -1
+                sub = 0.0
+                for j in range(i):
+                    sub += ev[j][1]
+                del ev[:i]
+                self._flam_sum -= sub
+                if self._flam_sum < 1.5:
+                    s = 0.0
+                    for _, m in ev:
+                        s += m
+                    self._flam_sum = s
+                self._flam_ver = ev._ver
+            else:
+                ev[:] = [e for e in ev if e[0] > cutoff]
+                self._flam_ver = -1
         ev = self.ignite_events
         if ev and ev[0][0] <= cutoff:
             if ev[-1][0] <= cutoff:
@@ -332,12 +415,12 @@ class AilmentTracker:
                         c_ev.append((ex_c, q_nc))
 
         # Unbound Avatar (PoE2 1.0): All Hit damage contributes to Chill/Freeze/Shock/Ignite; ZERO ailment bonus!
-        inv_n = 1.0 / n_h
-        per_tot = total_dmg * inv_n
-        per_cold = per_tot if unb_on else (cold_dmg * inv_n if cold_dmg > 0.0 else 0.0)
-        per_fire = per_tot if unb_on else (fire_dmg * inv_n if fire_dmg > 0.0 else 0.0)
-        per_light = per_tot if unb_on else (light_dmg * inv_n if light_dmg > 0.0 else 0.0)
-        per_phys = phys_pre_mit_dmg * inv_n if phys_pre_mit_dmg > 0.0 else 0.0
+        # Use direct division (not reciprocal multiplication) for bit-exact threshold parity!
+        per_tot = total_dmg / n_h
+        per_cold = per_tot if unb_on else (cold_dmg / n_h if cold_dmg > 0.0 else 0.0)
+        per_fire = per_tot if unb_on else (fire_dmg / n_h if fire_dmg > 0.0 else 0.0)
+        per_light = per_tot if unb_on else (light_dmg / n_h if light_dmg > 0.0 else 0.0)
+        per_phys = phys_pre_mit_dmg / n_h if phys_pre_mit_dmg > 0.0 else 0.0
 
         # 1. Freeze buildup (`core.mechanics.freeze_buildup_fraction`); strictly gated on `flags.can_freeze`!
         if flags.can_freeze and now_t >= self.freeze_until_t and per_cold > 0.0:
@@ -409,16 +492,22 @@ class AilmentTracker:
                 ex_sh = now_t + 8.0
                 sh_ev = self.shock_events
                 sh_qs = self._shock_qs
+                sh_synced = sh_ev is self._shock_list_ref and sh_ev._ver == self._shock_ver
                 if sh_ev and sh_ev[-1][0] == ex_sh:
                     nq = sh_ev[-1][1] * q_sh
                     sh_ev[-1] = (ex_sh, nq)
-                    if len(sh_qs) == len(sh_ev):
+                    if sh_synced:
                         sh_qs[-1] = nq
+                        self._shock_ver = sh_ev._ver
                 else:
-                    was_sync = len(sh_qs) == len(sh_ev)
+                    if ex_sh < self._shock_last_ex:
+                        self._shock_monotonic = False
+                    else:
+                        self._shock_last_ex = ex_sh
                     sh_ev.append((ex_sh, q_sh))
-                    if was_sync:
+                    if sh_synced:
                         sh_qs.append(q_sh)
+                        self._shock_ver = sh_ev._ver
                 if is_player:
                     self.last_player_shock_t = max(self.last_player_shock_t, now_t)
                     if self.track_echoing:
@@ -433,13 +522,18 @@ class AilmentTracker:
         sum_p_ig = 0.0
         if flags.can_ignite and per_fire > 0.0 and ail_th > 0.0:
             flam_ev = self.flam_events
-            if self._flam_synced_len != len(flam_ev):
+            fl_synced = flam_ev is self._flam_list_ref and flam_ev._ver == self._flam_ver
+            if not fl_synced:
                 s_fl = 0.0
                 for _, m in flam_ev:
                     s_fl += m
-                self._flam_sum = s_fl
-                self._flam_synced_len = len(flam_ev)
-            cur_flam = self._flam_sum
+                cur_flam = s_fl
+                if flam_ev is self._flam_list_ref:
+                    self._flam_sum = s_fl
+                    self._flam_ver = flam_ev._ver
+                    fl_synced = True
+            else:
+                cur_flam = self._flam_sum
             flam_1 = _IGNITE_CHANCE_MULT * (per_fire / ail_th) * self.ignite_chance_mult
             if flam_1 > 0.0:
                 if cur_flam >= 1.0:
@@ -458,8 +552,9 @@ class AilmentTracker:
                     flam_ev[-1] = (ex_fl, flam_ev[-1][1] + fl_add)
                 else:
                     flam_ev.append((ex_fl, fl_add))
-                    self._flam_synced_len += 1
-                self._flam_sum += fl_add
+                if fl_synced:
+                    self._flam_sum += fl_add
+                    self._flam_ver = flam_ev._ver
                 if q_ig < 1.0 - 1e-12:
                     ex_ig = now_t + 5.0
                     ig_ev = self.ignite_events
@@ -633,15 +728,6 @@ class AilmentTracker:
         if not events:
             return 0.0
         q_tot = 1.0
-        # Fast path when all entries in monotonic queue are active at now_t (skips per-element timestamp math)
-        if events[0][0] - 1e-9 > now_t and (events[-1][0] - dur) - 1e-9 <= now_t:
-            for _, q in reversed(events):
-                if q == 0.0:
-                    return 1.0
-                q_tot *= q
-                if q_tot == 0.0:
-                    return 1.0
-            return 1.0 - q_tot
         for ex, q in reversed(events):
             if (ex - dur) - 1e-9 <= now_t < ex - 1e-9:
                 if q == 0.0:
@@ -765,12 +851,14 @@ class AilmentTracker:
         ev = self.shock_events
         if not ev:
             return 0.0
-        if ev[0][0] - 1e-9 > now_t and (ev[-1][0] - 8.0) - 1e-9 <= now_t:
-            qs = self._shock_qs
-            if len(qs) != len(ev):
-                qs = [q for _, q in ev]
-                self._shock_qs = qs
-            return 1.0 - _MATH_PROD(qs)
+        if (
+            self._shock_monotonic
+            and ev is self._shock_list_ref
+            and ev._ver == self._shock_ver
+            and ev[0][0] - 1e-9 > now_t
+            and (ev[-1][0] - 8.0) - 1e-9 <= now_t
+        ):
+            return 1.0 - _MATH_PROD(self._shock_qs)
         return self._queue_prob(ev, now_t, 8.0)
 
     def ailment_probs(self, now_t: float) -> tuple[float, float]:
@@ -1217,7 +1305,7 @@ class LeechSustainLedger:
         min_pool = self.min_pool
         drain_s = self.drain_s
         vaal_pact = self.vaal_pact
-        base_combined = self.flat_regen_s + pool_max * (self.pct_regen_per_s * 0.01)
+        base_combined = self.flat_regen_s + pool_max * (self.pct_regen_per_s / 100.0)
         reg_s = base_combined * self.regen_rate_mult * self.recovery_rate_mult
         reg_s = max(reg_s, 0.0)
         flk_s = self.flask_rate_s

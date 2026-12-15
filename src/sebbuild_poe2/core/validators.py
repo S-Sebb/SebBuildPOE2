@@ -1094,21 +1094,10 @@ def validate_jewel_loadout_publication(
 CAMPAIGN_JEWEL_MIN_ACT: int = rp.CAMPAIGN_JEWEL_MIN_ACT
 CAMPAIGN_JEWEL_MAX_MODS: int = rp.CAMPAIGN_JEWEL_MAX_MODS
 
-_CAMPAIGN_ACT_RE = re.compile(r"^(?:act\s*[-_]?\s*)?([1-6])$", re.IGNORECASE)
-
 
 def _parse_campaign_act_number(stage: str | int) -> int:
     """Parse a campaign stage label (`'Act 1'`..`'Act 6'`, `'act2'`, or int `1`..`6`) into act number `1..6`."""
-    if isinstance(stage, bool):
-        raise TypeError(f"Campaign stage must be str or int (1..6), not bool: {stage!r}")
-    if isinstance(stage, int):
-        if 1 <= stage <= 6:
-            return stage
-        raise ValueError(f"Campaign stage {stage!r} out of range 1..6")
-    match = _CAMPAIGN_ACT_RE.match(str(stage).strip())
-    if match is None:
-        raise ValueError(f"Unknown campaign stage {stage!r}; expected Act 1..Act 6 or 1..6")
-    return int(match.group(1))
+    return rp.parse_campaign_act_number(stage)
 
 
 def validate_campaign_jewel_socket_legality(

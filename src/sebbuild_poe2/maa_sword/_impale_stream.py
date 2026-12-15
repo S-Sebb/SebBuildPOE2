@@ -1189,7 +1189,8 @@ def compute_event_bleed_uptimes(
                 cuts_set.add(ev_t + bleed_dur_s)
 
     # Time-weighted average Bleed uptime across [0, tot_sched_t] and steady-state [0.5*tot_sched_t, tot_sched_t]
-    # Use a monotonic sliding window over `bleed_events_chrono` for exact O(N) integration.
+    # Use a monotonic sliding window over `bleed_events_chrono` for exact O(N) integration;
+    # sort if any input timestamps regress out of chronological order.
     cuts = sorted(t for t in cuts_set if 0.0 <= t <= tot_sched_t)
     t_mid = 0.5 * tot_sched_t
     area_full = 0.0
@@ -1199,6 +1200,8 @@ def compute_event_bleed_uptimes(
     int_sand: dict[int, list[tuple[float, float]]] = {}
     ev_ptr = 0
     n_be = len(bleed_events_chrono)
+    if n_be > 1 and any(bleed_events_chrono[i][0] > bleed_events_chrono[i + 1][0] for i in range(n_be - 1)):
+        bleed_events_chrono.sort(key=lambda e: e[0])
     for i_c in range(len(cuts) - 1):
         t0, t1 = cuts[i_c], cuts[i_c + 1]
         if t1 <= t0 + 1e-12:

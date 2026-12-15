@@ -1010,13 +1010,19 @@ def shifted_max_hit(
     if src not in DAMAGE_TYPES:
         raise KeyError(f"Unknown damage type {source_type!r}; expected one of {DAMAGE_TYPES}")
 
-    # Fast bit-exact scalar path when no hit_conversions route `src` to other damage types
-    src_conv = (
-        hit_conversions.get(src)
-        if (hit_conversions and src in hit_conversions)
-        else (next((v for k, v in hit_conversions.items() if k.lower() == src), None) if hit_conversions else None)
-    )
-    if not src_conv or not any(d.lower() != src and float(v) > 0.0 for d, v in src_conv.items()):
+    # Fast bit-exact scalar path when no hit_conversions route `src` to other damage types.
+    # Inspect EVERY case-insensitive matching source key and validate destination types.
+    has_shift = False
+    if hit_conversions:
+        for k, cmap in hit_conversions.items():
+            if k.lower() == src:
+                for d, v in cmap.items():
+                    dl = d.lower()
+                    if dl not in DAMAGE_TYPES:
+                        raise KeyError(f"Unknown damage type {d!r}; expected one of {DAMAGE_TYPES}")
+                    if dl != src and float(v) > 0.0:
+                        has_shift = True
+    if not has_shift:
         if src == "chaos" and defences.chaos_inoculation:
             return math.inf
         es = max(0.0, float(defences.energy_shield))
