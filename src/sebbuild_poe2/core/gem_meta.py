@@ -751,6 +751,30 @@ _GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
         support_req_dex=0,
         support_req_int=0,
     ),
+    GemMeta(
+        name="Attrition",
+        metadata_id="Metadata/Items/Gem/SkillGemAttrition",
+        all_metadata_ids=("Metadata/Items/Gem/SkillGemAttrition",),
+        is_support=False,
+        gem_class="Skill Gems",
+        source_file="GGPK:Gems.lua:12542-12561,act_str.lua:1185-1230",
+        tier=4,
+        min_level=14,
+        req_level=58,
+        reservation_spirit=30,
+        tags=("Persistent", "Buff"),
+        is_lineage=False,
+        level_table={
+            lv: GemLevelReq(
+                level=lv,
+                req_level=GEM_REQ_LV[lv],
+                req_str=GEM_DUAL_ATTR[lv],
+                req_dex=GEM_DUAL_ATTR[lv],
+                req_int=0,
+            )
+            for lv in range(14, 22)
+        },
+    ),
 )
 
 

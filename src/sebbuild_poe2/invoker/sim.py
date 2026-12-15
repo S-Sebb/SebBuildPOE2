@@ -85,6 +85,8 @@ STAGE_BUDGETS: dict[str, int] = {
     t: mech.stage_passive_budget(t.capitalize()) for t in ("early", "mid", "late", "chase")
 }
 POOL_FLOORS: dict[str, int] = {"early": 5800, "mid": 6200, "late": 6800, "chase": 7000}
+# Single canonical Wind Dancer level cap shared by sim.py and builder.py (`GEM_SINGLE_ATTR[12] == 82` Dex; full +30% more EV!)
+WIND_DANCER_LEVEL_CAP: int = 12
 
 # Node stat view wired from thin sim_base (which delegates to core.tree_parser)
 V7_NODE_STATS: dict[str, dict[str, float]] = {}
@@ -2747,6 +2749,66 @@ def eval_v7_build(
     # Elemental Expression support profile (real 5-support link validated against Lineage uniqueness)
     ee_prof_key, ee_prof = _select_ee_profile(sp["supports"], ee_support_profile)
 
+    # Spirit ledger via core.sustain_combat.compute_spirit_ledger (computed BEFORE attribute reqs so active optional
+    # Spirit supports `Clarity II` vs `Cooldown Recovery II`, `Her Declaration`, `Elemental Conflux`, and `Attrition`
+    # match `builder.stage_skill_bar` and PoB2 1-to-1!).
+    # Embrace the Night (`tree-1.0.0.json` node 14793): "You have no Spirit" -> illegal on Spirit-using builds!
+    if has_embrace_night_ks:
+        return None
+
+    has_dialla_grim = is_chase and not any("Dialla" in s for s in sp["supports"])
+    use_attrition = extra_spirit_buff == "attrition"
+    use_ele_conflux_buff = extra_spirit_buff == "elemental_conflux"
+
+    def _eval_spirit_ledger(cloak_on: bool, her_decl_on: bool, clarity2_on: bool) -> sc.SpiritLedgerResult:
+        skills_sp: list[sc.PersistentSpiritSkill] = [
+            sc.PersistentSpiritSkill("Grim Bargain", 60.0, res_mult=0.90 if has_dialla_grim else 1.0),
+            sc.PersistentSpiritSkill("Herald of Ice", 30.0),
+            sc.PersistentSpiritSkill(
+                "Ghost Dance",
+                30.0,
+                extra_spirit=20.0 if clarity2_on else 0.0,
+                inc_eff=20.0,
+            ),
+            sc.PersistentSpiritSkill("Wind Dancer", 30.0, extra_spirit=30.0 if her_decl_on else 0.0),
+        ]
+        if cloak_on:
+            skills_sp.append(sc.PersistentSpiritSkill("Cloak of Darkness", 60.0))
+        if use_attrition:
+            skills_sp.append(sc.PersistentSpiritSkill("Attrition", 30.0))
+        if use_ele_conflux_buff:
+            skills_sp.append(sc.PersistentSpiritSkill("Elemental Conflux", 60.0))
+        return sc.compute_spirit_ledger(
+            skills_sp,
+            campaign_spirit=camp_rew.spirit,
+            equipment_flat_spirit=g["equipment_spirit"],
+            jewel_item_flat_spirit=jewel_extra.get("jewel_item_spirit", 0.0),
+            passive_area_spirit=jewel_extra.get("passive_area_spirit", 0.0),
+            lead_me_through_grace=use_grace,
+            body_local_evasion=gear["body_ev"],
+            body_local_es=gear["body_es"],
+            global_inc_res_eff_pct=agg.get("spirit_res_eff", 0.0),
+            less_spirit_pct=flesh_less_spirit_pct + agg.get("less_spirit", 0.0),
+        )
+
+    uses_cloak_tier = bool(vc.get("uses_cloak", False) and not is_early)
+    her_decl_active = bool(vc.get("uses_her_decl", False) and tier in ("late", "chase"))
+    clarity2_active = bool(vc.get("uses_clarity2", True))
+    sp_ledger = _eval_spirit_ledger(uses_cloak_tier, her_decl_active, clarity2_active)
+    if not sp_ledger.is_legal and (not use_grace or use_attrition or use_ele_conflux_buff):
+        for c_on, hd_on, cl_on in (
+            (False, her_decl_active, clarity2_active),
+            (False, False, clarity2_active),
+            (False, False, False),
+        ):
+            cand_ledger = _eval_spirit_ledger(c_on, hd_on, cl_on)
+            if cand_ledger.is_legal:
+                uses_cloak_tier, her_decl_active, clarity2_active = c_on, hd_on, cl_on
+                sp_ledger = cand_ledger
+                break
+    if not sp_ledger.is_legal:
+        return None
+
     # Attribute requirements derived directly from `core.gem_meta` across ALL active & support gems
     # (matching `builder.stage_skill_bar` 1-to-1: Shadow Assault, Eclipse, Shroud, Whispers, Grim Bargain,
     # Herald of Ice, Ghost Dance, Wind Dancer Lv12 pure-Dex=82, Unbound Avatar, EE, Elemental Conflux / Attrition).
@@ -2769,26 +2831,29 @@ def eval_v7_build(
             "Magnified Area II",
             "Elemental Armament II",
             "Cold Attunement",
-            "Cooldown Recovery II" if is_early else "Clarity II",
+            "Clarity II" if clarity2_active else "Cooldown Recovery II",
             "Pin",
         )
     )
-    if is_chase:
+    if her_decl_active:
+        _all_sups.append("Her Declaration")
+    if has_dialla_grim:
         _all_sups.append("Dialla's Desire")
-    if extra_spirit_buff == "elemental_conflux":
+    if use_ele_conflux_buff:
         _all_sups.append("Prolonged Duration II")
     sup_req_s = sum(_gm_meta[sn].support_req_str for sn in _all_sups if sn in _gm_meta)
     sup_req_d = sum(_gm_meta[sn].support_req_dex for sn in _all_sups if sn in _gm_meta)
     sup_req_i = sum(_gm_meta[sn].support_req_int for sn in _all_sups if sn in _gm_meta)
-    # Wind Dancer is a pure-Dex gem exported at Lv12 (`GEM_SINGLE_ATTR[12] == 82` Dex) in Endgame
-    wd_dex_req = gm.GEM_SINGLE_ATTR[12]
-    req_s = max(gear["req_str"], sup_req_s, gm.GEM_SINGLE_ATTR[gem_base_lv] if extra_spirit_buff == "attrition" else 0)
+    # Wind Dancer is a pure-Dex gem exported at `WIND_DANCER_LEVEL_CAP` (`GEM_SINGLE_ATTR[12] == 82` Dex) in Endgame;
+    # Attrition is dual Str/Dex (`Gems.lua:12556-12558`: reqStr=50, reqDex=50 -> `GEM_DUAL_ATTR[gem_base_lv]`).
+    wd_dex_req = gm.GEM_SINGLE_ATTR[WIND_DANCER_LEVEL_CAP]
+    req_s = max(gear["req_str"], sup_req_s, gm.GEM_DUAL_ATTR[gem_base_lv] if use_attrition else 0)
     req_d = max(gear["req_dex"], gm.GEM_DUAL_ATTR[gem_base_lv], wd_dex_req, sup_req_d)
     req_i = max(
         gear["req_int"],
         gm.GEM_DUAL_ATTR[gem_base_lv],
         sup_req_i,
-        gm.GEM_SINGLE_ATTR[gem_base_lv] if extra_spirit_buff == "elemental_conflux" else 0,
+        gm.GEM_SINGLE_ATTR[gem_base_lv] if use_ele_conflux_buff else 0,
     )
 
     base_s = v10.BASE_STR + int(agg["str"]) + int(g["str"])
@@ -2848,70 +2913,6 @@ def eval_v7_build(
             if tot_str >= req_s and tot_dex >= req_d and tot_int >= req_i:
                 break
     if tot_str < req_s or tot_dex < req_d or tot_int < req_i:
-        return None
-
-    # Spirit ledger via core.sustain_combat.compute_spirit_ledger!
-    # Exact PoE2 1.0 Invoker Spirit reservation (Grim Bargain 60, Herald of Ice 30, Ghost Dance 20Q + Clarity II = 42,
-    # Wind Dancer 30 + Her Declaration 30 = 60 in Late/Chase; optional Dialla's Desire 0.90x on Grim Bargain in Chase!)
-    # When Lead me through Grace is allocated, enforce the variant's exact configured reservations (no silent fallback).
-    # When Grace is NOT allocated, equipment Spirit (e.g. Solar Amulet) funds persistent skills: try requested optional
-    # reservations first (preserving Clarity II when affordable, e.g. 162 <= 163 in Mid/Late/Chase) and step down
-    # optional reservations (Cloak -> Her Declaration -> Clarity II) only when needed to fit equipment+campaign Spirit.
-    # Embrace the Night (`tree-1.0.0.json` node 14793): "You have no Spirit" -> illegal on Spirit-using builds!
-    if has_embrace_night_ks:
-        return None
-
-    has_dialla_grim = is_chase and not any("Dialla" in s for s in sp["supports"])
-    use_attrition = extra_spirit_buff == "attrition"
-    use_ele_conflux_buff = extra_spirit_buff == "elemental_conflux"
-
-    def _eval_spirit_ledger(cloak_on: bool, her_decl_on: bool, clarity2_on: bool) -> sc.SpiritLedgerResult:
-        skills_sp: list[sc.PersistentSpiritSkill] = [
-            sc.PersistentSpiritSkill("Grim Bargain", 60.0, res_mult=0.90 if has_dialla_grim else 1.0),
-            sc.PersistentSpiritSkill("Herald of Ice", 30.0),
-            sc.PersistentSpiritSkill(
-                "Ghost Dance",
-                30.0,
-                extra_spirit=20.0 if clarity2_on else 0.0,
-                inc_eff=20.0,
-            ),
-            sc.PersistentSpiritSkill("Wind Dancer", 30.0, extra_spirit=30.0 if her_decl_on else 0.0),
-        ]
-        if cloak_on:
-            skills_sp.append(sc.PersistentSpiritSkill("Cloak of Darkness", 60.0))
-        if use_attrition:
-            skills_sp.append(sc.PersistentSpiritSkill("Attrition", 30.0))
-        if use_ele_conflux_buff:
-            skills_sp.append(sc.PersistentSpiritSkill("Elemental Conflux", 60.0))
-        return sc.compute_spirit_ledger(
-            skills_sp,
-            campaign_spirit=camp_rew.spirit,
-            equipment_flat_spirit=g["equipment_spirit"],
-            jewel_item_flat_spirit=jewel_extra.get("jewel_item_spirit", 0.0),
-            passive_area_spirit=jewel_extra.get("passive_area_spirit", 0.0),
-            lead_me_through_grace=use_grace,
-            body_local_evasion=gear["body_ev"],
-            body_local_es=gear["body_es"],
-            global_inc_res_eff_pct=agg.get("spirit_res_eff", 0.0),
-            less_spirit_pct=flesh_less_spirit_pct + agg.get("less_spirit", 0.0),
-        )
-
-    uses_cloak_tier = bool(vc.get("uses_cloak", False) and not is_early)
-    her_decl_active = bool(vc.get("uses_her_decl", False) and tier in ("late", "chase"))
-    clarity2_active = bool(vc.get("uses_clarity2", True))
-    sp_ledger = _eval_spirit_ledger(uses_cloak_tier, her_decl_active, clarity2_active)
-    if not sp_ledger.is_legal and (not use_grace or use_attrition or use_ele_conflux_buff):
-        for c_on, hd_on, cl_on in (
-            (False, her_decl_active, clarity2_active),
-            (False, False, clarity2_active),
-            (False, False, False),
-        ):
-            cand_ledger = _eval_spirit_ledger(c_on, hd_on, cl_on)
-            if cand_ledger.is_legal:
-                uses_cloak_tier, her_decl_active, clarity2_active = c_on, hd_on, cl_on
-                sp_ledger = cand_ledger
-                break
-    if not sp_ledger.is_legal:
         return None
 
     # Resistances (Zero Expedition Boons -> -45% Ele Res via campaign_ledger + compute_defense_summary!)

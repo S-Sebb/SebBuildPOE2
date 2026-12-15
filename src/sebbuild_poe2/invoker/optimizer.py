@@ -1509,6 +1509,7 @@ def _worker_opt_tree_pack(task: dict) -> dict | None:
         use_solar_amulet=cfg["use_solar"],
         weapon_base=cfg["weapon_base"],
         extra_spirit_buff=cfg["buff"],  # type: ignore[arg-type]
+        gear_suffix_profile=cfg.get("gear_suffix_profile", "balanced"),
     )
     if r_full is None:
         return None
@@ -1561,6 +1562,127 @@ def _worker_jewels_pack(task: dict) -> dict | None:
     }
 
 
+# Fixed deterministic Monk/Shadow jewel sockets used strictly as immutable starting seeds
+# (never read from the changing ``v8_2_nested`` output section of ``invoker_results.json``).
+SEED_CORE_SOCKETS: tuple[str, ...] = ("25809", "31683", "53779")
+
+
+def _grow_sim_guided_seed_tree(tier: str) -> tuple[str, list[str], list[dict]]:
+    """Build a deterministic, cycle-free, zero-Attribute-bloat starting tree straight from Monk Start (`START_ID`).
+
+    Uses pure simulator-guided greedy Steiner growth (highest marginal ``(score - pool_deficit_pen) / path_len``)
+    over the static PoE2 1.0 passive graph with ZERO reads from any mutable output JSON.
+    """
+    budget = v7sim.STAGE_BUDGETS[tier]
+    vk = "v8_ele_early" if tier == "early" else "v8_ele_honed"
+    sup = DEFAULT_SUP_BY_TIER[tier]
+    pool = build_candidate_pool(max_hops=22, top_n=120)
+    es_nots = [
+        n
+        for n, st in v7sim.V7_NODE_STATS.items()
+        if (
+            st.get("es_pct", 0) >= 20
+            or st.get("body_es_inc", 0) >= 40
+            or st.get("helm_es_inc", 0) >= 40
+            or st.get("spectral_ward", 0) > 0
+        )
+        and v10.MONK_GRAPH.root_dist.get(n, 999) <= 22
+    ]
+    es_nots.sort(key=lambda n: (-_NODE_TOTAL_WEIGHTS.get(n, 0.0), int(n)))
+    cands = list(dict.fromkeys([*es_nots, *pool]))
+
+    alloc: set[str] = set()
+    for sock in SEED_CORE_SOCKETS:
+        path = prog.path_within_allowed(
+            alloc | {v10.START_ID}, sock, set(v10.EFF_NODES.keys()), v10.ADJ, include_src=False
+        )
+        if path:
+            alloc.update(path)
+
+    jws = [_baseline_rare_jewel(tier, sid) for sid in SEED_CORE_SOCKETS]
+    floor_v = float(v7sim.POOL_FLOORS[tier])
+
+    def _obj(nset: set[str]) -> float:
+        r = v7sim.eval_v7_build(
+            sorted(nset, key=int),
+            vk,
+            tier,
+            sup,
+            detailed=False,
+            jewel_loadout=jws,
+            enforce_pool_floor=False,
+        )
+        if r is None:
+            return -1e9
+        p_def = max(0.0, floor_v - float(r["defenses"]["pool"]))
+        return float(r["score"]) - 0.15 * p_def
+
+    cur_v = _obj(alloc)
+    while len(alloc) < budget:
+        best_pick: tuple[list[str], float] | None = None
+        best_gain = -1e18
+        rem = budget - len(alloc)
+        for tgt in cands:
+            if tgt in alloc or tgt == v10.START_ID:
+                continue
+            p = prog.path_within_allowed(
+                alloc | {v10.START_ID}, tgt, set(v10.EFF_NODES.keys()), v10.ADJ, include_src=False
+            )
+            if not p or len(p) > rem or len(p) > 8:
+                continue
+            cand = alloc | set(p)
+            full = cand | {v10.START_ID}
+            if sum(1 for u in full for v in v10.ADJ.get(u, ()) if v in full and int(u) < int(v)) != len(full) - 1:
+                continue
+            val = _obj(cand)
+            gain = (val - cur_v) / len(p)
+            if gain > best_gain:
+                best_gain = gain
+                best_pick = (p, val)
+        if best_pick is None:
+            break
+        alloc.update(best_pick[0])
+        cur_v = best_pick[1]
+
+    # Fill any remaining 1-2 points with adjacent non-Attribute non-cycle small/notable nodes
+    while len(alloc) < budget:
+        best_n: str | None = None
+        best_key: tuple[float, int] | None = None
+        for u in sorted(alloc | {v10.START_ID}, key=int):
+            for v in sorted(v10.ADJ.get(u, ()), key=int):
+                if v in alloc or v == v10.START_ID or v not in v10.VALID or v in v10.ATTR_NODES:
+                    continue
+                if sum(1 for w in v10.ADJ.get(v, ()) if w in alloc or w == v10.START_ID) != 1:
+                    continue
+                k = (_NODE_TOTAL_WEIGHTS.get(v, 0.0), -int(v))
+                if best_key is None or k > best_key:
+                    best_key = k
+                    best_n = v
+        if best_n is None:
+            break
+        alloc.add(best_n)
+
+    dead_a, cyc_a, zero_a = audit_attribute_node_bloat(alloc)
+    assert not dead_a and not cyc_a and not zero_a, (
+        f"Deterministic seed tree ({tier}, budget={budget}) has Attribute bloat: dead={dead_a}, cyc={cyc_a}, zero={zero_a}"
+    )
+    assert len(alloc) == budget, f"Deterministic seed tree ({tier}) size {len(alloc)} != budget {budget}"
+    nodes = sorted(alloc, key=int)
+    return tier, nodes, [v7sim.serialize_jewel(j) for j in jws]
+
+
+def build_deterministic_seed_inputs(*, max_workers: int = 4) -> dict[str, dict]:
+    """Return fixed, immutable deterministic seed inputs for all 4 tiers (zero dependency on mutable output JSON)."""
+    tiers = ("early", "mid", "late", "chase")
+    workers = max(1, min(int(max_workers), len(tiers)))
+    if workers > 1:
+        with ProcessPoolExecutor(max_workers=workers) as ex:
+            rows = list(ex.map(_grow_sim_guided_seed_tree, tiers))
+    else:
+        rows = [_grow_sim_guided_seed_tree(tk) for tk in tiers]
+    return {tk: {"nodes": nodes, "jewels": jewels} for tk, nodes, jewels in rows}
+
+
 def optimize_full_v10_pack(
     *,
     max_workers: int | None = None,
@@ -1569,12 +1691,14 @@ def optimize_full_v10_pack(
 ) -> dict:
     """Reproducible 24-worker end-to-end Invoker Dagger v10.0.0 optimizer across all 4 tiers + Acts 1-6.
 
-    Runs:
-      1. Phase A: Exhaustive 31-ascendancy x support x Spirit-buff competition + 5-dagger x 17-anoint x 2-Karui refinement.
+    Runs strictly from immutable, code-derived deterministic seed inputs (``build_deterministic_seed_inputs()``)
+    so repeated runs never feed back from or depend on prior mutable ``v8_2_nested`` outputs:
+      1. Phase A: Exhaustive 31-ascendancy x support x Spirit-buff competition + 5-dagger x 3-suffix x 17-anoint x 2-Karui refinement.
       2. Phase B: Co-adapted passive tree optimization (Hybrid Life+ES vs Chaos Inoculation vs EE vs Conflux)
          strictly enforcing ``audit_attribute_node_bloat(nodes) == ([], [], [])``.
-      3. Phase C: Full 9-family jewel optimization, Early->Mid <=10 respec enforcement, and zero-bloat Act 1-6 campaign
-         with Act 2-6 1-desired-mod standard jewels validated via ``core.validators.validate_campaign_jewel_socket_legality``.
+      3. Phase C: Full 9-family jewel optimization, Early->Mid <=10 respec enforcement, zero-bloat Act 1-6 campaign
+         with Act 2-6 1-desired-mod standard jewels validated via ``core.validators.validate_campaign_jewel_socket_legality``,
+         and full final travel-map replay persisting ALL ``eval_v7_build`` fields.
     """
     t0 = time.time()
     sup_errs = v7sim.validate_support_profile_gems()
@@ -1584,17 +1708,15 @@ def optimize_full_v10_pack(
     if not audit_rep.passed:
         raise RuntimeError(f"Whole-tree zero-value audit failed: {audit_rep.unexplained_zero_nodes[:5]}")
 
-    res_file = results_path or P.INVOKER_RESULTS_JSON
-    saved_all = json.loads(res_file.read_text())
-    saved_nested = saved_all["v8_2_nested"]
+    seed_inputs = build_deterministic_seed_inputs()
     workers = max_workers or min(24, os.cpu_count() or 8)
 
     # Phase A: Global Ascendancy x Support x Spirit-Buff Sweep
     pa_tasks = [
         {
             "tier": tk,
-            "nodes": list(saved_nested[tk]["nodes"]),
-            "jewels": list(saved_nested[tk]["jewel_loadout"]),
+            "nodes": list(seed_inputs[tk]["nodes"]),
+            "jewels": list(seed_inputs[tk]["jewels"]),
             "asc_spec": asc,
         }
         for tk in ("early", "mid", "late", "chase")
@@ -1628,8 +1750,8 @@ def optimize_full_v10_pack(
                     "tier": tk,
                     "tag": tag,
                     "cfg": cfg,
-                    "nodes": list(saved_nested[tk]["nodes"]),
-                    "jewels": list(saved_nested[tk]["jewel_loadout"]),
+                    "nodes": list(seed_inputs[tk]["nodes"]),
+                    "jewels": list(seed_inputs[tk]["jewels"]),
                 }
             )
 
@@ -1646,9 +1768,9 @@ def optimize_full_v10_pack(
                 "tag": item["tag"],
                 "is_ci": False,
                 "cfg": item["cfg"],
-                "seed_nodes": list(saved_nested[tk]["nodes"]),
-                "jewels": list(saved_nested[tk]["jewel_loadout"]),
-                "max_rounds": 4,
+                "seed_nodes": list(seed_inputs[tk]["nodes"]),
+                "jewels": list(seed_inputs[tk]["jewels"]),
+                "max_rounds": 5,
             }
         )
         if item["tag"] in ("best_overall", "best_grace_conflux"):
@@ -1658,9 +1780,9 @@ def optimize_full_v10_pack(
                     "tag": f"CI_{item['tag']}",
                     "is_ci": True,
                     "cfg": item["cfg"],
-                    "seed_nodes": list(saved_nested[tk]["nodes"]),
-                    "jewels": list(saved_nested[tk]["jewel_loadout"]),
-                    "max_rounds": 4,
+                    "seed_nodes": list(seed_inputs[tk]["nodes"]),
+                    "jewels": list(seed_inputs[tk]["jewels"]),
+                    "max_rounds": 5,
                 }
             )
     with ProcessPoolExecutor(max_workers=workers) as ex:
@@ -1760,31 +1882,33 @@ def optimize_full_v10_pack(
             "res": jopt_m["eval_result"],
         }
 
-    # Build Act 1-6 campaign progression directly inside Early (strictly 0 respec Act 1->6, 0 Attribute bloat!)
-    camp_nodes = build_nested_campaign(winners["early"]["nodes"])
-    camp_jewels: dict[str, list[dict]] = {}
-    for s in ("1", "2", "3", "4", "5", "6"):
-        socks_s = sorted((n for n in camp_nodes[s] if n in v10.JEWEL_NODES), key=int)
-        if s == "1":
-            camp_jewels[s] = []
-        else:
-            camp_jewels[s] = [v7sim.serialize_jewel(campaign_1mod_jewel_for_socket(sn)) for sn in socks_s]
     geom = je.get_default_geometry()
-    for s in ("1", "2", "3", "4", "5", "6"):
-        jws_s = [v7sim.deserialize_jewel(j) for j in camp_jewels[s]]
-        errs = val.validate_campaign_jewel_socket_legality(f"Act {s}", camp_nodes[s], jws_s, geom=geom)
-        if errs:
-            raise RuntimeError(f"Campaign Act {s} jewel legality failed: {errs}")
 
-    if write_results:
-        saved_nested["campaign_nodes"] = {str(k): [str(x) for x in v] for k, v in camp_nodes.items()}
-        saved_nested["campaign_jewels"] = {str(k): list(v) for k, v in camp_jewels.items()}
-        for tk in ("early", "mid", "late", "chase"):
-            w = winners[tk]
-            c = w["cfg"]
+    def _build_nested_for_winners(cur_winners: dict[str, dict]) -> tuple[dict, dict, dict]:
+        cn = build_nested_campaign(cur_winners["early"]["nodes"])
+        cj: dict[str, list[dict]] = {}
+        for s in ("1", "2", "3", "4", "5", "6"):
+            socks_s = sorted((n for n in cn[s] if n in v10.JEWEL_NODES), key=int)
+            cj[s] = [] if s == "1" else [v7sim.serialize_jewel(campaign_1mod_jewel_for_socket(sn)) for sn in socks_s]
+        for s in ("1", "2", "3", "4", "5", "6"):
+            jws_s = [v7sim.deserialize_jewel(j) for j in cj[s]]
+            errs = val.validate_campaign_jewel_socket_legality(f"Act {s}", cn[s], jws_s, geom=geom)
+            if errs:
+                raise RuntimeError(f"Campaign Act {s} jewel legality failed: {errs}")
+        nested_d: dict = {
+            "campaign_nodes": {str(k): [str(x) for x in v] for k, v in cn.items()},
+            "campaign_jewels": {str(k): list(v) for k, v in cj.items()},
+        }
+        for tk_i in ("early", "mid", "late", "chase"):
+            w = cur_winners[tk_i]
+            c = dict(w["cfg"])
             r = dict(w["res"])
             base_n = sorted(w["nodes"], key=int)
             disc_n = sorted(w.get("disconnected_nodes", ()), key=int)
+            if c["sup"] == "chase_v6_eff2_cc2_vorana_ea2_rigwald2":
+                c["sup"] = "v8_chase_eff2_cc2_vorana_ea2_rig2"
+                r["supports"] = "v8_chase_eff2_cc2_vorana_ea2_rig2"
+            w["cfg"] = c
             r["nodes"] = base_n
             r["jewel_base_nodes"] = base_n
             r["disconnected_nodes"] = disc_n
@@ -1800,62 +1924,132 @@ def optimize_full_v10_pack(
             r["gear_suffix_profile"] = c.get("gear_suffix_profile", "balanced")
             r["ee_support_profile"] = c.get("ee_prof")
             r["ee_quality"] = 20 if c["asc_overrides"].get("use_ee") else 0
-            if c["sup"] == "chase_v6_eff2_cc2_vorana_ea2_rigwald2":
-                c["sup"] = "v8_chase_eff2_cc2_vorana_ea2_rig2"
-                r["supports"] = "v8_chase_eff2_cc2_vorana_ea2_rig2"
-            saved_nested[tk] = r
+            nested_d[tk_i] = r
+        return cn, cj, nested_d
 
-        # Compute exact final 10-stage travel allocation via `builder.plan_10stage_travel_maps_for_results`
-        # and re-evaluate/persist ALL 4 endgame tiers on their exact final travel map (zero Early/Endgame drift!).
-        from sebbuild_poe2.invoker import builder as _inv_b
+    def _eval_on_final_tmap(rec: dict, tk_i: str, tmap_i: dict[str, str]) -> dict | None:
+        jws_f = [v7sim.deserialize_jewel(j) for j in rec["jewel_loadout"]]
+        return v7sim.eval_v7_build(
+            rec["jewel_base_nodes"],
+            rec["variant"],
+            tk_i,
+            rec["supports"],
+            detailed=True,
+            lavianga_roll_pct=75.0,
+            enforce_pool_floor=False,
+            travel_map=tmap_i,
+            jewel_loadout=jws_f,
+            disconnected_nodes=rec.get("disconnected_nodes", ()),
+            amulet_anoint=rec.get("amulet_anoint"),
+            karui_lesson=rec.get("karui_lesson", "kaom"),
+            asc_overrides=rec.get("asc_overrides"),
+            use_solar_amulet=rec.get("use_solar_amulet"),
+            ee_support_profile=rec.get("ee_support_profile"),
+            ee_quality=int(rec.get("ee_quality", 0)),
+            weapon_base=rec.get("weapon_base"),
+            extra_spirit_buff=rec.get("extra_spirit_buff", "none"),
+            gear_suffix_profile=rec.get("gear_suffix_profile", "balanced"),
+        )
 
-        final_tmaps = _inv_b.plan_10stage_travel_maps_for_results(saved_nested)
-        for st_i, tk in ((7, "early"), (8, "mid"), (9, "late"), (10, "chase")):
-            rec = saved_nested[tk]
-            jws_f = [v7sim.deserialize_jewel(j) for j in rec["jewel_loadout"]]
-            r_final = v7sim.eval_v7_build(
-                rec["jewel_base_nodes"],
-                rec["variant"],
-                tk,
-                rec["supports"],
-                detailed=True,
-                lavianga_roll_pct=75.0,
-                enforce_pool_floor=True,
-                travel_map=final_tmaps[st_i],
-                jewel_loadout=jws_f,
-                disconnected_nodes=rec.get("disconnected_nodes", ()),
-                amulet_anoint=rec.get("amulet_anoint"),
-                karui_lesson=rec.get("karui_lesson", "kaom"),
-                asc_overrides=rec.get("asc_overrides"),
-                use_solar_amulet=rec.get("use_solar_amulet"),
-                ee_support_profile=rec.get("ee_support_profile"),
-                ee_quality=int(rec.get("ee_quality", 20)),
-                weapon_base=rec.get("weapon_base"),
-                extra_spirit_buff=rec.get("extra_spirit_buff", "none"),
-                gear_suffix_profile=rec.get("gear_suffix_profile", "balanced"),
+    from sebbuild_poe2.invoker import builder as _inv_b
+
+    # Assemble nested payload and unconditionally replay ALL 4 endgame tiers on the exact final 10-stage
+    # travel allocation (`builder.plan_10stage_travel_maps_for_results`), falling back to the next highest
+    # passing finalist if a razor-edge winner drops below hard acceptance under the constrained travel split.
+    camp_nodes, camp_jewels, new_nested = _build_nested_for_winners(winners)
+    final_tmaps = _inv_b.plan_10stage_travel_maps_for_results(new_nested)
+
+    for st_i, tk in ((7, "early"), (8, "mid"), (9, "late"), (10, "chase")):
+        r_final = _eval_on_final_tmap(new_nested[tk], tk, final_tmaps[st_i])
+        if r_final is None or not passes_hard_acceptance(r_final, tk):
+            # Try remaining passing finalists in leaderboard[tk] (sorted by score) under the exact final travel map
+            alt_rows = sorted(
+                (row for row in leaderboard[tk] if "error" not in row and row is not winners[tk]),
+                key=lambda x: x["score"],
+                reverse=True,
             )
-            if r_final is None or not passes_hard_acceptance(r_final, tk):
-                raise RuntimeError(f"Final travel-map replay failed hard acceptance for {tk}!")
-            for fld in (
-                "score",
-                "offense",
-                "defenses",
-                "sustain",
-                "res",
-                "attrs",
-                "clearing",
-                "spirit",
-                "jewel_eval",
-                "points",
-                "asc_nodes",
-            ):
-                if fld in r_final:
-                    rec[fld] = r_final[fld]
-            rec["jewel_eval_score"] = r_final["score"]
-            winners[tk]["res"] = r_final
-            winners[tk]["score"] = float(r_final["score"])
+            recovered = False
+            for alt in alt_rows:
+                cand_winners = dict(winners)
+                cand_winners[tk] = alt
+                # Preserve Early -> Mid <= 10 respec constraint if swapping early or mid
+                e_s = set(cand_winners["early"]["nodes"]) | set(cand_winners["early"].get("disconnected_nodes", ()))
+                m_s = set(cand_winners["mid"]["nodes"]) | set(cand_winners["mid"].get("disconnected_nodes", ()))
+                if len(e_s - m_s) > 10:
+                    continue
+                cn_alt, cj_alt, nested_alt = _build_nested_for_winners(cand_winners)
+                tmaps_alt = _inv_b.plan_10stage_travel_maps_for_results(nested_alt)
+                r_alt = _eval_on_final_tmap(nested_alt[tk], tk, tmaps_alt[st_i])
+                if r_alt is not None and passes_hard_acceptance(r_alt, tk):
+                    winners[tk] = alt
+                    camp_nodes, camp_jewels, new_nested, final_tmaps = cn_alt, cj_alt, nested_alt, tmaps_alt
+                    r_final = r_alt
+                    recovered = True
+                    break
+            if not recovered:
+                # Re-try replacing any non-ES jewel in `new_nested[tk]` with a tier-legal ES Sapphire on `final_tmaps[st_i]`
+                rec_cur = new_nested[tk]
+                cur_jws = list(rec_cur["jewel_loadout"])
+                for j_idx, j_dict in enumerate(cur_jws):
+                    has_es = j_dict.get("family") == "standard_rare" and any(
+                        m.get("stat_key") == "inc_es" for m in j_dict.get("mods", ())
+                    )
+                    if has_es:
+                        continue
+                    trial_jws = list(cur_jws)
+                    trial_jws[j_idx] = v7sim.serialize_jewel(_baseline_rare_jewel(tk, j_dict["socket_nid"]))
+                    rec_try = dict(rec_cur)
+                    rec_try["jewel_loadout"] = trial_jws
+                    rec_try["disconnected_nodes"] = []
+                    r_try = _eval_on_final_tmap(rec_try, tk, final_tmaps[st_i])
+                    if r_try is not None and passes_hard_acceptance(r_try, tk):
+                        rec_cur["jewel_loadout"] = trial_jws
+                        rec_cur["disconnected_nodes"] = []
+                        winners[tk]["jewel_loadout"] = trial_jws
+                        winners[tk]["disconnected_nodes"] = []
+                        r_final = r_try
+                        recovered = True
+                        break
+            if not recovered:
+                diag = (
+                    "None (attrs/legality)"
+                    if r_final is None
+                    else f"pool={r_final['defenses']['pool']}/{v7sim.POOL_FLOORS[tk]}, sustain={r_final['sustain']}"
+                )
+                raise RuntimeError(f"Final travel-map replay failed hard acceptance for {tk}: {diag}")
 
-        saved_all["v8_2_nested"] = saved_nested
+        rec = new_nested[tk]
+        # Apply ALL computed `r_final` fields (including `bossing`, `conditional_uptimes`, `notables`, etc.)
+        # and overlay preserved structural metadata so zero stale pre-replay fields survive.
+        merged_rec = dict(r_final)
+        merged_rec.update(
+            {
+                "nodes": list(rec["nodes"]),
+                "jewel_base_nodes": list(rec["jewel_base_nodes"]),
+                "disconnected_nodes": list(rec["disconnected_nodes"]),
+                "jewel_loadout": list(rec["jewel_loadout"]),
+                "jewel_eval_score": float(r_final["score"]),
+                "ascendancy_key": rec["ascendancy_key"],
+                "asc_overrides": dict(rec["asc_overrides"]),
+                "use_solar_amulet": bool(rec["use_solar_amulet"]),
+                "amulet_anoint": rec["amulet_anoint"],
+                "karui_lesson": rec["karui_lesson"],
+                "weapon_base": rec["weapon_base"],
+                "extra_spirit_buff": rec["extra_spirit_buff"],
+                "gear_suffix_profile": rec.get("gear_suffix_profile", "balanced"),
+                "ee_support_profile": rec.get("ee_support_profile"),
+                "ee_quality": int(rec.get("ee_quality", 0)),
+                "travel_map": dict(final_tmaps[st_i]),
+            }
+        )
+        new_nested[tk] = merged_rec
+        winners[tk]["res"] = merged_rec
+        winners[tk]["score"] = float(r_final["score"])
+
+    if write_results:
+        res_file = results_path or P.INVOKER_RESULTS_JSON
+        saved_all = json.loads(res_file.read_text()) if res_file.exists() else {}
+        saved_all["v8_2_nested"] = new_nested
         res_file.write_text(json.dumps(saved_all, indent=2) + "\n")
 
     print(f"Completed full reproducible Invoker v10.0.0 optimization in {time.time() - t0:.1f}s")
@@ -1864,6 +2058,7 @@ def optimize_full_v10_pack(
         "leaderboard": leaderboard,
         "campaign_nodes": camp_nodes,
         "campaign_jewels": camp_jewels,
+        "nested": new_nested,
     }
 
 

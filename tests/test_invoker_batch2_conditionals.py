@@ -312,7 +312,13 @@ def test_chakra_of_thought_toggles_as_on_low_mana_and_applies_capped_mom():
     chase_sup = v8["chase"].get("supports", "v8_chase_eff2_cc2_vorana_ea2_rig2")
     chase_nodes_no_chakra = [n for n in v8["chase"]["nodes"] if n != "29306"]
     r_base = v7sim.eval_v7_build(
-        chase_nodes_no_chakra, "v8_ele_honed", "chase", chase_sup, detailed=True, lavianga_roll_pct=75.0
+        chase_nodes_no_chakra,
+        "v8_ele_honed",
+        "chase",
+        chase_sup,
+        detailed=True,
+        lavianga_roll_pct=60.0,
+        amulet_anoint="Celestial Concoction",
     )
     r_ch_hi = v7sim.eval_v7_build(
         chase_nodes_no_chakra + ["29306"],
@@ -320,7 +326,8 @@ def test_chakra_of_thought_toggles_as_on_low_mana_and_applies_capped_mom():
         "chase",
         chase_sup,
         detailed=True,
-        lavianga_roll_pct=75.0,
+        lavianga_roll_pct=60.0,
+        amulet_anoint="Celestial Concoction",
     )
     # 100% Lavianga roll zeroes flask mana recovery so Mana collapses below 35% (Low Mana!)
     r_ch_lo = v7sim.eval_v7_build(
@@ -330,6 +337,7 @@ def test_chakra_of_thought_toggles_as_on_low_mana_and_applies_capped_mom():
         chase_sup,
         detailed=True,
         lavianga_roll_pct=100.0,
+        amulet_anoint="Celestial Concoction",
     )
     assert r_base and r_ch_hi and r_ch_lo
 
@@ -352,13 +360,17 @@ def test_mom_never_bypasses_static_life_plus_es_defense_pool_floor():
     v8 = _v8_nested()
     e = v8["early"]
     e_jws = [v7sim.deserialize_jewel(d) for d in e.get("jewel_loadout", ())]
-    drop_es = {"18314"}
-    early_stripped = [n for n in e["nodes"] if n not in drop_es] + ["29306"]
+    drop_es = {n for n in e["nodes"] if v7sim.V7_NODE_STATS.get(n, {}).get("es_pct", 0.0) >= 24.0}
+    drop_one = {min(drop_es, key=int)} if drop_es else {"18314"}
+    early_stripped = [n for n in e["nodes"] if n not in drop_one] + (["29306"] if "29306" not in e["nodes"] else [])
     kw = {
         "amulet_anoint": e.get("amulet_anoint", "Patient Barrier"),
         "karui_lesson": e.get("karui_lesson", "kaom"),
         "asc_overrides": e.get("asc_overrides"),
         "use_solar_amulet": e.get("use_solar_amulet"),
+        "weapon_base": e.get("weapon_base"),
+        "extra_spirit_buff": e.get("extra_spirit_buff", "none"),
+        "gear_suffix_profile": e.get("gear_suffix_profile", "balanced"),
         "jewel_loadout": e_jws,
     }
     r_unfiltered = v7sim.eval_v7_build(
@@ -579,11 +591,12 @@ def test_killer_instinct_agile_succession_and_dizzying_sweep():
     # Agile Succession: 0% in static pre-hit defenses, +30% in active combat EV only!
     v8 = _v8_nested()
     chase_nodes = list(v8["chase"]["nodes"])
+    chase_no_ag = [n for n in chase_nodes if n != "56493"]
     r_base = v7sim.eval_v7_build(
-        chase_nodes, "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True
+        chase_no_ag, "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True
     )
     r_ag = v7sim.eval_v7_build(
-        chase_nodes + ["56493"], "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True
+        chase_no_ag + ["56493"], "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True
     )
     assert r_base and r_ag
     assert r_ag["defenses"]["ev_static"] == r_base["defenses"]["ev_static"]

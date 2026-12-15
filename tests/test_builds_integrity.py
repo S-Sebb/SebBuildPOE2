@@ -159,6 +159,8 @@ def test_invoker_pack_schema_topology_and_legality():
 
         for sk in doc["skills"]:
             sid = sk["id"]
+            if not sk["support_skills"] and sid == "Metadata/Items/Gem/SkillGemAttrition":
+                continue
             sfile = (
                 P.POE2DB_DIR / "Dagger_Stab.txt"
                 if sid == "Metadata/Items/Gem/SkillGemPlayerDefaultDaggerDagger"

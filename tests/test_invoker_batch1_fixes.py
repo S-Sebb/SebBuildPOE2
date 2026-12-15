@@ -202,7 +202,7 @@ def test_freeze_buildup_shock_chance_and_first_principle_parsing():
     exp_frz = sum(v7sim.get_invoker_node_stats(n).get("freeze_buildup_inc", 0.0) for n in cn)
     exp_shk = sum(v7sim.get_invoker_node_stats(n).get("shock_chance_inc", 0.0) for n in cn)
     assert exp_frz > 0.0 and exp_shk > 0.0
-    r = v7sim.eval_v7_build(cn, "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True)
+    r = v7sim.eval_v7_build(cn, "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True)
     assert r is not None
     assert r["offense"]["freeze_buildup_inc"] == pytest.approx(exp_frz)
     assert r["offense"]["shock_chance_inc"] == pytest.approx(exp_shk)
@@ -213,7 +213,7 @@ def test_freeze_buildup_shock_chance_and_first_principle_parsing():
         for k in saved:
             v7sim.V7_NODE_STATS[k]["freeze_buildup_inc"] = 0.0
         r_no_frz = v7sim.eval_v7_build(
-            v8["chase"]["nodes"], "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True
+            v8["chase"]["nodes"], "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True
         )
         assert r_no_frz is not None
         assert r["offense"]["freezes_ss"] > r_no_frz["offense"]["freezes_ss"]

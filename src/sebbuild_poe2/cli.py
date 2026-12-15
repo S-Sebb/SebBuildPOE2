@@ -56,7 +56,18 @@ def main(argv: list[str] | None = None) -> int:
     p_build.add_argument("--no-upload", action="store_true", help="Skip poe.ninja upload and reuse existing link")
 
     p_opt = sub.add_parser("optimize", help="Run full discrete-event passive tree optimization")
-    p_opt.add_argument("target", choices=["invoker", "maa"])
+    p_opt.add_argument("target", choices=["invoker", "maa", "all"])
+    p_opt.add_argument(
+        "--write",
+        action="store_true",
+        help="Persist winning Invoker optimization results to data/results/invoker_results.json",
+    )
+    p_opt.add_argument(
+        "--workers",
+        type=int,
+        default=None,
+        help="Max worker processes for Invoker optimization (default: min(24, cpu_count))",
+    )
 
     p_ver = sub.add_parser("version", help="Print project version and per-build manifest versions")
     p_ver.add_argument("--json", action="store_true", help="Output version metadata as JSON")
@@ -84,11 +95,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "optimize":
-        if args.target == "invoker":
+        if args.target in ("invoker", "all"):
             from sebbuild_poe2.invoker import optimizer as inv_opt
 
-            inv_opt.main()
-        else:
+            inv_opt.main(max_workers=args.workers, write_results=args.write)
+        if args.target in ("maa", "all"):
             from sebbuild_poe2.maa_sword import optimizer as maa_opt
 
             maa_opt.main()
