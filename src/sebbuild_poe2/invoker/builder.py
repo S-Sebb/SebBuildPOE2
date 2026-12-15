@@ -75,6 +75,8 @@ GEM_ATTR_PROFILE: dict[str, tuple[int, str, str, str]] = {
     name: gm.get_gem_meta(name, meta=_ALL_GEM_META).attr_profile for name in _INVOKER_ACTIVE_SKILLS
 }
 _ASC_GRANTED_SKILLS: frozenset[str] = frozenset({"Unbound Avatar", "Meditate", "Elemental Expression"})
+# Ascendancy-granted skills with NO quality stat in PoE2 1.0 (Elemental Expression has 0-20% CDR quality!)
+_ASC_ZERO_Q_SKILLS: frozenset[str] = frozenset({"Unbound Avatar", "Meditate"})
 
 
 def max_legal_gem_lv(
@@ -528,25 +530,33 @@ def stage_skill_bar(stage: int, res_stage: dict | None = None) -> list[tuple[str
         if stage == 10
         else "<orange>{60 SPIRIT (20% Quality):} 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness from ordinary 20Q)."
     )
-    wd_sups = ["Her Declaration", "Pin"] if stage >= 9 else ["Pin"]
+    res_off = (res_stage or {}).get("offense") or {}
+    res_spirit = (res_stage or {}).get("spirit") or {}
+    her_decl_on = bool(res_spirit.get("her_decl", stage >= 9)) if res_spirit else (stage >= 9)
+    wd_sups = ["Her Declaration", "Pin"] if her_decl_on else ["Pin"]
     wd_note = (
         "<green>{60 SPIRIT (30 base + 30 Her Declaration) — CAP AT LV14 (103 Dex):} 30% more Evasion + 4s Intimidate (+10% dmg taken) on entering pack Presence or exiting Shroud Stealth."
-        if stage >= 9
+        if her_decl_on
         else "<green>{30 SPIRIT — CAP AT LV14 (103 Dex):} Gives the full 30% more Evasion at 3 stages without needing 157 Dex."
     )
     shroud_lv = {7: 17, 8: 19, 9: 20, 10: 20}[stage]
     shroud_end_note = (
         f"<rgb(110, 195, 255)>{{STEALTH & GLORY (Lv{shroud_lv} + 20Q = +20% Shade Life, 9s base CD):}} +10 Darkness (+15 Glory w/ Rune of Renown); exiting Stealth refreshes Her Declaration."
-        if stage >= 9
+        if her_decl_on
         else f"<rgb(110, 195, 255)>{{STEALTH & GLORY (Lv{shroud_lv} + 20Q = +20% Shade Life, 9s base CD):}} +10 Darkness per Stealth (+15 Glory w/ Rune of Renown in Mid+)."
     )
     whisp_end_note = (
-        f"<orange>{{ECLIPSE OPENER (4.3s CD{vaaled_tag}):}} Cast right before Eclipse (+60% Extra Chaos on your opening strikes)."
+        f"<orange>{{ECLIPSE OPENER (4.3s CD{vaaled_tag}):}} Cast right before Eclipse (+59-60% Extra Chaos from all damage on empowered opening strikes)."
         if stage == 10
-        else "<orange>{ECLIPSE OPENER (4.3s CD):} Cast right before Eclipse (+56-59% Extra Chaos on your opening strikes)."
+        else "<orange>{ECLIPSE OPENER (4.3s CD):} Cast right before Eclipse (+56-59% Extra Chaos from all damage on empowered opening strikes)."
     )
     skills: list[tuple[str, list[str], str]] = [("Shadow Assault", sa_sups, sa_note)]
-    if stage >= 8:
+    res_asc = {str(n) for n in (res_stage or {}).get("asc_nodes", ())}
+    res_vcfg = v7sim.V7_VARIANTS.get(str((res_stage or {}).get("variant") or ""), {})
+    has_unbound = (
+        ("64031" in res_asc) if res_asc else (bool(res_vcfg.get("use_unbound", False)) if res_vcfg else (stage >= 8))
+    )
+    if has_unbound:
         skills.append(
             (
                 "Unbound Avatar",
@@ -554,13 +564,26 @@ def stage_skill_bar(stage: int, res_stage: dict | None = None) -> list[tuple[str
                 f"<orange>{{ASCENDANCY BURST (0% Quality, {unb_dur_stage:.2f}s dur / 8.6s CD):}} Swap 2 Asc pts from I am the Thunder at Mid+ — pop with Eclipse for +50% more Ele Damage on ALL Triple-Ele Shade Dashes!",
             )
         )
-    if res_stage and (res_stage.get("use_ee") or res_stage.get("ee_supports")):
-        ee_sups = list(res_stage.get("ee_supports") or v7sim.EE_SUPPORT_PROFILES["ee_default_5link"]["supports"])
+    ee_enabled = bool(
+        res_off.get("ee_enabled")
+        or (res_stage or {}).get("use_ee")
+        or ("52448" in res_asc)
+        or bool(res_vcfg.get("use_ee", False))
+        or res_off.get("ee_supports")
+        or (res_stage or {}).get("ee_supports")
+    )
+    if ee_enabled:
+        ee_sups = list(
+            res_off.get("ee_supports")
+            or (res_stage or {}).get("ee_supports")
+            or v7sim.EE_SUPPORT_PROFILES["ee_default_5link"]["supports"]
+        )
+        ee_q_show = int(res_off.get("ee_quality", 20))
         skills.append(
             (
                 "Elemental Expression",
                 ee_sups,
-                "<orange>{TRIGGERED ATTACK (0% Quality, 0.25s base CD):} Triggers Fiery Explosion / Arcing Bolt / Icy Wave on Melee Critical Hits using full weapon + global flat damage.",
+                f"<orange>{{TRIGGERED ATTACK ({ee_q_show}% Quality = +{ee_q_show}% CDR, 0.25s base CD):}} Triggers Fiery Explosion / Arcing Bolt / Icy Wave on Melee Critical Hits using full 5-type weapon + global flat damage.",
             )
         )
     skills.extend(
@@ -752,7 +775,7 @@ def stage_gear_slots(stage: int, early_items, mid_items, late_items, chase_items
             inv_id, sx = "Weapon2", 1
         else:
             inv_id, sx = it.slot, 0
-        req_lv_show = 24 if it.name == "Hinekora's Sight" else it.req_lv
+        req_lv_show = it.req_lv
         slot_lbl = slot_display.get(it.slot, it.slot)
         txt = f"<rgb(110, 195, 255)>{{{slot_lbl}:}} {it.name} ({it.base_name}, Req Lv{req_lv_show}): " + " | ".join(
             lines
@@ -902,6 +925,7 @@ def assert_stage_legal(
     tot_i: int,
     *,
     stage_meta: dict[int, tuple] | None = None,
+    ee_quality: int = 20,
 ) -> tuple[int, tuple[int, int, int]]:
     meta_map = stage_meta if stage_meta is not None else STAGE_META
     name, _, char_lv, _, max_st, sp_cap, _ = meta_map[stage]
@@ -931,8 +955,14 @@ def assert_stage_legal(
 
         cap = 1 if (stage <= 5 and sk_name == "Shroud") else (14 if (sk_name == "Wind Dancer" and stage >= 7) else 20)
         glv = max_legal_gem_lv(sk_name, char_lv, tot_s, tot_d, tot_i, cap_override=cap)
-        is_asc = sk_name in _ASC_GRANTED_SKILLS
-        q = 0 if (is_asc or sk_name == "Dagger Stab" or stage < 7) else 20
+        if sk_name == "Elemental Expression":
+            assert glv <= 20, f"{name}: Elemental Expression Lv{glv} > 20!"
+            q = int(ee_quality)
+            assert 0 <= q <= 20, f"{name}: Elemental Expression quality {q} outside [0, 20]!"
+            is_asc_zero_q = False
+        else:
+            is_asc_zero_q = sk_name in _ASC_ZERO_Q_SKILLS
+            q = 0 if (is_asc_zero_q or sk_name == "Dagger Stab" or stage < 7) else 20
         entries.append(
             gm.SkillBarEntry(
                 name=sk_name,
@@ -940,7 +970,7 @@ def assert_stage_legal(
                 level=glv,
                 quality=q,
                 enabled=not (stage == 1 and sk_name == "Blade of Night"),
-                is_ascendancy_granted=is_asc,
+                is_ascendancy_granted=is_asc_zero_q,
                 spirit_res_mult=res_mult,
                 spirit_inc_eff=res_eff - 1.0,
             )
@@ -1091,7 +1121,12 @@ def generate_pob2_xml(
             else:
                 cap = 20
             glv = max_legal_gem_lv(sk_name, sd["char_lv"], *sd["attrs"], cap_override=cap)
-            q = 0 if (s < 7 or sk_name in _ASC_GRANTED_SKILLS or sk_name == "Dagger Stab") else 20
+            if sk_name == "Elemental Expression":
+                q = int(sd.get("ee_quality", 20))
+            elif s < 7 or sk_name in _ASC_ZERO_Q_SKILLS or sk_name == "Dagger Stab":
+                q = 0
+            else:
+                q = 20
             ws_bind = frozenset({2}) if (s == 10 and sk_name == "Shadow Assault") else frozenset({1, 2})
             skills_specs.append(
                 se.PobSkillSpec(
@@ -1241,10 +1276,38 @@ def main() -> None:
     res_chase_opt = v8_all["chase"]
     camp_nodes = {int(k): sorted(v, key=int) for k, v in v8_all["campaign_nodes"].items()}
 
-    early_items = v7it.build_v7_dagger_loadout("early", use_hinekora=False, weapon_style="triple_ele")
-    mid_items = v7it.build_v7_dagger_loadout("mid", use_hinekora=True, weapon_style="triple_ele")
-    late_items = v7it.build_v7_dagger_loadout("late", use_hinekora=True, weapon_style="triple_ele")
-    chase_items = v7it.build_v7_dagger_loadout("chase", use_hinekora=True, weapon_style="triple_ele")
+    def _resolve_variant(r_opt: dict, default_v: str) -> str:
+        cand = str(r_opt.get("variant") or default_v)
+        return cand if cand in v7sim.V7_VARIANTS else default_v
+
+    def _resolve_ee_profile(r_opt: dict) -> str | None:
+        prof = r_opt.get("ee_support_profile") or (r_opt.get("offense") or {}).get("ee_profile")
+        return str(prof) if (prof and str(prof) in v7sim.EE_SUPPORT_PROFILES) else None
+
+    variant_by_stage = {
+        7: _resolve_variant(res_early_opt, "v8_ele_early"),
+        8: _resolve_variant(res_mid_opt, "v8_ele_honed"),
+        9: _resolve_variant(res_late_opt, "v8_ele_honed"),
+        10: _resolve_variant(res_chase_opt, "v8_ele_honed"),
+    }
+
+    def _build_tier_items(tier_name: str, st_i: int):
+        vcfg = v7sim.V7_VARIANTS[variant_by_stage[st_i]]
+        use_sol = bool(vcfg.get("use_solar_amulet", False))
+        is_early_t = tier_name == "early"
+        return v7it.build_v7_dagger_loadout(
+            tier_name,
+            body_mode="rare_garb" if is_early_t else vcfg["body_mode"],
+            helm_mode="rare_tiara" if is_early_t else vcfg["helm_mode"],
+            use_hinekora=(not is_early_t and not use_sol),
+            weapon_style=vcfg.get("weapon_style", "triple_ele"),
+            use_solar_amulet=use_sol,
+        )
+
+    early_items = _build_tier_items("early", 7)
+    mid_items = _build_tier_items("mid", 8)
+    late_items = _build_tier_items("late", 9)
+    chase_items = _build_tier_items("chase", 10)
 
     custom_jewels_by_stage: dict[int, list[je.Jewel]] = {}
     disc_nodes_by_stage: dict[int, list[str]] = {}
@@ -1369,13 +1432,27 @@ def main() -> None:
         )
 
     tier_cfg = [
-        (7, "early", "v8_ele_early", res_early_opt.get("supports", "v8_eff2_cc2_ea2_rapid2_ib2")),
-        (8, "mid", "v8_ele_honed", res_mid_opt.get("supports", "v8_eff2_cc2_ea2_rapid2_ib2")),
-        (9, "late", "v8_ele_honed", res_late_opt.get("supports", "v8_late_eff2_cc2_vorana_ea2_rapid2")),
-        (10, "chase", "v8_ele_honed", res_chase_opt.get("supports", "v8_chase_eff2_cc2_vorana_ea2_rig2")),
+        (7, "early", variant_by_stage[7], res_early_opt.get("supports", "v8_eff2_cc2_ea2_rapid2_ib2"), res_early_opt),
+        (8, "mid", variant_by_stage[8], res_mid_opt.get("supports", "v8_eff2_cc2_ea2_rapid2_ib2"), res_mid_opt),
+        (
+            9,
+            "late",
+            variant_by_stage[9],
+            res_late_opt.get("supports", "v8_late_eff2_cc2_vorana_ea2_rapid2"),
+            res_late_opt,
+        ),
+        (
+            10,
+            "chase",
+            variant_by_stage[10],
+            res_chase_opt.get("supports", "v8_chase_eff2_cc2_vorana_ea2_rig2"),
+            res_chase_opt,
+        ),
     ]
     res_by_stage: dict[int, dict] = {}
-    for st_i, tier_k, preset_k, sup_k in tier_cfg:
+    for st_i, tier_k, preset_k, sup_k, r_opt in tier_cfg:
+        ee_prof_k = _resolve_ee_profile(r_opt)
+        ee_q_val = int((r_opt.get("offense") or {}).get("ee_quality", r_opt.get("ee_quality", 20)))
         rr = v7sim.eval_v7_build(
             stages_nodes[st_i],
             preset_k,
@@ -1388,6 +1465,8 @@ def main() -> None:
             enforce_pool_floor=True,
             jewel_loadout=custom_jewels_by_stage.get(st_i) or None,
             disconnected_nodes=disc_nodes_by_stage.get(st_i) or None,
+            ee_support_profile=ee_prof_k,
+            ee_quality=ee_q_val,
         )
         assert_endgame_defense_floor(tier_k, rr)
         assert (
@@ -1400,33 +1479,43 @@ def main() -> None:
             stages_nodes[st_i],
             travel_maps[st_i],
             stage_meta[st_i][6],
+            asc_nodes=rr["asc_nodes"],
             custom_jewels=custom_jewels_by_stage.get(st_i),
             disconnected_nodes=disc_nodes_by_stage.get(st_i),
         )
         assert (bs, bd, bi) == (rr["attrs"]["str"], rr["attrs"]["dex"], rr["attrs"]["int"]), (
             f"{tier_k} attr mismatch: build={(bs, bd, bi)} vs sim={(rr['attrs']['str'], rr['attrs']['dex'], rr['attrs']['int'])}"
         )
-        if custom_jewels_by_stage.get(st_i):
-            t_sp = list(stage_meta[st_i])
-            t_sp[5] = rr["spirit"]["avail"]
-            stage_meta[st_i] = tuple(t_sp)
+        t_sp = list(stage_meta[st_i])
+        t_sp[5] = rr["spirit"]["avail"]
+        stage_meta[st_i] = tuple(t_sp)
         res_by_stage[st_i] = rr
 
     stages_data = []
     for s in range(1, 11):
         name, fname, char_lv, asc_key, _max_st, sp_cap, g_attrs = stage_meta[s]
         reg_nodes = stages_nodes[s]
-        asc_nodes = ASC_STAGES[asc_key]
+        if s in res_by_stage:
+            asc_nodes = list(res_by_stage[s]["asc_nodes"])
+            asc_ok, asc_err = v7sim.validate_ascendancy_tree(asc_nodes, max_points=8)
+            assert asc_ok, f"Stage {s} illegal ascendancy: {asc_err}"
+            ee_q_stage = int(res_by_stage[s]["offense"].get("ee_quality", 20))
+        else:
+            asc_nodes = ASC_STAGES[asc_key]
+            ee_q_stage = 0
         tmap = travel_maps[s]
         sbar = stage_skill_bar(s, res_stage=res_by_stage.get(s))
         tot_s, tot_d, tot_i = calc_stage_attrs(
             reg_nodes,
             tmap,
             g_attrs,
+            asc_nodes=asc_nodes,
             custom_jewels=custom_jewels_by_stage.get(s),
             disconnected_nodes=disc_nodes_by_stage.get(s),
         )
-        sp_used, sup_pool = assert_stage_legal(s, sbar, tot_s, tot_d, tot_i, stage_meta=stage_meta)
+        sp_used, sup_pool = assert_stage_legal(
+            s, sbar, tot_s, tot_d, tot_i, stage_meta=stage_meta, ee_quality=ee_q_stage
+        )
         assert_no_self_equip_gaps(s, char_lv, (tot_s, tot_d, tot_i), items_list=items_by_stage.get(s))
         stages_data.append(
             {
@@ -1440,6 +1529,7 @@ def main() -> None:
                 "custom_jewels": custom_jewels_by_stage.get(s, []),
                 "travel_map": tmap,
                 "sbar": sbar,
+                "ee_quality": ee_q_stage,
                 "attrs": (tot_s, tot_d, tot_i),
                 "sp_used": sp_used,
                 "sp_cap": sp_cap,

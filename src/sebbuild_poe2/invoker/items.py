@@ -86,6 +86,7 @@ def build_v7_dagger_loadout(
     anoint_name: str = "Celestial Concoction",
     ring2_nirvana: bool = True,
     weapon_style: str = "phys",
+    use_solar_amulet: bool = False,
 ) -> list[LiteralItem]:
     """Build a PoE2 1.0 Invoker Dagger loadout across Early/Mid/Late/Chase with Sorrowshroud/Fidelio support."""
     t = tier.strip().lower()
@@ -99,7 +100,7 @@ def build_v7_dagger_loadout(
     if t == "early":
         return dit.build_dagger_loadout(
             tier="early",
-            use_solar_amulet=False,
+            use_solar_amulet=use_solar_amulet,
             anoint_name=anoint_name,
             early_lv75=True,
             use_hinekora=False,
@@ -109,9 +110,9 @@ def build_v7_dagger_loadout(
 
     items = dit.build_dagger_loadout(
         tier=t,
-        use_solar_amulet=False,
+        use_solar_amulet=use_solar_amulet,
         anoint_name=anoint_name,
-        use_hinekora=use_hinekora,
+        use_hinekora=False if use_solar_amulet else use_hinekora,
         ring2_nirvana=ring2_nirvana,
         weapon_style=weapon_style,
     )

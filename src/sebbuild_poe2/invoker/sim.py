@@ -21,7 +21,7 @@ import json
 import math
 import os
 import tempfile
-from collections import defaultdict
+from collections import defaultdict, deque
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -70,6 +70,8 @@ __all__ = [
     "get_invoker_node_stats",
     "meets_defense_pool_floor",
     "serialize_jewel",
+    "step_ee_cooldown_prob",
+    "validate_ascendancy_tree",
 ]
 
 OUT_JSON = str(_P.INVOKER_RESULTS_JSON)
@@ -113,11 +115,43 @@ ASC_NODES_V6 = ["9994", "25434", "23587", "44357", "63713", "57181", "52448", "2
 ASC_NODES_V7_THUNDER = ["9994", "25434", "23587", "17268", "7621", "44357", "63713", "23415", "8143"]
 ASC_NODES_V7_NONCHASE = ["9994", "25434", "23587", "29133", "64031", "44357", "63713", "23415", "8143"]
 ASC_NODES_V7_CHASE = ["9994", "25434", "23587", "29133", "64031", "27686", "12876", "23415", "8143"]
-ASC_NODES_EE_UNBOUND = ["9994", "25434", "23587", "29133", "64031", "57181", "52448", "23415", "8143"]
+# Verified connected 8-pt Invoker ascendancies (`data/reference/tree-1.0.0.json`: 63713 -> 57181 -> 52448 required for EE!)
+ASC_NODES_EE_UNBOUND = ["9994", "25434", "23587", "29133", "64031", "44357", "63713", "57181", "52448"]
 ASC_NODES_EE_PROTECT = ["9994", "44357", "63713", "57181", "52448", "23415", "8143", "16100", "65173"]
 ASC_NODES_PROTECT_UNBOUND = ["9994", "25434", "23587", "29133", "64031", "23415", "8143", "16100", "65173"]
-ASC_NODES_THUNDER_EE = ["9994", "25434", "23587", "17268", "7621", "57181", "52448", "23415", "8143"]
+ASC_NODES_THUNDER_EE = ["9994", "17268", "7621", "44357", "63713", "57181", "52448", "23415", "8143"]
+ASC_NODES_EE_MEDITATE = ["9994", "44357", "63713", "57181", "52448", "27686", "12876", "23415", "8143"]
 ASC_NODES_BLIZZ_PROTECT_SUNDER = ["9994", "25434", "23587", "44357", "63713", "23415", "8143", "16100", "65173"]
+ASC_NODES_THUNDER_UNBOUND_GRACE = ["9994", "17268", "7621", "55611", "64031", "44357", "63713", "23415", "8143"]
+
+
+def validate_ascendancy_tree(asc_nodes: Sequence[str], *, max_points: int = 8) -> tuple[bool, str]:
+    """Verify an Invoker ascendancy allocation is connected to root ``9994`` and within ``max_points``."""
+    ids = [str(n) for n in asc_nodes]
+    node_set = set(ids)
+    if "9994" not in node_set:
+        return False, "Missing Invoker ascendancy root '9994'"
+    spent = len(node_set - {"9994"})
+    if spent > max_points:
+        return False, f"Ascendancy spends {spent} points > max {max_points}"
+    for nid in node_set:
+        if nid not in v10.RAW_NODES:
+            return False, f"Unknown ascendancy node {nid!r}"
+    # BFS connectivity from 9994 using undirected tree-1.0.0.json edges restricted to node_set
+    seen: set[str] = {"9994"}
+    q: deque[str] = deque(["9994"])
+    while q:
+        cur = q.popleft()
+        raw = v10.RAW_NODES[cur]
+        neighbors = {str(x) for x in raw.get("out", ())} | {str(x) for x in raw.get("in", ())}
+        for nb in neighbors:
+            if nb in node_set and nb not in seen:
+                seen.add(nb)
+                q.append(nb)
+    disconnected = sorted(node_set - seen)
+    if disconnected:
+        return False, f"Disconnected Invoker ascendancy node(s): {disconnected}"
+    return True, ""
 
 
 def _asc_nodes_for_flags(
@@ -137,7 +171,8 @@ def _asc_nodes_for_flags(
     if use_thunder:
         nodes.extend(["17268", "7621"])
     if use_unbound:
-        nodes.extend(["29133", "64031"])
+        # 64031 connects via 29133 from Blizzard (23587) or via 55611 from Thunder (7621)
+        nodes.extend(["55611", "64031"] if (use_thunder and not use_blizzard) else ["29133", "64031"])
     if use_sunder:
         nodes.extend(["44357", "63713"])
     if use_ee:
@@ -243,23 +278,26 @@ V7_VARIANTS: dict[str, dict] = {
         "uses_clarity2": True,
         "weapon_style": "triple_ele",
     },
-    # PoE2 1.0 Open Competition Presets (EE, Protect, Unbound, Sunder, Thunder)
+    # PoE2 1.0 Open Competition Presets — EVERY preset is 100% connected & <=8 pts (`tree-1.0.0.json`!)
+    # Note: `52448 (...and Scatter Them to the Winds)` strictly requires `63713 (Sunder my Enemies)`.
     "v10_ee_unbound": {
-        "label": "Invoker 1.0 Triple-Ele (Blizzard + Unbound + EE + Grace)",
+        "label": "Invoker 1.0 Triple-Ele (Blizzard + Unbound + Sunder + EE | Solar Amulet)",
         "body_mode": "rare_garb",
         "helm_mode": "rare_tiara",
         "use_blizzard": True,
         "use_unbound": True,
         "use_ee": True,
         "use_thunder": False,
-        "use_sunder": False,
-        "use_grace": True,
+        "use_sunder": True,
+        "use_grace": False,
         "use_protect": False,
+        "use_meditate": False,
         "use_meditate_chase": False,
+        "use_solar_amulet": True,
         "shroud_1charge": True,
-        "uses_her_decl": True,
+        "uses_her_decl": False,
         "uses_cloak": False,
-        "uses_clarity2": True,
+        "uses_clarity2": False,
         "weapon_style": "triple_ele",
     },
     "v10_ee_sunder": {
@@ -273,6 +311,7 @@ V7_VARIANTS: dict[str, dict] = {
         "use_sunder": True,
         "use_grace": True,
         "use_protect": False,
+        "use_meditate": False,
         "use_meditate_chase": False,
         "shroud_1charge": True,
         "uses_her_decl": True,
@@ -291,6 +330,7 @@ V7_VARIANTS: dict[str, dict] = {
         "use_sunder": True,
         "use_grace": True,
         "use_protect": True,
+        "use_meditate": False,
         "use_meditate_chase": False,
         "shroud_1charge": True,
         "uses_her_decl": True,
@@ -309,6 +349,7 @@ V7_VARIANTS: dict[str, dict] = {
         "use_sunder": False,
         "use_grace": True,
         "use_protect": True,
+        "use_meditate": False,
         "use_meditate_chase": False,
         "shroud_1charge": True,
         "uses_her_decl": True,
@@ -317,19 +358,77 @@ V7_VARIANTS: dict[str, dict] = {
         "weapon_style": "triple_ele",
     },
     "v10_thunder_ee": {
-        "label": "Invoker 1.0 Triple-Ele (Blizzard + Thunder + EE + Grace)",
+        "label": "Invoker 1.0 Triple-Ele (Thunder + Sunder + EE + Grace)",
+        "body_mode": "rare_garb",
+        "helm_mode": "rare_tiara",
+        "use_blizzard": False,
+        "use_unbound": False,
+        "use_ee": True,
+        "use_thunder": True,
+        "use_sunder": True,
+        "use_grace": True,
+        "use_protect": False,
+        "use_meditate": False,
+        "use_meditate_chase": False,
+        "shroud_1charge": True,
+        "uses_her_decl": True,
+        "uses_cloak": False,
+        "uses_clarity2": True,
+        "weapon_style": "triple_ele",
+    },
+    "v10_ee_meditate": {
+        "label": "Invoker 1.0 Triple-Ele (Sunder + EE + Meditate + Grace)",
+        "body_mode": "rare_garb",
+        "helm_mode": "rare_tiara",
+        "use_blizzard": False,
+        "use_unbound": False,
+        "use_ee": True,
+        "use_thunder": False,
+        "use_sunder": True,
+        "use_grace": True,
+        "use_protect": False,
+        "use_meditate": True,
+        "use_meditate_chase": False,
+        "shroud_1charge": True,
+        "uses_her_decl": True,
+        "uses_cloak": False,
+        "uses_clarity2": True,
+        "weapon_style": "triple_ele",
+    },
+    "v10_blizz_protect_sunder": {
+        "label": "Invoker 1.0 Triple-Ele (Blizzard + Sunder + Grace + Protect)",
         "body_mode": "rare_garb",
         "helm_mode": "rare_tiara",
         "use_blizzard": True,
         "use_unbound": False,
-        "use_ee": True,
-        "use_thunder": True,
-        "use_sunder": False,
+        "use_ee": False,
+        "use_thunder": False,
+        "use_sunder": True,
         "use_grace": True,
-        "use_protect": False,
+        "use_protect": True,
+        "use_meditate": False,
         "use_meditate_chase": False,
         "shroud_1charge": True,
-        "uses_her_decl": False,
+        "uses_her_decl": True,
+        "uses_cloak": False,
+        "uses_clarity2": True,
+        "weapon_style": "triple_ele",
+    },
+    "v10_thunder_unbound_grace": {
+        "label": "Invoker 1.0 Triple-Ele (Thunder + Unbound + Sunder + Grace)",
+        "body_mode": "rare_garb",
+        "helm_mode": "rare_tiara",
+        "use_blizzard": False,
+        "use_unbound": True,
+        "use_ee": False,
+        "use_thunder": True,
+        "use_sunder": True,
+        "use_grace": True,
+        "use_protect": False,
+        "use_meditate": False,
+        "use_meditate_chase": False,
+        "shroud_1charge": True,
+        "uses_her_decl": True,
         "uses_cloak": False,
         "uses_clarity2": True,
         "weapon_style": "triple_ele",
@@ -675,6 +774,9 @@ ASC_STATS_BY_SET: dict[str, dict[str, float]] = {
     "ee_protect": _agg_asc(ASC_NODES_EE_PROTECT),
     "protect_unbound": _agg_asc(ASC_NODES_PROTECT_UNBOUND),
     "thunder_ee": _agg_asc(ASC_NODES_THUNDER_EE),
+    "ee_meditate": _agg_asc(ASC_NODES_EE_MEDITATE),
+    "blizz_protect_sunder": _agg_asc(ASC_NODES_BLIZZ_PROTECT_SUNDER),
+    "thunder_unbound_grace": _agg_asc(ASC_NODES_THUNDER_UNBOUND_GRACE),
 }
 
 
@@ -685,15 +787,17 @@ def _norm_v7_gear(
     weapon_style: str = "phys",
     *,
     include_jewels: bool = True,
+    use_solar_amulet: bool = False,
 ) -> dict:
     its = v7it.build_v7_dagger_loadout(
         tier=tier,
         body_mode=body_mode,
         helm_mode=helm_mode,
-        use_hinekora=(tier != "early"),
+        use_hinekora=(tier != "early" and not use_solar_amulet),
         anoint_name="Celestial Concoction",
         ring2_nirvana=(tier != "early"),
         weapon_style=weapon_style,
+        use_solar_amulet=use_solar_amulet,
     )
     if not include_jewels:
         its = [it for it in its if not it.slot.startswith("Jewel")]
@@ -794,7 +898,34 @@ for _t in ("early", "mid", "late", "chase"):
         _bm = "rare_garb" if _t == "early" else _vc["body_mode"]
         _hm = "rare_tiara" if _t == "early" else _vc["helm_mode"]
         _ws = _vc.get("weapon_style", "phys")
-        V7_GEAR_CACHE_NO_JEWELS[(_t, _vk)] = V7_GEAR_CACHE_NO_JEWELS[(_t, _bm, _hm, _ws)]
+        _sol = bool(_vc.get("use_solar_amulet", False))
+        if _sol:
+            V7_GEAR_CACHE_NO_JEWELS[(_t, _vk)] = _norm_v7_gear(
+                _t, _bm, _hm, _ws, include_jewels=False, use_solar_amulet=True
+            )
+        else:
+            V7_GEAR_CACHE_NO_JEWELS[(_t, _vk)] = V7_GEAR_CACHE_NO_JEWELS[(_t, _bm, _hm, _ws)]
+
+
+def _get_v7_gear(
+    tier: str,
+    body_mode: str,
+    helm_mode: str,
+    weapon_style: str,
+    *,
+    include_jewels: bool,
+    use_solar_amulet: bool = False,
+) -> dict:
+    tbl = V7_GEAR_CACHE if include_jewels else V7_GEAR_CACHE_NO_JEWELS
+    if not use_solar_amulet:
+        return tbl[(tier, body_mode, helm_mode, weapon_style)]
+    key = (tier, body_mode, helm_mode, weapon_style, "solar")
+    if key not in tbl:
+        tbl[key] = _norm_v7_gear(
+            tier, body_mode, helm_mode, weapon_style, include_jewels=include_jewels, use_solar_amulet=True
+        )
+    return tbl[key]
+
 
 # Jewel pricing / meta / keystone allowlist constants
 INVOKER_META_SKILLS: frozenset[str] = je.DEFAULT_META_SKILLS | frozenset(
@@ -1433,6 +1564,28 @@ def meets_defense_pool_floor(res: Mapping | None, tier: str) -> bool:
     return float(res["defenses"]["pool"]) >= float(floor)
 
 
+def step_ee_cooldown_prob(
+    cd_events: list[tuple[float, float]],
+    now_t: float,
+    cd_s: float,
+    p_swing_crit: float,
+) -> float:
+    """Exact probabilistic Elemental Expression cooldown step across discrete swings.
+
+    Tracks active cooldown probability mass in ``cd_events`` as ``(expires_at, prob_mass)``
+    so partial hit/crit probabilities consume cooldown strictly in proportion to trigger probability
+    (e.g., two 20%-trigger swings inside one cooldown yield ``0.20 + 0.80 * 0.20 = 0.36``).
+    """
+    if cd_events:
+        cd_events[:] = [(exp_t, pm) for exp_t, pm in cd_events if exp_t > now_t + 1e-9]
+    p_busy = sum(pm for _, pm in cd_events)
+    p_ready = max(0.0, 1.0 - p_busy)
+    p_trig = p_ready * max(0.0, min(1.0, float(p_swing_crit)))
+    if p_trig > 0.0:
+        cd_events.append((now_t + cd_s, p_trig))
+    return p_trig
+
+
 def _select_ee_profile(
     sa_supports: Sequence[str],
     ee_profile_key: str | None = None,
@@ -1473,6 +1626,7 @@ def eval_v7_build(
     ee_support_profile: str | None = None,
     ee_quality: int = 20,
     asc_overrides: Mapping[str, bool] | None = None,
+    boss_enemy_power: int = 20,
     _ttk_22m_only: bool = False,
     _skip_uptimes: bool = False,
 ) -> dict | None:
@@ -1490,13 +1644,13 @@ def eval_v7_build(
     use_blizzard = bool(ov.get("use_blizzard", vc.get("use_blizzard", True)))
     use_thunder = bool(ov.get("use_thunder", vc.get("use_thunder", False)))
     use_unbound = bool(ov.get("use_unbound", vc.get("use_unbound", False)))
-    use_sunder = bool(
-        ov.get("use_sunder", vc.get("use_sunder", not vc.get("use_meditate_chase", False) or not is_chase))
-    )
+    meditate_default = bool(vc.get("use_meditate", False) or (vc.get("use_meditate_chase", False) and is_chase))
+    use_meditate = bool(ov.get("use_meditate", meditate_default))
+    sunder_default = False if (vc.get("use_meditate_chase", False) and is_chase) else bool(vc.get("use_sunder", True))
+    use_sunder = bool(ov.get("use_sunder", sunder_default))
     use_ee = bool(ov.get("use_ee", vc.get("use_ee", False)))
     use_grace = bool(ov.get("use_grace", vc.get("use_grace", True)))
     use_protect = bool(ov.get("use_protect", vc.get("use_protect", False)))
-    use_meditate = bool(ov.get("use_meditate", vc.get("use_meditate_chase", False) and is_chase))
 
     # NOTE: Rakiata's Flow does NOT block Sunder my Enemies or penetration!
     # Rakiata inverts positive res first; Sunder/pen only affect positive res (handled via effective_penetration_res).
@@ -1510,13 +1664,21 @@ def eval_v7_build(
         use_protect=use_protect,
         use_meditate=use_meditate,
     )
+    asc_ok, _asc_err = validate_ascendancy_tree(asc_nodes, max_points=8)
+    if not asc_ok:
+        return None
 
     use_custom_jewels = jewel_loadout is not None
     w_style = vc.get("weapon_style", "phys")
-    gear_tbl = V7_GEAR_CACHE_NO_JEWELS if use_custom_jewels else V7_GEAR_CACHE
-    gear = gear_tbl[
-        (tier, "rare_garb" if is_early else vc["body_mode"], "rare_tiara" if is_early else vc["helm_mode"], w_style)
-    ]
+    use_solar = bool(vc.get("use_solar_amulet", False) or (not use_grace and not is_early))
+    gear = _get_v7_gear(
+        tier,
+        "rare_garb" if is_early else vc["body_mode"],
+        "rare_tiara" if is_early else vc["helm_mode"],
+        w_style,
+        include_jewels=not use_custom_jewels,
+        use_solar_amulet=use_solar,
+    )
     mh = gear["mh"]
     g = gear["g"]
 
@@ -1680,13 +1842,18 @@ def eval_v7_build(
     base_st, camp_rew = sc.campaign_ledger(lv, choices=camp_choices)
 
     # Elemental Expression support profile (real 5-support link validated against Lineage uniqueness)
-    _ee_prof_key, ee_prof = _select_ee_profile(sp["supports"], ee_support_profile)
+    ee_prof_key, ee_prof = _select_ee_profile(sp["supports"], ee_support_profile)
 
-    # Attribute requirements (gear + Lv17..20 gems + cumulative +5/support color across ALL skills incl. EE!)
+    # Attribute requirements (gear + Lv17..20 gems + exact cumulative +5/support color across ALL skills incl. EE!)
+    # Utility non-SA supports (builder.stage_skill_bar): Eclipse (Glorious Carnage R + Eff II B),
+    # Shroud (Conceal G + Eff II B + Resilient Shades II R), Whispers (CDR II G + Eff II B),
+    # Herald of Ice (Mag Area II R + Ele Arm II R + Cold Att B), Ghost Dance (Clarity II B),
+    # Wind Dancer (Pin G + Her Declaration R in Late/Chase), Grim Bargain (Dialla's Desire B in Chase),
+    # plus Unbound Avatar (Prolonged Duration II R + CDR II G) when allocated.
     gem_base_lv = 17 if is_early else (19 if tier == "mid" else 20)
-    sup_r = sp["red"] + (ee_prof["red"] if use_ee else 0) + (2 if not is_early else 1)
-    sup_g = sp["green"] + (ee_prof["green"] if use_ee else 0) + 4
-    sup_b = sp["blue"] + (ee_prof["blue"] if use_ee else 0) + 4
+    sup_r = sp["red"] + (ee_prof["red"] if use_ee else 0) + 5 + (1 if use_unbound else 0)
+    sup_g = sp["green"] + (ee_prof["green"] if use_ee else 0) + 3 + (1 if use_unbound else 0)
+    sup_b = sp["blue"] + (ee_prof["blue"] if use_ee else 0) + (5 if is_chase else 4)
     req_s = max(gear["req_str"], 5 * sup_r)
     req_d = max(gear["req_dex"], gm.GEM_DUAL_ATTR[gem_base_lv], 5 * sup_g)
     req_i = max(gear["req_int"], gm.GEM_DUAL_ATTR[gem_base_lv], 5 * sup_b)
@@ -1903,7 +2070,8 @@ def eval_v7_build(
     ecl_lv = min(25, gem_base_lv + prism_skill_bonuses.get("Eclipse", 0))
     shroud_lv = min(33, gem_base_lv + melee_lv + prism_skill_bonuses.get("Shroud", 0))
     unb_lv = min(20, lv // 4 + 1) if lv < 76 else 20  # Ascendancy-granted: Lv20 / 0%Q
-    ee_lv = 20 if lv >= 80 else (18 if lv >= 74 else 17)
+    # FIX #5: Exact PoE2DB level curve for Elemental Expression (Early Lv75 -> Lv17, Mid Lv85 -> Lv19, Late/Chase -> Lv20)
+    ee_lv = gm.max_legal_gem_lv("Elemental Expression", lv, tot_str, tot_dex, tot_int, cap_override=20)
 
     # Darkness & Grim Bargain (FIX #5a: ordinary 20Q = +5% counted Darkness ONLY, ZERO +20% crit below max Darkness!)
     grim_q = mech.get_skill_quality_effects("Grim Bargain", quality=20, gemling_quality=False)
@@ -1914,8 +2082,9 @@ def eval_v7_build(
     dark_more = 1.0 + (eff_dark / 10.0) * dark_inc_per_10 * (1.25 if has_embrace_night_ks else 1.0)
     cloak_guard = int(max_dark * v10.CLOAK_GUARD_PER_DARK.get(grim_lv, 22)) if uses_cloak_tier else 0
 
-    # Shroud & Shades (FIX #5c: ordinary 20Q = +20% Shade Life ONLY, ZERO +20% CDR!)
-    _shroud_q = mech.get_skill_quality_effects("Shroud", quality=20, gemling_quality=False)
+    # Shroud & Shades (FIX #5c & #10: ordinary 20Q = +20% Shade Life ONLY, ZERO +20% CDR; wired into offense report!)
+    shroud_q = mech.get_skill_quality_effects("Shroud", quality=20, gemling_quality=False)
+    shroud_shade_life_mult = 1.0 + float(shroud_q.get("shade_maximum_life_+%", 0)) / 100.0
     shroud_cd = mech.server_tick_cooldown(9.0 / max(0.2, 1.0 + agg["cdr_inc"] / 100.0))
     shades_base = 5 + int(agg["shade_limit"])
     shades_total = shades_base + (1 if g["infinite_shades"] else 0)
@@ -1959,13 +2128,16 @@ def eval_v7_build(
     as_sup_inc = (20.0 if sp["rapid2"] else 0.0) + (-10.0 if sp["rigwald2"] else 0.0)
     base_sa_aps = mh["aps"]
 
-    # Crit chance & Crit Damage Bonus (FIX #2: Hinekora's Sight additive Inevitable Crit; FIX #5d: Shade Dash 20Q cw=0!)
+    # Crit chance & Crit Damage Bonus (FIX #2: Hinekora's Sight additive Inevitable Crit; FIX #5d: Shade Dash 20Q cw=0!;
+    # FIX #8: strictly separate clear-only CritExpectation WITHOUT boss-only cm_boss!)
     inev = bool(g["inev_crit"] and not has_rt_ks)
     cw_stacks = 0  # FIX #5d: Shade Dash ordinary 20Q grants ZERO Critical Weakness stacks!
     base_crit_pct = mh["crit"] + 0.5 * cw_stacks
     inc_crit_uncond = g["inc_crit"] + agg["crit_chance_inc"]
     inc_crit_amb = inc_crit_uncond + g["cc_ambush"] + agg["cc_ambush"]
-    cdb_uncond = 100.0 + g["inc_crit_dmg"] + agg["crit_multi"] + agg["cm_boss"]
+    cdb_clear_uncond = 100.0 + g["inc_crit_dmg"] + agg["crit_multi"]
+    cdb_clear_amb = cdb_clear_uncond + agg["cm_ambush"]
+    cdb_uncond = cdb_clear_uncond + agg["cm_boss"]
     cdb_amb = cdb_uncond + agg["cm_ambush"]
 
     if has_rt_ks:
@@ -1973,6 +2145,8 @@ def eval_v7_build(
         crit_10_amb = 0.0
         crit_exp_norm = mech.CritExpectation(0.0, 1.0, 1.0, 0)
         crit_exp_amb = mech.CritExpectation(0.0, 1.0, 1.0, 0)
+        crit_exp_clear_norm = mech.CritExpectation(0.0, 1.0, 1.0, 0)
+        crit_exp_clear_amb = mech.CritExpectation(0.0, 1.0, 1.0, 0)
     else:
         crit_0 = min(1.0, (base_crit_pct / 100.0) * max(0.0, 1.0 + inc_crit_uncond / 100.0))
         crit_10_amb = min(1.0, (base_crit_pct / 100.0) * max(0.0, 1.0 + inc_crit_amb / 100.0))
@@ -1981,6 +2155,12 @@ def eval_v7_build(
         )
         crit_exp_amb = mech.effective_crit_expectation(
             crit_10_amb, hit_chance, cdb_amb / 100.0, inevitable=inev, accuracy_check=True
+        )
+        crit_exp_clear_norm = mech.effective_crit_expectation(
+            crit_0, hit_chance, cdb_clear_uncond / 100.0, inevitable=inev, accuracy_check=True
+        )
+        crit_exp_clear_amb = mech.effective_crit_expectation(
+            crit_10_amb, hit_chance, cdb_clear_amb / 100.0, inevitable=inev, accuracy_check=True
         )
     cm_boss_amb = 1.0 + cdb_amb / 100.0
 
@@ -1991,6 +2171,9 @@ def eval_v7_build(
     sa_cost = max(1.0, (sa_base_mana * sp["cost_mult"]) / cost_div)
     shroud_cost = max(1.0, (float(v10.SHROUD_MANA.get(shroud_lv, 110)) * 0.60) / cost_div)
     ecl_cost = max(1.0, (float(v10.ECLIPSE_MANA.get(ecl_lv, 116)) * 0.60) / cost_div)
+    # Whispers of the Damned linked with Cooldown Recovery II (1.30x) + Efficiency II (0.60x)
+    whisp_cost = max(1.0, (float(v10.WHISPERS_MANA.get(whisp_lv, 85)) * 0.60 * 1.30) / cost_div)
+    whisp_cd_s = mech.server_tick_cooldown(6.0 / max(0.2, 1.0 + (40.0 + agg["cdr_inc"]) / 100.0))
     ee_cost = max(1.0, (float(v10.EE_MANA.get(ee_lv, 39)) * ee_prof["cost_mult"]) / cost_div) if use_ee else 0.0
 
     # Mana regeneration & Lavianga's Spirits rate (includes Act 3 Clarity +25% Mana Regen & Act 4 Goddess +30% Mana Flask!)
@@ -2030,16 +2213,24 @@ def eval_v7_build(
     }
 
     # Global/type % increased damage & gained-as-extra
+    # FIX #1: _agg_asc(asc_nodes) ALREADY parses Blizzard (+15% extra_cold) & Thunder (+15% extra_light)! Do NOT double-count!
+    # FIX #6: Keep Shadow Assault's skill-local Cold Attunement (+25%) strictly local to SA — NEVER leak into EE!
     inc_atk_base = agg["inc_attack"] + agg["inc_melee"] + agg["inc_dagger"] + agg["inc_area"]
     sa_strike_ad = float(v10.SA_STRIKE_AD.get(sa_lv, v10.SA_STRIKE_AD[max(v10.SA_STRIKE_AD)]))
     sa_dash_ad = float(v10.SA_DASH_AD.get(sa_lv, v10.SA_DASH_AD[max(v10.SA_DASH_AD)]))
-    whisp_extra_ch = float(v10.WHISPERS_EXTRA_CH.get(whisp_lv, 0.49))
-    extra_cold_base = (agg["extra_cold"] + (15.0 if use_blizzard else 0.0) + (25.0 if sp["cold_att"] else 0.0)) / 100.0
-    extra_light_base = (agg["extra_light"] + (15.0 if use_thunder else 0.0)) / 100.0
+    # FIX #4: Whispers of the Damned (`Whispers_of_the_Damned.txt:22-33`) grants Extra Chaos from ALL damage
+    # ONLY on empowered attacks (1 per 10 enemy Power, min 1 if >0 Power, max 5 at >=50 Power; Unique boss = 20 Power -> 2).
+    whisp_q = mech.get_skill_quality_effects("Whispers of the Damned", quality=20, gemling_quality=False)
+    whisp_q_extra = float(whisp_q.get("dark_whispers_cry_gain_all_damage_%_as_chaos", 10)) / 100.0
+    whisp_extra_ch = float(v10.WHISPERS_EXTRA_CH.get(whisp_lv, 0.49)) + whisp_q_extra
+    whisp_emp_per_cast = min(5, max(1, int(boss_enemy_power) // 10)) if int(boss_enemy_power) > 0 else 0
+    extra_cold_global = agg["extra_cold"] / 100.0
+    sa_extra_cold_local = 0.25 if sp["cold_att"] else 0.0
+    extra_light_global = agg["extra_light"] / 100.0
     extra_fire_base = agg["extra_fire"] / 100.0
     extra_chaos_base = agg["extra_chaos"] / 100.0
-    # Post-conversion Phys gained as Extra Chaos (Whispers of Darkness + tree extra_phys_chaos)
-    extra_phys_chaos_frac = whisp_extra_ch + agg["extra_phys_chaos"] / 100.0
+    # Post-conversion Phys gained as Extra Chaos (tree/gear physical-only extra chaos; separate from Whispers all-damage!)
+    extra_phys_chaos_frac = agg["extra_phys_chaos"] / 100.0
 
     # Enemy resistance multiplier helper (Rakiata inverts FIRST; Sunder/pen ONLY affect positive res!)
     pen_ele_frac = (agg.get("pen_ele", 0.0) + jewel_extra.get("pen_ele", 0.0)) / 100.0
@@ -2066,6 +2257,8 @@ def eval_v7_build(
         taken_mult: float,
         cold_taken_add: float,
         boss_ele_res: float = 0.50,
+        whisp_empowered: bool = False,
+        is_clear: bool = False,
     ) -> tuple[float, float, float, float, float, float]:
         """Compute one Shadow Assault hit via ``core.mechanics.resolve_damage_pipeline``.
 
@@ -2078,10 +2271,12 @@ def eval_v7_build(
         )
         gain_from_type = {"physical": {"chaos": extra_phys_chaos_frac}} if extra_phys_chaos_frac > 0.0 else None
         gain_from_all = {
-            "cold": extra_cold_base + (0.30 if (ice_bite_on and sp.get("ice_bite2", False)) else 0.0),
-            "lightning": extra_light_base,
+            "cold": extra_cold_global
+            + sa_extra_cold_local
+            + (0.30 if (ice_bite_on and sp.get("ice_bite2", False)) else 0.0),
+            "lightning": extra_light_global,
             "fire": extra_fire_base,
-            "chaos": extra_chaos_base,
+            "chaos": extra_chaos_base + (whisp_extra_ch if (whisp_empowered and not is_shade) else 0.0),
         }
         inc_common = inc_atk_base + cond_inc_add + (agg["inc_ambush"] if is_ambush else 0.0)
         inc_by_type = {
@@ -2121,7 +2316,10 @@ def eval_v7_build(
             more_by_type=more_by_type,
             global_more=g_more,
         )
-        ce = crit_exp_amb if is_ambush else crit_exp_norm
+        if is_clear:
+            ce = crit_exp_clear_amb if is_ambush else crit_exp_clear_norm
+        else:
+            ce = crit_exp_amb if is_ambush else crit_exp_norm
         p_crit = ce.effective_crit_chance
         crit_mult = ce.damage_multiplier
         rakiata_on = bool(sp["rakiata"])
@@ -2159,11 +2357,16 @@ def eval_v7_build(
 
     if has_rt_ks:
         ee_crit_exp = mech.CritExpectation(0.0, 1.0, 1.0, 0)
+        ee_crit_exp_clear = mech.CritExpectation(0.0, 1.0, 1.0, 0)
     else:
         ee_raw_crit = min(1.0, crit_0 * ee_prof["crit_more"])
         ee_cdb = (cdb_uncond + ee_prof["cdb_inc"]) / 100.0
+        ee_cdb_clear = (cdb_clear_uncond + ee_prof["cdb_inc"]) / 100.0
         ee_crit_exp = mech.effective_crit_expectation(
             ee_raw_crit, hit_chance, ee_cdb, inevitable=inev, accuracy_check=True
+        )
+        ee_crit_exp_clear = mech.effective_crit_expectation(
+            ee_raw_crit, hit_chance, ee_cdb_clear, inevitable=inev, accuracy_check=True
         )
 
     def _compute_ee_trigger_hit(
@@ -2174,22 +2377,29 @@ def eval_v7_build(
         taken_mult: float,
         cold_taken_add: float,
         boss_ele_res: float = 0.50,
+        is_clear: bool = False,
     ) -> tuple[float, float, float, float, float]:
         """Expected damage of ONE Elemental Expression trigger (weighted Str Fire / Int Cold / Dex Light)."""
         if not use_ee:
             return 0.0, 0.0, 0.0, 0.0, 0.0
         tot_d = tot_c = tot_f = tot_l = 0.0
         ee_ele_more = ee_prof["more_ele"] * (sc.UNBOUND_AVATAR_MORE_ELE if unb_on else 1.0)
-        ee_g_more = ee_prof["more_atk_melee"] * ee_prof["low_life_more"] * flesh_less_mults["less_damage"]
+        ee_g_more = (
+            ee_prof["more_atk_melee"]
+            * (1.0 if is_clear else ee_prof["low_life_more"])
+            * flesh_less_mults["less_damage"]
+        )
+        # FIX #6: strictly global extra damage only — Shadow Assault's Cold Attunement NEVER leaks into EE!
         gain_from_all = {
-            "cold": extra_cold_base,
-            "lightning": extra_light_base,
+            "cold": extra_cold_global,
+            "lightning": extra_light_global,
             "fire": extra_fire_base,
             "chaos": extra_chaos_base,
         }
         rakiata_ee = bool(ee_prof["rakiata"])
-        p_c = ee_crit_exp.effective_crit_chance
-        cm_e = ee_crit_exp.damage_multiplier
+        ee_ce = ee_crit_exp_clear if is_clear else ee_crit_exp
+        p_c = ee_ce.effective_crit_chance
+        cm_e = ee_ce.damage_multiplier
 
         for weight, ad_mult, target_el, tag_inc in (
             (w_ee_fire, ee_fire_ad, "fire", agg["inc_area"]),
@@ -2255,9 +2465,12 @@ def eval_v7_build(
         low_life_uptime = min(0.05, 0.05 * (1.0 - full_life_uptime))
     ki_inc = full_life_uptime * agg["inc_atk_full_life"] + low_life_uptime * agg["inc_atk_low_life"]
 
-    # Chronological Boss Simulation (exact Eclipse-cycle-aligned steady-state window: fast 1+5 cycles when detailed=False,
-    # full 2+14 cycles when detailed=True for smooth Unbound/Freeze averaging!)
-    cycle_len = max(5.0, ecl_dur + recharge_s)
+    # Chronological Boss Simulation (exact Eclipse+Whispers cycle-aligned steady-state window: fast 1+5 cycles when
+    # detailed=False, full 2+25 cycles when detailed=True for smooth Unbound/Freeze averaging!)
+    cast_spd = max(0.2, 1.0 + (agg["skill_speed"] + agg["cast_speed"]) / 100.0)
+    t_whisp_cast = 0.80 / cast_spd
+    whisp_cycle_dt = t_whisp_cast if whisp_emp_per_cast > 0 else 0.0
+    cycle_len = max(5.0, ecl_dur + recharge_s + whisp_cycle_dt)
     if empty_start:
         steady_start = 0.0
         sim_dur = 60.0
@@ -2268,8 +2481,6 @@ def eval_v7_build(
     else:
         steady_start = 2.0 * cycle_len
         sim_dur = 27.0 * cycle_len
-    cast_spd = max(0.2, 1.0 + (agg["skill_speed"] + agg["cast_speed"]) / 100.0)
-    t_whisp_cast = 0.80 / cast_spd
     blind_on_hit = (
         float(blind_chance_override)
         if blind_chance_override is not None
@@ -2305,13 +2516,19 @@ def eval_v7_build(
         has_celestial_concoction=has_celestial,
     )
 
-    # Eclipse cycle scheduling (opener spends Whispers cast time t_whisp_cast before first Eclipse strike)
+    # Eclipse cycle scheduling (opener casts Whispers of the Damned at t=0, spending whisp_cost & t_whisp_cast!)
     t_now = 0.0 if empty_start else t_whisp_cast
+    whisp_emp_charges = 0
+    next_whisp_ready = 0.0
+    if not empty_start and whisp_emp_per_cast > 0:
+        mana_ledger.spend(0.0, whisp_cost)
+        whisp_emp_charges = whisp_emp_per_cast
+        next_whisp_ready = t_whisp_cast + whisp_cd_s
     ecl_active_until = (t_now + ecl_dur) if not empty_start else -1.0
     next_ecl_ready = (ecl_active_until + recharge_s) if not empty_start else recharge_s
     unb_active_until = -1.0
     next_shroud_t = t_now
-    next_ee_ready = t_now
+    ee_cd_events: list[tuple[float, float]] = []
     shroud_ambush_pending = False
     ss_dmg_tot = 0.0
     ss_dmg_ecl = 0.0
@@ -2327,6 +2544,8 @@ def eval_v7_build(
     ss_mana_spend_norm = 0.0
     ss_aps_sum = 0.0
     ss_aps_w = 0.0
+    ss_whisp_casts = 0
+    ss_whisp_emp_attacks = 0
 
     cum_dmg_from_0 = 0.0
     ttk_5m: float | None = None
@@ -2340,8 +2559,30 @@ def eval_v7_build(
     strike_idx = 0
     while t_now < sim_dur - 1e-9:
         in_ss = t_now >= steady_start - 1e-9
-        # Check Eclipse trigger
+        # Check Eclipse trigger (cast Whispers of the Damned right before Eclipse when off cooldown!)
         if t_now >= next_ecl_ready - 1e-9 and t_now >= ecl_active_until - 1e-9:
+            if whisp_emp_per_cast > 0 and whisp_emp_charges == 0 and t_now >= next_whisp_ready - 1e-9:
+                mana_ledger.advance_to(t_now)
+                w_not_low = mana_ledger.cur > 0.35 * float(mana)
+                mana_ledger.spend(t_now, whisp_cost)
+                whisp_emp_charges = whisp_emp_per_cast
+                w_dt = min(t_whisp_cast, sim_dur - t_now)
+                t_after_w = t_now + w_dt
+                next_whisp_ready = t_after_w + whisp_cd_s
+                if in_ss:
+                    ss_mana_spend_norm += whisp_cost
+                    ss_time_norm += w_dt
+                    ss_whisp_casts += 1
+                    if w_not_low:
+                        ss_chakra_time += w_dt
+                        ss_chakra_norm_time += w_dt
+                    if not _skip_uptimes:
+                        for uk, uv in ail.integrate_uptimes(t_now, t_after_w).items():
+                            up_acc[uk] += uv
+                t_now = t_after_w
+                if t_now >= sim_dur - 1e-9:
+                    break
+                in_ss = t_now >= steady_start - 1e-9
             mana_ledger.spend(t_now, ecl_cost)
             if in_ss:
                 ss_mana_spend_ecl += ecl_cost
@@ -2407,6 +2648,12 @@ def eval_v7_build(
         is_final_strike = is_amb or (strike_idx % 3 == 2)
         n_player_hits = 2 if (is_amb or strike_idx % 3 in (0, 2)) else 1
         strike_idx += 1
+        # Whispers of the Damned empowers 1 attack per charge (consumed per player attack, never Shades!)
+        is_whisp_emp = whisp_emp_charges > 0
+        if is_whisp_emp:
+            whisp_emp_charges -= 1
+            if in_ss:
+                ss_whisp_emp_attacks += 1
         p1_tot, p1_c, p1_f, p1_l, p1_phys, p_crit = _compute_sa_hit(
             is_ambush=is_amb,
             is_shade=False,
@@ -2416,6 +2663,7 @@ def eval_v7_build(
             cond_ele_add=cond_ele_add,
             taken_mult=taken_m,
             cold_taken_add=cold_t_add,
+            whisp_empowered=is_whisp_emp,
         )
         p_tot, p_c, p_f, p_l, p_phys = (
             n_player_hits * p1_tot,
@@ -2461,34 +2709,36 @@ def eval_v7_build(
         if p_phys > 0.0 and (g["phys_mana_leech"] + agg.get("mana_leech_pct", 0.0)) > 0.0:
             mana_ledger.on_hit(t_now, total_hit=p_tot, eligible_hit=p_phys)
 
-        # Elemental Expression trigger on player Crit off cooldown (FIX #3!)
+        # Elemental Expression trigger on player Melee Crit off cooldown (FIX #3 & #7: exact probabilistic cooldown!)
         ee_step_dmg = 0.0
-        p_any_crit_swing = 1.0 - (1.0 - p_crit) ** n_player_hits
-        if use_ee and p_any_crit_swing > 0.0 and t_now >= next_ee_ready - 1e-9:
-            ee_tot, ee_c, ee_f, ee_l, ee_pc = _compute_ee_trigger_hit(
-                unb_on=unb_on,
-                cond_inc_add=cond_inc_add,
-                cond_ele_add=cond_ele_add,
-                taken_mult=taken_m,
-                cold_taken_add=cold_t_add,
-            )
-            ee_step_dmg = p_any_crit_swing * ee_tot
-            mana_ledger.spend(t_now, p_any_crit_swing * ee_cost)
-            if in_ss:
-                if in_ecl:
-                    ss_mana_spend_ecl += p_any_crit_swing * ee_cost
-                else:
-                    ss_mana_spend_norm += p_any_crit_swing * ee_cost
-            ail.on_elemental_expression_hit(
-                t_now,
-                cold_dmg=p_any_crit_swing * ee_c,
-                fire_dmg=p_any_crit_swing * ee_f,
-                light_dmg=p_any_crit_swing * ee_l,
-                unb_on=unb_on,
-                in_steady=in_ss,
-                p_hit_crit=p_any_crit_swing * ee_pc,
-            )
-            next_ee_ready = t_now + ee_cd_s
+        p_hit_and_crit = hit_chance * p_crit
+        p_any_crit_swing = 1.0 - (1.0 - p_hit_and_crit) ** n_player_hits
+        if use_ee and p_any_crit_swing > 0.0:
+            p_ee_trig = step_ee_cooldown_prob(ee_cd_events, t_now, ee_cd_s, p_any_crit_swing)
+            if p_ee_trig > 0.0:
+                ee_tot, ee_c, ee_f, ee_l, ee_pc = _compute_ee_trigger_hit(
+                    unb_on=unb_on,
+                    cond_inc_add=cond_inc_add,
+                    cond_ele_add=cond_ele_add,
+                    taken_mult=taken_m,
+                    cold_taken_add=cold_t_add,
+                )
+                ee_step_dmg = p_ee_trig * ee_tot
+                mana_ledger.spend(t_now, p_ee_trig * ee_cost)
+                if in_ss:
+                    if in_ecl:
+                        ss_mana_spend_ecl += p_ee_trig * ee_cost
+                    else:
+                        ss_mana_spend_norm += p_ee_trig * ee_cost
+                ail.on_elemental_expression_hit(
+                    t_now,
+                    cold_dmg=p_ee_trig * ee_c,
+                    fire_dmg=p_ee_trig * ee_f,
+                    light_dmg=p_ee_trig * ee_l,
+                    unb_on=unb_on,
+                    in_steady=in_ss,
+                    p_hit_crit=p_ee_trig * ee_pc,
+                )
 
         step_dmg = p_tot + shades_tot + ee_step_dmg
         cum_dmg_from_0 += step_dmg
@@ -2561,6 +2811,8 @@ def eval_v7_build(
         taken_mult=1.0,
         cold_taken_add=0.0,
         boss_ele_res=0.25,
+        whisp_empowered=False,
+        is_clear=True,
     )
     ee_clear_hit, _, _, _, _ = _compute_ee_trigger_hit(
         unb_on=False,
@@ -2569,8 +2821,9 @@ def eval_v7_build(
         taken_mult=1.0,
         cold_taken_add=0.0,
         boss_ele_res=0.25,
+        is_clear=True,
     )
-    ee_clear_dps = (min(clear_aps * clear_pc, 1.0 / ee_cd_s) * ee_clear_hit) if use_ee else 0.0
+    ee_clear_dps = (min(clear_aps * hit_chance * clear_pc, 1.0 / ee_cd_s) * ee_clear_hit) if use_ee else 0.0
     # Herald of Ice & Herald of Thunder single-proc explosion damage (STRICTLY NO self-chaining!)
     # Verified: Herald_of_Ice.txt:139 `never freeze [1]`, Herald_of_Thunder.txt:37 `never shock [1]`
     herald_inc = 1.0 + (agg["herald_inc_dmg"] + agg["inc_ele"] + agg["inc_cold"] + agg["inc_area"]) / 100.0
@@ -2701,6 +2954,7 @@ def eval_v7_build(
             ee_support_profile=ee_support_profile,
             ee_quality=ee_quality,
             asc_overrides=asc_overrides,
+            boss_enemy_power=boss_enemy_power,
             _ttk_22m_only=True,
             _skip_uptimes=True,
         )
@@ -2788,6 +3042,11 @@ def eval_v7_build(
             "shades_total": shades_total,
             "shade_dur_s": round(shade_dur, 2),
             "shroud_cd_s": round(shroud_cd, 3),
+            "shroud_shade_life_mult": round(shroud_shade_life_mult, 2),
+            "whisp_extra_chaos_pct": round(whisp_extra_ch * 100.0, 1),
+            "whisp_emp_per_cast": whisp_emp_per_cast,
+            "whisp_ss_casts": ss_whisp_casts,
+            "whisp_ss_emp_attacks": ss_whisp_emp_attacks,
             "ecl_dur_s": round(ecl_dur, 2),
             "ecl_uptime_pct": round(ecl_uptime_steady * 100.0, 1),
             "recharge_s": round(recharge_s, 1),
@@ -2796,6 +3055,9 @@ def eval_v7_build(
             "unb_dur_s": round(unb_dur, 3),
             "unb_more_ele": sc.UNBOUND_AVATAR_MORE_ELE if use_unbound else 1.0,
             "ee_enabled": use_ee,
+            "ee_lv": ee_lv if use_ee else None,
+            "ee_quality": int(ee_quality) if use_ee else 0,
+            "ee_profile": ee_prof_key if use_ee else None,
             "ee_cd_s": round(ee_cd_s, 3) if use_ee else None,
             "ee_supports": list(ee_prof["supports"]) if use_ee else [],
             "ee_boss_dps": int(mech.lua_round(ee_boss_dps)),
@@ -2847,6 +3109,7 @@ def eval_v7_build(
             "lav_norm": round(lav_norm, 2),
             "lav_ecl": round(lav_ecl, 2),
             "sa_cost": round(sa_cost, 1),
+            "whisp_cost": round(whisp_cost, 1),
             "ee_cost": round(ee_cost, 1),
             "oom_events": oom_events,
             "mana_cost_ecl": round(mana_cost_ecl, 1),

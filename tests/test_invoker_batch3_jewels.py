@@ -252,9 +252,10 @@ def test_controlled_metamorphosis_unlocks_ring_notable_and_enforces_ele_res_cap(
 # ---------------------------------------------------------------------------
 
 
-def test_time_lost_greater_potency_supremacy_and_grand_minus25_small_penalty(chase_empty_eval):
+def test_time_lost_greater_potency_supremacy_and_grand_minus25_small_penalty(chase_default_empty_eval):
     chase_nodes, _ = _chase_base_and_sockets()
-    res_empty = chase_empty_eval
+    chase_sup = _v8_nested()["chase"].get("supports", "v8_chase_eff2_cc2_vorana_ea2_rig2")
+    res_empty = chase_default_empty_eval
     assert res_empty is not None
 
     # Greater (Medium radius) Sapphire in socket 25809 (5 smalls + 2 notables: Silent Steps, Oath of the Brotherhood)
@@ -274,7 +275,7 @@ def test_time_lost_greater_potency_supremacy_and_grand_minus25_small_penalty(cha
         chase_nodes,
         "v8_ele_honed",
         "chase",
-        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        chase_sup,
         detailed=True,
         jewel_loadout=[tl_greater],
     )
@@ -298,7 +299,7 @@ def test_time_lost_greater_potency_supremacy_and_grand_minus25_small_penalty(cha
         chase_nodes,
         "v8_ele_honed",
         "chase",
-        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        chase_sup,
         detailed=True,
         jewel_loadout=[tl_grand_pen],
     )
@@ -306,8 +307,7 @@ def test_time_lost_greater_potency_supremacy_and_grand_minus25_small_penalty(cha
     assert res_grand["jewel_eval"]["time_lost"][0]["net_small_effect_pct"] == -25.0
     assert res_grand["jewel_eval"]["time_lost"][0]["small_count"] == 7
     assert (
-        res_grand["offense"]["clear_uncond_dps"] < res_empty["offense"]["clear_uncond_dps"]
-        or res_grand["offense"]["sustained_boss_dps"] < res_empty["offense"]["sustained_boss_dps"]
+        res_grand["offense"]["sustained_boss_dps"] < res_empty["offense"]["sustained_boss_dps"]
         or res_grand["defenses"]["es"] < res_empty["defenses"]["es"]
     )
 

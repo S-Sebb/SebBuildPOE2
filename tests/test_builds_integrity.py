@@ -270,19 +270,55 @@ def test_offline_rebuilds_are_deterministic_maa(tmp_path: Path, monkeypatch: pyt
         assert h1 == h0, f"Offline rebuild changed {committed.relative_to(P.REPO_ROOT)}"
 
 
-@pytest.mark.xfail(strict=True, reason="Pending PR #22 Invoker v10.0.0 rebuild")
-def test_offline_rebuilds_are_deterministic_invoker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def _run_invoker_offline_rebuild(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path, Path]:
     from sebbuild_poe2.cli import main as cli_main
     from sebbuild_poe2.invoker import builder as inv_builder
-
-    committed_inv_stages = sorted(P.INVOKER_STAGES_DIR.glob("*.build"))
-    assert len(committed_inv_stages) == 10
 
     tmp_inv_root = tmp_path / "invoker_dagger_en"
     tmp_inv_stages = tmp_inv_root / "stages"
     tmp_inv_pob = tmp_inv_root / "pob2"
     tmp_inv_pob.mkdir(parents=True, exist_ok=True)
     shutil.copy2(P.INVOKER_POB_DIR / "pob_links.json", tmp_inv_pob / "pob_links.json")
+
+    monkeypatch.setattr(inv_builder, "OUT_ROOT", tmp_inv_root)
+    monkeypatch.setattr(inv_builder, "STAGES_DIR", tmp_inv_stages)
+    monkeypatch.setattr(inv_builder, "POB_DIR", tmp_inv_pob)
+    monkeypatch.setattr(P, "INVOKER_POB_DIR", tmp_inv_pob)
+
+    assert cli_main(["build", "invoker", "--no-upload"]) == 0
+    return tmp_inv_root, tmp_inv_stages, tmp_inv_pob
+
+
+def test_offline_rebuild_invoker_runs_and_validates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Invoker offline rebuild itself MUST succeed cleanly, pass Draft 2020-12 schema, balanced braces & XML gate."""
+    from sebbuild_poe2.core import validators as val
+
+    committed_inv_stages = sorted(P.INVOKER_STAGES_DIR.glob("*.build"))
+    assert len(committed_inv_stages) == 10
+
+    tmp_inv_root, tmp_inv_stages, tmp_inv_pob = _run_invoker_offline_rebuild(tmp_path, monkeypatch)
+    assert sorted(p.name for p in tmp_inv_stages.glob("*.build")) == [p.name for p in committed_inv_stages]
+
+    for fp in sorted(tmp_inv_stages.glob("*.build")):
+        doc = json.loads(fp.read_text())
+        jsonschema.validate(doc, SCHEMA)
+        assert doc["description"].count("{") == doc["description"].count("}"), f"Unbalanced braces in {fp.name}"
+
+    master_doc = json.loads((tmp_inv_root / "Invoker_ShadowAssault_Eclipse_1.0.build").read_text())
+    jsonschema.validate(master_doc, SCHEMA)
+    assert master_doc["description"].count("{") == master_doc["description"].count("}")
+
+    xml_path = tmp_inv_pob / "invoker.xml"
+    assert xml_path.is_file()
+    xml_errs = val.validate_pob_xml_export(xml_path.read_text())
+    assert not xml_errs, f"Rebuilt Invoker PoB2 XML failed validation: {xml_errs}"
+    assert (tmp_inv_pob / "invoker.pob2.txt").is_file()
+
+
+@pytest.mark.xfail(strict=True, reason="Pending PR #22 Invoker v10.0.0 rebuild (hash parity vs committed v9.0.0)")
+def test_offline_rebuilds_are_deterministic_invoker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    committed_inv_stages = sorted(P.INVOKER_STAGES_DIR.glob("*.build"))
+    tmp_inv_root, tmp_inv_stages, tmp_inv_pob = _run_invoker_offline_rebuild(tmp_path, monkeypatch)
 
     targets: list[tuple[Path, Path]] = [
         *((src, tmp_inv_stages / src.name) for src in committed_inv_stages),
@@ -293,14 +329,6 @@ def test_offline_rebuilds_are_deterministic_invoker(tmp_path: Path, monkeypatch:
         (P.INVOKER_POB_DIR / "invoker.xml", tmp_inv_pob / "invoker.xml"),
         (P.INVOKER_POB_DIR / "invoker.pob2.txt", tmp_inv_pob / "invoker.pob2.txt"),
     ]
-
-    monkeypatch.setattr(inv_builder, "OUT_ROOT", tmp_inv_root)
-    monkeypatch.setattr(inv_builder, "STAGES_DIR", tmp_inv_stages)
-    monkeypatch.setattr(inv_builder, "POB_DIR", tmp_inv_pob)
-    monkeypatch.setattr(P, "INVOKER_POB_DIR", tmp_inv_pob)
-
-    assert cli_main(["build", "invoker", "--no-upload"]) == 0
-    assert sorted(p.name for p in tmp_inv_stages.glob("*.build")) == [p.name for p in committed_inv_stages]
 
     for committed, rebuilt in targets:
         assert rebuilt.is_file(), f"Offline rebuild did not generate {rebuilt.name}"

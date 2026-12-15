@@ -190,6 +190,10 @@ def test_elemental_expression_5type_damage_supports_competition_and_ailments(mon
         assert not errs, f"EE support profile {prof_key} illegal: {errs}"
 
     # 3d. Full 5-type weapon + global flat damage (varying mh["fire"], mh["light"], and g["glob_cold/fire/light"])!
+    r_ee_sunder = v7sim.eval_v7_build(
+        cn, "v10_ee_sunder", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True, ee_quality=20
+    )
+    assert r_ee_sunder is not None
     gear_key = ("chase", "rare_garb", "rare_tiara", "triple_ele")
     base_gear = copy.deepcopy(v7sim.V7_GEAR_CACHE[gear_key])
     boosted_gear = copy.deepcopy(base_gear)
@@ -201,10 +205,10 @@ def test_elemental_expression_5type_damage_supports_competition_and_ailments(mon
 
     monkeypatch.setitem(v7sim.V7_GEAR_CACHE, gear_key, boosted_gear)
     r_ee_boost = v7sim.eval_v7_build(
-        cn, "v10_ee_unbound", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True, ee_quality=20
+        cn, "v10_ee_sunder", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True, ee_quality=20
     )
     assert r_ee_boost is not None
-    assert r_ee_boost["offense"]["ee_boss_dps"] > r_ee["offense"]["ee_boss_dps"] * 1.25
+    assert r_ee_boost["offense"]["ee_boss_dps"] > r_ee_sunder["offense"]["ee_boss_dps"] * 1.25
     assert r_ee_boost["offense"]["ee_clear_dps"] > r_ee["offense"]["ee_clear_dps"] * 1.25
 
     # 3e. EE elemental hits feed AilmentTracker (Chill/Freeze/Shock/Ignite/Unbound Fury/Echoing*)
@@ -459,3 +463,418 @@ def test_whole_tree_zero_value_audit_boss_clear_split_and_zero_forbidden_imports
                 mod = node.module or ""
                 assert "maa_sword" not in mod, f"Forbidden maa_sword import in {py_file.name}"
                 assert "scratch" not in mod, f"Forbidden scratch import in {py_file.name}"
+
+
+# ===========================================================================
+# 8. Dual-Review Regression Suite (All 10 PR #20 Findings)
+# ===========================================================================
+
+
+def test_review1_blizzard_and_thunder_single_counted_15pct(monkeypatch: pytest.MonkeyPatch):
+    """Fix #1: Blizzard (+15% extra Cold) & Thunder (+15% extra Lightning) MUST be single-counted, never doubled to 30%."""
+    assert v7sim._agg_asc(v7sim.ASC_NODES_V7_NONCHASE)["extra_cold"] == pytest.approx(15.0)
+    assert v7sim._agg_asc(v7sim.ASC_NODES_V7_THUNDER)["extra_cold"] == pytest.approx(15.0)
+    assert v7sim._agg_asc(v7sim.ASC_NODES_V7_THUNDER)["extra_light"] == pytest.approx(15.0)
+
+    cn = list(_v8_nested()["chase"]["nodes"])
+    tree_ec = sum(v7sim.get_invoker_node_stats(n).get("extra_cold", 0.0) for n in cn) / 100.0
+    tree_el = sum(v7sim.get_invoker_node_stats(n).get("extra_light", 0.0) for n in cn) / 100.0
+    captured: list[dict[str, float]] = []
+    orig_pipe = mech.resolve_damage_pipeline
+
+    def _spy(*args, **kwargs):
+        gfa = kwargs.get("gain_from_all") or {}
+        if gfa:
+            captured.append(dict(gfa))
+        return orig_pipe(*args, **kwargs)
+
+    monkeypatch.setattr(mech, "resolve_damage_pipeline", _spy)
+    r_blizz = v7sim.eval_v7_build(
+        cn, "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=False, jewel_loadout=[]
+    )
+    assert r_blizz is not None and captured
+    # Exact tree_ec + 0.15 for Blizzard (NOT tree_ec + 0.30!) and exact tree_el + 0.00 for no Thunder!
+    assert all(pytest.approx(tree_ec + 0.15, abs=1e-6) == c["cold"] for c in captured)
+    assert all(pytest.approx(tree_el, abs=1e-6) == c["lightning"] for c in captured)
+
+    captured.clear()
+    r_thund = v7sim.eval_v7_build(
+        cn, "v10_thunder_unbound_grace", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=False, jewel_loadout=[]
+    )
+    assert r_thund is not None and captured
+    # Exact tree_ec + 0.00 for no Blizzard and exact tree_el + 0.15 for Thunder (NOT tree_el + 0.30!)
+    assert all(pytest.approx(tree_ec, abs=1e-6) == c["cold"] for c in captured)
+    assert all(pytest.approx(tree_el + 0.15, abs=1e-6) == c["lightning"] for c in captured)
+
+
+def test_review2_ascendancy_connectivity_and_budget_enforced():
+    """Fix #2: Every Invoker preset MUST be connected & <=8 pts; disconnected EE without Sunder MUST be rejected."""
+    for vk, vc in v7sim.V7_VARIANTS.items():
+        for is_chase in (False, True):
+            use_med = bool(vc.get("use_meditate", False) or (vc.get("use_meditate_chase", False) and is_chase))
+            use_sun = False if (vc.get("use_meditate_chase", False) and is_chase) else bool(vc.get("use_sunder", True))
+            nodes = v7sim._asc_nodes_for_flags(
+                use_blizzard=bool(vc.get("use_blizzard", True)),
+                use_thunder=bool(vc.get("use_thunder", False)),
+                use_unbound=bool(vc.get("use_unbound", False)),
+                use_sunder=use_sun,
+                use_ee=bool(vc.get("use_ee", False)),
+                use_grace=bool(vc.get("use_grace", True)),
+                use_protect=bool(vc.get("use_protect", False)),
+                use_meditate=use_med,
+            )
+            ok, err = v7sim.validate_ascendancy_tree(nodes, max_points=8)
+            assert ok, f"Preset {vk} (chase={is_chase}) has illegal ascendancy {nodes}: {err}"
+            if "52448" in nodes:
+                assert "63713" in nodes, f"Preset {vk} allocates EE (52448) without prerequisite Sunder (63713)!"
+
+    # Explicit negative checks on validate_ascendancy_tree & eval_v7_build
+    ok_bad_ee, _ = v7sim.validate_ascendancy_tree(["9994", "25434", "23587", "57181", "52448", "23415", "8143"])
+    assert not ok_bad_ee
+    ok_over_8, _ = v7sim.validate_ascendancy_tree(
+        ["9994", "25434", "23587", "29133", "64031", "44357", "63713", "23415", "8143", "27686", "12876"]
+    )
+    assert not ok_over_8
+
+    cn = list(_v8_nested()["chase"]["nodes"])
+    # Disconnected EE without Sunder MUST return None
+    assert (
+        v7sim.eval_v7_build(
+            cn,
+            "v8_ele_honed",
+            "chase",
+            "v8_chase_eff2_cc2_vorana_ea2_rig2",
+            asc_overrides={"use_ee": True, "use_sunder": False},
+        )
+        is None
+    )
+    # Over-budget 10-pt ascendancy MUST return None
+    assert (
+        v7sim.eval_v7_build(
+            cn,
+            "v8_ele_honed",
+            "chase",
+            "v8_chase_eff2_cc2_vorana_ea2_rig2",
+            asc_overrides={
+                "use_ee": True,
+                "use_sunder": True,
+                "use_unbound": True,
+                "use_blizzard": True,
+                "use_grace": True,
+            },
+        )
+        is None
+    )
+
+
+def test_review3_builder_propagates_ee_variant_supports_20q_and_asc_nodes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Fix #3: builder.py propagates winning EE variant, supports, 20Q quality, matching asc_nodes, and Hinekora req_lv."""
+    cn = list(_v8_nested()["chase"]["nodes"])
+    r_ee = v7sim.eval_v7_build(
+        cn,
+        "v10_ee_sunder",
+        "chase",
+        "v8_chase_eff2_cc2_vorana_ea2_rig2",
+        detailed=True,
+        ee_support_profile="ee_execute_5link",
+        ee_quality=20,
+    )
+    assert r_ee is not None
+    assert r_ee["offense"]["ee_enabled"] is True
+    assert r_ee["offense"]["ee_quality"] == 20
+    assert "Execute II" in r_ee["offense"]["ee_supports"]
+    assert "52448" in r_ee["asc_nodes"] and "63713" in r_ee["asc_nodes"] and "64031" not in r_ee["asc_nodes"]
+
+    # 3a. stage_skill_bar reads res["offense"], includes EE + Execute II, omits Unbound Avatar
+    sbar = inv_builder.stage_skill_bar(10, res_stage=r_ee)
+    bar_map = {sk: sups for sk, sups, _ in sbar}
+    assert "Elemental Expression" in bar_map
+    assert bar_map["Elemental Expression"] == list(r_ee["offense"]["ee_supports"])
+    assert "Unbound Avatar" not in bar_map
+
+    # 3b. assert_stage_legal & generate_pob2_xml export EE at 20Q matching sim!
+    chase_items = v7it.build_v7_dagger_loadout("chase", weapon_style="triple_ele")
+    tmap = v7sim.default_travel_map(cn, r_ee["attrs"]["split"])
+    stage_meta = dict(inv_builder.STAGE_META)
+    t_sp = list(stage_meta[10])
+    t_sp[5] = r_ee["spirit"]["avail"]
+    stage_meta[10] = tuple(t_sp)
+    inv_builder.assert_stage_legal(
+        10, sbar, r_ee["attrs"]["str"], r_ee["attrs"]["dex"], r_ee["attrs"]["int"], stage_meta=stage_meta, ee_quality=20
+    )
+    stages_data = [
+        {
+            "stage": 10,
+            "name": "Invoker Dagger Chase",
+            "fname": "Invoker_Dagger_Chase.build",
+            "char_lv": 98,
+            "asc_nodes": r_ee["asc_nodes"],
+            "reg_nodes": cn,
+            "disconnected_nodes": [],
+            "custom_jewels": [],
+            "travel_map": tmap,
+            "sbar": sbar,
+            "ee_quality": 20,
+            "attrs": (r_ee["attrs"]["str"], r_ee["attrs"]["dex"], r_ee["attrs"]["int"]),
+        }
+    ]
+    xml_text = inv_builder.generate_pob2_xml(stages_data, chase_items, chase_items, chase_items, chase_items, r_ee)
+    assert not val.validate_pob_xml_export(xml_text)
+    root = ET.fromstring(xml_text)
+    ee_gems = [
+        gem
+        for gem in root.findall("./Skills/SkillSet/Skill/Gem")
+        if gem.attrib.get("nameSpec") == "Elemental Expression"
+    ]
+    assert len(ee_gems) == 1
+    assert ee_gems[0].attrib.get("quality") == "20"
+    assert ee_gems[0].attrib.get("level") == "20"
+
+    # 3c. End-to-end builder.main() honors v10_ee_sunder from invoker_results.json (variant, asc_nodes, EE + 20Q!)
+    hin = next(it for it in chase_items if it.name == "Hinekora's Sight")
+    assert hin.req_lv == 24
+    gslots = inv_builder.stage_gear_slots(10, chase_items, chase_items, chase_items, chase_items)
+    am_slot = next(s["additional_text"] for s in gslots if s["inventory_id"] == "Amulet1")
+    assert f"Req Lv{hin.req_lv}" in am_slot
+
+    raw_res = json.loads(_P.INVOKER_RESULTS_JSON.read_text())
+    patched = json.loads(json.dumps(raw_res))
+    ch_opt = patched["v8_2_nested"]["chase"]
+    ch_opt["variant"] = "v10_ee_sunder"
+    ch_opt["ee_support_profile"] = "ee_default_5link"
+    ch_opt["ee_quality"] = 20
+    # Use 3 legal mana-sustain Sapphire jewels so v10_ee_sunder Chase strictly passes sustain_ok & lav75_stress_ok!
+    ee_sustain_jewels = [
+        je.StandardRareJewel(
+            base_type="Sapphire",
+            socket_nid=sock,
+            mods=(
+                je.RareJewelMod("inc_es", 14.0, "prefix"),
+                je.RareJewelMod("mana_regen_pct", 24.0, "suffix"),
+                je.RareJewelMod("mana_cost_eff", 8.0, "suffix"),
+            ),
+        )
+        for sock in ("25809", "31683", "53779")
+    ]
+    ch_opt["jewel_base_nodes"] = list(ch_opt["nodes"])
+    ch_opt["disconnected_nodes"] = []
+    ch_opt["jewel_loadout"] = [v7sim.serialize_jewel(j) for j in ee_sustain_jewels]
+
+    res_json_tmp = tmp_path / "invoker_results.json"
+    res_json_tmp.write_text(json.dumps(patched))
+    tmp_root = tmp_path / "invoker_ee_out"
+    tmp_stages = tmp_root / "stages"
+    tmp_pob = tmp_root / "pob2"
+    tmp_pob.mkdir(parents=True, exist_ok=True)
+    (tmp_pob / "pob_links.json").write_text((_P.INVOKER_POB_DIR / "pob_links.json").read_text())
+
+    from sebbuild_poe2.cli import main as cli_main
+
+    monkeypatch.setattr(inv_builder, "RES_JSON", res_json_tmp)
+    monkeypatch.setattr(inv_builder, "OUT_ROOT", tmp_root)
+    monkeypatch.setattr(inv_builder, "STAGES_DIR", tmp_stages)
+    monkeypatch.setattr(inv_builder, "POB_DIR", tmp_pob)
+    monkeypatch.setattr(_P, "INVOKER_POB_DIR", tmp_pob)
+    assert cli_main(["build", "invoker", "--no-upload"]) == 0
+
+    chase_doc = json.loads((tmp_stages / "Invoker_Dagger_Chase.build").read_text())
+    skill_ids = [s["id"] for s in chase_doc["skills"]]
+    assert any("ElementalExpression" in sid for sid in skill_ids)
+    assert not any("UnboundAvatar" in sid for sid in skill_ids)
+    ee_entry = next(s for s in chase_doc["skills"] if "ElementalExpression" in s["id"])
+    assert len(ee_entry["support_skills"]) == 5
+    # Verify Chase passives include EE (52448) & Sunder (63713) and NOT Unbound (64031)
+    passive_id_set = {p["id"] for p in chase_doc["passives"]}
+    assert v10.RAW_NODES["52448"]["id"] in passive_id_set
+    assert v10.RAW_NODES["63713"]["id"] in passive_id_set
+    assert v10.RAW_NODES["64031"]["id"] not in passive_id_set
+
+    out_xml = (tmp_pob / "invoker.xml").read_text()
+    assert not val.validate_pob_xml_export(out_xml)
+    out_root = ET.fromstring(out_xml)
+    ee_xml = [
+        g for g in out_root.findall("./Skills/SkillSet/Skill/Gem") if g.attrib.get("nameSpec") == "Elemental Expression"
+    ]
+    assert len(ee_xml) == 1
+    assert ee_xml[0].attrib.get("quality") == "20"
+    assert ee_xml[0].attrib.get("level") == "20"
+
+
+def test_review4_whispers_all_damage_power_cap_and_mana_cost(monkeypatch: pytest.MonkeyPatch):
+    """Fix #4: Whispers grants extra Chaos from ALL damage (not phys-only), caps at min(5, power//10), & spends Mana."""
+    cn = list(_v8_nested()["chase"]["nodes"])
+
+    # 4a. Power scaling & cap at 5 (`Whispers_of_the_Damned.txt:22`, `Keywords.txt:952`)
+    r_p0 = v7sim.eval_v7_build(
+        cn, "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True, boss_enemy_power=0
+    )
+    r_p20 = v7sim.eval_v7_build(
+        cn, "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True, boss_enemy_power=20
+    )
+    r_p50 = v7sim.eval_v7_build(
+        cn, "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True, boss_enemy_power=50
+    )
+    r_p100 = v7sim.eval_v7_build(
+        cn, "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True, boss_enemy_power=100
+    )
+    assert r_p0 and r_p20 and r_p50 and r_p100
+    assert r_p0["offense"]["whisp_emp_per_cast"] == 0
+    assert r_p20["offense"]["whisp_emp_per_cast"] == 2
+    assert r_p50["offense"]["whisp_emp_per_cast"] == 5
+    assert r_p100["offense"]["whisp_emp_per_cast"] == 5  # Hard-capped at 50 Power (5 attacks)!
+    assert r_p50["offense"]["sustained_boss_dps"] == r_p100["offense"]["sustained_boss_dps"]
+    assert r_p50["offense"]["sustained_boss_dps"] > r_p20["offense"]["sustained_boss_dps"]
+    assert r_p20["offense"]["whisp_ss_casts"] > 0
+    assert r_p20["offense"]["whisp_ss_emp_attacks"] == 2 * r_p20["offense"]["whisp_ss_casts"]
+    assert r_p50["offense"]["whisp_ss_emp_attacks"] == 5 * r_p50["offense"]["whisp_ss_casts"]
+    assert r_p20["sustain"]["whisp_cost"] > 0.0
+    assert r_p20["offense"]["whisp_extra_chaos_pct"] == pytest.approx(59.0)  # Lv20 (49%) + 20Q (+10%)
+
+    # 4b. Applies to ALL damage (NOT phys-only!): zero-physical pure-elemental weapon MUST still gain Chaos on empowered hits!
+    seen_emp_chaos: list[float] = []
+    seen_unemp_chaos: list[float] = []
+    seen_phys_chaos: list[float] = []
+    orig_pipe = mech.resolve_damage_pipeline
+
+    def _spy(base_min, base_max, *args, **kwargs):
+        gft = kwargs.get("gain_from_type") or {}
+        if "physical" in gft and "chaos" in gft["physical"]:
+            seen_phys_chaos.append(gft["physical"]["chaos"])
+        gfa = kwargs.get("gain_from_all") or {}
+        ch = gfa.get("chaos", 0.0)
+        if ch > 0.1:
+            seen_emp_chaos.append(ch)
+        else:
+            seen_unemp_chaos.append(ch)
+        return orig_pipe(base_min, base_max, *args, **kwargs)
+
+    monkeypatch.setattr(mech, "resolve_damage_pipeline", _spy)
+    r_spy = v7sim.eval_v7_build(
+        cn, "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=False, boss_enemy_power=20
+    )
+    assert r_spy is not None
+    assert not seen_phys_chaos or all(v < 0.30 for v in seen_phys_chaos)  # Whispers is NOT in phys-only extra chaos!
+    assert seen_emp_chaos and all(pytest.approx(0.59, abs=1e-6) == v for v in seen_emp_chaos)
+    assert seen_unemp_chaos and all(pytest.approx(0.0, abs=1e-6) == v for v in seen_unemp_chaos)
+
+
+def test_review5_ee_gem_level_matches_poe2db_per_tier():
+    """Fix #5: Elemental Expression gem level respects PoE2DB req_lv (Early Lv75->17, Mid Lv85->19, Late/Chase->20)."""
+    v8 = _v8_nested()
+    expected = [
+        ("early", v8["early"]["nodes"], "v8_eff2_cc2_ea2_rapid2_ib2", 17),
+        ("mid", v8["mid"]["nodes"], "v8_eff2_cc2_ea2_rapid2_ib2", 19),
+        ("late", v8["late"]["nodes"], "v8_late_eff2_cc2_vorana_ea2_rapid2", 20),
+        ("chase", v8["chase"]["nodes"], "v8_chase_eff2_cc2_vorana_ea2_rig2", 20),
+    ]
+    for tier, nodes, spk, exp_lv in expected:
+        r = v7sim.eval_v7_build(list(nodes), "v10_ee_sunder", tier, spk, detailed=True)
+        assert r is not None, f"v10_ee_sunder failed on {tier}"
+        assert r["offense"]["ee_lv"] == exp_lv, f"{tier}: expected EE Lv{exp_lv}, got {r['offense']['ee_lv']}"
+
+
+def test_review6_cold_attunement_does_not_leak_from_sa_to_ee(monkeypatch: pytest.MonkeyPatch):
+    """Fix #6: Shadow Assault's Cold Attunement (+25% Extra Cold) MUST NOT leak into Elemental Expression."""
+    en = list(_v8_nested()["early"]["nodes"])
+    ee_cold_gains: list[float] = []
+    sa_cold_gains: list[float] = []
+    orig_pipe = mech.resolve_damage_pipeline
+
+    def _spy(base_min, base_max, *args, **kwargs):
+        sconv = kwargs.get("skill_conv") or {}
+        gfa = kwargs.get("gain_from_all") or {}
+        # EE always passes skill_conv={"physical": {target_el: 1.0}}; Early has no Lunaris on SA so SA has skill_conv=None
+        if sconv:
+            ee_cold_gains.append(float(gfa.get("cold", 0.0)))
+        else:
+            sa_cold_gains.append(float(gfa.get("cold", 0.0)))
+        return orig_pipe(base_min, base_max, *args, **kwargs)
+
+    monkeypatch.setattr(mech, "resolve_damage_pipeline", _spy)
+    r = v7sim.eval_v7_build(
+        en, "v10_ee_sunder", "early", "early_eff2_cc2_coldatt_rapid2", detailed=False, jewel_loadout=[]
+    )
+    assert r is not None
+    assert ee_cold_gains and all(pytest.approx(0.15, abs=1e-6) == v for v in ee_cold_gains)
+    assert sa_cold_gains and all(pytest.approx(0.40, abs=1e-6) == v for v in sa_cold_gains)
+
+
+def test_review7_ee_probabilistic_cooldown_tracking():
+    """Fix #7: Probabilistic EE cooldown tracking consumes cooldown proportional to trigger probability."""
+    # Exact 2-swing example inside one 0.25s cooldown: 0.20 + 0.80 * 0.20 = 0.36 (NOT 0.20!)
+    cd_events: list[tuple[float, float]] = []
+    p1 = v7sim.step_ee_cooldown_prob(cd_events, now_t=0.00, cd_s=0.25, p_swing_crit=0.20)
+    p2 = v7sim.step_ee_cooldown_prob(cd_events, now_t=0.10, cd_s=0.25, p_swing_crit=0.20)
+    assert p1 == pytest.approx(0.20, abs=1e-9)
+    assert p2 == pytest.approx(0.16, abs=1e-9)
+    assert p1 + p2 == pytest.approx(0.36, abs=1e-9)
+    # At t=0.25, first event expires -> p_ready = 1.0 - 0.16 = 0.84 -> p3 = 0.84 * 0.20 = 0.168
+    p3 = v7sim.step_ee_cooldown_prob(cd_events, now_t=0.25, cd_s=0.25, p_swing_crit=0.20)
+    assert p3 == pytest.approx(0.168, abs=1e-9)
+
+    # Deterministic p=1.0 locks out completely during cooldown and triggers again on expiry
+    det_events: list[tuple[float, float]] = []
+    assert v7sim.step_ee_cooldown_prob(det_events, 0.00, 0.25, 1.0) == pytest.approx(1.0)
+    assert v7sim.step_ee_cooldown_prob(det_events, 0.10, 0.25, 1.0) == pytest.approx(0.0)
+    assert v7sim.step_ee_cooldown_prob(det_events, 0.25, 0.25, 1.0) == pytest.approx(1.0)
+
+    # Non-Hinekora Early build (<100% hit/crit) produces non-zero EE Boss DPS cleanly
+    en = list(_v8_nested()["early"]["nodes"])
+    r_e = v7sim.eval_v7_build(en, "v10_ee_sunder", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True)
+    assert r_e is not None and r_e["offense"]["ee_boss_dps"] > 0
+
+
+def test_review8_cm_boss_never_leaks_into_clear_dps():
+    """Fix #8: Adding Unique-boss-only cm_boss increases Bossing DPS while leaving Clearing DPS strictly unchanged."""
+    cn = list(_v8_nested()["chase"]["nodes"])
+    da_nid = next(nid for nid, n in v10.EFF_NODES.items() if n.get("name") == "Direct Approach")
+    assert v7sim.get_invoker_node_stats(da_nid).get("cm_boss", 0.0) > 0.0
+
+    nodes_no_da = [n for n in cn if n != da_nid]
+    nodes_with_da = nodes_no_da + [da_nid]
+    for vk in ("v8_ele_honed", "v10_ee_sunder"):
+        r0 = v7sim.eval_v7_build(nodes_no_da, vk, "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True)
+        r1 = v7sim.eval_v7_build(nodes_with_da, vk, "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True)
+        assert r0 is not None and r1 is not None
+        assert r1["bossing"]["sustained_dps"] > r0["bossing"]["sustained_dps"]
+        assert r1["clearing"]["clear_dps"] == r0["clearing"]["clear_dps"]
+        assert r1["clearing"]["ee_clear_dps"] == r0["clearing"]["ee_clear_dps"]
+
+
+def test_review9_optimizer_competes_all_ascendancies_tiers_and_ee_profiles():
+    """Fix #9: Optimizer open competition covers ALL legal connected 8-pt Invoker combos, tiers, & EE support profiles."""
+    for req_vk in (
+        "v8_ele_honed",
+        "v10_ee_sunder",
+        "v10_ee_protect",
+        "v10_thunder_ee",
+        "v10_ee_unbound",
+        "v10_ee_meditate",
+        "v10_protect_unbound",
+        "v10_blizz_protect_sunder",
+        "v10_thunder_unbound_grace",
+    ):
+        assert req_vk in opt.OPEN_COMPETITION_VARIANTS
+
+    v8 = _v8_nested()
+    # Compete across Mid & Chase with multiple variants and all 3 EE support profiles
+    mid_ranked = opt.compete_ascendancy_and_ee_profiles(
+        list(v8["mid"]["nodes"]),
+        "mid",
+        variants=("v8_ele_honed", "v10_ee_sunder", "v10_thunder_ee"),
+        sup_keys=("v8_eff2_cc2_ea2_rapid2_ib2",),
+        detailed=False,
+    )
+    assert len(mid_ranked) >= 7  # 1 non-EE + 2 EE * 3 EE profiles
+    ee_profs_seen = {r["ee_support_profile"] for r in mid_ranked if r["variant"] == "v10_ee_sunder"}
+    assert ee_profs_seen == set(v7sim.EE_SUPPORT_PROFILES.keys())
+
+
+def test_review10_shroud_20q_shade_life_mult_wired():
+    """Fix #10: Shroud ordinary 20Q (+20% Shade Life) is wired into offense['shroud_shade_life_mult'] == 1.20."""
+    cn = list(_v8_nested()["chase"]["nodes"])
+    r = v7sim.eval_v7_build(cn, "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True)
+    assert r is not None
+    assert r["offense"]["shroud_shade_life_mult"] == pytest.approx(1.20)

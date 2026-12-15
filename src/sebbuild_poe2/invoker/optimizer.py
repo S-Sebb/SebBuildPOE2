@@ -41,14 +41,26 @@ CAMPAIGN_BUDGETS: tuple[tuple[str, int], ...] = (
     ("6", 83),
 )
 
-# Open Ascendancy competition profiles (no hardcoded use_ee=False lock!)
+# Open Ascendancy competition profiles — ALL legal connected 8-pt Invoker combos (no hardcoded use_ee=False lock!)
 OPEN_COMPETITION_VARIANTS: tuple[str, ...] = (
     "v8_ele_honed",
-    "v10_ee_unbound",
+    "v8_ele_early",
     "v10_ee_sunder",
     "v10_ee_protect",
+    "v10_thunder_ee",
+    "v10_ee_unbound",
+    "v10_ee_meditate",
     "v10_protect_unbound",
+    "v10_blizz_protect_sunder",
+    "v10_thunder_unbound_grace",
 )
+
+DEFAULT_SUP_BY_TIER: dict[str, str] = {
+    "early": "v8_eff2_cc2_ea2_rapid2_ib2",
+    "mid": "v8_eff2_cc2_ea2_rapid2_ib2",
+    "late": "v8_late_eff2_cc2_vorana_ea2_rapid2",
+    "chase": "v8_chase_eff2_cc2_vorana_ea2_rig2",
+}
 
 
 def passes_hard_acceptance(res: dict | None, tier: str) -> bool:
@@ -169,6 +181,7 @@ def optimize_chase_profile(
     budget: int | None = None,
     seed_nodes: Sequence[str] | None = None,
     max_rounds: int = 4,
+    ee_support_profile: str | None = None,
 ) -> dict | None:
     """Optimize a single Invoker variant using ``core.tree_opt_helpers`` Steiner + local branch-swap search."""
     bud = budget if budget is not None else v7sim.STAGE_BUDGETS[tier]
@@ -189,7 +202,9 @@ def optimize_chase_profile(
         )
 
     def _eval(nset: set[str]) -> float:
-        r = v7sim.eval_v7_build(sorted(nset, key=int), vk, tier, spk, detailed=False)
+        r = v7sim.eval_v7_build(
+            sorted(nset, key=int), vk, tier, spk, detailed=False, ee_support_profile=ee_support_profile
+        )
         if r is None:
             return -1e9
         pen = 0.0 if passes_hard_acceptance(r, tier) else -2000.0
@@ -205,7 +220,66 @@ def optimize_chase_profile(
         node_weights=_NODE_TOTAL_WEIGHTS,
         max_rounds=max_rounds,
     )
-    return v7sim.eval_v7_build(ls.alloc_nodes, vk, tier, spk, detailed=True)
+    return v7sim.eval_v7_build(ls.alloc_nodes, vk, tier, spk, detailed=True, ee_support_profile=ee_support_profile)
+
+
+def compete_ascendancy_and_ee_profiles(
+    nodes: Sequence[str],
+    tier: str,
+    *,
+    variants: Sequence[str] | None = None,
+    sup_keys: Sequence[str] | None = None,
+    ee_profiles: Sequence[str] | None = None,
+    detailed: bool = True,
+    enforce_pool_floor: bool = False,
+    jewel_loadout: Sequence[je.Jewel] | None = None,
+    disconnected_nodes: Sequence[str] = (),
+    travel_map: dict[str, str] | None = None,
+) -> list[dict]:
+    """Compete ALL legal Invoker Ascendancy variants, SA support sets, and EE support profiles for ``tier``."""
+    t = tier.strip().lower()
+    cand_variants = tuple(variants) if variants is not None else OPEN_COMPETITION_VARIANTS
+    cand_sups = (
+        tuple(sup_keys)
+        if sup_keys is not None
+        else tuple(k for k, sp in v7sim.V7_SUPPORT_PROFILES.items() if t in sp["tiers"])
+    )
+    cand_ee = tuple(ee_profiles) if ee_profiles is not None else tuple(v7sim.EE_SUPPORT_PROFILES.keys())
+    ranked: list[dict] = []
+    for vk in cand_variants:
+        vc = v7sim.V7_VARIANTS[vk]
+        ee_list: tuple[str | None, ...] = cand_ee if vc.get("use_ee", False) else (None,)
+        for spk in cand_sups:
+            if t not in v7sim.V7_SUPPORT_PROFILES[spk]["tiers"]:
+                continue
+            for ee_pk in ee_list:
+                res = v7sim.eval_v7_build(
+                    nodes,
+                    vk,
+                    t,
+                    spk,
+                    detailed=detailed,
+                    enforce_pool_floor=enforce_pool_floor,
+                    jewel_loadout=jewel_loadout,
+                    disconnected_nodes=disconnected_nodes,
+                    travel_map=travel_map,
+                    ee_support_profile=ee_pk,
+                )
+                if res is None:
+                    continue
+                ranked.append(
+                    {
+                        "tier": t,
+                        "variant": vk,
+                        "supports": spk,
+                        "ee_support_profile": (res.get("offense") or {}).get("ee_profile") if detailed else ee_pk,
+                        "passes_hard_acceptance": passes_hard_acceptance(res, t),
+                        "score": float(res["score"]),
+                        "result": res,
+                    }
+                )
+    ranked.sort(key=lambda row: (1 if row["passes_hard_acceptance"] else 0, row["score"]), reverse=True)
+    return ranked
 
 
 def _trim_base_leaves_for_disconnected(
@@ -568,26 +642,41 @@ def optimize_invoker_jewels(
     return best_out
 
 
-def main() -> None:
-    """Open fair competition across all PoE2 1.0 Invoker Ascendancy variants & endgame tiers."""
+def main(tiers: Sequence[str] = ("early", "mid", "late", "chase")) -> None:
+    """Open fair competition across all PoE2 1.0 Invoker Ascendancy variants, EE profiles & endgame tiers."""
     t0 = time.time()
     audit_rep = ta.audit_tree_zero_value(tp.INVOKER_DAGGER_PROFILE)
     if not audit_rep.passed:
         raise RuntimeError(f"Whole-tree zero-value audit failed: {audit_rep.unexplained_zero_nodes[:5]}")
 
     results: dict[str, dict] = {}
-    for vk in OPEN_COMPETITION_VARIANTS:
-        res = optimize_chase_profile(vk, "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", max_rounds=3)
-        if res is not None:
-            results[vk] = {
-                "score": res["score"],
-                "boss_dps": res["bossing"]["sustained_dps"],
-                "clear_dps": res["clearing"]["clear_dps"],
-                "pool": res["defenses"]["pool"],
-                "sustain_ok": res["sustain"]["sustain_ok"],
-            }
-            print(
-                f"{vk:22s} | Boss={res['bossing']['sustained_dps']:9,d} Clear={res['clearing']['clear_dps']:9,d} "
-                f"Pool={res['defenses']['pool']:5d} Sust={res['sustain']['sustain_ok']!s:5s} Score={res['score']:.1f}"
+    for tier in tiers:
+        spk = DEFAULT_SUP_BY_TIER[tier]
+        tier_rows: list[dict] = []
+        for vk in OPEN_COMPETITION_VARIANTS:
+            ee_list: tuple[str | None, ...] = (
+                tuple(v7sim.EE_SUPPORT_PROFILES.keys()) if v7sim.V7_VARIANTS[vk].get("use_ee", False) else (None,)
             )
-    print(f"Completed open competition preview across {len(results)} variants in {time.time() - t0:.1f}s")
+            for ee_pk in ee_list:
+                res = optimize_chase_profile(vk, tier, spk, max_rounds=3, ee_support_profile=ee_pk)
+                if res is not None:
+                    row = {
+                        "tier": tier,
+                        "variant": vk,
+                        "ee_profile": res["offense"].get("ee_profile"),
+                        "score": res["score"],
+                        "boss_dps": res["bossing"]["sustained_dps"],
+                        "clear_dps": res["clearing"]["clear_dps"],
+                        "pool": res["defenses"]["pool"],
+                        "sustain_ok": res["sustain"]["sustain_ok"],
+                    }
+                    tier_rows.append(row)
+                    tag = f"{vk} ({row['ee_profile']})" if row["ee_profile"] else vk
+                    print(
+                        f"[{tier:5s}] {tag:40s} | Boss={row['boss_dps']:9,d} Clear={row['clear_dps']:9,d} "
+                        f"Pool={row['pool']:5d} Sust={row['sustain_ok']!s:5s} Score={row['score']:.1f}"
+                    )
+        tier_rows.sort(key=lambda r: r["score"], reverse=True)
+        if tier_rows:
+            results[tier] = tier_rows[0]
+    print(f"Completed open competition preview across {len(results)} tiers in {time.time() - t0:.1f}s")
