@@ -399,6 +399,17 @@ def test_tree_parser_no_fabricated_fallbacks_or_defaults() -> None:
     assert maa_map["28613"].offence.get("warcry_min_power") == 10.0
     assert maa_map["46683"].offence.get("warcry_empower_chance") == 15.0
     assert maa_map["47722"].offence.get("warcry_dmg_inc") == 16.0
+    # R4 precision checks: Predatory Instinct, Warcry CDR, Rallying Icon, Marked for Sickness, Lightning Rod
+    assert maa_map["55796"].boss.get("reveal_weakness_rare_unique") == 1.0
+    assert "dmg_vs_rare_unique" not in maa_map["55796"].boss
+    assert maa_map["62200"].utility.get("warcry_cdr") == 10.0
+    assert "inc_life_recovery_rate" not in maa_map["62200"].sustain
+    assert maa_map["43791"].utility.get("banner_glory_refund_pct") == 15.0
+    assert "inc_life_recovery_rate" not in maa_map["43791"].sustain
+    assert maa_map["63830"].offence.get("enemy_dmg_taken_inc") == 10.0
+    assert "increased_damage_taken" not in maa_map["63830"].downsides
+    assert inv_map["44566"].offence.get("lucky_light_hit_dmg_chance") == 30.0
+    assert "inc_light" not in inv_map["44566"].offence
 
 
 def test_architectural_miss_classification_and_aggregation() -> None:

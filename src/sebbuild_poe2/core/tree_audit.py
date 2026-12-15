@@ -219,6 +219,9 @@ _OFFENCE_KEY_WEIGHT: dict[str, float] = {
     "ailment_dur_vs_exposed": 0.45,
     "ailment_chance_vs_exposed": 0.55,
     "lucky_hit_dmg_chance": 0.90,
+    "lucky_light_hit_dmg_chance": 0.85,
+    "enemy_dmg_taken_inc": 1.4,
+    "inc_dmg_per_red_support": 1.2,
     "warcry_power_inc": 0.70,
     "warcry_min_power": 1.6,
     "warcry_empower_chance": 0.85,
@@ -302,6 +305,8 @@ _BOSS_KEY_WEIGHT: dict[str, float] = {
     "high_alert_enemy_crit_dmg": 0.70,
     "valour_vs_rare_unique": 2.5,
     "more_dmg_rare_unique": 1.8,
+    "reveal_weakness_rare_unique": 10.0,
+    "ancestral_boost_on_boss_stun": 10.0,
     "dmg_vs_rare_unique": 0.85,
 }
 
@@ -470,6 +475,7 @@ _UTILITY_KEY_WEIGHT: dict[str, float] = {
     "banner_aoe_inc": 0.65,
     "banner_duration_inc": 0.60,
     "banner_glory_gen_inc": 0.80,
+    "banner_glory_refund_pct": 0.65,
     "banner_linger_s": 5.0,
     "mark_use_speed_inc": 0.65,
     "combo_slower_loss_pct": 0.50,

@@ -1071,11 +1071,18 @@ def _parse_single_clause(
         if "flask" in sl or "charm" in sl:
             _add(buckets, "sustain", "flask_vs_rare_unique", v)
             return ParsedStatLine(s, "sustain", "flask_vs_rare_unique", v)
+        if "reveal" in sl and "weakness" in sl:
+            _add(buckets, "boss", "reveal_weakness_rare_unique", v)
+            return ParsedStatLine(s, "boss", "reveal_weakness_rare_unique", v)
+        if "ancestrally boosted" in sl:
+            _add(buckets, "boss", "ancestral_boost_on_boss_stun", 1.0)
+            return ParsedStatLine(s, "boss", "ancestral_boost_on_boss_stun", 1.0)
         if "more damage" in sl:
             _add(buckets, "boss", "more_dmg_rare_unique", v)
             return ParsedStatLine(s, "boss", "more_dmg_rare_unique", v)
-        _add(buckets, "boss", "dmg_vs_rare_unique", v)
-        return ParsedStatLine(s, "boss", "dmg_vs_rare_unique", v)
+        if "damage" in sl and (nv := _extract_num(sl)) is not None:
+            _add(buckets, "boss", "dmg_vs_rare_unique", nv)
+            return ParsedStatLine(s, "boss", "dmg_vs_rare_unique", nv)
 
     # 5. Clear-only stats (On-Kill, Killed Recently, Opening Blow, Kill Explosions — stored ONCE in `clear`!)
     if m := re.search(r"opening blows deal (\d+(?:\.\d+)?)% increased damage", sl):
@@ -1276,6 +1283,9 @@ def _parse_single_clause(
         )
         and (v := _extract_num(sl)) is not None
     ):
+        if ("enemies" in sl or "enemy" in sl) and "against you" not in sl and "you take" not in sl:
+            _add(buckets, "offence", "enemy_dmg_taken_inc", v)
+            return ParsedStatLine(s, "offence", "enemy_dmg_taken_inc", v)
         _add(buckets, "downsides", "increased_damage_taken", v)
         return ParsedStatLine(s, "downsides", "increased_damage_taken", v)
 
@@ -1608,10 +1618,16 @@ def _parse_single_clause(
         _add(buckets, "sustain", k, v)
         return ParsedStatLine(s, "sustain", k, v)
     if (
-        "recovery rate" in sl
-        or "recover " in sl
-        or ("on hit" in sl and ("life" in sl or "mana" in sl or "energy shield" in sl))
-    ) and (v := _extract_num(sl)) is not None:
+        "cooldown" not in sl
+        and "glory" not in sl
+        and (
+            "recovery rate" in sl
+            or "recover " in sl
+            or ("on hit" in sl and ("life" in sl or "mana" in sl or "energy shield" in sl))
+        )
+        and ("life" in sl or "mana" in sl or "energy shield" in sl)
+        and (v := _extract_num(sl)) is not None
+    ):
         if "mana" in sl:
             k = "mana_recovery_inc"
         elif "energy shield" in sl:
@@ -1620,6 +1636,9 @@ def _parse_single_clause(
             k = "inc_life_recovery_rate"
         _add(buckets, "sustain", k, v)
         return ParsedStatLine(s, "sustain", k, v)
+    if "banner" in sl and "recover" in sl and "glory" in sl and (v := _extract_num(sl)) is not None:
+        _add(buckets, "utility", "banner_glory_refund_pct", v)
+        return ParsedStatLine(s, "utility", "banner_glory_refund_pct", v)
 
     # 12. Defences (Armour, Evasion, ES, Deflection, Life, Mana, Thresholds, Stun Recovery, Avoidance)
     if "taken from mana before life" in sl and (v := _extract_num(sl)) is not None:
@@ -2143,11 +2162,15 @@ def _parse_single_clause(
             k = "inc_phys"
         elif "elemental damage" in sl:
             k = "inc_ele"
-        elif "cold damage" in sl:
+        elif "lucky" in sl and "lightning" in sl:
+            k = "lucky_light_hit_dmg_chance"
+        elif "connected red support" in sl:
+            k = "inc_dmg_per_red_support"
+        elif "cold damage" in sl and "lucky" not in sl:
             k = "inc_cold"
-        elif "fire damage" in sl:
+        elif "fire damage" in sl and "lucky" not in sl:
             k = "inc_fire"
-        elif "lightning damage" in sl:
+        elif "lightning damage" in sl and "lucky" not in sl:
             k = "inc_light"
         elif "chaos damage" in sl:
             k = "inc_chaos"
