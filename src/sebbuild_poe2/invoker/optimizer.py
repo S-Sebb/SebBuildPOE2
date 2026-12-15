@@ -1959,7 +1959,8 @@ def optimize_full_v10_pack(
     camp_nodes, camp_jewels, new_nested = _build_nested_for_winners(winners)
     final_tmaps = _inv_b.plan_10stage_travel_maps_for_results(new_nested)
 
-    for st_i, tk in ((7, "early"), (8, "mid"), (9, "late"), (10, "chase")):
+    endgame = ((7, "early"), (8, "mid"), (9, "late"), (10, "chase"))
+    for st_i, tk in endgame:
         r_final = _eval_on_final_tmap(new_nested[tk], tk, final_tmaps[st_i])
         if r_final is None or not passes_hard_acceptance(r_final, tk):
             # Try remaining passing finalists in leaderboard[tk] (sorted by score) under the exact final travel map
@@ -1983,7 +1984,6 @@ def optimize_full_v10_pack(
                 if r_alt is not None and passes_hard_acceptance(r_alt, tk):
                     winners[tk] = alt
                     camp_nodes, camp_jewels, new_nested, final_tmaps = cn_alt, cj_alt, nested_alt, tmaps_alt
-                    r_final = r_alt
                     recovered = True
                     break
             if not recovered:
@@ -2007,7 +2007,6 @@ def optimize_full_v10_pack(
                         rec_cur["disconnected_nodes"] = []
                         winners[tk]["jewel_loadout"] = trial_jws
                         winners[tk]["disconnected_nodes"] = []
-                        r_final = r_try
                         recovered = True
                         break
             if not recovered:
@@ -2018,7 +2017,14 @@ def optimize_full_v10_pack(
                 )
                 raise RuntimeError(f"Final travel-map replay failed hard acceptance for {tk}: {diag}")
 
+    # A replacement can change earlier travel choices. Only persist evaluations
+    # made against the complete, settled progression, including jewel changes.
+    final_tmaps = _inv_b.plan_10stage_travel_maps_for_results(new_nested)
+    for st_i, tk in endgame:
         rec = new_nested[tk]
+        r_final = _eval_on_final_tmap(rec, tk, final_tmaps[st_i])
+        if r_final is None or not passes_hard_acceptance(r_final, tk):
+            raise RuntimeError(f"Final progression failed hard acceptance for {tk} after fallback selection")
         # Apply ALL computed `r_final` fields (including `bossing`, `conditional_uptimes`, `notables`, etc.)
         # and overlay preserved structural metadata so zero stale pre-replay fields survive.
         merged_rec = dict(r_final)
