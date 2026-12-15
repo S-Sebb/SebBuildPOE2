@@ -38,6 +38,7 @@ __all__ = [
     "MAA_CONDITIONAL_ASSUMPTIONS",
     "MAA_GOOD_NOTABLES",
     "MAA_JEWEL_ASSUMPTIONS",
+    "MAA_MEGALOMANIAC_MAX_USEFUL_BY_TIER",
     "MAA_META_KEYSTONES",
     "MAA_META_NOTABLES",
     "MAA_META_SKILLS",
@@ -64,6 +65,7 @@ __all__ = [
     "jewel_to_item_summary",
     "parse_v3_passive_stats",
     "run_wc_resource_sim",
+    "score_maa_notable_utility",
     "serialize_jewel",
     "simulate_v3_build_tier",
     "v2_mod",
@@ -1017,9 +1019,11 @@ MAA_META_NOTABLES: frozenset[str] = je.DEFAULT_META_NOTABLES | frozenset(
         "Battle Trance",
         "Pure Chaos",
         "Throatseeker",
+        "Honed Blade",
+        "Combat Prowess",
     }
 )
-MAA_GOOD_NOTABLES: frozenset[str] = frozenset(
+_MAA_CURATED_GOOD_NOTABLES: frozenset[str] = frozenset(
     {
         "Burning Strikes",
         "Heavy Weaponry",
@@ -1040,12 +1044,116 @@ MAA_GOOD_NOTABLES: frozenset[str] = frozenset(
         "Deep Trance",
         "Battle Fever",
         "Honed Blade",
+        "Combat Prowess",
+        "Rapid Strike",
         "Chakra of Life",
         "Greatsword",
         "Grace of the Ancestors",
         "Shatter Palm",
     }
 )
+MAA_MEGALOMANIAC_MAX_USEFUL_BY_TIER: dict[str, int] = {
+    "early": 1,
+    "mid": 2,
+    "late": 3,
+    "chase": 3,
+}
+MAA_USEFUL_NOTABLE_PRICE_THRESHOLD: float = 4.0
+
+
+def score_maa_notable_utility(
+    nid: str,
+    eff_nodes: dict[str, dict] | None = None,
+    *,
+    has_blood_magic: bool = True,
+) -> float:
+    """Single-source-of-truth MAA notable utility score (shared by honest Megalomaniac pricing & optimizer)."""
+    nodes_src = eff_nodes if eff_nodes is not None else RAW_NODES
+    if str(nid) not in nodes_src:
+        return -1e9
+    st, _ = parse_v3_passive_stats([str(nid)], nodes_src)
+    return (
+        st["inc_crit_dmg"] * 0.48
+        + st["inc_crit"] * 0.25
+        + (st["inc_as"] + st["inc_skill_speed"] + st["frenzy_speed_8s"] * 0.85) * 2.5
+        + st["boss_only_as"] * 2.2
+        + (
+            st["inc_attack"]
+            + st["inc_melee"]
+            + st["inc_sword"]
+            + st["inc_2h"]
+            + st["inc_phys"]
+            + st["inc_generic_dmg"]
+            + st["inc_area_dmg"]
+            + st["frenzy_dmg_8s"] * 0.70
+            + st["dmg_per_recent_warcry"] * 0.90
+        )
+        * 0.36
+        + st["inc_empowered"] * 0.32
+        + st["boss_only_dmg"] * 0.36
+        + st["boss_only_crit_dmg"] * 0.48
+        + st["low_life_enemy_hit_dmg"] * 0.14
+        + st["low_life_enemy_crit_dmg"] * 0.19
+        + st["bleeding_enemy_attack_dmg"] * 0.25
+        + st["bleeding_enemy_crit_dmg"] * 0.32
+        + st["extra_chaos"] * 2.2
+        + (
+            st["extra_fire_all"]
+            + st["extra_fire_from_phys"]
+            + st["extra_cold_all"]
+            + st["extra_light_all"]
+            + st["extra_light_from_phys"]
+        )
+        * 1.4
+        + st["max_rage"] * (2.8 if has_blood_magic else 1.8)
+        + st["rage_on_melee_hit"] * 4.5
+        + st["pct_life"] * 2.2
+        + st["flat_life"] * 0.08
+        + st["inc_life_recovery_rate"] * (1.8 if has_blood_magic else 0.3)
+        + st["inc_life_leeched"] * (0.45 if has_blood_magic else 0.15)
+        + st["life_regen_pct"] * (8.0 if has_blood_magic else 1.5)
+        + (st["cost_efficiency"] + st["attack_cost_efficiency"] * 0.85) * (1.0 if has_blood_magic else 0.4)
+        + st["inc_armour"] * 0.10
+        + st["warcry_cdr"] * 0.55
+        + st["inc_cdr"] * 0.55
+        + st["inc_ms"] * 0.45
+        + st["max_fire_res"] * 3.0
+        + st["str"] * 0.12
+        + st["pct_str"] * 1.1
+        - (st["life_cost_inc"] + st["mana_cost_inc"]) * 0.55
+    )
+
+
+def _build_maa_good_notables() -> frozenset[str]:
+    """Ensure EVERY anointable notable useful to MAA is priced as good (never $0 filler on Megalomaniac)."""
+    geom = je.get_default_geometry()
+    out: set[str] = set(_MAA_CURATED_GOOD_NOTABLES)
+    for nid, nobj in geom.anointable_notables.items():
+        sc_bm = score_maa_notable_utility(nid, RAW_NODES, has_blood_magic=True)
+        sc_mana = score_maa_notable_utility(nid, RAW_NODES, has_blood_magic=False)
+        if max(sc_bm, sc_mana) >= MAA_USEFUL_NOTABLE_PRICE_THRESHOLD:
+            out.add(str(nid))
+            nm = str(nobj.get("name", ""))
+            if nm and nm not in geom.ambiguous_anointable_notable_names:
+                out.add(nm)
+    return frozenset(out)
+
+
+MAA_GOOD_NOTABLES: frozenset[str] = _build_maa_good_notables()
+
+
+@functools.lru_cache(maxsize=4)
+def _maa_useful_notable_nids(geom: je.PassiveTreeGeometry) -> frozenset[str]:
+    out: set[str] = set()
+    for raw_ref in MAA_META_NOTABLES | MAA_GOOD_NOTABLES:
+        try:
+            out.add(geom.resolve_anointable_notable_nid(raw_ref))
+        except (KeyError, ValueError):
+            if str(raw_ref) in geom.anointable_notables:
+                out.add(str(raw_ref))
+    return frozenset(out)
+
+
 MAA_SUPPORTED_PRISM_SKILLS: dict[str, tuple[str, dict[int, object]]] = {
     "Worldcutter": ("worldcutter_gem_lv", WC_FULL),
     "Cyclone": ("cyclone_gem_lv", CYC_FULL),
@@ -1541,6 +1649,7 @@ def simulate_v3_build_tier(
             1.0
             + (
                 st.get("inc_as", 0.0)
+                + st.get("boss_only_as", 0.0)
                 + st.get("inc_skill_speed", 0.0)
                 + gg.get("inc_as", 0.0)
                 + gg.get("inc_skill_speed", 0.0)
@@ -1674,6 +1783,22 @@ def simulate_v3_build_tier(
                 if ks_canon and ks_canon not in MAA_SUPPORTED_FLESH_CRUCIBLE_KEYSTONES:
                     active_val_errors.append(
                         f"Jewel #{idx_j} (flesh_crucible): keystone {ks_canon!r} is not modeled in MAA simulator"
+                    )
+            elif isinstance(jw, je.MegalomaniacJewel) and (enforce_price_cap or check_roll_pol):
+                useful_nids = _maa_useful_notable_nids(geom)
+                n_useful_mega = 0
+                for raw_ref in jw.notables:
+                    try:
+                        c_nid = geom.resolve_anointable_notable_nid(raw_ref)
+                    except (KeyError, ValueError):
+                        c_nid = str(raw_ref)
+                    if c_nid in useful_nids:
+                        n_useful_mega += 1
+                max_useful = MAA_MEGALOMANIAC_MAX_USEFUL_BY_TIER.get(tier_norm, 3)
+                if n_useful_mega > max_useful:
+                    active_val_errors.append(
+                        f"Jewel #{idx_j} (megalomaniac): {n_useful_mega} useful MAA notables exceeds "
+                        f"{tier_norm} tier scarcity cap ({max_useful})"
                     )
             rp_errs = RP.validate_jewel_roll_realism(jw, tier_norm)
             roll_policy_errors.extend(rp_errs)
@@ -2316,7 +2441,7 @@ def simulate_v3_build_tier(
     mota_spd = (
         15.0 if (tst["champ_theopolis"] > 0 and tst["champ_sarn"] > 0) else (10.0 if tst["champ_sarn"] > 0 else 0.0)
     )
-    boss_presence_as = jwl_extra.get("boss_only_as", 0.0)
+    boss_presence_as = tst["boss_only_as"] + jwl_extra.get("boss_only_as", 0.0)
     tot_inc_as_clear = (
         tst["inc_as"]
         + tst["inc_skill_speed"]
@@ -2331,6 +2456,7 @@ def simulate_v3_build_tier(
         if (tst_ws1["champ_theopolis"] > 0 and tst_ws1["champ_sarn"] > 0)
         else (10.0 if tst_ws1["champ_sarn"] > 0 else 0.0)
     )
+    boss_presence_as_ws1 = tst_ws1["boss_only_as"] + jwl_extra.get("boss_only_as", 0.0)
     tot_inc_as_ws1_clear = (
         tst_ws1["inc_as"]
         + tst_ws1["inc_skill_speed"]
@@ -2339,7 +2465,7 @@ def simulate_v3_build_tier(
         + gg.get("inc_skill_speed", 0.0)
         + asc_small["inc_skill_speed"]
     )
-    tot_inc_as_ws1 = tot_inc_as_ws1_clear + boss_presence_as
+    tot_inc_as_ws1 = tot_inc_as_ws1_clear + boss_presence_as_ws1
 
     # Rage & Berserk (NO +5 max Rage from ordinary 20Q Berserk!; floor(R * M) via `core.mechanics.effective_rage`)
     max_rage = int(M.RAGE_BASE_MAX + tst["max_rage"] + gg.get("max_rage", 0.0))

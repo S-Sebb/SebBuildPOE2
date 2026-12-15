@@ -355,56 +355,7 @@ def _score_maa_sim_notable(nid: str, eff_nodes: dict[str, dict], *, has_blood_ma
         and TA.classify_node_relevance(pnode, prof, node_id=str(nid)).status == "architectural_miss"
     ):
         return -1e6
-    st, _ = v4.parse_v3_passive_stats([str(nid)], eff_nodes)
-    return (
-        st["inc_crit_dmg"] * 0.48
-        + st["inc_crit"] * 0.25
-        + (st["inc_as"] + st["inc_skill_speed"] + st["frenzy_speed_8s"] * 0.85) * 2.5
-        + (
-            st["inc_attack"]
-            + st["inc_melee"]
-            + st["inc_sword"]
-            + st["inc_2h"]
-            + st["inc_phys"]
-            + st["inc_generic_dmg"]
-            + st["inc_area_dmg"]
-            + st["frenzy_dmg_8s"] * 0.70
-            + st["dmg_per_recent_warcry"] * 0.90
-        )
-        * 0.36
-        + st["inc_empowered"] * 0.32
-        + st["boss_only_dmg"] * 0.36
-        + st["boss_only_crit_dmg"] * 0.48
-        + st["low_life_enemy_hit_dmg"] * 0.14
-        + st["low_life_enemy_crit_dmg"] * 0.19
-        + st["bleeding_enemy_attack_dmg"] * 0.25
-        + st["bleeding_enemy_crit_dmg"] * 0.32
-        + st["extra_chaos"] * 2.2
-        + (
-            st["extra_fire_all"]
-            + st["extra_fire_from_phys"]
-            + st["extra_cold_all"]
-            + st["extra_light_all"]
-            + st["extra_light_from_phys"]
-        )
-        * 1.4
-        + st["max_rage"] * (2.8 if has_blood_magic else 1.8)
-        + st["rage_on_melee_hit"] * 4.5
-        + st["pct_life"] * 2.2
-        + st["flat_life"] * 0.08
-        + st["inc_life_recovery_rate"] * (1.8 if has_blood_magic else 0.3)
-        + st["inc_life_leeched"] * (0.45 if has_blood_magic else 0.15)
-        + st["life_regen_pct"] * (8.0 if has_blood_magic else 1.5)
-        + (st["cost_efficiency"] + st["attack_cost_efficiency"] * 0.85) * (1.0 if has_blood_magic else 0.4)
-        + st["inc_armour"] * 0.10
-        + st["warcry_cdr"] * 0.55
-        + st["inc_cdr"] * 0.55
-        + st["inc_ms"] * 0.45
-        + st["max_fire_res"] * 3.0
-        + st["str"] * 0.12
-        + st["pct_str"] * 1.1
-        - (st["life_cost_inc"] + st["mana_cost_inc"]) * 0.55
-    )
+    return v4.score_maa_notable_utility(str(nid), eff_nodes, has_blood_magic=has_blood_magic)
 
 
 def _proxy_score_jewel(
@@ -740,39 +691,36 @@ def _generate_maa_socket_candidates(
             )
         )
 
-    # 6. Megalomaniac (ranked via simulator-grounded `_score_maa_sim_notable`)
-    anoint_pool: list[tuple[float, str, str]] = []
-    for nid, nobj in geom.anointable_notables.items():
-        if nid in alloc_set or (amulet_anoint_nid and nid == amulet_anoint_nid):
-            continue
-        nst, _ = v4.parse_v3_passive_stats([nid], eff_nodes)
-        if has_blood_magic and nst.get("chaos_res", 0.0) < 0.0 and raw_chaos_margin + nst["chaos_res"] < 0.0:
-            continue
-        min_e_res = min(nst.get("fire_res", 0.0), nst.get("cold_res", 0.0), nst.get("light_res", 0.0))
-        if min_e_res < 0.0 and raw_ele_margin + min_e_res < 0.0:
-            continue
-        sc = _score_maa_sim_notable(nid, eff_nodes, has_blood_magic=has_blood_magic)
-        if sc >= 8.0:
-            anoint_pool.append((sc, nid, str(nobj["name"])))
-    anoint_pool.sort(key=lambda x: (-x[0], int(x[1])))
-    top_nids = [nid for _, nid, _ in anoint_pool[:12]]
-    meta_nids = {
-        geom.resolve_anointable_notable_nid(nm)
-        for nm in v4.MAA_META_NOTABLES
-        if nm in geom.anointable_notable_names and nm not in geom.ambiguous_anointable_notable_names
-    }
-    good_nids = {
-        geom.resolve_anointable_notable_nid(nm)
-        for nm in v4.MAA_GOOD_NOTABLES
-        if nm in geom.anointable_notable_names and nm not in geom.ambiguous_anointable_notable_names
-    }
-    off_meta_nids = [nid for _, nid, _ in anoint_pool if nid not in meta_nids and nid not in good_nids][:6]
-    good_only_nids = [nid for _, nid, _ in anoint_pool if nid in good_nids and nid not in meta_nids][:6]
-    mega_pool = list(dict.fromkeys(top_nids[:6] + good_only_nids[:4] + off_meta_nids[:4]))
-    for pair in itertools.combinations(mega_pool[:10], 2):
-        _add_if_legal(je.MegalomaniacJewel(pair, socket_nid))
-    for tri in itertools.combinations(mega_pool[:8], 3):
-        _add_if_legal(je.MegalomaniacJewel(tri, socket_nid))
+    # 6. Megalomaniac (honestly priced + tier-scarcity gated: Early <= 1 useful, Mid <= 2, Late/Chase <= 3)
+    max_useful_mega = v4.MAA_MEGALOMANIAC_MAX_USEFUL_BY_TIER.get(tier, 3)
+    if max_useful_mega >= 2:
+        anoint_pool: list[tuple[float, str, str]] = []
+        for nid, nobj in geom.anointable_notables.items():
+            if nid in alloc_set or (amulet_anoint_nid and nid == amulet_anoint_nid):
+                continue
+            nst, _ = v4.parse_v3_passive_stats([nid], eff_nodes)
+            if has_blood_magic and nst.get("chaos_res", 0.0) < 0.0 and raw_chaos_margin + nst["chaos_res"] < 0.0:
+                continue
+            min_e_res = min(nst.get("fire_res", 0.0), nst.get("cold_res", 0.0), nst.get("light_res", 0.0))
+            if min_e_res < 0.0 and raw_ele_margin + min_e_res < 0.0:
+                continue
+            sc = _score_maa_sim_notable(nid, eff_nodes, has_blood_magic=has_blood_magic)
+            if sc >= 8.0:
+                anoint_pool.append((sc, nid, str(nobj["name"])))
+        anoint_pool.sort(key=lambda x: (-x[0], int(x[1])))
+        top_nids = [nid for _, nid, _ in anoint_pool[:12]]
+        meta_nids = {
+            geom.resolve_anointable_notable_nid(nm)
+            for nm in v4.MAA_META_NOTABLES
+            if nm in geom.anointable_notable_names and nm not in geom.ambiguous_anointable_notable_names
+        }
+        good_only_nids = [nid for _, nid, _ in anoint_pool if nid not in meta_nids][:8]
+        mega_pool = list(dict.fromkeys(top_nids[:4] + good_only_nids[:4] + top_nids[4:8] + good_only_nids[4:6]))
+        for pair in itertools.combinations(mega_pool[:10], 2):
+            _add_if_legal(je.MegalomaniacJewel(pair, socket_nid))
+        if max_useful_mega >= 3:
+            for tri in itertools.combinations(mega_pool[:8], 3):
+                _add_if_legal(je.MegalomaniacJewel(tri, socket_nid))
 
     # 7. Flesh Crucible (penalty roll capped via `TOH.realistic_roll_value(..., higher_is_better=False)`)
     fc_pen_types: tuple[str, ...] = ("less_mana", "less_defences") if has_blood_magic else ("less_defences", "less_ms")

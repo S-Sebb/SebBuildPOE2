@@ -1,7 +1,7 @@
 {
   "name": "萬兵之主雙手劍 終局後期",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
-  "link": "https://poe.ninja/poe2/pob/2dd43",
+  "link": "https://poe.ninja/poe2/pob/2dd77",
   "description": "<orange>{打王：}沃拉娜的圍攻＋阿特路伊的出血，穩定維持 8 連擊滅世天切。\n\n<rgb(110, 195, 255)>{套裝 I：}風切突刺\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、旋風斬、浴血之刃、沙塵斬、煉獄戰吼、沙暴衝擊、狙擊者印記\n<rgb(110, 195, 255)>{兩套皆開：}鮮血之捷、戰爭之旗、狂戰",
   "ascendancy": "Duelist1",
   "passives": [
@@ -156,8 +156,8 @@
         1,
         100
       ],
-      "unique_name": "Megalomaniac",
-      "additional_text": "<green>{珠寶：}妄想症（鑽石）\n配置「精磨利刃」\n配置「直搗黃龍」\n配置「純粹混沌」"
+      "unique_name": "Prism of Belief",
+      "additional_text": "<green>{珠寶：}信仰棱鏡（鑽石）\n滅世天切技能等級 +2"
     },
     {
       "id": "life_regeneration25",
@@ -227,8 +227,8 @@
         1,
         100
       ],
-      "unique_name": "Prism of Belief",
-      "additional_text": "<green>{珠寶：}信仰棱鏡（鑽石）\n滅世天切技能等級 +2"
+      "unique_name": "Megalomaniac",
+      "additional_text": "<green>{珠寶：}妄想症（鑽石）\n配置「灼熱打擊」\n配置「精磨利刃」\n配置「直搗黃龍」"
     },
     {
       "id": "strength27",

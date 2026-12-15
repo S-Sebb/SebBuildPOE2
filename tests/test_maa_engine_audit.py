@@ -1142,3 +1142,162 @@ def test_maa_campaign_act1_to_act6_jewel_socket_legality(maa_saved):
                     assert "劍類傷害提高" in p_entry.get("additional_text", "")
                     assert f'nodeId="{sid}"' in pob_xml
     assert act2_to_6_any_socket, "Expected at least one Act 2-6 stage to allocate a campaign jewel socket"
+
+
+def test_round1_honest_megalomaniac_pricing_and_early_mid_scarcity_caps(maa_saved, maa_blueprints):
+    """Every useful MAA notable is priced (never $0 filler) and Early/Mid enforce <=1 / <=2 useful Megalomaniac caps."""
+    geom = je.get_default_geometry()
+    useful_nids = E._maa_useful_notable_nids(geom)
+    # Every anointable notable scoring >= threshold MUST be priced in MAA_META_NOTABLES | MAA_GOOD_NOTABLES
+    for nid in geom.anointable_notables:
+        sc = max(
+            E.score_maa_notable_utility(nid, has_blood_magic=True),
+            E.score_maa_notable_utility(nid, has_blood_magic=False),
+        )
+        if sc >= E.MAA_USEFUL_NOTABLE_PRICE_THRESHOLD:
+            assert nid in useful_nids, (
+                f"Useful MAA notable {nid} ({geom.anointable_notables[nid]['name']}) missing from pricing sets!"
+            )
+
+    # Old loophole combos MUST price honestly (never $1.1d / $10.0d filler pricing)
+    old_early = je.MegalomaniacJewel(("53150", "24753", "7604"), "11753")  # Honed Blade, Combat Prowess, Rapid Strike
+    p_old_early = je.estimate_jewel_price_div(
+        old_early, geom=geom, meta_notables=E.MAA_META_NOTABLES, good_notables=E.MAA_GOOD_NOTABLES
+    )
+    assert p_old_early >= 24.0, f"Expected honest >=24d price for 3-useful Megalomaniac, got ${p_old_early}d"
+
+    # Early rejects 2-useful Megalomaniac by both price cap and tier scarcity cap (max_useful=1)
+    maa_em, _ = maa_blueprints
+    d_early = maa_saved["early"]
+    bp_early = dataclasses.replace(maa_em, anoint_node=None)
+    its_early = I4.build_maa_tier_items("early", use_cloak=True, use_soul_tether=False)
+    rare_15484 = je.StandardRareJewel(
+        "Emerald",
+        "15484",
+        mods=(je.RareJewelMod("inc_attack", 10.0, "prefix", 0.5),),
+    )
+    two_useful = je.MegalomaniacJewel(("24483", "7604"), "11753")  # Direct Approach + Rapid Strike ($10d)
+    with pytest.raises(ValueError, match=r"scarcity cap|single-jewel cap"):
+        E.simulate_v3_build_tier(
+            bp_early,
+            "early",
+            fixed_alloc_nodes=d_early["alloc_nodes"],
+            ws2_nodes_override=d_early["weapon_set_2_nodes"],
+            ws1_nodes_override=d_early["weapon_set_1_nodes"],
+            items_override=its_early,
+            jewel_loadout=(two_useful, rare_15484),
+            amulet_anoint="",
+            enforce_price_cap=True,
+        )
+
+    # Mid accepts 2-useful ($10d <= $15d) and rejects 3-useful by both price cap and tier scarcity cap (max_useful=2)
+    d_mid = maa_saved["mid"]
+    bp_mid = dataclasses.replace(maa_em, anoint_node=d_mid["anoint_node"])
+    its_mid = I4.build_maa_tier_items("mid", use_cloak=True, use_soul_tether=False)
+    res_mid_2 = E.simulate_v3_build_tier(
+        bp_mid,
+        "mid",
+        fixed_alloc_nodes=d_mid["alloc_nodes"],
+        ws2_nodes_override=d_mid["weapon_set_2_nodes"],
+        ws1_nodes_override=d_mid["weapon_set_1_nodes"],
+        items_override=its_mid,
+        jewel_loadout=(two_useful, rare_15484),
+        amulet_anoint=d_mid["anoint_name"],
+        enforce_price_cap=True,
+    )
+    assert res_mid_2["jewel_summary"]["per_jewel_prices"][0] == pytest.approx(10.0)
+
+    three_useful = je.MegalomaniacJewel(("6544", "7604", "18505"), "11753")  # 3 good notables ($18d > $15d, 3 > 2)
+    with pytest.raises(ValueError, match=r"scarcity cap|single-jewel cap"):
+        E.simulate_v3_build_tier(
+            bp_mid,
+            "mid",
+            fixed_alloc_nodes=d_mid["alloc_nodes"],
+            ws2_nodes_override=d_mid["weapon_set_2_nodes"],
+            ws1_nodes_override=d_mid["weapon_set_1_nodes"],
+            items_override=its_mid,
+            jewel_loadout=(three_useful, rare_15484),
+            amulet_anoint=d_mid["anoint_name"],
+            enforce_price_cap=True,
+        )
+
+
+def test_round1_presence_attack_speed_boss_only_zero_clear_leak(maa_saved, maa_blueprints):
+    """Nodes 37767, 41171, 6596 (Rare/Unique in Presence AS) boost Boss DPS ONLY and contribute 0% to Clear DPS."""
+    from sebbuild_poe2.maa_sword import sim_base as sb
+
+    for nid in ("37767", "41171", "6596"):
+        st, _ = sb.parse_passive_stats([nid], sb.RAW_NODES)
+        assert st["boss_only_as"] == pytest.approx(4.0), f"Node {nid} missing boss_only_as=4.0: {st}"
+        assert st["inc_as"] == pytest.approx(0.0), f"Node {nid} leaked into unconditional inc_as: {st}"
+
+    # End-to-end check on Late: zeroing out 37767/41171/6596 drops Boss DPS while leaving Clear DPS strictly unchanged!
+    _, maa_v7 = maa_blueprints
+    d_late = maa_saved["late"]
+    assert {"37767", "41171", "6596"}.issubset(set(d_late["alloc_nodes"]))
+    bp_late = dataclasses.replace(maa_v7, anoint_node=d_late["anoint_node"])
+    its_late = I4.build_maa_tier_items("late", use_cloak=True, use_soul_tether=False)
+    j_load, j_disc = B._deserialize_stage_jewels(d_late)
+    res_with = E.simulate_v3_build_tier(
+        bp_late,
+        "late",
+        fixed_alloc_nodes=d_late["alloc_nodes"],
+        ws2_nodes_override=d_late["weapon_set_2_nodes"],
+        ws1_nodes_override=d_late["weapon_set_1_nodes"],
+        items_override=its_late,
+        jewel_loadout=j_load,
+        disconnected_nodes=j_disc or None,
+        amulet_anoint=d_late["anoint_name"],
+        enforce_price_cap=True,
+    )
+    # Dropping the pure leaf chain (41171, 6596) removes +8% Presence AS while keeping the tree connected
+    alloc_without_presence_as = [n for n in d_late["alloc_nodes"] if n not in ("41171", "6596")]
+    res_without = E.simulate_v3_build_tier(
+        bp_late,
+        "late",
+        fixed_alloc_nodes=alloc_without_presence_as,
+        ws2_nodes_override=d_late["weapon_set_2_nodes"],
+        ws1_nodes_override=d_late["weapon_set_1_nodes"],
+        items_override=its_late,
+        jewel_loadout=j_load,
+        disconnected_nodes=j_disc or None,
+        amulet_anoint=d_late["anoint_name"],
+        enforce_price_cap=True,
+    )
+
+    assert res_with["offense"]["exp"]["steady_state_dps"] > res_without["offense"]["exp"]["steady_state_dps"]
+    assert math.isclose(res_with["offense"]["clear_dps"], res_without["offense"]["clear_dps"], rel_tol=1e-9)
+    assert math.isclose(res_with["offense"]["pack_clear_dps"], res_without["offense"]["pack_clear_dps"], rel_tol=1e-9)
+
+
+def test_round1_conditional_parser_filters_defiance_crystalline_heavy_drinker():
+    """Defiance, Crystalline Resistance, Heavy Drinker, and other conditional/off-archetype nodes never leak stats."""
+    from sebbuild_poe2.maa_sword import sim_base as sb
+
+    # Defiance (32354): ONLY unconditional 20% Armour, NOT +80% when on Low Life!
+    st_def, _ = sb.parse_passive_stats(["32354"], sb.RAW_NODES)
+    assert st_def["inc_armour"] == pytest.approx(20.0)
+    assert E.score_maa_notable_utility("32354") == pytest.approx(2.0)
+
+    # Crystalline Resistance (32151): 0% unconditional max resistances!
+    st_crys, _ = sb.parse_passive_stats(["32151"], sb.RAW_NODES)
+    assert st_crys["max_fire_res"] == 0.0
+    assert st_crys["max_cold_res"] == 0.0
+    assert st_crys["max_light_res"] == 0.0
+
+    # Heavy Drinker (15617): ONLY 30% flask life recovery, NOT +4% from "4 seconds of Guard"!
+    st_hd, _ = sb.parse_passive_stats(["15617"], sb.RAW_NODES)
+    assert st_hd["inc_flask_life_recovery_rate"] == pytest.approx(30.0)
+
+    # Other audited leaks stay strictly zero
+    for nid, bad_keys in (
+        ("35187", ("inc_ms", "inc_skill_speed")),  # In for the Kill (Open Weakness)
+        ("3704", ("pct_life",)),  # Witchbane (enemy Concentration)
+        ("31223", ("pct_life",)),  # Crimson Power (item ES on chest)
+        ("56857", ("inc_armour", "inc_es")),  # Sacred Rituals (current ES to Armour)
+        ("17788", ("mana_cost_eff",)),  # Crystalline Phylactery (more Mana cost)
+        ("32637", ("inc_phys", "inc_armour")),  # Stay Light, Use Cover
+    ):
+        st_n, _ = sb.parse_passive_stats([nid], sb.RAW_NODES)
+        for bk in bad_keys:
+            assert st_n[bk] == 0.0, f"Node {nid} leaked {bk}={st_n[bk]}"

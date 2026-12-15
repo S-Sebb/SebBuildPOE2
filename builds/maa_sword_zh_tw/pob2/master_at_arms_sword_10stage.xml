@@ -4,16 +4,16 @@
     <PlayerStat stat="TotalDPS" value="2744924" />
     <PlayerStat stat="CombinedDPS" value="2744924" />
     <PlayerStat stat="FullDPS" value="2744924" />
-    <PlayerStat stat="Life" value="2828" />
+    <PlayerStat stat="Life" value="2817" />
     <PlayerStat stat="EnergyShield" value="172" />
     <PlayerStat stat="Evasion" value="1170" />
     <PlayerStat stat="Armour" value="2951" />
-    <PlayerStat stat="TotalEHP" value="5927" />
-    <PlayerStat stat="PhysicalMaximumHitTaken" value="5216" />
-    <PlayerStat stat="FireMaximumHitTaken" value="11997" />
-    <PlayerStat stat="ColdMaximumHitTaken" value="11997" />
-    <PlayerStat stat="LightningMaximumHitTaken" value="11997" />
-    <PlayerStat stat="ChaosMaximumHitTaken" value="11654" />
+    <PlayerStat stat="TotalEHP" value="5907" />
+    <PlayerStat stat="PhysicalMaximumHitTaken" value="5198" />
+    <PlayerStat stat="FireMaximumHitTaken" value="11955" />
+    <PlayerStat stat="ColdMaximumHitTaken" value="11955" />
+    <PlayerStat stat="LightningMaximumHitTaken" value="11955" />
+    <PlayerStat stat="ChaosMaximumHitTaken" value="11612" />
     <PlayerStat stat="FireResist" value="75" />
     <PlayerStat stat="ColdResist" value="75" />
     <PlayerStat stat="LightningResist" value="75" />
@@ -1024,16 +1024,14 @@ Item Level: 75
 Implicits: 0
 </Item>
     <Item id="44">
-Rarity: UNIQUE
-Megalomaniac
-Diamond
+Rarity: RARE
+Rare Emerald
+Emerald
 Item Level: 80
 Implicits: 0
-Allocates Honed Blade
-Allocates Combat Prowess
-Allocates Rapid Strike
-Limited to: 1
-Corrupted
+10% increased Attack Damage
+3% increased Attack Speed
+15% increased Critical Damage Bonus
 </Item>
     <Item id="45">
 Rarity: RARE
@@ -1238,20 +1236,21 @@ Diamond
 Item Level: 80
 Implicits: 0
 Allocates Honed Blade
-Allocates Direct Approach
-Allocates Combat Prowess
+Allocates Rapid Strike
 Limited to: 1
 Corrupted
 </Item>
     <Item id="59">
 Rarity: RARE
-Rare Emerald
-Emerald
+Time-Lost Emerald
+Time-Lost Emerald
 Item Level: 80
+Radius: Small
 Implicits: 0
-10% increased Attack Damage
-3% increased Attack Speed
-15% increased Critical Damage Bonus
+Small Passive Skills in Radius have 20% increased Effect
+Small Passive Skills in Radius also grant 2% increased Impale Magnitude
+Small Passive Skills in Radius also grant 2% increased Attack Damage
+Notable Passive Skills in Radius also grant 7% increased Critical Damage Bonus
 </Item>
     <ItemSet id="9" title="萬兵之主雙手劍 終局後期 (Lv95, 119 pts)" useSecondWeaponSet="true">
       <Slot name="Weapon 1" itemId="60" />
@@ -1441,23 +1440,23 @@ Implicits: 0
 </Item>
     <Item id="72">
 Rarity: UNIQUE
-Megalomaniac
-Diamond
-Item Level: 80
-Implicits: 0
-Allocates Honed Blade
-Allocates Direct Approach
-Allocates Pure Chaos
-Limited to: 1
-Corrupted
-</Item>
-    <Item id="73">
-Rarity: UNIQUE
 Prism of Belief
 Diamond
 Item Level: 80
 Implicits: 0
 +2 to Level of all Worldcutter Skills
+Limited to: 1
+Corrupted
+</Item>
+    <Item id="73">
+Rarity: UNIQUE
+Megalomaniac
+Diamond
+Item Level: 80
+Implicits: 0
+Allocates Burning Strikes
+Allocates Honed Blade
+Allocates Direct Approach
 Limited to: 1
 Corrupted
 </Item>
@@ -1750,7 +1749,7 @@ Corrupted
       <WeaponSet1 nodes="11916,14926,32805,38779,44836,47150,50609" />
       <WeaponSet2 nodes="8478,9528,28564,38053,38707,63445,64240" />
     </Spec>
-    <Spec title="萬兵之主雙手劍 頂配 (Lv98, 122 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,244,1170,1276,2847,3027,3999,5710,6596,7628,7721,8478,8800,9020,9164,9290,9352,9528,9737,10247,10474,11753,11916,13081,14091,14205,14254,14654,14926,14997,16168,16725,16845,17468,17924,18073,18448,18505,19011,19129,19598,19674,20397,20645,20874,21017,21721,21755,22616,23702,23993,24813,25374,25513,25753,25990,26798,27144,27373,28370,28510,28564,28982,30141,30726,31295,32561,32805,34463,34566,35739,36027,36522,36629,37665,37767,38053,38707,38779,39190,41171,41493,41646,41665,42350,42981,43461,44605,44659,44836,45090,45363,45394,45969,47150,47263,47363,47856,48006,48635,48670,49874,50042,50562,50609,51299,51825,51867,52125,53405,53443,53785,54099,54228,54232,54282,54811,55066,55478,55789,55802,56608,57008,57379,57703,58295,58814,59740,59767,59779,60064,61438,62386,63114,63526,63731,64240,64284,64443,64995" masteryEffects="{2847,14927},{7628,14927},{10247,14927},{14654,14927},{16168,26297},{16725,26297},{16845,26297},{17468,26297},{18448,26297},{20874,26297},{21755,26297},{22616,26297},{25374,26297},{27373,26297},{28370,26297},{28510,26297},{28982,26297},{30141,26297},{36629,26297},{38707,26297},{41646,14927},{42350,14927},{44659,14927},{45969,14927},{47263,14927},{48635,14927},{48670,14927},{51299,14927},{52125,14927},{53405,14927},{54099,14927},{54232,14927},{54282,14927},{54811,57022},{55802,57022},{56608,57022},{57703,57022},{58295,57022},{58814,26297},{61438,26297},{63114,26297},{63526,26297},{30726,49529},{57008,25284}">
+    <Spec title="萬兵之主雙手劍 頂配 (Lv98, 122 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,244,1170,1276,2847,3027,3999,5710,6596,7628,7721,8478,8800,9020,9164,9290,9352,9528,9737,10247,10474,11753,11916,13081,14091,14205,14254,14654,14926,14997,16168,16725,16845,17468,17924,18073,18448,18505,19011,19129,19598,19674,20397,20645,20874,21017,21721,21755,22616,23702,23993,24813,25374,25513,25753,25990,26798,27144,27373,28370,28510,28564,28982,30141,30726,31295,32561,32805,34463,34566,35739,36027,36522,36629,37665,37767,38053,38707,38779,39190,41171,41493,41646,41665,42350,42981,43461,44605,44659,44836,45090,45363,45394,45969,47150,47263,47363,47856,48006,48635,48670,49874,50042,50562,50609,51299,51825,51867,52125,53405,53443,53785,54099,54228,54232,54282,54811,55066,55478,55789,55802,56608,57008,57379,57703,58295,58814,59740,59767,59779,60064,61438,62386,63114,63526,63731,64240,64284,64443,64995" masteryEffects="{2847,14927},{7628,14927},{10247,14927},{14654,14927},{16168,14927},{16725,26297},{16845,26297},{17468,26297},{18448,26297},{20874,26297},{21755,26297},{22616,26297},{25374,26297},{27373,26297},{28370,26297},{28510,26297},{28982,26297},{30141,26297},{36629,14927},{38707,14927},{41646,14927},{42350,14927},{44659,14927},{45969,14927},{47263,14927},{48635,14927},{48670,14927},{51299,14927},{52125,14927},{53405,14927},{54099,14927},{54232,57022},{54282,57022},{54811,57022},{55802,57022},{56608,57022},{57703,26297},{58295,26297},{58814,26297},{61438,26297},{63114,26297},{63526,26297},{30726,49529},{57008,25284}">
       <Sockets>
         <Socket nodeId="11753" itemId="86" />
         <Socket nodeId="19598" itemId="87" />

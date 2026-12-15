@@ -113,6 +113,7 @@ _BASE_STAT_KEYS: tuple[str, ...] = (
     "inc_empowered",
     "boss_only_dmg",
     "boss_only_crit_dmg",
+    "boss_only_as",
     "low_life_enemy_hit_dmg",
     "low_life_enemy_crit_dmg",
     "bleeding_enemy_attack_dmg",
@@ -325,6 +326,9 @@ _RE_RED_ACC = re.compile(r"(\d+(?:\.\d+)?)% reduced Accuracy Rating", re.IGNOREC
 _RE_RED_EV = re.compile(r"(\d+(?:\.\d+)?)% reduced Evasion Rating", re.IGNORECASE)
 _RE_RED_ES = re.compile(r"(\d+(?:\.\d+)?)% reduced maximum Energy Shield", re.IGNORECASE)
 _RE_RED_MANA_COST = re.compile(r"(\d+(?:\.\d+)?)% reduced Mana Cost of Skills", re.IGNORECASE)
+_RE_PRESENCE_RARE_UNIQUE_AS = re.compile(
+    r"(\d+(?:\.\d+)?)% increased Attack Speed while a Rare or Unique Enemy is in your Presence", re.IGNORECASE
+)
 _RE_LESS_LIFE = re.compile(r"(\d+(?:\.\d+)?)% less maximum Life", re.IGNORECASE)
 _RE_LESS_MANA = re.compile(r"(\d+(?:\.\d+)?)% less maximum Mana", re.IGNORECASE)
 _RE_LESS_ATTR = re.compile(r"(\d+(?:\.\d+)?)% less Attributes", re.IGNORECASE)
@@ -370,11 +374,41 @@ _UNMODELED_CONDITIONAL_SUBSTRS: tuple[str, ...] = (
     "while stationary",
     "while moving",
     "while on low life",
+    "when on low life",
     "while on full life",
     "while on full mana",
     "while leeching",
+    "while bleeding",
+    "while sprinting",
+    "while channelling",
+    "while you have energy shield",
+    "while a rare or unique enemy is in your presence",
+    "active charm",
     "when stunned",
     "over 1 second",
+    "grant guard for",
+    "support gem",
+    "open weakness",
+    "buried blade",
+    "maximum concentration",
+    "maximum life converted to",
+    "item energy shield on equipped",
+    "item armour on equipped",
+    "current energy shield is added to your armour",
+    "more mana cost of skills",
+    "maximum physical damage reduction",
+    "per 1% capped chaos resistance",
+    "runic ward",
+    "defiler",
+    "you have been hit with recently",
+    "per 6 maximum life",
+    "per 8 maximum life",
+    "for each connected notable",
+    "less maximum life",
+    "per 20 dexterity",
+    "per idol in your equipment",
+    "per non-idol augment",
+    "used a mark recently",
     "surrounded area of effect",
     "area of effect of ground surfaces",
     "sand disk travel distance",
@@ -539,6 +573,9 @@ def _parse_maa_node_deltas_cached(
             if is_dw and (m := _RE_1H_DMG.fullmatch(s)):
                 scaled["inc_attack"] = scaled.get("inc_attack", 0.0) + float(m.group(1))
                 continue
+            if m := _RE_PRESENCE_RARE_UNIQUE_AS.fullmatch(s):
+                scaled["boss_only_as"] = scaled.get("boss_only_as", 0.0) + float(m.group(1))
+                continue
             if m := _RE_BODY_AR.fullmatch(s):
                 scaled["body_armour_pct"] = scaled.get("body_armour_pct", 0.0) + float(m.group(1))
                 continue
@@ -548,19 +585,16 @@ def _parse_maa_node_deltas_cached(
             if m := _RE_BODY_ES.fullmatch(s):
                 scaled["body_es_pct"] = scaled.get("body_es_pct", 0.0) + float(m.group(1))
                 continue
-            if "to maximum fire resistance if you have at least 5 red" in sl:
-                unscaled["max_fire_res"] = unscaled.get("max_fire_res", 0.0) + 2.0
-                continue
             if m := _RE_INC_SPIRIT.fullmatch(s):
                 scaled["inc_spirit"] = scaled.get("inc_spirit", 0.0) + float(m.group(1))
                 continue
-            if m := _RE_RED_MS.fullmatch(s):
+            if "reduced_movement_speed" not in pn.downsides and (m := _RE_RED_MS.fullmatch(s)):
                 scaled["inc_ms"] = scaled.get("inc_ms", 0.0) - float(m.group(1))
-            elif m := _RE_RED_ACC.fullmatch(s):
+            elif "reduced_accuracy_rating" not in pn.downsides and (m := _RE_RED_ACC.fullmatch(s)):
                 scaled["inc_acc"] = scaled.get("inc_acc", 0.0) - float(m.group(1))
             elif m := _RE_RED_EV.fullmatch(s):
                 scaled["inc_evasion"] = scaled.get("inc_evasion", 0.0) - float(m.group(1))
-            elif m := _RE_RED_ES.fullmatch(s):
+            elif "reduced_maximum_energy_shield" not in pn.downsides and (m := _RE_RED_ES.fullmatch(s)):
                 scaled["inc_es"] = scaled.get("inc_es", 0.0) - float(m.group(1))
             elif m := _RE_RED_MANA_COST.fullmatch(s):
                 scaled["mana_cost_red"] = scaled.get("mana_cost_red", 0.0) + float(m.group(1))
