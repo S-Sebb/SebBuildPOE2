@@ -150,6 +150,7 @@ class BuildArchetypeProfile:
     uses_corpses: bool = False
     uses_decay: bool = False
     uses_fragments: bool = False
+    uses_detonators: bool = False
 
     @property
     def uses_elemental(self) -> bool:
@@ -476,6 +477,10 @@ def line_architectural_miss_reason(line_lower: str, profile: BuildArchetypeProfi
         return "grenade_only"
     if not profile.uses_fragments and re.search(r"\bfragments?\b", s):
         return "fragment_only"
+    if not profile.uses_detonators and re.search(r"\bdetonators?\b", s):
+        return "detonator_only"
+    if not profile.uses_minions and re.search(r"\bstags?\b", s):
+        return "stag_minion_only"
     if not profile.uses_corpses and re.search(r"\bcorpses?\b", s):
         return "corpse_only"
     if not profile.uses_archon and re.search(r"\barchon\b", s):
@@ -511,7 +516,7 @@ def line_architectural_miss_reason(line_lower: str, profile: BuildArchetypeProfi
     if not profile.uses_infusions and re.search(r"\binfusion|\bremnants?\b", s):
         return "infusion_only"
     if not profile.uses_meta_skills and re.search(
-        r"\bmeta skills?\b|\btrigger(?:ed)? skills?\b|\btrigger(?:ed)? spells?\b|\benergy gained\b|\bgain \d+% increased energy\b",
+        r"\bmeta skills?\b|\btrigger(?:ed)? (?:a )?skills?\b|\btrigger(?:ed)? spells?\b|\benergy gained\b|\bgain \d+% increased energy\b",
         s,
     ):
         return "meta_skill_only"
@@ -1066,6 +1071,9 @@ def _parse_single_clause(
         if "flask" in sl or "charm" in sl:
             _add(buckets, "sustain", "flask_vs_rare_unique", v)
             return ParsedStatLine(s, "sustain", "flask_vs_rare_unique", v)
+        if "more damage" in sl:
+            _add(buckets, "boss", "more_dmg_rare_unique", v)
+            return ParsedStatLine(s, "boss", "more_dmg_rare_unique", v)
         _add(buckets, "boss", "dmg_vs_rare_unique", v)
         return ParsedStatLine(s, "boss", "dmg_vs_rare_unique", v)
 
@@ -1345,7 +1353,16 @@ def _parse_single_clause(
     if "exposure you inflict does not expire" in sl:
         _add(buckets, "offence", "exposure_no_expire", 1.0)
         return ParsedStatLine(s, "offence", "exposure_no_expire", 1.0)
-    if "exposure" in sl and (v := _extract_num(sl)) is not None:
+    if "duration of ailments against enemies with exposure" in sl and (v := _extract_num(sl)) is not None:
+        _add(buckets, "offence", "ailment_dur_vs_exposed", v)
+        return ParsedStatLine(s, "offence", "ailment_dur_vs_exposed", v)
+    if "chance to inflict ailments against enemies with exposure" in sl and (v := _extract_num(sl)) is not None:
+        _add(buckets, "offence", "ailment_chance_vs_exposed", v)
+        return ParsedStatLine(s, "offence", "ailment_chance_vs_exposed", v)
+    if "exposure you inflict lowers resistances by an additional" in sl and (v := _extract_num(sl)) is not None:
+        _add(buckets, "offence", "exposure_extra_res_red", v)
+        return ParsedStatLine(s, "offence", "exposure_extra_res_red", v)
+    if "exposure effect" in sl and (v := _extract_num(sl)) is not None:
         _add(buckets, "offence", "exposure_effect", v)
         return ParsedStatLine(s, "offence", "exposure_effect", v)
     if "ignore" in sl and "resistance" in sl:
@@ -1454,6 +1471,17 @@ def _parse_single_clause(
         if "chaos" in sl:
             _add(buckets, "defence", "chaos_res", v)
             return ParsedStatLine(s, "defence", "chaos_res", v)
+
+    # 10b. Attribute travel-node replacement mechanics (`Traveller's Wisdom` 46454)
+    if "attribute passive skills can instead grant" in sl and (v := _extract_num(sl)) is not None:
+        if "damage" in sl:
+            _add(buckets, "utility", "travel_node_alt_damage_pct", v)
+            return ParsedStatLine(s, "utility", "travel_node_alt_damage_pct", v)
+        if "cost efficiency" in sl:
+            _add(buckets, "utility", "travel_node_alt_cost_eff_pct", v)
+            return ParsedStatLine(s, "utility", "travel_node_alt_cost_eff_pct", v)
+        _add(buckets, "utility", "travel_node_alt_defences_pct", v)
+        return ParsedStatLine(s, "utility", "travel_node_alt_defences_pct", v)
 
     # 11. Sustain (Recoup, Leech, Regen, ES Recharge, Flasks, Cost Efficiency, Spirit/Reservation)
     if "recoup" in sl and (v := _extract_num(sl)) is not None:
@@ -1888,13 +1916,16 @@ def _parse_single_clause(
             _add(buckets, "offence", k, v)
             return ParsedStatLine(s, "offence", k, v)
 
-    # 13c. Explicit Offensive Debuffs, Splash, Wither, Stances, Warcries, Marks, Banners, Heralds, Combo (ZERO fallback to `inc_attack`!)
+    # 13c. Explicit Offensive Debuffs, Splash, Wither, Stances, Warcries, Marks, Banners, Heralds, Combo (ZERO mixed-unit buckets!)
     if sl == "strikes deal splash damage":
         _add(buckets, "clear", "strike_splash", 1.0)
         return ParsedStatLine(s, "clear", "strike_splash", 1.0)
     if "withered you inflict also increases chaos hit damage taken" in sl:
         _add(buckets, "offence", "wither_chaos_hit_taken", 1.0)
         return ParsedStatLine(s, "offence", "wither_chaos_hit_taken", 1.0)
+    if "chance for damage with hits to be lucky" in sl and (v := _extract_num(sl)) is not None:
+        _add(buckets, "offence", "lucky_hit_dmg_chance", v)
+        return ParsedStatLine(s, "offence", "lucky_hit_dmg_chance", v)
     if "chance to maim on hit" in sl and (v := _extract_num(sl)) is not None:
         _add(buckets, "offence", "maim_chance_on_hit", v)
         return ParsedStatLine(s, "offence", "maim_chance_on_hit", v)
@@ -1922,61 +1953,180 @@ def _parse_single_clause(
     if "herald skills have" in sl and "area of effect" in sl and (v := _extract_num(sl)) is not None:
         _add(buckets, "utility", "inc_aoe", v)
         return ParsedStatLine(s, "utility", "inc_aoe", v)
-    if "warcry" in sl and "cooldown" in sl and (v := _extract_num(sl)) is not None:
-        _add(buckets, "utility", "warcry_cdr", v)
-        return ParsedStatLine(s, "utility", "warcry_cdr", v)
-    if "warcry" in sl and "area of effect" in sl and (v := _extract_num(sl)) is not None:
-        _add(buckets, "utility", "inc_aoe", v)
-        return ParsedStatLine(s, "utility", "inc_aoe", v)
-    if "mark" in sl and "movement speed" in sl and (v := _extract_num(sl)) is not None:
-        _add(buckets, "utility", "move_speed", v)
-        return ParsedStatLine(s, "utility", "move_speed", v)
-    if "mark" in sl and "duration" in sl and (v := _extract_num(sl)) is not None:
-        _add(buckets, "utility", "skill_dur_inc", v)
-        return ParsedStatLine(s, "utility", "skill_dur_inc", v)
+
+    # Split Warcry mechanics by exact unit/mechanic
+    if ("warcry" in sl or "warcries" in sl or "warcried" in sl) and (v := _extract_num(sl)) is not None:
+        if "cooldown" in sl:
+            _add(buckets, "utility", "warcry_cdr", v)
+            return ParsedStatLine(s, "utility", "warcry_cdr", v)
+        if "area of effect" in sl:
+            _add(buckets, "utility", "inc_aoe", v)
+            return ParsedStatLine(s, "utility", "inc_aoe", v)
+        if "duration" in sl:
+            _add(buckets, "utility", "warcry_duration_inc", v)
+            return ParsedStatLine(s, "utility", "warcry_duration_inc", v)
+        if "warcried recently" in sl or "different warcry you've used recently" in sl:
+            _add(buckets, "offence", "dmg_per_recent_warcry", v)
+            return ParsedStatLine(s, "offence", "dmg_per_recent_warcry", v)
+        if "total power counted by warcries" in sl:
+            _add(buckets, "offence", "warcry_power_inc", v)
+            return ParsedStatLine(s, "offence", "warcry_power_inc", v)
+        if "minimum of" in sl and "power" in sl:
+            _add(buckets, "offence", "warcry_min_power", v)
+            return ParsedStatLine(s, "offence", "warcry_min_power", v)
+        if "chance to empower" in sl:
+            _add(buckets, "offence", "warcry_empower_chance", v)
+            return ParsedStatLine(s, "offence", "warcry_empower_chance", v)
+        if "damage with warcries" in sl:
+            _add(buckets, "offence", "warcry_dmg_inc", v)
+            return ParsedStatLine(s, "offence", "warcry_dmg_inc", v)
+
+    # Split Banner mechanics by exact unit/mechanic
+    if "banner" in sl and (v := _extract_num(sl)) is not None:
+        if "area of effect" in sl:
+            _add(buckets, "utility", "banner_aoe_inc", v)
+            return ParsedStatLine(s, "utility", "banner_aoe_inc", v)
+        if "duration" in sl:
+            _add(buckets, "utility", "banner_duration_inc", v)
+            return ParsedStatLine(s, "utility", "banner_duration_inc", v)
+        if "aura magnitudes" in sl:
+            _add(buckets, "offence", "banner_aura_mag_inc", v)
+            return ParsedStatLine(s, "offence", "banner_aura_mag_inc", v)
+        if "glory generation" in sl:
+            _add(buckets, "utility", "banner_glory_gen_inc", v)
+            return ParsedStatLine(s, "utility", "banner_glory_gen_inc", v)
+        if "linger" in sl:
+            _add(buckets, "utility", "banner_linger_s", v)
+            return ParsedStatLine(s, "utility", "banner_linger_s", v)
+
+    # Split Mark mechanics by exact unit/mechanic
+    if "mark" in sl and (v := _extract_num(sl)) is not None:
+        if "movement speed" in sl:
+            _add(buckets, "utility", "move_speed", v)
+            return ParsedStatLine(s, "utility", "move_speed", v)
+        if "duration" in sl:
+            _add(buckets, "utility", "skill_dur_inc", v)
+            return ParsedStatLine(s, "utility", "skill_dur_inc", v)
+        if "use speed" in sl:
+            _add(buckets, "utility", "mark_use_speed_inc", v)
+            return ParsedStatLine(s, "utility", "mark_use_speed_inc", v)
+        if "effect of your mark skills" in sl:
+            _add(buckets, "offence", "mark_effect_inc", v)
+            return ParsedStatLine(s, "offence", "mark_effect_inc", v)
+        if "critical weakness" in sl:
+            _add(buckets, "offence", "mark_crit_weakness_stacks", v)
+            return ParsedStatLine(s, "offence", "mark_crit_weakness_stacks", v)
+
+    # Split Combo mechanics by exact unit/mechanic
+    if "combo" in sl and (v := _extract_num(sl)) is not None:
+        if "damage per combo consumed" in sl:
+            _add(buckets, "offence", "inc_dmg_per_combo_consumed", v)
+            return ParsedStatLine(s, "offence", "inc_dmg_per_combo_consumed", v)
+        if "lose combo" in sl and "slower" in sl:
+            _add(buckets, "utility", "combo_slower_loss_pct", v)
+            return ParsedStatLine(s, "utility", "combo_slower_loss_pct", v)
+        if "build an additional combo" in sl:
+            _add(buckets, "offence", "combo_extra_gain_chance", v)
+            return ParsedStatLine(s, "offence", "combo_extra_gain_chance", v)
+
+    # Split Stance / Satiated / Arena buff mechanics by exact unit/mechanic (ZERO catch-all `else:`!)
+    if "satiated each second while standing on blood ground" in sl and (v := _extract_num(sl)) is not None:
+        _add(buckets, "offence", "satiated_per_s_blood_ground", v)
+        return ParsedStatLine(s, "offence", "satiated_per_s_blood_ground", v)
+    if "gain champion of sarn for" in sl and (v := _extract_num(sl)) is not None:
+        _add(buckets, "offence", "champion_of_sarn_dur_s", v)
+        return ParsedStatLine(s, "offence", "champion_of_sarn_dur_s", v)
+    if "gain champion of theopolis for" in sl and (v := _extract_num(sl)) is not None:
+        _add(buckets, "offence", "champion_of_theopolis_dur_s", v)
+        return ParsedStatLine(s, "offence", "champion_of_theopolis_dur_s", v)
+    if "become a master of the arena for" in sl and (v := _extract_num(sl)) is not None:
+        _add(buckets, "offence", "master_of_arena_dur_s", v)
+        return ParsedStatLine(s, "offence", "master_of_arena_dur_s", v)
+
+    # 13d. Multiplicative "more" Damage Multipliers (NEVER merged into additive `inc_attack` or `inc_light`!)
     if (
-        "warcry" in sl
-        or "warcries" in sl
-        or "banner" in sl
-        or "mark" in sl
-        or "combo" in sl
-        or "blood stance" in sl
-        or "sand stance" in sl
-        or "champion of" in sl
-        or "master of the arena" in sl
-        or "satiated" in sl
-        or "onslaught" in sl
-    ) and (v := _extract_num(sl)) is not None:
-        if "warcried recently" in sl:
-            k = "dmg_per_recent_warcry"
-        elif "warcry" in sl or "warcries" in sl:
-            k = "warcry_offence"
-        elif "banner" in sl:
-            k = "banner_offence"
-        elif "mark" in sl:
-            k = "mark_offence"
-        elif "combo" in sl:
-            k = "combo_generation"
+        re.search(r"\bmore\b.*\bdamage\b", sl)
+        and "damage taken" not in sl
+        and "damage over time" not in sl
+        and "critical damage bonus" not in sl
+        and (v := _extract_num(sl)) is not None
+    ):
+        if "heavy stunned" in sl:
+            k = "more_dmg_heavy_stun"
+        elif "low life" in sl:
+            k = "more_dmg_low_life"
+        elif "open weakness" in sl:
+            k = "more_dmg_open_weakness"
+        elif "blood boils" in sl:
+            k = "more_dmg_blood_boils"
+        elif "missing concentration" in sl:
+            k = "more_dmg_missing_concentration"
+        elif "maximum lightning" in sl:
+            k = "more_max_light_dmg"
         else:
-            k = "stance_or_onslaught_bonus"
+            k = "more_dmg_conditional"
         _add(buckets, "offence", k, v)
         return ParsedStatLine(s, "offence", k, v)
 
-    # 13d. Explicit Increased / More Damage Scaling (ONLY when the clause actually scales player damage!)
+    # 13e. Explicit Increased Damage Scaling (ONLY additive increased damage; `inc_attack` strictly true attack/weapon/unconditional!)
     if (
         "damage" in sl
         and "damage taken" not in sl
         and "damage prevented" not in sl
         and "damage of enemies" not in sl
         and "deal no damage" not in sl
+        and "more damage" not in sl
         and (v := _extract_num(sl)) is not None
     ):
+        k = ""
         if "frenzy charge" in sl and "8 seconds" in sl:
             k = "frenzy_dmg_8s"
         elif "attack damage while on full life" in sl:
             k = "inc_atk_full_life"
         elif "attack damage while on low life" in sl:
             k = "inc_atk_low_life"
+        elif "damage with shades" in sl:
+            k = "shade_dmg_inc"
+        elif "per curse on you" in sl:
+            k = "inc_dmg_per_curse_on_you"
+        elif "against demons" in sl or "against undead" in sl:
+            k = "inc_dmg_vs_demons_undead"
+        elif "per 15 strength" in sl:
+            k = "inc_dmg_per_15_str"
+        elif "lowest attribute" in sl:
+            k = "inc_dmg_per_5_lowest_attr"
+        elif "per glory consumed" in sl:
+            k = "inc_atk_per_glory_consumed"
+        elif "critical hit in the past 8 seconds" in sl:
+            k = "inc_dmg_recent_crit_8s"
+        elif "triggered a skill recently" in sl:
+            k = "inc_dmg_recent_trigger"
+        elif "against immobilised enemies" in sl:
+            k = "inc_dmg_vs_immobilised"
+        elif "against maimed enemies" in sl:
+            k = "inc_dmg_vs_maimed"
+        elif "against hindered enemies" in sl:
+            k = "inc_dmg_vs_hindered"
+        elif "against high alert enemies" in sl:
+            k = "inc_dmg_vs_high_alert"
+        elif "while surrounded" in sl:
+            k = "inc_atk_while_surrounded"
+        elif "while moving" in sl:
+            k = "inc_atk_while_moving"
+        elif "heavy stunned recently" in sl:
+            k = "inc_atk_if_heavy_stunned"
+        elif "no life flask uses left" in sl:
+            k = "inc_atk_no_life_flask"
+        elif "used a life flask in the past 8 seconds" in sl:
+            k = "inc_dmg_recent_life_flask"
+        elif "active charm" in sl:
+            k = "inc_dmg_active_charm"
+        elif "ready stance recently" in sl:
+            k = "inc_dmg_ready_stance"
+        elif "ancestrally boosted" in sl or "boosted skills deal" in sl:
+            k = "inc_dmg_boosted"
+        elif "channelling skills deal" in sl:
+            k = "inc_dmg_channelling"
         elif "empowered" in sl:
             k = "inc_empowered"
         elif "ambush" in sl:
@@ -2005,10 +2155,11 @@ def _parse_single_clause(
             k = "inc_melee"
         elif "herald" in sl:
             k = "herald_dmg_inc"
-        elif "attack damage" in sl or "damage with" in sl or "increased damage" in sl or "more damage" in sl:
+        elif re.fullmatch(
+            r"\d+(?:\.\d+)?% increased (?:attack )?damage(?: while dual wielding| with one handed(?: melee)? weapons)?",
+            sl,
+        ):
             k = "inc_attack"
-        else:
-            k = ""
         if k:
             _add(buckets, "offence", k, v)
             return ParsedStatLine(s, "offence", k, v)

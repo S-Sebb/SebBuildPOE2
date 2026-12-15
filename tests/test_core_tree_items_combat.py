@@ -281,6 +281,7 @@ def test_tree_parser_no_fabricated_fallbacks_or_defaults() -> None:
         # 4. 14+ representative previously fallback-prone utility/debuff/immunity/keystone nodes:
         #    ZERO fabricated inc_attack or ailment_chance_inc!
         no_fake_attack_nodes = (
+            "11774",  # The Spring Hare (Lucky hit damage + Unlucky enemy hit damage -> ZERO inc_attack!)
             "16981",  # For Justice (Intimidate chance/effect)
             "19206",  # Deceptive Coin (Unlucky enemy hit damage)
             "59451",  # Withering Disintegration (No DoT downside)
@@ -288,6 +289,13 @@ def test_tree_parser_no_fabricated_fallbacks_or_defaults() -> None:
             "51602",  # Unsight (Marked enemies no crit + nearby blind -> defence)
             "44765",  # Momentum (Ignore Armour MS penalties + slow potency red)
             "22532",  # Fearful Paralysis (Intimidate on immobilise)
+            "59372",  # Crushing Impacts (more_dmg_heavy_stun -> ZERO inc_attack!)
+            "55796",  # Predatory Instinct (more_dmg_open_weakness -> ZERO inc_attack!)
+            "37046",  # Corrupted Lifeforce (more_dmg_blood_boils -> ZERO inc_attack!)
+            "46535",  # No Mercy (more_dmg_missing_concentration -> ZERO inc_attack!)
+            "55048",  # Pain Attunement (more_dmg_low_life -> ZERO inc_attack!)
+            "46454",  # Traveller's Wisdom (travel_node_alt_* -> ZERO inc_attack!)
+            "31925",  # Warding Fetish (inc_dmg_per_curse_on_you -> ZERO inc_attack!)
         )
         for nid in no_fake_attack_nodes:
             pn = pmap[nid]
@@ -296,11 +304,12 @@ def test_tree_parser_no_fabricated_fallbacks_or_defaults() -> None:
                 f"{prof.name}/{nid} ({pn.name}) fabricated ailment_chance_inc"
             )
 
-        # Specific semantic assertions on those nodes
+        # Specific semantic assertions on those nodes (including Round 3 parser precision checks!)
         assert pmap["46696"].offence.get("maim_chance_on_hit") == 10.0  # Impair
         assert pmap["16981"].offence.get("intimidate_chance") == 50.0  # For Justice
         assert pmap["16981"].offence.get("intimidate_effect_inc") == 30.0
-        assert pmap["11774"].offence.get("inc_attack") == 20.0  # The Spring Hare (real 20% dmg, NOT 40%!)
+        # The Spring Hare (11774): 20% Lucky hit damage + 20% Unlucky enemy hit damage (NO inc_attack!)
+        assert pmap["11774"].offence.get("lucky_hit_dmg_chance") == 20.0
         assert pmap["11774"].defence.get("enemy_hit_damage_unlucky_chance") == 20.0
         assert pmap["19206"].defence.get("enemy_hit_damage_unlucky_chance") == 25.0  # Deceptive Coin
         assert pmap["59451"].downsides.get("no_damage_over_time") == 1.0  # Withering Disintegration
@@ -318,8 +327,44 @@ def test_tree_parser_no_fabricated_fallbacks_or_defaults() -> None:
         assert pmap["54911"].offence.get("enemy_fire_res_red_on_ailment") == 5.0  # Firestarter (positive, NOT -5!)
         assert "ailment_chance_inc" not in pmap["54911"].flat_stats
         assert pmap["22532"].offence.get("intimidate_on_immobilise_dur") == 4.0  # Fearful Paralysis
-        # Electrocution (36364): enemy-targeted Electrocute damage taken -> architectural miss when unused
-        assert ta.classify_node_relevance(pmap["36364"], prof).status == "ARCHITECTURAL_MISS"
+        # Exposure narrowing: 10423/40990/55835 MUST NOT populate exposure_effect!
+        assert pmap["10423"].offence.get("ailment_dur_vs_exposed") == 15.0
+        assert "exposure_effect" not in pmap["10423"].flat_stats
+        assert pmap["40990"].offence.get("ailment_dur_vs_exposed") == 20.0
+        assert "exposure_effect" not in pmap["40990"].flat_stats
+        assert pmap["55835"].offence.get("ailment_chance_vs_exposed") == 20.0
+        assert "exposure_effect" not in pmap["55835"].flat_stats
+        # Combo split: Chakra of Impact (25362) -> inc_dmg_per_combo_consumed == 8.0, NO combo_generation!
+        assert pmap["25362"].offence.get("inc_dmg_per_combo_consumed") == 8.0
+        assert "combo_generation" not in pmap["25362"].flat_stats
+        # Multiplicative "more" damage nodes -> explicit more_dmg_* keys, NEVER inc_attack!
+        assert pmap["59372"].offence.get("more_dmg_heavy_stun") == 25.0  # Crushing Impacts
+        assert pmap["55796"].offence.get("more_dmg_open_weakness") == 25.0  # Predatory Instinct
+        assert pmap["37046"].offence.get("more_dmg_blood_boils") == 15.0  # Corrupted Lifeforce
+        assert pmap["46535"].offence.get("more_dmg_missing_concentration") == 40.0  # No Mercy
+        assert pmap["55048"].offence.get("more_dmg_low_life") == 20.0  # Pain Attunement
+        # Traveller's Wisdom (46454) & Warding Fetish (31925) -> exact keys, ZERO inc_attack
+        assert pmap["46454"].utility.get("travel_node_alt_damage_pct") == 5.0
+        assert pmap["46454"].utility.get("travel_node_alt_defences_pct") == 5.0
+        assert pmap["46454"].utility.get("travel_node_alt_cost_eff_pct") == 5.0
+        assert pmap["31925"].offence.get("inc_dmg_per_curse_on_you") == 30.0
+        # Split Mark keys (21279, 23305, 24226)
+        assert pmap["21279"].offence.get("mark_effect_inc") == 10.0
+        assert pmap["23305"].utility.get("mark_use_speed_inc") == 10.0
+        assert pmap["24226"].offence.get("mark_crit_weakness_stacks") == 10.0
+        # Architectural misses for unused Detonator / Stag / Electrocute mechanics
+        for miss_nid in ("36364", "26356", "15590", "52001", "27773"):
+            assert not pmap[miss_nid].has_relevant_stats, f"{prof.name}/{miss_nid} must be an architectural miss"
+        # ZERO deprecated mixed-unit keys anywhere in the tree!
+        forbidden_mixed = {
+            "banner_offence",
+            "warcry_offence",
+            "mark_offence",
+            "combo_generation",
+            "stance_or_onslaught_bonus",
+        }
+        for nid, pn in pmap.items():
+            assert not (forbidden_mixed & set(pn.flat_stats)), f"{prof.name}/{nid} used mixed-unit key"
 
         # 5. Whole-tree invariants across all 4,409 non-ascendancy nodes:
         #    ZERO negative parsed values, ZERO fabricated numberless defaults (only 1.0 or 5 exact keystone constants)
@@ -339,9 +384,21 @@ def test_tree_parser_no_fabricated_fallbacks_or_defaults() -> None:
     # Profile-specific semantic checks: Momentum (MAA wears Armour), Brain Freeze (Invoker Freezes), Punctured Lung (MAA Armour Breaks)
     assert maa_map["44765"].utility.get("ignore_armour_ms_penalty") == 1.0
     assert inv_map["24721"].offence.get("enemy_cold_res_red_on_ailment") == 8.0
+    assert inv_map["1022"].offence.get("shade_dmg_inc") == 12.0  # Shade Damage -> explicit shade_dmg_inc
     assert maa_map["13482"].offence.get("maim_on_full_armour_break") == 1.0
     assert maa_map["13482"].offence.get("broken_armour_no_enemy_regen") == 1.0
     assert maa_map["6655"].offence.get("aggravate_old_bleed") == 1.0
+    # Split Banner & Warcry keys on MAA
+    assert maa_map["20842"].utility.get("banner_aoe_inc") == 12.0
+    assert maa_map["10835"].utility.get("banner_duration_inc") == 20.0
+    assert maa_map["65439"].offence.get("banner_aura_mag_inc") == 12.0
+    assert maa_map["16385"].utility.get("banner_glory_gen_inc") == 15.0
+    assert maa_map["62455"].utility.get("banner_linger_s") == 2.0
+    assert maa_map["46092"].utility.get("warcry_duration_inc") == 10.0
+    assert maa_map["27540"].offence.get("warcry_power_inc") == 10.0
+    assert maa_map["28613"].offence.get("warcry_min_power") == 10.0
+    assert maa_map["46683"].offence.get("warcry_empower_chance") == 15.0
+    assert maa_map["47722"].offence.get("warcry_dmg_inc") == 16.0
 
 
 def test_architectural_miss_classification_and_aggregation() -> None:
