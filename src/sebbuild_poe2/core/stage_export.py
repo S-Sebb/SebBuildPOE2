@@ -44,6 +44,13 @@ TRAVEL_EFFECT_ID: dict[str, int] = {
     "dmg": 46793,
 }
 
+_EFFECT_ID_TO_TRAVEL_CODE: dict[int, str] = {eff_id: code for code, eff_id in TRAVEL_EFFECT_ID.items()}
+
+#: PoB2 ``<AttributeOverride><other id="..." dn="..."/></AttributeOverride>`` display names (`PassiveSpec.lua:260-268,393`).
+_TRAVEL_OTHER_DN: dict[str, str] = {
+    "dmg": "Damage",
+}
+
 DEFAULT_TRAVEL_LABELS_EN: dict[str, str] = {
     "str": "Select Strength (+5 Str)",
     "dex": "Select Dexterity (+5 Dex)",
@@ -468,9 +475,9 @@ def format_pob2_jewel(
             mods.append("Upgrades Radius to Large")
             mods.append("25% reduced Effect of Small Passive Skills in Radius")
         if jewel.small_effect_pct > 0.0:
-            mods.append(f"Small Passive Skills in Radius have {_fmt_num(jewel.small_effect_pct)}% increased Effect")
+            mods.append(f"{_fmt_num(jewel.small_effect_pct)}% increased Effect of Small Passive Skills in Radius")
         if jewel.notable_effect_pct > 0.0:
-            mods.append(f"Notable Passive Skills in Radius have {_fmt_num(jewel.notable_effect_pct)}% increased Effect")
+            mods.append(f"{_fmt_num(jewel.notable_effect_pct)}% increased Effect of Notable Passive Skills in Radius")
         for gr in jewel.small_grants:
             mods.append(_format_time_lost_grant_line(gr, jewel.base_type, is_desecrated=False))
         for gr in jewel.notable_grants:
@@ -1002,12 +1009,15 @@ class PobStageSpec:
     jewels: Sequence[je.Jewel] = ()
     use_second_weapon_set: bool = False
     point_budget: int | None = None
+    variant_overrides: Mapping[str | int, int] | Sequence[tuple[str | int, int]] = ()
 
     def __post_init__(self) -> None:
         if self.travel_map is None:
             object.__setattr__(self, "travel_map", {})
         if self.items_by_slot is None:
             object.__setattr__(self, "items_by_slot", {})
+        if self.variant_overrides is None:
+            object.__setattr__(self, "variant_overrides", ())
 
 
 def format_skill_weapon_set_attrs(
@@ -1160,10 +1170,44 @@ def build_pob2_xml_with_weapon_sets(
 
     # Build <Tree>
     tree_el = ET.SubElement(root, "Tree", activeSpec=str(active_idx))
+    expected_spec_overrides: list[
+        tuple[list[str], list[str], list[str], list[tuple[str, str]], list[tuple[str, int]]]
+    ] = []
+
+    def _nid_sort_key(nid: str) -> tuple[int, int, str]:
+        return (0, int(nid), "") if nid.isdigit() else (1, 0, nid)
+
+    def _valid_variant_effect_ids(node: Mapping[str, object]) -> set[int]:
+        return {
+            int(ve["effect"])
+            for ve in (node.get("variantEffects") or ())  # type: ignore[union-attr]
+            if isinstance(ve, Mapping) and "effect" in ve
+        }
+
+    def _record_me(me_pairs: list[str], me_seen: set[tuple[str, int]], nid_str: str, eff_int: int) -> None:
+        key = (nid_str, eff_int)
+        if key not in me_seen:
+            me_pairs.append(f"{{{nid_str},{eff_int}}}")
+            me_seen.add(key)
+
+    def _record_attr_override(title: str, attr_map: dict[str, str], nid_str: str, code: str) -> None:
+        prev = attr_map.get(nid_str)
+        if prev is not None and prev != code:
+            raise ValueError(
+                f"Spec {title!r}: conflicting travel attribute override on node {nid_str!r}: {prev!r} vs {code!r}"
+            )
+        attr_map[nid_str] = code
+
+    def _record_variant_override(title: str, var_map: dict[str, int], nid_str: str, eff_int: int) -> None:
+        prev = var_map.get(nid_str)
+        if prev is not None and prev != eff_int:
+            raise ValueError(f"Spec {title!r}: conflicting variant override on node {nid_str!r}: {prev} vs {eff_int}")
+        var_map[nid_str] = eff_int
+
     for idx, st in enumerate(stages, start=1):
         all_nodes = sorted(
             {str(n) for n in st.nodes} | {str(n) for n in st.ws1_nodes} | {str(n) for n in st.ws2_nodes},
-            key=lambda x: (0, int(x), "") if x.isdigit() else (1, 0, x),
+            key=_nid_sort_key,
         )
         all_nodes_set = set(all_nodes)
         unknown_nodes = [nid for nid in all_nodes if nid not in g.nodes]
@@ -1187,9 +1231,13 @@ def build_pob2_xml_with_weapon_sets(
                 )
 
         me_pairs: list[str] = []
+        me_seen: set[tuple[str, int]] = set()
+        attr_override_code: dict[str, str] = {}
+        variant_override_map: dict[str, int] = {}
+
         for tnid_raw, tc_raw in sorted(
             st.travel_map.items(),
-            key=lambda kv: (0, int(kv[0]), "") if str(kv[0]).isdigit() else (1, 0, str(kv[0])),
+            key=lambda kv: _nid_sort_key(str(kv[0])),
         ):
             tnid = str(tnid_raw)
             tc = str(tc_raw).strip().lower()
@@ -1199,9 +1247,69 @@ def build_pob2_xml_with_weapon_sets(
                     f"expected one of {sorted(TRAVEL_EFFECT_ID)}"
                 )
             if tnid in all_nodes_set:
-                me_pairs.append(f"{{{tnid},{TRAVEL_EFFECT_ID[tc]}}}")
-        for anid, eff_id in st.extra_mastery_effects:
-            me_pairs.append(f"{{{anid},{eff_id}}}")
+                _record_me(me_pairs, me_seen, tnid, TRAVEL_EFFECT_ID[tc])
+                if g.nodes[tnid].get("isGenericAttribute"):
+                    _record_attr_override(st.title, attr_override_code, tnid, tc)
+
+        for anid_raw, eff_raw in st.extra_mastery_effects:
+            anid = str(anid_raw)
+            eff_id = int(eff_raw)
+            node = g.nodes.get(anid)
+            if node is not None and node.get("isMultipleChoiceVariant"):
+                valid_effs = _valid_variant_effect_ids(node)
+                if eff_id not in valid_effs:
+                    raise ValueError(
+                        f"Spec {st.title!r}: invalid variant effectId={eff_id} for node {anid!r} "
+                        f"({node.get('name')!r}); expected one of {sorted(valid_effs)}"
+                    )
+                if anid in all_nodes_set:
+                    _record_variant_override(st.title, variant_override_map, anid, eff_id)
+                    _record_me(me_pairs, me_seen, anid, eff_id)
+            elif node is not None and node.get("isGenericAttribute") and eff_id in _EFFECT_ID_TO_TRAVEL_CODE:
+                if anid in all_nodes_set:
+                    _record_attr_override(st.title, attr_override_code, anid, _EFFECT_ID_TO_TRAVEL_CODE[eff_id])
+                    _record_me(me_pairs, me_seen, anid, eff_id)
+            else:
+                _record_me(me_pairs, me_seen, anid, eff_id)
+
+        raw_variants: Iterable[tuple[str | int, int]] = (
+            st.variant_overrides.items() if isinstance(st.variant_overrides, Mapping) else st.variant_overrides
+        )
+        for vnid_raw, veff_raw in raw_variants:
+            vnid = str(vnid_raw)
+            veff = int(veff_raw)
+            node = g.nodes.get(vnid)
+            if node is None or not node.get("isMultipleChoiceVariant"):
+                raise ValueError(f"Spec {st.title!r}: node {vnid!r} is not a multi-choice variant node")
+            valid_effs = _valid_variant_effect_ids(node)
+            if veff not in valid_effs:
+                raise ValueError(
+                    f"Spec {st.title!r}: invalid variant effectId={veff} for node {vnid!r} "
+                    f"({node.get('name')!r}); expected one of {sorted(valid_effs)}"
+                )
+            if vnid in all_nodes_set:
+                _record_variant_override(st.title, variant_override_map, vnid, veff)
+                _record_me(me_pairs, me_seen, vnid, veff)
+
+        str_nodes: list[str] = []
+        dex_nodes: list[str] = []
+        int_nodes: list[str] = []
+        other_attr_nodes: list[tuple[str, str]] = []
+        for tnid in sorted(attr_override_code, key=_nid_sort_key):
+            tc = attr_override_code[tnid]
+            if tc == "str":
+                str_nodes.append(tnid)
+            elif tc == "dex":
+                dex_nodes.append(tnid)
+            elif tc == "int":
+                int_nodes.append(tnid)
+            elif tc in _TRAVEL_OTHER_DN:
+                other_attr_nodes.append((tnid, _TRAVEL_OTHER_DN[tc]))
+
+        sorted_variants = [
+            (vnid, variant_override_map[vnid]) for vnid in sorted(variant_override_map, key=_nid_sort_key)
+        ]
+        expected_spec_overrides.append((str_nodes, dex_nodes, int_nodes, other_attr_nodes, sorted_variants))
 
         spec_attrs: dict[str, str] = {
             "title": st.title,
@@ -1216,21 +1324,29 @@ def build_pob2_xml_with_weapon_sets(
         socks_el = ET.SubElement(spec_el, "Sockets")
         for nid, iid in sorted(
             socket_maps[idx].items(),
-            key=lambda kv: (0, int(kv[0]), "") if kv[0].isdigit() else (1, 0, kv[0]),
+            key=lambda kv: _nid_sort_key(kv[0]),
         ):
             ET.SubElement(socks_el, "Socket", nodeId=nid, itemId=str(iid))
         if st.ws1_nodes:
-            ws1_sorted = sorted(
-                {str(n) for n in st.ws1_nodes},
-                key=lambda x: (0, int(x), "") if x.isdigit() else (1, 0, x),
-            )
+            ws1_sorted = sorted({str(n) for n in st.ws1_nodes}, key=_nid_sort_key)
             ET.SubElement(spec_el, "WeaponSet1", nodes=",".join(ws1_sorted))
         if st.ws2_nodes:
-            ws2_sorted = sorted(
-                {str(n) for n in st.ws2_nodes},
-                key=lambda x: (0, int(x), "") if x.isdigit() else (1, 0, x),
-            )
+            ws2_sorted = sorted({str(n) for n in st.ws2_nodes}, key=_nid_sort_key)
             ET.SubElement(spec_el, "WeaponSet2", nodes=",".join(ws2_sorted))
+
+        # PoB2 PassiveSpec.lua:224-275,372-409 reads travel attributes & multi-choice variants from <Overrides>
+        overrides_el = ET.SubElement(spec_el, "Overrides")
+        for vnid, veff in sorted_variants:
+            ET.SubElement(overrides_el, "VariantOverride", nodeId=vnid, effectId=str(veff))
+        attr_ov_el = ET.SubElement(
+            overrides_el,
+            "AttributeOverride",
+            strNodes=",".join(str_nodes),
+            dexNodes=",".join(dex_nodes),
+            intNodes=",".join(int_nodes),
+        )
+        for other_id, other_dn in other_attr_nodes:
+            ET.SubElement(attr_ov_el, "other", id=other_id, dn=other_dn)
 
     if notes:
         notes_el = ET.SubElement(root, "Notes")
@@ -1274,6 +1390,42 @@ def build_pob2_xml_with_weapon_sets(
                     errs.append(
                         f"SkillSet {ss_id!r} skill #{occ_idx} ({exp_name!r}): XML weapon sets {sorted(act_ws)} != declared {sorted(exp_ws)}"
                     )
+        # Verify every <Spec> carries <Overrides><AttributeOverride> & expected <VariantOverride> elements
+        parsed_specs = parsed_root.findall("./Tree/Spec")
+        if len(parsed_specs) != len(expected_spec_overrides):
+            errs.append(f"<Tree> has {len(parsed_specs)} <Spec> elements, expected {len(expected_spec_overrides)}")
+        else:
+            for sp_idx, (sp_el, (exp_str, exp_dex, exp_int, exp_other, exp_vars)) in enumerate(
+                zip(parsed_specs, expected_spec_overrides), start=1
+            ):
+                ov_el = sp_el.find("Overrides")
+                if ov_el is None:
+                    errs.append(f"Spec #{sp_idx} ({sp_el.attrib.get('title', '')!r}): missing <Overrides>")
+                    continue
+                ao_el = ov_el.find("AttributeOverride")
+                if ao_el is None:
+                    errs.append(f"Spec #{sp_idx} ({sp_el.attrib.get('title', '')!r}): missing <AttributeOverride>")
+                else:
+                    for attr_name, exp_list in (
+                        ("strNodes", exp_str),
+                        ("dexNodes", exp_dex),
+                        ("intNodes", exp_int),
+                    ):
+                        if attr_name not in ao_el.attrib:
+                            errs.append(f"Spec #{sp_idx}: <AttributeOverride> missing required {attr_name!r} attribute")
+                        elif ao_el.attrib[attr_name] != ",".join(exp_list):
+                            errs.append(
+                                f"Spec #{sp_idx}: <AttributeOverride {attr_name}={ao_el.attrib[attr_name]!r}> != {','.join(exp_list)!r}"
+                            )
+                    act_other = [(o.attrib.get("id", ""), o.attrib.get("dn", "")) for o in ao_el.findall("other")]
+                    if act_other != exp_other:
+                        errs.append(f"Spec #{sp_idx}: <AttributeOverride><other> {act_other} != {exp_other}")
+                act_vars = [
+                    (vo.attrib.get("nodeId", ""), int(vo.attrib.get("effectId", "0")))
+                    for vo in ov_el.findall("VariantOverride")
+                ]
+                if act_vars != exp_vars:
+                    errs.append(f"Spec #{sp_idx}: <VariantOverride> {act_vars} != {exp_vars}")
         if errs:
             raise ValueError(f"Generated PoB2 XML failed self-validation: {errs}")
 
