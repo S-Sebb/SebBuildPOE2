@@ -465,6 +465,9 @@ _UNMODELED_CONDITIONAL_SUBSTRS: tuple[str, ...] = (
     "if you've stunned",
     "if you have at least 10 ",
     "banners also grant",
+    "stun buildup with critical",
+    "of herald skills",
+    "excess chance to hit",
 )
 
 

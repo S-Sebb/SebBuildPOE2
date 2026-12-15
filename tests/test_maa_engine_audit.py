@@ -1802,3 +1802,6 @@ def test_all_10_stages_zero_non_travel_attribute_nodes_and_gear_attributes():
     # Verify +30% BASE Crit Damage Bonus passive (`10048 Greatsword`) parses as flat_crit_dmg, not inc_crit_dmg
     gs_st, _ = sb.parse_passive_stats(["10048"], raw_nodes)
     assert gs_st["flat_crit_dmg"] == 30.0 and gs_st["inc_crit_dmg"] == 0.0
+    # Verify `57388 Overwhelming Strike` does NOT leak `30% more Stun Buildup with Critical Hits` into inc_crit!
+    os_st, _ = sb.parse_passive_stats(["57388"], raw_nodes)
+    assert os_st["inc_crit"] == 0.0 and os_st["inc_crit_dmg"] == 25.0

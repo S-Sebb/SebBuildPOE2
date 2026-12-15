@@ -1,8 +1,8 @@
 <PathOfBuilding2>
   <Build level="98" targetVersion="0_1" className="Duelist" ascendClassName="Master at Arms" mainSocketGroup="1" viewMode="TREE">
-    <PlayerStat stat="TotalDPS" value="3432396" />
-    <PlayerStat stat="CombinedDPS" value="3432396" />
-    <PlayerStat stat="FullDPS" value="3432396" />
+    <PlayerStat stat="TotalDPS" value="3104128" />
+    <PlayerStat stat="CombinedDPS" value="3104128" />
+    <PlayerStat stat="FullDPS" value="3104128" />
     <PlayerStat stat="Life" value="3036" />
     <PlayerStat stat="EnergyShield" value="172" />
     <PlayerStat stat="Evasion" value="1464" />
