@@ -2041,35 +2041,53 @@ def eval_v7_build(
     # Spirit ledger via core.sustain_combat.compute_spirit_ledger!
     # Exact PoE2 1.0 Invoker Spirit reservation (Grim Bargain 60, Herald of Ice 30, Ghost Dance 20Q + Clarity II = 42,
     # Wind Dancer 30 + Her Declaration 30 = 60 in Late/Chase; optional Dialla's Desire 0.90x on Grim Bargain in Chase!)
-    uses_cloak_tier = bool(vc.get("uses_cloak", False) and not is_early and use_grace)
-    her_decl_active = bool(vc.get("uses_her_decl", False) and tier in ("late", "chase") and use_grace)
-    clarity2_active = bool(vc.get("uses_clarity2", True) and use_grace)
+    # When Lead me through Grace is allocated, enforce the variant's exact configured reservations (no silent fallback).
+    # When Grace is NOT allocated, equipment Spirit (e.g. Solar Amulet) funds persistent skills: try requested optional
+    # reservations first (preserving Clarity II when affordable, e.g. 162 <= 163 in Mid/Late/Chase) and step down
+    # optional reservations (Cloak -> Her Declaration -> Clarity II) only when needed to fit equipment+campaign Spirit.
     has_dialla_grim = is_chase and not any("Dialla" in s for s in sp["supports"])
-    spirit_skills: list[sc.PersistentSpiritSkill] = [
-        sc.PersistentSpiritSkill("Grim Bargain", 60.0, res_mult=0.90 if has_dialla_grim else 1.0),
-        sc.PersistentSpiritSkill("Herald of Ice", 30.0),
-        sc.PersistentSpiritSkill(
-            "Ghost Dance",
-            30.0,
-            extra_spirit=20.0 if clarity2_active else 0.0,
-            inc_eff=0.20,
-        ),
-        sc.PersistentSpiritSkill("Wind Dancer", 30.0, extra_spirit=30.0 if her_decl_active else 0.0),
-    ]
-    if uses_cloak_tier:
-        spirit_skills.append(sc.PersistentSpiritSkill("Cloak of Darkness", 60.0))
 
-    sp_ledger = sc.compute_spirit_ledger(
-        spirit_skills,
-        campaign_spirit=camp_rew.spirit,
-        equipment_flat_spirit=g["equipment_spirit"],
-        jewel_item_flat_spirit=jewel_extra.get("jewel_item_spirit", 0.0),
-        passive_area_spirit=jewel_extra.get("passive_area_spirit", 0.0),
-        lead_me_through_grace=use_grace,
-        body_local_evasion=gear["body_ev"],
-        body_local_es=gear["body_es"],
-        less_spirit_pct=flesh_less_spirit_pct + agg.get("less_spirit", 0.0),
-    )
+    def _eval_spirit_ledger(cloak_on: bool, her_decl_on: bool, clarity2_on: bool) -> sc.SpiritLedgerResult:
+        skills_sp: list[sc.PersistentSpiritSkill] = [
+            sc.PersistentSpiritSkill("Grim Bargain", 60.0, res_mult=0.90 if has_dialla_grim else 1.0),
+            sc.PersistentSpiritSkill("Herald of Ice", 30.0),
+            sc.PersistentSpiritSkill(
+                "Ghost Dance",
+                30.0,
+                extra_spirit=20.0 if clarity2_on else 0.0,
+                inc_eff=20.0,
+            ),
+            sc.PersistentSpiritSkill("Wind Dancer", 30.0, extra_spirit=30.0 if her_decl_on else 0.0),
+        ]
+        if cloak_on:
+            skills_sp.append(sc.PersistentSpiritSkill("Cloak of Darkness", 60.0))
+        return sc.compute_spirit_ledger(
+            skills_sp,
+            campaign_spirit=camp_rew.spirit,
+            equipment_flat_spirit=g["equipment_spirit"],
+            jewel_item_flat_spirit=jewel_extra.get("jewel_item_spirit", 0.0),
+            passive_area_spirit=jewel_extra.get("passive_area_spirit", 0.0),
+            lead_me_through_grace=use_grace,
+            body_local_evasion=gear["body_ev"],
+            body_local_es=gear["body_es"],
+            less_spirit_pct=flesh_less_spirit_pct + agg.get("less_spirit", 0.0),
+        )
+
+    uses_cloak_tier = bool(vc.get("uses_cloak", False) and not is_early)
+    her_decl_active = bool(vc.get("uses_her_decl", False) and tier in ("late", "chase"))
+    clarity2_active = bool(vc.get("uses_clarity2", True))
+    sp_ledger = _eval_spirit_ledger(uses_cloak_tier, her_decl_active, clarity2_active)
+    if not sp_ledger.is_legal and not use_grace:
+        for c_on, hd_on, cl_on in (
+            (False, her_decl_active, clarity2_active),
+            (False, False, clarity2_active),
+            (False, False, False),
+        ):
+            cand_ledger = _eval_spirit_ledger(c_on, hd_on, cl_on)
+            if cand_ledger.is_legal:
+                uses_cloak_tier, her_decl_active, clarity2_active = c_on, hd_on, cl_on
+                sp_ledger = cand_ledger
+                break
     if not sp_ledger.is_legal:
         return None
 

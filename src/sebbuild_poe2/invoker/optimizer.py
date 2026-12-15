@@ -332,12 +332,12 @@ def compete_ascendancy_and_ee_profiles(
         base_variant = "v8_ele_early" if t == "early" else "v8_ele_honed"
         for asc_spec in cand_ascs:
             ee_list = cand_ee if asc_spec["use_ee"] else (None,)
-            if t == "early":
-                solar_opts: tuple[bool, ...] = (False,)
-            elif asc_spec["use_grace"]:
-                solar_opts = (False, True) if compete_amulet else (False,)
+            if not asc_spec["use_grace"]:
+                solar_opts: tuple[bool, ...] = (True,)
+            elif t == "early":
+                solar_opts = (False,)
             else:
-                solar_opts = (True,)
+                solar_opts = (False, True) if compete_amulet else (False,)
             for spk in cand_sups:
                 if t not in v7sim.V7_SUPPORT_PROFILES[spk]["tiers"]:
                     continue

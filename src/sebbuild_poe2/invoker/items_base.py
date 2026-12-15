@@ -423,10 +423,16 @@ def build_dagger_loadout(
         )
     )
 
-    # 6. Amulet: Starter Rare Amber (Early) / PoE2 1.0 Hinekora's Sight (Mid/Late/Chase) / Rare Solar or Amber
+    # 6. Amulet: Starter Rare Amber/Solar (Early) / PoE2 1.0 Hinekora's Sight (Mid/Late/Chase) / Rare Solar or Amber
     if is_early:
+        if use_solar_amulet:
+            am_base, am_name = "Solar Amulet", "Starter Solar Pendant"
+            am_p1 = ("Viscountess'", (40.0,))  # T3 Spirit (+15 implicit + 40 = +55 Spirit -> 155 total)
+        else:
+            am_base, am_name = "Amber Amulet", "Starter Amber Pendant"
+            am_p1 = ("Robust", (92.0,))  # T4 Life
         am_specs = [
-            ("Robust", (92.0,)),  # T4 Life
+            am_p1,
             ("Dazzling", (66.0,)),  # T3 flat ES
             ("Dauntless", (36.0,)),  # T3 %ES
             ("of Dueling", ()),  # T2 +2 Melee (1 T2)
@@ -436,8 +442,8 @@ def build_dagger_loadout(
         items.append(
             build_rare_dagger_item(
                 "Amulet1",
-                "Starter Amber Pendant",
-                "Amber Amulet",
+                am_name,
+                am_base,
                 "Amulets",
                 am_specs,
                 [],

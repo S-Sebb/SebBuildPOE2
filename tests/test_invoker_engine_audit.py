@@ -10,6 +10,7 @@ import ast
 import copy
 import json
 import math
+import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -1056,3 +1057,161 @@ def test_r2_builder_descriptions_and_pob_notes_match_selected_ascendancy():
             assert "Unbound Avatar" not in notes_el.text
             assert "Elemental Expression" in notes_el.text
             assert "Sunder my Enemies" in notes_el.text
+
+
+def test_r3_all_31_ascendancies_compete_across_all_four_tiers():
+    """R3 Fix (Codex #1 & Claude nit): All 31 connected allocations compete cleanly across Early/Mid/Late/Chase,
+    and Mid/Late/Chase non-Grace Solar Amulet builds preserve Clarity II when Spirit allows (162 <= 163)."""
+    v8 = _v8_nested()
+    tier_specs = [
+        ("early", list(v8["early"]["nodes"]), "v8_eff2_cc2_ea2_rapid2_ib2"),
+        ("mid", list(v8["mid"]["nodes"]), "v8_eff2_cc2_ea2_rapid2_ib2"),
+        ("late", list(v8["late"]["nodes"]), "v8_late_eff2_cc2_vorana_ea2_rapid2"),
+        ("chase", list(v8["chase"]["nodes"]), "v8_chase_eff2_cc2_vorana_ea2_rig2"),
+    ]
+    for tier, nodes, spk in tier_specs:
+        ranked = opt.compete_ascendancy_and_ee_profiles(
+            nodes,
+            tier,
+            sup_keys=(spk,),
+            ee_profiles=("ee_default_5link",),
+            compete_amulet=False,
+            detailed=False,
+        )
+        ranked_keys = {row["ascendancy_key"] for row in ranked}
+        assert len(ranked_keys) == 31, f"{tier}: expected all 31 ascendancies to compete, got {len(ranked_keys)}"
+        assert "asc_grace_protect_sunder_thunder" in ranked_keys
+
+    # Verify non-Grace Solar Amulet keeps Clarity II when affordable (Chase 156 <= 162) and steps down cleanly
+    # when equipment+campaign Spirit cannot fund Clarity II (Early 145 <= 153, Mid 145 <= 161 < 162)
+    no_grace = next(a for a in v7sim.enumerate_invoker_ascendancies() if not a["use_grace"])
+    r_early = v7sim.eval_v7_build(
+        list(v8["early"]["nodes"]),
+        "v8_ele_early",
+        "early",
+        "v8_eff2_cc2_ea2_rapid2_ib2",
+        detailed=True,
+        asc_overrides=no_grace["asc_overrides"],
+        use_solar_amulet=True,
+    )
+    r_mid = v7sim.eval_v7_build(
+        list(v8["mid"]["nodes"]),
+        "v8_ele_honed",
+        "mid",
+        "v8_eff2_cc2_ea2_rapid2_ib2",
+        detailed=True,
+        asc_overrides=no_grace["asc_overrides"],
+        use_solar_amulet=True,
+    )
+    r_chase = v7sim.eval_v7_build(
+        list(v8["chase"]["nodes"]),
+        "v8_ele_honed",
+        "chase",
+        "v8_chase_eff2_cc2_vorana_ea2_rig2",
+        detailed=True,
+        asc_overrides=no_grace["asc_overrides"],
+        use_solar_amulet=True,
+    )
+    assert r_early is not None and r_mid is not None and r_chase is not None
+    assert r_early["spirit"]["avail"] == 153 and r_early["spirit"]["used"] == 145
+    assert r_early["spirit"]["clarity2"] is False and r_early["spirit"]["her_decl"] is False
+    assert r_mid["spirit"]["avail"] == 161 and r_mid["spirit"]["used"] == 145
+    assert r_mid["spirit"]["clarity2"] is False and r_mid["spirit"]["her_decl"] is False
+    assert r_chase["spirit"]["avail"] == 162 and r_chase["spirit"]["used"] == 156
+    assert r_chase["spirit"]["clarity2"] is True and r_chase["spirit"]["her_decl"] is False
+
+
+def test_r3_builder_exports_gate_clarity2_and_her_decl_on_spirit_flags():
+    """R3 Fix (Codex #2): Ghost Dance Clarity II, Wind Dancer Her Declaration, and stage/flask notes track spirit flags."""
+    v8 = _v8_nested()
+    no_grace = next(a for a in v7sim.enumerate_invoker_ascendancies() if not a["use_grace"])
+    r_early = v7sim.eval_v7_build(
+        list(v8["early"]["nodes"]),
+        "v8_ele_early",
+        "early",
+        "v8_eff2_cc2_ea2_rapid2_ib2",
+        detailed=True,
+        asc_overrides=no_grace["asc_overrides"],
+        use_solar_amulet=True,
+    )
+    r_late = v7sim.eval_v7_build(
+        list(v8["late"]["nodes"]),
+        "v8_ele_honed",
+        "late",
+        "v8_late_eff2_cc2_vorana_ea2_rapid2",
+        detailed=True,
+        asc_overrides=no_grace["asc_overrides"],
+        use_solar_amulet=True,
+    )
+    assert r_early is not None and r_late is not None
+    assert r_early["spirit"]["clarity2"] is False
+    assert r_late["spirit"]["her_decl"] is False
+
+    # Stage 7 with clarity2=False: Ghost Dance has no Clarity II support or note, and Mana Flask omits Clarity II
+    sbar_7 = inv_builder.stage_skill_bar(7, res_stage=r_early)
+    gd_7 = next(row for row in sbar_7 if row[0] == "Ghost Dance")
+    assert gd_7[1] == []
+    assert "Clarity II" not in gd_7[2]
+    assert "25 SPIRIT" in gd_7[2]
+
+    early_items = v7it.build_v7_dagger_loadout("early", weapon_style="triple_ele", use_solar_amulet=True)
+    slots_7 = inv_builder.stage_gear_slots(7, early_items, early_items, early_items, early_items, res_stage=r_early)
+    flask_texts_7 = [sl["additional_text"] for sl in slots_7 if sl["inventory_id"] == "Flask1"]
+    assert flask_texts_7 and all("Clarity II" not in txt for txt in flask_texts_7)
+
+    # Stage 9 with her_decl=False: Wind Dancer has no Her Declaration and stage_description does not promise it
+    sbar_9 = inv_builder.stage_skill_bar(9, res_stage=r_late)
+    wd_9 = next(row for row in sbar_9 if row[0] == "Wind Dancer")
+    assert "Her Declaration" not in wd_9[1]
+    assert "Her Declaration" not in wd_9[2]
+    desc_9 = inv_builder.stage_description(9, {7: 0, 8: 0, 9: 0, 10: 0}, res_stage=r_late)
+    assert "Her Declaration" not in desc_9
+
+
+def test_r3_builder_main_preserves_enumerated_ascendancy_and_solar_amulet(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """R3 Fix (Claude R3): builder.main forwards r_opt['asc_nodes'] and r_opt['use_solar_amulet'] to eval and items."""
+    raw = json.loads(inv_builder.RES_JSON.read_text())
+    tsgp = next(a for a in v7sim.enumerate_invoker_ascendancies() if a["key"] == "asc_grace_protect_sunder_thunder")
+
+    # Mutate Mid stage in tmp RES_JSON to an enumerated winner under base variant v8_ele_honed + Solar Amulet
+    mid_opt = raw["v8_2_nested"]["mid"]
+    mid_opt["variant"] = "v8_ele_honed"
+    mid_opt["ascendancy_key"] = tsgp["key"]
+    mid_opt["asc_nodes"] = list(tsgp["asc_nodes"])
+    mid_opt["use_solar_amulet"] = True
+
+    tmp_res = tmp_path / "res.json"
+    tmp_res.write_text(json.dumps(raw))
+    tmp_out = tmp_path / "out"
+    tmp_stages = tmp_out / "stages"
+    tmp_pob = tmp_out / "pob"
+    tmp_pob.mkdir(parents=True, exist_ok=True)
+    (tmp_pob / "pob_links.json").write_text((_P.INVOKER_POB_DIR / "pob_links.json").read_text())
+
+    monkeypatch.setattr(inv_builder, "RES_JSON", tmp_res)
+    monkeypatch.setattr(inv_builder, "OUT_ROOT", tmp_out)
+    monkeypatch.setattr(inv_builder, "STAGES_DIR", tmp_stages)
+    monkeypatch.setattr(inv_builder, "POB_DIR", tmp_pob)
+    monkeypatch.setattr(sys, "argv", ["builder.py", "--no-upload"])
+
+    inv_builder.main()
+
+    mid_doc = json.loads((tmp_stages / "Invoker_Dagger_Mid_Endgame.build").read_text())
+    mid_passive_ids = {p["id"] for p in mid_doc["passives"]}
+    # Selected ascendancy Thunder + Sunder + Grace + Protect (all nodes in tsgp["asc_nodes"]), NO Unbound Avatar (64031)
+    for nid in tsgp["asc_nodes"]:
+        assert v10.RAW_NODES[nid]["id"] in mid_passive_ids
+    assert v10.RAW_NODES["64031"]["id"] not in mid_passive_ids
+    assert "Unbound Avatar" not in mid_doc["description"]
+    assert "Protect me from Harm" in mid_doc["description"]
+    assert "Solar Amulet" in mid_doc["description"]
+    # Skill bar has no Unbound Avatar
+    skill_ids = {s["id"] for s in mid_doc["skills"]}
+    assert inv_builder.GEM_META["Unbound Avatar"]["id"] not in skill_ids
+    # Amulet1 slot exports Solar Pendant (Solar Amulet), NOT Hinekora's Sight
+    amulet_slots = [sl for sl in mid_doc["inventory_slots"] if sl["inventory_id"] == "Amulet1"]
+    assert len(amulet_slots) == 1
+    assert "Solar Amulet" in amulet_slots[0]["additional_text"]
+    assert "Hinekora's Sight" not in amulet_slots[0]["additional_text"]

@@ -574,6 +574,7 @@ def stage_skill_bar(stage: int, res_stage: dict | None = None) -> list[tuple[str
     res_asc = _resolve_stage_asc_set(stage, res_stage) if stage >= 7 else set()
     inev_on = bool(res_off.get("inev_crit", stage >= 8))
 
+    clarity2_on = bool(res_spirit.get("clarity2", True)) if res_spirit else True
     if stage == 7:
         sa_note = "<orange>{MAIN SKILL (5 Supports):} Triple-Ele Honed Daggers (1.90 APS) + Ice Bite II (+30% Extra Cold on Freeze, NO Fire/Light penalty!). Optional clear swap: Magnified Area II."
     elif stage == 8:
@@ -593,7 +594,8 @@ def stage_skill_bar(stage: int, res_stage: dict | None = None) -> list[tuple[str
         if "Efficiency II" in sa_sups:
             sa_note = "<orange>{MAIN SKILL (5 Supports):} Efficiency II maintains 0-OOM sustain on median 75% Lavianga alongside Chakra of Thought (+15% AS & 8% MoM)."
         else:
-            sa_note = "<orange>{MAIN SKILL (5 Damage Supports):} Lavianga's Spirits + Celestial Concoction + Clarity II + Act 3/4 Mana bonuses sustain full 5-damage Triple-Ele Shadow Assault."
+            cl_str = " + Clarity II" if clarity2_on else ""
+            sa_note = f"<orange>{{MAIN SKILL (5 Damage Supports):}} Lavianga's Spirits + Celestial Concoction{cl_str} + Act 3/4 Mana bonuses sustain full 5-damage Triple-Ele Shadow Assault."
     else:
         chase_tags = ["Triple-Ele Honed Daggers"]
         if "63713" in res_asc:
@@ -676,8 +678,10 @@ def stage_skill_bar(stage: int, res_stage: dict | None = None) -> list[tuple[str
             ),
             (
                 "Ghost Dance",
-                ["Clarity II"],
-                "<rgb(110, 195, 255)>{42 SPIRIT (20% Quality + Clarity II):} Restores Energy Shield when hit and grants +50% Mana Regeneration Rate.",
+                ["Clarity II"] if clarity2_on else [],
+                "<rgb(110, 195, 255)>{42 SPIRIT (20% Quality + Clarity II):} Restores Energy Shield when hit and grants +50% Mana Regeneration Rate."
+                if clarity2_on
+                else "<rgb(110, 195, 255)>{25 SPIRIT (20% Quality):} Restores Energy Shield when hit.",
             ),
             ("Wind Dancer", wd_sups, wd_note),
         ]
@@ -749,9 +753,16 @@ def stage_description(stage: int, respec_counts: dict[int, int], res_stage: dict
             if late_uses_eff2
             else f"Lv95 Late Endgame. Ascendancy: {asc_list_str}. Full 5-damage Shadow Assault sustains on median 75% Lavianga roll with Celestial Concoction. Cap Wind Dancer Lv14."
         )
+        res_spirit_9 = (res_stage or {}).get("spirit") or {}
+        her_decl_9 = bool(res_spirit_9.get("her_decl", True)) if res_spirit_9 else True
+        clear_9 = (
+            "<green>{Clear:} Shroud -> Shadow Assault + Herald of Ice (Her Declaration Intimidates packs on approach & Stealth exit).\n"
+            if her_decl_9
+            else "<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice.\n"
+        )
         return (
             "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n"
-            "<green>{Clear:} Shroud -> Shadow Assault + Herald of Ice (Her Declaration Intimidates packs on approach & Stealth exit).\n"
+            f"{clear_9}"
             f"<orange>{{Boss:}} {boss_rot}\n\n"
             f"<rgb(110, 195, 255)>{{Note:}} {late_note}"
         )
@@ -763,7 +774,15 @@ def stage_description(stage: int, respec_counts: dict[int, int], res_stage: dict
     )
 
 
-def stage_gear_slots(stage: int, early_items, mid_items, late_items, chase_items) -> list[dict]:
+def stage_gear_slots(
+    stage: int,
+    early_items,
+    mid_items,
+    late_items,
+    chase_items,
+    *,
+    res_stage: dict | None = None,
+) -> list[dict]:
     if stage <= 6:
         weps = {
             1: "<orange>{DAGGERS (Act 1):} Beach Trick for 2x Glass Shanks at Lv1 (+35% more Ethereal Knives projectiles), then upgrade every ~5 levels: Crone Knife (Lv5) -> Simple Dagger (Lv10) -> Skinning Knife (Lv16) with Iron Runes.",
@@ -867,19 +886,23 @@ def stage_gear_slots(stage: int, early_items, mid_items, late_items, chase_items
             "Flask1", "<green>{LIFE FLASK:} Ultimate Life Flask (Instant Recovery on Low Life).", slot_x=0
         )
     )
+    res_spirit_g = (res_stage or {}).get("spirit") or {}
+    clarity2_g = bool(res_spirit_g.get("clarity2", True)) if res_spirit_g else True
     if stage == 7:
+        cl_g7 = " + Clarity II" if clarity2_g else ""
         out.append(
             se.make_inventory_slot(
                 "Flask1",
-                "<rgb(110, 195, 255)>{BACKUP MANA FLASK:} Gargantuan Mana Flask (emergency backup; Amulet + double Ring Mana Regen + Clarity II + Act 3 Clarity sustain automatically).",
+                f"<rgb(110, 195, 255)>{{BACKUP MANA FLASK:}} Gargantuan Mana Flask (emergency backup; Amulet + double Ring Mana Regen{cl_g7} + Act 3 Clarity sustain automatically).",
                 slot_x=1,
             )
         )
     else:
+        cl_g = ", Clarity II," if clarity2_g else ""
         out.append(
             se.make_inventory_slot(
                 "Flask1",
-                "<orange>{AUTOMATIC MANA FLASK:} Lavianga's Spirits (20% Quality) — constant passive Mana regeneration scaled by Celestial Concoction (anointed/allocated), Clarity II, and Act 4 Goddess of Justice (+30%).",
+                f"<orange>{{AUTOMATIC MANA FLASK:}} Lavianga's Spirits (20% Quality) — constant passive Mana regeneration scaled by Celestial Concoction (anointed/allocated){cl_g} and Act 4 Goddess of Justice (+30%).",
                 slot_x=1,
                 unique_name="Lavianga's Spirits",
             )
@@ -1022,7 +1045,9 @@ def assert_stage_legal(
         res_eff = 1.20 if (sk_name == "Ghost Dance" and stage >= 7) else 1.0
         res_mult = 0.90 if "Dialla's Desire" in sups else 1.0
         if base_res > 0:
-            sp_tot += mech.host_spirit_reservation(base_res, extra=host_add, res_mult=res_mult, inc_eff=res_eff - 1.0)
+            sp_tot += mech.host_spirit_reservation(
+                base_res, extra=host_add, res_mult=res_mult, inc_eff=(res_eff - 1.0) * 100.0
+            )
         else:
             sp_tot += host_add
         for sn in sups:
@@ -1051,7 +1076,7 @@ def assert_stage_legal(
                 enabled=not (stage == 1 and sk_name == "Blade of Night"),
                 is_ascendancy_granted=is_asc_zero_q,
                 spirit_res_mult=res_mult,
-                spirit_inc_eff=res_eff - 1.0,
+                spirit_inc_eff=(res_eff - 1.0) * 100.0,
             )
         )
 
@@ -1374,9 +1399,26 @@ def main() -> None:
         10: _resolve_variant(res_chase_opt, "v8_ele_honed"),
     }
 
+    def _resolve_use_solar(r_opt: dict, st_i: int) -> bool:
+        if r_opt.get("use_solar_amulet") is not None:
+            return bool(r_opt["use_solar_amulet"])
+        return bool(v7sim.V7_VARIANTS[variant_by_stage[st_i]].get("use_solar_amulet", False))
+
+    def _resolve_asc_overrides(r_opt: dict, preset_k: str) -> dict[str, bool] | None:
+        if isinstance(r_opt.get("asc_overrides"), dict):
+            return {str(k): bool(v) for k, v in r_opt["asc_overrides"].items()}
+        asc_key_opt = r_opt.get("ascendancy_key")
+        raw_asc = r_opt.get("asc_nodes")
+        if asc_key_opt and str(asc_key_opt) != preset_k and raw_asc:
+            asc_set_opt = {str(n) for n in raw_asc}
+            return {flag: (nid in asc_set_opt) for nid, flag in v7sim.INVOKER_ASC_NOTABLE_FLAGS.items()}
+        return None
+
+    opt_by_stage_raw = {7: res_early_opt, 8: res_mid_opt, 9: res_late_opt, 10: res_chase_opt}
+
     def _build_tier_items(tier_name: str, st_i: int):
         vcfg = v7sim.V7_VARIANTS[variant_by_stage[st_i]]
-        use_sol = bool(vcfg.get("use_solar_amulet", False))
+        use_sol = _resolve_use_solar(opt_by_stage_raw[st_i], st_i)
         is_early_t = tier_name == "early"
         return v7it.build_v7_dagger_loadout(
             tier_name,
@@ -1536,6 +1578,8 @@ def main() -> None:
     for st_i, tier_k, preset_k, sup_k, r_opt in tier_cfg:
         ee_prof_k = _resolve_ee_profile(r_opt)
         ee_q_val = int((r_opt.get("offense") or {}).get("ee_quality", r_opt.get("ee_quality", 20)))
+        asc_ovr_k = _resolve_asc_overrides(r_opt, preset_k)
+        use_sol_k = _resolve_use_solar(r_opt, st_i)
         rr = v7sim.eval_v7_build(
             stages_nodes[st_i],
             preset_k,
@@ -1550,6 +1594,8 @@ def main() -> None:
             disconnected_nodes=disc_nodes_by_stage.get(st_i) or None,
             ee_support_profile=ee_prof_k,
             ee_quality=ee_q_val,
+            asc_overrides=asc_ovr_k,
+            use_solar_amulet=use_sol_k,
         )
         assert_endgame_defense_floor(tier_k, rr)
         assert (
@@ -1673,7 +1719,9 @@ def main() -> None:
                 }
                 for sk_name, sups, note in sd["sbar"]
             ],
-            inventory_slots=stage_gear_slots(s, early_items, mid_items, late_items, chase_items),
+            inventory_slots=stage_gear_slots(
+                s, early_items, mid_items, late_items, chase_items, res_stage=res_by_stage.get(s)
+            ),
             schema_path=SCHEMA_PATH,
         )
         (STAGES_DIR / sd["fname"]).write_text(json.dumps(doc, indent=2) + "\n")
