@@ -1302,6 +1302,7 @@ def _atomic_write_text(dest: Path, content: str) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(content)
+        os.chmod(tmp_name, 0o644)
         os.replace(tmp_name, dest)
     except Exception:
         try:

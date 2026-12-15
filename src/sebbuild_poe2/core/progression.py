@@ -594,15 +594,22 @@ def plan_stage_travel_attributes(
         stage_active_ws[s] = active_ws
 
         fx = fixed_map.get(s, (0, 0, 0))
-        stage_fix_raw[s] = (float(fx[0]), float(fx[1]), float(fx[2]))
-        if gear_s_pre and not gear_grants_included_in_fixed:
+        if gear_s_pre and gear_grants_included_in_fixed:
+            g_all_s = sum(it.grant_str for it in gear_s_pre)
+            g_all_d = sum(it.grant_dex for it in gear_s_pre)
+            g_all_i = sum(it.grant_int for it in gear_s_pre)
+            non_gear_fx = (float(fx[0] - g_all_s), float(fx[1] - g_all_d), float(fx[2] - g_all_i))
+        else:
+            non_gear_fx = (float(fx[0]), float(fx[1]), float(fx[2]))
+        stage_fix_raw[s] = non_gear_fx
+        if gear_s_pre:
             # Use the tightest (minimum) weapon-set gear grant when planning travel nodes so EVERY weapon set passes
             min_gs = min(sum(it.grant_str for it in gear_s_pre if ws in it.weapon_sets) for ws in active_ws)
             min_gd = min(sum(it.grant_dex for it in gear_s_pre if ws in it.weapon_sets) for ws in active_ws)
             min_gi = min(sum(it.grant_int for it in gear_s_pre if ws in it.weapon_sets) for ws in active_ws)
-            stage_fix_plan[s] = (float(fx[0] + min_gs), float(fx[1] + min_gd), float(fx[2] + min_gi))
+            stage_fix_plan[s] = (non_gear_fx[0] + min_gs, non_gear_fx[1] + min_gd, non_gear_fx[2] + min_gi)
         else:
-            stage_fix_plan[s] = (float(fx[0]), float(fx[1]), float(fx[2]))
+            stage_fix_plan[s] = non_gear_fx
 
         ml = mult_map.get(s, (1.0, 1.0, 1.0))
         stage_mul[s] = (max(0.1, float(ml[0])), max(0.1, float(ml[1])), max(0.1, float(ml[2])))
@@ -799,22 +806,18 @@ def plan_stage_travel_attributes(
                 else:
                     tr_i_sum += step
 
-            base_by_ws: dict[int, v.AttributeTriple] = {}
-            for ws in active_ws:
-                if gear_grants_included_in_fixed:
-                    g_ws_s = sum(it.grant_str for it in gear_s if ws in it.weapon_sets)
-                    g_ws_d = sum(it.grant_dex for it in gear_s if ws in it.weapon_sets)
-                    g_ws_i = sum(it.grant_int for it in gear_s if ws in it.weapon_sets)
-                else:
-                    g_ws_s = g_ws_d = g_ws_i = 0
-                raw_s = stage_base[s][0] + stage_fix_raw[s][0] - g_ws_s + tr_s_sum
-                raw_d = stage_base[s][1] + stage_fix_raw[s][1] - g_ws_d + tr_d_sum
-                raw_i = stage_base[s][2] + stage_fix_raw[s][2] - g_ws_i + tr_i_sum
-                base_by_ws[ws] = v.AttributeTriple(
-                    strength=math.floor(raw_s + 1e-9),
-                    dexterity=math.floor(raw_d + 1e-9),
-                    intelligence=math.floor(raw_i + 1e-9),
-                )
+            # stage_fix_raw[s] is already pure non-gear fixed attributes (any included gear grants were
+            # stripped across all sets above), so validate_attribute_requirements adds each set's gear grants
+            # independently via equip fixpoint with zero cross-set leakage!
+            raw_s = stage_base[s][0] + stage_fix_raw[s][0] + tr_s_sum
+            raw_d = stage_base[s][1] + stage_fix_raw[s][1] + tr_d_sum
+            raw_i = stage_base[s][2] + stage_fix_raw[s][2] + tr_i_sum
+            base_triple = v.AttributeTriple(
+                strength=math.floor(raw_s + 1e-9),
+                dexterity=math.floor(raw_d + 1e-9),
+                intelligence=math.floor(raw_i + 1e-9),
+            )
+            base_by_ws: dict[int, v.AttributeTriple] = {ws: base_triple for ws in active_ws}
 
             inc_s = (stage_mul[s][0] - 1.0) * 100.0
             inc_d = (stage_mul[s][1] - 1.0) * 100.0

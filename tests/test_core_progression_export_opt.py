@@ -901,6 +901,26 @@ def test_review_b4_b5_b6_b7_b8_progression_adversarial():
     assert any("Weapon Set 2" in e and "cannot self-equip" in e for e in res_ws2.errors)
     assert any("Weapon Set 2" in e and "Worldcutter" in e for e in res_ws2.errors)
 
+    # B.5b: With gear_grants_included_in_fixed=True and WS1-only +100 Str gear, WS2 must NOT inherit WS1 Str!
+    ws1_ws2_gear = [
+        v.GearAttributeSpec("Weapon1", "WS1 Sword", req_str=0, grant_str=100, weapon_sets=frozenset({1})),
+        v.GearAttributeSpec("Weapon2", "WS2 Greatsword", req_str=100, grant_str=0, weapon_sets=frozenset({2})),
+    ]
+    res_ws2_fixed = prog.plan_stage_travel_attributes(
+        {"Early": tr_ids[:4]},
+        {"Early": (0, 0, 0)},
+        travel_node_ids=tr_ids,
+        base_attrs=(0, 0, 0),
+        stage_fixed_attrs={"Early": (100, 0, 0)},
+        stage_gear_specs={"Early": ws1_ws2_gear},
+        gear_grants_included_in_fixed=True,
+        stage_active_gems={
+            "Early": [v.ActiveGemRequirement("Worldcutter", level=20, req_str=100, weapon_sets=frozenset({2}))]
+        },
+    )
+    assert any("Weapon Set 2" in e and "WS2 Greatsword" in e for e in res_ws2_fixed.errors)
+    assert any("Weapon Set 2" in e and "Worldcutter" in e for e in res_ws2_fixed.errors)
+
     # B.6: validate_stage_progression ALWAYS runs even without tree_graph:
     #   - rejects 99 Early passives (budget 98, zero Expedition Boons)
     #   - rejects Act 1 -> Act 2 removal even if respec_limits passes None to try to loosen it
