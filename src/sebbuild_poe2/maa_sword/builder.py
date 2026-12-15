@@ -300,6 +300,18 @@ def grow_campaign_inside_early(
 
     act1_set = _build_act1_19()
 
+    early_rep = v4r.audit_attribute_node_hygiene(early_set, tg.adj, RAW_NODES, root=DUELIST_ROOT)
+    assert early_rep.is_clean, f"Early tree failed strict attribute hygiene before campaign peeling: {early_rep}"
+    early_ws2_set = {str(n) for n in (ws2_nodes or ())}
+    early_shared_set = early_set - early_ws2_set
+
+    def _campaign_hygiene_ok(node_set: set[str]) -> bool:
+        """Campaign stage hygiene: 0 redundant/cycle attrs; pre-pathing attrs allowed iff they continue in Early's shared tree."""
+        rep = v4r.audit_attribute_node_hygiene(node_set, tg.adj, RAW_NODES, root=DUELIST_ROOT)
+        if rep.redundant_attrs:
+            return False
+        return (set(rep.dead_end_attrs) | set(rep.zero_notable_sub_attrs)).issubset(early_shared_set)
+
     def _peel_to_budget(
         cur_set: set[str],
         target_budget: int,
@@ -308,7 +320,7 @@ def grow_campaign_inside_early(
         *,
         protected: set[str],
     ) -> set[str]:
-        """Shrink `cur_set` to exact `target_budget` preserving `protected` and 0 Attribute stubs."""
+        """Shrink `cur_set` to exact `target_budget` preserving `protected`, preferring 0-stub states and allowing valid pre-pathing into `early_set`."""
         s = set(cur_set)
         assert protected.issubset(s), f"{stage_lbl}: protected Act 1 nodes missing from cur_set!"
 
@@ -328,16 +340,22 @@ def grow_campaign_inside_early(
             overshoot_cands: list[tuple[float, list[str]]] = []
 
             for u in sorted(s - protected, key=int):
-                if _is_attr(u):
-                    continue
                 if sum(1 for nb in tg.adj.get(u, ()) if nb in s_root) != 1:
                     continue
                 nxt = s - {u}
-                if v4r.audit_attribute_node_hygiene(nxt, tg.adj, RAW_NODES, root=DUELIST_ROOT).is_clean:
+                rep_nxt = v4r.audit_attribute_node_hygiene(nxt, tg.adj, RAW_NODES, root=DUELIST_ROOT)
+                if _is_attr(u):
+                    # Always peel temporary pre-pathing Attribute leaf first when stepping back a stage!
+                    if not rep_nxt.redundant_attrs:
+                        cands.append((-1e4 - 0.1 * dist_r.get(u, 0), [u]))
+                    continue
+                if rep_nxt.is_clean or _campaign_hygiene_ok(nxt):
                     val = _node_val(u, stage_lbl)
                     if not (RAW_NODES.get(u, {}).get("isNotable") or RAW_NODES.get(u, {}).get("isJewelSocket")):
                         val -= 1.0
-                    cands.append((val - 0.08 * dist_r.get(u, 0), [u]))
+                    # Strongly prefer strict 0-stub states over creating a pre-pathing Attribute stub.
+                    stub_pen = 0.0 if rep_nxt.is_clean else 50.0
+                    cands.append((val - 0.08 * dist_r.get(u, 0) + stub_pen, [u]))
 
             for u in sorted(s - protected, key=int):
                 rem_g = s_root - {u}
@@ -352,13 +370,15 @@ def grow_campaign_inside_early(
                 if len(sub) < 2 or len(sub) >= len(s) or (sub & protected):
                     continue
                 nxt = s - sub
-                if not v4r.audit_attribute_node_hygiene(nxt, tg.adj, RAW_NODES, root=DUELIST_ROOT).is_clean:
+                rep_nxt = v4r.audit_attribute_node_hygiene(nxt, tg.adj, RAW_NODES, root=DUELIST_ROOT)
+                if not (rep_nxt.is_clean or _campaign_hygiene_ok(nxt)):
                     continue
                 val_avg = sum(_node_val(x, stage_lbl) for x in sub) / len(sub)
                 avg_d = sum(dist_r.get(x, 0) for x in sub) / len(sub)
                 # Always peel distant outer-ring wheels first when shrinking backwards so Acts 1-3 take close Duelist
                 # clusters & Act 2 jewel socket naturally before expanding outward in Acts 4-6!
-                sc = val_avg - 0.55 * avg_d
+                stub_pen = 0.0 if rep_nxt.is_clean else 50.0
+                sc = val_avg - 0.55 * avg_d + stub_pen
                 if len(sub) <= rem:
                     cands.append((sc, sorted(sub, key=int)))
                 else:
@@ -405,8 +425,40 @@ def grow_campaign_inside_early(
                     for nb in tg.adj.get(u, ())
                     if nb in allowed_pool and nb not in s and not _is_attr(nb)
                 ]
-                assert fr, f"{stage_lbl}: cannot refill overshoot deficit ({len(s)}/{target_budget}) cleanly!"
-                best_nb = max(set(fr), key=lambda nb: (_node_val(nb, stage_lbl), -int(nb)))
+                if fr:
+                    best_nb = max(set(fr), key=lambda nb: (_node_val(nb, stage_lbl), -int(nb)))
+                    s.add(best_nb)
+                    continue
+                # Fallback: legitimate campaign pre-pathing along shortest path in cur_set toward the
+                # highest-value unallocated notable/socket in cur_set (guaranteed to continue in Act k+1..Early!).
+                prepath_step: str | None = None
+                best_pp_sc = -1e18
+                for t in sorted(cur_set - s, key=int):
+                    if RAW_NODES.get(t, {}).get("isNotable") or RAW_NODES.get(t, {}).get("isJewelSocket"):
+                        step_p = [n for n in _path_to_root(t) if n not in s]
+                        if not step_p:
+                            continue
+                        first_nb = step_p[0]
+                        if first_nb not in cur_set or first_nb in s:
+                            continue
+                        if not _campaign_hygiene_ok(s | {first_nb}):
+                            continue
+                        sc_pp = _node_val(t, stage_lbl) / max(1, len(step_p))
+                        if sc_pp > best_pp_sc:
+                            best_pp_sc = sc_pp
+                            prepath_step = first_nb
+                if prepath_step is not None:
+                    s.add(prepath_step)
+                    continue
+                # Last-resort: any adjacent node in cur_set that maintains 0 redundant cycles
+                any_fr = [
+                    nb
+                    for u in (s | {DUELIST_ROOT})
+                    for nb in tg.adj.get(u, ())
+                    if nb in cur_set and nb not in s and _campaign_hygiene_ok(s | {nb})
+                ]
+                assert any_fr, f"{stage_lbl}: cannot refill overshoot deficit ({len(s)}/{target_budget}) cleanly!"
+                best_nb = max(set(any_fr), key=lambda nb: (_node_val(nb, stage_lbl), -int(nb)))
                 s.add(best_nb)
 
         assert len(s) == target_budget, f"{stage_lbl}: expected {target_budget} nodes, got {len(s)}"
@@ -422,8 +474,10 @@ def grow_campaign_inside_early(
         cur_s = _peel_to_budget(cur_s, budget, stage_lbl, act_idx, protected=act1_set)
         act_nodes = sorted(cur_s, key=int)
         verify_connected(act_nodes, tg)
-        rep = v4r.audit_attribute_node_hygiene(act_nodes, tg.adj, RAW_NODES, root=DUELIST_ROOT)
-        assert rep.is_clean, f"{stage_lbl} failed attribute hygiene: {rep}"
+        assert _campaign_hygiene_ok(set(act_nodes)), (
+            f"{stage_lbl} failed campaign attribute hygiene: "
+            f"{v4r.audit_attribute_node_hygiene(act_nodes, tg.adj, RAW_NODES, root=DUELIST_ROOT)}"
+        )
         out[act_idx] = act_nodes
 
     for i in range(1, 7):
@@ -479,6 +533,467 @@ def eval_stage_attrs(
         else:
             ci += tr_step * pm_i
     return sub, math.floor(cs), math.floor(cd), math.floor(ci)
+
+
+_STAGE_LABEL_BY_NUM: dict[int, str] = {
+    1: "Act 1",
+    2: "Act 2",
+    3: "Act 3",
+    4: "Act 4",
+    5: "Act 5",
+    6: "Act 6",
+    7: "Early",
+    8: "Mid",
+    9: "Late",
+    10: "Chase",
+}
+
+
+def complete_stage_allocation(
+    alloc_nodes: Iterable[str],
+    *,
+    ws1_nodes: Iterable[str] = (),
+    disconnected_nodes: Iterable[str] = (),
+    root: str = DUELIST_ROOT,
+) -> set[str]:
+    """Complete distinct non-root passive allocation for a stage: `shared | ws2 | ws1 | disconnected`."""
+    return ({str(n) for n in alloc_nodes} | {str(n) for n in ws1_nodes} | {str(n) for n in disconnected_nodes}) - {
+        str(root)
+    }
+
+
+def complete_stage_travel_map(
+    full_nodes: Iterable[str],
+    base_tmap: dict[str, str],
+    *,
+    ws1_nodes: Iterable[str] = (),
+) -> dict[str, str]:
+    """Restrict & complete a stage travel map over all allocated generic Attribute nodes (including WS1)."""
+    out: dict[str, str] = {}
+    full_set = {str(n) for n in full_nodes}
+    ws1_set = {str(n) for n in ws1_nodes}
+    for nid in sorted(full_set, key=int):
+        nd = RAW_NODES.get(nid, {})
+        if nd.get("name") == "Attribute" or nd.get("isGenericAttribute"):
+            if nid in base_tmap:
+                out[nid] = str(base_tmap[nid]).lower()
+            elif nid in ws1_set:
+                out[nid] = "str"
+            else:
+                out[nid] = "str"
+    return out
+
+
+def measure_complete_stage_respec(
+    prev_alloc: Iterable[str],
+    next_alloc: Iterable[str],
+    *,
+    prev_ws1: Iterable[str] = (),
+    next_ws1: Iterable[str] = (),
+    prev_disc: Iterable[str] = (),
+    next_disc: Iterable[str] = (),
+    prev_travel: dict[str, str] | None = None,
+    next_travel: dict[str, str] | None = None,
+    root: str = DUELIST_ROOT,
+) -> M.RespecReport:
+    """Measure PoE2 1.0 respec cost over COMPLETE stage allocations (`shared | ws1 | ws2 | disc`) + retained travel flips."""
+    full_prev = complete_stage_allocation(prev_alloc, ws1_nodes=prev_ws1, disconnected_nodes=prev_disc, root=root)
+    full_next = complete_stage_allocation(next_alloc, ws1_nodes=next_ws1, disconnected_nodes=next_disc, root=root)
+    pt = complete_stage_travel_map(full_prev, prev_travel, ws1_nodes=prev_ws1) if prev_travel is not None else None
+    nt = complete_stage_travel_map(full_next, next_travel, ws1_nodes=next_ws1) if next_travel is not None else None
+    return M.measure_stage_respec(full_prev, full_next, pt, nt)
+
+
+def _plan_campaign_weapon_sets(
+    camp_trees: dict[int, list[str]],
+    early_alloc: Sequence[str],
+    early_ws1: Sequence[str],
+    early_ws2: Sequence[str],
+    tg: TreeGraph,
+) -> tuple[dict[int, list[str]], dict[int, list[str]]]:
+    """Compute campaign-hygiene-clean Act 2..6 `(ws1_by_stage, ws2_by_stage)` with 0 Act 2->6 removals.
+
+    Set I (`sh | ws1`) must have 0 redundant cycles, and any temporary pre-pathing Attribute node must strictly
+    continue onto an allocated notable/keystone/socket in Early's Set I (`early_s1_set`).
+    """
+    ws1_perm_raw = sorted({str(n) for n in early_ws1}, key=int)
+    ws2_end = sorted({str(n) for n in early_ws2}, key=int)
+    early_s1_set = (set(early_alloc) - set(ws2_end)) | set(ws1_perm_raw)
+    early_s2_set = set(early_alloc)
+    c2_set = set(camp_trees[2])
+
+    def _camp_s1_ok(node_set: set[str]) -> bool:
+        rep = v4r.audit_attribute_node_hygiene(node_set, tg.adj, RAW_NODES, root=DUELIST_ROOT)
+        if rep.redundant_attrs:
+            return False
+        bad = set(rep.dead_end_attrs) | set(rep.zero_notable_sub_attrs)
+        return bad.issubset(early_s1_set)
+
+    def _camp_s2_ok(node_set: set[str]) -> bool:
+        rep = v4r.audit_attribute_node_hygiene(node_set, tg.adj, RAW_NODES, root=DUELIST_ROOT)
+        if rep.redundant_attrs:
+            return False
+        bad = set(rep.dead_end_attrs) | set(rep.zero_notable_sub_attrs)
+        return bad.issubset(early_s2_set)
+
+    def _connected_ws1_prefix(base_set: set[str], ws1_full_pool: list[str], k_want: int) -> list[str]:
+        if k_want <= 0 or not ws1_full_pool:
+            return []
+        pool_set = set(ws1_full_pool)
+        picked: list[str] = []
+        vis = set(base_set)
+        q = sorted(base_set, key=int)
+        for u in q:
+            for nb in sorted(tg.adj.get(u, ()), key=int):
+                if nb in pool_set and nb not in vis:
+                    vis.add(nb)
+                    picked.append(nb)
+                    q.append(nb)
+                    if len(picked) == k_want:
+                        return sorted(picked, key=int)
+        return sorted(picked, key=int)
+
+    # Prefer a connected <=6-node prefix of Early's actual WS1 so Act 6 -> Early drops 0 WS1 nodes!
+    e_prefix_6 = _connected_ws1_prefix(c2_set, ws1_perm_raw, min(6, len(ws1_perm_raw)))
+    if len(e_prefix_6) >= 1 and _camp_s1_ok(c2_set | set(e_prefix_6)):
+        ws1_perm = list(e_prefix_6)
+    elif len(ws1_perm_raw) <= 6 and any(nb in c2_set for u in ws1_perm_raw for nb in tg.adj.get(u, ())):
+        ws1_perm = list(ws1_perm_raw)
+    else:
+        ws1_perm = v4r.find_connected_ws1_clear_6(c2_set, set(early_alloc), DUELIST_ROOT, tg)
+    ws1_attach_prot = {nb for u in ws1_perm for nb in tg.adj.get(u, ()) if nb in c2_set}
+    ws1_by_stage: dict[int, list[str]] = {}
+    ws2_by_stage: dict[int, list[str]] = {}
+    prev_shared = set(camp_trees[1])
+    prev_ws1: set[str] = set()
+
+    for s_c in range(2, 7):
+        c_set = set(camp_trees[s_c])
+        camp_js_prot = {n for n in c_set if RAW_NODES.get(n, {}).get("isJewelSocket")}
+        prot_sc = ws1_attach_prot | prev_shared | camp_js_prot
+        chosen_ws1: list[str] = []
+        chosen_ws2: list[str] = []
+        if (
+            len(ws2_end) == len(ws1_perm)
+            and set(ws2_end).issubset(c_set)
+            and not (prev_shared & set(ws2_end))
+            and prev_ws1.issubset(set(ws1_perm))
+            and _camp_s1_ok((c_set - set(ws2_end)) | set(ws1_perm))
+        ):
+            chosen_ws1, chosen_ws2 = list(ws1_perm), list(ws2_end)
+        else:
+            for k_try in range(len(ws1_perm), max(1, len(prev_ws1)) - 1, -1):
+                try:
+                    w2_try = v4r._pick_attr_clean_ws2_leaves(
+                        camp_trees[s_c], k_try, DUELIST_ROOT, tg, prot_sc, set(ws2_end)
+                    )
+                except AssertionError:
+                    continue
+                sh_try = c_set - set(w2_try)
+                w1_seed = sorted(prev_ws1, key=int)
+                if len(w1_seed) == k_try:
+                    w1_try = w1_seed
+                else:
+                    extra = _connected_ws1_prefix(
+                        sh_try | set(w1_seed), [n for n in ws1_perm if n not in prev_ws1], k_try - len(w1_seed)
+                    )
+                    w1_try = sorted(set(w1_seed) | set(extra), key=int)
+                if (
+                    len(w1_try) == k_try
+                    and prev_ws1.issubset(set(w1_try))
+                    and _camp_s2_ok(sh_try)
+                    and _camp_s1_ok(sh_try | set(w1_try))
+                ):
+                    chosen_ws1, chosen_ws2 = w1_try, w2_try
+                    break
+        assert chosen_ws1 and len(chosen_ws1) == len(chosen_ws2), f"Act {s_c}: could not find Attribute-clean WS split!"
+        ws1_by_stage[s_c] = chosen_ws1
+        ws2_by_stage[s_c] = chosen_ws2
+        prev_shared = c_set - set(chosen_ws2)
+        prev_ws1 = set(chosen_ws1)
+    return ws1_by_stage, ws2_by_stage
+
+
+def plan_per_stage_travel_maps(
+    stage_inputs: list[tuple[int, list[str], int, int, int, float, float, float]],
+    *,
+    stage_ws_splits: dict[int, tuple[Sequence[str], Sequence[str]]] | None = None,
+    stage_jewel_extras: dict[int, tuple[Sequence[je.Jewel] | None, Iterable[str] | None, str | None]] | None = None,
+) -> dict[int, dict[str, str]]:
+    """Plan per-stage travel Str/Dex/Int maps respecting `core.mechanics.STAGE_RESPEC_LIMITS` after complete removals.
+
+    - Act 1..6: strictly 0 respec (0 node removals + 0 travel flips).
+    - Act 6 -> Early and Early -> Mid: <= 10 total respec points across COMPLETE allocation
+      (`shared | ws1 | ws2 | disconnected`) + retained-node travel flips!
+    - Mid -> Late and Late -> Chase: unlimited respec — each optimizes its own travel map freely (max Str -> Life!).
+    - Keeps Dex/Int off Weapon-Set-II-only nodes so Set I never loses required Dex/Int on swap.
+    """
+    extras = stage_jewel_extras or {}
+    ws_splits = stage_ws_splits or {}
+
+    stage_nodes: dict[str, list[str]] = {}
+    stage_reqs: dict[str, tuple[int, int, int]] = {}
+    stage_fixed: dict[str, tuple[int, int, int]] = {}
+    stage_mults: dict[str, tuple[float, float, float]] = {}
+    stage_jewels: dict[str, Sequence[je.Jewel]] = {}
+    stage_disc: dict[str, list[str]] = {}
+    all_tr_nids: set[str] = set()
+    full_nodes_by_snum: dict[int, set[str]] = {}
+    ws1_by_snum: dict[int, set[str]] = {}
+    ws2_by_snum: dict[int, set[str]] = {}
+    input_by_snum: dict[int, tuple[int, list[str], int, int, int, float, float, float]] = {}
+
+    for row in stage_inputs:
+        snum, alloc_nodes, req_s, req_d, req_i, gs, gd, gi = row
+        input_by_snum[snum] = row
+        lbl = _STAGE_LABEL_BY_NUM.get(snum, f"Stage {snum}")
+        j_load, j_disc, j_anoint = extras.get(snum, (None, None, None))
+        w1, w2 = ws_splits.get(snum, ((), ()))
+        ws1_by_snum[snum] = {str(n) for n in w1}
+        ws2_by_snum[snum] = {str(n) for n in w2}
+        full_nodes_by_snum[snum] = complete_stage_allocation(
+            alloc_nodes, ws1_nodes=ws1_by_snum[snum], disconnected_nodes=j_disc or ()
+        )
+        tst, tr_nodes, _ = v4.compute_jewel_attr_contributions(
+            alloc_nodes, RAW_NODES, jewel_loadout=j_load, disconnected_nodes=j_disc, amulet_anoint=j_anoint
+        )
+        all_tr_nids.update(tr_nodes)
+        for wn in ws1_by_snum[snum]:
+            nd = RAW_NODES.get(wn, {})
+            if nd.get("name") == "Attribute" or nd.get("isGenericAttribute"):
+                all_tr_nids.add(wn)
+        less_attr_m = math.exp(tst.get("less_attr_log", 0.0))
+        pm_s = max(0.1, (1.0 + (tst["pct_attr"] + tst.get("pct_str", 0.0)) / 100.0) * less_attr_m)
+        pm_d = max(0.1, (1.0 + (tst["pct_attr"] + tst.get("pct_dex", 0.0)) / 100.0) * less_attr_m)
+        pm_i = max(0.1, (1.0 + (tst["pct_attr"] + tst.get("pct_int", 0.0)) / 100.0) * less_attr_m)
+        stage_nodes[lbl] = list(alloc_nodes)
+        stage_reqs[lbl] = (int(req_s), int(req_d), int(req_i))
+        stage_fixed[lbl] = (round(tst["str"] + gs), round(tst["dex"] + gd), round(tst["int"] + gi))
+        stage_mults[lbl] = (pm_s, pm_d, pm_i)
+        if j_load:
+            stage_jewels[lbl] = tuple(j_load)
+        if j_disc:
+            stage_disc[lbl] = [str(n) for n in j_disc]
+
+    # Compute exact per-transition respec limits for PR.plan_stage_travel_attributes subtracting WS1-only removals!
+    snums = [row[0] for row in stage_inputs]
+    pr_respec_limits: dict[str, int | None] = {}
+    for idx in range(len(snums) - 1):
+        s_a, s_b = snums[idx], snums[idx + 1]
+        trans = M.stage_transition_name(_STAGE_LABEL_BY_NUM[s_a], _STAGE_LABEL_BY_NUM[s_b])
+        lim = M.STAGE_RESPEC_LIMITS[trans]
+        if lim is None:
+            pr_respec_limits[trans] = None
+        else:
+            full_a = full_nodes_by_snum[s_a]
+            full_b = full_nodes_by_snum[s_b]
+            total_rem = len(full_a - full_b)
+            assert total_rem <= lim, (
+                f"{trans}: complete-allocation node removals {total_rem} already exceed limit {lim} "
+                f"(removed={sorted(full_a - full_b, key=int)})"
+            )
+            pr_a = ({str(n) for n in input_by_snum[s_a][1]} | set(stage_disc.get(_STAGE_LABEL_BY_NUM[s_a], ()))) - {
+                DUELIST_ROOT
+            }
+            pr_b = ({str(n) for n in input_by_snum[s_b][1]} | set(stage_disc.get(_STAGE_LABEL_BY_NUM[s_b], ()))) - {
+                DUELIST_ROOT
+            }
+            pr_rem = len(pr_a - pr_b)
+            ws1_extra_rem = max(0, total_rem - pr_rem)
+            pr_respec_limits[trans] = max(0, lim - ws1_extra_rem)
+
+    res_plan = PR.plan_stage_travel_attributes(
+        stage_nodes,
+        stage_reqs,
+        travel_node_ids=sorted(all_tr_nids, key=int),
+        base_attrs=(11, 11, 7),
+        stage_fixed_attrs=stage_fixed,
+        stage_attr_mults=stage_mults,
+        stage_jewels=stage_jewels or None,
+        stage_disconnected_nodes=stage_disc or None,
+        default_attr="str",
+        respec_limits=pr_respec_limits,
+        strict=False,
+    )
+
+    maps_by_snum: dict[int, dict[str, str]] = {}
+    for snum in snums:
+        lbl = _STAGE_LABEL_BY_NUM[snum]
+        tmap = complete_stage_travel_map(
+            full_nodes_by_snum[snum],
+            dict(res_plan.travel_by_stage.get(lbl, {})),
+            ws1_nodes=ws1_by_snum[snum],
+        )
+        maps_by_snum[snum] = tmap
+
+    def _stage_sets_legal(snum: int, tmap: dict[str, str]) -> bool:
+        _, alloc_nodes, req_s, req_d, req_i, gs, gd, gi = input_by_snum[snum]
+        j_load, j_disc, j_anoint = extras.get(snum, (None, None, None))
+        _, s2, d2, i2 = eval_stage_attrs(
+            alloc_nodes, tmap, gs, gd, gi, jewel_loadout=j_load, disconnected_nodes=j_disc, amulet_anoint=j_anoint
+        )
+        if s2 < req_s or d2 < req_d or i2 < req_i:
+            return False
+        w1, w2 = ws1_by_snum[snum], ws2_by_snum[snum]
+        if w1:
+            ws1_full = sorted((set(alloc_nodes) - w2) | w1, key=int)
+            _, s1, d1, i1 = eval_stage_attrs(
+                ws1_full, tmap, gs, gd, gi, jewel_loadout=j_load, disconnected_nodes=j_disc, amulet_anoint=j_anoint
+            )
+            if s1 < req_s or d1 < req_d or i1 < req_i:
+                return False
+        return True
+
+    def _transitions_legal(candidate_maps: dict[int, dict[str, str]]) -> bool:
+        for idx in range(len(snums) - 1):
+            s_a, s_b = snums[idx], snums[idx + 1]
+            trans = M.stage_transition_name(_STAGE_LABEL_BY_NUM[s_a], _STAGE_LABEL_BY_NUM[s_b])
+            lim = M.STAGE_RESPEC_LIMITS[trans]
+            if lim is None:
+                continue
+            rep = M.measure_stage_respec(
+                full_nodes_by_snum[s_a],
+                full_nodes_by_snum[s_b],
+                candidate_maps[s_a],
+                candidate_maps[s_b],
+            )
+            if rep.respec_points > lim:
+                return False
+        return True
+
+    # 1. Keep Dex/Int off Weapon-Set-II-only nodes across Acts 1-6 uniformly (0 campaign flips!)
+    camp_snums = [s for s in snums if s <= 6]
+    camp_ws2_union = {n for s in camp_snums for n in ws2_by_snum[s]}
+    for bad_n in sorted(camp_ws2_union, key=int):
+        ch_set = {maps_by_snum[s].get(bad_n) for s in camp_snums if bad_n in maps_by_snum[s]}
+        ch = next((c for c in ch_set if c in ("dex", "int")), None)
+        if ch is None:
+            continue
+        bad_camp = [s for s in camp_snums if bad_n in maps_by_snum[s]]
+        cands = [
+            k
+            for k in sorted(all_tr_nids, key=int)
+            if k not in camp_ws2_union and all(k in maps_by_snum[s] and maps_by_snum[s][k] == "str" for s in bad_camp)
+        ]
+        for swap_k in cands:
+            trial = {s: dict(m) for s, m in maps_by_snum.items()}
+            for s in camp_snums:
+                if bad_n in trial[s]:
+                    trial[s][bad_n] = "str"
+                if swap_k in trial[s]:
+                    trial[s][swap_k] = ch
+            if all(_stage_sets_legal(s, trial[s]) for s in camp_snums) and _transitions_legal(trial):
+                maps_by_snum = trial
+                break
+
+    for snum in snums:
+        if snum <= 6:
+            continue
+        w2 = ws2_by_snum[snum]
+        for _ in range(16):
+            if _stage_sets_legal(snum, maps_by_snum[snum]) and not any(
+                maps_by_snum[snum].get(n) in ("dex", "int") for n in w2
+            ):
+                break
+            cur_m = maps_by_snum[snum]
+            _, alloc_nodes, req_s, req_d, req_i, gs, gd, gi = input_by_snum[snum]
+            j_load, j_disc, j_anoint = extras.get(snum, (None, None, None))
+            ws1_full = sorted((set(alloc_nodes) - w2) | ws1_by_snum[snum], key=int)
+            _, s1, d1, i1 = eval_stage_attrs(
+                ws1_full, cur_m, gs, gd, gi, jewel_loadout=j_load, disconnected_nodes=j_disc, amulet_anoint=j_anoint
+            )
+            _, s2, d2, i2 = eval_stage_attrs(
+                alloc_nodes, cur_m, gs, gd, gi, jewel_loadout=j_load, disconnected_nodes=j_disc, amulet_anoint=j_anoint
+            )
+            sh_d = max(0, req_d - min(d1, d2))
+            sh_i = max(0, req_i - min(i1, i2))
+            sh_s = max(0, req_s - min(s1, s2))
+            shared_tr = [k for k in sorted(cur_m, key=int) if k not in w2 and k not in ws1_by_snum[snum]]
+            progressed = False
+            if sh_d > 0 or sh_i > 0 or sh_s > 0:
+                need_a = (
+                    "dex" if sh_d >= max(sh_i, sh_s) and sh_d > 0 else ("int" if sh_i >= sh_s and sh_i > 0 else "str")
+                )
+                for k in shared_tr:
+                    if cur_m[k] == need_a:
+                        continue
+                    trial = {s: dict(m) for s, m in maps_by_snum.items()}
+                    trial[snum][k] = need_a
+                    if _transitions_legal(trial):
+                        maps_by_snum = trial
+                        progressed = True
+                        break
+            else:
+                bad_ws2 = [n for n in sorted(w2, key=int) if cur_m.get(n) in ("dex", "int")]
+                if bad_ws2:
+                    bn = bad_ws2[0]
+                    bch = cur_m[bn]
+                    for k in shared_tr:
+                        if cur_m[k] != "str":
+                            continue
+                        trial = {s: dict(m) for s, m in maps_by_snum.items()}
+                        trial[snum][bn] = "str"
+                        trial[snum][k] = bch
+                        if _stage_sets_legal(snum, trial[snum]) and _transitions_legal(trial):
+                            maps_by_snum = trial
+                            progressed = True
+                            break
+            if not progressed:
+                break
+
+        # 2. Reclaim any surplus Dex/Int travel nodes back to "str" (+2 Life/Str) within remaining respec budget!
+        for k in sorted(maps_by_snum[snum], key=int):
+            if maps_by_snum[snum][k] not in ("dex", "int"):
+                continue
+            trial = {s: dict(m) for s, m in maps_by_snum.items()}
+            trial[snum][k] = "str"
+            if _stage_sets_legal(snum, trial[snum]) and _transitions_legal(trial):
+                maps_by_snum = trial
+
+    # Hard verification: EVERY stage satisfies Set I & Set II reqs AND EVERY transition obeys STAGE_RESPEC_LIMITS!
+    for snum in snums:
+        _, alloc_nodes, req_s, req_d, req_i, gs, gd, gi = input_by_snum[snum]
+        j_load, j_disc, j_anoint = extras.get(snum, (None, None, None))
+        _, ts, td, ti = eval_stage_attrs(
+            alloc_nodes,
+            maps_by_snum[snum],
+            gs,
+            gd,
+            gi,
+            jewel_loadout=j_load,
+            disconnected_nodes=j_disc,
+            amulet_anoint=j_anoint,
+        )
+        assert ts >= req_s and td >= req_d and ti >= req_i, (
+            f"Stage {snum} Set II travel shortfall: got {ts}/{td}/{ti} vs req {req_s}/{req_d}/{req_i}"
+        )
+        w1, w2 = ws1_by_snum[snum], ws2_by_snum[snum]
+        if w1:
+            ws1_full = sorted((set(alloc_nodes) - w2) | w1, key=int)
+            _, s1, d1, i1 = eval_stage_attrs(
+                ws1_full,
+                maps_by_snum[snum],
+                gs,
+                gd,
+                gi,
+                jewel_loadout=j_load,
+                disconnected_nodes=j_disc,
+                amulet_anoint=j_anoint,
+            )
+            assert s1 >= req_s and d1 >= req_d and i1 >= req_i, (
+                f"Stage {snum} Set I travel shortfall: got {s1}/{d1}/{i1} vs req {req_s}/{req_d}/{req_i}"
+            )
+    for idx in range(len(snums) - 1):
+        s_a, s_b = snums[idx], snums[idx + 1]
+        trans = M.stage_transition_name(_STAGE_LABEL_BY_NUM[s_a], _STAGE_LABEL_BY_NUM[s_b])
+        rep = M.measure_stage_respec(
+            full_nodes_by_snum[s_a],
+            full_nodes_by_snum[s_b],
+            maps_by_snum[s_a],
+            maps_by_snum[s_b],
+        )
+        M.assert_stage_respec_legal(trans, rep)
+    return maps_by_snum
 
 
 def build_monotonic_travel_plan(
@@ -717,7 +1232,7 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
             (
                 "Worldcutter",
                 ["Combo Finisher II", "Close Combat I", "Efficiency I"],
-                "<orange>{41 等起打王終結技：}與旋風斬同綁套裝 II 不切武，8 連擊吃滿連擊終結 II。",
+                "<orange>{41 等起打王終結技：}王戰與旋風斬同鎖套裝 II 不切武，8 連擊吃滿連擊終結 II。",
             ),
             (
                 "Perforate",
@@ -766,7 +1281,7 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
             (
                 "Cyclone",
                 ["Magnified Area II", "Efficiency II", "Momentum"],
-                "<green>{主要清怪與拔穿刺：}全程套裝 II 不切武器。",
+                "<green>{清怪與拔穿刺（兩套皆開）：}刷圖套裝 I 清怪；王戰套裝 II 不切武器疊連擊與拔穿刺。",
             ),
             (
                 "Bloodied Blade",
@@ -849,14 +1364,14 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
             (
                 "Worldcutter",
                 e_wc,
-                "<orange>{打王終結技（5 輔助）：}效率 II＋物理魔力偷取可零藥水續航；與王戰旋風斬同綁套裝 II 保 8 連擊。",
+                "<orange>{打王終結技（5 輔助）：}效率 II＋物理魔力偷取可零藥水續航；王戰與旋風斬同鎖套裝 II 保 8 連擊。",
             ),
             (
                 "Cyclone",
                 ["Magnified Area II", "Momentum", "Efficiency II", "Rage III"],
-                "<green>{清怪（套裝 I 精確減移速懲罰）與王戰疊連擊（套裝 II）：}王戰轉 1 秒疊滿 8 連擊並抽出惡意穿刺。"
+                "<green>{兩套皆開（套裝 I 清怪／套裝 II 王戰）：}刷圖吃套裝 I「武器專精：精確」（-20% 移動施放懲罰）與清怪天賦；王戰鎖套裝 II 轉 1 秒疊滿 8 連擊並抽出惡意穿刺。"
                 if e_clr_ws1
-                else "<green>{清怪與疊連擊：}王戰轉 1 秒疊滿 8 連擊並抽出惡意穿刺。",
+                else "<green>{兩套皆開（清怪與王戰疊連擊）：}王戰鎖套裝 II 轉 1 秒疊滿 8 連擊並抽出惡意穿刺。",
             ),
             (
                 "Bloodied Blade",
@@ -954,9 +1469,9 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
         (
             "Cyclone",
             ["Magnified Area II", "Momentum", "Burgeon II", "Rage III", "Heft"],
-            "<green>{清怪與拔穿刺（5 輔助）：}刷圖綁套裝 I 吃「武器專精：精確」（-20% 移動施放懲罰）與清怪移速天賦；王戰鎖套裝 II 零切武疊連擊與拔穿刺。"
+            "<green>{兩套皆開（套裝 I 清怪／套裝 II 疊連擊拔穿刺）：}刷圖用套裝 I 吃「武器專精：精確」（-20% 移動施放懲罰）與清怪移速天賦；王戰鎖套裝 II 零切武疊連擊與拔穿刺。"
             if clr_ws1_end
-            else "<green>{清怪與拔穿刺（5 輔助）：}全程套裝 II 零切武，疊滿 8 連擊並抽出所有惡意穿刺。",
+            else "<green>{兩套皆開（清怪與王戰拔穿刺）：}王戰鎖套裝 II 零切武，疊滿 8 連擊並抽出所有惡意穿刺。",
         ),
         (
             "Bloodied Blade",
@@ -1223,6 +1738,7 @@ ZH_PRISM_SKILL_MAP = {
 ZH_AUG_MAP = {
     "Farrul's Rune of the Chase": "費爾羅的追擊符文",
     "Greater Body Rune": "高階肉體符文",
+    "Perfect Body Rune": "完美肉體符文",
     "Greater Iron Rune (Weapon)": "高階鍛鐵符文",
     "Idol of Sirrius": "席里斯魔偶",
     "Perfect Iron Rune (Weapon)": "完美鍛鐵符文",
@@ -1529,7 +2045,7 @@ def stage_gear_notes(stage_num: int, gear_list: list[dict] | None = None) -> lis
             slots.append(
                 SE.make_inventory_slot(
                     "Weapon2",
-                    f"<orange>{{雙手劍（鎖定套裝 II，第 {stage_num} 章）：}}同一把雙手劍鎖定套裝 I 與 II，零切武保連擊。",
+                    f"<orange>{{雙手劍（鎖定套裝 I 與 II，第 {stage_num} 章）：}}同一把雙手劍鎖定套裝 I 與 II，零切武保連擊。",
                 )
             )
         slots.extend(
@@ -2410,8 +2926,15 @@ def sync_endgame_with_monotonic_travel(
         (7, E_raw["alloc_nodes"]),
         (8, M_raw["alloc_nodes"]),
         (9, L_raw["alloc_nodes"]),
+        (10, C_raw["alloc_nodes"]),
     ]
-    raw_end_by_snum = {7: E_raw, 8: M_raw, 9: L_raw}
+    raw_end_by_snum = {7: E_raw, 8: M_raw, 9: L_raw, 10: C_raw}
+    end_agg_by_snum = {
+        7: (e_agg, eg_s, eg_d, eg_i),
+        8: (m_agg, mg_s, mg_d, mg_i),
+        9: (l_agg, lg_s, lg_d, lg_i),
+        10: (c_agg, cg_s, cg_d, cg_i),
+    }
     plan_inputs = []
     for snum, an in stage_node_seq:
         sbar_tmp = stage_skill_bar(snum, raw_end_by_snum.get(snum))
@@ -2419,65 +2942,46 @@ def sync_endgame_with_monotonic_travel(
         ps, pd, pi = calc_per_skill_support_reqs(sbar_tmp, camp_lv_map[snum], snum)
         if snum <= 6:
             bs, bd, bi = camp_base_req[snum]
-            str_buf = 15 if snum >= 2 else 0
             plan_inputs.append(
                 (
                     snum,
                     an,
-                    max(bs, gs, ps) + str_buf,
-                    max(bd, gd, pd) + (5 if snum >= 2 else 0),
+                    max(bs, gs, ps),
+                    max(bd, gd, pd),
                     max(bi, gi, pi),
                     0.0,
                     0.0,
                     0.0,
                 )
             )
-        elif snum == 7:
-            plan_inputs.append(
-                (
-                    snum,
-                    an,
-                    max(126, e_agg["req_str"], gs, ps),
-                    max(86, e_agg["req_dex"], gd, pd) + 5,
-                    max(37, e_agg["req_int"], gi, pi),
-                    eg_s,
-                    eg_d,
-                    eg_i,
-                )
-            )
-        elif snum == 8:
-            plan_inputs.append(
-                (
-                    snum,
-                    an,
-                    max(147, m_agg["req_str"], gs, ps),
-                    max(86, m_agg["req_dex"], gd, pd),
-                    max(37, m_agg["req_int"], gi, pi),
-                    mg_s,
-                    mg_d,
-                    mg_i,
-                )
-            )
         else:
+            t_agg, tg_s, tg_d, tg_i = end_agg_by_snum[snum]
             plan_inputs.append(
                 (
                     snum,
                     an,
-                    max(157, l_agg["req_str"], gs, ps),
-                    max(86, l_agg["req_dex"], gd, pd),
-                    max(37, l_agg["req_int"], gi, pi),
-                    lg_s,
-                    lg_d,
-                    lg_i,
+                    max(int(t_agg["req_str"]), gs, ps),
+                    max(int(t_agg["req_dex"]), gd, pd),
+                    max(int(t_agg["req_int"]), gi, pi),
+                    tg_s,
+                    tg_d,
+                    tg_i,
                 )
             )
-    ws2_union = (
-        set(E_raw.get("weapon_set_2_nodes") or ())
-        | set(M_raw.get("weapon_set_2_nodes") or ())
-        | set(L_raw.get("weapon_set_2_nodes") or ())
+
+    ws1_by_stage, ws2_by_stage = _plan_campaign_weapon_sets(
+        camp_trees, E_raw["alloc_nodes"], E_raw["weapon_set_1_nodes"], E_raw["weapon_set_2_nodes"], tg
     )
-    monotonic_travel_plan = build_monotonic_travel_plan(
-        plan_inputs, L_raw["alloc_nodes"], stage_jewel_extras=stage_jewel_extras, prefer_str_nodes=ws2_union
+    stage_ws_splits: dict[int, tuple[Sequence[str], Sequence[str]]] = {1: ((), ())}
+    for s_c in range(2, 7):
+        stage_ws_splits[s_c] = (ws1_by_stage[s_c], ws2_by_stage[s_c])
+    for s_e, raw_e in ((7, E_raw), (8, M_raw), (9, L_raw), (10, C_raw)):
+        stage_ws_splits[s_e] = (raw_e["weapon_set_1_nodes"], raw_e["weapon_set_2_nodes"])
+
+    travel_maps_by_stage = plan_per_stage_travel_maps(
+        plan_inputs,
+        stage_ws_splits=stage_ws_splits,
+        stage_jewel_extras=stage_jewel_extras,
     )
 
     eff_karui = str(karui_lesson or L_raw.get("karui_lesson") or "rakiata")
@@ -2527,7 +3031,7 @@ def sync_endgame_with_monotonic_travel(
         bp_early,
         "early",
         fixed_alloc_nodes=E_raw["alloc_nodes"],
-        travel_allocs_override={k: monotonic_travel_plan[k] for k in E_raw["travel_allocs"]},
+        travel_allocs_override={k: travel_maps_by_stage[7][k] for k in E_raw["travel_allocs"]},
         ws2_nodes_override=E_raw["weapon_set_2_nodes"],
         ws1_nodes_override=E_raw["weapon_set_1_nodes"],
         items_override=early_items,
@@ -2539,7 +3043,7 @@ def sync_endgame_with_monotonic_travel(
         bp_mid,
         "mid",
         fixed_alloc_nodes=M_raw["alloc_nodes"],
-        travel_allocs_override={k: monotonic_travel_plan[k] for k in M_raw["travel_allocs"]},
+        travel_allocs_override={k: travel_maps_by_stage[8][k] for k in M_raw["travel_allocs"]},
         ws2_nodes_override=M_raw["weapon_set_2_nodes"],
         ws1_nodes_override=M_raw["weapon_set_1_nodes"],
         items_override=mid_items,
@@ -2551,7 +3055,7 @@ def sync_endgame_with_monotonic_travel(
         bp_late,
         "late",
         fixed_alloc_nodes=L_raw["alloc_nodes"],
-        travel_allocs_override={k: monotonic_travel_plan[k] for k in L_raw["travel_allocs"]},
+        travel_allocs_override={k: travel_maps_by_stage[9][k] for k in L_raw["travel_allocs"]},
         ws2_nodes_override=L_raw["weapon_set_2_nodes"],
         ws1_nodes_override=L_raw["weapon_set_1_nodes"],
         items_override=late_items,
@@ -2559,61 +3063,11 @@ def sync_endgame_with_monotonic_travel(
         disconnected_nodes=l_disc or None,
         amulet_anoint=stage_jewel_extras[9][2],
     )
-
-    chase_sbar = stage_skill_bar(10, dict(C_raw, chase_use_atalui=eff_chase_atalui))
-    c_gs, c_gd, c_gi = calc_global_support_reqs(chase_sbar)
-    c_ps, c_pd, c_pi = calc_per_skill_support_reqs(chase_sbar, M.TIER_LEVELS["Chase"], 10)
-    c_req_s, c_req_d, c_req_i = (
-        max(157, c_agg["req_str"], c_gs, c_ps),
-        max(86, c_agg["req_dex"], c_gd, c_pd),
-        max(37, c_agg["req_int"], c_gi, c_pi),
-    )
-    c_tplan = dict(C_raw["travel_allocs"])
-    c_ws1_full = sorted(
-        (set(C_raw["alloc_nodes"]) - set(C_raw["weapon_set_2_nodes"])) | set(C_raw["weapon_set_1_nodes"]), key=int
-    )
-    for _ in range(12):
-        _, s2, d2, i2 = eval_stage_attrs(
-            C_raw["alloc_nodes"],
-            c_tplan,
-            cg_s,
-            cg_d,
-            cg_i,
-            jewel_loadout=c_jewels,
-            disconnected_nodes=c_disc or None,
-            amulet_anoint=stage_jewel_extras[10][2],
-        )
-        _, s1, d1, i1 = eval_stage_attrs(
-            c_ws1_full,
-            c_tplan,
-            cg_s,
-            cg_d,
-            cg_i,
-            jewel_loadout=c_jewels,
-            disconnected_nodes=c_disc or None,
-            amulet_anoint=stage_jewel_extras[10][2],
-        )
-        if min(s1, s2) >= c_req_s and min(d1, d2) >= c_req_d and min(i1, i2) >= c_req_i:
-            break
-        sh_str = [
-            k for k in sorted(c_tplan, key=int) if c_tplan[k] == "str" and k not in set(C_raw["weapon_set_2_nodes"])
-        ]
-        sh_dex = [
-            k for k in sorted(c_tplan, key=int) if c_tplan[k] == "dex" and k not in set(C_raw["weapon_set_2_nodes"])
-        ]
-        if min(d1, d2) < c_req_d and sh_str:
-            c_tplan[sh_str[0]] = "dex"
-        elif min(i1, i2) < c_req_i and sh_str:
-            c_tplan[sh_str[0]] = "int"
-        elif min(s1, s2) < c_req_s and sh_dex:
-            c_tplan[sh_dex[0]] = "str"
-        else:
-            break
     C = v4.simulate_v3_build_tier(
         bp_chase,
         "chase",
         fixed_alloc_nodes=C_raw["alloc_nodes"],
-        travel_allocs_override=c_tplan,
+        travel_allocs_override={k: travel_maps_by_stage[10][k] for k in C_raw["travel_allocs"]},
         ws2_nodes_override=C_raw["weapon_set_2_nodes"],
         ws1_nodes_override=C_raw["weapon_set_1_nodes"],
         items_override=chase_items,
@@ -2626,14 +3080,17 @@ def sync_endgame_with_monotonic_travel(
     return {
         "tg": tg,
         "camp_trees": camp_trees,
+        "ws1_by_stage": ws1_by_stage,
+        "ws2_by_stage": ws2_by_stage,
         "stage_jewel_extras": stage_jewel_extras,
         "early_items": early_items,
         "mid_items": mid_items,
         "late_items": late_items,
         "chase_items": chase_items,
         "gear_attrs": {7: (eg_s, eg_d, eg_i), 8: (mg_s, mg_d, mg_i), 9: (lg_s, lg_d, lg_i), 10: (cg_s, cg_d, cg_i)},
-        "monotonic_travel_plan": monotonic_travel_plan,
-        "act1_travel_plan": dict(monotonic_travel_plan),
+        "travel_maps_by_stage": travel_maps_by_stage,
+        "monotonic_travel_plan": dict(travel_maps_by_stage[6]),
+        "act1_travel_plan": dict(travel_maps_by_stage[1]),
         "karui_lesson": eff_karui,
         "chase_use_atalui": eff_chase_atalui,
         "E": E,
@@ -2663,8 +3120,32 @@ def main() -> None:
         9: synced["late_items"],
         10: synced["chase_items"],
     }
-    monotonic_travel_plan, act1_travel_plan = synced["monotonic_travel_plan"], synced["act1_travel_plan"]
+    travel_maps_by_stage = synced["travel_maps_by_stage"]
+    ws1_by_stage, ws2_by_stage = synced["ws1_by_stage"], synced["ws2_by_stage"]
     E, M_res, L, C = synced["E"], synced["M"], synced["L"], synced["C"]
+
+    # Hard export gate: EVERY endgame tier MUST meet original unchanged MAA_SURVIVABILITY_FLOORS, sustain, and res caps!
+    for _t_name, _t_res in (("early", E), ("mid", M_res), ("late", L), ("chase", C)):
+        _fl = v4r.MAA_SURVIVABILITY_FLOORS[_t_name]
+        _d = _t_res["defenses"]
+        _s = _t_res["offense"]["sustain_detail"]
+        assert _s.get("sustain_ok", False), f"Export blocked: {_t_name} failed sustain gate: {_s}"
+        assert _d["life"] >= _fl[0], f"Export blocked: {_t_name} Life {_d['life']} < floor {_fl[0]}"
+        assert _d["static_phys_mh"] >= _fl[1], (
+            f"Export blocked: {_t_name} Phys MH {_d['static_phys_mh']} < floor {_fl[1]}"
+        )
+        assert _d["static_ele_mh"] >= _fl[2], f"Export blocked: {_t_name} Ele MH {_d['static_ele_mh']} < floor {_fl[2]}"
+        assert _d["static_chaos_mh"] >= _fl[3], (
+            f"Export blocked: {_t_name} Chaos MH {_d['static_chaos_mh']} < floor {_fl[3]}"
+        )
+        _res_vals = [int(x) for x in _d["res"].split("/")]
+        assert _res_vals[0] >= 75 and _res_vals[1] >= 75 and _res_vals[2] >= 75, (
+            f"Export blocked: {_t_name} Ele Res below 75% cap: {_d['res']}"
+        )
+        if _t_name != "early":
+            assert _res_vals[3] >= 75 and _d["raw_res"]["chaos"] >= 86.0, (
+                f"Export blocked: {_t_name} Chaos Res below Blood Price 86% raw / 75% net gate: {_d['raw_res']}"
+            )
 
     STAGES = [
         (
@@ -2763,7 +3244,7 @@ def main() -> None:
             E["alloc_nodes"],
             E,
             E["gear_summary"],
-            f"<rgb(255, 220, 110)>{{任務選擇：}}{karui_act4_zh}（終局全元素抗性懲罰 -45%）。",
+            f"<rgb(255, 220, 110)>{{任務選擇：}}{karui_act4_zh}（終局基礎全元素抗性懲罰 -60%，計入主線任務與三抗刺青 +15% 後淨值 -45%）。",
         ),
         (
             8,
@@ -2809,76 +3290,6 @@ def main() -> None:
         ),
     ]
 
-    ws1_perm_raw = list(E["weapon_set_1_nodes"])
-    ws2_end = list(E["weapon_set_2_nodes"])
-    # For Acts 2-6, ensure campaign WS1 is connected to Act 2 and <= 6 nodes (Manifold Master grants 6 WS points in Act 2!)
-    c2_set = set(camp_trees[2])
-    if len(ws1_perm_raw) <= 6 and any(nb in c2_set for u in ws1_perm_raw for nb in tg.adj.get(u, ())):
-        ws1_perm = list(ws1_perm_raw)
-    else:
-        ws1_perm = v4r.find_connected_ws1_clear_6(c2_set, set(E["alloc_nodes"]), DUELIST_ROOT, tg)
-    ws1_attach_prot = {nb for u in ws1_perm for nb in tg.adj.get(u, ()) if nb in c2_set}
-    ws1_by_stage: dict[int, list[str]] = {}
-    ws2_by_stage: dict[int, list[str]] = {}
-    prev_shared = set(camp_trees[1])
-
-    def _connected_ws1_prefix(base_set: set[str], ws1_full_pool: list[str], k_want: int) -> list[str]:
-        if k_want >= len(ws1_full_pool):
-            return list(ws1_full_pool)
-        # BFS from base_set into ws1_full_pool to grab a connected k_want-node prefix
-        pool_set = set(ws1_full_pool)
-        picked: list[str] = []
-        vis = set(base_set)
-        q = sorted(base_set, key=int)
-        for u in q:
-            for nb in sorted(tg.adj.get(u, ()), key=int):
-                if nb in pool_set and nb not in vis:
-                    vis.add(nb)
-                    picked.append(nb)
-                    q.append(nb)
-                    if len(picked) == k_want:
-                        return sorted(picked, key=int)
-        return sorted(picked, key=int)
-
-    for s_c in range(2, 7):
-        c_set = set(camp_trees[s_c])
-        camp_js_prot = {n for n in c_set if RAW_NODES.get(n, {}).get("isJewelSocket")}
-        prot_sc = ws1_attach_prot | prev_shared | camp_js_prot
-        chosen_ws1: list[str] = []
-        chosen_ws2: list[str] = []
-        if (
-            len(ws2_end) == len(ws1_perm)
-            and set(ws2_end).issubset(c_set)
-            and not (prev_shared & set(ws2_end))
-            and v4r.audit_attribute_node_hygiene(
-                (c_set - set(ws2_end)) | set(ws1_perm), tg.adj, RAW_NODES, root=DUELIST_ROOT
-            ).is_clean
-        ):
-            chosen_ws1, chosen_ws2 = list(ws1_perm), list(ws2_end)
-        else:
-            for k_try in range(len(ws1_perm), 0, -1):
-                try:
-                    w2_try = v4r._pick_attr_clean_ws2_leaves(
-                        camp_trees[s_c], k_try, DUELIST_ROOT, tg, prot_sc, set(ws2_end)
-                    )
-                except AssertionError:
-                    continue
-                sh_try = c_set - set(w2_try)
-                w1_try = _connected_ws1_prefix(sh_try, ws1_perm, k_try)
-                if (
-                    len(w1_try) == k_try
-                    and v4r.audit_attribute_node_hygiene(sh_try, tg.adj, RAW_NODES, root=DUELIST_ROOT).is_clean
-                    and v4r.audit_attribute_node_hygiene(
-                        sh_try | set(w1_try), tg.adj, RAW_NODES, root=DUELIST_ROOT
-                    ).is_clean
-                ):
-                    chosen_ws1, chosen_ws2 = w1_try, w2_try
-                    break
-        assert chosen_ws1 and len(chosen_ws1) == len(chosen_ws2), f"Act {s_c}: could not find Attribute-clean WS split!"
-        ws1_by_stage[s_c] = chosen_ws1
-        ws2_by_stage[s_c] = chosen_ws2
-        prev_shared = c_set - set(chosen_ws2)
-
     geom_camp = je.get_default_geometry()
     pob_stage_specs: list[SE.PobStageSpec] = []
     stage_built: list[dict] = []
@@ -2895,20 +3306,18 @@ def main() -> None:
             assert not camp_errs, f"Act {snum} failed campaign jewel legality gate: {camp_errs}"
             if st_j_load:
                 gear_list = [v4.jewel_to_item_summary(jw, i + 1, geom_camp) for i, jw in enumerate(st_j_load)]
+        t_stage = travel_maps_by_stage[snum]
         if snum == 1:
-            tmap, ts, td, ti = eval_stage_attrs(alloc_nodes, act1_travel_plan, 0.0, 0.0, 0.0)
+            tmap, ts, td, ti = eval_stage_attrs(alloc_nodes, t_stage, 0.0, 0.0, 0.0)
             ws1_nodes, ws2_nodes = [], []
         elif snum <= 6:
-            tmap, ts, td, ti = eval_stage_attrs(
-                alloc_nodes, monotonic_travel_plan, 0.0, 0.0, 0.0, jewel_loadout=st_j_load
-            )
+            tmap, ts, td, ti = eval_stage_attrs(alloc_nodes, t_stage, 0.0, 0.0, 0.0, jewel_loadout=st_j_load)
             ws1_nodes, ws2_nodes = list(ws1_by_stage[snum]), list(ws2_by_stage[snum])
         else:
             gs_v, gd_v, gi_v = synced["gear_attrs"][snum]
-            t_base = monotonic_travel_plan if snum <= 9 else C["travel_allocs"]
             tmap, ts, td, ti = eval_stage_attrs(
                 alloc_nodes,
-                t_base,
+                t_stage,
                 gs_v,
                 gd_v,
                 gi_v,
@@ -2926,7 +3335,7 @@ def main() -> None:
             verify_connected(ws1_full, tg)
             _, ws1_tr_list = v4.parse_v3_passive_stats(ws1_nodes, RAW_NODES)
             for tnid in ws1_tr_list:
-                ws1_tmap[tnid] = "str"
+                ws1_tmap[tnid] = t_stage.get(tnid, "str")
             gs_v, gd_v, gi_v = (0.0, 0.0, 0.0) if snum <= 6 else synced["gear_attrs"][snum]
             _, ts1, td1, ti1 = eval_stage_attrs(
                 ws1_full,
@@ -3005,6 +3414,23 @@ def main() -> None:
                 "sup_pool": sup_pool,
             }
         )
+
+    # Hard export gate: verify COMPLETE-ALLOCATION respec (shared | ws1 | ws2 | disc + retained travel flips)
+    # against core.mechanics.STAGE_RESPEC_LIMITS across EVERY consecutive stage transition before writing artifacts!
+    for _idx_sb in range(len(stage_built) - 1):
+        _sa, _sb = stage_built[_idx_sb], stage_built[_idx_sb + 1]
+        _trans = M.stage_transition_name(_STAGE_LABEL_BY_NUM[_sa["snum"]], _STAGE_LABEL_BY_NUM[_sb["snum"]])
+        _rep = measure_complete_stage_respec(
+            _sa["alloc_nodes"],
+            _sb["alloc_nodes"],
+            prev_ws1=_sa["ws1_nodes"],
+            next_ws1=_sb["ws1_nodes"],
+            prev_disc=_sa["disconnected_nodes"],
+            next_disc=_sb["disconnected_nodes"],
+            prev_travel=_sa["travel_allocs"],
+            next_travel=_sb["travel_allocs"],
+        )
+        M.assert_stage_respec_legal(_trans, _rep)
 
     Cd, Co = C["defenses"], C["offense"]
     C_res = [int(x) for x in Cd["res"].split("/")]

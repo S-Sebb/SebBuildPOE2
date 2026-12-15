@@ -6,12 +6,11 @@
   "ascendancy": "Duelist1",
   "passives": [
     {
-      "id": "strength38",
+      "id": "two_handed17",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "選擇力量（+5 力量）"
+      ]
     },
     {
       "id": "strength35",
@@ -22,13 +21,6 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "armour_break28",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "two_handed7",
       "level_interval": [
         1,
@@ -36,21 +28,23 @@
       ]
     },
     {
-      "id": "armour_break29",
+      "id": "strength27",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "fire57",
+      "id": "strength86",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "fire55",
+      "id": "two_handed18",
       "level_interval": [
         1,
         100
@@ -62,7 +56,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "strength32",
@@ -70,7 +64,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "two_handed6",
@@ -78,14 +72,6 @@
         1,
         100
       ]
-    },
-    {
-      "id": "strength39_",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "strength34",
@@ -96,14 +82,15 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "armour_break37",
+      "id": "strength31",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "fire56",
+      "id": "two_handed14",
       "level_interval": [
         1,
         100
@@ -117,20 +104,32 @@
       ]
     },
     {
-      "id": "strength40_",
+      "id": "area_attacks28",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "選擇力量（+5 力量）"
+      ]
     },
     {
-      "id": "strength50",
+      "id": "two_handed20",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      ]
+    },
+    {
+      "id": "area_attacks21",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "area_attacks22",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "armour_and_evasion2",
@@ -145,7 +144,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     }
   ],
   "skills": [

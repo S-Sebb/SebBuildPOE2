@@ -27,8 +27,14 @@ def exact_phys_max_hit(pool: float, armour: float, phys_as_fire_pct: float, fire
 
 
 def make_cloak_of_flame(tier: str) -> v2.LiteralItem:
-    """Delegate directly to `core.item_model.make_cloak_of_flame` (<=46/46% Chase roll policy)."""
-    return im.make_cloak_of_flame(tier=tier, augments=("Greater Body Rune", "Greater Body Rune"))
+    """Delegate directly to `core.item_model.make_cloak_of_flame` (<=46/46% Chase roll policy).
+
+    Uses `Greater Body Rune` (+75 Life x2) on budget Early (Lv75) and `Perfect Body Rune` (+90 Life x2,
+    `ModRunes.lua:3798`, `levelReq = 50`) on Mid / Late / Chase.
+    """
+    t = tier.strip().lower()
+    augs = ("Greater Body Rune", "Greater Body Rune") if t == "early" else ("Perfect Body Rune", "Perfect Body Rune")
+    return im.make_cloak_of_flame(tier=tier, augments=augs)
 
 
 def make_soul_tether(tier: str = "late") -> v2.LiteralItem:
@@ -37,7 +43,12 @@ def make_soul_tether(tier: str = "late") -> v2.LiteralItem:
 
 
 def build_maa_tier_items(
-    tier: str, use_cloak: bool, use_soul_tether: bool, chase_bp_spirit: bool = False
+    tier: str,
+    use_cloak: bool,
+    use_soul_tether: bool,
+    chase_bp_spirit: bool = False,
+    *,
+    gloves_rune: str | None = None,
 ) -> list[v2.LiteralItem]:
     """Build PoE2DB-verified, `core.roll_policy`-compliant Master at Arms gear for Early / Mid / Late / Chase.
 
@@ -74,7 +85,7 @@ def build_maa_tier_items(
                 [
                     ("Virile", (132.0,)),
                     ("Thickened", (76.0,)),
-                    ("of the Sage", (26.0,)),
+                    ("of Disaster", (24.0,)),
                     ("of the Polar Bear", (35.0,)),
                     ("of Exile", (22.0,)),
                 ],
@@ -90,8 +101,8 @@ def build_maa_tier_items(
                 [
                     ("Rotund", (112.0,)),
                     ("of Dueling", ()),
-                    ("of the Galaxy", (17.0,)),
-                    ("of the Leopard", (26.0,)),
+                    ("of the Universe", (20.0,)),
+                    ("of Fury", (29.0,)),
                 ],
                 [],
                 quality=0,
@@ -125,7 +136,7 @@ def build_maa_tier_items(
                     ("Mazarine", (135.0,)),
                     ("of the Parched", (5.8,)),
                     ("of the Volcano", (35.0,)),
-                    ("of the Goliath", (26.0,)),
+                    ("of Expulsion", (19.0,)),
                 ],
                 [],
                 quality=0,
@@ -144,7 +155,7 @@ def build_maa_tier_items(
                     ("of the Maelstrom", (35.0,)),
                     ("of Expulsion", (19.0,)),
                 ],
-                [],
+                ["Greater Body Rune"],
                 quality=20,
                 tier="early",
             )
@@ -174,7 +185,7 @@ def build_maa_tier_items(
                     ("Tempered", (13.0, 23.0)),
                     ("Rotund", (114.0,)),
                     ("of Variegation", (14.0,)),
-                    ("of the Ice", (40.0,)),
+                    ("of Haast", (43.0,)),
                     ("of the Lightning", (40.0,)),
                 ],
                 [],
@@ -199,7 +210,8 @@ def build_maa_tier_items(
                 tier="mid",
             )
             glv_m = by_slot["Gloves1"]
-            by_slot["Gloves1"] = v3it.finalize_v3_item(dataclasses.replace(glv_m, augments=["Perfect Glacial Rune"]))
+            mid_g_rune = gloves_rune or "Perfect Body Rune"
+            by_slot["Gloves1"] = v3it.finalize_v3_item(dataclasses.replace(glv_m, augments=[mid_g_rune]))
             by_slot["Belt1"] = v3it.build_rare_v3(
                 "Belt1",
                 "Titan's Clasp",
@@ -224,9 +236,9 @@ def build_maa_tier_items(
                 [
                     ("Tempered", (14.0, 24.0)),
                     ("Rotund", (116.0,)),
-                    ("of the Remora", (7.6,)),
+                    ("of the Locust", (6.9,)),
                     ("of Variegation", (14.0,)),
-                    ("of Exile", (23.0,)),
+                    ("of Bameth", (25.0,)),
                 ],
                 [],
                 quality=0,
@@ -257,16 +269,17 @@ def build_maa_tier_items(
                     ("Cheetah's", ()),
                     ("Virile", (136.0,)),
                     ("Girded", (90.0,)),
-                    ("of the Ice", (40.0,)),
+                    ("of Haast", (44.0,)),
                     ("of the Lightning", (40.0,)),
-                    ("of Bameth", (25.0,)),
+                    ("of Exile", (23.0,)),
                 ],
                 ["Farrul's Rune of the Chase"],
                 quality=20,
                 tier="late",
             )
             glv_l = by_slot["Gloves1"]
-            by_slot["Gloves1"] = v3it.finalize_v3_item(dataclasses.replace(glv_l, augments=["Perfect Glacial Rune"]))
+            late_g_rune = gloves_rune or "Idol of Sirrius"
+            by_slot["Gloves1"] = v3it.finalize_v3_item(dataclasses.replace(glv_l, augments=[late_g_rune]))
             by_slot["Belt1"] = v3it.build_rare_v3(
                 "Belt1",
                 "Titan's Clasp",
@@ -328,16 +341,19 @@ def build_maa_tier_items(
                 quality=20,
                 tier="chase",
             )
+            if gloves_rune is not None:
+                by_slot["Gloves1"] = v3it.finalize_v3_item(
+                    dataclasses.replace(by_slot["Gloves1"], augments=[gloves_rune])
+                )
 
     if use_cloak and t in ("mid", "late", "chase") and "Helm1" in by_slot and by_slot["Helm1"].name == "Blood Price":
         bp_h = by_slot["Helm1"]
         if t in ("mid", "late"):
-            # Soul Core of Tacati (+13% Chaos Res) + 3x Chaos suffixes -> 82%/88% raw Chaos Res; wait Mid uses 3x Exile (69)+13=82, so Mid uses 1x Amethyst or Bameth
             aug = "Soul Core of Tacati"
             note = "Soul Core of Tacati (+13% Chaos Res; frees rings for Prismatic + Life Regen)"
         else:
-            aug = "Greater Body Rune"
-            note = "Greater Body Rune (+75 Life; Chaos Res 90% >= 86% without Tacati)"
+            aug = "Perfect Body Rune"
+            note = "Perfect Body Rune (+90 Life; Chaos Res 90% >= 86% without Tacati)"
         by_slot["Helm1"] = v3it.finalize_v3_item(
             dataclasses.replace(
                 bp_h,

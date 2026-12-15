@@ -1,18 +1,18 @@
 <PathOfBuilding2>
   <Build level="98" targetVersion="0_1" className="Duelist" ascendClassName="Master at Arms" mainSocketGroup="1" viewMode="TREE">
-    <PlayerStat stat="TotalDPS" value="3104128" />
-    <PlayerStat stat="CombinedDPS" value="3104128" />
-    <PlayerStat stat="FullDPS" value="3104128" />
-    <PlayerStat stat="Life" value="3036" />
+    <PlayerStat stat="TotalDPS" value="2850134" />
+    <PlayerStat stat="CombinedDPS" value="2850134" />
+    <PlayerStat stat="FullDPS" value="2850134" />
+    <PlayerStat stat="Life" value="3200" />
     <PlayerStat stat="EnergyShield" value="172" />
-    <PlayerStat stat="Evasion" value="1464" />
-    <PlayerStat stat="Armour" value="3204" />
-    <PlayerStat stat="TotalEHP" value="6486" />
-    <PlayerStat stat="PhysicalMaximumHitTaken" value="5578" />
-    <PlayerStat stat="FireMaximumHitTaken" value="12829" />
-    <PlayerStat stat="ColdMaximumHitTaken" value="12829" />
-    <PlayerStat stat="LightningMaximumHitTaken" value="12829" />
-    <PlayerStat stat="ChaosMaximumHitTaken" value="12485" />
+    <PlayerStat stat="Evasion" value="1647" />
+    <PlayerStat stat="Armour" value="2698" />
+    <PlayerStat stat="TotalEHP" value="6834" />
+    <PlayerStat stat="PhysicalMaximumHitTaken" value="5809" />
+    <PlayerStat stat="FireMaximumHitTaken" value="13488" />
+    <PlayerStat stat="ColdMaximumHitTaken" value="13488" />
+    <PlayerStat stat="LightningMaximumHitTaken" value="13488" />
+    <PlayerStat stat="ChaosMaximumHitTaken" value="13145" />
     <PlayerStat stat="FireResist" value="75" />
     <PlayerStat stat="ColdResist" value="75" />
     <PlayerStat stat="LightningResist" value="75" />
@@ -544,8 +544,8 @@
         <Gem nameSpec="Sandblast" gemId="Metadata/Items/Gems/SkillGemSandblast" level="20" quality="20" enabled="true" />
         <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Concentrated Area" gemId="Metadata/Items/Gems/SupportGemConcentratedEffect" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Heavy Swing" gemId="Metadata/Items/Gems/SupportGemHeavySwing" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Heft" gemId="Metadata/Items/Gem/SupportGemHeft" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Execute II" gemId="Metadata/Items/Gems/SupportGemExecuteTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Sniper's Mark" set1="false" set2="true">
         <Gem nameSpec="Sniper's Mark" gemId="Metadata/Items/Gems/SkillGemSnipersMark" level="12" quality="20" enabled="true" />
@@ -602,7 +602,6 @@ Implicits: 0
       <Slot name="Weapon 1 Swap" itemId="5" />
       <Slot name="Flask 1" itemId="6" />
       <Slot name="Flask 2" itemId="7" />
-      <Slot name="Jewel 11753" itemId="8" />
     </ItemSet>
     <Item id="4">
 Rarity: RARE
@@ -634,21 +633,20 @@ Medium Mana Flask
 Item Level: 28
 Implicits: 0
 </Item>
+    <ItemSet id="3" title="萬兵之主雙手劍 第 3 章 (Lv44, 56 pts)" useSecondWeaponSet="true">
+      <Slot name="Weapon 1" itemId="8" />
+      <Slot name="Weapon 1 Swap" itemId="9" />
+      <Slot name="Flask 1" itemId="10" />
+      <Slot name="Flask 2" itemId="11" />
+    </ItemSet>
     <Item id="8">
 Rarity: RARE
-Rare Ruby
-Ruby
-Item Level: 80
+Campaign Act 3 2H Sword
+Saw Blade
+Item Level: 44
 Implicits: 0
-10% increased Damage with Swords
+55% increased Physical Damage
 </Item>
-    <ItemSet id="3" title="萬兵之主雙手劍 第 3 章 (Lv44, 56 pts)" useSecondWeaponSet="true">
-      <Slot name="Weapon 1" itemId="9" />
-      <Slot name="Weapon 1 Swap" itemId="10" />
-      <Slot name="Flask 1" itemId="11" />
-      <Slot name="Flask 2" itemId="12" />
-      <Slot name="Jewel 11753" itemId="13" />
-    </ItemSet>
     <Item id="9">
 Rarity: RARE
 Campaign Act 3 2H Sword
@@ -658,88 +656,62 @@ Implicits: 0
 55% increased Physical Damage
 </Item>
     <Item id="10">
-Rarity: RARE
-Campaign Act 3 2H Sword
-Saw Blade
+Rarity: MAGIC
+Campaign Life Flask
+Medium Life Flask
 Item Level: 44
 Implicits: 0
-55% increased Physical Damage
 </Item>
     <Item id="11">
 Rarity: MAGIC
-Campaign Life Flask
-Medium Life Flask
-Item Level: 44
-Implicits: 0
-</Item>
-    <Item id="12">
-Rarity: MAGIC
 Campaign Mana Flask
 Medium Mana Flask
 Item Level: 44
 Implicits: 0
+</Item>
+    <ItemSet id="4" title="萬兵之主雙手劍 第 4 章 (Lv54, 70 pts)" useSecondWeaponSet="true">
+      <Slot name="Weapon 1" itemId="12" />
+      <Slot name="Weapon 1 Swap" itemId="13" />
+      <Slot name="Flask 1" itemId="14" />
+      <Slot name="Flask 2" itemId="15" />
+    </ItemSet>
+    <Item id="12">
+Rarity: RARE
+Campaign Act 4 2H Sword
+Twilight Longsword
+Item Level: 54
+Implicits: 0
+55% increased Physical Damage
 </Item>
     <Item id="13">
 Rarity: RARE
-Rare Ruby
-Ruby
-Item Level: 80
+Campaign Act 4 2H Sword
+Twilight Longsword
+Item Level: 54
 Implicits: 0
-10% increased Damage with Swords
+55% increased Physical Damage
 </Item>
-    <ItemSet id="4" title="萬兵之主雙手劍 第 4 章 (Lv54, 70 pts)" useSecondWeaponSet="true">
-      <Slot name="Weapon 1" itemId="14" />
-      <Slot name="Weapon 1 Swap" itemId="15" />
-      <Slot name="Flask 1" itemId="16" />
-      <Slot name="Flask 2" itemId="17" />
-      <Slot name="Jewel 11753" itemId="18" />
-    </ItemSet>
     <Item id="14">
-Rarity: RARE
-Campaign Act 4 2H Sword
-Twilight Longsword
-Item Level: 54
-Implicits: 0
-55% increased Physical Damage
-</Item>
-    <Item id="15">
-Rarity: RARE
-Campaign Act 4 2H Sword
-Twilight Longsword
-Item Level: 54
-Implicits: 0
-55% increased Physical Damage
-</Item>
-    <Item id="16">
 Rarity: MAGIC
 Campaign Life Flask
 Medium Life Flask
 Item Level: 54
 Implicits: 0
 </Item>
-    <Item id="17">
+    <Item id="15">
 Rarity: MAGIC
 Campaign Mana Flask
 Medium Mana Flask
 Item Level: 54
 Implicits: 0
 </Item>
-    <Item id="18">
-Rarity: RARE
-Rare Ruby
-Ruby
-Item Level: 80
-Implicits: 0
-10% increased Damage with Swords
-</Item>
     <ItemSet id="5" title="萬兵之主雙手劍 第 5 章 (Lv60, 80 pts)" useSecondWeaponSet="true">
-      <Slot name="Weapon 1" itemId="19" />
-      <Slot name="Weapon 1 Swap" itemId="20" />
-      <Slot name="Flask 1" itemId="21" />
-      <Slot name="Flask 2" itemId="22" />
-      <Slot name="Jewel 11753" itemId="23" />
+      <Slot name="Weapon 1" itemId="16" />
+      <Slot name="Weapon 1 Swap" itemId="17" />
+      <Slot name="Flask 1" itemId="18" />
+      <Slot name="Flask 2" itemId="19" />
     </ItemSet>
-    <Item id="19">
+    <Item id="16">
 Rarity: RARE
 Campaign Act 5 2H Sword
 Regalia Longsword
@@ -747,98 +719,81 @@ Item Level: 60
 Implicits: 0
 55% increased Physical Damage
 </Item>
-    <Item id="20">
+    <Item id="17">
 Rarity: RARE
 Campaign Act 5 2H Sword
 Regalia Longsword
 Item Level: 60
+Implicits: 0
+55% increased Physical Damage
+</Item>
+    <Item id="18">
+Rarity: MAGIC
+Campaign Life Flask
+Medium Life Flask
+Item Level: 60
+Implicits: 0
+</Item>
+    <Item id="19">
+Rarity: MAGIC
+Campaign Mana Flask
+Medium Mana Flask
+Item Level: 60
+Implicits: 0
+</Item>
+    <ItemSet id="6" title="萬兵之主雙手劍 第 6 章 (Lv65, 89 pts)" useSecondWeaponSet="true">
+      <Slot name="Weapon 1" itemId="20" />
+      <Slot name="Weapon 1 Swap" itemId="21" />
+      <Slot name="Flask 1" itemId="22" />
+      <Slot name="Flask 2" itemId="23" />
+    </ItemSet>
+    <Item id="20">
+Rarity: RARE
+Campaign Act 6 2H Sword
+Dread Longsword
+Item Level: 65
 Implicits: 0
 55% increased Physical Damage
 </Item>
     <Item id="21">
-Rarity: MAGIC
-Campaign Life Flask
-Medium Life Flask
-Item Level: 60
+Rarity: RARE
+Campaign Act 6 2H Sword
+Dread Longsword
+Item Level: 65
 Implicits: 0
+55% increased Physical Damage
 </Item>
     <Item id="22">
 Rarity: MAGIC
-Campaign Mana Flask
-Medium Mana Flask
-Item Level: 60
-Implicits: 0
-</Item>
-    <Item id="23">
-Rarity: RARE
-Rare Ruby
-Ruby
-Item Level: 80
-Implicits: 0
-10% increased Damage with Swords
-</Item>
-    <ItemSet id="6" title="萬兵之主雙手劍 第 6 章 (Lv65, 89 pts)" useSecondWeaponSet="true">
-      <Slot name="Weapon 1" itemId="24" />
-      <Slot name="Weapon 1 Swap" itemId="25" />
-      <Slot name="Flask 1" itemId="26" />
-      <Slot name="Flask 2" itemId="27" />
-      <Slot name="Jewel 11753" itemId="28" />
-    </ItemSet>
-    <Item id="24">
-Rarity: RARE
-Campaign Act 6 2H Sword
-Dread Longsword
-Item Level: 65
-Implicits: 0
-55% increased Physical Damage
-</Item>
-    <Item id="25">
-Rarity: RARE
-Campaign Act 6 2H Sword
-Dread Longsword
-Item Level: 65
-Implicits: 0
-55% increased Physical Damage
-</Item>
-    <Item id="26">
-Rarity: MAGIC
 Campaign Life Flask
 Medium Life Flask
 Item Level: 65
 Implicits: 0
 </Item>
-    <Item id="27">
+    <Item id="23">
 Rarity: MAGIC
 Campaign Mana Flask
 Medium Mana Flask
 Item Level: 65
 Implicits: 0
 </Item>
-    <Item id="28">
-Rarity: RARE
-Rare Ruby
-Ruby
-Item Level: 80
-Implicits: 0
-10% increased Damage with Swords
-</Item>
     <ItemSet id="7" title="萬兵之主雙手劍 終局前期 (Lv75, 99 pts)" useSecondWeaponSet="true">
-      <Slot name="Weapon 1" itemId="29" />
-      <Slot name="Weapon 1 Swap" itemId="30" />
-      <Slot name="Helmet" itemId="31" />
-      <Slot name="Body Armour" itemId="32" />
-      <Slot name="Gloves" itemId="33" />
-      <Slot name="Boots" itemId="34" />
-      <Slot name="Amulet" itemId="35" />
-      <Slot name="Ring 1" itemId="36" />
-      <Slot name="Ring 2" itemId="37" />
-      <Slot name="Belt" itemId="38" />
-      <Slot name="Flask 1" itemId="39" />
-      <Slot name="Flask 2" itemId="40" />
-      <Slot name="Jewel 11753" itemId="41" />
-      <Slot name="Jewel 15484" itemId="42" />
+      <Slot name="Weapon 1" itemId="24" />
+      <Slot name="Weapon 1 Swap" itemId="25" />
+      <Slot name="Helmet" itemId="26" />
+      <Slot name="Body Armour" itemId="27" />
+      <Slot name="Gloves" itemId="28" />
+      <Slot name="Boots" itemId="29" />
+      <Slot name="Amulet" itemId="30" />
+      <Slot name="Ring 1" itemId="31" />
+      <Slot name="Ring 2" itemId="32" />
+      <Slot name="Belt" itemId="33" />
+      <Slot name="Flask 1" itemId="34" />
+      <Slot name="Flask 2" itemId="35" />
+      <Slot name="Jewel 15484" itemId="36" />
+      <Slot name="Jewel 27860" itemId="37" />
     </ItemSet>
-    <Item id="29">
+    <Item id="24">
 Rarity: RARE
 Starter Greatsword
 Greatsword
@@ -857,7 +812,7 @@ Adds 25 to 44 Physical Damage
 {crafted}18% increased Physical Damage
 {crafted}18% increased Physical Damage
 </Item>
-    <Item id="30">
+    <Item id="25">
 Rarity: RARE
 Starter Greatsword
 Greatsword
@@ -876,7 +831,7 @@ Adds 25 to 44 Physical Damage
 {crafted}18% increased Physical Damage
 {crafted}18% increased Physical Damage
 </Item>
-    <Item id="31">
+    <Item id="26">
 Rarity: RARE
 Starter Greathelm
 Fierce Greathelm
@@ -886,12 +841,12 @@ Item Level: 68
 Implicits: 0
 +132 to maximum Life
 76% increased Armour
-+26 to Intelligence
+24% increased Critical Hit Chance
 +35% to Cold Resistance
 +22% to Chaos Resistance
 {crafted}+75 to maximum Life
 </Item>
-    <Item id="32">
+    <Item id="27">
 Rarity: UNIQUE
 Cloak of Flame
 Silk Robe
@@ -907,7 +862,7 @@ Implicits: 0
 {crafted}+75 to maximum Life
 {crafted}+75 to maximum Life
 </Item>
-    <Item id="33">
+    <Item id="28">
 Rarity: RARE
 Starter Vampire Mitts
 Vaal Mitts
@@ -923,11 +878,12 @@ Leech 7.5% of Physical Attack Damage as Life
 10% increased Attack Speed
 {crafted}+75 to maximum Life
 </Item>
-    <Item id="34">
+    <Item id="29">
 Rarity: RARE
 Starter Strider Greaves
 Vaal Greaves
 Quality: 20
+Sockets: S
 Item Level: 75
 Implicits: 0
 30% increased Movement Speed
@@ -936,20 +892,21 @@ Implicits: 0
 +35% to Cold Resistance
 +35% to Lightning Resistance
 +19% to Chaos Resistance
+{crafted}+75 to maximum Life
 </Item>
-    <Item id="35">
+    <Item id="30">
 Rarity: RARE
 Starter Amber Pendant
 Amber Amulet
-Item Level: 55
+Item Level: 66
 Implicits: 1
 +14 to Strength
 +112 to maximum Life
 +2 to Level of all Melee Skills
-+17 to all Attributes
-+26 to Dexterity
++20 to all Attributes
+29% increased Critical Damage Bonus
 </Item>
-    <Item id="36">
+    <Item id="31">
 Rarity: RARE
 Starter Bloodband
 Prismatic Ring
@@ -963,7 +920,7 @@ Adds 10 to 17 Physical Damage to Attacks
 +35% to Lightning Resistance
 +19% to Chaos Resistance
 </Item>
-    <Item id="37">
+    <Item id="32">
 Rarity: RARE
 Starter Leech Band
 Prismatic Ring
@@ -975,9 +932,9 @@ Adds 9 to 16 Physical Damage to Attacks
 +135 to maximum Mana
 Leech 5.8% of Physical Attack Damage as Mana
 +35% to Fire Resistance
-+26 to Strength
++19% to Chaos Resistance
 </Item>
-    <Item id="38">
+    <Item id="33">
 Rarity: RARE
 Starter Heavy Belt
 Heavy Belt
@@ -991,7 +948,7 @@ Has 1 Charm Slot
 +35% to Fire Resistance
 +35% to Lightning Resistance
 </Item>
-    <Item id="39">
+    <Item id="34">
 Rarity: MAGIC
 Seething Ultimate Life Flask
 Ultimate Life Flask
@@ -1000,7 +957,7 @@ Item Level: 75
 Implicits: 0
 Instant Recovery on Low Life
 </Item>
-    <Item id="40">
+    <Item id="35">
 Rarity: MAGIC
 Starter Ultimate Mana Flask
 Ultimate Mana Flask
@@ -1008,46 +965,43 @@ Quality: 20
 Item Level: 75
 Implicits: 0
 </Item>
-    <Item id="41">
-Rarity: UNIQUE
-Heart of the Well
-Diamond
+    <Item id="36">
+Rarity: RARE
+Rare Emerald
+Emerald
 Item Level: 80
 Implicits: 0
-51% increased Armour from Equipped Body Armour
-7% chance to Aggravate Bleeding on targets you Hit with Attacks
-9% increased Life Regeneration rate
-7% chance to inflict Bleeding
-Limited to: 1
+10% increased Attack Damage
+3% increased Attack Speed
+15% increased Critical Damage Bonus
 </Item>
-    <Item id="42">
-Rarity: UNIQUE
-From Nothing
-Diamond
+    <Item id="37">
+Rarity: RARE
+Time-Lost Emerald
+Time-Lost Emerald
 Item Level: 80
 Radius: Small
 Implicits: 0
-Passives in Radius of Bulwark can be Allocated without being connected to your tree
-Limited to: 1
-Corrupted
+Small Passive Skills in Radius also grant 2% increased Impale Magnitude
+Small Passive Skills in Radius also grant 2% increased Attack Damage
 </Item>
     <ItemSet id="8" title="萬兵之主雙手劍 終局中期 (Lv85, 109 pts)" useSecondWeaponSet="true">
-      <Slot name="Weapon 1" itemId="43" />
-      <Slot name="Weapon 1 Swap" itemId="44" />
-      <Slot name="Helmet" itemId="45" />
-      <Slot name="Body Armour" itemId="46" />
-      <Slot name="Gloves" itemId="47" />
-      <Slot name="Boots" itemId="48" />
-      <Slot name="Ring 1" itemId="49" />
-      <Slot name="Ring 2" itemId="50" />
-      <Slot name="Belt" itemId="51" />
-      <Slot name="Amulet" itemId="52" />
-      <Slot name="Flask 1" itemId="53" />
-      <Slot name="Flask 2" itemId="54" />
-      <Slot name="Jewel 11753" itemId="55" />
-      <Slot name="Jewel 15484" itemId="56" />
+      <Slot name="Weapon 1" itemId="38" />
+      <Slot name="Weapon 1 Swap" itemId="39" />
+      <Slot name="Helmet" itemId="40" />
+      <Slot name="Body Armour" itemId="41" />
+      <Slot name="Gloves" itemId="42" />
+      <Slot name="Boots" itemId="43" />
+      <Slot name="Ring 1" itemId="44" />
+      <Slot name="Ring 2" itemId="45" />
+      <Slot name="Belt" itemId="46" />
+      <Slot name="Amulet" itemId="47" />
+      <Slot name="Flask 1" itemId="48" />
+      <Slot name="Flask 2" itemId="49" />
+      <Slot name="Jewel 15484" itemId="50" />
+      <Slot name="Jewel 27860" itemId="51" />
     </ItemSet>
-    <Item id="43">
+    <Item id="38">
 Rarity: RARE
 Mid Greatsword
 Greatsword
@@ -1066,7 +1020,7 @@ Adds 31 to 54 Physical Damage
 {crafted}18% increased Physical Damage
 {crafted}18% increased Physical Damage
 </Item>
-    <Item id="44">
+    <Item id="39">
 Rarity: RARE
 Mid Greatsword
 Greatsword
@@ -1085,7 +1039,7 @@ Adds 31 to 54 Physical Damage
 {crafted}18% increased Physical Damage
 {crafted}18% increased Physical Damage
 </Item>
-    <Item id="45">
+    <Item id="40">
 Rarity: UNIQUE
 Blood Price
 Fierce Greathelm
@@ -1100,7 +1054,7 @@ Enemies in your Presence have at least 10% of Life Reserved
 Blood Magic
 {crafted}+13% to Chaos Resistance
 </Item>
-    <Item id="46">
+    <Item id="41">
 Rarity: UNIQUE
 Cloak of Flame
 Silk Robe
@@ -1113,10 +1067,10 @@ Implicits: 0
 40% reduced Ignite Duration on you
 50% of Physical Damage taken as Fire Damage
 25 to 35 Fire Thorns damage
-{crafted}+75 to maximum Life
-{crafted}+75 to maximum Life
+{crafted}+90 to maximum Life
+{crafted}+90 to maximum Life
 </Item>
-    <Item id="47">
+    <Item id="42">
 Rarity: RARE
 Vampire's Mitts
 Massive Mitts
@@ -1130,9 +1084,9 @@ Adds 13 to 22 Physical Damage to Attacks
 +2 to Level of all Melee Skills
 Leech 8.8% of Physical Attack Damage as Life
 13% increased Attack Speed
-{crafted}+22% to Cold Resistance
+{crafted}+90 to maximum Life
 </Item>
-    <Item id="48">
+    <Item id="43">
 Rarity: RARE
 Strider's Greaves
 Tasalian Greaves
@@ -1148,7 +1102,7 @@ Implicits: 0
 +23% to Chaos Resistance
 {crafted}5% increased Movement Speed
 </Item>
-    <Item id="49">
+    <Item id="44">
 Rarity: RARE
 Bloodband
 Amethyst Ring
@@ -1161,20 +1115,20 @@ Leech 7.4% of Physical Attack Damage as Life
 +14% to all Elemental Resistances
 +23% to Chaos Resistance
 </Item>
-    <Item id="50">
+    <Item id="45">
 Rarity: RARE
 Stormforge Band
 Prismatic Ring
-Item Level: 71
+Item Level: 82
 Implicits: 1
 +9% to all Elemental Resistances
 Adds 13 to 23 Physical Damage to Attacks
 +114 to maximum Life
 +14% to all Elemental Resistances
-+40% to Cold Resistance
++43% to Cold Resistance
 +40% to Lightning Resistance
 </Item>
-    <Item id="51">
+    <Item id="46">
 Rarity: RARE
 Titan's Clasp
 Heavy Belt
@@ -1187,20 +1141,20 @@ Has 1 Charm Slot
 +29 to Strength
 +23% to Chaos Resistance
 </Item>
-    <Item id="52">
+    <Item id="47">
 Rarity: UNIQUE
 Hinekora's Sight
 Stellar Amulet
 Item Level: 80
 Implicits: 2
 +6 to all Attributes
-Allocates Beef
+Allocates Chakra of Life
 +780 to Accuracy Rating
 +780 to Evasion Rating
 Cannot be Blinded
 Inevitable Attack Critical Hits
 </Item>
-    <Item id="53">
+    <Item id="48">
 Rarity: MAGIC
 Seething Ultimate Life Flask
 Ultimate Life Flask
@@ -1209,7 +1163,7 @@ Item Level: 75
 Implicits: 0
 Instant Recovery on Low Life
 </Item>
-    <Item id="54">
+    <Item id="49">
 Rarity: NORMAL
 Unused Mana Flask (Blood Magic)
 Ultimate Mana Flask
@@ -1217,45 +1171,46 @@ Quality: 0
 Item Level: 75
 Implicits: 0
 </Item>
-    <Item id="55">
+    <Item id="50">
+Rarity: RARE
+Time-Lost Emerald
+Time-Lost Emerald
+Item Level: 80
+Radius: Small
+Implicits: 0
+20% increased Effect of Small Passive Skills in Radius
+Small Passive Skills in Radius also grant 2% increased Impale Magnitude
+Small Passive Skills in Radius also grant 2% increased Attack Damage
+Notable Passive Skills in Radius also grant 7% increased Critical Damage Bonus
+</Item>
+    <Item id="51">
 Rarity: UNIQUE
-Heart of the Well
+Megalomaniac
 Diamond
 Item Level: 80
 Implicits: 0
-52% increased Armour from Equipped Body Armour
-8% chance to Aggravate Bleeding on targets you Hit with Attacks
-9% increased Life Regeneration rate
-8% chance to inflict Bleeding
+Allocates Deep Trance
+Allocates Greatsword
 Limited to: 1
-</Item>
-    <Item id="56">
-Rarity: RARE
-Rare Ruby
-Ruby
-Item Level: 80
-Implicits: 0
-10% increased Damage with Swords
-15% increased Critical Damage Bonus
-10% increased Warcry Cooldown Recovery Rate
+Corrupted
 </Item>
     <ItemSet id="9" title="萬兵之主雙手劍 終局後期 (Lv95, 119 pts)" useSecondWeaponSet="true">
-      <Slot name="Weapon 1" itemId="57" />
-      <Slot name="Weapon 1 Swap" itemId="58" />
-      <Slot name="Helmet" itemId="59" />
-      <Slot name="Body Armour" itemId="60" />
-      <Slot name="Gloves" itemId="61" />
-      <Slot name="Boots" itemId="62" />
-      <Slot name="Ring 1" itemId="63" />
-      <Slot name="Ring 2" itemId="64" />
-      <Slot name="Belt" itemId="65" />
-      <Slot name="Amulet" itemId="66" />
-      <Slot name="Flask 1" itemId="67" />
-      <Slot name="Flask 2" itemId="68" />
-      <Slot name="Jewel 11753" itemId="69" />
-      <Slot name="Jewel 15484" itemId="70" />
+      <Slot name="Weapon 1" itemId="52" />
+      <Slot name="Weapon 1 Swap" itemId="53" />
+      <Slot name="Helmet" itemId="54" />
+      <Slot name="Body Armour" itemId="55" />
+      <Slot name="Gloves" itemId="56" />
+      <Slot name="Boots" itemId="57" />
+      <Slot name="Ring 1" itemId="58" />
+      <Slot name="Ring 2" itemId="59" />
+      <Slot name="Belt" itemId="60" />
+      <Slot name="Amulet" itemId="61" />
+      <Slot name="Flask 1" itemId="62" />
+      <Slot name="Flask 2" itemId="63" />
+      <Slot name="Jewel 24912" itemId="64" />
+      <Slot name="Jewel 42961" itemId="65" />
     </ItemSet>
-    <Item id="57">
+    <Item id="52">
 Rarity: RARE
 Viper Fang
 Greatsword
@@ -1274,7 +1229,7 @@ Adds 36 to 62 Physical Damage
 {crafted}20% increased Physical Damage
 {crafted}20% increased Physical Damage
 </Item>
-    <Item id="58">
+    <Item id="53">
 Rarity: RARE
 Viper Fang
 Greatsword
@@ -1293,7 +1248,7 @@ Adds 36 to 62 Physical Damage
 {crafted}20% increased Physical Damage
 {crafted}20% increased Physical Damage
 </Item>
-    <Item id="59">
+    <Item id="54">
 Rarity: UNIQUE
 Blood Price
 Fierce Greathelm
@@ -1308,7 +1263,7 @@ Enemies in your Presence have at least 10% of Life Reserved
 Blood Magic
 {crafted}+13% to Chaos Resistance
 </Item>
-    <Item id="60">
+    <Item id="55">
 Rarity: UNIQUE
 Cloak of Flame
 Silk Robe
@@ -1321,10 +1276,10 @@ Implicits: 0
 40% reduced Ignite Duration on you
 50% of Physical Damage taken as Fire Damage
 25 to 35 Fire Thorns damage
-{crafted}+75 to maximum Life
-{crafted}+75 to maximum Life
+{crafted}+90 to maximum Life
+{crafted}+90 to maximum Life
 </Item>
-    <Item id="61">
+    <Item id="56">
 Rarity: RARE
 Vampire's Mitts
 Massive Mitts
@@ -1338,38 +1293,38 @@ Adds 13 to 22 Physical Damage to Attacks
 +2 to Level of all Melee Skills
 Leech 8.8% of Physical Attack Damage as Life
 13% increased Attack Speed
-{crafted}+22% to Cold Resistance
+{crafted}8% increased Attack Speed
 </Item>
-    <Item id="62">
+    <Item id="57">
 Rarity: RARE
 Strider's Greaves
 Tasalian Greaves
 Quality: 20
 Sockets: S
-Item Level: 81
+Item Level: 82
 Implicits: 0
 30% increased Movement Speed
 +136 to maximum Life
 90% increased Armour
-+40% to Cold Resistance
++44% to Cold Resistance
 +40% to Lightning Resistance
-+25% to Chaos Resistance
++23% to Chaos Resistance
 {crafted}5% increased Movement Speed
 </Item>
-    <Item id="63">
+    <Item id="58">
 Rarity: RARE
 Bloodband
 Prismatic Ring
-Item Level: 68
+Item Level: 81
 Implicits: 1
 +9% to all Elemental Resistances
 Adds 14 to 24 Physical Damage to Attacks
 +116 to maximum Life
-Leech 7.6% of Physical Attack Damage as Life
+Leech 6.9% of Physical Attack Damage as Life
 +14% to all Elemental Resistances
-+23% to Chaos Resistance
++25% to Chaos Resistance
 </Item>
-    <Item id="64">
+    <Item id="59">
 Rarity: RARE
 Stormforge Band
 Prismatic Ring
@@ -1382,7 +1337,7 @@ Adds 14 to 24 Physical Damage to Attacks
 +40% to Cold Resistance
 +44% to Lightning Resistance
 </Item>
-    <Item id="65">
+    <Item id="60">
 Rarity: RARE
 Titan's Clasp
 Heavy Belt
@@ -1395,20 +1350,20 @@ Has 1 Charm Slot
 +32 to Strength
 +25% to Chaos Resistance
 </Item>
-    <Item id="66">
+    <Item id="61">
 Rarity: UNIQUE
 Hinekora's Sight
 Stellar Amulet
 Item Level: 80
 Implicits: 2
 +6 to all Attributes
-Allocates Greatsword
+Allocates Combat Prowess
 +850 to Accuracy Rating
 +850 to Evasion Rating
 Cannot be Blinded
 Inevitable Attack Critical Hits
 </Item>
-    <Item id="67">
+    <Item id="62">
 Rarity: MAGIC
 Seething Ultimate Life Flask
 Ultimate Life Flask
@@ -1417,7 +1372,7 @@ Item Level: 75
 Implicits: 0
 Instant Recovery on Low Life
 </Item>
-    <Item id="68">
+    <Item id="63">
 Rarity: NORMAL
 Unused Mana Flask (Blood Magic)
 Ultimate Mana Flask
@@ -1425,7 +1380,19 @@ Quality: 0
 Item Level: 75
 Implicits: 0
 </Item>
-    <Item id="69">
+    <Item id="64">
+Rarity: UNIQUE
+Megalomaniac
+Diamond
+Item Level: 80
+Implicits: 0
+Allocates Deep Trance
+Allocates Hale Heart
+Allocates Grace of the Ancestors
+Limited to: 1
+Corrupted
+</Item>
+    <Item id="65">
 Rarity: UNIQUE
 Heart of the Well
 Diamond
@@ -1437,34 +1404,24 @@ Gain 13% of Damage as Extra Fire Damage
 10% increased Life Regeneration rate
 Limited to: 1
 </Item>
-    <Item id="70">
-Rarity: UNIQUE
-Prism of Belief
-Diamond
-Item Level: 80
-Implicits: 0
-+2 to Level of all Worldcutter Skills
-Limited to: 1
-Corrupted
-</Item>
     <ItemSet id="10" title="萬兵之主雙手劍 頂配 (Lv98, 122 pts)" useSecondWeaponSet="true">
-      <Slot name="Weapon 1" itemId="71" />
-      <Slot name="Weapon 1 Swap" itemId="72" />
-      <Slot name="Helmet" itemId="73" />
-      <Slot name="Body Armour" itemId="74" />
-      <Slot name="Gloves" itemId="75" />
-      <Slot name="Boots" itemId="76" />
-      <Slot name="Ring 1" itemId="77" />
-      <Slot name="Ring 2" itemId="78" />
-      <Slot name="Belt" itemId="79" />
-      <Slot name="Amulet" itemId="80" />
-      <Slot name="Flask 1" itemId="81" />
-      <Slot name="Flask 2" itemId="82" />
-      <Slot name="Jewel 11753" itemId="83" />
-      <Slot name="Jewel 19598" itemId="84" />
-      <Slot name="Jewel 59740" itemId="85" />
+      <Slot name="Weapon 1" itemId="66" />
+      <Slot name="Weapon 1 Swap" itemId="67" />
+      <Slot name="Helmet" itemId="68" />
+      <Slot name="Body Armour" itemId="69" />
+      <Slot name="Gloves" itemId="70" />
+      <Slot name="Boots" itemId="71" />
+      <Slot name="Ring 1" itemId="72" />
+      <Slot name="Ring 2" itemId="73" />
+      <Slot name="Belt" itemId="74" />
+      <Slot name="Amulet" itemId="75" />
+      <Slot name="Flask 1" itemId="76" />
+      <Slot name="Flask 2" itemId="77" />
+      <Slot name="Jewel 19598" itemId="78" />
+      <Slot name="Jewel 24912" itemId="79" />
+      <Slot name="Jewel 58953" itemId="80" />
     </ItemSet>
-    <Item id="71">
+    <Item id="66">
 Rarity: RARE
 Viper Fang
 Greatsword
@@ -1483,7 +1440,7 @@ Adds 38 to 64 Physical Damage
 {crafted}20% increased Physical Damage
 {crafted}20% increased Physical Damage
 </Item>
-    <Item id="72">
+    <Item id="67">
 Rarity: RARE
 Viper Fang
 Greatsword
@@ -1502,7 +1459,7 @@ Adds 38 to 64 Physical Damage
 {crafted}20% increased Physical Damage
 {crafted}20% increased Physical Damage
 </Item>
-    <Item id="73">
+    <Item id="68">
 Rarity: UNIQUE
 Blood Price
 Fierce Greathelm
@@ -1515,9 +1472,9 @@ Implicits: 0
 Attacks gain added Physical damage equal to 19% of their Life Cost
 Enemies in your Presence have at least 10% of Life Reserved
 Blood Magic
-{crafted}+75 to maximum Life
+{crafted}+90 to maximum Life
 </Item>
-    <Item id="74">
+    <Item id="69">
 Rarity: UNIQUE
 Cloak of Flame
 Silk Robe
@@ -1530,10 +1487,10 @@ Implicits: 0
 44% reduced Ignite Duration on you
 50% of Physical Damage taken as Fire Damage
 25 to 35 Fire Thorns damage
-{crafted}+75 to maximum Life
-{crafted}+75 to maximum Life
+{crafted}+90 to maximum Life
+{crafted}+90 to maximum Life
 </Item>
-    <Item id="75">
+    <Item id="70">
 Rarity: RARE
 Bloodreaver Mitts
 Massive Mitts
@@ -1549,7 +1506,7 @@ Leech 9.5% of Physical Attack Damage as Life
 13% increased Attack Speed
 {crafted}8% increased Attack Speed
 </Item>
-    <Item id="76">
+    <Item id="71">
 Rarity: RARE
 Juggernaut Greaves
 Tasalian Greaves
@@ -1565,7 +1522,7 @@ Implicits: 0
 +18% to Chaos Resistance
 {crafted}5% increased Movement Speed
 </Item>
-    <Item id="77">
+    <Item id="72">
 Rarity: RARE
 Sanguine Loop
 Amethyst Ring
@@ -1578,7 +1535,7 @@ Leech 7.8% of Physical Attack Damage as Life
 +14% to all Elemental Resistances
 +25% to Chaos Resistance
 </Item>
-    <Item id="78">
+    <Item id="73">
 Rarity: RARE
 Empyrean Band
 Amethyst Ring
@@ -1591,7 +1548,7 @@ Adds 15 to 25 Physical Damage to Attacks
 +43% to Lightning Resistance
 +25% to Chaos Resistance
 </Item>
-    <Item id="79">
+    <Item id="74">
 Rarity: UNIQUE
 Mageblood
 Utility Belt
@@ -1605,20 +1562,20 @@ All Mage's Legacies have 40% increased effect per duplicate Mage's Legacy you ha
 42% increased Movement Speed
 +63% to all Elemental Resistances
 </Item>
-    <Item id="80">
+    <Item id="75">
 Rarity: UNIQUE
 Hinekora's Sight
 Stellar Amulet
 Item Level: 82
 Implicits: 2
 +6 to all Attributes
-Allocates Greatsword
+Allocates Burning Strikes
 +900 to Accuracy Rating
 +900 to Evasion Rating
 Cannot be Blinded
 Inevitable Attack Critical Hits
 </Item>
-    <Item id="81">
+    <Item id="76">
 Rarity: MAGIC
 Seething Ultimate Life Flask
 Ultimate Life Flask
@@ -1627,7 +1584,7 @@ Item Level: 75
 Implicits: 0
 Instant Recovery on Low Life
 </Item>
-    <Item id="82">
+    <Item id="77">
 Rarity: NORMAL
 Unused Mana Flask (Blood Magic)
 Ultimate Mana Flask
@@ -1635,7 +1592,7 @@ Quality: 0
 Item Level: 75
 Implicits: 0
 </Item>
-    <Item id="83">
+    <Item id="78">
 Rarity: UNIQUE
 Heart of the Well
 Diamond
@@ -1647,7 +1604,7 @@ Gain 13% of Damage as Extra Fire Damage
 2% increased Attack Speed
 Limited to: 1
 </Item>
-    <Item id="84">
+    <Item id="79">
 Rarity: UNIQUE
 Prism of Belief
 Diamond
@@ -1657,132 +1614,125 @@ Implicits: 0
 Limited to: 1
 Corrupted
 </Item>
-    <Item id="85">
+    <Item id="80">
 Rarity: RARE
-Rare Emerald
-Emerald
+Grand Time-Lost Ruby
+Time-Lost Ruby
 Item Level: 80
+Radius: Small
 Implicits: 0
-11% increased Attack Damage
-3% increased Attack Speed
-16% increased Critical Damage Bonus
+Upgrades Radius to Large
+25% reduced Effect of Small Passive Skills in Radius
+22% increased Effect of Notable Passive Skills in Radius
+Notable Passive Skills in Radius also grant +1 to Maximum Rage
+Notable Passive Skills in Radius also grant 8% increased Critical Damage Bonus
 </Item>
   </Items>
   <Tree activeSpec="10">
-    <Spec title="萬兵之主雙手劍 第 1 章 (Lv16, 19 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="7628,10247,14091,14997,23993,25753,25990,28370,28510,32561,41646,42350,42981,43461,47856,48670,51299,59779,61438" masteryEffects="{7628,26297},{10247,26297},{28370,26297},{28510,14927},{41646,26297},{42350,14927},{48670,26297},{51299,14927},{61438,26297}">
+    <Spec title="萬兵之主雙手劍 第 1 章 (Lv16, 19 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="9164,10247,14997,16168,25374,25513,28370,28510,32561,42350,45969,47363,47856,48006,51825,52574,55478,59779,61438" masteryEffects="{10247,26297},{16168,14927},{25374,26297},{28370,14927},{28510,26297},{42350,14927},{45969,14927},{61438,14927}">
       <Sockets />
       <Overrides>
-        <AttributeOverride strNodes="7628,10247,28370,41646,48670,61438" dexNodes="28510,42350,51299" intNodes="" />
+        <AttributeOverride strNodes="10247,25374,28510" dexNodes="16168,28370,42350,45969,61438" intNodes="" />
       </Overrides>
     </Spec>
-    <Spec title="萬兵之主雙手劍 第 2 章 (Lv28, 36 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="3436,5710,7628,8478,9164,10247,11753,14091,14997,16168,16725,19011,19802,23993,25374,25513,25753,25990,27373,28370,28510,32561,32562,32805,34463,36629,41646,42350,42981,43461,44659,45363,45969,47856,48670,49122,50042,51299,51825,54232,54254,56910,58528,59779,61438,62386,64284" masteryEffects="{7628,26297},{10247,26297},{16168,14927},{16725,26297},{25374,14927},{27373,26297},{28370,26297},{28510,14927},{36629,14927},{41646,26297},{42350,14927},{44659,26297},{45969,57022},{48670,26297},{51299,14927},{54232,14927},{61438,26297}">
-      <Sockets>
-        <Socket nodeId="11753" itemId="8" />
-      </Sockets>
-      <WeaponSet1 nodes="3436,19802,32562,49122,54254,56910" />
-      <WeaponSet2 nodes="5710,8478,9164,25513,51825,58528" />
+    <Spec title="萬兵之主雙手劍 第 2 章 (Lv28, 36 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="8478,9164,9638,10247,14654,14997,16168,16725,17468,21017,22616,25374,25513,26070,26798,27373,28370,28510,32561,32805,34463,36629,38130,39083,41665,42350,44659,45969,47363,47856,48006,49122,50042,51825,52574,53405,54232,54811,55478,55789,57703,59779,61438,62216,62386" masteryEffects="{10247,26297},{14654,26297},{16168,14927},{16725,26297},{17468,26297},{22616,57022},{25374,26297},{27373,14927},{28370,14927},{28510,26297},{36629,14927},{42350,14927},{44659,14927},{45969,14927},{53405,57022},{54232,26297},{54811,26297},{57703,26297},{61438,14927}">
+      <Sockets />
+      <WeaponSet1 nodes="9638,26798,39083,49122" />
+      <WeaponSet2 nodes="8478,21017,41665,55789" />
       <Overrides>
-        <AttributeOverride strNodes="7628,10247,16725,27373,28370,41646,44659,48670,61438" dexNodes="16168,25374,28510,36629,42350,51299,54232" intNodes="45969" />
+        <AttributeOverride strNodes="10247,14654,16725,17468,25374,28510,54232,54811,57703" dexNodes="16168,27373,28370,36629,42350,44659,45969,61438" intNodes="22616,53405" />
       </Overrides>
     </Spec>
-    <Spec title="萬兵之主雙手劍 第 3 章 (Lv44, 56 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="2847,3436,3660,5710,7628,8478,9164,10247,11753,14091,14654,14997,16168,16725,17468,19011,19802,21017,21755,22616,23702,23993,25374,25513,25753,25990,27373,28370,28510,30726,32561,32562,32805,34463,36629,41646,41665,42350,42354,42981,43461,44659,45363,45394,45969,47856,48635,48670,49122,50042,50562,51299,51825,52125,53405,54232,54254,54282,55789,55802,56608,56910,57196,58528,59779,61438,62386,63526,64284" masteryEffects="{2847,14927},{7628,26297},{10247,26297},{14654,14927},{16168,14927},{16725,26297},{17468,26297},{21755,14927},{22616,57022},{25374,14927},{27373,26297},{28370,26297},{28510,14927},{36629,14927},{41646,26297},{42350,14927},{44659,26297},{45969,57022},{48635,26297},{48670,26297},{51299,14927},{52125,14927},{53405,57022},{54232,14927},{54282,26297},{55802,26297},{56608,26297},{61438,26297},{63526,26297},{30726,49529}">
-      <Sockets>
-        <Socket nodeId="11753" itemId="13" />
-      </Sockets>
-      <WeaponSet1 nodes="3436,19802,32562,49122,54254,56910" />
-      <WeaponSet2 nodes="5710,8478,9164,25513,51825,58528" />
+    <Spec title="萬兵之主雙手劍 第 3 章 (Lv44, 56 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="3027,8478,9164,9638,10247,14654,14997,16168,16725,16845,17468,18073,18465,18505,21017,22558,22616,25374,25513,26070,26798,27373,28370,28510,30726,32561,32805,34210,34463,36027,36602,36629,38130,39083,39540,41665,42350,44659,45090,45394,45969,47263,47363,47856,48006,49122,50042,50562,51052,51825,52574,53405,54228,54232,54811,55478,55789,55933,57703,58295,59779,60064,61438,62216,62386,63114,64240" masteryEffects="{10247,26297},{14654,26297},{16168,14927},{16725,26297},{16845,14927},{17468,26297},{22558,57022},{22616,57022},{25374,26297},{27373,14927},{28370,14927},{28510,26297},{36629,14927},{42350,14927},{44659,14927},{45969,14927},{47263,26297},{51052,26297},{53405,57022},{54232,26297},{54811,26297},{55933,26297},{57703,26297},{58295,26297},{61438,14927},{63114,14927},{30726,49529}">
+      <Sockets />
+      <WeaponSet1 nodes="9638,26798,39083,49122" />
+      <WeaponSet2 nodes="8478,41665,50562,55789" />
       <Overrides>
         <VariantOverride nodeId="30726" effectId="49529" />
-        <AttributeOverride strNodes="7628,10247,16725,17468,27373,28370,41646,44659,48635,48670,54282,55802,56608,61438,63526" dexNodes="2847,14654,16168,21755,25374,28510,36629,42350,51299,52125,54232" intNodes="22616,45969,53405" />
+        <AttributeOverride strNodes="10247,14654,16725,17468,25374,28510,47263,51052,54232,54811,55933,57703,58295" dexNodes="16168,16845,27373,28370,36629,42350,44659,45969,61438,63114" intNodes="22558,22616,53405" />
       </Overrides>
     </Spec>
-    <Spec title="萬兵之主雙手劍 第 4 章 (Lv54, 70 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="244,1170,1276,2847,3027,3436,3660,5710,7628,8478,9020,9164,10247,11753,14091,14654,14997,16168,16725,17468,19011,19802,21017,21755,22616,23702,23993,25374,25513,25753,25990,27373,28370,28510,30726,32561,32562,32805,34463,36629,37767,40097,41126,41646,41665,42350,42354,42981,43461,44659,45363,45394,45969,47263,47856,48635,48670,49122,50042,50562,51299,51825,52125,53405,54228,54232,54254,54282,55789,55802,56608,56910,57008,57196,58295,58528,58814,59779,60064,61438,62386,63526,63731,64240,64284,64443" masteryEffects="{2847,14927},{7628,26297},{10247,26297},{14654,14927},{16168,14927},{16725,26297},{17468,26297},{21755,14927},{22616,57022},{25374,14927},{27373,26297},{28370,26297},{28510,14927},{36629,14927},{41646,26297},{42350,14927},{44659,26297},{45969,57022},{47263,14927},{48635,26297},{48670,26297},{51299,14927},{52125,14927},{53405,57022},{54232,14927},{54282,26297},{55802,26297},{56608,26297},{58295,14927},{58814,26297},{61438,26297},{63526,26297},{30726,49529},{57008,25284}">
-      <Sockets>
-        <Socket nodeId="11753" itemId="18" />
-      </Sockets>
-      <WeaponSet1 nodes="3436,19802,32562,40097,49122,54254,56910" />
-      <WeaponSet2 nodes="244,8478,9020,25513,37767,58814,63731" />
+    <Spec title="萬兵之主雙手劍 第 4 章 (Lv54, 70 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="1276,3027,8478,9164,9638,10247,14654,14997,16168,16725,16845,17468,18073,18465,18505,20115,21017,22558,22616,25014,25374,25513,26070,26092,26798,27373,28370,28510,28564,30123,30726,32561,32805,34210,34463,36027,36333,36602,36629,38053,38130,38707,39083,39540,41665,42059,42350,44659,45090,45394,45969,47263,47363,47856,48006,49122,49734,50042,50562,51052,51821,51825,52392,52574,53405,54228,54232,54811,55478,55789,55933,57008,57703,58295,59779,60064,61438,62216,62360,62386,63114,64240,64939" masteryEffects="{10247,26297},{14654,26297},{16168,14927},{16725,26297},{16845,14927},{17468,26297},{20115,14927},{22558,57022},{22616,57022},{25374,26297},{27373,14927},{28370,14927},{28510,26297},{36629,14927},{38707,14927},{42350,14927},{44659,14927},{45969,14927},{47263,26297},{49734,57022},{51052,26297},{51821,26297},{53405,57022},{54232,26297},{54811,26297},{55933,26297},{57703,26297},{58295,26297},{61438,14927},{63114,14927},{30726,49529},{57008,25284}">
+      <Sockets />
+      <WeaponSet1 nodes="9638,26798,39083,49122" />
+      <WeaponSet2 nodes="8478,28564,38053,52392" />
       <Overrides>
         <VariantOverride nodeId="30726" effectId="49529" />
         <VariantOverride nodeId="57008" effectId="25284" />
-        <AttributeOverride strNodes="7628,10247,16725,17468,27373,28370,41646,44659,48635,48670,54282,55802,56608,58814,61438,63526" dexNodes="2847,14654,16168,21755,25374,28510,36629,42350,47263,51299,52125,54232,58295" intNodes="22616,45969,53405" />
+        <AttributeOverride strNodes="10247,14654,16725,17468,25374,28510,47263,51052,51821,54232,54811,55933,57703,58295" dexNodes="16168,16845,20115,27373,28370,36629,38707,42350,44659,45969,61438,63114" intNodes="22558,22616,49734,53405" />
       </Overrides>
     </Spec>
-    <Spec title="萬兵之主雙手劍 第 5 章 (Lv60, 80 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,244,1170,1276,2847,3027,3436,3660,5710,7628,8478,9020,9164,10247,11753,14091,14254,14654,14997,16168,16725,17468,17686,19011,19802,21017,21755,22616,23702,23993,25374,25513,25753,25990,27373,28370,28510,28564,30726,32561,32562,32805,34463,36629,37767,38053,38707,40097,41126,41512,41646,41665,42350,42354,42981,43461,43575,44659,45363,45394,45969,47263,47856,48635,48670,49122,49657,50042,50562,51299,51825,52125,53405,54228,54232,54254,54282,55789,55802,56608,56910,57008,57196,58109,58295,58528,58814,59779,60064,61438,62386,63526,63731,64240,64284,64443" masteryEffects="{2847,14927},{7628,26297},{10247,26297},{14654,14927},{16168,14927},{16725,26297},{17468,26297},{21755,14927},{22616,57022},{25374,14927},{27373,26297},{28370,26297},{28510,14927},{36629,14927},{38707,57022},{41646,26297},{42350,14927},{44659,26297},{45969,57022},{47263,14927},{48635,26297},{48670,26297},{49657,14927},{51299,14927},{52125,14927},{53405,57022},{54232,14927},{54282,26297},{55802,26297},{56608,26297},{58109,57022},{58295,14927},{58814,26297},{61438,26297},{63526,26297},{30726,49529},{57008,25284}">
-      <Sockets>
-        <Socket nodeId="11753" itemId="23" />
-      </Sockets>
-      <WeaponSet1 nodes="3436,19802,32562,40097,49122,54254,56910" />
-      <WeaponSet2 nodes="244,8478,9020,25513,37767,58814,63731" />
+    <Spec title="萬兵之主雙手劍 第 5 章 (Lv60, 80 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,1276,3027,5920,8478,8800,9164,9638,10247,14254,14654,14997,16168,16725,16845,17468,18073,18448,18465,18505,20115,20874,21017,22558,22616,25014,25374,25513,26070,26092,26798,27373,28370,28510,28564,28982,30123,30141,30726,32561,32805,34210,34463,36027,36333,36602,36629,38053,38130,38707,39083,39190,39540,41665,42059,42350,44659,45090,45394,45969,47263,47363,47856,48006,49122,49734,50042,50562,51052,51821,51825,52392,52574,53405,54228,54232,54811,55478,55789,55933,57008,57379,57703,58295,59779,60064,61438,62216,62360,62386,63114,64240,64939" masteryEffects="{10247,26297},{14654,26297},{16168,14927},{16725,26297},{16845,14927},{17468,26297},{18448,26297},{20115,14927},{20874,26297},{22558,57022},{22616,57022},{25374,26297},{27373,14927},{28370,14927},{28510,26297},{28982,57022},{30141,26297},{36629,14927},{38707,14927},{42350,14927},{44659,14927},{45969,14927},{47263,26297},{49734,57022},{51052,26297},{51821,26297},{53405,57022},{54232,26297},{54811,26297},{55933,26297},{57703,26297},{58295,26297},{61438,14927},{63114,14927},{30726,49529},{57008,25284}">
+      <Sockets />
+      <WeaponSet1 nodes="9638,26798,39083,49122" />
+      <WeaponSet2 nodes="5920,8478,28564,38053" />
       <Overrides>
         <VariantOverride nodeId="30726" effectId="49529" />
         <VariantOverride nodeId="57008" effectId="25284" />
-        <AttributeOverride strNodes="7628,10247,16725,17468,27373,28370,41646,44659,48635,48670,54282,55802,56608,58814,61438,63526" dexNodes="2847,14654,16168,21755,25374,28510,36629,42350,47263,49657,51299,52125,54232,58295" intNodes="22616,38707,45969,53405,58109" />
+        <AttributeOverride strNodes="10247,14654,16725,17468,18448,20874,25374,28510,30141,47263,51052,51821,54232,54811,55933,57703,58295" dexNodes="16168,16845,20115,27373,28370,36629,38707,42350,44659,45969,61438,63114" intNodes="22558,22616,28982,49734,53405" />
       </Overrides>
     </Spec>
-    <Spec title="萬兵之主雙手劍 第 6 章 (Lv65, 89 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,244,1170,1276,2847,3027,3436,3660,5710,7628,8478,8800,9020,9164,10247,11753,13081,14091,14254,14654,14997,16168,16725,17468,17686,18448,19011,19802,20874,21017,21755,22616,23702,23993,25374,25513,25753,25990,27373,28370,28510,28564,28982,30141,30726,32561,32562,32805,34463,36629,37767,38053,38707,39190,40097,41126,41512,41646,41665,42350,42354,42981,43461,43575,44605,44659,45363,45394,45969,47263,47856,48635,48670,49122,49657,50042,50562,51299,51825,52125,53405,54228,54232,54254,54282,55789,55802,56608,56910,57008,57196,57379,58109,58295,58528,58814,59779,60064,61438,62386,63526,63731,64240,64284,64443" masteryEffects="{2847,14927},{7628,26297},{10247,26297},{14654,14927},{16168,14927},{16725,26297},{17468,26297},{18448,14927},{20874,14927},{21755,14927},{22616,57022},{25374,14927},{27373,26297},{28370,26297},{28510,14927},{28982,57022},{30141,26297},{36629,14927},{38707,57022},{41646,26297},{42350,14927},{44659,26297},{45969,57022},{47263,14927},{48635,26297},{48670,26297},{49657,14927},{51299,14927},{52125,14927},{53405,57022},{54232,14927},{54282,26297},{55802,26297},{56608,26297},{58109,57022},{58295,14927},{58814,26297},{61438,26297},{63526,26297},{30726,49529},{57008,25284}">
-      <Sockets>
-        <Socket nodeId="11753" itemId="28" />
-      </Sockets>
-      <WeaponSet1 nodes="3436,19802,32562,40097,49122,54254,56910" />
-      <WeaponSet2 nodes="244,8478,9020,25513,37767,58814,63731" />
+    <Spec title="萬兵之主雙手劍 第 6 章 (Lv65, 89 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,1276,3027,5920,8478,8800,9164,9638,10247,13081,14254,14654,14997,16168,16725,16845,17468,18073,18448,18465,18505,19674,20115,20874,21017,22558,22616,25014,25374,25513,26070,26092,26798,27373,28370,28510,28564,28982,30123,30141,30726,32194,32561,32805,34210,34463,36027,36333,36478,36602,36629,38053,38130,38707,39083,39190,39540,41493,41665,42059,42350,44605,44659,45090,45394,45969,47263,47363,47856,48006,48714,49122,49734,50042,50562,51052,51821,51825,52392,52574,53405,54228,54232,54811,55478,55789,55933,57008,57379,57703,58295,59779,60064,60068,61438,62216,62360,62386,63114,64240,64939,65193" masteryEffects="{10247,26297},{14654,26297},{16168,14927},{16725,26297},{16845,14927},{17468,26297},{18448,26297},{20115,14927},{20874,26297},{22558,57022},{22616,57022},{25374,26297},{27373,14927},{28370,14927},{28510,26297},{28982,57022},{30141,26297},{32194,26297},{36629,14927},{38707,14927},{42350,14927},{44659,14927},{45969,14927},{47263,26297},{49734,57022},{51052,26297},{51821,26297},{53405,57022},{54232,26297},{54811,26297},{55933,26297},{57703,26297},{58295,26297},{61438,14927},{63114,14927},{30726,49529},{57008,25284}">
+      <Sockets />
+      <WeaponSet1 nodes="9638,26798,39083,49122" />
+      <WeaponSet2 nodes="5920,8478,28564,38053" />
       <Overrides>
         <VariantOverride nodeId="30726" effectId="49529" />
         <VariantOverride nodeId="57008" effectId="25284" />
-        <AttributeOverride strNodes="7628,10247,16725,17468,27373,28370,30141,41646,44659,48635,48670,54282,55802,56608,58814,61438,63526" dexNodes="2847,14654,16168,18448,20874,21755,25374,28510,36629,42350,47263,49657,51299,52125,54232,58295" intNodes="22616,28982,38707,45969,53405,58109" />
+        <AttributeOverride strNodes="10247,14654,16725,17468,18448,20874,25374,28510,30141,32194,47263,51052,51821,54232,54811,55933,57703,58295" dexNodes="16168,16845,20115,27373,28370,36629,38707,42350,44659,45969,61438,63114" intNodes="22558,22616,28982,49734,53405" />
       </Overrides>
     </Spec>
-    <Spec title="萬兵之主雙手劍 終局前期 (Lv75, 99 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,244,1170,1276,2847,3027,3660,5710,7628,7721,8478,8800,9020,9164,9528,9638,9908,9918,10247,11753,13081,14091,14254,14654,14997,15427,15484,16168,16311,16626,16725,17340,17468,17686,18448,19011,20303,20874,21017,21755,22616,23702,23993,24753,25374,25513,25753,25990,26798,27144,27373,28370,28510,28564,28982,30141,30726,32071,32561,32600,32805,34210,34463,34566,36629,37767,38053,38707,39083,39190,40341,41126,41210,41512,41646,41665,42350,42354,42981,43461,43575,43578,44605,44659,45363,45394,45969,47263,47856,48006,48635,48670,49122,49657,49874,50042,50562,51299,51825,52125,53405,54228,54232,54282,55478,55789,55802,56608,57008,57196,57379,58109,58295,58528,58814,59779,60064,61438,62051,62386,63445,63526,63731,64240,64284,64443" masteryEffects="{2847,14927},{7628,26297},{10247,26297},{14654,14927},{16168,14927},{16725,26297},{17468,26297},{18448,14927},{20874,14927},{21755,14927},{22616,57022},{25374,14927},{27373,26297},{28370,26297},{28510,14927},{28982,57022},{30141,26297},{36629,14927},{38707,57022},{41646,26297},{42350,14927},{44659,26297},{45969,57022},{47263,14927},{48635,26297},{48670,26297},{49657,14927},{51299,14927},{52125,14927},{53405,57022},{54232,14927},{54282,26297},{55802,26297},{56608,26297},{58109,57022},{58295,14927},{58814,26297},{61438,26297},{63526,26297},{30726,49529},{57008,25284}">
+    <Spec title="萬兵之主雙手劍 終局前期 (Lv75, 99 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,1276,3027,5920,8092,8478,8800,9164,9528,9638,9908,10247,13081,14254,14654,14997,15484,16168,16311,16725,16845,17468,18073,18448,18465,18505,19674,20115,20303,20558,20874,21017,21413,22558,22616,25014,25374,25513,26070,26092,26798,27144,27373,27860,28370,28408,28510,28564,28982,30123,30141,30258,30726,32194,32561,32600,32805,34210,34463,34566,36027,36333,36478,36602,36629,37869,38053,38130,38707,39083,39190,39540,40105,41210,41493,41665,42059,42350,44605,44659,45090,45394,45969,47263,47363,47856,48006,48714,49122,49734,49874,50042,50562,51052,51821,51825,52392,52442,52574,53405,54228,54232,54811,55478,55789,55933,57008,57379,57703,58295,59028,59779,60064,60068,61438,62216,62360,62386,63114,64240,64939,65193" masteryEffects="{10247,26297},{14654,26297},{16168,26297},{16725,26297},{16845,26297},{17468,26297},{18448,26297},{20115,26297},{20874,26297},{22558,26297},{22616,26297},{25374,26297},{27373,14927},{28370,14927},{28510,26297},{28982,26297},{30141,26297},{32194,26297},{36629,14927},{38707,14927},{42350,14927},{44659,14927},{45969,14927},{47263,26297},{49734,57022},{51052,26297},{51821,26297},{53405,57022},{54232,26297},{54811,26297},{55933,26297},{57703,26297},{58295,26297},{61438,14927},{63114,14927},{30726,49529},{57008,25284}">
       <Sockets>
-        <Socket nodeId="11753" itemId="41" />
-        <Socket nodeId="15484" itemId="42" />
+        <Socket nodeId="15484" itemId="36" />
+        <Socket nodeId="27860" itemId="37" />
       </Sockets>
-      <WeaponSet1 nodes="9638,9918,15427,16626,17340,26798,32071,39083,40341,41210,43578,48006,49122,55478,62051" />
-      <WeaponSet2 nodes="244,8478,9020,9164,9528,25513,28564,32561,37767,38053,38707,47856,51825,58814,63731" />
+      <WeaponSet1 nodes="8092,9638,20558,26798,30258,39083,40105,41210,49122,52442,59028" />
+      <WeaponSet2 nodes="8478,8800,9528,18448,20874,28564,28982,30141,38053,39190,57379" />
       <Overrides>
         <VariantOverride nodeId="30726" effectId="49529" />
         <VariantOverride nodeId="57008" effectId="25284" />
-        <AttributeOverride strNodes="7628,10247,16725,17468,27373,28370,30141,41646,44659,48635,48670,54282,55802,56608,58814,61438,63526" dexNodes="2847,14654,16168,18448,20874,21755,25374,28510,36629,42350,47263,49657,51299,52125,54232,58295" intNodes="22616,28982,38707,45969,53405,58109" />
+        <AttributeOverride strNodes="10247,14654,16168,16725,16845,17468,18448,20115,20874,22558,22616,25374,28510,28982,30141,32194,47263,51052,51821,54232,54811,55933,57703,58295" dexNodes="27373,28370,36629,38707,42350,44659,45969,61438,63114" intNodes="49734,53405" />
       </Overrides>
     </Spec>
-    <Spec title="萬兵之主雙手劍 終局中期 (Lv85, 109 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,244,1170,1276,2847,3027,3660,5710,7628,8478,8800,9020,9164,9528,9638,9908,10247,11753,13081,14091,14254,14340,14654,14997,15484,16168,16311,16725,17340,17468,17686,18448,18465,19011,20303,20874,21017,21755,22558,22616,23702,23993,25374,25513,25619,26092,26319,26798,27144,27373,28370,28510,28564,28982,30123,30141,30726,30990,32561,32600,32805,34210,34463,34566,36629,37767,38053,38707,39083,39190,39540,40341,41126,41210,41512,41646,41665,42350,42354,42981,43562,43575,43578,44605,44659,45363,45394,45969,47263,47363,47856,48006,48635,49122,49657,49874,50042,50562,51052,51825,52125,52392,53405,54228,54232,54282,55478,55789,55802,55933,56608,56910,57008,57196,57379,58109,58295,58528,58814,58939,59779,60064,61438,62051,62386,63445,63526,63731,64240,64284,64443,64939" masteryEffects="{2847,14927},{7628,26297},{10247,26297},{14340,14927},{14654,14927},{16168,14927},{16725,26297},{17468,26297},{18448,14927},{20874,14927},{21755,14927},{22558,26297},{22616,57022},{25374,14927},{27373,26297},{28370,26297},{28510,14927},{28982,57022},{30141,26297},{36629,14927},{38707,57022},{41646,26297},{42350,14927},{44659,26297},{45969,57022},{47263,14927},{48635,26297},{49657,14927},{51052,26297},{52125,14927},{53405,57022},{54232,14927},{54282,26297},{55802,26297},{55933,26297},{56608,26297},{58109,57022},{58295,14927},{58814,26297},{61438,26297},{63526,26297},{30726,49529},{57008,25284}">
+    <Spec title="萬兵之主雙手劍 終局中期 (Lv85, 109 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,1276,3027,5920,8092,8478,8800,9164,9528,9638,9908,10247,13081,14254,14654,14997,15484,16168,16311,16725,16845,17468,18073,18448,18465,18505,19674,20115,20303,20558,20874,21017,21070,21413,22558,22616,25014,25374,25513,26070,26092,26176,26798,27144,27373,27860,28370,28408,28510,28564,28982,29762,30123,30141,30258,30726,32194,32561,32600,32805,32845,34210,34463,34566,36027,36333,36478,36602,36629,37869,38053,38130,38707,39083,39190,39540,40105,41210,41493,41665,42059,42350,43650,44605,44659,45090,45394,45969,47263,47363,47753,47856,48006,48714,49122,49734,49874,50042,50562,51052,51821,51825,51868,52392,52442,52574,53405,54228,54232,54811,55478,55789,55933,57008,57379,57388,57703,58295,59028,59779,60064,60068,61438,62200,62216,62360,62386,63114,64240,64819,64939,65193" masteryEffects="{10247,26297},{14654,26297},{16168,14927},{16725,26297},{16845,14927},{17468,26297},{18448,26297},{20115,14927},{20874,26297},{22558,57022},{22616,57022},{25374,26297},{27373,14927},{28370,14927},{28510,26297},{28982,57022},{30141,26297},{32194,26297},{36629,14927},{38707,14927},{42350,14927},{44659,14927},{45969,14927},{47263,26297},{49734,57022},{51052,26297},{51821,26297},{53405,57022},{54232,26297},{54811,26297},{55933,26297},{57703,26297},{58295,26297},{61438,14927},{63114,14927},{30726,49529},{57008,25284}">
       <Sockets>
-        <Socket nodeId="11753" itemId="55" />
-        <Socket nodeId="15484" itemId="56" />
+        <Socket nodeId="15484" itemId="50" />
+        <Socket nodeId="27860" itemId="51" />
       </Sockets>
-      <WeaponSet1 nodes="9638,17340,39083,40341,41210,43578,47363,48006,49122,55478,62051" />
-      <WeaponSet2 nodes="244,5710,8478,9020,9528,28564,37767,38053,38707,58814,63731" />
+      <WeaponSet1 nodes="8092,9638,20558,26798,30258,39083,40105,41210,49122,52442,59028" />
+      <WeaponSet2 nodes="8478,9528,26092,28564,29762,30123,34210,38053,52392,62200,64939" />
       <Overrides>
         <VariantOverride nodeId="30726" effectId="49529" />
         <VariantOverride nodeId="57008" effectId="25284" />
-        <AttributeOverride strNodes="7628,10247,16725,17468,22558,27373,28370,30141,41646,44659,48635,51052,54282,55802,55933,56608,58814,61438,63526" dexNodes="2847,14340,14654,16168,18448,20874,21755,25374,28510,36629,42350,47263,49657,52125,54232,58295" intNodes="22616,28982,38707,45969,53405,58109" />
+        <AttributeOverride strNodes="10247,14654,16725,17468,18448,20874,25374,28510,30141,32194,47263,51052,51821,54232,54811,55933,57703,58295" dexNodes="16168,16845,20115,27373,28370,36629,38707,42350,44659,45969,61438,63114" intNodes="22558,22616,28982,49734,53405" />
       </Overrides>
     </Spec>
-    <Spec title="萬兵之主雙手劍 終局後期 (Lv95, 119 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,244,1170,1276,2200,2847,3027,5710,6596,7628,7721,8478,8800,9020,9164,9528,9638,9908,10247,11753,13081,14091,14254,14340,14654,14997,15427,15484,16168,16311,16484,16725,17340,17468,17686,18448,18923,19011,20303,20645,20874,21017,21755,22616,23702,23993,25374,25513,25753,25990,26092,26319,26786,26798,27144,27373,28370,28510,28564,28982,30123,30141,30726,30990,32071,32561,32600,32805,34210,34463,34543,34566,35689,36629,37767,38053,38707,39083,39190,40341,41126,41171,41210,41512,41646,41665,42250,42350,42981,43461,43562,43575,43578,44605,44659,45363,45394,45969,47263,47363,47856,48006,48635,48670,49122,49657,49874,50042,50562,51299,51825,52125,52392,52442,53405,53443,54228,54232,54282,55478,55789,55802,56608,57008,57379,58109,58295,58814,59767,59779,60064,61438,61976,62051,62386,63445,63526,63731,64240,64284,64443,64939" masteryEffects="{2847,14927},{7628,26297},{10247,26297},{14340,14927},{14654,14927},{16168,14927},{16484,26297},{16725,26297},{17468,26297},{18448,14927},{18923,26297},{20874,14927},{21755,14927},{22616,57022},{25374,14927},{26786,26297},{27373,26297},{28370,26297},{28510,14927},{28982,57022},{30141,26297},{36629,14927},{38707,57022},{41646,26297},{42250,26297},{42350,14927},{44659,26297},{45969,57022},{47263,14927},{48635,26297},{48670,26297},{49657,14927},{51299,14927},{52125,14927},{53405,57022},{54232,14927},{54282,26297},{55802,26297},{56608,26297},{58109,57022},{58295,14927},{58814,26297},{61438,26297},{61976,26297},{63526,26297},{30726,49529},{57008,25284}">
+    <Spec title="萬兵之主雙手劍 終局後期 (Lv95, 119 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,1276,5710,5920,7628,7668,8478,8800,9352,9528,9638,10048,10247,11410,13081,14091,14254,14654,14997,16168,16725,16845,17340,17468,17686,18073,18448,18465,18505,19674,20008,20115,20874,21017,21755,21982,22558,22616,22928,23993,24912,25014,25374,25753,25990,26070,26176,26798,27144,27373,28370,28510,28564,28982,30141,30726,31295,31903,32071,32194,32561,32805,34210,34463,34566,35265,36027,36333,36478,36629,37084,37258,37612,38053,38130,38323,38707,39083,39190,39540,40341,41210,41493,41512,41646,41665,42350,42961,42981,43461,43575,43578,44605,44659,45090,45363,45394,45969,47263,47363,47371,47856,48006,48635,48670,48714,49122,49657,49734,49874,50042,50562,51052,51299,51821,51825,52574,53405,54232,54811,55478,55789,55933,57008,57379,57703,58109,58295,58528,58815,59779,61438,61487,62051,62216,62360,62386,63114,63526,63679,64939,65193" masteryEffects="{7628,26297},{10247,14927},{14654,14927},{16168,14927},{16725,14927},{16845,14927},{17468,14927},{18448,26297},{20115,26297},{20874,26297},{21755,14927},{22558,26297},{22616,14927},{22928,26297},{25374,14927},{27373,26297},{28370,14927},{28510,57022},{28982,26297},{30141,14927},{31903,57022},{32194,26297},{35265,14927},{36629,57022},{37258,26297},{37612,14927},{38323,57022},{38707,26297},{41646,14927},{42350,57022},{44659,26297},{45969,26297},{47263,26297},{48635,26297},{48670,26297},{49657,26297},{49734,26297},{51052,26297},{51299,26297},{51821,26297},{53405,26297},{54232,26297},{54811,26297},{55933,26297},{57703,26297},{58109,26297},{58295,26297},{61438,26297},{63114,26297},{63526,26297},{30726,49529},{57008,25284}">
       <Sockets>
-        <Socket nodeId="11753" itemId="69" />
-        <Socket nodeId="15484" itemId="70" />
+        <Socket nodeId="24912" itemId="64" />
+        <Socket nodeId="42961" itemId="65" />
       </Sockets>
-      <WeaponSet1 nodes="15427,17340,32071,40341,41210,43562,43578,48006,49122,55478,62051" />
-      <WeaponSet2 nodes="8478,9164,9528,25513,28564,32561,38053,38707,47363,47856,51825" />
+      <WeaponSet1 nodes="9352,9638,17340,26798,32071,39083,40341,41210,43578,49122,62051" />
+      <WeaponSet2 nodes="8478,9528,20115,25014,28564,36333,38053,38707,49734,51821,62360" />
       <Overrides>
         <VariantOverride nodeId="30726" effectId="49529" />
         <VariantOverride nodeId="57008" effectId="25284" />
-        <AttributeOverride strNodes="7628,10247,16484,16725,17468,18923,26786,27373,28370,30141,41646,42250,44659,48635,48670,54282,55802,56608,58814,61438,61976,63526" dexNodes="2847,14340,14654,16168,18448,20874,21755,25374,28510,36629,42350,47263,49657,51299,52125,54232,58295" intNodes="22616,28982,38707,45969,53405,58109" />
+        <AttributeOverride strNodes="7628,18448,20115,20874,22558,22928,27373,28982,32194,37258,38707,44659,45969,47263,48635,48670,49657,49734,51052,51299,51821,53405,54232,54811,55933,57703,58109,58295,61438,63114,63526" dexNodes="10247,14654,16168,16725,16845,17468,21755,22616,25374,28370,30141,35265,37612,41646" intNodes="28510,31903,36629,38323,42350" />
       </Overrides>
     </Spec>
-    <Spec title="萬兵之主雙手劍 頂配 (Lv98, 122 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,244,1170,1276,2847,5710,6596,7628,7721,8092,8478,8800,9020,9164,9290,9352,9528,9638,10247,10474,11753,13081,14091,14205,14254,14654,14997,16168,16725,16845,16861,17340,17468,18073,18448,18465,18505,19011,19129,19598,20645,20874,21017,21070,21721,21755,22558,22616,23702,23993,25374,25513,25753,25990,26070,26176,26798,26969,27144,27303,27373,28370,28510,28564,28982,30141,30726,31295,32071,32561,32805,34463,34566,36027,36602,36629,37767,38053,38130,38707,39083,39190,39540,40341,41171,41210,41646,41665,42350,42981,43461,43650,44605,44659,45090,45363,45394,45969,47263,47363,47856,48006,48635,48670,49122,49874,50042,50562,51052,51299,51825,52125,53386,53405,53443,53785,54232,54282,54811,55066,55478,55789,55802,55933,56608,56910,57008,57379,57388,57703,58295,58814,59028,59740,59767,59779,61438,62051,62216,62386,63114,63526,63731,64284,64443" masteryEffects="{2847,14927},{7628,14927},{10247,14927},{14654,26297},{16168,26297},{16725,26297},{16845,26297},{17468,14927},{18448,14927},{20874,14927},{21755,14927},{22558,14927},{22616,14927},{25374,14927},{27373,14927},{28370,14927},{28510,14927},{28982,57022},{30141,57022},{36629,57022},{38707,26297},{41646,26297},{42350,26297},{44659,26297},{45969,26297},{47263,26297},{48635,26297},{48670,26297},{51052,26297},{51299,26297},{52125,26297},{53405,26297},{54232,26297},{54282,26297},{54811,26297},{55802,26297},{55933,26297},{56608,26297},{57703,26297},{58295,26297},{58814,26297},{61438,26297},{63114,26297},{63526,26297},{30726,49529},{57008,25284}">
+    <Spec title="萬兵之主雙手劍 頂配 (Lv98, 122 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,1170,1276,3436,5710,6015,7628,8406,8478,8800,9164,9352,9528,9638,10048,10247,10474,10909,13081,14091,14205,14254,14654,14997,16168,16489,16725,17468,17686,18448,18465,19598,19674,19802,20115,20874,21017,22616,22928,23993,24912,25014,25374,25513,25753,25990,26070,26798,27144,27373,28370,28510,28556,28564,28982,30141,30726,31295,31903,32071,32194,32561,32562,32805,34463,34566,35265,35426,35987,36333,36478,36629,37084,37258,37629,38053,38130,38323,38707,39083,39190,39540,41210,41493,41512,41646,41665,42350,42981,43461,43575,43578,44605,44659,45363,45394,45969,47263,47363,47856,48006,48121,48305,48401,48670,48714,49122,49657,49734,49874,50042,50562,51299,51821,51825,52348,52442,52574,53405,53785,54232,54485,54811,55478,55789,55933,57008,57379,57703,58109,58295,58528,58815,58953,59653,59779,59881,61106,61438,62216,62360,62386,63526,64443,65193" masteryEffects="{6015,26297},{7628,14927},{8406,14927},{10247,14927},{10909,14927},{14654,14927},{16168,26297},{16489,14927},{16725,26297},{17468,14927},{18448,26297},{20115,26297},{20874,26297},{22616,14927},{22928,57022},{25374,26297},{27373,14927},{28370,57022},{28510,26297},{28556,14927},{28982,57022},{30141,26297},{31903,26297},{32194,26297},{35265,26297},{35426,26297},{36629,26297},{37258,26297},{37629,26297},{38323,26297},{38707,26297},{41646,26297},{42350,26297},{44659,26297},{45969,26297},{47263,26297},{48305,26297},{48401,26297},{48670,26297},{49657,26297},{49734,26297},{51299,26297},{51821,26297},{53405,26297},{54232,26297},{54811,26297},{55933,26297},{57703,26297},{58109,26297},{58295,26297},{59881,26297},{61438,26297},{63526,26297},{30726,49529},{57008,25284}">
       <Sockets>
-        <Socket nodeId="11753" itemId="83" />
-        <Socket nodeId="19598" itemId="84" />
-        <Socket nodeId="59740" itemId="85" />
+        <Socket nodeId="19598" itemId="78" />
+        <Socket nodeId="24912" itemId="79" />
+        <Socket nodeId="58953" itemId="80" />
       </Sockets>
-      <WeaponSet1 nodes="8092,9352,9638,17340,32071,39083,40341,41210,49122,59028,62051" />
-      <WeaponSet2 nodes="8478,9164,9528,25513,28564,32561,38053,38707,47363,47856,51825" />
+      <WeaponSet1 nodes="9352,9638,26798,32071,39083,41210,43578,49122,52442,59653,61106" />
+      <WeaponSet2 nodes="8478,9528,20115,25014,28564,36333,38053,38707,49734,51821,62360" />
       <Overrides>
         <VariantOverride nodeId="30726" effectId="49529" />
         <VariantOverride nodeId="57008" effectId="25284" />
-        <AttributeOverride strNodes="14654,16168,16725,16845,38707,41646,42350,44659,45969,47263,48635,48670,51052,51299,52125,53405,54232,54282,54811,55802,55933,56608,57703,58295,58814,61438,63114,63526" dexNodes="2847,7628,10247,17468,18448,20874,21755,22558,22616,25374,27373,28370,28510" intNodes="28982,30141,36629" />
+        <AttributeOverride strNodes="6015,16168,16725,18448,20115,20874,25374,28510,30141,31903,32194,35265,35426,36629,37258,37629,38323,38707,41646,42350,44659,45969,47263,48305,48401,48670,49657,49734,51299,51821,53405,54232,54811,55933,57703,58109,58295,59881,61438,63526" dexNodes="7628,8406,10247,10909,14654,16489,17468,22616,27373,28556" intNodes="22928,28370,28982" />
       </Overrides>
     </Spec>
   </Tree>

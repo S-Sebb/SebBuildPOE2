@@ -14,6 +14,7 @@ import math
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
+from sebbuild_poe2.core import gem_meta as GM
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import mechanics as M
 from sebbuild_poe2.core import paths as _P
@@ -1535,6 +1536,104 @@ def _get_v3_tree_and_node_cache(
 # ---------------------------------------------------------------------------
 
 
+def _compute_stage_attr_requirements(
+    bp: V3Blueprint,
+    tier_norm: str,
+    agg: dict,
+) -> tuple[int, int, int]:
+    """Compute exact PoE2 1.0 `(req_str, req_dex, req_int)` from actual stage gear, active gems & supports."""
+    base_gem_lv = {"early": 17, "mid": 19, "late": 20, "chase": 21}[tier_norm]
+    std_gem_lv = min(20, base_gem_lv)
+    has_bm = (bp.armor_mode == "armour_bp") and (tier_norm != "early")
+
+    wc_sups = tuple(
+        bp.wc_supports
+        if bp.wc_supports is not None
+        else (
+            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Heft", "Efficiency II")
+            if tier_norm == "early"
+            else (
+                ("Combo Finisher II", "Burgeon II", "Close Combat II", "Heavy Swing", "Heft")
+                if tier_norm == "mid"
+                else (
+                    ("Combo Finisher II", "Burgeon II", "Close Combat II", "Vorana's Siege", "Atalui's Bloodletting")
+                    if tier_norm == "late"
+                    else ("Rakiata's Flow", "Close Combat II", "Rigwald's Ferocity", "Combo Finisher II", "Burgeon II")
+                )
+            )
+        )
+    )
+    sb_sups = tuple(bp.sb_supports if bp.sb_supports is not None else ("Close Combat II", "Heft", "Magnified Area II"))
+    bb_sups = tuple(
+        bp.bb_supports
+        if bp.bb_supports is not None
+        else (("Rapid Attacks II", "Efficiency II") if tier_norm == "early" else ("Rapid Attacks II", "Heft"))
+    )
+    ss_sups = tuple(
+        bp.ss_supports
+        if bp.ss_supports is not None
+        else (("Rapid Attacks II", "Efficiency II") if tier_norm == "early" else ("Rapid Attacks II", "Heft"))
+    )
+    wb_sups = tuple(
+        bp.wb_supports
+        if bp.wb_supports is not None
+        else (
+            ("Prolonged Duration I", "Magnified Area II")
+            if tier_norm == "early"
+            else ("Prolonged Duration II", "Magnified Area II")
+        )
+    )
+    cyc_sups = (
+        ("Magnified Area II", "Momentum", "Efficiency II", "Rage III")
+        if tier_norm == "early"
+        else ("Magnified Area II", "Momentum", "Burgeon II", "Rage III", "Heft")
+    )
+    rd_sups = ("Efficiency II", "Rapid Attacks II") if tier_norm == "early" else ("Rapid Attacks II", "Momentum")
+    icry_sups = (
+        ("Cooldown Recovery II", "Efficiency II") if tier_norm == "early" else ("Cooldown Recovery II", "Tireless")
+    )
+    sm_sups = (
+        ("Cooldown Recovery II", "Efficiency II") if tier_norm == "early" else ("Cooldown Recovery II", "Tireless")
+    )
+    hob_sups = ("Magnified Area II", "Brutality II", "Heft")
+
+    entries: list[tuple[str, int, tuple[str, ...]]] = [
+        ("Cyclone", base_gem_lv, cyc_sups),
+        ("Herald of Blood", std_gem_lv, hob_sups),
+        ("Sniper's Mark", 12, sm_sups),
+    ]
+    if bp.archetype == "worldcutter" or bp.key == "master_at_arms_blood_sand_sword":
+        entries.extend(
+            [
+                ("Worldcutter", base_gem_lv, wc_sups),
+                ("Bloodied Blade", std_gem_lv, bb_sups),
+                ("Sand Scour", std_gem_lv, ss_sups),
+                ("Sandblast", std_gem_lv, sb_sups),
+                ("Rending Dash", std_gem_lv, rd_sups),
+            ]
+        )
+    if bp.use_icry:
+        entries.append(("Infernal Cry", std_gem_lv, icry_sups))
+    entries.append(("War Banner", std_gem_lv, wb_sups))
+    if has_bm:
+        entries.append(("Berserk", std_gem_lv, ("Precision I",)))
+
+    act_s = act_d = act_i = 0
+    sbar_for_pool: list[tuple[str, tuple[str, ...]]] = []
+    for sk, glv, sups in entries:
+        req = GM.get_gem_meta(sk).req_at_level(glv)
+        act_s = max(act_s, int(req.req_str))
+        act_d = max(act_d, int(req.req_dex))
+        act_i = max(act_i, int(req.req_int))
+        sbar_for_pool.append((sk, sups))
+    gs, gd, gi = GM.calc_global_support_reqs(sbar_for_pool)
+    return (
+        max(int(agg["req_str"]), act_s, int(gs)),
+        max(int(agg["req_dex"]), act_d, int(gd)),
+        max(int(agg["req_int"]), act_i, int(gi)),
+    )
+
+
 def simulate_v3_build_tier(
     bp: V3Blueprint,
     tier: str,
@@ -1621,10 +1720,7 @@ def simulate_v3_build_tier(
     ANOINT_ST, _ = parse_v3_passive_stats([], eff_nodes, anoint_node=eff_anoint_nid, hulking_form=False, is_dw=is_dw)
 
     cb_s, cb_d, cb_i = v2sim.CLASS_BASE_ATTRS[bp.class_name]
-    icry_req_str = 157 if (bp.use_icry or bp.armor_mode == "armour_bp") else 86
-    req_str = max(agg["req_str"], icry_req_str, 86)
-    req_dex = max(agg["req_dex"], 86)
-    req_int = max(agg["req_int"], 25)
+    req_str, req_dex, req_int = _compute_stage_attr_requirements(bp, tier_norm, agg)
     need_js = 3 if tier_norm == "chase" else 2
     mandatory_t = list(fixed_jewel_sockets) if (tier_norm == "chase" and fixed_jewel_sockets) else []
     if bp.armor_mode == "armour_bp" and tier_norm != "early" and "39085" not in mandatory_t:
