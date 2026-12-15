@@ -351,18 +351,28 @@ def test_chakra_of_thought_toggles_as_on_low_mana_and_applies_capped_mom():
     reason="Legacy saved Invoker trees relied on +85% phantom Shade Life (fixed in PR #25); awaiting PR #23 re-optimization",
 )
 def test_mom_never_bypasses_static_life_plus_es_defense_pool_floor():
-    # Strip ES nodes from Early so Life+ES drops just below 5800 (~5740),
+    # Strip one small ES node from Early so Life+ES drops just below 5800 (~5680),
     # then add Chakra of Thought (29306: 8% MoM -> pool_with_mom >= 5800).
     v8 = _v8_nested()
-    drop_es = {"2254", "9642", "34324", "18314", "26034", "42805", "56838"}
-    early_stripped = [n for n in v8["early"]["nodes"] if n not in drop_es] + ["29306"]
+    e = v8["early"]
+    e_jws = [v7sim.deserialize_jewel(d) for d in e.get("jewel_loadout", ())]
+    drop_es = {"18314"}
+    early_stripped = [n for n in e["nodes"] if n not in drop_es] + ["29306"]
+    kw = {
+        "amulet_anoint": e.get("amulet_anoint", "Patient Barrier"),
+        "karui_lesson": e.get("karui_lesson", "kaom"),
+        "asc_overrides": e.get("asc_overrides"),
+        "use_solar_amulet": e.get("use_solar_amulet"),
+        "jewel_loadout": e_jws,
+    }
     r_unfiltered = v7sim.eval_v7_build(
         early_stripped,
-        "v8_ele_early",
+        e["variant"],
         "early",
-        "v8_eff2_cc2_ea2_rapid2_ib2",
+        e["supports"],
         detailed=True,
         enforce_pool_floor=False,
+        **kw,
     )
     assert r_unfiltered is not None
     assert r_unfiltered["defenses"]["pool"] < v7sim.POOL_FLOORS["early"]
@@ -373,11 +383,12 @@ def test_mom_never_bypasses_static_life_plus_es_defense_pool_floor():
     # With enforce_pool_floor=True, eval_v7_build MUST reject it!
     r_gated = v7sim.eval_v7_build(
         early_stripped,
-        "v8_ele_early",
+        e["variant"],
         "early",
-        "v8_eff2_cc2_ea2_rapid2_ib2",
+        e["supports"],
         detailed=True,
         enforce_pool_floor=True,
+        **kw,
     )
     assert r_gated is None
 
@@ -592,13 +603,17 @@ def test_killer_instinct_agile_succession_and_dizzying_sweep():
     assert not tr.hit_recently(6.1)
 
     # Dizzying Sweep: applies Attack Area Damage + Attack AoE to Shadow Assault
-    r_dz = v7sim.eval_v7_build(
-        chase_nodes + ["1420"], "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True
+    chase_no_dz = [n for n in chase_nodes if n != "1420"]
+    r_no_dz = v7sim.eval_v7_build(
+        chase_no_dz, "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True
     )
-    assert r_dz is not None
-    assert r_dz["offense"]["inc_aoe_pct"] == r_base["offense"]["inc_aoe_pct"] + 10.0
-    assert r_dz["offense"]["clear_uncond_dps"] > r_base["offense"]["clear_uncond_dps"]
-    assert r_dz["offense"]["sustained_boss_dps"] > r_base["offense"]["sustained_boss_dps"]
+    r_dz = v7sim.eval_v7_build(
+        chase_no_dz + ["1420"], "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True
+    )
+    assert r_no_dz is not None and r_dz is not None
+    assert r_dz["offense"]["inc_aoe_pct"] == r_no_dz["offense"]["inc_aoe_pct"] + 10.0
+    assert r_dz["offense"]["clear_uncond_dps"] > r_no_dz["offense"]["clear_uncond_dps"]
+    assert r_dz["offense"]["sustained_boss_dps"] > r_no_dz["offense"]["sustained_boss_dps"]
 
 
 # ---------------------------------------------------------------------------

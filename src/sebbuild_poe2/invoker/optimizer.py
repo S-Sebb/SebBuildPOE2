@@ -22,6 +22,7 @@ from sebbuild_poe2.core import roll_policy as rp
 from sebbuild_poe2.core import tree_audit as ta
 from sebbuild_poe2.core import tree_opt_helpers as toh
 from sebbuild_poe2.core import tree_parser as tp
+from sebbuild_poe2.core import validators as val
 from sebbuild_poe2.invoker import sim as v7sim
 from sebbuild_poe2.invoker import sim_base as v10
 
@@ -33,12 +34,12 @@ _NODE_SCORES: dict[str, ta.NodeScoreBreakdown] = {
 _NODE_TOTAL_WEIGHTS: dict[str, float] = {nid: sc.total_score for nid, sc in _NODE_SCORES.items()}
 
 CAMPAIGN_BUDGETS: tuple[tuple[str, int], ...] = (
-    ("1", 15),
-    ("2", 30),
-    ("3", 47),
-    ("4", 62),
-    ("5", 72),
-    ("6", 83),
+    ("1", 19),
+    ("2", 35),
+    ("3", 55),
+    ("4", 69),
+    ("5", 79),
+    ("6", 88),
 )
 
 # Named Invoker presets retained for compatibility + exhaustive dynamic enumeration of ALL 31 connected
@@ -144,12 +145,51 @@ def build_candidate_pool(*, max_hops: int = 24, top_n: int = 180) -> list[str]:
     return [nid for _, _, nid in cands[:top_n]]
 
 
+def campaign_1mod_jewel_for_socket(
+    socket_nid: str,
+    *,
+    base_type: str = "Sapphire",
+    stat_key: str = "inc_es",
+    affix_type: str = "prefix",
+) -> je.StandardRareJewel:
+    """Build a realistic PoE2 1.0 Act 2-6 1-desired-mod StandardRareJewel (``early`` roll caps, validated)."""
+    pool = je.load_standard_rare_jewel_pool()[base_type]
+    canon = je.canonical_rare_jewel_stat_key(stat_key)
+    spec = pool[canon]
+    val = toh.realistic_roll_value(spec.min_val, spec.max_val, "early")
+    rq = je.compute_rare_mod_roll_quality(base_type, stat_key, val)
+    jw = je.recompute_standard_rare_jewel(
+        je.StandardRareJewel(
+            base_type=base_type,
+            socket_nid=str(socket_nid),
+            mods=(je.RareJewelMod(stat_key, val, affix_type, roll_quality=rq),),
+        )
+    )
+    errs = rp.validate_jewel_roll_realism(jw, "act2")
+    if errs:
+        raise ValueError(f"Campaign 1-mod jewel failed roll policy: {errs}")
+    return jw
+
+
 def build_nested_campaign(early_nodes: Sequence[str]) -> dict[str, list[str]]:
-    """Build strictly 0-respec nested Act 1 -> Act 6 campaign stages via ``core.progression.grow_campaign_progression``."""
+    """Build strictly 0-respec nested Act 1 -> Act 6 campaign stages via ``core.progression.grow_campaign_progression``.
+
+    Enforces PoE2 1.0 campaign jewel policy:
+      * Act 1: strictly excludes all jewel sockets (``0`` sockets, ``0`` jewels).
+      * Act 2–6: jewel sockets compete fairly on the 0-respec tree at realistic 1-desired-mod standard jewel value.
+    """
     anchor = sorted([str(n) for n in early_nodes if str(n) != v10.START_ID], key=int)
+    # 1-mod Sapphire (+13% ES or +12% Crit Damage) heuristic value on Acts 2-6 campaign tree (~18.0 pts)
+    camp_1mod_socket_val = 18.0
+
+    def _camp_score(nid: str, stage: str) -> float:
+        if nid in v10.JEWEL_NODES:
+            return 0.0 if stage == "1" else camp_1mod_socket_val
+        return _invoker_node_heuristic(nid)
+
     prio = sorted(
-        [n for n in anchor if v10.EFF_NODES.get(n, {}).get("isNotable")],
-        key=lambda n: (-round(_invoker_node_heuristic(n), 9), int(n)),
+        [n for n in anchor if v10.EFF_NODES.get(n, {}).get("isNotable") or n in v10.JEWEL_NODES],
+        key=lambda n: (-round(camp_1mod_socket_val if n in v10.JEWEL_NODES else _invoker_node_heuristic(n), 9), int(n)),
     )
     return prog.grow_campaign_progression(
         anchor,
@@ -157,7 +197,8 @@ def build_nested_campaign(early_nodes: Sequence[str]) -> dict[str, list[str]]:
         v10.START_ID,
         v10.ADJ,
         priority_order=prio,
-        score_fn=lambda nid, _stage: _invoker_node_heuristic(nid),
+        score_fn=_camp_score,
+        excluded_nodes_by_stage={"1": v10.JEWEL_NODES},
     )
 
 
@@ -451,7 +492,7 @@ def _invoker_jewel_profile(tier: str, base_nodes: Sequence[str], geom: je.Passiv
         ),
         flesh_crucible_specs=(
             ("Mind Over Matter", "less_ms"),
-            ("Embrace the Night", "less_ms"),
+            ("Chaos Inoculation", "less_life"),
         ),
         meta_skills=v7sim.INVOKER_META_SKILLS,
         meta_keystones=je.DEFAULT_META_KEYSTONES,
@@ -496,7 +537,17 @@ def _best_disconnected_picks_for_jewel(
     else:
         return ()
     scored = sorted(
-        (n for n in avail if v10.EFF_NODES.get(n, {}).get("isNotable") and _invoker_node_heuristic(n) > 5.0),
+        (
+            n
+            for n in avail
+            if v10.EFF_NODES.get(n, {}).get("isNotable")
+            and _invoker_node_heuristic(n) > 5.0
+            and v7sim.get_invoker_node_stats(n)
+            and any(
+                k not in ("chaos_skill_level_bonus", "shade_life_pct", "loot_or_light_utility")
+                for k in v7sim.get_invoker_node_stats(n)
+            )
+        ),
         key=lambda n: (-round(_invoker_node_heuristic(n), 9), int(n)),
     )
     return tuple(scored[:max_picks])
@@ -524,6 +575,22 @@ def _generate_socket_jewel_candidates(
     )
     out: list[tuple[je.Jewel, tuple[str, ...]]] = [(_baseline_rare_jewel(tier, str(socket_nid)), ())]
     seen_keys: set[str] = {json.dumps(v7sim.serialize_jewel(out[0][0]), sort_keys=True)}
+    if tier.strip().lower() != "early":
+        sap_pool = je.load_standard_rare_jewel_pool()["Sapphire"]
+        sustain_mods = []
+        for mk, atype in (("inc_es", "prefix"), ("inc_crit_dmg", "suffix"), ("mana_regen_pct", "suffix")):
+            sp_m = sap_pool[je.canonical_rare_jewel_stat_key(mk)]
+            mv = toh.realistic_roll_value(sp_m.min_val, sp_m.max_val, tier.strip().lower())
+            sustain_mods.append(
+                je.RareJewelMod(mk, mv, atype, roll_quality=je.compute_rare_mod_roll_quality("Sapphire", mk, mv))
+            )
+        sustain_sap = je.recompute_standard_rare_jewel(
+            je.StandardRareJewel("Sapphire", str(socket_nid), tuple(sustain_mods))
+        )
+        skey = json.dumps(v7sim.serialize_jewel(sustain_sap), sort_keys=True)
+        if skey not in seen_keys:
+            seen_keys.add(skey)
+            out.append((sustain_sap, ()))
     for jw in raw_map.get(str(socket_nid), []):
         key = json.dumps(v7sim.serialize_jewel(jw), sort_keys=True)
         if key in seen_keys:
@@ -548,6 +615,12 @@ def optimize_invoker_jewels(
     top_per_socket: int = 6,
     top_joint_full_verify: int = 8,
     geom: je.PassiveTreeGeometry | None = None,
+    asc_overrides: dict[str, bool] | None = None,
+    use_solar_amulet: bool | None = None,
+    karui_lesson: str = "rakiata",
+    ee_support_profile: str | None = None,
+    ee_quality: int = 20,
+    travel_map: dict[str, str] | None = None,
 ) -> dict:
     """Optimize Invoker jewel loadout across all allocated sockets obeying tier budgets, Limit: 1, and roll_policy."""
     t = tier.strip().lower()
@@ -567,11 +640,21 @@ def optimize_invoker_jewels(
     if not sockets:
         raise ValueError(f"No allocated regular jewel sockets in {tier} tree")
 
+    eval_extra_kw: dict = {
+        "amulet_anoint": amulet_anoint,
+        "geom": g,
+        "asc_overrides": asc_overrides,
+        "use_solar_amulet": use_solar_amulet,
+        "karui_lesson": karui_lesson,
+        "ee_support_profile": ee_support_profile,
+        "ee_quality": ee_quality,
+    }
+    if travel_map is not None:
+        eval_extra_kw["travel_map"] = travel_map
+
     # Baseline all-rare evaluation
     base_rares = tuple(_baseline_rare_jewel(t, sid) for sid in sockets)
-    base_res = v7sim.eval_v7_build(
-        base_list, vk, t, spk, detailed=True, jewel_loadout=base_rares, amulet_anoint=amulet_anoint, geom=g
-    )
+    base_res = v7sim.eval_v7_build(base_list, vk, t, spk, detailed=True, jewel_loadout=base_rares, **eval_extra_kw)
     if base_res is None:
         raise ValueError(f"Baseline rare jewel evaluation failed for {tier} {vk} {spk}")
     baseline_score = float(base_res["score"])
@@ -584,7 +667,7 @@ def optimize_invoker_jewels(
 
     for s_idx, sid in enumerate(sockets):
         cands = _generate_socket_jewel_candidates(t, sid, base_list, geom=g, amulet_anoint=amulet_anoint)
-        scored_cands: list[tuple[float, je.Jewel, tuple[str, ...]]] = []
+        scored_cands: list[tuple[float, float, je.Jewel, tuple[str, ...]]] = []
         for jw, disc in cands:
             trial_base = base_list
             if disc:
@@ -602,13 +685,13 @@ def optimize_invoker_jewels(
                 detailed=False,
                 jewel_loadout=trial_loadout,
                 disconnected_nodes=disc,
-                amulet_anoint=amulet_anoint,
-                geom=g,
+                **eval_extra_kw,
             )
             if r is None:
                 continue
-            sc_val = float(r["score"]) + (0.0 if passes_hard_acceptance(r, t) else -5000.0)
-            scored_cands.append((sc_val, jw, disc))
+            raw_sc = float(r["score"])
+            sc_val = raw_sc + (0.0 if passes_hard_acceptance(r, t) else -5000.0)
+            scored_cands.append((sc_val, raw_sc, jw, disc))
             price_d = je.estimate_jewel_price_div(
                 jw,
                 geom=g,
@@ -622,11 +705,33 @@ def optimize_invoker_jewels(
             if prev is None or sc_val > prev["score"]:
                 family_best_preview[jw.family] = {
                     "score": round(sc_val, 4),
+                    "raw_score": round(raw_sc, 4),
                     "est_price_div": round(price_d, 2),
                     "socket_nid": sid,
                 }
-        scored_cands.sort(key=lambda x: (-round(x[0], 9), x[1].family))
-        top_list = [(jw, disc) for _, jw, disc in scored_cands[:top_per_socket]]
+        # Keep top passing candidates AND top raw-score candidates per family so high-DPS uniques
+        # (Prism +3, Against the Darkness, Megalomaniac) can pair with defensive jewels (Heart of the Well,
+        # From Nothing -> Patient Barrier) in the joint combinatorial search!
+        scored_cands.sort(key=lambda x: (-round(x[0], 9), x[2].family))
+        top_list: list[tuple[je.Jewel, tuple[str, ...]]] = []
+        seen_jw: set[tuple] = set()
+        for _, _, jw, disc in scored_cands[: max(3, top_per_socket // 2)]:
+            key = (jw, disc)
+            if key not in seen_jw:
+                seen_jw.add(key)
+                top_list.append(key)
+        best_by_fam_raw: dict[str, tuple[float, je.Jewel, tuple[str, ...]]] = {}
+        for _, raw_sc, jw, disc in scored_cands:
+            prev_f = best_by_fam_raw.get(jw.family)
+            if prev_f is None or raw_sc > prev_f[0]:
+                best_by_fam_raw[jw.family] = (raw_sc, jw, disc)
+        for _, jw, disc in sorted(best_by_fam_raw.values(), key=lambda x: -round(x[0], 9)):
+            if len(top_list) >= top_per_socket + 3:
+                break
+            key = (jw, disc)
+            if key not in seen_jw:
+                seen_jw.add(key)
+                top_list.append(key)
         # Always retain baseline rare as safe fallback
         if all(j != base_rares[s_idx] for j, _ in top_list):
             top_list.append((base_rares[s_idx], ()))
@@ -665,6 +770,21 @@ def optimize_invoker_jewels(
             continue
         if any(rp.validate_jewel_roll_realism(j, t) for j in jws):
             continue
+        pub_errs = val.validate_jewel_loadout_publication(
+            jws,
+            t,
+            trial_base,
+            g,
+            disconnected_nodes=disc_all,
+            anoint_notable=amulet_anoint,
+            meta_skills=ps.meta_skills,
+            meta_keystones=ps.meta_keystones,
+            build_dump_stats=ps.build_dump_stats,
+            meta_notables=ps.meta_notables,
+            good_notables=ps.good_notables,
+        )
+        if pub_errs:
+            continue
         r_fast = v7sim.eval_v7_build(
             trial_base,
             vk,
@@ -673,8 +793,7 @@ def optimize_invoker_jewels(
             detailed=False,
             jewel_loadout=jws,
             disconnected_nodes=disc_all,
-            amulet_anoint=amulet_anoint,
-            geom=g,
+            **eval_extra_kw,
         )
         if r_fast is None:
             continue
@@ -693,8 +812,7 @@ def optimize_invoker_jewels(
             detailed=True,
             jewel_loadout=jws,
             disconnected_nodes=disc_all,
-            amulet_anoint=amulet_anoint,
-            geom=g,
+            **eval_extra_kw,
         )
         if r_full is None:
             continue

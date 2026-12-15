@@ -1,6 +1,6 @@
 # Invoker Dagger (`invoker_dagger_en`) — Build Principles & Modeling Assumptions
 
-> **Build ID:** `invoker_dagger_en` · **Build Version:** `v9.0.0` · **SebBuildPOE2:** `v0.1.0` · **Target Game:** Path of Exile 2 `1.0` · **Language:** `en`
+> **Build ID:** `invoker_dagger_en` · **Build Version:** `v10.0.0` · **SebBuildPOE2:** `v0.1.0` · **Target Game:** Path of Exile 2 `1.0` · **Language:** `en`
 
 This document scopes all **Invoker Dagger–specific** design principles, live-verified PoE2 1.0 mechanics, defense/progression constraints, BuildPlanner label rules, and **every build-specific modeling assumption and its rationale** audited from `src/sebbuild_poe2/invoker/`.
 

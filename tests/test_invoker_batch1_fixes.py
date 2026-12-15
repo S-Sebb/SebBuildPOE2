@@ -228,15 +228,23 @@ def test_hard_defense_pool_floor_gates():
             bld.assert_endgame_defense_floor(tier, fake_bad)
         bld.assert_endgame_defense_floor(tier, fake_ok)
 
-    # eval_v7_build(enforce_pool_floor=True) rejects an ES-stripped tree below floor
+    # eval_v7_build(enforce_pool_floor=True) accepts the shipped Chase build and rejects an ES-stripped tree below floor
     v8 = _v8_nested()
+    ch = v8["chase"]
+    ch_jws = [v7sim.deserialize_jewel(d) for d in ch.get("jewel_loadout", ())]
     r_chase_ok = v7sim.eval_v7_build(
-        v8["chase"]["nodes"],
-        "v8_ele_honed",
+        ch.get("jewel_base_nodes", ch["nodes"]),
+        ch["variant"],
         "chase",
-        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        ch["supports"],
         detailed=True,
         enforce_pool_floor=True,
+        amulet_anoint=ch.get("amulet_anoint", "Celestial Concoction"),
+        karui_lesson=ch.get("karui_lesson", "kaom"),
+        asc_overrides=ch.get("asc_overrides"),
+        use_solar_amulet=ch.get("use_solar_amulet"),
+        jewel_loadout=ch_jws,
+        disconnected_nodes=ch.get("disconnected_nodes", ()),
     )
     assert r_chase_ok is not None and r_chase_ok["defenses"]["pool"] >= 7000
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from sebbuild_poe2.core import item_model as im
+from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import roll_policy as rp
 from sebbuild_poe2.core.item_model import AugmentDef, BaseItemDef, LiteralItem, build_unique
 
@@ -36,6 +37,18 @@ ANOINT_IDS: dict[str, str] = {
 }
 
 
+def _resolve_anoint_node(anoint_name: str | None) -> str | None:
+    if not anoint_name:
+        return None
+    nid = ANOINT_IDS.get(anoint_name)
+    if nid is not None:
+        return nid
+    try:
+        return je.get_default_geometry().resolve_anointable_notable_nid(anoint_name)
+    except (KeyError, ValueError):
+        return None
+
+
 def build_rare_dagger_item(
     slot: str,
     name: str,
@@ -49,7 +62,7 @@ def build_rare_dagger_item(
     tier: str | None = None,
 ) -> LiteralItem:
     """Construct and validate a rare Invoker item via ``core.item_model.build_rare``."""
-    anoint_node = ANOINT_IDS.get(anoint_name) if anoint_name else None
+    anoint_node = _resolve_anoint_node(anoint_name)
     enforce_tier = tier if im.BASES[base_name].item_class != "Jewels" else None
     return im.build_rare(
         slot=slot,
@@ -457,7 +470,7 @@ def build_dagger_loadout(
         items.append(
             im.make_hinekoras_sight(
                 norm_tier,
-                anoint_node=ANOINT_IDS.get(anoint_name, "54425"),
+                anoint_node=_resolve_anoint_node(anoint_name) or "54425",
                 anoint_name=anoint_name,
                 slot="Amulet1",
             )

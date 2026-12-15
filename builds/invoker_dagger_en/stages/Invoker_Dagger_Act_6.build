@@ -1,7 +1,7 @@
 {
   "name": "Invoker Dagger Act 6",
-  "author": "PoE2 1.0 Invoker Dagger v9.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2d9a9",
+  "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
+  "link": "https://poe.ninja/poe2/pob/2dd2f",
   "description": "<green>{Clear:} Shroud (dash + Stealth + kill-reset) -> Shadow Assault + Herald of Ice.\n<orange>{Boss:} Whispers of the Damned -> Eclipse -> hold Shadow Assault. Grim Bargain refills Eclipse Glory on Crit.\n\n<rgb(110, 195, 255)>{Note:} 3rd Ascendancy takes I am the Thunder (+15% Extra Lightning & Shocked Ground \u2014 100% passive uptime, 0 extra buttons).",
   "ascendancy": "Monk2",
   "passives": [
@@ -13,26 +13,18 @@
       ]
     },
     {
-      "id": "shadow_stealth23_",
+      "id": "criticals45",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "criticals42",
+      "id": "area_attacks58",
       "level_interval": [
         1,
         100
       ]
-    },
-    {
-      "id": "dexterity46",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "witch_sorceress_notable2",
@@ -64,21 +56,28 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "shadow_stealth4",
+      "id": "criticals13",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "criticals89",
+      "id": "criticals18",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "shadow_stealth20",
+      "id": "monkchakra1",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "area_attacks44",
       "level_interval": [
         1,
         100
@@ -90,14 +89,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
-    },
-    {
-      "id": "energy_shield37",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack_speed25",
@@ -120,10 +112,17 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "elemental32",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "lightning43",
       "level_interval": [
         1,
         100
@@ -137,12 +136,19 @@
       ]
     },
     {
+      "id": "criticals50",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attributes27",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity48",
@@ -150,7 +156,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity42",
@@ -158,28 +164,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
-    },
-    {
-      "id": "energy_shield10_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "shadow_stealth12",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack_speed46",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "evasion_and_energy_shield33",
@@ -197,7 +182,7 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "dexterity47",
+      "id": "attributes41",
       "level_interval": [
         1,
         100
@@ -205,7 +190,7 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "intelligence7",
+      "id": "intelligence66",
       "level_interval": [
         1,
         100
@@ -213,7 +198,22 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "intelligence7",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Strength (+5 Str)"
+    },
+    {
       "id": "unarmed4_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "monkchakra2_",
       "level_interval": [
         1,
         100
@@ -225,7 +225,14 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
+    },
+    {
+      "id": "monkchakra3",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "unarmed3",
@@ -242,7 +249,14 @@
       ]
     },
     {
-      "id": "shadow_stealth5",
+      "id": "criticals14",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals29",
       "level_interval": [
         1,
         100
@@ -261,7 +275,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "criticals23",
@@ -276,7 +290,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "unarmed5",
@@ -286,11 +300,12 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield5",
+      "id": "jewel_slot2004",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased maximum Energy Shield"
     },
     {
       "id": "dexterity40",
@@ -308,7 +323,21 @@
       ]
     },
     {
-      "id": "criticals87",
+      "id": "ailments47",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "unarmed11",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "monkchakra6",
       "level_interval": [
         1,
         100
@@ -320,22 +349,15 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "dexterity7",
+      "id": "jewel_slot1963",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "shadow_stealth21",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased maximum Energy Shield"
     },
     {
       "id": "attributes22_",
@@ -343,7 +365,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity39",
@@ -359,7 +381,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals3",
@@ -369,14 +391,14 @@
       ]
     },
     {
-      "id": "attack_speed37",
+      "id": "criticals10",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "evasion_and_energy_shield11",
+      "id": "lightning41",
       "level_interval": [
         1,
         100
@@ -390,7 +412,21 @@
       ]
     },
     {
+      "id": "area_attacks48",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack24",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals17",
       "level_interval": [
         1,
         100
@@ -409,6 +445,21 @@
         1,
         100
       ],
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "criticals37",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attributes25",
+      "level_interval": [
+        1,
+        100
+      ],
       "additional_text": "Select Strength (+5 Str)"
     },
     {
@@ -421,13 +472,6 @@
     },
     {
       "id": "attack22",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "evasion_and_energy_shield8",
       "level_interval": [
         1,
         100
@@ -456,7 +500,7 @@
       ]
     },
     {
-      "id": "shadow_impale18",
+      "id": "ailments46",
       "level_interval": [
         1,
         100
@@ -470,7 +514,7 @@
       ]
     },
     {
-      "id": "shadow_stealth6",
+      "id": "area_attacks47",
       "level_interval": [
         1,
         100
@@ -484,36 +528,22 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield31",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attributes35",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "shadow_stealth10",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "shadow_impale19",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "accuracy30",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "ailments48",
       "level_interval": [
         1,
         100
@@ -525,6 +555,14 @@
         1,
         100
       ]
+    },
+    {
+      "id": "jewel_slot2002_",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased maximum Energy Shield"
     },
     {
       "id": "attack43",
@@ -539,7 +577,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "intelligence3",
@@ -547,7 +585,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "dexterity6",
@@ -555,14 +593,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "criticals90",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "attack27",
@@ -572,29 +603,7 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield22",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "dexterity9",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
       "id": "evasion_and_energy_shield30",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "shadow_stealth24",
       "level_interval": [
         1,
         100
@@ -613,7 +622,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence10",
@@ -625,13 +634,6 @@
     },
     {
       "id": "elemental26",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "shadow_stealth11",
       "level_interval": [
         1,
         100
@@ -770,7 +772,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{TRAVEL, STEALTH & SHADES (Level up for Resilient Shades II, or keep Lv1 + Second Wind II):} Tankier decoy Shade (+50% Life, +30% Res) + 9s CD (7.5s at 20Q).",
+      "additional_text": "<rgb(110, 195, 255)>{TRAVEL, STEALTH & SHADES (Level up for Resilient Shades II, or keep Lv1 + Second Wind II):} Tankier decoy Shade (+50% Life, +30% Res) + 9s base CD (ordinary 20Q grants +20% Shade Life).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemConceal",
@@ -834,7 +836,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{30 SPIRIT (90/100 total, 3 Supports):} +45% Area ice shatter chains.",
+      "additional_text": "<green>{30 SPIRIT (90/100 total, 3 Supports):} +45% Area ice shatter bursts on frozen kills.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",

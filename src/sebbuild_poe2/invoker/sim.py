@@ -1520,6 +1520,20 @@ def _apply_jewel_stat(
         agg[mapped] += v
 
 
+def _resolve_anoint_nid(amulet_anoint: str | int | None, geom: je.PassiveTreeGeometry | None = None) -> str | None:
+    if not amulet_anoint:
+        return None
+    s = str(amulet_anoint).strip()
+    nid = dit.ANOINT_IDS.get(s)
+    if nid is not None:
+        return nid
+    g_an = geom if geom is not None else je.get_default_geometry()
+    try:
+        return g_an.resolve_anointable_notable_nid(s)
+    except (KeyError, ValueError):
+        return None
+
+
 def compute_build_stage_attrs(
     reg_nodes: Sequence[str],
     asc_nodes: Sequence[str],
@@ -1539,6 +1553,10 @@ def compute_build_stage_attrs(
             agg[k] += v
     for nid in all_nodes:
         for k, v in get_invoker_node_stats(nid).items():
+            agg[k] += v
+    an_nid = _resolve_anoint_nid(amulet_anoint, geom)
+    if an_nid is not None and an_nid not in set(all_nodes):
+        for k, v in get_invoker_node_stats(an_nid).items():
             agg[k] += v
 
     if custom_jewels:
@@ -1890,9 +1908,9 @@ def eval_v7_build(
         if rn.get("isKeystone") and rn.get("name"):
             active_keystones.add(str(rn["name"]))
 
-    # Apply amulet anoint stats when not already allocated on tree (e.g. Celestial Concoction)
+    # Apply amulet anoint stats when not already allocated on tree (supports ANY anointable notable in tree-1.0.0.json)
     if amulet_anoint:
-        an_nid = dit.ANOINT_IDS.get(amulet_anoint)
+        an_nid = _resolve_anoint_nid(amulet_anoint, geom)
         if an_nid is not None and an_nid not in set(all_nodes):
             for k, v in get_invoker_node_stats(an_nid).items():
                 agg[k] += v
@@ -2090,6 +2108,10 @@ def eval_v7_build(
     # When Grace is NOT allocated, equipment Spirit (e.g. Solar Amulet) funds persistent skills: try requested optional
     # reservations first (preserving Clarity II when affordable, e.g. 162 <= 163 in Mid/Late/Chase) and step down
     # optional reservations (Cloak -> Her Declaration -> Clarity II) only when needed to fit equipment+campaign Spirit.
+    # Embrace the Night (`tree-1.0.0.json` node 14793): "You have no Spirit" -> illegal on Spirit-using builds!
+    if has_embrace_night_ks:
+        return None
+
     has_dialla_grim = is_chase and not any("Dialla" in s for s in sp["supports"])
 
     def _eval_spirit_ledger(cloak_on: bool, her_decl_on: bool, clarity2_on: bool) -> sc.SpiritLedgerResult:
@@ -2171,7 +2193,7 @@ def eval_v7_build(
         + g["glob_es"]
         + spec_ward_es
     )
-    es_inc = g["inc_es"] + agg["es_pct"]
+    es_inc = g["inc_es"] + agg["es_pct"] + float(camp_rew.inc_global_defences_pct)
     raw_es = max(0.0, base_es_gear * (1.0 + es_inc / 100.0) * flesh_less_mults["less_defences"])
     es = 0 if has_eb_ks else int(mech.lua_round(raw_es))
     overflow_es = int(mech.lua_round(es * 1.5)) if use_meditate else es
@@ -2182,10 +2204,12 @@ def eval_v7_build(
 
     # Evasion (static, Wind Dancer 3-stage, combat) & core.sustain_combat.compute_defense_summary!
     base_ev_gear = mech.BASE_EVASION + gear["gear_ev"] + gear["body_ev"] * (agg["body_ev_inc"] / 100.0) + g["glob_ev"]
-    ev_inc_static = g["inc_ev"] + agg["evasion_pct"]
+    ev_inc_static = g["inc_ev"] + agg["evasion_pct"] + float(camp_rew.inc_global_defences_pct)
     ev_raw_static = base_ev_gear * (1.0 + ev_inc_static / 100.0) * flesh_less_mults["less_defences"]
     armour_raw = (
-        (gear["gear_ar"] + g["glob_ar"]) * (1.0 + agg["armour_pct"] / 100.0) * flesh_less_mults["less_defences"]
+        (gear["gear_ar"] + g["glob_ar"])
+        * (1.0 + (agg["armour_pct"] + float(camp_rew.inc_global_defences_pct)) / 100.0)
+        * flesh_less_mults["less_defences"]
     )
 
     mom_pct_eff = 100.0 if has_mom_ks else agg["mom_pct"]
@@ -2268,7 +2292,7 @@ def eval_v7_build(
     max_dark = 100 + int(agg["max_darkness"])
     eff_dark = max_dark * (1.0 + grim_dark_count_pct / 100.0)
     dark_inc_per_10 = v10.GRIM_DARK_INC.get(grim_lv, 0.22)
-    dark_more = 1.0 + (eff_dark / 10.0) * dark_inc_per_10 * (1.25 if has_embrace_night_ks else 1.0)
+    dark_more = 1.0 + (eff_dark / 10.0) * dark_inc_per_10
     cloak_guard = int(max_dark * v10.CLOAK_GUARD_PER_DARK.get(grim_lv, 22)) if uses_cloak_tier else 0
 
     # Shroud & Shades (FIX #5c & #10: ordinary 20Q = +20% Shade Life ONLY, ZERO +20% CDR; wired into offense report!)
@@ -2324,9 +2348,10 @@ def eval_v7_build(
     base_crit_pct = mh["crit"] + 0.5 * cw_stacks
     inc_crit_uncond = g["inc_crit"] + agg["crit_chance_inc"]
     inc_crit_amb = inc_crit_uncond + g["cc_ambush"] + agg["cc_ambush"]
-    cdb_clear_uncond = 100.0 + g["inc_crit_dmg"] + agg["crit_multi"]
+    cdb_base = 100.0 + g["inc_crit_dmg"] + agg["crit_multi"]
+    cdb_clear_uncond = cdb_base + agg.get("opening_blow_crit_multi", 0.0)
     cdb_clear_amb = cdb_clear_uncond + agg["cm_ambush"]
-    cdb_uncond = cdb_clear_uncond + agg["cm_boss"]
+    cdb_uncond = cdb_base + agg["cm_boss"]
     cdb_amb = cdb_uncond + agg["cm_ambush"]
 
     if has_rt_ks:
@@ -2466,7 +2491,7 @@ def eval_v7_build(
     _floor = math.floor
 
     _sa_base_pipe_cache: dict[tuple[bool, bool, bool], tuple[tuple[float, float], ...]] = {}
-    _sa_mit_cache: dict[tuple[bool, bool, float], tuple[float, float, float, float, float, float]] = {}
+    _sa_mit_cache: dict[tuple[bool, bool, float, bool], tuple[float, float, float, float, float, float]] = {}
     # Per discrete state: [last_ci, last_ce, last_entry, p_min, p_max, f_min, f_max, c_min, c_max, l_min, l_max,
     # ch_min, ch_max, mf_p, mf_f, mf_c, mf_l, mf_ch, p_crit, g_more, g_f, g_c, g_l, inc_base_p, inc_base_f,
     # inc_base_c, inc_base_l, inc_base_ch]
@@ -2499,9 +2524,12 @@ def eval_v7_build(
         return res
 
     def _get_sa_mit(
-        is_ambush: bool, is_clear: bool, boss_ele_res: float
+        is_ambush: bool, is_clear: bool, boss_ele_res: float, is_empowered: bool = False
     ) -> tuple[float, float, float, float, float, float]:
-        mk = (is_ambush, is_clear, boss_ele_res)
+        # PoE2 1.0 Rakiata's Flow (`data/poe2db_1.0/Rakiatas_Flow.txt:15,39-40`):
+        # ONLY inverts enemy Monster Elemental Resistance values if the Attack is Empowered (e.g. Whispers of the Damned)!
+        rak_eff = _sa_rakiata_on and is_empowered
+        mk = (is_ambush, is_clear, boss_ele_res, rak_eff)
         cached = _sa_mit_cache.get(mk)
         if cached is not None:
             return cached
@@ -2513,8 +2541,8 @@ def eval_v7_build(
         crit_mult = ce.damage_multiplier
         factors: list[float] = []
         for dt in mech.DAMAGE_TYPES:
-            rm_nc = _res_mult(dt, is_crit=False, rakiata_on=_sa_rakiata_on, boss_ele_res=boss_ele_res)
-            rm_cr = _res_mult(dt, is_crit=True, rakiata_on=_sa_rakiata_on, boss_ele_res=boss_ele_res)
+            rm_nc = _res_mult(dt, is_crit=False, rakiata_on=rak_eff, boss_ele_res=boss_ele_res)
+            rm_cr = _res_mult(dt, is_crit=True, rakiata_on=rak_eff, boss_ele_res=boss_ele_res)
             if p_crit <= 0.0:
                 eff_rm = rm_nc
             else:
@@ -2548,7 +2576,9 @@ def eval_v7_build(
             (p_min, p_max), (f_min, f_max), (c_min, c_max), (l_min, l_max), (ch_min, ch_max) = _get_sa_base_ranges(
                 lunaris_conv, ib_eff, whisp_eff
             )
-            p_crit, mf_p, mf_f, mf_c, mf_l, mf_ch = _get_sa_mit(is_ambush, is_clear, boss_ele_res)
+            p_crit, mf_p, mf_f, mf_c, mf_l, mf_ch = _get_sa_mit(
+                is_ambush, is_clear, boss_ele_res, is_empowered=whisp_eff
+            )
             inc_base = inc_atk_base + (_agg_inc_ambush if is_ambush else 0.0)
             ele_more = _sa_ea2_more * (sc.UNBOUND_AVATAR_MORE_ELE if unb_on else 1.0)
             g_more = (
@@ -2733,7 +2763,9 @@ def eval_v7_build(
         )
 
     # Precomputed memoized stages for Elemental Expression
-    _ee_rakiata = bool(ee_prof["rakiata"])
+    # Triggered Elemental Expression is never Empowered, so PoE2 1.0 Rakiata's Flow (`Rakiatas_Flow.txt:15,39-40`)
+    # cannot invert resistances on triggered EE hits!
+    _ee_rakiata = False
     _ee_gain_from_all = {
         "cold": extra_cold_global,
         "lightning": extra_light_global,
@@ -3400,6 +3432,8 @@ def eval_v7_build(
         "supports_list": list(sp["supports"]),
         "asc_nodes": asc_nodes,
         "karui_lesson": karui_lesson,
+        "use_solar_amulet": use_solar,
+        "amulet_anoint": amulet_anoint,
         "points": len(all_nodes),
         "jewels": n_jewel,
         "attrs": {

@@ -250,6 +250,13 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
     # Fine-grained combat-conditional & slot-local refinements so the dynamic time-stepped combat sim
     # never conflates conditional/slot-local modifiers with unconditional global pools.
     for raw in node.get("stats", ()):
+        low_raw = tp.clean_stat_text(str(raw)).lower()
+        if (
+            "arrows gain" in low_raw
+            and "critical damage bonus" in low_raw
+            and (m := re.search(r"(\d+(?:\.\d+)?)% increased critical damage bonus", low_raw))
+        ):
+            d["crit_multi"] -= float(m.group(1))
         for clause in tp.split_stat_clauses(str(raw)):
             low = clause.lower()
             if "buried blade" in low or "totem" in low:
@@ -366,6 +373,188 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                     d["freeze_dur_inc"] += val
             elif "gain 1 glory every 2 seconds" in low:
                 d["glorious_anticipation"] = 1.0
+
+            # Strict Priority-1 PoE2 1.0 downside & conditional isolation (prevent false global credit!)
+            if m := re.search(r"(\d+(?:\.\d+)?)% reduced armour, evasion and energy shield", low):
+                val = float(m.group(1))
+                d["armour_pct"] -= val
+                d["evasion_pct"] -= val
+                d["es_pct"] -= val
+            if (
+                "shades have" in low
+                and "maximum life" in low
+                and (m := re.search(r"(\d+(?:\.\d+)?)% increased maximum life", low))
+            ):
+                val = float(m.group(1))
+                d["life_pct"] -= val
+                d["shade_life_pct"] += val
+            if (
+                "opening blows have" in low
+                and "critical damage bonus" in low
+                and (m := re.search(r"(\d+(?:\.\d+)?)% increased critical damage bonus", low))
+            ):
+                val = float(m.group(1))
+                d["crit_multi"] -= val
+                d["opening_blow_crit_multi"] += val
+            if re.search(r"with (?:lightning|cold|fire|chaos) skills", low) and (
+                m := re.search(r"(\d+(?:\.\d+)?)% increased attack(?: and cast)? speed", low)
+            ):
+                d["attack_speed"] -= float(m.group(1))
+            if "if you've been hit recently" in low or "if you have been hit recently" in low:
+                if m := re.search(r"(\d+(?:\.\d+)?)% increased attack speed", low):
+                    val = float(m.group(1))
+                    d["attack_speed"] -= val
+                    d["as_been_hit_recently"] += val
+                if m := re.search(r"(\d+(?:\.\d+)?)% increased (?:armour and )?evasion rating", low):
+                    d["evasion_pct"] -= float(m.group(1))
+            if ("if you've dodge rolled recently" in low or "if you have dodge rolled recently" in low) and (
+                m := re.search(r"(\d+(?:\.\d+)?)% increased evasion rating", low)
+            ):
+                d["evasion_pct"] -= float(m.group(1))
+            if (
+                ("when on low life" in low or "while on low life" in low)
+                and "evasion rating" in low
+                and (m := re.search(r"(\d+(?:\.\d+)?)% increased (?:armour and )?evasion rating", low))
+            ):
+                d["evasion_pct"] -= float(m.group(1))
+            if (
+                "if you haven't been hit recently" in low
+                and "evasion rating" in low
+                and (m := re.search(r"(\d+(?:\.\d+)?)% increased (?:armour and )?evasion rating", low))
+            ):
+                d["evasion_pct"] -= float(m.group(1))
+            if "while on shocked ground" in low and (
+                m := re.search(r"gain (\d+(?:\.\d+)?)% of damage as extra lightning", low)
+            ):
+                d["extra_light"] -= float(m.group(1))
+            if "while on chilled ground" in low and (
+                m := re.search(r"gain (\d+(?:\.\d+)?)% of damage as extra cold", low)
+            ):
+                d["extra_cold"] -= float(m.group(1))
+            if "while on ignited ground" in low and (
+                m := re.search(r"gain (\d+(?:\.\d+)?)% of damage as extra fire", low)
+            ):
+                d["extra_fire"] -= float(m.group(1))
+            if m := re.search(
+                r"gain (\d+(?:\.\d+)?)% of (cold|lightning|fire) damage as extra (cold|lightning|fire)", low
+            ):
+                # Single-element gain (e.g. Ice Storm / Lightning Storm) is NOT all-damage extra!
+                val = float(m.group(1))
+                d["extra_cold"] = max(0.0, d["extra_cold"] - val)
+            if "reduced mana regeneration rate while stationary" in low:
+                # Ether Flow: 50% inc while moving + 25% red while stationary -> ~+12.5% net average, not +50% static!
+                d["mana_regen_pct"] -= 37.5
+            if "per 1 item energy shield on equipped boots" in low:
+                d["es_pct"] = max(0.0, d["es_pct"] - 2.0)
+            if "reduced skill effect duration" in low and (
+                m := re.search(r"(\d+(?:\.\d+)?)% reduced skill effect duration", low)
+            ):
+                d["shade_dur_inc"] -= float(m.group(1))
+            if (
+                "reduced movement speed" in low
+                and "movement speed penalty" not in low
+                and "enemies" not in low
+                and "hinder" not in low
+                and (m := re.search(r"(\d+(?:\.\d+)?)% reduced movement speed", low))
+            ):
+                d["move_speed"] -= float(m.group(1))
+            if (
+                "reduced accuracy rating" in low
+                and "enemies" not in low
+                and (m := re.search(r"(\d+(?:\.\d+)?)% reduced accuracy rating", low))
+            ):
+                d["acc_pct"] -= float(m.group(1))
+            if "critical hit chance of herald skills" in low and (
+                m := re.search(r"\+?(\d+(?:\.\d+)?)% to critical hit chance of herald skills", low)
+            ):
+                d["crit_chance_inc"] -= float(m.group(1))
+            if "if you haven't dealt a critical hit recently" in low and (
+                m := re.search(r"(\d+(?:\.\d+)?)% increased critical damage bonus", low)
+            ):
+                val = float(m.group(1))
+                d["crit_multi"] -= val
+                d["cm_no_crit_recently"] += val
+            if "exited your presence recently" in low and (
+                m := re.search(r"(\d+(?:\.\d+)?)% increased critical damage bonus", low)
+            ):
+                d["crit_multi"] -= float(m.group(1))
+            if "if you've used a" in low and "flask in the past" in low:
+                if m := re.search(r"(\d+(?:\.\d+)?)% increased attack speed", low):
+                    d["attack_speed"] -= float(m.group(1))
+                if m := re.search(r"(\d+(?:\.\d+)?)% increased elemental damage", low):
+                    d["inc_ele"] -= float(m.group(1))
+                if m := re.search(r"(\d+(?:\.\d+)?)% increased evasion rating", low):
+                    d["evasion_pct"] -= float(m.group(1))
+            if "while affected by herald of ash" in low and (
+                m := re.search(r"(\d+(?:\.\d+)?)% increased fire damage", low)
+            ):
+                d["inc_fire"] -= float(m.group(1))
+            if "while affected by herald of thunder" in low and (
+                m := re.search(r"(\d+(?:\.\d+)?)% increased lightning damage", low)
+            ):
+                d["inc_light"] -= float(m.group(1))
+            if "of damage taken bypasses energy shield" in low and (
+                m := re.search(r"(\d+(?:\.\d+)?)% of damage taken bypasses energy shield", low)
+            ):
+                d["es_pct"] -= float(m.group(1))
+            if "of maximum life converted to energy shield" in low and (
+                m := re.search(r"(\d+(?:\.\d+)?)% of maximum life converted to energy shield", low)
+            ):
+                d["life_pct"] -= float(m.group(1))
+            if "movement speed while you have energy shield" in low and (
+                m := re.search(r"(\d+(?:\.\d+)?)% increased movement speed while you have energy shield", low)
+            ):
+                val = float(m.group(1))
+                d["es_pct"] -= val
+                d["move_speed"] += val
+            if "per 1 item energy shield on equipped helmet" in low:
+                d["es_pct"] = max(0.0, d["es_pct"] - 1.0)
+                d["evasion_pct"] = max(0.0, d["evasion_pct"] - 1.0)
+            if "per 8 item armour on equipped helmet" in low:
+                d["es_pct"] = max(0.0, d["es_pct"] - 1.0)
+            if (
+                "defend with" in low
+                and "of armour" in low
+                and "energy shield" in low
+                and (m := re.search(r"defend with (\d+(?:\.\d+)?)% of armour", low))
+            ):
+                d["es_pct"] -= float(m.group(1))
+            if "mana cost efficiency of marks" in low or "if you've used a mark recently" in low:
+                if m := re.search(r"(\d+(?:\.\d+)?)% increased mana cost efficiency", low):
+                    d["mana_cost_eff"] -= float(m.group(1))
+                if m := re.search(r"(\d+(?:\.\d+)?)% increased movement speed", low):
+                    d["move_speed"] -= float(m.group(1))
+            if "against stunned enemies" in low or "against heavy stunned enemies" in low:
+                if m := re.search(r"(\d+(?:\.\d+)?)% increased critical damage bonus", low):
+                    d["crit_multi"] -= float(m.group(1))
+                if m := re.search(r"(\d+(?:\.\d+)?)% increased melee damage", low):
+                    d["inc_melee"] -= float(m.group(1))
+            if "while readied" in low and (m := re.search(r"(\d+(?:\.\d+)?)% increased critical damage bonus", low)):
+                d["crit_multi"] -= float(m.group(1))
+            if "while surrounded" in low and (m := re.search(r"(\d+(?:\.\d+)?)% increased attack speed", low)):
+                d["attack_speed"] -= float(m.group(1))
+            if (
+                "while on low mana" in low
+                and "mana cost efficiency" in low
+                and (m := re.search(r"(\d+(?:\.\d+)?)% increased mana cost efficiency", low))
+            ):
+                d["mana_cost_eff"] -= float(m.group(1))
+            if "consuming heat" in low and (m := re.search(r"gain (\d+(?:\.\d+)?)% of damage as extra fire", low)):
+                d["extra_fire"] -= float(m.group(1))
+            if "stun buildup with critical hits" in low and (
+                m := re.search(r"(\d+(?:\.\d+)?)% more stun buildup with critical hits", low)
+            ):
+                d["crit_chance_inc"] -= float(m.group(1))
+            if (
+                "mana regeneration rate while stationary" in low
+                and "increased" in low
+                and (m := re.search(r"(\d+(?:\.\d+)?)% increased mana regeneration rate while stationary", low))
+            ):
+                # Stationary-only regen does not apply while dashing/moving (credit 50% conservatively)
+                d["mana_regen_pct"] -= 0.5 * float(m.group(1))
+            if "level of all chaos skills" in low and (m := re.search(r"\+?(\d+) to level of all chaos skills", low)):
+                d["skill_level_bonus"] -= float(m.group(1))
+                d["chaos_skill_level_bonus"] += float(m.group(1))
 
     return {k: v for k, v in d.items() if abs(v) > 1e-12}
 

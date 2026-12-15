@@ -19,7 +19,7 @@ Run `sebbuild --version` to print the project version, or `sebbuild version` to 
 
 | Build | Build ID | Version | Language | Stages | Folder | Principles & Assumptions | Progression |
 |---|---|---|---|---|---|---|---|
-| **Invoker Dagger** (`Monk` / `Invoker`) | `invoker_dagger_en` | `v9.0.0` | `en` | 10 (Acts 1–6 + Early / Mid / Late / Chase) | `builds/invoker_dagger_en/` | [PRINCIPLES.md](builds/invoker_dagger_en/PRINCIPLES.md) | 0-respec nested passive chain (`19 → 119` pts), Triple-Ele Honed Daggers, Shadow Assault + Eclipse + Unbound Avatar |
+| **Invoker Dagger** (`Monk` / `Invoker`) | `invoker_dagger_en` | `v10.0.0` | `en` | 10 (Acts 1–6 + Early / Mid / Late / Chase) | `builds/invoker_dagger_en/` | [PRINCIPLES.md](builds/invoker_dagger_en/PRINCIPLES.md) | 0-respec campaign (`19 → 88` pts, Act 2–6 1-mod jewels), `<=10`-pt Early/Mid respec, `121`-pt Chase Triple-Ele Honed Daggers |
 | **Master at Arms Sword** (`Duelist` / `Master at Arms`) | `maa_sword_zh_tw` | `v8.0.0` | `zh-TW` | 10 (Acts 1–6 + Early / Mid / Late / Chase) | `builds/maa_sword_zh_tw/` | [PRINCIPLES.md](builds/maa_sword_zh_tw/PRINCIPLES.md) | 0-respec `Act 1 → Late`, Cloak of Flame + Malice Impale + Worldcutter / Cyclone Weapon-Lock Set I/II |
 
 Every build subfolder under `builds/<build_id>/` includes `manifest.json`, `PRINCIPLES.md`, `stages/`, and `pob2/` (alongside any build-specific top-level exports).
@@ -49,8 +49,8 @@ SebBuildPOE2/
 │   ├── poe2db_1.0/           # Verbatim PoE2DB 1.0 gem, keyword, rune, unique, and mods_json dumps
 │   └── results/              # Audited simulator & optimizer snapshots
 ├── builds/
-│   ├── invoker_dagger_en/    # Invoker Dagger v9.0.0 (English)
-│   │   ├── manifest.json     # Build SemVer (9.0.0), game version (1.0), stage count, and PoB2 link key
+│   ├── invoker_dagger_en/    # Invoker Dagger v10.0.0 (English)
+│   │   ├── manifest.json     # Build SemVer (10.0.0), game version (1.0), stage count, and PoB2 link key
 │   │   ├── PRINCIPLES.md     # Invoker Dagger–specific principles, 1.0 mechanics & modeling assumptions
 │   │   ├── stages/           # 10-stage .build pack
 │   │   └── pob2/             # PoB2 XML, share code, and poe.ninja links

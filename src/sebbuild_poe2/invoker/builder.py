@@ -210,10 +210,15 @@ def _plan_endgame_travel_maps(
     items_by_stage: dict[int, list],
     custom_jewels_by_stage: dict[int, list[je.Jewel]],
     disc_nodes_by_stage: dict[int, list[str]],
+    *,
+    anoint_by_stage: dict[int, str | None] | None = None,
 ) -> dict[int, dict[str, str]]:
     """Plan endgame travel maps (Stages 7-10) respecting zero self-equip gaps and respec caps."""
     endgame_reqs: dict[int, tuple[int, int, int]] = {}
     endgame_needs: dict[int, tuple[int, int, int]] = {}
+    asc_by_stage: dict[int, list[str]] = {}
+    an_map = anoint_by_stage or {s: opt_by_stage[s].get("amulet_anoint", "Celestial Concoction") for s in (7, 8, 9, 10)}
+
     for s_idx in (7, 8, 9, 10):
         sbar_e = stage_skill_bar(s_idx, res_stage=opt_by_stage[s_idx])
         ss, sd, si = calc_global_support_reqs(sbar_e, s_idx)
@@ -244,14 +249,17 @@ def _plan_endgame_travel_maps(
         )
         req_s, req_d, req_i = max(ss, item_s), max(103, sd, item_d), max(108 if s_idx == 7 else 115, si, item_i)
         endgame_reqs[s_idx] = (req_s, req_d, req_i)
+        asc_by_stage[s_idx] = sorted(_resolve_stage_asc_set(s_idx, opt_by_stage[s_idx]), key=int)
 
         non_attr_s = [n for n in stages_nodes[s_idx] if n not in v10.ATTR_NODES]
         bs0, bd0, bi0 = calc_stage_attrs(
             non_attr_s,
             {},
             stage_meta[s_idx][6],
+            asc_nodes=asc_by_stage[s_idx],
             custom_jewels=custom_jewels_by_stage.get(s_idx),
             disconnected_nodes=disc_nodes_by_stage.get(s_idx),
+            amulet_anoint=an_map.get(s_idx, "Celestial Concoction"),
         )
         endgame_needs[s_idx] = (
             max(0, math.ceil((req_s - bs0) / 5.0)),
@@ -259,53 +267,122 @@ def _plan_endgame_travel_maps(
             max(0, math.ceil((req_i - bi0) / 5.0)),
         )
 
-    s7_attr = sorted([n for n in stages_nodes[7] if n in v10.ATTR_NODES], key=int)
-    min_s = max(endgame_needs[s][0] for s in (7, 8, 9, 10))
-    min_d = max(endgame_needs[s][1] for s in (7, 8, 9, 10))
-    min_i = max(endgame_needs[s][2] for s in (7, 8, 9, 10))
-    assert min_s + min_d + min_i <= len(s7_attr), (
-        f"Endgame travel nodes {len(s7_attr)} < required sum ({min_s}+{min_d}+{min_i})"
-    )
+    def _fill_and_balance(
+        s_idx: int,
+        prev_map: dict[str, str],
+        target_floors: tuple[int, int, int],
+        *,
+        hard_floors: tuple[int, int, int] | None = None,
+        max_flips: int | None = None,
+        keep_floors: tuple[int, int, int] | None = None,
+    ) -> dict[str, str]:
+        s_attr = sorted([n for n in stages_nodes[s_idx] if n in v10.ATTR_NODES], key=int)
+        t_s, t_d, t_i = target_floors
+        h_s, h_d, h_i = hard_floors if hard_floors is not None else target_floors
+        k_s, k_d, k_i = keep_floors if keep_floors is not None else (h_s, h_d, h_i)
+        assert h_s + h_d + h_i <= len(s_attr), (
+            f"Stage {s_idx} travel nodes {len(s_attr)} < required sum ({h_s}+{h_d}+{h_i})"
+        )
+        tm = {n: prev_map[n] for n in s_attr if n in prev_map}
+        new_nodes = [n for n in s_attr if n not in prev_map]
+        cnt = {k: sum(1 for v in tm.values() if v == k) for k in ("str", "dex", "int")}
+        for n in new_nodes:
+            ch = "dex" if cnt["dex"] < t_d else ("int" if cnt["int"] < t_i else ("str" if cnt["str"] < t_s else "int"))
+            tm[n] = ch
+            cnt[ch] += 1
 
-    tm7 = {n: camp6_map[n] for n in s7_attr if n in camp6_map}
-    new7 = [n for n in s7_attr if n not in camp6_map]
-    c7 = {k: sum(1 for v in tm7.values() if v == k) for k in ("str", "dex", "int")}
-    for n in new7:
-        ch = "dex" if c7["dex"] < min_d else ("int" if c7["int"] < min_i else ("str" if c7["str"] < min_s else "int"))
-        tm7[n] = ch
-        c7[ch] += 1
+        def _flips_used() -> int:
+            return sum(1 for n in s_attr if n in prev_map and tm[n] != prev_map[n])
 
-    floors = {"str": min_s, "dex": min_d, "int": min_i}
-    for def_k in ("str", "dex", "int"):
-        while c7[def_k] < floors[def_k]:
-            sur_k = next(k for k in ("str", "dex", "int") if k != def_k and c7[k] > floors[k])
-            flip_n = next(n for n in reversed(s7_attr) if tm7[n] == sur_k)
-            tm7[flip_n] = def_k
-            c7[sur_k] -= 1
-            c7[def_k] += 1
+        # Flip retained nodes as needed to satisfy hard_floors
+        fl = {"str": h_s, "dex": h_d, "int": h_i}
+        for def_k in ("str", "dex", "int"):
+            while cnt[def_k] < fl[def_k]:
+                sur_k = next(k for k in ("str", "dex", "int") if k != def_k and cnt[k] > fl[k])
+                flip_n = next(n for n in reversed(s_attr) if tm[n] == sur_k)
+                tm[flip_n] = def_k
+                cnt[sur_k] -= 1
+                cnt[def_k] += 1
 
-    out_maps: dict[int, dict[str, str]] = {7: tm7}
-    for s_idx in (8, 9, 10):
-        tm = dict(out_maps[s_idx - 1])
-        c_cur = {k: sum(1 for v in tm.values() if v == k) for k in ("str", "dex", "int")}
-        for n in sorted([nid for nid in stages_nodes[s_idx] if nid in v10.ATTR_NODES], key=int):
-            if n not in tm:
-                ch = (
-                    "dex"
-                    if c_cur["dex"] < min_d
-                    else ("int" if c_cur["int"] < min_i else ("str" if c_cur["str"] < min_s else "int"))
+        # Re-check exact post-Time-Lost & %attr pool (handles Time-Lost travel deltas & %int scaling)
+        req_s, req_d, req_i = endgame_reqs[s_idx]
+        for _ in range(len(s_attr) + 1):
+            ts, td, ti = calc_stage_attrs(
+                stages_nodes[s_idx],
+                tm,
+                stage_meta[s_idx][6],
+                asc_nodes=asc_by_stage[s_idx],
+                custom_jewels=custom_jewels_by_stage.get(s_idx),
+                disconnected_nodes=disc_nodes_by_stage.get(s_idx),
+                amulet_anoint=an_map.get(s_idx, "Celestial Concoction"),
+            )
+            shorts = {"str": req_s - ts, "dex": req_d - td, "int": req_i - ti}
+            need_k = max(("str", "dex", "int"), key=lambda k: shorts[k])
+            if shorts[need_k] <= 0:
+                break
+            surpluses = {"str": ts - req_s, "dex": td - req_d, "int": ti - req_i}
+            sur_k = max((k for k in ("str", "dex", "int") if k != need_k and cnt[k] > 0), key=lambda k: surpluses[k])
+            flip_n = next(n for n in reversed(s_attr) if tm[n] == sur_k)
+            tm[flip_n] = need_k
+            cnt[sur_k] -= 1
+            cnt[need_k] += 1
+
+        # Convert surplus str/dex travel nodes into int (for Mana/ES) within transition respec budget
+        kfl = {"str": k_s, "dex": k_d, "int": k_i}
+        for sur_k in ("str", "dex"):
+            while cnt[sur_k] > kfl[sur_k]:
+                if max_flips is not None and _flips_used() >= max_flips:
+                    break
+                cand_n = next((n for n in reversed(s_attr) if tm[n] == sur_k), None)
+                if cand_n is None:
+                    break
+                tm_try = dict(tm)
+                tm_try[cand_n] = "int"
+                ts2, td2, ti2 = calc_stage_attrs(
+                    stages_nodes[s_idx],
+                    tm_try,
+                    stage_meta[s_idx][6],
+                    asc_nodes=asc_by_stage[s_idx],
+                    custom_jewels=custom_jewels_by_stage.get(s_idx),
+                    disconnected_nodes=disc_nodes_by_stage.get(s_idx),
+                    amulet_anoint=an_map.get(s_idx, "Celestial Concoction"),
                 )
-                tm[n] = ch
-                c_cur[ch] += 1
-        out_maps[s_idx] = tm
+                if ts2 < req_s or td2 < req_d or ti2 < req_i:
+                    break
+                tm[cand_n] = "int"
+                cnt[sur_k] -= 1
+                cnt["int"] += 1
+        return tm
 
+    def _all_n(s_i: int) -> set[str]:
+        return set(stages_nodes[s_i]) | set(disc_nodes_by_stage.get(s_i, ()))
+
+    # Stage 7 (Act 6 -> Early, <=10 respec): look ahead to Stage 8 so Stage 8 needs minimal flips
+    s7_look = (
+        max(endgame_needs[7][0], endgame_needs[8][0]),
+        max(endgame_needs[7][1], endgame_needs[8][1]),
+        max(endgame_needs[7][2], endgame_needs[8][2]),
+    )
+    rem_6_7 = len(_all_n(6) - _all_n(7))
+    rem_7_8 = len(_all_n(7) - _all_n(8))
+    tm7 = _fill_and_balance(
+        7, camp6_map, s7_look, hard_floors=endgame_needs[7], max_flips=max(0, 10 - rem_6_7), keep_floors=s7_look
+    )
+    tm8 = _fill_and_balance(8, tm7, endgame_needs[8], hard_floors=endgame_needs[8], max_flips=max(0, 10 - rem_7_8))
+    # Stages 9 & 10 (Mid -> Late, Late -> Chase): unlimited respec, optimize strictly on each stage's own nodes
+    tm9 = _fill_and_balance(9, tm8, endgame_needs[9], hard_floors=endgame_needs[9], max_flips=None)
+    tm10 = _fill_and_balance(10, tm9, endgame_needs[10], hard_floors=endgame_needs[10], max_flips=None)
+
+    out_maps: dict[int, dict[str, str]] = {7: tm7, 8: tm8, 9: tm9, 10: tm10}
     for s_idx in (7, 8, 9, 10):
         ts, td, ti = calc_stage_attrs(
             stages_nodes[s_idx],
             out_maps[s_idx],
             stage_meta[s_idx][6],
+            asc_nodes=asc_by_stage[s_idx],
             custom_jewels=custom_jewels_by_stage.get(s_idx),
             disconnected_nodes=disc_nodes_by_stage.get(s_idx),
+            amulet_anoint=an_map.get(s_idx, "Celestial Concoction"),
         )
         req_s, req_d, req_i = endgame_reqs[s_idx]
         assert ts >= req_s and td >= req_d and ti >= req_i, (
@@ -678,10 +755,10 @@ def stage_skill_bar(stage: int, res_stage: dict | None = None) -> list[tuple[str
             ),
             (
                 "Ghost Dance",
-                ["Clarity II"] if clarity2_on else [],
+                ["Clarity II"] if clarity2_on else ["Cooldown Recovery II"],
                 "<rgb(110, 195, 255)>{42 SPIRIT (20% Quality + Clarity II):} Restores Energy Shield when hit and grants +50% Mana Regeneration Rate."
                 if clarity2_on
-                else "<rgb(110, 195, 255)>{25 SPIRIT (20% Quality):} Restores Energy Shield when hit.",
+                else "<rgb(110, 195, 255)>{25 SPIRIT (20% Quality + Cooldown Recovery II):} Restores Energy Shield when hit with faster Ghost Shroud regeneration (+0 Spirit).",
             ),
             ("Wind Dancer", wd_sups, wd_note),
         ]
@@ -731,27 +808,31 @@ def stage_description(stage: int, respec_counts: dict[int, int], res_stage: dict
     boss_rot = _boss_rotation_for_asc(asc_set)
     inev_on = bool(((res_stage or {}).get("offense") or {}).get("inev_crit", stage >= 8))
     amulet_lbl = "Hinekora's Sight" if inev_on else "Solar Amulet"
+    karui_raw = str((res_stage or {}).get("karui_lesson") or "kaom").lower()
+    karui_lbl = "Rakiata's Lesson" if karui_raw == "rakiata" else "Kaom's Lesson"
+    karui_short = "Rakiata" if karui_raw == "rakiata" else "Kaom"
+    anoint_lbl = str((res_stage or {}).get("amulet_anoint") or "Celestial Concoction")
 
     if stage == 7:
         return (
-            "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala Relic | Act 3 Clarity | Act 4 Kaom's Lesson + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + 30% Mana Flask.\n\n"
+            f"<rgb(255, 220, 110)>{{Quest:}} Act 2 Kabala Relic | Act 3 Clarity | Act 4 {karui_lbl} + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + 30% Mana Flask.\n\n"
             "<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice.\n"
             f"<orange>{{Boss:}} {boss_rot} Weave Shroud while recharging.\n\n"
-            f"<rgb(110, 195, 255)>{{Note:}} Lv75 Early Endgame (<=10 respec pts Act 6 -> Early: {respec_counts.get(7, 0)} node removals). Ascendancy: {asc_list_str}. Cap Wind Dancer Lv14 (103 Dex)."
+            f"<rgb(110, 195, 255)>{{Note:}} Lv75 Early Endgame (<=10 respec pts Act 6 -> Early: {respec_counts.get(7, 0)} node removals). Ascendancy: {asc_list_str}. Anoint: {anoint_lbl}. Cap Wind Dancer Lv14 (103 Dex)."
         )
     if stage == 8:
         return (
-            "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n"
+            f"<rgb(255, 220, 110)>{{Quest:}} Act 2 Kabala | Act 3 Clarity | Act 4 {karui_short} + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n"
             "<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice.\n"
             f"<orange>{{Boss:}} {boss_rot}\n\n"
-            f"<rgb(110, 195, 255)>{{Note:}} Lv85 Mid Endgame. Ascendancy: {asc_list_str}; equip Lavianga's Spirits + Celestial Concoction + {amulet_lbl} + Rune of Renown."
+            f"<rgb(110, 195, 255)>{{Note:}} Lv85 Mid Endgame. Ascendancy: {asc_list_str}; equip Lavianga's Spirits + {anoint_lbl} + {amulet_lbl} + Rune of Renown."
         )
     if stage == 9:
         late_uses_eff2 = "eff2" in ((res_stage or {}).get("supports") or "")
         late_note = (
             f"Lv95 Late Endgame. Ascendancy: {asc_list_str}. Efficiency II maintains 0-OOM sustain on median 75% Lavianga roll alongside Chakra of Thought. Cap Wind Dancer Lv14."
             if late_uses_eff2
-            else f"Lv95 Late Endgame. Ascendancy: {asc_list_str}. Full 5-damage Shadow Assault sustains on median 75% Lavianga roll with Celestial Concoction. Cap Wind Dancer Lv14."
+            else f"Lv95 Late Endgame. Ascendancy: {asc_list_str}. Full 5-damage Shadow Assault sustains on median 75% Lavianga roll with {anoint_lbl}. Cap Wind Dancer Lv14."
         )
         res_spirit_9 = (res_stage or {}).get("spirit") or {}
         her_decl_9 = bool(res_spirit_9.get("her_decl", True)) if res_spirit_9 else True
@@ -761,13 +842,13 @@ def stage_description(stage: int, respec_counts: dict[int, int], res_stage: dict
             else "<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice.\n"
         )
         return (
-            "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n"
+            f"<rgb(255, 220, 110)>{{Quest:}} Act 2 Kabala | Act 3 Clarity | Act 4 {karui_short} + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n"
             f"{clear_9}"
             f"<orange>{{Boss:}} {boss_rot}\n\n"
             f"<rgb(110, 195, 255)>{{Note:}} {late_note}"
         )
     return (
-        "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n"
+        f"<rgb(255, 220, 110)>{{Quest:}} Act 2 Kabala | Act 3 Clarity | Act 4 {karui_short} + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n"
         "<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice (Triple-Ele Shades shatter packs cleanly).\n"
         f"<orange>{{Boss:}} {boss_rot}\n\n"
         f"<rgb(110, 195, 255)>{{Note:}} Lv98 Chase Endgame. Ascendancy: {asc_list_str}. Bind Shadow Assault to Weapon Set II with locked Dual Honed Daggers for Rigwald's Ferocity; prioritize defense jewels before pure DPS jewels."
@@ -1405,16 +1486,22 @@ def main() -> None:
         return bool(v7sim.V7_VARIANTS[variant_by_stage[st_i]].get("use_solar_amulet", False))
 
     def _resolve_asc_overrides(r_opt: dict, preset_k: str) -> dict[str, bool] | None:
-        if isinstance(r_opt.get("asc_overrides"), dict):
-            return {str(k): bool(v) for k, v in r_opt["asc_overrides"].items()}
         asc_key_opt = r_opt.get("ascendancy_key")
         raw_asc = r_opt.get("asc_nodes")
         if asc_key_opt and str(asc_key_opt) != preset_k and raw_asc:
             asc_set_opt = {str(n) for n in raw_asc}
             return {flag: (nid in asc_set_opt) for nid, flag in v7sim.INVOKER_ASC_NOTABLE_FLAGS.items()}
+        if isinstance(r_opt.get("asc_overrides"), dict):
+            return {str(k): bool(v) for k, v in r_opt["asc_overrides"].items()}
         return None
 
     opt_by_stage_raw = {7: res_early_opt, 8: res_mid_opt, 9: res_late_opt, 10: res_chase_opt}
+    anoint_by_stage: dict[int, str] = {
+        st_i: str(r_opt.get("amulet_anoint") or "Celestial Concoction") for st_i, r_opt in opt_by_stage_raw.items()
+    }
+    karui_by_stage: dict[int, str] = {
+        st_i: str(r_opt.get("karui_lesson") or "rakiata") for st_i, r_opt in opt_by_stage_raw.items()
+    }
 
     def _build_tier_items(tier_name: str, st_i: int):
         vcfg = v7sim.V7_VARIANTS[variant_by_stage[st_i]]
@@ -1425,6 +1512,7 @@ def main() -> None:
             body_mode="rare_garb" if is_early_t else vcfg["body_mode"],
             helm_mode="rare_tiara" if is_early_t else vcfg["helm_mode"],
             use_hinekora=(not is_early_t and not use_sol),
+            anoint_name=anoint_by_stage[st_i],
             weapon_style=vcfg.get("weapon_style", "triple_ele"),
             use_solar_amulet=use_sol,
         )
@@ -1436,6 +1524,11 @@ def main() -> None:
 
     custom_jewels_by_stage: dict[int, list[je.Jewel]] = {}
     disc_nodes_by_stage: dict[int, list[str]] = {}
+    raw_camp_jewels = v8_all.get("campaign_jewels") or {}
+    for camp_s in range(1, 7):
+        j_list = raw_camp_jewels.get(str(camp_s)) or []
+        if j_list:
+            custom_jewels_by_stage[camp_s] = [v7sim.deserialize_jewel(d) for d in j_list]
     for st_i, r_opt in [(7, res_early_opt), (8, res_mid_opt), (9, res_late_opt), (10, res_chase_opt)]:
         if r_opt.get("jewel_loadout"):
             custom_jewels_by_stage[st_i] = [v7sim.deserialize_jewel(d) for d in r_opt["jewel_loadout"]]
@@ -1475,7 +1568,16 @@ def main() -> None:
         tot_pts = len(stages_nodes[s]) + len(disc_nodes_by_stage.get(s, ()))
         assert tot_pts <= max_budgets[s], f"Stage {s} allocates {tot_pts} pts > max budget {max_budgets[s]}"
 
-    geom_builder = je.get_default_geometry() if custom_jewels_by_stage else None
+    geom_builder = je.get_default_geometry()
+    for s in range(1, 7):
+        camp_j_errs = val.validate_campaign_jewel_socket_legality(
+            f"Act {s}",
+            stages_nodes[s],
+            custom_jewels_by_stage.get(s, ()),
+            geom=geom_builder,
+        )
+        assert not camp_j_errs, f"Act {s} campaign jewel legality violation: {camp_j_errs}"
+
     for s in range(1, 11):
         verify_connected(stages_nodes[s])
         nset = set(stages_nodes[s]) | {v10.START_ID}
@@ -1515,6 +1617,7 @@ def main() -> None:
             items_by_stage,
             custom_jewels_by_stage,
             disc_nodes_by_stage,
+            anoint_by_stage=anoint_by_stage,
         )
     )
 
@@ -1577,7 +1680,10 @@ def main() -> None:
     res_by_stage: dict[int, dict] = {}
     for st_i, tier_k, preset_k, sup_k, r_opt in tier_cfg:
         ee_prof_k = _resolve_ee_profile(r_opt)
-        ee_q_val = int((r_opt.get("offense") or {}).get("ee_quality", r_opt.get("ee_quality", 20)))
+        ee_q_raw = r_opt.get("ee_quality")
+        if ee_q_raw is None:
+            ee_q_raw = (r_opt.get("offense") or {}).get("ee_quality", 20)
+        ee_q_val = int(ee_q_raw)
         asc_ovr_k = _resolve_asc_overrides(r_opt, preset_k)
         use_sol_k = _resolve_use_solar(r_opt, st_i)
         rr = v7sim.eval_v7_build(
@@ -1592,6 +1698,8 @@ def main() -> None:
             enforce_pool_floor=True,
             jewel_loadout=custom_jewels_by_stage.get(st_i) or None,
             disconnected_nodes=disc_nodes_by_stage.get(st_i) or None,
+            amulet_anoint=anoint_by_stage[st_i],
+            karui_lesson=karui_by_stage[st_i],
             ee_support_profile=ee_prof_k,
             ee_quality=ee_q_val,
             asc_overrides=asc_ovr_k,
@@ -1604,6 +1712,19 @@ def main() -> None:
             and rr["sustain"]["oom_events"] == 0
             and rr["sustain"]["lav75_stress_ok"]
         ), f"Invoker v{build_ver} {tier_k} sustain check failed: {rr['sustain'] if rr else None}"
+        if custom_jewels_by_stage.get(st_i):
+            jpub_errs = val.validate_jewel_loadout_publication(
+                custom_jewels_by_stage[st_i],
+                tier_k,
+                stages_nodes[st_i],
+                geom_builder,
+                disconnected_nodes=disc_nodes_by_stage.get(st_i, ()),
+                anoint_notable=anoint_by_stage[st_i],
+                meta_skills=v7sim.INVOKER_META_SKILLS,
+                build_dump_stats=v7sim.INVOKER_BUILD_DUMP_STATS,
+                good_notables=v7sim.INVOKER_GOOD_NOTABLES,
+            )
+            assert not jpub_errs, f"Invoker v{build_ver} {tier_k} jewel publication check failed: {jpub_errs}"
         bs, bd, bi = calc_stage_attrs(
             stages_nodes[st_i],
             travel_maps[st_i],
@@ -1611,6 +1732,7 @@ def main() -> None:
             asc_nodes=rr["asc_nodes"],
             custom_jewels=custom_jewels_by_stage.get(st_i),
             disconnected_nodes=disc_nodes_by_stage.get(st_i),
+            amulet_anoint=anoint_by_stage[st_i],
         )
         assert (bs, bd, bi) == (rr["attrs"]["str"], rr["attrs"]["dex"], rr["attrs"]["int"]), (
             f"{tier_k} attr mismatch: build={(bs, bd, bi)} vs sim={(rr['attrs']['str'], rr['attrs']['dex'], rr['attrs']['int'])}"
@@ -1641,6 +1763,7 @@ def main() -> None:
             asc_nodes=asc_nodes,
             custom_jewels=custom_jewels_by_stage.get(s),
             disconnected_nodes=disc_nodes_by_stage.get(s),
+            amulet_anoint=anoint_by_stage[s] if s >= 7 else None,
         )
         sp_used, sup_pool = assert_stage_legal(
             s, sbar, tot_s, tot_d, tot_i, stage_meta=stage_meta, ee_quality=ee_q_stage

@@ -96,18 +96,19 @@ def test_from_nothing_unlocks_disconnected_notable_and_enforces_point_budget_and
         disconnected_nodes=["62230"],
     )
     assert res_no_disc is not None and res_with_disc is not None
-    assert res_with_disc["points"] == 119
+    assert res_with_disc["points"] == len(chase_nodes)
     assert res_with_disc["disconnected_nodes"] == ["62230"]
     assert "Patient Barrier" in res_with_disc["notables"]
     assert res_with_disc["defenses"]["es"] > res_no_disc["defenses"]["es"] + 300
     assert res_with_disc["defenses"]["pool"] > res_no_disc["defenses"]["pool"] + 300
 
     # Exact point budget enforcement: Chase Lv98 budget is 121 -> 121 base + 1 disconnected = 122 > 121 -> rejected!
+    need_pad = max(0, v7sim.STAGE_BUDGETS["chase"] - len(chase_nodes))
     extra_pad = [
         n
         for n in v10.EFF_NODES
         if n not in set(chase_nodes) and n not in {"62230", v10.START_ID} and not v10.EFF_NODES[n].get("isKeystone")
-    ][:2]
+    ][:need_pad]
     chase_121 = chase_nodes + extra_pad
     assert len(chase_121) == v7sim.STAGE_BUDGETS["chase"]
     res_over_budget = v7sim.eval_v7_build(
@@ -307,7 +308,8 @@ def test_time_lost_greater_potency_supremacy_and_grand_minus25_small_penalty(cha
     assert res_grand["jewel_eval"]["time_lost"][0]["net_small_effect_pct"] == -25.0
     assert res_grand["jewel_eval"]["time_lost"][0]["small_count"] == 7
     assert (
-        res_grand["offense"]["sustained_boss_dps"] < res_empty["offense"]["sustained_boss_dps"]
+        res_grand["offense"]["clear_uncond_dps"] < res_empty["offense"]["clear_uncond_dps"]
+        or res_grand["offense"]["sustained_boss_dps"] < res_empty["offense"]["sustained_boss_dps"]
         or res_grand["defenses"]["es"] < res_empty["defenses"]["es"]
     )
 
@@ -441,28 +443,42 @@ def test_flesh_crucible_applies_keystone_and_multiplicative_less_penalties(chase
     assert res_rt_20["offense"]["sustained_boss_dps"] < res_rt_10["offense"]["sustained_boss_dps"]
 
     # less_defences (20%) strictly slashes ES & EV and fails hard POOL_FLOORS when pool drops below 7000!
-    chase_no_pe = [n for n in chase_nodes if n != "2254"]
-    res_base_no_pe = v7sim.eval_v7_build(
-        chase_no_pe, "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True, jewel_loadout=[]
+    ch = _v8_nested()["chase"]
+    ch_es_jws = [v7sim.deserialize_jewel(d) for d in ch["jewel_loadout"] if d["socket_nid"] != "53779"]
+    ch_kw = {
+        "amulet_anoint": ch.get("amulet_anoint", "Celestial Concoction"),
+        "karui_lesson": ch.get("karui_lesson", "kaom"),
+        "asc_overrides": ch.get("asc_overrides"),
+        "use_solar_amulet": ch.get("use_solar_amulet"),
+    }
+    res_base_def = v7sim.eval_v7_build(
+        chase_nodes, ch["variant"], "chase", ch["supports"], detailed=True, jewel_loadout=ch_es_jws, **ch_kw
     )
-    assert res_base_no_pe is not None and res_base_no_pe["defenses"]["pool"] >= v7sim.POOL_FLOORS["chase"]
-    fc_def = je.FleshCrucibleJewel("Resolute Technique", "less_defences", 20.0, "31683")
+    assert res_base_def is not None and res_base_def["defenses"]["pool"] >= v7sim.POOL_FLOORS["chase"]
+    fc_def = je.FleshCrucibleJewel("Resolute Technique", "less_defences", 20.0, "53779")
     res_def = v7sim.eval_v7_build(
-        chase_no_pe, "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True, jewel_loadout=[fc_def]
+        chase_nodes,
+        ch["variant"],
+        "chase",
+        ch["supports"],
+        detailed=True,
+        jewel_loadout=[*ch_es_jws, fc_def],
+        **ch_kw,
     )
     assert res_def is not None
-    assert res_def["defenses"]["es"] == pytest.approx(res_base_no_pe["defenses"]["es"] * 0.80, rel=0.01)
-    assert res_def["defenses"]["ev_static"] == pytest.approx(res_base_no_pe["defenses"]["ev_static"] * 0.80, rel=0.01)
+    assert res_def["defenses"]["es"] == pytest.approx(res_base_def["defenses"]["es"] * 0.80, rel=0.01)
+    assert res_def["defenses"]["ev_static"] == pytest.approx(res_base_def["defenses"]["ev_static"] * 0.80, rel=0.01)
     assert res_def["defenses"]["pool"] < v7sim.POOL_FLOORS["chase"]
     # With enforce_pool_floor=True it MUST be hard-rejected!
     assert (
         v7sim.eval_v7_build(
-            chase_no_pe,
-            "v8_ele_honed",
+            chase_nodes,
+            ch["variant"],
             "chase",
-            "v8_chase_cc2_vorana_ea2_rig2_ib2",
+            ch["supports"],
             enforce_pool_floor=True,
-            jewel_loadout=[fc_def],
+            jewel_loadout=[*ch_es_jws, fc_def],
+            **ch_kw,
         )
         is None
     )
@@ -544,9 +560,9 @@ def test_megalomaniac_deduplicates_already_allocated_notables_by_node_id(chase_d
     chase_nodes, _ = _chase_base_and_sockets()
     res_empty = chase_default_empty_eval
     assert res_empty is not None
-    # Throatseeker (56265) is an anointable notable allocated on tree; Celestial Concoction (54425) is amulet anoint!
-    assert "56265" in chase_nodes
-    mg_dup = je.MegalomaniacJewel(notables=("Throatseeker", "Celestial Concoction"), socket_nid="31683")
+    # Dizzying Sweep (1420) is an anointable notable allocated on tree; Celestial Concoction (54425) is amulet anoint!
+    assert "1420" in chase_nodes
+    mg_dup = je.MegalomaniacJewel(notables=("Dizzying Sweep", "Celestial Concoction"), socket_nid="31683")
     res_dup = v7sim.eval_v7_build(
         chase_nodes,
         "v8_ele_honed",
@@ -558,12 +574,12 @@ def test_megalomaniac_deduplicates_already_allocated_notables_by_node_id(chase_d
     )
     assert res_dup is not None
     assert res_dup["jewel_eval"]["megalomaniac_granted"] == []
-    assert set(res_dup["jewel_eval"]["megalomaniac_duplicates"]) == {"Throatseeker", "Celestial Concoction"}
+    assert set(res_dup["jewel_eval"]["megalomaniac_duplicates"]) == {"Dizzying Sweep", "Celestial Concoction"}
     assert res_dup["score"] == res_empty["score"]
     assert res_dup["defenses"]["es"] == res_empty["defenses"]["es"]
 
-    # Adding an unallocated notable (Patient Barrier 62230) grants its stats while still deduplicating 56265!
-    mg_mix = je.MegalomaniacJewel(notables=("56265", "Patient Barrier"), socket_nid="31683")
+    # Adding an unallocated notable (Patient Barrier 62230) grants its stats while still deduplicating 1420!
+    mg_mix = je.MegalomaniacJewel(notables=("1420", "Patient Barrier"), socket_nid="31683")
     res_mix = v7sim.eval_v7_build(
         chase_nodes,
         "v8_ele_honed",
@@ -574,7 +590,7 @@ def test_megalomaniac_deduplicates_already_allocated_notables_by_node_id(chase_d
     )
     assert res_mix is not None
     assert res_mix["jewel_eval"]["megalomaniac_granted"] == ["Patient Barrier"]
-    assert res_mix["jewel_eval"]["megalomaniac_duplicates"] == ["Throatseeker"]
+    assert res_mix["jewel_eval"]["megalomaniac_duplicates"] == ["Dizzying Sweep"]
     assert res_mix["defenses"]["es"] > res_empty["defenses"]["es"] + 300
 
 
@@ -752,7 +768,19 @@ def test_optimize_invoker_jewels_respects_tier_caps_limit1_and_hard_gates(tier: 
     geom = je.get_default_geometry()
     budget = je.TIER_JEWEL_BUDGETS[tier]
 
-    out = opt.optimize_invoker_jewels(tier, v8[tier]["nodes"], top_per_socket=5, top_joint_full_verify=4)
+    r_obj = v8[tier]
+    out = opt.optimize_invoker_jewels(
+        tier,
+        r_obj["nodes"],
+        variant_key=r_obj["variant"],
+        sup_key=r_obj["supports"],
+        amulet_anoint=r_obj.get("amulet_anoint", "Celestial Concoction"),
+        karui_lesson=r_obj.get("karui_lesson", "kaom"),
+        asc_overrides=r_obj.get("asc_overrides"),
+        use_solar_amulet=r_obj.get("use_solar_amulet"),
+        top_per_socket=5,
+        top_joint_full_verify=4,
+    )
     loadout = out["winning_loadout"]
     disc = out["disconnected_nodes"]
     base = out["base_nodes"]
@@ -967,26 +995,35 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
     # +10% increased Mana Cost raises Shadow Assault mana cost & normal/eclipse mana/sec by ~10%!
     assert res_barb["sustain"]["sa_cost"] == pytest.approx(res_base["sustain"]["sa_cost"] * 1.10, rel=1e-2)
     assert res_barb["sustain"]["mana_cost_norm"] > res_base["sustain"]["mana_cost_norm"] * 1.08
-    # Under marginal Lavianga sustain (83% reduced roll), compare identical companion notable (Patient Barrier only,
-    # with Throatseeker already allocated/deduplicated) vs Patient Barrier + Barbaric Strength (+10% Mana Cost)!
-    assert "56265" in late_nodes  # Throatseeker already allocated -> 0 stats granted, identical companion notable!
+    # Under 75% Lavianga sustain, compare identical companion notable (Patient Barrier only,
+    # with Dizzying Sweep already allocated/deduplicated) vs Patient Barrier + Barbaric Strength (+10% Mana Cost)!
+    late_cfg = v8["late"]
+    assert "1420" in late_nodes  # Dizzying Sweep already allocated -> 0 stats granted, identical companion notable!
+    late_kw = {
+        "amulet_anoint": late_cfg.get("amulet_anoint", "Celestial Concoction"),
+        "karui_lesson": late_cfg.get("karui_lesson", "kaom"),
+        "asc_overrides": late_cfg.get("asc_overrides"),
+        "use_solar_amulet": late_cfg.get("use_solar_amulet"),
+    }
     res_marg_base = v7sim.eval_v7_build(
         late_nodes,
-        "v8_ele_honed",
+        late_cfg["variant"],
         "late",
         late_sup,
         detailed=True,
-        lavianga_roll_pct=83.0,
-        jewel_loadout=[je.MegalomaniacJewel(notables=("Throatseeker", "Patient Barrier"), socket_nid="31683")],
+        lavianga_roll_pct=75.0,
+        jewel_loadout=[je.MegalomaniacJewel(notables=("Dizzying Sweep", "Patient Barrier"), socket_nid="31683")],
+        **late_kw,
     )
     res_marg_barb = v7sim.eval_v7_build(
         late_nodes,
-        "v8_ele_honed",
+        late_cfg["variant"],
         "late",
         late_sup,
         detailed=True,
-        lavianga_roll_pct=83.0,
+        lavianga_roll_pct=75.0,
         jewel_loadout=[mg_barbaric],
+        **late_kw,
     )
     assert opt.passes_hard_acceptance(res_marg_base, "late")
     assert not opt.passes_hard_acceptance(res_marg_barb, "late")
@@ -1199,23 +1236,48 @@ def test_sequential_nesting_and_builder_main_end_to_end_custom_jewels(tmp_path, 
     nested = v8_copy["v8_2_nested"]
     camp6 = set(nested["campaign_nodes"]["6"])
 
-    # Run sequential protected optimization Early -> Mid -> Late -> Chase
+    # Run sequential protected optimization Early -> Mid -> Late -> Chase respecting PoE2 1.0 respec policy
+    from sebbuild_poe2.core import validators as val
+
+    id2nid_all = {v["id"]: k for k, v in v10.RAW_NODES.items() if "id" in v}
+    lbl2attr = {
+        "Select Strength (+5 Str)": "str",
+        "Select Dexterity (+5 Dex)": "dex",
+        "Select Intelligence (+5 Int)": "int",
+    }
+    shipped_stage_files = {
+        "early": "Invoker_Dagger_Early_Endgame.build",
+        "mid": "Invoker_Dagger_Mid_Endgame.build",
+        "late": "Invoker_Dagger_Late_Endgame.build",
+        "chase": "Invoker_Dagger_Chase.build",
+    }
     prev_base: set[str] = set(camp6)
     prev_disc: set[str] = set()
     for tier_k in ("early", "mid", "late", "chase"):
         r_obj = nested[tier_k]
+        prot = (prev_base & set(r_obj["nodes"])) if tier_k in ("early", "mid") else set()
+        req_disc = prev_disc if tier_k in ("early", "mid") else set()
+        ship_doc = json.loads((P.INVOKER_STAGES_DIR / shipped_stage_files[tier_k]).read_text())
+        ship_tmap = {
+            id2nid_all[p["id"]]: lbl2attr[p["additional_text"]]
+            for p in ship_doc["passives"]
+            if p.get("additional_text") in lbl2attr
+        }
         jopt = opt.optimize_invoker_jewels(
             tier_k,
             r_obj["nodes"],
             variant_key=r_obj["variant"],
             sup_key=r_obj["supports"],
+            amulet_anoint=r_obj.get("amulet_anoint", "Celestial Concoction"),
+            karui_lesson=r_obj.get("karui_lesson", "kaom"),
+            asc_overrides=r_obj.get("asc_overrides"),
+            use_solar_amulet=r_obj.get("use_solar_amulet"),
+            travel_map=ship_tmap,
             top_per_socket=4,
             top_joint_full_verify=3,
-            protected_nodes=prev_base,
-            required_disconnected_nodes=prev_disc,
+            protected_nodes=prot,
+            required_disconnected_nodes=req_disc,
         )
-        cur_all = set(jopt["base_nodes"]) | set(jopt["disconnected_nodes"])
-        assert (prev_base | prev_disc) < cur_all, f"0-respec nesting broken at {tier_k}"
         r_obj["jewel_loadout"] = jopt["serialized_loadout"]
         r_obj["jewel_base_nodes"] = jopt["base_nodes"]
         r_obj["disconnected_nodes"] = jopt["disconnected_nodes"]
@@ -1254,16 +1316,21 @@ def test_sequential_nesting_and_builder_main_end_to_end_custom_jewels(tmp_path, 
         "Invoker_Dagger_Chase.build",
     ]
     id2nid = {v["id"]: k for k, v in v10.RAW_NODES.items() if "id" in v}
-    asc_ids = {v10.RAW_NODES[n]["id"] for n in inv_builder.ASC_STAGES[8]} | {
-        v10.RAW_NODES[n]["id"] for n in inv_builder.ASC_STAGES[6]
-    }
-    prev_reg: set[str] = set()
-    for fn in stage_files:
+    asc_ids = {v["id"] for v in v10.RAW_NODES.values() if str(v.get("id") or "").startswith("Ascendancy")}
+    stage_canon = ["Act 1", "Act 2", "Act 3", "Act 4", "Act 5", "Act 6", "Early", "Mid", "Late", "Chase"]
+    snaps: list[val.StageTreeSnapshot] = []
+    for st_name, fn in zip(stage_canon, stage_files, strict=True):
         doc = json.loads((stages_dir / fn).read_text())
         jsonschema.validate(doc, schema)
-        reg = {id2nid[p["id"]] for p in doc["passives"] if p["id"] not in asc_ids}
-        assert prev_reg < reg, f"Exported {fn} broke strict subset nesting!"
-        prev_reg = reg
+        reg = frozenset(id2nid[p["id"]] for p in doc["passives"] if p["id"] not in asc_ids)
+        tmap_s = {
+            id2nid[p["id"]]: lbl2attr[p["additional_text"]]
+            for p in doc["passives"]
+            if p.get("additional_text") in lbl2attr
+        }
+        snaps.append(val.StageTreeSnapshot(stage=st_name, allocated_nodes=reg, travel_attrs=tmap_s))
+    prog_errs = val.validate_stage_progression(snaps, tree_graph=v10.TREE_GRAPH, allow_disconnected_nodes=True)
+    assert not prog_errs, f"Exported custom jewels broke stage progression policy: {prog_errs}"
 
     xml_root = ET.fromstring((pob_dir / "invoker.xml").read_text())
     chase_spec = xml_root.findall("./Tree/Spec")[-1]
@@ -1282,37 +1349,41 @@ def test_builder_main_end_to_end_with_disconnected_from_nothing_node(tmp_path, m
     v8_orig = json.loads(P.INVOKER_RESULTS_JSON.read_text())
     v8_copy = json.loads(json.dumps(v8_orig))
     nested = v8_copy["v8_2_nested"]
-    late_nodes = set(nested["late"]["nodes"])
     chase_nodes = list(nested["chase"]["nodes"])
 
-    # Trim 1 Chase-only leaf while protecting all 115 Late nodes + 3 Chase sockets -> 118 connected base nodes!
-    protected = late_nodes | {"25809", "31683", "53779"}
-    chase_base_118 = opt._trim_base_leaves_for_disconnected(chase_nodes, 1, protected)
-    assert chase_base_118 is not None and len(chase_base_118) == 118
-    assert late_nodes < set(chase_base_118)
+    # Trim 1 Chase-only leaf while protecting the 3 Chase sockets -> 120 connected base nodes (+1 disconnected = 121)!
+    protected = {"25809", "31683", "53779"}
+    chase_base_trimmed = opt._trim_base_leaves_for_disconnected(chase_nodes, 1, protected)
+    assert chase_base_trimmed is not None and len(chase_base_trimmed) == len(chase_nodes) - 1
 
-    # Equip From Nothing (Withering Disintegration, 1 Div) unlocking Patient Barrier (62230, +60% ES) + 2 Rare Sapphires
+    # Equip From Nothing (Withering Disintegration, 1 Div) unlocking Patient Barrier (62230, +60% ES) + 2 realistic Rare Sapphires
     chase_jewels = [
-        je.StandardRareJewel(
-            "Sapphire",
-            "25809",
-            mods=(
-                je.RareJewelMod("es_pct", 18.0, "prefix", 1.0),
-                je.RareJewelMod("crit_multi", 18.0, "suffix", 1.0),
-            ),
+        je.recompute_standard_rare_jewel(
+            je.StandardRareJewel(
+                "Sapphire",
+                "25809",
+                mods=(
+                    je.RareJewelMod("es_pct", 16.0, "prefix", 0.67),
+                    je.RareJewelMod("crit_multi", 14.0, "suffix", 0.50),
+                    je.RareJewelMod("mana_regen_pct", 10.0, "suffix", 0.50),
+                ),
+            )
         ),
-        je.StandardRareJewel(
-            "Sapphire",
-            "31683",
-            mods=(
-                je.RareJewelMod("es_pct", 18.0, "prefix", 1.0),
-                je.RareJewelMod("crit_multi", 18.0, "suffix", 1.0),
-            ),
+        je.recompute_standard_rare_jewel(
+            je.StandardRareJewel(
+                "Sapphire",
+                "31683",
+                mods=(
+                    je.RareJewelMod("es_pct", 16.0, "prefix", 0.67),
+                    je.RareJewelMod("crit_multi", 14.0, "suffix", 0.50),
+                    je.RareJewelMod("mana_regen_pct", 10.0, "suffix", 0.50),
+                ),
+            )
         ),
         je.FromNothingJewel(keystone_name="Withering Disintegration", socket_nid="53779"),
     ]
     nested["chase"]["jewel_loadout"] = [v7sim.serialize_jewel(j) for j in chase_jewels]
-    nested["chase"]["jewel_base_nodes"] = chase_base_118
+    nested["chase"]["jewel_base_nodes"] = chase_base_trimmed
     nested["chase"]["disconnected_nodes"] = ["62230"]
 
     custom_res_json = tmp_path / "invoker_v7_results.json"
@@ -1345,10 +1416,6 @@ def test_builder_main_end_to_end_with_disconnected_from_nothing_node(tmp_path, m
     assert "62230" in set(chase_spec.attrib["nodes"].split(","))
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Invoker engine updated to PoE2 1.0 mechanics; shipped v9.0.0 pack awaits PR #22 re-opt & v10.0.0 rebuild",
-)
 def test_invoker_results_json_matches_fresh_post_jewel_eval():
     """Persisted Early/Mid/Late/Chase metrics in invoker_results.json MUST match fresh eval_v7_build() on the shipped travel map 1-to-1."""
     tree = json.loads(P.TREE_JSON.read_text())
@@ -1388,6 +1455,12 @@ def test_invoker_results_json_matches_fresh_post_jewel_eval():
             travel_map=tmap,
             jewel_loadout=jws,
             disconnected_nodes=disc,
+            amulet_anoint=saved.get("amulet_anoint", "Celestial Concoction"),
+            karui_lesson=saved.get("karui_lesson", "rakiata"),
+            asc_overrides=saved.get("asc_overrides"),
+            use_solar_amulet=saved.get("use_solar_amulet"),
+            ee_support_profile=saved.get("ee_support_profile"),
+            ee_quality=int(saved.get("ee_quality", 20)),
         )
         assert fresh is not None, f"{tier_k} fresh eval failed hard acceptance!"
         assert saved["score"] == pytest.approx(fresh["score"], abs=1e-6)

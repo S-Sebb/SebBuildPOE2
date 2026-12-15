@@ -248,8 +248,8 @@ def test_unbound_50pct_protect_25pct_and_grace_strips_jewel_spirit():
     assert r_base is not None and r_prot is not None
     assert r_base["offense"]["unb_more_ele"] == pytest.approx(1.50)
     # Protect me from Harm: 25% less Evasion (0.75x) + combined armour on phys hits -> strictly higher phys max hit!
-    # (Travel node 16100 adds +20% inc EV before the 0.75x multiplier, so ratio is ~0.75..0.81, strictly > old 0.65x!)
-    assert 0.74 <= (r_prot["defenses"]["ev_static"] / r_base["defenses"]["ev_static"]) <= 0.82
+    # (Travel node 16100 adds +15% inc EV before the 0.75x multiplier, so ratio is ~0.75..0.85, strictly > old 0.65x!)
+    assert 0.74 <= (r_prot["defenses"]["ev_static"] / r_base["defenses"]["ev_static"]) <= 0.85
     assert r_prot["defenses"]["phys_mh_static"] > r_base["defenses"]["phys_mh_static"]
 
     # Lead me through Grace: strips flat Spirit from BOTH equipment AND jewel items, keeps passive-area Spirit!
@@ -650,18 +650,35 @@ def test_review3_builder_propagates_ee_variant_supports_20q_and_asc_nodes(
     ch_opt["variant"] = "v10_ee_sunder"
     ch_opt["ee_support_profile"] = "ee_default_5link"
     ch_opt["ee_quality"] = 20
-    # Use 3 legal mana-sustain Sapphire jewels so v10_ee_sunder Chase strictly passes sustain_ok & lav75_stress_ok!
-    ee_sustain_jewels = [
-        je.StandardRareJewel(
-            base_type="Sapphire",
-            socket_nid=sock,
-            mods=(
-                je.RareJewelMod("inc_es", 14.0, "prefix"),
-                je.RareJewelMod("mana_regen_pct", 24.0, "suffix"),
-                je.RareJewelMod("mana_cost_eff", 8.0, "suffix"),
+    ch_opt.pop("asc_overrides", None)
+    ch_opt.pop("ascendancy_key", None)
+    ch_opt.pop("asc_nodes", None)
+    ch_opt["use_solar_amulet"] = True
+    # Use realistic PoE2DB-legal Megalomaniac + Heart of the Well + Sapphire so v10_ee_sunder Chase passes sustain, pool & roll policy!
+    ee_sustain_jewels: list[je.Jewel] = [
+        je.MegalomaniacJewel(notables=("Efficient Casting", "Mind Eraser", "Patient Barrier"), socket_nid="25809"),
+        je.HeartOfTheWellJewel(
+            socket_nid="31683",
+            prefixes=(
+                je.HeartOfTheWellModRoll("es_body_armour", 56.0),
+                je.HeartOfTheWellModRoll("mana_cost_efficiency", 10.0),
             ),
-        )
-        for sock in ("25809", "31683", "53779")
+            suffixes=(
+                je.HeartOfTheWellModRoll("mana_regen_rate", 7.0),
+                je.HeartOfTheWellModRoll("crit_damage_bonus", 10.0),
+            ),
+        ),
+        je.recompute_standard_rare_jewel(
+            je.StandardRareJewel(
+                base_type="Sapphire",
+                socket_nid="53779",
+                mods=(
+                    je.RareJewelMod("es_pct", 16.0, "prefix", 0.67),
+                    je.RareJewelMod("mana_regen_pct", 11.0, "suffix", 0.75),
+                    je.RareJewelMod("crit_multi", 14.0, "suffix", 0.50),
+                ),
+            )
+        ),
     ]
     ch_opt["jewel_base_nodes"] = list(ch_opt["nodes"])
     ch_opt["disconnected_nodes"] = []
@@ -1151,10 +1168,11 @@ def test_r3_builder_exports_gate_clarity2_and_her_decl_on_spirit_flags():
     assert r_early["spirit"]["clarity2"] is False
     assert r_late["spirit"]["her_decl"] is False
 
-    # Stage 7 with clarity2=False: Ghost Dance has no Clarity II support or note, and Mana Flask omits Clarity II
+    # Stage 7 with clarity2=False: Ghost Dance replaces Clarity II with 0-Spirit Cooldown Recovery II, and Mana Flask omits Clarity II
     sbar_7 = inv_builder.stage_skill_bar(7, res_stage=r_early)
     gd_7 = next(row for row in sbar_7 if row[0] == "Ghost Dance")
-    assert gd_7[1] == []
+    assert "Clarity II" not in gd_7[1]
+    assert gd_7[1] == ["Cooldown Recovery II"]
     assert "Clarity II" not in gd_7[2]
     assert "25 SPIRIT" in gd_7[2]
 
@@ -1219,3 +1237,47 @@ def test_r3_builder_main_preserves_enumerated_ascendancy_and_solar_amulet(
     assert len(amulet_slots) == 1
     assert "Solar Amulet" in amulet_slots[0]["additional_text"]
     assert "Hinekora's Sight" not in amulet_slots[0]["additional_text"]
+
+
+def test_v10_diff_audit_priority1_fixes():
+    """Priority-1 datamine fixes caught during v10.0.0 diff audit:
+    1. Kaom's Lesson (+30% Global Defences) scales ES & EV (Quest_us.txt:2383).
+    2. Rakiata's Flow inverts monster res ONLY on Empowered attacks (Rakiatas_Flow.txt:15,39-40).
+    3. Embrace the Night (14793: 'You have no Spirit') is rejected on Spirit-using builds.
+    4. Dissimulation / Shade Life never inflates Player Max Life (life_pct).
+    """
+    v8 = _v8_nested()
+    ch = v8["chase"]
+    cn = list(ch["nodes"])
+
+    # 1. Kaom's Lesson (+30% Global Defences) strictly raises ES and EV over Rakiata
+    r_kaom = v7sim.eval_v7_build(
+        cn, ch["variant"], "chase", ch["supports"], detailed=True, karui_lesson="kaom", jewel_loadout=[]
+    )
+    r_rak = v7sim.eval_v7_build(
+        cn, ch["variant"], "chase", ch["supports"], detailed=True, karui_lesson="rakiata", jewel_loadout=[]
+    )
+    assert r_kaom is not None and r_rak is not None
+    assert r_kaom["defenses"]["es"] > r_rak["defenses"]["es"]
+    assert r_kaom["defenses"]["ev_static"] > r_rak["defenses"]["ev_static"]
+
+    # 2. Rakiata's Flow does NOT invert enemy res on unempowered Clearing hits (Clear DPS unaffected by inversion)
+    r_no_rak = v7sim.eval_v7_build(
+        cn, ch["variant"], "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True, jewel_loadout=[]
+    )
+    r_with_rak = v7sim.eval_v7_build(
+        cn, ch["variant"], "chase", "chase_rakiata_eff2_cc2_vorana_rigwald2", detailed=True, jewel_loadout=[]
+    )
+    assert r_no_rak is not None and r_with_rak is not None
+    assert r_with_rak["clearing"]["clear_dps"] < r_no_rak["clearing"]["clear_dps"]
+
+    # 3. Embrace the Night (14793) zeroes Spirit -> rejected on Spirit-using builds
+    assert v7sim.eval_v7_build(cn + ["14793"], ch["variant"], "chase", ch["supports"], detailed=True) is None
+
+    # 4. Dissimulation (59685) & Shade Life smalls route to shade_life_pct, NEVER player life_pct
+    for nid, node in v10.EFF_NODES.items():
+        stats_txt = " ".join(node.get("stats") or []).lower()
+        if "shades have" in stats_txt and "maximum life" in stats_txt:
+            parsed = v7sim.get_invoker_node_stats(nid)
+            assert "life_pct" not in parsed, f"Shade Life node {nid} leaked into player life_pct: {parsed}"
+            assert parsed.get("shade_life_pct", 0.0) > 0.0

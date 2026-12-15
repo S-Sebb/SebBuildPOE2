@@ -1,19 +1,26 @@
 {
   "name": "Invoker Dagger Act 1",
-  "author": "PoE2 1.0 Invoker Dagger v9.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2d9a9",
+  "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
+  "link": "https://poe.ninja/poe2/pob/2dd2f",
   "description": "<green>{Clear:} Small packs: Blade of Night (Shadow Assault Lv14+) + Herald of Ice, or ranged Ethereal Knives outside Stealth. Dense packs: Shroud -> Blade of Night.\n<orange>{Boss:} Shroud (Lv1) -> Ethereal Knives (Spectral Impale) -> Blade of Night / 0-Mana Dagger Stab.\n\n<rgb(110, 195, 255)>{Note:} Beach Trick for 2x Glass Shanks. Rush Flow Like Water / Flow State + 2x Efficiency I & check vendors for Mana on Kill.",
   "ascendancy": "Monk2",
   "passives": [
     {
-      "id": "criticals42",
+      "id": "criticals45",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "criticals11",
+      "id": "criticals13",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals18",
       "level_interval": [
         1,
         100
@@ -25,7 +32,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack_speed25",
@@ -35,21 +42,29 @@
       ]
     },
     {
-      "id": "criticals43_",
+      "id": "attributes28",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "lightning43",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack_speed46",
+      "id": "criticals50",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "intelligence4",
+      "id": "attributes41",
       "level_interval": [
         1,
         100
@@ -57,56 +72,45 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "attack42",
+      "id": "intelligence66",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "intelligence7",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Strength (+5 Str)"
+    },
+    {
+      "id": "intelligence4",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Strength (+5 Str)"
+    },
+    {
+      "id": "criticals29",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "criticals3",
+      "id": "criticals10",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack_speed37",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack45",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack41__",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "criticals15",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "shadow_monk_notable1",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack43",
+      "id": "lightning41",
       "level_interval": [
         1,
         100
@@ -118,7 +122,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "intelligence3",
@@ -126,7 +130,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "dexterity6",
@@ -134,7 +138,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "intelligence10",
@@ -152,7 +156,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{0-MANA FILLER (Lv1+):} Dual-wield basic attack \u2014 hold on stragglers and bosses to save Mana, reset Shroud, and proc Herald of Ice.",
+      "additional_text": "<orange>{0-MANA FILLER (Lv1+):} Dual-wield basic attack \u2014 hold on stragglers and bosses to save Mana and reset Shroud.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMartialTempo",
@@ -200,7 +204,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{RANGED CLEAR & SPECTRAL IMPALE (Lv1+):} Cast OUTSIDE Stealth to fire hitting/chaining knives (+40% Proj Speed + 1 Chain). From Stealth on bosses, knives do not hit/damage directly but inflict Spectral Impales for Blade of Night / Dagger Stab to extract!",
+      "additional_text": "<orange>{RANGED CLEAR & SPECTRAL IMPALE (Lv1+):} Cast OUTSIDE Stealth to fire hitting/chaining knives (+40% Proj Speed + 1 Chain). From Stealth on bosses, knives inflict Spectral Impales for Blade of Night / Dagger Stab to extract!",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemAcceleration",
@@ -224,7 +228,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{PACK DETONATOR (Lv6-13):} Efficiency I (-30% Cost) + Flow Like Water makes clearing smooth; detonate packs for Herald of Ice. Replace with Shadow Assault at Lv14.",
+      "additional_text": "<green>{PACK DETONATOR (Lv6-13):} Efficiency I (-30% Cost) + Flow Like Water makes clearing smooth; freeze packs to trigger Herald of Ice shatters. Replace with Shadow Assault at Lv14.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemColdInfusion",
@@ -272,7 +276,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{30 SPIRIT (Lv10+):} Chain Cold shatter explosions triggered by Cold Attunement freezes. Add 2nd support after allocating Act 1's +5 Int travel node.",
+      "additional_text": "<green>{30 SPIRIT (Lv10+):} Cold shatter bursts triggered when your attacks freeze and kill enemies (Herald hits themselves never freeze). Add 2nd support after allocating Act 1's +5 Int travel node.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",

@@ -15,6 +15,7 @@ import pytest
 
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import paths as P
+from sebbuild_poe2.core import validators as val
 
 SCHEMA = json.loads(P.BUILD_SCHEMA_JSON.read_text())
 TREE = json.loads(P.TREE_JSON.read_text())
@@ -68,27 +69,30 @@ def test_invoker_pack_schema_topology_and_legality():
         "Invoker_Dagger_Late_Endgame.build",
         "Invoker_Dagger_Chase.build",
     ]
-    expected_pts = [19, 35, 55, 69, 79, 88, 98, 108, 115, 119]
-    asc_set = {
-        "9994",
-        "25434",
-        "23587",
-        "44357",
-        "63713",
-        "17268",
-        "7621",
-        "23415",
-        "8143",
-        "29133",
-        "64031",
-        "27686",
-        "12876",
-    }
+    expected_pts = [19, 35, 55, 69, 79, 88, 98, 108, 118, 121]
+    stage_canon = [
+        "Act 1",
+        "Act 2",
+        "Act 3",
+        "Act 4",
+        "Act 5",
+        "Act 6",
+        "Early",
+        "Mid",
+        "Late",
+        "Chase",
+    ]
+    asc_set = {nid for nid, nd in NODES.items() if str(nd.get("id") or "").startswith("Ascendancy")}
     monk_start = "44683"
     id_to_sup_name, id_to_skill_file = _load_poe2db_maps()
 
-    prev_reg: set[str] = set()
-    prev_travel: dict[str, str] = {}
+    lbl2attr = {
+        "Select Strength (+5 Str)": "str",
+        "Select Dexterity (+5 Dex)": "dex",
+        "Select Intelligence (+5 Int)": "int",
+    }
+    stage_nodes_map: dict[str, list[str]] = {}
+    stage_travel_map: dict[str, dict[str, str]] = {}
     for idx, fn in enumerate(stages):
         fp = P.INVOKER_STAGES_DIR / fn
         assert fp.exists(), f"Missing {fp}"
@@ -97,30 +101,14 @@ def test_invoker_pack_schema_topology_and_legality():
         assert doc["description"].count("{") == doc["description"].count("}")
 
         cur_travel = {
-            ID2NID[x["id"]]: x["additional_text"]
+            ID2NID[x["id"]]: lbl2attr[x["additional_text"]]
             for x in doc["passives"]
-            if (x.get("additional_text") or "").startswith("Select ")
+            if x.get("additional_text") in lbl2attr
         }
-        if idx > 0:
-            flips = [nid for nid, lbl in prev_travel.items() if nid in cur_travel and cur_travel[nid] != lbl]
-            if idx == 6:
-                # Act 6 -> Early: exact mathematical minimum 4 Str->Int travel swaps once Heavy Belt + Amber Amulet cover Str
-                assert len(flips) == 4, f"{fn} expected exactly 4 travel flips from Act 6, got {len(flips)}: {flips}"
-                for nid in flips:
-                    assert prev_travel[nid] == "Select Strength (+5 Str)", (
-                        f"{fn} flip on {nid} started as {prev_travel[nid]!r}, expected Strength"
-                    )
-                    assert cur_travel[nid] == "Select Intelligence (+5 Int)", (
-                        f"{fn} flip on {nid} ended as {cur_travel[nid]!r}, expected Intelligence"
-                    )
-            else:
-                assert not flips, f"{fn} has non-monotonic travel attribute flips: {flips}"
-        prev_travel = cur_travel
-
         reg_nids = [ID2NID[x["id"]] for x in doc["passives"] if ID2NID[x["id"]] not in asc_set]
         assert len(reg_nids) == expected_pts[idx], f"{fn}: {len(reg_nids)} != {expected_pts[idx]}"
-        assert prev_reg < set(reg_nids), f"{fn} is not a strict superset of previous stage"
-        prev_reg = set(reg_nids)
+        stage_nodes_map[stage_canon[idx]] = reg_nids
+        stage_travel_map[stage_canon[idx]] = cur_travel
 
         # Connected base tree must have Cycles == 0; any disconnected nodes must be legally unlocked
         # by an equipped From Nothing or Controlled Metamorphosis jewel in this stage's passives!
@@ -183,12 +171,52 @@ def test_invoker_pack_schema_topology_and_legality():
                     continue
                 assert id_to_sup_name[uid] in stxt, f"Illegal support {uid} on {sid} in {fn}"
 
+    from sebbuild_poe2.invoker import sim_base as v10
+
+    snaps = [
+        val.StageTreeSnapshot(
+            stage=st_name,
+            allocated_nodes=frozenset(stage_nodes_map[st_name]),
+            travel_attrs=stage_travel_map[st_name],
+        )
+        for st_name in stage_canon
+    ]
+    prog_errs = val.validate_stage_progression(snaps, tree_graph=v10.TREE_GRAPH, allow_disconnected_nodes=True)
+    assert not prog_errs, f"Invoker stage progression/respec violation: {prog_errs}"
+
     # Verify Chase Body Armour & Helmet include ALL resistance lines (no [:6] truncation!)
     chase = json.loads((P.INVOKER_STAGES_DIR / "Invoker_Dagger_Chase.build").read_text())
     body = next(s["additional_text"] for s in chase["inventory_slots"] if s["inventory_id"] == "BodyArmour1")
     helm = next(s["additional_text"] for s in chase["inventory_slots"] if s["inventory_id"] == "Helm1")
     assert "Fire Resistance" in body and "Cold Resistance" in body and "Chaos Resistance" in body
     assert "Chaos Resistance" in helm
+
+
+def test_invoker_campaign_jewel_socket_legality():
+    """Act 1 allocates 0 jewel sockets/jewels; Acts 2-6 obey validate_campaign_jewel_socket_legality (<=1-mod standard jewel)."""
+    from sebbuild_poe2.invoker import sim as v7sim
+
+    geom = je.get_default_geometry()
+    v8 = json.loads(P.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
+    camp_jewels_raw = v8.get("campaign_jewels") or {}
+    asc_set = {nid for nid, nd in NODES.items() if str(nd.get("id") or "").startswith("Ascendancy")}
+
+    for act in range(1, 7):
+        fp = P.INVOKER_STAGES_DIR / f"Invoker_Dagger_Act_{act}.build"
+        doc = json.loads(fp.read_text())
+        reg_nids = [ID2NID[x["id"]] for x in doc["passives"] if ID2NID[x["id"]] not in asc_set]
+        jws = [v7sim.deserialize_jewel(d) for d in camp_jewels_raw.get(str(act), ())]
+        errs = val.validate_campaign_jewel_socket_legality(f"Act {act}", reg_nids, jws, geom=geom)
+        assert not errs, f"Invoker Act {act} campaign jewel legality failed: {errs}"
+        alloc_socks = sorted((n for n in reg_nids if geom.is_regular_jewel_socket(n)), key=int)
+        if act == 1:
+            assert alloc_socks == [] and jws == []
+        else:
+            assert sorted((j.socket_nid for j in jws), key=int) == alloc_socks
+            by_nid = {ID2NID[x["id"]]: x for x in doc["passives"]}
+            for jw in jws:
+                assert isinstance(jw, je.StandardRareJewel) and len(jw.mods) == 1
+                assert jw.socket_nid in by_nid and by_nid[jw.socket_nid].get("additional_text")
 
 
 def test_maa_pack_schema_zh_clean_and_legality():
@@ -278,7 +306,6 @@ def test_offline_rebuild_invoker_runs_and_validates(tmp_path: Path, monkeypatch:
     assert (tmp_inv_pob / "invoker.pob2.txt").is_file()
 
 
-@pytest.mark.xfail(strict=True, reason="Pending PR #22 Invoker v10.0.0 rebuild (hash parity vs committed v9.0.0)")
 def test_offline_rebuilds_are_deterministic_invoker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     committed_inv_stages = sorted(P.INVOKER_STAGES_DIR.glob("*.build"))
     tmp_inv_root, tmp_inv_stages, tmp_inv_pob = _run_invoker_offline_rebuild(tmp_path, monkeypatch)
