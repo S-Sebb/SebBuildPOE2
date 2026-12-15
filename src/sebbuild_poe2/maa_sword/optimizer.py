@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import concurrent.futures
 import dataclasses
 import functools
 import itertools
 import json
 import math
+import os
 import time
 from collections.abc import Iterable, Sequence
 
+from sebbuild_poe2.core import gem_meta as GM
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import mechanics as M
 from sebbuild_poe2.core import paths as _P
@@ -56,6 +59,313 @@ def _score_maa_passive_node(nid: str, eff_nodes: dict[str, dict], *, has_blood_m
         if rel.status == "architectural_miss":
             return -1e6
     return TA.score_node_boss_clear(pnode, prof).total_score
+
+
+@dataclasses.dataclass(frozen=True)
+class AttributeHygieneReport:
+    """Strict non-travel Attribute node hygiene report for one allocated passive set."""
+
+    attr_nodes: tuple[str, ...]
+    dead_end_attrs: tuple[str, ...]
+    redundant_attrs: tuple[str, ...]
+    zero_notable_sub_attrs: tuple[str, ...]
+
+    @property
+    def is_clean(self) -> bool:
+        return not (self.dead_end_attrs or self.redundant_attrs or self.zero_notable_sub_attrs)
+
+
+def _is_attr_node(nid: str, raw_nodes: dict[str, dict]) -> bool:
+    nd = raw_nodes.get(str(nid), {})
+    return nd.get("name") == "Attribute" or bool(nd.get("isGenericAttribute"))
+
+
+def audit_attribute_node_hygiene(
+    alloc_nodes: Iterable[str],
+    adj: dict[str, set[str]] | dict[str, list[str]],
+    raw_nodes: dict[str, dict],
+    *,
+    root: str = "50986",
+) -> AttributeHygieneReport:
+    """Audit an allocated passive set for non-travel Attribute nodes.
+
+    Checks all three strict user build-craft invariants:
+    1. `dead_end_attrs`: 0 Attribute leaves (`deg <= 1`) after iterative leaf peeling.
+    2. `redundant_attrs`: 0 cycle/redundant Attribute nodes (removable without disconnecting any non-Attribute node).
+    3. `zero_notable_sub_attrs`: 0 Attribute nodes whose subtree away from `root` has 0 notables/keystones/jewel sockets.
+    """
+    alloc_set = {str(n) for n in alloc_nodes} - {root}
+    s = alloc_set | {root}
+    attrs = tuple(sorted((n for n in alloc_set if _is_attr_node(n, raw_nodes)), key=int))
+
+    # 1. Iterative leaf peeling of dead-end Attribute nodes
+    cur = set(s)
+    dead_ends: list[str] = []
+    while True:
+        leaves = sorted(
+            (
+                n
+                for n in cur
+                if n != root and _is_attr_node(n, raw_nodes) and sum(1 for nb in adj.get(n, ()) if nb in cur) <= 1
+            ),
+            key=int,
+        )
+        if not leaves:
+            break
+        for lf in leaves:
+            dead_ends.append(lf)
+            cur.remove(lf)
+
+    dead_set = set(dead_ends)
+    non_attrs = {n for n in alloc_set if not _is_attr_node(n, raw_nodes)}
+    redundant: list[str] = []
+    zero_notable_sub: list[str] = []
+    for a in attrs:
+        if a in dead_set:
+            continue
+        rem = s - {a}
+        vis = {root}
+        q = [root]
+        for u in q:
+            for nb in adj.get(u, ()):
+                if nb in rem and nb not in vis:
+                    vis.add(nb)
+                    q.append(nb)
+        disc = rem - vis
+        if not (disc & non_attrs):
+            redundant.append(a)
+        elif not any(
+            raw_nodes.get(x, {}).get("isNotable")
+            or raw_nodes.get(x, {}).get("isKeystone")
+            or raw_nodes.get(x, {}).get("isJewelSocket")
+            for x in disc
+        ):
+            zero_notable_sub.append(a)
+
+    return AttributeHygieneReport(
+        attr_nodes=attrs,
+        dead_end_attrs=tuple(sorted(dead_ends, key=int)),
+        redundant_attrs=tuple(sorted(redundant, key=int)),
+        zero_notable_sub_attrs=tuple(sorted(zero_notable_sub, key=int)),
+    )
+
+
+def _pick_attr_clean_ws2_leaves(
+    alloc_list: list[str],
+    count: int,
+    root: str,
+    tg: v4.TreeGraph,
+    protected: set[str],
+    preferred: set[str],
+) -> list[str]:
+    """Peel `count` Set II leaves while keeping the remaining `shared` tree 100% Attribute-hygiene-clean."""
+    # First try PR.pick_ws_leaves directly — if the resulting `shared` passes hygiene cleanly, keep it!
+    cand = PR.pick_ws_leaves(alloc_list, count, root, tg.adj, protected=protected, preferred=preferred)
+    shared0 = set(alloc_list) - set(cand)
+    if (
+        verify_connected(shared0, root, tg.adj)
+        and audit_attribute_node_hygiene(shared0, tg.adj, tg.eff_nodes, root=root).is_clean
+    ):
+        return sorted(cand, key=int)
+
+    # Otherwise search clean sub-branch peels (peeling whole notable+small+travel twigs first so removing `ws2`
+    # NEVER leaves a 0-notable-subtree Attribute highway stranded in `shared`!).
+    cur = set(alloc_list)
+    peeled: list[str] = []
+    while len(peeled) < count:
+        rem = count - len(peeled)
+        s_root = cur | {root}
+        # Collect all removable connected subtrees of size 1..rem not touching `protected`
+        best_sub: list[str] | None = None
+        best_key: tuple[int, int, int, int, int] = (-10, -100, -10, -10, 0)
+        for u in sorted(cur - protected, key=int):
+            rem_g = s_root - {u}
+            vis = {root}
+            q = [root]
+            for x in q:
+                for nb in tg.adj.get(x, ()):
+                    if nb in rem_g and nb not in vis:
+                        vis.add(nb)
+                        q.append(nb)
+            sub = (rem_g - vis) | {u}
+            if len(sub) < 1 or len(sub) > rem or (sub & protected):
+                continue
+            nxt = cur - sub
+            rep = audit_attribute_node_hygiene(nxt, tg.adj, tg.eff_nodes, root=root)
+            is_clean = 1 if rep.is_clean else 0
+            bad_cnt = len(rep.dead_end_attrs) + len(rep.zero_notable_sub_attrs)
+            pref_cnt = sum(1 for x in sub if x in preferred)
+            key = (is_clean, -bad_cnt, pref_cnt, len(sub), -int(u))
+            if key > best_key:
+                best_key = key
+                best_sub = sorted(sub, key=int)
+        if best_sub is None:
+            break
+        cur -= set(best_sub)
+        peeled.extend(best_sub)
+    assert len(peeled) == count, f"Could only peel {len(peeled)}/{count} clean WS2 leaves"
+    assert verify_connected(cur, root, tg.adj), "Shared tree disconnected after peeling WS2!"
+    return sorted(peeled, key=int)
+
+
+def find_connected_ws1_clear_split(
+    alloc_nodes: Sequence[str],
+    ws_pts: int,
+    root: str,
+    tg: v4.TreeGraph,
+    js_set: set[str],
+    prefer_warcry: set[str],
+    *,
+    has_blood_magic: bool = True,
+    must_include_ws1: Iterable[str] = (),
+) -> tuple[list[str], list[str]]:
+    """Build a legal `(ws1_clear_nodes, ws2_boss_nodes)` split of size `ws_pts <= 30` (24 campaign + 6 Manifold Master).
+
+    - Peels `ws_pts` non-socket, non-keystone Set II bossing leaves (preferring Warcry/Boss/Crit/Empower nodes),
+      preserving 0 dead-end/redundant/zero-notable-subtree Attribute nodes in `shared`.
+    - Grows `ws_pts` connected Set I Clear nodes attached to the shared tree (optionally seeding from
+      `must_include_ws1` so constrained transitions like Early -> Mid drop 0 Set I nodes!), prioritizing
+      Movement Speed, Onslaught/Killed-Recently, AoE, and Clear Attack Speed while keeping Set I 100% Attribute-hygiene-clean.
+    """
+    if ws_pts < 1 or ws_pts > 30:
+        raise ValueError(f"ws_pts must be in 1..30 (24 campaign + 6 Manifold Master), got {ws_pts}")
+    alloc_list = sorted({str(n) for n in alloc_nodes}, key=int)
+    alloc_set = set(alloc_list)
+    seed_ws1 = {str(n) for n in must_include_ws1} - alloc_set
+    if len(seed_ws1) > ws_pts:
+        raise ValueError(f"must_include_ws1 ({len(seed_ws1)} nodes) exceeds ws_pts={ws_pts}")
+    ws1_seed_attach = {nb for u in seed_ws1 for nb in tg.adj.get(u, ()) if nb in alloc_set}
+    prot = set(js_set) | {u for u in alloc_list if tg.eff_nodes.get(u, {}).get("isKeystone")} | ws1_seed_attach
+    prof, parsed_map = _maa_tree_parsed(has_blood_magic)
+    boss_pref: set[str] = set(prefer_warcry)
+    for nid in alloc_list:
+        if nid in prot:
+            continue
+        pn = parsed_map.get(nid)
+        if pn is None:
+            continue
+        bd = TA.score_node_boss_clear(pn, prof)
+        if bd.boss_score > bd.clear_score + 0.5 and bd.defence_score <= 1.0:
+            boss_pref.add(nid)
+    ws2 = _pick_attr_clean_ws2_leaves(alloc_list, ws_pts, root, tg, prot, boss_pref)
+    shared = alloc_set - set(ws2)
+    assert verify_connected(shared, root, tg.adj), "Shared tree disconnected after peeling WS2!"
+
+    # Grow `ws_pts` connected Set I Clear nodes from the shared tree targeting MS / AoE / Clear AS / Killed-Recently
+    picked: set[str] = set()
+    if seed_ws1 and verify_connected(shared | seed_ws1, root, tg.adj):
+        picked.update(seed_ws1)
+    # Pre-find high-value clear notables within 6 hops of shared tree to guide multi-node branches!
+    dist_sh: dict[str, int] = {u: 0 for u in shared}
+    parent_sh: dict[str, str | None] = {u: None for u in shared}
+    dq = sorted(shared, key=int)
+    while dq:
+        u = dq.pop(0)
+        du = dist_sh[u]
+        if du >= 7:
+            continue
+        for nb in sorted(tg.adj.get(u, ()), key=int):
+            if nb not in dist_sh and nb not in alloc_set and nb != root:
+                en = tg.eff_nodes.get(nb, {})
+                if en.get("isJewelSocket") or en.get("isKeystone") or en.get("ascendancyId"):
+                    continue
+                dist_sh[nb] = du + 1
+                parent_sh[nb] = u
+                dq.append(nb)
+
+    _clear_val_cache: dict[str, float] = {}
+
+    def _clear_node_value(nid: str) -> float:
+        cached = _clear_val_cache.get(nid)
+        if cached is not None:
+            return cached
+        st, _ = v4.parse_v3_passive_stats([nid], tg.eff_nodes)
+        ms_v = st["inc_ms"] * 1.8 + st["killed_recently_ms"] * 1.1
+        aoe_v = st["inc_aoe"] * 0.35 + st["killed_recently_aoe"] * 0.25
+        as_v = st["inc_as"] * 0.9 + st["inc_skill_speed"] * 1.0 + st["killed_recently_as"] * 0.55
+        dmg_v = (
+            st["inc_attack"]
+            + st["inc_melee"]
+            + st["inc_sword"]
+            + st["inc_2h"]
+            + st["inc_phys"]
+            + st["inc_area_dmg"]
+            + st["inc_generic_dmg"]
+            + st["killed_recently_dmg"] * 0.6
+        ) * 0.14
+        crit_v = st["inc_crit"] * 0.08 + st["inc_crit_dmg"] * 0.12
+        extra_v = (st["extra_fire_from_phys"] + st["extra_fire_all"] + st["extra_light_from_phys"]) * 0.55
+        life_v = st["pct_life"] * 0.8 + st["flat_life"] * 0.02
+        bd = _score_maa_passive_node_breakdown(nid, has_blood_magic=has_blood_magic)
+        val_out = ms_v + aoe_v + as_v + dmg_v + crit_v + extra_v + life_v - bd.penalty_score
+        _clear_val_cache[nid] = val_out
+        return val_out
+
+    # Rank candidate clear branches (path to each reachable clear notable) by value/cost
+    while len(picked) < ws_pts:
+        rem = ws_pts - len(picked)
+        cur_base = shared | picked
+        # Recompute shortest paths from cur_base for remaining budget
+        d_cur: dict[str, int] = {u: 0 for u in cur_base}
+        p_cur: dict[str, str | None] = {u: None for u in cur_base}
+        q = sorted(cur_base, key=int)
+        max_h = min(6, rem)
+        while q:
+            u = q.pop(0)
+            du = d_cur[u]
+            if du >= max_h:
+                continue
+            for nb in sorted(tg.adj.get(u, ()), key=int):
+                if nb not in d_cur and nb not in alloc_set and nb not in picked and nb != root:
+                    en = tg.eff_nodes.get(nb, {})
+                    if en.get("isJewelSocket") or en.get("isKeystone") or en.get("ascendancyId"):
+                        continue
+                    d_cur[nb] = du + 1
+                    p_cur[nb] = u
+                    q.append(nb)
+
+        best_path: list[str] | None = None
+        best_ratio = -1e18
+        for target, dist in d_cur.items():
+            if dist <= 0 or dist > rem:
+                continue
+            if _is_attr_node(target, tg.eff_nodes) or _clear_node_value(target) <= 0.0:
+                continue
+            path: list[str] = []
+            cur_n: str | None = target
+            while cur_n is not None and cur_n not in cur_base:
+                path.append(cur_n)
+                cur_n = p_cur[cur_n]
+            if not path or len(path) > rem:
+                continue
+            val = sum(_clear_node_value(x) for x in path)
+            ratio = val / len(path)
+            if ratio < best_ratio - 1e-12:
+                continue
+            if (
+                math.isclose(ratio, best_ratio, rel_tol=1e-12)
+                and best_path is not None
+                and int(target) >= int(best_path[0])
+            ):
+                continue
+            # Never add a branch that creates a dead-end, redundant, or zero-notable-subtree Attribute node in Set I!
+            if any(_is_attr_node(x, tg.eff_nodes) for x in path):
+                if not tg.eff_nodes.get(target, {}).get("isNotable"):
+                    continue
+                if not audit_attribute_node_hygiene(cur_base | set(path), tg.adj, tg.eff_nodes, root=root).is_clean:
+                    continue
+            best_ratio = ratio
+            best_path = path
+        if not best_path:
+            break
+        picked.update(best_path)
+
+    assert len(picked) == ws_pts, f"Expected {ws_pts} Set I nodes, got {len(picked)}"
+    assert not (picked & alloc_set), "Set I nodes overlap Set II alloc_nodes!"
+    assert verify_connected(shared | picked, root, tg.adj), "Set I tree disconnected!"
+    rep1 = audit_attribute_node_hygiene(shared | picked, tg.adj, tg.eff_nodes, root=root)
+    assert rep1.is_clean, f"Set I failed attribute hygiene: {rep1}"
+    return sorted(picked, key=int), sorted(ws2, key=int)
 
 
 def find_connected_ws1_clear_6(shared_nodes: set[str], alloc_nodes: set[str], root: str, tg: v4.TreeGraph) -> list[str]:
@@ -145,18 +455,9 @@ def prune_tree_monotonically(
 def pick_leaf_ws2_6(
     alloc_nodes: list[str], root: str, tg: v4.TreeGraph, js_set: set[str], prefer_warcry: set[str]
 ) -> list[str]:
-    """Delegate Weapon Set II 6-leaf peeling to `core.progression.pick_ws_leaves`."""
+    """Peel 6 Set II leaves while keeping `shared` connected and 100% Attribute-hygiene-clean."""
     prot = set(js_set) | {u for u in alloc_nodes if tg.eff_nodes.get(u, {}).get("isKeystone")}
-    ws2 = PR.pick_ws_leaves(
-        alloc_nodes,
-        6,
-        root,
-        tg.adj,
-        protected=prot,
-        preferred=prefer_warcry,
-    )
-    assert verify_connected(set(alloc_nodes) - set(ws2), root, tg.adj), "Shared tree disconnected after peeling WS2!"
-    return sorted(ws2, key=int)
+    return _pick_attr_clean_ws2_leaves(list(alloc_nodes), 6, root, tg, prot, set(prefer_warcry))
 
 
 # ---------------------------------------------------------------------------
@@ -209,24 +510,348 @@ def _trim_leaves_for_disconnected(
     )
 
 
+# Tier survivability floors (Life, Static Phys Max Hit, Static Ele Max Hit, Static Chaos Max Hit)
+MAA_SURVIVABILITY_FLOORS: dict[str, tuple[float, float, float, float]] = {
+    "early": (2850.0, 5100.0, 11800.0, 7200.0),
+    "mid": (2900.0, 5250.0, 12100.0, 11600.0),
+    "late": (3050.0, 5500.0, 12800.0, 12200.0),
+    "chase": (3050.0, 5500.0, 12800.0, 12200.0),
+}
+
+
+def survivability_floor_violations(res: dict, tier: str | None = None) -> list[str]:
+    """Return every violated original `MAA_SURVIVABILITY_FLOORS` gate (empty list == 100% feasible)."""
+    tier_k = str(tier or res.get("tier") or "late").strip().lower()
+    f_life, f_pmh, f_emh, f_cmh = MAA_SURVIVABILITY_FLOORS[tier_k]
+    d = res["defenses"]
+    errs: list[str] = []
+    if float(d["life"]) < f_life:
+        errs.append(f"{tier_k} Life {d['life']} < floor {f_life:.0f}")
+    if float(d["static_phys_mh"]) < f_pmh:
+        errs.append(f"{tier_k} Phys MH {d['static_phys_mh']} < floor {f_pmh:.0f}")
+    if float(d["static_ele_mh"]) < f_emh:
+        errs.append(f"{tier_k} Ele MH {d['static_ele_mh']} < floor {f_emh:.0f}")
+    if float(d["static_chaos_mh"]) < f_cmh:
+        errs.append(f"{tier_k} Chaos MH {d['static_chaos_mh']} < floor {f_cmh:.0f}")
+    return errs
+
+
+def meets_survivability_floors(res: dict, tier: str | None = None) -> bool:
+    """True iff `res` clears EVERY original `MAA_SURVIVABILITY_FLOORS` gate with zero relaxation."""
+    return len(survivability_floor_violations(res, tier)) == 0
+
+
+def assert_survivability_floors_met(res: dict, tier: str | None = None) -> None:
+    """Hard-reject any final candidate that misses ANY survivability floor."""
+    errs = survivability_floor_violations(res, tier)
+    if errs:
+        raise ValueError("Survivability floor violation: " + "; ".join(errs))
+
+
 def _maa_loadout_objective(res: dict) -> float:
-    """Balanced Bossing + Clearing MAA objective using explicit `bossing` & `clearing` splits."""
+    """Honest TTK + Hard Survivability Floors + Clear DPS & Cyclone MS objective (Deep Audit 4 P0-1/P1-2).
+
+    - Optimizes **effective boss TTK DPS (`eff_dps_32m`)** (85% weight) + steady-state DPS (15% weight)
+      instead of post-ramp `steady_state_dps`, eliminating slow-ramp gimmick inflation.
+    - Enforces strong concave defence weights (Life, Phys/Ele/Chaos Max Hit) AND steep floor penalties
+      below tier survivability floors so Late/Chase are never fragile 2.8k-Life glass cannons.
+    - Gives real weight to map-clear DPS (`pack_clear_dps`) AND Cyclone spinning movement speed (`clear_cyc_ms_pct`).
+    """
     b = res.get("bossing") or {}
     c = res.get("clearing") or {}
     o = res["offense"]
     d = res["defenses"]
     m = res["mobility"]
+    tier_k = str(res.get("tier") or "late").strip().lower()
+
+    exp_ttk = max(1.0, float(b.get("exp_eff_dps_32m", o["exp"]["eff_dps_32m"])))
     exp_st = max(1.0, float(b.get("exp_steady_state_dps", o["exp"]["steady_state_dps"])))
+    life = max(1.0, float(d["life"]))
     phys_mh = max(1.0, float(d["static_phys_mh"]))
     ele_mh = max(1.0, float(d["static_ele_mh"]))
+    chaos_mh = max(1.0, float(d["static_chaos_mh"]))
     pack_clr = max(1.0, float(c.get("pack_clear_dps", o["clear_dps"])))
-    walk_ms = float(m["walk_ms_pct"])
+    clear_cyc_ms = float(c.get("clear_cyc_ms_pct", m.get("cyclone_ms_pct", m["walk_ms_pct"])))
+
+    f_life, f_pmh, f_emh, f_cmh = MAA_SURVIVABILITY_FLOORS.get(tier_k, (3000.0, 5400.0, 12500.0, 12000.0))
+    floor_pen = 0.0
+    if life < f_life:
+        floor_pen += 5.0 * ((f_life - life) / f_life)
+    if phys_mh < f_pmh:
+        floor_pen += 5.0 * ((f_pmh - phys_mh) / f_pmh)
+    if ele_mh < f_emh:
+        floor_pen += 3.0 * ((f_emh - ele_mh) / f_emh)
+    if chaos_mh < f_cmh:
+        floor_pen += 2.5 * ((f_cmh - chaos_mh) / f_cmh)
+
     return (
-        math.log(exp_st)
-        + 0.22 * math.log(phys_mh)
-        + 0.08 * math.log(ele_mh)
-        + 0.08 * math.log(pack_clr)
-        + 0.002 * walk_ms
+        0.85 * math.log(exp_ttk)
+        + 0.15 * math.log(exp_st)
+        + 0.22 * math.log(life)
+        + 0.42 * math.log(phys_mh)
+        + 0.22 * math.log(ele_mh)
+        + 0.14 * math.log(chaos_mh)
+        + 0.16 * math.log(pack_clr)
+        + 0.005 * clear_cyc_ms
+        - floor_pen
+    )
+
+
+def search_maa_supports(
+    tier: str,
+    bp: v4.V3Blueprint,
+    alloc_nodes: Sequence[str],
+    *,
+    ws2_nodes: Sequence[str] | None = None,
+    ws1_nodes: Sequence[str] | None = None,
+    items_override: list[v4.v2_mod.LiteralItem] | None = None,
+    jewel_loadout: Sequence[je.Jewel] | None = None,
+    disconnected_nodes: Sequence[str] | None = None,
+    amulet_anoint: str | None = None,
+    travel_allocs: dict[str, str] | None = None,
+    pool: concurrent.futures.ProcessPoolExecutor | None = None,
+) -> tuple[dict[str, tuple[str, ...]], dict]:
+    """Search Priority-1-verified, PoE2 1.0 Lineage-unique support combinations across all 5 active boss skills.
+
+    - Strictly excludes unobtainable legacy gems (`Bloodlust` has `legacy = true` / `Tier = 0` in PoE2 1.0 GGPK
+      `sup_str.lua:1155` & `Gems.lua:1137`) and gems absent from `core.gem_meta`.
+    - Strictly enforces PoE2 1.0 Lineage uniqueness (`<= 1` copy across all skills; `0` Lineage in Early & Mid).
+    - Validates every candidate skill bar via `core.gem_meta.validate_skill_bar_legality`!
+    """
+    t = tier.strip().lower()
+    char_lv = M.TIER_LEVELS[t.capitalize()]
+    allow_lineage = t in ("late", "chase")
+
+    # 1. Bloodied Blade & Sand Scour support candidates (Open Wound +15% Phys taken from ALL sources!)
+    if t == "early":
+        bb_cands = [
+            ("Rapid Attacks II", "Efficiency II"),
+            ("Rapid Attacks II", "Open Wound", "Efficiency II"),
+        ]
+        ss_cands = [
+            ("Rapid Attacks II", "Efficiency II"),
+            ("Rapid Attacks II", "Open Wound", "Efficiency II"),
+        ]
+    else:
+        bb_cands = [
+            ("Rapid Attacks II", "Heft"),
+            ("Rapid Attacks II", "Open Wound", "Heft"),
+            ("Rapid Attacks II", "Open Wound"),
+        ]
+        ss_cands = [
+            ("Rapid Attacks II", "Heft"),
+            ("Rapid Attacks II", "Open Wound", "Heft"),
+        ]
+
+    # 2. War Banner support candidates (Daresso's Passion 50% less Glory on Late/Chase!)
+    if t == "early":
+        wb_cands = [("Prolonged Duration I", "Magnified Area II")]
+    elif t == "mid":
+        wb_cands = [("Prolonged Duration II", "Magnified Area II")]
+    else:
+        wb_cands = [
+            ("Prolonged Duration II", "Magnified Area II"),
+            ("Daresso's Passion", "Prolonged Duration II", "Magnified Area II"),
+        ]
+
+    # 3. Worldcutter (5 supports) candidates
+    if t == "early":
+        wc_cands = [
+            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Heft", "Efficiency II"),
+            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Concentrated Area", "Efficiency II"),
+            ("Combo Finisher II", "Burgeon II", "Concentrated Area", "Heavy Swing", "Efficiency II"),
+            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Execute II", "Efficiency II"),
+            ("Combo Finisher II", "Close Combat II", "Concentrated Area", "Execute II", "Efficiency II"),
+            ("Combo Finisher II", "Burgeon II", "Concentrated Area", "Heft", "Efficiency II"),
+            ("Culmination II", "Burgeon II", "Close Combat II", "Concentrated Area", "Efficiency II"),
+        ]
+    elif t == "mid":
+        wc_cands = [
+            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Heavy Swing", "Heft"),
+            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Concentrated Area", "Heavy Swing"),
+            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Concentrated Area", "Heft"),
+            ("Combo Finisher II", "Burgeon II", "Concentrated Area", "Heavy Swing", "Execute II"),
+            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Concentrated Area", "Execute II"),
+            ("Combo Finisher II", "Close Combat II", "Concentrated Area", "Heavy Swing", "Execute II"),
+            ("Combo Finisher II", "Burgeon II", "Concentrated Area", "Brutality II", "Heavy Swing"),
+            ("Culmination II", "Burgeon II", "Close Combat II", "Concentrated Area", "Heavy Swing"),
+        ]
+    else:
+        wc_cands = [
+            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Vorana's Siege", "Atalui's Bloodletting"),
+            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Concentrated Area", "Atalui's Bloodletting"),
+            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Concentrated Area", "Rigwald's Ferocity"),
+            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Concentrated Area", "Rakiata's Flow"),
+            ("Combo Finisher II", "Burgeon II", "Concentrated Area", "Rakiata's Flow", "Rigwald's Ferocity"),
+            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Rakiata's Flow", "Rigwald's Ferocity"),
+            ("Combo Finisher II", "Burgeon II", "Concentrated Area", "Rigwald's Ferocity", "Atalui's Bloodletting"),
+            ("Combo Finisher II", "Burgeon II", "Concentrated Area", "Heavy Swing", "Atalui's Bloodletting"),
+            ("Combo Finisher II", "Burgeon II", "Concentrated Area", "Execute II", "Rigwald's Ferocity"),
+            ("Combo Finisher II", "Burgeon II", "Concentrated Area", "Execute II", "Rakiata's Flow"),
+            ("Combo Finisher II", "Close Combat II", "Concentrated Area", "Rakiata's Flow", "Rigwald's Ferocity"),
+            ("Combo Finisher II", "Burgeon II", "Concentrated Area", "Heavy Swing", "Rakiata's Flow"),
+            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Concentrated Area", "Heavy Swing"),
+            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Concentrated Area", "Execute II"),
+            ("Combo Finisher II", "Concentrated Area", "Heavy Swing", "Rakiata's Flow", "Atalui's Bloodletting"),
+            ("Culmination II", "Burgeon II", "Concentrated Area", "Rakiata's Flow", "Rigwald's Ferocity"),
+        ]
+
+    # 4. Sandblast (3-4 supports) candidates
+    sb_cands_base = [
+        ("Close Combat II", "Heft", "Magnified Area II"),
+        ("Close Combat II", "Concentrated Area", "Heavy Swing", "Heft"),
+        ("Close Combat II", "Concentrated Area", "Heavy Swing", "Execute II"),
+        ("Close Combat II", "Concentrated Area", "Brutality II", "Heavy Swing"),
+        ("Concentrated Area", "Heavy Swing", "Brutality II", "Execute II"),
+        ("Close Combat II", "Concentrated Area", "Heft", "Execute II"),
+    ]
+    if allow_lineage:
+        sb_cands_base.extend(
+            [
+                ("Close Combat II", "Concentrated Area", "Heavy Swing", "Atalui's Bloodletting"),
+                ("Close Combat II", "Concentrated Area", "Heavy Swing", "Rigwald's Ferocity"),
+                ("Close Combat II", "Concentrated Area", "Heavy Swing", "Rakiata's Flow"),
+            ]
+        )
+
+    def _is_bar_legal(wc_s, sb_s, bb_s, ss_s, wb_s) -> bool:
+        bar = [
+            ("Worldcutter", list(wc_s)),
+            ("Sandblast", list(sb_s)),
+            ("Bloodied Blade", list(bb_s)),
+            ("Sand Scour", list(ss_s)),
+            ("War Banner", list(wb_s)),
+        ]
+        if not allow_lineage:
+            for _, slist in bar:
+                for sn in slist:
+                    if GM.get_gem_meta(sn).is_lineage:
+                        return False
+        errs = GM.validate_skill_bar_legality(bar, char_lv=char_lv, max_lineage_count=1)
+        return len(errs) == 0
+
+    def _eval_cfg(wc_s, sb_s, bb_s, ss_s, wb_s) -> tuple[float, dict | None]:
+        if not _is_bar_legal(wc_s, sb_s, bb_s, ss_s, wb_s):
+            return -1e18, None
+        bp_try = dataclasses.replace(
+            bp,
+            wc_supports=wc_s,
+            sb_supports=sb_s,
+            bb_supports=bb_s,
+            ss_supports=ss_s,
+            wb_supports=wb_s,
+            chase_use_atalui=("Atalui's Bloodletting" in wc_s),
+        )
+        try:
+            r = v4.simulate_v3_build_tier(
+                bp_try,
+                t,
+                fixed_alloc_nodes=alloc_nodes,
+                travel_allocs_override=travel_allocs,
+                ws2_nodes_override=ws2_nodes,
+                ws1_nodes_override=ws1_nodes,
+                items_override=items_override,
+                jewel_loadout=jewel_loadout,
+                disconnected_nodes=disconnected_nodes,
+                amulet_anoint=amulet_anoint,
+                enforce_price_cap=False,
+            )
+        except (ValueError, AssertionError):
+            return -1e18, None
+        if not r["offense"]["sustain_detail"].get("sustain_ok", False):
+            return -1e18, None
+        if r["spirit"]["used"] > r["spirit"]["total"]:
+            return -1e18, None
+        return _maa_loadout_objective(r), r
+
+    eval_cache: dict[tuple, tuple[float, dict | None]] = {}
+
+    def _eval_batch(
+        cfgs: list[tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...], tuple[str, ...], tuple[str, ...]]],
+    ) -> list[
+        tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...], tuple[str, ...], tuple[str, ...], float, dict | None]
+    ]:
+        to_run: list[tuple[int, tuple]] = []
+        for idx_c, cfg in enumerate(cfgs):
+            if cfg in eval_cache:
+                continue
+            if not _is_bar_legal(*cfg):
+                eval_cache[cfg] = (-1e18, None)
+                continue
+            to_run.append((idx_c, cfg))
+        if to_run:
+            if pool is not None and travel_allocs is None and len(to_run) > 1:
+                tasks = [
+                    (
+                        i,
+                        dataclasses.replace(
+                            bp,
+                            wc_supports=cfg[0],
+                            sb_supports=cfg[1],
+                            bb_supports=cfg[2],
+                            ss_supports=cfg[3],
+                            wb_supports=cfg[4],
+                            chase_use_atalui=("Atalui's Bloodletting" in cfg[0]),
+                        ),
+                        t,
+                        alloc_nodes,
+                        ws2_nodes,
+                        ws1_nodes,
+                        items_override,
+                        jewel_loadout,
+                        disconnected_nodes,
+                        amulet_anoint,
+                    )
+                    for i, (_, cfg) in enumerate(to_run)
+                ]
+                for i, rk, r_out in pool.map(_eval_sim_worker, tasks):
+                    cfg = to_run[i][1]
+                    if r_out is not None and rk[0] == 1:
+                        eval_cache[cfg] = (_maa_loadout_objective(r_out), r_out)
+                    else:
+                        eval_cache[cfg] = (-1e18, None)
+            else:
+                for _, cfg in to_run:
+                    eval_cache[cfg] = _eval_cfg(*cfg)
+        return [(*cfg, eval_cache[cfg][0], eval_cache[cfg][1]) for cfg in cfgs]
+
+    # Coordinate-ascent search over (bb/ss, wb, wc, sb) with 2 full sweeps -> fast & thorough!
+    best_bb = bb_cands[0]
+    best_ss = ss_cands[0]
+    best_wb = wb_cands[-1]
+    best_wc = wc_cands[0]
+    best_sb = sb_cands_base[0]
+    best_sc, best_res = _eval_cfg(best_wc, best_sb, best_bb, best_ss, best_wb)
+    eval_cache[(best_wc, best_sb, best_bb, best_ss, best_wb)] = (best_sc, best_res)
+
+    for _sweep in range(2):
+        # Sweep Worldcutter + War Banner jointly
+        wb_wc_batch = [(wc_s, best_sb, best_bb, best_ss, wb_s) for wb_s in wb_cands for wc_s in wc_cands]
+        for wc_s, _, _, _, wb_s, sc, r in _eval_batch(wb_wc_batch):
+            if sc > best_sc and r is not None:
+                best_sc, best_res, best_wc, best_wb = sc, r, wc_s, wb_s
+        # Sweep Bloodied Blade + Sand Scour (Open Wound)
+        bb_ss_batch = [(best_wc, best_sb, bb_s, ss_s, best_wb) for bb_s in bb_cands for ss_s in ss_cands]
+        for _, _, bb_s, ss_s, _, sc, r in _eval_batch(bb_ss_batch):
+            if sc > best_sc and r is not None:
+                best_sc, best_res, best_bb, best_ss = sc, r, bb_s, ss_s
+        # Sweep Sandblast (respecting Lineage uniqueness against winning WC/WB!)
+        sb_batch = [(best_wc, sb_s, best_bb, best_ss, best_wb) for sb_s in sb_cands_base]
+        for _, sb_s, _, _, _, sc, r in _eval_batch(sb_batch):
+            if sc > best_sc and r is not None:
+                best_sc, best_res, best_sb = sc, r, sb_s
+
+    if best_res is None:
+        raise RuntimeError(f"search_maa_supports: no legal sustaining support combo found for tier={tier!r}")
+    return (
+        {
+            "Worldcutter": best_wc,
+            "Sandblast": best_sb,
+            "Bloodied Blade": best_bb,
+            "Sand Scour": best_ss,
+            "War Banner": best_wb,
+        },
+        best_res,
     )
 
 
@@ -343,6 +968,21 @@ def _repair_ws1_travel_allocs(
     return repaired
 
 
+def _score_maa_sim_notable(nid: str, eff_nodes: dict[str, dict], *, has_blood_magic: bool = True) -> float:
+    """Simulator-grounded notable score on the exact same scale as `_proxy_score_jewel`."""
+    if str(nid) not in eff_nodes:
+        return -1e9
+    prof, parsed_map = _maa_tree_parsed(has_blood_magic)
+    pnode = parsed_map.get(str(nid))
+    if (
+        pnode is not None
+        and pnode.kind == "notable"
+        and TA.classify_node_relevance(pnode, prof, node_id=str(nid)).status == "architectural_miss"
+    ):
+        return -1e6
+    return v4.score_maa_notable_utility(str(nid), eff_nodes, has_blood_magic=has_blood_magic)
+
+
 def _proxy_score_jewel(
     jewel: je.Jewel,
     disc_nodes: Sequence[str],
@@ -363,19 +1003,19 @@ def _proxy_score_jewel(
         return (
             -10.0
             if not disc_nodes
-            else sum(_score_maa_passive_node(n, eff_nodes, has_blood_magic=has_blood_magic) - 10.0 for n in disc_nodes)
+            else sum(_score_maa_sim_notable(n, eff_nodes, has_blood_magic=has_blood_magic) - 5.0 for n in disc_nodes)
         )
     if isinstance(jewel, je.ControlledMetamorphosisJewel):
         if not disc_nodes:
             return -10.0
         return (
-            sum(_score_maa_passive_node(n, eff_nodes, has_blood_magic=has_blood_magic) - 10.0 for n in disc_nodes)
+            sum(_score_maa_sim_notable(n, eff_nodes, has_blood_magic=has_blood_magic) - 5.0 for n in disc_nodes)
             - abs(jewel.all_ele_res_penalty) * 0.25
         )
     if isinstance(jewel, je.MegalomaniacJewel):
         meval = je.evaluate_megalomaniac(jewel, alloc_set, geom, amulet_anoint=amulet_anoint_nid)
         return sum(
-            _score_maa_passive_node(nid, eff_nodes, has_blood_magic=has_blood_magic) for nid in meval.newly_granted_nids
+            _score_maa_sim_notable(nid, eff_nodes, has_blood_magic=has_blood_magic) for nid in meval.newly_granted_nids
         )
     if isinstance(jewel, je.FleshCrucibleJewel):
         ks = geom.canonical_keystone_name(jewel.keystone_name)
@@ -501,6 +1141,8 @@ def _generate_maa_socket_candidates(
         ("Ruby", (("max_rage", "prefix"), ("inc_empowered", "prefix"), ("inc_crit_dmg", "suffix"))),
         ("Ruby", (("max_rage", "prefix"), ("inc_melee", "prefix"), ("inc_crit_dmg", "suffix"))),
         ("Ruby", (("max_rage", "prefix"), ("inc_empowered", "prefix"), ("inc_life_leeched", "suffix"))),
+        ("Ruby", (("inc_melee", "prefix"), ("inc_empowered", "prefix"), ("inc_life_leeched", "suffix"))),
+        ("Ruby", (("inc_empowered", "prefix"), ("inc_crit_dmg", "suffix"), ("inc_life_leeched", "suffix"))),
         ("Ruby", (("inc_sword", "prefix"), ("inc_crit_dmg", "suffix"), ("warcry_cdr", "suffix"))),
         ("Ruby", (("max_rage", "prefix"), ("inc_empowered", "prefix"), ("rage_on_melee_hit", "suffix"))),
         ("Emerald", (("inc_attack", "prefix"), ("inc_as", "suffix"), ("inc_crit_dmg", "suffix"))),
@@ -628,6 +1270,7 @@ def _generate_maa_socket_candidates(
 
     for k1, k2 in (
         ("small_flat_life", "small_chaos_res"),
+        ("small_flat_life", "notable_spirit"),
         ("notable_extra_fire", "small_flat_life"),
         ("notable_extra_chaos", "small_flat_life"),
         ("notable_extra_fire", "notable_pct_str"),
@@ -635,6 +1278,7 @@ def _generate_maa_socket_candidates(
         ("notable_extra_fire", "notable_extra_chaos"),
         ("notable_extra_fire", "notable_extra_cold"),
         ("notable_extra_fire", "notable_spirit"),
+        ("notable_extra_chaos", "notable_spirit"),
     ):
         _add_if_legal(je.AgainstTheDarknessJewel(socket_nid, (_atd_roll(k1), _atd_roll(k2))))
 
@@ -654,11 +1298,14 @@ def _generate_maa_socket_candidates(
         (("extra_fire", "armour_body_armour"), ("crit_damage_bonus", "damaging_ailments_faster")),
         (("attack_speed_presence", "extra_fire"), ("crit_damage_bonus", "life_regen_rate")),
         (("attack_speed_presence", "instant_leech"), ("crit_damage_bonus", "damaging_ailments_faster")),
+        (("attack_speed_presence", "instant_leech"), ("crit_damage_bonus", "life_regen_rate")),
         (("attack_speed_presence", "instant_leech"), ("crit_damage_bonus", "attack_speed")),
+        (("extra_fire", "instant_leech"), ("crit_damage_bonus", "life_regen_rate")),
         (("extra_fire", "instant_leech"), ("crit_damage_bonus", "attack_speed")),
         (("attack_speed_presence", "extra_fire"), ("crit_damage_bonus", "attack_speed")),
         (("attack_speed_presence", "skill_speed"), ("crit_damage_bonus", "attack_speed")),
         (("extra_fire", "extra_chaos"), ("crit_damage_bonus", "attack_speed")),
+        (("extra_fire", "extra_chaos"), ("crit_damage_bonus", "life_regen_rate")),
         (("attack_speed_presence", "extra_fire"), ("crit_damage_bonus", "rage_on_melee_hit")),
     ):
         _add_if_legal(
@@ -669,39 +1316,36 @@ def _generate_maa_socket_candidates(
             )
         )
 
-    # 6. Megalomaniac (ranked via whole-tree audited `_score_maa_passive_node`)
-    anoint_pool: list[tuple[float, str, str]] = []
-    for nid, nobj in geom.anointable_notables.items():
-        if nid in alloc_set or (amulet_anoint_nid and nid == amulet_anoint_nid):
-            continue
-        nst, _ = v4.parse_v3_passive_stats([nid], eff_nodes)
-        if has_blood_magic and nst.get("chaos_res", 0.0) < 0.0 and raw_chaos_margin + nst["chaos_res"] < 0.0:
-            continue
-        min_e_res = min(nst.get("fire_res", 0.0), nst.get("cold_res", 0.0), nst.get("light_res", 0.0))
-        if min_e_res < 0.0 and raw_ele_margin + min_e_res < 0.0:
-            continue
-        sc = _score_maa_passive_node(nid, eff_nodes, has_blood_magic=has_blood_magic)
-        if sc >= 15.0:
-            anoint_pool.append((sc, nid, str(nobj["name"])))
-    anoint_pool.sort(key=lambda x: (-x[0], int(x[1])))
-    top_nids = [nid for _, nid, _ in anoint_pool[:12]]
-    meta_nids = {
-        geom.resolve_anointable_notable_nid(nm)
-        for nm in v4.MAA_META_NOTABLES
-        if nm in geom.anointable_notable_names and nm not in geom.ambiguous_anointable_notable_names
-    }
-    good_nids = {
-        geom.resolve_anointable_notable_nid(nm)
-        for nm in v4.MAA_GOOD_NOTABLES
-        if nm in geom.anointable_notable_names and nm not in geom.ambiguous_anointable_notable_names
-    }
-    off_meta_nids = [nid for _, nid, _ in anoint_pool if nid not in meta_nids and nid not in good_nids][:6]
-    good_only_nids = [nid for _, nid, _ in anoint_pool if nid in good_nids and nid not in meta_nids][:6]
-    mega_pool = list(dict.fromkeys(top_nids[:6] + good_only_nids[:4] + off_meta_nids[:4]))
-    for pair in itertools.combinations(mega_pool[:10], 2):
-        _add_if_legal(je.MegalomaniacJewel(pair, socket_nid))
-    for tri in itertools.combinations(mega_pool[:8], 3):
-        _add_if_legal(je.MegalomaniacJewel(tri, socket_nid))
+    # 6. Megalomaniac (honestly priced + tier-scarcity gated: Early <= 1 useful, Mid <= 2, Late/Chase <= 3)
+    max_useful_mega = v4.MAA_MEGALOMANIAC_MAX_USEFUL_BY_TIER.get(tier, 3)
+    if max_useful_mega >= 2:
+        anoint_pool: list[tuple[float, str, str]] = []
+        for nid, nobj in geom.anointable_notables.items():
+            if nid in alloc_set or (amulet_anoint_nid and nid == amulet_anoint_nid):
+                continue
+            nst, _ = v4.parse_v3_passive_stats([nid], eff_nodes)
+            if has_blood_magic and nst.get("chaos_res", 0.0) < 0.0 and raw_chaos_margin + nst["chaos_res"] < 0.0:
+                continue
+            min_e_res = min(nst.get("fire_res", 0.0), nst.get("cold_res", 0.0), nst.get("light_res", 0.0))
+            if min_e_res < 0.0 and raw_ele_margin + min_e_res < 0.0:
+                continue
+            sc = _score_maa_sim_notable(nid, eff_nodes, has_blood_magic=has_blood_magic)
+            if sc >= 8.0:
+                anoint_pool.append((sc, nid, str(nobj["name"])))
+        anoint_pool.sort(key=lambda x: (-x[0], int(x[1])))
+        top_nids = [nid for _, nid, _ in anoint_pool[:12]]
+        meta_nids = {
+            geom.resolve_anointable_notable_nid(nm)
+            for nm in v4.MAA_META_NOTABLES
+            if nm in geom.anointable_notable_names and nm not in geom.ambiguous_anointable_notable_names
+        }
+        good_only_nids = [nid for _, nid, _ in anoint_pool if nid not in meta_nids][:8]
+        mega_pool = list(dict.fromkeys(top_nids[:4] + good_only_nids[:4] + top_nids[4:8] + good_only_nids[4:6]))
+        for pair in itertools.combinations(mega_pool[:10], 2):
+            _add_if_legal(je.MegalomaniacJewel(pair, socket_nid))
+        if max_useful_mega >= 3:
+            for tri in itertools.combinations(mega_pool[:8], 3):
+                _add_if_legal(je.MegalomaniacJewel(tri, socket_nid))
 
     # 7. Flesh Crucible (penalty roll capped via `TOH.realistic_roll_value(..., higher_is_better=False)`)
     fc_pen_types: tuple[str, ...] = ("less_mana", "less_defences") if has_blood_magic else ("less_defences", "less_ms")
@@ -725,12 +1369,12 @@ def _generate_maa_socket_candidates(
                 if nid not in alloc_set and (amulet_anoint_nid is None or nid != amulet_anoint_nid)
             ]
             scored_n = sorted(
-                ((_score_maa_passive_node(nid, eff_nodes, has_blood_magic=has_blood_magic), nid) for nid in cand_nodes),
+                ((_score_maa_sim_notable(nid, eff_nodes, has_blood_magic=has_blood_magic), nid) for nid in cand_nodes),
                 key=lambda x: (-x[0], int(x[1])),
             )
-            good_picks = [(sc, nid) for sc, nid in scored_n if sc > 15.0][:eff_max_disc]
+            good_picks = [(sc, nid) for sc, nid in scored_n if sc > 6.0][:eff_max_disc]
             if good_picks:
-                fn_ranked.append((sum(sc - 10.0 for sc, _ in good_picks), ks_nm, tuple(nid for _, nid in good_picks)))
+                fn_ranked.append((sum(sc - 5.0 for sc, _ in good_picks), ks_nm, tuple(nid for _, nid in good_picks)))
             if required_disconnected_nodes:
                 req_in_ks = sorted(required_disconnected_nodes & set(cand_nodes), key=int)
                 if req_in_ks and len(req_in_ks) <= eff_max_disc:
@@ -758,12 +1402,12 @@ def _generate_maa_socket_candidates(
                 ]
                 scored_n = sorted(
                     (
-                        (_score_maa_passive_node(nid, eff_nodes, has_blood_magic=has_blood_magic), nid)
+                        (_score_maa_sim_notable(nid, eff_nodes, has_blood_magic=has_blood_magic), nid)
                         for nid in ring_nodes
                     ),
                     key=lambda x: (-x[0], int(x[1])),
                 )
-                good_picks = [(sc, nid) for sc, nid in scored_n if sc > 15.0][:eff_max_disc]
+                good_picks = [(sc, nid) for sc, nid in scored_n if sc > 6.0][:eff_max_disc]
                 req_in_ring = (
                     sorted(required_disconnected_nodes & set(ring_nodes), key=int)
                     if required_disconnected_nodes
@@ -779,7 +1423,7 @@ def _generate_maa_socket_candidates(
                         if good_picks:
                             cm_ranked.append(
                                 (
-                                    sum(sc - 10.0 for sc, _ in good_picks) - abs(pen) * 0.25,
+                                    sum(sc - 5.0 for sc, _ in good_picks) - abs(pen) * 0.25,
                                     r_nm,
                                     pen,
                                     tuple(nid for _, nid in good_picks),
@@ -833,6 +1477,13 @@ def _generate_maa_socket_candidates(
     for fam in sorted(scored_by_fam):
         scored_by_fam[fam].sort(key=lambda c: (-c.proxy_score, c.price_div))
         _keep(scored_by_fam[fam][0])
+        if len(scored_by_fam[fam]) > 1 and fam in (
+            "heart_of_the_well",
+            "time_lost",
+            "standard_rare",
+            "against_the_darkness",
+        ):
+            _keep(scored_by_fam[fam][1])
     all_rem = [c for fam, lst in scored_by_fam.items() for c in lst[1:]]
     all_rem.sort(key=lambda c: (-c.proxy_score, c.price_div))
     for c in all_rem:
@@ -863,11 +1514,16 @@ def optimize_maa_jewels(
     ws1_nodes: Sequence[str] | None = None,
     prior_stage_nodes: Iterable[str] | None = None,
     prior_disconnected_nodes: Iterable[str] | None = None,
+    prior_ws1_nodes: Iterable[str] | None = None,
+    prior_travel_allocs: dict[str, str] | None = None,
+    respec_transition: str | None = None,
     amulet_anoint: str | None = None,
     allow_disconnected: bool = True,
     max_disconnected_picks: int = 3,
     beam_width_per_socket: int = 9,
     max_evals: int | None = None,
+    enforce_survivability_floors: bool = True,
+    pool: concurrent.futures.ProcessPoolExecutor | None = None,
 ) -> MAAJewelOptimizationResult:
     """Deterministically optimize MAA jewel loadouts across all 9 families under exact PoE2 1.0 gates."""
     geom = je.get_default_geometry()
@@ -975,13 +1631,27 @@ def optimize_maa_jewels(
         for cands in per_socket_cands
     ]
 
-    k_comb = 6 if len(sockets) <= 2 else 4
+    k_comb = 8 if len(sockets) <= 2 else 7
     beam_lists: list[list[_JewelCandidate]] = []
     for idx_s, cands in enumerate(per_socket_cands):
-        sub_b = list(cands[:k_comb])
+        # Guarantee family diversity in `beam_lists` so multi-family combinations (e.g. Prism + HotW + Time-Lost)
+        # are ALWAYS explored rather than crowded out by a single family.
+        sub_b: list[_JewelCandidate] = []
+        seen_b: set[int] = set()
+        seen_fams: set[str] = set()
+        for c in cands:
+            if c.jewel.family not in seen_fams:
+                seen_fams.add(c.jewel.family)
+                sub_b.append(c)
+                seen_b.add(id(c))
+        for c in cands:
+            if len(sub_b) >= max(k_comb, len(seen_fams)):
+                break
+            if id(c) not in seen_b:
+                sub_b.append(c)
+                seen_b.add(id(c))
         if prior_disc_req:
-            seen_b = {id(c) for c in sub_b}
-            for c in cands[k_comb:]:
+            for c in cands:
                 if (set(c.disconnected_nodes) & prior_disc_req) and id(c) not in seen_b:
                     sub_b.append(c)
                     seen_b.add(id(c))
@@ -1059,9 +1729,17 @@ def optimize_maa_jewels(
     best_payload = None
     family_best: dict[str, dict[str, object]] = {}
     evaluated = 0
-    reject_counts = {"sim_exc": 0, "ws1_attr": 0, "sustain": 0, "spirit": 0}
+    reject_counts = {"sim_exc": 0, "ws1_attr": 0, "sustain": 0, "spirit": 0, "respec": 0, "floor": 0}
     sample_exc = ""
+    prior_complete: set[str] | None = None
+    if respec_transition is not None and prior_stage_nodes is not None:
+        prior_complete = (
+            {str(n) for n in prior_stage_nodes}
+            | {str(n) for n in (prior_disconnected_nodes or ())}
+            | {str(n) for n in (prior_ws1_nodes or ())}
+        ) - {root_node}
 
+    prepared: list[tuple[tuple[je.Jewel, ...], tuple[str, ...], list[str]]] = []
     for combo in ordered_combos:
         jewels_t = tuple(c.jewel for c in combo)
         disc_t = tuple(sorted({n for c in combo for n in c.disconnected_nodes}, key=int))
@@ -1070,25 +1748,50 @@ def optimize_maa_jewels(
         trimmed = _trim_leaves_for_disconnected(alloc_base, len(disc_t), root_node, tg, protected)
         if trimmed is None:
             continue
-        evaluated += 1
-        try:
-            res = v4.simulate_v3_build_tier(
-                bp,
-                tier,
-                fixed_alloc_nodes=trimmed,
-                ws2_nodes_override=ws2_list,
-                ws1_nodes_override=ws1_list,
-                items_override=items,
-                jewel_loadout=jewels_t,
-                disconnected_nodes=disc_t,
-                amulet_anoint=amulet_anoint,
-                enforce_price_cap=True,
-            )
-        except (ValueError, AssertionError) as exc:
+        if prior_complete is not None and respec_transition is not None:
+            cur_complete = (set(trimmed) | set(disc_t) | set(ws1_list or ())) - {root_node}
+            lim_t = M.STAGE_RESPEC_LIMITS[M._canon_transition(respec_transition)]
+            if lim_t is not None and len(prior_complete - cur_complete) > lim_t:
+                reject_counts["respec"] += 1
+                continue
+        prepared.append((jewels_t, disc_t, trimmed))
+
+    evaluated = len(prepared)
+    if pool is not None and len(prepared) > 1:
+        j_tasks = [
+            (i, bp, tier, trimmed, ws2_list, ws1_list, items, jewels_t, disc_t, amulet_anoint)
+            for i, (jewels_t, disc_t, trimmed) in enumerate(prepared)
+        ]
+        sim_results_par: list[tuple[dict | None, str]] = [(None, "")] * len(prepared)
+        for i, _rk, r_out in pool.map(_eval_sim_worker, j_tasks):
+            sim_results_par[i] = (r_out, "" if r_out is not None else "sim_exc")
+    else:
+        sim_results_par = []
+        for jewels_t, disc_t, trimmed in prepared:
+            try:
+                r_seq = v4.simulate_v3_build_tier(
+                    bp,
+                    tier,
+                    fixed_alloc_nodes=trimmed,
+                    ws2_nodes_override=ws2_list,
+                    ws1_nodes_override=ws1_list,
+                    items_override=items,
+                    jewel_loadout=jewels_t,
+                    disconnected_nodes=disc_t,
+                    amulet_anoint=amulet_anoint,
+                    enforce_price_cap=True,
+                )
+                sim_results_par.append((r_seq, ""))
+            except (ValueError, AssertionError) as exc:
+                sim_results_par.append((None, str(exc)))
+
+    for (jewels_t, disc_t, trimmed), (res_opt, exc_msg) in zip(prepared, sim_results_par, strict=True):
+        if res_opt is None:
             reject_counts["sim_exc"] += 1
             if not sample_exc:
-                sample_exc = str(exc)
+                sample_exc = exc_msg
             continue
+        res = res_opt
 
         repaired = _repair_ws1_travel_allocs(
             res,
@@ -1113,6 +1816,25 @@ def optimize_maa_jewels(
             continue
         if res["spirit"]["used"] > res["spirit"]["total"]:
             reject_counts["spirit"] += 1
+            continue
+        if prior_complete is not None and respec_transition is not None:
+            cur_complete = (set(res["alloc_nodes"]) | set(disc_t) | set(ws1_list or ())) - {root_node}
+            cur_tmap = dict(res["travel_allocs"])
+            for k_w1, v_w1 in (res.get("ws1_travel_allocs") or {}).items():
+                cur_tmap[k_w1] = v_w1
+            rep_c = M.measure_stage_respec(
+                prior_complete,
+                cur_complete,
+                prior_travel_allocs if prior_travel_allocs is not None else None,
+                cur_tmap if prior_travel_allocs is not None else None,
+            )
+            try:
+                M.assert_stage_respec_legal(respec_transition, rep_c)
+            except M.StageRespecError:
+                reject_counts["respec"] += 1
+                continue
+        if enforce_survivability_floors and not meets_survivability_floors(res, tier):
+            reject_counts["floor"] += 1
             continue
 
         sc = _maa_loadout_objective(res)
@@ -1154,161 +1876,918 @@ def optimize_maa_jewels(
     )
 
 
-def main() -> None:
-    t0 = time.time()
-    build_ver = get_build_manifest("maa_sword_zh_tw").version
+# ---------------------------------------------------------------------------
+# Full Production End-to-End MAA Optimizer (`sebbuild optimize maa`)
+# ---------------------------------------------------------------------------
+
+_MAA_ASC_FULL_12: tuple[str, ...] = (
+    "34463",
+    "50042",
+    "8478",
+    "32805",
+    "49122",
+    "45394",
+    "30726",
+    "1276",
+    "57008",
+    "27144",
+    "34566",
+    "49874",
+)
+
+_MAA_CURATED_ANOINTS: tuple[str, ...] = (
+    "Greatsword",
+    "Burning Strikes",
+    "Honed Blade",
+    "Direct Approach",
+    "Deep Breathing",
+    "Overwhelming Strike",
+    "Hale Heart",
+    "Relentless",
+    "Brutal",
+    "Heavy Blade",
+    "Cruel Methods",
+    "Beef",
+    "Savagery",
+    "Barbaric Strength",
+    "Lust for Carnage",
+    "Fast Metabolism",
+    "Juggernaut",
+    "Combat Prowess",
+)
+
+
+def _eval_rank_key(res: dict | None, tier: str) -> tuple[int, int, float]:
+    """Strict feasibility-first ranking key: (sustain_and_spirit_ok, floors_ok, objective)."""
+    if res is None:
+        return (0, 0, -1e18)
+    sus_ok = (
+        1
+        if (
+            res["offense"]["sustain_detail"].get("sustain_ok", False)
+            and res["spirit"]["used"] <= res["spirit"]["total"]
+        )
+        else 0
+    )
+    fl_ok = 1 if (sus_ok and meets_survivability_floors(res, tier)) else 0
+    return (sus_ok, fl_ok, _maa_loadout_objective(res))
+
+
+def _seed_sim_worker(args: tuple) -> tuple[str, str, tuple[int, int, float], list[str]]:
+    """Top-level picklable worker for parallel Karui lesson + initial tree seed generation."""
+    kl, tier, items, anoint_nm = args
+    bp = _build_maa_base_blueprint(kl, is_v7=(tier in ("late", "chase")))
+    r = v4.simulate_v3_build_tier(
+        bp,
+        tier,
+        ws2_nodes_override=[],
+        ws1_nodes_override=[],
+        items_override=items,
+        amulet_anoint=anoint_nm,
+    )
+    return kl, tier, _eval_rank_key(r, tier), list(r["alloc_nodes"])
+
+
+def _eval_sim_worker(args: tuple) -> tuple[int, tuple[int, int, float], dict | None]:
+    """Top-level picklable worker for parallel `ProcessPoolExecutor` candidate evaluation."""
+    idx, bp, tier, alloc_nodes, ws2_nodes, ws1_nodes, items, jewels, disc_nodes, amulet_anoint = args
+    try:
+        r = v4.simulate_v3_build_tier(
+            bp,
+            tier,
+            fixed_alloc_nodes=list(alloc_nodes),
+            ws2_nodes_override=list(ws2_nodes) if ws2_nodes is not None else None,
+            ws1_nodes_override=list(ws1_nodes) if ws1_nodes is not None else None,
+            items_override=items,
+            jewel_loadout=jewels,
+            disconnected_nodes=disc_nodes,
+            amulet_anoint=amulet_anoint,
+            enforce_price_cap=bool(jewels),
+        )
+        return idx, _eval_rank_key(r, tier), r
+    except (ValueError, AssertionError):
+        return idx, (0, 0, -1e18), None
+
+
+def _cleanup_non_travel_attrs(
+    alloc_nodes: Sequence[str],
+    budget: int,
+    root: str,
+    tg: v4.TreeGraph,
+    *,
+    has_blood_magic: bool,
+    protected: set[str],
+    prior_complete: set[str] | None = None,
+    max_removals: int | None = None,
+) -> list[str]:
+    """Eliminate all dead-end, redundant-cycle, and 0-notable-subtree Attribute nodes while preserving budget."""
+    cur = {str(n) for n in alloc_nodes}
+    for _ in range(40):
+        rep = audit_attribute_node_hygiene(cur, tg.adj, tg.eff_nodes, root=root)
+        bad = [
+            n
+            for n in (list(rep.dead_end_attrs) + list(rep.redundant_attrs) + list(rep.zero_notable_sub_attrs))
+            if n not in protected and n in cur
+        ]
+        if not bad:
+            break
+        dropped_any = False
+        for bn in bad:
+            trial = cur - {bn}
+            if not verify_connected(trial, root, tg.adj):
+                continue
+            if (
+                prior_complete is not None
+                and max_removals is not None
+                and len(prior_complete - (trial - {root})) > max_removals
+            ):
+                continue
+            # Add highest-value adjacent non-Attribute node to keep exact passive budget
+            adj_cands = [
+                nb
+                for u in trial
+                for nb in tg.adj.get(u, ())
+                if nb not in trial
+                and nb != root
+                and not _is_attr_node(nb, tg.eff_nodes)
+                and not tg.eff_nodes.get(nb, {}).get("ascendancyId")
+                and not tg.eff_nodes.get(nb, {}).get("isJewelSocket")
+                and not tg.eff_nodes.get(nb, {}).get("isKeystone")
+            ]
+            if not adj_cands:
+                continue
+            best_add = max(
+                set(adj_cands),
+                key=lambda x: (_score_maa_passive_node(x, tg.eff_nodes, has_blood_magic=has_blood_magic), -int(x)),
+            )
+            cur = trial | {best_add}
+            dropped_any = True
+            break
+        if not dropped_any:
+            break
+    assert len(cur) == budget, f"Cleanup changed passive budget: {len(cur)} != {budget}"
+    assert verify_connected(cur, root, tg.adj), "Cleanup disconnected tree!"
+    return sorted(cur, key=int)
+
+
+def _grow_mid_from_early(
+    early_alloc: Sequence[str],
+    mid_budget: int,
+    root: str,
+    tg: v4.TreeGraph,
+    *,
+    mandatory_nodes: set[str],
+) -> list[str]:
+    """Deterministically grow Mid (`mid_budget` pts) from Early (`early_alloc`) adding `39085 Blood Magic` + top branches."""
+    cur = {str(n) for n in early_alloc}
+    # Shortest paths to any mandatory node not yet allocated (e.g. 39085 Blood Magic)
+    for target in sorted(mandatory_nodes - cur, key=int):
+        dist: dict[str, int] = {u: 0 for u in cur}
+        parent: dict[str, str | None] = {u: None for u in cur}
+        q = sorted(cur, key=int)
+        for u in q:
+            for nb in sorted(tg.adj.get(u, ()), key=int):
+                if nb not in dist and nb != root and not tg.eff_nodes.get(nb, {}).get("ascendancyId"):
+                    dist[nb] = dist[u] + 1
+                    parent[nb] = u
+                    q.append(nb)
+        if target in dist:
+            path: list[str] = []
+            x: str | None = target
+            while x is not None and x not in cur:
+                path.append(x)
+                x = parent[x]
+            cur.update(path)
+
+    # Fill remaining points up to `mid_budget` via highest-value Attribute-clean branches
+    while len(cur) < mid_budget:
+        rem = mid_budget - len(cur)
+        dist = {u: 0 for u in cur}
+        parent = {u: None for u in cur}
+        q = sorted(cur, key=int)
+        for u in q:
+            if dist[u] >= min(5, rem):
+                continue
+            for nb in sorted(tg.adj.get(u, ()), key=int):
+                if nb not in dist and nb != root and not tg.eff_nodes.get(nb, {}).get("ascendancyId"):
+                    en = tg.eff_nodes.get(nb, {})
+                    if en.get("isJewelSocket") or en.get("isKeystone"):
+                        continue
+                    dist[nb] = dist[u] + 1
+                    parent[nb] = u
+                    q.append(nb)
+        best_path: list[str] | None = None
+        best_ratio = -1e18
+        for tgt, d_t in dist.items():
+            if d_t <= 0 or d_t > rem:
+                continue
+            if _is_attr_node(tgt, tg.eff_nodes):
+                continue
+            path = []
+            x = tgt
+            while x is not None and x not in cur:
+                path.append(x)
+                x = parent[x]
+            if not path or len(path) > rem:
+                continue
+            if any(_is_attr_node(p, tg.eff_nodes) for p in path) and not tg.eff_nodes.get(tgt, {}).get("isNotable"):
+                continue
+            if not audit_attribute_node_hygiene(cur | set(path), tg.adj, tg.eff_nodes, root=root).is_clean:
+                continue
+            val = sum(_score_maa_passive_node(p, tg.eff_nodes, has_blood_magic=True) for p in path)
+            ratio = val / len(path)
+            if ratio > best_ratio:
+                best_ratio = ratio
+                best_path = path
+        if not best_path:
+            break
+        cur.update(best_path)
+
+    if len(cur) > mid_budget:
+        cur_list = prune_tree_monotonically(
+            sorted(cur, key=int),
+            mid_budget,
+            root,
+            tg,
+            protected=set(mandatory_nodes) | {n for n in cur if tg.eff_nodes.get(n, {}).get("isJewelSocket")},
+        )
+        cur = set(cur_list)
+    return _cleanup_non_travel_attrs(
+        sorted(cur, key=int),
+        mid_budget,
+        root,
+        tg,
+        has_blood_magic=True,
+        protected=set(mandatory_nodes) | {n for n in cur if tg.eff_nodes.get(n, {}).get("isJewelSocket")},
+    )
+
+
+def _collect_removable_twigs(
+    alloc_set: set[str],
+    root: str,
+    tg: v4.TreeGraph,
+    protected: set[str],
+    *,
+    has_blood_magic: bool,
+    max_size: int = 4,
+    limit: int = 16,
+) -> list[tuple[float, tuple[str, ...]]]:
+    """Collect lowest-value connected removable twigs of size 1..`max_size` keeping `alloc - twig` Attr-clean."""
+    s_root = alloc_set | {root}
+    seen: set[tuple[str, ...]] = set()
+    twigs: list[tuple[float, tuple[str, ...]]] = []
+    for u in sorted(alloc_set - protected, key=int):
+        rem_g = s_root - {u}
+        vis = {root}
+        q = [root]
+        for x in q:
+            for nb in tg.adj.get(x, ()):
+                if nb in rem_g and nb not in vis:
+                    vis.add(nb)
+                    q.append(nb)
+        sub = (rem_g - vis) | {u}
+        if not (1 <= len(sub) <= max_size) or (sub & protected):
+            continue
+        key_t = tuple(sorted(sub, key=int))
+        if key_t in seen:
+            continue
+        seen.add(key_t)
+        nxt = alloc_set - sub
+        if not audit_attribute_node_hygiene(nxt, tg.adj, tg.eff_nodes, root=root).is_clean:
+            continue
+        avg_sc = sum(_score_maa_passive_node(x, tg.eff_nodes, has_blood_magic=has_blood_magic) for x in sub) / len(sub)
+        twigs.append((avg_sc, key_t))
+    twigs.sort(key=lambda kv: (kv[0], len(kv[1]), kv[1]))
+    # Keep top lowest-value twigs per size bucket so sizes 1..max_size are all represented
+    out: list[tuple[float, tuple[str, ...]]] = []
+    per_sz: dict[int, int] = {}
+    for avg_sc, tw in twigs:
+        sz = len(tw)
+        if per_sz.get(sz, 0) < max(3, limit // max_size):
+            out.append((avg_sc, tw))
+            per_sz[sz] = per_sz.get(sz, 0) + 1
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _collect_add_paths(
+    base_set: set[str],
+    root: str,
+    tg: v4.TreeGraph,
+    *,
+    has_blood_magic: bool,
+    max_size: int = 4,
+    limit: int = 24,
+) -> list[tuple[float, tuple[str, ...]]]:
+    """Collect highest-value Attribute-clean connected additions of size 1..`max_size`."""
+    dist: dict[str, int] = {u: 0 for u in base_set}
+    parent: dict[str, str | None] = {u: None for u in base_set}
+    q = sorted(base_set, key=int)
+    for u in q:
+        du = dist[u]
+        if du >= max_size:
+            continue
+        for nb in sorted(tg.adj.get(u, ()), key=int):
+            if nb not in dist and nb != root:
+                en = tg.eff_nodes.get(nb, {})
+                if en.get("ascendancyId") or en.get("isJewelSocket") or en.get("isKeystone"):
+                    continue
+                dist[nb] = du + 1
+                parent[nb] = u
+                q.append(nb)
+
+    cands: list[tuple[float, tuple[str, ...]]] = []
+    seen: set[tuple[str, ...]] = set()
+    for tgt, d_t in dist.items():
+        if not (1 <= d_t <= max_size) or _is_attr_node(tgt, tg.eff_nodes):
+            continue
+        path: list[str] = []
+        x: str | None = tgt
+        while x is not None and x not in base_set:
+            path.append(x)
+            x = parent[x]
+        if not path or len(path) > max_size:
+            continue
+        if any(_is_attr_node(p, tg.eff_nodes) for p in path) and not tg.eff_nodes.get(tgt, {}).get("isNotable"):
+            continue
+        pt = tuple(sorted(path, key=int))
+        if pt in seen:
+            continue
+        seen.add(pt)
+        if not audit_attribute_node_hygiene(base_set | set(pt), tg.adj, tg.eff_nodes, root=root).is_clean:
+            continue
+        avg_sc = sum(_score_maa_passive_node(p, tg.eff_nodes, has_blood_magic=has_blood_magic) for p in pt) / len(pt)
+        if avg_sc > 0.0:
+            cands.append((avg_sc, pt))
+    cands.sort(key=lambda kv: (-kv[0], len(kv[1]), kv[1]))
+    out: list[tuple[float, tuple[str, ...]]] = []
+    per_sz: dict[int, int] = {}
+    for avg_sc, pt in cands:
+        sz = len(pt)
+        if per_sz.get(sz, 0) < max(4, limit // max_size):
+            out.append((avg_sc, pt))
+            per_sz[sz] = per_sz.get(sz, 0) + 1
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _optimize_maa_tier_tree(
+    tier: str,
+    bp: v4.V3Blueprint,
+    seed_alloc: Sequence[str],
+    items: list[v4.v2_mod.LiteralItem],
+    tg: v4.TreeGraph,
+    pool: concurrent.futures.ProcessPoolExecutor,
+    *,
+    root: str = "50986",
+    amulet_anoint: str | None = None,
+    prior_complete: set[str] | None = None,
+    max_removals: int | None = None,
+    extra_protected: Iterable[str] = (),
+    max_passes: int = 4,
+) -> tuple[list[str], dict]:
+    """Parallel Attribute-hygiene-clean multi-pass branch/leaf swap optimizer under `_maa_loadout_objective`."""
+    has_bm = (bp.armor_mode == "armour_bp") and (tier != "early")
+    cur_alloc = sorted({str(n) for n in seed_alloc}, key=int)
+    budget = len(cur_alloc)
+    sockets = {n for n in cur_alloc if tg.eff_nodes.get(n, {}).get("isJewelSocket")}
+    extra_prot_set = {str(n) for n in extra_protected}
+    protected = (
+        sockets
+        | {n for n in cur_alloc if tg.eff_nodes.get(n, {}).get("isKeystone")}
+        | ({"39085"} if has_bm else set())
+        | (set(v4.MAA_WS2_DEAFENING_6) if bp.boss_all_ws2 else set())
+        | extra_prot_set
+    )
+    cur_alloc = _cleanup_non_travel_attrs(
+        cur_alloc,
+        budget,
+        root,
+        tg,
+        has_blood_magic=has_bm,
+        protected=protected,
+        prior_complete=prior_complete,
+        max_removals=max_removals,
+    )
+    best_res = v4.simulate_v3_build_tier(
+        bp,
+        tier,
+        fixed_alloc_nodes=cur_alloc,
+        ws2_nodes_override=[],
+        ws1_nodes_override=[],
+        items_override=items,
+        amulet_anoint=amulet_anoint,
+    )
+    best_key = _eval_rank_key(best_res, tier)
+
+    for _pass in range(max_passes):
+        cur_set = set(cur_alloc)
+        prot_now = (
+            {n for n in cur_set if tg.eff_nodes.get(n, {}).get("isJewelSocket")}
+            | {n for n in cur_set if tg.eff_nodes.get(n, {}).get("isKeystone")}
+            | ({"39085"} if has_bm else set())
+            | (set(v4.MAA_WS2_DEAFENING_6) if bp.boss_all_ws2 else set())
+            | extra_prot_set
+        )
+        twigs = _collect_removable_twigs(cur_set, root, tg, prot_now, has_blood_magic=has_bm, max_size=4, limit=16)
+        adds = _collect_add_paths(cur_set, root, tg, has_blood_magic=has_bm, max_size=4, limit=24)
+
+        cand_trees: list[list[str]] = []
+        seen_t: set[tuple[str, ...]] = {tuple(cur_alloc)}
+        for drop_sc, drop_tw in twigs:
+            rem_set = cur_set - set(drop_tw)
+            sz = len(drop_tw)
+            for add_sc, add_pt in adds:
+                if len(add_pt) != sz:
+                    continue
+                if set(add_pt) & rem_set:
+                    continue
+                nxt = rem_set | set(add_pt)
+                if len(nxt) != budget:
+                    continue
+                if (
+                    prior_complete is not None
+                    and max_removals is not None
+                    and len(prior_complete - (nxt - {root})) > max_removals
+                ):
+                    continue
+                if not verify_connected(nxt, root, tg.adj):
+                    continue
+                if not audit_attribute_node_hygiene(nxt, tg.adj, tg.eff_nodes, root=root).is_clean:
+                    continue
+                kt = tuple(sorted(nxt, key=int))
+                if kt not in seen_t:
+                    seen_t.add(kt)
+                    cand_trees.append(list(kt))
+                if len(cand_trees) >= 48:
+                    break
+            if len(cand_trees) >= 48:
+                break
+
+        if not cand_trees:
+            break
+        tasks = [(i, bp, tier, ct, [], [], items, None, None, amulet_anoint) for i, ct in enumerate(cand_trees)]
+        improved = False
+        for idx, rk, r_out in pool.map(_eval_sim_worker, tasks):
+            if r_out is not None and rk > best_key:
+                best_key = rk
+                best_res = r_out
+                cur_alloc = cand_trees[idx]
+                improved = True
+        if not improved:
+            break
+    return cur_alloc, best_res
+
+
+def _optimize_ws_split(
+    tier: str,
+    bp: v4.V3Blueprint,
+    alloc_nodes: Sequence[str],
+    items: list[v4.v2_mod.LiteralItem],
+    tg: v4.TreeGraph,
+    pool: concurrent.futures.ProcessPoolExecutor,
+    *,
+    root: str = "50986",
+    amulet_anoint: str | None = None,
+    candidate_sizes: Sequence[int] = (6, 8, 10, 12),
+    must_include_ws1: Iterable[str] = (),
+    prior_complete: set[str] | None = None,
+    max_removals: int | None = None,
+) -> tuple[list[str], list[str], dict]:
+    """Search legal Weapon Set I (Clear + Pinpoint 49122) vs Weapon Set II (Boss) splits up to 30 pts."""
+    has_bm = (bp.armor_mode == "armour_bp") and (tier != "early")
+    js_set = {n for n in alloc_nodes if tg.eff_nodes.get(n, {}).get("isJewelSocket")}
+    seed_ws1 = {str(n) for n in must_include_ws1}
+    splits: list[tuple[list[str], list[str]]] = []
+    for k_ws in candidate_sizes:
+        if k_ws < len(seed_ws1 - set(alloc_nodes)):
+            continue
+        try:
+            w1, w2 = find_connected_ws1_clear_split(
+                alloc_nodes,
+                k_ws,
+                root,
+                tg,
+                js_set,
+                set(v4.MAA_WS2_DEAFENING_6),
+                has_blood_magic=has_bm,
+                must_include_ws1=seed_ws1,
+            )
+        except (AssertionError, ValueError):
+            continue
+        if prior_complete is not None and max_removals is not None:
+            cur_complete = (set(alloc_nodes) | set(w1)) - {root}
+            if len(prior_complete - cur_complete) > max_removals:
+                continue
+        splits.append((w1, w2))
+    assert splits, f"No legal Attribute-clean WS split found for tier={tier!r} (sizes={candidate_sizes})"
+
+    bp_clr = dataclasses.replace(bp, clear_cyclone_ws1=True)
+    tasks = [
+        (i, bp_clr, tier, alloc_nodes, w2, w1, items, None, None, amulet_anoint) for i, (w1, w2) in enumerate(splits)
+    ]
+    best_idx = 0
+    best_key = (0, 0, -1e18)
+    best_res: dict | None = None
+    for idx, rk, r_out in pool.map(_eval_sim_worker, tasks):
+        if r_out is not None and rk > best_key:
+            best_key = rk
+            best_idx = idx
+            best_res = r_out
+    assert best_res is not None, f"All WS split candidates failed simulation for tier={tier!r}"
+    return splits[best_idx][0], splits[best_idx][1], best_res
+
+
+def _search_maa_anoint(
+    tier: str,
+    bp: v4.V3Blueprint,
+    alloc_nodes: Sequence[str],
+    ws2_nodes: Sequence[str],
+    ws1_nodes: Sequence[str],
+    items: list[v4.v2_mod.LiteralItem],
+    pool: concurrent.futures.ProcessPoolExecutor,
+    *,
+    jewel_loadout: Sequence[je.Jewel] | None = None,
+    disconnected_nodes: Sequence[str] | None = None,
+) -> tuple[str, dict]:
+    """Parallel amulet anoint search across top simulator-scored + curated PoE2 1.0 anointable notables."""
+    geom = je.get_default_geometry()
+    has_bm = (bp.armor_mode == "armour_bp") and (tier != "early")
+    alloc_set = set(alloc_nodes) | set(disconnected_nodes or ())
+    scored_top = sorted(
+        (
+            (_score_maa_sim_notable(nid, v4.RAW_NODES, has_blood_magic=has_bm), str(nd["name"]))
+            for nid, nd in geom.anointable_notables.items()
+            if nid not in alloc_set
+        ),
+        key=lambda kv: (-kv[0], kv[1]),
+    )
+    cand_names: list[str] = []
+    seen: set[str] = set()
+    for nm in list(_MAA_CURATED_ANOINTS) + [nm for _, nm in scored_top[:14]]:
+        if nm in seen:
+            continue
+        try:
+            nid = geom.resolve_anointable_notable_nid(nm)
+        except (ValueError, KeyError):
+            continue
+        if nid in alloc_set:
+            continue
+        seen.add(nm)
+        cand_names.append(str(geom.anointable_notables[nid]["name"]))
+
+    tasks = [
+        (i, bp, tier, alloc_nodes, ws2_nodes, ws1_nodes, items, jewel_loadout, disconnected_nodes, nm)
+        for i, nm in enumerate(cand_names)
+    ]
+    best_nm = cand_names[0]
+    best_key = (0, 0, -1e18)
+    best_res: dict | None = None
+    for idx, rk, r_out in pool.map(_eval_sim_worker, tasks):
+        if r_out is not None and rk > best_key:
+            best_key = rk
+            best_nm = cand_names[idx]
+            best_res = r_out
+    assert best_res is not None, f"No legal amulet anoint found for tier={tier!r}"
+    return best_nm, best_res
+
+
+def _build_maa_base_blueprint(karui_lesson: str, *, is_v7: bool) -> v4.V3Blueprint:
     maa_v6 = next(b for b in v4.get_v3_blueprints() if b.key == "master_at_arms_blood_sand_sword")
-    maa_v7_base = dataclasses.replace(
+    return dataclasses.replace(
         maa_v6,
-        asc_nodes=["34463", "50042", "8478", "32805", "45394", "30726", "1276", "57008", "27144", "34566", "49874"],
+        asc_nodes=list(_MAA_ASC_FULL_12),
         lucky_phys=False,
         use_malice_impale=True,
         use_her_decl=False,
-        v7_maa_supports=True,
+        v7_maa_supports=is_v7,
         boss_all_ws2=True,
         cc2_dist_m=1.25,
         chase_use_atalui=False,
-        karui_lesson="rakiata",
+        karui_lesson=karui_lesson,
+        clear_cyclone_ws1=True,
     )
 
-    early_items = v4s.build_maa_tier_items("early", use_cloak=True, use_soul_tether=False)
-    mid_items = v4s.build_maa_tier_items("mid", use_cloak=True, use_soul_tether=False)
-    late_items = v4s.build_maa_tier_items("late", use_cloak=True, use_soul_tether=False)
-    chase_items = v4s.build_maa_tier_items("chase", use_cloak=True, use_soul_tether=False)
 
-    res_late_tmp = v4.simulate_v3_build_tier(maa_v7_base, "late", items_override=late_items)
-    tg = v4.TreeGraph(
-        "Duelist", ascendancy_id="Duelist1", asc_nodes=maa_v7_base.asc_nodes, roots=[res_late_tmp["root_node"]]
-    )
-    ws2_late = pick_leaf_ws2_6(
-        res_late_tmp["alloc_nodes"],
-        res_late_tmp["root_node"],
+def _optimize_single_tier(
+    tier: str,
+    karui_lesson: str,
+    items: list[v4.v2_mod.LiteralItem],
+    tg: v4.TreeGraph,
+    pool: concurrent.futures.ProcessPoolExecutor,
+    *,
+    seed_alloc_override: Sequence[str] | None = None,
+    early_anchor: dict | None = None,
+    fixed_jewel_sockets: Sequence[str] | None = None,
+) -> dict:
+    """Full from-scratch optimization for one MAA tier (tree, supports, WS split, anoint, 9-family jewels, polish)."""
+    t_start = time.time()
+    is_v7 = tier in ("late", "chase")
+    bp = _build_maa_base_blueprint(karui_lesson, is_v7=is_v7)
+    root = "50986"
+    anoint_init = "" if tier == "early" else "Greatsword"
+
+    if tier == "mid" and early_anchor is not None:
+        early_complete = (
+            set(early_anchor["alloc_nodes"])
+            | set(early_anchor.get("weapon_set_1_nodes") or ())
+            | set(early_anchor.get("disconnected_nodes") or ())
+        ) - {root}
+        early_ws1_attach = {
+            nb
+            for u in (early_anchor.get("weapon_set_1_nodes") or ())
+            for nb in tg.adj.get(u, ())
+            if nb in set(early_anchor["alloc_nodes"])
+        }
+        mid_budget = M.stage_passive_budget("mid", bp.extra_passive_pts)
+        seed_alloc = _grow_mid_from_early(
+            early_anchor["alloc_nodes"],
+            mid_budget,
+            root,
+            tg,
+            mandatory_nodes={"39085"} | set(v4.MAA_WS2_DEAFENING_6) | early_ws1_attach,
+        )
+        max_rem_mid = 6  # Reserve >=4 of the 10-pt Early->Mid respec budget for travel flips & disconnected trims
+    else:
+        early_complete = None
+        early_ws1_attach = set()
+        max_rem_mid = None
+        if seed_alloc_override is not None:
+            seed_alloc = list(seed_alloc_override)
+        else:
+            seed_res = v4.simulate_v3_build_tier(
+                bp,
+                tier,
+                fixed_jewel_sockets=fixed_jewel_sockets,
+                ws2_nodes_override=[],
+                ws1_nodes_override=[],
+                items_override=items,
+                amulet_anoint=anoint_init,
+            )
+            seed_alloc = list(seed_res["alloc_nodes"])
+
+    # 1. Optimize connected Attribute-hygiene-clean tree (respecting Early->Mid respec cap on Mid!)
+    opt_alloc, _ = _optimize_maa_tier_tree(
+        tier,
+        bp,
+        seed_alloc,
+        items,
         tg,
-        set(res_late_tmp["alloc_jewel_sockets"]),
-        set(v4.MAA_WS2_DEAFENING_6),
+        pool,
+        root=root,
+        amulet_anoint=anoint_init,
+        prior_complete=early_complete,
+        max_removals=max_rem_mid,
+        extra_protected=early_ws1_attach,
     )
-    ws1_late = find_connected_ws1_clear_6(
-        set(res_late_tmp["alloc_nodes"]) - set(ws2_late),
-        set(res_late_tmp["alloc_nodes"]),
-        res_late_tmp["root_node"],
-        tg,
+    print(f"    [{tier}] 1/6 tree ({time.time() - t_start:.1f}s)", flush=True)
+
+    # 2. Search Priority-1-verified supports (`search_maa_supports`, Lineage-unique!)
+    win_sups, _ = search_maa_supports(
+        tier,
+        bp,
+        opt_alloc,
+        ws2_nodes=[],
+        ws1_nodes=[],
+        items_override=items,
+        amulet_anoint=anoint_init,
+        pool=pool,
     )
-    res_late = v4.simulate_v3_build_tier(
-        maa_v7_base,
-        "late",
-        fixed_alloc_nodes=res_late_tmp["alloc_nodes"],
-        ws2_nodes_override=ws2_late,
-        ws1_nodes_override=ws1_late,
-        items_override=late_items,
+    print(f"    [{tier}] 2/6 supports ({time.time() - t_start:.1f}s)", flush=True)
+    bp = dataclasses.replace(
+        bp,
+        wc_supports=win_sups["Worldcutter"],
+        sb_supports=win_sups["Sandblast"],
+        bb_supports=win_sups["Bloodied Blade"],
+        ss_supports=win_sups["Sand Scour"],
+        wb_supports=win_sups["War Banner"],
+        chase_use_atalui=("Atalui's Bloodletting" in win_sups["Worldcutter"]),
     )
 
-    res_chase_tmp = v4.simulate_v3_build_tier(
-        maa_v7_base, "chase", fixed_jewel_sockets=res_late["alloc_jewel_sockets"], items_override=chase_items
-    )
-    root_ch = res_chase_tmp["root_node"]
-    ws2_chase = pick_leaf_ws2_6(
-        res_chase_tmp["alloc_nodes"],
-        root_ch,
+    # 3. Search Weapon Set I (Clear + Pinpoint 49122) vs Weapon Set II (Boss) split
+    if tier == "early":
+        ws_sizes = (6, 8, 10)
+        must_ws1: Iterable[str] = ()
+    elif tier == "mid" and early_anchor is not None:
+        e_ws1 = list(early_anchor["weapon_set_1_nodes"])
+        ws_sizes = tuple(sorted({len(e_ws1), min(12, len(e_ws1) + 2)}))
+        must_ws1 = e_ws1
+    else:
+        ws_sizes = (8, 10, 12)
+        must_ws1 = ()
+    ws1, ws2, _ = _optimize_ws_split(
+        tier,
+        bp,
+        opt_alloc,
+        items,
         tg,
-        set(res_chase_tmp["alloc_jewel_sockets"]),
-        set(v4.MAA_WS2_DEAFENING_6),
+        pool,
+        root=root,
+        amulet_anoint=anoint_init,
+        candidate_sizes=ws_sizes,
+        must_include_ws1=must_ws1,
+        prior_complete=early_complete,
+        max_removals=max_rem_mid,
     )
-    ws1_chase = find_connected_ws1_clear_6(
-        set(res_chase_tmp["alloc_nodes"]) - set(ws2_chase), set(res_chase_tmp["alloc_nodes"]), root_ch, tg
-    )
-    res_chase = v4.simulate_v3_build_tier(
-        maa_v7_base,
-        "chase",
-        fixed_alloc_nodes=res_chase_tmp["alloc_nodes"],
-        ws2_nodes_override=ws2_chase,
-        ws1_nodes_override=ws1_chase,
-        items_override=chase_items,
-    )
+    print(f"    [{tier}] 3/6 ws_split={len(ws1)} ({time.time() - t_start:.1f}s)", flush=True)
 
-    maa_early_mid = dataclasses.replace(maa_v7_base, v7_maa_supports=False)
-    ws1_late_attach = {
-        nb for u in ws1_late for nb in tg.adj.get(u, ()) if nb in set(res_late["alloc_nodes"]) - set(ws2_late)
+    # 4. Search Amulet Anoint (Mid/Late/Chase on Hinekora's Sight; Early stays un-anointed starter rare)
+    if tier == "early":
+        win_anoint = ""
+    else:
+        win_anoint, _ = _search_maa_anoint(tier, bp, opt_alloc, ws2, ws1, items, pool)
+    print(f"    [{tier}] 4/6 anoint={win_anoint!r} ({time.time() - t_start:.1f}s)", flush=True)
+
+    # 5. Full 9-family Jewel Optimization with hard survivability floor & complete-allocation respec gates
+    opt_j = optimize_maa_jewels(
+        tier,
+        bp,
+        opt_alloc,
+        items_override=items,
+        ws2_nodes=ws2,
+        ws1_nodes=ws1,
+        prior_stage_nodes=(early_anchor["alloc_nodes"] if (tier == "mid" and early_anchor is not None) else None),
+        prior_disconnected_nodes=(
+            early_anchor.get("disconnected_nodes") if (tier == "mid" and early_anchor is not None) else None
+        ),
+        prior_ws1_nodes=(early_anchor["weapon_set_1_nodes"] if (tier == "mid" and early_anchor is not None) else None),
+        respec_transition=("Early → Mid" if (tier == "mid" and early_anchor is not None) else None),
+        amulet_anoint=win_anoint,
+        allow_disconnected=(tier != "early"),
+        max_evals=(16 if tier in ("early", "mid") else 22),
+        enforce_survivability_floors=True,
+        pool=pool,
+    )
+    res_tier = opt_j.sim_result
+    print(f"    [{tier}] 5/6 jewels ({time.time() - t_start:.1f}s)", flush=True)
+
+    # 6. Post-jewel coordinate-ascent polish on supports & anoint (respecting hard survivability floors!)
+    win_sups2, res_sup2 = search_maa_supports(
+        tier,
+        bp,
+        res_tier["alloc_nodes"],
+        ws2_nodes=ws2,
+        ws1_nodes=ws1,
+        items_override=items,
+        jewel_loadout=opt_j.winning_jewels,
+        disconnected_nodes=opt_j.disconnected_nodes,
+        amulet_anoint=win_anoint,
+        pool=pool,
+    )
+    if _eval_rank_key(res_sup2, tier) > _eval_rank_key(res_tier, tier) and meets_survivability_floors(res_sup2, tier):
+        bp = dataclasses.replace(
+            bp,
+            wc_supports=win_sups2["Worldcutter"],
+            sb_supports=win_sups2["Sandblast"],
+            bb_supports=win_sups2["Bloodied Blade"],
+            ss_supports=win_sups2["Sand Scour"],
+            wb_supports=win_sups2["War Banner"],
+            chase_use_atalui=("Atalui's Bloodletting" in win_sups2["Worldcutter"]),
+        )
+        res_tier = res_sup2
+
+    if tier != "early":
+        _win_an2, res_an2 = _search_maa_anoint(
+            tier,
+            bp,
+            res_tier["alloc_nodes"],
+            ws2,
+            ws1,
+            items,
+            pool,
+            jewel_loadout=opt_j.winning_jewels,
+            disconnected_nodes=opt_j.disconnected_nodes,
+        )
+        if _eval_rank_key(res_an2, tier) > _eval_rank_key(res_tier, tier) and meets_survivability_floors(res_an2, tier):
+            res_tier = res_an2
+
+    assert_survivability_floors_met(res_tier, tier)
+    d_t = res_tier["defenses"]
+    print(
+        f"  [{tier.upper():5s}] done in {time.time() - t_start:.1f}s | ttk={res_tier['offense']['exp']['eff_dps_32m']:,.0f} "
+        f"st={res_tier['offense']['exp']['steady_state_dps']:,.0f} clr={res_tier['clearing']['pack_clear_dps']:,.0f} "
+        f"life={d_t['life']:.0f} pmh={d_t['static_phys_mh']:.0f} emh={d_t['static_ele_mh']:.0f} "
+        f"cmh={d_t['static_chaos_mh']:.0f} anoint={res_tier.get('anoint_name')!r} ws1={len(ws1)}",
+        flush=True,
+    )
+    return res_tier
+
+
+def main() -> None:
+    """Full from-scratch production optimizer for MAA 2H Sword (`sebbuild optimize maa`).
+
+    Zero dependency on preexisting winning JSON or scratch scripts: searches Karui lesson (`kaom` vs `rakiata`),
+    Attribute-hygiene-clean trees, Priority-1 supports (`search_maa_supports`), Weapon Set I/II clear splits
+    with `Weapon Mastery: Pinpoint (49122)`, Amulet anoints, 9-family jewels, and exact per-stage travel plans
+    strictly obeying `core.mechanics.STAGE_RESPEC_LIMITS` and original unchanged `MAA_SURVIVABILITY_FLOORS`.
+    """
+    from sebbuild_poe2.maa_sword import builder as B
+
+    t0 = time.time()
+    build_ver = get_build_manifest("maa_sword_zh_tw").version
+    max_workers = min(24, max(1, os.cpu_count() or 1))
+    tg = v4.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=list(_MAA_ASC_FULL_12), roots=["50986"])
+
+    items_by_tier = {
+        t: v4s.build_maa_tier_items(t, use_cloak=True, use_soul_tether=False) for t in ("early", "mid", "late", "chase")
     }
-    prot_mid = set(ws2_late) | ws1_late_attach | {"39085"} | set(res_late["alloc_jewel_sockets"])
-    mid_budget = M.stage_passive_budget("mid", maa_v7_base.extra_passive_pts)
-    early_budget = M.stage_passive_budget("early", maa_v7_base.extra_passive_pts)
-    mid_nodes = prune_tree_monotonically(
-        res_late["alloc_nodes"], mid_budget, res_late["root_node"], tg, protected=prot_mid
-    )
-    res_mid = v4.simulate_v3_build_tier(
-        maa_early_mid,
-        "mid",
-        fixed_alloc_nodes=mid_nodes,
-        ws2_nodes_override=ws2_late,
-        ws1_nodes_override=ws1_late,
-        items_override=mid_items,
-    )
-    prot_early = set(ws2_late) | ws1_late_attach | set(res_late["alloc_jewel_sockets"])
-    early_nodes = prune_tree_monotonically(
-        mid_nodes, early_budget, res_late["root_node"], tg, protected=prot_early, must_drop={"39085"}
-    )
-    res_early = v4.simulate_v3_build_tier(
-        maa_early_mid,
-        "early",
-        fixed_alloc_nodes=early_nodes,
-        ws2_nodes_override=ws2_late,
-        ws1_nodes_override=ws1_late,
-        items_override=early_items,
-    )
 
-    opt_j_early = optimize_maa_jewels(
-        "early",
-        maa_early_mid,
+    # 1. Parallel Karui Lesson (`kaom` vs `rakiata`) comparison + initial tree seeding across all 4 tiers
+    seed_tasks = [
+        (kl, t, items_by_tier[t], "" if t == "early" else "Greatsword")
+        for kl in ("kaom", "rakiata")
+        for t in ("early", "mid", "late", "chase")
+    ]
+    karui_scores: dict[str, float] = {"kaom": 0.0, "rakiata": 0.0}
+    seeds_by_kl: dict[tuple[str, str], list[str]] = {}
+    with concurrent.futures.ProcessPoolExecutor(max_workers=max_workers) as pool:
+        for kl, t, rk, s_alloc in pool.map(_seed_sim_worker, seed_tasks):
+            karui_scores[kl] += rk[2]
+            seeds_by_kl[(kl, t)] = s_alloc
+        best_karui = max(("kaom", "rakiata"), key=lambda k: karui_scores[k])
+        print(
+            f"[MAA optimize] Karui search ({time.time() - t0:.1f}s): kaom={karui_scores['kaom']:.4f} "
+            f"vs rakiata={karui_scores['rakiata']:.4f} -> winner={best_karui!r}",
+            flush=True,
+        )
+
+        # 2. Full optimization across Early -> Mid (strict Early->Mid respec <= 10!) -> Late -> Chase
+        res_early = _optimize_single_tier(
+            "early",
+            best_karui,
+            items_by_tier["early"],
+            tg,
+            pool,
+            seed_alloc_override=seeds_by_kl[(best_karui, "early")],
+        )
+        res_mid = _optimize_single_tier("mid", best_karui, items_by_tier["mid"], tg, pool, early_anchor=res_early)
+        res_late = _optimize_single_tier(
+            "late", best_karui, items_by_tier["late"], tg, pool, seed_alloc_override=seeds_by_kl[(best_karui, "late")]
+        )
+        res_chase = _optimize_single_tier(
+            "chase",
+            best_karui,
+            items_by_tier["chase"],
+            tg,
+            pool,
+            seed_alloc_override=seeds_by_kl[(best_karui, "chase")],
+        )
+
+    # 3. Sync Acts 1-6 campaign progression + exact per-stage travel plans + replay exact final travel maps!
+    synced = B.sync_endgame_with_monotonic_travel(
+        res_early,
+        res_mid,
+        res_late,
+        res_chase,
+        karui_lesson=best_karui,
+        chase_use_atalui=bool(res_chase.get("chase_use_atalui", False)),
+    )
+    res_early, res_mid, res_late, res_chase = synced["E"], synced["M"], synced["L"], synced["C"]
+
+    # 4. Hard final acceptance gates across ALL 4 tiers (survivability floors, sustain, attr hygiene, complete respec!)
+    for t_lbl, r_fin in (("early", res_early), ("mid", res_mid), ("late", res_late), ("chase", res_chase)):
+        assert_survivability_floors_met(r_fin, t_lbl)
+        assert r_fin["offense"]["sustain_detail"].get("sustain_ok", False), f"{t_lbl} failed sustain gate!"
+        assert r_fin["spirit"]["used"] <= r_fin["spirit"]["total"], f"{t_lbl} exceeded Spirit cap!"
+        s2_rep = audit_attribute_node_hygiene(r_fin["alloc_nodes"], tg.adj, tg.eff_nodes, root="50986")
+        assert s2_rep.is_clean, f"{t_lbl} Set II failed attribute hygiene: {s2_rep}"
+        s1_nodes = (set(r_fin["alloc_nodes"]) - set(r_fin["weapon_set_2_nodes"])) | set(r_fin["weapon_set_1_nodes"])
+        s1_rep = audit_attribute_node_hygiene(s1_nodes, tg.adj, tg.eff_nodes, root="50986")
+        assert s1_rep.is_clean, f"{t_lbl} Set I failed attribute hygiene: {s1_rep}"
+
+    # Verify complete-allocation respec (`shared | ws1 | ws2 | disc` + retained travel flips) on Act 6->Early & Early->Mid
+    tmaps = synced["travel_maps_by_stage"]
+    rep_a6_e = B.measure_complete_stage_respec(
+        synced["camp_trees"][6],
         res_early["alloc_nodes"],
-        items_override=early_items,
-        ws2_nodes=ws2_late,
-        ws1_nodes=ws1_late,
-        prior_stage_nodes=res_early["alloc_nodes"],
+        prev_ws1=synced["ws1_by_stage"][6],
+        next_ws1=res_early["weapon_set_1_nodes"],
+        next_disc=res_early.get("disconnected_nodes") or (),
+        prev_travel=tmaps[6],
+        next_travel=tmaps[7],
     )
-    res_early = opt_j_early.sim_result
-    opt_j_mid = optimize_maa_jewels(
-        "mid",
-        maa_early_mid,
+    M.assert_stage_respec_legal("Act 6 → Early", rep_a6_e)
+    rep_e_m = B.measure_complete_stage_respec(
+        res_early["alloc_nodes"],
         res_mid["alloc_nodes"],
-        items_override=mid_items,
-        ws2_nodes=ws2_late,
-        ws1_nodes=ws1_late,
-        prior_stage_nodes=res_early["alloc_nodes"],
-        prior_disconnected_nodes=opt_j_early.disconnected_nodes,
+        prev_ws1=res_early["weapon_set_1_nodes"],
+        next_ws1=res_mid["weapon_set_1_nodes"],
+        prev_disc=res_early.get("disconnected_nodes") or (),
+        next_disc=res_mid.get("disconnected_nodes") or (),
+        prev_travel=tmaps[7],
+        next_travel=tmaps[8],
     )
-    res_mid = opt_j_mid.sim_result
-    opt_j_late = optimize_maa_jewels(
-        "late",
-        maa_v7_base,
-        res_late["alloc_nodes"],
-        items_override=late_items,
-        ws2_nodes=ws2_late,
-        ws1_nodes=ws1_late,
-        prior_stage_nodes=None,
-        prior_disconnected_nodes=None,
-    )
-    res_late = opt_j_late.sim_result
-    opt_j_chase = optimize_maa_jewels(
-        "chase",
-        maa_v7_base,
-        res_chase["alloc_nodes"],
-        items_override=chase_items,
-        ws2_nodes=ws2_chase,
-        ws1_nodes=ws1_chase,
-        prior_stage_nodes=None,
-        prior_disconnected_nodes=None,
-    )
-    res_chase = opt_j_chase.sim_result
-
-    # Validate PoE2 1.0 stage respec limits (`Early -> Mid <= 10`, `Mid -> Late` unlimited, `Late -> Chase` unlimited)
-    M.assert_stage_respec_legal(
-        "Early → Mid",
-        M.measure_stage_respec(res_early["alloc_nodes"], res_mid["alloc_nodes"]),
-    )
+    M.assert_stage_respec_legal("Early → Mid", rep_e_m)
 
     out = {"early": res_early, "mid": res_mid, "late": res_late, "chase": res_chase}
     _P.MAA_RESULTS_JSON.write_text(json.dumps(out, indent=2))
-    print(f"MAA Sword v{build_ver} optimized in {time.time() - t0:.1f}s -> {_P.MAA_RESULTS_JSON}")
+    print(
+        f"MAA Sword v{build_ver} optimized from scratch in {time.time() - t0:.1f}s "
+        f"(karui={best_karui}, A6->E respec={rep_a6_e.respec_points}/10, E->M respec={rep_e_m.respec_points}/10) "
+        f"-> {_P.MAA_RESULTS_JSON}"
+    )
 
 
 if __name__ == "__main__":

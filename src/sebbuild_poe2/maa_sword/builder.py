@@ -12,6 +12,7 @@ import os
 import re
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 from collections.abc import Iterable, Sequence
 
 from sebbuild_poe2.core import export_helpers as exp3
@@ -21,6 +22,10 @@ from sebbuild_poe2.core import mechanics as M
 from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.core import progression as PR
 from sebbuild_poe2.core import stage_export as SE
+from sebbuild_poe2.core import tree_audit as TA
+from sebbuild_poe2.core import tree_opt_helpers as TOH
+from sebbuild_poe2.core import tree_parser as TP
+from sebbuild_poe2.core import validators as VAL
 from sebbuild_poe2.core.tree_graph import TreeGraph
 from sebbuild_poe2.core.versions import get_build_manifest
 from sebbuild_poe2.maa_sword import engine as v4
@@ -46,10 +51,24 @@ BLOOD_MAGIC_NODE = "39085"
 
 ASC_STAGES: dict[int, list[str]] = {
     0: [],
-    2: ["62386", "34463", "50042", "8478", "32805"],
-    4: ["62386", "34463", "50042", "8478", "32805", "45394", "30726"],
-    6: ["62386", "34463", "50042", "8478", "32805", "45394", "30726", "1276", "57008"],
-    8: ["62386", "34463", "50042", "8478", "32805", "45394", "30726", "1276", "57008", "27144", "34566", "49874"],
+    2: ["62386", "34463", "50042", "8478", "32805", "49122"],
+    4: ["62386", "34463", "50042", "8478", "32805", "49122", "45394", "30726"],
+    6: ["62386", "34463", "50042", "8478", "32805", "49122", "45394", "30726", "1276", "57008"],
+    8: [
+        "62386",
+        "34463",
+        "50042",
+        "8478",
+        "32805",
+        "49122",
+        "45394",
+        "30726",
+        "1276",
+        "57008",
+        "27144",
+        "34566",
+        "49874",
+    ],
 }
 
 # ---------------------------------------------------------------------------
@@ -128,21 +147,101 @@ def verify_connected(nodes: list[str], tg: TreeGraph, root: str = DUELIST_ROOT) 
     PR.verify_connected(nodes, root, tg.adj, strict=True)
 
 
+def build_campaign_jewels(stage_num: int, alloc_nodes: Sequence[str]) -> tuple[je.Jewel, ...]:
+    """Build legal 1-desired-mod campaign standard jewels for Act 2–6 sockets (strictly 0 in Act 1).
+
+    Every returned jewel is a `StandardRareJewel` with exactly 1 PoE2DB-verified mod within `"early"` roll caps
+    and passes `core.validators.validate_campaign_jewel_socket_legality`.
+    """
+    alloc_list = [str(n) for n in alloc_nodes]
+    if stage_num < VAL.CAMPAIGN_JEWEL_MIN_ACT:
+        errs = VAL.validate_campaign_jewel_socket_legality(stage_num, alloc_list, (), nodes_by_id=RAW_NODES)
+        assert not errs, f"Act {stage_num} campaign jewel socket violation: {errs}"
+        return ()
+
+    alloc_sockets = sorted(
+        (nid for nid in set(alloc_list) if RAW_NODES.get(nid, {}).get("isJewelSocket")),
+        key=int,
+    )
+    if not alloc_sockets:
+        return ()
+
+    pool = je.load_standard_rare_jewel_pool()
+    spec = pool["Ruby"][je.canonical_rare_jewel_stat_key("inc_sword")]
+    roll_val = TOH.realistic_roll_value(spec.min_val, spec.max_val, "early", step=1.0)
+    rq = v4.compute_rare_mod_roll_quality("Ruby", "inc_sword", roll_val)
+    jewels = tuple(
+        je.StandardRareJewel(
+            "Ruby",
+            sid,
+            (je.RareJewelMod("inc_sword", roll_val, spec.affix_type, rq),),
+        )
+        for sid in alloc_sockets
+    )
+    errs = VAL.validate_campaign_jewel_socket_legality(stage_num, alloc_list, jewels, nodes_by_id=RAW_NODES)
+    assert not errs, f"Act {stage_num} campaign jewel validation failed: {errs}"
+    return jewels
+
+
+def _campaign_1mod_jewel_score(stage_lbl: str) -> float:
+    """Exact `core.tree_audit` boss+clear score of our legal 1-desired-mod campaign Ruby (`inc_sword`)."""
+    prof = dataclasses.replace(TP.MAA_2H_SWORD_PROFILE, uses_blood_magic=False)
+    pool = je.load_standard_rare_jewel_pool()
+    spec = pool["Ruby"][je.canonical_rare_jewel_stat_key("inc_sword")]
+    roll_val = round(TOH.realistic_roll_value(spec.min_val, spec.max_val, "early", step=1.0))
+    pnode = TP._parse_single_node_cached(
+        "maa_camp_1mod_jewel",
+        "small",
+        "Campaign 1-Mod Ruby",
+        (f"{roll_val}% increased Damage with Swords",),
+        prof,
+    )
+    bd = TA.score_node_boss_clear(pnode, prof)
+    w_clear = 1.1 if stage_lbl in ("Act 1", "Act 2", "Act 3") else 0.7
+    return bd.boss_score + w_clear * bd.clear_score + 0.5 * bd.defence_score + 0.8 * bd.utility_score - bd.penalty_score
+
+
 def grow_campaign_inside_early(
     early_nodes: list[str],
     tg: TreeGraph,
     ws1_nodes: list[str] | None = None,
     ws2_nodes: list[str] | None = None,
 ) -> dict[int, list[str]]:
-    """Grow strictly monotonic 0-respec Act 1..6 trees inside `early_nodes` via `core.progression`."""
-    early_set = set(early_nodes)
-    ws2_set = {str(u) for u in (ws2_nodes or ())}
-    ws1_set = {str(u) for u in (ws1_nodes or ())}
-    ws1_attach = [nb for u in sorted(ws1_set, key=int) for nb in sorted(tg.adj.get(u, ()), key=int) if nb in early_set]
+    """Grow strictly monotonic 0-respec Act 1..6 trees inside `early_nodes` with cluster-aware lookahead.
 
-    def _camp_score(nid: str, stage_lbl: str) -> float:
-        if RAW_NODES.get(nid, {}).get("isJewelSocket"):
-            return -50.0
+    Act 1 strictly forbids allocating any jewel socket (`0` sockets, `0` jewels). Acts 2–6 allow jewel sockets
+    whenever a realistic 1-desired-mod standard jewel beats competing passives on the 0-respec campaign tree,
+    and every Act 1–6 completes whole notable/socket clusters instead of stranding travel stubs in Act 6.
+    """
+    early_set = set(early_nodes)
+    jewel_sockets = {nid for nid in early_set if RAW_NODES.get(nid, {}).get("isJewelSocket")}
+    jewel_score_early = _campaign_1mod_jewel_score("Act 2")
+    jewel_score_late = _campaign_1mod_jewel_score("Act 4")
+
+    # Build shortest-path parent map inside `early_set` rooted at DUELIST_ROOT
+    parent: dict[str, str | None] = {DUELIST_ROOT: None}
+    q = [DUELIST_ROOT]
+    for u in q:
+        for nb in sorted(tg.adj.get(u, ()), key=int):
+            if nb in early_set and nb not in parent:
+                parent[nb] = u
+                q.append(nb)
+
+    def _path_to_root(nid: str) -> list[str]:
+        path: list[str] = []
+        cur: str | None = nid
+        while cur is not None and cur != DUELIST_ROOT:
+            path.append(cur)
+            cur = parent.get(cur)
+        path.reverse()
+        return path
+
+    def _node_val(nid: str, stage_lbl: str) -> float:
+        nd = RAW_NODES.get(nid, {})
+        if nd.get("isJewelSocket"):
+            if stage_lbl == "Act 1":
+                return -1e6
+            return jewel_score_early if stage_lbl in ("Act 2", "Act 3") else jewel_score_late
         bd = v4r._score_maa_passive_node_breakdown(nid, has_blood_magic=False)
         w_clear = 1.1 if stage_lbl in ("Act 1", "Act 2", "Act 3") else 0.7
         return (
@@ -153,18 +252,238 @@ def grow_campaign_inside_early(
             - bd.penalty_score
         )
 
-    stage_budgets = [("Act 1", 19), ("Act 2", 36), ("Act 3", 56), ("Act 4", 70), ("Act 5", 80), ("Act 6", 89)]
-    excluded = {"Act 1": ws2_set} if ws2_set else None
-    grown = PR.grow_campaign_progression(
-        early_nodes,
-        stage_budgets,
-        DUELIST_ROOT,
-        tg.adj,
-        priority_order=ws1_attach or None,
-        score_fn=_camp_score,
-        excluded_nodes_by_stage=excluded,
-    )
-    out = {i: grown[f"Act {i}"] for i in range(1, 7)}
+    # Backward branch-aware peeling: Early (97-99p) -> Act 6 (89p) -> Act 5 (80p) -> Act 4 (70p)
+    # -> Act 3 (56p) -> Act 2 (36p) -> Act 1 (19p), strictly preserving 0 respec AND 0 Attribute stubs at every Act!
+    def _is_attr(nid: str) -> bool:
+        return v4r._is_attr_node(nid, RAW_NODES)
+
+    # Step 1: Grow compact, 0-socket, 0-Attribute-stub Act 1 (19 pts) directly inside `early_set`!
+    def _build_act1_19() -> set[str]:
+        targets = [
+            n
+            for n in sorted(early_set - jewel_sockets, key=int)
+            if RAW_NODES.get(n, {}).get("isNotable") or RAW_NODES.get(n, {}).get("isKeystone")
+        ]
+        layers: dict[int, dict[frozenset[str], float]] = {0: {frozenset(): 0.0}}
+        for k in range(19):
+            states = layers.get(k)
+            if not states:
+                continue
+            rem = 19 - k
+            for st_fs, st_sc in sorted(states.items(), key=lambda kv: -kv[1])[:24]:
+                for t in targets:
+                    if t in st_fs:
+                        continue
+                    sp = [n for n in _path_to_root(t) if n not in st_fs]
+                    if not sp or len(sp) > rem or (set(sp) & jewel_sockets):
+                        continue
+                    nxt = st_fs | frozenset(sp)
+                    nsc = st_sc + sum(_node_val(x, "Act 1") for x in sp)
+                    d_n = layers.setdefault(len(nxt), {})
+                    if nsc > d_n.get(nxt, -1e18):
+                        d_n[nxt] = nsc
+                for u in st_fs | {DUELIST_ROOT}:
+                    for nb in tg.adj.get(u, ()):
+                        if nb in early_set and nb not in st_fs and nb not in jewel_sockets and not _is_attr(nb):
+                            if RAW_NODES.get(nb, {}).get("isNotable") or RAW_NODES.get(nb, {}).get("isKeystone"):
+                                continue
+                            nxt = st_fs | {nb}
+                            nsc = st_sc + _node_val(nb, "Act 1") - 0.15
+                            d_n = layers.setdefault(k + 1, {})
+                            if nsc > d_n.get(nxt, -1e18):
+                                d_n[nxt] = nsc
+        finals = layers.get(19) or {}
+        for cand_fs, _ in sorted(finals.items(), key=lambda kv: -kv[1]):
+            if v4r.audit_attribute_node_hygiene(cand_fs, tg.adj, RAW_NODES, root=DUELIST_ROOT).is_clean:
+                return set(cand_fs)
+        raise AssertionError("Act 1: could not build 19-pt 0-socket 0-stub tree inside early_set!")
+
+    act1_set = _build_act1_19()
+
+    early_rep = v4r.audit_attribute_node_hygiene(early_set, tg.adj, RAW_NODES, root=DUELIST_ROOT)
+    assert early_rep.is_clean, f"Early tree failed strict attribute hygiene before campaign peeling: {early_rep}"
+    early_ws2_set = {str(n) for n in (ws2_nodes or ())}
+    early_shared_set = early_set - early_ws2_set
+
+    def _campaign_hygiene_ok(node_set: set[str]) -> bool:
+        """Campaign stage hygiene: 0 redundant/cycle attrs; pre-pathing attrs allowed iff they continue in Early's shared tree."""
+        rep = v4r.audit_attribute_node_hygiene(node_set, tg.adj, RAW_NODES, root=DUELIST_ROOT)
+        if rep.redundant_attrs:
+            return False
+        return (set(rep.dead_end_attrs) | set(rep.zero_notable_sub_attrs)).issubset(early_shared_set)
+
+    def _peel_to_budget(
+        cur_set: set[str],
+        target_budget: int,
+        stage_lbl: str,
+        act_idx: int,
+        *,
+        protected: set[str],
+    ) -> set[str]:
+        """Shrink `cur_set` to exact `target_budget` preserving `protected`, preferring 0-stub states and allowing valid pre-pathing into `early_set`."""
+        s = set(cur_set)
+        assert protected.issubset(s), f"{stage_lbl}: protected Act 1 nodes missing from cur_set!"
+
+        dist_r: dict[str, int] = {DUELIST_ROOT: 0}
+        qd = [DUELIST_ROOT]
+        for u in qd:
+            for nb in tg.adj.get(u, ()):
+                if nb in s and nb not in dist_r:
+                    dist_r[nb] = dist_r[u] + 1
+                    qd.append(nb)
+
+        overshoot_used = 0
+        while len(s) > target_budget:
+            rem = len(s) - target_budget
+            s_root = s | {DUELIST_ROOT}
+            cands: list[tuple[float, list[str]]] = []
+            overshoot_cands: list[tuple[float, list[str]]] = []
+
+            for u in sorted(s - protected, key=int):
+                if sum(1 for nb in tg.adj.get(u, ()) if nb in s_root) != 1:
+                    continue
+                nxt = s - {u}
+                rep_nxt = v4r.audit_attribute_node_hygiene(nxt, tg.adj, RAW_NODES, root=DUELIST_ROOT)
+                if _is_attr(u):
+                    # Always peel temporary pre-pathing Attribute leaf first when stepping back a stage!
+                    if not rep_nxt.redundant_attrs:
+                        cands.append((-1e4 - 0.1 * dist_r.get(u, 0), [u]))
+                    continue
+                if rep_nxt.is_clean or _campaign_hygiene_ok(nxt):
+                    val = _node_val(u, stage_lbl)
+                    if not (RAW_NODES.get(u, {}).get("isNotable") or RAW_NODES.get(u, {}).get("isJewelSocket")):
+                        val -= 1.0
+                    # Strongly prefer strict 0-stub states over creating a pre-pathing Attribute stub.
+                    stub_pen = 0.0 if rep_nxt.is_clean else 50.0
+                    cands.append((val - 0.08 * dist_r.get(u, 0) + stub_pen, [u]))
+
+            for u in sorted(s - protected, key=int):
+                rem_g = s_root - {u}
+                vis = {DUELIST_ROOT}
+                q = [DUELIST_ROOT]
+                for x in q:
+                    for nb in tg.adj.get(x, ()):
+                        if nb in rem_g and nb not in vis:
+                            vis.add(nb)
+                            q.append(nb)
+                sub = (rem_g - vis) | {u}
+                if len(sub) < 2 or len(sub) >= len(s) or (sub & protected):
+                    continue
+                nxt = s - sub
+                rep_nxt = v4r.audit_attribute_node_hygiene(nxt, tg.adj, RAW_NODES, root=DUELIST_ROOT)
+                if not (rep_nxt.is_clean or _campaign_hygiene_ok(nxt)):
+                    continue
+                val_avg = sum(_node_val(x, stage_lbl) for x in sub) / len(sub)
+                avg_d = sum(dist_r.get(x, 0) for x in sub) / len(sub)
+                # Always peel distant outer-ring wheels first when shrinking backwards so Acts 1-3 take close Duelist
+                # clusters & Act 2 jewel socket naturally before expanding outward in Acts 4-6!
+                stub_pen = 0.0 if rep_nxt.is_clean else 50.0
+                sc = val_avg - 0.55 * avg_d + stub_pen
+                if len(sub) <= rem:
+                    cands.append((sc, sorted(sub, key=int)))
+                else:
+                    overshoot_cands.append((sc, sorted(sub, key=int)))
+
+            if cands:
+                cands.sort(key=lambda x: (x[0], -len(x[1]), x[1]))
+                s -= set(cands[0][1])
+                continue
+
+            assert overshoot_cands and overshoot_used < 6, (
+                f"{stage_lbl}: no clean removable sub-branch found at len={len(s)} -> target={target_budget}"
+            )
+            overshoot_used += 1
+            overshoot_cands.sort(key=lambda x: (len(x[1]), x[0], x[1]))
+            peeled_sub = set(overshoot_cands[0][1])
+            s -= peeled_sub
+            allowed_pool = cur_set - peeled_sub
+            while len(s) < target_budget:
+                need = target_budget - len(s)
+                best_add: list[str] | None = None
+                best_add_sc = -1e18
+                for t in sorted(allowed_pool - s, key=int):
+                    if RAW_NODES.get(t, {}).get("isNotable") or RAW_NODES.get(t, {}).get("isJewelSocket"):
+                        step_p = [n for n in _path_to_root(t) if n not in s]
+                        if (
+                            step_p
+                            and len(step_p) <= need
+                            and set(step_p).issubset(allowed_pool)
+                            and v4r.audit_attribute_node_hygiene(
+                                s | set(step_p), tg.adj, RAW_NODES, root=DUELIST_ROOT
+                            ).is_clean
+                        ):
+                            sc_a = sum(_node_val(x, stage_lbl) for x in step_p) / len(step_p)
+                            if sc_a > best_add_sc:
+                                best_add_sc = sc_a
+                                best_add = step_p
+                if best_add is not None:
+                    s.update(best_add)
+                    continue
+                fr = [
+                    nb
+                    for u in (s | {DUELIST_ROOT})
+                    for nb in tg.adj.get(u, ())
+                    if nb in allowed_pool and nb not in s and not _is_attr(nb)
+                ]
+                if fr:
+                    best_nb = max(set(fr), key=lambda nb: (_node_val(nb, stage_lbl), -int(nb)))
+                    s.add(best_nb)
+                    continue
+                # Fallback: legitimate campaign pre-pathing along shortest path in cur_set toward the
+                # highest-value unallocated notable/socket in cur_set (guaranteed to continue in Act k+1..Early!).
+                prepath_step: str | None = None
+                best_pp_sc = -1e18
+                for t in sorted(cur_set - s, key=int):
+                    if RAW_NODES.get(t, {}).get("isNotable") or RAW_NODES.get(t, {}).get("isJewelSocket"):
+                        step_p = [n for n in _path_to_root(t) if n not in s]
+                        if not step_p:
+                            continue
+                        first_nb = step_p[0]
+                        if first_nb not in cur_set or first_nb in s:
+                            continue
+                        if not _campaign_hygiene_ok(s | {first_nb}):
+                            continue
+                        sc_pp = _node_val(t, stage_lbl) / max(1, len(step_p))
+                        if sc_pp > best_pp_sc:
+                            best_pp_sc = sc_pp
+                            prepath_step = first_nb
+                if prepath_step is not None:
+                    s.add(prepath_step)
+                    continue
+                # Last-resort: any adjacent node in cur_set that maintains 0 redundant cycles
+                any_fr = [
+                    nb
+                    for u in (s | {DUELIST_ROOT})
+                    for nb in tg.adj.get(u, ())
+                    if nb in cur_set and nb not in s and _campaign_hygiene_ok(s | {nb})
+                ]
+                assert any_fr, f"{stage_lbl}: cannot refill overshoot deficit ({len(s)}/{target_budget}) cleanly!"
+                best_nb = max(set(any_fr), key=lambda nb: (_node_val(nb, stage_lbl), -int(nb)))
+                s.add(best_nb)
+
+        assert len(s) == target_budget, f"{stage_lbl}: expected {target_budget} nodes, got {len(s)}"
+        return s
+
+    out: dict[int, list[str]] = {1: sorted(act1_set, key=int)}
+    verify_connected(out[1], tg)
+    assert v4r.audit_attribute_node_hygiene(out[1], tg.adj, RAW_NODES, root=DUELIST_ROOT).is_clean
+
+    stage_budgets_rev = [("Act 6", 6, 89), ("Act 5", 5, 80), ("Act 4", 4, 70), ("Act 3", 3, 56), ("Act 2", 2, 36)]
+    cur_s = set(early_set)
+    for stage_lbl, act_idx, budget in stage_budgets_rev:
+        cur_s = _peel_to_budget(cur_s, budget, stage_lbl, act_idx, protected=act1_set)
+        act_nodes = sorted(cur_s, key=int)
+        verify_connected(act_nodes, tg)
+        assert _campaign_hygiene_ok(set(act_nodes)), (
+            f"{stage_lbl} failed campaign attribute hygiene: "
+            f"{v4r.audit_attribute_node_hygiene(act_nodes, tg.adj, RAW_NODES, root=DUELIST_ROOT)}"
+        )
+        out[act_idx] = act_nodes
+
+    for i in range(1, 7):
+        camp_jwls = build_campaign_jewels(i, out[i])
+        errs = VAL.validate_campaign_jewel_socket_legality(i, out[i], camp_jwls, nodes_by_id=RAW_NODES)
+        assert not errs, f"Act {i} campaign jewel legality error: {errs}"
     for i in range(1, 6):
         M.assert_stage_respec_legal(
             f"Act {i} → Act {i + 1}",
@@ -216,11 +535,473 @@ def eval_stage_attrs(
     return sub, math.floor(cs), math.floor(cd), math.floor(ci)
 
 
+_STAGE_LABEL_BY_NUM: dict[int, str] = {
+    1: "Act 1",
+    2: "Act 2",
+    3: "Act 3",
+    4: "Act 4",
+    5: "Act 5",
+    6: "Act 6",
+    7: "Early",
+    8: "Mid",
+    9: "Late",
+    10: "Chase",
+}
+
+
+def complete_stage_allocation(
+    alloc_nodes: Iterable[str],
+    *,
+    ws1_nodes: Iterable[str] = (),
+    disconnected_nodes: Iterable[str] = (),
+    root: str = DUELIST_ROOT,
+) -> set[str]:
+    """Complete distinct non-root passive allocation for a stage: `shared | ws2 | ws1 | disconnected`."""
+    return ({str(n) for n in alloc_nodes} | {str(n) for n in ws1_nodes} | {str(n) for n in disconnected_nodes}) - {
+        str(root)
+    }
+
+
+def complete_stage_travel_map(
+    full_nodes: Iterable[str],
+    base_tmap: dict[str, str],
+    *,
+    ws1_nodes: Iterable[str] = (),
+) -> dict[str, str]:
+    """Restrict & complete a stage travel map over all allocated generic Attribute nodes (including WS1)."""
+    out: dict[str, str] = {}
+    full_set = {str(n) for n in full_nodes}
+    ws1_set = {str(n) for n in ws1_nodes}
+    for nid in sorted(full_set, key=int):
+        nd = RAW_NODES.get(nid, {})
+        if nd.get("name") == "Attribute" or nd.get("isGenericAttribute"):
+            if nid in base_tmap:
+                out[nid] = str(base_tmap[nid]).lower()
+            elif nid in ws1_set:
+                out[nid] = "str"
+            else:
+                out[nid] = "str"
+    return out
+
+
+def measure_complete_stage_respec(
+    prev_alloc: Iterable[str],
+    next_alloc: Iterable[str],
+    *,
+    prev_ws1: Iterable[str] = (),
+    next_ws1: Iterable[str] = (),
+    prev_disc: Iterable[str] = (),
+    next_disc: Iterable[str] = (),
+    prev_travel: dict[str, str] | None = None,
+    next_travel: dict[str, str] | None = None,
+    root: str = DUELIST_ROOT,
+) -> M.RespecReport:
+    """Measure PoE2 1.0 respec cost over COMPLETE stage allocations (`shared | ws1 | ws2 | disc`) + retained travel flips."""
+    full_prev = complete_stage_allocation(prev_alloc, ws1_nodes=prev_ws1, disconnected_nodes=prev_disc, root=root)
+    full_next = complete_stage_allocation(next_alloc, ws1_nodes=next_ws1, disconnected_nodes=next_disc, root=root)
+    pt = complete_stage_travel_map(full_prev, prev_travel, ws1_nodes=prev_ws1) if prev_travel is not None else None
+    nt = complete_stage_travel_map(full_next, next_travel, ws1_nodes=next_ws1) if next_travel is not None else None
+    return M.measure_stage_respec(full_prev, full_next, pt, nt)
+
+
+def _plan_campaign_weapon_sets(
+    camp_trees: dict[int, list[str]],
+    early_alloc: Sequence[str],
+    early_ws1: Sequence[str],
+    early_ws2: Sequence[str],
+    tg: TreeGraph,
+) -> tuple[dict[int, list[str]], dict[int, list[str]]]:
+    """Compute campaign-hygiene-clean Act 2..6 `(ws1_by_stage, ws2_by_stage)` with 0 Act 2->6 removals.
+
+    Set I (`sh | ws1`) must have 0 redundant cycles, and any temporary pre-pathing Attribute node must strictly
+    continue onto an allocated notable/keystone/socket in Early's Set I (`early_s1_set`).
+    """
+    ws1_perm_raw = sorted({str(n) for n in early_ws1}, key=int)
+    ws2_end = sorted({str(n) for n in early_ws2}, key=int)
+    early_s1_set = (set(early_alloc) - set(ws2_end)) | set(ws1_perm_raw)
+    early_s2_set = set(early_alloc)
+    c2_set = set(camp_trees[2])
+
+    def _camp_s1_ok(node_set: set[str]) -> bool:
+        rep = v4r.audit_attribute_node_hygiene(node_set, tg.adj, RAW_NODES, root=DUELIST_ROOT)
+        if rep.redundant_attrs:
+            return False
+        bad = set(rep.dead_end_attrs) | set(rep.zero_notable_sub_attrs)
+        return bad.issubset(early_s1_set)
+
+    def _camp_s2_ok(node_set: set[str]) -> bool:
+        rep = v4r.audit_attribute_node_hygiene(node_set, tg.adj, RAW_NODES, root=DUELIST_ROOT)
+        if rep.redundant_attrs:
+            return False
+        bad = set(rep.dead_end_attrs) | set(rep.zero_notable_sub_attrs)
+        return bad.issubset(early_s2_set)
+
+    def _connected_ws1_prefix(base_set: set[str], ws1_full_pool: list[str], k_want: int) -> list[str]:
+        if k_want <= 0 or not ws1_full_pool:
+            return []
+        pool_set = set(ws1_full_pool)
+        picked: list[str] = []
+        vis = set(base_set)
+        q = sorted(base_set, key=int)
+        for u in q:
+            for nb in sorted(tg.adj.get(u, ()), key=int):
+                if nb in pool_set and nb not in vis:
+                    vis.add(nb)
+                    picked.append(nb)
+                    q.append(nb)
+                    if len(picked) == k_want:
+                        return sorted(picked, key=int)
+        return sorted(picked, key=int)
+
+    # Prefer a connected <=6-node prefix of Early's actual WS1 so Act 6 -> Early drops 0 WS1 nodes!
+    e_prefix_6 = _connected_ws1_prefix(c2_set, ws1_perm_raw, min(6, len(ws1_perm_raw)))
+    if len(e_prefix_6) >= 1 and _camp_s1_ok(c2_set | set(e_prefix_6)):
+        ws1_perm = list(e_prefix_6)
+    elif len(ws1_perm_raw) <= 6 and any(nb in c2_set for u in ws1_perm_raw for nb in tg.adj.get(u, ())):
+        ws1_perm = list(ws1_perm_raw)
+    else:
+        ws1_perm = v4r.find_connected_ws1_clear_6(c2_set, set(early_alloc), DUELIST_ROOT, tg)
+    ws1_attach_prot = {nb for u in ws1_perm for nb in tg.adj.get(u, ()) if nb in c2_set}
+    ws1_by_stage: dict[int, list[str]] = {}
+    ws2_by_stage: dict[int, list[str]] = {}
+    prev_shared = set(camp_trees[1])
+    prev_ws1: set[str] = set()
+
+    for s_c in range(2, 7):
+        c_set = set(camp_trees[s_c])
+        camp_js_prot = {n for n in c_set if RAW_NODES.get(n, {}).get("isJewelSocket")}
+        prot_sc = ws1_attach_prot | prev_shared | camp_js_prot
+        chosen_ws1: list[str] = []
+        chosen_ws2: list[str] = []
+        if (
+            len(ws2_end) == len(ws1_perm)
+            and set(ws2_end).issubset(c_set)
+            and not (prev_shared & set(ws2_end))
+            and prev_ws1.issubset(set(ws1_perm))
+            and _camp_s1_ok((c_set - set(ws2_end)) | set(ws1_perm))
+        ):
+            chosen_ws1, chosen_ws2 = list(ws1_perm), list(ws2_end)
+        else:
+            for k_try in range(len(ws1_perm), max(1, len(prev_ws1)) - 1, -1):
+                try:
+                    w2_try = v4r._pick_attr_clean_ws2_leaves(
+                        camp_trees[s_c], k_try, DUELIST_ROOT, tg, prot_sc, set(ws2_end)
+                    )
+                except AssertionError:
+                    continue
+                sh_try = c_set - set(w2_try)
+                w1_seed = sorted(prev_ws1, key=int)
+                if len(w1_seed) == k_try:
+                    w1_try = w1_seed
+                else:
+                    extra = _connected_ws1_prefix(
+                        sh_try | set(w1_seed), [n for n in ws1_perm if n not in prev_ws1], k_try - len(w1_seed)
+                    )
+                    w1_try = sorted(set(w1_seed) | set(extra), key=int)
+                if (
+                    len(w1_try) == k_try
+                    and prev_ws1.issubset(set(w1_try))
+                    and _camp_s2_ok(sh_try)
+                    and _camp_s1_ok(sh_try | set(w1_try))
+                ):
+                    chosen_ws1, chosen_ws2 = w1_try, w2_try
+                    break
+        assert chosen_ws1 and len(chosen_ws1) == len(chosen_ws2), f"Act {s_c}: could not find Attribute-clean WS split!"
+        ws1_by_stage[s_c] = chosen_ws1
+        ws2_by_stage[s_c] = chosen_ws2
+        prev_shared = c_set - set(chosen_ws2)
+        prev_ws1 = set(chosen_ws1)
+    return ws1_by_stage, ws2_by_stage
+
+
+def plan_per_stage_travel_maps(
+    stage_inputs: list[tuple[int, list[str], int, int, int, float, float, float]],
+    *,
+    stage_ws_splits: dict[int, tuple[Sequence[str], Sequence[str]]] | None = None,
+    stage_jewel_extras: dict[int, tuple[Sequence[je.Jewel] | None, Iterable[str] | None, str | None]] | None = None,
+) -> dict[int, dict[str, str]]:
+    """Plan per-stage travel Str/Dex/Int maps respecting `core.mechanics.STAGE_RESPEC_LIMITS` after complete removals.
+
+    - Act 1..6: strictly 0 respec (0 node removals + 0 travel flips).
+    - Act 6 -> Early and Early -> Mid: <= 10 total respec points across COMPLETE allocation
+      (`shared | ws1 | ws2 | disconnected`) + retained-node travel flips!
+    - Mid -> Late and Late -> Chase: unlimited respec — each optimizes its own travel map freely (max Str -> Life!).
+    - Keeps Dex/Int off Weapon-Set-II-only nodes so Set I never loses required Dex/Int on swap.
+    """
+    extras = stage_jewel_extras or {}
+    ws_splits = stage_ws_splits or {}
+
+    stage_nodes: dict[str, list[str]] = {}
+    stage_reqs: dict[str, tuple[int, int, int]] = {}
+    stage_fixed: dict[str, tuple[int, int, int]] = {}
+    stage_mults: dict[str, tuple[float, float, float]] = {}
+    stage_jewels: dict[str, Sequence[je.Jewel]] = {}
+    stage_disc: dict[str, list[str]] = {}
+    all_tr_nids: set[str] = set()
+    full_nodes_by_snum: dict[int, set[str]] = {}
+    ws1_by_snum: dict[int, set[str]] = {}
+    ws2_by_snum: dict[int, set[str]] = {}
+    input_by_snum: dict[int, tuple[int, list[str], int, int, int, float, float, float]] = {}
+
+    for row in stage_inputs:
+        snum, alloc_nodes, req_s, req_d, req_i, gs, gd, gi = row
+        input_by_snum[snum] = row
+        lbl = _STAGE_LABEL_BY_NUM.get(snum, f"Stage {snum}")
+        j_load, j_disc, j_anoint = extras.get(snum, (None, None, None))
+        w1, w2 = ws_splits.get(snum, ((), ()))
+        ws1_by_snum[snum] = {str(n) for n in w1}
+        ws2_by_snum[snum] = {str(n) for n in w2}
+        full_nodes_by_snum[snum] = complete_stage_allocation(
+            alloc_nodes, ws1_nodes=ws1_by_snum[snum], disconnected_nodes=j_disc or ()
+        )
+        tst, tr_nodes, _ = v4.compute_jewel_attr_contributions(
+            alloc_nodes, RAW_NODES, jewel_loadout=j_load, disconnected_nodes=j_disc, amulet_anoint=j_anoint
+        )
+        all_tr_nids.update(tr_nodes)
+        for wn in ws1_by_snum[snum]:
+            nd = RAW_NODES.get(wn, {})
+            if nd.get("name") == "Attribute" or nd.get("isGenericAttribute"):
+                all_tr_nids.add(wn)
+        less_attr_m = math.exp(tst.get("less_attr_log", 0.0))
+        pm_s = max(0.1, (1.0 + (tst["pct_attr"] + tst.get("pct_str", 0.0)) / 100.0) * less_attr_m)
+        pm_d = max(0.1, (1.0 + (tst["pct_attr"] + tst.get("pct_dex", 0.0)) / 100.0) * less_attr_m)
+        pm_i = max(0.1, (1.0 + (tst["pct_attr"] + tst.get("pct_int", 0.0)) / 100.0) * less_attr_m)
+        stage_nodes[lbl] = list(alloc_nodes)
+        stage_reqs[lbl] = (int(req_s), int(req_d), int(req_i))
+        stage_fixed[lbl] = (round(tst["str"] + gs), round(tst["dex"] + gd), round(tst["int"] + gi))
+        stage_mults[lbl] = (pm_s, pm_d, pm_i)
+        if j_load:
+            stage_jewels[lbl] = tuple(j_load)
+        if j_disc:
+            stage_disc[lbl] = [str(n) for n in j_disc]
+
+    # Compute exact per-transition respec limits for PR.plan_stage_travel_attributes subtracting WS1-only removals!
+    snums = [row[0] for row in stage_inputs]
+    pr_respec_limits: dict[str, int | None] = {}
+    for idx in range(len(snums) - 1):
+        s_a, s_b = snums[idx], snums[idx + 1]
+        trans = M.stage_transition_name(_STAGE_LABEL_BY_NUM[s_a], _STAGE_LABEL_BY_NUM[s_b])
+        lim = M.STAGE_RESPEC_LIMITS[trans]
+        if lim is None:
+            pr_respec_limits[trans] = None
+        else:
+            full_a = full_nodes_by_snum[s_a]
+            full_b = full_nodes_by_snum[s_b]
+            total_rem = len(full_a - full_b)
+            assert total_rem <= lim, (
+                f"{trans}: complete-allocation node removals {total_rem} already exceed limit {lim} "
+                f"(removed={sorted(full_a - full_b, key=int)})"
+            )
+            pr_a = ({str(n) for n in input_by_snum[s_a][1]} | set(stage_disc.get(_STAGE_LABEL_BY_NUM[s_a], ()))) - {
+                DUELIST_ROOT
+            }
+            pr_b = ({str(n) for n in input_by_snum[s_b][1]} | set(stage_disc.get(_STAGE_LABEL_BY_NUM[s_b], ()))) - {
+                DUELIST_ROOT
+            }
+            pr_rem = len(pr_a - pr_b)
+            ws1_extra_rem = max(0, total_rem - pr_rem)
+            pr_respec_limits[trans] = max(0, lim - ws1_extra_rem)
+
+    res_plan = PR.plan_stage_travel_attributes(
+        stage_nodes,
+        stage_reqs,
+        travel_node_ids=sorted(all_tr_nids, key=int),
+        base_attrs=(11, 11, 7),
+        stage_fixed_attrs=stage_fixed,
+        stage_attr_mults=stage_mults,
+        stage_jewels=stage_jewels or None,
+        stage_disconnected_nodes=stage_disc or None,
+        default_attr="str",
+        respec_limits=pr_respec_limits,
+        strict=False,
+    )
+
+    maps_by_snum: dict[int, dict[str, str]] = {}
+    for snum in snums:
+        lbl = _STAGE_LABEL_BY_NUM[snum]
+        tmap = complete_stage_travel_map(
+            full_nodes_by_snum[snum],
+            dict(res_plan.travel_by_stage.get(lbl, {})),
+            ws1_nodes=ws1_by_snum[snum],
+        )
+        maps_by_snum[snum] = tmap
+
+    def _stage_sets_legal(snum: int, tmap: dict[str, str]) -> bool:
+        _, alloc_nodes, req_s, req_d, req_i, gs, gd, gi = input_by_snum[snum]
+        j_load, j_disc, j_anoint = extras.get(snum, (None, None, None))
+        _, s2, d2, i2 = eval_stage_attrs(
+            alloc_nodes, tmap, gs, gd, gi, jewel_loadout=j_load, disconnected_nodes=j_disc, amulet_anoint=j_anoint
+        )
+        if s2 < req_s or d2 < req_d or i2 < req_i:
+            return False
+        w1, w2 = ws1_by_snum[snum], ws2_by_snum[snum]
+        if w1:
+            ws1_full = sorted((set(alloc_nodes) - w2) | w1, key=int)
+            _, s1, d1, i1 = eval_stage_attrs(
+                ws1_full, tmap, gs, gd, gi, jewel_loadout=j_load, disconnected_nodes=j_disc, amulet_anoint=j_anoint
+            )
+            if s1 < req_s or d1 < req_d or i1 < req_i:
+                return False
+        return True
+
+    def _transitions_legal(candidate_maps: dict[int, dict[str, str]]) -> bool:
+        for idx in range(len(snums) - 1):
+            s_a, s_b = snums[idx], snums[idx + 1]
+            trans = M.stage_transition_name(_STAGE_LABEL_BY_NUM[s_a], _STAGE_LABEL_BY_NUM[s_b])
+            lim = M.STAGE_RESPEC_LIMITS[trans]
+            if lim is None:
+                continue
+            rep = M.measure_stage_respec(
+                full_nodes_by_snum[s_a],
+                full_nodes_by_snum[s_b],
+                candidate_maps[s_a],
+                candidate_maps[s_b],
+            )
+            if rep.respec_points > lim:
+                return False
+        return True
+
+    # 1. Keep Dex/Int off Weapon-Set-II-only nodes across Acts 1-6 uniformly (0 campaign flips!)
+    camp_snums = [s for s in snums if s <= 6]
+    camp_ws2_union = {n for s in camp_snums for n in ws2_by_snum[s]}
+    for bad_n in sorted(camp_ws2_union, key=int):
+        ch_set = {maps_by_snum[s].get(bad_n) for s in camp_snums if bad_n in maps_by_snum[s]}
+        ch = next((c for c in ch_set if c in ("dex", "int")), None)
+        if ch is None:
+            continue
+        bad_camp = [s for s in camp_snums if bad_n in maps_by_snum[s]]
+        cands = [
+            k
+            for k in sorted(all_tr_nids, key=int)
+            if k not in camp_ws2_union and all(k in maps_by_snum[s] and maps_by_snum[s][k] == "str" for s in bad_camp)
+        ]
+        for swap_k in cands:
+            trial = {s: dict(m) for s, m in maps_by_snum.items()}
+            for s in camp_snums:
+                if bad_n in trial[s]:
+                    trial[s][bad_n] = "str"
+                if swap_k in trial[s]:
+                    trial[s][swap_k] = ch
+            if all(_stage_sets_legal(s, trial[s]) for s in camp_snums) and _transitions_legal(trial):
+                maps_by_snum = trial
+                break
+
+    for snum in snums:
+        if snum <= 6:
+            continue
+        w2 = ws2_by_snum[snum]
+        for _ in range(16):
+            if _stage_sets_legal(snum, maps_by_snum[snum]) and not any(
+                maps_by_snum[snum].get(n) in ("dex", "int") for n in w2
+            ):
+                break
+            cur_m = maps_by_snum[snum]
+            _, alloc_nodes, req_s, req_d, req_i, gs, gd, gi = input_by_snum[snum]
+            j_load, j_disc, j_anoint = extras.get(snum, (None, None, None))
+            ws1_full = sorted((set(alloc_nodes) - w2) | ws1_by_snum[snum], key=int)
+            _, s1, d1, i1 = eval_stage_attrs(
+                ws1_full, cur_m, gs, gd, gi, jewel_loadout=j_load, disconnected_nodes=j_disc, amulet_anoint=j_anoint
+            )
+            _, s2, d2, i2 = eval_stage_attrs(
+                alloc_nodes, cur_m, gs, gd, gi, jewel_loadout=j_load, disconnected_nodes=j_disc, amulet_anoint=j_anoint
+            )
+            sh_d = max(0, req_d - min(d1, d2))
+            sh_i = max(0, req_i - min(i1, i2))
+            sh_s = max(0, req_s - min(s1, s2))
+            shared_tr = [k for k in sorted(cur_m, key=int) if k not in w2 and k not in ws1_by_snum[snum]]
+            progressed = False
+            if sh_d > 0 or sh_i > 0 or sh_s > 0:
+                need_a = (
+                    "dex" if sh_d >= max(sh_i, sh_s) and sh_d > 0 else ("int" if sh_i >= sh_s and sh_i > 0 else "str")
+                )
+                for k in shared_tr:
+                    if cur_m[k] == need_a:
+                        continue
+                    trial = {s: dict(m) for s, m in maps_by_snum.items()}
+                    trial[snum][k] = need_a
+                    if _transitions_legal(trial):
+                        maps_by_snum = trial
+                        progressed = True
+                        break
+            else:
+                bad_ws2 = [n for n in sorted(w2, key=int) if cur_m.get(n) in ("dex", "int")]
+                if bad_ws2:
+                    bn = bad_ws2[0]
+                    bch = cur_m[bn]
+                    for k in shared_tr:
+                        if cur_m[k] != "str":
+                            continue
+                        trial = {s: dict(m) for s, m in maps_by_snum.items()}
+                        trial[snum][bn] = "str"
+                        trial[snum][k] = bch
+                        if _stage_sets_legal(snum, trial[snum]) and _transitions_legal(trial):
+                            maps_by_snum = trial
+                            progressed = True
+                            break
+            if not progressed:
+                break
+
+        # 2. Reclaim any surplus Dex/Int travel nodes back to "str" (+2 Life/Str) within remaining respec budget!
+        for k in sorted(maps_by_snum[snum], key=int):
+            if maps_by_snum[snum][k] not in ("dex", "int"):
+                continue
+            trial = {s: dict(m) for s, m in maps_by_snum.items()}
+            trial[snum][k] = "str"
+            if _stage_sets_legal(snum, trial[snum]) and _transitions_legal(trial):
+                maps_by_snum = trial
+
+    # Hard verification: EVERY stage satisfies Set I & Set II reqs AND EVERY transition obeys STAGE_RESPEC_LIMITS!
+    for snum in snums:
+        _, alloc_nodes, req_s, req_d, req_i, gs, gd, gi = input_by_snum[snum]
+        j_load, j_disc, j_anoint = extras.get(snum, (None, None, None))
+        _, ts, td, ti = eval_stage_attrs(
+            alloc_nodes,
+            maps_by_snum[snum],
+            gs,
+            gd,
+            gi,
+            jewel_loadout=j_load,
+            disconnected_nodes=j_disc,
+            amulet_anoint=j_anoint,
+        )
+        assert ts >= req_s and td >= req_d and ti >= req_i, (
+            f"Stage {snum} Set II travel shortfall: got {ts}/{td}/{ti} vs req {req_s}/{req_d}/{req_i}"
+        )
+        w1, w2 = ws1_by_snum[snum], ws2_by_snum[snum]
+        if w1:
+            ws1_full = sorted((set(alloc_nodes) - w2) | w1, key=int)
+            _, s1, d1, i1 = eval_stage_attrs(
+                ws1_full,
+                maps_by_snum[snum],
+                gs,
+                gd,
+                gi,
+                jewel_loadout=j_load,
+                disconnected_nodes=j_disc,
+                amulet_anoint=j_anoint,
+            )
+            assert s1 >= req_s and d1 >= req_d and i1 >= req_i, (
+                f"Stage {snum} Set I travel shortfall: got {s1}/{d1}/{i1} vs req {req_s}/{req_d}/{req_i}"
+            )
+    for idx in range(len(snums) - 1):
+        s_a, s_b = snums[idx], snums[idx + 1]
+        trans = M.stage_transition_name(_STAGE_LABEL_BY_NUM[s_a], _STAGE_LABEL_BY_NUM[s_b])
+        rep = M.measure_stage_respec(
+            full_nodes_by_snum[s_a],
+            full_nodes_by_snum[s_b],
+            maps_by_snum[s_a],
+            maps_by_snum[s_b],
+        )
+        M.assert_stage_respec_legal(trans, rep)
+    return maps_by_snum
+
+
 def build_monotonic_travel_plan(
     stage_inputs: list[tuple[int, list[str], int, int, int, float, float, float]],
     late_nodes: list[str],
     *,
     stage_jewel_extras: dict[int, tuple[Sequence[je.Jewel] | None, Iterable[str] | None, str | None]] | None = None,
+    prefer_str_nodes: set[str] | None = None,
 ) -> dict[str, str]:
     """Delegate monotonic Act 1 -> Late travel attribute planning to `core.progression.plan_stage_travel_attributes`."""
     extras = stage_jewel_extras or {}
@@ -290,6 +1071,72 @@ def build_monotonic_travel_plan(
     )
     for tnid in sorted(late_tr, key=int):
         plan.setdefault(tnid, "str")
+    # Keep Dex/Int travel choices off Weapon-Set-II-only nodes so Set I never loses Dex/Int on swap!
+    if prefer_str_nodes:
+        stage_sets = [set(an) for _, an, *_ in stage_inputs]
+        for bad_n in sorted(prefer_str_nodes, key=int):
+            ch = plan.get(bad_n)
+            if not ch or ch == "str":
+                continue
+            bad_stages = {idx for idx, sset in enumerate(stage_sets) if bad_n in sset}
+            # Find a shared travel node currently set to "str" that covers all of bad_n's stages
+            cands = [
+                k
+                for k in sorted(plan, key=int)
+                if plan[k] == "str" and k not in prefer_str_nodes and all(k in stage_sets[idx] for idx in bad_stages)
+            ]
+            swapped = False
+            for swap_k in cands:
+                plan[bad_n], plan[swap_k] = "str", ch
+                ok_all = True
+                for snum, alloc_nodes, req_s, req_d, req_i, gs, gd, gi in stage_inputs:
+                    j_load, j_disc, j_anoint = extras.get(snum, (None, None, None))
+                    _, ts, td, ti = eval_stage_attrs(
+                        alloc_nodes,
+                        plan,
+                        gs,
+                        gd,
+                        gi,
+                        jewel_loadout=j_load,
+                        disconnected_nodes=j_disc,
+                        amulet_anoint=j_anoint,
+                    )
+                    if ts < req_s or td < req_d or ti < req_i:
+                        ok_all = False
+                        break
+                if ok_all:
+                    swapped = True
+                    break
+                plan[bad_n], plan[swap_k] = ch, "str"
+            if not swapped:
+                # If `bad_n` is required in Act 1..k, promote one shared endgame `"str"` node to `ch` so Set I stays legal.
+                end_sets = [set(an) for snum, an, *_ in stage_inputs if snum >= 7 and bad_n in an]
+                promo_cands = [
+                    k
+                    for k in sorted(plan, key=int)
+                    if plan[k] == "str" and k not in prefer_str_nodes and all(k in es for es in end_sets)
+                ]
+                for promo_k in promo_cands:
+                    plan[promo_k] = ch
+                    ok_all = True
+                    for snum, alloc_nodes, req_s, req_d, req_i, gs, gd, gi in stage_inputs:
+                        j_load, j_disc, j_anoint = extras.get(snum, (None, None, None))
+                        _, ts, td, ti = eval_stage_attrs(
+                            alloc_nodes,
+                            plan,
+                            gs,
+                            gd,
+                            gi,
+                            jewel_loadout=j_load,
+                            disconnected_nodes=j_disc,
+                            amulet_anoint=j_anoint,
+                        )
+                        if ts < req_s or td < req_d or ti < req_i:
+                            ok_all = False
+                            break
+                    if ok_all:
+                        break
+                    plan[promo_k] = "str"
     # Verify final travel plan satisfies EVERY stage requirement with 0 flips!
     for snum, alloc_nodes, req_s, req_d, req_i, gs, gd, gi in stage_inputs:
         j_load, j_disc, j_anoint = extras.get(snum, (None, None, None))
@@ -383,14 +1230,14 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
     if stage_num == 3:
         return [
             (
+                "Worldcutter",
+                ["Combo Finisher II", "Close Combat I", "Efficiency I"],
+                "<orange>{41 等起打王終結技：}王戰與旋風斬同鎖套裝 II 不切武，8 連擊吃滿連擊終結 II。",
+            ),
+            (
                 "Perforate",
                 ["Close Combat I", "Brutality II", "Rapid Attacks I"],
                 "<orange>{41 等前主打王技：}41 等直接 1 換 1 替換成滅世天切。",
-            ),
-            (
-                "Worldcutter",
-                ["Combo Finisher II", "Close Combat I", "Efficiency I"],
-                "<orange>{41 等起打王終結技：}與旋風斬同綁套裝 II 不切武，8 連擊吃滿連擊終結 II。",
             ),
             (
                 "Cyclone",
@@ -421,7 +1268,7 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
             (
                 "War Banner",
                 ["Prolonged Duration II", "Magnified Area I"],
-                "<rgb(110, 195, 255)>{30 精魂：}滿 100 榮耀插旗，獲得 +25% 更多攻擊傷害、+25% 攻速與 +50% 命中值。",
+                "<rgb(110, 195, 255)>{30 精魂：}滿 100 榮耀插旗，獲得 +25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
             ),
         ]
     if stage_num == 4:
@@ -434,7 +1281,7 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
             (
                 "Cyclone",
                 ["Magnified Area II", "Efficiency II", "Momentum"],
-                "<green>{主要清怪與拔穿刺：}全程套裝 II 不切武器。",
+                "<green>{清怪與拔穿刺（兩套皆開）：}刷圖套裝 I 清怪；王戰套裝 II 不切武器疊連擊與拔穿刺。",
             ),
             (
                 "Bloodied Blade",
@@ -462,7 +1309,7 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
             (
                 "War Banner",
                 ["Prolonged Duration II", "Magnified Area II"],
-                "<rgb(110, 195, 255)>{30 精魂：}滿 100 榮耀插旗。",
+                "<rgb(110, 195, 255)>{30 精魂：}滿 100 榮耀插旗，獲得 +25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
             ),
         ]
     if stage_num in (5, 6):
@@ -500,32 +1347,48 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
             (
                 "War Banner",
                 ["Prolonged Duration II", "Magnified Area II"],
-                "<rgb(110, 195, 255)>{30 精魂：}滿 100 榮耀插旗。",
+                "<rgb(110, 195, 255)>{30 精魂：}滿 100 榮耀插旗，獲得 +25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
             ),
         ]
     if stage_num == 7:
+        ss_map = (end_result.get("searched_supports") or {}) if end_result is not None else {}
+        e_wc = list(
+            ss_map.get("Worldcutter") or ["Combo Finisher II", "Burgeon II", "Close Combat II", "Heft", "Efficiency II"]
+        )
+        e_sb = list(ss_map.get("Sandblast") or ["Close Combat II", "Heft", "Magnified Area II"])
+        e_bb = list(ss_map.get("Bloodied Blade") or ["Rapid Attacks II", "Efficiency II"])
+        e_ss = list(ss_map.get("Sand Scour") or ["Rapid Attacks II", "Efficiency II"])
+        e_wb = list(ss_map.get("War Banner") or ["Prolonged Duration I", "Magnified Area II"])
+        e_clr_ws1 = bool(end_result.get("clear_cyclone_ws1", False)) if end_result is not None else False
         return [
             (
                 "Worldcutter",
-                ["Combo Finisher II", "Burgeon II", "Close Combat II", "Heft", "Efficiency II"],
-                "<orange>{打王終結技（5 輔助）：}效率 II＋物理魔力偷取可零藥水續航；與旋風斬同綁套裝 II 保 8 連擊。",
+                e_wc,
+                "<orange>{打王終結技（5 輔助）：}效率 II＋物理魔力偷取可零藥水續航；王戰與旋風斬同鎖套裝 II 保 8 連擊。",
             ),
             (
                 "Cyclone",
                 ["Magnified Area II", "Momentum", "Efficiency II", "Rage III"],
-                "<green>{清怪與疊連擊：}王戰轉 1 秒疊滿 8 連擊並抽出惡意穿刺。",
+                "<green>{兩套皆開（套裝 I 清怪／套裝 II 王戰）：}刷圖吃套裝 I「武器專精：精確」（-20% 移動施放懲罰）與清怪天賦；王戰鎖套裝 II 轉 1 秒疊滿 8 連擊並抽出惡意穿刺。"
+                if e_clr_ws1
+                else "<green>{兩套皆開（清怪與王戰疊連擊）：}王戰鎖套裝 II 轉 1 秒疊滿 8 連擊並抽出惡意穿刺。",
             ),
             (
                 "Bloodied Blade",
-                ["Rapid Attacks II", "Efficiency II"],
-                "<orange>{血腥姿態：}進入血腥姿態讓旋風斬發射血波浪。",
+                e_bb,
+                "<orange>{血腥姿態：}進入血腥姿態讓旋風斬發射血波浪"
+                + ("，並以開放性傷口令流血目標承受 +15% 物理傷害。" if "Open Wound" in e_bb else "。"),
             ),
             (
                 "Sand Scour",
-                ["Rapid Attacks II", "Efficiency II"],
+                e_ss,
                 "<rgb(110, 195, 255)>{沙戮姿態（3 個沙盤）：}滅世天切蓄力前施放。",
             ),
-            ("Rending Dash", ["Efficiency II", "Rapid Attacks II"], "<green>{位移清怪：}綁套裝 I 吃毀滅擊殺 +1 榮耀。"),
+            (
+                "Rending Dash",
+                ["Efficiency II", "Rapid Attacks II"],
+                "<green>{位移清怪：}綁套裝 I 搭配清怪天賦快速銜接怪群。",
+            ),
             (
                 "Infernal Cry",
                 ["Cooldown Recovery II", "Efficiency II"],
@@ -533,7 +1396,7 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
             ),
             (
                 "Sandblast",
-                ["Close Combat II", "Heft", "Magnified Area II"],
+                e_sb,
                 "<orange>{100 榮耀技能：}20% 品質延長沙盤持續時間至 13 秒。",
             ),
             (
@@ -544,26 +1407,36 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
             (
                 "Herald of Blood",
                 ["Magnified Area II", "Brutality II", "Heft"],
-                "<orange>{30 精魂（20% 品質 19% 失血爆炸）：}清怪補刀，不會自我連鎖。",
+                "<orange>{30 精魂（20% 品質 19% 失血爆炸）：}清怪補刀並常駐提升流血幅度，不會自我連鎖。",
             ),
             (
                 "War Banner",
-                ["Prolonged Duration I", "Magnified Area II"],
-                "<rgb(110, 195, 255)>{27 精魂（20% 品質）：}滿 100 榮耀插旗，+25% 更多傷害、+25% 攻速與 +50% 命中值。",
+                e_wb,
+                "<rgb(110, 195, 255)>{27 精魂（20% 品質）：}滿 100 榮耀插旗，+25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
             ),
         ]
 
+    ss_map = (end_result.get("searched_supports") or {}) if end_result is not None else {}
+    clr_ws1_end = bool(end_result.get("clear_cyclone_ws1", False)) if end_result is not None else False
     if stage_num == 8:
-        wc_sups = ["Combo Finisher II", "Burgeon II", "Close Combat II", "Heavy Swing", "Heft"]
+        wc_sups = list(
+            ss_map.get("Worldcutter") or ["Combo Finisher II", "Burgeon II", "Close Combat II", "Heavy Swing", "Heft"]
+        )
         wc_note = (
-            "<orange>{打王終結技（5 輔助，0 傳承輔助）：}血之代價開啟祭血術後改串沉重揮擊＋分量暴增物傷並觸發惡意穿刺。"
+            "<orange>{打王終結技（5 輔助，0 傳承輔助）：}血之代價開啟祭血術後改用最佳化 5 輔助放大物傷並觸發惡意穿刺。"
         )
     elif stage_num == 9:
-        wc_sups = ["Combo Finisher II", "Burgeon II", "Close Combat II", "Vorana's Siege", "Atalui's Bloodletting"]
-        wc_note = "<orange>{打王終結技（5 輔助）：}升級沃拉娜的圍攻＋阿特路伊的出血，放大惡意穿刺。"
+        wc_sups = list(
+            ss_map.get("Worldcutter")
+            or ["Combo Finisher II", "Burgeon II", "Close Combat II", "Vorana's Siege", "Atalui's Bloodletting"]
+        )
+        wc_note = "<orange>{打王終結技（5 輔助）：}升級終局後期最佳化輔助組合，最大化實戰擊殺秒傷與惡意穿刺。"
     else:
         chase_atalui = bool(end_result.get("chase_use_atalui", False)) if end_result is not None else False
-        if chase_atalui:
+        if ss_map.get("Worldcutter"):
+            wc_sups = list(ss_map["Worldcutter"])
+            wc_note = "<orange>{打王終結技（21 等 20% 品質）：}依傳承唯一規則最佳化之頂配 5 輔助組合，兼顧實戰擊殺秒傷與祭血術續航。"
+        elif chase_atalui:
             wc_sups = [
                 "Rakiata's Flow",
                 "Atalui's Bloodletting",
@@ -578,6 +1451,11 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
             wc_sups = ["Rakiata's Flow", "Close Combat II", "Rigwald's Ferocity", "Combo Finisher II", "Burgeon II"]
             wc_note = "<orange>{打王終結技（21 等 20% 品質）：}萊基亞塔的流動反轉頭目元素抗性，貼王吃滿近身戰 II＋瑞佛的狂暴。"
 
+    bb_sups = list(ss_map.get("Bloodied Blade") or ["Rapid Attacks II", "Heft"])
+    ss_sups = list(ss_map.get("Sand Scour") or ["Rapid Attacks II", "Heft"])
+    sb_sups = list(ss_map.get("Sandblast") or ["Close Combat II", "Heft", "Magnified Area II"])
+    wb_sups = list(ss_map.get("War Banner") or ["Prolonged Duration II", "Magnified Area II"])
+
     berserk_max_rage = (
         int(end_result["offense"]["max_rage"]) if (end_result and "max_rage" in end_result.get("offense", {})) else 32
     )
@@ -591,15 +1469,26 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
         (
             "Cyclone",
             ["Magnified Area II", "Momentum", "Burgeon II", "Rage III", "Heft"],
-            "<green>{清怪與拔穿刺（5 輔助）：}全程套裝 II 零切武，疊滿 8 連擊並抽出所有惡意穿刺。",
+            "<green>{兩套皆開（套裝 I 清怪／套裝 II 疊連擊拔穿刺）：}刷圖用套裝 I 吃「武器專精：精確」（-20% 移動施放懲罰）與清怪移速天賦；王戰鎖套裝 II 零切武疊連擊與拔穿刺。"
+            if clr_ws1_end
+            else "<green>{兩套皆開（清怪與王戰拔穿刺）：}王戰鎖套裝 II 零切武，疊滿 8 連擊並抽出所有惡意穿刺。",
         ),
-        ("Bloodied Blade", ["Rapid Attacks II", "Heft"], "<orange>{血腥姿態：}強化浴血之刃並維持血波浪。"),
+        (
+            "Bloodied Blade",
+            bb_sups,
+            "<orange>{血腥姿態：}強化浴血之刃並維持血波浪"
+            + ("；串「開放性傷口」令流血頭目承受 +15% 全部來源物理傷害。" if "Open Wound" in bb_sups else "。"),
+        ),
         (
             "Sand Scour",
-            ["Rapid Attacks II", "Heft"],
+            ss_sups,
             "<rgb(110, 195, 255)>{沙戮姿態（3 個沙盤，20% 品質 +30% 暈眩）：}滅世天切蓄力前施放，延長沙暴衝擊。",
         ),
-        ("Rending Dash", ["Rapid Attacks II", "Momentum"], "<green>{位移清怪：}綁套裝 I 吃毀滅擊殺 +1 榮耀。"),
+        (
+            "Rending Dash",
+            ["Rapid Attacks II", "Momentum"],
+            "<green>{位移清怪：}綁套裝 I 搭配清怪移速天賦快速銜接怪群。",
+        ),
         (
             "Infernal Cry",
             ["Cooldown Recovery II", "Tireless"],
@@ -607,7 +1496,7 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
         ),
         (
             "Sandblast",
-            ["Close Combat II", "Heft", "Magnified Area II"],
+            sb_sups,
             "<orange>{100 榮耀技能（20% 品質 13 秒）：}召喚環繞沙盤持續輸出並抽取穿刺。",
         ),
         (
@@ -620,14 +1509,19 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
             ["Magnified Area II", "Brutality II", "Heft", "Vitality II"]
             if use_vit
             else ["Magnified Area II", "Brutality II", "Heft"],
-            "<orange>{70 精魂（本體 30＋活力 II 40）：}19% 失血爆炸清怪並附帶每秒 2% 最大生命回復。"
+            "<orange>{70 精魂（本體 30＋活力 II 40）：}19% 失血爆炸清怪、常駐提升流血幅度並附帶每秒 2% 最大生命回復。"
             if use_vit
-            else "<orange>{30 精魂（20% 品質 19% 失血爆炸）：}清怪補刀，不會自我連鎖。",
+            else "<orange>{30 精魂（20% 品質 19% 失血爆炸）：}清怪補刀並常駐提升流血幅度，不會自我連鎖。",
         ),
         (
             "War Banner",
-            ["Prolonged Duration II", "Magnified Area II"],
-            "<rgb(110, 195, 255)>{27 精魂（20% 品質）：}滿 100 榮耀插旗，+25% 更多傷害、+25% 攻速與 +50% 命中值。",
+            wb_sups,
+            "<rgb(110, 195, 255)>{27 精魂（20% 品質）：}"
+            + (
+                "串「德瑞索的熱情」使所需榮耀減半至 50，大幅加快首旗落地與常駐覆蓋，+25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。"
+                if "Daresso's Passion" in wb_sups
+                else "滿 100 榮耀插旗，+25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。"
+            ),
         ),
     ]
     if include_berserk:
@@ -725,9 +1619,12 @@ ZH_NOTABLE_MAP: dict[str, str] = {
     "Barbaric Strength": "蠻荒之力",
     "Battle Fever": "戰鬥狂熱",
     "Battle Trance": "戰鬥恍惚",
+    "Battle-hardened": "固守戰場",
+    "Beef": "壯漢",
     "Blade Catcher": "接刃手",
     "Blood Rush": "血脈奔湧",
     "Bloodletting": "放血",
+    "Heartstopping": "心寒",
     "Blurred Motion": "無影行蹤",
     "Bolstering Yell": "壯膽咆哮",
     "Bond of the Wolf": "狼之羈絆",
@@ -739,6 +1636,7 @@ ZH_NOTABLE_MAP: dict[str, str] = {
     "Champion of Sarn": "薩恩之冠",
     "Champion of Theopolis": "費歐普羅斯之冠",
     "Colossal Weapon": "巨型武器",
+    "Combat Prowess": "精準果斷",
     "Concussive Attack": "連續攻擊",
     "Cooked": "熟透",
     "Crushing Fear": "死懼碎擊",
@@ -759,7 +1657,7 @@ ZH_NOTABLE_MAP: dict[str, str] = {
     "Giantslayer": "泰坦殺手",
     "Goring": "刺穿",
     "Grace of the Ancestors": "先祖恩澤",
-    "Greatsword": "巨劍專精",
+    "Greatsword": "宏偉巨劍",
     "Hale Heart": "強健之心",
     "Heavy Frost": "重霜",
     "Heavy Weaponry": "重型武器",
@@ -777,6 +1675,7 @@ ZH_NOTABLE_MAP: dict[str, str] = {
     "Price of Freedom": "自由之代價",
     "Pure Chaos": "純粹混沌",
     "Pure Power": "純粹力量",
+    "Rapid Strike": "迅捷打擊",
     "Reaching Strike": "延伸打擊",
     "Reinvigoration": "重新振作",
     "Sand in the Eyes": "迷眼飛沙",
@@ -805,6 +1704,11 @@ ZH_NOTABLE_MAP: dict[str, str] = {
     "Fulmination": "雷霆轟鳴",
     "Hunter": "獵手",
     "Molten Carapace": "熔岩甲殼",
+    "Searing Heat": "灼熱高溫",
+    "Agonising Calamity": "慘痛災禍",
+    "Knight of Tarcus": "塔庫斯騎士",
+    "Knight of Izaro": "伊澤洛騎士",
+    "Weapon Mastery: Pinpoint": "武器專精：精確",
 }
 ZH_RING_MAP = {
     "Very Small": "極小型",
@@ -834,6 +1738,7 @@ ZH_PRISM_SKILL_MAP = {
 ZH_AUG_MAP = {
     "Farrul's Rune of the Chase": "費爾羅的追擊符文",
     "Greater Body Rune": "高階肉體符文",
+    "Perfect Body Rune": "完美肉體符文",
     "Greater Iron Rune (Weapon)": "高階鍛鐵符文",
     "Idol of Sirrius": "席里斯魔偶",
     "Perfect Iron Rune (Weapon)": "完美鍛鐵符文",
@@ -1140,7 +2045,7 @@ def stage_gear_notes(stage_num: int, gear_list: list[dict] | None = None) -> lis
             slots.append(
                 SE.make_inventory_slot(
                     "Weapon2",
-                    f"<orange>{{雙手劍（鎖定套裝 II，第 {stage_num} 章）：}}同一把雙手劍鎖定套裝 I 與 II，零切武保連擊。",
+                    f"<orange>{{雙手劍（鎖定套裝 I 與 II，第 {stage_num} 章）：}}同一把雙手劍鎖定套裝 I 與 II，零切武保連擊。",
                 )
             )
         slots.extend(
@@ -1158,7 +2063,8 @@ def stage_gear_notes(stage_num: int, gear_list: list[dict] | None = None) -> lis
                 SE.make_inventory_slot("Flask1", "<green>{生命藥劑：}最高階章節生命藥劑。", slot_x=0),
                 SE.make_inventory_slot("Flask1", "<rgb(110, 195, 255)>{魔力藥劑：}最高階章節魔力藥劑。", slot_x=1),
                 SE.make_inventory_slot(
-                    "Charm1", "<rgb(110, 195, 255)>{護符：}解凍護符，第 2 章卡巴拉聖物解鎖第 2 格。"
+                    "Charm1",
+                    "<rgb(110, 195, 255)>{護符（1 格，對應重革腰帶）：}解凍護符（受冰凍時觸發，免疫冰凍 3 秒；依章節頭目可換成岩石護符或止血護符）。",
                 ),
             ]
         )
@@ -1179,7 +2085,7 @@ def stage_gear_notes(stage_num: int, gear_list: list[dict] | None = None) -> lis
             slots.append(
                 SE.make_inventory_slot(
                     "Weapon1",
-                    "<rgb(110, 195, 255)>{套裝 I（風切突刺）：}鎖定與套裝 II 同一把雙手劍，吃毀滅擊殺 +1 榮耀。",
+                    "<rgb(110, 195, 255)>{套裝 I（清怪風切突刺＋旋風斬）：}鎖定與套裝 II 同一把雙手劍，吃精確降移動懲罰與套裝 I 清怪天賦。",
                 )
             )
         base_zh = ZH_BASE_MAP[it["base"]]
@@ -1204,7 +2110,35 @@ def stage_gear_notes(stage_num: int, gear_list: list[dict] | None = None) -> lis
             slot_x=1,
         )
     )
-    slots.append(SE.make_inventory_slot("Charm1", "<rgb(110, 195, 255)>{護符：}免疫冰凍、暈眩與流血護符。"))
+    belt_it = by_slot.get("Belt1")
+    belt_lines = list(belt_it.get("lines") or ()) if belt_it else []
+    charm_slots = 1
+    for bln in belt_lines:
+        m_cs = re.search(r"Has\s+(\d+)\s+Charm\s+Slot", bln, re.IGNORECASE)
+        if m_cs:
+            charm_slots = max(1, int(m_cs.group(1)))
+    if charm_slots >= 2:
+        slots.append(
+            SE.make_inventory_slot(
+                "Charm1",
+                "<rgb(110, 195, 255)>{護符 1（魔血 2 格之一）：}解凍護符（受冰凍時觸發，免疫冰凍 3 秒）。",
+                slot_x=0,
+            )
+        )
+        slots.append(
+            SE.make_inventory_slot(
+                "Charm1",
+                "<rgb(110, 195, 255)>{護符 2（魔血 2 格之二）：}岩石護符（受暈眩時觸發，免疫暈眩 3 秒；依詞綴可換止血護符）。",
+                slot_x=1,
+            )
+        )
+    else:
+        slots.append(
+            SE.make_inventory_slot(
+                "Charm1",
+                "<rgb(110, 195, 255)>{護符（1 格，對應重革腰帶）：}解凍護符（受冰凍時觸發，免疫冰凍 3 秒；依地圖詞綴可換成岩石護符防暈或止血護符防流血）。",
+            )
+        )
     return slots
 
 
@@ -1358,8 +2292,9 @@ _SLOT_MAP_POB = {
 }
 _MAA_TRAVEL_LABEL_ZH = {"str": "選擇力量（+5 力量）", "dex": "選擇敏捷（+5 敏捷）", "int": "選擇智慧（+5 智慧）"}
 _MAA_ASC_CHOICE_NOTES_ZH = {
-    "32805": "<green>{武器專精套裝 I：}選擇「武器專精：毀滅」（擊殺生成 1 榮耀）。",
-    "8478": "<orange>{武器專精套裝 II：}選擇「武器專精：惡意」（賦能攻擊擊中附加穿刺）。",
+    "49122": "<green>{武器專精套裝 I（清怪）：}選擇「武器專精：精確」（移動使用技能移速懲罰減少 20%，冷卻回復速度提高 20%）。",
+    "32805": "<green>{武器專精套裝 III（輔助）：}選擇「武器專精：毀滅」（擊殺生成 1 榮耀）。",
+    "8478": "<orange>{武器專精套裝 II（王戰）：}選擇「武器專精：惡意」（賦能攻擊擊中附加穿刺）。",
     "30726": "<green>{二昇選擇：}選擇「競技場之血」。",
     "57008": "<green>{三昇選擇：}選擇「防禦架勢」（每 4 秒偏斜首次擊中並賦予狂怒球）。",
     "34566": "<green>{四昇選擇：}選擇「卡魯神器」（+200 最大生命、攻擊獲得生命消耗 15% 附加物理傷害）。",
@@ -1384,7 +2319,7 @@ _MAA_SKILL_WS_BINDING = {
     "Rending Dash": ("I", "<green>{【套裝 I】}", frozenset({1})),
     "Sword Slash": ("II", "<orange>{【套裝 II】}", frozenset({1, 2})),
     "Worldcutter": ("II", "<orange>{【套裝 II】}", frozenset({2})),
-    "Cyclone": ("II", "<orange>{【套裝 II】}", frozenset({2})),
+    "Cyclone": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Bloodied Blade": ("II", "<orange>{【套裝 II】}", frozenset({2})),
     "Sand Scour": ("II", "<orange>{【套裝 II】}", frozenset({2})),
     "Infernal Cry": ("II", "<orange>{【套裝 II】}", frozenset({2})),
@@ -1396,6 +2331,42 @@ _MAA_SKILL_WS_BINDING = {
     "War Banner": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Berserk": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
 }
+
+
+def _inject_pob2_campaign_config(pob_xml: str, *, karui_lesson: str = "kaom") -> str:
+    """Emit native PoB2 `<ConfigSet>` quest choice `<Input>` entries alongside `resistancePenalty="-60"`.
+
+    PoB2 (`ConfigOptions.lua:75-105`, `Data/QuestRewards.lua`) ALREADY enables fixed campaign rewards by default
+    (Beira +10% Cold, Garukhan +10% Light, Blackjaw +10% Fire, Candlemass +20 Life, Silent Hall +5% Mana,
+    Molten Shrine +5% Life, +100 Spirit). Emitting ONLY the 6 multi-option campaign choices via native PoB2
+    `<Input name="quest..." string="..." />` applies tattoos & quest choices EXACTLY ONCE with zero double-counting
+    and leaves Seven Pillars / Expedition Boons unset (`None`).
+    """
+    karui_choice = (
+        "30% increased Global Armour, Evasion and Energy Shield"
+        if str(karui_lesson).strip().lower() == "kaom"
+        else (
+            "+15% of Armour also applies to Elemental Damage\n"
+            "\tGain Deflection Rating equal to 12% of Evasion Rating\n"
+            "\t12% faster start of Energy Shield Recharge"
+        )
+    )
+    quest_inputs = (
+        ("questAct 3Venom CryptsVenom Draught", "25% increased Stun Threshold"),
+        ("questAct 4Eye of HinekoraTribal Medicine", karui_choice),
+        ("questAct 4Halls Of The DeadTawhoa's Test", "+5% to Lightning Resistance"),
+        ("questAct 4Halls Of The DeadTasalio's Test", "+5% to Cold Resistance"),
+        ("questAct 4Halls Of The DeadNgamahu's Test", "+5% to Fire Resistance"),
+        ("questAct 4Abandoned PrisonGoddess of Justice", "30% increased Life Recovery from Flasks"),
+    )
+    root = ET.fromstring(pob_xml)
+    cfg_set = root.find("./Config/ConfigSet")
+    if cfg_set is not None:
+        existing_names = {el.attrib.get("name") for el in cfg_set.findall("Input")}
+        for qname, qval in quest_inputs:
+            if qname not in existing_names:
+                ET.SubElement(cfg_set, "Input", name=qname, string=qval)
+    return ET.tostring(root, encoding="unicode")
 
 
 def _make_pob_stage_spec(
@@ -1457,7 +2428,18 @@ def _make_pob_stage_spec(
                 items_by_slot[_SLOT_MAP_POB[it["slot"]]] = pob_txt
     if include_flasks:
         if snum <= 6:
-            wtxt = f"Rarity: RARE\nCampaign Act {snum} 2H Sword\nGreatsword\nItem Level: {clv}\nImplicits: 0\n55% increased Physical Damage"
+            # Level- & attribute-legal PoE2 1.0 2H Sword bases from GGPK `Data/Bases/sword.lua`:
+            # Act 1 Lv16 (21S/16D), Act 2 Lv27 (33S/24D), Act 3 Lv37 (44S/32D),
+            # Act 4 Lv54 (62S/44D), Act 5 Lv58 (68S/48D), Act 6 Lv61 (75S/53D).
+            camp_sword_base = {
+                1: "Rippled Longsword",
+                2: "Arced Blade",
+                3: "Saw Blade",
+                4: "Twilight Longsword",
+                5: "Regalia Longsword",
+                6: "Dread Longsword",
+            }[snum]
+            wtxt = f"Rarity: RARE\nCampaign Act {snum} 2H Sword\n{camp_sword_base}\nItem Level: {clv}\nImplicits: 0\n55% increased Physical Damage"
             items_by_slot["Weapon 1"] = wtxt
             if snum >= 2:
                 items_by_slot["Weapon 1 Swap"] = wtxt
@@ -1482,7 +2464,8 @@ def _make_pob_stage_spec(
         for anid, eff_id in exp3.ASC_VARIANT_EFFECTS.get("Duelist1", [])
         if str(anid) in asc_nodes
     ]
-    ws1_full_xml = sorted(set(ws1_nodes) | ({"32805"} if ("32805" in asc_nodes and ws1_nodes) else set()), key=int)
+    ws1_mastery_nid = "49122" if "49122" in asc_nodes else ("32805" if "32805" in asc_nodes else None)
+    ws1_full_xml = sorted(set(ws1_nodes) | ({ws1_mastery_nid} if (ws1_mastery_nid and ws1_nodes) else set()), key=int)
     ws2_full_xml = sorted(set(ws2_nodes) | ({"8478"} if ("8478" in asc_nodes and ws2_nodes) else set()), key=int)
     all_nodes = sorted(set(alloc_nodes) | set(disc_list) | set(ws1_nodes) | set(asc_nodes), key=int)
     return SE.PobStageSpec(
@@ -1553,7 +2536,8 @@ def _build_stage_build_doc(
             continue
         seen_ids.add(pid)
         entry: dict = {"id": pid, "level_interval": [1, 100]}
-        if ws1_set and ((nid in ws1_set) or nid == "32805"):
+        ws1_m_nid = "49122" if "49122" in asc_nodes else "32805"
+        if ws1_set and ((nid in ws1_set) or nid == ws1_m_nid):
             entry["weapon_set"] = 1
         elif ws2_set and ((nid in ws2_set) or nid == "8478"):
             entry["weapon_set"] = 2
@@ -1576,9 +2560,9 @@ def _build_stage_build_doc(
         elif nid in _MAA_ASC_CHOICE_NOTES_ZH:
             entry["additional_text"] = _MAA_ASC_CHOICE_NOTES_ZH[nid]
         elif nid in ws1_set:
-            entry["additional_text"] = "<green>{武器套裝 I 天賦（風切突刺清怪）：}使用武器套裝 I 天賦點數配置。"
+            entry["additional_text"] = "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
         elif nid in ws2_set:
-            entry["additional_text"] = "<orange>{武器套裝 II 天賦（王戰與旋風斬）：}使用武器套裝 II 天賦點數配置。"
+            entry["additional_text"] = "<orange>{武器套裝 II 天賦（王戰爆發與戰吼）：}使用武器套裝 II 天賦點數配置。"
         passives.append(entry)
 
     skills, ws1_names, ws2_names, wsb_names = [], [], [], []
@@ -1745,10 +2729,13 @@ def export_endgame_stage_with_jewels(
         if min(s1, s2) >= need_s and min(d1, d2) >= need_d and min(i1, i2) >= need_i:
             break
         sh_str = [k for k in sorted(sub2, key=int) if sub2[k] == "str" and k not in set(ws2_nodes)]
+        sh_dex = [k for k in sorted(sub2, key=int) if sub2[k] == "dex" and k not in set(ws2_nodes)]
         if min(d1, d2) < need_d and sh_str:
             tmap[sh_str[0]] = "dex"
         elif min(i1, i2) < need_i and sh_str:
             tmap[sh_str[0]] = "int"
+        elif min(s1, s2) < need_s and sh_dex:
+            tmap[sh_dex[0]] = "str"
         else:
             break
 
@@ -1834,13 +2821,16 @@ def export_endgame_stage_with_jewels(
         jewels=j_seq or (),
         include_flasks=False,
     )
-    pob_xml = SE.build_pob2_xml_with_weapon_sets(
-        [stage_spec],
-        class_name="Duelist",
-        ascend_class_name="Master at Arms",
-        resistance_penalty=-45,
-        gem_meta_map=_CORE_GEM_META,
-        validate=True,
+    pob_xml = _inject_pob2_campaign_config(
+        SE.build_pob2_xml_with_weapon_sets(
+            [stage_spec],
+            class_name="Duelist",
+            ascend_class_name="Master at Arms",
+            resistance_penalty=-60,
+            gem_meta_map=_CORE_GEM_META,
+            validate=True,
+        ),
+        karui_lesson=str(sim_result.get("karui_lesson") or "kaom"),
     )
     guide_txt = (
         "<green>{清怪：}風切突刺 → 每 6 秒補浴血之刃 → 旋風斬＋鮮血之捷。\n"
@@ -1884,12 +2874,16 @@ def sync_endgame_with_monotonic_travel(
     m_jewels, m_disc = _deserialize_stage_jewels(M_raw)
     l_jewels, l_disc = _deserialize_stage_jewels(L_raw)
     c_jewels, c_disc = _deserialize_stage_jewels(C_raw)
-    stage_jewel_extras = {
+    stage_jewel_extras: dict[int, tuple[Sequence[je.Jewel] | None, list[str], str | None]] = {
         7: (e_jewels, e_disc, _saved_stage_anoint(E_raw, e_jewels)),
         8: (m_jewels, m_disc, _saved_stage_anoint(M_raw, m_jewels)),
         9: (l_jewels, l_disc, _saved_stage_anoint(L_raw, l_jewels)),
         10: (c_jewels, c_disc, _saved_stage_anoint(C_raw, c_jewels)),
     }
+    for act_i in range(1, 7):
+        camp_jwls = build_campaign_jewels(act_i, camp_trees[act_i])
+        if camp_jwls:
+            stage_jewel_extras[act_i] = (camp_jwls, [], None)
 
     early_items = v4s.build_maa_tier_items("early", use_cloak=True, use_soul_tether=False)
     mid_items = v4s.build_maa_tier_items("mid", use_cloak=True, use_soul_tether=False)
@@ -1932,8 +2926,15 @@ def sync_endgame_with_monotonic_travel(
         (7, E_raw["alloc_nodes"]),
         (8, M_raw["alloc_nodes"]),
         (9, L_raw["alloc_nodes"]),
+        (10, C_raw["alloc_nodes"]),
     ]
-    raw_end_by_snum = {7: E_raw, 8: M_raw, 9: L_raw}
+    raw_end_by_snum = {7: E_raw, 8: M_raw, 9: L_raw, 10: C_raw}
+    end_agg_by_snum = {
+        7: (e_agg, eg_s, eg_d, eg_i),
+        8: (m_agg, mg_s, mg_d, mg_i),
+        9: (l_agg, lg_s, lg_d, lg_i),
+        10: (c_agg, cg_s, cg_d, cg_i),
+    }
     plan_inputs = []
     for snum, an in stage_node_seq:
         sbar_tmp = stage_skill_bar(snum, raw_end_by_snum.get(snum))
@@ -1941,84 +2942,96 @@ def sync_endgame_with_monotonic_travel(
         ps, pd, pi = calc_per_skill_support_reqs(sbar_tmp, camp_lv_map[snum], snum)
         if snum <= 6:
             bs, bd, bi = camp_base_req[snum]
-            str_buf = 20 if snum == 2 else (15 if snum >= 3 else 0)
             plan_inputs.append(
                 (
                     snum,
                     an,
-                    max(bs, gs, ps) + str_buf,
-                    max(bd, gd, pd) + (5 if snum >= 2 else 0),
+                    max(bs, gs, ps),
+                    max(bd, gd, pd),
                     max(bi, gi, pi),
                     0.0,
                     0.0,
                     0.0,
                 )
             )
-        elif snum == 7:
-            plan_inputs.append(
-                (
-                    snum,
-                    an,
-                    max(126, e_agg["req_str"], gs, ps),
-                    max(86, e_agg["req_dex"], gd, pd),
-                    max(37, e_agg["req_int"], gi, pi),
-                    eg_s,
-                    eg_d,
-                    eg_i,
-                )
-            )
-        elif snum == 8:
-            plan_inputs.append(
-                (
-                    snum,
-                    an,
-                    max(147, m_agg["req_str"], gs, ps),
-                    max(86, m_agg["req_dex"], gd, pd),
-                    max(37, m_agg["req_int"], gi, pi),
-                    mg_s,
-                    mg_d,
-                    mg_i,
-                )
-            )
         else:
+            t_agg, tg_s, tg_d, tg_i = end_agg_by_snum[snum]
             plan_inputs.append(
                 (
                     snum,
                     an,
-                    max(157, l_agg["req_str"], gs, ps),
-                    max(86, l_agg["req_dex"], gd, pd),
-                    max(37, l_agg["req_int"], gi, pi),
-                    lg_s,
-                    lg_d,
-                    lg_i,
+                    max(int(t_agg["req_str"]), gs, ps),
+                    max(int(t_agg["req_dex"]), gd, pd),
+                    max(int(t_agg["req_int"]), gi, pi),
+                    tg_s,
+                    tg_d,
+                    tg_i,
                 )
             )
-    monotonic_travel_plan = build_monotonic_travel_plan(
-        plan_inputs, L_raw["alloc_nodes"], stage_jewel_extras=stage_jewel_extras
+
+    ws1_by_stage, ws2_by_stage = _plan_campaign_weapon_sets(
+        camp_trees, E_raw["alloc_nodes"], E_raw["weapon_set_1_nodes"], E_raw["weapon_set_2_nodes"], tg
+    )
+    stage_ws_splits: dict[int, tuple[Sequence[str], Sequence[str]]] = {1: ((), ())}
+    for s_c in range(2, 7):
+        stage_ws_splits[s_c] = (ws1_by_stage[s_c], ws2_by_stage[s_c])
+    for s_e, raw_e in ((7, E_raw), (8, M_raw), (9, L_raw), (10, C_raw)):
+        stage_ws_splits[s_e] = (raw_e["weapon_set_1_nodes"], raw_e["weapon_set_2_nodes"])
+
+    travel_maps_by_stage = plan_per_stage_travel_maps(
+        plan_inputs,
+        stage_ws_splits=stage_ws_splits,
+        stage_jewel_extras=stage_jewel_extras,
     )
 
     eff_karui = str(karui_lesson or L_raw.get("karui_lesson") or "rakiata")
     eff_chase_atalui = bool(chase_use_atalui if chase_use_atalui is not None else C_raw.get("chase_use_atalui", False))
     maa_v6 = next(b for b in v4.get_v3_blueprints() if b.key == "master_at_arms_blood_sand_sword")
-    maa_v7 = dataclasses.replace(
-        maa_v6,
-        asc_nodes=["34463", "50042", "8478", "32805", "45394", "30726", "1276", "57008", "27144", "34566", "49874"],
-        lucky_phys=False,
-        use_malice_impale=True,
-        use_her_decl=False,
-        v7_maa_supports=True,
-        boss_all_ws2=True,
-        cc2_dist_m=1.25,
-        chase_use_atalui=eff_chase_atalui,
-        karui_lesson=eff_karui,
-    )
-    maa_em = dataclasses.replace(maa_v7, v7_maa_supports=False)
+
+    def _bp_from_raw(raw_t: dict, *, is_v7: bool, chase_atalui_flag: bool = False) -> v4.V3Blueprint:
+        ss = raw_t.get("searched_supports") or {}
+        return dataclasses.replace(
+            maa_v6,
+            asc_nodes=[
+                "34463",
+                "50042",
+                "8478",
+                "32805",
+                "49122",
+                "45394",
+                "30726",
+                "1276",
+                "57008",
+                "27144",
+                "34566",
+                "49874",
+            ],
+            lucky_phys=False,
+            use_malice_impale=True,
+            use_her_decl=False,
+            v7_maa_supports=is_v7,
+            boss_all_ws2=True,
+            cc2_dist_m=1.25,
+            chase_use_atalui=chase_atalui_flag,
+            karui_lesson=str(raw_t.get("karui_lesson") or eff_karui),
+            clear_cyclone_ws1=bool(raw_t.get("clear_cyclone_ws1", False)),
+            wc_supports=tuple(ss["Worldcutter"]) if ss.get("Worldcutter") else None,
+            sb_supports=tuple(ss["Sandblast"]) if ss.get("Sandblast") else None,
+            bb_supports=tuple(ss["Bloodied Blade"]) if ss.get("Bloodied Blade") else None,
+            ss_supports=tuple(ss["Sand Scour"]) if ss.get("Sand Scour") else None,
+            wb_supports=tuple(ss["War Banner"]) if ss.get("War Banner") else None,
+        )
+
+    bp_early = _bp_from_raw(E_raw, is_v7=False)
+    bp_mid = _bp_from_raw(M_raw, is_v7=False)
+    bp_late = _bp_from_raw(L_raw, is_v7=True)
+    bp_chase = _bp_from_raw(C_raw, is_v7=True, chase_atalui_flag=eff_chase_atalui)
 
     E = v4.simulate_v3_build_tier(
-        maa_em,
+        bp_early,
         "early",
         fixed_alloc_nodes=E_raw["alloc_nodes"],
-        travel_allocs_override={k: monotonic_travel_plan[k] for k in E_raw["travel_allocs"]},
+        travel_allocs_override={k: travel_maps_by_stage[7][k] for k in E_raw["travel_allocs"]},
         ws2_nodes_override=E_raw["weapon_set_2_nodes"],
         ws1_nodes_override=E_raw["weapon_set_1_nodes"],
         items_override=early_items,
@@ -2027,10 +3040,10 @@ def sync_endgame_with_monotonic_travel(
         amulet_anoint=stage_jewel_extras[7][2],
     )
     M_res = v4.simulate_v3_build_tier(
-        maa_em,
+        bp_mid,
         "mid",
         fixed_alloc_nodes=M_raw["alloc_nodes"],
-        travel_allocs_override={k: monotonic_travel_plan[k] for k in M_raw["travel_allocs"]},
+        travel_allocs_override={k: travel_maps_by_stage[8][k] for k in M_raw["travel_allocs"]},
         ws2_nodes_override=M_raw["weapon_set_2_nodes"],
         ws1_nodes_override=M_raw["weapon_set_1_nodes"],
         items_override=mid_items,
@@ -2039,10 +3052,10 @@ def sync_endgame_with_monotonic_travel(
         amulet_anoint=stage_jewel_extras[8][2],
     )
     L = v4.simulate_v3_build_tier(
-        maa_v7,
+        bp_late,
         "late",
         fixed_alloc_nodes=L_raw["alloc_nodes"],
-        travel_allocs_override={k: monotonic_travel_plan[k] for k in L_raw["travel_allocs"]},
+        travel_allocs_override={k: travel_maps_by_stage[9][k] for k in L_raw["travel_allocs"]},
         ws2_nodes_override=L_raw["weapon_set_2_nodes"],
         ws1_nodes_override=L_raw["weapon_set_1_nodes"],
         items_override=late_items,
@@ -2050,56 +3063,11 @@ def sync_endgame_with_monotonic_travel(
         disconnected_nodes=l_disc or None,
         amulet_anoint=stage_jewel_extras[9][2],
     )
-
-    chase_sbar = stage_skill_bar(10, dict(C_raw, chase_use_atalui=eff_chase_atalui))
-    c_gs, c_gd, c_gi = calc_global_support_reqs(chase_sbar)
-    c_ps, c_pd, c_pi = calc_per_skill_support_reqs(chase_sbar, M.TIER_LEVELS["Chase"], 10)
-    c_req_s, c_req_d, c_req_i = (
-        max(157, c_agg["req_str"], c_gs, c_ps),
-        max(86, c_agg["req_dex"], c_gd, c_pd),
-        max(37, c_agg["req_int"], c_gi, c_pi),
-    )
-    c_tplan = dict(C_raw["travel_allocs"])
-    c_ws1_full = sorted(
-        (set(C_raw["alloc_nodes"]) - set(C_raw["weapon_set_2_nodes"])) | set(C_raw["weapon_set_1_nodes"]), key=int
-    )
-    for _ in range(12):
-        _, s2, d2, i2 = eval_stage_attrs(
-            C_raw["alloc_nodes"],
-            c_tplan,
-            cg_s,
-            cg_d,
-            cg_i,
-            jewel_loadout=c_jewels,
-            disconnected_nodes=c_disc or None,
-            amulet_anoint=stage_jewel_extras[10][2],
-        )
-        _, s1, d1, i1 = eval_stage_attrs(
-            c_ws1_full,
-            c_tplan,
-            cg_s,
-            cg_d,
-            cg_i,
-            jewel_loadout=c_jewels,
-            disconnected_nodes=c_disc or None,
-            amulet_anoint=stage_jewel_extras[10][2],
-        )
-        if min(s1, s2) >= c_req_s and min(d1, d2) >= c_req_d and min(i1, i2) >= c_req_i:
-            break
-        sh_str = [
-            k for k in sorted(c_tplan, key=int) if c_tplan[k] == "str" and k not in set(C_raw["weapon_set_2_nodes"])
-        ]
-        if min(d1, d2) < c_req_d and sh_str:
-            c_tplan[sh_str[0]] = "dex"
-        elif min(i1, i2) < c_req_i and sh_str:
-            c_tplan[sh_str[0]] = "int"
-        else:
-            break
     C = v4.simulate_v3_build_tier(
-        maa_v7,
+        bp_chase,
         "chase",
         fixed_alloc_nodes=C_raw["alloc_nodes"],
-        travel_allocs_override=c_tplan,
+        travel_allocs_override={k: travel_maps_by_stage[10][k] for k in C_raw["travel_allocs"]},
         ws2_nodes_override=C_raw["weapon_set_2_nodes"],
         ws1_nodes_override=C_raw["weapon_set_1_nodes"],
         items_override=chase_items,
@@ -2112,14 +3080,17 @@ def sync_endgame_with_monotonic_travel(
     return {
         "tg": tg,
         "camp_trees": camp_trees,
+        "ws1_by_stage": ws1_by_stage,
+        "ws2_by_stage": ws2_by_stage,
         "stage_jewel_extras": stage_jewel_extras,
         "early_items": early_items,
         "mid_items": mid_items,
         "late_items": late_items,
         "chase_items": chase_items,
         "gear_attrs": {7: (eg_s, eg_d, eg_i), 8: (mg_s, mg_d, mg_i), 9: (lg_s, lg_d, lg_i), 10: (cg_s, cg_d, cg_i)},
-        "monotonic_travel_plan": monotonic_travel_plan,
-        "act1_travel_plan": dict(monotonic_travel_plan),
+        "travel_maps_by_stage": travel_maps_by_stage,
+        "monotonic_travel_plan": dict(travel_maps_by_stage[6]),
+        "act1_travel_plan": dict(travel_maps_by_stage[1]),
         "karui_lesson": eff_karui,
         "chase_use_atalui": eff_chase_atalui,
         "E": E,
@@ -2149,8 +3120,32 @@ def main() -> None:
         9: synced["late_items"],
         10: synced["chase_items"],
     }
-    monotonic_travel_plan, act1_travel_plan = synced["monotonic_travel_plan"], synced["act1_travel_plan"]
+    travel_maps_by_stage = synced["travel_maps_by_stage"]
+    ws1_by_stage, ws2_by_stage = synced["ws1_by_stage"], synced["ws2_by_stage"]
     E, M_res, L, C = synced["E"], synced["M"], synced["L"], synced["C"]
+
+    # Hard export gate: EVERY endgame tier MUST meet original unchanged MAA_SURVIVABILITY_FLOORS, sustain, and res caps!
+    for _t_name, _t_res in (("early", E), ("mid", M_res), ("late", L), ("chase", C)):
+        _fl = v4r.MAA_SURVIVABILITY_FLOORS[_t_name]
+        _d = _t_res["defenses"]
+        _s = _t_res["offense"]["sustain_detail"]
+        assert _s.get("sustain_ok", False), f"Export blocked: {_t_name} failed sustain gate: {_s}"
+        assert _d["life"] >= _fl[0], f"Export blocked: {_t_name} Life {_d['life']} < floor {_fl[0]}"
+        assert _d["static_phys_mh"] >= _fl[1], (
+            f"Export blocked: {_t_name} Phys MH {_d['static_phys_mh']} < floor {_fl[1]}"
+        )
+        assert _d["static_ele_mh"] >= _fl[2], f"Export blocked: {_t_name} Ele MH {_d['static_ele_mh']} < floor {_fl[2]}"
+        assert _d["static_chaos_mh"] >= _fl[3], (
+            f"Export blocked: {_t_name} Chaos MH {_d['static_chaos_mh']} < floor {_fl[3]}"
+        )
+        _res_vals = [int(x) for x in _d["res"].split("/")]
+        assert _res_vals[0] >= 75 and _res_vals[1] >= 75 and _res_vals[2] >= 75, (
+            f"Export blocked: {_t_name} Ele Res below 75% cap: {_d['res']}"
+        )
+        if _t_name != "early":
+            assert _res_vals[3] >= 75 and _d["raw_res"]["chaos"] >= 86.0, (
+                f"Export blocked: {_t_name} Chaos Res below Blood Price 86% raw / 75% net gate: {_d['raw_res']}"
+            )
 
     STAGES = [
         (
@@ -2249,7 +3244,7 @@ def main() -> None:
             E["alloc_nodes"],
             E,
             E["gear_summary"],
-            f"<rgb(255, 220, 110)>{{任務選擇：}}{karui_act4_zh}（終局全元素抗性懲罰 -45%）。",
+            f"<rgb(255, 220, 110)>{{任務選擇：}}{karui_act4_zh}（終局基礎全元素抗性懲罰 -60%，計入主線任務與三抗刺青 +15% 後淨值 -45%）。",
         ),
         (
             8,
@@ -2277,7 +3272,7 @@ def main() -> None:
             L["alloc_nodes"],
             L,
             L["gear_summary"],
-            "<orange>{打王：}沃拉娜的圍攻＋阿特路伊的出血，穩定維持 8 連擊滅世天切。",
+            "<orange>{打王：}浴血之刃上開放性傷口 → 旋風斬疊 8 連擊 → 沙塵斬 → 煉獄戰吼 → 狙擊者印記 → 滅世天切蓄滿釋放。",
         ),
         (
             10,
@@ -2291,25 +3286,11 @@ def main() -> None:
             C["alloc_nodes"],
             C,
             C["gear_summary"],
-            "<orange>{打王：}萊基亞塔的流動＋瑞佛的狂暴，終局頂配。",
+            "<orange>{打王：}浴血之刃上開放性傷口 → 旋風斬疊 8 連擊 → 沙塵斬 → 煉獄戰吼 → 狙擊者印記 → 滅世天切終局頂配。",
         ),
     ]
 
-    ws1_perm = list(E["weapon_set_1_nodes"])
-    ws2_end = list(E["weapon_set_2_nodes"])
-    ws1_attach_prot = {nb for u in ws1_perm for nb in tg.adj.get(u, ()) if nb in set(camp_trees[2])}
-    ws2_by_stage: dict[int, list[str]] = {}
-    prev_shared = set(camp_trees[1])
-    for s_c in range(2, 7):
-        c_set = set(camp_trees[s_c])
-        if set(ws2_end).issubset(c_set) and not (prev_shared & set(ws2_end)):
-            ws2_by_stage[s_c] = list(ws2_end)
-        else:
-            ws2_by_stage[s_c] = v4r.pick_leaf_ws2_6(
-                camp_trees[s_c], DUELIST_ROOT, tg, ws1_attach_prot | prev_shared, set(ws2_end)
-            )
-        prev_shared = c_set - set(ws2_by_stage[s_c])
-
+    geom_camp = je.get_default_geometry()
     pob_stage_specs: list[SE.PobStageSpec] = []
     stage_built: list[dict] = []
     for snum, sname, slug, clv, pts, asc_pts, max_st, sp_cap, alloc_nodes, end_r, gear_list, guide_txt in STAGES:
@@ -2318,18 +3299,25 @@ def main() -> None:
         sbar = stage_skill_bar(snum, end_r)
         st_j_load, st_j_disc, st_j_anoint = stage_jewel_extras.get(snum, (None, None, None))
         st_disc_list = sorted({str(n) for n in (st_j_disc or ())}, key=int)
+        if snum <= 6:
+            camp_errs = VAL.validate_campaign_jewel_socket_legality(
+                snum, alloc_nodes, st_j_load or (), nodes_by_id=RAW_NODES
+            )
+            assert not camp_errs, f"Act {snum} failed campaign jewel legality gate: {camp_errs}"
+            if st_j_load:
+                gear_list = [v4.jewel_to_item_summary(jw, i + 1, geom_camp) for i, jw in enumerate(st_j_load)]
+        t_stage = travel_maps_by_stage[snum]
         if snum == 1:
-            tmap, ts, td, ti = eval_stage_attrs(alloc_nodes, act1_travel_plan, 0.0, 0.0, 0.0)
+            tmap, ts, td, ti = eval_stage_attrs(alloc_nodes, t_stage, 0.0, 0.0, 0.0)
             ws1_nodes, ws2_nodes = [], []
         elif snum <= 6:
-            tmap, ts, td, ti = eval_stage_attrs(alloc_nodes, monotonic_travel_plan, 0.0, 0.0, 0.0)
-            ws1_nodes, ws2_nodes = list(ws1_perm), list(ws2_by_stage[snum])
+            tmap, ts, td, ti = eval_stage_attrs(alloc_nodes, t_stage, 0.0, 0.0, 0.0, jewel_loadout=st_j_load)
+            ws1_nodes, ws2_nodes = list(ws1_by_stage[snum]), list(ws2_by_stage[snum])
         else:
             gs_v, gd_v, gi_v = synced["gear_attrs"][snum]
-            t_base = monotonic_travel_plan if snum <= 9 else C["travel_allocs"]
             tmap, ts, td, ti = eval_stage_attrs(
                 alloc_nodes,
-                t_base,
+                t_stage,
                 gs_v,
                 gd_v,
                 gi_v,
@@ -2347,7 +3335,7 @@ def main() -> None:
             verify_connected(ws1_full, tg)
             _, ws1_tr_list = v4.parse_v3_passive_stats(ws1_nodes, RAW_NODES)
             for tnid in ws1_tr_list:
-                ws1_tmap[tnid] = "str"
+                ws1_tmap[tnid] = t_stage.get(tnid, "str")
             gs_v, gd_v, gi_v = (0.0, 0.0, 0.0) if snum <= 6 else synced["gear_attrs"][snum]
             _, ts1, td1, ti1 = eval_stage_attrs(
                 ws1_full,
@@ -2427,6 +3415,23 @@ def main() -> None:
             }
         )
 
+    # Hard export gate: verify COMPLETE-ALLOCATION respec (shared | ws1 | ws2 | disc + retained travel flips)
+    # against core.mechanics.STAGE_RESPEC_LIMITS across EVERY consecutive stage transition before writing artifacts!
+    for _idx_sb in range(len(stage_built) - 1):
+        _sa, _sb = stage_built[_idx_sb], stage_built[_idx_sb + 1]
+        _trans = M.stage_transition_name(_STAGE_LABEL_BY_NUM[_sa["snum"]], _STAGE_LABEL_BY_NUM[_sb["snum"]])
+        _rep = measure_complete_stage_respec(
+            _sa["alloc_nodes"],
+            _sb["alloc_nodes"],
+            prev_ws1=_sa["ws1_nodes"],
+            next_ws1=_sb["ws1_nodes"],
+            prev_disc=_sa["disconnected_nodes"],
+            next_disc=_sb["disconnected_nodes"],
+            prev_travel=_sa["travel_allocs"],
+            next_travel=_sb["travel_allocs"],
+        )
+        M.assert_stage_respec_legal(_trans, _rep)
+
     Cd, Co = C["defenses"], C["offense"]
     C_res = [int(x) for x in Cd["res"].split("/")]
     pob_xml = SE.build_pob2_xml_with_weapon_sets(
@@ -2452,12 +3457,13 @@ def main() -> None:
             "LightningResist": C_res[2],
             "ChaosResist": C_res[3],
         },
-        notes=f"PoE2 1.0 Master at Arms Sword v{build_ver} (Lv75/85/95/98, -45% Ele Res, 0 Expedition Boons).",
+        notes=f"PoE2 1.0 Master at Arms Sword v{build_ver} (Lv75/85/95/98, -60% + 15% quest = -45% net Ele Res, 0 Expedition Boons).",
         active_stage_index=10,
-        resistance_penalty=-45,
+        resistance_penalty=-60,
         gem_meta_map=_CORE_GEM_META,
         validate=True,
     )
+    pob_xml = _inject_pob2_campaign_config(pob_xml, karui_lesson=eff_karui)
     # Build & schema-validate ALL 10 stage documents in memory BEFORE touching POB_DIR or OUT_STAGES!
     pending_pob_url = "https://poe.ninja/poe2/pob/pending"
     rendered_docs: list[tuple[str, dict]] = []

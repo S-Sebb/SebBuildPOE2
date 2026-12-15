@@ -260,7 +260,9 @@ def test_maa_pack_schema_zh_clean_and_legality():
                 uid = sup["id"]
                 if "Dialla" in uid:
                     continue
-                assert id_to_sup_name[uid] in stxt, f"Illegal support {uid} on {sid} in {fn}"
+                sup_nm = id_to_sup_name[uid]
+                stxt_norm = stxt.replace("'", "").replace("\u2019", "")
+                assert sup_nm in stxt or sup_nm.replace("'", "") in stxt_norm, f"Illegal support {uid} on {sid} in {fn}"
 
 
 def _run_invoker_offline_rebuild(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path, Path]:
@@ -329,7 +331,6 @@ def test_offline_rebuilds_are_deterministic_invoker(tmp_path: Path, monkeypatch:
         assert h1 == h0, f"Offline rebuild changed {committed.relative_to(P.REPO_ROOT)}"
 
 
-@pytest.mark.xfail(strict=True, reason="Pending PR #23 MAA v9.0.0 rebuild")
 def test_maa_offline_rebuild_is_deterministic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     from sebbuild_poe2.cli import main as cli_main
     from sebbuild_poe2.maa_sword import builder as maa_builder

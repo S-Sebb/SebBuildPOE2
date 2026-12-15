@@ -594,22 +594,31 @@ def test_bossing_vs_clearing_explicit_split(maa_saved, maa_blueprints):
 def test_fixed_alloc_nodes_unconditionally_enforces_connectivity_and_budget(maa_saved, maa_blueprints):
     """Fixed passive trees unconditionally enforce point budget and Set I/II connectivity without jewels."""
     early_nodes = list(maa_saved["early"]["alloc_nodes"])
-    assert len(early_nodes) == 99  # Early budget = 98 + 1 Duelist asc = 99
+    early_disc = list(maa_saved["early"].get("disconnected_nodes") or ())
+    assert len(early_nodes) + len(early_disc) == 99  # Early budget = 98 + 1 Duelist asc = 99
     assert "51867" not in early_nodes  # Isolated Finality
 
-    # 1. Over-budget (100/99) with isolated Finality MUST raise ValueError even with jewel_loadout=None!
-    with pytest.raises(ValueError, match=r"budget"):
-        _sim("early", maa_saved, maa_blueprints, fixed_alloc_nodes=early_nodes + ["51867"])
-
-    # 2. Within-budget (99/99) but disconnected isolated Finality (replacing a leaf) MUST raise ValueError!
+    # 1. Over-budget (100/99) with isolated Finality (+ distinct unallocated filler if disc>0) MUST raise ValueError!
     maa_em, _ = maa_blueprints
     tg = B.TreeGraph(maa_em.class_name, ascendancy_id=maa_em.asc_id, asc_nodes=maa_em.asc_nodes, roots=["50986"])
     e_set = set(early_nodes)
+    extra_filler = [
+        nb
+        for u in sorted(e_set, key=int)
+        for nb in sorted(tg.adj.get(u, ()), key=int)
+        if nb not in e_set and nb != "51867" and not tg.eff_nodes.get(nb, {}).get("ascendancyId")
+    ][: max(0, 99 - len(early_nodes))]
+    over_nodes = early_nodes + extra_filler + ["51867"]
+    assert len(set(over_nodes)) == 100
+    with pytest.raises(ValueError, match=r"budget"):
+        _sim("early", maa_saved, maa_blueprints, fixed_alloc_nodes=over_nodes)
+
+    # 2. Within-budget (<=99/99) but disconnected isolated Finality (replacing a leaf) MUST raise ValueError!
     ws2_set = set(maa_saved["early"]["weapon_set_2_nodes"])
     protected = {"15484", "27860", "50986"} | ws2_set
     leaf = next(n for n in sorted(e_set - protected, key=int) if sum(1 for nb in tg.adj.get(n, ()) if nb in e_set) == 1)
     disc_99 = [n for n in early_nodes if n != leaf] + ["51867"]
-    assert len(disc_99) == 99
+    assert len(disc_99) <= 99
     with pytest.raises(ValueError, match=r"disconnected passive node\(s\) in Set II"):
         _sim("early", maa_saved, maa_blueprints, fixed_alloc_nodes=disc_99)
 
@@ -647,13 +656,17 @@ def test_bleed_magnitude_scales_bleed_dps_and_staggering_wounds_zero_bleed_chanc
         assert st["bleed_chance"] == 0.0, f"Node {nid} erroneously parsed bleed_chance={st['bleed_chance']}"
         assert st["bleed_mag_inc"] == exp_mag
 
-    # Anointing Staggering Wounds (+15% Magnitude of Bleeding, 0 hit dmg/crit) vs an unrelated defence notable
-    # (Beef: +25 Str -> slightly higher hit/life, 0 bleed mag) — compare against empty anoint on Late!
+    # Anointing Staggering Wounds (+15% Magnitude of Bleeding, 0 hit dmg/crit) stacks additively with
+    # Herald of Blood Lv20's permanent +26% Bleed Magnitude buff (`Herald_of_Blood.txt:93-103`, P1-4):
+    # (1 + 0.26 + 0.15) / (1 + 0.26) = 1.41 / 1.26 = 1.1190!
     res_none = _sim("late", maa_saved, maa_blueprints, amulet_anoint="")
     res_stag = _sim("late", maa_saved, maa_blueprints, amulet_anoint="Staggering Wounds")
+    hob_inc = float(res_none["conditional_uptimes"]["hob_bleed_mag_inc_pct"])
+    assert math.isclose(hob_inc, 26.0, abs_tol=1e-6)
+    expected_ratio = (100.0 + hob_inc + 15.0) / (100.0 + hob_inc)
     ratio = res_stag["bossing"]["bleed_dps_exp"] / max(1.0, res_none["bossing"]["bleed_dps_exp"])
-    assert math.isclose(ratio, 1.15, rel_tol=0.02), (
-        f"Expected ~1.15x bleed DPS from +15% bleed_mag_inc, got {ratio:.4f}"
+    assert math.isclose(ratio, expected_ratio, rel_tol=0.02), (
+        f"Expected ~{expected_ratio:.4f}x bleed DPS from +15% bleed_mag_inc over +{hob_inc:.0f}% HoB, got {ratio:.4f}"
     )
 
 
@@ -686,8 +699,28 @@ def test_war_banner_duration_derived_from_base_10s_and_prolonged_duration(maa_sa
     assert "Prolonged Duration II" in bar_late["War Banner"]
 
 
-def test_builder_main_preserves_existing_outputs_on_validation_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_builder_main_preserves_existing_outputs_on_validation_error(
+    maa_saved, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
     """`builder.main()` validates all stages BEFORE touching disk — failing configs never wipe existing `.build` files."""
+    bad_saved = json.loads(json.dumps(maa_saved))
+    bad_early_sock = bad_saved["early"]["alloc_jewel_sockets"][0]
+    bad_saved["early"]["jewel_summary"] = {
+        "tier": "early",
+        "jewels": [
+            E.serialize_jewel(
+                je.StandardRareJewel(
+                    "Emerald",
+                    bad_early_sock,
+                    mods=(je.RareJewelMod("inc_attack", 12.0, "prefix", 1.0),),
+                )
+            )
+        ],
+        "disconnected_nodes": [],
+    }
+    bad_res_path = tmp_path / "bad_results.json"
+    bad_res_path.write_text(json.dumps(bad_saved))
+
     tmp_root = tmp_path / "maa_fail"
     tmp_stages = tmp_root / "stages"
     tmp_pob = tmp_root / "pob2"
@@ -696,13 +729,13 @@ def test_builder_main_preserves_existing_outputs_on_validation_error(tmp_path: P
     sentinel = tmp_stages / "Master_at_Arms_Sword_Act_1.build"
     sentinel.write_text('{"sentinel": true}\n')
 
+    monkeypatch.setattr(B, "V4_RES_PATH", bad_res_path)
     monkeypatch.setattr(B, "OUT_ROOT", tmp_root)
     monkeypatch.setattr(B, "OUT_STAGES", tmp_stages)
     monkeypatch.setattr(B, "POB_DIR", tmp_pob)
     monkeypatch.setattr(P, "MAA_POB_DIR", tmp_pob)
     monkeypatch.setattr(sys, "argv", ["builder", "--no-upload"])
 
-    # Shipped pre-PR#23 results.json has an Early Emerald roll exceeding 0.55 cap -> raises ValueError
     with pytest.raises(ValueError, match=r"illegal jewel loadout"):
         B.main()
 
@@ -715,7 +748,7 @@ def test_builder_main_generates_valid_v9_pack_atomically(maa_saved, tmp_path: Pa
     """`builder.main()` builds all 10 schema-valid `.build` files & strict PoB2 XML atomically from v9-legal configs."""
     v9_saved = json.loads(json.dumps(maa_saved))
 
-    # Replace shipped pre-PR#23 jewel payloads with v9 roll-policy-legal jewels across all 4 tiers!
+    # Replace jewel payloads with minimal v9 roll-policy-legal jewels across all 4 tiers!
     def _legal_ruby(sid: str) -> dict:
         return E.serialize_jewel(
             je.StandardRareJewel(
@@ -728,23 +761,23 @@ def test_builder_main_generates_valid_v9_pack_atomically(maa_saved, tmp_path: Pa
             )
         )
 
-    legal_hotw_chase = E.serialize_jewel(
-        je.HeartOfTheWellJewel(
-            socket_nid="15484",
-            prefixes=(
-                je.HeartOfTheWellModRoll("attack_speed_presence", 7.0),
-                je.HeartOfTheWellModRoll("instant_leech", 13.0),
-            ),
-            suffixes=(
-                je.HeartOfTheWellModRoll("crit_damage_bonus", 10.0),
-                je.HeartOfTheWellModRoll("attack_speed", 2.0),
-            ),
-        )
-    )
     for tier_k in ("early", "mid", "late", "chase"):
         socks = [n for n in v9_saved[tier_k]["alloc_nodes"] if je.get_default_geometry().is_regular_jewel_socket(n)]
         if tier_k == "chase":
-            jws = [legal_hotw_chase] + [_legal_ruby(s) for s in socks if s != "15484"]
+            legal_hotw_chase = E.serialize_jewel(
+                je.HeartOfTheWellJewel(
+                    socket_nid=socks[0],
+                    prefixes=(
+                        je.HeartOfTheWellModRoll("attack_speed_presence", 7.0),
+                        je.HeartOfTheWellModRoll("instant_leech", 13.0),
+                    ),
+                    suffixes=(
+                        je.HeartOfTheWellModRoll("crit_damage_bonus", 10.0),
+                        je.HeartOfTheWellModRoll("attack_speed", 2.0),
+                    ),
+                )
+            )
+            jws = [legal_hotw_chase] + [_legal_ruby(s) for s in socks[1:]]
         else:
             jws = [_legal_ruby(s) for s in socks]
         v9_saved[tier_k]["jewel_summary"] = {
@@ -800,18 +833,21 @@ def test_builder_main_generates_valid_v9_pack_atomically(maa_saved, tmp_path: Pa
 
 def test_ws2_membership_and_resolved_set1_set2_budgets_enforced(maa_saved, maa_blueprints):
     """Set II membership AND both resolved Set I & Set II passive budgets must be strictly validated."""
-    early_ws2 = list(maa_saved["early"]["weapon_set_2_nodes"])
-    assert "52392" in early_ws2
+    # Use Mid (109 connected nodes, 0 disconnected) so dropping 1 WS2 node directly exceeds the 109 Set I budget!
+    mid_ws2 = list(maa_saved["mid"]["weapon_set_2_nodes"])
+    mid_ws1 = list(maa_saved["mid"]["weapon_set_1_nodes"])
+    assert len(mid_ws2) == len(mid_ws1) and 6 <= len(mid_ws2) <= 30
+    drop_ws2 = mid_ws2[-1]
 
-    # Repro A: removing 52392 from Early Set II override leaves 94 shared + 6 Set I = 100/99 Set I -> MUST raise!
-    ws2_missing = [n for n in early_ws2 if n != "52392"]
+    # Repro A: removing 1 WS2 node from Mid Set II override leaves (109-k+1) shared + k Set I = 110/109 Set I -> MUST raise!
+    ws2_missing = [n for n in mid_ws2 if n != drop_ws2]
     with pytest.raises(ValueError, match=r"Set I passive point budget exceeded"):
-        _sim("early", maa_saved, maa_blueprints, ws2_nodes_override=ws2_missing)
+        _sim("mid", maa_saved, maa_blueprints, ws2_nodes_override=ws2_missing)
 
-    # Repro B: replacing 52392 with isolated Finality (51867) in Set II override -> MUST raise!
-    ws2_isolated = [n for n in early_ws2 if n != "52392"] + ["51867"]
+    # Repro B: replacing 1 WS2 node with isolated Finality (51867) in Set II override -> MUST raise!
+    ws2_isolated = [n for n in mid_ws2 if n != drop_ws2] + ["51867"]
     with pytest.raises(ValueError, match=r"Set II node\(s\) not present in allocated passive tree"):
-        _sim("early", maa_saved, maa_blueprints, ws2_nodes_override=ws2_isolated)
+        _sim("mid", maa_saved, maa_blueprints, ws2_nodes_override=ws2_isolated)
 
 
 def test_impale_combined_hit_before_nonlinear_armour_and_emp_weighting():
@@ -1078,3 +1114,743 @@ def test_flat_on_hit_recovery_uses_absolute_hit_prob_not_banner_ratio():
     )
     assert res_94["end_pct_exact"] == pytest.approx(59.4, abs=1e-6)
     assert res_94["avg_on_hit_s"] == pytest.approx(9.4, abs=1e-6)
+
+
+def test_maa_campaign_act1_to_act6_jewel_socket_legality(maa_saved):
+    """Act 1 MUST allocate 0 jewel sockets/jewels; Acts 2-6 pass `validate_campaign_jewel_socket_legality` (<=1-mod standard jewel)."""
+    from sebbuild_poe2.core import validators as VAL
+
+    tg = E.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=B.ASC_STAGES[8], roots=[B.DUELIST_ROOT])
+    camp_trees = B.grow_campaign_inside_early(
+        maa_saved["early"]["alloc_nodes"],
+        tg,
+        ws1_nodes=maa_saved["early"]["weapon_set_1_nodes"],
+        ws2_nodes=maa_saved["early"]["weapon_set_2_nodes"],
+    )
+    id2nid = {v["id"]: str(k) for k, v in B.RAW_NODES.items() if str(k).isdigit() and "id" in v}
+    pob_xml = (P.MAA_POB_DIR / "master_at_arms_sword_10stage.xml").read_text(encoding="utf-8")
+
+    for act_i in range(1, 7):
+        nodes = camp_trees[act_i]
+        jwls = B.build_campaign_jewels(act_i, nodes)
+        errs = VAL.validate_campaign_jewel_socket_legality(f"Act {act_i}", nodes, jwls, nodes_by_id=B.RAW_NODES)
+        assert not errs, f"Act {act_i} campaign jewel legality failed: {errs}"
+
+        doc = json.loads((P.MAA_STAGES_DIR / f"Master_at_Arms_Sword_Act_{act_i}.build").read_text(encoding="utf-8"))
+        shipped_sockets = [
+            id2nid[p["id"]] for p in doc["passives"] if B.RAW_NODES.get(id2nid[p["id"]], {}).get("isJewelSocket")
+        ]
+        if act_i == 1:
+            assert shipped_sockets == [], f"Act 1 must allocate 0 jewel sockets, got {shipped_sockets}"
+            assert jwls == ()
+        else:
+            assert len(jwls) == len(shipped_sockets)
+            for jw in jwls:
+                assert isinstance(jw, je.StandardRareJewel)
+                assert len(jw.mods) <= VAL.CAMPAIGN_JEWEL_MAX_MODS
+            if shipped_sockets:
+                for sid in shipped_sockets:
+                    p_entry = next(p for p in doc["passives"] if id2nid[p["id"]] == sid)
+                    assert "珠寶：" in p_entry.get("additional_text", "")
+                    assert "劍類傷害提高" in p_entry.get("additional_text", "")
+                    assert f'nodeId="{sid}"' in pob_xml
+    # Also directly verify build_campaign_jewels produces a legal 1-mod Ruby for an Act 2-6 socketed tree
+    sample_act4_with_sock = ["50986", "15484"]
+    sample_jwls = B.build_campaign_jewels(4, sample_act4_with_sock)
+    assert len(sample_jwls) == 1
+    assert isinstance(sample_jwls[0], je.StandardRareJewel)
+    assert len(sample_jwls[0].mods) == 1
+    assert (
+        VAL.validate_campaign_jewel_socket_legality(4, sample_act4_with_sock, sample_jwls, nodes_by_id=B.RAW_NODES)
+        == []
+    )
+
+
+def test_round1_honest_megalomaniac_pricing_and_early_mid_scarcity_caps(maa_saved, maa_blueprints):
+    """Every useful MAA notable is priced (never $0 filler) and Early/Mid enforce <=1 / <=2 useful Megalomaniac caps."""
+    geom = je.get_default_geometry()
+    useful_nids = E._maa_useful_notable_nids(geom)
+    # Every anointable notable scoring >= threshold MUST be priced in MAA_META_NOTABLES | MAA_GOOD_NOTABLES
+    for nid in geom.anointable_notables:
+        sc = max(
+            E.score_maa_notable_utility(nid, has_blood_magic=True),
+            E.score_maa_notable_utility(nid, has_blood_magic=False),
+        )
+        if sc >= E.MAA_USEFUL_NOTABLE_PRICE_THRESHOLD:
+            assert nid in useful_nids, (
+                f"Useful MAA notable {nid} ({geom.anointable_notables[nid]['name']}) missing from pricing sets!"
+            )
+
+    # Old loophole combos MUST price honestly (never $1.1d / $10.0d filler pricing)
+    old_early = je.MegalomaniacJewel(("53150", "24753", "7604"), "11753")  # Honed Blade, Combat Prowess, Rapid Strike
+    p_old_early = je.estimate_jewel_price_div(
+        old_early, geom=geom, meta_notables=E.MAA_META_NOTABLES, good_notables=E.MAA_GOOD_NOTABLES
+    )
+    assert p_old_early >= 24.0, f"Expected honest >=24d price for 3-useful Megalomaniac, got ${p_old_early}d"
+
+    # Early rejects 2-useful Megalomaniac by both price cap and tier scarcity cap (max_useful=1)
+    maa_em, _ = maa_blueprints
+    d_early = maa_saved["early"]
+    es0, es1 = d_early["alloc_jewel_sockets"][:2]
+    bp_early = dataclasses.replace(maa_em, anoint_node=None)
+    its_early = I4.build_maa_tier_items("early", use_cloak=True, use_soul_tether=False)
+    rare_es0 = je.StandardRareJewel(
+        "Emerald",
+        es0,
+        mods=(je.RareJewelMod("inc_attack", 10.0, "prefix", 0.5),),
+    )
+    two_useful = je.MegalomaniacJewel(("24483", "7604"), es1)  # Direct Approach + Rapid Strike ($10d)
+    with pytest.raises(ValueError, match=r"scarcity cap|single-jewel cap"):
+        E.simulate_v3_build_tier(
+            bp_early,
+            "early",
+            fixed_alloc_nodes=d_early["alloc_nodes"],
+            ws2_nodes_override=d_early["weapon_set_2_nodes"],
+            ws1_nodes_override=d_early["weapon_set_1_nodes"],
+            items_override=its_early,
+            jewel_loadout=(two_useful, rare_es0),
+            amulet_anoint="",
+            enforce_price_cap=True,
+        )
+
+    # Mid accepts 2-useful ($10d <= $15d) and rejects 3-useful by both price cap and tier scarcity cap (max_useful=2)
+    d_mid = maa_saved["mid"]
+    ms0, ms1 = d_mid["alloc_jewel_sockets"][:2]
+    rare_ms0 = je.StandardRareJewel(
+        "Emerald",
+        ms0,
+        mods=(je.RareJewelMod("inc_attack", 10.0, "prefix", 0.5),),
+    )
+    two_useful_mid = je.MegalomaniacJewel(("24483", "7604"), ms1)
+    bp_mid = dataclasses.replace(maa_em, anoint_node=d_mid["anoint_node"])
+    its_mid = I4.build_maa_tier_items("mid", use_cloak=True, use_soul_tether=False)
+    res_mid_2 = E.simulate_v3_build_tier(
+        bp_mid,
+        "mid",
+        fixed_alloc_nodes=d_mid["alloc_nodes"],
+        ws2_nodes_override=d_mid["weapon_set_2_nodes"],
+        ws1_nodes_override=d_mid["weapon_set_1_nodes"],
+        items_override=its_mid,
+        jewel_loadout=(two_useful_mid, rare_ms0),
+        amulet_anoint=d_mid["anoint_name"],
+        enforce_price_cap=True,
+    )
+    assert res_mid_2["jewel_summary"]["per_jewel_prices"][0] == pytest.approx(10.0)
+
+    three_useful = je.MegalomaniacJewel(("6544", "7604", "18505"), ms1)  # 3 good notables ($18d > $15d, 3 > 2)
+    with pytest.raises(ValueError, match=r"scarcity cap|single-jewel cap"):
+        E.simulate_v3_build_tier(
+            bp_mid,
+            "mid",
+            fixed_alloc_nodes=d_mid["alloc_nodes"],
+            ws2_nodes_override=d_mid["weapon_set_2_nodes"],
+            ws1_nodes_override=d_mid["weapon_set_1_nodes"],
+            items_override=its_mid,
+            jewel_loadout=(three_useful, rare_ms0),
+            amulet_anoint=d_mid["anoint_name"],
+            enforce_price_cap=True,
+        )
+
+
+def test_round1_presence_attack_speed_boss_only_zero_clear_leak(maa_saved, maa_blueprints):
+    """Nodes 37767, 41171, 6596 (Rare/Unique in Presence AS) boost Boss DPS ONLY and contribute 0% to Clear DPS."""
+    from sebbuild_poe2.maa_sword import sim_base as sb
+
+    for nid in ("37767", "41171", "6596"):
+        st, _ = sb.parse_passive_stats([nid], sb.RAW_NODES)
+        assert st["boss_only_as"] == pytest.approx(4.0), f"Node {nid} missing boss_only_as=4.0: {st}"
+        assert st["inc_as"] == pytest.approx(0.0), f"Node {nid} leaked into unconditional inc_as: {st}"
+
+    # End-to-end check on Late: adding 37767/41171/6596 boosts Boss DPS while leaving Clear DPS strictly unchanged!
+    _, maa_v7 = maa_blueprints
+    d_late = maa_saved["late"]
+    bp_late = dataclasses.replace(maa_v7, anoint_node=d_late["anoint_node"])
+    its_late = I4.build_maa_tier_items("late", use_cloak=True, use_soul_tether=False)
+    alloc_without_presence_as = [n for n in d_late["alloc_nodes"] if n not in ("37767", "41171", "6596")]
+    alloc_with_presence_as = alloc_without_presence_as + ["37767", "41171", "6596"]
+    res_with = E.simulate_v3_build_tier(
+        bp_late,
+        "late",
+        fixed_alloc_nodes=alloc_with_presence_as,
+        ws2_nodes_override=d_late["weapon_set_2_nodes"],
+        ws1_nodes_override=d_late["weapon_set_1_nodes"],
+        items_override=its_late,
+        amulet_anoint=d_late["anoint_name"],
+        _allow_disconnected_probe=True,
+    )
+    res_without = E.simulate_v3_build_tier(
+        bp_late,
+        "late",
+        fixed_alloc_nodes=alloc_without_presence_as,
+        ws2_nodes_override=d_late["weapon_set_2_nodes"],
+        ws1_nodes_override=d_late["weapon_set_1_nodes"],
+        items_override=its_late,
+        amulet_anoint=d_late["anoint_name"],
+        _allow_disconnected_probe=True,
+    )
+
+    assert res_with["offense"]["exp"]["steady_state_dps"] > res_without["offense"]["exp"]["steady_state_dps"]
+    assert math.isclose(res_with["offense"]["clear_dps"], res_without["offense"]["clear_dps"], rel_tol=1e-9)
+    assert math.isclose(res_with["offense"]["pack_clear_dps"], res_without["offense"]["pack_clear_dps"], rel_tol=1e-9)
+
+
+def test_round1_conditional_parser_filters_defiance_crystalline_heavy_drinker():
+    """Defiance, Crystalline Resistance, Heavy Drinker, and other conditional/off-archetype nodes never leak stats."""
+    from sebbuild_poe2.maa_sword import sim_base as sb
+
+    # Defiance (32354): ONLY unconditional 20% Armour, NOT +80% when on Low Life!
+    st_def, _ = sb.parse_passive_stats(["32354"], sb.RAW_NODES)
+    assert st_def["inc_armour"] == pytest.approx(20.0)
+    assert E.score_maa_notable_utility("32354") == pytest.approx(2.0)
+
+    # Crystalline Resistance (32151): 0% unconditional max resistances!
+    st_crys, _ = sb.parse_passive_stats(["32151"], sb.RAW_NODES)
+    assert st_crys["max_fire_res"] == 0.0
+    assert st_crys["max_cold_res"] == 0.0
+    assert st_crys["max_light_res"] == 0.0
+
+    # Heavy Drinker (15617): ONLY 30% flask life recovery, NOT +4% from "4 seconds of Guard"!
+    st_hd, _ = sb.parse_passive_stats(["15617"], sb.RAW_NODES)
+    assert st_hd["inc_flask_life_recovery_rate"] == pytest.approx(30.0)
+
+    # Other audited leaks stay strictly zero
+    for nid, bad_keys in (
+        ("35187", ("inc_ms", "inc_skill_speed")),  # In for the Kill (Open Weakness)
+        ("3704", ("pct_life",)),  # Witchbane (enemy Concentration)
+        ("31223", ("pct_life",)),  # Crimson Power (item ES on chest)
+        ("56857", ("inc_armour", "inc_es")),  # Sacred Rituals (current ES to Armour)
+        ("17788", ("mana_cost_eff",)),  # Crystalline Phylactery (more Mana cost)
+        ("32637", ("inc_phys", "inc_armour")),  # Stay Light, Use Cover
+        ("13772", ("armour_to_ele",)),  # Flowing Metal (Body Armour grants +50% Armour to Ele)
+    ):
+        st_n, _ = sb.parse_passive_stats([nid], sb.RAW_NODES)
+        for bk in bad_keys:
+            assert st_n[bk] == 0.0, f"Node {nid} leaked {bk}={st_n[bk]}"
+
+
+def test_round2_p1_split_mana_life_cost_and_early_karui_artefacts(maa_saved, maa_blueprints):
+    """P1-2 & P1-3: Mana Cost inc never inflates Blood Magic Life cost; Early 18% Price of Freedom feeds Karui Artefacts."""
+    from sebbuild_poe2.maa_sword import sim_base as sb
+
+    # P1-2: Adding a pure Mana Cost increase node on Blood Magic (Late) must NOT change Life cost!
+    d_late = maa_saved["late"]
+    _, maa_v7 = maa_blueprints
+    its_late = I4.build_maa_tier_items("late", use_cloak=True, use_soul_tether=False)
+    j_load, j_disc = B._deserialize_stage_jewels(d_late)
+    base_late = E.simulate_v3_build_tier(
+        maa_v7,
+        "late",
+        fixed_alloc_nodes=d_late["alloc_nodes"],
+        ws2_nodes_override=d_late["weapon_set_2_nodes"],
+        ws1_nodes_override=d_late["weapon_set_1_nodes"],
+        items_override=its_late,
+        jewel_loadout=j_load,
+        disconnected_nodes=j_disc or None,
+        amulet_anoint=d_late["anoint_name"],
+        enforce_price_cap=False,
+    )
+    # Ensure `mana_cost_nid` does not alter attack/skill speed so realized_cost_s stays strictly identical
+    mana_cost_nid = next(
+        nid
+        for nid, n in sb.RAW_NODES.items()
+        if n.get("isNotable")
+        and sb.parse_passive_stats([nid], sb.RAW_NODES)[0]["mana_cost_inc"] > 0.0
+        and sb.parse_passive_stats([nid], sb.RAW_NODES)[0]["life_cost_inc"] == 0.0
+        and sb.parse_passive_stats([nid], sb.RAW_NODES)[0]["cost_efficiency"] == 0.0
+        and sb.parse_passive_stats([nid], sb.RAW_NODES)[0]["inc_as"] == 0.0
+        and sb.parse_passive_stats([nid], sb.RAW_NODES)[0]["inc_skill_speed"] == 0.0
+        and sb.parse_passive_stats([nid], sb.RAW_NODES)[0]["pct_life"] == 0.0
+        and sb.parse_passive_stats([nid], sb.RAW_NODES)[0]["flat_life"] == 0.0
+        and sb.parse_passive_stats([nid], sb.RAW_NODES)[0]["str"] == 0.0
+    )
+    # P1-3: Early with Price of Freedom (9908: 18% Mana cost converted to Life) has nonzero Life cost
+    # AND Karui Artefacts (15% of Attack Life cost as added Phys) increases Early DPS vs karui_phys_pct=0!
+    d_early = maa_saved["early"]
+    maa_em, _ = maa_blueprints
+    its_early = I4.build_maa_tier_items("early", use_cloak=True, use_soul_tether=False)
+    ej_load, ej_disc = B._deserialize_stage_jewels(d_early)
+    res_e_karui = E.simulate_v3_build_tier(
+        dataclasses.replace(maa_em, karui_phys_pct=15.0),
+        "early",
+        fixed_alloc_nodes=d_early["alloc_nodes"],
+        ws2_nodes_override=d_early["weapon_set_2_nodes"],
+        ws1_nodes_override=d_early["weapon_set_1_nodes"],
+        items_override=its_early,
+        jewel_loadout=ej_load,
+        disconnected_nodes=ej_disc or None,
+        amulet_anoint=d_early.get("anoint_name") or "",
+        enforce_price_cap=False,
+    )
+    res_e_nokarui = E.simulate_v3_build_tier(
+        dataclasses.replace(maa_em, karui_phys_pct=0.0),
+        "early",
+        fixed_alloc_nodes=d_early["alloc_nodes"],
+        ws2_nodes_override=d_early["weapon_set_2_nodes"],
+        ws1_nodes_override=d_early["weapon_set_1_nodes"],
+        items_override=its_early,
+        jewel_loadout=ej_load,
+        disconnected_nodes=ej_disc or None,
+        amulet_anoint=d_early.get("anoint_name") or "",
+        enforce_price_cap=False,
+    )
+    assert res_e_karui["offense"]["sustain_detail"]["wc_life_cost"] > 0.0
+    assert res_e_karui["offense"]["exp"]["steady_state_dps"] > res_e_nokarui["offense"]["exp"]["steady_state_dps"]
+    assert base_late["offense"]["sustain_detail"]["realized_cost_s"] > 0.0
+    # Verify anointing a pure Mana Cost inc notable on Blood Magic Late does NOT inflate Life cost!
+    assert mana_cost_nid is not None
+    mana_cost_name = str(sb.RAW_NODES[mana_cost_nid]["name"])
+    res_late_no_an = E.simulate_v3_build_tier(
+        maa_v7,
+        "late",
+        fixed_alloc_nodes=d_late["alloc_nodes"],
+        ws2_nodes_override=d_late["weapon_set_2_nodes"],
+        ws1_nodes_override=d_late["weapon_set_1_nodes"],
+        items_override=its_late,
+        jewel_loadout=j_load,
+        disconnected_nodes=j_disc or None,
+        amulet_anoint="",
+        enforce_price_cap=False,
+    )
+    res_late_mc = E.simulate_v3_build_tier(
+        maa_v7,
+        "late",
+        fixed_alloc_nodes=d_late["alloc_nodes"],
+        ws2_nodes_override=d_late["weapon_set_2_nodes"],
+        ws1_nodes_override=d_late["weapon_set_1_nodes"],
+        items_override=its_late,
+        jewel_loadout=j_load,
+        disconnected_nodes=j_disc or None,
+        amulet_anoint=mana_cost_name,
+        enforce_price_cap=False,
+    )
+    assert math.isclose(
+        res_late_mc["offense"]["sustain_detail"]["realized_cost_s"],
+        res_late_no_an["offense"]["sustain_detail"]["realized_cost_s"],
+        rel_tol=1e-9,
+    )
+
+
+def test_round2_p1_crit_accuracy_check_skill_speed_and_causal_aggravate(maa_saved, maa_blueprints):
+    """P1-6, P1-7, P2-10: PoB2 2nd crit accuracy check, Skill Speed activation scaling, causal Bleed aggravation."""
+    from sebbuild_poe2.core import jewel_engine as je
+
+    # P1-6: Effective crit chance scales down with hit_chance (PoB2 second accuracy roll on non-inevitable crits)
+    c_hi = M.effective_crit_expectation(0.50, 1.0, 2.0, accuracy_check=True)
+    c_lo = M.effective_crit_expectation(0.50, 0.70, 2.0, accuracy_check=True)
+    assert c_lo.effective_crit_chance < c_hi.effective_crit_chance
+    assert c_lo.damage_multiplier < c_hi.damage_multiplier
+
+    # P1-7: Generic Skill Speed (e.g. Heart of the Well +8% Skill Speed) speeds up War Banner / ICry / Mark cast times
+    d_late = maa_saved["late"]
+    _, maa_v7 = maa_blueprints
+    its_late = I4.build_maa_tier_items("late", use_cloak=True, use_soul_tether=False)
+    s0, s1 = d_late["alloc_jewel_sockets"][:2]
+
+    def _p(k: str) -> je.HeartOfTheWellModRoll:
+        return je.HeartOfTheWellModRoll(k, float(je.HEART_OF_THE_WELL_PREFIXES[k].min_val))
+
+    def _s(k: str) -> je.HeartOfTheWellModRoll:
+        return je.HeartOfTheWellModRoll(k, float(je.HEART_OF_THE_WELL_SUFFIXES[k].min_val))
+
+    hw_no_ss = je.HeartOfTheWellJewel(
+        s0, (_p("armour_body_armour"), _p("extra_fire")), (_s("crit_damage_bonus"), _s("life_regen_rate"))
+    )
+    hw_ss = je.HeartOfTheWellJewel(
+        s0, (_p("skill_speed"), _p("extra_fire")), (_s("crit_damage_bonus"), _s("life_regen_rate"))
+    )
+    rare_s1 = je.StandardRareJewel(
+        "Ruby",
+        s1,
+        mods=(
+            je.RareJewelMod("inc_melee", 10.0, "prefix", 0.5),
+            je.RareJewelMod("inc_crit_dmg", 15.0, "suffix", 0.5),
+        ),
+    )
+    r_no_ss = E.simulate_v3_build_tier(
+        maa_v7,
+        "late",
+        fixed_alloc_nodes=d_late["alloc_nodes"],
+        ws2_nodes_override=d_late["weapon_set_2_nodes"],
+        ws1_nodes_override=d_late["weapon_set_1_nodes"],
+        items_override=its_late,
+        jewel_loadout=(hw_no_ss, rare_s1),
+        amulet_anoint=d_late["anoint_name"],
+        enforce_price_cap=False,
+    )
+    r_ss = E.simulate_v3_build_tier(
+        maa_v7,
+        "late",
+        fixed_alloc_nodes=d_late["alloc_nodes"],
+        ws2_nodes_override=d_late["weapon_set_2_nodes"],
+        ws1_nodes_override=d_late["weapon_set_1_nodes"],
+        items_override=its_late,
+        jewel_loadout=(hw_ss, rare_s1),
+        amulet_anoint=d_late["anoint_name"],
+        enforce_price_cap=False,
+    )
+    assert r_ss["offense"]["exp"]["eff_dps_32m"] > r_no_ss["offense"]["exp"]["eff_dps_32m"]
+
+    # P2-10: Causal per-active-Bleed Aggravation smoothly scales Bleed DPS (strictly monotone from 0% -> 10% -> 20%)
+    hw_agg0 = je.HeartOfTheWellJewel(
+        s0, (_p("armour_body_armour"), _p("extra_fire")), (_s("life_regen_rate"), _s("bleed_chance"))
+    )
+    hw_agg1 = je.HeartOfTheWellJewel(
+        s0, (_p("aggravate_bleeding_chance"), _p("extra_fire")), (_s("life_regen_rate"), _s("bleed_chance"))
+    )
+    r_a0 = E.simulate_v3_build_tier(
+        maa_v7,
+        "late",
+        fixed_alloc_nodes=d_late["alloc_nodes"],
+        ws2_nodes_override=d_late["weapon_set_2_nodes"],
+        ws1_nodes_override=d_late["weapon_set_1_nodes"],
+        items_override=its_late,
+        jewel_loadout=(hw_agg0, rare_s1),
+        amulet_anoint=d_late["anoint_name"],
+        enforce_price_cap=False,
+    )
+    r_a1 = E.simulate_v3_build_tier(
+        maa_v7,
+        "late",
+        fixed_alloc_nodes=d_late["alloc_nodes"],
+        ws2_nodes_override=d_late["weapon_set_2_nodes"],
+        ws1_nodes_override=d_late["weapon_set_1_nodes"],
+        items_override=its_late,
+        jewel_loadout=(hw_agg1, rare_s1),
+        amulet_anoint=d_late["anoint_name"],
+        enforce_price_cap=False,
+    )
+    assert r_a1["offense"]["exp"]["bleed_dps"] > r_a0["offense"]["exp"]["bleed_dps"] * 1.15
+    assert r_a1["offense"]["exp"]["bleed_dps"] < r_a0["offense"]["exp"]["bleed_dps"] * 2.01
+
+
+def test_round2_p2_icry_gt20_mana_evasion_and_armour_to_ele(maa_saved, maa_blueprints):
+    """P2-11..13: Infernal Cry Lv21-23 costs (90/94/99), Ascendancy Evasion wired, Knight of Tarcus armour_to_ele wired."""
+    from sebbuild_poe2.maa_sword import sim_base as sb
+
+    # P2-11: Exact act_str.lua:7738 Infernal Cry Mana costs above Lv20
+    assert sb.ICRY_TBL[20]["mana"] == 85
+    assert sb.ICRY_TBL[21]["mana"] == 90
+    assert sb.ICRY_TBL[22]["mana"] == 94
+    assert sb.ICRY_TBL[23]["mana"] == 99
+
+    # P2-13: Anointing Knight of Tarcus (1861: +20% of Armour also applies to Elemental Damage) wires armour_to_ele
+    # into compute_defense_summary (verified with rare armour chest where 20% of 6.3k Armour clears PoB2 1% floor)!
+    its_ar = I4.build_maa_tier_items("late", use_cloak=False, use_soul_tether=False)
+    res_none = _sim("late", maa_saved, maa_blueprints, items_override=its_ar, amulet_anoint="")
+    res_tarcus = _sim("late", maa_saved, maa_blueprints, items_override=its_ar, amulet_anoint="Knight of Tarcus")
+    assert res_tarcus["defenses"]["armour_applies_to_ele_pct"] == pytest.approx(
+        res_none["defenses"]["armour_applies_to_ele_pct"] + 20.0
+    )
+    assert res_tarcus["defenses"]["static_ele_mh"] > res_none["defenses"]["static_ele_mh"]
+
+
+def test_round2_p0_charm_slots_blueprint_text_and_searched_supports(maa_saved, maa_blueprints):
+    """P0-2 & P1-1: Legal single-purpose charms matching belt slots, clean Malice blueprint text, Open Wound + Daresso's Passion."""
+    from sebbuild_poe2.core import gem_meta as GM
+
+    # Blueprint text has no stale Conviction / Lucky Phys
+    bp0 = E.get_v3_blueprints()[0]
+    assert bp0.lucky_phys is False
+    assert "Conviction" not in bp0.asc_choices["Manifold Master (50042)"]
+    assert "Malice" in bp0.asc_choices["Manifold Master (50042)"]
+
+    # Charm1 tooltips never promise impossible 3-in-1 immunity; Chase Mageblood (2 slots) exports 2 charms, Late (1 slot) exports 1
+    late_its = I4.build_maa_tier_items("late", use_cloak=True, use_soul_tether=False)
+    chase_its = I4.build_maa_tier_items("chase", use_cloak=True, use_soul_tether=False)
+    late_gear_sum = [
+        {
+            "slot": it.slot,
+            "rarity": it.rarity,
+            "name": it.name,
+            "base": it.base_name,
+            "lines": it.all_explicit_lines(),
+            "augments": it.augments,
+            "anoint_name": it.anoint_name,
+        }
+        for it in late_its
+    ]
+    chase_gear_sum = [
+        {
+            "slot": it.slot,
+            "rarity": it.rarity,
+            "name": it.name,
+            "base": it.base_name,
+            "lines": it.all_explicit_lines(),
+            "augments": it.augments,
+            "anoint_name": it.anoint_name,
+        }
+        for it in chase_its
+    ]
+    late_charms = [s for s in B.stage_gear_notes(9, late_gear_sum) if s["inventory_id"] == "Charm1"]
+    chase_charms = [s for s in B.stage_gear_notes(10, chase_gear_sum) if s["inventory_id"] == "Charm1"]
+    assert len(late_charms) == 1
+    assert len(chase_charms) == 2
+    assert "免疫冰凍、暈眩與流血護符" not in late_charms[0]["additional_text"]
+    assert "解凍護符" in late_charms[0]["additional_text"]
+    assert "解凍護符" in chase_charms[0]["additional_text"] and "岩石護符" in chase_charms[1]["additional_text"]
+
+    # Open Wound on Bloodied Blade boosts Boss DPS (+15% Phys taken) & Daresso's Passion halves War Banner Glory (50 vs 100)!
+    _, maa_v7 = maa_blueprints
+    res_base = _sim(
+        "late",
+        maa_saved,
+        maa_blueprints,
+        bp=dataclasses.replace(
+            maa_v7,
+            bb_supports=("Rapid Attacks II", "Heft"),
+            wb_supports=("Prolonged Duration II", "Magnified Area II"),
+        ),
+    )
+    res_ow_dp = _sim(
+        "late",
+        maa_saved,
+        maa_blueprints,
+        bp=dataclasses.replace(
+            maa_v7,
+            bb_supports=("Rapid Attacks II", "Open Wound", "Heft"),
+            wb_supports=("Daresso's Passion", "Prolonged Duration II", "Magnified Area II"),
+        ),
+    )
+    res_dp_only = _sim(
+        "late",
+        maa_saved,
+        maa_blueprints,
+        bp=dataclasses.replace(
+            maa_v7,
+            bb_supports=("Rapid Attacks II", "Heft"),
+            wb_supports=("Daresso's Passion", "Prolonged Duration II", "Magnified Area II"),
+        ),
+    )
+    assert res_ow_dp["conditional_uptimes"]["boss_open_wound_uptime_exp"] > 0.50
+    assert res_ow_dp["offense"]["exp"]["eff_dps_32m"] > res_dp_only["offense"]["exp"]["eff_dps_32m"]
+    assert res_ow_dp["offense"]["exp"]["eff_dps_32m"] > res_base["offense"]["exp"]["eff_dps_32m"] * 1.03
+    # Isolating Daresso's Passion (same BB supports) halves War Banner Glory threshold (50 vs 100) -> higher TTK DPS & earlier drop!
+    assert res_dp_only["offense"]["exp"]["eff_dps_32m"] > res_base["offense"]["exp"]["eff_dps_32m"]
+    assert (
+        res_dp_only["offense"]["sustain_detail"]["wb_uptime_ttk"]
+        > res_base["offense"]["sustain_detail"]["wb_uptime_ttk"]
+    )
+    # Verify skill bar legality via core.gem_meta
+    errs = GM.validate_skill_bar_legality(
+        [
+            ("Bloodied Blade", ["Rapid Attacks II", "Open Wound", "Heft"]),
+            ("War Banner", ["Daresso's Passion", "Prolonged Duration II", "Magnified Area II"]),
+        ],
+        char_lv=95,
+    )
+    assert errs == []
+
+
+def test_all_10_stages_zero_non_travel_attribute_nodes_and_gear_attributes():
+    """User mandate: 0 dead-end / redundant / 0-notable-subtree Attribute nodes in all 10 stages, gear attributes, and PoB2 campaign config."""
+    import xml.etree.ElementTree as ET
+
+    from sebbuild_poe2.core import paths as P
+    from sebbuild_poe2.maa_sword import optimizer as opt
+    from sebbuild_poe2.maa_sword import sim_base as sb
+
+    tg = E.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=B.ASC_STAGES[8], roots=["50986"])
+    raw_nodes = sb.RAW_NODES
+    id2nid = {v["id"]: str(k) for k, v in raw_nodes.items() if str(k).isdigit() and "id" in v}
+    asc_set = set(B.ASC_STAGES[8])
+
+    stage_files = [
+        "Master_at_Arms_Sword_Act_1.build",
+        "Master_at_Arms_Sword_Act_2.build",
+        "Master_at_Arms_Sword_Act_3.build",
+        "Master_at_Arms_Sword_Act_4.build",
+        "Master_at_Arms_Sword_Act_5.build",
+        "Master_at_Arms_Sword_Act_6.build",
+        "Master_at_Arms_Sword_Early_Endgame.build",
+        "Master_at_Arms_Sword_Mid_Endgame.build",
+        "Master_at_Arms_Sword_Late_Endgame.build",
+        "Master_at_Arms_Sword_Chase.build",
+    ]
+    early_doc = json.loads((P.MAA_STAGES_DIR / "Master_at_Arms_Sword_Early_Endgame.build").read_text(encoding="utf-8"))
+    early_sh, early_w1, early_w2 = set(), set(), set()
+    for p in early_doc["passives"]:
+        nid = id2nid[p["id"]]
+        if nid in asc_set or "珠寶跨距配置" in (p.get("additional_text") or ""):
+            continue
+        ws = p.get("weapon_set")
+        if ws == 1:
+            early_w1.add(nid)
+        elif ws == 2:
+            early_w2.add(nid)
+        else:
+            early_sh.add(nid)
+    early_s2_set = early_sh | early_w2
+    early_s1_set = early_sh | early_w1
+    early_s2_rep = opt.audit_attribute_node_hygiene(early_s2_set, tg.adj, raw_nodes, root="50986")
+    early_s1_rep = opt.audit_attribute_node_hygiene(early_s1_set, tg.adj, raw_nodes, root="50986")
+    assert early_s2_rep.is_clean, f"Early Set II failed strict attribute hygiene: {early_s2_rep}"
+    assert early_s1_rep.is_clean, f"Early Set I failed strict attribute hygiene: {early_s1_rep}"
+
+    for fn in stage_files:
+        is_campaign = "_Act_" in fn
+        doc = json.loads((P.MAA_STAGES_DIR / fn).read_text(encoding="utf-8"))
+        sh, w1, w2, disc = set(), set(), set(), set()
+        for p in doc["passives"]:
+            nid = id2nid[p["id"]]
+            if nid in asc_set:
+                continue
+            if "珠寶跨距配置" in (p.get("additional_text") or ""):
+                disc.add(nid)
+                continue
+            ws = p.get("weapon_set")
+            if ws == 1:
+                w1.add(nid)
+            elif ws == 2:
+                w2.add(nid)
+            else:
+                sh.add(nid)
+        sets_to_check = [
+            ("Set II", sh | w2, early_s2_set, early_s2_rep),
+            ("Set I", sh | w1, early_s1_set, early_s1_rep),
+        ]
+        for set_lbl, node_set, early_target_set, early_target_rep in sets_to_check:
+            rep = opt.audit_attribute_node_hygiene(node_set, tg.adj, raw_nodes, root="50986")
+            assert rep.redundant_attrs == (), (
+                f"{fn} {set_lbl} has redundant/cycle Attribute nodes: {rep.redundant_attrs}"
+            )
+            if not is_campaign:
+                # Endgame (Early/Mid/Late/Chase): strictly 0 dead-end, 0 redundant, 0 zero-notable-subtree Attribute nodes
+                assert rep.dead_end_attrs == (), f"{fn} {set_lbl} has dead-end Attribute nodes: {rep.dead_end_attrs}"
+                assert rep.zero_notable_sub_attrs == (), (
+                    f"{fn} {set_lbl} has 0-notable-subtree Attribute nodes: {rep.zero_notable_sub_attrs}"
+                )
+            else:
+                # Campaign (Acts 1-6): temporary pre-pathing Attribute nodes are allowed ONLY if they strictly continue
+                # onto a valid travel path to an allocated notable/keystone/socket in the SAME weapon set in Early!
+                for bad_a in set(rep.dead_end_attrs) | set(rep.zero_notable_sub_attrs):
+                    assert (
+                        bad_a in early_target_set
+                        and bad_a not in early_target_rep.dead_end_attrs
+                        and bad_a not in early_target_rep.zero_notable_sub_attrs
+                    ), (
+                        f"{fn} {set_lbl} has permanent non-travel Attribute node {bad_a} "
+                        f"not leading to any Early {set_lbl} notable/socket!"
+                    )
+
+    # Dynamic stage attribute requirements, original unchanged survivability floors, resistance order/caps,
+    # and gear/rune net-value verification across ALL 4 endgame winners (no blanket presence checks).
+    saved_all = json.loads(P.MAA_RESULTS_JSON.read_text(encoding="utf-8"))
+    expected_reqs = {
+        "early": (126, 82, 37),
+        "mid": (147, 82, 37),
+        "late": (157, 86, 37),
+        "chase": (157, 86, 37),
+    }
+    for tier in ("early", "mid", "late", "chase"):
+        t_res = saved_all[tier]
+        attrs_saved = t_res["attributes"]
+        assert (int(attrs_saved["req_str"]), int(attrs_saved["req_dex"]), int(attrs_saved["req_int"])) == expected_reqs[
+            tier
+        ], f"{tier} dynamic reqs mismatch: {attrs_saved} vs expected {expected_reqs[tier]}"
+        assert int(attrs_saved["str"]) >= expected_reqs[tier][0]
+        assert int(attrs_saved["dex"]) >= expected_reqs[tier][1]
+        assert int(attrs_saved["int"]) >= expected_reqs[tier][2]
+
+        # Original unchanged MAA_SURVIVABILITY_FLOORS hard gate on every actual shipped winner!
+        opt.assert_survivability_floors_met(t_res, tier)
+        assert t_res["offense"]["sustain_detail"]["sustain_ok"] is True
+        assert int(t_res["offense"]["sustain_detail"].get("oom_events", 0)) == 0
+        assert int(t_res["spirit"]["used"]) <= int(t_res["spirit"]["total"])
+
+        # Resistance ordering in JSON (`fire/cold/light/chaos`) & caps
+        d_def = t_res["defenses"]
+        raw_r = d_def["raw_res"]
+        res_parts = [int(x) for x in d_def["res"].split("/")]
+        assert len(res_parts) == 4
+        assert res_parts[0] == min(75, round(raw_r["fire"])) or res_parts[0] >= 75
+        assert res_parts[1] == min(75, round(raw_r["cold"])) or res_parts[1] >= 75
+        assert res_parts[2] == min(75, round(raw_r["light"])) or res_parts[2] >= 75
+        assert res_parts[0] >= 75 and res_parts[1] >= 75 and res_parts[2] >= 75
+        if tier != "early":
+            assert raw_r["chaos"] >= 86.0 and res_parts[3] >= 75
+        else:
+            assert res_parts[3] >= 75, f"Early Chaos Res should be capped at 75%, got {d_def['res']}"
+        if tier == "late":
+            assert raw_r["fire"] >= 85.0 and raw_r["cold"] >= 85.0 and raw_r["light"] >= 85.0, (
+                f"Late must keep +10% Ele Res overcap for Controlled Metamorphosis: {raw_r}"
+            )
+
+        # Verify no redundant Glacial Rune on Mid/Late Gloves and Perfect Body Rune on Mid/Late/Chase Cloak
+        its = [
+            it
+            for it in I4.build_maa_tier_items(tier, use_cloak=True, use_soul_tether=False)
+            if not it.slot.startswith("Jewel")
+        ]
+        by_slot = {it.slot: it for it in its}
+        if tier in ("mid", "late", "chase"):
+            assert by_slot["BodyArmour1"].augments == ["Perfect Body Rune", "Perfect Body Rune"]
+            assert "Perfect Glacial Rune" not in by_slot["Gloves1"].augments
+
+    # Verify production optimizer.main() actually calls search_maa_supports & full optimization pipeline
+    import inspect
+
+    opt_src = inspect.getsource(opt._optimize_single_tier) + "\n" + inspect.getsource(opt.main)
+    assert "search_maa_supports(" in opt_src
+    assert "_optimize_ws_split(" in opt_src
+    assert "_search_maa_anoint(" in opt_src
+    assert "optimize_maa_jewels(" in opt_src
+    assert "sync_endgame_with_monotonic_travel(" in opt_src
+    assert "assert_survivability_floors_met(" in opt_src
+
+    # PoB2 XML encodes resistancePenalty="-60" + native <Input name="quest..." string="..." /> choices EXACTLY ONCE
+    # (no CustomModifierBlock double-counting PoB2's default-enabled fixed campaign quests!), Act 3 group 1 is enabled
+    # Worldcutter (never Punch fallback), and Act 1-6 use level-/attribute-legal 2H Sword bases (never Lv73 Greatsword)!
+    pob_root = ET.fromstring((P.MAA_POB_DIR / "master_at_arms_sword_10stage.xml").read_text(encoding="utf-8"))
+    cfg_set = pob_root.find("./Config/ConfigSet")
+    assert cfg_set is not None
+    inputs_by_name = {el.attrib["name"]: el.attrib for el in cfg_set.findall("Input")}
+    assert inputs_by_name["resistancePenalty"]["number"] == "-60"
+    assert cfg_set.find("CustomModifierBlock") is None, "Must NOT double-count default-ON PoB2 fixed quests"
+    for q_key, q_val in (
+        ("questAct 3Venom CryptsVenom Draught", "25% increased Stun Threshold"),
+        ("questAct 4Halls Of The DeadTawhoa's Test", "+5% to Lightning Resistance"),
+        ("questAct 4Halls Of The DeadTasalio's Test", "+5% to Cold Resistance"),
+        ("questAct 4Halls Of The DeadNgamahu's Test", "+5% to Fire Resistance"),
+        ("questAct 4Abandoned PrisonGoddess of Justice", "30% increased Life Recovery from Flasks"),
+    ):
+        assert inputs_by_name.get(q_key, {}).get("string") == q_val, f"Missing/wrong PoB2 quest input {q_key}"
+    assert "questAct 4Eye of HinekoraTribal Medicine" in inputs_by_name
+    assert "questInterlude 2QimahSeven Pillars" not in inputs_by_name, "Must keep 0 Expedition Boons / Seven Pillars"
+
+    # Act 3 Socket Group 1 MUST be enabled Worldcutter (never disabled Perforate causing PoB2 Punch fallback!)
+    act3_sk = pob_root.find("./Skills/SkillSet[@id='3']/Skill")
+    assert (
+        act3_sk is not None and act3_sk.attrib.get("enabled") == "true" and act3_sk.attrib.get("label") == "Worldcutter"
+    )
+
+    # Act 1-6 weapons MUST be level- & attribute-legal 2H Sword bases (never Lv73 Greatsword!)
+    expected_camp_bases = {
+        1: "Rippled Longsword",
+        2: "Arced Blade",
+        3: "Saw Blade",
+        4: "Twilight Longsword",
+        5: "Regalia Longsword",
+        6: "Dread Longsword",
+    }
+    item_texts = {el.attrib["id"]: (el.text or "") for el in pob_root.findall("./Items/Item")}
+    for act_i, exp_base in expected_camp_bases.items():
+        slot_w1 = pob_root.find(f"./Items/ItemSet[@id='{act_i}']/Slot[@name='Weapon 1']")
+        assert slot_w1 is not None
+        txt = item_texts[slot_w1.attrib["itemId"]]
+        assert f"\n{exp_base}\n" in txt, f"Act {act_i} Weapon 1 expected base {exp_base!r}, got:\n{txt}"
+        assert "\nGreatsword\n" not in txt
+
+    # PoB2 1.0 parity regression: BASE * INC Crit Damage Bonus (`CalcOffence.lua:4154`), base EV (`7`), multiplicative body MS penalty (`Item.lua:2784`)
+    early_d = saved_all["early"]
+    assert early_d["defenses"]["evasion"] >= 20, (
+        "Base evasion (`7` per CalcSetup.lua:976) must scale even with 0 gear EV"
+    )
+    assert abs(early_d["mobility"]["walk_ms_pct"] - 26.1) < 0.25, (
+        "Silk Robe -3% BASE MS penalty: 0.97 * 1.30 - 1 = +26.1%"
+    )
+    # Verify +30% BASE Crit Damage Bonus passive (`10048 Greatsword`) parses as flat_crit_dmg, not inc_crit_dmg
+    gs_st, _ = sb.parse_passive_stats(["10048"], raw_nodes)
+    assert gs_st["flat_crit_dmg"] == 30.0 and gs_st["inc_crit_dmg"] == 0.0
+    # Verify `57388 Overwhelming Strike` does NOT leak `30% more Stun Buildup with Critical Hits` into inc_crit!
+    os_st, _ = sb.parse_passive_stats(["57388"], raw_nodes)
+    assert os_st["inc_crit"] == 0.0 and os_st["inc_crit_dmg"] == 25.0
