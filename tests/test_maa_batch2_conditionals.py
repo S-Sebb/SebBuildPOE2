@@ -78,6 +78,7 @@ def _sim_tier(
         ws2_nodes_override=raw["weapon_set_2_nodes"],
         ws1_nodes_override=ws1,
         items_override=its,
+        _allow_disconnected_probe=bool(extra_nodes or extra_ws1_nodes),
     )
     if is_baseline:
         _BASELINE_CACHE[tier] = res

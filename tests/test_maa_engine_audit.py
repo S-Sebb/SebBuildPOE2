@@ -23,10 +23,14 @@ from __future__ import annotations
 import dataclasses
 import json
 import math
+import shutil
+import sys
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 import pytest
 
+from sebbuild_poe2.core import export_helpers as exp3
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import mechanics as M
 from sebbuild_poe2.core import paths as P
@@ -460,29 +464,32 @@ def test_price_of_freedom_combo_finisher_sand_in_eyes_and_timed_notables(maa_sav
     assert st_pof["cost_efficiency"] == 0.0
 
     # Sand in the Eyes (25619): self-Blind flag parsed; hurts Early hit chance, negated by Hinekora's Sight in Late!
+    # Granted legally via amulet anoint (0 disconnected nodes, 0 extra passive points!).
     st_sie, _ = SB.parse_passive_stats(["25619"], SB.RAW_NODES)
     assert st_sie["self_blind_on_blind_hit"] == 1.0
 
-    early_base_nodes = [n for n in maa_saved["early"]["alloc_nodes"] if n != "25619"]
-    early_with_sie = early_base_nodes + ["25619"]
-    r_e0 = _sim("early", maa_saved, maa_blueprints, fixed_alloc_nodes=early_base_nodes)
-    r_e1 = _sim("early", maa_saved, maa_blueprints, fixed_alloc_nodes=early_with_sie)
+    r_e0 = _sim("early", maa_saved, maa_blueprints, amulet_anoint="")
+    r_e1 = _sim("early", maa_saved, maa_blueprints, amulet_anoint="Sand in the Eyes")
     # Without Hinekora's Sight, Sand in the Eyes self-Blinds (-20% Accuracy) -> strictly lower Early hit chance!
     assert r_e1["offense"]["hit_chance_pct"] < r_e0["offense"]["hit_chance_pct"]
 
-    late_base_nodes = [n for n in maa_saved["late"]["alloc_nodes"] if n != "25619"]
-    late_with_sie = late_base_nodes + ["25619"]
-    r_l0 = _sim("late", maa_saved, maa_blueprints, fixed_alloc_nodes=late_base_nodes)
-    r_l1 = _sim("late", maa_saved, maa_blueprints, fixed_alloc_nodes=late_with_sie)
+    r_l0 = _sim("late", maa_saved, maa_blueprints, amulet_anoint="Burning Strikes")
+    r_l1 = _sim("late", maa_saved, maa_blueprints, amulet_anoint="Sand in the Eyes")
     # With Hinekora's Sight ("Cannot be Blinded"), self-Blind is completely negated!
     assert math.isclose(r_l1["offense"]["hit_chance_pct"], r_l0["offense"]["hit_chance_pct"], rel_tol=1e-9)
 
-    # Combo Finisher II: 8-stack counter triggers on zero-swap Set II (`boss_all_ws2=True`) and resets on weapon swap!
+    # Combo Finisher II (`Combo_Finisher_II.txt:45-47, 81`): HARD 8-Combo cast gate!
+    # Zero-swap Set II (`boss_all_ws2=True`) builds 8 Combo and fires Worldcutter; weapon swap resets Combo -> 0 WC DPS!
     _, maa_v7 = maa_blueprints
     r_noswap = _sim("late", maa_saved, maa_blueprints, bp=dataclasses.replace(maa_v7, boss_all_ws2=True))
     r_swap = _sim("late", maa_saved, maa_blueprints, bp=dataclasses.replace(maa_v7, boss_all_ws2=False))
     assert r_noswap["bossing"]["combo_ready_frac"] > 0.5
+    assert r_noswap["bossing"]["wc_dps_exp"] > 0
+    assert r_noswap["bossing"]["wc_dps_share"] > 30.0
     assert r_swap["bossing"]["combo_ready_frac"] == 0.0
+    assert r_swap["bossing"]["wc_dps_exp"] == 0
+    assert r_swap["bossing"]["wc_dps_share"] == 0.0
+    assert r_noswap["bossing"]["exp_steady_state_dps"] > r_swap["bossing"]["exp_steady_state_dps"] * 1.40
 
     # Timed notables parsed accurately
     st_dc, _ = SB.parse_passive_stats(["38053"], SB.RAW_NODES)  # Deafening Cries
@@ -577,3 +584,210 @@ def test_bossing_vs_clearing_explicit_split(maa_saved, maa_blueprints):
     assert clr["pack_clear_dps"] >= clr["clear_dps"]
     assert clr["herald_of_blood_can_self_chain"] is False
     assert clr["clear_cyc_radius_m"] > 0.0
+
+
+# ---------------------------------------------------------------------------
+# 8. Dual-Review Correctness Regressions (PR #21 Fixes #1-#7)
+# ---------------------------------------------------------------------------
+
+
+def test_fixed_alloc_nodes_unconditionally_enforces_connectivity_and_budget(maa_saved, maa_blueprints):
+    """Fixed passive trees unconditionally enforce point budget and Set I/II connectivity without jewels."""
+    early_nodes = list(maa_saved["early"]["alloc_nodes"])
+    assert len(early_nodes) == 99  # Early budget = 98 + 1 Duelist asc = 99
+    assert "51867" not in early_nodes  # Isolated Finality
+
+    # 1. Over-budget (100/99) with isolated Finality MUST raise ValueError even with jewel_loadout=None!
+    with pytest.raises(ValueError, match=r"budget"):
+        _sim("early", maa_saved, maa_blueprints, fixed_alloc_nodes=early_nodes + ["51867"])
+
+    # 2. Within-budget (99/99) but disconnected isolated Finality (replacing a leaf) MUST raise ValueError!
+    maa_em, _ = maa_blueprints
+    tg = B.TreeGraph(maa_em.class_name, ascendancy_id=maa_em.asc_id, asc_nodes=maa_em.asc_nodes, roots=["50986"])
+    e_set = set(early_nodes)
+    ws2_set = set(maa_saved["early"]["weapon_set_2_nodes"])
+    protected = {"15484", "27860", "50986"} | ws2_set
+    leaf = next(n for n in sorted(e_set - protected, key=int) if sum(1 for nb in tg.adj.get(n, ()) if nb in e_set) == 1)
+    disc_99 = [n for n in early_nodes if n != leaf] + ["51867"]
+    assert len(disc_99) == 99
+    with pytest.raises(ValueError, match=r"disconnected passive node\(s\) in Set II"):
+        _sim("early", maa_saved, maa_blueprints, fixed_alloc_nodes=disc_99)
+
+    # 3. Disconnected Set I node MUST raise ValueError!
+    bad_ws1 = list(maa_saved["early"]["weapon_set_1_nodes"])[:-1] + ["51867"]
+    with pytest.raises(ValueError, match=r"disconnected passive node\(s\) in Set I"):
+        _sim("early", maa_saved, maa_blueprints, ws1_nodes_override=bad_ws1)
+
+
+def test_post_multiplier_enemy_armour_reduces_dr_nonlinearly(maa_saved, maa_blueprints):
+    """Enemy Armour DR (`A / (A + 10*D)`) evaluated AFTER multipliers yields strictly lower DR on scaled hits."""
+    ar = float(M.monster_stats(82).armour)
+    base_phys = 4000.0
+    mult = 2.5  # e.g. Combo Finisher II (1.5x) * Burgeon (~1.33x) * War Banner (1.25x)
+    dr_pre = M.enemy_armour_reduction(ar, base_phys)
+    dr_post = M.enemy_armour_reduction(ar, base_phys * mult)
+    assert dr_post < dr_pre * 0.50
+
+    # End-to-end: doubling boss damage (via higher Worldcutter multiplier vs 0-armour baseline) shows nonlinear Armour pen
+    _, maa_v7 = maa_blueprints
+    res_noswap = _sim("late", maa_saved, maa_blueprints, bp=dataclasses.replace(maa_v7, boss_all_ws2=True))
+    res_broken = _sim(
+        "late",
+        maa_saved,
+        maa_blueprints,
+        bp=dataclasses.replace(maa_v7, boss_all_ws2=True, enemy_fully_broken_armour=True),
+    )
+    assert res_broken["bossing"]["exp_steady_state_dps"] > res_noswap["bossing"]["exp_steady_state_dps"] * 1.10
+
+
+def test_bleed_magnitude_scales_bleed_dps_and_staggering_wounds_zero_bleed_chance(maa_saved, maa_blueprints):
+    """`Staggering Wounds` (61104) grants +15% Bleeding Magnitude (scales Bleed DPS) and strictly 0% bleed_chance!"""
+    for nid, exp_mag in (("61104", 15.0), ("1718", 0.0), ("36630", 0.0), ("49473", 0.0)):
+        st, _ = SB.parse_passive_stats([nid], SB.RAW_NODES)
+        assert st["bleed_chance"] == 0.0, f"Node {nid} erroneously parsed bleed_chance={st['bleed_chance']}"
+        assert st["bleed_mag_inc"] == exp_mag
+
+    # Anointing Staggering Wounds (+15% Magnitude of Bleeding, 0 hit dmg/crit) vs an unrelated defence notable
+    # (Beef: +25 Str -> slightly higher hit/life, 0 bleed mag) — compare against empty anoint on Late!
+    res_none = _sim("late", maa_saved, maa_blueprints, amulet_anoint="")
+    res_stag = _sim("late", maa_saved, maa_blueprints, amulet_anoint="Staggering Wounds")
+    ratio = res_stag["bossing"]["bleed_dps_exp"] / max(1.0, res_none["bossing"]["bleed_dps_exp"])
+    assert math.isclose(ratio, 1.15, rel_tol=0.02), (
+        f"Expected ~1.15x bleed DPS from +15% bleed_mag_inc, got {ratio:.4f}"
+    )
+
+
+def test_chase_use_atalui_persisted_and_exported_to_skill_bar(maa_saved, maa_blueprints):
+    """`chase_use_atalui` is persisted in simulate_v3_build_tier output and drives Stage 10 Worldcutter export."""
+    _, maa_v7 = maa_blueprints
+    sim_cc = _sim("chase", maa_saved, maa_blueprints, bp=dataclasses.replace(maa_v7, chase_use_atalui=False))
+    sim_at = _sim("chase", maa_saved, maa_blueprints, bp=dataclasses.replace(maa_v7, chase_use_atalui=True))
+    assert sim_cc["chase_use_atalui"] is False
+    assert sim_at["chase_use_atalui"] is True
+
+    bar_cc = {sk: sups for sk, sups, _ in B.stage_skill_bar(10, sim_cc)}
+    bar_at = {sk: sups for sk, sups, _ in B.stage_skill_bar(10, sim_at)}
+    assert "Close Combat II" in bar_cc["Worldcutter"]
+    assert "Atalui's Bloodletting" not in bar_cc["Worldcutter"]
+    assert "Atalui's Bloodletting" in bar_at["Worldcutter"]
+    assert "Close Combat II" not in bar_at["Worldcutter"]
+
+
+def test_war_banner_duration_derived_from_base_10s_and_prolonged_duration(maa_saved, maa_blueprints):
+    """War Banner duration = 10.0s * Prolonged Duration I (+30% -> 13.0s Early) vs II (+35% -> 13.5s Mid/Late/Chase)."""
+    r_e = _sim("early", maa_saved, maa_blueprints)
+    r_l = _sim("late", maa_saved, maa_blueprints)
+    assert math.isclose(r_e["bossing"]["wb_dur_s"], 13.0, abs_tol=1e-6)
+    assert math.isclose(r_l["bossing"]["wb_dur_s"], 13.5, abs_tol=1e-6)
+
+    bar_early = {sk: sups for sk, sups, _ in B.stage_skill_bar(7, r_e)}
+    bar_late = {sk: sups for sk, sups, _ in B.stage_skill_bar(9, r_l)}
+    assert "Prolonged Duration I" in bar_early["War Banner"]
+    assert "Prolonged Duration II" in bar_late["War Banner"]
+
+
+def test_builder_main_preserves_existing_outputs_on_validation_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """`builder.main()` validates all stages BEFORE touching disk — failing configs never wipe existing `.build` files."""
+    tmp_root = tmp_path / "maa_fail"
+    tmp_stages = tmp_root / "stages"
+    tmp_pob = tmp_root / "pob2"
+    tmp_stages.mkdir(parents=True, exist_ok=True)
+    tmp_pob.mkdir(parents=True, exist_ok=True)
+    sentinel = tmp_stages / "Master_at_Arms_Sword_Act_1.build"
+    sentinel.write_text('{"sentinel": true}\n')
+
+    monkeypatch.setattr(B, "OUT_ROOT", tmp_root)
+    monkeypatch.setattr(B, "OUT_STAGES", tmp_stages)
+    monkeypatch.setattr(B, "POB_DIR", tmp_pob)
+    monkeypatch.setattr(P, "MAA_POB_DIR", tmp_pob)
+    monkeypatch.setattr(sys, "argv", ["builder", "--no-upload"])
+
+    # Shipped pre-PR#23 results.json has an Early Emerald roll exceeding 0.55 cap -> raises ValueError
+    with pytest.raises(ValueError, match=r"illegal jewel loadout"):
+        B.main()
+
+    # Pre-existing .build file MUST remain intact!
+    assert sentinel.is_file()
+    assert sentinel.read_text() == '{"sentinel": true}\n'
+
+
+def test_builder_main_generates_valid_v9_pack_atomically(maa_saved, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """`builder.main()` builds all 10 schema-valid `.build` files & strict PoB2 XML atomically from v9-legal configs."""
+    v9_saved = json.loads(json.dumps(maa_saved))
+
+    # Replace shipped pre-PR#23 jewel payloads with v9 roll-policy-legal jewels across all 4 tiers!
+    def _legal_ruby(sid: str) -> dict:
+        return E.serialize_jewel(
+            je.StandardRareJewel(
+                "Ruby",
+                sid,
+                mods=(
+                    je.RareJewelMod("inc_melee", 10.0, "prefix", 0.5),
+                    je.RareJewelMod("inc_crit_dmg", 15.0, "suffix", 0.5),
+                ),
+            )
+        )
+
+    legal_hotw_chase = E.serialize_jewel(
+        je.HeartOfTheWellJewel(
+            socket_nid="15484",
+            prefixes=(
+                je.HeartOfTheWellModRoll("attack_speed_presence", 7.0),
+                je.HeartOfTheWellModRoll("instant_leech", 13.0),
+            ),
+            suffixes=(
+                je.HeartOfTheWellModRoll("crit_damage_bonus", 10.0),
+                je.HeartOfTheWellModRoll("attack_speed", 2.0),
+            ),
+        )
+    )
+    for tier_k in ("early", "mid", "late", "chase"):
+        socks = [n for n in v9_saved[tier_k]["alloc_nodes"] if je.get_default_geometry().is_regular_jewel_socket(n)]
+        if tier_k == "chase":
+            jws = [legal_hotw_chase] + [_legal_ruby(s) for s in socks if s != "15484"]
+        else:
+            jws = [_legal_ruby(s) for s in socks]
+        v9_saved[tier_k]["jewel_summary"] = {
+            "tier": tier_k,
+            "jewels": jws,
+            "disconnected_nodes": [],
+        }
+        v9_saved[tier_k]["disconnected_nodes"] = []
+
+    v9_res_path = tmp_path / "v9_results.json"
+    v9_res_path.write_text(json.dumps(v9_saved))
+
+    tmp_root = tmp_path / "maa_v9_out"
+    tmp_stages = tmp_root / "stages"
+    tmp_pob = tmp_root / "pob2"
+    tmp_stages.mkdir(parents=True, exist_ok=True)
+    tmp_pob.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(P.MAA_POB_DIR / "pob_links.json", tmp_pob / "pob_links.json")
+    obsolete = tmp_stages / "Obsolete_Old_Stage.build"
+    obsolete.write_text('{"obsolete": true}\n')
+
+    monkeypatch.setattr(B, "V4_RES_PATH", v9_res_path)
+    monkeypatch.setattr(B, "OUT_ROOT", tmp_root)
+    monkeypatch.setattr(B, "OUT_STAGES", tmp_stages)
+    monkeypatch.setattr(B, "POB_DIR", tmp_pob)
+    monkeypatch.setattr(P, "MAA_POB_DIR", tmp_pob)
+    monkeypatch.setattr(sys, "argv", ["builder", "--no-upload"])
+
+    B.main()
+
+    built_files = sorted(tmp_stages.glob("*.build"))
+    assert len(built_files) == 10
+    assert not obsolete.exists(), "Obsolete .build file should be cleaned after atomic write succeeds"
+    for fp in built_files:
+        doc = json.loads(fp.read_text())
+        exp3.validate_schema(doc, fp.name)
+
+    xml_path = tmp_pob / "master_at_arms_sword_10stage.xml"
+    assert xml_path.is_file()
+    pob_xml = xml_path.read_text()
+    V.validate_pob_xml_export(pob_xml)
+    root = ET.fromstring(pob_xml)
+    for sk in root.findall(".//Skills/SkillSet/Skill"):
+        for attr in ("set1", "set2"):
+            if attr in sk.attrib:
+                assert sk.attrib[attr] in ("true", "false")

@@ -8,8 +8,10 @@ from __future__ import annotations
 import dataclasses
 import json
 import math
+import os
 import re
 import sys
+import tempfile
 from collections.abc import Iterable, Sequence
 
 from sebbuild_poe2.core import export_helpers as exp3
@@ -546,7 +548,7 @@ def stage_skill_bar(stage_num: int, end_result: dict | None = None) -> list[tupl
             ),
             (
                 "War Banner",
-                ["Prolonged Duration II", "Magnified Area II"],
+                ["Prolonged Duration I", "Magnified Area II"],
                 "<rgb(110, 195, 255)>{27 精魂（20% 品質）：}滿 100 榮耀插旗，+25% 更多傷害、+25% 攻速與 +50% 命中值。",
             ),
         ]
@@ -2129,11 +2131,6 @@ def sync_endgame_with_monotonic_travel(
 
 def main() -> None:
     build_ver = _get_build_version()
-    OUT_STAGES.mkdir(parents=True, exist_ok=True)
-    POB_DIR.mkdir(parents=True, exist_ok=True)
-    for old in OUT_STAGES.glob("*.build"):
-        old.unlink()
-
     v4_all = json.loads(V4_RES_PATH.read_text())
     synced = sync_endgame_with_monotonic_travel(
         v4_all["early"], v4_all["mid"], v4_all["late"], v4_all["chase"], sensitivity=v4_all.get("sensitivity")
@@ -2461,6 +2458,8 @@ def main() -> None:
         gem_meta_map=_CORE_GEM_META,
         validate=True,
     )
+    # Build & schema-validate all 10 stage documents in memory BEFORE touching disk!
+    POB_DIR.mkdir(parents=True, exist_ok=True)
     sync_res = SE.sync_pob_links_and_manifest(
         pob_xml,
         pob_dir=POB_DIR,
@@ -2469,6 +2468,7 @@ def main() -> None:
         upload=("--no-upload" not in sys.argv),
         upload_fn=exp3.upload_poe_ninja,
     )
+    rendered_stages: list[tuple[str, str]] = []
     for sd in stage_built:
         doc = _build_stage_build_doc(
             snum=sd["snum"],
@@ -2485,7 +2485,26 @@ def main() -> None:
             guide_txt=sd["guide_txt"],
             pob_url=sync_res.pob_url,
         )
-        (OUT_STAGES / f"{sd['slug']}.build").write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
+        rendered_stages.append((f"{sd['slug']}.build", json.dumps(doc, indent=2, ensure_ascii=False) + "\n"))
+
+    # Atomic replace into OUT_STAGES only AFTER all simulations, schemas, and PoB2 XML pass!
+    OUT_STAGES.mkdir(parents=True, exist_ok=True)
+    written_names: set[str] = set()
+    for fname, payload in rendered_stages:
+        target = OUT_STAGES / fname
+        fd, tmp_name = tempfile.mkstemp(prefix=f".{fname}.", suffix=".tmp", dir=str(OUT_STAGES))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(payload)
+            os.replace(tmp_name, target)
+        except Exception:
+            if os.path.exists(tmp_name):
+                os.unlink(tmp_name)
+            raise
+        written_names.add(fname)
+    for old in OUT_STAGES.glob("*.build"):
+        if old.name not in written_names:
+            old.unlink()
     print(f"ALL 10 MASTER AT ARMS SWORD v{build_ver} STAGES BUILT IN {OUT_STAGES}!")
 
 

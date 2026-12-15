@@ -232,10 +232,11 @@ def test_empowered_sandblast_tireless_rage_and_ruin_metadata():
         assert off["rage_on_melee_hit"] == 2.0
         assert off["cyc_rage_on_hit"] == 7.0
 
-    # Verify removing node 60068 drops rage_on_melee_hit from 2.0 to 1.0 (not hardcoded!)
+    # Verify removing node 60068 (and its dependent leaf branch to keep the tree connected) drops rage_on_melee_hit from 2.0 to 1.0
     raw_late = v4_all["late"]
     assert "60068" in raw_late["alloc_nodes"]
-    nodes_no_60068 = [n for n in raw_late["alloc_nodes"] if n != "60068"]
+    prune_branch = {"60068", "21413", "28408", "27860", "37869"}
+    nodes_no_60068 = [n for n in raw_late["alloc_nodes"] if n not in prune_branch]
     its_late = items_v4.build_maa_tier_items("late", use_cloak=True, use_soul_tether=False)
     res_no_60068 = v4.simulate_v3_build_tier(
         maa_v7,

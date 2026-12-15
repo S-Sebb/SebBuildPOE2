@@ -203,7 +203,6 @@ _CORE_OFFENCE_MAP: dict[str, str] = {
     "dmg_per_recent_warcry": "dmg_per_recent_warcry",
     "max_rage": "max_rage",
     "rage_on_melee_hit": "rage_on_melee_hit",
-    "bleed_chance": "bleed_chance",
     "bleed_faster_pct": "bleed_faster_pct",
     "inc_bleed_dur": "inc_bleed_dur",
     "extra_fire_all": "extra_fire_all",
@@ -410,6 +409,21 @@ def parse_passive_stats(
                     continue
                 if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Magnitude of Bleeding you inflict", s, re.IGNORECASE):
                     st["bleed_mag_inc"] += float(m.group(1)) * sm
+                    continue
+                # Strict Bleed infliction chance ONLY (excludes Knock Back / Maim / Aggravate against Bleeding Enemies!)
+                if (
+                    "knock back" not in sl
+                    and "maim" not in sl
+                    and "aggravate" not in sl
+                    and (
+                        m := re.fullmatch(
+                            r"(\d+(?:\.\d+)?)% chance to (?:inflict )?Bleed(?:ing)?(?:\s+on\s+Hit|\s+with\s+.*)?",
+                            s,
+                            re.IGNORECASE,
+                        )
+                    )
+                ):
+                    st["bleed_chance"] += float(m.group(1)) * sm
                     continue
                 # Unconditional Critical Damage Bonus (excluding Bleeding / Low-Life / Unique / High-Alert conditionals!)
                 if (
