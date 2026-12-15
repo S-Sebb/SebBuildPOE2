@@ -1,0 +1,839 @@
+"""Unified PoE2 1.0 gem metadata loader, requirement calculator, and skill-bar legality validator.
+
+Single cached source of truth reading verbatim PoE2 1.0 datamine dumps from ``data/poe2db_1.0/``
+and wiring ``core.support_families``, ``core.mechanics``, and ``core.validators`` so Invoker,
+Master at Arms, and future builds never duplicate gem tables or legality gates.
+"""
+
+from __future__ import annotations
+
+import functools
+import re
+import unicodedata
+from collections.abc import Iterable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
+
+from sebbuild_poe2.core import paths as _P
+from sebbuild_poe2.core import validators as _V
+from sebbuild_poe2.core.support_families import SUPPORT_GEM_FAMILIES
+
+# ---------------------------------------------------------------------------
+# Standard PoE2 1.0 gem requirement curves (verified against data/poe2db_1.0/)
+# ---------------------------------------------------------------------------
+
+GEM_REQ_LV: dict[int, int] = {
+    1: 1,
+    2: 3,
+    3: 6,
+    4: 10,
+    5: 14,
+    6: 18,
+    7: 22,
+    8: 26,
+    9: 31,
+    10: 36,
+    11: 41,
+    12: 46,
+    13: 52,
+    14: 58,
+    15: 64,
+    16: 66,
+    17: 72,
+    18: 78,
+    19: 84,
+    20: 90,
+    21: 90,
+}
+
+GEM_SINGLE_ATTR: dict[int, int] = {
+    1: 4,
+    2: 7,
+    3: 14,
+    4: 21,
+    5: 28,
+    6: 35,
+    7: 41,
+    8: 48,
+    9: 57,
+    10: 65,
+    11: 74,
+    12: 82,
+    13: 92,
+    14: 103,
+    15: 113,
+    16: 116,
+    17: 126,
+    18: 137,
+    19: 147,
+    20: 157,
+    21: 157,
+}
+
+GEM_DUAL_ATTR: dict[int, int] = {
+    1: 4,
+    2: 7,
+    3: 9,
+    4: 13,
+    5: 17,
+    6: 20,
+    7: 24,
+    8: 28,
+    9: 32,
+    10: 37,
+    11: 41,
+    12: 46,
+    13: 51,
+    14: 57,
+    15: 62,
+    16: 64,
+    17: 70,
+    18: 75,
+    19: 80,
+    20: 86,
+    21: 86,
+}
+
+_GEM_META_ID_RE = re.compile(r"Metadata/Items/Gems?/(?:Skill|Support)[A-Za-z0-9_]+")
+_BASETYPE_RE = re.compile(r"BaseType\s*\n\s*([^\n]+)")
+_CLASS_RE = re.compile(r"Class\s*\n\s*([^\n]+)")
+_ITEMTYPE_RE = re.compile(r"ItemType\s*\n?\s*(Metadata/Items/Gems?/[A-Za-z0-9_]+)")
+_TIER_RE = re.compile(r"Tier:\s*(\d+)")
+_REQ_LV_RE = re.compile(r"Requires:\s*Level\s*(?:\(\s*)?(\d+)")
+_RES_RE = re.compile(r"(?<!Additional )Reservation:\s*(\d+)\s*Spirit")
+_ADD_RES_RE = re.compile(r"Additional Reservation:\s*(\d+)\s*Spirit")
+_COST_MULT_RE = re.compile(r"Cost Multiplier:\s*(\d+)\s*%")
+_CATEGORY_RE = re.compile(r"Category\s*:\s*([^\n]+)")
+_SUP_REQ_RE = re.compile(r"Support Requirements\s*:\s*([^\n]+)")
+_SUP_BY_TIER_RE = re.compile(r"^(.+?)\s+Tier:\s*\d+")
+_SUP_BY_INLINE_RE = re.compile(r"^([A-Z][^.:]{1,55}?)\s+Supports\b")
+
+# Duplicate alias dump files that should yield to canonical filenames when both exist.
+_DEPRIORITIZED_DUMPS: frozenset[str] = frozenset({"Sand_and_Blood.txt", "Sniper_Mark.txt"})
+
+# Known default metadata ID overrides for multi-ID innate weapon skill dumps.
+_INNATE_PREFERRED_IDS: dict[str, str] = {
+    "Dagger Stab": "Metadata/Items/Gem/SkillGemPlayerDefaultDaggerDagger",
+    "Sword Slash": "Metadata/Items/Gem/SkillGemPlayerDefault2HSword",
+}
+
+
+def _norm_key(text: str) -> str:
+    folded = unicodedata.normalize("NFKD", str(text)).encode("ascii", "ignore").decode("ascii")
+    return " ".join(folded.strip().lower().split())
+
+
+@dataclass(frozen=True)
+class GemLevelReq:
+    """Character-level and Str/Dex/Int requirements for an active skill gem at one intrinsic level."""
+
+    level: int
+    req_level: int
+    req_str: int = 0
+    req_dex: int = 0
+    req_int: int = 0
+
+
+@dataclass(frozen=True)
+class GemMeta:
+    """Verbatim PoE2 1.0 gem metadata parsed from ``data/poe2db_1.0/``."""
+
+    name: str
+    metadata_id: str
+    all_metadata_ids: tuple[str, ...]
+    is_support: bool
+    gem_class: str
+    source_file: str
+    tier: int | None = None
+    min_level: int = 1
+    req_level: int | None = None
+    reservation_spirit: int = 0
+    additional_reservation_spirit: int = 0
+    cost_multiplier_pct: int | None = None
+    categories: tuple[str, ...] = ()
+    tags: tuple[str, ...] = ()
+    is_lineage: bool = False
+    support_req_str: int = 0
+    support_req_dex: int = 0
+    support_req_int: int = 0
+    level_table: Mapping[int, GemLevelReq] = None  # type: ignore[assignment]
+    quality_effects: tuple[str, ...] = ()
+    supported_by: frozenset[str] = frozenset()
+
+    def __post_init__(self) -> None:
+        if self.level_table is None:
+            object.__setattr__(self, "level_table", {})
+
+    @property
+    def support_colors(self) -> tuple[str, ...]:
+        """Attribute colours required by this support gem (e.g. ``('str',)`` for +5 Str)."""
+        cols: list[str] = []
+        for _ in range(self.support_req_str // _V.SUPPORT_ATTR_REQ_PER_GEM):
+            cols.append("str")
+        for _ in range(self.support_req_dex // _V.SUPPORT_ATTR_REQ_PER_GEM):
+            cols.append("dex")
+        for _ in range(self.support_req_int // _V.SUPPORT_ATTR_REQ_PER_GEM):
+            cols.append("int")
+        return tuple(cols)
+
+    @property
+    def attr_profile(self) -> tuple[int, str, str, str]:
+        """Return ``(min_level, str_mode, dex_mode, int_mode)`` matching legacy builder profiles."""
+        if not self.level_table:
+            return (self.min_level, "none", "none", "none")
+        ref_lv = 20 if 20 in self.level_table else max(self.level_table)
+        ref = self.level_table[ref_lv]
+        active_attrs = int(ref.req_str > 0) + int(ref.req_dex > 0) + int(ref.req_int > 0)
+        mode = "single" if active_attrs == 1 else ("dual" if active_attrs >= 2 else "none")
+        return (
+            self.min_level,
+            mode if ref.req_str > 0 else "none",
+            mode if ref.req_dex > 0 else "none",
+            mode if ref.req_int > 0 else "none",
+        )
+
+    def req_at_level(self, level: int) -> GemLevelReq:
+        """Return exact PoE2DB requirements at intrinsic gem ``level`` (Lv21+ inherits Lv20 reqs)."""
+        lv = int(level)
+        if lv in self.level_table:
+            return self.level_table[lv]
+        if lv >= 21 and 20 in self.level_table:
+            r20 = self.level_table[20]
+            return GemLevelReq(lv, r20.req_level, r20.req_str, r20.req_dex, r20.req_int)
+        _, ms, md, mi = self.attr_profile
+        clamped = min(max(lv, 1), 21)
+        req_lv = GEM_REQ_LV.get(clamped, GEM_REQ_LV[20])
+        rs = (
+            GEM_SINGLE_ATTR.get(clamped, 157)
+            if ms == "single"
+            else (GEM_DUAL_ATTR.get(clamped, 86) if ms == "dual" else 0)
+        )
+        rd = (
+            GEM_SINGLE_ATTR.get(clamped, 157)
+            if md == "single"
+            else (GEM_DUAL_ATTR.get(clamped, 86) if md == "dual" else 0)
+        )
+        ri = (
+            GEM_SINGLE_ATTR.get(clamped, 157)
+            if mi == "single"
+            else (GEM_DUAL_ATTR.get(clamped, 86) if mi == "dual" else 0)
+        )
+        return GemLevelReq(lv, req_lv, rs, rd, ri)
+
+    def to_legacy_dict(self) -> dict[str, object]:
+        """Return a dict matching the legacy ``GEM_META`` shape used in Invoker/MAA builders."""
+        return {
+            "id": self.metadata_id,
+            "tier": self.tier,
+            "rlv": self.req_level,
+            "res": self.reservation_spirit,
+            "add_res": self.additional_reservation_spirit,
+            "cats": list(self.categories),
+            "req_s": self.support_req_str,
+            "req_d": self.support_req_dex,
+            "req_i": self.support_req_int,
+            "is_support": self.is_support,
+            "is_lineage": self.is_lineage,
+        }
+
+
+@dataclass(frozen=True)
+class SkillBarEntry:
+    """Structured skill-bar entry consumed by ``validate_skill_bar_legality``."""
+
+    name: str
+    supports: tuple[str, ...] = ()
+    level: int | None = None
+    quality: int = 0
+    enabled: bool = True
+    is_ascendancy_granted: bool = False
+    uses_gemling_alt_quality: bool = False
+    claimed_quality_stats: frozenset[str] = frozenset()
+    weapon_sets: frozenset[int] = frozenset({1, 2})
+    spirit_reservation_override: int | None = None
+    spirit_res_mult: float = 1.0
+    spirit_inc_res: float = 0.0
+    spirit_more_res: float = 1.0
+    spirit_inc_eff: float = 0.0
+    spirit_more_eff: float = 1.0
+    note: str = ""
+
+
+def _parse_level_table(txt: str) -> dict[int, GemLevelReq]:
+    """Parse exact per-level ``(req_level, req_str, req_dex, req_int)`` from PoE2DB ``Level Effect``."""
+    idx = txt.find("Level Effect /")
+    if idx == -1:
+        return {}
+    chunk = txt[idx : idx + 24000]
+    lines = [ln.strip() for ln in chunk.splitlines() if ln.strip()]
+    if len(lines) < 5 or lines[1] != "Level":
+        return {}
+
+    # Extract leading header columns (Level, Requires Level, Str?, Dex?, Int?)
+    attr_indices: dict[str, int] = {}
+    for ci, cname in enumerate(lines[1:7]):
+        if cname in ("Str", "Dex", "Int"):
+            attr_indices[cname.lower()] = ci
+
+    # Locate the first data row by finding a consistent (lv, lv+1, lv+2) stride of columns
+    start_pos: int | None = None
+    ncols: int | None = None
+    max_header_scan = min(len(lines) - 4, 80)
+    for pos in range(3, max_header_scan):
+        ln = lines[pos]
+        if not ln.isdigit():
+            continue
+        lv0 = int(ln)
+        if not (1 <= lv0 <= 20):
+            continue
+        if not lines[pos + 1].isdigit():
+            continue
+        r0 = int(lines[pos + 1])
+        if not (0 <= r0 <= 95):
+            continue
+        for k in range(2, min(28, len(lines) - pos - 1)):
+            if lines[pos + k] == str(lv0 + 1) and lines[pos + k + 1].isdigit():
+                r1 = int(lines[pos + k + 1])
+                if r0 <= r1 <= 95:
+                    if pos + 2 * k + 1 < len(lines):
+                        if lines[pos + 2 * k] == str(lv0 + 2) and lines[pos + 2 * k + 1].isdigit():
+                            r2 = int(lines[pos + 2 * k + 1])
+                            if r1 <= r2 <= 95:
+                                start_pos = pos
+                                ncols = k
+                                break
+                    elif lv0 + 1 >= 20:
+                        start_pos = pos
+                        ncols = k
+                        break
+        if start_pos is not None:
+            break
+
+    if start_pos is None or ncols is None:
+        return {}
+
+    table: dict[int, GemLevelReq] = {}
+    cur = start_pos
+    exp_lv = int(lines[start_pos])
+    # PoE2DB Level Effect tables only include Requires Level / Str / Dex / Int columns on intrinsic levels 1..20;
+    # rows 21+ omit those columns and inherit Lv20 requirements.
+    while cur + ncols <= len(lines) and lines[cur] == str(exp_lv) and exp_lv <= 20:
+        row = lines[cur : cur + ncols]
+        if not row[1].isdigit():
+            break
+        req_lv = int(row[1])
+        rs = int(row[attr_indices["str"]]) if "str" in attr_indices and row[attr_indices["str"]].isdigit() else 0
+        rd = int(row[attr_indices["dex"]]) if "dex" in attr_indices and row[attr_indices["dex"]].isdigit() else 0
+        ri = int(row[attr_indices["int"]]) if "int" in attr_indices and row[attr_indices["int"]].isdigit() else 0
+        table[exp_lv] = GemLevelReq(exp_lv, req_lv, rs, rd, ri)
+        cur += ncols
+        exp_lv += 1
+    return table
+
+
+def _parse_quality_effects(head: str) -> tuple[str, ...]:
+    """Extract verbatim lines under ``Additional Effects From Quality:``."""
+    marker = "Additional Effects From Quality:"
+    idx = head.find(marker)
+    if idx == -1:
+        return ()
+    tail = head[idx + len(marker) :]
+    lines: list[str] = []
+    for raw in tail.splitlines():
+        s = raw.strip()
+        if not s:
+            continue
+        if s.startswith(("Skills can be managed", "Place into a Skill", "Show hidden stats")):
+            break
+        # Stop at sub-skill headers (e.g. "Blood-Enhanced", "Sand-Enhanced", "Strike")
+        if lines and re.fullmatch(r"[A-Z][A-Za-z -]{2,30}", s) and "%" not in s and not any(ch.isdigit() for ch in s):
+            break
+        lines.append(s)
+    return tuple(lines)
+
+
+def _parse_header_tags(head: str, name: str) -> tuple[str, ...]:
+    """Extract gem tag line(s) right after the gem title in the PoE2DB stat card."""
+    lines = [ln.strip() for ln in head.splitlines() if ln.strip()]
+    tags: list[str] = []
+    start_idx = -1
+    for i, ln in enumerate(lines):
+        if ln == name and i > 10:
+            start_idx = i + 1
+            break
+    if start_idx == -1:
+        return ()
+    for ln in lines[start_idx : start_idx + 8]:
+        if any(
+            ln.startswith(p)
+            for p in ("Tier:", "Level:", "Cost", "Category", "Requires:", "Reservation:", "Support Requirements")
+        ):
+            break
+        if ln.endswith(".") or len(ln) > 120:
+            break
+        for part in ln.split(","):
+            tok = part.strip()
+            if tok and tok not in tags:
+                tags.append(tok)
+    return tuple(tags)
+
+
+def _parse_supported_by(txt: str) -> frozenset[str]:
+    """Extract normalized lowercase support gem names listed under PoE2DB ``Supported By /N``."""
+    idx = txt.rfind("Supported By /")
+    if idx == -1:
+        return frozenset()
+    sec = txt[idx:]
+    stop_positions = []
+    for marker in ("\nCommunity Wiki", "\nEdit\n", "\nWikis Content", "\nPrivacy Policy"):
+        pos = sec.find(marker)
+        if pos != -1:
+            stop_positions.append(pos)
+    m_monster = re.search(r"\n[^\n]+Monster\s*/\d+", sec)
+    if m_monster:
+        stop_positions.append(m_monster.start())
+    if stop_positions:
+        sec = sec[: min(stop_positions)]
+
+    lines = [ln.strip() for ln in sec.splitlines()[1:] if ln.strip()]
+    out: set[str] = set()
+    for i, ln in enumerate(lines):
+        m1 = _SUP_BY_TIER_RE.match(ln)
+        if m1:
+            out.add(_norm_key(m1.group(1)))
+            continue
+        m2 = _SUP_BY_INLINE_RE.match(ln)
+        if m2 and not ln.startswith("Supports"):
+            out.add(_norm_key(m2.group(1)))
+            continue
+        norm_ln = _norm_key(ln)
+        if norm_ln in SUPPORT_GEM_FAMILIES:
+            out.add(norm_ln)
+            continue
+        if i + 1 < len(lines) and not ln.startswith(("Supports", "Tier:", "Requires:", "Cannot ")):
+            nxt = lines[i + 1]
+            if nxt.startswith(("Tier:", "Supports")) and len(ln) <= 55 and not ln.endswith((".", ",")):
+                out.add(norm_ln)
+    return frozenset(out)
+
+
+def _parse_gem_file(fp: Path, lineage_set: frozenset[str]) -> GemMeta | None:
+    if fp.stem.endswith(("_kw", "_tw")):
+        return None
+    txt = fp.read_text(encoding="utf-8", errors="ignore")
+    all_ids = tuple(sorted({m for m in _GEM_META_ID_RE.findall(txt) if "Unique" not in m}))
+    if not all_ids:
+        return None
+
+    m_bt = _BASETYPE_RE.search(txt)
+    if not m_bt:
+        return None
+    name = m_bt.group(1).strip()
+
+    m_cls = _CLASS_RE.search(txt)
+    gem_class = m_cls.group(1).strip() if m_cls else ("Support Gems" if "Support" in all_ids[0] else "Skill Gems")
+    is_support = gem_class == "Support Gems" or "Support" in all_ids[0].split("/")[-1]
+
+    if name in _INNATE_PREFERRED_IDS and _INNATE_PREFERRED_IDS[name] in all_ids:
+        primary_id = _INNATE_PREFERRED_IDS[name]
+    else:
+        m_it = _ITEMTYPE_RE.search(txt)
+        primary_id = m_it.group(1) if (m_it and m_it.group(1) in all_ids) else all_ids[0]
+
+    head = txt.split("Show hidden stats", 1)[0]
+    m_tier = _TIER_RE.search(head)
+    m_rlv = _REQ_LV_RE.search(head)
+    m_res = _RES_RE.search(head)
+    m_ares = _ADD_RES_RE.search(head)
+    m_cm = _COST_MULT_RE.search(head)
+    m_cat = _CATEGORY_RE.search(head)
+    m_sreq = _SUP_REQ_RE.search(head)
+
+    rs = rd = ri = 0
+    if m_sreq:
+        s_txt = m_sreq.group(1)
+        rs = sum(int(x) for x in re.findall(r"\+(\d+)\s*Str", s_txt))
+        rd = sum(int(x) for x in re.findall(r"\+(\d+)\s*Dex", s_txt))
+        ri = sum(int(x) for x in re.findall(r"\+(\d+)\s*Int", s_txt))
+
+    cats = tuple(c.strip() for c in m_cat.group(1).split(",") if c.strip()) if m_cat else ()
+    tags = _parse_header_tags(head, name)
+    is_lineage = is_support and (
+        ("Lineage" in tags) or bool(re.search(r"(?:^|\n)Lineage(?:\n|$)", head)) or (_norm_key(name) in lineage_set)
+    )
+    level_table = {} if is_support else _parse_level_table(txt)
+    min_lv = min(level_table) if level_table else 1
+    req_lv = int(m_rlv.group(1)) if m_rlv else (level_table[min_lv].req_level if level_table else None)
+    quality_effects = _parse_quality_effects(head)
+    supported_by = frozenset() if is_support else _parse_supported_by(txt)
+
+    return GemMeta(
+        name=name,
+        metadata_id=primary_id,
+        all_metadata_ids=all_ids,
+        is_support=is_support,
+        gem_class=gem_class,
+        source_file=fp.name,
+        tier=int(m_tier.group(1)) if m_tier else None,
+        min_level=min_lv,
+        req_level=req_lv,
+        reservation_spirit=int(m_res.group(1)) if m_res else 0,
+        additional_reservation_spirit=int(m_ares.group(1)) if m_ares else 0,
+        cost_multiplier_pct=int(m_cm.group(1)) if m_cm else None,
+        categories=cats,
+        tags=tags,
+        is_lineage=is_lineage,
+        support_req_str=rs,
+        support_req_dex=rd,
+        support_req_int=ri,
+        level_table=level_table,
+        quality_effects=quality_effects,
+        supported_by=supported_by,
+    )
+
+
+@functools.lru_cache(maxsize=4)
+def load_all_gem_meta(poe2db_dir: Path = _P.POE2DB_DIR) -> dict[str, GemMeta]:
+    """Load and cache metadata for all active, meta, and support gems in ``data/poe2db_1.0/``."""
+    lineage_set = _V.load_lineage_supports(poe2db_dir)
+    files = sorted(poe2db_dir.glob("*.txt"))
+    with ThreadPoolExecutor(max_workers=16) as pool:
+        parsed = list(pool.map(lambda p: _parse_gem_file(p, lineage_set), files))
+
+    out: dict[str, GemMeta] = {}
+    for entry in parsed:
+        if entry is None:
+            continue
+        prev = out.get(entry.name)
+        if prev is None or (prev.source_file in _DEPRIORITIZED_DUMPS and entry.source_file not in _DEPRIORITIZED_DUMPS):
+            out[entry.name] = entry
+    return out
+
+
+@functools.lru_cache(maxsize=4)
+def _norm_gem_index(poe2db_dir: Path = _P.POE2DB_DIR) -> dict[str, str]:
+    return {_norm_key(name): name for name in load_all_gem_meta(poe2db_dir)}
+
+
+def get_gem_meta(
+    name: str,
+    *,
+    meta: Mapping[str, GemMeta] | None = None,
+    poe2db_dir: Path = _P.POE2DB_DIR,
+) -> GemMeta:
+    """Resolve a gem name (exact or diacritic-folded case-insensitive) to its ``GemMeta``."""
+    if meta is not None:
+        if name in meta:
+            return meta[name]
+        nk = _norm_key(name)
+        for k, v in meta.items():
+            if _norm_key(k) == nk:
+                return v
+        raise KeyError(f"Unknown PoE2 1.0 gem: {name!r}")
+    all_meta = load_all_gem_meta(poe2db_dir)
+    if name in all_meta:
+        return all_meta[name]
+    canon = _norm_gem_index(poe2db_dir).get(_norm_key(name))
+    if canon is None:
+        raise KeyError(f"Unknown PoE2 1.0 gem: {name!r}")
+    return all_meta[canon]
+
+
+# ---------------------------------------------------------------------------
+# Gem level & support attribute requirement calculators
+# ---------------------------------------------------------------------------
+
+
+def max_legal_gem_lv(
+    gem_name: str,
+    char_lv: int,
+    tot_s: int,
+    tot_d: int,
+    tot_i: int,
+    *,
+    cap_override: int | None = None,
+    allow_corrupt_21: bool = False,
+    meta: Mapping[str, GemMeta] | None = None,
+    poe2db_dir: Path = _P.POE2DB_DIR,
+) -> int:
+    """Return the highest intrinsic gem level legal for ``char_lv`` and ``(tot_s, tot_d, tot_i)``."""
+    gm = get_gem_meta(gem_name, meta=meta, poe2db_dir=poe2db_dir)
+    if gm.is_support:
+        raise ValueError(f"{gem_name!r} is a Support Gem and has no active skill level curve")
+    cap_lv = cap_override if cap_override is not None else (21 if allow_corrupt_21 else 20)
+    best: int | None = None
+    for glv in range(gm.min_level, cap_lv + 1):
+        req = gm.req_at_level(glv)
+        if req.req_level > char_lv:
+            break
+        if tot_s >= req.req_str and tot_d >= req.req_dex and tot_i >= req.req_int:
+            best = glv
+    if best is None:
+        raise ValueError(
+            f"No legal gem level for {gm.name!r} (min Lv{gm.min_level}) at char_lv={char_lv}, "
+            f"attrs={tot_s}S/{tot_d}D/{tot_i}I"
+        )
+    return best
+
+
+def _iter_skill_bar(
+    skill_bar: Sequence[SkillBarEntry | tuple[str, Sequence[str]] | tuple[str, Sequence[str], str]],
+) -> list[SkillBarEntry]:
+    entries: list[SkillBarEntry] = []
+    for item in skill_bar:
+        if isinstance(item, SkillBarEntry):
+            entries.append(item)
+        elif len(item) == 2:
+            sk, sups = item
+            entries.append(SkillBarEntry(name=str(sk), supports=tuple(str(s) for s in sups)))
+        elif len(item) == 3:
+            sk, sups, note = item
+            entries.append(SkillBarEntry(name=str(sk), supports=tuple(str(s) for s in sups), note=str(note)))
+        else:
+            raise TypeError(f"Unsupported skill bar entry: {item!r}")
+    return entries
+
+
+def calc_global_support_reqs(
+    skill_bar: Sequence[SkillBarEntry | tuple[str, Sequence[str]] | tuple[str, Sequence[str], str]],
+    *,
+    meta: Mapping[str, GemMeta] | None = None,
+    poe2db_dir: Path = _P.POE2DB_DIR,
+    weapon_set: int | None = None,
+    exclude_skills: Iterable[str] = (),
+) -> tuple[int, int, int]:
+    """PoE2 cumulative +5/support global attribute pool across enabled skills (optional weapon-set filter)."""
+    excl = {_norm_key(s) for s in exclude_skills}
+    ts = td = ti = 0
+    for entry in _iter_skill_bar(skill_bar):
+        if not entry.enabled or _norm_key(entry.name) in excl:
+            continue
+        if weapon_set is not None and weapon_set not in entry.weapon_sets:
+            continue
+        for sn in entry.supports:
+            sm = get_gem_meta(sn, meta=meta, poe2db_dir=poe2db_dir)
+            ts += sm.support_req_str
+            td += sm.support_req_dex
+            ti += sm.support_req_int
+    return ts, td, ti
+
+
+def calc_per_skill_support_reqs(
+    skill_bar: Sequence[SkillBarEntry | tuple[str, Sequence[str]] | tuple[str, Sequence[str], str]],
+    char_lv: int,
+    *,
+    level_caps: Mapping[str, int] | None = None,
+    meta: Mapping[str, GemMeta] | None = None,
+    poe2db_dir: Path = _P.POE2DB_DIR,
+    weapon_set: int | None = None,
+) -> tuple[int, int, int]:
+    """Stricter per-skill additive reading: ``max_skill(skill_req(lv) + sum(socketed_supports_req))``."""
+    caps = {_norm_key(k): int(v) for k, v in (level_caps or {}).items()}
+    ms_out = md_out = mi_out = 0
+    for entry in _iter_skill_bar(skill_bar):
+        if not entry.enabled:
+            continue
+        if weapon_set is not None and weapon_set not in entry.weapon_sets:
+            continue
+        gm = get_gem_meta(entry.name, meta=meta, poe2db_dir=poe2db_dir)
+        if entry.level is not None:
+            glv = entry.level
+        else:
+            cap_lv = caps.get(_norm_key(entry.name), 20)
+            glv = gm.min_level
+            for cand_lv in range(gm.min_level, cap_lv + 1):
+                if gm.req_at_level(cand_lv).req_level <= char_lv:
+                    glv = cand_lv
+        req = gm.req_at_level(glv)
+        gs, gd, gi = req.req_str, req.req_dex, req.req_int
+        for sn in entry.supports:
+            sm = get_gem_meta(sn, meta=meta, poe2db_dir=poe2db_dir)
+            gs += sm.support_req_str
+            gd += sm.support_req_dex
+            gi += sm.support_req_int
+        ms_out = max(ms_out, gs)
+        md_out = max(md_out, gd)
+        mi_out = max(mi_out, gi)
+    return ms_out, md_out, mi_out
+
+
+# ---------------------------------------------------------------------------
+# Unified Skill-Bar Legality Validator
+# ---------------------------------------------------------------------------
+
+
+def validate_skill_bar_legality(
+    skill_bar: Sequence[SkillBarEntry | tuple[str, Sequence[str]] | tuple[str, Sequence[str], str]],
+    *,
+    char_lv: int | None = None,
+    attrs: _V.AttributeTriple | Mapping[int, _V.AttributeTriple] | tuple[int, int, int] | None = None,
+    gear: Sequence[_V.GearAttributeSpec] = (),
+    total_spirit: float | None = None,
+    spirit_sources: Sequence[_V.SpiritSource] | None = None,
+    cannot_gain_spirit_from_equipment: bool = False,
+    weapon_sets: Sequence[int] = (1, 2),
+    is_gemling: bool = False,
+    max_supports_per_host: int = _V.MAX_SUPPORT_SOCKETS_PER_HOST,
+    max_lineage_count: int = 1,
+    check_poe2db_compatibility: bool = True,
+    meta: Mapping[str, GemMeta] | None = None,
+    poe2db_dir: Path = _P.POE2DB_DIR,
+) -> list[str]:
+    """Validate an entire skill bar against PoE2 1.0 objective rules.
+
+    Wires ``core.support_families`` + ``core.validators`` + ``data/poe2db_1.0/`` to verify:
+      1. Lineage uniqueness (<= ``max_lineage_count`` per character) & GGPK support-family mutual exclusion.
+      2. Ascendancy-granted skill Lv20/0%Q cap, non-Gemling alt-quality rejection, and <=5 supports/host.
+      3. PoE2DB ``Supported By`` skill-support compatibility (when present in the skill's datamine dump).
+      4. Active gem character-level & intrinsic Str/Dex/Int reqs + cumulative ``+5``/support colour reqs.
+      5. Spirit reservation budget (base skill Spirit + support ``Additional Reservation``).
+    """
+    entries = _iter_skill_bar(skill_bar)
+    errors: list[str] = []
+
+    host_specs: list[_V.SkillHostSpec] = []
+    active_reqs: list[_V.ActiveGemRequirement] = []
+    support_reqs: list[_V.SupportGemRequirement] = []
+    spirit_hosts: list[_V.PersistentSpiritHost] = []
+
+    for entry in entries:
+        if not entry.enabled:
+            continue
+        try:
+            gm = get_gem_meta(entry.name, meta=meta, poe2db_dir=poe2db_dir)
+        except KeyError as exc:
+            errors.append(str(exc))
+            continue
+
+        if gm.is_support:
+            errors.append(f"Skill host {entry.name!r} is a Support Gem, not an active/spirit skill")
+            continue
+
+        resolved_lv = entry.level
+        if resolved_lv is None:
+            if char_lv is not None:
+                resolved_lv = gm.min_level
+                for cand in range(gm.min_level, 21):
+                    if gm.req_at_level(cand).req_level <= char_lv:
+                        resolved_lv = cand
+            else:
+                resolved_lv = max(gm.min_level, 20)
+
+        lv_req = gm.req_at_level(resolved_lv)
+        if char_lv is not None and lv_req.req_level > char_lv:
+            errors.append(f"Skill {gm.name!r} Lv{resolved_lv} requires character Lv{lv_req.req_level} > Lv{char_lv}")
+
+        active_reqs.append(
+            _V.ActiveGemRequirement(
+                name=gm.name,
+                level=resolved_lv,
+                req_str=lv_req.req_str,
+                req_dex=lv_req.req_dex,
+                req_int=lv_req.req_int,
+                weapon_sets=entry.weapon_sets,
+            )
+        )
+
+        sup_specs: list[_V.SupportGemSpec] = []
+        extra_spirit = 0
+        for sn in entry.supports:
+            try:
+                sm = get_gem_meta(sn, meta=meta, poe2db_dir=poe2db_dir)
+            except KeyError:
+                # Still pass through to validators so family/lineage checks catch unknown-dump supports cleanly
+                sup_specs.append(_V.SupportGemSpec(sn))
+                errors.append(f"Skill {gm.name!r}: unknown PoE2 1.0 support gem {sn!r}")
+                continue
+
+            if not sm.is_support:
+                errors.append(f"Skill {gm.name!r}: {sn!r} is not a Support Gem")
+                continue
+
+            if char_lv is not None and sm.req_level is not None and sm.req_level > char_lv:
+                errors.append(
+                    f"Skill {gm.name!r}: support {sm.name!r} requires Lv{sm.req_level} > character Lv{char_lv}"
+                )
+
+            if check_poe2db_compatibility and gm.supported_by and _norm_key(sm.name) not in gm.supported_by:
+                errors.append(f"Skill {gm.name!r}: support {sm.name!r} is not compatible per PoE2DB Supported By table")
+
+            sup_specs.append(_V.SupportGemSpec(sm.name, is_lineage=sm.is_lineage))
+            extra_spirit += sm.additional_reservation_spirit
+            for col in sm.support_colors:
+                support_reqs.append(_V.SupportGemRequirement(name=sm.name, color=col, weapon_sets=entry.weapon_sets))
+
+        host_specs.append(
+            _V.SkillHostSpec(
+                name=gm.name,
+                level=resolved_lv,
+                quality=entry.quality,
+                supports=tuple(sup_specs),
+                is_ascendancy_granted=entry.is_ascendancy_granted,
+                enabled=entry.enabled,
+                uses_gemling_alt_quality=entry.uses_gemling_alt_quality,
+                claimed_quality_stats=entry.claimed_quality_stats,
+            )
+        )
+
+        base_sp = (
+            entry.spirit_reservation_override
+            if entry.spirit_reservation_override is not None
+            else gm.reservation_spirit
+        )
+        if base_sp > 0 or extra_spirit > 0:
+            spirit_hosts.append(
+                _V.PersistentSpiritHost(
+                    name=gm.name,
+                    base_spirit=float(base_sp),
+                    extra_spirit=float(extra_spirit),
+                    res_mult=entry.spirit_res_mult,
+                    inc_res=entry.spirit_inc_res,
+                    more_res=entry.spirit_more_res,
+                    inc_eff=entry.spirit_inc_eff,
+                    more_eff=entry.spirit_more_eff,
+                    weapon_sets=entry.weapon_sets,
+                )
+            )
+
+    # 1. Core gem & support family / Lineage / Ascendancy / socket-count legality
+    errors.extend(
+        _V.validate_gem_and_support_legality(
+            host_specs,
+            is_gemling=is_gemling,
+            max_supports_per_host=max_supports_per_host,
+            max_lineage_count=max_lineage_count,
+        )
+    )
+
+    # 2. Attribute requirements (active gems + cumulative +5/support totals + optional gear self-equip)
+    if attrs is not None:
+        if isinstance(attrs, tuple):
+            attr_input: _V.AttributeTriple | Mapping[int, _V.AttributeTriple] = _V.AttributeTriple(
+                int(attrs[0]), int(attrs[1]), int(attrs[2])
+            )
+        else:
+            attr_input = attrs
+        errors.extend(
+            _V.validate_attribute_requirements(
+                attr_input,
+                gear=gear,
+                active_gems=active_reqs,
+                support_gems=support_reqs,
+                weapon_sets=weapon_sets,
+            )
+        )
+
+    # 3. Spirit budget
+    if total_spirit is not None or spirit_sources is not None:
+        errors.extend(
+            _V.validate_spirit_budget(
+                spirit_hosts,
+                spirit_sources=spirit_sources,
+                total_spirit=total_spirit,
+                cannot_gain_spirit_from_equipment=cannot_gain_spirit_from_equipment,
+                weapon_sets=weapon_sets,
+            )
+        )
+
+    return errors

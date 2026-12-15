@@ -1,0 +1,1250 @@
+"""Unified `.build` stage assembler, lossless jewel serializer, PoB2 XML weapon-set exporter, and link/manifest sync.
+
+Centralizes export plumbing previously duplicated across ``invoker/builder.py``, ``invoker/sim.py``,
+``maa_sword/builder.py``, and ``core/export_helpers.py``:
+  1. Lossless ``serialize_jewel`` / ``deserialize_jewel`` for all 9 ``core.jewel_engine`` jewel families.
+  2. PoB2 jewel text formatting & ``build_stage_passives_with_jewels`` (EN & ``zh-TW`` via optional translator
+     callback, with automatic disconnected-node unlock verification).
+  3. ``make_inventory_slot`` / ``build_inventory_slots`` & ``assemble_build_stage_doc`` with Draft 2020-12
+     ``jsonschema`` validation and strict balanced ``{}`` markup brace checks.
+  4. ``build_pob2_xml_with_weapon_sets`` emitting strict lowercase ``set1="true"/"false"`` ``set2="true"/"false"``
+     attributes and self-validating through ``core.validators.validate_pob_xml_export``.
+  5. ``sync_pob_links_and_manifest`` supporting deterministic offline ``--no-upload`` runs and live uploads.
+"""
+
+from __future__ import annotations
+
+import base64
+import functools
+import json
+import re
+import xml.etree.ElementTree as ET
+import zlib
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+import jsonschema
+
+from sebbuild_poe2.core import gem_meta as gm
+from sebbuild_poe2.core import jewel_engine as je
+from sebbuild_poe2.core import paths as _P
+from sebbuild_poe2.core import validators as _V
+
+# ---------------------------------------------------------------------------
+# Constants & formatting templates
+# ---------------------------------------------------------------------------
+
+TRAVEL_EFFECT_ID: dict[str, int] = {
+    "str": 26297,
+    "dex": 14927,
+    "int": 57022,
+    "dmg": 46793,
+}
+
+DEFAULT_TRAVEL_LABELS_EN: dict[str, str] = {
+    "str": "Select Strength (+5 Str)",
+    "dex": "Select Dexterity (+5 Dex)",
+    "int": "Select Intelligence (+5 Int)",
+    "dmg": "Traveller's Wisdom: +5% increased Damage",
+}
+
+DEFAULT_TRAVEL_LABELS_ZH_TW: dict[str, str] = {
+    "str": "選擇力量（+5 力量）",
+    "dex": "選擇敏捷（+5 敏捷）",
+    "int": "選擇智慧（+5 智慧）",
+}
+
+_RING_DISPLAY_NAMES: dict[str, str] = {
+    "very_small": "Very Small",
+    "small": "Small",
+    "medium_small": "Medium-Small",
+    "medium": "Medium",
+    "medium_large": "Medium-Large",
+    "large": "Large",
+    "very_large": "Very Large",
+    "massive": "Massive",
+}
+
+_FLESH_CRUCIBLE_PENALTY_LABELS: dict[str, str] = {
+    "less_damage": "Damage",
+    "less_defences": "Global Defences",
+    "less_life": "Maximum Life",
+    "less_mana": "Maximum Mana",
+    "less_ms": "Movement Speed",
+    "less_spirit": "Maximum Spirit",
+}
+
+_CORRUPT_IMPLICIT_TEMPLATES: dict[str, str] = {
+    "strength": "+{v} to Strength",
+    "dexterity": "+{v} to Dexterity",
+    "intelligence": "+{v} to Intelligence",
+    "fire_res": "+{v}% to Fire Resistance",
+    "cold_res": "+{v}% to Cold Resistance",
+    "lightning_res": "+{v}% to Lightning Resistance",
+    "chaos_res": "+{v}% to Chaos Resistance",
+    "immune_maim": "You cannot be Maimed",
+    "cannot_be_hindered": "You cannot be Hindered",
+    "corrupted_blood_immunity": "Corrupted Blood cannot be inflicted on you",
+    "cannot_be_blinded": "You cannot be Blinded",
+}
+
+_RARE_MOD_TEMPLATES: dict[str, str] = {
+    "es_pct": "{v}% increased maximum Energy Shield",
+    "energy_shield": "{v}% increased maximum Energy Shield",
+    "evasion_pct": "{v}% increased Evasion Rating",
+    "evasion": "{v}% increased Evasion Rating",
+    "armour_pct": "{v}% increased Armour",
+    "crit_multi": "{v}% increased Critical Damage Bonus",
+    "critical_damage": "{v}% increased Critical Damage Bonus",
+    "crit_chance_inc": "{v}% increased Critical Hit Chance",
+    "crit_chance": "{v}% increased Critical Hit Chance",
+    "attack_speed": "{v}% increased Attack Speed",
+    "skill_speed": "{v}% increased Skill Speed",
+    "inc_dagger": "{v}% increased Damage with Daggers",
+    "damage_dagger": "{v}% increased Damage with Daggers",
+    "inc_sword": "{v}% increased Damage with Swords",
+    "inc_two_hand": "{v}% increased Damage with Two Handed Weapons",
+    "inc_phys": "{v}% increased Physical Damage",
+    "inc_ele": "{v}% increased Elemental Damage",
+    "elemental_damage": "{v}% increased Elemental Damage",
+    "inc_cold": "{v}% increased Cold Damage",
+    "inc_light": "{v}% increased Lightning Damage",
+    "inc_fire": "{v}% increased Fire Damage",
+    "inc_attack": "{v}% increased Attack Damage",
+    "inc_melee": "{v}% increased Melee Damage",
+    "inc_ambush": "{v}% increased Damage with Ambushing Skills",
+    "inc_aoe": "{v}% increased Area of Effect",
+    "mana_regen_pct": "{v}% increased Mana Regeneration Rate",
+    "flask_mana_rec_inc": "{v}% increased Mana Recovery from Flasks",
+    "mom_pct": "{v}% of Damage is taken from Mana before Life",
+    "shade_dur_inc": "{v}% increased Shade Duration",
+    "max_cold_res": "+{v}% to Maximum Cold Resistance",
+    "max_fire_res": "+{v}% to Maximum Fire Resistance",
+    "max_light_res": "+{v}% to Maximum Lightning Resistance",
+    "max_chaos_res": "+{v}% to Maximum Chaos Resistance",
+}
+
+
+def _fmt_num(val: float) -> str:
+    return str(round(val)) if abs(val - round(val)) < 1e-6 else f"{val:g}"
+
+
+def _subst_rolled_description(desc: str, value: float) -> str:
+    """Substitute a rolled value into a PoE2DB range template like ``(9-15)% increased ...``."""
+    v_str = _fmt_num(value)
+    return re.sub(r"\(\d+(?:\.\d+)?[—–-]\d+(?:\.\d+)?\)", v_str, desc, count=1)
+
+
+@functools.lru_cache(maxsize=2)
+def load_build_schema(schema_path: Path = _P.BUILD_SCHEMA_JSON) -> dict:
+    """Load and cache the Draft 2020-12 ``.build`` JSON schema."""
+    return json.loads(schema_path.read_text(encoding="utf-8"))
+
+
+# ===========================================================================
+# 1. Lossless Jewel Serialization / Deserialization (all 9 jewel families)
+# ===========================================================================
+
+
+def serialize_jewel(jewel: je.Jewel) -> dict[str, object]:
+    """Losslessly serialize any ``core.jewel_engine.Jewel`` into a deterministic JSON-safe dict."""
+    ci = (
+        {"key": jewel.corrupt_implicit.key, "value": jewel.corrupt_implicit.value}
+        if jewel.corrupt_implicit is not None
+        else None
+    )
+    if isinstance(jewel, je.FromNothingJewel):
+        return {
+            "family": jewel.family,
+            "socket_nid": jewel.socket_nid,
+            "keystone_name": jewel.keystone_name,
+            "corrupt_implicit": ci,
+        }
+    if isinstance(jewel, je.ControlledMetamorphosisJewel):
+        return {
+            "family": jewel.family,
+            "socket_nid": jewel.socket_nid,
+            "ring_name": jewel.ring_name,
+            "all_ele_res_penalty": jewel.all_ele_res_penalty,
+            "chaos_res_penalty": jewel.chaos_res_penalty,
+            "corrupt_implicit": ci,
+        }
+    if isinstance(jewel, je.TimeLostJewel):
+
+        def _ser_grant(g: je.TimeLostGrant) -> dict[str, object]:
+            return {
+                "stat_key": g.stat_key,
+                "value": g.value,
+                "affix_type": g.affix_type,
+                "target": g.target,
+                "name": g.name,
+                "mod_family": g.mod_family,
+                "description_match": g.description_match,
+            }
+
+        return {
+            "family": jewel.family,
+            "socket_nid": jewel.socket_nid,
+            "base_type": jewel.base_type,
+            "radius_tier": jewel.radius_tier,
+            "small_effect_pct": jewel.small_effect_pct,
+            "notable_effect_pct": jewel.notable_effect_pct,
+            "small_grants": [_ser_grant(g) for g in jewel.small_grants],
+            "notable_grants": [_ser_grant(g) for g in jewel.notable_grants],
+            "desecrated_mod": _ser_grant(jewel.desecrated_mod) if jewel.desecrated_mod is not None else None,
+            "has_liquid_contempt_fracture": jewel.has_liquid_contempt_fracture,
+            "corrupt_implicit": ci,
+        }
+    if isinstance(jewel, je.PrismOfBeliefJewel):
+        return {
+            "family": jewel.family,
+            "socket_nid": jewel.socket_nid,
+            "skill_name": jewel.skill_name,
+            "level_bonus": jewel.level_bonus,
+            "corrupt_implicit": ci,
+        }
+    if isinstance(jewel, je.FleshCrucibleJewel):
+        return {
+            "family": jewel.family,
+            "socket_nid": jewel.socket_nid,
+            "keystone_name": jewel.keystone_name,
+            "penalty_type": jewel.penalty_type,
+            "penalty_pct": jewel.penalty_pct,
+            "corrupt_implicit": ci,
+        }
+    if isinstance(jewel, je.MegalomaniacJewel):
+        return {
+            "family": jewel.family,
+            "socket_nid": jewel.socket_nid,
+            "notables": list(jewel.notables),
+            "corrupt_implicit": ci,
+        }
+    if isinstance(jewel, je.AgainstTheDarknessJewel):
+        return {
+            "family": jewel.family,
+            "socket_nid": jewel.socket_nid,
+            "mods": [{"mod_key": r.mod_key, "value": r.value} for r in jewel.mods],
+            "corrupt_implicit": ci,
+        }
+    if isinstance(jewel, je.HeartOfTheWellJewel):
+        return {
+            "family": jewel.family,
+            "socket_nid": jewel.socket_nid,
+            "prefixes": [{"mod_key": r.mod_key, "value": r.value} for r in jewel.prefixes],
+            "suffixes": [{"mod_key": r.mod_key, "value": r.value} for r in jewel.suffixes],
+            "corrupt_implicit": ci,
+        }
+    if isinstance(jewel, je.StandardRareJewel):
+        return {
+            "family": jewel.family,
+            "socket_nid": jewel.socket_nid,
+            "base_type": jewel.base_type,
+            "mods": [
+                {
+                    "stat_key": r.stat_key,
+                    "value": r.value,
+                    "affix_type": r.affix_type,
+                    "roll_quality": r.roll_quality,
+                }
+                for r in jewel.mods
+            ],
+            "has_liquid_contempt_fracture": jewel.has_liquid_contempt_fracture,
+            "corrupt_implicit": ci,
+        }
+    raise TypeError(f"Unsupported jewel type: {type(jewel).__name__}")
+
+
+def deserialize_jewel(data: Mapping[str, object]) -> je.Jewel:
+    """Reconstruct a typed ``core.jewel_engine.Jewel`` from a serialized dict."""
+    fam = str(data["family"])
+    sid = str(data["socket_nid"])
+    raw_ci = data.get("corrupt_implicit")
+    ci = (
+        je.CorruptImplicit(key=str(raw_ci["key"]), value=float(raw_ci.get("value", 1.0)))
+        if isinstance(raw_ci, Mapping)
+        else None
+    )
+    if fam == "from_nothing":
+        return je.FromNothingJewel(keystone_name=str(data["keystone_name"]), socket_nid=sid, corrupt_implicit=ci)
+    if fam == "controlled_metamorphosis":
+        return je.ControlledMetamorphosisJewel(
+            ring_name=str(data["ring_name"]),
+            socket_nid=sid,
+            all_ele_res_penalty=float(data["all_ele_res_penalty"]),  # type: ignore[arg-type]
+            chaos_res_penalty=float(data.get("chaos_res_penalty", 0.0)),  # type: ignore[arg-type]
+            corrupt_implicit=ci,
+        )
+    if fam == "time_lost":
+
+        def _deser_grant(g: Mapping[str, object]) -> je.TimeLostGrant:
+            return je.TimeLostGrant(
+                stat_key=str(g["stat_key"]),
+                value=float(g["value"]),  # type: ignore[arg-type]
+                affix_type=str(g.get("affix_type", "prefix")),  # type: ignore[arg-type]
+                target=str(g.get("target", "notable")),  # type: ignore[arg-type]
+                name=str(g.get("name", "")),
+                mod_family=str(g.get("mod_family", "")),
+                description_match=str(g.get("description_match", "")),
+            )
+
+        raw_dm = data.get("desecrated_mod")
+        return je.TimeLostJewel(
+            base_type=str(data["base_type"]),  # type: ignore[arg-type]
+            socket_nid=sid,
+            radius_tier=str(data.get("radius_tier", "small")),  # type: ignore[arg-type]
+            small_effect_pct=float(data.get("small_effect_pct", 0.0)),  # type: ignore[arg-type]
+            notable_effect_pct=float(data.get("notable_effect_pct", 0.0)),  # type: ignore[arg-type]
+            small_grants=tuple(_deser_grant(x) for x in data.get("small_grants", ())),  # type: ignore[union-attr]
+            notable_grants=tuple(_deser_grant(x) for x in data.get("notable_grants", ())),  # type: ignore[union-attr]
+            desecrated_mod=_deser_grant(raw_dm) if isinstance(raw_dm, Mapping) else None,
+            has_liquid_contempt_fracture=bool(data.get("has_liquid_contempt_fracture", False)),
+            corrupt_implicit=ci,
+        )
+    if fam == "prism_of_belief":
+        return je.PrismOfBeliefJewel(
+            skill_name=str(data["skill_name"]),
+            level_bonus=int(data["level_bonus"]),  # type: ignore[call-overload]
+            socket_nid=sid,
+            corrupt_implicit=ci,
+        )
+    if fam == "flesh_crucible":
+        return je.FleshCrucibleJewel(
+            keystone_name=str(data["keystone_name"]),
+            penalty_type=str(data["penalty_type"]),  # type: ignore[arg-type]
+            penalty_pct=float(data["penalty_pct"]),  # type: ignore[arg-type]
+            socket_nid=sid,
+            corrupt_implicit=ci,
+        )
+    if fam == "megalomaniac":
+        return je.MegalomaniacJewel(
+            notables=tuple(str(x) for x in data["notables"]),  # type: ignore[union-attr]
+            socket_nid=sid,
+            corrupt_implicit=ci,
+        )
+    if fam == "against_the_darkness":
+        return je.AgainstTheDarknessJewel(
+            socket_nid=sid,
+            mods=tuple(
+                je.AgainstTheDarknessModRoll(mod_key=str(r["mod_key"]), value=float(r["value"]))
+                for r in data["mods"]  # type: ignore[union-attr]
+            ),
+            corrupt_implicit=ci,
+        )
+    if fam == "heart_of_the_well":
+        return je.HeartOfTheWellJewel(
+            socket_nid=sid,
+            prefixes=tuple(
+                je.HeartOfTheWellModRoll(mod_key=str(r["mod_key"]), value=float(r["value"]))
+                for r in data.get("prefixes", ())  # type: ignore[union-attr]
+            ),
+            suffixes=tuple(
+                je.HeartOfTheWellModRoll(mod_key=str(r["mod_key"]), value=float(r["value"]))
+                for r in data.get("suffixes", ())  # type: ignore[union-attr]
+            ),
+            corrupt_implicit=ci,
+        )
+    if fam == "standard_rare":
+        return je.StandardRareJewel(
+            base_type=str(data["base_type"]),  # type: ignore[arg-type]
+            socket_nid=sid,
+            mods=tuple(
+                je.RareJewelMod(
+                    stat_key=str(r["stat_key"]),
+                    value=float(r["value"]),
+                    affix_type=str(r.get("affix_type", "prefix")),  # type: ignore[arg-type]
+                    roll_quality=float(r.get("roll_quality", 0.65)),
+                )
+                for r in data.get("mods", ())  # type: ignore[union-attr]
+            ),
+            has_liquid_contempt_fracture=bool(data.get("has_liquid_contempt_fracture", False)),
+            corrupt_implicit=ci,
+        )
+    raise ValueError(f"Unknown serialized jewel family: {fam!r}")
+
+
+# ===========================================================================
+# 2. Jewel formatting & `.build` Passives Assembly (EN & zh-TW)
+# ===========================================================================
+
+
+def _format_corrupt_implicit_line(ci: je.CorruptImplicit) -> str:
+    tmpl = _CORRUPT_IMPLICIT_TEMPLATES.get(ci.key)
+    if tmpl is None:
+        return f"{ci.key}: {_fmt_num(ci.value)}"
+    return tmpl.format(v=_fmt_num(ci.value))
+
+
+def _format_time_lost_grant_line(grant: je.TimeLostGrant, base_type: str, *, is_desecrated: bool = False) -> str:
+    prefix = (
+        "Small Passive Skills in Radius also grant "
+        if grant.target == "small"
+        else "Notable Passive Skills in Radius also grant "
+    )
+    specs = je.get_time_lost_mod_specs(base_type, desecrated_only=is_desecrated)
+    for sp in specs:
+        if (
+            (not grant.mod_family or sp.mod_family == grant.mod_family)
+            and (not grant.name or sp.name == grant.name)
+            and (not grant.description_match or grant.description_match.casefold() in sp.description.casefold())
+            and sp.target == grant.target
+            and sp.affix_type == grant.affix_type
+        ):
+            return prefix + _subst_rolled_description(sp.description, grant.value)
+    tmpl = _RARE_MOD_TEMPLATES.get(grant.stat_key, f"{grant.stat_key} +{{v}}")
+    return prefix + tmpl.format(v=_fmt_num(grant.value))
+
+
+def _format_rare_jewel_mod_line(base_type: str, mod: je.RareJewelMod) -> str:
+    tmpl = _RARE_MOD_TEMPLATES.get(mod.stat_key)
+    if tmpl is not None:
+        return tmpl.format(v=_fmt_num(mod.value))
+    pool = je.load_standard_rare_jewel_pool().get(base_type, {})
+    spec = pool.get(je.canonical_rare_jewel_stat_key(mod.stat_key))
+    if spec is not None and spec.description:
+        return _subst_rolled_description(spec.description, mod.value)
+    return f"{mod.stat_key} +{_fmt_num(mod.value)}"
+
+
+def format_pob2_jewel(
+    jewel: je.Jewel,
+    geom: je.PassiveTreeGeometry | None = None,
+    *,
+    rare_name_prefix: str = "Rare",
+) -> str:
+    """Format any ``core.jewel_engine.Jewel`` as exact PoB2 item text (including ``Radius: Small`` headers)."""
+    g = geom if geom is not None else je.get_default_geometry()
+    imps: list[str] = []
+    if jewel.corrupt_implicit is not None:
+        imps.append(_format_corrupt_implicit_line(jewel.corrupt_implicit))
+
+    if isinstance(jewel, je.FromNothingJewel):
+        ks = g.canonical_keystone_name(jewel.keystone_name)
+        lines = [
+            "Rarity: UNIQUE",
+            "From Nothing",
+            "Diamond",
+            "Item Level: 80",
+            "Radius: Small",
+            f"Implicits: {len(imps)}",
+            *imps,
+            f"Passives in Radius of {ks} can be Allocated without being connected to your tree",
+            "Limited to: 1",
+            "Corrupted",
+        ]
+        return "\n".join(lines)
+
+    if isinstance(jewel, je.ControlledMetamorphosisJewel):
+        ring_lbl = _RING_DISPLAY_NAMES.get(jewel.ring_name, jewel.ring_name)
+        lines = [
+            "Rarity: UNIQUE",
+            "Controlled Metamorphosis",
+            "Diamond",
+            "Item Level: 80",
+            "Radius: Variable",
+            f"Implicits: {len(imps)}",
+            *imps,
+            f"Only affects Passives in {ring_lbl} Ring",
+            "Passives in Radius can be Allocated without being connected to your tree",
+            f"{_fmt_num(jewel.all_ele_res_penalty)}% to all Elemental Resistances",
+            "Limited to: 1",
+        ]
+        if jewel.corrupt_implicit is not None:
+            lines.append("Corrupted")
+        return "\n".join(lines)
+
+    if isinstance(jewel, je.TimeLostJewel):
+        base_name = f"Time-Lost {jewel.base_type}"
+        radius_prefix = {"small": "", "medium": "Greater ", "large": "Grand "}.get(jewel.radius_tier, "")
+        title = f"{radius_prefix}{base_name}"
+        mods: list[str] = []
+        if jewel.radius_tier == "medium":
+            mods.append("Upgrades Radius to Medium")
+        elif jewel.radius_tier == "large":
+            mods.append("Upgrades Radius to Large")
+            mods.append("25% reduced Effect of Small Passive Skills in Radius")
+        if jewel.small_effect_pct > 0.0:
+            mods.append(f"Small Passive Skills in Radius have {_fmt_num(jewel.small_effect_pct)}% increased Effect")
+        if jewel.notable_effect_pct > 0.0:
+            mods.append(f"Notable Passive Skills in Radius have {_fmt_num(jewel.notable_effect_pct)}% increased Effect")
+        for gr in jewel.small_grants:
+            mods.append(_format_time_lost_grant_line(gr, jewel.base_type, is_desecrated=False))
+        for gr in jewel.notable_grants:
+            mods.append(_format_time_lost_grant_line(gr, jewel.base_type, is_desecrated=False))
+        if jewel.desecrated_mod is not None:
+            mods.append(_format_time_lost_grant_line(jewel.desecrated_mod, jewel.base_type, is_desecrated=True))
+        lines = [
+            "Rarity: RARE",
+            title,
+            base_name,
+            "Item Level: 80",
+            "Radius: Small",
+            f"Implicits: {len(imps)}",
+            *imps,
+            *mods,
+        ]
+        if jewel.corrupt_implicit is not None:
+            lines.append("Corrupted")
+        return "\n".join(lines)
+
+    if isinstance(jewel, je.PrismOfBeliefJewel):
+        sk = je.canonicalize_poe2_skill_name(jewel.skill_name)
+        lines = [
+            "Rarity: UNIQUE",
+            "Prism of Belief",
+            "Diamond",
+            "Item Level: 80",
+            f"Implicits: {len(imps)}",
+            *imps,
+            f"+{jewel.level_bonus} to Level of all {sk} Skills",
+            "Limited to: 1",
+            "Corrupted",
+        ]
+        return "\n".join(lines)
+
+    if isinstance(jewel, je.FleshCrucibleJewel):
+        ks = g.canonical_keystone_name(jewel.keystone_name)
+        pen_lbl = _FLESH_CRUCIBLE_PENALTY_LABELS.get(jewel.penalty_type, jewel.penalty_type)
+        lines = [
+            "Rarity: UNIQUE",
+            "Flesh Crucible",
+            "Diamond",
+            "Item Level: 80",
+            f"Implicits: {len(imps)}",
+            *imps,
+            f"Allocates {ks}",
+            f"{_fmt_num(jewel.penalty_pct)}% less {pen_lbl}",
+            "Limited to: 1",
+            "Corrupted",
+        ]
+        return "\n".join(lines)
+
+    if isinstance(jewel, je.MegalomaniacJewel):
+        notable_lines = []
+        for entry in jewel.notables:
+            nid = g.resolve_anointable_notable_nid(entry)
+            nm = str(g.anointable_notables[nid].get("name", entry))
+            notable_lines.append(f"Allocates {nm}")
+        lines = [
+            "Rarity: UNIQUE",
+            "Megalomaniac",
+            "Diamond",
+            "Item Level: 80",
+            f"Implicits: {len(imps)}",
+            *imps,
+            *notable_lines,
+            "Limited to: 1",
+            "Corrupted",
+        ]
+        return "\n".join(lines)
+
+    if isinstance(jewel, je.AgainstTheDarknessJewel):
+        mod_lines = [
+            _subst_rolled_description(je.AGAINST_THE_DARKNESS_MODS[roll.mod_key].description, roll.value)
+            for roll in jewel.mods
+        ]
+        lines = [
+            "Rarity: UNIQUE",
+            "Against the Darkness",
+            "Time-Lost Diamond",
+            "Item Level: 80",
+            "Radius: Small",
+            f"Implicits: {len(imps)}",
+            *imps,
+            *mod_lines,
+            "Limited to: 1",
+        ]
+        if jewel.corrupt_implicit is not None:
+            lines.append("Corrupted")
+        return "\n".join(lines)
+
+    if isinstance(jewel, je.HeartOfTheWellJewel):
+        mod_lines = [
+            _subst_rolled_description(je.HEART_OF_THE_WELL_PREFIXES[r.mod_key].description, r.value)
+            for r in jewel.prefixes
+        ] + [
+            _subst_rolled_description(je.HEART_OF_THE_WELL_SUFFIXES[r.mod_key].description, r.value)
+            for r in jewel.suffixes
+        ]
+        lines = [
+            "Rarity: UNIQUE",
+            "Heart of the Well",
+            "Diamond",
+            "Item Level: 80",
+            f"Implicits: {len(imps)}",
+            *imps,
+            *mod_lines,
+            "Limited to: 1",
+        ]
+        if jewel.corrupt_implicit is not None:
+            lines.append("Corrupted")
+        return "\n".join(lines)
+
+    if isinstance(jewel, je.StandardRareJewel):
+        mod_lines = [_format_rare_jewel_mod_line(jewel.base_type, mod) for mod in jewel.mods]
+        lines = [
+            "Rarity: RARE",
+            f"{rare_name_prefix} {jewel.base_type}",
+            jewel.base_type,
+            "Item Level: 80",
+            f"Implicits: {len(imps)}",
+            *imps,
+            *mod_lines,
+        ]
+        if jewel.corrupt_implicit is not None:
+            lines.append("Corrupted")
+        return "\n".join(lines)
+
+    raise TypeError(f"Unsupported jewel type: {type(jewel).__name__}")
+
+
+def format_build_jewel_note(
+    jewel: je.Jewel,
+    geom: je.PassiveTreeGeometry | None = None,
+    *,
+    rare_name_prefix: str = "Rare",
+    translator: Callable[[str], str] | None = None,
+) -> tuple[str | None, str]:
+    """Return ``(unique_name_or_None, additional_text)`` for a ``.build`` jewel-socket passive entry."""
+    pob_lines = format_pob2_jewel(jewel, geom=geom, rare_name_prefix=rare_name_prefix).splitlines()
+    rarity = pob_lines[0].replace("Rarity: ", "").strip()
+    name = pob_lines[1].strip()
+    base = pob_lines[2].strip()
+    imp_idx = next(i for i, ln in enumerate(pob_lines) if ln.startswith("Implicits:"))
+    body_lines = [ln for ln in pob_lines[imp_idx + 1 :] if ln != "Limited to: 1"]
+    if translator is not None:
+        body_lines = [translator(ln) for ln in body_lines]
+        disp_name = translator(name)
+        disp_base = translator(base)
+    else:
+        disp_name, disp_base = name, base
+    unique_name = name if rarity == "UNIQUE" else None
+    header = (
+        f"<orange>{{UNIQUE JEWEL:}} {disp_name} ({disp_base})"
+        if unique_name
+        else f"<green>{{JEWEL:}} {disp_name} ({disp_base})"
+    )
+    return unique_name, header + ("\n" + "\n".join(body_lines) if body_lines else "")
+
+
+def _disconnected_source_note(
+    nid: str,
+    custom_jewels: Sequence[je.Jewel],
+    geom: je.PassiveTreeGeometry,
+    *,
+    translator: Callable[[str], str] | None = None,
+) -> str | None:
+    sid = str(nid)
+    for jw in custom_jewels:
+        if isinstance(jw, je.FromNothingJewel):
+            if sid in geom.from_nothing_allocatable(jw.keystone_name):
+                ks = geom.canonical_keystone_name(jw.keystone_name)
+                note = f"Allocated via From Nothing ({ks})"
+                return translator(note) if translator is not None else note
+        elif isinstance(jw, je.ControlledMetamorphosisJewel) and sid in geom.controlled_metamorphosis_allocatable(
+            jw.socket_nid, jw.ring_name
+        ):
+            rlbl = _RING_DISPLAY_NAMES.get(jw.ring_name, jw.ring_name)
+            note = f"Allocated via Controlled Metamorphosis ({rlbl} Ring)"
+            return translator(note) if translator is not None else note
+    return None
+
+
+def build_stage_passives_with_jewels(
+    reg_nodes: Sequence[str | int],
+    asc_nodes: Sequence[str | int],
+    travel_map: Mapping[str, str],
+    custom_jewels: Sequence[je.Jewel] = (),
+    *,
+    disconnected_nodes: Sequence[str | int] = (),
+    ws1_nodes: Iterable[str | int] = (),
+    ws2_nodes: Iterable[str | int] = (),
+    asc_notes: Mapping[str, str] | None = None,
+    travel_labels: Mapping[str, str] | None = None,
+    translator: Callable[[str], str] | None = None,
+    rare_name_prefix: str = "Rare",
+    verify_disconnected: bool = True,
+    geom: je.PassiveTreeGeometry | None = None,
+    hash_to_id: Mapping[str, str] | None = None,
+    level_interval: tuple[int, int] = (1, 100),
+) -> list[dict]:
+    """Assemble schema-valid ``.build`` ``passives`` entries for EN or ``zh-TW`` with disconnected-node checks.
+
+    When ``verify_disconnected=True`` (default), verifies every node in ``disconnected_nodes`` is legally unlocked
+    by an equipped ``FromNothingJewel`` or ``ControlledMetamorphosisJewel`` in ``custom_jewels`` (raising
+    ``ValueError`` if any disconnected pick is illegal or chained).
+    """
+    g = geom if geom is not None else je.get_default_geometry()
+    labels = dict(DEFAULT_TRAVEL_LABELS_EN if travel_labels is None else travel_labels)
+    disc_set = {str(n) for n in disconnected_nodes}
+    reg_set = {str(n) for n in reg_nodes}
+    ws1_set = {str(n) for n in ws1_nodes}
+    ws2_set = {str(n) for n in ws2_nodes}
+    asc_list = [str(n) for n in asc_nodes]
+    jewel_by_sock = {jw.socket_nid: jw for jw in custom_jewels}
+
+    if verify_disconnected and disc_set:
+        rep = g.validate_disconnected_allocations(
+            reg_set - disc_set,
+            disc_set,
+            custom_jewels,
+        )
+        if not rep.valid:
+            raise ValueError(
+                f"Illegal disconnected passive allocation(s): illegal={sorted(rep.illegal_nodes)}, "
+                f"chained={sorted(rep.chained_nodes)}, errors={list(rep.errors)}"
+            )
+
+    def _node_pid(nid: str) -> str | None:
+        if hash_to_id is not None and nid in hash_to_id:
+            return hash_to_id[nid]
+        node = g.nodes.get(nid)
+        if node and node.get("id"):
+            return str(node["id"])
+        return None
+
+    all_reg = sorted(
+        reg_set | disc_set | ws1_set | ws2_set, key=lambda x: (0, int(x), "") if x.isdigit() else (1, 0, x)
+    )
+    passives_arr: list[dict] = []
+    seen_pids: set[str] = set()
+    iv = [int(level_interval[0]), int(level_interval[1])]
+
+    for nid in all_reg:
+        pid = _node_pid(nid)
+        if not pid or pid in seen_pids:
+            continue
+        seen_pids.add(pid)
+        entry: dict = {"id": pid, "level_interval": list(iv)}
+        if nid in ws1_set:
+            entry["weapon_set"] = 1
+        elif nid in ws2_set:
+            entry["weapon_set"] = 2
+
+        node = g.nodes.get(nid, {})
+        if node.get("isGenericAttribute") and nid in travel_map:
+            raw_lbl = labels.get(travel_map[nid], DEFAULT_TRAVEL_LABELS_EN[travel_map[nid]])
+            entry["additional_text"] = (
+                translator(raw_lbl) if (translator is not None and travel_labels is None) else raw_lbl
+            )
+        elif nid in jewel_by_sock:
+            uname, txt = format_build_jewel_note(
+                jewel_by_sock[nid],
+                geom=g,
+                rare_name_prefix=rare_name_prefix,
+                translator=translator,
+            )
+            if uname:
+                entry["unique_name"] = uname
+            entry["additional_text"] = txt
+        elif nid in disc_set:
+            src_note = _disconnected_source_note(nid, custom_jewels, g, translator=translator)
+            if src_note:
+                entry["additional_text"] = src_note
+        passives_arr.append(entry)
+
+    asc_note_map = asc_notes or {}
+    for nid in asc_list:
+        pid = _node_pid(nid)
+        if not pid or pid in seen_pids:
+            continue
+        seen_pids.add(pid)
+        entry = {"id": pid, "level_interval": list(iv)}
+        if nid in ws1_set:
+            entry["weapon_set"] = 1
+        elif nid in ws2_set:
+            entry["weapon_set"] = 2
+        if nid in asc_note_map:
+            entry["additional_text"] = asc_note_map[nid]
+        passives_arr.append(entry)
+
+    return passives_arr
+
+
+# ===========================================================================
+# 3. Inventory Slot Builder & `.build` Document Assembler
+# ===========================================================================
+
+
+def make_inventory_slot(
+    inventory_id: str,
+    additional_text: str,
+    *,
+    slot_x: int = 0,
+    slot_y: int = 0,
+    level_interval: tuple[int, int] = (1, 100),
+    unique_name: str | None = None,
+) -> dict:
+    """Create a schema-valid ``.build`` ``BuildItem`` inventory slot entry."""
+    obj: dict = {
+        "inventory_id": str(inventory_id),
+        "slot_x": int(slot_x),
+        "slot_y": int(slot_y),
+        "level_interval": [int(level_interval[0]), int(level_interval[1])],
+        "additional_text": str(additional_text),
+    }
+    if unique_name:
+        obj["unique_name"] = str(unique_name)
+    return obj
+
+
+def build_inventory_slots(
+    slots: Sequence[
+        Mapping[str, object] | tuple[str, str] | tuple[str, str, int, int] | tuple[str, str, int, int, str | None]
+    ],
+    *,
+    default_level_interval: tuple[int, int] = (1, 100),
+) -> list[dict]:
+    """Normalize a list of slot dicts or tuples into schema-valid ``inventory_slots`` entries."""
+    out: list[dict] = []
+    for entry in slots:
+        if isinstance(entry, Mapping):
+            iv_raw = entry.get("level_interval", default_level_interval)
+            iv = (int(iv_raw[0]), int(iv_raw[1]))  # type: ignore[index]
+            out.append(
+                make_inventory_slot(
+                    str(entry["inventory_id"]),
+                    str(entry.get("additional_text", "")),
+                    slot_x=int(entry.get("slot_x", 0)),  # type: ignore[call-overload]
+                    slot_y=int(entry.get("slot_y", 0)),  # type: ignore[call-overload]
+                    level_interval=iv,
+                    unique_name=str(entry["unique_name"]) if entry.get("unique_name") else None,
+                )
+            )
+        elif len(entry) == 2:
+            inv_id, txt = entry
+            out.append(make_inventory_slot(inv_id, txt, level_interval=default_level_interval))
+        elif len(entry) == 4:
+            inv_id, txt, sx_i, sy_i = entry
+            out.append(
+                make_inventory_slot(inv_id, txt, slot_x=sx_i, slot_y=sy_i, level_interval=default_level_interval)
+            )
+        elif len(entry) == 5:
+            inv_id, txt, sx_i, sy_i, uname = entry
+            out.append(
+                make_inventory_slot(
+                    inv_id, txt, slot_x=sx_i, slot_y=sy_i, level_interval=default_level_interval, unique_name=uname
+                )
+            )
+        else:
+            raise TypeError(f"Unsupported inventory slot entry: {entry!r}")
+    return out
+
+
+def check_balanced_braces(text: str, *, label: str = "text") -> None:
+    """Verify PoE2 BuildPlanner markup braces ``{}`` are strictly balanced (never negative depth)."""
+    depth = 0
+    for idx, ch in enumerate(text):
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth < 0:
+                raise ValueError(f"Unbalanced closing '}}' at index {idx} in {label}")
+    if depth != 0:
+        raise ValueError(f"Unbalanced '{{}}' braces in {label}: {text.count('{')} '{{' vs {text.count('}')} '}}'")
+
+
+def assemble_build_stage_doc(
+    *,
+    name: str,
+    ascendancy: str,
+    passives: list[dict],
+    skills: list[dict],
+    inventory_slots: list[dict],
+    description: str = "",
+    author: str | None = None,
+    link: str | None = None,
+    validate_schema: bool = True,
+    check_braces: bool = True,
+    schema_path: Path = _P.BUILD_SCHEMA_JSON,
+) -> dict:
+    """Assemble a ``.build`` stage document, check balanced ``{}`` braces, and validate against Draft 2020-12 schema."""
+    doc: dict[str, object] = {"name": str(name)}
+    if author:
+        doc["author"] = str(author)
+    if link:
+        doc["link"] = str(link)
+    if description:
+        doc["description"] = str(description)
+    if ascendancy:
+        doc["ascendancy"] = str(ascendancy)
+    doc["passives"] = list(passives)
+    doc["skills"] = list(skills)
+    doc["inventory_slots"] = list(inventory_slots)
+
+    if check_braces:
+        if description:
+            check_balanced_braces(description, label=f"{name}.description")
+        for idx, p in enumerate(passives):
+            if isinstance(p, Mapping) and p.get("additional_text"):
+                check_balanced_braces(str(p["additional_text"]), label=f"{name}.passives[{idx}]")
+        for idx, sk in enumerate(skills):
+            if isinstance(sk, Mapping) and sk.get("additional_text"):
+                check_balanced_braces(str(sk["additional_text"]), label=f"{name}.skills[{idx}]")
+        for idx, sl in enumerate(inventory_slots):
+            if isinstance(sl, Mapping) and sl.get("additional_text"):
+                check_balanced_braces(str(sl["additional_text"]), label=f"{name}.inventory_slots[{idx}]")
+
+    if validate_schema:
+        schema = load_build_schema(schema_path)
+        validator = jsonschema.Draft202012Validator(schema)
+        errs = sorted(validator.iter_errors(doc), key=lambda e: list(e.absolute_path))
+        if errs:
+            msgs = [f"{list(e.absolute_path)}: {e.message}" for e in errs[:5]]
+            raise ValueError(f".build schema validation failed for {name!r}: {msgs}")
+
+    return doc
+
+
+# ===========================================================================
+# 4. PoB2 XML Skill-Set & Weapon-Set Exporter (self-validated!)
+# ===========================================================================
+
+
+@dataclass(frozen=True)
+class PobSkillSpec:
+    """One PoB2 ``<Skill>`` group with explicit weapon-set bindings (emits strict lowercase ``true``/``false``)."""
+
+    name: str
+    level: int = 20
+    quality: int = 20
+    supports: tuple[str, ...] = ()
+    enabled: bool = True
+    label: str | None = None
+    weapon_sets: frozenset[int] = frozenset({1, 2})
+    gem_id_override: str | None = None
+    support_level: int = 20
+    support_quality: int = 20
+
+
+@dataclass(frozen=True)
+class PobStageSpec:
+    """One stage/spec bundle for ``build_pob2_xml_with_weapon_sets``."""
+
+    title: str
+    char_level: int
+    class_id: int
+    ascend_class_id: int
+    nodes: Sequence[str | int]
+    skills: Sequence[PobSkillSpec]
+    travel_map: Mapping[str, str] = None  # type: ignore[assignment]
+    extra_mastery_effects: Sequence[tuple[int, int]] = ()
+    ws1_nodes: Sequence[str | int] = ()
+    ws2_nodes: Sequence[str | int] = ()
+    items_by_slot: Mapping[str, str] = None  # type: ignore[assignment]
+    jewels: Sequence[je.Jewel] = ()
+    use_second_weapon_set: bool = False
+    point_budget: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.travel_map is None:
+            object.__setattr__(self, "travel_map", {})
+        if self.items_by_slot is None:
+            object.__setattr__(self, "items_by_slot", {})
+
+
+def format_skill_weapon_set_attrs(
+    weapon_sets: Iterable[int],
+    *,
+    num_weapon_sets: int = 2,
+) -> dict[str, str]:
+    """Return strict lowercase ``{'set1': 'true'|'false', 'set2': 'true'|'false', ...}`` attributes for PoB2 XML."""
+    active = {int(ws) for ws in weapon_sets}
+    return {f"set{i}": ("true" if i in active else "false") for i in range(1, num_weapon_sets + 1)}
+
+
+def encode_pob_code(xml_str: str) -> str:
+    """Compress and URL-safe base64-encode PoB2 XML into a ``.pob2.txt`` share code."""
+    return base64.urlsafe_b64encode(zlib.compress(xml_str.encode("utf-8"), 9)).decode("ascii")
+
+
+def decode_pob_code(code: str) -> str:
+    """Decode a ``.pob2.txt`` share code back into UTF-8 XML text."""
+    s = code.strip()
+    padded = s + "=" * (-len(s) % 4)
+    return zlib.decompress(base64.urlsafe_b64decode(padded.encode("ascii"))).decode("utf-8")
+
+
+def build_pob2_xml_with_weapon_sets(
+    stages: Sequence[PobStageSpec],
+    *,
+    class_name: str,
+    ascend_class_name: str,
+    player_stats: Mapping[str, object] | None = None,
+    notes: str = "",
+    active_stage_index: int | None = None,
+    resistance_penalty: int = -60,
+    num_weapon_sets: int = 2,
+    gem_meta_map: Mapping[str, gm.GemMeta] | None = None,
+    geom: je.PassiveTreeGeometry | None = None,
+    validate: bool = True,
+) -> str:
+    """Emit a multi-stage PoB2 XML document with strict lowercase ``set1``/``set2`` flags and self-validation.
+
+    When ``validate=True`` (default), validates the emitted XML AND its encoded ``.pob2.txt`` share code against
+    ``core.validators.validate_pob_xml_export`` (including every skill's declared weapon-set bindings).
+    """
+    if not stages:
+        raise ValueError("At least one PobStageSpec is required")
+
+    active_idx = active_stage_index if active_stage_index is not None else len(stages)
+    if not (1 <= active_idx <= len(stages)):
+        raise ValueError(f"active_stage_index={active_idx} out of range 1..{len(stages)}")
+    active_stage = stages[active_idx - 1]
+    g = geom if geom is not None else je.get_default_geometry()
+
+    root = ET.Element("PathOfBuilding2")
+    build_el = ET.SubElement(
+        root,
+        "Build",
+        level=str(active_stage.char_level),
+        targetVersion="0_1",
+        className=str(class_name),
+        ascendClassName=str(ascend_class_name),
+        mainSocketGroup="1",
+        viewMode="TREE",
+    )
+    for stat_k, stat_v in (player_stats or {}).items():
+        ET.SubElement(build_el, "PlayerStat", stat=str(stat_k), value=str(stat_v))
+
+    # Build <Skills> with strict lowercase set1/set2 attributes
+    skills_el = ET.SubElement(root, "Skills", activeSkillSet=str(active_idx))
+    declared_bindings: dict[str, dict[str, frozenset[int]]] = {}
+
+    for idx, st in enumerate(stages, start=1):
+        ss_id = str(idx)
+        ss_el = ET.SubElement(skills_el, "SkillSet", id=ss_id, title=st.title)
+        ss_bindings: dict[str, frozenset[int]] = {}
+        for sk in st.skills:
+            ws_attrs = format_skill_weapon_set_attrs(sk.weapon_sets, num_weapon_sets=num_weapon_sets)
+            sk_attrs = {
+                "enabled": "true" if sk.enabled else "false",
+                "mainActiveSkill": "1",
+                "label": sk.label if sk.label is not None else sk.name,
+                **ws_attrs,
+            }
+            sk_el = ET.SubElement(ss_el, "Skill", **sk_attrs)
+            gid = sk.gem_id_override or gm.get_gem_meta(sk.name, meta=gem_meta_map).metadata_id
+            ET.SubElement(
+                sk_el,
+                "Gem",
+                nameSpec=sk.name,
+                gemId=gid,
+                level=str(sk.level),
+                quality=str(sk.quality),
+                enabled="true" if sk.enabled else "false",
+            )
+            for sn in sk.supports:
+                sgid = gm.get_gem_meta(sn, meta=gem_meta_map).metadata_id
+                ET.SubElement(
+                    sk_el,
+                    "Gem",
+                    nameSpec=sn,
+                    gemId=sgid,
+                    level=str(sk.support_level),
+                    quality=str(sk.support_quality),
+                    enabled="true" if sk.enabled else "false",
+                )
+            ss_bindings[sk.name] = sk.weapon_sets
+        if ss_bindings:
+            declared_bindings[ss_id] = ss_bindings
+
+    # Build <Items> and socket maps
+    use_ws2_global = "true" if active_stage.use_second_weapon_set else "false"
+    items_el = ET.SubElement(root, "Items", activeItemSet=str(active_idx), useSecondWeaponSet=use_ws2_global)
+    item_id = 1
+    socket_maps: dict[int, dict[str, int]] = {}
+
+    for idx, st in enumerate(stages, start=1):
+        iset_el = ET.SubElement(
+            items_el,
+            "ItemSet",
+            id=str(idx),
+            title=st.title,
+            useSecondWeaponSet="true" if st.use_second_weapon_set else "false",
+        )
+        smap: dict[str, int] = {}
+        for slot_name, item_txt in st.items_by_slot.items():
+            iel = ET.SubElement(items_el, "Item", id=str(item_id))
+            iel.text = "\n" + item_txt.strip() + "\n"
+            ET.SubElement(iset_el, "Slot", name=slot_name, itemId=str(item_id))
+            item_id += 1
+        for jw in sorted(
+            st.jewels, key=lambda x: (0, int(x.socket_nid), "") if x.socket_nid.isdigit() else (1, 0, x.socket_nid)
+        ):
+            iel = ET.SubElement(items_el, "Item", id=str(item_id))
+            iel.text = "\n" + format_pob2_jewel(jw, geom=g) + "\n"
+            ET.SubElement(iset_el, "Slot", name=f"Jewel {jw.socket_nid}", itemId=str(item_id))
+            smap[jw.socket_nid] = item_id
+            item_id += 1
+        socket_maps[idx] = smap
+
+    # Build <Tree>
+    tree_el = ET.SubElement(root, "Tree", activeSpec=str(active_idx))
+    for idx, st in enumerate(stages, start=1):
+        all_nodes = sorted(
+            {str(n) for n in st.nodes} | {str(n) for n in st.ws1_nodes} | {str(n) for n in st.ws2_nodes},
+            key=lambda x: (0, int(x), "") if x.isdigit() else (1, 0, x),
+        )
+        me_pairs = [
+            f"{{{tnid},{TRAVEL_EFFECT_ID[tc.lower()]}}}"
+            for tnid, tc in sorted(
+                st.travel_map.items(),
+                key=lambda kv: (0, int(kv[0]), "") if str(kv[0]).isdigit() else (1, 0, str(kv[0])),
+            )
+            if str(tnid) in set(all_nodes) and tc.lower() in TRAVEL_EFFECT_ID
+        ]
+        for anid, eff_id in st.extra_mastery_effects:
+            me_pairs.append(f"{{{anid},{eff_id}}}")
+
+        spec_attrs: dict[str, str] = {
+            "title": st.title,
+            "treeVersion": "1_0",
+            "classId": str(st.class_id),
+            "ascendClassId": str(st.ascend_class_id),
+            "nodes": ",".join(all_nodes),
+        }
+        if me_pairs:
+            spec_attrs["masteryEffects"] = ",".join(me_pairs)
+        spec_el = ET.SubElement(tree_el, "Spec", **spec_attrs)
+        socks_el = ET.SubElement(spec_el, "Sockets")
+        for nid, iid in sorted(
+            socket_maps[idx].items(),
+            key=lambda kv: (0, int(kv[0]), "") if kv[0].isdigit() else (1, 0, kv[0]),
+        ):
+            ET.SubElement(socks_el, "Socket", nodeId=nid, itemId=str(iid))
+        if st.ws1_nodes:
+            ws1_sorted = sorted(
+                {str(n) for n in st.ws1_nodes},
+                key=lambda x: (0, int(x), "") if x.isdigit() else (1, 0, x),
+            )
+            ET.SubElement(spec_el, "WeaponSet1", nodes=",".join(ws1_sorted))
+        if st.ws2_nodes:
+            ws2_sorted = sorted(
+                {str(n) for n in st.ws2_nodes},
+                key=lambda x: (0, int(x), "") if x.isdigit() else (1, 0, x),
+            )
+            ET.SubElement(spec_el, "WeaponSet2", nodes=",".join(ws2_sorted))
+
+    if notes:
+        notes_el = ET.SubElement(root, "Notes")
+        notes_el.text = notes
+
+    cfg_el = ET.SubElement(root, "Config", activeConfigSet="1")
+    cfg_set = ET.SubElement(cfg_el, "ConfigSet", id="1", title="Default")
+    ET.SubElement(cfg_set, "Input", name="resistancePenalty", number=str(resistance_penalty))
+
+    ET.indent(root, space="  ")
+    xml_text = '<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding="unicode")
+
+    if validate:
+        code = encode_pob_code(xml_text)
+        errs = _V.validate_pob_xml_export(
+            xml_text,
+            pob2_code_path_or_text=code,
+            declared_skill_bindings=declared_bindings or None,
+            num_weapon_sets=num_weapon_sets,
+        )
+        if errs:
+            raise ValueError(f"Generated PoB2 XML failed self-validation: {errs}")
+
+    return xml_text
+
+
+# ===========================================================================
+# 5. Offline-deterministic / Live PoB Link & Manifest Sync
+# ===========================================================================
+
+
+@dataclass(frozen=True)
+class PobSyncResult:
+    """Result returned by ``sync_pob_links_and_manifest``."""
+
+    xml_path: Path
+    code_path: Path
+    links_path: Path
+    pob_url: str
+    uploaded: bool
+
+
+def sync_pob_links_and_manifest(
+    xml_text: str,
+    *,
+    pob_dir: Path,
+    stem: str,
+    link_key: str,
+    upload: bool = False,
+    alias_keys: Sequence[str] = (),
+    fallback_keys: Sequence[str] = (),
+    default_offline_url: str = "https://poe.ninja/poe2/pob/local-dry-run",
+    upload_fn: Callable[[str], str] | None = None,
+    declared_skill_bindings: Mapping[str, Iterable[int]] | Mapping[str, Mapping[str, Iterable[int]]] | None = None,
+    expected_project_version: str | None = None,
+) -> PobSyncResult:
+    """Write ``<stem>.xml`` and ``<stem>.pob2.txt``, verify byte-identity, and sync ``pob_links.json``.
+
+    When ``upload=False`` (``--no-upload``), performs ZERO network calls and deterministically reuses the existing
+    URL from ``pob_links.json`` (falling back to ``fallback_keys`` or ``default_offline_url``).
+    When ``upload=True``, calls ``upload_fn(code)`` (or ``core.export_helpers.upload_poe_ninja``) and persists the
+    updated ``pob_links.json``.
+    """
+    pob_dir.mkdir(parents=True, exist_ok=True)
+    xml_path = pob_dir / f"{stem}.xml"
+    code_path = pob_dir / f"{stem}.pob2.txt"
+    links_path = pob_dir / "pob_links.json"
+
+    code = encode_pob_code(xml_text)
+    xml_path.write_text(xml_text, encoding="utf-8")
+    code_path.write_text(code + "\n", encoding="utf-8")
+
+    # Self-verify written XML & .pob2.txt files are byte-identical and valid
+    errs = _V.validate_pob_xml_export(
+        xml_path,
+        pob2_code_path_or_text=code_path,
+        declared_skill_bindings=declared_skill_bindings,
+        expected_project_version=expected_project_version,
+    )
+    if errs:
+        raise ValueError(f"PoB2 export verification failed for {stem!r}: {errs}")
+
+    links: dict[str, str] = {}
+    if links_path.is_file():
+        raw = json.loads(links_path.read_text(encoding="utf-8"))
+        if isinstance(raw, dict):
+            links = {str(k): str(v) for k, v in raw.items()}
+
+    if not upload:
+        url = links.get(link_key)
+        if not url:
+            for fk in fallback_keys:
+                if links.get(fk):
+                    url = links[fk]
+                    break
+        if not url:
+            url = default_offline_url
+        return PobSyncResult(
+            xml_path=xml_path,
+            code_path=code_path,
+            links_path=links_path,
+            pob_url=url,
+            uploaded=False,
+        )
+
+    if upload_fn is None:
+        from sebbuild_poe2.core.export_helpers import upload_poe_ninja
+
+        upload_fn = upload_poe_ninja
+
+    url = str(upload_fn(code))
+    links[link_key] = url
+    for ak in alias_keys:
+        links[str(ak)] = url
+    links_path.write_text(json.dumps(links, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return PobSyncResult(
+        xml_path=xml_path,
+        code_path=code_path,
+        links_path=links_path,
+        pob_url=url,
+        uploaded=True,
+    )
