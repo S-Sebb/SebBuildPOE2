@@ -1,0 +1,1730 @@
+"""
+Unified PoE2 1.0 Item, Unique Catalog & Gear Loadout Aggregation Engine.
+
+Consolidates the table-driven literal item model shared across SebBuildPOE2 builds:
+  * Strict PoE2DB `mods_json` affix resolution & tier ranking (`load_mod_table`, `make_affix`, `ValidatedAffix`).
+  * Single monkey-patch-free line parser (`parse_mod_line`) handling all 5 damage types (phys, cold, fire, light,
+    chaos), local/global armour/evasion/ES, attributes, resists, Spirit, and Priority-1 unique mechanics.
+  * Exact local weapon/armour computation & rare legality enforcement (`finalize_item`, `build_rare`, `build_unique`),
+    integrated directly with `core.roll_policy` and `core.validators`.
+  * Priority-1 PoE2DB-verified shared unique builders:
+      - `make_hinekoras_sight` (`Hinekoras_Sight.txt:52-77`, Req Lv 24, `Inevitable Attack Critical Hits`,
+        `+(500-1000)` Acc & EV capped `<= 900` in Chase, `+(5-7)` all attributes, `Cannot be Blinded`)
+      - `make_cloak_of_flame` (`Cloak_of_Flame.txt:40-84,318-320`, 50% Phys taken as Fire, `<= 46/46%` Chase cap)
+      - `make_soul_tether` (`Soul_Tether.txt:40-76`)
+      - `make_mageblood` (`Mageblood.txt:62-95,539-628`, `<= 40%` dup effect & `<= 2` Charm slots per `roll_policy`)
+      - `make_kalandras_touch` (`Kalandras_Touch.txt:37-43,90-91`, reflects opposite ring)
+      - `make_laviangas_spirits` (`Laviangas_Spirits.txt:40-63`, median `75%` reduced roll)
+  * Campaign Karui Lesson + Tattoo helper (`resolve_campaign_gear_ledger`) wiring `Rakiata's Lesson` (3-part:
+    15% Armour→Ele, 12% EV→Defl, 12% faster ES recharge) vs `Kaom's Lesson` (+30% Global Defences) + 3 Resistance
+    Tattoos (`-45%` net Ele Res with zero Expedition Boons).
+  * `aggregate_loadout` honoring Weapon Set selection, `Kalandra's Touch` reflection, Limited-to-1 augments, and
+    `CannotGainSpiritFromEquipment` (`lead_me_through_grace=True` stripping flat Spirit from ALL item slots including
+    jewel items per `CalcSetup.lua:1522-1530`).
+"""
+
+from __future__ import annotations
+
+import functools
+import json
+import math
+import re
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Literal
+
+from sebbuild_poe2.core import mechanics as mech
+from sebbuild_poe2.core import paths as _P
+from sebbuild_poe2.core import roll_policy as rp
+from sebbuild_poe2.core import validators as val
+
+WEAPON_CLASSES: frozenset[str] = frozenset(
+    {
+        "Two Hand Swords",
+        "One Hand Swords",
+        "Daggers",
+        "Claws",
+        "One Hand Axes",
+        "Two Hand Axes",
+        "One Hand Maces",
+        "Two Hand Maces",
+        "Spears",
+        "Quarterstaves",
+        "Bows",
+        "Crossbows",
+        "Flails",
+        "Wands",
+        "Staves",
+        "Sceptres",
+        "Talismans",
+    }
+)
+ARMOUR_CLASSES: frozenset[str] = frozenset({"Body Armours", "Helmets", "Gloves", "Boots", "Shields", "Foci"})
+JEWEL_SLOT_PREFIXES: tuple[str, ...] = ("Jewel", "Socket")
+
+# ===========================================================================
+# 1. Core Data Structures
+# ===========================================================================
+
+
+@dataclass(frozen=True)
+class ValidatedAffix:
+    """One PoE2DB `mods_json`-validated rare affix with its resolved tier (1 = T1)."""
+
+    table: str
+    mod_name: str
+    gen: Literal["P", "S"]
+    level: int
+    families: tuple[str, ...]
+    values: tuple[float, ...]
+    text: str
+    affix_tier: int = 1
+
+
+@dataclass(frozen=True)
+class AugmentDef:
+    """One socketable Rune / Soul Core / Idol / Ancient Augment definition."""
+
+    name: str
+    slot_type: str
+    text: str
+    effects: Mapping[str, float]
+
+
+@dataclass(frozen=True)
+class BaseItemDef:
+    """Immutable PoE2 1.0 base item definition."""
+
+    base_name: str
+    item_class: str
+    req_lv: int
+    req_str: int = 0
+    req_dex: int = 0
+    req_int: int = 0
+    base_armour: float = 0.0
+    base_evasion: float = 0.0
+    base_es: float = 0.0
+    base_block: float = 0.0
+    base_ms_pen: float = 0.0
+    phys_min: float = 0.0
+    phys_max: float = 0.0
+    base_crit: float = 0.0
+    base_aps: float = 0.0
+    implicit_lines: tuple[str, ...] = ()
+    implicit_effects: Mapping[str, float] = field(default_factory=dict)
+
+
+@dataclass
+class LiteralItem:
+    """Concrete validated equipment, flask, or jewel item."""
+
+    slot: str
+    rarity: Literal["Rare", "Unique", "Magic", "Normal"]
+    name: str
+    base_name: str
+    ilvl: int
+    quality: int
+    affixes: list[ValidatedAffix] = field(default_factory=list)
+    unique_lines: list[str] = field(default_factory=list)
+    augments: list[str] = field(default_factory=list)
+    computed_local: dict[str, float] = field(default_factory=dict)
+    computed_global: dict[str, float] = field(default_factory=dict)
+    req_lv: int = 0
+    req_str: int = 0
+    req_dex: int = 0
+    req_int: int = 0
+    anoint_node: str | None = None
+    anoint_name: str | None = None
+    implicit_lines_override: tuple[str, ...] | None = None
+    implicit_effects_override: dict[str, float] | None = None
+    notes: str = ""
+
+    def all_explicit_lines(self) -> list[str]:
+        out: list[str] = []
+        for a in self.affixes:
+            out.extend(a.text.splitlines())
+        out.extend(self.unique_lines)
+        return out
+
+
+# ===========================================================================
+# 2. Canonical Base & Augment Registries (PoE2 1.0 Verified)
+# ===========================================================================
+
+BASES: dict[str, BaseItemDef] = {
+    # --- Weapons ---
+    "Greatsword": BaseItemDef(
+        "Greatsword",
+        "Two Hand Swords",
+        73,
+        req_str=114,
+        req_dex=41,
+        phys_min=81.0,
+        phys_max=190.0,
+        base_crit=7.5,
+        base_aps=1.00,
+        implicit_lines=("25% increased Melee Strike Range with this weapon",),
+        implicit_effects={"melee_strike_range_pct": 25.0},
+    ),
+    "Flamberge": BaseItemDef(
+        "Flamberge",
+        "Two Hand Swords",
+        71,
+        req_str=87,
+        req_dex=62,
+        phys_min=57.0,
+        phys_max=118.0,
+        base_crit=8.0,
+        base_aps=1.25,
+        implicit_lines=("Hits have 12% chance to refresh Bleeding Duration",),
+    ),
+    "Vampiric Longsword": BaseItemDef(
+        "Vampiric Longsword",
+        "Two Hand Swords",
+        65,
+        req_str=14,
+        req_dex=11,
+        phys_min=15.0,
+        phys_max=25.0,
+        base_crit=5.0,
+        base_aps=1.25,
+        implicit_lines=("Leeches 10% of Physical Damage as Life",),
+        implicit_effects={"phys_life_leech": 10.0},
+    ),
+    "Twilight Longsword": BaseItemDef(
+        "Twilight Longsword",
+        "Two Hand Swords",
+        54,
+        req_str=62,
+        req_dex=44,
+        phys_min=48.0,
+        phys_max=101.0,
+        base_crit=5.0,
+        base_aps=1.25,
+    ),
+    "Temporal Blade": BaseItemDef(
+        "Temporal Blade",
+        "One Hand Swords",
+        76,
+        req_str=69,
+        req_dex=69,
+        phys_min=47.0,
+        phys_max=78.0,
+        base_crit=7.0,
+        base_aps=1.40,
+        implicit_lines=("10% increased Skill Speed",),
+        implicit_effects={"inc_skill_speed": 10.0},
+    ),
+    "Honed Dagger": BaseItemDef(
+        "Honed Dagger",
+        "Daggers",
+        72,
+        req_dex=88,
+        req_int=67,
+        phys_min=22.0,
+        phys_max=51.0,
+        base_crit=15.0,
+        base_aps=1.90,
+    ),
+    "Crescent Dagger": BaseItemDef(
+        "Crescent Dagger",
+        "Daggers",
+        79,
+        req_dex=102,
+        req_int=82,
+        phys_min=22.0,
+        phys_max=50.0,
+        base_crit=15.0,
+        base_aps=1.80,
+        implicit_lines=("Ambushing Strikes are Lunaris Boosted",),
+        implicit_effects={"lunaris_ambush": 1.0},
+    ),
+    "Spectral Kris": BaseItemDef(
+        "Spectral Kris",
+        "Daggers",
+        76,
+        req_dex=96,
+        req_int=76,
+        phys_min=18.0,
+        phys_max=55.0,
+        base_crit=15.0,
+        base_aps=1.75,
+        implicit_lines=("+7 to Maximum Darkness",),
+        implicit_effects={"max_darkness": 7.0},
+    ),
+    # --- Body Armours ---
+    "Abyssal Cuirass": BaseItemDef(
+        "Abyssal Cuirass", "Body Armours", 73, req_str=121, base_armour=570.0, base_ms_pen=-5.0
+    ),
+    "Assassin Garb": BaseItemDef(
+        "Assassin Garb", "Body Armours", 73, req_dex=67, req_int=67, base_evasion=285.0, base_es=87.0, base_ms_pen=-3.0
+    ),
+    "Ascetic Garb": BaseItemDef(
+        "Ascetic Garb", "Body Armours", 51, req_dex=45, req_int=45, base_evasion=197.0, base_es=63.0, base_ms_pen=-3.0
+    ),
+    "Silk Robe": BaseItemDef("Silk Robe", "Body Armours", 22, req_int=37, base_es=64.0, base_ms_pen=-3.0),
+    # --- Helmets ---
+    "Imperial Greathelm": BaseItemDef("Imperial Greathelm", "Helmets", 80, req_str=115, base_armour=374.0),
+    "Fierce Greathelm": BaseItemDef("Fierce Greathelm", "Helmets", 51, req_str=73, base_armour=260.0),
+    "Kamasan Tiara": BaseItemDef("Kamasan Tiara", "Helmets", 75, req_int=107, base_es=103.0),
+    "Ancestral Tiara": BaseItemDef("Ancestral Tiara", "Helmets", 80, req_int=115, base_es=109.0),
+    "Shaded Mask": BaseItemDef("Shaded Mask", "Helmets", 54, req_dex=42, req_int=42, base_evasion=137.0, base_es=43.0),
+    # --- Gloves ---
+    "Massive Mitts": BaseItemDef("Massive Mitts", "Gloves", 80, req_str=101, base_armour=187.0),
+    "Vaal Mitts": BaseItemDef("Vaal Mitts", "Gloves", 75, req_str=94, base_armour=179.0),
+    "Secured Wraps": BaseItemDef(
+        "Secured Wraps", "Gloves", 80, req_dex=55, req_int=55, base_evasion=94.0, base_es=29.0
+    ),
+    "Furtive Wraps": BaseItemDef(
+        "Furtive Wraps", "Gloves", 54, req_dex=37, req_int=37, base_evasion=68.0, base_es=21.0
+    ),
+    # --- Boots ---
+    "Tasalian Greaves": BaseItemDef("Tasalian Greaves", "Boots", 80, req_str=108, base_armour=280.0),
+    "Vaal Greaves": BaseItemDef("Vaal Greaves", "Boots", 75, req_str=101, base_armour=268.0),
+    "Stone Greaves": BaseItemDef("Stone Greaves", "Boots", 33, req_str=45, base_armour=132.5),
+    "Daggerfoot Shoes": BaseItemDef(
+        "Daggerfoot Shoes", "Boots", 80, req_dex=59, req_int=59, base_evasion=140.0, base_es=43.0
+    ),
+    "Velour Shoes": BaseItemDef("Velour Shoes", "Boots", 54, req_dex=40, req_int=40, base_evasion=102.0, base_es=32.0),
+    # --- Shields ---
+    "Blacksteel Tower Shield": BaseItemDef(
+        "Blacksteel Tower Shield", "Shields", 61, req_str=86, base_armour=192.0, base_block=26.0, base_ms_pen=-3.0
+    ),
+    # --- Jewellery ---
+    "Prismatic Ring": BaseItemDef(
+        "Prismatic Ring",
+        "Rings",
+        64,
+        implicit_lines=("+9% to all Elemental Resistances",),
+        implicit_effects={"fire_res": 9.0, "cold_res": 9.0, "light_res": 9.0},
+    ),
+    "Amethyst Ring": BaseItemDef(
+        "Amethyst Ring", "Rings", 40, implicit_lines=("+11% to Chaos Resistance",), implicit_effects={"chaos_res": 11.0}
+    ),
+    "Ring": BaseItemDef("Ring", "Rings", 1),
+    "Amber Amulet": BaseItemDef(
+        "Amber Amulet", "Amulets", 8, implicit_lines=("+14 to Strength",), implicit_effects={"str": 14.0}
+    ),
+    "Solar Amulet": BaseItemDef(
+        "Solar Amulet", "Amulets", 30, implicit_lines=("+13 to Spirit",), implicit_effects={"spirit": 13.0}
+    ),
+    "Stellar Amulet": BaseItemDef(
+        "Stellar Amulet",
+        "Amulets",
+        24,
+        implicit_lines=("+6 to all Attributes",),
+        implicit_effects={"str": 6.0, "dex": 6.0, "int": 6.0},
+    ),
+    "Heavy Belt": BaseItemDef(
+        "Heavy Belt", "Belts", 8, implicit_lines=("25% increased Stun Threshold", "Has 1 Charm Slot")
+    ),
+    "Ornate Belt": BaseItemDef("Ornate Belt", "Belts", 31, implicit_lines=("12% reduced Charm Charges used",)),
+    "Utility Belt": BaseItemDef(
+        "Utility Belt", "Belts", 55, implicit_lines=("20% of Flask Recovery applied Instantly",)
+    ),
+    "Long Belt": BaseItemDef("Long Belt", "Belts", 20),
+    # --- Flasks & Jewels ---
+    "Gargantuan Mana Flask": BaseItemDef("Gargantuan Mana Flask", "Mana Flasks", 49),
+    "Ruby": BaseItemDef("Ruby", "Jewels", 1),
+    "Sapphire": BaseItemDef("Sapphire", "Jewels", 1),
+    "Emerald": BaseItemDef("Emerald", "Jewels", 1),
+    "Diamond": BaseItemDef("Diamond", "Jewels", 1),
+}
+
+AUGMENTS: dict[str, AugmentDef] = {
+    "Iron Rune (Weapon)": AugmentDef("Iron Rune", "weapon", "16% increased Physical Damage", {"local_phys_pct": 16.0}),
+    "Greater Iron Rune (Weapon)": AugmentDef(
+        "Greater Iron Rune", "weapon", "18% increased Physical Damage", {"local_phys_pct": 18.0}
+    ),
+    "Perfect Iron Rune (Weapon)": AugmentDef(
+        "Perfect Iron Rune", "weapon", "20% increased Physical Damage", {"local_phys_pct": 20.0}
+    ),
+    "Greater Glacial Rune (Weapon)": AugmentDef(
+        "Greater Glacial Rune", "weapon", "Adds 9 to 15 Cold Damage", {"local_cold_min": 9.0, "local_cold_max": 15.0}
+    ),
+    "Saqawal's Rune of the Sky": AugmentDef(
+        "Saqawal's Rune of the Sky",
+        "weapon",
+        "Gain 5% of Damage as Extra Damage of all Elements",
+        {"extra_fire_all": 5.0, "extra_cold_all": 5.0, "extra_light_all": 5.0},
+    ),
+    "Fenumus' Rune of Agony": AugmentDef(
+        "Fenumus' Rune of Agony", "weapon", "Gain 13% of Damage as Extra Chaos Damage", {"extra_chaos_all": 13.0}
+    ),
+    "Jiquani's Soul Core of Severing": AugmentDef(
+        "Jiquani's Soul Core of Severing", "weapon", "+1 to Level of all Strike Skill Gems", {"strike_gem_lv": 1.0}
+    ),
+    "Greater Iron Rune (EV/ES)": AugmentDef(
+        "Greater Iron Rune",
+        "armour",
+        "18% increased Armour, Evasion and Energy Shield",
+        {"local_ar_pct": 18.0, "local_ev_pct": 18.0, "local_es_pct": 18.0},
+    ),
+    "Perfect Iron Rune (Armour)": AugmentDef(
+        "Perfect Iron Rune",
+        "armour",
+        "20% increased Armour, Evasion and Energy Shield",
+        {"local_ar_pct": 20.0, "local_ev_pct": 20.0, "local_es_pct": 20.0},
+    ),
+    "Perfect Iron Rune (EV/ES)": AugmentDef(
+        "Perfect Iron Rune",
+        "armour",
+        "20% increased Armour, Evasion and Energy Shield",
+        {"local_ar_pct": 20.0, "local_ev_pct": 20.0, "local_es_pct": 20.0},
+    ),
+    "Soul Core of Ticaba": AugmentDef(
+        "Soul Core of Ticaba",
+        "body",
+        "Hits against you have 50% reduced Critical Damage Bonus",
+        {"reduced_crit_dmg_taken": 50.0},
+    ),
+    "Soul Core of Tacati": AugmentDef("Soul Core of Tacati", "armour", "+13% to Chaos Resistance", {"chaos_res": 13.0}),
+    "Greater Body Rune": AugmentDef("Greater Body Rune", "armour", "+75 to maximum Life", {"flat_life": 75.0}),
+    "Perfect Body Rune": AugmentDef("Perfect Body Rune", "armour", "+90 to maximum Life", {"flat_life": 90.0}),
+    "Idol of Sirrius": AugmentDef("Idol of Sirrius", "gloves", "8% increased Attack Speed", {"inc_as": 8.0}),
+    "Rune of Renown": AugmentDef("Rune of Renown", "gloves", "50% increased Glory generation", {"inc_glory_gen": 50.0}),
+    "Farrul's Rune of the Chase": AugmentDef(
+        "Farrul's Rune of the Chase", "boots", "5% increased Movement Speed", {"inc_ms": 5.0}
+    ),
+    "Perfect Desert Rune": AugmentDef("Perfect Desert Rune", "armour", "+22% to Fire Resistance", {"fire_res": 22.0}),
+    "Perfect Glacial Rune": AugmentDef("Perfect Glacial Rune", "armour", "+22% to Cold Resistance", {"cold_res": 22.0}),
+    "Perfect Storm Rune": AugmentDef(
+        "Perfect Storm Rune", "armour", "+22% to Lightning Resistance", {"light_res": 22.0}
+    ),
+}
+
+#: Verbatim Mageblood Legacy base effects (`data/poe2db_1.0/Mageblood.txt:539-628`).
+MAGEBLOOD_LEGACY_BASE: dict[str, tuple[str, dict[str, float]]] = {
+    "Amethyst": ("+{v}% to Chaos Resistance", {"chaos_res": 45.0}),
+    "Basalt": ("{v}% increased Armour", {"inc_armour": 150.0}),
+    "Bismuth": ("+{v}% to all Elemental Resistances", {"fire_res": 45.0, "cold_res": 45.0, "light_res": 45.0}),
+    "Diamond": ("{v}% increased Critical Hit Chance", {"inc_crit": 75.0}),
+    "Gold": ("{v}% increased Rarity of Items found", {"item_rarity": 45.0}),
+    "Granite": ("+{v} to Armour", {"global_flat_ar": 2000.0}),
+    "Jade": ("+{v} to Evasion Rating", {"global_flat_ev": 2000.0}),
+    "Quicksilver": ("{v}% increased Movement Speed", {"inc_ms": 30.0}),
+    "Ruby": ("+{v}% to Fire Resistance", {"fire_res": 60.0, "max_fire_res": 5.0}),
+    "Sapphire": ("+{v}% to Cold Resistance", {"cold_res": 60.0, "max_cold_res": 5.0}),
+    "Silver": ("{v}% increased Skill Speed", {"inc_skill_speed": 30.0}),
+    "Stibnite": ("{v}% increased Evasion Rating", {"inc_evasion": 150.0}),
+    "Sulphur": ("{v}% increased Damage", {"inc_generic_dmg": 60.0}),
+    "Topaz": ("+{v}% to Lightning Resistance", {"light_res": 60.0, "max_light_res": 5.0}),
+}
+
+
+# ===========================================================================
+# 3. PoE2DB mods_json Loader & Affix Validator
+# ===========================================================================
+
+
+#: Allowed `BaseItemDef.item_class` (and optional defence-attr or base-name constraint) per PoE2DB `mods_json` table.
+#: Prevents cross-class illegal crafting (e.g. putting a `Two_Hand_Swords` Merciless prefix onto a `Ring`).
+MOD_TABLE_COMPATIBILITY: dict[str, tuple[str, str | None]] = {
+    # table_name -> (required_item_class, optional_tag_or_base)
+    "Two_Hand_Swords": ("Two Hand Swords", None),
+    "One_Hand_Swords": ("One Hand Swords", None),
+    "Daggers": ("Daggers", None),
+    "Rings": ("Rings", None),
+    "Amulets": ("Amulets", None),
+    "Belts": ("Belts", None),
+    "Body_Armours_str": ("Body Armours", "str"),
+    "Body_Armours_dex": ("Body Armours", "dex"),
+    "Body_Armours_int": ("Body Armours", "int"),
+    "Body_Armours_str_dex": ("Body Armours", "str_dex"),
+    "Body_Armours_str_int": ("Body Armours", "str_int"),
+    "Body_Armours_dex_int": ("Body Armours", "dex_int"),
+    "Helmets_str": ("Helmets", "str"),
+    "Helmets_dex": ("Helmets", "dex"),
+    "Helmets_int": ("Helmets", "int"),
+    "Helmets_str_dex": ("Helmets", "str_dex"),
+    "Helmets_str_int": ("Helmets", "str_int"),
+    "Helmets_dex_int": ("Helmets", "dex_int"),
+    "Gloves_str": ("Gloves", "str"),
+    "Gloves_dex": ("Gloves", "dex"),
+    "Gloves_int": ("Gloves", "int"),
+    "Gloves_str_dex": ("Gloves", "str_dex"),
+    "Gloves_str_int": ("Gloves", "str_int"),
+    "Gloves_dex_int": ("Gloves", "dex_int"),
+    "Boots_str": ("Boots", "str"),
+    "Boots_dex": ("Boots", "dex"),
+    "Boots_int": ("Boots", "int"),
+    "Boots_str_dex": ("Boots", "str_dex"),
+    "Boots_str_int": ("Boots", "str_int"),
+    "Boots_dex_int": ("Boots", "dex_int"),
+    "Ruby": ("Jewels", "Ruby"),
+    "Sapphire": ("Jewels", "Sapphire"),
+    "Emerald": ("Jewels", "Emerald"),
+    "Diamond": ("Jewels", "Diamond"),
+    "Time-Lost_Ruby": ("Jewels", "Ruby"),
+    "Time-Lost_Ruby_desecrated": ("Jewels", "Ruby"),
+    "Time-Lost_Sapphire": ("Jewels", "Sapphire"),
+    "Time-Lost_Sapphire_desecrated": ("Jewels", "Sapphire"),
+    "Time-Lost_Emerald": ("Jewels", "Emerald"),
+    "Time-Lost_Emerald_desecrated": ("Jewels", "Emerald"),
+    "Time-Lost_Diamond": ("Jewels", "Diamond"),
+    "Time-Lost_Diamond_desecrated": ("Jewels", "Diamond"),
+}
+
+
+def _armour_defence_tag(base: BaseItemDef) -> str:
+    """Derive a PoE2 armour base's defence tag (`str`, `dex`, `int`, `str_dex`, `str_int`, `dex_int`)."""
+    tags: list[str] = []
+    if base.base_armour > 0.0:
+        tags.append("str")
+    if base.base_evasion > 0.0:
+        tags.append("dex")
+    if base.base_es > 0.0:
+        tags.append("int")
+    return "_".join(tags)
+
+
+def validate_mod_table_for_base(table: str, base: BaseItemDef) -> None:
+    """Validate that a PoE2DB `mods_json` table is legal for `base` (raises `ValueError` on mismatch)."""
+    spec = MOD_TABLE_COMPATIBILITY.get(table)
+    if spec is None:
+        # Derive expected class for any non-listed future table by matching normalized item_class prefix
+        norm_tbl = table.lower().replace("_", " ")
+        norm_cls = base.item_class.lower()
+        if not norm_tbl.startswith(norm_cls):
+            raise ValueError(
+                f"Mod table {table!r} is incompatible with base {base.base_name!r} (item_class={base.item_class!r})"
+            )
+        return
+    req_cls, req_tag = spec
+    if base.item_class != req_cls:
+        raise ValueError(
+            f"Mod table {table!r} requires item_class={req_cls!r}, but {base.base_name!r} has item_class={base.item_class!r}"
+        )
+    if req_tag is not None:
+        if req_cls == "Jewels":
+            if base.base_name != req_tag:
+                raise ValueError(f"Jewel mod table {table!r} requires base {req_tag!r}, got {base.base_name!r}")
+        elif req_cls in ARMOUR_CLASSES:
+            actual_tag = _armour_defence_tag(base)
+            if actual_tag and actual_tag != req_tag:
+                raise ValueError(
+                    f"Armour mod table {table!r} requires defence tag {req_tag!r}, "
+                    f"but {base.base_name!r} has {actual_tag!r}"
+                )
+
+
+def _clean_html(s: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", s)).strip()
+
+
+@functools.lru_cache(maxsize=64)
+def load_mod_table(table_name: str, mods_dir: Path = _P.MODS_DIR) -> dict[str, dict]:
+    """Load and cache one PoE2DB `mods_json/<table_name>.json` table indexed by mod `Name`."""
+    p = Path(mods_dir) / f"{table_name}.json"
+    if not p.is_file():
+        raise FileNotFoundError(f"Missing PoE2DB mods_json table: {p}")
+    raw = json.loads(p.read_text(encoding="utf-8"))
+    by_name: dict[str, dict] = {}
+    family_levels: dict[tuple[str, tuple[str, ...]], list[int]] = {}
+    for entry in raw:
+        gen_id = str(entry.get("ModGenerationTypeID", ""))
+        if gen_id not in ("1", "2"):
+            continue
+        name = entry["Name"]
+        lv = int(entry.get("Level", 0))
+        fams = tuple(entry.get("ModFamilyList", []))
+        if name not in by_name or lv > int(by_name[name].get("Level", 0)):
+            by_name[name] = dict(entry)
+        family_levels.setdefault((gen_id, fams), []).append(lv)
+
+    # Compute exact affix tier (1 = T1 highest level in (gen, family))
+    rank_maps = {
+        k: {lv: idx + 1 for idx, lv in enumerate(sorted(set(lvs), reverse=True))} for k, lvs in family_levels.items()
+    }
+    for entry in by_name.values():
+        k = (str(entry["ModGenerationTypeID"]), tuple(entry.get("ModFamilyList", [])))
+        entry["_tier"] = rank_maps[k][int(entry.get("Level", 0))]
+    return by_name
+
+
+def make_affix(
+    table: str,
+    mod_name: str,
+    values: Sequence[float] = (),
+    *,
+    mods_dir: Path = _P.MODS_DIR,
+) -> ValidatedAffix:
+    """Resolve and strictly validate a rare affix against verbatim PoE2DB `mods_json`."""
+    tbl = load_mod_table(table, mods_dir)
+    if mod_name not in tbl:
+        raise KeyError(f"Mod {mod_name!r} not found in {table}.json")
+    entry = tbl[mod_name]
+    gen_id = str(entry["ModGenerationTypeID"])
+    if gen_id not in ("1", "2"):
+        raise ValueError(f"Unexpected ModGenerationTypeID {gen_id!r} for {table}.{mod_name}")
+    gen: Literal["P", "S"] = "P" if gen_id == "1" else "S"
+    level = int(entry["Level"])
+    families = tuple(entry.get("ModFamilyList", []))
+    affix_tier = int(entry.get("_tier", 1))
+
+    raw_html = entry.get("str", "")
+    raw_lines = [
+        _clean_html(part) for part in re.split(r"<br\s*/?>", raw_html, flags=re.IGNORECASE) if _clean_html(part)
+    ]
+    joined = "\n".join(raw_lines)
+
+    ranges = list(re.finditer(r"\(([0-9.]+)[—–-]([0-9.]+)\)", joined))
+    vals = tuple(float(v) for v in values)
+    if len(vals) != len(ranges):
+        raise ValueError(f"{table}.{mod_name}: expected {len(ranges)} rolled values for {joined!r}, got {vals}")
+
+    rendered = joined
+    for m, val_num in reversed(list(zip(ranges, vals))):
+        lo, hi = float(m.group(1)), float(m.group(2))
+        if not (lo - 1e-9 <= val_num <= hi + 1e-9):
+            raise ValueError(f"{table}.{mod_name}: roll {val_num} outside legal range [{lo}, {hi}] in {joined!r}")
+        fmt_val = str(int(val_num)) if float(val_num).is_integer() else f"{val_num:.1f}"
+        rendered = rendered[: m.start()] + fmt_val + rendered[m.end() :]
+
+    return ValidatedAffix(
+        table=table,
+        mod_name=mod_name,
+        gen=gen,
+        level=level,
+        families=families,
+        values=vals,
+        text=rendered,
+        affix_tier=affix_tier,
+    )
+
+
+# ===========================================================================
+# 4. Unified Strict Mod-Line Parser (All 5 Damage Types, Zero Monkey-Patching)
+# ===========================================================================
+
+
+def parse_mod_line(
+    line: str,
+    is_weapon: bool,
+    is_armour: bool,
+    loc: dict[str, float],
+    glob: dict[str, float],
+) -> None:
+    """Parse one rendered PoE2 1.0 affix/unique line cleanly into `loc` and `glob` without double-counting."""
+    s = line.strip()
+    if not s:
+        return
+
+    # --- Weapon-local mods (all 5 damage types: phys, cold, fire, light, chaos) ---
+    if is_weapon:
+        if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Physical Damage", s):
+            loc["phys_pct"] = loc.get("phys_pct", 0.0) + float(m.group(1))
+            return
+        if m := re.fullmatch(
+            r"Adds (\d+(?:\.\d+)?) to (\d+(?:\.\d+)?) (Physical|Cold|Fire|Lightning|Chaos) Damage", s, re.IGNORECASE
+        ):
+            dt = "light" if m.group(3).lower() == "lightning" else m.group(3).lower()[:4]
+            if m.group(3).lower() == "chaos":
+                dt = "chaos"
+            loc[f"{dt}_min"] = loc.get(f"{dt}_min", 0.0) + float(m.group(1))
+            loc[f"{dt}_max"] = loc.get(f"{dt}_max", 0.0) + float(m.group(2))
+            return
+        if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Attack Speed", s):
+            loc["aps_pct"] = loc.get("aps_pct", 0.0) + float(m.group(1))
+            return
+        if m := re.fullmatch(r"\+?([0-9.]+)% to Critical Hit Chance", s):
+            loc["crit_flat"] = loc.get("crit_flat", 0.0) + float(m.group(1))
+            return
+        if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Critical Hit Chance", s):
+            loc["crit_pct"] = loc.get("crit_pct", 0.0) + float(m.group(1))
+            return
+        if m := re.fullmatch(r"\+(\d+(?:\.\d+)?)% to Critical Damage Bonus", s):
+            glob["crit_mult_flat"] = glob.get("crit_mult_flat", 0.0) + float(m.group(1))
+            return
+
+    # --- Armour-local mods ---
+    if is_armour:
+        if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Armour, Evasion and Energy Shield", s):
+            v = float(m.group(1))
+            loc["ar_pct"] = loc.get("ar_pct", 0.0) + v
+            loc["ev_pct"] = loc.get("ev_pct", 0.0) + v
+            loc["es_pct"] = loc.get("es_pct", 0.0) + v
+            return
+        if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Armour and Evasion(?: Rating)?", s):
+            v = float(m.group(1))
+            loc["ar_pct"] = loc.get("ar_pct", 0.0) + v
+            loc["ev_pct"] = loc.get("ev_pct", 0.0) + v
+            return
+        if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Armour and Energy Shield", s):
+            v = float(m.group(1))
+            loc["ar_pct"] = loc.get("ar_pct", 0.0) + v
+            loc["es_pct"] = loc.get("es_pct", 0.0) + v
+            return
+        if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Evasion(?: Rating)? and Energy Shield", s):
+            v = float(m.group(1))
+            loc["ev_pct"] = loc.get("ev_pct", 0.0) + v
+            loc["es_pct"] = loc.get("es_pct", 0.0) + v
+            return
+        if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Armour", s):
+            loc["ar_pct"] = loc.get("ar_pct", 0.0) + float(m.group(1))
+            return
+        if m := re.fullmatch(r"\+(\d+(?:\.\d+)?) to Armour", s):
+            loc["ar_flat"] = loc.get("ar_flat", 0.0) + float(m.group(1))
+            return
+        if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Evasion Rating", s):
+            loc["ev_pct"] = loc.get("ev_pct", 0.0) + float(m.group(1))
+            return
+        if m := re.fullmatch(r"\+(\d+(?:\.\d+)?) to Evasion Rating", s):
+            loc["ev_flat"] = loc.get("ev_flat", 0.0) + float(m.group(1))
+            return
+        if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased (?:maximum )?Energy Shield", s):
+            loc["es_pct"] = loc.get("es_pct", 0.0) + float(m.group(1))
+            return
+        if m := re.fullmatch(r"\+(\d+(?:\.\d+)?) to maximum Energy Shield", s):
+            loc["es_flat"] = loc.get("es_flat", 0.0) + float(m.group(1))
+            return
+
+    # --- Global flat attack damage (all 5 types -> canonical `glob_<type>_min/max` + compat `flat_<type>_min/max`) ---
+    if m := re.fullmatch(
+        r"Adds (\d+(?:\.\d+)?) to (\d+(?:\.\d+)?) (Physical|Cold|Fire|Lightning|Chaos) [Dd]amage to Attacks", s
+    ):
+        dt = (
+            "light"
+            if m.group(3).lower() == "lightning"
+            else ("chaos" if m.group(3).lower() == "chaos" else m.group(3).lower()[:4])
+        )
+        lo_v, hi_v = float(m.group(1)), float(m.group(2))
+        glob[f"glob_{dt}_min"] = glob.get(f"glob_{dt}_min", 0.0) + lo_v
+        glob[f"glob_{dt}_max"] = glob.get(f"glob_{dt}_max", 0.0) + hi_v
+        glob[f"flat_{dt}_min"] = glob.get(f"flat_{dt}_min", 0.0) + lo_v
+        glob[f"flat_{dt}_max"] = glob.get(f"flat_{dt}_max", 0.0) + hi_v
+        return
+
+    # --- Global pools, Spirit, Defences, Attributes, Resists ---
+    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?) to maximum Life", s):
+        glob["flat_life"] = glob.get("flat_life", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?) to maximum Mana", s):
+        glob["flat_mana"] = glob.get("flat_mana", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?) to Spirit", s):
+        glob["spirit"] = glob.get("spirit", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?) to Armour", s):
+        glob["global_flat_ar"] = glob.get("global_flat_ar", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?) to Evasion Rating", s):
+        glob["global_flat_ev"] = glob.get("global_flat_ev", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?) to maximum Energy Shield", s):
+        glob["global_flat_es"] = glob.get("global_flat_es", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Armour", s):
+        glob["inc_armour"] = glob.get("inc_armour", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Evasion Rating", s):
+        glob["inc_evasion"] = glob.get("inc_evasion", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased maximum Energy Shield", s):
+        glob["inc_es"] = glob.get("inc_es", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?)% of Armour also applies to Elemental Damage", s):
+        glob["armour_to_ele"] = glob.get("armour_to_ele", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?)% of Armour also applies to Fire Damage", s):
+        glob["armour_to_fire"] = glob.get("armour_to_fire", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+) to Strength", s):
+        glob["str"] = glob.get("str", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+) to Dexterity", s):
+        glob["dex"] = glob.get("dex", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+) to Intelligence", s):
+        glob["int"] = glob.get("int", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+) to Dexterity and Intelligence", s):
+        v = float(m.group(1))
+        glob["dex"] = glob.get("dex", 0.0) + v
+        glob["int"] = glob.get("int", 0.0) + v
+        return
+    if m := re.fullmatch(r"\+(\d+) to all Attributes", s):
+        v = float(m.group(1))
+        glob["str"] = glob.get("str", 0.0) + v
+        glob["dex"] = glob.get("dex", 0.0) + v
+        glob["int"] = glob.get("int", 0.0) + v
+        return
+    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?)% to Fire Resistance", s):
+        glob["fire_res"] = glob.get("fire_res", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?)% to Cold Resistance", s):
+        glob["cold_res"] = glob.get("cold_res", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?)% to Lightning Resistance", s):
+        glob["light_res"] = glob.get("light_res", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?)% to Chaos Resistance", s):
+        glob["chaos_res"] = glob.get("chaos_res", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?)% to all Elemental Resistances", s):
+        v = float(m.group(1))
+        glob["fire_res"] = glob.get("fire_res", 0.0) + v
+        glob["cold_res"] = glob.get("cold_res", 0.0) + v
+        glob["light_res"] = glob.get("light_res", 0.0) + v
+        return
+    if m := re.fullmatch(r"\+(\d+)% to Maximum (Fire|Cold|Lightning|Chaos) Resistance", s, re.IGNORECASE):
+        k = f"max_{'light' if m.group(2).lower() == 'lightning' else m.group(2).lower()}_res"
+        glob[k] = glob.get(k, 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+) to Level of all Melee Skills", s):
+        glob["melee_gem_lv"] = glob.get("melee_gem_lv", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+) to Level of all (.+) Skills", s):
+        sk = re.sub(r"[^a-z0-9]+", "_", m.group(2).lower()).strip("_")
+        glob[f"{sk}_gem_lv"] = glob.get(f"{sk}_gem_lv", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Attack Speed", s):
+        glob["inc_as"] = glob.get("inc_as", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Skill Speed", s):
+        glob["inc_skill_speed"] = glob.get("inc_skill_speed", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Movement Speed", s):
+        glob["inc_ms"] = glob.get("inc_ms", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Critical Hit Chance", s):
+        glob["inc_crit"] = glob.get("inc_crit", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Critical Damage Bonus", s):
+        glob["inc_crit_dmg"] = glob.get("inc_crit_dmg", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Critical Hit chance with Ambushing Skills", s, re.IGNORECASE):
+        glob["cc_ambush"] = glob.get("cc_ambush", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?) to Accuracy Rating", s):
+        v = float(m.group(1))
+        glob["flat_acc"] = glob.get("flat_acc", 0.0) + v
+        glob["global_flat_acc"] = glob.get("global_flat_acc", 0.0) + v
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Mana Regeneration Rate", s, re.IGNORECASE):
+        glob["mana_regen_pct"] = glob.get("mana_regen_pct", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"([0-9.]+) Life Regeneration per second", s):
+        glob["life_regen_flat"] = glob.get("life_regen_flat", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"Leech(?:es)? ([0-9.]+)% of Physical(?: Attack)? Damage as Life", s):
+        glob["phys_life_leech"] = glob.get("phys_life_leech", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"Leech(?:es)? ([0-9.]+)% of Physical(?: Attack)? Damage as Mana", s):
+        glob["phys_mana_leech"] = glob.get("phys_mana_leech", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"([0-9.]+)% increased amount of Life Leeched", s):
+        glob["inc_life_leeched"] = glob.get("inc_life_leeched", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+) to Maximum Rage", s):
+        glob["max_rage"] = glob.get("max_rage", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"Gain (\d+) Rage on Melee Hit", s):
+        glob["rage_on_melee_hit"] = glob.get("rage_on_melee_hit", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(
+        r"(\d+(?:\.\d+)?)% increased (Melee|Attack|Cold|Fire|Lightning|Physical|Chaos|Elemental) Damage", s
+    ):
+        kmap = {
+            "melee": "inc_melee_dmg",
+            "attack": "inc_attack_dmg",
+            "cold": "inc_cold",
+            "fire": "inc_fire",
+            "lightning": "inc_light",
+            "physical": "inc_phys",
+            "chaos": "inc_chaos",
+            "elemental": "inc_ele",
+        }
+        k = kmap[m.group(2).lower()]
+        glob[k] = glob.get(k, 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"Empowered Attacks deal (\d+(?:\.\d+)?)% increased Damage", s):
+        glob["inc_empowered_dmg"] = glob.get("inc_empowered_dmg", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Block chance", s, re.IGNORECASE):
+        glob["inc_block"] = glob.get("inc_block", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Area of Effect", s):
+        glob["inc_aoe"] = glob.get("inc_aoe", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Damage", s):
+        glob["inc_generic_dmg"] = glob.get("inc_generic_dmg", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Rarity of Items found", s):
+        glob["item_rarity"] = glob.get("item_rarity", 0.0) + float(m.group(1))
+        return
+
+    # --- Canonical PoE2 1.0 Unique Mechanics & Flags ---
+    if s == "Inevitable Attack Critical Hits":
+        glob["inevitable_attack_crits"] = 1.0
+        return
+    if s == "Cannot be Blinded":
+        glob["cannot_be_blinded"] = 1.0
+        return
+    if s == "Blood Magic":
+        glob["blood_magic"] = 1.0
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% of Physical Damage taken as Fire Damage", s):
+        glob["phys_taken_as_fire"] = glob.get("phys_taken_as_fire", 0.0) + float(m.group(1))
+        return
+    if "Excess Life Recovery from Leech is applied to Energy Shield" in s:
+        glob["soul_tether"] = 1.0
+        return
+    if s == "Reflects opposite Ring":
+        glob["kalandras_touch"] = 1.0
+        return
+    if s == "This Flask cannot be Used but applies its Effect constantly":
+        glob["laviangas_spirits"] = 1.0
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% reduced Amount Recovered", s):
+        glob["flask_reduced_amount_pct"] = float(m.group(1))
+        return
+    if m := re.fullmatch(r"Attacks gain added Physical damage equal to (\d+(?:\.\d+)?)% of their Life Cost", s):
+        glob["blood_price_pct"] = float(m.group(1))
+        return
+    if s == "Enemies in your Presence have at least 10% of Life Reserved":
+        glob["boss_life_reserved_pct"] = max(glob.get("boss_life_reserved_pct", 0.0), 10.0)
+        return
+    if s == "Critical Hits ignore Enemy Monster Elemental Resistances":
+        glob["crit_ignores_ele_res"] = 1.0
+        return
+    if "Shade duration is infinite" in s:
+        glob["infinite_shades"] = 1.0
+        return
+    if "Trigger Curtain Call when your Marks Activate" in s:
+        glob["fidelio_curtain_call"] = 1.0
+        return
+    if s == "No Physical Damage":
+        glob["no_phys_dmg"] = 1.0
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% of Flask Recovery applied Instantly", s):
+        glob["instant_flask_recovery_pct"] = glob.get("instant_flask_recovery_pct", 0.0) + float(m.group(1))
+        return
+    if "Consecrated Ground" in s and "stationary" in s.lower():
+        glob["sulphur_consecrated_ground"] = 1.0
+        return
+    if m := re.fullmatch(r"Mageblood Legacy \(([^)]+)\): (.+)", s):
+        eff = m.group(2).strip()
+        if eff.startswith("+") and "increased" in eff:
+            eff = eff[1:]
+        parse_mod_line(eff, False, False, loc, glob)
+        return
+
+    # Known non-numeric / descriptive / charm / thorns lines
+    if any(
+        k in s
+        for k in (
+            "Stun Threshold",
+            "Light Radius",
+            "Flammability",
+            "Charm Slot",
+            "Charm Effect Duration",
+            "Flask Life Recovery",
+            "Corrupted",
+            "Legacy of Mage",
+            "Mage's Legacies",
+            "Bleeding Duration",
+            "Melee Strike Range",
+            "Ignite Duration on you",
+            "Fire Thorns damage",
+            "You lose 5% of maximum Energy Shield",
+            "Grants Skill:",
+            "Chance to Deflect",
+            "Surprise enemies",
+            "Shades cannot be damaged",
+        )
+    ):
+        return
+    raise ValueError(f"Unrecognized affix line in strict item parser: {s!r}")
+
+
+# ===========================================================================
+# 5. Item Finalizer & Rare / Unique Constructors
+# ===========================================================================
+
+
+def finalize_item(item: LiteralItem, *, req_lv_override: int | None = None) -> LiteralItem:
+    """Validate affix counts & ModFamily exclusivity, and compute exact local & global stats."""
+    base = BASES[item.base_name]
+    is_weapon = base.item_class in WEAPON_CLASSES
+    is_armour = base.item_class in ARMOUR_CLASSES
+
+    if item.rarity == "Rare":
+        for a in item.affixes:
+            validate_mod_table_for_base(a.table, base)
+        p_cnt = sum(1 for a in item.affixes if a.gen == "P")
+        s_cnt = sum(1 for a in item.affixes if a.gen == "S")
+        max_p = 2 if base.item_class == "Jewels" else 3
+        max_s = 2 if base.item_class == "Jewels" else 3
+        if p_cnt > max_p or s_cnt > max_s:
+            raise ValueError(f"{item.name} ({item.base_name}): illegal affix counts {p_cnt}P/{s_cnt}S")
+        if base.item_class == "Jewels" and len(item.affixes) > 3:
+            raise ValueError(f"Publishability rule: rare jewel {item.name} must have <= 3 mods")
+        seen_fams: set[str] = set()
+        for a in item.affixes:
+            for f in a.families:
+                if f in seen_fams:
+                    raise ValueError(f"{item.name}: duplicate ModFamily {f!r}")
+                seen_fams.add(f)
+        item.ilvl = max([base.req_lv] + [a.level for a in item.affixes])
+
+    item.req_lv = int(req_lv_override) if req_lv_override is not None else int(base.req_lv)
+    item.req_str = int(base.req_str)
+    item.req_dex = int(base.req_dex)
+    item.req_int = int(base.req_int)
+
+    loc: dict[str, float] = {}
+    imp_eff = item.implicit_effects_override if item.implicit_effects_override is not None else base.implicit_effects
+    glob: dict[str, float] = {k: float(v) for k, v in imp_eff.items()}
+
+    for ln in item.all_explicit_lines():
+        parse_mod_line(ln, is_weapon, is_armour, loc, glob)
+
+    for aug_key in item.augments:
+        aug = AUGMENTS[aug_key]
+        for k, v in aug.effects.items():
+            if k == "local_phys_pct":
+                loc["phys_pct"] = loc.get("phys_pct", 0.0) + v
+            elif k == "local_ar_pct":
+                loc["ar_pct"] = loc.get("ar_pct", 0.0) + v
+            elif k == "local_ev_pct":
+                loc["ev_pct"] = loc.get("ev_pct", 0.0) + v
+            elif k == "local_es_pct":
+                loc["es_pct"] = loc.get("es_pct", 0.0) + v
+            elif k.startswith("local_") and k.endswith(("_min", "_max")):
+                lk = k[len("local_") :]
+                loc[lk] = loc.get(lk, 0.0) + v
+            else:
+                glob[k] = glob.get(k, 0.0) + v
+
+    q_mult = 1.0 + item.quality / 100.0
+    comp_loc: dict[str, float] = {}
+    if is_weapon:
+        if glob.get("no_phys_dmg", 0.0) > 0.0:
+            pmin, pmax = 0.0, 0.0
+        else:
+            pmin = (base.phys_min + loc.get("phys_min", 0.0)) * (1.0 + loc.get("phys_pct", 0.0) / 100.0) * q_mult
+            pmax = (base.phys_max + loc.get("phys_max", 0.0)) * (1.0 + loc.get("phys_pct", 0.0) / 100.0) * q_mult
+        cmin, cmax = loc.get("cold_min", 0.0), loc.get("cold_max", 0.0)
+        fmin, fmax = loc.get("fire_min", 0.0), loc.get("fire_max", 0.0)
+        lmin, lmax = loc.get("light_min", 0.0), loc.get("light_max", 0.0)
+        chmin, chmax = loc.get("chaos_min", 0.0), loc.get("chaos_max", 0.0)
+        aps = base.base_aps * (1.0 + loc.get("aps_pct", 0.0) / 100.0)
+        crit = (base.base_crit + loc.get("crit_flat", 0.0)) * (1.0 + loc.get("crit_pct", 0.0) / 100.0)
+        pdps = 0.5 * (pmin + pmax) * aps
+        edps = 0.5 * (cmin + cmax + fmin + fmax + lmin + lmax) * aps
+        cdps = 0.5 * (chmin + chmax) * aps
+        comp_loc.update(
+            {
+                "phys_min": round(pmin, 1),
+                "phys_max": round(pmax, 1),
+                "cold_min": round(cmin, 1),
+                "cold_max": round(cmax, 1),
+                "fire_min": round(fmin, 1),
+                "fire_max": round(fmax, 1),
+                "light_min": round(lmin, 1),
+                "light_max": round(lmax, 1),
+                "chaos_min": round(chmin, 1),
+                "chaos_max": round(chmax, 1),
+                "aps": round(aps, 3),
+                "crit_chance": round(crit, 2),
+                "pdps": round(pdps, 1),
+                "edps": round(edps, 1),
+                "cdps": round(cdps, 1),
+                "total_dps": round(pdps + edps + cdps, 1),
+            }
+        )
+    if is_armour:
+        ar = (base.base_armour + loc.get("ar_flat", 0.0)) * (1.0 + loc.get("ar_pct", 0.0) / 100.0) * q_mult
+        ev = (base.base_evasion + loc.get("ev_flat", 0.0)) * (1.0 + loc.get("ev_pct", 0.0) / 100.0) * q_mult
+        es = (base.base_es + loc.get("es_flat", 0.0)) * (1.0 + loc.get("es_pct", 0.0) / 100.0) * q_mult
+        comp_loc.update(
+            {
+                "armour": round(ar, 1),
+                "evasion": round(ev, 1),
+                "es": round(es, 1),
+                "block": base.base_block,
+                "ms_pen": base.base_ms_pen,
+            }
+        )
+    if base.item_class == "Mana Flasks" and glob.get("laviangas_spirits", 0.0) > 0.0:
+        # Verbatim `Laviangas_Spirits.txt`: Gargantuan Mana Flask = 185 base Mana over 2.0s; 20% quality = 1.20x.
+        red_pct = glob.get("flask_reduced_amount_pct", 75.0)
+        base_mps = 185.0 * (1.0 - red_pct / 100.0) * q_mult / 2.0
+        comp_loc["laviangas_base_mps"] = round(base_mps, 4)
+        glob["laviangas_base_mps"] = round(base_mps, 4)
+
+    item.computed_local = comp_loc
+    item.computed_global = glob
+    return item
+
+
+def build_rare(
+    slot: str,
+    name: str,
+    base_name: str,
+    table: str,
+    affix_specs: Sequence[tuple[str, Sequence[float]]],
+    augments: Sequence[str] = (),
+    *,
+    quality: int = 20,
+    anoint_node: str | None = None,
+    anoint_name: str | None = None,
+    tier: str | None = None,
+    mods_dir: Path = _P.MODS_DIR,
+) -> LiteralItem:
+    """Construct and validate a rare item from PoE2DB `mods_json` (enforcing base-class compatibility & `roll_policy`)."""
+    base = BASES[base_name]
+    validate_mod_table_for_base(table, base)
+    affs = [make_affix(table, mname, vals, mods_dir=mods_dir) for mname, vals in affix_specs]
+    if tier is not None:
+        errs = rp.validate_rare_tier_density([a.affix_tier for a in affs], tier, item_name=name)
+        if errs:
+            raise ValueError("; ".join(errs))
+    return finalize_item(
+        LiteralItem(
+            slot=slot,
+            rarity="Rare",
+            name=name,
+            base_name=base_name,
+            ilvl=0,
+            quality=quality,
+            affixes=affs,
+            unique_lines=[],
+            augments=list(augments),
+            anoint_node=anoint_node,
+            anoint_name=anoint_name,
+        )
+    )
+
+
+def build_unique(
+    slot: str,
+    name: str,
+    base_name: str,
+    ilvl: int,
+    unique_lines: Sequence[str],
+    augments: Sequence[str] = (),
+    *,
+    quality: int = 20,
+    req_lv: int | None = None,
+    anoint_node: str | None = None,
+    anoint_name: str | None = None,
+    implicit_lines_override: tuple[str, ...] | None = None,
+    implicit_effects_override: dict[str, float] | None = None,
+    notes: str = "",
+) -> LiteralItem:
+    """Construct and finalize a Unique item with optional exact `req_lv` and implicit overrides."""
+    return finalize_item(
+        LiteralItem(
+            slot=slot,
+            rarity="Unique",
+            name=name,
+            base_name=base_name,
+            ilvl=ilvl,
+            quality=quality,
+            affixes=[],
+            unique_lines=list(unique_lines),
+            augments=list(augments),
+            anoint_node=anoint_node,
+            anoint_name=anoint_name,
+            implicit_lines_override=implicit_lines_override,
+            implicit_effects_override=implicit_effects_override,
+            notes=notes,
+        ),
+        req_lv_override=req_lv,
+    )
+
+
+# ===========================================================================
+# 6. Priority-1 PoE2DB-Verified Shared Unique Builders (with roll_policy)
+# ===========================================================================
+
+
+def _assert_no_policy_errors(errors: Sequence[str]) -> None:
+    if errors:
+        raise ValueError("; ".join(errors))
+
+
+def make_hinekoras_sight(
+    tier: str = "late",
+    *,
+    acc: int | None = None,
+    ev: int | None = None,
+    all_attr: int | None = None,
+    anoint_node: str | None = None,
+    anoint_name: str | None = None,
+    slot: str = "Amulet1",
+) -> LiteralItem:
+    """PoE2 1.0.0 `Hinekora's Sight` (`data/poe2db_1.0/Hinekoras_Sight.txt:52-77`).
+
+    * Base: `Stellar Amulet`, **Requires Level 24** (`Req. level 31 (Effective: 24)`; `Future-Past` removed in 1.0.0).
+    * Implicit: `+(5-7) to all Attributes`.
+    * Explicits: `+(500-1000)` Accuracy & Evasion (Chase capped `<= 900` per `roll_policy`), `Cannot be Blinded`,
+      **`Inevitable Attack Critical Hits`**.
+    """
+    t = tier.strip().lower()
+    default_acc_ev = {"early": 750, "mid": 780, "late": 850, "chase": 900}[t]
+    default_attr = {"early": 6, "mid": 6, "late": 6, "chase": 6}[t]
+    acc_v = int(default_acc_ev if acc is None else acc)
+    ev_v = int(default_acc_ev if ev is None else ev)
+    attr_v = int(default_attr if all_attr is None else all_attr)
+
+    _assert_no_policy_errors(
+        rp.validate_named_unique(
+            "Hinekora's Sight",
+            {"all_attributes": float(attr_v), "accuracy": float(acc_v), "evasion": float(ev_v)},
+            t,
+        )
+    )
+    return build_unique(
+        slot=slot,
+        name="Hinekora's Sight",
+        base_name="Stellar Amulet",
+        ilvl=max(24, {"early": 75, "mid": 80, "late": 80, "chase": 82}[t]),
+        req_lv=24,
+        unique_lines=[
+            f"+{acc_v} to Accuracy Rating",
+            f"+{ev_v} to Evasion Rating",
+            "Cannot be Blinded",
+            "Inevitable Attack Critical Hits",
+        ],
+        quality=0,
+        anoint_node=anoint_node,
+        anoint_name=anoint_name,
+        implicit_lines_override=(f"+{attr_v} to all Attributes",),
+        implicit_effects_override={"str": float(attr_v), "dex": float(attr_v), "int": float(attr_v)},
+        notes="PoE2 1.0.0 rework (Hinekoras_Sight.txt:52-77): Req Lv 24, Inevitable Attack Critical Hits, Cannot be Blinded.",
+    )
+
+
+def make_cloak_of_flame(
+    tier: str = "late",
+    *,
+    es: int | None = None,
+    fire_res: int | None = None,
+    reduced_ignite: int | None = None,
+    augments: Sequence[str] = ("Greater Body Rune", "Greater Body Rune"),
+    quality: int = 20,
+    slot: str = "BodyArmour1",
+) -> LiteralItem:
+    """PoE2 1.0 `Cloak of Flame` (`data/poe2db_1.0/Cloak_of_Flame.txt:40-84,318-320`).
+
+    Chase cap strictly enforces `<= 46` ES / `<= 46%` Fire Res / `<= 46%` reduced Ignite (`0.80` on `[30, 50]`).
+    """
+    t = tier.strip().lower()
+    default_roll = {"early": 40, "mid": 42, "late": 44, "chase": 46}[t]
+    es_v = int(default_roll if es is None else es)
+    fr_v = int(default_roll if fire_res is None else fire_res)
+    ig_v = int((40 if t != "chase" else 44) if reduced_ignite is None else reduced_ignite)
+
+    _assert_no_policy_errors(
+        rp.validate_named_unique(
+            "Cloak of Flame",
+            {"energy_shield": float(es_v), "fire_res": float(fr_v), "reduced_ignite_duration": float(ig_v)},
+            t,
+        )
+    )
+    return build_unique(
+        slot=slot,
+        name="Cloak of Flame",
+        base_name="Silk Robe",
+        ilvl=22,
+        req_lv=22,
+        unique_lines=[
+            f"+{es_v} to maximum Energy Shield",
+            f"+{fr_v}% to Fire Resistance",
+            f"{ig_v}% reduced Ignite Duration on you",
+            "50% of Physical Damage taken as Fire Damage",
+            "25 to 35 Fire Thorns damage",
+        ],
+        augments=list(augments),
+        quality=quality,
+        notes="PoE2 1.0 Cloak of Flame (Cloak_of_Flame.txt:40-84): 50% Physical Damage taken as Fire Damage.",
+    )
+
+
+def make_soul_tether(
+    tier: str = "late",
+    *,
+    es: int | None = None,
+    intelligence: int | None = None,
+    charm_dur: int | None = None,
+    charm_slots: int = 2,
+    slot: str = "Belt1",
+) -> LiteralItem:
+    """PoE2 1.0 `Soul Tether` (`data/poe2db_1.0/Soul_Tether.txt:40-76`)."""
+    t = tier.strip().lower()
+    es_v = int({"early": 50, "mid": 52, "late": 54, "chase": 56}[t] if es is None else es)
+    int_v = int({"early": 25, "mid": 26, "late": 27, "chase": 28}[t] if intelligence is None else intelligence)
+    cd_v = int({"early": 17, "mid": 18, "late": 18, "chase": 19}[t] if charm_dur is None else charm_dur)
+    cs_v = int(charm_slots)
+
+    _assert_no_policy_errors(
+        rp.validate_unique_rolls(
+            "Soul Tether",
+            [
+                rp.UniqueRoll("energy_shield", float(es_v), 40.0, 60.0),
+                rp.UniqueRoll("intelligence", float(int_v), 20.0, 30.0),
+                rp.UniqueRoll("charm_effect_duration", float(cd_v), 15.0, 20.0),
+                rp.UniqueRoll("charm_slots", float(cs_v), 1.0, 3.0),
+            ],
+            t,
+        )
+    )
+    return build_unique(
+        slot=slot,
+        name="Soul Tether",
+        base_name="Long Belt",
+        ilvl=20,
+        req_lv=20,
+        unique_lines=[
+            f"Has {cs_v} Charm Slots",
+            f"{cd_v}% increased Charm Effect Duration",
+            f"+{es_v} to maximum Energy Shield",
+            f"+{int_v} to Intelligence",
+            "You lose 5% of maximum Energy Shield per second",
+            "Excess Life Recovery from Leech is applied to Energy Shield",
+        ],
+        quality=0,
+        notes="PoE2 1.0 Soul Tether (Soul_Tether.txt:40-76): Excess Life Recovery from Leech applied to ES.",
+    )
+
+
+def make_mageblood(
+    tier: str = "chase",
+    *,
+    duplicate_effect: int = 40,
+    charm_slots: int = 2,
+    preset: Literal["crit_res", "speed_res", "crit_speed", "ev_es"] = "crit_res",
+    legacies: Sequence[str] | None = None,
+    justified: Iterable[str] = (),
+    slot: str = "Belt1",
+) -> LiteralItem:
+    """PoE2 1.0 `Mageblood` (`data/poe2db_1.0/Mageblood.txt:62-95,539-628`).
+
+    Enforces `roll_policy` caps (`duplicate_effect <= 40%`, `charm_slots <= 2` unless explicitly justified).
+    Computes exact scaled legacy lines from the 4 equipped Mage's Legacies (`1 + n_dups * dup_effect / 100`).
+    """
+    t = tier.strip().lower()
+    _assert_no_policy_errors(
+        rp.validate_named_unique(
+            "Mageblood",
+            {"duplicate_effect": float(duplicate_effect), "charm_slots": float(charm_slots)},
+            t,
+            justified=justified,
+        )
+    )
+    preset_map: dict[str, tuple[str, str, str, str]] = {
+        "crit_res": ("Diamond", "Diamond", "Quicksilver", "Bismuth"),
+        "speed_res": ("Silver", "Silver", "Quicksilver", "Bismuth"),
+        "crit_speed": ("Diamond", "Diamond", "Quicksilver", "Silver"),
+        "ev_es": ("Silver", "Silver", "Quicksilver", "Bismuth"),
+    }
+    chosen = tuple(legacies) if legacies is not None else preset_map[preset]
+    if len(chosen) != 4:
+        raise ValueError(f"Mageblood must have exactly 4 Mage's Legacies, got {len(chosen)}")
+    for leg in chosen:
+        if leg not in MAGEBLOOD_LEGACY_BASE:
+            raise KeyError(f"Unknown Mage's Legacy {leg!r}; expected one of {sorted(MAGEBLOOD_LEGACY_BASE)}")
+
+    # Duplicate count = 4 - len(unique_legacies); each distinct legacy applies once at (1 + dup_count * dup_eff / 100)
+    unique_legs = list(dict.fromkeys(chosen))
+    dup_count = len(chosen) - len(unique_legs)
+    eff_mult = 1.0 + dup_count * (float(duplicate_effect) / 100.0)
+
+    leg_lines: list[str] = []
+    for leg in unique_legs:
+        tmpl, base_effs = MAGEBLOOD_LEGACY_BASE[leg]
+        first_val = next(iter(base_effs.values()))
+        scaled = math.floor(first_val * eff_mult + 1e-9)
+        leg_lines.append(f"Mageblood Legacy ({leg}): {tmpl.format(v=scaled)}")
+        if leg == "Sulphur":
+            # Verbatim `Mageblood.txt:615-620`: Sulphur also creates Consecrated Ground within 2.5m while stationary.
+            leg_lines.append(
+                "Mageblood Legacy (Sulphur Ground): Makes the area within 2.5 metres of you Consecrated Ground while you're stationary"
+            )
+        # Ruby/Sapphire/Topaz also grant +5% max res (scaled!)
+        for mk in ("max_fire_res", "max_cold_res", "max_light_res"):
+            if mk in base_effs:
+                el = {"max_fire_res": "Fire", "max_cold_res": "Cold", "max_light_res": "Lightning"}[mk]
+                sc_max = math.floor(base_effs[mk] * eff_mult + 1e-9)
+                leg_lines.append(f"Mageblood Legacy ({leg} MaxRes): +{sc_max}% to Maximum {el} Resistance")
+
+    return build_unique(
+        slot=slot,
+        name="Mageblood",
+        base_name="Utility Belt",
+        ilvl=75,
+        req_lv=55,
+        unique_lines=[
+            f"Has {charm_slots} Charm Slots",
+            "20% of Flask Recovery applied Instantly",
+            f"All Mage's Legacies have {duplicate_effect}% increased effect per duplicate Mage's Legacy you have",
+            *leg_lines,
+        ],
+        quality=0,
+        notes=f"PoE2 1.0 Mageblood ({', '.join(chosen)}; {dup_count} duplicate(s) -> {eff_mult:.2f}x effect).",
+    )
+
+
+def make_kalandras_touch(
+    opposite_ring: LiteralItem | None = None,
+    *,
+    slot: Literal["Ring1", "Ring2"] = "Ring2",
+) -> LiteralItem:
+    """PoE2 1.0 `Kalandra's Touch` (`data/poe2db_1.0/Kalandras_Touch.txt:37-43,90-91`).
+
+    If `opposite_ring` is supplied, its global stats are mirrored cleanly (otherwise mirrored dynamically inside
+    `aggregate_loadout`). Cannot reflect another `Kalandra's Touch`.
+    """
+    it = build_unique(
+        slot=slot,
+        name="Kalandra's Touch",
+        base_name="Ring",
+        ilvl=80,
+        req_lv=1,
+        unique_lines=["Reflects opposite Ring"],
+        quality=0,
+        notes="PoE2 1.0 Kalandra's Touch (Kalandras_Touch.txt:37-43): Reflects opposite Ring.",
+    )
+    if opposite_ring is not None:
+        if opposite_ring.name == "Kalandra's Touch":
+            raise ValueError("Kalandra's Touch cannot reflect another Kalandra's Touch")
+        for k, v in opposite_ring.computed_global.items():
+            if k != "kalandras_touch":
+                it.computed_global[k] = it.computed_global.get(k, 0.0) + float(v)
+    return it
+
+
+def make_laviangas_spirits(
+    tier: str = "late",
+    *,
+    reduced_amount_pct: float = 75.0,
+    quality: int = 20,
+    slot: str = "ManaFlask1",
+) -> LiteralItem:
+    """PoE2 1.0 `Lavianga's Spirits` (`data/poe2db_1.0/Laviangas_Spirits.txt:40-63,80-114`).
+
+    * Base: `Gargantuan Mana Flask` (`Req Lv 49`, 185 base Mana over 2.0s).
+    * Roll: `(70-80)% reduced Amount Recovered` (`higher_is_better=False`; default `75%` median -> `27.75/s` at 20Q).
+    * Always active (`This Flask cannot be Used but applies its Effect constantly`).
+    """
+    t = tier.strip().lower()
+    _assert_no_policy_errors(
+        rp.validate_unique_rolls(
+            "Lavianga's Spirits",
+            [rp.UniqueRoll("reduced_amount_recovered", float(reduced_amount_pct), 70.0, 80.0, higher_is_better=False)],
+            t,
+        )
+    )
+    val_str = str(int(reduced_amount_pct)) if float(reduced_amount_pct).is_integer() else f"{reduced_amount_pct:.1f}"
+    return build_unique(
+        slot=slot,
+        name="Lavianga's Spirits",
+        base_name="Gargantuan Mana Flask",
+        ilvl=62,
+        req_lv=49,
+        unique_lines=[
+            "This Flask cannot be Used but applies its Effect constantly",
+            f"{val_str}% reduced Amount Recovered",
+        ],
+        quality=quality,
+        notes=f"PoE2 1.0 Lavianga's Spirits (Laviangas_Spirits.txt:40-63): {val_str}% reduced -> {185.0 * (1.0 - reduced_amount_pct / 100.0) * (1.0 + quality / 100.0) / 2.0:.2f} base Mana/s.",
+    )
+
+
+# ===========================================================================
+# 7. Campaign Karui Lesson + Tattoo Helper (Rakiata vs Kaom, Zero Boons)
+# ===========================================================================
+
+
+def resolve_campaign_gear_ledger(
+    *,
+    karui_lesson: Literal["rakiata", "kaom"] = "rakiata",
+    venom_draught: Literal["stone", "veil", "clarity"] = "stone",
+    clan_relic: Literal["kabala", "sun"] = "kabala",
+    goddess_of_justice: Literal["life_flask", "mana_flask"] = "life_flask",
+    tattoos: tuple[Literal["fire_res", "str"], Literal["cold_res", "int"], Literal["light_res", "dex"]] = (
+        "fire_res",
+        "cold_res",
+        "light_res",
+    ),
+    boons: mech.ExpeditionBoons = mech.DEFAULT_ENDGAME_BOONS,
+) -> mech.CampaignRewards:
+    """Resolve full PoE2 1.0 Acts 1-6 campaign ledger (Rakiata 3-part vs Kaom + 3 Res Tattoos = -45% net Ele Res)."""
+    choices = mech.CampaignChoices(
+        clan_relic=clan_relic,
+        venom_draught=venom_draught,
+        karui_lesson=karui_lesson,
+        tattoo_ngamahu=tattoos[0],
+        tattoo_tasalio=tattoos[1],
+        tattoo_tawhoa=tattoos[2],
+        goddess_of_justice=goddess_of_justice,
+    )
+    return mech.resolve_campaign_rewards(choices=choices, boons=boons)
+
+
+# ===========================================================================
+# 8. Unified Gear Loadout Aggregator
+# ===========================================================================
+
+
+@dataclass(frozen=True)
+class LoadoutAggregation:
+    """Complete aggregated weapon, defence, attribute, resist, Spirit, and flag summary for a loadout."""
+
+    weapon_set: int
+    is_dual_wield: bool
+    weapon_bases: tuple[str, ...]
+    # Active weapon local averages (all 5 PoE2 damage types)
+    weapon_phys_min: float
+    weapon_phys_max: float
+    weapon_cold_min: float
+    weapon_cold_max: float
+    weapon_fire_min: float
+    weapon_fire_max: float
+    weapon_light_min: float
+    weapon_light_max: float
+    weapon_chaos_min: float
+    weapon_chaos_max: float
+    weapon_aps: float
+    weapon_crit: float
+    weapon_pdps: float
+    weapon_edps: float
+    weapon_cdps: float
+    weapon_total_dps: float
+    # Global flat attack damage across all 5 damage types
+    glob_phys: tuple[float, float]
+    glob_cold: tuple[float, float]
+    glob_fire: tuple[float, float]
+    glob_light: tuple[float, float]
+    glob_chaos: tuple[float, float]
+    # Local armour totals
+    gear_local_armour: float
+    gear_local_evasion: float
+    gear_local_es: float
+    body_local_armour: float
+    body_local_evasion: float
+    body_local_es: float
+    helm_local_es: float
+    shield_block: float
+    gear_ms_pen: float
+    # Equipment requirements
+    req_lv: int
+    req_str: int
+    req_dex: int
+    req_int: int
+    # Spirit audit
+    equipment_spirit: float
+    stripped_equipment_spirit: float
+    # Key mechanical flags
+    cannot_be_blinded: bool
+    inevitable_attack_crits: bool
+    phys_taken_as_fire_pct: float
+    soul_tether: bool
+    blood_magic: bool
+    blood_price_pct: float
+    crit_ignores_ele_res: bool
+    laviangas_spirits_base_mps: float
+    # Full merged global stat dict
+    global_stats: dict[str, float]
+
+
+_MAX_MERGE_KEYS: frozenset[str] = frozenset(
+    {
+        "blood_magic",
+        "cannot_be_blinded",
+        "inevitable_attack_crits",
+        "soul_tether",
+        "kalandras_touch",
+        "laviangas_spirits",
+        "crit_ignores_ele_res",
+        "infinite_shades",
+        "fidelio_curtain_call",
+        "chernobog_extra_fire_per_block",
+        "has_flamewalker",
+        "blood_price_pct",
+        "boss_life_reserved_pct",
+        "ryslatha_more_max_phys",
+        "ryslatha_less_min_phys",
+        "laviangas_base_mps",
+    }
+)
+
+
+def aggregate_loadout(
+    items: Sequence[LiteralItem],
+    *,
+    weapon_set: Literal[1, 2] = 1,
+    lead_me_through_grace: bool = False,
+    giants_blood: bool = False,
+    weapon_attr_red_pct: float = 0.0,
+    enforce_limited_augments: bool = True,
+) -> LoadoutAggregation:
+    """Aggregate weapon DPS (all 5 types), global flat damage, local/global defences, attributes, resists, Spirit, and flags.
+
+    * `lead_me_through_grace=True` enforces `CannotGainSpiritFromEquipment` (`CalcSetup.lua:1522-1530`): flat Spirit
+      from EVERY item slot (equipment AND jewel items!) is stripped from `global_stats["spirit"]` and recorded in
+      `stripped_equipment_spirit`.
+    * Automatically resolves `Kalandra's Touch` reflection if it was constructed without `opposite_ring`.
+    * Enforces PoE2 1.0 `Limited to: 1` augments via `core.validators.validate_limited_augments` when enabled.
+    """
+    if enforce_limited_augments:
+        aug_inputs = []
+        for it in items:
+            base = BASES.get(it.base_name)
+            wsets: frozenset[int]
+            if it.slot in ("Weapon1", "Offhand1"):
+                wsets = frozenset({1})
+            elif it.slot in ("Weapon2", "Offhand2"):
+                wsets = frozenset({2})
+            else:
+                wsets = frozenset({1, 2})
+            aug_inputs.append(
+                val.ItemAugmentSpec(
+                    slot=it.slot,
+                    augments=tuple(AUGMENTS[a].name if a in AUGMENTS else a for a in it.augments),
+                    item_class=base.item_class if base is not None else "",
+                    weapon_sets=wsets,
+                )
+            )
+        aug_errs = val.validate_limited_augments(aug_inputs, weapon_sets=(weapon_set,))
+        if aug_errs:
+            raise ValueError("; ".join(aug_errs))
+
+    # Select active weapon slots for the requested weapon_set (fall back cleanly if only one set is present)
+    mh_pref, oh_pref = ("Weapon1", "Offhand1") if weapon_set == 1 else ("Weapon2", "Offhand2")
+    mh_alt, oh_alt = ("Weapon2", "Offhand2") if weapon_set == 1 else ("Weapon1", "Offhand1")
+    by_slot = {it.slot: it for it in items}
+    mh = by_slot.get(mh_pref) or by_slot.get(mh_alt)
+    oh = by_slot.get(oh_pref) if mh_pref in by_slot else by_slot.get(oh_alt)
+    inactive_slots = {mh_alt, oh_alt} if mh_pref in by_slot else set()
+
+    active_items = [it for it in items if it.slot not in inactive_slots]
+    is_dw = bool(
+        mh is not None
+        and oh is not None
+        and BASES[mh.base_name].item_class in WEAPON_CLASSES
+        and BASES[oh.base_name].item_class in WEAPON_CLASSES
+    )
+
+    # Active weapon local averages (5 damage types)
+    active_weapons = [w for w in (mh, oh) if w is not None and BASES[w.base_name].item_class in WEAPON_CLASSES]
+    n_w = max(1, len(active_weapons))
+
+    def _wavg(k: str, default: float = 0.0) -> float:
+        if not active_weapons:
+            return default
+        return sum(w.computed_local.get(k, 0.0) for w in active_weapons) / n_w
+
+    # Aggregate armour, requirements & global stats (resolving Kalandra's Touch dynamically if not pre-populated)
+    tot_ar = tot_ev = tot_es = tot_ms_pen = 0.0
+    body_ar = body_ev = body_es = helm_es = shield_blk = 0.0
+    req_lv = req_str = req_dex = req_int = 0
+    glob: dict[str, float] = {}
+    stripped_spirit = 0.0
+
+    ring_by_slot = {it.slot: it for it in active_items if it.slot in ("Ring1", "Ring2")}
+
+    for it in active_items:
+        base = BASES[it.base_name]
+        s_req, d_req, i_req = it.req_str, it.req_dex, it.req_int
+        if base.item_class in ("Two Hand Swords", "Two Hand Axes", "Two Hand Maces"):
+            mult = 3.0 if giants_blood else 1.0
+            scale = max(0.0, 1.0 - weapon_attr_red_pct / 100.0)
+            s_req = math.floor(s_req * mult * scale)
+            d_req = math.floor(d_req * mult * scale)
+            i_req = math.floor(i_req * mult * scale)
+        req_lv = max(req_lv, int(it.req_lv))
+        req_str = max(req_str, int(s_req))
+        req_dex = max(req_dex, int(d_req))
+        req_int = max(req_int, int(i_req))
+
+        if base.item_class in ARMOUR_CLASSES:
+            ar = it.computed_local.get("armour", 0.0)
+            ev = it.computed_local.get("evasion", 0.0)
+            es = it.computed_local.get("es", 0.0)
+            tot_ar += ar
+            tot_ev += ev
+            tot_es += es
+            tot_ms_pen += it.computed_local.get("ms_pen", 0.0)
+            if it.slot == "BodyArmour1":
+                body_ar, body_ev, body_es = ar, ev, es
+            elif it.slot == "Helm1":
+                helm_es = es
+            elif base.item_class == "Shields":
+                shield_blk = it.computed_local.get("block", 0.0)
+
+        # Effective item global stats (mirror opposite ring for Kalandra's Touch if it only has the flag)
+        eff_glob = dict(it.computed_global)
+        if eff_glob.get("kalandras_touch", 0.0) > 0.0 and len(eff_glob) == 1:
+            opp_slot = "Ring1" if it.slot == "Ring2" else "Ring2"
+            opp = ring_by_slot.get(opp_slot)
+            if opp is not None and opp.name != "Kalandra's Touch":
+                for ok, ov in opp.computed_global.items():
+                    if ok != "kalandras_touch":
+                        eff_glob[ok] = eff_glob.get(ok, 0.0) + ov
+
+        for k, v in eff_glob.items():
+            if k == "spirit" and lead_me_through_grace:
+                # `CalcSetup.lua:1522-1530`: CannotGainSpiritFromEquipment strips flat Spirit from ALL item slots
+                # (including jewel items!); passive-area Spirit is handled outside item_model in compute_spirit_ledger.
+                stripped_spirit += float(v)
+                continue
+            if k in _MAX_MERGE_KEYS:
+                glob[k] = max(glob.get(k, 0.0), float(v))
+            else:
+                glob[k] = glob.get(k, 0.0) + float(v)
+
+    return LoadoutAggregation(
+        weapon_set=weapon_set,
+        is_dual_wield=is_dw,
+        weapon_bases=tuple(w.base_name for w in active_weapons),
+        weapon_phys_min=round(_wavg("phys_min"), 1),
+        weapon_phys_max=round(_wavg("phys_max"), 1),
+        weapon_cold_min=round(_wavg("cold_min"), 1),
+        weapon_cold_max=round(_wavg("cold_max"), 1),
+        weapon_fire_min=round(_wavg("fire_min"), 1),
+        weapon_fire_max=round(_wavg("fire_max"), 1),
+        weapon_light_min=round(_wavg("light_min"), 1),
+        weapon_light_max=round(_wavg("light_max"), 1),
+        weapon_chaos_min=round(_wavg("chaos_min"), 1),
+        weapon_chaos_max=round(_wavg("chaos_max"), 1),
+        weapon_aps=round(_wavg("aps", 1.0), 3),
+        weapon_crit=round(_wavg("crit_chance", 5.0), 2),
+        weapon_pdps=round(_wavg("pdps"), 1),
+        weapon_edps=round(_wavg("edps"), 1),
+        weapon_cdps=round(_wavg("cdps"), 1),
+        weapon_total_dps=round(_wavg("total_dps"), 1),
+        glob_phys=(glob.get("glob_phys_min", 0.0), glob.get("glob_phys_max", 0.0)),
+        glob_cold=(glob.get("glob_cold_min", 0.0), glob.get("glob_cold_max", 0.0)),
+        glob_fire=(glob.get("glob_fire_min", 0.0), glob.get("glob_fire_max", 0.0)),
+        glob_light=(glob.get("glob_light_min", 0.0), glob.get("glob_light_max", 0.0)),
+        glob_chaos=(glob.get("glob_chaos_min", 0.0), glob.get("glob_chaos_max", 0.0)),
+        gear_local_armour=round(tot_ar, 1),
+        gear_local_evasion=round(tot_ev, 1),
+        gear_local_es=round(tot_es, 1),
+        body_local_armour=round(body_ar, 1),
+        body_local_evasion=round(body_ev, 1),
+        body_local_es=round(body_es, 1),
+        helm_local_es=round(helm_es, 1),
+        shield_block=round(shield_blk, 1),
+        gear_ms_pen=round(tot_ms_pen, 1),
+        req_lv=req_lv,
+        req_str=req_str,
+        req_dex=req_dex,
+        req_int=req_int,
+        equipment_spirit=round(glob.get("spirit", 0.0), 1),
+        stripped_equipment_spirit=round(stripped_spirit, 1),
+        cannot_be_blinded=glob.get("cannot_be_blinded", 0.0) > 0.0,
+        inevitable_attack_crits=glob.get("inevitable_attack_crits", 0.0) > 0.0,
+        phys_taken_as_fire_pct=glob.get("phys_taken_as_fire", 0.0),
+        soul_tether=glob.get("soul_tether", 0.0) > 0.0,
+        blood_magic=glob.get("blood_magic", 0.0) > 0.0,
+        blood_price_pct=glob.get("blood_price_pct", 0.0),
+        crit_ignores_ele_res=glob.get("crit_ignores_ele_res", 0.0) > 0.0,
+        laviangas_spirits_base_mps=glob.get("laviangas_base_mps", 0.0),
+        global_stats=glob,
+    )
