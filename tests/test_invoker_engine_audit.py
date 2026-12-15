@@ -568,6 +568,10 @@ def test_review2_ascendancy_connectivity_and_budget_enforced():
     )
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason="Legacy saved Invoker trees relied on +85% phantom Shade Life (fixed in PR #25); awaiting PR #23 re-optimization",
+)
 def test_review3_builder_propagates_ee_variant_supports_20q_and_asc_nodes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):

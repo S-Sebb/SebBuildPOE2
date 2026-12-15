@@ -75,11 +75,14 @@ class HitSourceFlags:
     can_blind: bool = True
     can_grant_unbound_fury: bool = True
     is_player: bool = True
+    is_shade: bool = False
     source_skill: str | None = None
 
 
 DEFAULT_PLAYER_FLAGS: HitSourceFlags = HitSourceFlags()
-SHADE_HIT_FLAGS: HitSourceFlags = HitSourceFlags(is_player=False, can_grant_unbound_fury=False, source_skill="shade")
+#: Shade Echoes/Dashes are actor-distinct (`is_player=False, is_shade=True`) while preserving their originating skill
+#: provenance via `source_skill` (`data/poe2db_1.0/Shade.txt:252`, `Shadow_Assault.txt:40-49`).
+SHADE_HIT_FLAGS: HitSourceFlags = HitSourceFlags(is_player=False, is_shade=True, can_grant_unbound_fury=False)
 ELEMENTAL_EXPRESSION_FLAGS: HitSourceFlags = HitSourceFlags(
     is_player=True, can_bleed=False, source_skill="elemental_expression"
 )
@@ -188,12 +191,13 @@ class AilmentTracker:
     blind_dur: float = BLIND_BASE_DURATION_S
     use_unbound: bool = False
     has_ice_bite2: bool = False
-    #: Optional skill identifier restricting `Ice Bite` buff triggers strictly to Freezes inflicted by the supported skill
-    #: (`data/poe2db_1.0/Ice_Bite_II.txt:65-88`). When `None`, preserves backward-compatible behavior for legacy callers.
-    ice_bite_source_skill: str | None = None
     has_harness: bool = False
     track_echoing: bool = True
     track_crit_8s: bool = True
+    #: Optional keyword-only skill identifier restricting `Ice Bite` buff triggers strictly to Freezes inflicted by the
+    #: supported skill (`data/poe2db_1.0/Ice_Bite_II.txt:65-88`). Kept `kw_only=True` so positional `AilmentTracker`
+    #: construction never shifts, and defaulting to `None` preserves backward compatibility for legacy callers.
+    ice_bite_source_skill: str | None = field(default=None, kw_only=True)
 
     # Dynamic combat state
     unb_fury: float = 0.0
@@ -668,8 +672,13 @@ class AilmentTracker:
         in_steady: bool = False,
         p_hit_crit: float = 0.0,
         player_source_skill: str | None = None,
+        shade_source_skill: str | None = None,
     ) -> None:
-        """Backward-compatible Invoker `(n, tot, cold, fire, light)` player + Shade batch hit interface."""
+        """Backward-compatible Invoker `(n, tot, cold, fire, light)` player + Shade batch hit interface.
+
+        Per `data/poe2db_1.0/Shade.txt:252` & `Shadow_Assault.txt:40-49`, Shade Echoes/Dashes belong to the originating
+        skill being performed, so `shade_group` inherits `player_source_skill` unless `shade_source_skill` is given.
+        """
         pn, ptot, pcold, pfire, plight = player_group
         if pn > 0 and ptot > 0.0:
             self._on_hit_group_pos(
@@ -690,6 +699,7 @@ class AilmentTracker:
             )
         if shade_group is not None and shade_group[0] > 0 and shade_group[1] > 0.0:
             sn, stot, scold, sfire, slight = shade_group
+            eff_shade_source = shade_source_skill if shade_source_skill is not None else player_source_skill
             self._on_hit_group_pos(
                 now_t,
                 sn,
@@ -704,7 +714,7 @@ class AilmentTracker:
                 0.0,
                 None,
                 False,
-                SHADE_HIT_FLAGS.source_skill,
+                eff_shade_source,
             )
 
     def on_elemental_expression_hit(

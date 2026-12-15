@@ -6,15 +6,24 @@ Scans ALL 5,593 nodes in `data/reference/tree-1.0.0.json` under both `INVOKER_DA
      into player defence/offence/sustain/utility pools (e.g. `Dissimulation`, `Substitution`, `Shade Life`,
      `Witchbane`).
   2. Sign flips where `reduced`/`less`/penalty lines emit positive player buff stats (e.g. `Vastiri Storm`,
-     `Convalescence`, `Reduced Spirit`, `Strike Twice`, `Heavy Snows`, `Bone Armour`).
-  3. Unconditional keystone/multiplier conflation (e.g. `Primal Hunger` `100% more Maximum Rage` + `No Rage effect`,
-     `Sudden Infuriation`, `Fleshcrafting`, `Enhanced Barrier`).
-  4. Profile capability regressions (`MAA_2H_SWORD_PROFILE` Evasion parsing on nodes `1276` & `45394`).
-  5. `Ice Bite` freeze source-skill misattribution in `core.sustain_combat.AilmentTracker`.
+     `Convalescence`, `Reduced Spirit`, `Strike Twice`, `Heavy Snows`, `Bone Armour`, `Heavy Buffer`,
+     `Patient Barrier`).
+  3. Phantom equipment-local, conversion, per-stat scaling, and conditional defensive leaks (`Beastial Skin`,
+     `General's Bindings`, `Immaterial`, `Polish That Gear`, `Trained Deflection`, `Sustainable Practices`,
+     `Subterfuge Mask`, `Tolerant Equipment`, `Grace of the Ancestors`, `The Winter Owl`,
+     `Target: Cadigan's Forge`, `Lead me through Grace...`, `Defiance`, `Escape Strategy`,
+     `Careful Consideration`, `Dekhara Swiftness`, `Barrier of Venarius`, `Blade Catcher`).
+  4. Unconditional keystone/multiplier conflation (`Primal Hunger`, `Sudden Infuriation`, `Fleshcrafting`,
+     `Enhanced Barrier`, while preserving `Mysterious Lineage` `life_pct=15.0`).
+  5. Profile capability regressions (`MAA_2H_SWORD_PROFILE` Evasion parsing on nodes `1276` & `45394`).
+  6. `Ice Bite` freeze source-skill provenance, positional `AilmentTracker` compatibility, `dataclasses.replace()`,
+     and `pickle` round-trip invariants in `core.sustain_combat`.
 """
 
 from __future__ import annotations
 
+import dataclasses
+import pickle
 import re
 
 import pytest
@@ -209,13 +218,19 @@ def test_full_tree_zero_reduced_less_positive_buff_flips(profile: tp.BuildArchet
 
     assert not flips, f"{profile.name} had {len(flips)} reduced/less sign-flip leaks:\n" + "\n".join(flips)
 
-    # Explicit regression checks on newly caught nodes
+    # Explicit regression checks on downside & defensive self-protection nodes
     assert parsed["36623"].downsides.get("reduced_energy_shield_recharge_rate") == 10.0  # Convalescence
     assert "es_recharge_rate" not in parsed["36623"].sustain
-    assert parsed["42017"].downsides.get("less_spirit") == 25.0  # Reduced Spirit
+    # Reduced Spirit (42017): additive reduced_spirit stays distinct from multiplicative less_spirit!
+    assert parsed["42017"].downsides.get("reduced_spirit") == 25.0
+    assert "less_spirit" not in parsed["42017"].downsides
     assert "spirit_flat" not in parsed["42017"].sustain
     assert parsed["33229"].downsides.get("lose_defiler_on_phys_hit") == 1.0  # Bone Armour
     assert "inc_phys" not in parsed["33229"].offence
+    assert parsed["27491"].downsides.get("damage_bypasses_es_pct") == 5.0  # Heavy Buffer
+    assert parsed["27491"].defence.get("es_pct") == 40.0
+    assert parsed["62230"].downsides.get("slower_es_recharge_start") == 20.0  # Patient Barrier
+    assert "es_recharge_rate" not in parsed["62230"].sustain
     assert parsed["35618"].defence.get("freeze_on_you_red") == 25.0  # Cold Coat
     assert "ailment_dur_inc" not in parsed["35618"].offence
     assert parsed["60464"].defence.get("ignite_on_you_red") == 25.0  # Fan the Flames
@@ -226,10 +241,100 @@ def test_full_tree_zero_reduced_less_positive_buff_flips(profile: tp.BuildArchet
     assert "life_pct" not in parsed["21164"].defence
     assert parsed["44299"].defence.get("life_to_es_conv_pct") == 5.0  # Enhanced Barrier
     assert "life_pct" not in parsed["44299"].defence
+    # Mysterious Lineage (12000): preserve player life contribution (`life_pct=15.0`)
+    assert parsed["12000"].defence.get("life_pct") == 15.0
 
 
-def test_maa_profile_evasion_parsing_on_ascendancy_nodes() -> None:
-    """MAA_2H_SWORD_PROFILE enables Evasion parsing so nodes 1276 & 45394 emit armour_pct=15 and evasion_pct=15."""
+@pytest.mark.parametrize("profile", PROFILES, ids=["invoker", "maa"])
+def test_phantom_defensive_equipment_local_and_conditional_mappings(profile: tp.BuildArchetypeProfile) -> None:
+    """Zero phantom global Armour/Evasion/ES/Deflection/Recharge/Spirit leaks on equipment-local, conversion & conditional nodes."""
+    pmap = tp.parse_tree_nodes(profile)
+
+    # 59720 Beastial Skin: 100% inc EV from Equipped Body Armour -> body_ev_pct=100 ONLY (never global armour_pct/evasion_pct!)
+    bs = pmap["59720"]
+    assert bs.defence.get("body_ev_pct") == 100.0
+    assert "armour_pct" not in bs.defence
+    assert "evasion_pct" not in bs.defence
+
+    # 5728 Ancient Aegis, 1823 Illuminated Crown: slot-local, never global armour_pct/es_pct!
+    assert pmap["5728"].defence.get("body_es_pct") == 60.0
+    assert "armour_pct" not in pmap["5728"].defence
+    assert "es_pct" not in pmap["5728"].defence
+    assert pmap["1823"].defence.get("helm_es_pct") == 70.0
+    assert "es_pct" not in pmap["1823"].defence
+
+    # 17150 General's Bindings: Gain 8% of Evasion Rating as extra Armour -> conversion key ONLY!
+    gb = pmap["17150"]
+    assert gb.defence.get("ev_as_extra_armour") == 8.0
+    assert "armour_pct" not in gb.defence
+    assert "evasion_pct" not in gb.defence
+
+    # 19156 Immaterial: conditional EV after ES Recharge start -> conditionals, NEVER sustain.es_recharge_rate!
+    imm = pmap["19156"]
+    assert imm.conditionals.get("evasion_if_es_recharge_2s") == 50.0
+    assert "es_recharge_rate" not in imm.sustain
+    assert imm.defence.get("evasion_while_has_es") == 30.0
+
+    # 52180 Trained Deflection, 42103 Enduring Deflection, 63541 Brush Off: prevent damage from deflected hits, NEVER deflect_rating_inc!
+    assert pmap["52180"].defence.get("deflect_prevent_pct") == 6.0
+    assert "deflect_rating_inc" not in pmap["52180"].defence
+    assert pmap["42103"].defence.get("deflect_prevent_pct") == 3.0
+    assert "deflect_rating_inc" not in pmap["42103"].defence
+    assert pmap["63541"].defence.get("deflect_crit_prevent_pct") == 15.0
+    assert "deflect_rating_inc" not in pmap["63541"].defence
+
+    # 40 Sustainable Practices: 60% of Evasion Rating also grants Elemental DR -> dedicated key, NEVER evasion_pct=60!
+    assert pmap["40"].defence.get("evasion_to_ele_dr_pct") == 60.0
+    assert "evasion_pct" not in pmap["40"].defence
+
+    # 55193 Subterfuge Mask: +1 EV per 1 Item ES on Equipped Helmet -> subterfuge_mask=1.0, NEVER ev_es_pct!
+    assert pmap["55193"].defence.get("subterfuge_mask") == 1.0
+    assert "evasion_pct" not in pmap["55193"].defence
+    assert "es_pct" not in pmap["55193"].defence
+
+    # 2843 Tolerant Equipment: helmet-conditional immunities in conditionals, unconditional 15% in defence
+    assert pmap["2843"].conditionals.get("helmet_armour_bleed_immune") == 1.0
+    assert pmap["2843"].conditionals.get("helmet_ev_poison_immune") == 1.0
+    assert "bleed_immune" not in pmap["2843"].defence
+    assert "poison_immune" not in pmap["2843"].defence
+    assert pmap["2843"].defence.get("evasion_pct") == 15.0
+
+    # 53185 The Winter Owl: 3% EV per 10 Int -> evasion_pct_per_10_int, NEVER flat evasion_pct=3.0!
+    assert pmap["53185"].defence.get("evasion_pct_per_10_int") == pytest.approx(3.0)
+    assert "evasion_pct" not in pmap["53185"].defence
+
+    # 15622 Target: Cadigan's Forge & 8143 Lead me through Grace...: per-body-item scaling, NEVER global ar/ev/es/spirit_flat!
+    assert pmap["15622"].defence.get("runic_ward_per_body_ar_ev") == pytest.approx(0.2)
+    assert pmap["15622"].defence.get("runic_ward_per_body_es") == pytest.approx(0.4)
+    assert "armour_pct" not in pmap["15622"].defence
+    assert "evasion_pct" not in pmap["15622"].defence
+    assert "es_pct" not in pmap["15622"].defence
+    assert pmap["8143"].sustain.get("spirit_per_body_es") == pytest.approx(1.0 / 8.0)
+    assert pmap["8143"].sustain.get("spirit_per_body_ev") == pytest.approx(1.0 / 20.0)
+    assert pmap["8143"].downsides.get("no_spirit_from_equipment") == 1.0
+    assert "spirit_flat" not in pmap["8143"].sustain
+
+    # 32354 Defiance: 80% Low Life line routed to conditionals; ONLY unconditional 20% in defence!
+    df = pmap["32354"]
+    assert df.conditionals.get("ar_ev_low_life_pct") == 80.0
+    assert df.defence.get("evasion_pct") == 20.0
+    if profile.uses_armour:
+        assert df.defence.get("armour_pct") == 20.0
+
+    # 5227 Escape Strategy & 17955 Careful Consideration: conditional Hit Recently EV routed to conditionals!
+    assert pmap["5227"].conditionals.get("evasion_if_hit_recently") == 100.0
+    assert "evasion_pct" not in pmap["5227"].defence
+    assert pmap["17955"].conditionals.get("evasion_if_not_hit_recently") == 100.0
+    assert "evasion_pct" not in pmap["17955"].defence
+
+    # 50062 Barrier of Venarius: Defend with 120% of Armour -> defend_with_armour_pct, NEVER phantom es_pct=140!
+    assert pmap["50062"].defence.get("defend_with_armour_pct") == 120.0
+    assert pmap["50062"].defence.get("es_pct") == 20.0
+    assert "armour_pct" not in pmap["50062"].defence
+
+
+def test_maa_profile_evasion_and_armour_conversion_nodes() -> None:
+    """MAA_2H_SWORD_PROFILE parses Evasion on 1276 & 45394, plus Polish That Gear (44371) & Grace of the Ancestors (27704)."""
     assert tp.MAA_2H_SWORD_PROFILE.uses_evasion is True
     maa_map = tp.parse_tree_nodes(tp.MAA_2H_SWORD_PROFILE)
 
@@ -239,20 +344,38 @@ def test_maa_profile_evasion_parsing_on_ascendancy_nodes() -> None:
         assert pn.defence.get("evasion_pct") == 15.0, f"MAA node {nid} missing evasion_pct=15.0"
         assert pn.unparsed_lines == ()
 
+    # 44371 Polish That Gear: Gain Deflection Rating equal to 20% of Armour -> armour_to_deflect=20.0, NEVER ev_to_deflect!
+    ptg = maa_map["44371"]
+    assert ptg.defence.get("armour_to_deflect") == 20.0
+    assert "ev_to_deflect" not in ptg.defence
 
-def test_primal_hunger_and_vastiri_storm_invariants() -> None:
-    """Primal Hunger (37484) must not grant unconditional +100 max_rage; Vastiri Storm (40904) must not flip 30% reduced."""
+    # 27704 Grace of the Ancestors: Every Rage also grants 1% inc EV -> evasion_pct_per_rage=1.0, NEVER flat evasion_pct!
+    gota = maa_map["27704"]
+    assert gota.defence.get("evasion_pct_per_rage") == 1.0
+    assert "evasion_pct" not in gota.defence
+    assert gota.offence.get("attack_speed") == 10.0
+
+    # 32416 Sturdy Metal & 22626 Irreparable
+    assert maa_map["32416"].defence.get("body_armour_pct") == 80.0
+    assert "armour_pct" not in maa_map["32416"].defence
+    assert maa_map["22626"].utility.get("armour_break_dur_inc") == 100.0
+    assert "armour_break_inc" not in maa_map["22626"].offence
+
+
+def test_primal_hunger_vastiri_storm_and_dekhara_swiftness_invariants() -> None:
+    """Primal Hunger (37484), Vastiri Storm (40904), and Dekhara Swiftness (24387) preserve exact polarity & scope."""
     maa_map = tp.parse_tree_nodes(tp.MAA_2H_SWORD_PROFILE)
     inv_map = tp.parse_tree_nodes(tp.INVOKER_DAGGER_PROFILE)
 
-    # Primal Hunger (37484): 100% more Maximum Rage + No Rage effect -> NO unconditional flat max_rage=100!
+    # Primal Hunger (37484): 100% more Max Rage & per-4-Rage-spent regen in conditionals + No Rage effect downside!
     ph = maa_map["37484"]
     assert ph.name == "Primal Hunger"
     assert "max_rage" not in ph.offence
     assert "max_rage" not in ph.flat_stats
+    assert "rage_regen_s" not in ph.sustain
     assert ph.conditionals.get("more_max_rage_pct") == 100.0
+    assert ph.conditionals.get("rage_regen_per_4_spent_recently") == 1.0
     assert ph.downsides.get("no_rage_effect") == 1.0
-    assert ph.sustain.get("rage_regen_s") == 1.0
 
     # Sudden Infuriation (29372): 4% chance to fill to max Rage -> NOT +4 flat max_rage!
     si = maa_map["29372"]
@@ -269,11 +392,20 @@ def test_primal_hunger_and_vastiri_storm_invariants() -> None:
     assert vs_maa.downsides.get("reduced_sand_disk_travel_distance") == 30.0
     assert vs_maa.offence.get("inc_phys") == 10.0
 
+    # Dekhara Swiftness (24387): "Sand Disks have 20% reduced Area of Effect" -> reduced_sand_disk_aoe (NEVER global reduced_area_of_effect!)
+    ds_maa = maa_map["24387"]
+    assert ds_maa.name == "Dekhara Swiftness"
+    assert ds_maa.downsides.get("reduced_sand_disk_aoe") == 20.0
+    assert "reduced_area_of_effect" not in ds_maa.downsides
+    assert ds_maa.utility.get("sand_disk_travel_distance_inc") == 20.0
+    assert ds_maa.offence.get("attack_speed") == 3.0
+
     # Invoker does not use Sand/Blood Stance -> zero Sand Disk leakage on Invoker!
     vs_inv = inv_map["40904"]
     assert "inc_aoe" not in vs_inv.flat_stats
     assert "sand_disk_aoe_inc" not in vs_inv.flat_stats
     assert vs_inv.offence.get("inc_phys") == 10.0
+    assert inv_map["24387"].downsides == {}
 
     # Unbreakable (13489) & Sanguinic Corruption (55958) bucket precision on MAA
     assert maa_map["13489"].defence.get("armour_break_taken_red") == 50.0
@@ -282,14 +414,64 @@ def test_primal_hunger_and_vastiri_storm_invariants() -> None:
     assert "corrupted_blood_red" not in maa_map["55958"].defence
 
 
-def test_ice_bite_freeze_source_skill_gating() -> None:
-    """Ice Bite II (`data/poe2db_1.0/Ice_Bite_II.txt:65-88`) activates ONLY when the supported skill freezes."""
+def test_ice_bite_freeze_source_skill_provenance_and_compatibility() -> None:
+    """Ice Bite II (`Ice_Bite_II.txt:65-88`, `Shade.txt:252`, `Shadow_Assault.txt:40-49`) provenance & API compatibility."""
+    # 0. Positional AilmentTracker construction never shifts (`ice_bite_source_skill` is kw_only=True),
+    #    and dataclasses.replace() + pickle round-trip work cleanly on both AilmentTracker & HitSourceFlags!
+    tr_pos = sc.AilmentTracker(
+        71_303.0,
+        236_905.0,
+        2.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        0.20,
+        1.0,
+        0.0,
+        1.0,
+        1.0,
+        1.0,
+        False,
+        0.0,
+        0.0,
+        1.0,
+        4.0,
+        True,  # use_unbound
+        True,  # has_ice_bite2
+        True,  # has_harness (MUST remain at its original positional index!)
+        False,  # track_echoing
+        False,  # track_crit_8s
+    )
+    assert tr_pos.use_unbound is True
+    assert tr_pos.has_ice_bite2 is True
+    assert tr_pos.has_harness is True
+    assert tr_pos.track_echoing is False
+    assert tr_pos.track_crit_8s is False
+    assert tr_pos.ice_bite_source_skill is None
+
+    tr_rep = dataclasses.replace(tr_pos, ice_bite_source_skill="shadow_assault")
+    assert tr_rep.ice_bite_source_skill == "shadow_assault"
+    assert tr_rep.has_harness is True
+    tr_unpickled = pickle.loads(pickle.dumps(tr_rep))
+    assert tr_unpickled.ice_bite_source_skill == "shadow_assault"
+    assert tr_unpickled.has_harness is True
+
+    shade_sa_flags = dataclasses.replace(sc.SHADE_HIT_FLAGS, source_skill="shadow_assault")
+    assert shade_sa_flags.is_shade is True
+    assert shade_sa_flags.is_player is False
+    assert shade_sa_flags.can_grant_unbound_fury is False
+    assert shade_sa_flags.source_skill == "shadow_assault"
+    assert pickle.loads(pickle.dumps(shade_sa_flags)) == shade_sa_flags
+    assert sc.SHADE_HIT_FLAGS.source_skill is None
+
     # 1. Unrelated triggered skill (Elemental Expression) freezes -> MUST NOT activate Ice Bite when gated!
     tr_ee = sc.AilmentTracker(
         ailment_threshold=71_303.0,
         poise_threshold=236_905.0,
         has_ice_bite2=True,
-        ice_bite_source_skill="twirling_assault",
+        ice_bite_source_skill="shadow_assault",
     )
     tr_ee.freeze_buildup = 0.99
     tr_ee.on_elemental_expression_hit(1.0, cold_dmg=500_000.0, in_steady=True)
@@ -297,7 +479,7 @@ def test_ice_bite_freeze_source_skill_gating() -> None:
     assert tr_ee.ss_freezes == 1
     assert tr_ee.ice_bite_until_t == -1.0
 
-    # 2. Unrelated skill via on_hit_group / Shade / unattributed hit -> MUST NOT activate Ice Bite when gated!
+    # 2. Unrelated skill / unattributed Shade / unattributed player hit -> MUST NOT activate Ice Bite when gated!
     for label, call_fn in (
         (
             "other_skill",
@@ -306,13 +488,23 @@ def test_ice_bite_freeze_source_skill_gating() -> None:
             ),
         ),
         (
-            "shade",
+            "unattributed_shade",
             lambda tr: tr.on_hit_group(
                 2.0, n_hits=1, total_dmg=500_000.0, cold_dmg=500_000.0, flags=sc.SHADE_HIT_FLAGS
             ),
         ),
         (
-            "unattributed",
+            "other_skill_shade",
+            lambda tr: tr.on_hits(
+                2.0,
+                player_group=(0, 0.0, 0.0, 0.0, 0.0),
+                shade_group=(2, 500_000.0, 500_000.0, 0.0, 0.0),
+                player_source_skill="shadow_assault",
+                shade_source_skill="unrelated_shade_skill",
+            ),
+        ),
+        (
+            "unattributed_player",
             lambda tr: tr.on_hit_group(2.0, n_hits=1, total_dmg=500_000.0, cold_dmg=500_000.0),
         ),
     ):
@@ -320,20 +512,21 @@ def test_ice_bite_freeze_source_skill_gating() -> None:
             ailment_threshold=71_303.0,
             poise_threshold=236_905.0,
             has_ice_bite2=True,
-            ice_bite_source_skill="twirling_assault",
+            ice_bite_source_skill="shadow_assault",
         )
         tr.freeze_buildup = 0.99
         call_fn(tr)
         assert tr.freeze_until_t == pytest.approx(6.0), f"{label} should still freeze target"
-        assert tr.ice_bite_until_t == -1.0, f"{label} must NOT trigger Ice Bite gated on twirling_assault"
+        assert tr.ice_bite_until_t == -1.0, f"{label} must NOT trigger Ice Bite gated on shadow_assault"
 
-    # 3. Matching supported skill DOES activate Ice Bite (9.0s vs Unique = 6.0s * 1.5)!
-    for label, call_fn in (
+    # 3. Matching supported skill (player hit OR Shade Dash/Echo from the same skill!) DOES activate Ice Bite (9.0s vs Unique)!
+    for label, call_fn, exp_unb_fury in (
         (
             "kwarg_source_skill",
             lambda tr: tr.on_hit_group(
-                1.0, n_hits=1, total_dmg=500_000.0, cold_dmg=500_000.0, source_skill="twirling_assault"
+                1.0, n_hits=1, total_dmg=500_000.0, cold_dmg=500_000.0, source_skill="shadow_assault"
             ),
+            6.0,
         ),
         (
             "flags_source_skill",
@@ -342,28 +535,47 @@ def test_ice_bite_freeze_source_skill_gating() -> None:
                 n_hits=1,
                 total_dmg=500_000.0,
                 cold_dmg=500_000.0,
-                flags=sc.HitSourceFlags(source_skill="twirling_assault"),
+                flags=sc.HitSourceFlags(source_skill="shadow_assault"),
             ),
+            6.0,
         ),
         (
-            "on_hits_player_source_skill",
+            "shade_flags_with_originating_skill",
+            lambda tr: tr.on_hit_group(
+                1.0,
+                n_hits=2,
+                total_dmg=500_000.0,
+                cold_dmg=500_000.0,
+                flags=dataclasses.replace(sc.SHADE_HIT_FLAGS, source_skill="shadow_assault"),
+            ),
+            0.0,  # Shade hit: actor is_shade=True / is_player=False -> 0 Unbound Fury, yet Ice Bite triggers!
+        ),
+        (
+            "on_hits_shade_inherits_originating_skill",
             lambda tr: tr.on_hits(
                 1.0,
-                player_group=(1, 500_000.0, 500_000.0, 0.0, 0.0),
-                player_source_skill="twirling_assault",
+                player_group=(1, 10_000.0, 10_000.0, 0.0, 0.0),
+                shade_group=(2, 500_000.0, 500_000.0, 0.0, 0.0),
+                player_source_skill="shadow_assault",
             ),
+            0.0,  # Shade Dash crosses Freeze threshold -> inherits shadow_assault provenance, 0 Unbound Fury!
         ),
     ):
         tr = sc.AilmentTracker(
             ailment_threshold=71_303.0,
             poise_threshold=236_905.0,
+            use_unbound=True,
             has_ice_bite2=True,
-            ice_bite_source_skill="twirling_assault",
+            ice_bite_source_skill="shadow_assault",
         )
         tr.freeze_buildup = 0.99
         call_fn(tr)
         assert tr.freeze_until_t == pytest.approx(5.0)
         assert tr.ice_bite_until_t == pytest.approx(10.0), f"{label} MUST activate Ice Bite for 9.0s"
+        if exp_unb_fury == 0.0:
+            assert tr.unb_fury == 0.0, f"{label} Shade freeze must NOT award player Unbound Fury"
+        else:
+            assert tr.unb_fury >= exp_unb_fury
 
     # 4. Backward compatibility: when ice_bite_source_skill is None (default), any freeze activates Ice Bite
     tr_legacy = sc.AilmentTracker(
