@@ -22,7 +22,5 @@ jobs:
           enable-cache: true
       - name: Install package and dev dependencies
         run: uv pip install --system -e ".[dev]"
-      - name: Run parallel test suite
-        run: pytest -n auto --dist loadscope --deselect tests/test_builds_integrity.py::test_offline_rebuilds_are_deterministic
-      - name: Run offline rebuild determinism test
-        run: pytest tests/test_builds_integrity.py::test_offline_rebuilds_are_deterministic
+      - name: Run test suite
+        run: pytest

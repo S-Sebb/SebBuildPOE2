@@ -596,33 +596,37 @@ def test_standard_rare_jewel_poe2db_validation_and_9_family_serialization_roundt
 # ---------------------------------------------------------------------------
 
 
-def test_optimize_maa_jewels_across_tiers_monotonicity_and_hard_gates(maa_ctx):
+@pytest.mark.parametrize(
+    ("tier", "prev_tier"),
+    [("early", None), ("mid", "early"), ("late", "mid"), ("chase", None)],
+)
+def test_optimize_maa_jewels_tier_monotonicity_and_gates(maa_ctx, tier: str, prev_tier: str | None):
     """optimize_maa_jewels respects tier budgets, hard gates, and preserves monotonic prior_stage_nodes."""
-    prior: set[str] | None = None
-    for tier in ("early", "mid", "late", "chase"):
-        t = maa_ctx["tiers"][tier]
-        d = t["data"]
-        res = opt.optimize_maa_jewels(
-            tier,
-            t["bp"],
-            d["alloc_nodes"],
-            items_override=t["items"],
-            ws2_nodes=d["weapon_set_2_nodes"],
-            ws1_nodes=d["weapon_set_1_nodes"],
-            prior_stage_nodes=prior if tier != "chase" else None,
-            allow_disconnected=True,
-            max_evals=5,
-        )
-        budget = je.TIER_JEWEL_BUDGETS[tier]
-        assert res.total_price_div <= budget.max_total_div + 1e-9
-        assert all(p <= budget.max_single_div + 1e-9 for p in res.per_jewel_prices)
-        assert res.sim_result["offense"]["sustain_detail"]["sustain_ok"] is True
-        assert res.sim_result["spirit"]["used"] <= res.sim_result["spirit"]["total"]
-        if prior is not None and tier != "chase":
-            assert prior.issubset(set(res.trimmed_alloc_nodes))
-        prior = set(d["alloc_nodes"])
+    prior = set(maa_ctx["tiers"][prev_tier]["data"]["alloc_nodes"]) if prev_tier is not None else None
+    t = maa_ctx["tiers"][tier]
+    d = t["data"]
+    res = opt.optimize_maa_jewels(
+        tier,
+        t["bp"],
+        d["alloc_nodes"],
+        items_override=t["items"],
+        ws2_nodes=d["weapon_set_2_nodes"],
+        ws1_nodes=d["weapon_set_1_nodes"],
+        prior_stage_nodes=prior,
+        allow_disconnected=True,
+        max_evals=5,
+    )
+    budget = je.TIER_JEWEL_BUDGETS[tier]
+    assert res.total_price_div <= budget.max_total_div + 1e-9
+    assert all(p <= budget.max_single_div + 1e-9 for p in res.per_jewel_prices)
+    assert res.sim_result["offense"]["sustain_detail"]["sustain_ok"] is True
+    assert res.sim_result["spirit"]["used"] <= res.sim_result["spirit"]["total"]
+    if prior is not None:
+        assert prior.issubset(set(res.trimmed_alloc_nodes))
 
-    # Hard-gate failure: impossibly low resistances -> MUST raise RuntimeError, NEVER bypass hard gates!
+
+def test_optimize_maa_jewels_hard_gate_rejection(maa_ctx):
+    """Hard-gate failure: impossibly low resistances MUST raise RuntimeError, NEVER bypass hard gates."""
     t_early = maa_ctx["tiers"]["early"]
     d_e = t_early["data"]
     stripped_items = [
