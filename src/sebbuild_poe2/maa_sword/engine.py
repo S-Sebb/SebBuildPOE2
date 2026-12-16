@@ -1682,17 +1682,21 @@ def _compute_stage_attr_requirements(
 
     act_s = act_d = act_i = 0
     sbar_for_pool: list[tuple[str, tuple[str, ...]]] = []
+    lv_caps: dict[str, int] = {}
     for sk, glv, sups in entries:
         req = GM.get_gem_meta(sk).req_at_level(glv)
         act_s = max(act_s, int(req.req_str))
         act_d = max(act_d, int(req.req_dex))
         act_i = max(act_i, int(req.req_int))
         sbar_for_pool.append((sk, sups))
+        lv_caps[sk] = max(lv_caps.get(sk, 0), int(glv))
     gs, gd, gi = GM.calc_global_support_reqs(sbar_for_pool)
+    char_lv_req = M.TIER_LEVELS[tier_norm.capitalize()]
+    ps, pd, pi = GM.calc_per_skill_support_reqs(sbar_for_pool, char_lv_req, level_caps=lv_caps)
     return (
-        max(int(agg["req_str"]), act_s, int(gs)),
-        max(int(agg["req_dex"]), act_d, int(gd)),
-        max(int(agg["req_int"]), act_i, int(gi)),
+        max(int(agg["req_str"]), act_s, int(gs), int(ps)),
+        max(int(agg["req_dex"]), act_d, int(gd), int(pd)),
+        max(int(agg["req_int"]), act_i, int(gi), int(pi)),
     )
 
 
