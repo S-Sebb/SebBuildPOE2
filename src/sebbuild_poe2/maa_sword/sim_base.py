@@ -169,6 +169,7 @@ _BASE_STAT_KEYS: tuple[str, ...] = (
     "inc_as",
     "inc_skill_speed",
     "inc_acc",
+    "flat_acc",
     "inc_aoe",
     "inc_ms",
     "inc_cdr",
@@ -178,6 +179,7 @@ _BASE_STAT_KEYS: tuple[str, ...] = (
     "frenzy_dmg_8s",
     "frenzy_speed_8s",
     "max_rage",
+    "glory_recent_max_rage",
     "rage_on_melee_hit",
     "life_regen_pct",
     "life_regen_flat",
@@ -185,6 +187,7 @@ _BASE_STAT_KEYS: tuple[str, ...] = (
     "inc_life_recovery_rate",
     "inc_flask_life_recovery_rate",
     "inc_life_leeched",
+    "inc_mana_leeched",
     "mana_regen_pct",
     "mana_cost_eff",
     "mana_cost_red",
@@ -244,6 +247,7 @@ _CORE_OFFENCE_MAP: dict[str, str] = {
     "warcry_speed": "warcry_speed",
     "crit_chance_inc": "inc_crit",
     "acc_pct": "inc_acc",
+    "acc_flat": "flat_acc",
     "frenzy_dmg_8s": "frenzy_dmg_8s",
     "frenzy_speed_8s": "frenzy_speed_8s",
     "dmg_per_recent_warcry": "dmg_per_recent_warcry",
@@ -363,6 +367,14 @@ _RE_CRIT_DMG = re.compile(
 )
 _RE_LIFE_REC = re.compile(r"(\d+(?:\.\d+)?)% increased Life Recovery rate", re.IGNORECASE)
 _RE_LIFE_LEECHED = re.compile(r"(\d+(?:\.\d+)?)% increased amount of Life Leeched", re.IGNORECASE)
+_RE_MANA_LEECHED = re.compile(r"(\d+(?:\.\d+)?)% increased amount of Mana Leeched", re.IGNORECASE)
+_RE_FLAT_ACC = re.compile(r"\+(\d+(?:\.\d+)?) to Accuracy Rating", re.IGNORECASE)
+_RE_GLORY_MAX_RAGE = re.compile(
+    r"\+(\d+(?:\.\d+)?) maximum Rage if you've used a Skill that Requires Glory in the past 20 seconds", re.IGNORECASE
+)
+_RE_ELE_SKILL_AS = re.compile(
+    r"(\d+(?:\.\d+)?)% increased Attack(?: and Cast)? Speed with (?:Lightning|Cold|Fire|Chaos) Skills", re.IGNORECASE
+)
 _RE_LIFE_REGEN_PCT = re.compile(r"Regenerate (\d+(?:\.\d+)?)% of maximum Life per second", re.IGNORECASE)
 _RE_INC_LIFE_REGEN_RATE = re.compile(r"(\d+(?:\.\d+)?)% increased Life Regeneration rate", re.IGNORECASE)
 _RE_RED_LIFE_REGEN_RATE = re.compile(r"(\d+(?:\.\d+)?)% reduced Life Regeneration rate", re.IGNORECASE)
@@ -628,6 +640,23 @@ def _parse_maa_node_deltas_cached(
                 continue
             if m := _RE_LIFE_LEECHED.fullmatch(s):
                 scaled["inc_life_leeched"] = scaled.get("inc_life_leeched", 0.0) + float(m.group(1))
+                continue
+            if m := _RE_MANA_LEECHED.fullmatch(s):
+                scaled["inc_mana_leeched"] = scaled.get("inc_mana_leeched", 0.0) + float(m.group(1))
+                continue
+            if "allies" not in sl and "minion" not in sl and (m := _RE_FLAT_ACC.fullmatch(s)):
+                # Only add if not already populated via _CORE_OFFENCE_MAP["acc_flat"]
+                if "acc_flat" not in pn.offence:
+                    scaled["flat_acc"] = scaled.get("flat_acc", 0.0) + float(m.group(1))
+                continue
+            if m := _RE_GLORY_MAX_RAGE.fullmatch(s):
+                scaled["glory_recent_max_rage"] = scaled.get("glory_recent_max_rage", 0.0) + float(m.group(1))
+                continue
+            if m := _RE_ELE_SKILL_AS.fullmatch(s):
+                # Scope leak guard (nodes 27875 General Electric, 13738 Lightning Quick, 53266, 17024, 13576):
+                # Strip Elemental-Skill-only Attack Speed that core.tree_parser placed in generic attack_speed!
+                if "attack_speed" in pn.offence:
+                    scaled["inc_as"] = max(0.0, scaled.get("inc_as", 0.0) - float(m.group(1)))
                 continue
             if m := _RE_LIFE_REGEN_PCT.fullmatch(s):
                 scaled["life_regen_pct"] = scaled.get("life_regen_pct", 0.0) + float(m.group(1))

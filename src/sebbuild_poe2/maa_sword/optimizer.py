@@ -274,11 +274,43 @@ def find_connected_ws1_clear_split(
                 dq.append(nb)
 
     _clear_val_cache: dict[str, float] = {}
+    _DEAD_WS1_TERMS = (
+        "projectile",
+        "bow",
+        "crossbow",
+        "chain",
+        "spell",
+        "minion",
+        "totem",
+        "wand",
+        "trap",
+        "mine",
+        "staff",
+    )
+
+    def _is_dead_ws1_node(nid: str) -> bool:
+        pn = parsed_map.get(nid)
+        if (
+            pn is not None
+            and pn.kind == "notable"
+            and TA.classify_node_relevance(pn, prof, node_id=str(nid)).status == "architectural_miss"
+        ):
+            return True
+        raw_stats = tg.eff_nodes.get(nid, {}).get("stats") or ()
+        if raw_stats and not _is_attr_node(nid, tg.eff_nodes):
+            # Reject nodes whose lines are exclusively projectile/bow/spell/minion scoped!
+            low_lines = [str(s).lower() for s in raw_stats]
+            if all(any(t in ln for t in _DEAD_WS1_TERMS) for ln in low_lines):
+                return True
+        return False
 
     def _clear_node_value(nid: str) -> float:
         cached = _clear_val_cache.get(nid)
         if cached is not None:
             return cached
+        if _is_dead_ws1_node(nid):
+            _clear_val_cache[nid] = -20.0
+            return -20.0
         st, _ = v4.parse_v3_passive_stats([nid], tg.eff_nodes)
         ms_v = st["inc_ms"] * 1.8 + st["killed_recently_ms"] * 1.1
         aoe_v = st["inc_aoe"] * 0.35 + st["killed_recently_aoe"] * 0.25
@@ -337,6 +369,9 @@ def find_connected_ws1_clear_split(
                 path.append(cur_n)
                 cur_n = p_cur[cur_n]
             if not path or len(path) > rem:
+                continue
+            # Never route WS1 through dead Projectile/Spell/Minion branches!
+            if any(_is_dead_ws1_node(x) for x in path):
                 continue
             val = sum(_clear_node_value(x) for x in path)
             ratio = val / len(path)
@@ -548,14 +583,29 @@ def assert_survivability_floors_met(res: dict, tier: str | None = None) -> None:
         raise ValueError("Survivability floor violation: " + "; ".join(errs))
 
 
-def _maa_loadout_objective(res: dict) -> float:
-    """Honest TTK + Hard Survivability Floors + Clear DPS & Cyclone MS objective (Deep Audit 4 P0-1/P1-2).
+# Explicit documented Boss + Defence + Clear objective weights (50% Std 50/30 + 50% Exp 75/50!)
+MAA_OBJECTIVE_WEIGHTS: dict[str, float] = {
+    "std_ttk_dps": 0.425,
+    "exp_ttk_dps": 0.425,
+    "std_steady_dps": 0.075,
+    "exp_steady_dps": 0.075,
+    "life": 0.22,
+    "static_phys_mh": 0.42,
+    "static_ele_mh": 0.22,
+    "static_chaos_mh": 0.14,
+    "pack_clear_dps": 0.16,
+    "clear_cyc_ms_pct_linear": 0.005,
+}
+MAA_MAX_WORKERS: int = 12
 
-    - Optimizes **effective boss TTK DPS (`eff_dps_32m`)** (85% weight) + steady-state DPS (15% weight)
-      instead of post-ramp `steady_state_dps`, eliminating slow-ramp gimmick inflation.
-    - Enforces strong concave defence weights (Life, Phys/Ele/Chaos Max Hit) AND steep floor penalties
-      below tier survivability floors so Late/Chase are never fragile 2.8k-Life glass cannons.
-    - Gives real weight to map-clear DPS (`pack_clear_dps`) AND Cyclone spinning movement speed (`clear_cyc_ms_pct`).
+
+def _maa_loadout_objective(res: dict) -> float:
+    """Balanced Standard-Boss (50/30) + Expedition-Boss (75/50) TTK + Hard Survivability Floors + Clear/MS objective.
+
+    - Explicitly weights **50% Standard Boss (`Std 50/30`) + 50% Expedition Boss (`Exp 75/50`)**
+      (85% TTK DPS / 15% steady-state DPS -> `0.425` each TTK, `0.075` each steady), preventing
+      over-fitting to 75%-res Rakiata inversion at the expense of standard bosses.
+    - Preserves original unpenetrated `MAA_SURVIVABILITY_FLOORS` and defence/clear/MS weights.
     """
     b = res.get("bossing") or {}
     c = res.get("clearing") or {}
@@ -564,6 +614,8 @@ def _maa_loadout_objective(res: dict) -> float:
     m = res["mobility"]
     tier_k = str(res.get("tier") or "late").strip().lower()
 
+    std_ttk = max(1.0, float(b.get("std_eff_dps_32m", o["std"]["eff_dps_32m"])))
+    std_st = max(1.0, float(b.get("std_steady_state_dps", o["std"]["steady_state_dps"])))
     exp_ttk = max(1.0, float(b.get("exp_eff_dps_32m", o["exp"]["eff_dps_32m"])))
     exp_st = max(1.0, float(b.get("exp_steady_state_dps", o["exp"]["steady_state_dps"])))
     life = max(1.0, float(d["life"]))
@@ -584,15 +636,18 @@ def _maa_loadout_objective(res: dict) -> float:
     if chaos_mh < f_cmh:
         floor_pen += 2.5 * ((f_cmh - chaos_mh) / f_cmh)
 
+    w = MAA_OBJECTIVE_WEIGHTS
     return (
-        0.85 * math.log(exp_ttk)
-        + 0.15 * math.log(exp_st)
-        + 0.22 * math.log(life)
-        + 0.42 * math.log(phys_mh)
-        + 0.22 * math.log(ele_mh)
-        + 0.14 * math.log(chaos_mh)
-        + 0.16 * math.log(pack_clr)
-        + 0.005 * clear_cyc_ms
+        w["std_ttk_dps"] * math.log(std_ttk)
+        + w["exp_ttk_dps"] * math.log(exp_ttk)
+        + w["std_steady_dps"] * math.log(std_st)
+        + w["exp_steady_dps"] * math.log(exp_st)
+        + w["life"] * math.log(life)
+        + w["static_phys_mh"] * math.log(phys_mh)
+        + w["static_ele_mh"] * math.log(ele_mh)
+        + w["static_chaos_mh"] * math.log(chaos_mh)
+        + w["pack_clear_dps"] * math.log(pack_clr)
+        + w["clear_cyc_ms_pct_linear"] * clear_cyc_ms
         - floor_pen
     )
 
@@ -621,26 +676,37 @@ def search_maa_supports(
     t = tier.strip().lower()
     char_lv = M.TIER_LEVELS[t.capitalize()]
     allow_lineage = t in ("late", "chase")
+    # Detect real Blood Magic status from items / passive tree (NEVER hardcode by tier!)
+    has_bm = (
+        any(it.computed_global.get("blood_magic", 0.0) > 0.0 for it in (items_override or ()))
+        or ("51749" in set(alloc_nodes))
+        or (bp.armor_mode == "armour_bp_passive")
+    )
+    wants_impale_sup = bool(bp.lucky_phys and (not bp.use_malice_impale))
 
     # 1. Bloodied Blade & Sand Scour support candidates (Open Wound +15% Phys taken from ALL sources!)
-    if t == "early":
+    if not has_bm:
         bb_cands = [
             ("Rapid Attacks II", "Efficiency II"),
             ("Rapid Attacks II", "Open Wound", "Efficiency II"),
+            ("Rapid Attacks II", "Open Wound", "Fire Attunement"),
         ]
         ss_cands = [
             ("Rapid Attacks II", "Efficiency II"),
             ("Rapid Attacks II", "Open Wound", "Efficiency II"),
+            ("Rapid Attacks II", "Fire Attunement", "Efficiency II"),
         ]
     else:
         bb_cands = [
-            ("Rapid Attacks II", "Heft"),
             ("Rapid Attacks II", "Open Wound", "Heft"),
+            ("Rapid Attacks II", "Open Wound", "Fire Attunement"),
+            ("Rapid Attacks II", "Heft"),
             ("Rapid Attacks II", "Open Wound"),
         ]
         ss_cands = [
             ("Rapid Attacks II", "Heft"),
             ("Rapid Attacks II", "Open Wound", "Heft"),
+            ("Rapid Attacks II", "Fire Attunement", "Heft"),
         ]
 
     # 2. War Banner support candidates (Daresso's Passion 50% less Glory on Late/Chase!)
@@ -654,73 +720,185 @@ def search_maa_supports(
             ("Daresso's Passion", "Prolonged Duration II", "Magnified Area II"),
         ]
 
-    # 3. Worldcutter (5 supports) candidates
-    if t == "early":
-        wc_cands = [
-            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Heft", "Efficiency II"),
-            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Concentrated Area", "Efficiency II"),
-            ("Combo Finisher II", "Burgeon II", "Concentrated Area", "Heavy Swing", "Efficiency II"),
-            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Execute II", "Efficiency II"),
-            ("Combo Finisher II", "Close Combat II", "Concentrated Area", "Execute II", "Efficiency II"),
-            ("Combo Finisher II", "Burgeon II", "Concentrated Area", "Heft", "Efficiency II"),
-            ("Culmination II", "Burgeon II", "Close Combat II", "Concentrated Area", "Efficiency II"),
+    # 3. Cyclone (4-5 links) & Infernal Cry (2-3 links) candidates — driven by actual cast usage & Mobility/Raging Cry!
+    if not has_bm:
+        cyc_cands: list[tuple[str, ...]] = [
+            ("Magnified Area II", "Momentum", "Efficiency II", "Rage III"),
+            ("Magnified Area II", "Momentum", "Mobility", "Efficiency II", "Rage III"),
+            ("Magnified Area II", "Momentum", "Burgeon II", "Efficiency II", "Rage III"),
+            ("Magnified Area II", "Momentum", "Fire Attunement", "Mobility", "Efficiency II"),
+            ("Magnified Area II", "Momentum", "Burgeon II", "Mobility", "Efficiency II"),
         ]
-    elif t == "mid":
-        wc_cands = [
-            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Heavy Swing", "Heft"),
-            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Concentrated Area", "Heavy Swing"),
-            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Concentrated Area", "Heft"),
-            ("Combo Finisher II", "Burgeon II", "Concentrated Area", "Heavy Swing", "Execute II"),
-            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Concentrated Area", "Execute II"),
-            ("Combo Finisher II", "Close Combat II", "Concentrated Area", "Heavy Swing", "Execute II"),
-            ("Combo Finisher II", "Burgeon II", "Concentrated Area", "Brutality II", "Heavy Swing"),
-            ("Culmination II", "Burgeon II", "Close Combat II", "Concentrated Area", "Heavy Swing"),
+        icry_cands: list[tuple[str, ...]] = [
+            ("Cooldown Recovery II", "Efficiency II"),
+            ("Cooldown Recovery II", "Raging Cry", "Efficiency II"),
+            ("Cooldown Recovery II", "Tireless", "Raging Cry"),
+            ("Cooldown Recovery II", "Tireless", "Efficiency II"),
         ]
     else:
-        wc_cands = [
-            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Vorana's Siege", "Atalui's Bloodletting"),
-            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Concentrated Area", "Atalui's Bloodletting"),
-            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Concentrated Area", "Rigwald's Ferocity"),
-            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Concentrated Area", "Rakiata's Flow"),
-            ("Combo Finisher II", "Burgeon II", "Concentrated Area", "Rakiata's Flow", "Rigwald's Ferocity"),
-            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Rakiata's Flow", "Rigwald's Ferocity"),
-            ("Combo Finisher II", "Burgeon II", "Concentrated Area", "Rigwald's Ferocity", "Atalui's Bloodletting"),
-            ("Combo Finisher II", "Burgeon II", "Concentrated Area", "Heavy Swing", "Atalui's Bloodletting"),
-            ("Combo Finisher II", "Burgeon II", "Concentrated Area", "Execute II", "Rigwald's Ferocity"),
-            ("Combo Finisher II", "Burgeon II", "Concentrated Area", "Execute II", "Rakiata's Flow"),
-            ("Combo Finisher II", "Close Combat II", "Concentrated Area", "Rakiata's Flow", "Rigwald's Ferocity"),
-            ("Combo Finisher II", "Burgeon II", "Concentrated Area", "Heavy Swing", "Rakiata's Flow"),
-            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Concentrated Area", "Heavy Swing"),
-            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Concentrated Area", "Execute II"),
-            ("Combo Finisher II", "Concentrated Area", "Heavy Swing", "Rakiata's Flow", "Atalui's Bloodletting"),
-            ("Culmination II", "Burgeon II", "Concentrated Area", "Rakiata's Flow", "Rigwald's Ferocity"),
+        cyc_cands = [
+            ("Magnified Area II", "Momentum", "Burgeon II", "Rage III", "Heft"),
+            ("Magnified Area II", "Momentum", "Burgeon II", "Rage III", "Mobility"),
+            ("Magnified Area II", "Momentum", "Burgeon II", "Mobility", "Heft"),
+            ("Magnified Area II", "Momentum", "Burgeon II", "Fire Attunement", "Mobility"),
+            ("Magnified Area II", "Momentum", "Burgeon II", "Pure Brutality", "Mobility"),
+            ("Magnified Area II", "Momentum", "Burgeon II", "Brutality II", "Mobility"),
+            ("Magnified Area II", "Momentum", "Rapid Attacks II", "Mobility", "Rage III"),
+        ]
+        icry_cands = [
+            ("Cooldown Recovery II", "Tireless"),
+            ("Cooldown Recovery II", "Tireless", "Raging Cry"),
+            ("Cooldown Recovery II", "Raging Cry"),
         ]
 
-    # 4. Sandblast (3-4 supports) candidates
-    sb_cands_base = [
+    # 4. Worldcutter (5 links) dynamically generated from Priority-1 legal pools!
+    wc_pool_core = [
+        "Close Combat II",
+        "Fire Attunement",
+        "Supercritical",
+        "Heft",
+        "Heavy Swing",
+        "Pure Brutality",
+        "Brutality II",
+        "Execute II",
+        "Stoicism II",
+        "Concentrated Area",
+    ]
+    if wants_impale_sup:
+        wc_pool_core.append("Impale")
+
+    wc_cands_set: set[tuple[str, ...]] = set()
+    # Anchor 1: Combo Finisher II + Burgeon II + 3 supports (most natural synergy for 2H Worldcutter)
+    wc_seed_triples: list[tuple[str, str, str]] = [
+        ("Close Combat II", "Fire Attunement", "Supercritical"),
+        ("Close Combat II", "Fire Attunement", "Heft"),
+        ("Close Combat II", "Fire Attunement", "Heavy Swing"),
+        ("Close Combat II", "Fire Attunement", "Stoicism II"),
+        ("Close Combat II", "Supercritical", "Heavy Swing"),
+        ("Close Combat II", "Supercritical", "Heft"),
+        ("Close Combat II", "Supercritical", "Pure Brutality"),
+        ("Close Combat II", "Supercritical", "Stoicism II"),
+        ("Close Combat II", "Heavy Swing", "Heft"),
+        ("Close Combat II", "Heavy Swing", "Pure Brutality"),
+        ("Close Combat II", "Heavy Swing", "Execute II"),
+        ("Close Combat II", "Pure Brutality", "Stoicism II"),
+        ("Close Combat II", "Brutality II", "Heavy Swing"),
+        ("Close Combat II", "Concentrated Area", "Heavy Swing"),
+        ("Close Combat II", "Concentrated Area", "Heft"),
+        ("Fire Attunement", "Supercritical", "Stoicism II"),
+        ("Fire Attunement", "Supercritical", "Heavy Swing"),
+    ]
+    if not has_bm:
+        wc_seed_triples.extend(
+            [
+                ("Close Combat II", "Fire Attunement", "Efficiency II"),
+                ("Close Combat II", "Supercritical", "Efficiency II"),
+                ("Close Combat II", "Heft", "Efficiency II"),
+                ("Close Combat II", "Heavy Swing", "Efficiency II"),
+                ("Close Combat II", "Concentrated Area", "Efficiency II"),
+                ("Fire Attunement", "Supercritical", "Efficiency II"),
+                ("Fire Attunement", "Stoicism II", "Efficiency II"),
+            ]
+        )
+    if wants_impale_sup:
+        wc_seed_triples.extend(
+            [
+                ("Close Combat II", "Heft", "Impale"),
+                ("Close Combat II", "Supercritical", "Impale"),
+                ("Close Combat II", "Pure Brutality", "Impale"),
+                ("Supercritical", "Heavy Swing", "Impale"),
+            ]
+        )
+    if allow_lineage:
+        wc_seed_triples.extend(
+            [
+                ("Rakiata's Flow", "Fire Attunement", "Close Combat II"),
+                ("Rakiata's Flow", "Fire Attunement", "Supercritical"),
+                ("Rakiata's Flow", "Fire Attunement", "Stoicism II"),
+                ("Rakiata's Flow", "Fire Attunement", "Elemental Armament II"),
+                ("Rakiata's Flow", "Close Combat II", "Supercritical"),
+                ("Rakiata's Flow", "Close Combat II", "Rigwald's Ferocity"),
+                ("Rakiata's Flow", "Fire Attunement", "Rigwald's Ferocity"),
+                ("Rakiata's Flow", "Fire Attunement", "Atalui's Bloodletting"),
+                ("Rakiata's Flow", "Fire Attunement", "Vorana's Siege"),
+                ("Rakiata's Flow", "Supercritical", "Vorana's Siege"),
+                ("Rakiata's Flow", "Supercritical", "Rigwald's Ferocity"),
+                ("Rakiata's Flow", "Concentrated Area", "Rigwald's Ferocity"),
+                ("Close Combat II", "Vorana's Siege", "Atalui's Bloodletting"),
+                ("Close Combat II", "Supercritical", "Atalui's Bloodletting"),
+                ("Close Combat II", "Supercritical", "Rigwald's Ferocity"),
+                ("Close Combat II", "Supercritical", "Vorana's Siege"),
+                ("Close Combat II", "Pure Brutality", "Atalui's Bloodletting"),
+                ("Close Combat II", "Heavy Swing", "Atalui's Bloodletting"),
+                ("Close Combat II", "Fire Attunement", "Atalui's Bloodletting"),
+                ("Close Combat II", "Silas' Hunger", "Supercritical"),
+                ("Supercritical", "Pure Brutality", "Atalui's Bloodletting"),
+                ("Supercritical", "Vorana's Siege", "Rigwald's Ferocity"),
+                ("Fire Attunement", "Vorana's Siege", "Rigwald's Ferocity"),
+            ]
+        )
+        if wants_impale_sup:
+            wc_seed_triples.extend(
+                [
+                    ("Rakiata's Flow", "Fire Attunement", "Impale"),
+                    ("Close Combat II", "Atalui's Bloodletting", "Impale"),
+                    ("Supercritical", "Rigwald's Ferocity", "Impale"),
+                ]
+            )
+    for a, b, c in wc_seed_triples:
+        wc_cands_set.add(("Combo Finisher II", "Burgeon II", a, b, c))
+    # Also test Culmination II & non-Burgeon 5-links so we never assume Combo Finisher II + Burgeon II blindly!
+    wc_cands_set.add(("Culmination II", "Burgeon II", "Close Combat II", "Fire Attunement", "Supercritical"))
+    if allow_lineage:
+        wc_cands_set.add(("Culmination II", "Burgeon II", "Rakiata's Flow", "Fire Attunement", "Rigwald's Ferocity"))
+        wc_cands_set.add(
+            ("Combo Finisher II", "Rakiata's Flow", "Fire Attunement", "Supercritical", "Rigwald's Ferocity")
+        )
+        wc_cands_set.add(
+            ("Combo Finisher II", "Close Combat II", "Supercritical", "Vorana's Siege", "Atalui's Bloodletting")
+        )
+    wc_cands = sorted(wc_cands_set)
+
+    # 5. Sandblast (3-4 links) candidates
+    sb_cands_base: list[tuple[str, ...]] = [
         ("Close Combat II", "Heft", "Magnified Area II"),
+        ("Close Combat II", "Supercritical", "Heavy Swing", "Heft"),
+        ("Close Combat II", "Supercritical", "Pure Brutality", "Heavy Swing"),
+        ("Close Combat II", "Supercritical", "Fire Attunement", "Stoicism II"),
+        ("Close Combat II", "Fire Attunement", "Heavy Swing", "Stoicism II"),
+        ("Close Combat II", "Pure Brutality", "Heavy Swing", "Execute II"),
+        ("Close Combat II", "Brutality II", "Heavy Swing", "Supercritical"),
+        ("Close Combat II", "Heavy Swing", "Heft", "Stoicism II"),
         ("Close Combat II", "Concentrated Area", "Heavy Swing", "Heft"),
         ("Close Combat II", "Concentrated Area", "Heavy Swing", "Execute II"),
-        ("Close Combat II", "Concentrated Area", "Brutality II", "Heavy Swing"),
-        ("Concentrated Area", "Heavy Swing", "Brutality II", "Execute II"),
-        ("Close Combat II", "Concentrated Area", "Heft", "Execute II"),
     ]
+    if not has_bm:
+        sb_cands_base.extend(
+            [
+                ("Close Combat II", "Supercritical", "Fire Attunement", "Efficiency II"),
+                ("Close Combat II", "Heavy Swing", "Heft", "Efficiency II"),
+            ]
+        )
     if allow_lineage:
         sb_cands_base.extend(
             [
-                ("Close Combat II", "Concentrated Area", "Heavy Swing", "Atalui's Bloodletting"),
-                ("Close Combat II", "Concentrated Area", "Heavy Swing", "Rigwald's Ferocity"),
-                ("Close Combat II", "Concentrated Area", "Heavy Swing", "Rakiata's Flow"),
+                ("Close Combat II", "Supercritical", "Heavy Swing", "Atalui's Bloodletting"),
+                ("Close Combat II", "Supercritical", "Heavy Swing", "Rigwald's Ferocity"),
+                ("Close Combat II", "Supercritical", "Heavy Swing", "Vorana's Siege"),
+                ("Close Combat II", "Fire Attunement", "Stoicism II", "Vorana's Siege"),
+                ("Close Combat II", "Pure Brutality", "Heavy Swing", "Atalui's Bloodletting"),
             ]
         )
 
-    def _is_bar_legal(wc_s, sb_s, bb_s, ss_s, wb_s) -> bool:
+    def _is_bar_legal(wc_s, sb_s, bb_s, ss_s, wb_s, cyc_s, icry_s) -> bool:
         bar = [
             ("Worldcutter", list(wc_s)),
             ("Sandblast", list(sb_s)),
             ("Bloodied Blade", list(bb_s)),
             ("Sand Scour", list(ss_s)),
             ("War Banner", list(wb_s)),
+            ("Cyclone", list(cyc_s)),
+            ("Infernal Cry", list(icry_s)),
         ]
         if not allow_lineage:
             for _, slist in bar:
@@ -730,8 +908,8 @@ def search_maa_supports(
         errs = GM.validate_skill_bar_legality(bar, char_lv=char_lv, max_lineage_count=1)
         return len(errs) == 0
 
-    def _eval_cfg(wc_s, sb_s, bb_s, ss_s, wb_s) -> tuple[float, dict | None]:
-        if not _is_bar_legal(wc_s, sb_s, bb_s, ss_s, wb_s):
+    def _eval_cfg(wc_s, sb_s, bb_s, ss_s, wb_s, cyc_s, icry_s) -> tuple[float, dict | None]:
+        if not _is_bar_legal(wc_s, sb_s, bb_s, ss_s, wb_s, cyc_s, icry_s):
             return -1e18, None
         bp_try = dataclasses.replace(
             bp,
@@ -740,6 +918,8 @@ def search_maa_supports(
             bb_supports=bb_s,
             ss_supports=ss_s,
             wb_supports=wb_s,
+            cyc_supports=cyc_s,
+            icry_supports=icry_s,
             chase_use_atalui=("Atalui's Bloodletting" in wc_s),
         )
         try:
@@ -766,11 +946,7 @@ def search_maa_supports(
 
     eval_cache: dict[tuple, tuple[float, dict | None]] = {}
 
-    def _eval_batch(
-        cfgs: list[tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...], tuple[str, ...], tuple[str, ...]]],
-    ) -> list[
-        tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...], tuple[str, ...], tuple[str, ...], float, dict | None]
-    ]:
+    def _eval_batch(cfgs: list[tuple]) -> list[tuple]:
         to_run: list[tuple[int, tuple]] = []
         for idx_c, cfg in enumerate(cfgs):
             if cfg in eval_cache:
@@ -791,6 +967,8 @@ def search_maa_supports(
                             bb_supports=cfg[2],
                             ss_supports=cfg[3],
                             wb_supports=cfg[4],
+                            cyc_supports=cfg[5],
+                            icry_supports=cfg[6],
                             chase_use_atalui=("Atalui's Bloodletting" in cfg[0]),
                         ),
                         t,
@@ -815,31 +993,71 @@ def search_maa_supports(
                     eval_cache[cfg] = _eval_cfg(*cfg)
         return [(*cfg, eval_cache[cfg][0], eval_cache[cfg][1]) for cfg in cfgs]
 
-    # Coordinate-ascent search over (bb/ss, wb, wc, sb) with 2 full sweeps -> fast & thorough!
+    # Coordinate-ascent search over all 7 active skills:
+    # Sweep 1 searches full candidate pools per skill; Sweep 2 re-checks top-ranked candidates jointly!
     best_bb = bb_cands[0]
     best_ss = ss_cands[0]
     best_wb = wb_cands[-1]
     best_wc = wc_cands[0]
     best_sb = sb_cands_base[0]
-    best_sc, best_res = _eval_cfg(best_wc, best_sb, best_bb, best_ss, best_wb)
-    eval_cache[(best_wc, best_sb, best_bb, best_ss, best_wb)] = (best_sc, best_res)
+    best_cyc = cyc_cands[0]
+    best_icry = icry_cands[0]
+    best_sc, best_res = _eval_cfg(best_wc, best_sb, best_bb, best_ss, best_wb, best_cyc, best_icry)
+    eval_cache[(best_wc, best_sb, best_bb, best_ss, best_wb, best_cyc, best_icry)] = (best_sc, best_res)
 
-    for _sweep in range(2):
-        # Sweep Worldcutter + War Banner jointly
-        wb_wc_batch = [(wc_s, best_sb, best_bb, best_ss, wb_s) for wb_s in wb_cands for wc_s in wc_cands]
-        for wc_s, _, _, _, wb_s, sc, r in _eval_batch(wb_wc_batch):
-            if sc > best_sc and r is not None:
-                best_sc, best_res, best_wc, best_wb = sc, r, wc_s, wb_s
-        # Sweep Bloodied Blade + Sand Scour (Open Wound)
-        bb_ss_batch = [(best_wc, best_sb, bb_s, ss_s, best_wb) for bb_s in bb_cands for ss_s in ss_cands]
-        for _, _, bb_s, ss_s, _, sc, r in _eval_batch(bb_ss_batch):
-            if sc > best_sc and r is not None:
-                best_sc, best_res, best_bb, best_ss = sc, r, bb_s, ss_s
-        # Sweep Sandblast (respecting Lineage uniqueness against winning WC/WB!)
-        sb_batch = [(best_wc, sb_s, best_bb, best_ss, best_wb) for sb_s in sb_cands_base]
-        for _, sb_s, _, _, _, sc, r in _eval_batch(sb_batch):
-            if sc > best_sc and r is not None:
-                best_sc, best_res, best_sb = sc, r, sb_s
+    # 1. Sweep War Banner (independent of WC since Daresso's Passion is War Banner-only!)
+    wb_batch = [(best_wc, best_sb, best_bb, best_ss, wb_s, best_cyc, best_icry) for wb_s in wb_cands]
+    for _, _, _, _, wb_s, _, _, sc, r in _eval_batch(wb_batch):
+        if sc > best_sc and r is not None:
+            best_sc, best_res, best_wb = sc, r, wb_s
+
+    # 2. Sweep full Worldcutter candidate pool
+    wc_batch = [(wc_s, best_sb, best_bb, best_ss, best_wb, best_cyc, best_icry) for wc_s in wc_cands]
+    wc_ranked: list[tuple[float, tuple[str, ...]]] = []
+    for wc_s, _, _, _, _, _, _, sc, r in _eval_batch(wc_batch):
+        if r is not None:
+            wc_ranked.append((sc, wc_s))
+        if sc > best_sc and r is not None:
+            best_sc, best_res, best_wc = sc, r, wc_s
+    wc_ranked.sort(key=lambda kv: -kv[0])
+    top_wc = [w for _, w in wc_ranked[:6]] or [best_wc]
+
+    # 3. Sweep Cyclone & Infernal Cry separately (Mobility / Raging Cry / Tireless / Burgeon / Fire Attunement)
+    cyc_batch = [(best_wc, best_sb, best_bb, best_ss, best_wb, cyc_s, best_icry) for cyc_s in cyc_cands]
+    for _, _, _, _, _, cyc_s, _, sc, r in _eval_batch(cyc_batch):
+        if sc > best_sc and r is not None:
+            best_sc, best_res, best_cyc = sc, r, cyc_s
+    ic_batch = [(best_wc, best_sb, best_bb, best_ss, best_wb, best_cyc, ic_s) for ic_s in icry_cands]
+    for _, _, _, _, _, _, ic_s, sc, r in _eval_batch(ic_batch):
+        if sc > best_sc and r is not None:
+            best_sc, best_res, best_icry = sc, r, ic_s
+
+    # 4. Sweep Bloodied Blade & Sand Scour (Open Wound / Fire Attunement / Heft)
+    bb_batch = [(best_wc, best_sb, bb_s, best_ss, best_wb, best_cyc, best_icry) for bb_s in bb_cands]
+    for _, _, bb_s, _, _, _, _, sc, r in _eval_batch(bb_batch):
+        if sc > best_sc and r is not None:
+            best_sc, best_res, best_bb = sc, r, bb_s
+    ss_batch = [(best_wc, best_sb, best_bb, ss_s, best_wb, best_cyc, best_icry) for ss_s in ss_cands]
+    for _, _, _, ss_s, _, _, _, sc, r in _eval_batch(ss_batch):
+        if sc > best_sc and r is not None:
+            best_sc, best_res, best_ss = sc, r, ss_s
+
+    # 5. Sweep Sandblast (respecting Lineage uniqueness against winning WC!)
+    sb_batch = [(best_wc, sb_s, best_bb, best_ss, best_wb, best_cyc, best_icry) for sb_s in sb_cands_base]
+    sb_ranked: list[tuple[float, tuple[str, ...]]] = []
+    for _, sb_s, _, _, _, _, _, sc, r in _eval_batch(sb_batch):
+        if r is not None:
+            sb_ranked.append((sc, sb_s))
+        if sc > best_sc and r is not None:
+            best_sc, best_res, best_sb = sc, r, sb_s
+    sb_ranked.sort(key=lambda kv: -kv[0])
+    top_sb = [s for _, s in sb_ranked[:4]] or [best_sb]
+
+    # 6. Joint top-WC x top-SB cross-check (catches Lineage swap between WC & SB, e.g. Atalui/Rigwald/Vorana!)
+    joint_batch = [(wc_s, sb_s, best_bb, best_ss, best_wb, best_cyc, best_icry) for wc_s in top_wc for sb_s in top_sb]
+    for wc_s, sb_s, _, _, _, _, _, sc, r in _eval_batch(joint_batch):
+        if sc > best_sc and r is not None:
+            best_sc, best_res, best_wc, best_sb = sc, r, wc_s, sb_s
 
     if best_res is None:
         raise RuntimeError(f"search_maa_supports: no legal sustaining support combo found for tier={tier!r}")
@@ -850,6 +1068,8 @@ def search_maa_supports(
             "Bloodied Blade": best_bb,
             "Sand Scour": best_ss,
             "War Banner": best_wb,
+            "Cyclone": best_cyc,
+            "Infernal Cry": best_icry,
         },
         best_res,
     )
@@ -1557,8 +1777,14 @@ def optimize_maa_jewels(
         base_st["cold_res"] + gg.get("cold_res", 0.0) - ele_res_pen - 75.0,
         base_st["light_res"] + gg.get("light_res", 0.0) - ele_res_pen - 75.0,
     )
-    has_blood_magic = (bp.armor_mode == "armour_bp") and (tier != "early")
-    raw_chaos_margin = base_st["chaos_res"] + gg.get("chaos_res", 0.0) - 86.0 if has_blood_magic else 999.0
+    has_blood_magic = (
+        (gg.get("blood_magic", 0.0) > 0.0) or ("51749" in alloc_set) or (bp.armor_mode == "armour_bp_passive")
+    )
+    raw_chaos_margin = (
+        base_st["chaos_res"] + gg.get("chaos_res", 0.0) - (86.0 if gg.get("blood_price_pct", 0.0) > 0.0 else 75.0)
+        if tier != "early"
+        else 999.0
+    )
     if amulet_anoint is not None:
         eff_anoint_nid = geom.resolve_anointable_notable_nid(amulet_anoint) if str(amulet_anoint).strip() else None
     else:
@@ -1580,7 +1806,7 @@ def optimize_maa_jewels(
         set(sockets)
         | set(ws2_list or ())
         | ws1_attach
-        | ({"39085"} if has_blood_magic else set())
+        | ({"51749"} if (bp.armor_mode == "armour_bp_passive" and "51749" in alloc_set) else set())
         | {str(n) for n in (prior_stage_nodes or ())}
     )
     max_droppable = 0
@@ -2249,16 +2475,20 @@ def _optimize_maa_tier_tree(
     max_passes: int = 4,
 ) -> tuple[list[str], dict]:
     """Parallel Attribute-hygiene-clean multi-pass branch/leaf swap optimizer under `_maa_loadout_objective`."""
-    has_bm = (bp.armor_mode == "armour_bp") and (tier != "early")
+    has_bm = (
+        any(it.computed_global.get("blood_magic", 0.0) > 0.0 for it in items)
+        or ("51749" in set(seed_alloc))
+        or (bp.armor_mode == "armour_bp_passive")
+    )
     cur_alloc = sorted({str(n) for n in seed_alloc}, key=int)
     budget = len(cur_alloc)
     sockets = {n for n in cur_alloc if tg.eff_nodes.get(n, {}).get("isJewelSocket")}
     extra_prot_set = {str(n) for n in extra_protected}
+    # Do NOT lock Deafening Cries (`MAA_WS2_DEAFENING_6`) or nonexistent "39085" — let tree polish freely!
     protected = (
         sockets
         | {n for n in cur_alloc if tg.eff_nodes.get(n, {}).get("isKeystone")}
-        | ({"39085"} if has_bm else set())
-        | (set(v4.MAA_WS2_DEAFENING_6) if bp.boss_all_ws2 else set())
+        | ({"51749"} if (bp.armor_mode == "armour_bp_passive" and "51749" in cur_alloc) else set())
         | extra_prot_set
     )
     cur_alloc = _cleanup_non_travel_attrs(
@@ -2287,8 +2517,7 @@ def _optimize_maa_tier_tree(
         prot_now = (
             {n for n in cur_set if tg.eff_nodes.get(n, {}).get("isJewelSocket")}
             | {n for n in cur_set if tg.eff_nodes.get(n, {}).get("isKeystone")}
-            | ({"39085"} if has_bm else set())
-            | (set(v4.MAA_WS2_DEAFENING_6) if bp.boss_all_ws2 else set())
+            | ({"51749"} if (bp.armor_mode == "armour_bp_passive" and "51749" in cur_set) else set())
             | extra_prot_set
         )
         twigs = _collect_removable_twigs(cur_set, root, tg, prot_now, has_blood_magic=has_bm, max_size=4, limit=16)
@@ -2341,6 +2570,17 @@ def _optimize_maa_tier_tree(
     return cur_alloc, best_res
 
 
+def _has_blood_magic_for(
+    bp: v4.V3Blueprint, items: Sequence[v4.v2_mod.LiteralItem], alloc_nodes: Sequence[str] = ()
+) -> bool:
+    """True iff the loadout actually uses Blood Magic via gear (`Blood Price`) or passive keystone (`51749`)."""
+    return (
+        any(it.computed_global.get("blood_magic", 0.0) > 0.0 for it in items)
+        or ("51749" in set(alloc_nodes))
+        or (bp.armor_mode == "armour_bp_passive")
+    )
+
+
 def _optimize_ws_split(
     tier: str,
     bp: v4.V3Blueprint,
@@ -2357,7 +2597,7 @@ def _optimize_ws_split(
     max_removals: int | None = None,
 ) -> tuple[list[str], list[str], dict]:
     """Search legal Weapon Set I (Clear + Pinpoint 49122) vs Weapon Set II (Boss) splits up to 30 pts."""
-    has_bm = (bp.armor_mode == "armour_bp") and (tier != "early")
+    has_bm = _has_blood_magic_for(bp, items, alloc_nodes)
     js_set = {n for n in alloc_nodes if tg.eff_nodes.get(n, {}).get("isJewelSocket")}
     seed_ws1 = {str(n) for n in must_include_ws1}
     splits: list[tuple[list[str], list[str]]] = []
@@ -2414,7 +2654,7 @@ def _search_maa_anoint(
 ) -> tuple[str, dict]:
     """Parallel amulet anoint search across top simulator-scored + curated PoE2 1.0 anointable notables."""
     geom = je.get_default_geometry()
-    has_bm = (bp.armor_mode == "armour_bp") and (tier != "early")
+    has_bm = _has_blood_magic_for(bp, items, alloc_nodes)
     alloc_set = set(alloc_nodes) | set(disconnected_nodes or ())
     scored_top = sorted(
         (
@@ -2502,12 +2742,17 @@ def _optimize_single_tier(
             if nb in set(early_anchor["alloc_nodes"])
         }
         mid_budget = M.stage_passive_budget("mid", bp.extra_passive_pts)
+        mid_mand = set(early_ws1_attach)
+        if bp.armor_mode == "armour_bp_passive" and not any(
+            it.computed_global.get("blood_magic", 0.0) > 0.0 for it in items
+        ):
+            mid_mand.add("51749")
         seed_alloc = _grow_mid_from_early(
             early_anchor["alloc_nodes"],
             mid_budget,
             root,
             tg,
-            mandatory_nodes={"39085"} | set(v4.MAA_WS2_DEAFENING_6) | early_ws1_attach,
+            mandatory_nodes=mid_mand,
         )
         max_rem_mid = 6  # Reserve >=4 of the 10-pt Early->Mid respec budget for travel flips & disconnected trims
     else:
@@ -2563,6 +2808,8 @@ def _optimize_single_tier(
         bb_supports=win_sups["Bloodied Blade"],
         ss_supports=win_sups["Sand Scour"],
         wb_supports=win_sups["War Banner"],
+        cyc_supports=win_sups.get("Cyclone", bp.cyc_supports),
+        icry_supports=win_sups.get("Infernal Cry", bp.icry_supports),
         chase_use_atalui=("Atalui's Bloodletting" in win_sups["Worldcutter"]),
     )
 
@@ -2644,6 +2891,8 @@ def _optimize_single_tier(
             bb_supports=win_sups2["Bloodied Blade"],
             ss_supports=win_sups2["Sand Scour"],
             wb_supports=win_sups2["War Banner"],
+            cyc_supports=win_sups2.get("Cyclone", bp.cyc_supports),
+            icry_supports=win_sups2.get("Infernal Cry", bp.icry_supports),
             chase_use_atalui=("Atalui's Bloodletting" in win_sups2["Worldcutter"]),
         )
         res_tier = res_sup2
@@ -2675,67 +2924,2049 @@ def _optimize_single_tier(
     return res_tier
 
 
-def main() -> None:
-    """Full from-scratch production optimizer for MAA 2H Sword (`sebbuild optimize maa`).
+# ---------------------------------------------------------------------------
+# Bounded Deterministic Diverse Joint Endgame Search (`_optimize_tier_diverse_joint`)
+# ---------------------------------------------------------------------------
 
-    Zero dependency on preexisting winning JSON or scratch scripts: searches Karui lesson (`kaom` vs `rakiata`),
-    Attribute-hygiene-clean trees, Priority-1 supports (`search_maa_supports`), Weapon Set I/II clear splits
-    with `Weapon Mastery: Pinpoint (49122)`, Amulet anoints, 9-family jewels, and exact per-stage travel plans
-    strictly obeying `core.mechanics.STAGE_RESPEC_LIMITS` and original unchanged `MAA_SURVIVABILITY_FLOORS`.
+# Verified Priority-1 PoE2 1.0 Duelist1 (Master at Arms) 8-point ascendancy presets.
+# Note: Only the TWO active Weapon Set Masteries (Set I + Set II) are exported in PoB2 XML;
+# Set III Ruin (`32805`: +1 Glory on kill) is kept only in in-game note metadata unless chosen as Set I/II!
+_MAA_ASC_PRESETS: dict[str, dict] = {
+    "malice_pinpoint_karui_bs": {
+        "nodes": ("34463", "50042", "8478", "49122", "45394", "30726", "1276", "57008", "27144", "34566", "49874"),
+        "lucky_phys": False,
+        "use_malice_impale": True,
+        "vaal_fire_leech": False,
+        "karui_phys_pct": 15.0,
+        "asc_flat_life": 200.0,
+        "defensive_style": "bait_and_switch",
+        "formative_years": "iron_will",
+    },
+    "conviction_pinpoint_karui_bs": {
+        "nodes": ("34463", "50042", "13437", "49122", "45394", "30726", "1276", "57008", "27144", "34566", "49874"),
+        "lucky_phys": True,
+        "use_malice_impale": False,
+        "vaal_fire_leech": False,
+        "karui_phys_pct": 15.0,
+        "asc_flat_life": 200.0,
+        "defensive_style": "bait_and_switch",
+        "formative_years": "iron_will",
+    },
+    "determination_pinpoint_karui_bs": {
+        "nodes": ("34463", "50042", "46444", "49122", "45394", "30726", "1276", "57008", "27144", "34566", "49874"),
+        "lucky_phys": False,
+        "use_malice_impale": False,
+        "vaal_fire_leech": False,
+        "karui_phys_pct": 15.0,
+        "asc_flat_life": 200.0,
+        "defensive_style": "bait_and_switch",
+        "formative_years": "iron_will",
+    },
+    "consideration_pinpoint_karui_bs": {
+        "nodes": ("34463", "50042", "18262", "49122", "45394", "30726", "1276", "57008", "27144", "34566", "49874"),
+        "lucky_phys": False,
+        "use_malice_impale": False,
+        "vaal_fire_leech": False,
+        "karui_phys_pct": 15.0,
+        "asc_flat_life": 200.0,
+        "defensive_style": "bait_and_switch",
+        "formative_years": "iron_will",
+    },
+    "malice_pinpoint_vaal_bs": {
+        "nodes": ("34463", "50042", "8478", "49122", "45394", "30726", "1276", "57008", "27144", "34566", "1718"),
+        "lucky_phys": False,
+        "use_malice_impale": True,
+        "vaal_fire_leech": True,
+        "karui_phys_pct": 0.0,
+        "asc_flat_life": 0.0,
+        "defensive_style": "bait_and_switch",
+        "formative_years": "iron_will",
+    },
+    "conviction_pinpoint_vaal_bs": {
+        "nodes": ("34463", "50042", "13437", "49122", "45394", "30726", "1276", "57008", "27144", "34566", "1718"),
+        "lucky_phys": True,
+        "use_malice_impale": False,
+        "vaal_fire_leech": True,
+        "karui_phys_pct": 0.0,
+        "asc_flat_life": 0.0,
+        "defensive_style": "bait_and_switch",
+        "formative_years": "iron_will",
+    },
+    "malice_pinpoint_maraketh_bs": {
+        "nodes": ("34463", "50042", "8478", "49122", "45394", "30726", "1276", "57008", "27144", "34566", "37"),
+        "lucky_phys": False,
+        "use_malice_impale": True,
+        "vaal_fire_leech": False,
+        "karui_phys_pct": 0.0,
+        "asc_flat_life": 0.0,
+        "defensive_style": "bait_and_switch",
+        "formative_years": "iron_will",
+    },
+    "malice_pinpoint_karui_restraint": {
+        "nodes": ("34463", "50042", "8478", "49122", "45394", "30726", "1276", "57008", "27144", "34566", "49874"),
+        "lucky_phys": False,
+        "use_malice_impale": True,
+        "vaal_fire_leech": False,
+        "karui_phys_pct": 15.0,
+        "asc_flat_life": 200.0,
+        "defensive_style": "restraint",
+        "formative_years": "iron_will",
+    },
+    "malice_pinpoint_karui_abundance": {
+        "nodes": ("34463", "50042", "8478", "49122", "45394", "30726", "1276", "57008", "27144", "34566", "49874"),
+        "lucky_phys": False,
+        "use_malice_impale": True,
+        "vaal_fire_leech": False,
+        "karui_phys_pct": 15.0,
+        "asc_flat_life": 200.0,
+        "defensive_style": "abundance",
+        "formative_years": "iron_will",
+    },
+    "malice_ruin_karui_bs": {
+        "nodes": ("34463", "50042", "8478", "32805", "45394", "30726", "1276", "57008", "27144", "34566", "49874"),
+        "lucky_phys": False,
+        "use_malice_impale": True,
+        "vaal_fire_leech": False,
+        "karui_phys_pct": 15.0,
+        "asc_flat_life": 200.0,
+        "defensive_style": "bait_and_switch",
+        "formative_years": "iron_will",
+    },
+}
+
+_MAA_SWORD_BASE_POOL: tuple[str, ...] = (
+    "Greatsword",
+    "Flamberge",
+    "Holy Longsword",
+    "Balanced Longsword",
+    "Khanda",
+    "Hungering Longsword",
+    "Lithe Blade",
+)
+
+_MAA_SPIRIT_PRESETS_BY_TIER: dict[str, tuple[str, ...]] = {
+    "early": (
+        "hob_wb_berserk_prec1",
+        "hob_hoa_wb",
+        "hob_wb_clarity1",
+        "hob_wb_berserk_clarity1",
+        "hob_wb_vit1",
+        "hob_hoa_wb_berserk",
+    ),
+    "mid": (
+        "hob_wb_berserk_prec1",
+        "hob_hoa_wb",
+        "hob_hoa_wb_berserk",
+        "hob_wb_berserk_clarity1",
+        "hob_wb_berserk_vit1",
+    ),
+    "late": (
+        "hob_wb_berserk_prec1",
+        "hob_hoa_wb",
+        "hob_hoa_wb_berserk",
+        "hob_hoa_wb_berserk_prec1",
+        "hob_wb_berserk_vit1",
+        "hob_wb_berserk_vit2",
+    ),
+    "chase": (
+        "hob_wb_berserk_prec1",
+        "hob_hoa_wb",
+        "hob_hoa_wb_berserk",
+        "hob_hoa_wb_berserk_prec1",
+        "hob_wb_berserk_vit1",
+        "hob_wb_berserk_vit2",
+    ),
+}
+
+
+@dataclasses.dataclass(frozen=True)
+class MaaArchCandidate:
+    """One complete architecture candidate (gear chassis + ascendancy + lesson + spirit + socket plan)."""
+
+    arch_id: str
+    family_key: str
+    gear_spec: v4s.MaaGearSpec
+    asc_preset: str = "malice_pinpoint_karui_bs"
+    karui_lesson: str = "kaom"
+    spirit_preset: str = "hob_wb_berserk_prec1"
+    socket_plan: tuple[str, ...] = ("11753", "42961")
+
+
+def _discover_socket_plans(
+    tg: v4.TreeGraph,
+    *,
+    tier: str,
+    root: str = "50986",
+    early_sockets: Sequence[str] = (),
+) -> list[tuple[str, ...]]:
+    """Discover variable jewel socket count (1..4) and location plans from `tree-1.0.0.json` BFS distance."""
+    dist: dict[str, int] = {root: 0}
+    q = [root]
+    for u in q:
+        du = dist[u]
+        for nb in sorted(tg.adj.get(u, ()), key=int):
+            if nb not in dist:
+                dist[nb] = du + 1
+                q.append(nb)
+    near_js = [
+        nid
+        for _, nid in sorted(
+            (dist[nid], nid)
+            for nid, nd in tg.eff_nodes.items()
+            if nd.get("isJewelSocket") and not nd.get("ascendancyId") and nid in dist
+        )
+    ][:6]
+
+    t = tier.strip().lower()
+    plans: list[tuple[str, ...]] = []
+    if t == "mid" and early_sockets:
+        base_e = tuple(sorted({str(s) for s in early_sockets}, key=int))
+        plans.append(base_e)
+        for s in near_js:
+            if s not in base_e and len(base_e) < 3:
+                plans.append(tuple(sorted((*base_e, s), key=int)))
+            if len(plans) >= 4:
+                break
+        return plans
+
+    if t == "early":
+        # Test 1-socket, 2-socket, and 3-socket plans across distinct Duelist/Marauder/Mercenary sectors!
+        for s in near_js[:3]:
+            plans.append((s,))
+        for a, b in itertools.combinations(near_js[:4], 2):
+            plans.append(tuple(sorted((a, b), key=int)))
+        if len(near_js) >= 4:
+            plans.append(tuple(sorted((near_js[0], near_js[2], near_js[3]), key=int)))
+            plans.append(tuple(sorted((near_js[0], near_js[1], near_js[3]), key=int)))
+    else:
+        # Late & Chase: variable 2-socket, 3-socket, and 4-socket plans across distinct locations!
+        if len(near_js) >= 4:
+            plans.append(tuple(sorted((near_js[0], near_js[3]), key=int)))
+            plans.append(tuple(sorted((near_js[0], near_js[2]), key=int)))
+            plans.append(tuple(sorted((near_js[0], near_js[1]), key=int)))
+            plans.append(tuple(sorted((near_js[0], near_js[2], near_js[3]), key=int)))
+            plans.append(tuple(sorted((near_js[0], near_js[1], near_js[3]), key=int)))
+        if len(near_js) >= 6:
+            plans.append(tuple(sorted((near_js[0], near_js[3], near_js[5]), key=int)))
+            plans.append(tuple(sorted((near_js[0], near_js[3], near_js[4]), key=int)))
+            plans.append(tuple(sorted((near_js[0], near_js[2], near_js[3], near_js[5]), key=int)))
+            plans.append(tuple(sorted((near_js[0], near_js[1], near_js[2], near_js[3]), key=int)))
+            plans.append(tuple(sorted((near_js[0], near_js[2], near_js[3], near_js[4]), key=int)))
+    seen: set[tuple[str, ...]] = set()
+    uniq: list[tuple[str, ...]] = []
+    for p in plans:
+        if p and p not in seen:
+            seen.add(p)
+            uniq.append(p)
+    return uniq
+
+
+def _build_blueprint_for_arch(tier: str, cand: MaaArchCandidate) -> v4.V3Blueprint:
+    """Build a complete `V3Blueprint` faithfully reflecting `cand` (chassis, BM mode, ascendancy, spirit, supports)."""
+    t = tier.strip().lower()
+    is_v7 = t in ("late", "chase")
+    base_bp = _build_maa_base_blueprint(cand.karui_lesson, is_v7=is_v7)
+    ap = _MAA_ASC_PRESETS[cand.asc_preset]
+    armor_mode = (
+        "armour_bp_passive"
+        if cand.gear_spec.sustain_mode == "passive_bm"
+        else ("armour_bp" if cand.gear_spec.sustain_mode == "blood_magic" else "armour_mana")
+    )
+    has_bm = cand.gear_spec.sustain_mode in ("blood_magic", "passive_bm")
+    # Adapted starter support defaults so non-BM / Conviction candidates aren't crippled during Phase 1 screening!
+    if not has_bm:
+        wc_init = (
+            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Fire Attunement", "Atalui's Bloodletting")
+            if is_v7
+            else ("Combo Finisher II", "Burgeon II", "Close Combat II", "Fire Attunement", "Efficiency II")
+        )
+        sb_init = (
+            ("Magnified Area II", "Close Combat II", "Fire Attunement", "Rakiata's Flow", "Efficiency II")
+            if is_v7
+            else ("Magnified Area II", "Close Combat II", "Fire Attunement", "Heavy Swing", "Efficiency II")
+        )
+        bb_init = ("Rapid Attacks II", "Open Wound", "Efficiency II")
+        ss_init = ("Rapid Attacks II", "Efficiency II")
+        cyc_init = ("Magnified Area II", "Momentum", "Mobility", "Efficiency II", "Rage III")
+        icry_init = ("Cooldown Recovery II", "Raging Cry", "Efficiency II")
+    else:
+        imp_or_heft = "Impale" if ap["lucky_phys"] else "Heft"
+        wc_init = (
+            ("Combo Finisher II", "Burgeon II", "Close Combat II", "Fire Attunement", "Supercritical")
+            if is_v7
+            else ("Combo Finisher II", "Burgeon II", "Close Combat II", "Fire Attunement", imp_or_heft)
+        )
+        sb_init = (
+            ("Magnified Area II", "Close Combat II", "Fire Attunement", "Rakiata's Flow", imp_or_heft)
+            if is_v7
+            else ("Magnified Area II", "Close Combat II", "Fire Attunement", "Heavy Swing", imp_or_heft)
+        )
+        bb_init = ("Rapid Attacks II", "Open Wound", "Heft")
+        ss_init = ("Rapid Attacks II", "Heft")
+        cyc_init = ("Magnified Area II", "Momentum", "Burgeon II", "Rage III", "Mobility")
+        icry_init = ("Cooldown Recovery II", "Tireless", "Raging Cry")
+
+    # `bp.heralds` MUST contain ONLY Herald gems (War Banner & Berserk are added by `engine.py` via `spirit_preset`!).
+    heralds_map = {
+        "hob_wb_berserk_prec1": ("Herald of Blood",),
+        "hob_hoa_wb": ("Herald of Blood", "Herald of Ash"),
+        "hob_hoa_wb_berserk": ("Herald of Blood", "Herald of Ash"),
+        "hob_hoa_wb_berserk_prec1": ("Herald of Blood", "Herald of Ash"),
+        "hob_wb_clarity1": ("Herald of Blood",),
+        "hob_wb_berserk_clarity1": ("Herald of Blood",),
+        "hob_wb_vit1": ("Herald of Blood",),
+        "hob_wb_berserk_vit1": ("Herald of Blood",),
+        "hob_wb_berserk_vit2": ("Herald of Blood",),
+    }
+    return dataclasses.replace(
+        base_bp,
+        armor_mode=armor_mode,
+        asc_nodes=list(ap["nodes"]),
+        lucky_phys=bool(ap["lucky_phys"]),
+        use_malice_impale=bool(ap["use_malice_impale"]),
+        vaal_fire_leech=bool(ap["vaal_fire_leech"]),
+        karui_phys_pct=float(ap["karui_phys_pct"]),
+        asc_flat_life=float(ap["asc_flat_life"]),
+        defensive_style=str(ap["defensive_style"]),
+        formative_years=str(ap["formative_years"]),
+        spirit_preset=cand.spirit_preset,
+        heralds=heralds_map.get(cand.spirit_preset, ("Herald of Blood",)),
+        wc_supports=wc_init,
+        sb_supports=sb_init,
+        bb_supports=bb_init,
+        ss_supports=ss_init,
+        cyc_supports=cyc_init,
+        icry_supports=icry_init,
+        chase_use_atalui=("Atalui's Bloodletting" in wc_init),
+        gear_profile=cand.arch_id,
+    )
+
+
+def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...]) -> list[MaaArchCandidate]:
+    """Generate diverse architectural families questioning EVERY incumbent unique/chassis/sustain decision."""
+    t = tier.strip().lower()
+    cands: list[MaaArchCandidate] = []
+    GS = v4s.MaaGearSpec
+    if t == "early":
+        specs = [
+            (
+                "early_cloak_rarehelm_mana",
+                "cloak_mana",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="rare_melee_crit",
+                    belt_mode="rare_heavy",
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="mana",
+                ),
+                "hob_wb_clarity1",
+            ),
+            (
+                "early_rarebody_rarehelm_mana",
+                "rarebody_mana",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="rare_armour",
+                    amulet_mode="rare_melee_crit",
+                    belt_mode="rare_heavy",
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="mana",
+                ),
+                "hob_wb_clarity1",
+            ),
+            (
+                "early_cloak_bloodprice_bm",
+                "cloak_bp",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="rare_melee_crit",
+                    belt_mode="rare_heavy",
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "early_cloak_hinekora_mana",
+                "cloak_hinekora",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="rare_heavy",
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="mana",
+                ),
+                "hob_wb_clarity1",
+            ),
+            (
+                "early_cloak_ryslatha_mana",
+                "cloak_ryslatha",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="rare_melee_crit",
+                    belt_mode="ryslatha",
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="mana",
+                ),
+                "hob_wb_clarity1",
+            ),
+            (
+                "early_cloak_passivebm",
+                "cloak_pbm",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="rare_melee_crit",
+                    belt_mode="rare_heavy",
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="passive_bm",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "early_rarebody_solar_hoa",
+                "rarebody_solar",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="rare_armour",
+                    amulet_mode="rare_melee_spirit",
+                    belt_mode="rare_heavy",
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="mana",
+                ),
+                "hob_hoa_wb_berserk",
+            ),
+            (
+                "early_cloak_bp_ryslatha",
+                "cloak_bp_ryslatha",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="rare_melee_crit",
+                    belt_mode="ryslatha",
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "early_cloak_bp_hinekora",
+                "cloak_bp_hinekora",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="rare_heavy",
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+        ]
+    elif t == "mid":
+        specs = [
+            (
+                "mid_cloak_bp_hinekora_heavy",
+                "cloak_bp_hinekora",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="rare_heavy",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "mid_cloak_bp_hinekora_ryslatha",
+                "cloak_bp_ryslatha",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="ryslatha",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "mid_cloak_bp_solar_heavy",
+                "cloak_bp_solar",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="rare_melee_spirit",
+                    belt_mode="rare_heavy",
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_hoa_wb_berserk_prec1",
+            ),
+            (
+                "mid_cloak_bp_beacon_heavy",
+                "cloak_bp_beacon",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="beacon_of_azis",
+                    belt_mode="rare_heavy",
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_hoa_wb_berserk",
+            ),
+            (
+                "mid_rarebody_bp_hinekora_heavy",
+                "rarebody_bp_hinekora",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="rare_armour",
+                    amulet_mode="hinekora",
+                    belt_mode="rare_heavy",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "mid_rarebody_bp_hinekora_ryslatha",
+                "rarebody_bp_ryslatha",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="rare_armour",
+                    amulet_mode="hinekora",
+                    belt_mode="ryslatha",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "mid_cloak_rarehelm_hinekora_mana",
+                "cloak_rarehelm_mana",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="rare_heavy",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="mana",
+                ),
+                "hob_wb_berserk_clarity1",
+            ),
+            (
+                "mid_cloak_bp_hinekora_soultether",
+                "cloak_bp_soultether",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="soul_tether",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "mid_rarebody_rarehelm_solar_mana",
+                "rarebody_solar_mana",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="rare_armour",
+                    amulet_mode="rare_melee_spirit",
+                    belt_mode="rare_heavy",
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="mana",
+                ),
+                "hob_hoa_wb_berserk_prec1",
+            ),
+        ]
+    elif t == "late":
+        specs = [
+            (
+                "late_cloak_bp_hinekora_heavy",
+                "cloak_bp_hinekora",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="rare_heavy",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "late_cloak_bp_hinekora_ryslatha",
+                "cloak_bp_ryslatha",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="ryslatha",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "late_cloak_bp_solar_ryslatha",
+                "cloak_bp_solar",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="rare_melee_spirit",
+                    belt_mode="ryslatha",
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_hoa_wb_berserk_prec1",
+            ),
+            (
+                "late_cloak_bp_beacon_ryslatha",
+                "cloak_bp_beacon",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="beacon_of_azis",
+                    belt_mode="ryslatha",
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_hoa_wb_berserk",
+            ),
+            (
+                "late_rarebody_bp_hinekora_ryslatha",
+                "rarebody_bp_ryslatha",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="rare_armour",
+                    amulet_mode="hinekora",
+                    belt_mode="ryslatha",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "late_rarebody_bp_hinekora_heavy",
+                "rarebody_bp_hinekora",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="rare_armour",
+                    amulet_mode="hinekora",
+                    belt_mode="rare_heavy",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "late_cloak_rarehelm_hinekora_pbm",
+                "cloak_rarehelm_pbm",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="ryslatha",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="passive_bm",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "late_rarebody_rarehelm_hinekora_pbm",
+                "rarebody_rarehelm_pbm",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="rare_armour",
+                    amulet_mode="hinekora",
+                    belt_mode="ryslatha",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="passive_bm",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "late_cloak_rarehelm_hinekora_mana",
+                "cloak_rarehelm_mana",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="ryslatha",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="mana",
+                ),
+                "hob_wb_berserk_clarity1",
+            ),
+            (
+                "late_cloak_bp_hinekora_soultether",
+                "cloak_bp_soultether",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="soul_tether",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+        ]
+    else:  # chase
+        specs = [
+            (
+                "chase_cloak_bp_hinekora_mb_sr",
+                "cloak_bp_mb_sr",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_speed_res",
+                    sword_base="Greatsword",
+                    sword_suffixes="ruin_ferocity",
+                    weapon_runes="jiquani_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "chase_cloak_bp_hinekora_mb_cr",
+                "cloak_bp_mb_cr",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_crit_res",
+                    sword_base="Greatsword",
+                    sword_suffixes="ruin_ferocity",
+                    weapon_runes="jiquani_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "chase_cloak_bp_hinekora_mb_cs",
+                "cloak_bp_mb_cs",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_crit_speed",
+                    sword_base="Greatsword",
+                    sword_suffixes="ruin_ferocity",
+                    weapon_runes="jiquani_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "chase_cloak_bp_hinekora_mb_ms",
+                "cloak_bp_mb_ms",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_maxres_speed",
+                    sword_base="Greatsword",
+                    sword_suffixes="ruin_ferocity",
+                    weapon_runes="jiquani_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "chase_cloak_bp_hinekora_ryslatha",
+                "cloak_bp_ryslatha",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="ryslatha",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="jiquani_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "chase_cloak_bp_solar_mb_sr",
+                "cloak_bp_solar_mb",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="rare_melee_spirit",
+                    belt_mode="mageblood_speed_res",
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="jiquani_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_hoa_wb_berserk_prec1",
+            ),
+            (
+                "chase_cloak_bp_beacon_mb_cs",
+                "cloak_bp_beacon_mb",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="beacon_of_azis",
+                    belt_mode="mageblood_crit_speed",
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="jiquani_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_hoa_wb_berserk",
+            ),
+            (
+                "chase_rarebody_bp_hinekora_mb_sr",
+                "rarebody_bp_mb",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="rare_armour",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_speed_res",
+                    sword_base="Greatsword",
+                    sword_suffixes="ruin_ferocity",
+                    weapon_runes="jiquani_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "chase_rarebody_bp_hinekora_ryslatha",
+                "rarebody_bp_ryslatha",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="rare_armour",
+                    amulet_mode="hinekora",
+                    belt_mode="ryslatha",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="jiquani_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "chase_cloak_rarehelm_hinekora_mb_pbm",
+                "cloak_rarehelm_pbm",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_speed_res",
+                    sword_base="Greatsword",
+                    sword_suffixes="ruin_ferocity",
+                    weapon_runes="jiquani_iron",
+                    sustain_mode="passive_bm",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "chase_rarebody_rarehelm_hinekora_mb_pbm",
+                "rarebody_rarehelm_pbm",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="rare_armour",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_speed_res",
+                    sword_base="Greatsword",
+                    sword_suffixes="ruin_ferocity",
+                    weapon_runes="jiquani_iron",
+                    sustain_mode="passive_bm",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "chase_cloak_rarehelm_hinekora_mb_mana",
+                "cloak_rarehelm_mana",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_speed_res",
+                    sword_base="Greatsword",
+                    sword_suffixes="ruin_ferocity",
+                    weapon_runes="jiquani_iron",
+                    sustain_mode="mana",
+                ),
+                "hob_wb_berserk_clarity1",
+            ),
+        ]
+    for arch_id, fam, gspec, sp_pre in specs:
+        cands.append(
+            MaaArchCandidate(
+                arch_id=arch_id,
+                family_key=fam,
+                gear_spec=gspec,
+                asc_preset="malice_pinpoint_karui_bs",
+                karui_lesson="kaom",
+                spirit_preset=sp_pre,
+                socket_plan=default_sockets,
+            )
+        )
+        # Also screen Conviction (Lucky Phys) on Ryslatha / Greatsword / RareBody families so it isn't pruned!
+        if fam in ("cloak_bp_ryslatha", "cloak_bp_mb_sr", "cloak_mana", "cloak_bp_hinekora"):
+            cands.append(
+                MaaArchCandidate(
+                    arch_id=f"{arch_id}__conviction",
+                    family_key=f"{fam}_conviction",
+                    gear_spec=gspec,
+                    asc_preset="conviction_pinpoint_karui_bs",
+                    karui_lesson="kaom",
+                    spirit_preset=sp_pre,
+                    socket_plan=default_sockets,
+                )
+            )
+    return cands
+
+
+def _screen_arch_worker(args: tuple) -> tuple[int, tuple[int, int, float], dict | None, str]:
+    """Top-level picklable worker: build an architecture-adapted tree + evaluate candidate."""
+    idx, tier, cand, early_alloc, early_ws1_attach, anoint_nm, tree_rounds = args
+    try:
+        items = v4s.build_maa_architecture_items(tier, cand.gear_spec, anoint_name=anoint_nm)
+        bp = _build_blueprint_for_arch(tier, cand)
+        if tier == "mid" and early_alloc is not None:
+            tg_loc = v4.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=list(bp.asc_nodes), roots=["50986"])
+            mid_budget = M.stage_passive_budget("mid", bp.extra_passive_pts)
+            mand = set(early_ws1_attach or ()) | set(cand.socket_plan)
+            if cand.gear_spec.sustain_mode == "passive_bm":
+                mand.add("51749")
+            seed_alloc = _grow_mid_from_early(early_alloc, mid_budget, "50986", tg_loc, mandatory_nodes=mand)
+            r = v4.simulate_v3_build_tier(
+                bp,
+                tier,
+                fixed_alloc_nodes=seed_alloc,
+                ws2_nodes_override=[],
+                ws1_nodes_override=[],
+                items_override=items,
+                amulet_anoint=anoint_nm,
+            )
+        else:
+            r = v4.simulate_v3_build_tier(
+                bp,
+                tier,
+                fixed_jewel_sockets=list(cand.socket_plan),
+                ws2_nodes_override=[],
+                ws1_nodes_override=[],
+                items_override=items,
+                amulet_anoint=anoint_nm,
+                tree_opt_rounds=tree_rounds,
+            )
+        return idx, _eval_rank_key(r, tier), r, ""
+    except (ValueError, AssertionError) as exc:
+        return idx, (0, 0, -1e18), None, str(exc)
+
+
+def _sweep_axis_worker(args: tuple) -> tuple[int, tuple[int, int, float], dict | None, str]:
+    """Top-level picklable worker: fast fixed-tree (or Mid-adapted) evaluation of axis variants."""
+    idx, tier, cand, fixed_alloc, anoint_nm, rebuild_tree, tree_rounds = args
+    try:
+        items = v4s.build_maa_architecture_items(tier, cand.gear_spec, anoint_name=anoint_nm)
+        bp = _build_blueprint_for_arch(tier, cand)
+        if rebuild_tree:
+            r = v4.simulate_v3_build_tier(
+                bp,
+                tier,
+                fixed_jewel_sockets=list(cand.socket_plan),
+                ws2_nodes_override=[],
+                ws1_nodes_override=[],
+                items_override=items,
+                amulet_anoint=anoint_nm,
+                tree_opt_rounds=tree_rounds,
+            )
+        else:
+            r = v4.simulate_v3_build_tier(
+                bp,
+                tier,
+                fixed_alloc_nodes=list(fixed_alloc),
+                ws2_nodes_override=[],
+                ws1_nodes_override=[],
+                items_override=items,
+                amulet_anoint=anoint_nm,
+            )
+        return idx, _eval_rank_key(r, tier), r, ""
+    except (ValueError, AssertionError) as exc:
+        return idx, (0, 0, -1e18), None, str(exc)
+
+
+def _compact_eval_summary(res: dict | None, tier: str, *, label: str, err: str = "") -> dict:
+    """Build a compact JSON-serializable summary row for `search_evidence`."""
+    if res is None:
+        return {"id": label, "legal": False, "rejected_reason": err or "failed_simulation"}
+    d = res["defenses"]
+    sus_ok = bool(res["offense"]["sustain_detail"].get("sustain_ok", False))
+    sp_ok = res["spirit"]["used"] <= res["spirit"]["total"]
+    fl_ok = meets_survivability_floors(res, tier)
+    rej = ""
+    if not sp_ok:
+        rej = f"spirit_overcap({res['spirit']['used']}/{res['spirit']['total']})"
+    elif not sus_ok:
+        rej = f"sustain_fail(net_life={res['offense']['sustain_detail'].get('net_life_sustain', 0):.1f})"
+    elif not fl_ok:
+        fl = MAA_SURVIVABILITY_FLOORS[tier]
+        rej = (
+            f"floor_fail(life={d['life']:.0f}/{fl[0]},pmh={d['static_phys_mh']:.0f}/{fl[1]},"
+            f"emh={d['static_ele_mh']:.0f}/{fl[2]},cmh={d['static_chaos_mh']:.0f}/{fl[3]})"
+        )
+    return {
+        "id": label,
+        "legal": bool(sus_ok and sp_ok and fl_ok),
+        "obj": round(_maa_loadout_objective(res), 5),
+        "std_ttk": round(res["offense"]["std"]["eff_dps_32m"], 0),
+        "std_steady": round(res["offense"]["std"]["steady_state_dps"], 0),
+        "exp_ttk": round(res["offense"]["exp"]["eff_dps_32m"], 0),
+        "exp_steady": round(res["offense"]["exp"]["steady_state_dps"], 0),
+        "clear_dps": round(res["clearing"]["pack_clear_dps"], 0),
+        "cyc_ms": round(res["mobility"]["cyclone_ms_pct"], 1),
+        "life": round(d["life"], 0),
+        "pmh": round(d["static_phys_mh"], 0),
+        "emh": round(d["static_ele_mh"], 0),
+        "cmh": round(d["static_chaos_mh"], 0),
+        "pinnacle_pen_ele_mh": round(d.get("pinnacle_pen_ele_mh", d["static_ele_mh"]), 0),
+        "spirit": f"{res['spirit']['used']}/{res['spirit']['total']}",
+        "sockets": list(res.get("alloc_jewel_sockets", ())),
+        "rejected_reason": rej,
+    }
+
+
+# Special-variant IDs whose core mechanics are fully simulated in `maa_sword/engine.py`
+# (damage, gem-level cost scaling, leech, spirit, max res, additional PDR, Soul Tether ES drain vs replaced,
+# Life Regen -> ES, weapon Q/AS/Phys/extra socket, gloves +Melee). Any variant NOT in this set is NEVER ranked
+# as simulated and is explicitly reported in `unsupported_mechanics` (never conflated with `unpriced_what_if`!).
+_MAA_SIMULATED_SPECIAL_VARIANT_PREFIXES: tuple[str, ...] = (
+    "hinekora_",
+    "soul_tether_cult_",
+    "blood_price_",
+    "cloak_of_flame_",
+    "rare_gloves_",
+    "rare_2h_sword_",
+    "rare_amulet_",
+    "rare_ring_",
+    "rare_helm_",
+    "rare_body_",
+)
+_MAA_UNSUPPORTED_SPECIAL_VARIANT_NOTES: dict[str, str] = {
+    "hateforge_cult_25as_no_rage_loss": "Hateforge Vaal skill cost / Rage-on-Glory mechanics are not modeled in MAA simulator.",
+    "hateforge_cult_glory_rage_no_rage_loss": "Hateforge Glory-per-Rage and Vaal skill interaction are not modeled in MAA simulator.",
+    "atziris_acuity_cult_pct_life": "Vaal Pact instant-leech / no-flask-recovery combat loop is not modeled in MAA simulator.",
+    "atziris_acuity_cult_bleed_mag": "Vaal Pact instant-leech / no-flask-recovery combat loop is not modeled in MAA simulator.",
+    "constricting_command_cult_surrounded_atk": "Dynamic Surrounded enemy count condition is not modeled in MAA boss simulator.",
+    "zerphis_serape_cult_boss_soul_eater": "Boss Soul Eater stack uptime & decay curve are not modeled in MAA simulator.",
+    "atziris_splendour_cult_cost_eff": "Socketed Soul Core multiplier on body armour is not modeled in MAA simulator.",
+    "belly_of_the_beast_cult_armour": "PoE2 1.0 Life Overflow cap & flask-overflow sustain loop are not modeled in MAA simulator.",
+    "the_adorned_cult_rare_jewels": "The Adorned corrupted-rare-jewel multiplier is not modeled in MAA jewel engine.",
+    "mageblood_endurance_charge": "Endurance Charge generation/uptime loop is not modeled in MAA simulator.",
+}
+
+
+def _is_special_variant_supported_in_sim(variant) -> tuple[bool, str]:
+    """Return `(is_supported, reason)` distinguishing truly simulated variants from unsupported mechanics."""
+    vid = str(getattr(variant, "variant_id", ""))
+    if vid in _MAA_UNSUPPORTED_SPECIAL_VARIANT_NOTES:
+        return False, _MAA_UNSUPPORTED_SPECIAL_VARIANT_NOTES[vid]
+    if any(vid.startswith(pfx) for pfx in _MAA_SIMULATED_SPECIAL_VARIANT_PREFIXES):
+        return True, ""
+    return False, f"Mechanic for {vid!r} ({getattr(variant, 'mechanism', 'unknown')}) is not verified in MAA simulator."
+
+
+def _evaluate_special_variants_hook(
+    tier: str,
+    bp: v4.V3Blueprint,
+    alloc_nodes: Sequence[str],
+    ws2_nodes: Sequence[str],
+    ws1_nodes: Sequence[str],
+    items: list[v4.v2_mod.LiteralItem],
+    jewels: Sequence[je.Jewel],
+    disc_nodes: Sequence[str],
+    anoint_name: str,
+    baseline_res: dict,
+    *,
+    stage_budget_div: float,
+) -> tuple[list[v4.v2_mod.LiteralItem], dict, list[dict], dict]:
+    """Integration hook for `sebbuild_poe2.core.special_variants`.
+
+    Strictly separates:
+      1. `verified_evaluated`: fully simulated + `priced_verified` + within budget (real equipment search,
+         including Ring suffix opportunity-cost unlock when corrupted Hinekora's Sight supplies Life/Mana Leech!).
+      2. `what_if_unpriced_or_overbudget`: fully simulated + `unpriced_what_if` or over-budget (reported separately,
+         NEVER adopted into live gear and NEVER fabricated as affordable!).
+      3. `unsupported_mechanics`: variants whose mechanics are NOT modeled in `maa_sword/engine.py` (NEVER ranked
+         as simulated and NEVER conflated with `unpriced_what_if`!).
+    """
+    try:
+        from sebbuild_poe2.core import special_variants as SV  # type: ignore[import-not-found]
+    except ImportError:
+        return (
+            items,
+            baseline_res,
+            [],
+            {
+                "status": "pending_shared_core_special_variants",
+                "verified_evaluated": [],
+                "what_if_unpriced_or_overbudget": [],
+                "unsupported_mechanics": [],
+                "adopted_variants": [],
+            },
+        )
+
+    verified_cands, what_if_cands = SV.get_candidates_for_build(
+        "maa_sword", tier, max_price_div=stage_budget_div, include_unpriced=True
+    )
+    base_obj = _maa_loadout_objective(baseline_res)
+    base_dps = float(baseline_res["offense"]["exp"]["steady_state_dps"])
+    base_ehp = float(baseline_res["defenses"]["static_ele_mh"])
+
+    cur_items = list(items)
+    cur_res = baseline_res
+    adopted: list[dict] = []
+    verified_rows: list[dict] = []
+    what_if_rows: list[dict] = []
+    unsupported_rows: list[dict] = []
+
+    def _try_variant(
+        cand_items: list[v4.v2_mod.LiteralItem], variant
+    ) -> tuple[list[v4.v2_mod.LiteralItem], dict | None, str, bool]:
+        """Apply special variant (plus optional ring suffix opportunity-cost unlock for Hinekora leech!) and simulate."""
+        try:
+            by_slot = {it.slot: it for it in cand_items}
+            vid = str(variant.variant_id)
+            if variant.mechanism == "vaal_cultivation":
+                new_it = SV.build_cultivated_unique_item(
+                    vid,
+                    tier=tier,
+                    slot=variant.slot,
+                    anoint_name=anoint_name if variant.slot == "Amulet1" else None,
+                )
+            elif (
+                vid.startswith("hinekora_") and by_slot.get("Amulet1") and by_slot["Amulet1"].name == "Hinekora's Sight"
+            ):
+                enchant_id = vid.removeprefix("hinekora_")
+                new_it = SV.build_corrupted_hinekoras_sight(
+                    enchant_id, tier=tier, anoint_name=anoint_name or None, slot="Amulet1"
+                )
+            elif variant.slot in by_slot:
+                # Never apply a unique-specific corruption onto a different item in that slot!
+                cur_slot_it = by_slot[variant.slot]
+                if variant.rarity == "Unique" and cur_slot_it.name != variant.item_name:
+                    return cand_items, None, f"slot_item_mismatch:{cur_slot_it.name}!={variant.item_name}", False
+                if variant.rarity == "Rare" and cur_slot_it.rarity != "Rare":
+                    return cand_items, None, f"slot_rarity_mismatch:{cur_slot_it.rarity}!=Rare", False
+                new_it = SV.apply_special_variant(cur_slot_it, variant, tier=tier)
+            else:
+                return cand_items, None, f"slot_absent:{variant.slot}", False
+
+            new_it = v4.v2_mod.finalize_item(new_it)
+            mod_items = [new_it if it.slot == new_it.slot else it for it in cand_items]
+            if not any(it.slot == new_it.slot for it in cand_items):
+                mod_items.append(new_it)
+
+            def _sim_items(test_its: list[v4.v2_mod.LiteralItem]) -> dict | None:
+                try:
+                    return v4.simulate_v3_build_tier(
+                        bp,
+                        tier,
+                        fixed_alloc_nodes=list(alloc_nodes),
+                        ws2_nodes_override=list(ws2_nodes),
+                        ws1_nodes_override=list(ws1_nodes),
+                        items_override=test_its,
+                        jewel_loadout=jewels,
+                        disconnected_nodes=disc_nodes,
+                        amulet_anoint=anoint_name,
+                        enforce_price_cap=bool(jewels),
+                    )
+                except (ValueError, AssertionError):
+                    return None
+
+            r_best = _sim_items(mod_items)
+            best_its = mod_items
+            unlocked_ring_rep: list | None = None
+
+            # Opportunity-cost unlock: if corrupted Hinekora's Sight supplies Life Leech, test replacing Ring1's
+            # `of the Locust` suffix with high-value Str/Res (`of the Leviathan` or `of Variegation`)!
+            if vid == "hinekora_life_leech_3pct" and "Ring1" in by_slot and by_slot["Ring1"].rarity == "Rare":
+                r1 = by_slot["Ring1"]
+                if any(a.name == "of the Locust" for a in r1.affixes):
+                    for rep_name, rep_vals in (("of the Leviathan", (29.0,)), ("of Variegation", (14.0,))):
+                        try:
+                            new_specs = [
+                                (rep_name, rep_vals) if a.name == "of the Locust" else (a.name, a.vals)
+                                for a in r1.affixes
+                            ]
+                            r1_new = v4.v2_mod.build_rare(
+                                "Ring1", r1.name, r1.base_name, "Rings", new_specs, quality=r1.quality, tier=tier
+                            )
+                            alt_its = [r1_new if it.slot == "Ring1" else it for it in mod_items]
+                            r_alt = _sim_items(alt_its)
+                            if r_alt is not None and _eval_rank_key(r_alt, tier) > _eval_rank_key(r_best, tier):
+                                r_best = r_alt
+                                best_its = alt_its
+                                unlocked_ring_rep = [rep_name, list(rep_vals)]
+                        except (ValueError, KeyError):
+                            pass
+
+            if r_best is None:
+                return cand_items, None, "failed_constraints_or_simulation", None
+            return best_its, r_best, "", unlocked_ring_rep
+        except (ValueError, AssertionError, KeyError) as exc:
+            return cand_items, None, str(exc), None
+
+    # 1. Evaluate verified affordable candidates (strictly skipping unsupported mechanics!)
+    remaining_budget = float(stage_budget_div)
+    used_slots: set[str] = set()
+    for vc in verified_cands:
+        sup_ok, sup_note = _is_special_variant_supported_in_sim(vc)
+        if not sup_ok:
+            unsupported_rows.append(
+                {
+                    "id": vc.variant_id,
+                    "slot": vc.slot,
+                    "mechanism": vc.mechanism,
+                    "pricing_status": vc.pricing.status,
+                    "price_div": vc.pricing.price_div,
+                    "unsupported_reason": sup_note,
+                }
+            )
+            continue
+        if vc.slot in used_slots:
+            continue
+        inc_price = float(vc.pricing.incremental_price_div or vc.pricing.price_div or 0.0)
+        if inc_price > remaining_budget:
+            continue
+        mod_items, r_try, err, unlocked_ring_rep = _try_variant(cur_items, vc)
+        row = _compact_eval_summary(r_try, tier, label=vc.variant_id, err=err)
+        row["price_div"] = inc_price
+        row["mechanism"] = vc.mechanism
+        row["slot"] = vc.slot
+        row["ring_suffix_unlocked"] = bool(unlocked_ring_rep)
+        if (
+            r_try is not None
+            and _eval_rank_key(r_try, tier) > _eval_rank_key(cur_res, tier)
+            and meets_survivability_floors(r_try, tier)
+        ):
+            delta_dps_pct = 100.0 * (float(r_try["offense"]["exp"]["steady_state_dps"]) / max(1.0, base_dps) - 1.0)
+            delta_ehp_pct = 100.0 * (float(r_try["defenses"]["static_ele_mh"]) / max(1.0, base_ehp) - 1.0)
+            be = SV.compute_break_even_threshold(
+                vc,
+                delta_dps_pct=delta_dps_pct,
+                delta_ehp_pct=delta_ehp_pct,
+                baseline_div_per_1pct_upgrade=max(0.5, stage_budget_div / 40.0),
+                stage_budget_div=stage_budget_div,
+            )
+            row["delta_obj"] = round(_maa_loadout_objective(r_try) - base_obj, 5)
+            row["break_even_verdict"] = be.verdict
+            if be.is_verified_affordable_win:
+                cur_items = mod_items
+                cur_res = r_try
+                used_slots.add(vc.slot)
+                remaining_budget -= inc_price
+                adopted.append(
+                    {
+                        "variant_id": vc.variant_id,
+                        "slot": vc.slot,
+                        "display_name": vc.display_name,
+                        "mechanism": vc.mechanism,
+                        "price_div": inc_price,
+                        "delta_obj": row["delta_obj"],
+                        "ring_suffix_replacement": unlocked_ring_rep,
+                    }
+                )
+        verified_rows.append(row)
+
+    # 2. Separate what-if comparisons for unpriced/overbudget variants (strictly separating unsupported mechanics!)
+    for wc in what_if_cands:
+        sup_ok, sup_note = _is_special_variant_supported_in_sim(wc)
+        if not sup_ok:
+            unsupported_rows.append(
+                {
+                    "id": wc.variant_id,
+                    "slot": wc.slot,
+                    "mechanism": wc.mechanism,
+                    "pricing_status": wc.pricing.status,
+                    "price_div": wc.pricing.price_div,
+                    "unsupported_reason": sup_note,
+                }
+            )
+            continue
+        _, r_wi, err, unlocked_ring_rep = _try_variant(cur_items, wc)
+        row = _compact_eval_summary(r_wi, tier, label=wc.variant_id, err=err)
+        row["pricing_status"] = wc.pricing.status
+        row["price_div"] = wc.pricing.price_div
+        row["mechanism"] = wc.mechanism
+        row["slot"] = wc.slot
+        row["ring_suffix_unlocked"] = bool(unlocked_ring_rep)
+        if r_wi is not None:
+            row["delta_obj_vs_winner"] = round(_maa_loadout_objective(r_wi) - _maa_loadout_objective(cur_res), 5)
+        what_if_rows.append(row)
+
+    return (
+        cur_items,
+        cur_res,
+        adopted,
+        {
+            "status": "integrated",
+            "verified_evaluated": verified_rows,
+            "what_if_unpriced_or_overbudget": what_if_rows,
+            "unsupported_mechanics": unsupported_rows,
+            "adopted_variants": adopted,
+        },
+    )
+
+
+def _optimize_tier_diverse_joint(
+    tier: str,
+    tg: v4.TreeGraph,
+    pool: concurrent.futures.ProcessPoolExecutor,
+    *,
+    early_anchor: dict | None = None,
+    phase2_beam: int = 6,
+    phase3_beam: int = 3,
+    tree_passes: int = 4,
+    jewel_evals: int | None = None,
+    incumbent_baseline: dict | None = None,
+) -> dict:
+    """Bounded deterministic 3-phase diverse joint optimizer for one MAA endgame stage.
+
+    Phase 1: Parallel architecture-adapted screen across ALL chassis families (never pruning on a single template!)
+             plus parallel axis sweeps (2H sword bases, suffixes, weapon runes, ascendancies, Karui lessons,
+             Spirit/Herald presets, and variable 1..4 jewel socket locations/counts).
+    Phase 2: Retain top `phase2_beam` DISTINCT architectural families; run full Attribute-clean tree polish,
+             7-skill legality-generated support search, legal WS1/WS2 split, and Amulet Anoint on each.
+    Phase 3: Retain top `phase3_beam` DISTINCT finalists; run full 9-family jewel optimization (enforcing
+             unchanged `MAA_SURVIVABILITY_FLOORS` and complete-allocation respec caps), post-jewel polish,
+             and special-variants evaluation hook. Persist compact `search_evidence` on the winner.
+    """
+    t0 = time.time()
+    t = tier.strip().lower()
+    root = "50986"
+    anoint_init = "" if t == "early" else "Greatsword"
+    stage_budget_div = {"early": 5.0, "mid": 30.0, "late": 150.0, "chase": 500.0}[t]
+
+    if t == "mid" and early_anchor is not None:
+        early_alloc = list(early_anchor["alloc_nodes"])
+        early_complete: set[str] | None = (
+            set(early_anchor["alloc_nodes"])
+            | set(early_anchor.get("weapon_set_1_nodes") or ())
+            | set(early_anchor.get("disconnected_nodes") or ())
+        ) - {root}
+        early_ws1_attach = {
+            nb
+            for u in (early_anchor.get("weapon_set_1_nodes") or ())
+            for nb in tg.adj.get(u, ())
+            if nb in set(early_anchor["alloc_nodes"])
+        }
+        max_rem_mid: int | None = 6
+        early_socks = tuple(early_anchor.get("alloc_jewel_sockets") or ("11753", "42961"))
+    else:
+        early_alloc = None
+        early_complete = None
+        early_ws1_attach = set()
+        max_rem_mid = None
+        early_socks = ()
+
+    socket_plans = _discover_socket_plans(tg, tier=t, root=root, early_sockets=early_socks)
+    default_sockets = (
+        socket_plans[0] if t == "mid" else (("11753", "42961") if t == "early" else ("11753", "42961", "19598"))
+    )
+    if default_sockets not in socket_plans:
+        socket_plans.insert(0, default_sockets)
+
+    # ---------------- PHASE 1: Adapted Architecture Screen ----------------
+    arch_cands = _generate_diverse_arch_candidates(t, default_sockets)
+    p1_tasks = [(i, t, c, early_alloc, early_ws1_attach, anoint_init, (3, 1)) for i, c in enumerate(arch_cands)]
+    p1_results: list[tuple[tuple[int, int, float], MaaArchCandidate, dict | None, str]] = []
+    for idx, rk, r_out, err in pool.map(_screen_arch_worker, p1_tasks):
+        p1_results.append((rk, arch_cands[idx], r_out, err))
+    p1_results.sort(key=lambda x: (x[0], x[1].arch_id), reverse=True)
+
+    p1_evidence = [_compact_eval_summary(r, t, label=c.arch_id, err=e) for _, c, r, e in p1_results]
+
+    # Select top `phase2_beam` DISTINCT family_key architectures (never collapsing to 1 template!)
+    diverse_top: list[tuple[MaaArchCandidate, dict]] = []
+    seen_fams: set[str] = set()
+    for _rk, cand, r_out, _err in p1_results:
+        if r_out is None:
+            continue
+        if cand.family_key in seen_fams:
+            continue
+        seen_fams.add(cand.family_key)
+        diverse_top.append((cand, r_out))
+        if len(diverse_top) >= phase2_beam:
+            break
+    assert diverse_top, f"Phase 1 produced 0 legal MAA architectures for tier={t!r}!"
+
+    # ---------------- PHASE 1B: Parallel Axis Sweeps on Top Diverse Anchor ----------------
+    anchor_cand, anchor_res = diverse_top[0]
+    anchor_alloc = list(anchor_res["alloc_nodes"])
+    axis_evidence: dict[str, list[dict]] = {}
+
+    # 1B-1: 2H Sword Bases x Suffixes x Weapon Runes (fast fixed-tree eval!)
+    sword_variants: list[tuple[str, MaaArchCandidate]] = []
+    for sb in _MAA_SWORD_BASE_POOL:
+        sword_variants.append(
+            (
+                f"base:{sb}",
+                dataclasses.replace(anchor_cand, gear_spec=dataclasses.replace(anchor_cand.gear_spec, sword_base=sb)),
+            )
+        )
+    suf_pool = (
+        ("infamy_ruin", "disaster_mastery")
+        if t == "early"
+        else ("berserk_ruin", "berserk_infamy", "berserk_ferocity", "infamy_ruin", "infamy_ferocity", "ruin_ferocity")
+    )
+    for sf in suf_pool:
+        sword_variants.append(
+            (
+                f"suffix:{sf}",
+                dataclasses.replace(
+                    anchor_cand, gear_spec=dataclasses.replace(anchor_cand.gear_spec, sword_suffixes=sf)
+                ),
+            )
+        )
+    rune_pool = (
+        ("iron_iron",)
+        if t == "early"
+        else (
+            ("iron_iron", "saqawal_iron", "fenumus_iron")
+            if t == "mid"
+            else ("iron_iron", "saqawal_iron", "fenumus_iron", "jiquani_iron")
+        )
+    )
+    for rn in rune_pool:
+        sword_variants.append(
+            (
+                f"rune:{rn}",
+                dataclasses.replace(anchor_cand, gear_spec=dataclasses.replace(anchor_cand.gear_spec, weapon_runes=rn)),
+            )
+        )
+    sw_tasks = [(i, t, c, anchor_alloc, anoint_init, False, (3, 1)) for i, (_, c) in enumerate(sword_variants)]
+    sw_out: list[tuple[tuple[int, int, float], str, MaaArchCandidate, dict | None, str]] = []
+    for idx, rk, r_out, err in pool.map(_sweep_axis_worker, sw_tasks):
+        lbl, c = sword_variants[idx]
+        sw_out.append((rk, lbl, c, r_out, err))
+    axis_evidence["sword_bases_suffixes_runes"] = [
+        _compact_eval_summary(r, t, label=lbl, err=e)
+        for _, lbl, _, r, e in sorted(sw_out, key=lambda x: x[0], reverse=True)[:12]
+    ]
+    best_base = max(
+        ((rk, c.gear_spec.sword_base) for rk, lbl, c, r, _ in sw_out if lbl.startswith("base:") and r is not None),
+        key=lambda x: x[0],
+        default=((0, 0, -1e18), anchor_cand.gear_spec.sword_base),
+    )[1]
+    best_suf = max(
+        (
+            (rk, c.gear_spec.sword_suffixes)
+            for rk, lbl, c, r, _ in sw_out
+            if lbl.startswith("suffix:") and r is not None
+        ),
+        key=lambda x: x[0],
+        default=((0, 0, -1e18), anchor_cand.gear_spec.sword_suffixes),
+    )[1]
+    best_rune = max(
+        ((rk, c.gear_spec.weapon_runes) for rk, lbl, c, r, _ in sw_out if lbl.startswith("rune:") and r is not None),
+        key=lambda x: x[0],
+        default=((0, 0, -1e18), anchor_cand.gear_spec.weapon_runes),
+    )[1]
+
+    # 1B-2: Ascendancy Presets + Karui Lessons (`kaom` vs `rakiata`) + Spirit/Herald Presets
+    asc_spirit_variants: list[tuple[str, MaaArchCandidate]] = []
+    for ap_k in _MAA_ASC_PRESETS:
+        asc_spirit_variants.append((f"asc:{ap_k}", dataclasses.replace(anchor_cand, asc_preset=ap_k)))
+    for kl in ("kaom", "rakiata"):
+        asc_spirit_variants.append((f"lesson:{kl}", dataclasses.replace(anchor_cand, karui_lesson=kl)))
+    for sp_k in _MAA_SPIRIT_PRESETS_BY_TIER[t]:
+        asc_spirit_variants.append((f"spirit:{sp_k}", dataclasses.replace(anchor_cand, spirit_preset=sp_k)))
+    as_tasks = [(i, t, c, anchor_alloc, anoint_init, False, (3, 1)) for i, (_, c) in enumerate(asc_spirit_variants)]
+    as_out: list[tuple[tuple[int, int, float], str, MaaArchCandidate, dict | None, str]] = []
+    for idx, rk, r_out, err in pool.map(_sweep_axis_worker, as_tasks):
+        lbl, c = asc_spirit_variants[idx]
+        as_out.append((rk, lbl, c, r_out, err))
+    axis_evidence["ascendancy_lesson_spirit"] = [
+        _compact_eval_summary(r, t, label=lbl, err=e)
+        for _, lbl, _, r, e in sorted(as_out, key=lambda x: x[0], reverse=True)
+    ]
+    best_asc = max(
+        ((rk, c.asc_preset) for rk, lbl, c, r, _ in as_out if lbl.startswith("asc:") and r is not None),
+        key=lambda x: x[0],
+        default=((0, 0, -1e18), anchor_cand.asc_preset),
+    )[1]
+    best_kl = max(
+        ((rk, c.karui_lesson) for rk, lbl, c, r, _ in as_out if lbl.startswith("lesson:") and r is not None),
+        key=lambda x: x[0],
+        default=((0, 0, -1e18), anchor_cand.karui_lesson),
+    )[1]
+    best_sp = max(
+        ((rk, c.spirit_preset) for rk, lbl, c, r, _ in as_out if lbl.startswith("spirit:") and r is not None),
+        key=lambda x: x[0],
+        default=((0, 0, -1e18), anchor_cand.spirit_preset),
+    )[1]
+
+    # 1B-3: Variable Jewel Socket Counts & Locations (adapted tree rebuild per socket plan!)
+    sp_cands = [
+        (
+            f"sockets:{len(sp)}:{'-'.join(sp)}",
+            dataclasses.replace(
+                anchor_cand,
+                gear_spec=dataclasses.replace(
+                    anchor_cand.gear_spec, sword_base=best_base, sword_suffixes=best_suf, weapon_runes=best_rune
+                ),
+                karui_lesson=best_kl,
+                socket_plan=sp,
+            ),
+        )
+        for sp in socket_plans[:8]
+    ]
+    sp_tasks = [(i, t, c, early_alloc, early_ws1_attach, anoint_init, (3, 1)) for i, (_, c) in enumerate(sp_cands)]
+    sp_out: list[tuple[tuple[int, int, float], str, MaaArchCandidate, dict | None, str]] = []
+    for idx, rk, r_out, err in pool.map(_screen_arch_worker, sp_tasks):
+        lbl, c = sp_cands[idx]
+        sp_out.append((rk, lbl, c, r_out, err))
+    sp_out.sort(key=lambda x: x[0], reverse=True)
+    axis_evidence["variable_jewel_sockets"] = [
+        _compact_eval_summary(r, t, label=lbl, err=e) for _, lbl, _, r, e in sp_out
+    ]
+    best_sock_plan = next((c.socket_plan for _, _, c, r, _ in sp_out if r is not None), default_sockets)
+    # Also keep best alternative socket count (e.g., 3 vs 4 sockets on Late/Chase or 1 vs 2 on Early) for Phase 2!
+    alt_sock_plan = next(
+        (c.socket_plan for _, _, c, r, _ in sp_out if r is not None and len(c.socket_plan) != len(best_sock_plan)),
+        None,
+    )
+
+    print(
+        f"  [{t.upper():5s}] Phase 1 done ({time.time() - t0:.1f}s) | top={anchor_cand.arch_id} "
+        f"sword={best_base}/{best_suf}/{best_rune} asc={best_asc} kl={best_kl} sp={best_sp} socks={list(best_sock_plan)}",
+        flush=True,
+    )
+
+    # ---------------- PHASE 2: Top-N Distinct Families Full Tree + 7-Skill Supports + WS Split + Anoint ----------------
+    p2_beam_cands: list[tuple[MaaArchCandidate, list[str]]] = []
+    for k_i, (cand0, res0) in enumerate(diverse_top):
+        # Adapt sword/lesson/spirit to winning axis choices while preserving each family's unique chassis & ascendancy!
+        eff_sp = (
+            cand0.spirit_preset if cand0.gear_spec.amulet_mode in ("rare_melee_spirit", "beacon_of_azis") else best_sp
+        )
+        eff_asc = best_asc if (k_i == 0 and "__conviction" not in cand0.arch_id) else cand0.asc_preset
+        eff_sock = best_sock_plan if (k_i == 0 and best_sock_plan == cand0.socket_plan) else cand0.socket_plan
+        c_upg = dataclasses.replace(
+            cand0,
+            gear_spec=dataclasses.replace(
+                cand0.gear_spec,
+                sword_base=best_base,
+                sword_suffixes=best_suf,
+                weapon_runes=best_rune,
+            ),
+            asc_preset=eff_asc,
+            karui_lesson=best_kl,
+            spirit_preset=eff_sp,
+            socket_plan=eff_sock,
+        )
+        p2_beam_cands.append((c_upg, list(res0["alloc_nodes"])))
+
+    # If variable socket search found a winning different socket plan (or alt count), add it into Phase 2 beam too!
+    for sp_cand_lbl, sp_cand_obj, sp_res in (
+        (lbl, c, r) for _, lbl, c, r, _ in sp_out if r is not None and c.socket_plan in (best_sock_plan, alt_sock_plan)
+    ):
+        if all(
+            c.socket_plan != sp_cand_obj.socket_plan or c.family_key != sp_cand_obj.family_key for c, _ in p2_beam_cands
+        ):
+            p2_beam_cands.append(
+                (
+                    dataclasses.replace(
+                        sp_cand_obj,
+                        arch_id=f"{sp_cand_obj.arch_id}__{len(sp_cand_obj.socket_plan)}js",
+                        family_key=f"{sp_cand_obj.family_key}_{len(sp_cand_obj.socket_plan)}js",
+                    ),
+                    list(sp_res["alloc_nodes"]),
+                )
+            )
+            if len(p2_beam_cands) >= phase2_beam + 2:
+                break
+
+    p2_finished: list[dict] = []
+    for c_p2, seed_alloc in p2_beam_cands:
+        try:
+            items_p2 = v4s.build_maa_architecture_items(t, c_p2.gear_spec, anoint_name=anoint_init)
+            bp_p2 = _build_blueprint_for_arch(t, c_p2)
+            # 2a. Multi-pass Attribute-clean tree polish
+            opt_alloc, _ = _optimize_maa_tier_tree(
+                t,
+                bp_p2,
+                seed_alloc,
+                items_p2,
+                tg,
+                pool,
+                root=root,
+                amulet_anoint=anoint_init,
+                prior_complete=early_complete,
+                max_removals=max_rem_mid,
+                extra_protected=early_ws1_attach,
+                max_passes=tree_passes,
+            )
+            # 2b. Full 7-skill legality-verified support search
+            win_sups, _ = search_maa_supports(
+                t,
+                bp_p2,
+                opt_alloc,
+                ws2_nodes=[],
+                ws1_nodes=[],
+                items_override=items_p2,
+                amulet_anoint=anoint_init,
+                pool=pool,
+            )
+            bp_p2 = dataclasses.replace(
+                bp_p2,
+                wc_supports=win_sups["Worldcutter"],
+                sb_supports=win_sups["Sandblast"],
+                bb_supports=win_sups["Bloodied Blade"],
+                ss_supports=win_sups["Sand Scour"],
+                wb_supports=win_sups["War Banner"],
+                cyc_supports=win_sups.get("Cyclone", bp_p2.cyc_supports),
+                icry_supports=win_sups.get("Infernal Cry", bp_p2.icry_supports),
+                chase_use_atalui=("Atalui's Bloodletting" in win_sups["Worldcutter"]),
+            )
+            # 2c. Legal WS1/WS2 split search
+            if t == "early":
+                ws_sizes: tuple[int, ...] = (6, 8, 10)
+                must_ws1: Iterable[str] = ()
+            elif t == "mid" and early_anchor is not None:
+                e_ws1 = list(early_anchor["weapon_set_1_nodes"])
+                ws_sizes = tuple(sorted({len(e_ws1), min(12, len(e_ws1) + 2)}))
+                must_ws1 = e_ws1
+            else:
+                ws_sizes = (8, 10, 12)
+                must_ws1 = ()
+            ws1, ws2, res_ws = _optimize_ws_split(
+                t,
+                bp_p2,
+                opt_alloc,
+                items_p2,
+                tg,
+                pool,
+                root=root,
+                amulet_anoint=anoint_init,
+                candidate_sizes=ws_sizes,
+                must_include_ws1=must_ws1,
+                prior_complete=early_complete,
+                max_removals=max_rem_mid,
+            )
+            # 2d. Amulet Anoint search (Mid/Late/Chase; Early stays un-anointed starter amulet)
+            if t == "early":
+                win_anoint = ""
+                res_p2 = res_ws
+            else:
+                win_anoint, res_p2 = _search_maa_anoint(t, bp_p2, opt_alloc, ws2, ws1, items_p2, pool)
+            p2_finished.append(
+                {
+                    "cand": c_p2,
+                    "bp": bp_p2,
+                    "items": items_p2,
+                    "alloc": opt_alloc,
+                    "ws1": ws1,
+                    "ws2": ws2,
+                    "anoint": win_anoint,
+                    "res": res_p2,
+                    "rk": _eval_rank_key(res_p2, t),
+                }
+            )
+        except (ValueError, AssertionError, RuntimeError) as exc:
+            p2_finished.append({"cand": c_p2, "res": None, "rk": (0, 0, -1e18), "err": str(exc)})
+
+    p2_finished.sort(key=lambda x: (x["rk"], x["cand"].arch_id), reverse=True)
+    p2_evidence = [
+        _compact_eval_summary(x.get("res"), t, label=x["cand"].arch_id, err=x.get("err", "")) for x in p2_finished
+    ]
+
+    # Retain top `phase3_beam` DISTINCT finalists for full 9-family jewel optimization!
+    p3_finalists: list[dict] = []
+    seen_p3_fams: set[str] = set()
+    for x in p2_finished:
+        if x.get("res") is None:
+            continue
+        fk = x["cand"].family_key
+        if fk in seen_p3_fams:
+            continue
+        seen_p3_fams.add(fk)
+        p3_finalists.append(x)
+        if len(p3_finalists) >= phase3_beam:
+            break
+    assert p3_finalists, f"Phase 2 produced 0 legal MAA finalists for tier={t!r}!"
+
+    print(
+        f"  [{t.upper():5s}] Phase 2 done ({time.time() - t0:.1f}s) | finalists={[x['cand'].arch_id for x in p3_finalists]}",
+        flush=True,
+    )
+
+    # ---------------- PHASE 3: Top-N Diverse Finalists Full 9-Family Jewels + Polish + Special Variants ----------------
+    p3_results: list[tuple[tuple[int, int, float], dict, dict]] = []
+    p3_evidence: list[dict] = []
+    j_evals = jewel_evals if jewel_evals is not None else (16 if t in ("early", "mid") else 22)
+
+    for fin in p3_finalists:
+        c_f: MaaArchCandidate = fin["cand"]
+        bp_f: v4.V3Blueprint = fin["bp"]
+        items_f: list[v4.v2_mod.LiteralItem] = fin["items"]
+        alloc_f: list[str] = fin["alloc"]
+        ws1_f: list[str] = fin["ws1"]
+        ws2_f: list[str] = fin["ws2"]
+        anoint_f: str = fin["anoint"]
+        try:
+            opt_j = optimize_maa_jewels(
+                t,
+                bp_f,
+                alloc_f,
+                items_override=items_f,
+                ws2_nodes=ws2_f,
+                ws1_nodes=ws1_f,
+                prior_stage_nodes=(early_anchor["alloc_nodes"] if (t == "mid" and early_anchor is not None) else None),
+                prior_disconnected_nodes=(
+                    early_anchor.get("disconnected_nodes") if (t == "mid" and early_anchor is not None) else None
+                ),
+                prior_ws1_nodes=(
+                    early_anchor["weapon_set_1_nodes"] if (t == "mid" and early_anchor is not None) else None
+                ),
+                respec_transition=("Early → Mid" if (t == "mid" and early_anchor is not None) else None),
+                amulet_anoint=anoint_f,
+                allow_disconnected=(t != "early"),
+                max_evals=j_evals,
+                enforce_survivability_floors=True,
+                pool=pool,
+            )
+            res_f = opt_j.sim_result
+            # Post-jewel 7-skill support polish
+            win_sups2, res_sup2 = search_maa_supports(
+                t,
+                bp_f,
+                res_f["alloc_nodes"],
+                ws2_nodes=ws2_f,
+                ws1_nodes=ws1_f,
+                items_override=items_f,
+                jewel_loadout=opt_j.winning_jewels,
+                disconnected_nodes=opt_j.disconnected_nodes,
+                amulet_anoint=anoint_f,
+                pool=pool,
+            )
+            if _eval_rank_key(res_sup2, t) > _eval_rank_key(res_f, t) and meets_survivability_floors(res_sup2, t):
+                bp_f = dataclasses.replace(
+                    bp_f,
+                    wc_supports=win_sups2["Worldcutter"],
+                    sb_supports=win_sups2["Sandblast"],
+                    bb_supports=win_sups2["Bloodied Blade"],
+                    ss_supports=win_sups2["Sand Scour"],
+                    wb_supports=win_sups2["War Banner"],
+                    cyc_supports=win_sups2.get("Cyclone", bp_f.cyc_supports),
+                    icry_supports=win_sups2.get("Infernal Cry", bp_f.icry_supports),
+                    chase_use_atalui=("Atalui's Bloodletting" in win_sups2["Worldcutter"]),
+                )
+                res_f = res_sup2
+            # Post-jewel anoint polish
+            if t != "early":
+                win_an2, res_an2 = _search_maa_anoint(
+                    t,
+                    bp_f,
+                    res_f["alloc_nodes"],
+                    ws2_f,
+                    ws1_f,
+                    items_f,
+                    pool,
+                    jewel_loadout=opt_j.winning_jewels,
+                    disconnected_nodes=opt_j.disconnected_nodes,
+                )
+                if _eval_rank_key(res_an2, t) > _eval_rank_key(res_f, t) and meets_survivability_floors(res_an2, t):
+                    anoint_f = win_an2
+                    res_f = res_an2
+
+            # Special variants evaluation hook (adopts verified affordable wins; reports what-if separately)
+            _items_sv, res_sv, adopted_sv, sv_report = _evaluate_special_variants_hook(
+                t,
+                bp_f,
+                res_f["alloc_nodes"],
+                ws2_f,
+                ws1_f,
+                items_f,
+                opt_j.winning_jewels,
+                opt_j.disconnected_nodes,
+                anoint_f,
+                res_f,
+                stage_budget_div=stage_budget_div,
+            )
+            c_final = dataclasses.replace(
+                c_f,
+                gear_spec=dataclasses.replace(c_f.gear_spec, special_variants=tuple(adopted_sv)),
+            )
+            res_sv["gear_spec"] = c_final.gear_spec.to_dict()
+            res_sv["arch_id"] = c_final.arch_id
+            res_sv["asc_preset"] = c_final.asc_preset
+            res_sv["karui_lesson"] = c_final.karui_lesson
+            res_sv["spirit_preset"] = c_final.spirit_preset
+            res_sv["defensive_style"] = bp_f.defensive_style
+            res_sv["formative_years"] = bp_f.formative_years
+            res_sv["cyc_supports"] = list(bp_f.cyc_supports or ())
+            res_sv["icry_supports"] = list(bp_f.icry_supports or ())
+            res_sv["rd_supports"] = list(bp_f.rd_supports or ())
+            res_sv["jewel_family_best_scores"] = {k: round(v, 5) for k, v in opt_j.family_best_scores.items()}
+
+            row_p3 = _compact_eval_summary(res_sv, t, label=c_final.arch_id)
+            row_p3["anoint"] = res_sv.get("anoint_name", "")
+            row_p3["jewel_price_div"] = round(opt_j.total_price_div, 2)
+            row_p3["special_variants_adopted"] = [a["variant_id"] for a in adopted_sv]
+            p3_evidence.append(row_p3)
+            p3_results.append((_eval_rank_key(res_sv, t), res_sv, sv_report))
+        except (ValueError, AssertionError, RuntimeError) as exc:
+            p3_evidence.append(_compact_eval_summary(None, t, label=c_f.arch_id, err=str(exc)))
+
+    assert p3_results, f"Phase 3 produced 0 legal MAA winners for tier={t!r}!"
+    p3_results.sort(key=lambda x: (x[0], x[1].get("arch_id", "")), reverse=True)
+    _, winner, winner_sv_report = p3_results[0]
+    assert_survivability_floors_met(winner, t)
+
+    winner["search_evidence"] = {
+        "objective_weights": dict(MAA_OBJECTIVE_WEIGHTS),
+        "incumbent_on_corrected_engine": incumbent_baseline,
+        "phase1_chassis_screen": p1_evidence,
+        "phase1b_axis_sweeps": axis_evidence,
+        "phase2_distinct_families": p2_evidence,
+        "phase3_diverse_finalists": p3_evidence,
+        "special_variants": winner_sv_report,
+        "pinnacle_pen_metrics": {
+            "include_boss_ele_pen": True,
+            "pinnacle_pen_phys_mh": round(
+                winner["defenses"].get("pinnacle_pen_phys_mh", winner["defenses"]["static_phys_mh"]), 1
+            ),
+            "pinnacle_pen_ele_mh": round(
+                winner["defenses"].get("pinnacle_pen_ele_mh", winner["defenses"]["static_ele_mh"]), 1
+            ),
+            "pinnacle_pen_chaos_mh": round(
+                winner["defenses"].get("pinnacle_pen_chaos_mh", winner["defenses"]["static_chaos_mh"]), 1
+            ),
+            "static_floor_ele_mh_unpenetrated": round(winner["defenses"]["static_ele_mh"], 1),
+        },
+        "limitations": [
+            "Priority-1 local datamines (data/poe2db_1.0/) do not specify gold refund cost for moving an already-allocated passive between shared/ws1/ws2; ws_reassignments are reported separately and minimized.",
+            "Expedition & Standard Boss objectives are equally weighted (50% Std 50/30 + 50% Exp 75/50) with 0 Expedition Boons / 0 Seven Pillars.",
+            "Clear DPS models Level 82 clear monster Armour=5375 and Evasion=941 (`core.mechanics.monster_stats(82, profile='clear')`).",
+        ],
+    }
+
+    d_t = winner["defenses"]
+    print(
+        f"  [{t.upper():5s}] WINNER {winner.get('arch_id')} in {time.time() - t0:.1f}s | "
+        f"std_ttk={winner['offense']['std']['eff_dps_32m']:,.0f} exp_ttk={winner['offense']['exp']['eff_dps_32m']:,.0f} "
+        f"exp_st={winner['offense']['exp']['steady_state_dps']:,.0f} clr={winner['clearing']['pack_clear_dps']:,.0f} "
+        f"life={d_t['life']:.0f} pmh={d_t['static_phys_mh']:.0f} emh={d_t['static_ele_mh']:.0f} "
+        f"(pen3%={d_t.get('pinnacle_pen_ele_mh', d_t['static_ele_mh']):.0f}) cmh={d_t['static_chaos_mh']:.0f} "
+        f"anoint={winner.get('anoint_name')!r} socks={winner['alloc_jewel_sockets']}",
+        flush=True,
+    )
+    return winner
+
+
+def _audit_ws_reassignments(
+    prev_alloc: Sequence[str],
+    prev_ws1: Sequence[str],
+    prev_ws2: Sequence[str],
+    next_alloc: Sequence[str],
+    next_ws1: Sequence[str],
+    next_ws2: Sequence[str],
+    *,
+    root: str = "50986",
+) -> dict:
+    """Separately audit `shared <-> ws1 <-> ws2` reassignments for retained nodes across a stage transition.
+
+    Priority-1 local datamines (`data/poe2db_1.0/`) do not define whether moving an already-allocated node
+    between `shared`, `ws1`, and `ws2` costs gold refund points; we track these reassignments transparently
+    and separately from hard node removals and travel attribute flips.
+    """
+    p_ws1 = {str(n) for n in prev_ws1} - {root}
+    p_ws2 = {str(n) for n in prev_ws2} - {root}
+    p_shared = ({str(n) for n in prev_alloc} - p_ws2) - {root}
+
+    n_ws1 = {str(n) for n in next_ws1} - {root}
+    n_ws2 = {str(n) for n in next_ws2} - {root}
+    n_shared = ({str(n) for n in next_alloc} - n_ws2) - {root}
+
+    def _bucket(nid: str, sh: set[str], w1: set[str], w2: set[str]) -> str:
+        if nid in w1:
+            return "ws1"
+        if nid in w2:
+            return "ws2"
+        if nid in sh:
+            return "shared"
+        return "none"
+
+    retained = (p_shared | p_ws1 | p_ws2) & (n_shared | n_ws1 | n_ws2)
+    moved: list[dict] = []
+    for nid in sorted(retained, key=int):
+        b0 = _bucket(nid, p_shared, p_ws1, p_ws2)
+        b1 = _bucket(nid, n_shared, n_ws1, n_ws2)
+        if b0 != b1:
+            moved.append({"node": nid, "from": b0, "to": b1})
+    return {
+        "ws_reassignments_count": len(moved),
+        "ws_reassignments": moved,
+        "refund_rule_uncertainty": (
+            "Priority-1 datamines (data/poe2db_1.0/) do not document gold refund costs for reassigning "
+            "an already-allocated node between shared/ws1/ws2; reported separately from removals and travel flips."
+        ),
+    }
+
+
+def _benchmark_incumbent_on_corrected_engine() -> dict[str, dict]:
+    """Optional apples-to-apples evaluation of preexisting `maa_sword_results.json` on the corrected engine.
+
+    Never required to run `sebbuild optimize maa`: if the file does not exist or cannot be replayed,
+    returns `{}` cleanly.
+    """
+    if not _P.MAA_RESULTS_JSON.exists():
+        return {}
+    try:
+        old = json.loads(_P.MAA_RESULTS_JSON.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    out: dict[str, dict] = {}
+    for tier in ("early", "mid", "late", "chase"):
+        d = old.get(tier)
+        if not isinstance(d, dict) or not d.get("alloc_nodes"):
+            continue
+        try:
+            kl = str(d.get("karui_lesson", "kaom"))
+            bp = _build_maa_base_blueprint(kl, is_v7=(tier in ("late", "chase")))
+            bp = dataclasses.replace(
+                bp,
+                wc_supports=tuple(d.get("wc_supports") or bp.wc_supports),
+                sb_supports=tuple(d.get("sb_supports") or bp.sb_supports),
+                bb_supports=tuple(d.get("bb_supports") or bp.bb_supports),
+                ss_supports=tuple(d.get("ss_supports") or bp.ss_supports),
+                wb_supports=tuple(d.get("wb_supports") or bp.wb_supports),
+                chase_use_atalui=bool(d.get("chase_use_atalui", False)),
+            )
+            items = v4s.build_maa_tier_items(tier, use_cloak=True, use_soul_tether=False)
+            j_load = (
+                tuple(je.jewel_from_dict(j) for j in d.get("jewel_loadout", ())) if d.get("jewel_loadout") else None
+            )
+            r = v4.simulate_v3_build_tier(
+                bp,
+                tier,
+                fixed_alloc_nodes=d["alloc_nodes"],
+                travel_allocs_override=d.get("travel_allocs"),
+                ws2_nodes_override=d.get("weapon_set_2_nodes"),
+                ws1_nodes_override=d.get("weapon_set_1_nodes"),
+                items_override=items,
+                jewel_loadout=j_load,
+                disconnected_nodes=d.get("disconnected_nodes") or (),
+                amulet_anoint=d.get("anoint_name", ""),
+                enforce_price_cap=bool(j_load),
+            )
+            out[tier] = _compact_eval_summary(r, tier, label=f"incumbent_{tier}")
+        except (ValueError, AssertionError, KeyError) as exc:
+            out[tier] = {"id": f"incumbent_{tier}", "legal": False, "rejected_reason": str(exc)}
+    return out
+
+
+def main() -> None:
+    """Full from-scratch production optimizer for ALL 10 MAA 2H Sword stages (`sebbuild optimize maa`).
+
+    Zero dependency on preexisting winning JSON or scratch scripts:
+    - Runs bounded deterministic 3-phase diverse joint optimization across Early -> Mid (<=10 complete respec)
+      -> Late -> Chase, questioning every unique chassis, 2H sword base/suffix/rune, ascendancy, Karui lesson,
+      Spirit/Herald preset, variable jewel socket count/location, 7-skill legality-verified support bars,
+      WS1/WS2 split, Amulet anoint, 9-family jewels, and verified special variants (`core.special_variants`).
+    - Individually optimizes Acts 1–6 under exact level/passive budgets with 0 campaign respec (`campaign_opt`).
+    - Strictly enforces original unchanged `MAA_SURVIVABILITY_FLOORS`, sustain, Spirit, Attribute hygiene,
+      and complete-allocation respec caps, and persists compact `search_evidence` + separate Pinnacle 3% Ele Pen
+      metrics + separate `shared/ws1/ws2` reassignment audits for ALL 10 stages.
     """
     from sebbuild_poe2.maa_sword import builder as B
+    from sebbuild_poe2.maa_sword import campaign_opt as CO
 
     t0 = time.time()
     build_ver = get_build_manifest("maa_sword_zh_tw").version
-    max_workers = min(24, max(1, os.cpu_count() or 1))
+    max_workers = min(MAA_MAX_WORKERS, max(1, os.cpu_count() or 1))
     tg = v4.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=list(_MAA_ASC_FULL_12), roots=["50986"])
 
-    items_by_tier = {
-        t: v4s.build_maa_tier_items(t, use_cloak=True, use_soul_tether=False) for t in ("early", "mid", "late", "chase")
-    }
+    # Optional apples-to-apples incumbent benchmark on corrected engine (never required to run!)
+    incumbent_bench = _benchmark_incumbent_on_corrected_engine()
 
-    # 1. Parallel Karui Lesson (`kaom` vs `rakiata`) comparison + initial tree seeding across all 4 tiers
-    seed_tasks = [
-        (kl, t, items_by_tier[t], "" if t == "early" else "Greatsword")
-        for kl in ("kaom", "rakiata")
-        for t in ("early", "mid", "late", "chase")
-    ]
-    karui_scores: dict[str, float] = {"kaom": 0.0, "rakiata": 0.0}
-    seeds_by_kl: dict[tuple[str, str], list[str]] = {}
+    # 1. Diverse Joint Optimization across Early -> Mid (<=10 complete respec!) -> Late -> Chase
     with concurrent.futures.ProcessPoolExecutor(max_workers=max_workers) as pool:
-        for kl, t, rk, s_alloc in pool.map(_seed_sim_worker, seed_tasks):
-            karui_scores[kl] += rk[2]
-            seeds_by_kl[(kl, t)] = s_alloc
-        best_karui = max(("kaom", "rakiata"), key=lambda k: karui_scores[k])
-        print(
-            f"[MAA optimize] Karui search ({time.time() - t0:.1f}s): kaom={karui_scores['kaom']:.4f} "
-            f"vs rakiata={karui_scores['rakiata']:.4f} -> winner={best_karui!r}",
-            flush=True,
+        res_early = _optimize_tier_diverse_joint("early", tg, pool, incumbent_baseline=incumbent_bench.get("early"))
+        res_mid = _optimize_tier_diverse_joint(
+            "mid", tg, pool, early_anchor=res_early, incumbent_baseline=incumbent_bench.get("mid")
         )
+        res_late = _optimize_tier_diverse_joint("late", tg, pool, incumbent_baseline=incumbent_bench.get("late"))
+        res_chase = _optimize_tier_diverse_joint("chase", tg, pool, incumbent_baseline=incumbent_bench.get("chase"))
 
-        # 2. Full optimization across Early -> Mid (strict Early->Mid respec <= 10!) -> Late -> Chase
-        res_early = _optimize_single_tier(
-            "early",
-            best_karui,
-            items_by_tier["early"],
-            tg,
-            pool,
-            seed_alloc_override=seeds_by_kl[(best_karui, "early")],
-        )
-        res_mid = _optimize_single_tier("mid", best_karui, items_by_tier["mid"], tg, pool, early_anchor=res_early)
-        res_late = _optimize_single_tier(
-            "late", best_karui, items_by_tier["late"], tg, pool, seed_alloc_override=seeds_by_kl[(best_karui, "late")]
-        )
-        res_chase = _optimize_single_tier(
-            "chase",
-            best_karui,
-            items_by_tier["chase"],
-            tg,
-            pool,
-            seed_alloc_override=seeds_by_kl[(best_karui, "chase")],
-        )
+    # 2. Individual Acts 1-6 Optimization (exact level/passive budgets, 0 campaign respec, Act 6->Early <= 10!)
+    camp_res = CO.optimize_campaign_acts_1_to_6(res_early, tg=tg)
 
-    # 3. Sync Acts 1-6 campaign progression + exact per-stage travel plans + replay exact final travel maps!
+    # 3. Sync progression + exact per-stage travel plans + replay exact final travel maps!
+    best_karui = str(res_chase.get("karui_lesson", res_early.get("karui_lesson", "kaom")))
     synced = B.sync_endgame_with_monotonic_travel(
         res_early,
         res_mid,
@@ -2743,10 +4974,11 @@ def main() -> None:
         res_chase,
         karui_lesson=best_karui,
         chase_use_atalui=bool(res_chase.get("chase_use_atalui", False)),
+        campaign_result=camp_res,
     )
     res_early, res_mid, res_late, res_chase = synced["E"], synced["M"], synced["L"], synced["C"]
 
-    # 4. Hard final acceptance gates across ALL 4 tiers (survivability floors, sustain, attr hygiene, complete respec!)
+    # 4. Hard final acceptance gates across ALL 4 endgame tiers (floors, sustain, Spirit, Attribute hygiene!)
     for t_lbl, r_fin in (("early", res_early), ("mid", res_mid), ("late", res_late), ("chase", res_chase)):
         assert_survivability_floors_met(r_fin, t_lbl)
         assert r_fin["offense"]["sustain_detail"].get("sustain_ok", False), f"{t_lbl} failed sustain gate!"
@@ -2757,8 +4989,35 @@ def main() -> None:
         s1_rep = audit_attribute_node_hygiene(s1_nodes, tg.adj, tg.eff_nodes, root="50986")
         assert s1_rep.is_clean, f"{t_lbl} Set I failed attribute hygiene: {s1_rep}"
 
-    # Verify complete-allocation respec (`shared | ws1 | ws2 | disc` + retained travel flips) on Act 6->Early & Early->Mid
+    # 5. Complete-allocation respec + separate shared/ws1/ws2 reassignment audit across ALL constrained transitions!
     tmaps = synced["travel_maps_by_stage"]
+    prog_audit: dict[str, dict] = {}
+    for a_prev in range(1, 6):
+        a_next = a_prev + 1
+        rep_c = B.measure_complete_stage_respec(
+            synced["camp_trees"][a_prev],
+            synced["camp_trees"][a_next],
+            prev_ws1=synced["ws1_by_stage"][a_prev],
+            next_ws1=synced["ws1_by_stage"][a_next],
+            prev_travel=tmaps[a_prev],
+            next_travel=tmaps[a_next],
+        )
+        M.assert_stage_respec_legal(f"Act {a_prev} → Act {a_next}", rep_c)
+        ws_aud = _audit_ws_reassignments(
+            synced["camp_trees"][a_prev],
+            synced["ws1_by_stage"][a_prev],
+            synced["ws2_by_stage"][a_prev],
+            synced["camp_trees"][a_next],
+            synced["ws1_by_stage"][a_next],
+            synced["ws2_by_stage"][a_next],
+        )
+        prog_audit[f"Act {a_prev} -> Act {a_next}"] = {
+            "respec_points": rep_c.respec_points,
+            "removed": len(rep_c.removed_nodes),
+            "travel_flips": len(rep_c.travel_attr_flips),
+            **ws_aud,
+        }
+
     rep_a6_e = B.measure_complete_stage_respec(
         synced["camp_trees"][6],
         res_early["alloc_nodes"],
@@ -2769,6 +5028,20 @@ def main() -> None:
         next_travel=tmaps[7],
     )
     M.assert_stage_respec_legal("Act 6 → Early", rep_a6_e)
+    prog_audit["Act 6 -> Early"] = {
+        "respec_points": rep_a6_e.respec_points,
+        "removed": len(rep_a6_e.removed_nodes),
+        "travel_flips": len(rep_a6_e.travel_attr_flips),
+        **_audit_ws_reassignments(
+            synced["camp_trees"][6],
+            synced["ws1_by_stage"][6],
+            synced["ws2_by_stage"][6],
+            res_early["alloc_nodes"],
+            res_early["weapon_set_1_nodes"],
+            res_early["weapon_set_2_nodes"],
+        ),
+    }
+
     rep_e_m = B.measure_complete_stage_respec(
         res_early["alloc_nodes"],
         res_mid["alloc_nodes"],
@@ -2780,12 +5053,38 @@ def main() -> None:
         next_travel=tmaps[8],
     )
     M.assert_stage_respec_legal("Early → Mid", rep_e_m)
+    prog_audit["Early -> Mid"] = {
+        "respec_points": rep_e_m.respec_points,
+        "removed": len(rep_e_m.removed_nodes),
+        "travel_flips": len(rep_e_m.travel_attr_flips),
+        **_audit_ws_reassignments(
+            res_early["alloc_nodes"],
+            res_early["weapon_set_1_nodes"],
+            res_early["weapon_set_2_nodes"],
+            res_mid["alloc_nodes"],
+            res_mid["weapon_set_1_nodes"],
+            res_mid["weapon_set_2_nodes"],
+        ),
+    }
 
-    out = {"early": res_early, "mid": res_mid, "late": res_late, "chase": res_chase}
+    out = {
+        "early": res_early,
+        "mid": res_mid,
+        "late": res_late,
+        "chase": res_chase,
+        "campaign_stages": camp_res,
+        "progression_audit": prog_audit,
+        "search_meta": {
+            "version": build_ver,
+            "objective_weights": dict(MAA_OBJECTIVE_WEIGHTS),
+            "max_workers": max_workers,
+            "elapsed_seconds": round(time.time() - t0, 1),
+        },
+    }
     _P.MAA_RESULTS_JSON.write_text(json.dumps(out, indent=2))
     print(
-        f"MAA Sword v{build_ver} optimized from scratch in {time.time() - t0:.1f}s "
-        f"(karui={best_karui}, A6->E respec={rep_a6_e.respec_points}/10, E->M respec={rep_e_m.respec_points}/10) "
+        f"MAA Sword v{build_ver} ALL 10 stages optimized from scratch in {time.time() - t0:.1f}s "
+        f"(A6->E respec={rep_a6_e.respec_points}/10, E->M respec={rep_e_m.respec_points}/10) "
         f"-> {_P.MAA_RESULTS_JSON}"
     )
 

@@ -1,0 +1,514 @@
+"""Focused regression tests for real MAA Sword scoring/mechanics bugs fixed in the overhaul."""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+
+import pytest
+
+from sebbuild_poe2.core import paths as P
+from sebbuild_poe2.maa_sword import builder as B
+from sebbuild_poe2.maa_sword import engine as E
+from sebbuild_poe2.maa_sword import items_base as IB
+from sebbuild_poe2.maa_sword import items_v4 as I4
+
+
+@pytest.fixture(scope="module")
+def maa_saved() -> dict:
+    return json.loads(P.MAA_RESULTS_JSON.read_text())
+
+
+@pytest.fixture(scope="module")
+def maa_bp_late() -> E.V3Blueprint:
+    bps = E.get_v3_blueprints()
+    base = next(b for b in bps if b.key == "master_at_arms_blood_sand_sword")
+    return dataclasses.replace(
+        base,
+        asc_nodes=["34463", "50042", "8478", "49122", "45394", "30726", "1276", "57008", "27144", "34566", "49874"],
+        lucky_phys=False,
+        use_malice_impale=True,
+        use_her_decl=False,
+        v7_maa_supports=True,
+        boss_all_ws2=True,
+        clear_cyclone_ws1=True,
+        cc2_dist_m=1.25,
+        chase_use_atalui=False,
+        karui_lesson="kaom",
+    )
+
+
+def test_rakiatas_flow_never_inverts_unempowered_sandblast(maa_saved, maa_bp_late):
+    """Bug #1: Rakiata's Flow (`Rakiatas_Flow.txt` 1.0.0) only inverts Ele Res on EMPOWERED hits, never unempowered Sandblast."""
+    d_late = maa_saved["late"]
+    its = I4.build_maa_tier_items("late", use_cloak=True, use_soul_tether=False)
+    j_load, j_disc = B._deserialize_stage_jewels(d_late)
+    # Disable Infernal Cry so Sandblast has 0% empowerment -> Rakiata's Flow must give ZERO DPS boost!
+    bp_no_rak = dataclasses.replace(
+        maa_bp_late,
+        use_icry=False,
+        wc_supports=("Combo Finisher II", "Burgeon II", "Close Combat II", "Vorana's Siege", "Heft"),
+        sb_supports=("Close Combat II", "Heft", "Magnified Area II"),
+    )
+    bp_rak = dataclasses.replace(
+        bp_no_rak,
+        sb_supports=("Close Combat II", "Heft", "Rakiata's Flow"),
+    )
+    r0 = E.simulate_v3_build_tier(
+        bp_no_rak,
+        "late",
+        fixed_alloc_nodes=d_late["alloc_nodes"],
+        ws2_nodes_override=d_late["weapon_set_2_nodes"],
+        ws1_nodes_override=d_late["weapon_set_1_nodes"],
+        items_override=its,
+        jewel_loadout=j_load,
+        disconnected_nodes=j_disc or None,
+        amulet_anoint=d_late["anoint_name"],
+        enforce_price_cap=False,
+    )
+    r1 = E.simulate_v3_build_tier(
+        bp_rak,
+        "late",
+        fixed_alloc_nodes=d_late["alloc_nodes"],
+        ws2_nodes_override=d_late["weapon_set_2_nodes"],
+        ws1_nodes_override=d_late["weapon_set_1_nodes"],
+        items_override=its,
+        jewel_loadout=j_load,
+        disconnected_nodes=j_disc or None,
+        amulet_anoint=d_late["anoint_name"],
+        enforce_price_cap=False,
+    )
+    assert r1["offense"]["exp"]["steady_state_dps"] <= r0["offense"]["exp"]["steady_state_dps"] + 1
+
+
+def test_ataluis_bloodletting_converts_mana_to_life_without_blood_magic(maa_saved, maa_bp_late):
+    """Bug #2: Atalui's Bloodletting converts Mana Cost -> Life Cost and grants extra Phys even without Blood Magic."""
+    d_early = maa_saved["early"]
+    its = I4.build_maa_tier_items("early", use_cloak=True, use_soul_tether=False)
+    j_load, j_disc = B._deserialize_stage_jewels(d_early)
+    bp_no_at = dataclasses.replace(
+        maa_bp_late,
+        v7_maa_supports=False,
+        wc_supports=("Combo Finisher II", "Burgeon II", "Close Combat II", "Heft", "Efficiency II"),
+        sb_supports=("Close Combat II", "Heft", "Magnified Area II"),
+    )
+    bp_at = dataclasses.replace(
+        bp_no_at,
+        wc_supports=("Combo Finisher II", "Burgeon II", "Close Combat II", "Heft", "Atalui's Bloodletting"),
+    )
+    r0 = E.simulate_v3_build_tier(
+        bp_no_at,
+        "early",
+        fixed_alloc_nodes=d_early["alloc_nodes"],
+        ws2_nodes_override=d_early["weapon_set_2_nodes"],
+        ws1_nodes_override=d_early["weapon_set_1_nodes"],
+        items_override=its,
+        jewel_loadout=j_load,
+        disconnected_nodes=j_disc or None,
+        amulet_anoint="",
+        enforce_price_cap=False,
+    )
+    r1 = E.simulate_v3_build_tier(
+        bp_at,
+        "early",
+        fixed_alloc_nodes=d_early["alloc_nodes"],
+        ws2_nodes_override=d_early["weapon_set_2_nodes"],
+        ws1_nodes_override=d_early["weapon_set_1_nodes"],
+        items_override=its,
+        jewel_loadout=j_load,
+        disconnected_nodes=j_disc or None,
+        amulet_anoint="",
+        enforce_price_cap=False,
+    )
+    assert r1["offense"]["sustain_detail"]["wc_cost"] == 0.0
+    assert r1["offense"]["sustain_detail"]["wc_life_cost"] > r0["offense"]["sustain_detail"]["wc_life_cost"] * 2.0
+    assert r1["offense"]["sustain_detail"]["life_split_cost_s"] > r0["offense"]["sustain_detail"]["life_split_cost_s"]
+    assert r1["offense"]["exp"]["steady_state_dps"] > r0["offense"]["exp"]["steady_state_dps"] * 1.08
+
+
+def test_ryslathas_coil_scales_min_and_max_physical_damage(maa_saved, maa_bp_late):
+    """Bug #3: Ryslatha's Coil (+36% more max Phys, 30% less min Phys) is applied in resolve_damage_pipeline."""
+    d_late = maa_saved["late"]
+    its_base = I4.build_maa_tier_items("late", use_cloak=True, use_soul_tether=False)
+    j_load, j_disc = B._deserialize_stage_jewels(d_late)
+    # Build a Ryslatha's Coil with identical defensive filler stats via computed_global delta for pure damage isolation
+    its_rys = []
+    for it in its_base:
+        if it.slot == "Belt1":
+            cg = dict(it.computed_global)
+            cg["ryslatha_more_max_phys"] = 36.0
+            cg["ryslatha_less_min_phys"] = 30.0
+            its_rys.append(dataclasses.replace(it, computed_global=cg))
+        else:
+            its_rys.append(it)
+    bp_conv = dataclasses.replace(
+        maa_bp_late,
+        asc_nodes=["34463", "50042", "13437", "49122", "45394", "30726", "1276", "57008", "27144", "34566", "49874"],
+        lucky_phys=True,
+        use_malice_impale=False,
+    )
+    r_base = E.simulate_v3_build_tier(
+        bp_conv,
+        "late",
+        fixed_alloc_nodes=d_late["alloc_nodes"],
+        ws2_nodes_override=d_late["weapon_set_2_nodes"],
+        ws1_nodes_override=d_late["weapon_set_1_nodes"],
+        items_override=its_base,
+        jewel_loadout=j_load,
+        disconnected_nodes=j_disc or None,
+        amulet_anoint=d_late["anoint_name"],
+        enforce_price_cap=False,
+    )
+    r_rys = E.simulate_v3_build_tier(
+        bp_conv,
+        "late",
+        fixed_alloc_nodes=d_late["alloc_nodes"],
+        ws2_nodes_override=d_late["weapon_set_2_nodes"],
+        ws1_nodes_override=d_late["weapon_set_1_nodes"],
+        items_override=its_rys,
+        jewel_loadout=j_load,
+        disconnected_nodes=j_disc or None,
+        amulet_anoint=d_late["anoint_name"],
+        enforce_price_cap=False,
+    )
+    assert r_rys["offense"]["exp"]["steady_state_dps"] > r_base["offense"]["exp"]["steady_state_dps"] * 1.12
+
+
+def test_gear_max_res_and_mobility_and_raging_cry_and_fire_attunement(maa_saved, maa_bp_late):
+    """Bugs #6/#7/gear max res: gear +Max Res raises Max Hit; Mobility improves Cyc MS; Fire Attunement + Rakiata boosts Exp DPS."""
+    d_late = maa_saved["late"]
+    its_base = I4.build_maa_tier_items("late", use_cloak=True, use_soul_tether=False)
+    j_load, j_disc = B._deserialize_stage_jewels(d_late)
+
+    # 1. Gear +5% Max Fire Res raises Cloak Phys Max Hit & Ele Max Hit!
+    its_maxres = []
+    for it in its_base:
+        if it.slot == "Belt1":
+            cg = dict(it.computed_global)
+            cg["max_fire_res"] = cg.get("max_fire_res", 0.0) + 5.0
+            cg["fire_res"] = cg.get("fire_res", 0.0) + 10.0
+            its_maxres.append(dataclasses.replace(it, computed_global=cg))
+        else:
+            its_maxres.append(it)
+    r0 = E.simulate_v3_build_tier(
+        maa_bp_late,
+        "late",
+        fixed_alloc_nodes=d_late["alloc_nodes"],
+        ws2_nodes_override=d_late["weapon_set_2_nodes"],
+        ws1_nodes_override=d_late["weapon_set_1_nodes"],
+        items_override=its_base,
+        jewel_loadout=j_load,
+        disconnected_nodes=j_disc or None,
+        amulet_anoint=d_late["anoint_name"],
+        enforce_price_cap=False,
+    )
+    r_mr = E.simulate_v3_build_tier(
+        maa_bp_late,
+        "late",
+        fixed_alloc_nodes=d_late["alloc_nodes"],
+        ws2_nodes_override=d_late["weapon_set_2_nodes"],
+        ws1_nodes_override=d_late["weapon_set_1_nodes"],
+        items_override=its_maxres,
+        jewel_loadout=j_load,
+        disconnected_nodes=j_disc or None,
+        amulet_anoint=d_late["anoint_name"],
+        enforce_price_cap=False,
+    )
+    assert r_mr["defenses"]["static_phys_mh"] > r0["defenses"]["static_phys_mh"]
+
+    # 2. Mobility on Cyclone strictly raises Cyclone MS!
+    bp_mob = dataclasses.replace(
+        maa_bp_late,
+        cyc_supports=("Magnified Area II", "Momentum", "Burgeon II", "Rage III", "Mobility"),
+    )
+    r_mob = E.simulate_v3_build_tier(
+        bp_mob,
+        "late",
+        fixed_alloc_nodes=d_late["alloc_nodes"],
+        ws2_nodes_override=d_late["weapon_set_2_nodes"],
+        ws1_nodes_override=d_late["weapon_set_1_nodes"],
+        items_override=its_base,
+        jewel_loadout=j_load,
+        disconnected_nodes=j_disc or None,
+        amulet_anoint=d_late["anoint_name"],
+        enforce_price_cap=False,
+    )
+    assert r_mob["mobility"]["cyclone_ms_pct"] > r0["mobility"]["cyclone_ms_pct"] + 5.0
+    assert r_mob["mobility"]["clear_cyclone_ms_pct"] > r0["mobility"]["clear_cyclone_ms_pct"] + 5.0
+
+    # 3. Fire Attunement + Rakiata's Flow strictly beats empty slot on Exp 75/50 boss with zero cost increase!
+    bp_rak_only = dataclasses.replace(
+        maa_bp_late,
+        wc_supports=("Combo Finisher II", "Burgeon II", "Rakiata's Flow", "Vorana's Siege"),
+    )
+    bp_rak_fa = dataclasses.replace(
+        maa_bp_late,
+        wc_supports=("Combo Finisher II", "Burgeon II", "Rakiata's Flow", "Vorana's Siege", "Fire Attunement"),
+    )
+    r_ro = E.simulate_v3_build_tier(
+        bp_rak_only,
+        "late",
+        fixed_alloc_nodes=d_late["alloc_nodes"],
+        ws2_nodes_override=d_late["weapon_set_2_nodes"],
+        ws1_nodes_override=d_late["weapon_set_1_nodes"],
+        items_override=its_base,
+        jewel_loadout=j_load,
+        disconnected_nodes=j_disc or None,
+        amulet_anoint=d_late["anoint_name"],
+        enforce_price_cap=False,
+    )
+    r_fa = E.simulate_v3_build_tier(
+        bp_rak_fa,
+        "late",
+        fixed_alloc_nodes=d_late["alloc_nodes"],
+        ws2_nodes_override=d_late["weapon_set_2_nodes"],
+        ws1_nodes_override=d_late["weapon_set_1_nodes"],
+        items_override=its_base,
+        jewel_loadout=j_load,
+        disconnected_nodes=j_disc or None,
+        amulet_anoint=d_late["anoint_name"],
+        enforce_price_cap=False,
+    )
+    assert r_fa["offense"]["exp"]["steady_state_dps"] > r_ro["offense"]["exp"]["steady_state_dps"] * 1.12
+
+
+def test_maa_local_sword_bases_aggregate_cleanly():
+    """Verify MAA-local PoE2 1.0 2H Sword bases (Holy Longsword, Balanced Longsword, Khanda) build & aggregate cleanly."""
+    for bname in (
+        "Holy Longsword",
+        "Balanced Longsword",
+        "Khanda",
+        "Hungering Longsword",
+        "Lithe Blade",
+        "Tyrant Blade",
+    ):
+        wep = IB.build_rare(
+            "Weapon2",
+            f"Test {bname}",
+            bname,
+            "Two_Hand_Swords",
+            [
+                ("Tyrannical", (162,)),
+                ("Tempered", (35, 58)),
+                ("Emperor's", (70, 165)),
+                ("of Battle", ()),
+                ("of Ruin", (52,)),
+                ("of Berserking", (15,)),
+            ],
+            augments=["Perfect Iron Rune (Weapon)", "Perfect Iron Rune (Weapon)"],
+            tier="late",
+        )
+        assert wep.computed_local["pdps"] > 450.0
+        its = [
+            wep if it.slot == "Weapon2" else it
+            for it in I4.build_maa_tier_items("late", use_cloak=True, use_soul_tether=False)
+        ]
+        agg = IB.aggregate_gear(its, giants_blood=False, weapon_attr_red_pct=20.0)
+        assert agg["weapon_base"] == bname
+        assert agg["weapon_pdps"] == wep.computed_local["pdps"]
+
+
+def test_audit_scope_leaks_iron_reflexes_subterfuge_and_pinnacle_pen(maa_saved, maa_bp_late):
+    """Verify audit fixes: 27875 zero AS leak, 43088 HoB Phys, 9323 Glory Rage, 55193 1x factor, flat_acc, Pinnacle 3% pen."""
+    from sebbuild_poe2.maa_sword import sim_base as sb
+
+    # 1. Node 27875 (General Electric: Lightning Skills AS) MUST NOT leak into inc_as!
+    st_ge, _ = sb.parse_passive_stats(["27875"], sb.RAW_NODES)
+    assert st_ge["inc_as"] == 0.0
+    # 2. Node 43088 (Agonising Calamity): +40% Phys ONLY while affected by Herald of Blood (#28 canonical key, applied once)!
+    st_ac, _ = sb.parse_passive_stats(["43088"], sb.RAW_NODES)
+    assert st_ac["inc_phys_while_herald_of_blood"] == 40.0 and st_ac["inc_phys"] == 0.0
+    # 3. Node 9323 (Craving Slaughter): +15 max Rage conditional on Glory skill!
+    st_cs, _ = sb.parse_passive_stats(["9323"], sb.RAW_NODES)
+    assert st_cs["glory_recent_max_rage"] == 15.0 and st_cs["max_rage"] == 0.0
+    # 4. Node 7604 (Rapid Strike): +30 flat Accuracy parsed!
+    st_rs, _ = sb.parse_passive_stats(["7604"], sb.RAW_NODES)
+    assert st_rs["flat_acc"] == 30.0
+    # 5. Node 14383 (Fuel the Fight): +30% inc_mana_leeched parsed!
+    st_ff, _ = sb.parse_passive_stats(["14383"], sb.RAW_NODES)
+    assert st_ff["inc_mana_leeched"] == 30.0
+
+    # 6. Pinnacle 3% Ele Pen reported separately alongside unpenetrated static floors!
+    d_late = maa_saved["late"]
+    its = I4.build_maa_tier_items("late", use_cloak=True, use_soul_tether=False)
+    j_load, j_disc = B._deserialize_stage_jewels(d_late)
+    res = E.simulate_v3_build_tier(
+        maa_bp_late,
+        "late",
+        fixed_alloc_nodes=d_late["alloc_nodes"],
+        ws2_nodes_override=d_late["weapon_set_2_nodes"],
+        ws1_nodes_override=d_late["weapon_set_1_nodes"],
+        items_override=its,
+        jewel_loadout=j_load,
+        disconnected_nodes=j_disc or None,
+        amulet_anoint=d_late["anoint_name"],
+        enforce_price_cap=False,
+    )
+    defs = res["defenses"]
+    assert defs["pinnacle_pen_ele_mh"] < defs["static_ele_mh"]
+    assert defs["pinnacle_pen_phys_mh"] < defs["static_phys_mh"]
+    assert defs["pinnacle_pen_chaos_mh"] == defs["static_chaos_mh"]
+
+
+def test_ruin_weapon_mastery_export_never_leaks_shared_third_mastery():
+    """Verify PoB2 export strips un-setted 3rd Weapon Mastery (`32805` Ruin) so it never applies to both Weapon Sets."""
+    ws1_m, ws2_m, filt = B._resolve_export_weapon_masteries(
+        ["62386", "34463", "50042", "8478", "32805", "49122", "45394", "30726"]
+    )
+    assert ws1_m == "49122"
+    assert ws2_m == "8478"
+    assert "32805" not in filt
+    assert "49122" in filt and "8478" in filt
+
+    # Dynamic Boss mastery (`13437` Conviction) also resolves cleanly!
+    ws1_c, ws2_c, filt_c = B._resolve_export_weapon_masteries(
+        ["62386", "34463", "50042", "13437", "49122", "45394", "30726"]
+    )
+    assert ws1_c == "49122" and ws2_c == "13437"
+    assert "13437" in filt_c
+
+
+def test_diverse_arch_candidates_and_variable_socket_discovery():
+    """Verify diverse search questions all incumbent uniques & discovers variable 1..4 jewel socket plans."""
+    from sebbuild_poe2.maa_sword import optimizer as opt
+
+    tg = E.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=list(opt._MAA_ASC_FULL_12), roots=["50986"])
+    e_plans = opt._discover_socket_plans(tg, tier="early")
+    l_plans = opt._discover_socket_plans(tg, tier="late")
+    assert {len(p) for p in e_plans} >= {1, 2, 3}
+    assert {len(p) for p in l_plans} >= {2, 3, 4}
+
+    chase_cands = opt._generate_diverse_arch_candidates("chase", ("11753", "42961", "19598"))
+    helm_modes = {c.gear_spec.helm_mode for c in chase_cands}
+    body_modes = {c.gear_spec.body_mode for c in chase_cands}
+    am_modes = {c.gear_spec.amulet_mode for c in chase_cands}
+    belt_modes = {c.gear_spec.belt_mode for c in chase_cands}
+    asc_modes = {c.asc_preset for c in chase_cands}
+    assert {"blood_price", "rare_crit"} <= helm_modes
+    assert {"cloak_of_flame", "rare_armour"} <= body_modes
+    assert {"hinekora", "rare_melee_spirit", "beacon_of_azis"} <= am_modes
+    assert {"ryslatha", "mageblood_speed_res", "mageblood_crit_res", "mageblood_maxres_speed"} <= belt_modes
+    assert "conviction_pinpoint_karui_bs" in asc_modes and "malice_pinpoint_karui_bs" in asc_modes
+
+
+def test_campaign_acts_1_to_6_individual_optimizer_invariants(maa_saved):
+    """Verify individual Acts 1-6 optimization obeys exact budgets, 0 respec, Act 1 0 sockets, and A6->E <= 10."""
+    from sebbuild_poe2.maa_sword import campaign_opt as CO
+    from sebbuild_poe2.maa_sword import optimizer as opt
+
+    tg = E.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=list(opt._MAA_ASC_FULL_12), roots=["50986"])
+    camp = CO.optimize_campaign_acts_1_to_6(maa_saved["early"], tg=tg)
+    expected_budgets = {1: 19, 2: 36, 3: 56, 4: 70, 5: 80, 6: 89}
+    prev_set: set[str] = set()
+    for act_i in range(1, 7):
+        ad = camp["acts"][f"act_{act_i}"]
+        alloc = ad["alloc_nodes"]
+        assert len(alloc) == expected_budgets[act_i]
+        assert prev_set.issubset(set(alloc)), f"Act {act_i} violated 0 campaign respec!"
+        assert ad["weapon_base"] != "Greatsword"
+        assert len(ad["evaluated_weapons"]) >= 2
+        assert len(ad["evaluated_skills"]) >= 2
+        if act_i == 1:
+            assert ad["jewel_decision"]["jewel_count"] == 0
+        prev_set = set(alloc)
+    assert camp["act6_to_early_node_removals"] <= 10
+    assert len(camp["asc_order_evidence"]) >= 4
+
+
+def test_zh_tw_translations_cover_all_new_architecture_and_special_variant_lines():
+    """Verify zero English leakage in `builder.translate_mod_zh` for newly selectable uniques & special variants."""
+    lines = [
+        "38% more maximum Physical Attack Damage",
+        "30% less minimum Physical Attack Damage",
+        "Critical Hits ignore Enemy Monster Elemental Resistances",
+        "Leeches 2% of Physical Attack Damage as Mana",
+        "Leeches 3% of Physical Attack Damage as Life",
+        "+1% to all Maximum Elemental Resistances",
+        "4% additional Physical Damage Reduction",
+        "+1 to Level of all Skills",
+        "+1 to Level of all Strike Skill Gems",
+        "Excess Life Recovery from Leech is applied to Energy Shield",
+        "25% increased Energy Shield Recovery rate",
+        "Life Regeneration is applied to Energy Shield instead",
+    ]
+    for ln in lines:
+        zh = B.translate_mod_zh(ln)
+        assert zh and not any("a" <= ch.lower() <= "z" for ch in zh), f"English leaked in {ln!r} -> {zh!r}"
+
+
+def test_special_variant_real_simulator_consumers(maa_saved, maa_bp_late):
+    """Verify real simulator consumers for Soul Tether drain vs cultivated no-degen, Life Regen->ES, +1 All Skills, and +PDR."""
+    d_late = maa_saved["late"]
+    j_load, j_disc = B._deserialize_stage_jewels(d_late)
+    base_its = I4.build_maa_tier_items("late", use_cloak=True, use_soul_tether=False)
+
+    def _sim(its, *, use_jewels: bool = True, bp_override=None):
+        return E.simulate_v3_build_tier(
+            bp_override or maa_bp_late,
+            "late",
+            fixed_alloc_nodes=d_late["alloc_nodes"],
+            ws2_nodes_override=d_late["weapon_set_2_nodes"],
+            ws1_nodes_override=d_late["weapon_set_1_nodes"],
+            items_override=its,
+            jewel_loadout=j_load if use_jewels else None,
+            disconnected_nodes=(j_disc or None) if use_jewels else None,
+            amulet_anoint=d_late["anoint_name"],
+            enforce_price_cap=False,
+        )
+
+    r_base = _sim(base_its)
+
+    # 1. +1 to Level of all Skills increases BOTH Worldcutter DPS AND skill Life cost!
+    am_orig = next(it for it in base_its if it.slot == "Amulet1")
+    am_plus1 = IB.finalize_item(
+        dataclasses.replace(am_orig, unique_lines=[*am_orig.unique_lines, "+1 to Level of all Skills"])
+    )
+    r_plus1 = _sim([am_plus1 if it.slot == "Amulet1" else it for it in base_its])
+    assert r_plus1["offense"]["exp"]["steady_state_dps"] > r_base["offense"]["exp"]["steady_state_dps"] * 1.04
+    assert (
+        r_plus1["offense"]["sustain_detail"]["realized_cost_s"] > r_base["offense"]["sustain_detail"]["realized_cost_s"]
+    )
+
+    # 2. +4% additional Physical Damage Reduction increases static & Pinnacle-pen Phys Max Hit!
+    body_orig = next(it for it in base_its if it.slot == "BodyArmour1")
+    body_pdr = IB.finalize_item(
+        dataclasses.replace(
+            body_orig, unique_lines=[*body_orig.unique_lines, "4% additional Physical Damage Reduction"]
+        )
+    )
+    r_pdr = _sim([body_pdr if it.slot == "BodyArmour1" else it for it in base_its])
+    assert r_pdr["defenses"]["static_phys_mh"] > r_base["defenses"]["static_phys_mh"] * 1.02
+    assert r_pdr["defenses"]["pinnacle_pen_phys_mh"] > r_base["defenses"]["pinnacle_pen_phys_mh"] * 1.02
+
+    # 3. Soul Tether base 5% ES/s drain gives 0 static ES, whereas cultivated no-degen retains static ES;
+    #    and cultivated `Life Regeneration is applied to Energy Shield instead` reduces Blood Magic Life sustain!
+    its_st_base = I4.build_maa_architecture_items(
+        "late", I4.MaaGearSpec(belt_mode="soul_tether", sustain_mode="blood_magic"), anoint_name=d_late["anoint_name"]
+    )
+    r_st_base = _sim(its_st_base, use_jewels=False)
+    st_orig = next(it for it in its_st_base if it.slot == "Belt1")
+    st_no_degen = IB.finalize_item(
+        dataclasses.replace(
+            st_orig,
+            unique_lines=[ln for ln in st_orig.unique_lines if "You lose 5%" not in ln]
+            + ["15% increased Energy Shield Recovery rate"],
+        )
+    )
+    r_st_cult = _sim([st_no_degen if it.slot == "Belt1" else it for it in its_st_base], use_jewels=False)
+    assert r_st_cult["defenses"]["static_ele_mh"] > r_st_base["defenses"]["static_ele_mh"]
+
+    bp_vit = dataclasses.replace(maa_bp_late, spirit_preset="hob_wb_vit1")
+    r_st_with_reg = _sim(
+        [st_no_degen if it.slot == "Belt1" else it for it in its_st_base], use_jewels=False, bp_override=bp_vit
+    )
+    st_regen_es = IB.finalize_item(
+        dataclasses.replace(
+            st_no_degen,
+            unique_lines=[*st_no_degen.unique_lines, "Life Regeneration is applied to Energy Shield instead"],
+        )
+    )
+    r_st_reg = _sim(
+        [st_regen_es if it.slot == "Belt1" else it for it in its_st_base], use_jewels=False, bp_override=bp_vit
+    )
+    assert r_st_with_reg["offense"]["sustain_detail"]["avg_regen_s"] > 20.0
+    assert r_st_reg["offense"]["sustain_detail"]["avg_regen_s"] == 0.0
