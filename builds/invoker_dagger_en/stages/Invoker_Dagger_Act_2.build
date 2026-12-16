@@ -1,7 +1,7 @@
 {
   "name": "Invoker Dagger Act 2",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2e31d",
+  "link": "https://poe.ninja/poe2/pob/2e360",
   "description": "<rgb(255, 220, 110)>{Quest:} Valley of the Titans -> Kabala Clan Relic (+1 Charm Slot, +30% Charm Charges gained).\n\n<green>{Clear:} Shroud (Travel dash + Stealth + kill-reset!) -> Shadow Assault + Herald of Ice (flat Cold on Daggers lets Shades freeze packs).\n<orange>{Boss:} Shroud -> Whispers of the Damned (in Stealth) -> Shadow Assault Ambush -> 3-strike combos.",
   "ascendancy": "Monk2",
   "passives": [
@@ -47,7 +47,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals43_",
@@ -69,7 +69,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence4",
@@ -94,6 +94,14 @@
       ]
     },
     {
+      "id": "dexterity5",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
       "id": "attack42",
       "level_interval": [
         1,
@@ -101,14 +109,7 @@
       ]
     },
     {
-      "id": "mana_regeneration11",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "mana_regeneration8",
+      "id": "cold39__",
       "level_interval": [
         1,
         100
@@ -123,13 +124,6 @@
     },
     {
       "id": "attack_speed37",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "mana_regeneration17",
       "level_interval": [
         1,
         100
@@ -199,6 +193,13 @@
       ]
     },
     {
+      "id": "cold29",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack43",
       "level_interval": [
         1,
@@ -249,7 +250,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "evasion_and_energy_shield35_",

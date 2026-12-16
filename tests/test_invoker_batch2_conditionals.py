@@ -365,8 +365,12 @@ def test_mom_never_bypasses_static_life_plus_es_defense_pool_floor():
     e_jws = [v7sim.deserialize_jewel(d) for d in e.get("jewel_loadout", ())]
     e_vcfg = v7sim.V7_VARIANTS.get(e["variant"], v7sim.V7_VARIANTS["v8_ele_early"])
     e_ext = inv_b._extract_endgame_stage_kwargs(e, "early", e_vcfg)
-    drop_es = {n for n in e["nodes"] if v7sim.V7_NODE_STATS.get(n, {}).get("es_pct", 0.0) >= 24.0}
-    drop_one = {min(drop_es, key=int)} if drop_es else {"18314"}
+    # Drop the smallest ES node whose removal dips static pool just below 5800 so +8% MoM still crosses >= 5800!
+    es_cands = sorted(
+        (n for n in e["nodes"] if v7sim.V7_NODE_STATS.get(n, {}).get("es_pct", 0.0) >= 8.0),
+        key=lambda n: (v7sim.V7_NODE_STATS[n]["es_pct"], int(n)),
+    )
+    drop_one = {es_cands[0]} if es_cands else {"18314"}
     early_stripped = [n for n in e["nodes"] if n not in drop_one] + (["29306"] if "29306" not in e["nodes"] else [])
     kw = {
         "amulet_anoint": e.get("amulet_anoint", "Patient Barrier"),

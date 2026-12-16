@@ -1225,6 +1225,7 @@ def optimize_invoker_jewels(
     # Joint combinatorial search respecting Limit: 1, tier total price cap, roll_policy, and hard acceptance!
     joint_cands: list[tuple[float, tuple[je.Jewel, ...], list[str], list[str]]] = []
     req_disc = {str(n) for n in (required_disconnected_nodes or ())}
+    trim_cache: dict[int, list[str] | None] = {}
     for combo in itertools.product(*per_socket_ranked):
         jws = tuple(j for j, _ in combo)
         seen_u: set[str] = set()
@@ -1235,7 +1236,10 @@ def optimize_invoker_jewels(
             continue
         trial_base = base_list
         if disc_all:
-            trimmed = _trim_base_leaves_for_disconnected(base_list, len(disc_all), prot_sockets, geom=g)
+            n_disc = len(disc_all)
+            if n_disc not in trim_cache:
+                trim_cache[n_disc] = _trim_base_leaves_for_disconnected(base_list, n_disc, prot_sockets, geom=g)
+            trimmed = trim_cache[n_disc]
             if trimmed is None:
                 continue
             trial_base = trimmed
@@ -2515,11 +2519,47 @@ def _worker_refine_config_pack(task: dict) -> dict | None:
             tier=tier,
         )
 
+    score_cache: dict[str, tuple[int, float] | None] = {}
+
     def _score_cfg(c: dict) -> tuple[int, float] | None:
+        ck = json.dumps(
+            {
+                k: c.get(k)
+                for k in (
+                    "asc_key",
+                    "amulet_mode",
+                    "use_solar",
+                    "weapon_base",
+                    "weapon_style",
+                    "gear_suffix_profile",
+                    "rune_profile",
+                    "mageblood_preset",
+                    "special_variant",
+                    "special_variant_removed_affix_index",
+                    "anoint",
+                    "karui",
+                    "sup",
+                    "sa_supports_override",
+                    "ee_prof",
+                    "herald_mode",
+                    "use_wind_dancer",
+                    "use_ghost_dance",
+                    "clarity_tier",
+                    "precision_tier",
+                    "use_her_decl",
+                    "use_cloak",
+                    "buff",
+                    "utility_supports",
+                )
+            },
+            sort_keys=True,
+        )
+        if ck in score_cache:
+            return score_cache[ck]
         r = _eval_cfg(nodes, c, detailed=False, jewel_loadout=jws)
-        if r is None:
-            return None
-        return (1 if passes_hard_acceptance(r, tier) else 0, float(r["score"]))
+        res_rk = None if r is None else (1 if passes_hard_acceptance(r, tier) else 0, float(r["score"]))
+        score_cache[ck] = res_rk
+        return res_rk
 
     best_cfg = dict(cfg)
     best_rk = _score_cfg(best_cfg) or (-1, -1e9)
@@ -2756,9 +2796,17 @@ def _reconcile_socket_tag(raw_tag: str, actual_sockets: int, *, force_min_socket
 
 
 def _benchmark_sa_support_sets(tier: str) -> list[tuple[str, list[str]]]:
-    """Canonical legal Shadow Assault benchmark support sets (shared by final selection & benchmark audit)."""
+    """Canonical legal Shadow Assault benchmark support sets (coverage-preserving + Concentrated Area boss-swap)."""
     t = tier.strip().lower()
     sets: list[tuple[str, list[str]]] = [
+        (
+            "cov_eff2_over2_cresc2",
+            ["Efficiency II", "Close Combat II", "Elemental Armament II", "Overabundance II", "Crescendo II"],
+        ),
+        (
+            "cov_over2_cresc2_ib2",
+            ["Close Combat II", "Overabundance II", "Elemental Armament II", "Crescendo II", "Ice Bite II"],
+        ),
         (
             "ladder_embitter",
             ["Crescendo II", "Close Combat II", "Concentrated Area", "Elemental Armament II", "Embitter"],
@@ -2780,18 +2828,37 @@ def _benchmark_sa_support_sets(tier: str) -> list[tuple[str, list[str]]]:
             ["Efficiency II", "Close Combat II", "Concentrated Area", "Elemental Armament II", "Embitter"],
         ),
     ]
+    if t in ("late", "chase"):
+        sets.extend(
+            [
+                (
+                    "cov_eff2_vorana_cresc2",
+                    ["Efficiency II", "Close Combat II", "Vorana's Siege", "Elemental Armament II", "Crescendo II"],
+                ),
+                (
+                    "cov_eff2_vorana_over2",
+                    ["Efficiency II", "Close Combat II", "Vorana's Siege", "Elemental Armament II", "Overabundance II"],
+                ),
+            ]
+        )
     if t == "chase":
-        sets.append(
-            (
-                "eff2_conc_rigwald",
-                [
-                    "Efficiency II",
-                    "Close Combat II",
-                    "Concentrated Area",
-                    "Rigwald's Ferocity",
-                    "Elemental Armament II",
-                ],
-            )
+        sets.extend(
+            [
+                (
+                    "cov_eff2_vorana_rigwald_cresc2",
+                    ["Efficiency II", "Crescendo II", "Vorana's Siege", "Elemental Armament II", "Rigwald's Ferocity"],
+                ),
+                (
+                    "eff2_conc_rigwald",
+                    [
+                        "Efficiency II",
+                        "Close Combat II",
+                        "Concentrated Area",
+                        "Rigwald's Ferocity",
+                        "Elemental Armament II",
+                    ],
+                ),
+            ]
         )
     return sets
 
@@ -2804,16 +2871,17 @@ def _reoptimize_finalist_sa_supports_and_suffixes(
     jewel_loadout,
     disconnected_nodes: Sequence[str] = (),
     travel_map: dict[str, str] | None = None,
+    allow_concentrated_area: bool = False,
 ) -> tuple[dict, dict | None, dict]:
     """Co-optimize Shadow Assault supports & gear suffix profile on a finalist's EXACT tree/jewels/travel_map.
 
     Integrates:
-      1. Current support set
+      1. Current support set (if coverage-compliant or ``allow_concentrated_area=True``)
       2. All canonical legal benchmark sets (`_benchmark_sa_support_sets(tier)`)
       3. Generated legal support sets (`generate_legal_sa_support_profiles`)
       4. All legal single-support swaps (`one-swap` neighborhood across `SA_SUPPORT_CATALOG`)
-    Evaluates identical hard acceptance & objective score before freezing so no better passing
-    benchmark or one-swap candidate is ever discarded.
+    Default ``allow_concentrated_area=False`` follows ``docs/BUILD_PRINCIPLES.md`` §1.1 so exported mapping
+    builds preserve full AoE coverage instead of auto-adopting ``Concentrated Area`` (50% less Area ≈ 0.707x radius).
     """
     t = tier.strip().lower()
     w_style = str(cfg.get("weapon_style", "triple_ele"))
@@ -2834,6 +2902,8 @@ def _reoptimize_finalist_sa_supports_and_suffixes(
         sl = list(sups)
         if len(sl) != 5:
             return
+        if (not allow_concentrated_area) and ("Concentrated Area" in sl):
+            return
         fs = frozenset(sl)
         if fs in seen_sets:
             return
@@ -2848,12 +2918,20 @@ def _reoptimize_finalist_sa_supports_and_suffixes(
     for b_name, b_sups in _benchmark_sa_support_sets(t):
         _add_sup_set(f"bench:{b_name}", b_sups, must_verify=True)
     gen_sups = v7sim.generate_legal_sa_support_profiles(
-        t, weapon_style=w_style, include_rakiata=(t in ("late", "chase")), max_profiles=64
+        t,
+        weapon_style=w_style,
+        include_rakiata=(t in ("late", "chase")),
+        allow_concentrated_area=allow_concentrated_area,
+        max_profiles=64,
     )
     for g_slug, g_tup in gen_sups:
         _add_sup_set(f"gen:{g_slug}", g_tup, must_verify=False)
     # All legal single-support swaps from current set across SA_SUPPORT_CATALOG
-    tier_gems = [g_name for g_name, spec in v7sim.SA_SUPPORT_CATALOG.items() if t in spec.get("tiers", ())]
+    tier_gems = [
+        g_name
+        for g_name, spec in v7sim.SA_SUPPORT_CATALOG.items()
+        if t in spec.get("tiers", ()) and (allow_concentrated_area or g_name != "Concentrated Area")
+    ]
     for idx_rm in range(len(cur_sups)):
         for g_add in tier_gems:
             if g_add in cur_sups:
@@ -2925,7 +3003,6 @@ def _reoptimize_finalist_sa_supports_and_suffixes(
                         seen_mv.add(mk)
                         must_verify_pairs.append((lbl, sups, gp_mv))
         elif must_v:
-            # Always full-verify benchmark sets on current suffix even if fast screen returned None
             mk = (frozenset(sups), cur_gp)
             if mk not in seen_mv:
                 seen_mv.add(mk)
@@ -2940,21 +3017,26 @@ def _reoptimize_finalist_sa_supports_and_suffixes(
             verify_pairs.append((lbl, sups, gp))
 
     # Stage 2: Exact detailed=True verification on identical gates & score
+    cur_allowed = allow_concentrated_area or ("Concentrated Area" not in cur_sups)
     best_cfg = dict(cfg)
-    best_res = _eval_cfg(
-        nodes,
-        best_cfg,
-        detailed=True,
-        jewel_loadout=jewel_loadout,
-        disconnected_nodes=disconnected_nodes,
-        travel_map=travel_map,
+    best_res = (
+        _eval_cfg(
+            nodes,
+            best_cfg,
+            detailed=True,
+            jewel_loadout=jewel_loadout,
+            disconnected_nodes=disconnected_nodes,
+            travel_map=travel_map,
+        )
+        if cur_allowed
+        else None
     )
     best_rk = (
         (1 if passes_hard_acceptance(best_res, t) else 0, float(best_res["score"]))
         if best_res is not None
         else (-1, -1e9)
     )
-    winner_lbl = "current"
+    winner_lbl = "current" if cur_allowed else "none"
     for lbl, sups, gp in verify_pairs:
         c_try = _with_sup_gp(sups, gp)
         r_d = _eval_cfg(
@@ -3127,26 +3209,38 @@ def _worker_opt_tree_pack(task: dict) -> dict | None:
     if an_nid_guard is not None:
         pool_use = [n for n in pool_use if n != an_nid_guard]
 
+    eval_cache_pb: dict[frozenset[str], float] = {}
+
     def _eval(nset: set[str]) -> float:
+        fk = frozenset(nset)
+        if fk in eval_cache_pb:
+            return eval_cache_pb[fk]
         if is_ci and "56349" not in nset:
+            eval_cache_pb[fk] = -1e9
             return -1e9
         if an_nid_guard is not None and an_nid_guard in nset:
+            eval_cache_pb[fk] = -1e8
             return -1e8
         n_socks = sum(1 for n in nset if n in v10.JEWEL_NODES)
         if force_max_sockets is not None and n_socks > force_max_sockets:
+            eval_cache_pb[fk] = -1e8
             return -1e8
         if force_min_sockets is not None and n_socks < force_min_sockets:
+            eval_cache_pb[fk] = -1e8
             return -1e8
         dead_a, cyc_a, zero_a = audit_attribute_node_bloat(nset)
         if dead_a or cyc_a or zero_a:
+            eval_cache_pb[fk] = -1e8
             return -1e8
         full = nset | {v10.START_ID}
         edges = sum(1 for u in full for v in v10.ADJ.get(u, ()) if v in full and int(u) < int(v))
         if edges != len(full) - 1:
+            eval_cache_pb[fk] = -1e8
             return -1e8
         dyn_jws = _dynamic_baseline_jewels(tier, nset)
         r = _eval_cfg(sorted(nset, key=int), cfg, detailed=False, jewel_loadout=dyn_jws)
         if r is None:
+            eval_cache_pb[fk] = -1e9
             return -1e9
         pool_v = float(r["defenses"]["pool"])
         floor_v = float(v7sim.POOL_FLOORS[tier])
@@ -3161,7 +3255,9 @@ def _worker_opt_tree_pack(task: dict) -> dict | None:
                 + (0.0 if r["sustain"]["sustain_ok"] else -1500.0)
             )
         )
-        return float(r["score"]) + pen
+        val_out = float(r["score"]) + pen
+        eval_cache_pb[fk] = val_out
+        return val_out
 
     ls = toh.local_branch_swap_search(
         seed,
@@ -5163,11 +5259,25 @@ def evaluate_stage_ladder_support_benchmark(
         if best_r is None:
             rows.append({"name": name, "supports": sups, "valid": False})
             continue
+        uses_conc = "Concentrated Area" in sups
+        eff_area = max(0.01, 1.0 + float(best_r["clearing"]["aoe_inc_pct"]) / 100.0)
         rows.append(
             {
                 "name": name,
                 "supports": sups,
                 "valid": True,
+                "uses_concentrated_area": uses_conc,
+                "coverage_policy": (
+                    "optional_stationary_boss_swap_only" if uses_conc else "coverage_preserving_mapping_default"
+                ),
+                "effective_area_mult": round(eff_area, 3),
+                "relative_radius_mult": round(math.sqrt(eff_area), 3),
+                "move_speed_pct": float(best_r["clearing"]["move_speed_pct"]),
+                "moving_boss_miss_risk": (
+                    "elevated (50% less Area / ~0.71x radius shrinks SA & Shade Dash strips)"
+                    if uses_conc
+                    else "low (full/expanded coverage)"
+                ),
                 "exact_suffix_ok": bool(r_ex is not None and passes_hard_acceptance(r_ex, t)),
                 "exact_suffix_oom": int(r_ex["sustain"]["oom_events"]) if r_ex is not None else None,
                 "adapted_suffix": best_gp,
@@ -5182,9 +5292,13 @@ def evaluate_stage_ladder_support_benchmark(
                 "sustain_ok": bool(best_r["sustain"]["sustain_ok"]),
             }
         )
+    win_area = max(0.01, 1.0 + float(r0["clearing"]["aoe_inc_pct"]) / 100.0)
     return {
         "winner_supports": list(r0.get("supports_list") or ()),
         "winner_score": round(float(r0["score"]), 3),
+        "winner_effective_area_mult": round(win_area, 3),
+        "winner_relative_radius_mult": round(math.sqrt(win_area), 3),
+        "winner_move_speed_pct": float(r0["clearing"]["move_speed_pct"]),
         "candidates": rows,
         "unsupported_ladder_mechanics": [
             "Winter's Bite / Legacy of Winter's Bite (Winters_Bite.txt: Drop disabled base Glass Shank + Aldur's Legacy Forge recipe): local_always_freeze_on_opening_strike, Hits with this Weapon Impale Frozen Enemies 5 times, and Cold-as-Physical Impale magnitude extraction are NOT modeled in invoker/sim.py (nor captured by raw PoB2 TotalDPS).",
@@ -5373,15 +5487,93 @@ def optimize_full_v10_pack(
                 }
             )
 
-    with ProcessPoolExecutor(max_workers=workers) as ex:
-        pb_out = [r for r in ex.map(_worker_opt_tree_pack, pb_tasks) if r is not None]
+    def _map_lpt_dedup(fn, tasks: list[dict], *, cost_fn, dedup_key_fn) -> list[dict]:
+        """Schedule unique worker tasks Longest-Processing-Time-First, restore exact deterministic order."""
+        if not tasks:
+            return []
+        unique_tasks: list[dict] = []
+        key_to_uidx: dict[str, int] = {}
+        task_to_uidx: list[int] = []
+        for tk_item in tasks:
+            dk = dedup_key_fn(tk_item)
+            if dk not in key_to_uidx:
+                key_to_uidx[dk] = len(unique_tasks)
+                unique_tasks.append(tk_item)
+            task_to_uidx.append(key_to_uidx[dk])
+        order = sorted(
+            range(len(unique_tasks)),
+            key=lambda i: (tuple(-int(v) for v in cost_fn(unique_tasks[i])), i),
+        )
+        ordered_inputs = [unique_tasks[i] for i in order]
+        with ProcessPoolExecutor(max_workers=workers) as ex:
+            ordered_results = list(ex.map(fn, ordered_inputs))
+        unique_results: list[dict | None] = [None] * len(unique_tasks)
+        for orig_u, res_u in zip(order, ordered_results):
+            unique_results[orig_u] = res_u
+        out_list: list[dict] = []
+        for tk_item, uidx in zip(tasks, task_to_uidx):
+            res_u = unique_results[uidx]
+            if res_u is None:
+                continue
+            if uidx != task_to_uidx.index(uidx):
+                res_copy = dict(res_u)
+                res_copy["tag"] = _reconcile_socket_tag(
+                    str(tk_item["tag"]),
+                    int(res_u.get("n_sockets", 0)),
+                    force_min_sockets=tk_item.get("force_min_sockets"),
+                )
+                out_list.append(res_copy)
+            else:
+                out_list.append(res_u)
+        return out_list
+
+    t_pb0 = time.time()
+    pb_out = _map_lpt_dedup(
+        _worker_opt_tree_pack,
+        pb_tasks,
+        cost_fn=lambda x: (
+            int(x.get("max_rounds", 4)) * v7sim.STAGE_BUDGETS[x["tier"]],
+            int(x.get("force_min_sockets") or 0),
+        ),
+        dedup_key_fn=lambda x: json.dumps(
+            {
+                "tier": x["tier"],
+                "is_ci": bool(x.get("is_ci")),
+                "force_max_sockets": x.get("force_max_sockets"),
+                "force_min_sockets": x.get("force_min_sockets"),
+                "max_rounds": int(x.get("max_rounds", 4)),
+                "seed_nodes": sorted(x["seed_nodes"], key=int),
+                "cfg": x["cfg"],
+            },
+            sort_keys=True,
+        ),
+    )
+    t_pb = time.time() - t_pb0
 
     # Phase C: 9-family jewel optimization + measured-usage utility support optimization across all Phase B finalists
+    # Schedule heavy 5/4-socket tasks first (LPT) & deduplicate exact identical inputs while restoring deterministic order!
+    t_pc0 = time.time()
     pc_tasks = [
         {"tier": r["tier"], "tag": r["tag"], "is_ci": r["is_ci"], "cfg": r["cfg"], "nodes": r["nodes"]} for r in pb_out
     ]
-    with ProcessPoolExecutor(max_workers=workers) as ex:
-        pc_out = [r for r in ex.map(_worker_jewels_pack, pc_tasks) if r is not None]
+    pc_out = _map_lpt_dedup(
+        _worker_jewels_pack,
+        pc_tasks,
+        cost_fn=lambda x: (
+            sum(1 for n in x["nodes"] if n in v10.JEWEL_NODES),
+            v7sim.STAGE_BUDGETS[x["tier"]],
+        ),
+        dedup_key_fn=lambda x: json.dumps(
+            {
+                "tier": x["tier"],
+                "is_ci": bool(x.get("is_ci")),
+                "nodes": sorted(x["nodes"], key=int),
+                "cfg": x["cfg"],
+            },
+            sort_keys=True,
+        ),
+    )
+    t_pc = time.time() - t_pc0
 
     winners: dict[str, dict] = {}
     leaderboard: dict[str, list[dict]] = {tk: [] for tk in ("early", "mid", "late", "chase")}
@@ -6226,12 +6418,13 @@ def optimize_full_v10_pack(
         for b_row in ladder_bench["candidates"]:
             if (
                 b_row.get("valid")
+                and (not b_row.get("uses_concentrated_area"))
                 and b_row.get("passes_hard_acceptance")
                 and float(b_row.get("score_delta", 0.0)) > 1e-3
             ):
                 raise RuntimeError(
-                    f"Frozen winner for {tk} was strictly beaten by passing benchmark {b_row['name']} "
-                    f"(score_delta={b_row['score_delta']}, supports={b_row['supports']}, "
+                    f"Frozen winner for {tk} was strictly beaten by passing coverage-preserving benchmark "
+                    f"{b_row['name']} (score_delta={b_row['score_delta']}, supports={b_row['supports']}, "
                     f"adapted_suffix={b_row.get('adapted_suffix')})"
                 )
 
@@ -6401,7 +6594,10 @@ def optimize_full_v10_pack(
         saved_all["v8_2_nested"] = new_nested
         res_file.write_text(json.dumps(saved_all, indent=2) + "\n")
 
-    print(f"Completed full reproducible Invoker v10.0.0 optimization in {time.time() - t0:.1f}s")
+    print(
+        f"Completed full reproducible Invoker v10.0.0 optimization in {time.time() - t0:.1f}s "
+        f"(Phase B={t_pb:.1f}s, Phase C={t_pc:.1f}s)"
+    )
     return {
         "winners": winners,
         "leaderboard": leaderboard,

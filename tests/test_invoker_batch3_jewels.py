@@ -609,8 +609,7 @@ def test_flesh_crucible_applies_keystone_and_multiplicative_less_penalties(chase
 
 
 def test_megalomaniac_deduplicates_already_allocated_notables_by_node_id(chase_default_empty_eval):
-    v8 = _v8_nested()
-    chase_sup = v8["chase"].get("supports", "v8_chase_eff2_cc2_vorana_ea2_rig2")
+    chase_sup = "v8_chase_eff2_cc2_vorana_ea2_rig2"
     chase_nodes, _ = _chase_base_and_sockets()
     res_empty = chase_default_empty_eval
     assert res_empty is not None

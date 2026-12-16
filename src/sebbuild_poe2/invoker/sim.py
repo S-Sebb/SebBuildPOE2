@@ -1475,19 +1475,25 @@ def generate_legal_sa_support_profiles(
     *,
     weapon_style: str = "triple_ele",
     include_rakiata: bool = True,
+    allow_concentrated_area: bool = False,
     max_profiles: int = 80,
 ) -> list[tuple[str, tuple[str, ...]]]:
-    """Deterministically generate legal 5-support Shadow Assault combinations for ``tier`` from ``SA_SUPPORT_CATALOG``."""
+    """Deterministically generate legal 5-support Shadow Assault combinations for ``tier`` from ``SA_SUPPORT_CATALOG``.
+
+    By default (``allow_concentrated_area=False``), follows ``docs/BUILD_PRINCIPLES.md`` §1.1 ("Protect Area of Effect &
+    Coverage") so mapping/exported defaults never auto-adopt ``Concentrated Area`` (50% less Area ≈ 0.707x radius).
+    Pass ``allow_concentrated_area=True`` explicitly for stationary-boss-swap / ladder benchmark comparisons.
+    """
     import itertools
 
     t = tier.strip().lower()
     if t not in ("early", "mid", "late", "chase"):
         raise ValueError(f"Unknown tier {tier!r}")
-    # Core high-impact legal pool per tier & weapon style (includes Priority-1 Concentrated Area & Embitter!)
+    # Core high-impact legal pool per tier & weapon style (includes Embitter; Concentrated Area gated by flag!)
     if weapon_style == "phys":
         base_pool = [
             "Close Combat II",
-            "Concentrated Area",
+            *(("Concentrated Area",) if allow_concentrated_area else ()),
             "Overabundance II",
             "Elemental Armament II",
             "Embitter",
@@ -1505,7 +1511,7 @@ def generate_legal_sa_support_profiles(
     else:
         base_pool = [
             "Close Combat II",
-            "Concentrated Area",
+            *(("Concentrated Area",) if allow_concentrated_area else ()),
             "Overabundance II",
             "Elemental Armament II",
             "Embitter",
@@ -1533,12 +1539,12 @@ def generate_legal_sa_support_profiles(
     legal_pool = [s for s in dict.fromkeys(base_pool) if t in SA_SUPPORT_CATALOG[s]["tiers"]]
 
     # Mandatory core anchors to keep combinatorial search tight yet genuinely diverse:
-    # Always test with & without Overabundance II, with & without Concentrated Area / Vorana / Embitter,
-    # with & without Efficiency I/II, with & without Rakiata/Rigwald, plus exact ladder benchmark combos!
     out: list[tuple[str, tuple[str, ...]]] = []
     seen: set[frozenset[str]] = set()
 
     def _try_add(sups: Sequence[str]) -> None:
+        if (not allow_concentrated_area) and ("Concentrated Area" in sups):
+            return
         fs = frozenset(sups)
         if fs in seen or len(fs) != 5:
             return
@@ -1550,7 +1556,7 @@ def generate_legal_sa_support_profiles(
         slug = "gen_" + "_".join(s.lower().replace("'", "").replace(" ", "")[:6] for s in sorted(sups))
         out.append((slug, tuple(sups)))
 
-    # 1. Seed all existing tier-legal V7_SUPPORT_PROFILES + high-signal Concentrated Area / Embitter / ladder benchmark sets first
+    # 1. Seed all existing tier-legal V7_SUPPORT_PROFILES + coverage-preserving & benchmark sets first
     for pspec in V7_SUPPORT_PROFILES.values():
         if t in pspec["tiers"] and len(pspec["supports"]) == 5:
             if weapon_style == "triple_ele" and pspec.get("cold_att"):
@@ -1572,6 +1578,12 @@ def generate_legal_sa_support_profiles(
         ("Efficiency II", "Close Combat II", "Vorana's Siege", "Rigwald's Ferocity", "Crescendo II"),
         ("Efficiency II", "Close Combat II", "Vorana's Siege", "Rigwald's Ferocity", "Embitter"),
         ("Efficiency II", "Close Combat II", "Vorana's Siege", "Elemental Armament II", "Embitter"),
+        ("Efficiency II", "Close Combat II", "Overabundance II", "Elemental Armament II", "Crescendo II"),
+        ("Efficiency II", "Close Combat II", "Overabundance II", "Elemental Armament II", "Embitter"),
+        ("Efficiency II", "Close Combat II", "Overabundance II", "Elemental Armament II", "Ice Bite II"),
+        ("Close Combat II", "Overabundance II", "Elemental Armament II", "Crescendo II", "Ice Bite II"),
+        ("Close Combat II", "Overabundance II", "Elemental Armament II", "Execute II", "Ice Bite II"),
+        ("Close Combat II", "Overabundance II", "Elemental Armament II", "Crescendo II", "Embitter"),
         ("Close Combat II", "Concentrated Area", "Overabundance II", "Elemental Armament II", "Embitter"),
         ("Close Combat II", "Concentrated Area", "Overabundance II", "Elemental Armament II", "Elemental Focus"),
         ("Close Combat II", "Concentrated Area", "Overabundance II", "Elemental Armament II", "Crescendo II"),
@@ -6863,29 +6875,24 @@ _CAMP_ECLIPSE_MANA: dict[int, float] = {13: 65.0, 14: 71.0, 15: 77.0}
 _CAMP_EE_MANA: dict[int, float] = {5: 7.0, 8: 11.0, 11: 15.0, 12: 17.0, 13: 19.0, 14: 21.0, 15: 23.0}
 
 # Stage-legal Shadow Assault support candidates per Act 1–6 (verified against PoE2 1.0 gem tier & ilvl drops!)
+# Coverage-preserving campaign support defaults (`docs/BUILD_PRINCIPLES.md` §1.1: never default to Concentrated Area 50% less AoE!)
 CAMPAIGN_SA_SUPPORT_OPTIONS: dict[int, tuple[tuple[str, ...], ...]] = {
     1: (
         ("Cold Attunement", "Efficiency I"),
         ("Cold Attunement", "Rapid Attacks I"),
         ("Elemental Armament I", "Efficiency I"),
         ("Elemental Armament I", "Rapid Attacks I"),
-        ("Concentrated Area", "Efficiency I"),
-        ("Concentrated Area", "Rapid Attacks I"),
     ),
     2: (
         ("Cold Attunement", "Efficiency I", "Elemental Armament II"),
         ("Cold Attunement", "Efficiency I", "Rapid Attacks I"),
         ("Rapid Attacks I", "Efficiency I", "Elemental Armament II"),
         ("Cold Attunement", "Rapid Attacks I", "Elemental Armament II"),
-        ("Concentrated Area", "Efficiency I", "Elemental Armament II"),
-        ("Concentrated Area", "Efficiency I", "Embitter"),
     ),
     3: (
         ("Ice Bite II", "Efficiency I", "Elemental Armament II"),
         ("Close Combat I", "Efficiency I", "Elemental Armament II"),
         ("Overabundance II", "Efficiency I", "Elemental Armament II"),
-        ("Concentrated Area", "Efficiency I", "Elemental Armament II"),
-        ("Concentrated Area", "Overabundance II", "Efficiency I"),
         ("Close Combat I", "Ice Bite II", "Elemental Armament II"),
         ("Chaos Attunement", "Efficiency I", "Close Combat I"),
         ("Close Combat I", "Rapid Attacks I", "Efficiency I"),
@@ -6894,8 +6901,6 @@ CAMPAIGN_SA_SUPPORT_OPTIONS: dict[int, tuple[tuple[str, ...], ...]] = {
         ("Ice Bite II", "Efficiency II", "Close Combat I", "Elemental Armament II"),
         ("Overabundance II", "Efficiency II", "Close Combat I", "Elemental Armament II"),
         ("Crescendo II", "Efficiency II", "Close Combat I", "Elemental Armament II"),
-        ("Concentrated Area", "Efficiency II", "Close Combat I", "Elemental Armament II"),
-        ("Concentrated Area", "Efficiency II", "Overabundance II", "Elemental Armament II"),
         ("Overabundance II", "Ice Bite II", "Close Combat I", "Elemental Armament II"),
         ("Heavy Swing", "Efficiency II", "Close Combat I", "Overabundance II"),
         ("Chaos Attunement", "Efficiency II", "Close Combat I", "Overabundance II"),
@@ -6904,8 +6909,6 @@ CAMPAIGN_SA_SUPPORT_OPTIONS: dict[int, tuple[tuple[str, ...], ...]] = {
         ("Efficiency II", "Close Combat II", "Ice Bite II", "Elemental Armament II"),
         ("Efficiency II", "Close Combat II", "Overabundance II", "Elemental Armament II"),
         ("Efficiency II", "Close Combat II", "Crescendo II", "Elemental Armament II"),
-        ("Efficiency II", "Close Combat II", "Concentrated Area", "Elemental Armament II"),
-        ("Efficiency II", "Close Combat II", "Concentrated Area", "Overabundance II"),
         ("Close Combat II", "Overabundance II", "Ice Bite II", "Elemental Armament II"),
         ("Efficiency II", "Close Combat II", "Heavy Swing", "Overabundance II"),
         ("Efficiency II", "Close Combat II", "Chaos Attunement", "Overabundance II"),
@@ -6914,8 +6917,6 @@ CAMPAIGN_SA_SUPPORT_OPTIONS: dict[int, tuple[tuple[str, ...], ...]] = {
         ("Efficiency II", "Close Combat II", "Ice Bite II", "Elemental Armament II"),
         ("Efficiency II", "Close Combat II", "Overabundance II", "Elemental Armament II"),
         ("Efficiency II", "Close Combat II", "Crescendo II", "Elemental Armament II"),
-        ("Efficiency II", "Close Combat II", "Concentrated Area", "Elemental Armament II"),
-        ("Efficiency II", "Close Combat II", "Concentrated Area", "Overabundance II"),
         ("Close Combat II", "Overabundance II", "Ice Bite II", "Elemental Armament II"),
         ("Efficiency II", "Close Combat II", "Heavy Swing", "Overabundance II"),
         ("Efficiency II", "Close Combat II", "Chaos Attunement", "Overabundance II"),

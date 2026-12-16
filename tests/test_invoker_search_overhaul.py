@@ -828,8 +828,14 @@ def test_concentrated_area_embitter_and_ladder_support_benchmarks():
     assert p_emb["sup_mana_mult"] == pytest.approx(1.20 * 1.20 * 1.20, rel=1e-6)
     assert p_ch["sup_mana_mult"] == pytest.approx(1.20 * 1.20 * 1.20 * 1.20, rel=1e-6)
 
-    # 2. Both exact ladder sets AND Vorana+Crescendo II appear in generated Late pool (no Anchor-1 truncation!)
-    gen_late = [frozenset(s) for _, s in v7sim.generate_legal_sa_support_profiles("late", max_profiles=64)]
+    # 2. Default coverage-preserving pool excludes Concentrated Area (`BUILD_PRINCIPLES.md` §1.1);
+    #    explicit `allow_concentrated_area=True` includes both exact ladder sets AND Vorana+Crescendo II!
+    gen_late_default = [frozenset(s) for _, s in v7sim.generate_legal_sa_support_profiles("late", max_profiles=64)]
+    assert all("Concentrated Area" not in s for s in gen_late_default)
+    gen_late = [
+        frozenset(s)
+        for _, s in v7sim.generate_legal_sa_support_profiles("late", allow_concentrated_area=True, max_profiles=64)
+    ]
     assert frozenset(p_emb["supports"]) in gen_late
     assert frozenset(p_ch["supports"]) in gen_late
     assert (
@@ -1521,7 +1527,9 @@ def test_r1_special_variant_hard_gate_distinction_and_post_jewel_benchmark_domin
     )
     assert best_res is not None and opt.passes_hard_acceptance(best_res, "mid")
     assert reopt_ev["candidates_screened"] >= 20
-    # Verify NO passing benchmark beats the co-optimized configuration!
+    # Verify NO passing COVERAGE-PRESERVING benchmark beats the co-optimized configuration,
+    # and default selection never auto-adopts Concentrated Area (`BUILD_PRINCIPLES.md` §1.1)!
+    assert "Concentrated Area" not in best_res["supports_list"]
     rec_after = {
         **mid_rec,
         "supports": str(best_res.get("supports") or "custom_sa"),
@@ -1531,8 +1539,10 @@ def test_r1_special_variant_hard_gate_distinction_and_post_jewel_benchmark_domin
         "utility_supports": dict(best_res.get("utility_supports") or best_cfg.get("utility_supports") or {}),
     }
     bench_after = opt.evaluate_stage_ladder_support_benchmark("mid", rec_after)
+    assert bench_after["winner_effective_area_mult"] >= 1.0
+    assert any(b.get("uses_concentrated_area") for b in bench_after["candidates"])
     for brow in bench_after["candidates"]:
-        if brow.get("valid") and brow.get("passes_hard_acceptance"):
+        if brow.get("valid") and (not brow.get("uses_concentrated_area")) and brow.get("passes_hard_acceptance"):
             assert float(brow["score_delta"]) <= 1e-3, (
-                f"Benchmark {brow['name']} beat post-jewel co-optimized winner by {brow['score_delta']}"
+                f"Coverage-preserving benchmark {brow['name']} beat co-optimized winner by {brow['score_delta']}"
             )
