@@ -1857,6 +1857,22 @@ def _compute_stage_attr_requirements(
     )
 
 
+def _release_summary(events: list[tuple[float, float, float]]) -> dict:
+    """Expected high-life damage per fully charged strike before any boss HP adjustment."""
+    if not events:
+        return {"count": 0}
+    first, channel, opening = events[0]
+    return {
+        "count": len(events),
+        "first_release_s": round(first, 4),
+        "first_setup_s": round(first - channel, 4),
+        "first_channel_s": round(channel, 4),
+        "first_expected_damage": round(opening),
+        "mean_expected_damage": round(sum(e[2] for e in events) / len(events)),
+        "mean_interval_s": round((events[-1][0] - first) / (len(events) - 1), 4) if len(events) > 1 else None,
+    }
+
+
 def simulate_v3_build_tier(
     bp: V3Blueprint,
     tier: str,
@@ -5789,6 +5805,7 @@ def simulate_v3_build_tier(
             ttk_v = -1.0
             t_prev = 0.0
             wc_tot = sec_tot = sb_tot = 0.0
+            releases = []
             cyc_started_ci = -1
             slot_wc = JointTirelessImpaleTracker.SLOT_WC
             slot_bb = JointTirelessImpaleTracker.SLOT_BB
@@ -6114,6 +6131,9 @@ def simulate_v3_build_tier(
                     _maybe_inflict_bleed(
                         ev_t, (p_e * hit_e + (1.0 - p_e) * hit_u) * sc_wc, bleed_chance_frac_ws2 * hc_eff
                     )
+                    # Strike event only, including impales extracted by the strike. Exclude later waves and DoT.
+                    if phase_mode == "high":
+                        releases.append((ev_t, cr_ev["wc_swing_t"], ev_dmg))
                     wc_tot += ev_dmg
                 elif ev_k in ("wc_sand_emp", "wc_sand_un"):
                     done_slot = slot_wc
@@ -6443,6 +6463,7 @@ def simulate_v3_build_tier(
                 "tail_ds": tail_ds,
                 "ttk_v": ttk_v,
                 "wc_tot": wc_tot,
+                "releases": releases,
                 "sec_tot": sec_tot,
                 "sb_tot": sb_tot,
                 "bleed_dps": bleed_dmg_tot / max(0.01, tot_sched_t),
@@ -6576,6 +6597,7 @@ def simulate_v3_build_tier(
                 "sb_one_emp_phys": round(sb_e_post[1], 2),
             },
             "avg_rage": round(avg_rg_full, 2),
+            "worldcutter_release": _release_summary(pass_hi["releases"]),
             "wc_dps": round((pass_ttk["wc_tot"] / max(0.01, tot_sched_t)) / bp_res_div),
             "wc_dps_share": round((pass_ttk["wc_tot"] / max(1.0, cum_dmg)) * 100.0, 1),
             "secondary_dps": round(pass_ttk["sec_tot"] / max(0.01, tot_sched_t)),

@@ -5233,6 +5233,7 @@ def evaluate_stage_ladder_support_benchmark(
     winner_rec: dict,
     *,
     travel_map: dict[str, str] | None = None,
+    mid_support_count: int | None = None,
 ) -> dict:
     """Evaluate exact Lv97/98 ladder Shadow Assault support benchmarks & Concentrated Area/Embitter swaps on ``winner_rec``.
 
@@ -5304,6 +5305,8 @@ def evaluate_stage_ladder_support_benchmark(
             "dual_leech_regen",
             "helm_crit_leech",
         ):
+            if gp == kw["gear_suffix_profile"]:
+                continue
             rt = v7sim.eval_v7_build(nodes, **{**base_kw, "sa_supports_override": sups, "gear_suffix_profile": gp})
             if rt is not None and (
                 best_r is None
@@ -5314,28 +5317,40 @@ def evaluate_stage_ladder_support_benchmark(
         if best_r is None:
             rows.append({"name": name, "supports": sups, "valid": False})
             continue
+        trial = dict(winner_rec, sa_supports_override=sups, supports_list=sups, gear_suffix_profile=best_gp)
+        audit = _inv_b.audit_stage_budget_from_record(t, trial, travel_map=travel_map, res_stage=best_r)
         uses_conc = "Concentrated Area" in sups
         uses_exp_lin = any(
             s in ("Vorana's Siege", "Rigwald's Ferocity", "Rakiata's Flow", "Dialla's Desire") for s in sups
         )
         req_perf_jeweller = len(sups) >= 5 and win_n_sups <= 4
+        drops_link_at_mid = t == "early" and mid_support_count is not None and len(sups) > mid_support_count
         eff_area = max(0.01, 1.0 + float(best_r["clearing"]["aoe_inc_pct"]) / 100.0)
         rows.append(
             {
                 "name": name,
                 "supports": sups,
                 "valid": True,
+                "known_subtotal_div": audit["known_total_div"],
+                "provisional_whole_build_ceiling_div": audit["provisional_whole_build_ceiling_div"],
+                "within_budget_gate": audit["passes_whole_build_budget_gate"],
+                "budget_gate_reason": audit["budget_gate_reason"],
                 "uses_concentrated_area": uses_conc,
                 "uses_expensive_lineage": uses_exp_lin,
                 "requires_perfect_jeweller": req_perf_jeweller,
                 "coverage_policy": (
-                    "optional_stationary_boss_swap_only"
-                    if uses_conc
-                    else (
-                        "premium_lineage_alternative"
-                        if (uses_exp_lin and t == "late")
-                        else ("premium_6link_upgrade" if req_perf_jeweller else "coverage_preserving_mapping_default")
-                    )
+                    "optional_stationary_boss_swap_only" if uses_conc else "coverage_preserving_mapping_default"
+                ),
+                "progression_exclusion": (
+                    f"Would drop from {len(sups)} Shadow Assault supports to {mid_support_count} at Mid"
+                    if drops_link_at_mid
+                    else None
+                ),
+                "eligible_for_selection": (
+                    not uses_conc
+                    and not drops_link_at_mid
+                    and audit["passes_whole_build_budget_gate"]
+                    and passes_hard_acceptance(best_r, t)
                 ),
                 "effective_area_mult": round(eff_area, 3),
                 "relative_radius_mult": round(math.sqrt(eff_area), 3),
@@ -6388,14 +6403,11 @@ def refine_pack_for_whole_build_budgets(
                 prov_totals[tk] = float(aud["provisional_whole_build_ceiling_div"])
 
         sv_ev = evaluate_stage_special_variants_evidence(tk, rec, travel_map=tmap)
-        ladder_bench = evaluate_stage_ladder_support_benchmark(tk, rec, travel_map=tmap)
+        ladder_bench = evaluate_stage_ladder_support_benchmark(
+            tk, rec, travel_map=tmap, mid_support_count=len(out["mid"]["supports_list"])
+        )
         for b_row in ladder_bench["candidates"]:
-            if (
-                b_row.get("valid")
-                and b_row.get("coverage_policy") == "coverage_preserving_mapping_default"
-                and b_row.get("passes_hard_acceptance")
-                and float(b_row.get("score_delta", 0.0)) > 1e-3
-            ):
+            if b_row.get("eligible_for_selection") and float(b_row.get("score_delta", 0.0)) > 1e-3:
                 raise RuntimeError(
                     f"Budget-refined winner for {tk} was strictly beaten by passing budget-compliant "
                     f"coverage-preserving benchmark {b_row['name']} (score_delta={b_row['score_delta']}, "
@@ -7571,14 +7583,14 @@ def optimize_full_v10_pack(
                 pa_all_rej[fr] = pa_all_rej.get(fr, 0) + 1
 
         sv_evidence = evaluate_stage_special_variants_evidence(tk, merged_rec, travel_map=final_tmaps[st_i])
-        ladder_bench = evaluate_stage_ladder_support_benchmark(tk, merged_rec, travel_map=final_tmaps[st_i])
+        ladder_bench = evaluate_stage_ladder_support_benchmark(
+            tk,
+            merged_rec,
+            travel_map=final_tmaps[st_i],
+            mid_support_count=len(new_nested["mid"].get("sa_supports_override") or new_nested["mid"]["supports_list"]),
+        )
         for b_row in ladder_bench["candidates"]:
-            if (
-                b_row.get("valid")
-                and b_row.get("coverage_policy") == "coverage_preserving_mapping_default"
-                and b_row.get("passes_hard_acceptance")
-                and float(b_row.get("score_delta", 0.0)) > 1e-3
-            ):
+            if b_row.get("eligible_for_selection") and float(b_row.get("score_delta", 0.0)) > 1e-3:
                 raise RuntimeError(
                     f"Frozen winner for {tk} was strictly beaten by passing coverage-preserving benchmark "
                     f"{b_row['name']} (score_delta={b_row['score_delta']}, supports={b_row['supports']}, "

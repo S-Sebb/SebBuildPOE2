@@ -6742,54 +6742,13 @@ def _optimize_tier_diverse_joint(
 
     assert p3_results, f"Phase 3 produced 0 legal MAA winners for tier={t!r}!"
     p3_results.sort(key=lambda x: (x[0], x[1].get("arch_id", "")), reverse=True)
-    _, winner, winner_sv_report, win_bp, win_items, win_jwls, win_disc, win_ws1, win_ws2, win_anoint = p3_results[0]
+    _, winner, winner_sv_report, *_ = p3_results[0]
     assert_survivability_floors_met(winner, t)
     if t in MAA_POB_EHP_FLOORS and not meets_ehp_qualification(winner, t, use_search_margin=False):
         raise ValueError(
             f"Finalist PoB2 TotalEHP qualification failed for tier={t!r}: "
             f"pob_total_ehp_est={winner['defenses'].get('pob_total_ehp_est', 0.0):.2f} vs floor {MAA_POB_EHP_FLOORS[t]:.0f}"
         )
-
-    # Replay exact winner with chronological LeechSustainLedger incoming-hit stress replay (`include_stress_replay=True`)
-    # and compare concrete legal defensive alternatives (trough life, depleted ES, 3% pen, 2x3000 hits, recovery).
-    win_stress_replay = v4.simulate_v3_build_tier(
-        win_bp,
-        t,
-        fixed_alloc_nodes=winner["alloc_nodes"],
-        ws2_nodes_override=win_ws2,
-        ws1_nodes_override=win_ws1,
-        items_override=win_items,
-        jewel_loadout=win_jwls,
-        disconnected_nodes=win_disc,
-        amulet_anoint=win_anoint,
-        enforce_price_cap=True,
-        include_stress_replay=True,
-    )
-    winner["defenses"]["stress_diagnostics"] = win_stress_replay["defenses"]["stress_diagnostics"]
-    def_stress_cmp = _compare_defensive_alternatives_and_stress(
-        t,
-        win_bp,
-        winner,
-        win_items,
-        win_jwls,
-        win_disc,
-        win_ws1,
-        win_ws2,
-        win_anoint,
-    )
-
-    # Ladder support benchmark & conservative Rageforged no-skip / Hourglass post-expiry stress checks!
-    ladder_bench = _benchmark_ladder_supports_and_stress(
-        t,
-        win_bp,
-        winner,
-        win_items,
-        win_jwls,
-        win_disc,
-        win_ws1,
-        win_ws2,
-        win_anoint,
-    )
 
     winner["search_evidence"] = {
         "objective_weights": dict(MAA_OBJECTIVE_WEIGHTS),
@@ -6800,21 +6759,6 @@ def _optimize_tier_diverse_joint(
         "phase2_distinct_families": p2_evidence,
         "phase3_diverse_finalists": p3_evidence,
         "special_variants": winner_sv_report,
-        "ladder_support_benchmark": ladder_bench,
-        "defense_stress_comparison": def_stress_cmp,
-        "pinnacle_pen_metrics": {
-            "include_boss_ele_pen": True,
-            "pinnacle_pen_phys_mh": round(
-                winner["defenses"].get("pinnacle_pen_phys_mh", winner["defenses"]["static_phys_mh"]), 1
-            ),
-            "pinnacle_pen_ele_mh": round(
-                winner["defenses"].get("pinnacle_pen_ele_mh", winner["defenses"]["static_ele_mh"]), 1
-            ),
-            "pinnacle_pen_chaos_mh": round(
-                winner["defenses"].get("pinnacle_pen_chaos_mh", winner["defenses"]["static_chaos_mh"]), 1
-            ),
-            "static_floor_ele_mh_unpenetrated": round(winner["defenses"]["static_ele_mh"], 1),
-        },
         "limitations": [
             "Priority-1 local datamines (data/poe2db_1.0/) do not specify gold refund cost for moving an already-allocated passive between shared/ws1/ws2; ws_reassignments are reported separately and minimized (0 across Acts 1-6).",
             "Expedition & Standard Boss objectives are equally weighted (50% Std 50/30 + 50% Exp 75/50) with 0 Expedition Boons / 0 Seven Pillars.",
@@ -7038,6 +6982,233 @@ def _compare_defensive_alternatives_and_stress(
     }
 
 
+def _support_map(win_bp: v4.V3Blueprint) -> dict:
+    return {
+        "Worldcutter": list(win_bp.wc_supports or ()),
+        "Cyclone": list(win_bp.cyc_supports or ()),
+        "Infernal Cry": list(win_bp.icry_supports or ()),
+        "War Banner": list(win_bp.wb_supports or ()),
+        "Sandblast": list(win_bp.sb_supports or ()),
+        "Bloodied Blade": list(win_bp.bb_supports or ()),
+        "Sand Scour": list(win_bp.ss_supports or ()),
+    }
+
+
+def _price_probe(row, result, bp, tier, items, winner):
+    """Price the candidate's own exported links, including socket unlocks."""
+    record = dict(
+        result,
+        searched_supports=_support_map(bp),
+        rd_supports=list(bp.rd_supports or ()),
+        spirit_preset=bp.spirit_preset,
+        heralds=list(bp.heralds),
+        clear_cyclone_ws1=bp.clear_cyclone_ws1,
+    )
+    ledger = build_maa_whole_build_cost_ledger(
+        tier, record, items, winner["gear_spec"].get("special_variants", ()), anoint_name=winner["anoint_name"]
+    )
+    row["worldcutter_release"] = {k: result["offense"][k]["worldcutter_release"] for k in ("std", "exp")}
+    row["known_subtotal_div"] = ledger["combined_known_subtotal_div"]
+    row["known_subtotal_cap_div"] = ledger["known_subtotal_cap_div"]
+    row["within_known_budget_gate"] = ledger["within_known_budget_gate"]
+    row["simulation_passed"] = row["legal"]
+    if not ledger["within_known_budget_gate"]:
+        row["legal"] = False
+        row["rejected_reason"] = row["rejected_reason"] or "known_subtotal_exceeds_reserved_budget"
+    row["supports"] = {"Worldcutter": list(bp.wc_supports or ()), "Cyclone": list(bp.cyc_supports or ())}
+
+
+def refresh_final_benchmarks(t: str, winner: dict) -> None:
+    """Regenerate comparisons on the frozen export without running the search."""
+    replay, win_bp, win_items, win_jwls, win_disc = _replay_tier(t, winner, stress=True)
+    if _compact_eval_summary(replay, t, label=t) != _compact_eval_summary(winner, t, label=t):
+        raise ValueError(f"{t} winner has drifted. Reoptimize before benchmarking.")
+    for profile in ("std", "exp"):
+        winner["offense"][profile]["worldcutter_release"] = replay["offense"][profile]["worldcutter_release"]
+    evidence = winner["search_evidence"]
+    win_ws1, win_ws2 = winner["weapon_set_1_nodes"], winner["weapon_set_2_nodes"]
+    win_anoint, win_alloc = winner["anoint_name"], winner["alloc_nodes"]
+    ledger = build_maa_whole_build_cost_ledger(
+        t,
+        dict(winner, jewel_summary=replay["jewel_summary"], attributes=replay["attributes"]),
+        win_items,
+        winner["gear_spec"].get("special_variants", ()),
+        anoint_name=win_anoint,
+    )
+    if not ledger["within_known_budget_gate"]:
+        raise ValueError(f"{t} sword subtotal {ledger['combined_known_subtotal_div']} exceeds reserved budget")
+    previous = evidence.get("whole_build_cost_ledger", {})
+    for key in ("pragmatic_3mod_rare_jewels_only_alternative", "premium_overbudget_alternative"):
+        if key in previous:
+            ledger[key] = previous[key]
+    evidence["whole_build_cost_ledger"] = ledger
+    has_bm = winner["gear_spec"]["sustain_mode"] in ("blood_magic", "passive_bm")
+    # Keep the persisted simulator result identical to a normal replay. Stress is diagnostic only.
+    winner = dict(winner, defenses=replay["defenses"])
+    args = t, win_bp, winner, win_items, win_jwls, win_disc, win_ws1, win_ws2, win_anoint
+    ladder_bench = _benchmark_ladder_supports_and_stress(*args)
+    def_stress_cmp = _compare_defensive_alternatives_and_stress(*args)
+
+    def _eval_diag(
+        bp_d: v4.V3Blueprint, lbl: str, *, ws1_d: Sequence[str] | None = None, jwls_d: Sequence[je.Jewel] | None = None
+    ) -> dict:
+        try:
+            r_d = v4.simulate_v3_build_tier(
+                bp_d,
+                t,
+                fixed_alloc_nodes=win_alloc,
+                travel_allocs_override=winner.get("travel_allocs"),
+                ws2_nodes_override=win_ws2,
+                ws1_nodes_override=list(ws1_d) if ws1_d is not None else win_ws1,
+                items_override=win_items,
+                jewel_loadout=tuple(jwls_d) if jwls_d is not None else win_jwls,
+                disconnected_nodes=win_disc,
+                amulet_anoint=win_anoint,
+                enforce_price_cap=False,
+            )
+            row = _compact_eval_summary(r_d, t, label=lbl)
+            if lbl in ("simple_2btn_0setup", "higher_upkeep_8btn_same_kit"):
+                row["manual_actions"] = r_d.get("manual_actions")
+            _price_probe(row, r_d, bp_d, t, win_items, winner)
+            return row
+        except (ValueError, AssertionError) as exc:
+            return {"id": lbl, "legal": False, "rejected_reason": str(exc)}
+
+    playstyle_cmp = dict(evidence["low_button_playstyle_comparison"])
+    playstyle_cmp["chosen_summary"] = _compact_eval_summary(
+        winner, t, label=f"chosen:{playstyle_cmp['chosen_compliant_profile']}"
+    )
+    if "legacy_8btn_reference" in playstyle_cmp:
+        playstyle_cmp["phase3_seed"] = dict(playstyle_cmp.pop("legacy_8btn_reference"), id="phase3_seed")
+    playstyle_cmp.update(
+        {
+            "pure_2btn_baseline": _eval_diag(
+                dataclasses.replace(
+                    win_bp,
+                    use_bloodied_blade=False,
+                    use_sand_scour=False,
+                    use_smark=False,
+                    use_sandblast=False,
+                    use_icry=False,
+                    spirit_preset=("hob_vit2" if has_bm else "hob_clarity1_vit1"),
+                ),
+                "simple_2btn_0setup",
+            ),
+            "higher_upkeep_8btn_on_winning_kit": _eval_diag(
+                dataclasses.replace(
+                    win_bp,
+                    use_bloodied_blade=True,
+                    use_sand_scour=True,
+                    use_smark=True,
+                    use_sandblast=True,
+                    use_icry=True,
+                ),
+                "higher_upkeep_8btn_same_kit",
+            ),
+        }
+    )
+
+    # Cyclone AoE / DPS Frontier + Public Lv95 Witchhunter 095a3f50f92c support links diagnostic (matched kit, all gates!)
+    cyc_no_aoe_sups = (
+        ("Momentum", "Burgeon II", "Close Combat II", "Efficiency II", "Rage III")
+        if not has_bm
+        else ("Momentum", "Burgeon II", "Close Combat II", "Pure Brutality", "Rage III")
+    )
+    cyc_pub_095a = ("Elemental Armament II", "Burgeon II", "Close Combat II", "Cold Attunement", "Rapid Attacks II")
+    # Widest max-AoE diagnostic: swap all non-unique sockets to Ruby(Blasting +6% AoE) for upper AoE bound
+    pool_rb = je.load_standard_rare_jewel_pool()
+
+    def _rb_mod(sk: str, at: str) -> je.RareJewelMod:
+        sp = pool_rb["Ruby"][je.canonical_rare_jewel_stat_key(sk)]
+        val = TOH.realistic_roll_value(sp.min_val, sp.max_val, t, step=1.0)
+        return je.RareJewelMod(sk, val, at, v4.compute_rare_mod_roll_quality("Ruby", sk, val))
+
+    widest_jwls = tuple(
+        je.StandardRareJewel(
+            "Ruby",
+            jw.socket_nid,
+            (_rb_mod("inc_aoe", "prefix"), _rb_mod("max_rage", "prefix"), _rb_mod("inc_crit_dmg", "suffix")),
+        )
+        if not isinstance(jw, (je.FromNothingJewel, je.ControlledMetamorphosisJewel))
+        else jw
+        for jw in win_jwls
+    )
+    cyc_frontier = {
+        "chosen_widest_high_dmg": _compact_eval_summary(winner, t, label="chosen_winner"),
+        "max_dps_lower_aoe_no_magnified": _eval_diag(
+            dataclasses.replace(win_bp, cyc_supports=cyc_no_aoe_sups),
+            "max_dps_no_magnified_area",
+        ),
+        "widest_max_aoe_ruby_blasting": _eval_diag(
+            dataclasses.replace(
+                win_bp,
+                cyc_supports=(
+                    ("Magnified Area II", "Momentum", "Efficiency II", "Rage III")
+                    if not has_bm
+                    else ("Magnified Area II", "Momentum", "Burgeon II", "Close Combat II", "Rage III")
+                ),
+            ),
+            "widest_ruby_blasting",
+            jwls_d=widest_jwls,
+        ),
+        "public_witchhunter_095a3f50f92c_diagnostic": {
+            **_eval_diag(
+                dataclasses.replace(win_bp, cyc_supports=cyc_pub_095a),
+                "pub_095a3f50f92c_links_on_matched_kit",
+            ),
+            "source_note": (
+                "Public Lv95 Witchhunter 095a3f50f92c uses dual Agnar (non-2H); diagnostic evaluates ONLY its 5 Cyclone links "
+                "(Elemental Armament II / Burgeon II / Close Combat II / Cold Attunement / Rapid Attacks II) on our matched MAA kit with all gates."
+            ),
+        },
+        "previous_71dc01d_baseline": evidence.get("incumbent_on_corrected_engine"),
+        "helmet_bear_idol_note": (
+            "GGPK ModRunes.lua:10213-10228: Bear Idol in Helmet grants +10% global AoE (trades +75/+90 Life Body Rune or +13% Chaos Tacati); "
+            "not required when WS1 AoE clusters + Magnified Area II + Blasting jewels already reach high sustained AoE without risking Life/Chaos floors."
+        ),
+        "cyclone_radius_source_note": (
+            "GGPK act_str.lua:23701-23775: Cyclone normal 20Q grants -20% MS penalty and 0% AoE (altQualityStats +20% more AoE is Gemling-only); "
+            "statSet[1] (main spin) omits base radius (Sand Disk=0.9m, Blood Wave=2.5m). Sustained vs temporary on-kill relative radius multipliers are reported strictly separately."
+        ),
+    }
+
+    links = win_bp.cyc_supports or ()
+    if "Mobility" not in links:
+        for i, old in enumerate(links):
+            if old == "Magnified Area II":
+                continue
+            candidate = (*links[:i], "Mobility", *links[i + 1 :])
+            label = f"mobility_instead_of_{old}"
+            cyc_frontier[label] = _eval_diag(dataclasses.replace(win_bp, cyc_supports=candidate), label)
+
+    for row in [*ladder_bench["alternatives"], *cyc_frontier.values()]:
+        if not isinstance(row, dict) or not row.get("legal") or "within_known_budget_gate" not in row:
+            continue
+        if row["obj"] > ladder_bench["winner_summary"]["obj"] + 1e-5:
+            raise ValueError(f"{t} eligible benchmark {row['id']} beats the refined winner ({row['obj']})")
+    evidence.update(
+        {
+            "ladder_support_benchmark": ladder_bench,
+            "defense_stress_comparison": def_stress_cmp,
+            "pinnacle_pen_metrics": {
+                "include_boss_ele_pen": True,
+                "pinnacle_pen_phys_mh": round(
+                    winner["defenses"].get("pinnacle_pen_phys_mh", winner["defenses"]["static_phys_mh"]), 1
+                ),
+                "pinnacle_pen_ele_mh": round(
+                    winner["defenses"].get("pinnacle_pen_ele_mh", winner["defenses"]["static_ele_mh"]), 1
+                ),
+                "pinnacle_pen_chaos_mh": round(
+                    winner["defenses"].get("pinnacle_pen_chaos_mh", winner["defenses"]["static_chaos_mh"]), 1
+                ),
+                "static_floor_ele_mh_unpenetrated": round(winner["defenses"]["static_ele_mh"], 1),
+            },
+            "low_button_playstyle_comparison": playstyle_cmp,
+            "cyclone_aoe_dps_frontier": cyc_frontier,
+        }
+    )
+
+
 def _benchmark_ladder_supports_and_stress(
     tier: str,
     win_bp: v4.V3Blueprint,
@@ -7086,6 +7257,7 @@ def _benchmark_ladder_supports_and_stress(
                 hourglass_post_expiry_cd=hg_post_expiry,
             )
             row = _compact_eval_summary(r, tier, label=label)
+            _price_probe(row, r, bp_probe, tier, win_items, winner)
             row["rf2_hg_diag"] = dict(r["offense"].get("rageforged_hourglass_diag", {}))
             return row
         except (ValueError, AssertionError, RuntimeError) as exc:
@@ -7446,73 +7618,78 @@ def _tier_cache_path(cache_dir: Path, tier: str, fingerprint: str) -> Path:
     return cache_dir / f"{tier.strip().lower()}_{fingerprint[:16]}.json"
 
 
-def _verify_cached_tier_winner(tier: str, payload: dict) -> tuple[bool, str]:
-    """Replay the cached tier winner on the live simulator to guarantee zero unverified cached winners."""
+def _replay_tier(tier: str, payload: dict, *, stress: bool = False):
     from sebbuild_poe2.maa_sword import builder as B
 
+    anoint = str(payload.get("anoint_name") or "")
+    items = B._rebuild_tier_items_from_raw(tier, payload, anoint_name=anoint)
+    jwls, disc = B._deserialize_stage_jewels(payload)
+    rot_f = (payload.get("manual_actions") or {}).get("rotation_flags") or {}
+    ss = payload.get("searched_supports") or {}
+    bp0 = next(b for b in v4.get_v3_blueprints() if b.key == "master_at_arms_blood_sand_sword")
+    gs_d = payload.get("gear_spec") or {}
+    sustain_m = str(gs_d.get("sustain_mode", ""))
+    amode = (
+        "armour_bp_passive" if sustain_m == "passive_bm" else ("armour_mana" if sustain_m == "mana" else "armour_bp")
+    )
+    asc_n = list(payload.get("asc_nodes") or _MAA_ASC_FULL_12)
+    sp_pre = str(payload.get("spirit_preset") or "")
+    bp_rep = dataclasses.replace(
+        bp0,
+        armor_mode=amode,
+        asc_nodes=asc_n,
+        lucky_phys=("13437" in asc_n),
+        use_malice_impale=("8478" in asc_n),
+        vaal_fire_leech=("1718" in asc_n),
+        karui_phys_pct=(15.0 if "49874" in asc_n else 0.0),
+        asc_flat_life=(200.0 if "49874" in asc_n else 0.0),
+        defensive_style=str(payload.get("defensive_style") or "bait_and_switch"),
+        formative_years=str(payload.get("formative_years") or "pit_fighter"),
+        spirit_preset=sp_pre or None,
+        heralds=tuple(payload.get("heralds") or ("Herald of Blood",)),
+        use_her_decl=False,
+        use_icry=bool(rot_f.get("use_icry", True)),
+        use_sandblast=bool(rot_f.get("use_sandblast", True)),
+        use_bloodied_blade=bool(rot_f.get("use_bloodied_blade", True)),
+        use_sand_scour=bool(rot_f.get("use_sand_scour", True)),
+        use_smark=bool(rot_f.get("use_smark", True)),
+        v7_maa_supports=(tier in ("late", "chase")),
+        boss_all_ws2=True,
+        clear_cyclone_ws1=bool(payload.get("clear_cyclone_ws1", False)),
+        cc2_dist_m=1.25,
+        chase_use_atalui=bool(payload.get("chase_use_atalui", False)),
+        karui_lesson=str(payload.get("karui_lesson") or "kaom"),
+        wc_supports=tuple(ss["Worldcutter"]) if ss.get("Worldcutter") else None,
+        sb_supports=tuple(ss["Sandblast"]) if ss.get("Sandblast") else None,
+        bb_supports=tuple(ss["Bloodied Blade"]) if ss.get("Bloodied Blade") else None,
+        ss_supports=tuple(ss["Sand Scour"]) if ss.get("Sand Scour") else None,
+        wb_supports=tuple(ss["War Banner"]) if ss.get("War Banner") else None,
+        cyc_supports=tuple(ss.get("Cyclone") or payload.get("cyc_supports") or ()) or None,
+        icry_supports=tuple(ss.get("Infernal Cry") or payload.get("icry_supports") or ()) or None,
+        rd_supports=tuple(payload.get("rd_supports") or ()) or None,
+        gear_profile=str(payload.get("arch_id") or ""),
+    )
+    r_chk = v4.simulate_v3_build_tier(
+        bp_rep,
+        tier,
+        fixed_alloc_nodes=list(payload["alloc_nodes"]),
+        ws2_nodes_override=list(payload["weapon_set_2_nodes"]),
+        ws1_nodes_override=list(payload["weapon_set_1_nodes"]),
+        items_override=items,
+        jewel_loadout=jwls,
+        disconnected_nodes=disc,
+        amulet_anoint=anoint,
+        enforce_price_cap=bool(jwls),
+        travel_allocs_override=payload.get("travel_allocs"),
+        include_stress_replay=stress,
+    )
+    return r_chk, bp_rep, items, jwls, disc
+
+
+def _verify_cached_tier_winner(tier: str, payload: dict) -> tuple[bool, str]:
+    """Replay the cached tier winner on the live simulator to guarantee zero unverified cached winners."""
     try:
-        anoint = str(payload.get("anoint_name") or "")
-        items = B._rebuild_tier_items_from_raw(tier, payload, anoint_name=anoint)
-        jwls, disc = B._deserialize_stage_jewels(payload)
-        rot_f = (payload.get("manual_actions") or {}).get("rotation_flags") or {}
-        ss = payload.get("searched_supports") or {}
-        bp0 = next(b for b in v4.get_v3_blueprints() if b.key == "master_at_arms_blood_sand_sword")
-        gs_d = payload.get("gear_spec") or {}
-        sustain_m = str(gs_d.get("sustain_mode", ""))
-        amode = (
-            "armour_bp_passive"
-            if sustain_m == "passive_bm"
-            else ("armour_mana" if sustain_m == "mana" else "armour_bp")
-        )
-        asc_n = list(payload.get("asc_nodes") or _MAA_ASC_FULL_12)
-        sp_pre = str(payload.get("spirit_preset") or "")
-        bp_rep = dataclasses.replace(
-            bp0,
-            armor_mode=amode,
-            asc_nodes=asc_n,
-            lucky_phys=("13437" in asc_n),
-            use_malice_impale=("8478" in asc_n),
-            vaal_fire_leech=("1718" in asc_n),
-            karui_phys_pct=(15.0 if "49874" in asc_n else 0.0),
-            asc_flat_life=(200.0 if "49874" in asc_n else 0.0),
-            defensive_style=str(payload.get("defensive_style") or "bait_and_switch"),
-            formative_years=str(payload.get("formative_years") or "pit_fighter"),
-            spirit_preset=sp_pre or None,
-            heralds=tuple(payload.get("heralds") or ("Herald of Blood",)),
-            use_her_decl=False,
-            use_icry=bool(rot_f.get("use_icry", True)),
-            use_sandblast=bool(rot_f.get("use_sandblast", True)),
-            use_bloodied_blade=bool(rot_f.get("use_bloodied_blade", True)),
-            use_sand_scour=bool(rot_f.get("use_sand_scour", True)),
-            use_smark=bool(rot_f.get("use_smark", True)),
-            v7_maa_supports=(tier in ("late", "chase")),
-            boss_all_ws2=True,
-            clear_cyclone_ws1=bool(payload.get("clear_cyclone_ws1", False)),
-            cc2_dist_m=1.25,
-            chase_use_atalui=bool(payload.get("chase_use_atalui", False)),
-            karui_lesson=str(payload.get("karui_lesson") or "kaom"),
-            wc_supports=tuple(ss["Worldcutter"]) if ss.get("Worldcutter") else None,
-            sb_supports=tuple(ss["Sandblast"]) if ss.get("Sandblast") else None,
-            bb_supports=tuple(ss["Bloodied Blade"]) if ss.get("Bloodied Blade") else None,
-            ss_supports=tuple(ss["Sand Scour"]) if ss.get("Sand Scour") else None,
-            wb_supports=tuple(ss["War Banner"]) if ss.get("War Banner") else None,
-            cyc_supports=tuple(ss.get("Cyclone") or payload.get("cyc_supports") or ()) or None,
-            icry_supports=tuple(ss.get("Infernal Cry") or payload.get("icry_supports") or ()) or None,
-            rd_supports=tuple(payload.get("rd_supports") or ()) or None,
-            gear_profile=str(payload.get("arch_id") or ""),
-        )
-        r_chk = v4.simulate_v3_build_tier(
-            bp_rep,
-            tier,
-            fixed_alloc_nodes=list(payload["alloc_nodes"]),
-            ws2_nodes_override=list(payload["weapon_set_2_nodes"]),
-            ws1_nodes_override=list(payload["weapon_set_1_nodes"]),
-            items_override=items,
-            jewel_loadout=jwls,
-            disconnected_nodes=disc,
-            amulet_anoint=anoint,
-            enforce_price_cap=bool(jwls),
-        )
+        r_chk, *_ = _replay_tier(tier, payload)
         if not r_chk["offense"]["sustain_detail"].get("sustain_ok", False):
             return False, "replay_sustain_fail"
         if r_chk["spirit"]["used"] > r_chk["spirit"]["total"]:
@@ -8084,125 +8261,14 @@ def refine_tier_simple_playstyle_and_aoe(
         except (ValueError, RuntimeError, AssertionError) as exc:
             premium_alt_row = {"id": f"premium_overbudget_{t}", "legal": False, "rejected_reason": str(exc)}
 
-    # 4. Compute transparent Low-Button Comparison (incl. 2-button baseline & legacy 8-button reference)
-    #    AND Cyclone AoE / DPS Frontier (incl. max-DPS lower-AoE, widest max-AoE, & Public Lv95 Witchhunter 095a3f50f92c diagnostic!)
-    def _eval_diag(
-        bp_d: v4.V3Blueprint, lbl: str, *, ws1_d: Sequence[str] | None = None, jwls_d: Sequence[je.Jewel] | None = None
-    ) -> dict:
-        try:
-            r_d = v4.simulate_v3_build_tier(
-                bp_d,
-                t,
-                fixed_alloc_nodes=win_alloc,
-                ws2_nodes_override=win_ws2,
-                ws1_nodes_override=list(ws1_d) if ws1_d is not None else win_ws1,
-                items_override=win_items,
-                jewel_loadout=tuple(jwls_d) if jwls_d is not None else win_jwls,
-                disconnected_nodes=win_disc,
-                amulet_anoint=win_anoint,
-                enforce_price_cap=False,
-            )
-            row = _compact_eval_summary(r_d, t, label=lbl)
-            row["manual_actions"] = r_d.get("manual_actions")
-            return row
-        except (ValueError, AssertionError) as exc:
-            return {"id": lbl, "legal": False, "rejected_reason": str(exc)}
-
+    # Preserve search history separately from the final loadout comparisons.
     playstyle_cmp = {
         "chosen_compliant_profile": best_simple["prof_id"],
         "chosen_summary": _compact_eval_summary(win_res, t, label=f"chosen:{best_simple['prof_id']}"),
         "chosen_manual_actions": win_res.get("manual_actions"),
         "evaluated_simple_profiles": profile_summaries,
-        "pure_2btn_baseline": _eval_diag(
-            dataclasses.replace(
-                win_bp,
-                use_bloodied_blade=False,
-                use_sand_scour=False,
-                use_smark=False,
-                use_sandblast=False,
-                use_icry=False,
-                spirit_preset=("hob_vit2" if has_bm else "hob_clarity1_vit1"),
-            ),
-            "simple_2btn_0setup",
-        ),
-        "higher_upkeep_8btn_on_winning_kit": _eval_diag(
-            dataclasses.replace(
-                win_bp,
-                use_bloodied_blade=True,
-                use_sand_scour=True,
-                use_smark=True,
-                use_sandblast=True,
-                use_icry=True,
-            ),
-            "higher_upkeep_8btn_same_kit",
-        ),
-        "legacy_8btn_reference": _compact_eval_summary(seed_res, t, label="legacy_8btn_reference"),
+        "phase3_seed": _compact_eval_summary(seed_res, t, label="phase3_seed"),
     }
-
-    # Cyclone AoE / DPS Frontier + Public Lv95 Witchhunter 095a3f50f92c support links diagnostic (matched kit, all gates!)
-    cyc_no_aoe_sups = (
-        ("Momentum", "Burgeon II", "Close Combat II", "Efficiency II", "Rage III")
-        if not has_bm
-        else ("Momentum", "Burgeon II", "Close Combat II", "Pure Brutality", "Rage III")
-    )
-    cyc_pub_095a = ("Elemental Armament II", "Burgeon II", "Close Combat II", "Cold Attunement", "Rapid Attacks II")
-    # Widest max-AoE diagnostic: swap all non-unique sockets to Ruby(Blasting +6% AoE) for upper AoE bound
-    pool_rb = je.load_standard_rare_jewel_pool()
-
-    def _rb_mod(sk: str, at: str) -> je.RareJewelMod:
-        sp = pool_rb["Ruby"][je.canonical_rare_jewel_stat_key(sk)]
-        val = TOH.realistic_roll_value(sp.min_val, sp.max_val, t, step=1.0)
-        return je.RareJewelMod(sk, val, at, v4.compute_rare_mod_roll_quality("Ruby", sk, val))
-
-    widest_jwls = tuple(
-        je.StandardRareJewel(
-            "Ruby",
-            jw.socket_nid,
-            (_rb_mod("inc_aoe", "prefix"), _rb_mod("max_rage", "prefix"), _rb_mod("inc_crit_dmg", "suffix")),
-        )
-        if not isinstance(jw, (je.FromNothingJewel, je.ControlledMetamorphosisJewel))
-        else jw
-        for jw in win_jwls
-    )
-    cyc_frontier = {
-        "chosen_widest_high_dmg": _compact_eval_summary(win_res, t, label="chosen_winner"),
-        "max_dps_lower_aoe_no_magnified": _eval_diag(
-            dataclasses.replace(win_bp, cyc_supports=cyc_no_aoe_sups),
-            "max_dps_no_magnified_area",
-        ),
-        "widest_max_aoe_ruby_blasting": _eval_diag(
-            dataclasses.replace(
-                win_bp,
-                cyc_supports=(
-                    ("Magnified Area II", "Momentum", "Efficiency II", "Rage III")
-                    if not has_bm
-                    else ("Magnified Area II", "Momentum", "Burgeon II", "Close Combat II", "Rage III")
-                ),
-            ),
-            "widest_ruby_blasting",
-            jwls_d=widest_jwls,
-        ),
-        "public_witchhunter_095a3f50f92c_diagnostic": {
-            **_eval_diag(
-                dataclasses.replace(win_bp, cyc_supports=cyc_pub_095a),
-                "pub_095a3f50f92c_links_on_matched_kit",
-            ),
-            "source_note": (
-                "Public Lv95 Witchhunter 095a3f50f92c uses dual Agnar (non-2H); diagnostic evaluates ONLY its 5 Cyclone links "
-                "(Elemental Armament II / Burgeon II / Close Combat II / Cold Attunement / Rapid Attacks II) on our matched MAA kit with all gates."
-            ),
-        },
-        "previous_71dc01d_baseline": incumbent_baseline,
-        "helmet_bear_idol_note": (
-            "GGPK ModRunes.lua:10213-10228: Bear Idol in Helmet grants +10% global AoE (trades +75/+90 Life Body Rune or +13% Chaos Tacati); "
-            "not required when WS1 AoE clusters + Magnified Area II + Blasting jewels already reach high sustained AoE without risking Life/Chaos floors."
-        ),
-        "cyclone_radius_source_note": (
-            "GGPK act_str.lua:23701-23775: Cyclone normal 20Q grants -20% MS penalty and 0% AoE (altQualityStats +20% more AoE is Gemling-only); "
-            "statSet[1] (main spin) omits base radius (Sand Disk=0.9m, Blood Wave=2.5m). Sustained vs temporary on-kill relative radius multipliers are reported strictly separately."
-        ),
-    }
-
     # Assemble final refined tier result preserving all prior Phase 1/2/3 search evidence + new evidence!
     out = dict(win_res)
     out["arch_id"] = str(seed_res.get("arch_id", ""))
@@ -8218,15 +8284,7 @@ def refine_tier_simple_playstyle_and_aoe(
     out["clear_cyclone_ws1"] = True
     out["anoint_name"] = win_anoint
     out["chase_use_atalui"] = bool(win_bp.chase_use_atalui)
-    out["searched_supports"] = {
-        "Worldcutter": list(win_bp.wc_supports or ()),
-        "Cyclone": list(win_bp.cyc_supports or ()),
-        "Infernal Cry": list(win_bp.icry_supports or ()),
-        "War Banner": list(win_bp.wb_supports or ()),
-        "Sandblast": list(win_bp.sb_supports or ()),
-        "Bloodied Blade": list(win_bp.bb_supports or ()),
-        "Sand Scour": list(win_bp.ss_supports or ()),
-    }
+    out["searched_supports"] = _support_map(win_bp)
     out["cyc_supports"] = list(win_bp.cyc_supports or ())
     out["icry_supports"] = list(win_bp.icry_supports or ())
     out["rd_supports"] = list(win_bp.rd_supports or ())
@@ -8238,9 +8296,9 @@ def refine_tier_simple_playstyle_and_aoe(
             "Ruby" if idx_rj == 0 else "Emerald",
             sid_rj,
             (
-                _rb_mod("inc_aoe", "prefix"),
-                _rb_mod("max_rage", "prefix"),
-                _rb_mod("inc_crit_dmg", "suffix"),
+                _mk_rare_mod("Ruby", "inc_aoe", "prefix"),
+                _mk_rare_mod("Ruby", "max_rage", "prefix"),
+                _mk_rare_mod("Ruby", "inc_crit_dmg", "suffix"),
             )
             if idx_rj == 0
             else (
@@ -8280,10 +8338,11 @@ def refine_tier_simple_playstyle_and_aoe(
     se_new["objective_weights"] = dict(MAA_OBJECTIVE_WEIGHTS)
     se_new["special_variants"] = sv_evidence
     se_new["low_button_playstyle_comparison"] = playstyle_cmp
-    se_new["cyclone_aoe_dps_frontier"] = cyc_frontier
+
     se_new["whole_build_cost_ledger"] = whole_build_ledger
     se_new["focused_refinement_elapsed_s"] = round(time.time() - t0, 2)
     out["search_evidence"] = se_new
+    refresh_final_benchmarks(t, out)
 
     print(
         f"  [{t.upper():5s}] REFINED ({best_simple['prof_id']}/{win_bp.spirit_preset}) in {time.time() - t0:.1f}s | "
