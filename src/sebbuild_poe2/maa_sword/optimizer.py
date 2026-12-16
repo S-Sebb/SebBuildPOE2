@@ -4017,6 +4017,9 @@ MAA_SUPPORTED_SIM_EFFECTS: frozenset[str] = frozenset(
         "all_attr",
         "flat_life",
         "inc_life",
+        "glob_phys_min",
+        "glob_phys_max",
+        "max_rage",
         "global_flat_es",
         "flat_es",
         "flat_mana",
@@ -4575,17 +4578,22 @@ def _evaluate_special_variants_hook(
         )
         if r_try is not None:
             delta_obj = _maa_loadout_objective(r_try) - base_obj
-            delta_dps_pct = 100.0 * (float(r_try["offense"]["exp"]["steady_state_dps"]) / max(1.0, base_dps) - 1.0)
+            delta_boss_pct = 100.0 * (float(r_try["offense"]["exp"]["steady_state_dps"]) / max(1.0, base_dps) - 1.0)
+            base_clr = float(baseline_res["clearing"]["pack_clear_dps"])
+            delta_clr_pct = 100.0 * (float(r_try["clearing"]["pack_clear_dps"]) / max(1.0, base_clr) - 1.0)
+            # Composite offensive gain reflecting both Boss (75%) and Pack Clear (25%) so real Herald/Spirit upgrades score honestly!
+            delta_off_comp_pct = 0.75 * delta_boss_pct + 0.25 * delta_clr_pct
             delta_ehp_pct = 100.0 * (float(r_try["defenses"]["static_ele_mh"]) / max(1.0, base_ehp) - 1.0)
             be = SV.compute_break_even_threshold(
                 vc,
-                delta_dps_pct=delta_dps_pct,
+                delta_dps_pct=delta_off_comp_pct,
                 delta_ehp_pct=delta_ehp_pct,
                 baseline_div_per_1pct_upgrade=max(0.5, stage_budget_div / 40.0),
                 stage_budget_div=item_cap_div,
             )
             row["delta_obj"] = round(delta_obj, 5)
-            row["delta_dps_pct"] = round(delta_dps_pct, 3)
+            row["delta_dps_pct"] = round(delta_boss_pct, 3)
+            row["delta_clear_pct"] = round(delta_clr_pct, 3)
             row["delta_ehp_pct"] = round(delta_ehp_pct, 3)
             row["cold_mh_delta"] = round(
                 float(r_try["defenses"].get("static_cold_mh", 0.0))
@@ -4650,12 +4658,18 @@ def _evaluate_special_variants_hook(
             )
 
     # 3. Separate supported what-if (unpriced / indicative_low_sample / overbudget) & unsupported mechanics!
+    adopted_slots = {a["slot"] for a in adopted}
     for wc in (*what_if_cands, *extra_cross_cands):
         aud = _audit_maa_variant_support(wc, tier, baseline_item=base_by_slot.get(wc.slot), anoint_name=anoint_name)
         if not aud.is_fully_supported:
             _record_unsupported(wc, aud)
             continue
-        ev_wi = _eval_adapted_variant(cur_items, cur_bp, wc)
+        # Compare same-slot what-ifs cleanly against uncorrupted `items`/`bp` so coupled suffix/spirit adaptations
+        # from a different adopted variant in `wc.slot` never pollute the what-if comparison!
+        if wc.slot in adopted_slots:
+            ev_wi = _eval_adapted_variant(items, bp, wc)
+        else:
+            ev_wi = _eval_adapted_variant(cur_items, cur_bp, wc)
         r_wi = ev_wi.get("res") if ev_wi["ok"] else None
         row = _compact_eval_summary(r_wi, tier, label=wc.variant_id, err=ev_wi.get("err", ""))
         row.update(
@@ -5315,16 +5329,25 @@ def _audit_ws_reassignments(
     }
 
 
-def _benchmark_incumbent_on_corrected_engine() -> dict[str, dict]:
-    """Optional apples-to-apples evaluation of preexisting `maa_sword_results.json` on the corrected engine.
+def _benchmark_incumbent_on_corrected_engine(baseline_path: str | None = None) -> dict[str, dict]:
+    """Optional apples-to-apples evaluation of an immutable baseline JSON on the corrected engine.
 
-    Never required to run `sebbuild optimize maa`: if the file does not exist or cannot be replayed,
-    returns `{}` cleanly.
+    Never reads mutable `data/results/maa_sword_results.json` by default: only runs if an explicit
+    immutable `baseline_path` (or `MAA_BASELINE_JSON` env var) is supplied, keeping `sebbuild optimize maa`
+    100% independent of prior mutable outputs!
     """
-    if not _P.MAA_RESULTS_JSON.exists():
+    from pathlib import Path
+
+    from sebbuild_poe2.maa_sword import builder as _B
+
+    eff_path = baseline_path or os.environ.get("MAA_BASELINE_JSON", "").strip()
+    if not eff_path:
+        return {}
+    p_obj = Path(eff_path)
+    if not p_obj.exists():
         return {}
     try:
-        old = json.loads(_P.MAA_RESULTS_JSON.read_text(encoding="utf-8"))
+        old = json.loads(p_obj.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     out: dict[str, dict] = {}
@@ -5335,19 +5358,18 @@ def _benchmark_incumbent_on_corrected_engine() -> dict[str, dict]:
         try:
             kl = str(d.get("karui_lesson", "kaom"))
             bp = _build_maa_base_blueprint(kl, is_v7=(tier in ("late", "chase")))
+            ss = d.get("searched_supports") or {}
             bp = dataclasses.replace(
                 bp,
-                wc_supports=tuple(d.get("wc_supports") or bp.wc_supports),
-                sb_supports=tuple(d.get("sb_supports") or bp.sb_supports),
-                bb_supports=tuple(d.get("bb_supports") or bp.bb_supports),
-                ss_supports=tuple(d.get("ss_supports") or bp.ss_supports),
-                wb_supports=tuple(d.get("wb_supports") or bp.wb_supports),
+                wc_supports=tuple(ss.get("Worldcutter") or d.get("wc_supports") or bp.wc_supports or ()) or None,
+                sb_supports=tuple(ss.get("Sandblast") or d.get("sb_supports") or bp.sb_supports or ()) or None,
+                bb_supports=tuple(ss.get("Bloodied Blade") or d.get("bb_supports") or bp.bb_supports or ()) or None,
+                ss_supports=tuple(ss.get("Sand Scour") or d.get("ss_supports") or bp.ss_supports or ()) or None,
+                wb_supports=tuple(ss.get("War Banner") or d.get("wb_supports") or bp.wb_supports or ()) or None,
                 chase_use_atalui=bool(d.get("chase_use_atalui", False)),
             )
             items = v4s.build_maa_tier_items(tier, use_cloak=True, use_soul_tether=False)
-            j_load = (
-                tuple(je.jewel_from_dict(j) for j in d.get("jewel_loadout", ())) if d.get("jewel_loadout") else None
-            )
+            j_load, j_disc = _B._deserialize_stage_jewels(d)
             r = v4.simulate_v3_build_tier(
                 bp,
                 tier,
@@ -5357,11 +5379,19 @@ def _benchmark_incumbent_on_corrected_engine() -> dict[str, dict]:
                 ws1_nodes_override=d.get("weapon_set_1_nodes"),
                 items_override=items,
                 jewel_loadout=j_load,
-                disconnected_nodes=d.get("disconnected_nodes") or (),
+                disconnected_nodes=j_disc or (),
                 amulet_anoint=d.get("anoint_name", ""),
                 enforce_price_cap=bool(j_load),
             )
-            out[tier] = _compact_eval_summary(r, tier, label=f"incumbent_{tier}")
+            row = _compact_eval_summary(r, tier, label=f"incumbent_{tier}")
+            row["pinnacle_pen_ele_mh"] = round(
+                float(r["defenses"].get("pinnacle_pen_ele_mh", r["defenses"]["static_ele_mh"])), 1
+            )
+            row["pinnacle_pen_phys_mh"] = round(
+                float(r["defenses"].get("pinnacle_pen_phys_mh", r["defenses"]["static_phys_mh"])), 1
+            )
+            row["source_note"] = f"Immutable baseline ({p_obj.name}) replayed on corrected engine (legacy tier items)."
+            out[tier] = row
         except (ValueError, AssertionError, KeyError) as exc:
             out[tier] = {"id": f"incumbent_{tier}", "legal": False, "rejected_reason": str(exc)}
     return out

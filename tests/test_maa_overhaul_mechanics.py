@@ -709,3 +709,142 @@ def test_special_variant_real_simulator_consumers(maa_saved, maa_bp_late):
     )
     assert r_st_with_reg["offense"]["sustain_detail"]["avg_regen_s"] > 20.0
     assert r_st_reg["offense"]["sustain_detail"]["avg_regen_s"] == 0.0
+
+
+def test_core_special_variants_integration_audit_adapted_search_and_replay(maa_saved, maa_bp_late):
+    """Verify live `#27` core.special_variants integration: adapted search, finalized audits, exclusions, Soul Tether & replay."""
+    import re
+
+    from sebbuild_poe2.core import special_variants as SV
+    from sebbuild_poe2.maa_sword import optimizer as opt
+
+    # 1. Live Chase integration: Hinekora Life Leech frees Gloves1 suffix (+DPS) + Blood Price +26 Spirit unlocks HoA!
+    d_c = maa_saved["chase"]
+    spec_c = I4.MaaGearSpec(belt_mode="mageblood_speed_res", sustain_mode="blood_magic")
+    items_c = I4.build_maa_architecture_items("chase", spec_c, anoint_name=d_c["anoint_name"])
+    j_c, d_disc_c = B._deserialize_stage_jewels(d_c)
+    bp_base = next(b for b in E.get_v3_blueprints() if b.key == "master_at_arms_blood_sand_sword")
+    bp_c = dataclasses.replace(
+        bp_base,
+        armor_mode="armour_bp",
+        karui_lesson=d_c.get("karui_lesson", "rakiata"),
+        spirit_preset="hob_wb_berserk_prec1",
+        heralds=("Herald of Blood",),
+    )
+    base_c = E.simulate_v3_build_tier(
+        bp_c,
+        "chase",
+        fixed_alloc_nodes=d_c["alloc_nodes"],
+        ws2_nodes_override=d_c["weapon_set_2_nodes"],
+        ws1_nodes_override=d_c["weapon_set_1_nodes"],
+        items_override=items_c,
+        jewel_loadout=j_c,
+        disconnected_nodes=d_disc_c or None,
+        amulet_anoint=d_c["anoint_name"],
+        enforce_price_cap=False,
+    )
+    _sv_its, sv_bp, sv_res, adopted, rep = opt._evaluate_special_variants_hook(
+        "chase",
+        bp_c,
+        d_c["alloc_nodes"],
+        d_c["weapon_set_2_nodes"],
+        d_c["weapon_set_1_nodes"],
+        items_c,
+        j_c or (),
+        d_disc_c or (),
+        d_c["anoint_name"],
+        base_c,
+        stage_budget_div=500.0,
+    )
+    assert rep["status"] == "integrated_core_special_variants"
+    adopted_ids = {a["variant_id"] for a in adopted}
+    assert "hinekora_life_leech_3pct" in adopted_ids
+    assert "blood_price_vaal_spirit_26" in adopted_ids
+    hinekora_ad = next(a for a in adopted if a["variant_id"] == "hinekora_life_leech_3pct")
+    assert len(hinekora_ad["slot_suffix_replacements"]) >= 1
+    assert sv_bp.spirit_preset == "hob_hoa_wb_berserk"
+    assert sv_res["spirit"]["total"] >= 126
+    assert opt._maa_loadout_objective(sv_res) > opt._maa_loadout_objective(base_c) + 0.02
+    assert (
+        sv_res["offense"]["exp"]["steady_state_dps"] > base_c["offense"]["exp"]["steady_state_dps"]
+        or sv_res["defenses"]["static_ele_mh"] > base_c["defenses"]["static_ele_mh"]
+    )
+    assert sv_res["clearing"]["pack_clear_dps"] > base_c["clearing"]["pack_clear_dps"] * 1.10
+
+    # Strict separation: Hateforge (46.5d), The Adorned (100d), Atziri's Step (45/80d), Agnar (6d) in unsupported_mechanics!
+    unsup_ids = {r["id"] for r in rep["unsupported_mechanics"]}
+    assert {
+        "hateforge_cult_glory_rage_no_rage_loss",
+        "the_adorned_cult_rare_jewels",
+        "atziris_step_cult_defl_moving_no_pen",
+        "atziris_step_cult_flat_ev_no_pen",
+        "agnar_vaal_as_7pct",
+    } <= unsup_ids
+    assert not (unsup_ids & adopted_ids)
+
+    # Same-slot what-ifs (`hinekora_plus1_all_skills`, `hinekora_max_ele_res_1pct`) simulate cleanly against uncorrupted baseline!
+    wi_by_id = {r["id"]: r for r in rep["what_if_unpriced_or_overbudget"]}
+    assert wi_by_id["hinekora_plus1_all_skills"]["rejected_reason"] == ""
+    assert wi_by_id["hinekora_plus1_all_skills"]["promoted"] is False
+    assert wi_by_id["hinekora_max_ele_res_1pct"]["rejected_reason"] == ""
+
+    # 1-to-1 builder replay + zero zh-TW English leakage!
+    spec_adopted = dataclasses.replace(spec_c, special_variants=tuple(adopted))
+    rebuilt_its = B._rebuild_tier_items_from_raw(
+        "chase", {"gear_spec": spec_adopted.to_dict()}, anoint_name=d_c["anoint_name"]
+    )
+    re_res = E.simulate_v3_build_tier(
+        sv_bp,
+        "chase",
+        fixed_alloc_nodes=d_c["alloc_nodes"],
+        ws2_nodes_override=d_c["weapon_set_2_nodes"],
+        ws1_nodes_override=d_c["weapon_set_1_nodes"],
+        items_override=rebuilt_its,
+        jewel_loadout=j_c,
+        disconnected_nodes=d_disc_c or None,
+        amulet_anoint=d_c["anoint_name"],
+        enforce_price_cap=False,
+    )
+    assert re_res["offense"]["exp"]["steady_state_dps"] == sv_res["offense"]["exp"]["steady_state_dps"]
+    assert re_res["clearing"]["pack_clear_dps"] == sv_res["clearing"]["pack_clear_dps"]
+    assert re_res["defenses"]["static_ele_mh"] == sv_res["defenses"]["static_ele_mh"]
+    for it in rebuilt_its:
+        for ln in it.all_explicit_lines():
+            zh = B.translate_mod_zh(ln)
+            assert not re.search(r"[A-Za-z]{3,}", zh), (it.name, ln, zh)
+
+    # 2. Actual #27 SV.build_cultivated_unique_item Soul Tether ES recovery rate & drain consumer check!
+    d_l = maa_saved["late"]
+    its_st = I4.build_maa_architecture_items(
+        "late", I4.MaaGearSpec(belt_mode="soul_tether", sustain_mode="blood_magic"), anoint_name=d_l["anoint_name"]
+    )
+    st_cult = IB.finalize_item(SV.build_cultivated_unique_item("soul_tether_cult_es_recovery_no_degen", tier="chase"))
+    bp_st = dataclasses.replace(maa_bp_late, use_malice_impale=False)
+    r_st_b = E.simulate_v3_build_tier(
+        bp_st,
+        "late",
+        fixed_alloc_nodes=d_l["alloc_nodes"],
+        ws2_nodes_override=d_l["weapon_set_2_nodes"],
+        ws1_nodes_override=d_l["weapon_set_1_nodes"],
+        items_override=its_st,
+        amulet_anoint=d_l["anoint_name"],
+        enforce_price_cap=False,
+    )
+    r_st_c = E.simulate_v3_build_tier(
+        bp_st,
+        "late",
+        fixed_alloc_nodes=d_l["alloc_nodes"],
+        ws2_nodes_override=d_l["weapon_set_2_nodes"],
+        ws1_nodes_override=d_l["weapon_set_1_nodes"],
+        items_override=[st_cult if it.slot == "Belt1" else it for it in its_st],
+        amulet_anoint=d_l["anoint_name"],
+        enforce_price_cap=False,
+    )
+    assert r_st_b["offense"]["sustain_detail"]["es_degen_s"] > 0.0
+    assert r_st_c["offense"]["sustain_detail"]["es_degen_s"] == 0.0
+    assert r_st_c["offense"]["sustain_detail"]["es_recovery_rate_mult"] > 1.10
+    assert (
+        r_st_c["offense"]["sustain_detail"]["soul_tether_es_recovery_s"]
+        > r_st_b["offense"]["sustain_detail"]["soul_tether_es_recovery_s"]
+    )
+    assert r_st_c["defenses"]["static_ele_mh"] > r_st_b["defenses"]["static_ele_mh"]
