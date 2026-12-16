@@ -899,3 +899,108 @@ def test_r1_campaign_zero_start_rage_rending_dash_zero_cull_tireless_and_ws_both
     assert pob_v["late"] >= 12000.0 and pob_v["late_ws1_cyclone"] >= 12000.0
     assert pob_v["chase"] > 15000.0 and pob_v["chase_ws1_cyclone"] > 15000.0
     assert pob_v["gameplay_sha256"] == B.canonical_pob_gameplay_sha256(xml_path.read_text(encoding="utf-8"))
+
+
+def test_r2_sniper_mark_eternal_consumption_charged_slash_hob_icry_and_rage3():
+    """PR #37 R2 mechanical regression tests:
+    1. Sniper's Mark + Eternal Mark (`Snipers_Mark.txt:65-106,321-327`, `Eternal_Mark.txt`, `sup_int.lua:4493,4511`):
+       charges grant ONLY on Consumption (2nd crit with Eternal Mark, 1st crit without); no 0.99 clamp on Hinekora 1.0 crit;
+       `setup_presses_per_10s` includes `rd_casts`.
+    2. Campaign R2:
+       - `Rage III` `+10% inc AS` is strictly in `rage3_as` (below max Rage only, `Rage_III.txt:45-47,82`).
+       - `Herald of Blood` explosion is strictly 0.0 when `bleed_chance == 0` and no Blood of the Arena (`Herald_of_Blood.txt:81-106`).
+       - `Charged Slash` standalone clear uses Base strike (`+15% more AS`, no unused Bloodied Blade mana charge).
+       - `Infernal Cry` uses 0.80s cast time and finite empowers (no permanent fractional fire).
+    """
+    from sebbuild_poe2.maa_sword import campaign_opt as CO
+
+    # 1. Rage III separates conditional below-max AS from unconditional inc_as
+    r3_m = CO._support_multipliers(("Rage III",), is_boss=True)
+    assert r3_m["rage_on_hit"] == pytest.approx(5.0)
+    assert r3_m["inc_as"] == pytest.approx(0.0)
+    assert r3_m["rage3_as"] == pytest.approx(10.0)
+
+    # 2. Campaign Sniper's Mark + Eternal Mark requires >=2 hits for 2nd-crit consumption (0 on 1-hit mob!)
+    st_em_1hit = CO._compute_campaign_stance_clear_model(
+        active_stance="blood",
+        has_rd_dash=False,
+        has_smark=True,
+        has_eternal_mark=True,
+        has_perp_charge=False,
+        unenh_pack_dps=50000.0,
+        mob_hp=100.0,
+        mobs_in_rad=5.0,
+        rate_c=4.0,
+        hc_clr=1.0,
+        p_crit_c=1.0,
+        w_aps=1.3,
+        eff_as_c=1.2,
+        cyc_blood_pct=150.0,
+        cyc_sand_pct=80.0,
+    )
+    assert st_em_1hit["smark_charges_6s"] == 0.0, f"Eternal Mark granted charge on 1-shot mob: {st_em_1hit}"
+
+    # 3. Herald of Blood explosion is strictly 0.0 on Act 2 Cyclone with 0% bleed chance and no Blood of the Arena!
+    saved = json.loads(_P.MAA_RESULTS_JSON.read_text(encoding="utf-8"))
+    act2 = saved["campaign_stages"]["acts"]["act_2"]
+    sk_a2_hob = {
+        "id": "test_a2_hob_no_bleed",
+        "main_boss": ("Perforate", ("Brutality II", "Rapid Attacks I", "Efficiency I")),
+        "main_clear": ("Cyclone", ("Brutality II", "Rage I", "Momentum")),
+        "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
+        "buffs": [
+            ("Infernal Cry", ("Raging Cry", "Efficiency I")),
+            ("Herald of Blood", ("Magnified Area I", "Brutality II")),
+        ],
+    }
+    ev_a2_hob = CO.evaluate_campaign_act(
+        2,
+        act2["alloc_nodes"],
+        act2["weapon_base"],
+        act2["gear_profile"],
+        sk_a2_hob,
+        act2["asc_nodes"],
+        travel_map_override=act2["travel_allocs"],
+        jewel_loadout=B.build_campaign_jewels(2, act2["alloc_nodes"]),
+    )
+    assert ev_a2_hob["legal"] is True
+    assert ev_a2_hob["hob_bonus_dps"] == 0.0, f"Unearned HoB explosion without Blood Loss: {ev_a2_hob['hob_bonus_dps']}"
+
+    # 4. Endgame Sniper's Mark without Eternal Mark beats Eternal Mark on Early boss TTK (1st crit consumes immediately!)
+    e_raw = saved["early"]
+    e_no_em, e_bp, e_its, e_jwls, e_disc = O._replay_tier("early", e_raw)
+    e_with_em = E.simulate_v3_build_tier(
+        dataclasses.replace(e_bp, smark_supports=("Cooldown Recovery II", "Eternal Mark")),
+        "early",
+        fixed_alloc_nodes=e_raw["alloc_nodes"],
+        travel_allocs_override=e_raw.get("travel_allocs"),
+        ws2_nodes_override=e_raw["weapon_set_2_nodes"],
+        ws1_nodes_override=e_raw["weapon_set_1_nodes"],
+        items_override=e_its,
+        jewel_loadout=e_jwls,
+        disconnected_nodes=e_disc,
+        amulet_anoint=e_raw["anoint_name"],
+        enforce_price_cap=False,
+    )
+    assert e_no_em["offense"]["std"]["eff_dps_32m"] > e_with_em["offense"]["std"]["eff_dps_32m"]
+
+    # 5. Mid Hinekora's Sight (100% crit, NO 0.99 fake miss!) earns >= 1.0 charge on 1 Mark cast on cold_start_pack1,
+    #    and setup_presses_per_10s includes rd_casts!
+    m_cold = saved["mid"]["clearing"]["map_scenarios"]["cold_start_pack1"]
+    assert m_cold["smark_casts"] == 1 and m_cold["charges_earned"] >= 1.0
+    m_multi = saved["mid"]["clearing"]["map_scenarios"]["multi_pack_chain"]
+    expected_p10 = round(
+        (m_multi["stance_entries"] + m_multi["smark_casts"] + m_multi["bc_casts"] + m_multi["rd_casts"])
+        * 10.0
+        / m_multi["elapsed_s"],
+        2,
+    )
+    assert m_multi["setup_presses_per_10s"] == pytest.approx(expected_p10, abs=0.02)
+
+    # 6. Act 1-2 campaign gear hygiene: top-tier weapon flat phys (`tier_step_down=0`) and restored Act 2 Ring2 ManaLeech!
+    act1 = saved["campaign_stages"]["acts"]["act_1"]
+    a1_gear = {it.slot: it for it in CO.build_campaign_gear_set(1, act1["weapon_base"], act1["gear_profile"])}
+    wep1_mods = a1_gear["Weapon2"].all_explicit_lines()
+    assert len(wep1_mods) == 3 and any("Adds " in m and "Physical Damage" in m for m in wep1_mods)
+    a2_gear = {it.slot: it for it in CO.build_campaign_gear_set(2, act2["weapon_base"], act2["gear_profile"])}
+    assert any("Physical Attack Damage as Mana" in m for m in a2_gear["Ring2"].all_explicit_lines())

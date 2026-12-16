@@ -802,7 +802,7 @@ def search_maa_supports(
     wants_impale_sup = bool(bp.lucky_phys and (not bp.use_malice_impale))
 
     # 1. Bloodied Blade, Sand Scour, Sniper's Mark, & Rending Dash support candidates
-    #    (Open Wound +15% Phys taken; Perpetual Charge 25% skip consume; Eternal Mark 2-activation Mark!)
+    #    (Open Wound +15% Phys taken; Perpetual Charge 25% skip consume; Eternal Mark delays Consumption to 2nd crit!)
     if not has_bm:
         bb_cands = [
             ("Rapid Attacks II", "Efficiency II"),
@@ -5864,6 +5864,23 @@ def _compact_eval_summary(res: dict | None, tier: str, *, label: str, err: str =
         "exp_steady": round(res["offense"]["exp"]["steady_state_dps"], 0),
         "clear_dps": round(clr["clear_dps"], 0),
         "pack_clear_dps": round(clr["pack_clear_dps"], 0),
+        "multi_pack_dps": round(
+            float((clr.get("map_scenarios") or {}).get("multi_pack_chain", {}).get("effective_dps", clr["clear_dps"])),
+            0,
+        ),
+        "sparse_packs_dps": round(
+            float((clr.get("map_scenarios") or {}).get("sparse_packs", {}).get("effective_dps", clr["clear_dps"])), 0
+        ),
+        "tough_rare_dps": round(
+            float((clr.get("map_scenarios") or {}).get("tough_rare", {}).get("effective_dps", clr["clear_dps"])), 0
+        ),
+        "cold_start_dps": round(
+            float((clr.get("map_scenarios") or {}).get("cold_start_pack1", {}).get("effective_dps", clr["clear_dps"])),
+            0,
+        ),
+        "setup_presses_per_10s": round(
+            float((clr.get("map_scenarios") or {}).get("multi_pack_chain", {}).get("setup_presses_per_10s", 0.0)), 2
+        ),
         "elemental_cyclone_source": str(clr.get("elemental_cyclone_source", "none")),
         "map_cyclone_enhanced": bool(clr.get("map_cyclone_enhanced", False)),
         "boss_cyclone_enhanced": bool(bos.get("boss_cyclone_enhanced", False)),
@@ -8131,10 +8148,10 @@ def refresh_final_benchmarks(t: str, winner: dict) -> None:
         else ("Cooldown Recovery II", "Rapid Attacks II", "Efficiency II")
     )
     sm_def_sups = win_bp.smark_supports or (
-        ("Cooldown Recovery II", "Eternal Mark")
-        if has_bm
-        else ("Cooldown Recovery II", "Eternal Mark", "Efficiency II")
+        ("Cooldown Recovery II",) if has_bm else ("Cooldown Recovery II", "Efficiency II")
     )
+    sm_no_em_sups = tuple(s for s in sm_def_sups if s != "Eternal Mark") or ("Cooldown Recovery II",)
+    sm_with_em_sups = sm_def_sups if "Eternal Mark" in sm_def_sups else (*sm_def_sups, "Eternal Mark")
     cyc_cf_pin = (
         (*win_bp.cyc_supports[:-1], "Pin")
         if (win_bp.cyc_supports and "Pin" not in win_bp.cyc_supports)
@@ -8275,6 +8292,31 @@ def refresh_final_benchmarks(t: str, winner: dict) -> None:
             items_d=items_bereks_r2,
             svs_d=(sv_raw if gs_base.ring2_mode == "bereks_grip" else sv_no_r2),
         ),
+        "chosen_mark_only_sensitivity": _eval_diag(
+            dataclasses.replace(
+                win_bp,
+                use_smark=True,
+                smark_supports=sm_def_sups,
+                map_charge_route="smark",
+            ),
+            "enhance_chosen_mark_only_sensitivity",
+        ),
+        "chosen_without_eternal_mark": _eval_diag(
+            dataclasses.replace(
+                win_bp,
+                use_smark=True,
+                smark_supports=sm_no_em_sups,
+            ),
+            "enhance_chosen_without_eternal_mark",
+        ),
+        "chosen_with_eternal_mark": _eval_diag(
+            dataclasses.replace(
+                win_bp,
+                use_smark=True,
+                smark_supports=sm_with_em_sups,
+            ),
+            "enhance_chosen_with_eternal_mark",
+        ),
         "blood_stance_plus_blade_conduit": _eval_diag(
             dataclasses.replace(
                 win_bp,
@@ -8357,8 +8399,11 @@ def refresh_final_benchmarks(t: str, winner: dict) -> None:
             "Sand-Enhanced (0.9m->1.42m Sand Disks every 0.333s fixed, 1.2s dur, 0.15s hit, 6.0s dur) BOTH carry "
             "twister_gain_%_elemental_damage_of_corresponding_type=50 (act_str.lua:23750-23775), stacking with Berek's Grip / "
             "Blade Conduit Lv9 Shocked Ground. Strictly ZERO free charges: every map scenario starts at 0 Frenzy & 0 Rage; "
-            "charges are earned via Sniper's Mark crit (1/2/3 by Normal/Rare/Unique; Eternal Mark 2x on >=2-crit targets), "
-            "Rending Dash kills (1/2/3 on packs, 0 on lone tough rare), or Combat Frenzy + Pin (30 Spirit + 1 Cyclone link, 6.1-6.4s ICD). "
+            "charges are earned via Sniper's Mark Consumption crit (1/2/3 by Normal/Rare/Unique; Eternal Mark "
+            "deterministically prevents 1st Consumption so charges grant ONCE on 2nd crit if target survives, "
+            "compared explicitly against removing Eternal Mark for simpler 1-crit charge acquisition), "
+            "Rending Dash fresh-pack kills (1/2/3 on packs when Dash kills full-HP targets at current Rage, 0 on lone tough rare), "
+            "or Combat Frenzy + Pin (30 Spirit + 1 Cyclone link, 6.1-6.4s ICD). "
             "Dec 16 leader scope limits: The Taming (3.20d, 1.0 gives 25-50% chance per element), Yoke of Suffering (7.00d, "
             "actual-ailment dependent, trades Hinekora Cannot be Evaded), Constricting Command (0.54d, reduces Surrounded threshold by 2-4 "
             "per Keywords.txt:2608-9), Greentusk (0.19d, 1H off-hand swap tech incompatible with weapon-locked 2H), Gladiator's Prowess "

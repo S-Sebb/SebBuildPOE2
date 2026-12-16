@@ -1,8 +1,8 @@
 {
   "name": "萬兵之主雙手劍 第 6 章",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
-  "link": "https://poe.ninja/poe2/pob/2e68c",
-  "description": "<green>{清怪：}風切突刺移動＋按住旋風斬＋鮮血之捷。\n<orange>{打王：}旋風斬疊 8 連擊 → 煉獄戰吼 → 滅世天切。\n<rgb(110, 195, 255)>{榮耀技能：}戰爭之旗（滿 100 榮耀時再插旗，起手不用等榮耀）。\n<rgb(150, 210, 255)>{續航壓測說明：}本階段已通過 25 秒標準王戰、以及同組有限藥水次數的 60 秒／120 秒延長王戰續航壓力假設（屬於保守壓力測試，非遊戲硬性時限）。\n\n<rgb(110, 195, 255)>{套裝 I：}風切突刺\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、煉獄戰吼\n<rgb(110, 195, 255)>{兩套皆開：}旋風斬、鮮血之捷、戰爭之旗",
+  "link": "https://poe.ninja/poe2/pob/2e6cb",
+  "description": "<green>{清怪：}風切突刺移動＋按住旋風斬＋鮮血之捷。\n<orange>{打王：}旋風斬疊 8 連擊 → 煉獄戰吼 → 滅世天切。\n<rgb(110, 195, 255)>{榮耀技能：}戰爭之旗（滿 100 榮耀時再插旗，起手不用等榮耀）。\n<rgb(150, 210, 255)>{續航壓測說明：}本階段已通過 25 秒標準王戰、以及同組有限藥水次數的 60 秒／120 秒延長王戰續航壓力假設（屬於保守壓力測試，非遊戲硬性時限）。\n\n<rgb(110, 195, 255)>{套裝 I：}風切突刺\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、煉獄戰吼\n<rgb(110, 195, 255)>{兩套皆開：}旋風斬、鮮血之捷、戰爭之旗、狂戰",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -25,7 +25,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "criticals91",
@@ -40,7 +40,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "physical23_",
@@ -92,7 +92,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "dexterity41",
@@ -100,7 +100,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "projectiles21_",
@@ -130,7 +130,7 @@
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "dexterity70",
@@ -154,7 +154,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "two_handed7",
@@ -169,7 +169,7 @@
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "evasion_and_energy_shield27",
@@ -192,7 +192,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "intelligence7",
@@ -261,7 +261,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "dexterity66",
@@ -277,7 +277,7 @@
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "dexterity20",
@@ -308,7 +308,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "heralds10",
@@ -525,7 +525,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "attributes66",
@@ -649,7 +649,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "jewel_slot1960",
@@ -687,7 +687,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "mana_leech2",
@@ -798,14 +798,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
+          "id": "Metadata/Items/Gems/SupportGemHeavySwing",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
+          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
           "level_interval": [
             1,
             100
@@ -822,6 +822,13 @@
       "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<green>{清怪與疊連擊／拔穿刺：}刷圖按住清怪，王戰疊滿 8 連擊並抽出穿刺。",
       "support_skills": [
         {
+          "id": "Metadata/Items/Gems/SupportGemMomentum",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
           "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
           "level_interval": [
             1,
@@ -830,13 +837,6 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemRageThree",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemMomentum",
           "level_interval": [
             1,
             100
@@ -891,7 +891,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemRagingCry",
+          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
           "level_interval": [
             1,
             100
@@ -920,13 +920,6 @@
             1,
             100
           ]
-        },
-        {
-          "id": "Metadata/Items/Gem/SupportGemHeft",
-          "level_interval": [
-            1,
-            100
-          ]
         }
       ]
     },
@@ -947,6 +940,23 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gem/SkillGemBerserk",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<orange>{30 精魂：}強化盛怒效果（需注意每秒 0.1%/盛怒生命流失）。",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemPrecision",
           "level_interval": [
             1,
             100

@@ -1,10 +1,17 @@
 {
   "name": "萬兵之主雙手劍 第 2 章",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
-  "link": "https://poe.ninja/poe2/pob/2e68c",
-  "description": "<rgb(255, 220, 110)>{任務選擇：}卡巴拉部落聖物。\n<green>{清怪：}風切突刺移動＋按住旋風斬＋鮮血之捷；風切突刺擊殺獲得狂怒球後按住浴血之刃進血腥姿態強化旋風斬 6 秒。\n<orange>{打王：}煉獄戰吼 → 裂地刺穿。\n<rgb(150, 210, 255)>{續航壓測說明：}本階段已通過 25 秒標準王戰、以及同組有限藥水次數的 60 秒／120 秒延長王戰續航壓力假設（屬於保守壓力測試，非遊戲硬性時限）。\n\n<rgb(110, 195, 255)>{套裝 I：}風切突刺\n<rgb(110, 195, 255)>{套裝 II：}裂地刺穿、煉獄戰吼\n<rgb(110, 195, 255)>{兩套皆開：}旋風斬、浴血之刃、鮮血之捷",
+  "link": "https://poe.ninja/poe2/pob/2e6cb",
+  "description": "<rgb(255, 220, 110)>{任務選擇：}卡巴拉部落聖物。\n<green>{清怪：}風切突刺移動＋按住旋風斬；風切突刺擊殺獲得狂怒球後按住浴血之刃進血腥姿態強化旋風斬 6 秒。\n<orange>{打王：}煉獄戰吼 → 裂地刺穿。\n<rgb(110, 195, 255)>{榮耀技能：}戰爭之旗（滿 100 榮耀時再插旗，起手不用等榮耀）。\n<rgb(150, 210, 255)>{續航壓測說明：}本階段已通過 25 秒標準王戰、以及同組有限藥水次數的 60 秒／120 秒延長王戰續航壓力假設（屬於保守壓力測試，非遊戲硬性時限）。\n\n<rgb(110, 195, 255)>{套裝 I：}風切突刺\n<rgb(110, 195, 255)>{套裝 II：}裂地刺穿、煉獄戰吼\n<rgb(110, 195, 255)>{兩套皆開：}旋風斬、浴血之刃、戰爭之旗",
   "ascendancy": "Duelist1",
   "passives": [
+    {
+      "id": "attack_speed2_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
     {
       "id": "projectiles19",
       "level_interval": [
@@ -19,6 +26,13 @@
         100
       ],
       "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "two_handed17",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "melee22",
@@ -51,7 +65,7 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "evasion_and_energy_shield27",
+      "id": "two_handed7",
       "level_interval": [
         1,
         100
@@ -63,7 +77,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "melee23_",
@@ -89,19 +103,19 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "evasion_and_energy_shield26",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "dexterity14",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "選擇敏捷（+5 敏捷）"
+    },
+    {
+      "id": "two_handed18",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "dexterity66",
@@ -120,14 +134,7 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "bleed38",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "strength43",
+      "id": "strength36",
       "level_interval": [
         1,
         100
@@ -135,11 +142,12 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "ranger_huntress_notable2",
+      "id": "strength43",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "dexterity87",
@@ -150,19 +158,19 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "bleed36",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "dexterity67_",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "two_handed6",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "dexterity8",
@@ -194,7 +202,7 @@
       ]
     },
     {
-      "id": "shadow_monk_notable2",
+      "id": "two_handed5_",
       "level_interval": [
         1,
         100
@@ -208,7 +216,15 @@
       ]
     },
     {
-      "id": "shadow_monk_notable1",
+      "id": "dexterity30_",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
+    },
+    {
+      "id": "two_handed20",
       "level_interval": [
         1,
         100
@@ -250,29 +266,15 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
-      "id": "jewel_slot1960",
+      "id": "strength37",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<green>{珠寶：}稀有紅寶石珠寶（紅寶石）\n劍類傷害提高 10%"
-    },
-    {
-      "id": "bleed34",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "evasion_and_energy_shield35_",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "AscendancyDuelist1Start",
@@ -336,7 +338,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemInspiration",
+          "id": "Metadata/Items/Gems/SupportGemRage",
           "level_interval": [
             1,
             100
@@ -420,6 +422,13 @@
             1,
             100
           ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemInspiration",
+          "level_interval": [
+            1,
+            100
+          ]
         }
       ]
     },
@@ -448,22 +457,22 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemHeraldOfBlood",
+      "id": "Metadata/Items/Gem/SkillGemWarBanner",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<orange>{30 精魂：}引爆流血目標清怪（單次失血爆炸，不會自我連鎖）。",
+      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<rgb(110, 195, 255)>{30 精魂：}滿榮耀插旗獲 +25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",
+          "id": "Metadata/Items/Gems/SupportGemPersistence",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
+          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",
           "level_interval": [
             1,
             100
@@ -491,7 +500,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{第 2 章：}稀有雙手巨劍（弧形大劍）｜符文：鍛鐵符文\n物理傷害提高 75%；附加 7 至 12 點物理傷害；攻擊速度提高 12%"
+      "additional_text": "<orange>{第 2 章：}稀有雙手巨劍（弧形大劍）｜符文：鍛鐵符文\n物理傷害提高 75%；附加 9 至 18 點物理傷害；攻擊速度提高 12%"
     },
     {
       "inventory_id": "Helm1",
@@ -551,7 +560,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{第 2 章：}稀有戒指 1（鍛鐵戒指）｜符文：無\n基底詞綴：攻擊附加 1 至 4 點物理傷害\n攻擊附加 3 至 5 點物理傷害；+35 最大生命；+13% 火焰抗性；+30 最大魔力；偷取 6.5% 物理攻擊傷害作為生命；每秒回復 5.1 點生命"
+      "additional_text": "<orange>{第 2 章：}稀有戒指 1（鍛鐵戒指）｜符文：無\n基底詞綴：攻擊附加 1 至 4 點物理傷害\n攻擊附加 3 至 5 點物理傷害；+35 最大生命；+13% 火焰抗性；偷取 6.5% 物理攻擊傷害作為生命"
     },
     {
       "inventory_id": "Ring2",
@@ -561,7 +570,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{第 2 章：}稀有戒指 2（藍玉戒指）｜符文：無\n基底詞綴：+25% 冰冷抗性\n+35 最大生命；+30 最大魔力；+13% 冰冷抗性；魔力回復率提高 15%；每秒回復 5.1 點生命"
+      "additional_text": "<orange>{第 2 章：}稀有戒指 2（藍玉戒指）｜符文：無\n基底詞綴：+25% 冰冷抗性\n+35 最大生命；+30 最大魔力；+13% 冰冷抗性；偷取 5.5% 物理攻擊傷害作為魔力；每秒回復 5.1 點生命"
     },
     {
       "inventory_id": "Belt1",

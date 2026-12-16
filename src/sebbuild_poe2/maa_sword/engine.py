@@ -5183,7 +5183,6 @@ def simulate_v3_build_tier(
                     if c_prob > 1e-12:
                         cons_by_kind[kind_key] += c_prob
                         ev_mark_cons[ev_idx] = c_prob
-                        tot_mark_cons += c_prob
                         keep = 1.0 - p_c_val
                         nxt_m = [0.0] * 96
                         refilled = 0.0
@@ -5191,6 +5190,7 @@ def simulate_v3_build_tier(
                         for idx, v in enumerate(joint):
                             if not v:
                                 continue
+                            fk = idx // 24
                             rem = idx % 24
                             mr = rem // 8
                             st_b = rem & 7
@@ -5201,15 +5201,21 @@ def simulate_v3_build_tier(
                                     nxt_m[idx] += stay
                                     any_rem = True
                                 dst_mr = mr - 1
-                                nxt_m[3 * 24 + dst_mr * 8 + st_b] += delta
+                                # Priority-1 Snipers_Mark.txt:65-106,321-327 + Eternal_Mark.txt + sup_int.lua:4493,4511:
+                                # Charges are granted ONLY on Mark CONSUMPTION (mr == 1 -> 0).
+                                # Eternal Mark deterministically prevents first consumption (mr == 2 -> 1 grants 0 charges)!
+                                dst_fk = 3 if mr == 1 else fk
+                                nxt_m[dst_fk * 24 + dst_mr * 8 + st_b] += delta
                                 if dst_mr > 0:
                                     any_rem = True
-                                refilled += delta
+                                if mr == 1:
+                                    refilled += delta
                             else:
                                 nxt_m[idx] += v
                                 if mr > 0:
                                     any_rem = True
                         joint = nxt_m
+                        tot_mark_cons += refilled
                         tot_frenzy_refills += refilled
                         if not any_rem:
                             mark_active = False
@@ -7373,7 +7379,8 @@ def simulate_v3_build_tier(
     #    - Bloodied Blade (hold -> Blood Stance) -> Blood-Enhanced Cyclone (6.0s, 2.5m spiral Blood Waves, AS-scaled)
     #    - Sand Scour (hold -> Sand Stance) -> Sand-Enhanced Cyclone (6.0s, 0.333s disks, 1.2s dur, 0.15s ticks)
     #    - Standalone OR combined with Elemental Cyclone (`Berek's Grip` or `Blade Conduit` Lv9 Shocked Ground)
-    #    - Actual earned charge routes: `smark` (Normal/Magic=1, Rare=2, Unique=3; Eternal Mark 2x on >=2-crit targets),
+    #    - Actual earned charge routes: `smark` (Normal/Magic=1, Rare=2, Unique=3 on Consumption; Eternal Mark
+    #      deterministically skips 1st consumption and grants 1/2/3 ONCE on 2nd crit if target survives),
     #      `rd_kill` (Rending Dash kills 1/2/3; 0 on lone tough rare!), `smark_rd` (hybrid), `combat_frenzy` (30Sp+Pin/Elec)
     #    - Full setup animation + stance hold time, -50%/-70% MS penalties (reduced by Pinpoint -20%), 6.0s expiry,
     #      Momentum/Burgeon II channel restart ramp, Rageforged II 10-Rage gate/rebuild, Ancestral Call II echo burst,
@@ -7886,6 +7893,8 @@ def simulate_v3_build_tier(
 
         eternal_mark_rem_hits = 0.0
         eternal_mark_base_y = 0.0
+        eternal_mark_p0 = 0.0
+        eternal_mark_p1 = 0.0
 
         # Simulate chronologically up to `total_dur_s`
         step_guard = 0
@@ -7958,20 +7967,31 @@ def simulate_v3_build_tier(
                     tot_charges_earned += earned_rd
                     continue
                 elif has_smark_cr and t_s >= next_smark_t - 1e-9 and rem_t > clr_smark_cast_t + 0.1:
-                    # Earn Frenzy Charge via Sniper's Mark -> crit at real rarity (Normal/Magic=1, Rare=2; Eternal Mark=2x on tough!)
+                    # Earn Frenzy Charge via Sniper's Mark -> Consumption crit at real rarity (`Snipers_Mark.txt:65-106,321-327`,
+                    # `Eternal_Mark.txt`, `sup_int.lua:4493,4511`):
+                    # - WITHOUT Eternal Mark: 1st crit Consumes Mark -> grants 1 (Normal/Magic) or 2 (Rare) Frenzy Charges.
+                    # - WITH Eternal Mark: 1st crit Activates WITHOUT Consuming (0 charges); ONLY 2nd crit Consumes Mark
+                    #   and grants 1/2 Frenzy Charges ONCE (requires target to survive >= 2 hits and take >= 2 crits; NO 50% or 2x!).
                     t_s += clr_smark_cast_t
                     tot_setup_t += clr_smark_cast_t
                     tot_cost += clr_smark_cost
                     next_smark_t = t_s + clr_smark_cd
                     smark_presses += 1
                     cyc_chan_t = 0.0
-                    dt_crit = min(total_dur_s - t_s, 1.0 / max(0.4, clr_hits_s * max(0.05, clr_crit_per_hit)))
+                    crits_needed = 2.0 if smark_has_eternal else 1.0
+                    dt_crit = min(
+                        total_dur_s - t_s,
+                        crits_needed / max(0.4, clr_hits_s * max(0.05, clr_crit_per_hit)),
+                    )
                     rg_pre = 1.0 + M.effective_rage(rage_m, rage_eff) / 100.0
                     mb_pre = _avg_mom_burg_window(dt_crit, start_chan_t=0.0)
                     ele_pre = clr_has_bereks or (allow_optional_bc and t_s < bc_gnd_until_t)
                     shk_pre = clr_shock_mult if ele_pre else 1.0
                     sp_h_pre = (u_spin_el_tot if ele_pre else u_spin_noel_tot) * rg_pre * mb_pre
                     sp_p_pre = (u_spin_el_phys if ele_pre else u_spin_noel_phys) * rg_pre * mb_pre
+                    mob_hits_to_kill = max(1.0, (_MOB_LIFE * (18.0 if rarity == "rare" else 1.5)) / max(1.0, sp_h_pre))
+                    # Bound spin time on the marked target by actual target survival (cannot keep hitting a dead mob!)
+                    dt_crit = min(dt_crit, max(1.0 / max(0.5, clr_hits_s), mob_hits_to_kill / max(0.5, clr_hits_s)))
                     tot_dmg += clr_hits_s * sp_h_pre * shk_pre * dt_crit
                     tot_phys_dmg += clr_hits_s * sp_p_pre * dt_crit
                     tot_spin_t += dt_crit
@@ -7980,41 +8000,45 @@ def simulate_v3_build_tier(
                     cyc_chan_t += dt_crit
                     if clr_rage_gain_per_icd > 0.0:
                         rage_m = min(float(max_rage_clear), rage_m + clr_rage_gain_per_icd * (dt_crit / 0.50))
-                    # Rarity-exact yield (`Snipers_Mark.txt:98-106`) strictly bounded by ACTUAL elapsed hits by `t_s`!
-                    # Never credit future hits beyond `dt_crit`; if Eternal Mark persists (50% chance) on a tough
-                    # surviving target, remaining Mark hits are resolved causally ONLY in subsequent spin slices!
                     hits_crit_win = max(1.0, clr_hits_s * dt_crit)
-                    p_c_sm = min(0.99, clr_crit_per_hit)
-                    mob_hits_to_kill = max(1.0, (_MOB_LIFE * (18.0 if rarity == "rare" else 1.5)) / max(1.0, sp_h_pre))
+                    # `clr_crit_per_hit` already includes accuracy (`Hinekoras_Sight.txt:52-55` + `Keywords.txt:5660-73`:
+                    # Inevitable Critical Hits + Cannot be Evaded -> exact 1.0, NEVER clamp to 0.99!)
+                    p_c_sm = min(1.0, max(0.0, clr_crit_per_hit))
                     actual_hits_elapsed = min(hits_crit_win, mob_hits_to_kill)
-                    p_1c_elapsed = 1.0 - (1.0 - p_c_sm) ** actual_hits_elapsed
                     base_y = 2.0 if rarity == "rare" else 1.0
-                    if smark_has_eternal and actual_hits_elapsed >= 2.0:
-                        p_2c_elapsed = max(
-                            0.0,
-                            min(
-                                1.0,
-                                1.0
-                                - (1.0 - p_c_sm) ** actual_hits_elapsed
-                                - actual_hits_elapsed * p_c_sm * (1.0 - p_c_sm) ** max(0.0, actual_hits_elapsed - 1.0),
-                            ),
-                        )
-                        y_sm = base_y * p_1c_elapsed + 0.50 * base_y * p_2c_elapsed
-                        # Remaining target lifetime carries any un-triggered persistent Eternal Mark into next spin slice
-                        eternal_mark_rem_hits = (
-                            max(0.0, mob_hits_to_kill - actual_hits_elapsed) * (1.0 - p_2c_elapsed)
-                            if rarity == "rare"
-                            else 0.0
-                        )
-                        eternal_mark_base_y = base_y
+                    if smark_has_eternal:
+                        # Deterministic consumption ONLY on 2nd crit (0 charges on 1st crit; 0 charges if target dies on hit 1!)
+                        if actual_hits_elapsed >= 2.0:
+                            if p_c_sm >= 1.0 - 1e-12:
+                                p_0c, p_1c_only, p_2c_elapsed = 0.0, 0.0, 1.0
+                            else:
+                                p_0c = (1.0 - p_c_sm) ** actual_hits_elapsed
+                                p_1c_only = (
+                                    actual_hits_elapsed * p_c_sm * (1.0 - p_c_sm) ** max(0.0, actual_hits_elapsed - 1.0)
+                                )
+                                p_2c_elapsed = max(0.0, min(1.0, 1.0 - p_0c - p_1c_only))
+                            y_sm = base_y * p_2c_elapsed
+                        else:
+                            p_0c = 0.0 if p_c_sm >= 1.0 - 1e-12 else (1.0 - p_c_sm) ** actual_hits_elapsed
+                            p_1c_only = 1.0 - p_0c
+                            y_sm = 0.0
+                        rem_hits_surv = max(0.0, mob_hits_to_kill - actual_hits_elapsed)
+                        if rem_hits_surv > 0.5 and (p_0c + p_1c_only) > 1e-6:
+                            eternal_mark_rem_hits = rem_hits_surv
+                            eternal_mark_base_y = base_y
+                            eternal_mark_p0 = p_0c
+                            eternal_mark_p1 = p_1c_only
+                        else:
+                            eternal_mark_rem_hits = 0.0
+                            eternal_mark_p0 = 0.0
+                            eternal_mark_p1 = 0.0
                     else:
+                        # No Eternal Mark: 1st crit immediately Consumes Mark -> grants 1 (Normal) / 2 (Rare) charges!
+                        p_1c_elapsed = 1.0 if p_c_sm >= 1.0 - 1e-12 else (1.0 - (1.0 - p_c_sm) ** actual_hits_elapsed)
                         y_sm = base_y * p_1c_elapsed
-                        eternal_mark_rem_hits = (
-                            max(0.0, mob_hits_to_kill - actual_hits_elapsed)
-                            if (smark_has_eternal and rarity == "rare")
-                            else 0.0
-                        )
-                        eternal_mark_base_y = base_y
+                        eternal_mark_rem_hits = 0.0
+                        eternal_mark_p0 = 0.0
+                        eternal_mark_p1 = 0.0
                     earned_sm = min(_MAX_FRENZY_CLR - frenzy, y_sm)
                     frenzy = min(_MAX_FRENZY_CLR, frenzy + earned_sm)
                     tot_charges_earned += earned_sm
@@ -8152,15 +8176,28 @@ def simulate_v3_build_tier(
             cyc_chan_t += dt_sl
             rage_m = rage_end
 
-            # Causal Eternal Mark persistent 2nd-crit earning ONLY after subsequent spin hits actually elapse!
+            # Causal Eternal Mark 2nd-crit Consumption ONLY after subsequent spin hits actually elapse on a surviving target!
             if eternal_mark_rem_hits > 0.5 and dt_sl > 0.0:
                 slice_hits_em = min(eternal_mark_rem_hits, clr_hits_s * dt_sl)
-                p_c_em = min(0.99, clr_crit_per_hit)
-                p_trig_em = 1.0 - (1.0 - p_c_em) ** slice_hits_em
-                earned_em = min(_MAX_FRENZY_CLR - frenzy, 0.50 * eternal_mark_base_y * p_trig_em)
+                p_c_em = min(1.0, max(0.0, clr_crit_per_hit))
+                if p_c_em >= 1.0 - 1e-12:
+                    p_0_sl = 0.0
+                    p_ge1_sl = min(1.0, slice_hits_em)
+                    p_1_sl = 1.0 if (1.0 <= slice_hits_em < 2.0) else 0.0
+                    p_ge2_sl = 1.0 if slice_hits_em >= 2.0 else 0.0
+                else:
+                    p_0_sl = (1.0 - p_c_em) ** slice_hits_em
+                    p_ge1_sl = 1.0 - p_0_sl
+                    p_1_sl = slice_hits_em * p_c_em * (1.0 - p_c_em) ** max(0.0, slice_hits_em - 1.0)
+                    p_ge2_sl = max(0.0, min(1.0, 1.0 - p_0_sl - p_1_sl)) if slice_hits_em >= 2.0 else 0.0
+                p_consume_now = eternal_mark_p1 * p_ge1_sl + eternal_mark_p0 * p_ge2_sl
+                earned_em = min(_MAX_FRENZY_CLR - frenzy, eternal_mark_base_y * p_consume_now)
                 frenzy = min(_MAX_FRENZY_CLR, frenzy + earned_em)
                 tot_charges_earned += earned_em
-                eternal_mark_rem_hits = 0.0
+                eternal_mark_rem_hits = max(0.0, eternal_mark_rem_hits - slice_hits_em)
+                new_p0 = eternal_mark_p0 * p_0_sl
+                new_p1 = eternal_mark_p1 * p_0_sl + eternal_mark_p0 * p_1_sl
+                eternal_mark_p0, eternal_mark_p1 = new_p0, new_p1
 
             # Passive Combat Frenzy trigger (6.1-6.4s ICD)
             if has_cf_cr and t_s >= next_cf_t - 1e-9:
@@ -8169,8 +8206,8 @@ def simulate_v3_build_tier(
                 tot_charges_earned += 1.10
                 next_cf_t = t_s + cf_icd
 
-            # After a 6s spin finishes across packs, if Rending Dash bridges packs at ACTUAL current Rage (multi-mob only!)
-            p_rd_bridge_now = _rd_kill_prob_at(rage_m, is_cold_fresh=False) if has_rd_cr else 0.0
+            # After a 6s spin finishes across packs, bridging into a NEW pack meets FRESH full-HP targets at current Rage!
+            p_rd_bridge_now = _rd_kill_prob_at(rage_m, is_cold_fresh=True) if has_rd_cr else 0.0
             if (
                 has_rd_cr
                 and want_stance
@@ -8206,7 +8243,7 @@ def simulate_v3_build_tier(
         net_combat_mps = (tot_spin_t * clear_cyc_spin_mps + setup_dist_m) / tot_elapsed
         net_ms_pct_sc = (net_combat_mps / M.BASE_WALK_SPEED_MPS - 1.0) * 100.0
         cost_per_s_sc = tot_cost / tot_elapsed
-        tot_presses_sc = stance_entries + smark_presses + bc_presses
+        tot_presses_sc = stance_entries + smark_presses + bc_presses + rd_combat_presses
         return {
             "scenario": sc_name,
             "effective_dps": round(eff_dps_sc),

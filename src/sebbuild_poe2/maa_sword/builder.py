@@ -3530,13 +3530,19 @@ def _build_stage_guide_zh(
     if map_stance in ("blood", "sand"):
         st_skill_zh = "浴血之刃" if map_stance == "blood" else "沙塵斬"
         st_eff_zh = "血腥姿態血波浪（6 秒）" if map_stance == "blood" else "沙戮姿態沙盤（6 秒）"
+        smark_has_em = "Eternal Mark" in sup_by_sk.get("Sniper's Mark", ())
+        sm_cad_zh = (
+            "狙擊者印記（配永恆印記須第 2 次暴擊才消耗回球）"
+            if smark_has_em
+            else "狙擊者印記（不綁永恆印記，1 次暴擊即消耗印記立即回球）"
+        )
         if map_cr == "smark_rd":
             cr_zh = (
-                "冷開局 0 球（風切突刺未達單擊斬殺時）、稀疏怪群或單隻耐打稀有怪須先施放狙擊者印記暴擊回球；"
-                "後續接群可用風切突刺斬殺／處決低血量目標銜接回球"
+                f"冷開局 0 球（風切突刺未達單擊斬殺時）、稀疏怪群或單隻耐打稀有怪須先施放{sm_cad_zh}；"
+                "後續接群可用風切突刺斬殺／處決滿血目標銜接回球"
             )
         elif map_cr == "smark":
-            cr_zh = "冷開局 0 球、接群與單隻耐打稀有怪皆由狙擊者印記暴擊實得狂怒球（不依賴擊殺）"
+            cr_zh = f"冷開局 0 球、接群與單隻耐打稀有怪皆由{sm_cad_zh}實得狂怒球（不依賴擊殺）"
         elif map_cr == "combat_frenzy":
             cr_zh = "戰鬥狂怒＋釘身被動回球"
         else:
@@ -3548,9 +3554,15 @@ def _build_stage_guide_zh(
             ele_extra_zh = "；遇耐打原地纏鬥怪群可選用 9 等雷刃聚導疊加 3 公尺感電地面。"
         else:
             ele_extra_zh = "。"
+        presses_10s = float(
+            ((clr_info.get("map_scenarios") or {}).get("multi_pack_chain") or {}).get("setup_presses_per_10s")
+            or ((end_r or {}).get("manual_actions") or {}).get("mapping", {}).get("setup_presses_per_10s")
+            or 0.0
+        )
+        press_tag = f"（每 10 秒約 {presses_10s:.2f} 次主動操作，含風切突刺／印記／姿態）" if presses_10s > 0.0 else ""
         lines.append(
-            f"<green>{{清怪（一般／姿態強化）：}}一般雜兵可直接 {ws_tag}按住旋風斬＋風切突刺（單鍵低操作，移動速度略快但傷害與覆蓋較低）；"
-            f"透過{cr_zh}後，每 6 秒按住{st_skill_zh}再轉旋風斬即可常駐{st_eff_zh}{ele_extra_zh}"
+            f"<green>{{清怪（一般／姿態強化）：}}一般雜兵可直接 {ws_tag}按住旋風斬＋風切突刺（單鍵預設清圖，移動速度略快但傷害與覆蓋較低）；"
+            f"透過{cr_zh}後，每 6 秒按住{st_skill_zh}再轉旋風斬即可常駐{st_eff_zh}{press_tag}{ele_extra_zh}"
         )
     elif has_bereks:
         lines.append(
@@ -3588,8 +3600,8 @@ def _build_stage_guide_zh(
         ceil_tot = float(led_g.get("provisional_shopping_ceilings_total_div") or 0.0)
         prov_tot = round(known_sub + ceil_tot, 2)
         trade_parts.append(
-            f"已標價配件＋估價珠寶小計 {known_sub:.2f} 神聖石（上限 {led_g.get('known_subtotal_cap_div')} 神聖石），"
-            f"另有 {led_g.get('unpriced_component_count')} 件市價未定稀有裝備，暫估整套 {prov_tot:.2f}／{led_g.get('whole_build_target_div')} 神聖石"
+            f"已標價配件＋估價珠寶小計 {known_sub:.2f} 神聖石（小計上限 {led_g.get('known_subtotal_cap_div')} 神聖石），"
+            f"另有 {led_g.get('unpriced_component_count')} 件市價未定稀有裝備之採購上限合計 {ceil_tot:.2f} 神聖石（非實際報價，與小計合計上限 {prov_tot:.2f}／{led_g.get('whole_build_target_div')} 神聖石）"
         )
     lines.append(f"<rgb(150, 210, 255)>{{取捨與預算說明：}}{'；'.join(trade_parts)}。")
     if "War Banner" in exported:

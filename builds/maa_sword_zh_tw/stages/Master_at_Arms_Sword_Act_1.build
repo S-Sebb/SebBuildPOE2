@@ -1,10 +1,17 @@
 {
   "name": "萬兵之主雙手劍 第 1 章",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
-  "link": "https://poe.ninja/poe2/pob/2e68c",
+  "link": "https://poe.ninja/poe2/pob/2e6cb",
   "description": "<green>{清怪：}充能斬。\n<orange>{打王：}煉獄戰吼 → 裂地刺穿。\n<rgb(110, 195, 255)>{榮耀技能：}戰爭之旗（滿 100 榮耀時再插旗，起手不用等榮耀）。\n<rgb(150, 210, 255)>{續航壓測說明：}本階段已通過 25 秒標準王戰、以及同組有限藥水次數的 60 秒／120 秒延長王戰續航壓力假設（屬於保守壓力測試，非遊戲硬性時限）。",
   "ascendancy": "Duelist1",
   "passives": [
+    {
+      "id": "attack_speed2_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
     {
       "id": "projectiles19",
       "level_interval": [
@@ -66,20 +73,12 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "dexterity20",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "選擇力量（+5 力量）"
-    },
-    {
       "id": "strength43",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "dexterity67_",
@@ -189,7 +188,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemRage",
+          "id": "Metadata/Items/Gems/SupportGemPrimalArmament",
           "level_interval": [
             1,
             100
@@ -231,6 +230,13 @@
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemTireless",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemInspiration",
           "level_interval": [
             1,
             100
@@ -296,7 +302,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{第 1 章：}稀有雙手巨劍（波紋長劍）｜符文：鍛鐵符文\n基底詞綴：擊中有 12% 機率刷新流血持續時間\n物理傷害提高 75%；附加 7 至 12 點物理傷害；攻擊速度提高 9%"
+      "additional_text": "<orange>{第 1 章：}稀有雙手巨劍（波紋長劍）｜符文：鍛鐵符文\n基底詞綴：擊中有 12% 機率刷新流血持續時間\n物理傷害提高 75%；附加 9 至 18 點物理傷害；攻擊速度提高 9%"
     },
     {
       "inventory_id": "Helm1",
