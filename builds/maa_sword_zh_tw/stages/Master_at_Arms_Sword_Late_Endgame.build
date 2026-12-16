@@ -1,8 +1,8 @@
 {
   "name": "萬兵之主雙手劍 終局後期",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
-  "link": "https://poe.ninja/poe2/pob/2e316",
-  "description": "<orange>{打王：}浴血之刃上開放性傷口 → 旋風斬疊 8 連擊 → 沙塵斬 → 煉獄戰吼 → 狙擊者印記 → 滅世天切蓄滿釋放。\n\n<rgb(110, 195, 255)>{套裝 I：}風切突刺\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、浴血之刃、沙塵斬、煉獄戰吼、沙暴衝擊、狙擊者印記\n<rgb(110, 195, 255)>{兩套皆開：}旋風斬、鮮血之捷、戰爭之旗、灰燼之捷、狂戰",
+  "link": "https://poe.ninja/poe2/pob/2e398",
+  "description": "<green>{清怪：}武器組 I 按住旋風斬＋風切突刺（單鍵清圖）。\n<orange>{打王：}旋風斬疊 8 連擊 → 煉獄戰吼 → 戰爭之旗 → 滅世天切蓄滿釋放。\n\n<rgb(110, 195, 255)>{套裝 I：}風切突刺\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、煉獄戰吼\n<rgb(110, 195, 255)>{兩套皆開：}旋風斬、鮮血之捷、戰爭之旗",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -13,13 +13,20 @@
       ]
     },
     {
-      "id": "projectiles19",
+      "id": "area_attacks12",
       "level_interval": [
         1,
         100
       ],
-      "weapon_set": 2,
-      "additional_text": "<orange>{武器套裝 II 天賦（王戰爆發與戰吼）：}使用武器套裝 II 天賦點數配置。"
+      "weapon_set": 1,
+      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
+    },
+    {
+      "id": "projectiles19",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "physical28",
@@ -129,6 +136,15 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
+      "id": "area_attacks7",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1,
+      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
+    },
+    {
       "id": "enemies_on_low_life13",
       "level_interval": [
         1,
@@ -141,8 +157,7 @@
         1,
         100
       ],
-      "unique_name": "Megalomaniac",
-      "additional_text": "<green>{珠寶：}妄想症（鑽石）\n配置「深度恍惚」\n配置「宏偉巨劍」\n配置「強健之心」"
+      "additional_text": "<green>{珠寶：}稀有綠寶石珠寶（綠寶石）\n攻擊傷害提高 10%\n攻擊速度提高 3%\n暴擊傷害加成提高 16%"
     },
     {
       "id": "projectiles21_",
@@ -193,6 +208,15 @@
         1,
         100
       ]
+    },
+    {
+      "id": "area_attacks27",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1,
+      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
     },
     {
       "id": "strength21",
@@ -281,8 +305,7 @@
         1,
         100
       ],
-      "unique_name": "Heart of the Well",
-      "additional_text": "<green>{珠寶：}源泉之心（鑽石）\n獲得 13% 傷害的額外火焰傷害\n12% 偷取效果立即生效\n暴擊傷害加成提高 10%\n生命回復率提高 10%"
+      "additional_text": "<green>{珠寶：}稀有綠寶石珠寶（綠寶石）\n攻擊傷害提高 10%\n攻擊速度提高 3%\n暴擊傷害加成提高 16%"
     },
     {
       "id": "slams4",
@@ -352,15 +375,6 @@
       ]
     },
     {
-      "id": "attack_speed4",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1,
-      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
-    },
-    {
       "id": "strength102",
       "level_interval": [
         1,
@@ -403,15 +417,6 @@
       ]
     },
     {
-      "id": "attack_speed33",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1,
-      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
-    },
-    {
       "id": "strength19",
       "level_interval": [
         1,
@@ -449,7 +454,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "rage19",
@@ -464,7 +469,7 @@
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "life_regeneration12",
@@ -488,7 +493,7 @@
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "area_attacks26",
@@ -517,7 +522,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "strength89",
@@ -588,15 +593,6 @@
       ]
     },
     {
-      "id": "movement_speed6",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1,
-      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
-    },
-    {
       "id": "projectiles28_",
       "level_interval": [
         1,
@@ -640,8 +636,8 @@
         1,
         100
       ],
-      "unique_name": "Prism of Belief",
-      "additional_text": "<green>{珠寶：}信仰棱鏡（鑽石）\n滅世天切技能等級 +2"
+      "unique_name": "Heart of the Well",
+      "additional_text": "<green>{珠寶：}源泉之心（鑽石）\n裝備胸甲護甲值提高 54%\n攻擊擊中有 8% 機率加重流血\n生命回復率提高 10%\n8% 機率造成流血"
     },
     {
       "id": "armour_break37",
@@ -759,7 +755,9 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 2,
+      "additional_text": "<orange>{武器套裝 II 天賦（王戰爆發與戰吼）：}使用武器套裝 II 天賦點數配置。"
     },
     {
       "id": "strength50",
@@ -784,7 +782,25 @@
       ]
     },
     {
+      "id": "area_attacks13",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1,
+      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
+    },
+    {
       "id": "area_attacks24",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1,
+      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
+    },
+    {
+      "id": "area_attacks8",
       "level_interval": [
         1,
         100
@@ -811,7 +827,9 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 2,
+      "additional_text": "<orange>{武器套裝 II 天賦（王戰爆發與戰吼）：}使用武器套裝 II 天賦點數配置。"
     },
     {
       "id": "strength105",
@@ -986,7 +1004,9 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 2,
+      "additional_text": "<orange>{武器套裝 II 天賦（王戰爆發與戰吼）：}使用武器套裝 II 天賦點數配置。"
     },
     {
       "id": "AscendancyDuelist1Start",
@@ -1112,14 +1132,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
+          "id": "Metadata/Items/Gem/SupportGemRageforgedTwo",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemRageforgedTwo",
+          "id": "Metadata/Items/Gem/SupportGemRigwaldsFerocity",
           "level_interval": [
             1,
             100
@@ -1133,15 +1153,8 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<green>{兩套皆開（套裝 I 清怪／套裝 II 疊連擊拔穿刺）：}刷圖用套裝 I 吃「武器專精：精確」（-20% 移動施放懲罰）與清怪移速天賦；王戰鎖套裝 II 零切武疊連擊與拔穿刺。",
+      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<green>{兩套皆開（套裝 I 清怪／套裝 II 疊連擊拔穿刺）：}刷圖按住旋風斬吃套裝 I「武器專精：精確」（-20% 移動施放懲罰）與清怪範圍／移速天賦；王戰鎖套裝 II 零切武疊連擊與拔穿刺。",
       "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
         {
           "id": "Metadata/Items/Gems/SupportGemMomentum",
           "level_interval": [
@@ -1157,76 +1170,21 @@
           ]
         },
         {
+          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemBrutalityThree",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
           "id": "Metadata/Items/Gems/SupportGemRageThree",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gem/SupportGemHeft",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
-      "id": "Metadata/Items/Gems/SkillGemBloodiedBlade",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<orange>{【套裝 II】}<orange>{血腥姿態：}強化浴血之刃並維持血波浪；串「開放性傷口」令流血頭目承受 +15% 全部來源物理傷害。",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemOpenWound",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gem/SupportGemHeft",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
-      "id": "Metadata/Items/Gems/SkillGemSandScour",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<orange>{【套裝 II】}<rgb(110, 195, 255)>{沙戮姿態（3 個沙盤，20% 品質 +30% 暈眩）：}滅世天切蓄力前施放，延長沙暴衝擊。",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemOpenWound",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gem/SupportGemHeft",
           "level_interval": [
             1,
             100
@@ -1240,7 +1198,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{【套裝 I】}<green>{位移清怪：}綁套裝 I 搭配清怪移速天賦快速銜接怪群。",
+      "additional_text": "<green>{【套裝 I】}<green>{位移清怪：}綁套裝 I 搭配清怪範圍與移速天賦快速銜接怪群。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
@@ -1264,7 +1222,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{【套裝 II】}<orange>{打王賦能：}穩定賦能每輪滅世天切並提供額外火焰傷害，串「狂怒戰吼」額外補充盛怒。",
+      "additional_text": "<orange>{【套裝 II】}<orange>{打王賦能：}冷卻好即施放，穩定賦能滅世天切並提供額外火焰傷害。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
@@ -1279,68 +1237,6 @@
             1,
             100
           ]
-        },
-        {
-          "id": "Metadata/Items/Gem/SupportGemRagingCry",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
-      "id": "Metadata/Items/Gems/SkillGemSandblast",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<orange>{【套裝 II】}<orange>{100 榮耀技能（20% 品質 13 秒）：}召喚環繞沙盤持續輸出並抽取穿刺。",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemHourglass",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gem/SupportGemRageforgedTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gem/SupportGemVoranasSiege",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
-      "id": "Metadata/Items/Gems/SkillGemSnipersMark",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<orange>{【套裝 II】}<rgb(110, 195, 255)>{打王印記（停在 12 等）：}暴擊獲高額暴傷並回滿 3 顆狂怒球。",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
-          "level_interval": [
-            1,
-            100
-          ]
         }
       ]
     },
@@ -1350,7 +1246,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<orange>{30 精魂（20% 品質 19% 失血爆炸）：}清怪補刀並常駐提升流血幅度，不會自我連鎖。",
+      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<orange>{50 精魂（本體 30＋活力 I 20）：}19% 失血爆炸清怪並附帶每秒 1% 最大生命回復。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
@@ -1368,6 +1264,13 @@
         },
         {
           "id": "Metadata/Items/Gem/SupportGemHeft",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemVitality",
           "level_interval": [
             1,
             100
@@ -1405,32 +1308,6 @@
           ]
         }
       ]
-    },
-    {
-      "id": "Metadata/Items/Gems/SkillGemHeraldOfAsh",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<orange>{30 精魂：}擊殺溢傷引爆點燃周圍怪群，大幅強化刷圖清怪效率。",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
-      "id": "Metadata/Items/Gem/SkillGemBerserk",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<orange>{30 精魂（20% 品質 +10% 盛怒效果）：}45 層盛怒提供 +69% 盛怒效果。",
-      "support_skills": []
     }
   ],
   "inventory_slots": [
@@ -1462,7 +1339,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{終局後期：}血之代價（兇猛巨盔）｜符文：塔卡提靈魂核心\n護甲值提高 92%；+204 最大生命；攻擊獲得相當於生命消耗 18% 的附加物理傷害；在你存在範圍內的敵人至少擁有 10% 生命保留；祭血術；+26 精魂；已汙染",
+      "additional_text": "<orange>{終局後期：}血之代價（兇猛巨盔）｜符文：塔卡提靈魂核心\n護甲值提高 92%；+204 最大生命；攻擊獲得相當於生命消耗 18% 的附加物理傷害；在你存在範圍內的敵人至少擁有 10% 生命保留；祭血術",
       "unique_name": "Blood Price"
     },
     {
@@ -1484,7 +1361,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{終局後期：}稀有護甲手套（巨型長手套）｜符文：席里斯魔偶\n+136 最大生命；攻擊附加 13 至 22 點物理傷害；護甲值提高 88%；所有近戰技能等級 +2；暴擊率提高 28%；攻擊速度提高 13%"
+      "additional_text": "<orange>{終局後期：}稀有護甲手套（巨型長手套）｜符文：席里斯魔偶\n+136 最大生命；攻擊附加 13 至 22 點物理傷害；護甲值提高 88%；所有近戰技能等級 +2；偷取 8.8% 物理攻擊傷害作為生命；攻擊速度提高 13%"
     },
     {
       "inventory_id": "Boots1",
@@ -1504,7 +1381,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{終局後期：}悉妮蔻拉之眼（恆星項鍊）｜符文：無\n基底詞綴：+6 點全部能力值\n+850 命中值；+850 閃避值；不會被致盲；絕對暴擊；偷取 3% 物理攻擊傷害作為生命；已汙染\n塗油：精準果斷",
+      "additional_text": "<orange>{終局後期：}悉妮蔻拉之眼（恆星項鍊）｜符文：無\n基底詞綴：+6 點全部能力值\n+850 命中值；+850 閃避值；不會被致盲；絕對暴擊\n塗油：宏偉巨劍",
       "unique_name": "Hinekora's Sight"
     },
     {

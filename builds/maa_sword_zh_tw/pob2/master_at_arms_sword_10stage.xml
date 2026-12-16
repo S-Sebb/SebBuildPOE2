@@ -1,18 +1,18 @@
 <PathOfBuilding2>
   <Build level="98" targetVersion="0_1" className="Duelist" ascendClassName="Master at Arms" mainSocketGroup="1" viewMode="TREE">
-    <PlayerStat stat="TotalDPS" value="3483674" />
-    <PlayerStat stat="CombinedDPS" value="3483674" />
-    <PlayerStat stat="FullDPS" value="3483674" />
-    <PlayerStat stat="Life" value="3255" />
+    <PlayerStat stat="TotalDPS" value="1552072" />
+    <PlayerStat stat="CombinedDPS" value="1552072" />
+    <PlayerStat stat="FullDPS" value="1552072" />
+    <PlayerStat stat="Life" value="3186" />
     <PlayerStat stat="EnergyShield" value="172" />
     <PlayerStat stat="Evasion" value="7247" />
     <PlayerStat stat="Armour" value="1941" />
-    <PlayerStat stat="TotalEHP" value="19120" />
-    <PlayerStat stat="PhysicalMaximumHitTaken" value="5759" />
-    <PlayerStat stat="FireMaximumHitTaken" value="13707" />
-    <PlayerStat stat="ColdMaximumHitTaken" value="13707" />
-    <PlayerStat stat="LightningMaximumHitTaken" value="13707" />
-    <PlayerStat stat="ChaosMaximumHitTaken" value="13364" />
+    <PlayerStat stat="TotalEHP" value="18733" />
+    <PlayerStat stat="PhysicalMaximumHitTaken" value="5643" />
+    <PlayerStat stat="FireMaximumHitTaken" value="13430" />
+    <PlayerStat stat="ColdMaximumHitTaken" value="13430" />
+    <PlayerStat stat="LightningMaximumHitTaken" value="13430" />
+    <PlayerStat stat="ChaosMaximumHitTaken" value="13087" />
     <PlayerStat stat="FireResist" value="75" />
     <PlayerStat stat="ColdResist" value="75" />
     <PlayerStat stat="LightningResist" value="75" />
@@ -59,6 +59,7 @@
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Cyclone" set1="true" set2="true">
         <Gem nameSpec="Cyclone" gemId="Metadata/Items/Gem/SkillGemCyclone" level="8" quality="0" enabled="true" />
+        <Gem nameSpec="Magnified Area I" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffect" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency I" gemId="Metadata/Items/Gems/SupportGemInspiration" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
       </Skill>
@@ -71,11 +72,6 @@
         <Gem nameSpec="Infernal Cry" gemId="Metadata/Items/Gems/SkillGemInfernalCry" level="7" quality="0" enabled="true" />
         <Gem nameSpec="Raging Cry" gemId="Metadata/Items/Gem/SupportGemRagingCry" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Tireless" gemId="Metadata/Items/Gem/SupportGemTireless" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Bloodied Blade" set1="false" set2="true">
-        <Gem nameSpec="Bloodied Blade" gemId="Metadata/Items/Gems/SkillGemBloodiedBlade" level="8" quality="0" enabled="true" />
-        <Gem nameSpec="Rage I" gemId="Metadata/Items/Gems/SupportGemRage" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Rapid Attacks I" gemId="Metadata/Items/Gems/SupportGemMartialTempo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="War Banner" set1="true" set2="true">
         <Gem nameSpec="War Banner" gemId="Metadata/Items/Gem/SkillGemWarBanner" level="8" quality="0" enabled="true" />
@@ -106,16 +102,6 @@
         <Gem nameSpec="Cooldown Recovery I" gemId="Metadata/Items/Gems/SupportGemIngenuity" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency I" gemId="Metadata/Items/Gems/SupportGemInspiration" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Bloodied Blade" set1="false" set2="true">
-        <Gem nameSpec="Bloodied Blade" gemId="Metadata/Items/Gems/SkillGemBloodiedBlade" level="11" quality="0" enabled="true" />
-        <Gem nameSpec="Rapid Attacks I" gemId="Metadata/Items/Gems/SupportGemMartialTempo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Efficiency I" gemId="Metadata/Items/Gems/SupportGemInspiration" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sand Scour" set1="false" set2="true">
-        <Gem nameSpec="Sand Scour" gemId="Metadata/Items/Gems/SkillGemSandScour" level="11" quality="0" enabled="true" />
-        <Gem nameSpec="Rapid Attacks I" gemId="Metadata/Items/Gems/SupportGemMartialTempo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Efficiency I" gemId="Metadata/Items/Gems/SupportGemInspiration" level="1" quality="0" enabled="true" />
-      </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Herald of Blood" set1="true" set2="true">
         <Gem nameSpec="Herald of Blood" gemId="Metadata/Items/Gem/SkillGemHeraldOfBlood" level="11" quality="0" enabled="true" />
         <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
@@ -132,14 +118,14 @@
         <Gem nameSpec="Worldcutter" gemId="Metadata/Items/Gems/SkillGemWorldcutter" level="13" quality="0" enabled="true" />
         <Gem nameSpec="Burgeon II" gemId="Metadata/Items/Gem/SupportGemBurgeonTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Combo Finisher II" gemId="Metadata/Items/Gems/SupportGemComboFinisherTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Fire Attunement" gemId="Metadata/Items/Gems/SupportGemFireInfusion" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Heavy Swing" gemId="Metadata/Items/Gems/SupportGemHeavySwing" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Cyclone" set1="true" set2="true">
         <Gem nameSpec="Cyclone" gemId="Metadata/Items/Gem/SkillGemCyclone" level="13" quality="0" enabled="true" />
         <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Mobility" gemId="Metadata/Items/Gems/SupportGemMobility" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Rending Dash" set1="true" set2="false">
         <Gem nameSpec="Rending Dash" gemId="Metadata/Items/Gems/SkillGemRendingDash" level="13" quality="0" enabled="true" />
@@ -149,31 +135,12 @@
       <Skill enabled="true" mainActiveSkill="1" label="Infernal Cry" set1="false" set2="true">
         <Gem nameSpec="Infernal Cry" gemId="Metadata/Items/Gems/SkillGemInfernalCry" level="13" quality="0" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Raging Cry" gemId="Metadata/Items/Gem/SupportGemRagingCry" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Bloodied Blade" set1="false" set2="true">
-        <Gem nameSpec="Bloodied Blade" gemId="Metadata/Items/Gems/SkillGemBloodiedBlade" level="13" quality="0" enabled="true" />
-        <Gem nameSpec="Rapid Attacks I" gemId="Metadata/Items/Gems/SupportGemMartialTempo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Open Wound" gemId="Metadata/Items/Gems/SupportGemOpenWound" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sand Scour" set1="false" set2="true">
-        <Gem nameSpec="Sand Scour" gemId="Metadata/Items/Gems/SkillGemSandScour" level="13" quality="0" enabled="true" />
-        <Gem nameSpec="Rapid Attacks I" gemId="Metadata/Items/Gems/SupportGemMartialTempo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sandblast" set1="false" set2="true">
-        <Gem nameSpec="Sandblast" gemId="Metadata/Items/Gems/SkillGemSandblast" level="13" quality="0" enabled="true" />
-        <Gem nameSpec="Close Combat I" gemId="Metadata/Items/Gems/SupportGemCloseCombat" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Fire Attunement" gemId="Metadata/Items/Gems/SupportGemFireInfusion" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sniper's Mark" set1="false" set2="true">
-        <Gem nameSpec="Sniper's Mark" gemId="Metadata/Items/Gems/SkillGemSnipersMark" level="8" quality="0" enabled="true" />
-        <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Herald of Ash" set1="true" set2="true">
-        <Gem nameSpec="Herald of Ash" gemId="Metadata/Items/Gems/SkillGemHeraldOfAsh" level="13" quality="0" enabled="true" />
+      <Skill enabled="true" mainActiveSkill="1" label="Herald of Blood" set1="true" set2="true">
+        <Gem nameSpec="Herald of Blood" gemId="Metadata/Items/Gem/SkillGemHeraldOfBlood" level="13" quality="0" enabled="true" />
         <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="War Banner" set1="true" set2="true">
         <Gem nameSpec="War Banner" gemId="Metadata/Items/Gem/SkillGemWarBanner" level="13" quality="0" enabled="true" />
@@ -187,14 +154,14 @@
         <Gem nameSpec="Burgeon II" gemId="Metadata/Items/Gem/SupportGemBurgeonTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Combo Finisher II" gemId="Metadata/Items/Gems/SupportGemComboFinisherTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Supercritical" gemId="Metadata/Items/Gems/SupportGemSupercritical" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Cyclone" set1="true" set2="true">
         <Gem nameSpec="Cyclone" gemId="Metadata/Items/Gem/SkillGemCyclone" level="14" quality="0" enabled="true" />
         <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rage III" gemId="Metadata/Items/Gems/SupportGemRageThree" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Mobility" gemId="Metadata/Items/Gems/SupportGemMobility" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Rending Dash" set1="true" set2="false">
         <Gem nameSpec="Rending Dash" gemId="Metadata/Items/Gems/SkillGemRendingDash" level="14" quality="0" enabled="true" />
@@ -204,41 +171,18 @@
       <Skill enabled="true" mainActiveSkill="1" label="Infernal Cry" set1="false" set2="true">
         <Gem nameSpec="Infernal Cry" gemId="Metadata/Items/Gems/SkillGemInfernalCry" level="14" quality="0" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Raging Cry" gemId="Metadata/Items/Gem/SupportGemRagingCry" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Bloodied Blade" set1="false" set2="true">
-        <Gem nameSpec="Bloodied Blade" gemId="Metadata/Items/Gems/SkillGemBloodiedBlade" level="14" quality="0" enabled="true" />
-        <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Open Wound" gemId="Metadata/Items/Gems/SupportGemOpenWound" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sand Scour" set1="false" set2="true">
-        <Gem nameSpec="Sand Scour" gemId="Metadata/Items/Gems/SkillGemSandScour" level="14" quality="0" enabled="true" />
-        <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sandblast" set1="false" set2="true">
-        <Gem nameSpec="Sandblast" gemId="Metadata/Items/Gems/SkillGemSandblast" level="14" quality="0" enabled="true" />
-        <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Fire Attunement" gemId="Metadata/Items/Gems/SupportGemFireInfusion" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sniper's Mark" set1="false" set2="true">
-        <Gem nameSpec="Sniper's Mark" gemId="Metadata/Items/Gems/SkillGemSnipersMark" level="9" quality="0" enabled="true" />
-        <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Herald of Blood" set1="true" set2="true">
         <Gem nameSpec="Herald of Blood" gemId="Metadata/Items/Gem/SkillGemHeraldOfBlood" level="14" quality="0" enabled="true" />
         <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Heft" gemId="Metadata/Items/Gem/SupportGemHeft" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="War Banner" set1="true" set2="true">
         <Gem nameSpec="War Banner" gemId="Metadata/Items/Gem/SkillGemWarBanner" level="14" quality="0" enabled="true" />
         <Gem nameSpec="Prolonged Duration II" gemId="Metadata/Items/Gems/SupportGemPersistenceTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Berserk" set1="true" set2="true">
-        <Gem nameSpec="Berserk" gemId="Metadata/Items/Gem/SkillGemBerserk" level="14" quality="0" enabled="true" />
-        <Gem nameSpec="Precision I" gemId="Metadata/Items/Gems/SupportGemPrecision" level="1" quality="0" enabled="true" />
       </Skill>
     </SkillSet>
     <SkillSet id="6" title="萬兵之主雙手劍 第 6 章 (Lv65, 89 pts)">
@@ -247,14 +191,14 @@
         <Gem nameSpec="Burgeon II" gemId="Metadata/Items/Gem/SupportGemBurgeonTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Combo Finisher II" gemId="Metadata/Items/Gems/SupportGemComboFinisherTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Supercritical" gemId="Metadata/Items/Gems/SupportGemSupercritical" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Cyclone" set1="true" set2="true">
         <Gem nameSpec="Cyclone" gemId="Metadata/Items/Gem/SkillGemCyclone" level="15" quality="0" enabled="true" />
         <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rage III" gemId="Metadata/Items/Gems/SupportGemRageThree" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Mobility" gemId="Metadata/Items/Gems/SupportGemMobility" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Rending Dash" set1="true" set2="false">
         <Gem nameSpec="Rending Dash" gemId="Metadata/Items/Gems/SkillGemRendingDash" level="15" quality="0" enabled="true" />
@@ -264,41 +208,18 @@
       <Skill enabled="true" mainActiveSkill="1" label="Infernal Cry" set1="false" set2="true">
         <Gem nameSpec="Infernal Cry" gemId="Metadata/Items/Gems/SkillGemInfernalCry" level="15" quality="0" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Raging Cry" gemId="Metadata/Items/Gem/SupportGemRagingCry" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Bloodied Blade" set1="false" set2="true">
-        <Gem nameSpec="Bloodied Blade" gemId="Metadata/Items/Gems/SkillGemBloodiedBlade" level="15" quality="0" enabled="true" />
-        <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Open Wound" gemId="Metadata/Items/Gems/SupportGemOpenWound" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sand Scour" set1="false" set2="true">
-        <Gem nameSpec="Sand Scour" gemId="Metadata/Items/Gems/SkillGemSandScour" level="15" quality="0" enabled="true" />
-        <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sandblast" set1="false" set2="true">
-        <Gem nameSpec="Sandblast" gemId="Metadata/Items/Gems/SkillGemSandblast" level="15" quality="0" enabled="true" />
-        <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Fire Attunement" gemId="Metadata/Items/Gems/SupportGemFireInfusion" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sniper's Mark" set1="false" set2="true">
-        <Gem nameSpec="Sniper's Mark" gemId="Metadata/Items/Gems/SkillGemSnipersMark" level="10" quality="0" enabled="true" />
-        <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Herald of Blood" set1="true" set2="true">
         <Gem nameSpec="Herald of Blood" gemId="Metadata/Items/Gem/SkillGemHeraldOfBlood" level="15" quality="0" enabled="true" />
         <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Heft" gemId="Metadata/Items/Gem/SupportGemHeft" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="War Banner" set1="true" set2="true">
         <Gem nameSpec="War Banner" gemId="Metadata/Items/Gem/SkillGemWarBanner" level="15" quality="0" enabled="true" />
         <Gem nameSpec="Prolonged Duration II" gemId="Metadata/Items/Gems/SupportGemPersistenceTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Berserk" set1="true" set2="true">
-        <Gem nameSpec="Berserk" gemId="Metadata/Items/Gem/SkillGemBerserk" level="15" quality="0" enabled="true" />
-        <Gem nameSpec="Precision I" gemId="Metadata/Items/Gems/SupportGemPrecision" level="1" quality="0" enabled="true" />
       </Skill>
     </SkillSet>
     <SkillSet id="7" title="萬兵之主雙手劍 終局前期 (Lv75, 99 pts)">
@@ -306,28 +227,17 @@
         <Gem nameSpec="Worldcutter" gemId="Metadata/Items/Gems/SkillGemWorldcutter" level="17" quality="20" enabled="true" />
         <Gem nameSpec="Combo Finisher II" gemId="Metadata/Items/Gems/SupportGemComboFinisherTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Burgeon II" gemId="Metadata/Items/Gem/SupportGemBurgeonTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Concentrated Area" gemId="Metadata/Items/Gems/SupportGemConcentratedEffect" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Heavy Swing" gemId="Metadata/Items/Gems/SupportGemHeavySwing" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Rageforged II" gemId="Metadata/Items/Gem/SupportGemRageforgedTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Cyclone" set1="true" set2="true">
         <Gem nameSpec="Cyclone" gemId="Metadata/Items/Gem/SkillGemCyclone" level="17" quality="20" enabled="true" />
-        <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Mobility" gemId="Metadata/Items/Gems/SupportGemMobility" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Burgeon II" gemId="Metadata/Items/Gem/SupportGemBurgeonTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rage III" gemId="Metadata/Items/Gems/SupportGemRageThree" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Bloodied Blade" set1="false" set2="true">
-        <Gem nameSpec="Bloodied Blade" gemId="Metadata/Items/Gems/SkillGemBloodiedBlade" level="17" quality="20" enabled="true" />
-        <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Open Wound" gemId="Metadata/Items/Gems/SupportGemOpenWound" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sand Scour" set1="false" set2="true">
-        <Gem nameSpec="Sand Scour" gemId="Metadata/Items/Gems/SkillGemSandScour" level="17" quality="20" enabled="true" />
-        <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Rending Dash" set1="true" set2="false">
         <Gem nameSpec="Rending Dash" gemId="Metadata/Items/Gems/SkillGemRendingDash" level="17" quality="20" enabled="true" />
@@ -337,19 +247,7 @@
       <Skill enabled="true" mainActiveSkill="1" label="Infernal Cry" set1="false" set2="true">
         <Gem nameSpec="Infernal Cry" gemId="Metadata/Items/Gems/SkillGemInfernalCry" level="17" quality="20" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Raging Cry" gemId="Metadata/Items/Gem/SupportGemRagingCry" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sandblast" set1="false" set2="true">
-        <Gem nameSpec="Sandblast" gemId="Metadata/Items/Gems/SkillGemSandblast" level="17" quality="20" enabled="true" />
-        <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Hourglass" gemId="Metadata/Items/Gems/SupportGemHourglass" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Rageforged II" gemId="Metadata/Items/Gem/SupportGemRageforgedTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Heavy Swing" gemId="Metadata/Items/Gems/SupportGemHeavySwing" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sniper's Mark" set1="false" set2="true">
-        <Gem nameSpec="Sniper's Mark" gemId="Metadata/Items/Gems/SkillGemSnipersMark" level="12" quality="20" enabled="true" />
-        <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Tireless" gemId="Metadata/Items/Gem/SupportGemTireless" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Herald of Blood" set1="true" set2="true">
@@ -357,6 +255,7 @@
         <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Heft" gemId="Metadata/Items/Gem/SupportGemHeft" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Clarity I" gemId="Metadata/Items/Gems/SupportGemClarity" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="War Banner" set1="true" set2="true">
         <Gem nameSpec="War Banner" gemId="Metadata/Items/Gem/SkillGemWarBanner" level="17" quality="20" enabled="true" />
@@ -365,7 +264,6 @@
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Berserk" set1="true" set2="true">
         <Gem nameSpec="Berserk" gemId="Metadata/Items/Gem/SkillGemBerserk" level="17" quality="20" enabled="true" />
-        <Gem nameSpec="Precision I" gemId="Metadata/Items/Gems/SupportGemPrecision" level="1" quality="0" enabled="true" />
       </Skill>
     </SkillSet>
     <SkillSet id="8" title="萬兵之主雙手劍 終局中期 (Lv85, 109 pts)">
@@ -374,28 +272,16 @@
         <Gem nameSpec="Combo Finisher II" gemId="Metadata/Items/Gems/SupportGemComboFinisherTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Burgeon II" gemId="Metadata/Items/Gem/SupportGemBurgeonTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Heavy Swing" gemId="Metadata/Items/Gems/SupportGemHeavySwing" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Rageforged II" gemId="Metadata/Items/Gem/SupportGemRageforgedTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Cyclone" set1="true" set2="true">
         <Gem nameSpec="Cyclone" gemId="Metadata/Items/Gem/SkillGemCyclone" level="19" quality="20" enabled="true" />
-        <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Burgeon II" gemId="Metadata/Items/Gem/SupportGemBurgeonTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Pure Brutality" gemId="Metadata/Items/Gems/SupportGemBrutalityThree" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rage III" gemId="Metadata/Items/Gems/SupportGemRageThree" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Mobility" gemId="Metadata/Items/Gems/SupportGemMobility" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Bloodied Blade" set1="false" set2="true">
-        <Gem nameSpec="Bloodied Blade" gemId="Metadata/Items/Gems/SkillGemBloodiedBlade" level="19" quality="20" enabled="true" />
-        <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Open Wound" gemId="Metadata/Items/Gems/SupportGemOpenWound" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Heft" gemId="Metadata/Items/Gem/SupportGemHeft" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sand Scour" set1="false" set2="true">
-        <Gem nameSpec="Sand Scour" gemId="Metadata/Items/Gems/SkillGemSandScour" level="19" quality="20" enabled="true" />
-        <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Open Wound" gemId="Metadata/Items/Gems/SupportGemOpenWound" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Heft" gemId="Metadata/Items/Gem/SupportGemHeft" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Rending Dash" set1="true" set2="false">
         <Gem nameSpec="Rending Dash" gemId="Metadata/Items/Gems/SkillGemRendingDash" level="19" quality="20" enabled="true" />
@@ -408,35 +294,17 @@
         <Gem nameSpec="Tireless" gemId="Metadata/Items/Gem/SupportGemTireless" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Raging Cry" gemId="Metadata/Items/Gem/SupportGemRagingCry" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sandblast" set1="false" set2="true">
-        <Gem nameSpec="Sandblast" gemId="Metadata/Items/Gems/SkillGemSandblast" level="19" quality="20" enabled="true" />
-        <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Hourglass" gemId="Metadata/Items/Gems/SupportGemHourglass" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Rageforged II" gemId="Metadata/Items/Gem/SupportGemRageforgedTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Heavy Swing" gemId="Metadata/Items/Gems/SupportGemHeavySwing" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sniper's Mark" set1="false" set2="true">
-        <Gem nameSpec="Sniper's Mark" gemId="Metadata/Items/Gems/SkillGemSnipersMark" level="12" quality="20" enabled="true" />
-        <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
-      </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Herald of Blood" set1="true" set2="true">
         <Gem nameSpec="Herald of Blood" gemId="Metadata/Items/Gem/SkillGemHeraldOfBlood" level="19" quality="20" enabled="true" />
         <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Heft" gemId="Metadata/Items/Gem/SupportGemHeft" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Vitality I" gemId="Metadata/Items/Gems/SupportGemVitality" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="War Banner" set1="true" set2="true">
         <Gem nameSpec="War Banner" gemId="Metadata/Items/Gem/SkillGemWarBanner" level="19" quality="20" enabled="true" />
         <Gem nameSpec="Prolonged Duration II" gemId="Metadata/Items/Gems/SupportGemPersistenceTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Herald of Ash" set1="true" set2="true">
-        <Gem nameSpec="Herald of Ash" gemId="Metadata/Items/Gems/SkillGemHeraldOfAsh" level="19" quality="20" enabled="true" />
-        <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Berserk" set1="true" set2="true">
-        <Gem nameSpec="Berserk" gemId="Metadata/Items/Gem/SkillGemBerserk" level="19" quality="20" enabled="true" />
-        <Gem nameSpec="Precision I" gemId="Metadata/Items/Gems/SupportGemPrecision" level="1" quality="0" enabled="true" />
       </Skill>
     </SkillSet>
     <SkillSet id="9" title="萬兵之主雙手劍 終局後期 (Lv95, 119 pts)">
@@ -445,28 +313,16 @@
         <Gem nameSpec="Combo Finisher II" gemId="Metadata/Items/Gems/SupportGemComboFinisherTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Burgeon II" gemId="Metadata/Items/Gem/SupportGemBurgeonTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rakiata's Flow" gemId="Metadata/Items/Gem/SupportGemRakiatasFlow" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rageforged II" gemId="Metadata/Items/Gem/SupportGemRageforgedTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Rigwald's Ferocity" gemId="Metadata/Items/Gem/SupportGemRigwaldsFerocity" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Cyclone" set1="true" set2="true">
         <Gem nameSpec="Cyclone" gemId="Metadata/Items/Gem/SkillGemCyclone" level="20" quality="20" enabled="true" />
-        <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Burgeon II" gemId="Metadata/Items/Gem/SupportGemBurgeonTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Pure Brutality" gemId="Metadata/Items/Gems/SupportGemBrutalityThree" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rage III" gemId="Metadata/Items/Gems/SupportGemRageThree" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Heft" gemId="Metadata/Items/Gem/SupportGemHeft" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Bloodied Blade" set1="false" set2="true">
-        <Gem nameSpec="Bloodied Blade" gemId="Metadata/Items/Gems/SkillGemBloodiedBlade" level="20" quality="20" enabled="true" />
-        <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Open Wound" gemId="Metadata/Items/Gems/SupportGemOpenWound" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Heft" gemId="Metadata/Items/Gem/SupportGemHeft" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sand Scour" set1="false" set2="true">
-        <Gem nameSpec="Sand Scour" gemId="Metadata/Items/Gems/SkillGemSandScour" level="20" quality="20" enabled="true" />
-        <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Open Wound" gemId="Metadata/Items/Gems/SupportGemOpenWound" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Heft" gemId="Metadata/Items/Gem/SupportGemHeft" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Rending Dash" set1="true" set2="false">
         <Gem nameSpec="Rending Dash" gemId="Metadata/Items/Gems/SkillGemRendingDash" level="20" quality="20" enabled="true" />
@@ -477,37 +333,19 @@
         <Gem nameSpec="Infernal Cry" gemId="Metadata/Items/Gems/SkillGemInfernalCry" level="20" quality="20" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Tireless" gemId="Metadata/Items/Gem/SupportGemTireless" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Raging Cry" gemId="Metadata/Items/Gem/SupportGemRagingCry" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sandblast" set1="false" set2="true">
-        <Gem nameSpec="Sandblast" gemId="Metadata/Items/Gems/SkillGemSandblast" level="20" quality="20" enabled="true" />
-        <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Hourglass" gemId="Metadata/Items/Gems/SupportGemHourglass" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Rageforged II" gemId="Metadata/Items/Gem/SupportGemRageforgedTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Vorana's Siege" gemId="Metadata/Items/Gem/SupportGemVoranasSiege" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sniper's Mark" set1="false" set2="true">
-        <Gem nameSpec="Sniper's Mark" gemId="Metadata/Items/Gems/SkillGemSnipersMark" level="12" quality="20" enabled="true" />
-        <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Herald of Blood" set1="true" set2="true">
         <Gem nameSpec="Herald of Blood" gemId="Metadata/Items/Gem/SkillGemHeraldOfBlood" level="20" quality="20" enabled="true" />
         <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Heft" gemId="Metadata/Items/Gem/SupportGemHeft" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Vitality I" gemId="Metadata/Items/Gems/SupportGemVitality" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="War Banner" set1="true" set2="true">
         <Gem nameSpec="War Banner" gemId="Metadata/Items/Gem/SkillGemWarBanner" level="20" quality="20" enabled="true" />
         <Gem nameSpec="Daresso's Passion" gemId="Metadata/Items/Gem/SupportGemDaressosPassion" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Prolonged Duration II" gemId="Metadata/Items/Gems/SupportGemPersistenceTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Herald of Ash" set1="true" set2="true">
-        <Gem nameSpec="Herald of Ash" gemId="Metadata/Items/Gems/SkillGemHeraldOfAsh" level="20" quality="20" enabled="true" />
-        <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Berserk" set1="true" set2="true">
-        <Gem nameSpec="Berserk" gemId="Metadata/Items/Gem/SkillGemBerserk" level="20" quality="20" enabled="true" />
       </Skill>
     </SkillSet>
     <SkillSet id="10" title="萬兵之主雙手劍 頂配 (Lv98, 122 pts)">
@@ -527,18 +365,6 @@
         <Gem nameSpec="Rage III" gemId="Metadata/Items/Gems/SupportGemRageThree" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Mobility" gemId="Metadata/Items/Gems/SupportGemMobility" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Bloodied Blade" set1="false" set2="true">
-        <Gem nameSpec="Bloodied Blade" gemId="Metadata/Items/Gems/SkillGemBloodiedBlade" level="20" quality="20" enabled="true" />
-        <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Open Wound" gemId="Metadata/Items/Gems/SupportGemOpenWound" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Heft" gemId="Metadata/Items/Gem/SupportGemHeft" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sand Scour" set1="false" set2="true">
-        <Gem nameSpec="Sand Scour" gemId="Metadata/Items/Gems/SkillGemSandScour" level="20" quality="20" enabled="true" />
-        <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Open Wound" gemId="Metadata/Items/Gems/SupportGemOpenWound" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Heft" gemId="Metadata/Items/Gem/SupportGemHeft" level="1" quality="0" enabled="true" />
-      </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Rending Dash" set1="true" set2="false">
         <Gem nameSpec="Rending Dash" gemId="Metadata/Items/Gems/SkillGemRendingDash" level="20" quality="20" enabled="true" />
         <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
@@ -548,7 +374,6 @@
         <Gem nameSpec="Infernal Cry" gemId="Metadata/Items/Gems/SkillGemInfernalCry" level="20" quality="20" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Tireless" gemId="Metadata/Items/Gem/SupportGemTireless" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Raging Cry" gemId="Metadata/Items/Gem/SupportGemRagingCry" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Sandblast" set1="false" set2="true">
         <Gem nameSpec="Sandblast" gemId="Metadata/Items/Gems/SkillGemSandblast" level="20" quality="20" enabled="true" />
@@ -557,25 +382,12 @@
         <Gem nameSpec="Rageforged II" gemId="Metadata/Items/Gem/SupportGemRageforgedTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Vorana's Siege" gemId="Metadata/Items/Gem/SupportGemVoranasSiege" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sniper's Mark" set1="false" set2="true">
-        <Gem nameSpec="Sniper's Mark" gemId="Metadata/Items/Gems/SkillGemSnipersMark" level="12" quality="20" enabled="true" />
-        <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
-      </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Herald of Blood" set1="true" set2="true">
         <Gem nameSpec="Herald of Blood" gemId="Metadata/Items/Gem/SkillGemHeraldOfBlood" level="20" quality="20" enabled="true" />
         <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Heft" gemId="Metadata/Items/Gem/SupportGemHeft" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="War Banner" set1="true" set2="true">
-        <Gem nameSpec="War Banner" gemId="Metadata/Items/Gem/SkillGemWarBanner" level="20" quality="20" enabled="true" />
-        <Gem nameSpec="Daresso's Passion" gemId="Metadata/Items/Gem/SupportGemDaressosPassion" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Prolonged Duration II" gemId="Metadata/Items/Gems/SupportGemPersistenceTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Herald of Ash" set1="true" set2="true">
-        <Gem nameSpec="Herald of Ash" gemId="Metadata/Items/Gems/SkillGemHeraldOfAsh" level="20" quality="20" enabled="true" />
-        <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Vitality II" gemId="Metadata/Items/Gems/SupportGemVitalityTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Berserk" set1="true" set2="true">
         <Gem nameSpec="Berserk" gemId="Metadata/Items/Gem/SkillGemBerserk" level="20" quality="20" enabled="true" />
@@ -1726,7 +1538,8 @@ Implicits: 0
       <Slot name="Flask 1" itemId="106" />
       <Slot name="Flask 2" itemId="107" />
       <Slot name="Jewel 11753" itemId="108" />
-      <Slot name="Jewel 42961" itemId="109" />
+      <Slot name="Jewel 19598" itemId="109" />
+      <Slot name="Jewel 42961" itemId="110" />
     </ItemSet>
     <Item id="96">
 Rarity: RARE
@@ -1830,19 +1643,17 @@ Implicits: 0
 {crafted}5% increased Movement Speed
 </Item>
     <Item id="102">
-Rarity: RARE
-Solar Sovereign Pendant
-Solar Amulet
-Item Level: 75
+Rarity: UNIQUE
+Hinekora's Sight
+Stellar Amulet
+Item Level: 80
 Implicits: 2
-+13 to Spirit
-Allocates Combat Prowess
-+134 to maximum Life
-+45 to Spirit
-6% increased maximum Life
-+3 to Level of all Melee Skills
-33% increased Critical Damage Bonus
-+14% to all Elemental Resistances
++6 to all Attributes
+Allocates Greatsword
++780 to Accuracy Rating
++780 to Evasion Rating
+Cannot be Blinded
+Inevitable Attack Critical Hits
 </Item>
     <Item id="103">
 Rarity: RARE
@@ -1902,61 +1713,51 @@ Implicits: 0
 </Item>
     <Item id="108">
 Rarity: UNIQUE
-Megalomaniac
+Heart of the Well
 Diamond
 Item Level: 80
 Implicits: 0
-Allocates Deep Trance
-Allocates Greatsword
+52% increased Armour from Equipped Body Armour
+8% chance to Aggravate Bleeding on targets you Hit with Attacks
+9% increased Life Regeneration rate
+8% chance to inflict Bleeding
 Limited to: 1
-Corrupted
 </Item>
     <Item id="109">
 Rarity: RARE
-Rare Emerald
-Emerald
+Rare Ruby
+Ruby
 Item Level: 80
 Implicits: 0
-10% increased Attack Damage
-3% increased Attack Speed
-15% increased Critical Damage Bonus
+5% increased Area of Effect
++1 to Maximum Rage
 </Item>
-    <ItemSet id="9" title="萬兵之主雙手劍 終局後期 (Lv95, 119 pts)" useSecondWeaponSet="true">
-      <Slot name="Weapon 1" itemId="110" />
-      <Slot name="Weapon 1 Swap" itemId="111" />
-      <Slot name="Helmet" itemId="112" />
-      <Slot name="Body Armour" itemId="113" />
-      <Slot name="Gloves" itemId="114" />
-      <Slot name="Boots" itemId="115" />
-      <Slot name="Amulet" itemId="116" />
-      <Slot name="Ring 1" itemId="117" />
-      <Slot name="Ring 2" itemId="118" />
-      <Slot name="Belt" itemId="119" />
-      <Slot name="Flask 1" itemId="120" />
-      <Slot name="Flask 2" itemId="121" />
-      <Slot name="Jewel 11753" itemId="122" />
-      <Slot name="Jewel 19598" itemId="123" />
-      <Slot name="Jewel 42961" itemId="124" />
-    </ItemSet>
     <Item id="110">
 Rarity: RARE
-Sovereign Greatsword
-Greatsword
-Quality: 20
-Sockets: S S
-Item Level: 75
-Implicits: 1
-25% increased Melee Strike Range with this weapon
-164% increased Physical Damage
-Adds 36 to 60 Physical Damage
-71% increased Physical Damage
-+166 to Accuracy Rating
-+4 to Level of all Melee Skills
-+15 to Maximum Rage
-53% increased Critical Hit Chance
-{crafted}Gain 13% of Damage as Extra Chaos Damage
-{crafted}20% increased Physical Damage
+Rare Ruby
+Ruby
+Item Level: 80
+Implicits: 0
+5% increased Area of Effect
++1 to Maximum Rage
 </Item>
+    <ItemSet id="9" title="萬兵之主雙手劍 終局後期 (Lv95, 119 pts)" useSecondWeaponSet="true">
+      <Slot name="Weapon 1" itemId="111" />
+      <Slot name="Weapon 1 Swap" itemId="112" />
+      <Slot name="Helmet" itemId="113" />
+      <Slot name="Body Armour" itemId="114" />
+      <Slot name="Gloves" itemId="115" />
+      <Slot name="Boots" itemId="116" />
+      <Slot name="Amulet" itemId="117" />
+      <Slot name="Ring 1" itemId="118" />
+      <Slot name="Ring 2" itemId="119" />
+      <Slot name="Belt" itemId="120" />
+      <Slot name="Flask 1" itemId="121" />
+      <Slot name="Flask 2" itemId="122" />
+      <Slot name="Jewel 11753" itemId="123" />
+      <Slot name="Jewel 19598" itemId="124" />
+      <Slot name="Jewel 42961" itemId="125" />
+    </ItemSet>
     <Item id="111">
 Rarity: RARE
 Sovereign Greatsword
@@ -1977,6 +1778,25 @@ Adds 36 to 60 Physical Damage
 {crafted}20% increased Physical Damage
 </Item>
     <Item id="112">
+Rarity: RARE
+Sovereign Greatsword
+Greatsword
+Quality: 20
+Sockets: S S
+Item Level: 75
+Implicits: 1
+25% increased Melee Strike Range with this weapon
+164% increased Physical Damage
+Adds 36 to 60 Physical Damage
+71% increased Physical Damage
++166 to Accuracy Rating
++4 to Level of all Melee Skills
++15 to Maximum Rage
+53% increased Critical Hit Chance
+{crafted}Gain 13% of Damage as Extra Chaos Damage
+{crafted}20% increased Physical Damage
+</Item>
+    <Item id="113">
 Rarity: UNIQUE
 Blood Price
 Fierce Greathelm
@@ -1989,11 +1809,9 @@ Implicits: 0
 Attacks gain added Physical damage equal to 18% of their Life Cost
 Enemies in your Presence have at least 10% of Life Reserved
 Blood Magic
-+26 to Spirit
-Corrupted
 {crafted}+13% to Chaos Resistance
 </Item>
-    <Item id="113">
+    <Item id="114">
 Rarity: UNIQUE
 Cloak of Flame
 Silk Robe
@@ -2009,7 +1827,7 @@ Implicits: 0
 {crafted}+90 to maximum Life
 {crafted}+90 to maximum Life
 </Item>
-    <Item id="114">
+    <Item id="115">
 Rarity: RARE
 Vampire's Mitts
 Massive Mitts
@@ -2021,11 +1839,11 @@ Implicits: 0
 Adds 13 to 22 Physical Damage to Attacks
 88% increased Armour
 +2 to Level of all Melee Skills
-28% increased Critical Hit Chance
+Leech 8.8% of Physical Attack Damage as Life
 13% increased Attack Speed
 {crafted}8% increased Attack Speed
 </Item>
-    <Item id="115">
+    <Item id="116">
 Rarity: RARE
 Gale Striders
 Cinched Boots
@@ -2041,22 +1859,20 @@ Implicits: 0
 +23% to Chaos Resistance
 {crafted}+90 to maximum Life
 </Item>
-    <Item id="116">
+    <Item id="117">
 Rarity: UNIQUE
 Hinekora's Sight
 Stellar Amulet
 Item Level: 80
 Implicits: 2
 +6 to all Attributes
-Allocates Combat Prowess
+Allocates Greatsword
 +850 to Accuracy Rating
 +850 to Evasion Rating
 Cannot be Blinded
 Inevitable Attack Critical Hits
-Leech 3% of Physical Attack Damage as Life
-Corrupted
 </Item>
-    <Item id="117">
+    <Item id="118">
 Rarity: RARE
 Bloodband
 Prismatic Ring
@@ -2069,7 +1885,7 @@ Leech 6.9% of Physical Attack Damage as Life
 +14% to all Elemental Resistances
 +25% to Chaos Resistance
 </Item>
-    <Item id="118">
+    <Item id="119">
 Rarity: RARE
 Stormforge Band
 Prismatic Ring
@@ -2082,7 +1898,7 @@ Adds 14 to 24 Physical Damage to Attacks
 +40% to Cold Resistance
 +44% to Lightning Resistance
 </Item>
-    <Item id="119">
+    <Item id="120">
 Rarity: RARE
 Titan's Clasp
 Heavy Belt
@@ -2095,7 +1911,7 @@ Has 1 Charm Slot
 +32 to Strength
 +25% to Chaos Resistance
 </Item>
-    <Item id="120">
+    <Item id="121">
 Rarity: MAGIC
 Seething Ultimate Life Flask
 Ultimate Life Flask
@@ -2104,7 +1920,7 @@ Item Level: 75
 Implicits: 0
 Instant Recovery on Low Life
 </Item>
-    <Item id="121">
+    <Item id="122">
 Rarity: NORMAL
 Unused Mana Flask (Blood Magic)
 Ultimate Mana Flask
@@ -2112,76 +1928,55 @@ Quality: 0
 Item Level: 75
 Implicits: 0
 </Item>
-    <Item id="122">
-Rarity: UNIQUE
-Megalomaniac
-Diamond
+    <Item id="123">
+Rarity: RARE
+Rare Emerald
+Emerald
 Item Level: 80
 Implicits: 0
-Allocates Deep Trance
-Allocates Greatsword
-Allocates Hale Heart
-Limited to: 1
-Corrupted
+10% increased Attack Damage
+3% increased Attack Speed
+16% increased Critical Damage Bonus
 </Item>
-    <Item id="123">
+    <Item id="124">
+Rarity: RARE
+Rare Emerald
+Emerald
+Item Level: 80
+Implicits: 0
+10% increased Attack Damage
+3% increased Attack Speed
+16% increased Critical Damage Bonus
+</Item>
+    <Item id="125">
 Rarity: UNIQUE
 Heart of the Well
 Diamond
 Item Level: 80
 Implicits: 0
-Gain 13% of Damage as Extra Fire Damage
-12% of Leech is Instant
-10% increased Critical Damage Bonus
+54% increased Armour from Equipped Body Armour
+8% chance to Aggravate Bleeding on targets you Hit with Attacks
 10% increased Life Regeneration rate
+8% chance to inflict Bleeding
 Limited to: 1
-</Item>
-    <Item id="124">
-Rarity: UNIQUE
-Prism of Belief
-Diamond
-Item Level: 80
-Implicits: 0
-+2 to Level of all Worldcutter Skills
-Limited to: 1
-Corrupted
 </Item>
     <ItemSet id="10" title="萬兵之主雙手劍 頂配 (Lv98, 122 pts)" useSecondWeaponSet="true">
-      <Slot name="Weapon 1" itemId="125" />
-      <Slot name="Weapon 1 Swap" itemId="126" />
-      <Slot name="Helmet" itemId="127" />
-      <Slot name="Body Armour" itemId="128" />
-      <Slot name="Gloves" itemId="129" />
-      <Slot name="Boots" itemId="130" />
-      <Slot name="Amulet" itemId="131" />
-      <Slot name="Ring 1" itemId="132" />
-      <Slot name="Ring 2" itemId="133" />
-      <Slot name="Belt" itemId="134" />
-      <Slot name="Flask 1" itemId="135" />
-      <Slot name="Flask 2" itemId="136" />
-      <Slot name="Jewel 11753" itemId="137" />
-      <Slot name="Jewel 19598" itemId="138" />
-      <Slot name="Jewel 42961" itemId="139" />
+      <Slot name="Weapon 1" itemId="126" />
+      <Slot name="Weapon 1 Swap" itemId="127" />
+      <Slot name="Helmet" itemId="128" />
+      <Slot name="Body Armour" itemId="129" />
+      <Slot name="Gloves" itemId="130" />
+      <Slot name="Boots" itemId="131" />
+      <Slot name="Amulet" itemId="132" />
+      <Slot name="Ring 1" itemId="133" />
+      <Slot name="Ring 2" itemId="134" />
+      <Slot name="Belt" itemId="135" />
+      <Slot name="Flask 1" itemId="136" />
+      <Slot name="Flask 2" itemId="137" />
+      <Slot name="Jewel 11753" itemId="138" />
+      <Slot name="Jewel 19598" itemId="139" />
+      <Slot name="Jewel 42961" itemId="140" />
     </ItemSet>
-    <Item id="125">
-Rarity: RARE
-Cataclysm Greatsword
-Greatsword
-Quality: 20
-Sockets: S S
-Item Level: 81
-Implicits: 1
-25% increased Melee Strike Range with this weapon
-166% increased Physical Damage
-Adds 39 to 65 Physical Damage
-73% increased Physical Damage
-+170 to Accuracy Rating
-+5 to Level of all Melee Skills
-+16 to Maximum Rage
-54% increased Critical Hit Chance
-{crafted}Gain 13% of Damage as Extra Chaos Damage
-{crafted}20% increased Physical Damage
-</Item>
     <Item id="126">
 Rarity: RARE
 Cataclysm Greatsword
@@ -2202,6 +1997,25 @@ Adds 39 to 65 Physical Damage
 {crafted}20% increased Physical Damage
 </Item>
     <Item id="127">
+Rarity: RARE
+Cataclysm Greatsword
+Greatsword
+Quality: 20
+Sockets: S S
+Item Level: 81
+Implicits: 1
+25% increased Melee Strike Range with this weapon
+166% increased Physical Damage
+Adds 39 to 65 Physical Damage
+73% increased Physical Damage
++170 to Accuracy Rating
++5 to Level of all Melee Skills
++16 to Maximum Rage
+54% increased Critical Hit Chance
+{crafted}Gain 13% of Damage as Extra Chaos Damage
+{crafted}20% increased Physical Damage
+</Item>
+    <Item id="128">
 Rarity: UNIQUE
 Blood Price
 Fierce Greathelm
@@ -2214,11 +2028,9 @@ Implicits: 0
 Attacks gain added Physical damage equal to 19% of their Life Cost
 Enemies in your Presence have at least 10% of Life Reserved
 Blood Magic
-+26 to Spirit
-Corrupted
 {crafted}+90 to maximum Life
 </Item>
-    <Item id="128">
+    <Item id="129">
 Rarity: UNIQUE
 Cloak of Flame
 Silk Robe
@@ -2234,7 +2046,7 @@ Implicits: 0
 {crafted}+90 to maximum Life
 {crafted}+90 to maximum Life
 </Item>
-    <Item id="129">
+    <Item id="130">
 Rarity: RARE
 Bloodreaver Mitts
 Massive Mitts
@@ -2250,7 +2062,7 @@ Leech 9.5% of Physical Attack Damage as Life
 13% increased Attack Speed
 {crafted}8% increased Attack Speed
 </Item>
-    <Item id="130">
+    <Item id="131">
 Rarity: RARE
 Gale Striders
 Cinched Boots
@@ -2266,22 +2078,20 @@ Gain Deflection Rating equal to 20% of Evasion Rating
 +23% to Chaos Resistance
 {crafted}+90 to maximum Life
 </Item>
-    <Item id="131">
+    <Item id="132">
 Rarity: UNIQUE
 Hinekora's Sight
 Stellar Amulet
 Item Level: 82
 Implicits: 2
 +6 to all Attributes
-Allocates Combat Prowess
+Allocates Sand in the Eyes
 +900 to Accuracy Rating
 +900 to Evasion Rating
 Cannot be Blinded
 Inevitable Attack Critical Hits
-Leech 3% of Physical Attack Damage as Life
-Corrupted
 </Item>
-    <Item id="132">
+    <Item id="133">
 Rarity: RARE
 Sanguine Loop
 Amethyst Ring
@@ -2290,11 +2100,11 @@ Implicits: 1
 +11% to Chaos Resistance
 Adds 15 to 25 Physical Damage to Attacks
 +118 to maximum Life
-+12 to all Attributes
+Leech 7.8% of Physical Attack Damage as Life
 +14% to all Elemental Resistances
 +25% to Chaos Resistance
 </Item>
-    <Item id="133">
+    <Item id="134">
 Rarity: RARE
 Empyrean Band
 Amethyst Ring
@@ -2307,7 +2117,7 @@ Adds 15 to 25 Physical Damage to Attacks
 +43% to Lightning Resistance
 +25% to Chaos Resistance
 </Item>
-    <Item id="134">
+    <Item id="135">
 Rarity: UNIQUE
 Mageblood
 Utility Belt
@@ -2320,7 +2130,7 @@ All Mage's Legacies have 40% increased effect per duplicate Mage's Legacy you ha
 +2800 to Evasion Rating
 +63% to all Elemental Resistances
 </Item>
-    <Item id="135">
+    <Item id="136">
 Rarity: MAGIC
 Seething Ultimate Life Flask
 Ultimate Life Flask
@@ -2329,7 +2139,7 @@ Item Level: 75
 Implicits: 0
 Instant Recovery on Low Life
 </Item>
-    <Item id="136">
+    <Item id="137">
 Rarity: NORMAL
 Unused Mana Flask (Blood Magic)
 Ultimate Mana Flask
@@ -2337,7 +2147,7 @@ Quality: 0
 Item Level: 75
 Implicits: 0
 </Item>
-    <Item id="137">
+    <Item id="138">
 Rarity: UNIQUE
 Megalomaniac
 Diamond
@@ -2349,7 +2159,7 @@ Allocates Grace of the Ancestors
 Limited to: 1
 Corrupted
 </Item>
-    <Item id="138">
+    <Item id="139">
 Rarity: UNIQUE
 Prism of Belief
 Diamond
@@ -2359,7 +2169,7 @@ Implicits: 0
 Limited to: 1
 Corrupted
 </Item>
-    <Item id="139">
+    <Item id="140">
 Rarity: UNIQUE
 From Nothing
 Diamond
@@ -2378,117 +2188,118 @@ Corrupted
         <AttributeOverride strNodes="28370,41646,54417,59881,63526" dexNodes="7628,21755,48635,49657" intNodes="" />
       </Overrides>
     </Spec>
-    <Spec title="萬兵之主雙手劍 第 2 章 (Lv28, 36 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,2200,2455,7628,8478,11410,11753,13081,14091,14254,14997,16484,17340,18923,20008,21755,22976,23993,24922,28370,34463,34543,35689,41210,41646,42250,42961,42981,43578,44605,48588,48635,49122,49657,50042,54417,59881,59915,61487,61976,62051,62386,63526,63679,64345" masteryEffects="{7628,14927},{16484,26297},{18923,26297},{21755,14927},{24922,26297},{28370,26297},{41646,26297},{42250,14927},{48635,14927},{49657,14927},{54417,26297},{59881,26297},{61976,26297},{63526,26297}">
+    <Spec title="萬兵之主雙手劍 第 2 章 (Lv28, 36 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,2200,2455,7628,8478,11410,11753,13081,14091,14254,14997,16484,18923,20008,21755,22976,23993,24922,28370,34463,34543,35689,41646,42250,42961,42981,44605,48588,48635,49122,49657,50042,54417,59881,59915,61487,61976,62386,63526,63679,64345" masteryEffects="{7628,14927},{16484,26297},{18923,26297},{21755,14927},{24922,26297},{28370,26297},{41646,26297},{42250,14927},{48635,14927},{49657,14927},{54417,26297},{59881,26297},{61976,26297},{63526,26297}">
       <Sockets>
         <Socket nodeId="11753" itemId="24" />
         <Socket nodeId="42961" itemId="25" />
       </Sockets>
-      <WeaponSet1 nodes="17340,41210,43578,49122,62051" />
-      <WeaponSet2 nodes="2455,8478,24922,34543,48588" />
+      <WeaponSet1 nodes="49122" />
+      <WeaponSet2 nodes="8478" />
       <Overrides>
         <AttributeOverride strNodes="16484,18923,24922,28370,41646,54417,59881,61976,63526" dexNodes="7628,21755,42250,48635,49657" intNodes="" />
       </Overrides>
     </Spec>
-    <Spec title="萬兵之主雙手劍 第 3 章 (Lv44, 56 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,2200,2455,2582,3640,7353,7628,8478,9046,11410,11753,13081,14091,14254,14262,14267,14997,15671,16484,17340,17724,18923,20008,20952,21755,22976,23993,24287,24786,24922,27705,28370,30657,30726,34015,34201,34463,34543,35689,38463,39569,41210,41646,42250,42961,42981,43578,44605,45394,48116,48588,48635,48773,49122,49657,50042,54417,56776,59881,59915,61487,61976,62051,62386,63526,63679,64345" masteryEffects="{2582,26297},{7628,14927},{14262,26297},{14267,26297},{15671,14927},{16484,26297},{18923,26297},{20952,14927},{21755,14927},{24287,14927},{24786,14927},{24922,26297},{27705,14927},{28370,26297},{30657,57022},{34015,14927},{34201,57022},{38463,14927},{41646,26297},{42250,14927},{48116,57022},{48635,14927},{48773,14927},{49657,14927},{54417,26297},{59881,26297},{61976,26297},{63526,26297},{30726,49529}">
+    <Spec title="萬兵之主雙手劍 第 3 章 (Lv44, 56 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,2200,2455,2582,3640,7353,7628,8478,9046,11410,11753,12893,13081,14091,14254,14262,14267,14997,15671,16484,17724,18923,20008,20952,21755,22976,23993,24287,24786,24922,27705,28370,30657,30726,34015,34201,34463,34543,35689,38463,39569,41210,41646,42250,42961,42981,43578,44605,45394,48116,48588,48635,48773,49122,49657,50042,54417,56776,59881,59915,61487,61976,62386,63526,63679,64345,65167" masteryEffects="{2582,26297},{7628,14927},{14262,26297},{14267,26297},{15671,14927},{16484,26297},{18923,26297},{20952,14927},{21755,14927},{24287,14927},{24786,57022},{24922,26297},{27705,14927},{28370,26297},{30657,14927},{34015,14927},{34201,57022},{38463,14927},{41646,26297},{42250,14927},{48116,57022},{48635,14927},{48773,14927},{49657,14927},{54417,26297},{59881,26297},{61976,26297},{63526,26297},{30726,49529}">
       <Sockets>
         <Socket nodeId="11753" itemId="38" />
         <Socket nodeId="42961" itemId="39" />
       </Sockets>
-      <WeaponSet1 nodes="17340,41210,43578,49122,62051" />
-      <WeaponSet2 nodes="3640,8478,14262,14267,17724" />
+      <WeaponSet1 nodes="12893,41210,43578,49122,65167" />
+      <WeaponSet2 nodes="3640,8478,14262,17724,56776" />
       <Overrides>
         <VariantOverride nodeId="30726" effectId="49529" />
-        <AttributeOverride strNodes="2582,14262,14267,16484,18923,24922,28370,41646,54417,59881,61976,63526" dexNodes="7628,15671,20952,21755,24287,24786,27705,34015,38463,42250,48635,48773,49657" intNodes="30657,34201,48116" />
+        <AttributeOverride strNodes="2582,14262,14267,16484,18923,24922,28370,41646,54417,59881,61976,63526" dexNodes="7628,15671,20952,21755,24287,27705,30657,34015,38463,42250,48635,48773,49657" intNodes="24786,34201,48116" />
       </Overrides>
     </Spec>
-    <Spec title="萬兵之主雙手劍 第 4 章 (Lv54, 70 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,722,1718,2200,2455,2582,3640,7353,7628,8478,9046,11410,11753,13081,14091,14254,14262,14267,14997,15671,15775,16484,17101,17340,17724,18923,20008,20952,21755,22976,23993,24287,24786,24922,25362,27144,27705,28370,30657,30726,30808,31765,34015,34201,34463,34543,34566,35689,38463,39569,41017,41210,41646,42250,42961,42981,43578,44605,45012,45394,48116,48588,48635,48773,49122,49657,50042,51741,52695,53150,54417,56776,57230,57821,59881,59915,61487,61976,62051,62386,63526,63679,64345,64462" masteryEffects="{722,57022},{2582,26297},{7628,14927},{14262,26297},{14267,26297},{15671,14927},{15775,14927},{16484,26297},{18923,26297},{20952,14927},{21755,14927},{24287,14927},{24786,14927},{24922,26297},{27705,14927},{28370,26297},{30657,57022},{30808,57022},{31765,26297},{34015,14927},{34201,57022},{38463,14927},{41017,26297},{41646,26297},{42250,14927},{48116,57022},{48635,14927},{48773,14927},{49657,14927},{51741,26297},{54417,26297},{57821,26297},{59881,26297},{61976,26297},{63526,26297},{30726,49529}">
+    <Spec title="萬兵之主雙手劍 第 4 章 (Lv54, 70 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,712,722,1718,2200,2455,2582,3640,7353,7628,8478,9046,11252,11410,11753,12893,13081,14091,14254,14262,14267,14997,15671,15775,16484,17101,17724,18923,20008,20952,21755,22976,23993,24287,24786,24922,25070,25361,25362,27144,27705,28370,30657,30726,30808,31765,32903,34015,34201,34463,34543,34566,35689,38463,39569,39911,41017,41210,41646,42250,42961,42981,43578,44605,45012,45394,48116,48588,48635,48773,49122,49657,50042,51741,52695,53150,54417,56776,57230,57821,59881,59915,61487,61976,62386,63526,63679,64345,64462,65167" masteryEffects="{722,57022},{2582,26297},{7628,14927},{14262,26297},{14267,26297},{15671,14927},{15775,26297},{16484,26297},{18923,26297},{20952,14927},{21755,14927},{24287,14927},{24786,57022},{24922,26297},{27705,14927},{28370,26297},{30657,14927},{30808,26297},{31765,26297},{34015,14927},{34201,57022},{38463,14927},{41017,26297},{41646,26297},{42250,14927},{48116,57022},{48635,14927},{48773,14927},{49657,14927},{51741,26297},{54417,26297},{57821,26297},{59881,26297},{61976,26297},{63526,26297},{30726,49529}">
       <Sockets>
         <Socket nodeId="11753" itemId="52" />
         <Socket nodeId="42961" itemId="53" />
       </Sockets>
-      <WeaponSet1 nodes="17340,41210,43578,49122,62051" />
-      <WeaponSet2 nodes="8478,51741,52695,57230,57821" />
+      <WeaponSet1 nodes="712,11252,12893,25070,25361,32903,39911,41210,43578,49122,65167" />
+      <WeaponSet2 nodes="3640,8478,14262,17101,17724,25362,41017,45012,53150,56776,64462" />
       <Overrides>
         <VariantOverride nodeId="30726" effectId="49529" />
-        <AttributeOverride strNodes="2582,14262,14267,16484,18923,24922,28370,31765,41017,41646,51741,54417,57821,59881,61976,63526" dexNodes="7628,15671,15775,20952,21755,24287,24786,27705,34015,38463,42250,48635,48773,49657" intNodes="722,30657,30808,34201,48116" />
+        <AttributeOverride strNodes="2582,14262,14267,15775,16484,18923,24922,28370,30808,31765,41017,41646,51741,54417,57821,59881,61976,63526" dexNodes="7628,15671,20952,21755,24287,27705,30657,34015,38463,42250,48635,48773,49657" intNodes="722,24786,34201,48116" />
       </Overrides>
     </Spec>
-    <Spec title="萬兵之主雙手劍 第 5 章 (Lv60, 80 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,722,1718,2200,2455,2582,3640,7054,7353,7628,8478,9046,11410,11604,11753,13081,14091,14254,14262,14267,14997,15671,15775,16387,16484,17088,17101,17340,17724,18923,20008,20952,21755,22976,23993,24287,24786,24922,25362,25971,27144,27705,28370,30657,30726,30808,31765,34015,34201,34463,34543,34566,35689,38463,39569,41017,41210,41646,42250,42750,42961,42981,43578,44605,45012,45394,48116,48588,48635,48773,49122,49657,50042,50635,51741,52695,53150,54417,56045,56776,57230,57821,59538,59881,59915,60138,61487,61976,62051,62386,63526,63679,64345,64462" masteryEffects="{722,57022},{2582,26297},{7628,14927},{11604,26297},{14262,26297},{14267,26297},{15671,14927},{15775,14927},{16387,26297},{16484,26297},{17088,26297},{18923,26297},{20952,14927},{21755,14927},{24287,14927},{24786,14927},{24922,26297},{27705,14927},{28370,26297},{30657,57022},{30808,57022},{31765,26297},{34015,14927},{34201,57022},{38463,14927},{41017,26297},{41646,26297},{42250,14927},{48116,57022},{48635,14927},{48773,14927},{49657,14927},{51741,26297},{54417,26297},{56045,26297},{57821,26297},{59538,26297},{59881,26297},{61976,26297},{63526,26297},{30726,49529}">
+    <Spec title="萬兵之主雙手劍 第 5 章 (Lv60, 80 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,712,722,1718,2200,2455,2582,3640,7054,7353,7628,8478,9046,11252,11410,11604,11753,12893,13081,14091,14254,14262,14267,14997,15671,15775,16387,16484,17088,17101,17724,18923,20008,20952,21142,21755,22976,23993,24287,24786,24922,25070,25361,25362,25971,27144,27705,28370,30657,30726,30808,31765,32903,34015,34201,34463,34543,34566,35689,38463,39569,39911,41017,41210,41646,42250,42750,42961,42981,43578,44605,45012,45394,48116,48588,48635,48773,49122,49657,50042,50635,51741,52695,53150,54417,56045,56776,57230,57821,59538,59881,59915,60138,61487,61976,62386,63526,63679,64345,64462,65167" masteryEffects="{722,57022},{2582,26297},{7628,14927},{11604,26297},{14262,26297},{14267,26297},{15671,14927},{15775,26297},{16387,26297},{16484,26297},{17088,26297},{18923,26297},{20952,14927},{21755,14927},{24287,14927},{24786,57022},{24922,26297},{27705,14927},{28370,26297},{30657,14927},{30808,26297},{31765,26297},{34015,14927},{34201,57022},{38463,14927},{41017,26297},{41646,26297},{42250,14927},{48116,57022},{48635,14927},{48773,14927},{49657,14927},{51741,26297},{54417,26297},{56045,26297},{57821,26297},{59538,26297},{59881,26297},{61976,26297},{63526,26297},{30726,49529}">
       <Sockets>
         <Socket nodeId="11753" itemId="66" />
         <Socket nodeId="42961" itemId="67" />
       </Sockets>
-      <WeaponSet1 nodes="17340,41210,43578,49122,62051" />
-      <WeaponSet2 nodes="7054,8478,11604,56045,59538" />
+      <WeaponSet1 nodes="712,11252,12893,21142,25070,25361,32903,39911,41210,43578,49122,65167" />
+      <WeaponSet2 nodes="3640,8478,14262,17101,17724,25362,41017,45012,53150,56776,60138,64462" />
       <Overrides>
         <VariantOverride nodeId="30726" effectId="49529" />
-        <AttributeOverride strNodes="2582,11604,14262,14267,16387,16484,17088,18923,24922,28370,31765,41017,41646,51741,54417,56045,57821,59538,59881,61976,63526" dexNodes="7628,15671,15775,20952,21755,24287,24786,27705,34015,38463,42250,48635,48773,49657" intNodes="722,30657,30808,34201,48116" />
+        <AttributeOverride strNodes="2582,11604,14262,14267,15775,16387,16484,17088,18923,24922,28370,30808,31765,41017,41646,51741,54417,56045,57821,59538,59881,61976,63526" dexNodes="7628,15671,20952,21755,24287,27705,30657,34015,38463,42250,48635,48773,49657" intNodes="722,24786,34201,48116" />
       </Overrides>
     </Spec>
-    <Spec title="萬兵之主雙手劍 第 6 章 (Lv65, 89 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,722,1718,2200,2455,2582,3640,4157,7054,7353,7628,8478,8975,9046,11410,11604,11753,13081,14091,14254,14262,14267,14997,15671,15775,16387,16484,17088,17101,17340,17724,18923,20008,20952,21755,22976,23993,24287,24786,24922,25362,25971,27144,27705,28370,28835,30657,30726,30808,31765,34015,34168,34201,34463,34543,34566,35689,38463,39569,41017,41210,41646,42250,42750,42961,42981,43088,43578,44605,45012,45394,48116,48588,48635,48773,49122,49220,49657,50042,50635,51741,52695,53150,53960,54417,56045,56776,56847,57230,57821,59538,59881,59915,60138,61196,61487,61976,62051,62386,63526,63679,64345,64462" masteryEffects="{722,57022},{2582,26297},{7628,14927},{8975,26297},{11604,26297},{14262,26297},{14267,26297},{15671,14927},{15775,14927},{16387,26297},{16484,26297},{17088,26297},{18923,26297},{20952,14927},{21755,14927},{24287,14927},{24786,14927},{24922,26297},{27705,14927},{28370,26297},{30657,57022},{30808,57022},{31765,26297},{34015,14927},{34201,57022},{38463,14927},{41017,26297},{41646,26297},{42250,14927},{48116,57022},{48635,14927},{48773,14927},{49657,14927},{51741,26297},{53960,26297},{54417,26297},{56045,26297},{57821,26297},{59538,26297},{59881,26297},{61196,26297},{61976,26297},{63526,26297},{30726,49529}">
+    <Spec title="萬兵之主雙手劍 第 6 章 (Lv65, 89 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,712,722,1718,2200,2455,2582,3640,4157,7054,7353,7628,8478,8975,9046,11252,11410,11604,11753,12893,13081,14091,14254,14262,14267,14997,15671,15775,16387,16484,17088,17101,17724,18923,20008,20952,21142,21755,22976,23993,24287,24786,24922,25070,25361,25362,25971,27144,27705,28370,28835,30657,30726,30808,31765,32903,34015,34168,34201,34463,34543,34566,35689,38463,39569,39911,41017,41210,41646,42250,42750,42961,42981,43088,43578,44605,45012,45394,48116,48588,48635,48773,49122,49220,49657,50042,50635,51741,52695,53150,53960,54417,56045,56776,56847,57230,57821,59538,59881,59915,60138,61196,61487,61976,62386,63526,63679,64345,64462,65167" masteryEffects="{722,57022},{2582,26297},{7628,14927},{8975,26297},{11604,26297},{14262,26297},{14267,26297},{15671,14927},{15775,26297},{16387,26297},{16484,26297},{17088,26297},{18923,26297},{20952,14927},{21755,14927},{24287,14927},{24786,57022},{24922,26297},{27705,14927},{28370,26297},{30657,14927},{30808,26297},{31765,26297},{34015,14927},{34201,57022},{38463,14927},{41017,26297},{41646,26297},{42250,14927},{48116,57022},{48635,14927},{48773,14927},{49657,14927},{51741,26297},{53960,26297},{54417,26297},{56045,26297},{57821,26297},{59538,26297},{59881,26297},{61196,26297},{61976,26297},{63526,26297},{30726,49529}">
       <Sockets>
         <Socket nodeId="11753" itemId="80" />
         <Socket nodeId="42961" itemId="81" />
       </Sockets>
-      <WeaponSet1 nodes="17340,41210,43578,49122,62051" />
-      <WeaponSet2 nodes="8478,28835,34168,43088,59538" />
+      <WeaponSet1 nodes="712,11252,12893,21142,25070,25361,32903,39911,41210,43578,49122,65167" />
+      <WeaponSet2 nodes="3640,8478,14262,17101,17724,25362,41017,45012,53150,56776,60138,64462" />
       <Overrides>
         <VariantOverride nodeId="30726" effectId="49529" />
-        <AttributeOverride strNodes="2582,8975,11604,14262,14267,16387,16484,17088,18923,24922,28370,31765,41017,41646,51741,53960,54417,56045,57821,59538,59881,61196,61976,63526" dexNodes="7628,15671,15775,20952,21755,24287,24786,27705,34015,38463,42250,48635,48773,49657" intNodes="722,30657,30808,34201,48116" />
+        <AttributeOverride strNodes="2582,8975,11604,14262,14267,15775,16387,16484,17088,18923,24922,28370,30808,31765,41017,41646,51741,53960,54417,56045,57821,59538,59881,61196,61976,63526" dexNodes="7628,15671,20952,21755,24287,27705,30657,34015,38463,42250,48635,48773,49657" intNodes="722,24786,34201,48116" />
       </Overrides>
     </Spec>
-    <Spec title="萬兵之主雙手劍 終局前期 (Lv75, 99 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="722,1276,1420,1718,2200,2455,2582,3431,3640,4157,5305,6490,7054,7353,7628,8478,8831,8975,9046,10382,11410,11604,11753,13081,14082,14091,14262,14267,14446,14725,14997,15671,15775,16387,16484,17088,17101,17340,17724,18923,20008,20952,21755,22976,23993,24287,24786,24922,25362,25971,27144,27705,28370,28835,29285,30657,30726,30808,31765,34015,34168,34201,34233,34463,34543,34566,35689,37250,38463,39569,41017,41210,41645,41646,42250,42750,42961,42981,43082,43088,43578,44605,45012,45394,47009,47976,48116,48588,48635,48736,48773,49122,49220,49657,50042,50635,51741,52695,53150,53960,54417,56045,56776,56847,57008,57230,57821,59538,59881,59915,60138,61196,61403,61487,61976,62051,62386,63526,63679,64345,64462" masteryEffects="{722,26297},{2582,26297},{7628,26297},{8975,26297},{10382,26297},{11604,26297},{14262,26297},{14267,26297},{14446,26297},{15671,26297},{15775,26297},{16387,26297},{16484,26297},{17088,26297},{18923,26297},{20952,26297},{21755,14927},{24287,14927},{24786,14927},{24922,26297},{27705,14927},{28370,26297},{30657,26297},{30808,26297},{31765,26297},{34015,14927},{34201,26297},{38463,14927},{41017,26297},{41646,26297},{42250,14927},{47976,26297},{48116,57022},{48635,14927},{48736,26297},{48773,14927},{49657,14927},{51741,26297},{53960,26297},{54417,26297},{56045,26297},{57821,26297},{59538,26297},{59881,26297},{61196,26297},{61403,26297},{61976,26297},{63526,26297},{30726,49529},{57008,25284}">
+    <Spec title="萬兵之主雙手劍 終局前期 (Lv75, 99 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="712,722,1276,1420,1718,2200,2455,2582,3640,4157,6490,7054,7353,7628,8478,8831,8975,9046,10382,11252,11410,11604,11753,12893,13081,14082,14091,14262,14267,14446,14997,15671,15775,16387,16484,17088,17101,17724,18923,20008,20952,21142,21755,22976,23993,24287,24786,24922,25070,25361,25362,25971,27144,27705,28370,28835,30657,30726,30808,31765,32903,34015,34168,34201,34463,34543,34566,35689,37250,38463,39569,39911,41017,41210,41645,41646,42250,42750,42961,42981,43088,43578,44605,45012,45394,47009,47976,48116,48588,48635,48736,48773,49122,49220,49657,50042,50635,51741,52695,53150,53960,54417,55829,56045,56776,56847,57008,57230,57821,59538,59881,59915,60138,61196,61403,61487,61976,62386,63526,63679,64345,64462,65167" masteryEffects="{722,26297},{2582,26297},{7628,26297},{8975,26297},{10382,26297},{11604,26297},{14262,26297},{14267,26297},{14446,26297},{15671,26297},{15775,26297},{16387,26297},{16484,26297},{17088,26297},{18923,26297},{20952,26297},{21755,26297},{24287,26297},{24786,26297},{24922,26297},{27705,14927},{28370,26297},{30657,14927},{30808,26297},{31765,26297},{34015,14927},{34201,26297},{38463,14927},{41017,26297},{41646,26297},{42250,14927},{47976,26297},{48116,57022},{48635,14927},{48736,26297},{48773,14927},{49657,14927},{51741,26297},{53960,26297},{54417,26297},{56045,26297},{57821,26297},{59538,26297},{59881,26297},{61196,26297},{61403,26297},{61976,26297},{63526,26297},{30726,49529},{57008,25284}">
       <Sockets>
         <Socket nodeId="11753" itemId="94" />
         <Socket nodeId="42961" itemId="95" />
       </Sockets>
-      <WeaponSet1 nodes="3431,5305,14725,17340,29285,34233,41210,43082,43578,49122,62051" />
-      <WeaponSet2 nodes="1420,3640,8478,14262,17101,17724,25362,41017,45012,53150,64462" />
+      <WeaponSet1 nodes="712,11252,12893,21142,25070,25361,32903,39911,41210,43578,49122,55829,65167" />
+      <WeaponSet2 nodes="1420,3640,8478,14262,17101,17724,25362,41017,45012,53150,56776,60138,64462" />
       <Overrides>
         <VariantOverride nodeId="30726" effectId="49529" />
         <VariantOverride nodeId="57008" effectId="25284" />
-        <AttributeOverride strNodes="722,2582,7628,8975,10382,11604,14262,14267,14446,15671,15775,16387,16484,17088,18923,20952,24922,28370,30657,30808,31765,34201,41017,41646,47976,48736,51741,53960,54417,56045,57821,59538,59881,61196,61403,61976,63526" dexNodes="21755,24287,24786,27705,34015,38463,42250,48635,48773,49657" intNodes="48116" />
+        <AttributeOverride strNodes="722,2582,7628,8975,10382,11604,14262,14267,14446,15671,15775,16387,16484,17088,18923,20952,21755,24287,24786,24922,28370,30808,31765,34201,41017,41646,47976,48736,51741,53960,54417,56045,57821,59538,59881,61196,61403,61976,63526" dexNodes="27705,30657,34015,38463,42250,48635,48773,49657" intNodes="48116" />
       </Overrides>
     </Spec>
-    <Spec title="萬兵之主雙手劍 終局中期 (Lv85, 109 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="722,1276,1420,1915,2200,2455,2582,3431,3640,4157,5305,6490,6891,7054,7353,7628,8478,8831,8975,9046,9745,10382,11410,11604,11753,13081,14082,14091,14262,14267,14446,14725,14997,15671,15775,16387,16484,17088,17101,17340,17724,18923,20008,20952,21755,22976,23993,24287,24786,24922,25362,25971,27144,27705,28044,28370,28835,29285,29959,30657,30726,30808,31765,34015,34168,34201,34233,34463,34543,34566,35689,37250,37691,38463,39569,40341,41017,41210,41645,41646,42250,42750,42961,42981,43082,43088,43578,44605,45012,45394,47009,47976,48116,48588,48617,48635,48736,48773,49122,49220,49657,49874,50042,50635,51741,52695,53150,53960,54417,56045,56265,56453,56776,56847,57008,57230,57821,59538,59881,59915,60085,60138,60362,61196,61403,61487,61976,62051,62386,63526,63679,64345,64462" masteryEffects="{722,57022},{2582,26297},{7628,14927},{8975,26297},{10382,26297},{11604,26297},{14262,26297},{14267,26297},{14446,26297},{15671,14927},{15775,14927},{16387,26297},{16484,26297},{17088,26297},{18923,26297},{20952,14927},{21755,14927},{24287,14927},{24786,14927},{24922,26297},{27705,14927},{28370,26297},{30657,57022},{30808,57022},{31765,26297},{34015,14927},{34201,57022},{38463,14927},{41017,26297},{41646,26297},{42250,14927},{47976,26297},{48116,57022},{48635,14927},{48736,26297},{48773,14927},{49657,14927},{51741,26297},{53960,26297},{54417,26297},{56045,26297},{57821,26297},{59538,26297},{59881,26297},{61196,26297},{61403,26297},{61976,26297},{63526,26297},{30726,49529},{57008,25284}">
+    <Spec title="萬兵之主雙手劍 終局中期 (Lv85, 109 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="712,722,1276,1420,2200,2455,2582,3640,4157,6490,7054,7353,7628,8478,8831,8975,9046,10382,11252,11410,11604,11753,12893,13081,14082,14091,14205,14262,14267,14446,14997,15671,15775,16387,16484,17088,17101,17724,18923,19598,20008,20952,21142,21755,22976,23993,24287,24786,24922,25070,25361,25362,25753,25971,25990,27144,27705,28370,28835,30657,30726,30808,31765,32903,34015,34168,34201,34463,34543,34566,35689,37250,37691,38463,39569,39911,41017,41210,41645,41646,42250,42750,42961,42981,43088,43461,43578,44605,45012,45394,47009,47976,48116,48588,48635,48670,48736,48773,49122,49220,49657,49874,50042,50635,51299,51741,52695,53150,53960,54417,55829,56045,56776,56847,57008,57230,57821,59538,59881,59915,60138,61196,61403,61487,61976,62386,63526,63679,64345,64462,65167" masteryEffects="{722,57022},{2582,26297},{7628,14927},{8975,26297},{10382,26297},{11604,26297},{14262,26297},{14267,26297},{14446,26297},{15671,14927},{15775,26297},{16387,26297},{16484,26297},{17088,26297},{18923,26297},{20952,14927},{21755,14927},{24287,14927},{24786,57022},{24922,26297},{27705,14927},{28370,26297},{30657,14927},{30808,26297},{31765,26297},{34015,14927},{34201,57022},{38463,14927},{41017,26297},{41646,26297},{42250,14927},{47976,26297},{48116,57022},{48635,14927},{48670,26297},{48736,26297},{48773,14927},{49657,14927},{51299,26297},{51741,26297},{53960,26297},{54417,26297},{56045,26297},{57821,26297},{59538,26297},{59881,26297},{61196,26297},{61403,26297},{61976,26297},{63526,26297},{30726,49529},{57008,25284}">
       <Sockets>
         <Socket nodeId="11753" itemId="108" />
-        <Socket nodeId="42961" itemId="109" />
+        <Socket nodeId="19598" itemId="109" />
+        <Socket nodeId="42961" itemId="110" />
       </Sockets>
-      <WeaponSet1 nodes="3431,5305,9745,14725,17340,29285,34233,40341,41210,43082,43578,49122,62051" />
-      <WeaponSet2 nodes="1915,8478,14262,25971,37691,41017,42750,45012,48617,50635,53150,56453,64462" />
+      <WeaponSet1 nodes="712,11252,12893,21142,25070,25361,32903,39911,41210,43578,49122,55829,65167" />
+      <WeaponSet2 nodes="1420,3640,8478,14262,17101,17724,25362,41017,45012,53150,56776,60138,64462" />
       <Overrides>
         <VariantOverride nodeId="30726" effectId="49529" />
         <VariantOverride nodeId="57008" effectId="25284" />
-        <AttributeOverride strNodes="2582,8975,10382,11604,14262,14267,14446,16387,16484,17088,18923,24922,28370,31765,41017,41646,47976,48736,51741,53960,54417,56045,57821,59538,59881,61196,61403,61976,63526" dexNodes="7628,15671,15775,20952,21755,24287,24786,27705,34015,38463,42250,48635,48773,49657" intNodes="722,30657,30808,34201,48116" />
+        <AttributeOverride strNodes="2582,8975,10382,11604,14262,14267,14446,15775,16387,16484,17088,18923,24922,28370,30808,31765,41017,41646,47976,48670,48736,51299,51741,53960,54417,56045,57821,59538,59881,61196,61403,61976,63526" dexNodes="7628,15671,20952,21755,24287,27705,30657,34015,38463,42250,48635,48773,49657" intNodes="722,24786,34201,48116" />
       </Overrides>
     </Spec>
-    <Spec title="萬兵之主雙手劍 終局後期 (Lv95, 119 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,1276,2455,3027,5710,6015,6898,7628,7668,7720,8092,8406,8478,8800,9164,9352,9941,10247,11410,11753,13081,14091,14205,14254,14654,14997,15427,16725,16845,17340,17517,17584,17686,18073,18448,18465,18505,19598,19674,20008,20874,21017,21755,21982,22616,22928,23993,24880,25482,25513,25753,25990,26070,26176,27108,27144,27373,28370,28510,28556,28982,29372,30141,30704,30726,31295,31903,32071,32561,34061,34463,34566,35265,35426,36027,36389,36602,37612,38130,38323,38501,39190,40341,41210,41493,41512,41646,41665,42961,42981,43461,43575,44605,45090,45363,45394,47263,47363,47371,47856,48305,48588,48631,48635,48670,49122,49874,50042,50562,51299,51825,52442,53443,53989,53996,54228,54485,54811,55789,56910,57008,57379,57703,58295,58528,59028,59767,59881,59915,60064,61472,61487,62051,62216,62386,62640,63114,63209,63526,63679,64240" masteryEffects="{6015,26297},{7628,14927},{8406,26297},{10247,14927},{14654,14927},{16725,14927},{16845,14927},{18448,14927},{20874,14927},{21755,14927},{22616,14927},{22928,14927},{27373,57022},{28370,14927},{28510,57022},{28556,14927},{28982,14927},{30141,57022},{31903,57022},{35265,14927},{35426,57022},{37612,14927},{38323,26297},{41646,26297},{47263,26297},{48305,26297},{48631,26297},{48635,26297},{48670,26297},{51299,26297},{54811,26297},{57703,26297},{58295,26297},{59881,26297},{63114,26297},{63526,26297},{30726,49529},{57008,25284}">
+    <Spec title="萬兵之主雙手劍 終局後期 (Lv95, 119 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,1170,1276,2455,3027,5710,6015,6898,7628,7668,7720,8092,8406,8478,8800,9164,9352,9941,10247,10474,11410,11753,13081,14091,14205,14254,14654,14997,15427,16626,16725,16845,17340,17517,17584,17686,18073,18448,18465,18505,19598,19674,20008,20874,21017,21755,21982,22616,22928,23993,25482,25513,25753,25990,26070,26176,27144,27373,28370,28510,28556,28982,29372,30141,30704,30726,31295,31903,32071,32561,34061,34463,34566,35265,35426,36027,36389,36602,37612,38130,38323,38501,39190,41210,41493,41512,41646,41665,42961,42981,43461,43575,44605,45090,45363,45394,47263,47363,47371,47856,48305,48588,48631,48635,48670,49122,49874,50042,50562,51299,51825,52442,53089,53443,53785,53989,53996,54228,54485,54811,55789,56910,57008,57379,57703,58295,58528,59028,59767,59881,59915,60064,61472,61487,62051,62216,62386,62640,63114,63209,63526,63679,64240" masteryEffects="{6015,26297},{7628,14927},{8406,26297},{10247,14927},{14654,14927},{16725,14927},{16845,14927},{18448,14927},{20874,14927},{21755,14927},{22616,14927},{22928,14927},{27373,57022},{28370,14927},{28510,57022},{28556,14927},{28982,57022},{30141,14927},{31903,14927},{35265,57022},{35426,57022},{37612,14927},{38323,26297},{41646,26297},{47263,26297},{48305,26297},{48631,26297},{48635,26297},{48670,26297},{51299,26297},{54811,26297},{57703,26297},{58295,26297},{59881,26297},{63114,26297},{63526,26297},{30726,49529},{57008,25284}">
       <Sockets>
-        <Socket nodeId="11753" itemId="122" />
-        <Socket nodeId="19598" itemId="123" />
-        <Socket nodeId="42961" itemId="124" />
+        <Socket nodeId="11753" itemId="123" />
+        <Socket nodeId="19598" itemId="124" />
+        <Socket nodeId="42961" itemId="125" />
       </Sockets>
-      <WeaponSet1 nodes="8092,17340,24880,27108,40341,41210,49122,53443,59028,59767,62051" />
-      <WeaponSet2 nodes="2455,6898,8406,8478,17517,17584,18465,30704,36602,48305,63209" />
+      <WeaponSet1 nodes="1170,8092,10474,16626,17340,41210,49122,53089,53443,53785,59028,59767,62051" />
+      <WeaponSet2 nodes="6898,8406,8478,17517,17584,18465,30704,36602,48305,50562,54228,63209,64240" />
       <Overrides>
         <VariantOverride nodeId="30726" effectId="49529" />
         <VariantOverride nodeId="57008" effectId="25284" />
-        <AttributeOverride strNodes="6015,8406,38323,41646,47263,48305,48631,48635,48670,51299,54811,57703,58295,59881,63114,63526" dexNodes="7628,10247,14654,16725,16845,18448,20874,21755,22616,22928,28370,28556,28982,35265,37612" intNodes="27373,28510,30141,31903,35426" />
+        <AttributeOverride strNodes="6015,8406,38323,41646,47263,48305,48631,48635,48670,51299,54811,57703,58295,59881,63114,63526" dexNodes="7628,10247,14654,16725,16845,18448,20874,21755,22616,22928,28370,28556,30141,31903,37612" intNodes="27373,28510,28982,35265,35426" />
       </Overrides>
     </Spec>
-    <Spec title="萬兵之主雙手劍 頂配 (Lv98, 122 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,1170,1276,3436,5710,6015,6898,7628,7720,8406,8478,8800,9352,9918,10048,10247,10474,11410,11753,13081,14091,14205,14254,14654,14997,15427,16626,16725,16845,17340,17686,18073,18448,18465,18505,19598,19674,19802,20008,20874,21017,21755,22616,22928,23993,24880,25482,25753,25990,26070,26092,26176,27108,27144,27373,28370,28510,28982,29372,30123,30141,30704,30726,31295,31903,32071,32561,32562,34061,34210,34463,34566,35031,35265,35426,36027,36389,36602,37084,37258,38130,38323,38501,39190,39540,40097,40341,41126,41210,41493,41512,41646,41665,42961,42981,43461,43575,43578,44605,45090,45363,45394,47263,47363,47796,47856,48305,48631,48635,48670,49122,49657,49874,50042,50562,51299,51825,52392,52442,53089,53989,54254,54485,54811,55789,56910,57008,57379,57703,58109,58295,58528,58815,59915,61472,61487,62051,62216,62386,62640,63114,63209,63526,63679,64443,64939" masteryEffects="{6015,26297},{7628,26297},{8406,14927},{10247,14927},{14654,14927},{16725,14927},{16845,14927},{18448,26297},{20874,26297},{21755,14927},{22616,14927},{22928,14927},{27373,14927},{28370,14927},{28510,14927},{28982,26297},{30141,26297},{31903,26297},{35265,26297},{35426,26297},{37258,26297},{38323,26297},{41646,26297},{47263,26297},{48305,26297},{48631,26297},{48635,26297},{48670,26297},{49657,26297},{51299,26297},{54811,26297},{57703,26297},{58109,26297},{58295,26297},{63114,26297},{63526,26297},{30726,49529},{57008,25284}">
+    <Spec title="萬兵之主雙手劍 頂配 (Lv98, 122 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,1170,1276,3436,5710,6015,6898,7628,7720,8406,8478,8800,9352,9918,10048,10247,10474,11410,11753,13081,13233,14091,14205,14254,14654,14997,15427,16626,16725,16845,17517,17584,17686,18073,18448,18465,18505,19598,19674,19802,19873,20008,20874,21017,21755,22616,22928,23993,25482,25753,25990,26070,26092,26176,27144,27373,28370,28510,28982,29372,30123,30141,30704,30726,31295,31903,32071,32561,32562,34061,34210,34463,34566,35031,35265,35426,36027,36389,36602,37084,37258,38130,38323,39190,39540,40097,41126,41210,41493,41512,41646,41665,42961,42981,43461,43575,43578,44605,45090,45363,45394,47263,47363,47856,48305,48631,48635,48670,49122,49657,49874,50042,50562,51299,51825,52392,52442,53089,53443,53785,53989,54254,54485,54811,55789,56910,57008,57379,57703,58109,58295,58528,58815,59767,59915,61472,61487,62051,62216,62386,63114,63209,63526,63679,64443,64939" masteryEffects="{6015,26297},{7628,26297},{8406,14927},{10247,14927},{14654,14927},{16725,14927},{16845,14927},{18448,26297},{20874,26297},{21755,14927},{22616,14927},{22928,14927},{27373,14927},{28370,14927},{28510,14927},{28982,26297},{30141,26297},{31903,14927},{35265,57022},{35426,26297},{37258,14927},{38323,57022},{41646,26297},{47263,26297},{48305,26297},{48631,26297},{48635,26297},{48670,26297},{49657,26297},{51299,26297},{54811,26297},{57703,26297},{58109,26297},{58295,26297},{63114,26297},{63526,26297},{30726,49529},{57008,25284}">
       <Sockets>
-        <Socket nodeId="11753" itemId="137" />
-        <Socket nodeId="19598" itemId="138" />
-        <Socket nodeId="42961" itemId="139" />
+        <Socket nodeId="11753" itemId="138" />
+        <Socket nodeId="19598" itemId="139" />
+        <Socket nodeId="42961" itemId="140" />
       </Sockets>
-      <WeaponSet1 nodes="17340,24880,27108,38501,40341,41210,43578,47363,47796,49122,51825,62051,62640" />
+      <WeaponSet1 nodes="13233,17517,17584,19873,41210,43578,47363,49122,51825,53443,53785,59767,62051" />
       <WeaponSet2 nodes="8478,8800,9352,15427,18448,20874,28982,30141,31295,32071,39190,47263,57379" />
       <Overrides>
         <VariantOverride nodeId="30726" effectId="49529" />
         <VariantOverride nodeId="57008" effectId="25284" />
-        <AttributeOverride strNodes="6015,7628,18448,20874,28982,30141,31903,35265,35426,37258,38323,41646,47263,48305,48631,48635,48670,49657,51299,54811,57703,58109,58295,63114,63526" dexNodes="8406,10247,14654,16725,16845,21755,22616,22928,27373,28370,28510" intNodes="" />
+        <AttributeOverride strNodes="6015,7628,18448,20874,28982,30141,35426,41646,47263,48305,48631,48635,48670,49657,51299,54811,57703,58109,58295,63114,63526" dexNodes="8406,10247,14654,16725,16845,21755,22616,22928,27373,28370,28510,31903,37258" intNodes="35265,38323" />
       </Overrides>
     </Spec>
   </Tree>

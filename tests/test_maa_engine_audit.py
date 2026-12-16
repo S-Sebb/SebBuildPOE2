@@ -850,21 +850,25 @@ def test_builder_main_generates_valid_v9_pack_atomically(maa_saved, tmp_path: Pa
 
 def test_ws2_membership_and_resolved_set1_set2_budgets_enforced(maa_saved, maa_blueprints):
     """Set II membership AND both resolved Set I & Set II passive budgets must be strictly validated."""
-    # Use Mid (109 connected nodes, 0 disconnected) so dropping 1 WS2 node directly exceeds the 109 Set I budget!
-    mid_ws2 = list(maa_saved["mid"]["weapon_set_2_nodes"])
-    mid_ws1 = list(maa_saved["mid"]["weapon_set_1_nodes"])
-    assert len(mid_ws2) == len(mid_ws1) and 6 <= len(mid_ws2) <= 30
-    drop_ws2 = mid_ws2[-1]
+    # Use Late (119/119 connected nodes, 0 disconnected) so dropping 1 WS2 node directly exceeds the 119 Set I budget!
+    late_ws2 = list(maa_saved["late"]["weapon_set_2_nodes"])
+    late_ws1 = list(maa_saved["late"]["weapon_set_1_nodes"])
+    assert len(late_ws2) == len(late_ws1) and 6 <= len(late_ws2) <= 30
+    late_shared = set(maa_saved["late"]["alloc_nodes"]) - set(late_ws2)
+    tg_l = E.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=maa_saved["late"]["asc_nodes"], roots=["50986"])
+    # Pick a WS2 node directly adjacent to `late_shared` so dropping it from WS2 adds a connected node to `shared`
+    # and cleanly exercises the Set I passive point budget exceeded check (120/119) rather than disconnect!
+    drop_ws2 = next(n for n in late_ws2 if any(nb in late_shared for nb in tg_l.adj.get(n, ())))
 
-    # Repro A: removing 1 WS2 node from Mid Set II override leaves (109-k+1) shared + k Set I = 110/109 Set I -> MUST raise!
-    ws2_missing = [n for n in mid_ws2 if n != drop_ws2]
+    # Repro A: removing 1 WS2 node from Late Set II override leaves (119-k+1) shared + k Set I = 120/119 Set I -> MUST raise!
+    ws2_missing = [n for n in late_ws2 if n != drop_ws2]
     with pytest.raises(ValueError, match=r"Set I passive point budget exceeded"):
-        _sim("mid", maa_saved, maa_blueprints, ws2_nodes_override=ws2_missing)
+        _sim("late", maa_saved, maa_blueprints, ws2_nodes_override=ws2_missing)
 
     # Repro B: replacing 1 WS2 node with isolated Finality (51867) in Set II override -> MUST raise!
-    ws2_isolated = [n for n in mid_ws2 if n != drop_ws2] + ["51867"]
+    ws2_isolated = [n for n in late_ws2 if n != drop_ws2] + ["51867"]
     with pytest.raises(ValueError, match=r"Set II node\(s\) not present in allocated passive tree"):
-        _sim("mid", maa_saved, maa_blueprints, ws2_nodes_override=ws2_isolated)
+        _sim("late", maa_saved, maa_blueprints, ws2_nodes_override=ws2_isolated)
 
 
 def test_impale_combined_hit_before_nonlinear_armour_and_emp_weighting():
@@ -1803,10 +1807,10 @@ def test_all_10_stages_zero_non_travel_attribute_nodes_and_gear_attributes():
     # and gear/rune net-value verification across ALL 4 endgame winners (no blanket presence checks).
     saved_all = json.loads(P.MAA_RESULTS_JSON.read_text(encoding="utf-8"))
     min_reqs = {
-        "early": (126, 82, 37),
-        "mid": (147, 82, 37),
-        "late": (157, 86, 37),
-        "chase": (157, 86, 37),
+        "early": (126, 78, 37),
+        "mid": (147, 78, 37),
+        "late": (157, 82, 37),
+        "chase": (157, 82, 37),
     }
     for tier in ("early", "mid", "late", "chase"):
         t_res = saved_all[tier]

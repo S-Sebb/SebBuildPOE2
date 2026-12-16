@@ -34,6 +34,7 @@ from sebbuild_poe2.core import gem_meta as GM
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import mechanics as M
 from sebbuild_poe2.core import paths as _P
+from sebbuild_poe2.core import sustain_combat as SC
 from sebbuild_poe2.maa_sword import engine as E
 from sebbuild_poe2.maa_sword import items_base as IB
 from sebbuild_poe2.maa_sword import sim_base as SB
@@ -982,46 +983,32 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
     elif act_num == 2:
         raw_cands = [
             {
-                "id": "a2_perforate_cyc_hob",
+                "id": "a2_simple_perforate_cyc_mag1_hob",
                 "main_boss": ("Perforate", ("Brutality II", "Rapid Attacks I", "Efficiency I")),
-                "main_clear": ("Cyclone", ("Efficiency I", "Momentum")),
+                "main_clear": ("Cyclone", ("Magnified Area I", "Efficiency I", "Momentum")),
                 "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
                 "buffs": [
                     ("Infernal Cry", ("Raging Cry", "Tireless")),
-                    ("Bloodied Blade", ("Rage I", "Rapid Attacks I")),
                     ("Herald of Blood", ("Magnified Area I", "Brutality II")),
                 ],
             },
             {
-                "id": "a2_perforate_fire_cyc_hob",
+                "id": "a2_simple_perforate_fire_cyc_mag1_mob_hob",
                 "main_boss": ("Perforate", ("Fire Attunement", "Rapid Attacks I", "Efficiency I")),
-                "main_clear": ("Cyclone", ("Efficiency I", "Mobility")),
+                "main_clear": ("Cyclone", ("Magnified Area I", "Efficiency I", "Mobility")),
                 "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
                 "buffs": [
                     ("Infernal Cry", ("Raging Cry", "Tireless")),
-                    ("Bloodied Blade", ("Rage I", "Rapid Attacks I")),
                     ("Herald of Blood", ("Magnified Area I", "Brutality II")),
                 ],
             },
             {
-                "id": "a2_perforate_cyc_hoa",
-                "main_boss": ("Perforate", ("Fire Attunement", "Rapid Attacks I", "Efficiency I")),
-                "main_clear": ("Cyclone", ("Efficiency I", "Momentum")),
-                "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
-                "buffs": [
-                    ("Infernal Cry", ("Raging Cry", "Tireless")),
-                    ("Bloodied Blade", ("Rage I", "Rapid Attacks I")),
-                    ("Herald of Ash", ("Magnified Area I",)),
-                ],
-            },
-            {
-                "id": "a2_perforate_cyc_wb",
+                "id": "a2_simple_perforate_cyc_mag1_wb",
                 "main_boss": ("Perforate", ("Brutality II", "Rapid Attacks I", "Efficiency I")),
-                "main_clear": ("Cyclone", ("Efficiency I", "Momentum")),
+                "main_clear": ("Cyclone", ("Magnified Area I", "Efficiency I", "Momentum")),
                 "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
                 "buffs": [
                     ("Infernal Cry", ("Raging Cry", "Tireless")),
-                    ("Bloodied Blade", ("Rage I", "Rapid Attacks I")),
                     ("War Banner", ("Prolonged Duration I", "Magnified Area I")),
                 ],
             },
@@ -1029,55 +1016,35 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
     elif act_num == 3:
         raw_cands = [
             {
-                "id": "a3_wc_cc1_eff_cyc_hob_wb",
+                "id": "a3_simple_wc_cc1_eff_cyc_mag2_hob_wb",
                 "main_boss": ("Worldcutter", ("Combo Finisher II", "Close Combat I", "Efficiency I")),
                 "main_clear": ("Cyclone", ("Magnified Area II", "Efficiency I", "Momentum")),
                 "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
                 "buffs": [
                     ("Infernal Cry", ("Cooldown Recovery I", "Efficiency I")),
-                    ("Bloodied Blade", ("Rapid Attacks I", "Efficiency I")),
-                    ("Sand Scour", ("Rapid Attacks I", "Efficiency I")),
                     ("Herald of Blood", ("Magnified Area II", "Brutality II")),
                     ("War Banner", ("Prolonged Duration II", "Magnified Area I")),
                 ],
             },
             {
-                "id": "a3_wc_fire_eff_cyc_mob_hob_wb",
+                "id": "a3_simple_wc_fire_eff_cyc_mag2_mob_hob_wb",
                 "main_boss": ("Worldcutter", ("Combo Finisher II", "Fire Attunement", "Efficiency I")),
                 "main_clear": ("Cyclone", ("Magnified Area II", "Efficiency I", "Mobility")),
                 "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
                 "buffs": [
                     ("Infernal Cry", ("Cooldown Recovery I", "Raging Cry")),
-                    ("Bloodied Blade", ("Rapid Attacks I", "Efficiency I")),
-                    ("Sand Scour", ("Rapid Attacks I", "Efficiency I")),
                     ("Herald of Blood", ("Magnified Area II", "Brutality II")),
                     ("War Banner", ("Prolonged Duration II", "Magnified Area I")),
                 ],
             },
             {
-                "id": "a3_wc_fire_cc1_cyc_hoa_wb",
-                "main_boss": ("Worldcutter", ("Combo Finisher II", "Close Combat I", "Fire Attunement")),
-                "main_clear": ("Cyclone", ("Magnified Area II", "Efficiency I", "Mobility")),
-                "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
-                "buffs": [
-                    ("Infernal Cry", ("Cooldown Recovery I", "Raging Cry")),
-                    ("Bloodied Blade", ("Rapid Attacks I", "Efficiency I")),
-                    ("Sand Scour", ("Rapid Attacks I", "Efficiency I")),
-                    ("Herald of Ash", ("Magnified Area II",)),
-                    ("War Banner", ("Prolonged Duration II", "Magnified Area I")),
-                ],
-            },
-            {
-                "id": "a3_wc_hob_hoa_wb_solar",
-                "main_boss": ("Worldcutter", ("Combo Finisher II", "Fire Attunement", "Efficiency I")),
-                "main_clear": ("Cyclone", ("Magnified Area II", "Efficiency I", "Mobility")),
+                "id": "a3_simple_wc_hs_eff_cyc_mag2_hob_wb",
+                "main_boss": ("Worldcutter", ("Combo Finisher II", "Heavy Swing", "Efficiency I")),
+                "main_clear": ("Cyclone", ("Magnified Area II", "Efficiency I", "Momentum")),
                 "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
                 "buffs": [
                     ("Infernal Cry", ("Cooldown Recovery I", "Efficiency I")),
-                    ("Bloodied Blade", ("Rapid Attacks I", "Efficiency I")),
-                    ("Sand Scour", ("Rapid Attacks I", "Efficiency I")),
-                    ("Herald of Blood", ("Magnified Area II",)),
-                    ("Herald of Ash", ("Magnified Area II",)),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II")),
                     ("War Banner", ("Prolonged Duration II", "Magnified Area I")),
                 ],
             },
@@ -1085,47 +1052,35 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
     elif act_num == 4:
         raw_cands = [
             {
-                "id": "a4_wc_burg_hs_eff_hob_wb",
+                "id": "a4_simple_wc_burg_hs_eff_cyc_mag2_hob_wb",
                 "main_boss": ("Worldcutter", ("Burgeon II", "Combo Finisher II", "Heavy Swing", "Efficiency II")),
                 "main_clear": ("Cyclone", ("Magnified Area II", "Efficiency II", "Momentum")),
                 "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks I")),
                 "buffs": [
                     ("Infernal Cry", ("Cooldown Recovery II", "Efficiency II")),
-                    ("Bloodied Blade", ("Rapid Attacks I", "Efficiency II")),
-                    ("Sand Scour", ("Rapid Attacks I", "Efficiency II")),
-                    ("Sandblast", ("Close Combat I", "Brutality II")),
-                    ("Sniper's Mark", ("Cooldown Recovery II", "Efficiency II")),
                     ("Herald of Blood", ("Magnified Area II", "Brutality II")),
                     ("War Banner", ("Prolonged Duration II", "Magnified Area II")),
                 ],
             },
             {
-                "id": "a4_wc_burg_fire_eff_mob_hob_wb",
+                "id": "a4_simple_wc_burg_fire_eff_cyc_mag2_mob_hob_wb",
                 "main_boss": ("Worldcutter", ("Burgeon II", "Combo Finisher II", "Fire Attunement", "Efficiency II")),
                 "main_clear": ("Cyclone", ("Magnified Area II", "Efficiency II", "Mobility")),
                 "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks I")),
                 "buffs": [
                     ("Infernal Cry", ("Cooldown Recovery II", "Raging Cry")),
-                    ("Bloodied Blade", ("Rapid Attacks I", "Open Wound")),
-                    ("Sand Scour", ("Rapid Attacks I", "Efficiency II")),
-                    ("Sandblast", ("Close Combat I", "Fire Attunement")),
-                    ("Sniper's Mark", ("Cooldown Recovery II", "Efficiency II")),
                     ("Herald of Blood", ("Magnified Area II", "Brutality II")),
                     ("War Banner", ("Prolonged Duration II", "Magnified Area II")),
                 ],
             },
             {
-                "id": "a4_wc_burg_fire_hs_hoa_wb",
-                "main_boss": ("Worldcutter", ("Burgeon II", "Combo Finisher II", "Fire Attunement", "Heavy Swing")),
-                "main_clear": ("Cyclone", ("Magnified Area II", "Efficiency II", "Mobility")),
+                "id": "a4_simple_wc_burg_cc1_eff_cyc_mag2_hob_wb",
+                "main_boss": ("Worldcutter", ("Burgeon II", "Combo Finisher II", "Close Combat I", "Efficiency II")),
+                "main_clear": ("Cyclone", ("Magnified Area II", "Efficiency II", "Momentum")),
                 "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks I")),
                 "buffs": [
-                    ("Infernal Cry", ("Cooldown Recovery II", "Raging Cry")),
-                    ("Bloodied Blade", ("Rapid Attacks I", "Open Wound")),
-                    ("Sand Scour", ("Rapid Attacks I", "Efficiency II")),
-                    ("Sandblast", ("Close Combat I", "Fire Attunement")),
-                    ("Sniper's Mark", ("Cooldown Recovery II", "Efficiency II")),
-                    ("Herald of Ash", ("Magnified Area II",)),
+                    ("Infernal Cry", ("Cooldown Recovery II", "Efficiency II")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II")),
                     ("War Banner", ("Prolonged Duration II", "Magnified Area II")),
                 ],
             },
@@ -1133,63 +1088,34 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
     else:  # Acts 5 and 6
         raw_cands = [
             {
-                "id": f"a{act_num}_wc_cc2_eff_cyc_rage_hob_wb",
+                "id": f"a{act_num}_simple_wc_cc2_eff_cyc_mag2_rage_hob_wb",
                 "main_boss": ("Worldcutter", ("Burgeon II", "Combo Finisher II", "Close Combat II", "Efficiency II")),
                 "main_clear": ("Cyclone", ("Magnified Area II", "Efficiency II", "Rage III", "Momentum")),
                 "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II")),
                 "buffs": [
                     ("Infernal Cry", ("Cooldown Recovery II", "Efficiency II")),
-                    ("Bloodied Blade", ("Rapid Attacks II", "Efficiency II")),
-                    ("Sand Scour", ("Rapid Attacks II", "Heft")),
-                    ("Sandblast", ("Close Combat II", "Heft")),
-                    ("Sniper's Mark", ("Cooldown Recovery II", "Efficiency II")),
                     ("Herald of Blood", ("Magnified Area II", "Brutality II", "Heft")),
                     ("War Banner", ("Prolonged Duration II", "Magnified Area II")),
                 ],
             },
             {
-                "id": f"a{act_num}_wc_cc2_fire_eff_mob_hob_hoa_wb",
-                "main_boss": ("Worldcutter", ("Burgeon II", "Combo Finisher II", "Close Combat II", "Fire Attunement")),
+                "id": f"a{act_num}_simple_wc_cc2_eff_cyc_mag2_mob_hob_wb",
+                "main_boss": ("Worldcutter", ("Burgeon II", "Combo Finisher II", "Close Combat II", "Efficiency II")),
                 "main_clear": ("Cyclone", ("Magnified Area II", "Efficiency II", "Rage III", "Mobility")),
                 "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II")),
                 "buffs": [
                     ("Infernal Cry", ("Cooldown Recovery II", "Raging Cry")),
-                    ("Bloodied Blade", ("Rapid Attacks II", "Open Wound")),
-                    ("Sand Scour", ("Rapid Attacks II", "Efficiency II")),
-                    ("Sandblast", ("Close Combat II", "Fire Attunement")),
-                    ("Sniper's Mark", ("Cooldown Recovery II", "Efficiency II")),
-                    ("Herald of Blood", ("Magnified Area II", "Brutality II")),
-                    ("Herald of Ash", ("Magnified Area II",)),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II", "Heft")),
                     ("War Banner", ("Prolonged Duration II", "Magnified Area II")),
                 ],
             },
             {
-                "id": f"a{act_num}_wc_cc2_sup_eff_mob_hob_wb_bsk",
-                "main_boss": ("Worldcutter", ("Burgeon II", "Combo Finisher II", "Close Combat II", "Supercritical")),
+                "id": f"a{act_num}_simple_wc_hs_eff_cyc_mag2_mob_hob_wb_bsk",
+                "main_boss": ("Worldcutter", ("Burgeon II", "Combo Finisher II", "Heavy Swing", "Efficiency II")),
                 "main_clear": ("Cyclone", ("Magnified Area II", "Efficiency II", "Rage III", "Mobility")),
                 "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II")),
                 "buffs": [
-                    ("Infernal Cry", ("Cooldown Recovery II", "Raging Cry")),
-                    ("Bloodied Blade", ("Rapid Attacks II", "Open Wound")),
-                    ("Sand Scour", ("Rapid Attacks II", "Efficiency II")),
-                    ("Sandblast", ("Close Combat II", "Fire Attunement")),
-                    ("Sniper's Mark", ("Cooldown Recovery II", "Efficiency II")),
-                    ("Herald of Blood", ("Magnified Area II", "Brutality II")),
-                    ("War Banner", ("Prolonged Duration II", "Magnified Area II")),
-                    ("Berserk", ("Precision I",)),
-                ],
-            },
-            {
-                "id": f"a{act_num}_wc_cc2_fire_eff_mob_hob_wb_prec",
-                "main_boss": ("Worldcutter", ("Burgeon II", "Combo Finisher II", "Fire Attunement", "Efficiency II")),
-                "main_clear": ("Cyclone", ("Magnified Area II", "Efficiency II", "Rage III", "Mobility")),
-                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II")),
-                "buffs": [
-                    ("Infernal Cry", ("Cooldown Recovery II", "Raging Cry")),
-                    ("Bloodied Blade", ("Rapid Attacks II", "Open Wound")),
-                    ("Sand Scour", ("Rapid Attacks II", "Efficiency II")),
-                    ("Sandblast", ("Close Combat II", "Fire Attunement")),
-                    ("Sniper's Mark", ("Cooldown Recovery II", "Efficiency II")),
+                    ("Infernal Cry", ("Cooldown Recovery II", "Efficiency II")),
                     ("Herald of Blood", ("Magnified Area II", "Brutality II")),
                     ("War Banner", ("Prolonged Duration II", "Magnified Area II")),
                     ("Berserk", ("Precision I",)),
@@ -1232,91 +1158,141 @@ def _skill_cand_to_bar(skill_cand: dict) -> list[tuple[str, list[str]]]:
 # ---------------------------------------------------------------------------
 
 
-def _support_multipliers(sups: Sequence[str], *, is_boss: bool, is_inev_crit: bool = False) -> dict[str, float]:
-    """Priority-1 support multipliers & real PoE2 1.0 cost multipliers."""
+def _support_multipliers(
+    sups: Sequence[str],
+    *,
+    is_boss: bool,
+    is_inev_crit: bool = False,
+    is_channelling: bool = False,
+    is_moving: bool = False,
+) -> dict[str, float]:
+    """Exact Priority-1 PoE2 1.0 support multipliers & cost scaling (verified against GGPK `Data/Skills/sup_*.lua`).
+
+    Key 1.0.0 mechanics enforced:
+    - `Combo Finisher II`: `50% more` dmg, `8 Combo` stacks required, `manaMult=0` (`1.0x` cost, NOT `1.20x`!).
+    - `Heavy Swing`: `35% more` **Melee Physical** dmg only, multiplicative `10% less` Attack Speed (`0.90x`), `manaMult=0`.
+    - `Momentum`: conditional `40% more` dmg ONLY after moving >=2.0m (`is_moving=True`, NOT Attack Speed!), `manaMult=20`.
+    - `Burgeon I / II`: channelling skills only (`+10%/s` / `+20%/s` capped at `+40%`), `manaMult=20`.
+    - `Brutality I / II`: `+25%` / `+30%` Extra Physical + `50% less` Elemental dmg (`0.50x`), `manaMult=20`.
+    - `Heft`: `+30%` more **maximum** Physical damage only (`heft_max_phys=1.0`), `manaMult=20`.
+    - `Efficiency I / II`: `30%` / `40%` less cost (`0.70x` / `0.60x`), `manaMult=0`.
+    - `Supercritical`: `+75` flat base Crit Damage Bonus (before `% inc`), `20% less` Crit Chance (`0.80x`), `manaMult=0`.
+    - `Close Combat I / II`: `20%` / `30%` more Attack dmg scaled by distance (`1.25m` boss -> `5/6` of max = `16.7%`/`25%`), `manaMult=20`.
+    - `Elemental Armament I`: `20% more` Elemental Attack damage ONLY (0% Phys!), `manaMult=20`.
+    - `Magnified Area I / II`: `+35%`/`+45%` AoE, `manaMult=30` (`1.30x`).
+    - `Cooldown Recovery I / II`: `+30%`/`+40%` CDR, `manaMult=30` (`1.30x`).
+    """
     more_dmg = 1.0
+    more_phys_dmg = 1.0
+    more_ele_dmg = 1.0
+    extra_phys = 0.0
     extra_fire = 0.0
     extra_light = 0.0
+    fire_more_m = 1.0
+    light_more_m = 1.0
+    heft_max_phys = 0.0
     inc_as = 0.0
-    inc_cdb = 0.0
+    as_more_m = 1.0
+    flat_cdb = 0.0
     crit_ch_m = 1.0
     ms_pen_m = 1.0
     cost_m = 1.0
     eff_cost_m = 1.0
     inc_aoe = 0.0
+    has_combo_finisher_ii = 0.0
+    burgeon_rate_s = 0.0
     for sn in sups:
         if sn == "Brutality I":
-            more_dmg *= 1.20
+            extra_phys += 25.0
+            more_ele_dmg *= 0.50
             cost_m *= 1.20
         elif sn == "Brutality II":
-            more_dmg *= 1.25
+            extra_phys += 30.0
+            more_ele_dmg *= 0.50
             cost_m *= 1.20
         elif sn == "Rapid Attacks I":
             inc_as += 15.0
         elif sn == "Rapid Attacks II":
             inc_as += 20.0
         elif sn == "Efficiency I":
-            eff_cost_m *= 0.80
+            eff_cost_m *= 0.70
         elif sn == "Efficiency II":
             eff_cost_m *= 0.60
         elif sn == "Close Combat I":
-            more_dmg *= 1.20
+            # 20% max at 1.0m -> 5/6 at 1.25m melee boss, ~50% average on pack clear
+            more_dmg *= 1.0 + (0.20 * (5.0 / 6.0) if is_boss else 0.10)
             cost_m *= 1.20
         elif sn == "Close Combat II":
-            more_dmg *= 1.25
+            more_dmg *= 1.0 + (0.30 * (5.0 / 6.0) if is_boss else 0.15)
             cost_m *= 1.20
         elif sn == "Heavy Swing":
-            more_dmg *= 1.25
-            inc_as -= 10.0
-            cost_m *= 1.20
+            more_phys_dmg *= 1.35
+            as_more_m *= 0.90
         elif sn == "Heft":
-            more_dmg *= 1.15  # +30% max Phys on ~balanced range -> ~1.15x avg
+            heft_max_phys = 1.0
             cost_m *= 1.20
         elif sn == "Combo Finisher II":
-            more_dmg *= 1.40 if is_boss else 1.15
+            # 50% more dmg gated on actual 8-Combo build & release (cost_m unchanged: manaMult=0!)
+            has_combo_finisher_ii = 1.0
+        elif sn == "Burgeon I":
+            if is_channelling:
+                burgeon_rate_s = max(burgeon_rate_s, 0.10)
             cost_m *= 1.20
         elif sn == "Burgeon II":
-            more_dmg *= 1.25
+            if is_channelling:
+                burgeon_rate_s = max(burgeon_rate_s, 0.20)
             cost_m *= 1.20
         elif sn == "Fire Attunement":
             extra_fire += 25.0
+            light_more_m *= 0.50
         elif sn == "Lightning Attunement":
             extra_light += 25.0
+            fire_more_m *= 0.50
         elif sn == "Elemental Armament I":
-            more_dmg *= 1.15
+            more_ele_dmg *= 1.20
             cost_m *= 1.20
         elif sn == "Supercritical":
-            inc_cdb += 75.0
+            flat_cdb += 75.0
             crit_ch_m *= 1.0 if is_inev_crit else 0.80
         elif sn == "Momentum":
-            inc_as += 12.0 if not is_boss else 0.0
+            # Conditional 40% more dmg ONLY when moving >=2.0m (Cyclone clear, 0% on stationary bossing; NOT Attack Speed!)
+            if is_moving and not is_boss:
+                more_dmg *= 1.40
             cost_m *= 1.20
         elif sn == "Mobility":
             ms_pen_m *= 0.75
         elif sn == "Magnified Area I":
-            inc_aoe += 30.0
-            cost_m *= 1.20
+            inc_aoe += 35.0
+            cost_m *= 1.30
         elif sn == "Magnified Area II":
             inc_aoe += 45.0
             cost_m *= 1.30
         elif sn == "Rage III":
+            inc_as += 10.0  # +10% AS while not at max Rage (`sup_str.lua`)
             cost_m *= 1.0
         elif sn == "Open Wound":
             cost_m *= 1.20
-        elif sn == "Cooldown Recovery I":
-            cost_m *= 1.10
-        elif sn == "Cooldown Recovery II":
-            cost_m *= 1.20
+        elif sn in ("Cooldown Recovery I", "Cooldown Recovery II"):
+            cost_m *= 1.30
     return {
         "more_dmg": more_dmg,
+        "more_phys_dmg": more_phys_dmg,
+        "more_ele_dmg": more_ele_dmg,
+        "extra_phys": extra_phys,
         "extra_fire": extra_fire,
         "extra_light": extra_light,
+        "fire_more_m": fire_more_m,
+        "light_more_m": light_more_m,
+        "heft_max_phys": heft_max_phys,
         "inc_as": inc_as,
-        "inc_cdb": inc_cdb,
+        "as_more_m": as_more_m,
+        "flat_cdb": flat_cdb,
         "crit_ch_m": crit_ch_m,
         "ms_pen_m": ms_pen_m,
         "cost_m": cost_m * eff_cost_m,
         "inc_aoe": inc_aoe,
+        "has_combo_finisher_ii": has_combo_finisher_ii,
+        "burgeon_rate_s": burgeon_rate_s,
     }
 
 
@@ -1745,14 +1721,12 @@ def evaluate_campaign_act(
 
     pmin = agg["weapon_phys_min"] + gg.get("flat_phys_min", 0.0)
     pmax = agg["weapon_phys_max"] + gg.get("flat_phys_max", 0.0)
-    base_hit = M.lucky_range_expected(pmin, pmax) if asc_lucky_phys else 0.5 * (pmin + pmax)
     w_aps = agg["weapon_aps"]
     w_crit = agg["weapon_crit"]
 
     buff_map = dict(skill_cand["buffs"])
     has_wb = "War Banner" in buff_map
     has_hob = "Herald of Blood" in buff_map
-    has_hoa = "Herald of Ash" in buff_map
     has_bsk = "Berserk" in buff_map
     has_smark = "Sniper's Mark" in buff_map
     has_icry = "Infernal Cry" in buff_map
@@ -1762,99 +1736,232 @@ def evaluate_campaign_act(
     acc_base = (bs.accuracy + tot_d * 6.0 + st["flat_acc"] + gg.get("flat_acc", 0.0)) * (
         1.0 + (st["inc_acc"] + (30.0 if has_prec1 else 0.0)) / 100.0
     )
-    hc_boss = M.player_hit_chance(acc_base * (1.50 if has_wb else 1.0), float(mon_boss.evasion))
     hc_clr = M.player_hit_chance(acc_base, float(mon_clr.evasion))
 
     inc_common = st["inc_phys"] + st["inc_attack"] + st["inc_melee"] + st["inc_sword"] + st["inc_2h"] + asc_atk_dmg
     rage_max = int(30 + st["max_rage"] + gg.get("max_rage", 0.0))
     rage_eff_b = 0.75 * rage_max * (1.60 if has_bsk else 1.0)  # +1% more Attack Damage per Rage
-    wb_dmg_m = 1.25 if has_wb else 1.0
-    wb_as_add = 25.0 if has_wb else 0.0
     inc_as_base = st["inc_as"] + gg.get("inc_as", 0.0) + st["inc_skill_speed"]
 
-    # Boss Skill — 100% Priority-1 datamined AD%, Attack Time/Speed, & Mana Cost!
+    # Pack Clear Skill params computed first so Cyclone's actual boss combo-build rate & mana cost are exact!
+    clr_sk, clr_sups = skill_cand["main_clear"]
+    clr_lv = gem_lvs[clr_sk]
+    cm = _support_multipliers(
+        clr_sups,
+        is_boss=False,
+        is_channelling=(clr_sk == "Cyclone"),
+        is_moving=(clr_sk == "Cyclone"),
+    )
+
+    # Boss Skill — 100% Priority-1 datamined AD%, Attack Time/Speed, War Banner Glory Uptime, & 8-Combo Cyclone Gate!
     boss_sk, boss_sups = skill_cand["main_boss"]
     boss_lv = gem_lvs[boss_sk]
-    bm = _support_multipliers(boss_sups, is_boss=True)
+    bm = _support_multipliers(
+        boss_sups,
+        is_boss=True,
+        is_channelling=(boss_sk == "Worldcutter"),
+        is_moving=False,
+    )
+
+    # Gate War Banner strictly on discrete Glory generation & uptime (`core.sustain_combat.sim_glory_uptime`, 100 Glory req)!
+    est_boss_hits_s = (
+        max(1.0, w_aps * 3.30 * max(0.45, (1.0 + (inc_as_base + cm["inc_as"]) / 100.0) * cm["as_more_m"]))
+        if clr_sk == "Cyclone"
+        else max(0.8, w_aps * max(0.45, (1.0 + (inc_as_base + bm["inc_as"]) / 100.0) * bm["as_more_m"]))
+    )
+    wb_uptime_b = 0.0
+    if has_wb:
+        wb_sups_c = set(buff_map.get("War Banner", ()))
+        wb_prol = (
+            0.35 if "Prolonged Duration II" in wb_sups_c else (0.30 if "Prolonged Duration I" in wb_sups_c else 0.0)
+        )
+        wb_dur_c = 10.0 * (1.0 + wb_prol)
+        wb_glory = SC.sim_glory_uptime(
+            mode="war_banner",
+            hits_per_s=est_boss_hits_s,
+            duration_s=wb_dur_c,
+            can_gen_while_active=True,
+            fight_dur_s=25.0,
+            cast_time_s=0.50 / max(0.5, 1.0 + st["inc_skill_speed"] / 100.0),
+        )
+        wb_uptime_b = float(wb_glory.uptime)
+    hc_boss_no_wb = M.player_hit_chance(acc_base, float(mon_boss.evasion))
+    hc_boss_wb = M.player_hit_chance(acc_base * 1.50, float(mon_boss.evasion))
+    hc_boss = (1.0 - wb_uptime_b) * hc_boss_no_wb + wb_uptime_b * hc_boss_wb
+    wb_dmg_m = 1.0 + 0.25 * wb_uptime_b
+    wb_as_add = 25.0 * wb_uptime_b
+
+    def _heft_base_hit(heft_flag: float) -> float:
+        eff_pmax = pmax * (1.30 if heft_flag > 0.5 else 1.0)
+        return M.lucky_range_expected(pmin, eff_pmax) if asc_lucky_phys else 0.5 * (pmin + eff_pmax)
+
+    base_hit_b = _heft_base_hit(bm["heft_max_phys"])
     p_crit_b = min(1.0, (w_crit / 100.0) * (1.0 + st["inc_crit"] / 100.0) * bm["crit_ch_m"])
     sm_crit_b = (
         _lookup_level(sk_tbls["Sniper's Mark"], gem_lvs["Sniper's Mark"])["crit_bonus_pct"] * 0.40 if has_smark else 0.0
     )
-    cdb_b = (100.0 + st["flat_crit_dmg"]) * (1.0 + (st["inc_crit_dmg"] + bm["inc_cdb"] + sm_crit_b) / 100.0) / 100.0
+    cdb_b = (100.0 + st["flat_crit_dmg"] + bm["flat_cdb"]) * (1.0 + (st["inc_crit_dmg"] + sm_crit_b) / 100.0) / 100.0
     crit_m_b = 1.0 + p_crit_b * cdb_b
-    eff_as_b = max(0.45, 1.0 + (inc_as_base + bm["inc_as"] + wb_as_add) / 100.0)
+    eff_as_b = max(0.35, (1.0 + (inc_as_base + bm["inc_as"] + wb_as_add) / 100.0) * bm["as_more_m"])
 
+    # Compute Cyclone boss-combo parameters if Cyclone is available
+    cyc_combo_build_time_s = 0.0
+    cyc_combo_mana_per_cycle = 0.0
+    cyc_combo_dmg_per_cycle = 0.0
+    cyc_combo_phys_per_cycle = 0.0
+    wc_combo_mult = 1.0
     if boss_sk == "Worldcutter":
         wc_row = _lookup_level(E.WC_FULL, boss_lv)
-        # 3 stages = 4.0x (`Worldcutter.txt`: 1 + 2*150%), 2.67s base attack time scaled by APS!
+        # 3 stages = 4.0x (`Worldcutter.txt`: 1 + 2*150%); OWN fixed attack time 2.666s via `core.mechanics:1632` (NO weapon APS scaling!)
         ad_b = (wc_row["strike_pct"] / 100.0) * 4.0
-        cast_time_b = max(0.85, 2.67 / (w_aps * eff_as_b))
-        # Cycle includes ~1.0s Cyclone combo build + Worldcutter channel/release
-        period_b = cast_time_b + 1.0
-        rate_b = 1.0 / period_b
+        cast_time_b = M.skill_base_attack_time_s("Worldcutter", w_aps, eff_as_b)
+        burgeon_b_mult = 1.0 + min(0.40, bm["burgeon_rate_s"] * cast_time_b)
+        if bm["has_combo_finisher_ii"] > 0.5:
+            # Hard gate: Combo Finisher II requires 8 Combo hits built by a non-Combo attack (Cyclone)!
+            if clr_sk != "Cyclone":
+                return {
+                    "legal": False,
+                    "rejected_reason": "combo_finisher_no_combo_builder(Worldcutter requires Cyclone for 8 Combo)",
+                    "objective": -1e9,
+                    "travel_map": tmap,
+                }
+            cyc_row_b = _lookup_level(E.CYC_FULL, clr_lv)
+            cyc_eff_as_b = max(0.45, (1.0 + (inc_as_base + cm["inc_as"] + wb_as_add) / 100.0) * cm["as_more_m"])
+            cyc_hit_rate_b = (1.0 / M.skill_base_attack_time_s("Cyclone", w_aps, cyc_eff_as_b)) * hc_boss
+            cyc_combo_build_time_s = 8.0 / max(0.5, cyc_hit_rate_b)
+            # Actual Cyclone mana cost during the exact 8-Combo build window!
+            cyc_mana_s_b = cyc_row_b["mana"] * (w_aps * cyc_eff_as_b) * cm["cost_m"]
+            cyc_combo_mana_per_cycle = cyc_mana_s_b * cyc_combo_build_time_s
+            wc_combo_mult = 1.50
+            # Include actual Cyclone damage dealt during the 8-Combo build window
+            cyc_base_b = _heft_base_hit(cm["heft_max_phys"])
+            cyc_ad_b = (cyc_row_b["cyc_pct"] + cyc_row_b["blood_pct"] * 0.20) / 100.0
+            cyc_burg_b = 1.0 + min(0.40, cm["burgeon_rate_s"] * 0.5 * cyc_combo_build_time_s)
+            cyc_pre_b = (
+                cyc_base_b
+                * cyc_ad_b
+                * (1.0 + inc_common / 100.0)
+                * cm["more_dmg"]
+                * cyc_burg_b
+                * wb_dmg_m
+                * (1.0 + rage_eff_b / 100.0)
+                * crit_m_b
+            )
+            cyc_phys_b = cyc_pre_b * (1.0 + cm["extra_phys"] / 100.0) * cm["more_phys_dmg"]
+            cyc_ar_dr_b = M.enemy_armour_reduction(float(mon_boss.armour), cyc_phys_b)
+            cyc_phys_post = cyc_phys_b * (1.0 - cyc_ar_dr_b)
+            cyc_ele_post = (
+                cyc_pre_b
+                * (cm["extra_fire"] / 100.0)
+                * cm["more_ele_dmg"]
+                * cm["fire_more_m"]
+                * (1.0 - mon_boss.fire_res)
+            )
+            cyc_combo_dmg_per_cycle = (cyc_phys_post + cyc_ele_post) * 8.0
+            cyc_combo_phys_per_cycle = cyc_phys_post * 8.0
+        else:
+            cyc_combo_build_time_s = 0.0
+        period_b = cast_time_b + cyc_combo_build_time_s
+        rate_b = 1.0 / max(0.25, period_b)
         boss_base_mana = wc_row["mana"]
     elif boss_sk == "Perforate":
         pf_row = _lookup_level(sk_tbls["Perforate"], boss_lv)
-        # Readied Final Strike: drill (121-265%) + 2 rapid drill sub-hits (23-50% each) + blood wave!
         ad_b = (pf_row["drill_pct"] + 2.0 * pf_row["strike_pct"] * 0.35 + pf_row["blood_wave_pct"] * 0.5) / 100.0
-        rate_b = w_aps * 1.30 * eff_as_b * 0.72  # includes Ready Stance weaving
+        rate_b = w_aps * 1.30 * eff_as_b * 0.72
         period_b = 1.0 / max(0.25, rate_b)
+        burgeon_b_mult = 1.0
         boss_base_mana = pf_row["mana"]
     else:  # Charged Slash
         cs_row = _lookup_level(sk_tbls["Charged Slash"], boss_lv)
         ad_b = cs_row["base_pct"] / 100.0
         rate_b = w_aps * eff_as_b
         period_b = 1.0 / max(0.25, rate_b)
+        burgeon_b_mult = 1.0
         boss_base_mana = cs_row["mana"]
 
     icry_ex_fire = _lookup_level(E.ICRY_TBL, gem_lvs["Infernal Cry"])["extra_fire_pct"] if has_icry else 0.0
-    # Karui Artefacts (`49874`): +15% of Life Cost (0 on non-BM campaign)
-    boss_phys_pre = (
-        base_hit * ad_b * (1.0 + inc_common / 100.0) * bm["more_dmg"] * wb_dmg_m * (1.0 + rage_eff_b / 100.0) * crit_m_b
+    boss_pre_base = (
+        base_hit_b
+        * ad_b
+        * (1.0 + inc_common / 100.0)
+        * bm["more_dmg"]
+        * wc_combo_mult
+        * burgeon_b_mult
+        * wb_dmg_m
+        * (1.0 + rage_eff_b / 100.0)
+        * crit_m_b
     )
     if asc_malice and has_icry:
-        boss_phys_pre *= 1.18  # Empowered hits Impale (+30% stored Phys over ~60% empowered uptime)
+        boss_pre_base *= 1.18  # Empowered hits Impale (+30% stored Phys over ~60% empowered uptime)
     if boss_sk == "Charged Slash":
-        # 75% Phys -> Lightning conversion (`Charged_Slash.txt:52`) + Shock (~20% inc dmg taken)
-        phys_part_b = boss_phys_pre * 0.25
-        light_part_b = boss_phys_pre * (0.75 + bm["extra_light"] / 100.0) * (1.0 - mon_boss.lightning_res)
-        fire_part_b = boss_phys_pre * ((bm["extra_fire"] + icry_ex_fire * 0.50) / 100.0) * (1.0 - mon_boss.fire_res)
+        # 75% Phys -> Lightning conversion (`Charged_Slash.txt:52`) + Shock (~15% avg)
+        phys_part_b = boss_pre_base * (0.25 + bm["extra_phys"] / 100.0) * bm["more_phys_dmg"]
+        light_part_b = (
+            boss_pre_base
+            * (0.75 + bm["extra_light"] / 100.0)
+            * bm["more_ele_dmg"]
+            * bm["light_more_m"]
+            * (1.0 - mon_boss.lightning_res)
+        )
+        fire_part_b = (
+            boss_pre_base
+            * ((bm["extra_fire"] + icry_ex_fire * 0.50) / 100.0)
+            * bm["more_ele_dmg"]
+            * bm["fire_more_m"]
+            * (1.0 - mon_boss.fire_res)
+        )
         ar_dr_b = M.enemy_armour_reduction(float(mon_boss.armour), phys_part_b)
-        boss_hit_post = (phys_part_b * (1.0 - ar_dr_b) + light_part_b + fire_part_b) * 1.15  # Shock
+        boss_hit_post = (phys_part_b * (1.0 - ar_dr_b) + light_part_b + fire_part_b) * 1.15
         boss_phys_hit_post = phys_part_b * (1.0 - ar_dr_b)
     else:
-        ar_dr_b = M.enemy_armour_reduction(float(mon_boss.armour), boss_phys_pre)
-        boss_phys_hit_post = boss_phys_pre * (1.0 - ar_dr_b)
+        phys_part_b = boss_pre_base * (1.0 + bm["extra_phys"] / 100.0) * bm["more_phys_dmg"]
+        ar_dr_b = M.enemy_armour_reduction(float(mon_boss.armour), phys_part_b)
+        boss_phys_hit_post = phys_part_b * (1.0 - ar_dr_b)
         if has_ow:
             boss_phys_hit_post *= 1.12  # Open Wound: +15% Phys taken on Bleeding target (~80% uptime)
         if weapon_base == "Claymore":
-            boss_phys_hit_post *= 1.0526  # Culling Strike vs Unique at 5% HP (`1 / 0.95 = 1.0526x`!)
-        fire_part_b = boss_phys_pre * ((bm["extra_fire"] + icry_ex_fire * 0.55) / 100.0) * (1.0 - mon_boss.fire_res)
-        boss_hit_post = boss_phys_hit_post + fire_part_b
-    boss_dps = boss_hit_post * hc_boss * rate_b
-    boss_phys_dps = boss_phys_hit_post * hc_boss * rate_b
+            boss_phys_hit_post *= 1.0526  # Culling Strike vs Unique at 5% HP (`1 / 0.95 = 1.0526x`)
+        fire_part_b = (
+            boss_pre_base
+            * ((bm["extra_fire"] + icry_ex_fire * 0.55) / 100.0)
+            * bm["more_ele_dmg"]
+            * bm["fire_more_m"]
+            * (1.0 - mon_boss.fire_res)
+        )
+        light_part_b = (
+            boss_pre_base
+            * (bm["extra_light"] / 100.0)
+            * bm["more_ele_dmg"]
+            * bm["light_more_m"]
+            * (1.0 - mon_boss.lightning_res)
+        )
+        boss_hit_post = boss_phys_hit_post + fire_part_b + light_part_b
+    boss_dps = (boss_hit_post * hc_boss + cyc_combo_dmg_per_cycle) * rate_b
+    boss_phys_dps = (boss_phys_hit_post * hc_boss + cyc_combo_phys_per_cycle) * rate_b
 
-    # Pack Clear Skill — 100% Priority-1 datamined AD%, APS, & Triggered Heralds!
-    clr_sk, clr_sups = skill_cand["main_clear"]
-    clr_lv = gem_lvs[clr_sk]
-    cm = _support_multipliers(clr_sups, is_boss=False)
+    # Pack Clear Skill — 100% Priority-1 datamined AD%, APS, & Conservative Triggered Heralds!
+    base_hit_c = _heft_base_hit(cm["heft_max_phys"])
     p_crit_c = min(1.0, (w_crit / 100.0) * (1.0 + st["inc_crit"] / 100.0) * cm["crit_ch_m"])
-    cdb_c = (100.0 + st["flat_crit_dmg"]) * (1.0 + (st["inc_crit_dmg"] + cm["inc_cdb"]) / 100.0) / 100.0
+    cdb_c = (100.0 + st["flat_crit_dmg"] + cm["flat_cdb"]) * (1.0 + st["inc_crit_dmg"] / 100.0) / 100.0
     crit_m_c = 1.0 + p_crit_c * cdb_c
-    eff_as_c = max(0.5, 1.0 + (inc_as_base + cm["inc_as"] + st["killed_recently_as"] * 0.7) / 100.0)
+    eff_as_c = max(
+        0.45, (1.0 + (inc_as_base + cm["inc_as"] + st["killed_recently_as"] * 0.7) / 100.0) * cm["as_more_m"]
+    )
 
     if clr_sk == "Cyclone":
         cyc_row = _lookup_level(E.CYC_FULL, clr_lv)
         ad_c = (cyc_row["cyc_pct"] + cyc_row["blood_pct"] * 0.20) / 100.0
-        rate_c = w_aps * 3.30 * eff_as_c
+        rate_c = 1.0 / M.skill_base_attack_time_s("Cyclone", w_aps, eff_as_c)
+        # Burgeon average over 3s moving channel pack burst: 0->2s ramp + 1s cap
+        burgeon_c_mult = 1.0 + min(0.40, cm["burgeon_rate_s"] * 1.5)
         spin_pen = 40.0 * (0.80 if asc_pinpoint else 1.0) * cm["ms_pen_m"]
         clr_channel_mana_s = cyc_row["mana"] * (w_aps * eff_as_c) * cm["cost_m"]
         clr_cast_events: list[tuple[float, float]] = []
     elif clr_sk == "Charged Slash":
         cs_row = _lookup_level(sk_tbls["Charged Slash"], clr_lv)
-        # Readied Spin: 40% less AS (`0.60x`) + spin + chaining projectiles
         ad_c = (cs_row["readied_spin_pct"] + cs_row["proj_pct"] * 0.5) / 100.0
         rate_c = w_aps * 0.60 * eff_as_c
+        burgeon_c_mult = 1.0
         spin_pen = 0.0
         clr_channel_mana_s = 0.0
         clr_cast_events = [(1.0 / max(0.25, rate_c), cs_row["mana"] * cm["cost_m"])]
@@ -1862,24 +1969,45 @@ def evaluate_campaign_act(
         ss_row = _lookup_level(sk_tbls["Sword Slash"], clr_lv)
         ad_c = ss_row["shockwave_pct"] / 100.0
         rate_c = w_aps * eff_as_c
+        burgeon_c_mult = 1.0
         spin_pen = 0.0
         clr_channel_mana_s = 0.0
         clr_cast_events = [(1.0 / max(0.25, rate_c), 0.0)]
 
     clr_pre = (
-        base_hit * ad_c * (1.0 + (inc_common + st["killed_recently_dmg"] * 0.6) / 100.0) * cm["more_dmg"] * crit_m_c
+        base_hit_c
+        * ad_c
+        * (1.0 + (inc_common + st["killed_recently_dmg"] * 0.6) / 100.0)
+        * cm["more_dmg"]
+        * burgeon_c_mult
+        * crit_m_c
     )
     if clr_sk == "Charged Slash":
-        c_phys = clr_pre * 0.25
+        c_phys = clr_pre * (0.25 + cm["extra_phys"] / 100.0) * cm["more_phys_dmg"]
         c_ar_dr = M.enemy_armour_reduction(float(mon_clr.armour), c_phys)
-        clr_hit_post = c_phys * (1.0 - c_ar_dr) + clr_pre * (0.75 + cm["extra_light"] / 100.0) * (
-            1.0 - mon_clr.lightning_res
-        )
         clr_phys_hit_post = c_phys * (1.0 - c_ar_dr)
+        clr_hit_post = (
+            clr_phys_hit_post
+            + clr_pre
+            * (0.75 + cm["extra_light"] / 100.0)
+            * cm["more_ele_dmg"]
+            * cm["light_more_m"]
+            * (1.0 - mon_clr.lightning_res)
+            + clr_pre * (cm["extra_fire"] / 100.0) * cm["more_ele_dmg"] * cm["fire_more_m"] * (1.0 - mon_clr.fire_res)
+        )
     else:
-        c_ar_dr = M.enemy_armour_reduction(float(mon_clr.armour), clr_pre)
-        clr_phys_hit_post = clr_pre * (1.0 - c_ar_dr)
-        clr_hit_post = clr_phys_hit_post + clr_pre * (cm["extra_fire"] / 100.0) * (1.0 - mon_clr.fire_res)
+        c_phys = clr_pre * (1.0 + cm["extra_phys"] / 100.0) * cm["more_phys_dmg"]
+        c_ar_dr = M.enemy_armour_reduction(float(mon_clr.armour), c_phys)
+        clr_phys_hit_post = c_phys * (1.0 - c_ar_dr)
+        clr_hit_post = (
+            clr_phys_hit_post
+            + clr_pre * (cm["extra_fire"] / 100.0) * cm["more_ele_dmg"] * cm["fire_more_m"] * (1.0 - mon_clr.fire_res)
+            + clr_pre
+            * (cm["extra_light"] / 100.0)
+            * cm["more_ele_dmg"]
+            * cm["light_more_m"]
+            * (1.0 - mon_clr.lightning_res)
+        )
     if weapon_base == "Dread Longsword":
         clr_hit_post *= (
             1.07  # Intimidate enemies in Presence on kill (`Data/Bases/sword.lua`: 10% inc dmg taken, ~70% pack uptime)
@@ -1887,31 +2015,32 @@ def evaluate_campaign_act(
     clr_single_dps = clr_hit_post * hc_clr * rate_c
     clr_phys_dps = clr_phys_hit_post * hc_clr * rate_c
 
-    # REAL Datamined Triggered Herald Clear Damage (ZERO arbitrary flat multipliers!)
+    # Conservative Priority-1 Triggered Herald Clear Damage (0% unverified HoA credit; trigger-based HoB Blood Loss!)
     mob_hp = float(spec["pack_mob_hp"])
     mobs_in_rad = float(spec["pack_mobs_in_radius"])
     kills_per_s = min(3.5, clr_single_dps / max(1.0, mob_hp))
     hob_bonus_dps = 0.0
-    hoa_bonus_dps = 0.0
+    hoa_bonus_dps = (
+        0.0  # Conservative no-credit for unverified >=20% Overkill 1.2m Ignite DoT (`Herald_of_Ash.txt:51-64`)
+    )
     if has_hob:
         hob_row = _lookup_level(sk_tbls["Herald of Blood"], gem_lvs["Herald of Blood"])
-        # 15% of accumulated Blood Loss (~45% of mob HP from Bleeding) + datamined flat base Phys explosion (`Herald_of_Blood.txt`)
-        hob_pop = (hob_row["flat_phys_avg"] + 0.15 * 0.45 * mob_hp) * (
-            1.0 - M.enemy_armour_reduction(float(mon_clr.armour), hob_row["flat_phys_avg"] + 0.07 * mob_hp)
+        c_phys_share = min(1.0, max(0.0, clr_phys_dps / max(1e-6, clr_single_dps)))
+        has_bota_camp = "30726" in asc_set
+        bleed_ch_c = min(1.0, max(0.0, st.get("bleed_chance", 0.0) / 100.0))
+        bleed_dps_c = clr_phys_hit_post * 0.15 * (1.0 - (1.0 - bleed_ch_c) ** max(1.0, rate_c * 0.5))
+        blood_loss_frac_c = min(
+            1.0,
+            (bleed_dps_c / max(1e-6, clr_single_dps + bleed_dps_c)) + (0.20 * c_phys_share if has_bota_camp else 0.0),
         )
+        hob_raw = hob_row["flat_phys_avg"] + 0.15 * blood_loss_frac_c * mob_hp
+        hob_pop = hob_raw * (1.0 - M.enemy_armour_reduction(float(mon_clr.armour), hob_raw))
         hob_bonus_dps = hob_pop * kills_per_s * min(2.0, mobs_in_rad * 0.45)
-    if has_hoa:
-        hoa_row = _lookup_level(sk_tbls["Herald of Ash"], gem_lvs["Herald of Ash"])
-        # Triggers ONLY if Overkill >= 20% of mob's max Life (`Herald_of_Ash.txt:52-55`)
-        # Expected overkill on final killing blow ~ max(0, clr_hit_post - 0.5 * mob_hp)
-        overkill = max(0.0, clr_hit_post - 0.50 * mob_hp)
-        if overkill >= 0.20 * mob_hp:
-            # Ignites as though dealing `hoa_pct%` of overkill as unscalable Fire dmg (20%/s for 4s = 0.80x over 4s, ~2.0s effective pack burn)
-            hoa_ignite_total = overkill * (hoa_row["overkill_ignite_pct"] / 100.0) * 0.40 * (1.0 - mon_clr.fire_res)
-            hoa_bonus_dps = hoa_ignite_total * kills_per_s * min(1.8, mobs_in_rad * 0.35)
 
-    w_aoe = 10.0 if weapon_base == "Montante" else 0.0
-    aoe_bonus = 1.0 + 0.0020 * (st["inc_aoe"] + cm["inc_aoe"] + w_aoe)
+    sustained_inc_aoe_c = float(st["inc_aoe"] + cm["inc_aoe"])
+    sustained_rad_mult_c = math.sqrt(max(0.2, 1.0 + sustained_inc_aoe_c / 100.0))
+    # Labeled sustained AoE reach coverage proxy (no Montante fake AoE; GGPK sword.lua:480 says Montante is Bejewelled)
+    aoe_bonus = sustained_rad_mult_c**0.5
     clear_dps = (clr_single_dps + hob_bonus_dps + hoa_bonus_dps) * aoe_bonus
 
     # 9. REAL Usage-Based Boss (25s) & Pack (20s) Mana/Life Timelines with Finite GGPK Flasks!
@@ -1921,7 +2050,6 @@ def evaluate_campaign_act(
     ) * (1.0 + st["inc_life_regen_rate"] / 100.0)
     ml_pct = gg.get("phys_mana_leech", 0.0)
     ll_pct = gg.get("phys_life_leech", 0.0)
-    # PoE2 1.0 conservative leech resistance (~65% boss, ~35% clear) + 20% pool/s cap
     boss_ml_s = min(
         max_mana * 0.20, boss_phys_dps * (ml_pct / 100.0) * 0.35 * (1.0 + st.get("inc_mana_leeched", 0.0) / 100.0)
     )
@@ -1947,9 +2075,8 @@ def evaluate_campaign_act(
         sm_m = _support_multipliers(buff_map["Sniper's Mark"], is_boss=True)["cost_m"]
         boss_events.append((6.0, _lookup_level(sk_tbls["Sniper's Mark"], gem_lvs["Sniper's Mark"])["mana"] * sm_m))
     boss_ch_mana_s = 0.0
-    if boss_sk == "Worldcutter" and clr_sk == "Cyclone":
-        # ~1.0s Cyclone per Worldcutter cycle to build 8 Combo
-        boss_ch_mana_s = clr_channel_mana_s * (1.0 / max(1.0, period_b))
+    if boss_sk == "Worldcutter" and cyc_combo_build_time_s > 0.0:
+        boss_ch_mana_s = cyc_combo_mana_per_cycle / max(0.25, period_b)
 
     # Pack clear events: main clear skill + Rending Dash every 5.0s + Bloodied Blade every 6.0s
     pack_events = list(clr_cast_events)
@@ -2078,6 +2205,9 @@ def evaluate_campaign_act(
         "clear_dps": round(clear_dps, 1),
         "hob_bonus_dps": round(hob_bonus_dps, 1),
         "hoa_bonus_dps": round(hoa_bonus_dps, 1),
+        "wb_uptime_b": round(wb_uptime_b, 4),
+        "boss_period_s": round(period_b, 3),
+        "cyc_combo_build_time_s": round(cyc_combo_build_time_s, 3),
         "life": round(max_life),
         "mana": round(max_mana),
         "armour": round(armour),

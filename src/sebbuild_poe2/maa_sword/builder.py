@@ -620,16 +620,21 @@ def measure_complete_stage_respec(
     next_ws1: Iterable[str] = (),
     prev_disc: Iterable[str] = (),
     next_disc: Iterable[str] = (),
+    prev_asc: Iterable[str] = (),
+    next_asc: Iterable[str] = (),
     prev_travel: dict[str, str] | None = None,
     next_travel: dict[str, str] | None = None,
     root: str = DUELIST_ROOT,
 ) -> M.RespecReport:
-    """Measure PoE2 1.0 respec cost over COMPLETE stage allocations (`shared | ws1 | ws2 | disc`) + retained travel flips."""
+    """Measure PoE2 1.0 respec cost over COMPLETE stage allocations (`shared | ws1 | ws2 | disc | asc`) + retained travel flips."""
     full_prev = complete_stage_allocation(prev_alloc, ws1_nodes=prev_ws1, disconnected_nodes=prev_disc, root=root)
     full_next = complete_stage_allocation(next_alloc, ws1_nodes=next_ws1, disconnected_nodes=next_disc, root=root)
+    asc_start_roots = {"62386"}
+    asc_prev = {str(n) for n in prev_asc} - asc_start_roots
+    asc_next = {str(n) for n in next_asc} - asc_start_roots
     pt = complete_stage_travel_map(full_prev, prev_travel, ws1_nodes=prev_ws1) if prev_travel is not None else None
     nt = complete_stage_travel_map(full_next, next_travel, ws1_nodes=next_ws1) if next_travel is not None else None
-    return M.measure_stage_respec(full_prev, full_next, pt, nt)
+    return M.measure_stage_respec(full_prev | asc_prev, full_next | asc_next, pt, nt)
 
 
 def _plan_campaign_weapon_sets(
@@ -639,16 +644,19 @@ def _plan_campaign_weapon_sets(
     early_ws2: Sequence[str],
     tg: TreeGraph,
 ) -> tuple[dict[int, list[str]], dict[int, list[str]]]:
-    """Compute campaign-hygiene-clean Act 2..6 `(ws1_by_stage, ws2_by_stage)` with 0 Act 2->6 removals.
+    """Compute strictly monotonic, ZERO-reassignment Act 2..6 `(ws1_by_stage, ws2_by_stage)` inside Early's WS split.
 
-    Set I (`sh | ws1`) must have 0 redundant cycles, and any temporary pre-pathing Attribute node must strictly
-    continue onto an allocated notable/keystone/socket in Early's Set I (`early_s1_set`).
+    Guarantees ZERO moves between `shared`, `ws1`, and `ws2` across Acts 1 -> 6 AND Act 6 -> Early:
+      - `prev_shared <= next_shared <= early_shared`
+      - `prev_ws1 <= next_ws1 <= early_ws1`
+      - `prev_ws2 <= next_ws2 <= early_ws2`
+    Delays weapon-set splits in early acts until Early's actual `ws2` & `ws1` branches are reached and Attribute-clean.
     """
-    ws1_perm_raw = sorted({str(n) for n in early_ws1}, key=int)
+    ws1_end = sorted({str(n) for n in early_ws1}, key=int)
     ws2_end = sorted({str(n) for n in early_ws2}, key=int)
-    early_s1_set = (set(early_alloc) - set(ws2_end)) | set(ws1_perm_raw)
+    ws2_end_set = set(ws2_end)
+    early_s1_set = (set(early_alloc) - ws2_end_set) | set(ws1_end)
     early_s2_set = set(early_alloc)
-    c2_set = set(camp_trees[2])
 
     def _camp_s1_ok(node_set: set[str]) -> bool:
         rep = v4r.audit_attribute_node_hygiene(node_set, tg.adj, RAW_NODES, root=DUELIST_ROOT)
@@ -663,6 +671,16 @@ def _plan_campaign_weapon_sets(
             return False
         bad = set(rep.dead_end_attrs) | set(rep.zero_notable_sub_attrs)
         return bad.issubset(early_s2_set)
+
+    def _is_connected(node_set: set[str]) -> bool:
+        vis = {DUELIST_ROOT}
+        q = [DUELIST_ROOT]
+        for u in q:
+            for nb in tg.adj.get(u, ()):
+                if nb in node_set and nb not in vis:
+                    vis.add(nb)
+                    q.append(nb)
+        return len(vis - {DUELIST_ROOT}) == len(node_set - {DUELIST_ROOT})
 
     def _connected_ws1_prefix(base_set: set[str], ws1_full_pool: list[str], k_want: int) -> list[str]:
         if k_want <= 0 or not ws1_full_pool:
@@ -681,64 +699,93 @@ def _plan_campaign_weapon_sets(
                         return sorted(picked, key=int)
         return sorted(picked, key=int)
 
-    # Prefer a connected <=6-node prefix of Early's actual WS1 so Act 6 -> Early drops 0 WS1 nodes!
-    e_prefix_6 = _connected_ws1_prefix(c2_set, ws1_perm_raw, min(6, len(ws1_perm_raw)))
-    if len(e_prefix_6) >= 1 and _camp_s1_ok(c2_set | set(e_prefix_6)):
-        ws1_perm = list(e_prefix_6)
-    elif len(ws1_perm_raw) <= 6 and any(nb in c2_set for u in ws1_perm_raw for nb in tg.adj.get(u, ())):
-        ws1_perm = list(ws1_perm_raw)
-    else:
-        ws1_perm = v4r.find_connected_ws1_clear_6(c2_set, set(early_alloc), DUELIST_ROOT, tg)
-    ws1_attach_prot = {nb for u in ws1_perm for nb in tg.adj.get(u, ()) if nb in c2_set}
     ws1_by_stage: dict[int, list[str]] = {}
     ws2_by_stage: dict[int, list[str]] = {}
     prev_shared = set(camp_trees[1])
     prev_ws1: set[str] = set()
+    prev_ws2: set[str] = set()
 
     for s_c in range(2, 7):
         c_set = set(camp_trees[s_c])
-        camp_js_prot = {n for n in c_set if RAW_NODES.get(n, {}).get("isJewelSocket")}
-        prot_sc = ws1_attach_prot | prev_shared | camp_js_prot
-        chosen_ws1: list[str] = []
-        chosen_ws2: list[str] = []
+        # Eligible WS2 nodes in Act s_c: strictly inside Early's WS2, never previously shared, preserving prev_ws2!
+        avail_w2 = sorted((c_set & ws2_end_set) - prev_shared, key=int)
+        # Peel leaves from avail_w2 (highest dist from root first) so sh_try = c_set - w2_try stays connected!
+        dist_r: dict[str, int] = {DUELIST_ROOT: 0}
+        q_d = [DUELIST_ROOT]
+        for u in q_d:
+            for nb in sorted(tg.adj.get(u, ()), key=int):
+                if nb in c_set and nb not in dist_r:
+                    dist_r[nb] = dist_r[u] + 1
+                    q_d.append(nb)
+        # Build nested valid WS2 candidate subsets `prev_ws2 <= w2_cand <= avail_w2` keeping `c_set - w2_cand`
+        # connected AND never severing any non-WS2 node in future acts `sf in s_c..6`.
+        future_non_ws2_ok = [set(camp_trees[sf]) - (set(camp_trees[sf]) & ws2_end_set) for sf in range(s_c + 1, 7)]
+        w2_ordered_add = sorted([n for n in avail_w2 if n not in prev_ws2], key=lambda x: (-dist_r.get(x, 0), int(x)))
+        # Any new `avail_w2` node whose ONLY path to DUELIST_ROOT passes through `prev_ws2` MUST also be placed in
+        # `cur_w2` (mandatory WS2 subtree behind `prev_ws2`, zero reassignments!).
+        cur_w2 = set(prev_ws2)
+        if cur_w2:
+            sh_base = c_set - cur_w2
+            vis_sh = {DUELIST_ROOT}
+            q_sh = [DUELIST_ROOT]
+            for u in q_sh:
+                for nb in sorted(tg.adj.get(u, ()), key=int):
+                    if nb in sh_base and nb not in vis_sh:
+                        vis_sh.add(nb)
+                        q_sh.append(nb)
+            unreach_sh = sh_base - vis_sh
+            if unreach_sh and unreach_sh.issubset(set(avail_w2)):
+                cur_w2 |= unreach_sh
+        valid_w2_by_k: dict[int, list[str]] = {}
         if (
-            len(ws2_end) == len(ws1_perm)
-            and set(ws2_end).issubset(c_set)
-            and not (prev_shared & set(ws2_end))
-            and prev_ws1.issubset(set(ws1_perm))
-            and _camp_s1_ok((c_set - set(ws2_end)) | set(ws1_perm))
+            _is_connected(c_set - cur_w2)
+            and all(_is_connected(fnw) for fnw in future_non_ws2_ok)
+            and _camp_s2_ok(c_set - cur_w2)
         ):
-            chosen_ws1, chosen_ws2 = list(ws1_perm), list(ws2_end)
-        else:
-            for k_try in range(len(ws1_perm), max(1, len(prev_ws1)) - 1, -1):
-                try:
-                    w2_try = v4r._pick_attr_clean_ws2_leaves(
-                        camp_trees[s_c], k_try, DUELIST_ROOT, tg, prot_sc, set(ws2_end)
-                    )
-                except AssertionError:
-                    continue
-                sh_try = c_set - set(w2_try)
-                w1_seed = sorted(prev_ws1, key=int)
-                if len(w1_seed) == k_try:
-                    w1_try = w1_seed
-                else:
-                    extra = _connected_ws1_prefix(
-                        sh_try | set(w1_seed), [n for n in ws1_perm if n not in prev_ws1], k_try - len(w1_seed)
-                    )
-                    w1_try = sorted(set(w1_seed) | set(extra), key=int)
-                if (
-                    len(w1_try) == k_try
-                    and prev_ws1.issubset(set(w1_try))
-                    and _camp_s2_ok(sh_try)
-                    and _camp_s1_ok(sh_try | set(w1_try))
-                ):
-                    chosen_ws1, chosen_ws2 = w1_try, w2_try
-                    break
-        assert chosen_ws1 and len(chosen_ws1) == len(chosen_ws2), f"Act {s_c}: could not find Attribute-clean WS split!"
+            valid_w2_by_k[len(cur_w2)] = sorted(cur_w2, key=int)
+        for cand_n in w2_ordered_add:
+            if cand_n in cur_w2:
+                continue
+            trial_w2 = cur_w2 | {cand_n}
+            sh_trial = c_set - trial_w2
+            if _is_connected(sh_trial) and _camp_s2_ok(sh_trial):
+                cur_w2 = trial_w2
+                valid_w2_by_k[len(cur_w2)] = sorted(cur_w2, key=int)
+
+        chosen_ws1: list[str] = sorted(prev_ws1, key=int)
+        chosen_ws2: list[str] = sorted(prev_ws2, key=int)
+        max_k = min(len(ws1_end), max(valid_w2_by_k.keys(), default=len(prev_ws2)))
+        for k_try in range(max_k, len(prev_ws1) - 1, -1):
+            w2_try = valid_w2_by_k.get(k_try)
+            if w2_try is None:
+                continue
+            sh_try = c_set - set(w2_try)
+            if k_try == len(prev_ws1):
+                w1_try = sorted(prev_ws1, key=int)
+            else:
+                extra = _connected_ws1_prefix(
+                    sh_try | prev_ws1, [n for n in ws1_end if n not in prev_ws1], k_try - len(prev_ws1)
+                )
+                w1_try = sorted(prev_ws1 | set(extra), key=int)
+            if (
+                len(w1_try) == k_try
+                and prev_ws1.issubset(set(w1_try))
+                and prev_ws2.issubset(set(w2_try))
+                and _camp_s2_ok(sh_try)
+                and _camp_s1_ok(sh_try | set(w1_try))
+            ):
+                chosen_ws1, chosen_ws2 = w1_try, w2_try
+                break
+
+        assert len(chosen_ws1) == len(chosen_ws2), (
+            f"Act {s_c}: unbalanced WS split {len(chosen_ws1)} vs {len(chosen_ws2)}"
+        )
+        assert prev_ws1.issubset(set(chosen_ws1)) and prev_ws2.issubset(set(chosen_ws2))
         ws1_by_stage[s_c] = chosen_ws1
         ws2_by_stage[s_c] = chosen_ws2
         prev_shared = c_set - set(chosen_ws2)
         prev_ws1 = set(chosen_ws1)
+        prev_ws2 = set(chosen_ws2)
     return ws1_by_stage, ws2_by_stage
 
 
@@ -924,6 +971,21 @@ def plan_per_stage_travel_maps(
             if all(_stage_sets_legal(s, trial[s]) for s in camp_snums) and _transitions_legal(trial):
                 maps_by_snum = trial
                 break
+
+    # 2b. Eliminate unnecessary Early (stage 7) travel flips that are immediately undone at Mid (stage 8)
+    # whenever keeping the Act 6 == Mid attribute on Early remains 100% legal on both weapon sets!
+    if 6 in maps_by_snum and 7 in maps_by_snum and 8 in maps_by_snum:
+        t6, t7, t8 = maps_by_snum[6], maps_by_snum[7], maps_by_snum[8]
+        w2_7 = ws2_by_snum.get(7, set())
+        for k_rev in sorted(set(t6) & set(t7) & set(t8), key=int):
+            if t6[k_rev] == t8[k_rev] and t7[k_rev] != t6[k_rev]:
+                if t6[k_rev] in ("dex", "int") and k_rev in w2_7:
+                    continue
+                trial_maps = {s: dict(m) for s, m in maps_by_snum.items()}
+                trial_maps[7][k_rev] = t6[k_rev]
+                if _stage_sets_legal(7, trial_maps[7]) and _transitions_legal(trial_maps):
+                    maps_by_snum = trial_maps
+                    t7 = maps_by_snum[7]
 
     for snum in snums:
         if snum <= 6:
@@ -1472,6 +1534,13 @@ def stage_skill_bar(
             hob_sups_e.append("Vitality I")
         if use_clar1_e:
             hob_sups_e.append("Clarity I")
+        rot_flags_e = (end_result.get("manual_actions", {}).get("rotation_flags", {})) if end_result is not None else {}
+        use_bb_e = bool(rot_flags_e.get("use_bloodied_blade", True))
+        use_ss_e = bool(rot_flags_e.get("use_sand_scour", True))
+        use_sm_e = bool(rot_flags_e.get("use_smark", True))
+        use_sb_e = bool(rot_flags_e.get("use_sandblast", True))
+        use_ic_e = bool(rot_flags_e.get("use_icry", True))
+        use_wb_e = ("War Banner" in act_sp_e) if act_sp_e else bool(rot_flags_e.get("use_war_banner", True))
         bar_e: list[tuple[str, list[str], str]] = [
             (
                 "Worldcutter",
@@ -1481,52 +1550,74 @@ def stage_skill_bar(
             (
                 "Cyclone",
                 e_cyc,
-                "<green>{兩套皆開（套裝 I 清怪／套裝 II 王戰）：}刷圖吃套裝 I「武器專精：精確」（-20% 移動施放懲罰）與清怪天賦；王戰鎖套裝 II 轉 1 秒疊滿 8 連擊並抽出穿刺。"
+                "<green>{兩套皆開（套裝 I 清怪／套裝 II 王戰）：}刷圖按住旋風斬吃套裝 I「武器專精：精確」（-20% 移動施放懲罰）與清怪範圍／移速天賦；王戰鎖套裝 II 疊滿 8 連擊並抽出穿刺。"
                 if e_clr_ws1
                 else "<green>{兩套皆開（清怪與王戰疊連擊）：}王戰鎖套裝 II 轉 1 秒疊滿 8 連擊並抽出穿刺。",
             ),
-            (
-                "Bloodied Blade",
-                e_bb,
-                "<orange>{血腥姿態：}進入血腥姿態讓旋風斬發射血波浪"
-                + ("，並以開放性傷口令流血目標承受 +15% 物理傷害。" if "Open Wound" in e_bb else "。"),
-            ),
-            (
-                "Sand Scour",
-                e_ss,
-                "<rgb(110, 195, 255)>{沙戮姿態（3 個沙盤）：}滅世天切蓄力前施放。",
-            ),
+        ]
+        if use_bb_e:
+            bar_e.append(
+                (
+                    "Bloodied Blade",
+                    e_bb,
+                    "<orange>{血腥姿態：}進入血腥姿態讓旋風斬發射血波浪"
+                    + ("，並以開放性傷口令流血目標承受 +15% 物理傷害。" if "Open Wound" in e_bb else "。"),
+                )
+            )
+        if use_ss_e:
+            bar_e.append(
+                (
+                    "Sand Scour",
+                    e_ss,
+                    "<rgb(110, 195, 255)>{沙戮姿態（3 個沙盤）：}滅世天切蓄力前施放。",
+                )
+            )
+        bar_e.append(
             (
                 "Rending Dash",
                 e_rd,
                 "<green>{位移清怪：}綁套裝 I 搭配清怪天賦快速銜接怪群。",
-            ),
-            (
-                "Infernal Cry",
-                e_icry,
-                "<orange>{打王賦能：}每輪滅世天切穩定賦能並補充額外火焰傷害。",
-            ),
-            (
-                "Sandblast",
-                e_sb,
-                "<orange>{100 榮耀技能：}20% 品質延長沙盤持續時間至 13 秒。",
-            ),
-            (
-                "Sniper's Mark",
-                ["Cooldown Recovery II", "Efficiency II"],
-                "<rgb(110, 195, 255)>{打王印記（停在 12 等）：}暴擊回滿 3 顆狂怒球。",
-            ),
+            )
+        )
+        if use_ic_e:
+            bar_e.append(
+                (
+                    "Infernal Cry",
+                    e_icry,
+                    "<orange>{打王賦能：}冷卻好即施放，穩定賦能滅世天切並補充額外火焰傷害。",
+                )
+            )
+        if use_sb_e:
+            bar_e.append(
+                (
+                    "Sandblast",
+                    e_sb,
+                    "<orange>{100 榮耀技能：}滿 100 榮耀召喚環繞沙盤持續輸出。",
+                )
+            )
+        if use_sm_e:
+            bar_e.append(
+                (
+                    "Sniper's Mark",
+                    ["Cooldown Recovery II", "Efficiency II"],
+                    "<rgb(110, 195, 255)>{打王印記（停在 12 等）：}暴擊回滿 3 顆狂怒球。",
+                )
+            )
+        bar_e.append(
             (
                 "Herald of Blood",
                 hob_sups_e,
                 "<orange>{30 精魂（20% 品質 19% 失血爆炸）：}清怪補刀並常駐提升流血幅度，不會自我連鎖。",
-            ),
-            (
-                "War Banner",
-                e_wb,
-                "<rgb(110, 195, 255)>{27 精魂（20% 品質）：}滿 100 榮耀插旗，+25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
-            ),
-        ]
+            )
+        )
+        if use_wb_e:
+            bar_e.append(
+                (
+                    "War Banner",
+                    e_wb,
+                    "<rgb(110, 195, 255)>{27 精魂（20% 品質）：}滿 100 榮耀插旗，+25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
+                )
+            )
         if "Herald of Ash" in act_sp_e:
             bar_e.append(
                 (
@@ -1536,11 +1627,12 @@ def stage_skill_bar(
                 )
             )
         if "Berserk" in act_sp_e:
+            max_rage_e = int(end_result["offense"]["max_rage"]) if end_result is not None else 30
             bar_e.append(
                 (
                     "Berserk",
                     ["Precision I"] if use_prec1_e else [],
-                    f"<orange>{{{40 if use_prec1_e else 30} 精魂（20% 品質 +10% 盛怒效果）：}}放大盛怒攻擊傷害加成。",
+                    f"<orange>{{{40 if use_prec1_e else 30} 精魂（20% 品質 +10% 盛怒效果，上限 {max_rage_e} 層盛怒）：}}放大盛怒攻擊傷害加成。",
                 )
             )
         return bar_e
@@ -1614,47 +1706,73 @@ def stage_skill_bar(
         hob_sups.append("Vitality I")
     if use_clar1:
         hob_sups.append("Clarity I")
+    rot_flags = (end_result.get("manual_actions", {}).get("rotation_flags", {})) if end_result is not None else {}
+    use_bb = bool(rot_flags.get("use_bloodied_blade", True))
+    use_ss = bool(rot_flags.get("use_sand_scour", True))
+    use_sm = bool(rot_flags.get("use_smark", True))
+    use_sb = bool(rot_flags.get("use_sandblast", True))
+    use_ic = bool(rot_flags.get("use_icry", True))
+    use_wb = ("War Banner" in act_sp_gems) if act_sp_gems else bool(rot_flags.get("use_war_banner", True))
     bar_out: list[tuple[str, list[str], str]] = [
         ("Worldcutter", wc_sups, wc_note),
         (
             "Cyclone",
             cyc_sups,
-            "<green>{兩套皆開（套裝 I 清怪／套裝 II 疊連擊拔穿刺）：}刷圖用套裝 I 吃「武器專精：精確」（-20% 移動施放懲罰）與清怪移速天賦；王戰鎖套裝 II 零切武疊連擊與拔穿刺。"
+            "<green>{兩套皆開（套裝 I 清怪／套裝 II 疊連擊拔穿刺）：}刷圖按住旋風斬吃套裝 I「武器專精：精確」（-20% 移動施放懲罰）與清怪範圍／移速天賦；王戰鎖套裝 II 零切武疊連擊與拔穿刺。"
             if clr_ws1_end
             else "<green>{兩套皆開（清怪與王戰拔穿刺）：}王戰鎖套裝 II 零切武，疊滿 8 連擊並抽出所有穿刺。",
         ),
-        (
-            "Bloodied Blade",
-            bb_sups,
-            "<orange>{血腥姿態：}強化浴血之刃並維持血波浪"
-            + ("；串「開放性傷口」令流血頭目承受 +15% 全部來源物理傷害。" if "Open Wound" in bb_sups else "。"),
-        ),
-        (
-            "Sand Scour",
-            ss_sups,
-            "<rgb(110, 195, 255)>{沙戮姿態（3 個沙盤，20% 品質 +30% 暈眩）：}滅世天切蓄力前施放，延長沙暴衝擊。",
-        ),
+    ]
+    if use_bb:
+        bar_out.append(
+            (
+                "Bloodied Blade",
+                bb_sups,
+                "<orange>{血腥姿態：}強化浴血之刃並維持血波浪"
+                + ("；串「開放性傷口」令流血頭目承受 +15% 全部來源物理傷害。" if "Open Wound" in bb_sups else "。"),
+            )
+        )
+    if use_ss:
+        bar_out.append(
+            (
+                "Sand Scour",
+                ss_sups,
+                "<rgb(110, 195, 255)>{沙戮姿態（3 個沙盤，20% 品質 +30% 暈眩）：}滅世天切蓄力前施放，延長沙暴衝擊。",
+            )
+        )
+    bar_out.append(
         (
             "Rending Dash",
             rd_sups,
-            "<green>{位移清怪：}綁套裝 I 搭配清怪移速天賦快速銜接怪群。",
-        ),
-        (
-            "Infernal Cry",
-            icry_sups,
-            "<orange>{打王賦能：}穩定賦能每輪滅世天切並提供額外火焰傷害"
-            + ("，串「狂怒戰吼」額外補充盛怒。" if "Raging Cry" in icry_sups else "。"),
-        ),
-        (
-            "Sandblast",
-            sb_sups,
-            "<orange>{100 榮耀技能（20% 品質 13 秒）：}召喚環繞沙盤持續輸出並抽取穿刺。",
-        ),
-        (
-            "Sniper's Mark",
-            ["Cooldown Recovery II"],
-            "<rgb(110, 195, 255)>{打王印記（停在 12 等）：}暴擊獲高額暴傷並回滿 3 顆狂怒球。",
-        ),
+            "<green>{位移清怪：}綁套裝 I 搭配清怪範圍與移速天賦快速銜接怪群。",
+        )
+    )
+    if use_ic:
+        bar_out.append(
+            (
+                "Infernal Cry",
+                icry_sups,
+                "<orange>{打王賦能：}冷卻好即施放，穩定賦能滅世天切並提供額外火焰傷害"
+                + ("，串「狂怒戰吼」額外補充盛怒。" if "Raging Cry" in icry_sups else "。"),
+            )
+        )
+    if use_sb:
+        bar_out.append(
+            (
+                "Sandblast",
+                sb_sups,
+                "<orange>{100 榮耀技能（20% 品質 13 秒）：}滿 100 榮耀召喚環繞沙盤持續輸出並抽取穿刺。",
+            )
+        )
+    if use_sm:
+        bar_out.append(
+            (
+                "Sniper's Mark",
+                ["Cooldown Recovery II"],
+                "<rgb(110, 195, 255)>{打王印記（停在 12 等）：}暴擊獲高額暴傷並回滿 3 顆狂怒球。",
+            )
+        )
+    bar_out.append(
         (
             "Herald of Blood",
             hob_sups,
@@ -1665,18 +1783,21 @@ def stage_skill_bar(
                 if use_vit1
                 else "<orange>{30 精魂（20% 品質 19% 失血爆炸）：}清怪補刀並常駐提升流血幅度，不會自我連鎖。"
             ),
-        ),
-        (
-            "War Banner",
-            wb_sups,
-            "<rgb(110, 195, 255)>{27 精魂（20% 品質）：}"
-            + (
-                "串「德瑞索的熱情」使所需榮耀減半至 50，大幅加快首旗落地與常駐覆蓋，+25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。"
-                if "Daresso's Passion" in wb_sups
-                else "滿 100 榮耀插旗，+25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。"
-            ),
-        ),
-    ]
+        )
+    )
+    if use_wb:
+        bar_out.append(
+            (
+                "War Banner",
+                wb_sups,
+                "<rgb(110, 195, 255)>{27 精魂（20% 品質）：}"
+                + (
+                    "串「德瑞索的熱情」使所需榮耀減半至 50，大幅加快首旗落地與常駐覆蓋，+25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。"
+                    if "Daresso's Passion" in wb_sups
+                    else "滿 100 榮耀插旗，+25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。"
+                ),
+            )
+        )
     if include_hoa:
         bar_out.append(
             (
@@ -2534,14 +2655,14 @@ def assert_stage_legal(
 ) -> tuple[int, tuple[int, int, int]]:
     max_sups = 2 if stage_num == 1 else (3 if stage_num in (2, 3) else (4 if stage_num <= 6 else 5))
     seen_lineage: set[str] = set()
-    base_sp_used = sum(
+    total_sp_planned = sum(
         (27 if (sk == "War Banner" and stage_num >= 7) else 30)
         for sk, _, _ in sbar
         if sk in ("Herald of Blood", "Herald of Ash", "War Banner", "Berserk")
-    )
+    ) + sum(GEM_INFO[sn].get("add_res", 0) for _, sups_i, _ in sbar for sn in sups_i)
     sp_used = 0
     for sk, sups, _ in sbar:
-        allow_empty_berserk = (sk == "Berserk") and (sp_cap - base_sp_used < 10)
+        allow_empty_berserk = (sk == "Berserk") and (sp_cap - total_sp_planned < 10)
         assert len(sups) >= 1 or allow_empty_berserk, f"Stage {stage_num} {sk} has EMPTY support list!"
         assert len(sups) <= max_sups, f"Stage {stage_num} {sk} has {len(sups)} supports > cap {max_sups}"
         if sk in ("Herald of Blood", "Herald of Ash", "Berserk"):
@@ -2900,8 +3021,8 @@ def _make_pob_stage_spec(
         for anid, eff_id in exp3.ASC_VARIANT_EFFECTS.get("Duelist1", [])
         if str(anid) in export_asc
     ]
-    ws1_full_xml = sorted(set(ws1_nodes) | ({ws1_mastery_nid} if (ws1_mastery_nid and ws1_nodes) else set()), key=int)
-    ws2_full_xml = sorted(set(ws2_nodes) | ({ws2_mastery_nid} if (ws2_mastery_nid and ws2_nodes) else set()), key=int)
+    ws1_full_xml = sorted(set(ws1_nodes) | ({ws1_mastery_nid} if (ws1_mastery_nid and snum >= 2) else set()), key=int)
+    ws2_full_xml = sorted(set(ws2_nodes) | ({ws2_mastery_nid} if (ws2_mastery_nid and snum >= 2) else set()), key=int)
     all_nodes = sorted(set(alloc_nodes) | set(disc_list) | set(ws1_nodes) | set(export_asc), key=int)
     return SE.PobStageSpec(
         title=f"{sname} (Lv{clv}, {pts} pts)",
@@ -3714,7 +3835,7 @@ def sync_endgame_with_monotonic_travel(
             k_phys = 15.0 if "49874" in asc_n else 0.0
             a_life = 200.0 if "49874" in asc_n else 0.0
             d_style = str(raw_t.get("defensive_style") or "bait_and_switch")
-            f_years = str(raw_t.get("formative_years") or "iron_will")
+            f_years = str(raw_t.get("formative_years") or "pit_fighter")
 
         sp_pre = str(raw_t.get("spirit_preset") or "")
         heralds_map = {
@@ -3727,8 +3848,13 @@ def sync_endgame_with_monotonic_travel(
             "hob_wb_vit1": ("Herald of Blood",),
             "hob_wb_berserk_vit1": ("Herald of Blood",),
             "hob_wb_berserk_vit2": ("Herald of Blood",),
+            "hob_berserk_prec1": ("Herald of Blood",),
+            "hob_berserk_vit2": ("Herald of Blood",),
+            "hob_vit2": ("Herald of Blood",),
+            "hob_clarity1_vit1": ("Herald of Blood",),
         }
         heralds_t = heralds_map.get(sp_pre, maa_v6.heralds)
+        rot_f = (raw_t.get("manual_actions") or {}).get("rotation_flags") or {}
 
         return dataclasses.replace(
             maa_v6,
@@ -3744,6 +3870,11 @@ def sync_endgame_with_monotonic_travel(
             spirit_preset=sp_pre or None,
             heralds=heralds_t,
             use_her_decl=False,
+            use_icry=bool(rot_f.get("use_icry", True)),
+            use_sandblast=bool(rot_f.get("use_sandblast", True)),
+            use_bloodied_blade=bool(rot_f.get("use_bloodied_blade", True)),
+            use_sand_scour=bool(rot_f.get("use_sand_scour", True)),
+            use_smark=bool(rot_f.get("use_smark", True)),
             v7_maa_supports=is_v7,
             boss_all_ws2=True,
             cc2_dist_m=1.25,
@@ -3903,6 +4034,47 @@ def canonical_pob_gameplay_sha256(pob_xml: str) -> str:
     return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()
 
 
+def verify_campaign_xml_zero_ws_reassignments(pob_xml: str) -> None:
+    """Validate exported PoB2 XML `<Tree><Spec>` stages 1..6 have ZERO weapon-set reassignments across Acts 1->6."""
+    import xml.etree.ElementTree as _ET
+
+    root = _ET.fromstring(pob_xml)
+    specs = root.findall("./Tree/Spec")
+    assert len(specs) >= 6, f"Expected >=6 campaign Specs in PoB2 XML, got {len(specs)}"
+    prev_bucket: dict[str, str] | None = None
+    for act_idx in range(1, 7):
+        sp = specs[act_idx - 1]
+        base_nodes = {n.strip() for n in (sp.attrib.get("nodes") or "").split(",") if n.strip()}
+        ws1_el = sp.find("WeaponSet1")
+        ws2_el = sp.find("WeaponSet2")
+        w1_nodes = {
+            n.strip()
+            for n in ((ws1_el.attrib.get("nodes") if ws1_el is not None else "") or "").split(",")
+            if n.strip()
+        }
+        w2_nodes = {
+            n.strip()
+            for n in ((ws2_el.attrib.get("nodes") if ws2_el is not None else "") or "").split(",")
+            if n.strip()
+        }
+        cur_bucket: dict[str, str] = {}
+        for nid in (base_nodes | w1_nodes | w2_nodes) - {DUELIST_ROOT}:
+            if nid in w1_nodes:
+                cur_bucket[nid] = "ws1"
+            elif nid in w2_nodes:
+                cur_bucket[nid] = "ws2"
+            else:
+                cur_bucket[nid] = "shared"
+        if prev_bucket is not None:
+            moved = [
+                (nid, prev_bucket[nid], cur_bucket[nid])
+                for nid in sorted(set(prev_bucket) & set(cur_bucket), key=int)
+                if prev_bucket[nid] != cur_bucket[nid]
+            ]
+            assert not moved, f"Exported PoB2 XML Act {act_idx - 1}->Act {act_idx} has WS reassignments: {moved}"
+        prev_bucket = cur_bucket
+
+
 def verify_exported_pob_ehp(
     pob_xml: str,
     *,
@@ -3911,10 +4083,13 @@ def verify_exported_pob_ehp(
     est_chase: float,
     require_live_pob: bool,
     is_production_results: bool = False,
+    results_path: pathlib.Path | None = None,
 ) -> dict[str, float]:
     """Enforce Late TotalEHP >= 12000.0 and Chase TotalEHP > 15000.0 on exported PoB2 XML before live publish.
 
-    - Calls production `sebbuild_poe2.core.pob_ehp.assert_pob_ehp` whenever `SEBBUILD_POB2_SRC` is configured.
+    - Calls production `sebbuild_poe2.core.pob_ehp.assert_pob_ehp` whenever `SEBBUILD_POB2_SRC` is configured,
+      and atomically persists refreshed `pob2_verified_ehp` (bound to `canonical_pob_gameplay_sha256`) back
+      to `results_path` so subsequent offline CI `--no-upload` rebuilds pass without manual JSON injection.
     - When `SEBBUILD_POB2_SRC` is absent: blocks live publish (`require_live_pob=True`), while offline CI
       (`--no-upload`) verifies `saved_all["pob2_verified_ehp"]` bound to exact `canonical_pob_gameplay_sha256(pob_xml)`.
     """
@@ -3923,7 +4098,31 @@ def verify_exported_pob_ehp(
     has_pob_env = bool(os.environ.get("SEBBUILD_POB2_SRC", "").strip())
     if has_pob_env:
         measured = _pob_ehp.assert_pob_ehp(pob_xml)
-        return {"late": float(measured["late"]), "chase": float(measured["chase"])}
+        late_v = float(measured["late"])
+        chase_v = float(measured["chase"])
+        verified_rec = {
+            "late": late_v,
+            "chase": chase_v,
+            "gameplay_sha256": canonical_pob_gameplay_sha256(pob_xml),
+            "pob2_version": "0.26.0",
+            "config": "default Average luck (EHPUnluckyWorstOf=1), Pinnacle Boss",
+        }
+        prev_rec = saved_all.get("pob2_verified_ehp")
+        saved_all["pob2_verified_ehp"] = verified_rec
+        if results_path is not None and results_path.exists() and prev_rec != verified_rec:
+            rp = pathlib.Path(results_path)
+            payload = json.dumps(saved_all, indent=2)
+            fd, tmp_name = tempfile.mkstemp(prefix=f".{rp.name}.", suffix=".tmp", dir=str(rp.parent))
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                    fh.write(payload)
+                os.chmod(tmp_name, 0o644)
+                os.replace(tmp_name, rp)
+            except Exception:
+                if os.path.exists(tmp_name):
+                    os.unlink(tmp_name)
+                raise
+        return {"late": late_v, "chase": chase_v}
 
     if require_live_pob:
         raise RuntimeError(
@@ -4045,7 +4244,7 @@ def main() -> None:
             camp_trees[2],
             None,
             None,
-            "<rgb(255, 220, 110)>{任務選擇：}卡巴拉部落聖物。\n<green>{清怪：}風切突刺 → 浴血之刃 → 旋風斬＋鮮血之捷。",
+            "<rgb(255, 220, 110)>{任務選擇：}卡巴拉部落聖物。\n<green>{清怪：}風切突刺移動＋按住旋風斬＋鮮血之捷（零繁瑣前置）。",
         ),
         (
             3,
@@ -4101,7 +4300,7 @@ def main() -> None:
             camp_trees[6],
             None,
             None,
-            "<green>{清怪：}風切突刺 → 浴血之刃 → 旋風斬＋鮮血之捷。",
+            "<green>{清怪：}風切突刺移動＋按住旋風斬＋鮮血之捷。\n<orange>{打王：}旋風斬疊 8 連擊 → 煉獄戰吼 → 戰爭之旗 → 滅世天切。",
         ),
         (
             7,
@@ -4143,7 +4342,7 @@ def main() -> None:
             L["alloc_nodes"],
             L,
             L["gear_summary"],
-            "<orange>{打王：}浴血之刃上開放性傷口 → 旋風斬疊 8 連擊 → 沙塵斬 → 煉獄戰吼 → 狙擊者印記 → 滅世天切蓄滿釋放。",
+            "<green>{清怪：}武器組 I 按住旋風斬＋風切突刺（單鍵清圖）。\n<orange>{打王：}旋風斬疊 8 連擊 → 煉獄戰吼 → 戰爭之旗 → 滅世天切蓄滿釋放。",
         ),
         (
             10,
@@ -4157,7 +4356,7 @@ def main() -> None:
             C["alloc_nodes"],
             C,
             C["gear_summary"],
-            "<orange>{打王：}浴血之刃上開放性傷口 → 旋風斬疊 8 連擊 → 沙塵斬 → 煉獄戰吼 → 狙擊者印記 → 滅世天切終局頂配。",
+            "<green>{清怪：}武器組 I 按住旋風斬＋風切突刺（單鍵清圖）。\n<orange>{打王：}旋風斬疊 8 連擊 → 煉獄戰吼 → 沙暴斬（榮耀）→ 滅世天切終局頂配。",
         ),
     ]
 
@@ -4309,7 +4508,7 @@ def main() -> None:
             }
         )
 
-    # Hard export gate: verify COMPLETE-ALLOCATION respec (shared | ws1 | ws2 | disc + retained travel flips)
+    # Hard export gate: verify COMPLETE-ALLOCATION respec (shared | ws1 | ws2 | disc | asc + retained travel flips)
     # against core.mechanics.STAGE_RESPEC_LIMITS across EVERY consecutive stage transition before writing artifacts!
     for _idx_sb in range(len(stage_built) - 1):
         _sa, _sb = stage_built[_idx_sb], stage_built[_idx_sb + 1]
@@ -4321,6 +4520,8 @@ def main() -> None:
             next_ws1=_sb["ws1_nodes"],
             prev_disc=_sa["disconnected_nodes"],
             next_disc=_sb["disconnected_nodes"],
+            prev_asc=_sa["asc_nodes"],
+            next_asc=_sb["asc_nodes"],
             prev_travel=_sa["travel_allocs"],
             next_travel=_sb["travel_allocs"],
         )
@@ -4358,6 +4559,7 @@ def main() -> None:
         validate=True,
     )
     pob_xml = _inject_pob2_campaign_config(pob_xml, karui_lesson=eff_karui)
+    verify_campaign_xml_zero_ws_reassignments(pob_xml)
     # Hard PoB2 TotalEHP export gate BEFORE live poe.ninja publish or writing outputs!
     want_upload = "--no-upload" not in sys.argv
     is_prod_res = pathlib.Path(V4_RES_PATH).resolve() == pathlib.Path(_P.MAA_RESULTS_JSON).resolve()
@@ -4368,6 +4570,7 @@ def main() -> None:
         est_chase=float(C["defenses"].get("pob_total_ehp_est", 0.0)),
         require_live_pob=want_upload,
         is_production_results=is_prod_res,
+        results_path=pathlib.Path(V4_RES_PATH),
     )
     print(
         f"  [POB2-EHP-GATE] PASS | Late={verified_ehp['late']:.3f} (>=12000) | Chase={verified_ehp['chase']:.3f} (>15000)",

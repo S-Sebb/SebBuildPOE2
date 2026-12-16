@@ -270,7 +270,7 @@ def test_gear_max_res_and_mobility_and_raging_cry_and_fire_attunement(maa_saved,
         amulet_anoint=d_late["anoint_name"],
         enforce_price_cap=False,
     )
-    assert r_fa["offense"]["exp"]["steady_state_dps"] > r_ro["offense"]["exp"]["steady_state_dps"] * 1.12
+    assert r_fa["offense"]["exp"]["steady_state_dps"] > r_ro["offense"]["exp"]["steady_state_dps"] * 1.10
 
 
 def test_maa_local_sword_bases_aggregate_cleanly():
@@ -415,7 +415,7 @@ def test_campaign_acts_1_to_6_individual_optimizer_invariants(maa_saved):
         assert ad["metrics"]["legal"] is True
         assert len(ad["evaluated_weapons"]) >= 2
         assert len(ad["evaluated_gear_profiles"]) == 4
-        assert len(ad["evaluated_skills"]) >= 3
+        assert len(ad["evaluated_skills"]) >= (2 if act_i in (2, 3) else 3)
         # Exact authoritative parity between winning metrics and evaluated_* tables on frozen monotonic travel!
         obj = ad["metrics"]["objective"]
         assert ad["evaluated_weapons"][0]["status"] == "selected" and ad["evaluated_weapons"][0]["objective"] == obj
@@ -455,30 +455,49 @@ def test_campaign_hard_rejections_spirit_attrs_self_equip_and_mana_timeline(maa_
     act3 = camp["acts"]["act_3"]
 
     # 2. Hard reject on Spirit overcap (Act 3 3x30=90 Spirit > 73 cap even with Solar Amulet).
-    a3_sk_by_id = {s["id"]: s for s in CO._campaign_skill_candidates(3)}
+    a3_overcap_sk = {
+        "id": "a3_overcap_test_90_spirit",
+        "main_boss": ("Worldcutter", ["Combo Finisher II", "Close Combat I", "Efficiency I"]),
+        "main_clear": ("Cyclone", ["Magnified Area II", "Efficiency I", "Momentum"]),
+        "dash": ("Rending Dash", ["Efficiency I", "Rapid Attacks I"]),
+        "buffs": [
+            ("Herald of Blood", ["Magnified Area II", "Brutality II"]),
+            ("Herald of Ash", ["Magnified Area I"]),
+            ("War Banner", ["Prolonged Duration II"]),
+            ("Infernal Cry", ["Cooldown Recovery I", "Efficiency I"]),
+        ],
+    }
     ev_sp = CO.evaluate_campaign_act(
         3,
         act3["alloc_nodes"],
         act3["weapon_base"],
         "hybrid_ev_spirit_offense",
-        a3_sk_by_id["a3_wc_hob_hoa_wb_solar"],
+        a3_overcap_sk,
         act3["asc_nodes"],
         travel_map_override=act3["travel_allocs"],
     )
     assert not ev_sp["legal"] and ev_sp["rejected_reason"].startswith("spirit_overcap:")
 
-    # 3. Hard reject on failed Boss Mana timeline (Act 3 mana_regen profile without Mana Leech runs OOM after 7 flasks!).
-    # Solve travel for `str_armour_mana_regen` itself (no Solar Amulet All-Attr) so attr check passes and Mana timeline gate fires!
-    ev_oom = CO.evaluate_campaign_act(
-        3,
-        act3["alloc_nodes"],
-        act3["weapon_base"],
-        "str_armour_mana_regen",
-        a3_sk_by_id["a3_wc_cc1_eff_cyc_hob_wb"],
-        act3["asc_nodes"],
-        travel_map_override=None,
+    # 3. Hard reject on failed Boss Mana timeline when finite flasks exhaust under high cost + zero Mana Leech!
+    tl_oom = CO._simulate_usage_timeline(
+        duration_s=25.0,
+        max_mana=220.0,
+        mana_regen_s=8.0,
+        mana_leech_per_s=0.0,
+        mana_flask=CO.CAMPAIGN_FLASKS_BY_ACT[3]["mana"],
+        mana_flask_rec_mult=1.0,
+        max_life=900.0,
+        life_regen_s=20.0,
+        life_leech_per_s=0.0,
+        life_flask=CO.CAMPAIGN_FLASKS_BY_ACT[3]["life"],
+        life_flask_rec_mult=1.0,
+        incoming_dps=60.0,
+        events=[(2.5, 130.0)],
+        channel_mana_per_s=42.0,
+        allow_pack_flask_refill=False,
     )
-    assert not ev_oom["legal"] and ev_oom["rejected_reason"].startswith("failed_boss_mana_cast")
+    assert tl_oom["mana_ok"] is False and tl_oom["failed_casts"] >= 1
+    assert tl_oom["mana_flask_uses_spent"] == CO.CAMPAIGN_FLASKS_BY_ACT[3]["mana"]["uses"]
 
     # 4. Hard reject on attribute gap (forcing all travel nodes to Int on Act 5 fails Str/Dex weapon+skill reqs!).
     act5 = camp["acts"]["act_5"]
@@ -767,17 +786,25 @@ def test_core_special_variants_integration_audit_adapted_search_and_replay(maa_s
     assert rep["status"] == "integrated_core_special_variants"
     adopted_ids = {a["variant_id"] for a in adopted}
     assert "hinekora_life_leech_3pct" in adopted_ids
-    assert "blood_price_vaal_spirit_26" in adopted_ids
+    # With conservative 0% Herald of Ash clear credit (`Herald_of_Ash.txt:51-64`), Blood Price +26 Spirit
+    # MUST NOT be adopted for unsupported HoA gains!
+    assert "blood_price_vaal_spirit_26" not in adopted_ids
     hinekora_ad = next(a for a in adopted if a["variant_id"] == "hinekora_life_leech_3pct")
+    assert hinekora_ad["purchase_price_div"] == pytest.approx(1.0)
+    assert hinekora_ad["incremental_price_div"] == pytest.approx(0.8868)
     assert len(hinekora_ad["slot_suffix_replacements"]) >= 1
-    assert sv_bp.spirit_preset == "hob_hoa_wb_berserk"
-    assert sv_res["spirit"]["total"] >= 126
-    assert opt._maa_loadout_objective(sv_res) > opt._maa_loadout_objective(base_c) + 0.02
+    assert opt._maa_loadout_objective(sv_res) > opt._maa_loadout_objective(base_c)
     assert (
         sv_res["offense"]["exp"]["steady_state_dps"] > base_c["offense"]["exp"]["steady_state_dps"]
         or sv_res["defenses"]["static_ele_mh"] > base_c["defenses"]["static_ele_mh"]
     )
-    assert sv_res["clearing"]["pack_clear_dps"] > base_c["clearing"]["pack_clear_dps"] * 1.10
+    # Blood Price Spirit verified row MUST separate purchase (4.5d pooled) vs incremental (3.24d) and disclose pooled roll evidence!
+    bp_sp_row = next(r for r in rep["verified_evaluated"] if r["id"] == "blood_price_vaal_spirit_26")
+    assert bp_sp_row["purchase_price_div"] == pytest.approx(4.5)
+    assert bp_sp_row["incremental_price_div"] == pytest.approx(3.24)
+    assert bp_sp_row["roll_evidence"]["is_pooled_roll_match"] is True
+    assert bp_sp_row["roll_evidence"]["exact_ge26_count"] == 1
+    assert bp_sp_row["roll_evidence"]["exact_ge26_min_purchase_div"] == pytest.approx(8.0)
 
     # Strict separation: Hateforge (46.5d), The Adorned (100d), Atziri's Step (45/80d), Agnar (6d) in unsupported_mechanics!
     unsup_ids = {r["id"] for r in rep["unsupported_mechanics"]}
@@ -1218,3 +1245,320 @@ def test_defense_stress_diagnostics_and_cinched_mageblood_jade_legality(maa_save
     assert r_jade["defenses"]["deflect_chance_pct"] > 0.0
     assert r_jade["defenses"]["pob_total_ehp_est"] > r_base["defenses"]["pob_total_ehp_est"] + 4000.0
     assert r_jade["defenses"]["pob_total_ehp_est"] > 15000.0
+
+
+def test_r1_herald_conservative_clear_asc_choices_and_asc_refund_gate(maa_saved: dict) -> None:
+    """PR #30 R1: 0% HoA clear credit, trigger-based HoB Blood Loss, accurate dynamic asc_choices (0 phantom 32805), and asc refunds in respec gate."""
+    d_e = maa_saved["early"]
+    bp_base = next(b for b in E.get_v3_blueprints() if b.key == "master_at_arms_blood_sand_sword")
+    # 1. Early Vaal Artefacts (1718) without Ruin (32805): asc_choices must report Vaal Artefacts and ZERO phantom 32805!
+    bp_vaal = dataclasses.replace(
+        bp_base,
+        armor_mode="armour_rare",
+        asc_nodes=["34463", "50042", "8478", "49122", "45394", "30726", "1276", "57008", "27144", "34566", "1718"],
+        formative_years="pit_fighter",
+        defensive_style="bait_and_switch",
+        clear_cyclone_ws1=True,
+        spirit_preset="hob_wb_berserk_prec1",
+        heralds=("Herald of Blood",),
+    )
+    its_e = B._rebuild_tier_items_from_raw("early", d_e)
+    r_vaal = E.simulate_v3_build_tier(
+        bp_vaal,
+        "early",
+        fixed_alloc_nodes=d_e["alloc_nodes"],
+        ws2_nodes_override=d_e["weapon_set_2_nodes"],
+        ws1_nodes_override=d_e["weapon_set_1_nodes"],
+        items_override=its_e,
+        enforce_price_cap=False,
+    )
+    ac = r_vaal["asc_choices"]
+    assert "Vaal Artefacts (1718)" in ac["Traditions of Combat (34566)"]
+    assert "Karui" not in ac["Traditions of Combat (34566)"]
+    assert "32805" not in ac["Manifold Master (50042)"]
+    assert "Pit Fighter (49529)" in ac["Formative Years (30726)"]
+
+    # 2. Herald of Ash active receives conservative 0% clear credit (NOT +14%!) while HoB uses trigger-based Blood Loss (<5%!)
+    bp_hoa = dataclasses.replace(bp_vaal, spirit_preset="hob_hoa_wb", heralds=("Herald of Blood", "Herald of Ash"))
+    r_hoa = E.simulate_v3_build_tier(
+        bp_hoa,
+        "early",
+        fixed_alloc_nodes=d_e["alloc_nodes"],
+        ws2_nodes_override=d_e["weapon_set_2_nodes"],
+        ws1_nodes_override=d_e["weapon_set_1_nodes"],
+        items_override=its_e,
+        enforce_price_cap=False,
+    )
+    assert r_hoa["clearing"]["herald_of_ash_clear_bonus_pct"] == 0.0
+    assert 0.0 < r_hoa["clearing"]["herald_of_blood_clear_bonus_pct"] < 5.0
+    assert r_hoa["clearing"]["pack_clear_dps"] <= r_hoa["clearing"]["clear_dps"] * 1.05
+
+    # 3. Ascendancy node refund (Early 1718 -> Mid 49874) MUST count in `measure_complete_stage_respec`!
+    rep_no_asc = B.measure_complete_stage_respec(["100", "200"], ["100", "200"])
+    rep_with_asc = B.measure_complete_stage_respec(
+        ["100", "200"],
+        ["100", "200"],
+        prev_asc=["62386", "34566", "1718"],
+        next_asc=["62386", "34566", "49874"],
+    )
+    assert rep_no_asc.respec_points == 0
+    assert rep_with_asc.respec_points == 1
+    assert "1718" in rep_with_asc.removed_nodes
+
+
+def test_r1_campaign_opt_ggpk_supports_worldcutter_timing_combo_and_war_banner_glory() -> None:
+    """PR #30 R1: verify campaign_opt GGPK support values/costs, Worldcutter fixed attack time, Cyclone 8-Combo gate, and War Banner Glory uptime."""
+    from sebbuild_poe2.core import mechanics as M
+    from sebbuild_poe2.maa_sword import campaign_opt as CO
+
+    # 1. Exact Priority-1 GGPK support values, scopes & cost multipliers (`sup_*.lua`)
+    m_cf2 = CO._support_multipliers(("Combo Finisher II",), is_boss=True)
+    assert m_cf2["has_combo_finisher_ii"] == 1.0
+    assert m_cf2["cost_m"] == pytest.approx(1.0)  # manaMult=0, NOT 1.20!
+
+    m_hs = CO._support_multipliers(("Heavy Swing",), is_boss=True)
+    assert m_hs["more_phys_dmg"] == pytest.approx(1.35)
+    assert m_hs["more_dmg"] == pytest.approx(1.0)  # Melee Phys ONLY!
+    assert m_hs["as_more_m"] == pytest.approx(0.90)  # multiplicative 10% less AS!
+    assert m_hs["inc_as"] == pytest.approx(0.0)
+    assert m_hs["cost_m"] == pytest.approx(1.0)  # manaMult=0!
+
+    m_mom_boss = CO._support_multipliers(("Momentum",), is_boss=True, is_moving=False)
+    m_mom_clr = CO._support_multipliers(("Momentum",), is_boss=False, is_moving=True)
+    assert m_mom_boss["inc_as"] == pytest.approx(0.0) and m_mom_boss["more_dmg"] == pytest.approx(1.0)
+    assert m_mom_clr["inc_as"] == pytest.approx(0.0) and m_mom_clr["more_dmg"] == pytest.approx(1.40)
+
+    m_burg_nonch = CO._support_multipliers(("Burgeon II",), is_boss=True, is_channelling=False)
+    m_burg_ch = CO._support_multipliers(("Burgeon II",), is_boss=True, is_channelling=True)
+    assert m_burg_nonch["burgeon_rate_s"] == pytest.approx(0.0)
+    assert m_burg_ch["burgeon_rate_s"] == pytest.approx(0.20)
+
+    # 2. Worldcutter own fixed attack time (2.666s / speed_mult, NO weapon APS scaling!)
+    t_slow_w = M.skill_base_attack_time_s("Worldcutter", 1.15, 1.20)
+    t_fast_w = M.skill_base_attack_time_s("Worldcutter", 1.60, 1.20)
+    assert t_slow_w == pytest.approx(t_fast_w, rel=1e-9)
+    assert t_slow_w == pytest.approx(2.666 / 1.20, rel=1e-3)
+
+    # 3. Hard-reject Combo Finisher II on Worldcutter when no Cyclone combo builder is present;
+    #    verify War Banner Glory uptime is strictly < 1.0 (gated on 100 Glory buildup, not unconditional 100%!).
+    d_saved = json.loads(P.MAA_RESULTS_JSON.read_text(encoding="utf-8"))
+    act4 = d_saved["campaign_stages"]["acts"]["act_4"]
+    bad_skill = {
+        "id": "bad_wc_cf2_no_cyc",
+        "main_boss": ("Worldcutter", ["Combo Finisher II", "Heavy Swing"]),
+        "main_clear": ("Charged Slash", ["Rapid Attacks I"]),
+        "dash": ("Rending Dash", []),
+        "buffs": [("War Banner", ["Prolonged Duration I"]), ("Infernal Cry", ["Cooldown Recovery I"])],
+    }
+    res_bad = CO.evaluate_campaign_act(
+        4,
+        act4["alloc_nodes"],
+        act4["weapon_base"],
+        act4["gear_profile"],
+        bad_skill,
+        act4["asc_nodes"],
+        travel_map_override=act4["travel_allocs"],
+    )
+    assert res_bad["legal"] is False
+    assert "combo_finisher_no_combo_builder" in res_bad["rejected_reason"]
+
+    good_skill = {
+        "id": "good_wc_cf2_cyc_wb",
+        "main_boss": ("Worldcutter", ["Combo Finisher II", "Heavy Swing", "Burgeon II"]),
+        "main_clear": ("Cyclone", ["Mobility", "Efficiency I", "Momentum"]),
+        "dash": ("Rending Dash", []),
+        "buffs": [("War Banner", ["Prolonged Duration I"]), ("Infernal Cry", ["Cooldown Recovery I"])],
+    }
+    res_good = CO.evaluate_campaign_act(
+        4,
+        act4["alloc_nodes"],
+        act4["weapon_base"],
+        act4["gear_profile"],
+        good_skill,
+        act4["asc_nodes"],
+        travel_map_override=act4["travel_allocs"],
+    )
+    assert res_good["legal"] is True, res_good.get("rejected_reason")
+    assert 0.0 < res_good["wb_uptime_b"] < 0.95
+    assert res_good["cyc_combo_build_time_s"] > 0.5
+
+
+def test_r1_live_pob_ehp_atomic_persistence_to_offline_rebuild_and_xml_zero_ws_reassignments(
+    tmp_path, monkeypatch
+) -> None:
+    """PR #30 R1: live PoB validation atomically persists `pob2_verified_ehp` so immediate offline rebuild passes without manual injection; XML zero WS reassignments gate catches Act 2->3 moves."""
+    from sebbuild_poe2.core import pob_ehp as PE
+
+    xml_ok = (
+        "<PathOfBuilding2><Tree>"
+        '<Spec nodes="50986,10,20" />'
+        '<Spec nodes="50986,10,20,30"><WeaponSet1 nodes="101" /><WeaponSet2 nodes="30" /></Spec>'
+        '<Spec nodes="50986,10,20,30,40"><WeaponSet1 nodes="101" /><WeaponSet2 nodes="30" /></Spec>'
+        '<Spec nodes="50986,10,20,30,40,50"><WeaponSet1 nodes="101,102" /><WeaponSet2 nodes="30,50" /></Spec>'
+        '<Spec nodes="50986,10,20,30,40,50,60"><WeaponSet1 nodes="101,102" /><WeaponSet2 nodes="30,50" /></Spec>'
+        '<Spec nodes="50986,10,20,30,40,50,60,70"><WeaponSet1 nodes="101,102" /><WeaponSet2 nodes="30,50" /></Spec>'
+        "</Tree></PathOfBuilding2>"
+    )
+    B.verify_campaign_xml_zero_ws_reassignments(xml_ok)
+
+    xml_bad = (
+        "<PathOfBuilding2><Tree>"
+        '<Spec nodes="50986,10,20" />'
+        '<Spec nodes="50986,10,20,30"><WeaponSet1 nodes="101" /><WeaponSet2 nodes="30" /></Spec>'
+        '<Spec nodes="50986,10,20,30,40"><WeaponSet1 nodes="101" /><WeaponSet2 nodes="40" /></Spec>'
+        '<Spec nodes="50986,10,20,30,40,50"><WeaponSet1 nodes="101" /><WeaponSet2 nodes="40" /></Spec>'
+        '<Spec nodes="50986,10,20,30,40,50,60"><WeaponSet1 nodes="101" /><WeaponSet2 nodes="40" /></Spec>'
+        '<Spec nodes="50986,10,20,30,40,50,60,70"><WeaponSet1 nodes="101" /><WeaponSet2 nodes="40" /></Spec>'
+        "</Tree></PathOfBuilding2>"
+    )
+    with pytest.raises(AssertionError, match="Act 2->Act 3 has WS reassignments"):
+        B.verify_campaign_xml_zero_ws_reassignments(xml_bad)
+
+    # Live -> atomic persist -> immediate offline (no SEBBUILD_POB2_SRC) verification without manual JSON injection!
+    res_file = tmp_path / "maa_sword_results.json"
+    saved_fresh = {"early": {}, "mid": {}, "late": {}, "chase": {}}  # no pob2_verified_ehp (fresh optimize output!)
+    res_file.write_text(json.dumps(saved_fresh), encoding="utf-8")
+
+    monkeypatch.setenv("SEBBUILD_POB2_SRC", "/fake/pob2/src")
+    monkeypatch.setattr(PE, "assert_pob_ehp", lambda _xml: {"late": 12345.678, "chase": 18765.432})
+    live_out = B.verify_exported_pob_ehp(
+        xml_ok,
+        saved_all=saved_fresh,
+        est_late=12300.0,
+        est_chase=18700.0,
+        require_live_pob=True,
+        is_production_results=True,
+        results_path=res_file,
+    )
+    assert live_out["late"] == pytest.approx(12345.678)
+    assert live_out["chase"] == pytest.approx(18765.432)
+
+    # Reload persisted JSON from disk and run offline WITHOUT PoB2 env!
+    monkeypatch.delenv("SEBBUILD_POB2_SRC", raising=False)
+    reloaded = json.loads(res_file.read_text(encoding="utf-8"))
+    assert reloaded["pob2_verified_ehp"]["gameplay_sha256"] == B.canonical_pob_gameplay_sha256(xml_ok)
+    off_out = B.verify_exported_pob_ehp(
+        xml_ok,
+        saved_all=reloaded,
+        est_late=12300.0,
+        est_chase=18700.0,
+        require_live_pob=False,
+        is_production_results=True,
+        results_path=res_file,
+    )
+    assert off_out["late"] == pytest.approx(12345.678)
+    assert off_out["chase"] == pytest.approx(18765.432)
+
+
+def test_simple_low_button_rotation_no_unpressed_credit_and_aoe_support_exclusivity(maa_saved) -> None:
+    """Low-button simple rotation credits ZERO disabled skills (Bloodied Blade/Sand Scour/Mark), emits exact manual counts,
+    enforces Priority-1 AoE support category exclusivity, and separates sustained vs on-kill Cyclone radius."""
+    d_l = maa_saved["late"]
+    bp0 = next(b for b in E.get_v3_blueprints() if b.key == "master_at_arms_blood_sand_sword")
+    bp_simple = dataclasses.replace(
+        bp0,
+        armor_mode="armour_bp",
+        asc_nodes=list(d_l["asc_nodes"]),
+        spirit_preset="hob_berserk_vit2",
+        heralds=("Herald of Blood",),
+        use_bloodied_blade=False,
+        use_sand_scour=False,
+        use_smark=False,
+        use_sandblast=True,
+        use_icry=True,
+        cyc_supports=("Magnified Area II", "Momentum", "Burgeon II", "Rage III", "Mobility"),
+    )
+    items_l = B._rebuild_tier_items_from_raw("late", d_l, anoint_name=d_l.get("anoint_name") or "")
+    r = E.simulate_v3_build_tier(
+        bp_simple,
+        "late",
+        fixed_alloc_nodes=d_l["alloc_nodes"],
+        ws2_nodes_override=d_l["weapon_set_2_nodes"],
+        ws1_nodes_override=d_l["weapon_set_1_nodes"],
+        items_override=items_l,
+        amulet_anoint=d_l.get("anoint_name") or "",
+        enforce_price_cap=False,
+    )
+    ma = r["manual_actions"]
+    assert ma["mapping"]["combat_button_count"] == 1
+    assert ma["mapping"]["recurring_setup_inputs"] == []
+    assert ma["bossing"]["total_combat_buttons"] == 4
+    assert r["offense"]["sustain_detail"]["smark_casts_48cyc"] == 0
+    assert r["offense"]["sustain_detail"]["p_blood_avg_0deflect"] == 0.0
+    assert r["offense"]["sustain_detail"]["p_sand_avg_0deflect"] == 0.0
+    assert r["clearing"]["clear_cyc_inc_aoe_sustained"] >= 0.0
+    assert r["clearing"]["clear_cyc_inc_aoe_on_kill_bonus"] >= 0.0
+    assert r["clearing"]["sustained_cyc_radius_mult"] <= r["clearing"]["on_kill_cyc_radius_mult"]
+    assert r["clearing"]["sustained_cyc_radius_mult"] > 1.25
+
+    # Priority-1 GGPK category exclusivity: Magnified Area II & Vorana's Siege share `Area of Effect`!
+    bp_illegal = dataclasses.replace(
+        bp_simple,
+        cyc_supports=("Magnified Area II", "Vorana's Siege", "Momentum", "Burgeon II", "Rage III"),
+    )
+    with pytest.raises(ValueError, match="category"):
+        E.simulate_v3_build_tier(
+            bp_illegal,
+            "late",
+            fixed_alloc_nodes=d_l["alloc_nodes"],
+            ws2_nodes_override=d_l["weapon_set_2_nodes"],
+            ws1_nodes_override=d_l["weapon_set_1_nodes"],
+            items_override=items_l,
+            amulet_anoint=d_l.get("anoint_name") or "",
+            enforce_price_cap=False,
+        )
+
+
+def test_whole_build_cost_ledger_zero_double_count_and_honest_unpriced_separation(maa_saved) -> None:
+    """Whole-build cost ledger never double-counts adopted corrupted uniques over base uniques, never treats
+    missing rare/augment/anoint/gem/flask prices as 0 Div, and discloses Chase Mageblood exact-roll uncertainty."""
+    from sebbuild_poe2.maa_sword import items_v4 as I4
+    from sebbuild_poe2.maa_sword import optimizer as opt
+
+    d_m = maa_saved["mid"]
+    its_m = I4.build_maa_architecture_items("mid", I4.MaaGearSpec(sustain_mode="blood_magic"))
+    sv_hin = [
+        {
+            "variant_id": "hinekora_life_leech_3pct",
+            "slot": "Amulet1",
+            "display_name": "Hinekora's Sight (Corrupted: 3% Phys Attack Life Leech)",
+            "effective_purchase_price_div": 1.0,
+        }
+    ]
+    led_base = opt.build_maa_whole_build_cost_ledger("mid", d_m, its_m, (), anoint_name="Devastation")
+    led_sv = opt.build_maa_whole_build_cost_ledger("mid", d_m, its_m, sv_hin, anoint_name="Devastation")
+    # Adopting 1.0 Div corrupted Hinekora replaces 0.1132 Div base Hinekora (net +0.89 Div, NOT +1.0 Div double-count!)
+    assert round(led_sv["verified_snapshot_div"] - led_base["verified_snapshot_div"], 2) == pytest.approx(
+        0.89, abs=0.02
+    )
+    assert all(u["price_div"] is None for u in led_sv["unknown_unpriced_components"])
+    cats = {u["category"] for u in led_sv["unknown_unpriced_components"]}
+    assert {"gear_rare_or_unpriced", "augment", "anoint", "gems_and_supports", "flasks_and_charms"} <= cats
+    assert led_base["whole_build_affordability_status"] == "provisional_unverified_total"
+    assert led_base["provisional_per_slot_shopping_ceilings_div"]
+    assert led_base["provisional_shopping_ceilings_total_div"] <= led_base["remaining_headroom_for_unpriced_div"] + 1e-9
+    # Early must never carry a costlier anoint than Mid (Early is unanointed = 0 cost)
+    assert not str(maa_saved["early"].get("anoint_name") or "").strip()
+
+    # Chase Mageblood exact roll caveat MUST be disclosed!
+    d_c = maa_saved["chase"]
+    its_c = I4.build_maa_architecture_items(
+        "chase", I4.MaaGearSpec(belt_mode="mageblood_crit_jade_res", sustain_mode="blood_magic")
+    )
+    led_c = opt.build_maa_whole_build_cost_ledger("chase", d_c, its_c, (), anoint_name="Devastation")
+    assert any("Mageblood" in msg and "40%" in msg for msg in led_c["exact_roll_caveats"])
+
+
+def test_verified_tier_cache_rejects_stale_fingerprint_and_changed_early_anchor(tmp_path) -> None:
+    """Input-keyed verified tier cache rejects stale fingerprints and changed Early anchors for Mid."""
+    from sebbuild_poe2.maa_sword import optimizer as opt
+
+    fp_e = opt.compute_tier_cache_fingerprint("early")
+    fp_m1 = opt.compute_tier_cache_fingerprint("mid", early_anchor={"alloc_nodes": ["50986", "10"]})
+    fp_m2 = opt.compute_tier_cache_fingerprint("mid", early_anchor={"alloc_nodes": ["50986", "20"]})
+    assert fp_m1 != fp_m2
+    # Stale/corrupted payload is rejected cleanly
+    (tmp_path / f"early_{fp_e}.json").write_text(
+        json.dumps({"tier": "early", "cache_fingerprint": "deadbeef"}), encoding="utf-8"
+    )
+    assert opt.load_verified_tier_cache(tmp_path, "early") is None

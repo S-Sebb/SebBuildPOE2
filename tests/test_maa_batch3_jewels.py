@@ -57,12 +57,18 @@ def maa_ctx() -> dict:
             "hob_wb_berserk_vit1": ("Herald of Blood",),
             "hob_wb_berserk_vit2": ("Herald of Blood",),
         }
+        rot_f = (d.get("manual_actions") or {}).get("rotation_flags") or {}
         bp = dataclasses.replace(
             bp_base,
             armor_mode=d["armor_mode"],
             weapon_mode=d["weapon_mode"],
             asc_nodes=list(d.get("asc_nodes") or bp_base.asc_nodes),
             anoint_node=d["anoint_node"],
+            use_bloodied_blade=bool(rot_f.get("use_bloodied_blade", False)),
+            use_sand_scour=bool(rot_f.get("use_sand_scour", False)),
+            use_smark=bool(rot_f.get("use_smark", False)),
+            use_sandblast=bool(rot_f.get("use_sandblast", False)),
+            use_icry=bool(rot_f.get("use_icry", True)),
             anoint_name=str(d.get("anoint_name") or ""),
             v7_maa_supports=(tier in ("late", "chase")),
             karui_lesson=str(d.get("karui_lesson") or "kaom"),
@@ -546,14 +552,44 @@ def test_megalomaniac_dedup_barbaric_strength_penalty_and_chaos_res_gate(maa_ctx
         rel_tol=1e-9,
     )
 
-    # When 50562 is NOT on the tree, granting Barbaric Strength via Megalomaniac MUST apply its real +10% cost penalty!
+    # When 50562 is NOT on the tree, granting Barbaric Strength via Megalomaniac MUST grant its real +35% Crit Dmg
+    # & +15 Str on Blood Magic Late (per CalcOffence.lua:2474-2481, ManaCost does not scale Blood Magic LifeCost),
+    # AND apply its real +10% Mana Cost penalty on Mana-paying Early!
     d_late = maa_ctx["tiers"]["late"]["data"]
     alloc_no_bs = [n for n in d_late["alloc_nodes"] if n != "50562"]
     res_bs_granted = _sim_late(maa_ctx, (mega_bs, _rare_ruby(s1)), alloc_nodes=alloc_no_bs)
     res_bs_absent = _sim_late(maa_ctx, (mega_no_bs, _rare_ruby(s1)), alloc_nodes=alloc_no_bs)
+    assert res_bs_granted["offense"]["cdb_pct"] > res_bs_absent["offense"]["cdb_pct"] + 25.0
+    assert res_bs_granted["defenses"]["life"] > res_bs_absent["defenses"]["life"]
+    # On Mana-paying Early, Barbaric Strength (+10% increased Mana Cost of Skills) MUST strictly raise realized_cost_s!
+    d_early = maa_ctx["tiers"]["early"]["data"]
+    s0_e = _tier_sockets(maa_ctx, "early")[0]
+    alloc_e_no_bs = [n for n in d_early["alloc_nodes"] if n != "50562"]
+    ws2_e = [n for n in d_early["weapon_set_2_nodes"] if n in set(alloc_e_no_bs)]
+    bp_e = maa_ctx["tiers"]["early"]["bp"]
+    r_e_bs = v4.simulate_v3_build_tier(
+        bp_e,
+        "early",
+        fixed_alloc_nodes=alloc_e_no_bs,
+        ws2_nodes_override=ws2_e,
+        ws1_nodes_override=d_early["weapon_set_1_nodes"],
+        items_override=maa_ctx["tiers"]["early"]["items"],
+        jewel_loadout=(je.MegalomaniacJewel(("50562", "53150"), s0_e),),
+        enforce_price_cap=False,
+    )
+    r_e_nobs = v4.simulate_v3_build_tier(
+        bp_e,
+        "early",
+        fixed_alloc_nodes=alloc_e_no_bs,
+        ws2_nodes_override=ws2_e,
+        ws1_nodes_override=d_early["weapon_set_1_nodes"],
+        items_override=maa_ctx["tiers"]["early"]["items"],
+        jewel_loadout=(je.MegalomaniacJewel(("53150", "52245"), s0_e),),
+        enforce_price_cap=False,
+    )
     assert (
-        res_bs_granted["offense"]["sustain_detail"]["realized_cost_s"]
-        > res_bs_absent["offense"]["sustain_detail"]["realized_cost_s"]
+        r_e_bs["offense"]["sustain_detail"]["realized_cost_s"]
+        > r_e_nobs["offense"]["sustain_detail"]["realized_cost_s"]
     )
 
     # Deduplication against amulet_anoint ("53150" Honed Blade) must not double-grant Honed Blade!
@@ -1387,19 +1423,7 @@ def test_maa_results_json_matches_fresh_post_jewel_eval(maa_ctx):
 
         j_load, j_disc = maa_builder._deserialize_stage_jewels(saved)
         j_anoint = maa_builder._saved_stage_anoint(saved, j_load)
-        ss_saved = saved.get("searched_supports") or {}
-        bp = dataclasses.replace(
-            maa_ctx["tiers"][tier_k]["bp"],
-            asc_nodes=list(saved.get("asc_nodes") or maa_ctx["tiers"][tier_k]["bp"].asc_nodes),
-            karui_lesson=str(saved.get("karui_lesson", "kaom")),
-            chase_use_atalui=bool(saved.get("chase_use_atalui", False)),
-            clear_cyclone_ws1=bool(saved.get("clear_cyclone_ws1", False)),
-            wc_supports=tuple(ss_saved["Worldcutter"]) if ss_saved.get("Worldcutter") else None,
-            sb_supports=tuple(ss_saved["Sandblast"]) if ss_saved.get("Sandblast") else None,
-            bb_supports=tuple(ss_saved["Bloodied Blade"]) if ss_saved.get("Bloodied Blade") else None,
-            ss_supports=tuple(ss_saved["Sand Scour"]) if ss_saved.get("Sand Scour") else None,
-            wb_supports=tuple(ss_saved["War Banner"]) if ss_saved.get("War Banner") else None,
-        )
+        bp = maa_ctx["tiers"][tier_k]["bp"]
         fresh = v4.simulate_v3_build_tier(
             bp,
             tier_k,

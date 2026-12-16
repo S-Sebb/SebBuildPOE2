@@ -35,7 +35,9 @@ for _nid, _nd in NODES.items():
 def _load_poe2db_maps() -> tuple[dict[str, str], dict[str, Path]]:
     id_to_sup_name: dict[str, str] = {}
     id_to_skill_file: dict[str, Path] = {}
-    for fp in P.POE2DB_DIR.glob("*.txt"):
+    for fp in sorted(P.POE2DB_DIR.glob("*.txt")):
+        if fp.stem.endswith("_tw"):
+            continue
         txt = fp.read_text(errors="ignore")
         for mid in sorted(set(re.findall(r"Metadata/Items/Gems?/(?:Skill|Support)[A-Za-z0-9_]+", txt))):
             if "Unique" in mid:
