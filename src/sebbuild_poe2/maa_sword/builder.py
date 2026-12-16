@@ -93,7 +93,10 @@ GEM_INFO: dict[str, dict] = {
 
 
 def _stage_level_caps(snum: int) -> dict[str, int]:
-    caps: dict[str, int] = {"Sniper's Mark": {4: 8, 5: 9, 6: 10}.get(snum, 12)}
+    caps: dict[str, int] = {
+        "Sniper's Mark": {4: 8, 5: 9, 6: 10}.get(snum, 12),
+        "Blade Conduit": 9,
+    }
     if snum == 2:
         caps["Infernal Cry"] = 7
     if snum == 9:
@@ -122,6 +125,8 @@ def _stage_gem_quality(snum: int, sk_name: str) -> int:
     """Single-source-of-truth exported gem quality (shared by PoB2 XML export and economy ledger)."""
     if snum < 7:
         return 0
+    if sk_name == "Blade Conduit":
+        return 0  # Lv9 Blade Conduit utility: 4.29s CD w/ CDR II (< WC cycle); 0Q saves Gemcutter's Prisms
     if snum == 8 and sk_name in ("Rending Dash", "Infernal Cry"):
         return 0  # Mid (6 Div target): save Gemcutter's Prisms on utility gems with 0 DPS/EHP loss
     return 20
@@ -1565,6 +1570,12 @@ def stage_skill_bar(
         use_sm_e = bool(rot_flags_e.get("use_smark", True))
         use_sb_e = bool(rot_flags_e.get("use_sandblast", True))
         use_ic_e = bool(rot_flags_e.get("use_icry", True))
+        use_bc_e = bool(rot_flags_e.get("use_blade_conduit", False))
+        e_bc = list(
+            ss_map.get("Blade Conduit")
+            or (end_result.get("bc_supports") if end_result else None)
+            or ["Cooldown Recovery II", "Rapid Attacks II", "Efficiency II"]
+        )
         use_wb_e = ("War Banner" in act_sp_e) if act_sp_e else bool(rot_flags_e.get("use_war_banner", True))
         bar_e: list[tuple[str, list[str], str]] = [
             (
@@ -1610,6 +1621,14 @@ def stage_skill_bar(
                     "Infernal Cry",
                     e_icry,
                     "<orange>{打王賦能：}冷卻好即施放，穩定賦能滅世天切並補充額外火焰傷害。",
+                )
+            )
+        if use_bc_e:
+            bar_e.append(
+                (
+                    "Blade Conduit",
+                    e_bc,
+                    "<rgb(110, 195, 255)>{9 等感電地面（兩套皆開）：}無條件在腳下製造 3 公尺感電地面，讓旋風斬獲得 +50% 額外閃電傷害並感電頭目（承受 +20% 傷害）。",
                 )
             )
         if use_sb_e:
@@ -1737,6 +1756,12 @@ def stage_skill_bar(
     use_sm = bool(rot_flags.get("use_smark", True))
     use_sb = bool(rot_flags.get("use_sandblast", True))
     use_ic = bool(rot_flags.get("use_icry", True))
+    use_bc = bool(rot_flags.get("use_blade_conduit", False))
+    bc_sups = list(
+        ss_map.get("Blade Conduit")
+        or (end_result.get("bc_supports") if end_result else None)
+        or ["Cooldown Recovery II", "Rapid Attacks II", "Prolonged Duration II"]
+    )
     use_wb = ("War Banner" in act_sp_gems) if act_sp_gems else bool(rot_flags.get("use_war_banner", True))
     bar_out: list[tuple[str, list[str], str]] = [
         ("Worldcutter", wc_sups, wc_note),
@@ -1779,6 +1804,14 @@ def stage_skill_bar(
                 icry_sups,
                 "<orange>{打王賦能：}冷卻好即施放，穩定賦能滅世天切並提供額外火焰傷害"
                 + ("，串「狂怒戰吼」額外補充盛怒。" if "Raging Cry" in icry_sups else "。"),
+            )
+        )
+    if use_bc:
+        bar_out.append(
+            (
+                "Blade Conduit",
+                bc_sups,
+                "<rgb(110, 195, 255)>{9 等感電地面（兩套皆開）：}無條件在腳下製造 3 公尺感電地面，讓旋風斬獲得 +50% 額外閃電傷害並感電頭目（承受 +20% 傷害）。",
             )
         )
     if use_sb:
@@ -1952,6 +1985,7 @@ ZH_BASE_MAP = {
     "Ultimate Mana Flask": "終極魔力藥劑",
     "Utility Belt": "實用腰帶",
     "Vaal Cuirass": "瓦爾胸甲",
+    "Two-Stone Ring": "雙玉戒指",
     "Vaal Greaves": "瓦爾脛甲",
     "Vaal Mitts": "瓦爾長手套",
     "Vampiric Longsword": "吸血長劍",
@@ -1964,6 +1998,7 @@ ZH_UNIQUE_MAP = {
     "Atziri's Step": "阿茲里的金履",
     "Beacon of Azis": "阿齊茲的燈塔",
     "Belly of the Beast": "巨獸之腹",
+    "Berek's Grip": "貝雷克的冰與雷之曲",
     "Blood Price": "血之代價",
     "Cloak of Flame": "烈炎之袍",
     "Constricting Command": "束縛指令",
@@ -2513,6 +2548,16 @@ def translate_mod_zh(line: str) -> str:
             r"^Legacy of Diamond \(x2, 1\.4x\): ([0-9.]+)% increased Critical Hit Chance$",
             r"魔遺（雙鑽石 1.4x）：暴擊率提高 \1%",
         ),
+        (r"^\+(\d+) to Dexterity and Intelligence$", r"敏捷與智慧 +\1"),
+        (r"^\+(\d+)% to Cold and Lightning Resistances$", r"冰冷與閃電抗性 +\1%"),
+        (
+            r"^Hits against you have (\d+)% reduced Critical Hit Chance while you are Chilled$",
+            r"你處於冰緩狀態時，對你的擊中暴擊率降低 \1%",
+        ),
+        (
+            r"^Wind Skills which can be boosted by Elemental Ground Surfaces count as being boosted by Shocked Ground$",
+            r"可受元素地面強化的風屬性技能視為受到感電地面強化",
+        ),
         (r"^(\d+)% reduced Charm Charges used$", r"減少 \1% 護符充能使用"),
         (
             r"^All Mage's Legacies have (\d+)% increased effect per duplicate Mage's Legacy you have$",
@@ -2847,12 +2892,14 @@ _MAA_SKILL_ZH = {
     "War Banner": "戰爭之旗",
     "Berserk": "狂戰",
     "Sniper's Mark": "狙擊者印記",
+    "Blade Conduit": "雷刃聚導",
 }
 _MAA_SKILL_WS_BINDING = {
     "Rending Dash": ("I", "<green>{【套裝 I】}", frozenset({1})),
     "Sword Slash": ("II", "<orange>{【套裝 II】}", frozenset({1, 2})),
     "Worldcutter": ("II", "<orange>{【套裝 II】}", frozenset({2})),
     "Cyclone": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Blade Conduit": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Bloodied Blade": ("II", "<orange>{【套裝 II】}", frozenset({2})),
     "Sand Scour": ("II", "<orange>{【套裝 II】}", frozenset({2})),
     "Infernal Cry": ("II", "<orange>{【套裝 II】}", frozenset({2})),
