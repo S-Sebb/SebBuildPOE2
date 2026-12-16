@@ -1,116 +1,84 @@
-# Path of Exile 2 (1.0.0) — Global Build Design Principles
+# Path of Exile 2 build design principles
 
-> **SebBuildPOE2 Project Version:** `v0.1.0` · **Target Game:** Path of Exile 2 `1.0`
+SebBuildPOE2 `v0.1.0` · Path of Exile 2 `1.0`
 
-An archetype-agnostic playbook for theorycrafting, auditing, optimizing, and exporting Path of Exile 2 **1.0.0** builds. Every rule here applies globally across all classes, weapons, and skills, backed by 1.0.0 GGPK datamines (`data/poe2db_1.0/`), verbatim patch notes (`data/reference/patch_notes/Version_1.0.0.txt`), and PoB2 `v0.25.0` formulas.
+**Choose the strongest build a player can consistently use.** First check the requested playstyle, stage legality, budget, sustain and survival. Among qualifying builds, compare sustained boss damage, pack coverage and movement. Prefer extra durability when it costs little performance or materially improves survival against a specific threat.
 
-- **Global Modeling Assumptions & Rationale:** See [ASSUMPTIONS.md](ASSUMPTIONS.md) for every shared monster benchmark, defense/EHP, hit/evade, leech, curse, and economy assumption used by the simulators.
-- **Build-Specific Principles & Assumptions:** Each build pack defines its own scoped mechanics, floors, label standards, and skill/rotation assumptions in `builds/<build_id>/PRINCIPLES.md` (e.g. [builds/invoker_dagger_en/PRINCIPLES.md](../builds/invoker_dagger_en/PRINCIPLES.md), [builds/maa_sword_zh_tw/PRINCIPLES.md](../builds/maa_sword_zh_tw/PRINCIPLES.md)).
+## 1. Preserve the playstyle
 
----
+| Build | Required gameplay | What to check |
+| --- | --- | --- |
+| [Invoker Dagger](../builds/invoker_dagger_en/PRINCIPLES.md) | Use daggers and Shadow Assault with actual Shroud stealth. | Show where the player enters and exits stealth. Track Eclipse separately. |
+| [Master at Arms Sword](../builds/maa_sword_zh_tw/PRINCIPLES.md) | Use a two-handed sword with Cyclone and Worldcutter on Master at Arms. | Show the Cyclone clearing loop and how the player builds Combo and releases Worldcutter. |
 
-## 1. Playability Over Paper PoB
+Use legal leveling substitutes until the required skills and ascendancy become available. Explore other classes or weapons only when the build brief leaves those choices open.
 
-1. **Protect Area of Effect & Coverage (`No Hit = 0 DPS`):** Never default to `Concentrated Area` (`50% less AoE` ≈ `71%` radius) on skills that miss moving bosses or feel cramped in maps. Prefer AoE-preserving supports (`Magnified Area I/II`, `Vorana's Siege`) and verify support Category exclusivity before pairing.
-2. **Respect Movement Speed & Mobility:** Body Armours (`-3%` EV/ES/EV-ES, `-4%` AR/EV, `-5%` AR) and Shields (`-1.5%`–`-3%`) silently cut Movement Speed. Always track **net** walking MS; if a build lacks `Blink` or a frequent movement skill, prioritize `35%` MS boots, `Farrul's Rune of the Chase`, tree MS, or `Mageblood` `Quicksilver`.
-3. **Classes Aren't Locked to Weapons or Skills:** Always compare cross-class ascendancies—defensive, Spirit, resistance-bypass, or crit ascendancies often outperform the "thematic" class.
-4. **Usage-Frequency Mana (and Life) Sustain Math:** Never judge sustain by single-cast tooltip cost or peak burst cost alone. Compute **usage-frequency-weighted** spend per second across the real rotation ($\sum_i \text{cost}_i \cdot f_i$, including triggered skill proc costs, channelling attack-speed-scaled costs, and self-drain buffs) and audit it over a discrete-event timeline against actual recovery (`passive regen + single-instance leech + constant flask + on-kill recovery`). Require zero OOM/self-kill events and explicit safety headroom.
-   - **Mana Is a Feasibility Constraint, Not an Objective:** Allocate mana nodes, cost-efficiency passives, or `Efficiency I/II` / `Clarity I/II` only when mathematical expected recovery falls short of expected spend—never detour across travel nodes to chase surplus mana once sustain is met.
-   - **Hands-Free Mapping Default:** **`Lavianga's Spirits`** (`Gargantuan Mana Flask` — *"cannot be Used but applies its Effect constantly"*, evaluated at median `75%` reduced roll = `27.75` base Mana/s at `20%Q`, `33.3` at max `70%` roll) + `Mana Regen` / `Leech` / `Mana on Kill`.
-   - **Heavy Boss Swap (1 Pre-Boss Tap):** **`Melting Maelstrom`** (`Ultimate Mana Flask` — `124 Mana/s` at `20%Q` for `9.0–10.5s`, not removed at full mana), or trim cost with `Efficiency II` / cost-efficiency augments.
-5. **Model Real Setup Time:** Light 1–2 button boss openers are strong when the payoff is large, provided you model exact cast/attack times, non-overlapping action windows, activation delays (e.g., Curses), strict buff durations, and recast overhead.
-6. **Campaign Progression = Offense First, Pivot Defense Later (Acts 1–5):** Never front-load endgame defensive wheels or scaling Ascendancies that require endgame gear thresholds during Acts 1–5. Rush raw Attack/Weapon/Crit/Speed/Spell damage nodes along one tight corridor and immediate damage Ascendancies first; pivot into endgame defensive layers in Act 6 / Early Maps. Upgrade the weapon base + `2× Iron Runes` (or equivalent flat elemental/caster bases) every Act.
-7. **Honest State-Tracked Conditional Evaluation:** Never grant `100%` uptime to conditional modifiers (`against Blinded`, `against Frozen`, `on Low Life`, `while in Stealth`, distance-scaled supports, `Open Weakness`, `Intimidate`, `Shock`, `Withered`, `Critical Weakness`). Either simulate exact state transitions and durations in the discrete-event timeline or compute an explicit expected-value multiplier ($E[\text{mult}] = 1 + p_{\text{active}} \cdot \text{bonus}$), and document **every** assumption and its rationale in [ASSUMPTIONS.md](ASSUMPTIONS.md) or the build's `PRINCIPLES.md`.
+- **Keep mapping simple.** Describe the repeated inputs for clearing, the boss opener and recurring boss actions separately. Count manual refreshes, flasks, stance changes and weapon swaps. Distinguish automatic triggers and persistent reservations from buttons the player presses. Favor a short core loop and a light one- or two-button opener. Show the performance of the simple rotation before crediting optional setup.
+- **Protect clear coverage.** Compare Shadow Assault's effective area and Cyclone's radius on the actual clearing set. Prefer coverage-preserving supports such as Magnified Area or Vorana's Siege where legal. Check [support categories](../src/sebbuild_poe2/core/support_families.py) before combining them. Test Concentrated Area against a wider alternative on the same gear. Consider missed targets in packs and against moving bosses before choosing it as the default.
+- **Count coverage once.** If pack damage already accounts for reach, avoid penalizing the same area reduction again in the score. Apply a support's effect only to affected skills. Label assumptions about pack density or hit frequency and show how they affect the choice.
+- **Measure movement in combat.** Report net walking speed and speed while clearing, including equipment penalties, skill slowdowns and realistic buff uptime. Include travel between packs. Identify any result that requires changing gear or gems between mapping and bossing.
 
----
+## 2. Qualify survival and sustain
 
-## 2. Budget Tiers, Literal Item Realism & Price-Evaluated Jewel Gating
+Run [`assert_pob_ehp(xml_text)`](../src/sebbuild_poe2/core/pob_ehp.py) on the final ten-stage XML using headless PoB2 **v0.26.0**, default **Average** luck and **Pinnacle** boss settings. Compare the live, unrounded `TotalEHP` for each selected loadout.
 
-| Tier | Gear Standard |
-|---|---|
-| **League-Start / Early Maps** | Self-found / cheap bases (`req_lv <= 75`), 1-socket weapons, basic Runes (`Greater`/`Perfect` Iron, Res, Body), `Lv17` gems, `0` Lineage Supports, `2×` 2-mod rare jewels. |
-| **Mid Endgame (`2–6 Div`)** | Lv80 endgame bases (`req_lv <= 85`), realistic T2/T3 rolls, `Lv19` gems, `0` Lineage Supports, `2×` 3-mod rare jewels, accessible build-enabling uniques. |
-| **Late Endgame (`10–25 Div`)** | Lv80 endgame bases (`req_lv <= 92`), T2/T3 rolls, 1-socket rare weapons, `Lv20` base gems, affordable Lineage Supports, `2×` 3-mod rare jewels, standard Augments. |
-| **Chase (`500+ Div`)** | True T0 items (`Mageblood` alone is 400+ Div), **`Prism of Belief (+2)`** (`+3` is mirror stretch), **T1-low / T2-mid-high** rolls (e.g., `40%` Mageblood duplicate roll, `36%` Ming's Heart—never all max-rolls), `Lv21` corrupted gems, Chase Lineage Supports, Soul Cores / Ancient Augments / Vaal enchants. |
+| Stage | Required Total EHP |
+| --- | --- |
+| Early and Mid | No additional numerical floor. Keep existing stage safeguards. |
+| Late (stage 9) | At least 12,000 |
+| Chase (stage 10) | Strictly above 15,000. Exactly 15,000 fails. |
 
-- **Single-Source Literal Items:** Define every equipped item once with legal **`<=3` Prefixes / `<=3` Suffixes** verified against `data/poe2db_1.0/mods_json/` and derive both simulator inputs and PoB2 XML from those exact items.
-- **Exact Minimum `Item Level:`:** Never leave items at `ilvl 99`. Match the real tier requirement (`ilvl 76–82` for endgame weapons/armour/jewelry; `ilvl 82` for T1 `35%` MS boots, T1 `%Phys`, and T1 `41–45%` Res; `ilvl 81` for T1 `24–27%` Chaos Res `of Bameth`).
-- **Price-Evaluated Unique & Time-Lost Jewel Tier Gating:** Cap Rare `Emerald`/`Sapphire`/`Ruby` jewels at **3 ideal mods** (2 mods in Early Maps; never 4-mod ideal rares or rolled Rare Diamonds). Gate every Unique and Time-Lost jewel (`Prism of Belief`, `Controlled Metamorphosis`, `From Nothing`, `Flesh Crucible`, Time-Lost radius jewels) strictly by real market tier and **value per Divine** against a realistic rare jewel + socket travel cost. Never slot multi-dozen-Divine Unique or Time-Lost jewels into Early or Mid tiers, and never assume perfect rolls or mirror-tier `+3` Prisms.
-- **Use All 7 Augment Sockets:** `2×` 1H (or `2×` 2H) + `2×` Body + `1×` Helm + `1×` Gloves + `1×` Boots—basic Runes are practically free by early maps. Enforce `Limited to: 1` strictly across all equipped items.
+Use estimates to screen candidates. A stored XML stat or an estimate cannot qualify a release. Offline replay may reuse a successful live measurement only when the gameplay inputs match the verified export. Recheck live after gameplay changes.
 
----
+- **Check landed hits separately.** Preserve build-specific minimum pools and maximum-hit requirements. Report physical, elemental and chaos maximum hits without avoidance or temporary protection. Check the low point after skill costs and drains. Flag dangerous repeated hits or unavoidable attacks even when average EHP is high.
+- **Simulate the complete rotation.** Track resource balances over consecutive packs and sustained boss fights. Include triggered and channelling costs, drains, recovery timing, leech limits, finite flask charges and actual opportunities for kills. Check affordability before each action. Reject missed casts from insufficient resources and self-kills. Report remaining headroom.
+- **Earn conditional damage.** Account for setup time, cooldowns, thresholds and expiration. A freeze buff needs a freeze, a finisher needs its Combo, and an overkill effect needs enough overkill. When a trigger rate is uncertain, compare against a conservative case without the benefit. Avoid spending extra points on surplus sustain once the rotation is reliable.
 
-## 3. Core PoE2 1.0 Damage, Crit, Sustain & Gem Rules
+## 3. Plan all ten stages
 
-- **5-Type Pipeline (`CalcOffence.lua`):**
-  1. **Base Weapon + Global Flat × Skill AD%:** On weapons, socketed `%Phys` Runes are **additive** with local `%Phys`, while **`20% Quality` is multiplicative (`×1.20`)**.
-  2. **Conversion Happens Before `% inc`, `% more`, and `Phys as Extra X`:** Converted/Extra damage does **not** double-dip `% increased` from both source and final types in PoE2—it scales only with its **final** type (plus generic modifiers). `Gain % of Physical as Extra X` uses **post-conversion** Physical (`0` if `100%` converted).
-  3. **Additive `% increased` → Multiplicative `% more`:** Watch support downsides (e.g., `Brutality II` `50% less Elemental`, `Rakiata's Flow` Empowered-only in 1.0).
-  4. **Monster Res & Damage Taken:** `Damage Taken` debuffs (`Withered`, `Intimidate`, `Shock`, `Idol of Egrin`) stack **additively** with each other, never multiplicatively.
-- **Accuracy, Crit & 1.0 Tree Reality:**
-  - **Almost Zero `% Increased Crit Chance` on the 1.0 Tree:** Passive crit wheels in 1.0 scale `Critical Damage Bonus` almost exclusively. Crit Chance comes from local weapon crit, gear suffixes, `Mageblood` Diamond, ascendancy mechanics (excess hit-to-crit or forced crits), `Hinekora's Sight`, or `Pinpoint Critical`.
-  - Raw Hit Chance $= \text{round}\!\left(100 \times \frac{1.25 \cdot \text{Acc}}{\text{Acc} + 0.3 \cdot \text{EnemyEV}}\right)$ — hard-capped at **`125%`** (excess hit chance $\le 25\%$).
-  - **`Critical Weakness` (1.0):** `+1%` **total** Crit Chance per stack (max 10 = `+10%`, `8s`, added *after* `% increased Crit`)—only count stacks actually generated by the rotation.
-  - **`Inevitable Critical Hits` (1.0 Nerf):** Rerolls missed crits with **`50% less Critical Damage Bonus` per miss** → expected crit multiplier $= 1 + \text{CDB} \cdot \frac{2p}{1+p}$. Still guarantees 100% crit triggers and crit-gated resistance bypass.
-- **Sustain, Armour Break & Skill Cost Mechanics (1.0):**
-  - **PoE2 1.0 Life / Mana Leech (`Keywords.txt:412-422`):** Recovers over `1.0s`, **caps per-hit leech source at `40,000` total damage** (preserving damage-type ratios), allows only a **single active Leech instance at a time**, ends immediately at Full Life/Mana, and is reduced by Monster Leech Resistance (`~80%` maps, `~90%` Pinnacle Boss).
-  - **Channelling Cost Scaling:** Always check channelling skill text for *"Modifiers to Attack speed also affect this skill's cost"*—scale per-second Mana/Life cost by the **full** effective Attack Speed multiplier (gear, tree, supports, temporary speed buffs) before verifying sustain.
-  - **Armour Break & `Fully Broken Armour` (`Version_1.0.0.txt:921`, `Keywords.txt:1764`):** Lasts `15s` on monsters, grants **`+25%` increased Physical Damage taken** (or all hit damage with specific ascendancy overrides, plus breaking below 0 capped by enemy base Armour). Track real target Armour pool and cumulative break rather than arbitrary hit counts.
-  - **`Open Weakness` (`Keywords.txt:3752-3762`):** Grants `20% more damage` natively (scalable by ascendancy modifiers) while enemy HP lies inside revealed random segments covering `45%` of Maximum Life.
-- **Gem Levels, Quality & Triggers:**
-  - Respect character-level requirements on unmodified gems: **Lv13 @ 52**, **Lv17 @ 72**, **Lv19 @ 84**, **Lv20 @ 90**, **Lv21** corrupted (`@ 90`). Apply `+Skill Levels` strictly to matching tags (e.g., `+Melee` $\neq$ Curses/Warcries/Spells/Buffs).
-  - Always check **`20% Quality`** (often changes core mechanics, AoE, costs, or Reservation Efficiency) and keep Ascendancy-granted skills at `0%Q` unless quality is obtainable.
-  - **Triggers (`CoC`, etc.):** Energy gain and cooldowns are tightly bounded; never assume free high-frequency procs or that multi-projectile/AoE triggers all hit a single boss.
+Optimize each act with its own legal gear, skill bar, quest rewards, passives and flasks. Favor useful early damage without sacrificing survival or sustain. Recheck each stage with the exact choices exported for that stage.
 
----
+| Transition | Respec allowance |
+| --- | --- |
+| Act 1 through Act 6 | Zero at every step |
+| Act 6 → Early and Early → Mid | At most 10 points for each transition |
+| Mid → Late and Late → Chase | No project cap |
 
-## 4. Defense, Attributes, Resistances & Spirit
+Count regular and ascendancy removals and changes to travel attributes. Audit transfers between shared and weapon-specific allocations separately. Until their refund cost is verified, plan for zero transfers during the acts and check the capped transitions conservatively with transfers included. Avoid counting the same changed node twice.
 
-- **Honest Static Max Hits + PoB2 Mixed EHP:**
-  - Report **Phys / Ele / Chaos Max Hits** at **`0%` Evade, `0%` Block, `0%` Deflect, `0` temporary Guard/Ward/Overflow stacks** (report temporary Guard, Ward, or Overflow states separately).
-  - Report **Mixed EHP (`Normal / Unlucky / Very Unlucky`)** following PoB2 (`not_hit = 0.75 × Evade`, Unlucky `^2`, Very Unlucky `^4`).
-  - **Core formulas (`CalcDefence.lua`):** Chaos deals **`2×` damage to ES** ($\text{Pool}_{\text{Chaos}} = \text{Life} + \text{ES}/2$); Armour $\text{PDR} = \min(0.90, \text{AR} / (\text{AR} + 10 \cdot \text{Hit}))$ applies *after* Phys-taken-as-Ele shifting (and *after* Ele Res for Armour-applies-to-Ele); Evasion caps at `95%`; Deflection prevents `40%` base (`+tree`).
-- **Real Attributes & Resistances:**
-  - Derive `Str / Dex / Int` strictly from class base + allocated tree nodes + literal gear suffixes, asserting every item, active gem, and global support attribute pool (`+5` per matching support color) requirement is met across **every** active Weapon Set.
-  - Derive resistances from literal gear + tree minus the real campaign/Atlas penalty (`-45%` entering Early Maps pre-Vorana's Boon; `-40%` Mid/Late/Chase), capped at **`75%`** unless `+Max Res` is explicitly equipped/allocated.
-- **Exact Host-Grouped Spirit (`CalcDefence.lua`):**
-  $$\text{Spirit} = \text{round}\!\left(\frac{(\text{Base} + \sum\text{LinkedSupportSpirit}) \times \text{ReservationMults}}{1 + \text{TreeResEff} + \text{Gem20QResEff}}\right)$$
-  Always sum linked supports that add flat `Additional Reservation` (e.g., `Clarity II` `+20`, `Precision I` `+10`, `Vitality II` `+40`) with their host **before** multiplying only by explicit **`Reservation Multiplier`s** (`Dialla's Desire` `0.90×`, `A Solid Plan` `0.50×`) — ordinary support **`Cost Multiplier`s** (e.g., `Prolonged Duration II`, `Brutality II`, `Heft`, `Magnified Area II`) do **not** scale Spirit reservation in PoE2 1.0. Divide by Reservation Efficiency and round once per host (`floor(x + 0.5)`).
+Use [stage budgets and progression checks](../src/sebbuild_poe2/core/progression.py). Apply class overrides from the [passive tree](../data/reference/tree-1.0.0.json) before routing. Check connectivity on each active weapon set, including the eligibility and point cost of jewel-enabled disconnected nodes. Exclude invalid mastery allocations. Verify that gear can be equipped without circular attribute dependencies, then check all item, gem and support requirements, resistance penalties and host-grouped Spirit reservations.
 
----
+## 4. Price the gear a player will equip
 
-## 5. Endgame Monster Benchmarks (1.0.0)
+These are planning targets. Show the estimated purchase total, what it covers and any unpriced slots. A separate jewel allowance does not establish that a complete build fits its budget.
 
-- **Max Pinnacle Tier is Tier 3** (`i am boss of tier [3]` — there is no T4 Pinnacle in 1.0).
-- Never judge a build on `0%`-res dummies alone—benchmark all three profiles (full parameters and rationales in [ASSUMPTIONS.md](ASSUMPTIONS.md)):
-  1. **Clear / Map Trash:** `8% PDR / 0% Ele / 0% Chaos` (unbuffed map loop, `0%` boss-only modifiers).
-  2. **Standard Endgame Boss (`Std 50/30`):** `12% PDR / 50% Ele / 30% Chaos`.
-  3. **High-Res / Juiced Expedition (`Exp 75/50`):** `20% PDR / 75% Ele / 50% Chaos`.
-- **Curses on Bosses:** Because `Curse.txt` lists differing rarity/unique penalties, state a conservative baseline (`50%` Curse penalty on Pinnacle Bosses) and verify sensitivity across penalty tiers.
+| Tier | Gear target | Gem and jewel guidance |
+| --- | --- | --- |
+| Early, level 75 | Self-found or cheap bases, mostly T3/T4 rolls | Level 17 gems, no Lineage supports, up to two desired mods per rare jewel |
+| Mid, level 85 | 2–6 Div, mostly T2/T3 rolls | Level 19 gems, no Lineage supports, up to three desired mods per rare jewel |
+| Late, level 95 | 10–25 Div, realistic T2/T3 rolls | Level 20 base gems, affordable Lineage supports, up to three desired mods per rare jewel |
+| Chase, level 98 | 500+ Div, selective high-tier rolls | Price corrupted level 21 gems, premium supports and exceptional items individually |
 
----
+- Use the same literal items for simulation and export. Verify base and affix levels, prefix and suffix limits, sockets, augment restrictions and [roll realism](../src/sebbuild_poe2/core/roll_policy.py). Fill legal sockets with useful, affordable augments. Avoid perfect items and placeholder item levels.
+- Compare different jewel counts, including zero, against the passives spent reaching sockets. Act 1 uses no jewels. From Act 2 through Act 6, use standard rare jewels with at most one desired mod. Check the [per-jewel and combined limits](../src/sebbuild_poe2/core/jewel_engine.py) and compare unique and Time-Lost jewels against realistic rares.
+- For [special variants](../src/sebbuild_poe2/core/special_variants.py), distinguish the purchase price from the incremental cost of replacing an item. Record the market date, sample size and minimum useful roll. A pooled price may include rolls that fail the build's requirements. Price the usable outcome and account for lost modifiers.
+- Keep unpriced, overbudget and unsupported alternatives separate from verified upgrades. An affordable item still has to pass the build's gameplay and survival checks.
 
-## 6. Universal 1.0 Uniques & Augments Quick-Ref
+## 5. Search efficiently and challenge the winner
 
-- **`Mageblood` (1.0 Utility Belt, Chase Only):** Grants 4 `Mage's Legacies`; `(25–50)%` increased effect **per duplicate Legacy** (only 1 instance of each applies). At a realistic `40%` roll: `2+1+1` = **`1.4×`** on 3 Legacies; `2+2` or `3+1` = **`1.8×`** on 2 Legacies. Standouts: `Silver` (`+30%` Skill Speed), `Diamond` (`+75%` Crit), `Quicksilver` (`+30%` MS), `Jade`/`Granite` (`+2,000` flat EV/AR), `Bismuth`/`Amethyst` (`+45%` All Ele/Chaos Res), `Ruby/Sapphire/Topaz` (`+60%` Res, `+5%` Max Res).
-- **`Ming's Heart`:** `30–40%` Extra Chaos (realistic `36%`), `-20%` Max Life (additive with `%Life`), `-30%` Global Defences (additive with `%EV/ES/AR`). Always subtract the replaced ring and show penalized EHP.
-- **Universal Augments:**
-  - *Early/Mid:* `Greater`/`Perfect Iron Rune` (`+18%`/`+20%` local Phys or AR/EV/ES), `Perfect Desert/Glacial/Storm Rune` (`+22%` Res), `Greater`/`Perfect Body Rune` (`+75`/`+90` Life), `Soul Core of Tacati` (`+13%` Chaos Res).
-  - *Late/Chase:* **`Soul Core of Ticaba`** (`50%` reduced enemy Crit Dmg, Body, Limited-1), **`Soul Core of Jiquani`** (`+5%` Life, Body), **`Idol of Sirrius`** (`+8%` AS, Gloves, Limited-1), **`Farrul's Rune of the Chase`** (`+5%` MS, Boots, Limited-1), **`Idol of Egrin`** (`+6%` dmg taken on Cursed, Helm), **`Saqawal's Rune of the Sky`** (`+15%` Extra Ele, Weapon, Limited-1), **`Fenumus' Rune of Agony`** (`+13%` Extra Chaos, Weapon, Limited-1), **`Jiquani's Soul Core of Severing`** (`+1` Strike Gems, Weapon, Limited-1), **`Rune of Renown`** (`+50%` Glory generation, Gloves, Limited-1).
+1. Screen cheap legality and budget failures first. Explore distinct trees, gear, ascendancy choices, support groups and jewel layouts. Use deterministic tie-breaking and evaluate finalists with the complete rotation.
+2. Preserve the best qualifying candidate through each refinement. Deduplicate equivalent loadouts and replace duplicate finalists with distinct alternatives. Reuse results only when the relevant code, data, search settings and preceding stage choices still match.
+3. Recheck supports, anoints, jewels and gear on the final tree. Include any better legal benchmark candidate in selection. After progression repairs, rerun affected stages and verify that the exported build still earns its reported score.
+4. Compare the previous release and the new build under the same mechanics, budgets and encounter settings. Report standard boss, high-resistance Expedition and pack results separately using the [shared assumptions](ASSUMPTIONS.md). Distinguish sustained rotation DPS, burst, pack damage and PoB sheet DPS. Label any reconstructed baseline.
+5. For public comparisons, preserve defining items, skills and interactions while matching budgets. Check active sets, attributes, Spirit, configuration and unparsed modifiers. A support swap or identical-gear test isolates one question. It cannot establish a ranking of complete builds. Disclose missing mechanics and the source population.
 
----
+## 6. Verify mechanics and exports
 
-## 7. Tree Parsing, Audits, BuildPlanner Standards & Export Checklist
+Keep formulas and legality checks in [shared code](../src/sebbuild_poe2/core/) and tests. Consult the [datamine index](DATAMINE_INDEX.md), skill and item stat blocks, and version histories first. Resolve incomplete records against current PoE2DB or extracted game tables. Use official notes and upstream PoB2 calculations for remaining runtime questions. Record assumptions and uncertainty alongside the affected comparison.
 
-1. **Apply `class.overridePairs`** from `data/reference/tree-1.0.0.json` *before* reading node stats or routing (starting notables differ per class).
-2. **Combinatorial Nonlinear Tree Optimization & Legal Jewel Sockets:** Never rely on hand-picked notable lists or linear-weight greedy Steiner heuristics alone—run `sebbuild_poe2.core.tree_graph.PassiveTreeOptimizer` (multi-corridor seeding + exhaustive 1-add, 1-for-1 / 2-for-1 / 1-for-2 cluster swaps, exact backbone re-Steiner compression, small-node polish, and deterministic ILS ruin-and-recreate) directly against the build's real nonlinear DPS/EHP/sustain evaluator. Sort adjacency lists (`key=int`) for 100% determinism; assert **zero `isMastery`** nodes, a single connected component at every stage within legal passive caps (`119` regular + `8` Ascendancy, plus any Ascendancy passive-point grants), and **`>=` equipped Jewel Sockets actually allocated**.
-3. **Strict Stat Isolation & Weapon Gating:** Exclude non-player actors (`Minions`, `Totems`, `Allies`, `Companions`, `Traps`) and strictly gate weapon-specific (`Two Handed Melee Weapons`, `One Handed Weapons`, `while Dual Wielding`), slot-scoped (`from Equipped Body Armour`, `from Equipped Helmet`), and conditional stats (`against Unique`, `while Blinded`, `in Stealth`, `on Low Life`) so mismatched weapon stats never leak and boss-only stats never leak into Clear DPS. Carry `Physical as Extra X` separately from all-damage `Extra X`, and verify Keystones for conflicts (e.g., `Resonance`, Darkness vs Rage).
-4. **Clean BuildPlanner Labels & No Patronizing UI Tutorials:**
-   - **Clean Official Labels:** Every `.build` stage title, skill name, item base, unique name, and passive note must use clean, official PoE2DB terminology in the pack's target language—never leak internal script versions, debug codes, or mixed-language words into user-facing descriptions.
-   - **No Patronizing UI Tutorials:** Write concise, actionable gameplay, rotation, gearing, and progression notes only. Never spend tooltip/description lines teaching basic UI mechanics (how to open menus, socket gems, click flasks, or hover tooltips).
-   - **No Truncated Gear or Empty Supports:** Emit every resistance/key affix line on rare gear (never slice affix lists with `[:6]` if that drops resistances) and ensure every active skill has legal, non-empty supports where applicable.
-5. **Clean Exports (`poe.ninja`, PoB2, Solved Exile `.build` ONLY):**
-   - **Exact Singular `Gem/` vs Plural `Gems/` IDs (CRITICAL FOR IN-GAME LOADING):** PoE2's `BaseItemTypes` mixes `Metadata/Items/Gem/` and `Metadata/Items/Gems/` across both Skill Gems and Support Gems. Always extract exact `Metadata/Items/Gem(?:s)?/...` paths programmatically and verbatim from `data/poe2db_1.0/*.txt`—a single wrong `s` causes `Unrecognised skill` in-game load failures.
-   - **Executable Modifiers & Per-Spec Choices in PoB2 XML:** Export **intrinsic gem levels & quality** (`Lv17–Lv21`, `20Q`) so PoB2 never double-counts `+Skill`/`+Q` gear or ascendancies; serialize **real executable augment modifier lines** (not `{crafted}Augment: <name>` comments), real per-spec travel attribute / ascendancy choices, Weapon Set II (`Weapon 1 Swap`/`Weapon 2 Swap` + `useSecondWeaponSet="true"` when using Set II), and `<Sockets>` binding every equipped jewel.
-   - **Schema & Tier Consistency in `.build` JSON (`data/reference/poe2-build.schema.json`):** Validate with full Draft 2020-12 **`oneOf`** checking. Weapons live in `Weapon1` (Set I) or `Weapon2` (Set II) with `slot_x: 0` and `1` (never `"Offhand"`). Use tier-accurate `level_interval` hints when stage travel attribute selections differ.
-   - Share via **`poe.ninja`** (`https://poe.ninja/poe2/pob/api/upload`), local **PoB2** `.xml`/`.pob2.txt`, and **Solved Exile `.build`** — omit `pobb.in`, `maxroll.gg`, and other viewers.
+Before publication, verify the following on the exact revision being shared.
+
+- **Simulation parity.** Check damage types, conversion, accuracy, critical strikes, costs and reservations against the exported loadout. Isolate player, weapon-set, skill and conditional modifiers. Investigate material differences with PoB2 and disclose unsupported effects.
+- **PoB2 import.** Load all ten stages. Verify the active tree, gear, skills, config, quest choices, travel attributes, weapon sets and jewel bindings. Export intrinsic gem levels and quality, exact metadata paths and executable augment modifiers. Check that PoB2 recognizes the intended effects.
+- **Solved Exile.** Validate every `.build` against the [schema](../data/reference/poe2-build.schema.json), including `oneOf`, weapon slots and stage intervals. Preserve key affixes and legal support links. Use official names in the pack's language and concise rotation, gearing and progression notes. Omit internal identifiers and basic UI tutorials.
+- **Reproduction.** Confirm an offline rebuild reproduces the published artifacts. Verify that the poe.ninja share decodes to the committed PoB2 XML. Deliver the share, local `.xml` and `.pob2.txt` files, and Solved Exile `.build` files.
