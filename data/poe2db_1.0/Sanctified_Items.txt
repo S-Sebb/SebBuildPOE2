@@ -1,0 +1,3 @@
+Sanctified Items
+Sanctifying an item will multiply the values of an items modifiers by a random value ranging from 78% to 122% for each modifier. The resulting item will now be Sanctified.
+Most methods of item crafting and modification cannot be used on Sanctified items.

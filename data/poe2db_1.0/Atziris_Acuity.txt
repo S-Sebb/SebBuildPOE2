@@ -1,0 +1,749 @@
+Atziri's Acuity Moulded Mitts - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Atziri's Acuity Unique
+Fists of Stone
+Atziri's Acuity
+Atziri's Acuity
+Moulded Mitts
+Vaal Gloves
+Quality
+:
++20%
+Armour
+:
+(267-320)
+Requires:
+Level 33
+,
+42 Str
+Grants Skill: Level 9
+Herald of the Royal Queen
+(150
+—
+200)
+% increased
+Armour
++(100
+—
+150)
+to maximum Life
+Leech
+10
+% of
+Physical
+Attack
+Damage as Life
+10
+% of
+Physical
+damage dealt by your
+Hits
+causes
+Blood Loss
+Vaal Pact
+"The heart is the herald.
+It will tell me when it is best to strike."
+- Atziri, Queen of the Vaal
+Unique Runeforging /1
+Runemastered Moulded Mitts
+Armour
+:
+70
+Runic Ward
+:
+61
+Requires:
+Level 55
+,
+68 Str
+Runeforging:
+Verisium
+400
+,
+Medved's Crest of the Circle
+1
+Cultivated Uniques
+Vaal Cultivation Orb
+/1
+Original
+Cultivated
+(150
+—
+200)
+% increased
+Armour
++(100
+—
+150)
+to maximum Life
+10
+% of
+Physical
+damage dealt by your
+Hits
+causes
+Blood Loss
++(100
+—
+150)
+to maximum
+Energy Shield
+(5
+—
+10)
+% increased maximum Life
+(30
+—
+50)
+% increased chance to inflict Bleeding
+Vaal Orb Corrupted Enchantment /9
+1
+1
+1
+Armour
+(15
+—
+25)
+% increased
+Armour
+Item Level
+Local
+Weight
+1
+(15
+—
+25)
+% increased
+Armour
+Armour
+1
+Close
+1
+1
+1
+(10
+—
+20)
+% reduced
+Attribute
+Requirements
+Item Level
+Local
+Weight
+1
+(10
+—
+20)
+% reduced
+Attribute
+Requirements
+1
+Close
+1
+1
+1
+Damage
+Elemental
+Fire
+Damage
+Penetrates
+(10
+—
+15)
+%
+Fire Resistance
+Item Level
+Global
+Weight
+1
+Damage
+Penetrates
+(10
+—
+15)
+%
+Fire Resistance
+Damage
+Elemental
+Fire
+1
+Close
+1
+1
+1
+Damage
+Elemental
+Cold
+Damage
+Penetrates
+(10
+—
+15)
+%
+Cold Resistance
+Item Level
+Global
+Weight
+1
+Damage
+Penetrates
+(10
+—
+15)
+%
+Cold Resistance
+Damage
+Elemental
+Cold
+1
+Close
+1
+1
+1
+Damage
+Elemental
+Lightning
+Damage
+Penetrates
+(10
+—
+15)
+%
+Lightning Resistance
+Item Level
+Global
+Weight
+1
+Damage
+Penetrates
+(10
+—
+15)
+%
+Lightning Resistance
+Damage
+Elemental
+Lightning
+1
+Close
+1
+1
+1
+Break
+(10
+—
+15)
+% increased
+Armour
+Item Level
+Global
+Weight
+1
+Break
+(10
+—
+15)
+% increased
+Armour
+1
+Close
+1
+1
+1
+(5
+—
+10)
+% increased Quantity of Gold Dropped by Slain Enemies
+Item Level
+Global
+Weight
+1
+(5
+—
+10)
+% increased Quantity of Gold Dropped by Slain Enemies
+1
+Close
+1
+1
+1
++1
+to Maximum
+Frenzy Charges
+Item Level
+Global
+Weight
+1
++1
+to Maximum
+Frenzy Charges
+1
+Close
+1
+1
+1
+Attack
++1
+to Level of all
+Melee
+Skills
+Item Level
+Global
+Weight
+1
++1
+to Level of all
+Melee
+Skills
+Attack
+1
+Close
+9
+1
+Total
+Version history /3
+Version
+Changes
+1.0.0
+- Rebalanced Unique item:
+Atziri's Acuity
+.
+- Can no longer have the Chance to Bleed on Hit Mutated Modifier, this has been replaced with a Mutated Modifier that provides 30-50% increased Magnitude of Bleeding you inflict.
+0.5.0
+* The
+Atziri's Acuity
+Unique Gloves have been reworked. They now grant 150-200% increased Armour, +100-150 to maximum Life, Leech 10% of Physical Attack Damage as Life, and 10% of Physical damage dealt by your Hits causes Blood Loss and Vaal Pact. They also grant the Herald of the Royal Queen Skill. Vaal Cultivation Orb outcomes on Atziri's Acuity have also changed. Existing items are not affected by this change.
+0.1.1
+* The
+Atziri's Acuity
+Unique Gloves now provides 30-50% increased Critical Hit chance (previously 20-30%). Existing versions of this item can be updated using a Divine Orb.
+The Market
+The Market
+Acronym
+Hit
+,
+Vaal
+,
+Physical damage
+,
+Armour
+,
+Leech
+,
+Hits
+,
+Life
+Icon
+Art/2DItems/Armours/Gloves/Uniques/AtzirisAcuity
+Release Version
+Version 0.1.0
+BaseType
+Moulded Mitts
+Family
+GrantedSkill
+Domains
+Item (1)
+GenerationType
+Unique (3)
+(150
+—
+200)
+% increased
+Armour
+Family
+DefencesPercent
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+local physical damage reduction rating +%
+150
+—
+200
+Local
+Craft Tags
+defences
+Armour
++(100
+—
+150)
+to maximum Life
+Family
+IncreasedLife
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+base maximum life
+100
+—
+150
+Global
+Craft Tags
+resource
+Life
+Leech
+10
+% of
+Physical
+Attack
+Damage as Life
+Family
+LifeLeech
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+base life leech from physical attack damage permyriad
+1000
+—
+1000
+Global
+Craft Tags
+resource
+Life
+Physical
+Attack
+10
+% of
+Physical
+damage dealt by your
+Hits
+causes
+Blood Loss
+Family
+PercentOfPhysicalHitDamageAsAdditionalBloodLoss
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+% of physical hit damage you deal causes additional blood loss
+10
+—
+10
+Global
+— Unscalable Value
+Vaal Pact
+Family
+Keystone
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+keystone vaal pact
+1
+—
+1
+Global
+— Unscalable Value
+Craft Tags
+resource
+Life
+Atziri's Acuity
+Fists of Stone
+Vaal Gloves
+Quality
+:
++20%
+Requires:
+Level 1
+Grants Skill: Level 1
+Herald of the Royal Queen
+Has
++3
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+local level requirement override [1]
+(20
+—
+25)
+% more Global
+Evasion
+Rating and
+Energy Shield
+(12
+—
+15)
+% less damage taken while on
+Low Life
+Leech
+(13
+—
+17)
+% of
+Physical
+Attack
+Damage as Life
+Leech
+Life
+(20
+—
+25)
+% slower
+10
+% of
+Physical
+damage dealt by your
+Hits
+causes
+Blood Loss
+Eternal Youth
+Unmodifiable
+"The heart is the herald.
+It will tell me when it is best to strike."
+- Atziri, Queen of the Vaal
+Cultivated Modifiers /3
+Cultivated
+Stonefist Conversion
++(100
+—
+150)
+to maximum
+Energy Shield
+(7
+—
+16)
+% increased maximum
+Energy Shield
+(30
+—
+50)
+% increased chance to inflict Bleeding
+Attacks
+have
+(35
+—
+80)
+% chance to inflict
+Bleeding
+(5
+—
+10)
+% increased maximum Life
++(205
+—
+221)
+to maximum Life
+Has
++3
+to
+Evasion
+Rating per 2 player levels
+Has
++1
+to maximum
+Energy Shield
+per 2 player levels
+local level requirement override [1]
+Family
+HandWrapsImplicitLocalBaseEvasionAndEnergyShield
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+local level requirement override
+1
+—
+1
+Local
+local hand wraps energy shield per 2 levels
+1
+—
+1
+Local
+local hand wraps evasion rating per 2 levels
+3
+—
+3
+Local
+Family
+HandWrapsImplicitLocalBaseEvasionAndEnergyShield
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Family
+GrantedSkill
+Domains
+Item (1)
+GenerationType
+Unique (3)
+(20
+—
+25)
+% more Global
+Evasion
+Rating and
+Energy Shield
+Family
+EvasionEnergyShield
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+hand wraps evasion rating and energy shield +% final
+20
+—
+25
+Global
+Craft Tags
+defences
+Evasion
+Energy Shield
+(12
+—
+15)
+% less damage taken while on
+Low Life
+Family
+DamageTaken
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+hand wraps damage taken +% final on low life
+-15
+—
+-12
+Global
+Leech
+(13
+—
+17)
+% of
+Physical
+Attack
+Damage as Life
+Leech
+Life
+(20
+—
+25)
+% slower
+Family
+IncreasedLifeLeechRate
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+base life leech rate +%
+-25
+—
+-20
+Global
+base life leech from physical attack damage permyriad
+1300
+—
+1700
+Global
+Craft Tags
+resource
+Life
+10
+% of
+Physical
+damage dealt by your
+Hits
+causes
+Blood Loss
+Family
+PercentOfPhysicalHitDamageAsAdditionalBloodLoss
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+% of physical hit damage you deal causes additional blood loss
+10
+—
+10
+Global
+— Unscalable Value
+Eternal Youth
+Family
+Keystone
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+keystone eternal youth
+1
+—
+1
+Global
+— Unscalable Value
+Craft Tags
+defences
+resource
+Life
+Energy Shield
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

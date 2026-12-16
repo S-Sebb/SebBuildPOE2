@@ -1,0 +1,575 @@
+Coward's Legacy Mail Belt - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Coward's Legacy
+Coward's Legacy
+Mail Belt
+Vaal Belts
+Requires:
+Level 40
+Has
+(1
+—
+3)
+Charm
+Slots
+(10
+—
+15)
+% reduced
+Flask
+Charges used
+5
+% increased Movement Speed
+(-20
+—
+-10)
+to
+Strength
++(20
+—
+30)
+to
+Dexterity
+(30
+—
+40)
+% increased Life and Mana Recovery from
+Flasks
+You are
+Cursed
+with
+Despair
+You count as on
+Low Life
+Death is your most important duty.
+Face it, or curse your bloodline for all eternity.
+Cultivated Uniques
+Vaal Cultivation Orb
+/1
+Original
+Cultivated
+(30
+—
+40)
+% increased Life and Mana Recovery from
+Flasks
+(-20
+—
+-10)
+to
+Strength
++(20
+—
+30)
+to
+Dexterity
+You are considered on
+Low Life
+while at
+75
+% of maximum Life or below instead
+Regenerate
+(2
+—
+3)
+% of maximum Life per second while on
+Low Life
+(20
+—
+30)
+% increased
+Flask
+Charges gained
++(100
+—
+150)
+to
+Evasion
+Rating while on
+Low Life
+Vaal Orb Corrupted Enchantment /12
+1
+1
+1
+Life
++(30
+—
+40)
+to maximum Life
+Item Level
+Global
+Weight
+1
++(30
+—
+40)
+to maximum Life
+Life
+1
+Close
+1
+1
+1
+Armour
+(15
+—
+25)
+% increased
+Armour
+Item Level
+Global
+Weight
+1
+(15
+—
+25)
+% increased
+Armour
+Armour
+1
+Close
+1
+1
+1
+Evasion
+(15
+—
+25)
+% increased
+Evasion Rating
+Item Level
+Global
+Weight
+1
+(15
+—
+25)
+% increased
+Evasion Rating
+Evasion
+1
+Close
+1
+1
+1
+Energy Shield
+(15
+—
+25)
+% increased maximum
+Energy Shield
+Item Level
+Global
+Weight
+1
+(15
+—
+25)
+% increased maximum
+Energy Shield
+Energy Shield
+1
+Close
+1
+1
+1
+Elemental
+Fire
+Resistance
++(20
+—
+25)
+% to
+Fire Resistance
+Item Level
+Global
+Weight
+1
++(20
+—
+25)
+% to
+Fire Resistance
+Elemental
+Fire
+Resistance
+1
+Close
+1
+1
+1
+Elemental
+Cold
+Resistance
++(20
+—
+25)
+% to
+Cold Resistance
+Item Level
+Global
+Weight
+1
++(20
+—
+25)
+% to
+Cold Resistance
+Elemental
+Cold
+Resistance
+1
+Close
+1
+1
+1
+Elemental
+Lightning
+Resistance
++(20
+—
+25)
+% to
+Lightning Resistance
+Item Level
+Global
+Weight
+1
++(20
+—
+25)
+% to
+Lightning Resistance
+Elemental
+Lightning
+Resistance
+1
+Close
+1
+1
+1
+Elemental
+Fire
+Resistance
++(1
+—
+3)
+% to
+Maximum Fire Resistance
+Item Level
+Global
+Weight
+1
++(1
+—
+3)
+% to
+Maximum Fire Resistance
+Elemental
+Fire
+Resistance
+1
+Close
+1
+1
+1
++1
+to Maximum
+Endurance Charges
+Item Level
+Global
+Weight
+1
++1
+to Maximum
+Endurance Charges
+1
+Close
+1
+1
+1
+Attribute
++(10
+—
+15)
+to
+Strength
+Item Level
+Global
+Weight
+1
++(10
+—
+15)
+to
+Strength
+Attribute
+1
+Close
+1
+1
+1
+Attribute
++(10
+—
+15)
+to
+Dexterity
+Item Level
+Global
+Weight
+1
++(10
+—
+15)
+to
+Dexterity
+Attribute
+1
+Close
+1
+1
+1
+Attribute
++(10
+—
+15)
+to
+Intelligence
+Item Level
+Global
+Weight
+1
++(10
+—
+15)
+to
+Intelligence
+Attribute
+1
+Close
+12
+1
+Total
+Version history /1
+Version
+Changes
+1.0.0
+- Rebalanced Unique item:
+Coward's Legacy
+.
+- Now grants 5% increased Movement Speed, You are Cursed with Despair, and You count as on Low Life (previously while at 75% of maximum Life or Below). Existing items are unaffected by these changes.
+The Market
+The Market
+Acronym
+Recovery
+,
+Curse
+,
+Mana
+,
+Life
+Icon
+Art/2DItems/Belts/Uniques/CowardsLegacy
+Release Version
+Version 0.1.0
+BaseType
+Mail Belt
+(10
+—
+15)
+% reduced
+Flask
+Charges used
+Family
+BeltFlaskChargesUsed
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Req. level
+50 (Effective: 40)
+Stats
+flask charges used +%
+-15
+—
+-10
+Global
+Craft Tags
+flask
+5
+% increased Movement Speed
+Family
+MovementVelocity
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+base movement velocity +%
+5
+—
+5
+Global
+Craft Tags
+Speed
+Catalysts
+Skittering Catalyst
+Refined Skittering Catalyst
+(-20
+—
+-10)
+to
+Strength
+Family
+Strength
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+additional strength
+-20
+—
+-10
+Global
+Craft Tags
+Attribute
+Catalysts
+Adaptive Catalyst
+Refined Adaptive Catalyst
++(20
+—
+30)
+to
+Dexterity
+Family
+Dexterity
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+additional dexterity
+20
+—
+30
+Global
+Craft Tags
+Attribute
+Catalysts
+Adaptive Catalyst
+Refined Adaptive Catalyst
+(30
+—
+40)
+% increased Life and Mana Recovery from
+Flasks
+Family
+BeltFlaskRecovery
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+flask life and mana to recover +%
+30
+—
+40
+Global
+Craft Tags
+flask
+resource
+Life
+Mana
+Catalysts
+Flesh Catalyst
+Neural Catalyst
+Refined Flesh Catalyst
+Refined Neural Catalyst
+You are
+Cursed
+with
+Despair
+Family
+UniqueCursedByDespair
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+you are cursed with despair
+1
+—
+1
+Global
+Craft Tags
+Curse
+You count as on
+Low Life
+Family
+UniqueAlwaysLowLife
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+you count as low life
+1
+—
+1
+Global
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

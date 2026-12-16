@@ -835,7 +835,14 @@ _IRREGULAR_ITEM_CLASS_SINGULAR: dict[str, str] = {
 
 
 def _lookup_base_socket_limit(item_class: str, slot: str) -> int | None:
-    """Resolve PoE2 1.0 base `socketLimit` for singular/plural `item_class` or fallback `slot`."""
+    """Resolve PoE2 1.0 hard GGPK `socketLimit` for singular/plural `item_class` or fallback `slot`.
+
+    Source: Priority-1 GGPK `PathOfBuilding-PoE2` `dev/src/Data/Bases/*.lua` (`socketLimit`: 4 on
+    Body Armours & Two-Handed Weapons; 3 on One-Handed Weapons, Shields, Foci, Helmets, Gloves,
+    Boots; 0 on Jewellery, Quivers, Charms, Flasks, Jewels). This hard limit ALREADY encompasses
+    ordinary Artificer sockets + Exceptional base (+1) + Vaal Orb corruption (+1); never add `+1`
+    on top of this ceiling.
+    """
     if item_class:
         key = _norm_key(item_class)
         key = _IRREGULAR_ITEM_CLASS_SINGULAR.get(key, key)
@@ -844,6 +851,78 @@ def _lookup_base_socket_limit(item_class: str, slot: str) -> int | None:
         if key.endswith("s") and key[:-1] in BASE_AUGMENT_SOCKET_LIMITS:
             return BASE_AUGMENT_SOCKET_LIMITS[key[:-1]]
     return _SLOT_FALLBACK_SOCKET_LIMITS.get(slot.strip().lower())
+
+
+def get_augment_socket_caps(
+    item_class: str,
+    slot: str = "",
+    *,
+    explicit_socket_override: int | None = None,
+) -> tuple[int, int, int] | None:
+    """Return `(ordinary_artificer_cap, corrupted_normal_base_cap, hard_socket_limit)` for PoE2 1.0.
+
+    Reconciles Priority-1 GGPK `Data/Bases/*.lua` `socketLimit` (4 for Body Armours & 2H weapons;
+    3 for 1H weapons, Shields, Foci, Helmets, Gloves, Boots; 0 for Jewellery/Quivers/Jewels) with
+    PoE2 1.0 Artificer's Orb / Vaal Orb socket rules (`data/poe2db_1.0/Vaal_Orb.txt`,
+    `poe2db.tw/us/Artificers_Orb`, `poe2wiki.net/wiki/Augment_socket`):
+      * Ordinary Artificer cap: 2 on Body Armours & 2H weapons, 1 on 1H weapons / small armour /
+        shields / foci, 0 on jewellery / quivers / jewels.
+      * Normal (non-Exceptional) base + Vaal Orb corruption (+1): 3 on Body Armours & 2H weapons,
+        2 on 1H / small armour / shields / foci.
+      * Hard GGPK `socketLimit` (Exceptional +1 stacked with Vaal corruption +1): 4 or 3 — NEVER
+        double-added beyond `hard_socket_limit`.
+      * Explicit unique/base exceptions (`explicit_socket_override > 0`, e.g. `Atziri's Splendour`
+        `Has 6 Augment Sockets (Hidden)` on a 2x3 Body Armour): preserves the explicit socket count
+        and caps corrupted extra-socket at physical grid space (6 for Body Armours / 2H weapons,
+        4 for 2x2 Helmets/Gloves/Boots/Shields, 3 for 1H weapons/Foci, 2 for jewellery/amulets).
+    """
+    hard_lim = _lookup_base_socket_limit(item_class, slot)
+    if explicit_socket_override is not None and explicit_socket_override > 0:
+        ov = int(explicit_socket_override)
+        # Physical grid-space ceiling (PoE2 1.0 cannot exceed item grid slots)
+        norm_cls = _norm_key(item_class)
+        norm_cls = _IRREGULAR_ITEM_CLASS_SINGULAR.get(norm_cls, norm_cls)
+        if norm_cls.endswith("s") and norm_cls[:-1] in BASE_AUGMENT_SOCKET_LIMITS:
+            norm_cls = norm_cls[:-1]
+        if norm_cls in (
+            "body armour",
+            "two hand sword",
+            "two hand axe",
+            "two hand mace",
+            "bow",
+            "crossbow",
+            "staff",
+            "quarterstaff",
+            "warstaff",
+            "talisman",
+        ):
+            grid_cap = 6
+        elif norm_cls in ("helmet", "gloves", "glove", "boots", "boot", "shield", "focus"):
+            grid_cap = 4
+        elif norm_cls in (
+            "one hand sword",
+            "one hand axe",
+            "one hand mace",
+            "claw",
+            "dagger",
+            "flail",
+            "sceptre",
+            "spear",
+            "wand",
+        ):
+            grid_cap = 3
+        else:
+            grid_cap = max(ov, 1)
+        corrupted_ov = min(max(ov, grid_cap), ov + 1) if ov < grid_cap else ov
+        return (ov, corrupted_ov, max(ov, corrupted_ov))
+
+    if hard_lim is None:
+        return None
+    if hard_lim <= 0:
+        return (0, 0, 0)
+    ordinary = max(0, hard_lim - 2)
+    corrupted_normal = min(hard_lim, ordinary + 1)
+    return (ordinary, corrupted_normal, hard_lim)
 
 
 _SLOT_FALLBACK_SOCKET_LIMITS: dict[str, int] = {

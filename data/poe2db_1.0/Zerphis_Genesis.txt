@@ -1,0 +1,601 @@
+Zerphi's Genesis Heavy Belt - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Zerphi's Genesis
+Zerphi's Genesis
+Heavy Belt
+Vaal Belts
+Requires:
+Level 56
+Has
+(1
+—
+3)
+Charm
+Slots
+(20
+—
+30)
+% increased
+Stun Threshold
+50
+% of Charges consumed by used
+Charms
+are granted to your
+Life Flasks
+50
+% of Charges consumed by used
+Life Flasks
+are granted to your
+Charms
+(25
+—
+50)
+% increased
+Corrupted
+Charms
+effect duration
++(10
+—
+30)
+to
+Strength
+Skills from
+Corrupted
+Gems have
+(15
+—
+25)
+% increased Cost
+Efficiency
+during any
+Flask
+Effect
+Corrupted Blood
+cannot be inflicted on you
+A horrific contagion spawned pustules across Zerphi's victims,
+yet left him unscathed. Witnessing such stolen vitality,
+Atziri awoke to her own lust for immortality.
+Cultivated Uniques
+Vaal Cultivation Orb
+/1
+Original
+Cultivated
+(10
+—
+30)
+% increased
+Charm
+Charges used
++(10
+—
+30)
+to
+Strength
+50
+% of Charges consumed by used
+Charms
+are granted to your
+Life Flasks
+Corrupted Blood
+cannot be inflicted on you
+(10
+—
+30)
+% increased
+Charm
+Charges gained
+(10
+—
+30)
+% increased Life Recovery from
+Flasks
+Charms
+gain
+0.5
+charges per Second
+Remove
+Bleeding
+on you when you use a Life
+Flask
+Vaal Orb Corrupted Enchantment /12
+1
+1
+1
+Life
++(30
+—
+40)
+to maximum Life
+Item Level
+Global
+Weight
+1
++(30
+—
+40)
+to maximum Life
+Life
+1
+Close
+1
+1
+1
+Armour
+(15
+—
+25)
+% increased
+Armour
+Item Level
+Global
+Weight
+1
+(15
+—
+25)
+% increased
+Armour
+Armour
+1
+Close
+1
+1
+1
+Evasion
+(15
+—
+25)
+% increased
+Evasion Rating
+Item Level
+Global
+Weight
+1
+(15
+—
+25)
+% increased
+Evasion Rating
+Evasion
+1
+Close
+1
+1
+1
+Energy Shield
+(15
+—
+25)
+% increased maximum
+Energy Shield
+Item Level
+Global
+Weight
+1
+(15
+—
+25)
+% increased maximum
+Energy Shield
+Energy Shield
+1
+Close
+1
+1
+1
+Elemental
+Fire
+Resistance
++(20
+—
+25)
+% to
+Fire Resistance
+Item Level
+Global
+Weight
+1
++(20
+—
+25)
+% to
+Fire Resistance
+Elemental
+Fire
+Resistance
+1
+Close
+1
+1
+1
+Elemental
+Cold
+Resistance
++(20
+—
+25)
+% to
+Cold Resistance
+Item Level
+Global
+Weight
+1
++(20
+—
+25)
+% to
+Cold Resistance
+Elemental
+Cold
+Resistance
+1
+Close
+1
+1
+1
+Elemental
+Lightning
+Resistance
++(20
+—
+25)
+% to
+Lightning Resistance
+Item Level
+Global
+Weight
+1
++(20
+—
+25)
+% to
+Lightning Resistance
+Elemental
+Lightning
+Resistance
+1
+Close
+1
+1
+1
+Elemental
+Fire
+Resistance
++(1
+—
+3)
+% to
+Maximum Fire Resistance
+Item Level
+Global
+Weight
+1
++(1
+—
+3)
+% to
+Maximum Fire Resistance
+Elemental
+Fire
+Resistance
+1
+Close
+1
+1
+1
++1
+to Maximum
+Endurance Charges
+Item Level
+Global
+Weight
+1
++1
+to Maximum
+Endurance Charges
+1
+Close
+1
+1
+1
+Attribute
++(10
+—
+15)
+to
+Strength
+Item Level
+Global
+Weight
+1
++(10
+—
+15)
+to
+Strength
+Attribute
+1
+Close
+1
+1
+1
+Attribute
++(10
+—
+15)
+to
+Dexterity
+Item Level
+Global
+Weight
+1
++(10
+—
+15)
+to
+Dexterity
+Attribute
+1
+Close
+1
+1
+1
+Attribute
++(10
+—
+15)
+to
+Intelligence
+Item Level
+Global
+Weight
+1
++(10
+—
+15)
+to
+Intelligence
+Attribute
+1
+Close
+12
+1
+Total
+Version history /2
+Version
+Changes
+0.5.0
+* The
+Zerphi's Genesis
+Unique Belt no longer has 10-30% increased Charm Charges used. It now has 50% of Charges consumed by used Life Flasks are granted to your Charms, Skills from Corrupted Gems have 15-25% increased Cost Efficiency during any Flask Effect, and 25-50% increased Corrupted Charms Effect Duration, in addition to its other modifiers.
+0.2.0f
+* The
+Zerphi's Genesis
+and
+Ingenuity
+Unique Belts no longer have additional Charm Slot Modifiers, though existing versions of these items are not affected.
+Limit
+「
+The Trialmaster
+」Dropped by
+The Market
+The Market
+Acronym
+Corrupted Blood
+,
+Corrupted
+,
+Life
+Icon
+Art/2DItems/Belts/Uniques/ZerphisGenesis
+Release Version
+Version 0.1.0
+BaseType
+Heavy Belt
+(20
+—
+30)
+% increased
+Stun Threshold
+Family
+IncreasedStunThreshold
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Req. level
+63 (Effective: 50)
+Stats
+stun threshold +%
+20
+—
+30
+Global
++(10
+—
+30)
+to
+Strength
+Family
+Strength
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+additional strength
+10
+—
+30
+Global
+Craft Tags
+Attribute
+Catalysts
+Adaptive Catalyst
+Refined Adaptive Catalyst
+Corrupted Blood
+cannot be inflicted on you
+Family
+CorruptedBlood
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+cannot be inflicted by corrupted blood
+1
+—
+1
+Global
+— Unscalable Value
+Craft Tags
+bleed
+Physical
+Ailment
+Catalysts
+Uul-Netol's Catalyst
+Refined Uul-Netol's Catalyst
+50
+% of Charges consumed by used
+Charms
+are granted to your
+Life Flasks
+Family
+FlaskChargesGained
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Req. level
+70 (Effective: 56)
+Stats
+charm charges used % granted to life flasks
+50
+—
+50
+Global
+Craft Tags
+Charm
+50
+% of Charges consumed by used
+Life Flasks
+are granted to your
+Charms
+Family
+CharmChargesGained
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Req. level
+70 (Effective: 56)
+Stats
+life flask charges used % granted to charms
+50
+—
+50
+Global
+Craft Tags
+Charm
+Skills from
+Corrupted
+Gems have
+(15
+—
+25)
+% increased Cost
+Efficiency
+during any
+Flask
+Effect
+Family
+SkillCostEfficiency
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Req. level
+70 (Effective: 56)
+Stats
+corrupted skills have +% increased skill cost efficiency during flask effect
+15
+—
+25
+Global
+(25
+—
+50)
+% increased
+Corrupted
+Charms
+effect duration
+Family
+CharmDuration
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Req. level
+70 (Effective: 56)
+Stats
+corrupted charms have +% duration
+25
+—
+50
+Global
+Craft Tags
+Charm
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

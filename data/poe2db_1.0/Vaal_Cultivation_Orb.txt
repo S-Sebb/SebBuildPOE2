@@ -1,0 +1,2794 @@
+Vaal Cultivation Orb - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Vaal Cultivation Orb CurrencyIncursionMutateUnique
+Cultivated Uniques /48
+Cultivated Mods /216
+Vaal Cultivation Orb /3
+Vaal Cultivation Orb
+Vaal Cultivation Orb
+Stackable Currency
+Stack Size:
+1 / 10
+Replaces up to 2 modifiers on a
+Corrupted
+Vaal Unique
+Replaces other
+Uniques
+with a Corrupted Unique of the same Item Class
+Right click this item then left click on a unique item to apply it.
+Shift click to unstack.
+Currency Exchange
+250 Gold
+NoteCode
+vaal-cultivation-orb
+DropLevel
+1
+BaseType
+Vaal Cultivation Orb
+Class
+Stackable Currency
+Flags
+AlwaysAllocate
+Type
+Metadata/Items/Currency/CurrencyIncursionMutateUnique
+Tags
+incursion_currency, currency
+Icon
+Art/2DItems/Currency/IncursionCraftingOrbs/IncursionHistoricVaalOrb
+MTX Tab Stacks
+5000
+Base.base_level
+1
+Base.tag
+default, currency
+Base.x_size
+1
+Base.y_size
+1
+Cultivated Uniques /48
+Greed's Embrace
+100
+% reduced
+Presence
+Area of Effect
+(-40
+—
+40)
+% reduced
+Attack
+Damage while
+Surrounded
+Soul Tether
+(10
+—
+15)
+% increased
+Energy Shield
+Recovery rate
+Lose
+(2.5
+—
+5)
+% of maximum Life per second
+Leech
+Life
+(-25
+—
+25)
+% slower
+Life Regeneration is applied to
+Energy Shield
+instead
+Idle Hands
+Leech
+(4
+—
+6)
+% of
+Physical
+Attack
+Damage as Mana
+(10
+—
+20)
+% increased maximum Mana
+25
+% increased Mana Cost
+Efficiency
+Meta
+Skills gain
+25
+% increased
+Energy
+while on Full Mana
+Demon Stitcher
+(20
+—
+30)
+% increased Cost
+Efficiency
+(10
+—
+15)
+% of Maximum Life
+Converted
+to
+Energy Shield
+(25
+—
+50)
+% of
+Spell
+Mana Cost
+Converted
+to Life Cost
+(20
+—
+40)
+% increased
+effect
+of
+Arcane Surge
+on you
+Rearguard
++(50
+—
+150)
+to
+Evasion
+Rating
+(20
+—
+30)
+% increased
+Surrounded
+Area of Effect
+25
+% increased
+Attack
+Speed
+(15
+—
+25)
+% increased
+Deflection Rating
+Soul Mantle
+25
+% increased
+Attack
+and Cast Speed if you've summoned a
+Totem
+Recently
+(10
+—
+20)
+% increased
+Totem
+Damage per
+Curse
+on you
+(-30
+—
+30)
+% reduced
+Totem
+Duration
++(40
+—
+50)
+to
+Spirit
++(50
+—
+80)
+to maximum
+Energy Shield
+Corona of the Red Sun
++(1
+—
+2)
+to Level of all
+Minion
+Skills
+(25
+—
+50)
+% increased
+Presence
+Area of Effect
++(100
+—
+150)
+to
+Armour
+Rise of the Phoenix
+Burning
+Enemies you kill have a
+(5
+—
+10)
+% chance to Explode, dealing a
+tenth of their maximum Life as
+Fire
+Damage
+25
+% increased
+Flammability
+Magnitude
++1
+to Level of all
+Fire
+Skills
+Regenerate
+3
+% of maximum Life per second while
+Ignited
+Atziri's Disdain
+10
+% of Damage is taken from Mana before Life
+(5
+—
+10)
+% increased maximum Life
+(6
+—
+10)
+% of Damage taken
+Recouped
+as Mana
+Coward's Legacy
+Regenerate
+(2
+—
+3)
+% of maximum Life per second while on
+Low Life
+(20
+—
+30)
+% increased
+Flask
+Charges gained
++(100
+—
+150)
+to
+Evasion
+Rating while on
+Low Life
+Glimpse of Chaos
++(50
+—
+150)
+to maximum
+Energy Shield
+(1
+—
+60)
+% increased
+Chaos
+Damage
+(1
+—
+60)
+% increased
+Cold
+Damage
+(1
+—
+60)
+% increased
+Lightning
+Damage
+(1
+—
+60)
+% increased
+Fire
+Damage
++(1
+—
+60)
+% to
+Chaos Resistance
+Seed of Cataclysm
+(-15
+—
+15)
+% reduced Cast Speed if you've dealt a
+Critical Hit
+Recently
+(30
+—
+50)
+% chance to grant
+Volatility
+on
+Critical Hit
+(5
+—
+10)
+% chance for
+Spell
+Skills to fire 8 additional
+Projectiles
+in a circle
+Plaguefinger
++1
+to Level of all
+Chaos
+Skills
+(5
+—
+10)
+% Global chance to
+Blind
+Enemies on
+Hit
+(10
+—
+16)
+% increased
+Magnitude
+of
+Poison
+you inflict
+(30
+—
+60)
+% increased
+Magnitude
+of
+Poison
+you inflict on targets that are not Poisoned
+Bloodbarrier
+(20
+—
+30)
+% increased
+Stun Threshold
+(5
+—
+10)
+% of Damage taken
+Recouped
+as Life
+(5
+—
+10)
+% increased maximum Life
+Serpent's Lesson
++(60
+—
+100)
+to maximum
+Energy Shield
+(5
+—
+10)
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+Zerphi's Genesis
+(10
+—
+30)
+% increased
+Charm
+Charges gained
+(10
+—
+30)
+% increased Life Recovery from
+Flasks
+Charms
+gain
+0.5
+charges per Second
+Remove
+Bleeding
+on you when you use a Life
+Flask
+Dream Fragments
+10
+% of Damage is taken from Mana before Life
+(40
+—
+60)
+% increased
+Ice Crystal
+Life
+Recover
+(1
+—
+2)
+% of maximum Mana on Kill
+(50
+—
+100)
+% of
+Volatility
+Physical
+Damage Taken as
+Cold
+Damage
+Tetzlapokal's Desire
+1
+% increased
+Energy Shield Recharge Rate
+per 4
+Strength
+(10
+—
+15)
+% of Maximum Life
+Converted
+to
+Energy Shield
++(70
+—
+100)
+to maximum Life
+Mask of the Stitched Demon
++(70
+—
+100)
+to maximum
+Energy Shield
++(60
+—
+80)
+to maximum Life
++(17
+—
+23)
+to all
+Attributes
+Atziri's Acuity
++(100
+—
+150)
+to maximum
+Energy Shield
+(5
+—
+10)
+% increased maximum Life
+(30
+—
+50)
+% increased chance to inflict Bleeding
+Snakebite
+(30
+—
+40)
+% increased Duration of
+Poisons
+you inflict when you've consumed a
+Frenzy Charge
+Recently
+(40
+—
+60)
+% reduced
+Poison
+Duration on you
+Recover
+(0.5
+—
+1)
+% of maximum Life per Poison affecting Enemies you Kill
+Powertread
+(-60
+—
+60)
+% reduced
+Critical Damage Bonus
+if you've consumed a
+Power Charge
+Recently
+(-60
+—
+60)
+% reduced
+Power Charge
+Duration
+10
+% chance when you gain a
+Power Charge
+to gain an additional
+Power Charge
+Apep's Supremacy
++(16
+—
+26)
+% to
+Chaos Resistance
+Regenerate
+(1.5
+—
+3)
+% of maximum Life per second
+(30
+—
+40)
+% increased
+Magnitude
+of
+Poison
+you inflict while
+Poisoned
+Saitha's Spear
+(30
+—
+50)
+% chance to inflict
+Exposure
+on
+Hit
+(15
+—
+25)
+% increased
+Flammability
+Magnitude
+(300
+—
+400)
+% increased
+Physical
+Damage
++1
+to Level of all
+Fire
+Skills
+Hits with this Weapon have
+Culling Strike
+against
+Bleeding
+Enemies
+Serpent's Egg
+50
+% chance to gain an additional random
+Charge
+when you gain a Charge
+(-60
+—
+60)
+% reduced
+Endurance, Frenzy and Power Charge
+Duration
+Skills have
+(10
+—
+15)
+% chance to not remove
+Charges
+but still count as consuming them
+Quatl's Molt
+(60
+—
+80)
+% increased
+Chaos
+Damage
+(10
+—
+20)
+% of Damage taken from
+Deflected
+Hits
+Recouped
+as Life
+Targets can be affected by
++1
+of your
+Poisons
+at the same time
+Doryani's Prototype
+Damage
+Penetrates
+(10
+—
+20)
+%
+Lightning Resistance
+(-60
+—
+60)
+% to
+Lightning Resistance
+Your
+Hits
+can
+Penetrate
+Elemental
+Resistances
+down to a minimum of -50%
++(260
+—
+400)
+to
+Armour
+Constricting Command
+(-40
+—
+40)
+% reduced
+Attack
+Damage while
+Surrounded
+Regenerate
+(0.5
+—
+1.5)
+% of maximum Life per second while
+Surrounded
++(60
+—
+75)
+to
+Armour
+(20
+—
+60)
+% increased
+Surrounded
+Area of Effect
+Quecholli
+(10
+—
+25)
+% increased Area of Effect if you've Killed
+Recently
+(5
+—
+10)
+%
+Surpassing
+chance for
+Slam
+Skills you use yourself to cause an
+Aftershock
+(5
+—
+10)
+% increased
+Strength
+Adds
+(40
+—
+60)
+to
+(70
+—
+90)
+Physical
+Damage
+Snakepit
+(5
+—
+10)
+% chance for
+Spell
+Skills to fire 2 additional
+Projectiles
+(-30
+—
+30)
+% reduced Mana Cost
+Efficiency
+Meta
+Skills gain
+(-30
+—
+30)
+% reduced
+Energy
+(-30
+—
+30)
+% reduced
+Projectile
+Speed for
+Spell
+Skills
+Skills have
+(5
+—
+10)
+% chance to not remove
+Elemental Infusions
+but still count as consuming them
+The Vertex
+(5
+—
+10)
+% increased
+Attributes
+(13
+—
+17)
+% increased Mana Cost
+Efficiency
+(20
+—
+30)
+% increased chance to inflict
+Ailments
++(3
+—
+5)
+to Level of all
+Curse
+Skills
+Mahuxotl's Machination
+(33
+—
+66)
+%
+faster start of Energy Shield Recharge
++(33
+—
+66)
+% of
+Armour
+also applies to
+Elemental Damage
+Rathpith Globe
+(8
+—
+15)
+% increased Life Cost
+Efficiency
+Non-Channelling
+Spells
+have
+3
+% increased
+Magnitude
+of
+Ailments
+per 100 maximum Life
+Non-
+Channelling
+Skills have
+3
+% increased
+Spell
+Critical Hit Chance
+per 100 maximum Mana
+Non-
+Channelling
+Skills deal
+6
+% increased
+Spell
+Damage per 100 maximum Mana
+Drillneck
+(16
+—
+24)
+% increased
+Projectile
+Speed
+(100
+—
+150)
+% increased
+Evasion Rating
+while
+Sprinting
+Arrows
+Pierce
+1
+additional Targets
+Zerphi's Serape
+(15
+—
+30)
+% increased
+Presence
+Area of Effect
++(90
+—
+120)
+to maximum
+Energy Shield
+Eat a Soul when you Hit a Unique Enemy, no more than once every
+0.5
+seconds
+(-30
+—
+30)
+% reduced Cost
+Efficiency
+Belly of the Beast
+(15
+—
+30)
+% increased Life
+Flask
+Charges gained
+(25
+—
+50)
+% increased Life Recovery from
+Flasks
+(5
+—
+10)
+% of
+Thorns
+Damage
+Leeched as Life
++(220
+—
+320)
+to
+Armour
+The Covenant
+(10
+—
+25)
+% increased Life Cost
+Efficiency
+(5
+—
+10)
+% increased maximum Life
+Regenerate
+(1
+—
+3)
+% of maximum Life per second
+Cornathaum
+(100
+—
+150)
+% increased
+Armour
+and
+Energy Shield
+(5
+—
+10)
+% increased Quantity of Gold Dropped by Slain Enemies
+Increases and Reductions to Light Radius also apply to Area of Effect at
+(25
+—
+50)
+% of their value
+Atziri's Contempt
+(100
+—
+150)
+% increased
+Elemental
+Damage with
+Attacks
++(2
+—
+4)
+% to
+Critical Hit
+Chance
+Hits
+have
+(15
+—
+30)
+% chance to treat Enemy Monster
+Elemental
+Resistance
+values as inverted
+Projectiles
+have
+(50
+—
+75)
+% chance to
+Fork
+if you've dealt a
+Melee
+Hit
+in the past eight seconds
+Atziri's Splendour
+(10
+—
+20)
+% increased Cost
+Efficiency
+(10
+—
+20)
+% increased effect of Socketed
+Soul Cores
++(100
+—
+200)
+to
+Armour
++(100
+—
+200)
+to
+Evasion
+Rating
++(66
+—
+100)
+to maximum
+Energy Shield
+This item gains bonuses from Socketed
+Soul Cores
+as though it was also Boots
+This item gains bonuses from Socketed
+Soul Cores
+as though it was also Gloves
+This item gains bonuses from Socketed
+Soul Cores
+as though it was also a Helmet
+Shackles of the Wretched
+(10
+—
+20)
+% increased
+Curse
+Magnitudes
+(10
+—
+20)
+% increased
+Freeze
+Duration on Enemies
+(20
+—
+40)
+% increased
+Ignite
+Magnitude
+(20
+—
+40)
+% increased
+Magnitude
+of
+Shock
+you inflict
+(20
+—
+40)
+% increased
+Magnitude
+of
+Chill
+you inflict
+(10
+—
+15)
+% increased Damage per
+Curse
+on you
+Redflare Conduit
+(150
+—
+300)
+% increased
+Evasion
+and
+Energy Shield
+Recover
+(2
+—
+5)
+% of maximum Mana when you consume a
+Power Charge
+Gain a Power Charge every Second if you haven't lost Power Charges
+Recently
+(25
+—
+50)
+% reduced
+effect
+of
+Shock
+on you
+The Adorned
+(-30
+—
+30)
+% reduced Global
+Physical
+Damage
+(3
+—
+29)
+% increased Effect of
+Jewel
+Socket Passive Skills
+containing
+Corrupted
+Rare
+Jewels
+(-30
+—
+30)
+% reduced
+Fire
+Damage
+(-30
+—
+30)
+% reduced
+Cold
+Damage
+(-30
+—
+30)
+% reduced
+Lightning
+Damage
+(-30
+—
+30)
+% reduced
+Chaos
+Damage
+(-30
+—
+30)
+% reduced
+Armour
+(-30
+—
+30)
+% reduced
+Evasion Rating
+(-30
+—
+30)
+to maximum
+Energy Shield
+Minions
+deal
+(-30
+—
+30)
+% reduced Damage
+Hateforge
+25
+% increased
+Attack
+Speed
++
+(8
+—
+10)
+maximum
+Rage
+if you've used a Skill that Requires
+Glory
+in the past 20 seconds
+(12
+—
+16)
+% chance that if you would gain
+Rage
+on
+Hit
+, you instead gain up to your maximum Rage
+Atziri's Rule
+(10
+—
+25)
+% chance for
+Spell
+Skills to fire 2 additional
+Projectiles
+(10
+—
+20)
+% increased Life Cost
+Efficiency
+(10
+—
+15)
+% of Maximum Life
+Converted
+to
+Energy Shield
+5
+% of
+Spell
+Damage
+Leeched as Life
+Atziri's Step
+(15
+—
+25)
+% increased
+Deflection Rating
+while moving
++(50
+—
+150)
+to
+Evasion
+Rating
+Glancing Blows
+Flesh Crucible
+Random 1 Keystone Passive Skill [1,38]
+(10
+—
+20)
+% less Damage
+(10
+—
+20)
+% less
+Armour
+,
+Evasion
+and
+Energy Shield
+(10
+—
+20)
+% less maximum Life
+(10
+—
+20)
+% less maximum Mana
+(10
+—
+20)
+% less Movement Speed
+(10
+—
+20)
+% less
+Spirit
+The Flesh Poppet
++(2
+—
+4)
+% to
+Critical Hit
+Chance
+Adds
+(41
+—
+47)
+to
+(53
+—
+61)
+Physical
+Damage
+Gain
+(25
+—
+40)
+% of Damage as Extra
+Fire
+Damage
+Cultivated Mods /216
+Description
++(1
+—
+3)
+to Level of all
+Corrupted
+Spell
+Skill Gems
+Gem
+Unaffected by
+Bleeding
++(100
+—
+150)
+to maximum
+Energy Shield
+Energy Shield
+Arrows
+Pierce
+1
+additional Targets
+Attack
+(5
+—
+10)
+%
+Surpassing
+chance for
+Slam
+Skills you use yourself to cause an
+Aftershock
+(20
+—
+30)
+% increased chance to inflict
+Ailments
+Ailment
++(17
+—
+23)
+to all
+Attributes
+Attribute
+(20
+—
+40)
+% increased
+effect
+of
+Arcane Surge
+on you
+Mana
+Caster
+(10
+—
+25)
+% increased Area of Effect if you've Killed
+Recently
++(33
+—
+66)
+% of
+Armour
+also applies to
+Elemental Damage
+Armour
+Elemental
+25
+% increased
+Attack
+and Cast Speed if you've summoned a
+Totem
+Recently
+(-40
+—
+40)
+% reduced
+Attack
+Damage while
+Surrounded
+Damage
+Attack
++(100
+—
+200)
+to
+Armour
+Armour
++(66
+—
+100)
+to maximum
+Energy Shield
+Energy Shield
++(100
+—
+200)
+to
+Evasion
+Rating
+Evasion
++50
+to
+Spirit
++(40
+—
+50)
+to
+Spirit
+(10
+—
+30)
+% increased Life Recovery from
+Flasks
+Life
+(10
+—
+30)
+% increased
+Charm
+Charges gained
+Charm
+(20
+—
+30)
+% increased
+Flask
+Charges gained
+(30
+—
+50)
+% increased
+Magnitude
+of
+Bleeding
+you inflict
+Damage
+Physical
+Attack
+Ailment
+Burning
+Enemies you kill have a
+(5
+—
+10)
+% chance to Explode, dealing a
+tenth of their maximum Life as
+Fire
+Damage
+(-15
+—
+15)
+% reduced Cast Speed if you've dealt a
+Critical Hit
+Recently
+Caster
+Speed
+(30
+—
+50)
+% increased chance to inflict Bleeding
+10
+% chance when you gain a
+Power Charge
+to gain an additional
+Power Charge
+50
+% chance to gain an additional random
+Charge
+when you gain a Charge
+Skills have
+(5
+—
+10)
+% chance to not remove
+Elemental Infusions
+but still count as consuming them
+(1
+—
+60)
+% increased
+Chaos
+Damage
+Damage
+Chaos
++(1
+—
+60)
+% to
+Chaos Resistance
+Chaos
+Resistance
++(16
+—
+26)
+% to
+Chaos Resistance
+Chaos
+Resistance
+Skills have
+(10
+—
+15)
+% chance to not remove
+Charges
+but still count as consuming them
+(-60
+—
+60)
+% reduced
+Endurance, Frenzy and Power Charge
+Duration
+Charms
+gain
+0.5
+charges per Second
+Charm
+(20
+—
+40)
+% increased
+Magnitude
+of
+Chill
+you inflict
+Elemental
+Cold
+Ailment
+(1
+—
+60)
+% increased
+Cold
+Damage
+Damage
+Elemental
+Cold
+(-30
+—
+30)
+% reduced
+Cold
+Damage
+Damage
+Elemental
+Cold
+(3
+—
+29)
+% increased Effect of
+Jewel
+Socket Passive Skills
+containing
+Corrupted
+Rare
+Jewels
+(120
+—
+200)
+% increased
+Critical Hit Chance
+if you haven't dealt a Critical Hit
+Recently
+Critical
+(-60
+—
+60)
+% reduced
+Critical Damage Bonus
+if you've consumed a
+Power Charge
+Recently
+Hits with this Weapon have
+Culling Strike
+against
+Bleeding
+Enemies
+(10
+—
+20)
+% increased
+Curse
+Magnitudes
+Caster
+Curse
++(3
+—
+5)
+to Level of all
+Curse
+Skills
+Gem
+Curse
+Gain
+(25
+—
+40)
+% of Damage as Extra
+Fire
+Damage
+Damage
+Elemental
+Fire
+Gain
+(1
+—
+50)
+% of Damage as Extra
+Lightning
+Damage
+Damage
+Elemental
+Lightning
+Gain
+(1
+—
+100)
+% of Damage as
+Extra
+Lightning
+Damage against
+Frozen
+targets
+Elemental
+Cold
+Lightning
+Ailment
+(10
+—
+20)
+% of Damage taken
+Recouped
+as Life
+Life
+Lose
+4
+% of maximum Life per second
+7
+% increased Damage over Time per 100 maximum Life
+3
+% increased
+Decay
+inflicted per 100 maximum Life
+Life
+Damage
+Chaos
+(10
+—
+15)
+% increased Damage per
+Curse
+on you
+Damage
+Curse
+10
+% of Damage is taken from Mana before Life
+Life
+Mana
+25
+% of Damage is taken from Mana before Life while not on Low Mana
+(5
+—
+10)
+% of Damage taken
+Recouped
+as Life
+Life
+(5
+—
+10)
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+(-5
+—
+5)
+% to amount of
+Damage
+Prevented by
+Deflection
+(10
+—
+20)
+% of Damage taken from
+Deflected
+Hits
+Recouped
+as Life
+Inflict
+Elemental
+Exposure
+on Hit, lowering
+Total
+Elemental
+Resistances
+by
+(20
+—
+30)
+%
+Your
+Hits
+can
+Penetrate
+Elemental
+Resistances
+down to a minimum of -50%
+Elemental
+Meta
+Skills gain
+(-30
+—
+30)
+% reduced
+Energy
+Meta
+Skills gain
+25
+% increased
+Energy
+while on Full Mana
+(33
+—
+66)
+%
+faster start of Energy Shield Recharge
+Energy Shield
+1
+% increased
+Energy Shield Recharge Rate
+per 4
+Strength
+(10
+—
+15)
+% increased
+Energy Shield
+Recovery rate
+Energy Shield
++(100
+—
+150)
+to
+Evasion
+Rating while on
+Low Life
+Evasion
+(100
+—
+150)
+% increased
+Evasion Rating
+while
+Sprinting
+(1
+—
+60)
+% increased
+Fire
+Damage
+Damage
+Elemental
+Fire
+(-30
+—
+30)
+% reduced
+Fire
+Damage
+Damage
+Elemental
+Fire
+(30
+—
+50)
+% chance to inflict
+Exposure
+on
+Hit
+Elemental
+Fire
+(10
+—
+20)
+% increased
+Freeze
+Duration on Enemies
+Gain a Power Charge every Second if you haven't lost Power Charges
+Recently
+Eat a Soul when you Hit a Unique Enemy, no more than once every
+0.5
+seconds
+Glancing Blows
+(5
+—
+10)
+% Global chance to
+Blind
+Enemies on
+Hit
++1
+to Level of all
+Chaos
+Skills
+Chaos
+Gem
+(15
+—
+25)
+% increased
+Deflection Rating
+Evasion
+(15
+—
+25)
+% increased
+Deflection Rating
+while moving
++1
+to Level of all
+Fire
+Skills
+Elemental
+Fire
+Gem
++(2
+—
+4)
+to Level of all
+Fire
+Skills
+Elemental
+Fire
+Gem
+(25
+—
+50)
+% increased Life Recovery from
+Flasks
+Life
++(1
+—
+2)
+to Level of all
+Minion
+Skills
+Minion
+Gem
++(2
+—
+4)
+to Level of all Skills
+Gem
++(5
+—
+10)
+% to
+Quality
+of all Skills
+Gem
+(-15
+—
+15)
+% reduced Quantity of Gold Dropped by Slain Enemies
+(5
+—
+10)
+% increased Quantity of Gold Dropped by Slain Enemies
+(40
+—
+60)
+% increased
+Ice Crystal
+Life
+25
+% increased
+Flammability
+Magnitude
+Elemental
+Fire
+Ailment
+(15
+—
+25)
+% increased
+Flammability
+Magnitude
+Elemental
+Fire
+Ailment
+(26
+—
+40)
+% increased
+Ignite
+Magnitude
+Damage
+Elemental
+Fire
+Ailment
+(20
+—
+40)
+% increased
+Ignite
+Magnitude
+Damage
+Elemental
+Fire
+Ailment
+(-30
+—
+30)
+% reduced
+Armour
+Armour
+25
+% increased
+Attack
+Speed
+Attack
+Speed
+(6
+—
+12)
+% increased
+Attack
+Speed
+Attack
+Speed
+(20
+—
+28)
+% increased
+Attack
+Speed
+Attack
+Speed
+(60
+—
+80)
+% increased
+Chaos
+Damage
+Damage
+Chaos
+(-30
+—
+30)
+% reduced
+Chaos
+Damage
+Damage
+Chaos
+(-30
+—
+30)
+to maximum
+Energy Shield
+Energy Shield
+(-30
+—
+30)
+% reduced
+Evasion Rating
+Evasion
++(70
+—
+100)
+to maximum Life
+Life
++(60
+—
+80)
+to maximum Life
+Life
+Leech
+Life
+(-25
+—
+25)
+% slower
+Life
+(5
+—
+10)
+% increased maximum Life
+Life
+(6
+—
+12)
+% increased maximum Life
+Life
+(-60
+—
+60)
+% reduced
+Power Charge
+Duration
+(20
+—
+30)
+% increased
+Stun Threshold
+(100
+—
+150)
+% increased
+Elemental
+Damage with
+Attacks
+Damage
+Elemental
+Fire
+Cold
+Lightning
+(8
+—
+15)
+% increased Life Cost
+Efficiency
+Life
+(10
+—
+25)
+% increased Life Cost
+Efficiency
+Life
+(10
+—
+20)
+% increased Life Cost
+Efficiency
+Life
+(12
+—
+24)
+% increased Life Cost
+Efficiency
+Life
+Lose
+(2.5
+—
+5)
+% of maximum Life per second
+(15
+—
+30)
+% increased Life
+Flask
+Charges gained
+(20
+—
+25)
+% increased amount of Life
+Leeched
+Life
+(20
+—
+30)
+% increased amount of Life
+Leeched
+Life
+(5
+—
+10)
+% of
+Thorns
+Damage
+Leeched as Life
+Regenerate
+(2
+—
+3)
+% of maximum Life per second while on
+Low Life
+Life
+Regenerate
+(1.5
+—
+3)
+% of maximum Life per second
+Life
+Regenerate
+(1
+—
+3)
+% of maximum Life per second
+Life
+Regenerate
+3
+% of maximum Life per second while
+Ignited
+Regenerate
+(0.5
+—
+1.5)
+% of maximum Life per second while
+Surrounded
+Life
+(1
+—
+60)
+% increased
+Lightning
+Damage
+Damage
+Elemental
+Lightning
+(-30
+—
+30)
+% reduced
+Lightning
+Damage
+Damage
+Elemental
+Lightning
+(1
+—
+100)
+% chance to inflict
+Exposure
+on
+Hit
+Elemental
+Lightning
+Lightning
+Damage from
+Hits
+Contributes
+to
+Freeze
+Buildup instead of
+Shock
+Chance
+Elemental
+Cold
+Lightning
+Ailment
+(-60
+—
+60)
+% to
+Lightning Resistance
+Elemental
+Lightning
+Resistance
+Damage
+Penetrates
+(10
+—
+20)
+%
+Lightning Resistance
+Damage
+Elemental
+Lightning
+Increases and Reductions to Light Radius also apply to Area of Effect at
+(25
+—
+50)
+% of their value
+(100
+—
+150)
+% increased
+Armour
+and
+Energy Shield
+Armour
+Energy Shield
++(2
+—
+4)
+% to
+Critical Hit
+Chance
+Attack
+Critical
++(3
+—
+5)
+% to
+Critical Hit
+Chance
+Attack
+Critical
++(50
+—
+150)
+to maximum
+Energy Shield
+Energy Shield
++(90
+—
+120)
+to maximum
+Energy Shield
+Energy Shield
++(60
+—
+100)
+to maximum
+Energy Shield
+Energy Shield
++(70
+—
+100)
+to maximum
+Energy Shield
+Energy Shield
++(50
+—
+80)
+to maximum
+Energy Shield
+Energy Shield
++(50
+—
+150)
+to
+Evasion
+Rating
+Evasion
++(150
+—
+200)
+to
+Evasion
+Rating
+Evasion
++(70
+—
+100)
+to
+Evasion
+Rating
+Evasion
+(150
+—
+300)
+% increased
+Evasion
+and
+Energy Shield
+Evasion
+Energy Shield
+Adds
+(41
+—
+47)
+to
+(53
+—
+61)
+Physical
+Damage
+Damage
+Physical
+Attack
+Adds
+(40
+—
+60)
+to
+(70
+—
+90)
+Physical
+Damage
+Damage
+Physical
+Attack
+Adds
+(29
+—
+47)
+to
+(59
+—
+79)
+Physical
+Damage
+Damage
+Physical
+Attack
+Adds
+(19
+—
+23)
+to
+(29
+—
+37)
+Physical
+Damage
+Damage
+Physical
+Attack
+(300
+—
+400)
+% increased
+Physical
+Damage
+Damage
+Physical
+Attack
++(100
+—
+150)
+to
+Armour
+Armour
++(60
+—
+75)
+to
+Armour
+Armour
++(220
+—
+320)
+to
+Armour
+Armour
++(260
+—
+400)
+to
+Armour
+Armour
+This item gains bonuses from Socketed
+Soul Cores
+as though it was also Boots
+This item gains bonuses from Socketed
+Soul Cores
+as though it was also Gloves
+This item gains bonuses from Socketed
+Soul Cores
+as though it was also a Helmet
+(10
+—
+20)
+% increased effect of Socketed
+Soul Cores
+25
+% increased Mana Cost
+Efficiency
+Mana
+(20
+—
+30)
+% increased Mana Cost
+Efficiency
+Mana
+(13
+—
+17)
+% increased Mana Cost
+Efficiency
+Mana
+(-30
+—
+30)
+% reduced Mana Cost
+Efficiency
+Mana
+Recover
+(2
+—
+5)
+% of maximum Mana when you consume a
+Power Charge
+Leech
+(4
+—
+6)
+% of
+Physical
+Attack
+Damage as Mana
+Mana
+Physical
+Attack
+(10
+—
+15)
+% of Maximum Life
+Converted
+to
+Energy Shield
+Life
+Energy Shield
+(8
+—
+12)
+% of Maximum Life
+Converted
+to
+Energy Shield
+Life
+Energy Shield
+(10
+—
+20)
+% increased maximum Mana
+Mana
+Recover
+(1
+—
+2)
+% of maximum Mana on Kill
+Mana
++
+(8
+—
+10)
+maximum
+Rage
+if you've used a Skill that Requires
+Glory
+in the past 20 seconds
+(12
+—
+16)
+% chance that if you would gain
+Rage
+on
+Hit
+, you instead gain up to your maximum Rage
+Minions
+deal
+(-30
+—
+30)
+% reduced Damage
+Damage
+Minion
+Lose
+4
+% of maximum Life per second
+Minions
+have
+2
+% increased
+Critical Hit Chance
+per 100 of your maximum Life
+Minions
+deal
+7
+% increased Damage per 100 of your maximum Life
+Life
+Damage
+Minion
+Critical
+(5
+—
+10)
+% increased
+Attributes
+Attribute
+(5
+—
+10)
+% increased
+Strength
+Attribute
+(6
+—
+10)
+% of Damage taken
+Recouped
+as Mana
+Life
+Mana
+(20
+—
+40)
+% of Leech is Instant
+Skills have a
+(1
+—
+100)
+% longer
+Perfect Timing
+window
+(-30
+—
+30)
+% reduced Global
+Physical
+Damage
+Damage
+Physical
+(30
+—
+40)
+% increased Duration of
+Poisons
+you inflict when you've consumed a
+Frenzy Charge
+Recently
+(10
+—
+16)
+% increased
+Magnitude
+of
+Poison
+you inflict
+Damage
+Ailment
+(30
+—
+60)
+% increased
+Magnitude
+of
+Poison
+you inflict on targets that are not Poisoned
+(30
+—
+40)
+% increased
+Magnitude
+of
+Poison
+you inflict while
+Poisoned
+Targets can be affected by
++1
+of your
+Poisons
+at the same time
+(15
+—
+30)
+% chance to gain a
+Power
+,
+Frenzy
+, or
+Endurance Charge
+on kill
+100
+% reduced
+Presence
+Area of Effect
+Aura
+(15
+—
+30)
+% increased
+Presence
+Area of Effect
+Aura
+(25
+—
+50)
+% increased
+Presence
+Area of Effect
+Aura
+Projectiles
+have
+(50
+—
+75)
+% chance to
+Fork
+if you've dealt a
+Melee
+Hit
+in the past eight seconds
+(16
+—
+24)
+% increased
+Projectile
+Speed
+Speed
+(24
+—
+36)
+% increased
+Projectile
+Speed
+Speed
+Random 1 Keystone Passive Skill [1,38]
+Recover
+(0.5
+—
+1)
+% of maximum Life per Poison affecting Enemies you Kill
+(40
+—
+60)
+% reduced
+Poison
+Duration on you
+Chaos
+Ailment
+(25
+—
+50)
+% reduced
+effect
+of
+Shock
+on you
+Elemental
+Lightning
+Ailment
+Elemental Ailments
+other than
+Freeze
+you inflict are Reflected to you
+Remove
+Bleeding
+on you when you use a Life
+Flask
+self sacrifice recover % of sacrificed life as energy shield [300,400]
+Life
+Energy Shield
+(20
+—
+40)
+% increased
+Magnitude
+of
+Shock
+you inflict
+Elemental
+Lightning
+Ailment
+(20
+—
+30)
+% increased Cost
+Efficiency
+(-30
+—
+30)
+% reduced Cost
+Efficiency
+(10
+—
+20)
+% increased Cost
+Efficiency
+Non-Channelling
+Spells
+have
+3
+% increased
+Magnitude
+of
+Ailments
+per 100 maximum Life
+(5
+—
+10)
+% chance for
+Spell
+Skills to fire 2 additional
+Projectiles
+Caster
+(10
+—
+25)
+% chance for
+Spell
+Skills to fire 2 additional
+Projectiles
+Caster
+Non-
+Channelling
+Skills have
+3
+% increased
+Spell
+Critical Hit Chance
+per 100 maximum Mana
+5
+% of
+Spell
+Damage
+Leeched as Life
+Non-
+Channelling
+Skills deal
+6
+% increased
+Spell
+Damage per 100 maximum Mana
+(25
+—
+50)
+% of
+Spell
+Mana Cost
+Converted
+to Life Cost
+Life
+Caster
+(5
+—
+10)
+% chance for
+Spell
+Skills to fire 8 additional
+Projectiles
+in a circle
+(-30
+—
+30)
+% reduced
+Projectile
+Speed for
+Spell
+Skills
+(20
+—
+30)
+% increased
+Surrounded
+Area of Effect
+(20
+—
+60)
+% increased
+Surrounded
+Area of Effect
+(10
+—
+20)
+% increased
+Totem
+Damage per
+Curse
+on you
+(-30
+—
+30)
+% reduced
+Totem
+Duration
+Hits
+have
+(15
+—
+30)
+% chance to treat Enemy Monster
+Elemental
+Resistance
+values as inverted
+(10
+—
+20)
+% less Damage
+Damage
+(10
+—
+20)
+% less
+Armour
+,
+Evasion
+and
+Energy Shield
+(10
+—
+20)
+% less maximum Life
+Life
+(10
+—
+20)
+% less maximum Mana
+Mana
+(10
+—
+20)
+% less Movement Speed
+Speed
+(10
+—
+20)
+% less
+Spirit
+(50
+—
+100)
+% of
+Volatility
+Physical
+Damage Taken as
+Cold
+Damage
+(30
+—
+50)
+% chance to grant
+Volatility
+on
+Critical Hit
+Life Regeneration is applied to
+Energy Shield
+instead
+Life
+Energy Shield
+Vaal Cultivation Orb /3
+US Realm Economy
+/
+Wiki
+24h Value
+24h volume traded
+20.3
+Chaos Orb
+1
+Vaal Cultivation Orb
+9,216
+1
+Divine Orb
+1.15
+Vaal Cultivation Orb
+5,156
+126
+Exalted Orb
+1
+Vaal Cultivation Orb
+1,750
+Vaal Cultivation Orb /3
+US Realm Economy
+/
+Wiki
+24h Value
+24h volume traded
+20.3
+Chaos Orb
+1
+Vaal Cultivation Orb
+9,216
+1
+Divine Orb
+1.15
+Vaal Cultivation Orb
+5,156
+126
+Exalted Orb
+1
+Vaal Cultivation Orb
+1,750
+Community Wiki
+Edit
+Vaal Cultivation Orb
+Juatalotli's Triumph alters a Corrupted Vaal Unique Item, replacing one or more modifiers with Vaal Unique Modifiers.
+Cultivated uniques have one or two of their modifiers replaced by cultivation modifiers which are listed in
+light red
+. The modifier that gets replaced on the unique are random.
+Currently, only Vaal-themed uniques have cultivated variants. Vaal uniques can be identified by an icon in their tooltip:
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

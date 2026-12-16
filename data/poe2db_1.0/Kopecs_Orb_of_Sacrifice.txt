@@ -1,0 +1,2415 @@
+Kopec's Orb of Sacrifice - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Kopec's Orb of Sacrifice CurrencyIncursionMutateCorruptionEnchantArmour
+Kopec's Orb of Sacrifice /3
+Corrupted Upgrade Mods /190
+Kopec's Orb of Sacrifice
+Stackable Currency
+Stack Size:
+1 / 10
+Upgrades a
+Corruption
+Enchantment on a
+Rare
+Armour
+and removes a random Modifier
+Right click this item then left click on a corrupted item to apply it.
+Shift click to unstack.
+Currency Exchange
+250 Gold
+NoteCode
+kopecs-orb-of-sacrifice
+DropLevel
+1
+BaseType
+Kopec's Orb of Sacrifice
+Class
+Stackable Currency
+Flags
+AlwaysAllocate
+Type
+Metadata/Items/Currency/CurrencyIncursionMutateCorruptionEnchantArmour
+Tags
+incursion_currency, currency
+Icon
+Art/2DItems/Currency/IncursionCraftingOrbs/IncursionCorruptionOrb2
+MTX Tab Stacks
+5000
+Base.base_level
+1
+Base.tag
+default, currency
+Base.x_size
+1
+Base.y_size
+1
+Kopec's Orb of Sacrifice /3
+US Realm Economy
+/
+Wiki
+24h Value
+24h volume traded
+7.45
+Exalted Orb
+1
+Kopec's Orb of Sacrifice
+323
+2.33
+Chaos Orb
+1
+Kopec's Orb of Sacrifice
+168
+1
+Divine Orb
+1.8
+Kopec's Orb of Sacrifice
+9
+Kopec's Orb of Sacrifice /3
+US Realm Economy
+/
+Wiki
+24h Value
+24h volume traded
+7.45
+Exalted Orb
+1
+Kopec's Orb of Sacrifice
+323
+2.33
+Chaos Orb
+1
+Kopec's Orb of Sacrifice
+168
+1
+Divine Orb
+1.8
+Kopec's Orb of Sacrifice
+9
+Corrupted Upgrade Mods /190
+Level
+Description
+Weight
+1
+Loads
+2
+additional bolts
+Attack
+crossbow
+1
+default
+0
+1
+Bow
+Attacks
+fire
+2
+additional Arrows
+Attack
+bow
+1
+default
+0
+1
+Projectiles
+have
+(20
+—
+40)
+% additional chance to
+Chain
+1
+Skills which create Fissures have a
+(20
+—
+40)
+% chance to create an additional Fissure
+Attack
+1
+(6
+—
+9)
+% additional
+Physical
+Damage Reduction
+Physical
+body_armour
+1
+default
+0
+1
+(40
+—
+60)
+% increased Damage
+Damage
+ring
+1
+quiver
+1
+default
+0
+1
+Allies
+in your
+Presence
+deal
+(50
+—
+75)
+% increased Damage
+Damage
+sceptre
+1
+default
+0
+1
+Allies
+in your
+Presence
+have
+(30
+—
+45)
+% increased
+Critical Damage Bonus
+Damage
+Critical
+sceptre
+1
+default
+0
+1
+Allies
+in your
+Presence
+have
+(15
+—
+25)
+% increased
+Attack
+Speed
+Attack
+Speed
+sceptre
+1
+default
+0
+1
+Allies
+in your
+Presence
+have
+(15
+—
+25)
+% increased Cast Speed
+Caster
+Speed
+sceptre
+1
+default
+0
+1
++(15
+—
+35)
+% to all
+Elemental
+Resistances
+Elemental
+Fire
+Cold
+Lightning
+Resistance
+ring
+1
+amulet
+1
+default
+0
+1
++(30
+—
+50)
+% of
+Armour
+also applies to
+Elemental Damage
+Armour
+Elemental
+1
+Break
+(25
+—
+40)
+% increased
+Armour
+gloves
+1
+default
+0
+1
+(40
+—
+60)
+% increased
+Magnitude
+of
+Bleeding
+you inflict
+Damage
+Physical
+Attack
+Ailment
+1
+(30
+—
+50)
+% increased
+Blind
+Effect
+1
+Projectiles
+have
+(25
+—
+40)
+% chance to
+Chain
+an additional time from terrain
+quiver
+1
+default
+0
+1
+Bolts fired by
+Crossbow
+Attacks
+have
+(10
+—
+20)
+% chance to not expend
+Ammunition
+1
++(50
+—
+75)
+%
+Surpassing
+chance to
+Pierce
+a target
+quiver
+1
+default
+0
+1
++(31
+—
+47)
+% to
+Chaos Resistance
+Chaos
+Resistance
+body_armour
+1
+ring
+1
+default
+0
+1
+Charms
+gain
+(0.33
+—
+0.58)
+charges per Second
+Charm
+amulet
+1
+default
+0
+1
+(15
+—
+30)
+% increased
+Charm
+Charges gained
+Charm
+1
+(15
+—
+30)
+% increased Duration
+Charm
+1
+(25
+—
+50)
+% chance to inflict
+Exposure
+on
+Hit
+Elemental
+Cold
+1
+Damage
+Penetrates
+(25
+—
+40)
+%
+Cold Resistance
+Damage
+Elemental
+Cold
+gloves
+1
+default
+0
+1
++(50
+—
+75)
+% to
+Cold Resistance
+Elemental
+Cold
+Resistance
+boots
+1
+belt
+1
+default
+0
+1
+(30
+—
+50)
+% increased
+Critical Damage Bonus
+Damage
+Critical
+ring
+1
+quiver
+1
+default
+0
+1
+(10
+—
+20)
+% of Damage is taken from Mana before Life
+Life
+Mana
+1
+(10
+—
+20)
+% of Damage taken
+Recouped
+as Life
+Life
+1
+(25
+—
+35)
+% of Damage taken
+Recouped
+as Life
+Life
+body_armour
+1
+default
+0
+1
+(25
+—
+35)
+% of Damage taken
+Recouped
+as Mana
+Life
+Mana
+body_armour
+1
+default
+0
+1
+(10
+—
+20)
+% of Damage Taken
+Recouped
+as Life, Mana and
+Energy Shield
+1
+Prevent
++(2
+—
+3)
+% of Damage from
+Deflected
+Hits
+1
+(5
+—
+10)
+% of Damage taken from
+Deflected
+Hits
+Recouped
+as Life
+1
++(35
+—
+50)
+to
+Dexterity
+Attribute
+belt
+1
+ring
+1
+amulet
+1
+default
+0
+1
+(35
+—
+50)
+%
+faster start of Energy Shield Recharge
+Energy Shield
+focus
+0
+default
+0
+1
+Gain
+Deflection Rating
+equal to
+(30
+—
+50)
+% of
+Evasion Rating
+Evasion
+1
+Damage
+Penetrates
+(25
+—
+40)
+%
+Fire Resistance
+Damage
+Elemental
+Fire
+gloves
+1
+default
+0
+1
++(50
+—
+75)
+% to
+Fire Resistance
+Elemental
+Fire
+Resistance
+boots
+1
+belt
+1
+default
+0
+1
+(15
+—
+30)
+% increased Mana Recovery from
+Flasks
+Mana
+1
+(50
+—
+75)
+% increased
+Freeze
+Buildup
+Elemental
+Cold
+Ailment
+wand
+1
+staff
+1
+default
+0
+1
+(20
+—
+30)
+% increased
+Freeze
+Duration on Enemies
+1
+(40
+—
+55)
+Life gained when you
+Block
+Life
+shield
+1
+default
+0
+1
+(20
+—
+30)
+Mana gained when you
+Block
+Mana
+shield
+1
+default
+0
+1
+(30
+—
+50)
+% Global chance to
+Blind
+Enemies on
+Hit
+1
++2
+to Level of all
+Chaos
+Spell
+Skills
+Chaos
+Caster
+Gem
+wand
+1
+staff
+1
+default
+0
+1
++2
+to Level of all
+Cold
+Spell
+Skills
+Elemental
+Cold
+Caster
+Gem
+wand
+1
+staff
+1
+default
+0
+1
+(20
+—
+30)
+% increased
+Deflection Rating
+Evasion
+1
++(1
+—
+2)
+to Level of all
+Elemental
+Skills
+Gem
+1
++2
+to Level of all
+Fire
+Spell
+Skills
+Elemental
+Fire
+Caster
+Gem
+wand
+1
+staff
+1
+default
+0
+1
+(15
+—
+30)
+% increased Life Recovery from
+Flasks
+Life
+1
++(2
+—
+3)
+to Level of all
+Cold
+Spell
+Skills
+Elemental
+Cold
+Caster
+Gem
+1
++(2
+—
+3)
+to Level of all
+Fire
+Spell
+Skills
+Elemental
+Fire
+Caster
+Gem
+1
++(2
+—
+3)
+to Level of all
+Lightning
+Spell
+Skills
+Elemental
+Lightning
+Caster
+Gem
+1
++(2
+—
+3)
+to Level of all
+Physical
+Spell
+Skills
+Physical
+Caster
+Gem
+1
+Equipment and Skill Gems have
+(10
+—
+20)
+% reduced
+Attribute
+Requirements
+1
++2
+to Level of all
+Lightning
+Spell
+Skills
+Elemental
+Lightning
+Caster
+Gem
+wand
+1
+staff
+1
+default
+0
+1
+Attacks
+have
+(30
+—
+50)
+% chance to
+Maim
+on
+Hit
+Attack
+1
++2
+to Level of all
+Melee
+Skills
+Attack
+gloves
+1
+default
+0
+1
++2
+to Level of all
+Minion
+Skills
+Minion
+Gem
+helmet
+1
+default
+0
+1
++2
+to Level of all
+Physical
+Spell
+Skills
+Physical
+Caster
+Gem
+wand
+1
+staff
+1
+default
+0
+1
++2
+to Level of all Skills
+Gem
+amulet
+1
+default
+0
+1
++10
+% to
+Quality
+of all Skills
+Gem
+1
+(15
+—
+30)
+% increased Quantity of Gold Dropped by Slain Enemies
+gloves
+1
+default
+0
+1
+(20
+—
+30)
+% increased
+Reservation
+Efficiency
+of
+Herald
+Skills
+1
+(45
+—
+65)
+% increased
+Ignite
+Magnitude
+Damage
+Elemental
+Fire
+Ailment
+wand
+1
+staff
+1
+default
+0
+1
+(20
+—
+30)
+% increased
+Ignite
+Magnitude
+Damage
+Elemental
+Fire
+Ailment
+1
++(150
+—
+300)
+to
+Accuracy
+Rating
+Attack
+helmet
+1
+quiver
+1
+default
+0
+1
+(20
+—
+35)
+% increased Cast Speed
+Caster
+Speed
+wand
+1
+staff
+1
+default
+0
+1
+(40
+—
+60)
+% increased maximum
+Energy Shield
+Energy Shield
+belt
+1
+default
+0
+1
+(40
+—
+60)
+% increased
+Evasion Rating
+Evasion
+belt
+1
+default
+0
+1
+(50
+—
+75)
+% increased
+Freeze Threshold
+Elemental
+Cold
+Ailment
+boots
+1
+default
+0
+1
++(120
+—
+160)
+to maximum Life
+Life
+body_armour
+1
+belt
+1
+default
+0
+1
++(80
+—
+100)
+to maximum Mana
+Mana
+focus
+1
+quiver
+1
+ring
+1
+default
+0
+1
+(40
+—
+60)
+% increased
+Armour
+Armour
+belt
+1
+default
+0
+1
+(8
+—
+16)
+% increased
+Skill Speed
+Speed
+ring
+1
+quiver
+1
+default
+0
+1
++(40
+—
+50)
+to
+Spirit
+helmet
+1
+default
+0
+1
+(50
+—
+75)
+% increased
+Stun Threshold
+boots
+1
+default
+0
+1
++(35
+—
+50)
+to
+Intelligence
+Attribute
+belt
+1
+ring
+1
+amulet
+1
+default
+0
+1
+(25
+—
+35)
+% increased
+Rarity of Items
+found
+ring
+1
+amulet
+1
+default
+0
+1
++(10
+—
+13)
+% to
+Chaos Resistance
+Chaos
+Resistance
+default
+1
+1
++(15
+—
+20)
+% to
+Cold Resistance
+Elemental
+Cold
+Resistance
+default
+1
+1
++(14
+—
+16)
+to
+Dexterity
+Attribute
+default
+1
+1
++(15
+—
+20)
+% to
+Fire Resistance
+Elemental
+Fire
+Resistance
+default
+1
+1
++(14
+—
+16)
+to
+Intelligence
+Attribute
+default
+1
+1
++(15
+—
+20)
+% to
+Lightning Resistance
+Elemental
+Lightning
+Resistance
+default
+1
+1
++(14
+—
+16)
+to
+Strength
+Attribute
+default
+1
+1
+Life
+Flasks
+gain
+(0.33
+—
+0.58)
+charges per Second
+amulet
+1
+default
+0
+1
+Gain
+(40
+—
+55)
+Life per enemy killed
+Life
+wand
+1
+staff
+1
+quiver
+1
+default
+0
+1
+Leech
+9
+% of
+Physical
+Attack
+Damage as Life
+Life
+Physical
+Attack
+amulet
+1
+default
+0
+1
+(10
+—
+20)
+% increased Life Recovery rate
+Life
+1
+(35
+—
+50)
+% increased Life Regeneration rate
+Life
+helmet
+1
+ring
+1
+default
+0
+1
+Damage
+Penetrates
+(25
+—
+40)
+%
+Lightning Resistance
+Damage
+Elemental
+Lightning
+gloves
+1
+default
+0
+1
++(50
+—
+75)
+% to
+Lightning Resistance
+Elemental
+Lightning
+Resistance
+boots
+1
+belt
+1
+default
+0
+1
+Adds
+(27
+—
+31)
+to
+(42
+—
+48)
+Chaos
+damage
+Damage
+Chaos
+Attack
+bow
+1
+one_hand_weapon
+1
+default
+0
+1
+Adds
+(40
+—
+46)
+to
+(67
+—
+75)
+Chaos
+damage
+Damage
+Chaos
+Attack
+bow
+0
+two_hand_weapon
+1
+default
+0
+1
+Adds
+(28
+—
+42)
+to
+(53
+—
+69)
+Cold
+Damage
+Damage
+Elemental
+Cold
+Attack
+bow
+1
+one_hand_weapon
+1
+default
+0
+1
+Adds
+(51
+—
+57)
+to
+(88
+—
+96)
+Cold
+Damage
+Damage
+Elemental
+Cold
+Attack
+bow
+0
+two_hand_weapon
+1
+default
+0
+1
+Adds
+(30
+—
+44)
+to
+(55
+—
+72)
+Fire
+Damage
+Damage
+Elemental
+Fire
+Attack
+bow
+1
+one_hand_weapon
+1
+default
+0
+1
+Adds
+(73
+—
+80)
+to
+(91
+—
+101)
+Fire
+Damage
+Damage
+Elemental
+Fire
+Attack
+bow
+0
+two_hand_weapon
+1
+default
+0
+1
+Adds
+(1
+—
+2)
+to
+(79
+—
+103)
+Lightning
+Damage
+Damage
+Elemental
+Lightning
+Attack
+bow
+1
+one_hand_weapon
+1
+default
+0
+1
+Adds
+(1
+—
+3)
+to
+(131
+—
+141)
+Lightning
+Damage
+Damage
+Elemental
+Lightning
+Attack
+bow
+0
+two_hand_weapon
+1
+default
+0
+1
+(20
+—
+30)
+% increased
+Block
+chance
+shield
+1
+default
+0
+1
+(25
+—
+50)
+% chance to inflict
+Bleeding
+on
+Hit
+Physical
+Attack
+Ailment
+mace
+0
+sword
+0
+axe
+0
+flail
+0
+default
+0
+1
+(25
+—
+50)
+% chance to Blind Enemies on hit
+bow
+0
+crossbow
+0
+default
+0
+1
+(25
+—
+50)
+% chance to
+Maim
+on
+Hit
+Attack
+bow
+1
+crossbow
+1
+default
+0
+1
+(25
+—
+50)
+% chance to
+Poison
+on
+Hit
+with this weapon
+Chaos
+Attack
+Ailment
+sword
+0
+spear
+0
+dagger
+0
+warstaff
+0
+default
+0
+1
++(15
+—
+25)
+% to
+Critical Damage Bonus
+Damage
+Attack
+Critical
+weapon
+1
+default
+0
+1
+(40
+—
+60)
+% increased
+Armour
+and
+Energy Shield
+Armour
+Energy Shield
+str_int_armour
+1
+default
+0
+1
+(40
+—
+60)
+% increased
+Armour
+and
+Evasion
+Armour
+Evasion
+str_dex_armour
+1
+default
+0
+1
+(12
+—
+16)
+% increased
+Attack
+Speed
+Attack
+Speed
+weapon
+1
+default
+0
+1
+(40
+—
+60)
+% increased
+Energy Shield
+Energy Shield
+int_armour
+1
+default
+0
+1
+(40
+—
+60)
+% increased
+Evasion
+and
+Energy Shield
+Evasion
+Energy Shield
+dex_int_armour
+1
+default
+0
+1
+(40
+—
+60)
+% increased
+Evasion
+Rating
+Evasion
+dex_armour
+1
+default
+0
+1
+(40
+—
+60)
+% increased
+Physical
+Damage
+Damage
+Physical
+Attack
+weapon
+1
+default
+0
+1
+(40
+—
+60)
+% increased
+Armour
+Armour
+str_armour
+1
+default
+0
+1
+(35
+—
+45)
+% increased
+Spirit
+sceptre
+1
+default
+0
+1
+Grants
+(4
+—
+6)
+Rage
+on
+Hit
+mace
+1
+sword
+1
+axe
+1
+flail
+1
+warstaff
+1
+dagger
+1
+spear
+1
+default
+0
+1
+Causes
+(50
+—
+75)
+% increased
+Stun
+Buildup
+mace
+1
+sword
+1
+axe
+1
+flail
+1
+warstaff
+1
+dagger
+1
+spear
+1
+default
+0
+1
+(20
+—
+40)
+% increased
+Melee
+Strike
+Range with this weapon
+Attack
+mace
+1
+sword
+1
+axe
+1
+flail
+1
+warstaff
+1
+dagger
+1
+spear
+1
+default
+0
+1
+Mana
+Flasks
+gain
+(0.33
+—
+0.58)
+charges per Second
+amulet
+1
+default
+0
+1
+Gain
+(20
+—
+30)
+Mana per enemy killed
+Mana
+wand
+1
+staff
+1
+quiver
+1
+default
+0
+1
+Leech
+6
+% of
+Physical
+Attack
+Damage as Mana
+Mana
+Physical
+Attack
+amulet
+1
+default
+0
+1
+(10
+—
+20)
+% increased Mana Recovery rate
+Mana
+1
+(35
+—
+50)
+% increased Mana Regeneration Rate
+Mana
+helmet
+1
+ring
+1
+default
+0
+1
++(4
+—
+5)
+% to maximum
+Block
+chance
+shield
+1
+default
+0
+1
++(1
+—
+3)
+% to
+Maximum Chaos Resistance
+Chaos
+Resistance
+1
++(4
+—
+5)
+% to
+Maximum Cold Resistance
+Elemental
+Cold
+Resistance
+helmet
+1
+default
+0
+1
++2
+% to all
+Maximum Elemental Resistances
+Elemental
+Fire
+Cold
+Lightning
+Resistance
+body_armour
+1
+amulet
+1
+default
+0
+1
++2
+to Maximum
+Endurance Charges
+belt
+1
+default
+0
+1
++(4
+—
+5)
+% to
+Maximum Fire Resistance
+Elemental
+Fire
+Resistance
+belt
+1
+default
+0
+1
++2
+to Maximum
+Frenzy Charges
+gloves
+1
+default
+0
+1
+(5
+—
+10)
+% of Maximum Life
+Converted
+to
+Energy Shield
+Life
+Energy Shield
+1
++(4
+—
+5)
+% to
+Maximum Lightning Resistance
+Elemental
+Lightning
+Resistance
+boots
+1
+default
+0
+1
++2
+to Maximum
+Power Charges
+helmet
+1
+default
+0
+1
++(5
+—
+10)
+to Maximum
+Rage
+1
+Strikes
+deal
+Splash Damage
+Attack
+1
+Meta
+Skills have
+(20
+—
+30)
+% increased
+Reservation
+Efficiency
+1
+(20
+—
+40)
+% increased Minion Duration
+Minion
+1
+(20
+—
+30)
+% increased
+Reservation
+Efficiency
+of
+Minion
+Skills
+1
+(10
+—
+15)
+% increased Movement Speed
+Speed
+boots
+1
+default
+0
+1
+Gain
+(20
+—
+35)
+% of Damage as Extra
+Chaos
+Damage
+Damage
+Chaos
+1
+Gain
+(20
+—
+35)
+% of Damage as Extra
+Cold
+Damage
+Damage
+Elemental
+Cold
+1
+Gain
+(20
+—
+35)
+% of Damage as Extra
+Fire
+Damage
+Damage
+Elemental
+Fire
+1
+Gain
+(20
+—
+35)
+% of Damage as Extra
+Lightning
+Damage
+Damage
+Elemental
+Lightning
+1
+Gain
+(20
+—
+35)
+% of Damage as Extra
+Physical
+Damage
+Damage
+Physical
+1
++(1
+—
+2)
+to Level of all
+Spell
+Skills
+Caster
+Gem
+1
+(5
+—
+10)
+% increased
+Attributes
+Attribute
+1
+(3
+—
+6)
+% increased
+Attributes
+Attribute
+1
+(5
+—
+10)
+% increased
+Dexterity
+Attribute
+1
+(5
+—
+10)
+% increased
+Intelligence
+Attribute
+1
+(5
+—
+10)
+% increased
+Strength
+Attribute
+1
+(10
+—
+20)
+% of Damage taken
+Recouped
+as Mana
+Life
+Mana
+1
+(10
+—
+20)
+% of Leech is Instant
+1
+(20
+—
+30)
+% reduced Physical Damage taken over time
+Physical
+1
+(3
+—
+6)
+% of Physical Damage from Hits taken as Chaos Damage
+Physical
+Chaos
+1
+(3
+—
+6)
+% of Physical Damage from Hits taken as Cold Damage
+Physical
+Elemental
+Cold
+1
+(3
+—
+6)
+% of
+Physical
+Damage from
+Hits
+taken as
+Fire
+Damage
+Physical
+Elemental
+Fire
+1
+(3
+—
+6)
+% of
+Physical
+damage from
+Hits
+taken as
+Lightning
+damage
+Physical
+Elemental
+Lightning
+1
+(3
+—
+6)
+% of
+Physical
+Damage from
+Hits
+taken as Damage of a Random
+Element
+Physical
+Elemental
+1
+(40
+—
+60)
+% increased
+Magnitude
+of
+Poison
+you inflict
+Damage
+Ailment
+1
+(30
+—
+60)
+% increased
+Presence
+Area of Effect
+Aura
+1
+(20
+—
+40)
+% increased
+Projectile
+Speed
+Speed
+1
+(20
+—
+30)
+% reduced
+Chill
+Duration on you
+Elemental
+Cold
+Ailment
+1
+(20
+—
+30)
+% reduced
+Magnitude
+of
+Ignite
+on you
+Elemental
+Fire
+Ailment
+1
+(30
+—
+50)
+% reduced
+Attribute
+Requirements
+Armour 1
+weapon
+1
+wand
+1
+staff
+1
+sceptre
+1
+default
+0
+1
+(20
+—
+30)
+% reduced
+effect
+of
+Shock
+on you
+Elemental
+Lightning
+Ailment
+1
+(25
+—
+50)
+% increased
+Magnitude
+of
+Shock
+you inflict
+Elemental
+Lightning
+Ailment
+wand
+1
+staff
+1
+default
+0
+1
+(20
+—
+30)
+% increased
+Magnitude
+of
+Shock
+you inflict
+Elemental
+Lightning
+Ailment
+1
+(10
+—
+20)
+% increased
+Slowing
+Potency of
+Debuffs
+on You
+1
+(40
+—
+50)
+% reduced
+Slowing
+Potency of
+Debuffs
+on You
+boots
+1
+default
+0
+1
+(25
+—
+35)
+% chance for
+Spell
+Skills to fire 2 additional
+Projectiles
+Caster
+1
+(50
+—
+75)
+% increased
+Critical Hit Chance
+for
+Spells
+Caster
+Critical
+wand
+1
+staff
+1
+default
+0
+1
+(60
+—
+90)
+% increased
+Critical Spell Damage Bonus
+Caster
+Critical
+1
+(120
+—
+180)
+% increased
+Spell
+Damage
+Damage
+Caster
+staff
+1
+default
+0
+1
+(60
+—
+90)
+% increased
+Spell
+Damage
+Damage
+Caster
+wand
+1
+focus
+1
+default
+0
+1
+(30
+—
+50)
+% chance to
+Hinder
+Enemies on Hit with
+Spells
+Caster
+1
++(35
+—
+50)
+to
+Strength
+Attribute
+belt
+1
+ring
+1
+amulet
+1
+default
+0
+1
+Temporary Minion
+Skills have
++2
+to
+Limit
+of
+Minions
+summoned
+Minion
+1
++(0.05
+—
+0.1)
+% to Thorns
+Critical Hit
+Chance
+Damage
+Critical
+1
+(100
+—
+150)
+% increased
+Thorns
+damage
+Damage
+body_armour
+1
+shield
+1
+default
+0
+1
+(100
+—
+150)
+% increased
+Thorns
+damage if you've
+Blocked
+Recently
+Damage
+1
+Gain
+Physical
+Thorns
+damage equal to
+(0.05
+—
+0.1)
+% of
+Item Armour
+on
+Equipped
+Body Armour
+Damage
+1
+Gain
+(35
+—
+50)
+% of Damage as Extra
+Chaos
+Damage
+Damage
+Chaos
+1
+Gain
+(35
+—
+50)
+% of Damage as Extra
+Cold
+Damage
+Damage
+Elemental
+Cold
+1
+Gain
+(35
+—
+50)
+% of Damage as Extra
+Fire
+Damage
+Damage
+Elemental
+Fire
+1
+Gain
+(35
+—
+50)
+% of Damage as Extra
+Lightning
+Damage
+Damage
+Elemental
+Lightning
+1
+Gain
+(35
+—
+50)
+% of Damage as Extra
+Physical
+Damage
+Damage
+Physical
+1
++(3
+—
+4)
+to Level of all
+Spell
+Skills
+Caster
+Gem
+1
+(60
+—
+90)
+% increased
+Elemental
+Damage with
+Attacks
+Damage
+Elemental
+Fire
+Cold
+Lightning
+bow
+1
+one_hand_weapon
+1
+default
+0
+1
+(120
+—
+150)
+% increased
+Elemental
+Damage with
+Attacks
+Damage
+Elemental
+Fire
+Cold
+Lightning
+bow
+0
+two_hand_weapon
+1
+default
+0
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.
