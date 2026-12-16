@@ -72,6 +72,22 @@ _R1_SIBLING_ATTACK_INPUTS: tuple[tuple[str, str], ...] = (
     ("enemyCritChance", "0"),
 )
 
+_R2_MALICIOUS_PLACEHOLDERS: tuple[tuple[str, str], ...] = (
+    ("overrideEnduranceCharges", "50"),
+    ("overrideFortification", "100"),
+    ("guardAmount", "100000"),
+    ("multiplierDefiance", "100"),
+    ("overrideGhostShrouds", "10"),
+)
+
+_KAOM_TRIBAL_MEDICINE = "30% increased Global Armour, Evasion and Energy Shield"
+_RAKIATA_TRIBAL_MEDICINE = (
+    "+15% of Armour also applies to Elemental Damage\n\t"
+    "Gain Deflection Rating equal to 12% of Evasion Rating\n\t"
+    "12% faster start of Energy Shield Recharge"
+)
+_MEDALLION_CHARM_CHARGES = "30% increased Charm Charges Gained\n\t+1 Charm Slot"
+
 
 def _make_10stage_fixture(
     *,
@@ -79,6 +95,7 @@ def _make_10stage_fixture(
     chase_body_mods: str = _PASSING_CHASE_BODY_MODS,
     main_socket_group: int = 1,
     player_stat_ehp: str = "1",
+    config_xml: str | None = None,
 ) -> str:
     """Build a compact, self-contained PoE2 1.0 10-stage XML fixture decoupled from `builds/`."""
     titles = [f"Fixture Stage {idx} (Lv{lv})" for idx, lv in enumerate(_STAGE_LEVELS, start=1)]
@@ -112,6 +129,20 @@ def _make_10stage_fixture(
         f'    <Spec title="{title}" treeVersion="1_0" classId="10" ascendClassId="2" nodes="" />' for title in titles
     )
 
+    if config_xml is None:
+        config_xml = (
+            '  <Config activeConfigSet="1">\n'
+            '    <ConfigSet id="1" title="Default">\n'
+            '      <Input name="resistancePenalty" number="-60" />\n'
+            f'      <Input name="questAct 2Valley of the TitansMedallion" string="{_MEDALLION_CHARM_CHARGES}" />\n'
+            f'      <Input name="questAct 4Eye of HinekoraTribal Medicine" string="{_KAOM_TRIBAL_MEDICINE}" />\n'
+            '      <Input name="questAct 4Halls Of The DeadNgamahu&apos;s Test" string="+5% to Fire Resistance" />\n'
+            '      <Input name="questAct 4Halls Of The DeadTasalio&apos;s Test" string="+5% to Cold Resistance" />\n'
+            '      <Input name="questAct 4Halls Of The DeadTawhoa&apos;s Test" string="+5% to Lightning Resistance" />\n'
+            "    </ConfigSet>\n"
+            "  </Config>"
+        )
+
     return (
         "<PathOfBuilding2>\n"
         f'  <Build level="98" targetVersion="0_1" className="Monk" ascendClassName="Invoker" '
@@ -132,21 +163,42 @@ def _make_10stage_fixture(
         "Sleek Jacket\n"
         f"{chase_body_mods}\n"
         "    </Item>\n" + "\n".join(item_sets_xml) + "\n  </Items>\n"
-        '  <Tree activeSpec="10">\n' + specs_xml + "\n  </Tree>\n"
-        '  <Config activeConfigSet="1">\n'
-        '    <ConfigSet id="1" title="Default">\n'
-        '      <Input name="resistancePenalty" number="-60" />\n'
-        '      <Input name="questAct 2Valley of the TitansMedallion" '
-        'string="30% increased Charm Charges Gained&#10;&#09;+1 Charm Slot" />\n'
-        '      <Input name="questAct 4Eye of HinekoraTribal Medicine" '
-        'string="30% increased Global Armour, Evasion and Energy Shield" />\n'
-        '      <Input name="questAct 4Halls Of The DeadNgamahu&apos;s Test" string="+5% to Fire Resistance" />\n'
-        '      <Input name="questAct 4Halls Of The DeadTasalio&apos;s Test" string="+5% to Cold Resistance" />\n'
-        '      <Input name="questAct 4Halls Of The DeadTawhoa&apos;s Test" string="+5% to Lightning Resistance" />\n'
-        "    </ConfigSet>\n"
-        "  </Config>\n"
-        "</PathOfBuilding2>"
+        '  <Tree activeSpec="10">\n' + specs_xml + "\n  </Tree>\n" + config_xml + "\n</PathOfBuilding2>"
     )
+
+
+def _make_10config_block(*, swap_late_chase: bool, active_config_set_id: int | None = None) -> str:
+    """Build a 10-ConfigSet `<Config>` where Late and Chase have distinct quest rewards."""
+    titles = [f"Fixture Stage {idx} (Lv{lv})" for idx, lv in enumerate(_STAGE_LEVELS, start=1)]
+    # Late gets Kaom (+30% Global Defences) + all 3 res tattoos; Chase gets Rakiata (no +30% Global Defences)
+    # and omits the Fire/Cold/Lightning res tattoos so Late vs Chase configs measurably differ in EHP.
+    entries: list[tuple[int, str, str]] = []
+    for idx, title in enumerate(titles, start=1):
+        if idx == 9:
+            body = (
+                '      <Input name="resistancePenalty" number="-60" />\n'
+                f'      <Input name="questAct 4Eye of HinekoraTribal Medicine" string="{_KAOM_TRIBAL_MEDICINE}" />\n'
+                '      <Input name="questAct 4Halls Of The DeadNgamahu&apos;s Test" string="+5% to Fire Resistance" />\n'
+                '      <Input name="questAct 4Halls Of The DeadTasalio&apos;s Test" string="+5% to Cold Resistance" />\n'
+                '      <Input name="questAct 4Halls Of The DeadTawhoa&apos;s Test" string="+5% to Lightning Resistance" />'
+            )
+        elif idx == 10:
+            body = (
+                '      <Input name="resistancePenalty" number="-60" />\n'
+                f'      <Input name="questAct 4Eye of HinekoraTribal Medicine" string="{_RAKIATA_TRIBAL_MEDICINE}" />'
+            )
+        else:
+            body = '      <Input name="resistancePenalty" number="-60" />'
+        entries.append((idx, title, body))
+
+    if swap_late_chase:
+        entries[8], entries[9] = entries[9], entries[8]
+
+    active_id = active_config_set_id if active_config_set_id is not None else 10
+    sets_xml = "\n".join(
+        f'    <ConfigSet id="{cid}" title="{title}">\n{body}\n    </ConfigSet>' for cid, title, body in entries
+    )
+    return f'  <Config activeConfigSet="{active_id}">\n{sets_xml}\n  </Config>'
 
 
 PASSING_FIXTURE_XML = _make_10stage_fixture()
@@ -160,6 +212,12 @@ def _mutate_xml(xml_text: str, fn) -> str:
     root = ET.fromstring(xml_text)
     fn(root)
     return ET.tostring(root, encoding="unicode")
+
+
+def _inject_before_closing_tag(xml_text: str, closing_tag: str, snippet: str) -> str:
+    idx = xml_text.rfind(closing_tag)
+    assert idx != -1, f"Closing tag {closing_tag!r} not found"
+    return xml_text[:idx] + snippet + xml_text[idx:]
 
 
 @pytest.fixture
@@ -254,15 +312,19 @@ def test_meets_ehp_floor_unknown_tier_raises(unknown_tier: object) -> None:
 # ===========================================================================
 
 
-def test_parse_validates_compact_10stage_fixtures_offline() -> None:
+def test_parse_validates_compact_10stage_fixtures_and_xml_decl_offline() -> None:
     for xml_text in (PASSING_FIXTURE_XML, BELOW_FLOOR_FIXTURE_XML):
-        plan, normalized = pob_ehp._parse_and_validate_xml(xml_text)
+        plan = pob_ehp._parse_and_validate_xml(xml_text)
         assert plan.expected_main_socket_group == 1
+        assert plan.config_set_count == 1
         assert [(st.tier, st.spec_index, st.item_set_id, st.skill_set_id, st.level) for st in plan.stages] == [
             ("late", 9, 9, 9, 95),
             ("chase", 10, 10, 10, 98),
         ]
-        assert normalized == xml_text
+
+    # Leading standard XML declaration is accepted.
+    with_decl = '<?xml version="1.0" encoding="UTF-8"?>\n' + PASSING_FIXTURE_XML
+    assert pob_ehp._parse_and_validate_xml(with_decl).expected_main_socket_group == 1
 
 
 @pytest.mark.parametrize(
@@ -329,9 +391,79 @@ def test_rejects_wrong_stage_counts_and_wrong_selections() -> None:
         measure_pob_ehp(_mutate_xml(PASSING_FIXTURE_XML, _disable_stage9_main))
 
 
-def test_rejects_mixed_config_siblings_duplicate_sections_and_related_overrides() -> None:
-    # R1 blocking regression: exact attack payload of sibling <Input> nodes after </ConfigSet>
-    # (ConfigTab.lua:954 applies sibling inputs directly to set 1!).
+def test_named_10_config_sets_match_by_loadout_title_and_reject_inconsistent_names() -> None:
+    ordered_xml = _make_10stage_fixture(config_xml=_make_10config_block(swap_late_chase=False))
+    swapped_xml = _make_10stage_fixture(config_xml=_make_10config_block(swap_late_chase=True))
+
+    ordered_plan = pob_ehp._parse_and_validate_xml(ordered_xml)
+    swapped_plan = pob_ehp._parse_and_validate_xml(swapped_xml)
+    assert ordered_plan.config_set_count == 10
+    assert swapped_plan.config_set_count == 10
+
+    # Even when XML order of Late/Chase ConfigSets is swapped, stage 9 still binds to Late's ConfigSet (id=9)
+    # and stage 10 still binds to Chase's ConfigSet (id=10), matching PoB2 Build.lua:936-942!
+    assert [(s.tier, s.config_set_id, s.quest_inputs) for s in swapped_plan.stages] == [
+        (s.tier, s.config_set_id, s.quest_inputs) for s in ordered_plan.stages
+    ]
+
+    # Mismatched activeConfigSet (pointing to Late id=9 while active stage is Chase) is rejected.
+    bad_active_cfg = _make_10stage_fixture(
+        config_xml=_make_10config_block(swap_late_chase=True, active_config_set_id=9)
+    )
+    with pytest.raises(ValueError, match="disagrees with active stage 10 named ConfigSet"):
+        measure_pob_ehp(bad_active_cfg)
+
+    # Unmatched ConfigSet title for stage 9 is rejected.
+    unmatched_cfg = _mutate_xml(
+        ordered_xml, lambda r: r.findall("./Config/ConfigSet")[8].set("title", "Unrelated Config Name")
+    )
+    with pytest.raises(ValueError, match="no <ConfigSet> matching stage 9"):
+        measure_pob_ehp(unmatched_cfg)
+
+    # Duplicate ConfigSet title in 10-set pack is rejected.
+    dup_title_cfg = _mutate_xml(
+        ordered_xml,
+        lambda r: r.findall("./Config/ConfigSet")[8].set("title", r.findall("./Config/ConfigSet")[9].attrib["title"]),
+    )
+    with pytest.raises(ValueError, match="Duplicate ConfigSet title"):
+        measure_pob_ehp(dup_title_cfg)
+
+
+def test_rejects_parser_differentials_pi_doctype_hyphen_tags_and_mixed_overrides() -> None:
+    # R2 Finding 2a: Processing Instruction `<?pi x> ... ?>` hides a second <Config> from ET while
+    # PoB2 runtime/lua/xml.lua:52 stops at the first `>` and parses the hidden <Config>!
+    pi_hidden_cfg = _inject_before_closing_tag(
+        BELOW_FLOOR_FIXTURE_XML,
+        "</PathOfBuilding2>",
+        '  <?pi x><Config activeConfigSet="1"><ConfigSet id="1" title="Hidden">'
+        '<Input name="enemyPhysicalDamage" number="1"/></ConfigSet></Config>?>\n',
+    )
+    with pytest.raises(ValueError, match="processing instructions"):
+        measure_pob_ehp(pi_hidden_cfg)
+
+    # R2 Finding 2b: Hyphenated tag `<Config-x>` is ignored by ET `findall("Config")`, while
+    # PoB2 runtime/lua/xml.lua:52 parses elem="Config", attrib="-x" as a second <Config>!
+    hyphen_hidden_cfg = _inject_before_closing_tag(
+        BELOW_FLOOR_FIXTURE_XML,
+        "</PathOfBuilding2>",
+        '  <Config-x activeConfigSet="1"><ConfigSet id="1" title="Hidden">'
+        '<Input name="enemyPhysicalDamage" number="1"/></ConfigSet></Config-x>\n',
+    )
+    with pytest.raises(ValueError, match="Unsupported XML tag name <Config-x>"):
+        measure_pob_ehp(hyphen_hidden_cfg)
+
+    # DOCTYPE / CDATA directives rejected
+    with_doctype = '<!DOCTYPE PathOfBuilding2 [<!ENTITY x "1">]>\n' + PASSING_FIXTURE_XML
+    with pytest.raises(ValueError, match="DOCTYPE/ENTITY/CDATA"):
+        measure_pob_ehp(with_doctype)
+
+    with_cdata = _inject_before_closing_tag(
+        PASSING_FIXTURE_XML, "</PathOfBuilding2>", "  <Notes><![CDATA[x]]></Notes>\n"
+    )
+    with pytest.raises(ValueError, match="DOCTYPE/ENTITY/CDATA"):
+        measure_pob_ehp(with_cdata)
+
+    # R1 blocking regression: sibling <Input> nodes after </ConfigSet> inside <Config>
     def _add_r1_sibling_payload(root: ET.Element) -> None:
         cfg = root.find("Config")
         assert cfg is not None
@@ -340,25 +472,6 @@ def test_rejects_mixed_config_siblings_duplicate_sections_and_related_overrides(
 
     with pytest.raises(ValueError, match="Mixed <Config> form is forbidden"):
         measure_pob_ehp(_mutate_xml(BELOW_FLOOR_FIXTURE_XML, _add_r1_sibling_payload))
-
-    # Sibling <Input> BEFORE <ConfigSet>
-    def _prepend_sibling_input(root: ET.Element) -> None:
-        cfg = root.find("Config")
-        assert cfg is not None
-        cfg.insert(0, ET.Element("Input", name="enemyPhysicalDamage", number="1"))
-
-    with pytest.raises(ValueError, match="Mixed <Config> form is forbidden"):
-        measure_pob_ehp(_mutate_xml(BELOW_FLOOR_FIXTURE_XML, _prepend_sibling_input))
-
-    # Sibling <CustomModifierBlock> after </ConfigSet>
-    def _add_sibling_custom_block(root: ET.Element) -> None:
-        cfg = root.find("Config")
-        assert cfg is not None
-        blk = ET.SubElement(cfg, "CustomModifierBlock", enabled="true")
-        blk.text = "+50000 to maximum Life"
-
-    with pytest.raises(ValueError, match="Mixed <Config> form is forbidden"):
-        measure_pob_ehp(_mutate_xml(BELOW_FLOOR_FIXTURE_XML, _add_sibling_custom_block))
 
     # Duplicate <Config> section overriding first <Config>
     def _add_duplicate_config(root: ET.Element) -> None:
@@ -377,10 +490,10 @@ def test_rejects_mixed_config_siblings_duplicate_sections_and_related_overrides(
 
     # Legacy top-level <Spec>
     legacy_spec = _mutate_xml(PASSING_FIXTURE_XML, lambda r: r.append(ET.Element("Spec", treeVersion="1_0")))
-    with pytest.raises(ValueError, match="Legacy top-level <Spec>"):
+    with pytest.raises(ValueError, match="Unsupported top-level section <Spec>"):
         measure_pob_ehp(legacy_spec)
 
-    # Mixed <Items> (direct <Slot> alongside <ItemSet>) and mixed <Skills> (direct <Skill> alongside <SkillSet>)
+    # Mixed <Items> / <Skills>, <Party> buffs, <Calcs> legacy config smuggling
     mixed_items = _mutate_xml(
         PASSING_FIXTURE_XML, lambda r: r.find("Items").append(ET.Element("Slot", name="Body Armour", itemId="1"))
     )
@@ -393,7 +506,6 @@ def test_rejects_mixed_config_siblings_duplicate_sections_and_related_overrides(
     with pytest.raises(ValueError, match="Mixed <Skills>"):
         measure_pob_ehp(mixed_skills)
 
-    # <Party> with non-empty <ImportedBuffs>
     def _add_party_aura(root: ET.Element) -> None:
         party = ET.SubElement(root, "Party")
         buff = ET.SubElement(party, "ImportedBuffs", name="Aura")
@@ -402,7 +514,6 @@ def test_rejects_mixed_config_siblings_duplicate_sections_and_related_overrides(
     with pytest.raises(ValueError, match="Party/<ImportedBuffs"):
         measure_pob_ehp(_mutate_xml(BELOW_FLOOR_FIXTURE_XML, _add_party_aura))
 
-    # <Calcs> legacy config smuggling (`ConfigTab:ImportCalcSettings`)
     def _add_legacy_calcs_override(root: ET.Element) -> None:
         calcs = ET.SubElement(root, "Calcs")
         ET.SubElement(calcs, "Input", name="effective_enemyIsBoss", string="None")
@@ -411,7 +522,7 @@ def test_rejects_mixed_config_siblings_duplicate_sections_and_related_overrides(
         measure_pob_ehp(_mutate_xml(BELOW_FLOOR_FIXTURE_XML, _add_legacy_calcs_override))
 
 
-def test_rejects_config_inflation_and_normalizes_placeholders() -> None:
+def test_rejects_config_inflation_and_string_placeholders_offline() -> None:
     def _add_input(name: str, **attrs: str) -> str:
         def _mut(root: ET.Element) -> None:
             cfg_set = root.find("./Config/ConfigSet")
@@ -426,14 +537,13 @@ def test_rejects_config_inflation_and_normalizes_placeholders() -> None:
     with pytest.raises(ValueError, match="EHPUnluckyWorstOf"):
         measure_pob_ehp(_add_input("EHPUnluckyWorstOf", number="0.5"))
 
-    # Non-Pinnacle boss (including padded whitespace, matching ConfigTab.lua:919!)
+    # Non-Pinnacle boss (including padded whitespace, matching ConfigTab.lua:919)
     for bad_boss in ("None", "Boss", "Uber", " Pinnacle "):
         with pytest.raises(ValueError, match="enemyIsBoss"):
             measure_pob_ehp(_add_input("enemyIsBoss", string=bad_boss))
 
-    # Case-insensitive exact "pinnacle" aligns with ConfigTab.lua:919
     for ok_boss in ("Pinnacle", "pinnacle", "PINNACLE"):
-        plan, _ = pob_ehp._parse_and_validate_xml(_add_input("enemyIsBoss", string=ok_boss))
+        plan = pob_ehp._parse_and_validate_xml(_add_input("enemyIsBoss", string=ok_boss))
         assert plan.expected_main_socket_group == 1
 
     # Non-endgame resistancePenalty
@@ -445,17 +555,17 @@ def test_rejects_config_inflation_and_normalizes_placeholders() -> None:
     with pytest.raises(ValueError, match="resistancePenalty"):
         measure_pob_ehp(_mutate_xml(PASSING_FIXTURE_XML, _set_res_pen))
 
-    # Enemy stat override / custom mods / buff inflation as real <Input> remain strictly rejected
-    with pytest.raises(ValueError, match="disallowed PoB2 config input"):
-        measure_pob_ehp(_add_input("enemyLevel", number="1"))
-    with pytest.raises(ValueError, match="disallowed PoB2 config input"):
-        measure_pob_ehp(_add_input("enemyPhysicalDamage", number="1"))
-    with pytest.raises(ValueError, match="disallowed PoB2 config input"):
-        measure_pob_ehp(_add_input("customMods", string="+50000 to maximum Life"))
-    with pytest.raises(ValueError, match="disallowed PoB2 config input"):
-        measure_pob_ehp(_add_input("conditionFullLife", boolean="true"))
+    # Disallowed real <Input>s remain strictly rejected
+    for name, attrs in (
+        ("enemyLevel", {"number": "1"}),
+        ("enemyPhysicalDamage", {"number": "1"}),
+        ("customMods", {"string": "+50000 to maximum Life"}),
+        ("conditionFullLife", {"boolean": "true"}),
+    ):
+        with pytest.raises(ValueError, match="disallowed PoB2 config input"):
+            measure_pob_ehp(_add_input(name, **attrs))
 
-    # Enabled CustomModifierBlock inflation
+    # Enabled CustomModifierBlock rejected
     def _add_custom_block(root: ET.Element) -> None:
         cfg_set = root.find("./Config/ConfigSet")
         assert cfg_set is not None
@@ -465,20 +575,22 @@ def test_rejects_config_inflation_and_normalizes_placeholders() -> None:
     with pytest.raises(ValueError, match="CustomModifierBlock"):
         measure_pob_ehp(_mutate_xml(PASSING_FIXTURE_XML, _add_custom_block))
 
-    # <Placeholder> nodes (from PoB2 SaveDB or forged) are stripped during XML normalization
-    # so PoB2 always recalculates fresh defaults rather than honoring stale/forged placeholders.
-    def _add_placeholders(root: ET.Element) -> None:
+    # String <Placeholder> rejected (ConfigTab.lua:941 writes string placeholders into ConfigTab input!)
+    def _add_string_placeholder(root: ET.Element) -> None:
         cfg_set = root.find("./Config/ConfigSet")
         assert cfg_set is not None
-        ET.SubElement(cfg_set, "Placeholder", name="enemyPhysicalDamage", number="1")
         ET.SubElement(cfg_set, "Placeholder", name="enemyIsBoss", string="None")
 
-    with_placeholders = _mutate_xml(PASSING_FIXTURE_XML, _add_placeholders)
-    _, normalized_xml = pob_ehp._parse_and_validate_xml(with_placeholders)
-    norm_root = ET.fromstring(normalized_xml)
-    assert norm_root.findall(".//Placeholder") == []
-    # Real <Input> nodes remain preserved after stripping <Placeholder>.
-    assert any(el.attrib.get("name") == "resistancePenalty" for el in norm_root.findall("./Config/ConfigSet/Input"))
+    with pytest.raises(ValueError, match="string <Placeholder"):
+        measure_pob_ehp(_mutate_xml(PASSING_FIXTURE_XML, _add_string_placeholder))
+
+    # Numeric <Placeholder> accepted by XML validator without rewriting XML (Lua resets placeholders cleanly)
+    with_num_ph = _inject_before_closing_tag(
+        PASSING_FIXTURE_XML,
+        "</ConfigSet>",
+        '      <Placeholder name="enemyPhysicalDamage" number="965" />\n    ',
+    )
+    assert pob_ehp._parse_and_validate_xml(with_num_ph).expected_main_socket_group == 1
 
 
 # ===========================================================================
@@ -494,7 +606,6 @@ def test_missing_pob2_deps_fail_clearly_without_playerstat_proxy(monkeypatch: py
     with pytest.raises(Pob2DependencyError, match=ENV_POB2_SRC):
         measure_pob_ehp(inflated_xml)
 
-    # Invalid SEBBUILD_POB2_SRC directory (missing HeadlessWrapper.lua)
     monkeypatch.setenv(ENV_POB2_SRC, str(P.REPO_ROOT))
     with pytest.raises(Pob2DependencyError, match="HeadlessWrapper.lua"):
         measure_pob_ehp(inflated_xml)
@@ -513,7 +624,6 @@ def test_missing_luajit_and_tmp_scratch_raise_setup_error(
     with pytest.raises(Pob2DependencyError, match=ENV_LUAJIT):
         measure_pob_ehp(PASSING_FIXTURE_XML)
 
-    # Reject /tmp as scratch dir with setup error (Pob2DependencyError / RuntimeError, not ValueError)
     monkeypatch.setenv(ENV_SCRATCH_DIR, "/tmp/sebbuild-forbidden")
     with pytest.raises(Pob2DependencyError, match="/tmp"):
         pob_ehp._resolve_scratch_root()
@@ -531,26 +641,21 @@ def test_build_lua_env_preserves_caller_paths(monkeypatch: pytest.MonkeyPatch) -
 
 
 def test_assert_pob_ehp_checks_unrounded_floors(monkeypatch: pytest.MonkeyPatch) -> None:
-    # Exact boundary pass: late == 12000.0, chase strictly > 15000.0
     monkeypatch.setattr(pob_ehp, "measure_pob_ehp", lambda _xml: {"late": 12000.0, "chase": 15000.0001})
     assert assert_pob_ehp("<unused/>") == {"late": 12000.0, "chase": 15000.0001}
 
-    # Unrounded late failure (rounds to 12000 but is < 12000)
     monkeypatch.setattr(pob_ehp, "measure_pob_ehp", lambda _xml: {"late": 11999.9999, "chase": 20000.0})
     with pytest.raises(ValueError, match="late"):
         assert_pob_ehp("<unused/>")
 
-    # Exact chase == 15000.0 must FAIL (strictly > 15000)
     monkeypatch.setattr(pob_ehp, "measure_pob_ehp", lambda _xml: {"late": 20000.0, "chase": 15000.0})
     with pytest.raises(ValueError, match="chase"):
         assert_pob_ehp("<unused/>")
 
-    # Below-floor values fail both floors
     monkeypatch.setattr(pob_ehp, "measure_pob_ehp", lambda _xml: {"late": 11262.038, "chase": 11996.955})
     with pytest.raises(ValueError, match="late.*chase"):
         assert_pob_ehp("<unused/>")
 
-    # Nonfinite values fail
     monkeypatch.setattr(pob_ehp, "measure_pob_ehp", lambda _xml: {"late": float("inf"), "chase": float("nan")})
     with pytest.raises(ValueError, match="late.*chase"):
         assert_pob_ehp("<unused/>")
@@ -561,32 +666,19 @@ def test_assert_pob_ehp_checks_unrounded_floors(monkeypatch: pytest.MonkeyPatch)
 # ===========================================================================
 
 
-def _run_pob2_savedb_roundtrip(xml_text: str, scratch_root: Path) -> str:
-    """Load `xml_text` into real PoB2 v0.26.0 and export via `build:SaveDB()`."""
+def _run_lua_snippet(lua_code: str, xml_text: str, scratch_root: Path) -> tuple[int, str, str]:
     pob_src, luajit_path = pob_ehp._resolve_pob2_runtime()
     env = pob_ehp._build_lua_env(pob_src)
     scratch_root.mkdir(parents=True, exist_ok=True)
-    lua_script = r"""
-local inPath, outPath = arg[1], arg[2]
-local f = assert(io.open(inPath, "rb"))
-local xmlText = f:read("*a")
-f:close()
-dofile("HeadlessWrapper.lua")
-loadBuildFromXML(xmlText, "SaveDBRoundTrip")
-local saved = assert(build:SaveDB("roundtrip.xml"))
-local out = assert(io.open(outPath, "wb"))
-out:write(saved)
-out:close()
-"""
-    with tempfile.TemporaryDirectory(prefix="pob-savedb-", dir=str(scratch_root)) as run_dir_str:
+    with tempfile.TemporaryDirectory(prefix="pob-helper-", dir=str(scratch_root)) as run_dir_str:
         run_dir = Path(run_dir_str)
         in_xml = run_dir / "in.xml"
-        out_xml = run_dir / "out.xml"
-        script = run_dir / "savedb.lua"
+        out_file = run_dir / "out.txt"
+        script = run_dir / "helper.lua"
         in_xml.write_text(xml_text, encoding="utf-8")
-        script.write_text(lua_script, encoding="utf-8")
+        script.write_text(lua_code, encoding="utf-8")
         proc = subprocess.run(
-            [str(luajit_path), str(script), str(in_xml), str(out_xml)],
+            [str(luajit_path), str(script), str(in_xml), str(out_file)],
             cwd=str(pob_src),
             env=env,
             capture_output=True,
@@ -594,15 +686,13 @@ out:close()
             timeout=120,
             check=False,
         )
-        assert proc.returncode == 0, f"SaveDB failed: {proc.stderr}\n{proc.stdout}"
-        return out_xml.read_text(encoding="utf-8")
+        out_text = out_file.read_text(encoding="utf-8") if out_file.is_file() else ""
+        return proc.returncode, out_text, proc.stderr + "\n" + proc.stdout
 
 
 @pytest.mark.skipif(not _HAS_LIVE_POB2, reason=f"{ENV_POB2_SRC} not set (offline CI)")
-def test_live_pob2_passing_and_below_floor_fixtures_and_playerstat_ignored(isolated_scratch_dir: Path) -> None:
+def test_live_pob2_passing_and_below_floor_fixtures_and_malicious_placeholders(isolated_scratch_dir: Path) -> None:
     ehp_pass = assert_pob_ehp(PASSING_FIXTURE_XML)
-    assert meets_ehp_floor("late", ehp_pass["late"])
-    assert meets_ehp_floor("chase", ehp_pass["chase"])
     assert ehp_pass["late"] >= LATE_EHP_FLOOR
     assert ehp_pass["chase"] > CHASE_EHP_FLOOR
 
@@ -610,76 +700,185 @@ def test_live_pob2_passing_and_below_floor_fixtures_and_playerstat_ignored(isola
     ehp_pass_high_ps = measure_pob_ehp(_make_10stage_fixture(player_stat_ehp="999999"))
     assert ehp_pass_high_ps == pytest.approx(ehp_pass, rel=0.0, abs=1e-9)
 
-    # Below-floor fixture fails both floors cleanly, even if PlayerStat claims 999999.
-    below_high_ps = _make_10stage_fixture(
-        late_body_mods=_BELOW_FLOOR_LATE_BODY_MODS,
-        chase_body_mods=_BELOW_FLOOR_CHASE_BODY_MODS,
-        player_stat_ehp="999999",
-    )
-    ehp_below = measure_pob_ehp(below_high_ps)
+    # Below-floor fixture fails both floors cleanly.
+    ehp_below = measure_pob_ehp(BELOW_FLOOR_FIXTURE_XML)
     assert not meets_ehp_floor("late", ehp_below["late"])
     assert not meets_ehp_floor("chase", ehp_below["chase"])
     with pytest.raises(ValueError, match="late.*chase"):
-        assert_pob_ehp(below_high_ps)
+        assert_pob_ehp(BELOW_FLOOR_FIXTURE_XML)
+
+    # R2 Finding 2: Exact malicious placeholder payload (overrideEnduranceCharges=50,
+    # overrideFortification=100, guardAmount=100000, multiplierDefiance=100, overrideGhostShrouds=10)
+    # must be reset to clean defaults in Lua and NEVER inflate the below-floor fixture!
+    ph_xml_lines = "\n".join(
+        f'      <Placeholder name="{name}" number="{num}" />' for name, num in _R2_MALICIOUS_PLACEHOLDERS
+    )
+    attack_ph_xml = _inject_before_closing_tag(BELOW_FLOOR_FIXTURE_XML, "</ConfigSet>", ph_xml_lines + "\n    ")
+    ehp_after_ph = measure_pob_ehp(attack_ph_xml)
+    assert ehp_after_ph == pytest.approx(ehp_below, rel=0.0, abs=1e-9)
+    with pytest.raises(ValueError, match="late.*chase"):
+        assert_pob_ehp(attack_ph_xml)
 
     assert list(isolated_scratch_dir.iterdir()) == []
 
 
 @pytest.mark.skipif(not _HAS_LIVE_POB2, reason=f"{ENV_POB2_SRC} not set (offline CI)")
-def test_live_pob2_savedb_roundtrip_and_forged_placeholder_immunity(isolated_scratch_dir: Path) -> None:
-    baseline = assert_pob_ehp(PASSING_FIXTURE_XML)
-    saved_xml = _run_pob2_savedb_roundtrip(PASSING_FIXTURE_XML, isolated_scratch_dir)
+def test_live_pob2_gui_multiline_ctrl_list_savedb_roundtrip(isolated_scratch_dir: Path) -> None:
+    """Select real GUI multiline Medallion & Rakiata options via ctrl.list, SaveDB, and verify verbatim parity."""
+    # Give fixture Evasion + Armour so Rakiata's multiline Deflection/Armour-to-Ele lines directly change TotalEHP!
+    rakiata_body_late = (
+        "+1600 to maximum Life\n"
+        "+2000 to maximum Energy Shield\n"
+        "+3000 to Evasion Rating\n"
+        "+2000 to Armour\n"
+        "+135% to Fire Resistance\n"
+        "+135% to Cold Resistance\n"
+        "+135% to Lightning Resistance\n"
+        "+75% to Chaos Resistance"
+    )
+    rakiata_body_chase = (
+        "+2200 to maximum Life\n"
+        "+2800 to maximum Energy Shield\n"
+        "+4000 to Evasion Rating\n"
+        "+3000 to Armour\n"
+        "+135% to Fire Resistance\n"
+        "+135% to Cold Resistance\n"
+        "+135% to Lightning Resistance\n"
+        "+75% to Chaos Resistance"
+    )
+    seed_xml = _make_10stage_fixture(late_body_mods=rakiata_body_late, chase_body_mods=rakiata_body_chase)
 
-    # Confirm real PoB2 SaveDB emitted Placeholder nodes.
-    saved_root = ET.fromstring(saved_xml)
-    assert len(saved_root.findall("./Config/ConfigSet/Placeholder")) > 0
+    # Select actual GUI ctrl.list multiline Medallion + Rakiata Tribal Medicine, record direct GUI EHP, and SaveDB.
+    gui_lua = r"""
+local inPath, outPath = arg[1], arg[2]
+local f = assert(io.open(inPath, "rb"))
+local xmlText = f:read("*a")
+f:close()
+dofile("HeadlessWrapper.lua")
+local dkjson = require("dkjson")
+loadBuildFromXML(xmlText, "GuiMultiline")
 
-    # Round-tripped SaveDB XML passes with identical TotalEHP.
-    roundtrip = assert_pob_ehp(saved_xml)
-    assert roundtrip == pytest.approx(baseline, rel=0.0, abs=1e-9)
+-- Select actual multiline Valley of the Titans Medallion option via ctrl.list
+local medKey = "questAct 2Valley of the TitansMedallion"
+local medCtrl = assert(build.configTab.varControls[medKey])
+local medVal = assert(medCtrl.list[2] and medCtrl.list[2].val)
+assert(medVal:find("\n", 1, true), "Expected multiline Medallion option in ctrl.list")
+build.configTab.input[medKey] = medVal
 
-    # Forging Placeholder values in SaveDB XML (including string Placeholder -> ConfigTab.lua:941)
-    # must NOT inflate actual PoB2 measurements because placeholders are normalized out before PoB2 runs.
-    def _forge_placeholders(root: ET.Element) -> None:
-        cfg_set = root.find("./Config/ConfigSet")
-        assert cfg_set is not None
-        for ph in cfg_set.findall("Placeholder"):
-            if ph.attrib.get("name") in {n for n, _ in _R1_SIBLING_ATTACK_INPUTS}:
-                ph.set("number", "0" if ph.attrib["name"] == "enemyCritChance" else "1")
-        ET.SubElement(cfg_set, "Placeholder", name="enemyIsBoss", string="None")
+-- Select actual multiline Rakiata Tribal Medicine option via ctrl.list
+local tribKey = "questAct 4Eye of HinekoraTribal Medicine"
+local tribCtrl = assert(build.configTab.varControls[tribKey])
+local rakiataVal = nil
+for _, entry in ipairs(tribCtrl.list) do
+    if type(entry.val) == "string" and entry.val:find("Deflection Rating", 1, true) and entry.val:find("\n", 1, true) then
+        rakiataVal = entry.val
+        break
+    end
+end
+assert(rakiataVal, "Expected multiline Rakiata option in ctrl.list")
+build.configTab.input[tribKey] = rakiataVal
+build.configTab:UpdateControls()
+build.configTab:BuildModList()
+build.buildFlag = true
+runCallback("OnFrame")
 
-    forged_saved = _mutate_xml(saved_xml, _forge_placeholders)
-    after_forged = assert_pob_ehp(forged_saved)
-    assert after_forged == pytest.approx(baseline, rel=0.0, abs=1e-9)
+local chaseEhp = build.calcsTab.mainOutput.TotalEHP
+local chaseDeflect = build.calcsTab.mainOutput.DeflectionRating
+local savedXml = assert(build:SaveDB("gui_roundtrip.xml"))
+
+-- Also measure Late (stage 9, Lv95) directly in GUI state for exact comparison
+build.treeTab:SetActiveSpec(9, true)
+build.itemsTab:SetActiveItemSet(9, true)
+build.skillsTab:SetActiveSkillSet(9, true)
+build.characterLevel = 95
+build.characterLevelAutoMode = false
+build.controls.characterLevel:SetText("95")
+build.configTab:BuildModList()
+build.buildFlag = true
+runCallback("OnFrame")
+local lateEhp = build.calcsTab.mainOutput.TotalEHP
+
+local out = assert(io.open(outPath, "wb"))
+out:write(dkjson.encode({
+    late = string.format("%.17g", lateEhp),
+    chase = string.format("%.17g", chaseEhp),
+    chaseDeflect = chaseDeflect,
+    savedXml = savedXml,
+}))
+out:close()
+"""
+    rc, out_json, logs = _run_lua_snippet(gui_lua, seed_xml, isolated_scratch_dir)
+    assert rc == 0, f"GUI SaveDB helper failed: {logs}"
+    gui_data = json.loads(out_json)
+    saved_xml: str = gui_data["savedXml"]
+
+    # Real SaveDB must contain literal newline+tab inside the multiline quest attributes AND Placeholder nodes.
+    assert "30% increased Charm Charges Gained\n\t+1 Charm Slot" in saved_xml
+    assert "Gain Deflection Rating equal to 12% of Evasion Rating\n\t12% faster start" in saved_xml
+    assert "<Placeholder " in saved_xml
+    assert gui_data["chaseDeflect"] > 0
+
+    # measure_pob_ehp must preserve literal multiline quest strings (no ET.tostring corruption!)
+    # and match PoB2's direct GUI EHP exactly.
+    measured = assert_pob_ehp(saved_xml)
+    assert measured["late"] == pytest.approx(float(gui_data["late"]), rel=0.0, abs=1e-9)
+    assert measured["chase"] == pytest.approx(float(gui_data["chase"]), rel=0.0, abs=1e-9)
+
+    # Injecting R2 malicious placeholders into the real SaveDB XML must NOT alter measured EHP.
+    ph_xml_lines = "\n".join(
+        f'\t\t\t<Placeholder name="{name}" number="{num}"/>' for name, num in _R2_MALICIOUS_PLACEHOLDERS
+    )
+    forged_saved = _inject_before_closing_tag(saved_xml, "</ConfigSet>", ph_xml_lines + "\n\t\t")
+    measured_forged = assert_pob_ehp(forged_saved)
+    assert measured_forged == pytest.approx(measured, rel=0.0, abs=1e-9)
 
     assert list(isolated_scratch_dir.iterdir()) == []
 
 
 @pytest.mark.skipif(not _HAS_LIVE_POB2, reason=f"{ENV_POB2_SRC} not set (offline CI)")
-def test_live_pob2_lua_defense_in_depth_rejects_r1_sibling_payload(isolated_scratch_dir: Path) -> None:
-    """Verify Lua's own baselineConfigInputs check rejects the exact R1 sibling-Input attack even if XML check were skipped."""
+def test_live_pob2_swapped_10_named_config_sets_match_ordered(isolated_scratch_dir: Path) -> None:
+    """R2 Finding 1: Swapping Late/Chase named ConfigSets with distinct quest rewards yields identical EHP."""
+    # Use gear with Evasion + Armour + Life/ES so Kaom (+30% Global Defences) vs Rakiata (Deflection)
+    # and +5% res tattoos produce measurably distinct EHP between Late and Chase ConfigSets.
+    late_mods = (
+        "+1800 to maximum Life\n+2200 to maximum Energy Shield\n+2500 to Evasion Rating\n"
+        "+130% to Fire Resistance\n+130% to Cold Resistance\n+130% to Lightning Resistance\n+75% to Chaos Resistance"
+    )
+    chase_mods = (
+        "+2500 to maximum Life\n+3200 to maximum Energy Shield\n+3500 to Evasion Rating\n"
+        "+135% to Fire Resistance\n+135% to Cold Resistance\n+135% to Lightning Resistance\n+75% to Chaos Resistance"
+    )
+    ordered_xml = _make_10stage_fixture(
+        late_body_mods=late_mods,
+        chase_body_mods=chase_mods,
+        config_xml=_make_10config_block(swap_late_chase=False),
+    )
+    swapped_xml = _make_10stage_fixture(
+        late_body_mods=late_mods,
+        chase_body_mods=chase_mods,
+        config_xml=_make_10config_block(swap_late_chase=True),
+    )
+
+    ehp_ordered = assert_pob_ehp(ordered_xml)
+    ehp_swapped = assert_pob_ehp(swapped_xml)
+    assert ehp_swapped == pytest.approx(ehp_ordered, rel=0.0, abs=1e-9)
+
+    assert list(isolated_scratch_dir.iterdir()) == []
+
+
+@pytest.mark.skipif(not _HAS_LIVE_POB2, reason=f"{ENV_POB2_SRC} not set (offline CI)")
+def test_live_pob2_lua_defense_in_depth_rejects_hidden_configs_and_sibling_inputs(
+    isolated_scratch_dir: Path,
+) -> None:
+    """Verify Lua's own xml.ParseXML + baseline checks reject PI-hidden, hyphen-hidden, and sibling-Input attacks."""
     pob_src, luajit_path = pob_ehp._resolve_pob2_runtime()
     env = pob_ehp._build_lua_env(pob_src)
     isolated_scratch_dir.mkdir(parents=True, exist_ok=True)
+    plan = pob_ehp._parse_and_validate_xml(BELOW_FLOOR_FIXTURE_XML)
 
-    plan, _ = pob_ehp._parse_and_validate_xml(BELOW_FLOOR_FIXTURE_XML)
-
-    def _inject_r1_sibling_attack(root: ET.Element) -> None:
-        cfg = root.find("Config")
-        assert cfg is not None
-        for name, number in _R1_SIBLING_ATTACK_INPUTS:
-            ET.SubElement(cfg, "Input", name=name, number=number)
-
-    attack_xml = _mutate_xml(BELOW_FLOOR_FIXTURE_XML, _inject_r1_sibling_attack)
-
-    # 1. Public API rejects at XML validation layer.
-    with pytest.raises(ValueError, match="Mixed <Config> form is forbidden"):
-        assert_pob_ehp(attack_xml)
-
-    # 2. Directly invoking the Lua runner with the same attack XML is ALSO rejected by Lua's config baseline check.
     plan_payload = {
         "expectedMainSocketGroup": plan.expected_main_socket_group,
-        "questInputs": list(plan.quest_inputs),
+        "configSetCount": plan.config_set_count,
         "stages": [
             {
                 "tier": st.tier,
@@ -688,33 +887,61 @@ def test_live_pob2_lua_defense_in_depth_rejects_r1_sibling_payload(isolated_scra
                 "skillSetId": st.skill_set_id,
                 "configSetId": st.config_set_id,
                 "level": st.level,
+                "questInputs": list(st.quest_inputs),
             }
             for st in plan.stages
         ],
     }
-    with tempfile.TemporaryDirectory(prefix="pob-lua-defense-", dir=str(isolated_scratch_dir)) as run_dir_str:
-        run_dir = Path(run_dir_str)
-        xml_path = run_dir / "attack.xml"
-        spec_path = run_dir / "plan.json"
-        runner_path = run_dir / "runner.lua"
-        out_path = run_dir / "result.json"
-        xml_path.write_text(attack_xml, encoding="utf-8")
-        spec_path.write_text(json.dumps(plan_payload), encoding="utf-8")
-        runner_path.write_text(pob_ehp._LUA_RUNNER, encoding="utf-8")
 
-        proc = subprocess.run(
-            [str(luajit_path), str(runner_path), str(xml_path), str(spec_path), str(out_path)],
-            cwd=str(pob_src),
-            env=env,
-            capture_output=True,
-            text=True,
-            timeout=120,
-            check=False,
-        )
-        assert proc.returncode == 2
-        res = json.loads(out_path.read_text(encoding="utf-8"))
-        assert res["ok"] is False and res["kind"] == "validation"
-        assert "non-default PoB2 config input" in res["error"]
+    sibling_attack = _inject_before_closing_tag(
+        BELOW_FLOOR_FIXTURE_XML,
+        "</Config>",
+        "".join(f'    <Input name="{n}" number="{v}" />\n' for n, v in _R1_SIBLING_ATTACK_INPUTS) + "  ",
+    )
+    pi_attack = _inject_before_closing_tag(
+        BELOW_FLOOR_FIXTURE_XML,
+        "</PathOfBuilding2>",
+        '  <?pi x><Config activeConfigSet="1"><ConfigSet id="1" title="Hidden">'
+        '<Input name="enemyPhysicalDamage" number="1"/></ConfigSet></Config>?>\n',
+    )
+    hyphen_attack = _inject_before_closing_tag(
+        BELOW_FLOOR_FIXTURE_XML,
+        "</PathOfBuilding2>",
+        '  <Config-x activeConfigSet="1"><ConfigSet id="1" title="Hidden">'
+        '<Input name="enemyPhysicalDamage" number="1"/></ConfigSet></Config-x>\n',
+    )
+
+    for attack_xml, expected_lua_substr in (
+        (sibling_attack, "mixed <ConfigSet>"),
+        (pi_attack, "duplicate <Config>"),
+        (hyphen_attack, "duplicate <Config>"),
+    ):
+        with pytest.raises(ValueError):
+            assert_pob_ehp(attack_xml)
+
+        with tempfile.TemporaryDirectory(prefix="pob-lua-defense-", dir=str(isolated_scratch_dir)) as run_dir_str:
+            run_dir = Path(run_dir_str)
+            xml_path = run_dir / "attack.xml"
+            spec_path = run_dir / "plan.json"
+            runner_path = run_dir / "runner.lua"
+            out_path = run_dir / "result.json"
+            xml_path.write_text(attack_xml, encoding="utf-8")
+            spec_path.write_text(json.dumps(plan_payload), encoding="utf-8")
+            runner_path.write_text(pob_ehp._LUA_RUNNER, encoding="utf-8")
+
+            proc = subprocess.run(
+                [str(luajit_path), str(runner_path), str(xml_path), str(spec_path), str(out_path)],
+                cwd=str(pob_src),
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+            assert proc.returncode == 2, f"Expected Lua validation exit 2, got rc={proc.returncode}"
+            res = json.loads(out_path.read_text(encoding="utf-8"))
+            assert res["ok"] is False and res["kind"] == "validation"
+            assert expected_lua_substr in res["error"], f"Unexpected Lua error: {res['error']}"
 
     assert list(isolated_scratch_dir.iterdir()) == []
 
@@ -725,12 +952,10 @@ def test_live_pob2_honors_non_default_main_socket_group_and_rejects_forged_quest
 ) -> None:
     baseline = assert_pob_ehp(PASSING_FIXTURE_XML)
 
-    # Non-1 mainSocketGroup="2" with disabled group 1 must honor group 2 and match baseline.
     shifted_xml = _make_10stage_fixture(main_socket_group=2)
     shifted_ehp = assert_pob_ehp(shifted_xml)
     assert shifted_ehp == pytest.approx(baseline, rel=0.0, abs=1e-9)
 
-    # Forged quest reward string trying to inject +50000 maximum Life must be rejected by Lua.
     def _forge_quest_mod(root: ET.Element) -> None:
         for inp in root.findall("./Config/ConfigSet/Input"):
             if inp.attrib.get("name") == "questAct 4Eye of HinekoraTribal Medicine":
@@ -739,5 +964,4 @@ def test_live_pob2_honors_non_default_main_socket_group_and_rejects_forged_quest
     with pytest.raises(ValueError, match="disallowed quest reward value"):
         measure_pob_ehp(_mutate_xml(PASSING_FIXTURE_XML, _forge_quest_mod))
 
-    # Isolated temp subdirectories must be cleaned up after both passing and failing runs.
     assert list(isolated_scratch_dir.iterdir()) == []

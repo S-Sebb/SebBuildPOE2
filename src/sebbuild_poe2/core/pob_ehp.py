@@ -46,6 +46,15 @@ _TARGET_STAGES: tuple[tuple[str, int], ...] = (("late", 9), ("chase", 10))
 _LEVEL_RE = re.compile(r"\bLv\s*(\d+)\b")
 _QUEST_PREFIXES: tuple[str, ...] = ("questAct ", "questInterlude ")
 _LEGACY_CALCS_PREFIXES: tuple[str, ...] = ("Cond_", "CondBuff_", "CondEff_", "buff_", "effective_")
+_XML_DECL_RE = re.compile(
+    r"""^\ufeff?\s*<\?xml\s+version=(?:"1\.0"|'1\.0')"""
+    r"""(?:\s+encoding=(?:"[^"<>?]+"|'[^'<>?]+'))?"""
+    r"""(?:\s+standalone=(?:"(?:yes|no)"|'(?:yes|no)'))?\s*\?>"""
+)
+_XML_IDENT_RE = re.compile(r"^[A-Za-z0-9_]+$")
+_ALLOWED_TOP_LEVEL_SECTIONS: frozenset[str] = frozenset(
+    {"Build", "Tree", "Items", "Skills", "Config", "Notes", "Party", "Calcs", "TreeView", "Import"}
+)
 _SUBPROCESS_TIMEOUT_SECONDS = 120
 
 
@@ -62,13 +71,14 @@ class _StagePlan:
     config_set_id: int
     level: int
     title: str
+    quest_inputs: tuple[str, ...]
 
 
 @dataclass(frozen=True)
 class _PackPlan:
     expected_main_socket_group: int
+    config_set_count: int
     stages: tuple[_StagePlan, ...]
-    quest_inputs: tuple[str, ...]
 
 
 _LUA_RUNNER = r"""
@@ -93,6 +103,7 @@ function ConPrintf(fmt, ...)
 end
 
 local dkjson = require("dkjson")
+local xml = require("xml")
 
 local function readFile(path)
     local f, err = io.open(path, "rb")
@@ -128,9 +139,64 @@ if type(plan) ~= "table" or type(plan.stages) ~= "table" then
     error("Invalid evaluation plan JSON")
 end
 
--- Snapshot PoB2's clean default ConfigTab inputs before loading the build XML.
+-- Validate the XML AST parsed by PoB2's own runtime/lua/xml.lua to eliminate parser differentials.
+local parsedXml, xmlErr = xml.ParseXML(xmlText)
+if not parsedXml or xmlErr then
+    failValidation("PoB2 xml.ParseXML failed: " .. tostring(xmlErr))
+end
+if type(parsedXml[1]) ~= "table" or parsedXml[1].elem ~= "PathOfBuilding2" then
+    failValidation("PoB2 xml.ParseXML root is not PathOfBuilding2")
+end
+
+local allowedSections = {
+    Build = true, Tree = true, Items = true, Skills = true, Config = true,
+    Notes = true, Party = true, Calcs = true, TreeView = true, Import = true,
+}
+local sectionCounts = {}
+for _, sec in ipairs(parsedXml[1]) do
+    if type(sec) == "table" then
+        if not allowedSections[sec.elem] then
+            failValidation("PoB2 xml.ParseXML saw disallowed top-level section <" .. tostring(sec.elem) .. ">")
+        end
+        sectionCounts[sec.elem] = (sectionCounts[sec.elem] or 0) + 1
+        if sec.elem == "Config" then
+            local hasCfgSet, hasNonCfgSet = false, false
+            for _, ch in ipairs(sec) do
+                if type(ch) == "table" then
+                    if ch.elem == "ConfigSet" then
+                        hasCfgSet = true
+                    else
+                        hasNonCfgSet = true
+                    end
+                end
+            end
+            if hasCfgSet and hasNonCfgSet then
+                failValidation("PoB2 xml.ParseXML saw mixed <ConfigSet> and sibling nodes in <Config>")
+            end
+        end
+    end
+end
+for _, req in ipairs({ "Build", "Tree", "Items", "Skills" }) do
+    if sectionCounts[req] ~= 1 then
+        failValidation("PoB2 xml.ParseXML expected exactly 1 <" .. req .. ">, got " .. tostring(sectionCounts[req] or 0))
+    end
+end
+for _, opt in ipairs({ "Config", "Party", "Calcs" }) do
+    if (sectionCounts[opt] or 0) > 1 then
+        failValidation("PoB2 xml.ParseXML saw duplicate <" .. opt .. "> sections (" .. tostring(sectionCounts[opt]) .. ")")
+    end
+end
+
+-- Snapshot PoB2's clean default ConfigTab inputs & placeholders before loading the build XML.
 newBuild()
 local baselineConfigInputs = copyTable(build.configTab.input or {}, true)
+local baselinePlaceholders = copyTable(build.configTab.placeholder or {}, true)
+local baselineControlPlaceholders = {}
+for var, ctrl in pairs(build.configTab.varControls or {}) do
+    if ctrl._className == "EditControl" or ctrl._className == "ResizableEditControl" then
+        baselineControlPlaceholders[var] = ctrl.placeholder
+    end
+end
 
 loadBuildFromXML(xmlText, "PobEhpValidation")
 
@@ -152,6 +218,13 @@ if #build.itemsTab.itemSetOrderList ~= 10 then
 end
 if #build.skillsTab.skillSetOrderList ~= 10 then
     failValidation("Expected 10 skill sets in PoB2, got " .. tostring(#build.skillsTab.skillSetOrderList))
+end
+local expectedCfgCount = tonumber(plan.configSetCount)
+if expectedCfgCount and #build.configTab.configSetOrderList ~= expectedCfgCount then
+    failValidation(
+        "Expected " .. tostring(expectedCfgCount) .. " config sets in PoB2, got "
+        .. tostring(#build.configTab.configSetOrderList)
+    )
 end
 
 local expectedMainGroup = tonumber(plan.expectedMainSocketGroup)
@@ -181,15 +254,30 @@ if build.partyTab and build.partyTab.controls then
     end
 end
 
-local allowedQuestSet = {}
-if type(plan.questInputs) == "table" then
-    for _, qname in ipairs(plan.questInputs) do
-        if not build.configTab.varControls or build.configTab.varControls[qname] == nil then
-            failValidation("Unknown PoB2 quest config input: " .. tostring(qname))
+-- Reset ALL config sets' placeholders (and EditControl placeholders) to PoB2's clean defaults
+-- so SaveDB placeholders work without rewriting XML while forged placeholders cannot inflate EHP.
+local function resetAllConfigPlaceholders()
+    for _, cfgId in ipairs(build.configTab.configSetOrderList or {}) do
+        local cfgSet = build.configTab.configSets and build.configTab.configSets[cfgId]
+        if cfgSet and type(cfgSet.placeholder) == "table" then
+            for k in pairs(cfgSet.placeholder) do
+                cfgSet.placeholder[k] = nil
+            end
+            for k, v in pairs(baselinePlaceholders) do
+                cfgSet.placeholder[k] = v
+            end
         end
-        allowedQuestSet[qname] = true
     end
+    for var, ctrl in pairs(build.configTab.varControls or {}) do
+        if ctrl._className == "EditControl" or ctrl._className == "ResizableEditControl" then
+            ctrl.placeholder = baselineControlPlaceholders[var]
+        end
+    end
+    build.configTab:UpdateControls()
+    build.configTab:BuildModList()
 end
+
+resetAllConfigPlaceholders()
 
 local function normalizeQuestValue(s)
     return tostring(s):gsub("[\r\n\t]", "")
@@ -204,16 +292,18 @@ local function isPermittedDefaultOverride(k, v)
     return false
 end
 
-local function validateActiveConfig(tier)
+local function validateActiveConfig(tier, stageQuestInputs)
     local cfgInput = build.configTab.input or {}
     local activeCfgSet = build.configTab.configSets and build.configTab.configSets[build.configTab.activeConfigSetId]
 
-    if type(plan.questInputs) == "table" then
-        for _, qname in ipairs(plan.questInputs) do
+    local allowedQuestSet = {}
+    if type(stageQuestInputs) == "table" then
+        for _, qname in ipairs(stageQuestInputs) do
             local ctrl = build.configTab.varControls and build.configTab.varControls[qname]
             if ctrl == nil then
                 failValidation(tier .. ": unknown PoB2 quest config input: " .. tostring(qname))
             end
+            allowedQuestSet[qname] = true
             local qval = cfgInput[qname]
             if qval ~= nil then
                 if type(ctrl.list) == "table" then
@@ -286,7 +376,8 @@ for _, st in ipairs(plan.stages) do
     local configSetId = tonumber(st.configSetId)
     local stageLv = tonumber(st.level)
 
-    if not build.treeTab.specList[specIdx] then
+    local specObj = build.treeTab.specList[specIdx]
+    if not specObj then
         failValidation(tier .. ": missing spec index " .. tostring(specIdx))
     end
     if build.itemsTab.itemSetOrderList[specIdx] ~= itemSetId then
@@ -311,6 +402,17 @@ for _, st in ipairs(plan.stages) do
         failValidation(tier .. ": missing configSet id " .. tostring(configSetId))
     end
 
+    -- Verify exact PoB2 loadout mapping for 10-ConfigSet packs (Build.lua:936-942).
+    if #build.configTab.configSetOrderList > 1 then
+        local loadout = build:GetLoadoutByName(specObj.title or "Default")
+        if not loadout or loadout.configSetId ~= configSetId then
+            failValidation(
+                tier .. ": PoB2 GetLoadoutByName(" .. tostring(specObj.title) .. ") configSetId="
+                .. tostring(loadout and loadout.configSetId) .. " ~= expected " .. tostring(configSetId)
+            )
+        end
+    end
+
     build.treeTab:SetActiveSpec(specIdx, true)
     build.itemsTab:SetActiveItemSet(itemSetId, true)
     build.skillsTab:SetActiveSkillSet(skillSetId, true)
@@ -325,7 +427,7 @@ for _, st in ipairs(plan.stages) do
     end
     build.mainSocketGroup = expectedMainGroup
 
-    validateActiveConfig(tier)
+    validateActiveConfig(tier, st.questInputs)
 
     build.configTab:BuildModList()
     build.buildFlag = true
@@ -457,6 +559,27 @@ def _parse_strict_float(raw: str | None, field_name: str) -> float:
     return val
 
 
+def _reject_xml_parser_differentials(xml_text: str) -> None:
+    """Reject raw XML constructs that Python ElementTree and PoB2 runtime/lua/xml.lua parse differently."""
+    scan = _XML_DECL_RE.sub("", xml_text, count=1)
+    if "<?" in scan:
+        raise ValueError("Non-declaration processing instructions ('<?') are forbidden in PoB2 XML")
+
+    idx = 0
+    while True:
+        pos = scan.find("<!", idx)
+        if pos == -1:
+            break
+        if scan.startswith("<!--", pos):
+            end = scan.find("-->", pos + 4)
+            if end == -1:
+                raise ValueError("Unterminated XML comment")
+            idx = end + 3
+            continue
+        snippet = scan[pos : pos + 20]
+        raise ValueError(f"Unsupported XML declaration/directive {snippet!r} (DOCTYPE/ENTITY/CDATA are forbidden)")
+
+
 def _require_unique_section(root: ET.Element, tag: str, *, required: bool) -> ET.Element | None:
     matches = root.findall(tag)
     if len(matches) > 1:
@@ -468,23 +591,34 @@ def _require_unique_section(root: ET.Element, tag: str, *, required: bool) -> ET
     return matches[0]
 
 
-def _validate_and_normalize_config_container(container: ET.Element, label: str, quest_inputs: set[str]) -> bool:
-    """Validate all `<Input>`/`<CustomModifierBlock>` nodes and strip `<Placeholder>` nodes.
+def _validate_config_container(container: ET.Element, label: str) -> set[str]:
+    """Validate all `<Input>`, `<Placeholder>`, and `<CustomModifierBlock>` nodes in a config container.
 
-    Returns ``True`` if any `<Placeholder>` element was stripped so PoB2 recalculates
-    fresh defaults (allowing real PoB2 ``SaveDB`` XMLs while ensuring forged
-    placeholders can never override enemy stats or config inputs).
+    Numeric `<Placeholder>` nodes written by PoB2 ``SaveDB`` are accepted without
+    rewriting the XML (Lua resets all config placeholders to PoB2's clean defaults
+    before measuring). String `<Placeholder>` nodes are rejected because PoB2
+    ``ConfigTab.lua:941`` writes them into ``configSet.input``.
     """
-    placeholders_to_strip: list[ET.Element] = []
+    quest_inputs: set[str] = set()
 
-    for child in list(container):
+    for child in container:
         if child.tag == "CustomModifierBlock":
             enabled = (child.attrib.get("enabled") or "true").strip().lower() != "false"
             if enabled and (child.text or "").strip():
                 raise ValueError(f"{label}: enabled <CustomModifierBlock> is forbidden (no config inflation)")
             continue
         if child.tag == "Placeholder":
-            placeholders_to_strip.append(child)
+            ph_name = child.attrib.get("name")
+            if not ph_name:
+                raise ValueError(f"{label}: <Placeholder> element missing name attribute")
+            if "string" in child.attrib:
+                raise ValueError(
+                    f"{label}: string <Placeholder name={ph_name!r}> is forbidden "
+                    "(ConfigTab.lua:941 writes string placeholders into ConfigTab input)"
+                )
+            if set(child.attrib) != {"name", "number"}:
+                raise ValueError(f"{label}: <Placeholder name={ph_name!r}> must only specify 'name' and 'number'")
+            _parse_strict_float(child.attrib.get("number"), f"{label}:Placeholder({ph_name})")
             continue
         if child.tag != "Input":
             raise ValueError(f"{label}: unexpected child element <{child.tag}> inside config container")
@@ -546,25 +680,37 @@ def _validate_and_normalize_config_container(container: ET.Element, label: str, 
             "Pinnacle, resistancePenalty=-60, and native campaign quest rewards are permitted)"
         )
 
-    for ph in placeholders_to_strip:
-        container.remove(ph)
-    return bool(placeholders_to_strip)
+    return quest_inputs
 
 
-def _parse_and_validate_xml(xml_text: str) -> tuple[_PackPlan, str]:
+def _parse_and_validate_xml(xml_text: str) -> _PackPlan:
     if not isinstance(xml_text, str) or not xml_text.strip():
         raise ValueError("PoB2 XML text must be a non-empty string")
+
+    _reject_xml_parser_differentials(xml_text)
 
     try:
         root = ET.fromstring(xml_text)
     except ET.ParseError as exc:
         raise ValueError(f"Malformed PoB2 XML: {exc}") from exc
 
+    # Reject hyphenated/dotted/namespaced tag or attribute names (xml.lua:27,52 only accepts [%w]).
+    for el in root.iter():
+        if not _XML_IDENT_RE.fullmatch(el.tag):
+            raise ValueError(f"Unsupported XML tag name <{el.tag}> (only [A-Za-z0-9_] identifiers are allowed)")
+        for attr_name in el.attrib:
+            if not _XML_IDENT_RE.fullmatch(attr_name):
+                raise ValueError(
+                    f"Unsupported XML attribute name {attr_name!r} on <{el.tag}> "
+                    "(only [A-Za-z0-9_] identifiers are allowed)"
+                )
+
     if root.tag != "PathOfBuilding2":
         raise ValueError(f"Unexpected PoB2 XML root tag <{root.tag}>; expected <PathOfBuilding2>")
 
-    if root.findall("Spec"):
-        raise ValueError("Legacy top-level <Spec> section is forbidden; use a single <Tree> with 10 <Spec> stages")
+    for child in root:
+        if child.tag not in _ALLOWED_TOP_LEVEL_SECTIONS:
+            raise ValueError(f"Unsupported top-level section <{child.tag}> in PoB2 XML")
 
     build_el = _require_unique_section(root, "Build", required=True)
     tree_el = _require_unique_section(root, "Tree", required=True)
@@ -688,14 +834,15 @@ def _parse_and_validate_xml(xml_text: str) -> tuple[_PackPlan, str]:
             f"cannot honor exported mainSocketGroup={exported_main_group}"
         )
 
-    # Validate <Config> (rejecting mixed ConfigSet + sibling forms), normalize out <Placeholder> nodes,
-    # and determine ConfigSet ID per target stage.
-    quest_inputs: set[str] = set()
-    normalized_placeholders = False
+    # Validate <Config> (rejecting mixed ConfigSet + sibling forms) and map target stages to ConfigSets
+    # using PoB2's exact named-loadout resolution (Build.lua:936-942) for 10-ConfigSet packs.
     stage_config_ids: dict[int, int] = {}
+    stage_quest_inputs: dict[int, set[str]] = {}
+    config_set_count = 1
     if config_el is None:
         for _, stage_idx in _TARGET_STAGES:
             stage_config_ids[stage_idx] = 1
+            stage_quest_inputs[stage_idx] = set()
     else:
         config_children = list(config_el)
         config_sets = [c for c in config_children if c.tag == "ConfigSet"]
@@ -709,9 +856,10 @@ def _parse_and_validate_xml(xml_text: str) -> tuple[_PackPlan, str]:
             )
 
         if not config_sets:
-            normalized_placeholders = _validate_and_normalize_config_container(config_el, "Config", quest_inputs)
+            q_inputs = _validate_config_container(config_el, "Config")
             for _, stage_idx in _TARGET_STAGES:
                 stage_config_ids[stage_idx] = 1
+                stage_quest_inputs[stage_idx] = set(q_inputs)
         elif len(config_sets) == 1:
             cid = _parse_strict_int(config_sets[0].attrib.get("id") or "1", "ConfigSet[1]/@id", min_value=1)
             if "activeConfigSet" in config_el.attrib:
@@ -722,18 +870,27 @@ def _parse_and_validate_xml(xml_text: str) -> tuple[_PackPlan, str]:
                 )
                 if active_cid != cid:
                     raise ValueError(f"Config/@activeConfigSet={active_cid} does not match ConfigSet/@id={cid}")
-            normalized_placeholders = _validate_and_normalize_config_container(
-                config_sets[0], f"ConfigSet(id={cid})", quest_inputs
-            )
+            q_inputs = _validate_config_container(config_sets[0], f"ConfigSet(id={cid})")
             for _, stage_idx in _TARGET_STAGES:
                 stage_config_ids[stage_idx] = cid
+                stage_quest_inputs[stage_idx] = set(q_inputs)
         elif len(config_sets) == _EXPECTED_STAGE_COUNT:
+            config_set_count = _EXPECTED_STAGE_COUNT
             cfg_ids: list[int] = []
+            title_to_cfg: dict[str, tuple[int, set[str]]] = {}
             for idx, cset in enumerate(config_sets, start=1):
                 cid = _parse_strict_int(cset.attrib.get("id"), f"ConfigSet[{idx}]/@id", min_value=1)
                 if cid in cfg_ids:
                     raise ValueError(f"Duplicate <ConfigSet id={cid!r}>")
                 cfg_ids.append(cid)
+                ctitle = (cset.attrib.get("title") or "").strip()
+                if not ctitle:
+                    raise ValueError(f"ConfigSet[{idx}] (id={cid}) in 10-ConfigSet pack is missing required title")
+                if ctitle in title_to_cfg:
+                    raise ValueError(f"Duplicate ConfigSet title {ctitle!r} in 10-ConfigSet pack")
+                q_inputs = _validate_config_container(cset, f"ConfigSet(title={ctitle!r}, id={cid})")
+                title_to_cfg[ctitle] = (cid, q_inputs)
+
             if "activeConfigSet" in config_el.attrib:
                 active_cid = _parse_strict_int(
                     config_el.attrib.get("activeConfigSet"),
@@ -742,14 +899,21 @@ def _parse_and_validate_xml(xml_text: str) -> tuple[_PackPlan, str]:
                 )
                 if active_cid not in cfg_ids:
                     raise ValueError(f"Config/@activeConfigSet={active_cid} does not match any <ConfigSet id>")
-            for idx, cset in enumerate(config_sets, start=1):
-                # Normalize placeholders out across all config sets so no stale/forged placeholders remain.
-                stripped = _validate_and_normalize_config_container(
-                    cset, f"ConfigSet(stage={idx}, id={cfg_ids[idx - 1]})", quest_inputs
-                )
-                normalized_placeholders = normalized_placeholders or stripped
-            for _, stage_idx in _TARGET_STAGES:
-                stage_config_ids[stage_idx] = cfg_ids[stage_idx - 1]
+                if active_spec_title in title_to_cfg and title_to_cfg[active_spec_title][0] != active_cid:
+                    raise ValueError(
+                        f"Config/@activeConfigSet={active_cid} disagrees with active stage {active_pos} "
+                        f"named ConfigSet id={title_to_cfg[active_spec_title][0]} ({active_spec_title!r})"
+                    )
+
+            for tier, stage_idx in _TARGET_STAGES:
+                spec_title = (specs[stage_idx - 1].attrib.get("title") or "").strip()
+                matched = title_to_cfg.get(spec_title)
+                if matched is None:
+                    raise ValueError(
+                        f"10-ConfigSet pack has no <ConfigSet> matching stage {stage_idx} ({tier}) "
+                        f"title {spec_title!r} (PoB2 Build.lua:936-942 matches ConfigSets by loadout name)"
+                    )
+                stage_config_ids[stage_idx], stage_quest_inputs[stage_idx] = matched
         else:
             raise ValueError(f"Expected 1 or {_EXPECTED_STAGE_COUNT} <ConfigSet> elements, found {len(config_sets)}")
 
@@ -801,16 +965,15 @@ def _parse_and_validate_xml(xml_text: str) -> tuple[_PackPlan, str]:
                 config_set_id=stage_config_ids[stage_idx],
                 level=stage_level,
                 title=spec_title,
+                quest_inputs=tuple(sorted(stage_quest_inputs[stage_idx])),
             )
         )
 
-    normalized_xml = ET.tostring(root, encoding="unicode") if normalized_placeholders else xml_text
-    plan = _PackPlan(
+    return _PackPlan(
         expected_main_socket_group=exported_main_group,
+        config_set_count=config_set_count,
         stages=tuple(stage_plans),
-        quest_inputs=tuple(sorted(quest_inputs)),
     )
-    return plan, normalized_xml
 
 
 def _resolve_pob2_runtime() -> tuple[Path, Path]:
@@ -896,16 +1059,17 @@ def measure_pob_ehp(xml_text: str) -> dict[str, float]:
 
     Validates the 10-stage XML pack structure, active selections, exported
     ``mainSocketGroup``, stage levels, and default Average luck Pinnacle settings
-    without mutating or inflating configuration and without reading ``<PlayerStat>``.
+    without rewriting the XML (preserving literal multiline quest strings), without
+    inflating configuration, and without reading ``<PlayerStat>``.
     """
-    plan, normalized_xml = _parse_and_validate_xml(xml_text)
+    plan = _parse_and_validate_xml(xml_text)
     pob_src, luajit_path = _resolve_pob2_runtime()
     scratch_root = _resolve_scratch_root()
     env = _build_lua_env(pob_src)
 
     plan_payload: dict[str, Any] = {
         "expectedMainSocketGroup": plan.expected_main_socket_group,
-        "questInputs": list(plan.quest_inputs),
+        "configSetCount": plan.config_set_count,
         "stages": [
             {
                 "tier": st.tier,
@@ -914,6 +1078,7 @@ def measure_pob_ehp(xml_text: str) -> dict[str, float]:
                 "skillSetId": st.skill_set_id,
                 "configSetId": st.config_set_id,
                 "level": st.level,
+                "questInputs": list(st.quest_inputs),
             }
             for st in plan.stages
         ],
@@ -926,7 +1091,9 @@ def measure_pob_ehp(xml_text: str) -> dict[str, float]:
         runner_path = run_dir / "runner.lua"
         out_path = run_dir / "result.json"
 
-        xml_path.write_text(normalized_xml, encoding="utf-8")
+        # Write the original XML verbatim (no ET.tostring round-trip) so literal multiline
+        # quest reward attributes (`\n\t`) are preserved for PoB2's runtime/lua/xml.lua.
+        xml_path.write_text(xml_text, encoding="utf-8")
         spec_path.write_text(json.dumps(plan_payload), encoding="utf-8")
         runner_path.write_text(_LUA_RUNNER, encoding="utf-8")
 
