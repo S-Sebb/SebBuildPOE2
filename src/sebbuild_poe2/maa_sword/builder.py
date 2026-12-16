@@ -3498,13 +3498,14 @@ def sync_endgame_with_monotonic_travel(
             )
         else:
             t_agg, tg_s, tg_d, tg_i = end_agg_by_snum[snum]
+            raw_attrs = raw_end_by_snum[snum].get("attributes") or {}
             plan_inputs.append(
                 (
                     snum,
                     an,
-                    max(int(t_agg["req_str"]), gs, ps),
-                    max(int(t_agg["req_dex"]), gd, pd),
-                    max(int(t_agg["req_int"]), gi, pi),
+                    max(int(t_agg["req_str"]), gs, ps, int(raw_attrs.get("req_str", 0))),
+                    max(int(t_agg["req_dex"]), gd, pd, int(raw_attrs.get("req_dex", 0))),
+                    max(int(t_agg["req_int"]), gi, pi, int(raw_attrs.get("req_int", 0))),
                     tg_s,
                     tg_d,
                     tg_i,

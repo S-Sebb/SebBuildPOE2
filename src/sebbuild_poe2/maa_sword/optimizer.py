@@ -9,8 +9,11 @@ import itertools
 import json
 import math
 import os
+import subprocess
+import sys
 import time
 from collections.abc import Iterable, Sequence
+from pathlib import Path
 
 from sebbuild_poe2.core import gem_meta as GM
 from sebbuild_poe2.core import jewel_engine as je
@@ -758,6 +761,7 @@ def search_maa_supports(
         "Supercritical",
         "Heft",
         "Heavy Swing",
+        "Rageforged II",
         "Pure Brutality",
         "Brutality II",
         "Execute II",
@@ -773,57 +777,80 @@ def search_maa_supports(
         ("Close Combat II", "Fire Attunement", "Supercritical"),
         ("Close Combat II", "Fire Attunement", "Heft"),
         ("Close Combat II", "Fire Attunement", "Heavy Swing"),
+        ("Close Combat II", "Fire Attunement", "Rageforged II"),
         ("Close Combat II", "Fire Attunement", "Stoicism II"),
         ("Close Combat II", "Supercritical", "Heavy Swing"),
+        ("Close Combat II", "Supercritical", "Rageforged II"),
         ("Close Combat II", "Supercritical", "Heft"),
         ("Close Combat II", "Supercritical", "Pure Brutality"),
         ("Close Combat II", "Supercritical", "Stoicism II"),
         ("Close Combat II", "Heavy Swing", "Heft"),
+        ("Close Combat II", "Heavy Swing", "Rageforged II"),
+        ("Close Combat II", "Rageforged II", "Heft"),
+        ("Close Combat II", "Rageforged II", "Pure Brutality"),
+        ("Close Combat II", "Rageforged II", "Stoicism II"),
         ("Close Combat II", "Heavy Swing", "Pure Brutality"),
         ("Close Combat II", "Heavy Swing", "Execute II"),
         ("Close Combat II", "Pure Brutality", "Stoicism II"),
         ("Close Combat II", "Brutality II", "Heavy Swing"),
         ("Close Combat II", "Concentrated Area", "Heavy Swing"),
+        ("Close Combat II", "Concentrated Area", "Rageforged II"),
         ("Close Combat II", "Concentrated Area", "Heft"),
+        ("Fire Attunement", "Supercritical", "Rageforged II"),
         ("Fire Attunement", "Supercritical", "Stoicism II"),
         ("Fire Attunement", "Supercritical", "Heavy Swing"),
+        ("Supercritical", "Heavy Swing", "Rageforged II"),
+        ("Heavy Swing", "Rageforged II", "Heft"),
     ]
     if not has_bm:
         wc_seed_triples.extend(
             [
                 ("Close Combat II", "Fire Attunement", "Efficiency II"),
                 ("Close Combat II", "Supercritical", "Efficiency II"),
+                ("Close Combat II", "Rageforged II", "Efficiency II"),
                 ("Close Combat II", "Heft", "Efficiency II"),
                 ("Close Combat II", "Heavy Swing", "Efficiency II"),
                 ("Close Combat II", "Concentrated Area", "Efficiency II"),
                 ("Fire Attunement", "Supercritical", "Efficiency II"),
+                ("Fire Attunement", "Rageforged II", "Efficiency II"),
                 ("Fire Attunement", "Stoicism II", "Efficiency II"),
+                ("Heavy Swing", "Rageforged II", "Efficiency II"),
             ]
         )
     if wants_impale_sup:
         wc_seed_triples.extend(
             [
                 ("Close Combat II", "Heft", "Impale"),
+                ("Close Combat II", "Rageforged II", "Impale"),
                 ("Close Combat II", "Supercritical", "Impale"),
                 ("Close Combat II", "Pure Brutality", "Impale"),
                 ("Supercritical", "Heavy Swing", "Impale"),
+                ("Supercritical", "Rageforged II", "Impale"),
             ]
         )
     if allow_lineage:
         wc_seed_triples.extend(
             [
                 ("Rakiata's Flow", "Fire Attunement", "Close Combat II"),
+                ("Rakiata's Flow", "Fire Attunement", "Rageforged II"),
                 ("Rakiata's Flow", "Fire Attunement", "Supercritical"),
                 ("Rakiata's Flow", "Fire Attunement", "Stoicism II"),
                 ("Rakiata's Flow", "Fire Attunement", "Elemental Armament II"),
+                ("Rakiata's Flow", "Close Combat II", "Rageforged II"),
                 ("Rakiata's Flow", "Close Combat II", "Supercritical"),
                 ("Rakiata's Flow", "Close Combat II", "Rigwald's Ferocity"),
                 ("Rakiata's Flow", "Fire Attunement", "Rigwald's Ferocity"),
                 ("Rakiata's Flow", "Fire Attunement", "Atalui's Bloodletting"),
                 ("Rakiata's Flow", "Fire Attunement", "Vorana's Siege"),
+                ("Rakiata's Flow", "Supercritical", "Rageforged II"),
                 ("Rakiata's Flow", "Supercritical", "Vorana's Siege"),
                 ("Rakiata's Flow", "Supercritical", "Rigwald's Ferocity"),
+                ("Rakiata's Flow", "Rageforged II", "Rigwald's Ferocity"),
+                ("Rakiata's Flow", "Rageforged II", "Atalui's Bloodletting"),
                 ("Rakiata's Flow", "Concentrated Area", "Rigwald's Ferocity"),
+                ("Close Combat II", "Rageforged II", "Atalui's Bloodletting"),
+                ("Close Combat II", "Rageforged II", "Rigwald's Ferocity"),
+                ("Close Combat II", "Rageforged II", "Vorana's Siege"),
                 ("Close Combat II", "Vorana's Siege", "Atalui's Bloodletting"),
                 ("Close Combat II", "Supercritical", "Atalui's Bloodletting"),
                 ("Close Combat II", "Supercritical", "Rigwald's Ferocity"),
@@ -832,9 +859,12 @@ def search_maa_supports(
                 ("Close Combat II", "Heavy Swing", "Atalui's Bloodletting"),
                 ("Close Combat II", "Fire Attunement", "Atalui's Bloodletting"),
                 ("Close Combat II", "Silas' Hunger", "Supercritical"),
+                ("Supercritical", "Rageforged II", "Atalui's Bloodletting"),
+                ("Supercritical", "Rageforged II", "Rigwald's Ferocity"),
                 ("Supercritical", "Pure Brutality", "Atalui's Bloodletting"),
                 ("Supercritical", "Vorana's Siege", "Rigwald's Ferocity"),
                 ("Fire Attunement", "Vorana's Siege", "Rigwald's Ferocity"),
+                ("Fire Attunement", "Rageforged II", "Atalui's Bloodletting"),
             ]
         )
         if wants_impale_sup:
@@ -843,12 +873,15 @@ def search_maa_supports(
                     ("Rakiata's Flow", "Fire Attunement", "Impale"),
                     ("Close Combat II", "Atalui's Bloodletting", "Impale"),
                     ("Supercritical", "Rigwald's Ferocity", "Impale"),
+                    ("Rageforged II", "Atalui's Bloodletting", "Impale"),
                 ]
             )
     for a, b, c in wc_seed_triples:
         wc_cands_set.add(("Combo Finisher II", "Burgeon II", a, b, c))
-    # Also test Culmination II & non-Burgeon 5-links so we never assume Combo Finisher II + Burgeon II blindly!
+    # Also test Culmination II, non-Burgeon, and legal non-Combo Hourglass / ladder Rageforged setups!
     wc_cands_set.add(("Culmination II", "Burgeon II", "Close Combat II", "Fire Attunement", "Supercritical"))
+    wc_cands_set.add(("Culmination II", "Burgeon II", "Close Combat II", "Rageforged II", "Supercritical"))
+    wc_cands_set.add(("Burgeon II", "Hourglass", "Heft", "Heavy Swing", "Rageforged II"))
     if allow_lineage:
         wc_cands_set.add(("Culmination II", "Burgeon II", "Rakiata's Flow", "Fire Attunement", "Rigwald's Ferocity"))
         wc_cands_set.add(
@@ -859,9 +892,18 @@ def search_maa_supports(
         )
     wc_cands = sorted(wc_cands_set)
 
-    # 5. Sandblast (3-4 links) candidates
+    # 5. Sandblast (3-4 links) candidates — includes Hourglass (10s CD << ~30s Glory cadence) & Rageforged II!
     sb_cands_base: list[tuple[str, ...]] = [
         ("Close Combat II", "Heft", "Magnified Area II"),
+        ("Close Combat II", "Hourglass", "Rageforged II", "Supercritical"),
+        ("Close Combat II", "Hourglass", "Rageforged II", "Heavy Swing"),
+        ("Close Combat II", "Hourglass", "Rageforged II", "Fire Attunement"),
+        ("Close Combat II", "Hourglass", "Rageforged II", "Heft"),
+        ("Close Combat II", "Hourglass", "Heavy Swing", "Supercritical"),
+        ("Close Combat II", "Hourglass", "Fire Attunement", "Supercritical"),
+        ("Close Combat II", "Rageforged II", "Heavy Swing", "Supercritical"),
+        ("Close Combat II", "Rageforged II", "Fire Attunement", "Supercritical"),
+        ("Close Combat II", "Rageforged II", "Heavy Swing", "Heft"),
         ("Close Combat II", "Supercritical", "Heavy Swing", "Heft"),
         ("Close Combat II", "Supercritical", "Pure Brutality", "Heavy Swing"),
         ("Close Combat II", "Supercritical", "Fire Attunement", "Stoicism II"),
@@ -875,6 +917,7 @@ def search_maa_supports(
     if not has_bm:
         sb_cands_base.extend(
             [
+                ("Close Combat II", "Hourglass", "Rageforged II", "Efficiency II"),
                 ("Close Combat II", "Supercritical", "Fire Attunement", "Efficiency II"),
                 ("Close Combat II", "Heavy Swing", "Heft", "Efficiency II"),
             ]
@@ -882,6 +925,9 @@ def search_maa_supports(
     if allow_lineage:
         sb_cands_base.extend(
             [
+                ("Close Combat II", "Hourglass", "Rageforged II", "Vorana's Siege"),
+                ("Close Combat II", "Hourglass", "Rageforged II", "Atalui's Bloodletting"),
+                ("Close Combat II", "Hourglass", "Rageforged II", "Rigwald's Ferocity"),
                 ("Close Combat II", "Supercritical", "Heavy Swing", "Atalui's Bloodletting"),
                 ("Close Combat II", "Supercritical", "Heavy Swing", "Rigwald's Ferocity"),
                 ("Close Combat II", "Supercritical", "Heavy Swing", "Vorana's Siege"),
@@ -891,6 +937,10 @@ def search_maa_supports(
         )
 
     def _is_bar_legal(wc_s, sb_s, bb_s, ss_s, wb_s, cyc_s, icry_s) -> bool:
+        # Priority-1 SkillType exclusion: Hourglass adds Cooldown (sup_int.lua:5613),
+        # which Combo Finisher II excludes (sup_dex.lua:1409).
+        if "Hourglass" in wc_s and "Combo Finisher II" in wc_s:
+            return False
         bar = [
             ("Worldcutter", list(wc_s)),
             ("Sandblast", list(sb_s)),
@@ -5229,14 +5279,40 @@ def _optimize_tier_diverse_joint(
             row_p3["jewel_price_div"] = round(opt_j.total_price_div, 2)
             row_p3["special_variants_adopted"] = [a["variant_id"] for a in adopted_sv]
             p3_evidence.append(row_p3)
-            p3_results.append((_eval_rank_key(res_sv, t), res_sv, sv_report))
+            p3_results.append(
+                (
+                    _eval_rank_key(res_sv, t),
+                    res_sv,
+                    sv_report,
+                    bp_sv,
+                    _items_sv,
+                    list(opt_j.winning_jewels),
+                    list(opt_j.disconnected_nodes),
+                    ws1_f,
+                    ws2_f,
+                    anoint_f,
+                )
+            )
         except (ValueError, AssertionError, RuntimeError) as exc:
             p3_evidence.append(_compact_eval_summary(None, t, label=c_f.arch_id, err=str(exc)))
 
     assert p3_results, f"Phase 3 produced 0 legal MAA winners for tier={t!r}!"
     p3_results.sort(key=lambda x: (x[0], x[1].get("arch_id", "")), reverse=True)
-    _, winner, winner_sv_report = p3_results[0]
+    _, winner, winner_sv_report, win_bp, win_items, win_jwls, win_disc, win_ws1, win_ws2, win_anoint = p3_results[0]
     assert_survivability_floors_met(winner, t)
+
+    # Ladder support benchmark & conservative Rageforged no-skip / Hourglass post-expiry stress checks!
+    ladder_bench = _benchmark_ladder_supports_and_stress(
+        t,
+        win_bp,
+        winner,
+        win_items,
+        win_jwls,
+        win_disc,
+        win_ws1,
+        win_ws2,
+        win_anoint,
+    )
 
     winner["search_evidence"] = {
         "objective_weights": dict(MAA_OBJECTIVE_WEIGHTS),
@@ -5246,6 +5322,7 @@ def _optimize_tier_diverse_joint(
         "phase2_distinct_families": p2_evidence,
         "phase3_diverse_finalists": p3_evidence,
         "special_variants": winner_sv_report,
+        "ladder_support_benchmark": ladder_bench,
         "pinnacle_pen_metrics": {
             "include_boss_ele_pen": True,
             "pinnacle_pen_phys_mh": round(
@@ -5277,6 +5354,106 @@ def _optimize_tier_diverse_joint(
         flush=True,
     )
     return winner
+
+
+def _benchmark_ladder_supports_and_stress(
+    tier: str,
+    win_bp: v4.V3Blueprint,
+    winner: dict,
+    win_items: list[v4.v2_mod.LiteralItem],
+    win_jwls: list[je.Jewel],
+    win_disc: list[str],
+    win_ws1: list[str],
+    win_ws2: list[str],
+    win_anoint: str,
+) -> dict:
+    """Compare the stage winner against concrete ladder Worldcutter alternatives and conservative
+    Rageforged II (0% skip, always spend 10 Rage) / Hourglass (post-expiry cooldown) stress modes."""
+    alloc_n = winner["alloc_nodes"]
+    t_map = winner.get("travel_allocs") or None
+    out: dict[str, object] = {
+        "winner_wc_supports": list(win_bp.wc_supports or ()),
+        "winner_sb_supports": list(win_bp.sb_supports or ()),
+        "winner_summary": _compact_eval_summary(winner, tier, label="winner"),
+        "winner_rf2_hg_diag": dict(winner["offense"].get("rageforged_hourglass_diag", {})),
+        "alternatives": [],
+        "stress_checks": {},
+    }
+
+    def _run_probe(
+        label: str,
+        bp_probe: v4.V3Blueprint,
+        *,
+        rf2_no_skip: bool = False,
+        hg_post_expiry: bool = False,
+    ) -> dict:
+        try:
+            r = v4.simulate_v3_build_tier(
+                bp_probe,
+                tier,
+                fixed_alloc_nodes=alloc_n,
+                travel_allocs_override=t_map,
+                ws2_nodes_override=win_ws2,
+                ws1_nodes_override=win_ws1,
+                items_override=win_items,
+                jewel_loadout=win_jwls,
+                disconnected_nodes=win_disc or None,
+                amulet_anoint=win_anoint,
+                enforce_price_cap=False,
+                rageforged_no_skip=rf2_no_skip,
+                hourglass_post_expiry_cd=hg_post_expiry,
+            )
+            row = _compact_eval_summary(r, tier, label=label)
+            row["rf2_hg_diag"] = dict(r["offense"].get("rageforged_hourglass_diag", {}))
+            return row
+        except (ValueError, AssertionError, RuntimeError) as exc:
+            return _compact_eval_summary(None, tier, label=label, err=str(exc))
+
+    alts = [
+        (
+            "ladder_f69ebe_wc_heft_hs_rf2",
+            dataclasses.replace(win_bp, wc_supports=("Heft", "Heavy Swing", "Rageforged II"), chase_use_atalui=False),
+        ),
+        (
+            "ladder_633448_wc_burg_cf2_hg_heft",
+            dataclasses.replace(
+                win_bp,
+                wc_supports=("Burgeon II", "Combo Finisher II", "Hourglass", "Heft"),
+                chase_use_atalui=False,
+            ),
+        ),
+        (
+            "legal_wc_burg_hg_heft_hs_rf2",
+            dataclasses.replace(
+                win_bp,
+                wc_supports=("Burgeon II", "Hourglass", "Heft", "Heavy Swing", "Rageforged II"),
+                chase_use_atalui=False,
+            ),
+        ),
+    ]
+    alt_rows: list[dict] = []
+    for lbl, bp_a in alts:
+        alt_rows.append(_run_probe(lbl, bp_a))
+    out["alternatives"] = alt_rows
+
+    wc_s = set(win_bp.wc_supports or ())
+    sb_s = set(win_bp.sb_supports or ())
+    stress: dict[str, dict] = {}
+    if "Rageforged II" in wc_s or "Rageforged II" in sb_s:
+        stress["rageforged_no_skip_always_spend_10"] = _run_probe("winner_rf2_no_skip_stress", win_bp, rf2_no_skip=True)
+    if "Hourglass" in sb_s or "Hourglass" in wc_s:
+        stress["hourglass_post_expiry_cooldown"] = _run_probe(
+            "winner_hg_post_expiry_stress", win_bp, hg_post_expiry=True
+        )
+    out["stress_checks"] = stress
+    return out
+
+
+def _atomic_write_json(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + f".tmp.{os.getpid()}")
+    tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    tmp.replace(path)
 
 
 def _audit_ws_reassignments(
@@ -5415,20 +5592,117 @@ def main() -> None:
 
     t0 = time.time()
     build_ver = get_build_manifest("maa_sword_zh_tw").version
-    max_workers = min(MAA_MAX_WORKERS, max(1, os.cpu_count() or 1))
+    cpu_cnt = max(1, os.cpu_count() or 1)
+    workers_env = os.environ.get("MAA_WORKERS", "").strip()
+    max_workers = min(cpu_cnt, max(1, int(workers_env))) if workers_env else min(MAA_MAX_WORKERS, cpu_cnt)
+    only_tiers_raw = os.environ.get("MAA_ONLY_TIERS", "").strip().lower()
+    only_tiers = [x.strip() for x in only_tiers_raw.split(",") if x.strip()] if only_tiers_raw else []
+    cache_dir_raw = os.environ.get("MAA_TIER_CACHE_DIR", "").strip()
+    cache_dir = Path(cache_dir_raw) if cache_dir_raw else None
+    parallel_lanes = os.environ.get("MAA_PARALLEL_LANES", "1").strip().lower() not in ("0", "false", "no")
+
     tg = v4.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=list(_MAA_ASC_FULL_12), roots=["50986"])
 
     # Optional apples-to-apples incumbent benchmark on corrected engine (never required to run!)
     incumbent_bench = _benchmark_incumbent_on_corrected_engine()
 
-    # 1. Diverse Joint Optimization across Early -> Mid (<=10 complete respec!) -> Late -> Chase
-    with concurrent.futures.ProcessPoolExecutor(max_workers=max_workers) as pool:
-        res_early = _optimize_tier_diverse_joint("early", tg, pool, incumbent_baseline=incumbent_bench.get("early"))
-        res_mid = _optimize_tier_diverse_joint(
-            "mid", tg, pool, early_anchor=res_early, incumbent_baseline=incumbent_bench.get("mid")
+    # Worker-lane mode: run only requested tier(s), persist atomic cache JSONs, and exit cleanly!
+    if only_tiers:
+        assert cache_dir is not None, "MAA_ONLY_TIERS requires MAA_TIER_CACHE_DIR!"
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        lane_res: dict[str, dict] = {}
+        with concurrent.futures.ProcessPoolExecutor(max_workers=max_workers) as pool:
+            for t_name in only_tiers:
+                t_path = cache_dir / f"{t_name}.json"
+                if t_path.exists():
+                    lane_res[t_name] = json.loads(t_path.read_text(encoding="utf-8"))
+                    print(f"  [{t_name.upper():5s}] Reused cached tier result from {t_path}", flush=True)
+                    continue
+                e_anc = lane_res.get("early") if t_name == "mid" else None
+                if t_name == "mid" and e_anc is None and (cache_dir / "early.json").exists():
+                    e_anc = json.loads((cache_dir / "early.json").read_text(encoding="utf-8"))
+                r_t = _optimize_tier_diverse_joint(
+                    t_name,
+                    tg,
+                    pool,
+                    early_anchor=e_anc,
+                    incumbent_baseline=incumbent_bench.get(t_name),
+                )
+                lane_res[t_name] = r_t
+                _atomic_write_json(t_path, r_t)
+        return
+
+    # 1. Diverse Joint Optimization across Early -> Mid (<=10 complete respec!) || Late || Chase
+    use_3lanes = parallel_lanes and cpu_cnt >= 24
+    if use_3lanes:
+        lane_cache = cache_dir or (
+            Path.home() / "t3-apps" / "SebBuildPOE2" / "scratch" / "maa-overhaul" / f"tier_cache_{os.getpid()}"
         )
-        res_late = _optimize_tier_diverse_joint("late", tg, pool, incumbent_baseline=incumbent_bench.get("late"))
-        res_chase = _optimize_tier_diverse_joint("chase", tg, pool, incumbent_baseline=incumbent_bench.get("chase"))
+        lane_cache.mkdir(parents=True, exist_ok=True)
+        # Bound total CPU workers to ~30-36 across 3 independent subprocess lanes (zero shared state!)
+        lane_workers = min(12, max(8, int(workers_env))) if workers_env else min(12, max(8, cpu_cnt // 3))
+        lanes = [("early,mid", ["early", "mid"]), ("late", ["late"]), ("chase", ["chase"])]
+        procs: list[tuple[str, subprocess.Popen]] = []
+        for lane_spec, lane_ts in lanes:
+            if all((lane_cache / f"{tn}.json").exists() for tn in lane_ts):
+                print(f"  [LANE {lane_spec}] All tier cache files already present in {lane_cache}", flush=True)
+                continue
+            env_l = dict(os.environ)
+            env_l["MAA_ONLY_TIERS"] = lane_spec
+            env_l["MAA_TIER_CACHE_DIR"] = str(lane_cache)
+            env_l["MAA_WORKERS"] = str(lane_workers)
+            env_l["MAA_PARALLEL_LANES"] = "0"
+            p = subprocess.Popen(
+                [sys.executable, "-m", "sebbuild_poe2.maa_sword.optimizer"],
+                env=env_l,
+            )
+            procs.append((lane_spec, p))
+        failed_lanes: list[tuple[str, int]] = []
+        for lane_spec, p in procs:
+            rc = p.wait()
+            if rc != 0:
+                failed_lanes.append((lane_spec, rc))
+        if failed_lanes:
+            raise RuntimeError(f"Parallel MAA optimization lane(s) failed: {failed_lanes} (cache={lane_cache})")
+        res_early = json.loads((lane_cache / "early.json").read_text(encoding="utf-8"))
+        res_mid = json.loads((lane_cache / "mid.json").read_text(encoding="utf-8"))
+        res_late = json.loads((lane_cache / "late.json").read_text(encoding="utf-8"))
+        res_chase = json.loads((lane_cache / "chase.json").read_text(encoding="utf-8"))
+        max_workers = lane_workers * 3
+    else:
+        with concurrent.futures.ProcessPoolExecutor(max_workers=max_workers) as pool:
+            if cache_dir and (cache_dir / "early.json").exists():
+                res_early = json.loads((cache_dir / "early.json").read_text(encoding="utf-8"))
+            else:
+                res_early = _optimize_tier_diverse_joint(
+                    "early", tg, pool, incumbent_baseline=incumbent_bench.get("early")
+                )
+                if cache_dir:
+                    _atomic_write_json(cache_dir / "early.json", res_early)
+            if cache_dir and (cache_dir / "mid.json").exists():
+                res_mid = json.loads((cache_dir / "mid.json").read_text(encoding="utf-8"))
+            else:
+                res_mid = _optimize_tier_diverse_joint(
+                    "mid", tg, pool, early_anchor=res_early, incumbent_baseline=incumbent_bench.get("mid")
+                )
+                if cache_dir:
+                    _atomic_write_json(cache_dir / "mid.json", res_mid)
+            if cache_dir and (cache_dir / "late.json").exists():
+                res_late = json.loads((cache_dir / "late.json").read_text(encoding="utf-8"))
+            else:
+                res_late = _optimize_tier_diverse_joint(
+                    "late", tg, pool, incumbent_baseline=incumbent_bench.get("late")
+                )
+                if cache_dir:
+                    _atomic_write_json(cache_dir / "late.json", res_late)
+            if cache_dir and (cache_dir / "chase.json").exists():
+                res_chase = json.loads((cache_dir / "chase.json").read_text(encoding="utf-8"))
+            else:
+                res_chase = _optimize_tier_diverse_joint(
+                    "chase", tg, pool, incumbent_baseline=incumbent_bench.get("chase")
+                )
+                if cache_dir:
+                    _atomic_write_json(cache_dir / "chase.json", res_chase)
 
     # 2. Individual Acts 1-6 Optimization (exact level/passive budgets, 0 campaign respec, Act 6->Early <= 10!)
     camp_res = CO.optimize_campaign_acts_1_to_6(res_early, tg=tg)

@@ -1712,8 +1712,15 @@ def simulate_v3_build_tier(
     enforce_roll_policy: bool | None = None,
     _allow_disconnected_probe: bool = False,
     tree_opt_rounds: tuple[int, int] = (6, 4),
+    rageforged_no_skip: bool = False,
+    hourglass_post_expiry_cd: bool = False,
 ) -> dict:
     tier_norm = tier.lower()
+    if bp.wc_supports is not None and "Hourglass" in bp.wc_supports and "Combo Finisher II" in bp.wc_supports:
+        raise ValueError(
+            "Illegal support combination on Worldcutter: Hourglass (adds SkillType.Cooldown, sup_int.lua:5613) "
+            "is mutually exclusive with Combo Finisher II (excludes SkillType.Cooldown, sup_dex.lua:1409)."
+        )
     char_lv = M.TIER_LEVELS[tier_norm.capitalize()]  # Early=75, Mid=85, Late=95, Chase=98
     point_budget = M.stage_passive_budget(tier_norm, bp.extra_passive_pts)
     is_dw = bp.weapon_mode == "crit_dw"
@@ -3341,6 +3348,13 @@ def simulate_v3_build_tier(
     if bp.wc_supports is not None:
         wc_s = set(bp.wc_supports)
         wc_has_combo_finisher = "Combo Finisher II" in wc_s
+        wc_has_hourglass = "Hourglass" in wc_s
+        if wc_has_hourglass and wc_has_combo_finisher:
+            raise ValueError(
+                "Illegal support combination on Worldcutter: Hourglass (adds SkillType.Cooldown, sup_int.lua:5613) "
+                "is mutually exclusive with Combo Finisher II (excludes SkillType.Cooldown, sup_dex.lua:1409)."
+            )
+        wc_has_rageforged = "Rageforged II" in wc_s
         wc_has_culmination = ("Culmination II" in wc_s) and (not wc_has_combo_finisher)
         wc_has_burgeon = "Burgeon II" in wc_s
         uses_rakiata_wc = "Rakiata's Flow" in wc_s
@@ -3378,6 +3392,8 @@ def simulate_v3_build_tier(
             wc_sup_no_combo *= 1.30
         if "Stoicism II" in wc_s:
             wc_sup_no_combo *= 1.20  # Conservative 4s avg (+5%/s up to 30%, resets on Dodge Roll/Travel)
+        if wc_has_hourglass:
+            wc_sup_no_combo *= 1.30  # Hourglass (sup_int.lua:5633): 30% more Damage + 10.0s Cooldown gate in timeline
         wc_cost_m = 1.0
         for _sn in bp.wc_supports:
             if _sn in (
@@ -3399,6 +3415,8 @@ def simulate_v3_build_tier(
                 wc_cost_m *= 1.30
     else:
         wc_has_combo_finisher = is_maa_dual
+        wc_has_hourglass = False
+        wc_has_rageforged = False
         wc_has_culmination = False
         wc_has_burgeon = True
         wc_has_execute = False
@@ -3467,6 +3485,8 @@ def simulate_v3_build_tier(
         sb_has_execute = "Execute II" in sb_s
         sb_has_conc = "Concentrated Area" in sb_s
         sb_has_impale = "Impale" in sb_s
+        sb_has_rageforged = "Rageforged II" in sb_s
+        sb_has_hourglass = "Hourglass" in sb_s
         sb_extra_fire_sup = 25.0 if "Fire Attunement" in sb_s else 0.0
         sb_cold_light_more = 0.50 if "Fire Attunement" in sb_s else 1.0
         sb_no_ele_chaos = "Pure Brutality" in sb_s
@@ -3493,6 +3513,8 @@ def simulate_v3_build_tier(
             sb_sup_more *= 1.30
         if "Stoicism II" in sb_s:
             sb_sup_more *= 1.20
+        if sb_has_hourglass:
+            sb_sup_more *= 1.30  # Hourglass (sup_int.lua:5633): 30% more Damage + 10.0s Cooldown gate in timeline
         sb_cost_m = 1.0
         for _sn in bp.sb_supports:
             if _sn in (
@@ -3515,6 +3537,8 @@ def simulate_v3_build_tier(
         sb_has_execute = False
         sb_has_conc = False
         sb_has_impale = False
+        sb_has_rageforged = False
+        sb_has_hourglass = False
         sb_extra_fire_sup = 0.0
         sb_cold_light_more = 1.0
         sb_no_ele_chaos = False
@@ -3928,6 +3952,26 @@ def simulate_v3_build_tier(
             drain_trace: list[tuple[float, float]] = [(0.0, 0.0)]
             rage_area = 0.0
 
+            # Exact discrete 10-or-0 Rageforged II spend (sup_str.lua:6225-6227: 10 Rage, 30% skip chance ->
+            # stratified deterministic 10-cast pattern with opener spending 10; 0% skip when rageforged_no_skip=True)
+            _rf2_skip_pattern = (False, False, True, False, False, False, True, False, False, True)
+            wc_rf2_cast_idx = 0
+            wc_rf2_activated = 0
+            wc_rf2_failed_gate = 0
+            wc_rf2_spent_casts = 0
+            sb_rf2_cast_idx = 0
+            sb_rf2_activated = 0
+            sb_rf2_failed_gate = 0
+            sb_rf2_spent_casts = 0
+            sb_rf2_active_cur = False
+
+            # Exact Hourglass 10.0s Cooldown (sup_int.lua:5618) scaled by global CDR
+            hg_cd_s = 10.0 / max(0.5, 1.0 + (tst["inc_cdr"] + asc_small["inc_cdr"]) / 100.0)
+            wc_next_hg_cd_t = -1e9
+            sb_next_hg_cd_t = -1e9
+            wc_hg_blocked_cycles = 0
+            sb_hg_blocked_checks = 0
+
             # Real Combo Finisher II 8-stack counter (6.0s expiry, reset on weapon swap!)
             combo_stacks = 0
             combo_expiry_t = -1.0
@@ -4091,7 +4135,7 @@ def simulate_v3_build_tier(
                     combo_active_ws = ws_id
 
             def _advance_state_to(t_lim: float, ci_tag: int) -> None:
-                nonlocal glory_v, last_g_t, sb_active_start, sb_until_t, sb_ext_frac, sb_next_tick_t
+                nonlocal glory_v, last_g_t, sb_active_start, sb_until_t, sb_ext_frac, sb_next_tick_t, sb_next_hg_cd_t
                 nonlocal wb_glory_v, wb_last_g_t, rage_v, rage_last_g_t, rage_t_cur, rage_area, last_popped_t
                 while True:
                     has_sb_tick = sb_active_start >= 0.0 and sb_next_tick_t <= t_lim and sb_next_tick_t < sb_until_t
@@ -4120,7 +4164,7 @@ def simulate_v3_build_tier(
                             (
                                 t_tk,
                                 "sb_hit",
-                                0.0,
+                                1.35 if sb_rf2_active_cur else 1.0,
                                 False,
                                 ci_tag,
                                 wb_on,
@@ -4179,6 +4223,8 @@ def simulate_v3_build_tier(
                             se_n = sb_ext_frac + 0.10 * added_m
                             sb_ext_frac = min(se_n, 1.0)
                             sb_until_t = sb_active_start + sb_dur_20q * (1.0 + sb_ext_frac)
+                            if sb_has_hourglass and hourglass_post_expiry_cd:
+                                sb_next_hg_cd_t = sb_until_t + hg_cd_s
                         if ev_k == "cost_icry" and icry_has_raging_cry:
                             # Raging Cry (`Raging_Cry.txt`: 4 Rage per 5 Power -> +16 Rage on Pinnacle Boss Power 20!)
                             rv = rage_v + 16.0
@@ -4223,6 +4269,8 @@ def simulate_v3_build_tier(
             def _try_cast_glory_skills(ci_tag: int) -> None:
                 nonlocal t_cur_s, wb_glory_v, wb_until_t, wb_last_ws, wb_last_we, glory_v, sb_c, first_sb
                 nonlocal sb_active_start, sb_ext_frac, sb_until_t, sb_next_tick_t
+                nonlocal rage_v, sb_rf2_cast_idx, sb_rf2_activated, sb_rf2_failed_gate, sb_rf2_spent_casts
+                nonlocal sb_rf2_active_cur, sb_next_hg_cd_t, sb_hg_blocked_checks
                 _advance_state_to(t_cur_s, ci_tag)
                 if use_war_banner and wb_glory_v >= wb_glory_req - 1e-9 and t_cur_s >= wb_until_t:
                     wb_glory_v = 0.0
@@ -4239,23 +4287,47 @@ def simulate_v3_build_tier(
                     wb_windows.append((t_cur_s, wb_until_t))
                     _advance_state_to(t_cur_s, ci_tag)
                 if bp.use_sandblast and glory_v >= 100.0 - 1e-9 and sb_active_start < 0.0 and t_cur_s >= sb_until_t:
-                    glory_v = 0.0
-                    sb_c += 1
-                    t_s0 = t_cur_s
-                    _, _, _, _, fr_spd_s, _ = _eff_as_now(t_s0)
-                    wb_as_s = 25.0 if (use_war_banner and wb_last_ws <= t_s0 < wb_last_we) else 0.0
-                    sb_spd_now = max(0.5, (1.0 + (tot_inc_as + wb_as_s + fr_spd_s + sb_rigwald_pen) * 0.01) * sb_as_m)
-                    sb_cast_now = SB_CAST_T / sb_spd_now
-                    _push_ev(t_s0, "cost_sb", sb_act_cost, False, ci_tag)
-                    t_cur_s += sb_cast_now
-                    sb_cast_windows.append((t_s0, t_cur_s))
-                    if first_sb < 0.0:
-                        first_sb = t_cur_s
-                    sb_active_start = t_cur_s
-                    sb_ext_frac = 0.0
-                    sb_until_t = t_cur_s + sb_dur_20q
-                    sb_next_tick_t = t_cur_s + SB_TICK_DT
-                    _advance_state_to(t_cur_s, ci_tag)
+                    if sb_has_hourglass and t_cur_s < sb_next_hg_cd_t - 1e-9:
+                        sb_hg_blocked_checks += 1
+                    else:
+                        glory_v = 0.0
+                        sb_c += 1
+                        t_s0 = t_cur_s
+                        # Exact discrete 10-or-0 Rageforged II gate & spend at Sandblast cast start
+                        if sb_has_rageforged:
+                            if rage_v >= 10.0 - 1e-9:
+                                sb_rf2_active_cur = True
+                                sb_rf2_activated += 1
+                                skip_sb = (not rageforged_no_skip) and _rf2_skip_pattern[sb_rf2_cast_idx % 10]
+                                sb_rf2_cast_idx += 1
+                                if not skip_sb:
+                                    rage_v = max(0.0, rage_v - 10.0)
+                                    sb_rf2_spent_casts += 1
+                                    if use_berserk:
+                                        _record_drain(t_s0)
+                            else:
+                                sb_rf2_active_cur = False
+                                sb_rf2_failed_gate += 1
+                        else:
+                            sb_rf2_active_cur = False
+                        _, _, _, _, fr_spd_s, _ = _eff_as_now(t_s0)
+                        wb_as_s = 25.0 if (use_war_banner and wb_last_ws <= t_s0 < wb_last_we) else 0.0
+                        sb_spd_now = max(
+                            0.5, (1.0 + (tot_inc_as + wb_as_s + fr_spd_s + sb_rigwald_pen) * 0.01) * sb_as_m
+                        )
+                        sb_cast_now = SB_CAST_T / sb_spd_now
+                        _push_ev(t_s0, "cost_sb", sb_act_cost, False, ci_tag)
+                        t_cur_s += sb_cast_now
+                        sb_cast_windows.append((t_s0, t_cur_s))
+                        if first_sb < 0.0:
+                            first_sb = t_cur_s
+                        sb_active_start = t_cur_s
+                        sb_ext_frac = 0.0
+                        sb_until_t = t_cur_s + sb_dur_20q
+                        if sb_has_hourglass:
+                            sb_next_hg_cd_t = (sb_until_t + hg_cd_s) if hourglass_post_expiry_cd else (t_s0 + hg_cd_s)
+                        sb_next_tick_t = t_cur_s + SB_TICK_DT
+                        _advance_state_to(t_cur_s, ci_tag)
 
             for ci in range(N_DISC_CYCLES):
                 t_c0 = t_cur_s
@@ -4384,7 +4456,9 @@ def simulate_v3_build_tier(
                 combo_at_wc = combo_stacks if (t_cur_s <= combo_expiry_t + 1e-9) else 0
                 combo_ready_i = combo_at_wc >= 8
                 combo_stacks_at_wc.append(combo_at_wc)
-                wc_cast_performed_i = combo_ready_i or (not wc_has_combo_finisher)
+                wc_hg_ready_i = (not wc_has_hourglass) or (t_cur_s >= wc_next_hg_cd_t - 1e-9)
+                wc_cast_performed_i = (combo_ready_i or (not wc_has_combo_finisher)) and wc_hg_ready_i
+                wc_rf2_m_i = 1.0
                 if wc_cast_performed_i:
                     if wc_has_combo_finisher and combo_ready_i:
                         combo_ready_cycles += 1
@@ -4393,6 +4467,22 @@ def simulate_v3_build_tier(
                         if combo_at_wc >= 8:
                             combo_ready_cycles += 1
                         combo_stacks = 0  # Culmination II expends all Combo on use!
+                    if wc_has_hourglass:
+                        wc_next_hg_cd_t = t_cur_s + hg_cd_s
+                    # Exact discrete 10-or-0 Rageforged II spend at cast start (BEFORE channel release strike!)
+                    if wc_has_rageforged:
+                        if rage_v >= 10.0 - 1e-9:
+                            wc_rf2_m_i = 1.35
+                            wc_rf2_activated += 1
+                            skip_wc = (not rageforged_no_skip) and _rf2_skip_pattern[wc_rf2_cast_idx % 10]
+                            wc_rf2_cast_idx += 1
+                            if not skip_wc:
+                                rage_v = max(0.0, rage_v - 10.0)
+                                wc_rf2_spent_casts += 1
+                                if use_berserk:
+                                    _record_drain(t_cur_s)
+                        else:
+                            wc_rf2_failed_gate += 1
                     _push_ev(t_cur_s, "cost_wc", wc_cost, False, ci)
                     t_rel = t_cur_s + wc_swing_t_now
                     _push_ev(t_rel, "wc_strike", 1.0 if is_emp_i else 0.0, False, ci)
@@ -4401,6 +4491,8 @@ def simulate_v3_build_tier(
                         _push_ev(t_rel + 0.15 * (sn_i + 1), sn_kind, ps, False, ci)
                     t_cur_s = t_rel
                 else:
+                    if not wc_hg_ready_i:
+                        wc_hg_blocked_cycles += 1
                     # Hard cast gate blocked Worldcutter: 0 cost, 0 animation, 0 strikes, 0 sand waves!
                     wc_swing_t_now = 0.0
                     wc_burg_now = 1.0
@@ -4424,6 +4516,7 @@ def simulate_v3_build_tier(
                         "t_rel": t_rel,
                         "wc_swing_t": wc_swing_t_now,
                         "wc_burgeon_m": wc_burg_now,
+                        "wc_rf2_m": wc_rf2_m_i,
                         "combo_ready": combo_ready_i,
                         "combo_stacks": combo_at_wc,
                         "icry_win": icry_win_i,
@@ -4686,6 +4779,19 @@ def simulate_v3_build_tier(
                 "combo_avg_stacks": sum(combo_stacks_at_wc) / max(1, len(combo_stacks_at_wc)),
                 "avg_frenzy_8s_uptime": sum_fr_8s / max(1, n_proc),
                 "avg_recent_warcries": sum_rec_wc / max(1, n_proc),
+                "rf2_hg_diag": {
+                    "wc_rf2_activated": wc_rf2_activated,
+                    "wc_rf2_failed_gate": wc_rf2_failed_gate,
+                    "wc_rf2_spent_casts": wc_rf2_spent_casts,
+                    "sb_rf2_activated": sb_rf2_activated,
+                    "sb_rf2_failed_gate": sb_rf2_failed_gate,
+                    "sb_rf2_spent_casts": sb_rf2_spent_casts,
+                    "wc_hg_blocked_cycles": wc_hg_blocked_cycles,
+                    "sb_hg_blocked_checks": sb_hg_blocked_checks,
+                    "hg_cd_s": round(hg_cd_s, 3),
+                    "rageforged_no_skip": rageforged_no_skip,
+                    "hourglass_post_expiry_cd": hourglass_post_expiry_cd,
+                },
             }
 
         def _solve_fp(
@@ -5697,7 +5803,7 @@ def simulate_v3_build_tier(
                     en_e, ph_e, hit_e = _interp_triple(h0, hb, h0_s, hb_s, "wc_st_e", p_bl, ti_frac)
                     en_u, ph_u, hit_u = _interp_triple(h0, hb, h0_s, hb_s, "wc_st_u", p_bl, ti_frac)
                     m_mark = 1.0 + mc_ev * m_cf
-                    sc_wc = wc_combo_m * cr_ev["wc_burgeon_m"] * bm_ev * m_mark
+                    sc_wc = wc_combo_m * cr_ev["wc_burgeon_m"] * cr_ev.get("wc_rf2_m", 1.0) * bm_ev * m_mark
                     ev_dmg, ev_dmg_st = _resolve_ev(
                         slot_wc,
                         en_e,
@@ -5726,7 +5832,13 @@ def simulate_v3_build_tier(
                     en_e, ph_e, hit_e = _interp_triple(h0, hb, h0_s, hb_s, "wc_sn_e", p_bl, ti_frac)
                     en_u, ph_u, hit_u = _interp_triple(h0, hb, h0_s, hb_s, "wc_sn_u", p_bl, ti_frac)
                     m_mark = ev_v + mc_ev * m_cf
-                    per_hit_m = wc_combo_m * cr_ev["wc_burgeon_m"] * bm_ev * (m_mark / max(1e-9, ev_v))
+                    per_hit_m = (
+                        wc_combo_m
+                        * cr_ev["wc_burgeon_m"]
+                        * cr_ev.get("wc_rf2_m", 1.0)
+                        * bm_ev
+                        * (m_mark / max(1e-9, ev_v))
+                    )
                     ev_dmg, ev_dmg_st = _resolve_ev(
                         slot_wc,
                         en_e,
@@ -5956,7 +6068,8 @@ def simulate_v3_build_tier(
                     en_e, ph_e, hit_e = _interp_triple(h0, hb, h0_s, hb_s, "sb_e", p_bl, ti_frac)
                     en_u, ph_u, hit_u = _interp_triple(h0, hb, h0_s, hb_s, "sb_u", p_bl, ti_frac)
                     m_mark = 1.0 + mc_ev * m_cf
-                    sc_sb = bm_ev * m_mark
+                    sb_rf2_m = ev_v if ev_v > 0.5 else 1.0
+                    sc_sb = bm_ev * m_mark * sb_rf2_m
                     ev_dmg, ev_dmg_st = _resolve_ev(
                         slot_sb,
                         en_e,
@@ -6223,6 +6336,7 @@ def simulate_v3_build_tier(
             "_wb_uptime_steady": round(wb_steady_ev, 3),
             "_wb_uptime_ttk": round(used_wb_uptime, 3),
             "_fp_residual": fp_residual,
+            "_rf2_hg_diag": tr.get("rf2_hg_diag", {}),
             "_wc_st_emp": _p2(hits_hi_0["wc_st_e"]),
             "_wc_st_un": _p2(hits_hi_0["wc_st_u"]),
             "_wc_sn_emp": _p2(hits_hi_0["wc_sn_e"]),
@@ -6832,6 +6946,7 @@ def simulate_v3_build_tier(
     }
 
     wb_steady_out = float(exp_res.get("_wb_uptime_steady", 0.0))
+    rf2_hg_diag_out = dict(exp_res.get("_rf2_hg_diag", {}))
     for _d in (std_res, exp_res):
         for _k in [k for k in list(_d.keys()) if k.startswith("_")]:
             del _d[_k]
@@ -6975,6 +7090,7 @@ def simulate_v3_build_tier(
             "berserk_drain_s": round(berserk_drain_s, 1),
             "life_recovery_s": round(life_recovery_s, 1),
             "sustain_detail": sustain_detail,
+            "rageforged_hourglass_diag": rf2_hg_diag_out,
         },
         "bossing": {
             "std_eff_dps_32m": std_res["eff_dps_32m"],

@@ -896,3 +896,128 @@ def test_late_bm_ryslatha_keeps_dual_leech_and_prismatic_ring_and_travel_donor_s
     assert s2 >= 162 and d2 >= 96 and i2 >= 37, f"Set II shortfall: {s2}/{d2}/{i2}"
     assert s1 >= 162 and d1 >= 96 and i1 >= 37, f"Set I shortfall: {s1}/{d1}/{i1}"
     assert maps[9][ws2_node] == "str"
+
+
+def test_rageforged_ii_discrete_gate_and_hourglass_cooldown_and_combo_exclusion(maa_saved: dict) -> None:
+    """Verify Priority-1 Rageforged II (discrete 10-or-0 spend + 0%-skip stress + Rage>=10 gate)
+    and Hourglass (hard Combo Finisher II SkillType.Cooldown exclusion + 10.0s cooldown gate)."""
+    import pytest
+
+    from sebbuild_poe2.maa_sword import engine as E
+    from sebbuild_poe2.maa_sword import items_v4 as I4
+    from sebbuild_poe2.maa_sword import optimizer as opt
+
+    d_l = maa_saved["late"]
+    bp_base = opt._build_maa_base_blueprint(d_l.get("karui_lesson", "kaom"), is_v7=True)
+    items_l = I4.build_maa_tier_items("late", use_cloak=True, use_soul_tether=False)
+
+    # 1. Hard rejection of illegal Hourglass + Combo Finisher II (sup_int.lua:5613 vs sup_dex.lua:1409)
+    bp_illegal = dataclasses.replace(
+        bp_base,
+        wc_supports=("Burgeon II", "Combo Finisher II", "Hourglass", "Heft"),
+        chase_use_atalui=False,
+    )
+    with pytest.raises(ValueError, match="Hourglass.*Combo Finisher II"):
+        E.simulate_v3_build_tier(
+            bp_illegal,
+            "late",
+            fixed_alloc_nodes=d_l["alloc_nodes"],
+            ws2_nodes_override=d_l.get("weapon_set_2_nodes", []),
+            ws1_nodes_override=d_l.get("weapon_set_1_nodes", []),
+            items_override=items_l,
+            amulet_anoint=d_l.get("anoint_name", ""),
+            enforce_price_cap=False,
+        )
+
+    # 2. Legal non-Combo Hourglass on Worldcutter: 10.0s cooldown blocks majority of cycles!
+    bp_wc_hg = dataclasses.replace(
+        bp_base,
+        wc_supports=("Burgeon II", "Hourglass", "Heft", "Heavy Swing", "Rageforged II"),
+        sb_supports=("Close Combat II", "Heft", "Magnified Area II"),
+        chase_use_atalui=False,
+    )
+    r_wc_hg = E.simulate_v3_build_tier(
+        bp_wc_hg,
+        "late",
+        fixed_alloc_nodes=d_l["alloc_nodes"],
+        ws2_nodes_override=d_l.get("weapon_set_2_nodes", []),
+        ws1_nodes_override=d_l.get("weapon_set_1_nodes", []),
+        items_override=items_l,
+        amulet_anoint=d_l.get("anoint_name", ""),
+        enforce_price_cap=False,
+    )
+    diag_hg = r_wc_hg["offense"]["rageforged_hourglass_diag"]
+    assert diag_hg["wc_hg_blocked_cycles"] >= 20
+
+    # 3. Discrete 10-or-0 Rageforged II on Worldcutter + Hourglass & Rageforged II on Sandblast
+    bp_ref = dataclasses.replace(
+        bp_base,
+        wc_supports=("Combo Finisher II", "Burgeon II", "Close Combat II", "Heavy Swing", "Heft"),
+        sb_supports=("Close Combat II", "Heft", "Magnified Area II"),
+        chase_use_atalui=False,
+    )
+    bp_rf2 = dataclasses.replace(
+        bp_base,
+        wc_supports=("Combo Finisher II", "Burgeon II", "Close Combat II", "Heavy Swing", "Rageforged II"),
+        sb_supports=("Close Combat II", "Hourglass", "Rageforged II", "Heft"),
+        chase_use_atalui=False,
+    )
+    r_ref = E.simulate_v3_build_tier(
+        bp_ref,
+        "late",
+        fixed_alloc_nodes=d_l["alloc_nodes"],
+        ws2_nodes_override=d_l.get("weapon_set_2_nodes", []),
+        ws1_nodes_override=d_l.get("weapon_set_1_nodes", []),
+        items_override=items_l,
+        amulet_anoint=d_l.get("anoint_name", ""),
+        enforce_price_cap=False,
+    )
+    r_rf2 = E.simulate_v3_build_tier(
+        bp_rf2,
+        "late",
+        fixed_alloc_nodes=d_l["alloc_nodes"],
+        ws2_nodes_override=d_l.get("weapon_set_2_nodes", []),
+        ws1_nodes_override=d_l.get("weapon_set_1_nodes", []),
+        items_override=items_l,
+        amulet_anoint=d_l.get("anoint_name", ""),
+        enforce_price_cap=False,
+    )
+    r_rf2_noskip = E.simulate_v3_build_tier(
+        bp_rf2,
+        "late",
+        fixed_alloc_nodes=d_l["alloc_nodes"],
+        ws2_nodes_override=d_l.get("weapon_set_2_nodes", []),
+        ws1_nodes_override=d_l.get("weapon_set_1_nodes", []),
+        items_override=items_l,
+        amulet_anoint=d_l.get("anoint_name", ""),
+        enforce_price_cap=False,
+        rageforged_no_skip=True,
+        hourglass_post_expiry_cd=True,
+    )
+    d_rf2 = r_rf2["offense"]["rageforged_hourglass_diag"]
+    d_ns = r_rf2_noskip["offense"]["rageforged_hourglass_diag"]
+    assert d_rf2["wc_rf2_activated"] >= 40
+    assert d_rf2["wc_rf2_spent_casts"] < d_rf2["wc_rf2_activated"]  # 30% skip saves casts
+    assert d_ns["wc_rf2_spent_casts"] == d_ns["wc_rf2_activated"]  # 0% skip spends 10 every cast
+    assert r_rf2["offense"]["exp"]["eff_dps_32m"] > r_ref["offense"]["exp"]["eff_dps_32m"]
+    assert r_rf2_noskip["offense"]["exp"]["eff_dps_32m"] > r_ref["offense"]["exp"]["eff_dps_32m"]
+    assert r_rf2["offense"]["exp"]["eff_dps_32m"] > r_wc_hg["offense"]["exp"]["eff_dps_32m"] * 1.35
+
+    # 4. Discrete Rage >= 10 gate fails when Rage generation is disabled (no Rage III & no Raging Cry)!
+    bp_no_rage = dataclasses.replace(
+        bp_rf2,
+        cyc_supports=("Magnified Area II", "Momentum", "Burgeon II", "Mobility", "Heft"),
+        icry_supports=("Cooldown Recovery II", "Tireless"),
+    )
+    r_no_rage = E.simulate_v3_build_tier(
+        bp_no_rage,
+        "late",
+        fixed_alloc_nodes=[n for n in d_l["alloc_nodes"] if n not in {"48508", "24242"}],
+        ws2_nodes_override=[],
+        ws1_nodes_override=[],
+        items_override=items_l,
+        amulet_anoint="",
+        enforce_price_cap=False,
+    )
+    d_nr = r_no_rage["offense"]["rageforged_hourglass_diag"]
+    assert d_nr["wc_rf2_failed_gate"] > 0 or d_nr["wc_rf2_activated"] < d_rf2["wc_rf2_activated"]
