@@ -4594,7 +4594,7 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                     boots_rune="Farrul's Rune of the Chase",
                     sustain_mode="blood_magic",
                 ),
-                "hob_wb_berserk_prec1",
+                "hob_wb_vit1",
             ),
             (
                 "mid_cloak_rarehelm_hinekora_pbm_heavy_farrul",
@@ -4611,7 +4611,7 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                     boots_rune="Farrul's Rune of the Chase",
                     sustain_mode="passive_bm",
                 ),
-                "hob_wb_berserk_prec1",
+                "hob_wb_vit1",
             ),
             (
                 "mid_cloak_rarehelm_hinekora_pbm_bereks",
@@ -4629,7 +4629,7 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                     boots_rune="Farrul's Rune of the Chase",
                     sustain_mode="passive_bm",
                 ),
-                "hob_wb_berserk_prec1",
+                "hob_wb_vit1",
             ),
         ]
     elif t == "late":
@@ -6838,17 +6838,34 @@ def _optimize_tier_diverse_joint(
                 extra_protected=early_ws1_attach,
                 max_passes=tree_passes,
             )
-            # 2b. Full 7-skill legality-verified support search
-            win_sups, _ = search_maa_supports(
-                t,
-                bp_p2,
-                opt_alloc,
-                ws2_nodes=[],
-                ws1_nodes=[],
-                items_override=items_p2,
-                amulet_anoint=anoint_init,
-                pool=pool,
+            # 2b. Full legality-verified support search (with sustaining Spirit preset fallback if Phase 1B
+            #     Spirit preset lacks Vitality/Clarity for this family's sustain mode!)
+            _p2_sp_fallbacks = (
+                (bp_p2.spirit_preset, "hob_wb_vit1", "hob_berserk_vit2", "hob_vit2")
+                if c_p2.gear_spec.sustain_mode in ("blood_magic", "passive_bm")
+                else (bp_p2.spirit_preset, "hob_wb_clarity1", "hob_clarity1_vit1", "hob_wb_vit1")
             )
+            win_sups = None
+            _last_sup_exc: Exception | None = None
+            for _sp_try in dict.fromkeys(_p2_sp_fallbacks):
+                bp_sp_try = dataclasses.replace(bp_p2, spirit_preset=_sp_try)
+                try:
+                    win_sups, _ = search_maa_supports(
+                        t,
+                        bp_sp_try,
+                        opt_alloc,
+                        ws2_nodes=[],
+                        ws1_nodes=[],
+                        items_override=items_p2,
+                        amulet_anoint=anoint_init,
+                        pool=pool,
+                    )
+                    bp_p2 = bp_sp_try
+                    break
+                except (ValueError, RuntimeError, AssertionError) as _exc_s:
+                    _last_sup_exc = _exc_s
+            if win_sups is None:
+                raise (_last_sup_exc or RuntimeError(f"Phase 2 support search failed for {c_p2.arch_id}"))
             bp_p2 = dataclasses.replace(
                 bp_p2,
                 wc_supports=win_sups["Worldcutter"],
