@@ -1,17 +1,10 @@
 {
   "name": "Invoker Dagger Act 2",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2e654",
-  "description": "<rgb(255, 220, 110)>{Quest:} Valley of the Titans -> Kabala Clan Relic (+1 Charm Slot, +30% Charm Charges gained).\n\n<green>{Clear:} Shroud (Travel dash + Stealth + kill-reset!) -> Shadow Assault.\n<orange>{Boss:} Shroud -> Shadow Assault Ambush -> 3-strike combos (2 normal + 1 Final Strike).\n\n<rgb(110, 195, 255)>{Note:} Act 2 Ascendancy: I am the Blizzard (+15% Extra Cold).",
+  "link": "https://poe.ninja/poe2/pob/2e6a6",
+  "description": "<rgb(255, 220, 110)>{Quest:} Valley of the Titans -> Kabala Clan Relic (+1 Charm Slot, +30% Charm Charges gained).\n\n<green>{Clear:} Shroud (Travel dash + Stealth; resets on kill when out of uses outside Stealth) -> Shadow Assault + Herald of Ash.\n<orange>{Boss:} Shroud -> Shadow Assault Ambush -> 3-strike combos (2 normal + 1 Final Strike).\n\n<rgb(110, 195, 255)>{Note:} Act 2 Ascendancy: I am the Blizzard (+15% Extra Cold).",
   "ascendancy": "Monk2",
   "passives": [
-    {
-      "id": "criticals42",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
     {
       "id": "area_attacks58",
       "level_interval": [
@@ -57,13 +50,6 @@
       "additional_text": "Select Strength (+5 Str)"
     },
     {
-      "id": "criticals43_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack_speed46",
       "level_interval": [
         1,
@@ -76,7 +62,15 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "intelligence66",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence7",
@@ -92,7 +86,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "shadow_stealth5",
@@ -114,10 +108,24 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack42",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "mana_regeneration11",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "mana_regeneration8",
       "level_interval": [
         1,
         100
@@ -129,7 +137,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack_speed37",
@@ -225,13 +233,6 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "criticals12",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "intelligence3",
       "level_interval": [
         1,
@@ -245,7 +246,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence10",
@@ -253,7 +254,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "evasion_and_energy_shield35_",
@@ -291,7 +292,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{MAIN SKILL (Act 2):} Cold Attunement + Efficiency I + Elemental Armament II.",
+      "additional_text": "<orange>{MAIN SKILL (Act 2):} Cold Attunement + Rapid Attacks I + Elemental Armament II.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemColdInfusion",
@@ -301,7 +302,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemInspiration",
+          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
           "level_interval": [
             1,
             100
@@ -322,7 +323,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{KEEP AT LV1 (12 base Mana, Resets on Kill):} Dashes in, enters Stealth (+10 Darkness) & spawns a Shade.",
+      "additional_text": "<rgb(110, 195, 255)>{KEEP AT LV1 (12 base Mana):} Dashes in, enters Stealth (+10 Darkness) & spawns a Shade (resets CD on kill when out of uses outside Stealth).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemConceal",
@@ -341,15 +342,22 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemWindDancer",
+      "id": "Metadata/Items/Gems/SkillGemHeraldOfAsh",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<green>{30 SPIRIT:} Up to 30% more Evasion at 3 stages.",
+      "additional_text": "<green>{30 SPIRIT:} Pack clear detonation (Herald of Ash).",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemPin",
+          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
           "level_interval": [
             1,
             100
@@ -367,7 +375,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{MAIN HAND (Physical) (Act 2 \u2014 Moon Dagger, ilvl 28):} 75% increased Physical Damage; Adds 7 to 13 Physical Damage; 11% increased Attack Speed | Implicit: Ambushing Strikes are Lunaris Boosted."
+      "additional_text": "<orange>{MAIN HAND (Physical) (Act 2 \u2014 Engraved Knife, ilvl 28):} 75% increased Physical Damage; Adds 7 to 13 Physical Damage; 11% increased Attack Speed | Implicit: Damage of Ambushing Hits with this weapon is Lucky."
     },
     {
       "inventory_id": "Weapon1",
@@ -377,7 +385,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{OFF HAND (Physical) (Act 2 \u2014 Moon Dagger, ilvl 28):} 75% increased Physical Damage; Adds 7 to 13 Physical Damage; 11% increased Attack Speed | Implicit: Ambushing Strikes are Lunaris Boosted."
+      "additional_text": "<orange>{OFF HAND (Physical) (Act 2 \u2014 Engraved Knife, ilvl 28):} 75% increased Physical Damage; Adds 7 to 13 Physical Damage; 11% increased Attack Speed | Implicit: Damage of Ambushing Hits with this weapon is Lucky."
     },
     {
       "inventory_id": "BodyArmour1",
@@ -437,7 +445,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{RING 1 (Act 2 \u2014 Sapphire Ring, ilvl 28):} +34 to maximum Life; Adds 5 to 10 Cold damage to Attacks | Implicit: +22% to Cold Resistance."
+      "additional_text": "<rgb(110, 195, 255)>{RING 1 (Act 2 \u2014 Sapphire Ring, ilvl 28):} +34 to maximum Life; Adds 5 to 10 Cold damage to Attacks; +42 to maximum Mana; 24% increased Mana Regeneration Rate | Implicit: +22% to Cold Resistance."
     },
     {
       "inventory_id": "Ring2",
@@ -447,7 +455,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{RING 2 (Act 2 \u2014 Topaz Ring, ilvl 28):} +34 to maximum Life; Adds 5 to 10 Cold damage to Attacks; 16% increased Mana Regeneration Rate | Implicit: +22% to Lightning Resistance."
+      "additional_text": "<rgb(110, 195, 255)>{RING 2 (Act 2 \u2014 Topaz Ring, ilvl 28):} +34 to maximum Life; Adds 5 to 10 Cold damage to Attacks; +42 to maximum Mana; 24% increased Mana Regeneration Rate | Implicit: +22% to Lightning Resistance."
     },
     {
       "inventory_id": "Belt1",

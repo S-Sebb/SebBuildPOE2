@@ -194,7 +194,7 @@ def skill_level_cap(
     utility_gem_lv_cap: int | None = None,
 ) -> int:
     """Single canonical skill level cap shared by attr-req calculation, legality validation, XML export, and stage prose."""
-    if stage <= 5 and sk_name == "Shroud":
+    if stage <= 6 and sk_name == "Shroud":
         return 1
     if sk_name == "Wind Dancer":
         return WIND_DANCER_LEVEL_CAP
@@ -291,6 +291,7 @@ def compute_campaign_stage_reqs_and_gear(
                 clarity_tier=int(s_meta.get("clarity_tier", 0)),
                 use_whispers=s_meta.get("has_whispers"),
                 use_eclipse=s_meta.get("has_eclipse"),
+                use_shroud_second_wind2=s_meta.get("use_shroud_second_wind2"),
                 asc_nodes=s_meta.get("asc_nodes") or (),
                 spirit_avail=max(sp_av, 200),
             )
@@ -636,6 +637,7 @@ def stage_skill_bar(
             clarity_tier=int(campaign_meta.get("clarity_tier", 0)),
             use_whispers=campaign_meta.get("has_whispers"),
             use_eclipse=campaign_meta.get("has_eclipse"),
+            use_shroud_second_wind2=campaign_meta.get("use_shroud_second_wind2"),
             asc_nodes=campaign_meta.get("asc_nodes") or (),
             spirit_avail=max(sp_av, 200),
         )
@@ -687,7 +689,7 @@ def stage_skill_bar(
             (
                 "Shroud",
                 ["Conceal", "Efficiency I"],
-                "<rgb(110, 195, 255)>{TRAVEL & CLEAR OPENER (Keep Lv1, Resets on Kill!):} Dashes forward, enters Stealth (+10 Darkness) & spawns a Shade — resets CD on every pack kill outside Stealth!",
+                "<rgb(110, 195, 255)>{TRAVEL & CLEAR OPENER (Keep Lv1):} Dashes forward, enters Stealth (+10 Darkness) & spawns a Shade — resets CD on kill when out of uses outside Stealth.",
             ),
             (
                 "Whispers of the Damned",
@@ -711,7 +713,7 @@ def stage_skill_bar(
             (
                 "Shroud",
                 ["Conceal", "Efficiency I"],
-                "<rgb(110, 195, 255)>{TRAVEL & CLEAR OPENER (Resets on Kill!):} Dash into packs, +10 Darkness + Shade; resets cooldown on kill outside Stealth.",
+                "<rgb(110, 195, 255)>{TRAVEL & CLEAR OPENER:} Dash into packs, +10 Darkness + Shade; resets cooldown on kill when out of uses outside Stealth.",
             ),
             (
                 "Whispers of the Damned",
@@ -1009,7 +1011,7 @@ def stage_skill_bar(
         ),
         "Unbound Avatar": f"<orange>{{ASCENDANCY BURST (0% Quality, {unb_dur_stage:.2f}s dur):}} Pop once Unbound Fury is charged (ideally into Eclipse) for +50% more Ele Damage on ALL Shade Dashes!",
         "Elemental Expression": f"<orange>{{TRIGGERED ATTACK ({ee_q_show}% Quality = +{ee_q_show}% CDR, 0.25s base CD):}} Triggers Fiery Explosion / Arcing Bolt / Icy Wave on Melee Critical Hits using full 5-type weapon + global flat damage.",
-        "Eclipse": f"<orange>{{BOSS BURST ({ecl_dur_v:.1f}s window, ~{rech_v:.0f}s recharge{vaaled_tag}):}} 3.0s grace + stepped 1s Glory drain; ordinary 20Q grants 25% chance to retain 40% Glory.",
+        "Eclipse": f"<orange>{{BOSS BURST (100 Glory to cast, {ecl_dur_v:.1f}s window, ~{rech_v:.0f}s recharge{vaaled_tag}):}} 3.0s grace + stepped 1s Darkness drain; ordinary 20Q grants 25% chance to retain 40% Glory.",
         "Shroud": (
             f"<rgb(110, 195, 255)>{{STEALTH & GLORY (Lv{shroud_lv} + 20Q = +20% Shade Life, 9s base CD):}} +10 Darkness{renown_txt}; exiting Stealth refreshes Her Declaration."
             if her_decl_on
@@ -1067,7 +1069,7 @@ def stage_description(
         asc_camp_str = " + ".join(_describe_selected_ascendancy(asc_camp_set)) if asc_camp_set else ""
         if stage == 1:
             return (
-                f"<green>{{Clear (Lv14+ equipped):}} Shroud (Lv1, Stealth + kill-reset) -> Shadow Assault ({combo_camp}){her_suf}.\n"
+                f"<green>{{Clear (Lv14+ equipped):}} Shroud (Lv1, Stealth; resets on kill when out of uses outside Stealth) -> Shadow Assault ({combo_camp}){her_suf}.\n"
                 f"<orange>{{Boss (Lv14+ equipped):}} Shroud (Lv1){whisp_step} -> Shadow Assault Ambush ({combo_camp}); use 0-Mana Dagger Stab if low on Mana.\n\n"
                 "<rgb(110, 195, 255)>{Pre-Lv14 Optional Substitutes:} Before Shadow Assault unlocks at Lv14, level with Dagger Stab (Lv1+) and optionally Blade of Night (Lv6-13) or Ethereal Knives (not equipped in this Lv16 snapshot). Rush Flow Like Water / Flow State & check vendors for Mana on Kill."
             )
@@ -1085,38 +1087,36 @@ def stage_description(
             asc2_note = f"\n\n<rgb(110, 195, 255)>{{Note:}} Act 2 Ascendancy: {asc_camp_str}." if asc_camp_str else ""
             return (
                 "<rgb(255, 220, 110)>{Quest:} Valley of the Titans -> Kabala Clan Relic (+1 Charm Slot, +30% Charm Charges gained).\n\n"
-                f"<green>{{Clear:}} Shroud (Travel dash + Stealth + kill-reset!) -> Shadow Assault{her_suf}{frz_hint}.\n"
+                f"<green>{{Clear:}} Shroud (Travel dash + Stealth; resets on kill when out of uses outside Stealth) -> Shadow Assault{her_suf}{frz_hint}.\n"
                 f"<orange>{{Boss:}} Shroud{whisp_step} -> Shadow Assault Ambush -> {combo_camp}.{asc2_note}"
             )
         if stage == 3:
             return (
                 "<rgb(255, 220, 110)>{Quest:} Servi's Venom Draught -> Draught of Clarity (+25% Mana Regeneration Rate).\n\n"
-                f"<green>{{Clear:}} Shroud (dash + Stealth + kill-reset) -> Shadow Assault{her_suf}.\n"
+                f"<green>{{Clear:}} Shroud (dash + Stealth; resets on kill when out of uses outside Stealth) -> Shadow Assault{her_suf}.\n"
                 f"<orange>{{Boss:}} Shroud{whisp_step} -> Shadow Assault Ambush -> {combo_camp} while Shroud recharges."
             )
         if stage == 4:
             ecl4_clear = " Glorious Carnage + Shroud refill Eclipse between packs." if has_ecl_camp else ""
+            w4_pre = "Whispers of the Damned -> " if has_whisp_camp else ""
             ecl4_boss = (
-                f"Charged opener (100 Glory):{whisp_step.replace(' -> ', ' ', 1) + ' -> ' if has_whisp_camp else ' '}Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse). Recharge: {combo_camp} + Shroud on CD."
+                f"Empty-start / recharge: Shroud{whisp_step} -> Shadow Assault Ambush -> {combo_camp}. Charged Eclipse burst (full Darkness + 100 Glory; cast Shroud first if entering with empty Darkness): {w4_pre}Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)."
                 if has_ecl_camp
                 else f"Shroud{whisp_step} -> Shadow Assault Ambush bursts ({combo_camp})."
             )
             asc4_note = f"\n\n<rgb(110, 195, 255)>{{Note:}} Act 4 Ascendancy: {asc_camp_str}." if asc_camp_str else ""
             return (
                 "<rgb(255, 220, 110)>{Quest:} Kaom's Lesson (+30% Global Defences) or Rakiata's Lesson | 3x Karui Tattoos (+5% Ele Res) | Goddess of Justice (+30% Mana Flask).\n\n"
-                f"<green>{{Clear:}} Shroud (dash + Stealth + kill-reset) -> Shadow Assault{her_suf}.{ecl4_clear}\n"
+                f"<green>{{Clear:}} Shroud (dash + Stealth; resets on kill when out of uses outside Stealth) -> Shadow Assault{her_suf}.{ecl4_clear}\n"
                 f"<orange>{{Boss:}} {ecl4_boss}{asc4_note}"
             )
         if stage == 5:
             ecl5_clear = " Glorious Carnage + Shroud refill Eclipse between packs." if has_ecl_camp else ""
+            w5_pre = "Whispers of the Damned -> " if has_whisp_camp else ""
             ecl5_boss = (
-                f"Charged opener (100 Glory): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike so Shades echo on every Final Strike). Recharge: {combo_camp} + Shroud on CD."
-                if (has_ecl_camp and has_whisp_camp)
-                else (
-                    f"Charged opener (100 Glory): Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike so Shades echo on every Final Strike). Recharge: {combo_camp} + Shroud on CD."
-                    if has_ecl_camp
-                    else f"Shroud{whisp_step} -> Shadow Assault Ambush ({combo_camp})."
-                )
+                f"Empty-start / recharge: Shroud{whisp_step} -> Shadow Assault Ambush -> {combo_camp}. Charged Eclipse burst (full Darkness + 100 Glory; cast Shroud first if entering with empty Darkness): {w5_pre}Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike so Shades echo on every Final Strike)."
+                if has_ecl_camp
+                else f"Shroud{whisp_step} -> Shadow Assault Ambush ({combo_camp})."
             )
             return (
                 "<rgb(255, 220, 110)>{Quest:} Cisterns Mysterious Vial (+5% Max Life) | Blighted Crypt Gemcrust Skull (+40 Spirit).\n\n"
@@ -1129,13 +1129,14 @@ def stage_description(
             if has_grim_camp
             else "Glorious Carnage + Shroud refill Eclipse Glory between packs (Grim Bargain joins in Early Endgame)."
         )
+        w6_pre = "Whispers of the Damned -> " if has_whisp_camp else ""
         ecl6_boss = (
-            f"Charged opener (100 Glory): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse). Recharge: {combo_camp} + Shroud on CD. {glory6_note}"
-            if (has_ecl_camp and has_whisp_camp)
+            f"Empty-start / recharge: Shroud{whisp_step} -> Shadow Assault Ambush -> {combo_camp}. Charged Eclipse burst (full Darkness + 100 Glory; cast Shroud first if entering with empty Darkness): {w6_pre}Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse). {glory6_note}"
+            if has_ecl_camp
             else f"Shroud{whisp_step} -> Shadow Assault ({combo_camp})."
         )
         return (
-            f"<green>{{Clear:}} Shroud (dash + Stealth + kill-reset) -> Shadow Assault{her_suf}.\n"
+            f"<green>{{Clear:}} Shroud (dash + Stealth; resets on kill when out of uses outside Stealth) -> Shadow Assault{her_suf}.\n"
             f"<orange>{{Boss:}} {ecl6_boss}\n\n"
             f"<rgb(110, 195, 255)>{{Note:}} Act 6 Ascendancy: {asc6_str}."
         )
@@ -1211,11 +1212,9 @@ def stage_description(
             if "Momentum" in bon_sups_desc
             else ""
         )
-        clear_line = f"<green>{{Clear:}} Shroud (kill-reset Travel dash{bon_mom_desc}) -> Blade of Night (wide Ambush swathe + Grasp of Darkness explosions){clear_extra_str}{her_decl_suffix}.\n"
+        clear_line = f"<green>{{Clear:}} Shroud (Travel dash, resets on kill when out of uses outside Stealth{bon_mom_desc}) -> Blade of Night (wide Ambush swathe + Grasp of Darkness explosions){clear_extra_str}{her_decl_suffix}.\n"
     else:
-        clear_line = (
-            f"<green>{{Clear:}} Shroud (kill-reset Travel dash) -> Shadow Assault{clear_extra_str}{her_decl_suffix}.\n"
-        )
+        clear_line = f"<green>{{Clear:}} Shroud (Travel dash, resets on kill when out of uses outside Stealth) -> Shadow Assault{clear_extra_str}{her_decl_suffix}.\n"
 
     if stage == 7:
         tr7 = (stage_transitions or {}).get(7)

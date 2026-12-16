@@ -2104,6 +2104,11 @@ def build_campaign_dagger_loadout(
 
     # Ring 1 (Sapphire Ring, req Lv12) and Ring 2 (Topaz Ring, req Lv16) — BOTH legal across Acts 1–6 (Act 1 = Lv16)!
     # Priority-1 `data/poe2db_1.0/Rings.txt:1499-1514`: Sapphire & Topaz implicits are +(20-30)%!
+    # Priority-1 `data/poe2db_1.0/mods_json/Rings.json` ilvl-verified IncreasedMana (prefix) & ManaRegeneration (suffix):
+    # ilvl 16/28/44/54/60/65 -> Mana +(25-34)/(35-54)/(65-79)/(90-104)/(105-124)/(125-149),
+    # Mana Regen (10-19)/(20-29)/(40-49)/(40-49)/(50-59)/(50-59)%.
+    ring_mana_by_act = {1: 28, 2: 42, 3: 70, 4: 94, 5: 112, 6: 132}
+    ring_mreg_by_act = {1: 16, 2: 24, 3: 44, 4: 46, 5: 54, 6: 56}
     ring_slots = ("Ring1", "Ring2")
     for r_idx, r_slot in enumerate(ring_slots):
         r_base = "Sapphire Ring" if r_idx == 0 else "Topaz Ring"
@@ -2122,25 +2127,38 @@ def build_campaign_dagger_loadout(
             r_g["dex"] = float(av)
             r_g["int"] = float(av)
         elif aprofile == "mana_sustain":
-            mr = am_mreg_by_act[stage_num]
-            mn = int(am_mana_by_act[stage_num] * 0.85)
+            mr = ring_mreg_by_act[stage_num]
+            mn = ring_mana_by_act[stage_num]
             r_lines.extend([f"+{mn} to maximum Mana", f"{mr}% increased Mana Regeneration Rate"])
             r_g["flat_mana"] = float(mn)
             r_g["mana_regen_pct"] = float(mr)
         elif aprofile == "flat_ele_dmg":
             fc_lo, fc_hi = flat_cold_by_act[stage_num]
-            r_lines.append(f"Adds {int(fc_lo)} to {int(fc_hi)} Cold damage to Attacks")
+            mn = ring_mana_by_act[stage_num]
+            mr = ring_mreg_by_act[stage_num]
+            r_lines.extend(
+                [
+                    f"Adds {int(fc_lo)} to {int(fc_hi)} Cold damage to Attacks",
+                    f"+{mn} to maximum Mana",
+                    f"{mr}% increased Mana Regeneration Rate",
+                ]
+            )
             r_g["flat_cold_min"] = fc_lo
             r_g["flat_cold_max"] = fc_hi
-            if r_idx == 1:
-                mr = int(am_mreg_by_act[stage_num] * 0.7)
-                r_lines.append(f"{mr}% increased Mana Regeneration Rate")
-                r_g["mana_regen_pct"] = float(mr)
+            r_g["flat_mana"] = float(mn)
+            r_g["mana_regen_pct"] = float(mr)
         elif aprofile == "phys_leech":
             fp_lo, fp_hi = flat_phys_by_act[stage_num]
-            r_lines.append(f"Adds {int(fp_lo)} to {int(fp_hi)} Physical Damage to Attacks")
+            mn = ring_mana_by_act[stage_num]
+            r_lines.extend(
+                [
+                    f"Adds {int(fp_lo)} to {int(fp_hi)} Physical Damage to Attacks",
+                    f"+{mn} to maximum Mana",
+                ]
+            )
             r_g["flat_phys_min"] = fp_lo
             r_g["flat_phys_max"] = fp_hi
+            r_g["flat_mana"] = float(mn)
             if r_idx == 0:
                 # Rings.json: ilvl 21 `of the Parched` (5.0-5.9%), ilvl 38 `of the Arid` (6.0-6.9%)
                 r_leech = 5.4 if stage_num == 2 else 6.4
@@ -2148,6 +2166,9 @@ def build_campaign_dagger_loadout(
                 r_g["mana_leech_phys_pct"] = r_leech
             else:
                 av = int(am_attr_by_act[stage_num] * 0.8)
+                mr = ring_mreg_by_act[stage_num]
+                r_lines.append(f"{mr}% increased Mana Regeneration Rate")
+                r_g["mana_regen_pct"] = float(mr)
                 r_lines.append(f"+{av} to Dexterity")
                 r_g["dex"] = float(av)
         else:  # spirit_amulet

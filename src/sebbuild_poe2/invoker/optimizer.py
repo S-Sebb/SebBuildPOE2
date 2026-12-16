@@ -3804,6 +3804,7 @@ def optimize_campaign_stages(
             clarity_tier=gear_cfg["clarity_tier"],
             use_whispers=gear_cfg["use_whispers"],
             use_eclipse=gear_cfg["use_eclipse"],
+            use_shroud_second_wind2=gear_cfg.get("use_shroud_second_wind2"),
             asc_nodes=asc_l,
             spirit_avail=sp_av,
         )
@@ -3887,6 +3888,7 @@ def optimize_campaign_stages(
             "clarity_tier": 0,
             "use_whispers": s_i >= 2,
             "use_eclipse": s_i >= 5,
+            "use_shroud_second_wind2": s_i >= 4,
         }
 
     def _spirit_bar_candidates(s_i: int) -> list[dict]:
@@ -3894,35 +3896,40 @@ def optimize_campaign_stages(
         cands: list[dict] = []
         wh_opts = (False, True)
         ec_opts = (False, True) if s_i >= 4 else (False,)
+        sw2_opts = (False, True) if s_i >= 4 else (False,)
         cl_opts = (0, 1) if s_i <= 3 else (0, 1, 2)
         for h_m in ("ice", "thunder", "ash", "none"):
             for wd_f in (False, True):
                 for gd_f in (False, True):
                     if h_m == "none" and not wd_f and not gd_f:
-                        cands.append(
-                            {
-                                "herald_mode": "none",
-                                "use_wind_dancer": False,
-                                "use_ghost_dance": False,
-                                "clarity_tier": 0,
-                                "use_whispers": wh_opts[-1],
-                                "use_eclipse": ec_opts[-1],
-                            }
-                        )
+                        for sw2_f in sw2_opts:
+                            cands.append(
+                                {
+                                    "herald_mode": "none",
+                                    "use_wind_dancer": False,
+                                    "use_ghost_dance": False,
+                                    "clarity_tier": 0,
+                                    "use_whispers": False,
+                                    "use_eclipse": ec_opts[-1],
+                                    "use_shroud_second_wind2": sw2_f,
+                                }
+                            )
                         continue
                     for cl_t in cl_opts:
                         for wh_f in wh_opts:
                             for ec_f in ec_opts:
-                                cands.append(
-                                    {
-                                        "herald_mode": h_m,
-                                        "use_wind_dancer": wd_f,
-                                        "use_ghost_dance": gd_f,
-                                        "clarity_tier": cl_t,
-                                        "use_whispers": wh_f,
-                                        "use_eclipse": ec_f,
-                                    }
-                                )
+                                for sw2_f in sw2_opts:
+                                    cands.append(
+                                        {
+                                            "herald_mode": h_m,
+                                            "use_wind_dancer": wd_f,
+                                            "use_ghost_dance": gd_f,
+                                            "clarity_tier": cl_t,
+                                            "use_whispers": wh_f,
+                                            "use_eclipse": ec_f,
+                                            "use_shroud_second_wind2": sw2_f,
+                                        }
+                                    )
         return cands
 
     target_pool = [
@@ -4015,8 +4022,9 @@ def optimize_campaign_stages(
                     use_wind_dancer=gcfg["use_wind_dancer"],
                     use_ghost_dance=gcfg["use_ghost_dance"],
                     clarity_tier=gcfg["clarity_tier"],
-                    use_whispers=gcfg["use_whispers"],
-                    use_eclipse=gcfg["use_eclipse"],
+                    use_whispers=gcfg["has_whispers"] if "has_whispers" in gcfg else gcfg["use_whispers"],
+                    use_eclipse=gcfg["has_eclipse"] if "has_eclipse" in gcfg else gcfg["use_eclipse"],
+                    use_shroud_second_wind2=gcfg.get("use_shroud_second_wind2"),
                 )
                 if r_a is None:
                     asc_ev.append({"branch": nk, "status": "rejected", "reason": "attr_or_spirit_illegal"})
@@ -4180,8 +4188,9 @@ def optimize_campaign_stages(
                     use_wind_dancer=gcfg["use_wind_dancer"],
                     use_ghost_dance=gcfg["use_ghost_dance"],
                     clarity_tier=gcfg["clarity_tier"],
-                    use_whispers=gcfg["use_whispers"],
-                    use_eclipse=gcfg["use_eclipse"],
+                    use_whispers=gcfg["has_whispers"] if "has_whispers" in gcfg else gcfg["use_whispers"],
+                    use_eclipse=gcfg["has_eclipse"] if "has_eclipse" in gcfg else gcfg["use_eclipse"],
+                    use_shroud_second_wind2=gcfg.get("use_shroud_second_wind2"),
                 )
                 if r_a is None:
                     asc_ev.append({"branch": nk, "status": "rejected", "reason": "attr_or_spirit_illegal"})
@@ -4257,6 +4266,7 @@ def optimize_campaign_stages(
                 clarity_tier=gc["clarity_tier"],
                 use_whispers=gc["use_whispers"],
                 use_eclipse=gc["use_eclipse"],
+                use_shroud_second_wind2=gc.get("use_shroud_second_wind2"),
                 enforce_sustain=False,
             )
 
@@ -4481,6 +4491,7 @@ def optimize_campaign_stages(
                                 clarity_tier=best_gcfg["clarity_tier"],
                                 use_whispers=best_gcfg["use_whispers"],
                                 use_eclipse=best_gcfg["use_eclipse"],
+                                use_shroud_second_wind2=best_gcfg.get("use_shroud_second_wind2"),
                                 enforce_sustain=True,
                             )
                             if r_sw is None:
@@ -4635,6 +4646,7 @@ def optimize_campaign_stages(
             "clarity_tier": best_eval["clarity_tier"],
             "has_whispers": best_eval["has_whispers"],
             "has_eclipse": best_eval["has_eclipse"],
+            "use_shroud_second_wind2": best_eval["use_shroud_second_wind2"],
             "jewel_mod": f"{best_jmod[0]}:{best_jmod[1]}" if socks_s and s_i >= 2 else "none",
             "jewel_mod_stat": [best_jmod[3], best_jmod[4]] if socks_s and s_i >= 2 else None,
             "assumptions_and_proxies": best_eval["assumptions_and_proxies"],
@@ -4924,6 +4936,7 @@ def optimize_campaign_stages(
             clarity_tier=int(sm.get("clarity_tier", 0)),
             use_whispers=sm.get("has_whispers"),
             use_eclipse=sm.get("has_eclipse"),
+            use_shroud_second_wind2=sm.get("use_shroud_second_wind2"),
             enforce_sustain=True,
         )
 
@@ -4982,8 +4995,8 @@ def optimize_campaign_stages(
         return None, None, None, (a6_reg + a6_asc <= max_act6_to_early_respec)
 
     path_summary: list[dict] = []
-    best_path_name = "forward_from_early"
-    best_path_res = fwd_res
+    best_path_name: str | None = None
+    best_path_res: dict | None = None
     best_total_sc = -1e18
     best_endgame_tmaps: dict[int, dict[str, str]] | None = None
     for pname, pres in candidates_paths:
@@ -5034,6 +5047,7 @@ def optimize_campaign_stages(
                     ]
                     cl_opts_r = (0, 1) if st_i <= 3 else (0, 1, 2)
                     wh_opts_r = (False, True) if sm.get("has_whispers") else (False,)
+                    sw2_opts_r = (False, True) if st_i >= 4 else (False,)
                     for s_try in sup_cands_r:
                         for ap_try in ap_opts_r:
                             if sm.get("weapon_style") == "ele" and ap_try == "phys_leech":
@@ -5043,109 +5057,210 @@ def optimize_campaign_stages(
                                     continue
                                 for cl_try in cl_opts_r:
                                     for wh_try in wh_opts_r:
-                                        sm_try = {
-                                            **sm,
-                                            "sa_supports": list(s_try),
-                                            "amulet_base": am_try,
-                                            "accessory_profile": ap_try,
-                                            "clarity_tier": cl_try,
-                                            "has_whispers": wh_try,
-                                        }
-                                        # Fast check on current tmap_camp first
-                                        r_rep = _eval_final_act(st_i, c_nodes_int[st_i], sm_try, tmap_camp)
-                                        tmap_rep = tmap_camp
-                                        if r_rep is None:
-                                            trial_meta_r = {
-                                                k: (dict(v) if k != sk else sm_try) for k, v in c_meta_p.items()
+                                        for sw2_try in sw2_opts_r:
+                                            sm_try = {
+                                                **sm,
+                                                "sa_supports": list(s_try),
+                                                "amulet_base": am_try,
+                                                "accessory_profile": ap_try,
+                                                "clarity_tier": cl_try,
+                                                "has_whispers": wh_try,
+                                                "use_shroud_second_wind2": sw2_try,
                                             }
-                                            try:
-                                                tr_r, tr_g = _inv_b.compute_campaign_stage_reqs_and_gear(trial_meta_r)
-                                                tmap_rep = _inv_b._plan_campaign_travel(c_nodes_int, tr_r, tr_g)
-                                            except (AssertionError, RuntimeError, ValueError):
+                                            # Fast check on current tmap_camp first
+                                            r_rep = _eval_final_act(st_i, c_nodes_int[st_i], sm_try, tmap_camp)
+                                            tmap_rep = tmap_camp
+                                            if r_rep is None:
+                                                trial_meta_r = {
+                                                    k: (dict(v) if k != sk else sm_try) for k, v in c_meta_p.items()
+                                                }
+                                                try:
+                                                    tr_r, tr_g = _inv_b.compute_campaign_stage_reqs_and_gear(
+                                                        trial_meta_r
+                                                    )
+                                                    tmap_rep = _inv_b._plan_campaign_travel(c_nodes_int, tr_r, tr_g)
+                                                except (AssertionError, RuntimeError, ValueError):
+                                                    continue
+                                                r_rep = _eval_final_act(st_i, c_nodes_int[st_i], sm_try, tmap_rep)
+                                            if r_rep is None:
                                                 continue
-                                            r_rep = _eval_final_act(st_i, c_nodes_int[st_i], sm_try, tmap_rep)
-                                        if r_rep is None:
-                                            continue
-                                        if tmap_rep != tmap_camp:
-                                            trial_meta_r = {
-                                                k: (dict(v) if k != sk else sm_try) for k, v in c_meta_p.items()
-                                            }
-                                            _, _, _, ok_b = _resolve_endgame_transitions(
-                                                pres["campaign_nodes"], pres["campaign_jewels"], trial_meta_r, tmap_rep
-                                            )
-                                            if not ok_b:
-                                                continue
-                                        if best_rep is None or float(r_rep["score"]) > best_rep[0]:
-                                            best_rep = (float(r_rep["score"]), sm_try, tmap_rep)
+                                            if tmap_rep != tmap_camp:
+                                                trial_meta_r = {
+                                                    k: (dict(v) if k != sk else sm_try) for k, v in c_meta_p.items()
+                                                }
+                                                _, _, _, ok_b = _resolve_endgame_transitions(
+                                                    pres["campaign_nodes"],
+                                                    pres["campaign_jewels"],
+                                                    trial_meta_r,
+                                                    tmap_rep,
+                                                )
+                                                if not ok_b:
+                                                    continue
+                                            if best_rep is None or float(r_rep["score"]) > best_rep[0]:
+                                                best_rep = (float(r_rep["score"]), sm_try, tmap_rep)
                     if best_rep is not None:
                         _, sm_fixed, tmap_fixed = best_rep
                         sm.update(sm_fixed)
                         tmap_camp = tmap_fixed
 
-                # Step B: Independent single-support swap polish on finalized tree + settled travel map
-                improved_sup = True
-                rounds = 0
-                while improved_sup and rounds < 4:
-                    improved_sup = False
-                    rounds += 1
-                    cur_rc = _eval_final_act(st_i, c_nodes_int[st_i], sm, tmap_camp)
-                    if cur_rc is None:
-                        break
-                    cur_sc = float(cur_rc["score"])
-                    cur_sups_i = list(sm.get("sa_supports") or ())
-                    best_trial: tuple[float, list[str], dict[str, str]] | None = None
-                    for slot_idx in range(len(cur_sups_i)):
-                        other_fams = {_sup_family(cur_sups_i[j]) for j in range(len(cur_sups_i)) if j != slot_idx}
-                        for cand_sup in legal_pool:
-                            if cand_sup in cur_sups_i or _sup_family(cand_sup) in other_fams:
-                                continue
-                            trial_sups = cur_sups_i[:slot_idx] + [cand_sup] + cur_sups_i[slot_idx + 1 :]
-                            trial_meta = {
-                                k: (dict(v) if k != sk else {**v, "sa_supports": trial_sups})
-                                for k, v in c_meta_p.items()
-                            }
-                            try:
-                                tr_reqs, tr_gattrs = _inv_b.compute_campaign_stage_reqs_and_gear(trial_meta)
-                                tmap_try = _inv_b._plan_campaign_travel(c_nodes_int, tr_reqs, tr_gattrs)
-                            except (AssertionError, RuntimeError, ValueError):
-                                tmap_try = None
-                            if tmap_try is None:
-                                continue
-                            tr_rc = _eval_final_act(st_i, c_nodes_int[st_i], sm, tmap_try, sups_override=trial_sups)
-                            if tr_rc is None or float(tr_rc["score"]) <= cur_sc + 1e-4:
-                                continue
-                            # Only verify cross-Act & Act 6->Early transition impact when travel map actually changed!
-                            if tmap_try != tmap_camp:
-                                _, _, _, tr_budget_ok = _resolve_endgame_transitions(
-                                    pres["campaign_nodes"], pres["campaign_jewels"], trial_meta, tmap_try
-                                )
-                                if not tr_budget_ok:
+            # Step B: Final settled-map 1-passive non-attr leaf swap polish on Acts 1-5 (strictly preserving 0 Act respec,
+            # connectivity, zero attribute bloat, and settled `tmap_camp`!). Run BEFORE support-swap polish so final
+            # single-support polish always settles on the exact exported tree!
+            for st_i in range(1, 6):
+                sk = str(st_i)
+                sm = c_meta_p[sk]
+                prev_locked_s = set(c_nodes_int[st_i - 1]) if st_i > 1 else set()
+                next_cap_s = set(c_nodes_int[st_i + 1])
+                cur_set_s = set(c_nodes_int[st_i])
+                cur_rc_s = _eval_final_act(st_i, c_nodes_int[st_i], sm, tmap_camp)
+                if cur_rc_s is None:
+                    continue
+                cur_sc_s = float(cur_rc_s["score"])
+                rem_cands = [
+                    n
+                    for n in sorted(cur_set_s - prev_locked_s, key=int)
+                    if n not in v10.ATTR_NODES
+                    and n not in v10.JEWEL_NODES
+                    and prog.verify_connected(cur_set_s - {n}, v10.START_ID, v10.ADJ)
+                ]
+                add_cands = [
+                    n
+                    for n in sorted(next_cap_s - cur_set_s, key=int)
+                    if n not in v10.ATTR_NODES
+                    and n not in v10.JEWEL_NODES
+                    and any(nb in (cur_set_s | {v10.START_ID}) for nb in v10.ADJ.get(n, ()))
+                ]
+                best_leaf_sw: tuple[float, str, str, list[str]] | None = None
+                for rn in rem_cands:
+                    sub_s = cur_set_s - {rn}
+                    for an in add_cands:
+                        if not any(nb in (sub_s | {v10.START_ID}) for nb in v10.ADJ.get(an, ())):
+                            continue
+                        tr_set = sub_s | {an}
+                        p_d, cy_t, p_z = audit_campaign_attribute_bloat(tr_set, anchor_base)
+                        if p_d or cy_t or p_z:
+                            continue
+                        tr_list = sorted(tr_set, key=int)
+                        r_ls = _eval_final_act(st_i, tr_list, sm, tmap_camp)
+                        if (
+                            r_ls is not None
+                            and float(r_ls["score"]) > cur_sc_s + 1e-4
+                            and (best_leaf_sw is None or float(r_ls["score"]) > best_leaf_sw[0])
+                        ):
+                            best_leaf_sw = (float(r_ls["score"]), rn, an, tr_list)
+                if best_leaf_sw is not None:
+                    _, rn, an, tr_list = best_leaf_sw
+                    c_nodes_int[st_i] = tr_list
+                    pres["campaign_nodes"][sk] = list(tr_list)
+
+            # Step C: Independent single-support swap polish on finalized trees + settled travel map.
+            # Evaluate each legal swap BOTH on current fixed `tmap_camp` (when legal, avoiding unnecessary travel churn)
+            # AND on re-planned `tmap_try`, repeating across all 6 Acts until settled!
+            outer_improved = True
+            outer_rounds = 0
+            while outer_improved and outer_rounds < 3:
+                outer_improved = False
+                outer_rounds += 1
+                for st_i in range(1, 7):
+                    sk = str(st_i)
+                    sm = c_meta_p[sk]
+                    legal_pool = v7sim.CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT[st_i]
+                    improved_sup = True
+                    rounds = 0
+                    while improved_sup and rounds < 4:
+                        improved_sup = False
+                        rounds += 1
+                        cur_rc = _eval_final_act(st_i, c_nodes_int[st_i], sm, tmap_camp)
+                        if cur_rc is None:
+                            break
+                        cur_sc = float(cur_rc["score"])
+                        cur_sups_i = list(sm.get("sa_supports") or ())
+                        best_trial: tuple[float, list[str], dict[str, str]] | None = None
+                        for slot_idx in range(len(cur_sups_i)):
+                            other_fams = {_sup_family(cur_sups_i[j]) for j in range(len(cur_sups_i)) if j != slot_idx}
+                            for cand_sup in legal_pool:
+                                if cand_sup in cur_sups_i or _sup_family(cand_sup) in other_fams:
                                     continue
-                                all_other_ok = True
-                                for oj in range(1, 7):
-                                    if oj == st_i:
+                                trial_sups = cur_sups_i[:slot_idx] + [cand_sup] + cur_sups_i[slot_idx + 1 :]
+                                trial_meta = {
+                                    k: (dict(v) if k != sk else {**v, "sa_supports": trial_sups})
+                                    for k, v in c_meta_p.items()
+                                }
+                                # Candidate travel maps to test: (1) current fixed `tmap_camp` (if legal), (2) fresh re-planned `tmap_try`
+                                cand_tmaps: list[dict[str, str]] = [tmap_camp]
+                                try:
+                                    tr_reqs, tr_gattrs = _inv_b.compute_campaign_stage_reqs_and_gear(trial_meta)
+                                    tmap_try = _inv_b._plan_campaign_travel(c_nodes_int, tr_reqs, tr_gattrs)
+                                except (AssertionError, RuntimeError, ValueError):
+                                    tmap_try = None
+                                if tmap_try is not None and tmap_try != tmap_camp:
+                                    cand_tmaps.append(tmap_try)
+                                for tm_cand in cand_tmaps:
+                                    tr_rc = _eval_final_act(
+                                        st_i, c_nodes_int[st_i], sm, tm_cand, sups_override=trial_sups
+                                    )
+                                    if tr_rc is None or float(tr_rc["score"]) <= cur_sc + 1e-4:
                                         continue
-                                    if _eval_final_act(oj, c_nodes_int[oj], c_meta_p[str(oj)], tmap_try) is None:
-                                        all_other_ok = False
-                                        break
-                                if not all_other_ok:
-                                    continue
-                            if best_trial is None or float(tr_rc["score"]) > best_trial[0]:
-                                best_trial = (float(tr_rc["score"]), trial_sups, tmap_try)
-                    if best_trial is not None:
-                        new_sc, new_sups, new_tmap = best_trial
-                        swap_upgrades.append(
-                            {
-                                "act": st_i,
-                                "before": list(cur_sups_i),
-                                "after": list(new_sups),
-                                "score_before": round(cur_sc, 4),
-                                "score_after": round(new_sc, 4),
-                            }
-                        )
-                        sm["sa_supports"] = list(new_sups)
-                        tmap_camp = new_tmap
-                        improved_sup = True
+                                    # Always verify the canonical re-planned map (`tmap_try`) across ALL 6 acts + transitions
+                                    # when `tmap_try` differs from `tmap_camp`, so final export re-planning never breaks Act 1!
+                                    check_tm = tmap_try if (tmap_try is not None and tmap_try != tmap_camp) else tm_cand
+                                    if check_tm != tmap_camp:
+                                        if check_tm != tm_cand:
+                                            tr_canon = _eval_final_act(
+                                                st_i, c_nodes_int[st_i], sm, check_tm, sups_override=trial_sups
+                                            )
+                                            if tr_canon is None or float(tr_canon["score"]) <= cur_sc + 1e-4:
+                                                continue
+                                        _, _, _, tr_budget_ok = _resolve_endgame_transitions(
+                                            pres["campaign_nodes"], pres["campaign_jewels"], trial_meta, check_tm
+                                        )
+                                        if not tr_budget_ok:
+                                            continue
+                                        all_other_ok = True
+                                        for oj in range(1, 7):
+                                            if oj == st_i:
+                                                continue
+                                            if (
+                                                _eval_final_act(oj, c_nodes_int[oj], c_meta_p[str(oj)], check_tm)
+                                                is None
+                                            ):
+                                                all_other_ok = False
+                                                break
+                                        if not all_other_ok:
+                                            continue
+                                    eff_tm = check_tm if check_tm != tmap_camp else tm_cand
+                                    eff_rc = (
+                                        _eval_final_act(st_i, c_nodes_int[st_i], sm, eff_tm, sups_override=trial_sups)
+                                        if eff_tm != tm_cand
+                                        else tr_rc
+                                    )
+                                    if eff_rc is None or float(eff_rc["score"]) <= cur_sc + 1e-4:
+                                        continue
+                                    if best_trial is None or float(eff_rc["score"]) > best_trial[0]:
+                                        best_trial = (float(eff_rc["score"]), trial_sups, eff_tm)
+                        if best_trial is not None:
+                            new_sc, new_sups, new_tmap = best_trial
+                            swap_upgrades.append(
+                                {
+                                    "act": st_i,
+                                    "before": list(cur_sups_i),
+                                    "after": list(new_sups),
+                                    "score_before": round(cur_sc, 4),
+                                    "score_after": round(new_sc, 4),
+                                }
+                            )
+                            sm["sa_supports"] = list(new_sups)
+                            if new_tmap != tmap_camp:
+                                tmap_camp = new_tmap
+                                outer_improved = True
+                            improved_sup = True
+            # Re-sync canonical `_plan_campaign_travel` map once after all swaps settle so exported XML travel matches 100%!
+            try:
+                fin_reqs, fin_gattrs = _inv_b.compute_campaign_stage_reqs_and_gear(c_meta_p)
+                tmap_camp = _inv_b._plan_campaign_travel(c_nodes_int, fin_reqs, fin_gattrs)
+            except (AssertionError, RuntimeError, ValueError) as exc:
+                finalized_ok = False
+                fail_reason = f"final_travel_plan_failed: {exc}"
 
         per_act: dict[str, float] = {}
         if finalized_ok:
@@ -5162,9 +5277,18 @@ def optimize_campaign_stages(
                         "score": rc["score"],
                         "boss_dps": rc["boss_dps"],
                         "boss_dps_25s": rc.get("boss_dps_25s"),
+                        "boss_dps_120s": rc.get("boss_dps_120s"),
                         "prebuilt_100_glory_boss_dps": rc.get("prebuilt_100_glory_boss_dps"),
+                        "prebuilt_100_glory_120s_oom": rc.get("prebuilt_100_glory_120s_oom"),
+                        "steady_no_flask_sustain_ok": rc.get("steady_no_flask_sustain_ok"),
+                        "steady_no_flask_oom": rc.get("steady_no_flask_oom"),
                         "clear_dps": rc["clear_dps"],
                         "clear_time_6packs_s": rc["clear_time_6packs_s"],
+                        "clear_tough_pack_dps": rc.get("clear_tough_pack_dps"),
+                        "clear_tough_pack_time_s": rc.get("clear_tough_pack_time_s"),
+                        "clear_tough_pack_oom": rc.get("clear_tough_pack_oom"),
+                        "use_shroud_second_wind2": rc.get("use_shroud_second_wind2"),
+                        "assumptions_and_proxies": rc.get("assumptions_and_proxies"),
                         "pool": rc["pool"],
                         "life": rc["life"],
                         "es": rc["es"],
@@ -5240,6 +5364,9 @@ def optimize_campaign_stages(
             if tm7_p is not None and tm8_p is not None:
                 best_endgame_tmaps = {7: tm7_p, 8: tm8_p}
 
+    if best_path_res is None or best_path_name is None:
+        reasons = {c["strategy"]: c.get("failure_reason") or c.get("act6_to_early_transition") for c in path_summary}
+        raise RuntimeError(f"All campaign candidate paths failed qualification or respec legality: {reasons}")
     if best_endgame_tmaps is not None:
         best_path_res["settled_endgame_travel_maps"] = best_endgame_tmaps
     best_path_res["campaign_evidence"]["_campaign_path_competition"] = {
@@ -5326,6 +5453,7 @@ def extract_legacy_campaign_choices_from_xml(xml_path: Path) -> dict[str, dict]:
         cl_tier = 0
         has_whisp = False
         has_ecl = False
+        use_sw2 = False
         for sk in sset.findall("Skill"):
             gems = [g.attrib.get("nameSpec", "") for g in sk.findall("Gem") if g.attrib.get("nameSpec")]
             if not gems:
@@ -5333,6 +5461,8 @@ def extract_legacy_campaign_choices_from_xml(xml_path: Path) -> dict[str, dict]:
             main_g, sups_g = gems[0], gems[1:]
             if main_g == "Shadow Assault":
                 sa_sups = list(sups_g)
+            elif main_g == "Shroud":
+                use_sw2 = "Second Wind II" in sups_g
             elif main_g == "Herald of Ice":
                 herald_m = "ice"
             elif main_g == "Herald of Thunder":
@@ -5352,6 +5482,16 @@ def extract_legacy_campaign_choices_from_xml(xml_path: Path) -> dict[str, dict]:
             elif "Clarity I" in sups_g:
                 cl_tier = max(cl_tier, 1)
 
+        r1_low = "\n".join(slots.get("Ring 1") or ()).lower()
+        if "cold damage to attacks" in r1_low or "lightning damage to attacks" in r1_low:
+            acc_prof = "flat_ele_dmg"
+        elif "physical attack damage leeched as mana" in r1_low:
+            acc_prof = "phys_leech"
+        elif "increased mana regeneration rate" in r1_low:
+            acc_prof = "mana_sustain"
+        else:
+            acc_prof = "attr_life"
+
         spec_nodes = [n for n in (sp.attrib.get("nodes") or "").split(",") if n]
         asc_nodes = sorted((n for n in spec_nodes if n in asc_all_ids), key=int)
 
@@ -5359,7 +5499,7 @@ def extract_legacy_campaign_choices_from_xml(xml_path: Path) -> dict[str, dict]:
             "dagger_base": dag_base,
             "weapon_style": w_style,
             "amulet_base": am_base,
-            "accessory_profile": "attr_life",
+            "accessory_profile": acc_prof,
             "sa_supports": sa_sups,
             "herald_mode": herald_m,
             "use_wind_dancer": use_wd,
@@ -5367,6 +5507,7 @@ def extract_legacy_campaign_choices_from_xml(xml_path: Path) -> dict[str, dict]:
             "clarity_tier": cl_tier,
             "has_whispers": has_whisp,
             "has_eclipse": has_ecl,
+            "use_shroud_second_wind2": use_sw2,
             "asc_nodes": asc_nodes,
             "reconstructed_from_legacy_xml": True,
             "reconstructed_proxies": proxies,
@@ -5457,6 +5598,7 @@ def evaluate_incumbent_snapshot(
             clarity_tier=int(sm.get("clarity_tier", 0)),
             use_whispers=sm.get("has_whispers"),
             use_eclipse=sm.get("has_eclipse"),
+            use_shroud_second_wind2=sm.get("use_shroud_second_wind2"),
         )
         out[f"act_{s_i}"] = (
             {"valid": False, "reconstructed_from_legacy_xml": reconstructed, "reconstructed_proxies": proxies}
@@ -10509,6 +10651,7 @@ def optimize_full_v10_pack(
             clarity_tier=int(sm.get("clarity_tier", 0)),
             use_whispers=sm.get("has_whispers"),
             use_eclipse=sm.get("has_eclipse"),
+            use_shroud_second_wind2=sm.get("use_shroud_second_wind2"),
             enforce_sustain=True,
         )
         if rc_rep is None:

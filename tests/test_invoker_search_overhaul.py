@@ -2448,6 +2448,7 @@ def test_r1_campaign_physics_shades_darkness_eclipse_and_support_costs() -> None
         clarity_tier=m4["clarity_tier"],
         use_whispers=True,
         use_eclipse=True,
+        use_shroud_second_wind2=True,
         enforce_sustain=False,
     )
     assert r4 is not None
@@ -2460,8 +2461,34 @@ def test_r1_campaign_physics_shades_darkness_eclipse_and_support_costs() -> None
         "Prebuilt 100-Glory Eclipse diagnostic must strictly exceed empty-start boss DPS!"
     )
     assert "empty_start" in r4["assumptions_and_proxies"]["boss_start_state"]
+    assert float(r4["assumptions_and_proxies"]["boss_durable_sustain_window_s"]) == 120.0
+    assert int(r4["assumptions_and_proxies"]["clear_flask_finite_uses"]) == 7
+    assert r4["clear_tough_pack_dps"] > 0
     assert r4["paid_casts"].get("whispers", 0) > 0
     assert r4["paid_casts"].get("shroud", 0) > 0
+    # Verify optional Second Wind II toggle: dropping SW2 reduces Shroud cost (120% vs 180% mult) and CD (9s vs 15s)
+    r4_no_sw2 = v7sim.eval_campaign_stage_build(
+        4,
+        n4,
+        asc_nodes=m4.get("asc_nodes"),
+        sa_supports=m4.get("sa_supports"),
+        travel_map=None,
+        karui_lesson=baseline["early"].get("karui_lesson", "kaom"),
+        campaign_jewel_mod=tuple(m4["jewel_mod_stat"]) if m4.get("jewel_mod_stat") else ("es_pct", 15.0),
+        dagger_base=m4["dagger_base"],
+        weapon_style=m4["weapon_style"],
+        amulet_base="Lapis Amulet",
+        accessory_profile=m4["accessory_profile"],
+        herald_mode=m4["herald_mode"],
+        use_wind_dancer=m4["use_wind_dancer"],
+        use_ghost_dance=m4["use_ghost_dance"],
+        clarity_tier=m4["clarity_tier"],
+        use_whispers=True,
+        use_eclipse=True,
+        use_shroud_second_wind2=False,
+        enforce_sustain=False,
+    )
+    assert r4_no_sw2 is not None and r4["shroud_cost"] > r4_no_sw2["shroud_cost"]
     # Verify literal support multipliers: Act 4 Shroud has Conceal (120%) + Second Wind II (150%) = 1.80x > base cost!
     r4_no_whisp = v7sim.eval_campaign_stage_build(
         4,
@@ -2485,7 +2512,7 @@ def test_r1_campaign_physics_shades_darkness_eclipse_and_support_costs() -> None
     )
     assert r4_no_whisp is not None
     assert r4["whispers_cost"] > 0.0 and r4_no_whisp["whispers_cost"] == 0.0
-    # Verify literal Shroud support multipliers: Act 4 (Conceal 120% + Second Wind II 150%) strictly exceeds Act 3 (Conceal 120% + Efficiency I 70%)!
+    # Verify Act 3 literal Shroud cost evaluates cleanly alongside Act 4 SW2 vs non-SW2 comparison above
     m3 = baseline["campaign_stage_meta"]["3"]
     r3 = v7sim.eval_campaign_stage_build(
         3,
@@ -2504,7 +2531,7 @@ def test_r1_campaign_physics_shades_darkness_eclipse_and_support_costs() -> None
         clarity_tier=m3["clarity_tier"],
         enforce_sustain=False,
     )
-    assert r3 is not None and r4["shroud_cost"] > r3["shroud_cost"]
+    assert r3 is not None and r3["shroud_cost"] > 0.0
     # Verify 60s finite-flask boss qualification window + 25s burst diagnostic + Magnified Area II 130% mana cost!
     assert float(r4["assumptions_and_proxies"]["boss_window_s"]) == 60.0
     assert r4["boss_dps_25s"] > 0
@@ -2571,6 +2598,10 @@ def test_r1_campaign_competition_finalized_parity_and_no_beating_single_swap() -
         "Backward-peel routes must be genuinely distinct from forward_from_early!"
     )
 
+    # Both campaign evidence paths (`campaign_evidence` AND `search_evidence`) MUST stay synced verbatim!
+    se_comp = baseline.get("search_evidence", {}).get("_campaign_path_competition")
+    assert se_comp == comp, "search_evidence._campaign_path_competition drifted from campaign_evidence!"
+
     # Winning strategy's finalized scores and transition counts MUST match exported campaign_stage_meta & audit verbatim!
     winner_c = cands[comp["winner_strategy"]]
     assert winner_c["finalized_ok"] and winner_c["legal_within_respec_budget"]
@@ -2591,10 +2622,38 @@ def test_r1_campaign_competition_finalized_parity_and_no_beating_single_swap() -
         sk = str(act)
         sm = baseline["campaign_stage_meta"][sk]
         assert abs(float(winner_c["per_act_scores"][f"act_{act}"]) - float(sm["score"])) < 1e-4
+        # Verify 120s durable finite-flask boss sustain (empty-start + charged opener) + finite-flask clear!
+        r_saved = v7sim.eval_campaign_stage_build(
+            act,
+            baseline["campaign_nodes"][sk],
+            asc_nodes=sm.get("asc_nodes"),
+            sa_supports=sm.get("sa_supports"),
+            travel_map=sm["travel_map"],
+            karui_lesson=baseline["early"].get("karui_lesson", "kaom"),
+            campaign_jewel_mod=tuple(sm["jewel_mod_stat"]) if sm.get("jewel_mod_stat") else ("es_pct", 15.0),
+            dagger_base=sm["dagger_base"],
+            weapon_style=sm["weapon_style"],
+            amulet_base=sm["amulet_base"],
+            accessory_profile=sm["accessory_profile"],
+            herald_mode=sm["herald_mode"],
+            use_wind_dancer=sm["use_wind_dancer"],
+            use_ghost_dance=sm["use_ghost_dance"],
+            clarity_tier=sm["clarity_tier"],
+            use_whispers=sm["has_whispers"],
+            use_eclipse=sm["has_eclipse"],
+            use_shroud_second_wind2=sm.get("use_shroud_second_wind2"),
+            enforce_sustain=True,
+        )
+        assert r_saved is not None, f"Saved Act {act} winner failed 120s durable sustain qualification!"
+        assert r_saved["boss_oom_events"] == 0 and r_saved["clear_oom_events"] == 0
+        assert (r_saved.get("prebuilt_100_glory_120s_oom") or 0) == 0
         # Guard against missed legal single-support upgrades on the finalized settled travel map!
+        # If a swap changes the canonical 6-Act travel map, verify total 6-Act campaign score on canonical travel.
         tmap_s = sm["travel_map"]
         cur_sups = list(sm["sa_supports"])
         cur_sc = float(sm["score"])
+        c_nodes_int_all = {i: list(baseline["campaign_nodes"][str(i)]) for i in range(1, 7)}
+        cur_tot_6 = sum(float(baseline["campaign_stage_meta"][str(i)]["score"]) for i in range(1, 7))
         for j in range(len(cur_sups)):
             other_fams = {_fam(cur_sups[idx]) for idx in range(len(cur_sups)) if idx != j}
             for cand_sup in v7sim.CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT[act]:
@@ -2619,12 +2678,61 @@ def test_r1_campaign_competition_finalized_parity_and_no_beating_single_swap() -
                     clarity_tier=sm["clarity_tier"],
                     use_whispers=sm["has_whispers"],
                     use_eclipse=sm["has_eclipse"],
+                    use_shroud_second_wind2=sm.get("use_shroud_second_wind2"),
                     enforce_sustain=True,
                 )
-                if r_tr is not None:
-                    assert float(r_tr["score"]) <= cur_sc + 0.05, (
-                        f"Act {act}: legal swap {cur_sups} -> {trial_sups} scored {r_tr['score']:.4f} > {cur_sc:.4f}!"
+                if r_tr is not None and float(r_tr["score"]) > cur_sc + 1e-3:
+                    # Check whether canonical re-planning for this support changes travel & hurts total campaign score
+                    trial_meta_all = {
+                        str(i): (
+                            {**baseline["campaign_stage_meta"][str(i)], "sa_supports": trial_sups}
+                            if i == act
+                            else dict(baseline["campaign_stage_meta"][str(i)])
+                        )
+                        for i in range(1, 7)
+                    }
+                    tr_reqs, tr_gattrs = inv_b.compute_campaign_stage_reqs_and_gear(trial_meta_all)
+                    tmap_try = inv_b._plan_campaign_travel(c_nodes_int_all, tr_reqs, tr_gattrs)
+                    assert tmap_try != tmap_s, (
+                        f"Act {act}: legal same-travel swap {cur_sups} -> {trial_sups} scored "
+                        f"{r_tr['score']:.4f} > {cur_sc:.4f}!"
                     )
+                    tot_try = 0.0
+                    all_ok_try = True
+                    for oi in range(1, 7):
+                        smo = trial_meta_all[str(oi)]
+                        ro = v7sim.eval_campaign_stage_build(
+                            oi,
+                            c_nodes_int_all[oi],
+                            asc_nodes=smo.get("asc_nodes"),
+                            sa_supports=smo.get("sa_supports"),
+                            travel_map=tmap_try,
+                            karui_lesson=baseline["early"].get("karui_lesson", "kaom"),
+                            campaign_jewel_mod=tuple(smo["jewel_mod_stat"])
+                            if smo.get("jewel_mod_stat")
+                            else ("es_pct", 15.0),
+                            dagger_base=smo["dagger_base"],
+                            weapon_style=smo["weapon_style"],
+                            amulet_base=smo["amulet_base"],
+                            accessory_profile=smo["accessory_profile"],
+                            herald_mode=smo["herald_mode"],
+                            use_wind_dancer=smo["use_wind_dancer"],
+                            use_ghost_dance=smo["use_ghost_dance"],
+                            clarity_tier=smo["clarity_tier"],
+                            use_whispers=smo["has_whispers"],
+                            use_eclipse=smo["has_eclipse"],
+                            use_shroud_second_wind2=smo.get("use_shroud_second_wind2"),
+                            enforce_sustain=True,
+                        )
+                        if ro is None:
+                            all_ok_try = False
+                            break
+                        tot_try += float(ro["score"])
+                    if all_ok_try:
+                        assert tot_try <= cur_tot_6 + 1e-3, (
+                            f"Act {act}: canonical swap {cur_sups} -> {trial_sups} beat 6-Act total "
+                            f"({tot_try:.4f} > {cur_tot_6:.4f})!"
+                        )
 
 
 def test_r1_campaign_and_endgame_export_prose_and_literal_gear_parity() -> None:
@@ -2666,3 +2774,111 @@ def test_r1_campaign_and_endgame_export_prose_and_literal_gear_parity() -> None:
     ):
         assert "2m" in bon_entry["additional_text"] and "Shroud" in bon_entry["additional_text"]
         assert "2m" in late_desc
+    # Eclipse tooltip drains Darkness (not Glory) and Act 6 XML Shroud is capped at Lv1
+    ecl_entry = next((g for g in late_doc["skills"] if g.get("id") == "Metadata/Items/Gems/SkillGemEclipse"), None)
+    assert ecl_entry is not None
+    assert "Glory drain" not in ecl_entry["additional_text"]
+    assert "Darkness drain" in ecl_entry["additional_text"]
+    assert inv_b.skill_level_cap(6, "Shroud") == 1
+    # Act 6 stage description MUST mention equipped Eclipse even when Whispers of the Damned is NOT equipped!
+    act6_doc = json.loads((P.INVOKER_STAGES_DIR / "Invoker_Dagger_Act_6.build").read_text(encoding="utf-8"))
+    if baseline["campaign_stage_meta"]["6"].get("has_eclipse"):
+        assert "Eclipse" in act6_doc["description"]
+        assert "empty Darkness" in act6_doc["description"]
+    import xml.etree.ElementTree as ET
+
+    root_x = ET.fromstring((P.INVOKER_POB_DIR / "invoker.xml").read_text(encoding="utf-8"))
+    act6_ss = root_x.findall("./Skills/SkillSet")[5]
+    shroud_gems_a6 = [g for g in act6_ss.findall(".//Gem") if g.attrib.get("nameSpec") == "Shroud"]
+    assert shroud_gems_a6 and shroud_gems_a6[0].attrib.get("level") == "1", (
+        f"Act 6 XML Shroud must be Lv1, got {[g.attrib for g in shroud_gems_a6]}"
+    )
+
+
+def test_r2_campaign_lunaris_overabundance_and_all_fail_guard(monkeypatch) -> None:
+    """R2 regressions:
+    - Lunaris Boosted (Moon Dagger): 100% Physical->Cold conversion + +100% Freeze Buildup on player Ambush ONLY.
+    - Overabundance II: 40% less duration on SA-sourced Shades ONLY (Shroud Shades keep full 6.0s).
+    - optimize_campaign_stages raises RuntimeError if no candidate path qualifies (never returns invalid default).
+    """
+    baseline = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    n2 = baseline["campaign_nodes"]["2"]
+    # 1) Lunaris Boosted (Moon Dagger, phys, no Blizzard/Cold Attunement): 100% Phys->Cold on player Ambush ->
+    #    Elemental Armament II (25% more Ele) MUST strictly boost boss DPS vs an identical-mechanics non-Ele support!
+    kw2 = {
+        "asc_nodes": ["9994", "23415", "8143"],  # No Cold ascendancy
+        "dagger_base": "Moon Dagger",
+        "weapon_style": "phys",
+        "amulet_base": "Lunar Amulet",
+        "accessory_profile": "attr_life",
+        "herald_mode": "none",
+        "use_wind_dancer": False,
+        "use_ghost_dance": False,
+        "clarity_tier": 0,
+        "use_whispers": False,
+        "use_eclipse": False,
+        "enforce_sustain": False,
+    }
+    r_moon_ea = v7sim.eval_campaign_stage_build(
+        2, n2, sa_supports=["Efficiency I", "Magnified Area I", "Elemental Armament II"], **kw2
+    )
+    r_moon_emb = v7sim.eval_campaign_stage_build(
+        2, n2, sa_supports=["Efficiency I", "Magnified Area I", "Embitter"], **kw2
+    )
+    assert r_moon_ea is not None and r_moon_emb is not None
+    # Embitter converts extra damage to Cold (0 extra on phys-only without Cold Attunement), while EleArm II boosts
+    # Moon Dagger's 100%-converted Cold Ambush hits by +25% more Ele!
+    assert r_moon_ea["boss_dps"] > r_moon_emb["boss_dps"]
+
+    # 2) Overabundance II SA-only 40% less Shade duration documented & applied cleanly
+    m4 = baseline["campaign_stage_meta"]["4"]
+    r4_chk = v7sim.eval_campaign_stage_build(
+        4,
+        baseline["campaign_nodes"]["4"],
+        asc_nodes=m4.get("asc_nodes"),
+        sa_supports=m4.get("sa_supports"),
+        travel_map=m4.get("travel_map"),
+        karui_lesson=baseline["early"].get("karui_lesson", "kaom"),
+        dagger_base=m4["dagger_base"],
+        weapon_style=m4["weapon_style"],
+        amulet_base=m4["amulet_base"],
+        accessory_profile=m4["accessory_profile"],
+        herald_mode=m4["herald_mode"],
+        use_wind_dancer=m4["use_wind_dancer"],
+        use_ghost_dance=m4["use_ghost_dance"],
+        clarity_tier=m4["clarity_tier"],
+        use_whispers=m4["has_whispers"],
+        use_eclipse=m4["has_eclipse"],
+        enforce_sustain=True,
+    )
+    assert r4_chk is not None
+    assert "40% less w/ Overabundance II" in r4_chk["assumptions_and_proxies"]["shade_dash_rule"]
+    assert "Shroud-sourced Shades stay full 6.0s" in r4_chk["assumptions_and_proxies"]["shade_dash_rule"]
+
+    # 3) All-fail guard: optimize_campaign_stages MUST raise RuntimeError when all candidate paths fail finalization!
+    early_base = sorted(baseline["early"].get("jewel_base_nodes", baseline["early"]["nodes"]), key=int)
+    monkeypatch.setattr(
+        inv_b,
+        "_plan_campaign_travel",
+        lambda *_a, **_kw: (_ for _ in ()).throw(ValueError("forced_travel_plan_failure")),
+    )
+    orig_opt_camp = opt.optimize_campaign_stages
+
+    def _fast_stub(*args, **kwargs):
+        if kwargs.get("_skip_multi_path"):
+            return {
+                "campaign_nodes": {str(k): list(baseline["campaign_nodes"][str(k)]) for k in range(1, 7)},
+                "campaign_jewels": {str(k): list(baseline["campaign_jewels"][str(k)]) for k in range(1, 7)},
+                "campaign_stage_meta": {str(k): dict(baseline["campaign_stage_meta"][str(k)]) for k in range(1, 7)},
+                "campaign_evidence": {},
+            }
+        return orig_opt_camp(*args, **kwargs)
+
+    monkeypatch.setattr(opt, "optimize_campaign_stages", _fast_stub)
+    with pytest.raises(RuntimeError, match="All campaign candidate paths failed"):
+        opt.optimize_campaign_stages(
+            early_base,
+            early_asc_nodes=baseline["early"].get("asc_nodes"),
+            endgame_nested=baseline,
+            max_act6_to_early_respec=10,
+        )
