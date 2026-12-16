@@ -3891,7 +3891,17 @@ def evaluate_incumbent_snapshot(
     """
     from sebbuild_poe2.invoker import builder as _inv_b
 
-    tmaps = _inv_b.plan_10stage_travel_maps_for_results(incumbent_nested)
+    xml_cmeta = (
+        extract_legacy_campaign_choices_from_xml(legacy_xml_path)
+        if (legacy_xml_path is not None and not incumbent_nested.get("campaign_stage_meta"))
+        else {}
+    )
+    tmap_input = (
+        {**incumbent_nested, "campaign_stage_meta": xml_cmeta}
+        if (xml_cmeta and not incumbent_nested.get("campaign_stage_meta"))
+        else incumbent_nested
+    )
+    tmaps = _inv_b.plan_10stage_travel_maps_for_results(tmap_input)
     out: dict = {}
     for st_i, tk in ((7, "early"), (8, "mid"), (9, "late"), (10, "chase")):
         rec = incumbent_nested[tk]

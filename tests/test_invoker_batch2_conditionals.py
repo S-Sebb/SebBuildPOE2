@@ -119,7 +119,7 @@ def test_biting_frost_only_applies_while_frozen_by_player_and_shortens_freeze():
 
     # Full sim verification: Biting Frost adds 0 Clear DPS (never unconditional Cold damage!)
     v8 = _v8_nested()
-    chase_nodes = list(v8["chase"]["nodes"])
+    chase_nodes = [n for n in v8["chase"]["nodes"] if n not in {"10053", "48974"}]
     r_base = v7sim.eval_v7_build(
         chase_nodes, "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True
     )
@@ -175,7 +175,7 @@ def test_vile_wounds_echoing_and_crashing_wave_dynamic_triggers_and_decay():
 
     # End-to-end sim check: Crashing Wave & Vile Wounds add 0 to fresh-pack Clear DPS, positive Boss DPS
     v8 = _v8_nested()
-    chase_nodes = list(v8["chase"]["nodes"])
+    chase_nodes = [n for n in v8["chase"]["nodes"] if n not in {"10053", "48974"}]
     chase_nodes_no_cw = [n for n in chase_nodes if n not in {"34168", "30695"}]
     r_base = v7sim.eval_v7_build(
         chase_nodes_no_cw, "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True
@@ -309,7 +309,8 @@ def test_chakra_of_thought_toggles_as_on_low_mana_and_applies_capped_mom():
     assert v7sim.compute_mom_pool(2000, 0.0, 8.0) == 0.0
 
     v8 = _v8_nested()
-    chase_sup = v8["chase"].get("supports", "v8_chase_eff2_cc2_vorana_ea2_rig2")
+    # Use high-cost non-Efficiency stress profile for Low-Mana toggle test so 100% Lavianga roll genuinely hits Low Mana
+    chase_sup = "v8_chase_cc2_vorana_ea2_rig2_ib2"
     chase_nodes_no_chakra = [n for n in v8["chase"]["nodes"] if n != "29306"]
     r_base = v7sim.eval_v7_build(
         chase_nodes_no_chakra,
@@ -357,9 +358,13 @@ def test_chakra_of_thought_toggles_as_on_low_mana_and_applies_capped_mom():
 def test_mom_never_bypasses_static_life_plus_es_defense_pool_floor():
     # Strip one small ES node from Early so Life+ES drops just below 5800 (~5680),
     # then add Chakra of Thought (29306: 8% MoM -> pool_with_mom >= 5800).
+    from sebbuild_poe2.invoker import builder as inv_b
+
     v8 = _v8_nested()
     e = v8["early"]
     e_jws = [v7sim.deserialize_jewel(d) for d in e.get("jewel_loadout", ())]
+    e_vcfg = v7sim.V7_VARIANTS.get(e["variant"], v7sim.V7_VARIANTS["v8_ele_early"])
+    e_ext = inv_b._extract_endgame_stage_kwargs(e, "early", e_vcfg)
     drop_es = {n for n in e["nodes"] if v7sim.V7_NODE_STATS.get(n, {}).get("es_pct", 0.0) >= 24.0}
     drop_one = {min(drop_es, key=int)} if drop_es else {"18314"}
     early_stripped = [n for n in e["nodes"] if n not in drop_one] + (["29306"] if "29306" not in e["nodes"] else [])
@@ -367,10 +372,22 @@ def test_mom_never_bypasses_static_life_plus_es_defense_pool_floor():
         "amulet_anoint": e.get("amulet_anoint", "Patient Barrier"),
         "karui_lesson": e.get("karui_lesson", "kaom"),
         "asc_overrides": e.get("asc_overrides"),
-        "use_solar_amulet": e.get("use_solar_amulet"),
-        "weapon_base": e.get("weapon_base"),
-        "extra_spirit_buff": e.get("extra_spirit_buff", "none"),
-        "gear_suffix_profile": e.get("gear_suffix_profile", "balanced"),
+        "use_solar_amulet": e_ext["use_solar_amulet"],
+        "amulet_mode": e_ext["amulet_mode"],
+        "weapon_base": e_ext["weapon_base"],
+        "weapon_style": e_ext["weapon_style"],
+        "extra_spirit_buff": e_ext["extra_spirit_buff"],
+        "gear_suffix_profile": e_ext["gear_suffix_profile"],
+        "rune_profile": e_ext["rune_profile"],
+        "herald_mode": e_ext["herald_mode"],
+        "use_wind_dancer": e_ext["use_wind_dancer"],
+        "use_ghost_dance": e_ext["use_ghost_dance"],
+        "clarity_tier": e_ext["clarity_tier"],
+        "precision_tier": e_ext["precision_tier"],
+        "use_her_decl": e_ext["use_her_decl"],
+        "use_cloak": e_ext["use_cloak"],
+        "utility_supports": e_ext["utility_supports"],
+        "sa_supports_override": e_ext["sa_supports_override"],
         "jewel_loadout": e_jws,
     }
     r_unfiltered = v7sim.eval_v7_build(
@@ -449,7 +466,8 @@ def test_not_on_low_mana_regen_mid_step_split_and_phase_specific_recovery():
     assert v7sim.V7_NODE_STATS["34717"] == {"mreg_not_low_mana": 16.0}
 
     v8 = _v8_nested()
-    chase_sup = v8["chase"].get("supports", "v8_chase_eff2_cc2_vorana_ea2_rig2")
+    # Use high-cost non-Efficiency stress profile so 100% Lavianga roll genuinely collapses Mana below 35%!
+    chase_sup = "v8_chase_cc2_vorana_ea2_rig2_ib2"
     chase_nodes = list(v8["chase"]["nodes"])
     r_base = v7sim.eval_v7_build(chase_nodes, "v8_ele_honed", "chase", chase_sup, detailed=True, lavianga_roll_pct=75.0)
     r_mreg_hi = v7sim.eval_v7_build(
@@ -486,7 +504,7 @@ def test_not_on_low_mana_regen_mid_step_split_and_phase_specific_recovery():
 
 def test_combat_alchemy_and_altered_brain_chemistry_boost_lavianga_recovery():
     v8 = _v8_nested()
-    chase_nodes = list(v8["chase"]["nodes"])
+    chase_nodes = [n for n in v8["chase"]["nodes"] if n not in {"10053", "48974"}]
     r_base = v7sim.eval_v7_build(
         chase_nodes, "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True
     )
@@ -532,7 +550,7 @@ def test_falcon_technique_scales_with_dexterity_and_obeys_12_pct_cap():
     assert v7sim.compute_falcon_as_pct(400, ft) == 12.0  # Hard cap!
 
     v8 = _v8_nested()
-    chase_nodes = list(v8["chase"]["nodes"])
+    chase_nodes = [n for n in v8["chase"]["nodes"] if n not in {"10053", "48974"}]
     r_ft = v7sim.eval_v7_build(
         chase_nodes + ["31172"], "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True
     )
@@ -549,12 +567,11 @@ def test_shattering_increases_freeze_buildup_chill_duration_and_boss_freezes():
     assert tr.chill_until_t == pytest.approx(10.6)  # 1.0 + 8.0 * 1.20
 
     v8 = _v8_nested()
-    chase_nodes = list(v8["chase"]["nodes"])
-    r_base = v7sim.eval_v7_build(
-        chase_nodes, "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True
-    )
+    # Evaluate on Mid (not already freeze-saturated like Chase!) so +30% freeze buildup visibly adds boss freezes
+    mid_nodes = [n for n in v8["mid"]["nodes"] if n != "48658"]
+    r_base = v7sim.eval_v7_build(mid_nodes, "v8_ele_honed", "mid", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True)
     r_shat = v7sim.eval_v7_build(
-        chase_nodes + ["48658"], "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True
+        mid_nodes + ["48658"], "v8_ele_honed", "mid", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True
     )
     assert r_base and r_shat
     assert r_shat["offense"]["freeze_buildup_inc"] == r_base["offense"]["freeze_buildup_inc"] + 30.0
@@ -590,7 +607,7 @@ def test_killer_instinct_agile_succession_and_dizzying_sweep():
 
     # Agile Succession: 0% in static pre-hit defenses, +30% in active combat EV only!
     v8 = _v8_nested()
-    chase_nodes = list(v8["chase"]["nodes"])
+    chase_nodes = [n for n in v8["chase"]["nodes"] if n not in {"10053", "48974"}]
     chase_no_ag = [n for n in chase_nodes if n != "56493"]
     r_base = v7sim.eval_v7_build(
         chase_no_ag, "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True
@@ -697,12 +714,20 @@ def test_assumptions_registry_conditional_uptimes_and_pr3_followups(tmp_path: Pa
     v7sim._save_results_non_destructive({"ok": True}, str(out_fp))
     assert stat.S_IMODE(out_fp.stat().st_mode) == 0o644
 
-    # PR #3 cleanup 2: passes_hard_acceptance delegates to meets_defense_pool_floor
+    # PR #3 cleanup 2: passes_hard_acceptance delegates to meets_defense_pool_floor + meets_sim_ehp_floor
     assert opt.passes_hard_acceptance(
-        {"defenses": {"pool": 7000}, "sustain": {"sustain_ok": True, "oom_events": 0}}, "chase"
+        {
+            "defenses": {"pool": 7000, "pob_default_total_ehp_est": 20000.0},
+            "sustain": {"sustain_ok": True, "oom_events": 0},
+        },
+        "chase",
     )
     assert not opt.passes_hard_acceptance(
-        {"defenses": {"pool": 6999}, "sustain": {"sustain_ok": True, "oom_events": 0}}, "chase"
+        {
+            "defenses": {"pool": 6999, "pob_default_total_ehp_est": 20000.0},
+            "sustain": {"sustain_ok": True, "oom_events": 0},
+        },
+        "chase",
     )
 
 

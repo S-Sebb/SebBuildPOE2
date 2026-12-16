@@ -1,8 +1,8 @@
 {
   "name": "Invoker Dagger Mid Endgame",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2de36",
-  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice.\n<orange>{Boss:} Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault.\n\n<rgb(110, 195, 255)>{Note:} Lv85 Mid Endgame. Ascendancy: I am the Thunder (+15% Extra Lightning) + Unbound Avatar (+50% more Ele) + Sunder my Enemies + Lead me through Grace; equip Lavianga's Spirits + Celestial Concoction + Hinekora's Sight + Rune of Renown. Cap Wind Dancer Lv12 (82 Dex).",
+  "link": "https://poe.ninja/poe2/pob/2e31d",
+  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice.\n<orange>{Boss:} Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault.\n\n<rgb(110, 195, 255)>{Note:} Lv85 Mid Endgame. Ascendancy: I am the Thunder (+15% Extra Lightning) + Unbound Avatar (+50% more Ele) + Sunder my Enemies + Lead me through Grace; equip Lavianga's Spirits + Celestial Concoction + Solar Amulet + Rune of Renown. Cap Wind Dancer Lv12 (82 Dex).",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -13,7 +13,7 @@
       ]
     },
     {
-      "id": "criticals45",
+      "id": "cold_penetration22",
       "level_interval": [
         1,
         100
@@ -34,28 +34,7 @@
       ]
     },
     {
-      "id": "witch_sorceress_notable2",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "unarmed1",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "criticals11",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "intelligence81",
+      "id": "dexterity58",
       "level_interval": [
         1,
         100
@@ -63,28 +42,23 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "criticals13",
+      "id": "attributes76",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "criticals18",
+      "id": "intelligence64",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "monkchakra1",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "shadow_stealth4",
+      "id": "cold_penetration8",
       "level_interval": [
         1,
         100
@@ -92,6 +66,34 @@
     },
     {
       "id": "area_attacks44",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "shadow_stealth20",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "melee30_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "melee13",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "evasion_and_energy_shield20",
       "level_interval": [
         1,
         100
@@ -106,21 +108,7 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "energy_shield37",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack_speed25",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "evasion_and_energy_shield23",
       "level_interval": [
         1,
         100
@@ -135,22 +123,22 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "dexterity41",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "elemental32",
+      "id": "projectiles13",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "evasion_and_energy_shield10",
+      "id": "dexterity41",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "elemental32",
       "level_interval": [
         1,
         100
@@ -164,27 +152,11 @@
       ]
     },
     {
-      "id": "criticals50",
+      "id": "evasion_and_energy_shield18",
       "level_interval": [
         1,
         100
       ]
-    },
-    {
-      "id": "attributes27",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "dexterity48",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity42",
@@ -192,21 +164,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "energy_shield10_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "shadow_stealth12",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack_speed46",
@@ -216,12 +174,12 @@
       ]
     },
     {
-      "id": "attributes34",
+      "id": "jewel_slot2005",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased maximum Energy Shield\n10% increased Elemental Damage\n15% increased Critical Damage Bonus"
     },
     {
       "id": "attributes41",
@@ -237,7 +195,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence7",
@@ -245,21 +203,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "unarmed4_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "monkchakra2_",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence4",
@@ -270,35 +214,28 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "evasion_and_energy_shield16",
+      "id": "melee38",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "monkchakra3",
+      "id": "evasion_and_energy_shield36",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "unarmed3",
+      "id": "shadow_stealth5",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "criticals14",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "criticals29",
+      "id": "attack_speed10",
       "level_interval": [
         1,
         100
@@ -334,29 +271,7 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "criticals23",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "dexterity5",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "unarmed5",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "jewel_slot2004",
+      "id": "jewel_slot1996",
       "level_interval": [
         1,
         100
@@ -364,14 +279,38 @@
       "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased maximum Energy Shield\n10% increased Elemental Damage\n15% increased Critical Damage Bonus"
     },
     {
-      "id": "attack_speed30",
+      "id": "criticals23",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "evasion_and_energy_shield5",
+      "id": "attributes56",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "dexterity5",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "dexterity44",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "ranged30_",
       "level_interval": [
         1,
         100
@@ -393,33 +332,25 @@
       ]
     },
     {
-      "id": "ailments47",
+      "id": "mana_regeneration11",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "unarmed11",
+      "id": "evasion_and_energy_shield12_",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "monkchakra6",
+      "id": "melee14_",
       "level_interval": [
         1,
         100
       ]
-    },
-    {
-      "id": "attributes40",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "jewel_slot1963",
@@ -430,7 +361,14 @@
       "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased maximum Energy Shield\n10% increased Elemental Damage\n15% increased Critical Damage Bonus"
     },
     {
-      "id": "dexterity7",
+      "id": "mana_regeneration8",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attributes22_",
       "level_interval": [
         1,
         100
@@ -438,11 +376,19 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "shadow_stealth21",
+      "id": "attack_speed11",
       "level_interval": [
         1,
         100
       ]
+    },
+    {
+      "id": "jewel_slot2003",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased maximum Energy Shield\n10% increased Elemental Damage\n15% increased Critical Damage Bonus"
     },
     {
       "id": "cold39__",
@@ -460,7 +406,15 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "evasion_and_energy_shield24",
+      "id": "attributes75",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "projectiles9_",
       "level_interval": [
         1,
         100
@@ -481,7 +435,7 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield11",
+      "id": "mana_regeneration17",
       "level_interval": [
         1,
         100
@@ -489,6 +443,21 @@
     },
     {
       "id": "criticals10",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "dexterity59",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "melee15",
       "level_interval": [
         1,
         100
@@ -523,6 +492,13 @@
       ]
     },
     {
+      "id": "elemental20",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack24",
       "level_interval": [
         1,
@@ -544,6 +520,13 @@
       ]
     },
     {
+      "id": "attack_speed36",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attributes26",
       "level_interval": [
         1,
@@ -559,7 +542,7 @@
       ]
     },
     {
-      "id": "attributes25",
+      "id": "dexterity43",
       "level_interval": [
         1,
         100
@@ -567,7 +550,7 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "attributes39",
+      "id": "attributes25",
       "level_interval": [
         1,
         100
@@ -582,22 +565,21 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield8",
+      "id": "elemental23",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "dexterity10",
+      "id": "criticals15",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      ]
     },
     {
-      "id": "criticals15",
+      "id": "attack_speed26",
       "level_interval": [
         1,
         100
@@ -611,7 +593,7 @@
       ]
     },
     {
-      "id": "ailments46",
+      "id": "shadow_impale18",
       "level_interval": [
         1,
         100
@@ -639,6 +621,21 @@
       ]
     },
     {
+      "id": "evasion_and_energy_shield31",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attributes35",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
       "id": "attack_speed5",
       "level_interval": [
         1,
@@ -646,12 +643,11 @@
       ]
     },
     {
-      "id": "intelligence25",
+      "id": "shadow_impale19",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      ]
     },
     {
       "id": "cold29",
@@ -668,26 +664,11 @@
       ]
     },
     {
-      "id": "ailments48",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack14",
       "level_interval": [
         1,
         100
       ]
-    },
-    {
-      "id": "jewel_slot2002_",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased maximum Energy Shield\n10% increased Elemental Damage\n15% increased Critical Damage Bonus"
     },
     {
       "id": "attack43",
@@ -703,6 +684,13 @@
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "criticals12",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "intelligence3",
@@ -728,27 +716,32 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield22",
+      "id": "melee27",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "dexterity9",
+      "id": "projectiles11",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      ]
     },
     {
-      "id": "intelligence19",
+      "id": "evasion_and_energy_shield30",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      ]
+    },
+    {
+      "id": "evasion_and_energy_shield32",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "intelligence10",
@@ -766,14 +759,14 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield35_",
+      "id": "lightning_penetration24",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "shadow_stealth11",
+      "id": "evasion_and_energy_shield35_",
       "level_interval": [
         1,
         100
@@ -788,6 +781,13 @@
     },
     {
       "id": "mana_leech2",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "elemental30",
       "level_interval": [
         1,
         100
@@ -864,7 +864,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{MAIN SKILL (5 Supports):} Triple-Ele Hexed Blades (17.5% base crit) + Hinekora's Sight Inevitable Attack Crits + Sunder my Enemies + Unbound Avatar. Optional clear swap: Magnified Area II.",
+      "additional_text": "<orange>{MAIN SKILL (5 Supports):} Triple-Ele Hexed Blades (17.5% base crit) + Sunder my Enemies + Unbound Avatar. Optional clear swap: Magnified Area II.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
@@ -895,7 +895,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemCrescendoTwo",
+          "id": "Metadata/Items/Gems/SupportGemIceBiteTwo",
           "level_interval": [
             1,
             100
@@ -909,7 +909,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{ASCENDANCY BURST (0% Quality, 13.23s dur / 8.6s CD):} Pop with Eclipse for +50% more Ele Damage on ALL Triple-Ele Shade Dashes!",
+      "additional_text": "<orange>{ASCENDANCY BURST (0% Quality, 13.23s dur):} Pop with Eclipse for +50% more Ele Damage on ALL Shade Dashes!",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemPersistenceTwo",
@@ -974,6 +974,13 @@
           ]
         },
         {
+          "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
           "id": "Metadata/Items/Gems/SupportGemResilientShadesTwo",
           "level_interval": [
             1,
@@ -988,7 +995,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{ECLIPSE OPENER (4.3s CD):} Cast right before Eclipse (+56-59% Extra Chaos from all damage on empowered opening strikes).",
+      "additional_text": "<orange>{ECLIPSE OPENER:} Cast for +56-60% Extra Chaos from all damage on empowered strikes.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
@@ -1016,43 +1023,12 @@
       "support_skills": []
     },
     {
-      "id": "Metadata/Items/Gems/SkillGemHeraldOfIce",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<green>{30 SPIRIT:} +45% Area Cold shatter bursts triggered by Triple-Ele Shade freezes (Herald hits cannot self-freeze).",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
       "id": "Metadata/Items/Gems/SkillGemGhostDance",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{42 SPIRIT (20% Quality + Clarity II):} Restores Energy Shield when hit and grants +50% Mana Regeneration Rate.",
+      "additional_text": "<rgb(110, 195, 255)>{50 SPIRIT (20% Quality):} Restores Energy Shield when hit (Clarity II, Precision I).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemClarityTwo",
@@ -1060,19 +1036,9 @@
             1,
             100
           ]
-        }
-      ]
-    },
-    {
-      "id": "Metadata/Items/Gem/SkillGemWindDancer",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<green>{30 SPIRIT \u2014 CAP AT LV12 (82 Dex):} Grants the full 30% more Evasion at 3 stages at all gem levels without needing 157 Dex.",
-      "support_skills": [
+        },
         {
-          "id": "Metadata/Items/Gems/SupportGemPin",
+          "id": "Metadata/Items/Gems/SupportGemPrecision",
           "level_interval": [
             1,
             100
@@ -1086,7 +1052,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{60 SPIRIT (20% Quality):} +63-69% more damage with a randomly cycling Element (+21-23% expected Ele multiplier with 0 ramp; funded by Lead me through Grace).",
+      "additional_text": "<orange>{60 SPIRIT (20% Quality):} +63-69% more damage with a randomly cycling Element (+21-23% expected Ele multiplier).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemPersistenceTwo",
@@ -1167,8 +1133,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Hinekora's Sight (Stellar Amulet, Req Lv24): +6 to all Attributes | Anoint: Celestial Concoction | +780 to Accuracy Rating | +780 to Evasion Rating | Cannot be Blinded | Inevitable Attack Critical Hits",
-      "unique_name": "Hinekora's Sight"
+      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Solar Pendant (Solar Amulet, Req Lv30): +13 to Spirit | Anoint: Celestial Concoction | +48 to Spirit | +76 to maximum Energy Shield | 42% increased maximum Energy Shield | +2 to Level of all Melee Skills | 34% increased Critical Hit Chance | 34% increased Critical Damage Bonus"
     },
     {
       "inventory_id": "Ring1",

@@ -7039,7 +7039,7 @@ def resolve_campaign_skill_bar_config(
         h_lv = 4 if eff_herald in ("ash", "thunder") else min(sa_lv, 15)
         entries.append((h_name, h_sups, h_lv, f"<green>{{30 SPIRIT:}} Pack clear detonation ({h_name})."))
     if eff_wd:
-        wd_sups = ["Pin"] if stage_num >= 3 else []
+        wd_sups = ["Pin"]
         if cl_name and not clarity_attached:
             wd_sups.append(cl_name)
             clarity_attached = True
@@ -7051,6 +7051,12 @@ def resolve_campaign_skill_bar_config(
         if cl_name and not clarity_attached:
             gd_sups.append(cl_name)
             clarity_attached = True
+        if not gd_sups:
+            gd_sups.append(
+                "Cooldown Recovery II"
+                if stage_num >= 4
+                else ("Cooldown Recovery I" if stage_num == 3 else "Second Wind I")
+            )
         entries.append(
             ("Ghost Dance", gd_sups, min(12, sa_lv), "<green>{30 SPIRIT:} Recovers ES based on Evasion when Hit.")
         )
