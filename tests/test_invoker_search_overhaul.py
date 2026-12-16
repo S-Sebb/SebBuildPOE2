@@ -479,6 +479,10 @@ def test_incumbent_snapshot_evaluates_all_10_stages_cleanly():
         assert key in inc
         assert inc[key]["valid"] is True
         assert inc[key]["score"] > 0.0
+    for tier in ("early", "mid", "late", "chase"):
+        assert inc[tier]["score"] == baseline[tier]["score"]
+        assert inc[tier]["boss_dps"] == baseline[tier]["offense"]["sustained_boss_dps"]
+        assert inc[tier]["clear_dps"] == baseline[tier]["clearing"]["clear_dps"]
     # Reconstructed legacy Acts must explicitly flag XML reconstruction and any missing-slot proxies
     assert inc["act_1"]["reconstructed_from_legacy_xml"] is True
     assert isinstance(inc["act_1"]["reconstructed_proxies"], list)
@@ -2184,6 +2188,9 @@ def test_r1_public_leader_sa_bon_hybrids_and_execute_honesty():
         rows = ca.get("public_leader_hybrid_comparisons") or []
         chars = {r["leader_character"] for r in rows}
         assert {"Slick_Sloth__", "LogiGil_CHONK_WC", "BaitedToStartChayula"} <= chars
+        exact = next(r for r in rows if r["id"] == "public_leader_3_baited_chayula_exact_links")
+        assert set(exact["tested_bon_supports"]) == set(exact["leader_bon_links"])
+        assert set(exact["tested_sa_supports"]) == set(exact["leader_sa_links"])
         for r in rows:
             if r["leader_character"] in ("Slick_Sloth__", "LogiGil_CHONK_WC"):
                 unsup_txt = " ".join(r.get("unsupported_mechanics") or ())

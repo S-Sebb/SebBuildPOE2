@@ -4588,47 +4588,8 @@ def evaluate_incumbent_snapshot(
     out: dict = {}
     for st_i, tk in ((7, "early"), (8, "mid"), (9, "late"), (10, "chase")):
         rec = incumbent_nested[tk]
-        vk = str(rec.get("variant") or ("v8_ele_early" if tk == "early" else "v8_ele_honed"))
-        vcfg = v7sim.V7_VARIANTS.get(vk, v7sim.V7_VARIANTS["v8_ele_honed"])
-        kw = _inv_b._extract_endgame_stage_kwargs(rec, tk, vcfg)
-        jws = [v7sim.deserialize_jewel(j) for j in (rec.get("jewel_loadout") or ())]
-        sup_k = str(rec.get("supports") or DEFAULT_SUP_BY_TIER[tk])
-        r = v7sim.eval_v7_build(
-            rec.get("jewel_base_nodes", rec["nodes"]),
-            vk,
-            tk,
-            sup_k if sup_k in v7sim.V7_SUPPORT_PROFILES else DEFAULT_SUP_BY_TIER[tk],
-            detailed=True,
-            lavianga_roll_pct=75.0,
-            enforce_pool_floor=False,
-            travel_map=tmaps[st_i],
-            jewel_loadout=jws,
-            disconnected_nodes=rec.get("disconnected_nodes", ()),
-            amulet_anoint=rec.get("amulet_anoint"),
-            karui_lesson=rec.get("karui_lesson", "kaom"),
-            asc_overrides=rec.get("asc_overrides"),
-            use_solar_amulet=kw["use_solar_amulet"],
-            amulet_mode=kw["amulet_mode"],
-            ee_support_profile=rec.get("ee_support_profile"),
-            ee_quality=int(rec.get("ee_quality", 0)),
-            weapon_base=kw["weapon_base"],
-            weapon_style=kw["weapon_style"],
-            extra_spirit_buff=kw["extra_spirit_buff"],
-            gear_suffix_profile=kw["gear_suffix_profile"],
-            rune_profile=kw["rune_profile"],
-            mageblood_preset=kw["mageblood_preset"],
-            special_variant=kw["special_variant"],
-            special_variant_removed_affix_index=kw["special_variant_removed_affix_index"],
-            herald_mode=kw["herald_mode"],
-            use_wind_dancer=kw["use_wind_dancer"],
-            use_ghost_dance=kw["use_ghost_dance"],
-            clarity_tier=kw["clarity_tier"],
-            precision_tier=kw["precision_tier"],
-            use_her_decl=kw["use_her_decl"],
-            use_cloak=kw["use_cloak"],
-            utility_supports=kw["utility_supports"],
-            sa_supports_override=kw["sa_supports_override"],
-        )
+        # Keep the published path when available. Legacy snapshots need the reconstructed map.
+        r = _eval_endgame_record_on_tmap(rec, tk, travel_map=rec.get("travel_map") or tmaps[st_i])
         out[tk] = (
             {
                 "valid": False,
@@ -5739,8 +5700,8 @@ def evaluate_stage_clear_architecture_comparison(
         cur_bon_l = list(kw["bon_supports_override"])
         if cur_bon_l not in raw_bon_sets:
             raw_bon_sets.insert(0, cur_bon_l)
-    max_bon_sups = 5 if t == "chase" else (4 if t in ("mid", "late") else 3)
-    bon_cand_sets = [s for s in raw_bon_sets if len(s) <= max_bon_sups]
+    # All endgame stages allow five supports. Price the sockets on each candidate.
+    bon_cand_sets = raw_bon_sets
     bon_qual_opts = (0, 20)
     gp_scan_bon = tuple(dict.fromkeys([kw["gear_suffix_profile"], "balanced", "mana_leech_ring", "dual_leech_regen"]))
     gp_scan_sa = (kw["gear_suffix_profile"],)
@@ -6087,7 +6048,7 @@ def evaluate_stage_clear_architecture_comparison(
                 "Rapid Attacks II",
             ],
             "tested_bon_supports": (
-                ["Magnified Area II", "Close Combat II", "Execute II", "Momentum", "Rapid Attacks II"][:max_bon_sups]
+                ["Magnified Area II", "Close Combat II", "Execute II", "Momentum", "Rapid Attacks II"]
             ),
             "substitution_note": (
                 "Execute III (+30% more vs Low Life + 30% more while YOU are on Low Life via Coward's Legacy; absent from "
@@ -6124,7 +6085,7 @@ def evaluate_stage_clear_architecture_comparison(
                 "Rapid Attacks II",
             ],
             "tested_bon_supports": (
-                ["Vorana's Siege", "Close Combat II", "Execute II", "Momentum", "Rapid Attacks II"][:max_bon_sups]
+                ["Vorana's Siege", "Close Combat II", "Execute II", "Momentum", "Rapid Attacks II"]
             ),
             "substitution_note": (
                 "Tests Leader #2's Vorana's Siege on Blade of Night (legal on Late/Chase, +17.53 Div Lineage cost) with "
@@ -6166,7 +6127,7 @@ def evaluate_stage_clear_architecture_comparison(
                 "Rapid Attacks II",
             ],
             "tested_bon_supports": (
-                ["Magnified Area II", "Close Combat II", "Efficiency II", "Momentum", "Rapid Attacks II"][:max_bon_sups]
+                ["Magnified Area II", "Close Combat II", "Efficiency II", "Momentum", "Rapid Attacks II"]
             ),
             "substitution_note": (
                 "Exact 5-link SA + BoN support gems from BaitedToStartChayula (all 10 supports legal in PoE2 1.0 poe2db_1.0); "
@@ -6206,7 +6167,7 @@ def evaluate_stage_clear_architecture_comparison(
                 "Crescendo II",
                 "Rapid Attacks II",
             ],
-            "tested_bon_supports": ["Magnified Area II", "Close Combat II", "Rapid Attacks II"][:max_bon_sups],
+            "tested_bon_supports": ["Magnified Area II", "Close Combat II", "Rapid Attacks II"],
             "substitution_note": "Replaces Chaos Attunement/Execute III with Invoker Efficiency II for 0-OOM Pinnacle boss sustain.",
             "unsupported_mechanics": [],
         },
@@ -6231,7 +6192,7 @@ def evaluate_stage_clear_architecture_comparison(
                 if t == "chase"
                 else ["Efficiency II", "Close Combat II", "Concentrated Area", "Elemental Armament II", "Execute II"]
             ),
-            "tested_bon_supports": ["Magnified Area II", "Close Combat II", "Rapid Attacks II"][:max_bon_sups],
+            "tested_bon_supports": ["Magnified Area II", "Close Combat II", "Rapid Attacks II"],
             "substitution_note": "Honest Low-Life Execute II (<=35% boss HP only, 1.132x effective TTK mult, NOT active all fight).",
             "unsupported_mechanics": [],
         },
@@ -6255,12 +6216,28 @@ def evaluate_stage_clear_architecture_comparison(
             "tested_bon_supports": (
                 ["Vorana's Siege", "Rapid Attacks II"]
                 if t == "chase"
-                else ["Vorana's Siege", "Close Combat II", "Rapid Attacks II"][:max_bon_sups]
+                else ["Vorana's Siege", "Close Combat II", "Rapid Attacks II"]
             ),
             "substitution_note": "Transfers Vorana's Siege (+35% inc AoE Lineage support, +17.53 Div) to Blade of Night.",
             "unsupported_mechanics": [],
         },
     ]
+    # Retain the cheaper Late probes alongside each full five-support comparison.
+    if t == "late":
+        for spec in leader_specs[:3]:
+            leader_specs.append(
+                {
+                    **spec,
+                    "id": spec["id"].replace("_exact", "") + "_four_bon_supports",
+                    "tested_bon_supports": spec["tested_bon_supports"][:-1],
+                    "substitution_note": "Late four-support variant omits Rapid Attacks II on Blade of Night. "
+                    + (
+                        spec["substitution_note"]
+                        if "Execute III" in spec["leader_sa_links"]
+                        else "Shadow Assault links unchanged."
+                    ),
+                }
+            )
     public_leader_rows: list[dict] = []
     if t in ("late", "chase"):
         for lspec in leader_specs:

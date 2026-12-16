@@ -16918,12 +16918,12 @@
             }
           },
           "public_leader_hybrid_comparisons": [],
-          "evaluated_candidates_count": 37,
+          "evaluated_candidates_count": 43,
           "eligible_candidates_count": 25,
           "rejected_diagnostics": {
             "counts": {
-              "none_attr_or_legality": 90,
-              "hard_acceptance_failed": 12,
+              "none_attr_or_legality": 324,
+              "hard_acceptance_failed": 18,
               "budget_gate_failed": 0
             },
             "samples": [
@@ -19616,13 +19616,13 @@
             }
           },
           "public_leader_hybrid_comparisons": [],
-          "evaluated_candidates_count": 127,
+          "evaluated_candidates_count": 151,
           "eligible_candidates_count": 1,
           "rejected_diagnostics": {
             "counts": {
               "none_attr_or_legality": 0,
-              "hard_acceptance_failed": 48,
-              "budget_gate_failed": 78
+              "hard_acceptance_failed": 66,
+              "budget_gate_failed": 84
             },
             "samples": []
           },
@@ -23234,7 +23234,8 @@
                 "Magnified Area II",
                 "Close Combat II",
                 "Execute II",
-                "Momentum"
+                "Momentum",
+                "Rapid Attacks II"
               ],
               "substitution_note": "Execute III (+30% more vs Low Life + 30% more while YOU are on Low Life via Coward's Legacy; absent from local poe2db_1.0) substituted with Execute II (+50% more vs Low-Life enemies <=35% HP ONLY, NEVER all fight).",
               "unsupported_mechanics": [
@@ -23251,14 +23252,14 @@
               "passes_whole_build_budget_gate": true,
               "eligible_for_selection": false,
               "rejection_reason": "oom",
-              "known_total_div": 12.2697,
-              "provisional_whole_build_ceiling_div": 23.6897,
+              "known_total_div": 13.0809,
+              "provisional_whole_build_ceiling_div": 24.5009,
               "boss_dps": 1300833,
-              "clear_dps": 366493,
-              "clear_pack_ttk_s": 2.158,
-              "oom_events": 839,
-              "score": -3836.5384,
-              "score_delta": -4396.2903
+              "clear_dps": 363633,
+              "clear_pack_ttk_s": 2.175,
+              "oom_events": 842,
+              "score": -3851.9477,
+              "score_delta": -4411.6996
             },
             {
               "id": "public_leader_2_logigil_vorana_bon_exec2_sub",
@@ -23293,7 +23294,8 @@
                 "Vorana's Siege",
                 "Close Combat II",
                 "Execute II",
-                "Momentum"
+                "Momentum",
+                "Rapid Attacks II"
               ],
               "substitution_note": "Tests Leader #2's Vorana's Siege on Blade of Night (legal on Late/Chase, +17.53 Div Lineage cost) with honest Low-Life Execute II substitute for Coward's Legacy + Execute III.",
               "unsupported_mechanics": [
@@ -23309,14 +23311,14 @@
               "passes_whole_build_budget_gate": false,
               "eligible_for_selection": false,
               "rejection_reason": "oom",
-              "known_total_div": 29.7964,
-              "provisional_whole_build_ceiling_div": 41.2164,
+              "known_total_div": 30.6076,
+              "provisional_whole_build_ceiling_div": 42.0276,
               "boss_dps": 1300833,
-              "clear_dps": 423689,
-              "clear_pack_ttk_s": 1.867,
+              "clear_dps": 457048,
+              "clear_pack_ttk_s": 1.731,
               "oom_events": 835,
-              "score": -3808.849,
-              "score_delta": -4368.6009
+              "score": -3804.7513,
+              "score_delta": -4364.5032
             },
             {
               "id": "public_leader_3_baited_chayula_exact_links",
@@ -23351,7 +23353,8 @@
                 "Magnified Area II",
                 "Close Combat II",
                 "Efficiency II",
-                "Momentum"
+                "Momentum",
+                "Rapid Attacks II"
               ],
               "substitution_note": "Exact 5-link SA + BoN support gems from BaitedToStartChayula (all 10 supports legal in PoE2 1.0 poe2db_1.0); Mageblood is supported on Chase while Chayula-specific uniques/ascendancy remain unsupported.",
               "unsupported_mechanics": [
@@ -23366,14 +23369,14 @@
               "passes_whole_build_budget_gate": true,
               "eligible_for_selection": false,
               "rejection_reason": "oom",
-              "known_total_div": 12.2697,
-              "provisional_whole_build_ceiling_div": 23.6897,
+              "known_total_div": 13.0809,
+              "provisional_whole_build_ceiling_div": 24.5009,
               "boss_dps": 924390,
-              "clear_dps": 366493,
-              "clear_pack_ttk_s": 2.158,
+              "clear_dps": 398019,
+              "clear_pack_ttk_s": 1.987,
               "oom_events": 1012,
-              "score": -4732.8353,
-              "score_delta": -5292.5872
+              "score": -4728.4851,
+              "score_delta": -5288.237
             },
             {
               "id": "public_leader_hybrid_invoker_eff2_conc_cresc2_rapid2",
@@ -23527,10 +23530,184 @@
               "oom_events": 0,
               "score": 559.7519,
               "score_delta": 0.0
+            },
+            {
+              "id": "public_leader_1_slick_sloth_exec2_sub_four_bon_supports",
+              "leader_character": "Slick_Sloth__",
+              "leader_class": "Acolyte of Chayula Lv92",
+              "leader_ranks": "SA #1 (420k displayed) & BoN #1 (548k displayed), EHP 14k",
+              "source_url": "https://poe.ninja/poe2/builds/conquerorsofwraeclast/character/SlickSlothh-0800/Slick_Sloth__",
+              "snapshot_date": "2026-12-16",
+              "exact_single_char_match": true,
+              "leader_sa_links": [
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Execute III",
+                "Rapid Attacks II"
+              ],
+              "leader_bon_links": [
+                "Close Combat II",
+                "Execute III",
+                "Magnified Area II",
+                "Momentum",
+                "Rapid Attacks II"
+              ],
+              "tested_sa_supports": [
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Execute II",
+                "Rapid Attacks II"
+              ],
+              "tested_bon_supports": [
+                "Magnified Area II",
+                "Close Combat II",
+                "Execute II",
+                "Momentum"
+              ],
+              "substitution_note": "Late four-support variant omits Rapid Attacks II on Blade of Night. Execute III (+30% more vs Low Life + 30% more while YOU are on Low Life via Coward's Legacy; absent from local poe2db_1.0) substituted with Execute II (+50% more vs Low-Life enemies <=35% HP ONLY, NEVER all fight).",
+              "unsupported_mechanics": [
+                "Acolyte of Chayula ascendancy (Withering Disintegration, Archon of Chayula, Herald of Chayula, Into the Breach)",
+                "Nightmare skill",
+                "Dominion anoint (Archon Buffs have no recovery period / 66% less effect)",
+                "Coward's Legacy belt (permanent player Low Life enabling Execute III's player-Low-Life 30% more all fight)",
+                "Execute III support gem (requires Coward's Legacy for unconditional player-Low-Life trigger; strictly worse than Execute II on Full-Life Invoker)",
+                "War Banner & Rare Wand weapon swap"
+              ],
+              "valid": true,
+              "adapted_suffix": "dual_leech_regen",
+              "passes_hard_acceptance": false,
+              "passes_whole_build_budget_gate": true,
+              "eligible_for_selection": false,
+              "rejection_reason": "oom",
+              "known_total_div": 12.2697,
+              "provisional_whole_build_ceiling_div": 23.6897,
+              "boss_dps": 1300833,
+              "clear_dps": 366493,
+              "clear_pack_ttk_s": 2.158,
+              "oom_events": 839,
+              "score": -3836.5384,
+              "score_delta": -4396.2903
+            },
+            {
+              "id": "public_leader_2_logigil_vorana_bon_exec2_sub_four_bon_supports",
+              "leader_character": "LogiGil_CHONK_WC",
+              "leader_class": "Acolyte of Chayula Lv92",
+              "leader_ranks": "SA #2 (409k displayed) & BoN #2 (512k displayed), EHP 7.4k",
+              "source_url": "https://poe.ninja/poe2/builds/conquerorsofwraeclast/character/LogiGil-3296/LogiGil_CHONK_WC",
+              "snapshot_date": "2026-12-16",
+              "exact_single_char_match": true,
+              "leader_sa_links": [
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Execute III",
+                "Rapid Attacks II"
+              ],
+              "leader_bon_links": [
+                "Close Combat II",
+                "Execute III",
+                "Momentum",
+                "Rapid Attacks II",
+                "Vorana's Siege"
+              ],
+              "tested_sa_supports": [
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Execute II",
+                "Rapid Attacks II"
+              ],
+              "tested_bon_supports": [
+                "Vorana's Siege",
+                "Close Combat II",
+                "Execute II",
+                "Momentum"
+              ],
+              "substitution_note": "Late four-support variant omits Rapid Attacks II on Blade of Night. Tests Leader #2's Vorana's Siege on Blade of Night (legal on Late/Chase, +17.53 Div Lineage cost) with honest Low-Life Execute II substitute for Coward's Legacy + Execute III.",
+              "unsupported_mechanics": [
+                "Acolyte of Chayula ascendancy (Withering Disintegration, Archon of Chayula, Herald of Chayula, Into the Breach)",
+                "Nightmare skill",
+                "Dominion anoint (Archon Buffs have no recovery period / 66% less effect)",
+                "Coward's Legacy belt + Execute III player-Low-Life synergy",
+                "Pale Sovereign's Demand unique & Jagged Edge Spirit skill"
+              ],
+              "valid": true,
+              "adapted_suffix": "dual_leech_regen",
+              "passes_hard_acceptance": false,
+              "passes_whole_build_budget_gate": false,
+              "eligible_for_selection": false,
+              "rejection_reason": "oom",
+              "known_total_div": 29.7964,
+              "provisional_whole_build_ceiling_div": 41.2164,
+              "boss_dps": 1300833,
+              "clear_dps": 423689,
+              "clear_pack_ttk_s": 1.867,
+              "oom_events": 835,
+              "score": -3808.849,
+              "score_delta": -4368.6009
+            },
+            {
+              "id": "public_leader_3_baited_chayula_links_four_bon_supports",
+              "leader_character": "BaitedToStartChayula",
+              "leader_class": "Acolyte of Chayula Lv94",
+              "leader_ranks": "SA #3 (395k displayed) & BoN #3 (464k displayed), EHP 27k",
+              "source_url": "https://poe.ninja/poe2/builds/conquerorsofwraeclast/character/Creato_R-4874/BaitedToStartChayula",
+              "snapshot_date": "2026-12-16",
+              "exact_single_char_match": true,
+              "leader_sa_links": [
+                "Chaos Attunement",
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Rapid Attacks II"
+              ],
+              "leader_bon_links": [
+                "Close Combat II",
+                "Efficiency II",
+                "Magnified Area II",
+                "Momentum",
+                "Rapid Attacks II"
+              ],
+              "tested_sa_supports": [
+                "Chaos Attunement",
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Rapid Attacks II"
+              ],
+              "tested_bon_supports": [
+                "Magnified Area II",
+                "Close Combat II",
+                "Efficiency II",
+                "Momentum"
+              ],
+              "substitution_note": "Late four-support variant omits Rapid Attacks II on Blade of Night. Shadow Assault links unchanged.",
+              "unsupported_mechanics": [
+                "Acolyte of Chayula ascendancy (Withering Disintegration, Archon of Chayula, Herald of Chayula, Into the Breach)",
+                "Nightmare skill",
+                "Dominion anoint (Archon Buffs have no recovery period / 66% less effect)",
+                "Beira's Anguish, Pale Sovereign's Demand, The Fall of the Axe uniques"
+              ],
+              "valid": true,
+              "adapted_suffix": "dual_leech_regen",
+              "passes_hard_acceptance": false,
+              "passes_whole_build_budget_gate": true,
+              "eligible_for_selection": false,
+              "rejection_reason": "oom",
+              "known_total_div": 12.2697,
+              "provisional_whole_build_ceiling_div": 23.6897,
+              "boss_dps": 924390,
+              "clear_dps": 366493,
+              "clear_pack_ttk_s": 2.158,
+              "oom_events": 1012,
+              "score": -4732.8353,
+              "score_delta": -5292.5872
             }
           ],
-          "evaluated_candidates_count": 128,
-          "eligible_candidates_count": 114,
+          "evaluated_candidates_count": 152,
+          "eligible_candidates_count": 138,
           "rejected_diagnostics": {
             "counts": {
               "none_attr_or_legality": 0,
