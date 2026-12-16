@@ -18,13 +18,13 @@ Covers real mechanical bugs verified against Priority-1 PoE2 1.0 datamines and P
 from __future__ import annotations
 
 import functools
-import json
 
 import pytest
 
 from sebbuild_poe2.core import mechanics as M
 from sebbuild_poe2.core import paths as P
 from sebbuild_poe2.invoker import builder as inv_b
+from sebbuild_poe2.invoker import ehp_gate
 from sebbuild_poe2.invoker import items as v7it
 from sebbuild_poe2.invoker import items_base as dit
 from sebbuild_poe2.invoker import optimizer as opt
@@ -369,16 +369,63 @@ def test_base_accuracy_and_priority1_item_support_rules():
 def test_zero_socket_jewel_opt_and_individual_campaign_stages():
     """0-socket trees must optimize cleanly, and Acts 1-6 must optimize individually with 0 respec and 0 bloat."""
     nodes = list(_sample_early_tree())
-    # Build a true 0-socket node set that exceeds the Early pool floor (5800) cleanly with zero jewels
-    raw = json.loads(P.INVOKER_RESULTS_JSON.read_text())
-    no_sock_nodes = [n for n in raw["v8_2_nested"]["late"]["jewel_base_nodes"] if n not in v10.JEWEL_NODES]
+    # Build a true 0-socket Early node set via the optimizer's own 0-socket seed builder (independent of results JSON!)
+    early_cfg_0 = {
+        "tier": "early",
+        "variant": "v8_ele_early",
+        "asc_key": "asc_grace_sunder_thunder_unbound",
+        "asc_overrides": {
+            "use_grace": True,
+            "use_sunder": True,
+            "use_thunder": True,
+            "use_unbound": True,
+            "use_blizzard": False,
+            "use_ee": False,
+            "use_protect": False,
+            "use_meditate": False,
+        },
+        "sup": opt.DEFAULT_SUP_BY_TIER["early"],
+        "sa_supports_override": None,
+        "anoint": "Enhanced Barrier",
+        "karui": "kaom",
+        "amulet_mode": "amber",
+        "use_solar": False,
+        "weapon_style": "triple_ele",
+        "weapon_base": "Hexed Blade",
+        "gear_suffix_profile": "balanced",
+        "rune_profile": "default",
+        "herald_mode": "none",
+        "buff": "none",
+        "use_wind_dancer": True,
+        "use_ghost_dance": True,
+        "clarity_tier": 2,
+        "precision_tier": 0,
+        "use_her_decl": False,
+        "use_cloak": False,
+        "utility_supports": None,
+    }
+    no_sock_nodes = opt._grow_arch_seed_tree("early", early_cfg_0, target_sockets=0)
     assert not any(n in v10.JEWEL_NODES for n in no_sock_nodes)
     jres = opt.optimize_invoker_jewels(
         "early",
         no_sock_nodes,
         variant_key="v8_ele_early",
         sup_key=opt.DEFAULT_SUP_BY_TIER["early"],
-        amulet_anoint="Patient Barrier",
+        amulet_anoint="Enhanced Barrier",
+        karui_lesson="kaom",
+        asc_overrides=early_cfg_0["asc_overrides"],
+        amulet_mode="amber",
+        use_solar_amulet=False,
+        weapon_style="triple_ele",
+        weapon_base="Hexed Blade",
+        herald_mode="none",
+        extra_spirit_buff="none",
+        use_wind_dancer=True,
+        use_ghost_dance=True,
+        clarity_tier=2,
+        precision_tier=0,
+        use_her_decl=False,
+        use_cloak=False,
     )
     assert jres["winning_loadout"] == []
     assert jres["eval_result"] is not None
@@ -542,10 +589,21 @@ def test_special_variants_integration_measured_deltas_legality_and_export():
         "disconnected_nodes": disc,
         "amulet_anoint": late_rec.get("amulet_anoint", "Celestial Concoction"),
         "karui_lesson": late_rec.get("karui_lesson", "kaom"),
-        "asc_overrides": late_rec.get("asc_overrides"),
+        "asc_overrides": {
+            "use_grace": True,
+            "use_sunder": True,
+            "use_thunder": True,
+            "use_unbound": True,
+            "use_blizzard": False,
+            "use_ee": False,
+            "use_protect": False,
+            "use_meditate": False,
+        },
         "amulet_mode": "hinekora",
         "weapon_style": "phys",
         "gear_suffix_profile": "balanced",
+        "herald_mode": "none",
+        "extra_spirit_buff": "none",
     }
     r_base = v7sim.eval_v7_build(nodes, **base_kw)
     r_ml = v7sim.eval_v7_build(nodes, **base_kw, special_variant="hinekora_mana_leech_2pct")
@@ -591,13 +649,25 @@ def test_special_variants_integration_measured_deltas_legality_and_export():
         "jewel_loadout": c_jws,
         "disconnected_nodes": c_disc,
         "amulet_anoint": chase_rec.get("amulet_anoint", "Celestial Concoction"),
-        "karui_lesson": chase_rec.get("karui_lesson", "kaom"),
+        "karui_lesson": chase_rec.get("karui_lesson", "rakiata"),
         "asc_overrides": chase_rec.get("asc_overrides"),
         "weapon_base": c_ext["weapon_base"],
+        "weapon_style": c_ext["weapon_style"],
         "extra_spirit_buff": c_ext["extra_spirit_buff"],
         "gear_suffix_profile": c_ext["gear_suffix_profile"],
+        "rune_profile": c_ext["rune_profile"],
+        "mageblood_preset": c_ext["mageblood_preset"],
         "use_solar_amulet": c_ext["use_solar_amulet"],
         "amulet_mode": c_ext["amulet_mode"],
+        "herald_mode": c_ext["herald_mode"],
+        "use_wind_dancer": c_ext["use_wind_dancer"],
+        "use_ghost_dance": c_ext["use_ghost_dance"],
+        "clarity_tier": c_ext["clarity_tier"],
+        "precision_tier": c_ext["precision_tier"],
+        "use_her_decl": c_ext["use_her_decl"],
+        "use_cloak": c_ext["use_cloak"],
+        "utility_supports": c_ext["utility_supports"],
+        "sa_supports_override": c_ext["sa_supports_override"],
     }
     # Orb of Sacrifice on Chase (`rare_helm_kopec_spirit_46` & `rare_gloves_kopec_plus2_melee`):
     # removes 1 explicit affix (measurable loss depending on index!) and applies the upgraded enchant
@@ -886,3 +956,151 @@ def test_concentrated_area_embitter_and_ladder_support_benchmarks():
     )
     assert picked_an != "Deep Trance"
     assert v7sim._resolve_anoint_nid(picked_an) not in (set(nodes_with_dt) | set(disc))
+
+
+def test_pob_ehp_threshold_boundaries_and_export_gate() -> None:
+    """Boundary tests for hard unrounded raw PoB2 TotalEHP floors (Late >= 12000, Chase > 15000)
+    and gameplay-hash-bound export verification gate."""
+    # 1. Exact unrounded boundary semantics
+    assert ehp_gate.meets_ehp_floor("late", 11999.9999) is False
+    assert ehp_gate.meets_ehp_floor("late", 12000.0) is True
+    assert ehp_gate.meets_ehp_floor("late", 12000.0001) is True
+
+    assert ehp_gate.meets_ehp_floor("chase", 14999.9999) is False
+    assert ehp_gate.meets_ehp_floor("chase", 15000.0) is False  # strictly > 15000!
+    assert ehp_gate.meets_ehp_floor("chase", 15000.0001) is True
+
+    assert ehp_gate.meets_ehp_floor("late", float("nan")) is False
+    assert ehp_gate.meets_ehp_floor("chase", float("inf")) is False
+    assert ehp_gate.meets_ehp_floor("late", -500.0) is False
+
+    # assert_pob_ehp_values rejects boundary misses and accepts exact passes
+    with pytest.raises(ValueError, match="late"):
+        ehp_gate.assert_pob_ehp_values({"late": 11999.99, "chase": 16000.0})
+    with pytest.raises(ValueError, match="chase"):
+        ehp_gate.assert_pob_ehp_values({"late": 12000.0, "chase": 15000.0})
+    ok_vals = ehp_gate.assert_pob_ehp_values({"early": 9000.0, "mid": 11000.0, "late": 12000.0, "chase": 15000.01})
+    assert ok_vals["late"] == 12000.0 and ok_vals["chase"] == 15000.01
+
+    # 2. Gameplay content hash binding: <Notes> edits do not invalidate; any gameplay edit DOES invalidate!
+    base_xml = (
+        '<PathOfBuilding2><Build level="98" className="Monk" ascendClassName="Invoker">'
+        '<PlayerStat stat="TotalEHP" value="18000"/></Build>'
+        '<Tree><Spec title="Late" nodes="1,2,3"/></Tree>'
+        '<Skills><SkillSet id="1"/></Skills>'
+        '<Items><ItemSet id="1"/></Items>'
+        '<Config><ConfigSet id="1"/></Config>'
+        "<Notes>Initial link</Notes></PathOfBuilding2>"
+    )
+    notes_only_xml = base_xml.replace("Initial link", "Updated poe.ninja link").replace('value="18000"', 'value="123"')
+    changed_tree_xml = base_xml.replace('nodes="1,2,3"', 'nodes="1,2,4"')
+    assert ehp_gate.compute_xml_gameplay_hash(base_xml) == ehp_gate.compute_xml_gameplay_hash(notes_only_xml)
+    assert ehp_gate.compute_xml_gameplay_hash(base_xml) != ehp_gate.compute_xml_gameplay_hash(changed_tree_xml)
+
+    rec = ehp_gate.make_pob_ehp_verification_record(
+        base_xml, {"early": 13000.5, "mid": 14500.25, "late": 12000.0, "chase": 15000.01}
+    )
+    doc = {"pob_ehp_verification": rec}
+    # Offline CI verification succeeds on gameplay-identical XML and rejects any gameplay drift
+    verified = ehp_gate.verify_export_pob_ehp_gate(notes_only_xml, results_doc=doc, upload=False)
+    assert verified["late"] == 12000.0 and verified["chase"] == 15000.01
+    with pytest.raises(ValueError, match="hash"):
+        ehp_gate.verify_export_pob_ehp_gate(changed_tree_xml, results_doc=doc, upload=False)
+
+    # Wrong EHPUnluckyWorstOf != 1 must be rejected
+    bad_unlucky = {"pob_ehp_verification": {**rec, "ehp_unlucky_worst_of": 2}}
+    with pytest.raises(ValueError, match="EHPUnluckyWorstOf"):
+        ehp_gate.verify_export_pob_ehp_gate(base_xml, results_doc=bad_unlucky, upload=False)
+
+    # Live publish gate rejects failing assert_fn BEFORE upload
+    with pytest.raises(ValueError, match="chase"):
+        ehp_gate.verify_export_pob_ehp_gate(
+            base_xml,
+            results_doc=doc,
+            upload=True,
+            assert_fn=lambda _x: {"late": 12500.0, "chase": 15000.0},
+        )
+    live_ok = ehp_gate.verify_export_pob_ehp_gate(
+        base_xml,
+        results_doc=None,
+        upload=True,
+        assert_fn=lambda _x: {"late": 12000.0, "chase": 15000.5},
+    )
+    assert live_ok["chase"] == 15000.5
+
+
+def test_capped_defense_ranking_prioritizes_dps_once_qualified() -> None:
+    """Once pool and EHP floors are satisfied, excess tankiness must stop earning unbounded
+    score so qualified candidates prioritize Boss + Clear DPS over excess ES/EV."""
+    # 1. Estimator monotonicity and PoE2 mechanics (CI chaos immunity, 2x chaos damage to ES)
+    e_base = v7sim.estimate_pob_default_total_ehp(
+        life=2000.0, energy_shield=4800.0, armour=0.0, evade_chance=0.30, chaos_res_pct=75.0
+    )
+    e_more_ev = v7sim.estimate_pob_default_total_ehp(
+        life=2000.0, energy_shield=4800.0, armour=0.0, evade_chance=0.45, chaos_res_pct=75.0
+    )
+    e_low_chaos = v7sim.estimate_pob_default_total_ehp(
+        life=2000.0, energy_shield=4800.0, armour=0.0, evade_chance=0.30, chaos_res_pct=0.0
+    )
+    e_ci = v7sim.estimate_pob_default_total_ehp(
+        life=1.0, energy_shield=6800.0, armour=0.0, evade_chance=0.30, chaos_inoculation=True
+    )
+    assert e_more_ev > e_base > e_low_chaos
+    assert e_ci > e_low_chaos
+
+    # 2. On an already-qualified Chase build, an offensive DPS anoint MUST outrank an excess-ES
+    #    anoint (Enhanced Barrier) now that excess defense is capped!
+    baseline = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    chase_rec = baseline["chase"]
+    nodes = chase_rec.get("jewel_base_nodes", chase_rec["nodes"])
+    jws = [v7sim.deserialize_jewel(j) for j in chase_rec["jewel_loadout"]]
+    disc = chase_rec.get("disconnected_nodes", ())
+    chase_vcfg = v7sim.V7_VARIANTS.get(chase_rec["variant"], v7sim.V7_VARIANTS["v8_ele_honed"])
+    ext = inv_b._extract_endgame_stage_kwargs(chase_rec, "chase", chase_vcfg)
+    kw = {
+        "variant_key": chase_rec["variant"],
+        "tier": "chase",
+        "sup_key": opt.DEFAULT_SUP_BY_TIER["chase"],
+        "detailed": True,
+        "enforce_pool_floor": False,
+        "jewel_loadout": jws,
+        "disconnected_nodes": disc,
+        "karui_lesson": chase_rec.get("karui_lesson", "rakiata"),
+        "asc_overrides": chase_rec.get("asc_overrides"),
+        "amulet_mode": ext["amulet_mode"],
+        "use_solar_amulet": ext["use_solar_amulet"],
+        "weapon_base": ext["weapon_base"],
+        "weapon_style": ext["weapon_style"],
+        "extra_spirit_buff": ext["extra_spirit_buff"],
+        "gear_suffix_profile": ext["gear_suffix_profile"],
+        "rune_profile": ext["rune_profile"],
+        "mageblood_preset": ext["mageblood_preset"],
+        "herald_mode": ext["herald_mode"],
+        "use_wind_dancer": ext["use_wind_dancer"],
+        "use_ghost_dance": ext["use_ghost_dance"],
+        "clarity_tier": ext["clarity_tier"],
+        "precision_tier": ext["precision_tier"],
+        "use_her_decl": ext["use_her_decl"],
+        "use_cloak": ext["use_cloak"],
+        "utility_supports": ext["utility_supports"],
+        "sa_supports_override": ext["sa_supports_override"],
+    }
+    alloc_set = set(nodes) | set(disc)
+    dps_anoint = next(
+        an
+        for an in ("Stormcharged", "High Alert", "Pure Power", "Wild Storm", "Lightning Quick", "Struck Through")
+        if v7sim._resolve_anoint_nid(an) not in alloc_set
+    )
+    es_anoint = next(
+        an for an in ("Enhanced Barrier", "Patient Barrier") if v7sim._resolve_anoint_nid(an) not in alloc_set
+    )
+    r_es = v7sim.eval_v7_build(nodes, **kw, amulet_anoint=es_anoint)
+    r_dps = v7sim.eval_v7_build(nodes, **kw, amulet_anoint=dps_anoint)
+    assert r_es is not None and r_dps is not None
+    # Verify defense score is hard-capped (< 39.0) even with huge excess pool/EHP
+    assert r_es["defenses"]["def_score"] < 39.0
+    assert r_dps["defenses"]["def_score"] < 39.0
+    if opt.passes_hard_acceptance(r_dps, "chase") and opt.passes_hard_acceptance(r_es, "chase"):
+        assert r_dps["offense"]["sustained_boss_dps"] > r_es["offense"]["sustained_boss_dps"]
+        assert r_dps["score"] > r_es["score"]
+        assert (r_es["defenses"]["def_score"] - r_dps["defenses"]["def_score"]) < 0.5

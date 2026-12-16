@@ -29,6 +29,7 @@ from sebbuild_poe2.core import progression as prog
 from sebbuild_poe2.core import stage_export as se
 from sebbuild_poe2.core import validators as val
 from sebbuild_poe2.core.versions import get_build_manifest
+from sebbuild_poe2.invoker import ehp_gate
 from sebbuild_poe2.invoker import items as v7it
 from sebbuild_poe2.invoker import items_base as dit
 from sebbuild_poe2.invoker import optimizer as opt
@@ -1401,11 +1402,17 @@ CAMPAIGN_DAGGER_REQS: dict[int, tuple[int, int, int, int]] = {
 
 
 def assert_endgame_defense_floor(tier: str, res: dict) -> None:
-    """Hard acceptance gate: Defense Pool must meet tier floor (5800/6200/6800/7000)."""
+    """Hard acceptance gate: Defense Pool (5800/6200/6800/7000) and simulator PoB EHP search floor."""
     floor = v7sim.POOL_FLOORS[tier]
     assert v7sim.meets_defense_pool_floor(res, tier), (
         f"Invoker {tier} failed hard defense pool floor: {res['defenses']['pool'] if res else None} < {floor}"
     )
+    if res and "pob_default_total_ehp_est" in (res.get("defenses") or {}):
+        ehp_floor = v7sim.SIM_EHP_FLOORS[tier]
+        assert v7sim.meets_sim_ehp_floor(res, tier), (
+            f"Invoker {tier} failed simulator EHP search floor: "
+            f"{res['defenses'].get('pob_default_total_ehp_est')} < {ehp_floor}"
+        )
 
 
 def assert_no_self_equip_gaps(stage: int, char_lv: int, attrs: tuple[int, int, int], items_list=None) -> None:
@@ -1985,9 +1992,10 @@ def plan_10stage_travel_maps_for_results(v8_all: dict) -> dict[int, dict[str, st
     return travel_maps
 
 
-def main() -> None:
+def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
+    """Validate all 10 Invoker stages and assemble the exact PoB2 XML without writing or uploading."""
     build_ver = _get_build_version()
-    res_all = json.loads(RES_JSON.read_text())
+    res_all = results_doc if results_doc is not None else json.loads(RES_JSON.read_text())
     v8_all = res_all["v8_2_nested"]
     res_early_opt = v8_all["early"]
     res_mid_opt = v8_all["mid"]
@@ -2418,12 +2426,44 @@ def main() -> None:
         res_early=res_by_stage[7],
         build_version=build_ver,
     )
+    return {
+        "build_ver": build_ver,
+        "res_all": res_all,
+        "xml_text": xml_text,
+        "stages_data": stages_data,
+        "early_items": early_items,
+        "mid_items": mid_items,
+        "late_items": late_items,
+        "chase_items": chase_items,
+        "res_by_stage": res_by_stage,
+        "respec_counts": respec_counts,
+    }
+
+
+def main() -> None:
+    pack = assemble_invoker_pack()
+    build_ver = pack["build_ver"]
+    res_all = pack["res_all"]
+    xml_text = pack["xml_text"]
+    stages_data = pack["stages_data"]
+    early_items = pack["early_items"]
+    mid_items = pack["mid_items"]
+    late_items = pack["late_items"]
+    chase_items = pack["chase_items"]
+    res_by_stage = pack["res_by_stage"]
+    respec_counts = pack["respec_counts"]
+
+    upload = "--no-upload" not in sys.argv
+    # Hard raw headless PoB2 TotalEHP gate BEFORE live publish (Late >= 12000, Chase > 15000 unrounded;
+    # offline CI without PoB validates exact gameplay-content-bound raw PoB2 verification record).
+    ehp_gate.verify_export_pob_ehp_gate(xml_text, results_doc=res_all, upload=upload)
+
     sync_res = se.sync_pob_links_and_manifest(
         xml_text,
         pob_dir=POB_DIR,
         stem="invoker",
         link_key="invoker_dagger_v71_10stage",
-        upload="--no-upload" not in sys.argv,
+        upload=upload,
         alias_keys=("invoker", "invoker_dagger_v10_10stage"),
         fallback_keys=("invoker_dagger_v10_10stage",),
     )

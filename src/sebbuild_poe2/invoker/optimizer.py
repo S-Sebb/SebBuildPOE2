@@ -268,13 +268,13 @@ def audit_campaign_attribute_bloat(
 
 
 def passes_hard_acceptance(res: dict | None, tier: str) -> bool:
-    """Single source of truth for hard Invoker build acceptance: 0 OOM + sustain_ok + defense pool floor."""
+    """Single source of truth for hard Invoker build acceptance: 0 OOM + sustain_ok + defense pool & EHP floors."""
     if res is None:
         return False
     sust = res.get("sustain", {})
     if not sust.get("sustain_ok", False) or int(sust.get("oom_events", 1)) != 0:
         return False
-    return v7sim.meets_defense_pool_floor(res, tier)
+    return v7sim.meets_defense_pool_floor(res, tier) and v7sim.meets_sim_ehp_floor(res, tier)
 
 
 def _invoker_node_heuristic(nid: str) -> float:
@@ -1954,6 +1954,7 @@ def _grow_arch_seed_tree(
             alloc.update(best_sp)
 
     floor_v = float(v7sim.POOL_FLOORS[tier])
+    ehp_floor_v = float(v7sim.SIM_EHP_FLOORS[tier])
 
     def _obj(nset: set[str]) -> float:
         dyn_jws = _dynamic_baseline_jewels(tier, nset)
@@ -1961,8 +1962,10 @@ def _grow_arch_seed_tree(
         if r is None:
             return -1e9
         p_def = max(0.0, floor_v - float(r["defenses"]["pool"]))
+        ehp_est = float(r["defenses"].get("pob_default_total_ehp_est", 0.0))
+        e_def = max(0.0, ehp_floor_v - ehp_est) if ehp_floor_v > 0.0 else 0.0
         s_pen = 0.0 if r["sustain"]["sustain_ok"] else -40.0
-        return float(r["score"]) - 0.15 * p_def + s_pen
+        return float(r["score"]) - 0.15 * p_def - 0.05 * e_def + s_pen
 
     cur_v = _obj(alloc)
     while len(alloc) < budget:
@@ -2858,10 +2861,16 @@ def _worker_opt_tree_pack(task: dict) -> dict | None:
             return -1e9
         pool_v = float(r["defenses"]["pool"])
         floor_v = float(v7sim.POOL_FLOORS[tier])
+        ehp_v = float(r["defenses"].get("pob_default_total_ehp_est", 0.0))
+        ehp_floor_v = float(v7sim.SIM_EHP_FLOORS[tier])
+        ehp_shortfall = max(0.0, ehp_floor_v - ehp_v) if ehp_floor_v > 0.0 else 0.0
         pen = (
             0.0
             if passes_hard_acceptance(r, tier)
-            else ((-2000.0 - 2.0 * max(0.0, floor_v - pool_v)) + (0.0 if r["sustain"]["sustain_ok"] else -1500.0))
+            else (
+                (-2000.0 - 2.0 * max(0.0, floor_v - pool_v) - 0.5 * ehp_shortfall)
+                + (0.0 if r["sustain"]["sustain_ok"] else -1500.0)
+            )
         )
         return float(r["score"]) + pen
 
@@ -3986,6 +3995,7 @@ def _grow_sim_guided_seed_tree(tier: str) -> tuple[str, list[str], list[dict]]:
 
     jws = [_baseline_rare_jewel(tier, sid) for sid in SEED_CORE_SOCKETS]
     floor_v = float(v7sim.POOL_FLOORS[tier])
+    ehp_floor_v = float(v7sim.SIM_EHP_FLOORS[tier])
 
     def _obj(nset: set[str]) -> float:
         r = v7sim.eval_v7_build(
@@ -4000,7 +4010,9 @@ def _grow_sim_guided_seed_tree(tier: str) -> tuple[str, list[str], list[dict]]:
         if r is None:
             return -1e9
         p_def = max(0.0, floor_v - float(r["defenses"]["pool"]))
-        return float(r["score"]) - 0.15 * p_def
+        ehp_est = float(r["defenses"].get("pob_default_total_ehp_est", 0.0))
+        e_def = max(0.0, ehp_floor_v - ehp_est) if ehp_floor_v > 0.0 else 0.0
+        return float(r["score"]) - 0.15 * p_def - 0.05 * e_def
 
     cur_v = _obj(alloc)
     while len(alloc) < budget:
@@ -5221,7 +5233,11 @@ def optimize_full_v10_pack(
                 diag = (
                     "None (attrs/legality)"
                     if r_final is None
-                    else f"pool={r_final['defenses']['pool']}/{v7sim.POOL_FLOORS[tk]}, sustain={r_final['sustain']}"
+                    else (
+                        f"pool={r_final['defenses']['pool']}/{v7sim.POOL_FLOORS[tk]}, "
+                        f"pob_ehp_est={r_final['defenses'].get('pob_default_total_ehp_est')}/{v7sim.SIM_EHP_FLOORS[tk]}, "
+                        f"sustain={r_final['sustain']}"
+                    )
                 )
                 raise RuntimeError(f"Final travel-map replay failed hard acceptance for {tk}: {diag}")
 
@@ -5451,7 +5467,9 @@ def optimize_full_v10_pack(
                 "boss_dps": int(rr["offense"]["sustained_boss_dps"]),
                 "clear_dps": int(rr["clearing"]["clear_dps"]),
                 "pool": int(rr["defenses"]["pool"]),
+                "pob_default_total_ehp_est": float(rr["defenses"].get("pob_default_total_ehp_est", 0.0)),
                 "ele_mh_pen": int(rr["defenses"]["ele_mh_pinnacle_pen"]),
+                "anoint": row.get("anoint") or rr.get("amulet_anoint"),
                 "sustain_ok": bool(rr["sustain"]["sustain_ok"]),
                 "supports": list(rr.get("supports_list") or ()),
             }

@@ -35,12 +35,14 @@ from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.core import progression as prog
 from sebbuild_poe2.core import sustain_combat as sc
 from sebbuild_poe2.core.stage_export import deserialize_jewel, serialize_jewel
+from sebbuild_poe2.invoker import ehp_gate as _ehp_gate
 from sebbuild_poe2.invoker import items as v7it
 from sebbuild_poe2.invoker import items_base as dit
 from sebbuild_poe2.invoker import sim_base as v10
 
 __all__ = [
     "ASC_STATS_BY_SET",
+    "DEF_EHP_TARGETS",
     "EE_SUPPORT_PROFILES",
     "INVOKER_BUILD_DUMP_STATS",
     "INVOKER_CONDITIONAL_ASSUMPTIONS",
@@ -50,6 +52,7 @@ __all__ = [
     "OUT_JSON",
     "POOL_FLOORS",
     "SA_SUPPORT_CATALOG",
+    "SIM_EHP_FLOORS",
     "STAGE_BUDGETS",
     "STANDALONE_OUT_JSON",
     "SUPPORTED_FLESH_CRUCIBLE_KEYSTONES",
@@ -71,11 +74,13 @@ __all__ = [
     "default_travel_map",
     "deserialize_jewel",
     "enumerate_invoker_ascendancies",
+    "estimate_pob_default_total_ehp",
     "eval_campaign_stage_build",
     "eval_v7_build",
     "generate_legal_sa_support_profiles",
     "get_invoker_node_stats",
     "meets_defense_pool_floor",
+    "meets_sim_ehp_floor",
     "resolve_campaign_skill_bar_config",
     "resolve_endgame_skill_bar_config",
     "serialize_jewel",
@@ -92,6 +97,8 @@ STAGE_BUDGETS: dict[str, int] = {
     t: mech.stage_passive_budget(t.capitalize()) for t in ("early", "mid", "late", "chase")
 }
 POOL_FLOORS: dict[str, int] = {"early": 5800, "mid": 6200, "late": 6800, "chase": 7000}
+SIM_EHP_FLOORS: dict[str, float] = dict(_ehp_gate.SIM_EHP_FLOORS)
+DEF_EHP_TARGETS: dict[str, float] = dict(_ehp_gate.DEF_EHP_TARGETS)
 # Single canonical Wind Dancer level cap shared by sim.py and builder.py (`GEM_SINGLE_ATTR[12] == 82` Dex; full +30% more EV!)
 WIND_DANCER_LEVEL_CAP: int = 12
 
@@ -3175,6 +3182,59 @@ class AilmentTracker(sc.AilmentTracker):
         return taken, harness_add, exp_ail
 
 
+def estimate_pob_default_total_ehp(
+    *,
+    life: float,
+    energy_shield: float,
+    armour: float,
+    evade_chance: float,
+    deflect_chance: float = 0.0,
+    deflect_effect: float = 0.40,
+    fire_res_pct: float = 75.0,
+    cold_res_pct: float = 75.0,
+    light_res_pct: float = 75.0,
+    chaos_res_pct: float = 0.0,
+    phys_taken_as_fire_pct: float = 0.0,
+    chaos_inoculation: bool = False,
+    mom_pool: float = 0.0,
+    pinnacle_pen_pct: float = 3.0,
+    enemy_hit_base: float = 2022.0,
+) -> float:
+    """Simulator estimate of PoB2 v0.26.0 default TotalEHP (Average luck, Pinnacle).
+
+    Mirrors ``CalcDefence.lua:2202-3399``, ``ConfigOptions.lua:2130-2139``, and
+    ``Data.lua:308`` (``EHPUnluckyWorstOf=1``, equal Phys/Fire/Cold/Light weights
+    plus ``0.4x`` Chaos weight, ``pinnacleBossPen = 15/5 = 3%``, 2x Chaos damage
+    against ES, 5% enemy crit with +30% bonus scaled by ``(1 - evade_chance)``,
+    and static unbuffed combat stats).
+
+    NOTE: This is a search-time simulator estimate ONLY, NEVER authoritative proof;
+    final acceptance and live publish require actual raw headless PoB2 measurement.
+    """
+    ev_c = max(0.0, min(0.95, float(evade_chance)))
+    crit_eff = 1.0 + 0.05 * (1.0 - ev_c) * 0.30
+    p_shift = max(0.0, min(1.0, float(phys_taken_as_fire_pct) / 100.0))
+    d_base = max(1.0, float(enemy_hit_base))
+    phys_after_shift = d_base * (1.0 - p_shift)
+    arm_v = max(0.0, float(armour))
+    arm_pdr = min(0.90, arm_v / (arm_v + 10.0 * phys_after_shift)) if (arm_v > 0.0 and phys_after_shift > 0.0) else 0.0
+    phys_taken = phys_after_shift * (1.0 - arm_pdr) * crit_eff
+    fire_taken = (
+        (d_base + d_base * p_shift) * max(0.0, 1.0 - (float(fire_res_pct) - pinnacle_pen_pct) / 100.0) * crit_eff
+    )
+    cold_taken = d_base * max(0.0, 1.0 - (float(cold_res_pct) - pinnacle_pen_pct) / 100.0) * crit_eff
+    light_taken = d_base * max(0.0, 1.0 - (float(light_res_pct) - pinnacle_pen_pct) / 100.0) * crit_eff
+    chaos_taken = 0.0 if chaos_inoculation else (0.4 * d_base * max(0.0, 1.0 - float(chaos_res_pct) / 100.0) * crit_eff)
+    def_c = max(0.0, min(1.0, float(deflect_chance)))
+    deflect_mult = 1.0 - def_c * max(0.0, min(1.0, float(deflect_effect)))
+    es_dmg = (phys_taken + fire_taken + cold_taken + light_taken + 2.0 * chaos_taken) * deflect_mult
+    life_dmg = (phys_taken + fire_taken + cold_taken + light_taken + chaos_taken) * deflect_mult
+    eff_life = max(0.0, float(life)) + max(0.0, float(mom_pool))
+    hits_es = max(0.0, float(energy_shield)) / es_dmg if es_dmg > 1e-9 else 0.0
+    hits_life = eff_life / life_dmg if life_dmg > 1e-9 else 0.0
+    return ((hits_es + hits_life) / max(0.05, 1.0 - ev_c)) * (4.4 * d_base)
+
+
 def meets_defense_pool_floor(res: Mapping | None, tier: str) -> bool:
     if res is None:
         return False
@@ -3182,6 +3242,21 @@ def meets_defense_pool_floor(res: Mapping | None, tier: str) -> bool:
     if floor is None:
         raise KeyError(f"Unknown tier {tier!r} for defense pool floor")
     return float(res["defenses"]["pool"]) >= float(floor)
+
+
+def meets_sim_ehp_floor(res: Mapping | None, tier: str) -> bool:
+    """Return True iff simulator PoB-default TotalEHP estimate clears the stage search floor."""
+    if res is None:
+        return False
+    floor = SIM_EHP_FLOORS.get(tier)
+    if floor is None:
+        raise KeyError(f"Unknown tier {tier!r} for simulator EHP floor")
+    if floor <= 0.0:
+        return True
+    ehp_est = res.get("defenses", {}).get("pob_default_total_ehp_est")
+    if ehp_est is None:
+        return False
+    return float(ehp_est) >= float(floor)
 
 
 def step_ee_cooldown_prob(
@@ -6245,7 +6320,24 @@ def eval_v7_build(
         and life_sustain_ok
     )
 
-    # Honest Multi-Objective Score: Bossing (sustained + TTK), Clearing, INDEPENDENT Phys & Pinnacle-Pen Ele + Chaos + EHP!
+    # Honest Multi-Objective Score: Bossing (sustained + TTK), Clearing, and CAPPED Defense!
+    # Below safety/EHP floors, def_score rewards climbing cleanly to qualification; once qualified,
+    # defense reward is hard-capped (leaving only a <1.0 pt saturating tie-breaker for efficient
+    # near-ties) so qualified candidates strictly prioritize Boss + Clear DPS over excess tankiness.
+    pob_default_total_ehp_est = estimate_pob_default_total_ehp(
+        life=float(life),
+        energy_shield=float(es),
+        armour=armour_raw,
+        evade_chance=ev_c_static,
+        deflect_chance=def_static.deflect_chance,
+        fire_res_pct=float(f_res),
+        cold_res_pct=float(c_res),
+        light_res_pct=float(l_res),
+        chaos_res_pct=float(ch_res),
+        phys_taken_as_fire_pct=phys_as_fire_pct,
+        chaos_inoculation=is_ci,
+        mom_pool=mom_pool_static,
+    )
     eff_chaos_mh = (
         4.0 * def_static.phys_max_hit if is_ci else min(4.0 * def_static.phys_max_hit, def_static.chaos_max_hit)
     )
@@ -6253,23 +6345,42 @@ def eval_v7_build(
     aoe_qol_mult = (sa_aoe_mult**0.35) if sa_aoe_mult < 1.0 else (1.0 + 0.0025 * max(0.0, inc_aoe_pct))
     clear_mult_qol = aoe_qol_mult * (1.0 + 0.004 * max(0.0, eff_ms_pct))
     clear_score = math.log1p(max(0.0, clear_dps * clear_mult_qol) / 100_000.0) * 65.0
-    def_score = (
-        math.log1p(max(0.0, def_static.phys_max_hit) / 2000.0) * 12.0
-        + math.log1p(max(0.0, def_pinnacle_pen.ele_max_hit) / 6000.0) * 10.0
-        + math.log1p(max(0.0, eff_chaos_mh) / 4000.0) * 6.0
-        + math.log1p(max(0.0, def_static.phys_ehp) / 3000.0) * 10.0
+    pool_target = float(POOL_FLOORS[tier])
+    ehp_target = float(DEF_EHP_TARGETS[tier])
+    phys_mh_target = pool_target
+    ele_mh_pen_target = pool_target / 0.40
+    chaos_mh_target = pool_target * 2.0
+    def_base = (
+        12.0 * min(1.0, max(0.0, def_static.phys_max_hit) / phys_mh_target)
+        + 10.0 * min(1.0, max(0.0, def_pinnacle_pen.ele_max_hit) / ele_mh_pen_target)
+        + 6.0 * min(1.0, max(0.0, eff_chaos_mh) / chaos_mh_target)
+        + 10.0 * min(1.0, max(0.0, pob_default_total_ehp_est) / ehp_target)
+    )
+    # Bounded <1.0 pt efficient near-tie bonus ONLY once EHP target is met (never justifies sacrificing DPS).
+    ehp_excess_ratio = max(0.0, pob_default_total_ehp_est / ehp_target - 1.0)
+    def_tiebreak = 1.0 * (1.0 - math.exp(-0.5 * ehp_excess_ratio))
+    def_score = def_base + def_tiebreak
+    sim_ehp_floor = float(SIM_EHP_FLOORS[tier])
+    ehp_gate_pen = (
+        (-40.0 - 40.0 * max(0.0, 1.0 - pob_default_total_ehp_est / sim_ehp_floor))
+        if (sim_ehp_floor > 0.0 and pob_default_total_ehp_est < sim_ehp_floor)
+        else 0.0
     )
     sust_pen = 0.0 if sustain_ok_exact else (-50.0 - 5.0 * oom_events)
-    score = boss_score + clear_score + def_score + sust_pen
+    score = boss_score + clear_score + def_score + sust_pen + ehp_gate_pen
 
     if not detailed:
         return {
             "score": round(score, 4),
             "boss_score": round(boss_score, 4),
             "clear_score": round(clear_score, 4),
+            "def_score": round(def_score, 4),
             "sustained_boss_dps": int(mech.lua_round(sustained_boss_dps)),
             "clear_uncond_dps": int(mech.lua_round(clear_dps)),
-            "defenses": {"pool": pool},
+            "defenses": {
+                "pool": pool,
+                "pob_default_total_ehp_est": round(pob_default_total_ehp_est, 2),
+            },
             "sustain": {"sustain_ok": sustain_ok_exact, "oom_events": oom_events},
         }
 
@@ -6457,6 +6568,8 @@ def eval_v7_build(
             "chaos_mh": math.inf if is_ci else int(mech.lua_round(def_static.chaos_max_hit)),
             "chaos_mh_meditate_150": math.inf if is_ci else int(mech.lua_round(def_med.chaos_max_hit)),
             "ehp_static": int(mech.lua_round(def_static.phys_ehp)),
+            "pob_default_total_ehp_est": round(pob_default_total_ehp_est, 2),
+            "def_score": round(def_score, 4),
             "ehp_combat": int(mech.lua_round(def_combat.phys_ehp)),
             "ehp_meditate_150": int(mech.lua_round(def_med.phys_ehp)),
             "cloak_guard": cloak_guard,
