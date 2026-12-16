@@ -1,7 +1,7 @@
 {
   "name": "Invoker Dagger Act 4",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2e3c1",
+  "link": "https://poe.ninja/poe2/pob/2e4dd",
   "description": "<rgb(255, 220, 110)>{Quest:} Kaom's Lesson (+30% Global Defences) or Rakiata's Lesson | 3x Karui Tattoos (+5% Ele Res) | Goddess of Justice (+30% Mana Flask).\n\n<green>{Clear:} Shroud (dash + Stealth + kill-reset) -> Shadow Assault + Herald of Ice.\n<orange>{Boss:} Shroud -> Whispers of the Damned -> Shadow Assault Ambush bursts.",
   "ascendancy": "Monk2",
   "passives": [
@@ -41,7 +41,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "area_attacks44",
@@ -196,7 +196,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity5",
@@ -222,6 +222,13 @@
       ]
     },
     {
+      "id": "mana_regeneration11",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "evasion_and_energy_shield12_",
       "level_interval": [
         1,
@@ -236,12 +243,27 @@
       ]
     },
     {
+      "id": "mana_regeneration8",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attributes22_",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "jewel_slot2003",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n3% increased Attack Speed"
     },
     {
       "id": "cold39__",
@@ -259,14 +281,14 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "criticals3",
+      "id": "attack_speed37",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack_speed37",
+      "id": "mana_regeneration17",
       "level_interval": [
         1,
         100
@@ -282,20 +304,6 @@
     },
     {
       "id": "melee15",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "lightning41",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "lightning42",
       "level_interval": [
         1,
         100
@@ -342,7 +350,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "dexterity43",
@@ -440,13 +448,6 @@
       "additional_text": "Select Strength (+5 Str)"
     },
     {
-      "id": "criticals12",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "intelligence3",
       "level_interval": [
         1,
@@ -534,14 +535,14 @@
       ]
     },
     {
-      "id": "AscendancyMonk2Notable4",
+      "id": "AscendancyMonk2Small8",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "AscendancyMonk2Small4",
+      "id": "AscendancyMonk2Notable6",
       "level_interval": [
         1,
         100
@@ -555,10 +556,10 @@
         1,
         100
       ],
-      "additional_text": "<orange>{MAIN SKILL (Act 4):} Ice Bite II + Efficiency II + Close Combat I + Elemental Armament II.",
+      "additional_text": "<orange>{MAIN SKILL (Act 4):} Chaos Attunement + Efficiency II + Close Combat I + Overabundance II.",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemIceBiteTwo",
+          "id": "Metadata/Items/Gems/SupportGemChaosInfusion",
           "level_interval": [
             1,
             100
@@ -579,7 +580,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
+          "id": "Metadata/Items/Gems/SupportGemOverabundanceTwo",
           "level_interval": [
             1,
             100

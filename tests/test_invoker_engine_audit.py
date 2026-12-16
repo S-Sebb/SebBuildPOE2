@@ -657,12 +657,23 @@ def test_review3_builder_propagates_ee_variant_supports_20q_and_asc_nodes(
     ch_opt.pop("asc_overrides", None)
     ch_opt.pop("ascendancy_key", None)
     ch_opt.pop("asc_nodes", None)
-    ch_opt["use_solar_amulet"] = True
+    ch_opt["amulet_mode"] = "hinekora"
+    ch_opt["use_solar_amulet"] = False
+    ch_opt["amulet_anoint"] = "Celestial Concoction"
+    ch_opt["sa_supports_override"] = [
+        "Efficiency II",
+        "Close Combat II",
+        "Elemental Armament II",
+        "Crescendo II",
+        "Overabundance II",
+    ]
+    ch_opt["supports_list"] = list(ch_opt["sa_supports_override"])
+    ch_opt["supports"] = v7sim.canonical_sa_support_key(ch_opt["sa_supports_override"], tier="chase")
     # Use realistic PoE2DB-legal Megalomaniac + Heart of the Well + Sapphires on Chase's allocated sockets!
     ch_socks = sorted([n for n in ch_opt["nodes"] if n in v10.JEWEL_NODES], key=int)
     ch_opt["herald_mode"] = "ice"
     ch_opt["extra_spirit_buff"] = "none"
-    ch_opt["use_wind_dancer"] = True
+    ch_opt["use_wind_dancer"] = False
     ch_opt["use_ghost_dance"] = True
     ch_opt["clarity_tier"] = 2
     ee_sustain_jewels: list[je.Jewel] = [

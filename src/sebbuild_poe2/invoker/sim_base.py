@@ -102,6 +102,38 @@ def _load_sa_tables() -> tuple[dict[int, float], dict[int, float], dict[int, int
 
 SA_STRIKE_AD, SA_DASH_AD, SA_MANA = _load_sa_tables()
 
+
+# ===== VERBATIM PoE2 1.0 BLADE OF NIGHT + GRASP OF DARKNESS TABLE (data/poe2db_1.0/Blade_of_Night.txt) =====
+def _load_bon_tables() -> tuple[dict[int, float], dict[int, float], dict[int, int]]:
+    txt = (_P.POE2DB_DIR / "Blade_of_Night.txt").read_text(encoding="utf-8", errors="ignore")
+    lines = [ln.strip() for ln in txt.splitlines() if ln.strip()]
+    idx = lines.index("EngulfedInDarknessPlayer") + 1
+    out_b: dict[int, float] = {}
+    out_g: dict[int, float] = {}
+    out_m: dict[int, int] = {}
+    while idx + 4 < len(lines):
+        if not lines[idx].isdigit():
+            break
+        lv = int(lines[idx])
+        if lv <= 20:
+            mana = int(lines[idx + 4])
+            b_pct = float(lines[idx + 6].rstrip("%")) / 100.0
+            g_pct = float(lines[idx + 7].rstrip("%")) / 100.0
+            idx += 8
+        else:
+            mana = int(lines[idx + 1])
+            b_pct = float(lines[idx + 3].rstrip("%")) / 100.0
+            g_pct = float(lines[idx + 4].rstrip("%")) / 100.0
+            idx += 5
+        out_b[lv] = b_pct
+        out_g[lv] = g_pct
+        out_m[lv] = mana
+    assert len(out_b) >= 30
+    return out_b, out_g, out_m
+
+
+BON_AD, GRASP_AD, BON_MANA = _load_bon_tables()
+
 WHISPERS_EXTRA_CH: dict[int, float] = {lv: round(0.29 + 0.01 * lv, 2) for lv in range(1, 31)}
 WHISPERS_MANA: dict[int, int] = {
     17: 72,

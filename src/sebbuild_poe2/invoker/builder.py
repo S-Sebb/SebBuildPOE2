@@ -872,6 +872,16 @@ def stage_skill_bar(
         or (res_stage or {}).get("ee_supports")
         or v7sim.EE_SUPPORT_PROFILES["ee_default_5link"]["supports"]
     )
+    bon_mode_v = (
+        str(
+            (res_stage or {}).get("clear_skill_mode")
+            or (res_stage or {}).get("clearing", {}).get("clear_skill_mode")
+            or "shadow_assault"
+        )
+        .strip()
+        .lower()
+    )
+    bon_sups_v = (res_stage or {}).get("bon_supports") or (res_stage or {}).get("clearing", {}).get("clear_supports")
     bar_cfg = v7sim.resolve_endgame_skill_bar_config(
         tier_name,
         sa_sups,
@@ -888,6 +898,8 @@ def stage_skill_bar(
         has_dialla_grim=has_dialla_grim,
         extra_spirit_buff=extra_buff_v,
         utility_supports=(res_stage or {}).get("utility_supports"),
+        clear_skill_mode=bon_mode_v,
+        bon_supports=bon_sups_v if bon_mode_v == "blade_of_night" else None,
     )
 
     global_res_eff = float(res_spirit.get("global_inc_res_eff_pct", 0.0))
@@ -960,8 +972,14 @@ def stage_skill_bar(
     whisp_mode = bar_cfg["whispers_cast_mode"]
     whisp_prefix = "ACTIVE EMPOWERMENT" if whisp_mode == "on_cooldown" else "ECLIPSE OPENER"
 
+    bon_q_show = int((res_stage or {}).get("bon_quality", (res_stage or {}).get("clearing", {}).get("bon_quality", 20)))
     note_by_skill: dict[str, str] = {
         "Shadow Assault": sa_note,
+        "Blade of Night": (
+            f"<green>{{AREA CLEAR ({len(bar_cfg['bon_sups'])} Supports, {bon_q_show}% Quality):}} "
+            f"Use after Shroud for wide-swathe Ambush clear + Grasp of Darkness explosions (+3 Darkness Remnants); "
+            f"zero weapon or gem swaps."
+        ),
         "Unbound Avatar": f"<orange>{{ASCENDANCY BURST (0% Quality, {unb_dur_stage:.2f}s dur):}} Pop with Eclipse for +50% more Ele Damage on ALL Shade Dashes!",
         "Elemental Expression": f"<orange>{{TRIGGERED ATTACK ({ee_q_show}% Quality = +{ee_q_show}% CDR, 0.25s base CD):}} Triggers Fiery Explosion / Arcing Bolt / Icy Wave on Melee Critical Hits using full 5-type weapon + global flat damage.",
         "Eclipse": f"<orange>{{BOSS BURST ({ecl_dur_v:.1f}s window, ~{rech_v:.0f}s recharge{vaaled_tag}):}} 3.0s grace + stepped 1s Glory drain; ordinary 20Q grants 25% chance to retain 40% Glory.",
@@ -1098,9 +1116,12 @@ def stage_description(
         clear_extras.append("Attrition")
     clear_extra_str = (" + " + " + ".join(clear_extras)) if clear_extras else ""
     her_decl_suffix = " (Her Declaration Intimidates packs on approach & Stealth exit)" if has_her_decl_desc else ""
-    clear_line = (
-        f"<green>{{Clear:}} Shroud (kill-reset Travel dash) -> Shadow Assault{clear_extra_str}{her_decl_suffix}.\n"
-    )
+    if "Blade of Night" in sbar_names:
+        clear_line = f"<green>{{Clear:}} Shroud (kill-reset Travel dash) -> Blade of Night (wide Ambush swathe + Grasp of Darkness explosions){clear_extra_str}{her_decl_suffix}.\n"
+    else:
+        clear_line = (
+            f"<green>{{Clear:}} Shroud (kill-reset Travel dash) -> Shadow Assault{clear_extra_str}{her_decl_suffix}.\n"
+        )
 
     if stage == 7:
         tr7 = (stage_transitions or {}).get(7)
@@ -1560,6 +1581,7 @@ def assert_stage_legal(
     *,
     stage_meta: dict[int, tuple] | None = None,
     ee_quality: int = 20,
+    bon_quality: int = 20,
     global_inc_res_eff_pct: float = 0.0,
     utility_gem_lv_cap: int | None = None,
 ) -> tuple[int, tuple[int, int, int]]:
@@ -1596,6 +1618,10 @@ def assert_stage_legal(
             assert glv <= 20, f"{name}: Elemental Expression Lv{glv} > 20!"
             q = int(ee_quality)
             assert 0 <= q <= 20, f"{name}: Elemental Expression quality {q} outside [0, 20]!"
+            is_asc_zero_q = False
+        elif sk_name == "Blade of Night" and stage >= 7:
+            q = int(bon_quality)
+            assert 0 <= q <= 20, f"{name}: Blade of Night quality {q} outside [0, 20]!"
             is_asc_zero_q = False
         else:
             is_asc_zero_q = sk_name in _ASC_ZERO_Q_SKILLS
@@ -1791,6 +1817,8 @@ def generate_pob2_xml(
             glv = max_legal_gem_lv(sk_name, sd["char_lv"], *sd["attrs"], cap_override=cap)
             if sk_name == "Elemental Expression":
                 q = int(sd.get("ee_quality", 20))
+            elif sk_name == "Blade of Night" and s >= 7:
+                q = int(sd.get("bon_quality", 20))
             elif s < 7 or sk_name in _ASC_ZERO_Q_SKILLS or sk_name == "Dagger Stab":
                 q = 0
             else:
@@ -2060,6 +2088,31 @@ def _extract_endgame_stage_kwargs(r_opt: dict, tier_name: str, vcfg: dict) -> di
         "use_weapon_set_2": (tier_name == "chase" and has_rigwald),
         "use_lavianga": (not is_early_t) if r_opt.get("use_lavianga") is None else bool(r_opt.get("use_lavianga")),
         "utility_gem_lv_cap": r_opt.get("utility_gem_lv_cap"),
+        "clear_skill_mode": str(
+            r_opt.get("clear_skill_mode") or (r_opt.get("clearing") or {}).get("clear_skill_mode") or "shadow_assault"
+        )
+        .strip()
+        .lower(),
+        "bon_supports_override": (
+            list(r_opt["bon_supports_override"])
+            if r_opt.get("bon_supports_override")
+            else (
+                list(r_opt["bon_supports"])
+                if r_opt.get("bon_supports")
+                else (
+                    list((r_opt.get("clearing") or {}).get("clear_supports"))
+                    if (
+                        str(
+                            r_opt.get("clear_skill_mode") or (r_opt.get("clearing") or {}).get("clear_skill_mode") or ""
+                        ).lower()
+                        == "blade_of_night"
+                        and (r_opt.get("clearing") or {}).get("clear_supports")
+                    )
+                    else None
+                )
+            )
+        ),
+        "bon_quality": int(r_opt.get("bon_quality", (r_opt.get("clearing") or {}).get("bon_quality", 20))),
     }
 
 
@@ -2210,6 +2263,9 @@ def audit_stage_budget_from_record(
             sa_supports_override=kw["sa_supports_override"],
             use_lavianga=kw["use_lavianga"],
             utility_gem_lv_cap=kw["utility_gem_lv_cap"],
+            clear_skill_mode=kw["clear_skill_mode"],
+            bon_supports_override=kw["bon_supports_override"],
+            bon_quality=kw["bon_quality"],
         )
     sbar = stage_skill_bar(st_i, res_stage=r_ev)
     attrs_d = (r_ev or {}).get("attrs") or {}
@@ -2225,6 +2281,8 @@ def audit_stage_budget_from_record(
         sk_lvs[sk_name] = max_legal_gem_lv(sk_name, char_lv, *attrs, cap_override=cap_i)
         if sk_name == "Elemental Expression":
             sk_qs[sk_name] = int(rec.get("ee_quality", 20))
+        elif sk_name == "Blade of Night":
+            sk_qs[sk_name] = int(kw["bon_quality"])
         elif sk_name in _ASC_ZERO_Q_SKILLS or sk_name == "Dagger Stab":
             sk_qs[sk_name] = 0
         else:
@@ -2534,6 +2592,9 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             special_variant_removed_affix_index=kw["special_variant_removed_affix_index"],
             use_lavianga=kw["use_lavianga"],
             utility_gem_lv_cap=kw["utility_gem_lv_cap"],
+            clear_skill_mode=kw["clear_skill_mode"],
+            bon_supports_override=kw["bon_supports_override"],
+            bon_quality=kw["bon_quality"],
         )
         assert_endgame_defense_floor(tier_k, rr)
         assert (
@@ -2642,6 +2703,7 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             tot_i,
             stage_meta=stage_meta,
             ee_quality=ee_q_stage,
+            bon_quality=int((res_by_stage.get(s) or {}).get("bon_quality", 20)),
             global_inc_res_eff_pct=float(
                 ((res_by_stage.get(s) or {}).get("spirit") or {}).get("global_inc_res_eff_pct", 0.0)
             ),
@@ -2661,6 +2723,7 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
                 "travel_map": tmap,
                 "sbar": sbar,
                 "ee_quality": ee_q_stage,
+                "bon_quality": int((res_by_stage.get(s) or {}).get("bon_quality", 20)),
                 "use_lavianga": bool((res_by_stage.get(s) or {}).get("use_lavianga", s >= 8)),
                 "utility_gem_lv_cap": (res_by_stage.get(s) or {}).get("utility_gem_lv_cap"),
                 "attrs": (tot_s, tot_d, tot_i),
@@ -2694,6 +2757,8 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             sk_levels[sk_name] = max_legal_gem_lv(sk_name, sd_i["char_lv"], *sd_i["attrs"], cap_override=cap_i)
             if sk_name == "Elemental Expression":
                 sk_quals[sk_name] = int(sd_i.get("ee_quality", 20))
+            elif sk_name == "Blade of Night":
+                sk_quals[sk_name] = int(sd_i.get("bon_quality", 20))
             elif sk_name in _ASC_ZERO_Q_SKILLS or sk_name == "Dagger Stab":
                 sk_quals[sk_name] = 0
             else:

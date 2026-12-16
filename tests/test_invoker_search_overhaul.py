@@ -1799,3 +1799,178 @@ def test_r2_canonical_support_key_and_notes_derive_from_supports_list_not_stale_
     )
     assert zero_unk_aud["unknown_slot_count"] >= 2  # LifeFlask + Charms are always accounted for
     assert zero_unk_aud["is_verified_whole_build_pass"] is False
+
+
+def test_direct_player_vs_shade_echo_attribution_and_no_double_counting():
+    """Steady-state Boss DPS must partition cleanly into player + Shade Dash echoes + EE without double counting."""
+    import json
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
+    for tk in ("early", "mid", "late", "chase"):
+        rec = doc[tk]
+        r = opt._eval_endgame_record_on_tmap(rec, tk, travel_map=rec.get("travel_map"))
+        assert r is not None
+        off = r["offense"]
+        boss = r["bossing"]
+        sust = int(off["sustained_boss_dps"])
+        p_dps = int(boss["player_dps"])
+        sh_dps = int(boss["shade_echo_dps"])
+        ee_dps = int(boss["ee_boss_dps"])
+        assert p_dps == int(off["player_boss_dps"])
+        assert sh_dps == int(off["shade_echo_boss_dps"])
+        # Exact partition identity within integer rounding tolerance (<= 3 DPS)
+        assert abs((p_dps + sh_dps + ee_dps) - sust) <= 3, (tk, p_dps, sh_dps, ee_dps, sust)
+        # Share percentages sum to ~100%
+        share_sum = float(boss["player_share_pct"]) + float(boss["shade_echo_share_pct"]) + float(boss["ee_share_pct"])
+        assert abs(share_sum - 100.0) <= 0.25, (tk, share_sum)
+        # Shade Dash echoes are a real measured contribution (> 50% of sustained Boss DPS on Dual Dagger)
+        assert sh_dps > p_dps > 0
+        assert boss["ss_player_swings"] > 0 and boss["ss_final_strikes"] > 0 and boss["ss_shade_dash_echoes"] > 0
+        assert isinstance(r.get("rotation_summary"), dict) and r["rotation_summary"]["boss_opener"]
+        assert r["rotation_summary"]["weapon_swaps"] == 0 and r["rotation_summary"]["gem_swaps"] == 0
+
+
+def test_blade_of_night_clear_mechanics_conc_area_gate_and_export_parity():
+    """Blade of Night clear uses Priority-1 tables, 0 blanket multipliers, gates Concentrated Area, and exports 1-to-1."""
+    import json
+
+    # Priority-1 table verification (Blade_of_Night.txt / GGPK act_int.lua)
+    assert abs(v10.BON_AD[20] - 1.72) < 1e-6
+    assert abs(v10.GRASP_AD[20] - 1.02) < 1e-6
+    assert v10.BON_MANA[20] == 42
+    assert abs(v10.BON_AD[34] - 3.40) < 1e-6
+    assert abs(v10.GRASP_AD[34] - 2.89) < 1e-6
+    assert v10.BON_MANA[34] == 113
+    assert abs(v10.BON_AD[40] - 4.55) < 1e-6
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
+    chase = dict(doc["chase"])
+
+    # Under default Shadow Assault clear, Concentrated Area MUST remain ineligible for selection
+    bench_sa = opt.evaluate_stage_ladder_support_benchmark("chase", chase, travel_map=chase.get("travel_map"))
+    conc_rows_sa = [row for row in bench_sa["candidates"] if row.get("uses_concentrated_area")]
+    assert conc_rows_sa and all(not row["eligible_for_selection"] for row in conc_rows_sa)
+    assert all(row["coverage_policy"] == "optional_stationary_boss_swap_only" for row in conc_rows_sa)
+
+    # Under Blade of Night clear + Concentrated Area on Shadow Assault:
+    conc_sups = ["Concentrated Area" if s == "Vorana's Siege" else s for s in chase["supports_list"]]
+    if "Concentrated Area" not in conc_sups:
+        conc_sups[-1] = "Concentrated Area"
+    chase_bon = dict(
+        chase,
+        clear_skill_mode="blade_of_night",
+        bon_supports_override=["Magnified Area II"],
+        bon_quality=20,
+        sa_supports_override=conc_sups,
+        supports_list=conc_sups,
+    )
+    r_bon = opt._eval_endgame_record_on_tmap(chase_bon, "chase", travel_map=None)
+    assert r_bon is not None
+    assert r_bon["clear_skill_mode"] == "blade_of_night"
+    assert r_bon["sustain"]["oom_events"] == 0 and r_bon["sustain"]["sustain_ok"] is True
+    assert r_bon["sustain"]["bon_cost"] > 0.0
+    # Magnified Area II widens Blade of Night & Grasp of Darkness explosion radius (> 2.2m)
+    assert r_bon["clearing"]["clear_grasp_radius_m"] >= 2.2
+    assert r_bon["clearing"]["clear_aoe_mult"] >= 1.5
+    assert r_bon["clearing"]["clear_oneshot_lv82_magic"] is True
+    # Concentrated Area becomes eligible ONLY when Blade of Night is active as the separate real clear skill
+    bench_bon = opt.evaluate_stage_ladder_support_benchmark("chase", chase_bon, travel_map=None)
+    conc_rows_bon = [row for row in bench_bon["candidates"] if row.get("uses_concentrated_area")]
+    assert conc_rows_bon and any(
+        row["coverage_policy"] == "boss_only_with_blade_of_night_clear" for row in conc_rows_bon
+    )
+
+    # Head-to-head clear architecture comparison reports all 3 architectures cleanly
+    comp = opt.evaluate_stage_clear_architecture_comparison("chase", chase, travel_map=chase.get("travel_map"))
+    arch_names = [a["architecture"] for a in comp["architectures"]]
+    assert arch_names == [
+        "shadow_assault_clear_default",
+        "blade_of_night_clear_plus_sa_concentrated_area",
+        "blade_of_night_clear_plus_sa_wider_boss",
+    ]
+    assert all(a["valid"] for a in comp["architectures"])
+
+    # 1-to-1 builder skill bar & budget audit parity when Blade of Night is exported
+    sbar_bon = inv_b.stage_skill_bar(10, r_bon)
+    bon_entries = [e for e in sbar_bon if e[0] == "Blade of Night"]
+    assert len(bon_entries) == 1 and "Magnified Area II" in bon_entries[0][1]
+    chase_bon_same_sa = dict(
+        chase,
+        clear_skill_mode="blade_of_night",
+        bon_supports_override=["Magnified Area II"],
+        bon_quality=20,
+    )
+    r_bon_same = opt._eval_endgame_record_on_tmap(chase_bon_same_sa, "chase", travel_map=None)
+    assert r_bon_same is not None
+    aud_sa = inv_b.audit_stage_budget_from_record("chase", chase, travel_map=chase.get("travel_map"))
+    aud_bon_same = inv_b.audit_stage_budget_from_record("chase", chase_bon_same_sa, res_stage=r_bon_same)
+    # Exporting Blade of Night on identical SA supports MUST price the extra Lv20 skill gem + supports + GCPs (> 2.0 Div)
+    assert aud_bon_same["verified_total_div"] > aud_sa["verified_total_div"] + 2.0
+
+
+def test_sa_level_scales_above_35_with_prism_of_belief_and_5socket_jewel_diversity():
+    """Prism of Belief (+3 Shadow Assault) must scale sa_lv past 35 (up to 40) and survive 5-socket jewel search."""
+    import json
+
+    from sebbuild_poe2.core import jewel_engine as je
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
+    chase = doc["chase"]
+    base_nodes = sorted(chase.get("jewel_base_nodes", chase["nodes"]), key=int)
+    jws = [v7sim.deserialize_jewel(j) for j in chase["jewel_loadout"]]
+    assert len(jws) >= 4
+    sock0 = str(jws[0].socket_nid)
+    prism3 = je.PrismOfBeliefJewel(socket_nid=sock0, skill_name="Shadow Assault", level_bonus=3)
+    jws_with_prism = [prism3] + jws[1:]
+
+    vk = str(chase.get("variant") or "v8_ele_honed")
+    vcfg = v7sim.V7_VARIANTS.get(vk, v7sim.V7_VARIANTS["v8_ele_honed"])
+    kw = inv_b._extract_endgame_stage_kwargs(chase, "chase", vcfg)
+    common = {
+        "variant_key": vk,
+        "tier": "chase",
+        "sup_key": opt.DEFAULT_SUP_BY_TIER["chase"],
+        "detailed": True,
+        "enforce_pool_floor": False,
+        "disconnected_nodes": chase.get("disconnected_nodes", ()),
+        "amulet_anoint": chase.get("amulet_anoint"),
+        "karui_lesson": str(chase.get("karui_lesson", "kaom")),
+        "asc_overrides": chase.get("asc_overrides"),
+        "use_solar_amulet": kw["use_solar_amulet"],
+        "amulet_mode": kw["amulet_mode"],
+        "weapon_base": kw["weapon_base"],
+        "weapon_style": kw["weapon_style"],
+        "extra_spirit_buff": kw["extra_spirit_buff"],
+        "gear_suffix_profile": kw["gear_suffix_profile"],
+        "rune_profile": kw["rune_profile"],
+        "mageblood_preset": kw["mageblood_preset"],
+        "herald_mode": kw["herald_mode"],
+        "use_wind_dancer": kw["use_wind_dancer"],
+        "use_ghost_dance": kw["use_ghost_dance"],
+        "clarity_tier": kw["clarity_tier"],
+        "precision_tier": kw["precision_tier"],
+        "use_her_decl": kw["use_her_decl"],
+        "use_cloak": kw["use_cloak"],
+        "utility_supports": kw["utility_supports"],
+        "sa_supports_override": kw["sa_supports_override"],
+    }
+    r_no_prism = v7sim.eval_v7_build(base_nodes, jewel_loadout=jws, **common)
+    r_prism = v7sim.eval_v7_build(base_nodes, jewel_loadout=jws_with_prism, **common)
+    assert r_no_prism is not None and r_prism is not None
+    # Chase base SA level is 35; adding Prism +3 MUST raise it to 38 (not clamp at 35!) and raise SA mana cost & per-hit AD!
+    assert int(r_prism["offense"]["sa_lv"]) >= int(r_no_prism["offense"]["sa_lv"]) + 3
+    assert int(r_prism["offense"]["sa_lv"]) <= 40
+    assert int(r_prism["offense"]["sa_lv"]) >= 38
+    assert float(r_prism["sustain"]["sa_cost"]) > float(r_no_prism["sustain"]["sa_cost"])
+    # Under equal sustain (Celestial Concoction), Prism +3 on a rare slot (retaining HotW!) strictly increases Boss DPS!
+    rare_idx = next((i for i, j in enumerate(jws) if j.family == "standard_rare"), len(jws) - 1)
+    jws_prism_rare = list(jws)
+    jws_prism_rare[rare_idx] = je.PrismOfBeliefJewel(
+        socket_nid=str(jws[rare_idx].socket_nid), skill_name="Shadow Assault", level_bonus=3
+    )
+    common_sust = {**common, "amulet_anoint": "Celestial Concoction"}
+    r_base_s = v7sim.eval_v7_build(base_nodes, jewel_loadout=jws, **common_sust)
+    r_prism_s = v7sim.eval_v7_build(base_nodes, jewel_loadout=jws_prism_rare, **common_sust)
+    assert r_base_s is not None and r_prism_s is not None
+    assert r_prism_s["sustain"]["oom_events"] == 0
+    assert r_prism_s["offense"]["sustained_boss_dps"] > r_base_s["offense"]["sustained_boss_dps"]
