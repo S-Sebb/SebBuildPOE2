@@ -421,10 +421,92 @@ def test_zero_socket_jewel_opt_and_individual_campaign_stages():
 
 
 def test_incumbent_snapshot_evaluates_all_10_stages_cleanly():
-    """Post-hoc incumbent evaluation must cleanly score all 10 stages on the corrected engine."""
-    raw = json.loads(P.INVOKER_RESULTS_JSON.read_text())
-    inc = opt.evaluate_incumbent_snapshot(raw["v8_2_nested"])
+    """Post-hoc incumbent evaluation loads the immutable 71dc01d baseline in scratch and scores all 10 stages cleanly."""
+    inc_nested = opt.load_immutable_incumbent_snapshot()
+    inc = opt.evaluate_incumbent_snapshot(inc_nested)
     for key in ("act_1", "act_2", "act_3", "act_4", "act_5", "act_6", "early", "mid", "late", "chase"):
         assert key in inc
         assert inc[key]["valid"] is True
         assert inc[key]["score"] > 0.0
+
+
+def test_campaign_real_gear_export_parity_skill_guards_and_separate_boss_clear():
+    """Verify campaign gear ilvl-legality, skill unlock guards, separate Boss/Clear sim, sustain gate, and travel replay."""
+    # 1. Skill unlock & Spirit guards: Eclipse illegal in Acts 1-3 (req Lv52); Clarity illegal with 0 hosts; Spirit cap enforced
+    assert v7sim.resolve_campaign_skill_bar_config(3, use_eclipse=True, spirit_avail=60) is None
+    assert v7sim.resolve_campaign_skill_bar_config(4, use_eclipse=True, spirit_avail=60) is not None
+    assert (
+        v7sim.resolve_campaign_skill_bar_config(
+            2, herald_mode="none", use_wind_dancer=False, use_ghost_dance=False, clarity_tier=1, spirit_avail=30
+        )
+        is None
+    )
+    assert v7sim.resolve_campaign_skill_bar_config(1, herald_mode="ice", use_wind_dancer=True, spirit_avail=30) is None
+
+    # 2. Separate Boss & Pack/Clear simulation: switching Herald changes Clear DPS without fabricating Boss DPS
+    inc_nested = opt.load_immutable_incumbent_snapshot()
+    ns3 = inc_nested["campaign_nodes"]["3"]
+    r_hoi = v7sim.eval_campaign_stage_build(3, ns3, herald_mode="ice", use_wind_dancer=False)
+    r_no_h = v7sim.eval_campaign_stage_build(3, ns3, herald_mode="none", use_wind_dancer=False)
+    assert r_hoi is not None and r_no_h is not None
+    assert r_hoi["boss_dps"] == r_no_h["boss_dps"]  # Herald of Ice adds zero single-target Boss DPS
+    assert r_hoi["clear_dps"] > r_no_h["clear_dps"]  # Herald of Ice speeds up pack clearing independently
+    assert r_hoi["clear_time_6packs_s"] < r_no_h["clear_time_6packs_s"]
+    assert "assumptions_and_proxies" in r_hoi
+    assert r_hoi["boss_flask_uses"] <= 7
+
+    # 3. Real campaign gear & skill-bar export parity + exact exported travel-map replay across all 6 Acts
+    early_rec = inc_nested["early"]
+    camp = opt.optimize_campaign_stages(
+        early_rec["jewel_base_nodes"],
+        early_asc_nodes=early_rec.get("asc_nodes"),
+        karui_lesson=early_rec.get("karui_lesson", "kaom"),
+    )
+    test_nested = dict(inc_nested)
+    test_nested["campaign_nodes"] = camp["campaign_nodes"]
+    test_nested["campaign_jewels"] = camp["campaign_jewels"]
+    test_nested["campaign_stage_meta"] = camp["campaign_stage_meta"]
+    tmaps = inv_b.plan_10stage_travel_maps_for_results(test_nested)
+    for s_i in range(1, 7):
+        sk = str(s_i)
+        m = camp["campaign_stage_meta"][sk]
+        ev = camp["campaign_evidence"][f"act_{s_i}"]
+        assert ev["counts"]["total_evaluated"] > 0
+        assert m["sustain_ok"] is True and m["oom_events"] == 0
+        # Exported PoB2 items match winner gear 1-to-1
+        c_items, _ = dit.build_campaign_dagger_loadout(
+            s_i,
+            dagger_base=m["dagger_base"],
+            weapon_style=m["weapon_style"],
+            amulet_base=m["amulet_base"],
+            accessory_profile=m["accessory_profile"],
+        )
+        assert any(it.slot == "Weapon1" and it.base_name == m["dagger_base"] for it in c_items)
+        assert any(it.slot == "Amulet1" and it.base_name == m["amulet_base"] for it in c_items)
+        # Exported skill bar matches winner SA supports 1-to-1
+        sbar = inv_b.stage_skill_bar(s_i, campaign_meta=m)
+        sa_entry = next(e for e in sbar if e[0] == "Shadow Assault")
+        assert sa_entry[1] == m["sa_supports"]
+        # Exact exported travel-map replay passes sustain gate cleanly
+        jm_stat = m.get("jewel_mod_stat")
+        rep = v7sim.eval_campaign_stage_build(
+            s_i,
+            camp["campaign_nodes"][sk],
+            asc_nodes=m["asc_nodes"],
+            sa_supports=m["sa_supports"],
+            travel_map=tmaps[s_i],
+            karui_lesson=early_rec.get("karui_lesson", "kaom"),
+            campaign_jewel_mod=(str(jm_stat[0]), float(jm_stat[1])) if jm_stat else ("es_pct", 15.0),
+            dagger_base=m["dagger_base"],
+            weapon_style=m["weapon_style"],
+            amulet_base=m["amulet_base"],
+            accessory_profile=m["accessory_profile"],
+            herald_mode=m["herald_mode"],
+            use_wind_dancer=m["use_wind_dancer"],
+            use_ghost_dance=m["use_ghost_dance"],
+            clarity_tier=m["clarity_tier"],
+            use_whispers=m["has_whispers"],
+            use_eclipse=m["has_eclipse"],
+            enforce_sustain=True,
+        )
+        assert rep is not None and rep["sustain_ok"] is True

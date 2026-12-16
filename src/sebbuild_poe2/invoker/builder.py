@@ -247,9 +247,54 @@ def compute_campaign_stage_reqs_and_gear(
         char_lv = int(STAGE_META[s][2])
         s_meta = cmeta.get(str(s)) or cmeta.get(s)
         gem_s, gem_d, gem_i = compute_stage_gem_attr_reqs(s, stage_skill_bar(s, campaign_meta=s_meta), char_lv)
-        _, dag_s, dag_d, dag_i = CAMPAIGN_DAGGER_REQS[s]
-        camp_reqs[s] = (max(gem_s, dag_s), max(gem_d, dag_d), max(gem_i, dag_i))
-        camp_gear_attrs[s] = STAGE_META[s][6]
+        if s_meta and s_meta.get("dagger_base"):
+            c_items, _ = dit.build_campaign_dagger_loadout(
+                s,
+                dagger_base=s_meta.get("dagger_base"),
+                weapon_style=str(s_meta.get("weapon_style") or "ele"),
+                amulet_base=s_meta.get("amulet_base"),
+                accessory_profile=str(s_meta.get("accessory_profile") or "attr_life"),
+            )
+            use_grace = "8143" in (s_meta.get("asc_nodes") or ())
+            g_raw = dit.aggregate_campaign_loadout(c_items, lead_me_through_grace=use_grace)
+            sp_av = (
+                int(v7sim.CAMPAIGN_STAGE_CONFIG[s]["quest_spirit"])
+                + int(g_raw["equipment_spirit"])
+                + int(g_raw["grace_body_spirit"])
+            )
+            cb = v7sim.resolve_campaign_skill_bar_config(
+                s,
+                sa_supports=s_meta.get("sa_supports"),
+                herald_mode=str(s_meta.get("herald_mode") or "ice"),  # type: ignore[arg-type]
+                use_wind_dancer=s_meta.get("use_wind_dancer"),
+                use_ghost_dance=bool(s_meta.get("use_ghost_dance", False)),
+                clarity_tier=int(s_meta.get("clarity_tier", 0)),
+                use_whispers=s_meta.get("has_whispers"),
+                use_eclipse=s_meta.get("has_eclipse"),
+                asc_nodes=s_meta.get("asc_nodes") or (),
+                spirit_avail=max(sp_av, 200),
+            )
+            if cb is not None:
+                gem_s = max(gem_s, int(cb["gem_req_s"]))
+                gem_d = max(gem_d, int(cb["gem_req_d"]))
+                gem_i = max(gem_i, int(cb["gem_req_i"]))
+            req_s = max(gem_s, int(g_raw["req_str"]))
+            req_d = max(gem_d, int(g_raw["req_dex"]))
+            req_i = max(gem_i, int(g_raw["req_int"]))
+            for sr in g_raw["slot_attr_reqs"]:
+                if int(sr["req_str"]) > 0:
+                    req_s = max(req_s, int(sr["req_str"]) + int(sr["give_str"]))
+                if int(sr["req_dex"]) > 0:
+                    req_d = max(req_d, int(sr["req_dex"]) + int(sr["give_dex"]))
+                if int(sr["req_int"]) > 0:
+                    req_i = max(req_i, int(sr["req_int"]) + int(sr["give_int"]))
+            g = g_raw["global"]
+            camp_reqs[s] = (req_s, req_d, req_i)
+            camp_gear_attrs[s] = (round(g.get("str", 0.0)), round(g.get("dex", 0.0)), round(g.get("int", 0.0)))
+        else:
+            _, dag_s, dag_d, dag_i = CAMPAIGN_DAGGER_REQS[s]
+            camp_reqs[s] = (max(gem_s, dag_s), max(gem_d, dag_d), max(gem_i, dag_i))
+            camp_gear_attrs[s] = STAGE_META[s][6]
     return camp_reqs, camp_gear_attrs
 
 
@@ -538,6 +583,24 @@ def stage_skill_bar(
     campaign_meta: dict | None = None,
 ) -> list[tuple[str, list[str], str]]:
     """Level-legal, Tier-legal, Spirit-legal, Attribute-legal skill bars across ALL 10 stages (PoE2 1.0)."""
+    if stage <= 6 and campaign_meta and campaign_meta.get("dagger_base"):
+        sp_av = int(
+            ((campaign_meta.get("spirit") or {}).get("avail")) or v7sim.CAMPAIGN_STAGE_CONFIG[stage]["quest_spirit"]
+        )
+        cb = v7sim.resolve_campaign_skill_bar_config(
+            stage,
+            sa_supports=campaign_meta.get("sa_supports"),
+            herald_mode=str(campaign_meta.get("herald_mode") or "ice"),  # type: ignore[arg-type]
+            use_wind_dancer=campaign_meta.get("use_wind_dancer"),
+            use_ghost_dance=bool(campaign_meta.get("use_ghost_dance", False)),
+            clarity_tier=int(campaign_meta.get("clarity_tier", 0)),
+            use_whispers=campaign_meta.get("has_whispers"),
+            use_eclipse=campaign_meta.get("has_eclipse"),
+            asc_nodes=campaign_meta.get("asc_nodes") or (),
+            spirit_avail=max(sp_av, 200),
+        )
+        if cb is not None:
+            return [(sk_name, list(sk_sups), note) for sk_name, sk_sups, _lv, note in cb["skill_entries"]]
     cm_sa_sups = list(campaign_meta["sa_supports"]) if (campaign_meta and campaign_meta.get("sa_supports")) else None
     if stage == 1:
         sa1 = cm_sa_sups or ["Cold Attunement", "Efficiency I"]
@@ -1348,7 +1411,7 @@ def assert_endgame_defense_floor(tier: str, res: dict) -> None:
 def assert_no_self_equip_gaps(stage: int, char_lv: int, attrs: tuple[int, int, int], items_list=None) -> None:
     """Verify every equipped item satisfies req_lv and Str/Dex/Int strictly BEFORE its own attributes."""
     tot_s, tot_d, tot_i = attrs
-    if stage <= 6:
+    if stage <= 6 and items_list is None:
         rlv, rs, rd, ri = CAMPAIGN_DAGGER_REQS[stage]
         d_name = CAMPAIGN_XML_DAGGERS[stage][1]
         assert char_lv >= rlv and tot_s >= rs and tot_d >= rd and tot_i >= ri, (
@@ -1358,21 +1421,25 @@ def assert_no_self_equip_gaps(stage: int, char_lv: int, attrs: tuple[int, int, i
     assert items_list is not None
     for it in items_list:
         base = im.BASES.get(it.base_name)
-        if base is not None:
-            req_s, req_d, req_i = base.req_str, base.req_dex, base.req_int
-        elif it.base_name in dit.EXTRA_DAGGER_BASES:
+        rlv = max(int(it.req_lv), int(base.req_lv) if base is not None else 0)
+        rs = int(base.req_str) if base is not None else int(it.req_str)
+        rd = int(base.req_dex) if base is not None else int(it.req_dex)
+        ri = int(base.req_int) if base is not None else int(it.req_int)
+        if base is None and it.base_name in dit.EXTRA_DAGGER_BASES:
             eb = dit.EXTRA_DAGGER_BASES[it.base_name]
-            req_s, req_d, req_i = int(eb.get("req_str", 0)), int(eb["req_dex"]), int(eb["req_int"])
-        else:
-            continue
-        assert it.req_lv <= char_lv, f"Stage {stage} item {it.name} req Lv{it.req_lv} > Lv{char_lv}"
-        pre_s = tot_s - int(it.computed_global.get("str", 0.0))
-        pre_d = tot_d - int(it.computed_global.get("dex", 0.0))
-        pre_i = tot_i - int(it.computed_global.get("int", 0.0))
-        assert pre_s >= req_s and pre_d >= req_d and pre_i >= req_i, (
-            f"Stage {stage} self-equipping gap on {it.slot} {it.name} ({it.base_name}): "
-            f"pre-item attrs {pre_s}S/{pre_d}D/{pre_i}I < req {req_s}S/{req_d}D/{req_i}I"
-        )
+            rlv = max(rlv, int(eb["req_lv"]))
+            rd = max(rd, int(eb["req_dex"]))
+            ri = max(ri, int(eb["req_int"]))
+        gs = int(it.computed_global.get("str", 0.0))
+        gd = int(it.computed_global.get("dex", 0.0))
+        gi = int(it.computed_global.get("int", 0.0))
+        assert char_lv >= rlv, f"Stage {stage} {it.slot} {it.name} req Lv{rlv} > Lv{char_lv}"
+        if rs > 0:
+            assert tot_s - gs >= rs, f"Stage {stage} {it.slot} {it.name} self-equip Str gap: {tot_s - gs} < {rs}"
+        if rd > 0:
+            assert tot_d - gd >= rd, f"Stage {stage} {it.slot} {it.name} self-equip Dex gap: {tot_d - gd} < {rd}"
+        if ri > 0:
+            assert tot_i - gi >= ri, f"Stage {stage} {it.slot} {it.name} self-equip Int gap: {tot_i - gi} < {ri}"
 
 
 def assert_stage_legal(
@@ -1615,21 +1682,33 @@ def generate_pob2_xml(
                 for jw_it, nid in zip(jewel_items, alloc_js):
                     items_by_slot[f"Jewel {nid}"] = format_pob_item(jw_it)
         if s <= 6:
-            d_name, d_base, d_ilvl, d_imps, d_mods = CAMPAIGN_XML_DAGGERS[s]
-            d_txt = "\n".join(
-                ["Rarity: RARE", d_name, d_base, f"Item Level: {d_ilvl}", f"Implicits: {len(d_imps)}"] + d_imps + d_mods
-            )
-            items_by_slot["Weapon 1"] = d_txt
-            items_by_slot["Weapon 2"] = d_txt
-            for acc_slot, acc_name, acc_base, acc_ilvl, acc_imps, acc_mods in CAMPAIGN_XML_ACCESSORIES.get(s, ()):
-                items_by_slot[acc_slot] = "\n".join(
-                    ["Rarity: RARE", acc_name, acc_base, f"Item Level: {acc_ilvl}", f"Implicits: {len(acc_imps)}"]
-                    + acc_imps
-                    + acc_mods
+            c_items_s = sd.get("campaign_items")
+            c_flask_s = sd.get("campaign_flask")
+            if c_items_s:
+                for it in c_items_s:
+                    if not it.slot.startswith("Jewel") and it.slot in slot_map:
+                        items_by_slot[slot_map[it.slot]] = format_pob_item(it)
+                l_base = str((c_flask_s or {}).get("life_base") or "Medium Life Flask")
+                m_base = str((c_flask_s or {}).get("mana_base") or "Medium Mana Flask")
+            else:
+                d_name, d_base, d_ilvl, d_imps, d_mods = CAMPAIGN_XML_DAGGERS[s]
+                d_txt = "\n".join(
+                    ["Rarity: RARE", d_name, d_base, f"Item Level: {d_ilvl}", f"Implicits: {len(d_imps)}"]
+                    + d_imps
+                    + d_mods
                 )
+                items_by_slot["Weapon 1"] = d_txt
+                items_by_slot["Weapon 2"] = d_txt
+                for acc_slot, acc_name, acc_base, acc_ilvl, acc_imps, acc_mods in CAMPAIGN_XML_ACCESSORIES.get(s, ()):
+                    items_by_slot[acc_slot] = "\n".join(
+                        ["Rarity: RARE", acc_name, acc_base, f"Item Level: {acc_ilvl}", f"Implicits: {len(acc_imps)}"]
+                        + acc_imps
+                        + acc_mods
+                    )
+                l_base, m_base = "Medium Life Flask", "Medium Mana Flask"
             f_defs = [
-                ("MAGIC", "Campaign Life Flask", "Medium Life Flask", [f"Item Level: {sd['char_lv']}", "Implicits: 0"]),
-                ("MAGIC", "Campaign Mana Flask", "Medium Mana Flask", [f"Item Level: {sd['char_lv']}", "Implicits: 0"]),
+                ("MAGIC", f"Act {s} {l_base}", l_base, [f"Item Level: {sd['char_lv']}", "Implicits: 0"]),
+                ("MAGIC", f"Act {s} {m_base}", m_base, [f"Item Level: {sd['char_lv']}", "Implicits: 0"]),
             ]
         elif s == 7:
             f_defs = [
@@ -2228,6 +2307,8 @@ def main() -> None:
             assert asc_ok, f"Stage {s} illegal ascendancy: {asc_err}"
             ee_q_stage = int(res_by_stage[s]["offense"].get("ee_quality", 20))
             s_cmeta = None
+            s_citems = None
+            s_cflask = None
         else:
             s_cmeta = camp_stage_meta.get(str(s)) or camp_stage_meta.get(s)
             if s_cmeta and s_cmeta.get("asc_nodes") is not None:
@@ -2237,6 +2318,35 @@ def main() -> None:
                     assert asc_ok, f"Act {s} illegal ascendancy: {asc_err}"
             else:
                 asc_nodes = ASC_STAGES[asc_key]
+            if s_cmeta and s_cmeta.get("dagger_base"):
+                s_citems, s_cgmeta = dit.build_campaign_dagger_loadout(
+                    s,
+                    dagger_base=s_cmeta.get("dagger_base"),
+                    weapon_style=str(s_cmeta.get("weapon_style") or "ele"),
+                    amulet_base=s_cmeta.get("amulet_base"),
+                    accessory_profile=str(s_cmeta.get("accessory_profile") or "attr_life"),
+                )
+                s_cflask = s_cgmeta["flask"]
+                use_g_s = "8143" in asc_nodes
+                g_c = dit.aggregate_campaign_loadout(s_citems, lead_me_through_grace=use_g_s)
+                g_attrs = (
+                    round(g_c["global"].get("str", 0.0)),
+                    round(g_c["global"].get("dex", 0.0)),
+                    round(g_c["global"].get("int", 0.0)),
+                )
+                sp_cap = (
+                    int(v7sim.CAMPAIGN_STAGE_CONFIG[s]["quest_spirit"])
+                    + int(g_c["equipment_spirit"])
+                    + int(g_c["grace_body_spirit"])
+                )
+                t_sp = list(stage_meta[s])
+                t_sp[5] = sp_cap
+                t_sp[6] = g_attrs
+                stage_meta[s] = tuple(t_sp)
+                items_by_stage[s] = s_citems
+            else:
+                s_citems = None
+                s_cflask = None
             ee_q_stage = 0
         tmap = travel_maps[s]
         sbar = stage_skill_bar(s, res_stage=res_by_stage.get(s), campaign_meta=s_cmeta)
@@ -2278,6 +2388,8 @@ def main() -> None:
                 "attrs": (tot_s, tot_d, tot_i),
                 "sp_used": sp_used,
                 "sp_cap": sp_cap,
+                "campaign_items": s_citems,
+                "campaign_flask": s_cflask,
                 "sup_pool": sup_pool,
             }
         )

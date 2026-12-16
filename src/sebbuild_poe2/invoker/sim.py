@@ -75,6 +75,7 @@ __all__ = [
     "generate_legal_sa_support_profiles",
     "get_invoker_node_stats",
     "meets_defense_pool_floor",
+    "resolve_campaign_skill_bar_config",
     "resolve_endgame_skill_bar_config",
     "serialize_jewel",
     "step_ee_cooldown_prob",
@@ -6415,201 +6416,89 @@ def _save_results_non_destructive(results: dict, out_path: str) -> None:
         raise
 
 
-# Priority-1 Campaign Act 1–6 profiles (`Data/Bases/dagger.lua`, `builder.STAGE_META`, `CAMPAIGN_XML_DAGGERS`).
+# Priority-1 Campaign Act 1–6 zone/quest progression constants (`Data/Skills/*.lua`, `core.mechanics`).
+# All gear stats (weapons, armour, accessories, flasks) come 1-to-1 from `items_base.build_campaign_dagger_loadout`.
 CAMPAIGN_STAGE_CONFIG: dict[int, dict] = {
     1: {
         "level": 16,
         "budget": 19,
         "asc_points": 0,
-        "spirit": 30,
-        "gear_attrs": (0, 0, 0),
-        "gear_life": 35.0,
-        "gear_es": 15.0,
-        "gear_ev": 90.0,
-        "gear_mreg": 15.0,
-        "dagger_base": "Simple Dagger",
-        "dag_req": (0, 15, 11),
-        "phys": (11.0, 23.0),
-        "cold": (4.0, 8.0),
-        "fire": (0.0, 0.0),
-        "light": (0.0, 0.0),
-        "aps": 1.90 * 1.08,
-        "crit": 15.0,
-        "lucky_ambush": False,
-        "extra_dark": 0,
+        "quest_spirit": 30,  # Act 1 King in the Mists (+30 Spirit)
         "sa_lv": 5,
         "n_supports": 2,
-        "has_eclipse": False,
-        "has_whispers": False,
-        "has_wind_dancer": False,
-        "has_grim_bargain": False,
         "mon_ele_res": 0.10,
         "camp_mreg": 0.0,
         "camp_life_pct": 0.0,
         "camp_def_pct": 0.0,
-        "flask_mps": 18.0,
     },
     2: {
         "level": 28,
         "budget": 35,
         "asc_points": 2,
-        "spirit": 30,
-        "gear_attrs": (0, 12, 10),
-        "gear_life": 95.0,
-        "gear_es": 45.0,
-        "gear_ev": 220.0,
-        "gear_mreg": 25.0,
-        "dagger_base": "Engraved Knife",
-        "dag_req": (0, 33, 24),
-        "phys": (15.0, 46.0),
-        "cold": (8.0, 14.0),
-        "fire": (0.0, 0.0),
-        "light": (0.0, 0.0),
-        "aps": 1.60 * 1.11,
-        "crit": 15.0,
-        "lucky_ambush": True,
-        "extra_dark": 0,
+        "quest_spirit": 30,
         "sa_lv": 8,
         "n_supports": 3,
-        "has_eclipse": False,
-        "has_whispers": True,
-        "has_wind_dancer": False,
-        "has_grim_bargain": False,
         "mon_ele_res": 0.15,
         "camp_mreg": 0.0,
         "camp_life_pct": 0.0,
         "camp_def_pct": 0.0,
-        "flask_mps": 26.0,
     },
     3: {
         "level": 44,
         "budget": 55,
         "asc_points": 2,
-        "spirit": 60,
-        "gear_attrs": (14, 12, 12),
-        "gear_life": 170.0,
-        "gear_es": 100.0,
-        "gear_ev": 420.0,
-        "gear_mreg": 40.0,
-        "dagger_base": "Obsidian Dagger",
-        "dag_req": (0, 39, 29),
-        "phys": (10.0, 29.0),
-        "cold": (13.0, 21.0),
-        "fire": (0.0, 0.0),
-        "light": (2.0, 44.0),
-        "aps": 1.80 * 1.12,
-        "crit": 16.0,
-        "lucky_ambush": False,
-        "extra_dark": 0,
-        "sa_lv": 12,
+        "quest_spirit": 60,  # +30 Act 3 Ignagduk
+        "sa_lv": 11,  # Max legal at Lv44 (Lv11 req Lv41; Lv12 req Lv46!)
         "n_supports": 3,
-        "has_eclipse": False,
-        "has_whispers": True,
-        "has_wind_dancer": True,
-        "has_grim_bargain": False,
         "mon_ele_res": 0.20,
-        "camp_mreg": 25.0,
+        "camp_mreg": 25.0,  # Act 3 Venom Draught (+25% Mana Regen Rate)
         "camp_life_pct": 0.0,
         "camp_def_pct": 0.0,
-        "flask_mps": 38.0,
     },
     4: {
         "level": 54,
         "budget": 69,
         "asc_points": 4,
-        "spirit": 60,
-        "gear_attrs": (14, 28, 16),
-        "gear_life": 240.0,
-        "gear_es": 165.0,
-        "gear_ev": 640.0,
-        "gear_mreg": 55.0,
-        "dagger_base": "Phantom Kris",
-        "dag_req": (0, 57, 40),
-        "phys": (14.0, 43.0),
-        "cold": (25.0, 39.0),
-        "fire": (22.0, 34.0),
-        "light": (0.0, 0.0),
-        "aps": 1.75 * 1.14,
-        "crit": 15.0,
-        "lucky_ambush": False,
-        "extra_dark": 12,
+        "quest_spirit": 60,
         "sa_lv": 13,
         "n_supports": 4,
-        "has_eclipse": False,
-        "has_whispers": True,
-        "has_wind_dancer": True,
-        "has_grim_bargain": False,
         "mon_ele_res": 0.25,
         "camp_mreg": 25.0,
         "camp_life_pct": 0.0,
-        "camp_def_pct": 30.0,
-        "flask_mps": 55.0,
+        "camp_def_pct": 30.0,  # Act 4 Kaom's lesson (+30% global defences) when karui_lesson=="kaom"
     },
     5: {
         "level": 60,
         "budget": 79,
         "asc_points": 4,
-        "spirit": 100,
-        "gear_attrs": (14, 34, 34),
-        "gear_life": 295.0,
-        "gear_es": 230.0,
-        "gear_ev": 820.0,
-        "gear_mreg": 70.0,
-        "dagger_base": "Parrying Dagger",
-        "dag_req": (0, 62, 44),
-        "phys": (14.0, 49.0),
-        "cold": (33.0, 52.0),
-        "fire": (0.0, 0.0),
-        "light": (3.0, 72.0),
-        "aps": 1.80 * 1.15,
-        "crit": 15.0,
-        "lucky_ambush": False,
-        "extra_dark": 0,
+        "quest_spirit": 100,  # +40 Act 4/Interlude quest Spirit
         "sa_lv": 14,
         "n_supports": 4,
-        "has_eclipse": True,
-        "has_whispers": True,
-        "has_wind_dancer": False,
-        "has_grim_bargain": True,
         "mon_ele_res": 0.30,
         "camp_mreg": 25.0,
         "camp_life_pct": 5.0,
         "camp_def_pct": 30.0,
-        "flask_mps": 65.0,
     },
     6: {
         "level": 65,
         "budget": 88,
         "asc_points": 6,
-        "spirit": 100,
-        "gear_attrs": (15, 38, 38),
-        "gear_life": 345.0,
-        "gear_es": 310.0,
-        "gear_ev": 1020.0,
-        "gear_mreg": 85.0,
-        "dagger_base": "Cinquedea",
-        "dag_req": (0, 69, 49),
-        "phys": (15.0, 45.0),
-        "cold": (35.0, 54.0),
-        "fire": (28.0, 48.0),
-        "light": (0.0, 0.0),
-        "aps": 1.75 * 1.16,
-        "crit": 15.0,
-        "lucky_ambush": False,
-        "extra_dark": 0,
+        "quest_spirit": 100,
         "sa_lv": 15,
         "n_supports": 4,
-        "has_eclipse": True,
-        "has_whispers": True,
-        "has_wind_dancer": False,
-        "has_grim_bargain": True,
         "mon_ele_res": 0.35,
         "camp_mreg": 25.0,
         "camp_life_pct": 5.0,
         "camp_def_pct": 30.0,
-        "flask_mps": 72.0,
     },
 }
+
+# Exact Priority-1 campaign skill base Mana costs by gem level (`Data/Skills/act_int.lua` & `other.lua`)
+_CAMP_SHROUD_MANA_LV1: float = 12.0  # Kept Lv1 across campaign for 12 base Mana
+_CAMP_WHISPERS_MANA: dict[int, float] = {5: 30.0, 8: 39.0, 11: 49.0, 12: 52.0, 13: 56.0, 14: 60.0, 15: 64.0}
+_CAMP_WHISPERS_EXTRA_CHAOS_PCT: dict[int, float] = {5: 25.0, 8: 29.0, 11: 33.0, 12: 35.0, 13: 37.0, 14: 39.0, 15: 41.0}
+_CAMP_ECLIPSE_MANA: dict[int, float] = {13: 65.0, 14: 71.0, 15: 77.0}
+_CAMP_EE_MANA: dict[int, float] = {5: 7.0, 8: 11.0, 11: 15.0, 12: 17.0, 13: 19.0, 14: 21.0, 15: 23.0}
 
 # Stage-legal Shadow Assault support candidates per Act 1–6 (verified against PoE2 1.0 gem tier & ilvl drops!)
 CAMPAIGN_SA_SUPPORT_OPTIONS: dict[int, tuple[tuple[str, ...], ...]] = {
@@ -6617,39 +6506,261 @@ CAMPAIGN_SA_SUPPORT_OPTIONS: dict[int, tuple[tuple[str, ...], ...]] = {
         ("Cold Attunement", "Efficiency I"),
         ("Cold Attunement", "Rapid Attacks I"),
         ("Elemental Armament I", "Efficiency I"),
-        ("Close Combat I", "Efficiency I"),
+        ("Elemental Armament I", "Rapid Attacks I"),
     ),
     2: (
         ("Cold Attunement", "Efficiency I", "Elemental Armament II"),
-        ("Cold Attunement", "Efficiency I", "Close Combat I"),
-        ("Close Combat I", "Efficiency I", "Elemental Armament II"),
-        ("Cold Attunement", "Close Combat I", "Elemental Armament II"),
+        ("Cold Attunement", "Efficiency I", "Rapid Attacks I"),
+        ("Rapid Attacks I", "Efficiency I", "Elemental Armament II"),
+        ("Cold Attunement", "Rapid Attacks I", "Elemental Armament II"),
     ),
     3: (
         ("Ice Bite II", "Efficiency I", "Elemental Armament II"),
         ("Close Combat I", "Efficiency I", "Elemental Armament II"),
         ("Overabundance II", "Efficiency I", "Elemental Armament II"),
         ("Close Combat I", "Ice Bite II", "Elemental Armament II"),
+        ("Chaos Attunement", "Efficiency I", "Close Combat I"),
+        ("Close Combat I", "Rapid Attacks I", "Efficiency I"),
     ),
     4: (
         ("Ice Bite II", "Efficiency II", "Close Combat I", "Elemental Armament II"),
         ("Overabundance II", "Efficiency II", "Close Combat I", "Elemental Armament II"),
         ("Crescendo II", "Efficiency II", "Close Combat I", "Elemental Armament II"),
         ("Overabundance II", "Ice Bite II", "Close Combat I", "Elemental Armament II"),
+        ("Heavy Swing", "Efficiency II", "Close Combat I", "Overabundance II"),
+        ("Chaos Attunement", "Efficiency II", "Close Combat I", "Overabundance II"),
     ),
     5: (
         ("Efficiency II", "Close Combat II", "Ice Bite II", "Elemental Armament II"),
         ("Efficiency II", "Close Combat II", "Overabundance II", "Elemental Armament II"),
         ("Efficiency II", "Close Combat II", "Crescendo II", "Elemental Armament II"),
         ("Close Combat II", "Overabundance II", "Ice Bite II", "Elemental Armament II"),
+        ("Efficiency II", "Close Combat II", "Heavy Swing", "Overabundance II"),
+        ("Efficiency II", "Close Combat II", "Chaos Attunement", "Overabundance II"),
     ),
     6: (
         ("Efficiency II", "Close Combat II", "Ice Bite II", "Elemental Armament II"),
         ("Efficiency II", "Close Combat II", "Overabundance II", "Elemental Armament II"),
         ("Efficiency II", "Close Combat II", "Crescendo II", "Elemental Armament II"),
         ("Close Combat II", "Overabundance II", "Ice Bite II", "Elemental Armament II"),
+        ("Efficiency II", "Close Combat II", "Heavy Swing", "Overabundance II"),
+        ("Efficiency II", "Close Combat II", "Chaos Attunement", "Overabundance II"),
     ),
 }
+
+
+def resolve_campaign_skill_bar_config(
+    stage_num: int,
+    *,
+    sa_supports: Sequence[str] | None = None,
+    herald_mode: Literal["ice", "thunder", "ash", "none"] = "ice",
+    use_wind_dancer: bool | None = None,
+    use_ghost_dance: bool = False,
+    clarity_tier: int = 0,
+    use_whispers: bool | None = None,
+    use_eclipse: bool | None = None,
+    asc_nodes: Sequence[str] = (),
+    spirit_avail: int = 30,
+) -> dict | None:
+    """Resolve canonical Act-legal skill bar, Spirit budget, and exact skill costs/cooldowns (shared 1-to-1 with builder)."""
+    if stage_num not in CAMPAIGN_STAGE_CONFIG:
+        return None
+    cfg = CAMPAIGN_STAGE_CONFIG[stage_num]
+    lv = int(cfg["level"])
+    sa_lv = int(cfg["sa_lv"])
+    n_sa_sups = int(cfg["n_supports"])
+    meta = gm.load_all_gem_meta()
+
+    # Exact Priority-1 unlock checks:
+    # - Shadow Assault: req_lv=14 (Act 1+)
+    # - Shroud: req_lv=1 (Act 1+)
+    # - Whispers of the Damned: req_lv=14 (Act 1+; default active Act 2+)
+    # - Eclipse: req_lv=52, min_level=13 (Act 4 Lv54+ legal; default active Act 5+)
+    # - Herald of Ice/Thunder/Ash, Wind Dancer, Ghost Dance: req_lv=10 (Act 1+)
+    eff_whispers = (stage_num >= 2) if use_whispers is None else bool(use_whispers)
+    eff_eclipse = (stage_num >= 5) if use_eclipse is None else bool(use_eclipse)
+    if eff_eclipse and lv < 52:
+        return None  # Guard: Eclipse requires Lv52 (Tier 13) -> illegal in Acts 1-3!
+
+    eff_herald = herald_mode if herald_mode in ("ice", "thunder", "ash", "none") else "ice"
+    eff_wd = (stage_num in (3, 4)) if use_wind_dancer is None else bool(use_wind_dancer)
+    eff_gd = bool(use_ghost_dance)
+    eff_cl = int(clarity_tier)
+    if eff_cl not in (0, 1, 2):
+        return None
+    if eff_cl == 2 and stage_num < 4:
+        return None  # Clarity II is Tier 4 support (Act 4+)
+
+    # Spirit budget accounting (exact 30 Spirit per persistent skill, 10 Clarity I, 20 Clarity II)
+    n_spirit_hosts = (1 if eff_herald != "none" else 0) + (1 if eff_wd else 0) + (1 if eff_gd else 0)
+    if eff_cl > 0 and n_spirit_hosts == 0:
+        return None  # Clarity MUST be hosted on an active persistent Spirit skill
+    spirit_used = 30 * n_spirit_hosts + (10 if eff_cl == 1 else (20 if eff_cl == 2 else 0))
+    if spirit_used > int(spirit_avail):
+        return None
+
+    # Validate Shadow Assault supports (count, existence, tier-legality, uniqueness, categories)
+    sups = tuple(sa_supports) if sa_supports is not None else CAMPAIGN_SA_SUPPORT_OPTIONS[stage_num][0]
+    if len(sups) != n_sa_sups or len(set(sups)) != len(sups):
+        return None
+    max_sup_tier_by_act = {1: 1, 2: 2, 3: 4, 4: 4, 5: 5, 6: 5}[stage_num]
+    sa_seen_cats: set[str] = set()
+    for sn in sups:
+        m = meta.get(sn)
+        if m is None or not m.is_support:
+            return None
+        if m.tier is not None and int(m.tier) > max_sup_tier_by_act:
+            return None
+        for cat in m.categories:
+            if cat in sa_seen_cats:
+                return None
+            sa_seen_cats.add(cat)
+
+    # Build canonical skill bar entries `(skill_name, supports_list, gem_lv, note)`
+    eff_sup = "Efficiency I" if stage_num <= 3 else "Efficiency II"
+    mag_sup = "Magnified Area I" if stage_num <= 2 else "Magnified Area II"
+    shroud_sups = ["Conceal", eff_sup] + (["Second Wind II"] if stage_num >= 4 else [])
+    whisp_sups = (
+        ["Efficiency I", "Tireless"]
+        if stage_num <= 2
+        else (["Cooldown Recovery I", "Efficiency I"] if stage_num == 3 else ["Cooldown Recovery II", "Efficiency II"])
+    )
+    ecl_sups = ["Glorious Carnage", "Efficiency II"]
+
+    entries: list[tuple[str, list[str], int, str]] = []
+    if stage_num == 1:
+        entries.append(
+            (
+                "Dagger Stab",
+                ["Rapid Attacks I", "Cold Attunement"],
+                1,
+                "<orange>{0-MANA FILLER (Lv1+):} Dual-wield basic attack — hold on stragglers and bosses if saving Mana.",
+            )
+        )
+    entries.append(
+        (
+            "Shadow Assault",
+            list(sups),
+            sa_lv,
+            f"<orange>{{MAIN SKILL (Act {stage_num}):}} {' + '.join(sups)}.",
+        )
+    )
+    entries.append(
+        (
+            "Shroud",
+            list(shroud_sups),
+            1,
+            "<rgb(110, 195, 255)>{KEEP AT LV1 (12 base Mana, Resets on Kill):} Dashes in, enters Stealth (+10 Darkness) & spawns a Shade.",
+        )
+    )
+    if eff_whispers:
+        entries.append(
+            (
+                "Whispers of the Damned",
+                list(whisp_sups),
+                sa_lv,
+                "<orange>{BOSS BUFF:} Cast inside Stealth before Shadow Assault for Extra Chaos damage on Empowered strikes.",
+            )
+        )
+    if eff_eclipse:
+        entries.append(
+            (
+                "Eclipse",
+                list(ecl_sups),
+                max(13, sa_lv),
+                "<orange>{BOSS BURST (Lv52+):} Glorious Carnage + Efficiency II — converts Glory into sustained Ambush strikes.",
+            )
+        )
+
+    # Persistent Spirit skills (attach Clarity I/II to first active persistent skill!)
+    clarity_attached = False
+    cl_name = "Clarity I" if eff_cl == 1 else ("Clarity II" if eff_cl == 2 else None)
+    if eff_herald != "none":
+        h_name = {"ice": "Herald of Ice", "thunder": "Herald of Thunder", "ash": "Herald of Ash"}[eff_herald]
+        h_sups = [mag_sup]
+        if stage_num >= 2:
+            h_sups.append("Elemental Armament II")
+        elif eff_herald == "ice":
+            h_sups.append("Cold Attunement")
+        if cl_name and not clarity_attached:
+            h_sups.append(cl_name)
+            clarity_attached = True
+        # Match builder.skill_level_cap: pure-Str/Dex Heralds kept at Lv4 (min level, 21 Str/Dex) during campaign
+        h_lv = 4 if eff_herald in ("ash", "thunder") else min(sa_lv, 15)
+        entries.append((h_name, h_sups, h_lv, f"<green>{{30 SPIRIT:}} Pack clear detonation ({h_name})."))
+    if eff_wd:
+        wd_sups = ["Pin"] if stage_num >= 3 else []
+        if cl_name and not clarity_attached:
+            wd_sups.append(cl_name)
+            clarity_attached = True
+        entries.append(
+            ("Wind Dancer", wd_sups, min(12, sa_lv), "<green>{30 SPIRIT:} Up to 30% more Evasion at 3 stages.")
+        )
+    if eff_gd:
+        gd_sups = []
+        if cl_name and not clarity_attached:
+            gd_sups.append(cl_name)
+            clarity_attached = True
+        entries.append(
+            ("Ghost Dance", gd_sups, min(12, sa_lv), "<green>{30 SPIRIT:} Recovers ES based on Evasion when Hit.")
+        )
+
+    use_unbound = "64031" in asc_nodes
+    use_ee = "52448" in asc_nodes
+    if use_unbound:
+        u_sups = ["Cooldown Recovery I"] if stage_num <= 3 else ["Cooldown Recovery II"]
+        entries.append(("Unbound Avatar", u_sups, sa_lv, "<orange>{ASCENDANCY BURST:} +40% more Elemental Damage."))
+    if use_ee:
+        ee_sups = ["Elemental Armament II", eff_sup] if stage_num >= 2 else [eff_sup]
+        entries.append(
+            ("Elemental Expression", ee_sups, sa_lv, "<orange>{ASCENDANCY TRIGGER:} Triggered on Melee Crit.")
+        )
+
+    # Compute exact gem & support attribute requirements across the entire exported bar
+    req_s = req_d = req_i = 0
+    sup_s = sup_d = sup_i = 0
+    for sk_name, sk_sups, sk_lv, _ in entries:
+        sm = meta.get(sk_name)
+        if sm is not None and sm.level_table:
+            clv = max(min(sm.level_table.keys()), min(max(sm.level_table.keys()), int(sk_lv)))
+            lr = sm.level_table.get(clv)
+            if lr is not None:
+                req_s = max(req_s, int(lr.req_str))
+                req_d = max(req_d, int(lr.req_dex))
+                req_i = max(req_i, int(lr.req_int))
+        for sn in sk_sups:
+            m = meta.get(sn)
+            if m is not None and m.is_support:
+                sup_s += int(m.support_req_str)
+                sup_d += int(m.support_req_dex)
+                sup_i += int(m.support_req_int)
+    req_s = max(req_s, sup_s)
+    req_d = max(req_d, sup_d)
+    req_i = max(req_i, sup_i)
+
+    return {
+        "stage": stage_num,
+        "level": lv,
+        "sa_lv": sa_lv,
+        "sa_supports": list(sups),
+        "herald_mode": eff_herald,
+        "use_wind_dancer": eff_wd,
+        "use_ghost_dance": eff_gd,
+        "clarity_tier": eff_cl,
+        "has_whispers": eff_whispers,
+        "has_eclipse": eff_eclipse,
+        "use_unbound": use_unbound,
+        "use_ee": use_ee,
+        "shroud_supports": shroud_sups,
+        "whispers_supports": whisp_sups,
+        "eclipse_supports": ecl_sups,
+        "spirit_used": spirit_used,
+        "spirit_avail": int(spirit_avail),
+        "gem_req_s": req_s,
+        "gem_req_d": req_d,
+        "gem_req_i": req_i,
+        "skill_entries": entries,
+    }
 
 
 def eval_campaign_stage_build(
@@ -6661,11 +6772,25 @@ def eval_campaign_stage_build(
     travel_map: Mapping[str, str] | None = None,
     karui_lesson: Literal["rakiata", "kaom"] = "kaom",
     campaign_jewel_mod: tuple[str, float] = ("es_pct", 15.0),
+    dagger_base: str | None = None,
+    weapon_style: Literal["ele", "phys"] = "ele",
+    amulet_base: str | None = None,
+    accessory_profile: str = "attr_life",
+    herald_mode: Literal["ice", "thunder", "ash", "none"] = "ice",
+    use_wind_dancer: bool | None = None,
+    use_ghost_dance: bool = False,
+    clarity_tier: int = 0,
+    use_whispers: bool | None = None,
+    use_eclipse: bool | None = None,
+    enforce_sustain: bool = False,
 ) -> dict | None:
-    """Evaluate a single Campaign Act 1–6 build on stage-legal gear, skills, supports, monsters, and 1-mod jewels.
+    """Evaluate a Campaign Act 1–6 build on REAL exportable ``LiteralItem`` gear, legal skill bar, and separate Boss & Clear timelines.
 
-    Provides an objective per-stage score balancing Act-appropriate Boss DPS, Clear DPS (including Herald of Ice),
-    Mana sustain, and Life+ES survivability so Acts 1–6 can be optimized individually instead of truncated from Early.
+    Eliminates synthetic gear configs, ``clear = boss * scalar``, and ``mana_spend = sa_cost * aps + 3``.
+    Every cast (Shadow Assault, Shroud, Whispers, Eclipse, Elemental Expression) pays its exact Priority-1
+    staged mana cost; Boss sustain uses a finite Act Mana Flask (7 uses over 25s) while Clear uses a separate
+    pack-by-pack simulation (6 packs x 5 Act-level monsters) with travel speed, AoE coverage, Herald triggers,
+    and per-hit physical mana leech.
     """
     if stage_num not in CAMPAIGN_STAGE_CONFIG:
         raise ValueError(f"Unknown campaign stage_num {stage_num!r}")
@@ -6675,7 +6800,7 @@ def eval_campaign_stage_build(
     if len(all_nodes) > int(cfg["budget"]):
         return None
 
-    # Default / candidate ascendancy nodes (must satisfy validate_ascendancy_tree for stage's asc_points)
+    # Validate ascendancy tree against exact Act ascendancy point budget
     default_asc_by_stage: dict[int, list[str]] = {
         1: [],
         2: ["9994", "25434", "23587"],
@@ -6695,69 +6820,51 @@ def eval_campaign_stage_build(
     use_sunder = "63713" in eff_asc
     use_unbound = "64031" in eff_asc
     use_ee = "52448" in eff_asc
+    use_grace = "8143" in eff_asc
     use_protect = "65173" in eff_asc
     use_meditate = "12876" in eff_asc
 
-    sups = tuple(sa_supports) if sa_supports is not None else CAMPAIGN_SA_SUPPORT_OPTIONS[stage_num][0]
-    meta = gm.load_all_gem_meta()
-    # Validate all supports exist & compute exact support costs / attr reqs
-    sup_req_s = sup_req_d = sup_req_i = 0
-    for sn in sups:
-        m = meta.get(sn)
-        if m is None or not m.is_support:
-            return None
-        sup_req_s += m.support_req_str
-        sup_req_d += m.support_req_dex
-        sup_req_i += m.support_req_int
-    # Include baseline campaign utility gem support reqs (Shroud, Herald of Ice, Whispers, Wind Dancer, Eclipse)
-    util_sups: list[str] = [
-        "Conceal",
-        "Efficiency I" if stage_num <= 3 else "Efficiency II",
-        "Magnified Area I" if stage_num <= 2 else "Magnified Area II",
-    ]
-    if stage_num == 1:
-        util_sups.extend(["Cold Attunement", "Rapid Attacks I"])
-    elif stage_num == 2:
-        util_sups.extend(["Elemental Armament II", "Efficiency I", "Tireless"])
-    elif stage_num == 3:
-        util_sups.extend(["Elemental Armament II", "Cooldown Recovery I", "Efficiency I", "Pin"])
-    elif stage_num == 4:
-        util_sups.extend(
-            [
-                "Second Wind II",
-                "Cooldown Recovery II",
-                "Efficiency II",
-                "Elemental Armament II",
-                "Cold Attunement",
-                "Pin",
-            ]
-        )
-    else:
-        util_sups.extend(
-            [
-                "Glorious Carnage",
-                "Efficiency II",
-                "Cooldown Recovery II",
-                "Efficiency II",
-                "Elemental Armament II",
-                "Cold Attunement",
-            ]
-        )
-    for sn in util_sups:
-        m = meta.get(sn)
-        if m is not None:
-            sup_req_s += m.support_req_str
-            sup_req_d += m.support_req_dex
-            sup_req_i += m.support_req_int
+    # 1. Build REAL exportable campaign LiteralItem gear & aggregate exact stats
+    camp_items, gear_meta = dit.build_campaign_dagger_loadout(
+        stage_num,
+        dagger_base=dagger_base,
+        weapon_style=weapon_style,
+        amulet_base=amulet_base,
+        accessory_profile=accessory_profile,
+    )
+    g_raw = dit.aggregate_campaign_loadout(camp_items, lead_me_through_grace=use_grace)
+    g = dict(g_raw["global"])
+    mh = dict(g_raw["mh_local"])
+    oh = dict(g_raw["oh_local"])
+    flask_meta = dict(gear_meta["flask"])
 
-    sa_lv = int(cfg["sa_lv"])
-    dag_rs, dag_rd, dag_ri = cfg["dag_req"]
-    wd_req_d = gm.GEM_SINGLE_ATTR[min(12, sa_lv)] if cfg["has_wind_dancer"] else 0
-    req_s = max(dag_rs, sup_req_s)
-    req_d = max(dag_rd, gm.GEM_DUAL_ATTR[sa_lv], wd_req_d, sup_req_d)
-    req_i = max(dag_ri, gm.GEM_DUAL_ATTR[sa_lv], sup_req_i)
+    # 2. Resolve exact Spirit & canonical Act-legal skill bar (shared 1-to-1 with builder.stage_skill_bar!)
+    spirit_avail = int(cfg["quest_spirit"]) + int(g_raw["equipment_spirit"]) + int(g_raw["grace_body_spirit"])
+    bar_cfg = resolve_campaign_skill_bar_config(
+        stage_num,
+        sa_supports=sa_supports,
+        herald_mode=herald_mode,
+        use_wind_dancer=use_wind_dancer,
+        use_ghost_dance=use_ghost_dance,
+        clarity_tier=clarity_tier,
+        use_whispers=use_whispers,
+        use_eclipse=use_eclipse,
+        asc_nodes=eff_asc,
+        spirit_avail=spirit_avail,
+    )
+    if bar_cfg is None:
+        return None
 
-    # Aggregate passive + ascendancy + Act 2–6 1-mod campaign jewels
+    sa_lv = int(bar_cfg["sa_lv"])
+    sups = tuple(bar_cfg["sa_supports"])
+    eff_herald = str(bar_cfg["herald_mode"])
+    has_wd = bool(bar_cfg["use_wind_dancer"])
+    has_gd = bool(bar_cfg["use_ghost_dance"])
+    eff_cl = int(bar_cfg["clarity_tier"])
+    has_whispers = bool(bar_cfg["has_whispers"])
+    has_eclipse = bool(bar_cfg["has_eclipse"])
+
+    # 3. Aggregate passive + ascendancy + Act 2–6 1-mod campaign jewels
     agg: dict[str, float] = defaultdict(float)
     for k, v in _agg_asc(eff_asc).items():
         agg[k] += v
@@ -6770,15 +6877,27 @@ def eval_campaign_stage_build(
             n_jewel += 1
         for k, v in get_invoker_node_stats(nid).items():
             agg[k] += v
-    # Act 1 has no campaign jewels; Acts 2–6 can socket realistic 1-mod campaign jewels
     if stage_num >= 2 and n_jewel > 0:
         jm_k, jm_v = campaign_jewel_mod
         agg[jm_k] += float(n_jewel) * float(jm_v)
 
-    gs, gd, gi = cfg["gear_attrs"]
-    base_s = v10.BASE_STR + gs + int(agg["str"])
-    base_d = v10.BASE_DEX + gd + int(agg["dex"])
-    base_i = v10.BASE_INT + gi + int(agg["int"])
+    # 4. Exact attribute check (gem reqs + strict per-item self-equip reqs BEFORE each item's own attrs!)
+    req_s = max(int(bar_cfg["gem_req_s"]), int(g_raw["req_str"]))
+    req_d = max(int(bar_cfg["gem_req_d"]), int(g_raw["req_dex"]))
+    req_i = max(int(bar_cfg["gem_req_i"]), int(g_raw["req_int"]))
+    for sr in g_raw["slot_attr_reqs"]:
+        if int(sr["req_lv"]) > lv:
+            return None
+        if int(sr["req_str"]) > 0:
+            req_s = max(req_s, int(sr["req_str"]) + int(sr["give_str"]))
+        if int(sr["req_dex"]) > 0:
+            req_d = max(req_d, int(sr["req_dex"]) + int(sr["give_dex"]))
+        if int(sr["req_int"]) > 0:
+            req_i = max(req_i, int(sr["req_int"]) + int(sr["give_int"]))
+
+    base_s = v10.BASE_STR + round(g.get("str", 0.0)) + int(agg["str"])
+    base_d = v10.BASE_DEX + round(g.get("dex", 0.0)) + int(agg["dex"])
+    base_i = v10.BASE_INT + round(g.get("int", 0.0)) + int(agg["int"])
     str_m = 1.0 + agg["str_pct"] / 100.0
     dex_m = 1.0 + agg["dex_pct"] / 100.0
     int_m = 1.0 + agg["int_pct"] / 100.0
@@ -6800,31 +6919,47 @@ def eval_campaign_stage_build(
     if tot_str < req_s or tot_dex < req_d or tot_int < req_i:
         return None
 
-    # Campaign pools (exact core.mechanics base_stats)
+    # 5. Exact Campaign Defences & Mana Pool (from real LiteralItem stats + core.mechanics.base_stats)
     base_st = mech.base_stats(lv)
     camp_def_pct = float(cfg["camp_def_pct"]) if (stage_num >= 4 and karui_lesson == "kaom") else 0.0
-    raw_life = base_st.life + 2.0 * tot_str + float(cfg["gear_life"]) + agg["life_flat"]
+    raw_life = base_st.life + 2.0 * tot_str + g.get("flat_life", 0.0) + agg["life_flat"]
     life = max(1, int(mech.lua_round(raw_life * (1.0 + (float(cfg["camp_life_pct"]) + agg["life_pct"]) / 100.0))))
-    es_inc = agg["es_pct"] + camp_def_pct
-    es = int(mech.lua_round(float(cfg["gear_es"]) * max(0.0, 1.0 + es_inc / 100.0)))
+    base_es = float(g_raw["gear_local_es"]) + g.get("flat_es", 0.0) + agg["es_flat"]
+    eb_active = agg.get("eldritch_battery_es_to_mana", 0.0) > 0.0
+    if eb_active:
+        es = 0
+        eb_mana_add = base_es
+    else:
+        es_inc = agg["es_pct"] + camp_def_pct
+        es = int(mech.lua_round(base_es * max(0.0, 1.0 + es_inc / 100.0)))
+        eb_mana_add = 0.0
     overflow_es = int(mech.lua_round(es * 1.5)) if use_meditate else es
-    raw_mana = base_st.mana + 2.0 * tot_int + agg["mana_flat"]
+    raw_mana = base_st.mana + 2.0 * tot_int + g.get("flat_mana", 0.0) + agg["mana_flat"] + eb_mana_add
     mana = max(1, int(mech.lua_round(raw_mana * (1.0 + agg["mana_pct"] / 100.0))))
-    ev_inc = agg["evasion_pct"] + camp_def_pct + (agg.get("evasion_while_has_es", 0.0) if es > 0 else 0.0)
-    ev_mult = (1.30 if cfg["has_wind_dancer"] else 1.0) * (0.75 if use_protect else 1.0)
-    evasion = (mech.BASE_EVASION + float(cfg["gear_ev"])) * max(0.0, 1.0 + ev_inc / 100.0) * ev_mult
 
-    # Monster stats for exact Act level
-    mon_ev = float(mech.MONSTER_EVASION_TABLE[max(0, min(len(mech.MONSTER_EVASION_TABLE) - 1, lv - 1))])
-    mon_ar = float(mech.MONSTER_ARMOUR_TABLE[max(0, min(len(mech.MONSTER_ARMOUR_TABLE) - 1, lv - 1))])
-    mon_acc = float(mech.MONSTER_ACCURACY_TABLE[max(0, min(len(mech.MONSTER_ACCURACY_TABLE) - 1, lv - 1))])
+    ev_inc = agg["evasion_pct"] + camp_def_pct + (agg.get("evasion_while_has_es", 0.0) if es > 0 else 0.0)
+    ev_mult = (1.30 if has_wd else 1.0) * (0.75 if use_protect else 1.0)
+    evasion = (mech.BASE_EVASION + float(g_raw["gear_local_evasion"])) * max(0.0, 1.0 + ev_inc / 100.0) * ev_mult
+
+    # Monster stats for exact Act level (`core.mechanics` Priority-1 tables)
+    mon_idx = max(0, min(len(mech.MONSTER_EVASION_TABLE) - 1, lv - 1))
+    mon_ev = float(mech.MONSTER_EVASION_TABLE[mon_idx])
+    mon_ar = float(mech.MONSTER_ARMOUR_TABLE[mon_idx])
+    mon_acc = float(mech.MONSTER_ACCURACY_TABLE[mon_idx])
+    mon_life = float(mech.MONSTER_LIFE_TABLE[mon_idx])
+    mon_ail_thr = float(mech.MONSTER_AILMENT_THRESHOLD_TABLE[mon_idx])
+    leech_res = mech.monster_leech_resistance(lv)
     ev_chance = mech.player_evade_chance(evasion, mon_acc)
+    # Ghost Dance: recovers 5% of Evasion as ES on hit (modeled as modest effective survivability bonus)
+    gd_bonus = (0.08 * min(float(es), 0.05 * evasion)) if (has_gd and es > 0) else 0.0
+
     tot_acc = (base_st.accuracy + mech.ACCURACY_PER_DEXTERITY * tot_dex + agg["acc_flat"]) * (
         1.0 + agg["acc_pct"] / 100.0
     )
-    hit_ch = mech.player_hit_chance(tot_acc, mon_ev * 1.15)
+    hit_ch_boss = mech.player_hit_chance(tot_acc, mon_ev * 1.15)
+    hit_ch_clear = mech.player_hit_chance(tot_acc, mon_ev)
 
-    # Support effects
+    # 6. Support multipliers & exact staged skill mana costs
     sup_set = set(sups)
     has_eff2 = "Efficiency II" in sup_set
     has_eff1 = "Efficiency I" in sup_set
@@ -6837,147 +6972,679 @@ def eval_campaign_stage_build(
     has_over2 = "Overabundance II" in sup_set
     has_cresc2 = "Crescendo II" in sup_set
     has_rapid1 = "Rapid Attacks I" in sup_set
+    has_heavy = "Heavy Swing" in sup_set
+    has_chaos_att = "Chaos Attunement" in sup_set
 
-    # Attack speed & crit
-    falcon_as = compute_falcon_as_pct(tot_dex, agg)
-    as_inc = (
-        agg["attack_speed"]
-        + agg["skill_speed"]
-        + falcon_as
-        + (15.0 if has_rapid1 else 0.0)
-        + (8.0 if has_cresc2 else 0.0)
-    )
-    aps = max(0.5, float(cfg["aps"]) * max(0.2, 1.0 + as_inc / 100.0) * 1.10)
-    base_crit = float(cfg["crit"]) / 100.0
-    p_crit = min(1.0, base_crit * max(0.0, 1.0 + agg["crit_chance_inc"] / 100.0))
-    cdb = (100.0 + agg["crit_multi"]) / 100.0
-    ce = mech.effective_crit_expectation(p_crit, hit_ch, cdb, inevitable=False, accuracy_check=True)
-
-    # Damage pipeline (stage-legal campaign dagger + ascendancy + supports)
-    base_min = {
-        "physical": cfg["phys"][0],
-        "cold": cfg["cold"][0],
-        "fire": cfg["fire"][0],
-        "lightning": cfg["light"][0],
-        "chaos": 0.0,
-    }
-    base_max = {
-        "physical": cfg["phys"][1],
-        "cold": cfg["cold"][1],
-        "fire": cfg["fire"][1],
-        "lightning": cfg["light"][1],
-        "chaos": 0.0,
-    }
-    pipe = mech.resolve_damage_pipeline(
-        base_min,
-        base_max,
-        gain_from_all={
-            "cold": agg["extra_cold"] / 100.0 + (0.25 if has_cold_att else 0.0) + (0.20 if has_ib2 else 0.0),
-            "lightning": agg["extra_light"] / 100.0,
-            "fire": agg["extra_fire"] / 100.0,
-            "chaos": agg["extra_chaos"] / 100.0 + (0.12 if cfg["has_whispers"] else 0.0),
-        },
-        round_endpoints=False,
-    )
-    sa_ad = float(v10.SA_STRIKE_AD.get(sa_lv, 1.40))
-    sh_ad = float(v10.SA_DASH_AD.get(sa_lv, 0.90))
-    ele_more = (1.25 if has_ea2 else (1.18 if has_ea1 else 1.0)) * (1.18 if use_unbound else 1.0)
-    cc_more = 1.25 if has_cc2 else (1.18 if has_cc1 else 1.0)
-    inc_atk = agg["inc_attack"] + agg["inc_melee"] + agg["inc_dagger"] + agg["inc_area"]
-    mon_res = float(cfg["mon_ele_res"])
-
-    def _ele_rm(dt_k: str) -> float:
-        rm_nc = 1.0 - mech.effective_penetration_res(mon_res, agg.get("pen_ele", 0.0) / 100.0)
-        res_cr = 0.0 if use_sunder else mon_res
-        rm_cr = 1.0 - mech.effective_penetration_res(res_cr, agg.get("pen_ele", 0.0) / 100.0)
-        p_c = ce.effective_crit_chance
-        if p_c <= 0.0:
-            return rm_nc
-        nc_sh = max(0.0, 1.0 - p_c)
-        cr_sh = max(0.0, ce.damage_multiplier - nc_sh)
-        return (nc_sh * rm_nc + cr_sh * rm_cr) / max(1e-9, ce.damage_multiplier)
-
-    hit_1 = 0.0
-    for dt_k in mech.DAMAGE_TYPES:
-        lo = pipe.post_conversion_min[dt_k] + pipe.gained_min[dt_k]
-        hi = pipe.post_conversion_max[dt_k] + pipe.gained_max[dt_k]
-        if lo <= 0.0 and hi <= 0.0:
-            continue
-        avg_v = 0.5 * (lo + hi)
-        if dt_k == "physical":
-            inc_t = 1.0 + (inc_atk + agg["inc_phys"]) / 100.0
-            d_raw = avg_v * inc_t * sa_ad * cc_more
-            rm = 1.0 - mech.enemy_armour_reduction(mon_ar, max(1.0, d_raw))
-        elif dt_k == "chaos":
-            inc_t = 1.0 + (inc_atk + agg["inc_chaos"]) / 100.0
-            d_raw = avg_v * inc_t * sa_ad * cc_more
-            rm = 1.0
-        else:
-            el_key = {"cold": "inc_cold", "fire": "inc_fire", "lightning": "inc_light"}[dt_k]
-            inc_t = 1.0 + (inc_atk + agg["inc_ele"] + agg[el_key]) / 100.0
-            ca_pen = 0.50 if (has_cold_att and dt_k in ("fire", "lightning")) else 1.0
-            d_raw = avg_v * inc_t * sa_ad * cc_more * ele_more * ca_pen
-            rm = _ele_rm(dt_k)
-        hit_1 += d_raw * ce.damage_multiplier * hit_ch * rm
-
-    # Shades + Eclipse + Ambush Darkness scaling
-    max_dark = 30 + int(agg["max_darkness"]) + int(cfg["extra_dark"])
-    dark_mult = 1.0 + 0.02 * max_dark
-    shades_lim = 3 + int(agg["shade_limit"]) + (1 if has_over2 else 0)
-    # Effective avg player hits/swing (2+1+2)/3 = 1.67 normal; Eclipse adds ~25% Ambush uptime in Acts 5–6
-    ecl_boost = (0.75 + 0.25 * dark_mult) if cfg["has_eclipse"] else (0.85 + 0.15 * dark_mult)
-    shade_contrib = 1.0 + (
-        0.28 * shades_lim * (sh_ad / max(0.1, sa_ad)) * (1.0 + agg.get("shade_dmg_inc", 0.0) / 100.0)
-    )
-    ee_boost = (1.0 + 0.22 * ce.effective_crit_chance) if use_ee else 1.0
-    boss_dps = hit_1 * 1.67 * aps * ecl_boost * shade_contrib * ee_boost
-    ms_mult = max(0.5, 1.0 + agg["move_speed"] / 100.0)
-    clear_dps = boss_dps * (1.0 + 0.004 * agg["inc_aoe"]) * (0.9 + 0.25 * ms_mult)
-
-    # Campaign Mana sustain (base regen + Act 3 Clarity + campaign gear + flask budget vs SA cost)
-    sa_base_cost = float(v10.SA_MANA.get(sa_lv, 25))
+    sa_base_cost = float(v10.SA_MANA.get(sa_lv, 20))
     sup_cost_m = (
         (1.20 if (has_cc2 or has_cc1) else 1.0)
         * (1.20 if (has_ea2 or has_ea1) else 1.0)
         * (1.20 if has_cresc2 else 1.0)
+        * (1.20 if has_heavy else 1.0)
+        * (1.20 if has_chaos_att else 1.0)
     )
-    more_cost_m = 0.60 if has_eff2 else (0.70 if has_eff1 else 1.0)
+    sa_more_cost = 0.60 if has_eff2 else (0.70 if has_eff1 else 1.0)
+    cost_eff_tot = agg["mana_cost_eff"] + agg.get("cost_efficiency", 0.0)
     sa_cost = max(
         1.0,
         _pob2_staged_mana_cost(
             sa_base_cost,
             sup_cost_m,
             inc_pct=agg["mana_cost_inc"],
-            more_cost_mult=more_cost_m,
-            cost_eff_pct=agg["mana_cost_eff"] + agg.get("cost_efficiency", 0.0),
+            more_cost_mult=sa_more_cost,
+            cost_eff_pct=cost_eff_tot,
         ),
     )
-    mreg_pct = float(cfg["gear_mreg"]) + float(cfg["camp_mreg"]) + agg["mana_regen_pct"]
-    mana_rec_s = float(mana) * (mech.BASE_MANA_REGEN_PCT_PER_S / 100.0) * max(0.1, 1.0 + mreg_pct / 100.0) + float(
-        cfg["flask_mps"]
+    shroud_more_cost = 0.60 if stage_num >= 4 else 0.70
+    shroud_sup_m = 1.15 if stage_num >= 4 else 1.0  # Second Wind II (+15% cost mult) in Act 4+
+    shroud_cost = max(
+        1.0,
+        _pob2_staged_mana_cost(
+            _CAMP_SHROUD_MANA_LV1,
+            shroud_sup_m,
+            inc_pct=agg["mana_cost_inc"],
+            more_cost_mult=shroud_more_cost,
+            cost_eff_pct=cost_eff_tot,
+        ),
     )
-    mana_spend_s = sa_cost * aps + 3.0
-    sustain_ratio = mana_rec_s / max(1.0, mana_spend_s)
-    sustain_ok = sustain_ratio >= 0.90
+    whisp_base_cost = _CAMP_WHISPERS_MANA.get(sa_lv, 56.0)
+    whisp_more_cost = 0.60 if stage_num >= 4 else 0.70
+    whisp_cost = (
+        max(
+            1.0,
+            _pob2_staged_mana_cost(
+                whisp_base_cost,
+                1.0,
+                inc_pct=agg["mana_cost_inc"],
+                more_cost_mult=whisp_more_cost,
+                cost_eff_pct=cost_eff_tot,
+            ),
+        )
+        if has_whispers
+        else 0.0
+    )
+    ecl_base_cost = _CAMP_ECLIPSE_MANA.get(max(13, sa_lv), 71.0)
+    ecl_cost = (
+        max(
+            1.0,
+            _pob2_staged_mana_cost(
+                ecl_base_cost, 1.0, inc_pct=agg["mana_cost_inc"], more_cost_mult=0.60, cost_eff_pct=cost_eff_tot
+            ),
+        )
+        if has_eclipse
+        else 0.0
+    )
+    ee_base_cost = _CAMP_EE_MANA.get(sa_lv, 17.0)
+    ee_cost = (
+        max(
+            1.0,
+            _pob2_staged_mana_cost(
+                ee_base_cost,
+                1.20 if stage_num >= 2 else 1.0,
+                inc_pct=agg["mana_cost_inc"],
+                more_cost_mult=(0.60 if stage_num >= 4 else 0.70),
+                cost_eff_pct=cost_eff_tot,
+            ),
+        )
+        if use_ee
+        else 0.0
+    )
 
-    # Campaign multi-objective score: Boss DPS + Clear DPS + Survivability (Life+ES+Evasion) + Sustain + Move Speed
+    # Cooldowns (exact Priority-1 base CDs + linked CDR supports)
+    shroud_cd_s = 9.0 / (1.0 + agg["cdr"] / 100.0)
+    whisp_cdr_add = 20.0 if stage_num == 3 else (30.0 if stage_num >= 4 else 0.0)
+    whisp_cd_s = 6.0 / (1.0 + (agg["cdr"] + whisp_cdr_add) / 100.0)
+    whisp_emp_per_cast = (2.0 / 0.75) if stage_num <= 2 else 2.0  # Tireless in Act 2
+    whisp_extra_ch = _CAMP_WHISPERS_EXTRA_CHAOS_PCT.get(sa_lv, 35.0)
+    ecl_cd_s = 20.0
+    ecl_dur_s = 5.0 * (1.0 + agg["skill_dur"] / 100.0)
+    unb_cdr_add = 20.0 if stage_num <= 3 else 30.0
+    unb_cd_s = 12.0 / (1.0 + (agg["cdr"] + unb_cdr_add) / 100.0)
+    unb_dur_s = 10.0 * (1.0 + agg["skill_dur"] / 100.0)
+    shade_dur_s = 4.0 * (1.0 + agg["skill_dur"] / 100.0)
+
+    # Attack Speed (including Heavy Swing 10% less AS, Rapid Attacks I 15% more AS, Dual Wield 1.10x, Boss Presence AS)
+    falcon_as = compute_falcon_as_pct(tot_dex, agg)
+    as_inc_clear = agg["attack_speed"] + agg["skill_speed"] + falcon_as + (8.0 if has_cresc2 else 0.0)
+    as_inc_boss = as_inc_clear + agg["attack_speed_boss"]
+    as_more = (1.15 if has_rapid1 else 1.0) * (0.90 if has_heavy else 1.0) * 1.10
+    aps_boss = max(0.5, float(g_raw["weapon_aps"]) * max(0.2, 1.0 + as_inc_boss / 100.0) * as_more)
+    aps_clear = max(0.5, float(g_raw["weapon_aps"]) * max(0.2, 1.0 + as_inc_clear / 100.0) * as_more)
+
+    # Weapon average base damage (MH+OH average + global flat ele/phys from rings/gloves)
+    base_min = {
+        "physical": 0.5 * (mh["phys_min"] + oh["phys_min"]) + g.get("flat_phys_min", 0.0),
+        "cold": 0.5 * (mh["cold_min"] + oh["cold_min"]) + g.get("flat_cold_min", 0.0),
+        "fire": 0.5 * (mh["fire_min"] + oh["fire_min"]) + g.get("flat_fire_min", 0.0),
+        "lightning": 0.5 * (mh["light_min"] + oh["light_min"]) + g.get("flat_light_min", 0.0),
+        "chaos": 0.0,
+    }
+    base_max = {
+        "physical": 0.5 * (mh["phys_max"] + oh["phys_max"]) + g.get("flat_phys_max", 0.0),
+        "cold": 0.5 * (mh["cold_max"] + oh["cold_max"]) + g.get("flat_cold_max", 0.0),
+        "fire": 0.5 * (mh["fire_max"] + oh["fire_max"]) + g.get("flat_fire_max", 0.0),
+        "lightning": 0.5 * (mh["light_max"] + oh["light_max"]) + g.get("flat_light_max", 0.0),
+        "chaos": 0.0,
+    }
+    has_lunaris = bool(g_raw["has_lunaris_ambush"])
+    has_lucky_amb = bool(g_raw["has_lucky_ambush"])
+    sa_ad = float(v10.SA_STRIKE_AD.get(sa_lv, 0.90))
+    sh_ad = float(v10.SA_DASH_AD.get(sa_lv, 2.00))
+    ele_more_base = 1.25 if has_ea2 else (1.18 if has_ea1 else 1.0)
+    cc_more = 1.25 if has_cc2 else (1.18 if has_cc1 else 1.0)
+    phys_more = 1.35 if has_heavy else 1.0
+    inc_atk = agg["inc_attack"] + agg["inc_melee"] + agg["inc_dagger"] + agg["inc_area"]
+    mon_res_boss = float(cfg["mon_ele_res"])
+    mon_res_clear = max(0.0, mon_res_boss - 0.10)  # Normal monsters have lower Ele Res than Act bosses
+    base_crit = float(g_raw["weapon_crit"]) / 100.0
+    p_crit = min(1.0, base_crit * max(0.0, 1.0 + agg["crit_chance_inc"] / 100.0))
+    cdb = (100.0 + agg["crit_multi"]) / 100.0
+    ce_boss = mech.effective_crit_expectation(p_crit, hit_ch_boss, cdb, inevitable=False, accuracy_check=True)
+    ce_clear = mech.effective_crit_expectation(p_crit, hit_ch_clear, cdb, inevitable=False, accuracy_check=True)
+
+    max_dark = 30 + int(agg["max_darkness"]) + round(g.get("max_darkness", 0.0))
+    shades_lim = 3 + int(agg["shade_limit"]) + (1 if has_over2 else 0)
+
+    def _compute_single_hit(
+        *,
+        ad_mult: float,
+        is_ambush: bool,
+        is_player: bool,
+        unb_on: bool,
+        whisp_on: bool,
+        dark_stacks: int,
+        hit_ch: float,
+        ce: mech.CritExpectation,
+        mon_res: float,
+        target_ar: float,
+        apply_cc: bool = True,
+    ) -> tuple[float, float, float, float]:
+        """Return (total_hit_dmg, landed_phys_hit, landed_cold_hit, landed_light_hit)."""
+        b_min = dict(base_min)
+        b_max = dict(base_max)
+        # User-confirmed Lunaris Boosted (Moon Dagger): player main Ambush strikes ONLY, NEVER Shades!
+        conv_map = None
+        if is_player and is_ambush and has_lunaris:
+            conv_map = {"physical": {"cold": 0.50, "chaos": 0.50}}
+        pipe = mech.resolve_damage_pipeline(
+            b_min,
+            b_max,
+            skill_conv=conv_map,
+            gain_from_all={
+                "cold": agg["extra_cold"] / 100.0 + (0.25 if has_cold_att else 0.0) + (0.20 if has_ib2 else 0.0),
+                "lightning": agg["extra_light"] / 100.0,
+                "fire": agg["extra_fire"] / 100.0,
+                "chaos": (
+                    agg["extra_chaos"] / 100.0
+                    + (0.20 if has_chaos_att else 0.0)
+                    + ((whisp_extra_ch / 100.0) if (is_player and whisp_on) else 0.0)
+                ),
+            },
+            round_endpoints=False,
+        )
+        dark_m = (1.0 + 0.02 * min(max_dark, max(0, dark_stacks))) if is_ambush else 1.0
+        unb_m = 1.40 if unb_on else 1.0
+        cc_m = cc_more if apply_cc else 1.0
+        shade_m = 1.0 if is_player else (1.0 + agg.get("shade_dmg_inc", 0.0) / 100.0)
+        p_c = ce.effective_crit_chance
+        nc_w = max(0.0, 1.0 - p_c)
+        cr_w = max(0.0, p_c)
+        cr_m = 1.0 + cdb
+
+        tot = p_land = c_land = l_land = 0.0
+        for dt_k in mech.DAMAGE_TYPES:
+            lo = pipe.post_conversion_min[dt_k] + pipe.gained_min[dt_k]
+            hi = pipe.post_conversion_max[dt_k] + pipe.gained_max[dt_k]
+            if lo <= 0.0 and hi <= 0.0:
+                continue
+            # Lucky Ambush (`Engraved Knife`): E[max(U1, U2)] = lo + 2/3 * (hi - lo) on Ambush hits!
+            avg_v = (lo + (2.0 / 3.0) * (hi - lo)) if (is_ambush and has_lucky_amb) else (0.5 * (lo + hi))
+            if dt_k == "physical":
+                inc_t = 1.0 + (inc_atk + agg["inc_phys"]) / 100.0
+                d_nc = avg_v * inc_t * ad_mult * cc_m * phys_more * dark_m * shade_m
+                d_cr = d_nc * cr_m
+                rm_nc = 1.0 - mech.enemy_armour_reduction(target_ar, max(1.0, d_nc))
+                rm_cr = 1.0 - mech.enemy_armour_reduction(target_ar, max(1.0, d_cr))
+                dmg = hit_ch * (nc_w * d_nc * rm_nc + cr_w * d_cr * rm_cr)
+                p_land += dmg
+            elif dt_k == "chaos":
+                inc_t = 1.0 + (inc_atk + agg["inc_chaos"]) / 100.0
+                d_nc = avg_v * inc_t * ad_mult * cc_m * dark_m * shade_m
+                dmg = hit_ch * d_nc * ce.damage_multiplier
+            else:
+                el_key = {"cold": "inc_cold", "fire": "inc_fire", "lightning": "inc_light"}[dt_k]
+                inc_t = 1.0 + (inc_atk + agg["inc_ele"] + agg[el_key]) / 100.0
+                ca_pen = 0.50 if (has_cold_att and dt_k in ("fire", "lightning")) else 1.0
+                d_nc = avg_v * inc_t * ad_mult * cc_m * ele_more_base * unb_m * ca_pen * dark_m * shade_m
+                d_cr = d_nc * cr_m
+                rm_nc = 1.0 - mech.effective_penetration_res(mon_res, agg.get("pen_ele", 0.0) / 100.0)
+                res_cr = 0.0 if use_sunder else mon_res
+                rm_cr = 1.0 - mech.effective_penetration_res(res_cr, agg.get("pen_ele", 0.0) / 100.0)
+                dmg = hit_ch * (nc_w * d_nc * rm_nc + cr_w * d_cr * rm_cr)
+                if dt_k == "cold":
+                    c_land += dmg
+                elif dt_k == "lightning":
+                    l_land += dmg
+            tot += dmg
+        return tot, p_land, c_land, l_land
+
+    # Elemental Expression campaign trigger hit (1.0 attack: 100% phys->ele, avg 85-265% base at Lv1-20)
+    ee_ad = 0.85 + (sa_lv - 1) * (1.80 / 19.0)
+
+    def _compute_ee_hit(*, unb_on: bool, hit_ch: float, ce: mech.CritExpectation, mon_res: float) -> float:
+        if not use_ee:
+            return 0.0
+        # Average of Fiery/Icy/Arcing (100% Phys -> Ele + flat added ele, scaled by EleArm2 when stage >= 2)
+        avg_p = 0.5 * (base_min["physical"] + base_max["physical"])
+        avg_e = 0.5 * (
+            base_min["cold"]
+            + base_max["cold"]
+            + base_min["fire"]
+            + base_max["fire"]
+            + base_min["lightning"]
+            + base_max["lightning"]
+        )
+        inc_e = 1.0 + (agg["inc_attack"] + agg["inc_ele"]) / 100.0
+        ee_m = (1.25 if stage_num >= 2 else 1.0) * (1.40 if unb_on else 1.0)
+        d_nc = (avg_p + avg_e) * inc_e * ee_ad * ee_m
+        rm_nc = 1.0 - mech.effective_penetration_res(mon_res, agg.get("pen_ele", 0.0) / 100.0)
+        rm_cr = 1.0 - mech.effective_penetration_res(0.0 if use_sunder else mon_res, agg.get("pen_ele", 0.0) / 100.0)
+        p_c = ce.effective_crit_chance
+        return hit_ch * ((1.0 - p_c) * d_nc * rm_nc + p_c * d_nc * (1.0 + cdb) * rm_cr)
+
+    # Mana regen & Leech & Flask rates
+    cl_mreg_add = 25.0 if eff_cl == 1 else (40.0 if eff_cl == 2 else 0.0)
+    mreg_base_pct = g.get("mana_regen_pct", 0.0) + float(cfg["camp_mreg"]) + cl_mreg_add + agg["mana_regen_pct"]
+    mreg_not_low_pct = agg.get("mreg_not_low_mana", 0.0)
+    mreg_full_s = (
+        float(mana)
+        * (mech.BASE_MANA_REGEN_PCT_PER_S / 100.0)
+        * max(0.1, 1.0 + (mreg_base_pct + mreg_not_low_pct) / 100.0)
+    )
+    mreg_low_s = float(mana) * (mech.BASE_MANA_REGEN_PCT_PER_S / 100.0) * max(0.1, 1.0 + mreg_base_pct / 100.0)
+    leech_frac = (g.get("mana_leech_phys_pct", 0.0) + agg.get("mana_leech_phys_pct", 0.0)) / 100.0
+    leech_amt_m = 1.0 + agg.get("leech_amount_pct", 0.0) / 100.0
+    flask_rec_m = 1.0 + (g.get("flask_mana_rec_inc", 0.0) + agg.get("flask_mana_rec_inc", 0.0)) / 100.0
+    flask_dur_s = float(flask_meta["duration_s"])
+    flask_mps = (float(flask_meta["mana_amount"]) * flask_rec_m) / max(0.5, flask_dur_s)
+    flask_max_uses = int(flask_meta["charges_max"]) // int(flask_meta["charges_used"])  # 7 uses!
+
+    # 7. Event-driven BOSS Timeline (T = 25.0s, finite 7 Mana Flask uses, every cast & trigger paid!)
+    boss_T = 25.0
+    dt_boss = 1.0 / aps_boss
+    t_now = 0.0
+    mana_cur = float(mana)
+    boss_min_mana = mana_cur
+    boss_oom = 0
+    boss_dmg = 0.0
+    boss_paid: dict[str, int] = defaultdict(int)
+    boss_failed: dict[str, int] = defaultdict(int)
+    boss_spend_tot = 0.0
+    boss_leech_tot = 0.0
+    boss_rec_tot = 0.0
+    flask_uses = 0
+    flask_end_t = -1.0
+    shroud_ready_t = 0.0
+    whisp_ready_t = 0.0
+    ecl_ready_t = 0.0
+    ecl_end_t = -1.0
+    unb_ready_t = 0.0
+    unb_end_t = -1.0
+    ee_ready_t = 0.0
+    shades_exp: list[float] = []
+    dark_cur = min(max_dark, 10)  # Opener Shroud grants +10 Darkness
+    whisp_emp_rem = 0.0
+    combo_idx = 0
+    leech_insts: list[tuple[float, float]] = []  # (expire_t, rate_mps)
+
+    def _adv_mana(
+        cur_t: float,
+        dt: float,
+        m_c: float,
+        f_end: float,
+        f_uses: int,
+        l_insts: list[tuple[float, float]],
+        finite_flask: bool,
+    ) -> tuple[float, float, int, float, float]:
+        """Advance mana ledger by dt seconds with dynamic low-mana regen, active leech instances, and Mana Flask."""
+        if dt <= 0.0:
+            return m_c, f_end, f_uses, 0.0, 0.0
+        # Trigger mana flask when below 70% mana and flask not currently running
+        if m_c < 0.70 * mana and cur_t >= f_end and (not finite_flask or f_uses < flask_max_uses):
+            f_end = cur_t + flask_dur_s
+            f_uses += 1
+        fl_dt = max(0.0, min(cur_t + dt, f_end) - cur_t)
+        # Dynamic Chakra of Thought low-mana check (<= 35% max mana drops conditional regen)
+        reg_r = mreg_full_s if m_c > 0.35 * mana else mreg_low_s
+        # Active leech instances
+        l_gain = 0.0
+        keep: list[tuple[float, float]] = []
+        for exp_t, l_r in l_insts:
+            if exp_t > cur_t:
+                ov = min(cur_t + dt, exp_t) - cur_t
+                l_gain += l_r * max(0.0, ov)
+                if exp_t > cur_t + dt:
+                    keep.append((exp_t, l_r))
+        l_insts[:] = keep
+        rec_gain = reg_r * dt + flask_mps * fl_dt + l_gain
+        m_new = min(float(mana), m_c + rec_gain)
+        return m_new, f_end, f_uses, rec_gain, l_gain
+
+    while t_now < boss_T - 1e-9:
+        shades_exp = [et for et in shades_exp if et > t_now]
+        # Activate Unbound Avatar off cooldown (0 mana)
+        if use_unbound and t_now >= unb_ready_t:
+            unb_end_t = t_now + unb_dur_s
+            unb_ready_t = unb_end_t + unb_cd_s
+        unb_on = t_now < unb_end_t
+
+        # Cast Shroud off cooldown (grants +10 Darkness + 1 Shade + Ambush)
+        ambush_now = t_now < ecl_end_t
+        if t_now >= shroud_ready_t:
+            if mana_cur >= shroud_cost:
+                mana_cur -= shroud_cost
+                boss_spend_tot += shroud_cost
+                boss_paid["shroud"] += 1
+                shroud_ready_t = t_now + shroud_cd_s
+                dark_cur = min(max_dark, dark_cur + 10)
+                shades_exp.append(t_now + shade_dur_s)
+                if len(shades_exp) > shades_lim:
+                    shades_exp = shades_exp[-shades_lim:]
+                ambush_now = True
+            else:
+                boss_oom += 1
+                boss_failed["shroud"] += 1
+                shroud_ready_t = t_now + 1.0
+
+        # Cast Whispers of the Damned off cooldown (Act 2+, or Act 1 if enabled)
+        if has_whispers and t_now >= whisp_ready_t:
+            if mana_cur >= whisp_cost:
+                mana_cur -= whisp_cost
+                boss_spend_tot += whisp_cost
+                boss_paid["whispers"] += 1
+                whisp_ready_t = t_now + whisp_cd_s
+                whisp_emp_rem = whisp_emp_per_cast
+            else:
+                boss_oom += 1
+                boss_failed["whispers"] += 1
+                whisp_ready_t = t_now + 1.0
+
+        # Cast Eclipse off cooldown (Lv52+ only!)
+        if has_eclipse and t_now >= ecl_ready_t:
+            if mana_cur >= ecl_cost:
+                mana_cur -= ecl_cost
+                boss_spend_tot += ecl_cost
+                boss_paid["eclipse"] += 1
+                ecl_end_t = t_now + ecl_dur_s
+                ecl_ready_t = ecl_end_t + ecl_cd_s
+                ambush_now = True
+            else:
+                boss_oom += 1
+                boss_failed["eclipse"] += 1
+                ecl_ready_t = t_now + 1.0
+
+        # Cast Shadow Assault (3-hit combo: 2 hits, 1 hit, 2 Final Strike hits)
+        if mana_cur >= sa_cost:
+            mana_cur -= sa_cost
+            boss_spend_tot += sa_cost
+            boss_paid["shadow_assault"] += 1
+            n_hits = (2, 1, 2)[combo_idx % 3]
+            combo_idx += 1
+            whisp_on = whisp_emp_rem > 0.0
+            if whisp_on:
+                whisp_emp_rem = max(0.0, whisp_emp_rem - 1.0)
+            p1_dmg, p1_phys, _, _ = _compute_single_hit(
+                ad_mult=sa_ad,
+                is_ambush=ambush_now,
+                is_player=True,
+                unb_on=unb_on,
+                whisp_on=whisp_on,
+                dark_stacks=dark_cur,
+                hit_ch=hit_ch_boss,
+                ce=ce_boss,
+                mon_res=mon_res_boss,
+                target_ar=mon_ar,
+            )
+            boss_dmg += n_hits * p1_dmg
+            # Per-hit physical mana leech (fractional leech_frac, post-mit phys, 40K cap!)
+            if leech_frac > 0.0 and p1_phys > 0.0:
+                landed_p = p1_phys / max(1e-9, hit_ch_boss)
+                per_hit_l = min(40000.0, landed_p * leech_frac * (1.0 - leech_res) * leech_amt_m)
+                for _ in range(n_hits):
+                    if per_hit_l > 0.0:
+                        leech_insts.append((t_now + 1.0, per_hit_l * hit_ch_boss))
+            # Active Shades dash damage (NEVER Lunaris Boosted!)
+            n_sh = len(shades_exp)
+            if n_sh > 0:
+                s1_dmg, _, _, _ = _compute_single_hit(
+                    ad_mult=sh_ad,
+                    is_ambush=ambush_now,
+                    is_player=False,
+                    unb_on=unb_on,
+                    whisp_on=False,
+                    dark_stacks=dark_cur,
+                    hit_ch=hit_ch_boss,
+                    ce=ce_boss,
+                    mon_res=mon_res_boss,
+                    target_ar=mon_ar,
+                    apply_cc=False,
+                )
+                # Shades execute 1 dash per full 3-step combo cycle (~0.33 per player attack)
+                boss_dmg += 0.35 * n_sh * s1_dmg
+            # Paid Elemental Expression trigger on Melee Crit (0.25s CD)
+            if use_ee and t_now >= ee_ready_t:
+                p_any_crit = 1.0 - (1.0 - ce_boss.effective_crit_chance) ** n_hits
+                if p_any_crit > 0.0:
+                    exp_ee_cost = ee_cost * p_any_crit
+                    if mana_cur >= ee_cost:
+                        mana_cur -= exp_ee_cost
+                        boss_spend_tot += exp_ee_cost
+                        boss_paid["elemental_expression"] += 1
+                        boss_dmg += p_any_crit * _compute_ee_hit(
+                            unb_on=unb_on, hit_ch=hit_ch_boss, ce=ce_boss, mon_res=mon_res_boss
+                        )
+                        ee_ready_t = t_now + 0.25
+                    else:
+                        boss_oom += 1
+                        boss_failed["elemental_expression"] += 1
+        else:
+            boss_oom += 1
+            boss_failed["shadow_assault"] += 1
+
+        boss_min_mana = min(boss_min_mana, mana_cur)
+        step_dt = min(dt_boss, boss_T - t_now)
+        mana_cur, flask_end_t, flask_uses, r_g, l_g = _adv_mana(
+            t_now, step_dt, mana_cur, flask_end_t, flask_uses, leech_insts, finite_flask=True
+        )
+        boss_rec_tot += r_g
+        boss_leech_tot += l_g
+        t_now += step_dt
+
+    boss_dps = boss_dmg / boss_T
+    boss_min_mana_pct = 100.0 * boss_min_mana / max(1.0, float(mana))
+
+    # 8. Separate Event-Driven PACK / CLEAR Simulation (6 packs x 5 Act-level normal monsters, 14.0m travel)
+    n_packs = 6
+    pack_size = 5
+    pack_dist_m = 14.0
+    ms_mult = max(0.5, 1.0 + (g.get("move_speed", 0.0) + agg["move_speed"]) / 100.0)
+    t_travel = pack_dist_m / (4.0 * ms_mult)
+    aoe_targets = min(float(pack_size), max(1.0, 2.2 * math.sqrt(max(0.25, 1.0 + agg["inc_aoe"] / 100.0))))
+    dt_clear = 1.0 / aps_clear
+
+    cl_t = 0.0
+    cl_mana = float(mana)
+    cl_min_mana = cl_mana
+    cl_oom = 0
+    cl_spend = 0.0
+    cl_leech_tot = 0.0
+    cl_rec_tot = 0.0
+    cl_fl_end = -1.0
+    cl_fl_uses = 0
+    cl_leech: list[tuple[float, float]] = []
+    cl_paid: dict[str, int] = defaultdict(int)
+    cl_failed: dict[str, int] = defaultdict(int)
+    total_pack_hp = float(n_packs * pack_size) * mon_life
+
+    # Pre-compute clear single-hit & Herald damage
+    cl_p_amb, cl_p_phys, cl_p_cold, cl_p_light = _compute_single_hit(
+        ad_mult=sa_ad,
+        is_ambush=True,
+        is_player=True,
+        unb_on=False,
+        whisp_on=False,
+        dark_stacks=10,
+        hit_ch=hit_ch_clear,
+        ce=ce_clear,
+        mon_res=mon_res_clear,
+        target_ar=mon_ar * 0.75,
+    )
+    cl_p_norm, cl_pn_phys, cl_pn_cold, cl_pn_light = _compute_single_hit(
+        ad_mult=sa_ad,
+        is_ambush=False,
+        is_player=True,
+        unb_on=False,
+        whisp_on=False,
+        dark_stacks=0,
+        hit_ch=hit_ch_clear,
+        ce=ce_clear,
+        mon_res=mon_res_clear,
+        target_ar=mon_ar * 0.75,
+    )
+    cl_sh_dmg, _, _, _ = _compute_single_hit(
+        ad_mult=sh_ad,
+        is_ambush=False,
+        is_player=False,
+        unb_on=False,
+        whisp_on=False,
+        dark_stacks=0,
+        hit_ch=hit_ch_clear,
+        ce=ce_clear,
+        mon_res=mon_res_clear,
+        target_ar=mon_ar * 0.75,
+        apply_cc=False,
+    )
+    # Herald clear contribution (ONLY if Spirit-paid AND trigger condition met!)
+    herald_pack_bonus = 0.0
+    if eff_herald == "ice":
+        # Cold freeze chance on normal pack monster vs MONSTER_AILMENT_THRESHOLD_TABLE
+        freeze_buildup = (cl_p_cold + cl_pn_cold) * (1.0 + agg.get("freeze_buildup", 0.0) / 100.0)
+        p_freeze = min(1.0, max(0.0, freeze_buildup / max(1.0, mon_ail_thr * 0.65)))
+        hoi_ad = 0.65 + (sa_lv - 1) * (1.15 / 19.0)
+        hoi_hit = (
+            0.5
+            * (base_min["physical"] + base_max["physical"] + base_min["cold"] + base_max["cold"])
+            * hoi_ad
+            * (1.0 + (agg["inc_attack"] + agg["inc_ele"] + agg["inc_cold"] + agg["inc_area"]) / 100.0)
+            * (1.25 if stage_num >= 2 else 1.0)
+            * (1.0 - mon_res_clear)
+        )
+        # Shatter hits neighboring pack monsters when a frozen enemy dies (never self-chains!)
+        herald_pack_bonus = p_freeze * hoi_hit * min(float(pack_size - 1), aoe_targets)
+    elif eff_herald == "thunder":
+        p_shock = min(1.0, max(0.0, (cl_p_light + cl_pn_light) / max(1.0, mon_ail_thr * 0.50)))
+        hot_ad = 0.55 + (sa_lv - 1) * (0.95 / 19.0)
+        hot_hit = (
+            0.5
+            * (base_min["physical"] + base_max["physical"] + base_min["lightning"] + base_max["lightning"])
+            * hot_ad
+            * (1.0 + (agg["inc_attack"] + agg["inc_ele"] + agg["inc_light"]) / 100.0)
+            * (1.25 if stage_num >= 2 else 1.0)
+            * (1.0 - mon_res_clear)
+        )
+        herald_pack_bonus = p_shock * 3.0 * hot_hit
+    elif eff_herald == "ash":
+        # Overkill burn equal to 20% of overkill damage across nearby targets
+        herald_pack_bonus = 0.20 * max(0.0, cl_p_amb * 2.0 - mon_life) * min(float(pack_size - 1), aoe_targets)
+
+    cl_ee_hit = _compute_ee_hit(unb_on=False, hit_ch=hit_ch_clear, ce=ce_clear, mon_res=mon_res_clear)
+    for _pk in range(n_packs):
+        # Travel between packs (mana regens cleanly!)
+        cl_mana, cl_fl_end, cl_fl_uses, rg, lg = _adv_mana(
+            cl_t, t_travel, cl_mana, cl_fl_end, cl_fl_uses, cl_leech, finite_flask=False
+        )
+        cl_rec_tot += rg
+        cl_leech_tot += lg
+        cl_t += t_travel
+
+        pack_hp_rem = float(pack_size) * mon_life
+        # Opener Shroud (resets on kill outside Stealth!)
+        used_shroud = False
+        if cl_mana >= shroud_cost:
+            cl_mana -= shroud_cost
+            cl_spend += shroud_cost
+            cl_paid["shroud_clear"] += 1
+            used_shroud = True
+        else:
+            cl_oom += 1
+            cl_failed["shroud_clear"] += 1
+
+        swings = 0
+        while pack_hp_rem > 0.0 and swings < 25:
+            swings += 1
+            if cl_mana >= sa_cost:
+                cl_mana -= sa_cost
+                cl_spend += sa_cost
+                cl_paid["shadow_assault_clear"] += 1
+                is_first = swings == 1 and used_shroud
+                hit_d = cl_p_amb if is_first else cl_p_norm
+                phys_d = cl_p_phys if is_first else cl_pn_phys
+                n_h = 2 if (swings % 3 != 2) else 1
+                # Player AoE damage across targets in range + Shade dash on first kill/opener
+                swing_dmg = n_h * hit_d * aoe_targets + (
+                    cl_sh_dmg * min(2.0, aoe_targets) if used_shroud and swings == 1 else 0.0
+                )
+                if use_ee and cl_ee_hit > 0.0:
+                    p_cr_cl = 1.0 - (1.0 - ce_clear.effective_crit_chance) ** n_h
+                    if cl_mana >= ee_cost:
+                        cl_mana -= ee_cost * p_cr_cl
+                        cl_spend += ee_cost * p_cr_cl
+                        cl_paid["ee_clear"] += 1
+                        swing_dmg += p_cr_cl * cl_ee_hit * min(float(pack_size), aoe_targets)
+                    else:
+                        cl_oom += 1
+                        cl_failed["ee_clear"] += 1
+                # Credit Herald burst on enemy kill in the pack
+                hp_before = pack_hp_rem
+                prev_alive = math.ceil(pack_hp_rem / max(1.0, mon_life))
+                pack_hp_rem -= swing_dmg
+                tot_step_dmg = swing_dmg
+                now_alive = max(0, math.ceil(pack_hp_rem / max(1.0, mon_life)))
+                if now_alive < prev_alive and herald_pack_bonus > 0.0:
+                    pack_hp_rem -= herald_pack_bonus
+                    tot_step_dmg += herald_pack_bonus
+                # Credit Clear physical mana leech per landed hit!
+                if leech_frac > 0.0 and phys_d > 0.0:
+                    landed_cp = phys_d / max(1e-9, hit_ch_clear)
+                    per_hit_cl = min(40000.0, landed_cp * leech_frac * (1.0 - leech_res) * leech_amt_m)
+                    n_cl_hits = max(1, round(n_h * aoe_targets))
+                    for _ in range(n_cl_hits):
+                        if per_hit_cl > 0.0:
+                            cl_leech.append((cl_t + 1.0, per_hit_cl * hit_ch_clear))
+                step_cl = (
+                    dt_clear
+                    if pack_hp_rem > 0.0
+                    else dt_clear * min(1.0, max(0.15, hp_before / max(1e-9, tot_step_dmg)))
+                )
+            else:
+                cl_oom += 1
+                cl_failed["shadow_assault_clear"] += 1
+                step_cl = dt_clear
+            cl_min_mana = min(cl_min_mana, cl_mana)
+            cl_mana, cl_fl_end, cl_fl_uses, rg, lg = _adv_mana(
+                cl_t, step_cl, cl_mana, cl_fl_end, cl_fl_uses, cl_leech, finite_flask=False
+            )
+            cl_rec_tot += rg
+            cl_leech_tot += lg
+            cl_t += step_cl
+
+    clear_dps = total_pack_hp / max(0.5, cl_t)
+    clear_min_mana_pct = 100.0 * cl_min_mana / max(1.0, float(mana))
+
+    # 9. Strict Sustain Gate (BOTH Boss & Clear must have 0 OOM events!)
+    boss_spend_s = boss_spend_tot / boss_T
+    boss_rec_s = boss_rec_tot / boss_T
+    sustain_ratio = boss_rec_s / max(1.0, boss_spend_s)
+    total_oom = boss_oom + cl_oom
+    sustain_ok = (boss_oom == 0) and (cl_oom == 0)
+    if enforce_sustain and not sustain_ok:
+        return None
+
+    # 10. Campaign Multi-Objective Score (separate Boss DPS, Clear Speed, Life+ES+EV+GD Survivability, Sustain)
     pool = life + es
-    eff_pool = float(life + overflow_es) * (1.0 + 0.35 * ev_chance)
+    eff_pool = (float(life + overflow_es) + gd_bonus) * (1.0 + 0.35 * ev_chance)
     dps_ref = max(100.0, 200.0 * (1.11**lv))
+    clear_ref = max(60.0, 0.35 * dps_ref)
     pool_ref = max(200.0, 150.0 + 28.0 * lv)
     score = (
         math.log1p(boss_dps / dps_ref) * 95.0
-        + math.log1p(clear_dps / dps_ref) * 65.0
+        + math.log1p(clear_dps / clear_ref) * 65.0
         + math.log1p(eff_pool / pool_ref) * 42.0
         + min(1.0, sustain_ratio) * 18.0
-        - (0.0 if sustain_ok else 25.0 * (0.90 - sustain_ratio))
+        - (0.0 if sustain_ok else (40.0 + 4.0 * total_oom))
     )
+
+    assumptions_and_proxies = {
+        "boss_window_s": boss_T,
+        "boss_flask_finite_uses": flask_max_uses,
+        "boss_flask_base": flask_meta["mana_base"],
+        "boss_mon_ele_res": mon_res_boss,
+        "clear_packs": n_packs,
+        "clear_pack_size": pack_size,
+        "clear_pack_spacing_m": pack_dist_m,
+        "clear_mon_life": round(mon_life),
+        "clear_flask_refills_on_kill": True,
+        "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
+        "shade_dash_rate_proxy": "0.35 dashes per player SA cast per active shade (1 per 3-step combo)",
+    }
+
     return {
         "stage": stage_num,
         "level": lv,
         "score": round(score, 4),
         "boss_dps": int(mech.lua_round(boss_dps)),
         "clear_dps": int(mech.lua_round(clear_dps)),
+        "clear_time_6packs_s": round(cl_t, 2),
         "pool": pool,
         "life": life,
         "es": es,
@@ -6985,13 +7652,38 @@ def eval_campaign_stage_build(
         "ev_chance_pct": round(ev_chance * 100.0, 1),
         "mana": mana,
         "sa_cost": round(sa_cost, 1),
-        "mana_rec_s": round(mana_rec_s, 1),
-        "mana_spend_s": round(mana_spend_s, 1),
+        "shroud_cost": round(shroud_cost, 1),
+        "whispers_cost": round(whisp_cost, 1),
+        "eclipse_cost": round(ecl_cost, 1),
+        "mana_rec_s": round(boss_rec_s, 1),
+        "mana_spend_s": round(boss_spend_s, 1),
+        "boss_leech_mps": round(boss_leech_tot / boss_T, 2),
+        "clear_leech_mps": round(cl_leech_tot / max(0.5, cl_t), 2),
+        "boss_flask_uses": flask_uses,
+        "boss_oom_events": boss_oom,
+        "clear_oom_events": cl_oom,
+        "oom_events": total_oom,
+        "boss_min_mana_pct": round(boss_min_mana_pct, 1),
+        "clear_min_mana_pct": round(clear_min_mana_pct, 1),
         "sustain_ratio": round(sustain_ratio, 3),
         "sustain_ok": sustain_ok,
+        "paid_casts": {**dict(boss_paid), **dict(cl_paid)},
+        "failed_casts": {**dict(boss_failed), **dict(cl_failed)},
+        "spirit": {"used": int(bar_cfg["spirit_used"]), "avail": spirit_avail},
         "asc_nodes": list(eff_asc),
         "sa_supports": list(sups),
+        "dagger_base": gear_meta["dagger_base"],
+        "weapon_style": gear_meta["weapon_style"],
+        "amulet_base": gear_meta["amulet_base"],
+        "accessory_profile": gear_meta["accessory_profile"],
+        "herald_mode": eff_herald,
+        "use_wind_dancer": has_wd,
+        "use_ghost_dance": has_gd,
+        "clarity_tier": eff_cl,
+        "has_whispers": has_whispers,
+        "has_eclipse": has_eclipse,
         "jewels": n_jewel,
         "attrs": {"str": tot_str, "dex": tot_dex, "int": tot_int, "req_s": req_s, "req_d": req_d, "req_i": req_i},
         "nodes": sorted(all_nodes, key=int),
+        "assumptions_and_proxies": assumptions_and_proxies,
     }

@@ -2040,6 +2040,23 @@ def _worker_grow_arch_seed(task: dict) -> tuple[str, str, list[str]]:
     return task["tier"], task["seed_key"], nodes
 
 
+def _classify_endgame_rejection(r: dict | None, tier: str) -> str:
+    """Classify why an Endgame candidate failed hard acceptance (for structured search evidence)."""
+    if r is None:
+        return "illegal_attrs_or_spirit"
+    if passes_hard_acceptance(r, tier):
+        return "ok"
+    pool_ok = v7sim.meets_defense_pool_floor(r, tier)
+    sust_ok = bool(r["sustain"]["sustain_ok"]) and bool(r["sustain"].get("lav75_stress_ok", True))
+    if not pool_ok and not sust_ok:
+        return "below_pool_and_oom"
+    if not pool_ok:
+        return "below_pool_floor"
+    if not sust_ok:
+        return "oom"
+    return "other_gate"
+
+
 def _worker_phase_a_pack(task: dict) -> list[dict]:
     """Parallel worker for Phase A global 31-ascendancy competition across matched seeds, amulets, styles & supports."""
     tier = task["tier"]
@@ -2097,6 +2114,7 @@ def _worker_phase_a_pack(task: dict) -> list[dict]:
                         {
                             **cfg,
                             "ok": passes_hard_acceptance(r, tier),
+                            "fail_reason": _classify_endgame_rejection(r, tier),
                             "score": float(r["score"]),
                             "pool": int(r["defenses"]["pool"]),
                             "seed_key": "seed_ee_dyn" if ao["use_ee"] else "seed_2sock_ele",
@@ -2192,6 +2210,7 @@ def _worker_phase_a_pack(task: dict) -> list[dict]:
                         {
                             **cfg,
                             "ok": passes_hard_acceptance(r, tier),
+                            "fail_reason": _classify_endgame_rejection(r, tier),
                             "score": float(r["score"]),
                             "pool": int(r["defenses"]["pool"]),
                             "seed_key": "seed_phys_leech",
@@ -2284,6 +2303,7 @@ def _worker_phase_a_pack(task: dict) -> list[dict]:
                     {
                         **cfg,
                         "ok": passes_hard_acceptance(r, tier),
+                        "fail_reason": _classify_endgame_rejection(r, tier),
                         "score": float(r["score"]),
                         "pool": int(r["defenses"]["pool"]),
                         "seed_key": "seed_ee_dyn" if ao["use_ee"] else "seed_2sock_ele",
@@ -2697,18 +2717,60 @@ def optimize_campaign_stages(
         ("Emerald", "inc_as", "suffix", "attack_speed", 4.0),
     )
 
-    from sebbuild_poe2.invoker import builder as _inv_b
+    from sebbuild_poe2.invoker import items_base as _dit
 
-    def _stage_attr_reqs(s_i: int, sups: Sequence[str]) -> tuple[int, int, int]:
-        char_lv = int(_inv_b.STAGE_META[s_i][2])
-        sbar = _inv_b.stage_skill_bar(s_i, campaign_meta={"sa_supports": list(sups)})
-        gs, gd, gi = _inv_b.compute_stage_gem_attr_reqs(s_i, sbar, char_lv)
-        _, ds, dd, di = _inv_b.CAMPAIGN_DAGGER_REQS[s_i]
-        return (max(gs, ds), max(gd, dd), max(gi, di))
+    def _camp_gear_attr_reqs(
+        s_i: int,
+        sups: Sequence[str],
+        gear_cfg: dict,
+        asc_l: Sequence[str],
+    ) -> tuple[tuple[int, int, int], tuple[int, int, int]]:
+        c_items, _ = _dit.build_campaign_dagger_loadout(
+            s_i,
+            dagger_base=gear_cfg["dagger_base"],
+            weapon_style=gear_cfg["weapon_style"],
+            amulet_base=gear_cfg["amulet_base"],
+            accessory_profile=gear_cfg["accessory_profile"],
+        )
+        g_raw = _dit.aggregate_campaign_loadout(c_items, lead_me_through_grace=("8143" in asc_l))
+        sp_av = (
+            int(v7sim.CAMPAIGN_STAGE_CONFIG[s_i]["quest_spirit"])
+            + int(g_raw["equipment_spirit"])
+            + int(g_raw["grace_body_spirit"])
+        )
+        b_cfg = v7sim.resolve_campaign_skill_bar_config(
+            s_i,
+            sa_supports=sups,
+            herald_mode=gear_cfg["herald_mode"],
+            use_wind_dancer=gear_cfg["use_wind_dancer"],
+            use_ghost_dance=gear_cfg["use_ghost_dance"],
+            clarity_tier=gear_cfg["clarity_tier"],
+            use_whispers=gear_cfg["use_whispers"],
+            use_eclipse=gear_cfg["use_eclipse"],
+            asc_nodes=asc_l,
+            spirit_avail=sp_av,
+        )
+        gem_s = int(b_cfg["gem_req_s"]) if b_cfg else 0
+        gem_d = int(b_cfg["gem_req_d"]) if b_cfg else 0
+        gem_i = int(b_cfg["gem_req_i"]) if b_cfg else 0
+        rs, rd, ri = (
+            max(gem_s, int(g_raw["req_str"])),
+            max(gem_d, int(g_raw["req_dex"])),
+            max(gem_i, int(g_raw["req_int"])),
+        )
+        for sr in g_raw["slot_attr_reqs"]:
+            if int(sr["req_str"]) > 0:
+                rs = max(rs, int(sr["req_str"]) + int(sr["give_str"]))
+            if int(sr["req_dex"]) > 0:
+                rd = max(rd, int(sr["req_dex"]) + int(sr["give_dex"]))
+            if int(sr["req_int"]) > 0:
+                ri = max(ri, int(sr["req_int"]) + int(sr["give_int"]))
+        gg = g_raw["global"]
+        g_attrs = (round(gg.get("str", 0.0)), round(gg.get("dex", 0.0)), round(gg.get("int", 0.0)))
+        return (rs, rd, ri), g_attrs
 
-    def _attr_deficit(s_i: int, cur_nodes: set[str], sups: Sequence[str]) -> int:
-        rs, rd, ri = _stage_attr_reqs(s_i, sups)
-        gs, gd, gi = _inv_b.STAGE_META[s_i][6]
+    def _attr_deficit(s_i: int, cur_nodes: set[str], sups: Sequence[str], gear_cfg: dict, asc_l: Sequence[str]) -> int:
+        (rs, rd, ri), (gs, gd, gi) = _camp_gear_attr_reqs(s_i, sups, gear_cfg, asc_l)
         fs = (
             v10.BASE_STR
             + gs
@@ -2753,6 +2815,56 @@ def optimize_campaign_stages(
             got += sum(1 for x in best_p if x in v10.ATTR_NODES)
         return True
 
+    def _default_camp_gear(s_i: int) -> dict:
+        return {
+            "dagger_base": _dit.CAMPAIGN_DAGGER_OPTIONS_BY_ACT[s_i][0],
+            "weapon_style": "ele",
+            "amulet_base": "Azure Amulet" if s_i == 1 else ("Jade Amulet" if s_i == 2 else "Amber Amulet"),
+            "accessory_profile": "attr_life",
+            "herald_mode": "ice",
+            "use_wind_dancer": s_i in (3, 4),
+            "use_ghost_dance": False,
+            "clarity_tier": 0,
+            "use_whispers": s_i >= 2,
+            "use_eclipse": s_i >= 5,
+        }
+
+    def _spirit_bar_candidates(s_i: int) -> list[dict]:
+        """Legal campaign Spirit & active-skill presets per Act (filtered by exact Spirit budget inside eval)."""
+        cands: list[dict] = []
+        wh_opts = (False, True) if s_i == 1 else (True,)
+        ec_opts = (False, True) if s_i == 4 else ((True,) if s_i >= 5 else (False,))
+        cl_opts = (0, 1) if s_i <= 3 else (0, 1, 2)
+        for h_m in ("ice", "thunder", "ash", "none"):
+            for wd_f in (False, True):
+                for gd_f in (False, True):
+                    if h_m == "none" and not wd_f and not gd_f:
+                        cands.append(
+                            {
+                                "herald_mode": "none",
+                                "use_wind_dancer": False,
+                                "use_ghost_dance": False,
+                                "clarity_tier": 0,
+                                "use_whispers": wh_opts[-1],
+                                "use_eclipse": ec_opts[-1],
+                            }
+                        )
+                        continue
+                    for cl_t in cl_opts:
+                        for wh_f in wh_opts:
+                            for ec_f in ec_opts:
+                                cands.append(
+                                    {
+                                        "herald_mode": h_m,
+                                        "use_wind_dancer": wd_f,
+                                        "use_ghost_dance": gd_f,
+                                        "clarity_tier": cl_t,
+                                        "use_whispers": wh_f,
+                                        "use_eclipse": ec_f,
+                                    }
+                                )
+        return cands
+
     target_pool = [
         n
         for n in anchor
@@ -2772,6 +2884,7 @@ def optimize_campaign_stages(
         s_i = int(stage_str)
         excl: set[str] = v10.JEWEL_NODES if s_i == 1 else set()
         allowed = (anchor_set - excl) | {v10.START_ID}
+        gcfg = _default_camp_gear(s_i)
 
         # Step 1: Compete stage-legal Ascendancy choice at Acts 2, 4, 6 (0 asc respec across Acts 2..6!)
         asc_ev: list[dict] = []
@@ -2783,7 +2896,6 @@ def optimize_campaign_stages(
                 ok_a, _ = v7sim.validate_ascendancy_tree(trial_asc, max_points=s_i)
                 if not ok_a:
                     continue
-                # Ensure Act 6 -> Early ascendancy removal count stays within respec budget
                 if early_asc_set:
                     asc_rem = len(set(trial_asc) - early_asc_set)
                     if asc_rem > max(0, max_act6_to_early_respec - 4):
@@ -2791,7 +2903,6 @@ def optimize_campaign_stages(
                 valid_next.append((nk, trial_asc))
             best_asc_k: str | None = None
             best_asc_sc = -1e18
-            # Score ascendancy candidates on current + preview targets
             preview_nodes = sorted(cur if len(cur) >= min(budget, 15) else anchor[: min(len(anchor), budget)], key=int)
             for nk, trial_asc in valid_next:
                 r_a = v7sim.eval_campaign_stage_build(
@@ -2800,19 +2911,32 @@ def optimize_campaign_stages(
                     asc_nodes=trial_asc,
                     sa_supports=v7sim.CAMPAIGN_SA_SUPPORT_OPTIONS[s_i][0],
                     karui_lesson=karui_lesson,  # type: ignore[arg-type]
+                    dagger_base=gcfg["dagger_base"],
+                    weapon_style=gcfg["weapon_style"],
+                    amulet_base=gcfg["amulet_base"],
+                    accessory_profile=gcfg["accessory_profile"],
+                    herald_mode=gcfg["herald_mode"],
+                    use_wind_dancer=gcfg["use_wind_dancer"],
+                    use_ghost_dance=gcfg["use_ghost_dance"],
+                    clarity_tier=gcfg["clarity_tier"],
+                    use_whispers=gcfg["use_whispers"],
+                    use_eclipse=gcfg["use_eclipse"],
                 )
                 if r_a is None:
+                    asc_ev.append({"branch": nk, "status": "rejected", "reason": "attr_or_spirit_illegal"})
                     continue
-                # Slight bonus if branch matches Early ascendancy (zero wasted asc respec!)
                 in_early_bonus = 2.0 if (early_asc_set and set(asc_branch_pairs[nk]).issubset(early_asc_set)) else 0.0
-                sc_a = float(r_a["score"]) + in_early_bonus
+                sc_a = (float(r_a["score"]) if r_a["sustain_ok"] else float(r_a["score"]) - 500.0) + in_early_bonus
                 asc_ev.append(
                     {
                         "branch": nk,
                         "asc_nodes": trial_asc,
+                        "status": "passing" if r_a["sustain_ok"] else "rejected_oom",
                         "score": float(r_a["score"]),
                         "boss_dps": r_a["boss_dps"],
+                        "clear_dps": r_a["clear_dps"],
                         "pool": r_a["pool"],
+                        "sustain_ok": r_a["sustain_ok"],
                         "in_early_asc": bool(in_early_bonus > 0),
                     }
                 )
@@ -2823,7 +2947,7 @@ def optimize_campaign_stages(
                 chosen_asc_keys.append(best_asc_k)
         cur_asc = _build_asc_list(chosen_asc_keys)
 
-        # Step 2: Select initial best stage-legal supports & campaign jewel mod for tree growth
+        # Step 2: Select initial sustaining gear & supports for tree growth
         cur_sups = v7sim.CAMPAIGN_SA_SUPPORT_OPTIONS[s_i][0]
         best_jmod = camp_jewel_opts[0]
 
@@ -2831,6 +2955,7 @@ def optimize_campaign_stages(
             nset: set[str],
             sups_use: Sequence[str],
             jmod_use: tuple[str, str, str, str, float],
+            gc_use: dict,
             _stage_idx: int = s_i,
             _asc_nodes: Sequence[str] = cur_asc,
         ) -> float:
@@ -2841,14 +2966,23 @@ def optimize_campaign_stages(
                 sa_supports=sups_use,
                 karui_lesson=karui_lesson,  # type: ignore[arg-type]
                 campaign_jewel_mod=(jmod_use[3], jmod_use[4]),
+                dagger_base=gc_use["dagger_base"],
+                weapon_style=gc_use["weapon_style"],
+                amulet_base=gc_use["amulet_base"],
+                accessory_profile=gc_use["accessory_profile"],
+                herald_mode=gc_use["herald_mode"],
+                use_wind_dancer=gc_use["use_wind_dancer"],
+                use_ghost_dance=gc_use["use_ghost_dance"],
+                clarity_tier=gc_use["clarity_tier"],
+                use_whispers=gc_use["use_whispers"],
+                use_eclipse=gc_use["use_eclipse"],
             )
             if r is None:
-                # Fall back to marginal heuristic if attr requirements aren't met yet mid-act
                 return -1000.0 + sum(_invoker_node_heuristic(x) for x in nset) * 0.05
-            return float(r["score"])
+            return float(r["score"]) if r["sustain_ok"] else (float(r["score"]) - 250.0)
 
         # Step 3: Simulator-guided branch growth for Act `s_i` directly on `eval_campaign_stage_build`!
-        cur_v = _stage_obj(cur, cur_sups, best_jmod)
+        cur_v = _stage_obj(cur, cur_sups, best_jmod, gcfg)
         while len(cur) < budget:
             rem = budget - len(cur)
             best_p: list[str] | None = None
@@ -2861,10 +2995,10 @@ def optimize_campaign_stages(
                 if p is None or len(p) > rem:
                     continue
                 trial_cur = cur | set(p)
-                rem_def = _attr_deficit(s_i, trial_cur, cur_sups)
+                rem_def = _attr_deficit(s_i, trial_cur, cur_sups, gcfg, cur_asc)
                 if rem_def > 0 and not _can_reach_attrs(trial_cur, rem - len(p), rem_def, allowed):
                     continue
-                val_after = _stage_obj(trial_cur, cur_sups, best_jmod)
+                val_after = _stage_obj(trial_cur, cur_sups, best_jmod, gcfg)
                 gain_per_pt = (val_after - cur_v) / max(1.0, float(len(p)))
                 key = (round(gain_per_pt, 9), -len(p), -int(target))
                 if best_key is None or key > best_key:
@@ -2879,7 +3013,7 @@ def optimize_campaign_stages(
         # Step 4: Meaningful unfinished travel pre-pathing along highest-ROI next notable/socket in Early!
         while len(cur) < budget:
             rem = budget - len(cur)
-            need_tr = _attr_deficit(s_i, cur, cur_sups) > 0
+            need_tr = _attr_deficit(s_i, cur, cur_sups, gcfg, cur_asc) > 0
             best_prefix: list[str] | None = None
             best_key2: tuple[int, float, int, int] | None = None
             for target in target_pool:
@@ -2892,10 +3026,10 @@ def optimize_campaign_stages(
                 if s_i == 1 and any(x in v10.JEWEL_NODES for x in prefix):
                     continue
                 trial_cur = cur | set(prefix)
-                rem_def_after = _attr_deficit(s_i, trial_cur, cur_sups)
+                rem_def_after = _attr_deficit(s_i, trial_cur, cur_sups, gcfg, cur_asc)
                 if rem_def_after > 0 and not _can_reach_attrs(trial_cur, rem - len(prefix), rem_def_after, allowed):
                     continue
-                val_full_t = _stage_obj(cur | set(p), cur_sups, best_jmod)
+                val_full_t = _stage_obj(cur | set(p), cur_sups, best_jmod, gcfg)
                 n_attr_gain = sum(1 for x in prefix if x in v10.ATTR_NODES)
                 tr_prio = 1 if (need_tr and n_attr_gain > 0) else 0
                 key2 = (tr_prio, round((val_full_t - cur_v) / max(1.0, float(len(p))), 9), -len(p), -int(target))
@@ -2914,52 +3048,191 @@ def optimize_campaign_stages(
             else:
                 cur.update(best_prefix)
 
-        # Step 5: Compete ALL stage-legal SA supports & 1-mod campaign jewels on settled Act `s_i` tree!
+        # Step 5: Real multi-axis coordinate competition on settled Act `s_i` tree!
+        # Competes: (a) Dagger base x Weapon style x Amulet base x Accessory profile,
+        #           (b) Spirit/Herald/WD/GD/Clarity/Whispers/Eclipse skill bar,
+        #           (c) Stage-legal SA supports & Act 2-6 1-mod campaign jewels.
+        # STRICTLY rejects non-sustaining (OOM) winners!
+        settled_nodes = sorted(cur, key=int)
+        has_socks = s_i >= 2 and any(x in v10.JEWEL_NODES for x in cur)
+        jmod_cands = camp_jewel_opts if has_socks else camp_jewel_opts[:1]
+        aprofiles = tuple(p for p in _dit.CAMPAIGN_ACCESSORY_PROFILES if not (s_i == 1 and p == "phys_leech"))
+        sp_cands = _spirit_bar_candidates(s_i)
+
+        total_eval = 0
+        pass_cnt = 0
+        rej_reasons: dict[str, int] = {"oom": 0, "attr_or_spirit_illegal": 0}
+        gear_ev: list[dict] = []
+        spirit_ev: list[dict] = []
         sup_ev: list[dict] = []
         best_eval: dict | None = None
-        for cand_sups in v7sim.CAMPAIGN_SA_SUPPORT_OPTIONS[s_i]:
-            for jmod in (
-                camp_jewel_opts if (s_i >= 2 and any(x in v10.JEWEL_NODES for x in cur)) else camp_jewel_opts[:1]
-            ):
-                r_c = v7sim.eval_campaign_stage_build(
-                    s_i,
-                    sorted(cur, key=int),
-                    asc_nodes=cur_asc,
-                    sa_supports=cand_sups,
-                    karui_lesson=karui_lesson,  # type: ignore[arg-type]
-                    campaign_jewel_mod=(jmod[3], jmod[4]),
-                )
-                if r_c is None:
-                    continue
-                sup_ev.append(
-                    {
-                        "sa_supports": list(cand_sups),
-                        "jewel_mod": f"{jmod[0]}:{jmod[1]}" if s_i >= 2 else "none",
-                        "score": float(r_c["score"]),
-                        "boss_dps": r_c["boss_dps"],
-                        "clear_dps": r_c["clear_dps"],
-                        "pool": r_c["pool"],
-                        "sustain_ok": r_c["sustain_ok"],
-                    }
-                )
-                if best_eval is None or (r_c["sustain_ok"], r_c["score"]) > (
-                    best_eval["sustain_ok"],
-                    best_eval["score"],
-                ):
-                    best_eval = r_c
-                    cur_sups = cand_sups
-                    best_jmod = jmod
+        best_gcfg = dict(gcfg)
 
-        if best_eval is None:
-            best_eval = v7sim.eval_campaign_stage_build(
-                s_i,
-                sorted(cur, key=int),
-                asc_nodes=cur_asc,
-                sa_supports=cur_sups,
+        def _eval_camp(
+            gc: dict,
+            sups_c: Sequence[str],
+            jm_c: tuple[str, str, str, str, float],
+            _s_i: int = s_i,
+            _nodes: list[str] = settled_nodes,
+            _asc: list[str] = cur_asc,
+        ) -> dict | None:
+            return v7sim.eval_campaign_stage_build(
+                _s_i,
+                _nodes,
+                asc_nodes=_asc,
+                sa_supports=sups_c,
                 karui_lesson=karui_lesson,  # type: ignore[arg-type]
+                campaign_jewel_mod=(jm_c[3], jm_c[4]),
+                dagger_base=gc["dagger_base"],
+                weapon_style=gc["weapon_style"],
+                amulet_base=gc["amulet_base"],
+                accessory_profile=gc["accessory_profile"],
+                herald_mode=gc["herald_mode"],
+                use_wind_dancer=gc["use_wind_dancer"],
+                use_ghost_dance=gc["use_ghost_dance"],
+                clarity_tier=gc["clarity_tier"],
+                use_whispers=gc["use_whispers"],
+                use_eclipse=gc["use_eclipse"],
+                enforce_sustain=False,
             )
-            if best_eval is None:
-                raise RuntimeError(f"Campaign Act {s_i} failed stage legality evaluation")
+
+        # 2 coordinate passes across Gear, Spirit/Skills, Supports/Jewels so coupled tradeoffs converge!
+        for c_pass in range(2):
+            # 5a. Weapon base x Weapon style x Amulet base x Accessory profile
+            for db in _dit.CAMPAIGN_DAGGER_OPTIONS_BY_ACT[s_i]:
+                for ws in ("ele", "phys"):
+                    for am_b in _dit.CAMPAIGN_AMULET_OPTIONS_BY_ACT[s_i]:
+                        for ap in aprofiles:
+                            if ws == "ele" and ap == "phys_leech":
+                                continue
+                            gc_try = {
+                                **best_gcfg,
+                                "dagger_base": db,
+                                "weapon_style": ws,
+                                "amulet_base": am_b,
+                                "accessory_profile": ap,
+                            }
+                            r_c = _eval_camp(gc_try, cur_sups, best_jmod)
+                            if c_pass == 1:
+                                total_eval += 1
+                            if r_c is None:
+                                if c_pass == 1:
+                                    rej_reasons["attr_or_spirit_illegal"] += 1
+                                continue
+                            if not r_c["sustain_ok"]:
+                                if c_pass == 1:
+                                    rej_reasons["oom"] += 1
+                                    gear_ev.append(
+                                        {
+                                            "dagger": db,
+                                            "style": ws,
+                                            "amulet": am_b,
+                                            "acc_profile": ap,
+                                            "status": "rejected_oom",
+                                            "oom": r_c["oom_events"],
+                                            "score": r_c["score"],
+                                        }
+                                    )
+                                continue
+                            if c_pass == 1:
+                                pass_cnt += 1
+                                gear_ev.append(
+                                    {
+                                        "dagger": db,
+                                        "style": ws,
+                                        "amulet": am_b,
+                                        "acc_profile": ap,
+                                        "status": "passing",
+                                        "score": r_c["score"],
+                                        "boss_dps": r_c["boss_dps"],
+                                        "clear_dps": r_c["clear_dps"],
+                                        "pool": r_c["pool"],
+                                    }
+                                )
+                            if best_eval is None or r_c["score"] > best_eval["score"]:
+                                best_eval = r_c
+                                best_gcfg = gc_try
+
+            # 5b. Spirit / Herald / Wind Dancer / Ghost Dance / Clarity / Whispers / Eclipse
+            for sp_opt in sp_cands:
+                gc_try = {**best_gcfg, **sp_opt}
+                r_c = _eval_camp(gc_try, cur_sups, best_jmod)
+                if c_pass == 1:
+                    total_eval += 1
+                if r_c is None:
+                    if c_pass == 1:
+                        rej_reasons["attr_or_spirit_illegal"] += 1
+                    continue
+                if not r_c["sustain_ok"]:
+                    if c_pass == 1:
+                        rej_reasons["oom"] += 1
+                    continue
+                if c_pass == 1:
+                    pass_cnt += 1
+                    spirit_ev.append(
+                        {
+                            "herald": sp_opt["herald_mode"],
+                            "wd": sp_opt["use_wind_dancer"],
+                            "gd": sp_opt["use_ghost_dance"],
+                            "cl": sp_opt["clarity_tier"],
+                            "whisp": sp_opt["use_whispers"],
+                            "ecl": sp_opt["use_eclipse"],
+                            "spirit": f"{r_c['spirit']['used']}/{r_c['spirit']['avail']}",
+                            "score": r_c["score"],
+                            "boss_dps": r_c["boss_dps"],
+                            "clear_dps": r_c["clear_dps"],
+                            "pool": r_c["pool"],
+                        }
+                    )
+                if best_eval is None or r_c["score"] > best_eval["score"]:
+                    best_eval = r_c
+                    best_gcfg = gc_try
+
+            # 5c. Stage-legal SA supports x 1-mod campaign jewels
+            for cand_sups in v7sim.CAMPAIGN_SA_SUPPORT_OPTIONS[s_i]:
+                for jmod in jmod_cands:
+                    r_c = _eval_camp(best_gcfg, cand_sups, jmod)
+                    if c_pass == 1:
+                        total_eval += 1
+                    if r_c is None:
+                        if c_pass == 1:
+                            rej_reasons["attr_or_spirit_illegal"] += 1
+                        continue
+                    if not r_c["sustain_ok"]:
+                        if c_pass == 1:
+                            rej_reasons["oom"] += 1
+                            sup_ev.append(
+                                {
+                                    "sa_supports": list(cand_sups),
+                                    "jewel_mod": f"{jmod[0]}:{jmod[1]}" if has_socks else "none",
+                                    "status": "rejected_oom",
+                                    "oom": r_c["oom_events"],
+                                    "score": r_c["score"],
+                                }
+                            )
+                        continue
+                    if c_pass == 1:
+                        pass_cnt += 1
+                        sup_ev.append(
+                            {
+                                "sa_supports": list(cand_sups),
+                                "jewel_mod": f"{jmod[0]}:{jmod[1]}" if has_socks else "none",
+                                "status": "passing",
+                                "score": r_c["score"],
+                                "boss_dps": r_c["boss_dps"],
+                                "clear_dps": r_c["clear_dps"],
+                                "pool": r_c["pool"],
+                            }
+                        )
+                    if best_eval is None or r_c["score"] > best_eval["score"]:
+                        best_eval = r_c
+                        cur_sups = cand_sups
+                        best_jmod = jmod
+
+        if best_eval is None or not best_eval["sustain_ok"]:
+            raise RuntimeError(
+                f"Campaign Act {s_i} had NO sustaining legal winner (evaluated={total_eval}, rej={rej_reasons})"
+            )
 
         if not prog.verify_connected(cur, v10.START_ID, v10.ADJ):
             raise RuntimeError(f"Campaign Act {s_i} tree failed connectivity verification")
@@ -2970,7 +3243,7 @@ def optimize_campaign_stages(
             )
 
         socks_s = sorted((n for n in cur if n in v10.JEWEL_NODES), key=int)
-        camp_nodes[stage_str] = sorted(cur, key=int)
+        camp_nodes[stage_str] = settled_nodes
         camp_jewels[stage_str] = (
             []
             if s_i == 1
@@ -2989,18 +3262,66 @@ def optimize_campaign_stages(
             "score": best_eval["score"],
             "boss_dps": best_eval["boss_dps"],
             "clear_dps": best_eval["clear_dps"],
+            "clear_time_6packs_s": best_eval["clear_time_6packs_s"],
             "pool": best_eval["pool"],
+            "life": best_eval["life"],
+            "es": best_eval["es"],
+            "evasion": best_eval["evasion"],
+            "mana": best_eval["mana"],
+            "sa_cost": best_eval["sa_cost"],
+            "mana_rec_s": best_eval["mana_rec_s"],
+            "mana_spend_s": best_eval["mana_spend_s"],
+            "boss_leech_mps": best_eval["boss_leech_mps"],
+            "clear_leech_mps": best_eval["clear_leech_mps"],
+            "boss_flask_uses": best_eval["boss_flask_uses"],
+            "oom_events": best_eval["oom_events"],
+            "boss_oom_events": best_eval["boss_oom_events"],
+            "clear_oom_events": best_eval["clear_oom_events"],
             "sustain_ratio": best_eval["sustain_ratio"],
             "sustain_ok": best_eval["sustain_ok"],
+            "paid_casts": best_eval["paid_casts"],
+            "failed_casts": best_eval["failed_casts"],
+            "spirit": best_eval["spirit"],
             "asc_nodes": list(best_eval["asc_nodes"]),
             "sa_supports": list(best_eval["sa_supports"]),
+            "dagger_base": best_eval["dagger_base"],
+            "weapon_style": best_eval["weapon_style"],
+            "amulet_base": best_eval["amulet_base"],
+            "accessory_profile": best_eval["accessory_profile"],
+            "herald_mode": best_eval["herald_mode"],
+            "use_wind_dancer": best_eval["use_wind_dancer"],
+            "use_ghost_dance": best_eval["use_ghost_dance"],
+            "clarity_tier": best_eval["clarity_tier"],
+            "has_whispers": best_eval["has_whispers"],
+            "has_eclipse": best_eval["has_eclipse"],
             "jewel_mod": f"{best_jmod[0]}:{best_jmod[1]}" if socks_s and s_i >= 2 else "none",
+            "jewel_mod_stat": [best_jmod[3], best_jmod[4]] if socks_s and s_i >= 2 else None,
+            "assumptions_and_proxies": best_eval["assumptions_and_proxies"],
         }
+        pass_gear = sorted((x for x in gear_ev if x["status"] == "passing"), key=lambda x: x["score"], reverse=True)
+        rej_gear = sorted((x for x in gear_ev if x["status"] != "passing"), key=lambda x: x["score"], reverse=True)
+        pass_sup = sorted((x for x in sup_ev if x["status"] == "passing"), key=lambda x: x["score"], reverse=True)
+        rej_sup = sorted((x for x in sup_ev if x["status"] != "passing"), key=lambda x: x["score"], reverse=True)
         camp_evidence[f"act_{s_i}"] = {
             "winner": camp_meta[stage_str],
-            "ascendancy_alternatives": sorted(asc_ev, key=lambda x: x["score"], reverse=True)[:5],
-            "support_jewel_alternatives": sorted(sup_ev, key=lambda x: (x["sustain_ok"], x["score"]), reverse=True)[:6],
-            "limitations": "Strictly 0-respec Acts 1->6 anchored inside Early pathing + meaningful unfinished travel toward Early; 1-mod campaign jewels in Acts 2-6.",
+            "counts": {
+                "total_evaluated": total_eval,
+                "passing_count": pass_cnt,
+                "rejected_count": total_eval - pass_cnt,
+                "rejection_reasons": rej_reasons,
+            },
+            "ascendancy_alternatives": sorted(asc_ev, key=lambda x: x.get("score", -1e9), reverse=True)[:5],
+            "gear_alternatives_passing": pass_gear[:6],
+            "gear_alternatives_rejected": rej_gear[:4],
+            "spirit_alternatives_passing": sorted(spirit_ev, key=lambda x: x["score"], reverse=True)[:6],
+            "support_jewel_alternatives_passing": pass_sup[:6],
+            "support_jewel_alternatives_rejected": rej_sup[:4],
+            "assumptions_and_proxies": best_eval["assumptions_and_proxies"],
+            "limitations": (
+                "Strictly 0-respec Acts 1->6 anchored inside Early pathing + meaningful unfinished travel toward Early; "
+                "self-found EV/ES armour bases fixed per Act while weapon base/style, amulet base, accessory profile, "
+                "Spirit bar, ascendancy, SA supports, and Act 2-6 1-mod jewels are co-optimized and strictly sustain-gated."
+            ),
         }
 
     return {
@@ -3009,6 +3330,38 @@ def optimize_campaign_stages(
         "campaign_stage_meta": camp_meta,
         "campaign_evidence": camp_evidence,
     }
+
+
+IMMUTABLE_INCUMBENT_REF = "71dc01d"
+IMMUTABLE_INCUMBENT_SCRATCH = Path("/home/tony/t3-apps/SebBuildPOE2/scratch/invoker-overhaul/incumbent_71dc01d.json")
+
+
+def load_immutable_incumbent_snapshot(
+    *,
+    ref: str = IMMUTABLE_INCUMBENT_REF,
+    cache_path: Path = IMMUTABLE_INCUMBENT_SCRATCH,
+) -> dict:
+    """Load the immutable pre-overhaul ``71dc01d`` incumbent ``v8_2_nested`` snapshot from scratch (or git show).
+
+    Ensures reruns never compare against newly overwritten ``data/results/invoker_results.json`` and
+    NEVER feeds incumbent data into optimization.
+    """
+    if cache_path.exists():
+        raw = json.loads(cache_path.read_text())
+        return raw.get("v8_2_nested", raw)
+    import subprocess
+
+    repo_root = P.INVOKER_RESULTS_JSON.parents[2]
+    res = subprocess.run(
+        ["git", "-C", str(repo_root), "show", f"{ref}:data/results/invoker_results.json"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    cache_path.write_text(res.stdout)
+    raw = json.loads(res.stdout)
+    return raw.get("v8_2_nested", raw)
 
 
 def evaluate_incumbent_snapshot(incumbent_nested: dict) -> dict:
@@ -3082,17 +3435,30 @@ def evaluate_incumbent_snapshot(incumbent_nested: dict) -> dict:
                 "n_sockets": int(r.get("jewels", 0)),
             }
         )
-    # Also evaluate Acts 1-6 campaign stages on `eval_campaign_stage_build`
+    # Also evaluate Acts 1-6 campaign stages on `eval_campaign_stage_build` using exact exported travel maps & gear!
     c_nodes = incumbent_nested.get("campaign_nodes") or {}
     c_meta = incumbent_nested.get("campaign_stage_meta") or {}
     for s_i in range(1, 7):
         ns = c_nodes.get(str(s_i)) or []
         sm = c_meta.get(str(s_i)) or {}
+        jm_stat = sm.get("jewel_mod_stat")
         rc = v7sim.eval_campaign_stage_build(
             s_i,
             ns,
             asc_nodes=sm.get("asc_nodes"),
             sa_supports=sm.get("sa_supports"),
+            travel_map=tmaps[s_i],
+            campaign_jewel_mod=(str(jm_stat[0]), float(jm_stat[1])) if jm_stat else ("es_pct", 15.0),
+            dagger_base=sm.get("dagger_base"),
+            weapon_style=str(sm.get("weapon_style") or "ele"),  # type: ignore[arg-type]
+            amulet_base=sm.get("amulet_base"),
+            accessory_profile=str(sm.get("accessory_profile") or "attr_life"),
+            herald_mode=str(sm.get("herald_mode") or "ice"),  # type: ignore[arg-type]
+            use_wind_dancer=sm.get("use_wind_dancer"),
+            use_ghost_dance=bool(sm.get("use_ghost_dance", False)),
+            clarity_tier=int(sm.get("clarity_tier", 0)),
+            use_whispers=sm.get("has_whispers"),
+            use_eclipse=sm.get("has_eclipse"),
         )
         out[f"act_{s_i}"] = (
             {"valid": False}
@@ -3102,8 +3468,14 @@ def evaluate_incumbent_snapshot(incumbent_nested: dict) -> dict:
                 "score": float(rc["score"]),
                 "boss_dps": int(rc["boss_dps"]),
                 "clear_dps": int(rc["clear_dps"]),
+                "clear_time_6packs_s": float(rc["clear_time_6packs_s"]),
                 "pool": int(rc["pool"]),
                 "sustain_ok": bool(rc["sustain_ok"]),
+                "oom_events": int(rc["oom_events"]),
+                "dagger_base": rc["dagger_base"],
+                "weapon_style": rc["weapon_style"],
+                "amulet_base": rc["amulet_base"],
+                "accessory_profile": rc["accessory_profile"],
             }
         )
     return out
@@ -3796,6 +4168,66 @@ def optimize_full_v10_pack(
             f"Early -> Mid total respec {tot_respec_7_8} > 10 (reg={len(early_all - mid_all)}, flips={flips_7_8})"
         )
 
+    # Replay ALL 6 campaign Acts on the EXACT exported `final_tmaps[1..6]` and exact exported gear/bar!
+    c_meta_map = new_nested.get("campaign_stage_meta") or {}
+    early_karui = str(new_nested["early"].get("karui_lesson") or "kaom")
+    for s_i in range(1, 7):
+        sk = str(s_i)
+        sm = c_meta_map.get(sk) or {}
+        jm_stat = sm.get("jewel_mod_stat")
+        rc_rep = v7sim.eval_campaign_stage_build(
+            s_i,
+            new_nested["campaign_nodes"][sk],
+            asc_nodes=sm.get("asc_nodes"),
+            sa_supports=sm.get("sa_supports"),
+            travel_map=final_tmaps[s_i],
+            karui_lesson=early_karui,  # type: ignore[arg-type]
+            campaign_jewel_mod=(str(jm_stat[0]), float(jm_stat[1])) if jm_stat else ("es_pct", 15.0),
+            dagger_base=sm.get("dagger_base"),
+            weapon_style=str(sm.get("weapon_style") or "ele"),  # type: ignore[arg-type]
+            amulet_base=sm.get("amulet_base"),
+            accessory_profile=str(sm.get("accessory_profile") or "attr_life"),
+            herald_mode=str(sm.get("herald_mode") or "ice"),  # type: ignore[arg-type]
+            use_wind_dancer=sm.get("use_wind_dancer"),
+            use_ghost_dance=bool(sm.get("use_ghost_dance", False)),
+            clarity_tier=int(sm.get("clarity_tier", 0)),
+            use_whispers=sm.get("has_whispers"),
+            use_eclipse=sm.get("has_eclipse"),
+            enforce_sustain=True,
+        )
+        if rc_rep is None:
+            raise RuntimeError(f"Campaign Act {s_i} failed final exported travel-map & gear replay!")
+        sm.update(
+            {
+                "score": rc_rep["score"],
+                "boss_dps": rc_rep["boss_dps"],
+                "clear_dps": rc_rep["clear_dps"],
+                "clear_time_6packs_s": rc_rep["clear_time_6packs_s"],
+                "pool": rc_rep["pool"],
+                "life": rc_rep["life"],
+                "es": rc_rep["es"],
+                "evasion": rc_rep["evasion"],
+                "mana": rc_rep["mana"],
+                "sa_cost": rc_rep["sa_cost"],
+                "mana_rec_s": rc_rep["mana_rec_s"],
+                "mana_spend_s": rc_rep["mana_spend_s"],
+                "boss_leech_mps": rc_rep["boss_leech_mps"],
+                "clear_leech_mps": rc_rep["clear_leech_mps"],
+                "boss_flask_uses": rc_rep["boss_flask_uses"],
+                "oom_events": rc_rep["oom_events"],
+                "boss_oom_events": rc_rep["boss_oom_events"],
+                "clear_oom_events": rc_rep["clear_oom_events"],
+                "sustain_ratio": rc_rep["sustain_ratio"],
+                "sustain_ok": rc_rep["sustain_ok"],
+                "paid_casts": rc_rep["paid_casts"],
+                "failed_casts": rc_rep["failed_casts"],
+                "travel_map": dict(final_tmaps[s_i]),
+            }
+        )
+        c_meta_map[sk] = sm
+        if f"act_{s_i}" in camp_evidence:
+            camp_evidence[f"act_{s_i}"]["winner"] = dict(sm)
+
     # Build compact per-stage search evidence for ALL 10 stages (Acts 1-6 + Early/Mid/Late/Chase)
     search_evidence: dict = dict(camp_evidence)
     search_evidence["_transition_respec_audit"] = {
@@ -3850,21 +4282,34 @@ def optimize_full_v10_pack(
         winners[tk]["res"] = merged_rec
         winners[tk]["score"] = float(r_final["score"])
 
-        # Compact search evidence for this endgame tier
+        # Complete search evidence for this endgame tier (INCLUDING 0-finalist socket counts & architectures!)
         alts_compact: list[dict] = []
-        sock_comp: dict[str, dict] = {}
+        sock_comp: dict[str, dict] = {
+            str(sc): {"evaluated_finalists": 0, "passing_finalists": 0, "best_passing": None, "best_rejected": None}
+            for sc in (0, 1, 2, 3, 4)
+        }
         for row in sorted(
             leaderboard[tk], key=lambda x: (0 if "error" in x else 1, x.get("score", -1e9)), reverse=True
         ):
+            sk_k = str(row.get("n_sockets", 0))
+            if sk_k not in sock_comp:
+                sock_comp[sk_k] = {
+                    "evaluated_finalists": 0,
+                    "passing_finalists": 0,
+                    "best_passing": None,
+                    "best_rejected": None,
+                }
+            sock_comp[sk_k]["evaluated_finalists"] += 1
             if "error" in row:
-                alts_compact.append(
-                    {
-                        "tag": row["tag"],
-                        "n_sockets": row.get("n_sockets"),
-                        "status": "rejected",
-                        "reason": row["error"][:120],
-                    }
-                )
+                rej_e = {
+                    "tag": row["tag"],
+                    "n_sockets": row.get("n_sockets"),
+                    "status": "rejected",
+                    "reason": row["error"][:120],
+                }
+                alts_compact.append(rej_e)
+                if sock_comp[sk_k]["best_rejected"] is None:
+                    sock_comp[sk_k]["best_rejected"] = rej_e
                 continue
             rc = row["cfg"]
             rr = row["res"]
@@ -3877,6 +4322,7 @@ def optimize_full_v10_pack(
                 "herald": rc.get("herald_mode"),
                 "buff": rc.get("buff"),
                 "n_sockets": row.get("n_sockets"),
+                "status": "passing",
                 "score": round(float(row["score"]), 3),
                 "boss_dps": int(rr["offense"]["sustained_boss_dps"]),
                 "clear_dps": int(rr["clearing"]["clear_dps"]),
@@ -3886,21 +4332,92 @@ def optimize_full_v10_pack(
                 "supports": list(rr.get("supports_list") or ()),
             }
             alts_compact.append(entry)
-            sk_k = str(row.get("n_sockets", 0))
-            if sk_k not in sock_comp or entry["score"] > sock_comp[sk_k]["score"]:
-                sock_comp[sk_k] = {
+            sock_comp[sk_k]["passing_finalists"] += 1
+            if sock_comp[sk_k]["best_passing"] is None or entry["score"] > sock_comp[sk_k]["best_passing"]["score"]:
+                sock_comp[sk_k]["best_passing"] = {
                     "tag": row["tag"],
                     "score": entry["score"],
                     "boss_dps": entry["boss_dps"],
+                    "clear_dps": entry["clear_dps"],
                     "pool": entry["pool"],
                 }
+
+        # Complete architecture-family bucket counts from Phase A + Phase C (even when 0 passed!)
+        pa_rows_t = pa_by_tier[tk]
+        arch_predicates: dict[str, tuple] = {
+            "unbound_grace": (
+                lambda r: r["use_unbound"] and r["use_grace"] and not r["use_ee"] and r["weapon_style"] == "triple_ele",
+                lambda r: "unbound_grace" in r["tag"] or r["tag"] == "best_overall",
+            ),
+            "nograce": (
+                lambda r: not r["use_grace"] and r["weapon_style"] == "triple_ele",
+                lambda r: "nograce" in r["tag"],
+            ),
+            "ee_only": (
+                lambda r: r["use_ee"] and not r["use_unbound"],
+                lambda r: "ee_only" in r["tag"],
+            ),
+            "ee_unbound_both": (
+                lambda r: r["use_ee"] and r["use_unbound"],
+                lambda r: "ee_unbound" in r["tag"],
+            ),
+            "phys_leech": (
+                lambda r: r["weapon_style"] == "phys",
+                lambda r: "phys_leech" in r["tag"],
+            ),
+            "protect_or_meditate": (
+                lambda r: r["use_protect"] or r["use_meditate"],
+                lambda r: "protect_or_meditate" in r["tag"],
+            ),
+            "rakiata_empowered": (
+                lambda r: "Rakiata's Flow" in (r.get("sa_supports_override") or ()),
+                lambda r: "rakiata" in r["tag"],
+            ),
+            "ci_pure_es": (
+                lambda r: False,
+                lambda r: bool(r.get("is_ci")),
+            ),
+        }
+        arch_buckets: dict[str, dict] = {}
+        for b_name, (pa_pred, pc_pred) in arch_predicates.items():
+            pa_sub = [r for r in pa_rows_t if pa_pred(r)]
+            pa_pass = [r for r in pa_sub if r["ok"]]
+            pa_rej_reasons: dict[str, int] = {}
+            for r in pa_sub:
+                if not r["ok"]:
+                    fr = str(r.get("fail_reason") or "failed_gate")
+                    pa_rej_reasons[fr] = pa_rej_reasons.get(fr, 0) + 1
+            pc_sub = [r for r in leaderboard[tk] if pc_pred(r)]
+            pc_pass = sorted((r for r in pc_sub if "error" not in r), key=lambda x: x["score"], reverse=True)
+            pc_rej = [r for r in pc_sub if "error" in r]
+            arch_buckets[b_name] = {
+                "phase_a_evaluated": len(pa_sub),
+                "phase_a_passing": len(pa_pass),
+                "phase_a_rejection_reasons": pa_rej_reasons,
+                "phase_c_finalists": len(pc_sub),
+                "phase_c_passing": len(pc_pass),
+                "best_passing_score": round(float(pc_pass[0]["score"]), 3) if pc_pass else None,
+                "best_rejected_reason": (
+                    pc_rej[0]["error"][:120]
+                    if pc_rej
+                    else (max(pa_rej_reasons, key=lambda k: pa_rej_reasons[k]) if pa_rej_reasons else None)
+                ),
+            }
+
+        pa_all_rej: dict[str, int] = {}
+        for r in pa_rows_t:
+            if not r["ok"]:
+                fr = str(r.get("fail_reason") or "failed_gate")
+                pa_all_rej[fr] = pa_all_rej.get(fr, 0) + 1
+
         search_evidence[tk] = {
-            "phase_a_stats": pa_summary_by_tier[tk],
+            "phase_a_stats": {**pa_summary_by_tier[tk], "rejection_reasons": pa_all_rej},
             "winner_tag": winners[tk]["tag"],
             "winner_score": round(float(r_final["score"]), 4),
             "winner_sockets": int(r_final.get("jewels", 0)),
             "socket_count_comparison": sock_comp,
-            "alternatives_scored": alts_compact[:12],
+            "architecture_buckets": arch_buckets,
+            "alternatives_scored": alts_compact[:16],
             "utility_usage_audit": winners[tk].get("utility_evidence"),
             "limitations": (
                 "Bounded deterministic coordinate + local branch-swap search (max 44 generated SA support combos per style, "
