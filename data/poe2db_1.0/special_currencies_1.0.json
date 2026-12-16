@@ -1071,7 +1071,7 @@
         "Gain (3—6) Rage on Hit"
       ],
       "protected_explicits": [],
-      "version_1_0_notes": "0.5.0 VH notes +16-30 max Rage after Glory skill; live 1.0 PoE2DB card lists +(8—10). Using conservative live card value +(8—10) unless verified higher."
+      "version_1_0_notes": "Priority-1 live PoE2 1.0.0 GGPK datamine (Hateforge.txt:144-150,559-565) and live 1.0.0 Conquerors of Wraeclast Trade2 listing (+8 max Rage) confirm +(8—10) maximum Rage after Glory skill, superseding pre-1.0 0.5.0 patch note (+16-30)."
     },
     {
       "name": "Atziri's Rule",

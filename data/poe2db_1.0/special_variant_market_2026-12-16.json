@@ -2910,18 +2910,148 @@
     "hinekora_mana_leech_2pct": {
       "status": "priced_verified",
       "price_div": 3.0,
-      "price_low_div": 1.0,
+      "price_low_div": 0.7817,
       "price_high_div": 5.0,
       "listing_count": 4,
-      "sample_size": 4,
-      "raw_sample": [
+      "verified_sample_size": 4,
+      "full_prices_div": [
+        0.1269,
+        1.0,
+        5.0,
+        5.0
+      ],
+      "full_prices_raw": [
         "4 chaos",
         "1 divine",
         "5 divine",
         "5 divine"
       ],
       "confidence": "medium",
-      "source": "pathofexile.com/api/trade2 (securable)"
+      "source": "pathofexile.com/api/trade2 (securable)",
+      "query_filters": {
+        "status": {
+          "option": "securable"
+        },
+        "name": "Hinekora's Sight",
+        "stats": [
+          {
+            "type": "and",
+            "filters": [
+              {
+                "id": "enchant.stat_707457662",
+                "value": {
+                  "min": 2
+                }
+              }
+            ]
+          }
+        ],
+        "type": "Stellar Amulet"
+      },
+      "required_present_mods": [
+        "2% of physical attack damage as mana",
+        "inevitable attack critical hits"
+      ],
+      "required_absent_mods": [],
+      "anonymized_listings": [
+        {
+          "price_div": 0.1269,
+          "raw_price": "4 chaos",
+          "corrupted": true,
+          "implicit_mods": [
+            "+5 to all Attributes"
+          ],
+          "enchant_mods": [
+            "Leech 2% of Physical Attack Damage as Mana"
+          ],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "+995 to Accuracy Rating",
+            "+832 to Evasion Rating",
+            "Cannot be Blinded",
+            "Inevitable Attack Critical Hits"
+          ],
+          "verified_present_mods": [
+            "2% of physical attack damage as mana",
+            "inevitable attack critical hits"
+          ],
+          "verified_absent_mods": []
+        },
+        {
+          "price_div": 1.0,
+          "raw_price": "1 divine",
+          "corrupted": true,
+          "implicit_mods": [
+            "+5 to all Attributes"
+          ],
+          "enchant_mods": [
+            "Leech 2% of Physical Attack Damage as Mana"
+          ],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "+769 to Accuracy Rating",
+            "+535 to Evasion Rating",
+            "Cannot be Blinded",
+            "Inevitable Attack Critical Hits"
+          ],
+          "verified_present_mods": [
+            "2% of physical attack damage as mana",
+            "inevitable attack critical hits"
+          ],
+          "verified_absent_mods": []
+        },
+        {
+          "price_div": 5.0,
+          "raw_price": "5 divine",
+          "corrupted": true,
+          "implicit_mods": [
+            "+7 to all Attributes"
+          ],
+          "enchant_mods": [
+            "Leech 2% of Physical Attack Damage as Mana"
+          ],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "+942 to Accuracy Rating",
+            "+954 to Evasion Rating",
+            "Cannot be Blinded",
+            "Inevitable Attack Critical Hits"
+          ],
+          "verified_present_mods": [
+            "2% of physical attack damage as mana",
+            "inevitable attack critical hits"
+          ],
+          "verified_absent_mods": []
+        },
+        {
+          "price_div": 5.0,
+          "raw_price": "5 divine",
+          "corrupted": true,
+          "implicit_mods": [
+            "+6 to all Attributes"
+          ],
+          "enchant_mods": [
+            "Leech 2% of Physical Attack Damage as Mana"
+          ],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "+666 to Accuracy Rating",
+            "+800 to Evasion Rating",
+            "Cannot be Blinded",
+            "Inevitable Attack Critical Hits"
+          ],
+          "verified_present_mods": [
+            "2% of physical attack damage as mana",
+            "inevitable attack critical hits"
+          ],
+          "verified_absent_mods": []
+        }
+      ],
+      "price_min_div": 0.1269,
+      "price_p25_div": 0.7817,
+      "price_median_div": 3.0,
+      "price_p75_div": 5.0,
+      "price_max_div": 5.0
     },
     "hinekora_life_leech_3pct": {
       "status": "priced_verified",
@@ -2929,8 +3059,15 @@
       "price_low_div": 1.0,
       "price_high_div": 1.0,
       "listing_count": 5,
-      "sample_size": 5,
-      "raw_sample": [
+      "verified_sample_size": 5,
+      "full_prices_div": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        5.0
+      ],
+      "full_prices_raw": [
         "1 divine",
         "1 divine",
         "1 divine",
@@ -2938,73 +3075,1397 @@
         "5 divine"
       ],
       "confidence": "medium",
-      "source": "pathofexile.com/api/trade2 (securable)"
+      "source": "pathofexile.com/api/trade2 (securable)",
+      "query_filters": {
+        "status": {
+          "option": "securable"
+        },
+        "name": "Hinekora's Sight",
+        "stats": [
+          {
+            "type": "and",
+            "filters": [
+              {
+                "id": "enchant.stat_2557965901",
+                "value": {
+                  "min": 3
+                }
+              }
+            ]
+          }
+        ],
+        "type": "Stellar Amulet"
+      },
+      "required_present_mods": [
+        "3% of physical attack damage as life",
+        "inevitable attack critical hits"
+      ],
+      "required_absent_mods": [],
+      "anonymized_listings": [
+        {
+          "price_div": 1.0,
+          "raw_price": "1 divine",
+          "corrupted": true,
+          "implicit_mods": [
+            "+6 to all Attributes"
+          ],
+          "enchant_mods": [
+            "Leech 3% of Physical Attack Damage as Life"
+          ],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "+937 to Accuracy Rating",
+            "+598 to Evasion Rating",
+            "Cannot be Blinded",
+            "Inevitable Attack Critical Hits"
+          ],
+          "verified_present_mods": [
+            "3% of physical attack damage as life",
+            "inevitable attack critical hits"
+          ],
+          "verified_absent_mods": []
+        },
+        {
+          "price_div": 1.0,
+          "raw_price": "1 divine",
+          "corrupted": true,
+          "implicit_mods": [
+            "+6 to all Attributes"
+          ],
+          "enchant_mods": [
+            "Leech 3% of Physical Attack Damage as Life"
+          ],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "+873 to Accuracy Rating",
+            "+864 to Evasion Rating",
+            "Cannot be Blinded",
+            "Inevitable Attack Critical Hits"
+          ],
+          "verified_present_mods": [
+            "3% of physical attack damage as life",
+            "inevitable attack critical hits"
+          ],
+          "verified_absent_mods": []
+        },
+        {
+          "price_div": 1.0,
+          "raw_price": "1 divine",
+          "corrupted": true,
+          "implicit_mods": [
+            "+6 to all Attributes"
+          ],
+          "enchant_mods": [
+            "Leech 3% of Physical Attack Damage as Life"
+          ],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "+546 to Accuracy Rating",
+            "+576 to Evasion Rating",
+            "Cannot be Blinded",
+            "Inevitable Attack Critical Hits"
+          ],
+          "verified_present_mods": [
+            "3% of physical attack damage as life",
+            "inevitable attack critical hits"
+          ],
+          "verified_absent_mods": []
+        },
+        {
+          "price_div": 1.0,
+          "raw_price": "1 divine",
+          "corrupted": true,
+          "implicit_mods": [
+            "+5 to all Attributes"
+          ],
+          "enchant_mods": [
+            "Leech 3% of Physical Attack Damage as Life"
+          ],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "+620 to Accuracy Rating",
+            "+836 to Evasion Rating",
+            "Cannot be Blinded",
+            "Inevitable Attack Critical Hits"
+          ],
+          "verified_present_mods": [
+            "3% of physical attack damage as life",
+            "inevitable attack critical hits"
+          ],
+          "verified_absent_mods": []
+        },
+        {
+          "price_div": 5.0,
+          "raw_price": "5 divine",
+          "corrupted": true,
+          "implicit_mods": [
+            "+5 to all Attributes"
+          ],
+          "enchant_mods": [
+            "Allocates Adaptable Assault",
+            "Leech 3% of Physical Attack Damage as Life"
+          ],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "+712 to Accuracy Rating",
+            "+1096 to Evasion Rating",
+            "Cannot be Blinded",
+            "Inevitable Attack Critical Hits"
+          ],
+          "verified_present_mods": [
+            "3% of physical attack damage as life",
+            "inevitable attack critical hits"
+          ],
+          "verified_absent_mods": []
+        }
+      ],
+      "price_min_div": 1.0,
+      "price_p25_div": 1.0,
+      "price_median_div": 1.0,
+      "price_p75_div": 1.0,
+      "price_max_div": 5.0
+    },
+    "hinekora_max_ele_res_1pct": {
+      "status": "indicative_low_sample",
+      "price_div": 0.5793,
+      "price_low_div": 0.369,
+      "price_high_div": 0.7896,
+      "listing_count": 2,
+      "verified_sample_size": 2,
+      "full_prices_div": [
+        0.1586,
+        1.0
+      ],
+      "full_prices_raw": [
+        "5 chaos",
+        "1 divine"
+      ],
+      "confidence": "low",
+      "source": "pathofexile.com/api/trade2 (securable)",
+      "query_filters": {
+        "status": {
+          "option": "securable"
+        },
+        "name": "Hinekora's Sight",
+        "stats": [
+          {
+            "type": "and",
+            "filters": [
+              {
+                "id": "enchant.stat_1978899297",
+                "value": {
+                  "min": 1
+                }
+              }
+            ]
+          }
+        ],
+        "type": "Stellar Amulet"
+      },
+      "required_present_mods": [
+        "+1% to all maximum elemental resistances",
+        "inevitable attack critical hits"
+      ],
+      "required_absent_mods": [],
+      "anonymized_listings": [
+        {
+          "price_div": 0.1586,
+          "raw_price": "5 chaos",
+          "corrupted": true,
+          "implicit_mods": [
+            "+5 to all Attributes"
+          ],
+          "enchant_mods": [
+            "+1% to all Maximum Elemental Resistances"
+          ],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "+970 to Accuracy Rating",
+            "+711 to Evasion Rating",
+            "Cannot be Blinded",
+            "Inevitable Attack Critical Hits"
+          ],
+          "verified_present_mods": [
+            "+1% to all maximum elemental resistances",
+            "inevitable attack critical hits"
+          ],
+          "verified_absent_mods": []
+        },
+        {
+          "price_div": 1.0,
+          "raw_price": "1 divine",
+          "corrupted": true,
+          "implicit_mods": [
+            "+6 to all Attributes"
+          ],
+          "enchant_mods": [
+            "+1% to all Maximum Elemental Resistances"
+          ],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "+709 to Accuracy Rating",
+            "+670 to Evasion Rating",
+            "Cannot be Blinded",
+            "Inevitable Attack Critical Hits"
+          ],
+          "verified_present_mods": [
+            "+1% to all maximum elemental resistances",
+            "inevitable attack critical hits"
+          ],
+          "verified_absent_mods": []
+        }
+      ],
+      "price_min_div": 0.1586,
+      "price_p25_div": 0.369,
+      "price_median_div": 0.5793,
+      "price_p75_div": 0.7896,
+      "price_max_div": 1.0,
+      "note": "Indicative low-sample price only (verified_sample=2 < 3); excluded from verified affordable wins."
+    },
+    "soul_tether_cult_es_recovery_no_degen": {
+      "status": "priced_verified",
+      "price_div": 18.0,
+      "price_low_div": 15.75,
+      "price_high_div": 18.0,
+      "listing_count": 9,
+      "verified_sample_size": 6,
+      "full_prices_div": [
+        13.0,
+        15.0,
+        18.0,
+        18.0,
+        18.0,
+        35.0
+      ],
+      "full_prices_raw": [
+        "13 divine",
+        "15 divine",
+        "18 divine",
+        "18 divine",
+        "18 divine",
+        "35 divine"
+      ],
+      "confidence": "medium",
+      "source": "pathofexile.com/api/trade2 (securable)",
+      "query_filters": {
+        "status": {
+          "option": "securable"
+        },
+        "name": "Soul Tether",
+        "stats": [
+          {
+            "type": "and",
+            "filters": [
+              {
+                "id": "explicit.stat_999436592"
+              },
+              {
+                "id": "explicit.stat_988575597"
+              }
+            ]
+          },
+          {
+            "type": "not",
+            "filters": [
+              {
+                "id": "explicit.stat_2350411833"
+              }
+            ]
+          }
+        ],
+        "type": "Long Belt"
+      },
+      "required_present_mods": [
+        "excess life recovery from leech is applied to energy shield",
+        "increased energy shield recovery rate",
+        "to maximum energy shield",
+        "to intelligence"
+      ],
+      "required_absent_mods": [
+        "lose 5% of maximum energy shield per second",
+        "leech life",
+        "of maximum life per second"
+      ],
+      "anonymized_listings": [
+        {
+          "price_div": 13.0,
+          "raw_price": "13 divine",
+          "corrupted": true,
+          "implicit_mods": [
+            "20% increased Charm Effect Duration",
+            "Has 1 Charm Slot"
+          ],
+          "enchant_mods": [
+            "+1 to Maximum Endurance Charges"
+          ],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "+60 to maximum Energy Shield",
+            "+21 to Intelligence",
+            "Excess Life Recovery from Leech is applied to Energy Shield",
+            "11% increased Energy Shield Recovery rate"
+          ],
+          "verified_present_mods": [
+            "excess life recovery from leech is applied to energy shield",
+            "increased energy shield recovery rate",
+            "to maximum energy shield",
+            "to intelligence"
+          ],
+          "verified_absent_mods": [
+            "lose 5% of maximum energy shield per second",
+            "leech life",
+            "of maximum life per second"
+          ]
+        },
+        {
+          "price_div": 15.0,
+          "raw_price": "15 divine",
+          "corrupted": true,
+          "implicit_mods": [
+            "19% increased Charm Effect Duration",
+            "Has 2 Charm Slots"
+          ],
+          "enchant_mods": [],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "+60 to maximum Energy Shield",
+            "+28 to Intelligence",
+            "Excess Life Recovery from Leech is applied to Energy Shield",
+            "14% increased Energy Shield Recovery rate"
+          ],
+          "verified_present_mods": [
+            "excess life recovery from leech is applied to energy shield",
+            "increased energy shield recovery rate",
+            "to maximum energy shield",
+            "to intelligence"
+          ],
+          "verified_absent_mods": [
+            "lose 5% of maximum energy shield per second",
+            "leech life",
+            "of maximum life per second"
+          ]
+        },
+        {
+          "price_div": 18.0,
+          "raw_price": "18 divine",
+          "corrupted": true,
+          "implicit_mods": [
+            "17% increased Charm Effect Duration",
+            "Has 1 Charm Slot"
+          ],
+          "enchant_mods": [],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "+47 to maximum Energy Shield",
+            "+28 to Intelligence",
+            "Excess Life Recovery from Leech is applied to Energy Shield",
+            "13% increased Energy Shield Recovery rate"
+          ],
+          "verified_present_mods": [
+            "excess life recovery from leech is applied to energy shield",
+            "increased energy shield recovery rate",
+            "to maximum energy shield",
+            "to intelligence"
+          ],
+          "verified_absent_mods": [
+            "lose 5% of maximum energy shield per second",
+            "leech life",
+            "of maximum life per second"
+          ]
+        },
+        {
+          "price_div": 18.0,
+          "raw_price": "18 divine",
+          "corrupted": true,
+          "implicit_mods": [
+            "20% increased Charm Effect Duration",
+            "Has 2 Charm Slots"
+          ],
+          "enchant_mods": [],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "+59 to maximum Energy Shield",
+            "+30 to Intelligence",
+            "Excess Life Recovery from Leech is applied to Energy Shield",
+            "13% increased Energy Shield Recovery rate"
+          ],
+          "verified_present_mods": [
+            "excess life recovery from leech is applied to energy shield",
+            "increased energy shield recovery rate",
+            "to maximum energy shield",
+            "to intelligence"
+          ],
+          "verified_absent_mods": [
+            "lose 5% of maximum energy shield per second",
+            "leech life",
+            "of maximum life per second"
+          ]
+        },
+        {
+          "price_div": 18.0,
+          "raw_price": "18 divine",
+          "corrupted": true,
+          "implicit_mods": [
+            "19% increased Charm Effect Duration",
+            "Has 2 Charm Slots"
+          ],
+          "enchant_mods": [],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "+43 to maximum Energy Shield",
+            "+27 to Intelligence",
+            "Excess Life Recovery from Leech is applied to Energy Shield",
+            "12% increased Energy Shield Recovery rate"
+          ],
+          "verified_present_mods": [
+            "excess life recovery from leech is applied to energy shield",
+            "increased energy shield recovery rate",
+            "to maximum energy shield",
+            "to intelligence"
+          ],
+          "verified_absent_mods": [
+            "lose 5% of maximum energy shield per second",
+            "leech life",
+            "of maximum life per second"
+          ]
+        },
+        {
+          "price_div": 35.0,
+          "raw_price": "35 divine",
+          "corrupted": true,
+          "implicit_mods": [
+            "18% increased Charm Effect Duration",
+            "Has 2 Charm Slots"
+          ],
+          "enchant_mods": [],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "+56 to maximum Energy Shield",
+            "+27 to Intelligence",
+            "Excess Life Recovery from Leech is applied to Energy Shield",
+            "13% increased Energy Shield Recovery rate"
+          ],
+          "verified_present_mods": [
+            "excess life recovery from leech is applied to energy shield",
+            "increased energy shield recovery rate",
+            "to maximum energy shield",
+            "to intelligence"
+          ],
+          "verified_absent_mods": [
+            "lose 5% of maximum energy shield per second",
+            "leech life",
+            "of maximum life per second"
+          ]
+        }
+      ],
+      "price_min_div": 13.0,
+      "price_p25_div": 15.75,
+      "price_median_div": 18.0,
+      "price_p75_div": 18.0,
+      "price_max_div": 35.0
+    },
+    "soul_tether_cult_regen_to_es_no_degen": {
+      "status": "priced_verified",
+      "price_div": 25.0,
+      "price_low_div": 15.0,
+      "price_high_div": 41.25,
+      "listing_count": 9,
+      "verified_sample_size": 4,
+      "full_prices_div": [
+        15.0,
+        15.0,
+        35.0,
+        60.0
+      ],
+      "full_prices_raw": [
+        "15 divine",
+        "15 divine",
+        "35 divine",
+        "60 divine"
+      ],
+      "confidence": "medium",
+      "source": "pathofexile.com/api/trade2 (securable)",
+      "query_filters": {
+        "status": {
+          "option": "securable"
+        },
+        "name": "Soul Tether",
+        "stats": [
+          {
+            "type": "and",
+            "filters": [
+              {
+                "id": "explicit.stat_999436592"
+              },
+              {
+                "id": "explicit.stat_632761194"
+              }
+            ]
+          },
+          {
+            "type": "not",
+            "filters": [
+              {
+                "id": "explicit.stat_2350411833"
+              }
+            ]
+          }
+        ],
+        "type": "Long Belt"
+      },
+      "required_present_mods": [
+        "excess life recovery from leech is applied to energy shield",
+        "life regeneration is applied to energy shield instead",
+        "to maximum energy shield",
+        "to intelligence"
+      ],
+      "required_absent_mods": [
+        "lose 5% of maximum energy shield per second",
+        "leech life",
+        "of maximum life per second"
+      ],
+      "anonymized_listings": [
+        {
+          "price_div": 15.0,
+          "raw_price": "15 divine",
+          "corrupted": true,
+          "implicit_mods": [
+            "17% increased Charm Effect Duration",
+            "Has 2 Charm Slots"
+          ],
+          "enchant_mods": [
+            "22% increased Evasion Rating"
+          ],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "+55 to maximum Energy Shield",
+            "+26 to Intelligence",
+            "Excess Life Recovery from Leech is applied to Energy Shield",
+            "Life Regeneration is applied to Energy Shield instead"
+          ],
+          "verified_present_mods": [
+            "excess life recovery from leech is applied to energy shield",
+            "life regeneration is applied to energy shield instead",
+            "to maximum energy shield",
+            "to intelligence"
+          ],
+          "verified_absent_mods": [
+            "lose 5% of maximum energy shield per second",
+            "leech life",
+            "of maximum life per second"
+          ]
+        },
+        {
+          "price_div": 15.0,
+          "raw_price": "15 divine",
+          "corrupted": true,
+          "implicit_mods": [
+            "17% increased Charm Effect Duration",
+            "Has 1 Charm Slot"
+          ],
+          "enchant_mods": [],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "+59 to maximum Energy Shield",
+            "+30 to Intelligence",
+            "Excess Life Recovery from Leech is applied to Energy Shield",
+            "Life Regeneration is applied to Energy Shield instead"
+          ],
+          "verified_present_mods": [
+            "excess life recovery from leech is applied to energy shield",
+            "life regeneration is applied to energy shield instead",
+            "to maximum energy shield",
+            "to intelligence"
+          ],
+          "verified_absent_mods": [
+            "lose 5% of maximum energy shield per second",
+            "leech life",
+            "of maximum life per second"
+          ]
+        },
+        {
+          "price_div": 35.0,
+          "raw_price": "35 divine",
+          "corrupted": true,
+          "implicit_mods": [
+            "15% increased Charm Effect Duration",
+            "Has 2 Charm Slots"
+          ],
+          "enchant_mods": [],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "+48 to maximum Energy Shield",
+            "+26 to Intelligence",
+            "Excess Life Recovery from Leech is applied to Energy Shield",
+            "Life Regeneration is applied to Energy Shield instead"
+          ],
+          "verified_present_mods": [
+            "excess life recovery from leech is applied to energy shield",
+            "life regeneration is applied to energy shield instead",
+            "to maximum energy shield",
+            "to intelligence"
+          ],
+          "verified_absent_mods": [
+            "lose 5% of maximum energy shield per second",
+            "leech life",
+            "of maximum life per second"
+          ]
+        },
+        {
+          "price_div": 60.0,
+          "raw_price": "60 divine",
+          "corrupted": true,
+          "implicit_mods": [
+            "16% increased Charm Effect Duration",
+            "Has 2 Charm Slots"
+          ],
+          "enchant_mods": [
+            "+13 to Strength"
+          ],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "+51 to maximum Energy Shield",
+            "+23 to Intelligence",
+            "Excess Life Recovery from Leech is applied to Energy Shield",
+            "Life Regeneration is applied to Energy Shield instead"
+          ],
+          "verified_present_mods": [
+            "excess life recovery from leech is applied to energy shield",
+            "life regeneration is applied to energy shield instead",
+            "to maximum energy shield",
+            "to intelligence"
+          ],
+          "verified_absent_mods": [
+            "lose 5% of maximum energy shield per second",
+            "leech life",
+            "of maximum life per second"
+          ]
+        }
+      ],
+      "price_min_div": 15.0,
+      "price_p25_div": 15.0,
+      "price_median_div": 25.0,
+      "price_p75_div": 41.25,
+      "price_max_div": 60.0
+    },
+    "hateforge_cult_25as_no_rage_loss": {
+      "status": "priced_verified",
+      "price_div": 105.0,
+      "price_low_div": 77.5,
+      "price_high_div": 264.75,
+      "listing_count": 4,
+      "verified_sample_size": 4,
+      "full_prices_div": [
+        40.0,
+        90.0,
+        120.0,
+        699.0
+      ],
+      "full_prices_raw": [
+        "40 divine",
+        "90 divine",
+        "120 divine",
+        "699 divine"
+      ],
+      "confidence": "medium",
+      "source": "pathofexile.com/api/trade2 (securable)",
+      "query_filters": {
+        "status": {
+          "option": "securable"
+        },
+        "name": "Hateforge",
+        "stats": [
+          {
+            "type": "and",
+            "filters": [
+              {
+                "id": "explicit.stat_681332047",
+                "value": {
+                  "min": 25
+                }
+              },
+              {
+                "id": "explicit.stat_2258007247"
+              }
+            ]
+          },
+          {
+            "type": "not",
+            "filters": [
+              {
+                "id": "explicit.stat_3851480592"
+              }
+            ]
+          }
+        ],
+        "type": "Moulded Mitts"
+      },
+      "required_present_mods": [
+        "25% increased attack speed",
+        "rage on hit",
+        "to maximum rage"
+      ],
+      "required_absent_mods": [
+        "lose all rage on reaching maximum rage"
+      ],
+      "anonymized_listings": [
+        {
+          "price_div": 40.0,
+          "raw_price": "40 divine",
+          "corrupted": true,
+          "implicit_mods": [],
+          "enchant_mods": [
+            "Break 11% increased Armour"
+          ],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "325% increased Armour",
+            "Gain 6 Rage on Hit",
+            "Gain a random Charge on reaching Maximum Rage, no more than once every 5.15 seconds",
+            "+5 to Maximum Rage",
+            "25% increased Attack Speed"
+          ],
+          "verified_present_mods": [
+            "25% increased attack speed",
+            "rage on hit",
+            "to maximum rage"
+          ],
+          "verified_absent_mods": [
+            "lose all rage on reaching maximum rage"
+          ]
+        },
+        {
+          "price_div": 90.0,
+          "raw_price": "90 divine",
+          "corrupted": true,
+          "implicit_mods": [],
+          "enchant_mods": [],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "345% increased Armour",
+            "Gain 7 Rage on Hit",
+            "Gain a random Charge on reaching Maximum Rage, no more than once every 4.7 seconds",
+            "+10 to Maximum Rage",
+            "25% increased Attack Speed"
+          ],
+          "verified_present_mods": [
+            "25% increased attack speed",
+            "rage on hit",
+            "to maximum rage"
+          ],
+          "verified_absent_mods": [
+            "lose all rage on reaching maximum rage"
+          ]
+        },
+        {
+          "price_div": 120.0,
+          "raw_price": "120 divine",
+          "corrupted": true,
+          "implicit_mods": [],
+          "enchant_mods": [
+            "Damage Penetrates 10% Lightning Resistance"
+          ],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "345% increased Armour",
+            "Gain 4 Rage on Hit",
+            "Gain a random Charge on reaching Maximum Rage, no more than once every 4.97 seconds",
+            "+5 to Maximum Rage",
+            "25% increased Attack Speed"
+          ],
+          "verified_present_mods": [
+            "25% increased attack speed",
+            "rage on hit",
+            "to maximum rage"
+          ],
+          "verified_absent_mods": [
+            "lose all rage on reaching maximum rage"
+          ]
+        },
+        {
+          "price_div": 699.0,
+          "raw_price": "699 divine",
+          "corrupted": true,
+          "implicit_mods": [],
+          "enchant_mods": [],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "315% increased Armour",
+            "Gain 3 Rage on Hit",
+            "+9 to Maximum Rage",
+            "25% increased Attack Speed",
+            "+8 maximum Rage if you've used a Skill that Requires Glory in the past 20 seconds"
+          ],
+          "verified_present_mods": [
+            "25% increased attack speed",
+            "rage on hit",
+            "to maximum rage"
+          ],
+          "verified_absent_mods": [
+            "lose all rage on reaching maximum rage"
+          ]
+        }
+      ],
+      "price_min_div": 40.0,
+      "price_p25_div": 77.5,
+      "price_median_div": 105.0,
+      "price_p75_div": 264.75,
+      "price_max_div": 699.0
+    },
+    "atziris_acuity_cult_pct_life": {
+      "status": "indicative_low_sample",
+      "price_div": 0.222,
+      "listing_count": 35,
+      "verified_sample_size": 1,
+      "full_prices_div": [
+        0.222
+      ],
+      "full_prices_raw": [
+        "7 chaos"
+      ],
+      "confidence": "low",
+      "source": "pathofexile.com/api/trade2 (securable; insufficient verified listings)",
+      "query_filters": {
+        "status": {
+          "option": "securable"
+        },
+        "name": "Atziri's Acuity",
+        "stats": [
+          {
+            "type": "and",
+            "filters": [
+              {
+                "id": "explicit.stat_983749596",
+                "value": {
+                  "min": 5
+                }
+              }
+            ]
+          }
+        ],
+        "type": "Moulded Mitts"
+      },
+      "required_present_mods": [
+        "increased maximum life",
+        "vaal pact",
+        "leech 10% of physical attack damage as life"
+      ],
+      "required_absent_mods": [
+        "causes blood loss"
+      ],
+      "anonymized_listings": [
+        {
+          "price_div": 0.222,
+          "raw_price": "7 chaos",
+          "corrupted": true,
+          "implicit_mods": [],
+          "enchant_mods": [],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "159% increased Armour",
+            "Leech 10% of Physical Attack Damage as Life",
+            "Vaal Pact",
+            "6% increased maximum Life",
+            "36% increased Magnitude of Bleeding you inflict"
+          ],
+          "verified_present_mods": [
+            "increased maximum life",
+            "vaal pact",
+            "leech 10% of physical attack damage as life"
+          ],
+          "verified_absent_mods": [
+            "causes blood loss"
+          ]
+        }
+      ],
+      "note": "Indicative low-sample price only (verified_sample=1 < 3); excluded from verified affordable wins.",
+      "price_min_div": 0.222,
+      "price_p25_div": 0.222,
+      "price_median_div": 0.222,
+      "price_p75_div": 0.222,
+      "price_max_div": 0.222,
+      "price_low_div": 0.222,
+      "price_high_div": 0.222
+    },
+    "atziris_step_cult_defl_moving_no_pen": {
+      "status": "priced_verified",
+      "price_div": 42.0,
+      "price_low_div": 25.0,
+      "price_high_div": 48.75,
+      "listing_count": 19,
+      "verified_sample_size": 10,
+      "full_prices_div": [
+        19.0,
+        20.0,
+        24.0,
+        28.0,
+        40.0,
+        44.0,
+        45.0,
+        50.0,
+        60.0,
+        70.0
+      ],
+      "full_prices_raw": [
+        "19 divine",
+        "20 divine",
+        "24 divine",
+        "28 divine",
+        "40 divine",
+        "44 divine",
+        "45 divine",
+        "50 divine",
+        "60 divine",
+        "70 divine"
+      ],
+      "confidence": "high",
+      "source": "pathofexile.com/api/trade2 (securable)",
+      "query_filters": {
+        "status": {
+          "option": "securable"
+        },
+        "name": "Atziri's Step",
+        "stats": [
+          {
+            "type": "and",
+            "filters": [
+              {
+                "id": "explicit.stat_3033371881"
+              },
+              {
+                "id": "explicit.stat_2250533757"
+              },
+              {
+                "id": "explicit.stat_1382805233"
+              }
+            ]
+          },
+          {
+            "type": "not",
+            "filters": [
+              {
+                "id": "explicit.stat_3552135623"
+              }
+            ]
+          }
+        ],
+        "type": "Cinched Boots"
+      },
+      "required_present_mods": [
+        "deflection rating equal to",
+        "deflection rating while moving",
+        "increased movement speed",
+        "cannot be light stunned by deflected hits"
+      ],
+      "required_absent_mods": [
+        "prevented by deflection"
+      ],
+      "anonymized_listings": [
+        {
+          "price_div": 19.0,
+          "raw_price": "19 divine",
+          "corrupted": true,
+          "implicit_mods": [],
+          "enchant_mods": [],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "30% increased Movement Speed",
+            "89% increased Evasion Rating",
+            "+87 to maximum Life",
+            "Gain Deflection Rating equal to 54% of Evasion Rating",
+            "Cannot be Light Stunned by Deflected Hits",
+            "25% increased Deflection Rating while moving"
+          ],
+          "verified_present_mods": [
+            "deflection rating equal to",
+            "deflection rating while moving",
+            "increased movement speed",
+            "cannot be light stunned by deflected hits"
+          ],
+          "verified_absent_mods": [
+            "prevented by deflection"
+          ]
+        },
+        {
+          "price_div": 20.0,
+          "raw_price": "20 divine",
+          "corrupted": true,
+          "implicit_mods": [],
+          "enchant_mods": [
+            "+20% to Fire Resistance"
+          ],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "30% increased Movement Speed",
+            "105% increased Evasion Rating",
+            "+77 to maximum Life",
+            "Gain Deflection Rating equal to 48% of Evasion Rating",
+            "Cannot be Light Stunned by Deflected Hits",
+            "24% increased Deflection Rating while moving"
+          ],
+          "verified_present_mods": [
+            "deflection rating equal to",
+            "deflection rating while moving",
+            "increased movement speed",
+            "cannot be light stunned by deflected hits"
+          ],
+          "verified_absent_mods": [
+            "prevented by deflection"
+          ]
+        },
+        {
+          "price_div": 24.0,
+          "raw_price": "24 divine",
+          "corrupted": true,
+          "implicit_mods": [],
+          "enchant_mods": [
+            "+24% to Fire Resistance"
+          ],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "30% increased Movement Speed",
+            "88% increased Evasion Rating",
+            "+77 to maximum Life",
+            "Gain Deflection Rating equal to 56% of Evasion Rating",
+            "Cannot be Light Stunned by Deflected Hits",
+            "19% increased Deflection Rating while moving"
+          ],
+          "verified_present_mods": [
+            "deflection rating equal to",
+            "deflection rating while moving",
+            "increased movement speed",
+            "cannot be light stunned by deflected hits"
+          ],
+          "verified_absent_mods": [
+            "prevented by deflection"
+          ]
+        },
+        {
+          "price_div": 28.0,
+          "raw_price": "28 divine",
+          "corrupted": true,
+          "implicit_mods": [],
+          "enchant_mods": [
+            "+3% to Maximum Lightning Resistance"
+          ],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "30% increased Movement Speed",
+            "+94 to maximum Life",
+            "Gain Deflection Rating equal to 45% of Evasion Rating",
+            "Cannot be Light Stunned by Deflected Hits",
+            "+101 to Evasion Rating",
+            "23% increased Deflection Rating while moving"
+          ],
+          "verified_present_mods": [
+            "deflection rating equal to",
+            "deflection rating while moving",
+            "increased movement speed",
+            "cannot be light stunned by deflected hits"
+          ],
+          "verified_absent_mods": [
+            "prevented by deflection"
+          ]
+        },
+        {
+          "price_div": 40.0,
+          "raw_price": "40 divine",
+          "corrupted": true,
+          "implicit_mods": [],
+          "enchant_mods": [],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "30% increased Movement Speed",
+            "104% increased Evasion Rating",
+            "+79 to maximum Life",
+            "Gain Deflection Rating equal to 55% of Evasion Rating",
+            "Cannot be Light Stunned by Deflected Hits",
+            "25% increased Deflection Rating while moving"
+          ],
+          "verified_present_mods": [
+            "deflection rating equal to",
+            "deflection rating while moving",
+            "increased movement speed",
+            "cannot be light stunned by deflected hits"
+          ],
+          "verified_absent_mods": [
+            "prevented by deflection"
+          ]
+        },
+        {
+          "price_div": 44.0,
+          "raw_price": "44 divine",
+          "corrupted": true,
+          "implicit_mods": [],
+          "enchant_mods": [
+            "19% reduced Attribute Requirements"
+          ],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "30% increased Movement Speed",
+            "84% increased Evasion Rating",
+            "+80 to maximum Life",
+            "Gain Deflection Rating equal to 46% of Evasion Rating",
+            "Cannot be Light Stunned by Deflected Hits",
+            "22% increased Deflection Rating while moving"
+          ],
+          "verified_present_mods": [
+            "deflection rating equal to",
+            "deflection rating while moving",
+            "increased movement speed",
+            "cannot be light stunned by deflected hits"
+          ],
+          "verified_absent_mods": [
+            "prevented by deflection"
+          ]
+        },
+        {
+          "price_div": 45.0,
+          "raw_price": "45 divine",
+          "corrupted": true,
+          "implicit_mods": [],
+          "enchant_mods": [],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "30% increased Movement Speed",
+            "+70 to maximum Life",
+            "Gain Deflection Rating equal to 45% of Evasion Rating",
+            "Cannot be Light Stunned by Deflected Hits",
+            "+117 to Evasion Rating",
+            "23% increased Deflection Rating while moving"
+          ],
+          "verified_present_mods": [
+            "deflection rating equal to",
+            "deflection rating while moving",
+            "increased movement speed",
+            "cannot be light stunned by deflected hits"
+          ],
+          "verified_absent_mods": [
+            "prevented by deflection"
+          ]
+        },
+        {
+          "price_div": 50.0,
+          "raw_price": "50 divine",
+          "corrupted": true,
+          "implicit_mods": [],
+          "enchant_mods": [],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "30% increased Movement Speed",
+            "102% increased Evasion Rating",
+            "+95 to maximum Life",
+            "Gain Deflection Rating equal to 40% of Evasion Rating",
+            "Cannot be Light Stunned by Deflected Hits",
+            "16% increased Deflection Rating while moving"
+          ],
+          "verified_present_mods": [
+            "deflection rating equal to",
+            "deflection rating while moving",
+            "increased movement speed",
+            "cannot be light stunned by deflected hits"
+          ],
+          "verified_absent_mods": [
+            "prevented by deflection"
+          ]
+        },
+        {
+          "price_div": 60.0,
+          "raw_price": "60 divine",
+          "corrupted": true,
+          "implicit_mods": [],
+          "enchant_mods": [],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "30% increased Movement Speed",
+            "88% increased Evasion Rating",
+            "+73 to maximum Life",
+            "Gain Deflection Rating equal to 54% of Evasion Rating",
+            "Cannot be Light Stunned by Deflected Hits",
+            "19% increased Deflection Rating while moving"
+          ],
+          "verified_present_mods": [
+            "deflection rating equal to",
+            "deflection rating while moving",
+            "increased movement speed",
+            "cannot be light stunned by deflected hits"
+          ],
+          "verified_absent_mods": [
+            "prevented by deflection"
+          ]
+        },
+        {
+          "price_div": 70.0,
+          "raw_price": "70 divine",
+          "corrupted": true,
+          "implicit_mods": [],
+          "enchant_mods": [
+            "28% increased Stun Threshold"
+          ],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "30% increased Movement Speed",
+            "100% increased Evasion Rating",
+            "+82 to maximum Life",
+            "Gain Deflection Rating equal to 56% of Evasion Rating",
+            "Cannot be Light Stunned by Deflected Hits",
+            "20% increased Deflection Rating while moving"
+          ],
+          "verified_present_mods": [
+            "deflection rating equal to",
+            "deflection rating while moving",
+            "increased movement speed",
+            "cannot be light stunned by deflected hits"
+          ],
+          "verified_absent_mods": [
+            "prevented by deflection"
+          ]
+        }
+      ],
+      "price_min_div": 19.0,
+      "price_p25_div": 25.0,
+      "price_median_div": 42.0,
+      "price_p75_div": 48.75,
+      "price_max_div": 70.0
+    },
+    "powertread_cult_crit_dmg_pc": {
+      "status": "indicative_low_sample",
+      "price_div": 124.5,
+      "price_low_div": 87.25,
+      "price_high_div": 161.75,
+      "listing_count": 5,
+      "verified_sample_size": 2,
+      "full_prices_div": [
+        50.0,
+        199.0
+      ],
+      "full_prices_raw": [
+        "50 divine",
+        "199 divine"
+      ],
+      "confidence": "low",
+      "source": "pathofexile.com/api/trade2 (securable)",
+      "query_filters": {
+        "status": {
+          "option": "securable"
+        },
+        "name": "Powertread",
+        "stats": [
+          {
+            "type": "and",
+            "filters": [
+              {
+                "id": "explicit.stat_23669307",
+                "value": {
+                  "min": 20
+                }
+              }
+            ]
+          }
+        ],
+        "type": "Hunting Shoes"
+      },
+      "required_present_mods": [
+        "critical damage bonus if you've consumed a power charge",
+        "increased movement speed",
+        "+1 to maximum power charges"
+      ],
+      "required_absent_mods": [],
+      "anonymized_listings": [
+        {
+          "price_div": 50.0,
+          "raw_price": "50 divine",
+          "corrupted": true,
+          "implicit_mods": [],
+          "enchant_mods": [],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "19% increased Movement Speed",
+            "+18 to Intelligence",
+            "+1 to Maximum Power Charges",
+            "18% chance when you spawn a Remnant for it to\nbe a Power Charge Remnant instead",
+            "24% increased Critical Damage Bonus if you've consumed a Power Charge Recently"
+          ],
+          "verified_present_mods": [
+            "critical damage bonus if you've consumed a power charge",
+            "increased movement speed",
+            "+1 to maximum power charges"
+          ],
+          "verified_absent_mods": []
+        },
+        {
+          "price_div": 199.0,
+          "raw_price": "199 divine",
+          "corrupted": true,
+          "implicit_mods": [],
+          "enchant_mods": [],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "20% increased Movement Speed",
+            "+19 to Intelligence",
+            "+1 to Maximum Power Charges",
+            "10% chance when you gain a Power Charge to gain an additional Power Charge",
+            "52% increased Critical Damage Bonus if you've consumed a Power Charge Recently"
+          ],
+          "verified_present_mods": [
+            "critical damage bonus if you've consumed a power charge",
+            "increased movement speed",
+            "+1 to maximum power charges"
+          ],
+          "verified_absent_mods": []
+        }
+      ],
+      "price_min_div": 50.0,
+      "price_p25_div": 87.25,
+      "price_median_div": 124.5,
+      "price_p75_div": 161.75,
+      "price_max_div": 199.0,
+      "note": "Indicative low-sample price only (verified_sample=2 < 3); excluded from verified affordable wins."
     },
     "hinekora_plus1_all_skills": {
       "status": "unpriced_what_if",
       "price_div": null,
       "listing_count": 0,
-      "sample_size": 0,
-      "raw_sample": [],
+      "verified_sample_size": 0,
+      "full_prices_div": [],
+      "full_prices_raw": [],
       "confidence": "none",
-      "source": "pathofexile.com/api/trade2 (securable; insufficient listings)",
-      "note": "Only 0 securable listing(s) observed in Conquerors of Wraeclast on 2026-12-16; excluded from verified affordable wins."
-    },
-    "hinekora_max_ele_res_1pct": {
-      "status": "priced_verified",
-      "price_div": 0.5793,
-      "price_low_div": 0.1586,
-      "price_high_div": 1.0,
-      "listing_count": 2,
-      "sample_size": 2,
-      "raw_sample": [
-        "5 chaos",
-        "1 divine"
+      "source": "pathofexile.com/api/trade2 (securable; 0 listings observed on 2026-12-16)",
+      "query_filters": {
+        "status": {
+          "option": "securable"
+        },
+        "name": "Hinekora's Sight",
+        "stats": [
+          {
+            "type": "and",
+            "filters": [
+              {
+                "id": "enchant.stat_4283407333",
+                "value": {
+                  "min": 1
+                }
+              }
+            ]
+          }
+        ],
+        "type": "Stellar Amulet"
+      },
+      "required_present_mods": [
+        "+1 to level of all skills",
+        "inevitable attack critical hits"
       ],
-      "confidence": "low",
-      "source": "pathofexile.com/api/trade2 (securable)"
-    },
-    "soul_tether_cult_es_recovery_no_degen": {
-      "status": "priced_verified",
-      "price_div": 16.0,
-      "price_low_div": 15.0,
-      "price_high_div": 18.0,
-      "listing_count": 11,
-      "sample_size": 10,
-      "raw_sample": [
-        "9 divine",
-        "13 divine",
-        "15 divine",
-        "15 divine",
-        "15 divine"
-      ],
-      "confidence": "medium",
-      "source": "pathofexile.com/api/trade2 (securable)"
-    },
-    "soul_tether_cult_regen_to_es_no_degen": {
-      "status": "priced_verified",
-      "price_div": 16.0,
-      "price_low_div": 15.0,
-      "price_high_div": 20.0,
-      "listing_count": 11,
-      "sample_size": 10,
-      "raw_sample": [
-        "9 divine",
-        "9 divine",
-        "15 divine",
-        "15 divine",
-        "15 divine"
-      ],
-      "confidence": "medium",
-      "source": "pathofexile.com/api/trade2 (securable)"
-    },
-    "hateforge_cult_25as_no_rage_loss": {
-      "status": "unpriced_what_if",
-      "price_div": null,
-      "listing_count": 0,
-      "confidence": "none",
-      "source": "pathofexile.com/api/trade2 (not queried: unauthenticated IP 6h window exhausted)",
-      "note": "Exact cultivated outcome (25% AS, no Rage loss) not priced on Trade2 in this snapshot; excluded from verified affordable wins."
+      "required_absent_mods": [],
+      "anonymized_listings": [],
+      "note": "0 securable listings observed in Conquerors of Wraeclast on 2026-12-16; excluded from verified affordable wins.",
+      "price_min_div": null,
+      "price_p25_div": null,
+      "price_median_div": null,
+      "price_p75_div": null,
+      "price_max_div": null,
+      "price_low_div": null,
+      "price_high_div": null
     }
-  }
+  },
+  "rate_limit_note": "Trade2 API rate limit (5:10:60, 15:60:300, 30:300:1800, 600:21600:3600) returned HTTP 429 (Retry-After=600s) on query #10 (zerphis_serape_cult_boss_soul_eater) at 2026-12-16T00:50:41Z; stopped politely without retry (window resets ~2026-12-16T01:00:41Z)."
 }

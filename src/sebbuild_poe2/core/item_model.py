@@ -1099,6 +1099,12 @@ def parse_mod_line(
     if s == "Glancing Blows":
         glob["glancing_blows"] = 1.0
         return
+    if s == "Only Soul Cores can be Socketed in this item":
+        glob["only_soul_cores"] = 1.0
+        return
+    if m := re.fullmatch(r"Has (\d+) Augment Sockets(?: \(Hidden\))?", s, re.IGNORECASE):
+        glob["augment_socket_override"] = float(m.group(1))
+        return
     if s == "Has no Attribute Requirements":
         glob["no_attr_requirements"] = 1.0
         return
@@ -1141,6 +1147,7 @@ def parse_mod_line(
             "Charm Effect Duration",
             "Flask Life Recovery",
             "Corrupted",
+            "Sanctified",
             "Legacy of Mage",
             "Mage's Legacies",
             "Bleeding Duration",
@@ -1220,9 +1227,25 @@ def finalize_item(item: LiteralItem, *, req_lv_override: int | None = None) -> L
     for ln in item.all_explicit_lines():
         parse_mod_line(ln, is_weapon, is_armour, loc, glob)
 
+    if glob.get("no_attr_requirements", 0.0) > 0.0:
+        item.req_str = 0
+        item.req_dex = 0
+        item.req_int = 0
+
+    only_soul_cores = glob.get("only_soul_cores", 0.0) > 0.0
+    max_sock_override = int(glob.get("augment_socket_override", 0.0))
+    if max_sock_override > 0 and len(item.augments) > max_sock_override:
+        raise ValueError(f"{item.name}: has {len(item.augments)} augments, exceeding socket cap {max_sock_override}")
+    sc_mult = 1.0 + glob.get("soul_core_effect_pct", 0.0) / 100.0
+
     for aug_key in item.augments:
         aug = AUGMENTS[aug_key]
-        for k, v in aug.effects.items():
+        is_soul_core = ("soul core" in aug.name.lower()) or ("soul core" in aug_key.lower())
+        if only_soul_cores and not is_soul_core:
+            raise ValueError(f"{item.name}: Only Soul Cores can be Socketed in this item (got {aug_key!r})")
+        eff_mult = sc_mult if (is_soul_core and sc_mult != 1.0) else 1.0
+        for k, raw_v in aug.effects.items():
+            v = float(math.floor(raw_v * eff_mult + 1e-9)) if eff_mult != 1.0 else float(raw_v)
             if k == "local_phys_pct":
                 loc["phys_pct"] = loc.get("phys_pct", 0.0) + v
             elif k == "local_ar_pct":
@@ -1821,11 +1844,14 @@ def aggregate_loadout(
                 wsets = frozenset({2})
             else:
                 wsets = frozenset({1, 2})
+            sock_ov = int(it.computed_global.get("augment_socket_override", 0.0))
             aug_inputs.append(
                 val.ItemAugmentSpec(
                     slot=it.slot,
                     augments=tuple(AUGMENTS[a].name if a in AUGMENTS else a for a in it.augments),
                     item_class=base.item_class if base is not None else "",
+                    max_sockets=sock_ov if sock_ov > 0 else None,
+                    allow_socket_override=sock_ov > 0,
                     weapon_sets=wsets,
                 )
             )

@@ -2,7 +2,8 @@
 
 Single source of truth shared across SebBuildPOE2 optimizers (Invoker Dagger & Master at Arms Sword) for
 hidden / special-currency item outcomes backed strictly by Priority-1 PoE2 1.0 datamine files in
-``data/poe2db_1.0/`` (including ``1.0.0`` version-history overrides) and dated public market snapshots:
+``data/poe2db_1.0/`` (including ``1.0.0`` version-history overrides) and dated, anonymized public market
+snapshots:
 
   1. **Vaal Cultivation Orb** (``data/poe2db_1.0/Vaal_Cultivation_Orb.txt``, 48 eligible Vaal Uniques, 216
      cultivated mods):
@@ -15,37 +16,36 @@ hidden / special-currency item outcomes backed strictly by Priority-1 PoE2 1.0 d
          ``protected_explicits`` (e.g. ``Redflare Conduit`` cannot remove ``Lose all Power Charges on
          reaching maximum Power Charges`` in 1.0.0; ``Atziri's Acuity`` protects ``Leech 10%`` & ``Vaal
          Pact`` and replaced ``Chance to Bleed`` with ``30-50% increased Magnitude of Bleeding`` in 1.0.0).
+       * Fails closed if a Vaal unique's replaceable-explicit table is absent from the datamine.
   2. **Ordinary Vaal Orb Corruption** (``data/poe2db_1.0/Vaal_Orb.txt`` + slot tables):
-       * Applies to **Uncorrupted** Unique or Rare equipment/jewels (``Omen of Corruption`` removes the
-         no-change outcome).
+       * Applies ONLY to **Uncorrupted**, **Unsanctified** Unique or Rare equipment/jewels.
        * Adds a slot-legal **Corrupted Enchantment** (e.g. ``Hinekora's Sight`` with ``Leech 2% of Physical
          Attack Damage as Mana``, ``Leech 3% of Physical Attack Damage as Life``, ``+1 to Level of all
          Skills``, ``+1% to all Maximum Elemental Resistances``) OR ``+1 Augment Socket`` on socketable
          equipment — mutually exclusive from a single Vaal Orb (getting both requires an ``Architect's Orb``
-         double-corruption with destruction risk).
+         double-corruption with destruction risk). Never stacks a second ordinary enchant onto an already
+         corrupted/enchanted item.
   3. **Orbs of Sacrifice** (``Yaomac's`` Weapon/Quiver, ``Kopec's`` Armour, ``Kamasa's`` Amulet/Ring/Belt,
      ``Yugul's`` Jewel — ``data/poe2db_1.0/*_Orb_of_Sacrifice.txt``):
        * Applies ONLY to **Corrupted Rare** items (NEVER Uniques!) of the matching slot class that ALREADY
-         carry a compatible Corruption Enchantment.
-       * Upgrades the Corruption Enchantment to the matching ``Corrupted Upgrade Mod`` (e.g. Gloves ``+1``
-         -> ``+2 to Level of all Melee Skills``, Amulet ``+1`` -> ``+2 to Level of all Skills`` or ``2%`` ->
-         ``6% Physical Attack Mana Leech``, Helmet ``+20-30`` -> ``+40-50 Spirit``) AND **removes 1 random
-         explicit modifier** (max 5 explicits on equipment, max 2 on 3-mod Rare Jewels).
+         carry the exact paired predecessor Corruption Enchantment.
+       * **Replaces** (removes predecessor, inserts upgraded) the Corruption Enchantment with the exact paired
+         ``Corrupted Upgrade Mod`` AND **removes 1 explicit modifier** (max 5 explicits on equipment, max 2 on
+         3-mod Rare Jewels). Fails closed on unknown classes, unpaired enchants, or fabricated loss labels.
   4. **Other PoE2 1.0 Special Currencies**:
-       * ``Vaal Blacksmith's / Armourer's / Arcanist's / Catalysing Infuser``: pushes a 20% quality item up
-         to **30% quality** with a chance to Corrupt it.
+       * ``Vaal Blacksmith's / Armourer's / Arcanist's / Catalysing Infuser``: pushes an uncorrupted 20%
+         quality item up to **30% quality** with a chance to Corrupt it.
        * ``Omen of Sanctification`` + ``Divine Orb``: **Uncorrupted Rare** items ONLY; multiplies each
          modifier roll by ``78%–122%`` and marks the item **Sanctified** (mutually exclusive with Corruption).
        * ``Architect's Orb`` / ``Crystallised Corruption``: modifies an already-Corrupted Equipment/Jewel or
          Skill Gem unpredictably or destroys it.
-  5. **Realistic Market Pricing & Break-Even Separation**:
-       * Verified prices come strictly from dated public market snapshots (``Conquerors of Wraeclast``,
-         ``pathofexile.com/api/trade2`` instant-buyout ``securable`` listings + ``poe.ninja/poe2``).
-       * Never invents prices or assumes ``bare base + 1 orb`` guarantees a rare outcome.
-       * Variants without adequate public market pricing for the actual outcome are explicitly flagged
-         ``status="unpriced_what_if"`` (``price_div=None``), excluded from verified affordable wins, and
-         exposed separately with analytical ``outcome_probability``, theoretical craft floor, and
-         deterministic ``compute_break_even_threshold(...)`` reporting.
+  5. **Verified Anonymized Market Pricing & Break-Even Separation**:
+       * A variant is accepted as ``status="priced_verified"`` ONLY when the dated snapshot preserves complete
+         anonymized evidence: exact ``query_filters``, full ``full_prices_div`` supporting the exact median,
+         and ``anonymized_listings`` proving matching/present & absent/replaced mods with zero secrets or
+         seller IDs. Any outcome missing complete evidence is automatically downgraded to ``unpriced_what_if``
+         (``price_div=None``) and strictly excluded from verified affordable wins.
+       * Zero invented craft probabilities or fabricated prices.
 """
 
 from __future__ import annotations
@@ -55,6 +55,7 @@ import functools
 import json
 import math
 import re
+import statistics
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -77,9 +78,12 @@ MechanismKind = Literal[
     "architect_double_corrupt",
     "sanctification",
 ]
-PriceStatus = Literal["priced_verified", "unpriced_what_if"]
+PriceStatus = Literal["priced_verified", "indicative_low_sample", "unpriced_what_if"]
 PriceConfidence = Literal["high", "medium", "low", "none"]
 BuildArchetype = Literal["invoker_dagger", "maa_sword", "both"]
+
+#: Minimum verified matching listing count required to qualify as `priced_verified` (`n < 3` is indicative only).
+MIN_VERIFIED_SAMPLE_SIZE: int = 3
 
 SPECIAL_CURRENCIES_JSON: Path = _P.POE2DB_DIR / "special_currencies_1.0.json"
 MARKET_SNAPSHOT_JSON: Path = _P.POE2DB_DIR / "special_variant_market_2026-12-16.json"
@@ -87,7 +91,6 @@ MARKET_SNAPSHOT_JSON: Path = _P.POE2DB_DIR / "special_variant_market_2026-12-16.
 TIER_ORDER: dict[str, int] = {"early": 0, "mid": 1, "late": 2, "chase": 3}
 
 #: Sensible default per-slot ceiling (Divines) when a caller does not pass `max_price_div`.
-#: Optimizers are encouraged to pass their own exact stage budget cap explicitly.
 DEFAULT_STAGE_MAX_ITEM_PRICE_DIV: dict[str, float] = {
     "early": 0.5,
     "mid": 3.0,
@@ -122,6 +125,32 @@ SOCKETABLE_ITEM_CLASSES: frozenset[str] = frozenset(
         "Foci",
     }
 )
+
+#: Standard uncorrupted maximum Augment socket count per PoE2 1.0 item class.
+BASE_MAX_SOCKETS_BY_CLASS: dict[str, int] = {
+    "Body Armours": 2,
+    "Two Hand Swords": 2,
+    "Two Hand Axes": 2,
+    "Two Hand Maces": 2,
+    "Quarterstaves": 2,
+    "Bows": 2,
+    "Crossbows": 2,
+    "Staves": 2,
+    "One Hand Swords": 2,  # PoE2 1.0 supports 1-2 sockets on high-tier 1H martial weapons
+    "Daggers": 1,
+    "Claws": 1,
+    "One Hand Axes": 1,
+    "One Hand Maces": 1,
+    "Spears": 1,
+    "Flails": 1,
+    "Wands": 1,
+    "Sceptres": 1,
+    "Helmets": 1,
+    "Gloves": 1,
+    "Boots": 1,
+    "Shields": 1,
+    "Foci": 1,
+}
 
 #: Maps Item Class -> Orb of Sacrifice name (`data/poe2db_1.0/*_Orb_of_Sacrifice.txt`).
 SACRIFICE_ORB_BY_ITEM_CLASS: dict[str, str] = {
@@ -182,7 +211,7 @@ QUALITY_INFUSER_BY_ITEM_CLASS: dict[str, str] = {
     "Rings": "Vaal Catalysing Infuser",
 }
 
-#: Exact PoE2 1.0 Enchantment -> Orb of Sacrifice Upgrade pairs (`data/poe2db_1.0/Yaomacs_Orb_of_Sacrifice.txt`
+#: Exact PoE2 1.0 Enchantment -> Orb of Sacrifice Upgrade pairs (`data/poe2db_1.0/*_Orb_of_Sacrifice.txt`
 #: & `special_currencies_1.0.json` Corrupted Upgrade Mods /190).
 SACRIFICE_UPGRADE_PAIRS: dict[str, dict[str, str]] = {
     "Amulets": {
@@ -287,10 +316,47 @@ SACRIFICE_UPGRADE_PAIRS: dict[str, dict[str, str]] = {
     },
 }
 
+_FORBIDDEN_EVIDENCE_KEYS: frozenset[str] = frozenset(
+    {
+        "account",
+        "account_name",
+        "seller",
+        "seller_id",
+        "character",
+        "lastcharactername",
+        "whisper",
+        "whisper_token",
+        "token",
+        "stash",
+        "listing_id",
+        "id",
+    }
+)
+
+_FABRICATED_LOSS_MARKERS: tuple[str, ...] = (
+    "random explicit",
+    "removed by",
+    "placeholder",
+    "unknown mod",
+    "tbd",
+)
+
 
 # ===========================================================================
 # 2. Core Data Structures
 # ===========================================================================
+
+
+@dataclass(frozen=True)
+class ItemSpecialState:
+    """Observed special-currency modification state on a `LiteralItem`."""
+
+    is_corrupted: bool
+    is_sanctified: bool
+    is_cultivated: bool
+    is_sacrificed: bool
+    has_extra_vaal_socket: bool
+    corrupted_enchants: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -333,12 +399,12 @@ class VaalCultivationSpec:
 
 @dataclass(frozen=True)
 class MarketPriceEvidence:
-    """Dated, source-attributed market pricing (or explicit unpriced what-if disclosure) for an actual outcome."""
+    """Dated, source-attributed market pricing (or explicit indicative/unpriced disclosure) for an actual outcome."""
 
     status: PriceStatus
-    price_div: float | None
-    price_low_div: float | None
-    price_high_div: float | None
+    price_div: float | None  # Exact median of full_prices_div
+    price_low_div: float | None  # Alias of price_p25_div (25th percentile quartile)
+    price_high_div: float | None  # Alias of price_p75_div (75th percentile quartile)
     base_item_price_div: float | None
     incremental_price_div: float | None
     listing_count: int
@@ -349,6 +415,13 @@ class MarketPriceEvidence:
     outcome_probability: float | None = None
     expected_craft_cost_floor_div: float | None = None
     break_even_note: str = ""
+    price_min_div: float | None = None
+    price_p25_div: float | None = None
+    price_p75_div: float | None = None
+    price_max_div: float | None = None
+    full_prices_div: tuple[float, ...] = ()
+    verified_sample_size: int = 0
+    query_filters: Mapping[str, object] = field(default_factory=dict)
 
     @property
     def is_verified_priced(self) -> bool:
@@ -357,8 +430,27 @@ class MarketPriceEvidence:
             and self.price_div is not None
             and math.isfinite(self.price_div)
             and self.price_div >= 0.0
-            and self.confidence != "none"
+            and self.confidence in ("high", "medium")
+            and len(self.full_prices_div) >= MIN_VERIFIED_SAMPLE_SIZE
+            and self.verified_sample_size >= MIN_VERIFIED_SAMPLE_SIZE
+            and self.listing_count >= MIN_VERIFIED_SAMPLE_SIZE
+            and bool(self.query_filters)
         )
+
+    @property
+    def is_indicative_low_sample(self) -> bool:
+        return self.status == "indicative_low_sample" and self.price_div is not None
+
+
+@dataclass(frozen=True)
+class VariantSupportAudit:
+    """Reports whether a combat simulator supports every stat/mechanic key required to score a variant faithfully."""
+
+    variant_id: str
+    is_fully_supported: bool
+    required_effects: tuple[str, ...]
+    supported_effects: tuple[str, ...]
+    unsupported_effects: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -379,7 +471,9 @@ class SpecialVariantCandidate:
     added_lines: tuple[str, ...]
     lost_lines: tuple[str, ...] = ()
     kept_lines: tuple[str, ...] = ()
+    predecessor_enchant: str | None = None
     stat_deltas: Mapping[str, float] = field(default_factory=dict)
+    required_sim_effects: tuple[str, ...] = ()
     quality_override: int | None = None
     extra_sockets: int = 0
     is_corrupted: bool = True
@@ -416,10 +510,13 @@ class BreakEvenReport:
     verdict: Literal[
         "verified_affordable_win",
         "verified_overpriced",
+        "indicative_low_sample_promising",
+        "indicative_low_sample_weak",
         "unpriced_what_if_promising",
         "unpriced_what_if_weak",
     ]
     explanation: str
+    indicative_price_div: float | None = None
 
 
 # ===========================================================================
@@ -666,7 +763,7 @@ SPECIAL_CURRENCY_RULES: dict[str, SpecialCurrencyRule] = {
             "architect_double_corrupt",
         ),
         summary="Next Divine Orb on an uncorrupted Rare item Sanctifies it, multiplying each modifier roll by 78%–122% and locking further modification.",
-        source_ref="data/poe2db_1.0/Omen_of_Sanctification.txt",
+        source_ref="data/poe2db_1.0/Omen_of_Sanctification.txt; data/poe2db_1.0/Sanctified_Items.txt",
     ),
     "Architect's Orb": SpecialCurrencyRule(
         currency_name="Architect's Orb",
@@ -691,7 +788,7 @@ SPECIAL_CURRENCY_RULES: dict[str, SpecialCurrencyRule] = {
 
 
 # ===========================================================================
-# 4. Template Matching & Roll/Tier Legality Helpers
+# 4. Template Matching, State Inspection & Roll/Tier Legality Helpers
 # ===========================================================================
 
 _RANGE_RE = re.compile(r"\(([+-]?\d+(?:\.\d+)?)[—–-]([+-]?\d+(?:\.\d+)?)\)")
@@ -725,20 +822,13 @@ def match_mod_line_to_templates(
     tier: str | None = None,
     item_name: str = "Item",
 ) -> tuple[str | None, list[str]]:
-    """Match a concrete mod line against a list of PoE2DB templates and validate numeric rolls & `roll_policy`.
-
-    Also handles PoE2's negative-reduced inversion (e.g. template `(-40—40)% reduced Attack Damage while Surrounded`
-    matches concrete `30% increased Attack Damage while Surrounded`, treating `30% increased` as `-30` on `[-40, 40]`
-    with `higher_is_better=False` -> position `(40 - (-30)) / 80 = 0.875`!).
-    """
+    """Match a concrete mod line against a list of PoE2DB templates and validate numeric rolls & `roll_policy`."""
     line = _norm_ws(rendered_line)
-    # Handle both exact match and negative-reduced <-> positive-increased phrasing
     for tmpl in templates:
         pat, ranges = _template_to_regex_and_ranges(tmpl)
         m = pat.match(line)
         inverted_reduced = False
         if m is None and "reduced" in tmpl.lower() and "increased" in line.lower():
-            # Try matching `(-X—X)% reduced ...` against `Y% increased ...`
             alt_tmpl = re.sub(r"\breduced\b", "increased", tmpl, count=1, flags=re.IGNORECASE)
             pat2, ranges2 = _template_to_regex_and_ranges(alt_tmpl)
             m = pat2.match(line)
@@ -761,12 +851,10 @@ def match_mod_line_to_templates(
         for idx, (lo, hi) in enumerate(ranges):
             raw_v = float(m.group(idx + 1))
             if inverted_reduced and idx == 0:
-                # Positive "Y% increased" corresponds to -Y on the "(-X..X)% reduced" scale (lower is better!)
                 check_v = -raw_v
                 higher_better = False
             else:
                 check_v = raw_v
-                # If template says "reduced ... on you" or "less ..." or "Lose ..." with positive range, lower is better
                 low_tmpl = tmpl.lower()
                 higher_better = not (
                     (lo >= 0.0 and ("lose " in low_tmpl or " less " in low_tmpl))
@@ -807,7 +895,6 @@ def get_ordinary_enchant_templates_for_class(item_class: str) -> list[str]:
             t = str(entry["text"])
             if t not in seen:
                 seen.append(t)
-    # Include armour-type local defence enchants (Armour / Evasion / ES / hybrids) on Body Armours
     if item_class == "Body Armours":
         for extra in (
             "(15—25)% increased Armour",
@@ -821,8 +908,82 @@ def get_ordinary_enchant_templates_for_class(item_class: str) -> list[str]:
     return seen
 
 
+def inspect_item_special_state(item: im.LiteralItem) -> ItemSpecialState:
+    """Inspect real Corrupted / Sanctified / Cultivated / Sacrificed / Enchanted state on a `LiteralItem`."""
+    base = im.BASES[item.base_name]
+    norm_lines = [_norm_ws(ln) for ln in item.unique_lines]
+    low_lines = {ln.lower() for ln in norm_lines}
+    notes = item.notes or ""
+
+    is_sanctified = ("sanctified" in low_lines) or bool(re.search(r"\[SpecialVariant:[^]]*\|sanctification\]", notes))
+    is_cultivated = ("cultivated vaal unique" in notes.lower()) or bool(
+        re.search(r"\[SpecialVariant:[^]]*\|vaal_cultivation\]", notes)
+    )
+    is_sacrificed = bool(re.search(r"\[SpecialVariant:[^]]*\|orb_of_sacrifice\]", notes))
+    has_extra_socket = bool(re.search(r"\[SpecialVariant:[^]]*\|ordinary_vaal_socket\]", notes)) or bool(
+        re.search(r"\[SpecialVariant:[^]]*\|architect_double_corrupt\|extra_socket\]", notes)
+    )
+    is_corrupted = (
+        ("corrupted" in low_lines)
+        or is_cultivated
+        or is_sacrificed
+        or has_extra_socket
+        or bool(
+            re.search(
+                r"\[SpecialVariant:[^]]*\|(?:ordinary_vaal_enchant|vaal_quality_infuser|architect_double_corrupt)\]",
+                notes,
+            )
+        )
+    )
+
+    # Identify corrupted enchant lines present in `unique_lines` (excluding native unique explicits)
+    ord_pool = get_ordinary_enchant_templates_for_class(base.item_class)
+    up_pool = list(SACRIFICE_UPGRADE_PAIRS.get(base.item_class, {}).values())
+    all_enchant_pool = list(dict.fromkeys([*ord_pool, *up_pool]))
+
+    native_unique_tmpls: tuple[str, ...] = ()
+    if item.rarity == "Unique":
+        spec = get_vaal_cultivation_specs().get(item.name)
+        if spec is not None:
+            native_unique_tmpls = (*spec.base_explicits, *spec.cultivated_mod_pool)
+
+    enchants: list[str] = []
+    for ln in norm_lines:
+        if ln.lower() in ("corrupted", "sanctified"):
+            continue
+        if item.rarity == "Unique" and native_unique_tmpls:
+            nat_m, _ = match_mod_line_to_templates(ln, native_unique_tmpls, item_name=item.name)
+            if nat_m is not None:
+                continue
+        if all_enchant_pool:
+            em, _ = match_mod_line_to_templates(ln, all_enchant_pool, item_name=item.name)
+            if em is not None:
+                enchants.append(ln)
+
+    return ItemSpecialState(
+        is_corrupted=is_corrupted,
+        is_sanctified=is_sanctified,
+        is_cultivated=is_cultivated,
+        is_sacrificed=is_sacrificed,
+        has_extra_vaal_socket=has_extra_socket,
+        corrupted_enchants=tuple(enchants),
+    )
+
+
+def mark_item_corrupted(item: im.LiteralItem) -> im.LiteralItem:
+    """Return a non-destructive copy of an uncorrupted, unsanctified `LiteralItem` marked `Corrupted`."""
+    state = inspect_item_special_state(item)
+    if state.is_sanctified:
+        raise ValueError(f"{item.name}: Sanctified items cannot be Corrupted.")
+    if state.is_corrupted:
+        raise ValueError(f"{item.name}: item is already Corrupted.")
+    cloned = copy.deepcopy(item)
+    cloned.unique_lines.append("Corrupted")
+    return im.finalize_item(cloned, req_lv_override=item.req_lv if item.rarity == "Unique" else None)
+
+
 # ===========================================================================
-# 5. Deterministic Legality Validators
+# 5. Deterministic Fail-Closed Legality Validators
 # ===========================================================================
 
 
@@ -834,7 +995,11 @@ def validate_vaal_cultivation(
     is_base_corrupted: bool = True,
     tier: str = "late",
 ) -> list[str]:
-    """Validate a `Vaal Cultivation Orb` outcome against exact PoE2 1.0 datamine & 1.0.0 version history."""
+    """Validate a `Vaal Cultivation Orb` outcome against exact PoE2 1.0 datamine & 1.0.0 version history.
+
+    Fails closed when a Vaal unique's replaceable-explicit table is absent from `special_currencies_1.0.json`
+    or when any lost modifier is fabricated / protected in PoE2 1.0.
+    """
     errors: list[str] = []
     specs = get_vaal_cultivation_specs()
     if unique_name not in specs:
@@ -847,6 +1012,14 @@ def validate_vaal_cultivation(
     spec = specs[unique_name]
     if not is_base_corrupted:
         errors.append(f"{unique_name}: Vaal Cultivation Orb requires the target Vaal Unique to already be Corrupted.")
+    if not spec.cultivated_mod_pool:
+        errors.append(f"{unique_name}: cultivated mod pool is empty in datamine; failing closed.")
+        return errors
+    if not spec.replaceable_explicits:
+        errors.append(
+            f"{unique_name}: replaceable explicit table is not yet datamined in {SPECIAL_CURRENCIES_JSON.name}; failing closed."
+        )
+        return errors
     if not (1 <= len(added_cultivated) <= spec.max_replacements):
         errors.append(
             f"{unique_name}: Vaal Cultivation Orb replaces 1..{spec.max_replacements} modifiers, got {len(added_cultivated)} added."
@@ -856,23 +1029,29 @@ def validate_vaal_cultivation(
             f"{unique_name}: Vaal Cultivation Orb replaces modifiers 1-for-1 (lost={len(lost_explicits)} != added={len(added_cultivated)})."
         )
 
-    # Check every lost explicit is genuinely replaceable and NOT protected by 1.0.0 rules
-    if spec.replaceable_explicits or spec.protected_explicits:
-        for lost in lost_explicits:
+    seen_lost_tmpls: set[str] = set()
+    for lost in lost_explicits:
+        low_l = _norm_ws(lost).lower()
+        if not low_l or any(mk in low_l for mk in _FABRICATED_LOSS_MARKERS):
+            errors.append(f"{unique_name}: fabricated or placeholder lost modifier {lost!r} is forbidden.")
+            continue
+        if spec.protected_explicits:
             prot_match, _ = match_mod_line_to_templates(lost, spec.protected_explicits, item_name=unique_name)
             if prot_match is not None:
                 errors.append(
                     f"{unique_name}: modifier {lost!r} is PROTECTED in PoE2 1.0 and cannot be removed by Vaal Cultivation Orb."
                 )
                 continue
-            if spec.replaceable_explicits:
-                repl_match, _ = match_mod_line_to_templates(lost, spec.replaceable_explicits, item_name=unique_name)
-                if repl_match is None:
-                    errors.append(
-                        f"{unique_name}: lost modifier {lost!r} is not in its replaceable explicit pool {list(spec.replaceable_explicits)}."
-                    )
+        repl_match, _ = match_mod_line_to_templates(lost, spec.replaceable_explicits, item_name=unique_name)
+        if repl_match is None:
+            errors.append(
+                f"{unique_name}: lost modifier {lost!r} is not in its replaceable explicit pool {list(spec.replaceable_explicits)}."
+            )
+        else:
+            if repl_match in seen_lost_tmpls:
+                errors.append(f"{unique_name}: duplicate lost modifier template {repl_match!r}.")
+            seen_lost_tmpls.add(repl_match)
 
-    # Check every added cultivated mod belongs to THIS item's exact cultivated pool & obeys roll_policy
     seen_tmpls: set[str] = set()
     for added in added_cultivated:
         matched_tmpl, match_errs = match_mod_line_to_templates(
@@ -905,7 +1084,7 @@ def validate_ordinary_corruption(
     tier: str = "late",
     item_name: str = "Item",
 ) -> list[str]:
-    """Validate an ordinary `Vaal Orb` (or `Architect's Orb` double-corrupt) outcome."""
+    """Validate an ordinary `Vaal Orb` (or `Architect's Orb` double-corrupt) outcome; fails closed on unknown classes."""
     errors: list[str] = []
     if already_sanctified:
         errors.append(f"{item_name}: Sanctified items cannot be modified by Vaal Orb or Architect's Orb.")
@@ -918,13 +1097,15 @@ def validate_ordinary_corruption(
             f"{item_name}: a single Vaal Orb cannot grant both a Corrupted Enchantment and +1 Augment Socket "
             "(mutually exclusive without Architect's Orb double-corruption)."
         )
+    if enchant_line is None and not extra_socket:
+        errors.append(f"{item_name}: ordinary corruption must specify an enchant_line or extra_socket=True.")
     if extra_socket and item_class not in SOCKETABLE_ITEM_CLASSES:
         errors.append(f"{item_name}: item class {item_class!r} cannot receive +1 Augment Socket.")
     if enchant_line is not None:
         pool = get_ordinary_enchant_templates_for_class(item_class)
         if not pool:
             errors.append(
-                f"{item_name}: no PoE2 1.0 Vaal Orb Corrupted Enchantment pool registered for {item_class!r}."
+                f"{item_name}: no PoE2 1.0 Vaal Orb Corrupted Enchantment pool registered for {item_class!r}; failing closed."
             )
         else:
             _, match_errs = match_mod_line_to_templates(enchant_line, pool, tier=tier, item_name=item_name)
@@ -943,8 +1124,9 @@ def validate_orb_of_sacrifice(
     remaining_explicit_count: int = 5,
     tier: str = "late",
     item_name: str = "Rare Item",
+    allow_template_loss: bool = False,
 ) -> list[str]:
-    """Validate an `Orb of Sacrifice` (`Yaomac's`/`Kopec's`/`Kamasa's`/`Yugul's`) outcome."""
+    """Validate an `Orb of Sacrifice` (`Yaomac's`/`Kopec's`/`Kamasa's`/`Yugul's`) outcome; fails closed."""
     errors: list[str] = []
     if rarity != "Rare":
         errors.append(f"{item_name}: Orbs of Sacrifice apply ONLY to Corrupted Rare items (got rarity={rarity!r}).")
@@ -953,33 +1135,44 @@ def validate_orb_of_sacrifice(
             f"{item_name}: Orbs of Sacrifice require the Rare item to already be Corrupted with a Corruption Enchantment."
         )
     if item_class not in SACRIFICE_ORB_BY_ITEM_CLASS:
-        errors.append(f"{item_name}: no Orb of Sacrifice applies to item class {item_class!r}.")
-    if not removed_explicit.strip():
-        errors.append(
-            f"{item_name}: Orb of Sacrifice always removes 1 random explicit modifier; removed_explicit must be specified."
-        )
+        errors.append(f"{item_name}: no Orb of Sacrifice applies to item class {item_class!r}; failing closed.")
+    if not allow_template_loss:
+        low_rm = _norm_ws(removed_explicit).lower()
+        if not low_rm or any(mk in low_rm for mk in _FABRICATED_LOSS_MARKERS):
+            errors.append(
+                f"{item_name}: Orb of Sacrifice requires a concrete removed explicit modifier name/text (got {removed_explicit!r})."
+            )
     max_rem = 2 if item_class == "Jewels" else 5
     if remaining_explicit_count > max_rem:
         errors.append(
             f"{item_name}: after Orb of Sacrifice removes 1 explicit modifier, remaining explicit count must be <= {max_rem} (got {remaining_explicit_count})."
         )
-    pairs = SACRIFICE_UPGRADE_PAIRS.get(item_class, {})
-    if pairs:
+    pairs = SACRIFICE_UPGRADE_PAIRS.get(item_class)
+    if not pairs:
+        errors.append(
+            f"{item_name}: no datamined Sacrifice upgrade pair table registered for {item_class!r}; failing closed."
+        )
+        return errors
+    base_tmpl: str | None = None
+    base_errs: list[str] = []
+    if allow_template_loss and _norm_ws(base_enchant) in {_norm_ws(k) for k in pairs}:
+        base_tmpl = next(k for k in pairs if _norm_ws(k) == _norm_ws(base_enchant))
+    else:
         base_tmpl, base_errs = match_mod_line_to_templates(base_enchant, list(pairs.keys()), item_name=item_name)
-        if base_tmpl is None:
-            errors.append(
-                f"{item_name}: base enchant {base_enchant!r} has no registered Sacrifice upgrade for {item_class!r}."
-            )
-        else:
-            errors.extend(base_errs)
-            expected_up_tmpl = pairs[base_tmpl]
-            _, up_errs = match_mod_line_to_templates(
-                upgraded_enchant,
-                [expected_up_tmpl],
-                tier=tier,
-                item_name=f"Sacrificed {item_name}",
-            )
-            errors.extend(up_errs)
+    if base_tmpl is None:
+        errors.append(
+            f"{item_name}: base enchant {base_enchant!r} has no registered Sacrifice upgrade for {item_class!r}."
+        )
+    else:
+        errors.extend(base_errs)
+        expected_up_tmpl = pairs[base_tmpl]
+        _, up_errs = match_mod_line_to_templates(
+            upgraded_enchant,
+            [expected_up_tmpl],
+            tier=tier,
+            item_name=f"Sacrificed {item_name}",
+        )
+        errors.extend(up_errs)
     return errors
 
 
@@ -1026,7 +1219,7 @@ def validate_quality_infuser(
     """Validate `Vaal Blacksmith's / Armourer's / Arcanist's / Catalysing Infuser` (21%–30% quality)."""
     errors: list[str] = []
     if item_class not in QUALITY_INFUSER_BY_ITEM_CLASS:
-        errors.append(f"{item_name}: no Vaal Quality Infuser applies to item class {item_class!r}.")
+        errors.append(f"{item_name}: no Vaal Quality Infuser applies to item class {item_class!r}; failing closed.")
     if already_corrupted or already_sanctified:
         errors.append(f"{item_name}: Vaal Quality Infuser cannot be used on already Corrupted or Sanctified items.")
     if base_quality < 20:
@@ -1049,11 +1242,18 @@ def validate_quality_infuser(
 
 
 def validate_special_variant(variant: SpecialVariantCandidate, tier: str | None = None) -> list[str]:
-    """Run complete PoE2 1.0 legality & `core.roll_policy` validation on a `SpecialVariantCandidate`."""
+    """Run complete PoE2 1.0 legality, roll_policy, and anonymized pricing-evidence checks on a candidate."""
     t = variant.min_tier if tier is None else tier.strip().lower()
     if t not in rp.TIERS:
         return [f"{variant.variant_id}: unknown tier {t!r}"]
     errors: list[str] = []
+
+    if variant.base_name not in im.BASES:
+        errors.append(f"{variant.variant_id}: unknown base_name {variant.base_name!r}")
+    elif im.BASES[variant.base_name].item_class != variant.item_class:
+        errors.append(
+            f"{variant.variant_id}: base {variant.base_name!r} has class {im.BASES[variant.base_name].item_class!r} != {variant.item_class!r}"
+        )
 
     if variant.mechanism == "vaal_cultivation":
         if variant.rarity != "Unique":
@@ -1097,21 +1297,29 @@ def validate_special_variant(variant: SpecialVariantCandidate, tier: str | None 
         if variant.extra_sockets != 1:
             errors.append(f"{variant.variant_id}: ordinary_vaal_socket must set extra_sockets=1.")
     elif variant.mechanism == "orb_of_sacrifice":
-        if variant.rarity != "Rare":
-            errors.append(f"{variant.variant_id}: orb_of_sacrifice applies ONLY to Rare items.")
         if len(variant.added_lines) != 1:
-            errors.append(f"{variant.variant_id}: orb_of_sacrifice must specify 1 upgraded enchant line.")
-        if len(variant.lost_lines) != 1:
-            errors.append(f"{variant.variant_id}: orb_of_sacrifice must account for 1 removed explicit modifier.")
-        pairs = SACRIFICE_UPGRADE_PAIRS.get(variant.item_class, {})
-        if variant.added_lines and pairs:
-            _, up_errs = match_mod_line_to_templates(
-                variant.added_lines[0],
-                list(pairs.values()),
-                tier=t,
-                item_name=variant.display_name,
+            errors.append(f"{variant.variant_id}: orb_of_sacrifice must specify exactly 1 upgraded enchant line.")
+        if not variant.predecessor_enchant:
+            errors.append(f"{variant.variant_id}: orb_of_sacrifice must specify predecessor_enchant.")
+        if variant.lost_lines:
+            for lf in variant.lost_lines:
+                if any(mk in lf.lower() for mk in _FABRICATED_LOSS_MARKERS):
+                    errors.append(f"{variant.variant_id}: fabricated lost_lines placeholder {lf!r} is forbidden.")
+        if variant.added_lines and variant.predecessor_enchant:
+            errors.extend(
+                validate_orb_of_sacrifice(
+                    variant.rarity,
+                    variant.item_class,
+                    variant.predecessor_enchant,
+                    variant.added_lines[0],
+                    removed_explicit="",
+                    is_corrupted=variant.is_corrupted,
+                    remaining_explicit_count=2 if variant.item_class == "Jewels" else 5,
+                    tier=t,
+                    item_name=variant.display_name,
+                    allow_template_loss=True,
+                )
             )
-            errors.extend(up_errs)
     elif variant.mechanism == "vaal_quality_infuser":
         if variant.quality_override is None:
             errors.append(f"{variant.variant_id}: vaal_quality_infuser requires quality_override in [21, 30].")
@@ -1152,38 +1360,133 @@ def validate_special_variant(variant: SpecialVariantCandidate, tier: str | None 
                 )
             )
 
-    # Pricing integrity guard: never claim verified pricing without a concrete numeric price & confidence
+    # Strict pricing & evidence integrity guard
     if variant.pricing.status == "priced_verified":
-        if (
-            variant.pricing.price_div is None
-            or variant.pricing.confidence == "none"
-            or variant.pricing.listing_count <= 0
+        if not variant.pricing.is_verified_priced:
+            errors.append(
+                f"{variant.variant_id}: priced_verified requires full anonymized evidence "
+                f"(price_div, confidence in ('high','medium'), listing_count >= {MIN_VERIFIED_SAMPLE_SIZE}, "
+                f"verified_sample_size >= {MIN_VERIFIED_SAMPLE_SIZE}, query_filters)."
+            )
+        elif variant.pricing.full_prices_div:
+            calc_med = round(statistics.median(variant.pricing.full_prices_div), 4)
+            if abs(float(variant.pricing.price_div or 0.0) - calc_med) > 1e-4:
+                errors.append(
+                    f"{variant.variant_id}: price_div={variant.pricing.price_div} does not match median({calc_med}) of full_prices_div."
+                )
+    elif variant.pricing.status == "indicative_low_sample":
+        if variant.pricing.price_div is None or not (
+            1 <= len(variant.pricing.full_prices_div) < MIN_VERIFIED_SAMPLE_SIZE
         ):
             errors.append(
-                f"{variant.variant_id}: priced_verified requires price_div, confidence != 'none', and listing_count > 0."
+                f"{variant.variant_id}: indicative_low_sample requires 1..{MIN_VERIFIED_SAMPLE_SIZE - 1} matching listings and numeric price_div."
             )
     elif variant.pricing.price_div is not None:
-        errors.append(
-            f"{variant.variant_id}: unpriced_what_if must have price_div=None (use expected_craft_cost_floor_div for analytical floor)."
-        )
+        errors.append(f"{variant.variant_id}: unpriced_what_if must have price_div=None.")
 
     return errors
 
 
 # ===========================================================================
-# 6. Market Pricing Helpers & Break-Even Evaluator
+# 6. Anonymized Market Pricing Verification & Break-Even Evaluator
 # ===========================================================================
+
+
+def _has_forbidden_pii_keys(obj: object) -> bool:
+    if isinstance(obj, Mapping):
+        for k, v in obj.items():
+            if str(k).strip().lower() in _FORBIDDEN_EVIDENCE_KEYS:
+                return True
+            if _has_forbidden_pii_keys(v):
+                return True
+    elif isinstance(obj, (list, tuple)):
+        return any(_has_forbidden_pii_keys(x) for x in obj)
+    return False
+
+
+def _linear_percentile(sorted_vals: Sequence[float], q: float) -> float:
+    n = len(sorted_vals)
+    if n == 1:
+        return round(float(sorted_vals[0]), 4)
+    idx = q * (n - 1)
+    lo = int(idx)
+    hi = min(n - 1, lo + 1)
+    frac = idx - lo
+    return round(float(sorted_vals[lo]) * (1.0 - frac) + float(sorted_vals[hi]) * frac, 4)
+
+
+def validate_market_evidence_record(
+    rec: Mapping[str, object],
+    *,
+    required_present_substrings: Sequence[str] = (),
+    required_absent_substrings: Sequence[str] = (),
+    require_corrupted: bool = True,
+    min_sample_size: int = MIN_VERIFIED_SAMPLE_SIZE,
+) -> list[str]:
+    """Validate that a market snapshot variant record preserves complete, secret-free anonymized proof."""
+    errors: list[str] = []
+    # Check top-level keys (excluding Trade2's `query_filters` which legitimately uses `"id": "enchant.stat_..."`)
+    rec_no_query = {k: v for k, v in rec.items() if k != "query_filters"}
+    if _has_forbidden_pii_keys(rec_no_query):
+        errors.append("Record contains forbidden secret/seller/account/whisper/ID keys.")
+    q_filters = rec.get("query_filters")
+    if not isinstance(q_filters, Mapping) or not q_filters:
+        errors.append("Missing non-empty query_filters.")
+    full_prices = rec.get("full_prices_div")
+    if not isinstance(full_prices, list) or len(full_prices) < min_sample_size:
+        errors.append(f"Missing full_prices_div with >= {min_sample_size} verified prices supporting median.")
+    else:
+        try:
+            fvals = [float(x) for x in full_prices]
+        except (TypeError, ValueError):
+            errors.append("Non-numeric entry in full_prices_div.")
+            fvals = []
+        if fvals and rec.get("price_div") is not None:
+            med = round(statistics.median(fvals), 4)
+            if abs(float(rec["price_div"]) - med) > 1e-4:  # type: ignore[arg-type]
+                errors.append(f"price_div={rec['price_div']} != median(full_prices_div)={med}.")
+
+    anon = rec.get("anonymized_listings")
+    if not isinstance(anon, list) or len(anon) < min_sample_size:
+        errors.append(f"Missing anonymized_listings with >= {min_sample_size} proven matching listings.")
+    else:
+        if isinstance(full_prices, list) and len(anon) != len(full_prices):
+            errors.append(f"anonymized_listings count ({len(anon)}) != full_prices_div count ({len(full_prices)}).")
+        for idx, item_rec in enumerate(anon):
+            if not isinstance(item_rec, Mapping):
+                errors.append(f"anonymized_listings[{idx}] is not a mapping.")
+                continue
+            if require_corrupted and not bool(item_rec.get("corrupted", False)):
+                errors.append(f"anonymized_listings[{idx}] is not corrupted.")
+            mods_blob = "\n".join(
+                str(m)
+                for field_name in ("implicit_mods", "enchant_mods", "mutated_mods", "explicit_mods")
+                for m in (item_rec.get(field_name) or ())  # type: ignore[union-attr]
+            ).lower()
+            for req_p in required_present_substrings:
+                if req_p.lower() not in mods_blob:
+                    errors.append(f"anonymized_listings[{idx}] missing required present mod {req_p!r}.")
+            for req_a in required_absent_substrings:
+                if req_a.lower() in mods_blob:
+                    errors.append(f"anonymized_listings[{idx}] still contains supposedly replaced mod {req_a!r}.")
+    return errors
 
 
 def _price_from_snapshot(
     key: str,
     *,
     base_unique_key: str | None = None,
-    outcome_probability: float | None = None,
-    orb_cost_div: float = 0.0,
+    required_present_substrings: Sequence[str] = (),
+    required_absent_substrings: Sequence[str] = (),
+    require_corrupted: bool = True,
     break_even_note: str = "",
 ) -> MarketPriceEvidence:
-    """Resolve dated market pricing from `special_variant_market_2026-12-16.json`, or cleanly emit unpriced what-if."""
+    """Resolve dated market pricing from `special_variant_market_2026-12-16.json`.
+
+    * `n >= 3` fully anonymized, verified matching listings -> `status="priced_verified"` (median + exact linear p25/p75 + min/max).
+    * `1 <= n < 3` fully anonymized matching listings -> `status="indicative_low_sample"` (kept strictly separate from verified wins!).
+    * Otherwise (or if anonymized proof fails validation) -> fails closed to `status="unpriced_what_if"`, `price_div=None`.
+    """
     snap = load_market_snapshot()
     league = str(snap.get("league", CURRENCY_MARKET_LEAGUE))
     sdate = str(snap.get("snapshot_date", CURRENCY_MARKET_SNAPSHOT_DATE))
@@ -1196,37 +1499,98 @@ def _price_from_snapshot(
         if bv is not None:
             base_div = round(float(bv), 4)
 
-    craft_floor: float | None = None
-    if outcome_probability is not None and outcome_probability > 0.0:
-        b_cost = base_div if base_div is not None else 0.0
-        craft_floor = round((b_cost + orb_cost_div) / outcome_probability, 3)
-
     rec = variants.get(key)
     if (
-        rec
-        and rec.get("status") == "priced_verified"
+        isinstance(rec, Mapping)
+        and rec.get("status") in ("priced_verified", "indicative_low_sample")
         and rec.get("price_div") is not None
         and int(rec.get("listing_count", 0)) > 0
     ):
-        p_div = round(float(rec["price_div"]), 4)
-        p_lo = round(float(rec["price_low_div"]), 4) if rec.get("price_low_div") is not None else p_div
-        p_hi = round(float(rec["price_high_div"]), 4) if rec.get("price_high_div") is not None else p_div
-        inc_div = round(max(0.0, p_div - base_div), 4) if base_div is not None else None
+        ev_errs_1 = validate_market_evidence_record(
+            rec,
+            required_present_substrings=required_present_substrings,
+            required_absent_substrings=required_absent_substrings,
+            require_corrupted=require_corrupted,
+            min_sample_size=1,
+        )
+        if not ev_errs_1:
+            full_p = tuple(sorted(round(float(x), 4) for x in rec["full_prices_div"]))  # type: ignore[index]
+            n = len(full_p)
+            tot = int(rec["listing_count"])
+            p_min = full_p[0]
+            p_p25 = _linear_percentile(full_p, 0.25)
+            p_med = round(statistics.median(full_p), 4)
+            p_p75 = _linear_percentile(full_p, 0.75)
+            p_max = full_p[-1]
+            inc_div = round(max(0.0, p_med - base_div), 4) if base_div is not None else None
+            if n >= MIN_VERIFIED_SAMPLE_SIZE and tot >= MIN_VERIFIED_SAMPLE_SIZE:
+                conf: PriceConfidence = "high" if (tot >= 15 and n >= 6) else "medium"
+                return MarketPriceEvidence(
+                    status="priced_verified",
+                    price_div=p_med,
+                    price_low_div=p_p25,
+                    price_high_div=p_p75,
+                    price_min_div=p_min,
+                    price_p25_div=p_p25,
+                    price_p75_div=p_p75,
+                    price_max_div=p_max,
+                    base_item_price_div=base_div,
+                    incremental_price_div=inc_div,
+                    listing_count=tot,
+                    source=str(rec.get("source", "pathofexile.com/api/trade2 (securable)")),
+                    league=league,
+                    snapshot_date=sdate,
+                    confidence=conf,
+                    outcome_probability=None,
+                    expected_craft_cost_floor_div=None,
+                    break_even_note=break_even_note or str(rec.get("note", "")),
+                    full_prices_div=full_p,
+                    verified_sample_size=n,
+                    query_filters=dict(rec["query_filters"]),  # type: ignore[arg-type]
+                )
+            # 1 <= n < 3 -> indicative low-sample ONLY (never a verified win!)
+            return MarketPriceEvidence(
+                status="indicative_low_sample",
+                price_div=p_med,
+                price_low_div=p_p25,
+                price_high_div=p_p75,
+                price_min_div=p_min,
+                price_p25_div=p_p25,
+                price_p75_div=p_p75,
+                price_max_div=p_max,
+                base_item_price_div=base_div,
+                incremental_price_div=inc_div,
+                listing_count=tot,
+                source=str(rec.get("source", "pathofexile.com/api/trade2 (securable; indicative n<3)")),
+                league=league,
+                snapshot_date=sdate,
+                confidence="low",
+                outcome_probability=None,
+                expected_craft_cost_floor_div=None,
+                break_even_note=(
+                    f"Indicative low-sample only (n={n} < {MIN_VERIFIED_SAMPLE_SIZE}; excluded from verified wins). "
+                    f"{break_even_note}"
+                ).strip(),
+                full_prices_div=full_p,
+                verified_sample_size=n,
+                query_filters=dict(rec["query_filters"]),  # type: ignore[arg-type]
+            )
+        downgrade_reason = "; ".join(ev_errs_1)
         return MarketPriceEvidence(
-            status="priced_verified",
-            price_div=p_div,
-            price_low_div=p_lo,
-            price_high_div=p_hi,
+            status="unpriced_what_if",
+            price_div=None,
+            price_low_div=None,
+            price_high_div=None,
             base_item_price_div=base_div,
-            incremental_price_div=inc_div,
-            listing_count=int(rec["listing_count"]),
-            source=str(rec.get("source", "pathofexile.com/api/trade2 (securable)")),
+            incremental_price_div=None,
+            listing_count=int(rec.get("listing_count", 0)),
+            source=f"{rec.get('source', 'unavailable')} (downgraded: incomplete anonymized evidence)",
             league=league,
             snapshot_date=sdate,
-            confidence=rec.get("confidence", "medium"),
-            outcome_probability=outcome_probability,
-            expected_craft_cost_floor_div=craft_floor,
-            break_even_note=break_even_note or str(rec.get("note", "")),
+            confidence="none",
+            outcome_probability=None,
+            expected_craft_cost_floor_div=None,
+            break_even_note=f"Downgraded to unpriced_what_if ({downgrade_reason}). {break_even_note}".strip(),
         )
 
     return MarketPriceEvidence(
@@ -1236,15 +1600,16 @@ def _price_from_snapshot(
         price_high_div=None,
         base_item_price_div=base_div,
         incremental_price_div=None,
-        listing_count=int(rec.get("listing_count", 0)) if rec else 0,
-        source=str(rec.get("source", "unavailable")) if rec else "unavailable",
+        listing_count=int(rec.get("listing_count", 0)) if isinstance(rec, Mapping) else 0,
+        source=str(rec.get("source", "unavailable")) if isinstance(rec, Mapping) else "unavailable",
         league=league,
         snapshot_date=sdate,
         confidence="none",
-        outcome_probability=outcome_probability,
-        expected_craft_cost_floor_div=craft_floor,
+        outcome_probability=None,
+        expected_craft_cost_floor_div=None,
         break_even_note=break_even_note
-        or "No reliable public market listings for this exact rolled outcome; excluded from verified affordable wins.",
+        or (str(rec.get("note", "")) if isinstance(rec, Mapping) else "")
+        or "No verified anonymized public market listings for this exact rolled outcome; excluded from verified affordable wins.",
     )
 
 
@@ -1259,7 +1624,7 @@ def compute_break_even_threshold(
 ) -> BreakEvenReport:
     """Compute realistic break-even price threshold and affordability verdict for a special variant.
 
-    * Unpriced variants (`not variant.pricing.is_verified_priced`) NEVER return `is_verified_affordable_win=True`.
+    * Unpriced AND `indicative_low_sample` (`n < 3`) variants NEVER return `is_verified_affordable_win=True`.
     * `composite_gain_pct = delta_dps_pct + ehp_weight * delta_ehp_pct`.
     * `max_justified_price_div = min(stage_budget_div, max(0.0, composite_gain_pct * baseline_div_per_1pct_upgrade))`.
     """
@@ -1273,12 +1638,16 @@ def compute_break_even_threshold(
         verdict: Literal[
             "verified_affordable_win",
             "verified_overpriced",
+            "indicative_low_sample_promising",
+            "indicative_low_sample_weak",
             "unpriced_what_if_promising",
             "unpriced_what_if_weak",
         ] = "verified_affordable_win" if affordable_win else "verified_overpriced"
         expl = (
-            f"Verified {variant.pricing.league} ({variant.pricing.snapshot_date}) price {p:.2f} Div "
-            f"(n={variant.pricing.listing_count}, {variant.pricing.confidence} conf) vs break-even {max_justified:.2f} Div "
+            f"Verified {variant.pricing.league} ({variant.pricing.snapshot_date}) median {p:.2f} Div "
+            f"[min={variant.pricing.price_min_div}, p25={variant.pricing.price_p25_div}, p75={variant.pricing.price_p75_div}, "
+            f"max={variant.pricing.price_max_div}] (n={variant.pricing.verified_sample_size}/{variant.pricing.listing_count}, "
+            f"{variant.pricing.confidence} conf) vs break-even {max_justified:.2f} Div "
             f"(stage cap {stage_budget_div:.2f} Div, +{comp_gain:.2f}% composite gain)."
         )
         return BreakEvenReport(
@@ -1292,16 +1661,32 @@ def compute_break_even_threshold(
             explanation=expl,
         )
 
+    if variant.pricing.is_indicative_low_sample:
+        ind_p = float(variant.pricing.price_div)  # type: ignore[arg-type]
+        promising = comp_gain > 0.0 and ind_p <= max_justified + 1e-9 and ind_p <= stage_budget_div + 1e-9
+        verdict = "indicative_low_sample_promising" if promising else "indicative_low_sample_weak"
+        expl = (
+            f"INDICATIVE LOW-SAMPLE ONLY (n={variant.pricing.verified_sample_size} < {MIN_VERIFIED_SAMPLE_SIZE}, "
+            f"excluded from verified affordable wins): indicative median {ind_p:.2f} Div "
+            f"vs break-even {max_justified:.2f} Div (stage cap {stage_budget_div:.2f} Div, +{comp_gain:.2f}% composite gain)."
+        )
+        return BreakEvenReport(
+            variant_id=variant.variant_id,
+            composite_gain_pct=comp_gain,
+            max_justified_price_div=max_justified,
+            stage_budget_div=float(stage_budget_div),
+            verified_price_div=None,
+            indicative_price_div=ind_p,
+            is_verified_affordable_win=False,
+            verdict=verdict,
+            explanation=expl,
+        )
+
     promising = comp_gain > 0.0 and max_justified > 0.0
     verdict = "unpriced_what_if_promising" if promising else "unpriced_what_if_weak"
-    floor_txt = (
-        f"; theoretical craft floor ~{variant.pricing.expected_craft_cost_floor_div:.2f} Div"
-        if variant.pricing.expected_craft_cost_floor_div is not None
-        else ""
-    )
     expl = (
         f"UNPRICED WHAT-IF (excluded from verified affordable wins): +{comp_gain:.2f}% composite gain justifies up to "
-        f"{max_justified:.2f} Div (stage cap {stage_budget_div:.2f} Div{floor_txt})."
+        f"{max_justified:.2f} Div (stage cap {stage_budget_div:.2f} Div)."
     )
     return BreakEvenReport(
         variant_id=variant.variant_id,
@@ -1323,19 +1708,6 @@ def compute_break_even_threshold(
 @functools.lru_cache(maxsize=1)
 def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
     """Return the complete deterministic catalog of PoE2 1.0 special-currency variants for Invoker & MAA."""
-    cp = get_currency_prices_div()
-    vaal_div = cp.get("Vaal Orb", 0.0062)
-    cult_div = cp.get("Vaal Cultivation Orb", 0.5738)
-    yaomac_div = cp.get("Yaomac's Orb of Sacrifice", 0.0304)
-    kopec_div = cp.get("Kopec's Orb of Sacrifice", 0.0408)
-    kamasa_div = cp.get("Kamasa's Orb of Sacrifice", 0.1527)
-    bs_inf_div = cp.get("Vaal Blacksmith's Infuser", 0.4308)
-    ar_inf_div = cp.get("Vaal Armourer's Infuser", 0.1460)
-    sanct_div = cp.get("Omen of Sanctification", 0.3099) + 1.0  # Omen + 1 Divine Orb
-
-    # Note: Ordinary Vaal Orb has ~25% chance to hit an Enchantment outcome, split across N equal-weight enchants
-    # (exact enchant count from PoE2DB: Amulets=12, Rings=12, Belts=12, Helmets=9, Gloves=9, Body=9, Boots=10, Weapons=12).
-    # Vaal Cultivation Orb replaces 1 or 2 random mods from R replaceable mods with M cultivated mods.
     variants: list[SpecialVariantCandidate] = [
         # -------------------------------------------------------------------
         # A. Ordinary Vaal Orb Corrupted Enchantments on Hinekora's Sight
@@ -1358,12 +1730,11 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             pricing=_price_from_snapshot(
                 "hinekora_mana_leech_2pct",
                 base_unique_key="Hinekora's Sight",
-                outcome_probability=0.25 / 12.0,
-                orb_cost_div=vaal_div,
+                required_present_substrings=("2% of physical attack damage as mana", "inevitable attack critical hits"),
                 break_even_note="Solves physical attack mana sustain on Invoker Dagger (frees Mana Regen/Leech suffixes) & Early/non-BM MAA Sword.",
             ),
             source_evidence="data/poe2db_1.0/Hinekoras_Sight.txt:15-20,52-55",
-            notes="Ordinary Vaal Orb Corrupted Enchantment (1/12 enchant pool); preserves 1.0 Req Lv 24 & Inevitable Attack Critical Hits.",
+            notes="Ordinary Vaal Orb Corrupted Enchantment (1 of 12 equal-weight amulet enchants); preserves 1.0 Req Lv 24 & Inevitable Attack Critical Hits.",
         ),
         SpecialVariantCandidate(
             variant_id="hinekora_life_leech_3pct",
@@ -1382,12 +1753,11 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             pricing=_price_from_snapshot(
                 "hinekora_life_leech_3pct",
                 base_unique_key="Hinekora's Sight",
-                outcome_probability=0.25 / 12.0,
-                orb_cost_div=vaal_div,
+                required_present_substrings=("3% of physical attack damage as life", "inevitable attack critical hits"),
                 break_even_note="High-value Life Leech source (synergizes directly with Blood Magic MAA Sword and Soul Tether ES overleech).",
             ),
             source_evidence="data/poe2db_1.0/Hinekoras_Sight.txt:15-18,52-55",
-            notes="Ordinary Vaal Orb Corrupted Enchantment (1/12 enchant pool).",
+            notes="Ordinary Vaal Orb Corrupted Enchantment (1 of 12 equal-weight amulet enchants).",
         ),
         SpecialVariantCandidate(
             variant_id="hinekora_plus1_all_skills",
@@ -1406,12 +1776,11 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             pricing=_price_from_snapshot(
                 "hinekora_plus1_all_skills",
                 base_unique_key="Hinekora's Sight",
-                outcome_probability=0.25 / 12.0,
-                orb_cost_div=vaal_div,
+                required_present_substrings=("+1 to level of all skills", "inevitable attack critical hits"),
                 break_even_note="Premium DPS corruption scaling attack, herald, mark, and spirit gem levels simultaneously.",
             ),
             source_evidence="data/poe2db_1.0/Hinekoras_Sight.txt:31-32,52-55",
-            notes="Ordinary Vaal Orb Corrupted Enchantment (1/12 enchant pool); check mana/life cost scaling.",
+            notes="Ordinary Vaal Orb Corrupted Enchantment (1 of 12 equal-weight amulet enchants); check mana/life cost scaling.",
         ),
         SpecialVariantCandidate(
             variant_id="hinekora_max_ele_res_1pct",
@@ -1430,12 +1799,14 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             pricing=_price_from_snapshot(
                 "hinekora_max_ele_res_1pct",
                 base_unique_key="Hinekora's Sight",
-                outcome_probability=0.25 / 12.0,
-                orb_cost_div=vaal_div,
+                required_present_substrings=(
+                    "+1% to all maximum elemental resistances",
+                    "inevitable attack critical hits",
+                ),
                 break_even_note="~4% less elemental hit damage taken across all 3 elements on top of Inevitable Crits.",
             ),
             source_evidence="data/poe2db_1.0/Hinekoras_Sight.txt:22-23,52-55",
-            notes="Ordinary Vaal Orb Corrupted Enchantment (1/12 enchant pool).",
+            notes="Ordinary Vaal Orb Corrupted Enchantment (1 of 12 equal-weight amulet enchants).",
         ),
         SpecialVariantCandidate(
             variant_id="hinekora_all_ele_res_8pct",
@@ -1454,8 +1825,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             pricing=_price_from_snapshot(
                 "hinekora_all_ele_res_8pct",
                 base_unique_key="Hinekora's Sight",
-                outcome_probability=0.25 / 12.0,
-                orb_cost_div=vaal_div,
+                required_present_substrings=("to all elemental resistances", "inevitable attack critical hits"),
                 break_even_note="Eases Zero Expedition Boons (-45% Ele Res) suffix pressure (24% total Ele Res).",
             ),
             source_evidence="data/poe2db_1.0/Hinekoras_Sight.txt:25-26,52-55",
@@ -1463,7 +1833,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
         ),
         # -------------------------------------------------------------------
         # B. Cultivated Vaal Uniques (Vaal Cultivation Orb on Corrupted Vaal Uniques)
-        #    Strictly tracks lost explicit(s) & 1.0.0 version-history rules!
+        #    Strictly tracks lost explicit(s), surviving mods & 1.0.0 rules!
         # -------------------------------------------------------------------
         SpecialVariantCandidate(
             variant_id="soul_tether_cult_es_recovery_no_degen",
@@ -1480,6 +1850,8 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             added_lines=("13% increased Energy Shield Recovery rate",),
             lost_lines=("You lose 5% of maximum Energy Shield per second",),
             kept_lines=(
+                "Has 2 Charm Slots",
+                "18% increased Charm Effect Duration",
                 "+52 to maximum Energy Shield",
                 "+26 to Intelligence",
                 "Excess Life Recovery from Leech is applied to Energy Shield",
@@ -1488,13 +1860,21 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             pricing=_price_from_snapshot(
                 "soul_tether_cult_es_recovery_no_degen",
                 base_unique_key="Soul Tether",
-                # 4 replaceable mods, 4 cultivated mods; ~1/4 hit degen * 1/4 hit ES recov (~1/16 for 1-mod swap)
-                outcome_probability=1.0 / 16.0,
-                orb_cost_div=vaal_div + cult_div,
-                break_even_note="Keeps ES Overleech while deleting Soul Tether's 5% ES/s drain + adding 13% ES Recovery Rate.",
+                required_present_substrings=(
+                    "excess life recovery from leech is applied to energy shield",
+                    "increased energy shield recovery rate",
+                    "to maximum energy shield",
+                    "to intelligence",
+                ),
+                required_absent_substrings=(
+                    "lose 5% of maximum energy shield per second",
+                    "leech life",
+                    "of maximum life per second",
+                ),
+                break_even_note="Keeps ES Overleech + 2 Charm Slots + 18% Charm Duration while deleting 5% ES/s drain + adding 13% ES Recovery Rate.",
             ),
-            source_evidence="data/poe2db_1.0/Soul_Tether.txt:80-115; Vaal_Cultivation_Orb.txt",
-            notes="13% in [10, 15] (pos 0.60, Mid/Late/Chase legal). Must verify 'Excess Life Recovery from Leech' was kept.",
+            source_evidence="data/poe2db_1.0/Soul_Tether.txt:46-115; Vaal_Cultivation_Orb.txt",
+            notes="13% in [10, 15] (pos 0.60, Mid/Late/Chase legal). Must prove 'Excess Life Recovery from Leech' is retained.",
         ),
         SpecialVariantCandidate(
             variant_id="soul_tether_cult_regen_to_es_no_degen",
@@ -1511,6 +1891,8 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             added_lines=("Life Regeneration is applied to Energy Shield instead",),
             lost_lines=("You lose 5% of maximum Energy Shield per second",),
             kept_lines=(
+                "Has 2 Charm Slots",
+                "18% increased Charm Effect Duration",
                 "+52 to maximum Energy Shield",
                 "+26 to Intelligence",
                 "Excess Life Recovery from Leech is applied to Energy Shield",
@@ -1519,11 +1901,20 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             pricing=_price_from_snapshot(
                 "soul_tether_cult_regen_to_es_no_degen",
                 base_unique_key="Soul Tether",
-                outcome_probability=1.0 / 16.0,
-                orb_cost_div=vaal_div + cult_div,
+                required_present_substrings=(
+                    "excess life recovery from leech is applied to energy shield",
+                    "life regeneration is applied to energy shield instead",
+                    "to maximum energy shield",
+                    "to intelligence",
+                ),
+                required_absent_substrings=(
+                    "lose 5% of maximum energy shield per second",
+                    "leech life",
+                    "of maximum life per second",
+                ),
                 break_even_note="Converts passive/gear Life Regen directly into ES while preserving ES Overleech and removing 5% ES/s drain (caution on Blood Magic MAA).",
             ),
-            source_evidence="data/poe2db_1.0/Soul_Tether.txt:80-115; Vaal_Cultivation_Orb.txt",
+            source_evidence="data/poe2db_1.0/Soul_Tether.txt:46-115; Vaal_Cultivation_Orb.txt",
             notes="Strongest on non-Blood-Magic EV/ES Invoker Dagger; avoid if Blood Magic relies on Life Regen.",
         ),
         SpecialVariantCandidate(
@@ -1550,9 +1941,8 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             pricing=_price_from_snapshot(
                 "hateforge_cult_25as_no_rage_loss",
                 base_unique_key="Hateforge",
-                # 5 replaceable mods, 3 cultivated mods -> ~1/15 to replace 'Lose all Rage' specifically with 25% AS
-                outcome_probability=1.0 / 15.0,
-                orb_cost_div=vaal_div + cult_div,
+                required_present_substrings=("25% increased attack speed", "rage on hit", "to maximum rage"),
+                required_absent_substrings=("lose all rage on reaching maximum rage",),
                 break_even_note="Deletes Hateforge's 'Lose all Rage on reaching Maximum Rage' downside while granting +25% global Attack Speed + 5 Rage on Hit + 4 Max Rage.",
             ),
             source_evidence="data/poe2db_1.0/Hateforge.txt; Vaal_Cultivation_Orb.txt",
@@ -1582,12 +1972,12 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             pricing=_price_from_snapshot(
                 "hateforge_cult_glory_rage_no_rage_loss",
                 base_unique_key="Hateforge",
-                outcome_probability=1.0 / 15.0,
-                orb_cost_div=vaal_div + cult_div,
-                break_even_note="Conservative live card roll +9 in [8, 10] (pos 0.50); adds +13 total Max Rage when Glory skill is active (e.g. War Banner / Ancestral Cry).",
+                required_present_substrings=("requires glory", "rage on hit"),
+                required_absent_substrings=("lose all rage on reaching maximum rage",),
+                break_even_note="Conservative live card roll +9 in [8, 10] (pos 0.50); adds +13 total Max Rage when Glory skill is active.",
             ),
-            source_evidence="data/poe2db_1.0/Hateforge.txt; Vaal_Cultivation_Orb.txt",
-            notes="Uses conservative live PoE2DB card range +(8-10) (0.5.0 VH mentions +16-30).",
+            source_evidence="data/poe2db_1.0/Hateforge.txt:144-150,559-565; Vaal_Cultivation_Orb.txt",
+            notes="Priority-1 live PoE2 1.0.0 GGPK datamine & live 1.0.0 Conquerors of Wraeclast Trade2 listing (+8) confirm +(8—10), superseding pre-1.0 0.5.0 patch note (+16-30).",
         ),
         SpecialVariantCandidate(
             variant_id="atziris_acuity_cult_pct_life",
@@ -1604,6 +1994,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             added_lines=("8% increased maximum Life",),
             lost_lines=("10% of Physical damage dealt by your Hits causes Blood Loss",),
             kept_lines=(
+                "Grants Skill: Level 9 Herald of the Royal Queen",
                 "180% increased Armour",
                 "+130 to maximum Life",
                 "Leech 10% of Physical Attack Damage as Life",
@@ -1613,13 +2004,16 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             pricing=_price_from_snapshot(
                 "atziris_acuity_cult_pct_life",
                 base_unique_key="Atziri's Acuity",
-                # 3 replaceable mods (Armour, Life, Blood Loss); Leech 10% & Vaal Pact are PROTECTED in 1.0!
-                outcome_probability=1.0 / 9.0,
-                orb_cost_div=vaal_div + cult_div,
-                break_even_note="1.0.0 rework grants Vaal Pact + 10% Phys Life Leech (both protected!) + 130 flat Life + cultivated 8% inc max Life.",
+                required_present_substrings=(
+                    "increased maximum life",
+                    "vaal pact",
+                    "leech 10% of physical attack damage as life",
+                ),
+                required_absent_substrings=("causes blood loss",),
+                break_even_note="1.0.0 rework grants Herald of the Royal Queen + Vaal Pact + 10% Phys Life Leech (both protected!) + 130 flat Life + cultivated 8% inc max Life.",
             ),
             source_evidence="data/poe2db_1.0/Atziris_Acuity.txt (0.5.0 & 1.0.0 VH); Vaal_Cultivation_Orb.txt",
-            notes="8% in [5, 10] (pos 0.60, Mid/Late/Chase legal). Note Vaal Pact disables Life Regeneration — incompatible with pure regen setups, awesome for instant leech.",
+            notes="8% in [5, 10] (pos 0.60, Mid/Late/Chase legal). Note Vaal Pact disables Life Regeneration.",
         ),
         SpecialVariantCandidate(
             variant_id="atziris_step_cult_defl_moving_no_pen",
@@ -1652,9 +2046,13 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             pricing=_price_from_snapshot(
                 "atziris_step_cult_defl_moving_no_pen",
                 base_unique_key="Atziri's Step",
-                # 6 replaceable mods, 3 cultivated mods -> ~1/18
-                outcome_probability=1.0 / 18.0,
-                orb_cost_div=vaal_div + cult_div,
+                required_present_substrings=(
+                    "deflection rating equal to",
+                    "deflection rating while moving",
+                    "increased movement speed",
+                    "cannot be light stunned by deflected hits",
+                ),
+                required_absent_substrings=("prevented by deflection",),
                 break_even_note="Deletes Atziri's Step's -6..-12% Deflection mitigation penalty while keeping 30% MS, ~540 local EV, +88 Life, and 52% EV->Deflection.",
             ),
             source_evidence="data/poe2db_1.0/Atziris_Step.txt; Vaal_Cultivation_Orb.txt",
@@ -1690,8 +2088,12 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             pricing=_price_from_snapshot(
                 "atziris_step_cult_flat_ev_no_pen",
                 base_unique_key="Atziri's Step",
-                outcome_probability=1.0 / 18.0,
-                orb_cost_div=vaal_div + cult_div,
+                required_present_substrings=(
+                    "deflection rating equal to",
+                    "to evasion rating",
+                    "increased movement speed",
+                ),
+                required_absent_substrings=("prevented by deflection",),
                 break_even_note="Adds +110 local flat Evasion (scales with 104% inc EV + 20%Q to ~815 EV boots!) while removing Deflection mitigation penalty.",
             ),
             source_evidence="data/poe2db_1.0/Atziris_Step.txt; Vaal_Cultivation_Orb.txt",
@@ -1699,7 +2101,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
         ),
         SpecialVariantCandidate(
             variant_id="powertread_cult_crit_dmg_pc",
-            display_name="Cultivated Powertread (+36% Crit Dmg Bonus on Power Charge Consumed)",
+            display_name="Cultivated Powertread (+24% Crit Dmg Bonus on Power Charge Consumed)",
             archetypes=("invoker_dagger",),
             slot="Boots1",
             item_name="Powertread",
@@ -1712,6 +2114,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             added_lines=("24% increased Critical Damage Bonus if you've consumed a Power Charge Recently",),
             lost_lines=("+15 to Intelligence",),
             kept_lines=(
+                "Grants Skill: Level 9 Power Leylines",
                 "18% increased Movement Speed",
                 "72% increased Evasion and Energy Shield",
                 "+1 to Maximum Power Charges",
@@ -1721,12 +2124,14 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             pricing=_price_from_snapshot(
                 "powertread_cult_crit_dmg_pc",
                 base_unique_key="Powertread",
-                # Positive roll (>= +20% inc = <= -20% reduced on [-60, 60] -> ~1/3 of rolls) * 1/4 mod * 1/3 pool
-                outcome_probability=1.0 / 36.0,
-                orb_cost_div=vaal_div + cult_div,
+                required_present_substrings=(
+                    "critical damage bonus if you've consumed a power charge",
+                    "increased movement speed",
+                    "+1 to maximum power charges",
+                ),
                 break_even_note="1.0.0 Powertread grants Power Leylines + +1 Max Power Charge; negative-reduced cultivated roll grants +24% (Late pos 0.70) to +36% (Chase pos 0.80) inc Crit Damage Bonus.",
             ),
-            source_evidence="data/poe2db_1.0/Powertread.txt (1.0.0 VH); Vaal_Cultivation_Orb.txt",
+            source_evidence="data/poe2db_1.0/Powertread.txt:57-85 (1.0.0 VH); Vaal_Cultivation_Orb.txt",
             notes="On [-60, 60]% reduced, -24% reduced (= +24% increased) is roll position 0.70 (Late cap); Chase builder scales up to 36% (pos 0.80).",
         ),
         SpecialVariantCandidate(
@@ -1759,9 +2164,8 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             pricing=_price_from_snapshot(
                 "constricting_command_cult_surrounded_atk",
                 base_unique_key="Constricting Command",
-                outcome_probability=1.0 / 48.0,
-                orb_cost_div=vaal_div + cult_div,
-                break_even_note="Keeps 'Require 3 fewer enemies to be Surrounded' (unlocks Surrounded passives in boss/pack fights) + adds +24% Attack Damage while Surrounded (pos 0.80 on [-40, 40]).",
+                required_present_substrings=("attack damage while surrounded", "fewer enemies to be surrounded"),
+                break_even_note="Keeps 'Require 3 fewer enemies to be Surrounded' + adds +24% Attack Damage while Surrounded (pos 0.80 on [-40, 40]).",
             ),
             source_evidence="data/poe2db_1.0/Constricting_Command.txt; Vaal_Cultivation_Orb.txt",
             notes="24% increased = -24% reduced on [-40, 40] (roll pos 0.80 -> Chase cap; use 16% for Late).",
@@ -1791,8 +2195,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             pricing=_price_from_snapshot(
                 "zerphis_serape_cult_boss_soul_eater",
                 base_unique_key="Zerphi's Serape",
-                outcome_probability=1.0 / 20.0,
-                orb_cost_div=vaal_div + cult_div,
+                required_present_substrings=("soul eater", "eat a soul when you hit a unique enemy"),
                 break_even_note="Enables Soul Eater stacks directly on Pinnacle Bosses (1 Soul per 0.5s on Hit) on a ~985 EV / ~304 ES Reckoner Jacket with Tailwind on Stealth.",
             ),
             source_evidence="data/poe2db_1.0/Zerphis_Serape.txt (1.0.0 VH); Vaal_Cultivation_Orb.txt",
@@ -1800,7 +2203,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
         ),
         SpecialVariantCandidate(
             variant_id="atziris_splendour_cult_cost_eff",
-            display_name="Cultivated Atziri's Splendour (16% Cost Efficiency; 6 Soul Core Sockets)",
+            display_name="Cultivated Atziri's Splendour (16% Cost Efficiency; 6 Soul-Core-Only Sockets)",
             archetypes=("invoker_dagger", "maa_sword"),
             slot="BodyArmour1",
             item_name="Atziri's Splendour",
@@ -1817,6 +2220,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
                 "104% increased Armour, Evasion and Energy Shield",
                 "+16% to all Elemental Resistances",
                 "Skills from Corrupted Gems have 50% of Mana Costs Converted to Life Costs",
+                "This item gains bonuses from Socketed Soul Cores as though it was also a Helmet",
                 "Has 6 Augment Sockets (Hidden)",
             ),
             stat_deltas={
@@ -1829,12 +2233,51 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             pricing=_price_from_snapshot(
                 "atziris_splendour_cult_cost_eff",
                 base_unique_key="Atziri's Splendour",
-                outcome_probability=1.0 / 32.0,
-                orb_cost_div=vaal_div + cult_div,
-                break_even_note="6 Soul Core sockets + +1 Corrupted Skill Gems + cultivated 16% Cost Efficiency (or Soul Core effect).",
+                required_present_substrings=("increased cost efficiency", "only soul cores can be socketed"),
+                required_absent_substrings=("has no attribute requirements",),
+                break_even_note="6 Soul-Core-only sockets + +1 Corrupted Skill Gems + cultivated 16% Cost Efficiency (loses 'Has no Attribute Requirements' -> 72 Str/Dex/Int).",
             ),
-            source_evidence="data/poe2db_1.0/Atziris_Splendour.txt; Vaal_Cultivation_Orb.txt",
-            notes="16% in [10, 20] (pos 0.60). Only Soul Cores can be socketed.",
+            source_evidence="data/poe2db_1.0/Atziris_Splendour.txt:58-93; Vaal_Cultivation_Orb.txt",
+            notes="16% in [10, 20] (pos 0.60). Only Soul Cores can be socketed (max 6).",
+        ),
+        SpecialVariantCandidate(
+            variant_id="atziris_splendour_cult_soul_core_effect",
+            display_name="Cultivated Atziri's Splendour (16% Soul Core Effect; 6 Soul-Core-Only Sockets)",
+            archetypes=("invoker_dagger", "maa_sword"),
+            slot="BodyArmour1",
+            item_name="Atziri's Splendour",
+            base_name="Sacrificial Regalia",
+            item_class="Body Armours",
+            rarity="Unique",
+            mechanism="vaal_cultivation",
+            currency_used=("Vaal Orb", "Vaal Cultivation Orb"),
+            min_tier="late",
+            added_lines=("16% increased effect of Socketed Soul Cores",),
+            lost_lines=("Has no Attribute Requirements",),
+            kept_lines=(
+                "Only Soul Cores can be Socketed in this item",
+                "104% increased Armour, Evasion and Energy Shield",
+                "+16% to all Elemental Resistances",
+                "Skills from Corrupted Gems have 50% of Mana Costs Converted to Life Costs",
+                "This item gains bonuses from Socketed Soul Cores as though it was also a Helmet",
+                "Has 6 Augment Sockets (Hidden)",
+            ),
+            stat_deltas={
+                "soul_core_effect_pct": 16.0,
+                "fire_res": 16.0,
+                "cold_res": 16.0,
+                "light_res": 16.0,
+                "corrupted_gem_lv": 1.0,
+            },
+            pricing=_price_from_snapshot(
+                "atziris_splendour_cult_soul_core_effect",
+                base_unique_key="Atziri's Splendour",
+                required_present_substrings=("effect of socketed soul cores", "only soul cores can be socketed"),
+                required_absent_substrings=("has no attribute requirements",),
+                break_even_note="Amplifies all 6 socketed Soul Cores by 1.16x (e.g. 6x Soul Core of Tacati = 6x15 = +90% Chaos Res!).",
+            ),
+            source_evidence="data/poe2db_1.0/Atziris_Splendour.txt:58-93; Vaal_Cultivation_Orb.txt",
+            notes="16% in [10, 20] (pos 0.60). Only Soul Cores can be socketed (max 6); restores 72 Str/Dex/Int reqs.",
         ),
         SpecialVariantCandidate(
             variant_id="idle_hands_cult_mana_leech",
@@ -1851,6 +2294,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             added_lines=("Leech 5% of Physical Attack Damage as Mana",),
             lost_lines=("+20 to Intelligence",),
             kept_lines=(
+                "Grants Skill: Level 8 Idle Hands",
                 "+40 to Evasion Rating",
                 "+40 to maximum Energy Shield",
                 "You count as on Full Mana while at 90% of maximum Mana or above",
@@ -1860,9 +2304,8 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             pricing=_price_from_snapshot(
                 "idle_hands_cult_mana_leech",
                 base_unique_key="Idle Hands",
-                outcome_probability=1.0 / 20.0,
-                orb_cost_div=vaal_div + cult_div,
-                break_even_note="1.0.0 Idle Hands (12% Skill Speed on Full Mana) + cultivated 5% Phys Mana Leech keeps Full Mana permanently active; trades off +2 Melee Rare Gloves.",
+                required_present_substrings=("physical attack damage as mana", "full mana"),
+                break_even_note="1.0.0 Idle Hands (Level 8 Idle Hands + 12% Skill Speed on Full Mana) + cultivated 5% Phys Mana Leech; trades off +2 Melee Rare Gloves.",
             ),
             source_evidence="data/poe2db_1.0/Idle_Hands.txt (1.0.0 VH); Vaal_Cultivation_Orb.txt",
             notes="5% in [4, 6] (pos 0.50).",
@@ -1886,9 +2329,8 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             pricing=_price_from_snapshot(
                 "the_adorned_cult_rare_jewels",
                 base_unique_key="The Adorned",
-                # 10 cultivated mods on The Adorned -> 1/10 to hit Rare Jewels mod
-                outcome_probability=1.0 / 10.0,
-                orb_cost_div=vaal_div + cult_div,
+                required_present_substrings=("containing corrupted rare jewels",),
+                required_absent_substrings=("containing corrupted magic jewels",),
                 break_even_note="1.0.0 nerfed Rare Jewel scaling to 3–29% (21% = pos 0.69); competes against 1 Jewel Socket slot + requires all other Rare Jewels to be Corrupted.",
             ),
             source_evidence="data/poe2db_1.0/The_Adorned.txt (1.0.0 VH); Vaal_Cultivation_Orb.txt",
@@ -1914,9 +2356,8 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             pricing=_price_from_snapshot(
                 "fidelio_vaal_spirit_26",
                 base_unique_key="Fidelio",
-                outcome_probability=0.25 / 9.0,
-                orb_cost_div=vaal_div,
-                break_even_note="Unlocks extra Spirit buff/Herald on non-Lead-Me-Through-Grace Invoker (note: stripped if Lead Me Through Grace is allocated!).",
+                required_present_substrings=("to spirit",),
+                break_even_note="Unlocks extra Spirit buff/Herald on non-Lead-Me-Through-Grace Invoker (stripped if Lead Me Through Grace is allocated!).",
             ),
             source_evidence="data/poe2db_1.0/Fidelio.txt",
             notes="26 in [20, 30] (pos 0.60). Worthless with Lead Me Through Grace (CannotGainSpiritFromEquipment).",
@@ -1938,12 +2379,11 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             pricing=_price_from_snapshot(
                 "fidelio_vaal_power_charge",
                 base_unique_key="Fidelio",
-                outcome_probability=0.25 / 9.0,
-                orb_cost_div=vaal_div,
+                required_present_substrings=("maximum power charges",),
                 break_even_note="+1 Maximum Power Charge on Fidelio (synergizes with Power Charge Invoker scaling).",
             ),
             source_evidence="data/poe2db_1.0/Fidelio.txt",
-            notes="Ordinary Vaal Orb Corrupted Enchantment (1/9 Helm pool).",
+            notes="Ordinary Vaal Orb Corrupted Enchantment (1 of 9 Helm enchants).",
         ),
         SpecialVariantCandidate(
             variant_id="blood_price_vaal_spirit_26",
@@ -1962,8 +2402,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             pricing=_price_from_snapshot(
                 "blood_price_vaal_spirit_26",
                 base_unique_key="Blood Price",
-                outcome_probability=0.25 / 9.0,
-                orb_cost_div=vaal_div,
+                required_present_substrings=("to spirit",),
                 break_even_note="Adds +26 Spirit directly to MAA Sword's core Blood Price helm (frees Spirit pressure for War Banner / Berserk / Heralds).",
             ),
             source_evidence="data/poe2db_1.0/Blood_Price.txt",
@@ -1986,12 +2425,11 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             pricing=_price_from_snapshot(
                 "blood_price_vaal_max_cold_res_2",
                 base_unique_key="Blood Price",
-                outcome_probability=0.25 / 9.0,
-                orb_cost_div=vaal_div,
+                required_present_substrings=("maximum cold resistance",),
                 break_even_note="Adds +2% Max Cold Res on Blood Price (2 in [1, 3], pos 0.50).",
             ),
             source_evidence="data/poe2db_1.0/Blood_Price.txt",
-            notes="Ordinary Vaal Orb Corrupted Enchantment (1/9 Helm pool).",
+            notes="Ordinary Vaal Orb Corrupted Enchantment (1 of 9 Helm enchants).",
         ),
         SpecialVariantCandidate(
             variant_id="sorrowshroud_vaal_max_ele_res_1pct",
@@ -2010,12 +2448,11 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             pricing=_price_from_snapshot(
                 "sorrowshroud_vaal_max_ele_res_1pct",
                 base_unique_key="Sorrowshroud",
-                outcome_probability=0.25 / 9.0,
-                orb_cost_div=vaal_div,
+                required_present_substrings=("+1% to all maximum elemental resistances",),
                 break_even_note="Adds +1% all Max Ele Res to Sorrowshroud (mutually exclusive with 3rd Augment Socket).",
             ),
             source_evidence="data/poe2db_1.0/Sorrowshroud.txt",
-            notes="Ordinary Vaal Orb Corrupted Enchantment (1/9 Body pool).",
+            notes="Ordinary Vaal Orb Corrupted Enchantment (1 of 9 Body enchants).",
         ),
         SpecialVariantCandidate(
             variant_id="cloak_of_flame_vaal_max_ele_res_1pct",
@@ -2034,12 +2471,11 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             pricing=_price_from_snapshot(
                 "cloak_of_flame_vaal_max_ele_res_1pct",
                 base_unique_key="Cloak of Flame",
-                outcome_probability=0.25 / 9.0,
-                orb_cost_div=vaal_div,
+                required_present_substrings=("+1% to all maximum elemental resistances",),
                 break_even_note="Directly amplifies Cloak of Flame's 50% Phys taken as Fire mitigation via +1% Max Fire/Cold/Light Res.",
             ),
             source_evidence="data/poe2db_1.0/Cloak_of_Flame.txt",
-            notes="Ordinary Vaal Orb Corrupted Enchantment (1/9 Body pool).",
+            notes="Ordinary Vaal Orb Corrupted Enchantment (1 of 9 Body enchants).",
         ),
         SpecialVariantCandidate(
             variant_id="mageblood_vaal_endurance_charge",
@@ -2058,12 +2494,11 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             pricing=_price_from_snapshot(
                 "mageblood_vaal_endurance_charge",
                 base_unique_key="Mageblood",
-                outcome_probability=0.25 / 12.0,
-                orb_cost_div=vaal_div,
-                break_even_note="Chase-only corruption on 250+ Div Mageblood; usually unpriced/illiquid for exact 40% dup + 2-charm rolls.",
+                required_present_substrings=("maximum endurance charges",),
+                break_even_note="Chase-only corruption on 250+ Div Mageblood; unpriced for exact 40% dup + 2-charm rolls.",
             ),
             source_evidence="data/poe2db_1.0/Mageblood.txt",
-            notes="Ordinary Vaal Orb Corrupted Enchantment (1/12 Belt pool).",
+            notes="Ordinary Vaal Orb Corrupted Enchantment (1 of 12 Belt enchants).",
         ),
         SpecialVariantCandidate(
             variant_id="agnar_vaal_as_7pct",
@@ -2082,19 +2517,17 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             pricing=_price_from_snapshot(
                 "agnar_vaal_as_7pct",
                 base_unique_key="Agnar",
-                outcome_probability=0.25 / 12.0,
-                orb_cost_div=vaal_div,
+                required_present_substrings=("increased attack speed",),
                 break_even_note="Local 7% increased Attack Speed directly multiplies Agnar's Cold-per-level DPS (7 in [6, 8], pos 0.50).",
             ),
             source_evidence="data/poe2db_1.0/Agnar.txt",
-            notes="Ordinary Vaal Orb Corrupted Enchantment (1/12 2H Sword pool).",
+            notes="Ordinary Vaal Orb Corrupted Enchantment (1 of 12 2H Sword enchants).",
         ),
         # -------------------------------------------------------------------
         # D. Rare Item Special Currency Variants (Ordinary Vaal, Orbs of Sacrifice,
         #    Vaal Infusers, Omen of Sanctification)
-        #    Note: Rare outcomes depend heavily on the underlying 5-6 mod rare base,
-        #    so exact market listings are typically unpriced_what_if with analytical
-        #    odds + break-even thresholds — NEVER fabricated!
+        #    Explicitly unpriced_what_if (underlying 5-6 mod rare base dependent);
+        #    NEVER invented prices or guessed probabilities!
         # -------------------------------------------------------------------
         SpecialVariantCandidate(
             variant_id="rare_gloves_vaal_plus1_melee",
@@ -2112,16 +2545,14 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             stat_deltas={"melee_gem_lv": 1.0},
             pricing=_price_from_snapshot(
                 "rare_gloves_vaal_plus1_melee",
-                outcome_probability=0.25 / 9.0,
-                orb_cost_div=vaal_div,
-                break_even_note="Stacks with explicit +2 Melee Skills suffix for +3 Melee Gloves; 1/36 single-attempt odds on finished rare gloves.",
+                break_even_note="Stacks with explicit +2 Melee Skills suffix for +3 Melee Gloves (1 of 9 Gloves enchants).",
             ),
             source_evidence="data/poe2db_1.0/Gloves.txt",
             notes="Unpriced what-if (price depends on underlying rare gloves); use compute_break_even_threshold in optimizer.",
         ),
         SpecialVariantCandidate(
             variant_id="rare_gloves_kopec_plus2_melee",
-            display_name="Rare Gloves (Kopec's Sacrifice: +2 Melee Skills, -1 random explicit)",
+            display_name="Rare Gloves (Kopec's Sacrifice: +2 Melee Skills, replaces +1 Melee & -1 explicit)",
             archetypes=("invoker_dagger", "maa_sword"),
             slot="Gloves1",
             item_name="Rare Gloves",
@@ -2132,17 +2563,14 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             currency_used=("Vaal Orb", "Kopec's Orb of Sacrifice"),
             min_tier="chase",
             added_lines=("+2 to Level of all Melee Skills",),
-            lost_lines=("1 random explicit modifier removed by Kopec's Orb of Sacrifice",),
+            predecessor_enchant="+1 to Level of all Melee Skills",
             stat_deltas={"melee_gem_lv": 2.0, "rare_explicit_slots_delta": -1.0},
             pricing=_price_from_snapshot(
                 "rare_gloves_kopec_plus2_melee",
-                # Must hit +1 Melee enchant (1/36) AND Kopec's Sacrifice not delete the core +2 Melee suffix (5/6)
-                outcome_probability=(0.25 / 9.0) * (5.0 / 6.0),
-                orb_cost_div=vaal_div + kopec_div,
-                break_even_note="Upgrades +1 -> +2 Melee Skills enchant (+4 Melee Gloves total!) at the cost of losing 1 of 6 explicit affixes (5-mod rare).",
+                break_even_note="Upgrades/replaces +1 -> +2 Melee Skills enchant (+4 Melee Gloves total!) while removing 1 explicit affix (5-mod rare).",
             ),
             source_evidence="data/poe2db_1.0/Kopecs_Orb_of_Sacrifice.txt",
-            notes="Rare Gloves ONLY (illegal on Uniques). Optimizer must drop 1 explicit affix when simulating.",
+            notes="Rare Gloves ONLY (illegal on Uniques). Requires existing '+1 to Level of all Melee Skills' corrupted enchant.",
         ),
         SpecialVariantCandidate(
             variant_id="rare_amulet_vaal_mana_leech_2pct",
@@ -2160,16 +2588,35 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             stat_deltas={"phys_mana_leech": 2.0},
             pricing=_price_from_snapshot(
                 "rare_amulet_vaal_mana_leech_2pct",
-                outcome_probability=0.25 / 12.0,
-                orb_cost_div=vaal_div,
                 break_even_note="Alternative to Hinekora's Sight when running a Rare Solar/Amber Amulet (+Spirit/+Melee/+Crit).",
             ),
             source_evidence="data/poe2db_1.0/Hinekoras_Sight.txt:15-20; Vaal_Orb.txt",
             notes="Unpriced what-if (rare base dependent).",
         ),
         SpecialVariantCandidate(
+            variant_id="rare_amulet_vaal_plus1_all_skills",
+            display_name="Rare Amulet (Corrupted: +1 to Level of all Skills)",
+            archetypes=("invoker_dagger", "maa_sword"),
+            slot="Amulet1",
+            item_name="Rare Amulet",
+            base_name="Solar Amulet",
+            item_class="Amulets",
+            rarity="Rare",
+            mechanism="ordinary_vaal_enchant",
+            currency_used=("Vaal Orb",),
+            min_tier="late",
+            added_lines=("+1 to Level of all Skills",),
+            stat_deltas={"all_gem_lv": 1.0},
+            pricing=_price_from_snapshot(
+                "rare_amulet_vaal_plus1_all_skills",
+                break_even_note="Predecessor enchant on Rare Amulet for Kamasa's Orb of Sacrifice (+2 to Level of all Skills).",
+            ),
+            source_evidence="data/poe2db_1.0/Hinekoras_Sight.txt:31-32; Vaal_Orb.txt",
+            notes="Unpriced what-if (rare base dependent).",
+        ),
+        SpecialVariantCandidate(
             variant_id="rare_amulet_kamasa_plus2_all_skills",
-            display_name="Rare Amulet (Kamasa's Sacrifice: +2 all Skills, -1 random explicit)",
+            display_name="Rare Amulet (Kamasa's Sacrifice: +2 all Skills, replaces +1 & -1 explicit)",
             archetypes=("invoker_dagger", "maa_sword"),
             slot="Amulet1",
             item_name="Rare Amulet",
@@ -2180,16 +2627,14 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             currency_used=("Vaal Orb", "Kamasa's Orb of Sacrifice"),
             min_tier="chase",
             added_lines=("+2 to Level of all Skills",),
-            lost_lines=("1 random explicit modifier removed by Kamasa's Orb of Sacrifice",),
+            predecessor_enchant="+1 to Level of all Skills",
             stat_deltas={"all_gem_lv": 2.0, "rare_explicit_slots_delta": -1.0},
             pricing=_price_from_snapshot(
                 "rare_amulet_kamasa_plus2_all_skills",
-                outcome_probability=(0.25 / 12.0) * (5.0 / 6.0),
-                orb_cost_div=vaal_div + kamasa_div,
-                break_even_note="Massive +2 to Level of all Skills on a 5-mod Rare Solar Amulet (illegal on Hinekora's Sight!).",
+                break_even_note="Upgrades/replaces +1 -> +2 to Level of all Skills on a 5-mod Rare Solar Amulet (illegal on Hinekora's Sight!).",
             ),
             source_evidence="data/poe2db_1.0/Kamasas_Orb_of_Sacrifice.txt",
-            notes="Rare Amulet ONLY (illegal on Uniques). Optimizer must drop 1 explicit affix when simulating.",
+            notes="Rare Amulet ONLY (illegal on Uniques). Requires existing '+1 to Level of all Skills' corrupted enchant.",
         ),
         SpecialVariantCandidate(
             variant_id="rare_helm_vaal_spirit_26",
@@ -2207,8 +2652,6 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             stat_deltas={"spirit": 26.0},
             pricing=_price_from_snapshot(
                 "rare_helm_vaal_spirit_26",
-                outcome_probability=0.25 / 9.0,
-                orb_cost_div=vaal_div,
                 break_even_note="+26 Spirit on Rare Helm (only valuable when Lead Me Through Grace is NOT allocated).",
             ),
             source_evidence="data/poe2db_1.0/Helmets.txt",
@@ -2216,7 +2659,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
         ),
         SpecialVariantCandidate(
             variant_id="rare_helm_kopec_spirit_46",
-            display_name="Rare Helmet (Kopec's Sacrifice: +46 Spirit, -1 random explicit)",
+            display_name="Rare Helmet (Kopec's Sacrifice: +46 Spirit, replaces +Spirit & -1 explicit)",
             archetypes=("invoker_dagger", "maa_sword"),
             slot="Helm1",
             item_name="Rare Helmet",
@@ -2227,16 +2670,14 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             currency_used=("Vaal Orb", "Kopec's Orb of Sacrifice"),
             min_tier="chase",
             added_lines=("+46 to Spirit",),
-            lost_lines=("1 random explicit modifier removed by Kopec's Orb of Sacrifice",),
+            predecessor_enchant="+(20—30) to Spirit",
             stat_deltas={"spirit": 46.0, "rare_explicit_slots_delta": -1.0},
             pricing=_price_from_snapshot(
                 "rare_helm_kopec_spirit_46",
-                outcome_probability=(0.25 / 9.0) * (5.0 / 6.0),
-                orb_cost_div=vaal_div + kopec_div,
-                break_even_note="Upgrades Helm +Spirit enchant to +46 Spirit (46 in [40, 50], pos 0.60) on a 5-mod Rare Helm; unlocks a full extra Spirit buff.",
+                break_even_note="Upgrades/replaces Helm +20-30 Spirit enchant to +46 Spirit (46 in [40, 50], pos 0.60) on a 5-mod Rare Helm.",
             ),
             source_evidence="data/poe2db_1.0/Kopecs_Orb_of_Sacrifice.txt",
-            notes="Rare Helmet ONLY; stripped if Lead Me Through Grace is allocated.",
+            notes="Rare Helmet ONLY; requires existing '+(20—30) to Spirit' corrupted enchant; stripped if Lead Me Through Grace is allocated.",
         ),
         SpecialVariantCandidate(
             variant_id="rare_ring_vaal_skill_speed_5pct",
@@ -2254,8 +2695,6 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             stat_deltas={"inc_skill_speed": 5.0},
             pricing=_price_from_snapshot(
                 "rare_ring_vaal_skill_speed_5pct",
-                outcome_probability=0.25 / 12.0,
-                orb_cost_div=vaal_div,
                 break_even_note="5% Skill Speed (reflected by Kalandra's Touch to 10% total if on mirrored ring!).",
             ),
             source_evidence="data/poe2db_1.0/Rings.txt",
@@ -2277,8 +2716,6 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             stat_deltas={"inc_crit_dmg": 18.0},
             pricing=_price_from_snapshot(
                 "rare_ring_vaal_crit_dmg_18pct",
-                outcome_probability=0.25 / 12.0,
-                orb_cost_div=vaal_div,
                 break_even_note="18% Crit Damage Bonus (reflected by Kalandra's Touch to 36% total on Inevitable Crit Hinekora builds!).",
             ),
             source_evidence="data/poe2db_1.0/Rings.txt",
@@ -2301,12 +2738,10 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             quality_override=26,
             pricing=_price_from_snapshot(
                 "rare_dagger_infuser_26q",
-                outcome_probability=None,
-                orb_cost_div=bs_inf_div,
-                break_even_note="26% Quality (pos 0.60 on [20, 30]) multiplies local weapon phys DPS by 1.26/1.20 = +5.0% MORE weapon phys DPS (risk of corrupting early on each infuser click).",
+                break_even_note="26% Quality (pos 0.60 on [20, 30]) multiplies local weapon phys DPS by 1.26/1.20 = +5.0% MORE weapon phys DPS.",
             ),
             source_evidence="data/poe2db_1.0/Vaal_Blacksmiths_Infuser.txt",
-            notes="Requires 20% quality uncorrupted Martial Weapon; corrupts unpredictably while pushing toward 30%.",
+            notes="Requires 20% quality uncorrupted Dagger.",
         ),
         SpecialVariantCandidate(
             variant_id="rare_dagger_vaal_extra_socket",
@@ -2325,9 +2760,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             extra_sockets=1,
             pricing=_price_from_snapshot(
                 "rare_dagger_vaal_extra_socket",
-                outcome_probability=0.25,
-                orb_cost_div=vaal_div,
-                break_even_note="Adds an extra weapon augment socket (e.g. +20% local phys Iron Rune); mutually exclusive with Corrupted Enchantment.",
+                break_even_note="Adds an extra Dagger augment socket (e.g. +20% local phys Iron Rune); mutually exclusive with Corrupted Enchantment.",
             ),
             source_evidence="data/poe2db_1.0/Vaal_Orb.txt",
             notes="Mutually exclusive with Corrupted Enchantment without Architect's Orb.",
@@ -2349,16 +2782,35 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             quality_override=26,
             pricing=_price_from_snapshot(
                 "rare_sword_infuser_26q",
-                outcome_probability=None,
-                orb_cost_div=bs_inf_div,
                 break_even_note="26% Quality multiplies local Greatsword phys DPS by 1.26/1.20 = +5.0% MORE weapon phys DPS.",
             ),
             source_evidence="data/poe2db_1.0/Vaal_Blacksmiths_Infuser.txt",
-            notes="Requires 20% quality uncorrupted Martial Weapon.",
+            notes="Requires 20% quality uncorrupted Two Hand Sword.",
+        ),
+        SpecialVariantCandidate(
+            variant_id="rare_sword_vaal_phys_21pct",
+            display_name="Rare 2H Sword (Corrupted: 21% increased Physical Damage)",
+            archetypes=("maa_sword",),
+            slot="Weapon2",
+            item_name="Rare Greatsword",
+            base_name="Greatsword",
+            item_class="Two Hand Swords",
+            rarity="Rare",
+            mechanism="ordinary_vaal_enchant",
+            currency_used=("Vaal Orb",),
+            min_tier="late",
+            added_lines=("21% increased Physical Damage",),
+            stat_deltas={"local_phys_pct": 21.0},
+            pricing=_price_from_snapshot(
+                "rare_sword_vaal_phys_21pct",
+                break_even_note="Predecessor enchant on Rare 2H Sword for Yaomac's Orb of Sacrifice (40–60% local Phys).",
+            ),
+            source_evidence="data/poe2db_1.0/Two_Hand_Swords.txt",
+            notes="21% in [15, 25] (pos 0.60).",
         ),
         SpecialVariantCandidate(
             variant_id="rare_sword_yaomac_phys_52pct",
-            display_name="Rare 2H Sword (Yaomac's Sacrifice: 52% Local Phys, -1 random explicit)",
+            display_name="Rare 2H Sword (Yaomac's Sacrifice: 52% Local Phys, replaces 15-25% Phys & -1 explicit)",
             archetypes=("maa_sword",),
             slot="Weapon2",
             item_name="Rare Greatsword",
@@ -2369,16 +2821,14 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             currency_used=("Vaal Orb", "Yaomac's Orb of Sacrifice"),
             min_tier="chase",
             added_lines=("52% increased Physical Damage",),
-            lost_lines=("1 random explicit modifier removed by Yaomac's Orb of Sacrifice",),
+            predecessor_enchant="(15—25)% increased Physical Damage",
             stat_deltas={"local_phys_pct": 52.0, "rare_explicit_slots_delta": -1.0},
             pricing=_price_from_snapshot(
                 "rare_sword_yaomac_phys_52pct",
-                outcome_probability=(0.25 / 12.0) * (3.0 / 6.0),
-                orb_cost_div=vaal_div + yaomac_div,
-                break_even_note="Upgrades 15–25% -> 40–60% local Physical Damage enchant (52% = pos 0.60) while removing 1 random explicit affix (high brick risk on 6-mod sword).",
+                break_even_note="Upgrades/replaces 15–25% -> 40–60% local Physical Damage enchant (52% = pos 0.60) while removing 1 explicit affix.",
             ),
             source_evidence="data/poe2db_1.0/Yaomacs_Orb_of_Sacrifice.txt",
-            notes="Rare Weapon ONLY (illegal on Agnar / Oro's Sacrifice).",
+            notes="Rare Two Hand Sword ONLY (illegal on Agnar / Oro's Sacrifice).",
         ),
         SpecialVariantCandidate(
             variant_id="rare_body_infuser_26q",
@@ -2397,19 +2847,17 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             quality_override=26,
             pricing=_price_from_snapshot(
                 "rare_body_infuser_26q",
-                outcome_probability=None,
-                orb_cost_div=ar_inf_div,
                 break_even_note="26% Quality multiplies local Body Armour EV/ES/Armour by 1.26/1.20 = +5.0% MORE local defences (also scales Lead Me Through Grace Spirit!).",
             ),
             source_evidence="data/poe2db_1.0/Vaal_Armourers_Infuser.txt",
-            notes="Requires 20% quality uncorrupted Armour.",
+            notes="Requires 20% quality uncorrupted Body Armour.",
         ),
         SpecialVariantCandidate(
-            variant_id="rare_weapon_sanctified_108",
-            display_name="Rare Weapon (Omen of Sanctification: 1.08x mod values, Sanctified)",
-            archetypes=("invoker_dagger", "maa_sword"),
+            variant_id="rare_dagger_sanctified_108",
+            display_name="Rare Dagger (Omen of Sanctification: 1.08x mod values, Sanctified)",
+            archetypes=("invoker_dagger",),
             slot="Weapon1",
-            item_name="Rare Weapon",
+            item_name="Rare Dagger",
             base_name="Honed Dagger",
             item_class="Daggers",
             rarity="Rare",
@@ -2421,21 +2869,125 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             is_corrupted=False,
             is_sanctified=True,
             pricing=_price_from_snapshot(
-                "rare_weapon_sanctified_108",
-                outcome_probability=None,
-                orb_cost_div=sanct_div,
-                break_even_note="Sanctification multiplies each modifier by 78%–122% independently (1.08x = realistic pos 0.68 average positive roll); mutually exclusive with Vaal Corruption.",
+                "rare_dagger_sanctified_108",
+                require_corrupted=False,
+                break_even_note="Sanctification multiplies each modifier by 78%–122% independently (1.08x = pos 0.68 average positive roll); mutually exclusive with Vaal Corruption.",
             ),
-            source_evidence="data/poe2db_1.0/Omen_of_Sanctification.txt",
-            notes="Rare items ONLY; locks item from further crafting or corruption.",
+            source_evidence="data/poe2db_1.0/Omen_of_Sanctification.txt; data/poe2db_1.0/Sanctified_Items.txt",
+            notes="Rare Daggers ONLY; locks item from further crafting or corruption.",
+        ),
+        SpecialVariantCandidate(
+            variant_id="rare_sword_sanctified_108",
+            display_name="Rare 2H Sword (Omen of Sanctification: 1.08x mod values, Sanctified)",
+            archetypes=("maa_sword",),
+            slot="Weapon2",
+            item_name="Rare Greatsword",
+            base_name="Greatsword",
+            item_class="Two Hand Swords",
+            rarity="Rare",
+            mechanism="sanctification",
+            currency_used=("Omen of Sanctification", "Divine Orb"),
+            min_tier="chase",
+            added_lines=(),
+            stat_deltas={"sanctify_multiplier": 1.08},
+            is_corrupted=False,
+            is_sanctified=True,
+            pricing=_price_from_snapshot(
+                "rare_sword_sanctified_108",
+                require_corrupted=False,
+                break_even_note="Sanctification multiplies each modifier by 78%–122% independently (1.08x = pos 0.68 average positive roll); mutually exclusive with Vaal Corruption.",
+            ),
+            source_evidence="data/poe2db_1.0/Omen_of_Sanctification.txt; data/poe2db_1.0/Sanctified_Items.txt",
+            notes="Rare Two Hand Swords ONLY; locks item from further crafting or corruption.",
         ),
     ]
-    return {v.variant_id: v for v in variants}
+    out: dict[str, SpecialVariantCandidate] = {}
+    for v in variants:
+        if not v.required_sim_effects:
+            req_effs = tuple(sorted(v.stat_deltas.keys()))
+            v = SpecialVariantCandidate(
+                variant_id=v.variant_id,
+                display_name=v.display_name,
+                archetypes=v.archetypes,
+                slot=v.slot,
+                item_name=v.item_name,
+                base_name=v.base_name,
+                item_class=v.item_class,
+                rarity=v.rarity,
+                mechanism=v.mechanism,
+                currency_used=v.currency_used,
+                min_tier=v.min_tier,
+                added_lines=v.added_lines,
+                lost_lines=v.lost_lines,
+                kept_lines=v.kept_lines,
+                predecessor_enchant=v.predecessor_enchant,
+                stat_deltas=v.stat_deltas,
+                required_sim_effects=req_effs,
+                quality_override=v.quality_override,
+                extra_sockets=v.extra_sockets,
+                is_corrupted=v.is_corrupted,
+                is_sanctified=v.is_sanctified,
+                pricing=v.pricing,
+                source_evidence=v.source_evidence,
+                notes=v.notes,
+            )
+        out[v.variant_id] = v
+    return out
 
 
 # ===========================================================================
 # 8. Optimizer Query & Item Construction / Application Helpers
 # ===========================================================================
+
+
+def audit_variant_sim_support(
+    variant: SpecialVariantCandidate,
+    supported_effect_keys: Sequence[str] | set[str] | frozenset[str],
+) -> VariantSupportAudit:
+    """Audit whether a combat simulator supports EVERY required effect key of `variant` (prevents partial scoring)."""
+    sup_set = set(supported_effect_keys)
+    req = (
+        tuple(variant.required_sim_effects)
+        if variant.required_sim_effects
+        else tuple(sorted(variant.stat_deltas.keys()))
+    )
+    supported = tuple(k for k in req if k in sup_set)
+    unsupported = tuple(k for k in req if k not in sup_set)
+    return VariantSupportAudit(
+        variant_id=variant.variant_id,
+        is_fully_supported=len(unsupported) == 0,
+        required_effects=req,
+        supported_effects=supported,
+        unsupported_effects=unsupported,
+    )
+
+
+def filter_supported_candidates(
+    candidates: Sequence[SpecialVariantCandidate],
+    supported_effect_keys: Sequence[str] | set[str] | frozenset[str],
+) -> tuple[list[SpecialVariantCandidate], list[VariantSupportAudit]]:
+    """Split `candidates` into `(fully_supported_candidates, unsupported_audits)` so partially modeled variants are skipped."""
+    sup_list: list[SpecialVariantCandidate] = []
+    unsup_audits: list[VariantSupportAudit] = []
+    for c in candidates:
+        aud = audit_variant_sim_support(c, supported_effect_keys)
+        if aud.is_fully_supported:
+            sup_list.append(c)
+        else:
+            unsup_audits.append(aud)
+    return sup_list, unsup_audits
+
+
+def summarize_catalog_pricing(
+    archetype: Literal["invoker_dagger", "maa_sword"] | None = None,
+) -> dict[str, int]:
+    """Return explicit counts of `priced_verified`, `indicative_low_sample`, and `unpriced_what_if` catalog variants."""
+    counts = {"priced_verified": 0, "indicative_low_sample": 0, "unpriced_what_if": 0}
+    for v in get_all_special_variants().values():
+        if archetype is not None and archetype not in v.archetypes and "both" not in v.archetypes:
+            continue
+        counts[v.pricing.status] += 1
+    return counts
 
 
 def get_candidates_for_build(
@@ -2452,9 +3004,6 @@ def get_candidates_for_build(
       `pricing.price_div <= effective_budget`, and `tier >= variant.min_tier`.
     * `what_if_unpriced_or_overbudget_candidates`: unpriced what-if variants AND over-budget verified variants,
       kept strictly separate so optimizers never declare an unpriced variant a verified affordable win.
-    * `include_unpriced` is retained as a flag controlling whether unpriced variants are returned in the second
-      list (`True` returns all what-if + over-budget; `False` still returns over-budget & unpriced in the second
-      list so callers can inspect break-even thresholds — never mixed into list 1!).
     """
     t = tier.strip().lower()
     if t not in TIER_ORDER:
@@ -2531,7 +3080,11 @@ def build_cultivated_unique_item(
     anoint_name: str | None = None,
     anoint_node: str | None = None,
 ) -> im.LiteralItem:
-    """Construct a complete, `finalize_item`-validated `LiteralItem` for any curated Cultivated Vaal Unique."""
+    """Construct a complete, `finalize_item`-validated `LiteralItem` for any curated Cultivated Vaal Unique.
+
+    Preserves EVERY surviving modifier, granted skill, charm slot/duration, attribute requirement, and socket
+    restriction (including Atziri's Splendour 6 Soul-Core-only sockets & Soul Core effect scaling).
+    """
     catalog = get_all_special_variants()
     if variant_id not in catalog:
         raise KeyError(f"Unknown special variant {variant_id!r}")
@@ -2539,12 +3092,10 @@ def build_cultivated_unique_item(
     if v.mechanism != "vaal_cultivation":
         raise ValueError(f"{variant_id!r} is mechanism={v.mechanism!r}, not 'vaal_cultivation'")
     t = tier.strip().lower()
-    # Adjust tier-sensitive negative-reduced rolls cleanly across Late (0.70) vs Chase (0.80)
+    if TIER_ORDER[t] < TIER_ORDER[v.min_tier]:
+        raise ValueError(f"{variant_id!r} requires min_tier={v.min_tier!r} (got tier={t!r})")
+    # Keep concrete builder rolls strictly 1-to-1 with the catalog definition (`v.added_lines` & `v.kept_lines`)
     added = list(v.added_lines)
-    if variant_id == "powertread_cult_crit_dmg_pc" and t == "chase":
-        added = ["36% increased Critical Damage Bonus if you've consumed a Power Charge Recently"]
-    elif variant_id == "constricting_command_cult_surrounded_atk" and t != "chase":
-        added = ["16% increased Attack Damage while Surrounded"]
 
     errs = validate_vaal_cultivation(v.item_name, v.lost_lines, added, is_base_corrupted=True, tier=t)
     if errs:
@@ -2570,8 +3121,20 @@ def build_cultivated_unique_item(
     }
     eff_slot = slot or v.slot
     eff_augs = list(augments) if augments is not None else list(default_augs.get(eff_slot, ()))
-    if v.item_name == "Atziri's Splendour" and augments is None:
-        eff_augs = ["Soul Core of Tacati", "Soul Core of Tacati"]
+    if v.item_name == "Atziri's Splendour":
+        if augments is None:
+            eff_augs = ["Soul Core of Tacati"] * 6
+        max_socks = 6
+        for ak in eff_augs:
+            aug_def = im.AUGMENTS.get(ak)
+            if aug_def is None or ("soul core" not in aug_def.name.lower() and "soul core" not in ak.lower()):
+                raise ValueError(f"Atziri's Splendour: Only Soul Cores can be Socketed in this item (got {ak!r})")
+    else:
+        max_socks = BASE_MAX_SOCKETS_BY_CLASS.get(v.item_class, 0)
+    if len(eff_augs) > max_socks:
+        raise ValueError(
+            f"{v.item_name} ({v.item_class}): has {len(eff_augs)} augments, exceeding socket cap {max_socks}"
+        )
     qual = 0 if v.item_class in ("Belts", "Amulets", "Rings", "Jewels") else 20
 
     lines = [*v.kept_lines, *added, "Corrupted"]
@@ -2586,7 +3149,10 @@ def build_cultivated_unique_item(
         quality=qual,
         anoint_node=anoint_node,
         anoint_name=anoint_name,
-        notes=f"Cultivated Vaal Unique ({v.variant_id}): replaced {list(v.lost_lines)} -> {added}. {v.notes}",
+        notes=(
+            f"Cultivated Vaal Unique [SpecialVariant:{v.variant_id}|vaal_cultivation]: "
+            f"replaced {list(v.lost_lines)} -> {added}. {v.notes}"
+        ),
     )
 
 
@@ -2596,80 +3162,215 @@ def apply_special_variant(
     *,
     tier: str = "late",
     removed_affix_index: int | None = None,
+    removed_affix_name: str | None = None,
     extra_augment: str | None = None,
 ) -> im.LiteralItem:
-    """Non-destructively apply a validated `SpecialVariantCandidate` onto a `LiteralItem` and re-finalize stats.
+    """Non-destructively apply a validated `SpecialVariantCandidate` onto a `LiteralItem` with strict state guards.
 
-    * Enforces item rarity, base/unique identity, PoE2 1.0 legality (`validate_special_variant`), and `roll_policy`.
-    * For `ordinary_vaal_enchant`: appends the corrupted enchantment line and re-computes `computed_local`/`computed_global`.
-    * For `vaal_cultivation`: removes `variant.lost_lines` from `unique_lines` and inserts `variant.added_lines`.
-    * For `orb_of_sacrifice`: removes 1 explicit affix (`removed_affix_index`, defaulting to the last affix) and adds
-      the upgraded corruption enchantment line.
-    * For `vaal_quality_infuser`: sets `quality = variant.quality_override` and re-finalizes local weapon/armour stats.
-    * For `ordinary_vaal_socket`: appends `extra_augment` if provided and records the extra socket in notes.
+    Enforces:
+      * Exact rarity, exact item class, and (for Uniques) exact unique name & base name.
+      * Real input state (`inspect_item_special_state`): rejects modifying Sanctified items, rejects re-corrupting
+        or stacking enchants on already-Corrupted/Enchanted items, requires already-Corrupted input for
+        `vaal_cultivation`, `orb_of_sacrifice`, and `architect_double_corrupt`.
+      * For `orb_of_sacrifice`: verifies the exact matching predecessor Corrupted Enchantment is present, REMOVES
+        the predecessor enchant and REPLACES it with the upgraded enchant (never stacking), and removes 1 explicit
+        affix (enforcing `<= 5` remaining explicits on equipment / `<= 2` on Rare Jewels).
+      * Socket count and `Only Soul Cores can be Socketed` restrictions.
     """
     base = im.BASES[item.base_name]
     if item.rarity != variant.rarity:
         raise ValueError(
             f"Cannot apply {variant.variant_id!r} (rarity={variant.rarity!r}) to {item.name!r} (rarity={item.rarity!r})"
         )
-    if variant.rarity == "Unique" and item.name != variant.item_name:
-        raise ValueError(f"Cannot apply {variant.variant_id!r} ({variant.item_name!r}) to unique {item.name!r}")
-    if base.item_class != variant.item_class and not (
-        variant.rarity == "Rare"
-        and variant.mechanism in ("sanctification", "vaal_quality_infuser")
-        and (base.item_class in im.WEAPON_CLASSES) == (variant.item_class in im.WEAPON_CLASSES)
-    ):
+    if base.item_class != variant.item_class:
         raise ValueError(
             f"Cannot apply {variant.variant_id!r} (item_class={variant.item_class!r}) to {item.name!r} ({base.item_class!r})"
+        )
+    if variant.rarity == "Unique" and (item.name != variant.item_name or item.base_name != variant.base_name):
+        raise ValueError(
+            f"Cannot apply {variant.variant_id!r} ({variant.item_name!r} on {variant.base_name!r}) "
+            f"to unique {item.name!r} ({item.base_name!r})"
         )
 
     errs = validate_special_variant(variant, tier=tier)
     if errs:
         raise ValueError("; ".join(errs))
 
+    state = inspect_item_special_state(item)
+    if state.is_sanctified:
+        raise ValueError(f"Cannot apply {variant.variant_id!r} to {item.name!r}: item is already Sanctified.")
+
     cloned = copy.deepcopy(item)
 
     if variant.mechanism == "ordinary_vaal_enchant":
+        if state.is_corrupted:
+            raise ValueError(
+                f"Cannot apply ordinary Vaal enchant {variant.variant_id!r} to {item.name!r}: item is already Corrupted."
+            )
+        if state.corrupted_enchants:
+            raise ValueError(
+                f"Cannot stack ordinary Vaal enchant {variant.variant_id!r} onto {item.name!r}: "
+                f"already has Corrupted Enchantment(s) {list(state.corrupted_enchants)}."
+            )
+        if state.has_extra_vaal_socket:
+            raise ValueError(
+                f"Cannot apply ordinary Vaal enchant {variant.variant_id!r} to {item.name!r}: "
+                "mutually exclusive with +1 Augment Socket without Architect's Orb."
+            )
         cloned.unique_lines.extend(variant.added_lines)
-        if "Corrupted" not in cloned.unique_lines:
-            cloned.unique_lines.append("Corrupted")
+        cloned.unique_lines.append("Corrupted")
+
+    elif variant.mechanism == "ordinary_vaal_socket":
+        if state.is_corrupted:
+            raise ValueError(
+                f"Cannot apply ordinary Vaal +1 Socket {variant.variant_id!r} to {item.name!r}: item is already Corrupted."
+            )
+        if state.corrupted_enchants:
+            raise ValueError(
+                f"Cannot apply ordinary Vaal +1 Socket {variant.variant_id!r} to {item.name!r}: "
+                "mutually exclusive with Corrupted Enchantment without Architect's Orb."
+            )
+        if base.item_class not in SOCKETABLE_ITEM_CLASSES:
+            raise ValueError(f"{item.name!r} ({base.item_class!r}) cannot receive +1 Augment Socket.")
+        base_cap = int(
+            item.computed_global.get("augment_socket_override", BASE_MAX_SOCKETS_BY_CLASS.get(base.item_class, 1))
+        )
+        if extra_augment is not None:
+            if len(cloned.augments) + 1 > base_cap + 1:
+                raise ValueError(
+                    f"{item.name!r}: adding {extra_augment!r} exceeds corrupted socket cap ({base_cap + 1})."
+                )
+            if item.computed_global.get("only_soul_cores", 0.0) > 0.0 and "soul core" not in extra_augment.lower():
+                raise ValueError(
+                    f"{item.name!r}: Only Soul Cores can be Socketed in this item (got {extra_augment!r})."
+                )
+            cloned.augments.append(extra_augment)
+        cloned.unique_lines.append("Corrupted")
+
     elif variant.mechanism == "vaal_cultivation":
+        if not state.is_corrupted:
+            raise ValueError(
+                f"Cannot apply Vaal Cultivation {variant.variant_id!r} to uncorrupted {item.name!r}: "
+                "Vaal Cultivation Orb requires an already-Corrupted Vaal Unique (call mark_item_corrupted first)."
+            )
+        if state.is_cultivated:
+            raise ValueError(
+                f"Cannot apply Vaal Cultivation {variant.variant_id!r} to already-Cultivated {item.name!r}."
+            )
         remaining = list(cloned.unique_lines)
         for lost in variant.lost_lines:
-            # Remove matching base explicit line (by exact text or template match)
             idx_hit = next(
                 (i for i, ln in enumerate(remaining) if _norm_ws(ln).lower() == _norm_ws(lost).lower()), None
             )
             if idx_hit is None:
-                raise ValueError(f"{variant.variant_id}: expected base line {lost!r} not found on {item.name!r}")
+                # Also allow template match for variable-roll lines like `(-12—-6)% to amount of Damage Prevented...`
+                spec = get_vaal_cultivation_specs()[variant.item_name]
+                lost_tmpl, _ = match_mod_line_to_templates(lost, spec.replaceable_explicits, item_name=item.name)
+                if lost_tmpl is not None:
+                    idx_hit = next(
+                        (
+                            i
+                            for i, ln in enumerate(remaining)
+                            if match_mod_line_to_templates(ln, [lost_tmpl], item_name=item.name)[0] is not None
+                        ),
+                        None,
+                    )
+            if idx_hit is None:
+                raise ValueError(
+                    f"{variant.variant_id}: expected replaceable base line {lost!r} not found on {item.name!r}"
+                )
             remaining.pop(idx_hit)
+        # Insert cultivated lines before trailing "Corrupted"
+        remaining = [ln for ln in remaining if _norm_ws(ln).lower() != "corrupted"]
         remaining.extend(variant.added_lines)
-        if "Corrupted" not in remaining:
-            remaining.append("Corrupted")
+        remaining.append("Corrupted")
         cloned.unique_lines = remaining
+
     elif variant.mechanism == "orb_of_sacrifice":
+        if not state.is_corrupted:
+            raise ValueError(
+                f"Cannot apply Orb of Sacrifice {variant.variant_id!r} to uncorrupted {item.name!r}: "
+                "requires an already-Corrupted Rare item carrying the predecessor Corrupted Enchantment."
+            )
+        if state.is_sacrificed:
+            raise ValueError(
+                f"Cannot apply Orb of Sacrifice {variant.variant_id!r} to already-Sacrificed {item.name!r}."
+            )
+        if not variant.predecessor_enchant:
+            raise ValueError(f"{variant.variant_id}: missing predecessor_enchant.")
+        # Find and REMOVE exact matching predecessor Corrupted Enchantment (NEVER stack!)
+        pred_idx = next(
+            (
+                i
+                for i, ln in enumerate(cloned.unique_lines)
+                if match_mod_line_to_templates(ln, [variant.predecessor_enchant], item_name=item.name)[0] is not None
+            ),
+            None,
+        )
+        if pred_idx is None:
+            raise ValueError(
+                f"Cannot apply Orb of Sacrifice {variant.variant_id!r} to {item.name!r}: "
+                f"missing required predecessor Corrupted Enchantment matching {variant.predecessor_enchant!r}."
+            )
         if not cloned.affixes:
             raise ValueError(
                 f"{variant.variant_id}: Rare item {item.name!r} has no explicit affixes for Orb of Sacrifice to remove."
             )
-        rm_idx = len(cloned.affixes) - 1 if removed_affix_index is None else int(removed_affix_index)
-        cloned.affixes.pop(rm_idx)
-        cloned.unique_lines.extend(variant.added_lines)
-        if "Corrupted" not in cloned.unique_lines:
-            cloned.unique_lines.append("Corrupted")
+        if removed_affix_index is None and removed_affix_name is None:
+            raise ValueError(
+                f"{variant.variant_id}: Orb of Sacrifice removes a random explicit modifier; caller must explicitly "
+                "pass removed_affix_index or removed_affix_name (never assume the last affix is lost), or use "
+                "enumerate_orb_of_sacrifice_outcomes(item, variant)."
+            )
+        if removed_affix_name is not None:
+            rm_idx = next((i for i, a in enumerate(cloned.affixes) if a.mod_name == removed_affix_name), None)
+            if rm_idx is None:
+                raise ValueError(
+                    f"{variant.variant_id}: removed_affix_name={removed_affix_name!r} not found in "
+                    f"{[a.mod_name for a in cloned.affixes]}."
+                )
+        else:
+            rm_idx = int(removed_affix_index)  # type: ignore[arg-type]
+        if not (0 <= rm_idx < len(cloned.affixes)):
+            raise IndexError(f"removed_affix_index={rm_idx} out of range for {len(cloned.affixes)} affixes.")
+        removed_aff = cloned.affixes.pop(rm_idx)
+        sac_errs = validate_orb_of_sacrifice(
+            item.rarity,
+            base.item_class,
+            cloned.unique_lines[pred_idx],
+            variant.added_lines[0],
+            removed_aff.mod_name,
+            is_corrupted=True,
+            remaining_explicit_count=len(cloned.affixes),
+            tier=tier,
+            item_name=item.name,
+        )
+        if sac_errs:
+            raise ValueError("; ".join(sac_errs))
+        # Replace predecessor enchant in place with upgraded enchant
+        cloned.unique_lines[pred_idx] = variant.added_lines[0]
+
     elif variant.mechanism == "vaal_quality_infuser":
+        if state.is_corrupted:
+            raise ValueError(
+                f"Cannot apply Vaal Quality Infuser {variant.variant_id!r} to already-Corrupted {item.name!r}."
+            )
         assert variant.quality_override is not None
+        if item.quality < 20:
+            raise ValueError(
+                f"Cannot apply Vaal Quality Infuser {variant.variant_id!r} to {item.name!r}: "
+                f"item quality {item.quality}% must be >= 20%."
+            )
+        if variant.quality_override <= item.quality:
+            raise ValueError(
+                f"{variant.variant_id}: target quality {variant.quality_override}% must exceed current {item.quality}%."
+            )
         cloned.quality = int(variant.quality_override)
-        if "Corrupted" not in cloned.unique_lines:
-            cloned.unique_lines.append("Corrupted")
-    elif variant.mechanism == "ordinary_vaal_socket":
-        if extra_augment is not None:
-            cloned.augments.append(extra_augment)
-        if "Corrupted" not in cloned.unique_lines:
-            cloned.unique_lines.append("Corrupted")
+        cloned.unique_lines.append("Corrupted")
+
     elif variant.mechanism == "sanctification":
-        # Sanctification scales numeric values on rare explicit affixes by sanctify_multiplier (78%–122%)
+        if state.is_corrupted:
+            raise ValueError(f"Cannot Sanctify already-Corrupted {item.name!r}.")
         mult = float(variant.stat_deltas.get("sanctify_multiplier", 1.0))
         scaled_affixes: list[im.ValidatedAffix] = []
         for aff in cloned.affixes:
@@ -2692,10 +3393,51 @@ def apply_special_variant(
                 )
             )
         cloned.affixes = scaled_affixes
+        cloned.unique_lines.append("Sanctified")
 
-    tag = f"[SpecialVariant:{variant.variant_id}|{variant.mechanism}]"
+    elif variant.mechanism == "architect_double_corrupt":
+        if not state.is_corrupted:
+            raise ValueError(f"Architect's Orb {variant.variant_id!r} requires an already-Corrupted item.")
+        if variant.added_lines:
+            if state.corrupted_enchants:
+                raise ValueError(
+                    f"{item.name!r}: already has Corrupted Enchantment(s) {list(state.corrupted_enchants)}."
+                )
+            cloned.unique_lines.extend(variant.added_lines)
+        if variant.extra_sockets > 0:
+            if state.has_extra_vaal_socket:
+                raise ValueError(f"{item.name!r}: already has an extra Vaal socket.")
+            if extra_augment is not None:
+                cloned.augments.append(extra_augment)
+
+    extra_tag = (
+        "|extra_socket" if (variant.mechanism == "architect_double_corrupt" and variant.extra_sockets > 0) else ""
+    )
+    tag = f"[SpecialVariant:{variant.variant_id}|{variant.mechanism}{extra_tag}]"
     cloned.notes = f"{cloned.notes} {tag}".strip() if cloned.notes else tag
     return im.finalize_item(cloned, req_lv_override=item.req_lv if item.rarity == "Unique" else None)
+
+
+def enumerate_orb_of_sacrifice_outcomes(
+    item: im.LiteralItem,
+    variant: SpecialVariantCandidate,
+    *,
+    tier: str = "late",
+) -> list[tuple[str, im.LiteralItem]]:
+    """Enumerate EVERY exact 1-explicit-lost outcome when applying an Orb of Sacrifice to a Corrupted Rare item.
+
+    Returns `[(removed_mod_name, resulting_item), ...]` with one entry per existing explicit affix on `item`
+    so optimizers evaluate every possible loss rather than assuming the least-valuable affix is always removed.
+    """
+    if variant.mechanism != "orb_of_sacrifice":
+        raise ValueError(f"{variant.variant_id!r} is mechanism={variant.mechanism!r}, not 'orb_of_sacrifice'")
+    if not item.affixes:
+        raise ValueError(f"{item.name!r} has no explicit affixes for Orb of Sacrifice to remove.")
+    outcomes: list[tuple[str, im.LiteralItem]] = []
+    for idx, aff in enumerate(item.affixes):
+        res_item = apply_special_variant(item, variant, tier=tier, removed_affix_index=idx)
+        outcomes.append((aff.mod_name, res_item))
+    return outcomes
 
 
 def format_special_variant_pob_lines(variant: SpecialVariantCandidate) -> list[str]:
@@ -2715,12 +3457,14 @@ def format_special_variant_pob_lines(variant: SpecialVariantCandidate) -> list[s
 
 
 __all__ = [
+    "BASE_MAX_SOCKETS_BY_CLASS",
     "CULTIVATED_ALL_MODS_216",
     "CULTIVATION_ELIGIBLE_UNIQUES",
     "CURRENCY_MARKET_LEAGUE",
     "CURRENCY_MARKET_SNAPSHOT_DATE",
     "DEFAULT_STAGE_MAX_ITEM_PRICE_DIV",
     "MARKET_SNAPSHOT_JSON",
+    "MIN_VERIFIED_SAMPLE_SIZE",
     "QUALITY_INFUSER_BY_ITEM_CLASS",
     "SACRIFICE_ORB_BY_ITEM_CLASS",
     "SACRIFICE_UPGRADE_PAIRS",
@@ -2729,6 +3473,7 @@ __all__ = [
     "SPECIAL_CURRENCY_RULES",
     "BreakEvenReport",
     "BuildArchetype",
+    "ItemSpecialState",
     "MarketPriceEvidence",
     "MechanismKind",
     "PriceConfidence",
@@ -2736,19 +3481,27 @@ __all__ = [
     "SpecialCurrencyRule",
     "SpecialVariantCandidate",
     "VaalCultivationSpec",
+    "VariantSupportAudit",
     "apply_special_variant",
+    "audit_variant_sim_support",
     "build_corrupted_hinekoras_sight",
     "build_cultivated_unique_item",
     "compute_break_even_threshold",
+    "enumerate_orb_of_sacrifice_outcomes",
+    "filter_supported_candidates",
     "format_special_variant_pob_lines",
     "get_all_special_variants",
     "get_candidates_for_build",
     "get_currency_prices_div",
     "get_ordinary_enchant_templates_for_class",
     "get_vaal_cultivation_specs",
+    "inspect_item_special_state",
     "load_market_snapshot",
     "load_special_currencies_datamine",
+    "mark_item_corrupted",
     "match_mod_line_to_templates",
+    "summarize_catalog_pricing",
+    "validate_market_evidence_record",
     "validate_orb_of_sacrifice",
     "validate_ordinary_corruption",
     "validate_quality_infuser",
