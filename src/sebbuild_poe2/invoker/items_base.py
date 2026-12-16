@@ -280,8 +280,12 @@ def _dagger_specs(
                 ("of Calamity", (42.0,)),  # T3 Crit
             ]
         elif tier == "mid":
-            w_aug_mh = "Perfect Iron Rune (Weapon)" if rprof == "phys_iron" else "Greater Glacial Rune (Weapon)"
-            w_aug_oh = "Perfect Iron Rune (Weapon)" if rprof == "phys_iron" else "Jiquani's Soul Core of Severing"
+            if rprof == "budget_ele":
+                w_aug_mh, w_aug_oh = "Saqawal's Rune of the Sky", "Fenumus' Rune of Agony"
+            elif rprof == "phys_iron":
+                w_aug_mh, w_aug_oh = "Perfect Iron Rune (Weapon)", "Perfect Iron Rune (Weapon)"
+            else:
+                w_aug_mh, w_aug_oh = "Greater Glacial Rune (Weapon)", "Jiquani's Soul Core of Severing"
             pairs = [
                 (mh_slot, "Tempest Fang", w_aug_mh),
                 (oh_slot, "Glacier Edge", w_aug_oh),
@@ -297,7 +301,7 @@ def _dagger_specs(
         elif tier == "late":
             if rprof == "fenumus":
                 w_aug_mh, w_aug_oh = "Fenumus' Rune of Agony", "Jiquani's Soul Core of Severing"
-            elif rprof == "saqawal_fenumus":
+            elif rprof in ("saqawal_fenumus", "budget_ele"):
                 w_aug_mh, w_aug_oh = "Saqawal's Rune of the Sky", "Fenumus' Rune of Agony"
             elif rprof == "phys_iron":
                 w_aug_mh, w_aug_oh = "Perfect Iron Rune (Weapon)", "Perfect Iron Rune (Weapon)"
@@ -368,7 +372,7 @@ def _dagger_specs(
         elif tier == "late":
             if rprof == "fenumus":
                 w_aug_mh, w_aug_oh = "Fenumus' Rune of Agony", "Jiquani's Soul Core of Severing"
-            elif rprof == "saqawal_fenumus":
+            elif rprof in ("saqawal_fenumus", "budget_ele"):
                 w_aug_mh, w_aug_oh = "Saqawal's Rune of the Sky", "Fenumus' Rune of Agony"
             elif rprof == "phys_iron":
                 w_aug_mh, w_aug_oh = "Perfect Iron Rune (Weapon)", "Perfect Iron Rune (Weapon)"
@@ -426,6 +430,7 @@ VALID_RUNE_PROFILES: tuple[str, ...] = (
     "life_runes",
     "saqawal_fenumus",
     "phys_iron",
+    "budget_ele",
 )
 
 
@@ -524,7 +529,11 @@ def build_dagger_loadout(
             ("of the Ice", (40.0,)),  # T2 Cold
             ("of Exile", (22.0,)),  # T2 Chaos
         ]
-        body_augs = ["Perfect Iron Rune (EV/ES)", "Perfect Iron Rune (EV/ES)"]
+        body_augs = (
+            ["Greater Iron Rune (EV/ES)", "Greater Iron Rune (EV/ES)"]
+            if rprof == "budget_ele"
+            else ["Perfect Iron Rune (EV/ES)", "Perfect Iron Rune (EV/ES)"]
+        )
     elif not is_chase:
         body_specs = [
             ("Banshee's", (150.0, 45.0)),  # T1 (1 T1)
@@ -534,7 +543,11 @@ def build_dagger_loadout(
             ("of the Ice", (40.0,)),  # T2 Cold
             ("of Exile", (23.0,)),  # T2 Chaos
         ]
-        body_augs = ["Perfect Iron Rune (EV/ES)", "Perfect Iron Rune (EV/ES)"]
+        body_augs = (
+            ["Greater Iron Rune (EV/ES)", "Greater Iron Rune (EV/ES)"]
+            if rprof == "budget_ele"
+            else ["Perfect Iron Rune (EV/ES)", "Perfect Iron Rune (EV/ES)"]
+        )
     else:
         body_specs = [
             ("Banshee's", (156.0, 47.0)),  # T1 (#1)
@@ -608,7 +621,7 @@ def build_dagger_loadout(
                 ("of the Ice", (40.0,)),  # T2 Cold
                 ("of Exile", (22.0,)),  # T2 Chaos
             ]
-        helm_augs = ["Perfect Iron Rune (EV/ES)"]
+        helm_augs = ["Greater Iron Rune (EV/ES)"] if rprof == "budget_ele" else ["Perfect Iron Rune (EV/ES)"]
     elif not is_chase:
         if gprof == "helm_ruin":
             helm_specs = [
@@ -637,7 +650,7 @@ def build_dagger_loadout(
                 ("of the Ice", (40.0,)),  # T2 Cold
                 ("of Exile", (23.0,)),  # T2 Chaos
             ]
-        helm_augs = ["Perfect Iron Rune (EV/ES)"]
+        helm_augs = ["Greater Iron Rune (EV/ES)"] if rprof == "budget_ele" else ["Perfect Iron Rune (EV/ES)"]
     else:
         if gprof == "helm_ruin":
             helm_specs = [

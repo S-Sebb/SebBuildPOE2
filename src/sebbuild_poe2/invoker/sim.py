@@ -1470,6 +1470,78 @@ def build_sa_support_profile(
     }
 
 
+_SA_SUPPORT_KEY_TOKENS: dict[str, str] = {
+    "Efficiency II": "eff2",
+    "Efficiency I": "eff1",
+    "Close Combat II": "cc2",
+    "Close Combat I": "cc1",
+    "Elemental Armament II": "ea2",
+    "Overabundance II": "over2",
+    "Crescendo II": "cresc2",
+    "Ancestral Crescendo": "acresc",
+    "Execute II": "exec2",
+    "Ice Bite II": "ib2",
+    "Vorana's Siege": "vorana",
+    "Rigwald's Ferocity": "rig2",
+    "Rakiata's Flow": "rakiata",
+    "Rapid Attacks II": "rapid2",
+    "Rapid Attacks I": "rapid1",
+    "Supercritical": "supcrit",
+    "Concentrated Area": "conc",
+    "Magnified Area II": "mag2",
+    "Elemental Focus": "elefoc",
+    "Elemental Confluence": "confl",
+    "Cold Attunement": "coldatt",
+    "Lightning Attunement": "lightatt",
+    "Fire Attunement": "fireatt",
+    "Heft": "heft",
+    "Brutality II": "brut2",
+    "Ambrosia": "ambrosia",
+    "Embitter": "embitter",
+    "Dialla's Desire": "dialla",
+}
+
+
+def canonical_sa_support_key(
+    supports: Sequence[str],
+    *,
+    tier: str | None = None,
+    preferred_key: str | None = None,
+) -> str:
+    """Return a canonical profile key matching the exact ``supports`` multiset (never a stale mismatched key)."""
+    sup_set = frozenset(supports)
+    t_norm = tier.strip().lower() if tier else None
+    if preferred_key and preferred_key in V7_SUPPORT_PROFILES:
+        pref = V7_SUPPORT_PROFILES[preferred_key]
+        if frozenset(pref["supports"]) == sup_set and (t_norm is None or t_norm in pref["tiers"]):
+            return preferred_key
+    for k, prof in V7_SUPPORT_PROFILES.items():
+        if frozenset(prof["supports"]) == sup_set and (t_norm is None or t_norm in prof["tiers"]):
+            return k
+    toks = [_SA_SUPPORT_KEY_TOKENS.get(s, "".join(ch for ch in s.lower() if ch.isalnum())[:10]) for s in supports]
+    return f"v10_{t_norm or 'sa'}_{'_'.join(toks)}"
+
+
+_TOKEN_TO_SA_SUPPORT: dict[str, str] = {tok: name for name, tok in _SA_SUPPORT_KEY_TOKENS.items()}
+
+
+def _decode_canonical_sa_support_key(sup_key: str) -> list[str] | None:
+    """Decode a canonical ``v10_<tier>_<tok1>_...`` key back into its exact PoE2 support gem list."""
+    if not sup_key.startswith("v10_"):
+        return None
+    parts = sup_key.split("_")
+    if len(parts) < 3:
+        return None
+    toks = parts[2:]
+    out: list[str] = []
+    for tok in toks:
+        name = _TOKEN_TO_SA_SUPPORT.get(tok)
+        if name is None:
+            return None
+        out.append(name)
+    return out
+
+
 def generate_legal_sa_support_profiles(
     tier: str,
     *,
@@ -3392,6 +3464,8 @@ def eval_v7_build(
     mageblood_preset: str = "crit_res",
     special_variant: str | None = None,
     special_variant_removed_affix_index: int | None = None,
+    use_lavianga: bool | None = None,
+    utility_gem_lv_cap: int | None = None,
     _ttk_22m_only: bool = False,
     _skip_uptimes: bool = False,
 ) -> dict | None:
@@ -3402,10 +3476,21 @@ def eval_v7_build(
             sp = build_sa_support_profile(sa_supports_override, tier=tier)
         except ValueError:
             return None
-    else:
+        resolved_sup_key = canonical_sa_support_key(sp["supports"], tier=tier, preferred_key=sup_key)
+    elif sup_key in V7_SUPPORT_PROFILES:
         sp = V7_SUPPORT_PROFILES[sup_key]
         if tier not in sp["tiers"]:
             return None
+        resolved_sup_key = sup_key
+    else:
+        decoded_sups = _decode_canonical_sa_support_key(sup_key)
+        if decoded_sups is None:
+            raise KeyError(sup_key)
+        try:
+            sp = build_sa_support_profile(decoded_sups, tier=tier)
+        except ValueError:
+            return None
+        resolved_sup_key = canonical_sa_support_key(sp["supports"], tier=tier, preferred_key=sup_key)
     lv = TIER_LEVELS[tier]
     is_early = tier == "early"
     is_chase = tier == "chase"
@@ -3731,13 +3816,14 @@ def eval_v7_build(
     wd_dex_req = gm.GEM_SINGLE_ATTR[WIND_DANCER_LEVEL_CAP] if use_wind_dancer else 0
     hot_min_dex = gm.GEM_SINGLE_ATTR[4] if eff_herald_mode == "thunder" else 0
     hoa_min_str = gm.GEM_SINGLE_ATTR[4] if eff_herald_mode == "ash" else 0
-    req_s = max(gear["req_str"], sup_req_s, hoa_min_str, gm.GEM_DUAL_ATTR[gem_base_lv] if use_attrition else 0)
+    util_base_lv = min(gem_base_lv, int(utility_gem_lv_cap)) if utility_gem_lv_cap is not None else gem_base_lv
+    req_s = max(gear["req_str"], sup_req_s, hoa_min_str, gm.GEM_DUAL_ATTR[util_base_lv] if use_attrition else 0)
     req_d = max(gear["req_dex"], gm.GEM_DUAL_ATTR[gem_base_lv], wd_dex_req, hot_min_dex, sup_req_d)
     req_i = max(
         gear["req_int"],
         gm.GEM_DUAL_ATTR[gem_base_lv],
         sup_req_i,
-        gm.GEM_SINGLE_ATTR[gem_base_lv] if use_ele_conflux_buff else 0,
+        gm.GEM_SINGLE_ATTR[util_base_lv] if use_ele_conflux_buff else 0,
     )
 
     base_s = v10.BASE_STR + int(agg["str"]) + int(g["str"])
@@ -3981,6 +4067,7 @@ def eval_v7_build(
     all_gem_lv = int(g.get("all_gem_lv", 0))
     strike_lv = g.get("strike_gem_lv", 0)
     chase_core_base = 21 if is_chase else gem_base_lv
+    util_core_base = 21 if is_chase else util_base_lv
     sa_lv = min(
         35,
         chase_core_base
@@ -3990,13 +4077,13 @@ def eval_v7_build(
         + g["sa_extra_lv"]
         + prism_skill_bonuses.get("Shadow Assault", 0),
     )
-    whisp_lv = min(25, chase_core_base + all_gem_lv + prism_skill_bonuses.get("Whispers of the Damned", 0))
+    whisp_lv = min(25, util_core_base + all_gem_lv + prism_skill_bonuses.get("Whispers of the Damned", 0))
     grim_lv = min(
-        25, chase_core_base + all_gem_lv + (1 if has_dialla_grim else 0) + prism_skill_bonuses.get("Grim Bargain", 0)
+        25, util_core_base + all_gem_lv + (1 if has_dialla_grim else 0) + prism_skill_bonuses.get("Grim Bargain", 0)
     )
     grim_q_lv = 25 if has_dialla_grim else 20
-    ecl_lv = min(25, chase_core_base + all_gem_lv + prism_skill_bonuses.get("Eclipse", 0))
-    shroud_lv = min(33, gem_base_lv + melee_lv + all_gem_lv + prism_skill_bonuses.get("Shroud", 0))
+    ecl_lv = min(25, util_core_base + all_gem_lv + prism_skill_bonuses.get("Eclipse", 0))
+    shroud_lv = min(33, util_base_lv + melee_lv + all_gem_lv + prism_skill_bonuses.get("Shroud", 0))
     unb_lv = min(25, gm.max_legal_gem_lv("Unbound Avatar", lv, tot_str, tot_dex, tot_int, cap_override=20) + all_gem_lv)
     # FIX #5: Exact PoE2DB level curve for Elemental Expression (Early Lv75 -> Lv17, Mid Lv85 -> Lv19, Late/Chase -> Lv20)
     ee_lv = min(
@@ -4256,7 +4343,8 @@ def eval_v7_build(
     tot_mreg_pct_base = g["mreg"] + agg["mana_regen_pct"] + float(camp_rew.inc_mana_regen_pct) + clarity_mreg_bonus
     tot_mreg_pct = tot_mreg_pct_base + agg["mreg_not_low_mana"]
     flask_rec_inc_tot = float(camp_rew.inc_mana_flask_recovery_pct) + agg["flask_mana_rec_inc"]
-    lav_base_mps = 0.0 if is_early else (185.0 * (1.0 - lavianga_roll_pct / 100.0) * 1.20 / 2.0)
+    eff_use_lavianga = (not is_early) if use_lavianga is None else bool(use_lavianga)
+    lav_base_mps = 0.0 if (not eff_use_lavianga) else (185.0 * (1.0 - lavianga_roll_pct / 100.0) * 1.20 / 2.0)
     lav_norm = sc.compute_laviangas_spirits_rate(
         lav_base_mps,
         flask_recovery_inc_pct=flask_rec_inc_tot,
@@ -4381,7 +4469,7 @@ def eval_v7_build(
         return val
 
     # Persistent Spirit buffs (`Attrition` Lv17/19/20 + 20Q; `Elemental Conflux` Lv17/19/20 + all_gem_lv + 20Q)
-    conflux_lv = min(30, gem_base_lv + all_gem_lv)
+    conflux_lv = min(30, util_base_lv + all_gem_lv)
     conflux_more_single = (((39.0 + float(conflux_lv)) / 100.0) + 0.10) if use_ele_conflux_buff else 0.0
     # Randomly picks Fire, Cold, or Lightning each cycle (equal 1/3 probability -> expected 1 + conflux_more/3 per element!)
     _conflux_ele_more = 1.0 + conflux_more_single / 3.0
@@ -6473,6 +6561,8 @@ def eval_v7_build(
             mageblood_preset=mageblood_preset,
             special_variant=special_variant,
             special_variant_removed_affix_index=special_variant_removed_affix_index,
+            use_lavianga=use_lavianga,
+            utility_gem_lv_cap=utility_gem_lv_cap,
             _ttk_22m_only=True,
             _skip_uptimes=True,
         )
@@ -6512,7 +6602,7 @@ def eval_v7_build(
         "label": dynamic_label,
         "tier": tier,
         "level": lv,
-        "supports": sup_key,
+        "supports": resolved_sup_key,
         "supports_label": sp["label"],
         "supports_list": list(sp["supports"]),
         "asc_nodes": asc_nodes,
@@ -6527,6 +6617,8 @@ def eval_v7_build(
         "mageblood_preset": mageblood_preset,
         "special_variant": special_variant,
         "special_variant_removed_affix_index": special_variant_removed_affix_index,
+        "use_lavianga": eff_use_lavianga,
+        "utility_gem_lv_cap": utility_gem_lv_cap,
         "extra_spirit_buff": extra_spirit_buff,
         "herald_mode": eff_herald_mode,
         "use_wind_dancer": use_wind_dancer,

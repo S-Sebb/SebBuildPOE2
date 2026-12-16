@@ -1,7 +1,7 @@
 {
   "name": "Invoker Dagger (Late Summary)",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2e360",
+  "link": "https://poe.ninja/poe2/pob/2e38a",
   "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Elemental Expression + Elemental Conflux.\n<orange>{Boss:} Whispers of the Damned -> Eclipse -> hold Shadow Assault (Melee Crits trigger Elemental Expression on CD).\n\n<rgb(110, 195, 255)>{Note:} Lv95 Late Endgame. Ascendancy: I am the Blizzard (+15% Extra Cold) + Sunder my Enemies + ...and Scatter Them to the Winds (Elemental Expression) + Lead me through Grace. Efficiency maintains 0-OOM sustain on median 75% Lavianga roll alongside Chakra of Thought.",
   "ascendancy": "Monk2",
   "passives": [
@@ -345,8 +345,7 @@
         1,
         100
       ],
-      "unique_name": "Heart of the Well",
-      "additional_text": "<orange>{UNIQUE JEWEL:} Heart of the Well (Diamond)\nGain 13% of Damage as Extra Cold Damage\nGain 13% of Damage as Extra Fire Damage\n2% increased Attack Speed\n6% increased Mana Regeneration Rate"
+      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n16% increased maximum Energy Shield\n10% increased Elemental Damage\n16% increased Critical Damage Bonus"
     },
     {
       "id": "attack_speed30",
@@ -955,7 +954,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemVoranasSiege",
+          "id": "Metadata/Items/Gems/SupportGemOverabundanceTwo",
           "level_interval": [
             1,
             100
@@ -1052,7 +1051,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (Lv20 + 20Q = +20% Shade Life, 9s base CD):} +10 Darkness (+15 Glory w/ Rune of Renown); exiting Stealth refreshes Her Declaration.",
+      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (Lv19 + 20Q = +20% Shade Life, 9s base CD):} +10 Darkness per Stealth (+15 Glory w/ Rune of Renown).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemConceal",
@@ -1123,7 +1122,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{75 SPIRIT (20% Quality):} Restores Energy Shield when hit (Clarity II, Precision I, Her Declaration).",
+      "additional_text": "<rgb(110, 195, 255)>{50 SPIRIT (20% Quality):} Restores Energy Shield when hit (Clarity II, Precision I).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemClarityTwo",
@@ -1134,13 +1133,6 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemPrecision",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gem/SupportGemHerDeclaration",
           "level_interval": [
             1,
             100
@@ -1195,7 +1187,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Body Armour:} Eclipse Garb (Assassin Garb, Req Lv73): Augments: Perfect Iron Rune (EV/ES), Perfect Iron Rune (EV/ES) | +150 to Evasion Rating | +45 to maximum Energy Shield | 98% increased Evasion and Energy Shield | +35 to Evasion Rating | +12 to maximum Energy Shield | 36% increased Evasion and Energy Shield | +40% to Fire Resistance | +40% to Cold Resistance | +23% to Chaos Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Body Armour:} Eclipse Garb (Assassin Garb, Req Lv73): Augments: Greater Iron Rune (EV/ES), Greater Iron Rune (EV/ES) | +150 to Evasion Rating | +45 to maximum Energy Shield | 98% increased Evasion and Energy Shield | +35 to Evasion Rating | +12 to maximum Energy Shield | 36% increased Evasion and Energy Shield | +40% to Fire Resistance | +40% to Cold Resistance | +23% to Chaos Resistance"
     },
     {
       "inventory_id": "Helm1",
@@ -1205,7 +1197,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Helmet:} Shadow Crown (Ancestral Tiara, Req Lv80): Augments: Perfect Iron Rune (EV/ES) | +60 to maximum Energy Shield | 90% increased Energy Shield | +156 to maximum Life | 33% increased Critical Hit Chance | +40% to Lightning Resistance | +23% to Chaos Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Helmet:} Shadow Crown (Ancestral Tiara, Req Lv80): Augments: Greater Iron Rune (EV/ES) | +60 to maximum Energy Shield | 90% increased Energy Shield | +156 to maximum Life | 33% increased Critical Hit Chance | +40% to Lightning Resistance | +23% to Chaos Resistance"
     },
     {
       "inventory_id": "Gloves1",

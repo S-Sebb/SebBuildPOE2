@@ -30,6 +30,7 @@ from sebbuild_poe2.core import progression as prog
 from sebbuild_poe2.core import stage_export as se
 from sebbuild_poe2.core import validators as val
 from sebbuild_poe2.core.versions import get_build_manifest
+from sebbuild_poe2.invoker import budget as inv_budget
 from sebbuild_poe2.invoker import ehp_gate
 from sebbuild_poe2.invoker import items as v7it
 from sebbuild_poe2.invoker import items_base as dit
@@ -185,7 +186,13 @@ WIND_DANCER_LEVEL_CAP: int = v7sim.WIND_DANCER_LEVEL_CAP
 WIND_DANCER_REQ_DEX: int = GEM_SINGLE_ATTR[WIND_DANCER_LEVEL_CAP]
 
 
-def skill_level_cap(stage: int, sk_name: str, *, for_attr_req: bool = False) -> int:
+def skill_level_cap(
+    stage: int,
+    sk_name: str,
+    *,
+    for_attr_req: bool = False,
+    utility_gem_lv_cap: int | None = None,
+) -> int:
     """Single canonical skill level cap shared by attr-req calculation, legality validation, XML export, and stage prose."""
     if stage <= 5 and sk_name == "Shroud":
         return 1
@@ -197,13 +204,18 @@ def skill_level_cap(stage: int, sk_name: str, *, for_attr_req: bool = False) -> 
     if stage == 10 and sk_name in ("Shadow Assault", "Grim Bargain", "Eclipse", "Whispers of the Damned"):
         # Lv21 corrupted gem keeps Lv20 attribute requirements (`GEM_DUAL_ATTR[21] == 86`)
         return 20 if for_attr_req else 21
-    return 20
+    base_cap = 20
+    if utility_gem_lv_cap is not None and sk_name not in ("Shadow Assault", "Elemental Expression", "Unbound Avatar"):
+        return min(base_cap, int(utility_gem_lv_cap))
+    return base_cap
 
 
 def compute_stage_gem_attr_reqs(
     stage: int,
     sbar: Sequence[tuple[str, Sequence[str], str]],
     char_lv: int,
+    *,
+    utility_gem_lv_cap: int | None = None,
 ) -> tuple[int, int, int]:
     """Compute exact Str/Dex/Int requirements for all active + support gems in ``sbar`` directly from ``core.gem_meta``."""
     sup_s, sup_d, sup_i = calc_global_support_reqs(sbar, stage)
@@ -219,7 +231,7 @@ def compute_stage_gem_attr_reqs(
         _min_lv, s_curve, d_curve, i_curve = prof
         if s_curve == "none" and d_curve == "none" and i_curve == "none":
             continue
-        cap = skill_level_cap(stage, sk_name, for_attr_req=True)
+        cap = skill_level_cap(stage, sk_name, for_attr_req=True, utility_gem_lv_cap=utility_gem_lv_cap)
         glv = max_legal_gem_lv(sk_name, char_lv, 999, 999, 999, cap_override=cap)
         if glv <= 0:
             continue
@@ -372,7 +384,12 @@ def _plan_endgame_travel_maps(
             (ri + int(it.computed_global.get("int", 0)) for it in src_items if (ri := _item_reqs(it)[2]) > 0),
             default=0,
         )
-        gem_s, gem_d, gem_i = compute_stage_gem_attr_reqs(s_idx, sbar_e, int(stage_meta[s_idx][2]))
+        gem_s, gem_d, gem_i = compute_stage_gem_attr_reqs(
+            s_idx,
+            sbar_e,
+            int(stage_meta[s_idx][2]),
+            utility_gem_lv_cap=(opt_by_stage.get(s_idx) or {}).get("utility_gem_lv_cap"),
+        )
         req_s, req_d, req_i = (
             max(gem_s, item_s),
             max(gem_d, item_d),
@@ -808,8 +825,10 @@ def stage_skill_bar(
     sup_key = (res_stage or {}).get("supports") or default_sup_key
     if res_stage and res_stage.get("supports_list"):
         sa_sups = list(res_stage["supports_list"])
-    else:
+    elif sup_key in v7sim.V7_SUPPORT_PROFILES:
         sa_sups = list(v7sim.V7_SUPPORT_PROFILES[sup_key]["supports"])
+    else:
+        sa_sups = list(v7sim.V7_SUPPORT_PROFILES[default_sup_key]["supports"])
 
     res_asc = _resolve_stage_asc_set(stage, res_stage) if stage >= 7 else set()
     inev_on = bool(res_off.get("inev_crit", stage >= 8))
@@ -927,7 +946,15 @@ def stage_skill_bar(
         rm = 0.90 if "Dialla's Desire" in sups_l else 1.0
         return mech.host_spirit_reservation(base_r, extra=extra_r, res_mult=rm, inc_eff=global_res_eff + inc_eff_add)
 
-    shroud_lv = max_legal_gem_lv("Shroud", char_lv_stage, 999, 999, 999, cap_override=skill_level_cap(stage, "Shroud"))
+    util_lv_cap_s = (res_stage or {}).get("utility_gem_lv_cap")
+    shroud_lv = max_legal_gem_lv(
+        "Shroud",
+        char_lv_stage,
+        999,
+        999,
+        999,
+        cap_override=skill_level_cap(stage, "Shroud", utility_gem_lv_cap=util_lv_cap_s),
+    )
     renown_txt = " (+15 Glory w/ Rune of Renown)" if stage >= 8 else ""
     wd_cap_txt = f"CAP AT LV{WIND_DANCER_LEVEL_CAP} ({WIND_DANCER_REQ_DEX} Dex)"
     ee_q_show = int(res_off.get("ee_quality", 20))
@@ -1055,6 +1082,10 @@ def stage_description(
         has_ee_desc = bool(((res_stage or {}).get("offense") or {}).get("ee_enabled") or ("52448" in asc_set))
         has_her_decl_desc = bool(res_spirit_d.get("her_decl", False))
         sa_sups_desc = list((res_stage or {}).get("supports_list") or ())
+        if not sa_sups_desc:
+            _sk_fb = str((res_stage or {}).get("supports") or "")
+            if _sk_fb in v7sim.V7_SUPPORT_PROFILES:
+                sa_sups_desc = list(v7sim.V7_SUPPORT_PROFILES[_sk_fb]["supports"])
 
     wd_cap_note = f" Cap Wind Dancer Lv{WIND_DANCER_LEVEL_CAP} ({WIND_DANCER_REQ_DEX} Dex)." if use_wd_desc else ""
     clear_extras: list[str] = []
@@ -1104,16 +1135,18 @@ def stage_description(
             tr8_str = " + ".join(tr8_parts) if tr8_parts else "0 respecs"
         else:
             tr8_str = f"{respec_counts.get(8, 0)} passive removals"
+        mid_uses_lav = (
+            True if (res_stage is None or res_stage.get("use_lavianga") is None) else bool(res_stage["use_lavianga"])
+        )
+        mid_flask_str = "Lavianga's Spirits" if mid_uses_lav else "Magic Gargantuan Mana Flask (0-OOM budget sustain)"
         return (
             f"<rgb(255, 220, 110)>{{Quest:}} Act 2 Kabala | Act 3 Clarity | Act 4 {karui_short} + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n"
             f"{clear_line}"
             f"<orange>{{Boss:}} {boss_rot}\n\n"
-            f"<rgb(110, 195, 255)>{{Note:}} Lv85 Mid Endgame (Early -> Mid: {tr8_str}). Ascendancy: {asc_list_str}; equip Lavianga's Spirits + {anoint_lbl} + {amulet_lbl} + Rune of Renown.{wd_cap_note}"
+            f"<rgb(110, 195, 255)>{{Note:}} Lv85 Mid Endgame (Early -> Mid: {tr8_str}). Ascendancy: {asc_list_str}; equip {mid_flask_str} + {anoint_lbl} + {amulet_lbl} + Rune of Renown.{wd_cap_note}"
         )
     if stage == 9:
-        late_uses_eff = any(s in ("Efficiency II", "Efficiency I") for s in sa_sups_desc) or (
-            "eff" in str((res_stage or {}).get("supports") or "").lower()
-        )
+        late_uses_eff = any(s in ("Efficiency II", "Efficiency I") for s in sa_sups_desc)
         late_chakra_part = (
             " alongside Chakra of Thought" if "Chakra of Thought" in alloc_nots_desc else f" alongside {anoint_lbl}"
         )
@@ -1273,7 +1306,12 @@ def stage_gear_slots(
         cl_tier_g = 2 if bool(res_spirit_g.get("clarity2", False)) else 0
     cl_tier_g = int(cl_tier_g)
     cl_lbl_g = "Clarity II" if cl_tier_g == 2 else ("Clarity I" if cl_tier_g == 1 else "")
-    if stage == 7:
+    stage_uses_lavianga = (
+        (stage >= 8)
+        if (res_stage is None or res_stage.get("use_lavianga") is None)
+        else bool(res_stage.get("use_lavianga"))
+    )
+    if not stage_uses_lavianga:
         cl_g7 = f" + {cl_lbl_g}" if cl_lbl_g else ""
         out.append(
             se.make_inventory_slot(
@@ -1524,6 +1562,7 @@ def assert_stage_legal(
     stage_meta: dict[int, tuple] | None = None,
     ee_quality: int = 20,
     global_inc_res_eff_pct: float = 0.0,
+    utility_gem_lv_cap: int | None = None,
 ) -> tuple[int, tuple[int, int, int]]:
     meta_map = stage_meta if stage_meta is not None else STAGE_META
     name, _, char_lv, _, max_st, sp_cap, _ = meta_map[stage]
@@ -1552,7 +1591,7 @@ def assert_stage_legal(
             if um.req_level is not None:
                 assert um.req_level <= char_lv, f"{name}: {sn} on {sk_name} requires Lv{um.req_level} > {char_lv}!"
 
-        cap = skill_level_cap(stage, sk_name, for_attr_req=True)
+        cap = skill_level_cap(stage, sk_name, for_attr_req=True, utility_gem_lv_cap=utility_gem_lv_cap)
         glv = max_legal_gem_lv(sk_name, char_lv, tot_s, tot_d, tot_i, cap_override=cap)
         if sk_name == "Elemental Expression":
             assert glv <= 20, f"{name}: Elemental Expression Lv{glv} > 20!"
@@ -1749,7 +1788,7 @@ def generate_pob2_xml(
                 if (s == 1 and sk_name == "Blade of Night")
                 else sk_name
             )
-            cap = skill_level_cap(s, sk_name)
+            cap = skill_level_cap(s, sk_name, utility_gem_lv_cap=sd.get("utility_gem_lv_cap"))
             glv = max_legal_gem_lv(sk_name, sd["char_lv"], *sd["attrs"], cap_override=cap)
             if sk_name == "Elemental Expression":
                 q = int(sd.get("ee_quality", 20))
@@ -1817,7 +1856,7 @@ def generate_pob2_xml(
                 ("MAGIC", f"Act {s} {l_base}", l_base, [f"Item Level: {sd['char_lv']}", "Implicits: 0"]),
                 ("MAGIC", f"Act {s} {m_base}", m_base, [f"Item Level: {sd['char_lv']}", "Implicits: 0"]),
             ]
-        elif s == 7:
+        elif s == 7 or not bool(sd.get("use_lavianga", s >= 8)):
             f_defs = [
                 (
                     "MAGIC",
@@ -1979,6 +2018,7 @@ def _extract_endgame_stage_kwargs(r_opt: dict, tier_name: str, vcfg: dict) -> di
             sa_sups is not None
             and (
                 sup_key not in v7sim.V7_SUPPORT_PROFILES
+                or tier_name not in v7sim.V7_SUPPORT_PROFILES[sup_key]["tiers"]
                 or set(sa_sups) != set(v7sim.V7_SUPPORT_PROFILES[sup_key]["supports"])
             )
         )
@@ -2019,6 +2059,8 @@ def _extract_endgame_stage_kwargs(r_opt: dict, tier_name: str, vcfg: dict) -> di
         "utility_supports": r_opt.get("utility_supports"),
         "sa_supports_override": sa_override,
         "use_weapon_set_2": (tier_name == "chase" and has_rigwald),
+        "use_lavianga": (not is_early_t) if r_opt.get("use_lavianga") is None else bool(r_opt.get("use_lavianga")),
+        "utility_gem_lv_cap": r_opt.get("utility_gem_lv_cap"),
     }
 
 
@@ -2385,6 +2427,8 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             mageblood_preset=kw["mageblood_preset"],
             special_variant=kw["special_variant"],
             special_variant_removed_affix_index=kw["special_variant_removed_affix_index"],
+            use_lavianga=kw["use_lavianga"],
+            utility_gem_lv_cap=kw["utility_gem_lv_cap"],
         )
         assert_endgame_defense_floor(tier_k, rr)
         assert (
@@ -2496,6 +2540,7 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             global_inc_res_eff_pct=float(
                 ((res_by_stage.get(s) or {}).get("spirit") or {}).get("global_inc_res_eff_pct", 0.0)
             ),
+            utility_gem_lv_cap=(res_by_stage.get(s) or {}).get("utility_gem_lv_cap"),
         )
         assert_no_self_equip_gaps(s, char_lv, (tot_s, tot_d, tot_i), items_list=items_by_stage.get(s))
         stages_data.append(
@@ -2511,6 +2556,8 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
                 "travel_map": tmap,
                 "sbar": sbar,
                 "ee_quality": ee_q_stage,
+                "use_lavianga": bool((res_by_stage.get(s) or {}).get("use_lavianga", s >= 8)),
+                "utility_gem_lv_cap": (res_by_stage.get(s) or {}).get("utility_gem_lv_cap"),
                 "attrs": (tot_s, tot_d, tot_i),
                 "sp_used": sp_used,
                 "sp_cap": sp_cap,
@@ -2529,6 +2576,39 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             f"{tr_lbl} total respec {tr_tot} > 10 "
             f"(reg={tr_d.get('reg_removed', 0)}, flips={tr_d.get('travel_flips', 0)}, asc={tr_d.get('asc_removed', 0)})"
         )
+
+    # Hard whole-build budget gate (Mid <= 6 Div, Late <= 25 Div with explicit headroom reserved for unknown rare/flask/charm slots)
+    whole_build_budget_audits: dict[str, dict] = {}
+    items_for_audit = {7: early_items, 8: mid_items, 9: late_items, 10: chase_items}
+    for st_i, tier_k in ((7, "early"), (8, "mid"), (9, "late"), (10, "chase")):
+        sd_i = stages_data[st_i - 1]
+        sk_levels: dict[str, int] = {}
+        sk_quals: dict[str, int] = {}
+        for sk_name, _sups, _ in sd_i["sbar"]:
+            cap_i = skill_level_cap(st_i, sk_name, utility_gem_lv_cap=sd_i.get("utility_gem_lv_cap"))
+            sk_levels[sk_name] = max_legal_gem_lv(sk_name, sd_i["char_lv"], *sd_i["attrs"], cap_override=cap_i)
+            if sk_name == "Elemental Expression":
+                sk_quals[sk_name] = int(sd_i.get("ee_quality", 20))
+            elif sk_name in _ASC_ZERO_Q_SKILLS or sk_name == "Dagger Stab":
+                sk_quals[sk_name] = 0
+            else:
+                sk_quals[sk_name] = 20
+        aud = inv_budget.audit_stage_whole_build_budget(
+            tier_k,
+            items=items_for_audit[st_i],
+            jewels=sd_i["custom_jewels"],
+            sbar=sd_i["sbar"],
+            skill_levels=sk_levels,
+            skill_qualities=sk_quals,
+            amulet_anoint=anoint_by_stage[st_i],
+            use_lavianga=bool(sd_i["use_lavianga"]),
+            special_variant_id=stage_kwargs[st_i]["special_variant"],
+        )
+        whole_build_budget_audits[tier_k] = aud
+        if inv_budget.WHOLE_BUILD_BUDGET_TARGETS_DIV.get(tier_k) is not None:
+            assert aud["passes_whole_build_budget_gate"], (
+                f"Invoker v{build_ver} {tier_k} failed whole-build budget gate: {aud['budget_gate_reason']}"
+            )
 
     xml_text = generate_pob2_xml(
         stages_data,
@@ -2552,6 +2632,7 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
         "res_by_stage": res_by_stage,
         "respec_counts": respec_counts,
         "stage_transitions": stage_transitions,
+        "whole_build_budget_audits": whole_build_budget_audits,
     }
 
 

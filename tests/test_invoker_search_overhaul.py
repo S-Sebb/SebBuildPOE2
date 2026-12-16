@@ -582,7 +582,8 @@ def test_special_variants_integration_measured_deltas_legality_and_export():
     base_kw = {
         "variant_key": "v8_ele_honed",
         "tier": "late",
-        "sup_key": late_rec["supports"],
+        "sup_key": opt.DEFAULT_SUP_BY_TIER["late"],
+        "sa_supports_override": list(late_rec["supports_list"]),
         "detailed": True,
         "enforce_pool_floor": False,
         "jewel_loadout": jws,
@@ -1514,6 +1515,8 @@ def test_r1_special_variant_hard_gate_distinction_and_post_jewel_benchmark_domin
         "use_her_decl": ext["use_her_decl"],
         "use_cloak": ext["use_cloak"],
         "utility_supports": ext["utility_supports"],
+        "use_lavianga": ext["use_lavianga"],
+        "utility_gem_lv_cap": ext["utility_gem_lv_cap"],
         "sa_supports_override": [
             "Efficiency II",
             "Close Combat II",
@@ -1664,3 +1667,87 @@ def test_r2_stage_descriptions_derive_strictly_from_exported_reservations() -> N
         asc_nodes=sd7["asc_nodes"],
     )
     assert "Wind Dancer" in desc_with_wd
+
+
+def test_r2_canonical_support_key_and_notes_derive_from_supports_list_not_stale_key() -> None:
+    """R2 regression: canonical support keys match exact supports_list, and Late/stage notes
+    derive Efficiency / support prose strictly from actual supports_list, never stale key substrings."""
+    import json
+
+    from sebbuild_poe2.invoker import budget as inv_budget
+
+    # 1. Canonical support key never preserves stale 'eff2' when Efficiency II is absent
+    k_exec = v7sim.canonical_sa_support_key(
+        ["Close Combat II", "Overabundance II", "Elemental Armament II", "Execute II", "Ice Bite II"],
+        tier="mid",
+        preferred_key="v10_early_eff2_cc2_ea2_over2_ib2",
+    )
+    assert "eff" not in k_exec.lower()
+    assert "exec2" in k_exec.lower()
+
+    # 2. Late stage_description must NOT mention Efficiency when supports_list omits it,
+    #    even if res_stage['supports'] contains a stale 'eff2' substring!
+    desc_no_eff = inv_b.stage_description(
+        9,
+        {},
+        res_stage={
+            "supports": "v10_late_eff2_stale_key",
+            "supports_list": [
+                "Close Combat II",
+                "Overabundance II",
+                "Elemental Armament II",
+                "Execute II",
+                "Crescendo II",
+            ],
+            "amulet_anoint": "Celestial Concoction",
+            "karui_lesson": "kaom",
+            "asc_nodes": ["23587", "52448", "8143", "63713"],
+            "nodes": [],
+            "spirit": {"elemental_conflux": True, "herald_mode": "none", "use_wind_dancer": False},
+        },
+        sbar=None,
+        asc_nodes=["23587", "52448", "8143", "63713"],
+    )
+    assert "Efficiency maintains" not in desc_no_eff
+    assert "Full 5-damage Shadow Assault" in desc_no_eff
+
+    # 3. Conversely, when supports_list DOES include Efficiency II (even with non-eff key), describe Efficiency
+    desc_with_eff = inv_b.stage_description(
+        9,
+        {},
+        res_stage={
+            "supports": "custom_no_eff_key",
+            "supports_list": [
+                "Efficiency II",
+                "Close Combat II",
+                "Overabundance II",
+                "Elemental Armament II",
+                "Crescendo II",
+            ],
+            "amulet_anoint": "Celestial Concoction",
+            "karui_lesson": "kaom",
+            "asc_nodes": ["23587", "52448", "8143", "63713"],
+            "nodes": [],
+            "spirit": {"elemental_conflux": True, "herald_mode": "none", "use_wind_dancer": False},
+        },
+        sbar=None,
+        asc_nodes=["23587", "52448", "8143", "63713"],
+    )
+    assert "Efficiency maintains" in desc_with_eff
+
+    # 4. Committed invoker_results.json canonical keys match supports_list & whole-build budget gates pass (Mid 6D, Late 25D)
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
+    for tk in ("early", "mid", "late", "chase"):
+        rec = doc[tk]
+        assert rec["supports"] == v7sim.canonical_sa_support_key(rec["supports_list"], tier=tk)
+        if "Efficiency II" not in rec["supports_list"] and "Efficiency I" not in rec["supports_list"]:
+            assert "eff" not in rec["supports"].lower()
+    pack = inv_b.assemble_invoker_pack()
+    for tk, target_div in (("mid", 6.0), ("late", 25.0)):
+        aud = pack["whole_build_budget_audits"][tk]
+        assert aud["target_whole_build_div"] == target_div
+        assert aud["passes_whole_build_budget_gate"], aud["budget_gate_reason"]
+        assert aud["unknown_slot_count"] >= 10  # Never treats rare gear/flasks/charms as 0 Div
+        assert aud["remaining_headroom_for_unknown_div"] >= inv_budget.WHOLE_BUILD_MIN_UNKNOWN_HEADROOM_DIV[tk]
+        # Verify verified + modeled == known without double counting
+        assert abs((aud["verified_total_div"] + aud["modeled_total_div"]) - aud["known_total_div"]) < 1e-3

@@ -562,10 +562,14 @@ def test_standalone_sim_main_uses_current_budgets_and_never_clobbers_v8_2_nested
 
 
 def test_minors_lavianga_75_act6_boots_shroud_tooltips_no_lav72_and_lunaris():
-    # Lavianga's Spirits exports 75% reduced Amount Recovered in XML (never 70%)
+    # Lavianga's Spirits exports 75% reduced Amount Recovered in XML (never 70%) on every stage using Lavianga
+    v8_lav = _v8_nested()
+    expected_lav_stages = sum(
+        1 for tk in ("early", "mid", "late", "chase") if bool(v8_lav[tk].get("use_lavianga", tk != "early"))
+    )
     xml_text = (P.INVOKER_POB_DIR / "invoker.xml").read_text()
     assert "70% reduced Amount Recovered" not in xml_text
-    assert xml_text.count("75% reduced Amount Recovered") == 3  # Mid, Late, Chase
+    assert xml_text.count("75% reduced Amount Recovered") == expected_lav_stages
 
     # Act 6 Boot MS is ilvl-legal (<= 30%; 35% Hellion's requires ilvl 82)
     b_mods = json.loads((P.POE2DB_DIR / "mods_json" / "Boots_dex_int.json").read_text())
@@ -587,16 +591,18 @@ def test_minors_lavianga_75_act6_boots_shroud_tooltips_no_lav72_and_lunaris():
     assert "34-39%" not in act6_raw
     assert "25-30%" in act6_raw
 
-    # Shroud tooltips match exported XML gem levels on Early (17), Mid (19), Late (20), Chase (20)
+    # Shroud tooltips match exported XML gem levels on Early/Mid/Late/Chase (honoring utility_gem_lv_cap!)
     root = _load_invoker_xml()
     skillsets = root.find("Skills").findall("SkillSet")
     stage_files = [
-        (7, "Invoker_Dagger_Early_Endgame.build", 17),
-        (8, "Invoker_Dagger_Mid_Endgame.build", 19),
-        (9, "Invoker_Dagger_Late_Endgame.build", 20),
-        (10, "Invoker_Dagger_Chase.build", 20),
+        (7, "early", "Invoker_Dagger_Early_Endgame.build", 17),
+        (8, "mid", "Invoker_Dagger_Mid_Endgame.build", 19),
+        (9, "late", "Invoker_Dagger_Late_Endgame.build", 20),
+        (10, "chase", "Invoker_Dagger_Chase.build", 20),
     ]
-    for stage, fn, expected_lv in stage_files:
+    for stage, tk, fn, base_lv in stage_files:
+        u_cap = v8_lav[tk].get("utility_gem_lv_cap")
+        expected_lv = min(base_lv, int(u_cap)) if u_cap is not None else base_lv
         xml_shroud = next(
             g
             for sk in skillsets[stage - 1].findall("Skill")

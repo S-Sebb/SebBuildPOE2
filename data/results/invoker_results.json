@@ -9276,8 +9276,8 @@
       "label": "Invoker 1.0 Triple-Ele (Blizzard + Thunder + Sunder + Grace | Amber Amulet)",
       "tier": "early",
       "level": 75,
-      "supports": "v10_early_eff2_cc2_ea2_over2_ib2",
-      "supports_label": "Efficiency II + Close Combat II + Elemental Armament II + Overabundance II + Crescendo II",
+      "supports": "v10_early_eff2_cc2_ea2_over2_cresc2",
+      "supports_label": "Eff2 + CC2 + EleArm2 + Overabundance2 + Crescendo2 (Early/Mid)",
       "supports_list": [
         "Efficiency II",
         "Close Combat II",
@@ -9307,6 +9307,8 @@
       "mageblood_preset": "crit_res",
       "special_variant": null,
       "special_variant_removed_affix_index": null,
+      "use_lavianga": false,
+      "utility_gem_lv_cap": null,
       "extra_spirit_buff": "elemental_conflux",
       "herald_mode": "none",
       "use_wind_dancer": false,
@@ -9965,18 +9967,18 @@
       }
     },
     "mid": {
-      "score": 439.0388,
+      "score": 439.1561,
       "variant": "v8_ele_honed",
       "label": "Invoker 1.0 Triple-Ele (Thunder + Sunder + Unbound + Grace | Solar Amulet)",
       "tier": "mid",
       "level": 85,
       "supports": "v10_early_eff2_cc2_ea2_over2_ib2",
-      "supports_label": "Close Combat II + Overabundance II + Elemental Armament II + Execute II + Ice Bite II",
+      "supports_label": "Eff2 + CC2 + EleArm2 + Overabundance2 + IceBite2 (Early/Mid)",
       "supports_list": [
+        "Efficiency II",
         "Close Combat II",
-        "Overabundance II",
         "Elemental Armament II",
-        "Execute II",
+        "Overabundance II",
         "Ice Bite II"
       ],
       "asc_nodes": [
@@ -9993,14 +9995,16 @@
       "karui_lesson": "kaom",
       "use_solar_amulet": true,
       "amulet_mode": "solar",
-      "amulet_anoint": "Celestial Concoction",
+      "amulet_anoint": "Direct Approach",
       "weapon_base": "Hexed Blade",
       "weapon_style": "triple_ele",
       "gear_suffix_profile": "helm_ruin",
-      "rune_profile": "default",
+      "rune_profile": "budget_ele",
       "mageblood_preset": "crit_res",
       "special_variant": null,
       "special_variant_removed_affix_index": null,
+      "use_lavianga": false,
+      "utility_gem_lv_cap": null,
       "extra_spirit_buff": "elemental_conflux",
       "herald_mode": "none",
       "use_wind_dancer": false,
@@ -10037,8 +10041,8 @@
       },
       "spirit": {
         "used": 170,
-        "avail": 224,
-        "grace_body_spirit": 124,
+        "avail": 222,
+        "grace_body_spirit": 122,
         "passive_area_spirit": 0,
         "stripped_item_spirit": 61,
         "cloak": false,
@@ -10061,43 +10065,43 @@
       },
       "defenses": {
         "life": 2058,
-        "es": 4283,
-        "overflow_es_150": 4283,
+        "es": 4241,
+        "overflow_es_150": 4241,
         "mom_pool_static": 179,
         "mom_pool_combat": 179,
-        "pool": 6341,
-        "pool_with_mom": 6520,
-        "pool_meditate_150": 6341,
-        "pool_meditate_150_with_mom": 6520,
-        "ev_static": 5944,
-        "ev_wd3": 5944,
-        "ev_combat": 5944,
+        "pool": 6299,
+        "pool_with_mom": 6478,
+        "pool_meditate_150": 6299,
+        "pool_meditate_150_with_mom": 6478,
+        "ev_static": 5879,
+        "ev_wd3": 5879,
+        "ev_combat": 5879,
         "ev_chance_static": 39.0,
         "ev_chance_wd3": 39.0,
-        "ev_chance_combat": 41.0,
+        "ev_chance_combat": 40.0,
         "deflect_chance": 0.0,
         "armour_to_ele_pct": 0.0,
         "faster_es_recharge_start_pct": 0.0,
         "protect_me_from_harm": false,
         "chaos_inoculation": false,
-        "phys_mh_static": 6520,
-        "phys_mh_meditate_150": 6520,
-        "ele_mh": 26080,
-        "ele_mh_meditate_150": 26080,
-        "phys_mh_pinnacle_pen": 6520,
-        "ele_mh_pinnacle_pen": 23286,
-        "ehp_pinnacle_pen": 10688,
-        "chaos_mh": 17514,
-        "chaos_mh_meditate_150": 17514,
-        "ehp_static": 10688,
-        "pob_default_total_ehp_est": 23248.51,
-        "def_score": 38.4269,
-        "ehp_combat": 11051,
-        "ehp_meditate_150": 10688,
+        "phys_mh_static": 6478,
+        "phys_mh_meditate_150": 6478,
+        "ele_mh": 25912,
+        "ele_mh_meditate_150": 25912,
+        "phys_mh_pinnacle_pen": 6478,
+        "ele_mh_pinnacle_pen": 23136,
+        "ehp_pinnacle_pen": 10620,
+        "chaos_mh": 17430,
+        "chaos_mh_meditate_150": 17430,
+        "ehp_static": 10620,
+        "pob_default_total_ehp_est": 23101.35,
+        "def_score": 38.4231,
+        "ehp_combat": 10797,
+        "ehp_meditate_150": 10620,
         "cloak_guard": 0
       },
       "offense": {
-        "sa_lv": 28,
+        "sa_lv": 27,
         "grim_lv": 19,
         "grim_quality": 20,
         "aps": 4.33,
@@ -10107,7 +10111,7 @@
         "crit_base_pct": 51.3,
         "crit_10cw_amb_pct": 51.3,
         "cw_stacks": 0,
-        "cm_boss_amb_pct": 434.0,
+        "cm_boss_amb_pct": 474.0,
         "max_dark": 30,
         "eff_dark": 37.8,
         "dark_more_x": 1.76,
@@ -10122,7 +10126,7 @@
         "ecl_dur_s": 5.42,
         "ecl_uptime_pct": 24.2,
         "recharge_s": 20.0,
-        "unb_uptime_pct": 52.9,
+        "unb_uptime_pct": 52.3,
         "unb_lv": 19,
         "unb_dur_s": 13.23,
         "unb_more_ele": 1.5,
@@ -10139,32 +10143,32 @@
         "chill_dur_inc": 40.0,
         "shock_chance_inc": 0.0,
         "chill_mag_inc": 35.0,
-        "freezes_ss": 42,
-        "ecl_burst_dps": 3057301,
-        "opener_ecl_burst_dps": 3344412,
-        "nonecl_boss_dps": 1616181,
-        "sustained_boss_dps": 1964692,
-        "clear_uncond_dps": 311944,
-        "ttk_arbiter_5m": 3.64,
+        "freezes_ss": 41,
+        "ecl_burst_dps": 2781771,
+        "opener_ecl_burst_dps": 3474990,
+        "nonecl_boss_dps": 1636223,
+        "sustained_boss_dps": 1913255,
+        "clear_uncond_dps": 328588,
+        "ttk_arbiter_5m": 3.41,
         "ttk_uber_22m": 8.81,
         "ttk_uber_22m_empty_start": 20.44,
         "move_speed_pct": 31.0,
         "inc_aoe_pct": 14.0
       },
       "bossing": {
-        "boss_score": 302.7566,
-        "sustained_dps": 1964692,
-        "ecl_burst_dps": 3057301,
-        "nonecl_dps": 1616181,
+        "boss_score": 300.2338,
+        "sustained_dps": 1913255,
+        "ecl_burst_dps": 2781771,
+        "nonecl_dps": 1636223,
         "ee_boss_dps": 0,
-        "ttk_arbiter_5m": 3.64,
+        "ttk_arbiter_5m": 3.41,
         "ttk_uber_22m": 8.81,
         "eclipse_uptime_pct": 24.2,
-        "unbound_uptime_pct": 52.9
+        "unbound_uptime_pct": 52.3
       },
       "clearing": {
-        "clear_score": 97.8553,
-        "clear_dps": 311944,
+        "clear_score": 100.4992,
+        "clear_dps": 328588,
         "ee_clear_dps": 0,
         "herald_mode": "none",
         "herald_ice_hit": 0.0,
@@ -10178,11 +10182,11 @@
         "mana": 995,
         "cost_div": 1.51,
         "tot_mreg_pct": 254.0,
-        "has_celestial_concoction": true,
+        "has_celestial_concoction": false,
         "flask_mana_rec_inc": 0.0,
-        "lav_norm": 106.56,
-        "lav_ecl": 106.56,
-        "sa_cost": 58.0,
+        "lav_norm": 0.0,
+        "lav_ecl": 0.0,
+        "sa_cost": 29.0,
         "shroud_cost": 64.0,
         "ecl_cost": 43.0,
         "whisp_cost": 50.0,
@@ -10193,11 +10197,11 @@
         "oom_events": 0,
         "boss_oom_events": 0,
         "clear_oom_events": 0,
-        "mana_cost_ecl": 241.3,
-        "mana_cost_norm": 239.9,
-        "rec_ecl": 247.5,
-        "rec_norm": 247.5,
-        "min_mana_pct": 88.2,
+        "mana_cost_ecl": 124.3,
+        "mana_cost_norm": 124.7,
+        "rec_ecl": 140.9,
+        "rec_norm": 140.9,
+        "min_mana_pct": 93.6,
         "clear_min_mana_pct": 93.6,
         "clear_sustain_ok": true,
         "sustain_ok": true,
@@ -10215,21 +10219,21 @@
         "mana_spend_by_skill": {
           "whispers": 1500.0,
           "eclipse": 1290.0,
-          "shadow_assault": 166750.0,
+          "shadow_assault": 83375.0,
           "shroud": 3776.0,
           "shroud_clear": 384.0,
-          "shadow_assault_clear": 1044.0
+          "shadow_assault_clear": 522.0
         }
       },
       "conditional_uptimes": {
-        "biting_frost_uptime": 0.0359,
+        "biting_frost_uptime": 0.0837,
         "chakra_as_uptime": 1.0,
         "chakra_as_uptime_ecl": 1.0,
         "chakra_as_uptime_norm": 1.0,
         "crashing_wave_uptime": 1.0,
         "vile_wounds_uptime": 1.0,
-        "echoing_frost_uptime": 0.8842,
-        "echoing_thunder_uptime": 0.8867,
+        "echoing_frost_uptime": 0.8015,
+        "echoing_thunder_uptime": 0.885,
         "echoing_flames_uptime": 1.0,
         "killer_instinct_uptime": 0.789,
         "killer_instinct_low_life_uptime": 0.0105,
@@ -10381,11 +10385,11 @@
       "disconnected_nodes": [],
       "jewel_eval": {
         "tier": "mid",
-        "total_price_div": 3.75,
+        "total_price_div": 1.05,
         "per_jewel_prices": [
-          1.25,
-          1.25,
-          1.25
+          0.35,
+          0.35,
+          0.35
         ],
         "jewels": [
           {
@@ -10396,12 +10400,6 @@
               {
                 "stat_key": "inc_es",
                 "value": 15.0,
-                "affix_type": "prefix",
-                "roll_quality": 0.5
-              },
-              {
-                "stat_key": "inc_ele",
-                "value": 10.0,
                 "affix_type": "prefix",
                 "roll_quality": 0.5
               },
@@ -10427,12 +10425,6 @@
                 "roll_quality": 0.5
               },
               {
-                "stat_key": "inc_ele",
-                "value": 10.0,
-                "affix_type": "prefix",
-                "roll_quality": 0.5
-              },
-              {
                 "stat_key": "inc_crit_dmg",
                 "value": 15.0,
                 "affix_type": "suffix",
@@ -10450,12 +10442,6 @@
               {
                 "stat_key": "inc_es",
                 "value": 15.0,
-                "affix_type": "prefix",
-                "roll_quality": 0.5
-              },
-              {
-                "stat_key": "inc_ele",
-                "value": 10.0,
                 "affix_type": "prefix",
                 "roll_quality": 0.5
               },
@@ -10599,12 +10585,6 @@
               "roll_quality": 0.5
             },
             {
-              "stat_key": "inc_ele",
-              "value": 10.0,
-              "affix_type": "prefix",
-              "roll_quality": 0.5
-            },
-            {
               "stat_key": "inc_crit_dmg",
               "value": 15.0,
               "affix_type": "suffix",
@@ -10626,12 +10606,6 @@
               "roll_quality": 0.5
             },
             {
-              "stat_key": "inc_ele",
-              "value": 10.0,
-              "affix_type": "prefix",
-              "roll_quality": 0.5
-            },
-            {
               "stat_key": "inc_crit_dmg",
               "value": 15.0,
               "affix_type": "suffix",
@@ -10649,12 +10623,6 @@
             {
               "stat_key": "inc_es",
               "value": 15.0,
-              "affix_type": "prefix",
-              "roll_quality": 0.5
-            },
-            {
-              "stat_key": "inc_ele",
-              "value": 10.0,
               "affix_type": "prefix",
               "roll_quality": 0.5
             },
@@ -10685,7 +10653,7 @@
       "use_cloak": null,
       "ee_support_profile": null,
       "ee_quality": 0,
-      "jewel_eval_score": 439.0388,
+      "jewel_eval_score": 439.1561,
       "travel_map": {
         "2408": "dex",
         "3463": "int",
@@ -10716,17 +10684,17 @@
       }
     },
     "late": {
-      "score": 543.8171,
+      "score": 510.306,
       "variant": "v8_ele_honed",
       "label": "Invoker 1.0 Triple-Ele (Blizzard + Sunder + EE + Grace | Solar Amulet)",
       "tier": "late",
       "level": 95,
-      "supports": "v10_late_eff2_cc2_vorana_ea2_over2",
-      "supports_label": "Efficiency II + Close Combat II + Vorana's Siege + Elemental Armament II + Crescendo II",
+      "supports": "v10_late_eff2_cc2_over2_ea2_cresc2",
+      "supports_label": "Efficiency II + Close Combat II + Overabundance II + Elemental Armament II + Crescendo II",
       "supports_list": [
         "Efficiency II",
         "Close Combat II",
-        "Vorana's Siege",
+        "Overabundance II",
         "Elemental Armament II",
         "Crescendo II"
       ],
@@ -10748,10 +10716,12 @@
       "weapon_base": "Hexed Blade",
       "weapon_style": "triple_ele",
       "gear_suffix_profile": "helm_ruin",
-      "rune_profile": "saqawal_fenumus",
+      "rune_profile": "budget_ele",
       "mageblood_preset": "crit_res",
       "special_variant": null,
       "special_variant_removed_affix_index": null,
+      "use_lavianga": true,
+      "utility_gem_lv_cap": 19,
       "extra_spirit_buff": "elemental_conflux",
       "herald_mode": "none",
       "use_wind_dancer": false,
@@ -10784,16 +10754,16 @@
         "n_attr": 31,
         "req_s": 45,
         "req_d": 86,
-        "req_i": 157
+        "req_i": 147
       },
       "spirit": {
-        "used": 195,
-        "avail": 236,
-        "grace_body_spirit": 136,
+        "used": 170,
+        "avail": 234,
+        "grace_body_spirit": 134,
         "passive_area_spirit": 0,
         "stripped_item_spirit": 61,
         "cloak": false,
-        "her_decl": true,
+        "her_decl": false,
         "clarity2": true,
         "clarity_tier": 2,
         "precision_tier": 1,
@@ -10812,17 +10782,17 @@
       },
       "defenses": {
         "life": 2211,
-        "es": 4626,
-        "overflow_es_150": 4626,
+        "es": 4780,
+        "overflow_es_150": 4780,
         "mom_pool_static": 192,
         "mom_pool_combat": 192,
-        "pool": 6837,
-        "pool_with_mom": 7029,
-        "pool_meditate_150": 6837,
-        "pool_meditate_150_with_mom": 7029,
-        "ev_static": 4526,
-        "ev_wd3": 4526,
-        "ev_combat": 4526,
+        "pool": 6991,
+        "pool_with_mom": 7183,
+        "pool_meditate_150": 6991,
+        "pool_meditate_150_with_mom": 7183,
+        "ev_static": 4477,
+        "ev_wd3": 4477,
+        "ev_combat": 4477,
         "ev_chance_static": 33.0,
         "ev_chance_wd3": 33.0,
         "ev_chance_combat": 35.0,
@@ -10831,47 +10801,47 @@
         "faster_es_recharge_start_pct": 0.0,
         "protect_me_from_harm": false,
         "chaos_inoculation": false,
-        "phys_mh_static": 7029,
-        "phys_mh_meditate_150": 7029,
-        "ele_mh": 28117,
-        "ele_mh_meditate_150": 28117,
-        "phys_mh_pinnacle_pen": 7029,
-        "ele_mh_pinnacle_pen": 25105,
-        "ehp_pinnacle_pen": 10491,
-        "chaos_mh": 18865,
-        "chaos_mh_meditate_150": 18865,
-        "ehp_static": 10491,
-        "pob_default_total_ehp_est": 22798.25,
-        "def_score": 38.3328,
-        "ehp_combat": 10814,
-        "ehp_meditate_150": 10491,
+        "phys_mh_static": 7183,
+        "phys_mh_meditate_150": 7183,
+        "ele_mh": 28733,
+        "ele_mh_meditate_150": 28733,
+        "phys_mh_pinnacle_pen": 7183,
+        "ele_mh_pinnacle_pen": 25655,
+        "ehp_pinnacle_pen": 10721,
+        "chaos_mh": 19173,
+        "chaos_mh_meditate_150": 19173,
+        "ehp_static": 10721,
+        "pob_default_total_ehp_est": 23289.08,
+        "def_score": 38.3457,
+        "ehp_combat": 11051,
+        "ehp_meditate_150": 10721,
         "cloak_guard": 0
       },
       "offense": {
         "sa_lv": 30,
-        "grim_lv": 20,
+        "grim_lv": 19,
         "grim_quality": 20,
-        "aps": 4.33,
+        "aps": 4.28,
         "falcon_as_pct": 0.0,
         "hit_pct": 100.0,
         "inev_crit": false,
         "crit_base_pct": 54.9,
         "crit_10cw_amb_pct": 54.9,
         "cw_stacks": 0,
-        "cm_boss_amb_pct": 527.0,
+        "cm_boss_amb_pct": 543.0,
         "max_dark": 30,
-        "eff_dark": 38.1,
+        "eff_dark": 37.8,
         "dark_more_x": 1.76,
-        "shades_total": 5,
-        "shade_dur_s": 9.0,
+        "shades_total": 6,
+        "shade_dur_s": 5.4,
         "shroud_cd_s": 6.435,
         "shroud_shade_life_mult": 1.2,
-        "whisp_extra_chaos_pct": 59.0,
+        "whisp_extra_chaos_pct": 58.0,
         "whisp_emp_per_cast": 2,
         "whisp_ss_casts": 30,
         "whisp_ss_emp_attacks": 60.0,
-        "ecl_dur_s": 5.44,
-        "ecl_uptime_pct": 26.2,
+        "ecl_dur_s": 5.42,
+        "ecl_uptime_pct": 25.6,
         "recharge_s": 20.0,
         "unb_uptime_pct": 0.0,
         "unb_lv": 20,
@@ -10889,60 +10859,60 @@
           "Supercritical",
           "Efficiency II"
         ],
-        "ee_boss_dps": 174636,
-        "ee_clear_dps": 60179,
+        "ee_boss_dps": 146872,
+        "ee_clear_dps": 48898,
         "freeze_buildup_inc": 30.0,
         "freeze_dur_inc": 0.0,
         "chill_dur_inc": 0.0,
         "shock_chance_inc": 45.0,
         "chill_mag_inc": 15.0,
-        "freezes_ss": 26,
-        "ecl_burst_dps": 3847531,
-        "opener_ecl_burst_dps": 4175298,
-        "nonecl_boss_dps": 2341802,
-        "sustained_boss_dps": 2736246,
-        "clear_uncond_dps": 1145877,
-        "ttk_arbiter_5m": 3.07,
-        "ttk_uber_22m": 6.77,
-        "ttk_uber_22m_empty_start": 9.91,
+        "freezes_ss": 29,
+        "ecl_burst_dps": 2763171,
+        "opener_ecl_burst_dps": 2753898,
+        "nonecl_boss_dps": 1764021,
+        "sustained_boss_dps": 2020159,
+        "clear_uncond_dps": 1064613,
+        "ttk_arbiter_5m": 3.59,
+        "ttk_uber_22m": 10.92,
+        "ttk_uber_22m_empty_start": 13.76,
         "move_speed_pct": 31.0,
-        "inc_aoe_pct": 61.0
+        "inc_aoe_pct": 26.0
       },
       "bossing": {
-        "boss_score": 334.5066,
-        "sustained_dps": 2736246,
-        "ecl_burst_dps": 3847531,
-        "nonecl_dps": 2341802,
-        "ee_boss_dps": 174636,
-        "ttk_arbiter_5m": 3.07,
-        "ttk_uber_22m": 6.77,
-        "eclipse_uptime_pct": 26.2,
+        "boss_score": 305.4076,
+        "sustained_dps": 2020159,
+        "ecl_burst_dps": 2763171,
+        "nonecl_dps": 1764021,
+        "ee_boss_dps": 146872,
+        "ttk_arbiter_5m": 3.59,
+        "ttk_uber_22m": 10.92,
+        "eclipse_uptime_pct": 25.6,
         "unbound_uptime_pct": 0.0
       },
       "clearing": {
-        "clear_score": 170.9776,
-        "clear_dps": 1145877,
-        "ee_clear_dps": 60179,
+        "clear_score": 166.5528,
+        "clear_dps": 1064613,
+        "ee_clear_dps": 48898,
         "herald_mode": "none",
         "herald_ice_hit": 0.0,
         "herald_thunder_hit": 0.0,
         "herald_ash_hit": 0.0,
         "herald_self_chain_credited": false,
-        "aoe_inc_pct": 61.0,
+        "aoe_inc_pct": 26.0,
         "move_speed_pct": 31.0
       },
       "sustain": {
         "mana": 1121,
         "cost_div": 1.31,
-        "tot_mreg_pct": 264.0,
+        "tot_mreg_pct": 258.0,
         "has_celestial_concoction": true,
         "flask_mana_rec_inc": 90.0,
-        "lav_norm": 134.31,
-        "lav_ecl": 134.31,
+        "lav_norm": 132.64,
+        "lav_ecl": 132.64,
         "sa_cost": 50.0,
-        "shroud_cost": 118.0,
-        "ecl_cost": 53.0,
-        "whisp_cost": 50.0,
+        "shroud_cost": 110.0,
+        "ecl_cost": 50.0,
+        "whisp_cost": 48.0,
         "ee_cost": 26.0,
         "leech_pct_frac": 0.0,
         "boss_leech_mps": 0.0,
@@ -10950,20 +10920,20 @@
         "oom_events": 0,
         "boss_oom_events": 0,
         "clear_oom_events": 0,
-        "mana_cost_ecl": 275.3,
-        "mana_cost_norm": 274.3,
-        "rec_ecl": 297.5,
-        "rec_norm": 297.5,
-        "min_mana_pct": 89.5,
-        "clear_min_mana_pct": 89.5,
+        "mana_cost_ecl": 271.5,
+        "mana_cost_norm": 270.2,
+        "rec_ecl": 293.2,
+        "rec_norm": 293.2,
+        "min_mana_pct": 90.2,
+        "clear_min_mana_pct": 90.2,
         "clear_sustain_ok": true,
         "sustain_ok": true,
         "lav75_stress_ok": true,
         "paid_casts": {
           "whispers": 33,
           "eclipse": 33,
-          "shadow_assault": 2793,
-          "elemental_expression": 2793,
+          "shadow_assault": 2759,
+          "elemental_expression": 2759,
           "shroud": 64,
           "shroud_clear": 6,
           "shadow_assault_clear": 24,
@@ -10971,32 +10941,32 @@
         },
         "failed_casts": {},
         "mana_spend_by_skill": {
-          "whispers": 1650.0,
-          "eclipse": 1749.0,
-          "shadow_assault": 139650.0,
-          "elemental_expression": 47696.1,
-          "shroud": 7552.0,
-          "shroud_clear": 708.0,
+          "whispers": 1584.0,
+          "eclipse": 1650.0,
+          "shadow_assault": 137950.0,
+          "elemental_expression": 46992.1,
+          "shroud": 7040.0,
+          "shroud_clear": 660.0,
           "shadow_assault_clear": 1200.0,
           "elemental_expression_clear": 376.3
         }
       },
       "conditional_uptimes": {
-        "biting_frost_uptime": 0.0205,
+        "biting_frost_uptime": 0.0658,
         "chakra_as_uptime": 1.0,
         "chakra_as_uptime_ecl": 1.0,
         "chakra_as_uptime_norm": 1.0,
         "crashing_wave_uptime": 1.0,
         "vile_wounds_uptime": 1.0,
-        "echoing_frost_uptime": 1.0,
-        "echoing_thunder_uptime": 0.9202,
+        "echoing_frost_uptime": 0.6106,
+        "echoing_thunder_uptime": 0.8679,
         "echoing_flames_uptime": 1.0,
         "killer_instinct_uptime": 0.783,
         "killer_instinct_low_life_uptime": 0.0108,
         "agile_succession_uptime": 1.0,
-        "blind_uptime": 0.3268,
+        "blind_uptime": 0.3266,
         "blind_uptime_on_hit": 0.0,
-        "blind_uptime_shroud": 0.3268,
+        "blind_uptime_shroud": 0.3266,
         "falcon_as_pct": 0.0,
         "mom_pct": 8.0,
         "flask_mana_rec_inc": 90.0,
@@ -11153,37 +11123,39 @@
       "disconnected_nodes": [],
       "jewel_eval": {
         "tier": "late",
-        "total_price_div": 59.86,
+        "total_price_div": 5.48,
         "per_jewel_prices": [
-          55.75,
+          1.37,
           1.37,
           1.37,
           1.37
         ],
         "jewels": [
           {
-            "family": "heart_of_the_well",
+            "family": "standard_rare",
             "socket_nid": "25809",
-            "prefixes": [
+            "base_type": "Sapphire",
+            "mods": [
               {
-                "mod_key": "extra_cold",
-                "value": 13.0
+                "stat_key": "inc_es",
+                "value": 16.0,
+                "affix_type": "prefix",
+                "roll_quality": 0.6666666666666666
               },
               {
-                "mod_key": "extra_fire",
-                "value": 13.0
-              }
-            ],
-            "suffixes": [
-              {
-                "mod_key": "attack_speed",
-                "value": 2.0
+                "stat_key": "inc_ele",
+                "value": 10.0,
+                "affix_type": "prefix",
+                "roll_quality": 0.5
               },
               {
-                "mod_key": "mana_regen_rate",
-                "value": 6.0
+                "stat_key": "inc_crit_dmg",
+                "value": 16.0,
+                "affix_type": "suffix",
+                "roll_quality": 0.6666666666666666
               }
             ],
+            "has_liquid_contempt_fracture": false,
             "corrupt_implicit": null
           },
           {
@@ -11396,28 +11368,30 @@
       ],
       "jewel_loadout": [
         {
-          "family": "heart_of_the_well",
+          "family": "standard_rare",
           "socket_nid": "25809",
-          "prefixes": [
+          "base_type": "Sapphire",
+          "mods": [
             {
-              "mod_key": "extra_cold",
-              "value": 13.0
+              "stat_key": "inc_es",
+              "value": 16.0,
+              "affix_type": "prefix",
+              "roll_quality": 0.6666666666666666
             },
             {
-              "mod_key": "extra_fire",
-              "value": 13.0
-            }
-          ],
-          "suffixes": [
-            {
-              "mod_key": "attack_speed",
-              "value": 2.0
+              "stat_key": "inc_ele",
+              "value": 10.0,
+              "affix_type": "prefix",
+              "roll_quality": 0.5
             },
             {
-              "mod_key": "mana_regen_rate",
-              "value": 6.0
+              "stat_key": "inc_crit_dmg",
+              "value": 16.0,
+              "affix_type": "suffix",
+              "roll_quality": 0.6666666666666666
             }
           ],
+          "has_liquid_contempt_fracture": false,
           "corrupt_implicit": null
         },
         {
@@ -11514,11 +11488,11 @@
         "use_meditate": false
       },
       "special_variant_price_div": null,
-      "use_her_decl": true,
+      "use_her_decl": false,
       "use_cloak": null,
       "ee_support_profile": "ee_focus_cc2_eff_5link",
       "ee_quality": 20,
-      "jewel_eval_score": 543.8171,
+      "jewel_eval_score": 510.306,
       "travel_map": {
         "2408": "dex",
         "8975": "int",
@@ -11554,12 +11528,12 @@
       }
     },
     "chase": {
-      "score": 712.0825,
+      "score": 712.0107,
       "variant": "v8_ele_honed",
       "label": "Invoker 1.0 Triple-Ele (Blizzard + Thunder + Sunder + Unbound | Solar Amulet)",
       "tier": "chase",
       "level": 98,
-      "supports": "v10_late_eff2_cc2_vorana_ea2_over2",
+      "supports": "v10_chase_eff2_cresc2_vorana_ea2_rig2",
       "supports_label": "Efficiency II + Crescendo II + Vorana's Siege + Elemental Armament II + Rigwald's Ferocity",
       "supports_list": [
         "Efficiency II",
@@ -11590,6 +11564,8 @@
       "mageblood_preset": "crit_res",
       "special_variant": null,
       "special_variant_removed_affix_index": null,
+      "use_lavianga": true,
+      "utility_gem_lv_cap": null,
       "extra_spirit_buff": "elemental_conflux",
       "herald_mode": "ice",
       "use_wind_dancer": false,
@@ -11733,7 +11709,7 @@
         "opener_ecl_burst_dps": 13800028,
         "nonecl_boss_dps": 6599665,
         "sustained_boss_dps": 8332788,
-        "clear_uncond_dps": 2549916,
+        "clear_uncond_dps": 2547019,
         "ttk_arbiter_5m": 2.08,
         "ttk_uber_22m": 3.31,
         "ttk_uber_22m_empty_start": 4.92,
@@ -11752,8 +11728,8 @@
         "unbound_uptime_pct": 57.0
       },
       "clearing": {
-        "clear_score": 230.3653,
-        "clear_dps": 2549916,
+        "clear_score": 230.2936,
+        "clear_dps": 2547019,
         "ee_clear_dps": 0,
         "herald_mode": "ice",
         "herald_ice_hit": 49354.2,
@@ -12410,7 +12386,7 @@
       "use_cloak": null,
       "ee_support_profile": null,
       "ee_quality": 0,
-      "jewel_eval_score": 712.0825,
+      "jewel_eval_score": 712.0107,
       "travel_map": {
         "4203": "dex",
         "8975": "int",
@@ -14741,9 +14717,9 @@
             "passing_finalists": 2,
             "best_passing": {
               "tag": "best_overall",
-              "score": 296.065,
-              "boss_dps": 653870,
-              "clear_dps": 122738,
+              "score": 282.494,
+              "boss_dps": 423172,
+              "clear_dps": 213097,
               "pool": 5846
             },
             "best_rejected": null
@@ -14864,20 +14840,20 @@
             "buff": "elemental_conflux",
             "n_sockets": 3,
             "status": "passing",
-            "score": 296.065,
-            "boss_dps": 653870,
-            "clear_dps": 122738,
+            "score": 282.494,
+            "boss_dps": 423172,
+            "clear_dps": 213097,
             "pool": 5846,
             "pob_default_total_ehp_est": 19267.62,
             "ele_mh_pen": 21482,
             "anoint": "Enhanced Barrier",
             "sustain_ok": true,
             "supports": [
+              "Efficiency II",
               "Close Combat II",
-              "Concentrated Area",
-              "Overabundance II",
               "Elemental Armament II",
-              "Execute II"
+              "Overabundance II",
+              "Crescendo II"
             ]
           },
           {
@@ -15371,6 +15347,7 @@
               ],
               "valid": true,
               "uses_concentrated_area": false,
+              "uses_expensive_lineage": false,
               "coverage_policy": "coverage_preserving_mapping_default",
               "effective_area_mult": 1.14,
               "relative_radius_mult": 1.068,
@@ -15390,6 +15367,66 @@
               "sustain_ok": true
             },
             {
+              "name": "cov_eff2_rapid2_cresc2",
+              "supports": [
+                "Efficiency II",
+                "Close Combat II",
+                "Elemental Armament II",
+                "Rapid Attacks II",
+                "Crescendo II"
+              ],
+              "valid": true,
+              "uses_concentrated_area": false,
+              "uses_expensive_lineage": false,
+              "coverage_policy": "coverage_preserving_mapping_default",
+              "effective_area_mult": 1.14,
+              "relative_radius_mult": 1.068,
+              "move_speed_pct": 26.1,
+              "moving_boss_miss_risk": "low (full/expanded coverage)",
+              "exact_suffix_ok": true,
+              "exact_suffix_oom": 0,
+              "adapted_suffix": "helm_crit",
+              "passes_hard_acceptance": true,
+              "score": 270.939,
+              "score_delta": -11.555,
+              "boss_dps": 393543,
+              "clear_dps": 187495,
+              "pool": 5846,
+              "sa_cost": 28.0,
+              "oom_events": 0,
+              "sustain_ok": true
+            },
+            {
+              "name": "cov_eff2_over2_acresc",
+              "supports": [
+                "Efficiency II",
+                "Close Combat II",
+                "Elemental Armament II",
+                "Overabundance II",
+                "Ancestral Crescendo"
+              ],
+              "valid": true,
+              "uses_concentrated_area": false,
+              "uses_expensive_lineage": false,
+              "coverage_policy": "coverage_preserving_mapping_default",
+              "effective_area_mult": 1.14,
+              "relative_radius_mult": 1.068,
+              "move_speed_pct": 26.1,
+              "moving_boss_miss_risk": "low (full/expanded coverage)",
+              "exact_suffix_ok": true,
+              "exact_suffix_oom": 0,
+              "adapted_suffix": "helm_crit",
+              "passes_hard_acceptance": true,
+              "score": 262.882,
+              "score_delta": -19.612,
+              "boss_dps": 425465,
+              "clear_dps": 132504,
+              "pool": 5846,
+              "sa_cost": 28.0,
+              "oom_events": 0,
+              "sustain_ok": true
+            },
+            {
               "name": "cov_over2_cresc2_ib2",
               "supports": [
                 "Close Combat II",
@@ -15400,6 +15437,7 @@
               ],
               "valid": true,
               "uses_concentrated_area": false,
+              "uses_expensive_lineage": false,
               "coverage_policy": "coverage_preserving_mapping_default",
               "effective_area_mult": 1.14,
               "relative_radius_mult": 1.068,
@@ -15429,6 +15467,7 @@
               ],
               "valid": true,
               "uses_concentrated_area": true,
+              "uses_expensive_lineage": false,
               "coverage_policy": "optional_stationary_boss_swap_only",
               "effective_area_mult": 0.57,
               "relative_radius_mult": 0.755,
@@ -15458,6 +15497,7 @@
               ],
               "valid": true,
               "uses_concentrated_area": true,
+              "uses_expensive_lineage": false,
               "coverage_policy": "optional_stationary_boss_swap_only",
               "effective_area_mult": 0.57,
               "relative_radius_mult": 0.755,
@@ -15487,6 +15527,7 @@
               ],
               "valid": true,
               "uses_concentrated_area": true,
+              "uses_expensive_lineage": false,
               "coverage_policy": "optional_stationary_boss_swap_only",
               "effective_area_mult": 0.57,
               "relative_radius_mult": 0.755,
@@ -15516,6 +15557,7 @@
               ],
               "valid": true,
               "uses_concentrated_area": true,
+              "uses_expensive_lineage": false,
               "coverage_policy": "optional_stationary_boss_swap_only",
               "effective_area_mult": 0.57,
               "relative_radius_mult": 0.755,
@@ -15545,6 +15587,7 @@
               ],
               "valid": true,
               "uses_concentrated_area": true,
+              "uses_expensive_lineage": false,
               "coverage_policy": "optional_stationary_boss_swap_only",
               "effective_area_mult": 0.57,
               "relative_radius_mult": 0.755,
@@ -15641,7 +15684,247 @@
           ],
           "note": "Diagnostic context ONLY: otherwise-legal (0 OOM, passes sim EHP floor & res/attrs) candidates rejected strictly for pool < production POOL_FLOORS. Production winners keep all hard pool & max-hit safeguards."
         },
-        "limitations": "Bounded deterministic coordinate + local branch-swap search (max 64 round-robin generated SA support combos per style incl. Concentrated Area & Embitter + post-jewel/pre-freeze benchmark & 1-swap co-optimization, 9 endgame dagger bases, 7 suffix/leech/regen profiles, 6 rune profiles, 17 anoints, 9 jewel families); special-currency & Vaal unique variants integrated via core.special_variants using committed 2026-12-16 market snapshot only (0 live price queries; unmodeled mechanics & Winter's Bite Impale/Mana Remnants isolated separately)."
+        "limitations": "Bounded deterministic coordinate + local branch-swap search (max 64 round-robin generated SA support combos per style incl. Concentrated Area & Embitter + post-jewel/pre-freeze benchmark & 1-swap co-optimization, 9 endgame dagger bases, 7 suffix/leech/regen profiles, 6 rune profiles, 17 anoints, 9 jewel families); special-currency & Vaal unique variants integrated via core.special_variants using committed 2026-12-16 market snapshot only (0 live price queries; unmodeled mechanics & Winter's Bite Impale/Mana Remnants isolated separately).",
+        "whole_build_budget_audit": {
+          "tier": "early",
+          "snapshot_league": "Conquerors of Wraeclast",
+          "snapshot_date": "2026-12-16",
+          "target_whole_build_div": null,
+          "min_unknown_headroom_div": null,
+          "verified_total_div": 19.5315,
+          "modeled_total_div": 1.05,
+          "known_total_div": 20.5815,
+          "remaining_headroom_for_unknown_div": null,
+          "unknown_slot_count": 20,
+          "passes_whole_build_budget_gate": true,
+          "budget_gate_reason": "no hard whole-build cap configured for early",
+          "uncertainty_notes": [
+            "20 equipped slots/items have no verified exchange/unique market quote (rare equipment pieces, magic flasks, charms) and are NOT treated as 0 Div."
+          ],
+          "verified_items": [
+            {
+              "category": "augment",
+              "name": "Weapon1: Greater Glacial Rune",
+              "qty": 1,
+              "unit_div": 0.006236,
+              "total_div": 0.006236,
+              "source": "poe.ninja:Runes (2026-12-16)"
+            },
+            {
+              "category": "augment",
+              "name": "Offhand1: Greater Glacial Rune",
+              "qty": 1,
+              "unit_div": 0.006236,
+              "total_div": 0.006236,
+              "source": "poe.ninja:Runes (2026-12-16)"
+            },
+            {
+              "category": "augment",
+              "name": "BodyArmour1: Greater Iron Rune",
+              "qty": 1,
+              "unit_div": 0.04715,
+              "total_div": 0.04715,
+              "source": "poe.ninja:Runes (2026-12-16)"
+            },
+            {
+              "category": "augment",
+              "name": "BodyArmour1: Greater Iron Rune",
+              "qty": 1,
+              "unit_div": 0.04715,
+              "total_div": 0.04715,
+              "source": "poe.ninja:Runes (2026-12-16)"
+            },
+            {
+              "category": "augment",
+              "name": "Helm1: Greater Iron Rune",
+              "qty": 1,
+              "unit_div": 0.04715,
+              "total_div": 0.04715,
+              "source": "poe.ninja:Runes (2026-12-16)"
+            },
+            {
+              "category": "augment",
+              "name": "Gloves1: Greater Body Rune",
+              "qty": 1,
+              "unit_div": 0.01417,
+              "total_div": 0.01417,
+              "source": "poe.ninja:Runes (2026-12-16)"
+            },
+            {
+              "category": "augment",
+              "name": "Boots1: Greater Body Rune",
+              "qty": 1,
+              "unit_div": 0.01417,
+              "total_div": 0.01417,
+              "source": "poe.ninja:Runes (2026-12-16)"
+            },
+            {
+              "category": "anoint",
+              "name": "Enhanced Barrier [Concentrated Liquid Isolation(8.760D) + Liquid Paranoia(0.067D) + Concentrated Liquid Isolation(8.760D)]",
+              "qty": 1,
+              "unit_div": 17.58684,
+              "total_div": 17.58684,
+              "source": "poe.ninja:Delirium + tree-1.0.0.json"
+            },
+            {
+              "category": "gem_sockets",
+              "name": "Perfect Jeweller's Orb (Shadow Assault, 5 supports)",
+              "qty": 1,
+              "unit_div": 0.816,
+              "total_div": 0.816,
+              "source": "poe.ninja:Currency (2026-12-16)"
+            },
+            {
+              "category": "gem_sockets",
+              "name": "Greater Jeweller's Orb (Shroud, 4 supports)",
+              "qty": 1,
+              "unit_div": 0.02813,
+              "total_div": 0.02813,
+              "source": "poe.ninja:Currency (2026-12-16)"
+            },
+            {
+              "category": "gem_support",
+              "name": "Uncut Support Gem (Level 5)",
+              "qty": 16,
+              "unit_div": 0.02332,
+              "total_div": 0.37312,
+              "source": "poe.ninja:UncutGems (2026-12-16)"
+            },
+            {
+              "category": "gem_quality",
+              "name": "Gemcutter's Prism (5% Quality each)",
+              "qty": 28,
+              "unit_div": 0.01947,
+              "total_div": 0.54516,
+              "source": "poe.ninja:Currency (2026-12-16)"
+            }
+          ],
+          "modeled_items": [
+            {
+              "category": "jewel_modeled",
+              "socket_nid": "22613",
+              "family": "StandardRareJewel",
+              "total_div": 0.35,
+              "source": "core.jewel_engine.estimate_jewel_price_div"
+            },
+            {
+              "category": "jewel_modeled",
+              "socket_nid": "31683",
+              "family": "StandardRareJewel",
+              "total_div": 0.35,
+              "source": "core.jewel_engine.estimate_jewel_price_div"
+            },
+            {
+              "category": "jewel_modeled",
+              "socket_nid": "32671",
+              "family": "StandardRareJewel",
+              "total_div": 0.35,
+              "source": "core.jewel_engine.estimate_jewel_price_div"
+            }
+          ],
+          "unknown_items": [
+            {
+              "category": "gear_rare",
+              "name": "Weapon1: Rare Hexed Blade (ilvl 72)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "Offhand1: Rare Hexed Blade (ilvl 72)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "BodyArmour1: Rare Assassin Garb (ilvl 73)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "Helm1: Rare Kamasan Tiara (ilvl 75)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "Gloves1: Rare Furtive Wraps (ilvl 60)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "Boots1: Rare Velour Shoes (ilvl 65)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "Amulet1: Rare Amber Amulet (ilvl 65)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "Ring1: Rare Prismatic Ring (ilvl 66)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "Ring2: Rare Amethyst Ring (ilvl 65)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "Belt1: Rare Heavy Belt (ilvl 71)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "flask",
+              "name": "Ultimate Life Flask (Magic)",
+              "reason": "magic flask not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "flask",
+              "name": "Gargantuan Mana Flask (Magic)",
+              "reason": "magic flask not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "charm",
+              "name": "2x Magic Charms (Thawing + Staunching/Grounding)",
+              "reason": "magic charms not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gem_host",
+              "name": "Shadow Assault (Lv17)",
+              "reason": "Lv<=17 campaign/early uncut gem not tracked in Lv18-20 exchange overview"
+            },
+            {
+              "category": "gem_host",
+              "name": "Eclipse (Lv17)",
+              "reason": "Lv<=17 campaign/early uncut gem not tracked in Lv18-20 exchange overview"
+            },
+            {
+              "category": "gem_host",
+              "name": "Shroud (Lv17)",
+              "reason": "Lv<=17 campaign/early uncut gem not tracked in Lv18-20 exchange overview"
+            },
+            {
+              "category": "gem_host",
+              "name": "Whispers of the Damned (Lv17)",
+              "reason": "Lv<=17 campaign/early uncut gem not tracked in Lv18-20 exchange overview"
+            },
+            {
+              "category": "gem_host",
+              "name": "Grim Bargain (Lv17)",
+              "reason": "Lv<=17 campaign/early uncut gem not tracked in Lv18-20 exchange overview"
+            },
+            {
+              "category": "gem_host",
+              "name": "Ghost Dance (Lv17)",
+              "reason": "Lv<=17 campaign/early uncut gem not tracked in Lv18-20 exchange overview"
+            },
+            {
+              "category": "gem_host",
+              "name": "Elemental Conflux (Lv17)",
+              "reason": "Lv<=17 campaign/early uncut gem not tracked in Lv18-20 exchange overview"
+            }
+          ]
+        }
       },
       "mid": {
         "phase_a_stats": {
@@ -15654,7 +15937,7 @@
           }
         },
         "winner_tag": "mid_respec_legal",
-        "winner_score": 439.0388,
+        "winner_score": 439.1561,
         "winner_sockets": 3,
         "winner_special_variant": null,
         "socket_count_comparison": {
@@ -15699,10 +15982,10 @@
             "passing_finalists": 2,
             "best_passing": {
               "tag": "mid_respec_legal",
-              "score": 455.126,
-              "boss_dps": 2387000,
-              "clear_dps": 296685,
-              "pool": 6341
+              "score": 439.156,
+              "boss_dps": 1913255,
+              "clear_dps": 328588,
+              "pool": 6299
             },
             "best_rejected": null
           },
@@ -15825,19 +16108,19 @@
             "buff": "elemental_conflux",
             "n_sockets": 3,
             "status": "passing",
-            "score": 455.126,
-            "boss_dps": 2387000,
-            "clear_dps": 296685,
-            "pool": 6341,
-            "pob_default_total_ehp_est": 23248.51,
-            "ele_mh_pen": 23286,
-            "anoint": "Celestial Concoction",
+            "score": 439.156,
+            "boss_dps": 1913255,
+            "clear_dps": 328588,
+            "pool": 6299,
+            "pob_default_total_ehp_est": 23101.35,
+            "ele_mh_pen": 23136,
+            "anoint": "Direct Approach",
             "sustain_ok": true,
             "supports": [
+              "Efficiency II",
               "Close Combat II",
-              "Concentrated Area",
-              "Overabundance II",
               "Elemental Armament II",
+              "Overabundance II",
               "Ice Bite II"
             ]
           },
@@ -16391,33 +16674,25 @@
               },
               "adapted_changes": {
                 "amulet_mode": "hinekora",
-                "sa_supports_override": [
-                  "Close Combat II",
-                  "Overabundance II",
-                  "Elemental Armament II",
-                  "Crescendo II",
-                  "Ice Bite II"
-                ],
-                "herald_mode": "ice",
-                "use_wind_dancer": true
+                "herald_mode": "ice"
               },
-              "score_delta": -9.1785,
-              "boss_dps_delta_pct": -27.5,
-              "clear_dps_delta_pct": 51.48,
-              "pool_delta_pct": -11.23,
+              "score_delta": -18.9691,
+              "boss_dps_delta_pct": -14.09,
+              "clear_dps_delta_pct": -7.18,
+              "pool_delta_pct": -11.22,
               "ele_mh_pen_delta_pct": -10.9,
-              "pool_after": 5629,
-              "pob_default_total_ehp_est_after": 23922.41,
-              "phys_mh_after": 5809,
-              "ele_mh_pen_after": 20747,
-              "chaos_mh_after": 16120,
-              "boss_dps_after": 1424413,
-              "clear_dps_after": 472544,
-              "score_after": 429.8603,
+              "pool_after": 5592,
+              "pob_default_total_ehp_est_after": 23773.03,
+              "phys_mh_after": 5772,
+              "ele_mh_pen_after": 20615,
+              "chaos_mh_after": 16046,
+              "boss_dps_after": 1643604,
+              "clear_dps_after": 305008,
+              "score_after": 420.187,
               "boss_leech_mps_before": 0.0,
-              "boss_leech_mps_after": 3.48,
-              "sa_cost_before": 58,
-              "sa_cost_after": 54,
+              "boss_leech_mps_after": 2.57,
+              "sa_cost_before": 29,
+              "sa_cost_after": 25,
               "sustain_ok": true,
               "break_even": {
                 "price_only_verdict": "verified_overpriced",
@@ -16427,11 +16702,11 @@
                 "is_accepted_verified_win": false,
                 "verdict": "rejected_hard_gate:below_pool_floor",
                 "is_verified_affordable_win": false,
-                "composite_gain_pct": -7.048,
+                "composite_gain_pct": -18.862,
                 "effective_net_cost_div": 3.0,
                 "marginal_break_even_div": 0.0,
                 "absolute_purchase_cap_div": 3.0,
-                "explanation": "REJECTED by hard stage gate (below_pool_floor); price-only check was: Verified Conquerors of Wraeclast (2026-12-16) median 3.00 Div [min=0.1269, p25=0.7817, p75=5.0, max=5.0] (n=4/4, medium conf) | absolute cap 3.00 Div (PASS) | net cost 3.00 Div (credit 0.00 Div) vs marginal break-even 0.00 Div (FAIL, +-7.05% composite gain)."
+                "explanation": "REJECTED by hard stage gate (below_pool_floor); price-only check was: Verified Conquerors of Wraeclast (2026-12-16) median 3.00 Div [min=0.1269, p25=0.7817, p75=5.0, max=5.0] (n=4/4, medium conf) | absolute cap 3.00 Div (PASS) | net cost 3.00 Div (credit 0.00 Div) vs marginal break-even 0.00 Div (FAIL, +-18.86% composite gain)."
               },
               "opportunity_cost": "Corrupts Hinekora's Sight (locks further modification; mutually exclusive with other Vaal enchants). Net cost 3.00 Div (credit 0.00 Div)."
             }
@@ -16480,23 +16755,23 @@
               "adapted_changes": {
                 "amulet_mode": "hinekora"
               },
-              "score_delta": -18.191,
-              "boss_dps_delta_pct": -11.69,
-              "clear_dps_delta_pct": -10.71,
-              "pool_delta_pct": -11.23,
+              "score_delta": -20.9621,
+              "boss_dps_delta_pct": -14.09,
+              "clear_dps_delta_pct": -10.8,
+              "pool_delta_pct": -11.22,
               "ele_mh_pen_delta_pct": -10.9,
-              "pool_after": 5629,
-              "pob_default_total_ehp_est_after": 23922.41,
-              "phys_mh_after": 5809,
-              "ele_mh_pen_after": 20747,
-              "chaos_mh_after": 16120,
-              "boss_dps_after": 1734960,
-              "clear_dps_after": 278534,
-              "score_after": 420.8478,
+              "pool_after": 5592,
+              "pob_default_total_ehp_est_after": 23773.03,
+              "phys_mh_after": 5772,
+              "ele_mh_pen_after": 20615,
+              "chaos_mh_after": 16046,
+              "boss_dps_after": 1643604,
+              "clear_dps_after": 293112,
+              "score_after": 418.194,
               "boss_leech_mps_before": 0.0,
               "boss_leech_mps_after": 0.0,
-              "sa_cost_before": 58,
-              "sa_cost_after": 50,
+              "sa_cost_before": 29,
+              "sa_cost_after": 25,
               "sustain_ok": true,
               "break_even": {
                 "price_only_verdict": "indicative_low_sample_weak",
@@ -16506,11 +16781,11 @@
                 "is_accepted_verified_win": false,
                 "verdict": "rejected_hard_gate:below_pool_floor",
                 "is_verified_affordable_win": false,
-                "composite_gain_pct": -18.542,
+                "composite_gain_pct": -20.129,
                 "effective_net_cost_div": null,
                 "marginal_break_even_div": 0.0,
                 "absolute_purchase_cap_div": 3.0,
-                "explanation": "REJECTED by hard stage gate (below_pool_floor); price-only check was: INDICATIVE LOW-SAMPLE ONLY (n=2 < 3, excluded from verified affordable wins): indicative median 2.50 Div vs absolute cap 3.00 Div & marginal break-even 0.00 Div (credit 0.00 Div, +-18.54% gain)."
+                "explanation": "REJECTED by hard stage gate (below_pool_floor); price-only check was: INDICATIVE LOW-SAMPLE ONLY (n=2 < 3, excluded from verified affordable wins): indicative median 2.50 Div vs absolute cap 3.00 Div & marginal break-even 0.00 Div (credit 0.00 Div, +-20.13% gain)."
               },
               "opportunity_cost": "Corrupts Hinekora's Sight (mutually exclusive with other Vaal enchants).",
               "why_not_promoted": "indicative_low_sample (n=2 < 3; excluded from verified wins)"
@@ -16591,18 +16866,18 @@
               "clear_dps_delta_pct": 0.0,
               "pool_delta_pct": 0.0,
               "ele_mh_pen_delta_pct": 0.0,
-              "pool_after": 6341,
-              "pob_default_total_ehp_est_after": 23248.51,
-              "phys_mh_after": 6520,
-              "ele_mh_pen_after": 23286,
-              "chaos_mh_after": 17514,
-              "boss_dps_after": 1964692,
-              "clear_dps_after": 311944,
-              "score_after": 439.0388,
+              "pool_after": 6299,
+              "pob_default_total_ehp_est_after": 23101.35,
+              "phys_mh_after": 6478,
+              "ele_mh_pen_after": 23136,
+              "chaos_mh_after": 17430,
+              "boss_dps_after": 1913255,
+              "clear_dps_after": 328588,
+              "score_after": 439.1561,
               "boss_leech_mps_before": 0.0,
-              "boss_leech_mps_after": 3.81,
-              "sa_cost_before": 58,
-              "sa_cost_after": 58,
+              "boss_leech_mps_after": 3.06,
+              "sa_cost_before": 29,
+              "sa_cost_after": 29,
               "sustain_ok": true,
               "break_even": {
                 "price_only_verdict": "unpriced_what_if_weak",
@@ -16907,13 +17182,13 @@
         },
         "ladder_support_benchmark": {
           "winner_supports": [
+            "Efficiency II",
             "Close Combat II",
-            "Overabundance II",
             "Elemental Armament II",
-            "Execute II",
+            "Overabundance II",
             "Ice Bite II"
           ],
-          "winner_score": 439.039,
+          "winner_score": 439.156,
           "winner_effective_area_mult": 1.14,
           "winner_relative_radius_mult": 1.068,
           "winner_move_speed_pct": 31.0,
@@ -16929,21 +17204,82 @@
               ],
               "valid": true,
               "uses_concentrated_area": false,
+              "uses_expensive_lineage": false,
               "coverage_policy": "coverage_preserving_mapping_default",
               "effective_area_mult": 1.14,
               "relative_radius_mult": 1.068,
               "move_speed_pct": 31.0,
               "moving_boss_miss_risk": "low (full/expanded coverage)",
-              "exact_suffix_ok": true,
-              "exact_suffix_oom": 0,
-              "adapted_suffix": "helm_ruin",
+              "exact_suffix_ok": false,
+              "exact_suffix_oom": 243,
+              "adapted_suffix": "mana_leech_gloves",
               "passes_hard_acceptance": true,
-              "score": 433.002,
-              "score_delta": -6.037,
-              "boss_dps": 1384791,
-              "clear_dps": 517776,
-              "pool": 6341,
-              "sa_cost": 38.0,
+              "score": 411.808,
+              "score_delta": -27.348,
+              "boss_dps": 1230351,
+              "clear_dps": 429573,
+              "pool": 6346,
+              "sa_cost": 35.0,
+              "oom_events": 0,
+              "sustain_ok": true
+            },
+            {
+              "name": "cov_eff2_rapid2_cresc2",
+              "supports": [
+                "Efficiency II",
+                "Close Combat II",
+                "Elemental Armament II",
+                "Rapid Attacks II",
+                "Crescendo II"
+              ],
+              "valid": true,
+              "uses_concentrated_area": false,
+              "uses_expensive_lineage": false,
+              "coverage_policy": "coverage_preserving_mapping_default",
+              "effective_area_mult": 1.14,
+              "relative_radius_mult": 1.068,
+              "move_speed_pct": 31.0,
+              "moving_boss_miss_risk": "low (full/expanded coverage)",
+              "exact_suffix_ok": false,
+              "exact_suffix_oom": 3849,
+              "adapted_suffix": "mana_leech_gloves",
+              "passes_hard_acceptance": false,
+              "score": 341.744,
+              "score_delta": -97.412,
+              "boss_dps": 1090045,
+              "clear_dps": 363082,
+              "pool": 6346,
+              "sa_cost": 35.0,
+              "oom_events": 0,
+              "sustain_ok": false
+            },
+            {
+              "name": "cov_eff2_over2_acresc",
+              "supports": [
+                "Efficiency II",
+                "Close Combat II",
+                "Elemental Armament II",
+                "Overabundance II",
+                "Ancestral Crescendo"
+              ],
+              "valid": true,
+              "uses_concentrated_area": false,
+              "uses_expensive_lineage": false,
+              "coverage_policy": "coverage_preserving_mapping_default",
+              "effective_area_mult": 1.14,
+              "relative_radius_mult": 1.068,
+              "move_speed_pct": 31.0,
+              "moving_boss_miss_risk": "low (full/expanded coverage)",
+              "exact_suffix_ok": false,
+              "exact_suffix_oom": 0,
+              "adapted_suffix": "balanced",
+              "passes_hard_acceptance": true,
+              "score": 404.707,
+              "score_delta": -34.449,
+              "boss_dps": 1394911,
+              "clear_dps": 299554,
+              "pool": 6346,
+              "sa_cost": 35.0,
               "oom_events": 0,
               "sustain_ok": true
             },
@@ -16958,22 +17294,23 @@
               ],
               "valid": true,
               "uses_concentrated_area": false,
+              "uses_expensive_lineage": false,
               "coverage_policy": "coverage_preserving_mapping_default",
               "effective_area_mult": 1.14,
               "relative_radius_mult": 1.068,
               "move_speed_pct": 31.0,
               "moving_boss_miss_risk": "low (full/expanded coverage)",
               "exact_suffix_ok": false,
-              "exact_suffix_oom": 41,
-              "adapted_suffix": "balanced",
+              "exact_suffix_oom": 1292,
+              "adapted_suffix": "mana_leech_gloves",
               "passes_hard_acceptance": false,
-              "score": 367.132,
-              "score_delta": -71.907,
-              "boss_dps": 1288808,
-              "clear_dps": 437766,
-              "pool": 6388,
-              "sa_cost": 63.0,
-              "oom_events": 0,
+              "score": -4489.107,
+              "score_delta": -4928.263,
+              "boss_dps": 513362,
+              "clear_dps": 402454,
+              "pool": 6346,
+              "sa_cost": 58.0,
+              "oom_events": 954,
               "sustain_ok": false
             },
             {
@@ -16987,22 +17324,23 @@
               ],
               "valid": true,
               "uses_concentrated_area": true,
+              "uses_expensive_lineage": false,
               "coverage_policy": "optional_stationary_boss_swap_only",
               "effective_area_mult": 0.57,
               "relative_radius_mult": 0.755,
               "move_speed_pct": 31.0,
               "moving_boss_miss_risk": "elevated (50% less Area / ~0.71x radius shrinks SA & Shade Dash strips)",
               "exact_suffix_ok": false,
-              "exact_suffix_oom": 41,
-              "adapted_suffix": "balanced",
+              "exact_suffix_oom": 1292,
+              "adapted_suffix": "mana_leech_gloves",
               "passes_hard_acceptance": false,
-              "score": 356.111,
-              "score_delta": -82.928,
-              "boss_dps": 1310487,
-              "clear_dps": 345148,
-              "pool": 6388,
-              "sa_cost": 63.0,
-              "oom_events": 0,
+              "score": -4460.603,
+              "score_delta": -4899.759,
+              "boss_dps": 568650,
+              "clear_dps": 331564,
+              "pool": 6346,
+              "sa_cost": 58.0,
+              "oom_events": 948,
               "sustain_ok": false
             },
             {
@@ -17016,22 +17354,23 @@
               ],
               "valid": true,
               "uses_concentrated_area": true,
+              "uses_expensive_lineage": false,
               "coverage_policy": "optional_stationary_boss_swap_only",
               "effective_area_mult": 0.57,
               "relative_radius_mult": 0.755,
               "move_speed_pct": 31.0,
               "moving_boss_miss_risk": "elevated (50% less Area / ~0.71x radius shrinks SA & Shade Dash strips)",
               "exact_suffix_ok": false,
-              "exact_suffix_oom": 481,
+              "exact_suffix_oom": 1607,
               "adapted_suffix": "mana_leech_gloves",
               "passes_hard_acceptance": false,
-              "score": -941.437,
-              "score_delta": -1380.476,
-              "boss_dps": 992236,
-              "clear_dps": 332142,
-              "pool": 6388,
-              "sa_cost": 75.0,
-              "oom_events": 254,
+              "score": -6221.948,
+              "score_delta": -6661.104,
+              "boss_dps": 545214,
+              "clear_dps": 346193,
+              "pool": 6346,
+              "sa_cost": 70.0,
+              "oom_events": 1300,
               "sustain_ok": false
             },
             {
@@ -17045,21 +17384,22 @@
               ],
               "valid": true,
               "uses_concentrated_area": true,
+              "uses_expensive_lineage": false,
               "coverage_policy": "optional_stationary_boss_swap_only",
               "effective_area_mult": 0.57,
               "relative_radius_mult": 0.755,
               "move_speed_pct": 31.0,
               "moving_boss_miss_risk": "elevated (50% less Area / ~0.71x radius shrinks SA & Shade Dash strips)",
-              "exact_suffix_ok": true,
-              "exact_suffix_oom": 0,
-              "adapted_suffix": "helm_ruin",
+              "exact_suffix_ok": false,
+              "exact_suffix_oom": 243,
+              "adapted_suffix": "mana_leech_gloves",
               "passes_hard_acceptance": true,
-              "score": 431.312,
-              "score_delta": -7.727,
-              "boss_dps": 1562412,
-              "clear_dps": 407872,
-              "pool": 6341,
-              "sa_cost": 38.0,
+              "score": 406.897,
+              "score_delta": -32.259,
+              "boss_dps": 1335999,
+              "clear_dps": 338503,
+              "pool": 6346,
+              "sa_cost": 35.0,
               "oom_events": 0,
               "sustain_ok": true
             },
@@ -17074,6 +17414,7 @@
               ],
               "valid": true,
               "uses_concentrated_area": true,
+              "uses_expensive_lineage": false,
               "coverage_policy": "optional_stationary_boss_swap_only",
               "effective_area_mult": 0.57,
               "relative_radius_mult": 0.755,
@@ -17083,12 +17424,12 @@
               "exact_suffix_oom": 0,
               "adapted_suffix": "helm_ruin",
               "passes_hard_acceptance": true,
-              "score": 432.742,
-              "score_delta": -6.296,
-              "boss_dps": 1888218,
-              "clear_dps": 296685,
-              "pool": 6341,
-              "sa_cost": 32.0,
+              "score": 449.031,
+              "score_delta": 9.875,
+              "boss_dps": 2179837,
+              "clear_dps": 312459,
+              "pool": 6299,
+              "sa_cost": 29.0,
               "oom_events": 0,
               "sustain_ok": true
             },
@@ -17103,6 +17444,7 @@
               ],
               "valid": true,
               "uses_concentrated_area": true,
+              "uses_expensive_lineage": false,
               "coverage_policy": "optional_stationary_boss_swap_only",
               "effective_area_mult": 0.57,
               "relative_radius_mult": 0.755,
@@ -17112,12 +17454,12 @@
               "exact_suffix_oom": 0,
               "adapted_suffix": "helm_ruin",
               "passes_hard_acceptance": true,
-              "score": 405.524,
-              "score_delta": -33.515,
-              "boss_dps": 1549855,
-              "clear_dps": 249082,
-              "pool": 6341,
-              "sa_cost": 32.0,
+              "score": 431.064,
+              "score_delta": -8.092,
+              "boss_dps": 1934991,
+              "clear_dps": 273670,
+              "pool": 6299,
+              "sa_cost": 29.0,
               "oom_events": 0,
               "sustain_ok": true
             }
@@ -17129,11 +17471,11 @@
         },
         "pool_limited_sensitivity": {
           "production_pool_floor": 6200,
-          "winner_pool": 6341,
-          "winner_pob_default_total_ehp_est": 23248.51,
-          "winner_phys_mh": 6520,
-          "winner_ele_mh_pinnacle_pen": 23286,
-          "winner_score": 439.039,
+          "winner_pool": 6299,
+          "winner_pob_default_total_ehp_est": 23101.35,
+          "winner_phys_mh": 6478,
+          "winner_ele_mh_pinnacle_pen": 23136,
+          "winner_score": 439.156,
           "phase_a_pool_only_count": 515,
           "top_alternatives": [
             {
@@ -17153,7 +17495,7 @@
               "boss_dps": 1727279,
               "clear_dps": 449771,
               "score": 445.2909,
-              "score_delta_vs_winner": 6.252,
+              "score_delta_vs_winner": 6.135,
               "sustain_ok": true
             },
             {
@@ -17173,7 +17515,7 @@
               "boss_dps": 961570,
               "clear_dps": 393230,
               "score": 384.529,
-              "score_delta_vs_winner": -54.51,
+              "score_delta_vs_winner": -54.627,
               "sustain_ok": true
             },
             {
@@ -17193,7 +17535,7 @@
               "boss_dps": 937886,
               "clear_dps": 393664,
               "score": 382.331,
-              "score_delta_vs_winner": -56.708,
+              "score_delta_vs_winner": -56.825,
               "sustain_ok": true
             },
             {
@@ -17213,13 +17555,307 @@
               "boss_dps": 834535,
               "clear_dps": 450634,
               "score": 379.094,
-              "score_delta_vs_winner": -59.945,
+              "score_delta_vs_winner": -60.062,
               "sustain_ok": true
             }
           ],
           "note": "Diagnostic context ONLY: otherwise-legal (0 OOM, passes sim EHP floor & res/attrs) candidates rejected strictly for pool < production POOL_FLOORS. Production winners keep all hard pool & max-hit safeguards."
         },
-        "limitations": "Bounded deterministic coordinate + local branch-swap search (max 64 round-robin generated SA support combos per style incl. Concentrated Area & Embitter + post-jewel/pre-freeze benchmark & 1-swap co-optimization, 9 endgame dagger bases, 7 suffix/leech/regen profiles, 6 rune profiles, 17 anoints, 9 jewel families); special-currency & Vaal unique variants integrated via core.special_variants using committed 2026-12-16 market snapshot only (0 live price queries; unmodeled mechanics & Winter's Bite Impale/Mana Remnants isolated separately)."
+        "limitations": "Bounded deterministic coordinate + local branch-swap search (max 64 round-robin generated SA support combos per style incl. Concentrated Area & Embitter + post-jewel/pre-freeze benchmark & 1-swap co-optimization, 9 endgame dagger bases, 7 suffix/leech/regen profiles, 6 rune profiles, 17 anoints, 9 jewel families); special-currency & Vaal unique variants integrated via core.special_variants using committed 2026-12-16 market snapshot only (0 live price queries; unmodeled mechanics & Winter's Bite Impale/Mana Remnants isolated separately).",
+        "premium_alternatives": [
+          {
+            "name": "mid_plus_lavianga_crescendo2",
+            "description": "Add Lavianga's Spirits (+1.70 Div verified) and swap Ice Bite II -> Crescendo II on same 2-mod jewels & budget_ele runes",
+            "incremental_verified_div": 1.7,
+            "known_total_div": 5.98,
+            "excluded_reason": "Verified+Modeled (5.98 Div) leaves only 0.02 Div headroom for 10 Mid rare items + magic flask/charms inside 6 Div whole-build target",
+            "boss_dps": 1602681,
+            "clear_dps": 545316,
+            "pool": 6299,
+            "score": 449.576,
+            "passes_hard_acceptance": true
+          },
+          {
+            "name": "mid_pre_budget_3mod_jiquani_perfiron",
+            "description": "Pre-budget Mid (Lavianga + 3x 3-mod Sapphires + Jiquani Severing + 3x Perfect Iron + Celestial Concoction)",
+            "known_total_div": 13.36,
+            "excluded_reason": "Exceeds 6 Div whole-build target by >7.36 Div before counting 10 unpriced Mid rare items",
+            "boss_dps": 1964692,
+            "clear_dps": 311944,
+            "pool": 6341,
+            "score": 439.039,
+            "passes_hard_acceptance": true
+          }
+        ],
+        "whole_build_budget_audit": {
+          "tier": "mid",
+          "snapshot_league": "Conquerors of Wraeclast",
+          "snapshot_date": "2026-12-16",
+          "target_whole_build_div": 6.0,
+          "min_unknown_headroom_div": 1.5,
+          "verified_total_div": 3.2289,
+          "modeled_total_div": 1.05,
+          "known_total_div": 4.2789,
+          "remaining_headroom_for_unknown_div": 1.7211,
+          "unknown_slot_count": 13,
+          "passes_whole_build_budget_gate": true,
+          "budget_gate_reason": "PASS: known (4.28 Div = 3.23 verified + 1.05 modeled) leaves 1.72 Div headroom (>= 1.50 Div reserve) for 13 unpriced slots inside 6 Div target",
+          "uncertainty_notes": [
+            "13 equipped slots/items have no verified exchange/unique market quote (rare equipment pieces, magic flasks, charms) and are NOT treated as 0 Div."
+          ],
+          "verified_items": [
+            {
+              "category": "augment",
+              "name": "Weapon1: Saqawal's Rune of the Sky",
+              "qty": 1,
+              "unit_div": 0.06065,
+              "total_div": 0.06065,
+              "source": "poe.ninja:Runes (2026-12-16)"
+            },
+            {
+              "category": "augment",
+              "name": "Offhand1: Fenumus' Rune of Agony",
+              "qty": 1,
+              "unit_div": 0.04259,
+              "total_div": 0.04259,
+              "source": "poe.ninja:Runes (2026-12-16)"
+            },
+            {
+              "category": "augment",
+              "name": "BodyArmour1: Greater Iron Rune",
+              "qty": 1,
+              "unit_div": 0.04715,
+              "total_div": 0.04715,
+              "source": "poe.ninja:Runes (2026-12-16)"
+            },
+            {
+              "category": "augment",
+              "name": "BodyArmour1: Greater Iron Rune",
+              "qty": 1,
+              "unit_div": 0.04715,
+              "total_div": 0.04715,
+              "source": "poe.ninja:Runes (2026-12-16)"
+            },
+            {
+              "category": "augment",
+              "name": "Helm1: Greater Iron Rune",
+              "qty": 1,
+              "unit_div": 0.04715,
+              "total_div": 0.04715,
+              "source": "poe.ninja:Runes (2026-12-16)"
+            },
+            {
+              "category": "augment",
+              "name": "Gloves1: Rune of Renown",
+              "qty": 1,
+              "unit_div": 0.1408,
+              "total_div": 0.1408,
+              "source": "poe.ninja:Runes (2026-12-16)"
+            },
+            {
+              "category": "augment",
+              "name": "Boots1: Farrul's Rune of the Chase",
+              "qty": 1,
+              "unit_div": 0.2162,
+              "total_div": 0.2162,
+              "source": "poe.ninja:Runes (2026-12-16)"
+            },
+            {
+              "category": "anoint",
+              "name": "Direct Approach [Liquid Disgust(0.103D) + Liquid Paranoia(0.067D) + Liquid Paranoia(0.067D)]",
+              "qty": 1,
+              "unit_div": 0.23628,
+              "total_div": 0.23628,
+              "source": "poe.ninja:Delirium + tree-1.0.0.json"
+            },
+            {
+              "category": "gem_host",
+              "name": "Shadow Assault (Lv19/20Q -> Uncut Skill Gem (Level 19))",
+              "qty": 1,
+              "unit_div": 0.0974,
+              "total_div": 0.0974,
+              "source": "poe.ninja:UncutGems (2026-12-16)"
+            },
+            {
+              "category": "gem_sockets",
+              "name": "Perfect Jeweller's Orb (Shadow Assault, 5 supports)",
+              "qty": 1,
+              "unit_div": 0.816,
+              "total_div": 0.816,
+              "source": "poe.ninja:Currency (2026-12-16)"
+            },
+            {
+              "category": "gem_host",
+              "name": "Eclipse (Lv19/20Q -> Uncut Skill Gem (Level 19))",
+              "qty": 1,
+              "unit_div": 0.0974,
+              "total_div": 0.0974,
+              "source": "poe.ninja:UncutGems (2026-12-16)"
+            },
+            {
+              "category": "gem_host",
+              "name": "Shroud (Lv19/20Q -> Uncut Skill Gem (Level 19))",
+              "qty": 1,
+              "unit_div": 0.0974,
+              "total_div": 0.0974,
+              "source": "poe.ninja:UncutGems (2026-12-16)"
+            },
+            {
+              "category": "gem_sockets",
+              "name": "Lesser Jeweller's Orb (Shroud, 3 supports)",
+              "qty": 1,
+              "unit_div": 0.000701,
+              "total_div": 0.000701,
+              "source": "poe.ninja:Currency (2026-12-16)"
+            },
+            {
+              "category": "gem_host",
+              "name": "Whispers of the Damned (Lv19/20Q -> Uncut Skill Gem (Level 19))",
+              "qty": 1,
+              "unit_div": 0.0974,
+              "total_div": 0.0974,
+              "source": "poe.ninja:UncutGems (2026-12-16)"
+            },
+            {
+              "category": "gem_sockets",
+              "name": "Lesser Jeweller's Orb (Whispers of the Damned, 3 supports)",
+              "qty": 1,
+              "unit_div": 0.000701,
+              "total_div": 0.000701,
+              "source": "poe.ninja:Currency (2026-12-16)"
+            },
+            {
+              "category": "gem_host",
+              "name": "Grim Bargain (Lv19/20Q -> Uncut Spirit Gem (Level 19))",
+              "qty": 1,
+              "unit_div": 0.07299,
+              "total_div": 0.07299,
+              "source": "poe.ninja:UncutGems (2026-12-16)"
+            },
+            {
+              "category": "gem_host",
+              "name": "Ghost Dance (Lv19/20Q -> Uncut Spirit Gem (Level 19))",
+              "qty": 1,
+              "unit_div": 0.07299,
+              "total_div": 0.07299,
+              "source": "poe.ninja:UncutGems (2026-12-16)"
+            },
+            {
+              "category": "gem_host",
+              "name": "Elemental Conflux (Lv19/20Q -> Uncut Spirit Gem (Level 19))",
+              "qty": 1,
+              "unit_div": 0.07299,
+              "total_div": 0.07299,
+              "source": "poe.ninja:UncutGems (2026-12-16)"
+            },
+            {
+              "category": "gem_support",
+              "name": "Uncut Support Gem (Level 5)",
+              "qty": 18,
+              "unit_div": 0.02332,
+              "total_div": 0.41976,
+              "source": "poe.ninja:UncutGems (2026-12-16)"
+            },
+            {
+              "category": "gem_quality",
+              "name": "Gemcutter's Prism (5% Quality each)",
+              "qty": 28,
+              "unit_div": 0.01947,
+              "total_div": 0.54516,
+              "source": "poe.ninja:Currency (2026-12-16)"
+            }
+          ],
+          "modeled_items": [
+            {
+              "category": "jewel_modeled",
+              "socket_nid": "22613",
+              "family": "StandardRareJewel",
+              "total_div": 0.35,
+              "source": "core.jewel_engine.estimate_jewel_price_div"
+            },
+            {
+              "category": "jewel_modeled",
+              "socket_nid": "31683",
+              "family": "StandardRareJewel",
+              "total_div": 0.35,
+              "source": "core.jewel_engine.estimate_jewel_price_div"
+            },
+            {
+              "category": "jewel_modeled",
+              "socket_nid": "32671",
+              "family": "StandardRareJewel",
+              "total_div": 0.35,
+              "source": "core.jewel_engine.estimate_jewel_price_div"
+            }
+          ],
+          "unknown_items": [
+            {
+              "category": "gear_rare",
+              "name": "Weapon1: Rare Hexed Blade (ilvl 75)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "Offhand1: Rare Hexed Blade (ilvl 75)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "BodyArmour1: Rare Assassin Garb (ilvl 82)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "Helm1: Rare Ancestral Tiara (ilvl 80)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "Gloves1: Rare Secured Wraps (ilvl 80)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "Boots1: Rare Daggerfoot Shoes (ilvl 82)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "Amulet1: Rare Solar Amulet (ilvl 70)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "Ring1: Rare Prismatic Ring (ilvl 79)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "Ring2: Rare Amethyst Ring (ilvl 79)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "Belt1: Rare Heavy Belt (ilvl 82)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "flask",
+              "name": "Ultimate Life Flask (Magic)",
+              "reason": "magic flask not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "flask",
+              "name": "Gargantuan Mana Flask (Magic)",
+              "reason": "magic flask not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "charm",
+              "name": "2x Magic Charms (Thawing + Staunching/Grounding)",
+              "reason": "magic charms not priced in exchange/unique snapshots"
+            }
+          ]
+        }
       },
       "late": {
         "phase_a_stats": {
@@ -17232,7 +17868,7 @@
           }
         },
         "winner_tag": "best_ee_only",
-        "winner_score": 543.8171,
+        "winner_score": 510.306,
         "winner_sockets": 4,
         "winner_special_variant": null,
         "socket_count_comparison": {
@@ -17283,10 +17919,10 @@
             "passing_finalists": 4,
             "best_passing": {
               "tag": "best_ee_only",
-              "score": 543.817,
-              "boss_dps": 2736246,
-              "clear_dps": 1145877,
-              "pool": 6837
+              "score": 510.306,
+              "boss_dps": 2020159,
+              "clear_dps": 1064613,
+              "pool": 6991
             },
             "best_rejected": null
           },
@@ -17425,18 +18061,18 @@
             "buff": "elemental_conflux",
             "n_sockets": 4,
             "status": "passing",
-            "score": 543.817,
-            "boss_dps": 2736246,
-            "clear_dps": 1145877,
-            "pool": 6837,
-            "pob_default_total_ehp_est": 22798.25,
-            "ele_mh_pen": 25105,
+            "score": 510.306,
+            "boss_dps": 2020159,
+            "clear_dps": 1064613,
+            "pool": 6991,
+            "pob_default_total_ehp_est": 23289.08,
+            "ele_mh_pen": 25655,
             "anoint": "Celestial Concoction",
             "sustain_ok": true,
             "supports": [
               "Efficiency II",
               "Close Combat II",
-              "Vorana's Siege",
+              "Overabundance II",
               "Elemental Armament II",
               "Crescendo II"
             ]
@@ -18047,23 +18683,30 @@
               },
               "adapted_changes": {
                 "amulet_mode": "hinekora",
+                "sa_supports_override": [
+                  "Efficiency II",
+                  "Close Combat II",
+                  "Vorana's Siege",
+                  "Elemental Armament II",
+                  "Crescendo II"
+                ],
                 "herald_mode": "ice"
               },
-              "score_delta": -5.9555,
-              "boss_dps_delta_pct": -2.54,
-              "clear_dps_delta_pct": -4.13,
-              "pool_delta_pct": -11.17,
-              "ele_mh_pen_delta_pct": -10.85,
-              "pool_after": 6073,
-              "pob_default_total_ehp_est_after": 23158.62,
-              "phys_mh_after": 6266,
-              "ele_mh_pen_after": 22380,
-              "chaos_mh_after": 17368,
-              "boss_dps_after": 2666743,
-              "clear_dps_after": 1098513,
-              "score_after": 537.8616,
+              "score_delta": 4.3585,
+              "boss_dps_delta_pct": 13.45,
+              "clear_dps_delta_pct": -11.1,
+              "pool_delta_pct": -11.04,
+              "ele_mh_pen_delta_pct": -10.73,
+              "pool_after": 6219,
+              "pob_default_total_ehp_est_after": 23687.67,
+              "phys_mh_after": 6412,
+              "ele_mh_pen_after": 22901,
+              "chaos_mh_after": 17660,
+              "boss_dps_after": 2291779,
+              "clear_dps_after": 946480,
+              "score_after": 514.6645,
               "boss_leech_mps_before": 0.0,
-              "boss_leech_mps_after": 3.98,
+              "boss_leech_mps_after": 4.72,
               "sa_cost_before": 50,
               "sa_cost_after": 44,
               "sustain_ok": true,
@@ -18075,11 +18718,11 @@
                 "is_accepted_verified_win": false,
                 "verdict": "rejected_hard_gate:below_pool_floor",
                 "is_verified_affordable_win": false,
-                "composite_gain_pct": -10.257,
+                "composite_gain_pct": -2.222,
                 "effective_net_cost_div": 3.0,
                 "marginal_break_even_div": 0.0,
                 "absolute_purchase_cap_div": 15.0,
-                "explanation": "REJECTED by hard stage gate (below_pool_floor); price-only check was: Verified Conquerors of Wraeclast (2026-12-16) median 3.00 Div [min=0.1269, p25=0.7817, p75=5.0, max=5.0] (n=4/4, medium conf) | absolute cap 15.00 Div (PASS) | net cost 3.00 Div (credit 0.00 Div) vs marginal break-even 0.00 Div (FAIL, +-10.26% composite gain)."
+                "explanation": "REJECTED by hard stage gate (below_pool_floor); price-only check was: Verified Conquerors of Wraeclast (2026-12-16) median 3.00 Div [min=0.1269, p25=0.7817, p75=5.0, max=5.0] (n=4/4, medium conf) | absolute cap 15.00 Div (PASS) | net cost 3.00 Div (credit 0.00 Div) vs marginal break-even 0.00 Div (FAIL, +-2.22% composite gain)."
               },
               "opportunity_cost": "Corrupts Hinekora's Sight (locks further modification; mutually exclusive with other Vaal enchants). Net cost 3.00 Div (credit 0.00 Div)."
             }
@@ -18128,19 +18771,19 @@
               "adapted_changes": {
                 "amulet_mode": "hinekora"
               },
-              "score_delta": -7.087,
-              "boss_dps_delta_pct": -2.54,
-              "clear_dps_delta_pct": -5.94,
-              "pool_delta_pct": -11.17,
-              "ele_mh_pen_delta_pct": -7.55,
-              "pool_after": 6073,
-              "pob_default_total_ehp_est_after": 23511.47,
-              "phys_mh_after": 6266,
-              "ele_mh_pen_after": 23209,
-              "chaos_mh_after": 17368,
-              "boss_dps_after": 2666743,
-              "clear_dps_after": 1077857,
-              "score_after": 536.7301,
+              "score_delta": -6.7451,
+              "boss_dps_delta_pct": -2.33,
+              "clear_dps_delta_pct": -6.2,
+              "pool_delta_pct": -11.04,
+              "ele_mh_pen_delta_pct": -7.43,
+              "pool_after": 6219,
+              "pob_default_total_ehp_est_after": 24048.41,
+              "phys_mh_after": 6412,
+              "ele_mh_pen_after": 23750,
+              "chaos_mh_after": 17660,
+              "boss_dps_after": 1973026,
+              "clear_dps_after": 998565,
+              "score_after": 503.5609,
               "boss_leech_mps_before": 0.0,
               "boss_leech_mps_after": 0.0,
               "sa_cost_before": 50,
@@ -18154,11 +18797,11 @@
                 "is_accepted_verified_win": false,
                 "verdict": "rejected_hard_gate:below_pool_floor",
                 "is_verified_affordable_win": false,
-                "composite_gain_pct": -9.815,
+                "composite_gain_pct": -9.69,
                 "effective_net_cost_div": null,
                 "marginal_break_even_div": 0.0,
                 "absolute_purchase_cap_div": 15.0,
-                "explanation": "REJECTED by hard stage gate (below_pool_floor); price-only check was: INDICATIVE LOW-SAMPLE ONLY (n=2 < 3, excluded from verified affordable wins): indicative median 0.58 Div vs absolute cap 15.00 Div & marginal break-even 0.00 Div (credit 0.00 Div, +-9.81% gain)."
+                "explanation": "REJECTED by hard stage gate (below_pool_floor); price-only check was: INDICATIVE LOW-SAMPLE ONLY (n=2 < 3, excluded from verified affordable wins): indicative median 0.58 Div vs absolute cap 15.00 Div & marginal break-even 0.00 Div (credit 0.00 Div, +-9.69% gain)."
               },
               "opportunity_cost": "Corrupts Hinekora's Sight (mutually exclusive with other Vaal enchants).",
               "why_not_promoted": "indicative_low_sample (n=2 < 3; excluded from verified wins)"
@@ -18206,19 +18849,19 @@
               "adapted_changes": {
                 "amulet_mode": "hinekora"
               },
-              "score_delta": -7.0961,
-              "boss_dps_delta_pct": -2.54,
-              "clear_dps_delta_pct": -5.94,
-              "pool_delta_pct": -11.17,
-              "ele_mh_pen_delta_pct": -10.85,
-              "pool_after": 6073,
-              "pob_default_total_ehp_est_after": 23158.62,
-              "phys_mh_after": 6266,
-              "ele_mh_pen_after": 22380,
-              "chaos_mh_after": 17368,
-              "boss_dps_after": 2666743,
-              "clear_dps_after": 1077857,
-              "score_after": 536.721,
+              "score_delta": -6.7543,
+              "boss_dps_delta_pct": -2.33,
+              "clear_dps_delta_pct": -6.2,
+              "pool_delta_pct": -11.04,
+              "ele_mh_pen_delta_pct": -10.73,
+              "pool_after": 6219,
+              "pob_default_total_ehp_est_after": 23687.67,
+              "phys_mh_after": 6412,
+              "ele_mh_pen_after": 22901,
+              "chaos_mh_after": 17660,
+              "boss_dps_after": 1973026,
+              "clear_dps_after": 998565,
+              "score_after": 503.5517,
               "boss_leech_mps_before": 0.0,
               "boss_leech_mps_after": 0.0,
               "sa_cost_before": 50,
@@ -18232,11 +18875,11 @@
                 "is_accepted_verified_win": false,
                 "verdict": "rejected_hard_gate:below_pool_floor",
                 "is_verified_affordable_win": false,
-                "composite_gain_pct": -10.888,
+                "composite_gain_pct": -10.766,
                 "effective_net_cost_div": null,
                 "marginal_break_even_div": 0.0,
                 "absolute_purchase_cap_div": 15.0,
-                "explanation": "REJECTED by hard stage gate (below_pool_floor); price-only check was: INDICATIVE LOW-SAMPLE ONLY (n=2 < 3, excluded from verified affordable wins): indicative median 2.50 Div vs absolute cap 15.00 Div & marginal break-even 0.00 Div (credit 0.00 Div, +-10.89% gain)."
+                "explanation": "REJECTED by hard stage gate (below_pool_floor); price-only check was: INDICATIVE LOW-SAMPLE ONLY (n=2 < 3, excluded from verified affordable wins): indicative median 2.50 Div vs absolute cap 15.00 Div & marginal break-even 0.00 Div (credit 0.00 Div, +-10.77% gain)."
               },
               "opportunity_cost": "Corrupts Hinekora's Sight (mutually exclusive with other Vaal enchants).",
               "why_not_promoted": "indicative_low_sample (n=2 < 3; excluded from verified wins)"
@@ -18348,19 +18991,19 @@
               "adapted_changes": {
                 "amulet_mode": "hinekora"
               },
-              "score_delta": 1.0439,
-              "boss_dps_delta_pct": 2.73,
-              "clear_dps_delta_pct": -1.03,
-              "pool_delta_pct": -11.17,
-              "ele_mh_pen_delta_pct": -10.85,
-              "pool_after": 6073,
-              "pob_default_total_ehp_est_after": 23158.62,
-              "phys_mh_after": 6266,
-              "ele_mh_pen_after": 22380,
-              "chaos_mh_after": 17368,
-              "boss_dps_after": 2810936,
-              "clear_dps_after": 1134095,
-              "score_after": 544.861,
+              "score_delta": 1.3199,
+              "boss_dps_delta_pct": 2.98,
+              "clear_dps_delta_pct": -1.33,
+              "pool_delta_pct": -11.04,
+              "ele_mh_pen_delta_pct": -10.73,
+              "pool_after": 6219,
+              "pob_default_total_ehp_est_after": 23687.67,
+              "phys_mh_after": 6412,
+              "ele_mh_pen_after": 22901,
+              "chaos_mh_after": 17660,
+              "boss_dps_after": 2080265,
+              "clear_dps_after": 1050469,
+              "score_after": 511.6259,
               "boss_leech_mps_before": 0.0,
               "boss_leech_mps_after": 0.0,
               "sa_cost_before": 50,
@@ -18374,11 +19017,11 @@
                 "is_accepted_verified_win": false,
                 "verdict": "rejected_hard_gate:below_pool_floor",
                 "is_verified_affordable_win": false,
-                "composite_gain_pct": -5.745,
+                "composite_gain_pct": -5.609,
                 "effective_net_cost_div": null,
                 "marginal_break_even_div": 0.0,
                 "absolute_purchase_cap_div": 15.0,
-                "explanation": "REJECTED by hard stage gate (below_pool_floor); price-only check was: UNPRICED WHAT-IF (excluded from verified affordable wins): +-5.75% composite gain justifies marginal net cost <= 0.00 Div (credit 0.00 Div, absolute cap 15.00 Div)."
+                "explanation": "REJECTED by hard stage gate (below_pool_floor); price-only check was: UNPRICED WHAT-IF (excluded from verified affordable wins): +-5.61% composite gain justifies marginal net cost <= 0.00 Div (credit 0.00 Div, absolute cap 15.00 Div)."
               },
               "opportunity_cost": "Corrupts Hinekora's Sight (mutually exclusive with other Vaal enchants).",
               "why_not_promoted": "unpriced_what_if (no verified market median in committed snapshot)"
@@ -18420,38 +19063,46 @@
                 ],
                 "unsupported_effects": []
               },
-              "adapted_changes": {},
-              "score_delta": 0.0,
-              "boss_dps_delta_pct": 0.0,
-              "clear_dps_delta_pct": 0.0,
+              "adapted_changes": {
+                "sa_supports_override": [
+                  "Efficiency II",
+                  "Close Combat II",
+                  "Vorana's Siege",
+                  "Elemental Armament II",
+                  "Crescendo II"
+                ]
+              },
+              "score_delta": 10.2915,
+              "boss_dps_delta_pct": 16.61,
+              "clear_dps_delta_pct": -7.1,
               "pool_delta_pct": 0.0,
               "ele_mh_pen_delta_pct": 0.0,
-              "pool_after": 6837,
-              "pob_default_total_ehp_est_after": 22798.25,
-              "phys_mh_after": 7029,
-              "ele_mh_pen_after": 25105,
-              "chaos_mh_after": 18865,
-              "boss_dps_after": 2736246,
-              "clear_dps_after": 1145877,
-              "score_after": 543.8171,
+              "pool_after": 6991,
+              "pob_default_total_ehp_est_after": 23289.08,
+              "phys_mh_after": 7183,
+              "ele_mh_pen_after": 25655,
+              "chaos_mh_after": 19173,
+              "boss_dps_after": 2355762,
+              "clear_dps_after": 989056,
+              "score_after": 520.5975,
               "boss_leech_mps_before": 0.0,
-              "boss_leech_mps_after": 4.35,
+              "boss_leech_mps_after": 5.11,
               "sa_cost_before": 50,
               "sa_cost_after": 50,
               "sustain_ok": true,
               "break_even": {
-                "price_only_verdict": "unpriced_what_if_weak",
+                "price_only_verdict": "unpriced_what_if_promising",
                 "price_break_even_ok": false,
                 "passes_hard_acceptance": true,
                 "rejection_reason": null,
                 "is_accepted_verified_win": false,
-                "verdict": "unpriced_what_if_weak",
+                "verdict": "unpriced_what_if_promising",
                 "is_verified_affordable_win": false,
-                "composite_gain_pct": 0.0,
+                "composite_gain_pct": 8.314,
                 "effective_net_cost_div": null,
-                "marginal_break_even_div": 0.0,
+                "marginal_break_even_div": 8.314,
                 "absolute_purchase_cap_div": 15.0,
-                "explanation": "UNPRICED WHAT-IF (excluded from verified affordable wins): +0.00% composite gain justifies marginal net cost <= 0.00 Div (credit 0.00 Div, absolute cap 15.00 Div)."
+                "explanation": "UNPRICED WHAT-IF (excluded from verified affordable wins): +8.31% composite gain justifies marginal net cost <= 8.31 Div (credit 0.00 Div, absolute cap 15.00 Div)."
               },
               "opportunity_cost": "Unpriced what-if (rare base dependent).",
               "why_not_promoted": "unpriced_what_if (no verified market median in committed snapshot)"
@@ -18494,19 +19145,19 @@
                 "unsupported_effects": []
               },
               "adapted_changes": {},
-              "score_delta": 8.2072,
-              "boss_dps_delta_pct": 5.4,
+              "score_delta": 8.1501,
+              "boss_dps_delta_pct": 5.43,
               "clear_dps_delta_pct": 5.31,
               "pool_delta_pct": 0.0,
               "ele_mh_pen_delta_pct": 0.0,
-              "pool_after": 6837,
-              "pob_default_total_ehp_est_after": 22798.25,
-              "phys_mh_after": 7029,
-              "ele_mh_pen_after": 25105,
-              "chaos_mh_after": 18865,
-              "boss_dps_after": 2884021,
-              "clear_dps_after": 1206760,
-              "score_after": 552.0243,
+              "pool_after": 6991,
+              "pob_default_total_ehp_est_after": 23289.08,
+              "phys_mh_after": 7183,
+              "ele_mh_pen_after": 25655,
+              "chaos_mh_after": 19173,
+              "boss_dps_after": 2129764,
+              "clear_dps_after": 1121142,
+              "score_after": 518.4561,
               "boss_leech_mps_before": 0.0,
               "boss_leech_mps_after": 0.0,
               "sa_cost_before": 50,
@@ -18520,11 +19171,11 @@
                 "is_accepted_verified_win": false,
                 "verdict": "unpriced_what_if_promising",
                 "is_verified_affordable_win": false,
-                "composite_gain_pct": 5.37,
+                "composite_gain_pct": 5.385,
                 "effective_net_cost_div": null,
-                "marginal_break_even_div": 5.37,
+                "marginal_break_even_div": 5.385,
                 "absolute_purchase_cap_div": 15.0,
-                "explanation": "UNPRICED WHAT-IF (excluded from verified affordable wins): +5.37% composite gain justifies marginal net cost <= 5.37 Div (credit 0.00 Div, absolute cap 15.00 Div)."
+                "explanation": "UNPRICED WHAT-IF (excluded from verified affordable wins): +5.38% composite gain justifies marginal net cost <= 5.38 Div (credit 0.00 Div, absolute cap 15.00 Div)."
               },
               "opportunity_cost": "Unpriced what-if (rare base dependent).",
               "why_not_promoted": "unpriced_what_if (no verified market median in committed snapshot)"
@@ -18565,19 +19216,19 @@
                 "unsupported_effects": []
               },
               "adapted_changes": {},
-              "score_delta": 0.0232,
-              "boss_dps_delta_pct": 0.0,
+              "score_delta": 0.0247,
+              "boss_dps_delta_pct": 0.01,
               "clear_dps_delta_pct": 0.0,
               "pool_delta_pct": 1.64,
-              "ele_mh_pen_delta_pct": 1.59,
-              "pool_after": 6949,
-              "pob_default_total_ehp_est_after": 23509.54,
-              "phys_mh_after": 7141,
-              "ele_mh_pen_after": 25505,
-              "chaos_mh_after": 19089,
-              "boss_dps_after": 2736379,
-              "clear_dps_after": 1145877,
-              "score_after": 543.8403,
+              "ele_mh_pen_delta_pct": 1.6,
+              "pool_after": 7106,
+              "pob_default_total_ehp_est_after": 24017.59,
+              "phys_mh_after": 7298,
+              "ele_mh_pen_after": 26065,
+              "chaos_mh_after": 19403,
+              "boss_dps_after": 2020287,
+              "clear_dps_after": 1064613,
+              "score_after": 510.3307,
               "boss_leech_mps_before": 0.0,
               "boss_leech_mps_after": 0.0,
               "sa_cost_before": 50,
@@ -18591,11 +19242,11 @@
                 "is_accepted_verified_win": false,
                 "verdict": "unpriced_what_if_promising",
                 "is_verified_affordable_win": false,
-                "composite_gain_pct": 1.053,
+                "composite_gain_pct": 1.058,
                 "effective_net_cost_div": null,
-                "marginal_break_even_div": 1.053,
+                "marginal_break_even_div": 1.058,
                 "absolute_purchase_cap_div": 15.0,
-                "explanation": "UNPRICED WHAT-IF (excluded from verified affordable wins): +1.05% composite gain justifies marginal net cost <= 1.05 Div (credit 0.00 Div, absolute cap 15.00 Div)."
+                "explanation": "UNPRICED WHAT-IF (excluded from verified affordable wins): +1.06% composite gain justifies marginal net cost <= 1.06 Div (credit 0.00 Div, absolute cap 15.00 Div)."
               },
               "opportunity_cost": "Requires 20% quality uncorrupted Body Armour.",
               "why_not_promoted": "unpriced_what_if (no verified market median in committed snapshot)"
@@ -18660,7 +19311,9 @@
                 ],
                 "removed_effects": [],
                 "gained_effects": [
-                  "extra_chaos_all",
+                  "extra_cold_all",
+                  "extra_fire_all",
+                  "extra_light_all",
                   "local_aps",
                   "local_crit_chance",
                   "local_edps",
@@ -18710,19 +19363,19 @@
                 "unsupported_effects": []
               },
               "adapted_changes": {},
-              "score_delta": 7.2692,
-              "boss_dps_delta_pct": 4.71,
-              "clear_dps_delta_pct": 4.79,
+              "score_delta": 7.1605,
+              "boss_dps_delta_pct": 4.64,
+              "clear_dps_delta_pct": 4.83,
               "pool_delta_pct": 0.0,
               "ele_mh_pen_delta_pct": 0.0,
-              "pool_after": 6837,
-              "pob_default_total_ehp_est_after": 22798.25,
-              "phys_mh_after": 7029,
-              "ele_mh_pen_after": 25105,
-              "chaos_mh_after": 18865,
-              "boss_dps_after": 2865161,
-              "clear_dps_after": 1200715,
-              "score_after": 551.0863,
+              "pool_after": 6991,
+              "pob_default_total_ehp_est_after": 23289.08,
+              "phys_mh_after": 7183,
+              "ele_mh_pen_after": 25655,
+              "chaos_mh_after": 19173,
+              "boss_dps_after": 2113921,
+              "clear_dps_after": 1116005,
+              "score_after": 517.4665,
               "boss_leech_mps_before": 0.0,
               "boss_leech_mps_after": 0.0,
               "sa_cost_before": 50,
@@ -18736,11 +19389,11 @@
                 "is_accepted_verified_win": false,
                 "verdict": "unpriced_what_if_promising",
                 "is_verified_affordable_win": false,
-                "composite_gain_pct": 4.737,
+                "composite_gain_pct": 4.706,
                 "effective_net_cost_div": null,
-                "marginal_break_even_div": 4.737,
+                "marginal_break_even_div": 4.706,
                 "absolute_purchase_cap_div": 15.0,
-                "explanation": "UNPRICED WHAT-IF (excluded from verified affordable wins): +4.74% composite gain justifies marginal net cost <= 4.74 Div (credit 0.00 Div, absolute cap 15.00 Div)."
+                "explanation": "UNPRICED WHAT-IF (excluded from verified affordable wins): +4.71% composite gain justifies marginal net cost <= 4.71 Div (credit 0.00 Div, absolute cap 15.00 Div)."
               },
               "opportunity_cost": "Unpriced what-if (price depends on underlying rare gloves); use compute_break_even_threshold in optimizer.",
               "why_not_promoted": "unpriced_what_if (no verified market median in committed snapshot)"
@@ -18781,37 +19434,37 @@
                 "unsupported_effects": []
               },
               "adapted_changes": {},
-              "score_delta": 0.0,
-              "boss_dps_delta_pct": 0.0,
+              "score_delta": 2.8029,
+              "boss_dps_delta_pct": 2.98,
               "clear_dps_delta_pct": 0.0,
               "pool_delta_pct": 0.0,
               "ele_mh_pen_delta_pct": 0.0,
-              "pool_after": 6837,
-              "pob_default_total_ehp_est_after": 22798.25,
-              "phys_mh_after": 7029,
-              "ele_mh_pen_after": 25105,
-              "chaos_mh_after": 18865,
-              "boss_dps_after": 2736246,
-              "clear_dps_after": 1145877,
-              "score_after": 543.8171,
+              "pool_after": 6991,
+              "pob_default_total_ehp_est_after": 23289.08,
+              "phys_mh_after": 7183,
+              "ele_mh_pen_after": 25655,
+              "chaos_mh_after": 19173,
+              "boss_dps_after": 2080424,
+              "clear_dps_after": 1064613,
+              "score_after": 513.1089,
               "boss_leech_mps_before": 0.0,
               "boss_leech_mps_after": 0.0,
               "sa_cost_before": 50,
               "sa_cost_after": 50,
               "sustain_ok": true,
               "break_even": {
-                "price_only_verdict": "unpriced_what_if_weak",
+                "price_only_verdict": "unpriced_what_if_promising",
                 "price_break_even_ok": false,
                 "passes_hard_acceptance": true,
                 "rejection_reason": null,
                 "is_accepted_verified_win": false,
-                "verdict": "unpriced_what_if_weak",
+                "verdict": "unpriced_what_if_promising",
                 "is_verified_affordable_win": false,
-                "composite_gain_pct": 0.0,
+                "composite_gain_pct": 1.939,
                 "effective_net_cost_div": null,
-                "marginal_break_even_div": 0.0,
+                "marginal_break_even_div": 1.939,
                 "absolute_purchase_cap_div": 15.0,
-                "explanation": "UNPRICED WHAT-IF (excluded from verified affordable wins): +0.00% composite gain justifies marginal net cost <= 0.00 Div (credit 0.00 Div, absolute cap 15.00 Div)."
+                "explanation": "UNPRICED WHAT-IF (excluded from verified affordable wins): +1.94% composite gain justifies marginal net cost <= 1.94 Div (credit 0.00 Div, absolute cap 15.00 Div)."
               },
               "opportunity_cost": "26 in [20, 30] (pos 0.60).",
               "why_not_promoted": "unpriced_what_if (no verified market median in committed snapshot)"
@@ -18858,19 +19511,19 @@
                 "unsupported_effects": []
               },
               "adapted_changes": {},
-              "score_delta": 4.9596,
-              "boss_dps_delta_pct": 3.34,
-              "clear_dps_delta_pct": 3.0,
+              "score_delta": 4.763,
+              "boss_dps_delta_pct": 3.23,
+              "clear_dps_delta_pct": 2.93,
               "pool_delta_pct": 0.0,
               "ele_mh_pen_delta_pct": 0.0,
-              "pool_after": 6837,
-              "pob_default_total_ehp_est_after": 22798.25,
-              "phys_mh_after": 7029,
-              "ele_mh_pen_after": 25105,
-              "chaos_mh_after": 18865,
-              "boss_dps_after": 2827667,
-              "clear_dps_after": 1180301,
-              "score_after": 548.7767,
+              "pool_after": 6991,
+              "pob_default_total_ehp_est_after": 23289.08,
+              "phys_mh_after": 7183,
+              "ele_mh_pen_after": 25655,
+              "chaos_mh_after": 19173,
+              "boss_dps_after": 2085334,
+              "clear_dps_after": 1095823,
+              "score_after": 515.069,
               "boss_leech_mps_before": 0.0,
               "boss_leech_mps_after": 0.0,
               "sa_cost_before": 50,
@@ -18884,11 +19537,11 @@
                 "is_accepted_verified_win": false,
                 "verdict": "unpriced_what_if_promising",
                 "is_verified_affordable_win": false,
-                "composite_gain_pct": 3.223,
+                "composite_gain_pct": 3.123,
                 "effective_net_cost_div": null,
-                "marginal_break_even_div": 3.223,
+                "marginal_break_even_div": 3.123,
                 "absolute_purchase_cap_div": 15.0,
-                "explanation": "UNPRICED WHAT-IF (excluded from verified affordable wins): +3.22% composite gain justifies marginal net cost <= 3.22 Div (credit 0.00 Div, absolute cap 15.00 Div)."
+                "explanation": "UNPRICED WHAT-IF (excluded from verified affordable wins): +3.12% composite gain justifies marginal net cost <= 3.12 Div (credit 0.00 Div, absolute cap 15.00 Div)."
               },
               "opportunity_cost": "18% in [15, 20] (pos 0.60).",
               "why_not_promoted": "unpriced_what_if (no verified market median in committed snapshot)"
@@ -18935,19 +19588,19 @@
                 "unsupported_effects": []
               },
               "adapted_changes": {},
-              "score_delta": 2.2804,
-              "boss_dps_delta_pct": 0.98,
-              "clear_dps_delta_pct": 2.25,
+              "score_delta": 3.2282,
+              "boss_dps_delta_pct": 1.98,
+              "clear_dps_delta_pct": 2.28,
               "pool_delta_pct": 0.0,
               "ele_mh_pen_delta_pct": 0.0,
-              "pool_after": 6837,
-              "pob_default_total_ehp_est_after": 22798.25,
-              "phys_mh_after": 7029,
-              "ele_mh_pen_after": 25105,
-              "chaos_mh_after": 18865,
-              "boss_dps_after": 2762956,
-              "clear_dps_after": 1171658,
-              "score_after": 546.0975,
+              "pool_after": 6991,
+              "pob_default_total_ehp_est_after": 23289.08,
+              "phys_mh_after": 7183,
+              "ele_mh_pen_after": 25655,
+              "chaos_mh_after": 19173,
+              "boss_dps_after": 2060231,
+              "clear_dps_after": 1088926,
+              "score_after": 513.5342,
               "boss_leech_mps_before": 0.0,
               "boss_leech_mps_after": 0.0,
               "sa_cost_before": 50,
@@ -18961,11 +19614,11 @@
                 "is_accepted_verified_win": false,
                 "verdict": "unpriced_what_if_promising",
                 "is_verified_affordable_win": false,
-                "composite_gain_pct": 1.422,
+                "composite_gain_pct": 2.089,
                 "effective_net_cost_div": null,
-                "marginal_break_even_div": 1.422,
+                "marginal_break_even_div": 2.089,
                 "absolute_purchase_cap_div": 15.0,
-                "explanation": "UNPRICED WHAT-IF (excluded from verified affordable wins): +1.42% composite gain justifies marginal net cost <= 1.42 Div (credit 0.00 Div, absolute cap 15.00 Div)."
+                "explanation": "UNPRICED WHAT-IF (excluded from verified affordable wins): +2.09% composite gain justifies marginal net cost <= 2.09 Div (credit 0.00 Div, absolute cap 15.00 Div)."
               },
               "opportunity_cost": "5% in [4, 6] (pos 0.50).",
               "why_not_promoted": "unpriced_what_if (no verified market median in committed snapshot)"
@@ -19408,13 +20061,13 @@
           "winner_supports": [
             "Efficiency II",
             "Close Combat II",
-            "Vorana's Siege",
+            "Overabundance II",
             "Elemental Armament II",
             "Crescendo II"
           ],
-          "winner_score": 543.817,
-          "winner_effective_area_mult": 1.61,
-          "winner_relative_radius_mult": 1.269,
+          "winner_score": 510.306,
+          "winner_effective_area_mult": 1.26,
+          "winner_relative_radius_mult": 1.122,
           "winner_move_speed_pct": 31.0,
           "candidates": [
             {
@@ -19428,6 +20081,7 @@
               ],
               "valid": true,
               "uses_concentrated_area": false,
+              "uses_expensive_lineage": false,
               "coverage_policy": "coverage_preserving_mapping_default",
               "effective_area_mult": 1.26,
               "relative_radius_mult": 1.122,
@@ -19437,11 +20091,71 @@
               "exact_suffix_oom": 0,
               "adapted_suffix": "helm_ruin",
               "passes_hard_acceptance": true,
-              "score": 535.918,
-              "score_delta": -7.899,
-              "boss_dps": 2412792,
-              "clear_dps": 1228495,
-              "pool": 6837,
+              "score": 510.306,
+              "score_delta": 0.0,
+              "boss_dps": 2020159,
+              "clear_dps": 1064613,
+              "pool": 6991,
+              "sa_cost": 50.0,
+              "oom_events": 0,
+              "sustain_ok": true
+            },
+            {
+              "name": "cov_eff2_rapid2_cresc2",
+              "supports": [
+                "Efficiency II",
+                "Close Combat II",
+                "Elemental Armament II",
+                "Rapid Attacks II",
+                "Crescendo II"
+              ],
+              "valid": true,
+              "uses_concentrated_area": false,
+              "uses_expensive_lineage": false,
+              "coverage_policy": "coverage_preserving_mapping_default",
+              "effective_area_mult": 1.26,
+              "relative_radius_mult": 1.122,
+              "move_speed_pct": 31.0,
+              "moving_boss_miss_risk": "low (full/expanded coverage)",
+              "exact_suffix_ok": true,
+              "exact_suffix_oom": 0,
+              "adapted_suffix": "helm_ruin",
+              "passes_hard_acceptance": true,
+              "score": 503.619,
+              "score_delta": -6.687,
+              "boss_dps": 2005216,
+              "clear_dps": 963227,
+              "pool": 6991,
+              "sa_cost": 50.0,
+              "oom_events": 0,
+              "sustain_ok": true
+            },
+            {
+              "name": "cov_eff2_over2_acresc",
+              "supports": [
+                "Efficiency II",
+                "Close Combat II",
+                "Elemental Armament II",
+                "Overabundance II",
+                "Ancestral Crescendo"
+              ],
+              "valid": true,
+              "uses_concentrated_area": false,
+              "uses_expensive_lineage": false,
+              "coverage_policy": "coverage_preserving_mapping_default",
+              "effective_area_mult": 1.26,
+              "relative_radius_mult": 1.122,
+              "move_speed_pct": 31.0,
+              "moving_boss_miss_risk": "low (full/expanded coverage)",
+              "exact_suffix_ok": true,
+              "exact_suffix_oom": 0,
+              "adapted_suffix": "helm_ruin",
+              "passes_hard_acceptance": true,
+              "score": 484.16,
+              "score_delta": -26.146,
+              "boss_dps": 2028385,
+              "clear_dps": 677978,
+              "pool": 6991,
               "sa_cost": 50.0,
               "oom_events": 0,
               "sustain_ok": true
@@ -19457,22 +20171,23 @@
               ],
               "valid": true,
               "uses_concentrated_area": false,
+              "uses_expensive_lineage": false,
               "coverage_policy": "coverage_preserving_mapping_default",
               "effective_area_mult": 1.26,
               "relative_radius_mult": 1.122,
               "move_speed_pct": 31.0,
               "moving_boss_miss_risk": "low (full/expanded coverage)",
               "exact_suffix_ok": false,
-              "exact_suffix_oom": 1601,
-              "adapted_suffix": "mana_leech_ring",
+              "exact_suffix_oom": 1626,
+              "adapted_suffix": "helm_crit_leech",
               "passes_hard_acceptance": false,
-              "score": -6264.181,
-              "score_delta": -6807.999,
-              "boss_dps": 1624658,
-              "clear_dps": 998569,
-              "pool": 6882,
+              "score": -5409.118,
+              "score_delta": -5919.424,
+              "boss_dps": 1010415,
+              "clear_dps": 983282,
+              "pool": 7037,
               "sa_cost": 82.0,
-              "oom_events": 1340,
+              "oom_events": 1160,
               "sustain_ok": false
             },
             {
@@ -19486,22 +20201,23 @@
               ],
               "valid": true,
               "uses_concentrated_area": true,
+              "uses_expensive_lineage": false,
               "coverage_policy": "optional_stationary_boss_swap_only",
               "effective_area_mult": 0.63,
               "relative_radius_mult": 0.794,
               "move_speed_pct": 31.0,
               "moving_boss_miss_risk": "elevated (50% less Area / ~0.71x radius shrinks SA & Shade Dash strips)",
               "exact_suffix_ok": false,
-              "exact_suffix_oom": 1601,
+              "exact_suffix_oom": 1626,
               "adapted_suffix": "helm_crit_leech",
               "passes_hard_acceptance": false,
-              "score": -6181.934,
-              "score_delta": -6725.751,
-              "boss_dps": 1678503,
-              "clear_dps": 984827,
-              "pool": 6882,
+              "score": -4962.696,
+              "score_delta": -5473.002,
+              "boss_dps": 1119961,
+              "clear_dps": 859311,
+              "pool": 7037,
               "sa_cost": 82.0,
-              "oom_events": 1324,
+              "oom_events": 1071,
               "sustain_ok": false
             },
             {
@@ -19515,22 +20231,23 @@
               ],
               "valid": true,
               "uses_concentrated_area": true,
+              "uses_expensive_lineage": false,
               "coverage_policy": "optional_stationary_boss_swap_only",
               "effective_area_mult": 0.63,
               "relative_radius_mult": 0.794,
               "move_speed_pct": 31.0,
               "moving_boss_miss_risk": "elevated (50% less Area / ~0.71x radius shrinks SA & Shade Dash strips)",
               "exact_suffix_ok": false,
-              "exact_suffix_oom": 1499,
+              "exact_suffix_oom": 1436,
               "adapted_suffix": "balanced",
               "passes_hard_acceptance": false,
-              "score": -4959.265,
-              "score_delta": -5503.083,
-              "boss_dps": 1132537,
-              "clear_dps": 895249,
-              "pool": 6882,
+              "score": -4986.946,
+              "score_delta": -5497.252,
+              "boss_dps": 962694,
+              "clear_dps": 783053,
+              "pool": 7037,
               "sa_cost": 99.0,
-              "oom_events": 1071,
+              "oom_events": 1072,
               "sustain_ok": false
             },
             {
@@ -19544,6 +20261,7 @@
               ],
               "valid": true,
               "uses_concentrated_area": true,
+              "uses_expensive_lineage": false,
               "coverage_policy": "optional_stationary_boss_swap_only",
               "effective_area_mult": 0.63,
               "relative_radius_mult": 0.794,
@@ -19553,11 +20271,11 @@
               "exact_suffix_oom": 0,
               "adapted_suffix": "helm_ruin",
               "passes_hard_acceptance": true,
-              "score": 540.948,
-              "score_delta": -2.869,
-              "boss_dps": 2839657,
-              "clear_dps": 1029224,
-              "pool": 6837,
+              "score": 515.326,
+              "score_delta": 5.02,
+              "boss_dps": 2376641,
+              "clear_dps": 892209,
+              "pool": 6991,
               "sa_cost": 50.0,
               "oom_events": 0,
               "sustain_ok": true
@@ -19573,6 +20291,7 @@
               ],
               "valid": true,
               "uses_concentrated_area": true,
+              "uses_expensive_lineage": false,
               "coverage_policy": "optional_stationary_boss_swap_only",
               "effective_area_mult": 0.63,
               "relative_radius_mult": 0.794,
@@ -19582,11 +20301,11 @@
               "exact_suffix_oom": 0,
               "adapted_suffix": "helm_ruin",
               "passes_hard_acceptance": true,
-              "score": 529.604,
-              "score_delta": -14.213,
-              "boss_dps": 3085877,
-              "clear_dps": 740840,
-              "pool": 6837,
+              "score": 504.589,
+              "score_delta": -5.717,
+              "boss_dps": 2593008,
+              "clear_dps": 642252,
+              "pool": 6991,
               "sa_cost": 41.0,
               "oom_events": 0,
               "sustain_ok": true
@@ -19602,6 +20321,7 @@
               ],
               "valid": true,
               "uses_concentrated_area": true,
+              "uses_expensive_lineage": false,
               "coverage_policy": "optional_stationary_boss_swap_only",
               "effective_area_mult": 0.63,
               "relative_radius_mult": 0.794,
@@ -19611,11 +20331,11 @@
               "exact_suffix_oom": 0,
               "adapted_suffix": "helm_ruin",
               "passes_hard_acceptance": true,
-              "score": 517.427,
-              "score_delta": -26.39,
-              "boss_dps": 2891579,
-              "clear_dps": 669024,
-              "pool": 6837,
+              "score": 493.564,
+              "score_delta": -16.742,
+              "boss_dps": 2444852,
+              "clear_dps": 584313,
+              "pool": 6991,
               "sa_cost": 41.0,
               "oom_events": 0,
               "sustain_ok": true
@@ -19631,7 +20351,8 @@
               ],
               "valid": true,
               "uses_concentrated_area": false,
-              "coverage_policy": "coverage_preserving_mapping_default",
+              "uses_expensive_lineage": true,
+              "coverage_policy": "premium_lineage_alternative",
               "effective_area_mult": 1.61,
               "relative_radius_mult": 1.269,
               "move_speed_pct": 31.0,
@@ -19640,11 +20361,11 @@
               "exact_suffix_oom": 0,
               "adapted_suffix": "helm_ruin",
               "passes_hard_acceptance": true,
-              "score": 543.817,
-              "score_delta": 0.0,
-              "boss_dps": 2736246,
-              "clear_dps": 1145877,
-              "pool": 6837,
+              "score": 517.88,
+              "score_delta": 7.574,
+              "boss_dps": 2289924,
+              "clear_dps": 989056,
+              "pool": 6991,
               "sa_cost": 50.0,
               "oom_events": 0,
               "sustain_ok": true
@@ -19660,7 +20381,8 @@
               ],
               "valid": true,
               "uses_concentrated_area": false,
-              "coverage_policy": "coverage_preserving_mapping_default",
+              "uses_expensive_lineage": true,
+              "coverage_policy": "premium_lineage_alternative",
               "effective_area_mult": 1.61,
               "relative_radius_mult": 1.269,
               "move_speed_pct": 31.0,
@@ -19669,11 +20391,11 @@
               "exact_suffix_oom": 0,
               "adapted_suffix": "helm_ruin",
               "passes_hard_acceptance": true,
-              "score": 532.192,
-              "score_delta": -11.626,
-              "boss_dps": 2971966,
-              "clear_dps": 824293,
-              "pool": 6837,
+              "score": 506.841,
+              "score_delta": -3.465,
+              "boss_dps": 2499377,
+              "clear_dps": 710388,
+              "pool": 6991,
               "sa_cost": 41.0,
               "oom_events": 0,
               "sustain_ok": true
@@ -19686,11 +20408,11 @@
         },
         "pool_limited_sensitivity": {
           "production_pool_floor": 6800,
-          "winner_pool": 6837,
-          "winner_pob_default_total_ehp_est": 22798.25,
-          "winner_phys_mh": 7029,
-          "winner_ele_mh_pinnacle_pen": 25105,
-          "winner_score": 543.817,
+          "winner_pool": 6991,
+          "winner_pob_default_total_ehp_est": 23289.08,
+          "winner_phys_mh": 7183,
+          "winner_ele_mh_pinnacle_pen": 25655,
+          "winner_score": 510.306,
           "phase_a_pool_only_count": 701,
           "top_alternatives": [
             {
@@ -19710,7 +20432,7 @@
               "boss_dps": 2666743,
               "clear_dps": 1098513,
               "score": 537.8616,
-              "score_delta_vs_winner": -5.956,
+              "score_delta_vs_winner": 27.556,
               "sustain_ok": true
             },
             {
@@ -19730,7 +20452,7 @@
               "boss_dps": 1642146,
               "clear_dps": 712910,
               "score": 467.089,
-              "score_delta_vs_winner": -76.728,
+              "score_delta_vs_winner": -43.217,
               "sustain_ok": true
             },
             {
@@ -19750,7 +20472,7 @@
               "boss_dps": 1634476,
               "clear_dps": 712143,
               "score": 466.585,
-              "score_delta_vs_winner": -77.232,
+              "score_delta_vs_winner": -43.721,
               "sustain_ok": true
             },
             {
@@ -19770,13 +20492,334 @@
               "boss_dps": 1724016,
               "clear_dps": 605261,
               "score": 462.23,
-              "score_delta_vs_winner": -81.587,
+              "score_delta_vs_winner": -48.076,
               "sustain_ok": true
             }
           ],
           "note": "Diagnostic context ONLY: otherwise-legal (0 OOM, passes sim EHP floor & res/attrs) candidates rejected strictly for pool < production POOL_FLOORS. Production winners keep all hard pool & max-hit safeguards."
         },
-        "limitations": "Bounded deterministic coordinate + local branch-swap search (max 64 round-robin generated SA support combos per style incl. Concentrated Area & Embitter + post-jewel/pre-freeze benchmark & 1-swap co-optimization, 9 endgame dagger bases, 7 suffix/leech/regen profiles, 6 rune profiles, 17 anoints, 9 jewel families); special-currency & Vaal unique variants integrated via core.special_variants using committed 2026-12-16 market snapshot only (0 live price queries; unmodeled mechanics & Winter's Bite Impale/Mana Remnants isolated separately)."
+        "limitations": "Bounded deterministic coordinate + local branch-swap search (max 64 round-robin generated SA support combos per style incl. Concentrated Area & Embitter + post-jewel/pre-freeze benchmark & 1-swap co-optimization, 9 endgame dagger bases, 7 suffix/leech/regen profiles, 6 rune profiles, 17 anoints, 9 jewel families); special-currency & Vaal unique variants integrated via core.special_variants using committed 2026-12-16 market snapshot only (0 live price queries; unmodeled mechanics & Winter's Bite Impale/Mana Remnants isolated separately).",
+        "premium_alternatives": [
+          {
+            "name": "late_plus_voranas_siege",
+            "description": "Replace Overabundance II with Vorana's Siege (+17.55 Div verified Lineage Support) on 25 Div Late base",
+            "incremental_verified_div": 17.53,
+            "known_total_div": 31.07,
+            "excluded_reason": "Known cost (31.07 Div) alone exceeds 25 Div whole-build Late target before counting 10 rare gear pieces",
+            "boss_dps": 2289924,
+            "clear_dps": 989056,
+            "pool": 6991,
+            "score": 517.88,
+            "passes_hard_acceptance": true
+          },
+          {
+            "name": "late_plus_heart_of_the_well",
+            "description": "Replace 4th 3-mod Rare Sapphire (1.37D) with Heart of the Well (55.75D modeled; +54.38D net)",
+            "incremental_modeled_div": 54.38,
+            "known_total_div": 67.92,
+            "excluded_reason": "Known cost (67.92 Div) exceeds 25 Div whole-build Late target before counting 10 rare gear pieces",
+            "boss_dps": 2335929,
+            "clear_dps": 1225447,
+            "pool": 6790,
+            "score": 532.657,
+            "passes_hard_acceptance": false
+          },
+          {
+            "name": "late_plus_her_declaration",
+            "description": "Add Her Declaration Lineage Support on Ghost Dance (+43.25 Div verified)",
+            "incremental_verified_div": 43.25,
+            "known_total_div": 56.79,
+            "excluded_reason": "Known cost (56.79 Div) exceeds 25 Div whole-build Late target before counting 10 rare gear pieces",
+            "boss_dps": 2080424,
+            "clear_dps": 1064613,
+            "pool": 6991,
+            "score": 513.109,
+            "passes_hard_acceptance": true
+          },
+          {
+            "name": "late_full_premium_pre_budget",
+            "description": "Pre-budget Late (Heart of the Well + Her Declaration + Vorana's Siege + 3x Perfect Iron + 7x Lv20 gems)",
+            "known_total_div": 142.18,
+            "excluded_reason": "Known cost (142.18 Div) far exceeds 25 Div whole-build Late target before counting 10 rare gear pieces",
+            "boss_dps": 2736246,
+            "clear_dps": 1141308,
+            "ee_clear_dps": 55610,
+            "pool": 6837,
+            "score": 543.576,
+            "passes_hard_acceptance": true
+          }
+        ],
+        "whole_build_budget_audit": {
+          "tier": "late",
+          "snapshot_league": "Conquerors of Wraeclast",
+          "snapshot_date": "2026-12-16",
+          "target_whole_build_div": 25.0,
+          "min_unknown_headroom_div": 10.0,
+          "verified_total_div": 8.0796,
+          "modeled_total_div": 5.48,
+          "known_total_div": 13.5596,
+          "remaining_headroom_for_unknown_div": 11.4404,
+          "unknown_slot_count": 12,
+          "passes_whole_build_budget_gate": true,
+          "budget_gate_reason": "PASS: known (13.56 Div = 8.08 verified + 5.48 modeled) leaves 11.44 Div headroom (>= 10.00 Div reserve) for 12 unpriced slots inside 25 Div target",
+          "uncertainty_notes": [
+            "12 equipped slots/items have no verified exchange/unique market quote (rare equipment pieces, magic flasks, charms) and are NOT treated as 0 Div."
+          ],
+          "verified_items": [
+            {
+              "category": "augment",
+              "name": "Weapon1: Saqawal's Rune of the Sky",
+              "qty": 1,
+              "unit_div": 0.06065,
+              "total_div": 0.06065,
+              "source": "poe.ninja:Runes (2026-12-16)"
+            },
+            {
+              "category": "augment",
+              "name": "Offhand1: Fenumus' Rune of Agony",
+              "qty": 1,
+              "unit_div": 0.04259,
+              "total_div": 0.04259,
+              "source": "poe.ninja:Runes (2026-12-16)"
+            },
+            {
+              "category": "augment",
+              "name": "BodyArmour1: Greater Iron Rune",
+              "qty": 1,
+              "unit_div": 0.04715,
+              "total_div": 0.04715,
+              "source": "poe.ninja:Runes (2026-12-16)"
+            },
+            {
+              "category": "augment",
+              "name": "BodyArmour1: Greater Iron Rune",
+              "qty": 1,
+              "unit_div": 0.04715,
+              "total_div": 0.04715,
+              "source": "poe.ninja:Runes (2026-12-16)"
+            },
+            {
+              "category": "augment",
+              "name": "Helm1: Greater Iron Rune",
+              "qty": 1,
+              "unit_div": 0.04715,
+              "total_div": 0.04715,
+              "source": "poe.ninja:Runes (2026-12-16)"
+            },
+            {
+              "category": "augment",
+              "name": "Gloves1: Rune of Renown",
+              "qty": 1,
+              "unit_div": 0.1408,
+              "total_div": 0.1408,
+              "source": "poe.ninja:Runes (2026-12-16)"
+            },
+            {
+              "category": "augment",
+              "name": "Boots1: Farrul's Rune of the Chase",
+              "qty": 1,
+              "unit_div": 0.2162,
+              "total_div": 0.2162,
+              "source": "poe.ninja:Runes (2026-12-16)"
+            },
+            {
+              "category": "anoint",
+              "name": "Celestial Concoction [Concentrated Liquid Fear(0.958D) + Liquid Disgust(0.103D) + Liquid Paranoia(0.067D)]",
+              "qty": 1,
+              "unit_div": 1.12774,
+              "total_div": 1.12774,
+              "source": "poe.ninja:Delirium + tree-1.0.0.json"
+            },
+            {
+              "category": "flask",
+              "name": "Lavianga's Spirits (20% Quality)",
+              "qty": 1,
+              "unit_div": 1.7,
+              "total_div": 1.7,
+              "source": "poe.ninja:UniqueOverview (2026-12-16)"
+            },
+            {
+              "category": "gem_host",
+              "name": "Shadow Assault (Lv20/20Q -> Uncut Skill Gem (Level 20))",
+              "qty": 1,
+              "unit_div": 2.26,
+              "total_div": 2.26,
+              "source": "poe.ninja:UncutGems (2026-12-16)"
+            },
+            {
+              "category": "gem_sockets",
+              "name": "Perfect Jeweller's Orb (Shadow Assault, 5 supports)",
+              "qty": 1,
+              "unit_div": 0.816,
+              "total_div": 0.816,
+              "source": "poe.ninja:Currency (2026-12-16)"
+            },
+            {
+              "category": "gem_host",
+              "name": "Eclipse (Lv19/20Q -> Uncut Skill Gem (Level 19))",
+              "qty": 1,
+              "unit_div": 0.0974,
+              "total_div": 0.0974,
+              "source": "poe.ninja:UncutGems (2026-12-16)"
+            },
+            {
+              "category": "gem_host",
+              "name": "Shroud (Lv19/20Q -> Uncut Skill Gem (Level 19))",
+              "qty": 1,
+              "unit_div": 0.0974,
+              "total_div": 0.0974,
+              "source": "poe.ninja:UncutGems (2026-12-16)"
+            },
+            {
+              "category": "gem_sockets",
+              "name": "Greater Jeweller's Orb (Shroud, 4 supports)",
+              "qty": 1,
+              "unit_div": 0.02813,
+              "total_div": 0.02813,
+              "source": "poe.ninja:Currency (2026-12-16)"
+            },
+            {
+              "category": "gem_host",
+              "name": "Whispers of the Damned (Lv19/20Q -> Uncut Skill Gem (Level 19))",
+              "qty": 1,
+              "unit_div": 0.0974,
+              "total_div": 0.0974,
+              "source": "poe.ninja:UncutGems (2026-12-16)"
+            },
+            {
+              "category": "gem_host",
+              "name": "Grim Bargain (Lv19/20Q -> Uncut Spirit Gem (Level 19))",
+              "qty": 1,
+              "unit_div": 0.07299,
+              "total_div": 0.07299,
+              "source": "poe.ninja:UncutGems (2026-12-16)"
+            },
+            {
+              "category": "gem_host",
+              "name": "Ghost Dance (Lv19/20Q -> Uncut Spirit Gem (Level 19))",
+              "qty": 1,
+              "unit_div": 0.07299,
+              "total_div": 0.07299,
+              "source": "poe.ninja:UncutGems (2026-12-16)"
+            },
+            {
+              "category": "gem_host",
+              "name": "Elemental Conflux (Lv19/20Q -> Uncut Spirit Gem (Level 19))",
+              "qty": 1,
+              "unit_div": 0.07299,
+              "total_div": 0.07299,
+              "source": "poe.ninja:UncutGems (2026-12-16)"
+            },
+            {
+              "category": "gem_support",
+              "name": "Uncut Support Gem (Level 5)",
+              "qty": 21,
+              "unit_div": 0.02332,
+              "total_div": 0.48972,
+              "source": "poe.ninja:UncutGems (2026-12-16)"
+            },
+            {
+              "category": "gem_quality",
+              "name": "Gemcutter's Prism (5% Quality each)",
+              "qty": 28,
+              "unit_div": 0.01947,
+              "total_div": 0.54516,
+              "source": "poe.ninja:Currency (2026-12-16)"
+            }
+          ],
+          "modeled_items": [
+            {
+              "category": "jewel_modeled",
+              "socket_nid": "25809",
+              "family": "StandardRareJewel",
+              "total_div": 1.37,
+              "source": "core.jewel_engine.estimate_jewel_price_div"
+            },
+            {
+              "category": "jewel_modeled",
+              "socket_nid": "31683",
+              "family": "StandardRareJewel",
+              "total_div": 1.37,
+              "source": "core.jewel_engine.estimate_jewel_price_div"
+            },
+            {
+              "category": "jewel_modeled",
+              "socket_nid": "32671",
+              "family": "StandardRareJewel",
+              "total_div": 1.37,
+              "source": "core.jewel_engine.estimate_jewel_price_div"
+            },
+            {
+              "category": "jewel_modeled",
+              "socket_nid": "38296",
+              "family": "StandardRareJewel",
+              "total_div": 1.37,
+              "source": "core.jewel_engine.estimate_jewel_price_div"
+            }
+          ],
+          "unknown_items": [
+            {
+              "category": "gear_rare",
+              "name": "Weapon1: Rare Hexed Blade (ilvl 75)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "Offhand1: Rare Hexed Blade (ilvl 75)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "BodyArmour1: Rare Assassin Garb (ilvl 75)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "Helm1: Rare Ancestral Tiara (ilvl 80)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "Gloves1: Rare Secured Wraps (ilvl 80)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "Boots1: Rare Daggerfoot Shoes (ilvl 82)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "Amulet1: Rare Solar Amulet (ilvl 70)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "Ring1: Rare Prismatic Ring (ilvl 79)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "Ring2: Rare Amethyst Ring (ilvl 79)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "Belt1: Rare Heavy Belt (ilvl 74)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "flask",
+              "name": "Ultimate Life Flask (Magic)",
+              "reason": "magic flask not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "charm",
+              "name": "2x Magic Charms (Thawing + Staunching/Grounding)",
+              "reason": "magic charms not priced in exchange/unique snapshots"
+            }
+          ]
+        }
       },
       "chase": {
         "phase_a_stats": {
@@ -19789,7 +20832,7 @@
           }
         },
         "winner_tag": "best_nograce_5sock",
-        "winner_score": 712.0825,
+        "winner_score": 712.0107,
         "winner_sockets": 5,
         "winner_special_variant": null,
         "socket_count_comparison": {
@@ -19852,9 +20895,9 @@
             "passing_finalists": 5,
             "best_passing": {
               "tag": "best_nograce_5sock",
-              "score": 712.082,
+              "score": 712.011,
               "boss_dps": 8332788,
-              "clear_dps": 2549916,
+              "clear_dps": 2547019,
               "pool": 7069
             },
             "best_rejected": null
@@ -19972,9 +21015,9 @@
             "buff": "elemental_conflux",
             "n_sockets": 5,
             "status": "passing",
-            "score": 712.082,
+            "score": 712.011,
             "boss_dps": 8332788,
-            "clear_dps": 2549916,
+            "clear_dps": 2547019,
             "pool": 7069,
             "pob_default_total_ehp_est": 24639.75,
             "ele_mh_pen": 25852,
@@ -20623,9 +21666,9 @@
                 "extra_spirit_buff": "none",
                 "use_ghost_dance": false
               },
-              "score_delta": -56.5856,
+              "score_delta": -56.5946,
               "boss_dps_delta_pct": -28.08,
-              "clear_dps_delta_pct": -30.79,
+              "clear_dps_delta_pct": -30.8,
               "pool_delta_pct": -11.74,
               "ele_mh_pen_delta_pct": -11.45,
               "pool_after": 6239,
@@ -20634,8 +21677,8 @@
               "ele_mh_pen_after": 22892,
               "chaos_mh_after": 17089,
               "boss_dps_after": 5993219,
-              "clear_dps_after": 1764803,
-              "score_after": 655.4969,
+              "clear_dps_after": 1762515,
+              "score_after": 655.4161,
               "boss_leech_mps_before": 0.0,
               "boss_leech_mps_after": 2.35,
               "sa_cost_before": 47,
@@ -20649,11 +21692,11 @@
                 "is_accepted_verified_win": false,
                 "verdict": "rejected_hard_gate:below_pool_floor",
                 "is_verified_affordable_win": false,
-                "composite_gain_pct": -36.563,
+                "composite_gain_pct": -36.567,
                 "effective_net_cost_div": 3.0,
                 "marginal_break_even_div": 0.0,
                 "absolute_purchase_cap_div": 150.0,
-                "explanation": "REJECTED by hard stage gate (below_pool_floor); price-only check was: Verified Conquerors of Wraeclast (2026-12-16) median 3.00 Div [min=0.1269, p25=0.7817, p75=5.0, max=5.0] (n=4/4, medium conf) | absolute cap 150.00 Div (PASS) | net cost 3.00 Div (credit 0.00 Div) vs marginal break-even 0.00 Div (FAIL, +-36.56% composite gain)."
+                "explanation": "REJECTED by hard stage gate (below_pool_floor); price-only check was: Verified Conquerors of Wraeclast (2026-12-16) median 3.00 Div [min=0.1269, p25=0.7817, p75=5.0, max=5.0] (n=4/4, medium conf) | absolute cap 150.00 Div (PASS) | net cost 3.00 Div (credit 0.00 Div) vs marginal break-even 0.00 Div (FAIL, +-36.57% composite gain)."
               },
               "opportunity_cost": "Corrupts Hinekora's Sight (locks further modification; mutually exclusive with other Vaal enchants). Net cost 3.00 Div (credit 0.00 Div)."
             }
@@ -20873,8 +21916,8 @@
                 "removed_mod_name": "of Battle",
                 "valid": true,
                 "ok": true,
-                "score": 705.7977,
-                "score_delta": -6.2848,
+                "score": 705.7105,
+                "score_delta": -6.3002,
                 "boss_dps_delta_pct": -3.7,
                 "pool_delta_pct": 0.0,
                 "sustain_ok": true
@@ -20884,8 +21927,8 @@
                 "removed_mod_name": "of Ruin",
                 "valid": true,
                 "ok": true,
-                "score": 696.1197,
-                "score_delta": -15.9628,
+                "score": 696.0368,
+                "score_delta": -15.9739,
                 "boss_dps_delta_pct": -9.53,
                 "pool_delta_pct": 0.0,
                 "sustain_ok": true
@@ -20895,8 +21938,8 @@
                 "removed_mod_name": "Indomitable",
                 "valid": true,
                 "ok": false,
-                "score": 713.0832,
-                "score_delta": 1.0007,
+                "score": 713.0,
+                "score_delta": 0.9893,
                 "boss_dps_delta_pct": 1.15,
                 "pool_delta_pct": -8.02,
                 "sustain_ok": true
@@ -20963,8 +22006,8 @@
               "ele_mh_pen_after": 25852,
               "chaos_mh_after": 18719,
               "boss_dps_after": 8332788,
-              "clear_dps_after": 2549916,
-              "score_after": 712.0825,
+              "clear_dps_after": 2547019,
+              "score_after": 712.0107,
               "boss_leech_mps_before": 0.0,
               "boss_leech_mps_after": 2.67,
               "sa_cost_before": 47,
@@ -21025,9 +22068,9 @@
                 "unsupported_effects": []
               },
               "adapted_changes": {},
-              "score_delta": 1.0403,
+              "score_delta": 1.0349,
               "boss_dps_delta_pct": 0.81,
-              "clear_dps_delta_pct": 0.38,
+              "clear_dps_delta_pct": 0.37,
               "pool_delta_pct": 0.0,
               "ele_mh_pen_delta_pct": 0.0,
               "pool_after": 7069,
@@ -21036,8 +22079,8 @@
               "ele_mh_pen_after": 25852,
               "chaos_mh_after": 18719,
               "boss_dps_after": 8400639,
-              "clear_dps_after": 2559589,
-              "score_after": 713.1228,
+              "clear_dps_after": 2556459,
+              "score_after": 713.0456,
               "boss_leech_mps_before": 0.0,
               "boss_leech_mps_after": 0.0,
               "sa_cost_before": 47,
@@ -21051,11 +22094,11 @@
                 "is_accepted_verified_win": false,
                 "verdict": "unpriced_what_if_promising",
                 "is_verified_affordable_win": false,
-                "composite_gain_pct": 0.662,
+                "composite_gain_pct": 0.659,
                 "effective_net_cost_div": null,
-                "marginal_break_even_div": 5.296,
+                "marginal_break_even_div": 5.272,
                 "absolute_purchase_cap_div": 150.0,
-                "explanation": "UNPRICED WHAT-IF (excluded from verified affordable wins): +0.66% composite gain justifies marginal net cost <= 5.30 Div (credit 0.00 Div, absolute cap 150.00 Div)."
+                "explanation": "UNPRICED WHAT-IF (excluded from verified affordable wins): +0.66% composite gain justifies marginal net cost <= 5.27 Div (credit 0.00 Div, absolute cap 150.00 Div)."
               },
               "opportunity_cost": "Unpriced what-if (rare base dependent).",
               "why_not_promoted": "unpriced_what_if (no verified market median in committed snapshot)"
@@ -21107,8 +22150,8 @@
               "ele_mh_pen_after": 26206,
               "chaos_mh_after": 18917,
               "boss_dps_after": 8333346,
-              "clear_dps_after": 2549916,
-              "score_after": 712.1087,
+              "clear_dps_after": 2547019,
+              "score_after": 712.0369,
               "boss_leech_mps_before": 0.0,
               "boss_leech_mps_after": 0.0,
               "sa_cost_before": 47,
@@ -21280,7 +22323,7 @@
                 "removed_mod_name": "of Dueling",
                 "valid": true,
                 "ok": true,
-                "score": 712.0825,
+                "score": 712.0107,
                 "score_delta": 0.0,
                 "boss_dps_delta_pct": 0.0,
                 "pool_delta_pct": 0.0,
@@ -21291,8 +22334,8 @@
                 "removed_mod_name": "of Renown",
                 "valid": true,
                 "ok": true,
-                "score": 696.4842,
-                "score_delta": -15.5983,
+                "score": 696.4126,
+                "score_delta": -15.5981,
                 "boss_dps_delta_pct": -10.12,
                 "pool_delta_pct": 0.0,
                 "sustain_ok": true
@@ -21302,7 +22345,7 @@
                 "removed_mod_name": "Unreal",
                 "valid": true,
                 "ok": false,
-                "score": 712.0587,
+                "score": 711.9869,
                 "score_delta": -0.0238,
                 "boss_dps_delta_pct": -0.0,
                 "pool_delta_pct": -1.77,
@@ -21371,8 +22414,8 @@
               "ele_mh_pen_after": 25852,
               "chaos_mh_after": 18719,
               "boss_dps_after": 8332788,
-              "clear_dps_after": 2549916,
-              "score_after": 712.0825,
+              "clear_dps_after": 2547019,
+              "score_after": 712.0107,
               "boss_leech_mps_before": 0.0,
               "boss_leech_mps_after": 0.0,
               "sa_cost_before": 47,
@@ -21432,8 +22475,8 @@
                 "removed_mod_name": "of Calamity",
                 "valid": true,
                 "ok": true,
-                "score": 697.265,
-                "score_delta": -14.8175,
+                "score": 697.1935,
+                "score_delta": -14.8172,
                 "boss_dps_delta_pct": -8.96,
                 "pool_delta_pct": 0.0,
                 "sustain_ok": true
@@ -21443,8 +22486,8 @@
                 "removed_mod_name": "Unassailable",
                 "valid": true,
                 "ok": false,
-                "score": 710.9882,
-                "score_delta": -1.0943,
+                "score": 710.9165,
+                "score_delta": -1.0942,
                 "boss_dps_delta_pct": 0.0,
                 "pool_delta_pct": -11.83,
                 "sustain_ok": true
@@ -21454,7 +22497,7 @@
                 "removed_mod_name": "Dazzling",
                 "valid": true,
                 "ok": false,
-                "score": 710.9612,
+                "score": 710.8894,
                 "score_delta": -1.1213,
                 "boss_dps_delta_pct": 0.0,
                 "pool_delta_pct": -12.04,
@@ -21520,8 +22563,8 @@
               "ele_mh_pen_after": 25852,
               "chaos_mh_after": 18719,
               "boss_dps_after": 8332788,
-              "clear_dps_after": 2549916,
-              "score_after": 712.0825,
+              "clear_dps_after": 2547019,
+              "score_after": 712.0107,
               "boss_leech_mps_before": 0.0,
               "boss_leech_mps_after": 0.0,
               "sa_cost_before": 47,
@@ -21597,8 +22640,8 @@
               "ele_mh_pen_after": 25852,
               "chaos_mh_after": 18719,
               "boss_dps_after": 8610159,
-              "clear_dps_after": 2632057,
-              "score_after": 717.3209,
+              "clear_dps_after": 2629066,
+              "score_after": 717.2491,
               "boss_leech_mps_before": 0.0,
               "boss_leech_mps_after": 0.0,
               "sa_cost_before": 47,
@@ -21663,7 +22706,7 @@
                 "unsupported_effects": []
               },
               "adapted_changes": {},
-              "score_delta": -46.1308,
+              "score_delta": -46.1309,
               "boss_dps_delta_pct": 2.45,
               "clear_dps_delta_pct": 2.36,
               "pool_delta_pct": 0.0,
@@ -21674,8 +22717,8 @@
               "ele_mh_pen_after": 25852,
               "chaos_mh_after": 18719,
               "boss_dps_after": 8537268,
-              "clear_dps_after": 2610113,
-              "score_after": 665.9517,
+              "clear_dps_after": 2607147,
+              "score_after": 665.8798,
               "boss_leech_mps_before": 0.0,
               "boss_leech_mps_after": 0.0,
               "sa_cost_before": 47,
@@ -22239,7 +23282,7 @@
             "Elemental Armament II",
             "Rigwald's Ferocity"
           ],
-          "winner_score": 712.082,
+          "winner_score": 712.011,
           "winner_effective_area_mult": 1.61,
           "winner_relative_radius_mult": 1.269,
           "winner_move_speed_pct": 79.5,
@@ -22255,6 +23298,7 @@
               ],
               "valid": true,
               "uses_concentrated_area": false,
+              "uses_expensive_lineage": false,
               "coverage_policy": "coverage_preserving_mapping_default",
               "effective_area_mult": 1.26,
               "relative_radius_mult": 1.122,
@@ -22265,12 +23309,72 @@
               "adapted_suffix": "mana_leech_gloves",
               "passes_hard_acceptance": false,
               "score": -15115.792,
-              "score_delta": -15827.875,
+              "score_delta": -15827.803,
               "boss_dps": 3255890,
               "clear_dps": 2150210,
               "pool": 7069,
               "sa_cost": 57.0,
               "oom_events": 3135,
+              "sustain_ok": false
+            },
+            {
+              "name": "cov_eff2_rapid2_cresc2",
+              "supports": [
+                "Efficiency II",
+                "Close Combat II",
+                "Elemental Armament II",
+                "Rapid Attacks II",
+                "Crescendo II"
+              ],
+              "valid": true,
+              "uses_concentrated_area": false,
+              "uses_expensive_lineage": false,
+              "coverage_policy": "coverage_preserving_mapping_default",
+              "effective_area_mult": 1.26,
+              "relative_radius_mult": 1.122,
+              "move_speed_pct": 79.5,
+              "moving_boss_miss_risk": "low (full/expanded coverage)",
+              "exact_suffix_ok": false,
+              "exact_suffix_oom": 4113,
+              "adapted_suffix": "mana_leech_gloves",
+              "passes_hard_acceptance": false,
+              "score": -19335.359,
+              "score_delta": -20047.37,
+              "boss_dps": 2966946,
+              "clear_dps": 1967615,
+              "pool": 7069,
+              "sa_cost": 57.0,
+              "oom_events": 3976,
+              "sustain_ok": false
+            },
+            {
+              "name": "cov_eff2_over2_acresc",
+              "supports": [
+                "Efficiency II",
+                "Close Combat II",
+                "Elemental Armament II",
+                "Overabundance II",
+                "Ancestral Crescendo"
+              ],
+              "valid": true,
+              "uses_concentrated_area": false,
+              "uses_expensive_lineage": false,
+              "coverage_policy": "coverage_preserving_mapping_default",
+              "effective_area_mult": 1.26,
+              "relative_radius_mult": 1.122,
+              "move_speed_pct": 79.5,
+              "moving_boss_miss_risk": "low (full/expanded coverage)",
+              "exact_suffix_ok": false,
+              "exact_suffix_oom": 2831,
+              "adapted_suffix": "mana_leech_gloves",
+              "passes_hard_acceptance": false,
+              "score": -10981.519,
+              "score_delta": -11693.53,
+              "boss_dps": 4147747,
+              "clear_dps": 1342591,
+              "pool": 7069,
+              "sa_cost": 57.0,
+              "oom_events": 2307,
               "sustain_ok": false
             },
             {
@@ -22284,6 +23388,7 @@
               ],
               "valid": true,
               "uses_concentrated_area": false,
+              "uses_expensive_lineage": false,
               "coverage_policy": "coverage_preserving_mapping_default",
               "effective_area_mult": 1.26,
               "relative_radius_mult": 1.122,
@@ -22294,7 +23399,7 @@
               "adapted_suffix": "balanced",
               "passes_hard_acceptance": false,
               "score": -7775.071,
-              "score_delta": -8487.153,
+              "score_delta": -8487.082,
               "boss_dps": 2652673,
               "clear_dps": 2348117,
               "pool": 7069,
@@ -22313,6 +23418,7 @@
               ],
               "valid": true,
               "uses_concentrated_area": true,
+              "uses_expensive_lineage": false,
               "coverage_policy": "optional_stationary_boss_swap_only",
               "effective_area_mult": 0.63,
               "relative_radius_mult": 0.794,
@@ -22323,7 +23429,7 @@
               "adapted_suffix": "balanced",
               "passes_hard_acceptance": false,
               "score": -7778.964,
-              "score_delta": -8491.046,
+              "score_delta": -8490.974,
               "boss_dps": 2874154,
               "clear_dps": 1950950,
               "pool": 7069,
@@ -22342,6 +23448,7 @@
               ],
               "valid": true,
               "uses_concentrated_area": true,
+              "uses_expensive_lineage": false,
               "coverage_policy": "optional_stationary_boss_swap_only",
               "effective_area_mult": 0.63,
               "relative_radius_mult": 0.794,
@@ -22352,7 +23459,7 @@
               "adapted_suffix": "mana_leech_gloves",
               "passes_hard_acceptance": false,
               "score": -7519.57,
-              "score_delta": -8231.653,
+              "score_delta": -8231.581,
               "boss_dps": 2664908,
               "clear_dps": 1453340,
               "pool": 7069,
@@ -22371,6 +23478,7 @@
               ],
               "valid": true,
               "uses_concentrated_area": true,
+              "uses_expensive_lineage": false,
               "coverage_policy": "optional_stationary_boss_swap_only",
               "effective_area_mult": 0.63,
               "relative_radius_mult": 0.794,
@@ -22381,7 +23489,7 @@
               "adapted_suffix": "mana_leech_gloves",
               "passes_hard_acceptance": false,
               "score": -15103.685,
-              "score_delta": -15815.767,
+              "score_delta": -15815.695,
               "boss_dps": 3748603,
               "clear_dps": 1786615,
               "pool": 7069,
@@ -22400,6 +23508,7 @@
               ],
               "valid": true,
               "uses_concentrated_area": true,
+              "uses_expensive_lineage": false,
               "coverage_policy": "optional_stationary_boss_swap_only",
               "effective_area_mult": 0.63,
               "relative_radius_mult": 0.794,
@@ -22410,7 +23519,7 @@
               "adapted_suffix": "balanced",
               "passes_hard_acceptance": true,
               "score": 688.931,
-              "score_delta": -23.152,
+              "score_delta": -23.08,
               "boss_dps": 9247053,
               "clear_dps": 1493757,
               "pool": 7069,
@@ -22429,6 +23538,7 @@
               ],
               "valid": true,
               "uses_concentrated_area": true,
+              "uses_expensive_lineage": false,
               "coverage_policy": "optional_stationary_boss_swap_only",
               "effective_area_mult": 0.63,
               "relative_radius_mult": 0.794,
@@ -22439,7 +23549,7 @@
               "adapted_suffix": "balanced",
               "passes_hard_acceptance": true,
               "score": 670.4,
-              "score_delta": -41.682,
+              "score_delta": -41.611,
               "boss_dps": 8385011,
               "clear_dps": 1293860,
               "pool": 7069,
@@ -22458,6 +23568,7 @@
               ],
               "valid": true,
               "uses_concentrated_area": false,
+              "uses_expensive_lineage": true,
               "coverage_policy": "coverage_preserving_mapping_default",
               "effective_area_mult": 1.61,
               "relative_radius_mult": 1.269,
@@ -22467,10 +23578,10 @@
               "exact_suffix_oom": 3457,
               "adapted_suffix": "mana_leech_gloves",
               "passes_hard_acceptance": false,
-              "score": -15100.735,
-              "score_delta": -15812.818,
+              "score": -15100.815,
+              "score_delta": -15812.826,
               "boss_dps": 3602703,
-              "clear_dps": 1992475,
+              "clear_dps": 1989920,
               "pool": 7069,
               "sa_cost": 57.0,
               "oom_events": 3133,
@@ -22487,6 +23598,7 @@
               ],
               "valid": true,
               "uses_concentrated_area": false,
+              "uses_expensive_lineage": true,
               "coverage_policy": "coverage_preserving_mapping_default",
               "effective_area_mult": 1.61,
               "relative_radius_mult": 1.269,
@@ -22496,10 +23608,10 @@
               "exact_suffix_oom": 0,
               "adapted_suffix": "balanced",
               "passes_hard_acceptance": true,
-              "score": 691.775,
-              "score_delta": -20.308,
+              "score": 691.647,
+              "score_delta": -20.363,
               "boss_dps": 8889280,
-              "clear_dps": 1665439,
+              "clear_dps": 1662029,
               "pool": 7069,
               "sa_cost": 47.0,
               "oom_events": 0,
@@ -22516,6 +23628,7 @@
               ],
               "valid": true,
               "uses_concentrated_area": false,
+              "uses_expensive_lineage": true,
               "coverage_policy": "coverage_preserving_mapping_default",
               "effective_area_mult": 1.61,
               "relative_radius_mult": 1.269,
@@ -22525,10 +23638,10 @@
               "exact_suffix_oom": 0,
               "adapted_suffix": "balanced",
               "passes_hard_acceptance": true,
-              "score": 712.082,
+              "score": 712.011,
               "score_delta": 0.0,
               "boss_dps": 8332788,
-              "clear_dps": 2549916,
+              "clear_dps": 2547019,
               "pool": 7069,
               "sa_cost": 47.0,
               "oom_events": 0,
@@ -22545,6 +23658,7 @@
               ],
               "valid": true,
               "uses_concentrated_area": true,
+              "uses_expensive_lineage": true,
               "coverage_policy": "optional_stationary_boss_swap_only",
               "effective_area_mult": 0.63,
               "relative_radius_mult": 0.794,
@@ -22555,7 +23669,7 @@
               "adapted_suffix": "balanced",
               "passes_hard_acceptance": true,
               "score": 702.209,
-              "score_delta": -9.873,
+              "score_delta": -9.801,
               "boss_dps": 10062704,
               "clear_dps": 1616978,
               "pool": 7069,
@@ -22575,7 +23689,7 @@
           "winner_pob_default_total_ehp_est": 24639.75,
           "winner_phys_mh": 7239,
           "winner_ele_mh_pinnacle_pen": 25852,
-          "winner_score": 712.082,
+          "winner_score": 712.011,
           "phase_a_pool_only_count": 1012,
           "top_alternatives": [
             {
@@ -22595,7 +23709,7 @@
               "boss_dps": 5993219,
               "clear_dps": 1764803,
               "score": 655.4969,
-              "score_delta_vs_winner": -56.586,
+              "score_delta_vs_winner": -56.514,
               "sustain_ok": true
             },
             {
@@ -22615,18 +23729,343 @@
               "boss_dps": 4674439,
               "clear_dps": 958471,
               "score": 594.277,
-              "score_delta_vs_winner": -117.805,
+              "score_delta_vs_winner": -117.734,
               "sustain_ok": true
             }
           ],
           "note": "Diagnostic context ONLY: otherwise-legal (0 OOM, passes sim EHP floor & res/attrs) candidates rejected strictly for pool < production POOL_FLOORS. Production winners keep all hard pool & max-hit safeguards."
         },
-        "limitations": "Bounded deterministic coordinate + local branch-swap search (max 64 round-robin generated SA support combos per style incl. Concentrated Area & Embitter + post-jewel/pre-freeze benchmark & 1-swap co-optimization, 9 endgame dagger bases, 7 suffix/leech/regen profiles, 6 rune profiles, 17 anoints, 9 jewel families); special-currency & Vaal unique variants integrated via core.special_variants using committed 2026-12-16 market snapshot only (0 live price queries; unmodeled mechanics & Winter's Bite Impale/Mana Remnants isolated separately)."
+        "limitations": "Bounded deterministic coordinate + local branch-swap search (max 64 round-robin generated SA support combos per style incl. Concentrated Area & Embitter + post-jewel/pre-freeze benchmark & 1-swap co-optimization, 9 endgame dagger bases, 7 suffix/leech/regen profiles, 6 rune profiles, 17 anoints, 9 jewel families); special-currency & Vaal unique variants integrated via core.special_variants using committed 2026-12-16 market snapshot only (0 live price queries; unmodeled mechanics & Winter's Bite Impale/Mana Remnants isolated separately).",
+        "whole_build_budget_audit": {
+          "tier": "chase",
+          "snapshot_league": "Conquerors of Wraeclast",
+          "snapshot_date": "2026-12-16",
+          "target_whole_build_div": null,
+          "min_unknown_headroom_div": null,
+          "verified_total_div": 364.7319,
+          "modeled_total_div": 159.28,
+          "known_total_div": 524.0119,
+          "remaining_headroom_for_unknown_div": null,
+          "unknown_slot_count": 11,
+          "passes_whole_build_budget_gate": true,
+          "budget_gate_reason": "no hard whole-build cap configured for chase",
+          "uncertainty_notes": [
+            "Shadow Assault is Vaal-corrupted Lv21 (priced at Lv20 Uncut base; corruption premium unpriced).",
+            "Eclipse is Vaal-corrupted Lv21 (priced at Lv20 Uncut base; corruption premium unpriced).",
+            "Whispers of the Damned is Vaal-corrupted Lv21 (priced at Lv20 Uncut base; corruption premium unpriced).",
+            "Grim Bargain is Vaal-corrupted Lv21 (priced at Lv20 Uncut base; corruption premium unpriced).",
+            "11 equipped slots/items have no verified exchange/unique market quote (rare equipment pieces, magic flasks, charms) and are NOT treated as 0 Div."
+          ],
+          "verified_items": [
+            {
+              "category": "augment",
+              "name": "Weapon2: Saqawal's Rune of the Sky",
+              "qty": 1,
+              "unit_div": 0.06065,
+              "total_div": 0.06065,
+              "source": "poe.ninja:Runes (2026-12-16)"
+            },
+            {
+              "category": "augment",
+              "name": "Offhand2: Jiquani's Soul Core of Severing",
+              "qty": 1,
+              "unit_div": 1.71,
+              "total_div": 1.71,
+              "source": "poe.ninja:SoulCores (2026-12-16)"
+            },
+            {
+              "category": "augment",
+              "name": "BodyArmour1: Perfect Iron Rune",
+              "qty": 1,
+              "unit_div": 0.7738,
+              "total_div": 0.7738,
+              "source": "poe.ninja:Runes (2026-12-16)"
+            },
+            {
+              "category": "augment",
+              "name": "BodyArmour1: Perfect Iron Rune",
+              "qty": 1,
+              "unit_div": 0.7738,
+              "total_div": 0.7738,
+              "source": "poe.ninja:Runes (2026-12-16)"
+            },
+            {
+              "category": "augment",
+              "name": "Helm1: Perfect Iron Rune",
+              "qty": 1,
+              "unit_div": 0.7738,
+              "total_div": 0.7738,
+              "source": "poe.ninja:Runes (2026-12-16)"
+            },
+            {
+              "category": "augment",
+              "name": "Gloves1: Rune of Renown",
+              "qty": 1,
+              "unit_div": 0.1408,
+              "total_div": 0.1408,
+              "source": "poe.ninja:Runes (2026-12-16)"
+            },
+            {
+              "category": "augment",
+              "name": "Boots1: Farrul's Rune of the Chase",
+              "qty": 1,
+              "unit_div": 0.2162,
+              "total_div": 0.2162,
+              "source": "poe.ninja:Runes (2026-12-16)"
+            },
+            {
+              "category": "gear_unique",
+              "name": "Belt1: Mageblood",
+              "qty": 1,
+              "unit_div": 250.0,
+              "total_div": 250.0,
+              "source": "poe.ninja:UniqueOverview (2026-12-16)"
+            },
+            {
+              "category": "anoint",
+              "name": "Harness the Elements [Liquid Disgust(0.103D) + Liquid Disgust(0.103D) + Concentrated Liquid Isolation(8.760D)]",
+              "qty": 1,
+              "unit_div": 8.9652,
+              "total_div": 8.9652,
+              "source": "poe.ninja:Delirium + tree-1.0.0.json"
+            },
+            {
+              "category": "flask",
+              "name": "Lavianga's Spirits (20% Quality)",
+              "qty": 1,
+              "unit_div": 1.7,
+              "total_div": 1.7,
+              "source": "poe.ninja:UniqueOverview (2026-12-16)"
+            },
+            {
+              "category": "gem_host",
+              "name": "Shadow Assault (Lv21/20Q -> Uncut Skill Gem (Level 20))",
+              "qty": 1,
+              "unit_div": 2.26,
+              "total_div": 2.26,
+              "source": "poe.ninja:UncutGems (2026-12-16)"
+            },
+            {
+              "category": "gem_sockets",
+              "name": "Perfect Jeweller's Orb (Shadow Assault, 5 supports)",
+              "qty": 1,
+              "unit_div": 0.816,
+              "total_div": 0.816,
+              "source": "poe.ninja:Currency (2026-12-16)"
+            },
+            {
+              "category": "gem_lineage_support",
+              "name": "Vorana's Siege (on Shadow Assault)",
+              "qty": 1,
+              "unit_div": 17.55,
+              "total_div": 17.55,
+              "source": "poe.ninja:LineageSupportGems (2026-12-16)"
+            },
+            {
+              "category": "gem_lineage_support",
+              "name": "Rigwald's Ferocity (on Shadow Assault)",
+              "qty": 1,
+              "unit_div": 23.57,
+              "total_div": 23.57,
+              "source": "poe.ninja:LineageSupportGems (2026-12-16)"
+            },
+            {
+              "category": "gem_host",
+              "name": "Eclipse (Lv21/20Q -> Uncut Skill Gem (Level 20))",
+              "qty": 1,
+              "unit_div": 2.26,
+              "total_div": 2.26,
+              "source": "poe.ninja:UncutGems (2026-12-16)"
+            },
+            {
+              "category": "gem_host",
+              "name": "Shroud (Lv20/20Q -> Uncut Skill Gem (Level 20))",
+              "qty": 1,
+              "unit_div": 2.26,
+              "total_div": 2.26,
+              "source": "poe.ninja:UncutGems (2026-12-16)"
+            },
+            {
+              "category": "gem_sockets",
+              "name": "Greater Jeweller's Orb (Shroud, 4 supports)",
+              "qty": 1,
+              "unit_div": 0.02813,
+              "total_div": 0.02813,
+              "source": "poe.ninja:Currency (2026-12-16)"
+            },
+            {
+              "category": "gem_host",
+              "name": "Whispers of the Damned (Lv21/20Q -> Uncut Skill Gem (Level 20))",
+              "qty": 1,
+              "unit_div": 2.26,
+              "total_div": 2.26,
+              "source": "poe.ninja:UncutGems (2026-12-16)"
+            },
+            {
+              "category": "gem_host",
+              "name": "Grim Bargain (Lv21/20Q -> Uncut Spirit Gem (Level 20))",
+              "qty": 1,
+              "unit_div": 1.67,
+              "total_div": 1.67,
+              "source": "poe.ninja:UncutGems (2026-12-16)"
+            },
+            {
+              "category": "gem_lineage_support",
+              "name": "Dialla's Desire (on Grim Bargain)",
+              "qty": 1,
+              "unit_div": 40.89,
+              "total_div": 40.89,
+              "source": "poe.ninja:LineageSupportGems (2026-12-16)"
+            },
+            {
+              "category": "gem_host",
+              "name": "Herald of Ice (Lv20/20Q -> Uncut Spirit Gem (Level 20))",
+              "qty": 1,
+              "unit_div": 1.67,
+              "total_div": 1.67,
+              "source": "poe.ninja:UncutGems (2026-12-16)"
+            },
+            {
+              "category": "gem_sockets",
+              "name": "Lesser Jeweller's Orb (Herald of Ice, 3 supports)",
+              "qty": 1,
+              "unit_div": 0.000701,
+              "total_div": 0.000701,
+              "source": "poe.ninja:Currency (2026-12-16)"
+            },
+            {
+              "category": "gem_host",
+              "name": "Ghost Dance (Lv20/20Q -> Uncut Spirit Gem (Level 20))",
+              "qty": 1,
+              "unit_div": 1.67,
+              "total_div": 1.67,
+              "source": "poe.ninja:UncutGems (2026-12-16)"
+            },
+            {
+              "category": "gem_host",
+              "name": "Elemental Conflux (Lv20/20Q -> Uncut Spirit Gem (Level 20))",
+              "qty": 1,
+              "unit_div": 1.67,
+              "total_div": 1.67,
+              "source": "poe.ninja:UncutGems (2026-12-16)"
+            },
+            {
+              "category": "gem_support",
+              "name": "Uncut Support Gem (Level 5)",
+              "qty": 18,
+              "unit_div": 0.02332,
+              "total_div": 0.41976,
+              "source": "poe.ninja:UncutGems (2026-12-16)"
+            },
+            {
+              "category": "gem_quality",
+              "name": "Gemcutter's Prism (5% Quality each)",
+              "qty": 32,
+              "unit_div": 0.01947,
+              "total_div": 0.62304,
+              "source": "poe.ninja:Currency (2026-12-16)"
+            }
+          ],
+          "modeled_items": [
+            {
+              "category": "jewel_modeled",
+              "socket_nid": "15438",
+              "family": "HeartOfTheWellJewel",
+              "total_div": 153.44,
+              "source": "core.jewel_engine.estimate_jewel_price_div"
+            },
+            {
+              "category": "jewel_modeled",
+              "socket_nid": "22613",
+              "family": "StandardRareJewel",
+              "total_div": 1.46,
+              "source": "core.jewel_engine.estimate_jewel_price_div"
+            },
+            {
+              "category": "jewel_modeled",
+              "socket_nid": "32671",
+              "family": "StandardRareJewel",
+              "total_div": 1.46,
+              "source": "core.jewel_engine.estimate_jewel_price_div"
+            },
+            {
+              "category": "jewel_modeled",
+              "socket_nid": "38296",
+              "family": "StandardRareJewel",
+              "total_div": 1.46,
+              "source": "core.jewel_engine.estimate_jewel_price_div"
+            },
+            {
+              "category": "jewel_modeled",
+              "socket_nid": "53779",
+              "family": "StandardRareJewel",
+              "total_div": 1.46,
+              "source": "core.jewel_engine.estimate_jewel_price_div"
+            }
+          ],
+          "unknown_items": [
+            {
+              "category": "gear_rare",
+              "name": "Weapon2: Rare Hexed Blade (ilvl 81)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "Offhand2: Rare Hexed Blade (ilvl 81)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "BodyArmour1: Rare Assassin Garb (ilvl 75)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "Helm1: Rare Ancestral Tiara (ilvl 80)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "Gloves1: Rare Secured Wraps (ilvl 80)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "Boots1: Rare Daggerfoot Shoes (ilvl 82)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "Amulet1: Rare Solar Amulet (ilvl 75)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "Ring1: Rare Prismatic Ring (ilvl 79)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "gear_rare",
+              "name": "Ring2: Rare Amethyst Ring (ilvl 79)",
+              "reason": "rare equipment not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "flask",
+              "name": "Ultimate Life Flask (Magic)",
+              "reason": "magic flask not priced in exchange/unique snapshots"
+            },
+            {
+              "category": "charm",
+              "name": "2x Magic Charms (Thawing + Staunching/Grounding)",
+              "reason": "magic charms not priced in exchange/unique snapshots"
+            }
+          ]
+        }
       }
     }
   },
   "pob_ehp_verification": {
-    "gameplay_sha256": "c63d065909ddce1bb374636d4be06362341041655fb923c3cfa192101278eb27",
+    "gameplay_sha256": "2698bdfd55e039d387b17f6b1c5ad5d977f13be7b81d1e536565c536fbff36b3",
     "pob2_version": "0.26.0",
     "ehp_unlucky_worst_of": 1,
     "enemy_profile": "Pinnacle",
@@ -22636,8 +24075,8 @@
     },
     "unrounded_total_ehp": {
       "early": 19235.63882554,
-      "mid": 22938.292271191,
-      "late": 22574.89651383,
+      "mid": 22790.916741737,
+      "late": 23101.074801482,
       "chase": 24510.712573815
     }
   }

@@ -262,9 +262,9 @@ def test_controlled_metamorphosis_unlocks_ring_notable_and_enforces_ele_res_cap(
 
 def test_time_lost_greater_potency_supremacy_and_grand_minus25_small_penalty(chase_default_empty_eval):
     chase_nodes, _ = _chase_base_and_sockets()
-    chase_sup = _v8_nested()["chase"].get("supports", "v8_chase_eff2_cc2_vorana_ea2_rig2")
     res_empty = chase_default_empty_eval
     assert res_empty is not None
+    chase_sup = res_empty["supports"]
 
     # Greater (Medium radius) Sapphire in socket 25809 (5 smalls + 2 notables: Silent Steps, Oath of the Brotherhood)
     # with of Potency (+24% small effect), of Supremacy (+24% notable effect), and Shimmering (+3% ES per small)
@@ -1401,6 +1401,8 @@ def test_sequential_nesting_and_builder_main_end_to_end_custom_jewels(tmp_path, 
             use_cloak=r_kw["use_cloak"],
             sa_supports_override=r_kw["sa_supports_override"],
             utility_supports=r_kw["utility_supports"],
+            use_lavianga=r_kw["use_lavianga"],
+            utility_gem_lv_cap=r_kw["utility_gem_lv_cap"],
             ee_support_profile=r_obj.get("ee_support_profile"),
             ee_quality=int(r_obj.get("ee_quality", 20)),
             travel_map=ship_tmap,
@@ -1615,6 +1617,8 @@ def test_invoker_results_json_matches_fresh_post_jewel_eval():
             mageblood_preset=kw["mageblood_preset"],
             special_variant=kw["special_variant"],
             special_variant_removed_affix_index=kw["special_variant_removed_affix_index"],
+            use_lavianga=kw["use_lavianga"],
+            utility_gem_lv_cap=kw["utility_gem_lv_cap"],
         )
         assert fresh is not None, f"{tier_k} fresh eval failed hard acceptance!"
         assert saved["score"] == pytest.approx(fresh["score"], abs=1e-6)

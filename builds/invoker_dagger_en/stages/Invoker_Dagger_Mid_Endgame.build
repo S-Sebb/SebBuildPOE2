@@ -1,8 +1,8 @@
 {
   "name": "Invoker Dagger Mid Endgame",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2e360",
-  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Elemental Conflux.\n<orange>{Boss:} Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault.\n\n<rgb(110, 195, 255)>{Note:} Lv85 Mid Endgame (Early -> Mid: 3 passive removals + 2 ascendancy swaps). Ascendancy: I am the Thunder (+15% Extra Lightning) + Unbound Avatar (+50% more Ele) + Sunder my Enemies + Lead me through Grace; equip Lavianga's Spirits + Celestial Concoction + Solar Amulet + Rune of Renown.",
+  "link": "https://poe.ninja/poe2/pob/2e38a",
+  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Elemental Conflux.\n<orange>{Boss:} Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault.\n\n<rgb(110, 195, 255)>{Note:} Lv85 Mid Endgame (Early -> Mid: 3 passive removals + 2 ascendancy swaps). Ascendancy: I am the Thunder (+15% Extra Lightning) + Unbound Avatar (+50% more Ele) + Sunder my Enemies + Lead me through Grace; equip Magic Gargantuan Mana Flask (0-OOM budget sustain) + Direct Approach + Solar Amulet + Rune of Renown.",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -288,7 +288,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased maximum Energy Shield\n10% increased Elemental Damage\n15% increased Critical Damage Bonus"
+      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased maximum Energy Shield\n15% increased Critical Damage Bonus"
     },
     {
       "id": "criticals23",
@@ -384,7 +384,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased maximum Energy Shield\n10% increased Elemental Damage\n15% increased Critical Damage Bonus"
+      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased maximum Energy Shield\n15% increased Critical Damage Bonus"
     },
     {
       "id": "mana_regeneration8",
@@ -414,7 +414,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased maximum Energy Shield\n10% increased Elemental Damage\n15% increased Critical Damage Bonus"
+      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased maximum Energy Shield\n15% increased Critical Damage Bonus"
     },
     {
       "id": "cold39__",
@@ -864,14 +864,14 @@
       "additional_text": "<orange>{MAIN SKILL (5 Supports):} Triple-Ele Hexed Blades (17.5% base crit) + Sunder my Enemies + Unbound Avatar. Optional clear swap: Magnified Area II.",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
+          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemOverabundanceTwo",
+          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
           "level_interval": [
             1,
             100
@@ -885,7 +885,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemExecuteTwo",
+          "id": "Metadata/Items/Gems/SupportGemOverabundanceTwo",
           "level_interval": [
             1,
             100
@@ -1070,7 +1070,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Main Hand:} Tempest Fang (Hexed Blade, Req Lv67): Augments: Greater Glacial Rune (Weapon) | Adds 72 to 114 Fire Damage | Adds 5 to 174 Lightning Damage | Adds 62 to 94 Cold Damage | +2 to Level of all Melee Skills | 22% increased Attack Speed | 51% increased Critical Hit Chance"
+      "additional_text": "<rgb(110, 195, 255)>{Main Hand:} Tempest Fang (Hexed Blade, Req Lv67): Augments: Saqawal's Rune of the Sky | Adds 72 to 114 Fire Damage | Adds 5 to 174 Lightning Damage | Adds 62 to 94 Cold Damage | +2 to Level of all Melee Skills | 22% increased Attack Speed | 51% increased Critical Hit Chance"
     },
     {
       "inventory_id": "Weapon1",
@@ -1080,7 +1080,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Off-Hand:} Glacier Edge (Hexed Blade, Req Lv67): Augments: Jiquani's Soul Core of Severing | Adds 72 to 114 Fire Damage | Adds 5 to 174 Lightning Damage | Adds 62 to 94 Cold Damage | +2 to Level of all Melee Skills | 22% increased Attack Speed | 51% increased Critical Hit Chance"
+      "additional_text": "<rgb(110, 195, 255)>{Off-Hand:} Glacier Edge (Hexed Blade, Req Lv67): Augments: Fenumus' Rune of Agony | Adds 72 to 114 Fire Damage | Adds 5 to 174 Lightning Damage | Adds 62 to 94 Cold Damage | +2 to Level of all Melee Skills | 22% increased Attack Speed | 51% increased Critical Hit Chance"
     },
     {
       "inventory_id": "BodyArmour1",
@@ -1090,7 +1090,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Body Armour:} Eclipse Garb (Assassin Garb, Req Lv73): Augments: Perfect Iron Rune (EV/ES), Perfect Iron Rune (EV/ES) | +130 to Evasion Rating | +40 to maximum Energy Shield | 95% increased Evasion and Energy Shield | +28 to Evasion Rating | +10 to maximum Energy Shield | 31% increased Evasion and Energy Shield | +43% to Fire Resistance | +40% to Cold Resistance | +22% to Chaos Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Body Armour:} Eclipse Garb (Assassin Garb, Req Lv73): Augments: Greater Iron Rune (EV/ES), Greater Iron Rune (EV/ES) | +130 to Evasion Rating | +40 to maximum Energy Shield | 95% increased Evasion and Energy Shield | +28 to Evasion Rating | +10 to maximum Energy Shield | 31% increased Evasion and Energy Shield | +43% to Fire Resistance | +40% to Cold Resistance | +22% to Chaos Resistance"
     },
     {
       "inventory_id": "Helm1",
@@ -1100,7 +1100,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Helmet:} Shadow Crown (Ancestral Tiara, Req Lv80): Augments: Perfect Iron Rune (EV/ES) | +58 to maximum Energy Shield | 88% increased Energy Shield | +154 to maximum Life | 32% increased Critical Hit Chance | +40% to Lightning Resistance | +22% to Chaos Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Helmet:} Shadow Crown (Ancestral Tiara, Req Lv80): Augments: Greater Iron Rune (EV/ES) | +58 to maximum Energy Shield | 88% increased Energy Shield | +154 to maximum Life | 32% increased Critical Hit Chance | +40% to Lightning Resistance | +22% to Chaos Resistance"
     },
     {
       "inventory_id": "Gloves1",
@@ -1130,7 +1130,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Solar Pendant (Solar Amulet, Req Lv30): +13 to Spirit | Anoint: Celestial Concoction | +48 to Spirit | +76 to maximum Energy Shield | 42% increased maximum Energy Shield | +2 to Level of all Melee Skills | 34% increased Critical Hit Chance | 34% increased Critical Damage Bonus"
+      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Solar Pendant (Solar Amulet, Req Lv30): +13 to Spirit | Anoint: Direct Approach | +48 to Spirit | +76 to maximum Energy Shield | 42% increased maximum Energy Shield | +2 to Level of all Melee Skills | 34% increased Critical Hit Chance | 34% increased Critical Damage Bonus"
     },
     {
       "inventory_id": "Ring1",
@@ -1180,8 +1180,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{AUTOMATIC MANA FLASK:} Lavianga's Spirits (20% Quality) \u2014 constant passive Mana regeneration sustained with Celestial Concoction, Clarity II, Act 4 Goddess of Justice (+30% Flask Mana Recovery).",
-      "unique_name": "Lavianga's Spirits"
+      "additional_text": "<rgb(110, 195, 255)>{BACKUP MANA FLASK:} Gargantuan Mana Flask (emergency backup; Amulet + double Ring Mana Regen + Clarity II + Act 3 Clarity sustain automatically)."
     },
     {
       "inventory_id": "Charm1",

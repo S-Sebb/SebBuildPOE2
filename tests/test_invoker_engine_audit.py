@@ -1974,6 +1974,8 @@ def test_reproducibility_cli_replay_and_stage_prose_parity(monkeypatch):
             utility_supports=kw["utility_supports"],
             special_variant=kw["special_variant"],
             special_variant_removed_affix_index=kw["special_variant_removed_affix_index"],
+            use_lavianga=kw["use_lavianga"],
+            utility_gem_lv_cap=kw["utility_gem_lv_cap"],
         )
         assert r_rep is not None
         for fld in ("score", "offense", "defenses", "sustain", "bossing", "clearing", "conditional_uptimes", "attrs"):

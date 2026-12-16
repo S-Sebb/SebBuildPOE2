@@ -249,10 +249,10 @@
     <SkillSet id="8" title="Invoker Dagger Mid Endgame (Lv85, 108 pts)">
       <Skill enabled="true" mainActiveSkill="1" label="Shadow Assault" set1="true" set2="true">
         <Gem nameSpec="Shadow Assault" gemId="Metadata/Items/Gem/SkillGemShadowAssault" level="19" quality="20" enabled="true" />
+        <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Overabundance II" gemId="Metadata/Items/Gems/SupportGemOverabundanceTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Elemental Armament II" gemId="Metadata/Items/Gems/SupportGemPrimalArmamentTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Execute II" gemId="Metadata/Items/Gems/SupportGemExecuteTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Overabundance II" gemId="Metadata/Items/Gems/SupportGemOverabundanceTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Ice Bite II" gemId="Metadata/Items/Gems/SupportGemIceBiteTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Unbound Avatar" set1="true" set2="true">
@@ -295,7 +295,7 @@
         <Gem nameSpec="Shadow Assault" gemId="Metadata/Items/Gem/SkillGemShadowAssault" level="20" quality="20" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Vorana's Siege" gemId="Metadata/Items/Gem/SupportGemVoranasSiege" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Overabundance II" gemId="Metadata/Items/Gems/SupportGemOverabundanceTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Elemental Armament II" gemId="Metadata/Items/Gems/SupportGemPrimalArmamentTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Crescendo II" gemId="Metadata/Items/Gems/SupportGemCrescendoTwo" level="1" quality="0" enabled="true" />
       </Skill>
@@ -308,33 +308,32 @@
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Eclipse" set1="true" set2="true">
-        <Gem nameSpec="Eclipse" gemId="Metadata/Items/Gems/SkillGemEclipse" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Eclipse" gemId="Metadata/Items/Gems/SkillGemEclipse" level="19" quality="20" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Glorious Carnage" gemId="Metadata/Items/Gems/SupportGemGloriousCarnage" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Shroud" set1="true" set2="true">
-        <Gem nameSpec="Shroud" gemId="Metadata/Items/Gems/SkillGemShroud" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Shroud" gemId="Metadata/Items/Gems/SkillGemShroud" level="19" quality="20" enabled="true" />
         <Gem nameSpec="Conceal" gemId="Metadata/Items/Gem/SupportGemConceal" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Resilient Shades II" gemId="Metadata/Items/Gems/SupportGemResilientShadesTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Whispers of the Damned" set1="true" set2="true">
-        <Gem nameSpec="Whispers of the Damned" gemId="Metadata/Items/Gems/SkillGemWhispersOfTheDamned" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Whispers of the Damned" gemId="Metadata/Items/Gems/SkillGemWhispersOfTheDamned" level="19" quality="20" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Grim Bargain" set1="true" set2="true">
-        <Gem nameSpec="Grim Bargain" gemId="Metadata/Items/Gems/SkillGemGrimBargain" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Grim Bargain" gemId="Metadata/Items/Gems/SkillGemGrimBargain" level="19" quality="20" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Ghost Dance" set1="true" set2="true">
-        <Gem nameSpec="Ghost Dance" gemId="Metadata/Items/Gems/SkillGemGhostDance" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Ghost Dance" gemId="Metadata/Items/Gems/SkillGemGhostDance" level="19" quality="20" enabled="true" />
         <Gem nameSpec="Clarity II" gemId="Metadata/Items/Gems/SupportGemClarityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Precision I" gemId="Metadata/Items/Gems/SupportGemPrecision" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Her Declaration" gemId="Metadata/Items/Gem/SupportGemHerDeclaration" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Elemental Conflux" set1="true" set2="true">
-        <Gem nameSpec="Elemental Conflux" gemId="Metadata/Items/Gem/SkillGemElementalConflux" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Elemental Conflux" gemId="Metadata/Items/Gem/SkillGemElementalConflux" level="19" quality="20" enabled="true" />
         <Gem nameSpec="Prolonged Duration II" gemId="Metadata/Items/Gems/SupportGemPersistenceTwo" level="1" quality="0" enabled="true" />
       </Skill>
     </SkillSet>
@@ -1404,7 +1403,7 @@ Adds 62 to 94 Cold Damage
 +2 to Level of all Melee Skills
 22% increased Attack Speed
 51% increased Critical Hit Chance
-{crafted}Adds 9 to 15 Cold Damage
+{crafted}Gain 5% of Damage as Extra Damage of all Elements
 </Item>
     <Item id="86">
 Rarity: RARE
@@ -1420,7 +1419,7 @@ Adds 62 to 94 Cold Damage
 +2 to Level of all Melee Skills
 22% increased Attack Speed
 51% increased Critical Hit Chance
-{crafted}+1 to Level of all Strike Skill Gems
+{crafted}Gain 13% of Damage as Extra Chaos Damage
 </Item>
     <Item id="87">
 Rarity: RARE
@@ -1439,8 +1438,8 @@ Implicits: 0
 +43% to Fire Resistance
 +40% to Cold Resistance
 +22% to Chaos Resistance
-{crafted}20% increased Armour, Evasion and Energy Shield
-{crafted}20% increased Armour, Evasion and Energy Shield
+{crafted}18% increased Armour, Evasion and Energy Shield
+{crafted}18% increased Armour, Evasion and Energy Shield
 </Item>
     <Item id="88">
 Rarity: RARE
@@ -1456,7 +1455,7 @@ Implicits: 0
 32% increased Critical Hit Chance
 +40% to Lightning Resistance
 +22% to Chaos Resistance
-{crafted}20% increased Armour, Evasion and Energy Shield
+{crafted}18% increased Armour, Evasion and Energy Shield
 </Item>
     <Item id="89">
 Rarity: RARE
@@ -1497,7 +1496,7 @@ Solar Amulet
 Item Level: 70
 Implicits: 2
 +13 to Spirit
-Allocates Celestial Concoction
+Allocates Direct Approach
 +48 to Spirit
 +76 to maximum Energy Shield
 42% increased maximum Energy Shield
@@ -1556,14 +1555,12 @@ Implicits: 0
 Instant Recovery on Low Life
 </Item>
     <Item id="96">
-Rarity: UNIQUE
-Lavianga's Spirits
+Rarity: MAGIC
+Starter Gargantuan Mana Flask
 Gargantuan Mana Flask
 Quality: 20
 Item Level: 75
 Implicits: 0
-75% reduced Amount Recovered
-Cannot be Used, but applies its Effect constantly
 </Item>
     <Item id="97">
 Rarity: RARE
@@ -1572,7 +1569,6 @@ Sapphire
 Item Level: 80
 Implicits: 0
 15% increased maximum Energy Shield
-10% increased Elemental Damage
 15% increased Critical Damage Bonus
 </Item>
     <Item id="98">
@@ -1582,7 +1578,6 @@ Sapphire
 Item Level: 80
 Implicits: 0
 15% increased maximum Energy Shield
-10% increased Elemental Damage
 15% increased Critical Damage Bonus
 </Item>
     <Item id="99">
@@ -1592,7 +1587,6 @@ Sapphire
 Item Level: 80
 Implicits: 0
 15% increased maximum Energy Shield
-10% increased Elemental Damage
 15% increased Critical Damage Bonus
 </Item>
     <ItemSet id="9" title="Invoker Dagger Late Endgame (Lv95, 118 pts)" useSecondWeaponSet="false">
@@ -1662,8 +1656,8 @@ Implicits: 0
 +40% to Fire Resistance
 +40% to Cold Resistance
 +23% to Chaos Resistance
-{crafted}20% increased Armour, Evasion and Energy Shield
-{crafted}20% increased Armour, Evasion and Energy Shield
+{crafted}18% increased Armour, Evasion and Energy Shield
+{crafted}18% increased Armour, Evasion and Energy Shield
 </Item>
     <Item id="103">
 Rarity: RARE
@@ -1679,7 +1673,7 @@ Implicits: 0
 33% increased Critical Hit Chance
 +40% to Lightning Resistance
 +23% to Chaos Resistance
-{crafted}20% increased Armour, Evasion and Energy Shield
+{crafted}18% increased Armour, Evasion and Energy Shield
 </Item>
     <Item id="104">
 Rarity: RARE
@@ -1789,16 +1783,14 @@ Implicits: 0
 Cannot be Used, but applies its Effect constantly
 </Item>
     <Item id="112">
-Rarity: UNIQUE
-Heart of the Well
-Diamond
+Rarity: RARE
+Rare Sapphire
+Sapphire
 Item Level: 80
 Implicits: 0
-Gain 13% of Damage as Extra Cold Damage
-Gain 13% of Damage as Extra Fire Damage
-2% increased Attack Speed
-6% increased Mana Regeneration Rate
-Limited to: 1
+16% increased maximum Energy Shield
+10% increased Elemental Damage
+16% increased Critical Damage Bonus
 </Item>
     <Item id="113">
 Rarity: RARE

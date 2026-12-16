@@ -921,7 +921,7 @@ def _baseline_rare_jewel(tier: str, socket_nid: str) -> je.StandardRareJewel:
     mods: list[je.RareJewelMod] = []
     picks = (
         [("inc_es", "prefix"), ("inc_crit_dmg", "suffix")]
-        if t == "early"
+        if t in ("early", "mid")
         else [("inc_es", "prefix"), ("inc_ele", "prefix"), ("inc_crit_dmg", "suffix")]
     )
     for key, atype in picks:
@@ -1015,6 +1015,15 @@ def _generate_socket_jewel_candidates(
     return out
 
 
+# Whole-build budget jewel sub-caps superseding separate tier jewel allowances for published Mid (6 Div) & Late (25 Div)
+WHOLE_BUILD_JEWEL_SUBBUDGET_DIV: dict[str, float | None] = {
+    "early": None,
+    "mid": 1.25,
+    "late": 6.50,
+    "chase": None,
+}
+
+
 def optimize_invoker_jewels(
     tier: str,
     base_nodes: Sequence[str],
@@ -1051,6 +1060,9 @@ def optimize_invoker_jewels(
     mageblood_preset: str = "crit_res",
     special_variant: str | None = None,
     special_variant_removed_affix_index: int | None = None,
+    use_lavianga: bool | None = None,
+    utility_gem_lv_cap: int | None = None,
+    max_jewel_total_div: float | None = None,
 ) -> dict:
     """Optimize Invoker jewel loadout across all allocated sockets (including 0 sockets!) obeying tier budgets, Limit: 1, and roll_policy."""
     t = tier.strip().lower()
@@ -1092,7 +1104,10 @@ def optimize_invoker_jewels(
         "mageblood_preset": mageblood_preset,
         "special_variant": special_variant,
         "special_variant_removed_affix_index": special_variant_removed_affix_index,
+        "use_lavianga": use_lavianga,
+        "utility_gem_lv_cap": utility_gem_lv_cap,
     }
+    eff_max_jw_div = WHOLE_BUILD_JEWEL_SUBBUDGET_DIV.get(t) if max_jewel_total_div is None else max_jewel_total_div
     if travel_map is not None:
         eval_extra_kw["travel_map"] = travel_map
 
@@ -1257,6 +1272,8 @@ def optimize_invoker_jewels(
         )
         if not vrep.valid:
             continue
+        if eff_max_jw_div is not None and float(vrep.total_price_div) > float(eff_max_jw_div) + 1e-9:
+            continue
         if any(rp.validate_jewel_roll_realism(j, t) for j in jws):
             continue
         pub_errs = val.validate_jewel_loadout_publication(
@@ -1393,6 +1410,8 @@ def _cfg_eval_kwargs(
         "use_cloak": cfg.get("use_cloak"),
         "utility_supports": cfg.get("utility_supports"),
         "sa_supports_override": list(sa_override) if sa_override is not None else None,
+        "use_lavianga": cfg.get("use_lavianga"),
+        "utility_gem_lv_cap": cfg.get("utility_gem_lv_cap"),
     }
     if travel_map is not None:
         kw["travel_map"] = travel_map
@@ -2802,6 +2821,14 @@ def _benchmark_sa_support_sets(tier: str) -> list[tuple[str, list[str]]]:
         (
             "cov_eff2_over2_cresc2",
             ["Efficiency II", "Close Combat II", "Elemental Armament II", "Overabundance II", "Crescendo II"],
+        ),
+        (
+            "cov_eff2_rapid2_cresc2",
+            ["Efficiency II", "Close Combat II", "Elemental Armament II", "Rapid Attacks II", "Crescendo II"],
+        ),
+        (
+            "cov_eff2_over2_acresc",
+            ["Efficiency II", "Close Combat II", "Elemental Armament II", "Overabundance II", "Ancestral Crescendo"],
         ),
         (
             "cov_over2_cresc2_ib2",
@@ -4737,6 +4764,8 @@ def evaluate_stage_special_variants_evidence(
             "use_cloak": kw["use_cloak"],
             "utility_supports": kw["utility_supports"],
             "sa_supports_override": kw["sa_supports_override"],
+            "use_lavianga": kw["use_lavianga"],
+            "utility_gem_lv_cap": kw["utility_gem_lv_cap"],
         }
         call_kw.update(overrides)
         return v7sim.eval_v7_build(nodes, **call_kw)
@@ -5232,6 +5261,8 @@ def evaluate_stage_ladder_support_benchmark(
         "use_cloak": kw["use_cloak"],
         "utility_supports": kw["utility_supports"],
         "sa_supports_override": kw["sa_supports_override"],
+        "use_lavianga": kw["use_lavianga"],
+        "utility_gem_lv_cap": kw["utility_gem_lv_cap"],
     }
     r0 = v7sim.eval_v7_build(nodes, **base_kw)
     assert r0 is not None
@@ -5260,6 +5291,9 @@ def evaluate_stage_ladder_support_benchmark(
             rows.append({"name": name, "supports": sups, "valid": False})
             continue
         uses_conc = "Concentrated Area" in sups
+        uses_exp_lin = any(
+            s in ("Vorana's Siege", "Rigwald's Ferocity", "Rakiata's Flow", "Dialla's Desire") for s in sups
+        )
         eff_area = max(0.01, 1.0 + float(best_r["clearing"]["aoe_inc_pct"]) / 100.0)
         rows.append(
             {
@@ -5267,8 +5301,15 @@ def evaluate_stage_ladder_support_benchmark(
                 "supports": sups,
                 "valid": True,
                 "uses_concentrated_area": uses_conc,
+                "uses_expensive_lineage": uses_exp_lin,
                 "coverage_policy": (
-                    "optional_stationary_boss_swap_only" if uses_conc else "coverage_preserving_mapping_default"
+                    "optional_stationary_boss_swap_only"
+                    if uses_conc
+                    else (
+                        "premium_lineage_alternative"
+                        if (uses_exp_lin and t == "late")
+                        else "coverage_preserving_mapping_default"
+                    )
                 ),
                 "effective_area_mult": round(eff_area, 3),
                 "relative_radius_mult": round(math.sqrt(eff_area), 3),
