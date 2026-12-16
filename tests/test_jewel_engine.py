@@ -48,6 +48,7 @@ from sebbuild_poe2.core.jewel_engine import (
     get_time_lost_mod_specs,
     is_jewel_legal_for_tier,
     load_time_lost_mod_pool,
+    scale_time_lost_stat_value,
     validate_jewel_loadout,
     validate_jewel_mechanics,
 )
@@ -404,9 +405,14 @@ def test_time_lost_scaling_greater_grand_potency_supremacy_and_pool_validation(g
     assert ev_med.small_count == 3 and ev_med.notable_count == 2
     assert ev_med.net_small_effect_pct == pytest.approx(20.0)
     assert ev_med.net_notable_effect_pct == pytest.approx(24.0)
-    assert ev_med.scaled_stat_deltas["inc_damage"] == pytest.approx(20.4)
-    assert ev_med.scaled_stat_deltas["crit_chance"] == pytest.approx(2 * 20.0 * 0.24)
-    assert ev_med.grant_stat_deltas["ailment_magnitude"] == pytest.approx(10.0)
+    # Per-node truncation (`ModStore.lua:106-116`):
+    # 3 smalls: trunc(10*1.20)-10 = +2 each (+6); 2 notables: trunc(30*1.24)-30 = trunc(37.2)-30 = +7 each (+14) -> +20
+    assert ev_med.scaled_stat_deltas["inc_damage"] == pytest.approx(20.0)
+    # 2 notables: trunc(20*1.24)-20 = trunc(24.8)-20 = +4 each -> +8
+    assert ev_med.scaled_stat_deltas["crit_chance"] == pytest.approx(8.0)
+    # Notable "also grant" scales with notable effect per node (`CalcSetup.lua:225-231, 394-406`):
+    # 2 notables * trunc(5*1.24) = 2 * 6 = 12
+    assert ev_med.grant_stat_deltas["ailment_magnitude"] == pytest.approx(12.0)
 
     # 2. Grand (Large) enforces -25% small passive penalty additive with of Potency!
     grand_no_potency = TimeLostJewel(
@@ -418,7 +424,8 @@ def test_time_lost_scaling_greater_grand_potency_supremacy_and_pool_validation(g
     )
     assert grand_no_potency.net_small_effect_pct == pytest.approx(GRAND_TIME_LOST_SMALL_EFFECT_PENALTY_PCT)
     ev_grand_0 = evaluate_time_lost_effects(grand_no_potency, allocated, geom, dummy_stats)
-    assert ev_grand_0.scaled_stat_deltas["inc_damage"] == pytest.approx(4.5)
+    # 3 smalls: trunc(10*0.75)-10 = trunc(7.5)-10 = -3 each (-9); 2 notables: trunc(30*1.20)-30 = +6 each (+12) -> +3
+    assert ev_grand_0.scaled_stat_deltas["inc_damage"] == pytest.approx(3.0)
 
     grand_with_potency = TimeLostJewel(
         base_type="Diamond",
@@ -466,6 +473,88 @@ def test_time_lost_scaling_greater_grand_potency_supremacy_and_pool_validation(g
         has_liquid_contempt_fracture=True,
     )
     assert three_prefix_fractured.validate_affixes() == []
+
+
+def test_time_lost_per_node_scaling_grants_rounding_negative_fractional_and_chase_58953(geom: PassiveTreeGeometry):
+    """Verify PoB2 `CalcSetup.lua:225-231, 394-406` & `ModStore.lua:106-116` per-node scaling semantics."""
+    # 1. Direct unit checks on `scale_time_lost_stat_value` (integer, negative, fractional, high-precision, zero-clamp)
+    assert scale_time_lost_stat_value(8.0, 1.22, stat_key="inc_crit_dmg") == pytest.approx(9.0)
+    assert scale_time_lost_stat_value(1.0, 1.22, stat_key="max_rage") == pytest.approx(1.0)
+    assert scale_time_lost_stat_value(10.0, 1.20, stat_key="inc_damage") == pytest.approx(
+        12.0
+    )  # IEEE-754 boundary safe
+    assert scale_time_lost_stat_value(6.0, 0.75, stat_key="inc_aoe") == pytest.approx(4.0)
+    # Negative integer stats truncate TOWARD ZERO (matching Lua math.modf, NOT math.floor)
+    assert scale_time_lost_stat_value(-5.0, 1.22, stat_key="attack_speed") == pytest.approx(-6.0)
+    assert scale_time_lost_stat_value(-5.0, 0.75, stat_key="attack_speed") == pytest.approx(-3.0)
+    # High-precision regen % (2 decimals, Data.lua:500) & flat regen (1 decimal, Data.lua:512) & fractional stats
+    assert scale_time_lost_stat_value(0.5, 1.22, stat_key="life_regen_pct") == pytest.approx(0.61)
+    assert scale_time_lost_stat_value(1.0, 1.22, stat_key="life_regen_pct") == pytest.approx(1.22)
+    assert scale_time_lost_stat_value(0.5, 0.75, stat_key="life_regen_pct") == pytest.approx(0.37)
+    assert scale_time_lost_stat_value(1.0, 1.22, stat_key="rage_regen_s") == pytest.approx(1.2)
+    assert scale_time_lost_stat_value(0.5, 1.22, stat_key="glory_per_s_rare_unique") == pytest.approx(0.6)
+    assert scale_time_lost_stat_value(-0.5, 1.22, stat_key="some_frac") == pytest.approx(-0.6)
+    assert scale_time_lost_stat_value(0.125, 1.20, stat_key="es_per_helm_armour") == pytest.approx(0.15)
+    assert scale_time_lost_stat_value(10.0, -0.5, stat_key="inc_damage") == pytest.approx(0.0)
+
+    # 2. Exact MAA Chase Grand Time-Lost Ruby @ socket 58953 (4 notables, 3 smalls, +22% notable effect, -25% small effect)
+    alloc_58953 = {"58953", "10474", "48121", "62216", "26070", "50562", "52348", "64443"}
+    native_58953 = {
+        "10474": {"inc_aoe": 6.0},
+        "48121": {},
+        "62216": {"inc_empowered": 16.0},
+        "26070": {"inc_empowered": 30.0},
+        "50562": {"inc_crit_dmg": 35.0, "mana_cost_inc": 10.0, "str": 15.0},
+        "52348": {},
+        "64443": {"inc_area_dmg": 25.0},
+    }
+    chase_tl = TimeLostJewel(
+        base_type="Ruby",
+        socket_nid="58953",
+        radius_tier="large",
+        small_effect_pct=0.0,
+        notable_effect_pct=22.0,
+        notable_grants=(
+            TimeLostGrant("max_rage", 1.0, "prefix", "notable", "Angry", "MaximumRage"),
+            TimeLostGrant("inc_crit_dmg", 8.0, "suffix", "notable", "of Potency", "CriticalStrikeMultiplier"),
+        ),
+    )
+    ev = evaluate_time_lost_effects(chase_tl, alloc_58953, geom, lambda nid: native_58953.get(nid, {}))
+    assert ev.small_count == 3 and ev.notable_count == 4
+    # 4 notables * trunc(8 * 1.22) = 36% CDB; 4 notables * trunc(1 * 1.22) = 4 Max Rage
+    assert ev.grant_stat_deltas["inc_crit_dmg"] == pytest.approx(36.0)
+    assert ev.grant_stat_deltas["max_rage"] == pytest.approx(4.0)
+    # Native per-node deltas: 50562 CDB +7, Str +3, Mana Cost +2; 64443 Area +5; 26070 Emp +6; 62216 Emp -4; 10474 AoE -2
+    assert ev.scaled_stat_deltas["inc_crit_dmg"] == pytest.approx(7.0)
+    assert ev.scaled_stat_deltas["str"] == pytest.approx(3.0)
+    assert ev.scaled_stat_deltas["mana_cost_inc"] == pytest.approx(2.0)
+    assert ev.scaled_stat_deltas["inc_area_dmg"] == pytest.approx(5.0)
+    assert ev.scaled_stat_deltas["inc_empowered"] == pytest.approx(2.0)
+    assert ev.scaled_stat_deltas["inc_aoe"] == pytest.approx(-2.0)
+    assert ev.total_stat_deltas["inc_crit_dmg"] == pytest.approx(43.0)
+
+    # 3. Small grant + desecrated grant + negative/fractional native stats under Grand (-25% small) & +22% notable
+    mix_tl = TimeLostJewel(
+        base_type="Ruby",
+        socket_nid="58953",
+        radius_tier="large",
+        small_effect_pct=0.0,
+        notable_effect_pct=22.0,
+        small_grants=(TimeLostGrant("inc_melee", 2.0, "prefix", "small", "Clashing", "MeleeDamage"),),
+        desecrated_mod=TimeLostGrant("inc_armour", 5.0, "suffix", "notable", "Lightless", "AbyssRadiusJewelMod"),
+    )
+    mix_stats = {
+        "10474": {"attack_speed": -5.0, "life_regen_pct": 0.5},
+        "50562": {"attack_speed": -5.0, "life_regen_pct": 0.5},
+    }
+    ev_mix = evaluate_time_lost_effects(mix_tl, {"58953", "10474", "50562"}, geom, lambda nid: mix_stats.get(nid, {}))
+    # Small grant 2 * 0.75 = 1.5 -> trunc to 1 per small; desecrated notable grant 5 * 1.22 = 6.1 -> trunc to 6 per notable
+    assert ev_mix.grant_stat_deltas["inc_melee"] == pytest.approx(1.0)
+    assert ev_mix.grant_stat_deltas["inc_armour"] == pytest.approx(6.0)
+    # Negative integer: small (-3 - (-5) = +2) + notable (-6 - (-5) = -1) = +1.0
+    assert ev_mix.scaled_stat_deltas["attack_speed"] == pytest.approx(1.0)
+    # Fractional high-precision life_regen_pct: small (0.37 - 0.50 = -0.13) + notable (0.61 - 0.50 = +0.11) = -0.02
+    assert ev_mix.scaled_stat_deltas["life_regen_pct"] == pytest.approx(-0.02)
 
 
 def test_time_lost_rejects_forged_out_of_range_wrong_slot_and_duplicate_family_grants(geom: PassiveTreeGeometry):
@@ -1067,3 +1156,144 @@ def test_validate_jewel_loadout_limit_1_sockets_total_cap_generators_and_no_cras
     assert res_gen.valid
     assert res_gen.per_jewel_prices[0] == 48.0  # Oasis elevated via generator
     assert res_gen.per_jewel_prices[1] > 100.0  # Pain Attunement + dump stat still saw generator on jewel #2!
+
+
+def test_selectable_attribute_passives_excluded_from_smalls_but_geographically_reachable(
+    geom: PassiveTreeGeometry,
+):
+    """PoE2 1.0 Keywords.txt:2708-2711 & PoB2 CalcSetup.lua:225-231, 394:
+    Selectable Attribute passives (`isGenericAttribute`) are NOT Small Passive Skills,
+    but remain geographically reachable by non-type-scoped radius mechanics (`From Nothing`,
+    `Controlled Metamorphosis`) and distinct explicit Attribute-target grants.
+    """
+    # 1. Exact tree partition: 305 selectable attribute passives strictly disjoint from 3000 genuine smalls
+    raw_attr_nids = {
+        nid
+        for nid, n in geom.nodes.items()
+        if n.get("isGenericAttribute") is True and not n.get("ascendancyId") and nid in geom.coords
+    }
+    assert len(raw_attr_nids) == 305
+    assert geom.all_attribute_passives == raw_attr_nids
+    assert len(geom.all_small_passives) == 3000
+    assert geom.all_small_passives.isdisjoint(geom.all_attribute_passives)
+    assert geom.all_notable_passives.isdisjoint(geom.all_attribute_passives)
+    for nid in raw_attr_nids:
+        assert geom.is_attribute_passive(nid) is True
+        assert geom.is_small_passive(nid) is False
+
+    # 2. Geographic reachability intact for From Nothing & Controlled Metamorphosis & default nodes_in_circle
+    fn_with_attr = next(
+        ks_nid
+        for ks_nid in sorted(geom.keystones, key=int)
+        if geom.from_nothing_allocatable(ks_nid) & geom.all_attribute_passives
+    )
+    fn_pool = geom.from_nothing_allocatable(fn_with_attr)
+    assert len(fn_pool & geom.all_attribute_passives) >= 1
+
+    cm_sock = next(
+        sid
+        for sid in sorted(geom.regular_jewel_sockets, key=int)
+        if geom.controlled_metamorphosis_allocatable(sid, "medium") & geom.all_attribute_passives
+    )
+    cm_pool = geom.controlled_metamorphosis_allocatable(cm_sock, "medium")
+    assert len(cm_pool & geom.all_attribute_passives) >= 1
+
+    # Default nodes_in_circle includes selectable attributes; small-only query excludes them; attribute-only isolates them
+    all_in_med = geom.nodes_in_circle(cm_sock, "medium")
+    small_only = geom.nodes_in_circle(cm_sock, "medium", include_small=True, include_notable=False)
+    attr_only = geom.nodes_in_circle(
+        cm_sock, "medium", include_small=False, include_attribute=True, include_notable=False
+    )
+    assert len(attr_only) >= 1
+    assert attr_only <= all_in_med
+    assert attr_only.isdisjoint(small_only)
+
+    # 3. Time-Lost & Against the Darkness exclude selectable attribute nodes from small scaling/grants,
+    #    while distinct explicit attribute_grants target ONLY attribute_nodes (unscaled by small_effect_pct).
+    socket_with_both = next(
+        sid
+        for sid in sorted(geom.regular_jewel_sockets, key=int)
+        if (
+            len(geom.nodes_in_circle(sid, "small", include_small=True, include_notable=False)) >= 2
+            and len(
+                geom.nodes_in_circle(sid, "small", include_small=False, include_attribute=True, include_notable=False)
+            )
+            >= 2
+        )
+    )
+    gen_smalls = sorted(
+        geom.nodes_in_circle(socket_with_both, "small", include_small=True, include_notable=False), key=int
+    )[:2]
+    attr_nodes = sorted(
+        geom.nodes_in_circle(
+            socket_with_both, "small", include_small=False, include_attribute=True, include_notable=False
+        ),
+        key=int,
+    )[:2]
+    allocated = {socket_with_both, *gen_smalls, *attr_nodes}
+
+    def stat_fn(nid: str) -> dict[str, float]:
+        if geom.is_attribute_passive(nid):
+            return {"str": 5.0}
+        return {"inc_damage": 10.0}
+
+    tl = TimeLostJewel(
+        base_type="Emerald",
+        socket_nid=socket_with_both,
+        radius_tier="small",
+        small_effect_pct=20.0,
+        small_grants=(TimeLostGrant("inc_attack", 2.0, "prefix", "small", "Combat", "AttackDamage"),),
+        attribute_grants=(TimeLostGrant("flat_str", 5.0, "suffix", "attribute", "ConqueredAttr", "AttrGrant"),),
+    )
+    ev_tl = evaluate_time_lost_effects(tl, allocated, geom, stat_fn)
+    assert ev_tl.small_count == 2
+    assert ev_tl.small_nodes == frozenset(gen_smalls)
+    assert ev_tl.attribute_count == 2
+    assert ev_tl.attribute_nodes == frozenset(attr_nodes)
+    # Only the 2 genuine smalls get scaled (+2 each = +4) & small_grants (2 * trunc(2*1.2)=2 -> 4)
+    assert "str" not in ev_tl.scaled_stat_deltas
+    assert ev_tl.scaled_stat_deltas == {"inc_damage": 4.0}
+    assert ev_tl.grant_stat_deltas["inc_attack"] == pytest.approx(4.0)
+    # Distinct explicit attribute_grants apply ONLY to the 2 attribute nodes at scale 1.0 (2 * 5 = 10, unscaled)
+    assert ev_tl.grant_stat_deltas["flat_str"] == pytest.approx(10.0)
+
+    # Against the Darkness strictly excludes selectable attribute passives from small_count
+    atd = AgainstTheDarknessJewel(
+        socket_nid=socket_with_both,
+        mods=(AgainstTheDarknessModRoll("small_flat_life", 8.0),),
+    )
+    ev_atd = evaluate_against_the_darkness(atd, allocated, geom)
+    assert ev_atd.small_count == 2
+    assert ev_atd.small_nodes == frozenset(gen_smalls)
+    assert ev_atd.stat_totals == {"flat_life": 16.0}
+
+
+def test_time_lost_rounding_fractional_and_negative_effects_match_pob2():
+    """Confirm per-node truncation toward zero on integer, negative, and fractional/high-precision stats
+    under both positive (+22%) and negative (-25%, -9%, -1%) Time-Lost effect scaling (`ModStore.lua:106-116`,
+    `Data.lua:491-614`).
+    """
+    from sebbuild_poe2.core.jewel_engine import scale_time_lost_stat_value
+
+    # Positive scaling (+22%, scale=1.22): integer & negative truncate toward zero; high-precision keeps decimals
+    assert scale_time_lost_stat_value(8.0, 1.22, stat_key="inc_crit_dmg") == 9.0
+    assert scale_time_lost_stat_value(-5.0, 1.22, stat_key="move_speed") == -6.0
+    assert scale_time_lost_stat_value(0.15, 1.22, stat_key="life_regen_pct") == pytest.approx(0.18)
+    assert scale_time_lost_stat_value(-0.5, 1.22, stat_key="life_degen_pct") == pytest.approx(-0.61)
+    assert scale_time_lost_stat_value(0.1, 1.22, stat_key="flask_charges_gained") == pytest.approx(0.1)
+    assert scale_time_lost_stat_value(0.25, 1.22, stat_key="flask_charges_gained") == pytest.approx(0.30)
+    assert scale_time_lost_stat_value(1.0, 1.15, stat_key="life_regen_pct") == pytest.approx(1.15)  # no IEEE drift
+
+    # Negative net effect (Grand -25% -> scale=0.75; Grand -25% + 16% -> scale=0.91; Grand -25% + 24% -> scale=0.99)
+    assert scale_time_lost_stat_value(6.0, 0.75, stat_key="inc_damage") == 4.0
+    assert scale_time_lost_stat_value(2.0, 0.75, stat_key="impale_magnitude_pct") == 1.0
+    assert scale_time_lost_stat_value(-5.0, 0.75, stat_key="attack_speed") == -3.0
+    assert scale_time_lost_stat_value(0.2, 0.75, stat_key="life_regen_pct") == pytest.approx(0.15)
+    assert scale_time_lost_stat_value(-0.5, 0.75, stat_key="life_degen_pct") == pytest.approx(-0.37)
+    assert scale_time_lost_stat_value(15.0, 0.91, stat_key="inc_crit_dmg") == 13.0
+    assert scale_time_lost_stat_value(10.0, 0.99, stat_key="inc_damage") == 9.0
+    assert scale_time_lost_stat_value(-5.0, 0.99, stat_key="move_speed") == -4.0
+
+    # Extreme reduction clamps at 0.0 without inverting sign
+    assert scale_time_lost_stat_value(10.0, -0.25, stat_key="inc_damage") == 0.0
+    assert scale_time_lost_stat_value(-5.0, -0.25, stat_key="move_speed") == 0.0

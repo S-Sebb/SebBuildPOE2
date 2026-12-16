@@ -1984,7 +1984,12 @@ def compute_time_lost_travel_attr_deltas(
     tl_small_sets: Sequence[tuple[frozenset[str], float]],
     travel_map: Mapping[str, str],
 ) -> tuple[int, int, int]:
-    """Compute exact (delta_str, delta_dex, delta_int) from Time-Lost small-node effect scaling on travel nodes."""
+    """Compute ``(delta_str, delta_dex, delta_int)`` from Time-Lost small-node effect scaling on travel nodes.
+
+    Per PoE2 1.0 `Keywords.txt:2708-2711` and PoB2 `CalcSetup.lua:225-231, 394`, selectable Attribute
+    travel passives (`v10.ATTR_NODES` / `isGenericAttribute`) are NOT Small Passive Skills and are
+    excluded from Time-Lost Small Passive effect scaling.
+    """
     if not tl_small_sets:
         return 0, 0, 0
     ds = dd = di = 0.0
@@ -1993,6 +1998,8 @@ def compute_time_lost_travel_attr_deltas(
             continue
         delta = 5.0 * max(-1.0, float(net_pct) / 100.0)
         for nid in small_set:
+            if nid in v10.ATTR_NODES:
+                continue
             ch = travel_map.get(nid)
             if ch == "str":
                 ds += delta

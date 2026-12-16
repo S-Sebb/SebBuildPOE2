@@ -617,3 +617,113 @@ def test_ice_bite_freeze_source_skill_provenance_and_compatibility() -> None:
     tr_legacy.freeze_buildup = 0.99
     tr_legacy.on_elemental_expression_hit(1.0, cold_dmg=500_000.0)
     assert tr_legacy.ice_bite_until_t == pytest.approx(10.0)
+
+
+@pytest.mark.parametrize("profile", PROFILES, ids=["invoker", "maa"])
+def test_heuristic_scope_leak_regressions_preserve_context(profile: tp.BuildArchetypeProfile) -> None:
+    """Verify common heuristic parser scope leaks preserve real context and never emit unconditional globals.
+
+    Covers Sniper (11526), Coming Calamity (28044), Agonising Calamity (43088), Molten Carapace (51868),
+    Marked Agility (44756), Cacophony (6514), General Electric (27875), Unfettered (10169),
+    Rare/Unique-in-Presence Attack Speed (41171, 37767, 6596), plus sibling scope-leak nodes
+    (Doomsayer 57190, Apocalypse 38398, Battle Dance 3608, Adaptive Skin 43250, Bloodthirsty 10772,
+    Voracious 46060, Marathon Runner 64050).
+    """
+    from sebbuild_poe2.core import tree_audit as ta
+
+    pmap = tp.parse_tree_nodes(profile)
+
+    # 1. Sniper (11526): wrapped continuation `up to\n50%` stays joined to `Arrows` -> bow_only miss, 0 crit_multi!
+    sniper = pmap["11526"]
+    assert sniper.name == "Sniper"
+    assert not sniper.has_relevant_stats
+    assert "crit_multi" not in sniper.flat_stats
+    assert ta.classify_node_relevance(sniper, profile).status == "ARCHITECTURAL_MISS"
+    assert ta.score_node_boss_clear(sniper, profile).total_score == 0.0
+
+    # 2. Coming Calamity (28044) & Agonising Calamity (43088): Herald-specific conditionals, NEVER unconditional inc_*!
+    cc = pmap["28044"]
+    assert cc.name == "Coming Calamity"
+    assert cc.offence == {}
+    assert cc.conditionals.get("inc_cold_while_herald_of_ice") == 40.0
+    assert cc.conditionals.get("inc_fire_while_herald_of_ash") == 40.0
+    assert cc.conditionals.get("inc_light_while_herald_of_thunder") == 40.0
+    for k in ("inc_cold", "inc_fire", "inc_light"):
+        assert k not in cc.flat_stats
+
+    ac = pmap["43088"]
+    assert ac.name == "Agonising Calamity"
+    assert ac.offence == {}
+    assert ac.conditionals.get("inc_chaos_while_herald_of_plague") == 40.0
+    assert ac.conditionals.get("inc_phys_while_herald_of_blood") == 40.0
+    for k in ("inc_chaos", "inc_phys"):
+        assert k not in ac.flat_stats
+
+    # 3. Molten Carapace (51868): self-Ignited conditionals preserved in `conditionals`, NEVER unconditional armour/max_fire_res!
+    mc = pmap["51868"]
+    assert mc.name == "Molten Carapace"
+    assert "armour_pct" not in mc.defence and "max_fire_res" not in mc.defence
+    assert "inc_dmg_with_ailment_cond" not in mc.offence and "inc_fire" not in mc.offence
+    assert mc.conditionals.get("max_fire_res_while_ignited") == 2.0
+    assert mc.conditionals.get("inc_fire_dmg_while_ignited") == 50.0
+    if profile.uses_armour:
+        assert mc.conditionals.get("armour_while_ignited") == 50.0
+
+    # 4. Marked Agility (44756): Mark-scoped cost efficiency & recent-Mark MS, NEVER global mana_cost_eff or move_speed!
+    ma = pmap["44756"]
+    assert ma.name == "Marked Agility"
+    assert "mana_cost_eff" not in ma.sustain and "mana_cost_eff" not in ma.flat_stats
+    assert "move_speed" not in ma.utility and "move_speed" not in ma.flat_stats
+    assert ma.conditionals.get("move_speed_if_mark_recent") == 4.0
+    if profile.uses_mana:
+        assert ma.sustain.get("mark_mana_cost_eff") == 60.0
+
+    # 5. Cacophony (6514): Warcry AoE routed to warcry_aoe_inc (NEVER global inc_aoe)
+    cac = pmap["6514"]
+    assert cac.name == "Cacophony"
+    assert "inc_aoe" not in cac.utility and "inc_aoe" not in cac.flat_stats
+    if profile.uses_warcry:
+        assert cac.offence.get("warcry_dmg_inc") == 40.0
+        assert cac.utility.get("warcry_aoe_inc") == 25.0
+    else:
+        assert not cac.has_relevant_stats
+
+    # 6. General Electric (27875): Lightning-skill-scoped speed, NEVER global attack_speed!
+    ge = pmap["27875"]
+    assert ge.name == "General Electric"
+    assert "attack_speed" not in ge.offence and "attack_speed" not in ge.flat_stats
+    assert ge.offence.get("lightning_skill_speed") == 5.0
+
+    # 7. Unfettered (10169): keeps unconditional bleed_immune, routes while-Bleeding armour & while-Sprinting MS to conditionals!
+    unf = pmap["10169"]
+    assert unf.name == "Unfettered"
+    assert unf.defence.get("bleed_immune") == 1.0
+    assert "armour_pct" not in unf.defence and "move_speed" not in unf.utility
+    assert unf.conditionals.get("move_speed_while_sprinting") == 10.0
+    if profile.uses_armour and profile.uses_bleed:
+        assert unf.conditionals.get("armour_while_bleeding") == 50.0
+
+    # 8. Rare/Unique in Presence Attack Speed (41171, 37767, 6596): boss-only bucket, ZERO offence.attack_speed & ZERO clear_score!
+    for nid in ("41171", "37767", "6596"):
+        pn = pmap[nid]
+        assert pn.boss.get("attack_speed_rare_unique_presence") == 4.0
+        assert "attack_speed" not in pn.offence and "attack_speed" not in pn.flat_stats
+        bd = ta.score_node_boss_clear(pn, profile)
+        assert bd.boss_score > 0.0 and bd.clear_score == 0.0
+
+    # 9. Sibling structural leak regressions across the tree
+    assert pmap["57190"].utility.get("herald_aoe_inc") == 25.0 and "inc_aoe" not in pmap["57190"].utility  # Doomsayer
+    assert pmap["38398"].offence.get("herald_crit_chance") == 8.0 and "crit_chance_inc" not in pmap["38398"].offence
+    assert pmap["3608"].downsides.get("ms_penalty_inc") == 5.0 and "ms_penalty_red" not in pmap["3608"].utility
+    assert (
+        pmap["43250"].conditionals.get("max_ele_res_if_hit_recently") == 1.0 and "inc_ele" not in pmap["43250"].offence
+    )
+    assert pmap["10772"].conditionals.get("ar_ev_while_leeching") == 30.0
+    assert pmap["10772"].conditionals.get("inc_dmg_while_leeching") == 15.0
+    assert pmap["10772"].sustain.get("inc_life_leeched") == 20.0  # genuine 20% only (NOT 20+15+30=65%!)
+    assert pmap["46060"].conditionals.get("attack_speed_while_leeching") == 15.0
+    assert "inc_life_leeched" not in pmap["46060"].sustain
+    assert (
+        pmap["64050"].conditionals.get("move_speed_while_sprinting") == 12.0
+        and "move_speed" not in pmap["64050"].utility
+    )

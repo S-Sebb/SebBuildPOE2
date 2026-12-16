@@ -352,19 +352,23 @@ def test_time_lost_travel_attr_deltas_and_gear_fixpoint():
             break
     assert sock_nid is not None
 
-    # Time-Lost +20% small effect on 4 Str travel nodes: 4 * (5 * 0.20) = +4 Str delta
+    # Per PoE2 1.0 Keywords.txt:2708-2711 and PoB2 CalcSetup.lua:225-231, 394:
+    # selectable Attribute travel passives (`isGenericAttribute`) are NOT Small Passive Skills,
+    # so Time-Lost small-passive effect modifiers (+20% Potency or Grand -25%) must NOT scale them.
     tl_potency = je.TimeLostJewel(base_type="Emerald", socket_nid=sock_nid, radius_tier="small", small_effect_pct=20.0)
     tmap = {nid: "str" for nid in in_radius_attrs}
+    assert prog.compute_time_lost_travel_ratios(in_radius_attrs + [sock_nid], [tl_potency], geom) == {}
     ds, dd, di = prog.compute_time_lost_travel_attr_deltas(in_radius_attrs + [sock_nid], tmap, [tl_potency], geom)
-    assert (ds, dd, di) == (4, 0, 0)
+    assert (ds, dd, di) == (0, 0, 0)
 
-    # Grand Time-Lost (-25% small penalty, 0% Potency) on 4 Int travel nodes: 4 * (-1.25) = -5 Int delta
+    # Grand Time-Lost (-25% small penalty, 0% Potency) on 4 Int selectable travel nodes -> (0, 0, 0)
     tl_grand = je.TimeLostJewel(base_type="Sapphire", socket_nid=sock_nid, radius_tier="large", small_effect_pct=0.0)
     tmap_i = {nid: "int" for nid in in_radius_attrs[:4]}
+    assert prog.compute_time_lost_travel_ratios(in_radius_attrs[:4] + [sock_nid], [tl_grand], geom) == {}
     ds2, dd2, di2 = prog.compute_time_lost_travel_attr_deltas(
         in_radius_attrs[:4] + [sock_nid], tmap_i, [tl_grand], geom
     )
-    assert (ds2, dd2, di2) == (0, 0, -5)
+    assert (ds2, dd2, di2) == (0, 0, 0)
 
     # Attribute fixpoint check catches self-equip loop in plan_stage_travel_attributes
     bad_gear = [v.GearAttributeSpec("BodyArmour1", "Self-Equip Plate", req_str=100, grant_str=60)]

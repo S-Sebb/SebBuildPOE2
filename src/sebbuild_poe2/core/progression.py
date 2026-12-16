@@ -365,13 +365,14 @@ def compute_time_lost_travel_ratios(
         if abs(net_pct) <= 1e-12:
             continue
         delta_ratio = net_pct / 100.0
-        for nid in g.nodes_in_circle(sid, jw.radius_tier):
-            if nid not in alloc_set:
-                continue
-            node = g.nodes.get(nid)
-            if node is None:
-                continue
-            if node.get("isNotable") or node.get("isKeystone") or node.get("isJewelSocket") or node.get("isMastery"):
+        for nid in g.nodes_in_circle(
+            sid,
+            jw.radius_tier,
+            include_small=True,
+            include_attribute=False,
+            include_notable=False,
+        ):
+            if nid not in alloc_set or not g.is_small_passive(nid):
                 continue
             ratios[nid] = ratios.get(nid, 0.0) + delta_ratio
     return ratios
@@ -385,12 +386,20 @@ def compute_time_lost_travel_attr_deltas(
     *,
     strict_sockets: bool = True,
 ) -> tuple[int, int, int]:
-    """Compute exact ``(delta_str, delta_dex, delta_int)`` from ``TimeLostJewel`` small-passive scaling on travel nodes."""
-    ratios = compute_time_lost_travel_ratios(alloc_nodes, jewel_loadout, geom=geom, strict_sockets=strict_sockets)
+    """Compute ``(delta_str, delta_dex, delta_int)`` from ``TimeLostJewel`` small-passive scaling on travel nodes.
+
+    Per PoE2 1.0 `Keywords.txt:2708-2711` and PoB2 `CalcSetup.lua:225-231, 394`, selectable Attribute
+    travel passives (`isGenericAttribute`) are NOT Small Passive Skills and are never scaled by
+    Time-Lost Small Passive effect modifiers; socket validation still runs when `strict_sockets=True`.
+    """
+    g = geom if geom is not None else je.get_default_geometry()
+    ratios = compute_time_lost_travel_ratios(alloc_nodes, jewel_loadout, geom=g, strict_sockets=strict_sockets)
     if not ratios:
         return (0, 0, 0)
     ds = dd = di = 0.0
     for nid, ratio in ratios.items():
+        if g.is_attribute_passive(nid):
+            continue
         ch = travel_map.get(nid)
         if ch is None:
             continue

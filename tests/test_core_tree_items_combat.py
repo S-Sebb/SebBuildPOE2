@@ -502,12 +502,33 @@ def test_cloak_of_flame_soul_tether_mageblood_kalandra_lavianga() -> None:
     assert mb.computed_global["inc_crit"] == 105.0  # 75 * 1.4
     assert mb.computed_global["inc_ms"] == 42.0  # 30 * 1.4
     assert mb.computed_global["fire_res"] == 63.0  # 45 * 1.4
-    # Priority 1 Mageblood.txt completeness: 20% instant flask recovery + Sulphur Consecrated Ground
+    # Priority 1 Mageblood.txt + Data/Bases/belt.lua completeness:
+    # 20% instant flask recovery is a Utility Belt IMPLICIT ONLY (never duplicated in explicits or PoB text!)
+    assert im.BASES["Utility Belt"].implicit_lines == ("20% of Flask Recovery applied Instantly",)
+    assert im.BASES["Utility Belt"].implicit_effects == {"instant_flask_recovery_pct": 20.0}
     assert mb.computed_global["instant_flask_recovery_pct"] == 20.0
+    assert "20% of Flask Recovery applied Instantly" not in mb.all_explicit_lines()
+    from sebbuild_poe2.core import export_helpers as eh
+
+    mb_pob_txt = eh.item_summary_to_pob_text(
+        {
+            "rarity": mb.rarity,
+            "name": mb.name,
+            "base": mb.base_name,
+            "ilvl": mb.ilvl,
+            "quality": mb.quality,
+            "lines": mb.all_explicit_lines(),
+            "augments": mb.augments,
+        }
+    )
+    assert mb_pob_txt.count("20% of Flask Recovery applied Instantly") == 1
+    rare_ub = im.build_rare("Belt1", "Test Belt", "Utility Belt", "Belts", [("Virile", (130.0,))], quality=0)
+    assert rare_ub.computed_global["instant_flask_recovery_pct"] == 20.0
     mb_sul = im.make_mageblood(
         "chase", duplicate_effect=40, charm_slots=2, legacies=("Diamond", "Diamond", "Quicksilver", "Sulphur")
     )
     assert mb_sul.computed_global["instant_flask_recovery_pct"] == 20.0
+    assert "20% of Flask Recovery applied Instantly" not in mb_sul.all_explicit_lines()
     assert mb_sul.computed_global["sulphur_consecrated_ground"] == 1.0
     assert mb_sul.computed_global["inc_generic_dmg"] == pytest.approx(84.0)  # 60 * 1.4
     with pytest.raises(ValueError, match="exceeds the chase cap"):

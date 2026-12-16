@@ -1490,10 +1490,13 @@ def compute_jewel_attr_contributions(
             teval = je.evaluate_time_lost_effects(jw, alloc_all_set, g, _base_node_stats)
             for k, v in teval.total_stat_deltas.items():
                 _apply_jewel_stat_delta(tst, extra_dummy, k, v)
+            # Selectable Attribute travel passives (`isGenericAttribute`) are excluded from
+            # `teval.small_nodes` per PoE2 1.0 `Keywords.txt:2708-2711` & `CalcSetup.lua:394`;
+            # guard explicitly so `travel_scale_ratio` never scales selectable attribute nodes.
             s_ratio = jw.net_small_effect_pct / 100.0
             if abs(s_ratio) > 1e-12:
                 for tnid in travel_nodes:
-                    if tnid in teval.small_nodes:
+                    if tnid in teval.small_nodes and not g.is_attribute_passive(tnid):
                         travel_scale_ratio[tnid] = travel_scale_ratio.get(tnid, 0.0) + s_ratio
 
     return tst, travel_nodes, travel_scale_ratio
@@ -2187,7 +2190,7 @@ def simulate_v3_build_tier(
                 s_ratio = jw.net_small_effect_pct / 100.0
                 if abs(s_ratio) > 1e-12:
                     for tnid in travel_nodes:
-                        if tnid in teval2.small_nodes:
+                        if tnid in teval2.small_nodes and not geom.is_attribute_passive(tnid):
                             tl_travel_ratio_ws2[tnid] = tl_travel_ratio_ws2.get(tnid, 0.0) + s_ratio
 
     if "Blood Magic" in active_keystones:
@@ -2236,17 +2239,12 @@ def simulate_v3_build_tier(
     if jewels_seq:
         alloc_all_ws2_set = set(alloc_all_ws2)
 
-        def _node_stats_with_travel(nid: str) -> dict[str, float]:
-            s1, tr1 = parse_v3_passive_stats([nid], eff_nodes, anoint_node=None, hulking_form=False, is_dw=is_dw)
-            nz_d = {k: v for k, v in s1.items() if abs(v) > 1e-9}
-            if tr1 and nid in travel_allocs and travel_allocs[nid] in ("str", "dex", "int"):
-                ak = travel_allocs[nid]
-                nz_d[ak] = nz_d.get(ak, 0.0) + 5.0
-            return nz_d
-
         for jw in jewels_seq:
             if isinstance(jw, je.TimeLostJewel):
-                teval_full = je.evaluate_time_lost_effects(jw, alloc_all_ws2_set, geom, _node_stats_with_travel)
+                # Selectable Attribute travel passives (`isGenericAttribute`) are NOT Small Passive
+                # Skills (`Keywords.txt:2708-2711`, `CalcSetup.lua:225-231, 394`), so `evaluate_time_lost_effects`
+                # excludes them from `small_nodes` and never scales their selected +5 attribute.
+                teval_full = je.evaluate_time_lost_effects(jw, alloc_all_ws2_set, geom, _node_stats_no_travel)
                 time_lost_evals.append(
                     {
                         "socket_nid": jw.socket_nid,
