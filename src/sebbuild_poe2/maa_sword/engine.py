@@ -12,7 +12,7 @@ import heapq
 import json
 import math
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from sebbuild_poe2.core import gem_meta as GM
 from sebbuild_poe2.core import jewel_engine as je
@@ -129,6 +129,109 @@ def exact_ele_max_hit_v4(pool: float, armour: float, ele_res_pct: float, armour_
         armour_applies_to_ele_pct=armour_applies_ele_pct,
     )
     return M.shifted_max_hit("fire", prof)
+
+
+def estimate_pob_total_ehp(
+    life: float,
+    es: float,
+    armour: float,
+    evade_chance_pct: float,
+    deflect_chance_pct: float,
+    fire_res_pct: float,
+    cold_res_pct: float,
+    light_res_pct: float,
+    chaos_res_pct: float,
+    *,
+    phys_taken_as_fire_pct: float = 0.0,
+    armour_applies_to_ele_pct: float = 0.0,
+    flat_phys_dr_pct: float = 0.0,
+    deflect_effect_pct: float = 40.0,
+    crit_extra_dr_pct: float = 0.0,
+    chaos_inoculation: bool = False,
+) -> float:
+    """Analytical estimator matching raw headless PoB2 v0.26.0 Pinnacle default `TotalEHP` (`EHPUnluckyWorstOf=1`).
+
+    Verified directly against PoB2 v0.26.0 `ConfigOptions.lua:2130-2139`, `Data.lua:307-308`, `Data/Misc.lua:10,424`,
+    and `CalcDefence.lua:2203-2335,3264-3392` (within ~0.2-0.6% of raw headless PoB2 across Stages 7-10):
+    - Pinnacle Lv82 default hit: `round(353.67001342773 * 1.5 * 8 / 4.4) = 965` each Phys/Fire/Cold/Light + `386` Chaos
+      (`totalEnemyDamageIn = 4,246`), `3%` Ele Pen, `5%` enemy crit chance * `70%` monster crit damage bonus.
+    - PoE2 Evasion applies equally across Melee/Projectile/Spell/SpellProjectile under Average hit category; Deflection
+      mitigates all hit damage by `DeflectChance * DeflectEffect`; Chaos drains ES at 2x (`CalcDefence.lua:3178`).
+    - Used strictly as a fast search surrogate; live export proof ALWAYS requires raw headless PoB2 measurement.
+    """
+    base_d = float(_MATH_FLOOR(353.67001342773 * 1.5 * (8.0 / 4.40) + 0.5))  # 965
+    chaos_d = float(_MATH_FLOOR(base_d / 2.5 + 0.5))  # 386
+    total_in = base_d * 4.0 + chaos_d  # 4246
+    ev_c = max(0.0, min(95.0, float(evade_chance_pct)))
+    defl_c = max(0.0, min(100.0, float(deflect_chance_pct)))
+    defl_eff = max(0.0, min(100.0, float(deflect_effect_pct)))
+    eff_crit_ch = 5.0 * (1.0 - ev_c / 100.0)
+    crit_eff = 1.0 + (eff_crit_ch / 100.0) * 0.70 * (1.0 - max(0.0, min(100.0, crit_extra_dr_pct)) / 100.0)
+
+    dp = M.DefenceProfile(
+        life=max(1.0, float(life)),
+        energy_shield=max(0.0, float(es)),
+        armour=max(0.0, float(armour)),
+        armour_applies_to_ele_pct=max(0.0, float(armour_applies_to_ele_pct)),
+        flat_dr={"physical": max(0.0, min(0.90, float(flat_phys_dr_pct) / 100.0))},
+        fire_res=max(-1.0, min(0.90, float(fire_res_pct) / 100.0)),
+        cold_res=max(-1.0, min(0.90, float(cold_res_pct) / 100.0)),
+        lightning_res=max(-1.0, min(0.90, float(light_res_pct) / 100.0)),
+        chaos_res=1.0 if chaos_inoculation else max(-1.0, min(0.90, float(chaos_res_pct) / 100.0)),
+        chaos_inoculation=chaos_inoculation,
+    )
+    ptaf = max(0.0, min(1.0, float(phys_taken_as_fire_pct) / 100.0))
+    conv = {"physical": {"fire": ptaf}} if ptaf > 1e-9 else None
+    t_nc = M.mitigate_shifted_hit(base_d * crit_eff, "physical", dp, hit_conversions=conv, enemy_pen_pct=3.0).taken
+    for dt in ("fire", "cold", "lightning"):
+        t_nc += M.mitigate_hit(base_d * crit_eff, dt, dp, enemy_pen_pct=3.0).taken
+    t_c = 0.0 if chaos_inoculation else M.mitigate_hit(chaos_d * crit_eff, "chaos", dp, enemy_pen_pct=0.0).taken
+
+    defl_mult = 1.0 - (defl_c * defl_eff / 10000.0)
+    d_nc = t_nc * defl_mult
+    d_c = t_c * defl_mult
+    es_val = max(0.0, float(es))
+    es_rate = d_nc + 2.0 * d_c
+    life_rate = d_nc + d_c
+    n_hits = (es_val / es_rate if es_val > 0.0 and es_rate > 1e-9 else 0.0) + max(1.0, float(life)) / max(
+        1e-9, life_rate
+    )
+    tot_hits = n_hits / max(1e-9, 1.0 - ev_c / 100.0)
+    return float(tot_hits * total_in)
+
+
+def _max_consecutive_2hits_raw_phys(
+    pool_life: float,
+    dp_no_es: M.DefenceProfile,
+    conv_p: dict[str, dict[str, float]] | None,
+    *,
+    enemy_pen_pct: float = 3.0,
+) -> float:
+    """Largest raw Physical hit H such that 2 consecutive landed hits (0 recovery, depleted ES) stay strictly < pool."""
+    if pool_life <= 0.0:
+        return 0.0
+    lo, hi = 0.0, max(1000.0, pool_life * 4.0)
+    while (
+        2.0
+        * M.mitigate_shifted_hit(hi, "physical", dp_no_es, hit_conversions=conv_p, enemy_pen_pct=enemy_pen_pct).taken
+        < pool_life
+    ):
+        hi *= 2.0
+        if hi > 1e9:
+            return hi
+    for _ in range(40):
+        mid = 0.5 * (lo + hi)
+        if (
+            2.0
+            * M.mitigate_shifted_hit(
+                mid, "physical", dp_no_es, hit_conversions=conv_p, enemy_pen_pct=enemy_pen_pct
+            ).taken
+            < pool_life
+        ):
+            lo = mid
+        else:
+            hi = mid
+    return lo
 
 
 # ---------------------------------------------------------------------------
@@ -737,6 +840,7 @@ def run_wc_resource_sim(
     cost_scale: float = 1.0,
     drain_trace: Sequence[tuple[float, float]] | None = None,
     event_cost_override: Sequence[float] | None = None,
+    incoming_damage_hits: Sequence[tuple[float, float]] | None = None,
 ) -> dict:
     """Chronological resource & PoE2 1.0 single-instance Leech replay backed by `core.sustain_combat.LeechSustainLedger`.
 
@@ -977,8 +1081,39 @@ def run_wc_resource_sim(
         if dot_rate > 0.0 and ledger.cur < pool_max_m:
             ledger._active_leeches.append((ev_t + 1.0, dot_rate))
 
+    t_min_pool = 0.0
+    best_min_pool = float(ledger.pool_max)
+    inc_hits = sorted(((float(ht), float(hd)) for ht, hd in (incoming_damage_hits or ())), key=lambda x: x[0])
+    inc_idx = 0
+    n_inc = len(inc_hits)
+    inc_hit_survives = True
+    inc_min_after_hits = float(ledger.pool_max)
+    inc_hit_snaps: list[tuple[float, float, float]] = []
+
+    def _apply_incoming_hits_up_to(t_lim: float) -> None:
+        nonlocal inc_idx, inc_hit_survives, inc_min_after_hits, best_min_pool, t_min_pool
+        while inc_idx < n_inc and inc_hits[inc_idx][0] <= t_lim + 1e-12:
+            ht, hd = inc_hits[inc_idx]
+            inc_idx += 1
+            _advance_chronological(ht)
+            pool_before = float(ledger.cur)
+            rem = pool_before - hd
+            inc_hit_snaps.append((round(ht, 4), round(pool_before, 1), round(rem, 1)))
+            if rem <= 0.0:
+                inc_hit_survives = False
+            inc_min_after_hits = min(inc_min_after_hits, rem)
+            ledger.spend(ht, hd)
+            if ledger.cur < best_min_pool:
+                best_min_pool = float(ledger.cur)
+                t_min_pool = ht
+
     for ev_i, (ev_t, ev_k, ev_v, _, ev_ci) in enumerate(all_ev):
+        if inc_idx < n_inc and inc_hits[inc_idx][0] <= ev_t + 1e-12:
+            _apply_incoming_hits_up_to(ev_t)
         _advance_chronological(ev_t)
+        if ledger.cur < best_min_pool:
+            best_min_pool = float(ledger.cur)
+            t_min_pool = ev_t
         bm = ev_bm[ev_i]
         hc_m = ev_hc[ev_i]
         hit_p = max(0.0, min(1.0, float(ev_hit_p[ev_i])))
@@ -988,9 +1123,15 @@ def run_wc_resource_sim(
         if ev_k in ("cost_bb", "cost_icry", "cost_smark", "cost_wc", "cost_sb"):
             if ev_spend > 1e-12:
                 ledger.spend(ev_t, ev_spend)
+                if ledger.cur < best_min_pool:
+                    best_min_pool = float(ledger.cur)
+                    t_min_pool = ev_t
         elif ev_k == "cyc_hit":
             if ev_spend > 1e-12:
                 ledger.spend(ev_t, ev_spend)
+                if ledger.cur < best_min_pool:
+                    best_min_pool = float(ledger.cur)
+                    t_min_pool = ev_t
             if use_unified_leech:
                 _apply_unified_leech(ev_t, float(ev_leech_phys[ev_i]), hit_p)
             else:
@@ -1048,17 +1189,23 @@ def run_wc_resource_sim(
             else:
                 _apply_hit(ev_t, sb_base, sb_emp_base, bm, p_e, hc_m, hit_p)
 
+    if inc_idx < n_inc:
+        _apply_incoming_hits_up_to(max(tot_time, inc_hits[-1][0]))
     _advance_chronological(tot_time)
+    if ledger.cur < best_min_pool:
+        best_min_pool = float(ledger.cur)
+        t_min_pool = tot_time
     rep = ledger.report()
-    if rep.oom_events == 0 and rep.min_pool > 1e-6 and rep.total_drain_deficit <= 1e-9:
+    if not inc_hits and rep.oom_events == 0 and rep.min_pool > 1e-6 and rep.total_drain_deficit <= 1e-9:
         assert abs(rep.energy_residual) < 1e-5, f"Resource energy conservation drift: {rep.energy_residual:.3e}"
 
     inv_t = 1.0 / max(0.01, tot_time)
-    return {
+    out_sim = {
         "min_pct": round(rep.min_pct_exact, 1),
         "end_pct": round(rep.end_pct_exact, 1),
         "min_pct_exact": rep.min_pct_exact,
         "end_pct_exact": rep.end_pct_exact,
+        "t_min_pool": round(t_min_pool, 4),
         "avg_regen_s": round(tot_reg_gross * inv_t, 1),
         "avg_eff_regen_s": round((rep.total_regen_effective + rep.total_flask_effective) * inv_t, 1),
         "avg_eff_leech_s": round(rep.total_leech_effective * inv_t, 1),
@@ -1084,6 +1231,11 @@ def run_wc_resource_sim(
         "wb_uptime_ttk": prof_res.get("_wb_uptime_ttk", 0.0),
         "fp_residual": prof_res.get("_fp_residual", 0.0),
     }
+    if inc_hits:
+        out_sim["incoming_hits_survived"] = bool(inc_hit_survives)
+        out_sim["incoming_hits_min_life"] = round(inc_min_after_hits, 1)
+        out_sim["incoming_hits_snapshots"] = inc_hit_snaps
+    return out_sim
 
 
 # ---------------------------------------------------------------------------
@@ -1718,6 +1870,7 @@ def simulate_v3_build_tier(
     tree_opt_rounds: tuple[int, int] = (6, 4),
     rageforged_no_skip: bool = False,
     hourglass_post_expiry_cd: bool = False,
+    include_stress_replay: bool = False,
 ) -> dict:
     tier_norm = tier.lower()
     if bp.wc_supports is not None and "Hourglass" in bp.wc_supports and "Combo Finisher II" in bp.wc_supports:
@@ -6916,6 +7069,188 @@ def simulate_v3_build_tier(
         }
         sustain_type = "Early Zero-Flask Mana (48-cycle PoE2 1.0 93.16% Lv82 leech res + Base Regen)"
 
+    # Separate analytical PoB2 v0.26.0 Pinnacle default TotalEHP estimator (for fast beam search only; live export
+    # proof ALWAYS requires raw headless PoB2 measurement!) and combat defense stress diagnostics.
+    deflect_eff_pct = max(0.0, min(100.0, 40.0 + float(gg.get("deflection_dmg_prevented_pct", 0.0))))
+    ptaf_pct_val = float(gg.get("phys_taken_as_fire", 0.0))
+    pdr_pct_val = float(gg.get("phys_dr_pct", 0.0))
+    ar_ele_eff_total = float(def_sum.armour_applies_to_ele_pct)
+    pob_total_ehp_est = estimate_pob_total_ehp(
+        life=max_life,
+        es=static_es_for_hits,
+        armour=armour,
+        evade_chance_pct=def_sum.evade_chance * 100.0,
+        deflect_chance_pct=def_sum.deflect_chance * 100.0,
+        fire_res_pct=net_fire,
+        cold_res_pct=net_cold,
+        light_res_pct=net_light,
+        chaos_res_pct=net_chaos,
+        phys_taken_as_fire_pct=ptaf_pct_val,
+        armour_applies_to_ele_pct=ar_ele_eff_total,
+        flat_phys_dr_pct=pdr_pct_val,
+        deflect_effect_pct=deflect_eff_pct,
+        chaos_inoculation=("Chaos Inoculation" in active_keystones),
+    )
+
+    # Diagnostic combat stress (NEVER alters original static MAA_SURVIVABILITY_FLOORS; strictly diagnostic!)
+    if has_blood_magic:
+        obs_min_life_pct = min(float(rs["min_pct_exact"]), float(rs_std["min_pct_exact"]))
+        t_trough_use = (
+            float(rs["t_min_pool"]) if rs["min_pct_exact"] <= rs_std["min_pct_exact"] else float(rs_std["t_min_pool"])
+        )
+        trough_prof_use = exp_res if rs["min_pct_exact"] <= rs_std["min_pct_exact"] else std_res
+        idle_regen_s = float(reg_s_ws2) - float(item_life_degen_s)
+        idle_net_berserk_s = float(reg_s_ws2) - float(berserk_drain_s)
+    else:
+        obs_min_life_pct = min(100.0, float(rs_life_split["min_pct_exact"]))
+        t_trough_use = float(rs_life_split.get("t_min_pool", 0.0))
+        trough_prof_use = exp_res
+        idle_regen_s = float(l_regen_s) - float(item_life_degen_s)
+        idle_net_berserk_s = float(l_regen_s) - float(berserk_drain_s)
+
+    trough_life = max(1.0, max_life * (obs_min_life_pct / 100.0))
+    conv_stress = {"physical": {"fire": max(0.0, min(1.0, ptaf_pct_val / 100.0))}} if ptaf_pct_val > 1e-9 else None
+    dp_full_no_es = M.DefenceProfile(
+        life=max_life,
+        energy_shield=0.0,
+        armour=armour,
+        armour_applies_to_ele_pct=ar_ele_eff_total,
+        flat_dr={"physical": min(0.90, max(0.0, pdr_pct_val / 100.0))},
+        fire_res=net_fire / 100.0,
+        cold_res=net_cold / 100.0,
+        lightning_res=net_light / 100.0,
+        chaos_res=net_chaos / 100.0,
+        chaos_inoculation=("Chaos Inoculation" in active_keystones),
+    )
+    dp_trough_no_es = replace(dp_full_no_es, life=trough_life)
+    full_no_es_pen3_phys_mh = M.shifted_max_hit(
+        "physical", dp_full_no_es, hit_conversions=conv_stress, enemy_pen_pct=3.0
+    )
+    trough_no_es_pen3_phys_mh = M.shifted_max_hit(
+        "physical", dp_trough_no_es, hit_conversions=conv_stress, enemy_pen_pct=3.0
+    )
+    trough_no_es_pen3_ele_mh = min(
+        M.shifted_max_hit("fire", dp_trough_no_es, enemy_pen_pct=3.0),
+        M.shifted_max_hit("cold", dp_trough_no_es, enemy_pen_pct=3.0),
+        M.shifted_max_hit("lightning", dp_trough_no_es, enemy_pen_pct=3.0),
+    )
+    trough_no_es_pen3_chaos_mh = (
+        999_999_999.0
+        if "Chaos Inoculation" in active_keystones
+        else M.shifted_max_hit("chaos", dp_trough_no_es, enemy_pen_pct=0.0)
+    )
+    hit_3k = M.mitigate_shifted_hit(3000.0, "physical", dp_trough_no_es, hit_conversions=conv_stress, enemy_pen_pct=3.0)
+    taken_3k = float(hit_3k.taken)
+    rem_2x3k_full = max_life - 2.0 * taken_3k
+    rem_2x3k_trough = trough_life - 2.0 * taken_3k
+    ev_frac = float(def_sum.evade_chance)
+    defl_frac = float(def_sum.deflect_chance)
+    missing_prot: list[str] = ["0% Block (2H Sword)"]
+    if defl_frac <= 1e-6:
+        missing_prot.append("0% Deflection")
+    if ev_frac <= 1e-6:
+        missing_prot.append("0% Evasion")
+    else:
+        missing_prot.append("0% Evasion vs unavoidable AoE Slams (Acrobatics absent)")
+    if has_blood_magic and obs_min_life_pct < 90.0:
+        missing_prot.append(f"Blood Magic combat Life trough drops pool to {obs_min_life_pct:.2f}% ({trough_life:.0f})")
+    if idle_regen_s <= 1.0:
+        missing_prot.append("Near-zero passive Life Regeneration when disengaged (0 Life Flask assumed)")
+    if berserk_drain_s > idle_regen_s + 1.0:
+        missing_prot.append(f"Berserk net idle drain -{berserk_drain_s - idle_regen_s:.1f} Life/s while raging")
+    if armour < 3500.0:
+        missing_prot.append(f"Low raw Armour ({armour:.0f}) -> limited non-shifted Physical hit mitigation")
+
+    stress_diag: dict[str, object] = {
+        "observed_min_life_pct": round(obs_min_life_pct, 2),
+        "trough_life": round(trough_life, 1),
+        "full_life_no_es_pen3_phys_mh": round(full_no_es_pen3_phys_mh),
+        "trough_no_es_pen3_phys_mh": round(trough_no_es_pen3_phys_mh),
+        "trough_no_es_pen3_ele_mh": round(trough_no_es_pen3_ele_mh),
+        "trough_no_es_pen3_chaos_mh": round(trough_no_es_pen3_chaos_mh),
+        "taken_3k_raw_phys_pen3": round(taken_3k, 1),
+        "rem_life_2x3k_no_rec_full": round(rem_2x3k_full, 1),
+        "survives_2x3k_no_rec_full": bool(rem_2x3k_full > 0.0),
+        "rem_life_2x3k_no_rec_trough": round(rem_2x3k_trough, 1),
+        "survives_2x3k_no_rec_trough": bool(rem_2x3k_trough > 0.0),
+        "idle_life_regen_s": round(idle_regen_s, 1),
+        "idle_net_with_berserk_s": round(idle_net_berserk_s, 1),
+        "disengaged_2x3k_trough_dt1_0s_berserk_off": round(
+            min(max_life, max(0.0, trough_life - taken_3k) + max(0.0, idle_regen_s) * 1.0) - taken_3k, 1
+        ),
+        "disengaged_2x3k_trough_dt1_0s_berserk_on": round(
+            min(max_life, max(0.0, trough_life - taken_3k) + idle_net_berserk_s * 1.0) - taken_3k, 1
+        ),
+        "disengaged_2x3k_trough_dt1_5s_berserk_off": round(
+            min(max_life, max(0.0, trough_life - taken_3k) + max(0.0, idle_regen_s) * 1.5) - taken_3k, 1
+        ),
+        "prob_both_2x3k_land_evadable_pct": round(((1.0 - ev_frac) ** 2) * 100.0, 1),
+        "prob_both_2x3k_land_unavoidable_aoe_pct": 100.0,
+        "missing_protections": missing_prot,
+    }
+    if include_stress_replay:
+        stress_diag["max_2hit_raw_phys_no_rec_full"] = round(
+            _max_consecutive_2hits_raw_phys(max_life, dp_full_no_es, conv_stress, enemy_pen_pct=3.0)
+        )
+        stress_diag["max_2hit_raw_phys_no_rec_trough"] = round(
+            _max_consecutive_2hits_raw_phys(trough_life, dp_trough_no_es, conv_stress, enemy_pen_pct=3.0)
+        )
+        # Exact chronological LeechSustainLedger replay injecting 2x3000 raw Phys landed hits at t_trough & t_trough+dt
+        # using the EXACT SAME pool/leech/regen/skill-cost/Berserk ledger (ZERO double-counting leech, ZERO flasks, ZERO assumed full Rage!)
+        replay_out: dict[str, object] = {}
+        t_anchor = max(0.5, min(float(trough_prof_use["_tot_sched_t"]) - 2.0, t_trough_use))
+        for dt_s in (1.0, 1.5):
+            inc_seq = ((t_anchor, taken_3k), (t_anchor + dt_s, taken_3k))
+            if has_blood_magic:
+                rp_sim = run_wc_resource_sim(
+                    trough_prof_use,
+                    max_life,
+                    reg_s_ws1,
+                    reg_s_ws2,
+                    berserk_drain_s,
+                    leech_pct,
+                    leech_amount_mult,
+                    use_ws1_ruin=use_ws1_ruin,
+                    is_maa_early_real=is_maa_early_real,
+                    cyc_spin_mps=cyc_spin_mps,
+                    instant_leech_frac=inst_leech_frac,
+                    recovery_rate_mult=life_rec_rate_m_ws2,
+                    on_hit_flat=life_on_hit_flat,
+                    drain_trace=trough_prof_use["_drain_trace"],
+                    incoming_damage_hits=inc_seq,
+                )
+            else:
+                rp_sim = run_wc_resource_sim(
+                    trough_prof_use,
+                    max_life,
+                    l_regen_s,
+                    l_regen_s,
+                    berserk_drain_s,
+                    float(gg.get("phys_life_leech", 0.0)) * (1.30 if eff_vaal_artefacts else 1.0),
+                    1.0
+                    + (tst["inc_life_leeched"] + asc_small["inc_life_leeched"] + gg.get("inc_life_leeched", 0.0))
+                    / 100.0,
+                    use_ws1_ruin=use_ws1_ruin,
+                    is_maa_early_real=is_maa_early_real,
+                    cyc_spin_mps=0.0,
+                    instant_leech_frac=inst_leech_frac,
+                    recovery_rate_mult=life_rec_rate_m_ws2,
+                    on_hit_flat=life_on_hit_flat,
+                    cost_scale=mana_to_life_split_frac,
+                    drain_trace=trough_prof_use["_drain_trace"],
+                    incoming_damage_hits=inc_seq,
+                )
+            snaps = rp_sim.get("incoming_hits_snapshots") or []
+            rec_between = round(float(snaps[1][1]) - max(0.0, float(snaps[0][2])), 1) if len(snaps) >= 2 else 0.0
+            replay_out[f"dt_{dt_s:.1f}s"] = {
+                "t_first_hit_s": round(t_anchor, 3),
+                "survives": bool(rp_sim.get("incoming_hits_survived", False)),
+                "min_life_after_hits": float(rp_sim.get("incoming_hits_min_life", 0.0)),
+                "net_recovery_between_hits": rec_between,
+                "hit_snapshots_t_pre_post": snaps,
+            }
+        stress_diag["active_combat_ledger_replay"] = replay_out
+
     conditional_uptimes = {
         "boss_low_life_hp_share": round(low_life_hp_share, 4),
         "boss_low_life_time_uptime_std": round(float(std_res.get("_low_life_time_uptime", low_life_hp_share)), 4),
@@ -7129,6 +7464,9 @@ def simulate_v3_build_tier(
             "deflection_rating": round(def_sum.deflection_rating),
             "evade_chance_pct": round(def_sum.evade_chance * 100.0, 1),
             "deflect_chance_pct": round(def_sum.deflect_chance * 100.0, 1),
+            "deflect_effect_pct": round(deflect_eff_pct, 1),
+            "phys_taken_as_fire_pct": round(ptaf_pct_val, 1),
+            "phys_dr_pct": round(pdr_pct_val, 1),
             "armour_applies_to_ele_pct": def_sum.armour_applies_to_ele_pct,
             "faster_es_recharge_start_pct": def_sum.faster_es_recharge_start_pct,
             "rakiata_ev_to_deflect_pct": camp_rakiata_ev_defl,
@@ -7143,6 +7481,7 @@ def simulate_v3_build_tier(
             "pinnacle_pen_phys_mh": round(pinnacle_pen_phys_mh),
             "pinnacle_pen_ele_mh": round(pinnacle_pen_ele_mh),
             "pinnacle_pen_chaos_mh": round(pinnacle_pen_chaos_mh),
+            "pob_total_ehp_est": round(pob_total_ehp_est, 2),
             "ehp_norm": round(ehp_norm),
             "res": f"{net_fire:.0f}/{net_cold:.0f}/{net_light:.0f}/{net_chaos:.0f}",
             "raw_res": {
@@ -7151,6 +7490,7 @@ def simulate_v3_build_tier(
                 "light": round(raw_light, 1),
                 "chaos": round(raw_chaos, 1),
             },
+            "stress_diagnostics": stress_diag,
         },
         "mobility": {
             "walk_ms_pct": round(walk_ms, 1),

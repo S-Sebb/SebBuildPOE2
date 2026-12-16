@@ -2260,11 +2260,12 @@ def optimize_campaign_acts_1_to_6(
 
     early_alloc = set(early_result["alloc_nodes"])
     early_ws1 = set(early_result.get("weapon_set_1_nodes") or ())
+    early_set2 = early_alloc - {DUELIST_ROOT}
     early_complete = (early_alloc | early_ws1) - {DUELIST_ROOT}
     early_asc = list(early_result["asc_nodes"])
     eff_karui = str(early_result.get("karui_lesson") or "kaom")
 
-    # Helper to build a connected BFS prefix inside `early_complete` for initial gear/skill screening
+    # Helper to build a connected BFS prefix inside `early_set2` for initial gear/skill screening
     def _bfs_skeleton(budget: int, *, allow_sockets: bool) -> list[str]:
         picked: set[str] = set()
         q = [DUELIST_ROOT]
@@ -2272,7 +2273,7 @@ def optimize_campaign_acts_1_to_6(
         while q and len(picked) < budget:
             u = q.pop(0)
             for nb in sorted(tg.adj.get(u, ()), key=int):
-                if nb in seen or nb not in early_complete:
+                if nb in seen or nb not in early_set2:
                     continue
                 if not allow_sockets and tg.eff_nodes.get(nb, {}).get("isJewelSocket"):
                     continue
@@ -2318,7 +2319,9 @@ def optimize_campaign_acts_1_to_6(
     # 2. Forward Individual Tree Growth (`Act 1 -> Act 6`) with 0 Campaign Respec & Act 6 -> Early <= 10!
     act_trees: dict[int, list[str]] = {}
     act_jewel_evidence: dict[int, dict] = {}
-    outside_early_cap = 8  # Reserve >= 2 pts of the 10-pt Act 6 -> Early cap for travel flips!
+    # Reserve >= 6 pts of the 10-pt Act 6 -> Early cap for travel flips and prevent Act 6 Set II
+    # from encroaching on Early's WS1-only nodes so BOTH Set II and complete-allocation respec <= 10!
+    outside_early_cap = 4
     cur_alloc: set[str] = set()
 
     for act_i in range(1, 7):
@@ -2367,12 +2370,12 @@ def optimize_campaign_acts_1_to_6(
                     continue
                 en_t = tg.eff_nodes.get(tgt, {})
                 is_goal = bool(en_t.get("isNotable") or (allow_sockets and en_t.get("isJewelSocket")))
-                # In Acts 1-5, legitimate incomplete travel steps toward Early notables/sockets are allowed!
-                in_early_step = all(p in early_complete for p in path)
+                # In Acts 1-5, legitimate incomplete travel steps toward Early Set II notables/sockets are allowed!
+                in_early_step = all(p in early_set2 for p in path)
                 if not is_goal and not (act_i <= 5 and in_early_step and len(path) == 1):
                     continue
-                # Respect Act 6 -> Early <= 8 outside-Early cap
-                new_outside = len((cur_alloc | set(path)) - early_complete)
+                # Respect Act 6 -> Early <= 6 outside-Early-Set-II cap (satisfies BOTH Set II & complete <= 10!)
+                new_outside = len((cur_alloc | set(path)) - early_set2)
                 if new_outside > outside_early_cap:
                     continue
                 # On Act 6 final step, avoid leaving dead-end Attribute nodes outside notable subtrees
@@ -2385,7 +2388,7 @@ def optimize_campaign_acts_1_to_6(
                 # Analytical pre-rank to keep top-12 candidate additions for exact Act evaluation
                 node_sc = sum(
                     opt._score_maa_passive_node(p, tg.eff_nodes, has_blood_magic=False)
-                    + (3.5 if p in early_complete else 0.0)
+                    + (3.5 if p in early_set2 else 0.0)
                     + (8.0 if (allow_sockets and tg.eff_nodes.get(p, {}).get("isJewelSocket")) else 0.0)
                     for p in pt
                 ) / len(pt)
@@ -2394,10 +2397,8 @@ def optimize_campaign_acts_1_to_6(
             cand_paths.sort(key=lambda kv: (-kv[0], len(kv[1]), kv[1]))
             top_cands = [p for _, p in cand_paths[:14]]
             if not top_cands:
-                # Fallback: any legal connected step inside early_complete (excluding Act 1 sockets)
-                for nb in sorted(
-                    frontier_dist, key=lambda n: (frontier_dist[n], 0 if n in early_complete else 1, int(n))
-                ):
+                # Fallback: any legal connected step inside early_set2 (excluding Act 1 sockets)
+                for nb in sorted(frontier_dist, key=lambda n: (frontier_dist[n], 0 if n in early_set2 else 1, int(n))):
                     if frontier_dist[nb] == 1 and nb not in cur_alloc:
                         if not allow_sockets and tg.eff_nodes.get(nb, {}).get("isJewelSocket"):
                             continue
@@ -2716,10 +2717,11 @@ def optimize_campaign_acts_1_to_6(
             },
         }
 
-    # Verify Act 6 -> Early node removals <= 10 (leaving room for travel flips checked in sync_endgame!)
+    # Verify Act 6 -> Early node removals <= 8 on BOTH Set II and complete allocation!
     rep_a6_e_nodes = M.measure_stage_respec(act_trees[6], early_complete)
-    assert rep_a6_e_nodes.respec_points <= 10, (
-        f"Campaign Act 6 -> Early node respec exceeded 10: {rep_a6_e_nodes.respec_points}"
+    rep_a6_e_s2 = M.measure_stage_respec(act_trees[6], early_set2)
+    assert rep_a6_e_nodes.respec_points <= 10 and rep_a6_e_s2.respec_points <= 10, (
+        f"Campaign Act 6 -> Early node respec exceeded 10: complete={rep_a6_e_nodes.respec_points}, set2={rep_a6_e_s2.respec_points}"
     )
 
     return {

@@ -12,6 +12,7 @@ from sebbuild_poe2.maa_sword import builder as B
 from sebbuild_poe2.maa_sword import engine as E
 from sebbuild_poe2.maa_sword import items_base as IB
 from sebbuild_poe2.maa_sword import items_v4 as I4
+from sebbuild_poe2.maa_sword import optimizer as OPT
 
 
 @pytest.fixture(scope="module")
@@ -479,18 +480,18 @@ def test_campaign_hard_rejections_spirit_attrs_self_equip_and_mana_timeline(maa_
     )
     assert not ev_oom["legal"] and ev_oom["rejected_reason"].startswith("failed_boss_mana_cast")
 
-    # 4. Hard reject on attribute gap (forcing all travel nodes to Str fails Dex/Int reqs in Act 5).
+    # 4. Hard reject on attribute gap (forcing all travel nodes to Int on Act 5 fails Str/Dex weapon+skill reqs!).
     act5 = camp["acts"]["act_5"]
     a5_sk_by_id = {s["id"]: s for s in CO._campaign_skill_candidates(5)}
-    all_str_tmap = {n: "str" for n in act5["travel_allocs"]}
+    all_int_tmap = {n: "int" for n in act5["travel_allocs"]}
     ev_attr = CO.evaluate_campaign_act(
         5,
         act5["alloc_nodes"],
         act5["weapon_base"],
-        act5["gear_profile"],
+        "str_armour_leech",
         a5_sk_by_id[act5["skill_setup"]["id"]],
         act5["asc_nodes"],
-        travel_map_override=all_str_tmap,
+        travel_map_override=all_int_tmap,
     )
     assert not ev_attr["legal"] and "attr_gap:" in ev_attr["rejected_reason"]
 
@@ -1021,3 +1022,172 @@ def test_rageforged_ii_discrete_gate_and_hourglass_cooldown_and_combo_exclusion(
     )
     d_nr = r_no_rage["offense"]["rageforged_hourglass_diag"]
     assert d_nr["wc_rf2_failed_gate"] > 0 or d_nr["wc_rf2_activated"] < d_rf2["wc_rf2_activated"]
+
+
+def test_pob_ehp_boundaries_surrogate_and_export_gate(monkeypatch):
+    """Exact Late (>=12000) and Chase (>15000 strict) boundaries, surrogate monotonicity, and offline/live export gates."""
+    import math
+
+    # 1. Exact boundary predicates (Late inclusive >= 12000.0; Chase STRICT > 15000.0; non-finite rejected)
+    assert OPT.meets_pob_ehp_threshold("late", 12000.0) is True
+    assert OPT.meets_pob_ehp_threshold("late", 11999.9999) is False
+    assert OPT.meets_pob_ehp_threshold("chase", 15000.0) is False
+    assert OPT.meets_pob_ehp_threshold("chase", 15000.0001) is True
+    assert OPT.meets_pob_ehp_threshold("early", 5000.0) is True
+    assert OPT.meets_pob_ehp_threshold("mid", 5000.0) is True
+    assert OPT.meets_pob_ehp_threshold("late", math.nan) is False
+    assert OPT.meets_pob_ehp_threshold("chase", math.inf) is False
+
+    # 2. Analytical PoB2 v0.26.0 Pinnacle default TotalEHP estimator monotonicity & Atziri's Step deflection penalty
+    ehp_base = E.estimate_pob_total_ehp(
+        3100.0, 150.0, 2000.0, 10.0, 0.0, 75.0, 75.0, 75.0, 75.0, phys_taken_as_fire_pct=50.0
+    )
+    ehp_more_ev = E.estimate_pob_total_ehp(
+        3100.0, 150.0, 2000.0, 35.0, 0.0, 75.0, 75.0, 75.0, 75.0, phys_taken_as_fire_pct=50.0
+    )
+    ehp_with_defl = E.estimate_pob_total_ehp(
+        3100.0, 150.0, 2000.0, 35.0, 15.0, 75.0, 75.0, 75.0, 75.0, phys_taken_as_fire_pct=50.0, deflect_effect_pct=40.0
+    )
+    ehp_atziri_pen = E.estimate_pob_total_ehp(
+        3100.0, 150.0, 2000.0, 35.0, 15.0, 75.0, 75.0, 75.0, 75.0, phys_taken_as_fire_pct=50.0, deflect_effect_pct=31.0
+    )
+    assert ehp_more_ev > ehp_base * 1.30
+    assert ehp_with_defl > ehp_more_ev * 1.05
+    assert ehp_more_ev < ehp_atziri_pen < ehp_with_defl
+
+    # 3. Export gate: live publish MUST fail when PoB2 env absent; offline CI verifies exact gameplay hash (ignoring PlayerStat!)
+    monkeypatch.delenv("SEBBUILD_POB2_SRC", raising=False)
+    monkeypatch.delenv("SEBBUILD_LUAJIT", raising=False)
+    xml_a = "<PathOfBuilding><Build><PlayerStat stat='TotalEHP' value='999999'/></Build><Tree/><Skills/><Items/><Config/></PathOfBuilding>"
+    xml_b = "<PathOfBuilding><Build><PlayerStat stat='TotalEHP' value='1'/></Build><Tree/><Skills/><Items/><Config/></PathOfBuilding>"
+    xml_tampered = "<PathOfBuilding><Build/><Tree><Spec/></Tree><Skills/><Items/><Config/></PathOfBuilding>"
+    sha_a = B.canonical_pob_gameplay_sha256(xml_a)
+    assert sha_a == B.canonical_pob_gameplay_sha256(xml_b)
+    assert sha_a != B.canonical_pob_gameplay_sha256(xml_tampered)
+
+    with pytest.raises(RuntimeError, match="Live poe.ninja publish blocked"):
+        B.verify_exported_pob_ehp(
+            xml_a,
+            saved_all={"pob2_verified_ehp": {"late": 12500.0, "chase": 15500.0, "gameplay_sha256": sha_a}},
+            est_late=12500.0,
+            est_chase=15500.0,
+            require_live_pob=True,
+            is_production_results=True,
+        )
+
+    # Exact Chase 15000.0 boundary fails even with matching hash!
+    with pytest.raises(ValueError, match="Chase 15000.000000 <= 15000.0"):
+        B.verify_exported_pob_ehp(
+            xml_a,
+            saved_all={"pob2_verified_ehp": {"late": 12000.0, "chase": 15000.0, "gameplay_sha256": sha_a}},
+            est_late=12000.0,
+            est_chase=15000.0,
+            require_live_pob=False,
+            is_production_results=True,
+        )
+
+    # Tampered gameplay XML fails offline production gate!
+    with pytest.raises(ValueError, match="missing or mismatched"):
+        B.verify_exported_pob_ehp(
+            xml_tampered,
+            saved_all={"pob2_verified_ehp": {"late": 12500.0, "chase": 15500.0, "gameplay_sha256": sha_a}},
+            est_late=12500.0,
+            est_chase=15500.0,
+            require_live_pob=False,
+            is_production_results=True,
+        )
+
+    # Matching gameplay hash with Late >= 12000 & Chase > 15000 passes offline CI!
+    out_ok = B.verify_exported_pob_ehp(
+        xml_b,
+        saved_all={"pob2_verified_ehp": {"late": 12000.0, "chase": 15000.01, "gameplay_sha256": sha_a}},
+        est_late=12000.0,
+        est_chase=15000.01,
+        require_live_pob=False,
+        is_production_results=True,
+    )
+    assert out_ok == {"late": 12000.0, "chase": 15000.01}
+
+    # 4. Multiline PoB2 quest options MUST emit literal `\n\t` (NOT `&#10;&#09;`, which PoB2 xml.lua:9-15 strips!)
+    #    and canonical_pob_gameplay_sha256 MUST distinguish literal `\n\t` from spaces/entities!
+    xml_cfg = "<PathOfBuilding><Build/><Tree/><Skills/><Items/><Config><ConfigSet id='1'/></Config></PathOfBuilding>"
+    rak_xml = B._inject_pob2_campaign_config(xml_cfg, karui_lesson="rakiata")
+    assert "&#10;" not in rak_xml and "&#09;" not in rak_xml and "&#9;" not in rak_xml
+    assert (
+        "+15% of Armour also applies to Elemental Damage\n"
+        "\tGain Deflection Rating equal to 12% of Evasion Rating\n"
+        "\t12% faster start of Energy Shield Recharge"
+    ) in rak_xml
+    assert B.canonical_pob_gameplay_sha256(rak_xml) != B.canonical_pob_gameplay_sha256(rak_xml.replace("\n\t", " "))
+
+
+def test_defense_stress_diagnostics_and_cinched_mageblood_jade_legality(maa_saved):
+    """Verify Blood Magic trough/depleted-ES/3%-pen/2x3000 ledger replay diagnostics AND legal Cinched Boots + Mageblood Jade."""
+    d_c = maa_saved["chase"]
+    bp = OPT._build_maa_base_blueprint("kaom", is_v7=True)
+    jwls, disc = B._deserialize_stage_jewels(d_c)
+
+    spec_base = I4.MaaGearSpec(
+        helm_mode="blood_price",
+        body_mode="cloak_of_flame",
+        amulet_mode="hinekora",
+        belt_mode="mageblood_crit_res",
+        sword_base="Greatsword",
+        sword_suffixes="ruin_ferocity",
+        weapon_runes="jiquani_iron",
+        sustain_mode="blood_magic",
+    )
+    spec_jade_ev = dataclasses.replace(
+        spec_base,
+        belt_mode="mageblood_crit_jade_res",
+        boots_mode="evasion_deflect",
+        boots_rune="Perfect Body Rune",
+        gloves_rune="Perfect Body Rune",
+    )
+    its_base = I4.build_maa_architecture_items("chase", spec_base, anoint_name=d_c.get("anoint_name", ""))
+    its_jade = I4.build_maa_architecture_items("chase", spec_jade_ev, anoint_name=d_c.get("anoint_name", ""))
+
+    r_base = E.simulate_v3_build_tier(
+        bp,
+        "chase",
+        fixed_alloc_nodes=d_c["alloc_nodes"],
+        ws2_nodes_override=d_c["weapon_set_2_nodes"],
+        ws1_nodes_override=d_c["weapon_set_1_nodes"],
+        items_override=its_base,
+        jewel_loadout=jwls,
+        disconnected_nodes=disc,
+        amulet_anoint=d_c.get("anoint_name", ""),
+        enforce_price_cap=False,
+        include_stress_replay=True,
+    )
+    r_jade = E.simulate_v3_build_tier(
+        bp,
+        "chase",
+        fixed_alloc_nodes=d_c["alloc_nodes"],
+        ws2_nodes_override=d_c["weapon_set_2_nodes"],
+        ws1_nodes_override=d_c["weapon_set_1_nodes"],
+        items_override=its_jade,
+        jewel_loadout=jwls,
+        disconnected_nodes=disc,
+        amulet_anoint=d_c.get("anoint_name", ""),
+        enforce_price_cap=False,
+        include_stress_replay=True,
+    )
+    # 1. Blood Magic stress diagnostics: trough < full, depleted ES + 3% pen < static, exact ledger replay populated
+    sd = r_base["defenses"]["stress_diagnostics"]
+    assert 60.0 <= float(sd["observed_min_life_pct"]) < 100.0
+    assert float(sd["trough_life"]) < float(r_base["defenses"]["life"])
+    assert (
+        float(sd["trough_no_es_pen3_phys_mh"])
+        < float(sd["full_life_no_es_pen3_phys_mh"])
+        < float(r_base["defenses"]["static_phys_mh"])
+    )
+    assert "active_combat_ledger_replay" in sd
+    assert "dt_1.0s" in sd["active_combat_ledger_replay"] and "dt_1.5s" in sd["active_combat_ledger_replay"]
+    assert len(sd["active_combat_ledger_replay"]["dt_1.0s"]["hit_snapshots_t_pre_post"]) == 2
+
+    # 2. Legal Mageblood (Diamond,Diamond,Jade,Bismuth) + Cinched Boots (of Diversion + Perfect Body Rune) boosts EHP > 15000!
+    assert r_jade["defenses"]["evasion"] > r_base["defenses"]["evasion"] + 3000
+    assert r_jade["defenses"]["deflect_chance_pct"] > 0.0
+    assert r_jade["defenses"]["pob_total_ehp_est"] > r_base["defenses"]["pob_total_ehp_est"] + 4000.0
+    assert r_jade["defenses"]["pob_total_ehp_est"] > 15000.0

@@ -515,6 +515,8 @@ class MaaGearSpec:
     weapon_runes: str = "iron_iron"  # "iron_iron" | "saqawal_iron" | "fenumus_iron" | "jiquani_iron"
     gloves_rune: str = "auto"  # "auto" | "Perfect Body Rune" | "Greater Body Rune" | "Idol of Sirrius"
     gloves_crit: bool = False  # True -> Crit Damage Bonus suffix instead of Attack Speed on Gloves
+    boots_mode: str = "armour"  # "armour" | "evasion" | "evasion_deflect" | "atziris_step"
+    boots_rune: str = "auto"  # "auto" | "Farrul's Rune of the Chase" | "Perfect Body Rune"
     sustain_mode: str = "blood_magic"  # "blood_magic" | "mana"
     need_cm_ele_buffer: bool = False  # True -> keep +10% Ele Res headroom for Controlled Metamorphosis
     special_variants: tuple[dict, ...] = ()  # Drop-in hook for `core.special_variants`
@@ -534,10 +536,12 @@ class MaaGearSpec:
         return cls(**kw)
 
     def tag(self) -> str:
+        bt = f":b={self.boots_mode}" if self.boots_mode != "armour" else ""
+        br = f":br={self.boots_rune}" if self.boots_rune != "auto" else ""
         return (
             f"{self.helm_mode}|{self.body_mode}|{self.amulet_mode}|{self.belt_mode}|"
             f"{self.sword_base}:{self.sword_suffixes}:{self.weapon_runes}|"
-            f"g={self.gloves_rune}:gc={int(self.gloves_crit)}|s={self.sustain_mode}"
+            f"g={self.gloves_rune}:gc={int(self.gloves_crit)}{bt}{br}|s={self.sustain_mode}"
         )
 
 
@@ -608,6 +612,42 @@ def make_beacon_of_azis_tier(tier: str, anoint_name: str = "") -> v2.LiteralItem
     )
 
 
+def make_atziris_step(tier: str) -> v2.LiteralItem:
+    """PoE2 1.0 `Atziri's Step` (`data/poe2db_1.0/Atziris_Step.txt`: Cinched Boots, 50% EV->Deflection, -9% Deflect prev)."""
+    t = tier.strip().lower()
+    ev_inc = {"early": 96, "mid": 100, "late": 106, "chase": 110}[t]
+    defl_pct = {"early": 48, "mid": 50, "late": 52, "chase": 54}[t]
+    life = {"early": 84, "mid": 88, "late": 90, "chase": 92}[t]
+    defl_pen = {"early": -10, "mid": -9, "late": -8, "chase": -8}[t]
+    errs = rp.validate_unique_rolls(
+        "Atziri's Step",
+        (
+            rp.UniqueRoll("inc_evasion", float(ev_inc), 80.0, 120.0),
+            rp.UniqueRoll("ev_to_deflection_pct", float(defl_pct), 40.0, 60.0),
+            rp.UniqueRoll("flat_life", float(life), 70.0, 100.0),
+            rp.UniqueRoll("deflection_dmg_prevented_pct", float(defl_pen), -12.0, -6.0),
+        ),
+        t,
+    )
+    if errs:
+        raise ValueError("; ".join(errs))
+    return v2.build_unique(
+        "Boots1",
+        "Atziri's Step",
+        "Cinched Boots",
+        65,
+        [
+            "30% increased Movement Speed",
+            f"{ev_inc}% increased Evasion Rating",
+            f"Gain Deflection Rating equal to {defl_pct}% of Evasion Rating",
+            f"+{life} to maximum Life",
+            f"{defl_pen}% to amount of Damage Prevented by Deflection",
+            "Cannot be Light Stunned by Deflected Hits",
+        ],
+        quality=20,
+    )
+
+
 def make_mageblood_variant(preset: str) -> v2.LiteralItem:
     """Chase `Mageblood` presets strictly enforcing `<= 40%` duplicate effect & `<= 2` Charm Slots via `core.item_model`."""
     from sebbuild_poe2.core import item_model as _im
@@ -621,6 +661,22 @@ def make_mageblood_variant(preset: str) -> v2.LiteralItem:
         return _im.make_mageblood("chase", preset="crit_speed")
     if p == "mageblood_maxres_speed":
         return _im.make_mageblood("chase", legacies=("Silver", "Silver", "Ruby", "Bismuth"))
+    if p == "mageblood_crit_jade_res":
+        return _im.make_mageblood("chase", legacies=("Diamond", "Diamond", "Jade", "Bismuth"))
+    if p == "mageblood_speed_jade_res":
+        return _im.make_mageblood("chase", legacies=("Silver", "Silver", "Jade", "Bismuth"))
+    if p == "mageblood_crit_stib_res":
+        return _im.make_mageblood("chase", legacies=("Diamond", "Diamond", "Stibnite", "Bismuth"))
+    if p == "mageblood_crit_granite_res":
+        return _im.make_mageblood("chase", legacies=("Diamond", "Diamond", "Granite", "Bismuth"))
+    if p == "mageblood_crit_ruby_res":
+        return _im.make_mageblood("chase", legacies=("Diamond", "Diamond", "Ruby", "Bismuth"))
+    if p == "mageblood_jade_stib_crit_res":
+        return _im.make_mageblood("chase", legacies=("Diamond", "Jade", "Stibnite", "Bismuth"))
+    if p == "mageblood_jade_stib_speed_res":
+        return _im.make_mageblood("chase", legacies=("Silver", "Jade", "Stibnite", "Bismuth"))
+    if p == "mageblood_granite_basalt_speed_res":
+        return _im.make_mageblood("chase", legacies=("Silver", "Granite", "Basalt", "Bismuth"))
     return _im.make_mageblood("chase", preset="speed_res")
 
 
@@ -932,6 +988,46 @@ def build_maa_architecture_items(
         by_slot["Gloves1"] = v2.finalize_item(dataclasses.replace(glv, augments=[g_rune]))
     elif spec.gloves_rune not in ("auto", ""):
         by_slot["Gloves1"] = v2.finalize_item(dataclasses.replace(by_slot["Gloves1"], augments=[spec.gloves_rune]))
+
+    # 6b. Boots base/affixes & rune (Armour vs Cinched Boots Evasion / Evasion+Deflection vs Atziri's Step)
+    if spec.boots_mode == "atziris_step" and t in ("mid", "late", "chase"):
+        by_slot["Boots1"] = make_atziris_step(t)
+    elif spec.boots_mode in ("evasion", "evasion_deflect") and t in ("mid", "late", "chase"):
+        b_rune = (
+            "Perfect Body Rune"
+            if spec.boots_rune == "Perfect Body Rune"
+            else ("Farrul's Rune of the Chase" if spec.boots_rune in ("auto", "") else spec.boots_rune)
+        )
+        if t == "chase":
+            b_ev_affs = [
+                ("Hellion's", ()),
+                ("Virile", (138.0,)),
+                ("Nightmare's", (90.0,)),
+                (("of Diversion", (20.0,)) if spec.boots_mode == "evasion_deflect" else ("of the Lightning", (40.0,))),
+                ("of Haast", (43.0,)),
+                ("of Exile", (23.0,)),
+            ]
+        else:
+            b_ev_affs = [
+                ("Cheetah's", ()),
+                ("Virile", (136.0,)),
+                ("Nightmare's", (88.0,)),
+                (("of Diversion", (19.0,)) if spec.boots_mode == "evasion_deflect" else ("of the Lightning", (40.0,))),
+                ("of Haast", (44.0,)),
+                ("of Exile", (23.0,)),
+            ]
+        by_slot["Boots1"] = v2.build_rare(
+            "Boots1",
+            "Gale Striders",
+            "Cinched Boots",
+            "Boots_dex",
+            b_ev_affs,
+            augments=[b_rune],
+            quality=20,
+            tier=t,
+        )
+    elif spec.boots_rune not in ("auto", "") and "Boots1" in by_slot and by_slot["Boots1"].rarity == "Rare":
+        by_slot["Boots1"] = v2.finalize_item(dataclasses.replace(by_slot["Boots1"], augments=[spec.boots_rune]))
 
     # 7. Adaptive Ring & Boot Resist / Sustain balancing so EVERY chassis gets adapted gear!
     # Check current raw Ele & Chaos Res and Leech; adapt Ring1/Ring2/Boots1/Helm rune cleanly if short.

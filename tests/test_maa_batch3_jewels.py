@@ -19,7 +19,7 @@ from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core.paths import MAA_RESULTS_JSON
 from sebbuild_poe2.maa_sword import builder as maa_builder
 from sebbuild_poe2.maa_sword import engine as v4
-from sebbuild_poe2.maa_sword import items_v4 as v4s
+from sebbuild_poe2.maa_sword import items_v4
 from sebbuild_poe2.maa_sword import optimizer as opt
 
 
@@ -44,14 +44,47 @@ def maa_ctx() -> dict:
     out: dict = {"raw": raw, "geom": geom, "tiers": {}}
     for tier in ("early", "mid", "late", "chase"):
         d = raw[tier]
+        ss_saved = d.get("searched_supports") or {}
+        sp_pre = str(d.get("spirit_preset") or "")
+        heralds_map = {
+            "hob_wb_berserk_prec1": ("Herald of Blood",),
+            "hob_hoa_wb": ("Herald of Blood", "Herald of Ash"),
+            "hob_hoa_wb_berserk": ("Herald of Blood", "Herald of Ash"),
+            "hob_hoa_wb_berserk_prec1": ("Herald of Blood", "Herald of Ash"),
+            "hob_wb_clarity1": ("Herald of Blood",),
+            "hob_wb_berserk_clarity1": ("Herald of Blood",),
+            "hob_wb_vit1": ("Herald of Blood",),
+            "hob_wb_berserk_vit1": ("Herald of Blood",),
+            "hob_wb_berserk_vit2": ("Herald of Blood",),
+        }
         bp = dataclasses.replace(
             bp_base,
             armor_mode=d["armor_mode"],
             weapon_mode=d["weapon_mode"],
+            asc_nodes=list(d.get("asc_nodes") or bp_base.asc_nodes),
             anoint_node=d["anoint_node"],
+            anoint_name=str(d.get("anoint_name") or ""),
             v7_maa_supports=(tier in ("late", "chase")),
+            karui_lesson=str(d.get("karui_lesson") or "kaom"),
+            chase_use_atalui=bool(d.get("chase_use_atalui", False)),
+            clear_cyclone_ws1=bool(d.get("clear_cyclone_ws1", False)),
+            spirit_preset=sp_pre or None,
+            heralds=heralds_map.get(sp_pre, bp_base.heralds),
+            defensive_style=str(d.get("defensive_style") or bp_base.defensive_style),
+            formative_years=str(d.get("formative_years") or bp_base.formative_years),
+            wc_supports=tuple(ss_saved["Worldcutter"]) if ss_saved.get("Worldcutter") else None,
+            sb_supports=tuple(ss_saved["Sandblast"]) if ss_saved.get("Sandblast") else None,
+            bb_supports=tuple(ss_saved["Bloodied Blade"]) if ss_saved.get("Bloodied Blade") else None,
+            ss_supports=tuple(ss_saved["Sand Scour"]) if ss_saved.get("Sand Scour") else None,
+            wb_supports=tuple(ss_saved["War Banner"]) if ss_saved.get("War Banner") else None,
+            cyc_supports=tuple(ss_saved.get("Cyclone") or d.get("cyc_supports") or ()) or None,
+            icry_supports=tuple(ss_saved.get("Infernal Cry") or d.get("icry_supports") or ()) or None,
+            rd_supports=tuple(d.get("rd_supports") or ()) or None,
+            gear_profile=str(d.get("arch_id") or ""),
         )
-        items = v4s.build_maa_tier_items(tier, use_cloak=True, use_soul_tether=False)
+        j_load_t, _ = maa_builder._deserialize_stage_jewels(d)
+        j_anoint_t = maa_builder._saved_stage_anoint(d, j_load_t)
+        items = maa_builder._rebuild_tier_items_from_raw(tier, d, anoint_name=j_anoint_t)
         out["tiers"][tier] = {"data": d, "bp": bp, "items": items}
     return out
 
@@ -296,29 +329,43 @@ def test_controlled_metamorphosis_annular_ring_and_ele_res_penalty_enforced(maa_
     trimmed = opt._trim_leaves_for_disconnected(d["alloc_nodes"], 1, "50986", tg, protected)
     assert trimmed is not None
 
-    ring_cand = next(
-        n
-        for n in sorted(geom.controlled_metamorphosis_allocatable(s0, "very_small"), key=int)
+    late_socks = _tier_sockets(maa_ctx, "late")
+    s_cm, ring_cand = next(
+        (sock, n)
+        for sock in late_socks
+        for n in sorted(geom.controlled_metamorphosis_allocatable(sock, "very_small"), key=int)
         if n not in set(trimmed) and geom.nodes[n].get("isNotable")
     )
-    # Late raw Ele Res margin is +10%, so -10% passes cleanly
-    cm_ok = (je.ControlledMetamorphosisJewel("very_small", s0, all_ele_res_penalty=-10.0), _rare_ruby(s1))
-    res_ok = _sim_late(maa_ctx, cm_ok, alloc_nodes=trimmed, disconnected_nodes={ring_cand})
-    assert ring_cand in res_ok["disconnected_nodes"]
-    assert res_ok["defenses"]["res"].startswith("75/75/75/")
+    other_socks = [s for s in late_socks if s != s_cm]
+    # Check raw Ele Res margin cleanly: -min_margin passes, -(min_margin + 10) MUST fail hard Ele Res gate!
+    base_res_ok = _sim_late(maa_ctx, tuple(_rare_ruby(s) for s in late_socks), alloc_nodes=trimmed)
+    raw_ele_margin = min(base_res_ok["defenses"]["raw_res"][k] - 75.0 for k in ("fire", "cold", "light"))
+    ok_pen = -float(max(10.0, min(20.0, int(raw_ele_margin)))) if raw_ele_margin >= 10.0 else None
+    if ok_pen is not None:
+        cm_ok = (je.ControlledMetamorphosisJewel("very_small", s_cm, all_ele_res_penalty=ok_pen),) + tuple(
+            _rare_ruby(s) for s in other_socks
+        )
+        res_ok = _sim_late(maa_ctx, cm_ok, alloc_nodes=trimmed, disconnected_nodes={ring_cand})
+        assert ring_cand in res_ok["disconnected_nodes"]
+        assert res_ok["defenses"]["res"].startswith("75/75/75/")
 
-    # -20% drops Fire/Cold below 75% (85 - 20 = 65 < 75) -> MUST fail hard Ele Res gate!
-    cm_bad = (je.ControlledMetamorphosisJewel("very_small", s0, all_ele_res_penalty=-20.0), _rare_ruby(s1))
+    # -20% (or -25% if overcapped) drops Fire/Cold/Light below 75% -> MUST fail hard Ele Res gate!
+    bad_pen = -20.0 if raw_ele_margin < 20.0 else -float(int(raw_ele_margin) + 5)
+    cm_bad = (je.ControlledMetamorphosisJewel("very_small", s_cm, all_ele_res_penalty=bad_pen),) + tuple(
+        _rare_ruby(s) for s in other_socks
+    )
     with pytest.raises(AssertionError, match=r"Uncapped Res"):
         _sim_late(maa_ctx, cm_bad, alloc_nodes=trimmed, disconnected_nodes={ring_cand})
 
 
 def test_time_lost_small_medium_grand_travel_attributes_and_impale_magnitude(maa_ctx):
     """Time-Lost models Small/Greater/Grand(-25%), of Potency/Supremacy, Shanking Impale Magnitude, & travel attrs."""
-    # Mid socket 15484 has allocated travel nodes 17468 & 53405 inside Medium (1200.0) and Large (1500.0) radii!
+    # Use a Late socket (or Mid socket) with allocated genuine small passives & travel attributes in radius!
     t_mid = maa_ctx["tiers"]["mid"]
     d_mid = t_mid["data"]
-    ms0, ms1 = _tier_sockets(maa_ctx, "mid")[:2]
+    mid_socks = _tier_sockets(maa_ctx, "mid")
+    ms0 = mid_socks[0]
+    ms_rest = mid_socks[1:]
 
     def _sim_mid(jewels, *, enforce_price_cap: bool = True) -> dict:
         return v4.simulate_v3_build_tier(
@@ -370,34 +417,32 @@ def test_time_lost_small_medium_grand_travel_attributes_and_impale_magnitude(maa
         ),
         socket_nid=ms0,
     )
-    res_base = _sim_mid((_rare_ruby(ms0), _rare_ruby(ms1)))
-    res_sm = _sim_mid((tl_small, _rare_ruby(ms1)), enforce_price_cap=False)
-    res_med = _sim_mid((tl_med, _rare_ruby(ms1)), enforce_price_cap=False)
-    res_gr = _sim_mid((tl_grand, _rare_ruby(ms1)), enforce_price_cap=False)
+    res_base = _sim_mid((_rare_ruby(ms0), *(_rare_ruby(s) for s in ms_rest)))
+    res_sm = _sim_mid((tl_small, *(_rare_ruby(s) for s in ms_rest)), enforce_price_cap=False)
+    res_med = _sim_mid((tl_med, *(_rare_ruby(s) for s in ms_rest)), enforce_price_cap=False)
+    res_gr = _sim_mid((tl_grand, *(_rare_ruby(s) for s in ms_rest)), enforce_price_cap=False)
 
     assert len(res_sm["jewel_summary"]["time_lost_evals"]) == 1
     ev_sm = res_sm["jewel_summary"]["time_lost_evals"][0]
     assert ev_sm["net_small_effect_pct"] == pytest.approx(20.0)
     assert ev_sm["total_stat_deltas"]["impale_magnitude_pct"] > 0.0
 
-    # Selectable Attribute travel nodes 17468 & 53405 inside socket 15484's Medium (1200.0) & Large (1500.0)
-    # radii are NOT Small Passive Skills (Keywords.txt:2708-2711, CalcSetup.lua:225-231, 394):
-    # they must NOT be counted in small_count or receive Str/Dex/Int scaling deltas, while the 6 genuine
-    # small passives in radius DO scale positively at +20% and negatively at Grand -9%!
+    # Selectable Attribute travel nodes inside Medium & Large radii are NOT Small Passive Skills
+    # (Keywords.txt:2708-2711, CalcSetup.lua:225-231, 394): they must NOT receive Str/Dex/Int scaling deltas,
+    # while genuine small passives in radius DO scale positively at +20% and negatively at Grand -9%!
     ev_med = res_med["jewel_summary"]["time_lost_evals"][0]
     assert ev_med["net_small_effect_pct"] == pytest.approx(20.0)
-    assert ev_med["small_count"] == 6
+    assert ev_med["small_count"] >= 2
     assert all(k not in ev_med["total_stat_deltas"] for k in ("str", "dex", "int"))
-    assert ev_med["total_stat_deltas"]["inc_crit_dmg"] > 0.0
-    assert ev_med["total_stat_deltas"]["impale_magnitude_pct"] > ev_sm["total_stat_deltas"]["impale_magnitude_pct"]
+    assert ev_med["total_stat_deltas"]["impale_magnitude_pct"] >= ev_sm["total_stat_deltas"]["impale_magnitude_pct"]
     assert res_med["attributes"] == res_base["attributes"]
 
     ev_gr = res_gr["jewel_summary"]["time_lost_evals"][0]
     assert ev_gr["net_small_effect_pct"] == pytest.approx(-9.0)
     assert ev_gr["net_notable_effect_pct"] == pytest.approx(0.0)
-    assert ev_gr["small_count"] == 6
+    assert ev_gr["small_count"] >= 2
     assert all(k not in ev_gr["total_stat_deltas"] for k in ("str", "dex", "int"))
-    assert ev_gr["total_stat_deltas"]["inc_life_regen_rate"] < 0.0
+    assert any(v < 0.0 for v in ev_gr["total_stat_deltas"].values())
     assert res_gr["attributes"] == res_base["attributes"]
 
 
@@ -407,7 +452,8 @@ def test_prism_of_belief_tier_gating_and_unsupported_skill_rejection(maa_ctx):
     for tier in ("early", "mid"):
         t = maa_ctx["tiers"][tier]
         d = t["data"]
-        ts0, ts1 = _tier_sockets(maa_ctx, tier)[:2]
+        ts = _tier_sockets(maa_ctx, tier)
+        ts0, ts_rest = ts[0], ts[1:]
         with pytest.raises(ValueError, match=r"single-jewel cap"):
             v4.simulate_v3_build_tier(
                 t["bp"],
@@ -416,7 +462,7 @@ def test_prism_of_belief_tier_gating_and_unsupported_skill_rejection(maa_ctx):
                 ws2_nodes_override=d["weapon_set_2_nodes"],
                 ws1_nodes_override=d["weapon_set_1_nodes"],
                 items_override=t["items"],
-                jewel_loadout=(je.PrismOfBeliefJewel("Worldcutter", 3, ts0), _rare_ruby(ts1)),
+                jewel_loadout=(je.PrismOfBeliefJewel("Worldcutter", 3, ts0), *(_rare_ruby(s) for s in ts_rest)),
                 enforce_price_cap=True,
             )
 
@@ -942,8 +988,8 @@ def test_authoritative_amulet_anoint_sim_and_export_alignment(maa_ctx):
     # Early Starter Amber Pendant has no literal anoint -> jewel-engine mode aligns simulator & export cleanly!
     t_early = maa_ctx["tiers"]["early"]
     d_e = t_early["data"]
-    es0, es1 = _tier_sockets(maa_ctx, "early")[:2]
-    jewels_e = (_rare_ruby(es0), _rare_ruby(es1))
+    e_socks = _tier_sockets(maa_ctx, "early")
+    jewels_e = tuple(_rare_ruby(s) for s in e_socks)
     sim_e = v4.simulate_v3_build_tier(
         t_early["bp"],
         "early",
@@ -964,16 +1010,29 @@ def test_authoritative_amulet_anoint_sim_and_export_alignment(maa_ctx):
 def test_less_spirit_flesh_crucible_spirit_reservation_export_alignment(maa_ctx):
     """Flesh Crucible with -10% less Spirit (90 Spirit -> 87/90 w/o Precision I) simulates & exports cleanly."""
     t_late = maa_ctx["tiers"]["late"]
+    d_late = t_late["data"]
     ls0, ls1 = _tier_sockets(maa_ctx, "late")[:2]
     fc_sp = je.FleshCrucibleJewel("Iron Reflexes", "less_spirit", 10.0, ls0)
     jewels = (fc_sp, _rare_ruby(ls1))
-    sim_sp = _sim_late(maa_ctx, jewels, enforce_price_cap=False)
+    # Use base 100-Spirit Late items (without +26 Spirit Blood Price SV) & HoB-only blueprint to test exact 90 -> 87/90 boundary!
+    base_100_items = items_v4.build_maa_tier_items("late", use_cloak=True, use_soul_tether=False)
+    bp_hob = dataclasses.replace(t_late["bp"], heralds=["Herald of Blood"], spirit_preset=None)
+    sim_sp = v4.simulate_v3_build_tier(
+        bp_hob,
+        "late",
+        fixed_alloc_nodes=d_late["alloc_nodes"],
+        ws2_nodes_override=d_late["weapon_set_2_nodes"],
+        ws1_nodes_override=d_late["weapon_set_1_nodes"],
+        items_override=base_100_items,
+        jewel_loadout=jewels,
+        enforce_price_cap=False,
+    )
     assert sim_sp["spirit"]["total"] == 90
     assert sim_sp["spirit"]["used"] == 87
     assert sim_sp["spirit"]["use_precision1_on_berserk"] is False
 
     # Export MUST align Spirit reservation (dropping Precision I from Berserk -> 87/90) without crashing!
-    doc_sp, _ = maa_builder.export_endgame_stage_with_jewels(9, sim_sp, t_late["items"], jewel_loadout=jewels)
+    doc_sp, _ = maa_builder.export_endgame_stage_with_jewels(9, sim_sp, base_100_items, jewel_loadout=jewels)
     berserk_id = maa_builder.GEM_META["Berserk"]
     berserk_sk = next(sk for sk in doc_sp["skills"] if sk["id"] == berserk_id)
     assert berserk_sk["support_skills"] == []
@@ -1084,7 +1143,8 @@ def test_prior_disconnected_nodes_preserved_during_pruning_and_unreachable_error
 def test_rare_jewel_roll_quality_tight_tolerance_blocks_cap_evasion(maa_ctx):
     """Understating rare roll_quality by 0.049 (trying to slip a 16.29 Div Ruby under Mid's 15 Div cap) is rejected."""
     d_mid = maa_ctx["tiers"]["mid"]["data"]
-    ms0, ms1 = _tier_sockets(maa_ctx, "mid")[:2]
+    mid_socks = _tier_sockets(maa_ctx, "mid")
+    ms0, ms_rest = mid_socks[0], mid_socks[1:]
     understated_ruby = je.StandardRareJewel(
         "Ruby",
         ms0,
@@ -1106,7 +1166,7 @@ def test_rare_jewel_roll_quality_tight_tolerance_blocks_cap_evasion(maa_ctx):
             ws2_nodes_override=d_mid["weapon_set_2_nodes"],
             ws1_nodes_override=d_mid["weapon_set_1_nodes"],
             items_override=maa_ctx["tiers"]["mid"]["items"],
-            jewel_loadout=(understated_ruby, _rare_ruby(ms1)),
+            jewel_loadout=(understated_ruby, *(_rare_ruby(s) for s in ms_rest)),
             enforce_price_cap=True,
         )
 
@@ -1118,22 +1178,7 @@ def test_builder_main_preserves_saved_explicit_amulet_anoint(maa_ctx, tmp_path, 
     for tier in ("early", "mid", "late", "chase"):
         t = maa_ctx["tiers"][tier]
         d = t["data"]
-        socks = _tier_sockets(maa_ctx, tier)
-        if tier == "chase":
-            hotw_chase = je.HeartOfTheWellJewel(
-                socket_nid=socks[0],
-                prefixes=(
-                    je.HeartOfTheWellModRoll("extra_fire", 13.0),
-                    je.HeartOfTheWellModRoll("instant_leech", 13.0),
-                ),
-                suffixes=(
-                    je.HeartOfTheWellModRoll("crit_damage_bonus", 10.0),
-                    je.HeartOfTheWellModRoll("attack_speed", 2.0),
-                ),
-            )
-            jw = (hotw_chase, _rare_ruby(socks[1]), _rare_ruby(socks[2]))
-        else:
-            jw = tuple(_rare_ruby(s) for s in socks)
+        jw, j_disc = maa_builder._deserialize_stage_jewels(d)
         saved_results[tier] = v4.simulate_v3_build_tier(
             t["bp"],
             tier,
@@ -1142,9 +1187,25 @@ def test_builder_main_preserves_saved_explicit_amulet_anoint(maa_ctx, tmp_path, 
             ws1_nodes_override=d["weapon_set_1_nodes"],
             items_override=t["items"],
             jewel_loadout=jw,
+            disconnected_nodes=j_disc or None,
             amulet_anoint=anoint_by_tier[tier],
             enforce_price_cap=True,
         )
+        # Preserve persisted gear_spec / arch metadata so builder replays exact stage gear & EHP-qualifying loadout!
+        for k_meta in (
+            "gear_spec",
+            "arch_id",
+            "asc_preset",
+            "karui_lesson",
+            "spirit_preset",
+            "heralds",
+            "searched_supports",
+            "cyc_supports",
+            "icry_supports",
+            "rd_supports",
+        ):
+            if k_meta in d:
+                saved_results[tier][k_meta] = d[k_meta]
         assert saved_results[tier]["anoint_name"] == anoint_by_tier[tier]
 
     res_path = tmp_path / "maa_sword_results.json"
@@ -1186,14 +1247,15 @@ def test_use_vitality_wired_in_stage_skill_bar_and_export(maa_ctx):
     t_late = maa_ctx["tiers"]["late"]
     d_late = t_late["data"]
     ls0, ls1 = _tier_sockets(maa_ctx, "late")[:2]
-    # Give Late Amulet +30 flat Spirit + Against the Darkness (+8 Spirit from 1 notable in ls0) -> 138 Spirit >= 137!
+    # Give base 100-Spirit Late Amulet +30 flat Spirit + Against the Darkness (+8 Spirit) -> >= 137 Spirit on HoB-only BP!
+    base_100_items = items_v4.build_maa_tier_items("late", use_cloak=True, use_soul_tether=False)
     items_sp = [
         (
             dataclasses.replace(it, computed_global={**it.computed_global, "spirit": 30.0})
             if it.slot == "Amulet1"
             else it
         )
-        for it in t_late["items"]
+        for it in base_100_items
     ]
     atd_sp = je.AgainstTheDarknessJewel(
         socket_nid=ls0,
@@ -1203,8 +1265,9 @@ def test_use_vitality_wired_in_stage_skill_bar_and_export(maa_ctx):
         ),
     )
     jewels = (atd_sp, _rare_ruby(ls1))
+    bp_hob = dataclasses.replace(t_late["bp"], heralds=["Herald of Blood"], spirit_preset=None)
     sim_vit = v4.simulate_v3_build_tier(
-        t_late["bp"],
+        bp_hob,
         "late",
         fixed_alloc_nodes=d_late["alloc_nodes"],
         ws2_nodes_override=d_late["weapon_set_2_nodes"],

@@ -556,6 +556,58 @@ MAA_SURVIVABILITY_FLOORS: dict[str, tuple[float, float, float, float]] = {
     "chase": (3050.0, 5500.0, 12800.0, 12200.0),
 }
 
+# Hard PoB2 v0.26.0 Pinnacle default (Average luck EHPUnluckyWorstOf=1) TotalEHP qualification thresholds:
+# - Late (stage 9):  unrounded TotalEHP >= 12000.0 (inclusive)
+# - Chase (stage 10): unrounded TotalEHP > 15000.0 (STRICT inequality)
+# Search surrogate adds a conservative margin (`+150.0` / `+200.0`) to absorb <0.5% Python-vs-PoB2 rounding;
+# live publish & finalist validation ALWAYS check exact unrounded raw headless PoB2 output!
+MAA_POB_EHP_FLOORS: dict[str, float] = {
+    "late": 12000.0,
+    "chase": 15000.0,
+}
+MAA_EST_EHP_SEARCH_FLOORS: dict[str, float] = {
+    "late": 12150.0,
+    "chase": 15200.0,
+}
+
+
+def meets_pob_ehp_threshold(tier: str, total_ehp: float) -> bool:
+    """Exact PoB2 TotalEHP floor predicate (delegates to shared `core.pob_ehp.meets_ehp_floor` when available)."""
+    try:
+        from sebbuild_poe2.core import pob_ehp as _pob_ehp  # type: ignore[import-not-found]
+
+        return bool(_pob_ehp.meets_ehp_floor(tier, float(total_ehp)))
+    except ImportError:
+        pass
+    t = str(tier).strip().lower()
+    val = float(total_ehp)
+    if not math.isfinite(val):
+        return False
+    if t == "late":
+        return val >= 12000.0
+    if t == "chase":
+        return val > 15000.0
+    return True
+
+
+def meets_ehp_qualification(res: dict, tier: str | None = None, *, use_search_margin: bool = False) -> bool:
+    """True iff `res` clears the tier's PoB2 TotalEHP floor (using analytical surrogate during search)."""
+    t = str(tier or res.get("tier") or "late").strip().lower()
+    if t not in MAA_POB_EHP_FLOORS:
+        return True
+    ehp_val = float(res.get("defenses", {}).get("pob_total_ehp_est", 0.0))
+    if use_search_margin:
+        margin_fl = MAA_EST_EHP_SEARCH_FLOORS[t]
+        return (ehp_val > margin_fl) if t == "chase" else (ehp_val >= margin_fl)
+    return meets_pob_ehp_threshold(t, ehp_val)
+
+
+def meets_all_tier_gates(res: dict, tier: str | None = None, *, use_search_margin: bool = False) -> bool:
+    """True iff `res` clears EVERY original `MAA_SURVIVABILITY_FLOORS` gate AND tier PoB2 TotalEHP qualification."""
+    return meets_survivability_floors(res, tier) and meets_ehp_qualification(
+        res, tier, use_search_margin=use_search_margin
+    )
+
 
 def survivability_floor_violations(res: dict, tier: str | None = None) -> list[str]:
     """Return every violated original `MAA_SURVIVABILITY_FLOORS` gate (empty list == 100% feasible)."""
@@ -586,29 +638,33 @@ def assert_survivability_floors_met(res: dict, tier: str | None = None) -> None:
         raise ValueError("Survivability floor violation: " + "; ".join(errs))
 
 
-# Explicit documented Boss + Defence + Clear objective weights (50% Std 50/30 + 50% Exp 75/50!)
+# Explicit documented Boss + Clear + Mobility objective weights (50% Std 50/30 + 50% Exp 75/50!).
+# Excess tankiness above hard floors (`MAA_SURVIVABILITY_FLOORS` + `MAA_POB_EHP_FLOORS`) is NOT rewarded unboundedly:
+# only tiny capped near-tie tiebreakers (<= 0.015 total across all defense axes combined) apply above floors so
+# qualified candidates strictly prioritize Boss DPS, Clear DPS, and Mobility.
 MAA_OBJECTIVE_WEIGHTS: dict[str, float] = {
     "std_ttk_dps": 0.425,
     "exp_ttk_dps": 0.425,
     "std_steady_dps": 0.075,
     "exp_steady_dps": 0.075,
-    "life": 0.22,
-    "static_phys_mh": 0.42,
-    "static_ele_mh": 0.22,
-    "static_chaos_mh": 0.14,
     "pack_clear_dps": 0.16,
     "clear_cyc_ms_pct_linear": 0.005,
+    "near_tie_life_cap": 0.003,
+    "near_tie_phys_mh_cap": 0.005,
+    "near_tie_ele_mh_cap": 0.003,
+    "near_tie_chaos_mh_cap": 0.001,
+    "near_tie_ehp_cap": 0.003,
 }
 MAA_MAX_WORKERS: int = 12
 
 
 def _maa_loadout_objective(res: dict) -> float:
-    """Balanced Standard-Boss (50/30) + Expedition-Boss (75/50) TTK + Hard Survivability Floors + Clear/MS objective.
+    """Balanced Standard-Boss (50/30) + Expedition-Boss (75/50) TTK + Hard Floors + Clear/MS objective.
 
     - Explicitly weights **50% Standard Boss (`Std 50/30`) + 50% Expedition Boss (`Exp 75/50`)**
-      (85% TTK DPS / 15% steady-state DPS -> `0.425` each TTK, `0.075` each steady), preventing
-      over-fitting to 75%-res Rakiata inversion at the expense of standard bosses.
-    - Preserves original unpenetrated `MAA_SURVIVABILITY_FLOORS` and defence/clear/MS weights.
+      (85% TTK DPS / 15% steady-state DPS -> `0.425` each TTK, `0.075` each steady).
+    - Preserves original unpenetrated `MAA_SURVIVABILITY_FLOORS` AND enforces Late (`>= 12000`) / Chase (`> 15000`)
+      PoB2 `TotalEHP` qualification gates without rewarding excess tankiness beyond tiny capped near-tie tiebreakers.
     """
     b = res.get("bossing") or {}
     c = res.get("clearing") or {}
@@ -625,10 +681,12 @@ def _maa_loadout_objective(res: dict) -> float:
     phys_mh = max(1.0, float(d["static_phys_mh"]))
     ele_mh = max(1.0, float(d["static_ele_mh"]))
     chaos_mh = max(1.0, float(d["static_chaos_mh"]))
+    est_ehp = max(1.0, float(d.get("pob_total_ehp_est", d.get("ehp_norm", 1.0))))
     pack_clr = max(1.0, float(c.get("pack_clear_dps", o["clear_dps"])))
     clear_cyc_ms = float(c.get("clear_cyc_ms_pct", m.get("cyclone_ms_pct", m["walk_ms_pct"])))
 
     f_life, f_pmh, f_emh, f_cmh = MAA_SURVIVABILITY_FLOORS.get(tier_k, (3000.0, 5400.0, 12500.0, 12000.0))
+    f_ehp = MAA_EST_EHP_SEARCH_FLOORS.get(tier_k, 0.0)
     floor_pen = 0.0
     if life < f_life:
         floor_pen += 5.0 * ((f_life - life) / f_life)
@@ -638,19 +696,31 @@ def _maa_loadout_objective(res: dict) -> float:
         floor_pen += 3.0 * ((f_emh - ele_mh) / f_emh)
     if chaos_mh < f_cmh:
         floor_pen += 2.5 * ((f_cmh - chaos_mh) / f_cmh)
+    if f_ehp > 0.0 and est_ehp < f_ehp:
+        floor_pen += 8.0 * ((f_ehp - est_ehp) / f_ehp)
+
+    # Tiny capped near-tie defensive tiebreaker ONLY above hard floors (total <= 0.015 -> <= ~1.5% DPS equivalent max!)
+    def _capped_surplus(val: float, fl: float, cap_w: float) -> float:
+        if fl <= 0.0 or val <= fl:
+            return 0.0
+        return cap_w * min(1.0, math.log(val / fl) / 0.15)
 
     w = MAA_OBJECTIVE_WEIGHTS
+    near_tie_def = (
+        _capped_surplus(life, f_life, w["near_tie_life_cap"])
+        + _capped_surplus(phys_mh, f_pmh, w["near_tie_phys_mh_cap"])
+        + _capped_surplus(ele_mh, f_emh, w["near_tie_ele_mh_cap"])
+        + _capped_surplus(chaos_mh, f_cmh, w["near_tie_chaos_mh_cap"])
+        + (_capped_surplus(est_ehp, f_ehp, w["near_tie_ehp_cap"]) if f_ehp > 0.0 else 0.0)
+    )
     return (
         w["std_ttk_dps"] * math.log(std_ttk)
         + w["exp_ttk_dps"] * math.log(exp_ttk)
         + w["std_steady_dps"] * math.log(std_st)
         + w["exp_steady_dps"] * math.log(exp_st)
-        + w["life"] * math.log(life)
-        + w["static_phys_mh"] * math.log(phys_mh)
-        + w["static_ele_mh"] * math.log(ele_mh)
-        + w["static_chaos_mh"] * math.log(chaos_mh)
         + w["pack_clear_dps"] * math.log(pack_clr)
         + w["clear_cyc_ms_pct_linear"] * clear_cyc_ms
+        + near_tie_def
         - floor_pen
     )
 
@@ -1417,6 +1487,10 @@ def _generate_maa_socket_candidates(
         ("Ruby", (("max_rage", "prefix"), ("inc_empowered", "prefix"), ("rage_on_melee_hit", "suffix"))),
         ("Emerald", (("inc_attack", "prefix"), ("inc_as", "suffix"), ("inc_crit_dmg", "suffix"))),
         ("Emerald", (("inc_attack", "prefix"), ("inc_acc", "prefix"), ("inc_crit_dmg", "suffix"))),
+        ("Emerald", (("inc_evasion", "prefix"), ("inc_attack", "prefix"), ("inc_crit_dmg", "suffix"))),
+        ("Emerald", (("inc_evasion", "prefix"), ("inc_as", "suffix"), ("inc_crit_dmg", "suffix"))),
+        ("Ruby", (("max_rage", "prefix"), ("inc_empowered", "prefix"), ("max_fire_res", "suffix"))),
+        ("Ruby", (("inc_armour", "prefix"), ("max_rage", "prefix"), ("inc_crit_dmg", "suffix"))),
     ]
     for bt, specs in rare_templates:
         _add_if_legal(je.StandardRareJewel(bt, socket_nid, tuple(_rmod(bt, sk, at) for sk, at in specs)))
@@ -2114,6 +2188,7 @@ def optimize_maa_jewels(
             continue
 
         sc = _maa_loadout_objective(res)
+        ehp_ok = 1 if meets_ehp_qualification(res, tier, use_search_margin=True) else 0
         tot_price = float(res["jewel_summary"]["total_price_div"])
         per_prices = tuple(float(p) for p in res["jewel_summary"]["per_jewel_prices"])
         for jw in jewels_t:
@@ -2122,11 +2197,21 @@ def optimize_maa_jewels(
                 family_best[jw.family] = {
                     "objective_score": round(sc, 6),
                     "exp_steady_dps": res["offense"]["exp"]["steady_state_dps"],
+                    "pob_total_ehp_est": res["defenses"].get("pob_total_ehp_est", 0.0),
                     "total_price_div": tot_price,
                     "jewels": [v4.serialize_jewel(j) for j in jewels_t],
                 }
-        if sc > best_score or (
-            math.isclose(sc, best_score, rel_tol=1e-12) and best_payload is not None and tot_price < best_payload[4]
+        cand_key = (ehp_ok, sc)
+        best_ehp_ok = (
+            1
+            if (best_payload is not None and meets_ehp_qualification(best_payload[3], tier, use_search_margin=True))
+            else 0
+        )
+        best_key = (best_ehp_ok, best_score)
+        if (
+            best_payload is None
+            or cand_key > best_key
+            or (ehp_ok == best_ehp_ok and math.isclose(sc, best_score, rel_tol=1e-12) and tot_price < best_payload[4])
         ):
             best_score = sc
             best_payload = (jewels_t, disc_t, tuple(trimmed), res, tot_price, per_prices)
@@ -2194,7 +2279,7 @@ _MAA_CURATED_ANOINTS: tuple[str, ...] = (
 
 
 def _eval_rank_key(res: dict | None, tier: str) -> tuple[int, int, float]:
-    """Strict feasibility-first ranking key: (sustain_and_spirit_ok, floors_ok, objective)."""
+    """Strict feasibility-first ranking key: (sustain_and_spirit_ok, floors_and_ehp_ok, objective)."""
     if res is None:
         return (0, 0, -1e18)
     sus_ok = (
@@ -2205,7 +2290,7 @@ def _eval_rank_key(res: dict | None, tier: str) -> tuple[int, int, float]:
         )
         else 0
     )
-    fl_ok = 1 if (sus_ok and meets_survivability_floors(res, tier)) else 0
+    fl_ok = 1 if (sus_ok and meets_all_tier_gates(res, tier, use_search_margin=True)) else 0
     return (sus_ok, fl_ok, _maa_loadout_objective(res))
 
 
@@ -3725,6 +3810,90 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                 ),
                 "hob_wb_berserk_prec1",
             ),
+            (
+                "late_cloak_bp_hinekora_heavy_evboots",
+                "cloak_bp_hinekora_evboots",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="rare_heavy",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    boots_mode="evasion",
+                    boots_rune="Perfect Body Rune",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "late_cloak_bp_hinekora_heavy_evdefl",
+                "cloak_bp_hinekora_evdefl",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="rare_heavy",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    boots_mode="evasion_deflect",
+                    boots_rune="Perfect Body Rune",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "late_cloak_bp_hinekora_ryslatha_evboots",
+                "cloak_bp_ryslatha_evboots",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="ryslatha",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    boots_mode="evasion",
+                    boots_rune="Perfect Body Rune",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "late_cloak_bp_hinekora_heavy_atziri",
+                "cloak_bp_hinekora_atziri",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="rare_heavy",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    boots_mode="atziris_step",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "late_cloak_bp_hinekora_heavy_vit2_evboots",
+                "cloak_bp_hinekora_vit2_ev",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="rare_heavy",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    boots_mode="evasion",
+                    boots_rune="Perfect Body Rune",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_vit2",
+            ),
         ]
     else:  # chase
         specs = [
@@ -3908,6 +4077,202 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                 ),
                 "hob_wb_berserk_clarity1",
             ),
+            (
+                "chase_cloak_bp_hinekora_mb_cj_evdefl_gb",
+                "cloak_bp_mb_cj_evdefl_gb",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_crit_jade_res",
+                    sword_base="Greatsword",
+                    sword_suffixes="ruin_ferocity",
+                    weapon_runes="jiquani_iron",
+                    gloves_rune="Perfect Body Rune",
+                    boots_mode="evasion_deflect",
+                    boots_rune="Perfect Body Rune",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "chase_cloak_bp_hinekora_mb_cj_evdefl_sirrius",
+                "cloak_bp_mb_cj_evdefl_sir",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_crit_jade_res",
+                    sword_base="Greatsword",
+                    sword_suffixes="ruin_ferocity",
+                    weapon_runes="jiquani_iron",
+                    gloves_rune="Idol of Sirrius",
+                    boots_mode="evasion_deflect",
+                    boots_rune="Perfect Body Rune",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "chase_cloak_bp_hinekora_mb_cj_arboots_br",
+                "cloak_bp_mb_cj_arboots",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_crit_jade_res",
+                    sword_base="Greatsword",
+                    sword_suffixes="ruin_ferocity",
+                    weapon_runes="jiquani_iron",
+                    gloves_rune="Idol of Sirrius",
+                    boots_mode="armour",
+                    boots_rune="Perfect Body Rune",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "chase_cloak_bp_hinekora_mb_cj_atziri",
+                "cloak_bp_mb_cj_atziri",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_crit_jade_res",
+                    sword_base="Greatsword",
+                    sword_suffixes="ruin_ferocity",
+                    weapon_runes="jiquani_iron",
+                    gloves_rune="Perfect Body Rune",
+                    boots_mode="atziris_step",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "chase_cloak_bp_hinekora_mb_sj_evdefl_gb",
+                "cloak_bp_mb_sj_evdefl",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_speed_jade_res",
+                    sword_base="Greatsword",
+                    sword_suffixes="ruin_ferocity",
+                    weapon_runes="jiquani_iron",
+                    gloves_rune="Perfect Body Rune",
+                    boots_mode="evasion_deflect",
+                    boots_rune="Perfect Body Rune",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "chase_cloak_bp_hinekora_mb_jstib_crit_res",
+                "cloak_bp_mb_jstib_crit",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_jade_stib_crit_res",
+                    sword_base="Greatsword",
+                    sword_suffixes="ruin_ferocity",
+                    weapon_runes="jiquani_iron",
+                    gloves_rune="Perfect Body Rune",
+                    boots_mode="armour",
+                    boots_rune="Perfect Body Rune",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "chase_cloak_bp_hinekora_mb_jstib_speed_res",
+                "cloak_bp_mb_jstib_speed",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_jade_stib_speed_res",
+                    sword_base="Greatsword",
+                    sword_suffixes="ruin_ferocity",
+                    weapon_runes="jiquani_iron",
+                    gloves_rune="Perfect Body Rune",
+                    boots_mode="armour",
+                    boots_rune="Perfect Body Rune",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "chase_cloak_bp_hinekora_mb_cgran_res",
+                "cloak_bp_mb_cgran_res",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_crit_granite_res",
+                    sword_base="Greatsword",
+                    sword_suffixes="ruin_ferocity",
+                    weapon_runes="jiquani_iron",
+                    gloves_rune="Idol of Sirrius",
+                    boots_mode="evasion_deflect",
+                    boots_rune="Perfect Body Rune",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "chase_cloak_bp_hinekora_mb_cruby_evdefl",
+                "cloak_bp_mb_cruby_evdefl",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_crit_ruby_res",
+                    sword_base="Greatsword",
+                    sword_suffixes="ruin_ferocity",
+                    weapon_runes="jiquani_iron",
+                    gloves_rune="Idol of Sirrius",
+                    boots_mode="evasion_deflect",
+                    boots_rune="Perfect Body Rune",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "chase_cloak_bp_hinekora_mb_gbas_speed",
+                "cloak_bp_mb_gbas_speed",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_granite_basalt_speed_res",
+                    sword_base="Greatsword",
+                    sword_suffixes="ruin_ferocity",
+                    weapon_runes="jiquani_iron",
+                    gloves_rune="Perfect Body Rune",
+                    boots_mode="armour",
+                    boots_rune="Perfect Body Rune",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "chase_cloak_bp_hinekora_soultether_evdefl",
+                "cloak_bp_soultether_ev",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="soul_tether",
+                    sword_base="Greatsword",
+                    sword_suffixes="ruin_ferocity",
+                    weapon_runes="jiquani_iron",
+                    boots_mode="evasion_deflect",
+                    boots_rune="Perfect Body Rune",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
         ]
     for arch_id, fam, gspec, sp_pre in specs:
         cands.append(
@@ -4015,6 +4380,8 @@ def _compact_eval_summary(res: dict | None, tier: str, *, label: str, err: str =
     sus_ok = bool(res["offense"]["sustain_detail"].get("sustain_ok", False))
     sp_ok = res["spirit"]["used"] <= res["spirit"]["total"]
     fl_ok = meets_survivability_floors(res, tier)
+    ehp_ok = meets_ehp_qualification(res, tier, use_search_margin=False)
+    est_ehp = float(d.get("pob_total_ehp_est", 0.0))
     rej = ""
     if not sp_ok:
         rej = f"spirit_overcap({res['spirit']['used']}/{res['spirit']['total']})"
@@ -4026,9 +4393,11 @@ def _compact_eval_summary(res: dict | None, tier: str, *, label: str, err: str =
             f"floor_fail(life={d['life']:.0f}/{fl[0]},pmh={d['static_phys_mh']:.0f}/{fl[1]},"
             f"emh={d['static_ele_mh']:.0f}/{fl[2]},cmh={d['static_chaos_mh']:.0f}/{fl[3]})"
         )
+    elif not ehp_ok:
+        rej = f"ehp_floor_fail(est_ehp={est_ehp:.1f}/{MAA_POB_EHP_FLOORS.get(tier, 0.0):.0f})"
     return {
         "id": label,
-        "legal": bool(sus_ok and sp_ok and fl_ok),
+        "legal": bool(sus_ok and sp_ok and fl_ok and ehp_ok),
         "obj": round(_maa_loadout_objective(res), 5),
         "std_ttk": round(res["offense"]["std"]["eff_dps_32m"], 0),
         "std_steady": round(res["offense"]["std"]["steady_state_dps"], 0),
@@ -4040,6 +4409,7 @@ def _compact_eval_summary(res: dict | None, tier: str, *, label: str, err: str =
         "pmh": round(d["static_phys_mh"], 0),
         "emh": round(d["static_ele_mh"], 0),
         "cmh": round(d["static_chaos_mh"], 0),
+        "pob_total_ehp_est": round(est_ehp, 2),
         "pinnacle_pen_ele_mh": round(d.get("pinnacle_pen_ele_mh", d["static_ele_mh"]), 0),
         "spirit": f"{res['spirit']['used']}/{res['spirit']['total']}",
         "sockets": list(res.get("alloc_jewel_sockets", ())),
@@ -4213,7 +4583,7 @@ def _audit_maa_variant_support(
         try:
             fin_it = _B._apply_special_variant_item(baseline_item, variant, tier, anoint_name=anoint_name)
             base_for_audit = baseline_item
-        except ValueError:
+        except (ValueError, KeyError):
             fin_it = None
             base_for_audit = None
 
@@ -4654,7 +5024,7 @@ def _evaluate_special_variants_hook(
             row["is_verified_affordable_win"] = bool(
                 be.is_verified_affordable_win
                 and _eval_rank_key(r_try, tier) > _eval_rank_key(baseline_res, tier)
-                and meets_survivability_floors(r_try, tier)
+                and meets_all_tier_gates(r_try, tier, use_search_margin=True)
             )
             if row["is_verified_affordable_win"]:
                 supported_verified_by_slot.setdefault(vc.slot, []).append((vc, ev, row))
@@ -4686,7 +5056,9 @@ def _evaluate_special_variants_hook(
         if not ev_comb["ok"]:
             continue
         r_comb = ev_comb["res"]
-        if _eval_rank_key(r_comb, tier) > _eval_rank_key(cur_res, tier) and meets_survivability_floors(r_comb, tier):
+        if _eval_rank_key(r_comb, tier) > _eval_rank_key(cur_res, tier) and meets_all_tier_gates(
+            r_comb, tier, use_search_margin=True
+        ):
             delta_comb = _maa_loadout_objective(r_comb) - _maa_loadout_objective(cur_res)
             cur_items = ev_comb["items"]
             cur_bp = ev_comb["bp"]
@@ -4848,7 +5220,9 @@ def _optimize_tier_diverse_joint(
 
     p1_evidence = [_compact_eval_summary(r, t, label=c.arch_id, err=e) for _, c, r, e in p1_results]
 
-    # Select top `phase2_beam` DISTINCT family_key architectures (never collapsing to 1 template!)
+    # Select top `phase2_beam` DISTINCT family_key architectures (never collapsing to 1 template!).
+    # On Late/Chase, also guarantee up to 2 highest-DPS families that ALREADY clear ALL static + PoB2 EHP floors
+    # (even if their un-polished Phase 1 seed had a marginal sustain dip that Phase 2 tree/support polish resolves!).
     diverse_top: list[tuple[MaaArchCandidate, dict]] = []
     seen_fams: set[str] = set()
     for _rk, cand, r_out, _err in p1_results:
@@ -4860,6 +5234,29 @@ def _optimize_tier_diverse_joint(
         diverse_top.append((cand, r_out))
         if len(diverse_top) >= phase2_beam:
             break
+    if t in MAA_POB_EHP_FLOORS:
+        ehp_qual_p1 = sorted(
+            (
+                (
+                    0.5 * (float(r["bossing"]["std_eff_dps_32m"]) + float(r["bossing"]["exp_eff_dps_32m"])),
+                    c,
+                    r,
+                )
+                for _rk, c, r, _e in p1_results
+                if r is not None and meets_all_tier_gates(r, t, use_search_margin=True)
+            ),
+            key=lambda x: (x[0], x[1].arch_id),
+            reverse=True,
+        )
+        added_ehp = 0
+        for _dps, cand, r_out in ehp_qual_p1:
+            if cand.family_key in seen_fams:
+                continue
+            seen_fams.add(cand.family_key)
+            diverse_top.append((cand, r_out))
+            added_ehp += 1
+            if added_ehp >= 2:
+                break
     assert diverse_top, f"Phase 1 produced 0 legal MAA architectures for tier={t!r}!"
 
     # ---------------- PHASE 1B: Parallel Axis Sweeps on Top Diverse Anchor ----------------
@@ -5005,6 +5402,27 @@ def _optimize_tier_diverse_joint(
         flush=True,
     )
 
+    # Guard against a defensive/sustain-quirk Phase 1B sword base (e.g. Hungering Longsword at -30% DPS)
+    # overwriting Greatsword across ALL Phase 2 families: only propagate `best_base` cross-family when its
+    # average boss DPS is >= 95% of `Greatsword`'s Phase 1B boss DPS.
+    _gs_dps_p1b = next(
+        (
+            0.5 * (float(r["bossing"]["std_eff_dps_32m"]) + float(r["bossing"]["exp_eff_dps_32m"]))
+            for _rk, lbl, _c, r, _e in sw_out
+            if lbl == "base:Greatsword" and r is not None
+        ),
+        0.0,
+    )
+    _best_base_dps_p1b = next(
+        (
+            0.5 * (float(r["bossing"]["std_eff_dps_32m"]) + float(r["bossing"]["exp_eff_dps_32m"]))
+            for _rk, lbl, _c, r, _e in sw_out
+            if lbl == f"base:{best_base}" and r is not None
+        ),
+        0.0,
+    )
+    propagate_sword_base = best_base if (_gs_dps_p1b <= 0.0 or _best_base_dps_p1b >= 0.95 * _gs_dps_p1b) else None
+
     # ---------------- PHASE 2: Top-N Distinct Families Full Tree + 7-Skill Supports + WS Split + Anoint ----------------
     p2_beam_cands: list[tuple[MaaArchCandidate, list[str]]] = []
     for k_i, (cand0, res0) in enumerate(diverse_top):
@@ -5018,7 +5436,7 @@ def _optimize_tier_diverse_joint(
             cand0,
             gear_spec=dataclasses.replace(
                 cand0.gear_spec,
-                sword_base=best_base,
+                sword_base=(propagate_sword_base or cand0.gear_spec.sword_base),
                 sword_suffixes=best_suf,
                 weapon_runes=best_rune,
             ),
@@ -5212,7 +5630,9 @@ def _optimize_tier_diverse_joint(
                 amulet_anoint=anoint_f,
                 pool=pool,
             )
-            if _eval_rank_key(res_sup2, t) > _eval_rank_key(res_f, t) and meets_survivability_floors(res_sup2, t):
+            if _eval_rank_key(res_sup2, t) > _eval_rank_key(res_f, t) and meets_all_tier_gates(
+                res_sup2, t, use_search_margin=True
+            ):
                 bp_f = dataclasses.replace(
                     bp_f,
                     wc_supports=win_sups2["Worldcutter"],
@@ -5238,7 +5658,9 @@ def _optimize_tier_diverse_joint(
                     jewel_loadout=opt_j.winning_jewels,
                     disconnected_nodes=opt_j.disconnected_nodes,
                 )
-                if _eval_rank_key(res_an2, t) > _eval_rank_key(res_f, t) and meets_survivability_floors(res_an2, t):
+                if _eval_rank_key(res_an2, t) > _eval_rank_key(res_f, t) and meets_all_tier_gates(
+                    res_an2, t, use_search_margin=True
+                ):
                     anoint_f = win_an2
                     res_f = res_an2
 
@@ -5300,6 +5722,39 @@ def _optimize_tier_diverse_joint(
     p3_results.sort(key=lambda x: (x[0], x[1].get("arch_id", "")), reverse=True)
     _, winner, winner_sv_report, win_bp, win_items, win_jwls, win_disc, win_ws1, win_ws2, win_anoint = p3_results[0]
     assert_survivability_floors_met(winner, t)
+    if t in MAA_POB_EHP_FLOORS and not meets_ehp_qualification(winner, t, use_search_margin=False):
+        raise ValueError(
+            f"Finalist PoB2 TotalEHP qualification failed for tier={t!r}: "
+            f"pob_total_ehp_est={winner['defenses'].get('pob_total_ehp_est', 0.0):.2f} vs floor {MAA_POB_EHP_FLOORS[t]:.0f}"
+        )
+
+    # Replay exact winner with chronological LeechSustainLedger incoming-hit stress replay (`include_stress_replay=True`)
+    # and compare concrete legal defensive alternatives (trough life, depleted ES, 3% pen, 2x3000 hits, recovery).
+    win_stress_replay = v4.simulate_v3_build_tier(
+        win_bp,
+        t,
+        fixed_alloc_nodes=winner["alloc_nodes"],
+        ws2_nodes_override=win_ws2,
+        ws1_nodes_override=win_ws1,
+        items_override=win_items,
+        jewel_loadout=win_jwls,
+        disconnected_nodes=win_disc,
+        amulet_anoint=win_anoint,
+        enforce_price_cap=True,
+        include_stress_replay=True,
+    )
+    winner["defenses"]["stress_diagnostics"] = win_stress_replay["defenses"]["stress_diagnostics"]
+    def_stress_cmp = _compare_defensive_alternatives_and_stress(
+        t,
+        win_bp,
+        winner,
+        win_items,
+        win_jwls,
+        win_disc,
+        win_ws1,
+        win_ws2,
+        win_anoint,
+    )
 
     # Ladder support benchmark & conservative Rageforged no-skip / Hourglass post-expiry stress checks!
     ladder_bench = _benchmark_ladder_supports_and_stress(
@@ -5316,6 +5771,7 @@ def _optimize_tier_diverse_joint(
 
     winner["search_evidence"] = {
         "objective_weights": dict(MAA_OBJECTIVE_WEIGHTS),
+        "pob_ehp_floors": dict(MAA_POB_EHP_FLOORS),
         "incumbent_on_corrected_engine": incumbent_baseline,
         "phase1_chassis_screen": p1_evidence,
         "phase1b_axis_sweeps": axis_evidence,
@@ -5323,6 +5779,7 @@ def _optimize_tier_diverse_joint(
         "phase3_diverse_finalists": p3_evidence,
         "special_variants": winner_sv_report,
         "ladder_support_benchmark": ladder_bench,
+        "defense_stress_comparison": def_stress_cmp,
         "pinnacle_pen_metrics": {
             "include_boss_ele_pen": True,
             "pinnacle_pen_phys_mh": round(
@@ -5354,6 +5811,208 @@ def _optimize_tier_diverse_joint(
         flush=True,
     )
     return winner
+
+
+def _compare_defensive_alternatives_and_stress(
+    tier: str,
+    win_bp: v4.V3Blueprint,
+    winner: dict,
+    win_items: list[v4.v2_mod.LiteralItem],
+    win_jwls: list[je.Jewel],
+    win_disc: list[str],
+    win_ws1: list[str],
+    win_ws2: list[str],
+    win_anoint: str,
+) -> dict:
+    """Compare concrete legal defensive alternatives vs the DPS winner under full combat stress diagnostics.
+
+    Strictly diagnostic (preserves static `MAA_SURVIVABILITY_FLOORS`, never invents hard stress gates):
+    evaluates observed Life trough, depleted ES (`es=0`), 3% Pinnacle Ele Pen, `2x3000` raw Phys landed hits
+    (no recovery, disengaged regen-only, AND exact `LeechSustainLedger` chronological active combat replay at
+    `dt=1.0s` & `dt=1.5s` with zero double-counting of leech and zero assumed flasks/full Rage), plus avoidance.
+    """
+    t = tier.strip().lower()
+    base_std = float(winner["bossing"]["std_eff_dps_32m"])
+    base_exp = float(winner["bossing"]["exp_eff_dps_32m"])
+    base_clr = float(winner["clearing"]["pack_clear_dps"])
+    base_sd = dict(winner["defenses"].get("stress_diagnostics") or {})
+    base_spec = v4s.MaaGearSpec.from_dict(winner.get("gear_spec"))
+
+    def _row(label: str, r: dict | None, err: str = "") -> dict:
+        if r is None:
+            return {"id": label, "legal": False, "rejected_reason": err or "failed"}
+        d = r["defenses"]
+        sd = d.get("stress_diagnostics") or {}
+        rep = sd.get("active_combat_ledger_replay") or {}
+        std_d = float(r["bossing"]["std_eff_dps_32m"])
+        exp_d = float(r["bossing"]["exp_eff_dps_32m"])
+        clr_d = float(r["clearing"]["pack_clear_dps"])
+        d_std_pct = 100.0 * (std_d / max(1.0, base_std) - 1.0)
+        d_exp_pct = 100.0 * (exp_d / max(1.0, base_exp) - 1.0)
+        d_avg_pct = 0.5 * (d_std_pct + d_exp_pct)
+        fl_ok = meets_survivability_floors(r, t)
+        ehp_ok = meets_ehp_qualification(r, t, use_search_margin=False)
+        sok = bool(r["offense"]["sustain_detail"].get("sustain_ok", False))
+        sp_ok = int(r["spirit"]["used"]) <= int(r["spirit"]["total"])
+        return {
+            "id": label,
+            "legal_static_floors": bool(fl_ok and sok and sp_ok),
+            "meets_pob_ehp_floor": bool(ehp_ok),
+            "std_ttk": round(std_d),
+            "exp_ttk": round(exp_d),
+            "clear_dps": round(clr_d),
+            "delta_std_pct": round(d_std_pct, 2),
+            "delta_exp_pct": round(d_exp_pct, 2),
+            "delta_boss_avg_pct": round(d_avg_pct, 2),
+            "delta_clear_pct": round(100.0 * (clr_d / max(1.0, base_clr) - 1.0), 2),
+            "life": d["life"],
+            "es": d["es"],
+            "armour": d["armour"],
+            "evasion": d["evasion"],
+            "evade_chance_pct": d["evade_chance_pct"],
+            "deflect_chance_pct": d["deflect_chance_pct"],
+            "static_phys_mh": d["static_phys_mh"],
+            "pob_total_ehp_est": d.get("pob_total_ehp_est", 0.0),
+            "observed_min_life_pct": sd.get("observed_min_life_pct"),
+            "trough_life": sd.get("trough_life"),
+            "full_life_no_es_pen3_phys_mh": sd.get("full_life_no_es_pen3_phys_mh"),
+            "trough_no_es_pen3_phys_mh": sd.get("trough_no_es_pen3_phys_mh"),
+            "trough_no_es_pen3_ele_mh": sd.get("trough_no_es_pen3_ele_mh"),
+            "taken_3k_raw_phys_pen3": sd.get("taken_3k_raw_phys_pen3"),
+            "rem_life_2x3k_no_rec_full": sd.get("rem_life_2x3k_no_rec_full"),
+            "survives_2x3k_no_rec_full": sd.get("survives_2x3k_no_rec_full"),
+            "rem_life_2x3k_no_rec_trough": sd.get("rem_life_2x3k_no_rec_trough"),
+            "survives_2x3k_no_rec_trough": sd.get("survives_2x3k_no_rec_trough"),
+            "idle_life_regen_s": sd.get("idle_life_regen_s"),
+            "idle_net_with_berserk_s": sd.get("idle_net_with_berserk_s"),
+            "active_replay_dt1_0s_survives": rep.get("dt_1.0s", {}).get("survives"),
+            "active_replay_dt1_0s_min_life": rep.get("dt_1.0s", {}).get("min_life_after_hits"),
+            "active_replay_dt1_5s_survives": rep.get("dt_1.5s", {}).get("survives"),
+            "active_replay_dt1_5s_min_life": rep.get("dt_1.5s", {}).get("min_life_after_hits"),
+            "prob_both_2x3k_land_evadable_pct": sd.get("prob_both_2x3k_land_evadable_pct"),
+            "missing_protections": sd.get("missing_protections", []),
+        }
+
+    def _run_alt(
+        label: str,
+        *,
+        bp_ov: v4.V3Blueprint | None = None,
+        spec_kw: dict | None = None,
+        anoint_ov: str | None = None,
+        items_mut: object = None,
+    ) -> dict:
+        bp_use = bp_ov if bp_ov is not None else win_bp
+        an_use = win_anoint if anoint_ov is None else anoint_ov
+        try:
+            if spec_kw:
+                new_spec = dataclasses.replace(base_spec, **spec_kw, special_variants=())
+                its_use = v4s.build_maa_architecture_items(t, new_spec, anoint_name=an_use)
+            else:
+                its_use = list(win_items)
+            if callable(items_mut):
+                its_use = items_mut(its_use)
+            r = v4.simulate_v3_build_tier(
+                bp_use,
+                t,
+                fixed_alloc_nodes=winner["alloc_nodes"],
+                ws2_nodes_override=win_ws2,
+                ws1_nodes_override=win_ws1,
+                items_override=its_use,
+                jewel_loadout=win_jwls,
+                disconnected_nodes=win_disc,
+                amulet_anoint=an_use,
+                enforce_price_cap=False,
+                include_stress_replay=True,
+            )
+            return _row(label, r)
+        except (ValueError, AssertionError, KeyError, RuntimeError) as exc:
+            return _row(label, None, str(exc)[:140])
+
+    alts: list[dict] = []
+    # 1. Body Armour: Rare Abyssal Cuirass (high Armour + Life)
+    alts.append(_run_alt("body_rare_armour", spec_kw={"body_mode": "rare_armour"}))
+
+    # 2. Gloves / Boots Perfect Body Rune (+90 Life each)
+    def _all_body_runes(its: list[v4.v2_mod.LiteralItem]) -> list[v4.v2_mod.LiteralItem]:
+        out_i = []
+        for it in its:
+            if it.slot in ("Gloves1", "Boots1") and it.rarity == "Rare" and it.augments:
+                out_i.append(
+                    v4.v2_mod.finalize_item(dataclasses.replace(it, augments=["Perfect Body Rune"] * len(it.augments)))
+                )
+            else:
+                out_i.append(it)
+        return out_i
+
+    alts.append(_run_alt("gloves_boots_perfect_body_runes", items_mut=_all_body_runes))
+    # 3. Boots Evasion + Deflection (Cinched Boots) & Atziri's Step
+    if t != "early":
+        alts.append(
+            _run_alt(
+                "boots_cinched_evasion_deflect",
+                spec_kw={"boots_mode": "evasion_deflect", "boots_rune": "Perfect Body Rune"},
+            )
+        )
+        alts.append(_run_alt("boots_atziris_step", spec_kw={"boots_mode": "atziris_step"}))
+    # 4. Karui Lesson swap (Rakiata +15% AR->Ele + 10% EV->Deflect vs Kaom)
+    other_kl = "rakiata" if win_bp.karui_lesson == "kaom" else "kaom"
+    alts.append(_run_alt(f"lesson_{other_kl}", bp_ov=dataclasses.replace(win_bp, karui_lesson=other_kl)))
+    # 5. Spirit / Recovery swaps (Vitality II / Drop Berserk to remove idle drain / Mana Rare Crit Helm)
+    if t in ("mid", "late", "chase"):
+        alts.append(
+            _run_alt(
+                "spirit_vitality2_drop_hoa",
+                bp_ov=dataclasses.replace(win_bp, heralds=["Herald of Blood"], spirit_preset="hob_wb_berserk_vit2"),
+            )
+        )
+        alts.append(
+            _run_alt(
+                "spirit_drop_berserk_no_drain",
+                bp_ov=dataclasses.replace(win_bp, spirit_preset="hob_wb_no_berserk"),
+            )
+        )
+        alts.append(
+            _run_alt(
+                "helm_rare_crit_mana_100pct_life_trough",
+                bp_ov=dataclasses.replace(win_bp, heralds=["Herald of Blood"], spirit_preset="hob_wb_berserk_clarity1"),
+                spec_kw={"helm_mode": "rare_crit", "sustain_mode": "mana"},
+            )
+        )
+        for an_nm in ("Unnatural Resilience", "Heavy Armour", "Juggernaut", "Hale Heart", "Chakra of Life"):
+            if an_nm != win_anoint:
+                alts.append(_run_alt(f"anoint_{an_nm.lower().replace(' ', '_')}", anoint_ov=an_nm))
+    if t == "chase":
+        for mb_k in (
+            "mageblood_crit_granite_res",
+            "mageblood_crit_ruby_res",
+            "mageblood_jade_stib_crit_res",
+            "mageblood_granite_basalt_speed_res",
+        ):
+            if mb_k != base_spec.belt_mode:
+                alts.append(_run_alt(f"belt_{mb_k}", spec_kw={"belt_mode": mb_k}))
+
+    winner_row = _row("winner", winner)
+    w_tr_pmh = float(base_sd.get("trough_no_es_pen3_phys_mh") or 0.0)
+    w_ehp = float(winner["defenses"].get("pob_total_ehp_est", 0.0))
+    low_cost_wins = [
+        a
+        for a in alts
+        if a.get("legal_static_floors")
+        and a.get("meets_pob_ehp_floor")
+        and float(a.get("delta_boss_avg_pct", -99.0)) >= -5.0
+        and (
+            float(a.get("trough_no_es_pen3_phys_mh") or 0.0) >= w_tr_pmh + 250.0
+            or float(a.get("pob_total_ehp_est") or 0.0) >= w_ehp + 600.0
+            or (a.get("survives_2x3k_no_rec_trough") and not base_sd.get("survives_2x3k_no_rec_trough"))
+            or (a.get("active_replay_dt1_0s_survives") and not winner_row.get("active_replay_dt1_0s_survives"))
+        )
+    ]
+    return {
+        "diagnostic_note": "Strictly diagnostic (preserves original static MAA_SURVIVABILITY_FLOORS; stress checks are NOT invented game thresholds).",
+        "winner": winner_row,
+        "alternatives": alts,
+        "low_dps_cost_defensive_wins": [a["id"] for a in low_cost_wins],
+    }
 
 
 def _benchmark_ladder_supports_and_stress(

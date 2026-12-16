@@ -9,6 +9,7 @@ import dataclasses
 import json
 import math
 import os
+import pathlib
 import re
 import sys
 import tempfile
@@ -858,6 +859,17 @@ def plan_per_stage_travel_maps(
             )
             if rep.respec_points > lim:
                 return False
+            # Also enforce the exact respec cap on Set II (`alloc_nodes`) so `VAL.validate_stage_progression` passes!
+            s2_a = input_by_snum[s_a][1]
+            s2_b = input_by_snum[s_b][1]
+            rep_s2 = M.measure_stage_respec(
+                s2_a,
+                s2_b,
+                {k: v for k, v in candidate_maps[s_a].items() if k in set(s2_a)},
+                {k: v for k, v in candidate_maps[s_b].items() if k in set(s2_b)},
+            )
+            if rep_s2.respec_points > lim:
+                return False
         return True
 
     # 1. Keep Dex/Int off Weapon-Set-II-only nodes across Acts 1-6 uniformly (0 campaign flips!)
@@ -1191,7 +1203,7 @@ def stage_skill_bar(
             "Sniper's Mark": "<rgb(110, 195, 255)>{打王印記：}暴擊獲高額暴傷並回滿 3 顆狂怒球。",
             "Herald of Blood": "<orange>{30 精魂：}引爆流血目標清怪（單次失血爆炸，不會自我連鎖）。",
             "Herald of Ash": "<orange>{30 精魂：}擊殺溢傷引爆點燃周圍怪群加速清圖。",
-            "War Banner": "<rgb(110, 195, 255)>{30 精魂：}滿榮耀插旗獲 +25% 更多攻擊傷害、25% 攻速與 +50% 命中值。",
+            "War Banner": "<rgb(110, 195, 255)>{30 精魂：}滿榮耀插旗獲 +25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
         }
         entries: list[tuple[str, list[str]]] = [
             (str(ss["main_boss"][0]), list(ss["main_boss"][1])),
@@ -1670,6 +1682,7 @@ ZH_BASE_MAP = {
     "Broad Longsword": "寬刃長劍",
     "Burnished Gauntlets": "拋光護手",
     "Champion Cuirass": "勇士護胸",
+    "Cinched Boots": "緊束長靴",
     "Claymore": "闊刃巨劍",
     "Cloaked Mail": "披風鎖甲",
     "Colosseum Plate": "鬥技場鎧甲",
@@ -1773,6 +1786,7 @@ ZH_UNIQUE_MAP = {
     "Against the Darkness": "力抗黑暗",
     "Atziri's Acuity": "阿茲里的捷思",
     "Atziri's Splendour": "阿茲里的光輝",
+    "Atziri's Step": "阿茲里的金履",
     "Beacon of Azis": "阿齊茲的燈塔",
     "Belly of the Beast": "巨獸之腹",
     "Blood Price": "血之代價",
@@ -2241,6 +2255,29 @@ def translate_mod_zh(line: str) -> str:
             r"^Mageblood Legacy \(Ruby MaxRes\): \+([0-9.]+)% to Maximum Fire Resistance$",
             r"魔遺（紅玉上限）：最大火焰抗性 +\1%",
         ),
+        (r"^Mageblood Legacy \(Sapphire\): \+([0-9.]+)% to Cold Resistance$", r"魔遺（藍玉）：冰冷抗性 +\1%"),
+        (
+            r"^Mageblood Legacy \(Sapphire MaxRes\): \+([0-9.]+)% to Maximum Cold Resistance$",
+            r"魔遺（藍玉上限）：最大冰冷抗性 +\1%",
+        ),
+        (r"^Mageblood Legacy \(Topaz\): \+([0-9.]+)% to Lightning Resistance$", r"魔遺（黃玉）：閃電抗性 +\1%"),
+        (
+            r"^Mageblood Legacy \(Topaz MaxRes\): \+([0-9.]+)% to Maximum Lightning Resistance$",
+            r"魔遺（黃玉上限）：最大閃電抗性 +\1%",
+        ),
+        (r"^Mageblood Legacy \(Jade\): \+([0-9.]+) to Evasion Rating$", r"魔遺（翡翠）：+\1 閃避值"),
+        (r"^Mageblood Legacy \(Stibnite\): ([0-9.]+)% increased Evasion Rating$", r"魔遺（輝銻）：閃避值提高 \1%"),
+        (r"^Mageblood Legacy \(Granite\): \+([0-9.]+) to Armour$", r"魔遺（花崗）：+\1 護甲"),
+        (r"^Mageblood Legacy \(Basalt\): ([0-9.]+)% increased Armour$", r"魔遺（玄武）：護甲提高 \1%"),
+        (
+            r"^Gain Deflection Rating equal to ([0-9.]+)% of Evasion Rating$",
+            r"獲得等同於閃避值 \1% 的偏斜值",
+        ),
+        (
+            r"^(-?[0-9.]+)% to amount of Damage Prevented by Deflection$",
+            r"偏斜防止的傷害量 \1%",
+        ),
+        (r"^Cannot be Light Stunned by Deflected Hits$", r"無法被偏斜的擊中輕微暈眩"),
         (r"^([0-9.]+)% reduced Freeze Duration on you$", r"你身上的冰凍持續時間縮短 \1%"),
         (r"^([0-9.]+)% reduced Ignite Duration on you$", r"你身上的點燃持續時間縮短 \1%"),
         (r"^([0-9.]+)% reduced Shock [Dd]uration on you$", r"你身上的感電持續時間縮短 \1%"),
@@ -2469,17 +2506,20 @@ def assert_stage_legal(
 ) -> tuple[int, tuple[int, int, int]]:
     max_sups = 2 if stage_num == 1 else (3 if stage_num in (2, 3) else (4 if stage_num <= 6 else 5))
     seen_lineage: set[str] = set()
+    base_sp_used = sum(
+        (27 if (sk == "War Banner" and stage_num >= 7) else 30)
+        for sk, _, _ in sbar
+        if sk in ("Herald of Blood", "Herald of Ash", "War Banner", "Berserk")
+    )
     sp_used = 0
     for sk, sups, _ in sbar:
-        allow_empty_berserk = (sk == "Berserk") and (sp_cap < 97)
+        allow_empty_berserk = (sk == "Berserk") and (sp_cap - base_sp_used < 10)
         assert len(sups) >= 1 or allow_empty_berserk, f"Stage {stage_num} {sk} has EMPTY support list!"
         assert len(sups) <= max_sups, f"Stage {stage_num} {sk} has {len(sups)} supports > cap {max_sups}"
-        if sk == "Herald of Blood":
+        if sk in ("Herald of Blood", "Herald of Ash", "Berserk"):
             sp_used += 30
         elif sk == "War Banner":
             sp_used += 27 if stage_num >= 7 else 30
-        elif sk == "Berserk":
-            sp_used += 30
         min_lv = _CORE_GEM_META[sk].min_level
         assert GM.GEM_REQ_LV[min_lv] <= clv, f"Stage {stage_num} {sk} min Lv{min_lv} > Lv{clv}"
         seen_cats: set[str] = set()
@@ -2684,7 +2724,24 @@ def _inject_pob2_campaign_config(pob_xml: str, *, karui_lesson: str = "kaom") ->
         for qname, qval in quest_inputs:
             if qname not in existing_names:
                 ET.SubElement(cfg_set, "Input", name=qname, string=qval)
-    return ET.tostring(root, encoding="unicode")
+    xml_out = ET.tostring(root, encoding="unicode")
+    # PoB2 `runtime/lua/xml.lua:9-15` strips numeric XML entities (`&#10;`, `&#09;`, `&#9;`), which breaks
+    # multiline quest option matching against `Data/QuestRewards.lua:65,167` `ctrl.list`. Restore literal
+    # `\n` and `\t` strictly inside `<Input name="quest..." ... />` tags after final ET serialization.
+    xml_out = re.sub(
+        r'(<Input\b[^>]*\bname="quest[^"]*"[^>]*/>)',
+        lambda m: (
+            m.group(1)
+            .replace("&#10;", "\n")
+            .replace("&#x0a;", "\n")
+            .replace("&#x0A;", "\n")
+            .replace("&#09;", "\t")
+            .replace("&#9;", "\t")
+            .replace("&#x09;", "\t")
+        ),
+        xml_out,
+    )
+    return xml_out
 
 
 _MAA_WS1_MASTERY_NIDS: tuple[str, ...] = ("49122", "32805")
@@ -3240,6 +3297,20 @@ def _apply_special_variant_item(
     try:
         new_it = SV.apply_special_variant(base_item, variant, tier=tier)
         return v2items.finalize_item(new_it)
+    except KeyError:
+        # MAA-local sword/armour bases (e.g. Hungering Longsword) absent from `core.item_model.BASES`:
+        # apply added lines / quality override directly via `items_base.finalize_item` when Rare.
+        if base_item.rarity == "Rare":
+            new_lines = [*base_item.unique_lines, *variant.added_lines]
+            if variant.is_corrupted and not any(ln.strip().lower() == "corrupted" for ln in new_lines):
+                new_lines.append("Corrupted")
+            q_new = int(variant.quality_override) if variant.quality_override is not None else int(base_item.quality)
+            tag = f"[SpecialVariant:{variant.variant_id}|{variant.mechanism}]"
+            new_notes = f"{base_item.notes} {tag}".strip() if base_item.notes else tag
+            return v2items.finalize_item(
+                dataclasses.replace(base_item, quality=q_new, unique_lines=new_lines, notes=new_notes)
+            )
+        raise
     except ValueError:
         st = SV.inspect_item_special_state(base_item)
         non_vaal_tmpls = SV.NON_VAAL_UNIQUE_BASE_EXPLICITS.get(base_item.name, ())
@@ -3784,6 +3855,168 @@ def sync_endgame_with_monotonic_travel(
     }
 
 
+def canonical_pob_gameplay_sha256(pob_xml: str) -> str:
+    """SHA-256 of canonical gameplay XML (`<Tree>`, `<Skills>`, `<Items>`, `<Config>`), ignoring `PlayerStat`/`Notes`.
+
+    Extracts raw tag slices directly (without `ET.fromstring` attribute whitespace normalization) so literal
+    `\n\t` in multiline PoB2 quest `<Input>` attributes is hashed verbatim and `PlayerStat` edits cannot spoof it.
+    """
+    import hashlib
+
+    parts: list[str] = []
+    for tag in ("Tree", "Skills", "Items", "Config"):
+        m = re.search(rf"<{tag}\b[^>]*>.*?</{tag}>", pob_xml, flags=re.DOTALL)
+        if m is not None:
+            parts.append(m.group(0))
+        else:
+            m_empty = re.search(rf"<{tag}\b[^>]*/>", pob_xml)
+            if m_empty is not None:
+                parts.append(m_empty.group(0))
+    return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()
+
+
+def _standalone_measure_pob_ehp(pob_xml: str) -> dict[str, float]:
+    """Standalone headless PoB2 TotalEHP measurement using env vars ONLY (no hardcoded machine paths).
+
+    Used strictly when forthcoming `sebbuild_poe2.core.pob_ehp` is not yet on `main`; requires
+    `SEBBUILD_POB2_SRC` and `SEBBUILD_LUAJIT` in environment.
+    """
+    import subprocess
+
+    pob_src = os.environ.get("SEBBUILD_POB2_SRC", "").strip()
+    luajit_bin = os.environ.get("SEBBUILD_LUAJIT", "").strip()
+    if not pob_src or not luajit_bin:
+        raise RuntimeError(
+            "Headless PoB2 EHP verification requires SEBBUILD_POB2_SRC and SEBBUILD_LUAJIT environment variables."
+        )
+    lua_script = """
+local xmlPath, outPath = arg[1], arg[2]
+dofile("HeadlessWrapper.lua")
+local origConPrintf = ConPrintf
+function ConPrintf(fmt, ...)
+    if type(fmt) == "string" and fmt:match("^minionTypes:") then return end
+    return origConPrintf(fmt, ...)
+end
+local dkjson = require("dkjson")
+local f = assert(io.open(xmlPath, "rb"))
+local xmlText = f:read("*a")
+f:close()
+loadBuildFromXML(xmlText, "EhpCheck")
+local baseCfg = copyTable(build.configTab.input, true)
+local res = {}
+local mapIdx = { [9] = "late", [10] = "chase" }
+for _, i in ipairs({9, 10}) do
+    local spec = build.treeTab.specList[i]
+    local title = spec and spec.title or ("Stage " .. i)
+    local stageLv = tonumber(title:match("Lv(%d+)")) or 98
+    build.treeTab:SetActiveSpec(i, true)
+    local itemSetId = build.itemsTab.itemSetOrderList[i]
+    if itemSetId then build.itemsTab:SetActiveItemSet(itemSetId, true) end
+    local skillSetId = build.skillsTab.skillSetOrderList[i]
+    if skillSetId then build.skillsTab:SetActiveSkillSet(skillSetId, true) end
+    build.characterLevel = stageLv
+    build.characterLevelAutoMode = false
+    for k in pairs(build.configTab.input) do build.configTab.input[k] = nil end
+    for k, v in pairs(baseCfg) do build.configTab.input[k] = v end
+    build.mainSocketGroup = 1
+    build.configTab:BuildModList()
+    build.buildFlag = true
+    runCallback("OnFrame")
+    res[mapIdx[i]] = build.calcsTab.mainOutput.TotalEHP
+end
+local out = assert(io.open(outPath, "wb"))
+out:write(dkjson.encode(res))
+out:close()
+"""
+    with tempfile.TemporaryDirectory(prefix="maa_pob_ehp_") as td:
+        td_p = pathlib.Path(td)
+        xml_p = td_p / "build.xml"
+        lua_p = td_p / "measure_ehp.lua"
+        out_p = td_p / "ehp.json"
+        xml_p.write_text(pob_xml, encoding="utf-8")
+        lua_p.write_text(lua_script, encoding="utf-8")
+        env = dict(os.environ)
+        env.setdefault("LUA_PATH", "../runtime/lua/?.lua;../runtime/lua/?/init.lua;./?.lua;;")
+        subprocess.run(
+            [luajit_bin, str(lua_p), str(xml_p), str(out_p)],
+            cwd=pob_src,
+            env=env,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        raw = json.loads(out_p.read_text(encoding="utf-8"))
+        return {"late": float(raw["late"]), "chase": float(raw["chase"])}
+
+
+def verify_exported_pob_ehp(
+    pob_xml: str,
+    *,
+    saved_all: dict,
+    est_late: float,
+    est_chase: float,
+    require_live_pob: bool,
+    is_production_results: bool = False,
+) -> dict[str, float]:
+    """Enforce Late TotalEHP >= 12000.0 and Chase TotalEHP > 15000.0 on exported PoB2 XML before live publish.
+
+    - Prefers shared `sebbuild_poe2.core.pob_ehp.assert_pob_ehp` when merged on `main`.
+    - Falls back to standalone env-configured headless PoB2 (`SEBBUILD_POB2_SRC`, `SEBBUILD_LUAJIT`) when available.
+    - When PoB2 env is absent: blocks live publish (`require_live_pob=True`), while offline CI (`--no-upload`)
+      verifies `saved_all["pob2_verified_ehp"]` bound to exact `canonical_pob_gameplay_sha256(pob_xml)`.
+    """
+    has_pob_env = bool(
+        os.environ.get("SEBBUILD_POB2_SRC", "").strip() and os.environ.get("SEBBUILD_LUAJIT", "").strip()
+    )
+    if has_pob_env:
+        try:
+            from sebbuild_poe2.core import pob_ehp as _pob_ehp  # type: ignore[import-not-found]
+
+            measured = _pob_ehp.assert_pob_ehp(pob_xml)
+            return {"late": float(measured["late"]), "chase": float(measured["chase"])}
+        except ImportError:
+            measured = _standalone_measure_pob_ehp(pob_xml)
+            if not v4r.meets_pob_ehp_threshold("late", measured["late"]):
+                raise ValueError(
+                    f"Export blocked by raw headless PoB2 TotalEHP gate: Late {measured['late']:.6f} < 12000.0"
+                )
+            if not v4r.meets_pob_ehp_threshold("chase", measured["chase"]):
+                raise ValueError(
+                    f"Export blocked by raw headless PoB2 TotalEHP gate: Chase {measured['chase']:.6f} <= 15000.0"
+                )
+            return measured
+
+    if require_live_pob:
+        raise RuntimeError(
+            "Live poe.ninja publish blocked: raw headless PoB2 TotalEHP verification requires SEBBUILD_POB2_SRC "
+            "and SEBBUILD_LUAJIT in environment (never use XML PlayerStat or phys EHP proxy as live publish proof)."
+        )
+
+    # Offline CI path (--no-upload without PoB2 binary installed): verify persisted headless measurement bound to exact XML!
+    xml_sha = canonical_pob_gameplay_sha256(pob_xml)
+    rec = saved_all.get("pob2_verified_ehp")
+    if isinstance(rec, dict) and rec.get("gameplay_sha256") == xml_sha:
+        late_v = float(rec["late"])
+        chase_v = float(rec["chase"])
+        if not v4r.meets_pob_ehp_threshold("late", late_v):
+            raise ValueError(f"Offline verified PoB2 TotalEHP failed: Late {late_v:.6f} < 12000.0")
+        if not v4r.meets_pob_ehp_threshold("chase", chase_v):
+            raise ValueError(f"Offline verified PoB2 TotalEHP failed: Chase {chase_v:.6f} <= 15000.0")
+        return {"late": late_v, "chase": chase_v}
+
+    if is_production_results:
+        raise ValueError(
+            f"Offline CI PoB2 TotalEHP gate failed: missing or mismatched `pob2_verified_ehp` for gameplay_sha256={xml_sha}. "
+            "Re-run build with SEBBUILD_POB2_SRC & SEBBUILD_LUAJIT to refresh exact headless PoB2 measurements."
+        )
+    # Synthetic unit test offline rebuild (tmp_path results): enforce analytical surrogate thresholds cleanly
+    if not v4r.meets_pob_ehp_threshold("late", est_late):
+        raise ValueError(f"Offline build blocked: Late est TotalEHP {est_late:.2f} < 12000.0")
+    if not v4r.meets_pob_ehp_threshold("chase", est_chase):
+        raise ValueError(f"Offline build blocked: Chase est TotalEHP {est_chase:.2f} <= 15000.0")
+    return {"late": float(est_late), "chase": float(est_chase)}
+
+
 def main() -> None:
     build_ver = _get_build_version()
     v4_all = json.loads(V4_RES_PATH.read_text())
@@ -4168,7 +4401,7 @@ def main() -> None:
             "EnergyShield": Cd["es"],
             "Evasion": Cd["evasion"],
             "Armour": Cd["armour"],
-            "TotalEHP": Cd["ehp_norm"],
+            "TotalEHP": round(Cd.get("pob_total_ehp_est", Cd["ehp_norm"])),
             "PhysicalMaximumHitTaken": Cd["static_phys_mh"],
             "FireMaximumHitTaken": Cd["static_ele_mh"],
             "ColdMaximumHitTaken": Cd["static_ele_mh"],
@@ -4186,6 +4419,21 @@ def main() -> None:
         validate=True,
     )
     pob_xml = _inject_pob2_campaign_config(pob_xml, karui_lesson=eff_karui)
+    # Hard PoB2 TotalEHP export gate BEFORE live poe.ninja publish or writing outputs!
+    want_upload = "--no-upload" not in sys.argv
+    is_prod_res = pathlib.Path(V4_RES_PATH).resolve() == pathlib.Path(_P.MAA_RESULTS_JSON).resolve()
+    verified_ehp = verify_exported_pob_ehp(
+        pob_xml,
+        saved_all=v4_all,
+        est_late=float(L["defenses"].get("pob_total_ehp_est", 0.0)),
+        est_chase=float(C["defenses"].get("pob_total_ehp_est", 0.0)),
+        require_live_pob=want_upload,
+        is_production_results=is_prod_res,
+    )
+    print(
+        f"  [POB2-EHP-GATE] PASS | Late={verified_ehp['late']:.3f} (>=12000) | Chase={verified_ehp['chase']:.3f} (>15000)",
+        flush=True,
+    )
     # Build & schema-validate ALL 10 stage documents in memory BEFORE touching POB_DIR or OUT_STAGES!
     pending_pob_url = "https://poe.ninja/poe2/pob/pending"
     rendered_docs: list[tuple[str, dict]] = []
