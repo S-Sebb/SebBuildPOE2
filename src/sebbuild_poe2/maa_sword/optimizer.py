@@ -667,13 +667,13 @@ MAA_OBJECTIVE_WEIGHTS: dict[str, float] = {
     "wc_opening_strike_log": 0.06,
     "pack_clear_dps": 0.16,
     # Primary Cyclone sustained effective reach proxy (evaluated ONCE on Cyclone clear; strictly excludes temporary on-kill AoE!)
-    "clear_cyc_reach_log": 0.55,
+    "clear_cyc_reach_log": 0.70,
     # Worldcutter moving-boss AoE coverage proxy (evaluated ONCE; 0.0 for normal/Magnified/Vorana, penalizes Concentrated Area 50% less AoE!)
     "wc_moving_boss_coverage_log": 1.0,
     # Sustained net spinning movement speed (rewards Mobility + Farrul's without shrinking Cyclone reach!)
-    "clear_cyc_ms_pct_linear": 0.0085,
+    "clear_cyc_ms_pct_linear": 0.0065,
     # Soft comfort penalty when net spinning movement speed is sluggish (< 0% net spin MS)
-    "clear_cyc_ms_neg_penalty": 0.006,
+    "clear_cyc_ms_neg_penalty": 0.004,
     "near_tie_life_cap": 0.003,
     "near_tie_phys_mh_cap": 0.005,
     "near_tie_ele_mh_cap": 0.003,
@@ -4277,7 +4277,7 @@ def _build_blueprint_for_arch(tier: str, cand: MaaArchCandidate) -> v4.V3Bluepri
         use_bloodied_blade=False,
         use_sand_scour=False,
         use_smark=False,
-        use_sandblast=False,
+        use_sandblast=(cand.spirit_preset in ("hob_berserk_vit2", "hob_berserk_prec1", "hob_vit2")),
         use_icry=True,
         lucky_phys=bool(ap["lucky_phys"]),
         use_malice_impale=bool(ap["use_malice_impale"]),
@@ -4883,7 +4883,7 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                     boots_rune="Farrul's Rune of the Chase",
                     sustain_mode="blood_magic",
                 ),
-                "hob_wb_berserk_prec1",
+                "hob_berserk_vit2",
             ),
             (
                 "late_cloak_rarehelm_hinekora_pbm_heavy_farrul_ev",
@@ -4900,7 +4900,7 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                     boots_rune="Farrul's Rune of the Chase",
                     sustain_mode="passive_bm",
                 ),
-                "hob_wb_berserk_prec1",
+                "hob_berserk_vit2",
             ),
             (
                 "late_cloak_rarehelm_hinekora_pbm_heavy_bereks_ev",
@@ -4918,7 +4918,7 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                     boots_rune="Farrul's Rune of the Chase",
                     sustain_mode="passive_bm",
                 ),
-                "hob_wb_berserk_prec1",
+                "hob_berserk_vit2",
             ),
             (
                 "late_cloak_rarehelm_hinekora_pbm_heavy_bereks_evdefl",
@@ -4936,7 +4936,7 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                     boots_rune="Farrul's Rune of the Chase",
                     sustain_mode="passive_bm",
                 ),
-                "hob_wb_berserk_prec1",
+                "hob_berserk_vit2",
             ),
             (
                 "late_cloak_rarehelm_hinekora_pbm_ryslatha_bereks_ev",
@@ -4954,7 +4954,7 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                     boots_rune="Farrul's Rune of the Chase",
                     sustain_mode="passive_bm",
                 ),
-                "hob_wb_berserk_prec1",
+                "hob_berserk_vit2",
             ),
             (
                 "late_cloak_bp_hinekora_heavy_bereks_ev",
@@ -4972,7 +4972,7 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                     boots_rune="Farrul's Rune of the Chase",
                     sustain_mode="blood_magic",
                 ),
-                "hob_wb_berserk_prec1",
+                "hob_berserk_vit2",
             ),
             (
                 "late_cloak_bp_hinekora_heavy_bereks_evdefl",
@@ -4990,7 +4990,7 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                     boots_rune="Farrul's Rune of the Chase",
                     sustain_mode="blood_magic",
                 ),
-                "hob_wb_berserk_prec1",
+                "hob_berserk_vit2",
             ),
             (
                 "late_cloak_bp_hinekora_heavy_bereks_ar",
@@ -5008,7 +5008,7 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                     boots_rune="Farrul's Rune of the Chase",
                     sustain_mode="blood_magic",
                 ),
-                "hob_wb_berserk_prec1",
+                "hob_berserk_vit2",
             ),
         ]
     else:  # chase
@@ -5406,7 +5406,7 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                     boots_rune="Perfect Body Rune",
                     sustain_mode="blood_magic",
                 ),
-                "hob_wb_berserk_prec1",
+                "hob_berserk_vit2",
             ),
             (
                 "chase_cloak_bp_hinekora_mb_cj_evdefl_farrul_bereks",
@@ -5425,7 +5425,7 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                     boots_rune="Farrul's Rune of the Chase",
                     sustain_mode="blood_magic",
                 ),
-                "hob_wb_berserk_prec1",
+                "hob_berserk_vit2",
             ),
             (
                 "chase_cloak_bp_hinekora_mb_sj_evdefl_bereks",
@@ -5444,7 +5444,7 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                     boots_rune="Perfect Body Rune",
                     sustain_mode="blood_magic",
                 ),
-                "hob_wb_berserk_prec1",
+                "hob_berserk_vit2",
             ),
             (
                 "chase_cloak_bp_hinekora_mb_sr_evdefl_bereks",
@@ -5463,7 +5463,7 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                     boots_rune="Perfect Body Rune",
                     sustain_mode="blood_magic",
                 ),
-                "hob_wb_berserk_prec1",
+                "hob_berserk_vit2",
             ),
             (
                 "chase_cloak_rarehelm_hinekora_mb_cj_evdefl_bereks_pbm",
@@ -5482,7 +5482,26 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                     boots_rune="Farrul's Rune of the Chase",
                     sustain_mode="passive_bm",
                 ),
-                "hob_wb_berserk_prec1",
+                "hob_berserk_vit2",
+            ),
+            (
+                "chase_cloak_rarehelm_hinekora_mb_cj_evdefl_body_bereks_pbm",
+                "cloak_rarehelm_mb_cj_body_bereks_pbm",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_crit_jade_res",
+                    ring2_mode="bereks_grip",
+                    sword_base="Greatsword",
+                    sword_suffixes="ruin_ferocity",
+                    weapon_runes="jiquani_iron",
+                    gloves_rune="Perfect Body Rune",
+                    boots_mode="evasion_deflect",
+                    boots_rune="Perfect Body Rune",
+                    sustain_mode="passive_bm",
+                ),
+                "hob_berserk_vit2",
             ),
             (
                 "chase_cloak_rarehelm_hinekora_mb_sr_evdefl_bereks_pbm",
@@ -5501,10 +5520,16 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                     boots_rune="Farrul's Rune of the Chase",
                     sustain_mode="passive_bm",
                 ),
-                "hob_wb_berserk_prec1",
+                "hob_berserk_vit2",
             ),
         ]
     for arch_id, fam, gspec, sp_pre in specs:
+        if (
+            t in ("late", "chase")
+            and sp_pre == "hob_wb_berserk_prec1"
+            and gspec.sustain_mode in ("blood_magic", "passive_bm")
+        ):
+            sp_pre = "hob_berserk_vit2"
         cands.append(
             MaaArchCandidate(
                 arch_id=arch_id,
@@ -6484,7 +6509,7 @@ def _optimize_tier_diverse_joint(
     *,
     early_anchor: dict | None = None,
     phase2_beam: int = 6,
-    phase3_beam: int = 3,
+    phase3_beam: int = 4,
     tree_passes: int = 4,
     jewel_evals: int | None = None,
     incumbent_baseline: dict | None = None,
@@ -6582,7 +6607,7 @@ def _optimize_tier_diverse_joint(
             added_ehp += 1
             if added_ehp >= 2:
                 break
-    # Ensure at least 2 rare-Ring2 families (budget-friendly + Blade Conduit Lv9-capable hosts) stay in Phase 2 beam!
+    # Ensure at least 2 rare-Ring2 families AND (on Late/Chase) at least 2 Berek's Grip families stay in Phase 2 beam!
     rare_r2_cnt = sum(1 for c, _ in diverse_top if c.gear_spec.ring2_mode != "bereks_grip")
     if rare_r2_cnt < 2:
         for _rk, cand, r_out, _err in p1_results:
@@ -6593,10 +6618,26 @@ def _optimize_tier_diverse_joint(
             rare_r2_cnt += 1
             if rare_r2_cnt >= 2:
                 break
+    if t in ("late", "chase"):
+        bg_r2_cnt = sum(1 for c, _ in diverse_top if c.gear_spec.ring2_mode == "bereks_grip")
+        if bg_r2_cnt < 2:
+            for _rk, cand, r_out, _err in p1_results:
+                if r_out is None or cand.gear_spec.ring2_mode != "bereks_grip" or cand.family_key in seen_fams:
+                    continue
+                seen_fams.add(cand.family_key)
+                diverse_top.append((cand, r_out))
+                bg_r2_cnt += 1
+                if bg_r2_cnt >= 2:
+                    break
     assert diverse_top, f"Phase 1 produced 0 legal MAA architectures for tier={t!r}!"
 
     # ---------------- PHASE 1B: Parallel Axis Sweeps on Top Diverse Anchor ----------------
-    anchor_cand, anchor_res = diverse_top[0]
+    # Prefer an EHP-qualified Phase 1 anchor when available so an EHP-failing Mana build NEVER dictates
+    # Chase weapon runes / suffixes / Karui lesson across Blood Magic Mageblood families!
+    anchor_cand, anchor_res = next(
+        ((c, r) for c, r in diverse_top if meets_all_tier_gates(r, t, use_search_margin=True)),
+        diverse_top[0],
+    )
     anchor_alloc = list(anchor_res["alloc_nodes"])
     axis_evidence: dict[str, list[dict]] = {}
 
@@ -6960,10 +7001,19 @@ def _optimize_tier_diverse_joint(
         p3_finalists.append(x)
         if len(p3_finalists) >= phase3_beam:
             break
-    # Guarantee at least 1 rare-Ring2 finalist (budget-safe on Mid + Blade Conduit host on Late/Chase) enters Phase 3!
+    # Guarantee at least 1 rare-Ring2 AND (on Late/Chase) at least 1 Berek's Grip finalist enter Phase 3!
     if all(x["cand"].gear_spec.ring2_mode == "bereks_grip" for x in p3_finalists):
         for x in p2_finished:
             if x.get("res") is None or x["cand"].gear_spec.ring2_mode == "bereks_grip":
+                continue
+            fk = x["cand"].family_key
+            if fk not in seen_p3_fams:
+                seen_p3_fams.add(fk)
+                p3_finalists.append(x)
+                break
+    if t in ("late", "chase") and all(x["cand"].gear_spec.ring2_mode != "bereks_grip" for x in p3_finalists):
+        for x in p2_finished:
+            if x.get("res") is None or x["cand"].gear_spec.ring2_mode != "bereks_grip":
                 continue
             fk = x["cand"].family_key
             if fk not in seen_p3_fams:
@@ -6993,6 +7043,20 @@ def _optimize_tier_diverse_joint(
         try:
             opt_j: MAAJewelOptimizationResult | None = None
             j_err_msg = ""
+            # Compute budget-aware jewel subcap so chassis with Berek's Grip (2.08 Div) / Farrul's stay <= known_subtotal_cap!
+            eff_j_subcap_p3 = MAA_WHOLE_BUILD_JEWEL_SUBCAPS_DIV.get(t)
+            known_cap_j_p3 = MAA_WHOLE_BUILD_KNOWN_SUBTOTAL_CAPS_DIV.get(t)
+            if eff_j_subcap_p3 is not None and known_cap_j_p3 is not None and fin.get("res") is not None:
+                _pre_j_rec = dict(
+                    fin["res"],
+                    searched_supports=_support_map(bp_f),
+                    spirit_preset=str(bp_f.spirit_preset or ""),
+                    heralds=list(bp_f.heralds),
+                    jewel_summary={"total_price_div": 0.0, "jewels": []},
+                )
+                _pre_j_led = build_maa_whole_build_cost_ledger(t, _pre_j_rec, items_f, (), anoint_name=anoint_f)
+                _rem_j_room = round(known_cap_j_p3 - float(_pre_j_led["verified_snapshot_div"]) - 0.12, 2)
+                eff_j_subcap_p3 = min(eff_j_subcap_p3, max(0.35, _rem_j_room))
             try:
                 opt_j = optimize_maa_jewels(
                     t,
@@ -7015,7 +7079,7 @@ def _optimize_tier_diverse_joint(
                     allow_disconnected=(t != "early"),
                     max_evals=j_evals,
                     enforce_survivability_floors=True,
-                    max_total_jewel_price_div=MAA_WHOLE_BUILD_JEWEL_SUBCAPS_DIV.get(t),
+                    max_total_jewel_price_div=eff_j_subcap_p3,
                     pool=pool,
                 )
             except (ValueError, RuntimeError, AssertionError) as exc_j:
@@ -7216,6 +7280,26 @@ def _optimize_tier_diverse_joint(
     assert p3_results, f"Phase 3 produced 0 legal MAA winners for tier={t!r}!"
     p3_results.sort(key=lambda x: (x[0], x[1].get("arch_id", "")), reverse=True)
     _, winner, winner_sv_report, *_ = p3_results[0]
+    # Also retain the best budget-passing Phase 3 finalist with the OPPOSITE ring2_mode so simple refinement
+    # can fairly compare Berek's Grip vs rare Ring2 (+ Blade Conduit / Sniper's Mark + Sand Scour)!
+    win_r2_mode = str((winner.get("gear_spec") or {}).get("ring2_mode", "rare"))
+    alt_finalist: dict | None = None
+    for rk_alt, res_alt, sv_alt, *_ in p3_results[1:]:
+        alt_r2_mode = str((res_alt.get("gear_spec") or {}).get("ring2_mode", "rare"))
+        if alt_r2_mode != win_r2_mode and rk_alt[0] == 1 and rk_alt[1] == 1:
+            alt_finalist = dict(res_alt)
+            alt_finalist["search_evidence"] = {
+                "objective_weights": dict(MAA_OBJECTIVE_WEIGHTS),
+                "pob_ehp_floors": dict(MAA_POB_EHP_FLOORS),
+                "incumbent_on_corrected_engine": incumbent_baseline,
+                "phase1_chassis_screen": p1_evidence,
+                "phase1b_axis_sweeps": axis_evidence,
+                "phase2_distinct_families": p2_evidence,
+                "phase3_diverse_finalists": p3_evidence,
+                "special_variants": sv_alt,
+                "limitations": [],
+            }
+            break
     assert_survivability_floors_met(winner, t)
     if t in MAA_POB_EHP_FLOORS and not meets_ehp_qualification(winner, t, use_search_margin=False):
         raise ValueError(
@@ -7239,6 +7323,9 @@ def _optimize_tier_diverse_joint(
             "Total full-build market budget is unverified: base rare items and Chase Mageblood exact roll (`Diamond, Diamond, Jade, Bismuth` 4-flask belt) have no live or snapshot market price evidence in `data/poe2db_1.0/` and make no verified affordability claim; verified market prices apply strictly to audited special variants from `special_variant_market_2026-12-16.json` and jewel price caps.",
         ],
     }
+    if alt_finalist is not None:
+        alt_finalist["search_evidence"]["limitations"] = list(winner["search_evidence"]["limitations"])
+        winner["_phase3_alt_finalist"] = alt_finalist
 
     d_t = winner["defenses"]
     print(
@@ -8576,6 +8663,23 @@ def refine_tier_simple_playstyle_and_aoe(
             else ("hob_berserk_vit2", "hob_berserk_prec1", "hob_vit2"),
         ),
     ]
+    if gs0.ring2_mode == "bereks_grip" or t in ("late", "chase"):
+        simple_profiles.append(
+            (
+                "simple_smark_ss",
+                {
+                    "use_bloodied_blade": False,
+                    "use_sand_scour": True,
+                    "use_smark": True,
+                    "use_sandblast": False,
+                    "use_icry": False,
+                    "use_blade_conduit": False,
+                },
+                ("hob_berserk_vit2", "hob_berserk_prec1", "hob_vit2", "hob_clarity1_vit1")
+                if not has_bm
+                else ("hob_berserk_vit2", "hob_berserk_prec1", "hob_vit2"),
+            )
+        )
     if gs0.ring2_mode != "bereks_grip":
         simple_profiles.extend(
             [
@@ -8667,7 +8771,22 @@ def refine_tier_simple_playstyle_and_aoe(
                         "ws2": ws2_aoe,
                     }
         if best_prof_hit is not None:
-            # Run focused 9-family jewel search under the whole-build jewel sub-cap (when set, e.g. 2.2 Div Mid / 8.0 Div Late)
+            # Compute budget-aware jewel sub-cap for this exact profile's non-jewel verified snapshot cost!
+            eff_j_cap_ref = jewel_subcap
+            if eff_j_cap_ref is not None and known_subtotal_cap is not None:
+                _ref_j_rec = dict(
+                    best_prof_hit["res"],
+                    searched_supports=_support_map(best_prof_hit["bp"]),
+                    spirit_preset=str(best_prof_hit["bp"].spirit_preset or ""),
+                    heralds=list(best_prof_hit["bp"].heralds),
+                    jewel_summary={"total_price_div": 0.0, "jewels": []},
+                )
+                _ref_j_led = build_maa_whole_build_cost_ledger(
+                    t, _ref_j_rec, best_prof_hit["items"], (), anoint_name=anoint0
+                )
+                _rem_ref_j = round(known_subtotal_cap - float(_ref_j_led["verified_snapshot_div"]) - 0.12, 2)
+                eff_j_cap_ref = min(eff_j_cap_ref, max(0.35, _rem_ref_j))
+            # Run focused 9-family jewel search under the budget-aware jewel sub-cap
             try:
                 opt_j_s = optimize_maa_jewels(
                     t,
@@ -8690,7 +8809,7 @@ def refine_tier_simple_playstyle_and_aoe(
                     allow_disconnected=(t != "early"),
                     max_evals=22 if jewel_subcap is not None else 18,
                     enforce_survivability_floors=True,
-                    max_total_jewel_price_div=jewel_subcap,
+                    max_total_jewel_price_div=eff_j_cap_ref,
                     pool=pool,
                 )
                 rk_j_s = _eval_rank_key(opt_j_s.sim_result, t)
@@ -9096,6 +9215,51 @@ def main() -> None:
     # Optional apples-to-apples incumbent benchmark on corrected engine (never required to run!)
     incumbent_bench = _benchmark_incumbent_on_corrected_engine()
 
+    def _refine_with_alt(
+        t_name: str,
+        seed_main: dict,
+        pool_loc: concurrent.futures.ProcessPoolExecutor,
+        *,
+        early_anchor: dict | None = None,
+        incumbent_baseline: dict | None = None,
+    ) -> dict:
+        alt_seed = seed_main.pop("_phase3_alt_finalist", None)
+        ref_main = refine_tier_simple_playstyle_and_aoe(
+            t_name,
+            seed_main,
+            tg,
+            pool_loc,
+            early_anchor=early_anchor,
+            incumbent_baseline=incumbent_baseline,
+        )
+        if not isinstance(alt_seed, dict):
+            return ref_main
+        try:
+            ref_alt = refine_tier_simple_playstyle_and_aoe(
+                t_name,
+                alt_seed,
+                tg,
+                pool_loc,
+                early_anchor=early_anchor,
+                incumbent_baseline=incumbent_baseline,
+            )
+        except (ValueError, RuntimeError, AssertionError) as exc_alt:
+            print(
+                f"  [{t_name.upper():5s}] Alt Phase 3 finalist ({alt_seed.get('arch_id')}) refinement skipped: {exc_alt}",
+                flush=True,
+            )
+            return ref_main
+        rk_main = _eval_rank_key(ref_main, t_name)
+        rk_alt = _eval_rank_key(ref_alt, t_name)
+        if rk_alt > rk_main:
+            print(
+                f"  [{t_name.upper():5s}] Alt Phase 3 finalist ({ref_alt.get('arch_id')}, obj={rk_alt[2]:.5f}) "
+                f"beat primary ({ref_main.get('arch_id')}, obj={rk_main[2]:.5f}) after simple refinement!",
+                flush=True,
+            )
+            return ref_alt
+        return ref_main
+
     # Worker-lane mode: run only requested tier(s), persist input-keyed verified cache JSONs, and exit cleanly!
     if only_tiers:
         assert cache_dir is not None, "MAA_ONLY_TIERS requires MAA_TIER_CACHE_DIR!"
@@ -9125,10 +9289,9 @@ def main() -> None:
                     early_anchor=e_anc,
                     incumbent_baseline=incumbent_bench.get(t_name),
                 )
-                r_t = refine_tier_simple_playstyle_and_aoe(
+                r_t = _refine_with_alt(
                     t_name,
                     r_t,
-                    tg,
                     pool,
                     early_anchor=e_anc,
                     incumbent_baseline=incumbent_bench.get(t_name),
@@ -9276,8 +9439,8 @@ def main() -> None:
                     res_early = _optimize_tier_diverse_joint(
                         "early", tg, pool, incumbent_baseline=incumbent_bench.get("early")
                     )
-                    res_early = refine_tier_simple_playstyle_and_aoe(
-                        "early", res_early, tg, pool, incumbent_baseline=incumbent_bench.get("early")
+                    res_early = _refine_with_alt(
+                        "early", res_early, pool, incumbent_baseline=incumbent_bench.get("early")
                     )
                     save_verified_tier_cache(
                         lane_cache, "early", res_early, incumbent_baseline=incumbent_bench.get("early")
@@ -9289,8 +9452,8 @@ def main() -> None:
                     res_mid = _optimize_tier_diverse_joint(
                         "mid", tg, pool, early_anchor=res_early, incumbent_baseline=incumbent_bench.get("mid")
                     )
-                    res_mid = refine_tier_simple_playstyle_and_aoe(
-                        "mid", res_mid, tg, pool, early_anchor=res_early, incumbent_baseline=incumbent_bench.get("mid")
+                    res_mid = _refine_with_alt(
+                        "mid", res_mid, pool, early_anchor=res_early, incumbent_baseline=incumbent_bench.get("mid")
                     )
                     save_verified_tier_cache(
                         lane_cache,
@@ -9304,9 +9467,7 @@ def main() -> None:
                     res_late = _optimize_tier_diverse_joint(
                         "late", tg, pool, incumbent_baseline=incumbent_bench.get("late")
                     )
-                    res_late = refine_tier_simple_playstyle_and_aoe(
-                        "late", res_late, tg, pool, incumbent_baseline=incumbent_bench.get("late")
-                    )
+                    res_late = _refine_with_alt("late", res_late, pool, incumbent_baseline=incumbent_bench.get("late"))
                     save_verified_tier_cache(
                         lane_cache, "late", res_late, incumbent_baseline=incumbent_bench.get("late")
                     )
@@ -9317,8 +9478,8 @@ def main() -> None:
                     res_chase = _optimize_tier_diverse_joint(
                         "chase", tg, pool, incumbent_baseline=incumbent_bench.get("chase")
                     )
-                    res_chase = refine_tier_simple_playstyle_and_aoe(
-                        "chase", res_chase, tg, pool, incumbent_baseline=incumbent_bench.get("chase")
+                    res_chase = _refine_with_alt(
+                        "chase", res_chase, pool, incumbent_baseline=incumbent_bench.get("chase")
                     )
                     save_verified_tier_cache(
                         lane_cache, "chase", res_chase, incumbent_baseline=incumbent_bench.get("chase")
