@@ -1203,16 +1203,22 @@ def optimize_invoker_jewels(
             prev_f = best_by_fam_raw.get(jw.family)
             if prev_f is None or raw_sc > prev_f[0]:
                 best_by_fam_raw[jw.family] = (raw_sc, jw, disc)
+        per_sock_cap = (top_per_socket + 4) if len(sockets) <= 3 else (5 if len(sockets) == 4 else 4)
         for _, jw, disc in sorted(best_by_fam_raw.values(), key=lambda x: -round(x[0], 9)):
-            if len(top_list) >= top_per_socket + 4:
+            if len(top_list) >= per_sock_cap:
                 break
             key = (jw, disc)
             if key not in seen_jw:
                 seen_jw.add(key)
                 top_list.append(key)
+        if len(top_list) > per_sock_cap:
+            top_list = top_list[:per_sock_cap]
         # Always retain baseline rare as safe fallback
         if all(j != base_rares[s_idx] for j, _ in top_list):
-            top_list.append((base_rares[s_idx], ()))
+            if len(top_list) >= per_sock_cap and len(sockets) >= 4:
+                top_list[-1] = (base_rares[s_idx], ())
+            else:
+                top_list.append((base_rares[s_idx], ()))
         per_socket_ranked.append(top_list)
 
     # Joint combinatorial search respecting Limit: 1, tier total price cap, roll_policy, and hard acceptance!
@@ -3151,7 +3157,10 @@ def optimize_campaign_stages(
             max(0, math.ceil((rs - fs) / 5.0)) + max(0, math.ceil((rd - fd) / 5.0)) + max(0, math.ceil((ri - fi) / 5.0))
         )
         have = sum(1 for x in cur_nodes if x in v10.ATTR_NODES)
-        return max(0, need - have)
+        raw_def = max(0, need - have)
+        if raw_def > 0 or s_i <= 1 or not prev_camp_reqs:
+            return raw_def
+        return 0 if _zero_flip_camp_travel_ok(s_i, sorted(cur_nodes, key=int), gear_cfg, sups, asc_l) else 1
 
     def _can_reach_attrs(cur_nodes: set[str], rem_pts: int, need_a: int, allow_set: set[str]) -> bool:
         if need_a <= 0:
@@ -3240,6 +3249,42 @@ def optimize_campaign_stages(
     camp_jewels: dict[str, list[dict]] = {}
     camp_meta: dict[str, dict] = {}
     camp_evidence: dict[str, dict] = {}
+    prev_camp_reqs: dict[int, tuple[int, int, int]] = {}
+    prev_camp_gear_attrs: dict[int, tuple[int, int, int]] = {}
+
+    def _zero_flip_camp_travel_ok(
+        s_i: int,
+        nodes_s: Sequence[str],
+        gc: dict,
+        sups_c: Sequence[str],
+        asc_l: Sequence[str],
+    ) -> bool:
+        """Exact 0-flip cumulative Acts 1..s_i travel feasibility check (mirrors builder._plan_campaign_travel)."""
+        reqs_s, gattrs_s = _camp_gear_attr_reqs(s_i, sups_c, gc, asc_l)
+        sn_map: dict[str, list[str]] = {f"Act {k}": list(camp_nodes[str(k)]) for k in range(1, s_i)}
+        sn_map[f"Act {s_i}"] = list(nodes_s)
+        rq_map: dict[str, tuple[int, int, int]] = {f"Act {k}": prev_camp_reqs[k] for k in range(1, s_i)}
+        rq_map[f"Act {s_i}"] = reqs_s
+        ga_map: dict[int, tuple[int, int, int]] = {k: prev_camp_gear_attrs[k] for k in range(1, s_i)}
+        ga_map[s_i] = gattrs_s
+        res_tr = prog.plan_stage_travel_attributes(
+            sn_map,
+            rq_map,
+            travel_node_ids=v10.ATTR_NODES,
+            base_attrs=(v10.BASE_STR, v10.BASE_DEX, v10.BASE_INT),
+            stage_fixed_attrs={
+                f"Act {k}": (
+                    ga_map[k][0] + sum(int(v10.NODE_STATS[n].get("str", 0)) for n in sn_map[f"Act {k}"]),
+                    ga_map[k][1] + sum(int(v10.NODE_STATS[n].get("dex", 0)) for n in sn_map[f"Act {k}"]),
+                    ga_map[k][2] + sum(int(v10.NODE_STATS[n].get("int", 0)) for n in sn_map[f"Act {k}"]),
+                )
+                for k in range(1, s_i + 1)
+            },
+            default_attr="int",
+            tree_graph=v10.TREE_GRAPH,
+            strict=False,
+        )
+        return not res_tr.errors
 
     for stage_str, budget in CAMPAIGN_BUDGETS:
         s_i = int(stage_str)
@@ -3422,7 +3467,7 @@ def optimize_campaign_stages(
 
         total_eval = 0
         pass_cnt = 0
-        rej_reasons: dict[str, int] = {"oom": 0, "attr_or_spirit_illegal": 0}
+        rej_reasons: dict[str, int] = {"oom": 0, "attr_or_spirit_illegal": 0, "zero_flip_travel_shortfall": 0}
         gear_ev: list[dict] = []
         spirit_ev: list[dict] = []
         sup_ev: list[dict] = []
@@ -3437,6 +3482,8 @@ def optimize_campaign_stages(
             _nodes: list[str] = settled_nodes,
             _asc: list[str] = cur_asc,
         ) -> dict | None:
+            if not _zero_flip_camp_travel_ok(_s_i, _nodes, gc, sups_c, _asc):
+                return {"_zero_flip_fail": True}
             return v7sim.eval_campaign_stage_build(
                 _s_i,
                 _nodes,
@@ -3479,6 +3526,10 @@ def optimize_campaign_stages(
                             if r_c is None:
                                 if c_pass == 1:
                                     rej_reasons["attr_or_spirit_illegal"] += 1
+                                continue
+                            if r_c.get("_zero_flip_fail"):
+                                if c_pass == 1:
+                                    rej_reasons["zero_flip_travel_shortfall"] += 1
                                 continue
                             if not r_c["sustain_ok"]:
                                 if c_pass == 1:
@@ -3524,6 +3575,10 @@ def optimize_campaign_stages(
                     if c_pass == 1:
                         rej_reasons["attr_or_spirit_illegal"] += 1
                     continue
+                if r_c.get("_zero_flip_fail"):
+                    if c_pass == 1:
+                        rej_reasons["zero_flip_travel_shortfall"] += 1
+                    continue
                 if not r_c["sustain_ok"]:
                     if c_pass == 1:
                         rej_reasons["oom"] += 1
@@ -3558,6 +3613,10 @@ def optimize_campaign_stages(
                     if r_c is None:
                         if c_pass == 1:
                             rej_reasons["attr_or_spirit_illegal"] += 1
+                        continue
+                    if r_c.get("_zero_flip_fail"):
+                        if c_pass == 1:
+                            rej_reasons["zero_flip_travel_shortfall"] += 1
                         continue
                     if not r_c["sustain_ok"]:
                         if c_pass == 1:
@@ -3605,6 +3664,7 @@ def optimize_campaign_stages(
 
         socks_s = sorted((n for n in cur if n in v10.JEWEL_NODES), key=int)
         camp_nodes[stage_str] = settled_nodes
+        prev_camp_reqs[s_i], prev_camp_gear_attrs[s_i] = _camp_gear_attr_reqs(s_i, cur_sups, best_gcfg, cur_asc)
         camp_jewels[stage_str] = (
             []
             if s_i == 1
