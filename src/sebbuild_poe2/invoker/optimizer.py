@@ -2928,6 +2928,7 @@ def optimize_campaign_stages(
     early_asc_nodes: Sequence[str] | None = None,
     karui_lesson: str = "kaom",
     max_act6_to_early_respec: int = 10,
+    max_asc_respec: int = 2,
 ) -> dict:
     """Optimize Campaign Acts 1–6 INDIVIDUALLY on ``eval_campaign_stage_build`` with progression constraints.
 
@@ -3157,7 +3158,7 @@ def optimize_campaign_stages(
                     continue
                 if early_asc_set:
                     asc_rem = len(set(trial_asc) - early_asc_set)
-                    if asc_rem > max(0, max_act6_to_early_respec - 4):
+                    if asc_rem > min(int(max_asc_respec), max(0, max_act6_to_early_respec - 4)):
                         continue
                 valid_next.append((nk, trial_asc))
             best_asc_k: str | None = None
@@ -4946,13 +4947,16 @@ def optimize_full_v10_pack(
 
     geom = je.get_default_geometry()
 
-    def _build_nested_for_winners(cur_winners: dict[str, dict]) -> tuple[dict, dict, dict, dict]:
+    def _build_nested_for_winners(
+        cur_winners: dict[str, dict], *, max_asc_respec: int = 2
+    ) -> tuple[dict, dict, dict, dict]:
         early_w = cur_winners["early"]
         camp_res = optimize_campaign_stages(
             early_w["nodes"],
             early_asc_nodes=early_w["res"].get("asc_nodes"),
             karui_lesson=str(early_w["cfg"].get("karui", "kaom")),
             max_act6_to_early_respec=10,
+            max_asc_respec=max_asc_respec,
         )
         cn = camp_res["campaign_nodes"]
         cj = camp_res["campaign_jewels"]
@@ -5137,6 +5141,19 @@ def optimize_full_v10_pack(
     )
     asc_rem_6_7 = len(act6_asc - early_asc)
     tot_respec_6_7 = len(act6_set - early_all) + flips_6_7 + asc_rem_6_7
+    if tot_respec_6_7 > 10 and asc_rem_6_7 > 0:
+        # Retry campaign stages with strict 0-ascendancy-respec subset of Early's ascendancy so total respec stays <= 10!
+        camp_nodes, camp_jewels, new_nested, camp_evidence = _build_nested_for_winners(winners, max_asc_respec=0)
+        final_tmaps = _inv_b.plan_10stage_travel_maps_for_results(new_nested)
+        act6_set = set(new_nested["campaign_nodes"]["6"])
+        act6_asc = set((new_nested.get("campaign_stage_meta") or {}).get("6", {}).get("asc_nodes", ()))
+        flips_6_7 = sum(
+            1
+            for n in (act6_set & set(new_nested["early"]["jewel_base_nodes"])) & v10.ATTR_NODES
+            if final_tmaps[6].get(n) != final_tmaps[7].get(n)
+        )
+        asc_rem_6_7 = len(act6_asc - early_asc)
+        tot_respec_6_7 = len(act6_set - early_all) + flips_6_7 + asc_rem_6_7
     flips_7_8 = sum(
         1
         for n in (set(new_nested["early"]["jewel_base_nodes"]) & set(new_nested["mid"]["jewel_base_nodes"]))
