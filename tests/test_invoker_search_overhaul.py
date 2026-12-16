@@ -1124,3 +1124,415 @@ def test_capped_defense_ranking_prioritizes_dps_once_qualified() -> None:
         assert r_dps["offense"]["sustained_boss_dps"] > r_es["offense"]["sustained_boss_dps"]
         assert r_dps["score"] > r_es["score"]
         assert (r_es["defenses"]["def_score"] - r_dps["defenses"]["def_score"]) < 0.5
+
+
+def test_r1_crescendo2_per_strike_as_and_mana_timing() -> None:
+    """R1 regression: Crescendo II (`Crescendo_II.txt:114-117`) applies +25% increased AS on non-Final
+    Strikes ONLY in BOTH Endgame Clear (incl. mana timing) AND Campaign Boss/Clear."""
+    baseline = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    mid_rec = baseline["mid"]
+    nodes = mid_rec.get("jewel_base_nodes", mid_rec["nodes"])
+    jws = [v7sim.deserialize_jewel(j) for j in mid_rec["jewel_loadout"]]
+    disc = mid_rec.get("disconnected_nodes", ())
+    vcfg = v7sim.V7_VARIANTS.get(mid_rec["variant"], v7sim.V7_VARIANTS["v8_ele_honed"])
+    ext = inv_b._extract_endgame_stage_kwargs(mid_rec, "mid", vcfg)
+    base_kw = {
+        "variant_key": mid_rec["variant"],
+        "tier": "mid",
+        "sup_key": opt.DEFAULT_SUP_BY_TIER["mid"],
+        "detailed": True,
+        "enforce_pool_floor": False,
+        "jewel_loadout": jws,
+        "disconnected_nodes": disc,
+        "amulet_anoint": mid_rec.get("amulet_anoint"),
+        "karui_lesson": mid_rec.get("karui_lesson", "kaom"),
+        "asc_overrides": mid_rec.get("asc_overrides"),
+        "amulet_mode": ext["amulet_mode"],
+        "use_solar_amulet": ext["use_solar_amulet"],
+        "weapon_base": ext["weapon_base"],
+        "weapon_style": ext["weapon_style"],
+        "extra_spirit_buff": ext["extra_spirit_buff"],
+        "gear_suffix_profile": ext["gear_suffix_profile"],
+        "rune_profile": ext["rune_profile"],
+        "herald_mode": ext["herald_mode"],
+        "use_wind_dancer": ext["use_wind_dancer"],
+        "use_ghost_dance": ext["use_ghost_dance"],
+        "clarity_tier": ext["clarity_tier"],
+        "precision_tier": ext["precision_tier"],
+        "use_her_decl": ext["use_her_decl"],
+        "use_cloak": ext["use_cloak"],
+        "utility_supports": ext["utility_supports"],
+    }
+    # Compare Crescendo II vs Supercritical (both Blue/Int 120% cost mult, neither grants global AS!)
+    r_cresc = v7sim.eval_v7_build(
+        nodes,
+        **base_kw,
+        sa_supports_override=[
+            "Efficiency II",
+            "Close Combat II",
+            "Elemental Armament II",
+            "Overabundance II",
+            "Crescendo II",
+        ],
+    )
+    r_ctrl = v7sim.eval_v7_build(
+        nodes,
+        **base_kw,
+        sa_supports_override=[
+            "Efficiency II",
+            "Close Combat II",
+            "Elemental Armament II",
+            "Overabundance II",
+            "Supercritical",
+        ],
+    )
+    assert r_cresc is not None and r_ctrl is not None
+    # Crescendo II adds 4th pack swing AND +25% inc AS on non-Final Strikes -> strictly more Clear paid casts & Clear mana spend!
+    assert (
+        r_cresc["sustain"]["paid_casts"]["shadow_assault_clear"]
+        > r_ctrl["sustain"]["paid_casts"]["shadow_assault_clear"]
+    )
+    assert (
+        r_cresc["sustain"]["mana_spend_by_skill"]["shadow_assault_clear"]
+        > r_ctrl["sustain"]["mana_spend_by_skill"]["shadow_assault_clear"]
+    )
+    assert r_cresc["clearing"]["clear_dps"] != r_ctrl["clearing"]["clear_dps"]
+
+    # Campaign Act 6 Boss & Clear: Crescendo II accelerates non-Final strikes (higher paid_casts in 25s boss window!)
+    act6_nodes = baseline["campaign_nodes"]["6"]
+    act6_meta = (baseline.get("campaign_stage_meta") or {}).get("6") or {}
+    c6_kw = {
+        "asc_nodes": act6_meta.get("asc_nodes", ["9994", "25434", "23587", "44357", "63713"]),
+        "dagger_base": act6_meta.get("dagger_base"),
+        "weapon_style": str(act6_meta.get("weapon_style") or "ele"),
+        "amulet_base": act6_meta.get("amulet_base"),
+        "accessory_profile": str(act6_meta.get("accessory_profile") or "attr_life"),
+        "herald_mode": str(act6_meta.get("herald_mode") or "none"),
+        "use_wind_dancer": act6_meta.get("use_wind_dancer"),
+        "use_ghost_dance": bool(act6_meta.get("use_ghost_dance", False)),
+        "clarity_tier": int(act6_meta.get("clarity_tier", 0)),
+        "enforce_sustain": False,
+    }
+    rc_cresc = v7sim.eval_campaign_stage_build(
+        6,
+        act6_nodes,
+        sa_supports=["Efficiency II", "Close Combat II", "Elemental Armament II", "Crescendo II"],
+        **c6_kw,
+    )
+    rc_base = v7sim.eval_campaign_stage_build(
+        6,
+        act6_nodes,
+        sa_supports=["Efficiency II", "Close Combat II", "Elemental Armament II", "Overabundance II"],
+        **c6_kw,
+    )
+    assert rc_cresc is not None and rc_base is not None
+    assert rc_cresc["paid_casts"]["shadow_assault"] > rc_base["paid_casts"]["shadow_assault"]
+
+
+def test_r1_campaign_ice_bite2_conditional_freeze_timing() -> None:
+    """R1 regression: Campaign Ice Bite II (`Ice_Bite_II.txt:65-89,127-135`) grants conditional +30%
+    Extra Cold ONLY after Freezing a target (6.0s Clear, 9.0s Unique Boss) — NEVER unconditional +20%."""
+    from sebbuild_poe2.core import sustain_combat as sc
+
+    baseline = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    act4_nodes = baseline["campaign_nodes"]["4"]
+    act4_meta = (baseline.get("campaign_stage_meta") or {}).get("4") or {}
+
+    # 1. Pure Physical dagger with NO Blizzard/Cold source -> 0 Cold buildup -> Ice Bite II gives 0% Boss & Clear DPS!
+    r_phys_no_ib = v7sim.eval_campaign_stage_build(
+        4,
+        act4_nodes,
+        asc_nodes=["9994", "23415", "8143"],  # Grace only (no Cold!)
+        sa_supports=["Efficiency II", "Close Combat I", "Elemental Armament II", "Overabundance II"],
+        dagger_base=act4_meta.get("dagger_base"),
+        weapon_style="phys",
+        amulet_base=act4_meta.get("amulet_base"),
+        accessory_profile="attr_life",
+        herald_mode="none",
+        use_wind_dancer=False,
+        use_ghost_dance=False,
+        enforce_sustain=False,
+    )
+    r_phys_ib = v7sim.eval_campaign_stage_build(
+        4,
+        act4_nodes,
+        asc_nodes=["9994", "23415", "8143"],
+        sa_supports=["Efficiency II", "Close Combat I", "Elemental Armament II", "Ice Bite II"],
+        dagger_base=act4_meta.get("dagger_base"),
+        weapon_style="phys",
+        amulet_base=act4_meta.get("amulet_base"),
+        accessory_profile="attr_life",
+        herald_mode="none",
+        use_wind_dancer=False,
+        use_ghost_dance=False,
+        enforce_sustain=False,
+    )
+    assert r_phys_no_ib is not None and r_phys_ib is not None
+    assert r_phys_ib["boss_dps"] == r_phys_no_ib["boss_dps"]
+    assert r_phys_ib["clear_dps"] == r_phys_no_ib["clear_dps"]
+
+    # 2. Cold-bearing Ele dagger + Blizzard -> freezes normal Clear packs -> Ice Bite II grants conditional +30% Extra Cold!
+    r_cold_no_ib = v7sim.eval_campaign_stage_build(
+        4,
+        act4_nodes,
+        asc_nodes=["9994", "25434", "23587", "44357", "63713"],
+        sa_supports=["Efficiency II", "Close Combat I", "Elemental Armament II", "Overabundance II"],
+        dagger_base=act4_meta.get("dagger_base"),
+        weapon_style="ele",
+        amulet_base=act4_meta.get("amulet_base"),
+        accessory_profile="attr_life",
+        herald_mode="ice",
+        use_wind_dancer=False,
+        use_ghost_dance=False,
+        enforce_sustain=False,
+    )
+    r_cold_ib = v7sim.eval_campaign_stage_build(
+        4,
+        act4_nodes,
+        asc_nodes=["9994", "25434", "23587", "44357", "63713"],
+        sa_supports=["Efficiency II", "Close Combat I", "Elemental Armament II", "Ice Bite II"],
+        dagger_base=act4_meta.get("dagger_base"),
+        weapon_style="ele",
+        amulet_base=act4_meta.get("amulet_base"),
+        accessory_profile="attr_life",
+        herald_mode="ice",
+        use_wind_dancer=False,
+        use_ghost_dance=False,
+        enforce_sustain=False,
+    )
+    assert r_cold_no_ib is not None and r_cold_ib is not None
+    assert r_cold_ib["clear_dps"] > r_cold_no_ib["clear_dps"] * 1.05
+
+    # 3. Exact Unique Boss freeze timing via shared AilmentTracker: 0 buff pre-freeze, exact 9.0s (+50% more duration) on freeze!
+    ail = v7sim.AilmentTracker(
+        ailment_threshold=4560.0,
+        poise_threshold=5697.0,
+        boss_poise_mult=18.78,
+        has_ice_bite2=True,
+        ice_bite_source_skill="shadow_assault",
+    )
+    flags = sc.HitSourceFlags(is_player=True, source_skill="shadow_assault")
+    ail._on_hit_group_pos(
+        1.0, 1, 10000.0, 10000.0, 0.0, 0.0, 0.0, flags, False, True, 0.5, None, False, "shadow_assault"
+    )
+    assert ail.ice_bite_until_t < 0.0  # Not frozen yet -> no Ice Bite buff!
+    ail._on_hit_group_pos(
+        2.5, 1, 200000.0, 200000.0, 0.0, 0.0, 0.0, flags, False, True, 0.5, None, False, "shadow_assault"
+    )
+    assert abs(ail.ice_bite_until_t - 11.5) < 1e-6  # Exact 2.5 + 9.0s Unique freeze duration!
+
+
+def test_r1_single_count_skill_scoped_aoe_in_clear() -> None:
+    """R1 regression: Concentrated Area (50% less AoE) penalizes SA+Shades ONCE inside Clear sim
+    (no second `sa_aoe_mult**0.35` penalty in clear_score) and NEVER leaks onto EE Clear DPS."""
+    import math
+
+    baseline = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    late_rec = baseline["late"]
+    nodes = late_rec.get("jewel_base_nodes", late_rec["nodes"])
+    jws = [v7sim.deserialize_jewel(j) for j in late_rec["jewel_loadout"]]
+    disc = late_rec.get("disconnected_nodes", ())
+    vcfg = v7sim.V7_VARIANTS.get(late_rec["variant"], v7sim.V7_VARIANTS["v8_ele_honed"])
+    ext = inv_b._extract_endgame_stage_kwargs(late_rec, "late", vcfg)
+    # Enable EE explicitly to verify EE clear DPS is unaffected by SA-only Concentrated Area!
+    asc_ee = {
+        "use_blizzard": True,
+        "use_sunder": True,
+        "use_ee": True,
+        "use_grace": True,
+        "use_unbound": False,
+        "use_thunder": False,
+        "use_protect": False,
+        "use_meditate": False,
+    }
+    common_kw = {
+        "variant_key": late_rec["variant"],
+        "tier": "late",
+        "sup_key": opt.DEFAULT_SUP_BY_TIER["late"],
+        "detailed": True,
+        "enforce_pool_floor": False,
+        "jewel_loadout": jws,
+        "disconnected_nodes": disc,
+        "amulet_anoint": late_rec.get("amulet_anoint"),
+        "karui_lesson": late_rec.get("karui_lesson", "kaom"),
+        "asc_overrides": asc_ee,
+        "amulet_mode": ext["amulet_mode"],
+        "use_solar_amulet": ext["use_solar_amulet"],
+        "weapon_base": ext["weapon_base"],
+        "weapon_style": ext["weapon_style"],
+        "extra_spirit_buff": ext["extra_spirit_buff"],
+        "gear_suffix_profile": ext["gear_suffix_profile"],
+        "rune_profile": ext["rune_profile"],
+        "herald_mode": ext["herald_mode"],
+        "use_wind_dancer": ext["use_wind_dancer"],
+        "use_ghost_dance": ext["use_ghost_dance"],
+        "clarity_tier": ext["clarity_tier"],
+        "precision_tier": ext["precision_tier"],
+        "use_her_decl": ext["use_her_decl"],
+        "use_cloak": ext["use_cloak"],
+        "utility_supports": ext["utility_supports"],
+    }
+    r_conc = v7sim.eval_v7_build(
+        nodes,
+        **common_kw,
+        sa_supports_override=[
+            "Efficiency II",
+            "Close Combat II",
+            "Concentrated Area",
+            "Elemental Armament II",
+            "Overabundance II",
+        ],
+    )
+    r_exec = v7sim.eval_v7_build(
+        nodes,
+        **common_kw,
+        sa_supports_override=[
+            "Efficiency II",
+            "Close Combat II",
+            "Embitter",
+            "Elemental Armament II",
+            "Overabundance II",
+        ],
+    )
+    assert r_conc is not None and r_exec is not None
+    # 1. Exact single-count clear_score formula: ONLY movement QoL multiplies clear_dps (NO second AoE exponent!)
+    eff_ms = float(r_conc["clearing"]["move_speed_pct"])
+    cl_dps = float(r_conc["clearing"]["clear_dps"])
+    expected_clear_score = math.log1p(max(0.0, cl_dps * (1.0 + 0.004 * max(0.0, eff_ms))) / 100_000.0) * 65.0
+    assert abs(float(r_conc["clearing"]["clear_score"]) - expected_clear_score) < 0.05
+    # 2. SA-only Concentrated Area must NOT reduce Elemental Expression Clear DPS!
+    assert abs(float(r_conc["clearing"]["ee_clear_dps"]) - float(r_exec["clearing"]["ee_clear_dps"])) < 1.0
+
+
+def test_r1_early_to_mid_asc_respec_accounting_and_tag_reconciliation() -> None:
+    """R1 regression: Early -> Mid respec MUST include ascendancy removals in optimizer AND builder,
+    and finalist socket tags must reflect actual socket counts (no stale `_3sock` on 5 sockets)."""
+    # 1. `_calc_early_to_mid_respec` counts reg_removed + travel_flips + asc_removed
+    early_asc = ["9994", "25434", "23587", "29133", "64031", "23415", "8143"]
+    mid_asc = ["9994", "17268", "7621", "44357", "63713", "23415", "8143"]  # drops 25434, 23587, 29133, 64031 = 4 asc!
+    attr_nodes = sorted(v10.ATTR_NODES, key=int)[:5]
+    res = opt._calc_early_to_mid_respec(
+        early_nodes=[*attr_nodes, "62230", "17372"],
+        early_disc=[],
+        early_asc=early_asc,
+        mid_nodes=[*attr_nodes, "62230", "34324"],  # 1 reg removed ("17372")
+        mid_disc=[],
+        mid_asc=mid_asc,
+        tmap_7={n: "dex" for n in attr_nodes},
+        tmap_8={n: "int" for n in attr_nodes},  # 5 travel flips
+    )
+    assert res["reg_removed"] == 1
+    assert res["travel_flips"] == 5
+    assert res["asc_removed"] == 4
+    assert res["asc_removed_ids"] == ["23587", "25434", "29133", "64031"]
+    assert res["total"] == 10  # 1 + 5 + 4
+
+    # 2. `builder.compute_stage_transitions` includes asc_removed in total & Stage 8 description reports it!
+    dummy_stages = [
+        {
+            "stage": 7,
+            "reg_nodes": [*attr_nodes, "62230", "17372"],
+            "disconnected_nodes": [],
+            "asc_nodes": early_asc,
+            "travel_map": {n: "dex" for n in attr_nodes},
+        },
+        {
+            "stage": 8,
+            "reg_nodes": [*attr_nodes, "62230", "34324"],
+            "disconnected_nodes": [],
+            "asc_nodes": mid_asc,
+            "travel_map": {n: "int" for n in attr_nodes},
+        },
+    ]
+    trs = inv_b.compute_stage_transitions(dummy_stages)
+    assert trs[8] == {"reg_removed": 1, "travel_flips": 5, "asc_removed": 4, "total": 10}
+    desc8 = inv_b.stage_description(8, {8: 1}, stage_transitions=trs)
+    assert "4 ascendancy swaps" in desc8 and "5 travel flips" in desc8 and "1 passive removals" in desc8
+
+    # 3. Socket tag reconciliation prevents stale `_3sock` labels on 5-socket finalists!
+    assert opt._reconcile_socket_tag("best_nograce_3sock", 5, force_min_sockets=3) == "best_nograce_5sock_min3"
+    assert opt._reconcile_socket_tag("best_nograce_3sock", 3, force_min_sockets=3) == "best_nograce_3sock"
+    assert opt._reconcile_socket_tag("best_nograce_0sock", 0) == "best_nograce_0sock"
+    assert opt._reconcile_socket_tag("best_overall", 5) == "best_overall"
+
+
+def test_r1_special_variant_hard_gate_distinction_and_post_jewel_benchmark_dominance() -> None:
+    """R1 regression:
+    1) Special-variant audit MUST distinguish price-only break-even from hard stage acceptance and
+       never mark a pool/OOM-failing variant as `is_verified_affordable_win=True`.
+    2) Post-jewel SA support + suffix co-optimization MUST integrate legal benchmark & 1-swap sets so
+       no passing benchmark strictly outscores the selected support configuration.
+    """
+    baseline = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    mid_rec = baseline["mid"]
+    sv_ev = opt.evaluate_stage_special_variants_evidence("mid", mid_rec)
+    for bucket in ("verified_affordable_supported", "supported_what_if_unpriced_or_overbudget"):
+        for row in sv_ev[bucket]:
+            if not row.get("passes_hard_acceptance"):
+                assert row.get("rejection_reason"), f"Missing rejection_reason on failed variant {row['variant_id']}"
+                assert row.get("is_accepted_verified_win") is False or row.get("mechanism") == "orb_of_sacrifice"
+                be = row.get("break_even") or row.get("break_even_median")
+                if be is not None:
+                    assert be["is_verified_affordable_win"] is False
+                    assert be["is_accepted_verified_win"] is False
+                    assert str(be["verdict"]).startswith("rejected_hard_gate:")
+
+    # Post-jewel support co-optimization on Mid tree/jewels starting from a suboptimal support set MUST beat it
+    # and match or beat every passing candidate in `evaluate_stage_ladder_support_benchmark`!
+    nodes = mid_rec.get("jewel_base_nodes", mid_rec["nodes"])
+    jws = [v7sim.deserialize_jewel(j) for j in mid_rec["jewel_loadout"]]
+    disc = mid_rec.get("disconnected_nodes", ())
+    vcfg = v7sim.V7_VARIANTS.get(mid_rec["variant"], v7sim.V7_VARIANTS["v8_ele_honed"])
+    ext = inv_b._extract_endgame_stage_kwargs(mid_rec, "mid", vcfg)
+    subopt_cfg = {
+        "tier": "mid",
+        "sup": opt.DEFAULT_SUP_BY_TIER["mid"],
+        "anoint": mid_rec.get("amulet_anoint"),
+        "karui": mid_rec.get("karui_lesson", "kaom"),
+        "asc_overrides": mid_rec.get("asc_overrides"),
+        "amulet_mode": ext["amulet_mode"],
+        "use_solar": ext["use_solar_amulet"],
+        "weapon_base": ext["weapon_base"],
+        "weapon_style": ext["weapon_style"],
+        "buff": ext["extra_spirit_buff"],
+        "gear_suffix_profile": ext["gear_suffix_profile"],
+        "rune_profile": ext["rune_profile"],
+        "mageblood_preset": ext["mageblood_preset"],
+        "special_variant": ext["special_variant"],
+        "special_variant_removed_affix_index": ext["special_variant_removed_affix_index"],
+        "herald_mode": ext["herald_mode"],
+        "use_wind_dancer": ext["use_wind_dancer"],
+        "use_ghost_dance": ext["use_ghost_dance"],
+        "clarity_tier": ext["clarity_tier"],
+        "precision_tier": ext["precision_tier"],
+        "use_her_decl": ext["use_her_decl"],
+        "use_cloak": ext["use_cloak"],
+        "utility_supports": ext["utility_supports"],
+        "sa_supports_override": [
+            "Efficiency II",
+            "Close Combat II",
+            "Elemental Armament II",
+            "Rapid Attacks II",
+            "Ice Bite II",
+        ],
+    }
+    best_cfg, best_res, reopt_ev = opt._reoptimize_finalist_sa_supports_and_suffixes(
+        "mid", nodes, subopt_cfg, jewel_loadout=jws, disconnected_nodes=disc
+    )
+    assert best_res is not None and opt.passes_hard_acceptance(best_res, "mid")
+    assert reopt_ev["candidates_screened"] >= 20
+    # Verify NO passing benchmark beats the co-optimized configuration!
+    rec_after = {
+        **mid_rec,
+        "supports": str(best_res.get("supports") or "custom_sa"),
+        "supports_list": list(best_res["supports_list"]),
+        "sa_supports_override": list(best_res["supports_list"]),
+        "gear_suffix_profile": best_cfg["gear_suffix_profile"],
+        "utility_supports": dict(best_res.get("utility_supports") or best_cfg.get("utility_supports") or {}),
+    }
+    bench_after = opt.evaluate_stage_ladder_support_benchmark("mid", rec_after)
+    for brow in bench_after["candidates"]:
+        if brow.get("valid") and brow.get("passes_hard_acceptance"):
+            assert float(brow["score_delta"]) <= 1e-3, (
+                f"Benchmark {brow['name']} beat post-jewel co-optimized winner by {brow['score_delta']}"
+            )

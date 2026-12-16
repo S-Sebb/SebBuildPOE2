@@ -5993,20 +5993,42 @@ def eval_v7_build(
     )
     eff_ms_pct = round((eff_ms_mult - 1.0) * 100.0, 1)
     inc_aoe_base_pct = (35.0 if sp["vorana"] else 0.0) + g["inc_aoe"] + agg["inc_aoe"]
-    sa_aoe_mult = max(0.25, (1.0 + inc_aoe_base_pct / 100.0) * (0.50 if _sa_conc_area else 1.0))
+    global_aoe_mult = max(0.25, 1.0 + inc_aoe_base_pct / 100.0)
+    sa_aoe_mult = max(0.25, global_aoe_mult * (0.50 if _sa_conc_area else 1.0))
     inc_aoe_pct = round((sa_aoe_mult - 1.0) * 100.0, 1)
-    # Concentrated Area (`50% less Area of Effect`) reduces SA pack-clear coverage by sqrt(area_mult) ≈ 0.707x!
-    clear_sa_aoe_cov = math.sqrt(sa_aoe_mult) if sa_aoe_mult < 1.0 else 1.0
+    # Single-counted, skill-scoped Clear AoE coverage (never applied a second time in clear_score!):
+    # - Concentrated Area (`50% less Area of Effect`) affects Shadow Assault & its Shades ONLY (`sqrt(sa_aoe_mult)` ≈ 0.707x).
+    # - Generic AoE (`global_aoe_mult`) scales Elemental Expression & AoE Heralds independently without SA-support leakage.
+    clear_sa_aoe_cov = (
+        math.sqrt(sa_aoe_mult) if sa_aoe_mult < 1.0 else (1.0 + 0.0025 * max(0.0, (sa_aoe_mult - 1.0) * 100.0))
+    )
+    clear_global_aoe_cov = (
+        math.sqrt(global_aoe_mult)
+        if global_aoe_mult < 1.0
+        else (1.0 + 0.0025 * max(0.0, (global_aoe_mult - 1.0) * 100.0))
+    )
 
     # Explicit timed pack-to-pack clear simulation sharing `sa_combo_step` & `sc.LeechSustainLedger` Mana handling
     # (6 consecutive packs: Travel -> Shroud 80% own AS -> Ambush -> Combo [Strike 1 -> Strike 2 -> Final!])
+    # Crescendo II (`Crescendo_II.txt:114-117`): +25% increased Attack Speed on non-Final Strikes only (applied per strike!).
     clear_as_own = inc_as_clear + chakra_as_u * agg["as_not_low_mana"]
-    clear_aps = max(0.5, base_sa_aps * max(0.2, 1.0 + (clear_as_own + as_sup_inc) / 100.0) * sa_as_more_mult * 1.10)
+    clear_aps_final = max(
+        0.5, base_sa_aps * max(0.2, 1.0 + (clear_as_own + as_sup_inc) / 100.0) * sa_as_more_mult * 1.10
+    )
+    clear_aps_nonfinal = max(
+        0.5,
+        base_sa_aps
+        * max(0.2, 1.0 + (clear_as_own + as_sup_inc + (25.0 if has_crescendo2 else 0.0)) / 100.0)
+        * sa_as_more_mult
+        * 1.10,
+    )
     clear_shroud_dt = 1.0 / max(0.5, base_sa_aps * max(0.2, 1.0 + clear_as_own / 100.0) * 0.80)
     clear_shade_dt = 1.0 / max(
         0.5, base_sa_aps * max(0.2, 1.0 + (clear_as_own + as_sup_inc) / 100.0) * sa_as_more_mult * 0.90
     )
-    clear_sa_dt = 1.0 / clear_aps
+    clear_sa_dt_final = 1.0 / clear_aps_final
+    clear_sa_dt_nonfinal = 1.0 / clear_aps_nonfinal
+    clear_aps = 4.0 / (2.0 * clear_sa_dt_final + 2.0 * clear_sa_dt_nonfinal) if has_crescendo2 else clear_aps_final
     clear_travel_dt = 0.45 / max(0.5, 1.0 + eff_ms_pct / 100.0)
     clear_hit_amb, _, _, clear_l_amb, clear_phys_amb, clear_pc_amb, _, _ = _compute_sa_hit_pos(
         True, False, False, False, 0.0, 0.0, 1.0, 0.0, 0.25, False, True, False, 1.0, has_anc_crescendo
@@ -6124,12 +6146,13 @@ def eval_v7_build(
             is_cl_final, n_cl_hits, next_cl_step = sa_combo_step(
                 cl_combo_step, is_ambush=is_cl_amb, has_crescendo2=has_crescendo2
             )
+            strike_cl_dt = clear_sa_dt_nonfinal if (has_crescendo2 and not is_cl_final) else clear_sa_dt_final
             if not _cl_spend(cl_t, sa_cost):
                 failed_casts["shadow_assault_clear"] += 1
                 cl_combo_step = 0
-                cl_t += clear_sa_dt
-                cl_dark = min(float(max_dark), cl_dark + 3.0 * _cl_p_recent_crit(cl_t) * clear_sa_dt)
-                cl_shades = [[s_r - clear_sa_dt, s_rd] for s_r, s_rd in cl_shades if s_r - clear_sa_dt > 1e-9]
+                cl_t += strike_cl_dt
+                cl_dark = min(float(max_dark), cl_dark + 3.0 * _cl_p_recent_crit(cl_t) * strike_cl_dt)
+                cl_shades = [[s_r - strike_cl_dt, s_rd] for s_r, s_rd in cl_shades if s_r - strike_cl_dt > 1e-9]
                 continue
             paid_casts["shadow_assault_clear"] += 1
             mana_spend_by_skill["shadow_assault_clear"] += sa_cost
@@ -6205,20 +6228,20 @@ def eval_v7_build(
                     failed_casts["elemental_expression_clear"] += 1
                     cl_mana.oom_events += 1
                     cl_mana.min_pool = min(cl_mana.min_pool, cl_mana.cur)
-            cl_dmg_tot += (p_sw_dmg + sh_sw_dmg) * clear_sa_aoe_cov + ee_sw_dmg + hot_sw_dmg
-            cl_ee_dmg_tot += ee_sw_dmg
-            cl_t += clear_sa_dt
-            cl_dark = min(float(max_dark), cl_dark + 3.0 * _cl_p_recent_crit(cl_t) * clear_sa_dt)
-            cl_shades = [[s_r - clear_sa_dt, s_rd] for s_r, s_rd in cl_shades if s_r - clear_sa_dt > 1e-9]
-        # 4. Pack-kill Herald payoff (never self-chains; requires pack damage!)
+            cl_dmg_tot += (p_sw_dmg + sh_sw_dmg) * clear_sa_aoe_cov + ee_sw_dmg * clear_global_aoe_cov + hot_sw_dmg
+            cl_ee_dmg_tot += ee_sw_dmg * clear_global_aoe_cov
+            cl_t += strike_cl_dt
+            cl_dark = min(float(max_dark), cl_dark + 3.0 * _cl_p_recent_crit(cl_t) * strike_cl_dt)
+            cl_shades = [[s_r - strike_cl_dt, s_rd] for s_r, s_rd in cl_shades if s_r - strike_cl_dt > 1e-9]
+        # 4. Pack-kill Herald payoff (never self-chains; requires pack damage; scoped to global AoE, not SA supports!)
         if pack_dealt_dmg:
             if eff_herald_mode == "ice":
-                cl_dmg_tot += herald_ice_hit
+                cl_dmg_tot += herald_ice_hit * clear_global_aoe_cov
             elif eff_herald_mode == "thunder":
                 # 20Q Herald of Thunder: 3 base + 2 quality = 5 bolts loaded if enemy was Shocked (expected)
                 cl_hot_bolts_rem = round(5.0 * pack_shock_prob)
             elif eff_herald_mode == "ash":
-                cl_dmg_tot += herald_ash_hit
+                cl_dmg_tot += herald_ash_hit * clear_global_aoe_cov
     _cl_advance(cl_t)
     clear_sustain_rep = cl_mana.report(min_pool_pct_gate=5.0)
     clear_sustain_ok = bool(clear_sustain_rep.is_sustainable and cl_mana.oom_events == 0)
@@ -6342,8 +6365,9 @@ def eval_v7_build(
         4.0 * def_static.phys_max_hit if is_ci else min(4.0 * def_static.phys_max_hit, def_static.chaos_max_hit)
     )
     boss_score = math.log1p(max(0.0, sustained_boss_dps) / 100_000.0) * 100.0
-    aoe_qol_mult = (sa_aoe_mult**0.35) if sa_aoe_mult < 1.0 else (1.0 + 0.0025 * max(0.0, inc_aoe_pct))
-    clear_mult_qol = aoe_qol_mult * (1.0 + 0.004 * max(0.0, eff_ms_pct))
+    # AoE coverage is already modeled once and scoped per-skill inside Clear sim (`clear_sa_aoe_cov` / `clear_global_aoe_cov`).
+    # Retain movement speed QoL here without double-penalizing reduced AoE.
+    clear_mult_qol = 1.0 + 0.004 * max(0.0, eff_ms_pct)
     clear_score = math.log1p(max(0.0, clear_dps * clear_mult_qol) / 100_000.0) * 65.0
     pool_target = float(POOL_FLOORS[tier])
     ehp_target = float(DEF_EHP_TARGETS[tier])
@@ -7422,12 +7446,21 @@ def eval_campaign_stage_build(
     shade_dur_s = 4.0 * (1.0 + agg["skill_dur"] / 100.0)
 
     # Attack Speed (including Heavy Swing 10% less AS, Rapid Attacks I 15% more AS, Dual Wield 1.10x, Boss Presence AS)
+    # Crescendo II (`Crescendo_II.txt:114-117`): +25% increased AS on non-Final Strikes only (per-strike timing, NOT flat!).
     falcon_as = compute_falcon_as_pct(tot_dex, agg)
-    as_inc_clear = agg["attack_speed"] + agg["skill_speed"] + falcon_as + (8.0 if has_cresc2 else 0.0)
+    as_inc_clear = agg["attack_speed"] + agg["skill_speed"] + falcon_as
     as_inc_boss = as_inc_clear + agg["attack_speed_boss"]
     as_more = (1.15 if has_rapid1 else 1.0) * (0.90 if has_heavy else 1.0) * 1.10
     aps_boss = max(0.5, float(g_raw["weapon_aps"]) * max(0.2, 1.0 + as_inc_boss / 100.0) * as_more)
+    aps_boss_nonfinal = max(
+        0.5,
+        float(g_raw["weapon_aps"]) * max(0.2, 1.0 + (as_inc_boss + (25.0 if has_cresc2 else 0.0)) / 100.0) * as_more,
+    )
     aps_clear = max(0.5, float(g_raw["weapon_aps"]) * max(0.2, 1.0 + as_inc_clear / 100.0) * as_more)
+    aps_clear_nonfinal = max(
+        0.5,
+        float(g_raw["weapon_aps"]) * max(0.2, 1.0 + (as_inc_clear + (25.0 if has_cresc2 else 0.0)) / 100.0) * as_more,
+    )
 
     # Weapon average base damage (MH+OH average + global flat ele/phys from rings/gloves)
     base_min = {
@@ -7491,6 +7524,7 @@ def eval_campaign_stage_build(
         mon_res: float,
         target_ar: float,
         apply_cc: bool = True,
+        ice_bite_on: bool = False,
     ) -> tuple[float, float, float, float]:
         """Return (total_hit_dmg, landed_phys_hit, landed_cold_hit, landed_light_hit)."""
         b_min = dict(base_min)
@@ -7499,8 +7533,14 @@ def eval_campaign_stage_build(
         conv_map = None
         if is_player and is_ambush and has_lunaris:
             conv_map = {"physical": {"cold": 0.50, "chaos": 0.50}}
+        # Ice Bite II (`Ice_Bite_II.txt:65-89, 127-135`): conditional 30% Extra Cold ONLY while Ice Bite buff is active
+        # (6.0s on non-Unique freeze, 9.0s = +50% more duration on Unique freeze; NEVER unconditional!).
         gfa_c = {
-            "cold": agg["extra_cold"] / 100.0 + (0.25 if has_cold_att else 0.0) + (0.20 if has_ib2 else 0.0),
+            "cold": (
+                agg["extra_cold"] / 100.0
+                + (0.25 if has_cold_att else 0.0)
+                + (0.30 if (has_ib2 and ice_bite_on) else 0.0)
+            ),
             "lightning": agg["extra_light"] / 100.0,
             "fire": agg["extra_fire"] / 100.0,
             "chaos": (
@@ -7524,7 +7564,8 @@ def eval_campaign_stage_build(
             round_endpoints=False,
         )
         dark_m = (1.0 + 0.02 * min(max_dark, max(0, dark_stacks))) if is_ambush else 1.0
-        unb_m = 1.40 if unb_on else 1.0
+        # PoE2 1.0 Unbound Avatar (`Unbound_Avatar.txt:284-287`): 50% more Elemental Damage while Unbound!
+        unb_m = 1.50 if unb_on else 1.0
         conc_m = 1.30 if has_conc_area else 1.0
         cc_m = (cc_more if apply_cc else 1.0) * conc_m
         shade_m = 1.0 if is_player else (1.0 + agg.get("shade_dmg_inc", 0.0) / 100.0)
@@ -7599,7 +7640,7 @@ def eval_campaign_stage_build(
             )
             / 100.0,
         )
-        ee_m = (1.25 if stage_num >= 2 else 1.0) * (1.40 if unb_on else 1.0)
+        ee_m = (1.25 if stage_num >= 2 else 1.0) * (1.50 if unb_on else 1.0)
         d_nc = (avg_p + avg_e) * inc_e * ee_ad * ee_m
         rm_nc = 1.0 - mech.effective_penetration_res(mon_res, agg.get("pen_ele", 0.0) / 100.0)
         rm_cr = 1.0 - mech.effective_penetration_res(0.0 if use_sunder else mon_res, agg.get("pen_ele", 0.0) / 100.0)
@@ -7624,8 +7665,24 @@ def eval_campaign_stage_build(
     flask_max_uses = int(flask_meta["charges_max"]) // int(flask_meta["charges_used"])  # 7 uses!
 
     # 7. Event-driven BOSS Timeline (T = 25.0s, finite 7 Mana Flask uses, every cast & trigger paid!)
+    # Reuses Endgame `AilmentTracker` for exact conditional Ice Bite II Freeze timing (30% Extra Cold for 9.0s on Unique Freeze)
+    # and `sa_combo_step` + per-strike Crescendo II (+25% inc AS on non-Final Strikes only!).
     boss_T = 25.0
-    dt_boss = 1.0 / aps_boss
+    dt_boss_final = 1.0 / aps_boss
+    dt_boss_nonfinal = 1.0 / aps_boss_nonfinal
+    camp_frz_mult = 1.0 + agg.get("freeze_buildup_inc", 0.0) / 100.0
+    mon_unique_lv = mech.monster_stats(lv, "pob2_map_boss")
+    camp_boss_ail = AilmentTracker(
+        ailment_threshold=float(mon_unique_lv.ailment_threshold),
+        poise_threshold=float(mon_unique_lv.poise_threshold),
+        boss_poise_mult=float(mon_unique_lv.poise_threshold_mult),
+        freeze_buildup_mult=camp_frz_mult,
+        has_ice_bite2=has_ib2,
+        ice_bite_source_skill="shadow_assault",
+        track_echoing=False,
+        track_crit_8s=False,
+    )
+    camp_sa_flags = sc.HitSourceFlags(is_player=True, source_skill="shadow_assault")
     t_now = 0.0
     mana_cur = float(mana)
     boss_min_mana = mana_cur
@@ -7737,17 +7794,19 @@ def eval_campaign_stage_build(
                 boss_failed["eclipse"] += 1
                 ecl_ready_t = t_now + 1.0
 
-        # Cast Shadow Assault (3-hit combo: 2 hits, 1 hit, 2 Final Strike hits)
+        # Cast Shadow Assault via shared `sa_combo_step` (3-step, or 4-step with Crescendo II +25% non-Final AS)
+        is_final_b, n_hits, next_combo_b = sa_combo_step(combo_idx, is_ambush=ambush_now, has_crescendo2=has_cresc2)
+        dt_strike_b = dt_boss_nonfinal if (has_cresc2 and not is_final_b) else dt_boss_final
         if mana_cur >= sa_cost:
             mana_cur -= sa_cost
             boss_spend_tot += sa_cost
             boss_paid["shadow_assault"] += 1
-            n_hits = (2, 1, 2)[combo_idx % 3]
-            combo_idx += 1
+            combo_idx = next_combo_b
             whisp_on = whisp_emp_rem > 0.0
             if whisp_on:
                 whisp_emp_rem = max(0.0, whisp_emp_rem - 1.0)
-            p1_dmg, p1_phys, _, _ = _compute_single_hit(
+            ib_on_b = bool(has_ib2 and t_now < camp_boss_ail.ice_bite_until_t - 1e-9)
+            p1_dmg, p1_phys, p1_cold, p1_light = _compute_single_hit(
                 ad_mult=sa_ad,
                 is_ambush=ambush_now,
                 is_player=True,
@@ -7758,8 +7817,27 @@ def eval_campaign_stage_build(
                 ce=ce_boss,
                 mon_res=mon_res_boss,
                 target_ar=mon_ar,
+                ice_bite_on=ib_on_b,
             )
             boss_dmg += n_hits * p1_dmg
+            # Advance Freeze buildup / Ice Bite II buff (9.0s on Unique Boss Freeze per Ice_Bite_II.txt:83-88,133)
+            if p1_dmg > 0.0:
+                camp_boss_ail._on_hit_group_pos(
+                    t_now,
+                    n_hits,
+                    n_hits * p1_dmg,
+                    n_hits * p1_cold,
+                    0.0,
+                    n_hits * p1_light,
+                    0.0,
+                    camp_sa_flags,
+                    unb_on,
+                    True,
+                    ce_boss.effective_crit_chance,
+                    None,
+                    False,
+                    "shadow_assault",
+                )
             # Per-hit physical mana leech (fractional leech_frac, post-mit phys, 40K cap!)
             if leech_frac > 0.0 and p1_phys > 0.0:
                 landed_p = p1_phys / max(1e-9, hit_ch_boss)
@@ -7782,8 +7860,9 @@ def eval_campaign_stage_build(
                     mon_res=mon_res_boss,
                     target_ar=mon_ar,
                     apply_cc=False,
+                    ice_bite_on=ib_on_b,
                 )
-                # Shades execute 1 dash per full 3-step combo cycle (~0.33 per player attack)
+                # Shades execute 1 dash per full combo cycle (~0.35 per player attack)
                 boss_dmg += 0.35 * n_sh * s1_dmg
             # Paid Elemental Expression trigger on Melee Crit (0.25s CD)
             if use_ee and t_now >= ee_ready_t:
@@ -7804,9 +7883,10 @@ def eval_campaign_stage_build(
         else:
             boss_oom += 1
             boss_failed["shadow_assault"] += 1
+            combo_idx = 0
 
         boss_min_mana = min(boss_min_mana, mana_cur)
-        step_dt = min(dt_boss, boss_T - t_now)
+        step_dt = min(dt_strike_b, boss_T - t_now)
         mana_cur, flask_end_t, flask_uses, r_g, l_g = _adv_mana(
             t_now, step_dt, mana_cur, flask_end_t, flask_uses, leech_insts, finite_flask=True
         )
@@ -7823,9 +7903,12 @@ def eval_campaign_stage_build(
     pack_dist_m = 14.0
     ms_mult = max(0.5, 1.0 + (g.get("move_speed", 0.0) + agg["move_speed"]) / 100.0)
     t_travel = pack_dist_m / (4.0 * ms_mult)
-    sa_aoe_c_mult = max(0.25, (1.0 + agg["inc_aoe"] / 100.0) * (0.50 if has_conc_area else 1.0))
+    global_aoe_c_mult = max(0.25, 1.0 + agg["inc_aoe"] / 100.0)
+    sa_aoe_c_mult = max(0.25, global_aoe_c_mult * (0.50 if has_conc_area else 1.0))
     aoe_targets = min(float(pack_size), max(1.0, 2.2 * math.sqrt(sa_aoe_c_mult)))
-    dt_clear = 1.0 / aps_clear
+    global_aoe_targets = min(float(pack_size), max(1.0, 2.2 * math.sqrt(global_aoe_c_mult)))
+    dt_clear_final = 1.0 / aps_clear
+    dt_clear_nonfinal = 1.0 / aps_clear_nonfinal
 
     cl_t = 0.0
     cl_mana = float(mana)
@@ -7839,9 +7922,10 @@ def eval_campaign_stage_build(
     cl_leech: list[tuple[float, float]] = []
     cl_paid: dict[str, int] = defaultdict(int)
     cl_failed: dict[str, int] = defaultdict(int)
+    cl_ice_bite_until_t = -1.0
     total_pack_hp = float(n_packs * pack_size) * mon_life
 
-    # Pre-compute clear single-hit & Herald damage
+    # Pre-compute clear single-hit tables for Ice Bite OFF vs ON (conditional 30% Extra Cold for 6.0s on non-Unique Freeze!)
     cl_p_amb, cl_p_phys, cl_p_cold, cl_p_light = _compute_single_hit(
         ad_mult=sa_ad,
         is_ambush=True,
@@ -7853,6 +7937,7 @@ def eval_campaign_stage_build(
         ce=ce_clear,
         mon_res=mon_res_clear,
         target_ar=mon_ar * 0.75,
+        ice_bite_on=False,
     )
     cl_p_norm, cl_pn_phys, cl_pn_cold, cl_pn_light = _compute_single_hit(
         ad_mult=sa_ad,
@@ -7865,6 +7950,7 @@ def eval_campaign_stage_build(
         ce=ce_clear,
         mon_res=mon_res_clear,
         target_ar=mon_ar * 0.75,
+        ice_bite_on=False,
     )
     cl_sh_dmg, _, _, _ = _compute_single_hit(
         ad_mult=sh_ad,
@@ -7878,7 +7964,53 @@ def eval_campaign_stage_build(
         mon_res=mon_res_clear,
         target_ar=mon_ar * 0.75,
         apply_cc=False,
+        ice_bite_on=False,
     )
+    if has_ib2:
+        cl_p_amb_ib, cl_p_phys_ib, cl_p_cold_ib, _ = _compute_single_hit(
+            ad_mult=sa_ad,
+            is_ambush=True,
+            is_player=True,
+            unb_on=False,
+            whisp_on=False,
+            dark_stacks=10,
+            hit_ch=hit_ch_clear,
+            ce=ce_clear,
+            mon_res=mon_res_clear,
+            target_ar=mon_ar * 0.75,
+            ice_bite_on=True,
+        )
+        cl_p_norm_ib, cl_pn_phys_ib, cl_pn_cold_ib, _ = _compute_single_hit(
+            ad_mult=sa_ad,
+            is_ambush=False,
+            is_player=True,
+            unb_on=False,
+            whisp_on=False,
+            dark_stacks=0,
+            hit_ch=hit_ch_clear,
+            ce=ce_clear,
+            mon_res=mon_res_clear,
+            target_ar=mon_ar * 0.75,
+            ice_bite_on=True,
+        )
+        cl_sh_dmg_ib, _, _, _ = _compute_single_hit(
+            ad_mult=sh_ad,
+            is_ambush=False,
+            is_player=False,
+            unb_on=False,
+            whisp_on=False,
+            dark_stacks=0,
+            hit_ch=hit_ch_clear,
+            ce=ce_clear,
+            mon_res=mon_res_clear,
+            target_ar=mon_ar * 0.75,
+            apply_cc=False,
+            ice_bite_on=True,
+        )
+    else:
+        cl_p_amb_ib, cl_p_phys_ib, cl_p_cold_ib = cl_p_amb, cl_p_phys, cl_p_cold
+        cl_p_norm_ib, cl_pn_phys_ib, cl_pn_cold_ib = cl_p_norm, cl_pn_phys, cl_pn_cold
+        cl_sh_dmg_ib = cl_sh_dmg
     # Herald clear contribution (ONLY if Spirit-paid AND trigger condition met; includes Apocalypse +8% Herald base crit & -30% generic!)
     herald_pack_bonus = 0.0
     camp_herald_crit_0 = min(
@@ -7899,7 +8031,7 @@ def eval_campaign_stage_build(
     )
     if eff_herald == "ice":
         # Cold freeze chance on normal pack monster vs MONSTER_AILMENT_THRESHOLD_TABLE
-        freeze_buildup = (cl_p_cold + cl_pn_cold) * (1.0 + agg.get("freeze_buildup", 0.0) / 100.0)
+        freeze_buildup = (cl_p_cold + cl_pn_cold) * camp_frz_mult
         p_freeze = min(1.0, max(0.0, freeze_buildup / max(1.0, mon_ail_thr * 0.65)))
         hoi_ad = 0.65 + (sa_lv - 1) * (1.15 / 19.0)
         hoi_hit = (
@@ -7911,8 +8043,8 @@ def eval_campaign_stage_build(
             * camp_herald_ce.damage_multiplier
             * (1.0 - mon_res_clear)
         )
-        # Shatter hits neighboring pack monsters when a frozen enemy dies (never self-chains!)
-        herald_pack_bonus = p_freeze * hoi_hit * min(float(pack_size - 1), aoe_targets)
+        # Shatter hits neighboring pack monsters when a frozen enemy dies (never self-chains; global AoE, not SA supports!)
+        herald_pack_bonus = p_freeze * hoi_hit * min(float(pack_size - 1), global_aoe_targets)
     elif eff_herald == "thunder":
         p_shock = min(1.0, max(0.0, (cl_p_light + cl_pn_light) / max(1.0, mon_ail_thr * 0.50)))
         hot_ad = 0.55 + (sa_lv - 1) * (0.95 / 19.0)
@@ -7927,8 +8059,8 @@ def eval_campaign_stage_build(
         )
         herald_pack_bonus = p_shock * 3.0 * hot_hit
     elif eff_herald == "ash":
-        # Overkill burn equal to 20% of overkill damage across nearby targets
-        herald_pack_bonus = 0.20 * max(0.0, cl_p_amb * 2.0 - mon_life) * min(float(pack_size - 1), aoe_targets)
+        # Overkill burn equal to 20% of overkill damage across nearby targets (global AoE, not SA supports!)
+        herald_pack_bonus = 0.20 * max(0.0, cl_p_amb * 2.0 - mon_life) * min(float(pack_size - 1), global_aoe_targets)
 
     cl_ee_hit = _compute_ee_hit(unb_on=False, hit_ch=hit_ch_clear, ce=ce_clear, mon_res=mon_res_clear)
     for _pk in range(n_packs):
@@ -7953,19 +8085,38 @@ def eval_campaign_stage_build(
             cl_failed["shroud_clear"] += 1
 
         swings = 0
+        cl_combo_idx = 0
+        pack_frz_buildup = 0.0
+        pack_frz_thresh = max(1.0, mon_ail_thr * 0.65)
         while pack_hp_rem > 0.0 and swings < 25:
             swings += 1
+            is_first = swings == 1 and used_shroud
+            is_final_cl, n_h, next_cl_c = sa_combo_step(cl_combo_idx, is_ambush=is_first, has_crescendo2=has_cresc2)
+            dt_strike_cl = dt_clear_nonfinal if (has_cresc2 and not is_final_cl) else dt_clear_final
             if cl_mana >= sa_cost:
                 cl_mana -= sa_cost
                 cl_spend += sa_cost
                 cl_paid["shadow_assault_clear"] += 1
-                is_first = swings == 1 and used_shroud
-                hit_d = cl_p_amb if is_first else cl_p_norm
-                phys_d = cl_p_phys if is_first else cl_pn_phys
-                n_h = 2 if (swings % 3 != 2) else 1
+                cl_combo_idx = next_cl_c
+                ib_on_cl = bool(has_ib2 and cl_t < cl_ice_bite_until_t - 1e-9)
+                if is_first:
+                    hit_d = cl_p_amb_ib if ib_on_cl else cl_p_amb
+                    phys_d = cl_p_phys_ib if ib_on_cl else cl_p_phys
+                    cold_d = cl_p_cold_ib if ib_on_cl else cl_p_cold
+                else:
+                    hit_d = cl_p_norm_ib if ib_on_cl else cl_p_norm
+                    phys_d = cl_pn_phys_ib if ib_on_cl else cl_pn_phys
+                    cold_d = cl_pn_cold_ib if ib_on_cl else cl_pn_cold
+                sh_d_cl = cl_sh_dmg_ib if ib_on_cl else cl_sh_dmg
+                # Track pack Freeze buildup for conditional Ice Bite II buff (6.0s non-Unique duration per Ice_Bite_II.txt:135)
+                if cold_d > 0.0:
+                    pack_frz_buildup += n_h * cold_d * camp_frz_mult
+                    if has_ib2 and pack_frz_buildup >= pack_frz_thresh:
+                        cl_ice_bite_until_t = max(cl_ice_bite_until_t, cl_t + 6.0)
+                        pack_frz_buildup = 0.0
                 # Player AoE damage across targets in range + Shade dash on first kill/opener
                 swing_dmg = n_h * hit_d * aoe_targets + (
-                    cl_sh_dmg * min(2.0, aoe_targets) if used_shroud and swings == 1 else 0.0
+                    sh_d_cl * min(2.0, aoe_targets) if used_shroud and swings == 1 else 0.0
                 )
                 if use_ee and cl_ee_hit > 0.0:
                     p_cr_cl = 1.0 - (1.0 - ce_clear.effective_crit_chance) ** n_h
@@ -7973,7 +8124,7 @@ def eval_campaign_stage_build(
                         cl_mana -= ee_cost * p_cr_cl
                         cl_spend += ee_cost * p_cr_cl
                         cl_paid["ee_clear"] += 1
-                        swing_dmg += p_cr_cl * cl_ee_hit * min(float(pack_size), aoe_targets)
+                        swing_dmg += p_cr_cl * cl_ee_hit * min(float(pack_size), global_aoe_targets)
                     else:
                         cl_oom += 1
                         cl_failed["ee_clear"] += 1
@@ -7995,14 +8146,15 @@ def eval_campaign_stage_build(
                         if per_hit_cl > 0.0:
                             cl_leech.append((cl_t + 1.0, per_hit_cl * hit_ch_clear))
                 step_cl = (
-                    dt_clear
+                    dt_strike_cl
                     if pack_hp_rem > 0.0
-                    else dt_clear * min(1.0, max(0.15, hp_before / max(1e-9, tot_step_dmg)))
+                    else dt_strike_cl * min(1.0, max(0.15, hp_before / max(1e-9, tot_step_dmg)))
                 )
             else:
                 cl_oom += 1
                 cl_failed["shadow_assault_clear"] += 1
-                step_cl = dt_clear
+                cl_combo_idx = 0
+                step_cl = dt_strike_cl
             cl_min_mana = min(cl_min_mana, cl_mana)
             cl_mana, cl_fl_end, cl_fl_uses, rg, lg = _adv_mana(
                 cl_t, step_cl, cl_mana, cl_fl_end, cl_fl_uses, cl_leech, finite_flask=False

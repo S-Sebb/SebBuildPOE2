@@ -1041,11 +1041,23 @@ def stage_description(
             f"<rgb(110, 195, 255)>{{Note:}} Lv75 Early Endgame (Act 6 -> Early: {tr_str}). Ascendancy: {asc_list_str}. Anoint: {anoint_lbl}. {wd_cap_note}"
         )
     if stage == 8:
+        tr8 = (stage_transitions or {}).get(8)
+        if tr8 is not None:
+            tr8_parts: list[str] = []
+            if tr8.get("reg_removed", 0):
+                tr8_parts.append(f"{tr8['reg_removed']} passive removals")
+            if tr8.get("travel_flips", 0):
+                tr8_parts.append(f"{tr8['travel_flips']} travel flips")
+            if tr8.get("asc_removed", 0):
+                tr8_parts.append(f"{tr8['asc_removed']} ascendancy swaps")
+            tr8_str = " + ".join(tr8_parts) if tr8_parts else "0 respecs"
+        else:
+            tr8_str = f"{respec_counts.get(8, 0)} passive removals"
         return (
             f"<rgb(255, 220, 110)>{{Quest:}} Act 2 Kabala | Act 3 Clarity | Act 4 {karui_short} + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n"
             "<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice.\n"
             f"<orange>{{Boss:}} {boss_rot}\n\n"
-            f"<rgb(110, 195, 255)>{{Note:}} Lv85 Mid Endgame. Ascendancy: {asc_list_str}; equip Lavianga's Spirits + {anoint_lbl} + {amulet_lbl} + Rune of Renown. {wd_cap_note}"
+            f"<rgb(110, 195, 255)>{{Note:}} Lv85 Mid Endgame (Early -> Mid: {tr8_str}). Ascendancy: {asc_list_str}; equip Lavianga's Spirits + {anoint_lbl} + {amulet_lbl} + Rune of Renown. {wd_cap_note}"
         )
     if stage == 9:
         late_uses_eff2 = "eff2" in ((res_stage or {}).get("supports") or "")
@@ -1909,7 +1921,17 @@ def _extract_endgame_stage_kwargs(r_opt: dict, tier_name: str, vcfg: dict) -> di
     raw_sa_sups = r_opt.get("supports_list") or r_opt.get("sa_supports_override")
     sa_sups = list(raw_sa_sups) if raw_sa_sups else None
     sup_key = str(r_opt.get("supports") or "")
-    sa_override = sa_sups if (sa_sups is not None and sup_key not in v7sim.V7_SUPPORT_PROFILES) else None
+    sa_override = (
+        sa_sups
+        if (
+            sa_sups is not None
+            and (
+                sup_key not in v7sim.V7_SUPPORT_PROFILES
+                or set(sa_sups) != set(v7sim.V7_SUPPORT_PROFILES[sup_key]["supports"])
+            )
+        )
+        else None
+    )
     has_rigwald = bool(
         (sa_sups is not None and "Rigwald's Ferocity" in sa_sups)
         or (
@@ -2446,6 +2468,16 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             }
         )
 
+    stage_transitions = compute_stage_transitions(stages_data)
+    for tr_s in (7, 8):
+        tr_d = stage_transitions.get(tr_s, {})
+        tr_tot = int(tr_d.get("total", 0))
+        tr_lbl = "Act 6 -> Early" if tr_s == 7 else "Early -> Mid"
+        assert tr_tot <= 10, (
+            f"{tr_lbl} total respec {tr_tot} > 10 "
+            f"(reg={tr_d.get('reg_removed', 0)}, flips={tr_d.get('travel_flips', 0)}, asc={tr_d.get('asc_removed', 0)})"
+        )
+
     xml_text = generate_pob2_xml(
         stages_data,
         early_items,
@@ -2467,7 +2499,33 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
         "chase_items": chase_items,
         "res_by_stage": res_by_stage,
         "respec_counts": respec_counts,
+        "stage_transitions": stage_transitions,
     }
+
+
+def compute_stage_transitions(stages_data: list[dict]) -> dict[int, dict[str, int]]:
+    """Compute complete stage-to-stage respec accounting (reg removals + travel flips + asc removals)."""
+    stage_transitions: dict[int, dict[str, int]] = {}
+    for idx_t in range(1, len(stages_data)):
+        prev_sd = stages_data[idx_t - 1]
+        cur_sd = stages_data[idx_t]
+        prev_reg = set(prev_sd["reg_nodes"]) | set(prev_sd.get("disconnected_nodes") or ())
+        cur_reg = set(cur_sd["reg_nodes"]) | set(cur_sd.get("disconnected_nodes") or ())
+        prev_asc = set(prev_sd["asc_nodes"])
+        cur_asc = set(cur_sd["asc_nodes"])
+        prev_tm = prev_sd["travel_map"]
+        cur_tm = cur_sd["travel_map"]
+        shared_attrs = (set(prev_sd["reg_nodes"]) & set(cur_sd["reg_nodes"])) & v10.ATTR_NODES
+        t_flips = sum(1 for nid in shared_attrs if prev_tm.get(nid) != cur_tm.get(nid))
+        reg_rem = len(prev_reg - cur_reg)
+        asc_rem = len(prev_asc - cur_asc)
+        stage_transitions[cur_sd["stage"]] = {
+            "reg_removed": reg_rem,
+            "travel_flips": t_flips,
+            "asc_removed": asc_rem,
+            "total": reg_rem + t_flips + asc_rem,
+        }
+    return stage_transitions
 
 
 def main() -> None:
@@ -2482,6 +2540,7 @@ def main() -> None:
     chase_items = pack["chase_items"]
     res_by_stage = pack["res_by_stage"]
     respec_counts = pack["respec_counts"]
+    stage_transitions = pack["stage_transitions"]
 
     upload = "--no-upload" not in sys.argv
     # Hard raw headless PoB2 TotalEHP gate BEFORE live publish (Late >= 12000, Chase > 15000 unrounded;
@@ -2502,24 +2561,6 @@ def main() -> None:
     STAGES_DIR.mkdir(parents=True, exist_ok=True)
     for old in STAGES_DIR.glob("*.build"):
         old.unlink()
-
-    stage_transitions: dict[int, dict[str, int]] = {}
-    for idx_t in range(1, len(stages_data)):
-        prev_sd = stages_data[idx_t - 1]
-        cur_sd = stages_data[idx_t]
-        prev_reg = set(prev_sd["reg_nodes"]) | set(prev_sd.get("disconnected_nodes") or ())
-        cur_reg = set(cur_sd["reg_nodes"]) | set(cur_sd.get("disconnected_nodes") or ())
-        prev_asc = set(prev_sd["asc_nodes"])
-        cur_asc = set(cur_sd["asc_nodes"])
-        prev_tm = prev_sd["travel_map"]
-        cur_tm = cur_sd["travel_map"]
-        shared_attrs = (set(prev_sd["reg_nodes"]) & set(cur_sd["reg_nodes"])) & v10.ATTR_NODES
-        t_flips = sum(1 for nid in shared_attrs if prev_tm.get(nid) != cur_tm.get(nid))
-        stage_transitions[cur_sd["stage"]] = {
-            "reg_removed": len(prev_reg - cur_reg),
-            "travel_flips": t_flips,
-            "asc_removed": len(prev_asc - cur_asc),
-        }
 
     for sd in stages_data:
         s = sd["stage"]
