@@ -521,6 +521,7 @@ class MaaGearSpec:
     gloves_crit: bool = False  # True -> Crit Damage Bonus suffix instead of Attack Speed on Gloves
     boots_mode: str = "armour"  # "armour" | "evasion" | "evasion_deflect" | "atziris_step"
     boots_rune: str = "auto"  # "auto" | "Farrul's Rune of the Chase" | "Perfect Body Rune"
+    ring2_mode: str = "rare"  # "rare" | "bereks_grip"
     sustain_mode: str = "blood_magic"  # "blood_magic" | "mana"
     need_cm_ele_buffer: bool = False  # True -> keep +10% Ele Res headroom for Controlled Metamorphosis
     special_variants: tuple[dict, ...] = ()  # Drop-in hook for `core.special_variants`
@@ -542,10 +543,11 @@ class MaaGearSpec:
     def tag(self) -> str:
         bt = f":b={self.boots_mode}" if self.boots_mode != "armour" else ""
         br = f":br={self.boots_rune}" if self.boots_rune != "auto" else ""
+        r2 = f":r2={self.ring2_mode}" if self.ring2_mode != "rare" else ""
         return (
             f"{self.helm_mode}|{self.body_mode}|{self.amulet_mode}|{self.belt_mode}|"
             f"{self.sword_base}:{self.sword_suffixes}:{self.weapon_runes}|"
-            f"g={self.gloves_rune}:gc={int(self.gloves_crit)}{bt}{br}|s={self.sustain_mode}"
+            f"g={self.gloves_rune}:gc={int(self.gloves_crit)}{bt}{br}{r2}|s={self.sustain_mode}"
         )
 
 
@@ -649,6 +651,42 @@ def make_atziris_step(tier: str) -> v2.LiteralItem:
             "Cannot be Light Stunned by Deflected Hits",
         ],
         quality=20,
+    )
+
+
+def make_bereks_grip(tier: str) -> v2.LiteralItem:
+    """PoE2 1.0 `Berek's Grip` (`Two-Stone Ring`, `ModItemExclusive.lua:2044`, `poe2db.tw/us/Bereks_Grip`)."""
+    t = tier.strip().lower()
+    imp_cl = {"early": 13, "mid": 14, "late": 14, "chase": 15}[t]
+    dex_int = {"early": 14, "mid": 15, "late": 16, "chase": 18}[t]
+    exp_cl = {"early": 14, "mid": 15, "late": 16, "chase": 18}[t]
+    chill_crit = {"early": 40, "mid": 42, "late": 44, "chase": 46}[t]
+    errs = rp.validate_unique_rolls(
+        "Berek's Grip",
+        (
+            rp.UniqueRoll("implicit_cold_light_res", float(imp_cl), 12.0, 16.0),
+            rp.UniqueRoll("dex_and_int", float(dex_int), 10.0, 20.0),
+            rp.UniqueRoll("cold_light_res", float(exp_cl), 10.0, 20.0),
+            rp.UniqueRoll("reduced_crit_while_chilled", float(chill_crit), 35.0, 50.0),
+        ),
+        t,
+    )
+    if errs:
+        raise ValueError("; ".join(errs))
+    return v2.build_unique(
+        "Ring2",
+        "Berek's Grip",
+        "Two-Stone Ring",
+        75,
+        [
+            f"+{dex_int} to Dexterity and Intelligence",
+            f"+{exp_cl}% to Cold and Lightning Resistances",
+            f"Hits against you have {chill_crit}% reduced Critical Hit Chance while you are Chilled",
+            "Wind Skills which can be boosted by Elemental Ground Surfaces count as being boosted by Shocked Ground",
+        ],
+        quality=0,
+        implicit_override=[f"+{imp_cl}% to Cold and Lightning Resistances"],
+        implicit_effects_override={"cold_res": float(imp_cl), "light_res": float(imp_cl)},
     )
 
 
@@ -969,14 +1007,14 @@ def build_maa_architecture_items(
             bl_specs = [
                 ("Athlete's", (152.0,)),
                 ("of Tzteosh", (44.0,)),
-                ("of the Leviathan", (29.0,)),
+                ("of the Ice", (40.0,)) if spec.ring2_mode == "bereks_grip" else ("of the Leviathan", (29.0,)),
                 ("of Exile", (23.0,)),
             ]
         else:
             bl_specs = [
                 ("Athlete's", (156.0,)),
                 ("of Magma", (40.0,)),
-                ("of the Titan", (32.0,)),
+                ("of the Ice", (40.0,)) if spec.ring2_mode == "bereks_grip" else ("of the Titan", (32.0,)),
                 ("of Bameth", (25.0,)),
             ]
         by_slot["Belt1"] = v2.build_rare("Belt1", "Titan's Clasp", "Heavy Belt", "Belts", bl_specs, quality=0, tier=t)
@@ -1016,7 +1054,11 @@ def build_maa_architecture_items(
                 ("Cheetah's", ()),
                 ("Virile", (136.0,)),
                 ("Nightmare's", (88.0,)),
-                (("of Diversion", (19.0,)) if spec.boots_mode == "evasion_deflect" else ("of the Lightning", (40.0,))),
+                (
+                    ("of Diversion", (19.0,))
+                    if spec.boots_mode == "evasion_deflect"
+                    else (("of Magma", (40.0,)) if spec.ring2_mode == "bereks_grip" else ("of the Lightning", (40.0,)))
+                ),
                 ("of Haast", (44.0,)),
                 ("of Exile", (23.0,)),
             ]
@@ -1089,6 +1131,10 @@ def build_maa_architecture_items(
             tier=t,
         )
 
+    use_bereks_grip = spec.ring2_mode == "bereks_grip"
+    if use_bereks_grip:
+        by_slot["Ring2"] = make_bereks_grip(t)
+
     # Check resistances of current non-jewel gear (with +15% campaign Ele Res already subtracted via target_ele=120 -> 120-45=75!)
     def _res_totals() -> tuple[float, float, float, float]:
         g_agg = v2.aggregate_gear(list(by_slot.values()), giants_blood=False, weapon_attr_red_pct=20.0)["global"]
@@ -1111,16 +1157,22 @@ def build_maa_architecture_items(
             by_slot["Helm1"] = v2.make_blood_price(t, res_rune="Soul Core of Tacati")
             rf, rc, rl, rch = _res_totals()
 
-        # Step B: Rebuild Ring1 & Ring2 adaptively to cover remaining Ele/Chaos shortfalls while keeping Flat Phys + Life + Leech!
+        # Step B: Rebuild Ring1 (and Ring2 unless locked to Berek's Grip) adaptively to cover remaining Ele/Chaos shortfalls!
         if rf < target_ele or rc < target_ele or rl < target_ele or rch < target_chaos:
-            # Compute deficits strictly from non-ring slots (`base_other`) so ring bases & suffixes hit exact targets!
+            # Compute deficits strictly from non-rebuilt slots (`base_other`) so ring bases & suffixes hit exact targets!
             r1_old, r2_old = by_slot["Ring1"], by_slot["Ring2"]
-            base_other = [it for sl, it in by_slot.items() if sl not in ("Ring1", "Ring2")]
+            rebuilt_ring_slots = ("Ring1",) if use_bereks_grip else ("Ring1", "Ring2")
+            base_other = [it for sl, it in by_slot.items() if sl not in rebuilt_ring_slots]
             g_oth = v2.aggregate_gear(base_other, giants_blood=False, weapon_attr_red_pct=20.0)["global"]
             need_ch_rings = max(0.0, target_chaos - g_oth.get("chaos_res", 0.0))
-            max_2suf_ch = 38.0 if t == "early" else (46.0 if t == "mid" else 50.0)
-            r1_base = "Amethyst Ring" if need_ch_rings > max_2suf_ch + 1e-6 else "Prismatic Ring"
-            r2_base = "Amethyst Ring" if need_ch_rings > max_2suf_ch + 11.0 + 1e-6 else "Prismatic Ring"
+            if use_bereks_grip:
+                max_1suf_ch = 19.0 if t == "early" else (23.0 if t == "mid" else 25.0)
+                r1_base = "Amethyst Ring" if need_ch_rings > max_1suf_ch + 1e-6 else "Prismatic Ring"
+                r2_base = ""
+            else:
+                max_2suf_ch = 38.0 if t == "early" else (46.0 if t == "mid" else 50.0)
+                r1_base = "Amethyst Ring" if need_ch_rings > max_2suf_ch + 1e-6 else "Prismatic Ring"
+                r2_base = "Amethyst Ring" if need_ch_rings > max_2suf_ch + 11.0 + 1e-6 else "Prismatic Ring"
             f_def = (
                 target_ele
                 - g_oth.get("fire_res", 0.0)
@@ -1173,7 +1225,10 @@ def build_maa_architecture_items(
                 if spec.sword_base != "Hungering Longsword" and g_oth.get("phys_life_leech", 0.0) < leech_floor:
                     r1_s.append(("of the Locust", (6.9,)) if t != "chase" else ("of the Remora", (7.8,)))
             else:
-                r2_s.append(("of the Parched", (5.6,)))
+                if use_bereks_grip:
+                    r1_s.append(("of the Parched", (5.6,)))
+                else:
+                    r2_s.append(("of the Parched", (5.6,)))
                 if spec.sword_base != "Hungering Longsword" and g_oth.get("phys_life_leech", 0.0) < 5.0:
                     r1_s.append(("of the Locust", (6.5,)))
 
@@ -1233,7 +1288,7 @@ def build_maa_architecture_items(
             used2: set[str] = set()
             t1_used1 = any(nm == "of the Remora" for nm, _ in r1_s)
             t1_used2 = False
-            while len(r1_s) < 3 or len(r2_s) < 3:
+            while len(r1_s) < 3 or ((not use_bereks_grip) and len(r2_s) < 3):
                 if len(r1_s) < 3:
                     nm, vl, df, dc, dl, dch = _pick_res_suf(used1, allow_t1=(not t1_used1))
                     if nm == "of Bameth":
@@ -1243,7 +1298,7 @@ def build_maa_architecture_items(
                     c_def -= dc
                     l_def -= dl
                     ch_def -= dch
-                if len(r2_s) < 3:
+                if (not use_bereks_grip) and len(r2_s) < 3:
                     nm, vl, df, dc, dl, dch = _pick_res_suf(used2, allow_t1=(not t1_used2))
                     if nm == "of Bameth":
                         t1_used2 = True
@@ -1257,16 +1312,22 @@ def build_maa_architecture_items(
                 by_slot["Ring1"] = v2.build_rare(
                     "Ring1", "Bloodband", r1_base, "Rings", [*r1_p, *r1_s], quality=0, tier=t
                 )
-                by_slot["Ring2"] = v2.build_rare(
-                    "Ring2", "Stormforge Band", r2_base, "Rings", [*r2_p, *r2_s], quality=0, tier=t
-                )
+                if not use_bereks_grip:
+                    by_slot["Ring2"] = v2.build_rare(
+                        "Ring2", "Stormforge Band", r2_base, "Rings", [*r2_p, *r2_s], quality=0, tier=t
+                    )
             except ValueError:
                 by_slot["Ring1"], by_slot["Ring2"] = r1_old, r2_old
 
         # Step C: If still short on any Ele Res (e.g., Ryslatha's Coil or Chase crit_speed Mageblood dropped Belt Res!),
-        # swap individual armour runes on Gloves1 / Boots1 / BodyArmour1 (paying the real -Life / -MS opportunity cost)!
+        # swap individual armour runes — only protecting Boots1 when Farrul's Rune of the Chase was explicitly requested.
         rf, rc, rl, rch = _res_totals()
-        for slot_k in ("Gloves1", "Boots1", "BodyArmour1", "Helm1"):
+        step_c_slots = (
+            ("Gloves1", "BodyArmour1", "Helm1", "Boots1")
+            if spec.boots_rune == "Farrul's Rune of the Chase"
+            else ("Gloves1", "Boots1", "BodyArmour1", "Helm1")
+        )
+        for slot_k in step_c_slots:
             cur_it = by_slot[slot_k]
             if not cur_it.augments:
                 continue

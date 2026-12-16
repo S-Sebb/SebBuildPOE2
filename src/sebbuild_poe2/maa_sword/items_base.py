@@ -99,6 +99,17 @@ BASES: dict[str, BaseItemDef] = {
         base_aps=1.15,
         implicit_lines=("Skills used while Readied have 22% increased Area of Effect",),
     ),
+    # Verified Priority-1 PoE2 1.0 Two-Stone Ring base (Berek's Grip, `ModItemExclusive.lua:2044`, `poe2db.tw/us/Bereks_Grip`)
+    "Two-Stone Ring": BaseItemDef(
+        "Two-Stone Ring",
+        "Rings",
+        42,
+        0,
+        0,
+        0,
+        implicit_lines=("+14% to Cold and Lightning Resistances",),
+        implicit_effects={"cold_res": 14.0, "light_res": 14.0},
+    ),
     "Claymore": BaseItemDef(
         "Claymore",
         "Two Hand Swords",
@@ -584,6 +595,21 @@ def _parse_single_line_into_effects(
         return
     if s == "Grants Skill: Level 9 Flamewalker":
         glob["has_flamewalker"] = 1.0
+        return
+    if m := re.fullmatch(r"\+(\d+) to Dexterity and Intelligence", s):
+        v = float(m.group(1))
+        glob["dex"] = glob.get("dex", 0.0) + v
+        glob["int"] = glob.get("int", 0.0) + v
+        return
+    if m := re.fullmatch(r"\+(\d+)% to Cold and Lightning Resistances", s):
+        v = float(m.group(1))
+        glob["cold_res"] = glob.get("cold_res", 0.0) + v
+        glob["light_res"] = glob.get("light_res", 0.0) + v
+        return
+    if re.fullmatch(r"Hits against you have (\d+)% reduced Critical Hit Chance while you are Chilled", s):
+        return
+    if s == "Wind Skills which can be boosted by Elemental Ground Surfaces count as being boosted by Shocked Ground":
+        glob["wind_shocked_ground"] = 1.0
         return
     im.parse_mod_line(s, is_weapon, is_armour, loc, glob)
 
@@ -1290,6 +1316,12 @@ def _augment_global_from_special_lines(active_items: Sequence[LiteralItem], glob
                 m_pdr := re.fullmatch(r"(\d+(?:\.\d+)?)% additional Physical Damage Reduction", ln_s)
             ):
                 glob["phys_dr_pct"] = glob.get("phys_dr_pct", 0.0) + float(m_pdr.group(1))
+            if (
+                "wind_shocked_ground" not in it.computed_global
+                and ln_s
+                == "Wind Skills which can be boosted by Elemental Ground Surfaces count as being boosted by Shocked Ground"
+            ):
+                glob["wind_shocked_ground"] = 1.0
 
 
 def aggregate_gear(items: list[LiteralItem], giants_blood: bool = True, weapon_attr_red_pct: float = 0.0) -> dict:

@@ -93,7 +93,10 @@ GEM_INFO: dict[str, dict] = {
 
 
 def _stage_level_caps(snum: int) -> dict[str, int]:
-    caps: dict[str, int] = {"Sniper's Mark": {4: 8, 5: 9, 6: 10}.get(snum, 12)}
+    caps: dict[str, int] = {
+        "Sniper's Mark": {4: 8, 5: 9, 6: 10}.get(snum, 12),
+        "Blade Conduit": 9,
+    }
     if snum == 2:
         caps["Infernal Cry"] = 7
     if snum == 9:
@@ -122,6 +125,8 @@ def _stage_gem_quality(snum: int, sk_name: str) -> int:
     """Single-source-of-truth exported gem quality (shared by PoB2 XML export and economy ledger)."""
     if snum < 7:
         return 0
+    if sk_name == "Blade Conduit":
+        return 0  # Lv9 Blade Conduit utility: 4.29s CD w/ CDR II (< WC cycle); 0Q saves Gemcutter's Prisms
     if snum == 8 and sk_name in ("Rending Dash", "Infernal Cry"):
         return 0  # Mid (6 Div target): save Gemcutter's Prisms on utility gems with 0 DPS/EHP loss
     return 20
@@ -1451,7 +1456,7 @@ def stage_skill_bar(
             (
                 "Worldcutter",
                 ["Burgeon II", "Combo Finisher II", "Heavy Swing", "Efficiency II"],
-                "<orange>{打王終結技（4 輔助）：}旋風斬疊 8 連擊 → 沙塵斬 → 煉獄戰吼 → 狙擊者印記 → 滅世天切。",
+                "<orange>{打王終結技（4 輔助）：}狙擊者印記 → 旋風斬疊 8 連擊 → 沙塵斬 → 煉獄戰吼 → 滅世天切。",
             ),
             (
                 "Cyclone",
@@ -1559,18 +1564,25 @@ def stage_skill_bar(
             hob_sups_e.append("Vitality I")
         if use_clar1_e:
             hob_sups_e.append("Clarity I")
+        hob_spirit = 30 + sum(GEM_INFO[s]["add_res"] for s in hob_sups_e)
         rot_flags_e = (end_result.get("manual_actions", {}).get("rotation_flags", {})) if end_result is not None else {}
         use_bb_e = bool(rot_flags_e.get("use_bloodied_blade", True))
         use_ss_e = bool(rot_flags_e.get("use_sand_scour", True))
         use_sm_e = bool(rot_flags_e.get("use_smark", True))
         use_sb_e = bool(rot_flags_e.get("use_sandblast", True))
         use_ic_e = bool(rot_flags_e.get("use_icry", True))
+        use_bc_e = bool(rot_flags_e.get("use_blade_conduit", False))
+        e_bc = list(
+            ss_map.get("Blade Conduit")
+            or (end_result.get("bc_supports") if end_result else None)
+            or ["Cooldown Recovery II", "Rapid Attacks II", "Efficiency II"]
+        )
         use_wb_e = ("War Banner" in act_sp_e) if act_sp_e else bool(rot_flags_e.get("use_war_banner", True))
         bar_e: list[tuple[str, list[str], str]] = [
             (
                 "Worldcutter",
                 e_wc,
-                "<orange>{打王終結技（5 輔助）：}依終局前期裝備與續航最佳化之 5 輔助組合；王戰與旋風斬同鎖套裝 II 保 8 連擊。",
+                f"<orange>{{打王終結技（{len(e_wc)} 輔助）：}}依終局前期裝備與續航最佳化之 {len(e_wc)} 輔助組合；王戰與旋風斬同鎖套裝 II 保 8 連擊。",
             ),
             (
                 "Cyclone",
@@ -1612,6 +1624,14 @@ def stage_skill_bar(
                     "<orange>{打王賦能：}冷卻好即施放，穩定賦能滅世天切並補充額外火焰傷害。",
                 )
             )
+        if use_bc_e:
+            bar_e.append(
+                (
+                    "Blade Conduit",
+                    e_bc,
+                    "<rgb(110, 195, 255)>{9 等感電地面（兩套皆開）：}無條件在腳下製造 3 公尺感電地面，讓旋風斬獲得 +50% 額外閃電傷害並感電頭目（承受 +20% 傷害）。",
+                )
+            )
         if use_sb_e:
             bar_e.append(
                 (
@@ -1632,7 +1652,7 @@ def stage_skill_bar(
             (
                 "Herald of Blood",
                 hob_sups_e,
-                "<orange>{30 精魂（20% 品質 19% 失血爆炸）：}清怪補刀並常駐提升流血幅度，不會自我連鎖。",
+                f"<orange>{{{hob_spirit} 精魂（含輔助）：}}清怪補刀並常駐提升流血幅度，不會自我連鎖。",
             )
         )
         if use_wb_e:
@@ -1668,9 +1688,14 @@ def stage_skill_bar(
         wc_sups = list(
             ss_map.get("Worldcutter") or ["Combo Finisher II", "Burgeon II", "Close Combat II", "Heavy Swing", "Heft"]
         )
-        wc_note = (
-            "<orange>{打王終結技（5 輔助，0 傳承輔助）：}血之代價開啟祭血術後改用最佳化 5 輔助放大物傷並觸發惡意穿刺。"
-        )
+        gs_m = (end_result.get("gear_spec") or {}) if end_result is not None else {}
+        if gs_m.get("helm_mode") == "blood_price":
+            bm_src_zh = "血之代價開啟祭血術後"
+        elif gs_m.get("sustain_mode") == "passive_bm":
+            bm_src_zh = "天賦點出祭血術後"
+        else:
+            bm_src_zh = "依終局中期續航最佳化"
+        wc_note = f"<orange>{{打王終結技（{len(wc_sups)} 輔助，0 傳承輔助）：}}{bm_src_zh}改用最佳化 {len(wc_sups)} 輔助放大物傷並觸發惡意穿刺。"
     elif stage_num == 9:
         wc_sups = list(
             ss_map.get("Worldcutter")
@@ -1737,6 +1762,12 @@ def stage_skill_bar(
     use_sm = bool(rot_flags.get("use_smark", True))
     use_sb = bool(rot_flags.get("use_sandblast", True))
     use_ic = bool(rot_flags.get("use_icry", True))
+    use_bc = bool(rot_flags.get("use_blade_conduit", False))
+    bc_sups = list(
+        ss_map.get("Blade Conduit")
+        or (end_result.get("bc_supports") if end_result else None)
+        or ["Cooldown Recovery II", "Rapid Attacks II", "Prolonged Duration II"]
+    )
     use_wb = ("War Banner" in act_sp_gems) if act_sp_gems else bool(rot_flags.get("use_war_banner", True))
     bar_out: list[tuple[str, list[str], str]] = [
         ("Worldcutter", wc_sups, wc_note),
@@ -1762,7 +1793,8 @@ def stage_skill_bar(
             (
                 "Sand Scour",
                 ss_sups,
-                "<rgb(110, 195, 255)>{沙戮姿態（3 個沙盤，20% 品質 +30% 暈眩）：}滅世天切蓄力前施放，延長沙暴衝擊。",
+                "<rgb(110, 195, 255)>{沙戮姿態（3 個沙盤，20% 品質 +30% 暈眩）：}滅世天切蓄力前施放"
+                + ("，延長沙暴衝擊。" if use_sb else "。"),
             )
         )
     bar_out.append(
@@ -1779,6 +1811,14 @@ def stage_skill_bar(
                 icry_sups,
                 "<orange>{打王賦能：}冷卻好即施放，穩定賦能滅世天切並提供額外火焰傷害"
                 + ("，串「狂怒戰吼」額外補充盛怒。" if "Raging Cry" in icry_sups else "。"),
+            )
+        )
+    if use_bc:
+        bar_out.append(
+            (
+                "Blade Conduit",
+                bc_sups,
+                "<rgb(110, 195, 255)>{9 等感電地面（兩套皆開）：}無條件在腳下製造 3 公尺感電地面，讓旋風斬獲得 +50% 額外閃電傷害並感電頭目（承受 +20% 傷害）。",
             )
         )
     if use_sb:
@@ -1952,6 +1992,7 @@ ZH_BASE_MAP = {
     "Ultimate Mana Flask": "終極魔力藥劑",
     "Utility Belt": "實用腰帶",
     "Vaal Cuirass": "瓦爾胸甲",
+    "Two-Stone Ring": "雙玉戒指",
     "Vaal Greaves": "瓦爾脛甲",
     "Vaal Mitts": "瓦爾長手套",
     "Vampiric Longsword": "吸血長劍",
@@ -1964,6 +2005,7 @@ ZH_UNIQUE_MAP = {
     "Atziri's Step": "阿茲里的金履",
     "Beacon of Azis": "阿齊茲的燈塔",
     "Belly of the Beast": "巨獸之腹",
+    "Berek's Grip": "貝雷克的冰與雷之曲",
     "Blood Price": "血之代價",
     "Cloak of Flame": "烈炎之袍",
     "Constricting Command": "束縛指令",
@@ -2513,6 +2555,16 @@ def translate_mod_zh(line: str) -> str:
             r"^Legacy of Diamond \(x2, 1\.4x\): ([0-9.]+)% increased Critical Hit Chance$",
             r"魔遺（雙鑽石 1.4x）：暴擊率提高 \1%",
         ),
+        (r"^\+(\d+) to Dexterity and Intelligence$", r"敏捷與智慧 +\1"),
+        (r"^\+(\d+)% to Cold and Lightning Resistances$", r"冰冷與閃電抗性 +\1%"),
+        (
+            r"^Hits against you have (\d+)% reduced Critical Hit Chance while you are Chilled$",
+            r"你處於冰緩狀態時，對你的擊中暴擊率降低 \1%",
+        ),
+        (
+            r"^Wind Skills which can be boosted by Elemental Ground Surfaces count as being boosted by Shocked Ground$",
+            r"可受元素地面強化的風屬性技能視為受到感電地面強化",
+        ),
         (r"^(\d+)% reduced Charm Charges used$", r"減少 \1% 護符充能使用"),
         (
             r"^All Mage's Legacies have (\d+)% increased effect per duplicate Mage's Legacy you have$",
@@ -2847,12 +2899,14 @@ _MAA_SKILL_ZH = {
     "War Banner": "戰爭之旗",
     "Berserk": "狂戰",
     "Sniper's Mark": "狙擊者印記",
+    "Blade Conduit": "雷刃聚導",
 }
 _MAA_SKILL_WS_BINDING = {
     "Rending Dash": ("I", "<green>{【套裝 I】}", frozenset({1})),
     "Sword Slash": ("II", "<orange>{【套裝 II】}", frozenset({1, 2})),
     "Worldcutter": ("II", "<orange>{【套裝 II】}", frozenset({2})),
     "Cyclone": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Blade Conduit": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Bloodied Blade": ("II", "<orange>{【套裝 II】}", frozenset({2})),
     "Sand Scour": ("II", "<orange>{【套裝 II】}", frozenset({2})),
     "Infernal Cry": ("II", "<orange>{【套裝 II】}", frozenset({2})),
@@ -3204,6 +3258,146 @@ def _build_stage_build_doc(
     )
 
 
+def _build_stage_guide_zh(
+    snum: int,
+    sbar: list[tuple[str, list[str], str]],
+    end_r: dict | None,
+    *,
+    karui_act4_zh: str = "",
+) -> str:
+    """Generate stage `.build` guide text strictly from actual exported skills, spirit reservations, gear, and causal action order."""
+    exported = {sk for sk, _sups, _note in sbar}
+    sup_by_sk = {sk: list(sups) for sk, sups, _note in sbar}
+    lines: list[str] = []
+
+    if snum <= 6:
+        if snum == 1:
+            lines.append("<green>{清怪：}按住浴血之刃 → 充能斬。")
+            boss_steps = [
+                zh
+                for en, zh in (("War Banner", "戰爭之旗"), ("Charged Slash", "充能斬"), ("Perforate", "裂地刺穿"))
+                if en in exported
+            ]
+            if boss_steps:
+                lines.append(f"<orange>{{打王：}}{' → '.join(boss_steps)}。")
+            return "\n".join(lines)
+        if snum == 2:
+            lines.append("<rgb(255, 220, 110)>{任務選擇：}卡巴拉部落聖物。")
+            lines.append("<green>{清怪：}風切突刺移動＋按住旋風斬＋鮮血之捷（零繁瑣前置）。")
+            return "\n".join(lines)
+        if snum == 3:
+            lines.append("<rgb(255, 220, 110)>{任務選擇：}岩石之劇毒藥水。")
+            lines.append("<orange>{打王：}41 等換滅世天切。")
+            return "\n".join(lines)
+        if snum == 4:
+            lines.append(f"<rgb(255, 220, 110)>{{任務選擇：}}{karui_act4_zh}｜三抗刺青 +5%｜正義女神。")
+            return "\n".join(lines)
+        if snum == 5:
+            lines.append("<rgb(255, 220, 110)>{任務選擇：}神秘藥罈（+5% 生命）｜寶石殼顱骨（+40 精魂）。")
+            return "\n".join(lines)
+        # Act 6: generate strictly from exported sbar in causal order
+        lines.append("<green>{清怪：}風切突刺移動＋按住旋風斬＋鮮血之捷。")
+        a6_steps: list[str] = []
+        if "Sniper's Mark" in exported:
+            a6_steps.append("狙擊者印記")
+        if "Cyclone" in exported:
+            a6_steps.append("旋風斬疊 8 連擊")
+        if "Bloodied Blade" in exported:
+            a6_steps.append("浴血之刃")
+        if "Sand Scour" in exported:
+            a6_steps.append("沙塵斬")
+        if "Infernal Cry" in exported:
+            a6_steps.append("煉獄戰吼")
+        if "War Banner" in exported:
+            a6_steps.append("戰爭之旗")
+        if "Sandblast" in exported:
+            a6_steps.append("沙暴衝擊")
+        if "Worldcutter" in exported:
+            a6_steps.append("滅世天切")
+        if a6_steps:
+            lines.append(f"<orange>{{打王：}}{' → '.join(a6_steps)}。")
+        return "\n".join(lines)
+
+    # Endgame stages 7-10: 100% derived from actual exported skills, spirit reservations, gear, and causal opener order
+    gs = (end_r or {}).get("gear_spec") or {}
+    clr_ws1 = bool((end_r or {}).get("clear_cyclone_ws1", False))
+    has_bereks = str(gs.get("ring2_mode") or "") == "bereks_grip"
+    has_bp = str(gs.get("helm_mode") or "") == "blood_price"
+    sustain_mode = str(gs.get("sustain_mode") or "")
+
+    if snum == 7 and karui_act4_zh:
+        lines.append(
+            f"<rgb(255, 220, 110)>{{任務選擇：}}{karui_act4_zh}（終局基礎全元素抗性懲罰 -60%，計入主線任務與三抗刺青 +15% 後淨值 -45%）。"
+        )
+
+    sp_zh_names = {
+        "Herald of Blood": "鮮血之捷",
+        "War Banner": "戰爭之旗",
+        "Berserk": "狂戰",
+        "Herald of Ash": "灰燼之捷",
+    }
+    sp_sup_zh = {
+        "Vitality II": "活力 II",
+        "Vitality I": "活力 I",
+        "Clarity I": "清晰 I",
+        "Precision I": "精準 I",
+    }
+    sp_parts: list[str] = []
+    for sp_en in ("Herald of Blood", "War Banner", "Berserk", "Herald of Ash"):
+        if sp_en in exported:
+            extra_s = [sp_sup_zh[x] for x in sup_by_sk.get(sp_en, ()) if x in sp_sup_zh]
+            sp_parts.append(f"{sp_zh_names[sp_en]}（{'＋'.join(extra_s)}）" if extra_s else sp_zh_names[sp_en])
+    sp_info = (end_r or {}).get("spirit") or {}
+    sp_used = sp_info.get("used")
+    sp_tot = sp_info.get("total")
+    if sp_parts:
+        sp_tag = f"（{sp_used}/{sp_tot} 精魂）" if (sp_used is not None and sp_tot is not None) else ""
+        lines.append(f"<rgb(110, 195, 255)>{{精魂配置{sp_tag}：}}{'＋'.join(sp_parts)}。")
+
+    ws_tag = "武器組 I " if clr_ws1 else ""
+    if has_bereks:
+        lines.append(
+            f"<green>{{清怪：}}{ws_tag}按住旋風斬＋風切突刺（單鍵清圖；貝雷克的冰與雷之曲常駐提供感電地面強化，零額外按鍵）。"
+        )
+    elif "Blade Conduit" in exported:
+        lines.append(
+            f"<green>{{清怪：}}{ws_tag}按住旋風斬，趕路用風切突刺。移動清圖時不必停下施放雷刃聚導。"
+            "遇到耐打、能原地纏鬥的怪群，再多按一次 9 等雷刃聚導，留在 3 公尺感電地面上強化旋風斬。"
+        )
+    else:
+        lines.append(f"<green>{{清怪：}}{ws_tag}按住旋風斬＋風切突刺（單鍵清圖）。")
+
+    # Causal boss rotation matching engine.py (0 starting Frenzy Charges -> Sniper's Mark BEFORE Cyclone BEFORE Stance!)
+    boss_steps: list[str] = []
+    if "Blade Conduit" in exported:
+        boss_steps.append("9 等雷刃聚導（製造 3 公尺感電地面）")
+    if "Sniper's Mark" in exported:
+        boss_steps.append("狙擊者印記（冷開局先掛印記，旋風斬暴擊回滿 3 顆狂怒球）")
+    boss_steps.append("旋風斬疊 8 連擊（武器組 II 鎖定）" if clr_ws1 else "旋風斬疊 8 連擊")
+    if "Sand Scour" in exported:
+        boss_steps.append("沙塵斬（消耗狂怒球進沙戮姿態）")
+    if "Infernal Cry" in exported:
+        boss_steps.append("煉獄戰吼（賦能滅世天切）")
+    if "War Banner" in exported:
+        boss_steps.append("戰爭之旗（滿 100 榮耀插旗）")
+    if "Worldcutter" in exported:
+        boss_steps.append("滅世天切蓄滿釋放")
+    lines.append(f"<orange>{{打王：}}{' → '.join(boss_steps)}。")
+    if "Sandblast" in exported:
+        lines.append("起手不用等榮耀。後續循環滿 100 榮耀時再施放沙暴衝擊。")
+    if "Bloodied Blade" in exported:
+        lines.append("後續循環有狂怒球時，先用浴血之刃進入血腥姿態，再用旋風斬。")
+
+    if snum == 8:
+        if has_bp:
+            lines.append("<rgb(255, 220, 110)>{裝備核心：}血之代價開啟祭血術，穩定維持 8 連擊滅世天切。")
+        elif sustain_mode == "passive_bm":
+            lines.append(
+                "<rgb(255, 220, 110)>{裝備核心：}天賦點出祭血術搭配稀有暴擊頭，零魔力壓力穩定維持 8 連擊滅世天切。"
+            )
+    return "\n".join(lines)
+
+
 def export_endgame_stage_with_jewels(
     stage_num: int,
     sim_result: dict,
@@ -3414,10 +3608,7 @@ def export_endgame_stage_with_jewels(
         ),
         karui_lesson=str(sim_result.get("karui_lesson") or "kaom"),
     )
-    guide_txt = (
-        "<green>{清怪：}風切突刺 → 每 6 秒補浴血之刃 → 旋風斬＋鮮血之捷。\n"
-        "<orange>{打王：}浴血之刃 → 旋風斬疊 8 連擊 → 沙塵斬 → 煉獄戰吼 → 狙擊者印記 → 滅世天切蓄滿釋放。"
-    )
+    guide_txt = _build_stage_guide_zh(stage_num, sbar, sim_result)
     doc = _build_stage_build_doc(
         snum=stage_num,
         sname=sname,
@@ -3897,6 +4088,7 @@ def sync_endgame_with_monotonic_travel(
             heralds=heralds_t,
             use_her_decl=False,
             use_icry=bool(rot_f.get("use_icry", True)),
+            use_blade_conduit=bool(rot_f.get("use_blade_conduit", False)),
             use_sandblast=bool(rot_f.get("use_sandblast", True)),
             use_bloodied_blade=bool(rot_f.get("use_bloodied_blade", True)),
             use_sand_scour=bool(rot_f.get("use_sand_scour", True)),
@@ -3914,6 +4106,7 @@ def sync_endgame_with_monotonic_travel(
             wb_supports=tuple(ss["War Banner"]) if ss.get("War Banner") else None,
             cyc_supports=tuple(ss.get("Cyclone") or raw_t.get("cyc_supports") or ()) or None,
             icry_supports=tuple(ss.get("Infernal Cry") or raw_t.get("icry_supports") or ()) or None,
+            bc_supports=tuple(ss.get("Blade Conduit") or raw_t.get("bc_supports") or ()) or None,
             rd_supports=tuple(raw_t.get("rd_supports") or ()) or None,
             gear_profile=str(raw_t.get("arch_id") or ""),
         )
@@ -3928,6 +4121,7 @@ def sync_endgame_with_monotonic_travel(
             "formative_years",
             "cyc_supports",
             "icry_supports",
+            "bc_supports",
             "rd_supports",
             "search_evidence",
             "jewel_family_best_scores",
@@ -4526,7 +4720,7 @@ def main() -> None:
                 "travel_allocs": ws1_tmap,
                 "sbar": sbar,
                 "gear_list": gear_list,
-                "guide_txt": guide_txt,
+                "guide_txt": _build_stage_guide_zh(snum, sbar, end_r, karui_act4_zh=karui_act4_zh),
                 "attrs": (ts, td, ti),
                 "sp_used": sp_used,
                 "sp_cap": eff_sp_cap,

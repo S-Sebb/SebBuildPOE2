@@ -462,6 +462,23 @@ BLOODIED_BLADE_MANA, BLOODIED_BLADE_STRIKE_PCT, BLOODIED_BLADE_EXPL_PCT = parse_
 GLADIATORS_PROWESS_MANA = parse_gladiators_prowess_mana()
 ICRY_TBL = v2sim.ICRY_TBL
 
+# Priority-1 GGPK / PoE2DB 1.0 Blade Conduit table (`data/poe2db_1.0/Blade_Conduit.txt:90-173`, `act_str.lua:22061-22072`):
+# Requires 1H or 2H Sword; 6.00s CD, 65% base AS, 100% Phys->Lightning, unconditional 3m Shocked Ground (4.0s base).
+BLADE_CONDUIT_FULL: dict[int, dict[str, float]] = {
+    9: {"mana": 48.0, "ad_pct": 219.0},
+    10: {"mana": 53.0, "ad_pct": 230.0},
+    11: {"mana": 58.0, "ad_pct": 241.0},
+    12: {"mana": 64.0, "ad_pct": 253.0},
+    13: {"mana": 70.0, "ad_pct": 266.0},
+    14: {"mana": 76.0, "ad_pct": 279.0},
+    15: {"mana": 83.0, "ad_pct": 293.0},
+    16: {"mana": 90.0, "ad_pct": 308.0},
+    17: {"mana": 98.0, "ad_pct": 323.0},
+    18: {"mana": 106.0, "ad_pct": 339.0},
+    19: {"mana": 115.0, "ad_pct": 356.0},
+    20: {"mana": 124.0, "ad_pct": 374.0},
+}
+
 
 def parse_v3_passive_stats(
     node_ids: Sequence[str],
@@ -546,6 +563,10 @@ class V3Blueprint:
     use_bloodied_blade: bool = True
     use_sand_scour: bool = True
     use_smark: bool = True
+    use_blade_conduit: bool = False
+    bc_supports: tuple[str, ...] | None = None
+    bc_level: int = 9
+    bc_quality: int = 0
 
 
 def get_v3_blueprints() -> list[V3Blueprint]:
@@ -1123,7 +1144,7 @@ def run_wc_resource_sim(
         p_e = ev_emp[ev_i]
         cr_ev = cyc_recs[ev_ci]
         ev_spend = float(event_cost_override[ev_i]) if use_cost_override else (ev_v * cost_scale)
-        if ev_k in ("cost_bb", "cost_icry", "cost_smark", "cost_wc", "cost_sb"):
+        if ev_k in ("cost_bb", "cost_icry", "cost_smark", "cost_wc", "cost_sb", "cost_bc"):
             if ev_spend > 1e-12:
                 ledger.spend(ev_t, ev_spend)
                 if ledger.cur < best_min_pool:
@@ -1816,6 +1837,17 @@ def _compute_stage_attr_requirements(
         entries.append(("Rending Dash", std_gem_lv, rd_sups))
     if bp.use_icry:
         entries.append(("Infernal Cry", std_gem_lv, icry_sups))
+    if bp.use_blade_conduit:
+        bc_sups = (
+            tuple(bp.bc_supports)
+            if bp.bc_supports is not None
+            else (
+                ("Cooldown Recovery II", "Rapid Attacks II", "Prolonged Duration II")
+                if has_bm
+                else ("Cooldown Recovery II", "Rapid Attacks II", "Efficiency II")
+            )
+        )
+        entries.append(("Blade Conduit", int(bp.bc_level), bc_sups))
     if want_wb_req:
         entries.append(("War Banner", std_gem_lv, wb_sups))
     want_berserk_req = (
@@ -3235,8 +3267,11 @@ def simulate_v3_build_tier(
         is_channelling: bool = False,
         extra_fire_bonus: float = 0.0,
         extra_cold_bonus: float = 0.0,
+        extra_light_bonus: float = 0.0,
         cold_light_more_mult: float = 1.0,
         fire_light_more_mult: float = 1.0,
+        fire_cold_more_mult: float = 1.0,
+        phys_to_light_conv: float = 0.0,
         no_ele_chaos: bool = False,
         extra_inc_cdb: float = 0.0,
         crit_chance_more_mult: float = 1.0,
@@ -3273,7 +3308,7 @@ def simulate_v3_build_tier(
             "physical": extra_phys_bonus / 100.0,
             "cold": (ex_cold_base + extra_cold_bonus) / 100.0,
             "fire": (ex_fire_base + extra_fire_bonus + (icry_extra_fire if is_empowered else 0.0)) / 100.0,
-            "lightning": ex_light_base / 100.0,
+            "lightning": (ex_light_base + extra_light_bonus) / 100.0,
             "chaos": ex_chaos_base / 100.0,
         }
         gain_from_type = {
@@ -3320,8 +3355,8 @@ def simulate_v3_build_tier(
         eff_more = more_mult * fc_dmg_m
         more_by_type = {
             "physical": phys_more_mult,
-            "cold": 0.0 if no_ele_chaos else (ele_more_mult * cold_light_more_mult),
-            "fire": 0.0 if no_ele_chaos else (ele_more_mult * fire_light_more_mult),
+            "cold": 0.0 if no_ele_chaos else (ele_more_mult * cold_light_more_mult * fire_cold_more_mult),
+            "fire": 0.0 if no_ele_chaos else (ele_more_mult * fire_light_more_mult * fire_cold_more_mult),
             "lightning": 0.0
             if no_ele_chaos
             else (light_lucky_m * ele_more_mult * cold_light_more_mult * fire_light_more_mult),
@@ -3331,9 +3366,11 @@ def simulate_v3_build_tier(
         rys_max_m = 1.0 + gg.get("ryslatha_more_max_phys", 0.0) / 100.0
         rys_min_m = max(0.05, 1.0 - gg.get("ryslatha_less_min_phys", 0.0) / 100.0)
         p_max_m = (1.30 if heft_max_phys else 1.0) * rys_max_m
+        skill_conv_map = {"physical": {"lightning": phys_to_light_conv}} if phys_to_light_conv > 1e-9 else None
         pipe = M.resolve_damage_pipeline(
             base_min_map,
             base_max_map,
+            skill_conv=skill_conv_map,
             global_conv=global_conv,
             gain_from_type=gain_from_type,
             gain_from_all=gain_from_all,
@@ -3842,6 +3879,7 @@ def simulate_v3_build_tier(
         cyc_has_mob = "Mobility" in cyc_s
         cyc_has_fire_att = "Fire Attunement" in cyc_s
         cyc_has_cold_att = "Cold Attunement" in cyc_s
+        cyc_has_light_att = "Lightning Attunement" in cyc_s
         cyc_has_ele_arm2 = "Elemental Armament II" in cyc_s
         cyc_has_cc2 = "Close Combat II" in cyc_s
         cyc_has_brut2 = "Brutality II" in cyc_s
@@ -3874,6 +3912,7 @@ def simulate_v3_build_tier(
         cyc_has_mob = False
         cyc_has_fire_att = False
         cyc_has_cold_att = False
+        cyc_has_light_att = False
         cyc_has_ele_arm2 = False
         cyc_has_cc2 = False
         cyc_has_brut2 = False
@@ -3890,14 +3929,45 @@ def simulate_v3_build_tier(
     cyc_as_sup_add = 20.0 if cyc_has_rapid else 0.0
     cyc_extra_fire_sup = 25.0 if cyc_has_fire_att else 0.0
     cyc_extra_cold_sup = 25.0 if cyc_has_cold_att else 0.0
+    cyc_extra_light_sup = 25.0 if cyc_has_light_att else 0.0
     cyc_cold_light_more = 0.50 if cyc_has_fire_att else 1.0
     cyc_fire_light_more = 0.50 if cyc_has_cold_att else 1.0
+    cyc_fire_cold_more = 0.50 if cyc_has_light_att else 1.0
     cyc_extra_phys_sup = 30.0 if cyc_has_brut2 else 0.0
     cyc_phys_more_sup = 1.30 if cyc_has_pure_brut else 1.0
     cyc_ele_more_sup = (0.50 if cyc_has_brut2 else 1.0) * (1.25 if cyc_has_ele_arm2 else 1.0)
     cyc_no_ele_chaos = cyc_has_pure_brut
     # Close Combat II on map packs: average distance across spin radius (1.0 + 0.30*clamp((3.5 - d)/2.5) at ~2.0m pack mean -> 1.18x)
     cyc_clear_cc2_more = (1.0 + 0.30 * max(0.0, min(1.0, (3.5 - 2.0) / 2.5))) if cyc_has_cc2 else 1.0
+
+    # Blade Conduit (Lv9 default: 48 Mana/Life, 6.00s CD, 65% base AS, 3m unconditional Shocked Ground lasting 4.0s)
+    has_bereks_grip = gg.get("wind_shocked_ground", 0.0) > 0.0
+    bc_lv = max(9, min(20, int(bp.bc_level)))
+    bc_q = max(0, min(20, int(bp.bc_quality)))
+    if bp.bc_supports is not None:
+        _assert_support_categories_legal("Blade Conduit", bp.bc_supports)
+        bc_s = set(bp.bc_supports)
+    else:
+        bc_s = (
+            {"Cooldown Recovery II", "Rapid Attacks II", "Prolonged Duration II"}
+            if has_blood_magic
+            else {"Cooldown Recovery II", "Rapid Attacks II", "Efficiency II"}
+        )
+    bc_has_cdr2 = "Cooldown Recovery II" in bc_s
+    bc_has_rapid = "Rapid Attacks II" in bc_s
+    bc_has_pd2 = "Prolonged Duration II" in bc_s
+    bc_has_pd1 = "Prolonged Duration I" in bc_s
+    bc_has_mob = "Mobility" in bc_s
+    bc_has_mag2 = "Magnified Area II" in bc_s
+    bc_eff2_more = 0.60 if "Efficiency II" in bc_s else 1.0
+    bc_cost_m = (
+        (1.30 if bc_has_cdr2 else 1.0) * (1.20 if (bc_has_pd2 or bc_has_pd1) else 1.0) * (1.30 if bc_has_mag2 else 1.0)
+    )
+    bc_as_add = 20.0 if bc_has_rapid else 0.0
+    bc_dur_more = 1.35 if bc_has_pd2 else (1.25 if bc_has_pd1 else 1.0)
+    bc_cdr_inc = (40.0 if bc_has_cdr2 else 0.0) + float(bc_q)
+    bc_cd_s = 6.0 / max(0.5, 1.0 + (bc_cdr_inc + tst["inc_cdr"] + asc_small["inc_cdr"]) / 100.0)
+    bc_ground_dur_s = 4.0 * (1.0 + tst.get("inc_skill_dur", 0.0) / 100.0) * bc_dur_more
 
     if bp.icry_supports is not None:
         icry_s = set(bp.icry_supports)
@@ -4136,6 +4206,20 @@ def simulate_v3_build_tier(
         cyc_per_hit_life = cyc_life_s / 3.30
         cyc_per_hit_cost = cyc_per_hit_life if has_blood_magic else cyc_per_hit_mana
         cyc_added_bp = cyc_per_hit_life * bp_karui_pct if cyc_per_hit_life > 0.0 else 0.0
+
+        bc_mana_cost, bc_life_cost = (
+            _calc_split_skill_cost(
+                BLADE_CONDUIT_FULL[bc_lv]["mana"],
+                bc_cost_m,
+                is_attack=True,
+                eff2_more=bc_eff2_more,
+                upfront=True,
+            )
+            if bp.use_blade_conduit
+            else (0.0, 0.0)
+        )
+        bc_act_cost = bc_life_cost if has_blood_magic else bc_mana_cost
+        bc_added_bp = bc_life_cost * bp_karui_pct if bc_life_cost > 0.0 else 0.0
 
         N_DISC_CYCLES = 48
         WC_SAND_TICKS = 8
@@ -4596,15 +4680,39 @@ def simulate_v3_build_tier(
             eff_use_bb = bp.use_bloodied_blade and (bp.stance_mode == "sand_wc_blood_cyc")
             eff_use_ss = bp.use_sand_scour
             eff_use_smark = bp.use_smark
+            eff_use_bc = bool(bp.use_blade_conduit)
             bb_c = 0
             ss_c = 0
             wc_c = 0
+            bc_c = 0
+            next_bc_t = 0.0
+            bc_ground_until_t = -1.0
+            bc_shock_est_until_t = -1.0
+            bc_ground_windows: list[tuple[float, float]] = []
 
             for ci in range(N_DISC_CYCLES):
                 t_c0 = t_cur_s
                 pb = p_blood_in[ci] if eff_use_bb else 0.0
                 ps = p_sand_in[ci] if eff_use_ss else 0.0
                 _advance_state_to(t_cur_s, ci)
+                # Refresh Blade Conduit at opener OR whenever 8.0s Cyclone-applied Shock would expire before
+                # this cycle's Worldcutter strike releases (~4.2s ahead), avoiding redundant cast pauses on every cycle!
+                est_wc_rel_ahead = 4.4
+                bc_needs_refresh = (ci == 0) or (t_cur_s + est_wc_rel_ahead > bc_shock_est_until_t - 0.15)
+                if eff_use_bc and t_cur_s >= next_bc_t - 1e-9 and bc_needs_refresh:
+                    # Blade Conduit (`Blade_Conduit.txt:46-61`): 65% base AS, 100% Phys->Lightning, unconditional 3m Shocked Ground (4s base).
+                    _, _, _, _, fr_spd_bc, _ = _eff_as_now(t_cur_s)
+                    wb_as_bc = 25.0 if (use_war_banner and t_cur_s < wb_until_t - 1e-9) else 0.0
+                    eff_as_bc_now = max(0.5, 1.0 + (tot_inc_as + bc_as_add + wb_as_bc + fr_spd_bc) * 0.01)
+                    bc_cast_t_now = 1.0 / max(0.5, agg["weapon_aps"] * 0.65 * eff_as_bc_now)
+                    _push_ev(t_cur_s, "cost_bc", bc_act_cost, False, ci)
+                    _push_ev(t_cur_s + 0.50 * bc_cast_t_now, "bc_hit", 1.0, False, ci)
+                    t_cur_s += bc_cast_t_now
+                    bc_ground_until_t = t_cur_s + bc_ground_dur_s
+                    next_bc_t = t_cur_s + bc_cd_s
+                    bc_ground_windows.append((t_cur_s, bc_ground_until_t))
+                    bc_c += 1
+                    _advance_state_to(t_cur_s, ci)
                 _, _, eff_as_bb_now, _, _, _ = _eff_as_now(t_cur_s)
                 # Bloodied Blade exact PoE2 1.0 timing: (1/A + 0.50) / (0.90 * S); FULL duration when attempted!
                 blood_blade_t_now = (
@@ -4626,7 +4734,26 @@ def simulate_v3_build_tier(
                             _combo_record_hit(t_cur_s + 0.75 * blood_blade_t_now, 2)
                         t_cur_s += blood_blade_t_now  # FULL animation duration (NEVER shrunk by * pb!)
                 _advance_state_to(t_cur_s, ci)
+                # Causal Sniper's Mark before Cyclone on cold opener (0 Frenzy) or when ready on Sand/Blood Stance builds
+                # so Cyclone's first Critical Hit pops Mark and grants +3 Frenzy Charges BEFORE Sand Scour / Bloodied Blade!
+                has_mark_i = False
+                if (
+                    eff_use_smark
+                    and (eff_use_ss or eff_use_bb)
+                    and t_cur_s >= next_smark_t - 1e-9
+                    and (ci == 0 or not bp.use_icry)
+                ):
+                    has_mark_i = True
+                    smark_c += 1
+                    _, _, _, _, fr_spd_sm0, _ = _eff_as_now(t_cur_s)
+                    smark_cast_now0 = SMARK_CAST_T / max(0.5, 1.0 + (skill_spd_ws2 + fr_spd_sm0) * 0.01)
+                    _push_ev(t_cur_s, "cost_smark", smark_full_cost, False, ci)
+                    _push_ev(t_cur_s + smark_cast_now0, "smark_apply", 0.0, False, ci)
+                    next_smark_t = t_cur_s + smark_cd
+                    t_cur_s += smark_cast_now0
+                    _advance_state_to(t_cur_s, ci)
                 t_cyc_start = t_cur_s
+                cyc_is_shock_ele_i = bool(has_bereks_grip or (t_cyc_start < bc_ground_until_t - 1e-9))
                 cyc_ws_id = 1 if use_ws1_ruin else 2
                 _combo_check_swap(t_cyc_start, cyc_ws_id)
                 _, eff_as_cyc_0, _, eff_as_ss_0, _, _ = _eff_as_now(t_cyc_start)
@@ -4663,6 +4790,8 @@ def simulate_v3_build_tier(
                 has_bw = eff_use_bb
                 tw = (0.62 / max(0.5, eff_as_cyc_0)) if has_bw else 1e9
                 ch_i = 0
+                ch_ele_i = 0
+                cyc_last_ele_hit_t = -1.0
                 bw_i = 0
                 while tk < wt_i - 1e-9 or (has_bw and tw < wt_i - 1e-9):
                     if tk <= tw and tk < wt_i - 1e-9:
@@ -4670,6 +4799,9 @@ def simulate_v3_build_tier(
                         _push_ev(t_hit, "cyc_hit", cyc_per_hit_cost, True, ci)
                         _combo_record_hit(t_hit, cyc_ws_id)
                         _advance_state_to(t_hit, ci)
+                        if has_bereks_grip or (t_hit <= bc_ground_until_t + 1e-9):
+                            ch_ele_i += 1
+                            cyc_last_ele_hit_t = t_hit
                         _, eff_as_cyc_now, _, _, _, _ = _eff_as_now(t_hit)
                         ch_i += 1
                         tk += 1.0 / max(1.0, agg["weapon_aps"] * 3.30 * eff_as_cyc_now)
@@ -4683,6 +4815,9 @@ def simulate_v3_build_tier(
                     else:
                         break
                 t_cur_s = t_cyc_start + wt_i
+                cyc_is_shock_ele_i = ch_ele_i > 0
+                if cyc_last_ele_hit_t >= 0.0:
+                    bc_shock_est_until_t = max(bc_shock_est_until_t, cyc_last_ele_hit_t + 8.0)
                 _try_cast_glory_skills(ci)
                 t_ss = t_cur_s
                 if eff_use_ss:
@@ -4718,8 +4853,7 @@ def simulate_v3_build_tier(
                     next_icry_t = t_cur_s + icry_cd
                     icry_win_i = (t_cur_s, t_cur_s + icry_cast_now)
                     t_cur_s += icry_cast_now
-                has_mark_i = False
-                if eff_use_smark and t_cur_s >= next_smark_t - 1e-9:
+                if eff_use_smark and (not has_mark_i) and t_cur_s >= next_smark_t - 1e-9:
                     has_mark_i = True
                     smark_c += 1
                     _, _, _, _, fr_spd_sm, _ = _eff_as_now(t_cur_s)
@@ -4812,6 +4946,7 @@ def simulate_v3_build_tier(
                         "p_sand": ps,
                         "is_emp": is_emp_i,
                         "has_mark": has_mark_i,
+                        "cyc_is_shock_ele": cyc_is_shock_ele_i,
                     }
                 )
             tot_t = t_cur_s + 1.25
@@ -5055,6 +5190,9 @@ def simulate_v3_build_tier(
                 "smark_casts": smark_c,
                 "sb_casts": sb_c,
                 "wb_casts": len(wb_cast_windows),
+                "bc_casts": bc_c,
+                "bc_ground_windows": bc_ground_windows,
+                "cyc_ele_frac": sum(1 for cr in cyc_recs if cr.get("cyc_is_shock_ele")) / max(1, len(cyc_recs)),
                 "first_sb_t": first_sb,
                 "avg_sb_dur_s": avg_sb_dur_s,
                 "wb_windows": wb_windows,
@@ -5122,8 +5260,9 @@ def simulate_v3_build_tier(
             tr_zero = _wc_stream_cache["tr_zero"]  # type: ignore[assignment]
             tr_worst_bb = _wc_stream_cache["tr_worst_bb"]  # type: ignore[assignment]
         else:
-            tr, fp_residual = _solve_fp([0.0, 1.0, 0.0, 0.0])
-            tr_zero, _ = _solve_fp([1.0, 0.0, 0.0, 0.0], tr["p_blood_out"], tr["p_sand_out"])
+            # Strictly causal 0-Frenzy cold opener (`[1.0, 0.0, 0.0, 0.0]`): NEVER start a lone boss with a free Frenzy Charge!
+            tr, fp_residual = _solve_fp([1.0, 0.0, 0.0, 0.0])
+            tr_zero = tr
             tr_worst_bb = (
                 _build_and_trace_stream(
                     ([1.0] * N_DISC_CYCLES if bp.use_bloodied_blade else [0.0] * N_DISC_CYCLES),
@@ -5354,8 +5493,10 @@ def simulate_v3_build_tier(
                 is_channelling=True,
                 extra_fire_bonus=cyc_extra_fire_sup,
                 extra_cold_bonus=cyc_extra_cold_sup,
+                extra_light_bonus=cyc_extra_light_sup,
                 cold_light_more_mult=cyc_cold_light_more,
                 fire_light_more_mult=cyc_fire_light_more,
+                fire_cold_more_mult=cyc_fire_cold_more,
                 no_ele_chaos=cyc_no_ele_chaos,
             )
             cyc_e = _eh(
@@ -5378,9 +5519,85 @@ def simulate_v3_build_tier(
                 is_channelling=True,
                 extra_fire_bonus=cyc_extra_fire_sup,
                 extra_cold_bonus=cyc_extra_cold_sup,
+                extra_light_bonus=cyc_extra_light_sup,
                 cold_light_more_mult=cyc_cold_light_more,
                 fire_light_more_mult=cyc_fire_light_more,
+                fire_cold_more_mult=cyc_fire_cold_more,
                 no_ele_chaos=cyc_no_ele_chaos,
+            )
+            # Elemental (Shocked Ground) Cyclone (`Cyclone.txt:52,60`, `act_str.lua:23764`): +50% Gain as Extra Lightning
+            if has_bereks_grip or bp.use_blade_conduit:
+                cyc_u_el = _eh(
+                    CYC_FULL[cyc_lv]["cyc_pct"],
+                    cyc_boss_vorana_more,
+                    boss_armour,
+                    boss_ele,
+                    False,
+                    False,
+                    added_bp_phys=cyc_added_bp,
+                    is_boss=True,
+                    use_ws1=use_ws1_ruin,
+                    extra_phys_bonus=cyc_extra_phys_sup,
+                    phys_more_mult=cyc_phys_more_sup,
+                    ele_more_mult=cyc_ele_more_sup,
+                    heft_max_phys=cyc_has_heft,
+                    return_pre_mit_phys=True,
+                    enemy_low_life=enemy_low_life,
+                    enemy_bleeding_frac=enemy_bleed_frac,
+                    is_channelling=True,
+                    extra_fire_bonus=cyc_extra_fire_sup,
+                    extra_cold_bonus=cyc_extra_cold_sup,
+                    extra_light_bonus=cyc_extra_light_sup + 50.0,
+                    cold_light_more_mult=cyc_cold_light_more,
+                    fire_light_more_mult=cyc_fire_light_more,
+                    fire_cold_more_mult=cyc_fire_cold_more,
+                    no_ele_chaos=cyc_no_ele_chaos,
+                )
+                cyc_e_el = _eh(
+                    CYC_FULL[cyc_lv]["cyc_pct"],
+                    cyc_boss_vorana_more,
+                    boss_armour,
+                    boss_ele,
+                    False,
+                    True,
+                    added_bp_phys=cyc_added_bp,
+                    is_boss=True,
+                    use_ws1=use_ws1_ruin,
+                    extra_phys_bonus=cyc_extra_phys_sup,
+                    phys_more_mult=cyc_phys_more_sup,
+                    ele_more_mult=cyc_ele_more_sup,
+                    heft_max_phys=cyc_has_heft,
+                    return_pre_mit_phys=True,
+                    enemy_low_life=enemy_low_life,
+                    enemy_bleeding_frac=enemy_bleed_frac,
+                    is_channelling=True,
+                    extra_fire_bonus=cyc_extra_fire_sup,
+                    extra_cold_bonus=cyc_extra_cold_sup,
+                    extra_light_bonus=cyc_extra_light_sup + 50.0,
+                    cold_light_more_mult=cyc_cold_light_more,
+                    fire_light_more_mult=cyc_fire_light_more,
+                    fire_cold_more_mult=cyc_fire_cold_more,
+                    no_ele_chaos=cyc_no_ele_chaos,
+                )
+            else:
+                cyc_u_el, cyc_e_el = cyc_u, cyc_e
+            bc_u = (
+                _eh(
+                    BLADE_CONDUIT_FULL[bc_lv]["ad_pct"],
+                    1.0,
+                    boss_armour,
+                    boss_ele,
+                    False,
+                    False,
+                    added_bp_phys=bc_added_bp,
+                    is_boss=True,
+                    return_pre_mit_phys=True,
+                    enemy_low_life=enemy_low_life,
+                    enemy_bleeding_frac=enemy_bleed_frac,
+                    phys_to_light_conv=1.0,
+                )
+                if bp.use_blade_conduit
+                else (0.0, 0.0, 0.0)
             )
             bw_u = (
                 _eh(
@@ -5506,6 +5723,9 @@ def simulate_v3_build_tier(
                 "bbe_e": bbe_e,
                 "cyc_u": cyc_u,
                 "cyc_e": cyc_e,
+                "cyc_u_el": cyc_u_el,
+                "cyc_e_el": cyc_e_el,
+                "bc_u": bc_u,
                 "bw_u": bw_u,
                 "bw_e": bw_e,
                 "sb_u": sb_u,
@@ -5601,6 +5821,7 @@ def simulate_v3_build_tier(
             mult: float,
             hc_mult: float = 1.0,
             phys_taken_m: float = 1.0,
+            nonphys_taken_m: float = 1.0,
         ) -> tuple[float, float]:
             """Resolve post-multiplier nonlinear PoE2 Enemy Armour (`A / (A + 10*D)`) on a single hit,
             then apply War Banner accuracy/hit-chance scaling strictly AFTER Armour mitigation."""
@@ -5613,7 +5834,7 @@ def simulate_v3_build_tier(
                 else 0.0
             )
             phys_post = pre_hc * mult * (1.0 - ar_dr) * broken_phys_m * phys_taken_m * hc_mult
-            return e_np * mult * hc_mult + phys_post, phys_post
+            return e_np * mult * nonphys_taken_m * hc_mult + phys_post, phys_post
 
         has_tireless = icry_has_tireless
         p_tireless_keep = 0.25 if has_tireless else 0.0
@@ -5739,13 +5960,16 @@ def simulate_v3_build_tier(
                 exp_d += prev_r * surv
             return exp_d
 
-        def _run_event_pass(phase_mode: str, *, track_leech_pass: bool = False) -> dict:
+        def _run_event_pass(
+            phase_mode: str, *, track_leech_pass: bool = False, disable_ele_shock: bool = False
+        ) -> dict:
             # Physical + Impale outcomes depend ONLY on (phase_mode, boss_armour), NOT boss_ele or boss_chaos!
             # Only `ev_leech_phys` depends on nonphys ele/chaos damage (via the 40k total-hit leech cap).
-            # So `imp_s` (strike-only diagnostic tracker, no leech) ALWAYS caches on (phase_mode, boss_armour),
-            # and `imp_f` caches on (phase_mode, boss_armour) when not tracking leech (or per ele/chaos when tracking leech).
+            # Never share impale cache when `disable_ele_shock=True` (changes phys/nonphys taken multipliers!).
             imp_s_cache_key = (
-                f"imp_s:{phase_mode}:{boss_armour}" if (any_impale_active and phase_mode in ("high", "low")) else None
+                f"imp_s:{phase_mode}:{boss_armour}"
+                if (any_impale_active and (not disable_ele_shock) and phase_mode in ("high", "low"))
+                else None
             )
             imp_s_cached = _wc_stream_cache.get(imp_s_cache_key) if imp_s_cache_key is not None else None
             use_imp_s_cache = imp_s_cached is not None
@@ -5757,7 +5981,7 @@ def simulate_v3_build_tier(
                     if track_leech_pass
                     else f"imp_phys:{phase_mode}:{boss_armour}"
                 )
-                if (any_impale_active and phase_mode in ("high", "low"))
+                if (any_impale_active and (not disable_ele_shock) and phase_mode in ("high", "low"))
                 else None
             )
             imp_cached = _wc_stream_cache.get(imp_cache_key) if imp_cache_key is not None else None
@@ -5925,6 +6149,7 @@ def simulate_v3_build_tier(
                 hc_base_v: float,
                 phys_taken_m: float,
                 *,
+                nonphys_taken_m: float = 1.0,
                 ev_mult_v: float = 1.0,
                 imp_hit_prob: float = 1.0,
                 can_push_f: bool = True,
@@ -5946,7 +6171,7 @@ def simulate_v3_build_tier(
                         if eff_malice_impale
                         else ((wc_has_impale and slot_id == slot_wc) or (sb_has_impale and slot_id == slot_sb))
                     )
-                    nonphys_ev = ev_mult_v * (p_e_ * en_e_ + (1.0 - p_e_) * en_u_) * sc_m * hc_ev_
+                    nonphys_ev = ev_mult_v * (p_e_ * en_e_ + (1.0 - p_e_) * en_u_) * sc_m * nonphys_taken_m * hc_ev_
                     if use_imp_cache:
                         phys_f = cached_phys_f[cur_ev_idx]
                         if track_leech_pass and cached_leech_f:
@@ -5955,8 +6180,8 @@ def simulate_v3_build_tier(
                         # Per-outcome combined (base_phys + extracted_impale) resolved BEFORE nonlinear Armour
                         # and BEFORE probability weighting across empowered/unempowered & queue outcomes!
                         inv_hcb = 1.0 / max(1e-6, hc_base_v)
-                        np_e_single = en_e_ * inv_hcb * sc_m
-                        np_u_single = en_u_ * inv_hcb * sc_m
+                        np_e_single = en_e_ * inv_hcb * sc_m * nonphys_taken_m
+                        np_u_single = en_u_ * inv_hcb * sc_m * nonphys_taken_m
                         phys_f, ex_f = imp_f.process_hit(
                             slot_id,
                             imp_hit_prob,
@@ -6002,8 +6227,12 @@ def simulate_v3_build_tier(
                         if rec_imp_s_cache:
                             cached_phys_s[cur_ev_idx] = phys_s
                     return nonphys_ev + phys_f, nonphys_ev + phys_s
-                tot_e_, p_e_out = _resolve_hit_with_armour(en_e_, ph_e_, hit_e_, sc_m, hc_ev_, phys_taken_m)
-                tot_u_, p_u_out = _resolve_hit_with_armour(en_u_, ph_u_, hit_u_, sc_m, hc_ev_, phys_taken_m)
+                tot_e_, p_e_out = _resolve_hit_with_armour(
+                    en_e_, ph_e_, hit_e_, sc_m, hc_ev_, phys_taken_m, nonphys_taken_m
+                )
+                tot_u_, p_u_out = _resolve_hit_with_armour(
+                    en_u_, ph_u_, hit_u_, sc_m, hc_ev_, phys_taken_m, nonphys_taken_m
+                )
                 if track_leech_pass:
                     inv_hce = 1.0 / max(1e-6, hc_eff_)
                     t_e_1 = tot_e_ * inv_hce
@@ -6015,6 +6244,23 @@ def simulate_v3_build_tier(
                     ev_leech_phys[cur_ev_idx] = ev_mult_v * hc_eff_ * (p_e_ * c_e_1 + (1.0 - p_e_) * c_u_1)
                 d_no_imp = ev_mult_v * (p_e_ * tot_e_ + (1.0 - p_e_) * tot_u_)
                 return d_no_imp, d_no_imp
+
+            bc_ground_wins = tr.get("bc_ground_windows") or ()
+            shock_until_t = -1.0
+            shock_ev_hit_cnt = 0
+            shock_ev_tot_cnt = 0
+            cyc_el_hits_pass = 0
+            cyc_tot_hits_pass = 0
+
+            def _is_boss_shocked(t_q: float) -> bool:
+                if disable_ele_shock:
+                    return False
+                if t_q <= shock_until_t + 1e-9:
+                    return True
+                for _gs, _ge in bc_ground_wins:
+                    if _gs <= t_q <= _ge + 1e-9:
+                        return True
+                return False
 
             for idx_e, (ev_t, ev_k, ev_v, ev_ws1, ev_ci) in enumerate(all_events):
                 cur_ev_idx = idx_e
@@ -6091,7 +6337,26 @@ def simulate_v3_build_tier(
                 p_e = ev_emp_probs[idx_e]
                 cid = ev_cast_ids[idx_e]
                 p_bl = ev_bleed_probs[idx_e]
-                ow_phys_m = 1.0 + 0.15 * ev_ow_probs[idx_e]
+                shock_on_ev = _is_boss_shocked(ev_t)
+                shock_inc_ev = 0.20 if shock_on_ev else 0.0
+                shock_m_ev = 1.0 + shock_inc_ev
+                ow_phys_m = 1.0 + 0.15 * ev_ow_probs[idx_e] + shock_inc_ev
+                if ev_k in (
+                    "wc_strike",
+                    "wc_sand_emp",
+                    "wc_sand_un",
+                    "cyc_hit",
+                    "cyc_wave",
+                    "ss_hit",
+                    "ss_disk",
+                    "bb_hit",
+                    "bb_expl",
+                    "sb_hit",
+                    "bc_hit",
+                ):
+                    shock_ev_tot_cnt += 1
+                    if shock_on_ev:
+                        shock_ev_hit_cnt += 1
                 ti_frac = ev_timed_inc[idx_e] * 0.01 if has_timed_inc else 0.0
                 cr_ev = cycle_records[ev_ci]
                 if wc_has_combo_finisher:
@@ -6123,6 +6388,7 @@ def simulate_v3_build_tier(
                         hc_eff,
                         hc_base_ev,
                         ow_phys_m,
+                        nonphys_taken_m=shock_m_ev,
                         imp_hit_prob=hc_eff,
                         can_push_f=True,
                         can_push_s=True,
@@ -6161,6 +6427,7 @@ def simulate_v3_build_tier(
                         hc_eff,
                         hc_base_ev,
                         ow_phys_m,
+                        nonphys_taken_m=shock_m_ev,
                         ev_mult_v=ev_v,
                         imp_hit_prob=hc_eff,
                         can_push_f=True,
@@ -6176,8 +6443,17 @@ def simulate_v3_build_tier(
                     wc_tot += ev_dmg
                 elif ev_k == "cyc_hit":
                     done_slot = slot_cyc
-                    en_e, ph_e, hit_e = _interp_triple(h0, hb, h0_s, hb_s, "cyc_e", p_bl, ti_frac)
-                    en_u, ph_u, hit_u = _interp_triple(h0, hb, h0_s, hb_s, "cyc_u", p_bl, ti_frac)
+                    # Check per-hit elemental state directly against `bc_ground_windows` (NOT channel start alone!)
+                    bc_wins_ev = tr.get("bc_ground_windows") or ()
+                    is_cyc_el = bool(has_bereks_grip or any(w0 - 1e-9 <= ev_t <= w1 + 1e-9 for w0, w1 in bc_wins_ev))
+                    cyc_el_hits_pass += 1 if is_cyc_el else 0
+                    cyc_tot_hits_pass += 1
+                    en_e, ph_e, hit_e = _interp_triple(
+                        h0, hb, h0_s, hb_s, "cyc_e_el" if is_cyc_el else "cyc_e", p_bl, ti_frac
+                    )
+                    en_u, ph_u, hit_u = _interp_triple(
+                        h0, hb, h0_s, hb_s, "cyc_u_el" if is_cyc_el else "cyc_u", p_bl, ti_frac
+                    )
                     el_c = max(0.0, ev_t - cr_ev["t_cyc_start"])
                     c_mb = (1.40 if (cyc_has_mom and el_c >= t_2m) else 1.0) * (
                         (1.0 + min(0.40, 0.20 * el_c)) if cyc_has_burg else 1.0
@@ -6198,14 +6474,28 @@ def simulate_v3_build_tier(
                         hc_eff,
                         hc_base_ev,
                         ow_phys_m,
+                        nonphys_taken_m=shock_m_ev,
                         imp_hit_prob=hc_eff,
                         can_push_f=True,
                         can_push_s=False,
                     )
+                    # Cyclone.txt:52 applies the surface debuff on hit. Assume the default
+                    # non-player Shock duration (Keywords.txt:574-577, Misc.lua:98 BaseShockDuration).
+                    # Surface lifetime is separate. The sensitivity pass omits hit-applied Shock.
+                    if is_cyc_el and (not disable_ele_shock):
+                        shock_until_t = max(shock_until_t, ev_t + 8.0)
                     _aggravate_active_bleeds(hc_eff)
                     _maybe_inflict_bleed(
                         ev_t, (p_e * hit_e + (1.0 - p_e) * hit_u) * c_mb * bm_ev, bleed_chance_frac_ws1 * hc_eff
                     )
+                elif ev_k == "bc_hit":
+                    # Blade Conduit (`Blade_Conduit.txt:41-56`): Attack, Sword, AoE, Lightning, Nova (NO Melee tag ->
+                    # NEVER consumes Infernal Cry empowerment; 100% Phys->Lightning -> 0 Phys/Bleed/Impale!)
+                    en_b, ph_b, hit_b = _interp_triple(h0, hb, h0_s, hb_s, "bc_u", p_bl, ti_frac)
+                    sc_bc = bm_ev
+                    tot_bc_, _ = _resolve_hit_with_armour(en_b, ph_b, hit_b, sc_bc, hc_ev, ow_phys_m, shock_m_ev)
+                    ev_dmg = ev_dmg_st = tot_bc_
+                    sec_tot += ev_dmg
                 elif ev_k == "cyc_wave":
                     done_slot = slot_cyc
                     en_e, ph_e, hit_e = _interp_triple(h0, hb, h0_s, hb_s, "bw_e", p_bl, ti_frac)
@@ -6230,6 +6520,7 @@ def simulate_v3_build_tier(
                         hc_eff,
                         hc_base_ev,
                         ow_phys_m,
+                        nonphys_taken_m=shock_m_ev,
                         ev_mult_v=ev_v,
                         imp_hit_prob=0.65 * hc_eff,
                         can_push_f=True,
@@ -6260,6 +6551,7 @@ def simulate_v3_build_tier(
                         hc_eff,
                         hc_base_ev,
                         ow_phys_m,
+                        nonphys_taken_m=shock_m_ev,
                         imp_hit_prob=hc_eff,
                         can_push_f=True,
                         can_push_s=True,
@@ -6289,6 +6581,7 @@ def simulate_v3_build_tier(
                         hc_eff,
                         hc_base_ev,
                         ow_phys_m,
+                        nonphys_taken_m=shock_m_ev,
                         ev_mult_v=ev_v,
                         imp_hit_prob=hc_eff,
                         can_push_f=True,
@@ -6321,6 +6614,7 @@ def simulate_v3_build_tier(
                         hc_eff,
                         hc_base_ev,
                         ow_phys_m,
+                        nonphys_taken_m=shock_m_ev,
                         ev_mult_v=ev_v,
                         imp_hit_prob=hc_eff,
                         can_push_f=True,
@@ -6356,6 +6650,7 @@ def simulate_v3_build_tier(
                         hc_eff,
                         hc_base_ev,
                         ow_phys_m,
+                        nonphys_taken_m=shock_m_ev,
                         ev_mult_v=ev_v,
                         imp_hit_prob=hc_eff,
                         can_push_f=True,
@@ -6392,6 +6687,7 @@ def simulate_v3_build_tier(
                         hc_eff,
                         hc_base_ev,
                         ow_phys_m,
+                        nonphys_taken_m=shock_m_ev,
                         imp_hit_prob=hc_eff,
                         can_push_f=True,
                         can_push_s=True,
@@ -6468,6 +6764,8 @@ def simulate_v3_build_tier(
                 "sb_tot": sb_tot,
                 "bleed_dps": bleed_dmg_tot / max(0.01, tot_sched_t),
                 "ev_leech_phys": ev_leech_phys,
+                "shock_uptime": shock_ev_hit_cnt / max(1, shock_ev_tot_cnt),
+                "cyc_ele_hit_frac": cyc_el_hits_pass / max(1, cyc_tot_hits_pass),
             }
 
         if has_low_life_mods:
@@ -6477,6 +6775,21 @@ def simulate_v3_build_tier(
         else:
             pass_hi = _run_event_pass("high", track_leech_pass=True)
             pass_lo = pass_ttk = pass_hi
+
+        # Explicit no-Shock sensitivity pass when Berek's Grip or Blade Conduit is active (transparently separates
+        # +50% Extra Lightning from +20% Shock damage-taken credit!).
+        no_shock_eff_dps = 0.0
+        no_shock_wc1 = 0.0
+        if has_bereks_grip or bp.use_blade_conduit:
+            pass_ns = _run_event_pass(
+                "causal_ttk" if has_low_life_mods else "high", track_leech_pass=False, disable_ele_shock=True
+            )
+            ns_ttk_s = pass_ns["ttk_v"]
+            if ns_ttk_s < 0.0:
+                ns_ttk_s = tot_sched_t + max(0.0, boss_eff_hp - pass_ns["cum_d"]) / max(1.0, pass_ns["tail_d"])
+            no_shock_eff_dps = boss_eff_hp / max(0.01, ns_ttk_s)
+            ns_rels = pass_ns.get("releases") or ()
+            no_shock_wc1 = float(ns_rels[0][2]) if ns_rels else 0.0
 
         tail_dps_hi = pass_hi["tail_d"]
         tail_dps_lo = pass_lo["tail_d"]
@@ -6528,7 +6841,7 @@ def simulate_v3_build_tier(
         disc_evt_cost_tot = sum(
             ev_v
             for _, ev_k, ev_v, _, _ in all_events
-            if ev_k in ("cost_bb", "cyc_hit", "ss_hit", "cost_icry", "cost_smark", "cost_wc", "cost_sb")
+            if ev_k in ("cost_bb", "cyc_hit", "ss_hit", "cost_icry", "cost_smark", "cost_wc", "cost_sb", "cost_bc")
         )
         cost_per_s = disc_evt_cost_tot / max(0.01, tot_sched_t) + (avg_berserk_drain_s if has_blood_magic else 0.0)
         cons_by_kind = tr["cons_by_kind"]
@@ -6551,6 +6864,8 @@ def simulate_v3_build_tier(
                     ev_life_costs.append(smark_life_cost)
                 elif ev_k == "cost_sb":
                     ev_life_costs.append(sb_life_cost)
+                elif ev_k == "cost_bc":
+                    ev_life_costs.append(bc_life_cost)
                 elif ev_k == "cost_bb":
                     ev_life_costs.append(bb_life_cost * cycle_records[ev_ci]["p_blood"])
                 elif ev_k == "ss_hit":
@@ -6643,7 +6958,13 @@ def simulate_v3_build_tier(
                 "smark_casts": int(tr.get("smark_casts", 0)),
                 "sb_casts": int(tr.get("sb_casts", 0)),
                 "wb_casts": int(tr.get("wb_casts", 0)),
+                "bc_casts": int(tr.get("bc_casts", 0)),
             },
+            "_boss_shock_uptime": round(float(pass_ttk.get("shock_uptime", 0.0)), 4),
+            "_boss_cyc_ele_frac": round(float(pass_ttk.get("cyc_ele_hit_frac", 0.0)), 4),
+            "_boss_no_shock_eff_dps": round(no_shock_eff_dps),
+            "_boss_no_shock_wc1": round(no_shock_wc1),
+            "_bc_cost": round(float(bc_act_cost), 2),
             "_p_blood_avg": round(sum(tr["p_blood_out"]) / N_DISC_CYCLES, 3),
             "_p_sand_avg": round(sum(tr["p_sand_out"]) / N_DISC_CYCLES, 3),
             "_zero_entry_p_blood_avg": round(sum(tr_zero["p_blood_out"]) / N_DISC_CYCLES, 3),
@@ -6716,12 +7037,26 @@ def simulate_v3_build_tier(
     clear_cyc_radius_m_sustained_proxy = round(2.2 * sustained_cyc_radius_mult, 2)
     clear_cyc_radius_m = round(2.2 * on_kill_cyc_radius_mult, 2)
 
-    clr_use_bb = bp.use_bloodied_blade and (bp.stance_mode == "sand_wc_blood_cyc")
-    clr_eff_as_s2 = max(0.5, 1.0 + (tot_inc_as_clear + clr_killed_as_add + bb_as_add) / 100.0)
-    clr_refresh_t = (
-        M.skill_base_attack_time_s("Bloodied Blade", agg["weapon_aps"], clr_eff_as_s2) if clr_use_bb else 0.0
-    )
-    clr_cyc_up = (6.0 / (6.0 + clr_refresh_t)) if clr_use_bb else 1.0
+    # Strictly ZERO free Blood Waves in maps without a verified map Frenzy-charge generator or Parry!
+    # (`Bloodied_Blade.txt:50`: requires Frenzy Charge / Parry / Heavy Stun; Sniper's Mark is single-target 6s CD.)
+    clr_has_bereks = bool(has_bereks_grip)
+    clr_use_bc = bool(bp.use_blade_conduit) and (not clr_has_bereks)
+    clr_ele_light_bonus = 50.0 if (clr_has_bereks or clr_use_bc) else 0.0
+    clr_eff_as_bc = max(0.5, 1.0 + (tot_inc_as_clear + clr_killed_as_add + bc_as_add) / 100.0)
+    clr_refresh_t = 0.0
+    clr_bc_cast_t = (1.0 / max(0.5, agg["weapon_aps"] * 0.65 * clr_eff_as_bc)) if clr_use_bc else 0.0
+    clr_setup_t = clr_refresh_t + clr_bc_cast_t
+    clr_cyc_up = (6.0 / (6.0 + clr_setup_t)) if clr_setup_t > 0.0 else 1.0
+    pure_spin_cyc_ms = clear_cyc_ms
+    clear_cyc_ms_with_bc_cast = clear_cyc_ms
+    if clr_use_bc and clr_bc_cast_t > 0.0:
+        # Blade Conduit (`Blade_Conduit.txt:58-59`): usable while moving at -50% final MS (reduced by Mobility / Pinpoint).
+        # Reported explicitly as `clear_cyc_ms_with_bc_cast`; ordinary 1-button sustained spin outside ground uses `pure_spin_cyc_ms`!
+        bc_pen_clr = 50.0 * (0.75 if bc_has_mob else 1.0) * (0.80 if has_pinpoint_ws1 else 1.0)
+        bc_clr_ms = ((1.0 + clear_walk_ms / 100.0) * (1.0 - bc_pen_clr / 100.0) - 1.0) * 100.0
+        bc_clr_mps = max(0.5, M.BASE_WALK_SPEED_MPS * (1.0 + bc_clr_ms / 100.0))
+        net_clear_mps = (6.0 * clear_cyc_spin_mps + clr_bc_cast_t * bc_clr_mps) / (6.0 + clr_bc_cast_t)
+        clear_cyc_ms_with_bc_cast = (net_clear_mps / M.BASE_WALK_SPEED_MPS - 1.0) * 100.0
     clr_avg_rage = float(max_rage_clear) * 0.85 if (has_rage3 or rage_on_hit_ws1 > 0.0) else 0.0
     clr_rage_more = 1.0 + M.effective_rage(clr_avg_rage, rage_eff) / 100.0
     clr_cyc_as_src = tot_inc_as_ws1_clear if use_ws1_clear else tot_inc_as_clear
@@ -6736,7 +7071,7 @@ def simulate_v3_build_tier(
     clr_cyc_has_heft = cyc_has_heft
     clr_cyc_sup_cost_m = cyc_sup_cost_m
     clr_cyc_eff2_m = cyc_eff2_more
-    _, clr_cyc_life_s = _calc_split_skill_cost(
+    clr_cyc_mana_s, clr_cyc_life_s = _calc_split_skill_cost(
         CYC_FULL[cyc_lv]["mana"],
         clr_cyc_sup_cost_m,
         is_attack=True,
@@ -6789,34 +7124,105 @@ def simulate_v3_build_tier(
         is_channelling=True,
         hit_chance_override=hit_chance_clear,
         extra_fire_bonus=cyc_extra_fire_sup,
+        extra_cold_bonus=cyc_extra_cold_sup,
+        extra_light_bonus=cyc_extra_light_sup + clr_ele_light_bonus,
         cold_light_more_mult=cyc_cold_light_more,
+        fire_light_more_mult=cyc_fire_light_more,
+        fire_cold_more_mult=cyc_fire_cold_more,
         no_ele_chaos=cyc_no_ele_chaos,
     )
-    clr_waves_tot_hit, clr_waves_phys_hit = eval_damage_hit(
-        CYC_FULL[cyc_lv]["blood_pct"],
-        clr_more,
-        float(mon_clear_lv82.armour),
-        0.0,
-        False,
-        False,
-        added_bp_phys=clr_added_bp,
-        is_boss=False,
-        use_ws1=use_ws1_clear,
-        extra_phys_bonus=cyc_extra_phys_sup,
-        phys_more_mult=cyc_phys_more_sup,
-        ele_more_mult=cyc_ele_more_sup,
-        heft_max_phys=clr_cyc_has_heft,
-        return_split=True,
-        clear_killed_dmg_add=clr_killed_dmg_add,
-        is_channelling=True,
-        hit_chance_override=hit_chance_clear,
-        extra_fire_bonus=cyc_extra_fire_sup,
-        cold_light_more_mult=cyc_cold_light_more,
-        no_ele_chaos=cyc_no_ele_chaos,
+    clr_spin_no_ele_hit = (
+        eval_damage_hit(
+            CYC_FULL[cyc_lv]["cyc_pct"],
+            clr_more,
+            float(mon_clear_lv82.armour),
+            0.0,
+            False,
+            False,
+            added_bp_phys=clr_added_bp,
+            is_boss=False,
+            use_ws1=use_ws1_clear,
+            extra_phys_bonus=cyc_extra_phys_sup,
+            phys_more_mult=cyc_phys_more_sup,
+            ele_more_mult=cyc_ele_more_sup,
+            heft_max_phys=clr_cyc_has_heft,
+            return_split=False,
+            clear_killed_dmg_add=clr_killed_dmg_add,
+            is_channelling=True,
+            hit_chance_override=hit_chance_clear,
+            extra_fire_bonus=cyc_extra_fire_sup,
+            extra_cold_bonus=cyc_extra_cold_sup,
+            extra_light_bonus=cyc_extra_light_sup,
+            cold_light_more_mult=cyc_cold_light_more,
+            fire_light_more_mult=cyc_fire_light_more,
+            fire_cold_more_mult=cyc_fire_cold_more,
+            no_ele_chaos=cyc_no_ele_chaos,
+        )
+        if clr_use_bc
+        else clr_spin_tot_hit
     )
-    clr_spin = clr_cyc_up * clr_hits_s * clr_spin_tot_hit
-    clr_waves = (clr_cyc_up * (clr_eff_as_cyc / 0.62) * clr_waves_tot_hit) if clr_use_bb else 0.0
-    clear_dps = clr_spin + clr_waves
+    clr_waves_phys_hit = 0.0
+    # Causal map clear Shock credit: hit #1 applies Shock (1.0x), subsequent hits against tanky magic/rare packs (~6x Lv82 mob life)
+    # receive +20% increased damage taken (`Misc.lua: ShockMagnitude = 20`); strictly 1.0x (0% Shock credit) on 1-shot packs (`est_hits == 1`)!
+    if clr_has_bereks or clr_use_bc:
+        est_rare_hits_clr = max(1, math.ceil((6.0 * float(mon_clear_lv82.base_life)) / max(1.0, clr_spin_tot_hit)))
+        clr_shock_mult = (1.0 + float(est_rare_hits_clr - 1) * 1.20) / float(est_rare_hits_clr)
+    else:
+        est_rare_hits_clr = 1
+        clr_shock_mult = 1.0
+    clr_spin_no_ele_1btn = clr_hits_s * clr_spin_no_ele_hit
+    if clr_has_bereks:
+        # Berek's Grip (`ModItemExclusive.lua:2044`): Wind skills count as boosted by Shocked Ground everywhere (0 casts, 0 MS penalty).
+        clr_spin_unshocked = clr_hits_s * clr_spin_tot_hit
+        clr_spin = clr_spin_unshocked * clr_shock_mult
+        clear_dps_unshocked = clr_spin_unshocked
+        clear_dps_no_bc_1btn = clr_spin_unshocked
+        clear_dps_bc_on_ground = clr_spin
+        clear_dps_bc_moving = clr_spin
+        bc_stationary_overlap_frac = 1.0
+        bc_moving_overlap_frac = 1.0
+        clear_dps = clr_spin
+    elif clr_use_bc:
+        # Blade Conduit Lv9 (`Blade_Conduit.txt:55-61`, `Cyclone.txt:52`): 3m Shocked Ground lasting `bc_ground_dur_s` (4.0s base).
+        # Conservative overlap model (0% assumed retention after leaving ground):
+        # - Main sustained clear benchmark (`clear_dps`) uses ordinary 1-button sustained spin outside ground (`clear_dps_no_bc_1btn`).
+        # - Stationary/tough-pack enhanced clear (`clear_dps_bc_on_ground`) overlaps for `min(6.0, bc_ground_dur_s) / 6.0` after paying cast pause.
+        # - Moving-pack conservative overlap (`clear_dps_bc_moving`) exits the 3m patch in `3.0 / spin_mps` seconds after paying cast pause.
+        bc_stationary_overlap_frac = min(1.0, bc_ground_dur_s / 6.0)
+        bc_moving_overlap_frac = min(1.0, min(bc_ground_dur_s, 3.0 / max(0.5, clear_cyc_spin_mps)) / 6.0)
+        clear_dps_bc_on_ground = (
+            clr_cyc_up
+            * clr_hits_s
+            * (
+                bc_stationary_overlap_frac * clr_spin_tot_hit * clr_shock_mult
+                + (1.0 - bc_stationary_overlap_frac) * clr_spin_no_ele_hit
+            )
+        )
+        clear_dps_bc_moving = (
+            clr_cyc_up
+            * clr_hits_s
+            * (
+                bc_moving_overlap_frac * clr_spin_tot_hit * clr_shock_mult
+                + (1.0 - bc_moving_overlap_frac) * clr_spin_no_ele_hit
+            )
+        )
+        clear_dps_no_bc_1btn = clr_spin_no_ele_1btn
+        clear_dps_unshocked = (
+            clr_cyc_up
+            * clr_hits_s
+            * (bc_stationary_overlap_frac * clr_spin_tot_hit + (1.0 - bc_stationary_overlap_frac) * clr_spin_no_ele_hit)
+        )
+        # Main sustained map-clear benchmark uses ordinary 1-button Cyclone outside ground!
+        clear_dps = clear_dps_no_bc_1btn
+    else:
+        clr_spin_unshocked = clr_hits_s * clr_spin_tot_hit
+        clear_dps_unshocked = clr_spin_unshocked
+        clear_dps_no_bc_1btn = clr_spin_unshocked
+        clear_dps_bc_on_ground = clr_spin_unshocked
+        clear_dps_bc_moving = clr_spin_unshocked
+        bc_stationary_overlap_frac = 0.0
+        bc_moving_overlap_frac = 0.0
+        clear_dps = clr_spin_unshocked
     # Sustained Cyclone effective reach proxy (driven strictly by sustained_cyc_radius_mult, NEVER temporary on-kill AoE!)
     clear_cyc_reach_proxy = round(min(sustained_cyc_radius_mult, 2.0), 4)
     # Priority-1 trigger-based Herald clear accounting (`Herald_of_Blood.txt:104-148`, `Blood_of_the_Arena.txt:46`,
@@ -6830,9 +7236,7 @@ def simulate_v3_build_tier(
     #     (a) `Blood of the Arena` (`Pit Fighter`, 30726): 20% of Physical Hit Damage causes Blood Loss (`other.lua:39989`),
     #     (b) Cyclone Bleeding share: `clr_bleed_dps / (clear_dps + clr_bleed_dps)` from actual clear Phys hit + Bleed chance.
     hoa_active = "Herald of Ash" in active_spirit_gems
-    clr_phys_dps = clr_cyc_up * (
-        clr_hits_s * clr_spin_phys_hit + ((clr_eff_as_cyc / 0.62) * clr_waves_phys_hit if clr_use_bb else 0.0)
-    )
+    clr_phys_dps = clr_hits_s * clr_spin_phys_hit
     clr_phys_share = min(1.0, max(0.0, clr_phys_dps / max(1e-6, clear_dps)))
     clr_bleed_ch = bleed_chance_frac_ws1 if use_ws1_clear else bleed_chance_frac_ws2
     clr_bleed_mag = (
@@ -7498,13 +7902,85 @@ def simulate_v3_build_tier(
         "impale_tail_merged_mass_exp": round(float(exp_res.get("_impale_tail_merged_mass", 0.0)), 6),
     }
 
+    # Consecutive-pack map clear sustain (honestly includes Blade Conduit cast cost + Cyclone spin cost + Berserk drain
+    # vs. Lv82 monster leech resistance + regen; uses 1-target conservative leech so it holds even on lone map rares!).
+    bc_cost_out = float(exp_res.get("_bc_cost", 0.0))
+    clr_leech_res_m = max(1.0 - M.monster_leech_resistance(82), 0.0)
+    clr_bc_cost_s = (bc_cost_out / (6.0 + clr_bc_cast_t)) if clr_use_bc else 0.0
+    if has_blood_magic:
+        clr_berserk_drain_s = (0.001 * max_life * clr_avg_rage) if use_berserk else 0.0
+        clr_cost_s = clr_cyc_life_s * clr_eff_as_cyc + clr_bc_cost_s + clr_berserk_drain_s
+        clr_leech_s = min(
+            0.10 * max_life * life_rec_rate_m_ws2,
+            clr_spin_phys_hit
+            * clr_hits_s
+            * (leech_pct / 100.0)
+            * clr_leech_res_m
+            * leech_amount_mult
+            * life_rec_rate_m_ws2,
+        )
+        clr_rec_s = reg_s_ws1 + clr_leech_s + life_on_hit_flat * clr_hits_s
+        clear_sustain_ok = bool(clr_rec_s >= clr_cost_s - 1e-6)
+    else:
+        clr_cost_s = clr_cyc_mana_s * clr_eff_as_cyc + clr_bc_cost_s
+        clr_m_leech_s = min(
+            0.10 * max_mana * mom_rec_m,
+            clr_spin_phys_hit * clr_hits_s * (m_leech_pct / 100.0) * clr_leech_res_m * m_leech_amt_m * mom_rec_m,
+        )
+        clr_rec_s = base_m_regen + lav_eff_s + clr_m_leech_s + mana_on_hit_flat * clr_hits_s
+        clear_sustain_ok = bool(clr_rec_s >= clr_cost_s - 1e-6)
+    sustain_detail["clear_sustain_ok"] = clear_sustain_ok
+    sustain_detail["clear_cost_s"] = round(clr_cost_s, 1)
+    sustain_detail["clear_rec_s"] = round(clr_rec_s, 1)
+    if not clear_sustain_ok:
+        sustain_detail["sustain_ok"] = False
+
     wb_steady_out = float(exp_res.get("_wb_uptime_steady", 0.0))
+    boss_shock_uptime_exp = float(exp_res.get("_boss_shock_uptime", 0.0))
+    boss_cyc_ele_frac_exp = float(exp_res.get("_boss_cyc_ele_frac", 0.0))
+    boss_p_blood_exp = float(exp_res.get("_p_blood_avg", 0.0))
+    boss_p_sand_exp = float(exp_res.get("_p_sand_avg", 0.0))
+    # Eligibility means the player can access enhancement on demand. Only Berek's
+    # enhances ordinary moving clear. Blade Conduit is optional on stationary packs.
+    map_cyclone_enhanced = bool(clr_has_bereks or clr_use_bc)
+    boss_cyclone_enhanced = bool(
+        has_bereks_grip
+        or (bp.use_blade_conduit and boss_cyc_ele_frac_exp > 0.0)
+        or (bp.use_bloodied_blade and boss_p_blood_exp > 0.5)
+    )
+    qualifies_map_and_boss_enhancement = bool(map_cyclone_enhanced and boss_cyclone_enhanced)
+    map_cyclone_enhancement_mode = (
+        "bereks_grip_permanent"
+        if clr_has_bereks
+        else ("blade_conduit_lv9_optional_on_ground" if clr_use_bc else "none")
+    )
+    no_shock_sensitivity_out = {
+        "std_eff_dps_32m_no_shock": int(std_res.get("_boss_no_shock_eff_dps", 0)) or std_res["eff_dps_32m"],
+        "exp_eff_dps_32m_no_shock": int(exp_res.get("_boss_no_shock_eff_dps", 0)) or exp_res["eff_dps_32m"],
+        "wc1_std_no_shock": int(std_res.get("_boss_no_shock_wc1", 0))
+        or int((std_res.get("worldcutter_release") or {}).get("first_expected_damage", 0)),
+        "clear_dps_unshocked": round(clear_dps_unshocked),
+        "shock_assumption_note": (
+            "Berek's Grip ('Wind Skills which can be boosted by Elemental Ground Surfaces count as being boosted by Shocked Ground', "
+            "ModItemExclusive.lua:2044) combined with Cyclone ('applying the Elemental Ground Surface's Debuff to enemies Hit', "
+            "Cyclone.txt:52) is modeled as applying 20% Shock on hit after hit #1. No-Shock values above isolate the +50% Extra Lightning "
+            "portion alone if Shock is resisted or excluded."
+            if has_bereks_grip
+            else (
+                "Blade Conduit Lv9 unconditionally creates 3m Shocked Ground (4.0s base); no-Shock values above isolate +50% Extra Lightning alone."
+                if bp.use_blade_conduit
+                else "No Elemental Cyclone Shock credit active."
+            )
+        ),
+    }
+    ele_cyc_source = "bereks_grip" if clr_has_bereks else ("blade_conduit_lv9" if bp.use_blade_conduit else "none")
     rf2_hg_diag_out = dict(exp_res.get("_rf2_hg_diag", {}))
     mc_exp = dict(exp_res.get("_manual_counts", {}))
     tot_t_mc = max(0.01, float(mc_exp.get("tot_t", 1.0)))
     boss_setup_detail: list[dict[str, object]] = []
     for _sk_nm, _cnt_k, _role in (
         ("Infernal Cry", "icry_casts", "warcry_empower"),
+        ("Blade Conduit", "bc_casts", "shocked_ground_setup"),
         ("War Banner", "wb_casts", "glory_banner"),
         ("Bloodied Blade", "bb_casts", "blood_stance_toggle"),
         ("Sand Scour", "ss_casts", "sand_stance_toggle"),
@@ -7521,13 +7997,19 @@ def simulate_v3_build_tier(
                     "avg_cadence_s": round(tot_t_mc / _c_val, 2),
                 }
             )
+    map_recurring_setups: list[str] = []
+    map_optional_setups: list[str] = []
+    if clr_use_bc:
+        map_optional_setups.append("Blade Conduit Lv9 (optional tough/rare pack Shocked Ground)")
     manual_actions_out = {
         "mapping": {
             "core_inputs": ["Cyclone"],
             "movement_inputs": ["Rending Dash"],
-            "recurring_setup_inputs": (["Bloodied Blade (every 6s)"] if clr_use_bb else []),
+            "recurring_setup_inputs": map_recurring_setups,
+            "optional_setup_inputs": map_optional_setups,
             "passive_spirit_auras": list(active_spirit_gems),
-            "combat_button_count": 1 + (1 if clr_use_bb else 0),
+            "combat_button_count": 1 + len(map_recurring_setups) + len(map_optional_setups),
+            "ordinary_clear_button_count": 1 + len(map_recurring_setups),
         },
         "bossing": {
             "core_inputs": ["Cyclone", "Worldcutter"],
@@ -7546,6 +8028,7 @@ def simulate_v3_build_tier(
         },
         "rotation_flags": {
             "use_icry": bool(bp.use_icry),
+            "use_blade_conduit": bool(bp.use_blade_conduit),
             "use_war_banner": bool(use_war_banner),
             "use_bloodied_blade": bool(bp.use_bloodied_blade),
             "use_sand_scour": bool(bp.use_sand_scour),
@@ -7762,9 +8245,36 @@ def simulate_v3_build_tier(
             "wc_aoe_radius_mult": wc_aoe_radius_mult,
             "wc_moving_boss_coverage_proxy": wc_moving_boss_coverage_proxy,
             "wc_concentrated_area_active": bool(wc_has_conc),
+            "boss_shock_uptime": round(boss_shock_uptime_exp, 4),
+            "boss_cyc_ele_frac": round(boss_cyc_ele_frac_exp, 4),
+            "boss_cyclone_enhanced": boss_cyclone_enhanced,
+            "boss_p_sand_cold_opener": round(boss_p_sand_exp, 4),
+            "boss_p_blood_cold_opener": round(boss_p_blood_exp, 4),
+            "elemental_cyclone_source": ele_cyc_source,
+            "bc_cost_per_cast": round(bc_cost_out, 2),
+            "bc_ground_dur_s": round(bc_ground_dur_s, 2) if bp.use_blade_conduit else 0.0,
+            "no_shock_sensitivity": no_shock_sensitivity_out,
         },
         "clearing": {
             "clear_dps": round(clear_dps),
+            "clear_dps_unshocked": round(clear_dps_unshocked),
+            "clear_dps_no_bc_1btn": round(clear_dps_no_bc_1btn),
+            "clear_dps_bc_on_ground": round(clear_dps_bc_on_ground),
+            "clear_dps_bc_moving": round(clear_dps_bc_moving),
+            "bc_stationary_overlap_frac": round(bc_stationary_overlap_frac, 4),
+            "bc_moving_overlap_frac": round(bc_moving_overlap_frac, 4),
+            "elemental_cyclone_source": ele_cyc_source,
+            "map_cyclone_enhanced": map_cyclone_enhanced,
+            "map_cyclone_enhancement_mode": map_cyclone_enhancement_mode,
+            "qualifies_map_and_boss_enhancement": qualifies_map_and_boss_enhancement,
+            "clear_shock_mult": round(clr_shock_mult, 4),
+            "clear_est_rare_hits": int(est_rare_hits_clr),
+            "clear_bc_cast_t_s": round(clr_bc_cast_t, 3),
+            "pure_spin_cyc_ms_pct": round(pure_spin_cyc_ms, 1),
+            "clear_cyc_ms_with_bc_cast": round(clear_cyc_ms_with_bc_cast, 1),
+            "clear_sustain_ok": clear_sustain_ok,
+            "clear_cost_s": round(clr_cost_s, 1),
+            "clear_rec_s": round(clr_rec_s, 1),
             "pack_clear_dps": round(pack_clear_dps),
             "pack_clear_mult": round(pack_clear_mult, 4),
             "herald_of_blood_pop_pct": hob_blood_loss_pct if hob_active else 0.0,
