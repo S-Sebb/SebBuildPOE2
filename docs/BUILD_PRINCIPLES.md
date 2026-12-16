@@ -51,13 +51,17 @@ Use [stage budgets and progression checks](../src/sebbuild_poe2/core/progression
 
 ## 4. Price the gear a player will equip
 
-These are planning targets. Show the estimated purchase total, what it covers and any unpriced slots. A separate jewel allowance does not establish that a complete build fits its budget.
+The published Mid and Late builds target **6 Div and 25 Div respectively for the entire loadout**. Count each required purchase once, including both weapon sets, armour, jewellery, jewels, augments, anoints, skill and support gems, flasks and charms. Include the full purchase cost of items carried over from earlier stages. Show incremental upgrade costs separately.
+
+Jewel and item limits apply within the stage total. For example, spending 5.48 Div on Late jewels leaves 19.52 Div for everything else. Keep more expensive alternatives out of the default loadout and show their extra cost and performance separately.
+
+Report market observations, modeled estimates and unpriced slots separately. If prices are missing or the estimated range crosses the target, flag the uncertainty and look for cheaper substitutes before claiming the build fits.
 
 | Tier | Gear target | Gem and jewel guidance |
 | --- | --- | --- |
 | Early, level 75 | Self-found or cheap bases, mostly T3/T4 rolls | Level 17 gems, no Lineage supports, up to two desired mods per rare jewel |
-| Mid, level 85 | 2–6 Div, mostly T2/T3 rolls | Level 19 gems, no Lineage supports, up to three desired mods per rare jewel |
-| Late, level 95 | 10–25 Div, realistic T2/T3 rolls | Level 20 base gems, affordable Lineage supports, up to three desired mods per rare jewel |
+| Mid, level 85 | Up to 6 Div total, mostly T2/T3 rolls | Level 19 gems, no Lineage supports, up to three desired mods per rare jewel |
+| Late, level 95 | Up to 25 Div total, realistic T2/T3 rolls | Level 20 base gems, affordable Lineage supports, up to three desired mods per rare jewel |
 | Chase, level 98 | 500+ Div, selective high-tier rolls | Price corrupted level 21 gems, premium supports and exceptional items individually |
 
 - Use the same literal items for simulation and export. Verify base and affix levels, prefix and suffix limits, sockets, augment restrictions and [roll realism](../src/sebbuild_poe2/core/roll_policy.py). Fill legal sockets with useful, affordable augments. Avoid perfect items and placeholder item levels.
