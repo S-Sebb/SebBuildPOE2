@@ -3944,6 +3944,7 @@ def sync_endgame_with_monotonic_travel(
             heralds=heralds_t,
             use_her_decl=False,
             use_icry=bool(rot_f.get("use_icry", True)),
+            use_blade_conduit=bool(rot_f.get("use_blade_conduit", False)),
             use_sandblast=bool(rot_f.get("use_sandblast", True)),
             use_bloodied_blade=bool(rot_f.get("use_bloodied_blade", True)),
             use_sand_scour=bool(rot_f.get("use_sand_scour", True)),
@@ -3961,6 +3962,7 @@ def sync_endgame_with_monotonic_travel(
             wb_supports=tuple(ss["War Banner"]) if ss.get("War Banner") else None,
             cyc_supports=tuple(ss.get("Cyclone") or raw_t.get("cyc_supports") or ()) or None,
             icry_supports=tuple(ss.get("Infernal Cry") or raw_t.get("icry_supports") or ()) or None,
+            bc_supports=tuple(ss.get("Blade Conduit") or raw_t.get("bc_supports") or ()) or None,
             rd_supports=tuple(raw_t.get("rd_supports") or ()) or None,
             gear_profile=str(raw_t.get("arch_id") or ""),
         )
@@ -3975,6 +3977,7 @@ def sync_endgame_with_monotonic_travel(
             "formative_years",
             "cyc_supports",
             "icry_supports",
+            "bc_supports",
             "rd_supports",
             "search_evidence",
             "jewel_family_best_scores",

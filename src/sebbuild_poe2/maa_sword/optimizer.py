@@ -663,12 +663,17 @@ MAA_OBJECTIVE_WEIGHTS: dict[str, float] = {
     "exp_ttk_dps": 0.425,
     "std_steady_dps": 0.075,
     "exp_steady_dps": 0.075,
+    # Opening Worldcutter fully charged one-shot burst (gentle tie/comfort bonus; 50% Std + 50% Exp)
+    "wc_opening_strike_log": 0.06,
     "pack_clear_dps": 0.16,
     # Primary Cyclone sustained effective reach proxy (evaluated ONCE on Cyclone clear; strictly excludes temporary on-kill AoE!)
     "clear_cyc_reach_log": 0.55,
     # Worldcutter moving-boss AoE coverage proxy (evaluated ONCE; 0.0 for normal/Magnified/Vorana, penalizes Concentrated Area 50% less AoE!)
     "wc_moving_boss_coverage_log": 1.0,
-    "clear_cyc_ms_pct_linear": 0.005,
+    # Sustained net spinning movement speed (rewards Mobility + Farrul's without shrinking Cyclone reach!)
+    "clear_cyc_ms_pct_linear": 0.0085,
+    # Soft comfort penalty when net spinning movement speed is sluggish (< 0% net spin MS)
+    "clear_cyc_ms_neg_penalty": 0.006,
     "near_tie_life_cap": 0.003,
     "near_tie_phys_mh_cap": 0.005,
     "near_tie_ele_mh_cap": 0.003,
@@ -697,6 +702,8 @@ def _maa_loadout_objective(res: dict) -> float:
     std_st = max(1.0, float(b.get("std_steady_state_dps", o["std"]["steady_state_dps"])))
     exp_ttk = max(1.0, float(b.get("exp_eff_dps_32m", o["exp"]["eff_dps_32m"])))
     exp_st = max(1.0, float(b.get("exp_steady_state_dps", o["exp"]["steady_state_dps"])))
+    std_wc1 = max(1.0, float((o["std"].get("worldcutter_release") or {}).get("first_expected_damage") or std_st))
+    exp_wc1 = max(1.0, float((o["exp"].get("worldcutter_release") or {}).get("first_expected_damage") or exp_st))
     life = max(1.0, float(d["life"]))
     phys_mh = max(1.0, float(d["static_phys_mh"]))
     ele_mh = max(1.0, float(d["static_ele_mh"]))
@@ -737,15 +744,18 @@ def _maa_loadout_objective(res: dict) -> float:
         + _capped_surplus(chaos_mh, f_cmh, w["near_tie_chaos_mh_cap"])
         + (_capped_surplus(est_ehp, f_ehp, w["near_tie_ehp_cap"]) if f_ehp > 0.0 else 0.0)
     )
+    neg_ms_pen = w.get("clear_cyc_ms_neg_penalty", 0.0) * max(0.0, -clear_cyc_ms)
     return (
         w["std_ttk_dps"] * math.log(std_ttk)
         + w["exp_ttk_dps"] * math.log(exp_ttk)
         + w["std_steady_dps"] * math.log(std_st)
         + w["exp_steady_dps"] * math.log(exp_st)
+        + w.get("wc_opening_strike_log", 0.0) * (0.5 * math.log(std_wc1) + 0.5 * math.log(exp_wc1))
         + w["pack_clear_dps"] * math.log(pack_clr)
         + w["clear_cyc_reach_log"] * math.log(sust_cyc_reach)
         + w["wc_moving_boss_coverage_log"] * math.log(wc_cov_proxy)
         + w["clear_cyc_ms_pct_linear"] * clear_cyc_ms
+        - neg_ms_pen
         + near_tie_def
         - floor_pen
     )
@@ -780,11 +790,14 @@ def search_maa_supports(
     eff_allow_exp_lin = (t == "chase") if allow_expensive_lineage is None else bool(allow_expensive_lineage)
     lin_budget_cap = None if eff_allow_exp_lin else MAA_LINEAGE_SUPPORT_BUDGET_DIV.get(t)
     lin_prices = (_load_maa_economy_snapshot().get("categories") or {}).get("LineageSupportGems") or {}
-    # Detect real Blood Magic status from items / passive tree (NEVER hardcode by tier!)
+    # Detect real Blood Magic and Elemental Cyclone status from items / passive tree / blueprint
     has_bm = (
         any(it.computed_global.get("blood_magic", 0.0) > 0.0 for it in (items_override or ()))
         or ("51749" in set(alloc_nodes))
         or (bp.armor_mode == "armour_bp_passive")
+    )
+    has_ele_cyc = bool(bp.use_blade_conduit) or any(
+        it.computed_global.get("wind_shocked_ground", 0.0) > 0.0 for it in (items_override or ())
     )
     wants_impale_sup = bool(bp.lucky_phys and (not bp.use_malice_impale))
 
@@ -824,7 +837,7 @@ def search_maa_supports(
             ("Daresso's Passion", "Prolonged Duration II", "Magnified Area II"),
         ]
 
-    # 3. Cyclone (4-5 links) & Infernal Cry (2-3 links) candidates — prioritize Magnified Area II/I & Vorana's Siege AoE + high DPS!
+    # 3. Cyclone (4-5 links), Infernal Cry (2-3 links), & Blade Conduit (Lv9 0Q optional Shocked Ground) candidates
     if not has_bm:
         if t in ("early", "mid"):
             # Early/Mid: cap Cyclone to 4 supports (Greater Jeweller 0.028d vs Perfect 0.816d) so Early never costs > Mid!
@@ -834,9 +847,18 @@ def search_maa_supports(
                 ("Magnified Area II", "Close Combat II", "Efficiency II", "Rage III"),
                 ("Magnified Area II", "Momentum", "Burgeon II", "Efficiency II"),
                 ("Magnified Area II", "Momentum", "Mobility", "Efficiency II"),
+                ("Magnified Area II", "Momentum", "Mobility", "Rage III"),
                 ("Magnified Area I", "Momentum", "Efficiency II", "Rage III"),
                 ("Momentum", "Burgeon II", "Efficiency II", "Rage III"),
             ]
+            if has_ele_cyc:
+                cyc_cands.extend(
+                    [
+                        ("Magnified Area II", "Momentum", "Lightning Attunement", "Efficiency II"),
+                        ("Magnified Area II", "Momentum", "Mobility", "Lightning Attunement"),
+                        ("Magnified Area II", "Elemental Armament II", "Mobility", "Efficiency II"),
+                    ]
+                )
         else:
             cyc_cands = [
                 ("Magnified Area II", "Momentum", "Efficiency II", "Rage III"),
@@ -848,25 +870,55 @@ def search_maa_supports(
                 ("Magnified Area I", "Momentum", "Burgeon II", "Efficiency II", "Rage III"),
                 ("Momentum", "Burgeon II", "Close Combat II", "Efficiency II", "Rage III"),
             ]
+            if has_ele_cyc:
+                cyc_cands.extend(
+                    [
+                        ("Magnified Area II", "Momentum", "Lightning Attunement", "Mobility", "Efficiency II"),
+                        ("Magnified Area II", "Momentum", "Burgeon II", "Lightning Attunement", "Efficiency II"),
+                        ("Magnified Area II", "Momentum", "Elemental Armament II", "Mobility", "Efficiency II"),
+                    ]
+                )
         icry_cands: list[tuple[str, ...]] = [
             ("Cooldown Recovery II", "Efficiency II"),
             ("Cooldown Recovery II", "Raging Cry", "Efficiency II"),
             ("Cooldown Recovery II", "Tireless", "Raging Cry"),
             ("Cooldown Recovery II", "Tireless", "Efficiency II"),
         ]
+        bc_cands: list[tuple[str, ...]] = (
+            [
+                ("Cooldown Recovery II", "Rapid Attacks II", "Efficiency II"),
+                ("Cooldown Recovery II", "Rapid Attacks II", "Prolonged Duration II", "Efficiency II"),
+                ("Cooldown Recovery II", "Efficiency II"),
+            ]
+            if bp.use_blade_conduit
+            else [()]
+        )
     else:
         if t in ("early", "mid"):
             # Early/Mid: cap Cyclone to 4 supports (Greater Jeweller 0.028d vs Perfect 0.816d)!
             cyc_cands = [
                 ("Magnified Area II", "Momentum", "Burgeon II", "Rage III"),
                 ("Magnified Area II", "Momentum", "Burgeon II", "Mobility"),
+                ("Magnified Area II", "Momentum", "Mobility", "Rage III"),
                 ("Magnified Area II", "Momentum", "Close Combat II", "Rage III"),
+                ("Magnified Area II", "Momentum", "Close Combat II", "Mobility"),
                 ("Magnified Area II", "Momentum", "Pure Brutality", "Rage III"),
                 ("Magnified Area II", "Momentum", "Heft", "Rage III"),
                 ("Magnified Area II", "Momentum", "Efficiency II", "Rage III"),
+                ("Magnified Area II", "Burgeon II", "Mobility", "Rage III"),
                 ("Magnified Area I", "Momentum", "Burgeon II", "Rage III"),
                 ("Momentum", "Burgeon II", "Close Combat II", "Rage III"),
             ]
+            if has_ele_cyc:
+                cyc_cands.extend(
+                    [
+                        ("Magnified Area II", "Momentum", "Lightning Attunement", "Rage III"),
+                        ("Magnified Area II", "Momentum", "Lightning Attunement", "Mobility"),
+                        ("Magnified Area II", "Burgeon II", "Lightning Attunement", "Mobility"),
+                        ("Magnified Area II", "Momentum", "Elemental Armament II", "Mobility"),
+                        ("Magnified Area II", "Elemental Armament II", "Mobility", "Rage III"),
+                    ]
+                )
         else:
             cyc_cands = [
                 ("Magnified Area II", "Momentum", "Burgeon II", "Close Combat II", "Rage III"),
@@ -877,11 +929,31 @@ def search_maa_supports(
                 ("Magnified Area II", "Momentum", "Burgeon II", "Mobility", "Heft"),
                 ("Magnified Area II", "Momentum", "Burgeon II", "Pure Brutality", "Mobility"),
                 ("Magnified Area II", "Momentum", "Burgeon II", "Brutality II", "Mobility"),
+                ("Magnified Area II", "Momentum", "Burgeon II", "Elemental Armament II", "Mobility"),
+                ("Magnified Area II", "Momentum", "Burgeon II", "Elemental Armament II", "Rage III"),
                 ("Magnified Area II", "Momentum", "Burgeon II", "Efficiency II", "Rage III"),
+                ("Magnified Area II", "Momentum", "Burgeon II", "Rapid Attacks II", "Rage III"),
                 ("Magnified Area II", "Momentum", "Rapid Attacks II", "Mobility", "Rage III"),
+                ("Magnified Area II", "Momentum", "Close Combat II", "Mobility", "Rage III"),
+                ("Magnified Area II", "Momentum", "Pure Brutality", "Mobility", "Rage III"),
+                ("Magnified Area II", "Momentum", "Heft", "Mobility", "Rage III"),
+                ("Magnified Area II", "Burgeon II", "Close Combat II", "Mobility", "Rage III"),
                 ("Magnified Area I", "Momentum", "Burgeon II", "Close Combat II", "Rage III"),
                 ("Momentum", "Burgeon II", "Close Combat II", "Pure Brutality", "Rage III"),
             ]
+            if has_ele_cyc:
+                cyc_cands.extend(
+                    [
+                        ("Magnified Area II", "Momentum", "Burgeon II", "Lightning Attunement", "Mobility"),
+                        ("Magnified Area II", "Momentum", "Burgeon II", "Lightning Attunement", "Rage III"),
+                        ("Magnified Area II", "Momentum", "Burgeon II", "Lightning Attunement", "Close Combat II"),
+                        ("Magnified Area II", "Momentum", "Lightning Attunement", "Mobility", "Rage III"),
+                        ("Magnified Area II", "Momentum", "Elemental Armament II", "Mobility", "Rage III"),
+                        ("Magnified Area II", "Burgeon II", "Lightning Attunement", "Mobility", "Rage III"),
+                        ("Magnified Area II", "Burgeon II", "Elemental Armament II", "Close Combat II", "Mobility"),
+                        ("Magnified Area II", "Burgeon II", "Elemental Armament II", "Mobility", "Rage III"),
+                    ]
+                )
         if allow_lineage and eff_allow_exp_lin:
             cyc_cands.extend(
                 [
@@ -889,12 +961,29 @@ def search_maa_supports(
                     ("Vorana's Siege", "Momentum", "Burgeon II", "Close Combat II", "Rage III"),
                 ]
             )
+            if has_ele_cyc:
+                cyc_cands.extend(
+                    [
+                        ("Vorana's Siege", "Momentum", "Burgeon II", "Lightning Attunement", "Mobility"),
+                        ("Vorana's Siege", "Momentum", "Burgeon II", "Elemental Armament II", "Mobility"),
+                    ]
+                )
         icry_cands = [
             ("Cooldown Recovery II", "Tireless"),
             ("Cooldown Recovery II", "Tireless", "Raging Cry"),
             ("Cooldown Recovery II", "Raging Cry"),
             ("Cooldown Recovery II", "Efficiency II"),
         ]
+        bc_cands = (
+            [
+                ("Cooldown Recovery II", "Rapid Attacks II", "Prolonged Duration II"),
+                ("Cooldown Recovery II", "Rapid Attacks II", "Prolonged Duration II", "Mobility"),
+                ("Cooldown Recovery II", "Rapid Attacks II"),
+                ("Cooldown Recovery II", "Prolonged Duration II"),
+            ]
+            if bp.use_blade_conduit
+            else [()]
+        )
 
     # 4. Worldcutter (5 links) dynamically generated from Priority-1 legal pools!
     wc_pool_core = [
@@ -1109,7 +1198,7 @@ def search_maa_supports(
             ]
         )
 
-    def _is_bar_legal(wc_s, sb_s, bb_s, ss_s, wb_s, cyc_s, icry_s) -> bool:
+    def _is_bar_legal(wc_s, sb_s, bb_s, ss_s, wb_s, cyc_s, icry_s, bc_s=()) -> bool:
         # Priority-1 SkillType exclusion: Hourglass adds Cooldown (sup_int.lua:5613),
         # which Combo Finisher II excludes (sup_dex.lua:1409).
         if "Hourglass" in wc_s and "Combo Finisher II" in wc_s:
@@ -1123,6 +1212,8 @@ def search_maa_supports(
             ("Cyclone", list(cyc_s)),
             ("Infernal Cry", list(icry_s)),
         ]
+        if bp.use_blade_conduit and bc_s:
+            bar.append(("Blade Conduit", list(bc_s)))
         if not allow_lineage:
             for _, slist in bar:
                 for sn in slist:
@@ -1149,8 +1240,8 @@ def search_maa_supports(
         errs = GM.validate_skill_bar_legality(bar, char_lv=char_lv, max_lineage_count=1)
         return len(errs) == 0
 
-    def _eval_cfg(wc_s, sb_s, bb_s, ss_s, wb_s, cyc_s, icry_s) -> tuple[float, dict | None]:
-        if not _is_bar_legal(wc_s, sb_s, bb_s, ss_s, wb_s, cyc_s, icry_s):
+    def _eval_cfg(wc_s, sb_s, bb_s, ss_s, wb_s, cyc_s, icry_s, bc_s=()) -> tuple[float, dict | None]:
+        if not _is_bar_legal(wc_s, sb_s, bb_s, ss_s, wb_s, cyc_s, icry_s, bc_s):
             return -1e18, None
         bp_try = dataclasses.replace(
             bp,
@@ -1161,6 +1252,7 @@ def search_maa_supports(
             wb_supports=wb_s,
             cyc_supports=cyc_s,
             icry_supports=icry_s,
+            bc_supports=(bc_s if bc_s else bp.bc_supports),
             chase_use_atalui=("Atalui's Bloodletting" in wc_s),
         )
         try:
@@ -1210,6 +1302,7 @@ def search_maa_supports(
                             wb_supports=cfg[4],
                             cyc_supports=cfg[5],
                             icry_supports=cfg[6],
+                            bc_supports=(cfg[7] if len(cfg) > 7 and cfg[7] else bp.bc_supports),
                             chase_use_atalui=("Atalui's Bloodletting" in cfg[0]),
                         ),
                         t,
@@ -1234,7 +1327,7 @@ def search_maa_supports(
                     eval_cache[cfg] = _eval_cfg(*cfg)
         return [(*cfg, eval_cache[cfg][0], eval_cache[cfg][1]) for cfg in cfgs]
 
-    # Coordinate-ascent search over all 7 active skills:
+    # Coordinate-ascent search over all active skills (including Blade Conduit when enabled):
     # Sweep 1 searches full candidate pools per skill; Sweep 2 re-checks top-ranked candidates jointly!
     best_bb = bb_cands[0]
     best_ss = ss_cands[0]
@@ -1243,19 +1336,20 @@ def search_maa_supports(
     best_sb = sb_cands_base[0]
     best_cyc = cyc_cands[0]
     best_icry = icry_cands[0]
-    best_sc, best_res = _eval_cfg(best_wc, best_sb, best_bb, best_ss, best_wb, best_cyc, best_icry)
-    eval_cache[(best_wc, best_sb, best_bb, best_ss, best_wb, best_cyc, best_icry)] = (best_sc, best_res)
+    best_bc = bc_cands[0]
+    best_sc, best_res = _eval_cfg(best_wc, best_sb, best_bb, best_ss, best_wb, best_cyc, best_icry, best_bc)
+    eval_cache[(best_wc, best_sb, best_bb, best_ss, best_wb, best_cyc, best_icry, best_bc)] = (best_sc, best_res)
 
     # 1. Sweep War Banner (independent of WC since Daresso's Passion is War Banner-only!)
-    wb_batch = [(best_wc, best_sb, best_bb, best_ss, wb_s, best_cyc, best_icry) for wb_s in wb_cands]
-    for _, _, _, _, wb_s, _, _, sc, r in _eval_batch(wb_batch):
+    wb_batch = [(best_wc, best_sb, best_bb, best_ss, wb_s, best_cyc, best_icry, best_bc) for wb_s in wb_cands]
+    for _, _, _, _, wb_s, _, _, _, sc, r in _eval_batch(wb_batch):
         if sc > best_sc and r is not None:
             best_sc, best_res, best_wb = sc, r, wb_s
 
     # 2. Sweep full Worldcutter candidate pool
-    wc_batch = [(wc_s, best_sb, best_bb, best_ss, best_wb, best_cyc, best_icry) for wc_s in wc_cands]
+    wc_batch = [(wc_s, best_sb, best_bb, best_ss, best_wb, best_cyc, best_icry, best_bc) for wc_s in wc_cands]
     wc_ranked: list[tuple[float, tuple[str, ...]]] = []
-    for wc_s, _, _, _, _, _, _, sc, r in _eval_batch(wc_batch):
+    for wc_s, _, _, _, _, _, _, _, sc, r in _eval_batch(wc_batch):
         if r is not None:
             wc_ranked.append((sc, wc_s))
         if sc > best_sc and r is not None:
@@ -1263,30 +1357,60 @@ def search_maa_supports(
     wc_ranked.sort(key=lambda kv: -kv[0])
     top_wc = [w for _, w in wc_ranked[:6]] or [best_wc]
 
-    # 3. Sweep Cyclone & Infernal Cry separately (Mobility / Raging Cry / Tireless / Burgeon / Fire Attunement)
-    cyc_batch = [(best_wc, best_sb, best_bb, best_ss, best_wb, cyc_s, best_icry) for cyc_s in cyc_cands]
-    for _, _, _, _, _, cyc_s, _, sc, r in _eval_batch(cyc_batch):
+    # 3. Sweep Cyclone, Infernal Cry, & Blade Conduit separately (Mobility / Raging Cry / Elemental / CDR)
+    cyc_batch = [(best_wc, best_sb, best_bb, best_ss, best_wb, cyc_s, best_icry, best_bc) for cyc_s in cyc_cands]
+    for _, _, _, _, _, cyc_s, _, _, sc, r in _eval_batch(cyc_batch):
         if sc > best_sc and r is not None:
             best_sc, best_res, best_cyc = sc, r, cyc_s
-    ic_batch = [(best_wc, best_sb, best_bb, best_ss, best_wb, best_cyc, ic_s) for ic_s in icry_cands]
-    for _, _, _, _, _, _, ic_s, sc, r in _eval_batch(ic_batch):
+    # 3a. Local 1-slot Mobility/DPS polish around `best_cyc` (guarantees consistency with Pareto benchmark probes!)
+    local_cyc: list[tuple[str, ...]] = []
+    if "Mobility" not in best_cyc:
+        for i_c, old_c in enumerate(best_cyc):
+            if old_c == "Magnified Area II":
+                continue
+            local_cyc.append((*best_cyc[:i_c], "Mobility", *best_cyc[i_c + 1 :]))
+    else:
+        idx_mob = best_cyc.index("Mobility")
+        for rep_c in (
+            "Close Combat II",
+            "Heft",
+            "Elemental Armament II",
+            "Pure Brutality",
+            "Rapid Attacks II",
+            "Lightning Attunement",
+        ):
+            if rep_c not in best_cyc:
+                local_cyc.append((*best_cyc[:idx_mob], rep_c, *best_cyc[idx_mob + 1 :]))
+    if local_cyc:
+        loc_batch = [(best_wc, best_sb, best_bb, best_ss, best_wb, cyc_s, best_icry, best_bc) for cyc_s in local_cyc]
+        for _, _, _, _, _, cyc_s, _, _, sc, r in _eval_batch(loc_batch):
+            if sc > best_sc and r is not None:
+                best_sc, best_res, best_cyc = sc, r, cyc_s
+
+    ic_batch = [(best_wc, best_sb, best_bb, best_ss, best_wb, best_cyc, ic_s, best_bc) for ic_s in icry_cands]
+    for _, _, _, _, _, _, ic_s, _, sc, r in _eval_batch(ic_batch):
         if sc > best_sc and r is not None:
             best_sc, best_res, best_icry = sc, r, ic_s
+    if bp.use_blade_conduit and len(bc_cands) > 1:
+        bc_batch = [(best_wc, best_sb, best_bb, best_ss, best_wb, best_cyc, best_icry, bc_s) for bc_s in bc_cands]
+        for _, _, _, _, _, _, _, bc_s, sc, r in _eval_batch(bc_batch):
+            if sc > best_sc and r is not None:
+                best_sc, best_res, best_bc = sc, r, bc_s
 
     # 4. Sweep Bloodied Blade & Sand Scour (Open Wound / Fire Attunement / Heft)
-    bb_batch = [(best_wc, best_sb, bb_s, best_ss, best_wb, best_cyc, best_icry) for bb_s in bb_cands]
-    for _, _, bb_s, _, _, _, _, sc, r in _eval_batch(bb_batch):
+    bb_batch = [(best_wc, best_sb, bb_s, best_ss, best_wb, best_cyc, best_icry, best_bc) for bb_s in bb_cands]
+    for _, _, bb_s, _, _, _, _, _, sc, r in _eval_batch(bb_batch):
         if sc > best_sc and r is not None:
             best_sc, best_res, best_bb = sc, r, bb_s
-    ss_batch = [(best_wc, best_sb, best_bb, ss_s, best_wb, best_cyc, best_icry) for ss_s in ss_cands]
-    for _, _, _, ss_s, _, _, _, sc, r in _eval_batch(ss_batch):
+    ss_batch = [(best_wc, best_sb, best_bb, ss_s, best_wb, best_cyc, best_icry, best_bc) for ss_s in ss_cands]
+    for _, _, _, ss_s, _, _, _, _, sc, r in _eval_batch(ss_batch):
         if sc > best_sc and r is not None:
             best_sc, best_res, best_ss = sc, r, ss_s
 
     # 5. Sweep Sandblast (respecting Lineage uniqueness against winning WC!)
-    sb_batch = [(best_wc, sb_s, best_bb, best_ss, best_wb, best_cyc, best_icry) for sb_s in sb_cands_base]
+    sb_batch = [(best_wc, sb_s, best_bb, best_ss, best_wb, best_cyc, best_icry, best_bc) for sb_s in sb_cands_base]
     sb_ranked: list[tuple[float, tuple[str, ...]]] = []
-    for _, sb_s, _, _, _, _, _, sc, r in _eval_batch(sb_batch):
+    for _, sb_s, _, _, _, _, _, _, sc, r in _eval_batch(sb_batch):
         if r is not None:
             sb_ranked.append((sc, sb_s))
         if sc > best_sc and r is not None:
@@ -1295,25 +1419,27 @@ def search_maa_supports(
     top_sb = [s for _, s in sb_ranked[:4]] or [best_sb]
 
     # 6. Joint top-WC x top-SB cross-check (catches Lineage swap between WC & SB, e.g. Atalui/Rigwald/Vorana!)
-    joint_batch = [(wc_s, sb_s, best_bb, best_ss, best_wb, best_cyc, best_icry) for wc_s in top_wc for sb_s in top_sb]
-    for wc_s, sb_s, _, _, _, _, _, sc, r in _eval_batch(joint_batch):
+    joint_batch = [
+        (wc_s, sb_s, best_bb, best_ss, best_wb, best_cyc, best_icry, best_bc) for wc_s in top_wc for sb_s in top_sb
+    ]
+    for wc_s, sb_s, _, _, _, _, _, _, sc, r in _eval_batch(joint_batch):
         if sc > best_sc and r is not None:
             best_sc, best_res, best_wc, best_sb = sc, r, wc_s, sb_s
 
     if best_res is None:
         raise RuntimeError(f"search_maa_supports: no legal sustaining support combo found for tier={tier!r}")
-    return (
-        {
-            "Worldcutter": best_wc,
-            "Sandblast": best_sb,
-            "Bloodied Blade": best_bb,
-            "Sand Scour": best_ss,
-            "War Banner": best_wb,
-            "Cyclone": best_cyc,
-            "Infernal Cry": best_icry,
-        },
-        best_res,
-    )
+    out_map = {
+        "Worldcutter": best_wc,
+        "Sandblast": best_sb,
+        "Bloodied Blade": best_bb,
+        "Sand Scour": best_ss,
+        "War Banner": best_wb,
+        "Cyclone": best_cyc,
+        "Infernal Cry": best_icry,
+    }
+    if bp.use_blade_conduit:
+        out_map["Blade Conduit"] = best_bc
+    return out_map, best_res
 
 
 def _ws1_attr_shortfalls(
@@ -4453,6 +4579,58 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                 ),
                 "hob_hoa_wb_berserk_prec1",
             ),
+            (
+                "mid_cloak_bp_hinekora_heavy_farrul_ev",
+                "cloak_bp_hinekora_farrul",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="rare_heavy",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    boots_mode="evasion",
+                    boots_rune="Farrul's Rune of the Chase",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "mid_cloak_rarehelm_hinekora_pbm_heavy_farrul",
+                "cloak_rarehelm_pbm_farrul",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="rare_heavy",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    boots_mode="evasion",
+                    boots_rune="Farrul's Rune of the Chase",
+                    sustain_mode="passive_bm",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "mid_cloak_rarehelm_hinekora_pbm_bereks",
+                "cloak_rarehelm_pbm_bereks",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="rare_heavy",
+                    ring2_mode="bereks_grip",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    boots_mode="evasion",
+                    boots_rune="Farrul's Rune of the Chase",
+                    sustain_mode="passive_bm",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
         ]
     elif t == "late":
         specs = [
@@ -4689,6 +4867,148 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                     sustain_mode="blood_magic",
                 ),
                 "hob_wb_berserk_vit2",
+            ),
+            (
+                "late_cloak_bp_hinekora_heavy_farrul_ev",
+                "cloak_bp_hinekora_farrul_ev",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="rare_heavy",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    boots_mode="evasion",
+                    boots_rune="Farrul's Rune of the Chase",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "late_cloak_rarehelm_hinekora_pbm_heavy_farrul_ev",
+                "cloak_rarehelm_pbm_farrul_ev",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="rare_heavy",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    boots_mode="evasion",
+                    boots_rune="Farrul's Rune of the Chase",
+                    sustain_mode="passive_bm",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "late_cloak_rarehelm_hinekora_pbm_heavy_bereks_ev",
+                "cloak_rarehelm_pbm_bereks_ev",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="rare_heavy",
+                    ring2_mode="bereks_grip",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    boots_mode="evasion",
+                    boots_rune="Farrul's Rune of the Chase",
+                    sustain_mode="passive_bm",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "late_cloak_rarehelm_hinekora_pbm_heavy_bereks_evdefl",
+                "cloak_rarehelm_pbm_bereks_evdefl",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="rare_heavy",
+                    ring2_mode="bereks_grip",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    boots_mode="evasion_deflect",
+                    boots_rune="Farrul's Rune of the Chase",
+                    sustain_mode="passive_bm",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "late_cloak_rarehelm_hinekora_pbm_ryslatha_bereks_ev",
+                "cloak_rarehelm_pbm_rys_bereks",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="ryslatha",
+                    ring2_mode="bereks_grip",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    boots_mode="evasion",
+                    boots_rune="Farrul's Rune of the Chase",
+                    sustain_mode="passive_bm",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "late_cloak_bp_hinekora_heavy_bereks_ev",
+                "cloak_bp_heavy_bereks_ev",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="rare_heavy",
+                    ring2_mode="bereks_grip",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    boots_mode="evasion",
+                    boots_rune="Farrul's Rune of the Chase",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "late_cloak_bp_hinekora_heavy_bereks_evdefl",
+                "cloak_bp_heavy_bereks_evdefl",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="rare_heavy",
+                    ring2_mode="bereks_grip",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    boots_mode="evasion_deflect",
+                    boots_rune="Farrul's Rune of the Chase",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "late_cloak_bp_hinekora_heavy_bereks_ar",
+                "cloak_bp_heavy_bereks_ar",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="rare_heavy",
+                    ring2_mode="bereks_grip",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    boots_mode="armour",
+                    boots_rune="Farrul's Rune of the Chase",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
             ),
         ]
     else:  # chase
@@ -5069,6 +5389,120 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                 ),
                 "hob_wb_berserk_prec1",
             ),
+            (
+                "chase_cloak_bp_hinekora_mb_cj_evdefl_bereks",
+                "cloak_bp_mb_cj_evdefl_bereks",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_crit_jade_res",
+                    ring2_mode="bereks_grip",
+                    sword_base="Greatsword",
+                    sword_suffixes="ruin_ferocity",
+                    weapon_runes="jiquani_iron",
+                    gloves_rune="Perfect Body Rune",
+                    boots_mode="evasion_deflect",
+                    boots_rune="Perfect Body Rune",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "chase_cloak_bp_hinekora_mb_cj_evdefl_farrul_bereks",
+                "cloak_bp_mb_cj_farrul_bereks",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_crit_jade_res",
+                    ring2_mode="bereks_grip",
+                    sword_base="Greatsword",
+                    sword_suffixes="ruin_ferocity",
+                    weapon_runes="jiquani_iron",
+                    gloves_rune="Idol of Sirrius",
+                    boots_mode="evasion_deflect",
+                    boots_rune="Farrul's Rune of the Chase",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "chase_cloak_bp_hinekora_mb_sj_evdefl_bereks",
+                "cloak_bp_mb_sj_evdefl_bereks",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_speed_jade_res",
+                    ring2_mode="bereks_grip",
+                    sword_base="Greatsword",
+                    sword_suffixes="ruin_ferocity",
+                    weapon_runes="jiquani_iron",
+                    gloves_rune="Perfect Body Rune",
+                    boots_mode="evasion_deflect",
+                    boots_rune="Perfect Body Rune",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "chase_cloak_bp_hinekora_mb_sr_evdefl_bereks",
+                "cloak_bp_mb_sr_evdefl_bereks",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_speed_res",
+                    ring2_mode="bereks_grip",
+                    sword_base="Greatsword",
+                    sword_suffixes="ruin_ferocity",
+                    weapon_runes="jiquani_iron",
+                    gloves_rune="Perfect Body Rune",
+                    boots_mode="evasion_deflect",
+                    boots_rune="Perfect Body Rune",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "chase_cloak_rarehelm_hinekora_mb_cj_evdefl_bereks_pbm",
+                "cloak_rarehelm_mb_cj_bereks_pbm",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_crit_jade_res",
+                    ring2_mode="bereks_grip",
+                    sword_base="Greatsword",
+                    sword_suffixes="ruin_ferocity",
+                    weapon_runes="jiquani_iron",
+                    gloves_rune="Idol of Sirrius",
+                    boots_mode="evasion_deflect",
+                    boots_rune="Farrul's Rune of the Chase",
+                    sustain_mode="passive_bm",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "chase_cloak_rarehelm_hinekora_mb_sr_evdefl_bereks_pbm",
+                "cloak_rarehelm_mb_sr_bereks_pbm",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_speed_res",
+                    ring2_mode="bereks_grip",
+                    sword_base="Greatsword",
+                    sword_suffixes="ruin_ferocity",
+                    weapon_runes="jiquani_iron",
+                    gloves_rune="Idol of Sirrius",
+                    boots_mode="evasion_deflect",
+                    boots_rune="Farrul's Rune of the Chase",
+                    sustain_mode="passive_bm",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
         ]
     for arch_id, fam, gspec, sp_pre in specs:
         cands.append(
@@ -5298,6 +5732,7 @@ MAA_SUPPORTED_SIM_EFFECTS: frozenset[str] = frozenset(
         "melee_gem_lv",
         "inevitable_attack_crits",
         "cannot_be_blinded",
+        "wind_shocked_ground",
         "ev_to_deflection_pct",
         "local_pdps",
         "local_aps",
@@ -6147,6 +6582,17 @@ def _optimize_tier_diverse_joint(
             added_ehp += 1
             if added_ehp >= 2:
                 break
+    # Ensure at least 2 rare-Ring2 families (budget-friendly + Blade Conduit Lv9-capable hosts) stay in Phase 2 beam!
+    rare_r2_cnt = sum(1 for c, _ in diverse_top if c.gear_spec.ring2_mode != "bereks_grip")
+    if rare_r2_cnt < 2:
+        for _rk, cand, r_out, _err in p1_results:
+            if r_out is None or cand.gear_spec.ring2_mode == "bereks_grip" or cand.family_key in seen_fams:
+                continue
+            seen_fams.add(cand.family_key)
+            diverse_top.append((cand, r_out))
+            rare_r2_cnt += 1
+            if rare_r2_cnt >= 2:
+                break
     assert diverse_top, f"Phase 1 produced 0 legal MAA architectures for tier={t!r}!"
 
     # ---------------- PHASE 1B: Parallel Axis Sweeps on Top Diverse Anchor ----------------
@@ -6497,6 +6943,16 @@ def _optimize_tier_diverse_joint(
         p3_finalists.append(x)
         if len(p3_finalists) >= phase3_beam:
             break
+    # Guarantee at least 1 rare-Ring2 finalist (budget-safe on Mid + Blade Conduit host on Late/Chase) enters Phase 3!
+    if all(x["cand"].gear_spec.ring2_mode == "bereks_grip" for x in p3_finalists):
+        for x in p2_finished:
+            if x.get("res") is None or x["cand"].gear_spec.ring2_mode == "bereks_grip":
+                continue
+            fk = x["cand"].family_key
+            if fk not in seen_p3_fams:
+                seen_p3_fams.add(fk)
+                p3_finalists.append(x)
+                break
     assert p3_finalists, f"Phase 2 produced 0 legal MAA finalists for tier={t!r}!"
 
     print(
@@ -6983,7 +7439,7 @@ def _compare_defensive_alternatives_and_stress(
 
 
 def _support_map(win_bp: v4.V3Blueprint) -> dict:
-    return {
+    out = {
         "Worldcutter": list(win_bp.wc_supports or ()),
         "Cyclone": list(win_bp.cyc_supports or ()),
         "Infernal Cry": list(win_bp.icry_supports or ()),
@@ -6992,21 +7448,24 @@ def _support_map(win_bp: v4.V3Blueprint) -> dict:
         "Bloodied Blade": list(win_bp.bb_supports or ()),
         "Sand Scour": list(win_bp.ss_supports or ()),
     }
+    if win_bp.use_blade_conduit:
+        out["Blade Conduit"] = list(win_bp.bc_supports or ())
+    return out
 
 
-def _price_probe(row, result, bp, tier, items, winner):
-    """Price the candidate's own exported links, including socket unlocks."""
+def _price_probe(row, result, bp, tier, items, winner, *, special_variants=None):
+    """Price the candidate's own exported links and items, including socket unlocks."""
     record = dict(
         result,
         searched_supports=_support_map(bp),
+        bc_supports=list(bp.bc_supports or ()),
         rd_supports=list(bp.rd_supports or ()),
         spirit_preset=bp.spirit_preset,
         heralds=list(bp.heralds),
         clear_cyclone_ws1=bp.clear_cyclone_ws1,
     )
-    ledger = build_maa_whole_build_cost_ledger(
-        tier, record, items, winner["gear_spec"].get("special_variants", ()), anoint_name=winner["anoint_name"]
-    )
+    svs = winner["gear_spec"].get("special_variants", ()) if special_variants is None else special_variants
+    ledger = build_maa_whole_build_cost_ledger(tier, record, items, svs, anoint_name=winner["anoint_name"])
     row["worldcutter_release"] = {k: result["offense"][k]["worldcutter_release"] for k in ("std", "exp")}
     row["known_subtotal_div"] = ledger["combined_known_subtotal_div"]
     row["known_subtotal_cap_div"] = ledger["known_subtotal_cap_div"]
@@ -7015,7 +7474,10 @@ def _price_probe(row, result, bp, tier, items, winner):
     if not ledger["within_known_budget_gate"]:
         row["legal"] = False
         row["rejected_reason"] = row["rejected_reason"] or "known_subtotal_exceeds_reserved_budget"
-    row["supports"] = {"Worldcutter": list(bp.wc_supports or ()), "Cyclone": list(bp.cyc_supports or ())}
+    sups_out = {"Worldcutter": list(bp.wc_supports or ()), "Cyclone": list(bp.cyc_supports or ())}
+    if bp.use_blade_conduit:
+        sups_out["Blade Conduit"] = list(bp.bc_supports or ())
+    row["supports"] = sups_out
 
 
 def refresh_final_benchmarks(t: str, winner: dict) -> None:
@@ -7050,8 +7512,15 @@ def refresh_final_benchmarks(t: str, winner: dict) -> None:
     def_stress_cmp = _compare_defensive_alternatives_and_stress(*args)
 
     def _eval_diag(
-        bp_d: v4.V3Blueprint, lbl: str, *, ws1_d: Sequence[str] | None = None, jwls_d: Sequence[je.Jewel] | None = None
+        bp_d: v4.V3Blueprint,
+        lbl: str,
+        *,
+        ws1_d: Sequence[str] | None = None,
+        jwls_d: Sequence[je.Jewel] | None = None,
+        items_d: list[v4.v2_mod.LiteralItem] | None = None,
+        svs_d: Sequence[dict] | None = None,
     ) -> dict:
+        eff_items = items_d if items_d is not None else win_items
         try:
             r_d = v4.simulate_v3_build_tier(
                 bp_d,
@@ -7060,16 +7529,21 @@ def refresh_final_benchmarks(t: str, winner: dict) -> None:
                 travel_allocs_override=winner.get("travel_allocs"),
                 ws2_nodes_override=win_ws2,
                 ws1_nodes_override=list(ws1_d) if ws1_d is not None else win_ws1,
-                items_override=win_items,
+                items_override=eff_items,
                 jewel_loadout=tuple(jwls_d) if jwls_d is not None else win_jwls,
                 disconnected_nodes=win_disc,
                 amulet_anoint=win_anoint,
                 enforce_price_cap=False,
             )
             row = _compact_eval_summary(r_d, t, label=lbl)
-            if lbl in ("simple_2btn_0setup", "higher_upkeep_8btn_same_kit"):
+            row["elemental_cyclone_source"] = r_d.get("clearing", {}).get("elemental_cyclone_source", "none")
+            row["clear_bc_cast_t_s"] = r_d.get("clearing", {}).get("clear_bc_cast_t_s", 0.0)
+            row["clear_dps_no_bc_1btn"] = r_d.get("clearing", {}).get(
+                "clear_dps_no_bc_1btn", r_d["clearing"]["clear_dps"]
+            )
+            if lbl in ("simple_2btn_0setup", "higher_upkeep_8btn_same_kit") or lbl.startswith("enhance_"):
                 row["manual_actions"] = r_d.get("manual_actions")
-            _price_probe(row, r_d, bp_d, t, win_items, winner)
+            _price_probe(row, r_d, bp_d, t, eff_items, winner, special_variants=svs_d)
             return row
         except (ValueError, AssertionError) as exc:
             return {"id": lbl, "legal": False, "rejected_reason": str(exc)}
@@ -7180,6 +7654,126 @@ def refresh_final_benchmarks(t: str, winner: dict) -> None:
             candidate = (*links[:i], "Mobility", *links[i + 1 :])
             label = f"mobility_instead_of_{old}"
             cyc_frontier[label] = _eval_diag(dataclasses.replace(win_bp, cyc_supports=candidate), label)
+    else:
+        idx_m = links.index("Mobility")
+        for rep in (
+            "Close Combat II",
+            "Heft",
+            "Elemental Armament II",
+            "Pure Brutality",
+            "Rapid Attacks II",
+            "Lightning Attunement",
+        ):
+            if rep in links:
+                continue
+            candidate = (*links[:idx_m], rep, *links[idx_m + 1 :])
+            label = f"{rep.lower().replace(' ', '_')}_instead_of_mobility"
+            cyc_frontier[label] = _eval_diag(dataclasses.replace(win_bp, cyc_supports=candidate), label)
+
+    # Explicit priced comparison of on-demand Cyclone enhancement routes on the matched winner kit:
+    # 1. Berek's Grip (0 extra buttons, 0 interruption, 0 MS slowdown, 2.08 Div unique Ring2; PoB2 unparsed mod caveat)
+    # 2. Blade Conduit Lv9 (unconditional 3m Shocked Ground with 2H sword, 48 cost, 0.01 Div gem; full cast/MS/interruption cost)
+    # 3. No Elemental Cyclone baseline (rare Ring2 + no Blade Conduit)
+    # 4. Charge/Stance routes (Sniper's Mark + Sand Scour / Bloodied Blade)
+    gs_base_d = dict(winner.get("gear_spec") or {})
+    sv_raw = list(gs_base_d.pop("special_variants", ()) or ())
+    gs_base = v4s.MaaGearSpec(**gs_base_d) if gs_base_d else v4s.MaaGearSpec()
+    sv_no_r2 = [sv for sv in sv_raw if str(sv.get("slot") or "") != "Ring2"]
+    items_rare_r2 = (
+        win_items
+        if gs_base.ring2_mode == "rare"
+        else v4s.build_maa_architecture_items(
+            t, dataclasses.replace(gs_base, ring2_mode="rare"), anoint_name=win_anoint
+        )
+    )
+    items_bereks_r2 = (
+        win_items
+        if gs_base.ring2_mode == "bereks_grip"
+        else v4s.build_maa_architecture_items(
+            t, dataclasses.replace(gs_base, ring2_mode="bereks_grip"), anoint_name=win_anoint
+        )
+    )
+    sp_no_wb = (
+        "hob_berserk_vit2"
+        if has_bm
+        else ("hob_clarity1_vit1" if "clarity" in str(win_bp.spirit_preset or "") else "hob_berserk_prec1")
+    )
+    bc_def_sups = (
+        ("Cooldown Recovery II", "Rapid Attacks II", "Prolonged Duration II")
+        if has_bm
+        else ("Cooldown Recovery II", "Rapid Attacks II", "Efficiency II")
+    )
+    enh_cmp = {
+        "chosen_enhancement_source": winner.get("clearing", {}).get("elemental_cyclone_source", "none"),
+        "chosen_summary": _compact_eval_summary(winner, t, label="enhance_chosen_winner"),
+        "bereks_grip_ring2_0extra_btn": _eval_diag(
+            dataclasses.replace(win_bp, use_blade_conduit=False),
+            "enhance_bereks_grip_ring2",
+            items_d=items_bereks_r2,
+            svs_d=(sv_raw if gs_base.ring2_mode == "bereks_grip" else sv_no_r2),
+        ),
+        "blade_conduit_lv9_icry_2setup": _eval_diag(
+            dataclasses.replace(
+                win_bp,
+                use_blade_conduit=True,
+                bc_supports=win_bp.bc_supports or bc_def_sups,
+                bc_level=9,
+                bc_quality=0,
+                use_icry=True,
+                use_sandblast=False,
+                use_bloodied_blade=False,
+                use_sand_scour=False,
+                use_smark=False,
+                spirit_preset=sp_no_wb,
+            ),
+            "enhance_blade_conduit_lv9_icry",
+            items_d=items_rare_r2,
+            svs_d=(sv_raw if gs_base.ring2_mode == "rare" else sv_no_r2),
+        ),
+        "no_elemental_cyclone_baseline": _eval_diag(
+            dataclasses.replace(win_bp, use_blade_conduit=False),
+            "enhance_no_elemental_cyclone",
+            items_d=items_rare_r2,
+            svs_d=(sv_raw if gs_base.ring2_mode == "rare" else sv_no_r2),
+        ),
+        "charge_stance_smark_ss_2setup": _eval_diag(
+            dataclasses.replace(
+                win_bp,
+                use_blade_conduit=False,
+                use_icry=False,
+                use_sandblast=False,
+                use_bloodied_blade=False,
+                use_sand_scour=True,
+                use_smark=True,
+                spirit_preset=sp_no_wb,
+            ),
+            "enhance_smark_sand_scour_2setup",
+            items_d=items_rare_r2,
+            svs_d=(sv_raw if gs_base.ring2_mode == "rare" else sv_no_r2),
+        ),
+        "charge_stance_smark_bb_2setup": _eval_diag(
+            dataclasses.replace(
+                win_bp,
+                use_blade_conduit=False,
+                use_icry=False,
+                use_sandblast=False,
+                use_bloodied_blade=True,
+                use_sand_scour=False,
+                use_smark=True,
+                spirit_preset=sp_no_wb,
+            ),
+            "enhance_smark_bloodied_blade_2setup",
+            items_d=items_rare_r2,
+            svs_d=(sv_raw if gs_base.ring2_mode == "rare" else sv_no_r2),
+        ),
+        "source_note": (
+            "Priority-1 datamines: Blade Conduit Lv9 (Blade_Conduit.txt:41-61, act_str.lua:22034-22158) costs 48 Mana/Life, "
+            "has NO Melee tag (never consumes Infernal Cry), and unconditionally creates 3m Shocked Ground (4.0s base) with 2H swords; "
+            "Berek's Grip (ModItemExclusive.lua:2044, 2.08 Div snapshot n=360) permanently boosts Wind Skills as if on Shocked Ground with "
+            "0 extra buttons, 0 interruption, and 0 MS penalty (note: unparsed in PoB2 v0.26.0, disclosed transparently). "
+            "Bloodied Blade / Sand Scour require a Frenzy Charge on lone bosses (Sniper's Mark upkeep)."
+        ),
+    }
 
     for row in [*ladder_bench["alternatives"], *cyc_frontier.values()]:
         if not isinstance(row, dict) or not row.get("legal") or "within_known_budget_gate" not in row:
@@ -7190,6 +7784,7 @@ def refresh_final_benchmarks(t: str, winner: dict) -> None:
         {
             "ladder_support_benchmark": ladder_bench,
             "defense_stress_comparison": def_stress_cmp,
+            "enhancement_route_comparison": enh_cmp,
             "pinnacle_pen_metrics": {
                 "include_boss_ele_pen": True,
                 "pinnacle_pen_phys_mh": round(
@@ -7436,45 +8031,42 @@ def _benchmark_incumbent_on_corrected_engine(baseline_path: str | None = None) -
             except (ValueError, KeyError, AssertionError):
                 respec_em_val = None
         try:
-            kl = str(d.get("karui_lesson", "kaom"))
-            bp = _build_maa_base_blueprint(kl, is_v7=(tier in ("late", "chase")))
-            ss = d.get("searched_supports") or {}
-            bp = dataclasses.replace(
-                bp,
-                wc_supports=tuple(ss.get("Worldcutter") or d.get("wc_supports") or bp.wc_supports or ()) or None,
-                sb_supports=tuple(ss.get("Sandblast") or d.get("sb_supports") or bp.sb_supports or ()) or None,
-                bb_supports=tuple(ss.get("Bloodied Blade") or d.get("bb_supports") or bp.bb_supports or ()) or None,
-                ss_supports=tuple(ss.get("Sand Scour") or d.get("ss_supports") or bp.ss_supports or ()) or None,
-                wb_supports=tuple(ss.get("War Banner") or d.get("wb_supports") or bp.wb_supports or ()) or None,
-                chase_use_atalui=bool(d.get("chase_use_atalui", False)),
-            )
-            items = v4s.build_maa_tier_items(tier, use_cloak=True, use_soul_tether=False)
-            j_load, j_disc = _B._deserialize_stage_jewels(d)
-            r = v4.simulate_v3_build_tier(
-                bp,
-                tier,
-                fixed_alloc_nodes=d["alloc_nodes"],
-                travel_allocs_override=d.get("travel_allocs"),
-                ws2_nodes_override=d.get("weapon_set_2_nodes"),
-                ws1_nodes_override=d.get("weapon_set_1_nodes"),
-                items_override=items,
-                jewel_loadout=j_load,
-                disconnected_nodes=j_disc or (),
-                amulet_anoint=d.get("anoint_name", ""),
-                enforce_price_cap=False,
-            )
-            r["searched_supports"] = {
-                "Worldcutter": list(bp.wc_supports or ()),
-                "Cyclone": list(bp.cyc_supports or ()),
-                "Infernal Cry": list(bp.icry_supports or ()),
-                "War Banner": list(bp.wb_supports or ()),
-                "Sandblast": list(bp.sb_supports or ()),
-                "Bloodied Blade": list(bp.bb_supports or ()),
-                "Sand Scour": list(bp.ss_supports or ()),
-            }
+            if d.get("gear_spec"):
+                r, bp, items, j_load, j_disc = _replay_tier(tier, d)
+                sv_old = list((d.get("gear_spec") or {}).get("special_variants") or ())
+            else:
+                kl = str(d.get("karui_lesson", "kaom"))
+                bp = _build_maa_base_blueprint(kl, is_v7=(tier in ("late", "chase")))
+                ss = d.get("searched_supports") or {}
+                bp = dataclasses.replace(
+                    bp,
+                    wc_supports=tuple(ss.get("Worldcutter") or d.get("wc_supports") or bp.wc_supports or ()) or None,
+                    sb_supports=tuple(ss.get("Sandblast") or d.get("sb_supports") or bp.sb_supports or ()) or None,
+                    bb_supports=tuple(ss.get("Bloodied Blade") or d.get("bb_supports") or bp.bb_supports or ()) or None,
+                    ss_supports=tuple(ss.get("Sand Scour") or d.get("ss_supports") or bp.ss_supports or ()) or None,
+                    wb_supports=tuple(ss.get("War Banner") or d.get("wb_supports") or bp.wb_supports or ()) or None,
+                    chase_use_atalui=bool(d.get("chase_use_atalui", False)),
+                )
+                items = v4s.build_maa_tier_items(tier, use_cloak=True, use_soul_tether=False)
+                j_load, j_disc = _B._deserialize_stage_jewels(d)
+                sv_old = []
+                r = v4.simulate_v3_build_tier(
+                    bp,
+                    tier,
+                    fixed_alloc_nodes=d["alloc_nodes"],
+                    travel_allocs_override=d.get("travel_allocs"),
+                    ws2_nodes_override=d.get("weapon_set_2_nodes"),
+                    ws1_nodes_override=d.get("weapon_set_1_nodes"),
+                    items_override=items,
+                    jewel_loadout=j_load,
+                    disconnected_nodes=j_disc or (),
+                    amulet_anoint=d.get("anoint_name", ""),
+                    enforce_price_cap=False,
+                )
+            r["searched_supports"] = _support_map(bp)
             r["spirit_preset"] = str(bp.spirit_preset or "")
             r["heralds"] = list(bp.heralds)
-            ledger_old = build_maa_whole_build_cost_ledger(tier, r, items, (), anoint_name=d.get("anoint_name", ""))
+            ledger_old = build_maa_whole_build_cost_ledger(tier, r, items, sv_old, anoint_name=d.get("anoint_name", ""))
             row = _compact_eval_summary(r, tier, label=f"incumbent_{tier}")
             row["pinnacle_pen_ele_mh"] = round(
                 float(r["defenses"].get("pinnacle_pen_ele_mh", r["defenses"]["static_ele_mh"])), 1
@@ -7649,6 +8241,7 @@ def _replay_tier(tier: str, payload: dict, *, stress: bool = False):
         heralds=tuple(payload.get("heralds") or ("Herald of Blood",)),
         use_her_decl=False,
         use_icry=bool(rot_f.get("use_icry", True)),
+        use_blade_conduit=bool(rot_f.get("use_blade_conduit", False)),
         use_sandblast=bool(rot_f.get("use_sandblast", True)),
         use_bloodied_blade=bool(rot_f.get("use_bloodied_blade", True)),
         use_sand_scour=bool(rot_f.get("use_sand_scour", True)),
@@ -7666,6 +8259,7 @@ def _replay_tier(tier: str, payload: dict, *, stress: bool = False):
         wb_supports=tuple(ss["War Banner"]) if ss.get("War Banner") else None,
         cyc_supports=tuple(ss.get("Cyclone") or payload.get("cyc_supports") or ()) or None,
         icry_supports=tuple(ss.get("Infernal Cry") or payload.get("icry_supports") or ()) or None,
+        bc_supports=tuple(ss.get("Blade Conduit") or payload.get("bc_supports") or ()) or None,
         rd_supports=tuple(payload.get("rd_supports") or ()) or None,
         gear_profile=str(payload.get("arch_id") or ""),
     )
@@ -7917,6 +8511,7 @@ def refine_tier_simple_playstyle_and_aoe(
                 "use_smark": False,
                 "use_sandblast": False,
                 "use_icry": True,
+                "use_blade_conduit": False,
             },
             ("hob_wb_berserk_prec1", "hob_wb_vit1", "hob_wb_clarity1", "hob_wb_berserk_clarity1")
             if not has_bm
@@ -7930,6 +8525,7 @@ def refine_tier_simple_playstyle_and_aoe(
                 "use_smark": False,
                 "use_sandblast": True,
                 "use_icry": True,
+                "use_blade_conduit": False,
             },
             ("hob_berserk_vit2", "hob_berserk_prec1", "hob_vit2", "hob_clarity1_vit1")
             if not has_bm
@@ -7943,12 +8539,46 @@ def refine_tier_simple_playstyle_and_aoe(
                 "use_smark": False,
                 "use_sandblast": False,
                 "use_icry": True,
+                "use_blade_conduit": False,
             },
             ("hob_berserk_prec1", "hob_vit2", "hob_clarity1_vit1")
             if not has_bm
             else ("hob_berserk_vit2", "hob_berserk_prec1", "hob_vit2"),
         ),
     ]
+    if gs0.ring2_mode != "bereks_grip":
+        simple_profiles.extend(
+            [
+                (
+                    "simple_icry_bc",
+                    {
+                        "use_bloodied_blade": False,
+                        "use_sand_scour": False,
+                        "use_smark": False,
+                        "use_sandblast": False,
+                        "use_icry": True,
+                        "use_blade_conduit": True,
+                    },
+                    ("hob_berserk_vit2", "hob_berserk_prec1", "hob_vit2", "hob_clarity1_vit1")
+                    if not has_bm
+                    else ("hob_berserk_vit2", "hob_berserk_prec1", "hob_vit2"),
+                ),
+                (
+                    "simple_bc_wb",
+                    {
+                        "use_bloodied_blade": False,
+                        "use_sand_scour": False,
+                        "use_smark": False,
+                        "use_sandblast": False,
+                        "use_icry": False,
+                        "use_blade_conduit": True,
+                    },
+                    ("hob_wb_berserk_prec1", "hob_wb_vit1", "hob_wb_clarity1")
+                    if not has_bm
+                    else ("hob_wb_berserk_prec1", "hob_wb_vit1", "hob_wb_berserk_vit2"),
+                ),
+            ]
+        )
 
     # Keep items0 strictly derived from single-source gear_spec + special_variants (100% export round-trip exact!)
     item_cands: list[tuple[str, list[v4.v2_mod.LiteralItem]]] = [("base", items0)]
@@ -7987,6 +8617,7 @@ def refine_tier_simple_playstyle_and_aoe(
                     wb_supports=win_sups_try["War Banner"],
                     cyc_supports=win_sups_try.get("Cyclone", bp_try.cyc_supports),
                     icry_supports=win_sups_try.get("Infernal Cry", bp_try.icry_supports),
+                    bc_supports=win_sups_try.get("Blade Conduit", bp_try.bc_supports),
                     chase_use_atalui=("Atalui's Bloodletting" in win_sups_try["Worldcutter"]),
                 )
                 rk_try = _eval_rank_key(r_sup_try, t)
@@ -8179,6 +8810,52 @@ def refine_tier_simple_playstyle_and_aoe(
                 f"{post_sv_ledger['combined_known_subtotal_div']} exceeded known_subtotal_cap_div={known_subtotal_cap}"
             )
 
+    # Final post-jewel / post-anoint / post-variant support polish so the refined winner strictly dominates
+    # every eligible support probe in `refresh_final_benchmarks` (respecting budget & survivability gates!).
+    try:
+        fin_sups, fin_sup_res = search_maa_supports(
+            t,
+            win_bp,
+            win_alloc,
+            ws2_nodes=win_ws2,
+            ws1_nodes=win_ws1,
+            items_override=win_items,
+            jewel_loadout=win_jwls,
+            disconnected_nodes=win_disc,
+            amulet_anoint=win_anoint,
+            pool=pool,
+        )
+        if _eval_rank_key(fin_sup_res, t) > _eval_rank_key(win_res, t) and meets_all_tier_gates(
+            fin_sup_res, t, use_search_margin=True
+        ):
+            bp_fin_cand = dataclasses.replace(
+                win_bp,
+                wc_supports=fin_sups["Worldcutter"],
+                sb_supports=fin_sups["Sandblast"],
+                bb_supports=fin_sups["Bloodied Blade"],
+                ss_supports=fin_sups["Sand Scour"],
+                wb_supports=fin_sups["War Banner"],
+                cyc_supports=fin_sups.get("Cyclone", win_bp.cyc_supports),
+                icry_supports=fin_sups.get("Infernal Cry", win_bp.icry_supports),
+                bc_supports=fin_sups.get("Blade Conduit", win_bp.bc_supports),
+                chase_use_atalui=("Atalui's Bloodletting" in fin_sups["Worldcutter"]),
+            )
+            fin_rec = dict(
+                fin_sup_res,
+                searched_supports=_support_map(bp_fin_cand),
+                bc_supports=list(bp_fin_cand.bc_supports or ()),
+                rd_supports=list(bp_fin_cand.rd_supports or ()),
+                spirit_preset=str(bp_fin_cand.spirit_preset or ""),
+                heralds=list(bp_fin_cand.heralds),
+                clear_cyclone_ws1=True,
+            )
+            fin_led = build_maa_whole_build_cost_ledger(t, fin_rec, win_items, sv_adopted, anoint_name=win_anoint)
+            if fin_led["within_known_budget_gate"]:
+                win_bp = bp_fin_cand
+                win_res = fin_sup_res
+    except (ValueError, RuntimeError, AssertionError):
+        pass
+
     # Separately evaluate & retain the uncapped expensive alternative (uncapped jewels + expensive Lineage supports on Late!)
     # NEVER promoted into budget-capped Mid/Late published winners!
     premium_alt_row: dict | None = None
@@ -8287,6 +8964,7 @@ def refine_tier_simple_playstyle_and_aoe(
     out["searched_supports"] = _support_map(win_bp)
     out["cyc_supports"] = list(win_bp.cyc_supports or ())
     out["icry_supports"] = list(win_bp.icry_supports or ())
+    out["bc_supports"] = list(win_bp.bc_supports or ())
     out["rd_supports"] = list(win_bp.rd_supports or ())
     out["special_variants_adopted"] = list(sv_adopted)
     out["pob_ehp_est"] = float(win_res["defenses"].get("pob_total_ehp_est", 0.0))

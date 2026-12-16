@@ -685,7 +685,6 @@ def make_bereks_grip(tier: str) -> v2.LiteralItem:
             "Wind Skills which can be boosted by Elemental Ground Surfaces count as being boosted by Shocked Ground",
         ],
         quality=0,
-        req_lv=42,
         implicit_override=[f"+{imp_cl}% to Cold and Lightning Resistances"],
         implicit_effects_override={"cold_res": float(imp_cl), "light_res": float(imp_cl)},
     )
@@ -1008,14 +1007,14 @@ def build_maa_architecture_items(
             bl_specs = [
                 ("Athlete's", (152.0,)),
                 ("of Tzteosh", (44.0,)),
-                ("of the Leviathan", (29.0,)),
+                ("of the Ice", (40.0,)) if spec.ring2_mode == "bereks_grip" else ("of the Leviathan", (29.0,)),
                 ("of Exile", (23.0,)),
             ]
         else:
             bl_specs = [
                 ("Athlete's", (156.0,)),
                 ("of Magma", (40.0,)),
-                ("of the Titan", (32.0,)),
+                ("of the Ice", (40.0,)) if spec.ring2_mode == "bereks_grip" else ("of the Titan", (32.0,)),
                 ("of Bameth", (25.0,)),
             ]
         by_slot["Belt1"] = v2.build_rare("Belt1", "Titan's Clasp", "Heavy Belt", "Belts", bl_specs, quality=0, tier=t)
@@ -1055,7 +1054,11 @@ def build_maa_architecture_items(
                 ("Cheetah's", ()),
                 ("Virile", (136.0,)),
                 ("Nightmare's", (88.0,)),
-                (("of Diversion", (19.0,)) if spec.boots_mode == "evasion_deflect" else ("of the Lightning", (40.0,))),
+                (
+                    ("of Diversion", (19.0,))
+                    if spec.boots_mode == "evasion_deflect"
+                    else (("of Magma", (40.0,)) if spec.ring2_mode == "bereks_grip" else ("of the Lightning", (40.0,)))
+                ),
                 ("of Haast", (44.0,)),
                 ("of Exile", (23.0,)),
             ]
@@ -1317,9 +1320,14 @@ def build_maa_architecture_items(
                 by_slot["Ring1"], by_slot["Ring2"] = r1_old, r2_old
 
         # Step C: If still short on any Ele Res (e.g., Ryslatha's Coil or Chase crit_speed Mageblood dropped Belt Res!),
-        # swap individual armour runes — preserving Boots1 (`Farrul's Rune of the Chase` +5% MS) until last!
+        # swap individual armour runes — only protecting Boots1 when Farrul's Rune of the Chase was explicitly requested.
         rf, rc, rl, rch = _res_totals()
-        for slot_k in ("Gloves1", "Helm1", "BodyArmour1", "Boots1"):
+        step_c_slots = (
+            ("Gloves1", "BodyArmour1", "Helm1", "Boots1")
+            if spec.boots_rune == "Farrul's Rune of the Chase"
+            else ("Gloves1", "Boots1", "BodyArmour1", "Helm1")
+        )
+        for slot_k in step_c_slots:
             cur_it = by_slot[slot_k]
             if not cur_it.augments:
                 continue

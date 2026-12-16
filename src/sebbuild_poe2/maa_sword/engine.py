@@ -4687,6 +4687,7 @@ def simulate_v3_build_tier(
             bc_c = 0
             next_bc_t = 0.0
             bc_ground_until_t = -1.0
+            bc_shock_est_until_t = -1.0
             bc_ground_windows: list[tuple[float, float]] = []
 
             for ci in range(N_DISC_CYCLES):
@@ -4694,10 +4695,14 @@ def simulate_v3_build_tier(
                 pb = p_blood_in[ci] if eff_use_bb else 0.0
                 ps = p_sand_in[ci] if eff_use_ss else 0.0
                 _advance_state_to(t_cur_s, ci)
-                if eff_use_bc and t_cur_s >= next_bc_t - 1e-9 and (ci == 0 or t_cur_s >= bc_ground_until_t - 0.15):
+                # Refresh Blade Conduit at opener OR whenever 8.0s Cyclone-applied Shock would expire before
+                # this cycle's Worldcutter strike releases (~4.2s ahead), avoiding redundant cast pauses on every cycle!
+                est_wc_rel_ahead = 4.4
+                bc_needs_refresh = (ci == 0) or (t_cur_s + est_wc_rel_ahead > bc_shock_est_until_t - 0.15)
+                if eff_use_bc and t_cur_s >= next_bc_t - 1e-9 and bc_needs_refresh:
                     # Blade Conduit (`Blade_Conduit.txt:46-61`): 65% base AS, 100% Phys->Lightning, unconditional 3m Shocked Ground (4s base).
                     _, _, _, _, fr_spd_bc, _ = _eff_as_now(t_cur_s)
-                    wb_as_bc = wb_inc_as if (use_war_banner and t_cur_s < wb_until_t - 1e-9) else 0.0
+                    wb_as_bc = 25.0 if (use_war_banner and t_cur_s < wb_until_t - 1e-9) else 0.0
                     eff_as_bc_now = max(0.5, 1.0 + (tot_inc_as + bc_as_add + wb_as_bc + fr_spd_bc) * 0.01)
                     bc_cast_t_now = 1.0 / max(0.5, agg["weapon_aps"] * 0.65 * eff_as_bc_now)
                     _push_ev(t_cur_s, "cost_bc", bc_act_cost, False, ci)
@@ -4787,6 +4792,8 @@ def simulate_v3_build_tier(
                     else:
                         break
                 t_cur_s = t_cyc_start + wt_i
+                if cyc_is_shock_ele_i:
+                    bc_shock_est_until_t = max(bc_shock_est_until_t, t_cur_s + 8.0)
                 _try_cast_glory_skills(ci)
                 t_ss = t_cur_s
                 if eff_use_ss:
