@@ -479,6 +479,10 @@ def test_incumbent_snapshot_evaluates_all_10_stages_cleanly():
         assert key in inc
         assert inc[key]["valid"] is True
         assert inc[key]["score"] > 0.0
+    for tier in ("early", "mid", "late", "chase"):
+        assert inc[tier]["score"] == baseline[tier]["score"]
+        assert inc[tier]["boss_dps"] == baseline[tier]["offense"]["sustained_boss_dps"]
+        assert inc[tier]["clear_dps"] == baseline[tier]["clearing"]["clear_dps"]
     # Reconstructed legacy Acts must explicitly flag XML reconstruction and any missing-slot proxies
     assert inc["act_1"]["reconstructed_from_legacy_xml"] is True
     assert isinstance(inc["act_1"]["reconstructed_proxies"], list)
@@ -1194,16 +1198,12 @@ def test_r1_crescendo2_per_strike_as_and_mana_timing() -> None:
         ],
     )
     assert r_cresc is not None and r_ctrl is not None
-    # Crescendo II adds 4th pack swing AND +25% inc AS on non-Final Strikes -> strictly more Clear paid casts & Clear mana spend!
-    assert (
-        r_cresc["sustain"]["paid_casts"]["shadow_assault_clear"]
-        > r_ctrl["sustain"]["paid_casts"]["shadow_assault_clear"]
-    )
-    assert (
-        r_cresc["sustain"]["mana_spend_by_skill"]["shadow_assault_clear"]
-        > r_ctrl["sustain"]["mana_spend_by_skill"]["shadow_assault_clear"]
-    )
+    # Under honest Pack-TTK, Crescendo II accelerates non-Final strikes (+25% inc AS) & 4-strike combo ->
+    # faster pack clear / stops swinging once pack dies (no forced post-kill swings!), and reports 4-strike rotation prose!
+    assert r_cresc["clearing"]["clear_pack_ttk_s"] <= r_ctrl["clearing"]["clear_pack_ttk_s"]
     assert r_cresc["clearing"]["clear_dps"] != r_ctrl["clearing"]["clear_dps"]
+    assert "4-strike combo" in r_cresc["rotation_summary"]["boss_recurring"]
+    assert "3-strike combo" in r_ctrl["rotation_summary"]["boss_recurring"]
 
     # Campaign Act 6 Boss & Clear: Crescendo II accelerates non-Final strikes (higher paid_casts in 25s boss window!)
     act6_nodes = baseline["campaign_nodes"]["6"]
@@ -1223,13 +1223,13 @@ def test_r1_crescendo2_per_strike_as_and_mana_timing() -> None:
     rc_cresc = v7sim.eval_campaign_stage_build(
         6,
         act6_nodes,
-        sa_supports=["Efficiency II", "Close Combat II", "Elemental Armament II", "Crescendo II"],
+        sa_supports=["Efficiency II", "Chaos Attunement", "Overabundance II", "Crescendo II"],
         **c6_kw,
     )
     rc_base = v7sim.eval_campaign_stage_build(
         6,
         act6_nodes,
-        sa_supports=["Efficiency II", "Close Combat II", "Elemental Armament II", "Overabundance II"],
+        sa_supports=["Efficiency II", "Chaos Attunement", "Overabundance II", "Supercritical"],
         **c6_kw,
     )
     assert rc_cresc is not None and rc_base is not None
@@ -1246,11 +1246,26 @@ def test_r1_campaign_ice_bite2_conditional_freeze_timing() -> None:
     act4_meta = (baseline.get("campaign_stage_meta") or {}).get("4") or {}
 
     # 1. Pure Physical dagger with NO Blizzard/Cold source -> 0 Cold buildup -> Ice Bite II gives 0% Boss & Clear DPS!
-    r_phys_no_ib = v7sim.eval_campaign_stage_build(
+    # Magnified Area II is boss-neutral (AoE only, 0 boss DPS); Execute II is clear-neutral (boss Low-Life only, 0 clear DPS).
+    r_phys_no_ib_boss = v7sim.eval_campaign_stage_build(
         4,
         act4_nodes,
         asc_nodes=["9994", "23415", "8143"],  # Grace only (no Cold!)
-        sa_supports=["Efficiency II", "Close Combat I", "Elemental Armament II", "Overabundance II"],
+        sa_supports=["Efficiency II", "Close Combat I", "Elemental Armament II", "Magnified Area II"],
+        dagger_base=act4_meta.get("dagger_base"),
+        weapon_style="phys",
+        amulet_base=act4_meta.get("amulet_base"),
+        accessory_profile="attr_life",
+        herald_mode="none",
+        use_wind_dancer=False,
+        use_ghost_dance=False,
+        enforce_sustain=False,
+    )
+    r_phys_no_ib_clear = v7sim.eval_campaign_stage_build(
+        4,
+        act4_nodes,
+        asc_nodes=["9994", "23415", "8143"],
+        sa_supports=["Efficiency II", "Close Combat I", "Elemental Armament II", "Execute II"],
         dagger_base=act4_meta.get("dagger_base"),
         weapon_style="phys",
         amulet_base=act4_meta.get("amulet_base"),
@@ -1274,41 +1289,44 @@ def test_r1_campaign_ice_bite2_conditional_freeze_timing() -> None:
         use_ghost_dance=False,
         enforce_sustain=False,
     )
-    assert r_phys_no_ib is not None and r_phys_ib is not None
-    assert r_phys_ib["boss_dps"] == r_phys_no_ib["boss_dps"]
-    assert r_phys_ib["clear_dps"] == r_phys_no_ib["clear_dps"]
+    assert r_phys_no_ib_boss is not None and r_phys_no_ib_clear is not None and r_phys_ib is not None
+    assert r_phys_ib["boss_dps"] == r_phys_no_ib_boss["boss_dps"]
+    assert r_phys_ib["clear_dps"] == r_phys_no_ib_clear["clear_dps"]
 
-    # 2. Cold-bearing Ele dagger + Blizzard -> freezes normal Clear packs -> Ice Bite II grants conditional +30% Extra Cold!
+    # 2. Cold-bearing Ele dagger + Blizzard -> freezes Boss mid-fight -> Ice Bite II grants conditional +30% Extra Cold!
+    # Use Magnified Area II as boss-neutral 4th support (0 boss DPS / identical Shade limit).
+    act5_nodes = baseline["campaign_nodes"]["5"]
+    act5_meta = (baseline.get("campaign_stage_meta") or {}).get("5") or {}
     r_cold_no_ib = v7sim.eval_campaign_stage_build(
-        4,
-        act4_nodes,
+        5,
+        act5_nodes,
         asc_nodes=["9994", "25434", "23587", "44357", "63713"],
-        sa_supports=["Efficiency II", "Close Combat I", "Elemental Armament II", "Overabundance II"],
-        dagger_base=act4_meta.get("dagger_base"),
+        sa_supports=["Efficiency II", "Close Combat I", "Elemental Armament II", "Magnified Area II"],
+        dagger_base=act5_meta.get("dagger_base"),
         weapon_style="ele",
-        amulet_base=act4_meta.get("amulet_base"),
-        accessory_profile="attr_life",
+        amulet_base=act5_meta.get("amulet_base"),
+        accessory_profile="flat_ele_dmg",
         herald_mode="ice",
         use_wind_dancer=False,
         use_ghost_dance=False,
         enforce_sustain=False,
     )
     r_cold_ib = v7sim.eval_campaign_stage_build(
-        4,
-        act4_nodes,
+        5,
+        act5_nodes,
         asc_nodes=["9994", "25434", "23587", "44357", "63713"],
         sa_supports=["Efficiency II", "Close Combat I", "Elemental Armament II", "Ice Bite II"],
-        dagger_base=act4_meta.get("dagger_base"),
+        dagger_base=act5_meta.get("dagger_base"),
         weapon_style="ele",
-        amulet_base=act4_meta.get("amulet_base"),
-        accessory_profile="attr_life",
+        amulet_base=act5_meta.get("amulet_base"),
+        accessory_profile="flat_ele_dmg",
         herald_mode="ice",
         use_wind_dancer=False,
         use_ghost_dance=False,
         enforce_sustain=False,
     )
     assert r_cold_no_ib is not None and r_cold_ib is not None
-    assert r_cold_ib["clear_dps"] > r_cold_no_ib["clear_dps"] * 1.05
+    assert r_cold_ib["boss_dps"] > r_cold_no_ib["boss_dps"] * 1.05
 
     # 3. Exact Unique Boss freeze timing via shared AilmentTracker: 0 buff pre-freeze, exact 9.0s (+50% more duration) on freeze!
     ail = v7sim.AilmentTracker(
@@ -1407,8 +1425,9 @@ def test_r1_single_count_skill_scoped_aoe_in_clear() -> None:
     cl_dps = float(r_conc["clearing"]["clear_dps"])
     expected_clear_score = math.log1p(max(0.0, cl_dps * (1.0 + 0.004 * max(0.0, eff_ms))) / 100_000.0) * 65.0
     assert abs(float(r_conc["clearing"]["clear_score"]) - expected_clear_score) < 0.05
-    # 2. SA-only Concentrated Area must NOT reduce Elemental Expression Clear DPS!
-    assert abs(float(r_conc["clearing"]["ee_clear_dps"]) - float(r_exec["clearing"]["ee_clear_dps"])) < 1.0
+    # 2. SA-only Concentrated Area must NOT reduce Elemental Expression per-hit damage or global AoE radius!
+    assert abs(float(r_conc["clearing"]["ee_clear_hit"]) - float(r_exec["clearing"]["ee_clear_hit"])) < 1.0
+    assert abs(float(r_conc["clearing"]["ee_clear_radius_m"]) - float(r_exec["clearing"]["ee_clear_radius_m"])) < 1e-6
 
 
 def test_r1_early_to_mid_asc_respec_accounting_and_tag_reconciliation() -> None:
@@ -1626,8 +1645,9 @@ def test_r2_vorana_aoe_strictly_scoped_to_shadow_assault_not_ee_or_heralds() -> 
     assert r_vor is not None and r_ctrl is not None
     # Vorana's Siege adds exact +35% inc AoE to Shadow Assault
     assert abs((float(r_vor["clearing"]["aoe_inc_pct"]) - float(r_ctrl["clearing"]["aoe_inc_pct"])) - 35.0) < 0.2
-    # Vorana's Siege MUST NOT inflate unrelated Elemental Expression Clear DPS or Herald of Ice hit!
-    assert abs(float(r_vor["clearing"]["ee_clear_dps"]) - float(r_ctrl["clearing"]["ee_clear_dps"])) < 1.0
+    # Vorana's Siege MUST NOT inflate unrelated Elemental Expression per-hit damage/radius or Herald of Ice hit!
+    assert abs(float(r_vor["clearing"]["ee_clear_hit"]) - float(r_ctrl["clearing"]["ee_clear_hit"])) < 1.0
+    assert abs(float(r_vor["clearing"]["ee_clear_radius_m"]) - float(r_ctrl["clearing"]["ee_clear_radius_m"])) < 1e-6
     assert abs(float(r_vor["clearing"]["herald_ice_hit"]) - float(r_ctrl["clearing"]["herald_ice_hit"])) < 1.0
 
 
@@ -1799,3 +1819,1072 @@ def test_r2_canonical_support_key_and_notes_derive_from_supports_list_not_stale_
     )
     assert zero_unk_aud["unknown_slot_count"] >= 2  # LifeFlask + Charms are always accounted for
     assert zero_unk_aud["is_verified_whole_build_pass"] is False
+
+
+def test_direct_player_vs_shade_echo_attribution_and_no_double_counting():
+    """Steady-state Boss DPS must partition cleanly into player + Shade Dash echoes + EE without double counting."""
+    import json
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
+    for tk in ("early", "mid", "late", "chase"):
+        rec = doc[tk]
+        r = opt._eval_endgame_record_on_tmap(rec, tk, travel_map=rec.get("travel_map"))
+        assert r is not None
+        off = r["offense"]
+        boss = r["bossing"]
+        sust = int(off["sustained_boss_dps"])
+        p_dps = int(boss["player_dps"])
+        sh_dps = int(boss["shade_echo_dps"])
+        ee_dps = int(boss["ee_boss_dps"])
+        assert p_dps == int(off["player_boss_dps"])
+        assert sh_dps == int(off["shade_echo_boss_dps"])
+        # Exact partition identity within integer rounding tolerance (<= 3 DPS)
+        assert abs((p_dps + sh_dps + ee_dps) - sust) <= 3, (tk, p_dps, sh_dps, ee_dps, sust)
+        # Share percentages sum to ~100%
+        share_sum = float(boss["player_share_pct"]) + float(boss["shade_echo_share_pct"]) + float(boss["ee_share_pct"])
+        assert abs(share_sum - 100.0) <= 0.25, (tk, share_sum)
+        # Shade Dash echoes are a real measured contribution (> 50% of sustained Boss DPS on Dual Dagger)
+        assert sh_dps > p_dps > 0
+        assert boss["ss_player_swings"] > 0 and boss["ss_final_strikes"] > 0 and boss["ss_shade_dash_echoes"] > 0
+        assert isinstance(r.get("rotation_summary"), dict) and r["rotation_summary"]["boss_opener"]
+        assert r["rotation_summary"]["weapon_swaps"] == 0 and r["rotation_summary"]["gem_swaps"] == 0
+
+
+def test_blade_of_night_clear_mechanics_conc_area_gate_and_export_parity():
+    """Blade of Night clear uses Priority-1 tables, 0 blanket multipliers, gates Concentrated Area, and exports 1-to-1."""
+    import json
+
+    # Priority-1 table verification (Blade_of_Night.txt / GGPK act_int.lua)
+    assert abs(v10.BON_AD[20] - 1.72) < 1e-6
+    assert abs(v10.GRASP_AD[20] - 1.02) < 1e-6
+    assert v10.BON_MANA[20] == 42
+    assert abs(v10.BON_AD[34] - 3.40) < 1e-6
+    assert abs(v10.GRASP_AD[34] - 2.89) < 1e-6
+    assert v10.BON_MANA[34] == 113
+    assert abs(v10.BON_AD[40] - 4.55) < 1e-6
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
+    chase = dict(doc["chase"])
+    sa_wide_sups = [
+        "Vorana's Siege" if s == "Concentrated Area" else s
+        for s in (chase.get("supports_list") or chase.get("sa_supports_override") or ())
+    ]
+    chase_sa = dict(
+        chase,
+        clear_skill_mode="shadow_assault",
+        bon_supports_override=None,
+        bon_supports=[],
+        bon_quality=0,
+        sa_supports_override=sa_wide_sups,
+        supports_list=sa_wide_sups,
+    )
+
+    # Under default Shadow Assault clear, Concentrated Area MUST remain ineligible for selection
+    bench_sa = opt.evaluate_stage_ladder_support_benchmark("chase", chase_sa, travel_map=None)
+    conc_rows_sa = [row for row in bench_sa["candidates"] if row.get("uses_concentrated_area")]
+    assert conc_rows_sa and all(not row["eligible_for_selection"] for row in conc_rows_sa)
+    assert all(row["coverage_policy"] == "optional_stationary_boss_swap_only" for row in conc_rows_sa)
+
+    # Under Blade of Night clear + Concentrated Area on Shadow Assault:
+    conc_sups = ["Concentrated Area" if s == "Vorana's Siege" else s for s in sa_wide_sups]
+    if "Concentrated Area" not in conc_sups:
+        conc_sups[-1] = "Concentrated Area"
+    chase_bon = dict(
+        chase,
+        clear_skill_mode="blade_of_night",
+        bon_supports_override=["Magnified Area II"],
+        bon_quality=20,
+        sa_supports_override=conc_sups,
+        supports_list=conc_sups,
+    )
+    r_bon = opt._eval_endgame_record_on_tmap(chase_bon, "chase", travel_map=None)
+    assert r_bon is not None
+    assert r_bon["clear_skill_mode"] == "blade_of_night"
+    assert r_bon["sustain"]["oom_events"] == 0 and r_bon["sustain"]["sustain_ok"] is True
+    assert r_bon["sustain"]["bon_cost"] > 0.0
+    # Magnified Area II widens Blade of Night & Grasp of Darkness explosion radius (> 2.2m)
+    assert r_bon["clearing"]["clear_grasp_radius_m"] >= 2.2
+    assert r_bon["clearing"]["clear_aoe_mult"] >= 1.5
+    assert r_bon["clearing"]["clear_oneshot_lv82_magic"] is True
+    # Concentrated Area becomes eligible ONLY when Blade of Night is active as the separate real clear skill
+    bench_bon = opt.evaluate_stage_ladder_support_benchmark("chase", chase_bon, travel_map=None)
+    conc_rows_bon = [row for row in bench_bon["candidates"] if row.get("uses_concentrated_area")]
+    assert conc_rows_bon and any(
+        row["coverage_policy"] == "boss_only_with_blade_of_night_clear" for row in conc_rows_bon
+    )
+
+    # Head-to-head clear architecture comparison reports all 3 architectures cleanly
+    comp = opt.evaluate_stage_clear_architecture_comparison("chase", chase, travel_map=chase.get("travel_map"))
+    arch_names = [a["architecture"] for a in comp["architectures"]]
+    assert arch_names == [
+        "shadow_assault_clear_default",
+        "blade_of_night_clear_plus_sa_concentrated_area",
+        "blade_of_night_clear_plus_sa_wider_boss",
+    ]
+    assert all(a["valid"] for a in comp["architectures"])
+
+    # 1-to-1 builder skill bar & budget audit parity when Blade of Night is exported
+    sbar_bon = inv_b.stage_skill_bar(10, r_bon)
+    bon_entries = [e for e in sbar_bon if e[0] == "Blade of Night"]
+    assert len(bon_entries) == 1 and "Magnified Area II" in bon_entries[0][1]
+    chase_bon_same_sa = dict(
+        chase_sa,
+        clear_skill_mode="blade_of_night",
+        bon_supports_override=["Magnified Area II"],
+        bon_quality=20,
+    )
+    r_sa_only = opt._eval_endgame_record_on_tmap(chase_sa, "chase", travel_map=None)
+    r_bon_same = opt._eval_endgame_record_on_tmap(chase_bon_same_sa, "chase", travel_map=None)
+    assert r_sa_only is not None and r_bon_same is not None
+    aud_sa = inv_b.audit_stage_budget_from_record("chase", chase_sa, res_stage=r_sa_only)
+    aud_bon_same = inv_b.audit_stage_budget_from_record("chase", chase_bon_same_sa, res_stage=r_bon_same)
+    # Exporting Blade of Night on identical SA supports MUST price the extra Lv20 skill gem + supports + GCPs (> 2.0 Div)
+    assert aud_bon_same["verified_total_div"] > aud_sa["verified_total_div"] + 2.0
+
+
+def test_sa_level_scales_above_35_with_prism_of_belief_and_5socket_jewel_diversity():
+    """Prism of Belief (+3 Shadow Assault) must scale sa_lv past 35 (up to 40) and survive 5-socket jewel search."""
+    import json
+
+    from sebbuild_poe2.core import jewel_engine as je
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
+    chase = doc["chase"]
+    base_nodes = sorted(chase.get("jewel_base_nodes", chase["nodes"]), key=int)
+    jws = [v7sim.deserialize_jewel(j) for j in chase["jewel_loadout"]]
+    assert len(jws) >= 4
+    sock0 = str(jws[0].socket_nid)
+    prism3 = je.PrismOfBeliefJewel(socket_nid=sock0, skill_name="Shadow Assault", level_bonus=3)
+    jws_with_prism = [prism3] + jws[1:]
+
+    vk = str(chase.get("variant") or "v8_ele_honed")
+    vcfg = v7sim.V7_VARIANTS.get(vk, v7sim.V7_VARIANTS["v8_ele_honed"])
+    kw = inv_b._extract_endgame_stage_kwargs(chase, "chase", vcfg)
+    common = {
+        "variant_key": vk,
+        "tier": "chase",
+        "sup_key": opt.DEFAULT_SUP_BY_TIER["chase"],
+        "detailed": True,
+        "enforce_pool_floor": False,
+        "disconnected_nodes": chase.get("disconnected_nodes", ()),
+        "amulet_anoint": chase.get("amulet_anoint"),
+        "karui_lesson": str(chase.get("karui_lesson", "kaom")),
+        "asc_overrides": chase.get("asc_overrides"),
+        "use_solar_amulet": kw["use_solar_amulet"],
+        "amulet_mode": kw["amulet_mode"],
+        "weapon_base": kw["weapon_base"],
+        "weapon_style": kw["weapon_style"],
+        "extra_spirit_buff": kw["extra_spirit_buff"],
+        "gear_suffix_profile": kw["gear_suffix_profile"],
+        "rune_profile": kw["rune_profile"],
+        "mageblood_preset": kw["mageblood_preset"],
+        "herald_mode": kw["herald_mode"],
+        "use_wind_dancer": kw["use_wind_dancer"],
+        "use_ghost_dance": kw["use_ghost_dance"],
+        "clarity_tier": kw["clarity_tier"],
+        "precision_tier": kw["precision_tier"],
+        "use_her_decl": kw["use_her_decl"],
+        "use_cloak": kw["use_cloak"],
+        "utility_supports": kw["utility_supports"],
+        "sa_supports_override": kw["sa_supports_override"],
+    }
+    r_no_prism = v7sim.eval_v7_build(base_nodes, jewel_loadout=jws, **common)
+    r_prism = v7sim.eval_v7_build(base_nodes, jewel_loadout=jws_with_prism, **common)
+    assert r_no_prism is not None and r_prism is not None
+    # Chase base SA level is 35; adding Prism +3 MUST raise it to 38 (not clamp at 35!) and raise SA mana cost & per-hit AD!
+    assert int(r_prism["offense"]["sa_lv"]) >= int(r_no_prism["offense"]["sa_lv"]) + 3
+    assert int(r_prism["offense"]["sa_lv"]) <= 40
+    assert int(r_prism["offense"]["sa_lv"]) >= 38
+    assert float(r_prism["sustain"]["sa_cost"]) > float(r_no_prism["sustain"]["sa_cost"])
+    # Under equal sustain (Celestial Concoction), Prism +3 on a rare slot (retaining HotW!) strictly increases Boss DPS!
+    rare_idx = next((i for i, j in enumerate(jws) if j.family == "standard_rare"), len(jws) - 1)
+    jws_prism_rare = list(jws)
+    jws_prism_rare[rare_idx] = je.PrismOfBeliefJewel(
+        socket_nid=str(jws[rare_idx].socket_nid), skill_name="Shadow Assault", level_bonus=3
+    )
+    common_sust = {**common, "amulet_anoint": "Celestial Concoction"}
+    r_base_s = v7sim.eval_v7_build(base_nodes, jewel_loadout=jws, **common_sust)
+    r_prism_s = v7sim.eval_v7_build(base_nodes, jewel_loadout=jws_prism_rare, **common_sust)
+    assert r_base_s is not None and r_prism_s is not None
+    assert r_prism_s["sustain"]["oom_events"] == 0
+    assert r_prism_s["offense"]["sustained_boss_dps"] > r_base_s["offense"]["sustained_boss_dps"]
+
+
+def test_r1_pack_ttk_overkill_cap_delayed_shade_echo_and_surviving_pack_honesty(monkeypatch):
+    """R1 Pack-TTK invariants: zero overkill inflation, zero Shade echo on dead packs, honest surviving pack penalty."""
+    import copy
+    import json
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
+    chase = dict(doc["chase"])
+    sa_wide_sups = [
+        "Vorana's Siege" if s == "Concentrated Area" else s
+        for s in (chase.get("supports_list") or chase.get("sa_supports_override") or ())
+    ]
+    chase_sa = dict(
+        chase,
+        clear_skill_mode="shadow_assault",
+        bon_supports_override=None,
+        bon_supports=[],
+        bon_quality=0,
+        sa_supports_override=sa_wide_sups,
+        supports_list=sa_wide_sups,
+    )
+    r_base = opt._eval_endgame_record_on_tmap(chase_sa, "chase", travel_map=None, detailed=True)
+    assert r_base is not None
+    cl_base = r_base["clearing"]
+    # 1. When Chase SA 1-shots the entire pack on Swing 1, delayed Shade Dash echoes MUST NOT fire on dead targets!
+    assert cl_base["clear_packs_cleared_frac"] == 1.0
+    assert cl_base["clear_shade_echoes_skipped_dead"] > 0
+    assert cl_base["clear_shade_echoes_fired"] == 0
+    assert cl_base["clear_shade_dps"] == 0
+
+    # 2. Overkill cap: inflating weapon flat damage 10x after already 1-shotting the pack MUST NOT increase clear_dps,
+    #    while diagnostic raw_uncapped_clear_dps grows cleanly!
+    orig_get_gear = v7sim._get_v7_gear
+
+    def _scaled_gear(scale: float):
+        def _fn(*args, **kwargs):
+            g_mod = copy.deepcopy(orig_get_gear(*args, **kwargs))
+            for slot in ("mh", "oh"):
+                if slot in g_mod and isinstance(g_mod[slot], dict):
+                    for dt in ("phys", "cold", "fire", "light"):
+                        if dt in g_mod[slot]:
+                            lo, hi = g_mod[slot][dt]
+                            g_mod[slot][dt] = (lo * scale, hi * scale)
+            if "g" in g_mod and isinstance(g_mod["g"], dict):
+                for gk in ("glob_phys", "glob_cold", "glob_fire", "glob_light", "glob_chaos"):
+                    if gk in g_mod["g"]:
+                        lo, hi = g_mod["g"][gk]
+                        g_mod["g"][gk] = (lo * scale, hi * scale)
+            return g_mod
+
+        return _fn
+
+    monkeypatch.setattr(v7sim, "_get_v7_gear", _scaled_gear(10.0))
+    r_10x = opt._eval_endgame_record_on_tmap(chase_sa, "chase", travel_map=None, detailed=True)
+    assert r_10x is not None
+    assert r_10x["clearing"]["clear_dps"] == cl_base["clear_dps"]
+    assert r_10x["clearing"]["clear_pack_ttk_s"] == cl_base["clear_pack_ttk_s"]
+    assert r_10x["clearing"]["raw_uncapped_clear_dps"] > cl_base["raw_uncapped_clear_dps"] * 5.0
+    assert r_10x["clearing"]["clear_shade_dps"] == 0
+
+    # 3. Surviving pack honesty + delayed Shade echoes on living Rare: nerfing damage to 0.2% causes surviving packs
+    #    (NO free kills: packs_cleared_frac < 1.0, surviving_hp_frac > 0.0) AND Shade echoes fire ONLY on living mobs!
+    monkeypatch.setattr(v7sim, "_get_v7_gear", _scaled_gear(0.002))
+    r_weak = opt._eval_endgame_record_on_tmap(chase_sa, "chase", travel_map=None, detailed=True)
+    assert r_weak is not None
+    cl_w = r_weak["clearing"]
+    assert cl_w["clear_packs_cleared_frac"] < 1.0
+    assert cl_w["clear_surviving_hp_frac"] > 0.0
+    assert cl_w["clear_shade_echoes_fired"] > 0
+    assert cl_w["clear_shade_dps"] > 0
+    assert cl_w["clear_dps"] < cl_base["clear_dps"] * 0.1
+
+
+def test_r1_bon_earned_per_target_grasp_overlap_and_conservative_remnants(monkeypatch):
+    """R1 Blade of Night: Grasp explodes ONLY on death/Freeze with explicit 1.8m overlap & conservative Remnant cap."""
+    import copy
+    import json
+
+    # Legal expanded BoN supports validate cleanly against Blade_of_Night.txt P1 table
+    for bon_sups in (
+        ["Magnified Area II", "Close Combat II", "Rapid Attacks II"],
+        ["Magnified Area II", "Elemental Armament II", "Elemental Focus", "Efficiency II"],
+        ["Magnified Area II", "Cold Attunement", "Execute II", "Momentum"],
+        ["Magnified Area II", "Embitter", "Ice Bite II", "Efficiency II"],
+    ):
+        prof = v7sim.build_bon_support_profile(bon_sups, tier="chase")
+        assert prof["supports"] == bon_sups
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
+    late = dict(doc["late"])
+    sa_sups = list(late.get("supports_list") or late.get("sa_supports_override") or ())
+    late_bon = dict(
+        late,
+        clear_skill_mode="blade_of_night",
+        bon_supports_override=["Magnified Area II", "Elemental Focus", "Efficiency II"],
+        bon_quality=0,
+        sa_supports_override=sa_sups,
+        supports_list=sa_sups,
+    )
+    r_ok = opt._eval_endgame_record_on_tmap(late_bon, "late", travel_map=None, detailed=True)
+    assert r_ok is not None
+    cl_ok = r_ok["clearing"]
+    # Earned Grasp explosions happen on killed mobs; conservative Remnants capped at <= 2.0/pack; dense TTK <= spread TTK
+    assert cl_ok["clear_earned_grasp_explosions_per_pack"] > 0.0
+    assert cl_ok["clear_darkness_remnants_per_pack"] <= 2.0
+    pg = cl_ok["pack_geometry_sensitivity"]
+    assert pg["dense"]["pack_ttk_s"] <= pg["spread"]["pack_ttk_s"]
+    assert pg["dense"]["clear_dps"] >= pg["spread"]["clear_dps"]
+
+    # Nerf weapon damage so NO enemy dies and Elemental Focus prevents Freeze -> ZERO Grasp explosions & ZERO Remnants!
+    orig_get_gear = v7sim._get_v7_gear
+
+    def _tiny_gear(*args, **kwargs):
+        g_mod = copy.deepcopy(orig_get_gear(*args, **kwargs))
+        for slot in ("mh", "oh"):
+            if slot in g_mod and isinstance(g_mod[slot], dict):
+                for dt in ("phys", "cold", "fire", "light"):
+                    if dt in g_mod[slot]:
+                        lo, hi = g_mod[slot][dt]
+                        g_mod[slot][dt] = (lo * 0.002, hi * 0.002)
+        if "g" in g_mod and isinstance(g_mod["g"], dict):
+            for gk in ("glob_phys", "glob_cold", "glob_fire", "glob_light", "glob_chaos"):
+                if gk in g_mod["g"]:
+                    lo, hi = g_mod["g"][gk]
+                    g_mod["g"][gk] = (lo * 0.002, hi * 0.002)
+        return g_mod
+
+    monkeypatch.setattr(v7sim, "_get_v7_gear", _tiny_gear)
+    r_zero = opt._eval_endgame_record_on_tmap(late_bon, "late", travel_map=None, detailed=True)
+    assert r_zero is not None
+    cl_z = r_zero["clearing"]
+    assert cl_z["clear_earned_grasp_explosions_per_pack"] == 0.0
+    assert cl_z["clear_grasp_dps"] == 0
+    assert cl_z["clear_darkness_remnants_per_pack"] == 0.0
+
+
+def test_r1_complete_gameplay_dedup_phase_c_diversity_and_default_incumbent_retention():
+    """R1 dedup/retention: full gameplay-input dedup keeps distinct loadouts on same tree; main defaults retain=True."""
+    import inspect
+    import json
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
+    late = dict(doc["late"])
+    late_diff_rune = dict(late, rune_profile="budget_ele" if late.get("rune_profile") != "budget_ele" else "default")
+    alt_mode = "shadow_assault" if late.get("clear_skill_mode") == "blade_of_night" else "blade_of_night"
+    late_diff_mode = dict(
+        late,
+        clear_skill_mode=alt_mode,
+        bon_supports_override=["Magnified Area II"] if alt_mode == "blade_of_night" else None,
+        bon_supports=["Magnified Area II"] if alt_mode == "blade_of_night" else [],
+        bon_quality=0,
+    )
+    k0 = opt._endgame_loadout_dedup_key(late, "late")
+    k1 = opt._endgame_loadout_dedup_key(late_diff_rune, "late")
+    k2 = opt._endgame_loadout_dedup_key(late_diff_mode, "late")
+    assert len({k0, k1, k2}) == 3, "Distinct gameplay loadouts on the same tree MUST NOT collide in dedup!"
+
+    # Production default for optimizer.main() must retain eligible incumbents by default
+    sig = inspect.signature(opt.main)
+    assert sig.parameters["retain_incumbent"].default is True
+
+    # _derive_canonical_winner_tag must NEVER leave 'best_nograce' on a Grace build
+    early_grace = dict(doc["early"])
+    if early_grace.get("asc_overrides", {}).get("use_grace"):
+        tag = opt._derive_canonical_winner_tag(early_grace, fallback_tag="best_nograce")
+        assert "nograce" not in tag
+
+    # _select_diverse_phase_c_candidates preserves affordable and distinct-architecture rows before truncation
+    synth_rows = [
+        {
+            "score": 500.0 - i,
+            "n_sockets": 4 if i < 15 else 2,
+            "total_price_div": 30.0 if i < 15 else 2.5,
+            "cfg": {
+                "asc_key": "asc_a" if i < 15 else "asc_b",
+                "amulet_mode": "hinekora" if i < 15 else "amber",
+            },
+        }
+        for i in range(20)
+    ]
+    picked = opt._select_diverse_phase_c_candidates("late", synth_rows, limit=12)
+    assert len(picked) == 12
+    assert any(r["cfg"]["asc_key"] == "asc_b" for r in picked)
+    assert any(r["n_sockets"] == 2 for r in picked)
+    assert any(r["total_price_div"] == 2.5 for r in picked)
+
+
+def test_r1_public_leader_sa_bon_hybrids_and_execute_honesty():
+    """Verify Dec 16 public #1-#3 SA+BoN leader comparisons, explicit unsupported labels, and honest Low-Life Execute."""
+    import json
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
+    for tk in ("late", "chase"):
+        ca = doc["search_evidence"][tk]["clear_architecture_comparison"]
+        rows = ca.get("public_leader_hybrid_comparisons") or []
+        chars = {r["leader_character"] for r in rows}
+        assert {"Slick_Sloth__", "LogiGil_CHONK_WC", "BaitedToStartChayula"} <= chars
+        exact = next(r for r in rows if r["id"] == "public_leader_3_baited_chayula_exact_links")
+        assert set(exact["tested_bon_supports"]) == set(exact["leader_bon_links"])
+        assert set(exact["tested_sa_supports"]) == set(exact["leader_sa_links"])
+        for r in rows:
+            if r["leader_character"] in ("Slick_Sloth__", "LogiGil_CHONK_WC"):
+                unsup_txt = " ".join(r.get("unsupported_mechanics") or ())
+                assert "Coward's Legacy" in unsup_txt and "Execute III" in unsup_txt
+            if r.get("eligible_for_selection"):
+                assert float(r["score_delta"]) <= 0.001, (
+                    f"{tk} public leader hybrid {r['id']} beat published winner by {r['score_delta']}"
+                )
+
+    # Execute II MUST NOT be credited as +50% all-fight (exact <=35% HP Low-Life TTK mult is ~1.132x, strictly < 1.25x)
+    late = dict(doc["late"])
+    base_sups = ["Efficiency II", "Close Combat II", "Concentrated Area", "Elemental Armament II"]
+    r_4 = opt._eval_endgame_record_on_tmap(
+        dict(late, sa_supports_override=base_sups, supports_list=base_sups),
+        "late",
+        travel_map=late.get("travel_map"),
+        detailed=True,
+    )
+    r_exec2 = opt._eval_endgame_record_on_tmap(
+        dict(late, sa_supports_override=[*base_sups, "Execute II"], supports_list=[*base_sups, "Execute II"]),
+        "late",
+        travel_map=late.get("travel_map"),
+        detailed=True,
+    )
+    assert r_4 is not None and r_exec2 is not None
+    ratio = float(r_exec2["offense"]["sustained_boss_dps"]) / max(1.0, float(r_4["offense"]["sustained_boss_dps"]))
+    assert 1.05 < ratio < 1.25, (
+        f"Execute II boss DPS ratio {ratio:.3f} must reflect <=35% Low-Life window, not +50% all fight!"
+    )
+
+
+def test_r2_mixed_std_spread_scoring_parity_and_spread_changes_ranking(monkeypatch):
+    """R2 mixed-layout scoring: 70% std + 30% spread affects fast & detailed scores identically and can flip ranking."""
+    import copy
+    import json
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
+    late = dict(doc["late"])
+    tmap = late.get("travel_map")
+
+    # 1) Exact parity between detailed=False and detailed=True on 70% standard + 30% spread clear scoring
+    r_fast = opt._eval_endgame_record_on_tmap(late, "late", travel_map=tmap, detailed=False)
+    r_det = opt._eval_endgame_record_on_tmap(late, "late", travel_map=tmap, detailed=True)
+    assert r_fast is not None and r_det is not None
+    assert r_fast["clear_uncond_dps"] == r_det["clearing"]["clear_dps"]
+    assert r_fast["clear_score"] == r_det["clearing"]["clear_score"]
+    assert r_fast["sustain"]["oom_events"] == r_det["sustain"]["oom_events"]
+    assert r_fast["sustain"]["sustain_ok"] == r_det["sustain"]["sustain_ok"]
+    assert abs(float(r_fast["score"]) - float(r_det["score"])) < 1.5
+
+    # 2) Explicit modeled hit-radius & spacing sensitivity metadata + separate raw diagnostic
+    cl_det = r_det["clearing"]
+    assert cl_det["clear_standard_dps"] > 0 and cl_det["clear_spread_dps"] > 0
+    assert cl_det["raw_uncapped_clear_dps"] >= cl_det["clear_standard_dps"]
+    assump = cl_det["mapping_score_assumptions"]
+    assert "hit_radius_assumptions" in assump and "blade_of_night_ambush_m" in assump["hit_radius_assumptions"]
+    assert "spread_spacing_sensitivity_note" in assump
+    assert "dense" in cl_det["pack_geometry_sensitivity"]
+
+    # 3) Spread layout MUST actually change clear ranking when standard favors A but spread favors B:
+    # Compare Late BoN 3-sup (Magnified Area II, Close Combat II, Rapid Attacks II; tight 0.906s standard, 2.791s spread)
+    # against Late SA-only (Overabundance II wider clear; 0.938s standard, 1.400s spread).
+    sa_wide_sups = ["Efficiency II", "Close Combat II", "Elemental Armament II", "Crescendo II", "Overabundance II"]
+    sa_conc_sups = ["Efficiency II", "Close Combat II", "Elemental Armament II", "Crescendo II", "Concentrated Area"]
+    rec_bon3 = dict(
+        late,
+        clear_skill_mode="blade_of_night",
+        bon_supports_override=["Magnified Area II", "Close Combat II", "Rapid Attacks II"],
+        bon_supports=["Magnified Area II", "Close Combat II", "Rapid Attacks II"],
+        bon_quality=0,
+        sa_supports_override=sa_conc_sups,
+        supports_list=sa_conc_sups,
+    )
+    rec_sa = dict(
+        late,
+        clear_skill_mode="shadow_assault",
+        bon_supports_override=None,
+        bon_supports=[],
+        bon_quality=0,
+        sa_supports_override=sa_wide_sups,
+        supports_list=sa_wide_sups,
+    )
+    r_bon3 = opt._eval_endgame_record_on_tmap(rec_bon3, "late", travel_map=tmap, detailed=True)
+    r_sa = opt._eval_endgame_record_on_tmap(rec_sa, "late", travel_map=tmap, detailed=True)
+    assert r_bon3 is not None and r_sa is not None
+    # On standard-only, BoN 3-sup is faster (lower TTK / higher standard clear DPS) than SA-only...
+    assert r_bon3["clearing"]["clear_standard_pack_ttk_s"] < r_sa["clearing"]["clear_standard_pack_ttk_s"]
+    assert r_bon3["clearing"]["clear_standard_dps"] > r_sa["clearing"]["clear_standard_dps"]
+    # ...but on 70% standard + 30% spread mixed clear, SA-only beats BoN 3-sup cleanly on BOTH clear_dps and clear_score!
+    assert r_sa["clearing"]["clear_mixed_pack_ttk_s"] < r_bon3["clearing"]["clear_mixed_pack_ttk_s"]
+    assert r_sa["clearing"]["clear_dps"] > r_bon3["clearing"]["clear_dps"]
+    assert r_sa["clearing"]["clear_score"] > r_bon3["clearing"]["clear_score"]
+
+    # 4) Honest white/magic kill fractions & single-counted failed-pack penalty (zero double-squaring!):
+    # Nerf weapon damage moderately so whites die reliably while the 12x-HP Rare survives (packs_cleared_frac == 0.0).
+    orig_get_gear = v7sim._get_v7_gear
+
+    def _weak_gear(*args, **kwargs):
+        g_mod = copy.deepcopy(orig_get_gear(*args, **kwargs))
+        for slot in ("mh", "oh"):
+            if slot in g_mod and isinstance(g_mod[slot], dict):
+                for dt in ("phys", "cold", "fire", "light"):
+                    if dt in g_mod[slot]:
+                        lo, hi = g_mod[slot][dt]
+                        g_mod[slot][dt] = (lo * 0.04, hi * 0.04)
+        if "g" in g_mod and isinstance(g_mod["g"], dict):
+            for gk in ("glob_phys", "glob_cold", "glob_fire", "glob_light", "glob_chaos"):
+                if gk in g_mod["g"]:
+                    lo, hi = g_mod["g"][gk]
+                    g_mod["g"][gk] = (lo * 0.04, hi * 0.04)
+        return g_mod
+
+    monkeypatch.setattr(v7sim, "_get_v7_gear", _weak_gear)
+    r_part = opt._eval_endgame_record_on_tmap(rec_sa, "late", travel_map=tmap, detailed=True)
+    assert r_part is not None
+    cl_p = r_part["clearing"]
+    # Rare survives so full packs cleared == 0, yet whites ARE killed -> kill_white_prob > 0 != packs_cleared_frac!
+    assert cl_p["clear_packs_cleared_frac"] == 0.0
+    assert cl_p["clear_pack_kill_white_prob"] > 0.0
+    # Single-counted failed-pack DPS check: standard clear_dps = pack_hp / pack_ttk_s (NO second cleared_hp_frac factor!)
+    pg_std = cl_p["pack_geometry_sensitivity"]["standard"]
+    pack_hp_ref = float(cl_p["mapping_score_assumptions"]["pack_total_hp_ref"])
+    expected_single_count_dps = pack_hp_ref / max(1e-6, float(pg_std["pack_ttk_s"]))
+    assert (
+        abs(float(cl_p["clear_standard_dps"]) - expected_single_count_dps) / max(1.0, expected_single_count_dps) < 0.02
+    )
+    assert float(cl_p["clear_surviving_hp_frac"]) > 0.25, "Expected partial-pack survival under 4% weapon nerf"
+
+
+def test_r2_campaign_slot_parity_resists_grace_implicits_and_jewel_ilvl():
+    """Verify campaign Helm1/Ring2 export parity, balanced Ele Res, Grace 20/8 Spirit, Reckoner implicit, and jewel ilvl."""
+    import re
+    import xml.etree.ElementTree as ET
+
+    from sebbuild_poe2.invoker import items_base as dit
+
+    # 1) Direct campaign loadout invariants across all 6 Acts
+    for act in range(1, 7):
+        c_items, _ = dit.build_campaign_dagger_loadout(act)
+        slots = {it.slot for it in c_items}
+        assert "Helm1" in slots and "Helmet1" not in slots, f"Act {act} must use Helm1, not Helmet1!"
+        assert {
+            "Weapon1",
+            "Offhand1",
+            "BodyArmour1",
+            "Helm1",
+            "Gloves1",
+            "Boots1",
+            "Amulet1",
+            "Ring1",
+            "Ring2",
+            "Belt1",
+        } <= slots
+        # Rings must have legal 20-30% implicits (Rings.txt:1499-1514)
+        for r_sl in ("Ring1", "Ring2"):
+            r_it = next(it for it in c_items if it.slot == r_sl)
+            assert r_it.implicit_lines_override
+            m = re.search(r"\+(\d+)% to (Cold|Lightning) Resistance", r_it.implicit_lines_override[0])
+            assert m is not None and 20 <= int(m.group(1)) <= 30, (
+                f"Act {act} {r_sl} implicit out of 20-30%: {r_it.implicit_lines_override}"
+            )
+        agg = dit.aggregate_campaign_loadout(c_items, lead_me_through_grace=True)
+        if act == 6:
+            # Reckoner Jacket implicit preserved & Grace = 398//20 + 122//8 = 19 + 15 = 34 (+100 quest = 134 exact!)
+            body = next(it for it in c_items if it.slot == "BodyArmour1")
+            assert body.base_name == "Reckoner Jacket"
+            assert "Gain 1 Tailwind when you enter Stealth" in (body.implicit_lines_override or ())
+            assert int(agg["grace_body_spirit"]) == 34, (
+                f"Act 6 Grace body spirit must be 34 (20 EV / 8 ES), got {agg['grace_body_spirit']}"
+            )
+            g = agg["global"]
+            for rk in ("fire_res", "cold_res", "light_res"):
+                assert float(g.get(rk, 0.0)) >= 100.0, f"Act 6 raw {rk}={g.get(rk)} too low to protect element!"
+
+    # 2) Exported invoker.xml full 10-stage slot parity & campaign rare jewel stage Item Level
+    xml_path = P.INVOKER_POB_DIR / "invoker.xml"
+    root = ET.fromstring(xml_path.read_text(encoding="utf-8"))
+    item_by_id = {el.attrib["id"]: (el.text or "") for el in root.findall("./Items/Item")}
+    item_sets = root.findall("./Items/ItemSet")
+    assert len(item_sets) == 10
+    req_slots = {
+        "Helmet",
+        "Body Armour",
+        "Gloves",
+        "Boots",
+        "Amulet",
+        "Ring 1",
+        "Ring 2",
+        "Belt",
+        "Flask 1",
+        "Flask 2",
+    }
+    for idx, iset in enumerate(item_sets, 1):
+        slot_map = {sl.attrib["name"]: sl.attrib["itemId"] for sl in iset.findall("Slot")}
+        missing = req_slots - set(slot_map.keys())
+        assert not missing, f"Stage {idx} ({iset.attrib.get('title')}) missing XML slots: {missing}"
+        has_ws1 = "Weapon 1" in slot_map and "Weapon 2" in slot_map
+        has_ws2 = "Weapon 1 Swap" in slot_map and "Weapon 2 Swap" in slot_map
+        assert has_ws1 or has_ws2, f"Stage {idx} ({iset.attrib.get('title')}) missing dual weapon slots!"
+        if idx <= 6:
+            exp_lv = int(v7sim.CAMPAIGN_STAGE_CONFIG[idx]["level"])
+            for sname, iid in slot_map.items():
+                if sname.startswith("Jewel "):
+                    jtxt = item_by_id[iid]
+                    if "Rarity: RARE" in jtxt:
+                        assert f"Item Level: {exp_lv}" in jtxt, (
+                            f"Stage {idx} campaign rare jewel missing Item Level: {exp_lv}:\n{jtxt}"
+                        )
+                        assert "Item Level: 80" not in jtxt
+
+
+def test_r1_campaign_physics_shades_darkness_eclipse_and_support_costs() -> None:
+    """R1 campaign physics invariants:
+    - Empty-start Darkness/Glory/Fury (no free Eclipse at t=0; prebuilt 100-Glory retained separately).
+    - Literal support mana multipliers (Conceal 120%, Second Wind II 150%, Tireless 120%, CDR I/II 130%).
+    - Final-Strike Shade spawning + dual-wield 2-hit Shade Dash parity in both Boss and Clear.
+    """
+    baseline = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    m4 = baseline["campaign_stage_meta"]["4"]
+    n4 = baseline["campaign_nodes"]["4"]
+
+    r4 = v7sim.eval_campaign_stage_build(
+        4,
+        n4,
+        asc_nodes=m4.get("asc_nodes"),
+        sa_supports=m4.get("sa_supports"),
+        travel_map=None,
+        karui_lesson=baseline["early"].get("karui_lesson", "kaom"),
+        campaign_jewel_mod=tuple(m4["jewel_mod_stat"]) if m4.get("jewel_mod_stat") else ("es_pct", 15.0),
+        dagger_base=m4["dagger_base"],
+        weapon_style=m4["weapon_style"],
+        amulet_base="Lapis Amulet",
+        accessory_profile=m4["accessory_profile"],
+        herald_mode=m4["herald_mode"],
+        use_wind_dancer=m4["use_wind_dancer"],
+        use_ghost_dance=m4["use_ghost_dance"],
+        clarity_tier=m4["clarity_tier"],
+        use_whispers=True,
+        use_eclipse=True,
+        use_shroud_second_wind2=True,
+        enforce_sustain=False,
+    )
+    assert r4 is not None
+    # Empty start in Act 4 (no Grim Bargain) cannot earn 100 Glory from Shroud alone -> 0 free Eclipse casts!
+    assert r4["paid_casts"].get("eclipse", 0) == 0, (
+        f"Empty-start Act 4 boss should not get free Eclipse casts without 100 earned Glory: {r4['paid_casts']}"
+    )
+    assert r4["prebuilt_100_glory_boss_dps"] is not None
+    assert r4["prebuilt_100_glory_boss_dps"] > r4["boss_dps"], (
+        "Prebuilt 100-Glory Eclipse diagnostic must strictly exceed empty-start boss DPS!"
+    )
+    assert "empty_start" in r4["assumptions_and_proxies"]["boss_start_state"]
+    assert float(r4["assumptions_and_proxies"]["boss_durable_sustain_window_s"]) == 120.0
+    assert float(r4["assumptions_and_proxies"]["steady_no_flask_window_s"]) == 120.0
+    assert int(r4["assumptions_and_proxies"]["clear_flask_finite_uses"]) == 7
+    assert r4["clear_tough_pack_dps"] > 0
+    assert r4["paid_casts"].get("whispers", 0) > 0
+    assert r4["paid_casts"].get("shroud", 0) > 0
+    # Verify optional Second Wind II toggle: dropping SW2 reduces Shroud cost (120% vs 180% mult) and CD (9s vs 15s)
+    r4_no_sw2 = v7sim.eval_campaign_stage_build(
+        4,
+        n4,
+        asc_nodes=m4.get("asc_nodes"),
+        sa_supports=m4.get("sa_supports"),
+        travel_map=None,
+        karui_lesson=baseline["early"].get("karui_lesson", "kaom"),
+        campaign_jewel_mod=tuple(m4["jewel_mod_stat"]) if m4.get("jewel_mod_stat") else ("es_pct", 15.0),
+        dagger_base=m4["dagger_base"],
+        weapon_style=m4["weapon_style"],
+        amulet_base="Lapis Amulet",
+        accessory_profile=m4["accessory_profile"],
+        herald_mode=m4["herald_mode"],
+        use_wind_dancer=m4["use_wind_dancer"],
+        use_ghost_dance=m4["use_ghost_dance"],
+        clarity_tier=m4["clarity_tier"],
+        use_whispers=True,
+        use_eclipse=True,
+        use_shroud_second_wind2=False,
+        enforce_sustain=False,
+    )
+    assert r4_no_sw2 is not None and r4["shroud_cost"] > r4_no_sw2["shroud_cost"]
+    # Verify literal support multipliers: Act 4 Shroud has Conceal (120%) + Second Wind II (150%) = 1.80x > base cost!
+    r4_no_whisp = v7sim.eval_campaign_stage_build(
+        4,
+        n4,
+        asc_nodes=m4.get("asc_nodes"),
+        sa_supports=m4.get("sa_supports"),
+        travel_map=None,
+        karui_lesson=baseline["early"].get("karui_lesson", "kaom"),
+        campaign_jewel_mod=tuple(m4["jewel_mod_stat"]) if m4.get("jewel_mod_stat") else ("es_pct", 15.0),
+        dagger_base=m4["dagger_base"],
+        weapon_style=m4["weapon_style"],
+        amulet_base="Lapis Amulet",
+        accessory_profile=m4["accessory_profile"],
+        herald_mode=m4["herald_mode"],
+        use_wind_dancer=m4["use_wind_dancer"],
+        use_ghost_dance=m4["use_ghost_dance"],
+        clarity_tier=m4["clarity_tier"],
+        use_whispers=False,
+        use_eclipse=True,
+        enforce_sustain=False,
+    )
+    assert r4_no_whisp is not None
+    assert r4["whispers_cost"] > 0.0 and r4_no_whisp["whispers_cost"] == 0.0
+    # Verify Act 3 literal Shroud cost evaluates cleanly alongside Act 4 SW2 vs non-SW2 comparison above
+    m3 = baseline["campaign_stage_meta"]["3"]
+    r3 = v7sim.eval_campaign_stage_build(
+        3,
+        baseline["campaign_nodes"]["3"],
+        asc_nodes=m3.get("asc_nodes"),
+        sa_supports=m3.get("sa_supports"),
+        travel_map=m3.get("travel_map"),
+        karui_lesson=baseline["early"].get("karui_lesson", "kaom"),
+        dagger_base=m3["dagger_base"],
+        weapon_style=m3["weapon_style"],
+        amulet_base=m3["amulet_base"],
+        accessory_profile=m3["accessory_profile"],
+        herald_mode=m3["herald_mode"],
+        use_wind_dancer=m3["use_wind_dancer"],
+        use_ghost_dance=m3["use_ghost_dance"],
+        clarity_tier=m3["clarity_tier"],
+        enforce_sustain=False,
+    )
+    assert r3 is not None and r3["shroud_cost"] > 0.0
+    # Verify 60s finite-flask boss qualification window + 25s burst diagnostic + Magnified Area II 130% mana cost!
+    assert float(r4["assumptions_and_proxies"]["boss_window_s"]) == 60.0
+    assert r4["boss_dps_25s"] > 0
+    r4_mag2 = v7sim.eval_campaign_stage_build(
+        4,
+        n4,
+        asc_nodes=m4.get("asc_nodes"),
+        sa_supports=["Rapid Attacks II", "Chaos Attunement", "Overabundance II", "Magnified Area II"],
+        travel_map=None,
+        karui_lesson=baseline["early"].get("karui_lesson", "kaom"),
+        dagger_base=m4["dagger_base"],
+        weapon_style=m4["weapon_style"],
+        amulet_base="Lapis Amulet",
+        accessory_profile=m4["accessory_profile"],
+        herald_mode=m4["herald_mode"],
+        use_wind_dancer=m4["use_wind_dancer"],
+        use_ghost_dance=m4["use_ghost_dance"],
+        clarity_tier=m4["clarity_tier"],
+        enforce_sustain=False,
+    )
+    r4_cresc2 = v7sim.eval_campaign_stage_build(
+        4,
+        n4,
+        asc_nodes=m4.get("asc_nodes"),
+        sa_supports=["Rapid Attacks II", "Chaos Attunement", "Overabundance II", "Crescendo II"],
+        travel_map=None,
+        karui_lesson=baseline["early"].get("karui_lesson", "kaom"),
+        dagger_base=m4["dagger_base"],
+        weapon_style=m4["weapon_style"],
+        amulet_base="Lapis Amulet",
+        accessory_profile=m4["accessory_profile"],
+        herald_mode=m4["herald_mode"],
+        use_wind_dancer=m4["use_wind_dancer"],
+        use_ghost_dance=m4["use_ghost_dance"],
+        clarity_tier=m4["clarity_tier"],
+        enforce_sustain=False,
+    )
+    assert r4_mag2 is not None and r4_cresc2 is not None
+    # Magnified Area II = 130% cost mult (`Magnified_Area_II.txt:70-71`) > Crescendo II = 120% cost mult!
+    assert r4_mag2["sa_cost"] > r4_cresc2["sa_cost"]
+
+    # Reconciled endgame jewel_cost_div == jewel_eval.total_price_div across all 4 tiers
+    for tk in ("early", "mid", "late", "chase"):
+        rec_t = baseline[tk]
+        assert rec_t.get("jewel_cost_div") is not None
+        assert abs(float(rec_t["jewel_cost_div"]) - float(rec_t["jewel_eval"]["total_price_div"])) < 1e-6, (
+            f"{tk} stale jewel_cost_div={rec_t.get('jewel_cost_div')} != jewel_eval={rec_t['jewel_eval']['total_price_div']}"
+        )
+
+
+def test_r1_campaign_competition_finalized_parity_and_no_beating_single_swap() -> None:
+    """Verify finalized campaign competition parity, distinct reverse routes, and no beating legal single-support swap."""
+    baseline = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    comp = baseline["campaign_evidence"]["_campaign_path_competition"]
+    cands = {c["strategy"]: c for c in comp["candidates"]}
+    assert "forward_from_early" in cands
+    assert "backward_peel_from_early" in cands
+    assert "prior_incumbent_forward_replayed" in cands
+
+    # At least one reverse route must be genuinely distinct from forward_from_early and finalize cleanly!
+    rev_cands = [c for k, c in cands.items() if k.startswith("backward_") and c.get("finalized_ok")]
+    assert rev_cands, f"Expected at least one finalized reverse route in {cands}"
+    assert any(sum(c["distinct_nodes_vs_forward"].values()) > 0 for c in rev_cands), (
+        "Backward-peel routes must be genuinely distinct from forward_from_early!"
+    )
+
+    # Both campaign evidence paths (`campaign_evidence` AND `search_evidence`) MUST stay synced verbatim!
+    se_comp = baseline.get("search_evidence", {}).get("_campaign_path_competition")
+    assert se_comp == comp, "search_evidence._campaign_path_competition drifted from campaign_evidence!"
+
+    # Winning strategy's finalized scores and transition counts MUST match exported campaign_stage_meta & audit verbatim!
+    winner_c = cands[comp["winner_strategy"]]
+    assert winner_c["finalized_ok"] and winner_c["legal_within_respec_budget"]
+    audit67 = baseline["_transition_respec_audit"]["act6_to_early"]
+    for k in ("reg_removed", "travel_flips", "asc_removed", "total"):
+        assert winner_c["act6_to_early_transition"][k] == audit67[k], (
+            f"Competition {k}={winner_c['act6_to_early_transition'][k]} != audit {audit67[k]}"
+        )
+    assert audit67["total"] <= 10
+
+    def _fam(sn: str) -> str:
+        for suf in (" III", " II", " I"):
+            if sn.endswith(suf):
+                return sn[: -len(suf)]
+        return sn
+
+    for act in range(1, 7):
+        sk = str(act)
+        sm = baseline["campaign_stage_meta"][sk]
+        assert abs(float(winner_c["per_act_scores"][f"act_{act}"]) - float(sm["score"])) < 1e-4
+        # Verify 120s durable finite-flask boss sustain (empty-start + charged opener) + finite-flask clear!
+        r_saved = v7sim.eval_campaign_stage_build(
+            act,
+            baseline["campaign_nodes"][sk],
+            asc_nodes=sm.get("asc_nodes"),
+            sa_supports=sm.get("sa_supports"),
+            travel_map=sm["travel_map"],
+            karui_lesson=baseline["early"].get("karui_lesson", "kaom"),
+            campaign_jewel_mod=tuple(sm["jewel_mod_stat"]) if sm.get("jewel_mod_stat") else ("es_pct", 15.0),
+            dagger_base=sm["dagger_base"],
+            weapon_style=sm["weapon_style"],
+            amulet_base=sm["amulet_base"],
+            accessory_profile=sm["accessory_profile"],
+            herald_mode=sm["herald_mode"],
+            use_wind_dancer=sm["use_wind_dancer"],
+            use_ghost_dance=sm["use_ghost_dance"],
+            clarity_tier=sm["clarity_tier"],
+            use_whispers=sm["has_whispers"],
+            use_eclipse=sm["has_eclipse"],
+            use_shroud_second_wind2=sm.get("use_shroud_second_wind2"),
+            enforce_sustain=True,
+        )
+        assert r_saved is not None, f"Saved Act {act} winner failed 120s durable sustain qualification!"
+        assert r_saved["boss_oom_events"] == 0 and r_saved["clear_oom_events"] == 0
+        assert (r_saved.get("prebuilt_100_glory_120s_oom") or 0) == 0
+        assert r_saved["steady_no_flask_sustain_ok"] is True and r_saved["steady_no_flask_oom"] == 0
+        # Guard against missed legal single-support upgrades on the finalized settled travel map!
+        # If a swap changes the canonical 6-Act travel map, verify total 6-Act campaign score on canonical travel.
+        tmap_s = sm["travel_map"]
+        cur_sups = list(sm["sa_supports"])
+        cur_sc = float(sm["score"])
+        c_nodes_int_all = {i: list(baseline["campaign_nodes"][str(i)]) for i in range(1, 7)}
+        cur_tot_6 = sum(float(baseline["campaign_stage_meta"][str(i)]["score"]) for i in range(1, 7))
+        for j in range(len(cur_sups)):
+            other_fams = {_fam(cur_sups[idx]) for idx in range(len(cur_sups)) if idx != j}
+            for cand_sup in v7sim.CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT[act]:
+                if cand_sup in cur_sups or _fam(cand_sup) in other_fams:
+                    continue
+                trial_sups = cur_sups[:j] + [cand_sup] + cur_sups[j + 1 :]
+                r_tr = v7sim.eval_campaign_stage_build(
+                    act,
+                    baseline["campaign_nodes"][sk],
+                    asc_nodes=sm.get("asc_nodes"),
+                    sa_supports=trial_sups,
+                    travel_map=tmap_s,
+                    karui_lesson=baseline["early"].get("karui_lesson", "kaom"),
+                    campaign_jewel_mod=tuple(sm["jewel_mod_stat"]) if sm.get("jewel_mod_stat") else ("es_pct", 15.0),
+                    dagger_base=sm["dagger_base"],
+                    weapon_style=sm["weapon_style"],
+                    amulet_base=sm["amulet_base"],
+                    accessory_profile=sm["accessory_profile"],
+                    herald_mode=sm["herald_mode"],
+                    use_wind_dancer=sm["use_wind_dancer"],
+                    use_ghost_dance=sm["use_ghost_dance"],
+                    clarity_tier=sm["clarity_tier"],
+                    use_whispers=sm["has_whispers"],
+                    use_eclipse=sm["has_eclipse"],
+                    use_shroud_second_wind2=sm.get("use_shroud_second_wind2"),
+                    enforce_sustain=True,
+                )
+                if (
+                    r_tr is not None
+                    and float(r_tr["score"]) > cur_sc + 1e-3
+                    and (not r_saved["steady_no_flask_sustain_ok"] or r_tr["steady_no_flask_sustain_ok"])
+                ):
+                    # Check whether canonical re-planning for this support changes travel & hurts total campaign score
+                    trial_meta_all = {
+                        str(i): (
+                            {**baseline["campaign_stage_meta"][str(i)], "sa_supports": trial_sups}
+                            if i == act
+                            else dict(baseline["campaign_stage_meta"][str(i)])
+                        )
+                        for i in range(1, 7)
+                    }
+                    tr_reqs, tr_gattrs = inv_b.compute_campaign_stage_reqs_and_gear(trial_meta_all)
+                    tmap_try = inv_b._plan_campaign_travel(c_nodes_int_all, tr_reqs, tr_gattrs)
+                    assert tmap_try != tmap_s, (
+                        f"Act {act}: legal same-travel swap {cur_sups} -> {trial_sups} scored "
+                        f"{r_tr['score']:.4f} > {cur_sc:.4f}!"
+                    )
+                    tot_try = 0.0
+                    all_ok_try = True
+                    for oi in range(1, 7):
+                        smo = trial_meta_all[str(oi)]
+                        ro = v7sim.eval_campaign_stage_build(
+                            oi,
+                            c_nodes_int_all[oi],
+                            asc_nodes=smo.get("asc_nodes"),
+                            sa_supports=smo.get("sa_supports"),
+                            travel_map=tmap_try,
+                            karui_lesson=baseline["early"].get("karui_lesson", "kaom"),
+                            campaign_jewel_mod=tuple(smo["jewel_mod_stat"])
+                            if smo.get("jewel_mod_stat")
+                            else ("es_pct", 15.0),
+                            dagger_base=smo["dagger_base"],
+                            weapon_style=smo["weapon_style"],
+                            amulet_base=smo["amulet_base"],
+                            accessory_profile=smo["accessory_profile"],
+                            herald_mode=smo["herald_mode"],
+                            use_wind_dancer=smo["use_wind_dancer"],
+                            use_ghost_dance=smo["use_ghost_dance"],
+                            clarity_tier=smo["clarity_tier"],
+                            use_whispers=smo["has_whispers"],
+                            use_eclipse=smo["has_eclipse"],
+                            use_shroud_second_wind2=smo.get("use_shroud_second_wind2"),
+                            enforce_sustain=True,
+                        )
+                        if ro is None or not ro.get("steady_no_flask_sustain_ok"):
+                            all_ok_try = False
+                            break
+                        tot_try += float(ro["score"])
+                    if all_ok_try:
+                        assert tot_try <= cur_tot_6 + 1e-3, (
+                            f"Act {act}: canonical swap {cur_sups} -> {trial_sups} beat 6-Act total "
+                            f"({tot_try:.4f} > {cur_tot_6:.4f})!"
+                        )
+
+
+def test_r1_campaign_and_endgame_export_prose_and_literal_gear_parity() -> None:
+    """Verify generated .build files reflect actual exported campaign gear and accurate Eclipse/Momentum prose."""
+    import json
+
+    baseline = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    build_files = [P.INVOKER_STAGES_DIR / f"Invoker_Dagger_Act_{i}.build" for i in range(1, 7)]
+    for act, bf in enumerate(build_files, 1):
+        doc = json.loads(bf.read_text(encoding="utf-8"))
+        sm = baseline["campaign_stage_meta"][str(act)]
+        desc = doc["description"]
+        assert "->Whispers" not in desc, f"Act {act} spacing bug '->Whispers' in description"
+        if act == 5:
+            assert "every Ambush" not in desc, "Act 5 must say Shades echo on Final Strike, not every Ambush"
+        wep_slots = [sl for sl in doc["inventory_slots"] if sl["inventory_id"] == "Weapon1"]
+        assert wep_slots, f"Act {act} missing Weapon1 inventory_slots"
+        wep_text = " | ".join(sl["additional_text"] for sl in wep_slots)
+        assert sm["dagger_base"] in wep_text, (
+            f"Act {act} Weapons inventory_slot missing actual base {sm['dagger_base']!r}: {wep_text}"
+        )
+        if act == 1:
+            assert "Iron Rune" not in wep_text, "Act 1 unruned daggers must not claim Iron Runes"
+            if sm["dagger_base"] != "Skinning Knife":
+                assert "Skinning Knife" not in wep_text
+
+    # Endgame prose checks (Late Momentum >=2m note + Eclipse Ambush Final-Strike skip + no cold Unbound Avatar)
+    late_doc = json.loads((P.INVOKER_STAGES_DIR / "Invoker_Dagger_Late_Endgame.build").read_text(encoding="utf-8"))
+    late_desc = late_doc["description"]
+    assert "skips straight to Final Strike during Eclipse" in late_desc
+    assert "Normal / Eclipse recharge:" in late_desc
+    assert "Unbound Avatar -> Eclipse" not in late_desc
+    bon_entry = next(
+        (g for g in late_doc["skills"] if g.get("id") == "Metadata/Items/Gems/SkillGemBladeOfNight"),
+        None,
+    )
+    if bon_entry and any(
+        s.get("id") == "Metadata/Items/Gems/SupportGemMomentum" for s in bon_entry.get("support_skills", ())
+    ):
+        assert "2m" in bon_entry["additional_text"] and "Shroud" in bon_entry["additional_text"]
+        assert "2m" in late_desc
+    # Eclipse tooltip drains Darkness (not Glory) and Act 6 XML Shroud is capped at Lv1
+    ecl_entry = next((g for g in late_doc["skills"] if g.get("id") == "Metadata/Items/Gems/SkillGemEclipse"), None)
+    assert ecl_entry is not None
+    assert "Glory drain" not in ecl_entry["additional_text"]
+    assert "Darkness drain" in ecl_entry["additional_text"]
+    assert inv_b.skill_level_cap(6, "Shroud") == 1
+    # Act 6 stage description MUST mention equipped Eclipse even when Whispers of the Damned is NOT equipped!
+    act6_doc = json.loads((P.INVOKER_STAGES_DIR / "Invoker_Dagger_Act_6.build").read_text(encoding="utf-8"))
+    if baseline["campaign_stage_meta"]["6"].get("has_eclipse"):
+        assert "Eclipse" in act6_doc["description"]
+        assert "empty Darkness" in act6_doc["description"]
+    import xml.etree.ElementTree as ET
+
+    root_x = ET.fromstring((P.INVOKER_POB_DIR / "invoker.xml").read_text(encoding="utf-8"))
+    act6_ss = root_x.findall("./Skills/SkillSet")[5]
+    shroud_gems_a6 = [g for g in act6_ss.findall(".//Gem") if g.attrib.get("nameSpec") == "Shroud"]
+    assert shroud_gems_a6 and shroud_gems_a6[0].attrib.get("level") == "1", (
+        f"Act 6 XML Shroud must be Lv1, got {[g.attrib for g in shroud_gems_a6]}"
+    )
+
+
+def test_r2_campaign_lunaris_overabundance_and_all_fail_guard(monkeypatch) -> None:
+    """R2 regressions:
+    - Lunaris Boosted (Moon Dagger): 100% Physical->Cold conversion + +100% Freeze Buildup on player Ambush ONLY.
+    - Overabundance II: 40% less duration on SA-sourced Shades ONLY (Shroud Shades keep full 6.0s).
+    - optimize_campaign_stages raises RuntimeError if no candidate path qualifies (never returns invalid default).
+    """
+    baseline = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    n2 = baseline["campaign_nodes"]["2"]
+    # 1) Lunaris Boosted (Moon Dagger, phys, no Blizzard/Cold Attunement): 100% Phys->Cold on player Ambush ->
+    #    Elemental Armament II (25% more Ele) MUST strictly boost boss DPS vs an identical-mechanics non-Ele support!
+    kw2 = {
+        "asc_nodes": ["9994", "23415", "8143"],  # No Cold ascendancy
+        "dagger_base": "Moon Dagger",
+        "weapon_style": "phys",
+        "amulet_base": "Lunar Amulet",
+        "accessory_profile": "attr_life",
+        "herald_mode": "none",
+        "use_wind_dancer": False,
+        "use_ghost_dance": False,
+        "clarity_tier": 0,
+        "use_whispers": False,
+        "use_eclipse": False,
+        "enforce_sustain": False,
+    }
+    r_moon_ea = v7sim.eval_campaign_stage_build(
+        2, n2, sa_supports=["Efficiency I", "Magnified Area I", "Elemental Armament II"], **kw2
+    )
+    r_moon_emb = v7sim.eval_campaign_stage_build(
+        2, n2, sa_supports=["Efficiency I", "Magnified Area I", "Embitter"], **kw2
+    )
+    assert r_moon_ea is not None and r_moon_emb is not None
+    # Embitter converts extra damage to Cold (0 extra on phys-only without Cold Attunement), while EleArm II boosts
+    # Moon Dagger's 100%-converted Cold Ambush hits by +25% more Ele!
+    assert r_moon_ea["boss_dps"] > r_moon_emb["boss_dps"]
+
+    # 2) Overabundance II SA-only 40% less Shade duration documented & applied cleanly
+    m4 = baseline["campaign_stage_meta"]["4"]
+    r4_chk = v7sim.eval_campaign_stage_build(
+        4,
+        baseline["campaign_nodes"]["4"],
+        asc_nodes=m4.get("asc_nodes"),
+        sa_supports=m4.get("sa_supports"),
+        travel_map=m4.get("travel_map"),
+        karui_lesson=baseline["early"].get("karui_lesson", "kaom"),
+        dagger_base=m4["dagger_base"],
+        weapon_style=m4["weapon_style"],
+        amulet_base=m4["amulet_base"],
+        accessory_profile=m4["accessory_profile"],
+        herald_mode=m4["herald_mode"],
+        use_wind_dancer=m4["use_wind_dancer"],
+        use_ghost_dance=m4["use_ghost_dance"],
+        clarity_tier=m4["clarity_tier"],
+        use_whispers=m4["has_whispers"],
+        use_eclipse=m4["has_eclipse"],
+        enforce_sustain=True,
+    )
+    assert r4_chk is not None
+    assert "40% less w/ Overabundance II" in r4_chk["assumptions_and_proxies"]["shade_dash_rule"]
+    assert "Shroud-sourced Shades stay full 6.0s" in r4_chk["assumptions_and_proxies"]["shade_dash_rule"]
+
+    # 3) All-fail guard: optimize_campaign_stages MUST raise RuntimeError when all candidate paths fail finalization!
+    early_base = sorted(baseline["early"].get("jewel_base_nodes", baseline["early"]["nodes"]), key=int)
+    monkeypatch.setattr(
+        inv_b,
+        "_plan_campaign_travel",
+        lambda *_a, **_kw: (_ for _ in ()).throw(ValueError("forced_travel_plan_failure")),
+    )
+    orig_opt_camp = opt.optimize_campaign_stages
+
+    def _fast_stub(*args, **kwargs):
+        if kwargs.get("_skip_multi_path"):
+            return {
+                "campaign_nodes": {str(k): list(baseline["campaign_nodes"][str(k)]) for k in range(1, 7)},
+                "campaign_jewels": {str(k): list(baseline["campaign_jewels"][str(k)]) for k in range(1, 7)},
+                "campaign_stage_meta": {str(k): dict(baseline["campaign_stage_meta"][str(k)]) for k in range(1, 7)},
+                "campaign_evidence": {},
+            }
+        return orig_opt_camp(*args, **kwargs)
+
+    monkeypatch.setattr(opt, "optimize_campaign_stages", _fast_stub)
+    with pytest.raises(RuntimeError, match="All campaign candidate paths failed"):
+        opt.optimize_campaign_stages(
+            early_base,
+            early_asc_nodes=baseline["early"].get("asc_nodes"),
+            endgame_nested=baseline,
+            max_act6_to_early_respec=10,
+        )

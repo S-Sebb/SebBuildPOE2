@@ -13,6 +13,8 @@ from pathlib import Path
 
 from sebbuild_poe2.core import paths, pob_ehp
 
+_DAGGER_SKILLS = {"Shadow Assault", "Blade of Night"}
+
 _RUN = """
 local arg = {arg[1],arg[2],arg[3],arg[4],arg[5]}
 dofile("HeadlessWrapper.lua")
@@ -29,6 +31,9 @@ local skill = env.player.mainSkill
 assert(skill.activeEffect.grantedEffect.name == arg[3], "unexpected skill")
 assert(skill.socketGroup == build.skillsTab.socketGroupList[tonumber(arg[4])], "unexpected group")
 assert(env.weaponSet == tonumber(arg[5]), "unexpected weapon set")
+if arg[3] == "Shadow Assault" or arg[3] == "Blade of Night" then
+    assert(env.player.weaponData1.type == "Dagger", "expected a dagger in the active main hand")
+end
 assert(env.configInput.enemyIsBoss == "Pinnacle" and env.configInput.resistancePenalty == -60)
 assert((env.configInput.EHPUnluckyWorstOf or 1) == 1)
 local missing = {}
@@ -45,7 +50,7 @@ for slot, data in pairs(build.itemsTab.activeItemSet) do
     end
 end
 table.sort(missing)
-local result = { AverageDamage=out.AverageDamage, AreaOfEffectMod=out.AreaOfEffectMod,
+local result = { AverageDamage=out.AverageDamage, Speed=out.Speed, AreaOfEffectMod=out.AreaOfEffectMod,
     AreaOfEffectRadiusMetres=out.AreaOfEffectRadiusMetres, level=build.characterLevel, weaponSet=env.weaponSet, possibleUnparsedMods=missing,
     TotalDPS=out.TotalDPS, TotalEHP=out.TotalEHP, SpiritUnreserved=out.SpiritUnreserved,
     minAttributeMargin=math.min(out.Str-out.ReqStr, out.Dex-out.ReqDex, out.Int-out.ReqInt) }
@@ -126,13 +131,24 @@ def _prepare(root: ET.Element, skill: str, config: ET.Element, stage: int | None
     weapon = int(items.get("weaponSet", "2" if items.get("useSecondWeaponSet") == "true" else "1"))
     if stage and skill == "Cyclone":
         weapon = 1  # Mapping uses set I even when the export opens on Worldcutter.
+    ids = {entry.get("id") for entry in root.findall("Items/Item")} - {None, "0"}
+    suffix = {1: "", 2: " Swap", 3: " Set 3"}
+
+    def equipped(number, hand):
+        slot = items.find(f"Slot[@name='Weapon {hand}{suffix[number]}']")
+        return slot is not None and slot.get("itemId") in ids
+
+    # Ladder exports can open on a utility set with the attack disabled.
+    # Preserve an enabled selection and never guess between multiple alternatives.
+    if not stage and skill in _DAGGER_SKILLS and group.get(f"set{weapon}") == "false":
+        choices = [n for n in suffix if group.get(f"set{n}") == "true" and equipped(n, 1)]
+        if len(choices) != 1:
+            raise ValueError(f"No unambiguous enabled weapon set for {skill}")
+        weapon = choices[0]
     if stage:
-        ids = {entry.get("id") for entry in root.findall("Items/Item")} - {None, "0"}
-        for hand in (1, 2) if skill == "Shadow Assault" else (1,):
-            name = f"Weapon {hand}" + (" Swap" if weapon == 2 else "")
-            slot = items.find(f"Slot[@name='{name}']")
-            if slot is None or slot.get("itemId") not in ids:
-                raise ValueError(f"{skill} has no equipped {name} at stage {stage}")
+        for hand in (1, 2) if skill in _DAGGER_SKILLS else (1,):
+            if not equipped(weapon, hand):
+                raise ValueError(f"{skill} has no equipped Weapon {hand}{suffix[weapon]} at stage {stage}")
     if group.get(f"set{weapon}") == "false":
         raise ValueError("Skill disabled on selected weapon set")
     for section in (items, root.find("Items")):
@@ -144,7 +160,7 @@ def _prepare(root: ET.Element, skill: str, config: ET.Element, stage: int | None
 def compare(skill: str, tier: str, public: list[Path]) -> dict:
     own = (
         paths.INVOKER_POB_DIR / "invoker.xml"
-        if skill == "Shadow Assault"
+        if skill in _DAGGER_SKILLS
         else paths.MAA_POB_DIR / "master_at_arms_sword_10stage.xml"
     )
     config = _read(own).find("Config")

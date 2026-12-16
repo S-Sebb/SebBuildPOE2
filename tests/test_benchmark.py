@@ -47,17 +47,41 @@ def test_local_comparisons_resolve_equipped_stage_weapons():
     for skill, stage, expected_set in [
         ("Shadow Assault", 9, 1),
         ("Shadow Assault", 10, 2),
+        ("Blade of Night", 9, 1),
+        ("Blade of Night", 10, 2),
         ("Worldcutter", 9, 2),
         ("Cyclone", 9, 1),
     ]:
         path = (
             paths.INVOKER_POB_DIR / "invoker.xml"
-            if skill == "Shadow Assault"
+            if skill in ("Shadow Assault", "Blade of Night")
             else paths.MAA_POB_DIR / "master_at_arms_sword_10stage.xml"
         )
         root = _read(path)
         _, _, weapon = _prepare(root, skill, root.find("Config"), stage)
         assert weapon == expected_set
+
+
+def test_public_dagger_export_opens_on_disabled_utility_set():
+    import xml.etree.ElementTree as ET
+
+    import pytest
+
+    from sebbuild_poe2.pob_compare import _prepare, _read
+
+    root = _read(paths.INVOKER_POB_DIR / "invoker.xml")
+    xml, index, _ = _prepare(root, "Blade of Night", root.find("Config"), 9)
+    public = ET.fromstring(xml)
+    items = public.find("Items/ItemSet")
+    items.set("weaponSet", "2")
+    group = public.findall("Skills/SkillSet/Skill")[index - 1]
+    group.attrib.update(set1="true", set2="false", set3="true")
+    assert _prepare(public, "Blade of Night", public.find("Config"), None)[2] == 1
+    items.set("weaponSet", "2")
+    main = items.find("Slot[@name='Weapon 1']")
+    ET.SubElement(items, "Slot", name="Weapon 1 Set 3", itemId=main.get("itemId"))
+    with pytest.raises(ValueError, match="unambiguous"):
+        _prepare(public, "Blade of Night", public.find("Config"), None)
 
 
 def test_affordable_early_fifth_link_is_eligible_when_mid_keeps_it():
@@ -72,3 +96,30 @@ def test_affordable_early_fifth_link_is_eligible_when_mid_keeps_it():
     assert candidate["within_budget_gate"]
     assert candidate["eligible_for_selection"]
     assert candidate["progression_exclusion"] is None
+
+
+def test_invoker_benchmark_enforces_clear_architecture_dominance(monkeypatch):
+    import pytest
+
+    from sebbuild_poe2 import benchmark
+    from sebbuild_poe2.invoker import optimizer as inv
+
+    pack = json.loads(paths.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
+    late = dict(pack["late"])
+    orig_fn = inv.evaluate_stage_clear_architecture_comparison
+
+    def _fake_beaten_clear_comp(tier, rec, *, travel_map=None):
+        res = orig_fn(tier, rec, travel_map=travel_map)
+        res["best_eligible_overall"] = {
+            "architecture": "blade_of_night_clear_plus_sa_concentrated_area",
+            "eligible_for_selection": True,
+            "score_delta": 2.5,
+            "bon_supports": ["Magnified Area II", "Close Combat II"],
+            "bon_quality": 0,
+            "sa_supports": list(rec.get("supports_list") or ()),
+        }
+        return res
+
+    monkeypatch.setattr(inv, "evaluate_stage_clear_architecture_comparison", _fake_beaten_clear_comp)
+    with pytest.raises(ValueError, match="eligible clear architecture"):
+        benchmark._refresh(("invoker", "late", late, len(pack["mid"]["supports_list"])))

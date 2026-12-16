@@ -1,17 +1,10 @@
 {
   "name": "Invoker Dagger Act 2",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2e3c1",
-  "description": "<rgb(255, 220, 110)>{Quest:} Valley of the Titans -> Kabala Clan Relic (+1 Charm Slot, +30% Charm Charges gained).\n\n<green>{Clear:} Shroud (Travel dash + Stealth + kill-reset!) -> Shadow Assault + Herald of Ice (flat Cold on Daggers lets Shades freeze packs).\n<orange>{Boss:} Shroud -> Whispers of the Damned (in Stealth) -> Shadow Assault Ambush -> 3-strike combos.",
+  "link": "https://poe.ninja/poe2/pob/2e6e6",
+  "description": "<rgb(255, 220, 110)>{Quest:} Valley of the Titans -> Kabala Clan Relic (+1 Charm Slot, +30% Charm Charges gained).\n\n<green>{Clear:} Shroud (Travel dash + Stealth; resets on kill when out of uses outside Stealth) -> Shadow Assault + Herald of Ash.\n<orange>{Boss:} Shroud -> Shadow Assault Ambush -> 3-strike combos (2 normal + 1 Final Strike).\n\n<rgb(110, 195, 255)>{Note:} Act 2 Ascendancy: I am the Blizzard (+15% Extra Cold).",
   "ascendancy": "Monk2",
   "passives": [
-    {
-      "id": "criticals42",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
     {
       "id": "area_attacks58",
       "level_interval": [
@@ -21,6 +14,13 @@
     },
     {
       "id": "area_attacks44",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "shadow_stealth20",
       "level_interval": [
         1,
         100
@@ -47,7 +47,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "criticals43_",
@@ -64,12 +64,20 @@
       ]
     },
     {
+      "id": "attributes41",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
       "id": "intelligence7",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "intelligence4",
@@ -80,7 +88,7 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "criticals38_",
+      "id": "shadow_stealth5",
       "level_interval": [
         1,
         100
@@ -94,7 +102,7 @@
       ]
     },
     {
-      "id": "dexterity5",
+      "id": "dexterity44",
       "level_interval": [
         1,
         100
@@ -109,35 +117,29 @@
       ]
     },
     {
-      "id": "cold39__",
+      "id": "mana_regeneration11",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "criticals3",
+      "id": "mana_regeneration8",
       "level_interval": [
         1,
         100
       ]
+    },
+    {
+      "id": "attributes75",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack_speed37",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "lightning41",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "lightning42",
       "level_interval": [
         1,
         100
@@ -172,7 +174,22 @@
       ]
     },
     {
+      "id": "dexterity43",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
       "id": "attack22",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "shadow_impale18",
       "level_interval": [
         1,
         100
@@ -193,7 +210,7 @@
       ]
     },
     {
-      "id": "cold29",
+      "id": "shadow_impale19",
       "level_interval": [
         1,
         100
@@ -215,19 +232,12 @@
       "additional_text": "Select Strength (+5 Str)"
     },
     {
-      "id": "criticals12",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "intelligence3",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity6",
@@ -235,14 +245,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
-    },
-    {
-      "id": "attack27",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence10",
@@ -319,7 +322,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{KEEP AT LV1 (12 base Mana, Resets on Kill):} Dashes in, enters Stealth (+10 Darkness) & spawns a Shade.",
+      "additional_text": "<rgb(110, 195, 255)>{KEEP AT LV1 (12 base Mana):} Dashes in, enters Stealth (+10 Darkness) & spawns a Shade (resets CD on kill when out of uses outside Stealth).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemConceal",
@@ -338,36 +341,12 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gems/SkillGemWhispersOfTheDamned",
+      "id": "Metadata/Items/Gems/SkillGemHeraldOfAsh",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS BUFF:} Cast inside Stealth before Shadow Assault for Extra Chaos damage on Empowered strikes.",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemInspiration",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gem/SupportGemTireless",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
-      "id": "Metadata/Items/Gems/SkillGemHeraldOfIce",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<green>{30 SPIRIT:} Pack clear detonation (Herald of Ice).",
+      "additional_text": "<green>{30 SPIRIT:} Pack clear detonation (Herald of Ash).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",
@@ -395,7 +374,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{DAGGERS (Act 2):} Prioritize highest flat Cold + Physical Daggers (pairs with Cold Attunement without Fire/Light penalty; flat Cold lets Shade Dashes freeze packs for Herald of Ice!)."
+      "additional_text": "<orange>{MAIN HAND (Physical) (Act 2 \u2014 Engraved Knife, ilvl 28):} 75% increased Physical Damage; Adds 7 to 13 Physical Damage; 11% increased Attack Speed | Implicit: Damage of Ambushing Hits with this weapon is Lucky."
     },
     {
       "inventory_id": "Weapon1",
@@ -405,7 +384,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{DAGGERS (Act 2):} Prioritize highest flat Cold + Physical Daggers (pairs with Cold Attunement without Fire/Light penalty; flat Cold lets Shade Dashes freeze packs for Herald of Ice!)."
+      "additional_text": "<orange>{OFF HAND (Physical) (Act 2 \u2014 Engraved Knife, ilvl 28):} 75% increased Physical Damage; Adds 7 to 13 Physical Damage; 11% increased Attack Speed | Implicit: Damage of Ambushing Hits with this weapon is Lucky."
     },
     {
       "inventory_id": "BodyArmour1",
@@ -415,7 +394,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{ARMOUR:} Campaign Armour: prioritize Elemental Resistances (keep non-negative), flat Life, and Armour/Evasion."
+      "additional_text": "<rgb(110, 195, 255)>{BODY ARMOUR (Act 2 \u2014 Marabout Garb, ilvl 28):} 35% increased Evasion and Energy Shield; +42 to maximum Life; +18% to Fire Resistance; +18% to Lightning Resistance."
     },
     {
       "inventory_id": "Helm1",
@@ -425,7 +404,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{ARMOUR:} Campaign Armour: prioritize Elemental Resistances (keep non-negative), flat Life, and Armour/Evasion."
+      "additional_text": "<rgb(110, 195, 255)>{HELMET (Act 2 \u2014 Hooded Mask, ilvl 28):} 30% increased Evasion and Energy Shield; +32 to maximum Life; +15% to Cold Resistance; +15% to Fire Resistance."
     },
     {
       "inventory_id": "Gloves1",
@@ -435,7 +414,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{GLOVES:} Flat Physical/Cold to Attacks, Attack Speed, Elemental Resistances, and Life."
+      "additional_text": "<rgb(110, 195, 255)>{GLOVES (Act 2 \u2014 Linen Wraps, ilvl 28):} 25% increased Evasion and Energy Shield; +26 to maximum Life; +12% to Lightning Resistance; +12% to Cold Resistance; Adds 5 to 10 Cold damage to Attacks."
     },
     {
       "inventory_id": "Boots1",
@@ -445,7 +424,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{BOOTS:} Highest Movement Speed (15%), Elemental Resistances, and Life."
+      "additional_text": "<green>{BOOTS (Act 2 \u2014 Threaded Shoes, ilvl 28):} 15% increased Movement Speed; 25% increased Evasion and Energy Shield; +26 to maximum Life; +12% to Fire Resistance; +12% to Lightning Resistance."
     },
     {
       "inventory_id": "Amulet1",
@@ -455,7 +434,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{AMULET:} Flat Life, Mana Regeneration, and Elemental Resistances (+Melee Skill Levels if found)."
+      "additional_text": "<rgb(110, 195, 255)>{AMULET (Act 2 \u2014 Lunar Amulet, ilvl 28):} +34 to maximum Life; +7 to Dexterity; 15% increased Mana Regeneration Rate; +40 to maximum Mana | Implicit: +25 to maximum Energy Shield."
     },
     {
       "inventory_id": "Ring1",
@@ -465,7 +444,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{RING 1:} Mana Regeneration Rate, flat Physical/Cold damage, Elemental Resistances, and Life."
+      "additional_text": "<rgb(110, 195, 255)>{RING 1 (Act 2 \u2014 Sapphire Ring, ilvl 28):} +34 to maximum Life; Adds 5 to 10 Cold damage to Attacks; +42 to maximum Mana; 24% increased Mana Regeneration Rate | Implicit: +22% to Cold Resistance."
     },
     {
       "inventory_id": "Ring2",
@@ -475,7 +454,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{RING 2:} Mana Regeneration Rate, Elemental Resistances, and Life."
+      "additional_text": "<rgb(110, 195, 255)>{RING 2 (Act 2 \u2014 Topaz Ring, ilvl 28):} +34 to maximum Life; Adds 5 to 10 Cold damage to Attacks; +42 to maximum Mana; 24% increased Mana Regeneration Rate | Implicit: +22% to Lightning Resistance."
     },
     {
       "inventory_id": "Belt1",
@@ -485,7 +464,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{BELT:} Flat Life, Elemental Resistances, and Strength (covers Red support gems)."
+      "additional_text": "<rgb(110, 195, 255)>{BELT (Act 2 \u2014 Rawhide Belt, ilvl 28):} +42 to maximum Life; +19% to Fire Resistance; +19% to Cold Resistance | Implicit: Has 1 Charm Slot; 35% increased Life Recovery from Flasks."
     },
     {
       "inventory_id": "Flask1",
@@ -495,7 +474,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{LIFE FLASK:} Highest-tier Campaign Life Flask."
+      "additional_text": "<green>{LIFE FLASK (Act 2):} Magic Giant Life Flask."
     },
     {
       "inventory_id": "Flask1",
@@ -505,7 +484,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{MANA FLASK:} Highest-tier Campaign Mana Flask (upgrade to Lavianga's Spirits 20% Quality in Mid Endgame)."
+      "additional_text": "<rgb(110, 195, 255)>{MANA FLASK (Act 2):} Magic Giant Mana Flask (165 Mana over 3.5s)."
     },
     {
       "inventory_id": "Charm1",
@@ -515,7 +494,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{CHARM:} Thawing Charm (Freeze Immunity); Act 2 Kabala Clan Relic adds a 2nd Charm slot."
+      "additional_text": "<rgb(110, 195, 255)>{CHARMS:} Thawing Charm (Freeze Immunity) + Staunching/Grounding Charm (2nd slot via Act 2 Kabala Clan Relic)."
     }
   ]
 }

@@ -657,12 +657,23 @@ def test_review3_builder_propagates_ee_variant_supports_20q_and_asc_nodes(
     ch_opt.pop("asc_overrides", None)
     ch_opt.pop("ascendancy_key", None)
     ch_opt.pop("asc_nodes", None)
-    ch_opt["use_solar_amulet"] = True
+    ch_opt["amulet_mode"] = "hinekora"
+    ch_opt["use_solar_amulet"] = False
+    ch_opt["amulet_anoint"] = "Celestial Concoction"
+    ch_opt["sa_supports_override"] = [
+        "Efficiency II",
+        "Close Combat II",
+        "Elemental Armament II",
+        "Crescendo II",
+        "Overabundance II",
+    ]
+    ch_opt["supports_list"] = list(ch_opt["sa_supports_override"])
+    ch_opt["supports"] = v7sim.canonical_sa_support_key(ch_opt["sa_supports_override"], tier="chase")
     # Use realistic PoE2DB-legal Megalomaniac + Heart of the Well + Sapphires on Chase's allocated sockets!
     ch_socks = sorted([n for n in ch_opt["nodes"] if n in v10.JEWEL_NODES], key=int)
     ch_opt["herald_mode"] = "ice"
     ch_opt["extra_spirit_buff"] = "none"
-    ch_opt["use_wind_dancer"] = True
+    ch_opt["use_wind_dancer"] = False
     ch_opt["use_ghost_dance"] = True
     ch_opt["clarity_tier"] = 2
     ee_sustain_jewels: list[je.Jewel] = [
@@ -1247,6 +1258,7 @@ def test_r3_builder_main_preserves_enumerated_ascendancy_and_solar_amulet(
     mid_opt["ascendancy_key"] = tsgp["key"]
     mid_opt["asc_nodes"] = list(tsgp["asc_nodes"])
     mid_opt["use_solar_amulet"] = True
+    mid_opt["amulet_mode"] = "solar"
 
     tmp_res = tmp_path / "res.json"
     tmp_res.write_text(json.dumps(raw))
@@ -1310,7 +1322,8 @@ def test_v10_diff_audit_priority1_fixes():
     assert r_kaom["defenses"]["es"] > r_rak["defenses"]["es"]
     assert r_kaom["defenses"]["ev_static"] > r_rak["defenses"]["ev_static"]
 
-    # 2. Rakiata's Flow does NOT invert enemy res on unempowered Clearing hits (Clear DPS unaffected by inversion)
+    # 2. Rakiata's Flow does NOT invert enemy res on unempowered Clearing hits (raw uncapped & Ambush hit strictly lower;
+    #    capped Pack-TTK throughput is <= no-Rakiata because Chase 1-shots packs at the same physical TTK floor!)
     r_no_rak = v7sim.eval_v7_build(
         cn, ch["variant"], "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True, jewel_loadout=[]
     )
@@ -1318,7 +1331,8 @@ def test_v10_diff_audit_priority1_fixes():
         cn, ch["variant"], "chase", "chase_rakiata_eff2_cc2_vorana_rigwald2", detailed=True, jewel_loadout=[]
     )
     assert r_no_rak is not None and r_with_rak is not None
-    assert r_with_rak["clearing"]["clear_dps"] < r_no_rak["clearing"]["clear_dps"]
+    assert r_with_rak["clearing"]["clear_dps"] <= r_no_rak["clearing"]["clear_dps"]
+    assert r_with_rak["clearing"]["clear_ambush_dmg"] < r_no_rak["clearing"]["clear_ambush_dmg"]
 
     # 3. Embrace the Night (14793) zeroes Spirit -> rejected on Spirit-using builds
     assert v7sim.eval_v7_build(cn + ["14793"], ch["variant"], "chase", ch["supports"], detailed=True) is None
@@ -1820,12 +1834,12 @@ def test_round3_pob2_parity_eclipse_clear_confluence_and_gear_fixes():
             assert v8[tk]["attrs"]["req_d"] >= 82
 
     # 7. Clear Mana enforcement: unaffordable high-cost supports strictly stall Clear rotation & lower Clear DPS
+    # Compare apples-to-apples SA-only clear (identical Vorana's Siege AoE, differing ONLY in Efficiency II vs Ice Bite II)
     r_cl_ok = v7sim.eval_v7_build(
         cn,
         ch["variant"],
         "chase",
-        ch["supports"] if ch["supports"] in v7sim.V7_SUPPORT_PROFILES else "v8_chase_eff2_cc2_vorana_ea2_rig2",
-        sa_supports_override=ch.get("supports_list"),
+        "v8_chase_eff2_cc2_vorana_ea2_rig2",
         detailed=True,
         jewel_loadout=[],
         weapon_base=ch.get("weapon_base"),
@@ -1976,6 +1990,9 @@ def test_reproducibility_cli_replay_and_stage_prose_parity(monkeypatch):
             special_variant_removed_affix_index=kw["special_variant_removed_affix_index"],
             use_lavianga=kw["use_lavianga"],
             utility_gem_lv_cap=kw["utility_gem_lv_cap"],
+            clear_skill_mode=kw["clear_skill_mode"],
+            bon_supports_override=kw["bon_supports_override"],
+            bon_quality=kw["bon_quality"],
         )
         assert r_rep is not None
         for fld in ("score", "offense", "defenses", "sustain", "bossing", "clearing", "conditional_uptimes", "attrs"):

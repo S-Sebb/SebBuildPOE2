@@ -44,8 +44,22 @@ def _refresh(job: tuple[str, str, dict, int | None]) -> tuple[dict, str]:
         for row in eligible:
             if row["score_delta"] > 0.001:
                 raise ValueError(f"{tier} eligible benchmark {row['name']} beats Invoker by {row['score_delta']}")
+        clear_comp = inv.evaluate_stage_clear_architecture_comparison(tier, record, travel_map=record.get("travel_map"))
+        if abs(clear_comp["winner_score"] - record["score"]) > 0.001:
+            raise ValueError(f"{tier} Invoker clear-architecture replay drifted. Reoptimize before benchmarking.")
+        best_cl = clear_comp.get("best_eligible_overall")
+        if best_cl is not None and float(best_cl.get("score_delta", 0.0)) > 0.001:
+            raise ValueError(
+                f"{tier} eligible clear architecture {best_cl['architecture']} beats Invoker by "
+                f"{best_cl['score_delta']} (bon={best_cl.get('bon_supports')}, Q={best_cl.get('bon_quality')}, "
+                f"sa={best_cl.get('sa_supports')})"
+            )
         passed, score = len(eligible), bench["winner_score"]
-        record = {"ladder_support_benchmark": bench, "whole_build_budget_audit": audit}
+        record = {
+            "ladder_support_benchmark": bench,
+            "clear_architecture_comparison": clear_comp,
+            "whole_build_budget_audit": audit,
+        }
     return record, f"{build:7} {tier:5} score {score:10.5f}  eligible probes {passed}/{len(rows)}"
 
 

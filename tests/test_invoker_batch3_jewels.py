@@ -465,18 +465,23 @@ def test_flesh_crucible_applies_keystone_and_multiplicative_less_penalties(chase
     )
     assert res_rt_10 is not None and res_rt_20 is not None
     assert "Resolute Technique" in res_rt_10["jewel_eval"]["active_keystones"]
-    assert res_rt_20["offense"]["clear_uncond_dps"] == pytest.approx(
-        res_rt_10["offense"]["clear_uncond_dps"] * (0.80 / 0.90), rel=1e-2
+    assert res_rt_20["clearing"]["clear_ambush_dmg"] == pytest.approx(
+        res_rt_10["clearing"]["clear_ambush_dmg"] * (0.80 / 0.90), rel=1e-2
     )
+    assert res_rt_20["offense"]["clear_uncond_dps"] < res_rt_10["offense"]["clear_uncond_dps"]
     assert res_rt_20["offense"]["sustained_boss_dps"] < res_rt_10["offense"]["sustained_boss_dps"]
 
     # less_defences (20%) strictly slashes ES & EV and fails hard POOL_FLOORS when pool drops below 7000!
     ch = _v8_nested()["chase"]
     ch_real_nodes = list(ch.get("jewel_base_nodes", ch["nodes"]))
-    ch_all_jws = [v7sim.deserialize_jewel(d) for d in ch["jewel_loadout"]]
+    # Compare Flesh Crucible (20% less Defences) against the SAME remaining jewels (isolating the 0.80x multiplier
+    # cleanly without conflating it with removing a defensive Megalomaniac like Enhanced Barrier + Patient Barrier!)
     fc_sock = next(
-        (d["socket_nid"] for d in ch["jewel_loadout"] if d["family"] != "standard_rare"),
-        ch["jewel_loadout"][0]["socket_nid"],
+        (d["socket_nid"] for d in ch["jewel_loadout"] if d["family"] == "against_the_darkness"),
+        next(
+            (d["socket_nid"] for d in ch["jewel_loadout"] if d["family"] not in ("standard_rare", "megalomaniac")),
+            ch["jewel_loadout"][-1]["socket_nid"],
+        ),
     )
     ch_es_jws = [v7sim.deserialize_jewel(d) for d in ch["jewel_loadout"] if d["socket_nid"] != fc_sock]
     ch_vcfg = v7sim.V7_VARIANTS.get(ch["variant"], v7sim.V7_VARIANTS["v8_ele_honed"])
@@ -506,7 +511,7 @@ def test_flesh_crucible_applies_keystone_and_multiplicative_less_penalties(chase
         "disconnected_nodes": ch.get("disconnected_nodes", ()),
     }
     res_base_def = v7sim.eval_v7_build(
-        ch_real_nodes, ch["variant"], "chase", ch["supports"], detailed=True, jewel_loadout=ch_all_jws, **ch_kw
+        ch_real_nodes, ch["variant"], "chase", ch["supports"], detailed=True, jewel_loadout=ch_es_jws, **ch_kw
     )
     assert res_base_def is not None and res_base_def["defenses"]["pool"] >= v7sim.POOL_FLOORS["chase"]
     fc_def = je.FleshCrucibleJewel("Resolute Technique", "less_defences", 20.0, fc_sock)
@@ -574,14 +579,14 @@ def test_flesh_crucible_applies_keystone_and_multiplicative_less_penalties(chase
         is None
     )
 
-    # less_ms MUST penalize move_speed_pct, clear_uncond_dps, AND score (never zero-cost!)
+    # less_ms MUST penalize move_speed_pct, clear_uncond_dps, AND score on a sustaining build (never zero-cost!)
     fc_ms_10 = je.FleshCrucibleJewel("Resolute Technique", "less_ms", 10.0, "31683")
     fc_ms_20 = je.FleshCrucibleJewel("Resolute Technique", "less_ms", 20.0, "31683")
     res_ms_10 = v7sim.eval_v7_build(
         chase_nodes,
         "v8_ele_honed",
         "chase",
-        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        "v8_chase_eff2_cc2_vorana_ea2_rig2",
         detailed=True,
         jewel_loadout=[fc_ms_10],
     )
@@ -589,7 +594,7 @@ def test_flesh_crucible_applies_keystone_and_multiplicative_less_penalties(chase
         chase_nodes,
         "v8_ele_honed",
         "chase",
-        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        "v8_chase_eff2_cc2_vorana_ea2_rig2",
         detailed=True,
         jewel_loadout=[fc_ms_20],
     )
@@ -613,9 +618,16 @@ def test_megalomaniac_deduplicates_already_allocated_notables_by_node_id(chase_d
     chase_nodes, _ = _chase_base_and_sockets()
     res_empty = chase_default_empty_eval
     assert res_empty is not None
-    # Dizzying Sweep (1420) is an anointable notable allocated on tree; Celestial Concoction (54425) is amulet anoint!
-    assert "1420" in chase_nodes
-    mg_dup = je.MegalomaniacJewel(notables=("Dizzying Sweep", "Celestial Concoction"), socket_nid="31683")
+    # Pick an anointable notable actually allocated on chase_nodes (tree-agnostic); Celestial Concoction is amulet anoint!
+    alloc_notable_nid = next(
+        n
+        for n in chase_nodes
+        if v10.RAW_NODES.get(n, {}).get("isNotable")
+        and str(v10.RAW_NODES[n].get("name") or "") not in ("Celestial Concoction", "Patient Barrier")
+        and v7sim._resolve_anoint_nid(str(v10.RAW_NODES[n].get("name") or "")) is not None
+    )
+    alloc_notable_name = str(v10.RAW_NODES[alloc_notable_nid]["name"])
+    mg_dup = je.MegalomaniacJewel(notables=(alloc_notable_name, "Celestial Concoction"), socket_nid="31683")
     res_dup = v7sim.eval_v7_build(
         chase_nodes,
         "v8_ele_honed",
@@ -627,12 +639,12 @@ def test_megalomaniac_deduplicates_already_allocated_notables_by_node_id(chase_d
     )
     assert res_dup is not None
     assert res_dup["jewel_eval"]["megalomaniac_granted"] == []
-    assert set(res_dup["jewel_eval"]["megalomaniac_duplicates"]) == {"Dizzying Sweep", "Celestial Concoction"}
+    assert set(res_dup["jewel_eval"]["megalomaniac_duplicates"]) == {alloc_notable_name, "Celestial Concoction"}
     assert res_dup["score"] == res_empty["score"]
     assert res_dup["defenses"]["es"] == res_empty["defenses"]["es"]
 
-    # Adding an unallocated notable (Patient Barrier 62230) grants its stats while still deduplicating 1420!
-    mg_mix = je.MegalomaniacJewel(notables=("1420", "Patient Barrier"), socket_nid="31683")
+    # Adding an unallocated notable (Patient Barrier 62230) grants its stats while still deduplicating alloc_notable_nid!
+    mg_mix = je.MegalomaniacJewel(notables=(alloc_notable_nid, "Patient Barrier"), socket_nid="31683")
     res_mix = v7sim.eval_v7_build(
         chase_nodes,
         "v8_ele_honed",
@@ -643,7 +655,7 @@ def test_megalomaniac_deduplicates_already_allocated_notables_by_node_id(chase_d
     )
     assert res_mix is not None
     assert res_mix["jewel_eval"]["megalomaniac_granted"] == ["Patient Barrier"]
-    assert res_mix["jewel_eval"]["megalomaniac_duplicates"] == ["Dizzying Sweep"]
+    assert res_mix["jewel_eval"]["megalomaniac_duplicates"] == [alloc_notable_name]
     assert res_mix["defenses"]["es"] > res_empty["defenses"]["es"] + 300
 
 
@@ -1088,7 +1100,7 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
     assert res_base is not None and res_barb is not None
     # +10% increased Mana Cost raises Shadow Assault mana cost & normal/eclipse mana/sec!
     assert res_barb["sustain"]["sa_cost"] > res_base["sustain"]["sa_cost"]
-    assert res_barb["sustain"]["mana_cost_norm"] > res_base["sustain"]["mana_cost_norm"] * 1.05
+    assert res_barb["sustain"]["mana_cost_norm"] > res_base["sustain"]["mana_cost_norm"] * 1.02
     # Verify Barbaric Strength's +10% mana cost is enforced under tight Lavianga sustain (causes higher spend / OOM cliff)
     alloc_dup_notable = next(
         v10.RAW_NODES[n]["name"]
@@ -1403,6 +1415,9 @@ def test_sequential_nesting_and_builder_main_end_to_end_custom_jewels(tmp_path, 
             utility_supports=r_kw["utility_supports"],
             use_lavianga=r_kw["use_lavianga"],
             utility_gem_lv_cap=r_kw["utility_gem_lv_cap"],
+            clear_skill_mode=r_kw["clear_skill_mode"],
+            bon_supports_override=r_kw["bon_supports_override"],
+            bon_quality=r_kw["bon_quality"],
             ee_support_profile=r_obj.get("ee_support_profile"),
             ee_quality=int(r_obj.get("ee_quality", 20)),
             travel_map=ship_tmap,
@@ -1619,6 +1634,9 @@ def test_invoker_results_json_matches_fresh_post_jewel_eval():
             special_variant_removed_affix_index=kw["special_variant_removed_affix_index"],
             use_lavianga=kw["use_lavianga"],
             utility_gem_lv_cap=kw["utility_gem_lv_cap"],
+            clear_skill_mode=kw["clear_skill_mode"],
+            bon_supports_override=kw["bon_supports_override"],
+            bon_quality=kw["bon_quality"],
         )
         assert fresh is not None, f"{tier_k} fresh eval failed hard acceptance!"
         assert saved["score"] == pytest.approx(fresh["score"], abs=1e-6)

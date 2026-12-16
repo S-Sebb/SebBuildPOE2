@@ -194,14 +194,20 @@ def skill_level_cap(
     utility_gem_lv_cap: int | None = None,
 ) -> int:
     """Single canonical skill level cap shared by attr-req calculation, legality validation, XML export, and stage prose."""
-    if stage <= 5 and sk_name == "Shroud":
+    if stage <= 6 and sk_name == "Shroud":
         return 1
     if sk_name == "Wind Dancer":
         return WIND_DANCER_LEVEL_CAP
     if for_attr_req and sk_name in ("Herald of Thunder", "Herald of Ash"):
         # Pure-Dex / pure-Str Heralds scale dynamically to max legal attr level; minimum legal requirement is Lv4 (21 attr).
         return 4
-    if stage == 10 and sk_name in ("Shadow Assault", "Grim Bargain", "Eclipse", "Whispers of the Damned"):
+    if stage == 10 and sk_name in (
+        "Shadow Assault",
+        "Blade of Night",
+        "Grim Bargain",
+        "Eclipse",
+        "Whispers of the Damned",
+    ):
         # Lv21 corrupted gem keeps Lv20 attribute requirements (`GEM_DUAL_ATTR[21] == 86`)
         return 20 if for_attr_req else 21
     base_cap = 20
@@ -285,6 +291,7 @@ def compute_campaign_stage_reqs_and_gear(
                 clarity_tier=int(s_meta.get("clarity_tier", 0)),
                 use_whispers=s_meta.get("has_whispers"),
                 use_eclipse=s_meta.get("has_eclipse"),
+                use_shroud_second_wind2=s_meta.get("use_shroud_second_wind2"),
                 asc_nodes=s_meta.get("asc_nodes") or (),
                 spirit_avail=max(sp_av, 200),
             )
@@ -352,6 +359,7 @@ def _plan_endgame_travel_maps(
     disc_nodes_by_stage: dict[int, list[str]],
     *,
     anoint_by_stage: dict[int, str | None] | None = None,
+    camp6_asc_nodes: Sequence[str] | None = None,
 ) -> dict[int, dict[str, str]]:
     """Plan endgame travel maps (Stages 7-10) respecting zero self-equip gaps and respec caps."""
     endgame_reqs: dict[int, tuple[int, int, int]] = {}
@@ -511,11 +519,25 @@ def _plan_endgame_travel_maps(
         max(endgame_needs[7][2], endgame_needs[8][2]),
     )
     rem_6_7 = len(_all_n(6) - _all_n(7))
+    asc_6_set = {str(x) for x in (camp6_asc_nodes or ())}
+    asc_rem_6_7 = len(asc_6_set - set(asc_by_stage[7])) if asc_6_set else 0
     rem_7_8 = len(_all_n(7) - _all_n(8))
+    asc_rem_7_8 = len(set(asc_by_stage[7]) - set(asc_by_stage[8]))
     tm7 = _fill_and_balance(
-        7, camp6_map, s7_look, hard_floors=endgame_needs[7], max_flips=max(0, 10 - rem_6_7), keep_floors=s7_look
+        7,
+        camp6_map,
+        s7_look,
+        hard_floors=endgame_needs[7],
+        max_flips=max(0, 10 - rem_6_7 - asc_rem_6_7),
+        keep_floors=s7_look,
     )
-    tm8 = _fill_and_balance(8, tm7, endgame_needs[8], hard_floors=endgame_needs[8], max_flips=max(0, 10 - rem_7_8))
+    tm8 = _fill_and_balance(
+        8,
+        tm7,
+        endgame_needs[8],
+        hard_floors=endgame_needs[8],
+        max_flips=max(0, 10 - rem_7_8 - asc_rem_7_8),
+    )
     # Stages 9 & 10 (Mid -> Late, Late -> Chase): unlimited respec, optimize strictly on each stage's own nodes
     tm9 = _fill_and_balance(9, tm8, endgame_needs[9], hard_floors=endgame_needs[9], max_flips=None)
     tm10 = _fill_and_balance(10, tm9, endgame_needs[10], hard_floors=endgame_needs[10], max_flips=None)
@@ -582,17 +604,17 @@ def _describe_selected_ascendancy(asc_set: set[str]) -> list[str]:
     return [lbl for nid, lbl in _ASC_DISPLAY_LABELS if nid in asc_set]
 
 
-def _boss_rotation_for_asc(asc_set: set[str]) -> str:
-    """Derive endgame boss rotation string strictly from allocated ascendancy notables."""
-    if "64031" in asc_set:
-        if "52448" in asc_set:
-            return "Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault (Melee Crits trigger Elemental Expression on CD)."
-        return "Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault."
-    if "52448" in asc_set:
-        return (
-            "Whispers of the Damned -> Eclipse -> hold Shadow Assault (Melee Crits trigger Elemental Expression on CD)."
-        )
-    return "Whispers of the Damned -> Eclipse -> hold Shadow Assault."
+def _boss_rotation_for_asc(asc_set: set[str], *, sa_supports: Sequence[str] = ()) -> str:
+    """Derive endgame boss rotation string strictly from allocated ascendancy notables and SA supports."""
+    has_cresc = any(s in ("Crescendo I", "Crescendo II") for s in sa_supports)
+    combo_lbl = "4-strike combos (Crescendo)" if has_cresc else "3-strike combos"
+    ee_part = "; Melee Crits trigger Elemental Expression on CD" if "52448" in asc_set else ""
+    unb_part = " (pop Unbound Avatar once Fury is charged)" if "64031" in asc_set else ""
+    return (
+        f"Charged Eclipse burst (100 Glory): Whispers of the Damned -> Eclipse{unb_part} -> hold Shadow Assault "
+        f"(Ambush skips straight to Final Strike during Eclipse{ee_part}). "
+        f"Normal / Eclipse recharge: {combo_lbl} + Shroud on CD."
+    )
 
 
 def stage_skill_bar(
@@ -615,6 +637,7 @@ def stage_skill_bar(
             clarity_tier=int(campaign_meta.get("clarity_tier", 0)),
             use_whispers=campaign_meta.get("has_whispers"),
             use_eclipse=campaign_meta.get("has_eclipse"),
+            use_shroud_second_wind2=campaign_meta.get("use_shroud_second_wind2"),
             asc_nodes=campaign_meta.get("asc_nodes") or (),
             spirit_avail=max(sp_av, 200),
         )
@@ -666,7 +689,7 @@ def stage_skill_bar(
             (
                 "Shroud",
                 ["Conceal", "Efficiency I"],
-                "<rgb(110, 195, 255)>{TRAVEL & CLEAR OPENER (Keep Lv1, Resets on Kill!):} Dashes forward, enters Stealth (+10 Darkness) & spawns a Shade — resets CD on every pack kill outside Stealth!",
+                "<rgb(110, 195, 255)>{TRAVEL & CLEAR OPENER (Keep Lv1):} Dashes forward, enters Stealth (+10 Darkness) & spawns a Shade — resets CD on kill when out of uses outside Stealth.",
             ),
             (
                 "Whispers of the Damned",
@@ -690,7 +713,7 @@ def stage_skill_bar(
             (
                 "Shroud",
                 ["Conceal", "Efficiency I"],
-                "<rgb(110, 195, 255)>{TRAVEL & CLEAR OPENER (Resets on Kill!):} Dash into packs, +10 Darkness + Shade; resets cooldown on kill outside Stealth.",
+                "<rgb(110, 195, 255)>{TRAVEL & CLEAR OPENER:} Dash into packs, +10 Darkness + Shade; resets cooldown on kill when out of uses outside Stealth.",
             ),
             (
                 "Whispers of the Damned",
@@ -872,6 +895,16 @@ def stage_skill_bar(
         or (res_stage or {}).get("ee_supports")
         or v7sim.EE_SUPPORT_PROFILES["ee_default_5link"]["supports"]
     )
+    bon_mode_v = (
+        str(
+            (res_stage or {}).get("clear_skill_mode")
+            or (res_stage or {}).get("clearing", {}).get("clear_skill_mode")
+            or "shadow_assault"
+        )
+        .strip()
+        .lower()
+    )
+    bon_sups_v = (res_stage or {}).get("bon_supports") or (res_stage or {}).get("clearing", {}).get("clear_supports")
     bar_cfg = v7sim.resolve_endgame_skill_bar_config(
         tier_name,
         sa_sups,
@@ -888,6 +921,8 @@ def stage_skill_bar(
         has_dialla_grim=has_dialla_grim,
         extra_spirit_buff=extra_buff_v,
         utility_supports=(res_stage or {}).get("utility_supports"),
+        clear_skill_mode=bon_mode_v,
+        bon_supports=bon_sups_v if bon_mode_v == "blade_of_night" else None,
     )
 
     global_res_eff = float(res_spirit.get("global_inc_res_eff_pct", 0.0))
@@ -960,11 +995,23 @@ def stage_skill_bar(
     whisp_mode = bar_cfg["whispers_cast_mode"]
     whisp_prefix = "ACTIVE EMPOWERMENT" if whisp_mode == "on_cooldown" else "ECLIPSE OPENER"
 
+    bon_q_show = int((res_stage or {}).get("bon_quality", (res_stage or {}).get("clearing", {}).get("bon_quality", 20)))
+    bon_has_mom = "Momentum" in bar_cfg["bon_sups"]
+    bon_mom_note = (
+        " Finish Shroud at least 2m of Blade of Night dash travel from the pack (Shroud distance does not count for Momentum)."
+        if bon_has_mom
+        else ""
+    )
     note_by_skill: dict[str, str] = {
         "Shadow Assault": sa_note,
-        "Unbound Avatar": f"<orange>{{ASCENDANCY BURST (0% Quality, {unb_dur_stage:.2f}s dur):}} Pop with Eclipse for +50% more Ele Damage on ALL Shade Dashes!",
+        "Blade of Night": (
+            f"<green>{{AREA CLEAR ({len(bar_cfg['bon_sups'])} Supports, {bon_q_show}% Quality):}} "
+            f"Use after Shroud for wide-swathe Ambush clear + Grasp of Darkness explosions (+3 Darkness Remnants); "
+            f"zero weapon or gem swaps.{bon_mom_note}"
+        ),
+        "Unbound Avatar": f"<orange>{{ASCENDANCY BURST (0% Quality, {unb_dur_stage:.2f}s dur):}} Pop once Unbound Fury is charged (ideally into Eclipse) for +50% more Ele Damage on ALL Shade Dashes!",
         "Elemental Expression": f"<orange>{{TRIGGERED ATTACK ({ee_q_show}% Quality = +{ee_q_show}% CDR, 0.25s base CD):}} Triggers Fiery Explosion / Arcing Bolt / Icy Wave on Melee Critical Hits using full 5-type weapon + global flat damage.",
-        "Eclipse": f"<orange>{{BOSS BURST ({ecl_dur_v:.1f}s window, ~{rech_v:.0f}s recharge{vaaled_tag}):}} 3.0s grace + stepped 1s Glory drain; ordinary 20Q grants 25% chance to retain 40% Glory.",
+        "Eclipse": f"<orange>{{BOSS BURST (100 Glory to cast, {ecl_dur_v:.1f}s window, ~{rech_v:.0f}s recharge{vaaled_tag}):}} 3.0s grace + stepped 1s Darkness drain; ordinary 20Q grants 25% chance to retain 40% Glory.",
         "Shroud": (
             f"<rgb(110, 195, 255)>{{STEALTH & GLORY (Lv{shroud_lv} + 20Q = +20% Shade Life, 9s base CD):}} +10 Darkness{renown_txt}; exiting Stealth refreshes Her Declaration."
             if her_decl_on
@@ -997,6 +1044,8 @@ def stage_description(
     stage_transitions: dict[int, dict[str, int]] | None = None,
     sbar: list[tuple[str, list[str], str]] | None = None,
     asc_nodes: list[str] | None = None,
+    campaign_meta: dict | None = None,
+    campaign_items: Sequence | None = None,
 ) -> str:
     sbar_names = {sk for sk, _, _ in (sbar or ())}
     if stage <= 6:
@@ -1005,50 +1054,107 @@ def stage_description(
             ("Herald of Ice" if sbar is None else None),
         )
         her_suf = f" + {camp_herald}" if camp_herald else ""
+        sa_sups_camp = next((sups for sk, sups, _ in (sbar or ()) if sk == "Shadow Assault"), [])
+        has_cresc_camp = any(s in ("Crescendo I", "Crescendo II") for s in sa_sups_camp)
+        combo_camp = (
+            "4-strike combos (2 normal + 2 Final Strikes)"
+            if has_cresc_camp
+            else "3-strike combos (2 normal + 1 Final Strike)"
+        )
+        has_whisp_camp = "Whispers of the Damned" in sbar_names
+        has_ecl_camp = "Eclipse" in sbar_names
+        has_grim_camp = "Grim Bargain" in sbar_names
+        whisp_step = " -> Whispers of the Damned" if has_whisp_camp else ""
+        asc_camp_set = {str(n) for n in (asc_nodes or ())}
+        asc_camp_str = " + ".join(_describe_selected_ascendancy(asc_camp_set)) if asc_camp_set else ""
         if stage == 1:
             return (
-                f"<green>{{Clear:}} Small packs: Blade of Night (Shadow Assault Lv14+){her_suf}, or ranged Ethereal Knives outside Stealth. Dense packs: Shroud -> Blade of Night.\n"
-                "<orange>{Boss:} Shroud (Lv1) -> Ethereal Knives (Spectral Impale) -> Blade of Night / 0-Mana Dagger Stab.\n\n"
-                "<rgb(110, 195, 255)>{Note:} Beach Trick for 2x Glass Shanks. Rush Flow Like Water / Flow State + Efficiency I & check vendors for Mana on Kill."
+                f"<green>{{Clear (Lv14+ equipped):}} Shroud (Lv1, Stealth; resets on kill when out of uses outside Stealth) -> Shadow Assault ({combo_camp}){her_suf}.\n"
+                f"<orange>{{Boss (Lv14+ equipped):}} Shroud (Lv1){whisp_step} -> Shadow Assault Ambush ({combo_camp}); use 0-Mana Dagger Stab if low on Mana.\n\n"
+                "<rgb(110, 195, 255)>{Pre-Lv14 Optional Substitutes:} Before Shadow Assault unlocks at Lv14, level with Dagger Stab (Lv1+) and optionally Blade of Night (Lv6-13) or Ethereal Knives (not equipped in this Lv16 snapshot). Rush Flow Like Water / Flow State & check vendors for Mana on Kill."
             )
         if stage == 2:
-            frz_hint = " (flat Cold on Daggers lets Shades freeze packs)" if camp_herald == "Herald of Ice" else ""
+            cm_ws2 = str((campaign_meta or {}).get("weapon_style") or "")
+            cm_ap2 = str((campaign_meta or {}).get("accessory_profile") or "")
+            if camp_herald == "Herald of Ice":
+                if cm_ws2 == "phys":
+                    cold_src = "Cold Attunement" + (" + flat Cold on Gloves/Rings" if cm_ap2 == "flat_ele_dmg" else "")
+                    frz_hint = f" ({cold_src} lets hits freeze packs)"
+                else:
+                    frz_hint = " (Cold damage lets hits freeze packs)"
+            else:
+                frz_hint = ""
+            asc2_note = f"\n\n<rgb(110, 195, 255)>{{Note:}} Act 2 Ascendancy: {asc_camp_str}." if asc_camp_str else ""
             return (
                 "<rgb(255, 220, 110)>{Quest:} Valley of the Titans -> Kabala Clan Relic (+1 Charm Slot, +30% Charm Charges gained).\n\n"
-                f"<green>{{Clear:}} Shroud (Travel dash + Stealth + kill-reset!) -> Shadow Assault{her_suf}{frz_hint}.\n"
-                "<orange>{Boss:} Shroud -> Whispers of the Damned (in Stealth) -> Shadow Assault Ambush -> 3-strike combos."
+                f"<green>{{Clear:}} Shroud (Travel dash + Stealth; resets on kill when out of uses outside Stealth) -> Shadow Assault{her_suf}{frz_hint}.\n"
+                f"<orange>{{Boss:}} Shroud{whisp_step} -> Shadow Assault Ambush -> {combo_camp}.{asc2_note}"
             )
         if stage == 3:
             return (
                 "<rgb(255, 220, 110)>{Quest:} Servi's Venom Draught -> Draught of Clarity (+25% Mana Regeneration Rate).\n\n"
-                f"<green>{{Clear:}} Shroud (dash + Stealth + kill-reset) -> Shadow Assault{her_suf}.\n"
-                "<orange>{Boss:} Shroud -> Whispers of the Damned -> Shadow Assault Ambush -> 3-strike combos while Shroud recharges."
+                f"<green>{{Clear:}} Shroud (dash + Stealth; resets on kill when out of uses outside Stealth) -> Shadow Assault{her_suf}.\n"
+                f"<orange>{{Boss:}} Shroud{whisp_step} -> Shadow Assault Ambush -> {combo_camp} while Shroud recharges."
             )
         if stage == 4:
+            ecl4_clear = " Glorious Carnage + Shroud refill Eclipse between packs." if has_ecl_camp else ""
+            w4_pre = "Whispers of the Damned -> " if has_whisp_camp else ""
+            ecl4_boss = (
+                f"Empty-start / recharge: Shroud{whisp_step} -> Shadow Assault Ambush -> {combo_camp}. Charged Eclipse burst (full Darkness + 100 Glory; cast Shroud first if entering with empty Darkness): {w4_pre}Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)."
+                if has_ecl_camp
+                else f"Shroud{whisp_step} -> Shadow Assault Ambush bursts ({combo_camp})."
+            )
+            asc4_note = f"\n\n<rgb(110, 195, 255)>{{Note:}} Act 4 Ascendancy: {asc_camp_str}." if asc_camp_str else ""
             return (
                 "<rgb(255, 220, 110)>{Quest:} Kaom's Lesson (+30% Global Defences) or Rakiata's Lesson | 3x Karui Tattoos (+5% Ele Res) | Goddess of Justice (+30% Mana Flask).\n\n"
-                f"<green>{{Clear:}} Shroud (dash + Stealth + kill-reset) -> Shadow Assault{her_suf}.\n"
-                "<orange>{Boss:} Shroud -> Whispers of the Damned -> Shadow Assault Ambush bursts."
+                f"<green>{{Clear:}} Shroud (dash + Stealth; resets on kill when out of uses outside Stealth) -> Shadow Assault{her_suf}.{ecl4_clear}\n"
+                f"<orange>{{Boss:}} {ecl4_boss}{asc4_note}"
             )
         if stage == 5:
+            ecl5_clear = " Glorious Carnage + Shroud refill Eclipse between packs." if has_ecl_camp else ""
+            w5_pre = "Whispers of the Damned -> " if has_whisp_camp else ""
+            ecl5_boss = (
+                f"Empty-start / recharge: Shroud{whisp_step} -> Shadow Assault Ambush -> {combo_camp}. Charged Eclipse burst (full Darkness + 100 Glory; cast Shroud first if entering with empty Darkness): {w5_pre}Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike so Shades echo on every Final Strike)."
+                if has_ecl_camp
+                else f"Shroud{whisp_step} -> Shadow Assault Ambush ({combo_camp})."
+            )
             return (
                 "<rgb(255, 220, 110)>{Quest:} Cisterns Mysterious Vial (+5% Max Life) | Blighted Crypt Gemcrust Skull (+40 Spirit).\n\n"
-                f"<green>{{Clear:}} Shroud -> Shadow Assault{her_suf}. Glorious Carnage + Shroud refill Eclipse between packs.\n"
-                "<orange>{Boss:} Enter at 100 Glory -> Whispers of the Damned -> Eclipse -> hold Shadow Assault so Shades echo every Ambush."
+                f"<green>{{Clear:}} Shroud -> Shadow Assault{her_suf}.{ecl5_clear}\n"
+                f"<orange>{{Boss:}} {ecl5_boss}"
             )
-        asc6_set = {str(n) for n in (asc_nodes or ())}
-        asc6_str = " + ".join(_describe_selected_ascendancy(asc6_set)) if asc6_set else "Invoker 6-pt Ascendancy"
+        asc6_str = asc_camp_str or "Invoker 6-pt Ascendancy"
+        glory6_note = (
+            "Grim Bargain refills Eclipse Glory on Crit."
+            if has_grim_camp
+            else "Glorious Carnage + Shroud refill Eclipse Glory between packs (Grim Bargain joins in Early Endgame)."
+        )
+        w6_pre = "Whispers of the Damned -> " if has_whisp_camp else ""
+        ecl6_boss = (
+            f"Empty-start / recharge: Shroud{whisp_step} -> Shadow Assault Ambush -> {combo_camp}. Charged Eclipse burst (full Darkness + 100 Glory; cast Shroud first if entering with empty Darkness): {w6_pre}Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse). {glory6_note}"
+            if has_ecl_camp
+            else f"Shroud{whisp_step} -> Shadow Assault ({combo_camp})."
+        )
         return (
-            f"<green>{{Clear:}} Shroud (dash + Stealth + kill-reset) -> Shadow Assault{her_suf}.\n"
-            "<orange>{Boss:} Whispers of the Damned -> Eclipse -> hold Shadow Assault. Grim Bargain refills Eclipse Glory on Crit.\n\n"
+            f"<green>{{Clear:}} Shroud (dash + Stealth; resets on kill when out of uses outside Stealth) -> Shadow Assault{her_suf}.\n"
+            f"<orange>{{Boss:}} {ecl6_boss}\n\n"
             f"<rgb(110, 195, 255)>{{Note:}} Act 6 Ascendancy: {asc6_str}."
         )
 
     asc_set = {str(n) for n in asc_nodes} if asc_nodes is not None else _resolve_stage_asc_set(stage, res_stage)
     asc_list_str = " + ".join(_describe_selected_ascendancy(asc_set))
-    boss_rot = _boss_rotation_for_asc(asc_set)
     inev_on = bool(((res_stage or {}).get("offense") or {}).get("inev_crit", stage >= 8))
-    amulet_lbl = "Hinekora's Sight" if inev_on else "Solar Amulet"
+    use_solar_desc = bool((res_stage or {}).get("use_solar_amulet", False))
+    am_mode_desc = str((res_stage or {}).get("amulet_mode") or ("hinekora" if inev_on else "solar")).lower()
+    amulet_lbl = (
+        "Solar Amulet"
+        if use_solar_desc
+        else (
+            "Hinekora's Sight"
+            if (inev_on or am_mode_desc == "hinekora")
+            else ("Amber Amulet" if am_mode_desc == "amber" else "Solar Amulet")
+        )
+    )
     karui_raw = str((res_stage or {}).get("karui_lesson") or "kaom").lower()
     karui_lbl = "Rakiata's Lesson" if karui_raw == "rakiata" else "Kaom's Lesson"
     karui_short = "Rakiata" if karui_raw == "rakiata" else "Kaom"
@@ -1086,6 +1192,7 @@ def stage_description(
             if _sk_fb in v7sim.V7_SUPPORT_PROFILES:
                 sa_sups_desc = list(v7sim.V7_SUPPORT_PROFILES[_sk_fb]["supports"])
 
+    boss_rot = _boss_rotation_for_asc(asc_set, sa_supports=sa_sups_desc)
     wd_cap_note = f" Cap Wind Dancer Lv{WIND_DANCER_LEVEL_CAP} ({WIND_DANCER_REQ_DEX} Dex)." if use_wd_desc else ""
     clear_extras: list[str] = []
     if herald_name_desc:
@@ -1098,9 +1205,16 @@ def stage_description(
         clear_extras.append("Attrition")
     clear_extra_str = (" + " + " + ".join(clear_extras)) if clear_extras else ""
     her_decl_suffix = " (Her Declaration Intimidates packs on approach & Stealth exit)" if has_her_decl_desc else ""
-    clear_line = (
-        f"<green>{{Clear:}} Shroud (kill-reset Travel dash) -> Shadow Assault{clear_extra_str}{her_decl_suffix}.\n"
-    )
+    if "Blade of Night" in sbar_names:
+        bon_sups_desc = next((sups for sk, sups, _ in (sbar or ()) if sk == "Blade of Night"), [])
+        bon_mom_desc = (
+            " — finish Shroud >=2m of Blade of Night dash travel away (Shroud travel does not trigger Momentum)"
+            if "Momentum" in bon_sups_desc
+            else ""
+        )
+        clear_line = f"<green>{{Clear:}} Shroud (Travel dash, resets on kill when out of uses outside Stealth{bon_mom_desc}) -> Blade of Night (wide Ambush swathe + Grasp of Darkness explosions){clear_extra_str}{her_decl_suffix}.\n"
+    else:
+        clear_line = f"<green>{{Clear:}} Shroud (Travel dash, resets on kill when out of uses outside Stealth) -> Shadow Assault{clear_extra_str}{her_decl_suffix}.\n"
 
     if stage == 7:
         tr7 = (stage_transitions or {}).get(7)
@@ -1118,7 +1232,7 @@ def stage_description(
         return (
             f"<rgb(255, 220, 110)>{{Quest:}} Act 2 Kabala Relic | Act 3 Clarity | Act 4 {karui_lbl} + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + 30% Mana Flask.\n\n"
             f"{clear_line}"
-            f"<orange>{{Boss:}} {boss_rot} Weave Shroud while recharging.\n\n"
+            f"<orange>{{Boss:}} {boss_rot}\n\n"
             f"<rgb(110, 195, 255)>{{Note:}} Lv75 Early Endgame (Act 6 -> Early: {tr_str}). Ascendancy: {asc_list_str}. Anoint: {anoint_lbl}.{wd_cap_note}"
         )
     if stage == 8:
@@ -1184,6 +1298,9 @@ def stage_gear_slots(
     chase_items,
     *,
     res_stage: dict | None = None,
+    campaign_items: Sequence | None = None,
+    campaign_flask: dict | None = None,
+    campaign_meta: dict | None = None,
 ) -> list[dict]:
     if stage <= 6:
         early_wep = next((it.base_name for it in early_items if it.slot in ("Weapon1", "Weapon2")), "Hexed Blade")
@@ -1192,53 +1309,104 @@ def stage_gear_slots(
             if early_wep == "Hexed Blade"
             else f"Triple-Ele {early_wep}s"
         )
+        if campaign_items:
+            by_sl = {it.slot: it for it in campaign_items}
+
+            def _fmt_camp_slot(tag: str, color: str, it, extra: str = "") -> str:
+                imps = list(it.implicit_lines_override or ())
+                exps = list(it.all_explicit_lines())
+                imp_part = f" | Implicit: {'; '.join(imps)}" if imps else ""
+                exp_part = "; ".join(exps) if exps else "Base stats"
+                ext_part = f" {extra}" if extra else ""
+                return f"<{color}>{{{tag} (Act {stage} — {it.base_name}, ilvl {it.ilvl}):}} {exp_part}{imp_part}.{ext_part}"
+
+            mh_it = by_sl["Weapon1"]
+            oh_it = by_sl.get("Offhand1", mh_it)
+            ws_tag = "Physical" if str((campaign_meta or {}).get("weapon_style") or "") == "phys" else "Elemental"
+            wep_extra = (
+                f"Transition into {early_wep_lbl} for Early Endgame."
+                if stage == 6
+                else (
+                    "Optional pre-Lv14 progression: Glass Shanks (Lv1) -> Crone Knife (Lv5) -> Simple Dagger (Lv10)."
+                    if stage == 1
+                    else ""
+                )
+            )
+            mh_txt = _fmt_camp_slot(f"MAIN HAND ({ws_tag})", "orange", mh_it, extra=wep_extra)
+            oh_txt = _fmt_camp_slot(f"OFF HAND ({ws_tag})", "orange", oh_it)
+            body_txt = _fmt_camp_slot("BODY ARMOUR", "rgb(110, 195, 255)", by_sl["BodyArmour1"])
+            helm_txt = _fmt_camp_slot("HELMET", "rgb(110, 195, 255)", by_sl["Helm1"])
+            gloves_txt = _fmt_camp_slot("GLOVES", "rgb(110, 195, 255)", by_sl["Gloves1"])
+            boots_txt = _fmt_camp_slot("BOOTS", "green", by_sl["Boots1"])
+            am_txt = _fmt_camp_slot("AMULET", "rgb(110, 195, 255)", by_sl["Amulet1"])
+            r1_txt = _fmt_camp_slot("RING 1", "rgb(110, 195, 255)", by_sl["Ring1"])
+            r2_txt = _fmt_camp_slot("RING 2", "rgb(110, 195, 255)", by_sl["Ring2"])
+            belt_txt = _fmt_camp_slot("BELT", "rgb(110, 195, 255)", by_sl["Belt1"])
+            l_base = str((campaign_flask or {}).get("life_base") or "Life Flask")
+            m_base = str((campaign_flask or {}).get("mana_base") or "Mana Flask")
+            m_amt = (campaign_flask or {}).get("mana_amount")
+            m_dur = (campaign_flask or {}).get("duration_s")
+            m_det = f" ({int(m_amt)} Mana over {m_dur}s)" if (m_amt and m_dur) else ""
+            charm_note = (
+                "<rgb(110, 195, 255)>{CHARM:} Thawing Charm (Freeze Immunity); Act 2 Kabala Clan Relic adds a 2nd Charm slot."
+                if stage == 1
+                else "<rgb(110, 195, 255)>{CHARMS:} Thawing Charm (Freeze Immunity) + Staunching/Grounding Charm (2nd slot via Act 2 Kabala Clan Relic)."
+            )
+            return [
+                se.make_inventory_slot("Weapon1", mh_txt, slot_x=0),
+                se.make_inventory_slot("Weapon1", oh_txt, slot_x=1),
+                se.make_inventory_slot("BodyArmour1", body_txt),
+                se.make_inventory_slot("Helm1", helm_txt),
+                se.make_inventory_slot("Gloves1", gloves_txt),
+                se.make_inventory_slot("Boots1", boots_txt),
+                se.make_inventory_slot("Amulet1", am_txt),
+                se.make_inventory_slot("Ring1", r1_txt),
+                se.make_inventory_slot("Ring2", r2_txt),
+                se.make_inventory_slot("Belt1", belt_txt),
+                se.make_inventory_slot("Flask1", f"<green>{{LIFE FLASK (Act {stage}):}} Magic {l_base}.", slot_x=0),
+                se.make_inventory_slot(
+                    "Flask1",
+                    f"<rgb(110, 195, 255)>{{MANA FLASK (Act {stage}):}} Magic {m_base}{m_det}.",
+                    slot_x=1,
+                ),
+                se.make_inventory_slot("Charm1", charm_note, slot_x=0),
+            ]
+
+        camp_db = str((campaign_meta or res_stage or {}).get("dagger_base") or "")
+        camp_ws = str((campaign_meta or res_stage or {}).get("weapon_style") or "")
+        ws_lbl = "High-Phys" if camp_ws == "phys" else "Elemental"
         weps = {
-            1: "<orange>{DAGGERS (Act 1):} Beach Trick for 2x Glass Shanks at Lv1 (+35% more Ethereal Knives projectiles), then upgrade every ~5 levels: Crone Knife (Lv5) -> Simple Dagger (Lv10) -> Skinning Knife (Lv16) with Iron Runes.",
-            2: "<orange>{DAGGERS (Act 2):} Prioritize highest flat Cold + Physical Daggers (pairs with Cold Attunement without Fire/Light penalty; flat Cold lets Shade Dashes freeze packs for Herald of Ice!).",
-            3: "<orange>{DAGGERS (Act 3):} Dual Engraved Knives (Lv27) or Obsidian Daggers (Lv33) with high flat Cold + Lightning/Fire damage, Attack Speed, and Local Crit Chance.",
-            4: "<orange>{DAGGERS (Act 4):} Dual Mail Breakers (Lv45) or Phantom Kris (Lv49) with Triple-Ele (Cold + Lightning + Fire) prefixes + Local Crit Chance (pairs with Ice Bite II + Sunder my Enemies!).",
-            5: "<orange>{DAGGERS (Act 5):} Dual Parrying Daggers (Lv54) or Charged Dirks (Lv58) with high Triple-Ele DPS (Cold + Lightning + Fire), Attack Speed, and Local Crit Chance.",
-            6: f"<orange>{{DAGGERS (Act 6):}} Dual Cinquedeas (Lv61) or Hexed Blades (Lv67, 17.5% crit!) -> transition into {early_wep_lbl} for Endgame.",
+            1: f"<orange>{{DAGGERS (Act 1):}} Dual {camp_db or 'Simple Dagger'}s ({ws_lbl}).",
+            2: f"<orange>{{DAGGERS (Act 2):}} Dual {camp_db or 'Engraved Knife'}s ({ws_lbl}).",
+            3: f"<orange>{{DAGGERS (Act 3):}} Dual {camp_db or 'Obsidian Dagger'}s ({ws_lbl}).",
+            4: f"<orange>{{DAGGERS (Act 4):}} Dual {camp_db or 'Parrying Dagger'}s ({ws_lbl}).",
+            5: f"<orange>{{DAGGERS (Act 5):}} Dual {camp_db or 'Charged Dirk'}s ({ws_lbl}).",
+            6: f"<orange>{{DAGGERS (Act 6):}} Dual {camp_db or 'Parrying Dagger'}s ({ws_lbl}) -> transition into {early_wep_lbl} for Early Endgame.",
         }
-        arm_note = (
-            "<rgb(110, 195, 255)>{ARMOUR:} Campaign Armour: prioritize Elemental Resistances (keep non-negative), flat Life, and Armour/Evasion."
-            if stage <= 5
-            else "<rgb(110, 195, 255)>{ARMOUR (Act 6):} Cap 75% Elemental Resistances + flat Life, and collect high EV/ES Assassin Garb + ES Tiara for Lead me through Grace."
-        )
-        camp_boot_ms = {1: "10-15%", 2: "15%", 3: "15-20%", 4: "20-25%", 5: "25%", 6: "25-30%"}
+        arm_note = "<rgb(110, 195, 255)>{ARMOUR:} Campaign EV/ES Armour with Life and balanced Fire/Cold/Lightning Resistances."
+        camp_boot_ms = {1: "10%", 2: "15%", 3: "20%", 4: "25%", 5: "25%", 6: "30%"}
         return [
             se.make_inventory_slot("Weapon1", weps[stage], slot_x=0),
             se.make_inventory_slot("Weapon1", weps[stage], slot_x=1),
             se.make_inventory_slot("BodyArmour1", arm_note),
             se.make_inventory_slot("Helm1", arm_note),
-            se.make_inventory_slot(
-                "Gloves1",
-                "<rgb(110, 195, 255)>{GLOVES:} Flat Physical/Cold to Attacks, Attack Speed, Elemental Resistances, and Life.",
-            ),
+            se.make_inventory_slot("Gloves1", arm_note),
             se.make_inventory_slot(
                 "Boots1",
-                f"<green>{{BOOTS:}} Highest Movement Speed ({camp_boot_ms[stage]}), Elemental Resistances, and Life.",
+                f"<green>{{BOOTS:}} {camp_boot_ms[stage]} Movement Speed, Life, and balanced Elemental Resistances.",
+            ),
+            se.make_inventory_slot("Amulet1", "<rgb(110, 195, 255)>{AMULET:} Life, Attributes/Mana Regen."),
+            se.make_inventory_slot(
+                "Ring1", "<rgb(110, 195, 255)>{RING 1:} Sapphire Ring (20-30% Cold Res), Life, Flat Damage/Mana Regen."
             ),
             se.make_inventory_slot(
-                "Amulet1",
-                "<rgb(110, 195, 255)>{AMULET:} Flat Life, Mana Regeneration, and Elemental Resistances (+Melee Skill Levels if found).",
+                "Ring2",
+                "<rgb(110, 195, 255)>{RING 2:} Topaz Ring (20-30% Lightning Res), Life, Flat Damage/Mana Regen.",
             ),
+            se.make_inventory_slot("Belt1", "<rgb(110, 195, 255)>{BELT:} Life and balanced Elemental Resistances."),
+            se.make_inventory_slot("Flask1", "<green>{LIFE FLASK:} Act-appropriate Magic Life Flask.", slot_x=0),
             se.make_inventory_slot(
-                "Ring1",
-                "<rgb(110, 195, 255)>{RING 1:} Mana Regeneration Rate, flat Physical/Cold damage, Elemental Resistances, and Life.",
-            ),
-            se.make_inventory_slot(
-                "Ring2", "<rgb(110, 195, 255)>{RING 2:} Mana Regeneration Rate, Elemental Resistances, and Life."
-            ),
-            se.make_inventory_slot(
-                "Belt1",
-                "<rgb(110, 195, 255)>{BELT:} Flat Life, Elemental Resistances, and Strength (covers Red support gems).",
-            ),
-            se.make_inventory_slot("Flask1", "<green>{LIFE FLASK:} Highest-tier Campaign Life Flask.", slot_x=0),
-            se.make_inventory_slot(
-                "Flask1",
-                "<rgb(110, 195, 255)>{MANA FLASK:} Highest-tier Campaign Mana Flask (upgrade to Lavianga's Spirits 20% Quality in Mid Endgame).",
-                slot_x=1,
+                "Flask1", "<rgb(110, 195, 255)>{MANA FLASK:} Act-appropriate Magic Mana Flask.", slot_x=1
             ),
             se.make_inventory_slot(
                 "Charm1",
@@ -1560,6 +1728,7 @@ def assert_stage_legal(
     *,
     stage_meta: dict[int, tuple] | None = None,
     ee_quality: int = 20,
+    bon_quality: int = 20,
     global_inc_res_eff_pct: float = 0.0,
     utility_gem_lv_cap: int | None = None,
 ) -> tuple[int, tuple[int, int, int]]:
@@ -1596,6 +1765,10 @@ def assert_stage_legal(
             assert glv <= 20, f"{name}: Elemental Expression Lv{glv} > 20!"
             q = int(ee_quality)
             assert 0 <= q <= 20, f"{name}: Elemental Expression quality {q} outside [0, 20]!"
+            is_asc_zero_q = False
+        elif sk_name == "Blade of Night" and stage >= 7:
+            q = int(bon_quality)
+            assert 0 <= q <= 20, f"{name}: Blade of Night quality {q} outside [0, 20]!"
             is_asc_zero_q = False
         else:
             is_asc_zero_q = sk_name in _ASC_ZERO_Q_SKILLS
@@ -1791,6 +1964,8 @@ def generate_pob2_xml(
             glv = max_legal_gem_lv(sk_name, sd["char_lv"], *sd["attrs"], cap_override=cap)
             if sk_name == "Elemental Expression":
                 q = int(sd.get("ee_quality", 20))
+            elif sk_name == "Blade of Night" and s >= 7:
+                q = int(sd.get("bon_quality", 20))
             elif s < 7 or sk_name in _ASC_ZERO_Q_SKILLS or sk_name == "Dagger Stab":
                 q = 0
             else:
@@ -1894,6 +2069,27 @@ def generate_pob2_xml(
         for fidx, (frar, fname, fbase, fmods) in enumerate(f_defs, 1):
             items_by_slot[f"Flask {fidx}"] = "\n".join([f"Rarity: {frar}", fname, fbase] + fmods)
 
+        # Hard parity guard: EVERY stage 1–10 must export all 10 non-weapon slots + dual weapons (never drop Helmet/Rings!)
+        req_xml_slots = (
+            "Helmet",
+            "Body Armour",
+            "Gloves",
+            "Boots",
+            "Amulet",
+            "Ring 1",
+            "Ring 2",
+            "Belt",
+            "Flask 1",
+            "Flask 2",
+        )
+        missing_slots = [sl for sl in req_xml_slots if sl not in items_by_slot]
+        has_ws1 = "Weapon 1" in items_by_slot and "Weapon 2" in items_by_slot
+        has_ws2 = "Weapon 1 Swap" in items_by_slot and "Weapon 2 Swap" in items_by_slot
+        if not (has_ws1 or has_ws2):
+            missing_slots.extend(["Weapon 1", "Weapon 2"])
+        if missing_slots:
+            raise RuntimeError(f"Stage {s} ({sd['name']}) XML export missing required slots: {missing_slots}")
+
         disc_s = sd.get("disconnected_nodes") or ()
         all_nodes = sorted(set(sd["reg_nodes"]) | set(disc_s) | set(sd["asc_nodes"]), key=int)
         reg_total = len(set(sd["reg_nodes"]) | set(disc_s))
@@ -1959,6 +2155,20 @@ def generate_pob2_xml(
         ("questAct 4Abandoned PrisonGoddess of Justice", "30% increased Mana Recovery from Flasks"),
     ]
     root_el = ET.fromstring(xml_text)
+    # Override campaign rare jewel placeholder `Item Level: 80` to actual stage character level (campaign Acts 1–6 only!)
+    stage_lv_by_iset = {str(i): int(sd["char_lv"]) for i, sd in enumerate(stages_data, 1) if int(sd["stage"]) <= 6}
+    item_el_by_id = {el.attrib.get("id"): el for el in root_el.findall("./Items/Item")}
+    for iset_el in root_el.findall("./Items/ItemSet"):
+        iset_id = iset_el.attrib.get("id")
+        if iset_id not in stage_lv_by_iset:
+            continue
+        c_lv = stage_lv_by_iset[iset_id]
+        for slot_el in iset_el.findall("Slot"):
+            if not str(slot_el.attrib.get("name") or "").startswith("Jewel "):
+                continue
+            j_el = item_el_by_id.get(slot_el.attrib.get("itemId"))
+            if j_el is not None and j_el.text and "Rarity: RARE" in j_el.text and "Item Level: 80" in j_el.text:
+                j_el.text = j_el.text.replace("Item Level: 80", f"Item Level: {c_lv}", 1)
     cfg_set = root_el.find("./Config/ConfigSet")
     if cfg_set is not None:
         existing_inputs = {el.attrib.get("name"): el for el in cfg_set.findall("Input")}
@@ -2060,6 +2270,31 @@ def _extract_endgame_stage_kwargs(r_opt: dict, tier_name: str, vcfg: dict) -> di
         "use_weapon_set_2": (tier_name == "chase" and has_rigwald),
         "use_lavianga": (not is_early_t) if r_opt.get("use_lavianga") is None else bool(r_opt.get("use_lavianga")),
         "utility_gem_lv_cap": r_opt.get("utility_gem_lv_cap"),
+        "clear_skill_mode": str(
+            r_opt.get("clear_skill_mode") or (r_opt.get("clearing") or {}).get("clear_skill_mode") or "shadow_assault"
+        )
+        .strip()
+        .lower(),
+        "bon_supports_override": (
+            list(r_opt["bon_supports_override"])
+            if r_opt.get("bon_supports_override")
+            else (
+                list(r_opt["bon_supports"])
+                if r_opt.get("bon_supports")
+                else (
+                    list((r_opt.get("clearing") or {}).get("clear_supports"))
+                    if (
+                        str(
+                            r_opt.get("clear_skill_mode") or (r_opt.get("clearing") or {}).get("clear_skill_mode") or ""
+                        ).lower()
+                        == "blade_of_night"
+                        and (r_opt.get("clearing") or {}).get("clear_supports")
+                    )
+                    else None
+                )
+            )
+        ),
+        "bon_quality": int(r_opt.get("bon_quality", (r_opt.get("clearing") or {}).get("bon_quality", 20))),
     }
 
 
@@ -2122,6 +2357,7 @@ def plan_10stage_travel_maps_for_results(v8_all: dict) -> dict[int, dict[str, st
     camp_reqs, camp_gear_attrs = compute_campaign_stage_reqs_and_gear(camp_stage_meta)
     travel_map_camp = _plan_campaign_travel(stages_nodes, camp_reqs, camp_gear_attrs)
     travel_maps: dict[int, dict[str, str]] = {s: travel_map_camp for s in range(1, 7)}
+    camp6_asc_for_plan = (camp_stage_meta.get("6") or {}).get("asc_nodes")
     travel_maps.update(
         _plan_endgame_travel_maps(
             travel_map_camp,
@@ -2132,6 +2368,7 @@ def plan_10stage_travel_maps_for_results(v8_all: dict) -> dict[int, dict[str, st
             custom_jewels_by_stage,
             disc_nodes_by_stage,
             anoint_by_stage=anoint_by_stage,
+            camp6_asc_nodes=camp6_asc_for_plan,
         )
     )
     return travel_maps
@@ -2210,6 +2447,9 @@ def audit_stage_budget_from_record(
             sa_supports_override=kw["sa_supports_override"],
             use_lavianga=kw["use_lavianga"],
             utility_gem_lv_cap=kw["utility_gem_lv_cap"],
+            clear_skill_mode=kw["clear_skill_mode"],
+            bon_supports_override=kw["bon_supports_override"],
+            bon_quality=kw["bon_quality"],
         )
     sbar = stage_skill_bar(st_i, res_stage=r_ev)
     attrs_d = (r_ev or {}).get("attrs") or {}
@@ -2225,6 +2465,8 @@ def audit_stage_budget_from_record(
         sk_lvs[sk_name] = max_legal_gem_lv(sk_name, char_lv, *attrs, cap_override=cap_i)
         if sk_name == "Elemental Expression":
             sk_qs[sk_name] = int(rec.get("ee_quality", 20))
+        elif sk_name == "Blade of Night":
+            sk_qs[sk_name] = int(kw["bon_quality"])
         elif sk_name in _ASC_ZERO_Q_SKILLS or sk_name == "Dagger Stab":
             sk_qs[sk_name] = 0
         else:
@@ -2416,6 +2658,7 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
     opt_by_stage = {7: res_early_opt, 8: res_mid_opt, 9: res_late_opt, 10: res_chase_opt}
     items_by_stage = {7: early_items, 8: mid_items, 9: late_items, 10: chase_items}
     travel_maps: dict[int, dict[str, str]] = {s: travel_map_camp for s in range(1, 7)}
+    camp6_asc_for_plan = (camp_stage_meta.get("6") or {}).get("asc_nodes")
     travel_maps.update(
         _plan_endgame_travel_maps(
             travel_map_camp,
@@ -2426,6 +2669,7 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             custom_jewels_by_stage,
             disc_nodes_by_stage,
             anoint_by_stage=anoint_by_stage,
+            camp6_asc_nodes=camp6_asc_for_plan,
         )
     )
 
@@ -2534,6 +2778,9 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             special_variant_removed_affix_index=kw["special_variant_removed_affix_index"],
             use_lavianga=kw["use_lavianga"],
             utility_gem_lv_cap=kw["utility_gem_lv_cap"],
+            clear_skill_mode=kw["clear_skill_mode"],
+            bon_supports_override=kw["bon_supports_override"],
+            bon_quality=kw["bon_quality"],
         )
         assert_endgame_defense_floor(tier_k, rr)
         assert (
@@ -2642,6 +2889,7 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             tot_i,
             stage_meta=stage_meta,
             ee_quality=ee_q_stage,
+            bon_quality=int((res_by_stage.get(s) or {}).get("bon_quality", 20)),
             global_inc_res_eff_pct=float(
                 ((res_by_stage.get(s) or {}).get("spirit") or {}).get("global_inc_res_eff_pct", 0.0)
             ),
@@ -2661,6 +2909,7 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
                 "travel_map": tmap,
                 "sbar": sbar,
                 "ee_quality": ee_q_stage,
+                "bon_quality": int((res_by_stage.get(s) or {}).get("bon_quality", 20)),
                 "use_lavianga": bool((res_by_stage.get(s) or {}).get("use_lavianga", s >= 8)),
                 "utility_gem_lv_cap": (res_by_stage.get(s) or {}).get("utility_gem_lv_cap"),
                 "attrs": (tot_s, tot_d, tot_i),
@@ -2668,6 +2917,7 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
                 "sp_cap": sp_cap,
                 "campaign_items": s_citems,
                 "campaign_flask": s_cflask,
+                "campaign_meta": s_cmeta,
                 "sup_pool": sup_pool,
             }
         )
@@ -2694,6 +2944,8 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             sk_levels[sk_name] = max_legal_gem_lv(sk_name, sd_i["char_lv"], *sd_i["attrs"], cap_override=cap_i)
             if sk_name == "Elemental Expression":
                 sk_quals[sk_name] = int(sd_i.get("ee_quality", 20))
+            elif sk_name == "Blade of Night":
+                sk_quals[sk_name] = int(sd_i.get("bon_quality", 20))
             elif sk_name in _ASC_ZERO_Q_SKILLS or sk_name == "Dagger Stab":
                 sk_quals[sk_name] = 0
             else:
@@ -2818,6 +3070,8 @@ def main() -> None:
             stage_transitions=stage_transitions,
             sbar=sd["sbar"],
             asc_nodes=sd["asc_nodes"],
+            campaign_meta=sd.get("campaign_meta"),
+            campaign_items=sd.get("campaign_items"),
         )
         doc = se.assemble_build_stage_doc(
             name=sd["name"],
@@ -2836,7 +3090,15 @@ def main() -> None:
                 for sk_name, sups, note in sd["sbar"]
             ],
             inventory_slots=stage_gear_slots(
-                s, early_items, mid_items, late_items, chase_items, res_stage=res_by_stage.get(s)
+                s,
+                early_items,
+                mid_items,
+                late_items,
+                chase_items,
+                res_stage=res_by_stage.get(s),
+                campaign_items=sd.get("campaign_items"),
+                campaign_flask=sd.get("campaign_flask"),
+                campaign_meta=sd.get("campaign_meta"),
             ),
             schema_path=SCHEMA_PATH,
         )

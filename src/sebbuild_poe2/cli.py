@@ -73,7 +73,7 @@ def main(argv: list[str] | None = None) -> int:
     p_compare = sub.add_parser(
         "compare", help="Replay complete public PoB2 XMLs under the local Pinnacle configuration"
     )
-    p_compare.add_argument("skill", choices=["Shadow Assault", "Cyclone", "Worldcutter"])
+    p_compare.add_argument("skill", choices=["Shadow Assault", "Blade of Night", "Cyclone", "Worldcutter"])
     p_compare.add_argument("tier", choices=["late", "chase"])
     p_compare.add_argument("xml", type=Path, nargs="+")
 

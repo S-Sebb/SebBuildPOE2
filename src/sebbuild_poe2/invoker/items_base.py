@@ -1710,6 +1710,7 @@ _CAMPAIGN_ARMOUR_BY_ACT: dict[int, dict[str, dict]] = {
             "life": 94.0,
             "ev_es_pct": 70.0,
             "res": 34.0,
+            "implicits": ("Gain 1 Tailwind when you enter Stealth",),
         },
         "helm": {
             "base": "Death Mask",
@@ -1974,9 +1975,19 @@ def build_campaign_dagger_loadout(
         6: (12.0, 21.0),  # Tempered ilvl65
     }
 
+    # Priority-1 `Data/ModItem.lua` ilvl-verified elemental resistance suffix caps per Act:
+    # ilvl 12: 11-15%, ilvl 24: 16-20%, ilvl 36: 21-25%, ilvl 48: 26-30%, ilvl 60: 31-35%.
+    res_tier_cap_by_act = {1: 14, 2: 19, 3: 24, 4: 29, 5: 32, 6: 34}
+    res_cap_s = res_tier_cap_by_act[stage_num]
+    armour_res_plan: dict[str, tuple[tuple[str, str], ...]] = {
+        "body": (("Fire", "fire_res"), ("Lightning", "light_res")),
+        "helm": (("Cold", "cold_res"), ("Fire", "fire_res")),
+        "gloves": (("Lightning", "light_res"), ("Cold", "cold_res")),
+        "boots": (("Fire", "fire_res"), ("Lightning", "light_res")),
+    }
     for key, slot_k, title in (
         ("body", "BodyArmour1", f"Act {stage_num} Leveling Garb"),
-        ("helm", "Helmet1", f"Act {stage_num} Leveling Mask"),
+        ("helm", "Helm1", f"Act {stage_num} Leveling Mask"),
         ("gloves", "Gloves1", f"Act {stage_num} Leveling Wraps"),
         ("boots", "Boots1", f"Act {stage_num} Leveling Shoes"),
     ):
@@ -1984,15 +1995,22 @@ def build_campaign_dagger_loadout(
         mult_def = 1.0 + float(ac["ev_es_pct"]) / 100.0
         loc_ev = float(round(ac["ev"] * mult_def))
         loc_es = float(round(ac["es"] * mult_def))
+        res_v = min(res_cap_s, int(ac["res"]))
         lines = [
             f"{int(ac['ev_es_pct'])}% increased Evasion and Energy Shield",
             f"+{int(ac['life'])} to maximum Life",
-            f"+{int(ac['res'])}% to Cold Resistance",
         ]
-        gstats: dict[str, float] = {"flat_life": float(ac["life"]), "cold_res": float(ac["res"])}
+        gstats: dict[str, float] = {"flat_life": float(ac["life"])}
         if key == "boots":
             lines.insert(0, f"{int(ac['ms'])}% increased Movement Speed")
             gstats["move_speed"] = float(ac["ms"])
+        res_pairs = armour_res_plan[key]
+        # Respect max 3 suffixes: gloves with phys_leech (Act 4+) uses 1 suffix for Mana Leech + 1 for Lightning Res.
+        if key == "gloves" and aprofile == "phys_leech" and stage_num >= 4:
+            res_pairs = res_pairs[:1]
+        for res_lbl, res_key in res_pairs:
+            lines.append(f"+{res_v}% to {res_lbl} Resistance")
+            gstats[res_key] = gstats.get(res_key, 0.0) + float(res_v)
         if key == "gloves" and aprofile == "flat_ele_dmg":
             fc_lo, fc_hi = flat_cold_by_act[stage_num]
             lines.append(f"Adds {int(fc_lo)} to {int(fc_hi)} Cold damage to Attacks")
@@ -2018,7 +2036,7 @@ def build_campaign_dagger_loadout(
                 req_str=0,
                 req_dex=int(ac["req_dex"]),
                 req_int=int(ac["req_int"]),
-                implicit_lines_override=(),
+                implicit_lines_override=tuple(ac.get("implicits", ())),
             )
         )
 
@@ -2056,7 +2074,7 @@ def build_campaign_dagger_loadout(
         am_g["spirit"] = am_g.get("spirit", 0.0) + float(sp_v)
         am_g["mana_regen_pct"] = am_g.get("mana_regen_pct", 0.0) + float(mr)
         am_g["int"] = am_g.get("int", 0.0) + float(av)
-    else:  # flat_ele_dmg or phys_leech: balanced Life + smaller attr + mana regen
+    else:  # flat_ele_dmg or phys_leech: balanced Life + smaller attr + mana regen (+ legal Act 1-3 Mana prefix on flat_ele_dmg)
         av = int(am_attr_by_act[stage_num] * 0.7)
         lv_a = am_life_by_act[stage_num]
         mr = int(am_mreg_by_act[stage_num] * 0.65)
@@ -2064,6 +2082,12 @@ def build_campaign_dagger_loadout(
         am_g["flat_life"] = am_g.get("flat_life", 0.0) + float(lv_a)
         am_g["dex"] = am_g.get("dex", 0.0) + float(av)
         am_g["mana_regen_pct"] = am_g.get("mana_regen_pct", 0.0) + float(mr)
+        # Priority-1 `data/poe2db_1.0/mods_json/Amulets.json` IncreasedMana prefix (4th mod on Acts 1-3 flat_ele_dmg):
+        # Azure ilvl 16 (25-34) -> +30, Teal ilvl 25 (35-54) -> +40, Cerulean ilvl 33 (55-64) -> +56.
+        if aprofile == "flat_ele_dmg" and stage_num <= 3:
+            am_mn_e = {1: 30, 2: 40, 3: 56}[stage_num]
+            am_lines.append(f"+{am_mn_e} to maximum Mana")
+            am_g["flat_mana"] = am_g.get("flat_mana", 0.0) + float(am_mn_e)
 
     items.append(
         LiteralItem(
@@ -2084,13 +2108,20 @@ def build_campaign_dagger_loadout(
         )
     )
 
-    # Ring 1 (Acts 1–6) and Ring 2 (Acts 3–6)
-    ring_slots = ("Ring1",) if stage_num <= 2 else ("Ring1", "Ring2")
+    # Ring 1 (Sapphire Ring, req Lv12) and Ring 2 (Topaz Ring, req Lv16) — BOTH legal across Acts 1–6 (Act 1 = Lv16)!
+    # Priority-1 `data/poe2db_1.0/Rings.txt:1499-1514`: Sapphire & Topaz implicits are +(20-30)%!
+    # Priority-1 `data/poe2db_1.0/mods_json/Rings.json` ilvl-verified IncreasedMana (prefix) & ManaRegeneration (suffix):
+    # ilvl 16/28/44/54/60/65 -> Mana +(25-34)/(35-54)/(65-79)/(90-104)/(105-124)/(125-149),
+    # Mana Regen (10-19)/(20-29)/(40-49)/(40-49)/(50-59)/(50-59)%.
+    ring_mana_by_act = {1: 28, 2: 42, 3: 70, 4: 94, 5: 112, 6: 132}
+    ring_mreg_by_act = {1: 16, 2: 24, 3: 44, 4: 46, 5: 54, 6: 56}
+    ring_slots = ("Ring1", "Ring2")
     for r_idx, r_slot in enumerate(ring_slots):
         r_base = "Sapphire Ring" if r_idx == 0 else "Topaz Ring"
         r_res_k = "cold_res" if r_idx == 0 else "light_res"
-        r_res_v = min(28, 12 + 3 * stage_num)
+        r_res_v = min(28, 20 + 2 * (stage_num - 1))
         r_imp = f"+{r_res_v}% to {'Cold' if r_idx == 0 else 'Lightning'} Resistance"
+        r_req_lv = 12 if r_idx == 0 else 16
         r_lines: list[str] = []
         r_g: dict[str, float] = {r_res_k: float(r_res_v)}
         r_life = 18 + 8 * stage_num
@@ -2102,25 +2133,38 @@ def build_campaign_dagger_loadout(
             r_g["dex"] = float(av)
             r_g["int"] = float(av)
         elif aprofile == "mana_sustain":
-            mr = am_mreg_by_act[stage_num]
-            mn = int(am_mana_by_act[stage_num] * 0.85)
+            mr = ring_mreg_by_act[stage_num]
+            mn = ring_mana_by_act[stage_num]
             r_lines.extend([f"+{mn} to maximum Mana", f"{mr}% increased Mana Regeneration Rate"])
             r_g["flat_mana"] = float(mn)
             r_g["mana_regen_pct"] = float(mr)
         elif aprofile == "flat_ele_dmg":
             fc_lo, fc_hi = flat_cold_by_act[stage_num]
-            r_lines.append(f"Adds {int(fc_lo)} to {int(fc_hi)} Cold damage to Attacks")
+            mn = ring_mana_by_act[stage_num]
+            mr = ring_mreg_by_act[stage_num]
+            r_lines.extend(
+                [
+                    f"Adds {int(fc_lo)} to {int(fc_hi)} Cold damage to Attacks",
+                    f"+{mn} to maximum Mana",
+                    f"{mr}% increased Mana Regeneration Rate",
+                ]
+            )
             r_g["flat_cold_min"] = fc_lo
             r_g["flat_cold_max"] = fc_hi
-            if r_idx == 1:
-                mr = int(am_mreg_by_act[stage_num] * 0.7)
-                r_lines.append(f"{mr}% increased Mana Regeneration Rate")
-                r_g["mana_regen_pct"] = float(mr)
+            r_g["flat_mana"] = float(mn)
+            r_g["mana_regen_pct"] = float(mr)
         elif aprofile == "phys_leech":
             fp_lo, fp_hi = flat_phys_by_act[stage_num]
-            r_lines.append(f"Adds {int(fp_lo)} to {int(fp_hi)} Physical Damage to Attacks")
+            mn = ring_mana_by_act[stage_num]
+            r_lines.extend(
+                [
+                    f"Adds {int(fp_lo)} to {int(fp_hi)} Physical Damage to Attacks",
+                    f"+{mn} to maximum Mana",
+                ]
+            )
             r_g["flat_phys_min"] = fp_lo
             r_g["flat_phys_max"] = fp_hi
+            r_g["flat_mana"] = float(mn)
             if r_idx == 0:
                 # Rings.json: ilvl 21 `of the Parched` (5.0-5.9%), ilvl 38 `of the Arid` (6.0-6.9%)
                 r_leech = 5.4 if stage_num == 2 else 6.4
@@ -2128,6 +2172,9 @@ def build_campaign_dagger_loadout(
                 r_g["mana_leech_phys_pct"] = r_leech
             else:
                 av = int(am_attr_by_act[stage_num] * 0.8)
+                mr = ring_mreg_by_act[stage_num]
+                r_lines.append(f"{mr}% increased Mana Regeneration Rate")
+                r_g["mana_regen_pct"] = float(mr)
                 r_lines.append(f"+{av} to Dexterity")
                 r_g["dex"] = float(av)
         else:  # spirit_amulet
@@ -2147,7 +2194,7 @@ def build_campaign_dagger_loadout(
                 unique_lines=r_lines,
                 computed_local={},
                 computed_global=r_g,
-                req_lv=0,
+                req_lv=r_req_lv,
                 req_str=0,
                 req_dex=0,
                 req_int=0,
@@ -2157,15 +2204,20 @@ def build_campaign_dagger_loadout(
 
     # Belt (`Linen Belt` +35% Mana Recovery from Flasks on `mana_sustain`, else `Rawhide Belt` +35% Life Recovery)
     b_life = 22 + 10 * stage_num
-    b_res = min(30, 12 + 3 * stage_num)
+    b_res = min(res_cap_s, 12 + 4 * stage_num)
     if aprofile == "mana_sustain":
         b_base = "Linen Belt"
         b_imps = ("Has 1 Charm Slot", "35% increased Mana Recovery from Flasks")
-        b_g = {"flat_life": float(b_life), "fire_res": float(b_res), "flask_mana_rec_inc": 35.0}
+        b_g = {
+            "flat_life": float(b_life),
+            "fire_res": float(b_res),
+            "cold_res": float(b_res),
+            "flask_mana_rec_inc": 35.0,
+        }
     else:
         b_base = "Rawhide Belt"
         b_imps = ("Has 1 Charm Slot", "35% increased Life Recovery from Flasks")
-        b_g = {"flat_life": float(b_life), "fire_res": float(b_res)}
+        b_g = {"flat_life": float(b_life), "fire_res": float(b_res), "cold_res": float(b_res)}
     items.append(
         LiteralItem(
             slot="Belt1",
@@ -2174,7 +2226,11 @@ def build_campaign_dagger_loadout(
             base_name=b_base,
             ilvl=ilvl,
             quality=0,
-            unique_lines=[f"+{b_life} to maximum Life", f"+{b_res}% to Fire Resistance"],
+            unique_lines=[
+                f"+{b_life} to maximum Life",
+                f"+{b_res}% to Fire Resistance",
+                f"+{b_res}% to Cold Resistance",
+            ],
             computed_local={},
             computed_global=b_g,
             req_lv=0,
@@ -2242,7 +2298,9 @@ def aggregate_campaign_loadout(
     body_es = float(body.computed_local.get("es", 0.0)) if body else 0.0
     equip_spirit = round(g.get("spirit", 0.0))
     if lead_me_through_grace:
-        grace_spirit = int(body_ev // 15.0) + int(body_es // 6.0)
+        # Priority-1 `data/reference/tree-1.0.0.json:169803-4` & PoB2 `TreeData/1_0/tree.lua:40372-40373`:
+        # +1 Spirit per 20 Evasion Rating and +1 Spirit per 8 Energy Shield on equipped Body Armour.
+        grace_spirit = int(body_ev // 20.0) + int(body_es // 8.0)
         stripped_spirit = equip_spirit
         eff_equip_spirit = 0
     else:
