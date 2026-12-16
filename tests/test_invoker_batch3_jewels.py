@@ -465,9 +465,10 @@ def test_flesh_crucible_applies_keystone_and_multiplicative_less_penalties(chase
     )
     assert res_rt_10 is not None and res_rt_20 is not None
     assert "Resolute Technique" in res_rt_10["jewel_eval"]["active_keystones"]
-    assert res_rt_20["offense"]["clear_uncond_dps"] == pytest.approx(
-        res_rt_10["offense"]["clear_uncond_dps"] * (0.80 / 0.90), rel=1e-2
+    assert res_rt_20["clearing"]["clear_ambush_dmg"] == pytest.approx(
+        res_rt_10["clearing"]["clear_ambush_dmg"] * (0.80 / 0.90), rel=1e-2
     )
+    assert res_rt_20["offense"]["clear_uncond_dps"] < res_rt_10["offense"]["clear_uncond_dps"]
     assert res_rt_20["offense"]["sustained_boss_dps"] < res_rt_10["offense"]["sustained_boss_dps"]
 
     # less_defences (20%) strictly slashes ES & EV and fails hard POOL_FLOORS when pool drops below 7000!
@@ -617,9 +618,16 @@ def test_megalomaniac_deduplicates_already_allocated_notables_by_node_id(chase_d
     chase_nodes, _ = _chase_base_and_sockets()
     res_empty = chase_default_empty_eval
     assert res_empty is not None
-    # Dizzying Sweep (1420) is an anointable notable allocated on tree; Celestial Concoction (54425) is amulet anoint!
-    assert "1420" in chase_nodes
-    mg_dup = je.MegalomaniacJewel(notables=("Dizzying Sweep", "Celestial Concoction"), socket_nid="31683")
+    # Pick an anointable notable actually allocated on chase_nodes (tree-agnostic); Celestial Concoction is amulet anoint!
+    alloc_notable_nid = next(
+        n
+        for n in chase_nodes
+        if v10.RAW_NODES.get(n, {}).get("isNotable")
+        and str(v10.RAW_NODES[n].get("name") or "") not in ("Celestial Concoction", "Patient Barrier")
+        and v7sim._resolve_anoint_nid(str(v10.RAW_NODES[n].get("name") or "")) is not None
+    )
+    alloc_notable_name = str(v10.RAW_NODES[alloc_notable_nid]["name"])
+    mg_dup = je.MegalomaniacJewel(notables=(alloc_notable_name, "Celestial Concoction"), socket_nid="31683")
     res_dup = v7sim.eval_v7_build(
         chase_nodes,
         "v8_ele_honed",
@@ -631,12 +639,12 @@ def test_megalomaniac_deduplicates_already_allocated_notables_by_node_id(chase_d
     )
     assert res_dup is not None
     assert res_dup["jewel_eval"]["megalomaniac_granted"] == []
-    assert set(res_dup["jewel_eval"]["megalomaniac_duplicates"]) == {"Dizzying Sweep", "Celestial Concoction"}
+    assert set(res_dup["jewel_eval"]["megalomaniac_duplicates"]) == {alloc_notable_name, "Celestial Concoction"}
     assert res_dup["score"] == res_empty["score"]
     assert res_dup["defenses"]["es"] == res_empty["defenses"]["es"]
 
-    # Adding an unallocated notable (Patient Barrier 62230) grants its stats while still deduplicating 1420!
-    mg_mix = je.MegalomaniacJewel(notables=("1420", "Patient Barrier"), socket_nid="31683")
+    # Adding an unallocated notable (Patient Barrier 62230) grants its stats while still deduplicating alloc_notable_nid!
+    mg_mix = je.MegalomaniacJewel(notables=(alloc_notable_nid, "Patient Barrier"), socket_nid="31683")
     res_mix = v7sim.eval_v7_build(
         chase_nodes,
         "v8_ele_honed",
@@ -647,7 +655,7 @@ def test_megalomaniac_deduplicates_already_allocated_notables_by_node_id(chase_d
     )
     assert res_mix is not None
     assert res_mix["jewel_eval"]["megalomaniac_granted"] == ["Patient Barrier"]
-    assert res_mix["jewel_eval"]["megalomaniac_duplicates"] == ["Dizzying Sweep"]
+    assert res_mix["jewel_eval"]["megalomaniac_duplicates"] == [alloc_notable_name]
     assert res_mix["defenses"]["es"] > res_empty["defenses"]["es"] + 300
 
 
@@ -1407,6 +1415,9 @@ def test_sequential_nesting_and_builder_main_end_to_end_custom_jewels(tmp_path, 
             utility_supports=r_kw["utility_supports"],
             use_lavianga=r_kw["use_lavianga"],
             utility_gem_lv_cap=r_kw["utility_gem_lv_cap"],
+            clear_skill_mode=r_kw["clear_skill_mode"],
+            bon_supports_override=r_kw["bon_supports_override"],
+            bon_quality=r_kw["bon_quality"],
             ee_support_profile=r_obj.get("ee_support_profile"),
             ee_quality=int(r_obj.get("ee_quality", 20)),
             travel_map=ship_tmap,
@@ -1623,6 +1634,9 @@ def test_invoker_results_json_matches_fresh_post_jewel_eval():
             special_variant_removed_affix_index=kw["special_variant_removed_affix_index"],
             use_lavianga=kw["use_lavianga"],
             utility_gem_lv_cap=kw["utility_gem_lv_cap"],
+            clear_skill_mode=kw["clear_skill_mode"],
+            bon_supports_override=kw["bon_supports_override"],
+            bon_quality=kw["bon_quality"],
         )
         assert fresh is not None, f"{tier_k} fresh eval failed hard acceptance!"
         assert saved["score"] == pytest.approx(fresh["score"], abs=1e-6)

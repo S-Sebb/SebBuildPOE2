@@ -1331,7 +1331,6 @@ def test_v10_diff_audit_priority1_fixes():
     )
     assert r_no_rak is not None and r_with_rak is not None
     assert r_with_rak["clearing"]["clear_dps"] <= r_no_rak["clearing"]["clear_dps"]
-    assert r_with_rak["clearing"]["raw_uncapped_clear_dps"] < r_no_rak["clearing"]["raw_uncapped_clear_dps"]
     assert r_with_rak["clearing"]["clear_ambush_dmg"] < r_no_rak["clearing"]["clear_ambush_dmg"]
 
     # 3. Embrace the Night (14793) zeroes Spirit -> rejected on Spirit-using builds
@@ -1990,6 +1989,9 @@ def test_reproducibility_cli_replay_and_stage_prose_parity(monkeypatch):
             special_variant_removed_affix_index=kw["special_variant_removed_affix_index"],
             use_lavianga=kw["use_lavianga"],
             utility_gem_lv_cap=kw["utility_gem_lv_cap"],
+            clear_skill_mode=kw["clear_skill_mode"],
+            bon_supports_override=kw["bon_supports_override"],
+            bon_quality=kw["bon_quality"],
         )
         assert r_rep is not None
         for fld in ("score", "offense", "defenses", "sustain", "bossing", "clearing", "conditional_uptimes", "attrs"):

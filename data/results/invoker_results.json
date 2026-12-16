@@ -16917,6 +16917,7 @@
               ]
             }
           },
+          "public_leader_hybrid_comparisons": [],
           "evaluated_candidates_count": 37,
           "eligible_candidates_count": 25,
           "rejected_diagnostics": {
@@ -17010,7 +17011,7 @@
               }
             ]
           },
-          "methodology_note": "Evaluated strictly on frozen travel_map under the unified 10-enemy Pack-TTK capped-HP clear simulator (dense/standard/spread geometry, earned per-target Grasp overlap, delayed living-target Shade echoes, no post-kill sustain/procs), sweeping Q0 & Q20 Blade of Night with expanded legal supports and ranking all budget-legal options fairly before selection."
+          "methodology_note": "Evaluated strictly on frozen travel_map under the unified 10-enemy Pack-TTK capped-HP clear simulator (dense/standard/spread geometry, earned per-target Grasp overlap, delayed living-target Shade echoes, no post-kill sustain/procs), sweeping Q0 & Q20 Blade of Night with expanded legal supports plus Dec 16 verified public #1-#3 SA+BoN leader links/hybrids and ranking all budget-legal options fairly before selection."
         },
         "whole_build_budget_audit": {
           "tier": "early",
@@ -19614,6 +19615,7 @@
               ]
             }
           },
+          "public_leader_hybrid_comparisons": [],
           "evaluated_candidates_count": 127,
           "eligible_candidates_count": 1,
           "rejected_diagnostics": {
@@ -19624,7 +19626,7 @@
             },
             "samples": []
           },
-          "methodology_note": "Evaluated strictly on frozen travel_map under the unified 10-enemy Pack-TTK capped-HP clear simulator (dense/standard/spread geometry, earned per-target Grasp overlap, delayed living-target Shade echoes, no post-kill sustain/procs), sweeping Q0 & Q20 Blade of Night with expanded legal supports and ranking all budget-legal options fairly before selection."
+          "methodology_note": "Evaluated strictly on frozen travel_map under the unified 10-enemy Pack-TTK capped-HP clear simulator (dense/standard/spread geometry, earned per-target Grasp overlap, delayed living-target Shade echoes, no post-kill sustain/procs), sweeping Q0 & Q20 Blade of Night with expanded legal supports plus Dec 16 verified public #1-#3 SA+BoN leader links/hybrids and ranking all budget-legal options fairly before selection."
         },
         "whole_build_budget_audit": {
           "tier": "mid",
@@ -23198,6 +23200,335 @@
               ]
             }
           },
+          "public_leader_hybrid_comparisons": [
+            {
+              "id": "public_leader_1_slick_sloth_exact_exec2_sub",
+              "leader_character": "Slick_Sloth__",
+              "leader_class": "Acolyte of Chayula Lv92",
+              "leader_ranks": "SA #1 (420k displayed) & BoN #1 (548k displayed), EHP 14k",
+              "source_url": "https://poe.ninja/poe2/builds/conquerorsofwraeclast/character/SlickSlothh-0800/Slick_Sloth__",
+              "snapshot_date": "2026-12-16",
+              "exact_single_char_match": true,
+              "leader_sa_links": [
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Execute III",
+                "Rapid Attacks II"
+              ],
+              "leader_bon_links": [
+                "Close Combat II",
+                "Execute III",
+                "Magnified Area II",
+                "Momentum",
+                "Rapid Attacks II"
+              ],
+              "tested_sa_supports": [
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Execute II",
+                "Rapid Attacks II"
+              ],
+              "tested_bon_supports": [
+                "Magnified Area II",
+                "Close Combat II",
+                "Execute II",
+                "Momentum"
+              ],
+              "substitution_note": "Execute III (+30% more vs Low Life + 30% more while YOU are on Low Life via Coward's Legacy; absent from local poe2db_1.0) substituted with Execute II (+50% more vs Low-Life enemies <=35% HP ONLY, NEVER all fight).",
+              "unsupported_mechanics": [
+                "Acolyte of Chayula ascendancy (Withering Disintegration, Archon of Chayula, Herald of Chayula, Into the Breach)",
+                "Nightmare skill",
+                "Dominion anoint (Archon Buffs have no recovery period / 66% less effect)",
+                "Coward's Legacy belt (permanent player Low Life enabling Execute III's player-Low-Life 30% more all fight)",
+                "Execute III support gem (requires Coward's Legacy for unconditional player-Low-Life trigger; strictly worse than Execute II on Full-Life Invoker)",
+                "War Banner & Rare Wand weapon swap"
+              ],
+              "valid": true,
+              "adapted_suffix": "dual_leech_regen",
+              "passes_hard_acceptance": false,
+              "passes_whole_build_budget_gate": true,
+              "eligible_for_selection": false,
+              "rejection_reason": "oom",
+              "known_total_div": 12.2697,
+              "provisional_whole_build_ceiling_div": 23.6897,
+              "boss_dps": 1300833,
+              "clear_dps": 366493,
+              "clear_pack_ttk_s": 2.158,
+              "oom_events": 839,
+              "score": -3836.5384,
+              "score_delta": -4396.2903
+            },
+            {
+              "id": "public_leader_2_logigil_vorana_bon_exec2_sub",
+              "leader_character": "LogiGil_CHONK_WC",
+              "leader_class": "Acolyte of Chayula Lv92",
+              "leader_ranks": "SA #2 (409k displayed) & BoN #2 (512k displayed), EHP 7.4k",
+              "source_url": "https://poe.ninja/poe2/builds/conquerorsofwraeclast/character/LogiGil-3296/LogiGil_CHONK_WC",
+              "snapshot_date": "2026-12-16",
+              "exact_single_char_match": true,
+              "leader_sa_links": [
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Execute III",
+                "Rapid Attacks II"
+              ],
+              "leader_bon_links": [
+                "Close Combat II",
+                "Execute III",
+                "Momentum",
+                "Rapid Attacks II",
+                "Vorana's Siege"
+              ],
+              "tested_sa_supports": [
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Execute II",
+                "Rapid Attacks II"
+              ],
+              "tested_bon_supports": [
+                "Vorana's Siege",
+                "Close Combat II",
+                "Execute II",
+                "Momentum"
+              ],
+              "substitution_note": "Tests Leader #2's Vorana's Siege on Blade of Night (legal on Late/Chase, +17.53 Div Lineage cost) with honest Low-Life Execute II substitute for Coward's Legacy + Execute III.",
+              "unsupported_mechanics": [
+                "Acolyte of Chayula ascendancy (Withering Disintegration, Archon of Chayula, Herald of Chayula, Into the Breach)",
+                "Nightmare skill",
+                "Dominion anoint (Archon Buffs have no recovery period / 66% less effect)",
+                "Coward's Legacy belt + Execute III player-Low-Life synergy",
+                "Pale Sovereign's Demand unique & Jagged Edge Spirit skill"
+              ],
+              "valid": true,
+              "adapted_suffix": "dual_leech_regen",
+              "passes_hard_acceptance": false,
+              "passes_whole_build_budget_gate": false,
+              "eligible_for_selection": false,
+              "rejection_reason": "oom",
+              "known_total_div": 29.7964,
+              "provisional_whole_build_ceiling_div": 41.2164,
+              "boss_dps": 1300833,
+              "clear_dps": 423689,
+              "clear_pack_ttk_s": 1.867,
+              "oom_events": 835,
+              "score": -3808.849,
+              "score_delta": -4368.6009
+            },
+            {
+              "id": "public_leader_3_baited_chayula_exact_links",
+              "leader_character": "BaitedToStartChayula",
+              "leader_class": "Acolyte of Chayula Lv94",
+              "leader_ranks": "SA #3 (395k displayed) & BoN #3 (464k displayed), EHP 27k",
+              "source_url": "https://poe.ninja/poe2/builds/conquerorsofwraeclast/character/Creato_R-4874/BaitedToStartChayula",
+              "snapshot_date": "2026-12-16",
+              "exact_single_char_match": true,
+              "leader_sa_links": [
+                "Chaos Attunement",
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Rapid Attacks II"
+              ],
+              "leader_bon_links": [
+                "Close Combat II",
+                "Efficiency II",
+                "Magnified Area II",
+                "Momentum",
+                "Rapid Attacks II"
+              ],
+              "tested_sa_supports": [
+                "Chaos Attunement",
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Rapid Attacks II"
+              ],
+              "tested_bon_supports": [
+                "Magnified Area II",
+                "Close Combat II",
+                "Efficiency II",
+                "Momentum"
+              ],
+              "substitution_note": "Exact 5-link SA + BoN support gems from BaitedToStartChayula (all 10 supports legal in PoE2 1.0 poe2db_1.0); Mageblood is supported on Chase while Chayula-specific uniques/ascendancy remain unsupported.",
+              "unsupported_mechanics": [
+                "Acolyte of Chayula ascendancy (Withering Disintegration, Archon of Chayula, Herald of Chayula, Into the Breach)",
+                "Nightmare skill",
+                "Dominion anoint (Archon Buffs have no recovery period / 66% less effect)",
+                "Beira's Anguish, Pale Sovereign's Demand, The Fall of the Axe uniques"
+              ],
+              "valid": true,
+              "adapted_suffix": "dual_leech_regen",
+              "passes_hard_acceptance": false,
+              "passes_whole_build_budget_gate": true,
+              "eligible_for_selection": false,
+              "rejection_reason": "oom",
+              "known_total_div": 12.2697,
+              "provisional_whole_build_ceiling_div": 23.6897,
+              "boss_dps": 924390,
+              "clear_dps": 366493,
+              "clear_pack_ttk_s": 2.158,
+              "oom_events": 1012,
+              "score": -4732.8353,
+              "score_delta": -5292.5872
+            },
+            {
+              "id": "public_leader_hybrid_invoker_eff2_conc_cresc2_rapid2",
+              "leader_character": "Invoker Hybrid (Leaders #1-#3 Crescendo II + Rapid Attacks II + Efficiency II)",
+              "leader_class": "Invoker",
+              "leader_ranks": "Invoker-legal sustain-adapted hybrid transferring Leaders #1-#3 SA Conc Area + Crescendo II + BoN split",
+              "source_url": "https://poe.ninja/poe2/builds/conquerorsofwraeclast/character/Creato_R-4874/BaitedToStartChayula",
+              "snapshot_date": "2026-12-16",
+              "exact_single_char_match": true,
+              "leader_sa_links": [
+                "Chaos Attunement",
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Rapid Attacks II"
+              ],
+              "leader_bon_links": [
+                "Close Combat II",
+                "Efficiency II",
+                "Magnified Area II",
+                "Momentum",
+                "Rapid Attacks II"
+              ],
+              "tested_sa_supports": [
+                "Efficiency II",
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Rapid Attacks II"
+              ],
+              "tested_bon_supports": [
+                "Magnified Area II",
+                "Close Combat II",
+                "Rapid Attacks II"
+              ],
+              "substitution_note": "Replaces Chaos Attunement/Execute III with Invoker Efficiency II for 0-OOM Pinnacle boss sustain.",
+              "unsupported_mechanics": [],
+              "valid": true,
+              "adapted_suffix": "helm_ruin",
+              "passes_hard_acceptance": true,
+              "passes_whole_build_budget_gate": true,
+              "eligible_for_selection": true,
+              "rejection_reason": null,
+              "known_total_div": 12.219,
+              "provisional_whole_build_ceiling_div": 23.639,
+              "boss_dps": 2861431,
+              "clear_dps": 872824,
+              "clear_pack_ttk_s": 0.906,
+              "oom_events": 0,
+              "score": 531.9053,
+              "score_delta": -27.8466
+            },
+            {
+              "id": "public_leader_hybrid_invoker_eff2_conc_ea2_exec2",
+              "leader_character": "Invoker Hybrid (Leaders #1-#2 Execute II Low-Life + Elemental Armament II + Efficiency II)",
+              "leader_class": "Invoker",
+              "leader_ranks": "Invoker-legal hybrid testing honest Low-Life Execute II (<=35% HP only) + SA Conc Area + BoN split",
+              "source_url": "https://poe.ninja/poe2/builds/conquerorsofwraeclast/character/SlickSlothh-0800/Slick_Sloth__",
+              "snapshot_date": "2026-12-16",
+              "exact_single_char_match": true,
+              "leader_sa_links": [
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Execute III",
+                "Rapid Attacks II"
+              ],
+              "leader_bon_links": [
+                "Close Combat II",
+                "Execute III",
+                "Magnified Area II",
+                "Momentum",
+                "Rapid Attacks II"
+              ],
+              "tested_sa_supports": [
+                "Efficiency II",
+                "Close Combat II",
+                "Concentrated Area",
+                "Elemental Armament II",
+                "Execute II"
+              ],
+              "tested_bon_supports": [
+                "Magnified Area II",
+                "Close Combat II",
+                "Rapid Attacks II"
+              ],
+              "substitution_note": "Honest Low-Life Execute II (<=35% boss HP only, 1.132x effective TTK mult, NOT active all fight).",
+              "unsupported_mechanics": [],
+              "valid": true,
+              "adapted_suffix": "helm_ruin",
+              "passes_hard_acceptance": true,
+              "passes_whole_build_budget_gate": true,
+              "eligible_for_selection": true,
+              "rejection_reason": null,
+              "known_total_div": 12.219,
+              "provisional_whole_build_ceiling_div": 23.639,
+              "boss_dps": 3648665,
+              "clear_dps": 872824,
+              "clear_pack_ttk_s": 0.906,
+              "oom_events": 0,
+              "score": 555.478,
+              "score_delta": -4.2739
+            },
+            {
+              "id": "public_leader_hybrid_invoker_vorana_bon",
+              "leader_character": "Invoker Hybrid (Leader #2 Vorana's Siege on BoN + Winner SA Conc Area)",
+              "leader_class": "Invoker",
+              "leader_ranks": "Invoker-legal hybrid transferring LogiGil_CHONK_WC's Vorana's Siege onto Blade of Night",
+              "source_url": "https://poe.ninja/poe2/builds/conquerorsofwraeclast/character/LogiGil-3296/LogiGil_CHONK_WC",
+              "snapshot_date": "2026-12-16",
+              "exact_single_char_match": true,
+              "leader_sa_links": [
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Execute III",
+                "Rapid Attacks II"
+              ],
+              "leader_bon_links": [
+                "Close Combat II",
+                "Execute III",
+                "Momentum",
+                "Rapid Attacks II",
+                "Vorana's Siege"
+              ],
+              "tested_sa_supports": [
+                "Efficiency II",
+                "Close Combat II",
+                "Concentrated Area",
+                "Elemental Armament II",
+                "Ice Bite II"
+              ],
+              "tested_bon_supports": [
+                "Vorana's Siege",
+                "Close Combat II",
+                "Rapid Attacks II"
+              ],
+              "substitution_note": "Transfers Vorana's Siege (+35% inc AoE Lineage support, +17.53 Div) to Blade of Night.",
+              "unsupported_mechanics": [],
+              "valid": true,
+              "adapted_suffix": "helm_ruin",
+              "passes_hard_acceptance": true,
+              "passes_whole_build_budget_gate": false,
+              "eligible_for_selection": false,
+              "rejection_reason": "FAIL: known subtotal 29.75 Div + 11.42 Div per-slot shopping ceilings across 13 unpriced slots = 41.17 Div > 25 Div target",
+              "known_total_div": 29.7457,
+              "provisional_whole_build_ceiling_div": 41.1657,
+              "boss_dps": 3812351,
+              "clear_dps": 872824,
+              "clear_pack_ttk_s": 0.906,
+              "oom_events": 0,
+              "score": 559.7519,
+              "score_delta": 0.0
+            }
+          ],
           "evaluated_candidates_count": 128,
           "eligible_candidates_count": 114,
           "rejected_diagnostics": {
@@ -23208,7 +23539,7 @@
             },
             "samples": []
           },
-          "methodology_note": "Evaluated strictly on frozen travel_map under the unified 10-enemy Pack-TTK capped-HP clear simulator (dense/standard/spread geometry, earned per-target Grasp overlap, delayed living-target Shade echoes, no post-kill sustain/procs), sweeping Q0 & Q20 Blade of Night with expanded legal supports and ranking all budget-legal options fairly before selection."
+          "methodology_note": "Evaluated strictly on frozen travel_map under the unified 10-enemy Pack-TTK capped-HP clear simulator (dense/standard/spread geometry, earned per-target Grasp overlap, delayed living-target Shade echoes, no post-kill sustain/procs), sweeping Q0 & Q20 Blade of Night with expanded legal supports plus Dec 16 verified public #1-#3 SA+BoN leader links/hybrids and ranking all budget-legal options fairly before selection."
         },
         "whole_build_budget_audit": {
           "tier": "late",
@@ -27148,6 +27479,337 @@
               ]
             }
           },
+          "public_leader_hybrid_comparisons": [
+            {
+              "id": "public_leader_1_slick_sloth_exact_exec2_sub",
+              "leader_character": "Slick_Sloth__",
+              "leader_class": "Acolyte of Chayula Lv92",
+              "leader_ranks": "SA #1 (420k displayed) & BoN #1 (548k displayed), EHP 14k",
+              "source_url": "https://poe.ninja/poe2/builds/conquerorsofwraeclast/character/SlickSlothh-0800/Slick_Sloth__",
+              "snapshot_date": "2026-12-16",
+              "exact_single_char_match": true,
+              "leader_sa_links": [
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Execute III",
+                "Rapid Attacks II"
+              ],
+              "leader_bon_links": [
+                "Close Combat II",
+                "Execute III",
+                "Magnified Area II",
+                "Momentum",
+                "Rapid Attacks II"
+              ],
+              "tested_sa_supports": [
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Execute II",
+                "Rapid Attacks II"
+              ],
+              "tested_bon_supports": [
+                "Magnified Area II",
+                "Close Combat II",
+                "Execute II",
+                "Momentum",
+                "Rapid Attacks II"
+              ],
+              "substitution_note": "Execute III (+30% more vs Low Life + 30% more while YOU are on Low Life via Coward's Legacy; absent from local poe2db_1.0) substituted with Execute II (+50% more vs Low-Life enemies <=35% HP ONLY, NEVER all fight).",
+              "unsupported_mechanics": [
+                "Acolyte of Chayula ascendancy (Withering Disintegration, Archon of Chayula, Herald of Chayula, Into the Breach)",
+                "Nightmare skill",
+                "Dominion anoint (Archon Buffs have no recovery period / 66% less effect)",
+                "Coward's Legacy belt (permanent player Low Life enabling Execute III's player-Low-Life 30% more all fight)",
+                "Execute III support gem (requires Coward's Legacy for unconditional player-Low-Life trigger; strictly worse than Execute II on Full-Life Invoker)",
+                "War Banner & Rare Wand weapon swap"
+              ],
+              "valid": true,
+              "adapted_suffix": "dual_leech_regen",
+              "passes_hard_acceptance": false,
+              "passes_whole_build_budget_gate": true,
+              "eligible_for_selection": false,
+              "rejection_reason": "oom",
+              "known_total_div": 555.2125,
+              "provisional_whole_build_ceiling_div": null,
+              "boss_dps": 3009318,
+              "clear_dps": 988888,
+              "clear_pack_ttk_s": 0.8,
+              "oom_events": 1919,
+              "score": -9091.857,
+              "score_delta": -9777.8934
+            },
+            {
+              "id": "public_leader_2_logigil_vorana_bon_exec2_sub",
+              "leader_character": "LogiGil_CHONK_WC",
+              "leader_class": "Acolyte of Chayula Lv92",
+              "leader_ranks": "SA #2 (409k displayed) & BoN #2 (512k displayed), EHP 7.4k",
+              "source_url": "https://poe.ninja/poe2/builds/conquerorsofwraeclast/character/LogiGil-3296/LogiGil_CHONK_WC",
+              "snapshot_date": "2026-12-16",
+              "exact_single_char_match": true,
+              "leader_sa_links": [
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Execute III",
+                "Rapid Attacks II"
+              ],
+              "leader_bon_links": [
+                "Close Combat II",
+                "Execute III",
+                "Momentum",
+                "Rapid Attacks II",
+                "Vorana's Siege"
+              ],
+              "tested_sa_supports": [
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Execute II",
+                "Rapid Attacks II"
+              ],
+              "tested_bon_supports": [
+                "Vorana's Siege",
+                "Close Combat II",
+                "Execute II",
+                "Momentum",
+                "Rapid Attacks II"
+              ],
+              "substitution_note": "Tests Leader #2's Vorana's Siege on Blade of Night (legal on Late/Chase, +17.53 Div Lineage cost) with honest Low-Life Execute II substitute for Coward's Legacy + Execute III.",
+              "unsupported_mechanics": [
+                "Acolyte of Chayula ascendancy (Withering Disintegration, Archon of Chayula, Herald of Chayula, Into the Breach)",
+                "Nightmare skill",
+                "Dominion anoint (Archon Buffs have no recovery period / 66% less effect)",
+                "Coward's Legacy belt + Execute III player-Low-Life synergy",
+                "Pale Sovereign's Demand unique & Jagged Edge Spirit skill"
+              ],
+              "valid": true,
+              "adapted_suffix": "dual_leech_regen",
+              "passes_hard_acceptance": false,
+              "passes_whole_build_budget_gate": true,
+              "eligible_for_selection": false,
+              "rejection_reason": "oom",
+              "known_total_div": 572.7392,
+              "provisional_whole_build_ceiling_div": null,
+              "boss_dps": 3009318,
+              "clear_dps": 988888,
+              "clear_pack_ttk_s": 0.8,
+              "oom_events": 1919,
+              "score": -9091.857,
+              "score_delta": -9777.8934
+            },
+            {
+              "id": "public_leader_3_baited_chayula_exact_links",
+              "leader_character": "BaitedToStartChayula",
+              "leader_class": "Acolyte of Chayula Lv94",
+              "leader_ranks": "SA #3 (395k displayed) & BoN #3 (464k displayed), EHP 27k",
+              "source_url": "https://poe.ninja/poe2/builds/conquerorsofwraeclast/character/Creato_R-4874/BaitedToStartChayula",
+              "snapshot_date": "2026-12-16",
+              "exact_single_char_match": true,
+              "leader_sa_links": [
+                "Chaos Attunement",
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Rapid Attacks II"
+              ],
+              "leader_bon_links": [
+                "Close Combat II",
+                "Efficiency II",
+                "Magnified Area II",
+                "Momentum",
+                "Rapid Attacks II"
+              ],
+              "tested_sa_supports": [
+                "Chaos Attunement",
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Rapid Attacks II"
+              ],
+              "tested_bon_supports": [
+                "Magnified Area II",
+                "Close Combat II",
+                "Efficiency II",
+                "Momentum",
+                "Rapid Attacks II"
+              ],
+              "substitution_note": "Exact 5-link SA + BoN support gems from BaitedToStartChayula (all 10 supports legal in PoE2 1.0 poe2db_1.0); Mageblood is supported on Chase while Chayula-specific uniques/ascendancy remain unsupported.",
+              "unsupported_mechanics": [
+                "Acolyte of Chayula ascendancy (Withering Disintegration, Archon of Chayula, Herald of Chayula, Into the Breach)",
+                "Nightmare skill",
+                "Dominion anoint (Archon Buffs have no recovery period / 66% less effect)",
+                "Beira's Anguish, Pale Sovereign's Demand, The Fall of the Axe uniques"
+              ],
+              "valid": true,
+              "adapted_suffix": "dual_leech_regen",
+              "passes_hard_acceptance": false,
+              "passes_whole_build_budget_gate": true,
+              "eligible_for_selection": false,
+              "rejection_reason": "oom",
+              "known_total_div": 555.2125,
+              "provisional_whole_build_ceiling_div": null,
+              "boss_dps": 2827775,
+              "clear_dps": 988888,
+              "clear_pack_ttk_s": 0.8,
+              "oom_events": 1905,
+              "score": -9027.873,
+              "score_delta": -9713.9094
+            },
+            {
+              "id": "public_leader_hybrid_invoker_eff2_conc_cresc2_rapid2",
+              "leader_character": "Invoker Hybrid (Leaders #1-#3 Crescendo II + Rapid Attacks II + Efficiency II)",
+              "leader_class": "Invoker",
+              "leader_ranks": "Invoker-legal sustain-adapted hybrid transferring Leaders #1-#3 SA Conc Area + Crescendo II + BoN split",
+              "source_url": "https://poe.ninja/poe2/builds/conquerorsofwraeclast/character/Creato_R-4874/BaitedToStartChayula",
+              "snapshot_date": "2026-12-16",
+              "exact_single_char_match": true,
+              "leader_sa_links": [
+                "Chaos Attunement",
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Rapid Attacks II"
+              ],
+              "leader_bon_links": [
+                "Close Combat II",
+                "Efficiency II",
+                "Magnified Area II",
+                "Momentum",
+                "Rapid Attacks II"
+              ],
+              "tested_sa_supports": [
+                "Efficiency II",
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Rapid Attacks II"
+              ],
+              "tested_bon_supports": [
+                "Magnified Area II",
+                "Close Combat II",
+                "Rapid Attacks II"
+              ],
+              "substitution_note": "Replaces Chaos Attunement/Execute III with Invoker Efficiency II for 0-OOM Pinnacle boss sustain.",
+              "unsupported_mechanics": [],
+              "valid": true,
+              "adapted_suffix": "dual_leech_regen",
+              "passes_hard_acceptance": false,
+              "passes_whole_build_budget_gate": true,
+              "eligible_for_selection": false,
+              "rejection_reason": "oom",
+              "known_total_div": 554.3506,
+              "provisional_whole_build_ceiling_div": null,
+              "boss_dps": 3812418,
+              "clear_dps": 988888,
+              "clear_pack_ttk_s": 0.8,
+              "oom_events": 3500,
+              "score": -16973.8818,
+              "score_delta": -17659.9182
+            },
+            {
+              "id": "public_leader_hybrid_invoker_eff2_conc_ea2_exec2",
+              "leader_character": "Invoker Hybrid (Leaders #1-#2 Execute II Low-Life + Elemental Armament II + Efficiency II)",
+              "leader_class": "Invoker",
+              "leader_ranks": "Invoker-legal hybrid testing honest Low-Life Execute II (<=35% HP only) + SA Conc Area + BoN split",
+              "source_url": "https://poe.ninja/poe2/builds/conquerorsofwraeclast/character/SlickSlothh-0800/Slick_Sloth__",
+              "snapshot_date": "2026-12-16",
+              "exact_single_char_match": true,
+              "leader_sa_links": [
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Execute III",
+                "Rapid Attacks II"
+              ],
+              "leader_bon_links": [
+                "Close Combat II",
+                "Execute III",
+                "Magnified Area II",
+                "Momentum",
+                "Rapid Attacks II"
+              ],
+              "tested_sa_supports": [
+                "Efficiency II",
+                "Close Combat II",
+                "Concentrated Area",
+                "Execute II",
+                "Rigwald's Ferocity"
+              ],
+              "tested_bon_supports": [
+                "Magnified Area II",
+                "Close Combat II",
+                "Rapid Attacks II"
+              ],
+              "substitution_note": "Honest Low-Life Execute II (<=35% boss HP only, 1.132x effective TTK mult, NOT active all fight).",
+              "unsupported_mechanics": [],
+              "valid": true,
+              "adapted_suffix": "balanced",
+              "passes_hard_acceptance": true,
+              "passes_whole_build_budget_gate": true,
+              "eligible_for_selection": true,
+              "rejection_reason": null,
+              "known_total_div": 577.8973,
+              "provisional_whole_build_ceiling_div": null,
+              "boss_dps": 10311573,
+              "clear_dps": 1045315,
+              "clear_pack_ttk_s": 0.757,
+              "oom_events": 0,
+              "score": 677.3488,
+              "score_delta": -8.6876
+            },
+            {
+              "id": "public_leader_hybrid_invoker_vorana_bon",
+              "leader_character": "Invoker Hybrid (Leader #2 Vorana's Siege on BoN + Winner SA Conc Area)",
+              "leader_class": "Invoker",
+              "leader_ranks": "Invoker-legal hybrid transferring LogiGil_CHONK_WC's Vorana's Siege onto Blade of Night",
+              "source_url": "https://poe.ninja/poe2/builds/conquerorsofwraeclast/character/LogiGil-3296/LogiGil_CHONK_WC",
+              "snapshot_date": "2026-12-16",
+              "exact_single_char_match": true,
+              "leader_sa_links": [
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Execute III",
+                "Rapid Attacks II"
+              ],
+              "leader_bon_links": [
+                "Close Combat II",
+                "Execute III",
+                "Momentum",
+                "Rapid Attacks II",
+                "Vorana's Siege"
+              ],
+              "tested_sa_supports": [
+                "Efficiency II",
+                "Close Combat II",
+                "Concentrated Area",
+                "Elemental Armament II",
+                "Rigwald's Ferocity"
+              ],
+              "tested_bon_supports": [
+                "Vorana's Siege",
+                "Rapid Attacks II"
+              ],
+              "substitution_note": "Transfers Vorana's Siege (+35% inc AoE Lineage support, +17.53 Div) to Blade of Night.",
+              "unsupported_mechanics": [],
+              "valid": true,
+              "adapted_suffix": "balanced",
+              "passes_hard_acceptance": true,
+              "passes_whole_build_budget_gate": true,
+              "eligible_for_selection": true,
+              "rejection_reason": null,
+              "known_total_div": 595.3999,
+              "provisional_whole_build_ceiling_div": null,
+              "boss_dps": 11256534,
+              "clear_dps": 1045315,
+              "clear_pack_ttk_s": 0.757,
+              "oom_events": 0,
+              "score": 686.0364,
+              "score_delta": 0.0
+            }
+          ],
           "evaluated_candidates_count": 59,
           "eligible_candidates_count": 44,
           "rejected_diagnostics": {
@@ -27241,7 +27903,7 @@
               }
             ]
           },
-          "methodology_note": "Evaluated strictly on frozen travel_map under the unified 10-enemy Pack-TTK capped-HP clear simulator (dense/standard/spread geometry, earned per-target Grasp overlap, delayed living-target Shade echoes, no post-kill sustain/procs), sweeping Q0 & Q20 Blade of Night with expanded legal supports and ranking all budget-legal options fairly before selection."
+          "methodology_note": "Evaluated strictly on frozen travel_map under the unified 10-enemy Pack-TTK capped-HP clear simulator (dense/standard/spread geometry, earned per-target Grasp overlap, delayed living-target Shade echoes, no post-kill sustain/procs), sweeping Q0 & Q20 Blade of Night with expanded legal supports plus Dec 16 verified public #1-#3 SA+BoN leader links/hybrids and ranking all budget-legal options fairly before selection."
         },
         "whole_build_budget_audit": {
           "tier": "chase",

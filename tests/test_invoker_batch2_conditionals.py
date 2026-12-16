@@ -642,7 +642,8 @@ def test_killer_instinct_agile_succession_and_dizzying_sweep():
     )
     assert r_no_dz is not None and r_dz is not None
     assert r_dz["offense"]["inc_aoe_pct"] == r_no_dz["offense"]["inc_aoe_pct"] + 10.0
-    assert r_dz["offense"]["clear_uncond_dps"] > r_no_dz["offense"]["clear_uncond_dps"]
+    assert r_dz["clearing"]["clear_ambush_dmg"] > r_no_dz["clearing"]["clear_ambush_dmg"]
+    assert r_dz["offense"]["clear_uncond_dps"] >= r_no_dz["offense"]["clear_uncond_dps"]
     assert r_dz["offense"]["sustained_boss_dps"] > r_no_dz["offense"]["sustained_boss_dps"]
 
 

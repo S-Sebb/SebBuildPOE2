@@ -1529,10 +1529,12 @@ def optimize_invoker_jewels(
                 "family_best_preview": family_best_preview,
             }
 
-    if best_out is None:
-        if passes_hard_acceptance(base_res, t) and not req_disc:
+    if passes_hard_acceptance(base_res, t) and not req_disc:
+        base_rank = (1, float(baseline_score))
+        if best_out is None or base_rank > best_out["_rank"]:
             je_b = base_res["jewel_eval"]
-            return {
+            best_out = {
+                "_rank": base_rank,
                 "tier": t,
                 "winning_loadout": list(base_rares),
                 "serialized_loadout": [v7sim.serialize_jewel(j) for j in base_rares],
@@ -1545,6 +1547,8 @@ def optimize_invoker_jewels(
                 "per_jewel_prices": list(je_b["per_jewel_prices"]),
                 "family_best_preview": family_best_preview,
             }
+
+    if best_out is None:
         raise RuntimeError(f"No legal jewel loadout passed hard acceptance for {tier} ({vk}/{spk})")
     if best_out["_rank"][0] == 0:
         raise RuntimeError(f"No legal jewel loadout passed hard acceptance for {tier} ({vk}/{spk})")
@@ -6050,6 +6054,284 @@ def evaluate_stage_clear_architecture_comparison(
     )
     best_alt_unbud_row = _reuse_or_materialize(alt_unbud_fast[0] if alt_unbud_fast else None)
 
+    # Concrete verified Dec 16 poe.ninja Conquerors of Wraeclast public SA + BoN #1-3 leader comparisons & legal Invoker hybrids
+    # (exact1=True single-character matches; unsupported Chayula/Coward's Legacy/Execute III mechanics explicitly labeled
+    # and NEVER assumed active all fight — Execute II uses exact Low-Life <=35% HP TTK weighting on Invoker!).
+    _chayula_common_unsup = [
+        "Acolyte of Chayula ascendancy (Withering Disintegration, Archon of Chayula, Herald of Chayula, Into the Breach)",
+        "Nightmare skill",
+        "Dominion anoint (Archon Buffs have no recovery period / 66% less effect)",
+    ]
+    leader_specs: list[dict] = [
+        {
+            "id": "public_leader_1_slick_sloth_exact_exec2_sub",
+            "leader_character": "Slick_Sloth__",
+            "leader_class": "Acolyte of Chayula Lv92",
+            "leader_ranks": "SA #1 (420k displayed) & BoN #1 (548k displayed), EHP 14k",
+            "source_url": "https://poe.ninja/poe2/builds/conquerorsofwraeclast/character/SlickSlothh-0800/Slick_Sloth__",
+            "snapshot_date": "2026-12-16",
+            "exact_single_char_match": True,
+            "leader_sa_links": [
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Execute III",
+                "Rapid Attacks II",
+            ],
+            "leader_bon_links": ["Close Combat II", "Execute III", "Magnified Area II", "Momentum", "Rapid Attacks II"],
+            "tested_sa_supports": [
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Execute II",
+                "Rapid Attacks II",
+            ],
+            "tested_bon_supports": (
+                ["Magnified Area II", "Close Combat II", "Execute II", "Momentum", "Rapid Attacks II"][:max_bon_sups]
+            ),
+            "substitution_note": (
+                "Execute III (+30% more vs Low Life + 30% more while YOU are on Low Life via Coward's Legacy; absent from "
+                "local poe2db_1.0) substituted with Execute II (+50% more vs Low-Life enemies <=35% HP ONLY, NEVER all fight)."
+            ),
+            "unsupported_mechanics": [
+                *_chayula_common_unsup,
+                "Coward's Legacy belt (permanent player Low Life enabling Execute III's player-Low-Life 30% more all fight)",
+                "Execute III support gem (requires Coward's Legacy for unconditional player-Low-Life trigger; strictly worse than Execute II on Full-Life Invoker)",
+                "War Banner & Rare Wand weapon swap",
+            ],
+        },
+        {
+            "id": "public_leader_2_logigil_vorana_bon_exec2_sub",
+            "leader_character": "LogiGil_CHONK_WC",
+            "leader_class": "Acolyte of Chayula Lv92",
+            "leader_ranks": "SA #2 (409k displayed) & BoN #2 (512k displayed), EHP 7.4k",
+            "source_url": "https://poe.ninja/poe2/builds/conquerorsofwraeclast/character/LogiGil-3296/LogiGil_CHONK_WC",
+            "snapshot_date": "2026-12-16",
+            "exact_single_char_match": True,
+            "leader_sa_links": [
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Execute III",
+                "Rapid Attacks II",
+            ],
+            "leader_bon_links": ["Close Combat II", "Execute III", "Momentum", "Rapid Attacks II", "Vorana's Siege"],
+            "tested_sa_supports": [
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Execute II",
+                "Rapid Attacks II",
+            ],
+            "tested_bon_supports": (
+                ["Vorana's Siege", "Close Combat II", "Execute II", "Momentum", "Rapid Attacks II"][:max_bon_sups]
+            ),
+            "substitution_note": (
+                "Tests Leader #2's Vorana's Siege on Blade of Night (legal on Late/Chase, +17.53 Div Lineage cost) with "
+                "honest Low-Life Execute II substitute for Coward's Legacy + Execute III."
+            ),
+            "unsupported_mechanics": [
+                *_chayula_common_unsup,
+                "Coward's Legacy belt + Execute III player-Low-Life synergy",
+                "Pale Sovereign's Demand unique & Jagged Edge Spirit skill",
+            ],
+        },
+        {
+            "id": "public_leader_3_baited_chayula_exact_links",
+            "leader_character": "BaitedToStartChayula",
+            "leader_class": "Acolyte of Chayula Lv94",
+            "leader_ranks": "SA #3 (395k displayed) & BoN #3 (464k displayed), EHP 27k",
+            "source_url": "https://poe.ninja/poe2/builds/conquerorsofwraeclast/character/Creato_R-4874/BaitedToStartChayula",
+            "snapshot_date": "2026-12-16",
+            "exact_single_char_match": True,
+            "leader_sa_links": [
+                "Chaos Attunement",
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Rapid Attacks II",
+            ],
+            "leader_bon_links": [
+                "Close Combat II",
+                "Efficiency II",
+                "Magnified Area II",
+                "Momentum",
+                "Rapid Attacks II",
+            ],
+            "tested_sa_supports": [
+                "Chaos Attunement",
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Rapid Attacks II",
+            ],
+            "tested_bon_supports": (
+                ["Magnified Area II", "Close Combat II", "Efficiency II", "Momentum", "Rapid Attacks II"][:max_bon_sups]
+            ),
+            "substitution_note": (
+                "Exact 5-link SA + BoN support gems from BaitedToStartChayula (all 10 supports legal in PoE2 1.0 poe2db_1.0); "
+                "Mageblood is supported on Chase while Chayula-specific uniques/ascendancy remain unsupported."
+            ),
+            "unsupported_mechanics": [
+                *_chayula_common_unsup,
+                "Beira's Anguish, Pale Sovereign's Demand, The Fall of the Axe uniques",
+            ],
+        },
+        {
+            "id": "public_leader_hybrid_invoker_eff2_conc_cresc2_rapid2",
+            "leader_character": "Invoker Hybrid (Leaders #1-#3 Crescendo II + Rapid Attacks II + Efficiency II)",
+            "leader_class": "Invoker",
+            "leader_ranks": "Invoker-legal sustain-adapted hybrid transferring Leaders #1-#3 SA Conc Area + Crescendo II + BoN split",
+            "source_url": "https://poe.ninja/poe2/builds/conquerorsofwraeclast/character/Creato_R-4874/BaitedToStartChayula",
+            "snapshot_date": "2026-12-16",
+            "exact_single_char_match": True,
+            "leader_sa_links": [
+                "Chaos Attunement",
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Rapid Attacks II",
+            ],
+            "leader_bon_links": [
+                "Close Combat II",
+                "Efficiency II",
+                "Magnified Area II",
+                "Momentum",
+                "Rapid Attacks II",
+            ],
+            "tested_sa_supports": [
+                "Efficiency II",
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Rapid Attacks II",
+            ],
+            "tested_bon_supports": ["Magnified Area II", "Close Combat II", "Rapid Attacks II"][:max_bon_sups],
+            "substitution_note": "Replaces Chaos Attunement/Execute III with Invoker Efficiency II for 0-OOM Pinnacle boss sustain.",
+            "unsupported_mechanics": [],
+        },
+        {
+            "id": "public_leader_hybrid_invoker_eff2_conc_ea2_exec2",
+            "leader_character": "Invoker Hybrid (Leaders #1-#2 Execute II Low-Life + Elemental Armament II + Efficiency II)",
+            "leader_class": "Invoker",
+            "leader_ranks": "Invoker-legal hybrid testing honest Low-Life Execute II (<=35% HP only) + SA Conc Area + BoN split",
+            "source_url": "https://poe.ninja/poe2/builds/conquerorsofwraeclast/character/SlickSlothh-0800/Slick_Sloth__",
+            "snapshot_date": "2026-12-16",
+            "exact_single_char_match": True,
+            "leader_sa_links": [
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Execute III",
+                "Rapid Attacks II",
+            ],
+            "leader_bon_links": ["Close Combat II", "Execute III", "Magnified Area II", "Momentum", "Rapid Attacks II"],
+            "tested_sa_supports": (
+                ["Efficiency II", "Close Combat II", "Concentrated Area", "Execute II", "Rigwald's Ferocity"]
+                if t == "chase"
+                else ["Efficiency II", "Close Combat II", "Concentrated Area", "Elemental Armament II", "Execute II"]
+            ),
+            "tested_bon_supports": ["Magnified Area II", "Close Combat II", "Rapid Attacks II"][:max_bon_sups],
+            "substitution_note": "Honest Low-Life Execute II (<=35% boss HP only, 1.132x effective TTK mult, NOT active all fight).",
+            "unsupported_mechanics": [],
+        },
+        {
+            "id": "public_leader_hybrid_invoker_vorana_bon",
+            "leader_character": "Invoker Hybrid (Leader #2 Vorana's Siege on BoN + Winner SA Conc Area)",
+            "leader_class": "Invoker",
+            "leader_ranks": "Invoker-legal hybrid transferring LogiGil_CHONK_WC's Vorana's Siege onto Blade of Night",
+            "source_url": "https://poe.ninja/poe2/builds/conquerorsofwraeclast/character/LogiGil-3296/LogiGil_CHONK_WC",
+            "snapshot_date": "2026-12-16",
+            "exact_single_char_match": True,
+            "leader_sa_links": [
+                "Close Combat II",
+                "Concentrated Area",
+                "Crescendo II",
+                "Execute III",
+                "Rapid Attacks II",
+            ],
+            "leader_bon_links": ["Close Combat II", "Execute III", "Momentum", "Rapid Attacks II", "Vorana's Siege"],
+            "tested_sa_supports": list(sa_conc_cands[0]) if sa_conc_cands else list(win_sups),
+            "tested_bon_supports": (
+                ["Vorana's Siege", "Rapid Attacks II"]
+                if t == "chase"
+                else ["Vorana's Siege", "Close Combat II", "Rapid Attacks II"][:max_bon_sups]
+            ),
+            "substitution_note": "Transfers Vorana's Siege (+35% inc AoE Lineage support, +17.53 Div) to Blade of Night.",
+            "unsupported_mechanics": [],
+        },
+    ]
+    public_leader_rows: list[dict] = []
+    if t in ("late", "chase"):
+        for lspec in leader_specs:
+            l_sa = list(lspec["tested_sa_supports"])
+            l_bon = list(lspec["tested_bon_supports"])
+            if t == "late" and any(s == "Rigwald's Ferocity" for s in l_sa):
+                continue
+            best_l_r: tuple[tuple[int, float], str, dict] | None = None
+            for gp_l in gp_scan_bon:
+                rf_l = v7sim.eval_v7_build(
+                    nodes,
+                    **{**base_kw, "detailed": False, "gear_suffix_profile": gp_l},
+                    travel_map=eff_tmap,
+                    sa_supports_override=l_sa,
+                    clear_skill_mode="blade_of_night",
+                    bon_supports_override=l_bon,
+                    bon_quality=0,
+                )
+                if rf_l is None:
+                    continue
+                rk_l = (1 if passes_hard_acceptance(rf_l, t) else 0, float(rf_l["score"]))
+                if best_l_r is None or rk_l > best_l_r[0]:
+                    best_l_r = (rk_l, gp_l, rf_l)
+            if best_l_r is None:
+                public_leader_rows.append(
+                    {
+                        **lspec,
+                        "valid": False,
+                        "passes_hard_acceptance": False,
+                        "passes_whole_build_budget_gate": False,
+                        "eligible_for_selection": False,
+                        "rejection_reason": "none_attr_or_legality_on_frozen_tmap",
+                        "score_delta": None,
+                    }
+                )
+                continue
+            _, chosen_gp_l, _ = best_l_r
+            row_l = _materialize_detailed_row(
+                {
+                    "label": lspec["id"],
+                    "mode": "blade_of_night",
+                    "sa_sups": l_sa,
+                    "bon_sups": l_bon,
+                    "bon_q": 0,
+                    "gp": chosen_gp_l,
+                }
+            )
+            public_leader_rows.append(
+                {
+                    **lspec,
+                    "valid": True,
+                    "adapted_suffix": row_l["adapted_suffix"],
+                    "passes_hard_acceptance": row_l["passes_hard_acceptance"],
+                    "passes_whole_build_budget_gate": row_l["passes_whole_build_budget_gate"],
+                    "eligible_for_selection": row_l["eligible_for_selection"],
+                    "rejection_reason": row_l["rejection_reason"],
+                    "known_total_div": row_l["known_total_div"],
+                    "provisional_whole_build_ceiling_div": row_l["provisional_whole_build_ceiling_div"],
+                    "boss_dps": row_l["boss_dps"],
+                    "clear_dps": row_l["clear_dps"],
+                    "clear_pack_ttk_s": row_l["clear_pack_ttk_s"],
+                    "oom_events": row_l["oom_events"],
+                    "score": row_l["score"],
+                    "score_delta": row_l["score_delta"],
+                }
+            )
+            if row_l.get("eligible_for_selection") and (
+                best_elig_row is None or float(row_l["score"]) > float(best_elig_row["score"])
+            ):
+                best_elig_row = row_l
+
     def_boss = r_def.get("bossing") or {}
     return {
         "winner_score": win_score,
@@ -6071,6 +6353,7 @@ def evaluate_stage_clear_architecture_comparison(
         "best_eligible_overall": best_elig_row,
         "best_affordable_alternative": best_alt_elig_row,
         "best_unbudgeted_alternative": best_alt_unbud_row,
+        "public_leader_hybrid_comparisons": public_leader_rows,
         "evaluated_candidates_count": len(all_fast),
         "eligible_candidates_count": len(eligible_fast),
         "rejected_diagnostics": {
@@ -6080,8 +6363,8 @@ def evaluate_stage_clear_architecture_comparison(
         "methodology_note": (
             "Evaluated strictly on frozen travel_map under the unified 10-enemy Pack-TTK capped-HP clear simulator "
             "(dense/standard/spread geometry, earned per-target Grasp overlap, delayed living-target Shade echoes, "
-            "no post-kill sustain/procs), sweeping Q0 & Q20 Blade of Night with expanded legal supports and ranking "
-            "all budget-legal options fairly before selection."
+            "no post-kill sustain/procs), sweeping Q0 & Q20 Blade of Night with expanded legal supports plus Dec 16 "
+            "verified public #1-#3 SA+BoN leader links/hybrids and ranking all budget-legal options fairly before selection."
         ),
     }
 

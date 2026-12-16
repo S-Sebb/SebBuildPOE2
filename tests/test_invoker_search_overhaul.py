@@ -2131,7 +2131,14 @@ def test_r1_complete_gameplay_dedup_phase_c_diversity_and_default_incumbent_rete
     doc = json.loads(P.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
     late = dict(doc["late"])
     late_diff_rune = dict(late, rune_profile="budget_ele" if late.get("rune_profile") != "budget_ele" else "default")
-    late_diff_mode = dict(late, clear_skill_mode="blade_of_night", bon_supports=["Magnified Area II"], bon_quality=0)
+    alt_mode = "shadow_assault" if late.get("clear_skill_mode") == "blade_of_night" else "blade_of_night"
+    late_diff_mode = dict(
+        late,
+        clear_skill_mode=alt_mode,
+        bon_supports_override=["Magnified Area II"] if alt_mode == "blade_of_night" else None,
+        bon_supports=["Magnified Area II"] if alt_mode == "blade_of_night" else [],
+        bon_quality=0,
+    )
     k0 = opt._endgame_loadout_dedup_key(late, "late")
     k1 = opt._endgame_loadout_dedup_key(late_diff_rune, "late")
     k2 = opt._endgame_loadout_dedup_key(late_diff_mode, "late")
@@ -2165,3 +2172,44 @@ def test_r1_complete_gameplay_dedup_phase_c_diversity_and_default_incumbent_rete
     assert any(r["cfg"]["asc_key"] == "asc_b" for r in picked)
     assert any(r["n_sockets"] == 2 for r in picked)
     assert any(r["total_price_div"] == 2.5 for r in picked)
+
+
+def test_r1_public_leader_sa_bon_hybrids_and_execute_honesty():
+    """Verify Dec 16 public #1-#3 SA+BoN leader comparisons, explicit unsupported labels, and honest Low-Life Execute."""
+    import json
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
+    for tk in ("late", "chase"):
+        ca = doc["search_evidence"][tk]["clear_architecture_comparison"]
+        rows = ca.get("public_leader_hybrid_comparisons") or []
+        chars = {r["leader_character"] for r in rows}
+        assert {"Slick_Sloth__", "LogiGil_CHONK_WC", "BaitedToStartChayula"} <= chars
+        for r in rows:
+            if r["leader_character"] in ("Slick_Sloth__", "LogiGil_CHONK_WC"):
+                unsup_txt = " ".join(r.get("unsupported_mechanics") or ())
+                assert "Coward's Legacy" in unsup_txt and "Execute III" in unsup_txt
+            if r.get("eligible_for_selection"):
+                assert float(r["score_delta"]) <= 0.001, (
+                    f"{tk} public leader hybrid {r['id']} beat published winner by {r['score_delta']}"
+                )
+
+    # Execute II MUST NOT be credited as +50% all-fight (exact <=35% HP Low-Life TTK mult is ~1.132x, strictly < 1.25x)
+    late = dict(doc["late"])
+    base_sups = ["Efficiency II", "Close Combat II", "Concentrated Area", "Elemental Armament II"]
+    r_4 = opt._eval_endgame_record_on_tmap(
+        dict(late, sa_supports_override=base_sups, supports_list=base_sups),
+        "late",
+        travel_map=late.get("travel_map"),
+        detailed=True,
+    )
+    r_exec2 = opt._eval_endgame_record_on_tmap(
+        dict(late, sa_supports_override=[*base_sups, "Execute II"], supports_list=[*base_sups, "Execute II"]),
+        "late",
+        travel_map=late.get("travel_map"),
+        detailed=True,
+    )
+    assert r_4 is not None and r_exec2 is not None
+    ratio = float(r_exec2["offense"]["sustained_boss_dps"]) / max(1.0, float(r_4["offense"]["sustained_boss_dps"]))
+    assert 1.05 < ratio < 1.25, (
+        f"Execute II boss DPS ratio {ratio:.3f} must reflect <=35% Low-Life window, not +50% all fight!"
+    )
