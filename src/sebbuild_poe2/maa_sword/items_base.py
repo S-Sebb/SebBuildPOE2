@@ -233,6 +233,199 @@ BASES: dict[str, BaseItemDef] = {
         base_aps=1.20,
         implicit_lines=("Grants Skill: Parry",),
     ),
+    # Verified Priority-1 GGPK PoE2 1.0 Campaign Armour & Armour/Evasion Bases (`Data/Bases/{body,helmet,gloves,boots}.lua`)
+    "Iron Cuirass": BaseItemDef("Iron Cuirass", "Body Armours", 11, req_str=21, base_armour=115.0, base_ms_pen=-5.0),
+    "Steel Plate": BaseItemDef("Steel Plate", "Body Armours", 27, req_str=45, base_armour=228.0, base_ms_pen=-5.0),
+    "Vaal Cuirass": BaseItemDef("Vaal Cuirass", "Body Armours", 37, req_str=60, base_armour=298.0, base_ms_pen=-5.0),
+    "Colosseum Plate": BaseItemDef(
+        "Colosseum Plate", "Body Armours", 54, req_str=86, base_armour=418.0, base_ms_pen=-5.0
+    ),
+    "Champion Cuirass": BaseItemDef(
+        "Champion Cuirass", "Body Armours", 58, req_str=92, base_armour=446.0, base_ms_pen=-5.0
+    ),
+    "Glorious Plate": BaseItemDef(
+        "Glorious Plate", "Body Armours", 61, req_str=113, base_armour=467.0, base_ms_pen=-5.0
+    ),
+    "Rogue Armour": BaseItemDef(
+        "Rogue Armour",
+        "Body Armours",
+        11,
+        req_str=13,
+        req_dex=13,
+        base_armour=63.0,
+        base_evasion=53.0,
+        base_ms_pen=-4.0,
+    ),
+    "Cloaked Mail": BaseItemDef(
+        "Cloaked Mail",
+        "Body Armours",
+        26,
+        req_str=25,
+        req_dex=25,
+        base_armour=121.0,
+        base_evasion=107.0,
+        base_ms_pen=-4.0,
+    ),
+    "Scale Mail": BaseItemDef(
+        "Scale Mail",
+        "Body Armours",
+        37,
+        req_str=34,
+        req_dex=34,
+        base_armour=164.0,
+        base_evasion=147.0,
+        base_ms_pen=-4.0,
+    ),
+    "Lamellar Mail": BaseItemDef(
+        "Lamellar Mail",
+        "Body Armours",
+        54,
+        req_str=48,
+        req_dex=48,
+        base_armour=230.0,
+        base_evasion=208.0,
+        base_ms_pen=-4.0,
+    ),
+    "Gladiator Armour": BaseItemDef(
+        "Gladiator Armour",
+        "Body Armours",
+        58,
+        req_str=51,
+        req_dex=51,
+        base_armour=245.0,
+        base_evasion=223.0,
+        base_ms_pen=-4.0,
+    ),
+    "Heroic Armour": BaseItemDef(
+        "Heroic Armour",
+        "Body Armours",
+        61,
+        req_str=62,
+        req_dex=62,
+        base_armour=257.0,
+        base_evasion=234.0,
+        base_ms_pen=-4.0,
+    ),
+    "Soldier Greathelm": BaseItemDef("Soldier Greathelm", "Helmets", 12, req_str=19, base_armour=80.0),
+    "Spired Greathelm": BaseItemDef("Spired Greathelm", "Helmets", 27, req_str=40, base_armour=149.0),
+    "Warrior Greathelm": BaseItemDef("Warrior Greathelm", "Helmets", 36, req_str=52, base_armour=191.0),
+    "Sentinel Greathelm": BaseItemDef("Sentinel Greathelm", "Helmets", 54, req_str=77, base_armour=274.0),
+    "Goliath Greathelm": BaseItemDef("Goliath Greathelm", "Helmets", 58, req_str=82, base_armour=293.0),
+    "Guardian Greathelm": BaseItemDef("Guardian Greathelm", "Helmets", 61, req_str=86, base_armour=306.0),
+    "Guarded Helm": BaseItemDef(
+        "Guarded Helm", "Helmets", 11, req_str=11, req_dex=11, base_armour=42.0, base_evasion=34.0
+    ),
+    "Cowled Helm": BaseItemDef(
+        "Cowled Helm", "Helmets", 26, req_str=22, req_dex=22, base_armour=80.0, base_evasion=70.0
+    ),
+    "Shielded Helm": BaseItemDef(
+        "Shielded Helm", "Helmets", 33, req_str=27, req_dex=27, base_armour=97.0, base_evasion=87.0
+    ),
+    "Decorated Helm": BaseItemDef(
+        "Decorated Helm", "Helmets", 54, req_str=42, req_dex=42, base_armour=151.0, base_evasion=137.0
+    ),
+    "Gallant Helm": BaseItemDef(
+        "Gallant Helm", "Helmets", 61, req_str=48, req_dex=48, base_armour=169.0, base_evasion=153.0
+    ),
+    "Riveted Mitts": BaseItemDef("Riveted Mitts", "Gloves", 11, req_str=16, base_armour=38.0),
+    "Bolstered Mitts": BaseItemDef("Bolstered Mitts", "Gloves", 27, req_str=35, base_armour=75.0),
+    "Moulded Mitts": BaseItemDef("Moulded Mitts", "Gloves", 33, req_str=42, base_armour=89.0),
+    "Titan Mitts": BaseItemDef("Titan Mitts", "Gloves", 54, req_str=67, base_armour=137.0),
+    "Destroyer Mitts": BaseItemDef("Destroyer Mitts", "Gloves", 61, req_str=76, base_armour=153.0),
+    "Ringmail Gauntlets": BaseItemDef(
+        "Ringmail Gauntlets", "Gloves", 6, req_str=6, req_dex=6, base_armour=14.0, base_evasion=11.0
+    ),
+    "Layered Gauntlets": BaseItemDef(
+        "Layered Gauntlets", "Gloves", 16, req_str=13, req_dex=13, base_armour=27.0, base_evasion=23.0
+    ),
+    "Doubled Gauntlets": BaseItemDef(
+        "Doubled Gauntlets", "Gloves", 33, req_str=24, req_dex=24, base_armour=49.0, base_evasion=43.0
+    ),
+    "Burnished Gauntlets": BaseItemDef(
+        "Burnished Gauntlets", "Gloves", 54, req_str=37, req_dex=37, base_armour=75.0, base_evasion=68.0
+    ),
+    "Ornate Gauntlets": BaseItemDef(
+        "Ornate Gauntlets", "Gloves", 61, req_str=42, req_dex=42, base_armour=84.0, base_evasion=77.0
+    ),
+    "Iron Greaves": BaseItemDef("Iron Greaves", "Boots", 11, req_str=17, base_armour=57.0),
+    "Trimmed Greaves": BaseItemDef("Trimmed Greaves", "Boots", 27, req_str=38, base_armour=112.0),
+    "Stone Greaves": BaseItemDef("Stone Greaves", "Boots", 33, req_str=45, base_armour=133.0),
+    "Monument Greaves": BaseItemDef("Monument Greaves", "Boots", 54, req_str=72, base_armour=206.0),
+    "Totemic Greaves": BaseItemDef("Totemic Greaves", "Boots", 61, req_str=81, base_armour=230.0),
+    "Mail Sabatons": BaseItemDef(
+        "Mail Sabatons", "Boots", 6, req_str=7, req_dex=7, base_armour=22.0, base_evasion=17.0
+    ),
+    "Braced Sabatons": BaseItemDef(
+        "Braced Sabatons", "Boots", 16, req_str=14, req_dex=14, base_armour=41.0, base_evasion=35.0
+    ),
+    "Stacked Sabatons": BaseItemDef(
+        "Stacked Sabatons", "Boots", 33, req_str=26, req_dex=26, base_armour=73.0, base_evasion=65.0
+    ),
+    "Flexile Sabatons": BaseItemDef(
+        "Flexile Sabatons", "Boots", 54, req_str=40, req_dex=40, base_armour=113.0, base_evasion=102.0
+    ),
+    "Bold Sabatons": BaseItemDef(
+        "Bold Sabatons", "Boots", 61, req_str=45, req_dex=45, base_armour=126.0, base_evasion=115.0
+    ),
+    # Verified Priority-1 GGPK PoE2 1.0 Campaign Rings, Amulets & Belts (`Data/Bases/{ring,amulet,belt}.lua`)
+    "Iron Ring": BaseItemDef(
+        "Iron Ring",
+        "Rings",
+        1,
+        implicit_lines=("Adds 1 to 4 Physical Damage to Attacks",),
+        implicit_effects={"flat_phys_min": 1.0, "flat_phys_max": 4.0, "glob_phys_min": 1.0, "glob_phys_max": 4.0},
+    ),
+    "Ruby Ring": BaseItemDef(
+        "Ruby Ring", "Rings", 8, implicit_lines=("+25% to Fire Resistance",), implicit_effects={"fire_res": 25.0}
+    ),
+    "Sapphire Ring": BaseItemDef(
+        "Sapphire Ring", "Rings", 12, implicit_lines=("+25% to Cold Resistance",), implicit_effects={"cold_res": 25.0}
+    ),
+    "Topaz Ring": BaseItemDef(
+        "Topaz Ring",
+        "Rings",
+        16,
+        implicit_lines=("+25% to Lightning Resistance",),
+        implicit_effects={"light_res": 25.0},
+    ),
+    "Azure Amulet": BaseItemDef(
+        "Azure Amulet",
+        "Amulets",
+        1,
+        implicit_lines=("25% increased Mana Regeneration Rate",),
+        implicit_effects={"inc_mana_regen": 25.0},
+    ),
+    "Jade Amulet": BaseItemDef(
+        "Jade Amulet", "Amulets", 8, implicit_lines=("+13 to Dexterity",), implicit_effects={"dex": 13.0}
+    ),
+    "Bloodstone Amulet": BaseItemDef(
+        "Bloodstone Amulet",
+        "Amulets",
+        18,
+        implicit_lines=("+35 to maximum Life",),
+        implicit_effects={"flat_life": 35.0},
+    ),
+    "Rawhide Belt": BaseItemDef(
+        "Rawhide Belt",
+        "Belts",
+        1,
+        implicit_lines=("Has 1 Charm Slot", "35% increased Life Recovery from Flasks"),
+        implicit_effects={"inc_flask_life_recovery_rate": 35.0},
+    ),
+    "Linen Belt": BaseItemDef(
+        "Linen Belt",
+        "Belts",
+        1,
+        implicit_lines=("Has 1 Charm Slot", "35% increased Mana Recovery from Flasks"),
+        implicit_effects={"inc_flask_mana_recovery_rate": 35.0},
+    ),
+    "Plate Belt": BaseItemDef(
+        "Plate Belt",
+        "Belts",
+        24,
+        implicit_lines=("Has 1 Charm Slot", "+160 to Armour"),
+        implicit_effects={"global_flat_ar": 160.0},
+    ),
 }
 AUGMENTS = im.AUGMENTS
 load_mod_table = im.load_mod_table
@@ -322,6 +515,12 @@ def _parse_single_line_into_effects(
     if m := re.fullmatch(r"Gain (\d+)% of damage as Fire damage per 1% Chance to Block", s):
         glob["chernobog_extra_fire_per_block"] = float(m.group(1))
         return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Mana Recovery from Flasks", s):
+        glob["inc_flask_mana_recovery_rate"] = glob.get("inc_flask_mana_recovery_rate", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Life Recovery from Flasks", s):
+        glob["inc_flask_life_recovery_rate"] = glob.get("inc_flask_life_recovery_rate", 0.0) + float(m.group(1))
+        return
     if m := re.fullmatch(r"\+(\d+) to Level of all Skills", s):
         glob["all_skill_lv"] = glob.get("all_skill_lv", 0.0) + float(m.group(1))
         return
@@ -394,7 +593,11 @@ _DEFAULT_LINE_PARSER = _parse_single_line_into_effects
 
 def finalize_item(item: LiteralItem, *, req_lv_override: int | None = None) -> LiteralItem:
     """Finalize via `core.item_model.finalize_item`, preserving custom parser extensions & MAA-local bases."""
-    if _parse_single_line_into_effects is _DEFAULT_LINE_PARSER and item.base_name in im.BASES:
+    if (
+        _parse_single_line_into_effects is _DEFAULT_LINE_PARSER
+        and item.base_name in im.BASES
+        and im.BASES[item.base_name] == BASES.get(item.base_name)
+    ):
         # Fast path: handle MAA-only unique lines not in core.item_model.parse_mod_line cleanly.
         try:
             return im.finalize_item(item, req_lv_override=req_lv_override)
@@ -508,7 +711,11 @@ def build_rare(
     tier: str | None = None,
 ) -> LiteralItem:
     """Delegate rare item construction directly to `core.item_model.build_rare` (with optional `roll_policy` tier)."""
-    if _parse_single_line_into_effects is _DEFAULT_LINE_PARSER and base_name in im.BASES:
+    if (
+        _parse_single_line_into_effects is _DEFAULT_LINE_PARSER
+        and base_name in im.BASES
+        and im.BASES[base_name] == BASES.get(base_name)
+    ):
         return im.build_rare(
             slot,
             name,

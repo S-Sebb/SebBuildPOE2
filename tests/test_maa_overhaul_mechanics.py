@@ -392,27 +392,224 @@ def test_diverse_arch_candidates_and_variable_socket_discovery():
 
 
 def test_campaign_acts_1_to_6_individual_optimizer_invariants(maa_saved):
-    """Verify individual Acts 1-6 optimization obeys exact budgets, 0 respec, Act 1 0 sockets, and A6->E <= 10."""
+    """Verify individual Acts 1-6 optimization obeys exact budgets, 0 respec incl. travel flips, Act 1 0 sockets, and A6->E <= 10."""
+    from sebbuild_poe2.core import mechanics as M
     from sebbuild_poe2.maa_sword import campaign_opt as CO
     from sebbuild_poe2.maa_sword import optimizer as opt
 
     tg = E.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=list(opt._MAA_ASC_FULL_12), roots=["50986"])
     camp = CO.optimize_campaign_acts_1_to_6(maa_saved["early"], tg=tg)
     expected_budgets = {1: 19, 2: 36, 3: 56, 4: 70, 5: 80, 6: 89}
-    prev_set: set[str] = set()
+    prev_alloc: list[str] = []
+    prev_travel: dict[str, str] = {}
     for act_i in range(1, 7):
         ad = camp["acts"][f"act_{act_i}"]
         alloc = ad["alloc_nodes"]
+        tmap = ad["travel_allocs"]
         assert len(alloc) == expected_budgets[act_i]
-        assert prev_set.issubset(set(alloc)), f"Act {act_i} violated 0 campaign respec!"
+        if act_i > 1:
+            rep = M.measure_stage_respec(prev_alloc, alloc, prev_travel=prev_travel, next_travel=tmap)
+            assert rep.respec_points == 0, f"Act {act_i - 1}->{act_i} violated 0 respec/flips: {rep}"
         assert ad["weapon_base"] != "Greatsword"
+        assert ad["metrics"]["legal"] is True
         assert len(ad["evaluated_weapons"]) >= 2
-        assert len(ad["evaluated_skills"]) >= 2
+        assert len(ad["evaluated_gear_profiles"]) == 4
+        assert len(ad["evaluated_skills"]) >= 3
+        # Exact authoritative parity between winning metrics and evaluated_* tables on frozen monotonic travel!
+        obj = ad["metrics"]["objective"]
+        assert ad["evaluated_weapons"][0]["status"] == "selected" and ad["evaluated_weapons"][0]["objective"] == obj
+        assert (
+            ad["evaluated_gear_profiles"][0]["status"] == "selected"
+            and ad["evaluated_gear_profiles"][0]["objective"] == obj
+        )
+        assert ad["evaluated_skills"][0]["status"] == "selected" and ad["evaluated_skills"][0]["objective"] == obj
+        # Transparent encounter proxies persisted on every act!
+        px = ad["encounter_proxies"]
+        assert px["boss_duration_s"] == 25.0 and px["pack_duration_s"] == 20.0 and px["finite_boss_flask_uses"] == 7
         if act_i == 1:
             assert ad["jewel_decision"]["jewel_count"] == 0
-        prev_set = set(alloc)
+        prev_alloc = alloc
+        prev_travel = tmap
     assert camp["act6_to_early_node_removals"] <= 10
     assert len(camp["asc_order_evidence"]) >= 4
+
+
+def test_campaign_hard_rejections_spirit_attrs_self_equip_and_mana_timeline(maa_saved):
+    """Verify hard rejection (no soft penalties) on Spirit overcap, failed Mana timeline, attr gaps, and cyclic self-equip."""
+    from sebbuild_poe2.maa_sword import campaign_opt as CO
+    from sebbuild_poe2.maa_sword import optimizer as opt
+
+    # 1. Every campaign gear set across all 6 acts x all weapons x all 4 gear profiles is level-legal (`req_lv <= char_lv`).
+    for act_i in range(1, 7):
+        clv = CO.CAMPAIGN_STAGE_SPECS[act_i]["char_lv"]
+        for wb in CO.CAMPAIGN_STAGE_SPECS[act_i]["weapon_candidates"]:
+            for gp in CO.CAMPAIGN_STAGE_SPECS[act_i]["gear_profiles"]:
+                items = CO.build_campaign_gear_set(act_i, wb, gp)
+                assert len(items) == 9
+                for it in items:
+                    assert it.req_lv <= clv, f"Act {act_i} Lv{clv} illegal {it.slot} {it.base_name} req_lv={it.req_lv}"
+
+    tg = E.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=list(opt._MAA_ASC_FULL_12), roots=["50986"])
+    camp = CO.optimize_campaign_acts_1_to_6(maa_saved["early"], tg=tg)
+    act3 = camp["acts"]["act_3"]
+
+    # 2. Hard reject on Spirit overcap (Act 3 3x30=90 Spirit > 73 cap even with Solar Amulet).
+    a3_sk_by_id = {s["id"]: s for s in CO._campaign_skill_candidates(3)}
+    ev_sp = CO.evaluate_campaign_act(
+        3,
+        act3["alloc_nodes"],
+        act3["weapon_base"],
+        "hybrid_ev_spirit_offense",
+        a3_sk_by_id["a3_wc_hob_hoa_wb_solar"],
+        act3["asc_nodes"],
+        travel_map_override=act3["travel_allocs"],
+    )
+    assert not ev_sp["legal"] and ev_sp["rejected_reason"].startswith("spirit_overcap:")
+
+    # 3. Hard reject on failed Boss Mana timeline (Act 3 mana_regen profile without Mana Leech runs OOM after 7 flasks!).
+    # Solve travel for `str_armour_mana_regen` itself (no Solar Amulet All-Attr) so attr check passes and Mana timeline gate fires!
+    ev_oom = CO.evaluate_campaign_act(
+        3,
+        act3["alloc_nodes"],
+        act3["weapon_base"],
+        "str_armour_mana_regen",
+        a3_sk_by_id["a3_wc_cc1_eff_cyc_hob_wb"],
+        act3["asc_nodes"],
+        travel_map_override=None,
+    )
+    assert not ev_oom["legal"] and ev_oom["rejected_reason"].startswith("failed_boss_mana_cast")
+
+    # 4. Hard reject on attribute gap (forcing all travel nodes to Str fails Dex/Int reqs in Act 5).
+    act5 = camp["acts"]["act_5"]
+    a5_sk_by_id = {s["id"]: s for s in CO._campaign_skill_candidates(5)}
+    all_str_tmap = {n: "str" for n in act5["travel_allocs"]}
+    ev_attr = CO.evaluate_campaign_act(
+        5,
+        act5["alloc_nodes"],
+        act5["weapon_base"],
+        act5["gear_profile"],
+        a5_sk_by_id[act5["skill_setup"]["id"]],
+        act5["asc_nodes"],
+        travel_map_override=all_str_tmap,
+    )
+    assert not ev_attr["legal"] and "attr_gap:" in ev_attr["rejected_reason"]
+
+    # 5. Hard reject on cyclic gear self-equip (item requires Str that only exists while that item itself is equipped!).
+    cyc_item = IB.LiteralItem(
+        slot="Helm1",
+        rarity="Rare",
+        name="Cyclic Helm",
+        base_name="Warrior Greathelm",
+        ilvl=30,
+        quality=0,
+        affixes=[],
+        unique_lines=[],
+        augments=[],
+        computed_local={},
+        computed_global={"str": 30.0},
+        req_lv=25,
+        req_str=60,
+        req_dex=0,
+        req_int=0,
+    )
+    ok_se, reason_se = CO._check_campaign_self_equip([cyc_item], 40.0, 40.0, 20.0, weapon_attr_red_pct=0.0)
+    assert not ok_se and reason_se.startswith("self_equip_cycle:Helm1")
+
+
+def test_campaign_export_replay_all_6_acts_zero_flips_and_zh_tw(maa_saved):
+    """Verify full Acts 1-6 builder sync, exact exported PoB2 9-slot gear & GGPK flasks, 0 English leaks, and 0 flips."""
+    import re
+
+    from sebbuild_poe2.core import mechanics as M
+    from sebbuild_poe2.maa_sword import campaign_opt as CO
+    from sebbuild_poe2.maa_sword import optimizer as opt
+
+    tg = E.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=list(opt._MAA_ASC_FULL_12), roots=["50986"])
+    camp = CO.optimize_campaign_acts_1_to_6(maa_saved["early"], tg=tg)
+    synced = B.sync_endgame_with_monotonic_travel(
+        maa_saved["early"],
+        maa_saved["mid"],
+        maa_saved["late"],
+        maa_saved["chase"],
+        campaign_result=camp,
+    )
+    geom = B.je.get_default_geometry()
+    for snum in range(1, 7):
+        if snum > 1:
+            rep = M.measure_stage_respec(
+                synced["camp_trees"][snum - 1],
+                synced["camp_trees"][snum],
+                prev_travel=synced["travel_maps_by_stage"][snum - 1],
+                next_travel=synced["travel_maps_by_stage"][snum],
+            )
+            assert rep.respec_points == 0, f"Synced Act {snum - 1}->{snum} violated 0 respec/flips: {rep}"
+
+        act_d = synced["camp_acts_meta"][snum]
+        clv = act_d["char_lv"]
+        alloc_nodes = synced["camp_trees"][snum]
+        asc_nodes = list(act_d["asc_nodes"])
+        w_red = 50.0 if ("1718" in asc_nodes) else (20.0 if ("50042" in asc_nodes) else 0.0)
+        st_j_load, _, _ = synced["stage_jewel_extras"].get(snum, (None, None, None))
+        gear_list = list(act_d["gear_summary"]) + (
+            [B.v4.jewel_to_item_summary(jw, i + 1, geom) for i, jw in enumerate(st_j_load)] if st_j_load else []
+        )
+        gs_v, gd_v, gi_v = synced["gear_attrs"][snum]
+        tmap, ts, td, ti = B.eval_stage_attrs(
+            alloc_nodes, synced["travel_maps_by_stage"][snum], gs_v, gd_v, gi_v, jewel_loadout=st_j_load
+        )
+        sbar = B.stage_skill_bar(snum, None, campaign_stage=act_d)
+        eff_sp = synced["camp_spirit_caps"][snum]
+        B.assert_stage_legal(snum, sbar, clv, ts, td, ti, {1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 5}[snum], eff_sp)
+        B.assert_gear_attrs_legal(
+            snum, synced["camp_items_map"][snum], alloc_nodes, tmap, w_red, "Set II", jewel_loadout=st_j_load
+        )
+
+        # zh-TW rendered notes must have ZERO English leakage!
+        notes = B.stage_gear_notes(snum, gear_list)
+        for slot_d in notes:
+            clean = re.sub(r"<[^>]+>", "", slot_d.get("additional_text", ""))
+            assert not re.search(r"[A-Za-z]{3,}", clean), f"Act {snum} English leak in {slot_d['slot']}: {clean!r}"
+
+        # PoB2 export must contain all 9 real slots + exact GGPK Act flasks (+ Weapon 1 Swap in Acts 2-6)!
+        pob = B._make_pob_stage_spec(
+            snum=snum,
+            sname=f"Act {snum}",
+            clv=clv,
+            pts=act_d["passive_budget"],
+            alloc_nodes=alloc_nodes,
+            disc_list=[],
+            ws1_nodes=list(synced["ws1_by_stage"][snum]) if snum >= 2 else [],
+            ws2_nodes=list(synced["ws2_by_stage"][snum]) if snum >= 2 else [],
+            asc_nodes=asc_nodes,
+            ws1_tmap=tmap,
+            sbar=sbar,
+            attrs=(ts, td, ti),
+            gear_list=gear_list,
+            jewels=st_j_load or (),
+            include_flasks=True,
+            campaign_weapon_base=act_d["weapon_base"],
+            has_blood_magic=False,
+        )
+        expected_slots = {
+            "Weapon 1",
+            "Body Armour",
+            "Helmet",
+            "Gloves",
+            "Boots",
+            "Amulet",
+            "Ring 1",
+            "Ring 2",
+            "Belt",
+            "Flask 1",
+            "Flask 2",
+        }
+        if snum >= 2:
+            expected_slots.add("Weapon 1 Swap")
+        assert expected_slots.issubset(pob.items_by_slot.keys())
+        fl_act = CO.CAMPAIGN_FLASKS_BY_ACT[snum]
+        assert fl_act["life"]["name"] in pob.items_by_slot["Flask 1"]
+        assert fl_act["mana"]["name"] in pob.items_by_slot["Flask 2"]
+        assert act_d["weapon_base"] in pob.items_by_slot["Weapon 1"]
 
 
 def test_zh_tw_translations_cover_all_new_architecture_and_special_variant_lines():
