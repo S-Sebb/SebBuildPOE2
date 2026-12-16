@@ -5222,7 +5222,7 @@ def _optimize_tier_diverse_joint(
             res_sv["cyc_supports"] = list(bp_sv.cyc_supports or ())
             res_sv["icry_supports"] = list(bp_sv.icry_supports or ())
             res_sv["rd_supports"] = list(bp_sv.rd_supports or ())
-            res_sv["jewel_family_best_scores"] = {k: round(v, 5) for k, v in opt_j.family_best_scores.items()}
+            res_sv["jewel_family_best_scores"] = dict(opt_j.family_best_scores)
 
             row_p3 = _compact_eval_summary(res_sv, t, label=c_final.arch_id)
             row_p3["anoint"] = res_sv.get("anoint_name", "")
@@ -5462,34 +5462,38 @@ def main() -> None:
     prog_audit: dict[str, dict] = {}
     for a_prev in range(1, 6):
         a_next = a_prev + 1
+        ws1_p = synced["ws1_by_stage"].get(a_prev, ())
+        ws2_p = synced["ws2_by_stage"].get(a_prev, ())
+        ws1_n = synced["ws1_by_stage"].get(a_next, ())
+        ws2_n = synced["ws2_by_stage"].get(a_next, ())
         rep_c = B.measure_complete_stage_respec(
             synced["camp_trees"][a_prev],
             synced["camp_trees"][a_next],
-            prev_ws1=synced["ws1_by_stage"][a_prev],
-            next_ws1=synced["ws1_by_stage"][a_next],
+            prev_ws1=ws1_p,
+            next_ws1=ws1_n,
             prev_travel=tmaps[a_prev],
             next_travel=tmaps[a_next],
         )
         M.assert_stage_respec_legal(f"Act {a_prev} → Act {a_next}", rep_c)
         ws_aud = _audit_ws_reassignments(
             synced["camp_trees"][a_prev],
-            synced["ws1_by_stage"][a_prev],
-            synced["ws2_by_stage"][a_prev],
+            ws1_p,
+            ws2_p,
             synced["camp_trees"][a_next],
-            synced["ws1_by_stage"][a_next],
-            synced["ws2_by_stage"][a_next],
+            ws1_n,
+            ws2_n,
         )
         prog_audit[f"Act {a_prev} -> Act {a_next}"] = {
             "respec_points": rep_c.respec_points,
             "removed": len(rep_c.removed_nodes),
-            "travel_flips": len(rep_c.travel_attr_flips),
+            "travel_flips": len(rep_c.travel_flips),
             **ws_aud,
         }
 
     rep_a6_e = B.measure_complete_stage_respec(
         synced["camp_trees"][6],
         res_early["alloc_nodes"],
-        prev_ws1=synced["ws1_by_stage"][6],
+        prev_ws1=synced["ws1_by_stage"].get(6, ()),
         next_ws1=res_early["weapon_set_1_nodes"],
         next_disc=res_early.get("disconnected_nodes") or (),
         prev_travel=tmaps[6],
@@ -5499,11 +5503,11 @@ def main() -> None:
     prog_audit["Act 6 -> Early"] = {
         "respec_points": rep_a6_e.respec_points,
         "removed": len(rep_a6_e.removed_nodes),
-        "travel_flips": len(rep_a6_e.travel_attr_flips),
+        "travel_flips": len(rep_a6_e.travel_flips),
         **_audit_ws_reassignments(
             synced["camp_trees"][6],
-            synced["ws1_by_stage"][6],
-            synced["ws2_by_stage"][6],
+            synced["ws1_by_stage"].get(6, ()),
+            synced["ws2_by_stage"].get(6, ()),
             res_early["alloc_nodes"],
             res_early["weapon_set_1_nodes"],
             res_early["weapon_set_2_nodes"],
@@ -5524,7 +5528,7 @@ def main() -> None:
     prog_audit["Early -> Mid"] = {
         "respec_points": rep_e_m.respec_points,
         "removed": len(rep_e_m.removed_nodes),
-        "travel_flips": len(rep_e_m.travel_attr_flips),
+        "travel_flips": len(rep_e_m.travel_flips),
         **_audit_ws_reassignments(
             res_early["alloc_nodes"],
             res_early["weapon_set_1_nodes"],
