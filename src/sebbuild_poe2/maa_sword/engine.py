@@ -7858,13 +7858,34 @@ def simulate_v3_build_tier(
         # Pack footprint diameter ~4.0m + Cyclone radius (`clear_cyc_radius_m_sustained_proxy`)
         pack_contact_m = 4.0 + clear_cyc_radius_m_sustained_proxy
         contact_frac = 1.0 if continuous_combat else min(1.0, pack_contact_m / max(pack_contact_m, pack_spacing_m))
-        # Expected Rending Dash kill probability on a multi-mob pack (0.0 on lone tough rare!)
-        p_rd_kill_pack = (
-            0.0
-            if (rarity == "rare" or n_mobs <= 1)
-            else min(1.0, max(0.0, (u_rd_tot * clr_rage_more / max(1.0, _MOB_LIFE) - 0.35) / 0.65))
-            * (0.85 if overlap_mode == "pack" else 0.55)
-        )
+
+        # Expected Rending Dash kill/cull probability evaluated dynamically at ACTUAL current `rage_m`
+        # (`Rending_Dash.txt:95-137,550`, `Keywords.txt:214-217`):
+        # - Cold-start fresh pack (`is_cold_fresh=True`): targets are at 100% HP and Rage=0 -> Dash MUST kill
+        #   strictly with its own hit damage (`rd_dmg_now >= _MOB_LIFE`), zero assumed pre-damage!
+        # - Subsequent pack bridges (`is_cold_fresh=False`): explicit live cull/kill model on weakened living mobs
+        #   (`<=35%` Cull threshold OR Dash's own hit at current `rage_m`), gated by living overlap so mobs
+        #   already killed by Cyclone are NOT credited to Dash. Strictly 0.0 on lone tough rares!
+        def _rd_kill_prob_at(rage_cur: float, *, is_cold_fresh: bool) -> float:
+            if rarity == "rare" or n_mobs <= 1:
+                return 0.0
+            rg_now = 1.0 + M.effective_rage(rage_cur, rage_eff) / 100.0
+            rd_dmg_now = u_rd_tot * rg_now
+            pack_ov = 0.75 if overlap_mode == "pack" else 0.45
+            if is_cold_fresh:
+                # Fresh 100% HP Normal target: no pre-damage; Dash must kill with its own hit (with roll variance)
+                p_fresh = min(1.0, max(0.0, (rd_dmg_now / max(1.0, _MOB_LIFE) - 0.85) / 0.30))
+                return p_fresh * pack_ov
+            # Active pack bridge: Dash 1-shots full-HP targets OR culls/kills living targets damaged into (0, rd_lethal_hp]
+            rd_lethal_hp = min(_MOB_LIFE, max(0.35 * _MOB_LIFE, rd_dmg_now))
+            sp_dps_now = max(1.0, clr_hits_s * (u_spin_el_tot if clr_has_bereks else u_spin_noel_tot) * rg_now)
+            t_cyc_kill = _MOB_LIFE / sp_dps_now
+            living_ov = min(1.0, t_cyc_kill / max(0.25, clr_rd_atk_t + 0.20))
+            p_bridge = 1.0 if rd_dmg_now >= _MOB_LIFE else (rd_lethal_hp / max(1.0, _MOB_LIFE)) * living_ov
+            return p_bridge * pack_ov
+
+        eternal_mark_rem_hits = 0.0
+        eternal_mark_base_y = 0.0
 
         # Simulate chronologically up to `total_dur_s`
         step_guard = 0
@@ -7915,8 +7936,13 @@ def simulate_v3_build_tier(
                     rem_t = total_dur_s - t_s
                     if rem_t <= 1e-6:
                         break
-                elif has_rd_cr and p_rd_kill_pack > 0.25 and t_s >= next_rd_t - 1e-9 and rem_t > clr_rd_atk_t:
-                    # Earn Frenzy Charge via Rending Dash kill/cull through pack (NEVER triggers on lone tough rare!)
+                elif (
+                    has_rd_cr
+                    and (p_rd_now := _rd_kill_prob_at(rage_m, is_cold_fresh=(tot_spin_t <= 1e-9))) > 0.25
+                    and t_s >= next_rd_t - 1e-9
+                    and rem_t > clr_rd_atk_t
+                ):
+                    # Earn Frenzy Charge via Rending Dash's OWN kill/cull at actual current Rage (0.0 on lone tough rare!)
                     t_s += clr_rd_atk_t
                     tot_setup_t += clr_rd_atk_t
                     tot_cost += clr_rd_cost
@@ -7927,7 +7953,7 @@ def simulate_v3_build_tier(
                     rd_dmg_pack = u_rd_tot * rg_rd * min(n_mobs, 3)
                     tot_dmg += rd_dmg_pack
                     tot_phys_dmg += rd_dmg_pack * 0.85
-                    earned_rd = min(_MAX_FRENZY_CLR - frenzy, p_rd_kill_pack * (2.0 if overlap_mode == "pack" else 1.2))
+                    earned_rd = min(_MAX_FRENZY_CLR - frenzy, p_rd_now * (2.0 if overlap_mode == "pack" else 1.2))
                     frenzy = min(_MAX_FRENZY_CLR, frenzy + earned_rd)
                     tot_charges_earned += earned_rd
                     continue
@@ -7954,26 +7980,41 @@ def simulate_v3_build_tier(
                     cyc_chan_t += dt_crit
                     if clr_rage_gain_per_icd > 0.0:
                         rage_m = min(float(max_rage_clear), rage_m + clr_rage_gain_per_icd * (dt_crit / 0.50))
-                    # Rarity-exact yield (`Snipers_Mark.txt:98-106`)
+                    # Rarity-exact yield (`Snipers_Mark.txt:98-106`) strictly bounded by ACTUAL elapsed hits by `t_s`!
+                    # Never credit future hits beyond `dt_crit`; if Eternal Mark persists (50% chance) on a tough
+                    # surviving target, remaining Mark hits are resolved causally ONLY in subsequent spin slices!
                     hits_crit_win = max(1.0, clr_hits_s * dt_crit)
-                    p_crit_hit = 1.0 - (1.0 - min(0.99, clr_crit_per_hit)) ** hits_crit_win
-                    # On normal packs, mob might die before crit if 1-shot; cap hits by hits-to-kill!
+                    p_c_sm = min(0.99, clr_crit_per_hit)
                     mob_hits_to_kill = max(1.0, (_MOB_LIFE * (18.0 if rarity == "rare" else 1.5)) / max(1.0, sp_h_pre))
-                    p_crit_before_die = 1.0 - (1.0 - min(0.99, clr_crit_per_hit)) ** min(
-                        hits_crit_win + 1.0, mob_hits_to_kill
-                    )
+                    actual_hits_elapsed = min(hits_crit_win, mob_hits_to_kill)
+                    p_1c_elapsed = 1.0 - (1.0 - p_c_sm) ** actual_hits_elapsed
                     base_y = 2.0 if rarity == "rare" else 1.0
-                    if smark_has_eternal and mob_hits_to_kill >= 2.0:
-                        p_2c = (
-                            1.0
-                            - (1.0 - min(0.99, clr_crit_per_hit)) ** mob_hits_to_kill
-                            - mob_hits_to_kill
-                            * min(0.99, clr_crit_per_hit)
-                            * (1.0 - min(0.99, clr_crit_per_hit)) ** max(0.0, mob_hits_to_kill - 1.0)
+                    if smark_has_eternal and actual_hits_elapsed >= 2.0:
+                        p_2c_elapsed = max(
+                            0.0,
+                            min(
+                                1.0,
+                                1.0
+                                - (1.0 - p_c_sm) ** actual_hits_elapsed
+                                - actual_hits_elapsed * p_c_sm * (1.0 - p_c_sm) ** max(0.0, actual_hits_elapsed - 1.0),
+                            ),
                         )
-                        y_sm = base_y * p_crit_before_die + base_y * max(0.0, min(1.0, p_2c))
+                        y_sm = base_y * p_1c_elapsed + 0.50 * base_y * p_2c_elapsed
+                        # Remaining target lifetime carries any un-triggered persistent Eternal Mark into next spin slice
+                        eternal_mark_rem_hits = (
+                            max(0.0, mob_hits_to_kill - actual_hits_elapsed) * (1.0 - p_2c_elapsed)
+                            if rarity == "rare"
+                            else 0.0
+                        )
+                        eternal_mark_base_y = base_y
                     else:
-                        y_sm = base_y * min(p_crit_hit, p_crit_before_die)
+                        y_sm = base_y * p_1c_elapsed
+                        eternal_mark_rem_hits = (
+                            max(0.0, mob_hits_to_kill - actual_hits_elapsed)
+                            if (smark_has_eternal and rarity == "rare")
+                            else 0.0
+                        )
+                        eternal_mark_base_y = base_y
                     earned_sm = min(_MAX_FRENZY_CLR - frenzy, y_sm)
                     frenzy = min(_MAX_FRENZY_CLR, frenzy + earned_sm)
                     tot_charges_earned += earned_sm
@@ -7989,7 +8030,7 @@ def simulate_v3_build_tier(
                 next_gen_t = total_dur_s
                 if has_smark_cr:
                     next_gen_t = min(next_gen_t, max(t_s + 0.5, next_smark_t))
-                if has_rd_cr and p_rd_kill_pack > 0.25:
+                if has_rd_cr and _rd_kill_prob_at(rage_m, is_cold_fresh=(tot_spin_t <= 1e-9)) > 0.25:
                     next_gen_t = min(next_gen_t, max(t_s + 0.5, next_rd_t))
                 if has_cf_cr:
                     next_gen_t = min(next_gen_t, max(t_s + 0.5, next_cf_t))
@@ -8111,6 +8152,16 @@ def simulate_v3_build_tier(
             cyc_chan_t += dt_sl
             rage_m = rage_end
 
+            # Causal Eternal Mark persistent 2nd-crit earning ONLY after subsequent spin hits actually elapse!
+            if eternal_mark_rem_hits > 0.5 and dt_sl > 0.0:
+                slice_hits_em = min(eternal_mark_rem_hits, clr_hits_s * dt_sl)
+                p_c_em = min(0.99, clr_crit_per_hit)
+                p_trig_em = 1.0 - (1.0 - p_c_em) ** slice_hits_em
+                earned_em = min(_MAX_FRENZY_CLR - frenzy, 0.50 * eternal_mark_base_y * p_trig_em)
+                frenzy = min(_MAX_FRENZY_CLR, frenzy + earned_em)
+                tot_charges_earned += earned_em
+                eternal_mark_rem_hits = 0.0
+
             # Passive Combat Frenzy trigger (6.1-6.4s ICD)
             if has_cf_cr and t_s >= next_cf_t - 1e-9:
                 cf_icd = 6.4 if tier_norm == "early" else (6.2 if tier_norm == "mid" else 6.1)
@@ -8118,13 +8169,14 @@ def simulate_v3_build_tier(
                 tot_charges_earned += 1.10
                 next_cf_t = t_s + cf_icd
 
-            # After a 6s spin finishes across packs, if Rending Dash is used to bridge packs (only on multi-mob packs!)
+            # After a 6s spin finishes across packs, if Rending Dash bridges packs at ACTUAL current Rage (multi-mob only!)
+            p_rd_bridge_now = _rd_kill_prob_at(rage_m, is_cold_fresh=False) if has_rd_cr else 0.0
             if (
                 has_rd_cr
                 and want_stance
                 and (not continuous_combat)
                 and frenzy < 1.0 - 1e-9
-                and p_rd_kill_pack > 0.25
+                and p_rd_bridge_now > 0.25
                 and t_s >= next_rd_t - 1e-9
                 and (total_dur_s - t_s) > clr_rd_atk_t
             ):
@@ -8134,7 +8186,7 @@ def simulate_v3_build_tier(
                 next_rd_t = t_s + clr_rd_cd
                 rd_combat_presses += 1
                 cyc_chan_t = 0.0
-                earned_rd2 = min(_MAX_FRENZY_CLR - frenzy, p_rd_kill_pack * (2.0 if overlap_mode == "pack" else 1.2))
+                earned_rd2 = min(_MAX_FRENZY_CLR - frenzy, p_rd_bridge_now * (2.0 if overlap_mode == "pack" else 1.2))
                 frenzy = min(_MAX_FRENZY_CLR, frenzy + earned_rd2)
                 tot_charges_earned += earned_rd2
 

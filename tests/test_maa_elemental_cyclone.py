@@ -744,3 +744,158 @@ def test_saved_xml_matches_results_campaign_travel_and_caps_campaign_jewel_ilvl(
                 assert int(m.group(1)) <= clv, (
                     f"Act {act_i} (Lv{clv}) XML slot {sl.attrib.get('name')} has illegal Item Level {m.group(1)}:\n{txt}"
                 )
+
+
+def test_r1_campaign_zero_start_rage_rending_dash_zero_cull_tireless_and_ws_both_parity():
+    """PR #37 R1 regression tests:
+    1. Zero-source campaign Rage stays strictly 0.0 (never unconditional 0.75*max), while Raging Cry / Rage I-III earn timed Rage.
+    2. Rending Dash zero-cull returns 0.0 charges when Dash cannot kill and living target never reaches <=35% cull range.
+    3. Tireless enforces 120% cost multiplier (`Tireless.txt:70-71,121-127`).
+    4. Campaign Acts 2-6 bind mapping Bloodied Blade/Sand Scour/Sniper's Mark to BOTH weapon sets, Act 1 guide omits
+       unsimulated Bloodied Blade/Shock opener, and path_comparison matches final settled acts metrics verbatim.
+    """
+    import xml.etree.ElementTree as ET
+
+    from sebbuild_poe2.maa_sword import campaign_opt as CO
+
+    # 1. Tireless 120% cost multiplier & Rage I/II/III rage_on_hit values
+    assert CO._support_multipliers(("Tireless",), is_boss=True)["cost_m"] == pytest.approx(1.20)
+    assert CO._support_multipliers(("Rage I",), is_boss=True)["rage_on_hit"] == pytest.approx(3.0)
+    assert CO._support_multipliers(("Rage II",), is_boss=True)["rage_on_hit"] == pytest.approx(5.0)
+    assert CO._support_multipliers(("Rage III",), is_boss=True)["rage_on_hit"] == pytest.approx(5.0)
+
+    # 2. Rending Dash zero-cull: tough living target never reaches <=35% cull range within 6s -> strictly 0.0 charges!
+    st_zero_cull = CO._compute_campaign_stance_clear_model(
+        active_stance="blood",
+        has_rd_dash=True,
+        has_smark=False,
+        has_eternal_mark=False,
+        has_perp_charge=False,
+        unenh_pack_dps=500.0,
+        mob_hp=100000.0,
+        mobs_in_rad=6.0,
+        rate_c=4.0,
+        hc_clr=0.95,
+        p_crit_c=0.10,
+        w_aps=1.3,
+        eff_as_c=1.2,
+        cyc_blood_pct=150.0,
+        cyc_sand_pct=80.0,
+        rd_hit_post=800.0,
+        rd_cd_s=4.5,
+    )
+    assert st_zero_cull["rd_charges_6s"] == 0.0
+    assert st_zero_cull["exp_rd_kills_per_cast"] == 0.0
+    assert st_zero_cull["up_stance"] == 0.0
+
+    # 3. Zero-source Rage on Act 3 stays strictly 0.0; adding Raging Cry earns positive timed Rage & higher boss DPS!
+    saved = json.loads(_P.MAA_RESULTS_JSON.read_text(encoding="utf-8"))
+    act3 = saved["campaign_stages"]["acts"]["act_3"]
+    sk3_base = act3["skill_setup"]
+    sk_no_rage = {
+        "id": "test_a3_no_rage",
+        "main_boss": (sk3_base["main_boss"][0], tuple(s for s in sk3_base["main_boss"][1] if not s.startswith("Rage"))),
+        "main_clear": (
+            sk3_base["main_clear"][0],
+            tuple(("Efficiency I" if s.startswith("Rage") else s) for s in sk3_base["main_clear"][1]),
+        ),
+        "dash": (sk3_base["dash"][0], tuple(sk3_base["dash"][1])),
+        "buffs": [
+            (
+                b[0],
+                tuple(("Efficiency I" if s == "Raging Cry" else s) for s in b[1]),
+            )
+            for b in sk3_base["buffs"]
+        ],
+    }
+    sk_with_rcry = dict(
+        sk_no_rage,
+        id="test_a3_rcry",
+        buffs=[
+            (
+                b[0],
+                (
+                    tuple(("Raging Cry" if s == "Efficiency I" else s) for s in b[1])
+                    if b[0] == "Infernal Cry"
+                    else tuple(b[1])
+                ),
+            )
+            for b in sk_no_rage["buffs"]
+        ],
+    )
+    a3_jwls = B.build_campaign_jewels(3, act3["alloc_nodes"])
+    ev_no_r = CO.evaluate_campaign_act(
+        3,
+        act3["alloc_nodes"],
+        act3["weapon_base"],
+        act3["gear_profile"],
+        sk_no_rage,
+        act3["asc_nodes"],
+        travel_map_override=act3["travel_allocs"],
+        jewel_loadout=a3_jwls,
+    )
+    ev_rcry = CO.evaluate_campaign_act(
+        3,
+        act3["alloc_nodes"],
+        act3["weapon_base"],
+        act3["gear_profile"],
+        sk_with_rcry,
+        act3["asc_nodes"],
+        travel_map_override=act3["travel_allocs"],
+        jewel_loadout=a3_jwls,
+    )
+    assert ev_no_r["legal"] is True and ev_no_r["avg_rage_boss_25s"] == 0.0 and ev_no_r["avg_rage_clear"] == 0.0
+    assert ev_rcry["legal"] is True and ev_rcry["avg_rage_boss_25s"] > 5.0
+    assert ev_rcry["boss_dps"] > ev_no_r["boss_dps"]
+
+    # 4. Campaign Acts 2-6 XML binds mapping Bloodied Blade/Sand Scour/Sniper's Mark to BOTH weapon sets!
+    xml_path = _P.MAA_BUILD_ROOT / "pob2" / "master_at_arms_sword_10stage.xml"
+    root = ET.fromstring(xml_path.read_text(encoding="utf-8"))
+    skill_sets = root.findall("./Skills/SkillSet")
+    for act_i in range(2, 7):
+        sks_xml = skill_sets[act_i - 1].findall("Skill")
+        has_cyc_xml = any(g.attrib.get("nameSpec") == "Cyclone" for sk in sks_xml for g in sk.findall("Gem"))
+        if not has_cyc_xml:
+            continue
+        for sk in sks_xml:
+            names = {g.attrib.get("nameSpec") for g in sk.findall("Gem")}
+            if names & {"Bloodied Blade", "Sand Scour", "Sniper's Mark"}:
+                assert sk.attrib.get("set1") == "true" and sk.attrib.get("set2") == "true", (
+                    f"Act {act_i} mapping skill {names} not bound to BOTH weapon sets: {sk.attrib}"
+                )
+
+    # 5. Act 1 guide must match simulated timeline (no unsimulated Bloodied Blade opener or free Charged Slash Shock!)
+    a1_doc = json.loads((_P.MAA_STAGES_DIR / "Master_at_Arms_Sword_Act_1.build").read_text(encoding="utf-8"))
+    a1_desc = str(a1_doc.get("description") or "")
+    assert "上感電" not in a1_desc and "按住浴血之刃" not in a1_desc
+
+    # 6. Selected path in path_comparison matches final settled acts metrics & progression_audit verbatim!
+    sel_pc = next(pc for pc in saved["campaign_stages"]["path_comparison"] if pc.get("selected"))
+    assert sel_pc["act6_to_early_respec_actual"] == saved["progression_audit"]["Act 6 → Early"]["respec_points"]
+    assert (
+        sel_pc["act6_to_early_combined"] == saved["progression_audit"]["Act 6 → Early"]["combined_changed_nodes_count"]
+    )
+    for act_i in range(1, 7):
+        m = saved["campaign_stages"]["acts"][f"act_{act_i}"]["metrics"]
+        pa = sel_pc["per_act"][f"act_{act_i}"]
+        assert pa["life"] == m["life"]
+        assert pa["objective"] == m["objective"]
+        assert pa["boss_dps"] == m["boss_dps"]
+        assert pa["clear_dps"] == m["clear_dps"]
+        assert m["boss_timeline_60s_stress"]["mana_ok"] is True and m["boss_timeline_60s_stress"]["life_ok"] is True
+        assert m["boss_timeline_120s_stress"]["mana_ok"] is True and m["boss_timeline_120s_stress"]["life_ok"] is True
+
+    # 7. Endgame R1: Early cold-start fresh pack (0 Rage, 100% HP mob > un-raged Dash hit) MUST open with Sniper's Mark
+    #    (zero free Dash kills on cold fresh pack!), Late frontier evidence matches saved Late life (3134),
+    #    and persisted PoB2 EHP gates BOTH WS2 Worldcutter AND WS1 Cyclone bound to the exact same XML hash!
+    e_rep, _e_bp, _e_its, _e_jwls, _e_disc = O._replay_tier("early", saved["early"])
+    e_cold = e_rep["clearing"]["map_scenarios"]["cold_start_pack1"]
+    assert e_cold["smark_casts"] >= 1, f"Early cold_start_pack1 skipped Sniper's Mark opener: {e_cold}"
+    assert e_cold["stance_entries"] >= 1, f"Early cold_start_pack1 failed to enter stance: {e_cold}"
+    l_se = saved["late"]["search_evidence"]
+    assert l_se["low_button_playstyle_comparison"]["chosen_summary"]["life"] == saved["late"]["defenses"]["life"]
+    assert l_se["cyclone_aoe_dps_frontier"]["chosen_widest_high_dmg"]["life"] == saved["late"]["defenses"]["life"]
+    pob_v = saved["pob2_verified_ehp"]
+    assert pob_v["late"] >= 12000.0 and pob_v["late_ws1_cyclone"] >= 12000.0
+    assert pob_v["chase"] > 15000.0 and pob_v["chase_ws1_cyclone"] > 15000.0
+    assert pob_v["gameplay_sha256"] == B.canonical_pob_gameplay_sha256(xml_path.read_text(encoding="utf-8"))

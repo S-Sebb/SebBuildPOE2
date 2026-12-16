@@ -5830,8 +5830,20 @@ def _compact_eval_summary(res: dict | None, tier: str, *, label: str, err: str =
         sd = res["offense"]["sustain_detail"]
         if not sd.get("clear_sustain_ok", True):
             rej = f"clear_sustain_fail(cost={sd.get('clear_cost_s', 0):.1f},rec={sd.get('clear_rec_s', 0):.1f})"
+        elif "min_life_pct" in sd:
+            rec_l = float(sd.get("avg_regen_s", 0.0)) + float(sd.get("avg_eff_leech_s", 0.0))
+            rej = (
+                f"life_sustain_fail(min_life={float(sd.get('min_life_pct', 0.0)):.1f}%,"
+                f"end_life={float(sd.get('end_life_pct', 0.0)):.1f}%,"
+                f"cost={float(sd.get('realized_cost_s', 0.0)):.1f},rec={rec_l:.1f})"
+            )
         else:
-            rej = f"sustain_fail(net_life={sd.get('net_life_sustain', 0):.1f})"
+            rec_m = float(sd.get("avg_eff_m_regen_s", 0.0)) + float(sd.get("avg_eff_m_leech_s", 0.0))
+            rej = (
+                f"mana_sustain_fail(oom={int(sd.get('oom_events', 0))},"
+                f"min_mana={float(sd.get('min_mana_pct', 0.0)):.1f}%,"
+                f"cost={float(sd.get('realized_cost_s', 0.0)):.1f},rec={rec_m:.1f})"
+            )
     elif not fl_ok:
         fl = MAA_SURVIVABILITY_FLOORS[tier]
         rej = (
@@ -7549,7 +7561,7 @@ def _optimize_tier_diverse_joint(
             "Clear DPS models Level 82 clear monster Armour=5375 and Evasion=941 (`core.mechanics.monster_stats(82, profile='clear')`). Herald of Ash explosion receives conservative 0% clear credit (`Herald_of_Ash.txt:51-64`); Herald of Blood uses trigger-based Blood Loss only.",
             "Total full-build market budget is unverified: base rare items and Chase Mageblood exact roll (`Diamond, Diamond, Jade, Bismuth` 4-flask belt) have no live or snapshot market price evidence in `data/poe2db_1.0/` and make no verified affordability claim; verified market prices apply strictly to audited special variants from `special_variant_market_2026-12-16.json` and jewel price caps.",
             "Berek's Grip (`ModItemExclusive.lua:2044`) permanently counts Wind Skills as if on Shocked Ground, making every Cyclone hit Lightning and eligible to apply Shock; PoB2 v0.26.0 does not parse this mod (raw PoB2 DPS omits it), and `bossing.no_shock_sensitivity` explicitly reports the Shock-disabled sensitivity.",
-            "Blade Conduit Lv9 (`Blade_Conduit.txt:41-61`) creates a 3m Shocked Ground patch (4.0s base) with no documented retention after leaving ground; main map clear benchmarks (`clear_dps`) use ordinary 1-button unenhanced spin outside ground (`clear_dps_no_bc_1btn`), while stationary/moving overlap (`clear_dps_bc_on_ground`, `clear_dps_bc_moving`) and consecutive-pack sustain are reported separately, and boss Cyclone hits check elemental state per hit against `bc_ground_windows`.",
+            "Map clear (`clear_dps`) models actual earned-charge stance Cyclone (`Bloodied Blade` / `Sand Scour` 6s stance via `Sniper's Mark` crit and/or `Rending Dash` living-target kills/culls at actual Rage, starting from 0 charges & 0 Rage across cold-start, multi-pack, sparse, and tough-rare scenarios) competing directly against the 0-setup 1-button baseline (`clear_dps_no_bc_1btn`) and Blade Conduit Lv9 (`Blade_Conduit.txt:41-61`, 3m Shocked Ground with stationary/moving overlap reported separately); boss Cyclone hits check elemental state per hit against `bc_ground_windows`.",
             "Mobility Support (`sup_dex.lua:3108-3137`) is verified in GGPK as having 0% cost multiplier (1.0x) and -25% final movement speed penalty while performing action.",
         ],
     }
