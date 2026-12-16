@@ -3997,44 +3997,180 @@ def _compact_eval_summary(res: dict | None, tier: str, *, label: str, err: str =
     }
 
 
-# Special-variant IDs whose core mechanics are fully simulated in `maa_sword/engine.py`
-# (damage, gem-level cost scaling, leech, spirit, max res, additional PDR, Soul Tether ES drain vs replaced,
-# Life Regen -> ES, weapon Q/AS/Phys/extra socket, gloves +Melee). Any variant NOT in this set is NEVER ranked
-# as simulated and is explicitly reported in `unsupported_mechanics` (never conflated with `unpriced_what_if`!).
-_MAA_SIMULATED_SPECIAL_VARIANT_PREFIXES: tuple[str, ...] = (
-    "hinekora_",
-    "soul_tether_cult_",
-    "blood_price_",
-    "cloak_of_flame_",
-    "rare_gloves_",
-    "rare_2h_sword_",
-    "rare_amulet_",
-    "rare_ring_",
-    "rare_helm_",
-    "rare_body_",
+# Exact set of PoE2 1.0 effect keys ACTUALLY consumed by `maa_sword/engine.py` + `items_base.py`.
+# Audited directly via `core.special_variants.audit_variant_sim_support(...)` against finalized items
+# so NO variant with unmodeled retained, removed, or gained mechanics is EVER ranked as simulated or promoted!
+#
+# Deliberately EXCLUDED (honestly classified into `unsupported_mechanics` even when `priced_verified`):
+# - `random_charge_on_max_rage_cd`, `lose_all_rage_at_max`, `rage_on_hit` (Hateforge Glory/AS 46.5d)
+# - `adorned_corrupted_magic_jewel_eff_pct`, `adorned_corrupted_rare_jewel_eff_pct` (The Adorned 100d)
+# - `cannot_be_light_stunned_deflected`, `deflection_dmg_prevented_pct`, `inc_deflection_while_moving` (Atziri's Step 45d/80d)
+# - `granted_skill_*`, `vaal_pact`, `phys_blood_loss_pct` (Atziri's Acuity, Agnar 6d)
+# - `corrupted_gem_lv`, `corrupted_gem_mana_to_life_pct`, `soul_core_also_helmet`, `soul_core_effect_pct` (Atziri's Splendour)
+# - `boss_soul_eater`, `soul_eater`, `life_regen_overflow`, `tailwind_on_stealth` (Zerphi's Serape)
+# - `max_endurance_charges` (Mageblood Endurance), `sacrificed_explicit_affix`, `sanctified_scaled_affixes`
+MAA_SUPPORTED_SIM_EFFECTS: frozenset[str] = frozenset(
+    {
+        "str",
+        "dex",
+        "int",
+        "all_attr",
+        "flat_life",
+        "inc_life",
+        "global_flat_es",
+        "flat_es",
+        "flat_mana",
+        "flat_acc",
+        "global_flat_ev",
+        "global_flat_ar",
+        "inc_ar",
+        "inc_ev",
+        "fire_res",
+        "cold_res",
+        "light_res",
+        "chaos_res",
+        "max_fire_res",
+        "max_cold_res",
+        "max_light_res",
+        "max_chaos_res",
+        "phys_taken_as_fire",
+        "phys_dr_pct",
+        "blood_magic",
+        "blood_price_pct",
+        "boss_life_reserved_pct",
+        "phys_life_leech",
+        "phys_mana_leech",
+        "inc_life_leeched",
+        "inc_mana_leeched",
+        "life_regen_flat",
+        "inc_life_recovery_rate",
+        "inc_flask_life_recovery_rate",
+        "inc_flask_mana_recovery_rate",
+        "mana_regen_pct",
+        "inc_mana_regen",
+        "soul_tether",
+        "es_degen_pct_per_sec",
+        "es_degen_pct",
+        "inc_es_recovery_rate",
+        "life_regen_to_es",
+        "spirit",
+        "inc_as",
+        "inc_skill_speed",
+        "inc_crit",
+        "inc_crit_dmg",
+        "inc_ms",
+        "all_gem_lv",
+        "melee_gem_lv",
+        "inevitable_attack_crits",
+        "cannot_be_blinded",
+        "ev_to_deflection_pct",
+        "local_pdps",
+        "local_aps",
+        "local_aps_pct",
+        "local_phys_pct",
+        "local_crit_chance",
+        "local_armour",
+        "local_evasion",
+        "local_es",
+        "local_armour_defences",
+        "local_ev_flat",
+        "instant_flask_recovery_pct",
+    }
 )
-_MAA_UNSUPPORTED_SPECIAL_VARIANT_NOTES: dict[str, str] = {
-    "hateforge_cult_25as_no_rage_loss": "Hateforge Vaal skill cost / Rage-on-Glory mechanics are not modeled in MAA simulator.",
-    "hateforge_cult_glory_rage_no_rage_loss": "Hateforge Glory-per-Rage and Vaal skill interaction are not modeled in MAA simulator.",
-    "atziris_acuity_cult_pct_life": "Vaal Pact instant-leech / no-flask-recovery combat loop is not modeled in MAA simulator.",
-    "atziris_acuity_cult_bleed_mag": "Vaal Pact instant-leech / no-flask-recovery combat loop is not modeled in MAA simulator.",
-    "constricting_command_cult_surrounded_atk": "Dynamic Surrounded enemy count condition is not modeled in MAA boss simulator.",
-    "zerphis_serape_cult_boss_soul_eater": "Boss Soul Eater stack uptime & decay curve are not modeled in MAA simulator.",
-    "atziris_splendour_cult_cost_eff": "Socketed Soul Core multiplier on body armour is not modeled in MAA simulator.",
-    "belly_of_the_beast_cult_armour": "PoE2 1.0 Life Overflow cap & flask-overflow sustain loop are not modeled in MAA simulator.",
-    "the_adorned_cult_rare_jewels": "The Adorned corrupted-rare-jewel multiplier is not modeled in MAA jewel engine.",
-    "mageblood_endurance_charge": "Endurance Charge generation/uptime loop is not modeled in MAA simulator.",
+
+_MAA_UNSUPPORTED_CONTEXT_NOTES: dict[str, str] = {
+    "hateforge_cult_glory_rage_no_rage_loss": (
+        "Priced verified (46.5d) but unmodeled in MAA simulator: Hateforge retains `rage_on_hit` and "
+        "`random_charge_on_max_rage_cd` (random Endurance/Frenzy/Power charge every 4s) and replaces "
+        "`lose_all_rage_at_max`; dynamic charge-cycling & Rage-reset loop are not simulated."
+    ),
+    "hateforge_cult_25as_no_rage_loss": (
+        "Unpriced what-if AND unmodeled in MAA simulator: `random_charge_on_max_rage_cd`, `rage_on_hit`, "
+        "and `lose_all_rage_at_max` are not simulated."
+    ),
+    "the_adorned_cult_rare_jewels": (
+        "Priced verified (100d) but unmodeled in `core.jewel_engine`: corrupted-rare/magic jewel socket "
+        "multipliers are not simulated. Note: on 3-4 total sockets, sacrificing 1 socket for +21% on 2-3 "
+        "remaining Corrupted Rare Jewels yields +0.42..+0.63 socket-equivalents (< 1.0 full socket)."
+    ),
+    "atziris_step_cult_defl_moving_no_pen": (
+        "Cross-checked from #27 catalog (45d verified, invoker_dagger tagged): unmodeled in MAA simulator "
+        "(`cannot_be_light_stunned_deflected`, removed `deflection_dmg_prevented_pct`, `inc_deflection_while_moving`); "
+        "also loses Tasalian Greaves Armour + 3 rare suffixes on an Armour/Blood-Price chassis."
+    ),
+    "atziris_step_cult_flat_ev_no_pen": (
+        "Cross-checked from #27 catalog (80d verified, invoker_dagger tagged): unmodeled in MAA simulator "
+        "(`cannot_be_light_stunned_deflected`, removed `deflection_dmg_prevented_pct`); "
+        "also loses Tasalian Greaves Armour + 3 rare suffixes."
+    ),
+    "agnar_vaal_as_7pct": (
+        "Priced verified (6d) Level 9 Vampiric Longsword (15-25 base Phys): grants unmodeled Level 3 "
+        "`Fangs of Agnar` skill and is strictly below endgame 2H sword base damage."
+    ),
+}
+
+_SPIRIT_HERALD_MAP: dict[str, tuple[str, ...]] = {
+    "hob_wb_berserk_prec1": ("Herald of Blood",),
+    "hob_hoa_wb": ("Herald of Blood", "Herald of Ash"),
+    "hob_hoa_wb_berserk": ("Herald of Blood", "Herald of Ash"),
+    "hob_hoa_wb_berserk_prec1": ("Herald of Blood", "Herald of Ash"),
+    "hob_wb_clarity1": ("Herald of Blood",),
+    "hob_wb_berserk_clarity1": ("Herald of Blood",),
+    "hob_wb_vit1": ("Herald of Blood",),
+    "hob_wb_berserk_vit1": ("Herald of Blood",),
+    "hob_wb_berserk_vit2": ("Herald of Blood",),
 }
 
 
-def _is_special_variant_supported_in_sim(variant) -> tuple[bool, str]:
-    """Return `(is_supported, reason)` distinguishing truly simulated variants from unsupported mechanics."""
-    vid = str(getattr(variant, "variant_id", ""))
-    if vid in _MAA_UNSUPPORTED_SPECIAL_VARIANT_NOTES:
-        return False, _MAA_UNSUPPORTED_SPECIAL_VARIANT_NOTES[vid]
-    if any(vid.startswith(pfx) for pfx in _MAA_SIMULATED_SPECIAL_VARIANT_PREFIXES):
-        return True, ""
-    return False, f"Mechanic for {vid!r} ({getattr(variant, 'mechanism', 'unknown')}) is not verified in MAA simulator."
+def _audit_maa_variant_support(
+    variant,
+    tier: str,
+    *,
+    baseline_item: v4.v2_mod.LiteralItem | None = None,
+    anoint_name: str = "",
+):
+    """Audit a `#27` `SpecialVariantCandidate` directly via `core.special_variants.audit_variant_sim_support`."""
+    from sebbuild_poe2.core import special_variants as SV
+    from sebbuild_poe2.maa_sword import builder as _B
+
+    # Agnar grants unmodeled unique skill `Fangs of Agnar` (not auto-built in SV); report explicitly!
+    if variant.variant_id.startswith("agnar_"):
+        return SV.VariantSupportAudit(
+            variant_id=variant.variant_id,
+            is_fully_supported=False,
+            required_effects=("granted_skill_fangs_of_agnar", "local_aps_pct"),
+            supported_effects=("local_aps_pct",),
+            unsupported_effects=("granted_skill_fangs_of_agnar",),
+            retained_effects=("granted_skill_fangs_of_agnar",),
+            removed_effects=(),
+            gained_effects=("local_aps_pct",),
+            audited_from_finalized_item=False,
+        )
+
+    fin_it: v4.v2_mod.LiteralItem | None = None
+    base_for_audit: v4.v2_mod.LiteralItem | None = None
+    if variant.mechanism == "vaal_cultivation":
+        # Let SV auto-build the unmodified unique baseline so retained/removed/gained compare unique->cultivated!
+        fin_it = _B._apply_special_variant_item(None, variant, tier, anoint_name=anoint_name)
+        base_for_audit = None
+    elif baseline_item is not None and (
+        (variant.rarity == "Unique" and baseline_item.name == variant.item_name)
+        or (variant.rarity == "Rare" and baseline_item.rarity == "Rare")
+    ):
+        try:
+            fin_it = _B._apply_special_variant_item(baseline_item, variant, tier, anoint_name=anoint_name)
+            base_for_audit = baseline_item
+        except ValueError:
+            fin_it = None
+            base_for_audit = None
+
+    return SV.audit_variant_sim_support(
+        variant,
+        MAA_SUPPORTED_SIM_EFFECTS,
+        finalized_item=fin_it,
+        baseline_item=base_for_audit,
+        tier=tier,
+    )
 
 
 def _evaluate_special_variants_hook(
@@ -4050,167 +4186,395 @@ def _evaluate_special_variants_hook(
     baseline_res: dict,
     *,
     stage_budget_div: float,
-) -> tuple[list[v4.v2_mod.LiteralItem], dict, list[dict], dict]:
-    """Integration hook for `sebbuild_poe2.core.special_variants`.
+) -> tuple[list[v4.v2_mod.LiteralItem], v4.V3Blueprint, dict, list[dict], dict]:
+    """Real `#27` `core.special_variants` integration with adapted search & finalized sim-support auditing.
 
+    Uses committed market snapshot ONLY (zero live price calls) and `#27` `DEFAULT_STAGE_MAX_ITEM_PRICE_DIV[tier]`.
     Strictly separates:
-      1. `verified_evaluated`: fully simulated + `priced_verified` + within budget (real equipment search,
-         including Ring suffix opportunity-cost unlock when corrupted Hinekora's Sight supplies Life/Mana Leech!).
-      2. `what_if_unpriced_or_overbudget`: fully simulated + `unpriced_what_if` or over-budget (reported separately,
-         NEVER adopted into live gear and NEVER fabricated as affordable!).
-      3. `unsupported_mechanics`: variants whose mechanics are NOT modeled in `maa_sword/engine.py` (NEVER ranked
-         as simulated and NEVER conflated with `unpriced_what_if`!).
+      1. `verified_evaluated`: `aud.is_fully_supported` AND `pricing.status == "priced_verified"` AND affordable
+         within `#27` per-item cap & stage budget — evaluated with ADAPTED reservations (Blood Price +26 Spirit),
+         adapted Cold Res overcap (Blood Price +2% Max Cold Res), adapted freed suffixes & Blood Price rune unlock
+         (Hinekora's Sight Life/Mana Leech on Gloves1/Ring1/Ring2), and adapted resists/attrs (Soul Tether Chase).
+         Head-to-head per-slot competition (no price-order lock-in!) + joint multi-slot selection!
+      2. `what_if_unpriced_or_overbudget`: `aud.is_fully_supported` AND (`unpriced_what_if` / `indicative_low_sample`
+         / over budget) — simulated honestly with real adapted deltas, NEVER adopted into live gear!
+      3. `unsupported_mechanics`: `not aud.is_fully_supported` — NEVER ranked as simulated, NEVER conflated with
+         unpriced/overbudget, including explicit audit of Hateforge (46.5d), The Adorned (100d), Atziri's Step
+         (45d/80d cross-checked), Agnar (6d), Atziri's Acuity, Atziri's Splendour, Zerphi's Serape, and Mageblood.
     """
-    try:
-        from sebbuild_poe2.core import special_variants as SV  # type: ignore[import-not-found]
-    except ImportError:
-        return (
-            items,
-            baseline_res,
-            [],
-            {
-                "status": "pending_shared_core_special_variants",
-                "verified_evaluated": [],
-                "what_if_unpriced_or_overbudget": [],
-                "unsupported_mechanics": [],
-                "adopted_variants": [],
-            },
-        )
+    from sebbuild_poe2.core import special_variants as SV
+    from sebbuild_poe2.maa_sword import builder as _B
 
+    item_cap_div = float(SV.DEFAULT_STAGE_MAX_ITEM_PRICE_DIV.get(tier, stage_budget_div))
     verified_cands, what_if_cands = SV.get_candidates_for_build(
-        "maa_sword", tier, max_price_div=stage_budget_div, include_unpriced=True
+        "maa_sword", tier, max_price_div=item_cap_div, include_unpriced=True
     )
+    # Cross-check Atziri's Step variants from #27 catalog (tagged `invoker_dagger`) so MAA explicitly audits them too!
+    extra_cross_cands = []
+    if tier in ("late", "chase"):
+        inv_ver, inv_wi = SV.get_candidates_for_build("invoker_dagger", tier, max_price_div=1e9, include_unpriced=True)
+        for ic in (*inv_ver, *inv_wi):
+            if ic.variant_id.startswith("atziris_step_"):
+                extra_cross_cands.append(ic)
+
     base_obj = _maa_loadout_objective(baseline_res)
     base_dps = float(baseline_res["offense"]["exp"]["steady_state_dps"])
     base_ehp = float(baseline_res["defenses"]["static_ele_mh"])
+    base_by_slot = {it.slot: it for it in items}
 
-    cur_items = list(items)
-    cur_res = baseline_res
-    adopted: list[dict] = []
-    verified_rows: list[dict] = []
-    what_if_rows: list[dict] = []
-    unsupported_rows: list[dict] = []
-
-    def _try_variant(
-        cand_items: list[v4.v2_mod.LiteralItem], variant
-    ) -> tuple[list[v4.v2_mod.LiteralItem], dict | None, str, bool]:
-        """Apply special variant (plus optional ring suffix opportunity-cost unlock for Hinekora leech!) and simulate."""
+    def _sim_candidate(
+        test_its: list[v4.v2_mod.LiteralItem],
+        test_bp: v4.V3Blueprint,
+    ) -> dict | None:
         try:
-            by_slot = {it.slot: it for it in cand_items}
-            vid = str(variant.variant_id)
-            if variant.mechanism == "vaal_cultivation":
-                new_it = SV.build_cultivated_unique_item(
-                    vid,
-                    tier=tier,
-                    slot=variant.slot,
-                    anoint_name=anoint_name if variant.slot == "Amulet1" else None,
+            return v4.simulate_v3_build_tier(
+                test_bp,
+                tier,
+                fixed_alloc_nodes=list(alloc_nodes),
+                ws2_nodes_override=list(ws2_nodes),
+                ws1_nodes_override=list(ws1_nodes),
+                items_override=test_its,
+                jewel_loadout=jewels,
+                disconnected_nodes=disc_nodes,
+                amulet_anoint=anoint_name,
+                enforce_price_cap=bool(jewels),
+            )
+        except (ValueError, AssertionError):
+            return None
+
+    def _eval_adapted_variant(
+        cand_items: list[v4.v2_mod.LiteralItem],
+        cand_bp: v4.V3Blueprint,
+        variant,
+    ) -> dict:
+        """Apply `variant` and run real adapted search (reservations, freed suffixes, Cold Res overcap, runes)."""
+        by_slot = {it.slot: it for it in cand_items}
+        vid = str(variant.variant_id)
+        base_slot_it = by_slot.get(variant.slot)
+        if variant.mechanism != "vaal_cultivation":
+            if base_slot_it is None:
+                return {"ok": False, "err": f"slot_absent:{variant.slot}"}
+            if variant.rarity == "Unique" and base_slot_it.name != variant.item_name:
+                return {"ok": False, "err": f"slot_item_mismatch:{base_slot_it.name}!={variant.item_name}"}
+            if variant.rarity == "Rare" and base_slot_it.rarity != "Rare":
+                return {"ok": False, "err": f"slot_rarity_mismatch:{base_slot_it.rarity}!=Rare"}
+        try:
+            new_it = _B._apply_special_variant_item(base_slot_it, variant, tier, anoint_name=anoint_name)
+        except (ValueError, KeyError, AssertionError) as exc:
+            return {"ok": False, "err": str(exc)}
+
+        mod_items = [new_it if it.slot == new_it.slot else it for it in cand_items]
+        if not any(it.slot == new_it.slot for it in cand_items):
+            mod_items.append(new_it)
+
+        best_its = mod_items
+        best_bp = cand_bp
+        best_res = _sim_candidate(mod_items, cand_bp)
+        best_reps: list[dict] = []
+        best_augs: dict[str, list[str]] = {}
+        opp_notes: list[str] = []
+
+        def _consider(
+            alt_its: list[v4.v2_mod.LiteralItem],
+            alt_bp: v4.V3Blueprint,
+            reps: list[dict],
+            augs: dict[str, list[str]],
+            note: str,
+        ) -> None:
+            nonlocal best_its, best_bp, best_res, best_reps, best_augs
+            r_alt = _sim_candidate(alt_its, alt_bp)
+            if r_alt is None:
+                return
+            if best_res is None or _eval_rank_key(r_alt, tier) > _eval_rank_key(best_res, tier):
+                best_its = alt_its
+                best_bp = alt_bp
+                best_res = r_alt
+                best_reps = list(reps)
+                best_augs = dict(augs)
+                opp_notes.append(note)
+
+        # A. Blood Price +26 Spirit -> ADAPTED Spirit/Herald reservations (100 -> 126 Spirit)!
+        if vid == "blood_price_vaal_spirit_26":
+            sp_candidates = [
+                "hob_hoa_wb_berserk",
+                "hob_wb_berserk_vit2",
+                "hob_wb_berserk_vit1",
+                "hob_wb_berserk_prec1",
+                "hob_hoa_wb_berserk_prec1",
+                "hob_hoa_wb",
+            ]
+            for sp_pre in sp_candidates:
+                if sp_pre == cand_bp.spirit_preset:
+                    continue
+                alt_bp = dataclasses.replace(
+                    cand_bp,
+                    spirit_preset=sp_pre,
+                    heralds=_SPIRIT_HERALD_MAP.get(sp_pre, cand_bp.heralds),
                 )
-            elif (
-                vid.startswith("hinekora_") and by_slot.get("Amulet1") and by_slot["Amulet1"].name == "Hinekora's Sight"
-            ):
-                enchant_id = vid.removeprefix("hinekora_")
-                new_it = SV.build_corrupted_hinekoras_sight(
-                    enchant_id, tier=tier, anoint_name=anoint_name or None, slot="Amulet1"
-                )
-            elif variant.slot in by_slot:
-                # Never apply a unique-specific corruption onto a different item in that slot!
-                cur_slot_it = by_slot[variant.slot]
-                if variant.rarity == "Unique" and cur_slot_it.name != variant.item_name:
-                    return cand_items, None, f"slot_item_mismatch:{cur_slot_it.name}!={variant.item_name}", False
-                if variant.rarity == "Rare" and cur_slot_it.rarity != "Rare":
-                    return cand_items, None, f"slot_rarity_mismatch:{cur_slot_it.rarity}!=Rare", False
-                new_it = SV.apply_special_variant(cur_slot_it, variant, tier=tier)
-            else:
-                return cand_items, None, f"slot_absent:{variant.slot}", False
+                _consider(mod_items, alt_bp, [], {}, f"adapted_spirit:{cand_bp.spirit_preset}->{sp_pre}")
 
-            new_it = v4.v2_mod.finalize_item(new_it)
-            mod_items = [new_it if it.slot == new_it.slot else it for it in cand_items]
-            if not any(it.slot == new_it.slot for it in cand_items):
-                mod_items.append(new_it)
-
-            def _sim_items(test_its: list[v4.v2_mod.LiteralItem]) -> dict | None:
-                try:
-                    return v4.simulate_v3_build_tier(
-                        bp,
-                        tier,
-                        fixed_alloc_nodes=list(alloc_nodes),
-                        ws2_nodes_override=list(ws2_nodes),
-                        ws1_nodes_override=list(ws1_nodes),
-                        items_override=test_its,
-                        jewel_loadout=jewels,
-                        disconnected_nodes=disc_nodes,
-                        amulet_anoint=anoint_name,
-                        enforce_price_cap=bool(jewels),
-                    )
-                except (ValueError, AssertionError):
-                    return None
-
-            r_best = _sim_items(mod_items)
-            best_its = mod_items
-            unlocked_ring_rep: list | None = None
-
-            # Opportunity-cost unlock: if corrupted Hinekora's Sight supplies Life Leech, test replacing Ring1's
-            # `of the Locust` suffix with high-value Str/Res (`of the Leviathan` or `of Variegation`)!
-            if vid == "hinekora_life_leech_3pct" and "Ring1" in by_slot and by_slot["Ring1"].rarity == "Rare":
+        # B. Blood Price +2% Max Cold Res -> adapt Cold Res overcap (>=122% raw) so 77% Cold Res is actually reached!
+        if vid == "blood_price_vaal_max_cold_res_2" and best_res is not None:
+            raw_cold_now = float(best_res["defenses"]["raw_res"]["cold"])
+            if raw_cold_now < 122.0 and "Ring1" in by_slot and by_slot["Ring1"].rarity == "Rare":
                 r1 = by_slot["Ring1"]
-                if any(a.name == "of the Locust" for a in r1.affixes):
-                    for rep_name, rep_vals in (("of the Leviathan", (29.0,)), ("of Variegation", (14.0,))):
+                if not any("ColdResistance" in a.families for a in r1.affixes):
+                    # Try replacing lowest-impact non-Chaos suffix with T2 Cold Res (`of the Ice`, 40%)
+                    for idx_a, aff in enumerate(r1.affixes):
+                        if (
+                            aff.gen == "S"
+                            and "ChaosResistance" not in aff.families
+                            and "AllResistances" not in aff.families
+                        ):
+                            try:
+                                new_specs = [
+                                    ("of the Ice", (40.0,)) if j == idx_a else (a.mod_name, a.values)
+                                    for j, a in enumerate(r1.affixes)
+                                ]
+                                r1_new = v4.v2_mod.build_rare(
+                                    "Ring1", r1.name, r1.base_name, "Rings", new_specs, quality=r1.quality, tier=tier
+                                )
+                                alt_its = [r1_new if it.slot == "Ring1" else it for it in mod_items]
+                                rep = {
+                                    "slot": "Ring1",
+                                    "old_mod": aff.mod_name,
+                                    "new_mod": "of the Ice",
+                                    "new_vals": [40.0],
+                                }
+                                _consider(alt_its, cand_bp, [rep], {}, f"cold_overcap_ring1:{aff.mod_name}->of the Ice")
+                            except (ValueError, KeyError):
+                                pass
+
+        # C. Hinekora's Sight Life Leech (3%) -> free LifeLeech suffix on Ring1 AND/OR Gloves1!
+        #    Also tests unlocking Blood Price's `Soul Core of Tacati` -> `Perfect Body Rune` (+90 Life) when Chaos Res moves!
+        if vid == "hinekora_life_leech_3pct":
+            ring1_it = by_slot.get("Ring1")
+            gloves_it = by_slot.get("Gloves1")
+            # C1. Free Ring1 LifeLeech suffix (`of the Locust`, `of the Remora`, etc.)
+            if ring1_it is not None and ring1_it.rarity == "Rare":
+                ll_affs = [a for a in ring1_it.affixes if "LifeLeech" in a.families]
+                if ll_affs:
+                    old_m = ll_affs[0].mod_name
+                    r1_opts = [
+                        ("of the Leviathan", (29.0,)),
+                        ("of the Comet", (12.0,)),
+                        ("of Variegation", (14.0,)),
+                        ("of Exile", (23.0,)),
+                        ("of the Ice", (39.0,)),
+                    ]
+                    for rep_nm, rep_vs in r1_opts:
                         try:
                             new_specs = [
-                                (rep_name, rep_vals) if a.name == "of the Locust" else (a.name, a.vals)
-                                for a in r1.affixes
+                                (rep_nm, rep_vs) if a.mod_name == old_m else (a.mod_name, a.values)
+                                for a in ring1_it.affixes
                             ]
                             r1_new = v4.v2_mod.build_rare(
-                                "Ring1", r1.name, r1.base_name, "Rings", new_specs, quality=r1.quality, tier=tier
+                                "Ring1",
+                                ring1_it.name,
+                                ring1_it.base_name,
+                                "Rings",
+                                new_specs,
+                                quality=ring1_it.quality,
+                                tier=tier,
                             )
                             alt_its = [r1_new if it.slot == "Ring1" else it for it in mod_items]
-                            r_alt = _sim_items(alt_its)
-                            if r_alt is not None and _eval_rank_key(r_alt, tier) > _eval_rank_key(r_best, tier):
-                                r_best = r_alt
-                                best_its = alt_its
-                                unlocked_ring_rep = [rep_name, list(rep_vals)]
+                            rep = {"slot": "Ring1", "old_mod": old_m, "new_mod": rep_nm, "new_vals": list(rep_vs)}
+                            _consider(alt_its, cand_bp, [rep], {}, f"freed_ring1_leech:{old_m}->{rep_nm}")
+                            # If Chaos Res added on Ring1 and Helm1 is Blood Price with Tacati, test freeing Tacati -> Perfect Body Rune!
+                            if (
+                                rep_nm == "of Exile"
+                                and by_slot.get("Helm1")
+                                and by_slot["Helm1"].name == "Blood Price"
+                                and "Soul Core of Tacati" in by_slot["Helm1"].augments
+                            ):
+                                bp_body = v4.v2_mod.finalize_item(
+                                    dataclasses.replace(by_slot["Helm1"], augments=["Perfect Body Rune"])
+                                )
+                                alt_its2 = [bp_body if it.slot == "Helm1" else it for it in alt_its]
+                                _consider(
+                                    alt_its2,
+                                    cand_bp,
+                                    [rep],
+                                    {"Helm1": ["Perfect Body Rune"]},
+                                    f"freed_ring1_leech+helm_rune:{old_m}->of Exile+Perfect Body Rune",
+                                )
                         except (ValueError, KeyError):
                             pass
 
-            if r_best is None:
-                return cand_items, None, "failed_constraints_or_simulation", None
-            return best_its, r_best, "", unlocked_ring_rep
-        except (ValueError, AssertionError, KeyError) as exc:
-            return cand_items, None, str(exc), None
+            # C2. Free Gloves1 LifeLeech suffix (`of the Lamprey`, `of the Vampire`) — check sustain still passes!
+            if gloves_it is not None and gloves_it.rarity == "Rare":
+                g_ll = [a for a in gloves_it.affixes if "LifeLeech" in a.families]
+                if g_ll:
+                    old_gm = g_ll[0].mod_name
+                    g_opts = [
+                        ("of the Leviathan", (29.0,)),
+                        ("of Exile", (23.0,)),
+                        ("of Calamity", (28.0,)),
+                        ("of the Ice", (39.0,)),
+                        ("of Magma", (39.0,)),
+                    ]
+                    for rep_nm, rep_vs in g_opts:
+                        try:
+                            new_specs = [
+                                (rep_nm, rep_vs) if a.mod_name == old_gm else (a.mod_name, a.values)
+                                for a in gloves_it.affixes
+                            ]
+                            g_new = v4.v2_mod.build_rare(
+                                "Gloves1",
+                                gloves_it.name,
+                                gloves_it.base_name,
+                                "Gloves_str",
+                                new_specs,
+                                augments=gloves_it.augments,
+                                quality=gloves_it.quality,
+                                tier=tier,
+                            )
+                            alt_its = [g_new if it.slot == "Gloves1" else it for it in mod_items]
+                            rep = {"slot": "Gloves1", "old_mod": old_gm, "new_mod": rep_nm, "new_vals": list(rep_vs)}
+                            _consider(alt_its, cand_bp, [rep], {}, f"freed_gloves1_leech:{old_gm}->{rep_nm}")
+                            if (
+                                rep_nm == "of Exile"
+                                and by_slot.get("Helm1")
+                                and by_slot["Helm1"].name == "Blood Price"
+                                and "Soul Core of Tacati" in by_slot["Helm1"].augments
+                            ):
+                                bp_body = v4.v2_mod.finalize_item(
+                                    dataclasses.replace(by_slot["Helm1"], augments=["Perfect Body Rune"])
+                                )
+                                alt_its2 = [bp_body if it.slot == "Helm1" else it for it in alt_its]
+                                _consider(
+                                    alt_its2,
+                                    cand_bp,
+                                    [rep],
+                                    {"Helm1": ["Perfect Body Rune"]},
+                                    f"freed_gloves1_leech+helm_rune:{old_gm}->of Exile+Perfect Body Rune",
+                                )
+                        except (ValueError, KeyError):
+                            pass
 
-    # 1. Evaluate verified affordable candidates (strictly skipping unsupported mechanics!)
-    remaining_budget = float(stage_budget_div)
-    used_slots: set[str] = set()
+        # D. Hinekora's Sight Mana Leech (2%) -> free Ring2 ManaLeech suffix (`of the Parched`) on non-BM builds!
+        if vid == "hinekora_mana_leech_2pct" and "Ring2" in by_slot and by_slot["Ring2"].rarity == "Rare":
+            r2 = by_slot["Ring2"]
+            ml_affs = [a for a in r2.affixes if "ManaLeech" in a.families]
+            if ml_affs:
+                old_m = ml_affs[0].mod_name
+                for rep_nm, rep_vs in (
+                    ("of the Leviathan", (29.0,)),
+                    ("of Variegation", (14.0,)),
+                    ("of Exile", (23.0,)),
+                ):
+                    try:
+                        new_specs = [
+                            (rep_nm, rep_vs) if a.mod_name == old_m else (a.mod_name, a.values) for a in r2.affixes
+                        ]
+                        r2_new = v4.v2_mod.build_rare(
+                            "Ring2", r2.name, r2.base_name, "Rings", new_specs, quality=r2.quality, tier=tier
+                        )
+                        alt_its = [r2_new if it.slot == "Ring2" else it for it in mod_items]
+                        rep = {"slot": "Ring2", "old_mod": old_m, "new_mod": rep_nm, "new_vals": list(rep_vs)}
+                        _consider(alt_its, cand_bp, [rep], {}, f"freed_ring2_mana_leech:{old_m}->{rep_nm}")
+                    except (ValueError, KeyError):
+                        pass
+
+        # E. Cultivated Soul Tether replacing Heavy Belt / Mageblood -> adapt Ring1/Ring2 Resists if uncapped!
+        if (
+            vid.startswith("soul_tether_cult_")
+            and best_res is None
+            and "Ring1" in by_slot
+            and by_slot["Ring1"].rarity == "Rare"
+        ):
+            r1 = by_slot["Ring1"]
+            ll_affs = [a for a in r1.affixes if "LifeLeech" in a.families]
+            if ll_affs:
+                old_m = ll_affs[0].mod_name
+                for rep_nm, rep_vs in (("of Tzteosh", (43.0,)), ("of Haast", (43.0,)), ("of Variegation", (14.0,))):
+                    try:
+                        new_specs = [
+                            (rep_nm, rep_vs) if a.mod_name == old_m else (a.mod_name, a.values) for a in r1.affixes
+                        ]
+                        r1_new = v4.v2_mod.build_rare(
+                            "Ring1", r1.name, r1.base_name, "Rings", new_specs, quality=r1.quality, tier=tier
+                        )
+                        alt_its = [r1_new if it.slot == "Ring1" else it for it in mod_items]
+                        rep = {"slot": "Ring1", "old_mod": old_m, "new_mod": rep_nm, "new_vals": list(rep_vs)}
+                        _consider(alt_its, cand_bp, [rep], {}, f"soul_tether_res_adapt:{old_m}->{rep_nm}")
+                    except (ValueError, KeyError):
+                        pass
+
+        if best_res is None:
+            return {"ok": False, "err": "failed_constraints_or_simulation"}
+        return {
+            "ok": True,
+            "items": best_its,
+            "bp": best_bp,
+            "res": best_res,
+            "slot_suffix_replacements": best_reps,
+            "adapted_augments": best_augs,
+            "adapted_spirit_preset": best_bp.spirit_preset if best_bp.spirit_preset != cand_bp.spirit_preset else None,
+            "opportunity_cost_notes": opp_notes,
+        }
+
+    verified_rows: list[dict] = []
+    what_if_rows: list[dict] = []
+    unsupported_rows: list[dict] = []
+    seen_unsup: set[str] = set()
+
+    def _record_unsupported(cand, aud) -> None:
+        if cand.variant_id in seen_unsup:
+            return
+        seen_unsup.add(cand.variant_id)
+        unsupported_rows.append(
+            {
+                "id": cand.variant_id,
+                "item_name": cand.item_name,
+                "slot": cand.slot,
+                "mechanism": cand.mechanism,
+                "pricing_status": cand.pricing.status,
+                "price_div": cand.pricing.price_div,
+                "listing_count": cand.pricing.listing_count,
+                "audited_from_finalized_item": aud.audited_from_finalized_item,
+                "retained_effects": list(aud.retained_effects),
+                "removed_effects": list(aud.removed_effects),
+                "gained_effects": list(aud.gained_effects),
+                "unsupported_effects": list(aud.unsupported_effects),
+                "unsupported_reason": _MAA_UNSUPPORTED_CONTEXT_NOTES.get(
+                    cand.variant_id,
+                    f"Unmodeled simulator effect(s): {', '.join(aud.unsupported_effects)}",
+                ),
+            }
+        )
+
+    # 1. Audit ALL verified affordable candidates & evaluate supported ones head-to-head per slot!
+    supported_verified_by_slot: dict[str, list[tuple[object, dict, dict]]] = {}
     for vc in verified_cands:
-        sup_ok, sup_note = _is_special_variant_supported_in_sim(vc)
-        if not sup_ok:
-            unsupported_rows.append(
-                {
-                    "id": vc.variant_id,
-                    "slot": vc.slot,
-                    "mechanism": vc.mechanism,
-                    "pricing_status": vc.pricing.status,
-                    "price_div": vc.pricing.price_div,
-                    "unsupported_reason": sup_note,
-                }
-            )
-            continue
-        if vc.slot in used_slots:
+        aud = _audit_maa_variant_support(vc, tier, baseline_item=base_by_slot.get(vc.slot), anoint_name=anoint_name)
+        if not aud.is_fully_supported:
+            _record_unsupported(vc, aud)
             continue
         inc_price = float(vc.pricing.incremental_price_div or vc.pricing.price_div or 0.0)
-        if inc_price > remaining_budget:
-            continue
-        mod_items, r_try, err, unlocked_ring_rep = _try_variant(cur_items, vc)
-        row = _compact_eval_summary(r_try, tier, label=vc.variant_id, err=err)
-        row["price_div"] = inc_price
-        row["mechanism"] = vc.mechanism
-        row["slot"] = vc.slot
-        row["ring_suffix_unlocked"] = bool(unlocked_ring_rep)
-        if (
-            r_try is not None
-            and _eval_rank_key(r_try, tier) > _eval_rank_key(cur_res, tier)
-            and meets_survivability_floors(r_try, tier)
-        ):
+        ev = _eval_adapted_variant(items, bp, vc)
+        r_try = ev.get("res") if ev["ok"] else None
+        row = _compact_eval_summary(r_try, tier, label=vc.variant_id, err=ev.get("err", ""))
+        row.update(
+            {
+                "item_name": vc.item_name,
+                "slot": vc.slot,
+                "mechanism": vc.mechanism,
+                "pricing_status": vc.pricing.status,
+                "price_div": inc_price,
+                "listing_count": vc.pricing.listing_count,
+                "audited_from_finalized_item": aud.audited_from_finalized_item,
+                "retained_effects": list(aud.retained_effects),
+                "removed_effects": list(aud.removed_effects),
+                "gained_effects": list(aud.gained_effects),
+                "adapted_spirit_preset": ev.get("adapted_spirit_preset"),
+                "slot_suffix_replacements": ev.get("slot_suffix_replacements", []),
+                "adapted_augments": ev.get("adapted_augments", {}),
+                "opportunity_cost_notes": ev.get("opportunity_cost_notes", []),
+            }
+        )
+        if r_try is not None:
+            delta_obj = _maa_loadout_objective(r_try) - base_obj
             delta_dps_pct = 100.0 * (float(r_try["offense"]["exp"]["steady_state_dps"]) / max(1.0, base_dps) - 1.0)
             delta_ehp_pct = 100.0 * (float(r_try["defenses"]["static_ele_mh"]) / max(1.0, base_ehp) - 1.0)
             be = SV.compute_break_even_threshold(
@@ -4218,60 +4582,132 @@ def _evaluate_special_variants_hook(
                 delta_dps_pct=delta_dps_pct,
                 delta_ehp_pct=delta_ehp_pct,
                 baseline_div_per_1pct_upgrade=max(0.5, stage_budget_div / 40.0),
-                stage_budget_div=stage_budget_div,
+                stage_budget_div=item_cap_div,
             )
-            row["delta_obj"] = round(_maa_loadout_objective(r_try) - base_obj, 5)
+            row["delta_obj"] = round(delta_obj, 5)
+            row["delta_dps_pct"] = round(delta_dps_pct, 3)
+            row["delta_ehp_pct"] = round(delta_ehp_pct, 3)
+            row["cold_mh_delta"] = round(
+                float(r_try["defenses"].get("static_cold_mh", 0.0))
+                - float(baseline_res["defenses"].get("static_cold_mh", 0.0)),
+                1,
+            )
             row["break_even_verdict"] = be.verdict
-            if be.is_verified_affordable_win:
-                cur_items = mod_items
-                cur_res = r_try
-                used_slots.add(vc.slot)
-                remaining_budget -= inc_price
-                adopted.append(
-                    {
-                        "variant_id": vc.variant_id,
-                        "slot": vc.slot,
-                        "display_name": vc.display_name,
-                        "mechanism": vc.mechanism,
-                        "price_div": inc_price,
-                        "delta_obj": row["delta_obj"],
-                        "ring_suffix_replacement": unlocked_ring_rep,
-                    }
-                )
+            row["is_verified_affordable_win"] = bool(
+                be.is_verified_affordable_win
+                and _eval_rank_key(r_try, tier) > _eval_rank_key(baseline_res, tier)
+                and meets_survivability_floors(r_try, tier)
+            )
+            if row["is_verified_affordable_win"]:
+                supported_verified_by_slot.setdefault(vc.slot, []).append((vc, ev, row))
+        else:
+            row["is_verified_affordable_win"] = False
         verified_rows.append(row)
 
-    # 2. Separate what-if comparisons for unpriced/overbudget variants (strictly separating unsupported mechanics!)
-    for wc in what_if_cands:
-        sup_ok, sup_note = _is_special_variant_supported_in_sim(wc)
-        if not sup_ok:
-            unsupported_rows.append(
+    # 2. Pick BEST winning verified variant per slot (head-to-head — e.g. Blood Price Spirit vs Max Cold Res!)
+    #    then jointly combine winning slots sequentially within remaining stage budget, re-verifying combined legality!
+    cur_items = list(items)
+    cur_bp = bp
+    cur_res = baseline_res
+    adopted: list[dict] = []
+    remaining_budget = float(stage_budget_div)
+
+    slot_winners: list[tuple[float, str, object, dict]] = []
+    for sl, c_list in supported_verified_by_slot.items():
+        c_list.sort(key=lambda x: (_eval_rank_key(x[1]["res"], tier), -float(x[2]["price_div"])), reverse=True)
+        win_vc, _win_ev, win_row = c_list[0]
+        slot_winners.append((float(win_row["delta_obj"]), sl, win_vc, win_row))
+    slot_winners.sort(key=lambda x: x[0], reverse=True)
+
+    for _, sl, win_vc, win_row in slot_winners:
+        inc_p = float(win_row["price_div"])
+        if inc_p > remaining_budget:
+            continue
+        # Re-evaluate on top of already-adopted slots so combined multi-slot gear/spirit/resists are 100% verified!
+        ev_comb = _eval_adapted_variant(cur_items, cur_bp, win_vc)
+        if not ev_comb["ok"]:
+            continue
+        r_comb = ev_comb["res"]
+        if _eval_rank_key(r_comb, tier) > _eval_rank_key(cur_res, tier) and meets_survivability_floors(r_comb, tier):
+            delta_comb = _maa_loadout_objective(r_comb) - _maa_loadout_objective(cur_res)
+            cur_items = ev_comb["items"]
+            cur_bp = ev_comb["bp"]
+            cur_res = r_comb
+            remaining_budget -= inc_p
+            adopted.append(
                 {
-                    "id": wc.variant_id,
-                    "slot": wc.slot,
-                    "mechanism": wc.mechanism,
-                    "pricing_status": wc.pricing.status,
-                    "price_div": wc.pricing.price_div,
-                    "unsupported_reason": sup_note,
+                    "variant_id": win_vc.variant_id,
+                    "slot": sl,
+                    "display_name": win_vc.display_name,
+                    "mechanism": win_vc.mechanism,
+                    "price_div": inc_p,
+                    "delta_obj": round(delta_comb, 5),
+                    "adapted_spirit_preset": ev_comb.get("adapted_spirit_preset"),
+                    "slot_suffix_replacements": ev_comb.get("slot_suffix_replacements", []),
+                    "adapted_augments": ev_comb.get("adapted_augments", {}),
+                    "opportunity_cost_notes": ev_comb.get("opportunity_cost_notes", []),
                 }
             )
+
+    # 3. Separate supported what-if (unpriced / indicative_low_sample / overbudget) & unsupported mechanics!
+    for wc in (*what_if_cands, *extra_cross_cands):
+        aud = _audit_maa_variant_support(wc, tier, baseline_item=base_by_slot.get(wc.slot), anoint_name=anoint_name)
+        if not aud.is_fully_supported:
+            _record_unsupported(wc, aud)
             continue
-        _, r_wi, err, unlocked_ring_rep = _try_variant(cur_items, wc)
-        row = _compact_eval_summary(r_wi, tier, label=wc.variant_id, err=err)
-        row["pricing_status"] = wc.pricing.status
-        row["price_div"] = wc.pricing.price_div
-        row["mechanism"] = wc.mechanism
-        row["slot"] = wc.slot
-        row["ring_suffix_unlocked"] = bool(unlocked_ring_rep)
+        ev_wi = _eval_adapted_variant(cur_items, cur_bp, wc)
+        r_wi = ev_wi.get("res") if ev_wi["ok"] else None
+        row = _compact_eval_summary(r_wi, tier, label=wc.variant_id, err=ev_wi.get("err", ""))
+        row.update(
+            {
+                "item_name": wc.item_name,
+                "slot": wc.slot,
+                "mechanism": wc.mechanism,
+                "pricing_status": wc.pricing.status,
+                "price_div": wc.pricing.price_div,
+                "listing_count": wc.pricing.listing_count,
+                "audited_from_finalized_item": aud.audited_from_finalized_item,
+                "retained_effects": list(aud.retained_effects),
+                "removed_effects": list(aud.removed_effects),
+                "gained_effects": list(aud.gained_effects),
+                "adapted_spirit_preset": ev_wi.get("adapted_spirit_preset"),
+                "slot_suffix_replacements": ev_wi.get("slot_suffix_replacements", []),
+                "opportunity_cost_notes": ev_wi.get("opportunity_cost_notes", []),
+                "promoted": False,
+            }
+        )
         if r_wi is not None:
             row["delta_obj_vs_winner"] = round(_maa_loadout_objective(r_wi) - _maa_loadout_objective(cur_res), 5)
+            row["delta_dps_pct_vs_winner"] = round(
+                100.0
+                * (
+                    float(r_wi["offense"]["exp"]["steady_state_dps"])
+                    / max(1.0, float(cur_res["offense"]["exp"]["steady_state_dps"]))
+                    - 1.0
+                ),
+                3,
+            )
+            row["delta_ehp_pct_vs_winner"] = round(
+                100.0
+                * (
+                    float(r_wi["defenses"]["static_ele_mh"]) / max(1.0, float(cur_res["defenses"]["static_ele_mh"]))
+                    - 1.0
+                ),
+                3,
+            )
         what_if_rows.append(row)
 
     return (
         cur_items,
+        cur_bp,
         cur_res,
         adopted,
         {
-            "status": "integrated",
+            "status": "integrated_core_special_variants",
+            "market_snapshot_date": SV.CURRENCY_MARKET_SNAPSHOT_DATE,
+            "market_league": SV.CURRENCY_MARKET_LEAGUE,
+            "per_item_price_cap_div": item_cap_div,
+            "stage_budget_div": stage_budget_div,
             "verified_evaluated": verified_rows,
             "what_if_unpriced_or_overbudget": what_if_rows,
             "unsupported_mechanics": unsupported_rows,
@@ -4742,8 +5178,8 @@ def _optimize_tier_diverse_joint(
                     anoint_f = win_an2
                     res_f = res_an2
 
-            # Special variants evaluation hook (adopts verified affordable wins; reports what-if separately)
-            _items_sv, res_sv, adopted_sv, sv_report = _evaluate_special_variants_hook(
+            # Special variants evaluation hook (adapted search, finalized #27 audit, strict separation!)
+            _items_sv, bp_sv, res_sv, adopted_sv, sv_report = _evaluate_special_variants_hook(
                 t,
                 bp_f,
                 res_f["alloc_nodes"],
@@ -4758,18 +5194,20 @@ def _optimize_tier_diverse_joint(
             )
             c_final = dataclasses.replace(
                 c_f,
+                spirit_preset=bp_sv.spirit_preset,
                 gear_spec=dataclasses.replace(c_f.gear_spec, special_variants=tuple(adopted_sv)),
             )
             res_sv["gear_spec"] = c_final.gear_spec.to_dict()
             res_sv["arch_id"] = c_final.arch_id
             res_sv["asc_preset"] = c_final.asc_preset
             res_sv["karui_lesson"] = c_final.karui_lesson
-            res_sv["spirit_preset"] = c_final.spirit_preset
-            res_sv["defensive_style"] = bp_f.defensive_style
-            res_sv["formative_years"] = bp_f.formative_years
-            res_sv["cyc_supports"] = list(bp_f.cyc_supports or ())
-            res_sv["icry_supports"] = list(bp_f.icry_supports or ())
-            res_sv["rd_supports"] = list(bp_f.rd_supports or ())
+            res_sv["spirit_preset"] = bp_sv.spirit_preset
+            res_sv["heralds"] = list(bp_sv.heralds)
+            res_sv["defensive_style"] = bp_sv.defensive_style
+            res_sv["formative_years"] = bp_sv.formative_years
+            res_sv["cyc_supports"] = list(bp_sv.cyc_supports or ())
+            res_sv["icry_supports"] = list(bp_sv.icry_supports or ())
+            res_sv["rd_supports"] = list(bp_sv.rd_supports or ())
             res_sv["jewel_family_best_scores"] = {k: round(v, 5) for k, v in opt_j.family_best_scores.items()}
 
             row_p3 = _compact_eval_summary(res_sv, t, label=c_final.arch_id)

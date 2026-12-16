@@ -2253,6 +2253,7 @@ def translate_mod_zh(line: str) -> str:
         (r"^You lose ([0-9.]+)% of Energy Shield per second$", r"每秒失去 \1% 能量護盾"),
         (r"^([0-9.]+)% increased Energy Shield Recovery rate$", r"能量護盾回復率提高 \1%"),
         (r"^([0-9.]+)% increased Life Recovery from Flasks$", r"生命藥劑回復量提高 \1%"),
+        (r"^([0-9.]+)% increased Charm Effect Duration$", r"護符效果持續時間延長 \1%"),
         (r"^([0-9.]+)% increased Mana Recovery from Flasks$", r"魔力藥劑回復量提高 \1%"),
         (r"^\+(\d+) to Armour$", r"護甲 +\1"),
         (r"^Breaks (\d+) Armour on Hit$", r"擊中時破壞 \1 點護甲"),
@@ -3181,6 +3182,65 @@ def export_endgame_stage_with_jewels(
     return doc, pob_xml
 
 
+def _apply_special_variant_item(
+    base_item: v2items.LiteralItem | None,
+    variant,
+    tier: str,
+    *,
+    anoint_name: str = "",
+) -> v2items.LiteralItem:
+    """Apply a `#27` `SpecialVariantCandidate` to `base_item` using `core.special_variants`, enforcing legality.
+
+    Note: `#27` `inspect_item_special_state` currently checks only Vaal cultivation specs (not
+    `NON_VAAL_UNIQUE_BASE_EXPLICITS`), so uncorrupted `Blood Price` ('96% increased Armour') and
+    `Ryslatha's Coil` ('+90 to maximum Life') falsely trigger the corrupted-enchant stacking guard.
+    We try `SV.apply_special_variant` first and ONLY fall back when `is_corrupted=False` and all
+    flagged lines belong to `SV.NON_VAAL_UNIQUE_BASE_EXPLICITS[base_item.name]`.
+    """
+    from sebbuild_poe2.core import special_variants as SV
+
+    errs = SV.validate_special_variant(variant, tier=tier)
+    if errs:
+        raise ValueError("; ".join(errs))
+
+    if variant.mechanism == "vaal_cultivation":
+        new_it = SV.build_cultivated_unique_item(
+            variant.variant_id,
+            tier=tier,
+            slot=variant.slot,
+            anoint_name=(anoint_name or None) if variant.slot == "Amulet1" else None,
+        )
+        return v2items.finalize_item(new_it)
+
+    if base_item is None:
+        raise ValueError(f"Cannot apply non-cultivation variant {variant.variant_id!r} without baseline item")
+
+    try:
+        new_it = SV.apply_special_variant(base_item, variant, tier=tier)
+        return v2items.finalize_item(new_it)
+    except ValueError:
+        st = SV.inspect_item_special_state(base_item)
+        non_vaal_tmpls = SV.NON_VAAL_UNIQUE_BASE_EXPLICITS.get(base_item.name, ())
+        if (
+            variant.mechanism == "ordinary_vaal_enchant"
+            and base_item.rarity == "Unique"
+            and not st.is_corrupted
+            and st.corrupted_enchants
+            and non_vaal_tmpls
+            and all(
+                SV.match_mod_line_to_templates(ln, non_vaal_tmpls, item_name=base_item.name)[0] is not None
+                for ln in st.corrupted_enchants
+            )
+        ):
+            new_lines = [*base_item.unique_lines, *variant.added_lines]
+            if not any(ln.strip().lower() == "corrupted" for ln in new_lines):
+                new_lines.append("Corrupted")
+            tag = f"[SpecialVariant:{variant.variant_id}|{variant.mechanism}]"
+            new_notes = f"{base_item.notes} {tag}".strip() if base_item.notes else tag
+            return v2items.finalize_item(dataclasses.replace(base_item, unique_lines=new_lines, notes=new_notes))
+        raise
+
+
 def _rebuild_tier_items_from_raw(
     tier: str,
     raw_t: dict,
@@ -3194,55 +3254,66 @@ def _rebuild_tier_items_from_raw(
         items = v4s.build_maa_architecture_items(tier, spec, anoint_name=anoint_name)
         sv_list = spec.special_variants
         if sv_list:
-            try:
-                from sebbuild_poe2.core import special_variants as SV  # type: ignore[import-not-found]
+            from sebbuild_poe2.core import special_variants as SV
 
-                verified, _ = SV.get_candidates_for_build("maa_sword", tier, max_price_div=1e9, include_unpriced=True)
-                by_vid = {v.variant_id: v for v in verified}
-                by_slot = {it.slot: it for it in items}
-                for sv_entry in sv_list:
-                    vid = str(sv_entry.get("variant_id", ""))
-                    vc = by_vid.get(vid)
-                    if vc is None:
+            verified, what_if = SV.get_candidates_for_build("maa_sword", tier, max_price_div=1e9, include_unpriced=True)
+            by_vid = {v.variant_id: v for v in (*verified, *what_if)}
+            by_slot = {it.slot: it for it in items}
+            slot_table_map = {
+                "Ring1": "Rings",
+                "Ring2": "Rings",
+                "Gloves1": "Gloves_str",
+                "Boots1": "Boots_str",
+                "Helm1": "Helmets_str",
+            }
+            for sv_entry in sv_list:
+                vid = str(sv_entry.get("variant_id", ""))
+                vc = by_vid.get(vid)
+                if vc is None:
+                    continue
+                base_it = by_slot.get(vc.slot)
+                new_it = _apply_special_variant_item(base_it, vc, tier, anoint_name=anoint_name)
+                by_slot[new_it.slot] = new_it
+
+                # Replay adapted suffix replacements (e.g. Hinekora leech freeing Ring1/Ring2/Gloves1 suffix,
+                # or Blood Price +2% Max Cold Res adapting Boots/Ring Cold Res overcap!)
+                reps = list(sv_entry.get("slot_suffix_replacements") or ())
+                # Legacy backwards-compat key
+                leg_rep = sv_entry.get("ring_suffix_replacement")
+                if isinstance(leg_rep, list) and len(leg_rep) == 2:
+                    reps.append(
+                        {"slot": "Ring1", "old_mod": "of the Locust", "new_mod": leg_rep[0], "new_vals": leg_rep[1]}
+                    )
+                for r_d in reps:
+                    r_slot = str(r_d.get("slot", ""))
+                    tbl_nm = slot_table_map.get(r_slot)
+                    if not (tbl_nm and r_slot in by_slot and by_slot[r_slot].rarity == "Rare"):
                         continue
-                    if vc.mechanism == "vaal_cultivation":
-                        new_it = SV.build_cultivated_unique_item(
-                            vid, tier=tier, slot=vc.slot, anoint_name=anoint_name if vc.slot == "Amulet1" else None
+                    cur_r = by_slot[r_slot]
+                    old_mod = str(r_d.get("old_mod", ""))
+                    new_mod = str(r_d.get("new_mod", ""))
+                    new_vals = tuple(float(x) for x in (r_d.get("new_vals") or ()))
+                    new_specs = [
+                        (new_mod, new_vals) if a.mod_name == old_mod else (a.mod_name, a.values) for a in cur_r.affixes
+                    ]
+                    by_slot[r_slot] = v2items.build_rare(
+                        r_slot,
+                        cur_r.name,
+                        cur_r.base_name,
+                        tbl_nm,
+                        new_specs,
+                        augments=cur_r.augments,
+                        quality=cur_r.quality,
+                        tier=tier,
+                    )
+
+                # Replay adapted slot augments (e.g. freeing Blood Price Tacati -> Perfect Body Rune)
+                for a_slot, a_augs in (sv_entry.get("adapted_augments") or {}).items():
+                    if a_slot in by_slot and isinstance(a_augs, list):
+                        by_slot[a_slot] = v2items.finalize_item(
+                            dataclasses.replace(by_slot[a_slot], augments=list(a_augs))
                         )
-                    elif (
-                        vid.startswith("hinekora_")
-                        and by_slot.get("Amulet1")
-                        and by_slot["Amulet1"].name == "Hinekora's Sight"
-                    ):
-                        new_it = SV.build_corrupted_hinekoras_sight(
-                            vid.removeprefix("hinekora_"),
-                            tier=tier,
-                            anoint_name=anoint_name or None,
-                            slot="Amulet1",
-                        )
-                    elif vc.slot in by_slot:
-                        new_it = SV.apply_special_variant(by_slot[vc.slot], vc, tier=tier)
-                    else:
-                        continue
-                    by_slot[new_it.slot] = v2items.finalize_item(new_it)
-                    rep_info = sv_entry.get("ring_suffix_replacement")
-                    if (
-                        isinstance(rep_info, list)
-                        and len(rep_info) == 2
-                        and "Ring1" in by_slot
-                        and by_slot["Ring1"].rarity == "Rare"
-                    ):
-                        r1 = by_slot["Ring1"]
-                        rep_name, rep_vals = str(rep_info[0]), tuple(float(x) for x in rep_info[1])
-                        new_specs = [
-                            (rep_name, rep_vals) if a.name == "of the Locust" else (a.name, a.vals) for a in r1.affixes
-                        ]
-                        by_slot["Ring1"] = v2items.build_rare(
-                            "Ring1", r1.name, r1.base_name, "Rings", new_specs, quality=r1.quality, tier=tier
-                        )
-                items = list(by_slot.values())
-            except ImportError:
-                pass
+            items = list(by_slot.values())
         return items
     return v4s.build_maa_tier_items(tier, use_cloak=True, use_soul_tether=False)
 

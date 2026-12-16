@@ -629,7 +629,29 @@ def finalize_item(item: LiteralItem, *, req_lv_override: int | None = None) -> L
     glob: dict[str, float] = {k: float(v) for k, v in imp_eff.items()}
     for ln in item.all_explicit_lines():
         _parse_single_line_into_effects(ln, is_weapon, is_armour, loc, glob)
+    from sebbuild_poe2.core import validators as _val
+
+    max_sock_override = int(glob.get("augment_socket_override", 0.0))
+    sock_caps = _val.get_augment_socket_caps(
+        base.item_class,
+        item.slot,
+        explicit_socket_override=max_sock_override if max_sock_override > 0 else None,
+    )
+    if sock_caps is not None:
+        _, _, hard_sock_cap = sock_caps
+        if len(item.augments) > hard_sock_cap:
+            raise ValueError(
+                f"{item.name} ({base.item_class}): has {len(item.augments)} augments, exceeding socket cap {hard_sock_cap}"
+            )
+    additional_slot_types = im.parse_additional_augment_slot_types(item.all_explicit_lines())
     for ak in item.augments:
+        if ak in im.AUGMENTS:
+            im.validate_augment_slot_compatibility(
+                ak,
+                base.item_class,
+                additional_slot_types=additional_slot_types,
+                item_name=item.name,
+            )
         for k, v in AUGMENTS[ak].effects.items():
             if k == "local_phys_pct":
                 loc["phys_pct"] = loc.get("phys_pct", 0.0) + v
@@ -1239,8 +1261,10 @@ def _augment_global_from_special_lines(active_items: Sequence[LiteralItem], glob
     for it in active_items:
         for raw_ln in it.all_explicit_lines():
             ln_s = raw_ln.strip()
-            if "es_degen_pct" not in it.computed_global and (
-                m_ed := re.fullmatch(r"You lose (\d+(?:\.\d+)?)% of (?:maximum )?Energy Shield per second", ln_s)
+            if (
+                "es_degen_pct" not in it.computed_global
+                and "es_degen_pct_per_sec" not in it.computed_global
+                and (m_ed := re.fullmatch(r"You lose (\d+(?:\.\d+)?)% of (?:maximum )?Energy Shield per second", ln_s))
             ):
                 glob["es_degen_pct"] = glob.get("es_degen_pct", 0.0) + float(m_ed.group(1))
             if "life_degen_pct" not in it.computed_global and (
@@ -1256,8 +1280,10 @@ def _augment_global_from_special_lines(active_items: Sequence[LiteralItem], glob
                 m_er := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Energy Shield Recovery rate", ln_s)
             ):
                 glob["inc_es_recovery_rate"] = glob.get("inc_es_recovery_rate", 0.0) + float(m_er.group(1))
-            if "all_skill_lv" not in it.computed_global and (
-                m_as := re.fullmatch(r"\+(\d+) to Level of all Skills", ln_s)
+            if (
+                "all_skill_lv" not in it.computed_global
+                and "all_gem_lv" not in it.computed_global
+                and (m_as := re.fullmatch(r"\+(\d+) to Level of all Skills", ln_s))
             ):
                 glob["all_skill_lv"] = glob.get("all_skill_lv", 0.0) + float(m_as.group(1))
             if "phys_dr_pct" not in it.computed_global and (

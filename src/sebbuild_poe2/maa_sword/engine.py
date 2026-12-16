@@ -2467,9 +2467,11 @@ def simulate_v3_build_tier(
     raw_cold = raw_cold_total - ele_res_pen
     raw_light = raw_light_total - ele_res_pen
 
-    # Base Soul Tether (`Soul_Tether.txt:68-72`) drains 5% max ES/s out of combat (`es_degen_pct > 0`),
+    # Base Soul Tether (`Soul_Tether.txt:68-72`) drains 5% max ES/s out of combat (`es_degen_pct_per_sec > 0`),
     # so static ES before combat hits is 0 unless cultivated to replace the ES drain or offset by Life Regen -> ES!
-    es_degen_pct = gg.get("es_degen_pct", 0.0)
+    es_degen_pct = gg.get("es_degen_pct_per_sec", 0.0) + gg.get("es_degen_pct", 0.0)
+    soul_tether_active = gg.get("soul_tether", 0.0) > 0.0
+    es_rec_rate_m = 1.0 + gg.get("inc_es_recovery_rate", 0.0) / 100.0
     life_regen_to_es = gg.get("life_regen_to_es", 0.0) > 0.0
     static_es_for_hits = 0.0 if (es_degen_pct > 0.0 and not life_regen_to_es) else max_es
 
@@ -2488,7 +2490,7 @@ def simulate_v3_build_tier(
         max_light_res_pct=min(90.0, 75.0 + tst["max_light_res"] + gg.get("max_light_res", 0.0)),
         max_chaos_res_pct=min(90.0, 75.0 + tst.get("max_chaos_res", 0.0) + gg.get("max_chaos_res", 0.0)),
         armour_applies_to_ele_pct=tst.get("armour_to_ele", 0.0) + gg.get("armour_to_ele", 0.0),
-        deflection_pct_of_evasion=tst["ev_to_deflect"],
+        deflection_pct_of_evasion=tst["ev_to_deflect"] + gg.get("ev_to_deflection_pct", 0.0),
         phys_taken_as_fire_pct=gg.get("phys_taken_as_fire", 0.0),
         chaos_inoculation=("Chaos Inoculation" in active_keystones),
         mind_over_matter_pct=(100.0 if ("Mind Over Matter" in active_keystones and not has_blood_magic) else 0.0),
@@ -2532,7 +2534,7 @@ def simulate_v3_build_tier(
         max_light_res_pct=min(90.0, 75.0 + tst["max_light_res"] + gg.get("max_light_res", 0.0)),
         max_chaos_res_pct=min(90.0, 75.0 + tst.get("max_chaos_res", 0.0) + gg.get("max_chaos_res", 0.0)),
         armour_applies_to_ele_pct=tst.get("armour_to_ele", 0.0) + gg.get("armour_to_ele", 0.0),
-        deflection_pct_of_evasion=tst["ev_to_deflect"],
+        deflection_pct_of_evasion=tst["ev_to_deflect"] + gg.get("ev_to_deflection_pct", 0.0),
         phys_taken_as_fire_pct=gg.get("phys_taken_as_fire", 0.0),
         chaos_inoculation=("Chaos Inoculation" in active_keystones),
         mind_over_matter_pct=(100.0 if ("Mind Over Matter" in active_keystones and not has_blood_magic) else 0.0),
@@ -2694,7 +2696,7 @@ def simulate_v3_build_tier(
 
     base_gem_lv = {"early": 17, "mid": 19, "late": 20, "chase": 21}[tier_norm]
     melee_plus = int(gg.get("melee_gem_lv", 0.0))
-    all_plus = int(gg.get("all_skill_lv", 0.0))
+    all_plus = int(gg.get("all_gem_lv", 0.0) or gg.get("all_skill_lv", 0.0))
     wc_lv = (
         base_gem_lv
         + melee_plus
@@ -6513,6 +6515,34 @@ def simulate_v3_build_tier(
             "fp_residual": rs["fp_residual"],
             "sandstorm_ticks": 8,
             "sandblast_tick_s": 0.15,
+            "soul_tether_active": soul_tether_active,
+            "es_recovery_rate_mult": round(es_rec_rate_m, 4),
+            "es_degen_s": round(max_es * (es_degen_pct / 100.0), 2),
+            "soul_tether_es_recovery_s": round(
+                (
+                    (
+                        max(
+                            0.0,
+                            float(rs["avg_eff_leech_s"])
+                            + float(rs["avg_instant_leech_s"])
+                            - (float(rs["realized_cost_s"]) + berserk_drain_s),
+                        )
+                        if soul_tether_active
+                        else 0.0
+                    )
+                    + (
+                        (flat_reg_gear + max_life * (regen_pct_ws2 / 100.0))
+                        * (1.0 + tst["inc_life_regen_rate"] / 100.0)
+                        if life_regen_to_es
+                        else 0.0
+                    )
+                )
+                * es_rec_rate_m
+                - max_es * (es_degen_pct / 100.0),
+                2,
+            )
+            if (soul_tether_active or life_regen_to_es or es_degen_pct > 0.0)
+            else 0.0,
             "sustain_ok": sustain_ok_bm,
         }
         sustain_type = (
@@ -6741,6 +6771,29 @@ def simulate_v3_build_tier(
             "sandstorm_ticks": 8,
             "sandblast_tick_s": 0.15,
             "flask_m_s": round(lav_eff_s, 1),
+            "soul_tether_active": soul_tether_active,
+            "es_recovery_rate_mult": round(es_rec_rate_m, 4),
+            "es_degen_s": round(max_es * (es_degen_pct / 100.0), 2),
+            "soul_tether_es_recovery_s": round(
+                (
+                    (
+                        max(0.0, float(rs_life_split["peak_inst_leech_s"]) - berserk_drain_s)
+                        if soul_tether_active
+                        else 0.0
+                    )
+                    + (
+                        (flat_reg_l + max_life * ((vit_regen_pct + tst["life_regen_pct"]) / 100.0))
+                        * (1.0 + tst["inc_life_regen_rate"] / 100.0)
+                        if life_regen_to_es
+                        else 0.0
+                    )
+                )
+                * es_rec_rate_m
+                - max_es * (es_degen_pct / 100.0),
+                2,
+            )
+            if (soul_tether_active or life_regen_to_es or es_degen_pct > 0.0)
+            else 0.0,
             "sustain_ok": sustain_ok_mana,
         }
         sustain_type = "Early Zero-Flask Mana (48-cycle PoE2 1.0 93.16% Lv82 leech res + Base Regen)"
@@ -6963,6 +7016,9 @@ def simulate_v3_build_tier(
             "self_blind_active": self_blind_active,
             "static_phys_mh": round(static_phys_mh),
             "static_ele_mh": round(static_ele_mh),
+            "static_fire_mh": round(def_sum.fire_max_hit),
+            "static_cold_mh": round(def_sum.cold_max_hit),
+            "static_light_mh": round(def_sum.light_max_hit),
             "static_chaos_mh": round(static_chaos_mh),
             "pinnacle_pen_phys_mh": round(pinnacle_pen_phys_mh),
             "pinnacle_pen_ele_mh": round(pinnacle_pen_ele_mh),

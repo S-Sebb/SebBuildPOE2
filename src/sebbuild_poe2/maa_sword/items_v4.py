@@ -663,7 +663,7 @@ def make_2h_sword_for_spec(tier: str, base_name: str, suffix_preset: str, rune_p
         if "infamy" in suffix_preset or "as" in suffix_preset:
             s_pair = [("of Mastery", (13.0,)), ("of Fury", (18.0,))]  # T6 AS + T3 CDB
         else:
-            s_pair = [("of Disaster", (38.0,)), ("of Mastery", (13.0,))]  # T4 Crit + T6 AS
+            s_pair = [("of Disaster", (34.0,)), ("of Mastery", (13.0,))]  # T4 Crit + T6 AS
     elif t == "mid":
         # Mid: <=1 T1
         prefixes = [("Tyrannical", (160.0,)), ("Tempered", (33.0, 56.0)), ("Emperor's", (68.0, 158.0))]
@@ -848,7 +848,7 @@ def build_maa_architecture_items(
         if t == "early":
             a_specs = [
                 ("Rotund", (112.0,)),
-                ("Marchioness'", (45.0,)),
+                ("Viscountess'", (41.0,)),
                 ("of Dueling", ()),
                 ("of the Universe", (20.0,)),
                 ("of Fury", (28.0,)),
@@ -978,7 +978,7 @@ def build_maa_architecture_items(
                 ("Razor-sharp", (10.0, 17.0)),
                 ("Robust", (92.0,)),
                 ("of the Locust", (6.5,)),
-                ("of the Ice", (38.0,)),
+                ("of the Polar Bear", (34.0,)),
                 ("of Expulsion", (19.0,)),
             ],
             quality=0,
@@ -1010,7 +1010,7 @@ def build_maa_architecture_items(
                 ("Tempered", (14.0, 24.0)),
                 ("Rotund", (116.0,)),
                 ("Mazarine", (145.0,)),
-                ("of the Parched", (6.2,)),
+                ("of the Parched", (5.6,)),
                 ("of the Ice", (40.0,)),
                 ("of Ephij", (43.0,)),
             ],
