@@ -1,8 +1,8 @@
 {
   "name": "萬兵之主雙手劍 終局前期",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
-  "link": "https://poe.ninja/poe2/pob/2e4df",
-  "description": "<rgb(255, 220, 110)>{任務選擇：}岡姆的教誨（+30% 全域防禦）（終局基礎全元素抗性懲罰 -60%，計入主線任務與三抗刺青 +15% 後淨值 -45%）。\n\n<rgb(110, 195, 255)>{套裝 I：}風切突刺\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、煉獄戰吼、沙暴衝擊\n<rgb(110, 195, 255)>{兩套皆開：}旋風斬、鮮血之捷",
+  "link": "https://poe.ninja/poe2/pob/2e550",
+  "description": "<rgb(255, 220, 110)>{任務選擇：}岡姆的教誨（+30% 全域防禦）（終局基礎全元素抗性懲罰 -60%，計入主線任務與三抗刺青 +15% 後淨值 -45%）。\n<rgb(110, 195, 255)>{精魂配置（70/100 精魂）：}鮮血之捷（活力 II）。\n<green>{清怪：}武器組 I 按住旋風斬＋風切突刺（一般怪群單鍵清圖）；遇金怪／硬怪群可選施放 9 等雷刃聚導製造 3 公尺感電地面強化。\n<orange>{打王：}9 等雷刃聚導（製造 3 公尺感電地面） → 旋風斬疊 8 連擊（武器組 II 鎖定） → 煉獄戰吼（賦能滅世天切） → 滅世天切蓄滿釋放。\n\n<rgb(110, 195, 255)>{套裝 I：}風切突刺\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、煉獄戰吼\n<rgb(110, 195, 255)>{兩套皆開：}旋風斬、雷刃聚導、鮮血之捷",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -910,7 +910,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{【套裝 II】}<orange>{打王終結技（5 輔助）：}依終局前期裝備與續航最佳化之 5 輔助組合；王戰與旋風斬同鎖套裝 II 保 8 連擊。",
+      "additional_text": "<orange>{【套裝 II】}<orange>{打王終結技（4 輔助）：}依終局前期裝備與續航最佳化之 4 輔助組合；王戰與旋風斬同鎖套裝 II 保 8 連擊。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemComboFinisherTwo",
@@ -927,7 +927,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemHeavySwing",
+          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
           "level_interval": [
             1,
             100
@@ -951,13 +951,6 @@
       "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<green>{兩套皆開（套裝 I 清怪／套裝 II 王戰）：}刷圖按住旋風斬吃套裝 I「武器專精：精確」（-20% 移動施放懲罰）與清怪範圍／移速天賦；王戰鎖套裝 II 疊滿 8 連擊並抽出穿刺。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
           "id": "Metadata/Items/Gems/SupportGemMomentum",
           "level_interval": [
             1,
@@ -966,6 +959,13 @@
         },
         {
           "id": "Metadata/Items/Gem/SupportGemBurgeonTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
           "level_interval": [
             1,
             100
@@ -1036,36 +1036,29 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gems/SkillGemSandblast",
+      "id": "Metadata/Items/Gems/SkillGemBladeConduit",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<orange>{【套裝 II】}<orange>{100 榮耀技能：}滿 100 榮耀召喚環繞沙盤持續輸出。",
+      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<rgb(110, 195, 255)>{9 等感電地面（兩套皆開）：}無條件在腳下製造 3 公尺感電地面，讓旋風斬獲得 +50% 額外閃電傷害並感電頭目（承受 +20% 傷害）。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
+          "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemHourglass",
+          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemRageforgedTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemHeavySwing",
+          "id": "Metadata/Items/Gems/SupportGemPersistenceTwo",
           "level_interval": [
             1,
             100

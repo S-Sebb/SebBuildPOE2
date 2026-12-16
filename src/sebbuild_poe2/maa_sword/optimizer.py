@@ -3662,6 +3662,7 @@ def _search_maa_anoint(
     *,
     jewel_loadout: Sequence[je.Jewel] | None = None,
     disconnected_nodes: Sequence[str] | None = None,
+    max_anoint_price_div: float | None = None,
 ) -> tuple[str, dict]:
     """Parallel amulet anoint search across top simulator-scored + curated PoE2 1.0 anointable notables."""
     geom = je.get_default_geometry()
@@ -3678,6 +3679,12 @@ def _search_maa_anoint(
     cand_names: list[str] = []
     seen: set[str] = set()
     anoint_cap_div = MAA_ANOINT_BUDGET_DIV.get(tier.strip().lower())
+    if max_anoint_price_div is not None:
+        anoint_cap_div = (
+            min(anoint_cap_div, float(max_anoint_price_div))
+            if anoint_cap_div is not None
+            else float(max_anoint_price_div)
+        )
     for nm in list(_MAA_CURATED_ANOINTS) + [nm for _, nm in scored_top[:14]]:
         if nm in seen:
             continue
@@ -3693,6 +3700,8 @@ def _search_maa_anoint(
                 continue
         seen.add(nm)
         cand_names.append(str(geom.anointable_notables[nid]["name"]))
+    if not cand_names:
+        raise ValueError(f"No anointable notable fits cap {anoint_cap_div} for tier={tier!r}")
 
     tasks = [
         (i, bp, tier, alloc_nodes, ws2_nodes, ws1_nodes, items, jewel_loadout, disconnected_nodes, nm)
@@ -5641,7 +5650,11 @@ def _compact_eval_summary(res: dict | None, tier: str, *, label: str, err: str =
     if not sp_ok:
         rej = f"spirit_overcap({res['spirit']['used']}/{res['spirit']['total']})"
     elif not sus_ok:
-        rej = f"sustain_fail(net_life={res['offense']['sustain_detail'].get('net_life_sustain', 0):.1f})"
+        sd = res["offense"]["sustain_detail"]
+        if not sd.get("clear_sustain_ok", True):
+            rej = f"clear_sustain_fail(cost={sd.get('clear_cost_s', 0):.1f},rec={sd.get('clear_rec_s', 0):.1f})"
+        else:
+            rej = f"sustain_fail(net_life={sd.get('net_life_sustain', 0):.1f})"
     elif not fl_ok:
         fl = MAA_SURVIVABILITY_FLOORS[tier]
         rej = (
@@ -5650,6 +5663,8 @@ def _compact_eval_summary(res: dict | None, tier: str, *, label: str, err: str =
         )
     elif not ehp_ok:
         rej = f"ehp_floor_fail(est_ehp={est_ehp:.1f}/{MAA_POB_EHP_FLOORS.get(tier, 0.0):.0f})"
+    clr = res["clearing"]
+    bos = res.get("bossing", {})
     return {
         "id": label,
         "legal": bool(sus_ok and sp_ok and fl_ok and ehp_ok),
@@ -5658,22 +5673,24 @@ def _compact_eval_summary(res: dict | None, tier: str, *, label: str, err: str =
         "std_steady": round(res["offense"]["std"]["steady_state_dps"], 0),
         "exp_ttk": round(res["offense"]["exp"]["eff_dps_32m"], 0),
         "exp_steady": round(res["offense"]["exp"]["steady_state_dps"], 0),
-        "clear_dps": round(res["clearing"]["clear_dps"], 0),
-        "pack_clear_dps": round(res["clearing"]["pack_clear_dps"], 0),
-        "sustained_cyc_radius_mult": round(float(res["clearing"].get("sustained_cyc_radius_mult", 1.0)), 4),
-        "on_kill_cyc_radius_mult": round(float(res["clearing"].get("on_kill_cyc_radius_mult", 1.0)), 4),
-        "clear_cyc_inc_aoe_sustained": round(float(res["clearing"].get("clear_cyc_inc_aoe_sustained", 0.0)), 1),
+        "clear_dps": round(clr["clear_dps"], 0),
+        "pack_clear_dps": round(clr["pack_clear_dps"], 0),
+        "elemental_cyclone_source": str(clr.get("elemental_cyclone_source", "none")),
+        "map_cyclone_enhanced": bool(clr.get("map_cyclone_enhanced", False)),
+        "boss_cyclone_enhanced": bool(bos.get("boss_cyclone_enhanced", False)),
+        "qualifies_map_and_boss_enhancement": bool(clr.get("qualifies_map_and_boss_enhancement", False)),
+        "map_cyclone_enhancement_mode": str(clr.get("map_cyclone_enhancement_mode", "none")),
+        "clear_sustain_ok": bool(res["offense"]["sustain_detail"].get("clear_sustain_ok", True)),
+        "sustained_cyc_radius_mult": round(float(clr.get("sustained_cyc_radius_mult", 1.0)), 4),
+        "on_kill_cyc_radius_mult": round(float(clr.get("on_kill_cyc_radius_mult", 1.0)), 4),
+        "clear_cyc_inc_aoe_sustained": round(float(clr.get("clear_cyc_inc_aoe_sustained", 0.0)), 1),
         "clear_cyc_radius_m_sustained_proxy": round(
-            float(
-                res["clearing"].get(
-                    "clear_cyc_radius_m_sustained_proxy", res["clearing"].get("clear_cyc_radius_m", 0.0)
-                )
-            ),
+            float(clr.get("clear_cyc_radius_m_sustained_proxy", clr.get("clear_cyc_radius_m", 0.0))),
             2,
         ),
-        "wc_aoe_radius_mult": round(float(res.get("bossing", {}).get("wc_aoe_radius_mult", 1.0)), 3),
+        "wc_aoe_radius_mult": round(float(bos.get("wc_aoe_radius_mult", 1.0)), 3),
         "walk_ms": round(res["mobility"]["walk_ms_pct"], 1),
-        "cyc_ms": round(res["clearing"].get("clear_cyc_ms_pct", res["mobility"]["cyclone_ms_pct"]), 1),
+        "cyc_ms": round(clr.get("clear_cyc_ms_pct", res["mobility"]["cyclone_ms_pct"]), 1),
         "boss_combat_buttons": int(res.get("manual_actions", {}).get("bossing", {}).get("total_combat_buttons", 0)),
         "map_combat_buttons": int(res.get("manual_actions", {}).get("mapping", {}).get("combat_button_count", 0)),
         "life": round(d["life"], 0),
@@ -6618,7 +6635,7 @@ def _optimize_tier_diverse_joint(
             rare_r2_cnt += 1
             if rare_r2_cnt >= 2:
                 break
-    if t in ("late", "chase"):
+    if t in ("mid", "late", "chase"):
         bg_r2_cnt = sum(1 for c, _ in diverse_top if c.gear_spec.ring2_mode == "bereks_grip")
         if bg_r2_cnt < 2:
             for _rk, cand, r_out, _err in p1_results:
@@ -7011,7 +7028,7 @@ def _optimize_tier_diverse_joint(
                 seen_p3_fams.add(fk)
                 p3_finalists.append(x)
                 break
-    if t in ("late", "chase") and all(x["cand"].gear_spec.ring2_mode != "bereks_grip" for x in p3_finalists):
+    if t in ("mid", "late", "chase") and all(x["cand"].gear_spec.ring2_mode != "bereks_grip" for x in p3_finalists):
         for x in p2_finished:
             if x.get("res") is None or x["cand"].gear_spec.ring2_mode != "bereks_grip":
                 continue
@@ -7166,24 +7183,57 @@ def _optimize_tier_diverse_joint(
                     chase_use_atalui=("Atalui's Bloodletting" in win_sups2["Worldcutter"]),
                 )
                 res_f = res_sup2
-            # Post-jewel anoint polish
+            # Post-jewel anoint polish (budget-aware: never push a legal finalist over known_subtotal_cap!)
             if t != "early":
-                win_an2, res_an2 = _search_maa_anoint(
-                    t,
-                    bp_f,
-                    res_f["alloc_nodes"],
-                    ws2_f,
-                    ws1_f,
-                    items_f,
-                    pool,
-                    jewel_loadout=win_jwls_f,
-                    disconnected_nodes=win_disc_f,
+                _p3_an_cap: float | None = None
+                _known_cap_p3_an = MAA_WHOLE_BUILD_KNOWN_SUBTOTAL_CAPS_DIV.get(t)
+                _pre_an_p3_rec = dict(
+                    res_f,
+                    searched_supports=_support_map(bp_f),
+                    bc_supports=list(bp_f.bc_supports or ()),
+                    rd_supports=list(bp_f.rd_supports or ()),
+                    spirit_preset=str(bp_f.spirit_preset or ""),
+                    heralds=list(bp_f.heralds),
                 )
-                if _eval_rank_key(res_an2, t) > _eval_rank_key(res_f, t) and meets_all_tier_gates(
-                    res_an2, t, use_search_margin=True
-                ):
-                    anoint_f = win_an2
-                    res_f = res_an2
+                _pre_an_p3_led = build_maa_whole_build_cost_ledger(t, _pre_an_p3_rec, items_f, (), anoint_name=anoint_f)
+                if _known_cap_p3_an is not None:
+                    _non_an_p3 = float(_pre_an_p3_led["combined_known_subtotal_div"]) - float(
+                        _pre_an_p3_led["verified_snapshot_breakdown"]["anoint_div"]
+                    )
+                    _p3_an_cap = max(0.05, round(_known_cap_p3_an - _non_an_p3 - 0.02, 2))
+                try:
+                    win_an2, res_an2 = _search_maa_anoint(
+                        t,
+                        bp_f,
+                        res_f["alloc_nodes"],
+                        ws2_f,
+                        ws1_f,
+                        items_f,
+                        pool,
+                        jewel_loadout=win_jwls_f,
+                        disconnected_nodes=win_disc_f,
+                        max_anoint_price_div=_p3_an_cap,
+                    )
+                    if meets_all_tier_gates(res_an2, t, use_search_margin=True):
+                        _post_an_p3_rec = dict(
+                            res_an2,
+                            searched_supports=_support_map(bp_f),
+                            bc_supports=list(bp_f.bc_supports or ()),
+                            rd_supports=list(bp_f.rd_supports or ()),
+                            spirit_preset=str(bp_f.spirit_preset or ""),
+                            heralds=list(bp_f.heralds),
+                        )
+                        _post_an_p3_led = build_maa_whole_build_cost_ledger(
+                            t, _post_an_p3_rec, items_f, (), anoint_name=win_an2
+                        )
+                        if _post_an_p3_led["within_known_budget_gate"] and (
+                            (not _pre_an_p3_led["within_known_budget_gate"])
+                            or _eval_rank_key(res_an2, t) > _eval_rank_key(res_f, t)
+                        ):
+                            anoint_f = win_an2
+                            res_f = res_an2
+                except (ValueError, RuntimeError, AssertionError):
+                    pass
 
             # Special variants evaluation hook (adapted search, finalized #27 audit, strict separation + budget gate!)
             res_f["searched_supports"] = {
@@ -7321,6 +7371,9 @@ def _optimize_tier_diverse_joint(
             "Expedition & Standard Boss objectives are equally weighted (50% Std 50/30 + 50% Exp 75/50) with 0 Expedition Boons / 0 Seven Pillars.",
             "Clear DPS models Level 82 clear monster Armour=5375 and Evasion=941 (`core.mechanics.monster_stats(82, profile='clear')`). Herald of Ash explosion receives conservative 0% clear credit (`Herald_of_Ash.txt:51-64`); Herald of Blood uses trigger-based Blood Loss only.",
             "Total full-build market budget is unverified: base rare items and Chase Mageblood exact roll (`Diamond, Diamond, Jade, Bismuth` 4-flask belt) have no live or snapshot market price evidence in `data/poe2db_1.0/` and make no verified affordability claim; verified market prices apply strictly to audited special variants from `special_variant_market_2026-12-16.json` and jewel price caps.",
+            "Berek's Grip (`ModItemExclusive.lua:2044`) permanently counts Wind Skills as if on Shocked Ground, making every Cyclone hit Lightning and eligible to apply Shock; PoB2 v0.26.0 does not parse this mod (raw PoB2 DPS omits it), and `bossing.no_shock_sensitivity` explicitly reports the Shock-disabled sensitivity.",
+            "Blade Conduit Lv9 (`Blade_Conduit.txt:41-61`) creates a 3m Shocked Ground patch (4.0s base) with no documented retention after leaving ground; main map clear benchmarks (`clear_dps`) use ordinary 1-button unenhanced spin outside ground (`clear_dps_no_bc_1btn`), while stationary/moving overlap (`clear_dps_bc_on_ground`, `clear_dps_bc_moving`) and consecutive-pack sustain are reported separately, and boss Cyclone hits check elemental state per hit against `bc_ground_windows`.",
+            "Mobility Support (`sup_dex.lua:3108-3137`) is verified in GGPK as having 0% cost multiplier (1.0x) and -25% final movement speed penalty while performing action.",
         ],
     }
     if alt_finalist is not None:
@@ -7582,6 +7635,10 @@ def _price_probe(row, result, bp, tier, items, winner, *, special_variants=None)
         row["progression_exclusion"] = "exceeds_early_4_support_cap"
         row["legal"] = False
         row["rejected_reason"] = row["rejected_reason"] or "exceeds_early_4_support_cap"
+    elif tier == "early" and any(it.name == "Berek's Grip" for it in items):
+        row["progression_exclusion"] = "exceeds_early_1div_unique_cap"
+        row["legal"] = False
+        row["rejected_reason"] = row["rejected_reason"] or "exceeds_early_1div_unique_cap(bereks_grip=2.08div)"
     else:
         row["progression_exclusion"] = None
     sups_out = {"Worldcutter": list(bp.wc_supports or ()), "Cyclone": list(bp.cyc_supports or ())}
@@ -7646,11 +7703,17 @@ def refresh_final_benchmarks(t: str, winner: dict) -> None:
                 enforce_price_cap=False,
             )
             row = _compact_eval_summary(r_d, t, label=lbl)
-            row["elemental_cyclone_source"] = r_d.get("clearing", {}).get("elemental_cyclone_source", "none")
-            row["clear_bc_cast_t_s"] = r_d.get("clearing", {}).get("clear_bc_cast_t_s", 0.0)
-            row["clear_dps_no_bc_1btn"] = r_d.get("clearing", {}).get(
-                "clear_dps_no_bc_1btn", r_d["clearing"]["clear_dps"]
+            clr_d = r_d.get("clearing", {})
+            row["clear_bc_cast_t_s"] = clr_d.get("clear_bc_cast_t_s", 0.0)
+            row["clear_dps_no_bc_1btn"] = clr_d.get("clear_dps_no_bc_1btn", clr_d.get("clear_dps", 0.0))
+            row["clear_dps_bc_on_ground"] = clr_d.get("clear_dps_bc_on_ground", clr_d.get("clear_dps", 0.0))
+            row["clear_dps_bc_moving"] = clr_d.get("clear_dps_bc_moving", clr_d.get("clear_dps", 0.0))
+            row["clear_cyc_ms_with_bc_cast"] = clr_d.get(
+                "clear_cyc_ms_with_bc_cast", clr_d.get("clear_cyc_ms_pct", 0.0)
             )
+            row["bc_stationary_overlap_frac"] = clr_d.get("bc_stationary_overlap_frac", 0.0)
+            row["bc_moving_overlap_frac"] = clr_d.get("bc_moving_overlap_frac", 0.0)
+            row["no_shock_sensitivity"] = r_d.get("bossing", {}).get("no_shock_sensitivity")
             if lbl in ("simple_2btn_0setup", "higher_upkeep_8btn_same_kit") or lbl.startswith("enhance_"):
                 row["manual_actions"] = r_d.get("manual_actions")
             _price_probe(row, r_d, bp_d, t, eff_items, winner, special_variants=svs_d)
@@ -7885,14 +7948,29 @@ def refresh_final_benchmarks(t: str, winner: dict) -> None:
         ),
         "source_note": (
             "Priority-1 datamines: Blade Conduit Lv9 (Blade_Conduit.txt:41-61, act_str.lua:22034-22158) costs 48 Mana/Life, "
-            "has NO Melee tag (never consumes Infernal Cry), and unconditionally creates 3m Shocked Ground (4.0s base) with 2H swords; "
+            "has NO Melee tag (never consumes Infernal Cry), and unconditionally creates 3m Shocked Ground (4.0s base) with 2H swords "
+            "(ordinary 1-button spin outside ground is used for main clear_dps; stationary/moving overlap reported separately); "
             "Berek's Grip (ModItemExclusive.lua:2044, 2.08 Div snapshot n=360) permanently boosts Wind Skills as if on Shocked Ground with "
-            "0 extra buttons, 0 interruption, and 0 MS penalty (note: unparsed in PoB2 v0.26.0, disclosed transparently). "
-            "Bloodied Blade / Sand Scour require a Frenzy Charge on lone bosses (Sniper's Mark upkeep)."
+            "0 extra buttons, 0 interruption, and 0 MS penalty (unparsed in PoB2 v0.26.0; no_shock_sensitivity disclosed transparently). "
+            "Bloodied Blade / Sand Scour start with 0 Frenzy Charges on lone bosses (Sniper's Mark cast before Cyclone causally generates charges) "
+            "and receive 0 free map Blood Waves without a map charge generator or Parry."
         ),
     }
 
-    for row in [*ladder_bench["alternatives"], *cyc_frontier.values()]:
+    winner_qualifies_enh = bool(winner.get("clearing", {}).get("qualifies_map_and_boss_enhancement", False))
+    for k_enh, row_enh in enh_cmp.items():
+        if k_enh == "chosen_summary" or not isinstance(row_enh, dict):
+            continue
+        enh_ok = bool(row_enh.get("qualifies_map_and_boss_enhancement", False))
+        row_enh["enhancement_eligible"] = enh_ok
+        if winner_qualifies_enh and not enh_ok:
+            row_enh["legal"] = False
+            row_enh["rejected_reason"] = (
+                row_enh.get("rejected_reason") or "no_reliable_map_and_boss_cyclone_enhancement"
+            )
+
+    enh_probe_rows = [v for k, v in enh_cmp.items() if k != "chosen_summary" and isinstance(v, dict)]
+    for row in [*ladder_bench["alternatives"], *cyc_frontier.values(), *enh_probe_rows]:
         if not isinstance(row, dict) or not row.get("legal") or "within_known_budget_gate" not in row:
             continue
         if row["obj"] > ladder_bench["winner_summary"]["obj"] + 1e-5:
@@ -8711,6 +8789,20 @@ def refine_tier_simple_playstyle_and_aoe(
                     if not has_bm
                     else ("hob_wb_berserk_prec1", "hob_wb_vit1", "hob_wb_berserk_vit2"),
                 ),
+                (
+                    "simple_bc_only",
+                    {
+                        "use_bloodied_blade": False,
+                        "use_sand_scour": False,
+                        "use_smark": False,
+                        "use_sandblast": False,
+                        "use_icry": False,
+                        "use_blade_conduit": True,
+                    },
+                    ("hob_berserk_vit2", "hob_berserk_prec1", "hob_vit2", "hob_clarity1_vit1")
+                    if not has_bm
+                    else ("hob_berserk_vit2", "hob_berserk_prec1", "hob_vit2"),
+                ),
             ]
         )
 
@@ -8720,6 +8812,7 @@ def refine_tier_simple_playstyle_and_aoe(
     profile_summaries: dict[str, dict] = {}
     best_simple: dict | None = None
     best_simple_rk = (0, 0, -1e18)
+    best_simple_sel_key = (0, 0, 0, 0, -1e18)
 
     for prof_id, rot_kw, sp_list in simple_profiles:
         best_prof_hit: dict | None = None
@@ -8813,7 +8906,19 @@ def refine_tier_simple_playstyle_and_aoe(
                     pool=pool,
                 )
                 rk_j_s = _eval_rank_key(opt_j_s.sim_result, t)
-                if rk_j_s > best_prof_rk:
+                _j_s_rec = dict(
+                    opt_j_s.sim_result,
+                    searched_supports=_support_map(best_prof_hit["bp"]),
+                    bc_supports=list(best_prof_hit["bp"].bc_supports or ()),
+                    rd_supports=list(best_prof_hit["bp"].rd_supports or ()),
+                    spirit_preset=str(best_prof_hit["bp"].spirit_preset or ""),
+                    heralds=list(best_prof_hit["bp"].heralds),
+                    clear_cyclone_ws1=True,
+                )
+                _j_s_led = build_maa_whole_build_cost_ledger(
+                    t, _j_s_rec, best_prof_hit["items"], (), anoint_name=best_prof_hit["anoint"]
+                )
+                if rk_j_s > best_prof_rk and _j_s_led["within_known_budget_gate"]:
                     best_prof_rk = rk_j_s
                     best_prof_hit["res"] = opt_j_s.sim_result
                     best_prof_hit["jwls"] = opt_j_s.winning_jewels
@@ -8821,11 +8926,29 @@ def refine_tier_simple_playstyle_and_aoe(
                     best_prof_hit["alloc"] = list(opt_j_s.trimmed_alloc_nodes)
             except (ValueError, RuntimeError, AssertionError):
                 pass
+            _prof_rec = dict(
+                best_prof_hit["res"],
+                searched_supports=_support_map(best_prof_hit["bp"]),
+                bc_supports=list(best_prof_hit["bp"].bc_supports or ()),
+                rd_supports=list(best_prof_hit["bp"].rd_supports or ()),
+                spirit_preset=str(best_prof_hit["bp"].spirit_preset or ""),
+                heralds=list(best_prof_hit["bp"].heralds),
+                clear_cyclone_ws1=True,
+            )
+            _prof_led = build_maa_whole_build_cost_ledger(
+                t, _prof_rec, best_prof_hit["items"], (), anoint_name=best_prof_hit["anoint"]
+            )
+            _prof_bud_ok = 1 if _prof_led["within_known_budget_gate"] else 0
+            _prof_enh_ok = 1 if best_prof_hit["res"]["clearing"].get("qualifies_map_and_boss_enhancement") else 0
+            _prof_sel_key = (best_prof_rk[0], _prof_bud_ok, _prof_enh_ok, best_prof_rk[1], best_prof_rk[2])
             profile_summaries[prof_id] = _compact_eval_summary(
                 best_prof_hit["res"], t, label=f"{prof_id}:{best_prof_hit['sp_pre']}"
             )
             profile_summaries[prof_id]["manual_actions"] = best_prof_hit["res"].get("manual_actions")
-            if best_prof_rk > best_simple_rk:
+            profile_summaries[prof_id]["known_subtotal_div"] = _prof_led["combined_known_subtotal_div"]
+            profile_summaries[prof_id]["within_known_budget_gate"] = _prof_led["within_known_budget_gate"]
+            if _prof_sel_key > best_simple_sel_key:
+                best_simple_sel_key = _prof_sel_key
                 best_simple_rk = best_prof_rk
                 best_simple = best_prof_hit
 
@@ -8904,6 +9027,22 @@ def refine_tier_simple_playstyle_and_aoe(
 
     if t != "early":
         try:
+            _pre_an_rec = dict(
+                win_res,
+                searched_supports=_support_map(win_bp),
+                bc_supports=list(win_bp.bc_supports or ()),
+                rd_supports=list(win_bp.rd_supports or ()),
+                spirit_preset=str(win_bp.spirit_preset or ""),
+                heralds=list(win_bp.heralds),
+                clear_cyclone_ws1=True,
+            )
+            _pre_an_led = build_maa_whole_build_cost_ledger(t, _pre_an_rec, win_items, (), anoint_name=win_anoint)
+            _rem_an_cap: float | None = None
+            if known_subtotal_cap is not None:
+                _non_an_sub = float(_pre_an_led["combined_known_subtotal_div"]) - float(
+                    _pre_an_led["verified_snapshot_breakdown"]["anoint_div"]
+                )
+                _rem_an_cap = max(0.05, round(known_subtotal_cap - _non_an_sub - 0.02, 2))
             an_pol, r_an = _search_maa_anoint(
                 t,
                 win_bp,
@@ -8914,13 +9053,29 @@ def refine_tier_simple_playstyle_and_aoe(
                 pool,
                 jewel_loadout=win_jwls,
                 disconnected_nodes=win_disc,
+                max_anoint_price_div=_rem_an_cap,
             )
-            if _eval_rank_key(r_an, t) > _eval_rank_key(win_res, t) and meets_all_tier_gates(
-                r_an, t, use_search_margin=True
-            ):
-                win_anoint = an_pol
-                win_res = r_an
-                win_items = v4s.build_maa_architecture_items(t, gs0, anoint_name=win_anoint)
+            if meets_all_tier_gates(r_an, t, use_search_margin=True):
+                _an_items_cand = v4s.build_maa_architecture_items(t, gs0, anoint_name=an_pol)
+                _post_an_rec = dict(
+                    r_an,
+                    searched_supports=_support_map(win_bp),
+                    bc_supports=list(win_bp.bc_supports or ()),
+                    rd_supports=list(win_bp.rd_supports or ()),
+                    spirit_preset=str(win_bp.spirit_preset or ""),
+                    heralds=list(win_bp.heralds),
+                    clear_cyclone_ws1=True,
+                )
+                _post_an_led = build_maa_whole_build_cost_ledger(
+                    t, _post_an_rec, _an_items_cand, (), anoint_name=an_pol
+                )
+                if _post_an_led["within_known_budget_gate"] and (
+                    (not _pre_an_led["within_known_budget_gate"])
+                    or _eval_rank_key(r_an, t) > _eval_rank_key(win_res, t)
+                ):
+                    win_anoint = an_pol
+                    win_res = r_an
+                    win_items = _an_items_cand
         except (ValueError, RuntimeError, AssertionError):
             pass
 
@@ -9251,10 +9406,14 @@ def main() -> None:
             return ref_main
         rk_main = _eval_rank_key(ref_main, t_name)
         rk_alt = _eval_rank_key(ref_alt, t_name)
-        if rk_alt > rk_main:
+        enh_main = 1 if ref_main.get("clearing", {}).get("qualifies_map_and_boss_enhancement") else 0
+        enh_alt = 1 if ref_alt.get("clearing", {}).get("qualifies_map_and_boss_enhancement") else 0
+        sel_main = (rk_main[0], enh_main, rk_main[1], rk_main[2])
+        sel_alt = (rk_alt[0], enh_alt, rk_alt[1], rk_alt[2])
+        if sel_alt > sel_main:
             print(
-                f"  [{t_name.upper():5s}] Alt Phase 3 finalist ({ref_alt.get('arch_id')}, obj={rk_alt[2]:.5f}) "
-                f"beat primary ({ref_main.get('arch_id')}, obj={rk_main[2]:.5f}) after simple refinement!",
+                f"  [{t_name.upper():5s}] Alt Phase 3 finalist ({ref_alt.get('arch_id')}, enh={enh_alt}, obj={rk_alt[2]:.5f}) "
+                f"beat primary ({ref_main.get('arch_id')}, enh={enh_main}, obj={rk_main[2]:.5f}) after simple refinement!",
                 flush=True,
             )
             return ref_alt
