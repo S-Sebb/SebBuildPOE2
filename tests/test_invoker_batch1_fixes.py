@@ -87,15 +87,24 @@ def test_early_kamasan_tiara_and_all_10_stages_zero_self_equip_gaps():
     endgame_items = {}
     for st_i, tk in ((7, "early"), (8, "mid"), (9, "late"), (10, "chase")):
         cfg = v8[tk]
-        use_sol = bool(cfg.get("use_solar_amulet", False))
+        vcfg = v7sim.V7_VARIANTS.get(cfg.get("variant", "v8_ele_honed"), v7sim.V7_VARIANTS["v8_ele_honed"])
+        kw = bld._extract_endgame_stage_kwargs(cfg, tk, vcfg)
         endgame_items[st_i] = v7it.build_v7_dagger_loadout(
             tk,
-            use_hinekora=(tk != "early" and not use_sol),
-            use_solar_amulet=use_sol,
+            body_mode="rare_garb" if tk == "early" else vcfg["body_mode"],
+            helm_mode="rare_tiara" if tk == "early" else vcfg["helm_mode"],
+            use_hinekora=(kw["amulet_mode"] == "hinekora"),
+            use_solar_amulet=kw["use_solar_amulet"],
+            amulet_mode=kw["amulet_mode"],
             anoint_name=cfg.get("amulet_anoint", "Celestial Concoction"),
-            weapon_style="triple_ele",
-            weapon_base=cfg.get("weapon_base"),
-            gear_suffix_profile=cfg.get("gear_suffix_profile", "balanced"),
+            weapon_style=kw["weapon_style"],
+            weapon_base=kw["weapon_base"],
+            gear_suffix_profile=kw["gear_suffix_profile"],
+            rune_profile=kw["rune_profile"],
+            mageblood_preset=kw["mageblood_preset"],
+            use_weapon_set_2=kw["use_weapon_set_2"],
+            special_variant=kw["special_variant"],
+            special_variant_removed_affix_index=kw["special_variant_removed_affix_index"],
         )
 
     for stage in range(1, 11):
@@ -132,12 +141,22 @@ def test_early_kamasan_tiara_and_all_10_stages_zero_self_equip_gaps():
                 pre_helm_int = tot_i - int(helm.computed_global.get("int", 0.0))
                 assert pre_helm_int >= 107, f"Early Kamasan Tiara self-equipping gap: pre-helm Int {pre_helm_int} < 107"
         else:
-            # Stages 1-6 equip realistic vendor/craft accessories in XML ItemSets (verified 1-to-1 with builder)
-            _, camp_gear_map = bld.compute_campaign_stage_reqs_and_gear()
+            # Stages 1-6 equip stage-winning vendor/craft gear & accessories (verified 1-to-1 with builder)
+            cmeta_all = v8.get("campaign_stage_meta") or {}
+            _, camp_gear_map = bld.compute_campaign_stage_reqs_and_gear(cmeta_all)
             gs, gd, gi = camp_gear_map[stage]
             tot_s += gs
             tot_d += gd
             tot_i += gi
+            cmeta_s = cmeta_all.get(str(stage)) or cmeta_all.get(stage)
+            if cmeta_s and cmeta_s.get("dagger_base"):
+                ilist, _ = dit.build_campaign_dagger_loadout(
+                    stage,
+                    dagger_base=cmeta_s["dagger_base"],
+                    weapon_style=str(cmeta_s.get("weapon_style") or "ele"),
+                    amulet_base=cmeta_s.get("amulet_base"),
+                    accessory_profile=str(cmeta_s.get("accessory_profile") or "attr_life"),
+                )
 
         # Zero self-equipping gaps across every equipped item on all 10 stages
         bld.assert_no_self_equip_gaps(stage, char_lv, (tot_s, tot_d, tot_i), items_list=ilist)
@@ -199,6 +218,8 @@ def test_freeze_buildup_shock_chance_and_first_principle_parsing():
     cn = list(v8["chase"]["nodes"])
     if sum(v7sim.get_invoker_node_stats(n).get("shock_chance_inc", 0.0) for n in cn) == 0.0:
         cn.append("36479")
+    if sum(v7sim.get_invoker_node_stats(n).get("freeze_buildup_inc", 0.0) for n in cn) == 0.0:
+        cn.append("53149")
     exp_frz = sum(v7sim.get_invoker_node_stats(n).get("freeze_buildup_inc", 0.0) for n in cn)
     exp_shk = sum(v7sim.get_invoker_node_stats(n).get("shock_chance_inc", 0.0) for n in cn)
     assert exp_frz > 0.0 and exp_shk > 0.0
@@ -207,16 +228,19 @@ def test_freeze_buildup_shock_chance_and_first_principle_parsing():
     assert r["offense"]["freeze_buildup_inc"] == pytest.approx(exp_frz)
     assert r["offense"]["shock_chance_inc"] == pytest.approx(exp_shk)
 
-    # Confirm Freeze Buildup actually increases boss freezes when enabled vs zeroed out
+    # Confirm Freeze Buildup actually increases boss freezes when enabled vs zeroed out (use Mid so boss isn't freeze-saturated)
+    mn = list(v8["mid"]["nodes"])
+    for fnid in ("53149", "32683"):
+        if fnid not in mn:
+            mn.append(fnid)
+    r_mid_frz = v7sim.eval_v7_build(mn, "v8_ele_honed", "mid", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True)
     saved = {k: dict(v7sim.V7_NODE_STATS[k]) for k in ("144", "61246", "64213", "53149", "32683")}
     try:
         for k in saved:
             v7sim.V7_NODE_STATS[k]["freeze_buildup_inc"] = 0.0
-        r_no_frz = v7sim.eval_v7_build(
-            v8["chase"]["nodes"], "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True
-        )
-        assert r_no_frz is not None
-        assert r["offense"]["freezes_ss"] > r_no_frz["offense"]["freezes_ss"]
+        r_no_frz = v7sim.eval_v7_build(mn, "v8_ele_honed", "mid", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True)
+        assert r_mid_frz is not None and r_no_frz is not None
+        assert r_mid_frz["offense"]["freezes_ss"] > r_no_frz["offense"]["freezes_ss"]
     finally:
         for k, orig in saved.items():
             v7sim.V7_NODE_STATS[k] = orig
@@ -233,8 +257,15 @@ def test_hard_defense_pool_floor_gates():
 
     # Rejects below-floor candidates even when sustain_ok is True
     for tier, floor in v7sim.POOL_FLOORS.items():
-        fake_bad = {"defenses": {"pool": floor - 1}, "sustain": {"sustain_ok": True, "oom_events": 0}}
-        fake_ok = {"defenses": {"pool": floor}, "sustain": {"sustain_ok": True, "oom_events": 0}}
+        ehp_ok = max(20000.0, v7sim.SIM_EHP_FLOORS[tier] + 100.0)
+        fake_bad = {
+            "defenses": {"pool": floor - 1, "pob_default_total_ehp_est": ehp_ok},
+            "sustain": {"sustain_ok": True, "oom_events": 0},
+        }
+        fake_ok = {
+            "defenses": {"pool": floor, "pob_default_total_ehp_est": ehp_ok},
+            "sustain": {"sustain_ok": True, "oom_events": 0},
+        }
         assert not v7sim.meets_defense_pool_floor(fake_bad, tier)
         assert v7sim.meets_defense_pool_floor(fake_ok, tier)
         assert not opt.passes_hard_acceptance(fake_bad, tier)
@@ -247,6 +278,8 @@ def test_hard_defense_pool_floor_gates():
     v8 = _v8_nested()
     ch = v8["chase"]
     ch_jws = [v7sim.deserialize_jewel(d) for d in ch.get("jewel_loadout", ())]
+    ch_vcfg = v7sim.V7_VARIANTS.get(ch["variant"], v7sim.V7_VARIANTS["v8_ele_honed"])
+    ch_ext = bld._extract_endgame_stage_kwargs(ch, "chase", ch_vcfg)
     r_chase_ok = v7sim.eval_v7_build(
         ch.get("jewel_base_nodes", ch["nodes"]),
         ch["variant"],
@@ -257,12 +290,27 @@ def test_hard_defense_pool_floor_gates():
         amulet_anoint=ch.get("amulet_anoint", "Celestial Concoction"),
         karui_lesson=ch.get("karui_lesson", "kaom"),
         asc_overrides=ch.get("asc_overrides"),
-        use_solar_amulet=ch.get("use_solar_amulet"),
+        use_solar_amulet=ch_ext["use_solar_amulet"],
+        amulet_mode=ch_ext["amulet_mode"],
         ee_support_profile=ch.get("ee_support_profile"),
-        ee_quality=ch.get("ee_quality", "normal"),
-        weapon_base=ch.get("weapon_base"),
-        extra_spirit_buff=ch.get("extra_spirit_buff"),
-        gear_suffix_profile=ch.get("gear_suffix_profile", "balanced"),
+        ee_quality=int(ch.get("ee_quality", 20)),
+        weapon_base=ch_ext["weapon_base"],
+        weapon_style=ch_ext["weapon_style"],
+        extra_spirit_buff=ch_ext["extra_spirit_buff"],
+        gear_suffix_profile=ch_ext["gear_suffix_profile"],
+        rune_profile=ch_ext["rune_profile"],
+        mageblood_preset=ch_ext["mageblood_preset"],
+        herald_mode=ch_ext["herald_mode"],
+        use_wind_dancer=ch_ext["use_wind_dancer"],
+        use_ghost_dance=ch_ext["use_ghost_dance"],
+        clarity_tier=ch_ext["clarity_tier"],
+        precision_tier=ch_ext["precision_tier"],
+        use_her_decl=ch_ext["use_her_decl"],
+        use_cloak=ch_ext["use_cloak"],
+        sa_supports_override=ch_ext["sa_supports_override"],
+        utility_supports=ch_ext["utility_supports"],
+        special_variant=ch_ext["special_variant"],
+        special_variant_removed_affix_index=ch_ext["special_variant_removed_affix_index"],
         travel_map_override=ch.get("travel_map"),
         jewel_loadout=ch_jws,
         disconnected_nodes=ch.get("disconnected_nodes", ()),
@@ -301,20 +349,39 @@ def test_campaign_xml_daggers_ilvl_legality_and_engraved_knife_implicit():
             matches = [m for m in d_mods if int(m["Level"]) <= d_ilvl and _mod_matches_line(m["str"], ln)]
             assert matches, f"Act {stage} {d_base} (ilvl {d_ilvl}) has illegal mod line: {ln}"
 
-    # Verify exported invoker.xml actually contains the legal campaign daggers & Engraved Knife implicit
+    # Verify exported invoker.xml actually contains each stage's winning legal campaign dagger
     root = _load_invoker_xml()
     items_by_id = {el.attrib["id"]: el.text for el in root.find("Items").findall("Item")}
     itemsets = root.find("Items").findall("ItemSet")
+    cmeta_all = _v8_nested().get("campaign_stage_meta") or {}
     for stage in range(1, 7):
         iset = itemsets[stage - 1]
         w1_id = next(sl.attrib["itemId"] for sl in iset.findall("Slot") if sl.attrib["name"] == "Weapon 1")
         w_txt = items_by_id[w1_id]
-        _, d_base, d_ilvl, d_imps, d_lines = bld.CAMPAIGN_XML_DAGGERS[stage]
-        assert d_base in w_txt and f"Item Level: {d_ilvl}" in w_txt
-        for imp in d_imps:
-            assert imp in w_txt
-        for ln in d_lines:
-            assert ln in w_txt
+        cmeta_s = cmeta_all.get(str(stage)) or cmeta_all.get(stage)
+        if cmeta_s and cmeta_s.get("dagger_base"):
+            exp_items, _ = dit.build_campaign_dagger_loadout(
+                stage,
+                dagger_base=cmeta_s["dagger_base"],
+                weapon_style=str(cmeta_s.get("weapon_style") or "ele"),
+                amulet_base=cmeta_s.get("amulet_base"),
+                accessory_profile=str(cmeta_s.get("accessory_profile") or "attr_life"),
+            )
+            w_exp = next(it for it in exp_items if it.slot == "Weapon1")
+            assert w_exp.base_name in w_txt and f"Item Level: {w_exp.ilvl}" in w_txt
+            for imp in w_exp.implicit_lines_override or ():
+                assert imp in w_txt
+            for aff in w_exp.affixes:
+                assert aff.line in w_txt
+                matches = [m for m in d_mods if int(m["Level"]) <= w_exp.ilvl and _mod_matches_line(m["str"], aff.line)]
+                assert matches, f"Act {stage} {w_exp.base_name} (ilvl {w_exp.ilvl}) has illegal mod line: {aff.line}"
+        else:
+            _, d_base, d_ilvl, d_imps, d_lines = bld.CAMPAIGN_XML_DAGGERS[stage]
+            assert d_base in w_txt and f"Item Level: {d_ilvl}" in w_txt
+            for imp in d_imps:
+                assert imp in w_txt
+            for ln in d_lines:
+                assert ln in w_txt
 
 
 # ---------------------------------------------------------------------------
@@ -495,10 +562,14 @@ def test_standalone_sim_main_uses_current_budgets_and_never_clobbers_v8_2_nested
 
 
 def test_minors_lavianga_75_act6_boots_shroud_tooltips_no_lav72_and_lunaris():
-    # Lavianga's Spirits exports 75% reduced Amount Recovered in XML (never 70%)
+    # Lavianga's Spirits exports 75% reduced Amount Recovered in XML (never 70%) on every stage using Lavianga
+    v8_lav = _v8_nested()
+    expected_lav_stages = sum(
+        1 for tk in ("early", "mid", "late", "chase") if bool(v8_lav[tk].get("use_lavianga", tk != "early"))
+    )
     xml_text = (P.INVOKER_POB_DIR / "invoker.xml").read_text()
     assert "70% reduced Amount Recovered" not in xml_text
-    assert xml_text.count("75% reduced Amount Recovered") == 3  # Mid, Late, Chase
+    assert xml_text.count("75% reduced Amount Recovered") == expected_lav_stages
 
     # Act 6 Boot MS is ilvl-legal (<= 30%; 35% Hellion's requires ilvl 82)
     b_mods = json.loads((P.POE2DB_DIR / "mods_json" / "Boots_dex_int.json").read_text())
@@ -520,16 +591,18 @@ def test_minors_lavianga_75_act6_boots_shroud_tooltips_no_lav72_and_lunaris():
     assert "34-39%" not in act6_raw
     assert "25-30%" in act6_raw
 
-    # Shroud tooltips match exported XML gem levels on Early (17), Mid (19), Late (20), Chase (20)
+    # Shroud tooltips match exported XML gem levels on Early/Mid/Late/Chase (honoring utility_gem_lv_cap!)
     root = _load_invoker_xml()
     skillsets = root.find("Skills").findall("SkillSet")
     stage_files = [
-        (7, "Invoker_Dagger_Early_Endgame.build", 17),
-        (8, "Invoker_Dagger_Mid_Endgame.build", 19),
-        (9, "Invoker_Dagger_Late_Endgame.build", 20),
-        (10, "Invoker_Dagger_Chase.build", 20),
+        (7, "early", "Invoker_Dagger_Early_Endgame.build", 17),
+        (8, "mid", "Invoker_Dagger_Mid_Endgame.build", 19),
+        (9, "late", "Invoker_Dagger_Late_Endgame.build", 20),
+        (10, "chase", "Invoker_Dagger_Chase.build", 20),
     ]
-    for stage, fn, expected_lv in stage_files:
+    for stage, tk, fn, base_lv in stage_files:
+        u_cap = v8_lav[tk].get("utility_gem_lv_cap")
+        expected_lv = min(base_lv, int(u_cap)) if u_cap is not None else base_lv
         xml_shroud = next(
             g
             for sk in skillsets[stage - 1].findall("Skill")

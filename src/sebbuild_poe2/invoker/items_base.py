@@ -16,10 +16,18 @@ from sebbuild_poe2.core.item_model import AugmentDef, BaseItemDef, LiteralItem, 
 
 __all__ = [
     "ANOINT_IDS",
+    "CAMPAIGN_ACCESSORY_PROFILES",
+    "CAMPAIGN_AMULET_BASES",
+    "CAMPAIGN_AMULET_OPTIONS_BY_ACT",
+    "CAMPAIGN_DAGGER_BASES",
+    "CAMPAIGN_DAGGER_OPTIONS_BY_ACT",
+    "CAMPAIGN_MANA_FLASKS",
     "AugmentDef",
     "BaseItemDef",
     "LiteralItem",
+    "aggregate_campaign_loadout",
     "aggregate_dagger_loadout",
+    "build_campaign_dagger_loadout",
     "build_dagger_loadout",
     "build_rare_dagger_item",
     "build_unique",
@@ -89,6 +97,8 @@ EXTRA_DAGGER_BASES: dict[str, dict] = {
         "phys_max": 68.0,
         "cold_min": 0.0,
         "cold_max": 0.0,
+        "light_min": 0.0,
+        "light_max": 0.0,
         "base_crit": 15.0,
         "base_aps": 1.60,
         "lucky_ambush": True,
@@ -102,21 +112,152 @@ EXTRA_DAGGER_BASES: dict[str, dict] = {
         "phys_max": 42.0,
         "cold_min": 6.0,
         "cold_max": 14.0,
+        "light_min": 0.0,
+        "light_max": 0.0,
         "base_crit": 17.5,
         "base_aps": 1.80,
         "lucky_ambush": False,
         "implicit_lines": (),
     },
+    "Midnight Dirk": {
+        "req_lv": 74,
+        "req_dex": 92,
+        "req_int": 72,
+        "phys_min": 16.0,
+        "phys_max": 49.0,
+        "cold_min": 0.0,
+        "cold_max": 0.0,
+        "light_min": 0.0,
+        "light_max": 0.0,
+        "base_crit": 17.0,
+        "base_aps": 1.80,
+        "lucky_ambush": False,
+        "implicit_lines": ("Ambushing Hits with this weapon inflict Bleeding",),
+    },
+    "Plate Piercer": {
+        "req_lv": 75,
+        "req_dex": 94,
+        "req_int": 74,
+        "phys_min": 24.0,
+        "phys_max": 50.0,
+        "cold_min": 0.0,
+        "cold_max": 0.0,
+        "light_min": 0.0,
+        "light_max": 0.0,
+        "base_crit": 15.0,
+        "base_aps": 1.80,
+        "lucky_ambush": False,
+        "implicit_lines": ("Ambushing Hits with this weapon Break 1750 Armour",),
+    },
+    "Ritual Dagger": {
+        "req_lv": 78,
+        "req_dex": 100,
+        "req_int": 80,
+        "phys_min": 20.0,
+        "phys_max": 53.0,
+        "cold_min": 0.0,
+        "cold_max": 0.0,
+        "light_min": 0.0,
+        "light_max": 0.0,
+        "base_crit": 16.0,
+        "base_aps": 1.70,
+        "lucky_ambush": False,
+        "implicit_lines": (
+            "Ambushing Hits with this Weapon inflict Corrupted Blood on Hit equal to 29% of Damage dealt",
+        ),
+    },
+    "Storm Dagger": {
+        "req_lv": 77,
+        "req_dex": 98,
+        "req_int": 78,
+        "phys_min": 10.0,
+        "phys_max": 60.0,
+        "cold_min": 0.0,
+        "cold_max": 0.0,
+        "light_min": 4.0,
+        "light_max": 25.0,
+        "base_crit": 15.0,
+        "base_aps": 1.70,
+        "lucky_ambush": False,
+        "implicit_lines": ("Impales inflicted with this Weapon are Electrified",),
+    },
 }
 
 
+def _recompute_extra_dagger_local(it: LiteralItem, eb: dict) -> dict[str, float]:
+    """Recompute exact PoB2 local weapon stats (`Item.lua:2681-2735`) for a dagger base in ``EXTRA_DAGGER_BASES``.
+
+    Avoids ratio-scaling flat Physical affixes when swapping away from ``Honed Dagger``, and keeps
+    Weapon Quality scaling strictly on Physical damage (never elemental base damage).
+    """
+    loc_mods: dict[str, float] = {}
+    glob_dummy: dict[str, float] = {}
+    for ln in it.all_explicit_lines():
+        im.parse_mod_line(ln, True, False, loc_mods, glob_dummy)
+    for aug_name in it.augments:
+        aug = im.AUGMENTS.get(aug_name)
+        if aug is None:
+            continue
+        for k, v in aug.effects.items():
+            if k.startswith("local_"):
+                lk = k[len("local_") :]
+                loc_mods[lk] = loc_mods.get(lk, 0.0) + float(v)
+
+    q_mult = 1.0 + float(it.quality) / 100.0
+    phys_inc_mult = 1.0 + float(loc_mods.get("phys_pct", 0.0)) / 100.0
+    phys_min = float(round((float(eb["phys_min"]) + float(loc_mods.get("phys_min", 0.0))) * phys_inc_mult * q_mult))
+    phys_max = float(round((float(eb["phys_max"]) + float(loc_mods.get("phys_max", 0.0))) * phys_inc_mult * q_mult))
+    cold_min = float(round(float(eb.get("cold_min", 0.0)) + float(loc_mods.get("cold_min", 0.0))))
+    cold_max = float(round(float(eb.get("cold_max", 0.0)) + float(loc_mods.get("cold_max", 0.0))))
+    fire_min = float(round(float(eb.get("fire_min", 0.0)) + float(loc_mods.get("fire_min", 0.0))))
+    fire_max = float(round(float(eb.get("fire_max", 0.0)) + float(loc_mods.get("fire_max", 0.0))))
+    light_min = float(round(float(eb.get("light_min", 0.0)) + float(loc_mods.get("light_min", 0.0))))
+    light_max = float(round(float(eb.get("light_max", 0.0)) + float(loc_mods.get("light_max", 0.0))))
+    chaos_min = float(round(float(loc_mods.get("chaos_min", 0.0))))
+    chaos_max = float(round(float(loc_mods.get("chaos_max", 0.0))))
+
+    aps = round(float(eb["base_aps"]) * (1.0 + float(loc_mods.get("aps_pct", 0.0)) / 100.0), 2)
+    crit = round(
+        (float(eb["base_crit"]) + float(loc_mods.get("crit_flat", 0.0)))
+        * (1.0 + float(loc_mods.get("crit_pct", 0.0)) / 100.0),
+        2,
+    )
+    pdps = round(0.5 * (phys_min + phys_max) * aps, 1)
+    edps = round(0.5 * (cold_min + cold_max + fire_min + fire_max + light_min + light_max) * aps, 1)
+    cdps = round(0.5 * (chaos_min + chaos_max) * aps, 1)
+    return {
+        "phys_min": phys_min,
+        "phys_max": phys_max,
+        "cold_min": cold_min,
+        "cold_max": cold_max,
+        "fire_min": fire_min,
+        "fire_max": fire_max,
+        "light_min": light_min,
+        "light_max": light_max,
+        "chaos_min": chaos_min,
+        "chaos_max": chaos_max,
+        "aps": aps,
+        "crit_chance": crit,
+        "pdps": pdps,
+        "edps": edps,
+        "cdps": cdps,
+        "total_dps": round(pdps + edps + cdps, 1),
+    }
+
+
 def _dagger_specs(
-    tier: str, weapon_style: str, weapon_base: str | None = None
+    tier: str,
+    weapon_style: str,
+    weapon_base: str | None = None,
+    *,
+    use_weapon_set_2: bool | None = None,
+    rune_profile: str = "default",
 ) -> tuple[str, list[tuple[str, str, str]], list[tuple[str, tuple[float, ...]]]]:
     """Return ``(base_name, [(slot, name, aug), ...], affix_specs)`` complying with ``core.roll_policy``."""
-    is_chase = tier == "chase"
-    mh_slot = "Weapon2" if is_chase else "Weapon1"
-    oh_slot = "Offhand2" if is_chase else "Offhand1"
+    is_ws2 = (tier == "chase") if use_weapon_set_2 is None else bool(use_weapon_set_2)
+    mh_slot = "Weapon2" if is_ws2 else "Weapon1"
+    oh_slot = "Offhand2" if is_ws2 else "Offhand1"
+    rprof = (rune_profile or "default").strip().lower()
     if weapon_base is not None:
         w_base = weapon_base
     else:
@@ -124,9 +265,11 @@ def _dagger_specs(
 
     if weapon_style == "triple_ele":
         if tier == "early":
+            w_aug_mh = "Greater Iron Rune (Weapon)" if rprof == "phys_iron" else "Greater Glacial Rune (Weapon)"
+            w_aug_oh = "Greater Iron Rune (Weapon)" if rprof == "phys_iron" else "Greater Glacial Rune (Weapon)"
             pairs = [
-                (mh_slot, "Starter Spark Dagger", "Greater Glacial Rune (Weapon)"),
-                (oh_slot, "Starter Frost Dagger", "Greater Glacial Rune (Weapon)"),
+                (mh_slot, "Starter Spark Dagger", w_aug_mh),
+                (oh_slot, "Starter Frost Dagger", w_aug_oh),
             ]
             specs = [
                 ("Blasting", (52.0, 82.0)),  # T3 Fire
@@ -137,9 +280,15 @@ def _dagger_specs(
                 ("of Calamity", (42.0,)),  # T3 Crit
             ]
         elif tier == "mid":
+            if rprof == "budget_ele":
+                w_aug_mh, w_aug_oh = "Saqawal's Rune of the Sky", "Fenumus' Rune of Agony"
+            elif rprof == "phys_iron":
+                w_aug_mh, w_aug_oh = "Perfect Iron Rune (Weapon)", "Perfect Iron Rune (Weapon)"
+            else:
+                w_aug_mh, w_aug_oh = "Greater Glacial Rune (Weapon)", "Jiquani's Soul Core of Severing"
             pairs = [
-                (mh_slot, "Tempest Fang", "Greater Glacial Rune (Weapon)"),
-                (oh_slot, "Glacier Edge", "Jiquani's Soul Core of Severing"),
+                (mh_slot, "Tempest Fang", w_aug_mh),
+                (oh_slot, "Glacier Edge", w_aug_oh),
             ]
             specs = [
                 ("Cremating", (72.0, 114.0)),  # T2 Fire
@@ -150,9 +299,17 @@ def _dagger_specs(
                 ("of Ruin", (51.0,)),  # T2 Crit
             ]
         elif tier == "late":
+            if rprof == "fenumus":
+                w_aug_mh, w_aug_oh = "Fenumus' Rune of Agony", "Jiquani's Soul Core of Severing"
+            elif rprof in ("saqawal_fenumus", "budget_ele"):
+                w_aug_mh, w_aug_oh = "Saqawal's Rune of the Sky", "Fenumus' Rune of Agony"
+            elif rprof == "phys_iron":
+                w_aug_mh, w_aug_oh = "Perfect Iron Rune (Weapon)", "Perfect Iron Rune (Weapon)"
+            else:
+                w_aug_mh, w_aug_oh = "Saqawal's Rune of the Sky", "Jiquani's Soul Core of Severing"
             pairs = [
-                (mh_slot, "Tempest Fang", "Saqawal's Rune of the Sky"),
-                (oh_slot, "Glacier Edge", "Jiquani's Soul Core of Severing"),
+                (mh_slot, "Tempest Fang", w_aug_mh),
+                (oh_slot, "Glacier Edge", w_aug_oh),
             ]
             specs = [
                 ("Cremating", (80.0, 124.0)),  # T2 Fire
@@ -163,9 +320,17 @@ def _dagger_specs(
                 ("of Unmaking", (60.0,)),  # T1 Crit (1 T1)
             ]
         else:  # chase: <= 2 T1 + T2-high
+            if rprof == "fenumus":
+                w_aug_mh, w_aug_oh = "Fenumus' Rune of Agony", "Jiquani's Soul Core of Severing"
+            elif rprof == "saqawal_fenumus":
+                w_aug_mh, w_aug_oh = "Saqawal's Rune of the Sky", "Fenumus' Rune of Agony"
+            elif rprof == "phys_iron":
+                w_aug_mh, w_aug_oh = "Perfect Iron Rune (Weapon)", "Perfect Iron Rune (Weapon)"
+            else:
+                w_aug_mh, w_aug_oh = "Saqawal's Rune of the Sky", "Jiquani's Soul Core of Severing"
             pairs = [
-                (mh_slot, "Tempest Fang", "Saqawal's Rune of the Sky"),
-                (oh_slot, "Glacier Edge", "Jiquani's Soul Core of Severing"),
+                (mh_slot, "Tempest Fang", w_aug_mh),
+                (oh_slot, "Glacier Edge", w_aug_oh),
             ]
             specs = [
                 ("Cremating", (84.0, 128.0)),  # T2-high Fire
@@ -190,9 +355,11 @@ def _dagger_specs(
                 ("of Calamity", (42.0,)),  # T3 Crit
             ]
         elif tier == "mid":
+            w_aug_mh = "Perfect Iron Rune (Weapon)" if rprof == "phys_iron" else "Greater Iron Rune (Weapon)"
+            w_aug_oh = "Perfect Iron Rune (Weapon)" if rprof == "phys_iron" else "Jiquani's Soul Core of Severing"
             pairs = [
-                (mh_slot, "Lunar Fang", "Greater Iron Rune (Weapon)"),
-                (oh_slot, "Shadow Edge", "Jiquani's Soul Core of Severing"),
+                (mh_slot, "Lunar Fang", w_aug_mh),
+                (oh_slot, "Shadow Edge", w_aug_oh),
             ]
             specs = [
                 ("Cruel", (150.0,)),  # T3 %Phys
@@ -203,9 +370,17 @@ def _dagger_specs(
                 ("of Ruin", (51.0,)),  # T2 Crit
             ]
         elif tier == "late":
+            if rprof == "fenumus":
+                w_aug_mh, w_aug_oh = "Fenumus' Rune of Agony", "Jiquani's Soul Core of Severing"
+            elif rprof in ("saqawal_fenumus", "budget_ele"):
+                w_aug_mh, w_aug_oh = "Saqawal's Rune of the Sky", "Fenumus' Rune of Agony"
+            elif rprof == "phys_iron":
+                w_aug_mh, w_aug_oh = "Perfect Iron Rune (Weapon)", "Perfect Iron Rune (Weapon)"
+            else:
+                w_aug_mh, w_aug_oh = "Saqawal's Rune of the Sky", "Jiquani's Soul Core of Severing"
             pairs = [
-                (mh_slot, "Lunar Fang", "Saqawal's Rune of the Sky"),
-                (oh_slot, "Shadow Edge", "Jiquani's Soul Core of Severing"),
+                (mh_slot, "Lunar Fang", w_aug_mh),
+                (oh_slot, "Shadow Edge", w_aug_oh),
             ]
             specs = [
                 ("Tyrannical", (164.0,)),  # T2 %Phys
@@ -216,9 +391,17 @@ def _dagger_specs(
                 ("of Unmaking", (60.0,)),  # T1 Crit (1 T1)
             ]
         else:  # chase: <= 2 T1 + T2-high
+            if rprof == "fenumus":
+                w_aug_mh, w_aug_oh = "Fenumus' Rune of Agony", "Jiquani's Soul Core of Severing"
+            elif rprof == "saqawal_fenumus":
+                w_aug_mh, w_aug_oh = "Saqawal's Rune of the Sky", "Fenumus' Rune of Agony"
+            elif rprof == "phys_iron":
+                w_aug_mh, w_aug_oh = "Perfect Iron Rune (Weapon)", "Perfect Iron Rune (Weapon)"
+            else:
+                w_aug_mh, w_aug_oh = "Saqawal's Rune of the Sky", "Jiquani's Soul Core of Severing"
             pairs = [
-                (mh_slot, "Lunar Fang", "Saqawal's Rune of the Sky"),
-                (oh_slot, "Shadow Edge", "Jiquani's Soul Core of Severing"),
+                (mh_slot, "Lunar Fang", w_aug_mh),
+                (oh_slot, "Shadow Edge", w_aug_oh),
             ]
             specs = [
                 ("Merciless", (175.0,)),  # T1 %Phys (#1)
@@ -231,6 +414,26 @@ def _dagger_specs(
     return w_base, pairs, specs
 
 
+VALID_GEAR_SUFFIX_PROFILES: tuple[str, ...] = (
+    "balanced",
+    "helm_crit",
+    "helm_ruin",
+    "mana_leech_ring",
+    "mana_leech_gloves",
+    "helm_crit_leech",
+    "dual_leech_regen",
+)
+VALID_RUNE_PROFILES: tuple[str, ...] = (
+    "default",
+    "fenumus",
+    "sirrius",
+    "life_runes",
+    "saqawal_fenumus",
+    "phys_iron",
+    "budget_ele",
+)
+
+
 def build_dagger_loadout(
     tier: str,
     use_solar_amulet: bool = False,
@@ -241,59 +444,60 @@ def build_dagger_loadout(
     weapon_style: str = "phys",
     weapon_base: str | None = None,
     gear_suffix_profile: str = "balanced",
+    *,
+    amulet_mode: str | None = None,
+    rune_profile: str = "default",
+    mageblood_preset: str = "crit_res",
+    use_weapon_set_2: bool | None = None,
 ) -> list[LiteralItem]:
     """Build a PoE2 1.0 Invoker Dagger loadout enforcing ``core.roll_policy`` and Zero Expedition Boons (``-45%`` Ele Res).
 
-    ``gear_suffix_profile`` selects among legal, comparable suffix layouts:
-      * ``"balanced"``: attribute-heavy 0-req Rings/Belt (maximum Int headroom).
-      * ``"helm_crit"``: trades surplus Ring Int for Helmet ``of Calamity`` (T2 Crit Chance) in Mid/Late,
-        or Helmet ``of Light`` (T2 Accuracy) + Ring ``of the Lightning`` in Chase, or Helmet ``of Calamity``
-        (T2) + ``Dauntless`` (T3 %ES) in Early.
-      * ``"helm_ruin"``: upgrades Helmet to T1 ``of Ruin`` (Crit Chance) while stepping one Helmet ES prefix
-        down 1 tier to obey ``core.roll_policy`` T1 limits, paired with Ring ``of the Ice`` / ``of the Lightning``.
+    Supports independent amulet selection (``amulet_mode``: ``"hinekora"`` / ``"solar"`` / ``"amber"``),
+    gear affix swaps including Mana Leech vs Mana Regen (``gear_suffix_profile``), rune swaps
+    (``rune_profile``), Chase Mageblood legacy presets, and Weapon Set I vs Set II parity.
     """
     norm_tier = "early" if (early_lv75 or tier == "early") else tier.strip().lower()
     if norm_tier not in rp.TIERS:
         raise ValueError(f"Unknown Invoker tier {tier!r}; expected one of {rp.TIERS}")
     gprof = (gear_suffix_profile or "balanced").strip().lower()
-    if gprof not in ("balanced", "helm_crit", "helm_ruin"):
+    if gprof not in VALID_GEAR_SUFFIX_PROFILES:
         raise ValueError(f"Unknown gear_suffix_profile {gear_suffix_profile!r}")
+    rprof = (rune_profile or "default").strip().lower()
+    if rprof not in VALID_RUNE_PROFILES:
+        raise ValueError(f"Unknown rune_profile {rune_profile!r}")
 
     is_early = norm_tier == "early"
     is_mid = norm_tier == "mid"
     is_chase = norm_tier == "chase"
 
+    if amulet_mode is not None:
+        am_mode = amulet_mode.strip().lower()
+        if am_mode not in ("hinekora", "solar", "amber"):
+            raise ValueError(f"Unknown amulet_mode {amulet_mode!r}")
+        if is_early and am_mode == "hinekora":
+            am_mode = "amber"
+        eff_solar = am_mode == "solar"
+        eff_hinekora = am_mode == "hinekora"
+    else:
+        eff_solar = bool(use_solar_amulet)
+        eff_hinekora = bool(use_hinekora and not eff_solar and not is_early)
+
     items: list[LiteralItem] = []
 
     # 1. Dual-Wield Daggers
-    w_base, w_pairs, w_specs = _dagger_specs(norm_tier, weapon_style, weapon_base=weapon_base)
+    w_base, w_pairs, w_specs = _dagger_specs(
+        norm_tier,
+        weapon_style,
+        weapon_base=weapon_base,
+        use_weapon_set_2=use_weapon_set_2,
+        rune_profile=rprof,
+    )
     core_w_base = w_base if w_base in im.BASES else "Honed Dagger"
     for wslot, wname, waug in w_pairs:
         it = build_rare_dagger_item(wslot, wname, core_w_base, "Daggers", w_specs, [waug], tier=norm_tier)
         if w_base in EXTRA_DAGGER_BASES:
             eb = EXTRA_DAGGER_BASES[w_base]
-            loc = dict(it.computed_local)
-            loc["phys_min"] = round(float(loc.get("phys_min", 0.0)) * (eb["phys_min"] / 22.0), 2)
-            loc["phys_max"] = round(float(loc.get("phys_max", 0.0)) * (eb["phys_max"] / 51.0), 2)
-            loc["cold_min"] = round(float(loc.get("cold_min", 0.0)) + eb["cold_min"], 2)
-            loc["cold_max"] = round(float(loc.get("cold_max", 0.0)) + eb["cold_max"], 2)
-            loc["aps"] = round(float(loc.get("aps", 1.9)) * (eb["base_aps"] / 1.90), 3)
-            loc["crit_chance"] = round(float(loc.get("crit_chance", 15.0)) * (eb["base_crit"] / 15.0), 2)
-            loc["pdps"] = round(0.5 * (loc["phys_min"] + loc["phys_max"]) * loc["aps"], 1)
-            loc["edps"] = round(
-                0.5
-                * (
-                    loc["cold_min"]
-                    + loc["cold_max"]
-                    + float(loc.get("fire_min", 0.0))
-                    + float(loc.get("fire_max", 0.0))
-                    + float(loc.get("light_min", 0.0))
-                    + float(loc.get("light_max", 0.0))
-                )
-                * loc["aps"],
-                1,
-            )
-            loc["total_dps"] = round(loc["pdps"] + loc["edps"] + float(loc.get("cdps", 0.0)), 1)
+            loc = _recompute_extra_dagger_local(it, eb)
             it = dataclasses.replace(
                 it,
                 base_name=w_base,
@@ -325,7 +529,11 @@ def build_dagger_loadout(
             ("of the Ice", (40.0,)),  # T2 Cold
             ("of Exile", (22.0,)),  # T2 Chaos
         ]
-        body_augs = ["Perfect Iron Rune (EV/ES)", "Perfect Iron Rune (EV/ES)"]
+        body_augs = (
+            ["Greater Iron Rune (EV/ES)", "Greater Iron Rune (EV/ES)"]
+            if rprof == "budget_ele"
+            else ["Perfect Iron Rune (EV/ES)", "Perfect Iron Rune (EV/ES)"]
+        )
     elif not is_chase:
         body_specs = [
             ("Banshee's", (150.0, 45.0)),  # T1 (1 T1)
@@ -335,7 +543,11 @@ def build_dagger_loadout(
             ("of the Ice", (40.0,)),  # T2 Cold
             ("of Exile", (23.0,)),  # T2 Chaos
         ]
-        body_augs = ["Perfect Iron Rune (EV/ES)", "Perfect Iron Rune (EV/ES)"]
+        body_augs = (
+            ["Greater Iron Rune (EV/ES)", "Greater Iron Rune (EV/ES)"]
+            if rprof == "budget_ele"
+            else ["Perfect Iron Rune (EV/ES)", "Perfect Iron Rune (EV/ES)"]
+        )
     else:
         body_specs = [
             ("Banshee's", (156.0, 47.0)),  # T1 (#1)
@@ -360,8 +572,9 @@ def build_dagger_loadout(
 
     # 3. Helmet: Kamasan Tiara (Early Lv75) or Ancestral Tiara (Mid/Late/Chase)
     h_base = "Kamasan Tiara" if is_early else "Ancestral Tiara"
+    _want_helm_crit = gprof in ("helm_crit", "helm_crit_leech")
     if is_early:
-        if gprof in ("helm_crit", "helm_ruin"):
+        if _want_helm_crit or gprof == "helm_ruin":
             helm_specs = [
                 ("Pulsing", (46.0,)),  # T3 flat ES
                 ("Dauntless", (76.0,)),  # T3 %ES (frees Early's 1 T2 slot for Helmet Crit!)
@@ -390,7 +603,7 @@ def build_dagger_loadout(
                 ("of the Lightning", (40.0,)),  # T2 Light
                 ("of Exile", (22.0,)),  # T2 Chaos
             ]
-        elif gprof == "helm_crit":
+        elif _want_helm_crit:
             helm_specs = [
                 ("Blazing", (58.0,)),  # T2 flat ES
                 ("Unassailable", (94.0,)),  # T1 %ES (1 T1)
@@ -408,7 +621,7 @@ def build_dagger_loadout(
                 ("of the Ice", (40.0,)),  # T2 Cold
                 ("of Exile", (22.0,)),  # T2 Chaos
             ]
-        helm_augs = ["Perfect Iron Rune (EV/ES)"]
+        helm_augs = ["Greater Iron Rune (EV/ES)"] if rprof == "budget_ele" else ["Perfect Iron Rune (EV/ES)"]
     elif not is_chase:
         if gprof == "helm_ruin":
             helm_specs = [
@@ -419,7 +632,7 @@ def build_dagger_loadout(
                 ("of the Lightning", (40.0,)),  # T2 Light
                 ("of Exile", (23.0,)),  # T2 Chaos
             ]
-        elif gprof == "helm_crit":
+        elif _want_helm_crit:
             helm_specs = [
                 ("Blazing", (60.0,)),  # T2 flat ES
                 ("Unassailable", (96.0,)),  # T1 %ES (1 T1)
@@ -437,7 +650,7 @@ def build_dagger_loadout(
                 ("of the Ice", (40.0,)),  # T2 Cold
                 ("of Exile", (23.0,)),  # T2 Chaos
             ]
-        helm_augs = ["Perfect Iron Rune (EV/ES)"]
+        helm_augs = ["Greater Iron Rune (EV/ES)"] if rprof == "budget_ele" else ["Perfect Iron Rune (EV/ES)"]
     else:
         if gprof == "helm_ruin":
             helm_specs = [
@@ -448,7 +661,7 @@ def build_dagger_loadout(
                 ("of Light", (38.0,)),  # T2 Accuracy (Light Res moved to Ring1 replacing surplus Int!)
                 ("of Exile", (23.0,)),  # T2 Chaos
             ]
-        elif gprof == "helm_crit":
+        elif _want_helm_crit:
             helm_specs = [
                 ("Dazzling", (70.0,)),  # T1 flat ES (#1)
                 ("Unassailable", (98.0,)),  # T1 %ES (#2)
@@ -481,46 +694,63 @@ def build_dagger_loadout(
 
     # 4. Gloves: Furtive Wraps (Early) or Secured Wraps (Mid/Late/Chase)
     g_base = "Furtive Wraps" if is_early else "Secured Wraps"
+    _gloves_mana_leech = gprof in ("mana_leech_gloves", "dual_leech_regen")
     if is_early:
+        gl_s3 = ("of the Arid", (6.4,)) if _gloves_mana_leech else ("of Disaster", (22.0,))
         glove_specs = [
             ("Razor-sharp", (10.0, 17.0)),  # T3 Phys
             ("Evanescent", (75.0,)),  # T3 %EV/ES
             ("Rotund", (114.0,)),  # T3 Life
             ("of Combat", ()),  # T2 +1 Melee (1 T2)
             ("of Ease", (10.0,)),  # T3 AS
-            ("of Disaster", (22.0,)),  # T3 Crit
+            gl_s3,  # T3 Mana Leech or T3 Crit
         ]
         glove_augs = ["Greater Body Rune"]
     elif is_mid:
+        gl_s3 = ("of the Drought", (7.4,)) if _gloves_mana_leech else ("of Calamity", (28.0,))
         glove_specs = [
             ("Tempered", (13.0, 22.0)),  # T2 Phys
             ("Unreal", (88.0,)),  # T2 %EV/ES
             ("Virile", (134.0,)),  # T2 Life
             ("of Dueling", ()),  # T1 +2 Melee (1 T1)
             ("of Mastery", (13.0,)),  # T2 AS
-            ("of Calamity", (28.0,)),  # T2 Crit
+            gl_s3,  # T2 Mana Leech or T2 Crit
         ]
-        glove_augs = ["Rune of Renown"]
+        glove_augs = (
+            ["Idol of Sirrius"]
+            if rprof == "sirrius"
+            else (["Perfect Body Rune"] if rprof == "life_runes" else ["Rune of Renown"])
+        )
     elif not is_chase:
+        gl_s3 = ("of the Drought", (7.6,)) if _gloves_mana_leech else ("of Calamity", (29.0,))
         glove_specs = [
             ("Tempered", (14.0, 24.0)),  # T2 Phys
             ("Unreal", (90.0,)),  # T2 %EV/ES
             ("Virile", (136.0,)),  # T2 Life
             ("of Dueling", ()),  # T1 +2 Melee (1 T1)
             ("of Mastery", (13.0,)),  # T2 AS
-            ("of Calamity", (29.0,)),  # T2 Crit
+            gl_s3,  # T2 Mana Leech or T2 Crit
         ]
-        glove_augs = ["Rune of Renown"]
+        glove_augs = (
+            ["Idol of Sirrius"]
+            if rprof == "sirrius"
+            else (["Perfect Body Rune"] if rprof == "life_runes" else ["Rune of Renown"])
+        )
     else:
+        gl_s3 = ("of the Drought", (7.8,)) if _gloves_mana_leech else ("of Calamity", (29.0,))
         glove_specs = [
             ("Tempered", (15.0, 26.0)),  # T2-high Phys
             ("Unreal", (90.0,)),  # T2-high %EV/ES
             ("Virile", (138.0,)),  # T2-high Life
             ("of Dueling", ()),  # T1 +2 Melee (#1)
             ("of Renown", (16.0,)),  # T1 AS (#2)
-            ("of Calamity", (29.0,)),  # T2-high Crit
+            gl_s3,  # T2-high Mana Leech or T2-high Crit (obeys <=2 T1 cap!)
         ]
-        glove_augs = ["Rune of Renown"]
+        glove_augs = (
+            ["Idol of Sirrius"]
+            if rprof == "sirrius"
+            else (["Perfect Body Rune"] if rprof == "life_runes" else ["Rune of Renown"])
+        )
     items.append(
         build_rare_dagger_item(
             "Gloves1",
@@ -554,7 +784,7 @@ def build_dagger_loadout(
             ("of Haast", (43.0,)),  # T1 Cold (1 T1)
             ("of the Lightning", (40.0,)),  # T2 Light
         ]
-        boot_augs = ["Farrul's Rune of the Chase"]
+        boot_augs = ["Perfect Body Rune"] if rprof == "life_runes" else ["Farrul's Rune of the Chase"]
     elif not is_chase:
         boot_specs = [
             ("Cheetah's", ()),  # T2 30% MS
@@ -564,7 +794,7 @@ def build_dagger_loadout(
             ("of the Ice", (40.0,)),  # T2 Cold
             ("of Ephij", (43.0,)),  # T1 Light (1 T1)
         ]
-        boot_augs = ["Farrul's Rune of the Chase"]
+        boot_augs = ["Perfect Body Rune"] if rprof == "life_runes" else ["Farrul's Rune of the Chase"]
     else:
         boot_specs = [
             ("Hellion's", ()),  # T1 35% MS (#1)
@@ -574,7 +804,7 @@ def build_dagger_loadout(
             ("of the Ice", (40.0,)),  # T2 Cold
             ("of the Lightning", (40.0,)),  # T2 Light
         ]
-        boot_augs = ["Farrul's Rune of the Chase"]
+        boot_augs = ["Perfect Body Rune"] if rprof == "life_runes" else ["Farrul's Rune of the Chase"]
     items.append(
         build_rare_dagger_item(
             "Boots1",
@@ -589,9 +819,9 @@ def build_dagger_loadout(
 
     # 6. Amulet: Starter Rare Amber/Solar (Early) / PoE2 1.0 Hinekora's Sight (Mid/Late/Chase) / Rare Solar or Amber
     if is_early:
-        if use_solar_amulet:
+        if eff_solar:
             am_base, am_name = "Solar Amulet", "Starter Solar Pendant"
-            am_p1 = ("Viscountess'", (40.0,))  # T3 Spirit (+15 implicit + 40 = +55 Spirit -> 155 total)
+            am_p1 = ("Viscountess'", (40.0,))  # T3 Spirit (+13 implicit + 40 = +53 Spirit -> 153 total)
         else:
             am_base, am_name = "Amber Amulet", "Starter Amber Pendant"
             am_p1 = ("Robust", (92.0,))  # T4 Life
@@ -616,7 +846,7 @@ def build_dagger_loadout(
                 tier=norm_tier,
             )
         )
-    elif use_hinekora:
+    elif eff_hinekora:
         # PoE2 1.0 Hinekora's Sight (`Hinekoras_Sight.txt:52-77`): Req Lv 24, Chase Acc/EV <= 900, Inevitable Crit!
         items.append(
             im.make_hinekoras_sight(
@@ -627,13 +857,13 @@ def build_dagger_loadout(
             )
         )
     else:
-        if use_solar_amulet:
+        if eff_solar:
             am_base, am_name = "Solar Amulet", "Solar Pendant"
             am_p1 = ("Countess'", (48.0 if not is_chase else 49.0,))  # T1 Spirit
         else:
             am_base, am_name = "Amber Amulet", ("Mid Vesper Pendant" if is_mid else "Vesper Pendant")
             am_p1 = ("Virile", (134.0 if is_mid else 138.0,))  # T2 Life
-        if is_mid and not use_solar_amulet:
+        if is_mid and not eff_solar:
             am_specs = [
                 am_p1,
                 ("Dazzling", (66.0,)),  # T3 ES
@@ -647,7 +877,7 @@ def build_dagger_loadout(
                 am_p1,
                 ("Scintillating", (76.0,)),  # T2 ES
                 ("Indomitable", (42.0,)),  # T2 %ES
-                ("of Dueling" if use_solar_amulet else "of Battle", ()),  # <= 1 T1 for Mid/Late
+                ("of Dueling" if eff_solar else "of Battle", ()),  # <= 1 T1 for Mid/Late
                 ("of Ruin", (34.0,)),  # T2 Crit
                 ("of Ferocity", (34.0,)),  # T2 CritDmg
             ]
@@ -657,7 +887,7 @@ def build_dagger_loadout(
                 ("Scintillating", (78.0,)),  # T2-high ES
                 ("Indomitable", (44.0,)),  # T2-high %ES
                 ("of Battle", ()),  # T1 +3 Melee
-                ("of Ruin" if use_solar_amulet else "of Unmaking", (34.0 if use_solar_amulet else 38.0,)),  # <= 2 T1
+                ("of Ruin" if eff_solar else "of Unmaking", (34.0 if eff_solar else 38.0,)),  # <= 2 T1
                 ("of Ferocity", (34.0,)),  # T2-high CritDmg
             ]
         items.append(
@@ -675,6 +905,8 @@ def build_dagger_loadout(
         )
 
     # 7. Rings: Zero-requirement attribute suffixes (Str/Dex/Int on Rings so passive tree needs ZERO non-travel attr nodes!)
+    _ring2_leech = gprof in ("mana_leech_ring", "helm_crit_leech") or (not ring2_nirvana and not is_early)
+    _ring_needs_res = gprof in ("helm_crit", "helm_ruin", "helm_crit_leech")
     if is_early:
         r1_specs = [
             ("Razor-sharp", (10.0, 18.0)),  # T3 Phys
@@ -684,7 +916,12 @@ def build_dagger_loadout(
             ("of the Sage", (27.0,)),  # T3 Int (0-req Ring!)
             ("of the Jaguar", (29.0,)),  # T2 Dex (1 T2, 0-req Ring!)
         ]
-        r2_mana_early = ("of Euphoria", (58.0,)) if weapon_style == "triple_ele" else ("of the Parched", (5.5,))
+        if gprof in ("mana_leech_ring", "helm_crit_leech"):
+            r2_mana_early = ("of the Parched", (5.5,))  # T2 Mana Leech
+        elif gprof in ("balanced", "helm_crit", "helm_ruin", "mana_leech_gloves", "dual_leech_regen"):
+            r2_mana_early = ("of Euphoria", (58.0,)) if weapon_style == "triple_ele" else ("of the Parched", (5.5,))
+        else:
+            r2_mana_early = ("of Euphoria", (58.0,))
         r2_specs = [
             ("Razor-sharp", (10.0, 18.0)),  # T3 Phys
             ("Robust", (92.0,)),  # T3 Life
@@ -702,12 +939,13 @@ def build_dagger_loadout(
             ("of the Savant", (30.0,)),  # T2 Int (0-req Ring!)
             ("of the Jaguar", (30.0,)),  # T2 Dex (0-req Ring!)
         ]
-        r2_s2 = ("of the Ice", (40.0,)) if gprof in ("helm_crit", "helm_ruin") else ("of the Savant", (30.0,))
+        r2_mana_mid = ("of the Arid", (6.5,)) if _ring2_leech else ("of Nirvana", (62.0,))
+        r2_s2 = ("of the Ice", (40.0,)) if _ring_needs_res else ("of the Savant", (30.0,))
         r2_specs = [
             ("Tempered", (13.0, 22.0)),  # T2 Phys
             ("Rotund", (114.0,)),  # T2 Life
             ("Mazarine", (138.0,)),  # T3 Mana
-            ("of Nirvana", (62.0,)),  # T1 ManaRegen (1 T1)
+            r2_mana_mid,  # T1 Mana Leech or T1 ManaRegen (1 T1)
             r2_s2,  # T2 Cold Res (when Helm runs Crit) or T2 Int
             ("of Exile", (22.0,)),  # T2 Chaos
         ]
@@ -720,18 +958,18 @@ def build_dagger_loadout(
             ("of the Savant", (30.0,)),  # T2 Int (0-req Ring!)
             ("of the Jaguar", (30.0,)),  # T2 Dex (0-req Ring!)
         ]
-        r2_mana_suf = ("of Nirvana", (64.0,)) if ring2_nirvana else ("of the Parched", (5.8,))
-        r2_s2 = ("of the Ice", (40.0,)) if gprof in ("helm_crit", "helm_ruin") else ("of the Savant", (30.0,))
+        r2_mana_suf = ("of the Arid", (6.6,)) if _ring2_leech else ("of Nirvana", (64.0,))
+        r2_s2 = ("of the Ice", (40.0,)) if _ring_needs_res else ("of the Savant", (30.0,))
         r2_specs = [
             ("Tempered", (14.0, 25.0)),  # T2 Phys
             ("Rotund", (116.0,)),  # T2 Life
             ("Blue", (158.0,)),  # T2 Mana
-            r2_mana_suf,  # T1/T2
+            r2_mana_suf,  # T1 Mana Leech or T1 ManaRegen
             r2_s2,  # T2 Cold Res (when Helm runs Crit) or T2 Int
             ("of Exile", (23.0,)),  # T2 Chaos
         ]
     else:
-        r1_s3 = ("of the Lightning", (40.0,)) if gprof in ("helm_crit", "helm_ruin") else ("of the Savant", (30.0,))
+        r1_s3 = ("of the Lightning", (40.0,)) if _ring_needs_res else ("of the Savant", (30.0,))
         r1_specs = [
             ("Flaring", (17.0, 29.0)),  # T1 Phys (#1)
             ("Rotund", (118.0,)),  # T2-high Life
@@ -740,7 +978,7 @@ def build_dagger_loadout(
             ("of the Leviathan", (30.0,)),  # T2-high Str (0-req Ring!)
             r1_s3,  # T2-high Light Res (when Helm runs Accuracy) or T2-high Int
         ]
-        r2_mana_suf = ("of Nirvana", (67.0,)) if ring2_nirvana else ("of the Parched", (5.8,))
+        r2_mana_suf = ("of the Arid", (6.7,)) if _ring2_leech else ("of Nirvana", (67.0,))
         r2_specs = [
             ("Flaring", (17.0, 29.0)),  # T1 Phys (#1)
             ("Rotund", (118.0,)),  # T2-high Life
@@ -758,7 +996,10 @@ def build_dagger_loadout(
 
     # 8. Belt: Heavy Belt (Early/Mid/Late) / PoE2 1.0 Mageblood (Chase ONLY, <=40% dup / <=2 charms)
     if is_chase:
-        items.append(im.make_mageblood("chase", duplicate_effect=40, charm_slots=2, preset="crit_res", slot="Belt1"))
+        mb_preset = (
+            mageblood_preset if mageblood_preset in ("crit_res", "speed_res", "crit_speed", "ev_es") else "crit_res"
+        )
+        items.append(im.make_mageblood("chase", duplicate_effect=40, charm_slots=2, preset=mb_preset, slot="Belt1"))  # type: ignore[arg-type]
     elif is_early:
         items.append(
             build_rare_dagger_item(
@@ -919,7 +1160,10 @@ def aggregate_dagger_loadout(
         "global": dict(agg_core.global_stats),
         "mh_local": dict(mh.computed_local),
         "oh_local": dict(oh.computed_local),
-        "has_lunaris_ambush": mh.base_name == "Crescent Dagger" or oh.base_name == "Crescent Dagger",
+        "has_lunaris_ambush": mh.base_name in ("Crescent Dagger", "Moon Dagger")
+        or oh.base_name in ("Crescent Dagger", "Moon Dagger"),
+        "has_lucky_ambush": mh.base_name in ("Ornate Knife", "Engraved Knife")
+        or oh.base_name in ("Ornate Knife", "Engraved Knife"),
         "slot_attr_reqs": slot_attr_reqs,
         "equipment_spirit": agg_core.equipment_spirit,
         "stripped_equipment_spirit": agg_core.stripped_equipment_spirit,
@@ -927,4 +1171,1104 @@ def aggregate_dagger_loadout(
         "cannot_be_blinded": agg_core.cannot_be_blinded,
         "laviangas_spirits_base_mps": agg_core.laviangas_spirits_base_mps,
         "core_agg": agg_core,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Priority-1 Campaign Act 1–6 Item Tables & Single-Source Loadout Builder
+# Verified directly against PoB2 `Data/Bases/{dagger,amulet,ring,body,helmet,gloves,boots,belt,flask}.lua`
+# and `data/poe2db_1.0/mods_json/{Daggers,Amulets,Rings,Gloves_dex_int}.json`.
+# ---------------------------------------------------------------------------
+
+CAMPAIGN_DAGGER_BASES: dict[str, dict] = {
+    "Simple Dagger": {
+        "req_lv": 10,
+        "req_dex": 15,
+        "req_int": 11,
+        "phys_min": 6.0,
+        "phys_max": 14.0,
+        "cold_min": 0.0,
+        "cold_max": 0.0,
+        "light_min": 0.0,
+        "light_max": 0.0,
+        "crit": 15.0,
+        "aps": 1.90,
+        "implicits": (),
+        "global_imp": {},
+    },
+    "Crone Knife": {
+        "req_lv": 5,
+        "req_dex": 9,
+        "req_int": 8,
+        "phys_min": 4.0,
+        "phys_max": 9.0,
+        "cold_min": 1.0,
+        "cold_max": 3.0,
+        "light_min": 0.0,
+        "light_max": 0.0,
+        "crit": 17.0,
+        "aps": 1.80,
+        "implicits": (),
+        "global_imp": {},
+    },
+    "Skinning Knife": {
+        "req_lv": 16,
+        "req_dex": 21,
+        "req_int": 16,
+        "phys_min": 8.0,
+        "phys_max": 21.0,
+        "cold_min": 0.0,
+        "cold_max": 0.0,
+        "light_min": 0.0,
+        "light_max": 0.0,
+        "crit": 14.0,
+        "aps": 1.70,
+        "implicits": ("Gain 10 Life per enemy killed",),
+        "global_imp": {"life_on_kill": 10.0},
+    },
+    "Moon Dagger": {
+        "req_lv": 20,
+        "req_dex": 25,
+        "req_int": 19,
+        "phys_min": 9.0,
+        "phys_max": 20.0,
+        "cold_min": 0.0,
+        "cold_max": 0.0,
+        "light_min": 0.0,
+        "light_max": 0.0,
+        "crit": 15.0,
+        "aps": 1.80,
+        "implicits": ("Ambushing Strikes are Lunaris Boosted",),
+        "global_imp": {},
+    },
+    "Engraved Knife": {
+        "req_lv": 27,
+        "req_dex": 33,
+        "req_int": 24,
+        "phys_min": 8.0,
+        "phys_max": 33.0,
+        "cold_min": 0.0,
+        "cold_max": 0.0,
+        "light_min": 0.0,
+        "light_max": 0.0,
+        "crit": 15.0,
+        "aps": 1.60,
+        "implicits": ("Damage of Ambushing Hits with this weapon is Lucky",),
+        "global_imp": {},
+    },
+    "Obsidian Dagger": {
+        "req_lv": 33,
+        "req_dex": 39,
+        "req_int": 29,
+        "phys_min": 10.0,
+        "phys_max": 29.0,
+        "cold_min": 0.0,
+        "cold_max": 0.0,
+        "light_min": 0.0,
+        "light_max": 0.0,
+        "crit": 16.0,
+        "aps": 1.80,
+        "implicits": ("Ambushing Hits with this weapon inflict Bleeding",),
+        "global_imp": {},
+    },
+    "Bloodletting Dagger": {
+        "req_lv": 39,
+        "req_dex": 46,
+        "req_int": 33,
+        "phys_min": 13.0,
+        "phys_max": 34.0,
+        "cold_min": 0.0,
+        "cold_max": 0.0,
+        "light_min": 0.0,
+        "light_max": 0.0,
+        "crit": 15.0,
+        "aps": 1.70,
+        "implicits": ("Ambushing Hits with this Weapon inflict Corrupted Blood on Hit equal to 29% of Damage dealt",),
+        "global_imp": {},
+    },
+    "Mail Breaker": {
+        "req_lv": 45,
+        "req_dex": 52,
+        "req_int": 37,
+        "phys_min": 17.0,
+        "phys_max": 35.0,
+        "cold_min": 0.0,
+        "cold_max": 0.0,
+        "light_min": 0.0,
+        "light_max": 0.0,
+        "crit": 15.0,
+        "aps": 1.80,
+        "implicits": ("Ambushing Hits with this weapon Break 450 Armour",),
+        "global_imp": {},
+    },
+    "Phantom Kris": {
+        "req_lv": 49,
+        "req_dex": 57,
+        "req_int": 40,
+        "phys_min": 14.0,
+        "phys_max": 43.0,
+        "cold_min": 0.0,
+        "cold_max": 0.0,
+        "light_min": 0.0,
+        "light_max": 0.0,
+        "crit": 15.0,
+        "aps": 1.75,
+        "implicits": ("+6 to Maximum Darkness",),
+        "global_imp": {"max_darkness": 6.0},
+    },
+    "Parrying Dagger": {
+        "req_lv": 54,
+        "req_dex": 62,
+        "req_int": 44,
+        "phys_min": 14.0,
+        "phys_max": 49.0,
+        "cold_min": 0.0,
+        "cold_max": 0.0,
+        "light_min": 0.0,
+        "light_max": 0.0,
+        "crit": 15.0,
+        "aps": 1.80,
+        "implicits": ("Grants Skill: Parry",),
+        "global_imp": {},
+    },
+    "Charged Dirk": {
+        "req_lv": 58,
+        "req_dex": 66,
+        "req_int": 47,
+        "phys_min": 9.0,
+        "phys_max": 49.0,
+        "cold_min": 0.0,
+        "cold_max": 0.0,
+        "light_min": 3.0,
+        "light_max": 21.0,
+        "crit": 15.0,
+        "aps": 1.70,
+        "implicits": ("Impales inflicted with this Weapon are Electrified",),
+        "global_imp": {},
+    },
+    "Cinquedea": {
+        "req_lv": 61,
+        "req_dex": 69,
+        "req_int": 49,
+        "phys_min": 15.0,
+        "phys_max": 45.0,
+        "cold_min": 0.0,
+        "cold_max": 0.0,
+        "light_min": 0.0,
+        "light_max": 0.0,
+        "crit": 15.0,
+        "aps": 1.75,
+        "implicits": ("Extracts an additional Impale on Hit",),
+        "global_imp": {},
+    },
+}
+
+CAMPAIGN_DAGGER_OPTIONS_BY_ACT: dict[int, tuple[str, ...]] = {
+    1: ("Simple Dagger", "Crone Knife", "Skinning Knife"),
+    2: ("Engraved Knife", "Moon Dagger", "Skinning Knife"),
+    3: ("Obsidian Dagger", "Bloodletting Dagger", "Moon Dagger", "Engraved Knife"),
+    4: ("Phantom Kris", "Mail Breaker", "Parrying Dagger", "Moon Dagger"),
+    5: ("Parrying Dagger", "Charged Dirk", "Phantom Kris"),
+    6: ("Cinquedea", "Charged Dirk", "Parrying Dagger", "Phantom Kris"),
+}
+
+# Exact Priority-1 amulet bases (`Data/Bases/amulet.lua`)
+CAMPAIGN_AMULET_BASES: dict[str, dict] = {
+    "Azure Amulet": {
+        "req_lv": 0,
+        "imp_line": "25% increased Mana Regeneration Rate",
+        "stats": {"mana_regen_pct": 25.0},
+    },
+    "Amber Amulet": {"req_lv": 8, "imp_line": "+14 to Strength", "stats": {"str": 14.0}},
+    "Jade Amulet": {"req_lv": 8, "imp_line": "+14 to Dexterity", "stats": {"dex": 14.0}},
+    "Lapis Amulet": {"req_lv": 8, "imp_line": "+14 to Intelligence", "stats": {"int": 14.0}},
+    "Lunar Amulet": {"req_lv": 14, "imp_line": "+25 to maximum Energy Shield", "stats": {"flat_es": 25.0}},
+    "Stellar Amulet": {"req_lv": 24, "imp_line": "+6 to all Attributes", "stats": {"str": 6.0, "dex": 6.0, "int": 6.0}},
+    "Solar Amulet": {"req_lv": 30, "imp_line": "+13 to Spirit", "stats": {"spirit": 13.0}},
+}
+
+CAMPAIGN_AMULET_OPTIONS_BY_ACT: dict[int, tuple[str, ...]] = {
+    1: ("Azure Amulet", "Amber Amulet", "Jade Amulet", "Lapis Amulet", "Lunar Amulet"),
+    2: ("Azure Amulet", "Amber Amulet", "Jade Amulet", "Lapis Amulet", "Lunar Amulet", "Stellar Amulet"),
+    3: ("Azure Amulet", "Amber Amulet", "Jade Amulet", "Lapis Amulet", "Lunar Amulet", "Solar Amulet"),
+    4: ("Azure Amulet", "Amber Amulet", "Jade Amulet", "Lapis Amulet", "Lunar Amulet", "Solar Amulet"),
+    5: ("Azure Amulet", "Amber Amulet", "Jade Amulet", "Lapis Amulet", "Lunar Amulet", "Solar Amulet"),
+    6: ("Azure Amulet", "Amber Amulet", "Jade Amulet", "Lapis Amulet", "Lunar Amulet", "Solar Amulet"),
+}
+
+CAMPAIGN_ACCESSORY_PROFILES: tuple[str, ...] = (
+    "attr_life",
+    "mana_sustain",
+    "flat_ele_dmg",
+    "phys_leech",
+    "spirit_amulet",
+)
+
+# Exact Priority-1 Life & Mana Flasks by Act (`Data/Bases/flask.lua`)
+CAMPAIGN_MANA_FLASKS: dict[int, dict] = {
+    1: {
+        "life_base": "Grand Life Flask",
+        "mana_base": "Grand Mana Flask",
+        "req_lv": 16,
+        "mana_amount": 110.0,
+        "duration_s": 2.5,
+        "charges_used": 10,
+        "charges_max": 75,
+    },
+    2: {
+        "life_base": "Giant Life Flask",
+        "mana_base": "Giant Mana Flask",
+        "req_lv": 23,
+        "mana_amount": 165.0,
+        "duration_s": 3.5,
+        "charges_used": 10,
+        "charges_max": 75,
+    },
+    3: {
+        "life_base": "Gargantuan Life Flask",
+        "mana_base": "Gargantuan Mana Flask",
+        "req_lv": 40,
+        "mana_amount": 185.0,
+        "duration_s": 2.0,
+        "charges_used": 10,
+        "charges_max": 75,
+    },
+    4: {
+        "life_base": "Transcendent Life Flask",
+        "mana_base": "Transcendent Mana Flask",
+        "req_lv": 50,
+        "mana_amount": 285.0,
+        "duration_s": 3.5,
+        "charges_used": 10,
+        "charges_max": 75,
+    },
+    5: {
+        "life_base": "Ultimate Life Flask",
+        "mana_base": "Ultimate Mana Flask",
+        "req_lv": 60,
+        "mana_amount": 310.0,
+        "duration_s": 3.0,
+        "charges_used": 10,
+        "charges_max": 75,
+    },
+    6: {
+        "life_base": "Ultimate Life Flask",
+        "mana_base": "Ultimate Mana Flask",
+        "req_lv": 60,
+        "mana_amount": 310.0,
+        "duration_s": 3.0,
+        "charges_used": 10,
+        "charges_max": 75,
+    },
+}
+
+# Exact Priority-1 EV/ES leveling armour bases (`Data/Bases/{body,helmet,gloves,boots}.lua`)
+_CAMPAIGN_ARMOUR_BY_ACT: dict[int, dict[str, dict]] = {
+    1: {
+        "body": {
+            "base": "Waxed Jacket",
+            "req_lv": 11,
+            "req_dex": 13,
+            "req_int": 13,
+            "ev": 53.0,
+            "es": 25.0,
+            "life": 28.0,
+            "ev_es_pct": 25.0,
+            "res": 12.0,
+        },
+        "helm": {
+            "base": "Face Mask",
+            "req_lv": 10,
+            "req_dex": 10,
+            "req_int": 10,
+            "ev": 32.0,
+            "es": 16.0,
+            "life": 22.0,
+            "ev_es_pct": 20.0,
+            "res": 10.0,
+        },
+        "gloves": {
+            "base": "Gauze Wraps",
+            "req_lv": 0,
+            "req_dex": 6,
+            "req_int": 6,
+            "ev": 9.0,
+            "es": 6.0,
+            "life": 18.0,
+            "ev_es_pct": 15.0,
+            "res": 8.0,
+        },
+        "boots": {
+            "base": "Frayed Shoes",
+            "req_lv": 5,
+            "req_dex": 7,
+            "req_int": 7,
+            "ev": 15.0,
+            "es": 10.0,
+            "life": 18.0,
+            "ev_es_pct": 15.0,
+            "ms": 10.0,
+            "res": 8.0,
+        },
+    },
+    2: {
+        "body": {
+            "base": "Marabout Garb",
+            "req_lv": 16,
+            "req_dex": 17,
+            "req_int": 17,
+            "ev": 71.0,
+            "es": 30.0,
+            "life": 42.0,
+            "ev_es_pct": 35.0,
+            "res": 18.0,
+        },
+        "helm": {
+            "base": "Hooded Mask",
+            "req_lv": 16,
+            "req_dex": 15,
+            "req_int": 15,
+            "ev": 46.0,
+            "es": 19.0,
+            "life": 32.0,
+            "ev_es_pct": 30.0,
+            "res": 15.0,
+        },
+        "gloves": {
+            "base": "Linen Wraps",
+            "req_lv": 16,
+            "req_dex": 13,
+            "req_int": 13,
+            "ev": 23.0,
+            "es": 10.0,
+            "life": 26.0,
+            "ev_es_pct": 25.0,
+            "res": 12.0,
+        },
+        "boots": {
+            "base": "Threaded Shoes",
+            "req_lv": 16,
+            "req_dex": 14,
+            "req_int": 14,
+            "ev": 35.0,
+            "es": 15.0,
+            "life": 26.0,
+            "ev_es_pct": 25.0,
+            "ms": 15.0,
+            "res": 12.0,
+        },
+    },
+    3: {
+        "body": {
+            "base": "Anchorite Garb",
+            "req_lv": 33,
+            "req_dex": 31,
+            "req_int": 31,
+            "ev": 132.0,
+            "es": 46.0,
+            "life": 58.0,
+            "ev_es_pct": 45.0,
+            "res": 24.0,
+        },
+        "helm": {
+            "base": "Tribal Mask",
+            "req_lv": 33,
+            "req_dex": 27,
+            "req_int": 27,
+            "ev": 87.0,
+            "es": 30.0,
+            "life": 44.0,
+            "ev_es_pct": 40.0,
+            "res": 20.0,
+        },
+        "gloves": {
+            "base": "Spiral Wraps",
+            "req_lv": 33,
+            "req_dex": 24,
+            "req_int": 24,
+            "ev": 43.0,
+            "es": 15.0,
+            "life": 34.0,
+            "ev_es_pct": 35.0,
+            "res": 18.0,
+        },
+        "boots": {
+            "base": "Hunting Shoes",
+            "req_lv": 33,
+            "req_dex": 26,
+            "req_int": 26,
+            "ev": 65.0,
+            "es": 22.0,
+            "life": 36.0,
+            "ev_es_pct": 35.0,
+            "ms": 20.0,
+            "res": 18.0,
+        },
+    },
+    4: {
+        "body": {
+            "base": "Scoundrel Jacket",
+            "req_lv": 45,
+            "req_dex": 41,
+            "req_int": 41,
+            "ev": 176.0,
+            "es": 57.0,
+            "life": 72.0,
+            "ev_es_pct": 55.0,
+            "res": 28.0,
+        },
+        "helm": {
+            "base": "Solid Mask",
+            "req_lv": 45,
+            "req_dex": 36,
+            "req_int": 36,
+            "ev": 115.0,
+            "es": 37.0,
+            "life": 55.0,
+            "ev_es_pct": 45.0,
+            "res": 24.0,
+        },
+        "gloves": {
+            "base": "Buckled Wraps",
+            "req_lv": 45,
+            "req_dex": 32,
+            "req_int": 32,
+            "ev": 58.0,
+            "es": 19.0,
+            "life": 44.0,
+            "ev_es_pct": 40.0,
+            "res": 22.0,
+        },
+        "boots": {
+            "base": "Steelpoint Shoes",
+            "req_lv": 45,
+            "req_dex": 34,
+            "req_int": 34,
+            "ev": 86.0,
+            "es": 28.0,
+            "life": 44.0,
+            "ev_es_pct": 40.0,
+            "ms": 25.0,
+            "res": 22.0,
+        },
+    },
+    5: {
+        "body": {
+            "base": "Clandestine Jacket",
+            "req_lv": 54,
+            "req_dex": 48,
+            "req_int": 48,
+            "ev": 208.0,
+            "es": 65.0,
+            "life": 84.0,
+            "ev_es_pct": 65.0,
+            "res": 32.0,
+        },
+        "helm": {
+            "base": "Shaded Mask",
+            "req_lv": 54,
+            "req_dex": 42,
+            "req_int": 42,
+            "ev": 137.0,
+            "es": 43.0,
+            "life": 64.0,
+            "ev_es_pct": 55.0,
+            "res": 28.0,
+        },
+        "gloves": {
+            "base": "Furtive Wraps",
+            "req_lv": 54,
+            "req_dex": 37,
+            "req_int": 37,
+            "ev": 68.0,
+            "es": 21.0,
+            "life": 50.0,
+            "ev_es_pct": 45.0,
+            "res": 24.0,
+        },
+        "boots": {
+            "base": "Velour Shoes",
+            "req_lv": 54,
+            "req_dex": 40,
+            "req_int": 40,
+            "ev": 102.0,
+            "es": 32.0,
+            "life": 52.0,
+            "ev_es_pct": 45.0,
+            "ms": 25.0,
+            "res": 24.0,
+        },
+    },
+    6: {
+        "body": {
+            "base": "Reckoner Jacket",
+            "req_lv": 61,
+            "req_dex": 62,
+            "req_int": 62,
+            "ev": 234.0,
+            "es": 72.0,
+            "life": 94.0,
+            "ev_es_pct": 70.0,
+            "res": 34.0,
+        },
+        "helm": {
+            "base": "Death Mask",
+            "req_lv": 61,
+            "req_dex": 48,
+            "req_int": 48,
+            "ev": 153.0,
+            "es": 47.0,
+            "life": 72.0,
+            "ev_es_pct": 60.0,
+            "res": 30.0,
+        },
+        "gloves": {
+            "base": "Utility Wraps",
+            "req_lv": 61,
+            "req_dex": 42,
+            "req_int": 42,
+            "ev": 77.0,
+            "es": 24.0,
+            "life": 58.0,
+            "ev_es_pct": 50.0,
+            "res": 26.0,
+        },
+        "boots": {
+            "base": "Bladed Shoes",
+            "req_lv": 61,
+            "req_dex": 45,
+            "req_int": 45,
+            "ev": 115.0,
+            "es": 35.0,
+            "life": 58.0,
+            "ev_es_pct": 50.0,
+            "ms": 30.0,
+            "res": 26.0,
+        },
+    },
+}
+
+# Verified Priority-1 `Daggers.json` ilvl-legal campaign dagger explicit affixes (exact mid-tier rolls <= stage ilvl)
+_CAMPAIGN_DAGGER_AFFIXES: dict[tuple[int, str], dict] = {
+    (1, "ele"): {
+        "ilvl": 16,
+        "lines": ["Adds 4 to 8 Cold Damage", "Adds 5 to 9 Physical Damage", "8% increased Attack Speed"],
+        "add_phys": (5.0, 9.0),
+        "add_cold": (4.0, 8.0),
+        "add_fire": (0.0, 0.0),
+        "add_light": (0.0, 0.0),
+        "local_phys_pct": 0.0,
+        "local_as_pct": 8.0,
+    },
+    (1, "phys"): {
+        "ilvl": 16,
+        "lines": ["55% increased Physical Damage", "Adds 5 to 9 Physical Damage", "8% increased Attack Speed"],
+        "add_phys": (5.0, 9.0),
+        "add_cold": (0.0, 0.0),
+        "add_fire": (0.0, 0.0),
+        "add_light": (0.0, 0.0),
+        "local_phys_pct": 55.0,
+        "local_as_pct": 8.0,
+    },
+    (2, "ele"): {
+        "ilvl": 28,
+        "lines": ["Adds 8 to 14 Cold Damage", "Adds 7 to 13 Physical Damage", "11% increased Attack Speed"],
+        "add_phys": (7.0, 13.0),
+        "add_cold": (8.0, 14.0),
+        "add_fire": (0.0, 0.0),
+        "add_light": (0.0, 0.0),
+        "local_phys_pct": 0.0,
+        "local_as_pct": 11.0,
+    },
+    (2, "phys"): {
+        "ilvl": 28,
+        "lines": ["75% increased Physical Damage", "Adds 7 to 13 Physical Damage", "11% increased Attack Speed"],
+        "add_phys": (7.0, 13.0),
+        "add_cold": (0.0, 0.0),
+        "add_fire": (0.0, 0.0),
+        "add_light": (0.0, 0.0),
+        "local_phys_pct": 75.0,
+        "local_as_pct": 11.0,
+    },
+    (3, "ele"): {
+        "ilvl": 44,
+        "lines": ["Adds 13 to 21 Cold Damage", "Adds 2 to 44 Lightning Damage", "14% increased Attack Speed"],
+        "add_phys": (0.0, 0.0),
+        "add_cold": (13.0, 21.0),
+        "add_fire": (0.0, 0.0),
+        "add_light": (2.0, 44.0),
+        "local_phys_pct": 0.0,
+        "local_as_pct": 14.0,
+    },
+    (3, "phys"): {
+        "ilvl": 44,
+        "lines": ["95% increased Physical Damage", "Adds 10 to 18 Physical Damage", "14% increased Attack Speed"],
+        "add_phys": (10.0, 18.0),
+        "add_cold": (0.0, 0.0),
+        "add_fire": (0.0, 0.0),
+        "add_light": (0.0, 0.0),
+        "local_phys_pct": 95.0,
+        "local_as_pct": 14.0,
+    },
+    (4, "ele"): {
+        "ilvl": 54,
+        "lines": ["Adds 25 to 39 Cold Damage", "Adds 22 to 34 Fire Damage", "17% increased Attack Speed"],
+        "add_phys": (0.0, 0.0),
+        "add_cold": (25.0, 39.0),
+        "add_fire": (22.0, 34.0),
+        "add_light": (0.0, 0.0),
+        "local_phys_pct": 0.0,
+        "local_as_pct": 17.0,
+    },
+    (4, "phys"): {
+        "ilvl": 54,
+        "lines": ["120% increased Physical Damage", "Adds 13 to 23 Physical Damage", "17% increased Attack Speed"],
+        "add_phys": (13.0, 23.0),
+        "add_cold": (0.0, 0.0),
+        "add_fire": (0.0, 0.0),
+        "add_light": (0.0, 0.0),
+        "local_phys_pct": 120.0,
+        "local_as_pct": 17.0,
+    },
+    (5, "ele"): {
+        "ilvl": 60,
+        "lines": ["Adds 33 to 52 Cold Damage", "Adds 3 to 72 Lightning Damage", "20% increased Attack Speed"],
+        "add_phys": (0.0, 0.0),
+        "add_cold": (33.0, 52.0),
+        "add_fire": (0.0, 0.0),
+        "add_light": (3.0, 72.0),
+        "local_phys_pct": 0.0,
+        "local_as_pct": 20.0,
+    },
+    (5, "phys"): {
+        "ilvl": 60,
+        "lines": ["125% increased Physical Damage", "Adds 16 to 29 Physical Damage", "20% increased Attack Speed"],
+        "add_phys": (16.0, 29.0),
+        "add_cold": (0.0, 0.0),
+        "add_fire": (0.0, 0.0),
+        "add_light": (0.0, 0.0),
+        "local_phys_pct": 125.0,
+        "local_as_pct": 20.0,
+    },
+    (6, "ele"): {
+        "ilvl": 65,
+        "lines": ["Adds 35 to 54 Cold Damage", "Adds 28 to 48 Fire Damage", "20% increased Attack Speed"],
+        "add_phys": (0.0, 0.0),
+        "add_cold": (35.0, 54.0),
+        "add_fire": (28.0, 48.0),
+        "add_light": (0.0, 0.0),
+        "local_phys_pct": 0.0,
+        "local_as_pct": 20.0,
+    },
+    (6, "phys"): {
+        "ilvl": 65,
+        "lines": ["142% increased Physical Damage", "Adds 20 to 35 Physical Damage", "20% increased Attack Speed"],
+        "add_phys": (20.0, 35.0),
+        "add_cold": (0.0, 0.0),
+        "add_fire": (0.0, 0.0),
+        "add_light": (0.0, 0.0),
+        "local_phys_pct": 142.0,
+        "local_as_pct": 20.0,
+    },
+}
+
+
+def build_campaign_dagger_loadout(
+    stage_num: int,
+    *,
+    dagger_base: str | None = None,
+    weapon_style: str = "ele",
+    amulet_base: str | None = None,
+    accessory_profile: str = "attr_life",
+) -> tuple[list[LiteralItem], dict]:
+    """Build exact Priority-1 exportable ``LiteralItem`` campaign gear for Act ``stage_num`` (1–6).
+
+    Used identically by BOTH ``sim.eval_campaign_stage_build`` and ``builder.generate_pob2_xml`` so
+    simulated campaign stats and exported PoB2 XML / ``.build`` items match 1-to-1.
+    """
+    if stage_num not in (1, 2, 3, 4, 5, 6):
+        raise ValueError(f"stage_num must be 1..6, got {stage_num!r}")
+    wstyle = weapon_style if weapon_style in ("ele", "phys") else "ele"
+    aprofile = accessory_profile if accessory_profile in CAMPAIGN_ACCESSORY_PROFILES else "attr_life"
+    if stage_num == 1 and aprofile == "phys_leech":
+        # Ring/Gloves physical mana leech requires ilvl 21 (`Rings.json: of the Parched`) -> illegal in Act 1 (ilvl 16)!
+        aprofile = "attr_life"
+
+    legal_dags = CAMPAIGN_DAGGER_OPTIONS_BY_ACT[stage_num]
+    eff_dag = dagger_base if (dagger_base in legal_dags) else legal_dags[0]
+    db = CAMPAIGN_DAGGER_BASES[eff_dag]
+    da = _CAMPAIGN_DAGGER_AFFIXES[(stage_num, wstyle)]
+    ilvl = int(da["ilvl"])
+
+    legal_ams = CAMPAIGN_AMULET_OPTIONS_BY_ACT[stage_num]
+    default_am = "Azure Amulet" if stage_num == 1 else ("Jade Amulet" if stage_num == 2 else "Amber Amulet")
+    eff_am = amulet_base if (amulet_base in legal_ams) else default_am
+    amb = CAMPAIGN_AMULET_BASES[eff_am]
+
+    # Exact PoB2 `Item.lua:2681-2735` local weapon computation
+    p_mult = 1.0 + float(da["local_phys_pct"]) / 100.0
+    p_lo = float(round((db["phys_min"] + da["add_phys"][0]) * p_mult))
+    p_hi = float(round((db["phys_max"] + da["add_phys"][1]) * p_mult))
+    c_lo = float(db["cold_min"] + da["add_cold"][0])
+    c_hi = float(db["cold_max"] + da["add_cold"][1])
+    f_lo = float(da["add_fire"][0])
+    f_hi = float(da["add_fire"][1])
+    l_lo = float(db["light_min"] + da["add_light"][0])
+    l_hi = float(db["light_max"] + da["add_light"][1])
+    w_aps = round(float(db["aps"]) * (1.0 + float(da["local_as_pct"]) / 100.0), 4)
+    w_crit = float(db["crit"])
+    dag_local = {
+        "phys_min": p_lo,
+        "phys_max": p_hi,
+        "cold_min": c_lo,
+        "cold_max": c_hi,
+        "fire_min": f_lo,
+        "fire_max": f_hi,
+        "light_min": l_lo,
+        "light_max": l_hi,
+        "chaos_min": 0.0,
+        "chaos_max": 0.0,
+        "aps": w_aps,
+        "crit": w_crit,
+    }
+    dag_global = dict(db["global_imp"])
+    items: list[LiteralItem] = []
+    for slot_k, lbl in (("Weapon1", "Main Hand"), ("Offhand1", "Off Hand")):
+        items.append(
+            LiteralItem(
+                slot=slot_k,
+                rarity="Rare",
+                name=f"Act {stage_num} {eff_dag}",
+                base_name=eff_dag,
+                ilvl=ilvl,
+                quality=0,
+                unique_lines=list(da["lines"]),
+                computed_local=dict(dag_local),
+                computed_global=dict(dag_global),
+                req_lv=int(db["req_lv"]),
+                req_str=0,
+                req_dex=int(db["req_dex"]),
+                req_int=int(db["req_int"]),
+                implicit_lines_override=tuple(db["implicits"]),
+                notes=f"Campaign Act {stage_num} ({wstyle}) {lbl}",
+            )
+        )
+
+    # EV/ES leveling armour (Body, Helm, Gloves, Boots)
+    arm_cfg = _CAMPAIGN_ARMOUR_BY_ACT[stage_num]
+    # Flat Cold on Gloves when `flat_ele_dmg` profile is active (`Gloves_dex_int.json` ilvl-legal!)
+    flat_cold_by_act = {
+        1: (5.0, 10.0),  # Icy ilvl16
+        2: (5.0, 10.0),  # Icy ilvl16
+        3: (7.0, 13.0),  # Frigid ilvl33
+        4: (11.0, 19.0),  # Frozen ilvl54
+        5: (14.0, 23.0),  # Glaciated ilvl60
+        6: (17.0, 27.0),  # Polar ilvl65
+    }
+    flat_phys_by_act = {
+        1: (2.0, 6.0),  # Polished ilvl16
+        2: (3.0, 7.0),  # Polished ilvl16
+        3: (5.0, 10.0),  # Honed ilvl33
+        4: (7.0, 14.0),  # Annealed ilvl54
+        5: (9.0, 17.0),  # Razor-sharp ilvl60
+        6: (12.0, 21.0),  # Tempered ilvl65
+    }
+
+    for key, slot_k, title in (
+        ("body", "BodyArmour1", f"Act {stage_num} Leveling Garb"),
+        ("helm", "Helmet1", f"Act {stage_num} Leveling Mask"),
+        ("gloves", "Gloves1", f"Act {stage_num} Leveling Wraps"),
+        ("boots", "Boots1", f"Act {stage_num} Leveling Shoes"),
+    ):
+        ac = arm_cfg[key]
+        mult_def = 1.0 + float(ac["ev_es_pct"]) / 100.0
+        loc_ev = float(round(ac["ev"] * mult_def))
+        loc_es = float(round(ac["es"] * mult_def))
+        lines = [
+            f"{int(ac['ev_es_pct'])}% increased Evasion and Energy Shield",
+            f"+{int(ac['life'])} to maximum Life",
+            f"+{int(ac['res'])}% to Cold Resistance",
+        ]
+        gstats: dict[str, float] = {"flat_life": float(ac["life"]), "cold_res": float(ac["res"])}
+        if key == "boots":
+            lines.insert(0, f"{int(ac['ms'])}% increased Movement Speed")
+            gstats["move_speed"] = float(ac["ms"])
+        if key == "gloves" and aprofile == "flat_ele_dmg":
+            fc_lo, fc_hi = flat_cold_by_act[stage_num]
+            lines.append(f"Adds {int(fc_lo)} to {int(fc_hi)} Cold damage to Attacks")
+            gstats["flat_cold_min"] = fc_lo
+            gstats["flat_cold_max"] = fc_hi
+        elif key == "gloves" and aprofile == "phys_leech" and stage_num >= 4:
+            # Gloves ilvl 54 `of the Drought` (7.0-7.9%), ilvl 65 `of the Desperate` (8.0-8.9%)
+            g_leech = 7.4 if stage_num < 6 else 8.2
+            lines.append(f"Leech {g_leech:.1f}% of Physical Attack Damage as Mana")
+            gstats["mana_leech_phys_pct"] = g_leech
+        items.append(
+            LiteralItem(
+                slot=slot_k,
+                rarity="Rare",
+                name=title,
+                base_name=ac["base"],
+                ilvl=ilvl,
+                quality=0,
+                unique_lines=lines,
+                computed_local={"evasion": loc_ev, "es": loc_es, "armour": 0.0},
+                computed_global=gstats,
+                req_lv=int(ac["req_lv"]),
+                req_str=0,
+                req_dex=int(ac["req_dex"]),
+                req_int=int(ac["req_int"]),
+                implicit_lines_override=(),
+            )
+        )
+
+    # Amulet (real attribute vs mana sustain vs spirit vs ES opportunity cost!)
+    am_attr_by_act = {1: 8, 2: 11, 3: 14, 4: 17, 5: 20, 6: 22}
+    am_life_by_act = {1: 24, 2: 34, 3: 46, 4: 58, 5: 68, 6: 76}
+    am_mreg_by_act = {1: 16, 2: 24, 3: 36, 4: 44, 5: 52, 6: 56}
+    am_mana_by_act = {1: 26, 2: 40, 3: 56, 4: 72, 5: 88, 6: 102}
+    am_spirit_by_act = {1: 30, 2: 34, 3: 38, 4: 44, 5: 47, 6: 48}  # Amulets.json ilvl 16..54!
+
+    am_lines: list[str] = []
+    am_g: dict[str, float] = dict(amb["stats"])
+    if aprofile == "attr_life":
+        av = am_attr_by_act[stage_num]
+        lv_a = am_life_by_act[stage_num]
+        am_lines.extend([f"+{lv_a} to maximum Life", f"+{av} to Dexterity", f"+{av} to Intelligence"])
+        am_g["flat_life"] = am_g.get("flat_life", 0.0) + float(lv_a)
+        am_g["dex"] = am_g.get("dex", 0.0) + float(av)
+        am_g["int"] = am_g.get("int", 0.0) + float(av)
+    elif aprofile == "mana_sustain":
+        mr = am_mreg_by_act[stage_num]
+        mn = am_mana_by_act[stage_num]
+        lv_a = int(am_life_by_act[stage_num] * 0.8)
+        am_lines.extend(
+            [f"+{lv_a} to maximum Life", f"+{mn} to maximum Mana", f"{mr}% increased Mana Regeneration Rate"]
+        )
+        am_g["flat_life"] = am_g.get("flat_life", 0.0) + float(lv_a)
+        am_g["flat_mana"] = am_g.get("flat_mana", 0.0) + float(mn)
+        am_g["mana_regen_pct"] = am_g.get("mana_regen_pct", 0.0) + float(mr)
+    elif aprofile == "spirit_amulet":
+        sp_v = am_spirit_by_act[stage_num]
+        mr = int(am_mreg_by_act[stage_num] * 0.8)
+        av = int(am_attr_by_act[stage_num] * 0.75)
+        am_lines.extend([f"+{sp_v} to Spirit", f"{mr}% increased Mana Regeneration Rate", f"+{av} to Intelligence"])
+        am_g["spirit"] = am_g.get("spirit", 0.0) + float(sp_v)
+        am_g["mana_regen_pct"] = am_g.get("mana_regen_pct", 0.0) + float(mr)
+        am_g["int"] = am_g.get("int", 0.0) + float(av)
+    else:  # flat_ele_dmg or phys_leech: balanced Life + smaller attr + mana regen
+        av = int(am_attr_by_act[stage_num] * 0.7)
+        lv_a = am_life_by_act[stage_num]
+        mr = int(am_mreg_by_act[stage_num] * 0.65)
+        am_lines.extend([f"+{lv_a} to maximum Life", f"+{av} to Dexterity", f"{mr}% increased Mana Regeneration Rate"])
+        am_g["flat_life"] = am_g.get("flat_life", 0.0) + float(lv_a)
+        am_g["dex"] = am_g.get("dex", 0.0) + float(av)
+        am_g["mana_regen_pct"] = am_g.get("mana_regen_pct", 0.0) + float(mr)
+
+    items.append(
+        LiteralItem(
+            slot="Amulet1",
+            rarity="Rare",
+            name=f"Act {stage_num} Leveling Amulet",
+            base_name=eff_am,
+            ilvl=ilvl,
+            quality=0,
+            unique_lines=am_lines,
+            computed_local={},
+            computed_global=am_g,
+            req_lv=int(amb["req_lv"]),
+            req_str=0,
+            req_dex=0,
+            req_int=0,
+            implicit_lines_override=(amb["imp_line"],),
+        )
+    )
+
+    # Ring 1 (Acts 1–6) and Ring 2 (Acts 3–6)
+    ring_slots = ("Ring1",) if stage_num <= 2 else ("Ring1", "Ring2")
+    for r_idx, r_slot in enumerate(ring_slots):
+        r_base = "Sapphire Ring" if r_idx == 0 else "Topaz Ring"
+        r_res_k = "cold_res" if r_idx == 0 else "light_res"
+        r_res_v = min(28, 12 + 3 * stage_num)
+        r_imp = f"+{r_res_v}% to {'Cold' if r_idx == 0 else 'Lightning'} Resistance"
+        r_lines: list[str] = []
+        r_g: dict[str, float] = {r_res_k: float(r_res_v)}
+        r_life = 18 + 8 * stage_num
+        r_lines.append(f"+{r_life} to maximum Life")
+        r_g["flat_life"] = float(r_life)
+        if aprofile == "attr_life":
+            av = am_attr_by_act[stage_num]
+            r_lines.extend([f"+{av} to Dexterity", f"+{av} to Intelligence"])
+            r_g["dex"] = float(av)
+            r_g["int"] = float(av)
+        elif aprofile == "mana_sustain":
+            mr = am_mreg_by_act[stage_num]
+            mn = int(am_mana_by_act[stage_num] * 0.85)
+            r_lines.extend([f"+{mn} to maximum Mana", f"{mr}% increased Mana Regeneration Rate"])
+            r_g["flat_mana"] = float(mn)
+            r_g["mana_regen_pct"] = float(mr)
+        elif aprofile == "flat_ele_dmg":
+            fc_lo, fc_hi = flat_cold_by_act[stage_num]
+            r_lines.append(f"Adds {int(fc_lo)} to {int(fc_hi)} Cold damage to Attacks")
+            r_g["flat_cold_min"] = fc_lo
+            r_g["flat_cold_max"] = fc_hi
+            if r_idx == 1:
+                mr = int(am_mreg_by_act[stage_num] * 0.7)
+                r_lines.append(f"{mr}% increased Mana Regeneration Rate")
+                r_g["mana_regen_pct"] = float(mr)
+        elif aprofile == "phys_leech":
+            fp_lo, fp_hi = flat_phys_by_act[stage_num]
+            r_lines.append(f"Adds {int(fp_lo)} to {int(fp_hi)} Physical Damage to Attacks")
+            r_g["flat_phys_min"] = fp_lo
+            r_g["flat_phys_max"] = fp_hi
+            if r_idx == 0:
+                # Rings.json: ilvl 21 `of the Parched` (5.0-5.9%), ilvl 38 `of the Arid` (6.0-6.9%)
+                r_leech = 5.4 if stage_num == 2 else 6.4
+                r_lines.append(f"Leech {r_leech:.1f}% of Physical Attack Damage as Mana")
+                r_g["mana_leech_phys_pct"] = r_leech
+            else:
+                av = int(am_attr_by_act[stage_num] * 0.8)
+                r_lines.append(f"+{av} to Dexterity")
+                r_g["dex"] = float(av)
+        else:  # spirit_amulet
+            av = int(am_attr_by_act[stage_num] * 0.85)
+            mr = int(am_mreg_by_act[stage_num] * 0.7)
+            r_lines.extend([f"+{av} to Dexterity", f"{mr}% increased Mana Regeneration Rate"])
+            r_g["dex"] = float(av)
+            r_g["mana_regen_pct"] = float(mr)
+        items.append(
+            LiteralItem(
+                slot=r_slot,
+                rarity="Rare",
+                name=f"Act {stage_num} Leveling Ring {r_idx + 1}",
+                base_name=r_base,
+                ilvl=ilvl,
+                quality=0,
+                unique_lines=r_lines,
+                computed_local={},
+                computed_global=r_g,
+                req_lv=0,
+                req_str=0,
+                req_dex=0,
+                req_int=0,
+                implicit_lines_override=(r_imp,),
+            )
+        )
+
+    # Belt (`Linen Belt` +35% Mana Recovery from Flasks on `mana_sustain`, else `Rawhide Belt` +35% Life Recovery)
+    b_life = 22 + 10 * stage_num
+    b_res = min(30, 12 + 3 * stage_num)
+    if aprofile == "mana_sustain":
+        b_base = "Linen Belt"
+        b_imps = ("Has 1 Charm Slot", "35% increased Mana Recovery from Flasks")
+        b_g = {"flat_life": float(b_life), "fire_res": float(b_res), "flask_mana_rec_inc": 35.0}
+    else:
+        b_base = "Rawhide Belt"
+        b_imps = ("Has 1 Charm Slot", "35% increased Life Recovery from Flasks")
+        b_g = {"flat_life": float(b_life), "fire_res": float(b_res)}
+    items.append(
+        LiteralItem(
+            slot="Belt1",
+            rarity="Rare",
+            name=f"Act {stage_num} Leveling Belt",
+            base_name=b_base,
+            ilvl=ilvl,
+            quality=0,
+            unique_lines=[f"+{b_life} to maximum Life", f"+{b_res}% to Fire Resistance"],
+            computed_local={},
+            computed_global=b_g,
+            req_lv=0,
+            req_str=0,
+            req_dex=0,
+            req_int=0,
+            implicit_lines_override=b_imps,
+        )
+    )
+
+    flask_meta = dict(CAMPAIGN_MANA_FLASKS[stage_num])
+    return items, {
+        "stage": stage_num,
+        "dagger_base": eff_dag,
+        "weapon_style": wstyle,
+        "amulet_base": eff_am,
+        "accessory_profile": aprofile,
+        "flask": flask_meta,
+    }
+
+
+def aggregate_campaign_loadout(
+    items: Sequence[LiteralItem],
+    *,
+    lead_me_through_grace: bool = False,
+) -> dict[str, object]:
+    """Aggregate exact stats from campaign ``LiteralItem`` list (1-to-1 with PoB2 exported XML)."""
+    mh = next(it for it in items if it.slot == "Weapon1")
+    oh = next(it for it in items if it.slot == "Offhand1")
+    body = next((it for it in items if it.slot == "BodyArmour1"), None)
+
+    g: dict[str, float] = {}
+    local_ev = 0.0
+    local_es = 0.0
+    local_ar = 0.0
+    slot_attr_reqs: list[dict[str, int | str]] = []
+    req_s = req_d = req_i = 0
+
+    for it in items:
+        for k, v in it.computed_global.items():
+            g[k] = g.get(k, 0.0) + float(v)
+        if it.slot not in ("Weapon1", "Offhand1", "Weapon2", "Offhand2"):
+            local_ev += float(it.computed_local.get("evasion", 0.0))
+            local_es += float(it.computed_local.get("es", 0.0))
+            local_ar += float(it.computed_local.get("armour", 0.0))
+        req_s = max(req_s, int(it.req_str))
+        req_d = max(req_d, int(it.req_dex))
+        req_i = max(req_i, int(it.req_int))
+        slot_attr_reqs.append(
+            {
+                "slot": it.slot,
+                "name": it.name,
+                "base_name": it.base_name,
+                "req_lv": int(it.req_lv),
+                "req_str": int(it.req_str),
+                "req_dex": int(it.req_dex),
+                "req_int": int(it.req_int),
+                "give_str": int(it.computed_global.get("str", 0.0)),
+                "give_dex": int(it.computed_global.get("dex", 0.0)),
+                "give_int": int(it.computed_global.get("int", 0.0)),
+            }
+        )
+
+    body_ev = float(body.computed_local.get("evasion", 0.0)) if body else 0.0
+    body_es = float(body.computed_local.get("es", 0.0)) if body else 0.0
+    equip_spirit = round(g.get("spirit", 0.0))
+    if lead_me_through_grace:
+        grace_spirit = int(body_ev // 15.0) + int(body_es // 6.0)
+        stripped_spirit = equip_spirit
+        eff_equip_spirit = 0
+    else:
+        grace_spirit = 0
+        stripped_spirit = 0
+        eff_equip_spirit = equip_spirit
+
+    return {
+        "weapon_base": mh.base_name,
+        "mh_local": dict(mh.computed_local),
+        "oh_local": dict(oh.computed_local),
+        "weapon_aps": 0.5 * (float(mh.computed_local["aps"]) + float(oh.computed_local["aps"])),
+        "weapon_crit": 0.5 * (float(mh.computed_local["crit"]) + float(oh.computed_local["crit"])),
+        "gear_local_evasion": local_ev,
+        "gear_local_es": local_es,
+        "gear_local_armour": local_ar,
+        "body_local_evasion": body_ev,
+        "body_local_es": body_es,
+        "global": g,
+        "req_str": req_s,
+        "req_dex": req_d,
+        "req_int": req_i,
+        "slot_attr_reqs": slot_attr_reqs,
+        "equipment_spirit": eff_equip_spirit,
+        "grace_body_spirit": grace_spirit,
+        "stripped_equipment_spirit": stripped_spirit,
+        "has_lunaris_ambush": mh.base_name == "Moon Dagger" or oh.base_name == "Moon Dagger",
+        "has_lucky_ambush": mh.base_name == "Engraved Knife" or oh.base_name == "Engraved Knife",
     }

@@ -38,12 +38,9 @@ JEWEL_NODES: set[str] = {nid for nid, n in EFF_NODES.items() if n.get("isJewelSo
 SPELL_ONLY_BANNED: set[str] = {
     "Raw Power",
     "Practiced Signs",
-    "Pure Power",
     "Arcane Intensity",
     "Spellblade",
     "Archon",
-    "Eldritch Will",
-    "Mental Perseverance",
 }
 
 # Re-exported core math primitives
@@ -220,6 +217,14 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
             d["attack_speed_boss"] += float(v)
         elif k == "inc_cold_while_herald_of_ice":
             d["hoi_inc_cold"] += float(v)
+        elif k == "inc_fire_while_herald_of_ash":
+            d["hoa_inc_fire"] += float(v)
+        elif k == "inc_light_while_herald_of_thunder":
+            d["hot_inc_light"] += float(v)
+        elif k == "inc_chaos_while_herald_of_plague":
+            d["hop_inc_chaos"] += float(v)
+        elif k == "inc_phys_while_herald_of_blood":
+            d["hob_inc_phys"] += float(v)
         elif k == "inc_dmg_recent_crit_8s":
             d["inc_dmg_crit_8s"] += float(v)
         elif k == "chaos_inoculation_life_1":
@@ -480,6 +485,34 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                     d["acc_while_moving"] -= float(m.group(1))
                 else:
                     d["acc_pct"] -= float(m.group(1))
+            if "while sprinting" in low and (m := re.search(r"(\d+(?:\.\d+)?)% increased movement speed", low)):
+                val = float(m.group(1))
+                d["move_speed"] = max(0.0, d["move_speed"] - val)
+                d["move_speed_sprinting"] += val
+            if (
+                "damage is taken from mana before life" in low
+                and d["mom_pct"] == 0.0
+                and (m := re.search(r"(\d+(?:\.\d+)?)% of damage is taken from mana before life", low))
+            ):
+                d["mom_pct"] += float(m.group(1))
+            if "increased maximum life, mana and energy shield" in low and (
+                m := re.search(r"(\d+(?:\.\d+)?)% increased maximum life, mana and energy shield", low)
+            ):
+                val = float(m.group(1))
+                if d["life_pct"] == 0.0 and d["mana_pct"] == 0.0 and d["es_pct"] == 0.0:
+                    d["life_pct"] += val
+                    d["mana_pct"] += val
+                    d["es_pct"] += val
+            if "more maximum lightning damage" in low and (
+                m := re.search(r"(\d+(?:\.\d+)?)% more maximum lightning damage", low)
+            ):
+                d["more_max_light"] += float(m.group(1))
+            if (
+                "to intelligence" in low
+                and d["int"] == 0.0
+                and (m := re.search(r"\+(\d+(?:\.\d+)?) to intelligence\b", low))
+            ):
+                d["int"] += float(m.group(1))
             if "if you haven't dealt a critical hit recently" in low and (
                 m := re.search(r"(\d+(?:\.\d+)?)% increased critical damage bonus", low)
             ):
