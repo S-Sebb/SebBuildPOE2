@@ -3332,41 +3332,140 @@ def optimize_campaign_stages(
     }
 
 
-IMMUTABLE_INCUMBENT_REF = "71dc01d"
-IMMUTABLE_INCUMBENT_SCRATCH = Path("/home/tony/t3-apps/SebBuildPOE2/scratch/invoker-overhaul/incumbent_71dc01d.json")
-
-
-def load_immutable_incumbent_snapshot(
-    *,
-    ref: str = IMMUTABLE_INCUMBENT_REF,
-    cache_path: Path = IMMUTABLE_INCUMBENT_SCRATCH,
-) -> dict:
-    """Load the immutable pre-overhaul ``71dc01d`` incumbent ``v8_2_nested`` snapshot from scratch (or git show).
-
-    Ensures reruns never compare against newly overwritten ``data/results/invoker_results.json`` and
-    NEVER feeds incumbent data into optimization.
-    """
-    if cache_path.exists():
-        raw = json.loads(cache_path.read_text())
-        return raw.get("v8_2_nested", raw)
-    import subprocess
-
-    repo_root = P.INVOKER_RESULTS_JSON.parents[2]
-    res = subprocess.run(
-        ["git", "-C", str(repo_root), "show", f"{ref}:data/results/invoker_results.json"],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    cache_path.parent.mkdir(parents=True, exist_ok=True)
-    cache_path.write_text(res.stdout)
-    raw = json.loads(res.stdout)
+def load_incumbent_snapshot(baseline_path: Path) -> dict:
+    """Load an explicit baseline ``invoker_results.json`` snapshot (pure read-only, no scratch or git history)."""
+    raw = json.loads(Path(baseline_path).read_text())
     return raw.get("v8_2_nested", raw)
 
 
-def evaluate_incumbent_snapshot(incumbent_nested: dict) -> dict:
+def extract_legacy_campaign_choices_from_xml(xml_path: Path) -> dict[str, dict]:
+    """Reconstruct actual exported Act 1–6 campaign choices from a legacy PoB2 ``invoker.xml`` (e.g. 71dc01d).
+
+    Returns per-stage dicts with exact exported dagger base, amulet base, SA supports, persistent skills,
+    ascendancy nodes, and an explicit ``reconstructed_proxies`` list flagging any slots absent from legacy XML
+    so post-hoc comparisons never claim gains from invented defaults.
+    """
+    import xml.etree.ElementTree as ET
+
+    root = ET.parse(xml_path).getroot()
+    items_el = root.find("Items")
+    skills_el = root.find("Skills")
+    tree_el = root.find("Tree")
+    if items_el is None or skills_el is None or tree_el is None:
+        return {}
+
+    items_by_id = {el.attrib["id"]: (el.text or "").strip() for el in items_el.findall("Item")}
+    item_sets = items_el.findall("ItemSet")
+    skill_sets = skills_el.findall("SkillSet")
+    specs = tree_el.findall("Spec")
+    asc_all_ids = {
+        str(nid)
+        for nid, nd in v10.TREE["nodes"].items()
+        if nd.get("ascendancyName") == "Invoker" and str(nid).isdigit()
+    }
+
+    out: dict[str, dict] = {}
+    for s_i in range(1, min(7, len(item_sets) + 1, len(skill_sets) + 1, len(specs) + 1)):
+        iset = item_sets[s_i - 1]
+        sset = skill_sets[s_i - 1]
+        sp = specs[s_i - 1]
+
+        slots: dict[str, list[str]] = {}
+        for sl in iset.findall("Slot"):
+            iid = sl.attrib.get("itemId")
+            if iid and iid in items_by_id:
+                slots[sl.attrib["name"]] = items_by_id[iid].splitlines()
+
+        w1_lines = slots.get("Weapon 1") or []
+        dag_base = w1_lines[2].strip() if len(w1_lines) >= 3 else None
+        w_style = (
+            "phys"
+            if any("increased Physical Damage" in ln for ln in w1_lines)
+            and not any(k in ln for ln in w1_lines for k in ("Cold Damage", "Fire Damage", "Lightning Damage"))
+            else "ele"
+        )
+        am_lines = slots.get("Amulet") or []
+        am_base = am_lines[2].strip() if len(am_lines) >= 3 else None
+        fl_lines = slots.get("Flask 2") or []
+        fl_base = fl_lines[2].strip() if len(fl_lines) >= 3 else None
+
+        proxies: list[str] = []
+        missing_slots = [sl for sl in ("Body Armour", "Helmet", "Gloves", "Boots", "Belt") if sl not in slots]
+        if missing_slots:
+            proxies.append(
+                f"Legacy XML omitted {', '.join(missing_slots)} -> evaluated with apples-to-apples Act self-found EV/ES armour & attr_life accessory baseline proxy"
+            )
+        if am_base is None:
+            proxies.append("Legacy XML omitted Amulet in this Act -> evaluated with default Act amulet proxy")
+        if fl_base == "Medium Mana Flask" and s_i >= 1:
+            proxies.append(
+                "Legacy XML exported placeholder Medium Mana Flask -> evaluated with Act-level Mana Flask proxy"
+            )
+
+        sa_sups: list[str] | None = None
+        herald_m = "none"
+        use_wd = False
+        use_gd = False
+        cl_tier = 0
+        has_whisp = False
+        has_ecl = False
+        for sk in sset.findall("Skill"):
+            gems = [g.attrib.get("nameSpec", "") for g in sk.findall("Gem") if g.attrib.get("nameSpec")]
+            if not gems:
+                continue
+            main_g, sups_g = gems[0], gems[1:]
+            if main_g == "Shadow Assault":
+                sa_sups = list(sups_g)
+            elif main_g == "Herald of Ice":
+                herald_m = "ice"
+            elif main_g == "Herald of Thunder":
+                herald_m = "thunder"
+            elif main_g == "Herald of Ash":
+                herald_m = "ash"
+            elif main_g == "Wind Dancer":
+                use_wd = True
+            elif main_g == "Ghost Dance":
+                use_gd = True
+            elif main_g == "Whispers of the Damned":
+                has_whisp = True
+            elif main_g == "Eclipse":
+                has_ecl = True
+            if "Clarity II" in sups_g:
+                cl_tier = max(cl_tier, 2)
+            elif "Clarity I" in sups_g:
+                cl_tier = max(cl_tier, 1)
+
+        spec_nodes = [n for n in (sp.attrib.get("nodes") or "").split(",") if n]
+        asc_nodes = sorted((n for n in spec_nodes if n in asc_all_ids), key=int)
+
+        out[str(s_i)] = {
+            "dagger_base": dag_base,
+            "weapon_style": w_style,
+            "amulet_base": am_base,
+            "accessory_profile": "attr_life",
+            "sa_supports": sa_sups,
+            "herald_mode": herald_m,
+            "use_wind_dancer": use_wd,
+            "use_ghost_dance": use_gd,
+            "clarity_tier": cl_tier,
+            "has_whispers": has_whisp,
+            "has_eclipse": has_ecl,
+            "asc_nodes": asc_nodes,
+            "reconstructed_from_legacy_xml": True,
+            "reconstructed_proxies": proxies,
+        }
+    return out
+
+
+def evaluate_incumbent_snapshot(
+    incumbent_nested: dict,
+    *,
+    legacy_xml_path: Path | None = None,
+) -> dict:
     """Evaluate a prior ``v8_2_nested`` snapshot on the EXACT current corrected engine for honest post-hoc comparison.
 
+    When ``campaign_stage_meta`` is absent (e.g. legacy 71dc01d snapshots), pass ``legacy_xml_path`` to reconstruct
+    the actual exported Act 1–6 weapon/amulet/skill/ascendancy choices and explicitly label any reconstructed proxies.
     Never used as input to optimization (cold-start invariant preserved!).
     """
     from sebbuild_poe2.invoker import builder as _inv_b
@@ -3435,12 +3534,21 @@ def evaluate_incumbent_snapshot(incumbent_nested: dict) -> dict:
                 "n_sockets": int(r.get("jewels", 0)),
             }
         )
-    # Also evaluate Acts 1-6 campaign stages on `eval_campaign_stage_build` using exact exported travel maps & gear!
+    # Also evaluate Acts 1-6 campaign stages using persisted `campaign_stage_meta` OR reconstructed legacy XML choices
     c_nodes = incumbent_nested.get("campaign_nodes") or {}
     c_meta = incumbent_nested.get("campaign_stage_meta") or {}
+    legacy_xml_meta = (
+        extract_legacy_campaign_choices_from_xml(legacy_xml_path)
+        if (not c_meta and legacy_xml_path is not None and Path(legacy_xml_path).exists())
+        else {}
+    )
     for s_i in range(1, 7):
         ns = c_nodes.get(str(s_i)) or []
-        sm = c_meta.get(str(s_i)) or {}
+        sm = c_meta.get(str(s_i)) or legacy_xml_meta.get(str(s_i)) or {}
+        proxies = list(sm.get("reconstructed_proxies") or ())
+        reconstructed = bool(sm.get("reconstructed_from_legacy_xml", False))
+        if not c_meta and not legacy_xml_meta:
+            proxies = ["campaign_stage_meta and legacy_xml_path absent -> evaluated with stage default gear/bar proxy"]
         jm_stat = sm.get("jewel_mod_stat")
         rc = v7sim.eval_campaign_stage_build(
             s_i,
@@ -3461,7 +3569,7 @@ def evaluate_incumbent_snapshot(incumbent_nested: dict) -> dict:
             use_eclipse=sm.get("has_eclipse"),
         )
         out[f"act_{s_i}"] = (
-            {"valid": False}
+            {"valid": False, "reconstructed_from_legacy_xml": reconstructed, "reconstructed_proxies": proxies}
             if rc is None
             else {
                 "valid": True,
@@ -3476,6 +3584,10 @@ def evaluate_incumbent_snapshot(incumbent_nested: dict) -> dict:
                 "weapon_style": rc["weapon_style"],
                 "amulet_base": rc["amulet_base"],
                 "accessory_profile": rc["accessory_profile"],
+                "herald_mode": rc["herald_mode"],
+                "sa_supports": list(rc["sa_supports"]),
+                "reconstructed_from_legacy_xml": reconstructed,
+                "reconstructed_proxies": proxies,
             }
         )
     return out

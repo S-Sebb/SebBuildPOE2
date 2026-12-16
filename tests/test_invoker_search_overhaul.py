@@ -421,13 +421,19 @@ def test_zero_socket_jewel_opt_and_individual_campaign_stages():
 
 
 def test_incumbent_snapshot_evaluates_all_10_stages_cleanly():
-    """Post-hoc incumbent evaluation loads the immutable 71dc01d baseline in scratch and scores all 10 stages cleanly."""
-    inc_nested = opt.load_immutable_incumbent_snapshot()
-    inc = opt.evaluate_incumbent_snapshot(inc_nested)
+    """Post-hoc baseline evaluation uses explicit portable inputs (no scratch/git dependency) and scores all 10 stages."""
+    baseline = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    xml_path = P.INVOKER_POB_DIR / "invoker.xml"
+    # Strip campaign_stage_meta on a copy to verify legacy XML reconstruction & explicit proxy reporting
+    legacy_copy = {k: v for k, v in baseline.items() if k != "campaign_stage_meta"}
+    inc = opt.evaluate_incumbent_snapshot(legacy_copy, legacy_xml_path=xml_path)
     for key in ("act_1", "act_2", "act_3", "act_4", "act_5", "act_6", "early", "mid", "late", "chase"):
         assert key in inc
         assert inc[key]["valid"] is True
         assert inc[key]["score"] > 0.0
+    # Reconstructed legacy Acts must explicitly flag XML reconstruction and any missing-slot proxies
+    assert inc["act_1"]["reconstructed_from_legacy_xml"] is True
+    assert isinstance(inc["act_1"]["reconstructed_proxies"], list)
 
 
 def test_campaign_real_gear_export_parity_skill_guards_and_separate_boss_clear():
@@ -443,9 +449,15 @@ def test_campaign_real_gear_export_parity_skill_guards_and_separate_boss_clear()
     )
     assert v7sim.resolve_campaign_skill_bar_config(1, herald_mode="ice", use_wind_dancer=True, spirit_avail=30) is None
 
-    # 2. Separate Boss & Pack/Clear simulation: switching Herald changes Clear DPS without fabricating Boss DPS
-    inc_nested = opt.load_immutable_incumbent_snapshot()
-    ns3 = inc_nested["campaign_nodes"]["3"]
+    # 2. Separate Boss & Pack/Clear simulation using deterministic in-repo tree (zero scratch/git history dependency!)
+    baseline = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    early_rec = baseline["early"]
+    camp = opt.optimize_campaign_stages(
+        early_rec["jewel_base_nodes"],
+        early_asc_nodes=early_rec.get("asc_nodes"),
+        karui_lesson=early_rec.get("karui_lesson", "kaom"),
+    )
+    ns3 = camp["campaign_nodes"]["3"]
     r_hoi = v7sim.eval_campaign_stage_build(3, ns3, herald_mode="ice", use_wind_dancer=False)
     r_no_h = v7sim.eval_campaign_stage_build(3, ns3, herald_mode="none", use_wind_dancer=False)
     assert r_hoi is not None and r_no_h is not None
@@ -456,13 +468,7 @@ def test_campaign_real_gear_export_parity_skill_guards_and_separate_boss_clear()
     assert r_hoi["boss_flask_uses"] <= 7
 
     # 3. Real campaign gear & skill-bar export parity + exact exported travel-map replay across all 6 Acts
-    early_rec = inc_nested["early"]
-    camp = opt.optimize_campaign_stages(
-        early_rec["jewel_base_nodes"],
-        early_asc_nodes=early_rec.get("asc_nodes"),
-        karui_lesson=early_rec.get("karui_lesson", "kaom"),
-    )
-    test_nested = dict(inc_nested)
+    test_nested = dict(baseline)
     test_nested["campaign_nodes"] = camp["campaign_nodes"]
     test_nested["campaign_jewels"] = camp["campaign_jewels"]
     test_nested["campaign_stage_meta"] = camp["campaign_stage_meta"]
