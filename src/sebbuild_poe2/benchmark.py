@@ -28,8 +28,12 @@ def _refresh(job: tuple[str, str, dict]) -> tuple[dict, str]:
         passed = sum(row["legal"] for row in rows)
         score = bench["winner_summary"]["obj"]
     else:
+        from sebbuild_poe2.invoker import builder
         from sebbuild_poe2.invoker import optimizer as inv
 
+        audit = builder.audit_stage_budget_from_record(tier, record, travel_map=record.get("travel_map"))
+        if not audit["passes_whole_build_budget_gate"]:
+            raise ValueError(f"{tier} Invoker failed budget: {audit['budget_gate_reason']}")
         bench = inv.evaluate_stage_ladder_support_benchmark(tier, record, travel_map=record.get("travel_map"))
         if abs(bench["winner_score"] - record["score"]) > 0.001:
             raise ValueError(f"{tier} Invoker replay drifted. Reoptimize before benchmarking.")
@@ -46,7 +50,7 @@ def _refresh(job: tuple[str, str, dict]) -> tuple[dict, str]:
             if row["score_delta"] > 0.001:
                 raise ValueError(f"{tier} eligible benchmark {row['name']} beats Invoker by {row['score_delta']}")
         passed, score = len(eligible), bench["winner_score"]
-        record = bench
+        record = {"ladder_support_benchmark": bench, "whole_build_budget_audit": audit}
     return record, f"{build:7} {tier:5} score {score:10.5f}  eligible probes {passed}/{len(rows)}"
 
 
@@ -62,7 +66,7 @@ def run(target: str, workers: int, write: bool) -> int:
             if build == "maa":
                 stages[build][tier] = result
             else:
-                stages[build]["search_evidence"][tier]["ladder_support_benchmark"] = result
+                stages[build]["search_evidence"][tier].update(result)
     changes: dict[Path, str] = {}
     for build, pack in packs.items():
         if json.loads(json.dumps(pack)) != json.loads(sources[build]):

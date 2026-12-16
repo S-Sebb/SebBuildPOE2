@@ -39,3 +39,22 @@ def test_release_spacing_excludes_initial_setup_and_skipped_cycles():
     assert burst["mean_interval_s"] == 5.0
     assert burst["first_expected_damage"] == 900
     assert burst["mean_expected_damage"] == 600
+
+
+def test_local_comparisons_resolve_equipped_stage_weapons():
+    from sebbuild_poe2.pob_compare import _prepare, _read
+
+    for skill, stage, expected_set in [
+        ("Shadow Assault", 9, 1),
+        ("Shadow Assault", 10, 2),
+        ("Worldcutter", 9, 2),
+        ("Cyclone", 9, 1),
+    ]:
+        path = (
+            paths.INVOKER_POB_DIR / "invoker.xml"
+            if skill == "Shadow Assault"
+            else paths.MAA_POB_DIR / "master_at_arms_sword_10stage.xml"
+        )
+        root = _read(path)
+        _, _, weapon = _prepare(root, skill, root.find("Config"), stage)
+        assert weapon == expected_set

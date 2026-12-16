@@ -123,11 +123,16 @@ def _prepare(root: ET.Element, skill: str, config: ET.Element, stage: int | None
     build.set("mainSocketGroup", str(index))
     build.set("characterLevelAutoMode", "false")
     items = root.find("Items/ItemSet")
-    weapon = (
-        (1 if skill == "Cyclone" else 2)
-        if stage
-        else int(items.get("weaponSet", "2" if items.get("useSecondWeaponSet") == "true" else "1"))
-    )
+    weapon = int(items.get("weaponSet", "2" if items.get("useSecondWeaponSet") == "true" else "1"))
+    if stage and skill == "Cyclone":
+        weapon = 1  # Mapping uses set I even when the export opens on Worldcutter.
+    if stage:
+        ids = {entry.get("id") for entry in root.findall("Items/Item")} - {None, "0"}
+        for hand in (1, 2) if skill == "Shadow Assault" else (1,):
+            name = f"Weapon {hand}" + (" Swap" if weapon == 2 else "")
+            slot = items.find(f"Slot[@name='{name}']")
+            if slot is None or slot.get("itemId") not in ids:
+                raise ValueError(f"{skill} has no equipped {name} at stage {stage}")
     if group.get(f"set{weapon}") == "false":
         raise ValueError("Skill disabled on selected weapon set")
     for section in (items, root.find("Items")):

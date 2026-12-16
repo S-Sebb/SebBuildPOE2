@@ -7028,6 +7028,20 @@ def refresh_final_benchmarks(t: str, winner: dict) -> None:
     evidence = winner["search_evidence"]
     win_ws1, win_ws2 = winner["weapon_set_1_nodes"], winner["weapon_set_2_nodes"]
     win_anoint, win_alloc = winner["anoint_name"], winner["alloc_nodes"]
+    ledger = build_maa_whole_build_cost_ledger(
+        t,
+        dict(winner, jewel_summary=replay["jewel_summary"], attributes=replay["attributes"]),
+        win_items,
+        winner["gear_spec"].get("special_variants", ()),
+        anoint_name=win_anoint,
+    )
+    if not ledger["within_known_budget_gate"]:
+        raise ValueError(f"{t} sword subtotal {ledger['combined_known_subtotal_div']} exceeds reserved budget")
+    previous = evidence.get("whole_build_cost_ledger", {})
+    for key in ("pragmatic_3mod_rare_jewels_only_alternative", "premium_overbudget_alternative"):
+        if key in previous:
+            ledger[key] = previous[key]
+    evidence["whole_build_cost_ledger"] = ledger
     has_bm = winner["gear_spec"]["sustain_mode"] in ("blood_magic", "passive_bm")
     # Keep the persisted simulator result identical to a normal replay. Stress is diagnostic only.
     winner = dict(winner, defenses=replay["defenses"])
