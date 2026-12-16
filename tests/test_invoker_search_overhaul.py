@@ -1546,3 +1546,121 @@ def test_r1_special_variant_hard_gate_distinction_and_post_jewel_benchmark_domin
             assert float(brow["score_delta"]) <= 1e-3, (
                 f"Coverage-preserving benchmark {brow['name']} beat co-optimized winner by {brow['score_delta']}"
             )
+
+
+def test_r2_vorana_aoe_strictly_scoped_to_shadow_assault_not_ee_or_heralds() -> None:
+    """R2 regression: Vorana's Siege (`Voranas_Siege.txt:57-66, 110-113`) +35% inc AoE MUST apply
+    strictly to Shadow Assault & its Shades ONLY — NEVER leaking into Elemental Expression or Heralds."""
+    baseline = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    late_rec = baseline["late"]
+    nodes = late_rec.get("jewel_base_nodes", late_rec["nodes"])
+    jws = [v7sim.deserialize_jewel(j) for j in late_rec["jewel_loadout"]]
+    disc = late_rec.get("disconnected_nodes", ())
+    vcfg = v7sim.V7_VARIANTS.get(late_rec["variant"], v7sim.V7_VARIANTS["v8_ele_honed"])
+    ext = inv_b._extract_endgame_stage_kwargs(late_rec, "late", vcfg)
+    common_kw = {
+        "variant_key": late_rec["variant"],
+        "tier": "late",
+        "sup_key": opt.DEFAULT_SUP_BY_TIER["late"],
+        "detailed": True,
+        "enforce_pool_floor": False,
+        "jewel_loadout": jws,
+        "disconnected_nodes": disc,
+        "amulet_anoint": late_rec.get("amulet_anoint"),
+        "karui_lesson": late_rec.get("karui_lesson", "kaom"),
+        "asc_overrides": {
+            "use_blizzard": True,
+            "use_sunder": True,
+            "use_ee": True,
+            "use_grace": True,
+            "use_unbound": False,
+            "use_thunder": False,
+            "use_protect": False,
+            "use_meditate": False,
+        },
+        "amulet_mode": ext["amulet_mode"],
+        "use_solar_amulet": ext["use_solar_amulet"],
+        "weapon_base": ext["weapon_base"],
+        "weapon_style": ext["weapon_style"],
+        "extra_spirit_buff": ext["extra_spirit_buff"],
+        "gear_suffix_profile": ext["gear_suffix_profile"],
+        "rune_profile": ext["rune_profile"],
+        "herald_mode": "ice",
+        "use_wind_dancer": False,
+        "use_ghost_dance": False,
+        "clarity_tier": ext["clarity_tier"],
+        "precision_tier": ext["precision_tier"],
+        "use_her_decl": False,
+        "use_cloak": False,
+        "utility_supports": ext["utility_supports"],
+    }
+    r_vor = v7sim.eval_v7_build(
+        nodes,
+        **common_kw,
+        sa_supports_override=[
+            "Efficiency II",
+            "Close Combat II",
+            "Vorana's Siege",
+            "Elemental Armament II",
+            "Crescendo II",
+        ],
+    )
+    r_ctrl = v7sim.eval_v7_build(
+        nodes,
+        **common_kw,
+        sa_supports_override=[
+            "Efficiency II",
+            "Close Combat II",
+            "Embitter",
+            "Elemental Armament II",
+            "Crescendo II",
+        ],
+    )
+    assert r_vor is not None and r_ctrl is not None
+    # Vorana's Siege adds exact +35% inc AoE to Shadow Assault
+    assert abs((float(r_vor["clearing"]["aoe_inc_pct"]) - float(r_ctrl["clearing"]["aoe_inc_pct"])) - 35.0) < 0.2
+    # Vorana's Siege MUST NOT inflate unrelated Elemental Expression Clear DPS or Herald of Ice hit!
+    assert abs(float(r_vor["clearing"]["ee_clear_dps"]) - float(r_ctrl["clearing"]["ee_clear_dps"])) < 1.0
+    assert abs(float(r_vor["clearing"]["herald_ice_hit"]) - float(r_ctrl["clearing"]["herald_ice_hit"])) < 1.0
+
+
+def test_r2_stage_descriptions_derive_strictly_from_exported_reservations() -> None:
+    """R2 regression: builder stage descriptions & flask notes must derive from actual exported
+    reservations/skills — never emitting Herald of Ice or Wind Dancer notes when unreserved."""
+    pack = inv_b.assemble_invoker_pack()
+    res_by_stage = pack["res_by_stage"]
+    respec_counts = pack["respec_counts"]
+    trs = pack["stage_transitions"]
+    for sd in pack["stages_data"]:
+        s = sd["stage"]
+        sbar_names = {sk for sk, _, _ in sd["sbar"]}
+        desc = inv_b.stage_description(
+            s,
+            respec_counts,
+            res_stage=res_by_stage.get(s),
+            stage_transitions=trs,
+            sbar=sd["sbar"],
+            asc_nodes=sd["asc_nodes"],
+        )
+        if "Herald of Ice" not in sbar_names:
+            assert "Herald of Ice" not in desc, f"Stage {s} description falsely mentions Herald of Ice: {desc}"
+        if "Wind Dancer" not in sbar_names:
+            assert "Wind Dancer" not in desc, f"Stage {s} description falsely mentions Wind Dancer: {desc}"
+        if s >= 7 and "Elemental Conflux" in sbar_names:
+            assert "Elemental Conflux" in desc
+        if s >= 7 and "Elemental Expression" in sbar_names:
+            assert "Elemental Expression" in desc
+        if s >= 7 and "Herald of Ice" in sbar_names:
+            assert "Herald of Ice" in desc
+    # Verify Wind Dancer cap note IS emitted when Wind Dancer IS actually reserved
+    sd7 = next(sd for sd in pack["stages_data"] if sd["stage"] == 7)
+    sbar_with_wd = [*sd7["sbar"], ("Wind Dancer", ["Blind II"], "test")]
+    desc_with_wd = inv_b.stage_description(
+        7,
+        respec_counts,
+        res_stage=res_by_stage[7],
+        stage_transitions=trs,
+        sbar=sbar_with_wd,
+        asc_nodes=sd7["asc_nodes"],
+    )
+    assert "Wind Dancer" in desc_with_wd

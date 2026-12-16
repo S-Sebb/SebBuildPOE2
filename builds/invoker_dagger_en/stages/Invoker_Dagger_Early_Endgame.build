@@ -2,7 +2,7 @@
   "name": "Invoker Dagger Early Endgame",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/2e360",
-  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala Relic | Act 3 Clarity | Act 4 Kaom's Lesson + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + 30% Mana Flask.\n\n<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice.\n<orange>{Boss:} Whispers of the Damned -> Eclipse -> hold Shadow Assault. Weave Shroud while recharging.\n\n<rgb(110, 195, 255)>{Note:} Lv75 Early Endgame (Act 6 -> Early: 10 travel flips). Ascendancy: I am the Blizzard (+15% Extra Cold) + I am the Thunder (+15% Extra Lightning) + Sunder my Enemies + Lead me through Grace. Anoint: Enhanced Barrier. Cap Wind Dancer Lv12 (82 Dex).",
+  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala Relic | Act 3 Clarity | Act 4 Kaom's Lesson + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + 30% Mana Flask.\n\n<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Elemental Conflux.\n<orange>{Boss:} Whispers of the Damned -> Eclipse -> hold Shadow Assault. Weave Shroud while recharging.\n\n<rgb(110, 195, 255)>{Note:} Lv75 Early Endgame (Act 6 -> Early: 10 travel flips). Ascendancy: I am the Blizzard (+15% Extra Cold) + I am the Thunder (+15% Extra Lightning) + Sunder my Enemies + Lead me through Grace. Anoint: Enhanced Barrier.",
   "ascendancy": "Monk2",
   "passives": [
     {

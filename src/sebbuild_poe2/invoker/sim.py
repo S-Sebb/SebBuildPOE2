@@ -6004,12 +6004,15 @@ def eval_v7_build(
         * flesh_less_mults["less_ms"]
     )
     eff_ms_pct = round((eff_ms_mult - 1.0) * 100.0, 1)
-    inc_aoe_base_pct = (35.0 if sp["vorana"] else 0.0) + g["inc_aoe"] + agg["inc_aoe"]
-    global_aoe_mult = max(0.25, 1.0 + inc_aoe_base_pct / 100.0)
-    sa_aoe_mult = max(0.25, global_aoe_mult * (0.50 if _sa_conc_area else 1.0))
+    # Vorana's Siege (`Voranas_Siege.txt:57-66, 110-113`): "Supported Skills have 35% increased Area of Effect" ->
+    # strictly scoped to Shadow Assault & its Shades ONLY; NEVER leaks into global AoE (Elemental Expression / Heralds)!
+    inc_aoe_global_pct = g["inc_aoe"] + agg["inc_aoe"]
+    inc_aoe_sa_pct = inc_aoe_global_pct + (35.0 if sp["vorana"] else 0.0)
+    global_aoe_mult = max(0.25, 1.0 + inc_aoe_global_pct / 100.0)
+    sa_aoe_mult = max(0.25, (1.0 + inc_aoe_sa_pct / 100.0) * (0.50 if _sa_conc_area else 1.0))
     inc_aoe_pct = round((sa_aoe_mult - 1.0) * 100.0, 1)
     # Single-counted, skill-scoped Clear AoE coverage (never applied a second time in clear_score!):
-    # - Concentrated Area (`50% less Area of Effect`) affects Shadow Assault & its Shades ONLY (`sqrt(sa_aoe_mult)` ≈ 0.707x).
+    # - Vorana's Siege (+35% inc AoE) & Concentrated Area (50% less Area) affect Shadow Assault & its Shades ONLY.
     # - Generic AoE (`global_aoe_mult`) scales Elemental Expression & AoE Heralds independently without SA-support leakage.
     clear_sa_aoe_cov = (
         math.sqrt(sa_aoe_mult) if sa_aoe_mult < 1.0 else (1.0 + 0.0025 * max(0.0, (sa_aoe_mult - 1.0) * 100.0))

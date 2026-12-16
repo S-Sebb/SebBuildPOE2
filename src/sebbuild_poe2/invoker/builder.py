@@ -969,44 +969,56 @@ def stage_description(
     res_stage: dict | None = None,
     *,
     stage_transitions: dict[int, dict[str, int]] | None = None,
+    sbar: list[tuple[str, list[str], str]] | None = None,
+    asc_nodes: list[str] | None = None,
 ) -> str:
-    if stage == 1:
-        return (
-            "<green>{Clear:} Small packs: Blade of Night (Shadow Assault Lv14+) + Herald of Ice, or ranged Ethereal Knives outside Stealth. Dense packs: Shroud -> Blade of Night.\n"
-            "<orange>{Boss:} Shroud (Lv1) -> Ethereal Knives (Spectral Impale) -> Blade of Night / 0-Mana Dagger Stab.\n\n"
-            "<rgb(110, 195, 255)>{Note:} Beach Trick for 2x Glass Shanks. Rush Flow Like Water / Flow State + 2x Efficiency I & check vendors for Mana on Kill."
+    sbar_names = {sk for sk, _, _ in (sbar or ())}
+    if stage <= 6:
+        camp_herald = next(
+            (h for h in ("Herald of Ice", "Herald of Thunder", "Herald of Ash") if h in sbar_names),
+            ("Herald of Ice" if sbar is None else None),
         )
-    if stage == 2:
+        her_suf = f" + {camp_herald}" if camp_herald else ""
+        if stage == 1:
+            return (
+                f"<green>{{Clear:}} Small packs: Blade of Night (Shadow Assault Lv14+){her_suf}, or ranged Ethereal Knives outside Stealth. Dense packs: Shroud -> Blade of Night.\n"
+                "<orange>{Boss:} Shroud (Lv1) -> Ethereal Knives (Spectral Impale) -> Blade of Night / 0-Mana Dagger Stab.\n\n"
+                "<rgb(110, 195, 255)>{Note:} Beach Trick for 2x Glass Shanks. Rush Flow Like Water / Flow State + Efficiency I & check vendors for Mana on Kill."
+            )
+        if stage == 2:
+            frz_hint = " (flat Cold on Daggers lets Shades freeze packs)" if camp_herald == "Herald of Ice" else ""
+            return (
+                "<rgb(255, 220, 110)>{Quest:} Valley of the Titans -> Kabala Clan Relic (+1 Charm Slot, +30% Charm Charges gained).\n\n"
+                f"<green>{{Clear:}} Shroud (Travel dash + Stealth + kill-reset!) -> Shadow Assault{her_suf}{frz_hint}.\n"
+                "<orange>{Boss:} Shroud -> Whispers of the Damned (in Stealth) -> Shadow Assault Ambush -> 3-strike combos."
+            )
+        if stage == 3:
+            return (
+                "<rgb(255, 220, 110)>{Quest:} Servi's Venom Draught -> Draught of Clarity (+25% Mana Regeneration Rate).\n\n"
+                f"<green>{{Clear:}} Shroud (dash + Stealth + kill-reset) -> Shadow Assault{her_suf}.\n"
+                "<orange>{Boss:} Shroud -> Whispers of the Damned -> Shadow Assault Ambush -> 3-strike combos while Shroud recharges."
+            )
+        if stage == 4:
+            return (
+                "<rgb(255, 220, 110)>{Quest:} Kaom's Lesson (+30% Global Defences) or Rakiata's Lesson | 3x Karui Tattoos (+5% Ele Res) | Goddess of Justice (+30% Mana Flask).\n\n"
+                f"<green>{{Clear:}} Shroud (dash + Stealth + kill-reset) -> Shadow Assault{her_suf}.\n"
+                "<orange>{Boss:} Shroud -> Whispers of the Damned -> Shadow Assault Ambush bursts."
+            )
+        if stage == 5:
+            return (
+                "<rgb(255, 220, 110)>{Quest:} Cisterns Mysterious Vial (+5% Max Life) | Blighted Crypt Gemcrust Skull (+40 Spirit).\n\n"
+                f"<green>{{Clear:}} Shroud -> Shadow Assault{her_suf}. Glorious Carnage + Shroud refill Eclipse between packs.\n"
+                "<orange>{Boss:} Enter at 100 Glory -> Whispers of the Damned -> Eclipse -> hold Shadow Assault so Shades echo every Ambush."
+            )
+        asc6_set = {str(n) for n in (asc_nodes or ())}
+        asc6_str = " + ".join(_describe_selected_ascendancy(asc6_set)) if asc6_set else "Invoker 6-pt Ascendancy"
         return (
-            "<rgb(255, 220, 110)>{Quest:} Valley of the Titans -> Kabala Clan Relic (+1 Charm Slot, +30% Charm Charges gained).\n\n"
-            "<green>{Clear:} Shroud (Travel dash + Stealth + kill-reset!) -> Shadow Assault + Herald of Ice (flat Cold on Daggers lets Shades freeze packs).\n"
-            "<orange>{Boss:} Shroud -> Whispers of the Damned (in Stealth) -> Shadow Assault Ambush -> 3-strike combos."
-        )
-    if stage == 3:
-        return (
-            "<rgb(255, 220, 110)>{Quest:} Servi's Venom Draught -> Draught of Clarity (+25% Mana Regeneration Rate).\n\n"
-            "<green>{Clear:} Shroud (dash + Stealth + kill-reset) -> Shadow Assault + Herald of Ice.\n"
-            "<orange>{Boss:} Shroud -> Whispers of the Damned -> Shadow Assault Ambush -> 3-strike combos while Shroud recharges."
-        )
-    if stage == 4:
-        return (
-            "<rgb(255, 220, 110)>{Quest:} Kaom's Lesson (+30% Global Defences) or Rakiata's Lesson | 3x Karui Tattoos (+5% Ele Res) | Goddess of Justice (+30% Mana Flask).\n\n"
-            "<green>{Clear:} Shroud (dash + Stealth + kill-reset) -> Shadow Assault + Herald of Ice.\n"
-            "<orange>{Boss:} Shroud -> Whispers of the Damned -> Shadow Assault Ambush bursts."
-        )
-    if stage == 5:
-        return (
-            "<rgb(255, 220, 110)>{Quest:} Cisterns Mysterious Vial (+5% Max Life) | Blighted Crypt Gemcrust Skull (+40 Spirit).\n\n"
-            "<green>{Clear:} Shroud -> Shadow Assault + Herald of Ice. Glorious Carnage + Shroud refill Eclipse between packs.\n"
-            "<orange>{Boss:} Enter at 100 Glory -> Whispers of the Damned -> Eclipse -> hold Shadow Assault so Shades echo every Ambush."
-        )
-    if stage == 6:
-        return (
-            "<green>{Clear:} Shroud (dash + Stealth + kill-reset) -> Shadow Assault + Herald of Ice.\n"
+            f"<green>{{Clear:}} Shroud (dash + Stealth + kill-reset) -> Shadow Assault{her_suf}.\n"
             "<orange>{Boss:} Whispers of the Damned -> Eclipse -> hold Shadow Assault. Grim Bargain refills Eclipse Glory on Crit.\n\n"
-            "<rgb(110, 195, 255)>{Note:} 3rd Ascendancy takes I am the Thunder (+15% Extra Lightning & Shocked Ground — 100% passive uptime, 0 extra buttons)."
+            f"<rgb(110, 195, 255)>{{Note:}} Act 6 Ascendancy: {asc6_str}."
         )
-    asc_set = _resolve_stage_asc_set(stage, res_stage)
+
+    asc_set = {str(n) for n in asc_nodes} if asc_nodes is not None else _resolve_stage_asc_set(stage, res_stage)
     asc_list_str = " + ".join(_describe_selected_ascendancy(asc_set))
     boss_rot = _boss_rotation_for_asc(asc_set)
     inev_on = bool(((res_stage or {}).get("offense") or {}).get("inev_crit", stage >= 8))
@@ -1019,7 +1031,46 @@ def stage_description(
     alloc_nots_desc = {
         v10.RAW_NODES[str(n)].get("name", "") for n in ((res_stage or {}).get("nodes") or ()) if str(n) in v10.RAW_NODES
     }
-    wd_cap_note = f"Cap Wind Dancer Lv{WIND_DANCER_LEVEL_CAP} ({WIND_DANCER_REQ_DEX} Dex)."
+    res_spirit_d = (res_stage or {}).get("spirit") or {}
+    if sbar is not None:
+        use_wd_desc = "Wind Dancer" in sbar_names
+        herald_name_desc = next(
+            (h for h in ("Herald of Ice", "Herald of Thunder", "Herald of Ash") if h in sbar_names), None
+        )
+        has_conflux_desc = "Elemental Conflux" in sbar_names
+        has_attrition_desc = "Attrition" in sbar_names
+        has_ee_desc = "Elemental Expression" in sbar_names
+        has_her_decl_desc = "Her Declaration" in sbar_names
+        sa_sups_desc = next((sups for sk, sups, _ in sbar if sk == "Shadow Assault"), [])
+    else:
+        use_wd_desc = bool(res_spirit_d.get("use_wind_dancer", (res_stage or {}).get("use_wind_dancer", False)))
+        hm_raw = str(res_spirit_d.get("herald_mode") or (res_stage or {}).get("herald_mode") or "none").lower()
+        herald_name_desc = {"ice": "Herald of Ice", "thunder": "Herald of Thunder", "ash": "Herald of Ash"}.get(hm_raw)
+        has_conflux_desc = bool(
+            res_spirit_d.get("elemental_conflux") or (res_stage or {}).get("extra_spirit_buff") == "elemental_conflux"
+        )
+        has_attrition_desc = bool(
+            res_spirit_d.get("attrition") or (res_stage or {}).get("extra_spirit_buff") == "attrition"
+        )
+        has_ee_desc = bool(((res_stage or {}).get("offense") or {}).get("ee_enabled") or ("52448" in asc_set))
+        has_her_decl_desc = bool(res_spirit_d.get("her_decl", False))
+        sa_sups_desc = list((res_stage or {}).get("supports_list") or ())
+
+    wd_cap_note = f" Cap Wind Dancer Lv{WIND_DANCER_LEVEL_CAP} ({WIND_DANCER_REQ_DEX} Dex)." if use_wd_desc else ""
+    clear_extras: list[str] = []
+    if herald_name_desc:
+        clear_extras.append(herald_name_desc)
+    if has_ee_desc:
+        clear_extras.append("Elemental Expression")
+    if has_conflux_desc:
+        clear_extras.append("Elemental Conflux")
+    elif has_attrition_desc:
+        clear_extras.append("Attrition")
+    clear_extra_str = (" + " + " + ".join(clear_extras)) if clear_extras else ""
+    her_decl_suffix = " (Her Declaration Intimidates packs on approach & Stealth exit)" if has_her_decl_desc else ""
+    clear_line = (
+        f"<green>{{Clear:}} Shroud (kill-reset Travel dash) -> Shadow Assault{clear_extra_str}{her_decl_suffix}.\n"
+    )
 
     if stage == 7:
         tr7 = (stage_transitions or {}).get(7)
@@ -1036,9 +1087,9 @@ def stage_description(
             tr_str = f"{respec_counts.get(7, 0)} passive removals"
         return (
             f"<rgb(255, 220, 110)>{{Quest:}} Act 2 Kabala Relic | Act 3 Clarity | Act 4 {karui_lbl} + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + 30% Mana Flask.\n\n"
-            "<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice.\n"
+            f"{clear_line}"
             f"<orange>{{Boss:}} {boss_rot} Weave Shroud while recharging.\n\n"
-            f"<rgb(110, 195, 255)>{{Note:}} Lv75 Early Endgame (Act 6 -> Early: {tr_str}). Ascendancy: {asc_list_str}. Anoint: {anoint_lbl}. {wd_cap_note}"
+            f"<rgb(110, 195, 255)>{{Note:}} Lv75 Early Endgame (Act 6 -> Early: {tr_str}). Ascendancy: {asc_list_str}. Anoint: {anoint_lbl}.{wd_cap_note}"
         )
     if stage == 8:
         tr8 = (stage_transitions or {}).get(8)
@@ -1055,44 +1106,39 @@ def stage_description(
             tr8_str = f"{respec_counts.get(8, 0)} passive removals"
         return (
             f"<rgb(255, 220, 110)>{{Quest:}} Act 2 Kabala | Act 3 Clarity | Act 4 {karui_short} + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n"
-            "<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice.\n"
+            f"{clear_line}"
             f"<orange>{{Boss:}} {boss_rot}\n\n"
-            f"<rgb(110, 195, 255)>{{Note:}} Lv85 Mid Endgame (Early -> Mid: {tr8_str}). Ascendancy: {asc_list_str}; equip Lavianga's Spirits + {anoint_lbl} + {amulet_lbl} + Rune of Renown. {wd_cap_note}"
+            f"<rgb(110, 195, 255)>{{Note:}} Lv85 Mid Endgame (Early -> Mid: {tr8_str}). Ascendancy: {asc_list_str}; equip Lavianga's Spirits + {anoint_lbl} + {amulet_lbl} + Rune of Renown.{wd_cap_note}"
         )
     if stage == 9:
-        late_uses_eff2 = "eff2" in ((res_stage or {}).get("supports") or "")
+        late_uses_eff = any(s in ("Efficiency II", "Efficiency I") for s in sa_sups_desc) or (
+            "eff" in str((res_stage or {}).get("supports") or "").lower()
+        )
         late_chakra_part = (
             " alongside Chakra of Thought" if "Chakra of Thought" in alloc_nots_desc else f" alongside {anoint_lbl}"
         )
         late_note = (
-            f"Lv95 Late Endgame. Ascendancy: {asc_list_str}. Efficiency II maintains 0-OOM sustain on median 75% Lavianga roll{late_chakra_part}. {wd_cap_note}"
-            if late_uses_eff2
-            else f"Lv95 Late Endgame. Ascendancy: {asc_list_str}. Full 5-damage Shadow Assault sustains on median 75% Lavianga roll with {anoint_lbl}. {wd_cap_note}"
-        )
-        res_spirit_9 = (res_stage or {}).get("spirit") or {}
-        her_decl_9 = bool(res_spirit_9.get("her_decl", True)) if res_spirit_9 else True
-        clear_9 = (
-            "<green>{Clear:} Shroud -> Shadow Assault + Herald of Ice (Her Declaration Intimidates packs on approach & Stealth exit).\n"
-            if her_decl_9
-            else "<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice.\n"
+            f"Lv95 Late Endgame. Ascendancy: {asc_list_str}. Efficiency maintains 0-OOM sustain on median 75% Lavianga roll{late_chakra_part}.{wd_cap_note}"
+            if late_uses_eff
+            else f"Lv95 Late Endgame. Ascendancy: {asc_list_str}. Full 5-damage Shadow Assault sustains on median 75% Lavianga roll with {anoint_lbl}.{wd_cap_note}"
         )
         return (
             f"<rgb(255, 220, 110)>{{Quest:}} Act 2 Kabala | Act 3 Clarity | Act 4 {karui_short} + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n"
-            f"{clear_9}"
+            f"{clear_line}"
             f"<orange>{{Boss:}} {boss_rot}\n\n"
             f"<rgb(110, 195, 255)>{{Note:}} {late_note}"
         )
     chase_wb = str((res_stage or {}).get("weapon_base") or "Honed Dagger")
-    chase_sups_list = list((res_stage or {}).get("supports_list") or ())
+    chase_sups_list = sa_sups_desc or list((res_stage or {}).get("supports_list") or ())
     chase_shades = int(((res_stage or {}).get("offense") or {}).get("shades_total", 5))
     chase_rig_note = (
-        f"Bind Shadow Assault to Weapon Set II with locked Dual {chase_wb}s for Rigwald's Ferocity; "
+        f"Bind Shadow Assault to Weapon Set II with locked Dual {chase_wb}s for Rigwald's Ferocity."
         if "Rigwald's Ferocity" in chase_sups_list
-        else f"Dual Triple-Ele {chase_wb}s ({chase_shades} max Shades); "
+        else f"Dual Triple-Ele {chase_wb}s ({chase_shades} max Shades)."
     )
     return (
         f"<rgb(255, 220, 110)>{{Quest:}} Act 2 Kabala | Act 3 Clarity | Act 4 {karui_short} + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n"
-        "<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice (Triple-Ele Shades shatter packs cleanly).\n"
+        f"{clear_line}"
         f"<orange>{{Boss:}} {boss_rot}\n\n"
         f"<rgb(110, 195, 255)>{{Note:}} Lv98 Chase Endgame. Ascendancy: {asc_list_str}. {chase_rig_note}{wd_cap_note} Prioritize defense jewels before pure DPS jewels."
     )
@@ -1220,9 +1266,15 @@ def stage_gear_slots(
         )
     )
     res_spirit_g = (res_stage or {}).get("spirit") or {}
-    clarity2_g = bool(res_spirit_g.get("clarity2", True)) if res_spirit_g else True
+    cl_tier_g = res_spirit_g.get("clarity_tier")
+    if cl_tier_g is None:
+        cl_tier_g = (res_stage or {}).get("clarity_tier")
+    if cl_tier_g is None:
+        cl_tier_g = 2 if bool(res_spirit_g.get("clarity2", False)) else 0
+    cl_tier_g = int(cl_tier_g)
+    cl_lbl_g = "Clarity II" if cl_tier_g == 2 else ("Clarity I" if cl_tier_g == 1 else "")
     if stage == 7:
-        cl_g7 = " + Clarity II" if clarity2_g else ""
+        cl_g7 = f" + {cl_lbl_g}" if cl_lbl_g else ""
         out.append(
             se.make_inventory_slot(
                 "Flask1",
@@ -1245,8 +1297,8 @@ def stage_gear_slots(
             scalers.append("Celestial Concoction")
         elif anoint_g == "Deep Trance":
             scalers.append("Deep Trance")
-        if clarity2_g:
-            scalers.append("Clarity II")
+        if cl_lbl_g:
+            scalers.append(cl_lbl_g)
         scalers.append("Act 4 Goddess of Justice (+30% Flask Mana Recovery)")
         out.append(
             se.make_inventory_slot(
@@ -2573,7 +2625,14 @@ def main() -> None:
             custom_jws,
             disconnected_nodes=disc_s,
         )
-        desc = stage_description(s, respec_counts, res_stage=res_by_stage.get(s), stage_transitions=stage_transitions)
+        desc = stage_description(
+            s,
+            respec_counts,
+            res_stage=res_by_stage.get(s),
+            stage_transitions=stage_transitions,
+            sbar=sd["sbar"],
+            asc_nodes=sd["asc_nodes"],
+        )
         doc = se.assemble_build_stage_doc(
             name=sd["name"],
             author=f"PoE2 1.0 Invoker Dagger v{build_ver} 10-Stage Pack",
