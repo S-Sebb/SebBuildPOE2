@@ -413,9 +413,17 @@ def test_anonymized_market_evidence_quartiles_n_lt_3_indicative_and_no_secrets()
     snap = json.loads(sv.MARKET_SNAPSHOT_JSON.read_text(encoding="utf-8"))
     catalog = sv.get_all_special_variants()
     counts = sv.summarize_catalog_pricing()
-    assert counts["priced_verified"] == 10
+    assert counts["priced_verified"] == 11
     assert counts["indicative_low_sample"] == 5
     assert counts["unpriced_what_if"] >= 20
+    # Verify Glory Hateforge is priced_verified from 4 pure full-multiset listings (median 46.5 Div)
+    hf_glory = catalog["hateforge_cult_glory_rage_no_rage_loss"]
+    assert hf_glory.pricing.status == "priced_verified"
+    assert hf_glory.pricing.verified_sample_size == 4
+    assert hf_glory.pricing.price_div == pytest.approx(46.5)
+    # Ensure no unsupported "equal-weight" spawn claims remain in catalog notes
+    for vid, v in catalog.items():
+        assert "equal-weight" not in v.notes.lower(), f"Unsupported equal-weight claim in {vid}: {v.notes!r}"
 
     # Audit every verified snapshot record with FULL retained/lost/added template multiset validation
     for vid, v in catalog.items():

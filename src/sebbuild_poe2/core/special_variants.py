@@ -2166,7 +2166,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
                 break_even_note="Solves physical attack mana sustain on Invoker Dagger (frees Mana Regen/Leech suffixes) & Early/non-BM MAA Sword.",
             ),
             source_evidence="data/poe2db_1.0/Hinekoras_Sight.txt:15-20,52-55",
-            notes="Ordinary Vaal Orb Corrupted Enchantment (1 of 12 equal-weight amulet enchants); preserves 1.0 Req Lv 24 & Inevitable Attack Critical Hits.",
+            notes="Ordinary Vaal Orb Corrupted Enchantment (from the 12-mod amulet pool; server-side spawn weights undisclosed); preserves 1.0 Req Lv 24 & Inevitable Attack Critical Hits.",
         ),
         SpecialVariantCandidate(
             variant_id="hinekora_life_leech_3pct",
@@ -2189,7 +2189,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
                 break_even_note="High-value Life Leech source (synergizes directly with Blood Magic MAA Sword and Soul Tether ES overleech).",
             ),
             source_evidence="data/poe2db_1.0/Hinekoras_Sight.txt:15-18,52-55",
-            notes="Ordinary Vaal Orb Corrupted Enchantment (1 of 12 equal-weight amulet enchants).",
+            notes="Ordinary Vaal Orb Corrupted Enchantment (from the 12-mod amulet pool; server-side spawn weights undisclosed).",
         ),
         SpecialVariantCandidate(
             variant_id="hinekora_plus1_all_skills",
@@ -2212,7 +2212,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
                 break_even_note="Premium DPS corruption scaling attack, herald, mark, and spirit gem levels simultaneously.",
             ),
             source_evidence="data/poe2db_1.0/Hinekoras_Sight.txt:31-32,52-55",
-            notes="Ordinary Vaal Orb Corrupted Enchantment (1 of 12 equal-weight amulet enchants); check mana/life cost scaling.",
+            notes="Ordinary Vaal Orb Corrupted Enchantment (from the 12-mod amulet pool; server-side spawn weights undisclosed); check mana/life cost scaling.",
         ),
         SpecialVariantCandidate(
             variant_id="hinekora_max_ele_res_1pct",
@@ -2238,7 +2238,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
                 break_even_note="~4% less elemental hit damage taken across all 3 elements on top of Inevitable Crits.",
             ),
             source_evidence="data/poe2db_1.0/Hinekoras_Sight.txt:22-23,52-55",
-            notes="Ordinary Vaal Orb Corrupted Enchantment (1 of 12 equal-weight amulet enchants).",
+            notes="Ordinary Vaal Orb Corrupted Enchantment (from the 12-mod amulet pool; server-side spawn weights undisclosed).",
         ),
         SpecialVariantCandidate(
             variant_id="hinekora_all_ele_res_8pct",

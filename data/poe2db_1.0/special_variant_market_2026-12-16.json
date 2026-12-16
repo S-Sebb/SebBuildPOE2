@@ -3656,27 +3656,39 @@
       "note": "0 qualifying full-multiset listings out of 4 total (4 rejected)."
     },
     "hateforge_cult_glory_rage_no_rage_loss": {
-      "status": "unpriced_what_if",
-      "confidence": "none",
-      "price_min_div": null,
-      "price_p25_div": null,
-      "price_div": null,
-      "price_median_div": null,
-      "price_p75_div": null,
-      "price_max_div": null,
-      "price_low_div": null,
-      "price_high_div": null,
+      "status": "priced_verified",
+      "confidence": "medium",
+      "price_min_div": 32.0,
+      "price_p25_div": 41.75,
+      "price_div": 46.5,
+      "price_median_div": 46.5,
+      "price_p75_div": 56.0,
+      "price_max_div": 80.0,
+      "price_low_div": 41.75,
+      "price_high_div": 56.0,
       "listing_count": 7,
-      "verified_sample_size": 0,
-      "rejected_sample_size": 7,
-      "full_prices_div": [],
-      "full_prices_raw": [],
-      "source": "pathofexile.com/api/trade2 (securable; 0 full-multiset matching listings)",
+      "verified_sample_size": 4,
+      "rejected_sample_size": 3,
+      "full_prices_div": [
+        32.0,
+        45.0,
+        48.0,
+        80.0
+      ],
+      "full_prices_raw": [
+        "32 divine",
+        "45 divine",
+        "48 divine",
+        "80 divine"
+      ],
+      "source": "pathofexile.com/api/trade2 (securable; full template-multiset verified)",
+      "roll_matching_scope": "pooled_legal_roll_range_vs_exact_sim_roll",
       "query_filters": {
         "status": {
           "option": "securable"
         },
         "name": "Hateforge",
+        "type": "Moulded Mitts",
         "stats": [
           {
             "type": "and",
@@ -3697,11 +3709,70 @@
               }
             ]
           }
-        ],
-        "type": "Moulded Mitts"
+        ]
       },
-      "anonymized_listings": [],
-      "note": "0 qualifying full-multiset listings out of 7 total (7 rejected)."
+      "anonymized_listings": [
+        {
+          "price_div": 32.0,
+          "raw_price": "32 divine",
+          "corrupted": true,
+          "implicit_mods": [],
+          "enchant_mods": [],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "301% increased Armour",
+            "Gain 3 Rage on Hit",
+            "Gain a random Charge on reaching Maximum Rage, no more than once every 4.9 seconds",
+            "+1 to Maximum Rage",
+            "+9 maximum Rage if you've used a Skill that Requires Glory in the past 20 seconds"
+          ]
+        },
+        {
+          "price_div": 45.0,
+          "raw_price": "45 divine",
+          "corrupted": true,
+          "implicit_mods": [],
+          "enchant_mods": [],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "342% increased Armour",
+            "Gain 6 Rage on Hit",
+            "Gain a random Charge on reaching Maximum Rage, no more than once every 5.38 seconds",
+            "+7 to Maximum Rage",
+            "+10 maximum Rage if you've used a Skill that Requires Glory in the past 20 seconds"
+          ]
+        },
+        {
+          "price_div": 48.0,
+          "raw_price": "48 divine",
+          "corrupted": true,
+          "implicit_mods": [],
+          "enchant_mods": [],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "372% increased Armour",
+            "Gain 6 Rage on Hit",
+            "Gain a random Charge on reaching Maximum Rage, no more than once every 4.67 seconds",
+            "+7 to Maximum Rage",
+            "+9 maximum Rage if you've used a Skill that Requires Glory in the past 20 seconds"
+          ]
+        },
+        {
+          "price_div": 80.0,
+          "raw_price": "80 divine",
+          "corrupted": true,
+          "implicit_mods": [],
+          "enchant_mods": [],
+          "mutated_mods": [],
+          "explicit_mods": [
+            "353% increased Armour",
+            "Gain 6 Rage on Hit",
+            "Gain a random Charge on reaching Maximum Rage, no more than once every 4.15 seconds",
+            "+4 to Maximum Rage",
+            "+10 maximum Rage if you've used a Skill that Requires Glory in the past 20 seconds"
+          ]
+        }
+      ]
     },
     "atziris_acuity_cult_pct_life": {
       "status": "unpriced_what_if",
