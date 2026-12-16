@@ -132,9 +132,7 @@ CANDIDATE_AMULET_ANOINTS: tuple[str, ...] = (
     "Dissimulation",
     "Deceptive Coin",
     "A Debt to Darkness",
-    "Heartstopping",
     "Throatseeker",
-    "Essence of the Mountain",
     "Dynamism",
     "Harness the Elements",
     "Enhanced Barrier",
@@ -2610,9 +2608,17 @@ def _worker_refine_config_pack(task: dict) -> dict | None:
         if pass_i == 1:
             axis_evidence["sa_supports_top"] = sorted(sup_ev, key=lambda x: (x["ok"], x["score"]), reverse=True)[:5]
 
-        # Axis 4: All 17 Anoints x 2 Karui Lessons
+        # Axis 4: All 17 Anoints x 2 Karui Lessons (strictly exclude notables already allocated on `nodes`!)
+        node_set_ax4 = {str(n) for n in nodes}
+        cur_an_nid = v7sim._resolve_anoint_nid(best_cfg.get("anoint"))
+        if cur_an_nid is not None and cur_an_nid in node_set_ax4:
+            # Force re-pick of a non-overlapping anoint so we never double-count/waste the anoint slot!
+            best_rk = (-1, -1e9)
         for kar in CANDIDATE_KARUI_LESSONS:
             for an in CANDIDATE_AMULET_ANOINTS:
+                an_nid_try = v7sim._resolve_anoint_nid(an)
+                if an_nid_try is not None and an_nid_try in node_set_ax4:
+                    continue
                 c_try = {**best_cfg, "karui": kar, "anoint": an}
                 rk = _score_cfg(c_try)
                 if rk is not None and rk > best_rk:
@@ -2722,6 +2728,44 @@ def _worker_refine_config_pack(task: dict) -> dict | None:
     }
 
 
+def _pick_best_non_overlapping_anoint(
+    tier: str,
+    nodes: Sequence[str],
+    cfg: dict,
+    *,
+    jewel_loadout=None,
+    disconnected_nodes: Sequence[str] = (),
+) -> tuple[str, dict | None]:
+    """Pick the highest-scoring legal anoint not already granted by `nodes`, `disconnected_nodes`, or Megalomaniac jewels."""
+    used_nids = {str(n) for n in nodes} | {str(n) for n in disconnected_nodes}
+    mega_names: set[str] = set()
+    for jw in jewel_loadout or ():
+        if isinstance(jw, je.MegalomaniacJewel):
+            mega_names.update(str(nm).strip().lower() for nm in jw.notables)
+    best_an = str(cfg.get("anoint") or ("Patient Barrier" if tier == "early" else "Celestial Concoction"))
+    best_r: dict | None = None
+    best_rk: tuple[int, float] = (-1, -1e9)
+    for an in CANDIDATE_AMULET_ANOINTS:
+        an_nid = v7sim._resolve_anoint_nid(an)
+        if (an_nid is not None and an_nid in used_nids) or an.strip().lower() in mega_names:
+            continue
+        r_try = _eval_cfg(
+            nodes,
+            {**cfg, "anoint": an},
+            detailed=True,
+            jewel_loadout=jewel_loadout,
+            disconnected_nodes=disconnected_nodes,
+        )
+        if r_try is None:
+            continue
+        rk = (1 if passes_hard_acceptance(r_try, tier) else 0, float(r_try["score"]))
+        if rk > best_rk:
+            best_rk = rk
+            best_an = an
+            best_r = r_try
+    return best_an, best_r
+
+
 def _worker_opt_tree_pack(task: dict) -> dict | None:
     """Parallel worker for co-adapted variable-socket zero-Attribute-bloat passive tree optimization (NO locked sockets!)."""
     tier = task["tier"]
@@ -2781,9 +2825,21 @@ def _worker_opt_tree_pack(task: dict) -> dict | None:
     if force_max_sockets == 0:
         pool_use = [n for n in pool_use if n not in v10.JEWEL_NODES]
 
+    # Guard against Anoint + Tree notable duplication (strictly forbidden by `core.validators.validate_jewel_publication`!)
+    an_nid_guard = v7sim._resolve_anoint_nid(cfg.get("anoint"))
+    if an_nid_guard is not None and an_nid_guard in set(seed):
+        seed_jws = _dynamic_baseline_jewels(tier, seed)
+        new_an, _ = _pick_best_non_overlapping_anoint(tier, seed, cfg, jewel_loadout=seed_jws)
+        cfg["anoint"] = new_an
+        an_nid_guard = v7sim._resolve_anoint_nid(cfg.get("anoint"))
+    if an_nid_guard is not None:
+        pool_use = [n for n in pool_use if n != an_nid_guard]
+
     def _eval(nset: set[str]) -> float:
         if is_ci and "56349" not in nset:
             return -1e9
+        if an_nid_guard is not None and an_nid_guard in nset:
+            return -1e8
         n_socks = sum(1 for n in nset if n in v10.JEWEL_NODES)
         if force_max_sockets is not None and n_socks > force_max_sockets:
             return -1e8
@@ -2904,6 +2960,42 @@ def _worker_jewels_pack(task: dict) -> dict | None:
     if r_after_u is None or not passes_hard_acceptance(r_after_u, tier):
         r_after_u = out["eval_result"]
         cfg["utility_supports"] = dict(r_after_u.get("utility_supports") or {})
+
+    # Re-optimize anoint on final exact (base_nodes, disconnected_nodes, jewel_loadout) & enforce publication dedup!
+    best_an_fin, r_after_an = _pick_best_non_overlapping_anoint(
+        tier,
+        out["base_nodes"],
+        cfg,
+        jewel_loadout=out["winning_loadout"],
+        disconnected_nodes=out["disconnected_nodes"],
+    )
+    if r_after_an is not None and (
+        (1 if passes_hard_acceptance(r_after_an, tier) else 0, float(r_after_an["score"]))
+        >= (1 if passes_hard_acceptance(r_after_u, tier) else 0, float(r_after_u["score"]))
+        or v7sim._resolve_anoint_nid(cfg.get("anoint")) in (set(out["base_nodes"]) | set(out["disconnected_nodes"]))
+    ):
+        cfg["anoint"] = best_an_fin
+        r_after_u = r_after_an
+
+    pub_errs = val.validate_jewel_publication(
+        out["winning_loadout"],
+        tier,
+        out["base_nodes"],
+        je.get_default_geometry(),
+        disconnected_nodes=out["disconnected_nodes"],
+        anoint_notable=cfg["anoint"],
+        meta_skills=v7sim.INVOKER_META_SKILLS,
+        build_dump_stats=v7sim.INVOKER_BUILD_DUMP_STATS,
+        good_notables=v7sim.INVOKER_GOOD_NOTABLES,
+    )
+    if pub_errs:
+        return {
+            "tier": tier,
+            "tag": task["tag"],
+            "is_ci": task["is_ci"],
+            "n_sockets": sum(1 for n in out["base_nodes"] if n in v10.JEWEL_NODES),
+            "error": "publication_check_failed: " + "; ".join(pub_errs),
+        }
 
     return {
         "tier": tier,
@@ -4900,6 +4992,12 @@ def optimize_full_v10_pack(
             max_rounds=4,
         )
         m_alloc = sorted(ls_m.alloc_nodes, key=int)
+        # Ensure Mid respec-legal anoint never overlaps m_alloc!
+        an_m_nid = v7sim._resolve_anoint_nid(mc.get("anoint"))
+        if an_m_nid is not None and an_m_nid in set(m_alloc):
+            mc["anoint"], _ = _pick_best_non_overlapping_anoint(
+                "mid", m_alloc, mc, jewel_loadout=_dynamic_baseline_jewels("mid", m_alloc)
+            )
         jopt_m = optimize_invoker_jewels(
             "mid",
             m_alloc,
@@ -5247,6 +5345,20 @@ def optimize_full_v10_pack(
         r_final = _eval_on_final_tmap(rec, tk, final_tmaps[st_i])
         if r_final is None or not passes_hard_acceptance(r_final, tk):
             raise RuntimeError(f"Final progression failed hard acceptance for {tk} after fallback selection")
+        jws_pub_chk = [v7sim.deserialize_jewel(j) for j in rec["jewel_loadout"]]
+        pub_errs_fin = val.validate_jewel_publication(
+            jws_pub_chk,
+            tk,
+            rec["jewel_base_nodes"],
+            geom,
+            disconnected_nodes=rec.get("disconnected_nodes", ()),
+            anoint_notable=rec.get("amulet_anoint"),
+            meta_skills=v7sim.INVOKER_META_SKILLS,
+            build_dump_stats=v7sim.INVOKER_BUILD_DUMP_STATS,
+            good_notables=v7sim.INVOKER_GOOD_NOTABLES,
+        )
+        if pub_errs_fin:
+            raise RuntimeError(f"Final publication check failed for {tk}: {pub_errs_fin}")
         sv_id_win = rec.get("special_variant")
         sv_price_win = (
             sv.get_all_special_variants()[sv_id_win].pricing.price_div

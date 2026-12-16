@@ -853,3 +853,36 @@ def test_concentrated_area_embitter_and_ladder_support_benchmarks():
     assert r_conc["sustain"]["sa_cost"] == r_vor["sustain"]["sa_cost"]  # Both 100% cost mult
     assert r_emb["sustain"]["sa_cost"] == r_noemb["sustain"]["sa_cost"]  # Embitter 100% cost mult in 1.0.0
     assert r_emb["offense"]["sustained_boss_dps"] > r_noemb["offense"]["sustained_boss_dps"]
+
+    # 4. Anoint deduplication guard: `_pick_best_non_overlapping_anoint` NEVER picks a notable already allocated on tree!
+    deep_trance_nid = v7sim._resolve_anoint_nid("Deep Trance")
+    assert deep_trance_nid is not None
+    nodes_with_dt = sorted(set(nodes) | {deep_trance_nid}, key=int)
+    cfg_dt = {
+        "tier": "late",
+        "sup": opt.DEFAULT_SUP_BY_TIER["late"],
+        "anoint": "Deep Trance",
+        "karui": late_rec.get("karui_lesson", "kaom"),
+        "asc_overrides": late_rec.get("asc_overrides"),
+        "amulet_mode": late_ext["amulet_mode"],
+        "use_solar": late_ext["use_solar_amulet"],
+        "weapon_base": late_ext["weapon_base"],
+        "weapon_style": late_ext["weapon_style"],
+        "buff": late_ext["extra_spirit_buff"],
+        "gear_suffix_profile": late_ext["gear_suffix_profile"],
+        "rune_profile": late_ext["rune_profile"],
+        "herald_mode": late_ext["herald_mode"],
+        "use_wind_dancer": late_ext["use_wind_dancer"],
+        "use_ghost_dance": late_ext["use_ghost_dance"],
+        "clarity_tier": late_ext["clarity_tier"],
+        "precision_tier": late_ext["precision_tier"],
+        "use_her_decl": late_ext["use_her_decl"],
+        "use_cloak": late_ext["use_cloak"],
+        "utility_supports": late_ext["utility_supports"],
+        "sa_supports_override": late_ext["sa_supports_override"],
+    }
+    picked_an, _ = opt._pick_best_non_overlapping_anoint(
+        "late", nodes_with_dt, cfg_dt, jewel_loadout=jws, disconnected_nodes=disc
+    )
+    assert picked_an != "Deep Trance"
+    assert v7sim._resolve_anoint_nid(picked_an) not in (set(nodes_with_dt) | set(disc))
