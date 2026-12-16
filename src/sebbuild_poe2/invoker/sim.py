@@ -46,6 +46,7 @@ __all__ = [
     "INVOKER_CONDITIONAL_ASSUMPTIONS",
     "INVOKER_GOOD_NOTABLES",
     "INVOKER_META_SKILLS",
+    "INVOKER_SUPPORTED_SPECIAL_EFFECT_KEYS",
     "OUT_JSON",
     "POOL_FLOORS",
     "SA_SUPPORT_CATALOG",
@@ -2063,6 +2064,85 @@ ASC_STATS_BY_SET: dict[str, dict[str, float]] = {
 }
 
 
+# Exact effect keys with verified REAL consumers in `invoker/sim.py` (audited via `core.special_variants.audit_variant_sim_support`).
+# Mechanics NOT listed here (e.g., `phys_life_leech`, `soul_tether`, `es_degen_pct_per_sec`, `inc_es_recovery_rate`,
+# `life_regen_to_es`, `cannot_be_light_stunned_deflected`, `deflection_dmg_prevented_pct`, `inc_deflection_while_moving`,
+# `adorned_corrupted_rare_jewel_eff_pct`, `max_power_charges`, `max_endurance_charges`, `soul_eater`, `boss_soul_eater`,
+# `corrupted_gem_mana_to_life_pct`, `soul_core_also_helmet`, `granted_skill_idle_hands`, `surrounded_fewer_enemies`)
+# are NEVER ranked as fully simulated and are reported separately in `unsupported_mechanics_not_ranked`.
+INVOKER_SUPPORTED_SPECIAL_EFFECT_KEYS: frozenset[str] = frozenset(
+    {
+        "str",
+        "dex",
+        "int",
+        "flat_life",
+        "flat_mana",
+        "global_flat_es",
+        "global_flat_ev",
+        "global_flat_ar",
+        "inc_es",
+        "inc_evasion",
+        "inc_as",
+        "inc_skill_speed",
+        "inc_crit",
+        "inc_crit_dmg",
+        "cc_ambush",
+        "inc_ms",
+        "inc_aoe",
+        "flat_acc",
+        "mana_regen_pct",
+        "phys_mana_leech",
+        "fire_res",
+        "cold_res",
+        "light_res",
+        "chaos_res",
+        "max_fire_res",
+        "max_cold_res",
+        "max_light_res",
+        "phys_taken_as_fire",
+        "melee_gem_lv",
+        "all_gem_lv",
+        "strike_gem_lv",
+        "shadow_assault_gem_lv",
+        "extra_fire_all",
+        "extra_cold_all",
+        "extra_light_all",
+        "extra_chaos_all",
+        "glob_phys_min",
+        "glob_phys_max",
+        "glob_cold_min",
+        "glob_cold_max",
+        "glob_fire_min",
+        "glob_fire_max",
+        "glob_light_min",
+        "glob_light_max",
+        "glob_chaos_min",
+        "glob_chaos_max",
+        "inc_glory_gen",
+        "max_darkness",
+        "spirit",
+        "cost_efficiency",
+        "ev_to_deflection_pct",
+        "cannot_be_blinded",
+        "inevitable_attack_crits",
+        "infinite_shades",
+        "local_pdps",
+        "local_edps",
+        "local_cdps",
+        "local_aps",
+        "local_crit_chance",
+        "local_armour",
+        "local_evasion",
+        "local_es",
+        "local_armour_defences",
+        "local_ev_flat",
+        "augment_socket_effect",
+        "sanctified_scaled_affixes",
+        "sacrificed_explicit_affix",
+    }
+)
+
+
 def _norm_v7_gear(
     tier: str,
     body_mode: str,
@@ -2076,6 +2156,8 @@ def _norm_v7_gear(
     amulet_mode: str | None = None,
     rune_profile: str = "default",
     mageblood_preset: str = "crit_res",
+    special_variant: str | None = None,
+    special_variant_removed_affix_index: int | None = None,
 ) -> dict:
     eff_am = amulet_mode
     if eff_am is None:
@@ -2094,6 +2176,8 @@ def _norm_v7_gear(
         amulet_mode=eff_am,
         rune_profile=rune_profile,
         mageblood_preset=mageblood_preset,
+        special_variant=special_variant,
+        special_variant_removed_affix_index=special_variant_removed_affix_index,
     )
     if not include_jewels:
         its = [it for it in its if not it.slot.startswith("Jewel")]
@@ -2205,7 +2289,14 @@ def _norm_v7_gear(
             "cold_res": float(g.get("cold_res", 0.0)),
             "light_res": float(g.get("light_res", 0.0)),
             "chaos_res": float(g.get("chaos_res", 0.0)),
+            "max_fire_res": float(g.get("max_fire_res", 0.0)),
+            "max_cold_res": float(g.get("max_cold_res", 0.0)),
+            "max_light_res": float(g.get("max_light_res", 0.0)),
+            "phys_taken_as_fire": float(g.get("phys_taken_as_fire", 0.0)),
+            "ev_to_deflection_pct": float(g.get("ev_to_deflection_pct", 0.0)),
+            "cost_efficiency": float(g.get("cost_efficiency", 0.0)),
             "melee_lv": int(g.get("melee_gem_lv", 0.0)),
+            "all_gem_lv": int(g.get("all_gem_lv", 0.0)),
             "strike_gem_lv": int(g.get("strike_gem_lv", 0.0)),
             "sa_extra_lv": int(g.get("shadow_assault_gem_lv", 0.0)),
             "extra_fire_all": float(g.get("extra_fire_all", 0.0)),
@@ -2266,6 +2357,8 @@ def _get_v7_gear(
     amulet_mode: str | None = None,
     rune_profile: str = "default",
     mageblood_preset: str = "crit_res",
+    special_variant: str | None = None,
+    special_variant_removed_affix_index: int | None = None,
 ) -> dict:
     tbl = V7_GEAR_CACHE if include_jewels else V7_GEAR_CACHE_NO_JEWELS
     gprof = (gear_suffix_profile or "balanced").strip().lower()
@@ -2283,6 +2376,7 @@ def _get_v7_gear(
         and gprof == "balanced"
         and rprof == "default"
         and mbp == "crit_res"
+        and special_variant is None
     ):
         return tbl[(tier, body_mode, helm_mode, weapon_style)]
     key = (
@@ -2295,6 +2389,8 @@ def _get_v7_gear(
         gprof,
         rprof,
         mbp,
+        special_variant or "",
+        special_variant_removed_affix_index,
     )
     if key not in tbl:
         tbl[key] = _norm_v7_gear(
@@ -2309,6 +2405,8 @@ def _get_v7_gear(
             amulet_mode=eff_am,
             rune_profile=rprof,
             mageblood_preset=mbp,
+            special_variant=special_variant,
+            special_variant_removed_affix_index=special_variant_removed_affix_index,
         )
     return tbl[key]
 
@@ -3138,6 +3236,8 @@ def eval_v7_build(
     amulet_mode: Literal["hinekora", "solar", "amber"] | None = None,
     rune_profile: str = "default",
     mageblood_preset: str = "crit_res",
+    special_variant: str | None = None,
+    special_variant_removed_affix_index: int | None = None,
     _ttk_22m_only: bool = False,
     _skip_uptimes: bool = False,
 ) -> dict | None:
@@ -3198,19 +3298,24 @@ def eval_v7_build(
     else:
         use_solar = bool(vc.get("use_solar_amulet", False) or (not use_grace and not is_early))
         eff_amulet = "solar" if use_solar else ("amber" if is_early else "hinekora")
-    gear = _get_v7_gear(
-        tier,
-        "rare_garb" if is_early else vc["body_mode"],
-        "rare_tiara" if is_early else vc["helm_mode"],
-        w_style,
-        include_jewels=not use_custom_jewels,
-        use_solar_amulet=use_solar,
-        weapon_base=weapon_base,
-        gear_suffix_profile=gear_suffix_profile,
-        amulet_mode=eff_amulet,
-        rune_profile=rune_profile,
-        mageblood_preset=mageblood_preset,
-    )
+    try:
+        gear = _get_v7_gear(
+            tier,
+            "rare_garb" if is_early else vc["body_mode"],
+            "rare_tiara" if is_early else vc["helm_mode"],
+            w_style,
+            include_jewels=not use_custom_jewels,
+            use_solar_amulet=use_solar,
+            weapon_base=weapon_base,
+            gear_suffix_profile=gear_suffix_profile,
+            amulet_mode=eff_amulet,
+            rune_profile=rune_profile,
+            mageblood_preset=mageblood_preset,
+            special_variant=special_variant,
+            special_variant_removed_affix_index=special_variant_removed_affix_index,
+        )
+    except ValueError:
+        return None
     mh = gear["mh"]
     g = gear["g"]
 
@@ -3545,9 +3650,9 @@ def eval_v7_build(
     raw_c_res = g["cold_res"] + agg["cold_res"] + cm_ele_res_pen
     raw_l_res = g["light_res"] + agg["light_res"] + cm_ele_res_pen
     raw_ch_res = g["chaos_res"] + agg["chaos_res"] + cm_chaos_res_pen
-    max_f_res = min(90.0, 75.0 + agg["max_fire_res"])
-    max_c_res = min(90.0, 75.0 + agg["max_cold_res"])
-    max_l_res = min(90.0, 75.0 + agg["max_light_res"])
+    max_f_res = min(90.0, 75.0 + agg["max_fire_res"] + g.get("max_fire_res", 0.0))
+    max_c_res = min(90.0, 75.0 + agg["max_cold_res"] + g.get("max_cold_res", 0.0))
+    max_l_res = min(90.0, 75.0 + agg["max_light_res"] + g.get("max_light_res", 0.0))
     max_ch_res = min(90.0, 75.0 + agg["max_chaos_res"])
 
     f_res = int(min(max_f_res, raw_f_res + camp_rew.net_res_pct["fire"]))
@@ -3619,7 +3724,8 @@ def eval_v7_build(
 
     mom_pct_eff = 100.0 if has_mom_ks else agg["mom_pct"]
     mom_pool_static = compute_mom_pool(life, float(mana), mom_pct_eff)
-    ev_to_deflect_pct = agg.get("ev_to_deflect", 0.0)
+    ev_to_deflect_pct = agg.get("ev_to_deflect", 0.0) + g.get("ev_to_deflection_pct", 0.0)
+    phys_as_fire_pct = g.get("phys_taken_as_fire", 0.0)
     faster_es_rech_pct = agg.get("faster_es_recharge_start", 0.0)
 
     def_static = sc.compute_defense_summary(
@@ -3638,6 +3744,7 @@ def eval_v7_build(
         max_chaos_res_pct=max_ch_res,
         deflection_pct_of_evasion=ev_to_deflect_pct,
         faster_es_recharge_start_pct=faster_es_rech_pct,
+        phys_taken_as_fire_pct=phys_as_fire_pct,
         protect_me_from_harm=use_protect,
         chaos_inoculation=is_ci,
         mind_over_matter_pct=mom_pct_eff,
@@ -3662,6 +3769,7 @@ def eval_v7_build(
         max_chaos_res_pct=max_ch_res,
         deflection_pct_of_evasion=ev_to_deflect_pct,
         faster_es_recharge_start_pct=faster_es_rech_pct,
+        phys_taken_as_fire_pct=phys_as_fire_pct,
         protect_me_from_harm=use_protect,
         chaos_inoculation=is_ci,
         mind_over_matter_pct=mom_pct_eff,
@@ -3690,6 +3798,7 @@ def eval_v7_build(
             max_chaos_res_pct=max_ch_res,
             deflection_pct_of_evasion=ev_to_deflect_pct,
             faster_es_recharge_start_pct=faster_es_rech_pct,
+            phys_taken_as_fire_pct=phys_as_fire_pct,
             protect_me_from_harm=use_protect,
             chaos_inoculation=is_ci,
             mind_over_matter_pct=mom_pct_eff,
@@ -3715,19 +3824,30 @@ def eval_v7_build(
     # Skill levels (Sim-to-Export parity P1-12: Chase Vaal Lv21 for Shadow Assault, Grim Bargain, Eclipse, Whispers!)
     # P1-6: Jiquani's Soul Core (`strike_gem_lv`) applies ONLY to eligible Strike skills (`Shadow Assault`), NOT Shroud/EE!
     melee_lv = g["melee_lv"]
+    all_gem_lv = int(g.get("all_gem_lv", 0))
     strike_lv = g.get("strike_gem_lv", 0)
     chase_core_base = 21 if is_chase else gem_base_lv
     sa_lv = min(
-        35, chase_core_base + melee_lv + strike_lv + g["sa_extra_lv"] + prism_skill_bonuses.get("Shadow Assault", 0)
+        35,
+        chase_core_base
+        + melee_lv
+        + all_gem_lv
+        + strike_lv
+        + g["sa_extra_lv"]
+        + prism_skill_bonuses.get("Shadow Assault", 0),
     )
-    whisp_lv = min(25, chase_core_base + prism_skill_bonuses.get("Whispers of the Damned", 0))
-    grim_lv = min(25, chase_core_base + (1 if has_dialla_grim else 0) + prism_skill_bonuses.get("Grim Bargain", 0))
+    whisp_lv = min(25, chase_core_base + all_gem_lv + prism_skill_bonuses.get("Whispers of the Damned", 0))
+    grim_lv = min(
+        25, chase_core_base + all_gem_lv + (1 if has_dialla_grim else 0) + prism_skill_bonuses.get("Grim Bargain", 0)
+    )
     grim_q_lv = 25 if has_dialla_grim else 20
-    ecl_lv = min(25, chase_core_base + prism_skill_bonuses.get("Eclipse", 0))
-    shroud_lv = min(33, gem_base_lv + melee_lv + prism_skill_bonuses.get("Shroud", 0))
-    unb_lv = gm.max_legal_gem_lv("Unbound Avatar", lv, tot_str, tot_dex, tot_int, cap_override=20)
+    ecl_lv = min(25, chase_core_base + all_gem_lv + prism_skill_bonuses.get("Eclipse", 0))
+    shroud_lv = min(33, gem_base_lv + melee_lv + all_gem_lv + prism_skill_bonuses.get("Shroud", 0))
+    unb_lv = min(25, gm.max_legal_gem_lv("Unbound Avatar", lv, tot_str, tot_dex, tot_int, cap_override=20) + all_gem_lv)
     # FIX #5: Exact PoE2DB level curve for Elemental Expression (Early Lv75 -> Lv17, Mid Lv85 -> Lv19, Late/Chase -> Lv20)
-    ee_lv = gm.max_legal_gem_lv("Elemental Expression", lv, tot_str, tot_dex, tot_int, cap_override=20)
+    ee_lv = min(
+        25, gm.max_legal_gem_lv("Elemental Expression", lv, tot_str, tot_dex, tot_int, cap_override=20) + all_gem_lv
+    )
 
     # Darkness & Grim Bargain (Priority-1 verified:
     # `Ambushing.txt:15`: 30 base Maximum Darkness, 2% more damage per Darkness expended;
@@ -3872,7 +3992,7 @@ def eval_v7_build(
     # Mana cost via exact PoB2 staged rounding (`CalcOffence.lua:2396-2505`), Efficiency II as separate 0.60x moreCost,
     # Eldritch Battery `Mana Costs are Doubled` (2.0x moreType), and Conceal 1.20x cost multiplier on Shroud!
     has_celestial = bool(agg.get("celestial_concoction", 0.0) > 0.0 or amulet_anoint == "Celestial Concoction")
-    cost_eff_pct = agg["mana_cost_eff"] + agg.get("cost_efficiency", 0.0)
+    cost_eff_pct = agg["mana_cost_eff"] + agg.get("cost_efficiency", 0.0) + g.get("cost_efficiency", 0.0)
     cost_inc_pct = agg["mana_cost_inc"]
     eb_mana_more = 2.0 if has_eb_ks else 1.0
     life_conv_frac = min(1.0, max(0.0, agg.get("mana_cost_to_life_pct", 0.0) / 100.0))
@@ -4106,10 +4226,9 @@ def eval_v7_build(
         _res_mult_cache[ck] = val
         return val
 
-    # Persistent Spirit buffs (`Attrition` Lv17/19/20 + 20Q; `Elemental Conflux` Lv17/19/20 + 20Q)
-    conflux_more_single = (
-        ({17: 0.56, 19: 0.58, 20: 0.59}.get(gem_base_lv, 0.59) + 0.10) if use_ele_conflux_buff else 0.0
-    )
+    # Persistent Spirit buffs (`Attrition` Lv17/19/20 + 20Q; `Elemental Conflux` Lv17/19/20 + all_gem_lv + 20Q)
+    conflux_lv = min(30, gem_base_lv + all_gem_lv)
+    conflux_more_single = (((39.0 + float(conflux_lv)) / 100.0) + 0.10) if use_ele_conflux_buff else 0.0
     # Randomly picks Fire, Cold, or Lightning each cycle (equal 1/3 probability -> expected 1 + conflux_more/3 per element!)
     _conflux_ele_more = 1.0 + conflux_more_single / 3.0
     attrition_max_pct = {17: 56.0, 19: 58.0, 20: 59.0}.get(gem_base_lv, 59.0) if use_attrition else 0.0
@@ -5665,7 +5784,9 @@ def eval_v7_build(
             23: 3.57,
             24: 3.85,
         }
-        herald_ice_hit = round(_compute_herald_attack_hit(_hoi_ad_table.get(gem_base_lv, 2.86), "cold"), 1)
+        herald_ice_hit = round(
+            _compute_herald_attack_hit(_hoi_ad_table.get(min(24, gem_base_lv + all_gem_lv), 2.86), "cold"), 1
+        )
     elif eff_herald_mode == "thunder":
         _hot_ad_table = {
             4: 0.40,
@@ -5685,15 +5806,21 @@ def eval_v7_build(
             18: 1.06,
             19: 1.14,
             20: 1.22,
+            21: 1.32,
+            22: 1.42,
+            23: 1.53,
+            24: 1.65,
         }
         hot_lv = gm.max_legal_gem_lv("Herald of Thunder", lv, tot_str, tot_dex, tot_int, cap_override=gem_base_lv)
         if hot_lv <= 0:
             return None
-        herald_thunder_hit = round(_compute_herald_attack_hit(_hot_ad_table.get(hot_lv, 0.70), "lightning"), 1)
+        hot_lv_eff = min(24, hot_lv + all_gem_lv)
+        herald_thunder_hit = round(_compute_herald_attack_hit(_hot_ad_table.get(hot_lv_eff, 0.70), "lightning"), 1)
     elif eff_herald_mode == "ash":
         hoa_lv = gm.max_legal_gem_lv("Herald of Ash", lv, tot_str, tot_dex, tot_int, cap_override=gem_base_lv)
         if hoa_lv <= 0:
             return None
+        hoa_lv = min(24, hoa_lv + all_gem_lv)
 
     # Movement speed & AoE — exact PoB2 multiplicative BASE MovementPenalty (`Item.lua:2783-2784`, `CalcDefence.lua:1893`):
     # MovementSpeedMod = (1 + gear_ms_pen/100) * (1 + (inc_ms + tree_ms)/100) * less_ms!
@@ -5965,6 +6092,7 @@ def eval_v7_build(
         max_chaos_res_pct=max_ch_res,
         deflection_pct_of_evasion=ev_to_deflect_pct,
         faster_es_recharge_start_pct=faster_es_rech_pct,
+        phys_taken_as_fire_pct=phys_as_fire_pct,
         protect_me_from_harm=use_protect,
         chaos_inoculation=is_ci,
         mind_over_matter_pct=mom_pct_eff,
@@ -6100,6 +6228,8 @@ def eval_v7_build(
             amulet_mode=amulet_mode,
             rune_profile=rune_profile,
             mageblood_preset=mageblood_preset,
+            special_variant=special_variant,
+            special_variant_removed_affix_index=special_variant_removed_affix_index,
             _ttk_22m_only=True,
             _skip_uptimes=True,
         )
@@ -6152,6 +6282,8 @@ def eval_v7_build(
         "gear_suffix_profile": gear_suffix_profile,
         "rune_profile": rune_profile,
         "mageblood_preset": mageblood_preset,
+        "special_variant": special_variant,
+        "special_variant_removed_affix_index": special_variant_removed_affix_index,
         "extra_spirit_buff": extra_spirit_buff,
         "herald_mode": eff_herald_mode,
         "use_wind_dancer": use_wind_dancer,

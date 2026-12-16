@@ -1569,7 +1569,12 @@ def format_pob_item(it) -> str:
         imps.append(f"Allocates {it.anoint_name}")
     lines.append(f"Implicits: {len(imps)}")
     lines.extend(imps)
+    trailing_flags: list[str] = []
     for ln in it.all_explicit_lines():
+        if ln.strip() in ("Corrupted", "Sanctified"):
+            if ln.strip() not in trailing_flags:
+                trailing_flags.append(ln.strip())
+            continue
         if ln.startswith("Mageblood "):
             eff = ln.split(":", 1)[1].strip() if ":" in ln else ln
             if eff.startswith("+") and "increased" in eff:
@@ -1581,6 +1586,7 @@ def format_pob_item(it) -> str:
         aug_def = im.AUGMENTS.get(aug_name)
         assert aug_def is not None, f"Missing AUGMENTS entry for {aug_name}!"
         lines.append(f"{{crafted}}{aug_def.text}")
+    lines.extend(trailing_flags)
     return "\n".join(lines)
 
 
@@ -1889,6 +1895,8 @@ def _extract_endgame_stage_kwargs(r_opt: dict, tier_name: str, vcfg: dict) -> di
         "gear_suffix_profile": str(r_opt.get("gear_suffix_profile") or "balanced"),
         "rune_profile": str(r_opt.get("rune_profile") or "default"),
         "mageblood_preset": str(r_opt.get("mageblood_preset") or "crit_res"),
+        "special_variant": r_opt.get("special_variant"),
+        "special_variant_removed_affix_index": r_opt.get("special_variant_removed_affix_index"),
         "extra_spirit_buff": str(r_opt.get("extra_spirit_buff") or "none"),
         "herald_mode": str(r_opt.get("herald_mode") or sp_dict.get("herald_mode") or "ice"),
         "use_wind_dancer": bool(r_opt.get("use_wind_dancer", sp_dict.get("use_wind_dancer", True))),
@@ -1944,6 +1952,8 @@ def plan_10stage_travel_maps_for_results(v8_all: dict) -> dict[int, dict[str, st
             rune_profile=kw["rune_profile"],
             mageblood_preset=kw["mageblood_preset"],
             use_weapon_set_2=kw["use_weapon_set_2"],
+            special_variant=kw["special_variant"],
+            special_variant_removed_affix_index=kw["special_variant_removed_affix_index"],
         )
         items_by_stage[st_i] = ilist
         if r_opt.get("jewel_loadout"):
@@ -2050,6 +2060,8 @@ def main() -> None:
             rune_profile=kw["rune_profile"],
             mageblood_preset=kw["mageblood_preset"],
             use_weapon_set_2=kw["use_weapon_set_2"],
+            special_variant=kw["special_variant"],
+            special_variant_removed_affix_index=kw["special_variant_removed_affix_index"],
         )
 
     early_items = _build_tier_items("early", 7)
@@ -2259,6 +2271,8 @@ def main() -> None:
             amulet_mode=kw["amulet_mode"],
             rune_profile=kw["rune_profile"],
             mageblood_preset=kw["mageblood_preset"],
+            special_variant=kw["special_variant"],
+            special_variant_removed_affix_index=kw["special_variant_removed_affix_index"],
         )
         assert_endgame_defense_floor(tier_k, rr)
         assert (

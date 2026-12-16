@@ -24,10 +24,12 @@ from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import paths as P
 from sebbuild_poe2.core import progression as prog
 from sebbuild_poe2.core import roll_policy as rp
+from sebbuild_poe2.core import special_variants as sv
 from sebbuild_poe2.core import tree_audit as ta
 from sebbuild_poe2.core import tree_opt_helpers as toh
 from sebbuild_poe2.core import tree_parser as tp
 from sebbuild_poe2.core import validators as val
+from sebbuild_poe2.invoker import items as v7it
 from sebbuild_poe2.invoker import sim as v7sim
 from sebbuild_poe2.invoker import sim_base as v10
 
@@ -1048,6 +1050,8 @@ def optimize_invoker_jewels(
     amulet_mode: str | None = None,
     rune_profile: str = "default",
     mageblood_preset: str = "crit_res",
+    special_variant: str | None = None,
+    special_variant_removed_affix_index: int | None = None,
 ) -> dict:
     """Optimize Invoker jewel loadout across all allocated sockets (including 0 sockets!) obeying tier budgets, Limit: 1, and roll_policy."""
     t = tier.strip().lower()
@@ -1087,6 +1091,8 @@ def optimize_invoker_jewels(
         "amulet_mode": amulet_mode,
         "rune_profile": rune_profile,
         "mageblood_preset": mageblood_preset,
+        "special_variant": special_variant,
+        "special_variant_removed_affix_index": special_variant_removed_affix_index,
     }
     if travel_map is not None:
         eval_extra_kw["travel_map"] = travel_map
@@ -1367,6 +1373,8 @@ def _cfg_eval_kwargs(
         "gear_suffix_profile": cfg.get("gear_suffix_profile", "balanced"),
         "rune_profile": cfg.get("rune_profile", "default"),
         "mageblood_preset": cfg.get("mageblood_preset", "crit_res"),
+        "special_variant": cfg.get("special_variant"),
+        "special_variant_removed_affix_index": cfg.get("special_variant_removed_affix_index"),
         "herald_mode": cfg.get("herald_mode", "ice"),
         "use_wind_dancer": bool(cfg.get("use_wind_dancer", True)),
         "use_ghost_dance": bool(cfg.get("use_ghost_dance", True)),
@@ -2312,8 +2320,129 @@ def _worker_phase_a_pack(task: dict) -> list[dict]:
     return rows
 
 
+# Conservative stage marginal Divines per +1% composite upgrade used with `core.special_variants.compute_break_even_threshold`.
+INVOKER_MARGINAL_DIV_PER_1PCT: dict[str, float] = {
+    "early": 0.08,
+    "mid": 0.25,
+    "late": 1.0,
+    "chase": 8.0,
+}
+
+# Priority-1 static opportunity-cost / dominance notes for unsupported Invoker special-variant candidates.
+# Strictly separates missing simulator mechanics from pricing/overbudget status and never assigns a fake combat score.
+_STATIC_UNSUPPORTED_OPPORTUNITY_COSTS: dict[str, str] = {
+    "soul_tether_cult_es_recovery_no_degen": (
+        "Priority-1 Soul_Tether.txt (Long Belt, req Lv20): base loses 5% max ES/s + applies excess Life Leech to ES. "
+        "Cultivation replaces the 5% ES/s degen with 13% increased ES Recovery rate, but overleech requires Life Leech "
+        "(0% on baseline Invoker gear) and sacrifices Rare Heavy Belt Life/Str/Ele Res (Mid/Late) or Chase Mageblood "
+        "(40% duplicated Mage's Legacies). ES degen / ES recovery / overleech are not modeled in invoker/sim.py."
+    ),
+    "soul_tether_cult_regen_to_es_no_degen": (
+        "Priority-1 Soul_Tether.txt: replaces 5% ES/s degen with Life Regeneration applied to ES instead; sacrifices "
+        "Rare Heavy Belt or Chase Mageblood, and Invoker runs minimal Life Regen + 0% baseline Life Leech. Unmodeled in invoker/sim.py."
+    ),
+    "atziris_step_cult_defl_moving_no_pen": (
+        "Priority-1 Atziris_Step.txt (Cinched Boots, req Lv65, 86 Dex): 30% MS, 40-60% EV->Deflection, +70-100 Life, "
+        "Cannot be Light Stunned by Deflected Hits; cultivation removes the -12 to -6% Deflection dmg-prevented penalty "
+        "and adds Deflection while moving. Sacrifices Rare EV/ES boots' ES + 3 Ele Res suffixes + Farrul's Rune of the Chase."
+    ),
+    "atziris_step_cult_flat_ev_no_pen": (
+        "Priority-1 Atziris_Step.txt: removes Deflection dmg-prevented penalty and adds flat Evasion, but sacrifices "
+        "Rare EV/ES boots' ES + 3 Ele Res suffixes + Farrul's Rune of the Chase. Deflection dmg-prevented & stun immunity unmodeled."
+    ),
+    "the_adorned_cult_rare_jewels": (
+        "Priority-1 The_Adorned.txt (1.0.0 rework: 3-29% Corrupted Rare Jewels, mid-roll 21%, 100 Div Chase): mathematically "
+        "dominated on a 2-4 socket Invoker tree because consuming 1 socket leaves <=3 sockets (3 * 0.21 = 0.63 < 1.0, and even "
+        "max-roll 3 * 0.29 = 0.87 < 1.0 jewel equivalent) while locking out Prism of Belief / From Nothing / Heart of the Well."
+    ),
+    "fidelio_vaal_power_charge": (
+        "Priority-1 Fidelio.txt (Shaded Mask, req Lv54, 42D/42I): Level 13 Curtain Call + Lucky Deflection after breaking "
+        "Stealth + Surprise enemies in Presence. Sacrifices Rare Ancestral Tiara high local ES + Crit/Res suffixes; Curtain Call, "
+        "Lucky Deflection, and Max Power Charges are not modeled in invoker/sim.py."
+    ),
+    "fidelio_vaal_spirit_26": (
+        "Priority-1 Fidelio.txt (Shaded Mask): +26 Spirit corrupt enchant, but native Level 13 Curtain Call & Lucky Deflection "
+        "are not modeled in invoker/sim.py, and it sacrifices Rare Ancestral Tiara local ES + Crit/Res suffixes."
+    ),
+    "hinekora_life_leech_3pct": (
+        "Verified 1.0 Div ordinary Vaal enchant on Hinekora's Sight, but Life Leech recovery is not modeled in invoker/sim.py "
+        "(and directly competes against hinekora_mana_leech_2pct / ES-primary defence)."
+    ),
+    "atziris_splendour_cult_cost_eff": (
+        "Priority-1 Atziris_Splendour.txt: 6 Soul-Core-only sockets + Corrupted Gem mana->life + Soul Core Helmet bonus; "
+        "unmodeled mechanics and sacrifices Rare Sleek Jacket high EV/ES + Res suffixes."
+    ),
+    "atziris_splendour_cult_soul_core_effect": (
+        "Priority-1 Atziris_Splendour.txt: Soul Core effect scaling + Corrupted Gem mana->life + Soul Core Helmet bonus; "
+        "unmodeled mechanics and sacrifices Rare Sleek Jacket high EV/ES + Res suffixes."
+    ),
+    "idle_hands_cult_mana_leech": (
+        "Priority-1 Idle_Hands.txt: granted Idle Hands skill + full-mana threshold & skill speed are unmodeled, and it "
+        "sacrifices Rare Secured Wraps +2 Melee Skill Levels + flat damage + EV/ES."
+    ),
+    "powertread_cult_crit_dmg_pc": (
+        "Priority-1 Powertread.txt (1.0 rework): Power Leylines / Power Charge remnant & crit scaling unmodeled; sacrifices "
+        "Rare EV/ES boots ES + 30-35% MS + Res + Farrul's Rune."
+    ),
+    "zerphis_serape_cult_boss_soul_eater": (
+        "Priority-1 Zerphis_Serape.txt (1.0 Torment Jacket): Soul Eater / boss Soul Eater / life degen / Tailwind on Stealth "
+        "unmodeled; sacrifices Rare Sleek Jacket EV/ES + Res."
+    ),
+    "constricting_command_cult_surrounded_atk": (
+        "Priority-1 Constricting_Command.txt: Surrounded threshold & Surrounded attack scaling unmodeled; sacrifices Rare Ancestral Tiara ES + Res."
+    ),
+    "mageblood_vaal_endurance_charge": (
+        "Priority-1 Mageblood ordinary Vaal enchant (+1 Max Endurance Charge): Endurance Charges & instant flask recovery are unmodeled in invoker/sim.py."
+    ),
+}
+
+
+def _special_variant_break_even(
+    tier: str,
+    variant: sv.SpecialVariantCandidate,
+    base_res: dict,
+    var_res: dict,
+    *,
+    base_amulet_mode: str,
+) -> sv.BreakEvenReport:
+    """Compute honest separated absolute-cap vs marginal break-even report for a supported special variant."""
+    b_boss = max(1.0, float(base_res["offense"]["sustained_boss_dps"]))
+    v_boss = float(var_res["offense"]["sustained_boss_dps"])
+    b_clr = max(1.0, float(base_res["clearing"]["clear_dps"]))
+    v_clr = float(var_res["clearing"]["clear_dps"])
+    dps_d_pct = 0.65 * ((v_boss / b_boss - 1.0) * 100.0) + 0.35 * ((v_clr / b_clr - 1.0) * 100.0)
+
+    b_pool = max(1.0, float(base_res["defenses"]["pool"]))
+    v_pool = float(var_res["defenses"]["pool"])
+    b_ele = max(1.0, float(base_res["defenses"]["ele_mh_pinnacle_pen"]))
+    v_ele = float(var_res["defenses"]["ele_mh_pinnacle_pen"])
+    ehp_d_pct = 0.50 * ((v_pool / b_pool - 1.0) * 100.0) + 0.50 * ((v_ele / b_ele - 1.0) * 100.0)
+
+    owns_same = bool(
+        variant.rarity == "Unique"
+        and (
+            (variant.item_name == "Hinekora's Sight" and base_amulet_mode == "hinekora")
+            or (variant.item_name == "Mageblood" and tier == "chase")
+        )
+    )
+    credit = (
+        float(variant.pricing.base_item_price_div)
+        if (owns_same and variant.pricing.base_item_price_div is not None)
+        else 0.0
+    )
+    return sv.compute_break_even_threshold(
+        variant,
+        delta_dps_pct=dps_d_pct,
+        delta_ehp_pct=ehp_d_pct,
+        baseline_div_per_1pct_upgrade=INVOKER_MARGINAL_DIV_PER_1PCT[tier],
+        stage_budget_div=sv.DEFAULT_STAGE_MAX_ITEM_PRICE_DIV[tier],
+        already_owns_same_unique=owns_same,
+        baseline_credit_div=credit,
+    )
+
+
 def _worker_refine_config_pack(task: dict) -> dict | None:
-    """Multi-axis coordinate co-optimization of Dagger base, Amulet, Suffix/Leech/Regen, Runes, SA Supports, Spirit/Heralds, Anoints & Utility Supports."""
+    """Multi-axis coordinate co-optimization of Dagger base, Amulet, Suffix/Leech/Regen, Runes, Verified Special Variants, SA Supports, Spirit/Heralds, Anoints & Utility Supports."""
     tier = task["tier"]
     cfg = dict(task["cfg"])
     nodes = list(task["nodes"])
@@ -2351,6 +2480,33 @@ def _worker_refine_config_pack(task: dict) -> dict | None:
     if cur_sup_tup is not None and all(set(cur_sup_tup) != set(s) for _, s in gen_sups):
         gen_sups.insert(0, (str(cfg.get("sup", "cur_sup")), tuple(cur_sup_tup)))
 
+    # Verified affordable & fully simulator-supported special variants from committed market snapshot ONLY (zero live calls!)
+    ver_cands_raw, _ = sv.get_candidates_for_build("invoker_dagger", tier, include_unpriced=False)
+    ver_sup_cands: list[sv.SpecialVariantCandidate] = []
+    if ver_cands_raw:
+        audit_base_its = v7it.build_v7_dagger_loadout(
+            tier,
+            amulet_mode="hinekora" if tier != "early" else "amber",
+            weapon_style=w_style,
+            rune_profile=str(cfg.get("rune_profile", "default")),
+        )
+        fin_m: dict[str, v7it.LiteralItem] = {}
+        base_m: dict[str, v7it.LiteralItem] = {}
+        for vc in ver_cands_raw:
+            bi, fi = v7it.build_special_variant_audit_pair(
+                tier, vc, baseline_items=audit_base_its, weapon_style=w_style
+            )
+            if bi is not None and fi is not None:
+                base_m[vc.variant_id] = bi
+                fin_m[vc.variant_id] = fi
+        ver_sup_cands, _ = sv.filter_supported_candidates(
+            ver_cands_raw,
+            v7sim.INVOKER_SUPPORTED_SPECIAL_EFFECT_KEYS,
+            finalized_items=fin_m,
+            baseline_items=base_m,
+            tier=tier,
+        )
+
     def _score_cfg(c: dict) -> tuple[int, float] | None:
         r = _eval_cfg(nodes, c, detailed=False, jewel_loadout=jws)
         if r is None:
@@ -2361,13 +2517,25 @@ def _worker_refine_config_pack(task: dict) -> dict | None:
     best_rk = _score_cfg(best_cfg) or (-1, -1e9)
     axis_evidence: dict[str, list[dict]] = {}
 
-    # 2 coordinate passes so coupled decisions (e.g., Amulet <-> Spirit <-> Supports <-> Dagger Base <-> Runes) converge!
+    # 2 coordinate passes so coupled decisions (Amulet <-> Spirit <-> Special Variants <-> Supports <-> Dagger Base <-> Runes) converge!
     for pass_i in range(2):
-        # Axis 1: Amulet x Spirit/Herald/Buffs
+        # Axis 1: Amulet x Spirit/Herald/Buffs (clear incompatible special_variant when switching amulet_mode)
         sp_ev: list[dict] = []
         for am_m in am_opts:
+            cur_sv = best_cfg.get("special_variant")
+            if cur_sv and (
+                (cur_sv.startswith("hinekora_") and am_m != "hinekora")
+                or (cur_sv.startswith("rare_amulet_") and am_m == "hinekora")
+            ):
+                cur_sv = None
             for sp_p in _default_spirit_presets_for(tier, use_grace, am_m):
-                c_try = {**best_cfg, "amulet_mode": am_m, "use_solar": (am_m == "solar"), **sp_p}
+                c_try = {
+                    **best_cfg,
+                    "amulet_mode": am_m,
+                    "use_solar": (am_m == "solar"),
+                    "special_variant": cur_sv,
+                    **sp_p,
+                }
                 rk = _score_cfg(c_try)
                 if rk is not None:
                     if pass_i == 1:
@@ -2450,6 +2618,95 @@ def _worker_refine_config_pack(task: dict) -> dict | None:
                 if rk is not None and rk > best_rk:
                     best_rk = rk
                     best_cfg = c_try
+
+        # Axis 5: Adapted Competition of Verified Affordable & Fully Supported Special Variants
+        # Jointly adapts amulet_mode, suffix profile (e.g. freeing mana_leech_ring -> balanced/helm_crit),
+        # SA supports (e.g. dropping Efficiency II), and Spirit/Herald/Clarity presets!
+        if ver_sup_cands:
+            base_nosp = {**best_cfg, "special_variant": None, "special_variant_removed_affix_index": None}
+            r_base_nosp = _eval_cfg(nodes, base_nosp, detailed=False, jewel_loadout=jws)
+            rk_base = (
+                (1 if passes_hard_acceptance(r_base_nosp, tier) else 0, float(r_base_nosp["score"]))
+                if r_base_nosp is not None
+                else (-1, -1e9)
+            )
+            # Prioritize Efficiency-free AND Efficiency-bearing supports so mana-leech variants can drop Efficiency II
+            no_eff_sups = [(sl, st) for sl, st in gen_sups if not any("Efficiency" in g for g in st)][:12]
+            eff_sups = [(sl, st) for sl, st in gen_sups if any("Efficiency" in g for g in st)][:6]
+            sv_sup_pool = list(dict.fromkeys([*no_eff_sups, *eff_sups]))
+            sv_ev: list[dict] = []
+            for vc in ver_sup_cands:
+                target_am = (
+                    "hinekora" if vc.item_name == "Hinekora's Sight" else best_cfg.get("amulet_mode", "hinekora")
+                )
+                cand_seed = {
+                    **base_nosp,
+                    "amulet_mode": target_am,
+                    "use_solar": (target_am == "solar"),
+                    "special_variant": vc.variant_id,
+                    "special_variant_removed_affix_index": None,
+                }
+                best_vc_cfg = cand_seed
+                best_vc_rk = _score_cfg(cand_seed) or (-1, -1e9)
+                # Coordinate adapt: suffix -> supports -> spirit/herald/clarity -> suffix re-check
+                for gprof in suffix_opts:
+                    c_try = {**best_vc_cfg, "gear_suffix_profile": gprof}
+                    rk = _score_cfg(c_try)
+                    if rk is not None and rk > best_vc_rk:
+                        best_vc_rk = rk
+                        best_vc_cfg = c_try
+                for s_slug, s_tup in sv_sup_pool:
+                    c_try = {**best_vc_cfg, "sup": s_slug, "sa_supports_override": list(s_tup)}
+                    rk = _score_cfg(c_try)
+                    if rk is not None and rk > best_vc_rk:
+                        best_vc_rk = rk
+                        best_vc_cfg = c_try
+                for sp_p in _default_spirit_presets_for(tier, use_grace, target_am):
+                    c_try = {**best_vc_cfg, **sp_p}
+                    rk = _score_cfg(c_try)
+                    if rk is not None and rk > best_vc_rk:
+                        best_vc_rk = rk
+                        best_vc_cfg = c_try
+                for gprof in suffix_opts:
+                    c_try = {**best_vc_cfg, "gear_suffix_profile": gprof}
+                    rk = _score_cfg(c_try)
+                    if rk is not None and rk > best_vc_rk:
+                        best_vc_rk = rk
+                        best_vc_cfg = c_try
+                r_vc = _eval_cfg(nodes, best_vc_cfg, detailed=False, jewel_loadout=jws) if best_vc_rk[0] >= 0 else None
+                if r_vc is not None and r_base_nosp is not None:
+                    be = _special_variant_break_even(
+                        tier,
+                        vc,
+                        r_base_nosp,
+                        r_vc,
+                        base_amulet_mode=str(base_nosp.get("amulet_mode", "hinekora")),
+                    )
+                    adopted = False
+                    if best_vc_rk > best_rk and (
+                        be.is_verified_affordable_win
+                        or (rk_base[0] == 0 and best_vc_rk[0] == 1 and be.passes_absolute_cap)
+                    ):
+                        best_rk = best_vc_rk
+                        best_cfg = best_vc_cfg
+                        adopted = True
+                    if pass_i == 1:
+                        sv_ev.append(
+                            {
+                                "variant_id": vc.variant_id,
+                                "price_div": vc.pricing.price_div,
+                                "net_cost_div": be.effective_net_cost_div,
+                                "score_delta": round(float(r_vc["score"]) - float(r_base_nosp["score"]), 4),
+                                "ok": bool(best_vc_rk[0]),
+                                "verdict": be.verdict,
+                                "adopted": adopted,
+                                "adapted_suffix": best_vc_cfg.get("gear_suffix_profile"),
+                                "adapted_supports": list(best_vc_cfg.get("sa_supports_override") or ()),
+                                "adapted_clarity": best_vc_cfg.get("clarity_tier"),
+                            }
+                        )
+            if pass_i == 1 and sv_ev:
+                axis_evidence["verified_special_variants"] = sv_ev
 
     if best_rk[0] < 0:
         return None
@@ -2608,6 +2865,8 @@ def _worker_jewels_pack(task: dict) -> dict | None:
             gear_suffix_profile=cfg.get("gear_suffix_profile", "balanced"),
             rune_profile=cfg.get("rune_profile", "default"),
             mageblood_preset=cfg.get("mageblood_preset", "crit_res"),
+            special_variant=cfg.get("special_variant"),
+            special_variant_removed_affix_index=cfg.get("special_variant_removed_affix_index"),
             herald_mode=cfg.get("herald_mode", "ice"),
             use_wind_dancer=bool(cfg.get("use_wind_dancer", True)),
             use_ghost_dance=bool(cfg.get("use_ghost_dance", True)),
@@ -3503,6 +3762,8 @@ def evaluate_incumbent_snapshot(
             gear_suffix_profile=kw["gear_suffix_profile"],
             rune_profile=kw["rune_profile"],
             mageblood_preset=kw["mageblood_preset"],
+            special_variant=kw["special_variant"],
+            special_variant_removed_affix_index=kw["special_variant_removed_affix_index"],
             herald_mode=kw["herald_mode"],
             use_wind_dancer=kw["use_wind_dancer"],
             use_ghost_dance=kw["use_ghost_dance"],
@@ -3796,6 +4057,473 @@ def _build_diverse_arch_seeds(*, max_workers: int = 12) -> dict[str, dict[str, l
     return out
 
 
+def evaluate_stage_special_variants_evidence(
+    tier: str,
+    winner_rec: dict,
+    *,
+    travel_map: dict[str, str] | None = None,
+) -> dict:
+    """Audit and evaluate ALL Invoker special-currency / Vaal-unique variants for one endgame stage.
+
+    Uses ONLY the committed market snapshot (`data/poe2db_1.0/special_variant_market_2026-12-16.json`,
+    ZERO live price queries). Strictly separates:
+      1. `verified_affordable_supported`: verified priced & affordable AND 100% simulator-supported
+         (evaluated with real adapted suffix/support/spirit swaps against the uncorrupted baseline).
+      2. `supported_what_if_unpriced_or_overbudget`: 100% simulator-supported but indicative/unpriced/over-budget
+         (NEVER promoted as verified affordable; Orb of Sacrifice enumerates ALL explicit affix losses).
+      3. `unsupported_mechanics_not_ranked`: ANY variant with unmodeled retained/removed/gained effects
+         (audited directly from real finalized `LiteralItem`, NEVER ranked or conflated with pricing).
+      4. `class_inapplicable_items_audited`: Priority-1 class-illegal items (`Agnar` = Two Hand Sword).
+    """
+    from sebbuild_poe2.invoker import builder as _inv_b
+
+    t = tier.strip().lower()
+    vk = str(winner_rec.get("variant") or ("v8_ele_early" if t == "early" else "v8_ele_honed"))
+    vcfg = v7sim.V7_VARIANTS.get(vk, v7sim.V7_VARIANTS["v8_ele_honed"])
+    kw = _inv_b._extract_endgame_stage_kwargs(winner_rec, t, vcfg)
+    nodes = sorted(winner_rec.get("jewel_base_nodes", winner_rec["nodes"]), key=int)
+    disc_nodes = sorted(winner_rec.get("disconnected_nodes", ()), key=int)
+    jws = [v7sim.deserialize_jewel(j) for j in (winner_rec.get("jewel_loadout") or ())]
+    sup_k = str(winner_rec.get("supports") or DEFAULT_SUP_BY_TIER[t])
+    eff_sup_k = sup_k if sup_k in v7sim.V7_SUPPORT_PROFILES else DEFAULT_SUP_BY_TIER[t]
+    w_style = str(kw["weapon_style"])
+    r_prof = str(kw["rune_profile"])
+    anoint_name = str(
+        winner_rec.get("amulet_anoint") or ("Patient Barrier" if t == "early" else "Celestial Concoction")
+    )
+    use_grace = bool((winner_rec.get("asc_overrides") or {}).get("use_grace", True))
+
+    def _ev_override(**overrides) -> dict | None:
+        call_kw = {
+            "variant_key": vk,
+            "tier": t,
+            "sup_key": eff_sup_k,
+            "detailed": True,
+            "lavianga_roll_pct": 75.0,
+            "enforce_pool_floor": False,
+            "travel_map": travel_map,
+            "jewel_loadout": jws,
+            "disconnected_nodes": disc_nodes,
+            "amulet_anoint": anoint_name,
+            "karui_lesson": str(winner_rec.get("karui_lesson", "kaom")),
+            "asc_overrides": winner_rec.get("asc_overrides"),
+            "use_solar_amulet": kw["use_solar_amulet"],
+            "amulet_mode": kw["amulet_mode"],
+            "ee_support_profile": winner_rec.get("ee_support_profile"),
+            "ee_quality": int(winner_rec.get("ee_quality", 0)),
+            "weapon_base": kw["weapon_base"],
+            "weapon_style": w_style,
+            "extra_spirit_buff": kw["extra_spirit_buff"],
+            "gear_suffix_profile": kw["gear_suffix_profile"],
+            "rune_profile": r_prof,
+            "mageblood_preset": kw["mageblood_preset"],
+            "special_variant": None,
+            "special_variant_removed_affix_index": None,
+            "herald_mode": kw["herald_mode"],
+            "use_wind_dancer": kw["use_wind_dancer"],
+            "use_ghost_dance": kw["use_ghost_dance"],
+            "clarity_tier": kw["clarity_tier"],
+            "precision_tier": kw["precision_tier"],
+            "use_her_decl": kw["use_her_decl"],
+            "use_cloak": kw["use_cloak"],
+            "utility_supports": kw["utility_supports"],
+            "sa_supports_override": kw["sa_supports_override"],
+        }
+        call_kw.update(overrides)
+        return v7sim.eval_v7_build(nodes, **call_kw)
+
+    base_res = _ev_override(special_variant=None, special_variant_removed_affix_index=None)
+    if base_res is None:
+        base_res = _ev_override(
+            special_variant=winner_rec.get("special_variant"),
+            special_variant_removed_affix_index=winner_rec.get("special_variant_removed_affix_index"),
+        )
+    assert base_res is not None, f"Baseline replay failed during special-variant audit for {t}"
+
+    baseline_items = v7it.build_v7_dagger_loadout(
+        t,
+        amulet_mode=kw["amulet_mode"],
+        use_hinekora=(kw["amulet_mode"] == "hinekora"),
+        use_solar_amulet=(kw["amulet_mode"] == "solar"),
+        weapon_base=kw["weapon_base"],
+        weapon_style=w_style,
+        gear_suffix_profile=kw["gear_suffix_profile"],
+        rune_profile=r_prof,
+        mageblood_preset=kw["mageblood_preset"],
+        anoint_name=anoint_name,
+        use_weapon_set_2=(t == "chase"),
+        special_variant=None,
+    )
+
+    ver_cands, wif_cands = sv.get_candidates_for_build("invoker_dagger", t, include_unpriced=True)
+    all_cands = [*ver_cands, *wif_cands]
+    fin_map: dict[str, v7it.LiteralItem] = {}
+    base_map: dict[str, v7it.LiteralItem] = {}
+    audits_by_id: dict[str, sv.VariantSupportAudit] = {}
+    for c in all_cands:
+        bi, fi = v7it.build_special_variant_audit_pair(
+            t,
+            c,
+            baseline_items=baseline_items,
+            weapon_style=w_style,
+            rune_profile=r_prof,
+            anoint_name=anoint_name,
+        )
+        if bi is not None and fi is not None:
+            base_map[c.variant_id] = bi
+            fin_map[c.variant_id] = fi
+        audits_by_id[c.variant_id] = sv.audit_variant_sim_support(
+            c,
+            v7sim.INVOKER_SUPPORTED_SPECIAL_EFFECT_KEYS,
+            finalized_item=fin_map.get(c.variant_id),
+            baseline_item=base_map.get(c.variant_id),
+            tier=t,
+        )
+
+    ver_sup, ver_uns = sv.filter_supported_candidates(
+        ver_cands,
+        v7sim.INVOKER_SUPPORTED_SPECIAL_EFFECT_KEYS,
+        finalized_items=fin_map,
+        baseline_items=base_map,
+        tier=t,
+    )
+    wif_sup, wif_uns = sv.filter_supported_candidates(
+        wif_cands,
+        v7sim.INVOKER_SUPPORTED_SPECIAL_EFFECT_KEYS,
+        finalized_items=fin_map,
+        baseline_items=base_map,
+        tier=t,
+    )
+
+    suffix_opts = (
+        "balanced",
+        "helm_crit",
+        "helm_ruin",
+        "mana_leech_ring",
+        "mana_leech_gloves",
+        "helm_crit_leech",
+        "dual_leech_regen",
+    )
+    gen_sups = v7sim.generate_legal_sa_support_profiles(
+        t, weapon_style=w_style, include_rakiata=(t in ("late", "chase")), max_profiles=28
+    )
+    no_eff_sups = [list(st) for _, st in gen_sups if not any("Efficiency" in g for g in st)][:8]
+    eff_sups = [list(st) for _, st in gen_sups if any("Efficiency" in g for g in st)][:4]
+    adapt_sups = [list(kw["sa_supports_override"] or base_res.get("supports_list") or ()), *no_eff_sups, *eff_sups]
+
+    def _audit_dict(vid: str) -> dict:
+        a = audits_by_id[vid]
+        return {
+            "is_fully_supported": a.is_fully_supported,
+            "audited_from_finalized_item": a.audited_from_finalized_item,
+            "retained_effects": list(a.retained_effects),
+            "removed_effects": list(a.removed_effects),
+            "gained_effects": list(a.gained_effects),
+            "unsupported_effects": list(a.unsupported_effects),
+        }
+
+    def _eval_adapted_supported(c: sv.SpecialVariantCandidate, *, deep_adapt: bool) -> dict:
+        # Pick legal amulet_mode for amulet variants (e.g. Rare Solar Amulet for `rare_amulet_*`, Hinekora for `hinekora_*`)
+        ov_base: dict = {"special_variant": c.variant_id, "special_variant_removed_affix_index": None}
+        if c.item_name == "Hinekora's Sight":
+            ov_base["amulet_mode"] = "hinekora"
+            ov_base["use_solar_amulet"] = False
+        elif c.slot == "Amulet1" and c.rarity == "Rare":
+            ov_base["amulet_mode"] = "solar" if kw["amulet_mode"] == "hinekora" else kw["amulet_mode"]
+            ov_base["use_solar_amulet"] = ov_base["amulet_mode"] == "solar"
+
+        # Orb of Sacrifice: enumerate EVERY exact explicit affix removal outcome via `enumerate_orb_of_sacrifice_outcomes`!
+        if c.mechanism == "orb_of_sacrifice":
+            base_slot_it = base_map.get(c.variant_id)
+            assert base_slot_it is not None, f"Missing baseline item for Orb of Sacrifice {c.variant_id}"
+            pred_id = v7it._PREDECESSOR_VARIANT_FOR_SACRIFICE[c.variant_id]
+            pred_v = sv.get_all_special_variants()[pred_id]
+            pred_it = sv.apply_special_variant(base_slot_it, pred_v, tier=t)
+            enum_outs = sv.enumerate_orb_of_sacrifice_outcomes(pred_it, c, tier=t)
+            outcomes_rows: list[dict] = []
+            for idx_rm, (mod_name, _) in enumerate(enum_outs):
+                r_o = _ev_override(**{**ov_base, "special_variant_removed_affix_index": idx_rm})
+                if r_o is None:
+                    outcomes_rows.append(
+                        {"removed_affix_index": idx_rm, "removed_mod_name": mod_name, "valid": False, "ok": False}
+                    )
+                else:
+                    ok_o = passes_hard_acceptance(r_o, t)
+                    outcomes_rows.append(
+                        {
+                            "removed_affix_index": idx_rm,
+                            "removed_mod_name": mod_name,
+                            "valid": True,
+                            "ok": ok_o,
+                            "score": round(float(r_o["score"]), 4),
+                            "score_delta": round(float(r_o["score"]) - float(base_res["score"]), 4),
+                            "boss_dps_delta_pct": round(
+                                (
+                                    float(r_o["offense"]["sustained_boss_dps"])
+                                    / max(1.0, float(base_res["offense"]["sustained_boss_dps"]))
+                                    - 1.0
+                                )
+                                * 100.0,
+                                2,
+                            ),
+                            "pool_delta_pct": round(
+                                (float(r_o["defenses"]["pool"]) / max(1.0, float(base_res["defenses"]["pool"])) - 1.0)
+                                * 100.0,
+                                2,
+                            ),
+                            "sustain_ok": bool(r_o["sustain"]["sustain_ok"]),
+                        }
+                    )
+            valid_o = sorted(
+                (x for x in outcomes_rows if x["valid"]), key=lambda x: (x["ok"], x["score"]), reverse=True
+            )
+            best_o = valid_o[0] if valid_o else None
+            med_o = valid_o[len(valid_o) // 2] if valid_o else None
+            worst_o = valid_o[-1] if valid_o else None
+            # Break-even based on honest median outcome (never cherry-picking best affix loss!)
+            rep_r = (
+                _ev_override(**{**ov_base, "special_variant_removed_affix_index": med_o["removed_affix_index"]})
+                if med_o is not None
+                else None
+            )
+            be_d = (
+                _special_variant_break_even(t, c, base_res, rep_r, base_amulet_mode=str(kw["amulet_mode"]))
+                if rep_r is not None
+                else None
+            )
+            return {
+                "variant_id": c.variant_id,
+                "display_name": c.display_name,
+                "slot": c.slot,
+                "mechanism": c.mechanism,
+                "currency_used": c.currency_used,
+                "pricing_status": c.pricing.status,
+                "price_div": c.pricing.price_div,
+                "why_not_promoted": f"pricing_status={c.pricing.status} (random explicit-affix removal; unpriced what-if)",
+                "audit": _audit_dict(c.variant_id),
+                "sacrifice_outcomes_total": len(outcomes_rows),
+                "sacrifice_outcomes_passing": sum(1 for x in outcomes_rows if x.get("ok")),
+                "best_outcome": best_o,
+                "median_outcome": med_o,
+                "worst_outcome": worst_o,
+                "break_even_median": (
+                    {
+                        "verdict": be_d.verdict,
+                        "is_verified_affordable_win": be_d.is_verified_affordable_win,
+                        "marginal_break_even_div": be_d.marginal_break_even_div,
+                        "explanation": be_d.explanation,
+                    }
+                    if be_d is not None
+                    else None
+                ),
+                "opportunity_cost": f"Removes 1 of {len(outcomes_rows)} explicit affixes on {base_slot_it.name} + requires prior Vaal predecessor enchant.",
+            }
+
+        # Standard / adapted evaluation (adapt suffix, SA supports, Spirit presets when deep_adapt or spirit/leech gain)
+        best_ov = dict(ov_base)
+        best_r = _ev_override(**best_ov)
+        best_rk = (
+            (1 if passes_hard_acceptance(best_r, t) else 0, float(best_r["score"]))
+            if best_r is not None
+            else (-1, -1e9)
+        )
+        do_adapt = deep_adapt or ("phys_mana_leech" in c.stat_deltas) or ("spirit" in c.stat_deltas)
+        if do_adapt:
+            for gp in suffix_opts:
+                ov_try = {**best_ov, "gear_suffix_profile": gp}
+                r_try = _ev_override(**ov_try)
+                if r_try is not None:
+                    rk = (1 if passes_hard_acceptance(r_try, t) else 0, float(r_try["score"]))
+                    if rk > best_rk:
+                        best_rk, best_ov, best_r = rk, ov_try, r_try
+            if deep_adapt or "phys_mana_leech" in c.stat_deltas:
+                for sup_l in adapt_sups:
+                    if not sup_l:
+                        continue
+                    ov_try = {**best_ov, "sa_supports_override": sup_l}
+                    r_try = _ev_override(**ov_try)
+                    if r_try is not None:
+                        rk = (1 if passes_hard_acceptance(r_try, t) else 0, float(r_try["score"]))
+                        if rk > best_rk:
+                            best_rk, best_ov, best_r = rk, ov_try, r_try
+            eff_am_try = str(best_ov.get("amulet_mode", kw["amulet_mode"]))
+            for sp_p in _default_spirit_presets_for(t, use_grace, eff_am_try):
+                ov_try = {
+                    **best_ov,
+                    "herald_mode": sp_p["herald_mode"],
+                    "use_wind_dancer": sp_p["use_wind_dancer"],
+                    "use_ghost_dance": sp_p["use_ghost_dance"],
+                    "clarity_tier": sp_p["clarity_tier"],
+                    "precision_tier": sp_p["precision_tier"],
+                    "use_her_decl": sp_p["use_her_decl"],
+                    "extra_spirit_buff": sp_p["buff"],
+                }
+                r_try = _ev_override(**ov_try)
+                if r_try is not None:
+                    rk = (1 if passes_hard_acceptance(r_try, t) else 0, float(r_try["score"]))
+                    if rk > best_rk:
+                        best_rk, best_ov, best_r = rk, ov_try, r_try
+
+        if best_r is None:
+            return {
+                "variant_id": c.variant_id,
+                "display_name": c.display_name,
+                "slot": c.slot,
+                "mechanism": c.mechanism,
+                "currency_used": c.currency_used,
+                "pricing_status": c.pricing.status,
+                "price_div": c.pricing.price_div,
+                "valid": False,
+                "passes_hard_acceptance": False,
+                "audit": _audit_dict(c.variant_id),
+                "opportunity_cost": "Failed attribute/resistance/Spirit legality on winner's tree & gear.",
+            }
+
+        be = _special_variant_break_even(t, c, base_res, best_r, base_amulet_mode=str(kw["amulet_mode"]))
+        b_boss = max(1.0, float(base_res["offense"]["sustained_boss_dps"]))
+        b_clr = max(1.0, float(base_res["clearing"]["clear_dps"]))
+        b_pool = max(1.0, float(base_res["defenses"]["pool"]))
+        b_ele = max(1.0, float(base_res["defenses"]["ele_mh_pinnacle_pen"]))
+        adapted_changes = {
+            k: best_ov[k]
+            for k in (
+                "amulet_mode",
+                "gear_suffix_profile",
+                "sa_supports_override",
+                "herald_mode",
+                "clarity_tier",
+                "extra_spirit_buff",
+                "use_wind_dancer",
+                "use_ghost_dance",
+            )
+            if k in best_ov and best_ov[k] != kw.get(k)
+        }
+        opp_cost = c.notes
+        if c.item_name == "Cloak of Flame":
+            opp_cost = (
+                "Replaces Rare Sleek Jacket high EV/ES + Res suffixes with 50% Phys taken as Fire + +1% Max Ele Res "
+                "(minor 40% reduced Ignite Duration & 25-35 Fire Thorns are not modeled)."
+            )
+        elif c.item_name == "Sorrowshroud":
+            opp_cost = (
+                "Replaces Rare Sleek Jacket Res/Life suffixes with Infinite Shades + Ambush Crit + +1% Max Ele Res."
+            )
+        elif c.item_name == "Hinekora's Sight":
+            opp_cost = (
+                f"Corrupts Hinekora's Sight (locks further modification; mutually exclusive with other Vaal enchants). "
+                f"Net cost {be.effective_net_cost_div:.2f} Div (credit {be.baseline_credit_div:.2f} Div)."
+                if be.verified_price_div is not None
+                else "Corrupts Hinekora's Sight (mutually exclusive with other Vaal enchants)."
+            )
+        return {
+            "variant_id": c.variant_id,
+            "display_name": c.display_name,
+            "slot": c.slot,
+            "mechanism": c.mechanism,
+            "currency_used": c.currency_used,
+            "pricing_status": c.pricing.status,
+            "price_div": c.pricing.price_div,
+            "incremental_price_div": c.pricing.incremental_price_div,
+            "listing_count": c.pricing.listing_count,
+            "verified_sample_size": c.pricing.verified_sample_size,
+            "confidence": c.pricing.confidence,
+            "selected_in_winner": (winner_rec.get("special_variant") == c.variant_id),
+            "valid": True,
+            "passes_hard_acceptance": passes_hard_acceptance(best_r, t),
+            "audit": _audit_dict(c.variant_id),
+            "adapted_changes": adapted_changes,
+            "score_delta": round(float(best_r["score"]) - float(base_res["score"]), 4),
+            "boss_dps_delta_pct": round((float(best_r["offense"]["sustained_boss_dps"]) / b_boss - 1.0) * 100.0, 2),
+            "clear_dps_delta_pct": round((float(best_r["clearing"]["clear_dps"]) / b_clr - 1.0) * 100.0, 2),
+            "pool_delta_pct": round((float(best_r["defenses"]["pool"]) / b_pool - 1.0) * 100.0, 2),
+            "ele_mh_pen_delta_pct": round((float(best_r["defenses"]["ele_mh_pinnacle_pen"]) / b_ele - 1.0) * 100.0, 2),
+            "boss_leech_mps_before": float(base_res["sustain"].get("boss_leech_mps", 0.0)),
+            "boss_leech_mps_after": float(best_r["sustain"].get("boss_leech_mps", 0.0)),
+            "sa_cost_before": int(base_res["sustain"].get("sa_cost", 0)),
+            "sa_cost_after": int(best_r["sustain"].get("sa_cost", 0)),
+            "sustain_ok": bool(best_r["sustain"]["sustain_ok"]),
+            "break_even": {
+                "verdict": be.verdict,
+                "is_verified_affordable_win": be.is_verified_affordable_win,
+                "composite_gain_pct": be.composite_gain_pct,
+                "effective_net_cost_div": be.effective_net_cost_div,
+                "marginal_break_even_div": be.marginal_break_even_div,
+                "absolute_purchase_cap_div": be.absolute_purchase_cap_div,
+                "explanation": be.explanation,
+            },
+            "opportunity_cost": opp_cost,
+        }
+
+    verified_supported_rows = [_eval_adapted_supported(c, deep_adapt=True) for c in ver_sup]
+    what_if_supported_rows: list[dict] = []
+    for c in wif_sup:
+        row = _eval_adapted_supported(c, deep_adapt=False)
+        if "why_not_promoted" not in row:
+            if c.pricing.is_verified_priced:
+                row["why_not_promoted"] = (
+                    f"over_stage_budget ({c.pricing.price_div} Div > {sv.DEFAULT_STAGE_MAX_ITEM_PRICE_DIV[t]} Div cap)"
+                )
+            elif c.pricing.is_indicative_low_sample:
+                row["why_not_promoted"] = (
+                    f"indicative_low_sample (n={c.pricing.verified_sample_size} < {sv.MIN_VERIFIED_SAMPLE_SIZE}; excluded from verified wins)"
+                )
+            else:
+                row["why_not_promoted"] = "unpriced_what_if (no verified market median in committed snapshot)"
+        what_if_supported_rows.append(row)
+
+    # Unsupported mechanics: NEVER ranked, strictly separate missing mechanics from pricing/overbudget!
+    cand_by_id = {c.variant_id: c for c in all_cands}
+    unsupported_rows: list[dict] = []
+    for aud in [*ver_uns, *wif_uns]:
+        c = cand_by_id[aud.variant_id]
+        stage_cap = sv.DEFAULT_STAGE_MAX_ITEM_PRICE_DIV[t]
+        over_bud = bool(c.pricing.price_div is not None and float(c.pricing.price_div) > stage_cap + 1e-9)
+        unsupported_rows.append(
+            {
+                "variant_id": c.variant_id,
+                "display_name": c.display_name,
+                "slot": c.slot,
+                "item_name": c.item_name,
+                "base_name": c.base_name,
+                "mechanism": c.mechanism,
+                "ranked": False,
+                "exclusion_category": "unsupported_simulator_mechanics",
+                "pricing_status": c.pricing.status,
+                "price_div": c.pricing.price_div,
+                "over_stage_budget": over_bud,
+                "audit": _audit_dict(c.variant_id),
+                "opportunity_cost": _STATIC_UNSUPPORTED_OPPORTUNITY_COSTS.get(c.variant_id, c.notes),
+            }
+        )
+
+    return {
+        "market_snapshot_metadata": {
+            "league": sv.CURRENCY_MARKET_LEAGUE,
+            "snapshot_date": sv.CURRENCY_MARKET_SNAPSHOT_DATE,
+            "snapshot_file": "data/poe2db_1.0/special_variant_market_2026-12-16.json",
+            "live_price_queries": 0,
+            "stage_budget_div": sv.DEFAULT_STAGE_MAX_ITEM_PRICE_DIV[t],
+            "counts": {
+                "verified_affordable_supported": len(verified_supported_rows),
+                "supported_what_if_unpriced_or_overbudget": len(what_if_supported_rows),
+                "unsupported_mechanics_not_ranked": len(unsupported_rows),
+            },
+        },
+        "verified_affordable_supported": verified_supported_rows,
+        "supported_what_if_unpriced_or_overbudget": what_if_supported_rows,
+        "unsupported_mechanics_not_ranked": unsupported_rows,
+        "class_inapplicable_items_audited": [
+            {
+                "item_name": "Agnar",
+                "base_name": "Vampiric Longsword",
+                "item_class": "Two Hand Swords",
+                "source_evidence": "data/poe2db_1.0/Agnar.txt",
+                "reason": "Two Hand Sword base cannot use Dagger skills (Shadow Assault / Shroud / Whispers / Eclipse); illegal weapon class for Invoker Dagger.",
+            }
+        ],
+    }
+
+
 def optimize_full_v10_pack(
     *,
     max_workers: int | None = None,
@@ -4048,6 +4776,8 @@ def optimize_full_v10_pack(
             extra_spirit_buff=mc.get("buff", "none"),
             gear_suffix_profile=mc.get("gear_suffix_profile", "balanced"),
             rune_profile=mc.get("rune_profile", "default"),
+            special_variant=mc.get("special_variant"),
+            special_variant_removed_affix_index=mc.get("special_variant_removed_affix_index"),
             herald_mode=mc.get("herald_mode", "ice"),
             use_wind_dancer=bool(mc.get("use_wind_dancer", True)),
             use_ghost_dance=bool(mc.get("use_ghost_dance", True)),
@@ -4123,6 +4853,8 @@ def optimize_full_v10_pack(
             r["gear_suffix_profile"] = c.get("gear_suffix_profile", "balanced")
             r["rune_profile"] = c.get("rune_profile", "default")
             r["mageblood_preset"] = c.get("mageblood_preset", "crit_res")
+            r["special_variant"] = c.get("special_variant")
+            r["special_variant_removed_affix_index"] = c.get("special_variant_removed_affix_index")
             r["herald_mode"] = c.get("herald_mode", "ice")
             r["use_wind_dancer"] = bool(c.get("use_wind_dancer", True))
             r["use_ghost_dance"] = bool(c.get("use_ghost_dance", True))
@@ -4168,6 +4900,8 @@ def optimize_full_v10_pack(
             gear_suffix_profile=kw["gear_suffix_profile"],
             rune_profile=kw["rune_profile"],
             mageblood_preset=kw["mageblood_preset"],
+            special_variant=kw["special_variant"],
+            special_variant_removed_affix_index=kw["special_variant_removed_affix_index"],
             herald_mode=kw["herald_mode"],
             use_wind_dancer=kw["use_wind_dancer"],
             use_ghost_dance=kw["use_ghost_dance"],
@@ -4357,6 +5091,12 @@ def optimize_full_v10_pack(
         r_final = _eval_on_final_tmap(rec, tk, final_tmaps[st_i])
         if r_final is None or not passes_hard_acceptance(r_final, tk):
             raise RuntimeError(f"Final progression failed hard acceptance for {tk} after fallback selection")
+        sv_id_win = rec.get("special_variant")
+        sv_price_win = (
+            sv.get_all_special_variants()[sv_id_win].pricing.price_div
+            if (sv_id_win and sv_id_win in sv.get_all_special_variants())
+            else None
+        )
         merged_rec = dict(r_final)
         merged_rec.update(
             {
@@ -4377,6 +5117,9 @@ def optimize_full_v10_pack(
                 "gear_suffix_profile": rec.get("gear_suffix_profile", "balanced"),
                 "rune_profile": rec.get("rune_profile", "default"),
                 "mageblood_preset": rec.get("mageblood_preset", "crit_res"),
+                "special_variant": sv_id_win,
+                "special_variant_removed_affix_index": rec.get("special_variant_removed_affix_index"),
+                "special_variant_price_div": sv_price_win,
                 "herald_mode": rec.get("herald_mode", "ice"),
                 "use_wind_dancer": bool(rec.get("use_wind_dancer", True)),
                 "use_ghost_dance": bool(rec.get("use_ghost_dance", True)),
@@ -4431,6 +5174,7 @@ def optimize_full_v10_pack(
                 "amulet": rc.get("amulet_mode"),
                 "style": rc.get("weapon_style"),
                 "weapon_base": rc.get("weapon_base"),
+                "special_variant": rc.get("special_variant"),
                 "herald": rc.get("herald_mode"),
                 "buff": rc.get("buff"),
                 "n_sockets": row.get("n_sockets"),
@@ -4522,19 +5266,24 @@ def optimize_full_v10_pack(
                 fr = str(r.get("fail_reason") or "failed_gate")
                 pa_all_rej[fr] = pa_all_rej.get(fr, 0) + 1
 
+        sv_evidence = evaluate_stage_special_variants_evidence(tk, merged_rec, travel_map=final_tmaps[st_i])
+
         search_evidence[tk] = {
             "phase_a_stats": {**pa_summary_by_tier[tk], "rejection_reasons": pa_all_rej},
             "winner_tag": winners[tk]["tag"],
             "winner_score": round(float(r_final["score"]), 4),
             "winner_sockets": int(r_final.get("jewels", 0)),
+            "winner_special_variant": sv_id_win,
             "socket_count_comparison": sock_comp,
             "architecture_buckets": arch_buckets,
             "alternatives_scored": alts_compact[:16],
             "utility_usage_audit": winners[tk].get("utility_evidence"),
+            "special_variants": sv_evidence,
             "limitations": (
                 "Bounded deterministic coordinate + local branch-swap search (max 44 generated SA support combos per style, "
                 "9 endgame dagger bases, 7 suffix/leech/regen profiles, 6 rune profiles, 17 anoints, 9 jewel families); "
-                "special-currency/cultivated variants pending core.special_variants integration."
+                "special-currency & Vaal unique variants integrated via core.special_variants using committed 2026-12-16 "
+                "market snapshot only (0 live price queries; unmodeled mechanics isolated in unsupported_mechanics_not_ranked)."
             ),
         }
 
