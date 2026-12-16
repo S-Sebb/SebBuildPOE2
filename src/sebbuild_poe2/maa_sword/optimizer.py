@@ -7474,6 +7474,12 @@ def _price_probe(row, result, bp, tier, items, winner, *, special_variants=None)
     if not ledger["within_known_budget_gate"]:
         row["legal"] = False
         row["rejected_reason"] = row["rejected_reason"] or "known_subtotal_exceeds_reserved_budget"
+    if tier == "early" and (len(bp.cyc_supports or ()) > 4 or len(bp.wc_supports or ()) > 4):
+        row["progression_exclusion"] = "exceeds_early_4_support_cap"
+        row["legal"] = False
+        row["rejected_reason"] = row["rejected_reason"] or "exceeds_early_4_support_cap"
+    else:
+        row["progression_exclusion"] = None
     sups_out = {"Worldcutter": list(bp.wc_supports or ()), "Cyclone": list(bp.cyc_supports or ())}
     if bp.use_blade_conduit:
         sups_out["Blade Conduit"] = list(bp.bc_supports or ())
@@ -7583,11 +7589,18 @@ def refresh_final_benchmarks(t: str, winner: dict) -> None:
     )
 
     # Cyclone AoE / DPS Frontier + Public Lv95 Witchhunter 095a3f50f92c support links diagnostic (matched kit, all gates!)
-    cyc_no_aoe_sups = (
-        ("Momentum", "Burgeon II", "Close Combat II", "Efficiency II", "Rage III")
-        if not has_bm
-        else ("Momentum", "Burgeon II", "Close Combat II", "Pure Brutality", "Rage III")
-    )
+    if t in ("early", "mid"):
+        cyc_no_aoe_sups = (
+            ("Momentum", "Burgeon II", "Efficiency II", "Rage III")
+            if not has_bm
+            else ("Momentum", "Burgeon II", "Close Combat II", "Rage III")
+        )
+    else:
+        cyc_no_aoe_sups = (
+            ("Momentum", "Burgeon II", "Close Combat II", "Efficiency II", "Rage III")
+            if not has_bm
+            else ("Momentum", "Burgeon II", "Close Combat II", "Pure Brutality", "Rage III")
+        )
     cyc_pub_095a = ("Elemental Armament II", "Burgeon II", "Close Combat II", "Cold Attunement", "Rapid Attacks II")
     # Widest max-AoE diagnostic: swap all non-unique sockets to Ruby(Blasting +6% AoE) for upper AoE bound
     pool_rb = je.load_standard_rare_jewel_pool()
