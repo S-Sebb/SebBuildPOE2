@@ -283,10 +283,10 @@ def test_empowered_sandblast_tireless_rage_and_ruin_metadata():
 
 
 def test_zh_tw_tooltips_and_berserk_max_rage():
-    # Act 1 Bloodied Blade uses 按住 (hold), ZERO 短按 anywhere in any stage
-    act1 = json.loads((P.MAA_STAGES_DIR / "Master_at_Arms_Sword_Act_1.build").read_text())
-    assert "按住浴血之刃" in act1["description"]
-    bb = next(sk for sk in act1["skills"] if "BloodiedBlade" in sk["id"])
+    # Act 2+ Bloodied Blade uses 按住 (hold), ZERO 短按 anywhere in any stage (Act 1 omits unsimulated Bloodied Blade opener)
+    act2 = json.loads((P.MAA_STAGES_DIR / "Master_at_Arms_Sword_Act_2.build").read_text())
+    assert "按住浴血之刃" in act2["description"]
+    bb = next(sk for sk in act2["skills"] if "BloodiedBlade" in sk["id"])
     assert "按住" in bb["additional_text"]
 
     for _, fn, _ in STAGE_FILES:

@@ -513,7 +513,7 @@ class MaaGearSpec:
     helm_mode: str = "blood_price"  # "blood_price" | "rare_crit"
     body_mode: str = "cloak_of_flame"  # "cloak_of_flame" | "rare_armour"
     amulet_mode: str = "hinekora"  # "hinekora" | "rare_melee_spirit" | "rare_melee_crit" | "beacon_of_azis"
-    belt_mode: str = "rare_heavy"  # "rare_heavy" | "ryslatha" | "soul_tether" | "mageblood_speed_res" | "mageblood_crit_res" | "mageblood_crit_speed" | "mageblood_maxres_speed"
+    belt_mode: str = "rare_heavy"  # "rare_heavy" | "rare_heavy_armour_str" | "ryslatha" | "soul_tether" | "mageblood_speed_res" | "mageblood_crit_res" | "mageblood_crit_speed" | "mageblood_maxres_speed"
     sword_base: str = "Greatsword"  # "Greatsword" | "Flamberge" | "Holy Longsword" | "Balanced Longsword" | "Khanda" | "Hungering Longsword" | "Lithe Blade"
     sword_suffixes: str = "berserk_ruin"  # "berserk_ruin" | "berserk_infamy" | "berserk_ferocity" | "infamy_ruin" | "infamy_ferocity" | "ruin_ferocity"
     weapon_runes: str = "iron_iron"  # "iron_iron" | "saqawal_iron" | "fenumus_iron" | "jiquani_iron"
@@ -1009,6 +1009,16 @@ def build_maa_architecture_items(
                 ("of Tzteosh", (44.0,)),
                 ("of the Ice", (40.0,)) if spec.ring2_mode == "bereks_grip" else ("of the Leviathan", (29.0,)),
                 ("of Exile", (23.0,)),
+            ]
+        elif spec.belt_mode == "rare_heavy_armour_str":
+            # T2 Belts.json prefixes/suffixes: Athlete's (Life) + Abating (ilvl70 +286 Armour) +
+            # of Magma (+40% Fire Res) + of the Titan (ilvl74 +32 Str) + of Bameth (+25% Chaos Res).
+            bl_specs = [
+                ("Athlete's", (156.0,)),
+                ("Abating", (286.0,)),
+                ("of Magma", (40.0,)),
+                ("of the Titan", (32.0,)),
+                ("of Bameth", (25.0,)),
             ]
         else:
             bl_specs = [

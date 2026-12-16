@@ -91,7 +91,10 @@ def maa_ctx() -> dict:
             cyc_supports=tuple(ss_saved.get("Cyclone") or d.get("cyc_supports") or ()) or None,
             icry_supports=tuple(ss_saved.get("Infernal Cry") or d.get("icry_supports") or ()) or None,
             bc_supports=tuple(ss_saved.get("Blade Conduit") or d.get("bc_supports") or ()) or None,
-            rd_supports=tuple(d.get("rd_supports") or ()) or None,
+            smark_supports=tuple(ss_saved.get("Sniper's Mark") or d.get("smark_supports") or ()) or None,
+            rd_supports=tuple(ss_saved.get("Rending Dash") or d.get("rd_supports") or ()) or None,
+            map_stance_mode=str(rot_f.get("map_stance_mode") or d.get("map_stance_mode") or "none"),
+            map_charge_route=str(rot_f.get("map_charge_route") or d.get("map_charge_route") or "none"),
             gear_profile=str(d.get("arch_id") or ""),
         )
         j_load_t, _ = maa_builder._deserialize_stage_jewels(d)

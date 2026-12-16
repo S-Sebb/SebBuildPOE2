@@ -537,7 +537,7 @@ def build_campaign_gear_set(
             "must_contain": "% increased Physical Damage",
             "exclude_contain": "Accuracy",
         },
-        {"gen": "P", "families": ("LocalAddedPhysicalDamage",), "must_contain": "Physical Damage"},
+        {"gen": "P", "families": ("PhysicalDamage",), "must_contain": "Physical Damage", "tier_step_down": 0},
         {"gen": "S", "families": ("IncreasedAttackSpeed",), "must_contain": "% increased Attack Speed"},
     ]
     if act_num >= 3:
@@ -578,11 +578,8 @@ def build_campaign_gear_set(
             },
             {
                 "gen": "P",
-                "families": (
-                    "LocalIncreasedPhysicalDamageReductionRatingPercent",
-                    "LocalIncreasedArmourAndEvasionPercent",
-                ),
-                "must_contain": "increased",
+                "families": ("DefencesPercent",),
+                "must_contain": "% increased",
                 "tier_step_down": arm_step,
             },
             {
@@ -650,7 +647,7 @@ def build_campaign_gear_set(
         },
         {
             "gen": "P",
-            "families": ("AddedPhysicalDamage",),
+            "families": ("PhysicalDamage",),
             "must_contain": "Physical Damage to Attacks",
             "tier_step_down": arm_step,
         },
@@ -671,27 +668,34 @@ def build_campaign_gear_set(
         quality=0,
     )
 
-    # 5. Boots1 (Movement Speed + Life + Res!)
+    # 5. Boots1 (Movement Speed + Life + Res + Act 1-2 Life Regen for extended boss sustain!)
     bt_tbl = f"Boots{sfx_tbl}"
-    bt_specs = _safe_specs(
-        bt_tbl,
-        [
-            {"gen": "P", "families": ("MovementVelocity",), "must_contain": "% increased Movement Speed"},
-            {
-                "gen": "P",
-                "families": ("IncreasedLife",),
-                "must_contain": "to maximum Life",
-                "exclude_contain": "%",
-                "tier_step_down": arm_step,
-            },
+    bt_queries: list[dict] = [
+        {"gen": "P", "families": ("MovementVelocity",), "must_contain": "% increased Movement Speed"},
+        {
+            "gen": "P",
+            "families": ("IncreasedLife",),
+            "must_contain": "to maximum Life",
+            "exclude_contain": "%",
+            "tier_step_down": arm_step,
+        },
+        {
+            "gen": "S",
+            "families": ("LightningResistance",),
+            "must_contain": "to Lightning Resistance",
+            "tier_step_down": arm_step,
+        },
+    ]
+    if act_num <= 2:
+        bt_queries.append(
             {
                 "gen": "S",
-                "families": ("LightningResistance",),
-                "must_contain": "to Lightning Resistance",
+                "families": ("LifeRegeneration",),
+                "must_contain": "Life Regeneration per second",
                 "tier_step_down": arm_step,
-            },
-        ],
-    )
+            }
+        )
+    bt_specs = _safe_specs(bt_tbl, bt_queries)
     boots = IB.build_rare(
         "Boots1", f"Act {act_num} {arm_bases['Boots']}", arm_bases["Boots"], bt_tbl, bt_specs, quality=0
     )
@@ -731,7 +735,7 @@ def build_campaign_gear_set(
                 "exclude_contain": "%",
                 "tier_step_down": arm_step,
             },
-            {"gen": "P", "families": ("Spirit",), "must_contain": "to Spirit", "tier_step_down": arm_step},
+            {"gen": "P", "families": ("BaseSpirit",), "must_contain": "to Spirit", "tier_step_down": arm_step},
             {
                 "gen": "S",
                 "families": ("AllAttributes",),
@@ -769,17 +773,27 @@ def build_campaign_gear_set(
                 "tier_step_down": arm_step,
             },
         ]
+    if act_num <= 2:
+        am_queries.append(
+            {
+                "gen": "P",
+                "families": ("IncreasedMana",),
+                "must_contain": "to maximum Mana",
+                "exclude_contain": "%",
+                "tier_step_down": arm_step,
+            }
+        )
     amulet = IB.build_rare(
         "Amulet1", f"Act {act_num} {am_base}", am_base, "Amulets", _safe_specs("Amulets", am_queries), quality=0
     )
 
-    # 7. Ring1 & Ring2 — real sustain competition (Mana Leech vs Mana Regen vs Flat Phys/Res)!
+    # 7. Ring1 & Ring2 — real sustain competition (Mana Leech vs Mana Regen vs Flat Phys/Res/Regen)!
     r1_base = "Iron Ring" if (gear_profile == "hybrid_ev_spirit_offense" or act_num <= 2) else "Ruby Ring"
     r2_base = "Sapphire Ring" if act_num <= 2 else ("Topaz Ring" if act_num <= 5 else "Prismatic Ring")
     r1_queries = [
         {
             "gen": "P",
-            "families": ("AddedPhysicalDamage",),
+            "families": ("PhysicalDamage",),
             "must_contain": "Physical Damage to Attacks",
             "tier_step_down": arm_step,
         },
@@ -792,6 +806,16 @@ def build_campaign_gear_set(
         },
         {"gen": "S", "families": ("FireResistance",), "must_contain": "to Fire Resistance", "tier_step_down": arm_step},
     ]
+    if act_num == 1:
+        r1_queries.append(
+            {
+                "gen": "P",
+                "families": ("IncreasedMana",),
+                "must_contain": "to maximum Mana",
+                "exclude_contain": "%",
+                "tier_step_down": arm_step,
+            }
+        )
     if act_num >= 2 and gear_profile != "str_armour_mana_regen":
         r1_queries.append(
             {
@@ -807,6 +831,15 @@ def build_campaign_gear_set(
                 "gen": "S",
                 "families": ("ManaRegeneration",),
                 "must_contain": "Mana Regeneration Rate",
+                "tier_step_down": arm_step,
+            }
+        )
+    if act_num == 1:
+        r1_queries.append(
+            {
+                "gen": "S",
+                "families": ("LifeRegeneration",),
+                "must_contain": "Life Regeneration per second",
                 "tier_step_down": arm_step,
             }
         )
@@ -831,7 +864,9 @@ def build_campaign_gear_set(
         },
         {"gen": "S", "families": ("ColdResistance",), "must_contain": "to Cold Resistance", "tier_step_down": arm_step},
     ]
-    if gear_profile == "str_armour_mana_regen":
+    # Note: `ManaLeech` (`of the Parched`, `Rings.json`) requires ilvl 21 (absent in Act 1 ilvl 14, legal in Act 2 ilvl 26+!).
+    # Act 1 uses legal `ManaRegeneration` + `LifeRegeneration`; Act 2 non-regen profiles restore ilvl 21+ `ManaLeech`!
+    if gear_profile == "str_armour_mana_regen" or act_num == 1:
         r2_queries.append(
             {
                 "gen": "S",
@@ -846,6 +881,15 @@ def build_campaign_gear_set(
                 "gen": "S",
                 "families": ("ManaLeech",),
                 "must_contain": "Physical Attack Damage as Mana",
+                "tier_step_down": arm_step,
+            }
+        )
+    if act_num <= 2:
+        r2_queries.append(
+            {
+                "gen": "S",
+                "families": ("LifeRegeneration",),
+                "must_contain": "Life Regeneration per second",
                 "tier_step_down": arm_step,
             }
         )
@@ -878,6 +922,24 @@ def build_campaign_gear_set(
             "tier_step_down": arm_step,
         },
     ]
+    if act_num <= 2:
+        bl_queries.append(
+            {
+                "gen": "P",
+                "families": ("IncreasedMana",),
+                "must_contain": "to maximum Mana",
+                "exclude_contain": "%",
+                "tier_step_down": arm_step,
+            }
+        )
+        bl_queries.append(
+            {
+                "gen": "S",
+                "families": ("LifeRegeneration",),
+                "must_contain": "Life Regeneration per second",
+                "tier_step_down": arm_step,
+            }
+        )
     belt = IB.build_rare(
         "Belt1", f"Act {act_num} {belt_base}", belt_base, "Belts", _safe_specs("Belts", bl_queries), quality=0
     )
@@ -968,6 +1030,39 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
                 ],
             },
             {
+                "id": "a1_perforate_heft_charged_wb",
+                "main_boss": ("Perforate", ("Heft", "Rapid Attacks I")),
+                "main_clear": ("Charged Slash", ("Lightning Attunement", "Elemental Armament I")),
+                "dash": ("Sword Slash", ("Brutality I", "Rapid Attacks I")),
+                "buffs": [
+                    ("Infernal Cry", ("Tireless",)),
+                    ("Bloodied Blade", ("Rage I", "Rapid Attacks I")),
+                    ("War Banner", ("Prolonged Duration I", "Magnified Area I")),
+                ],
+            },
+            {
+                "id": "a1_perforate_eff_icry_wb",
+                "main_boss": ("Perforate", ("Efficiency I", "Rage I")),
+                "main_clear": ("Charged Slash", ("Lightning Attunement", "Rage I")),
+                "dash": ("Sword Slash", ("Brutality I", "Rapid Attacks I")),
+                "buffs": [
+                    ("Infernal Cry", ("Efficiency I",)),
+                    ("Bloodied Blade", ("Rage I", "Rapid Attacks I")),
+                    ("War Banner", ("Prolonged Duration I", "Magnified Area I")),
+                ],
+            },
+            {
+                "id": "a1_perforate_eff_icry_tireless_wb",
+                "main_boss": ("Perforate", ("Efficiency I", "Rage I")),
+                "main_clear": ("Charged Slash", ("Lightning Attunement", "Elemental Armament I")),
+                "dash": ("Sword Slash", ("Brutality I", "Rapid Attacks I")),
+                "buffs": [
+                    ("Infernal Cry", ("Tireless", "Efficiency I")),
+                    ("Bloodied Blade", ("Rage I", "Rapid Attacks I")),
+                    ("War Banner", ("Prolonged Duration I", "Magnified Area I")),
+                ],
+            },
+            {
                 "id": "a1_perforate_hoa",
                 "main_boss": ("Perforate", ("Efficiency I", "Rapid Attacks I")),
                 "main_clear": ("Charged Slash", ("Lightning Attunement", "Efficiency I")),
@@ -1011,6 +1106,82 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
                     ("War Banner", ("Prolonged Duration I", "Magnified Area I")),
                 ],
             },
+            {
+                "id": "a2_stance_bb_perforate_cyc_mag1_mom_hob",
+                "main_boss": ("Perforate", ("Brutality II", "Rapid Attacks I", "Efficiency I")),
+                "main_clear": ("Cyclone", ("Magnified Area I", "Efficiency I", "Momentum")),
+                "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
+                "buffs": [
+                    ("Infernal Cry", ("Raging Cry", "Tireless")),
+                    ("Bloodied Blade", ("Rapid Attacks I", "Efficiency I")),
+                    ("Herald of Blood", ("Magnified Area I", "Brutality II")),
+                ],
+            },
+            {
+                "id": "a2_offensive_perforate_cyc_burg1_mom_hob",
+                "main_boss": ("Perforate", ("Brutality II", "Rapid Attacks I", "Efficiency I")),
+                "main_clear": ("Cyclone", ("Burgeon I", "Efficiency I", "Momentum")),
+                "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
+                "buffs": [
+                    ("Infernal Cry", ("Raging Cry", "Tireless")),
+                    ("Herald of Blood", ("Magnified Area I", "Brutality II")),
+                ],
+            },
+            {
+                "id": "a2_stance_bb_perforate_cyc_burg1_mom_hob",
+                "main_boss": ("Perforate", ("Brutality II", "Rapid Attacks I", "Efficiency I")),
+                "main_clear": ("Cyclone", ("Burgeon I", "Efficiency I", "Momentum")),
+                "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
+                "buffs": [
+                    ("Infernal Cry", ("Raging Cry", "Tireless")),
+                    ("Bloodied Blade", ("Rapid Attacks I", "Efficiency I")),
+                    ("Herald of Blood", ("Magnified Area I", "Brutality II")),
+                ],
+            },
+            {
+                "id": "a2_stance_bb_perforate_cyc_burg1_mom_wb",
+                "main_boss": ("Perforate", ("Brutality II", "Rapid Attacks I", "Efficiency I")),
+                "main_clear": ("Cyclone", ("Burgeon I", "Efficiency I", "Momentum")),
+                "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
+                "buffs": [
+                    ("Infernal Cry", ("Raging Cry", "Tireless")),
+                    ("Bloodied Blade", ("Rapid Attacks I", "Efficiency I")),
+                    ("War Banner", ("Prolonged Duration I", "Magnified Area I")),
+                ],
+            },
+            {
+                "id": "a2_stance_bb_perforate_cyc_burg1_mom_wb_effcry",
+                "main_boss": ("Perforate", ("Brutality II", "Rapid Attacks I", "Rage I")),
+                "main_clear": ("Cyclone", ("Brutality II", "Rage I", "Momentum")),
+                "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
+                "buffs": [
+                    ("Infernal Cry", ("Raging Cry", "Efficiency I")),
+                    ("Bloodied Blade", ("Rapid Attacks I", "Efficiency I")),
+                    ("War Banner", ("Prolonged Duration I", "Magnified Area I")),
+                ],
+            },
+            {
+                "id": "a2_stance_bb_perforate_cyc_burg1_mom_wb_rcry_tireless_effcry",
+                "main_boss": ("Perforate", ("Brutality II", "Rapid Attacks I", "Rage I")),
+                "main_clear": ("Cyclone", ("Brutality II", "Rage I", "Momentum")),
+                "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
+                "buffs": [
+                    ("Infernal Cry", ("Raging Cry", "Tireless", "Efficiency I")),
+                    ("Bloodied Blade", ("Rapid Attacks I", "Efficiency I")),
+                    ("War Banner", ("Prolonged Duration I", "Magnified Area I")),
+                ],
+            },
+            {
+                "id": "a2_stance_bb_perforate_cyc_burg1_mom_hob_effcry",
+                "main_boss": ("Perforate", ("Brutality II", "Rapid Attacks I", "Rage I")),
+                "main_clear": ("Cyclone", ("Brutality II", "Rage I", "Momentum")),
+                "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
+                "buffs": [
+                    ("Infernal Cry", ("Raging Cry", "Efficiency I")),
+                    ("Bloodied Blade", ("Rapid Attacks I", "Efficiency I")),
+                    ("Herald of Blood", ("Magnified Area I", "Brutality II")),
+                ],
+            },
         ]
     elif act_num == 3:
         raw_cands = [
@@ -1043,6 +1214,54 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
                 "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
                 "buffs": [
                     ("Infernal Cry", ("Cooldown Recovery I", "Efficiency I")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II")),
+                    ("War Banner", ("Prolonged Duration II", "Magnified Area I")),
+                ],
+            },
+            {
+                "id": "a3_stance_bb_wc_hs_cyc_mag2_mom_hob_wb",
+                "main_boss": ("Worldcutter", ("Combo Finisher II", "Heavy Swing", "Efficiency I")),
+                "main_clear": ("Cyclone", ("Magnified Area II", "Efficiency I", "Momentum")),
+                "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
+                "buffs": [
+                    ("Infernal Cry", ("Cooldown Recovery I", "Efficiency I")),
+                    ("Bloodied Blade", ("Rapid Attacks I", "Efficiency I")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II")),
+                    ("War Banner", ("Prolonged Duration II", "Magnified Area I")),
+                ],
+            },
+            {
+                "id": "a3_stance_ss_wc_hs_cyc_mag2_mom_hob_wb",
+                "main_boss": ("Worldcutter", ("Combo Finisher II", "Heavy Swing", "Efficiency I")),
+                "main_clear": ("Cyclone", ("Magnified Area II", "Efficiency I", "Momentum")),
+                "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
+                "buffs": [
+                    ("Infernal Cry", ("Cooldown Recovery I", "Efficiency I")),
+                    ("Sand Scour", ("Rapid Attacks I", "Efficiency I")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II")),
+                    ("War Banner", ("Prolonged Duration II", "Magnified Area I")),
+                ],
+            },
+            {
+                "id": "a3_stance_bb_wc_cc1_cyc_burg1_mom_hob_wb",
+                "main_boss": ("Worldcutter", ("Combo Finisher II", "Close Combat I", "Efficiency I")),
+                "main_clear": ("Cyclone", ("Burgeon I", "Efficiency I", "Momentum")),
+                "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
+                "buffs": [
+                    ("Infernal Cry", ("Cooldown Recovery I", "Efficiency I")),
+                    ("Bloodied Blade", ("Rapid Attacks I", "Efficiency I")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II")),
+                    ("War Banner", ("Prolonged Duration II", "Magnified Area I")),
+                ],
+            },
+            {
+                "id": "a3_stance_bb_wc_cc1_cyc_burg1_mom_hob_wb_rcry",
+                "main_boss": ("Worldcutter", ("Combo Finisher II", "Close Combat I", "Efficiency I")),
+                "main_clear": ("Cyclone", ("Burgeon I", "Efficiency I", "Momentum")),
+                "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
+                "buffs": [
+                    ("Infernal Cry", ("Cooldown Recovery I", "Raging Cry")),
+                    ("Bloodied Blade", ("Rapid Attacks I", "Efficiency I")),
                     ("Herald of Blood", ("Magnified Area II", "Brutality II")),
                     ("War Banner", ("Prolonged Duration II", "Magnified Area I")),
                 ],
@@ -1083,6 +1302,56 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
                     ("War Banner", ("Prolonged Duration II", "Magnified Area II")),
                 ],
             },
+            {
+                "id": "a4_simple_wc_burg_hs_eff_cyc_mag2_hob_wb_rcry",
+                "main_boss": ("Worldcutter", ("Burgeon II", "Combo Finisher II", "Heavy Swing", "Efficiency II")),
+                "main_clear": ("Cyclone", ("Magnified Area II", "Efficiency II", "Momentum")),
+                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks I")),
+                "buffs": [
+                    ("Infernal Cry", ("Cooldown Recovery II", "Raging Cry")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II")),
+                    ("War Banner", ("Prolonged Duration II", "Magnified Area II")),
+                ],
+            },
+            {
+                "id": "a4_stance_bb_smark_wc_hs_cyc_mag2_mom_hob_wb",
+                "main_boss": ("Worldcutter", ("Burgeon II", "Combo Finisher II", "Heavy Swing", "Efficiency II")),
+                "main_clear": ("Cyclone", ("Magnified Area II", "Efficiency II", "Momentum")),
+                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II")),
+                "buffs": [
+                    ("Infernal Cry", ("Cooldown Recovery II", "Efficiency II")),
+                    ("Bloodied Blade", ("Rapid Attacks II", "Efficiency II")),
+                    ("Sniper's Mark", ("Cooldown Recovery II", "Efficiency II")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II")),
+                    ("War Banner", ("Prolonged Duration II", "Magnified Area II")),
+                ],
+            },
+            {
+                "id": "a4_stance_ss_smark_wc_hs_cyc_mag2_mom_hob_wb",
+                "main_boss": ("Worldcutter", ("Burgeon II", "Combo Finisher II", "Heavy Swing", "Efficiency II")),
+                "main_clear": ("Cyclone", ("Magnified Area II", "Efficiency II", "Momentum")),
+                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II")),
+                "buffs": [
+                    ("Infernal Cry", ("Cooldown Recovery II", "Efficiency II")),
+                    ("Sand Scour", ("Rapid Attacks II", "Efficiency II")),
+                    ("Sniper's Mark", ("Cooldown Recovery II", "Efficiency II")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II")),
+                    ("War Banner", ("Prolonged Duration II", "Magnified Area II")),
+                ],
+            },
+            {
+                "id": "a4_stance_bb_smark_wc_hs_cyc_burg2_mom_hob_wb",
+                "main_boss": ("Worldcutter", ("Burgeon II", "Combo Finisher II", "Heavy Swing", "Efficiency II")),
+                "main_clear": ("Cyclone", ("Burgeon II", "Efficiency II", "Momentum")),
+                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II")),
+                "buffs": [
+                    ("Infernal Cry", ("Cooldown Recovery II", "Efficiency II")),
+                    ("Bloodied Blade", ("Rapid Attacks II", "Efficiency II")),
+                    ("Sniper's Mark", ("Cooldown Recovery II", "Efficiency II")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II")),
+                    ("War Banner", ("Prolonged Duration II", "Magnified Area II")),
+                ],
+            },
         ]
     else:  # Acts 5 and 6
         raw_cands = [
@@ -1118,6 +1387,68 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
                     ("Herald of Blood", ("Magnified Area II", "Brutality II")),
                     ("War Banner", ("Prolonged Duration II", "Magnified Area II")),
                     ("Berserk", ("Precision I",)),
+                ],
+            },
+            {
+                "id": f"a{act_num}_stance_bb_smark_wc_cc2_cyc_mag2_burg2_eff2_hob_wb",
+                "main_boss": ("Worldcutter", ("Burgeon II", "Combo Finisher II", "Close Combat II", "Efficiency II")),
+                "main_clear": ("Cyclone", ("Magnified Area II", "Burgeon II", "Efficiency II", "Momentum")),
+                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II")),
+                "buffs": [
+                    ("Infernal Cry", ("Cooldown Recovery II", "Efficiency II")),
+                    ("Bloodied Blade", ("Rapid Attacks II", "Perpetual Charge", "Efficiency II")),
+                    ("Sniper's Mark", ("Cooldown Recovery II", "Efficiency II")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II", "Heft")),
+                    ("War Banner", ("Prolonged Duration II", "Magnified Area II")),
+                ],
+            },
+            {
+                "id": f"a{act_num}_stance_ss_smark_wc_cc2_cyc_mag2_burg2_eff2_hob_wb",
+                "main_boss": ("Worldcutter", ("Burgeon II", "Combo Finisher II", "Close Combat II", "Efficiency II")),
+                "main_clear": ("Cyclone", ("Magnified Area II", "Burgeon II", "Efficiency II", "Momentum")),
+                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II")),
+                "buffs": [
+                    ("Infernal Cry", ("Cooldown Recovery II", "Efficiency II")),
+                    ("Sand Scour", ("Rapid Attacks II", "Perpetual Charge", "Efficiency II")),
+                    ("Sniper's Mark", ("Cooldown Recovery II", "Efficiency II")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II", "Heft")),
+                    ("War Banner", ("Prolonged Duration II", "Magnified Area II")),
+                ],
+            },
+            {
+                "id": f"a{act_num}_stance_bb_smark_wc_hs_cyc_mag2_rage3_mom_hob_wb_bsk",
+                "main_boss": ("Worldcutter", ("Burgeon II", "Combo Finisher II", "Heavy Swing", "Efficiency II")),
+                "main_clear": ("Cyclone", ("Magnified Area II", "Efficiency II", "Rage III", "Momentum")),
+                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II")),
+                "buffs": [
+                    ("Infernal Cry", ("Cooldown Recovery II", "Efficiency II")),
+                    ("Bloodied Blade", ("Rapid Attacks II", "Perpetual Charge", "Efficiency II")),
+                    ("Sniper's Mark", ("Cooldown Recovery II", "Efficiency II")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II")),
+                    ("War Banner", ("Prolonged Duration II", "Magnified Area II")),
+                    ("Berserk", ("Precision I",)),
+                ],
+            },
+            {
+                "id": f"a{act_num}_offensive_wc_cc2_cyc_burg2_cc2_mom_eff2_hob_wb",
+                "main_boss": ("Worldcutter", ("Burgeon II", "Combo Finisher II", "Close Combat II", "Efficiency II")),
+                "main_clear": ("Cyclone", ("Burgeon II", "Close Combat II", "Momentum", "Efficiency II")),
+                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II")),
+                "buffs": [
+                    ("Infernal Cry", ("Cooldown Recovery II", "Efficiency II")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II", "Heft")),
+                    ("War Banner", ("Prolonged Duration II", "Magnified Area II")),
+                ],
+            },
+            {
+                "id": f"a{act_num}_offensive_wc_cc2_cyc_burg2_rage3_mom_hob_wb_rcry",
+                "main_boss": ("Worldcutter", ("Burgeon II", "Combo Finisher II", "Close Combat II", "Efficiency II")),
+                "main_clear": ("Cyclone", ("Burgeon II", "Rage III", "Momentum", "Efficiency II")),
+                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II")),
+                "buffs": [
+                    ("Infernal Cry", ("Cooldown Recovery II", "Raging Cry")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II", "Heft")),
+                    ("War Banner", ("Prolonged Duration II", "Magnified Area II")),
                 ],
             },
         ]
@@ -1200,6 +1531,9 @@ def _support_multipliers(
     inc_aoe = 0.0
     has_combo_finisher_ii = 0.0
     burgeon_rate_s = 0.0
+    has_momentum = 0.0
+    rage_on_hit = 0.0
+    rage3_as = 0.0
     for sn in sups:
         if sn == "Brutality I":
             extra_phys += 25.0
@@ -1254,9 +1588,10 @@ def _support_multipliers(
             flat_cdb += 75.0
             crit_ch_m *= 1.0 if is_inev_crit else 0.80
         elif sn == "Momentum":
-            # Conditional 40% more dmg ONLY when moving >=2.0m (Cyclone clear, 0% on stationary bossing; NOT Attack Speed!)
+            # Priority-1 `Momentum.txt:57-62`: 40% more dmg ONLY after moving >=2.0m during a single use!
+            # Handled with exact 2.0m travel ramp in `evaluate_campaign_act` (0% on stationary bossing!).
             if is_moving and not is_boss:
-                more_dmg *= 1.40
+                has_momentum = 1.0
             cost_m *= 1.20
         elif sn == "Mobility":
             ms_pen_m *= 0.75
@@ -1266,10 +1601,29 @@ def _support_multipliers(
         elif sn == "Magnified Area II":
             inc_aoe += 45.0
             cost_m *= 1.30
+        elif sn == "Rage I":
+            rage_on_hit += 3.0  # Priority-1 `Rage_I.txt:65-70`: 3 Rage on Melee Hit, 0% cost mult
+        elif sn == "Rage II":
+            rage_on_hit += 5.0  # Priority-1 `Rage_II.txt:65-70`: 5 Rage on Melee Hit, 0% cost mult
         elif sn == "Rage III":
-            inc_as += 10.0  # +10% AS while not at max Rage (`sup_str.lua`)
+            # Priority-1 `Rage_III.txt:45-47,82`: 5 Rage on Melee Hit + 10% inc AS ONLY while NOT at max Rage!
+            rage_on_hit += 5.0
+            rage3_as += 10.0
             cost_m *= 1.0
+        elif sn == "Tireless":
+            # Priority-1 `Tireless.txt:70-71,121-127`: 120% Cost Multiplier
+            cost_m *= 1.20
         elif sn == "Open Wound":
+            cost_m *= 1.20
+        elif sn == "Perpetual Charge":
+            cost_m *= 1.30
+        elif sn == "Eternal Mark":
+            cost_m *= 1.10
+        elif sn == "Pure Brutality":
+            # Priority-1 `Pure_Brutality.txt:49-69` & GGPK `sup_str.lua:1531-1560`:
+            # 30% MORE Physical Damage, no Elemental/Chaos Damage, 120% Cost Multiplier!
+            more_phys_dmg *= 1.30
+            more_ele_dmg = 0.0
             cost_m *= 1.20
         elif sn in ("Cooldown Recovery I", "Cooldown Recovery II"):
             cost_m *= 1.30
@@ -1292,6 +1646,161 @@ def _support_multipliers(
         "inc_aoe": inc_aoe,
         "has_combo_finisher_ii": has_combo_finisher_ii,
         "burgeon_rate_s": burgeon_rate_s,
+        "has_momentum": has_momentum,
+        "rage_on_hit": rage_on_hit,
+        "rage3_as": rage3_as,
+    }
+
+
+def _compute_campaign_stance_clear_model(
+    *,
+    active_stance: str,
+    has_rd_dash: bool,
+    has_smark: bool,
+    has_eternal_mark: bool,
+    has_perp_charge: bool,
+    unenh_pack_dps: float,
+    mob_hp: float,
+    mobs_in_rad: float,
+    rate_c: float,
+    hc_clr: float,
+    p_crit_c: float,
+    w_aps: float,
+    eff_as_c: float,
+    cyc_blood_pct: float,
+    cyc_sand_pct: float,
+    rd_hit_post: float = 0.0,
+    rd_cd_s: float = 4.5,
+    rd_atk_t: float | None = None,
+) -> dict[str, float]:
+    """Causal event-gated Frenzy charge & setup-time model for campaign Blood/Sand Cyclone clear.
+
+    - Strictly ZERO free charges:
+      * Rending Dash (`Rending_Dash.txt:104-112`, `Keywords.txt:214-217`): grants charges ONLY from
+        Rending Dash's OWN expected kills/culls of LIVING targets (Normal Cull <= 35% HP checked before hit,
+        or Dash's own `rd_hit_post` lethal blow). Never credits Cyclone kills! Zero-cull returns 0.0.
+      * Sniper's Mark (`Snipers_Mark.txt`): grants a charge ONLY from actual expected Critical Hits
+        on the marked enemy (`1 - (1 - p_crit_c)^N_hits`, returning 0.0 at 0% crit or 0 hits).
+    - Deducts real setup / hold / cast time (`Bloodied Blade` 0.40s + strike, `Sand Scour` 0.35s + strike,
+      `Sniper's Mark` 0.50s, `Rending Dash` cull dash) from both DPS (`active_spin_frac = 6 / (6 + t_setup)`)
+      and movement speed (`-50%` during stance hold, `-70%` during Mark cast).
+    """
+    if active_stance not in ("blood", "sand"):
+        return {
+            "rd_charges_6s": 0.0,
+            "smark_charges_6s": 0.0,
+            "p_charge_ready": 0.0,
+            "t_setup_cycle_s": 0.0,
+            "active_spin_frac": 1.0,
+            "up_stance": 0.0,
+            "exp_rd_kills_per_cast": 0.0,
+            "stance_setup_pen_m": 1.0,
+            "stance_ms_extra": 0.0,
+            "extra_wave_ad_per_spin": 0.0,
+        }
+
+    # 1. Rending Dash earned Frenzy charges strictly from Dash's OWN kills/culls of living targets!
+    eff_rd_atk_t = rd_atk_t if (rd_atk_t is not None and rd_atk_t > 0.0) else (1.0 / max(0.5, w_aps * 0.90 * eff_as_c))
+    exp_rd_kills_per_cast = 0.0
+    if has_rd_dash and hc_clr > 0.0 and mob_hp > 0.0 and mobs_in_rad > 0.0:
+        # Culling Strike kills Normal targets at <= 35% Life before hit (`Keywords.txt:215`), or Dash hit kills!
+        rd_lethal_hp = min(mob_hp, max(0.35 * mob_hp, max(0.0, rd_hit_post)))
+        if rd_hit_post >= mob_hp:
+            # Dash one-shots living full-HP Normal targets on its own
+            p_mob_in_window = 1.0
+        elif unenh_pack_dps <= 0.0:
+            # 0 Cyclone damage and Dash hit cannot kill a full-HP target -> target never enters <=35% cull range!
+            p_mob_in_window = 0.0
+        else:
+            t_to_cull = max(0.0, (mob_hp - rd_lethal_hp) / max(1e-6, unenh_pack_dps))
+            t_cyc_kill = mob_hp / max(1e-6, unenh_pack_dps)
+            if t_to_cull >= 6.0:
+                # Target does not even reach cull/lethal HP within the 6s window -> 0 Dash culls!
+                p_mob_in_window = 0.0
+            else:
+                # Fraction of a living target's lifetime inside (0, rd_lethal_hp], gated by living overlap
+                # so mobs killed instantly by Cyclone before Dash lands are NOT credited to Dash!
+                f_window = min(1.0, rd_lethal_hp / mob_hp)
+                living_overlap = min(1.0, t_cyc_kill / max(0.25, eff_rd_atk_t + 0.20))
+                p_mob_in_window = f_window * living_overlap
+        # Linear dash pass intersects a slice of the pack (not full 360-deg pack radius)
+        n_dash_targets = min(2.5, mobs_in_rad * 0.40)
+        exp_rd_kills_per_cast = n_dash_targets * hc_clr * p_mob_in_window
+        casts_in_6s = 6.0 / max(4.1, rd_cd_s)
+        rd_charges_6s = min(1.0, exp_rd_kills_per_cast * casts_in_6s)
+    else:
+        rd_charges_6s = 0.0
+
+    # 2. Sniper's Mark earned Frenzy charges strictly gated on Consumption crit (`Snipers_Mark.txt:65-106,321-327`,
+    #    `Eternal_Mark.txt`): without Eternal Mark = 1st crit consumes; WITH Eternal Mark = 2nd crit consumes (0 on 1st)!
+    if has_smark and p_crit_c > 0.0 and hc_clr > 0.0 and rate_c > 0.0:
+        n_mark_hits = max(0.0, rate_c * hc_clr * 2.5)
+        if unenh_pack_dps > 0.0 and mob_hp > 0.0:
+            # Cap hits on marked Normal target by actual target survival!
+            hit_dmg_est = unenh_pack_dps / max(0.1, rate_c * hc_clr)
+            n_mark_hits = min(n_mark_hits, max(1.0, (1.5 * mob_hp) / max(1.0, hit_dmg_est)))
+        pc = min(1.0, p_crit_c)
+        if has_eternal_mark:
+            if n_mark_hits >= 2.0:
+                p_2c = max(
+                    0.0,
+                    min(1.0, 1.0 - (1.0 - pc) ** n_mark_hits - n_mark_hits * pc * (1.0 - pc) ** (n_mark_hits - 1.0)),
+                )
+                smark_charges_6s = p_2c
+            else:
+                smark_charges_6s = 0.0
+        else:
+            smark_charges_6s = 1.0 - (1.0 - pc) ** n_mark_hits
+    else:
+        smark_charges_6s = 0.0
+
+    charge_demand_6s = 0.75 if has_perp_charge else 1.0
+    p_charge_ready = min(1.0, (rd_charges_6s + smark_charges_6s) / charge_demand_6s)
+    if p_charge_ready <= 1e-9:
+        return {
+            "rd_charges_6s": round(rd_charges_6s, 4),
+            "smark_charges_6s": round(smark_charges_6s, 4),
+            "p_charge_ready": 0.0,
+            "t_setup_cycle_s": 0.0,
+            "active_spin_frac": 1.0,
+            "up_stance": 0.0,
+            "exp_rd_kills_per_cast": round(exp_rd_kills_per_cast, 4),
+            "stance_setup_pen_m": 1.0,
+            "stance_ms_extra": 0.0,
+            "extra_wave_ad_per_spin": 0.0,
+        }
+
+    # 3. Actual setup / hold / cast time deduction per 6.0s stance cycle
+    atk_t_90 = 1.0 / max(0.5, w_aps * 0.90 * eff_as_c)
+    t_stance_hold = (0.40 if active_stance == "blood" else 0.35) + atk_t_90
+    t_smark_cast = 0.50 if (has_smark and smark_charges_6s > 0.0) else 0.0
+    t_rd_cast = eff_rd_atk_t if (has_rd_dash and rd_charges_6s > 0.0) else 0.0
+    t_setup_cycle = (t_stance_hold + t_smark_cast + t_rd_cast) * p_charge_ready
+    active_spin_frac = 6.0 / (6.0 + t_setup_cycle)
+    cold_ramp_frac = 0.85 if smark_charges_6s > 0.0 else 0.72
+    up_stance = p_charge_ready * active_spin_frac * cold_ramp_frac
+    stance_ms_extra = ((50.0 * t_stance_hold + 70.0 * t_smark_cast) * p_charge_ready) / (6.0 + t_setup_cycle)
+
+    if active_stance == "blood":
+        # Blood-Enhanced Cyclone (6.0s): 2.5m Blood Waves every 0.62s AS-scaled, 0.70 pack overlap
+        bw_rate = eff_as_c / 0.62
+        extra_wave_ad_per_spin = (cyc_blood_pct * bw_rate / max(0.25, rate_c)) * 0.70 * up_stance
+    else:
+        # Sand-Enhanced Cyclone (6.0s): 0.333s fixed Sand Disks, 1.2s dur, 0.15s hit -> 8 ticks/disk, 0.35 pack overlap
+        sd_tick_rate = (1.0 / 0.333) * (1.2 / 0.15)
+        extra_wave_ad_per_spin = (cyc_sand_pct * sd_tick_rate / max(0.25, rate_c)) * 0.35 * up_stance
+
+    return {
+        "rd_charges_6s": round(rd_charges_6s, 4),
+        "smark_charges_6s": round(smark_charges_6s, 4),
+        "p_charge_ready": round(p_charge_ready, 4),
+        "t_setup_cycle_s": round(t_setup_cycle, 4),
+        "active_spin_frac": round(active_spin_frac, 4),
+        "up_stance": round(up_stance, 4),
+        "exp_rd_kills_per_cast": round(exp_rd_kills_per_cast, 4),
+        "stance_setup_pen_m": active_spin_frac,
+        "stance_ms_extra": stance_ms_extra,
+        "extra_wave_ad_per_spin": extra_wave_ad_per_spin,
     }
 
 
@@ -1754,7 +2263,12 @@ def evaluate_campaign_act(
     inc_chan_dmg = st.get("inc_channel_dmg", 0.0)
     inc_chan_spd = st.get("inc_channel_skill_speed", 0.0)
     rage_max = int(30 + st["max_rage"] + gg.get("max_rage", 0.0))
-    rage_eff_b = 0.75 * rage_max * (1.60 if has_bsk else 1.0)  # +1% more Attack Damage per Rage
+    # Priority-1 `Keywords.txt:555-561`, `Berserk.txt:47-52,158-166`:
+    # Strictly ZERO starting Rage! Rage is earned causally on real timed events (0.5s hit ICD,
+    # 4.0s pause after gaining Rage, 5.0/s decay otherwise). Berserk adds +53% Rage effect (Lv14)
+    # and drains 0.1% max Life per current Rage per second ONLY while Rage > 0 and not decaying!
+    base_rage_on_hit = float(st.get("rage_on_melee_hit", 0.0) + gg.get("rage_on_melee_hit", 0.0))
+    rage_eff_mult = 1.53 if has_bsk else 1.0
     inc_as_base = st["inc_as"] + gg.get("inc_as", 0.0) + st["inc_skill_speed"]
 
     # Pack Clear Skill params computed first so Cyclone's actual boss combo-build rate & mana cost are exact!
@@ -1834,38 +2348,64 @@ def evaluate_campaign_act(
             0.35 if "Prolonged Duration II" in wb_sups_c else (0.30 if "Prolonged Duration I" in wb_sups_c else 0.0)
         )
         wb_dur_c = 10.0 * (1.0 + wb_prol)
-    icry_cast_s = 0.65 / max(0.5, 1.0 + st["inc_skill_speed"] / 100.0)
+    # Priority-1 `Infernal_Cry.txt:46`: Use Time: 0.80 sec
+    icry_cast_s = 0.80 / max(0.5, 1.0 + st["inc_skill_speed"] / 100.0)
 
-    def _boss_skill_metrics(wb_on: bool) -> tuple[float, float, float, float, float]:
-        """Return (cast_or_attack_time_s, hit_total_post, hit_phys_post, upfront_mana_cost, hit_chance)."""
+    def _boss_skill_metrics(
+        wb_on: bool,
+        *,
+        stance_enhanced: bool = False,
+        icry_emp: bool = False,
+        below_max_rage: bool = True,
+    ) -> tuple[float, float, float, float, float]:
+        """Return (cast_or_attack_time_s, hit_total_post, hit_phys_post, upfront_mana_cost, hit_chance).
+
+        Strictly ZERO unearned stance or warcry damage:
+        - `Perforate` (`Perforate.txt:50,98,107`): Blood Wave nova fires ONLY on the single Ready-Stance attack
+          when `stance_enhanced=True` (after spending an earned Frenzy Charge via `Bloodied Blade`).
+        - `Worldcutter`: Sand Disks fire ONLY when `stance_enhanced=True` (after spending an earned Frenzy Charge
+          via `Sand Scour`).
+        - `Infernal Cry` (`Infernal_Cry.txt:46-54`): Empowers strictly `floor(boss_power/10)=2` Melee Attacks
+          with full `icry_ex_fire` ONLY when `icry_emp=True` (zero permanent fractional fire!).
+        - `Rage III` (`Rage_III.txt:45-47,82`): `+10% inc AS` applies ONLY while `below_max_rage=True`!
+        """
         hc_cur = hc_boss_wb if wb_on else hc_boss_no_wb
         wb_dmg_cur = 1.25 if wb_on else 1.0
         wb_as_cur = 25.0 if wb_on else 0.0
+        r3_as_cur = bm["rage3_as"] if below_max_rage else 0.0
         eff_as_cur = max(
             0.35,
-            (1.0 + (inc_as_base + (inc_chan_spd if boss_is_chan else 0.0) + bm["inc_as"] + wb_as_cur) / 100.0)
+            (
+                1.0
+                + (inc_as_base + (inc_chan_spd if boss_is_chan else 0.0) + bm["inc_as"] + r3_as_cur + wb_as_cur) / 100.0
+            )
             * bm["as_more_m"],
         )
         wc_combo_m = 1.50 if (boss_sk == "Worldcutter" and bm["has_combo_finisher_ii"] > 0.5) else 1.0
         if boss_sk == "Worldcutter":
             wc_row = _lookup_level(E.WC_FULL, boss_lv)
-            ad_cur = (wc_row["strike_pct"] / 100.0) * 4.0
+            wc_sand_extra = float(wc_row.get("sand_pct", 0.0)) * 3.0 * 0.50 if stance_enhanced else 0.0
+            ad_cur = (wc_row["strike_pct"] * 4.0 + wc_sand_extra) / 100.0
             t_cur = M.skill_base_attack_time_s("Worldcutter", w_aps, eff_as_cur)
             burg_cur = 1.0 + min(0.40, bm["burgeon_rate_s"] * t_cur)
             b_mana = wc_row["mana"] * bm["cost_m"]
         elif boss_sk == "Perforate":
             pf_row = _lookup_level(sk_tbls["Perforate"], boss_lv)
-            ad_cur = (pf_row["drill_pct"] + 2.0 * pf_row["strike_pct"] * 0.35 + pf_row["blood_wave_pct"] * 0.5) / 100.0
+            # Base un-enhanced Perforate has 0 Blood Waves (`Perforate.txt:50,107`); Blood Nova requires Blood Stance!
+            pf_bw_extra = pf_row["blood_wave_pct"] * 0.50 if stance_enhanced else 0.0
+            ad_cur = (pf_row["drill_pct"] + 2.0 * pf_row["strike_pct"] * 0.35 + pf_bw_extra) / 100.0
             t_cur = 1.0 / max(0.25, w_aps * 1.30 * eff_as_cur * 0.72)
             burg_cur = 1.0
             b_mana = pf_row["mana"] * bm["cost_m"]
         else:
+            # Priority-1 `Charged_Slash.txt:52`: Base strike has 15% more Attack Speed (no free Shock multiplier!)
             cs_row = _lookup_level(sk_tbls["Charged Slash"], boss_lv)
             ad_cur = cs_row["base_pct"] / 100.0
-            t_cur = 1.0 / max(0.25, w_aps * eff_as_cur)
+            t_cur = 1.0 / max(0.25, w_aps * 1.15 * eff_as_cur)
             burg_cur = 1.0
             b_mana = cs_row["mana"] * bm["cost_m"]
 
+        icry_fire_now = icry_ex_fire if icry_emp else 0.0
         common_m = (
             base_hit_b
             * ad_cur
@@ -1873,9 +2413,8 @@ def evaluate_campaign_act(
             * wc_combo_m
             * burg_cur
             * wb_dmg_cur
-            * (1.0 + rage_eff_b / 100.0)
             * crit_m_b
-            * (1.18 if (asc_malice and has_icry) else 1.0)
+            * (1.18 if (asc_malice and icry_emp) else 1.0)
         )
         phys_inc_m = 1.0 + boss_inc_phys / 100.0
         ele_inc_m = 1.0 + boss_inc_ele / 100.0
@@ -1892,14 +2431,14 @@ def evaluate_campaign_act(
             fire_p = (
                 common_m
                 * ele_inc_m
-                * ((bm["extra_fire"] + icry_ex_fire * 0.50) / 100.0)
+                * ((bm["extra_fire"] + icry_fire_now) / 100.0)
                 * bm["more_ele_dmg"]
                 * bm["fire_more_m"]
                 * (1.0 - mon_boss.fire_res)
             )
             ar_dr = M.enemy_armour_reduction(float(mon_boss.armour), phys_p)
             phys_post = phys_p * (1.0 - ar_dr)
-            tot_post = (phys_post + light_p + fire_p) * 1.15
+            tot_post = phys_post + light_p + fire_p
         else:
             phys_p = common_m * phys_inc_m * (1.0 + bm["extra_phys"] / 100.0) * bm["more_phys_dmg"]
             ar_dr = M.enemy_armour_reduction(float(mon_boss.armour), phys_p)
@@ -1911,7 +2450,7 @@ def evaluate_campaign_act(
             fire_p = (
                 common_m
                 * ele_inc_m
-                * ((bm["extra_fire"] + icry_ex_fire * 0.55) / 100.0)
+                * ((bm["extra_fire"] + icry_fire_now) / 100.0)
                 * bm["more_ele_dmg"]
                 * bm["fire_more_m"]
                 * (1.0 - mon_boss.fire_res)
@@ -1927,39 +2466,70 @@ def evaluate_campaign_act(
             tot_post = phys_post + fire_p + light_p
         return t_cur, tot_post, phys_post, b_mana, hc_cur
 
-    def _cyc_boss_hit_metrics(wb_on: bool) -> tuple[float, float, float, float, float]:
-        """Return (cyc_hit_interval_s, hit_total_post, hit_phys_post, cyc_mana_per_s, hit_chance)."""
+    def _cyc_boss_hit_metrics(
+        wb_on: bool,
+        *,
+        blood_stance_on: bool = False,
+        icry_emp: bool = False,
+        below_max_rage: bool = True,
+    ) -> tuple[float, float, float, float, float]:
+        """Return (cyc_hit_interval_s, hit_total_post, hit_phys_post, cyc_mana_per_s, hit_chance).
+
+        Strictly ZERO unearned Blood Waves on solo boss: `blood_pct` is added ONLY while `blood_stance_on=True`
+        (after spending an actual earned Frenzy Charge from Sniper's Mark crit + Bloodied Blade hold time).
+        """
         hc_cur = hc_boss_wb if wb_on else hc_boss_no_wb
         wb_dmg_cur = 1.25 if wb_on else 1.0
         wb_as_cur = 25.0 if wb_on else 0.0
+        r3_as_cur = cm["rage3_as"] if below_max_rage else 0.0
         cyc_row_b = _lookup_level(E.CYC_FULL, clr_lv)
         cyc_eff_as = max(
             0.45,
-            (1.0 + (inc_as_base + inc_chan_spd + cm["inc_as"] + wb_as_cur) / 100.0) * cm["as_more_m"],
+            (1.0 + (inc_as_base + inc_chan_spd + cm["inc_as"] + r3_as_cur + wb_as_cur) / 100.0) * cm["as_more_m"],
         )
         cyc_iv = M.skill_base_attack_time_s("Cyclone", w_aps, cyc_eff_as)
         cyc_mana_s = cyc_row_b["mana"] * (w_aps * cyc_eff_as) * cm["cost_m"]
         cyc_base = _heft_base_hit(cm["heft_max_phys"])
-        cyc_ad = (cyc_row_b["cyc_pct"] + cyc_row_b["blood_pct"] * 0.20) / 100.0
+        bw_extra_b = (cyc_row_b["blood_pct"] * (cyc_eff_as / 0.62) * cyc_iv) if blood_stance_on else 0.0
+        cyc_ad = (cyc_row_b["cyc_pct"] + bw_extra_b) / 100.0
         cyc_burg = 1.0 + min(0.40, cm["burgeon_rate_s"] * 0.6)
-        common_c = cyc_base * cyc_ad * cm["more_dmg"] * cyc_burg * wb_dmg_cur * (1.0 + rage_eff_b / 100.0) * crit_m_b
+        common_c = cyc_base * cyc_ad * cm["more_dmg"] * cyc_burg * wb_dmg_cur * crit_m_b
         c_phys = common_c * (1.0 + clr_inc_phys_boss / 100.0) * (1.0 + cm["extra_phys"] / 100.0) * cm["more_phys_dmg"]
         c_phys_post = c_phys * (1.0 - M.enemy_armour_reduction(float(mon_boss.armour), c_phys))
+        icry_fire_c = icry_ex_fire if icry_emp else 0.0
         c_ele_post = (
             common_c
             * (1.0 + clr_inc_ele_boss / 100.0)
-            * (cm["extra_fire"] / 100.0)
+            * ((cm["extra_fire"] + icry_fire_c) / 100.0)
             * cm["more_ele_dmg"]
             * cm["fire_more_m"]
             * (1.0 - mon_boss.fire_res)
         )
         return cyc_iv, c_phys_post + c_ele_post, c_phys_post, cyc_mana_s, hc_cur
 
-    b_m_off = _boss_skill_metrics(False)
-    b_m_on = _boss_skill_metrics(True)
+    b_m_tbl = {
+        (wb_f, st_f, ic_f, bmr_f): _boss_skill_metrics(wb_f, stance_enhanced=st_f, icry_emp=ic_f, below_max_rage=bmr_f)
+        for wb_f in (False, True)
+        for st_f in (False, True)
+        for ic_f in (False, True)
+        for bmr_f in (False, True)
+    }
+    b_m_off = b_m_tbl[(False, False, False, True)]
     need_cyc_combo = boss_sk == "Worldcutter" and bm["has_combo_finisher_ii"] > 0.5
-    c_m_off = _cyc_boss_hit_metrics(False) if need_cyc_combo else None
-    c_m_on = _cyc_boss_hit_metrics(True) if need_cyc_combo else None
+    c_m_tbl = (
+        {
+            (wb_f, bb_f, ic_f, bmr_f): _cyc_boss_hit_metrics(
+                wb_f, blood_stance_on=bb_f, icry_emp=ic_f, below_max_rage=bmr_f
+            )
+            for wb_f in (False, True)
+            for bb_f in (False, True)
+            for ic_f in (False, True)
+            for bmr_f in (False, True)
+        }
+        if need_cyc_combo
+        else {}
+    )
+    c_m_off = c_m_tbl.get((False, False, False, True))
 
     # Pre-compute recovery/flask/mitigation rates so the SINGLE unified boss timeline drives Glory, Banner, DPS & Sustain!
     mana_regen_s = max_mana * 0.04 * (1.0 + (gg.get("inc_mana_regen", 0.0) + st.get("mana_regen_pct", 0.0)) / 100.0)
@@ -2010,8 +2580,14 @@ def evaluate_campaign_act(
     # ZERO hits during Worldcutter channel/setup!), War Banner placement (100 Glory, 0 hits during placement),
     # buff duration, damage, and Mana/Life sustain together!
     boss_dur_s = 25.0
+    boss_stress_dur_s = 60.0  # Extended boss sustain stress assumption (not a game fact); same finite flasks
+    boss_stress_120s_dur_s = 120.0  # Extended 120s finite-flask stress assumption (not a game fact)
     dt_b = 0.05
     n_steps_b = round(boss_dur_s / dt_b)
+    n_steps_60s = round(boss_stress_dur_s / dt_b)
+    n_steps_stress = round(boss_stress_120s_dur_s / dt_b)
+    snap_25s: dict | None = None
+    snap_60s: dict | None = None
     mana_b = max_mana
     life_b = max_life
     min_mana_b = mana_b
@@ -2031,9 +2607,38 @@ def evaluate_campaign_act(
     wb_active_s = 0.0
     wb_casts_b = 0
     icry_cd_rem = 0.0
-    bb_cd_rem = 0.0
     sm_cd_rem = 0.0
-    # State machine: "idle" | "icry" | "wb_cast" | "cyc_combo" | "wc_chan" | "boss_atk"
+    # Causal lone-boss Frenzy/Mark/Stance state (starts strictly at 0 charges, 0 Mark, 0 Stance!)
+    has_bb_boss = "Bloodied Blade" in buff_map
+    has_ss_boss = "Sand Scour" in buff_map
+    has_em_boss = "Eternal Mark" in buff_map.get("Sniper's Mark", ())
+    bb_charge_cost = 0.75 if "Perpetual Charge" in buff_map.get("Bloodied Blade", ()) else 1.0
+    ss_charge_cost = 0.75 if "Perpetual Charge" in buff_map.get("Sand Scour", ()) else 1.0
+    eff_as_boss_base = max(0.45, 1.0 + inc_as_base / 100.0)
+    bb_cast_s = 0.40 + 1.0 / max(0.5, w_aps * 0.90 * eff_as_boss_base)
+    ss_cast_s = 0.35 + 1.0 / max(0.5, w_aps * 0.90 * eff_as_boss_base)
+    smark_cast_s = 0.50
+    frenzy_b = 0.0
+    mark_active_b = False
+    mark_rem_b = 0.0
+    mark_crit_acc_b = 0.0
+    mark_rem_acts_b = 0
+    blood_stance_rem_b = 0.0
+    sand_stance_rem_b = 0.0
+    cur_atk_stance_enh = False
+    icry_empowers_rem = 0.0
+    cur_atk_icry_emp = 0.0
+    cur_cyc_icry_emp = 0.0
+    # Causal lone-boss Rage state (starts strictly at 0.0 Rage; obeys 0.5s hit ICD, 4.0s pause, 5.0/s decay!)
+    boss_rage_hit = base_rage_on_hit + bm["rage_on_hit"]
+    cyc_rage_hit = base_rage_on_hit + cm["rage_on_hit"]
+    has_raging_cry = has_icry and ("Raging Cry" in buff_map["Infernal Cry"])
+    has_tireless_icry = has_icry and ("Tireless" in buff_map["Infernal Cry"])
+    rage_b = 0.0
+    rage_hit_icd = 0.0
+    rage_pause_rem = 0.0
+    rage_area_b = 0.0
+    # State machine: "idle" | "icry" | "wb_cast" | "smark_cast" | "bb_cast" | "ss_cast" | "cyc_combo" | "wc_chan" | "boss_atk"
     state = "idle"
     state_rem = 0.0
     combo_hits_landed = 0.0
@@ -2063,7 +2668,7 @@ def evaluate_campaign_act(
         mana_b -= cost_m
         return True
 
-    for step_i in range(n_steps_b):
+    for step_i in range(n_steps_stress):
         t_cur = step_i * dt_b
         wb_on = wb_rem_s > 1e-9
         if wb_on:
@@ -2073,10 +2678,27 @@ def evaluate_campaign_act(
             glory_icd_rem = max(0.0, glory_icd_rem - dt_b)
         if icry_cd_rem > 0.0:
             icry_cd_rem = max(0.0, icry_cd_rem - dt_b)
-        if bb_cd_rem > 0.0:
-            bb_cd_rem = max(0.0, bb_cd_rem - dt_b)
         if sm_cd_rem > 0.0:
             sm_cd_rem = max(0.0, sm_cd_rem - dt_b)
+        if mark_rem_b > 0.0:
+            mark_rem_b = max(0.0, mark_rem_b - dt_b)
+            if mark_rem_b <= 1e-9:
+                mark_active_b = False
+        if blood_stance_rem_b > 0.0:
+            blood_stance_rem_b = max(0.0, blood_stance_rem_b - dt_b)
+        if sand_stance_rem_b > 0.0:
+            sand_stance_rem_b = max(0.0, sand_stance_rem_b - dt_b)
+        if rage_hit_icd > 0.0:
+            rage_hit_icd = max(0.0, rage_hit_icd - dt_b)
+        # Rage decay (`Keywords.txt:558`) & Berserk life drain (`Berserk.txt:48`: 0.1% max Life/Rage/s while not losing Rage)
+        bsk_step_drain = 0.0
+        if rage_pause_rem > 0.0:
+            rage_pause_rem = max(0.0, rage_pause_rem - dt_b)
+            if has_bsk and rage_b > 0.0:
+                bsk_step_drain = 0.001 * max_life * rage_b
+        elif rage_b > 0.0:
+            rage_b = max(0.0, rage_b - 5.0 * dt_b)
+        rage_area_b += rage_b * dt_b
 
         # Proactive flasks
         if mana_b < max_mana * 0.65 and m_flask_rem_b <= 1e-9 and m_uses_left_b > 0:
@@ -2098,7 +2720,13 @@ def evaluate_campaign_act(
         life_b = min(
             max_life,
             life_b
-            + (life_regen_s + boss_ll_cur + (l_flask_rate_b if l_flask_rem_b > 1e-9 else 0.0) - inc_boss_dps_net)
+            + (
+                life_regen_s
+                + boss_ll_cur
+                + (l_flask_rate_b if l_flask_rem_b > 1e-9 else 0.0)
+                - inc_boss_dps_net
+                - bsk_step_drain
+            )
             * dt_b,
         )
         if m_flask_rem_b > 0.0:
@@ -2107,33 +2735,62 @@ def evaluate_campaign_act(
             l_flask_rem_b = max(0.0, l_flask_rem_b - dt_b)
         recent_phys_rate_s *= math.exp(-dt_b / 1.0)
 
-        # Optional legacy upkeep skills if present in bar
-        if bb_cost_b > 0.0 and bb_cd_rem <= 1e-9:
-            _pay_mana_upfront(bb_cost_b)
-            bb_cd_rem = 6.0
-        if sm_cost_b > 0.0 and sm_cd_rem <= 1e-9:
-            _pay_mana_upfront(sm_cost_b)
-            sm_cd_rem = 6.0
-
-        # State transitions when idle
+        # State transitions when idle (Sniper's Mark & Bloodied Blade / Sand Scour take REAL cast/hold time + mana!)
         if state == "idle":
             if has_wb and (not wb_on) and glory >= 100.0:
                 glory = max(0.0, glory - 100.0)
                 state = "wb_cast"
                 state_rem = wb_cast_s
-            elif has_icry and icry_cd_rem <= 1e-9:
+            elif (
+                has_smark
+                and (not mark_active_b)
+                and sm_cd_rem <= 1e-9
+                and (has_bb_boss or has_ss_boss)
+                and frenzy_b < 1.0
+                and p_crit_b > 0.0
+            ):
+                if _pay_mana_upfront(sm_cost_b):
+                    sm_cd_rem = 6.0
+                    state = "smark_cast"
+                    state_rem = smark_cast_s
+            elif (
+                has_bb_boss
+                and blood_stance_rem_b <= 1e-9
+                and frenzy_b >= bb_charge_cost
+                and (need_cyc_combo or boss_sk == "Perforate")
+            ):
+                if _pay_mana_upfront(bb_cost_b):
+                    frenzy_b = max(0.0, frenzy_b - bb_charge_cost)
+                    state = "bb_cast"
+                    state_rem = bb_cast_s
+            elif has_ss_boss and sand_stance_rem_b <= 1e-9 and frenzy_b >= ss_charge_cost and boss_sk == "Worldcutter":
+                if _pay_mana_upfront(ss_cost_b):
+                    frenzy_b = max(0.0, frenzy_b - ss_charge_cost)
+                    state = "ss_cast"
+                    state_rem = ss_cast_s
+            elif need_cyc_combo and combo_hits_landed < 8.0:
+                # Acts 3-6 guide alignment: build 8 Combo with Cyclone FIRST, then Infernal Cry right before Worldcutter!
+                cur_cyc_icry_emp = min(1.0, icry_empowers_rem) if icry_empowers_rem > 1e-9 else 0.0
+                if cur_cyc_icry_emp > 1e-9:
+                    icry_empowers_rem = max(0.0, icry_empowers_rem - 1.0)
+                state = "cyc_combo"
+                cyc_hit_timer = 0.0
+                cyc_window_start = t_cur
+            elif has_icry and icry_cd_rem <= 1e-9 and icry_empowers_rem <= 1e-9:
                 if _pay_mana_upfront(icry_cost):
                     icry_cd_rem = icry_cd_s
                     state = "icry"
                     state_rem = icry_cast_s
-            elif need_cyc_combo and combo_hits_landed < 8.0:
-                state = "cyc_combo"
-                cyc_hit_timer = 0.0
-                cyc_window_start = t_cur
             else:
-                b_cur = b_m_on if wb_on else b_m_off
-                up_cost = b_cur[3] + max(0.0, ss_cost_b)
-                if _pay_mana_upfront(up_cost):
+                cur_atk_stance_enh = (boss_sk == "Perforate" and blood_stance_rem_b > 1e-9) or (
+                    boss_sk == "Worldcutter" and sand_stance_rem_b > 1e-9
+                )
+                cur_atk_icry_emp = min(1.0, icry_empowers_rem) if icry_empowers_rem > 1e-9 else 0.0
+                bmr_now = rage_b < float(rage_max) - 1e-6
+                b_cur = b_m_tbl[(wb_on, cur_atk_stance_enh, cur_atk_icry_emp > 1e-9, bmr_now)]
+                if _pay_mana_upfront(b_cur[3]):
+                    if cur_atk_icry_emp > 1e-9:
+                        icry_empowers_rem = max(0.0, icry_empowers_rem - 1.0)
                     state = "wc_chan" if boss_sk == "Worldcutter" else "boss_atk"
                     state_rem = b_cur[0]
 
@@ -2144,13 +2801,42 @@ def evaluate_campaign_act(
                 wb_rem_s = wb_dur_c
                 wb_casts_b += 1
                 state = "idle"
+        elif state == "smark_cast":
+            state_rem -= dt_b
+            if state_rem <= 1e-9:
+                mark_active_b = True
+                mark_rem_b = 8.0
+                mark_crit_acc_b = 0.0
+                mark_rem_acts_b = 2 if has_em_boss else 1
+                state = "idle"
+        elif state == "bb_cast":
+            state_rem -= dt_b
+            if state_rem <= 1e-9:
+                blood_stance_rem_b = 6.0
+                state = "idle"
+        elif state == "ss_cast":
+            state_rem -= dt_b
+            if state_rem <= 1e-9:
+                sand_stance_rem_b = 6.0
+                state = "idle"
         elif state == "icry":
             state_rem -= dt_b
             if state_rem <= 1e-9:
+                # Priority-1 `Infernal_Cry.txt:51`: 1 Empowered Melee Attack per 10 Power (Unique boss=20 Power -> 2 attacks);
+                # `Tireless.txt:83-88`: 25% chance not to count Empowered Attacks -> expected 2.0 / 0.75 = 2.667 attacks.
+                icry_empowers_rem = (2.0 / 0.75) if has_tireless_icry else 2.0
+                if has_raging_cry:
+                    # Priority-1 `Raging_Cry.txt:81-86`: +4 Rage per 5 Power of counted enemies (Unique boss = 20 Power -> +16 Rage)
+                    rage_b = min(float(rage_max), rage_b + 16.0)
+                    rage_pause_rem = 4.0
                 state = "idle"
         elif state == "cyc_combo":
-            assert c_m_off is not None and c_m_on is not None
-            c_cur = c_m_on if wb_on else c_m_off
+            bb_active_now = blood_stance_rem_b > 1e-9
+            bmr_c_now = rage_b < float(rage_max) - 1e-6
+            c_cur0 = c_m_tbl[(wb_on, bb_active_now, False, bmr_c_now)]
+            c_cur1 = c_m_tbl[(wb_on, bb_active_now, True, bmr_c_now)] if cur_cyc_icry_emp > 1e-9 else c_cur0
+            c_hit_tot = c_cur0[1] + cur_cyc_icry_emp * (c_cur1[1] - c_cur0[1])
+            c_cur = (c_cur0[0], c_hit_tot, c_cur0[2], c_cur0[3], c_cur0[4])
             ch_cost = c_cur[3] * dt_b
             if mana_b < ch_cost:
                 if m_flask_rem_b <= 1e-9 and m_uses_left_b > 0:
@@ -2169,44 +2855,141 @@ def evaluate_campaign_act(
             while cyc_hit_timer >= c_cur[0] and combo_hits_landed < 8.0:
                 cyc_hit_timer -= c_cur[0]
                 landed_p = c_cur[4]
+                rage_dmg_m = 1.0 + (rage_b * rage_eff_mult) / 100.0
                 combo_hits_landed += landed_p
-                tot_boss_dmg += c_cur[1] * landed_p
-                tot_boss_phys_dmg += c_cur[2] * landed_p
-                recent_phys_rate_s += c_cur[2] * landed_p
+                tot_boss_dmg += c_cur[1] * rage_dmg_m * landed_p
+                tot_boss_phys_dmg += c_cur[2] * rage_dmg_m * landed_p
+                recent_phys_rate_s += c_cur[2] * rage_dmg_m * landed_p
+                if cyc_rage_hit > 0.0 and rage_hit_icd <= 1e-9:
+                    rage_b = min(float(rage_max), rage_b + cyc_rage_hit * landed_p)
+                    rage_hit_icd = 0.50
+                    rage_pause_rem = 4.0
+                if mark_active_b and p_crit_b > 0.0:
+                    mark_crit_acc_b += landed_p * p_crit_b
+                    if mark_crit_acc_b >= 1.0:
+                        mark_crit_acc_b -= 1.0
+                        mark_rem_acts_b -= 1
+                        if mark_rem_acts_b <= 0:
+                            # Charges granted ONLY on Mark Consumption (Unique boss = 3 Frenzy Charges!)
+                            frenzy_b = min(3.0, frenzy_b + 3.0)
+                            mark_active_b = False
+                            mark_rem_b = 0.0
                 if has_wb and glory_icd_rem <= 1e-9:
                     glory = min(100.0, glory + 10.0 * landed_p)
                     glory_icd_rem = 0.50
             if combo_hits_landed >= 8.0:
                 cyc_window_durs.append(max(dt_b, t_cur + dt_b - cyc_window_start))
+                cur_cyc_icry_emp = 0.0
                 state = "idle"
         elif state in ("wc_chan", "boss_atk"):
             # ZERO Cyclone hits during Worldcutter channel / attack windup!
             state_rem -= dt_b
             if state_rem <= 1e-9:
-                b_cur = b_m_on if wb_on else b_m_off
+                bmr_b_now = rage_b < float(rage_max) - 1e-6
+                b_cur0 = b_m_tbl[(wb_on, cur_atk_stance_enh, False, bmr_b_now)]
+                b_cur1 = b_m_tbl[(wb_on, cur_atk_stance_enh, True, bmr_b_now)] if cur_atk_icry_emp > 1e-9 else b_cur0
+                b_hit_tot = b_cur0[1] + cur_atk_icry_emp * (b_cur1[1] - b_cur0[1])
+                b_cur = (b_cur0[0], b_hit_tot, b_cur0[2], b_cur0[3], b_cur0[4])
                 landed_p = b_cur[4]
-                tot_boss_dmg += b_cur[1] * landed_p
-                tot_boss_phys_dmg += b_cur[2] * landed_p
-                recent_phys_rate_s += b_cur[2] * landed_p
+                rage_dmg_m = 1.0 + (rage_b * rage_eff_mult) / 100.0
+                tot_boss_dmg += b_cur[1] * rage_dmg_m * landed_p
+                tot_boss_phys_dmg += b_cur[2] * rage_dmg_m * landed_p
+                recent_phys_rate_s += b_cur[2] * rage_dmg_m * landed_p
+                if boss_rage_hit > 0.0 and rage_hit_icd <= 1e-9:
+                    rage_b = min(float(rage_max), rage_b + boss_rage_hit * landed_p)
+                    rage_hit_icd = 0.50
+                    rage_pause_rem = 4.0
+                if mark_active_b and p_crit_b > 0.0:
+                    mark_crit_acc_b += landed_p * p_crit_b
+                    if mark_crit_acc_b >= 1.0:
+                        mark_crit_acc_b -= 1.0
+                        mark_rem_acts_b -= 1
+                        if mark_rem_acts_b <= 0:
+                            frenzy_b = min(3.0, frenzy_b + 3.0)
+                            mark_active_b = False
+                            mark_rem_b = 0.0
                 if has_wb and glory_icd_rem <= 1e-9:
                     glory = min(100.0, glory + 10.0 * landed_p)
                     glory_icd_rem = 0.50
+                if cur_atk_stance_enh:
+                    # Single Ready-Stance payoff consumes stance (`Perforate.txt:50`, `Worldcutter`)
+                    if boss_sk == "Perforate":
+                        blood_stance_rem_b = 0.0
+                    elif boss_sk == "Worldcutter":
+                        sand_stance_rem_b = 0.0
+                    cur_atk_stance_enh = False
+                cur_atk_icry_emp = 0.0
                 if state == "wc_chan":
                     combo_hits_landed = 0.0
                 state = "idle"
 
         min_mana_b = min(min_mana_b, mana_b)
         min_life_b = min(min_life_b, life_b)
+        if step_i == n_steps_b - 1:
+            snap_25s = {
+                "wb_active_s": wb_active_s,
+                "tot_boss_dmg": tot_boss_dmg,
+                "cyc_window_durs": list(cyc_window_durs),
+                "failed_casts_b": failed_casts_b,
+                "total_casts_b": total_casts_b,
+                "m_uses_spent_b": m_uses_spent_b,
+                "l_uses_spent_b": l_uses_spent_b,
+                "min_mana_b": min_mana_b,
+                "min_life_b": min_life_b,
+                "wb_casts_b": wb_casts_b,
+                "rage_area_25s": rage_area_b,
+            }
 
-    wb_uptime_b = wb_active_s / boss_dur_s
-    boss_dps = tot_boss_dmg / boss_dur_s
+        if step_i == n_steps_60s - 1:
+            snap_60s = {
+                "failed_casts_b": failed_casts_b,
+                "total_casts_b": total_casts_b,
+                "m_uses_spent_b": m_uses_spent_b,
+                "l_uses_spent_b": l_uses_spent_b,
+                "min_mana_b": min_mana_b,
+                "min_life_b": min_life_b,
+            }
+
+    assert snap_25s is not None and snap_60s is not None
+    avg_rage_boss_25s = snap_25s["rage_area_25s"] / boss_dur_s
+    wb_uptime_b = snap_25s["wb_active_s"] / boss_dur_s
+    boss_dps = snap_25s["tot_boss_dmg"] / boss_dur_s
+    cyc_window_durs_25 = snap_25s["cyc_window_durs"]
     cyc_combo_build_time_s = (
-        sum(cyc_window_durs) / len(cyc_window_durs)
-        if cyc_window_durs
+        sum(cyc_window_durs_25) / len(cyc_window_durs_25)
+        if cyc_window_durs_25
         else (8.0 * c_m_off[0] / max(0.1, c_m_off[4]) if (need_cyc_combo and c_m_off is not None) else 0.0)
     )
     period_b = b_m_off[0] + cyc_combo_build_time_s
     boss_tl = {
+        "mana_ok": (snap_25s["failed_casts_b"] == 0),
+        "life_ok": (snap_25s["min_life_b"] > 0.0),
+        "failed_casts": snap_25s["failed_casts_b"],
+        "total_casts": snap_25s["total_casts_b"],
+        "mana_flask_uses_spent": snap_25s["m_uses_spent_b"],
+        "mana_flask_uses_max": int(flasks["mana"]["uses"]),
+        "life_flask_uses_spent": snap_25s["l_uses_spent_b"],
+        "min_mana": round(snap_25s["min_mana_b"], 1),
+        "min_life": round(snap_25s["min_life_b"], 1),
+        "wb_casts": snap_25s["wb_casts_b"],
+        "wb_uptime": round(wb_uptime_b, 4),
+    }
+    boss_tl_60s = {
+        "duration_s": boss_stress_dur_s,
+        "note": "60s extended boss stress assumption (not a game fact) using same finite flask uses",
+        "mana_ok": (snap_60s["failed_casts_b"] == 0),
+        "life_ok": (snap_60s["min_life_b"] > 0.0),
+        "failed_casts": snap_60s["failed_casts_b"],
+        "total_casts": snap_60s["total_casts_b"],
+        "mana_flask_uses_spent": snap_60s["m_uses_spent_b"],
+        "mana_flask_uses_max": int(flasks["mana"]["uses"]),
+        "life_flask_uses_spent": snap_60s["l_uses_spent_b"],
+        "min_mana": round(snap_60s["min_mana_b"], 1),
+        "min_life": round(snap_60s["min_life_b"], 1),
+    }
+    boss_tl_120s = {
+        "duration_s": boss_stress_120s_dur_s,
+        "note": "120s extended boss stress assumption (not a game fact) using same finite flask uses",
         "mana_ok": (failed_casts_b == 0),
         "life_ok": (min_life_b > 0.0),
         "failed_casts": failed_casts_b,
@@ -2216,8 +2999,6 @@ def evaluate_campaign_act(
         "life_flask_uses_spent": l_uses_spent_b,
         "min_mana": round(min_mana_b, 1),
         "min_life": round(min_life_b, 1),
-        "wb_casts": wb_casts_b,
-        "wb_uptime": round(wb_uptime_b, 4),
     }
 
     # Pack Clear Skill — 100% Priority-1 datamined AD%, APS, Exact Herald/Channel Scopes & Conservative Triggered Heralds!
@@ -2225,7 +3006,10 @@ def evaluate_campaign_act(
     p_crit_c = min(1.0, (w_crit / 100.0) * (1.0 + st["inc_crit"] / 100.0) * cm["crit_ch_m"])
     cdb_c = (100.0 + st["flat_crit_dmg"] + cm["flat_cdb"]) * (1.0 + st["inc_crit_dmg"] / 100.0) / 100.0
     crit_m_c = 1.0 + p_crit_c * cdb_c
-    eff_as_c = max(
+    # Causal clear Rage over a 6.0s pack clear window starting at 0.0 Rage (`Keywords.txt:555-561`, `Rage_III.txt:45-47,82`):
+    # Triggered strictly on ACTUAL landed clear hits separated by >= 0.50s ICD (never fake 0.50s ticks on slow attacks!),
+    # and Rage III's +10% inc AS applies ONLY during the fraction of the 6.0s window strictly below max Rage!
+    eff_as_c_base = max(
         0.45,
         (
             1.0
@@ -2234,20 +3018,170 @@ def evaluate_campaign_act(
         )
         * cm["as_more_m"],
     )
+    eff_as_c_r3 = max(
+        0.45,
+        (
+            1.0
+            + (
+                inc_as_base
+                + (inc_chan_spd if clr_is_chan else 0.0)
+                + cm["inc_as"]
+                + cm["rage3_as"]
+                + st["killed_recently_as"] * 0.7
+            )
+            / 100.0
+        )
+        * cm["as_more_m"],
+    )
+    clr_rage_hit = base_rage_on_hit + cm["rage_on_hit"]
+
+    def _clr_rate_for_as(as_v: float) -> float:
+        if clr_sk == "Cyclone":
+            return 1.0 / M.skill_base_attack_time_s("Cyclone", w_aps, as_v)
+        if clr_sk == "Charged Slash":
+            return w_aps * 1.15 * as_v
+        return w_aps * as_v
+
+    if clr_rage_hit > 0.0 and hc_clr > 0.0:
+        t_rc = 0.0
+        r_c_v = 0.0
+        r_c_area = 0.0
+        t_below_max = 0.0
+        next_rage_icd_t = 0.0
+        while t_rc < 6.0 - 1e-9:
+            bmr_c = r_c_v < float(rage_max) - 1e-6
+            hit_iv_c = 1.0 / max(0.25, _clr_rate_for_as(eff_as_c_r3 if bmr_c else eff_as_c_base))
+            dt_ev = min(hit_iv_c, 6.0 - t_rc)
+            r_c_area += r_c_v * dt_ev
+            if bmr_c:
+                t_below_max += dt_ev
+            t_rc += dt_ev
+            if t_rc < 6.0 - 1e-9 and t_rc >= next_rage_icd_t - 1e-9:
+                r_c_v = min(float(rage_max), r_c_v + clr_rage_hit * hc_clr)
+                next_rage_icd_t = t_rc + 0.50
+        avg_rage_clr = r_c_area / 6.0
+        frac_below_max_c = t_below_max / 6.0
+    else:
+        avg_rage_clr = 0.0
+        frac_below_max_c = 1.0
+    eff_as_c = eff_as_c_base + (eff_as_c_r3 - eff_as_c_base) * frac_below_max_c
+    rage_clr_m = 1.0 + (avg_rage_clr * rage_eff_mult) / 100.0
+    bsk_clr_drain_s = (0.001 * max_life * avg_rage_clr) if (has_bsk and avg_rage_clr > 0.0) else 0.0
+
+    clr_inc_ele = inc_non_phys_base + (inc_chan_dmg if clr_is_chan else 0.0) + st["killed_recently_dmg"] * 0.6
+    clr_inc_phys = clr_inc_ele + inc_phys_only_base
+    clr_phys_m = 1.0 + clr_inc_phys / 100.0
+    clr_ele_m = 1.0 + clr_inc_ele / 100.0
+    mob_hp = float(spec["pack_mob_hp"])
+    mobs_in_rad = float(spec["pack_mobs_in_radius"])
+
+    stance_charge_detail: dict[str, float] = {
+        "rd_charges_6s": 0.0,
+        "smark_charges_6s": 0.0,
+        "p_charge_ready": 0.0,
+        "t_setup_cycle_s": 0.0,
+        "active_spin_frac": 1.0,
+        "up_stance": 0.0,
+        "exp_rd_kills_per_cast": 0.0,
+    }
 
     if clr_sk == "Cyclone":
         cyc_row = _lookup_level(E.CYC_FULL, clr_lv)
-        ad_c = (cyc_row["cyc_pct"] + cyc_row["blood_pct"] * 0.20) / 100.0
         rate_c = 1.0 / M.skill_base_attack_time_s("Cyclone", w_aps, eff_as_c)
         # Burgeon average over 3s moving channel pack burst: 0->2s ramp + 1s cap
         burgeon_c_mult = 1.0 + min(0.40, cm["burgeon_rate_s"] * 1.5)
-        spin_pen = 40.0 * (0.80 if asc_pinpoint else 1.0) * cm["ms_pen_m"]
-        clr_channel_mana_s = cyc_row["mana"] * (w_aps * eff_as_c) * cm["cost_m"]
+        # Compute un-enhanced Cyclone pack DPS FIRST so charge generation is strictly causal (0 kills / 0 crit -> 0 uptime!)
+        unenh_common = (
+            base_hit_c * (cyc_row["cyc_pct"] / 100.0) * cm["more_dmg"] * burgeon_c_mult * rage_clr_m * crit_m_c
+        )
+        unenh_phys = unenh_common * clr_phys_m * (1.0 + cm["extra_phys"] / 100.0) * cm["more_phys_dmg"]
+        unenh_hit_post = (
+            unenh_phys * (1.0 - M.enemy_armour_reduction(float(mon_clr.armour), unenh_phys))
+            + unenh_common
+            * clr_ele_m
+            * (cm["extra_fire"] / 100.0)
+            * cm["more_ele_dmg"]
+            * cm["fire_more_m"]
+            * (1.0 - mon_clr.fire_res)
+            + unenh_common
+            * clr_ele_m
+            * (cm["extra_light"] / 100.0)
+            * cm["more_ele_dmg"]
+            * cm["light_more_m"]
+            * (1.0 - mon_clr.lightning_res)
+        )
+        unenh_pack_dps = unenh_hit_post * hc_clr * rate_c
+
+        has_rd_dash = skill_cand["dash"][0] == "Rending Dash"
+        rd_hit_post_c = 0.0
+        rd_cd_s_c = 4.5
+        rd_atk_t_c = 1.0 / max(0.5, w_aps * 0.90 * eff_as_c)
+        if has_rd_dash:
+            rd_row_c = _lookup_level(sk_tbls["Rending Dash"], gem_lvs["Rending Dash"])
+            rd_m_c = _support_multipliers(skill_cand["dash"][1], is_boss=False)
+            rd_cd_s_c = float(rd_row_c["cooldown_s"])
+            rd_eff_as = max(0.45, (1.0 + (inc_as_base + rd_m_c["inc_as"]) / 100.0) * rd_m_c["as_more_m"])
+            rd_atk_t_c = 1.0 / max(0.5, w_aps * 0.90 * rd_eff_as)
+            rd_base = _heft_base_hit(rd_m_c["heft_max_phys"])
+            rd_phys_raw = (
+                rd_base
+                * (float(rd_row_c["ad_pct"]) / 100.0)
+                * rd_m_c["more_dmg"]
+                * rd_m_c["more_phys_dmg"]
+                * rage_clr_m
+                * crit_m_c
+                * (1.0 + (inc_non_phys_base + inc_phys_only_base) / 100.0)
+            )
+            rd_hit_post_c = rd_phys_raw * (1.0 - M.enemy_armour_reduction(float(mon_clr.armour), rd_phys_raw))
+        has_bb_buf = "Bloodied Blade" in buff_map
+        has_ss_buf = "Sand Scour" in buff_map
+        active_stance = "blood" if has_bb_buf else ("sand" if has_ss_buf else "none")
+        stance_sups = buff_map.get("Bloodied Blade" if active_stance == "blood" else "Sand Scour", ())
+        st_m = _compute_campaign_stance_clear_model(
+            active_stance=active_stance,
+            has_rd_dash=has_rd_dash,
+            has_smark=has_smark,
+            has_eternal_mark=("Eternal Mark" in buff_map.get("Sniper's Mark", ())),
+            has_perp_charge=("Perpetual Charge" in stance_sups),
+            unenh_pack_dps=unenh_pack_dps,
+            mob_hp=mob_hp,
+            mobs_in_rad=mobs_in_rad,
+            rate_c=rate_c,
+            hc_clr=hc_clr,
+            p_crit_c=p_crit_c,
+            w_aps=w_aps,
+            eff_as_c=eff_as_c,
+            cyc_blood_pct=float(cyc_row["blood_pct"]),
+            cyc_sand_pct=float(cyc_row["sand_pct"]),
+            rd_hit_post=rd_hit_post_c,
+            rd_cd_s=rd_cd_s_c,
+            rd_atk_t=rd_atk_t_c,
+        )
+        stance_charge_detail = {
+            k: st_m[k]
+            for k in (
+                "rd_charges_6s",
+                "smark_charges_6s",
+                "p_charge_ready",
+                "t_setup_cycle_s",
+                "active_spin_frac",
+                "up_stance",
+                "exp_rd_kills_per_cast",
+            )
+        }
+        stance_setup_pen_m = float(st_m["stance_setup_pen_m"])
+        stance_ms_extra = float(st_m["stance_ms_extra"])
+        extra_wave_ad_per_spin = float(st_m["extra_wave_ad_per_spin"])
+        ad_c = (cyc_row["cyc_pct"] + extra_wave_ad_per_spin) * stance_setup_pen_m / 100.0
+        spin_pen = 40.0 * (0.80 if asc_pinpoint else 1.0) * cm["ms_pen_m"] + stance_ms_extra
+        clr_channel_mana_s = cyc_row["mana"] * (w_aps * eff_as_c) * cm["cost_m"] * stance_setup_pen_m
         clr_cast_events: list[tuple[float, float]] = []
     elif clr_sk == "Charged Slash":
+        # Priority-1 `Charged_Slash.txt:50-85,435`: standalone loop (without Ready Stance) uses Base strike
+        # (`base_pct` AD and `15% more Attack Speed`, ZERO free Readied Spin / Projectiles!)
         cs_row = _lookup_level(sk_tbls["Charged Slash"], clr_lv)
-        ad_c = (cs_row["readied_spin_pct"] + cs_row["proj_pct"] * 0.5) / 100.0
-        rate_c = w_aps * 0.60 * eff_as_c
+        ad_c = cs_row["base_pct"] / 100.0
+        rate_c = w_aps * 1.15 * eff_as_c
         burgeon_c_mult = 1.0
         spin_pen = 0.0
         clr_channel_mana_s = 0.0
@@ -2261,11 +3195,25 @@ def evaluate_campaign_act(
         clr_channel_mana_s = 0.0
         clr_cast_events = [(1.0 / max(0.25, rate_c), 0.0)]
 
-    clr_inc_ele = inc_non_phys_base + (inc_chan_dmg if clr_is_chan else 0.0) + st["killed_recently_dmg"] * 0.6
-    clr_inc_phys = clr_inc_ele + inc_phys_only_base
-    clr_common = base_hit_c * ad_c * cm["more_dmg"] * burgeon_c_mult * crit_m_c
-    clr_phys_m = 1.0 + clr_inc_phys / 100.0
-    clr_ele_m = 1.0 + clr_inc_ele / 100.0
+    # Priority-1 Momentum initial 2.0m ramp (`Momentum.txt:57-62`):
+    # Compute exact spinning movement speed (m/s) before Momentum bonus so 2m travel time is deducted from the spin window!
+    body_ms_pen_pre = agg["gear_ms_pen"]
+    walk_ms_pre = (
+        (1.0 + body_ms_pen_pre / 100.0)
+        * (1.0 + (gg.get("inc_ms", 0.0) + st["inc_ms"] + st["killed_recently_ms"] * 0.7) / 100.0)
+        - 1.0
+    ) * 100.0
+    eff_ms_pre = ((1.0 + walk_ms_pre / 100.0) * (1.0 - spin_pen / 100.0) - 1.0) * 100.0
+    spin_mps_c = max(0.8, 3.7 * (1.0 + eff_ms_pre / 100.0))
+    if cm["has_momentum"] > 0.5 and clr_sk == "Cyclone":
+        # Continuous spin window: 6.0s for 1-button Cyclone, or 6.0s * active_spin_frac when stance re-enters!
+        spin_win_c = max(2.0, 6.0 * stance_charge_detail["active_spin_frac"])
+        t_2m_c = 2.0 / spin_mps_c
+        mom_c_mult = 1.0 + 0.40 * max(0.0, 1.0 - t_2m_c / spin_win_c)
+    else:
+        mom_c_mult = 1.0
+
+    clr_common = base_hit_c * ad_c * cm["more_dmg"] * mom_c_mult * burgeon_c_mult * rage_clr_m * crit_m_c
     if clr_sk == "Charged Slash":
         c_phys = clr_common * clr_phys_m * (0.25 + cm["extra_phys"] / 100.0) * cm["more_phys_dmg"]
         c_ar_dr = M.enemy_armour_reduction(float(mon_clr.armour), c_phys)
@@ -2312,26 +3260,29 @@ def evaluate_campaign_act(
     clr_phys_dps = clr_phys_hit_post * hc_clr * rate_c
 
     # Conservative Priority-1 Triggered Herald Clear Damage (0% unverified HoA credit; trigger-based HoB Blood Loss!)
-    mob_hp = float(spec["pack_mob_hp"])
-    mobs_in_rad = float(spec["pack_mobs_in_radius"])
     kills_per_s = min(3.5, clr_single_dps / max(1.0, mob_hp))
     hob_bonus_dps = 0.0
     hoa_bonus_dps = (
         0.0  # Conservative no-credit for unverified >=20% Overkill 1.2m Ignite DoT (`Herald_of_Ash.txt:51-64`)
     )
     if has_hob:
+        # Priority-1 `Herald_of_Blood.txt:81-106,395-405`: ONLY enemies killed with Blood Loss explode!
         hob_row = _lookup_level(sk_tbls["Herald of Blood"], gem_lvs["Herald of Blood"])
         c_phys_share = min(1.0, max(0.0, clr_phys_dps / max(1e-6, clr_single_dps)))
         has_bota_camp = "30726" in asc_set
-        bleed_ch_c = min(1.0, max(0.0, st.get("bleed_chance", 0.0) / 100.0))
-        bleed_dps_c = clr_phys_hit_post * 0.15 * (1.0 - (1.0 - bleed_ch_c) ** max(1.0, rate_c * 0.5))
-        blood_loss_frac_c = min(
-            1.0,
-            (bleed_dps_c / max(1e-6, clr_single_dps + bleed_dps_c)) + (0.20 * c_phys_share if has_bota_camp else 0.0),
-        )
-        hob_raw = hob_row["flat_phys_avg"] + 0.15 * blood_loss_frac_c * mob_hp
-        hob_pop = hob_raw * (1.0 - M.enemy_armour_reduction(float(mon_clr.armour), hob_raw))
-        hob_bonus_dps = hob_pop * kills_per_s * min(2.0, mobs_in_rad * 0.45)
+        bleed_ch_c = min(1.0, max(0.0, st.get("bleed_chance", 0.0) / 100.0)) if c_phys_share > 0.0 else 0.0
+        p_bleed_hit = 1.0 - (1.0 - bleed_ch_c) ** max(1.0, rate_c * 0.5) if bleed_ch_c > 0.0 else 0.0
+        p_blood_loss_kill = min(1.0, p_bleed_hit + (0.35 * c_phys_share if has_bota_camp else 0.0))
+        if p_blood_loss_kill > 0.0:
+            bleed_dps_c = clr_phys_hit_post * 0.15 * p_bleed_hit
+            blood_loss_frac_c = min(
+                1.0,
+                (bleed_dps_c / max(1e-6, clr_single_dps + bleed_dps_c))
+                + (0.20 * c_phys_share if has_bota_camp else 0.0),
+            )
+            hob_raw = hob_row["flat_phys_avg"] + 0.15 * blood_loss_frac_c * mob_hp
+            hob_pop = hob_raw * (1.0 - M.enemy_armour_reduction(float(mon_clr.armour), hob_raw))
+            hob_bonus_dps = hob_pop * kills_per_s * p_blood_loss_kill * min(2.0, mobs_in_rad * 0.45)
 
     sustained_inc_aoe_c = float(st["inc_aoe"] + cm["inc_aoe"])
     sustained_rad_mult_c = math.sqrt(max(0.2, 1.0 + sustained_inc_aoe_c / 100.0))
@@ -2345,15 +3296,24 @@ def evaluate_campaign_act(
     )
     clr_ll_s = min(max_life * 0.20, clr_phys_dps * (ll_pct / 100.0) * 0.65 * (1.0 + st["inc_life_leeched"] / 100.0))
 
-    # Pack clear events: main clear skill + Rending Dash every 5.0s + Bloodied Blade every 6.0s
+    # Pack clear events: main clear skill + Rending Dash + active mapping stance/mark ONLY when Cyclone uses them!
+    # (Standalone Charged Slash in Act 1 does NOT enter Bloodied Blade Ready Stance -> zero unused BB mana charge!)
     pack_events = list(clr_cast_events)
     if skill_cand["dash"][0] == "Rending Dash":
         rd_row = _lookup_level(sk_tbls["Rending Dash"], gem_lvs["Rending Dash"])
         rd_m = _support_multipliers(skill_cand["dash"][1], is_boss=False)["cost_m"]
         pack_events.append((max(4.5, rd_row["cooldown_s"]), rd_row["mana"] * rd_m))
-    if "Bloodied Blade" in buff_map:
+    if clr_sk == "Cyclone" and "Bloodied Blade" in buff_map:
         bb_m = _support_multipliers(buff_map["Bloodied Blade"], is_boss=False)["cost_m"]
         pack_events.append((6.0, float(E.BLOODIED_BLADE_MANA.get(gem_lvs["Bloodied Blade"], 12.0)) * bb_m))
+    if clr_sk == "Cyclone" and "Sand Scour" in buff_map:
+        ss_m = _support_multipliers(buff_map["Sand Scour"], is_boss=False)["cost_m"]
+        pack_events.append((6.0, float(E.SAND_SCOUR_MANA.get(gem_lvs["Sand Scour"], 10.0)) * ss_m))
+    if clr_sk == "Cyclone" and "Sniper's Mark" in buff_map:
+        sm_m = _support_multipliers(buff_map["Sniper's Mark"], is_boss=False)["cost_m"]
+        pack_events.append(
+            (6.0, float(_lookup_level(sk_tbls["Sniper's Mark"], gem_lvs["Sniper's Mark"])["mana"]) * sm_m)
+        )
 
     pack_tl = _simulate_usage_timeline(
         duration_s=20.0,
@@ -2367,7 +3327,7 @@ def evaluate_campaign_act(
         life_leech_per_s=clr_ll_s,
         life_flask=flasks["life"],
         life_flask_rec_mult=l_flask_mult,
-        incoming_dps=float(spec["pack_incoming_dps"]) * (1.0 - avg_mit),
+        incoming_dps=float(spec["pack_incoming_dps"]) * (1.0 - avg_mit) + bsk_clr_drain_s,
         events=pack_events,
         channel_mana_per_s=clr_channel_mana_s,
         allow_pack_flask_refill=True,
@@ -2379,6 +3339,27 @@ def evaluate_campaign_act(
             "rejected_reason": f"failed_boss_mana_cast(failed={boss_tl['failed_casts']}/{boss_tl['total_casts']},flasks={boss_tl['mana_flask_uses_spent']}/{boss_tl['mana_flask_uses_max']})",
             "objective": -1e9,
             "boss_timeline": boss_tl,
+            "boss_timeline_60s_stress": boss_tl_60s,
+            "travel_map": tmap,
+        }
+    if not boss_tl_60s["mana_ok"]:
+        return {
+            "legal": False,
+            "rejected_reason": f"failed_boss_mana_cast_60s_stress(failed={boss_tl_60s['failed_casts']}/{boss_tl_60s['total_casts']},flasks={boss_tl_60s['mana_flask_uses_spent']}/{boss_tl_60s['mana_flask_uses_max']})",
+            "objective": -1e9,
+            "boss_timeline": boss_tl,
+            "boss_timeline_60s_stress": boss_tl_60s,
+            "boss_timeline_120s_stress": boss_tl_120s,
+            "travel_map": tmap,
+        }
+    if not boss_tl_120s["mana_ok"]:
+        return {
+            "legal": False,
+            "rejected_reason": f"failed_boss_mana_cast_120s_stress(failed={boss_tl_120s['failed_casts']}/{boss_tl_120s['total_casts']},flasks={boss_tl_120s['mana_flask_uses_spent']}/{boss_tl_120s['mana_flask_uses_max']})",
+            "objective": -1e9,
+            "boss_timeline": boss_tl,
+            "boss_timeline_60s_stress": boss_tl_60s,
+            "boss_timeline_120s_stress": boss_tl_120s,
             "travel_map": tmap,
         }
     if not pack_tl["mana_ok"]:
@@ -2389,12 +3370,14 @@ def evaluate_campaign_act(
             "pack_timeline": pack_tl,
             "travel_map": tmap,
         }
-    if not boss_tl["life_ok"] or not pack_tl["life_ok"]:
+    if not boss_tl["life_ok"] or not boss_tl_60s["life_ok"] or not boss_tl_120s["life_ok"] or not pack_tl["life_ok"]:
         return {
             "legal": False,
-            "rejected_reason": f"failed_life_sustain(boss_min={boss_tl['min_life']},pack_min={pack_tl['min_life']})",
+            "rejected_reason": f"failed_life_sustain(boss25_min={boss_tl['min_life']},boss60_min={boss_tl_60s['min_life']},boss120_min={boss_tl_120s['min_life']},pack_min={pack_tl['min_life']})",
             "objective": -1e9,
             "boss_timeline": boss_tl,
+            "boss_timeline_60s_stress": boss_tl_60s,
+            "boss_timeline_120s_stress": boss_tl_120s,
             "travel_map": tmap,
         }
 
@@ -2455,7 +3438,12 @@ def evaluate_campaign_act(
         "eff_ms_pct": round(eff_ms, 1),
         "jewel_count": len(jewel_loadout),
         "boss_timeline": boss_tl,
+        "boss_timeline_60s_stress": boss_tl_60s,
+        "boss_timeline_120s_stress": boss_tl_120s,
+        "avg_rage_boss_25s": round(avg_rage_boss_25s, 2),
+        "avg_rage_clear": round(avg_rage_clr, 2),
         "pack_timeline": pack_tl,
+        "stance_charge_detail": stance_charge_detail,
         "travel_map": tmap,
         "objective": round(obj, 5),
     }
@@ -2467,6 +3455,8 @@ def _plan_monotonic_campaign_travel(
     act_skills: dict[int, dict],
     act_asc: dict[int, list[str]],
     act_jewels: dict[int, tuple[je.Jewel, ...]],
+    *,
+    early_travel_hint: dict[str, str] | None = None,
 ) -> dict[int, dict[str, str]]:
     """Solve a SINGLE monotonic 0-flip travel map across Acts 1–6 satisfying ALL 6 Acts' gear, self-equip, and gem reqs."""
     shared_travel: dict[str, str] = {}
@@ -2504,9 +3494,27 @@ def _plan_monotonic_campaign_travel(
         cur_d = cb_d + st["dex"] + gg.get("dex", 0.0) + 5.0 * sum(1 for n in tr_nodes if shared_travel.get(n) == "dex")
         cur_i = cb_i + st["int"] + gg.get("int", 0.0) + 5.0 * sum(1 for n in tr_nodes if shared_travel.get(n) == "int")
 
-        # Also look ahead to later Acts' Dex/Int needs on newly added travel nodes so Act 1-5 never locks itself out of Act 6!
         # Assign new travel nodes monotonically (NEVER altering any node already in `shared_travel`!)
-        for n in new_tr:
+        # Align surplus & matching-need nodes with `early_travel_hint` to minimize Act 6 -> Early travel flips!
+        eh = early_travel_hint or {}
+        rem_new = list(new_tr)
+        # Pass 1: honor early_travel_hint on nodes that directly help cover current Int/Dex/Str shortfalls
+        still_unassigned: list[str] = []
+        for n in rem_new:
+            h_ch = eh.get(n)
+            if h_ch == "int" and cur_i < req_i:
+                shared_travel[n] = "int"
+                cur_i += 5.0
+            elif h_ch == "dex" and cur_d < req_d:
+                shared_travel[n] = "dex"
+                cur_d += 5.0
+            elif h_ch == "str" and cur_s < req_s:
+                shared_travel[n] = "str"
+                cur_s += 5.0
+            else:
+                still_unassigned.append(n)
+        # Pass 2: cover remaining shortfalls, then honor early_travel_hint on surplus nodes!
+        for n in still_unassigned:
             if cur_i < req_i:
                 shared_travel[n] = "int"
                 cur_i += 5.0
@@ -2517,8 +3525,16 @@ def _plan_monotonic_campaign_travel(
                 shared_travel[n] = "str"
                 cur_s += 5.0
             else:
-                # Default surplus travel: alternate Dex if Dex < 70 (for Act 4-6 Sniper's Mark / 2H Swords), else Str
-                if cur_d < 70:
+                h_ch = eh.get(n)
+                if h_ch in ("str", "dex", "int"):
+                    shared_travel[n] = h_ch
+                    if h_ch == "str":
+                        cur_s += 5.0
+                    elif h_ch == "dex":
+                        cur_d += 5.0
+                    else:
+                        cur_i += 5.0
+                elif cur_d < 70:
                     shared_travel[n] = "dex"
                     cur_d += 5.0
                 else:
@@ -2604,9 +3620,463 @@ def optimize_campaign_ascendancy_order(
     return best_stages, evidence
 
 
+def _optimize_act_skill_links(
+    act_num: int,
+    base_cand: dict,
+    alloc_nodes: Sequence[str],
+    weapon_base: str,
+    gear_profile: str,
+    asc_nodes: Sequence[str],
+    *,
+    jewel_loadout: Sequence[je.Jewel] = (),
+    travel_map_override: dict[str, str] | None = None,
+    karui_lesson: str = "kaom",
+) -> tuple[dict, dict, list[dict]]:
+    """Independently optimize `main_clear` & `main_boss` support links per Act within stage Tier/Level/Mana/Spirit legality.
+
+    Directly competes `Brutality II`, `Mobility`, `Burgeon I/II`, `Close Combat I/II`, `Magnified Area I/II`,
+    `Momentum`, `Rage III`, `Efficiency I/II`, `Heft`, `Rapid Attacks I/II`, `Heavy Swing`, `Fire Attunement`,
+    and `Pure Brutality` independently so no missed link upgrade (like `Efficiency -> Brutality II` or `Mobility`)
+    is ever locked out by fixed skill packages.
+    """
+    spec = CAMPAIGN_STAGE_SPECS[act_num]
+    char_lv = int(spec["char_lv"])
+    max_tier = int(spec["max_support_tier"])
+
+    def _is_legal_cand(cand: dict) -> bool:
+        bar = _skill_cand_to_bar(cand)
+        for _, slist in bar:
+            if len(set(slist)) != len(slist):
+                return False
+            for sn in slist:
+                gm = GM.get_gem_meta(sn)
+                if gm.is_lineage or gm.tier > max_tier:
+                    return False
+        return len(GM.validate_skill_bar_legality(bar, char_lv=char_lv, max_lineage_count=1)) == 0
+
+    best_cand = {
+        "id": str(base_cand["id"]),
+        "main_boss": (base_cand["main_boss"][0], tuple(base_cand["main_boss"][1])),
+        "main_clear": (base_cand["main_clear"][0], tuple(base_cand["main_clear"][1])),
+        "dash": (base_cand["dash"][0], tuple(base_cand["dash"][1])),
+        "buffs": [(sk, tuple(sl)) for sk, sl in base_cand["buffs"]],
+    }
+    best_ev = evaluate_campaign_act(
+        act_num,
+        alloc_nodes,
+        weapon_base,
+        gear_profile,
+        best_cand,
+        asc_nodes,
+        travel_map_override=travel_map_override,
+        jewel_loadout=jewel_loadout,
+        karui_lesson=karui_lesson,
+    )
+    tested_rows: list[dict] = []
+
+    clr_pool_all = [
+        "Brutality II",
+        "Brutality I",
+        "Pure Brutality",
+        "Heavy Swing",
+        "Mobility",
+        "Magnified Area II",
+        "Magnified Area I",
+        "Momentum",
+        "Burgeon II",
+        "Burgeon I",
+        "Close Combat II",
+        "Close Combat I",
+        "Rage III",
+        "Rage II",
+        "Rage I",
+        "Efficiency II",
+        "Efficiency I",
+        "Heft",
+        "Rapid Attacks II",
+        "Rapid Attacks I",
+        "Lightning Attunement",
+        "Elemental Armament I",
+    ]
+    boss_pool_all = [
+        "Combo Finisher II",
+        "Burgeon II",
+        "Burgeon I",
+        "Close Combat II",
+        "Close Combat I",
+        "Brutality II",
+        "Brutality I",
+        "Pure Brutality",
+        "Heavy Swing",
+        "Heft",
+        "Rage III",
+        "Rage II",
+        "Rage I",
+        "Fire Attunement",
+        "Efficiency II",
+        "Efficiency I",
+        "Rapid Attacks II",
+        "Rapid Attacks I",
+        "Supercritical",
+        "Lightning Attunement",
+    ]
+    clr_pool = [s for s in clr_pool_all if (not GM.get_gem_meta(s).is_lineage) and GM.get_gem_meta(s).tier <= max_tier]
+    boss_pool = [
+        s for s in boss_pool_all if (not GM.get_gem_meta(s).is_lineage) and GM.get_gem_meta(s).tier <= max_tier
+    ]
+
+    # Coordinate-ascent 1-slot substitutions on main_clear, then main_boss (2 passes max, super fast!)
+    seen_sigs: set[tuple] = {(best_cand["main_boss"][1], best_cand["main_clear"][1])}
+    for _pass in range(2):
+        improved = False
+        # 1. Optimize main_clear slots
+        c_sk, c_sups = best_cand["main_clear"]
+        for slot_i in range(len(c_sups)):
+            for rep in clr_pool:
+                if rep in c_sups:
+                    continue
+                new_c = (*c_sups[:slot_i], rep, *c_sups[slot_i + 1 :])
+                sig = (best_cand["main_boss"][1], new_c)
+                if sig in seen_sigs:
+                    continue
+                seen_sigs.add(sig)
+                cand_try = dict(best_cand, main_clear=(c_sk, new_c), id=f"{base_cand['id']}__opt")
+                if not _is_legal_cand(cand_try):
+                    continue
+                ev_try = evaluate_campaign_act(
+                    act_num,
+                    alloc_nodes,
+                    weapon_base,
+                    gear_profile,
+                    cand_try,
+                    asc_nodes,
+                    travel_map_override=travel_map_override,
+                    jewel_loadout=jewel_loadout,
+                    karui_lesson=karui_lesson,
+                )
+                if ev_try["legal"]:
+                    tested_rows.append(
+                        {
+                            "slot": f"clear[{slot_i}]->{rep}",
+                            "main_clear": list(new_c),
+                            "main_boss": list(best_cand["main_boss"][1]),
+                            "boss_dps": ev_try["boss_dps"],
+                            "clear_dps": ev_try["clear_dps"],
+                            "eff_ms_pct": ev_try["eff_ms_pct"],
+                            "objective": ev_try["objective"],
+                        }
+                    )
+                    if (not best_ev["legal"]) or ev_try["objective"] > best_ev["objective"] + 1e-6:
+                        best_cand = cand_try
+                        best_ev = ev_try
+                        c_sups = new_c
+                        improved = True
+        # 2. Optimize main_boss slots
+        b_sk, b_sups = best_cand["main_boss"]
+        for slot_i in range(len(b_sups)):
+            for rep in boss_pool:
+                if rep in b_sups:
+                    continue
+                new_b = (*b_sups[:slot_i], rep, *b_sups[slot_i + 1 :])
+                sig = (new_b, best_cand["main_clear"][1])
+                if sig in seen_sigs:
+                    continue
+                seen_sigs.add(sig)
+                cand_try = dict(best_cand, main_boss=(b_sk, new_b), id=f"{base_cand['id']}__opt")
+                if not _is_legal_cand(cand_try):
+                    continue
+                ev_try = evaluate_campaign_act(
+                    act_num,
+                    alloc_nodes,
+                    weapon_base,
+                    gear_profile,
+                    cand_try,
+                    asc_nodes,
+                    travel_map_override=travel_map_override,
+                    jewel_loadout=jewel_loadout,
+                    karui_lesson=karui_lesson,
+                )
+                if ev_try["legal"]:
+                    tested_rows.append(
+                        {
+                            "slot": f"boss[{slot_i}]->{rep}",
+                            "main_clear": list(best_cand["main_clear"][1]),
+                            "main_boss": list(new_b),
+                            "boss_dps": ev_try["boss_dps"],
+                            "clear_dps": ev_try["clear_dps"],
+                            "eff_ms_pct": ev_try["eff_ms_pct"],
+                            "objective": ev_try["objective"],
+                        }
+                    )
+                    if (not best_ev["legal"]) or ev_try["objective"] > best_ev["objective"] + 1e-6:
+                        best_cand = cand_try
+                        best_ev = ev_try
+                        b_sups = new_b
+                        improved = True
+        if not improved:
+            break
+    if best_cand["main_boss"][1] == tuple(base_cand["main_boss"][1]) and best_cand["main_clear"][1] == tuple(
+        base_cand["main_clear"][1]
+    ):
+        best_cand["id"] = str(base_cand["id"])
+    tested_rows.sort(key=lambda r: r["objective"], reverse=True)
+    return best_cand, best_ev, tested_rows[:12]
+
+
+def _build_reverse_traced_campaign_trees(
+    early_result: dict,
+    tg: E.TreeGraph,
+    prelim_weapons: dict[int, str],
+    prelim_profiles: dict[int, str],
+    prelim_skills: dict[int, dict],
+    init_asc: dict[int, list[str]],
+    eff_karui: str,
+    *,
+    outside_detour_budget: int = 0,
+    protect_act1_nodes: set[str] | None = None,
+    protect_act2_nodes: set[str] | None = None,
+) -> dict[int, list[str]]:
+    """Reverse-trace Act 6 -> Act 5 -> Act 4 -> Act 3 -> Act 2 -> Act 1 backwards from the winning Early anchor.
+
+    1. Constructs an Act 6 (89-pt) tree anchored inside `Early` Set II (optionally swapping up to
+       `outside_detour_budget` near-root high-impact early-Act nodes refunded inside `Act 6 -> Early <= 10`).
+    2. Backtracks downward `89 -> 80 -> 70 -> 56 -> 36 -> 19` by iteratively pruning the removable connected
+       leaf or 1..4-node dead-end branch that yields the HIGHEST real `evaluate_campaign_act(act_lo)` objective
+       (preserving 100% connectivity to `DUELIST_ROOT`, 0 jewel sockets on Act 1, and strictly 0 campaign respec!).
+    """
+    from sebbuild_poe2.maa_sword import builder as B
+    from sebbuild_poe2.maa_sword import optimizer as opt
+
+    early_alloc = set(early_result["alloc_nodes"]) - {DUELIST_ROOT}
+    early_ws1 = set(early_result.get("weapon_set_1_nodes") or ()) - {DUELIST_ROOT}
+    early_ws2 = set(early_result.get("weapon_set_2_nodes") or ()) - {DUELIST_ROOT}
+
+    def _is_connected_set(nodes_s: set[str]) -> bool:
+        return opt.verify_connected(nodes_s, DUELIST_ROOT, tg.adj)
+
+    def _removable_branches(cur_s: set[str], max_branch_len: int = 4) -> list[tuple[str, ...]]:
+        """Enumerate removable single leaves AND removable dead-end stems (up to `max_branch_len`) preserving connectivity."""
+        cands: set[tuple[str, ...]] = set()
+        # Degree within `cur_s | {DUELIST_ROOT}`
+        full_s = cur_s | {DUELIST_ROOT}
+        deg = {u: sum(1 for nb in tg.adj.get(u, ()) if nb in full_s) for u in cur_s}
+        leaves = [u for u, d in deg.items() if d == 1]
+        for lf in leaves:
+            cands.add((lf,))
+            # Walk inward along degree-<=2 stem to allow pruning an entire trailing notable+travel branch cleanly
+            chain = [lf]
+            cur_u = lf
+            while len(chain) < max_branch_len:
+                nbs = [nb for nb in tg.adj.get(cur_u, ()) if nb in cur_s and nb not in chain]
+                if len(nbs) != 1:
+                    break
+                nxt_u = nbs[0]
+                if deg.get(nxt_u, 0) > 2:
+                    break
+                chain.append(nxt_u)
+                cands.add(tuple(sorted(chain, key=int)))
+                cur_u = nxt_u
+        # Also include any non-articulation single node (on cycles!) so we never get stuck when leaves are scarce
+        if len(cands) < 12:
+            for u in sorted(cur_s, key=int):
+                if (u,) not in cands and _is_connected_set(cur_s - {u}):
+                    cands.add((u,))
+        return sorted(cands, key=lambda t: (len(t), t))
+
+    def _prune_to_budget(
+        start_s: set[str],
+        target_budget: int,
+        act_eval_num: int,
+        *,
+        forbid_sockets: bool = False,
+        protect_early_shared: bool = False,
+        protect_nodes: set[str] | None = None,
+    ) -> set[str]:
+        cur_s = set(start_s)
+        spec_e = CAMPAIGN_STAGE_SPECS[act_eval_num]
+        wb_e = prelim_weapons[act_eval_num]
+        gp_e = prelim_profiles[act_eval_num]
+        sk_e = prelim_skills[act_eval_num]
+        asc_e = init_asc[int(spec_e["asc_pts"])]
+
+        # If forbid_sockets (Act 1), immediately prune any jewel socket leaves (and their dead-end stems) first!
+        while forbid_sockets:
+            sock_nodes = [n for n in cur_s if tg.eff_nodes.get(n, {}).get("isJewelSocket")]
+            if not sock_nodes:
+                break
+            removed_any = False
+            for sn in sock_nodes:
+                if _is_connected_set(cur_s - {sn}):
+                    cur_s.remove(sn)
+                    removed_any = True
+            if not removed_any:
+                # Prune a leaf branch behind the socket until socket becomes removable
+                rems = _removable_branches(cur_s, max_branch_len=5)
+                chosen = None
+                for br in rems:
+                    if set(br) & set(sock_nodes):
+                        chosen = br
+                        break
+                if chosen is None:
+                    # Pick the leaf farthest from root (longest shortest path)
+                    dist_r: dict[str, int] = {DUELIST_ROOT: 0}
+                    q_d = [DUELIST_ROOT]
+                    for u in q_d:
+                        for nb in tg.adj.get(u, ()):
+                            if nb in cur_s and nb not in dist_r:
+                                dist_r[nb] = dist_r[u] + 1
+                                q_d.append(nb)
+                    rems_s = [br for br in rems if len(cur_s) - len(br) >= target_budget]
+                    chosen = max(rems_s or rems, key=lambda br: max(dist_r.get(x, 0) for x in br))
+                cur_s -= set(chosen)
+
+        while len(cur_s) > target_budget:
+            excess = len(cur_s) - target_budget
+            rems = [br for br in _removable_branches(cur_s, max_branch_len=min(4, excess)) if len(br) <= excess]
+            if protect_nodes:
+                rems_p = [br for br in rems if not (set(br) & protect_nodes)]
+                if rems_p:
+                    rems = rems_p
+            if not rems:
+                rems = [(u,) for u in sorted(cur_s, key=int) if _is_connected_set(cur_s - {u})]
+                if protect_nodes:
+                    rems_p2 = [br for br in rems if not (set(br) & protect_nodes)]
+                    if rems_p2:
+                        rems = rems_p2
+            assert rems, f"Reverse prune stalled at {len(cur_s)}->{target_budget} for Act {act_eval_num}"
+
+            # Analytical pre-filter to top-16 cheapest-to-lose removable branches
+            scored_rems: list[tuple[float, tuple[str, ...]]] = []
+            for br in rems:
+                # Lower marginal value -> better to prune first!
+                ws2_bonus = -15.0 * sum(1 for n in br if (protect_early_shared and n in early_ws2))
+                val_br = (
+                    sum(
+                        opt._score_maa_passive_node(n, tg.eff_nodes, has_blood_magic=False)
+                        + (10.0 if (not forbid_sockets and tg.eff_nodes.get(n, {}).get("isJewelSocket")) else 0.0)
+                        for n in br
+                    )
+                    + ws2_bonus
+                ) / len(br)
+                scored_rems.append((val_br, br))
+            scored_rems.sort(key=lambda kv: (kv[0], -len(kv[1]), kv[1]))
+            top_rems = [br for _, br in scored_rems[:16]]
+
+            best_drop = top_rems[0]
+            best_sc = (-1, -1e18)
+            for br in top_rems:
+                trial = sorted(cur_s - set(br), key=int)
+                if not _is_connected_set(set(trial)):
+                    continue
+                jwls_t = B.build_campaign_jewels(act_eval_num, trial) if act_eval_num >= 2 else ()
+                ev_t = evaluate_campaign_act(
+                    act_eval_num,
+                    trial,
+                    wb_e,
+                    gp_e,
+                    sk_e,
+                    asc_e,
+                    jewel_loadout=jwls_t,
+                    karui_lesson=eff_karui,
+                )
+                if ev_t["legal"]:
+                    sc_t = (1, ev_t["objective"])
+                else:
+                    # Prefer keeping higher-value remaining nodes when early attributes aren't settled yet
+                    sc_t = (
+                        0,
+                        sum(opt._score_maa_passive_node(n, tg.eff_nodes, has_blood_magic=False) for n in trial),
+                    )
+                if sc_t > best_sc:
+                    best_sc = sc_t
+                    best_drop = br
+            cur_s -= set(best_drop)
+        return cur_s
+
+    # Step 1: Start from full Early Set II (protecting early_shared over early_ws2!) and prune to Act 6 (89 pts)
+    act6_budget = int(CAMPAIGN_STAGE_SPECS[6]["passive_budget"])
+    _prot_top = protect_act2_nodes if protect_act2_nodes else protect_act1_nodes
+    eff_prot = (_prot_top & early_alloc) if _prot_top else None
+    act6_set = _prune_to_budget(
+        early_alloc, act6_budget, 6, forbid_sockets=False, protect_early_shared=True, protect_nodes=eff_prot
+    )
+
+    # Optional early-act high-impact detour budget (e.g. up to 4 near-root nodes outside Early, refunded cleanly in Act 6 -> Early <= 10!)
+    if outside_detour_budget > 0:
+        # Discover high-value near-root notables (distance <= 6 from root) outside `act6_set` & `early_ws1`
+        dist_root: dict[str, int] = {DUELIST_ROOT: 0}
+        parent_r: dict[str, str | None] = {DUELIST_ROOT: None}
+        q_r = [DUELIST_ROOT]
+        for u in q_r:
+            if dist_root[u] >= 6:
+                continue
+            for nb in sorted(tg.adj.get(u, ()), key=int):
+                if nb in dist_root or nb == DUELIST_ROOT or nb in early_ws1:
+                    continue
+                en = tg.eff_nodes.get(nb, {})
+                if en.get("ascendancyId") or en.get("isKeystone") or en.get("isJewelSocket"):
+                    continue
+                dist_root[nb] = dist_root[u] + 1
+                parent_r[nb] = u
+                q_r.append(nb)
+        # Try adding 1..2 high-value near-root notable branches if they improve Act 1/2/3 combined without exceeding detour budget!
+        detour_cands: list[tuple[float, list[str]]] = []
+        for nid, d_n in dist_root.items():
+            if nid in act6_set or d_n == 0:
+                continue
+            if not tg.eff_nodes.get(nid, {}).get("isNotable"):
+                continue
+            path_d: list[str] = []
+            x: str | None = nid
+            while x is not None and x not in act6_set and x != DUELIST_ROOT:
+                path_d.append(x)
+                x = parent_r[x]
+            if path_d and len(path_d) <= outside_detour_budget:
+                sc_d = sum(opt._score_maa_passive_node(p, tg.eff_nodes, has_blood_magic=False) for p in path_d) / len(
+                    path_d
+                )
+                detour_cands.append((sc_d, sorted(path_d, key=int)))
+        detour_cands.sort(key=lambda kv: -kv[0])
+        outside_used = len(act6_set - early_alloc)
+        for _, path_d in detour_cands[:6]:
+            add_s = set(path_d) - act6_set
+            if not add_s or outside_used + len(add_s) > outside_detour_budget:
+                continue
+            # Only add if connected to act6_set
+            if not _is_connected_set(act6_set | add_s):
+                continue
+            act6_set = _prune_to_budget(
+                act6_set | add_s, act6_budget, 6, forbid_sockets=False, protect_early_shared=True
+            )
+            outside_used = len(act6_set - early_alloc)
+
+    # Step 2: Backtrack strictly nested Act 6 (89) -> Act 5 (80) -> Act 4 (70) -> Act 3 (56) -> Act 2 (36) -> Act 1 (19)!
+    trees: dict[int, list[str]] = {6: sorted(act6_set, key=int)}
+    cur_back = set(act6_set)
+    prot_a1 = (protect_act1_nodes & act6_set) if protect_act1_nodes else None
+    prot_a2 = (protect_act2_nodes & act6_set) if protect_act2_nodes else prot_a1
+    for act_lo in (5, 4, 3, 2, 1):
+        b_lo = int(CAMPAIGN_STAGE_SPECS[act_lo]["passive_budget"])
+        prot_now = prot_a1 if act_lo == 1 else prot_a2
+        cur_back = _prune_to_budget(
+            cur_back,
+            b_lo,
+            act_lo,
+            forbid_sockets=(act_lo == 1),
+            protect_early_shared=False,
+            protect_nodes=prot_now,
+        )
+        trees[act_lo] = sorted(cur_back, key=int)
+    return trees
+
+
 def optimize_campaign_acts_1_to_6(
     early_result: dict,
     tg: E.TreeGraph,
+    *,
+    prior_campaign_acts: dict | None = None,
+    all_endgame_results: dict | None = None,
+    only_path_trees: tuple[str, dict[int, list[str]]] | None = None,
 ) -> dict:
     """Individually optimize Acts 1–6 forward under real gear, gem reqs, datamined skills, and finite flasks.
 
@@ -2871,46 +4341,585 @@ def optimize_campaign_acts_1_to_6(
             ),
         }
 
-    # 3. Optimize Ascendancy Unlock Order on real grown Act 2–6 trees!
-    asc_stages_by_pts, asc_order_evidence = optimize_campaign_ascendancy_order(
-        early_asc, act_trees, prelim_weapons, prelim_profiles, prelim_skills, karui_lesson=eff_karui
-    )
+    forward_trees = {k: list(v) for k, v in act_trees.items()}
 
-    # 4. Joint Gear (Weapon x Non-Weapon Profile) x Skill Bar selection per Act on REAL grown trees + winning Ascendancy!
-    final_weapons: dict[int, str] = {}
-    final_profiles: dict[int, str] = {}
-    final_skills: dict[int, dict] = {}
-    final_items: dict[int, tuple[IB.LiteralItem, ...]] = {}
-    final_jewels: dict[int, tuple[je.Jewel, ...]] = {}
-    final_asc: dict[int, list[str]] = {}
+    # 2b. Compete Reverse-Traced Backtracking (Early -> Act 6 -> Act 1, with & without early-Act detour budget)
+    #     against Forward Growth AND Prior Committed Campaign Trees under IDENTICAL corrected mechanics!
+    candidate_tree_paths: list[tuple[str, dict[int, list[str]]]] = [
+        ("forward_greedy", forward_trees),
+        (
+            "reverse_spine",
+            _build_reverse_traced_campaign_trees(
+                early_result,
+                tg,
+                prelim_weapons,
+                prelim_profiles,
+                prelim_skills,
+                init_asc,
+                eff_karui,
+                outside_detour_budget=0,
+            ),
+        ),
+        (
+            "reverse_hybrid_a1_anchored",
+            _build_reverse_traced_campaign_trees(
+                early_result,
+                tg,
+                prelim_weapons,
+                prelim_profiles,
+                prelim_skills,
+                init_asc,
+                eff_karui,
+                outside_detour_budget=0,
+                protect_act1_nodes=set(forward_trees[1]),
+            ),
+        ),
+        (
+            "reverse_hybrid_a1_a2_anchored",
+            _build_reverse_traced_campaign_trees(
+                early_result,
+                tg,
+                prelim_weapons,
+                prelim_profiles,
+                prelim_skills,
+                init_asc,
+                eff_karui,
+                outside_detour_budget=0,
+                protect_act1_nodes=set(forward_trees[1]),
+                protect_act2_nodes=set(forward_trees[2]),
+            ),
+        ),
+        (
+            "reverse_detour_4pt",
+            _build_reverse_traced_campaign_trees(
+                early_result,
+                tg,
+                prelim_weapons,
+                prelim_profiles,
+                prelim_skills,
+                init_asc,
+                eff_karui,
+                outside_detour_budget=4,
+            ),
+        ),
+    ]
+    if isinstance(prior_campaign_acts, dict):
+        prior_trees_c: dict[int, list[str]] = {}
+        for act_i in range(1, 7):
+            pa = prior_campaign_acts.get(f"act_{act_i}")
+            if isinstance(pa, dict) and pa.get("alloc_nodes"):
+                prior_trees_c[act_i] = sorted({str(n) for n in pa["alloc_nodes"]}, key=int)
+        if len(prior_trees_c) == 6:
+            candidate_tree_paths.append(("prior_d29df5a", prior_trees_c))
+    if only_path_trees is not None:
+        candidate_tree_paths = [
+            (
+                str(only_path_trees[0]),
+                {int(k): sorted({str(n) for n in v}, key=int) for k, v in only_path_trees[1].items()},
+            )
+        ]
+
+    # Pre-compute endgame XML travel-planning inputs (Stage 7 Early, plus Stages 8-10 Mid/Late/Chase when provided)
+    # so every candidate campaign path is ranked on the EXACT 10-stage joint settled travel map used by builder.py!
+    _end_plan_rows: list[tuple[int, list[str], int, int, int, float, float, float]] = []
+    _end_ws_splits: dict[int, tuple[Sequence[str], Sequence[str]]] = {}
+    _end_j_extras: dict[int, tuple[Sequence[je.Jewel] | None, Iterable[str] | None, str | None]] = {}
+    _end_tiers_to_plan: list[tuple[int, str, str, dict]] = [(7, "early", "Early", early_result)]
+    if isinstance(all_endgame_results, dict):
+        for s_i, tk, t_lbl in ((8, "mid", "Mid"), (9, "late", "Late"), (10, "chase", "Chase")):
+            if isinstance(all_endgame_results.get(tk), dict):
+                _end_tiers_to_plan.append((s_i, tk, t_lbl, all_endgame_results[tk]))
+    _early_j_load: list[je.Jewel] = []
+    _early_j_disc: set[str] = set()
+    for s_i, tk, t_lbl, raw_e in _end_tiers_to_plan:
+        an_e = str(raw_e.get("anoint_name") or "")
+        its_e = B._rebuild_tier_items_from_raw(tk, raw_e, anoint_name=an_e)
+        asc_e = list(raw_e.get("asc_nodes") or ())
+        w_red_e = 50.0 if ("1718" in asc_e) else (20.0 if ("50042" in asc_e) else 0.0)
+        agg_e = IB.aggregate_gear(list(its_e), giants_blood=False, weapon_attr_red_pct=w_red_e)
+        g_e = agg_e["global"]
+        sbar_e = B.stage_skill_bar(s_i, raw_e)
+        gs_e, gd_e, gi_e = B.calc_global_support_reqs(sbar_e)
+        ps_e, pd_e, pi_e = B.calc_per_skill_support_reqs(sbar_e, M.TIER_LEVELS[t_lbl], s_i)
+        raw_a_e = raw_e.get("attributes") or {}
+        _end_plan_rows.append(
+            (
+                s_i,
+                list(raw_e["alloc_nodes"]),
+                max(int(agg_e["req_str"]), gs_e, ps_e, int(raw_a_e.get("req_str", 0))),
+                max(int(agg_e["req_dex"]), gd_e, pd_e, int(raw_a_e.get("req_dex", 0))),
+                max(int(agg_e["req_int"]), gi_e, pi_e, int(raw_a_e.get("req_int", 0))),
+                float(g_e.get("str", 0.0)),
+                float(g_e.get("dex", 0.0)),
+                float(g_e.get("int", 0.0)),
+            )
+        )
+        _end_ws_splits[s_i] = (
+            list(raw_e.get("weapon_set_1_nodes") or ()),
+            list(raw_e.get("weapon_set_2_nodes") or ()),
+        )
+        jl_e, jd_e = B._deserialize_stage_jewels(raw_e)
+        an_e_j = B._saved_stage_anoint(raw_e, jl_e)
+        _end_j_extras[s_i] = (jl_e or None, jd_e or None, an_e_j or None)
+        if s_i == 7:
+            _early_j_load, _early_j_disc = jl_e, jd_e
+
+    def _settle_joint_campaign_travel(
+        trees_c: dict[int, list[str]],
+        items_c: dict[int, tuple[IB.LiteralItem, ...]],
+        skills_c: dict[int, dict],
+        asc_c: dict[int, list[str]],
+        jewels_c: dict[int, tuple[je.Jewel, ...]],
+    ) -> tuple[dict[int, dict[str, str]], dict[int, list[str]], dict[int, list[str]], dict[str, str]]:
+        """Run the EXACT joint 1..10 (or 1..7) travel & WS planner used by builder.py XML export."""
+        ws1_s, ws2_s = B._plan_campaign_weapon_sets(
+            trees_c,
+            list(early_result["alloc_nodes"]),
+            list(early_result.get("weapon_set_1_nodes") or ()),
+            list(early_result.get("weapon_set_2_nodes") or ()),
+            tg,
+        )
+        ws_splits_j: dict[int, tuple[Sequence[str], Sequence[str]]] = {1: ((), ())}
+        for sc_i in range(2, 7):
+            ws_splits_j[sc_i] = (ws1_s[sc_i], ws2_s[sc_i])
+        ws_splits_j.update(_end_ws_splits)
+        j_extras_j: dict[int, tuple[Sequence[je.Jewel] | None, Iterable[str] | None, str | None]] = {
+            sc_i: (jewels_c[sc_i] or None, None, None) for sc_i in range(1, 7)
+        }
+        j_extras_j.update(_end_j_extras)
+        plan_rows_j: list[tuple[int, list[str], int, int, int, float, float, float]] = []
+        for sc_i in range(1, 7):
+            clv_j = int(CAMPAIGN_STAGE_SPECS[sc_i]["char_lv"])
+            w_red_j = 50.0 if ("1718" in asc_c[sc_i]) else (20.0 if ("50042" in asc_c[sc_i]) else 0.0)
+            agg_j = IB.aggregate_gear(list(items_c[sc_i]), giants_blood=False, weapon_attr_red_pct=w_red_j)
+            gg_j = agg_j["global"]
+            sk_s_j = skills_c[sc_i]
+            sbar_j = B.stage_skill_bar(sc_i, None, campaign_stage={"skill_setup": sk_s_j})
+            gs_j, gd_j, gi_j = B.calc_global_support_reqs(sbar_j)
+            ps_j, pd_j, pi_j = B.calc_per_skill_support_reqs(sbar_j, clv_j, sc_i)
+            plan_rows_j.append(
+                (
+                    sc_i,
+                    trees_c[sc_i],
+                    max(int(agg_j["req_str"]), gs_j, ps_j),
+                    max(int(agg_j["req_dex"]), gd_j, pd_j),
+                    max(int(agg_j["req_int"]), gi_j, pi_j),
+                    float(gg_j.get("str", 0.0)),
+                    float(gg_j.get("dex", 0.0)),
+                    float(gg_j.get("int", 0.0)),
+                )
+            )
+        plan_rows_j.extend(_end_plan_rows)
+        t_by_s = B.plan_per_stage_travel_maps(
+            plan_rows_j,
+            stage_ws_splits=ws_splits_j,
+            stage_jewel_extras=j_extras_j,
+        )
+        tmaps_c = {sc_i: {n: t_by_s[sc_i][n] for n in t_by_s[sc_i] if n in set(trees_c[sc_i])} for sc_i in range(1, 7)}
+        return tmaps_c, ws1_s, ws2_s, dict(t_by_s[7])
+
+    def _evaluate_full_6act_path(path_id: str, trees_cand: dict[int, list[str]]) -> dict:
+        # Verify strict nested 0-respec, Act 1 = 0 sockets, connectivity, and Act 6 -> Early node removals <= 8
+        for a_i in range(1, 7):
+            if len(trees_cand[a_i]) != int(CAMPAIGN_STAGE_SPECS[a_i]["passive_budget"]):
+                return {"path_id": path_id, "legal": False, "rejected_reason": f"act{a_i}_budget_mismatch"}
+            if not opt.verify_connected(trees_cand[a_i], DUELIST_ROOT, tg.adj):
+                return {"path_id": path_id, "legal": False, "rejected_reason": f"act{a_i}_disconnected"}
+            if a_i == 1 and any(tg.eff_nodes.get(n, {}).get("isJewelSocket") for n in trees_cand[1]):
+                return {"path_id": path_id, "legal": False, "rejected_reason": "act1_has_socket"}
+            if a_i > 1 and not (set(trees_cand[a_i - 1]) <= set(trees_cand[a_i])):
+                return {"path_id": path_id, "legal": False, "rejected_reason": f"act{a_i - 1}_to_act{a_i}_non_nested"}
+        rep6_comp = M.measure_stage_respec(trees_cand[6], early_complete)
+        rep6_s2 = M.measure_stage_respec(trees_cand[6], early_set2_full)
+        if rep6_comp.removed_count > 6 or rep6_s2.removed_count > 8:
+            return {
+                "path_id": path_id,
+                "legal": False,
+                "rejected_reason": f"act6_to_early_removals_too_high(comp={rep6_comp.removed_count},s2={rep6_s2.removed_count})",
+            }
+
+        try:
+            asc_st_p, asc_ev_p = optimize_campaign_ascendancy_order(
+                early_asc, trees_cand, prelim_weapons, prelim_profiles, prelim_skills, karui_lesson=eff_karui
+            )
+        except (AssertionError, ValueError) as exc_a:
+            return {"path_id": path_id, "legal": False, "rejected_reason": f"asc_order_fail:{exc_a}"}
+
+        p_weapons: dict[int, str] = {}
+        p_profiles: dict[int, str] = {}
+        p_skills: dict[int, dict] = {}
+        p_items: dict[int, tuple[IB.LiteralItem, ...]] = {}
+        p_jewels: dict[int, tuple[je.Jewel, ...]] = {}
+        p_asc: dict[int, list[str]] = {}
+        p_link_notes: dict[int, list[dict]] = {}
+
+        for act_i in range(1, 7):
+            spec = CAMPAIGN_STAGE_SPECS[act_i]
+            asc_now = asc_st_p[int(spec["asc_pts"])]
+            jwls_now = B.build_campaign_jewels(act_i, trees_cand[act_i])
+            p_asc[act_i] = asc_now
+            p_jewels[act_i] = jwls_now
+
+            # Joint screen across ALL legal weapons x gear profiles x skill packages, then independent link optimization on top-2!
+            ranked_combos: list[tuple[float, str, str, dict]] = []
+            for wb in spec["weapon_candidates"]:
+                for gp in spec["gear_profiles"]:
+                    for skc in _campaign_skill_candidates(act_i):
+                        ev = evaluate_campaign_act(
+                            act_i,
+                            trees_cand[act_i],
+                            wb,
+                            gp,
+                            skc,
+                            asc_now,
+                            jewel_loadout=jwls_now,
+                            karui_lesson=eff_karui,
+                        )
+                        if ev["legal"]:
+                            ranked_combos.append((ev["objective"], wb, gp, skc))
+            if not ranked_combos:
+                return {"path_id": path_id, "legal": False, "rejected_reason": f"act{act_i}_no_legal_combo"}
+            ranked_combos.sort(key=lambda x: -x[0])
+            # Independently optimize support links on top-3 distinct (weapon, profile, skill_id) seeds!
+            best_opt_tuple: tuple[float, str, str, dict, list[dict]] | None = None
+            for _, wb_c, gp_c, sk_c in ranked_combos[:3]:
+                opt_sk, opt_ev, link_rows = _optimize_act_skill_links(
+                    act_i,
+                    sk_c,
+                    trees_cand[act_i],
+                    wb_c,
+                    gp_c,
+                    asc_now,
+                    jewel_loadout=jwls_now,
+                    karui_lesson=eff_karui,
+                )
+                if opt_ev["legal"] and (best_opt_tuple is None or opt_ev["objective"] > best_opt_tuple[0]):
+                    best_opt_tuple = (opt_ev["objective"], wb_c, gp_c, opt_sk, link_rows)
+            assert best_opt_tuple is not None
+            _, best_w, best_gp, best_sk, best_lrows = best_opt_tuple
+            p_weapons[act_i] = best_w
+            p_profiles[act_i] = best_gp
+            p_skills[act_i] = best_sk
+            p_items[act_i] = build_campaign_gear_set(act_i, best_w, best_gp)
+            p_link_notes[act_i] = best_lrows
+
+        try:
+            p_tmaps, p_ws1, p_ws2, early_tmap_settled = _settle_joint_campaign_travel(
+                trees_cand, p_items, p_skills, p_asc, p_jewels
+            )
+        except (AssertionError, ValueError) as exc_tr:
+            return {"path_id": path_id, "legal": False, "rejected_reason": f"joint_travel_fail:{exc_tr}"}
+
+        # Re-check independent support link upgrades AND compete ALL distinct buff/stance seeds
+        # AFTER link optimization on the EXACT settled 10-stage XML travel maps!
+        links_changed = False
+        for act_i in range(1, 7):
+            best_sk_s = p_skills[act_i]
+            best_ev_s = evaluate_campaign_act(
+                act_i,
+                trees_cand[act_i],
+                p_weapons[act_i],
+                p_profiles[act_i],
+                best_sk_s,
+                p_asc[act_i],
+                travel_map_override=p_tmaps[act_i],
+                jewel_loadout=p_jewels[act_i],
+                karui_lesson=eff_karui,
+            )
+            best_lr_s = p_link_notes[act_i]
+            seen_buff_sigs: set[tuple] = set()
+            seed_pool = [p_skills[act_i]]
+            for skc_b in _campaign_skill_candidates(act_i):
+                bsig = (
+                    skc_b["main_boss"][0],
+                    skc_b["main_clear"][0],
+                    tuple((b[0], tuple(b[1])) for b in skc_b["buffs"]),
+                )
+                if bsig not in seen_buff_sigs:
+                    seen_buff_sigs.add(bsig)
+                    seed_pool.append(skc_b)
+            for sk_seed in seed_pool:
+                opt_sk2, opt_ev2, link_rows2 = _optimize_act_skill_links(
+                    act_i,
+                    sk_seed,
+                    trees_cand[act_i],
+                    p_weapons[act_i],
+                    p_profiles[act_i],
+                    p_asc[act_i],
+                    travel_map_override=p_tmaps[act_i],
+                    jewel_loadout=p_jewels[act_i],
+                    karui_lesson=eff_karui,
+                )
+                if opt_ev2["legal"] and (
+                    (not best_ev_s.get("legal")) or float(opt_ev2["objective"]) > float(best_ev_s["objective"]) + 1e-6
+                ):
+                    best_sk_s = opt_sk2
+                    best_ev_s = opt_ev2
+                    best_lr_s = link_rows2
+            if best_sk_s != p_skills[act_i]:
+                p_skills[act_i] = best_sk_s
+                p_link_notes[act_i] = best_lr_s
+                links_changed = True
+        if links_changed:
+            try:
+                p_tmaps, p_ws1, p_ws2, early_tmap_settled = _settle_joint_campaign_travel(
+                    trees_cand, p_items, p_skills, p_asc, p_jewels
+                )
+            except (AssertionError, ValueError) as exc_tr2:
+                return {"path_id": path_id, "legal": False, "rejected_reason": f"joint_travel_resettled_fail:{exc_tr2}"}
+
+        per_act_summary: dict[str, dict] = {}
+        tot_obj = 0.0
+        for act_i in range(1, 7):
+            if act_i > 1:
+                rep_t = M.measure_stage_respec(
+                    trees_cand[act_i - 1],
+                    trees_cand[act_i],
+                    prev_travel=p_tmaps[act_i - 1],
+                    next_travel=p_tmaps[act_i],
+                )
+                if rep_t.respec_points != 0:
+                    return {
+                        "path_id": path_id,
+                        "legal": False,
+                        "rejected_reason": f"act{act_i - 1}_to_{act_i}_travel_flip",
+                    }
+            ev_f = evaluate_campaign_act(
+                act_i,
+                trees_cand[act_i],
+                p_weapons[act_i],
+                p_profiles[act_i],
+                p_skills[act_i],
+                p_asc[act_i],
+                travel_map_override=p_tmaps[act_i],
+                jewel_loadout=p_jewels[act_i],
+                karui_lesson=eff_karui,
+            )
+            if not ev_f["legal"]:
+                return {
+                    "path_id": path_id,
+                    "legal": False,
+                    "rejected_reason": f"act{act_i}_replay_fail:{ev_f['rejected_reason']}",
+                }
+            tot_obj += float(ev_f["objective"])
+            # Count notables gained in this Act (diagnoses empty-travel Acts like old Act 5!)
+            prev_n = set(trees_cand[act_i - 1]) if act_i > 1 else set()
+            added_n = set(trees_cand[act_i]) - prev_n
+            added_notables = [
+                tg.eff_nodes[n].get("name", n)
+                for n in sorted(added_n, key=int)
+                if tg.eff_nodes.get(n, {}).get("isNotable")
+            ]
+            per_act_summary[f"act_{act_i}"] = {
+                "weapon": p_weapons[act_i],
+                "profile": p_profiles[act_i],
+                "skill_id": p_skills[act_i]["id"],
+                "main_boss": f"{p_skills[act_i]['main_boss'][0]} ({', '.join(p_skills[act_i]['main_boss'][1])})",
+                "main_clear": f"{p_skills[act_i]['main_clear'][0]} ({', '.join(p_skills[act_i]['main_clear'][1])})",
+                "boss_dps": ev_f["boss_dps"],
+                "clear_dps": ev_f["clear_dps"],
+                "life": ev_f["life"],
+                "eff_ms_pct": ev_f["eff_ms_pct"],
+                "objective": ev_f["objective"],
+                "added_notables": added_notables,
+            }
+        # Measure EXACT complete Act 6 -> Early respec (incl. WS1/WS2/disc, settled travel flips & WS reassignments!)
+        rep6_full = B.measure_complete_stage_respec(
+            trees_cand[6],
+            list(early_result["alloc_nodes"]),
+            prev_ws1=p_ws1[6],
+            next_ws1=list(early_result.get("weapon_set_1_nodes") or ()),
+            prev_disc=(),
+            next_disc=list(_early_j_disc or ()),
+            prev_asc=p_asc[6],
+            next_asc=early_asc,
+            prev_travel=p_tmaps[6],
+            next_travel=early_tmap_settled,
+        )
+        # Count WS bucket reassignments (shared <-> ws1/ws2) on retained nodes
+        w1_6, w2_6 = set(p_ws1[6]), set(p_ws2[6])
+        w1_e, w2_e = (
+            set(early_result.get("weapon_set_1_nodes") or ()),
+            set(early_result.get("weapon_set_2_nodes") or ()),
+        )
+        bk_6 = {
+            n: ("ws1" if n in w1_6 else ("ws2" if n in w2_6 else "shared"))
+            for n in (set(trees_cand[6]) | w1_6) - {DUELIST_ROOT}
+        }
+        bk_e = {
+            n: ("ws1" if n in w1_e else ("ws2" if n in w2_e else "shared"))
+            for n in (set(early_result["alloc_nodes"]) | w1_e | set(_early_j_disc or ())) - {DUELIST_ROOT}
+        }
+        ws_mv_6e = sum(1 for n in (set(bk_6) & set(bk_e)) if bk_6[n] != bk_e[n])
+        combined_6e = int(rep6_full.respec_points) + ws_mv_6e
+        if rep6_full.respec_points > 10:
+            return {
+                "path_id": path_id,
+                "legal": False,
+                "rejected_reason": f"act6_to_early_complete_respec_exceeds_10({rep6_full.respec_points})",
+                "mean_objective": round(tot_obj / 6.0, 5),
+                "act6_to_early_respec_actual": int(rep6_full.respec_points),
+                "act6_to_early_ws_moves": ws_mv_6e,
+                "act6_to_early_combined": combined_6e,
+                "per_act": per_act_summary,
+            }
+        return {
+            "path_id": path_id,
+            "legal": True,
+            "rejected_reason": "",
+            "mean_objective": round(tot_obj / 6.0, 5),
+            "act6_to_early_respec_est": int(rep6_full.respec_points),
+            "act6_to_early_respec_actual": int(rep6_full.respec_points),
+            "act6_to_early_ws_moves": ws_mv_6e,
+            "act6_to_early_combined": combined_6e,
+            "per_act": per_act_summary,
+            "trees": trees_cand,
+            "asc_stages": asc_st_p,
+            "asc_order_evidence": asc_ev_p,
+            "weapons": p_weapons,
+            "profiles": p_profiles,
+            "skills": p_skills,
+            "items": p_items,
+            "jewels": p_jewels,
+            "asc": p_asc,
+            "tmaps": p_tmaps,
+            "link_notes": p_link_notes,
+        }
+
+    path_evals: list[dict] = [_evaluate_full_6act_path(pid, tc) for pid, tc in candidate_tree_paths]
+    legal_paths = [pe for pe in path_evals if pe["legal"]]
+    assert legal_paths, (
+        f"All campaign tree paths failed legality: {[(p['path_id'], p['rejected_reason']) for p in path_evals]}"
+    )
+    legal_paths.sort(key=lambda p: p["mean_objective"], reverse=True)
+    win_path = legal_paths[0]
+
+    # Post-path nested 1-for-1 passive swap polish (`pathcheck.py` logic):
+    # Test swapping non-travel nodes between consecutive nested Acts (6..1) while preserving connectivity,
+    # 0 respec, Act 1 = 0 sockets, Act 6 attribute hygiene, and defensive floors (`phys_mh`, `ele_mh`).
+    pol_trees = {i: list(win_path["trees"][i]) for i in range(1, 7)}
+    nodes_pol: dict[int, set[str]] = {0: set()}
+    for i in range(1, 7):
+        nodes_pol[i] = set(pol_trees[i])
+    nodes_pol[7] = set(early_result["alloc_nodes"]) - set(early_result.get("weapon_set_2_nodes") or ()) - {DUELIST_ROOT}
+    tr_pol = dict(win_path["tmaps"][6])
+    for n_et, v_et in (early_result.get("travel_allocs") or {}).items():
+        tr_pol.setdefault(n_et, v_et)
+    any_pol_swap = False
+    for _pol_pass in range(4):
+        pass_improved = False
+        for act_i in range(6, 0, -1):
+            base_set = set(nodes_pol[act_i])
+            base_ev = evaluate_campaign_act(
+                act_i,
+                sorted(base_set, key=int),
+                win_path["weapons"][act_i],
+                win_path["profiles"][act_i],
+                win_path["skills"][act_i],
+                win_path["asc"][act_i],
+                travel_map_override={n: tr_pol[n] for n in base_set if n in tr_pol},
+                jewel_loadout=B.build_campaign_jewels(act_i, sorted(base_set, key=int)),
+                karui_lesson=eff_karui,
+            )
+            if not base_ev["legal"]:
+                continue
+            best_ev_p = base_ev
+            best_swap: tuple[str, str] | None = None
+            for drop in sorted(base_set - nodes_pol[act_i - 1], key=int):
+                if drop in tr_pol:
+                    continue
+                rem_s = base_set - {drop}
+                if not opt.verify_connected(rem_s, DUELIST_ROOT, tg.adj):
+                    continue
+                for add in sorted(nodes_pol[act_i + 1] - base_set, key=int):
+                    if add in tr_pol or not (set(tg.adj.get(add, ())) & (rem_s | {DUELIST_ROOT})):
+                        continue
+                    if act_i == 1 and tg.eff_nodes.get(add, {}).get("isJewelSocket"):
+                        continue
+                    cand_s = rem_s | {add}
+                    if (
+                        act_i == 6
+                        and not opt.audit_attribute_node_hygiene(
+                            cand_s, tg.adj, tg.eff_nodes, root=DUELIST_ROOT
+                        ).is_clean
+                    ):
+                        continue
+                    cand_l = sorted(cand_s, key=int)
+                    ev_p = evaluate_campaign_act(
+                        act_i,
+                        cand_l,
+                        win_path["weapons"][act_i],
+                        win_path["profiles"][act_i],
+                        win_path["skills"][act_i],
+                        win_path["asc"][act_i],
+                        travel_map_override={n: tr_pol[n] for n in cand_l if n in tr_pol},
+                        jewel_loadout=B.build_campaign_jewels(act_i, cand_l),
+                        karui_lesson=eff_karui,
+                    )
+                    if (
+                        ev_p["legal"]
+                        and float(ev_p["objective"]) > float(best_ev_p["objective"]) + 1e-6
+                        and float(ev_p["phys_mh"]) >= float(base_ev["phys_mh"])
+                        and float(ev_p["ele_mh"]) >= float(base_ev["ele_mh"])
+                    ):
+                        best_ev_p = ev_p
+                        best_swap = (drop, add)
+            if best_swap is not None:
+                drop_n, add_n = best_swap
+                nodes_pol[act_i] = base_set - {drop_n} | {add_n}
+                pol_trees[act_i] = sorted(nodes_pol[act_i], key=int)
+                any_pol_swap = True
+                pass_improved = True
+        if not pass_improved:
+            break
+    if any_pol_swap:
+        pol_eval = _evaluate_full_6act_path(win_path["path_id"], pol_trees)
+        if pol_eval["legal"] and float(pol_eval["mean_objective"]) >= float(win_path["mean_objective"]):
+            for idx_pe, pe_old in enumerate(path_evals):
+                if pe_old["path_id"] == win_path["path_id"]:
+                    path_evals[idx_pe] = pol_eval
+                    break
+            win_path = pol_eval
+
+    act_trees = win_path["trees"]
+    asc_stages_by_pts = win_path["asc_stages"]
+    asc_order_evidence = win_path["asc_order_evidence"]
+    final_weapons = win_path["weapons"]
+    final_profiles = win_path["profiles"]
+    final_skills = win_path["skills"]
+    final_items = win_path["items"]
+    final_jewels = win_path["jewels"]
+    final_asc = win_path["asc"]
+    monotonic_tmaps = win_path["tmaps"]
+    final_link_notes = win_path["link_notes"]
 
     for act_i in range(1, 7):
-        spec = CAMPAIGN_STAGE_SPECS[act_i]
-        asc_now = asc_stages_by_pts[int(spec["asc_pts"])]
-        jwls_now = B.build_campaign_jewels(act_i, act_trees[act_i])
-        final_asc[act_i] = asc_now
-        final_jewels[act_i] = jwls_now
+        socks_now = [n for n in act_trees[act_i] if tg.eff_nodes.get(n, {}).get("isJewelSocket")]
+        act_jewel_evidence[act_i] = {
+            "allocated_sockets": socks_now,
+            "jewel_count": len(socks_now),
+            "note": (
+                "Act 1 strictly 0 jewel sockets (roll_policy)."
+                if act_i == 1
+                else f"Evaluated real 1-mod StandardRareJewel (`build_campaign_jewels`) vs passives; allocated {len(socks_now)} socket(s)."
+            ),
+        }
 
-        best_joint: tuple[str, str, dict] | None = None
-        best_joint_sc = -1e18
-        for wb in spec["weapon_candidates"]:
-            for gp in spec["gear_profiles"]:
-                for skc in _campaign_skill_candidates(act_i):
-                    ev = evaluate_campaign_act(
-                        act_i, act_trees[act_i], wb, gp, skc, asc_now, jewel_loadout=jwls_now, karui_lesson=eff_karui
-                    )
-                    if ev["legal"] and ev["objective"] > best_joint_sc:
-                        best_joint_sc = ev["objective"]
-                        best_joint = (wb, gp, skc)
-        assert best_joint is not None, f"Act {act_i} joint gear x skill selection had 0 legal combinations!"
-        best_w, best_gp, best_sk = best_joint
-        final_weapons[act_i] = best_w
-        final_profiles[act_i] = best_gp
-        final_skills[act_i] = best_sk
-        final_items[act_i] = build_campaign_gear_set(act_i, best_w, best_gp)
-
-    # 5. Solve SINGLE Monotonic 0-Flip Campaign Travel Map across Acts 1–6 AND Authoritatively Re-Evaluate ALL 6 Acts!
-    monotonic_tmaps = _plan_monotonic_campaign_travel(act_trees, final_items, final_skills, final_asc, final_jewels)
+    path_comparison_summary = [
+        {
+            "path_id": pe["path_id"],
+            "legal": pe["legal"],
+            "selected": pe["path_id"] == win_path["path_id"],
+            "mean_objective": pe.get("mean_objective"),
+            "act6_to_early_respec_est": pe.get("act6_to_early_respec_est"),
+            "act6_to_early_respec_actual": pe.get("act6_to_early_respec_actual"),
+            "act6_to_early_ws_moves": pe.get("act6_to_early_ws_moves"),
+            "act6_to_early_combined": pe.get("act6_to_early_combined"),
+            "rejected_reason": pe.get("rejected_reason", ""),
+            "per_act": pe.get("per_act"),
+        }
+        for pe in path_evals
+    ]
 
     per_act_evidence: dict[str, dict] = {}
     for act_i in range(1, 7):
@@ -3018,7 +5027,13 @@ def optimize_campaign_acts_1_to_6(
         )
 
         s_rows_final: list[dict] = []
-        for skc in _campaign_skill_candidates(act_i):
+        _seen_sk_ids: set[str] = set()
+        _sk_eval_pool: list[dict] = []
+        for _skc in [final_skills[act_i], *_campaign_skill_candidates(act_i)]:
+            if _skc["id"] not in _seen_sk_ids:
+                _seen_sk_ids.add(_skc["id"])
+                _sk_eval_pool.append(_skc)
+        for skc in _sk_eval_pool:
             ev_s = evaluate_campaign_act(
                 act_i,
                 act_trees[act_i],
@@ -3081,6 +5096,7 @@ def optimize_campaign_acts_1_to_6(
             "evaluated_weapons": w_rows_final,
             "evaluated_gear_profiles": gp_rows_final,
             "evaluated_skills": s_rows_final,
+            "evaluated_independent_link_upgrades": final_link_notes[act_i],
             "outside_early_count": len(set(act_trees[act_i]) - early_complete),
             "encounter_proxies": {
                 "monster_level": int(spec["char_lv"]),
@@ -3104,6 +5120,8 @@ def optimize_campaign_acts_1_to_6(
 
     return {
         "acts": per_act_evidence,
+        "chosen_campaign_path": win_path["path_id"],
+        "path_comparison": path_comparison_summary,
         "asc_stages": {str(k): v for k, v in asc_stages_by_pts.items()},
         "asc_order_evidence": asc_order_evidence,
         "act6_to_early_node_removals": rep_a6_e_nodes.removed_count,

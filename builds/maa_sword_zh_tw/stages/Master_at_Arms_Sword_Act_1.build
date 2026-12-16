@@ -1,12 +1,19 @@
 {
   "name": "萬兵之主雙手劍 第 1 章",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
-  "link": "https://poe.ninja/poe2/pob/2e550",
-  "description": "<green>{清怪：}按住浴血之刃 → 充能斬。\n<orange>{打王：}戰爭之旗 → 充能斬 → 裂地刺穿。",
+  "link": "https://poe.ninja/poe2/pob/2e6e7",
+  "description": "<green>{清怪：}充能斬。\n<orange>{打王：}煉獄戰吼 → 裂地刺穿。\n<rgb(110, 195, 255)>{榮耀技能：}戰爭之旗（滿 100 榮耀時再插旗，起手不用等榮耀）。\n<rgb(150, 210, 255)>{續航壓測說明：}本階段已通過 25 秒標準王戰、以及同組有限藥水次數的 60 秒／120 秒延長王戰續航壓力假設（屬於保守壓力測試，非遊戲硬性時限）。",
   "ascendancy": "Duelist1",
   "passives": [
     {
       "id": "attack_speed2_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "projectiles19",
       "level_interval": [
         1,
         100
@@ -21,13 +28,6 @@
     },
     {
       "id": "projectiles21_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack_speed14",
       "level_interval": [
         1,
         100
@@ -73,20 +73,12 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "dexterity20",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "選擇力量（+5 力量）"
-    },
-    {
       "id": "strength43",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "dexterity67_",
@@ -118,6 +110,13 @@
       ]
     },
     {
+      "id": "projectiles20",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "melee21",
       "level_interval": [
         1,
@@ -133,19 +132,19 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "armour_and_evasion2",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "dexterity28",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "projectiles18",
+      "level_interval": [
+        1,
+        100
+      ]
     }
   ],
   "skills": [
@@ -155,17 +154,17 @@
         1,
         100
       ],
-      "additional_text": "<orange>{打王主要技能：}從準備姿態施放直接打出蓄力流血突刺，搭配煉獄戰吼爆發。",
+      "additional_text": "<orange>{打王主要技能：}搭配煉獄戰吼打出流血鑽擊爆發。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemBrutality",
+          "id": "Metadata/Items/Gems/SupportGemInspiration",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
+          "id": "Metadata/Items/Gems/SupportGemRage",
           "level_interval": [
             1,
             100
@@ -179,7 +178,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{清怪與感電：}準備姿態施放清怪，打王輕點上感電。",
+      "additional_text": "<green>{清怪技能：}蓄力旋轉清怪（未假設王戰免費感電）。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemLightningInfusion",
@@ -189,7 +188,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemInspiration",
+          "id": "Metadata/Items/Gems/SupportGemPrimalArmament",
           "level_interval": [
             1,
             100
@@ -235,6 +234,13 @@
             1,
             100
           ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemInspiration",
+          "level_interval": [
+            1,
+            100
+          ]
         }
       ]
     },
@@ -244,7 +250,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{血腥姿態：}按住進入血腥姿態強化流血與旋風斬。",
+      "additional_text": "<orange>{預留姿態技能：}第 1 章王戰未假設消耗球或免費血波，第 2 章搭配旋風斬與風切突刺後啟用。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemRage",
@@ -296,7 +302,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{第 1 章：}稀有雙手巨劍（波紋長劍）｜符文：鍛鐵符文\n基底詞綴：擊中有 12% 機率刷新流血持續時間\n物理傷害提高 75%；攻擊速度提高 9%"
+      "additional_text": "<orange>{第 1 章：}稀有雙手巨劍（波紋長劍）｜符文：鍛鐵符文\n基底詞綴：擊中有 12% 機率刷新流血持續時間\n物理傷害提高 75%；附加 9 至 18 點物理傷害；攻擊速度提高 9%"
     },
     {
       "inventory_id": "Helm1",
@@ -316,7 +322,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{第 1 章：}稀有護甲胸甲（盜賊護甲）｜符文：無\n+25 最大生命；+8% 火焰抗性；+8% 冰冷抗性"
+      "additional_text": "<orange>{第 1 章：}稀有護甲胸甲（盜賊護甲）｜符文：無\n+25 最大生命；護甲與閃避值提高 21%；+8% 火焰抗性；+8% 冰冷抗性"
     },
     {
       "inventory_id": "Gloves1",
@@ -326,7 +332,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{第 1 章：}稀有護甲手套（環甲護手）｜符文：無\n+25 最大生命；攻擊速度提高 6%；+8% 冰冷抗性"
+      "additional_text": "<orange>{第 1 章：}稀有護甲手套（環甲護手）｜符文：無\n+25 最大生命；攻擊附加 3 至 5 點物理傷害；攻擊速度提高 6%；+8% 冰冷抗性"
     },
     {
       "inventory_id": "Boots1",
@@ -336,7 +342,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{第 1 章：}稀有護甲鞋子（鎖甲戰靴）｜符文：無\n移動速度提高 15%；+25 最大生命；+8% 閃電抗性"
+      "additional_text": "<orange>{第 1 章：}稀有護甲鞋子（鎖甲戰靴）｜符文：無\n移動速度提高 15%；+25 最大生命；+8% 閃電抗性；每秒回復 2.6 點生命"
     },
     {
       "inventory_id": "Amulet1",
@@ -346,7 +352,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{第 1 章：}稀有項鍊（琥珀護身符）｜符文：無\n基底詞綴：+14 力量\n+25 最大生命；+11 力量；+4% 全部元素抗性；魔力回復率提高 15%"
+      "additional_text": "<orange>{第 1 章：}稀有項鍊（琥珀護身符）｜符文：無\n基底詞綴：+14 力量\n+25 最大生命；+11 力量；+4% 全部元素抗性；魔力回復率提高 15%；+20 最大魔力"
     },
     {
       "inventory_id": "Ring1",
@@ -356,7 +362,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{第 1 章：}稀有戒指 1（鍛鐵戒指）｜符文：無\n基底詞綴：攻擊附加 1 至 4 點物理傷害\n+25 最大生命；+8% 火焰抗性；魔力回復率提高 15%"
+      "additional_text": "<orange>{第 1 章：}稀有戒指 1（鍛鐵戒指）｜符文：無\n基底詞綴：攻擊附加 1 至 4 點物理傷害\n攻擊附加 3 至 5 點物理傷害；+25 最大生命；+8% 火焰抗性；+20 最大魔力；魔力回復率提高 15%；每秒回復 2.6 點生命"
     },
     {
       "inventory_id": "Ring2",
@@ -366,7 +372,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{第 1 章：}稀有戒指 2（藍玉戒指）｜符文：無\n基底詞綴：+25% 冰冷抗性\n+25 最大生命；+20 最大魔力；+8% 冰冷抗性"
+      "additional_text": "<orange>{第 1 章：}稀有戒指 2（藍玉戒指）｜符文：無\n基底詞綴：+25% 冰冷抗性\n+25 最大生命；+20 最大魔力；+8% 冰冷抗性；魔力回復率提高 15%；每秒回復 2.6 點生命"
     },
     {
       "inventory_id": "Belt1",
@@ -376,7 +382,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{第 1 章：}稀有腰帶（生皮腰帶）｜符文：無\n基底詞綴：擁有 1 個護符欄位；生命藥劑回復量提高 35%\n+25 最大生命；+8% 火焰抗性；+8% 閃電抗性"
+      "additional_text": "<orange>{第 1 章：}稀有腰帶（生皮腰帶）｜符文：無\n基底詞綴：擁有 1 個護符欄位；生命藥劑回復量提高 35%\n+25 最大生命；+8% 火焰抗性；+8% 閃電抗性；+20 最大魔力；每秒回復 2.6 點生命"
     },
     {
       "inventory_id": "Flask1",

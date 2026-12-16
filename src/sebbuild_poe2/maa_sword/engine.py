@@ -479,6 +479,21 @@ BLADE_CONDUIT_FULL: dict[int, dict[str, float]] = {
     20: {"mana": 124.0, "ad_pct": 374.0},
 }
 
+# Priority-1 GGPK / PoE2DB 1.0 Rending Dash table (`data/poe2db_1.0/Rending_Dash.txt:236-405`, `act_str.lua`):
+# 90% base AS, 9.0m dash range, 1.2m width (+0.4m at normal 20Q; +30% CDR is Gemling alt-quality ONLY!),
+# Culling Strike, maintains Ready Stance, grants 1/2/3 Frenzy Charges per Normal&Magic / Rare / Unique enemy killed.
+RENDING_DASH_FULL: dict[int, dict[str, float]] = {
+    15: {"mana": 61.0, "ad_pct": 159.0, "cd_s": 4.4},
+    16: {"mana": 67.0, "ad_pct": 169.0, "cd_s": 4.3},
+    17: {"mana": 72.0, "ad_pct": 180.0, "cd_s": 4.3},
+    18: {"mana": 79.0, "ad_pct": 191.0, "cd_s": 4.2},
+    19: {"mana": 85.0, "ad_pct": 204.0, "cd_s": 4.2},
+    20: {"mana": 92.0, "ad_pct": 217.0, "cd_s": 4.1},
+    21: {"mana": 99.0, "ad_pct": 232.0, "cd_s": 4.1},
+    22: {"mana": 107.0, "ad_pct": 247.0, "cd_s": 4.0},
+    23: {"mana": 115.0, "ad_pct": 264.0, "cd_s": 4.0},
+}
+
 
 def parse_v3_passive_stats(
     node_ids: Sequence[str],
@@ -567,6 +582,13 @@ class V3Blueprint:
     bc_supports: tuple[str, ...] | None = None
     bc_level: int = 9
     bc_quality: int = 0
+    smark_supports: tuple[str, ...] | None = None
+    # Map stance & charge routing (strictly earned charges, ZERO free charges!):
+    # Default "none" preserves pure 1-button mapping & backward replay of prior baselines;
+    # set map_stance_mode="blood"|"sand"|"auto" and map_charge_route="smark_rd"|"smark"|"rd_kill"|"combat_frenzy"|"auto"
+    # to enter Blood or Sand stance before spinning on maps.
+    map_stance_mode: str = "none"
+    map_charge_route: str = "none"
 
 
 def get_v3_blueprints() -> list[V3Blueprint]:
@@ -1810,7 +1832,11 @@ def _compute_stage_attr_requirements(
         else (("Cooldown Recovery II", "Efficiency II") if not has_bm else ("Cooldown Recovery II", "Tireless"))
     )
     # Sniper's Mark: Tireless is illegal on Marks (`Tireless.txt` only supports Empowering skills) — never include it!
-    sm_sups: tuple[str, ...] = ("Cooldown Recovery II", "Efficiency II") if not has_bm else ("Cooldown Recovery II",)
+    sm_sups: tuple[str, ...] = (
+        tuple(bp.smark_supports)
+        if bp.smark_supports is not None
+        else (("Cooldown Recovery II", "Efficiency II") if not has_bm else ("Cooldown Recovery II",))
+    )
     hob_sups = ("Magnified Area II", "Brutality II", "Heft")
     hoa_sups = ("Magnified Area II",)
 
@@ -1821,6 +1847,8 @@ def _compute_stage_attr_requirements(
     ]
     if bp.use_smark:
         entries.append(("Sniper's Mark", 12, sm_sups))
+    if "_cf" in sp_p:
+        entries.append(("Combat Frenzy", 8, ()))
     for h_nm in bp.heralds:
         if h_nm == "Herald of Ash":
             entries.append(("Herald of Ash", std_gem_lv, hoa_sups))
@@ -2821,6 +2849,11 @@ def simulate_v3_build_tier(
     if use_war_banner:
         sp_used += wb_sp
         active_spirit_gems.append("War Banner")
+    want_cf_sp = "_cf" in sp_preset
+    cf_sp = _lua_round(30.0 * sp_mult)
+    if want_cf_sp and (sp_used + cf_sp <= total_spirit):
+        sp_used += cf_sp
+        active_spirit_gems.append("Combat Frenzy")
 
     use_precision1_on_berserk = False
     use_clarity1 = False
@@ -3618,10 +3651,17 @@ def simulate_v3_build_tier(
         wc_s = set(bp.wc_supports)
         wc_has_combo_finisher = "Combo Finisher II" in wc_s
         wc_has_hourglass = "Hourglass" in wc_s
+        wc_has_ancestral_call = ("Ancestral Call II" in wc_s) or ("Ancestral Call I" in wc_s)
         if wc_has_hourglass and wc_has_combo_finisher:
             raise ValueError(
                 "Illegal support combination on Worldcutter: Hourglass (adds SkillType.Cooldown, sup_int.lua:5613) "
                 "is mutually exclusive with Combo Finisher II (excludes SkillType.Cooldown, sup_dex.lua:1409)."
+            )
+        if wc_has_ancestral_call and wc_has_combo_finisher:
+            raise ValueError(
+                "Illegal support combination on Worldcutter: Combo Finisher II (adds SkillType.HasUsageCondition, "
+                "sup_dex.lua:1408) is mutually exclusive with Ancestral Call (excludes SkillType.HasUsageCondition, "
+                "sup_str.lua:142)."
             )
         wc_has_rageforged = "Rageforged II" in wc_s
         wc_has_culmination = ("Culmination II" in wc_s) and (not wc_has_combo_finisher)
@@ -3680,6 +3720,8 @@ def simulate_v3_build_tier(
                 "Open Wound",
                 "Impale",
                 "Silas' Hunger",
+                "Ancestral Call I",
+                "Ancestral Call II",
             ):
                 wc_cost_m *= 1.20
             elif _sn in ("Execute II", "Excision"):
@@ -3689,6 +3731,7 @@ def simulate_v3_build_tier(
     else:
         wc_has_combo_finisher = is_maa_dual
         wc_has_hourglass = False
+        wc_has_ancestral_call = False
         wc_has_rageforged = False
         wc_has_culmination = False
         wc_has_burgeon = True
@@ -3838,15 +3881,19 @@ def simulate_v3_build_tier(
         bb_has_heft = "Heft" in bb_s
         bb_as_add = 20.0 if "Rapid Attacks II" in bb_s else 0.0
         bb_eff2_more = 0.60 if "Efficiency II" in bb_s else 1.0
+        bb_has_perpetual = "Perpetual Charge" in bb_s
         bb_cost_m = 1.0
         for _sn in bp.bb_supports:
             if _sn in ("Heft", "Open Wound", "Brutality II", "Pure Brutality"):
                 bb_cost_m *= 1.20
+            elif _sn == "Perpetual Charge":
+                bb_cost_m *= 1.30
         bb_has_ow = "Open Wound" in bb_s
     else:
         bb_has_heft = has_blood_magic
         bb_as_add = 20.0
         bb_eff2_more = 0.60 if not has_blood_magic else 1.0
+        bb_has_perpetual = False
         bb_cost_m = 1.20 if has_blood_magic else 1.0
         bb_has_ow = False
 
@@ -3855,17 +3902,46 @@ def simulate_v3_build_tier(
         ss_has_heft = "Heft" in ss_s
         ss_as_add = 20.0 if "Rapid Attacks II" in ss_s else 0.0
         ss_eff2_more = 0.60 if "Efficiency II" in ss_s else 1.0
+        ss_has_perpetual = "Perpetual Charge" in ss_s
         ss_cost_m = 1.0
         for _sn in bp.ss_supports:
             if _sn in ("Heft", "Open Wound", "Brutality II", "Pure Brutality"):
                 ss_cost_m *= 1.20
+            elif _sn == "Perpetual Charge":
+                ss_cost_m *= 1.30
         ss_has_ow = "Open Wound" in ss_s
     else:
         ss_has_heft = has_blood_magic
         ss_as_add = 20.0
         ss_eff2_more = 0.60 if not has_blood_magic else 1.0
+        ss_has_perpetual = False
         ss_cost_m = 1.20 if has_blood_magic else 1.0
         ss_has_ow = False
+
+    # Sniper's Mark supports (`Cooldown Recovery II` 1.30x, `Eternal Mark` 1.10x, `Efficiency II` 0.60x)
+    if bp.smark_supports is not None:
+        _assert_support_categories_legal("Sniper's Mark", bp.smark_supports)
+        sm_s = set(bp.smark_supports)
+    else:
+        sm_s = {"Cooldown Recovery II", "Efficiency II"} if not has_blood_magic else {"Cooldown Recovery II"}
+    smark_has_cdr2 = "Cooldown Recovery II" in sm_s
+    smark_has_eternal = "Eternal Mark" in sm_s
+    smark_has_eff2 = "Efficiency II" in sm_s
+    smark_cost_m = (1.30 if smark_has_cdr2 else 1.0) * (1.10 if smark_has_eternal else 1.0)
+    smark_eff_m_cfg = 0.60 if smark_has_eff2 else 1.0
+
+    # Rending Dash supports (`Cooldown Recovery II` 1.30x, `Rapid Attacks II`, `Momentum` 1.20x, `Efficiency II` 0.60x)
+    rd_s = (
+        set(bp.rd_supports)
+        if bp.rd_supports is not None
+        else ({"Efficiency II", "Rapid Attacks II"} if not has_blood_magic else {"Rapid Attacks II", "Momentum"})
+    )
+    rd_has_cdr2 = "Cooldown Recovery II" in rd_s
+    rd_has_rapid = "Rapid Attacks II" in rd_s
+    rd_has_mom = "Momentum" in rd_s
+    rd_has_eff2 = "Efficiency II" in rd_s
+    rd_cost_m = (1.30 if rd_has_cdr2 else 1.0) * (1.20 if rd_has_mom else 1.0)
+    rd_eff2_more = 0.60 if rd_has_eff2 else 1.0
 
     # Cyclone & Infernal Cry supports (honor explicit bp.cyc_supports / bp.icry_supports!)
     if bp.cyc_supports is not None:
@@ -3885,6 +3961,9 @@ def simulate_v3_build_tier(
         cyc_has_brut2 = "Brutality II" in cyc_s
         cyc_has_pure_brut = "Pure Brutality" in cyc_s
         cyc_has_rapid = "Rapid Attacks II" in cyc_s
+        cyc_has_rageforged = "Rageforged II" in cyc_s
+        cyc_has_ac2 = "Ancestral Call II" in cyc_s
+        cyc_has_ac1 = ("Ancestral Call I" in cyc_s) and (not cyc_has_ac2)
         cyc_eff2_more = 0.60 if "Efficiency II" in cyc_s else 1.0
         cyc_sup_cost_m = 1.0
         for _sn in bp.cyc_supports:
@@ -3898,6 +3977,8 @@ def simulate_v3_build_tier(
                 "Pure Brutality",
                 "Close Combat II",
                 "Elemental Armament II",
+                "Ancestral Call I",
+                "Ancestral Call II",
             ):
                 cyc_sup_cost_m *= 1.20
             elif _sn in ("Excision", "Execute II"):
@@ -3918,12 +3999,16 @@ def simulate_v3_build_tier(
         cyc_has_brut2 = False
         cyc_has_pure_brut = False
         cyc_has_rapid = False
+        cyc_has_rageforged = False
+        cyc_has_ac2 = False
+        cyc_has_ac1 = False
         cyc_eff2_more = 0.60 if (is_maa_early_real or not has_blood_magic) else 1.0
         cyc_sup_cost_m = (
             (1.30 * 1.20)
             if is_maa_early_real
             else ((1.30 * 1.20 * 1.20) if not has_blood_magic else (1.30 * 1.20 * 1.20 * 1.20))
         )
+    cyc_ac_interval_s = 3.0 if cyc_has_ac2 else (5.0 if cyc_has_ac1 else 0.0)
     cyc_aoe_sup_add = 45.0 if cyc_has_mag else (35.0 if (cyc_has_mag1 or cyc_has_vorana) else 0.0)
     cyc_boss_vorana_more = (1.25 if cyc_has_vorana else 1.0) * (cc2_more if cyc_has_cc2 else 1.0)
     cyc_as_sup_add = 20.0 if cyc_has_rapid else 0.0
@@ -4141,11 +4226,13 @@ def simulate_v3_build_tier(
             if not bp.use_icry
             else (8.0 / (1.0 + icry_cdr_sup + (icry_cdr_src + warcry_cdr_src + asc_small["inc_cdr"]) / 100.0))
         )
-        smark_cd = SMARK_CD_BASE / (1.0 + 0.40 + (tst["inc_cdr"] + asc_small["inc_cdr"]) / 100.0)
-        smark_eff_m = 0.60 if (not has_blood_magic) else 1.00
+        smark_cd = SMARK_CD_BASE / (
+            1.0 + (0.40 if smark_has_cdr2 else 0.0) + (tst["inc_cdr"] + asc_small["inc_cdr"]) / 100.0
+        )
+        smark_eff_m = smark_eff_m_cfg
         # Non-attack skills (Sniper's Mark & Infernal Cry): Price of Freedom +15% Attack efficiency EXCLUDED!
         smark_mana_cost, smark_life_cost = _calc_split_skill_cost(
-            sm_base_mana, 1.30, is_attack=False, eff2_more=smark_eff_m, upfront=True
+            sm_base_mana, smark_cost_m, is_attack=False, eff2_more=smark_eff_m, upfront=True
         )
         smark_full_cost = smark_life_cost if has_blood_magic else smark_mana_cost
         # P2-11: Use Priority-1 parsed Infernal Cry Mana cost table for all levels (incl. >Lv20!)
@@ -4312,6 +4399,12 @@ def simulate_v3_build_tier(
             sb_rf2_failed_gate = 0
             sb_rf2_spent_casts = 0
             sb_rf2_active_cur = False
+            cyc_rf2_cast_idx = 0
+            cyc_rf2_activated = 0
+            cyc_rf2_failed_gate = 0
+            cyc_rf2_spent_casts = 0
+            next_cyc_ac_t = 0.0
+            cyc_ac_boosted_weaves = 0
 
             # Exact Hourglass 10.0s Cooldown (sup_int.lua:5618) scaled by global CDR
             hg_cd_s = 10.0 / max(0.5, 1.0 + (tst["inc_cdr"] + asc_small["inc_cdr"]) / 100.0)
@@ -4756,6 +4849,27 @@ def simulate_v3_build_tier(
                 cyc_is_shock_ele_i = bool(has_bereks_grip or (t_cyc_start < bc_ground_until_t - 1e-9))
                 cyc_ws_id = 1 if use_ws1_ruin else 2
                 _combo_check_swap(t_cyc_start, cyc_ws_id)
+                # Discrete 10-or-0 Rageforged II spend at Cyclone channel start (sup_str.lua:6225-6227)
+                cyc_rf2_m_i = 1.0
+                if cyc_has_rageforged:
+                    _adv_rage_to(t_cyc_start)
+                    if rage_v >= 10.0 - 1e-9:
+                        cyc_rf2_m_i = 1.35
+                        cyc_rf2_activated += 1
+                        skip_cyc = (not rageforged_no_skip) and _rf2_skip_pattern[cyc_rf2_cast_idx % 10]
+                        cyc_rf2_cast_idx += 1
+                        if not skip_cyc:
+                            rage_v = max(0.0, rage_v - 10.0)
+                            cyc_rf2_spent_casts += 1
+                            if use_berserk:
+                                _record_drain(t_cyc_start)
+                    else:
+                        cyc_rf2_failed_gate += 1
+                cyc_ac_boosted_i = False
+                if cyc_ac_interval_s > 0.0 and t_cyc_start >= next_cyc_ac_t - 1e-9:
+                    cyc_ac_boosted_i = True
+                    cyc_ac_boosted_weaves += 1
+                    next_cyc_ac_t = t_cyc_start + cyc_ac_interval_s
                 _, eff_as_cyc_0, _, eff_as_ss_0, _, _ = _eff_as_now(t_cyc_start)
                 sand_scour_t_est = (
                     M.skill_base_attack_time_s("Sand Scour", agg["weapon_aps"], eff_as_ss_0) if eff_use_ss else 0.0
@@ -4938,6 +5052,8 @@ def simulate_v3_build_tier(
                         "wc_swing_t": wc_swing_t_now,
                         "wc_burgeon_m": wc_burg_now,
                         "wc_rf2_m": wc_rf2_m_i,
+                        "cyc_rf2_m": cyc_rf2_m_i,
+                        "cyc_ac_boosted": cyc_ac_boosted_i,
                         "combo_ready": combo_ready_i,
                         "combo_stacks": combo_at_wc,
                         "icry_win": icry_win_i,
@@ -4954,11 +5070,22 @@ def simulate_v3_build_tier(
             if sb_active_start >= 0.0:
                 _close_sb(min(tot_t, sb_until_t))
 
-            # 64-state Markov chain for Sniper's Mark consumption & Frenzy stance transitions
+            # 64-state (or 96-state with Eternal Mark) Markov chain for Sniper's Mark & Frenzy stance transitions
+            # Bits (standard 64-state): (fk << 4) | (mark_bit << 3) | stance_bits (0..7)
+            # With Eternal Mark (96-state): fk*24 + mark_rem*8 + stance_bits where mark_rem in {0, 1, 2}
             n_proc = len(processed_ev)
-            joint = [0.0] * 64
-            for fk in range(4):
-                joint[fk << 4] = init_frenzy[fk]
+            use_eternal_mark_mc = bool(smark_has_eternal and eff_use_smark)
+            bb_min_fk = 2 if eff_use_ss else 1
+            p_bb_keep = 0.25 if bb_has_perpetual else 0.0
+            p_ss_keep = 0.25 if ss_has_perpetual else 0.0
+            if use_eternal_mark_mc:
+                joint = [0.0] * 96
+                for fk in range(4):
+                    joint[fk * 24] = init_frenzy[fk]
+            else:
+                joint = [0.0] * 64
+                for fk in range(4):
+                    joint[fk << 4] = init_frenzy[fk]
             mark_exp_t = -1.0
             mark_active = False
             cons_by_kind = {
@@ -4986,6 +5113,37 @@ def simulate_v3_build_tier(
                 if bb_checked[ci_idx]:
                     return
                 bb_checked[ci_idx] = True
+                if use_eternal_mark_mc:
+                    nxt = [0.0] * 96
+                    if not eff_use_bb:
+                        p_blood_out[ci_idx] = 0.0
+                        for idx, v in enumerate(joint):
+                            if v:
+                                fk = idx // 24
+                                rem = idx % 24
+                                mr = rem // 8
+                                st_b = rem & 7
+                                nxt[fk * 24 + mr * 8 + (st_b & ~4)] += v
+                        joint = nxt
+                        return
+                    pb_val = 0.0
+                    for idx, v in enumerate(joint):
+                        if not v:
+                            continue
+                        fk = idx // 24
+                        rem = idx % 24
+                        mr = rem // 8
+                        st_b = rem & 7
+                        if fk >= bb_min_fk:
+                            pb_val += v
+                            nxt[(fk - 1) * 24 + mr * 8 + (st_b | 4)] += v * (1.0 - p_bb_keep)
+                            if p_bb_keep > 0.0:
+                                nxt[fk * 24 + mr * 8 + (st_b | 4)] += v * p_bb_keep
+                        else:
+                            nxt[fk * 24 + mr * 8 + (st_b & ~4)] += v
+                    p_blood_out[ci_idx] = pb_val
+                    joint = nxt
+                    return
                 nxt = [0.0] * 64
                 if not eff_use_bb:
                     p_blood_out[ci_idx] = 0.0
@@ -5000,16 +5158,68 @@ def simulate_v3_build_tier(
                         continue
                     fk = idx >> 4
                     low = idx & 0b01011
-                    if fk >= 2:
+                    if fk >= bb_min_fk:
                         pb_val += v
-                        nxt[((fk - 1) << 4) | low | 4] += v
+                        nxt[((fk - 1) << 4) | low | 4] += v * (1.0 - p_bb_keep)
+                        if p_bb_keep > 0.0:
+                            nxt[(fk << 4) | low | 4] += v * p_bb_keep
                     else:
                         nxt[(fk << 4) | low] += v
                 p_blood_out[ci_idx] = pb_val
                 joint = nxt
 
             def _consume_mark_hit(ev_idx: int, kind_key: str, p_c_val: float, req_mask: int = 0) -> None:
-                nonlocal tot_mark_cons, tot_frenzy_refills, mark_active
+                nonlocal tot_mark_cons, tot_frenzy_refills, mark_active, joint
+                if use_eternal_mark_mc:
+                    mass = 0.0
+                    for idx, v in enumerate(joint):
+                        if not v:
+                            continue
+                        rem = idx % 24
+                        mr = rem // 8
+                        if mr > 0 and ((rem & 7) & req_mask) == req_mask:
+                            mass += v
+                    c_prob = mass * p_c_val
+                    if c_prob > 1e-12:
+                        cons_by_kind[kind_key] += c_prob
+                        ev_mark_cons[ev_idx] = c_prob
+                        keep = 1.0 - p_c_val
+                        nxt_m = [0.0] * 96
+                        refilled = 0.0
+                        any_rem = False
+                        for idx, v in enumerate(joint):
+                            if not v:
+                                continue
+                            fk = idx // 24
+                            rem = idx % 24
+                            mr = rem // 8
+                            st_b = rem & 7
+                            if mr > 0 and (st_b & req_mask) == req_mask:
+                                delta = v * p_c_val
+                                stay = v * keep
+                                if stay > 0.0:
+                                    nxt_m[idx] += stay
+                                    any_rem = True
+                                dst_mr = mr - 1
+                                # Priority-1 Snipers_Mark.txt:65-106,321-327 + Eternal_Mark.txt + sup_int.lua:4493,4511:
+                                # Charges are granted ONLY on Mark CONSUMPTION (mr == 1 -> 0).
+                                # Eternal Mark deterministically prevents first consumption (mr == 2 -> 1 grants 0 charges)!
+                                dst_fk = 3 if mr == 1 else fk
+                                nxt_m[dst_fk * 24 + dst_mr * 8 + st_b] += delta
+                                if dst_mr > 0:
+                                    any_rem = True
+                                if mr == 1:
+                                    refilled += delta
+                            else:
+                                nxt_m[idx] += v
+                                if mr > 0:
+                                    any_rem = True
+                        joint = nxt_m
+                        tot_mark_cons += refilled
+                        tot_frenzy_refills += refilled
+                        if not any_rem:
+                            mark_active = False
+                    return
                 pairs = _MARK_CONSUME_PAIRS[req_mask]
                 mass = 0.0
                 for idx, _ in pairs:
@@ -5041,41 +5251,81 @@ def simulate_v3_build_tier(
 
             for ev_idx, (ev_t, ev_k, ev_v, ev_ws1, ev_ci, wb_on_ev, _, _, _) in enumerate(processed_ev):
                 if mark_active and ev_t > mark_exp_t + 1e-9:
-                    for idx in _MARK_ALL_32:
-                        v = joint[idx]
-                        if v:
-                            joint[idx & ~8] += v
-                            joint[idx] = 0.0
+                    if use_eternal_mark_mc:
+                        nxt_e = [0.0] * 96
+                        for idx, v in enumerate(joint):
+                            if v:
+                                fk = idx // 24
+                                st_b = (idx % 24) & 7
+                                nxt_e[fk * 24 + st_b] += v
+                        joint = nxt_e
+                    else:
+                        for idx in _MARK_ALL_32:
+                            v = joint[idx]
+                            if v:
+                                joint[idx & ~8] += v
+                                joint[idx] = 0.0
                     mark_active = False
                 if ev_k == "cost_bb":
                     _do_bb(ev_ci)
                 elif ev_k == "smark_apply":
-                    for idx in _UNMARKED_32:
-                        v = joint[idx]
-                        if v:
-                            joint[idx | 8] += v
-                            joint[idx] = 0.0
+                    if use_eternal_mark_mc:
+                        nxt_a = [0.0] * 96
+                        for idx, v in enumerate(joint):
+                            if v:
+                                fk = idx // 24
+                                st_b = (idx % 24) & 7
+                                nxt_a[fk * 24 + 2 * 8 + st_b] += v
+                        joint = nxt_a
+                    else:
+                        for idx in _UNMARKED_32:
+                            v = joint[idx]
+                            if v:
+                                joint[idx | 8] += v
+                                joint[idx] = 0.0
                     mark_exp_t = ev_t + 8.0
                     mark_active = True
                 elif ev_k == "ss_hit":
                     if not bb_checked[ev_ci]:
                         _do_bb(ev_ci)
                     s_bit = 1 if (ev_ci & 1) else 2
-                    s_keep = (~s_bit) & 0b01111
-                    ps_val = 0.0
-                    nxt_s = [0.0] * 64
-                    for idx, v in enumerate(joint):
-                        if not v:
-                            continue
-                        fk = idx >> 4
-                        low = idx & s_keep
-                        if fk >= 1:
-                            ps_val += v
-                            nxt_s[((fk - 1) << 4) | low | s_bit] += v
-                        else:
-                            nxt_s[low] += v
-                    p_sand_out[ev_ci] = ps_val
-                    joint = nxt_s
+                    if use_eternal_mark_mc:
+                        ps_val = 0.0
+                        nxt_s = [0.0] * 96
+                        for idx, v in enumerate(joint):
+                            if not v:
+                                continue
+                            fk = idx // 24
+                            rem = idx % 24
+                            mr = rem // 8
+                            st_b = (rem & 7) & ~s_bit
+                            if fk >= 1:
+                                ps_val += v
+                                nxt_s[(fk - 1) * 24 + mr * 8 + (st_b | s_bit)] += v * (1.0 - p_ss_keep)
+                                if p_ss_keep > 0.0:
+                                    nxt_s[fk * 24 + mr * 8 + (st_b | s_bit)] += v * p_ss_keep
+                            else:
+                                nxt_s[fk * 24 + mr * 8 + st_b] += v
+                        p_sand_out[ev_ci] = ps_val
+                        joint = nxt_s
+                    else:
+                        s_keep = (~s_bit) & 0b01111
+                        ps_val = 0.0
+                        nxt_s = [0.0] * 64
+                        for idx, v in enumerate(joint):
+                            if not v:
+                                continue
+                            fk = idx >> 4
+                            low = idx & s_keep
+                            if fk >= 1:
+                                ps_val += v
+                                nxt_s[((fk - 1) << 4) | low | s_bit] += v * (1.0 - p_ss_keep)
+                                if p_ss_keep > 0.0:
+                                    nxt_s[(fk << 4) | low | s_bit] += v * p_ss_keep
+                            else:
+                                nxt_s[low] += v
+                        p_sand_out[ev_ci] = ps_val
+                        joint = nxt_s
                     if mark_active:
                         _consume_mark_hit(ev_idx, "ss_hit", hc2_wb if wb_on_ev else hc2_no_wb)
                 elif ev_k == "cyc_hit":
@@ -5216,6 +5466,10 @@ def simulate_v3_build_tier(
                     "sb_rf2_activated": sb_rf2_activated,
                     "sb_rf2_failed_gate": sb_rf2_failed_gate,
                     "sb_rf2_spent_casts": sb_rf2_spent_casts,
+                    "cyc_rf2_activated": cyc_rf2_activated,
+                    "cyc_rf2_failed_gate": cyc_rf2_failed_gate,
+                    "cyc_rf2_spent_casts": cyc_rf2_spent_casts,
+                    "cyc_ac_boosted_weaves": cyc_ac_boosted_weaves,
                     "wc_hg_blocked_cycles": wc_hg_blocked_cycles,
                     "sb_hg_blocked_checks": sb_hg_blocked_checks,
                     "hg_cd_s": round(hg_cd_s, 3),
@@ -5602,7 +5856,7 @@ def simulate_v3_build_tier(
             bw_u = (
                 _eh(
                     CYC_FULL[cyc_lv]["blood_pct"],
-                    1.0,
+                    cyc_boss_vorana_more,
                     boss_armour,
                     boss_ele,
                     False,
@@ -5619,7 +5873,11 @@ def simulate_v3_build_tier(
                     enemy_bleeding_frac=enemy_bleed_frac,
                     is_channelling=True,
                     extra_fire_bonus=cyc_extra_fire_sup,
+                    extra_cold_bonus=cyc_extra_cold_sup,
+                    extra_light_bonus=cyc_extra_light_sup,
                     cold_light_more_mult=cyc_cold_light_more,
+                    fire_light_more_mult=cyc_fire_light_more,
+                    fire_cold_more_mult=cyc_fire_cold_more,
                     no_ele_chaos=cyc_no_ele_chaos,
                 )
                 if bp.stance_mode == "sand_wc_blood_cyc"
@@ -5628,7 +5886,7 @@ def simulate_v3_build_tier(
             bw_e = (
                 _eh(
                     CYC_FULL[cyc_lv]["blood_pct"],
-                    1.0,
+                    cyc_boss_vorana_more,
                     boss_armour,
                     boss_ele,
                     False,
@@ -5645,12 +5903,72 @@ def simulate_v3_build_tier(
                     enemy_bleeding_frac=enemy_bleed_frac,
                     is_channelling=True,
                     extra_fire_bonus=cyc_extra_fire_sup,
+                    extra_cold_bonus=cyc_extra_cold_sup,
+                    extra_light_bonus=cyc_extra_light_sup,
                     cold_light_more_mult=cyc_cold_light_more,
+                    fire_light_more_mult=cyc_fire_light_more,
+                    fire_cold_more_mult=cyc_fire_cold_more,
                     no_ele_chaos=cyc_no_ele_chaos,
                 )
                 if bp.stance_mode == "sand_wc_blood_cyc"
                 else (0.0, 0.0, 0.0)
             )
+            # Blood-Enhanced + Elemental (Shocked Ground) Cyclone (`Cyclone.txt:112`: twister_gain_%_ele = 50 on Blood statSet!)
+            if (has_bereks_grip or bp.use_blade_conduit) and bp.stance_mode == "sand_wc_blood_cyc":
+                bw_u_el = _eh(
+                    CYC_FULL[cyc_lv]["blood_pct"],
+                    cyc_boss_vorana_more,
+                    boss_armour,
+                    boss_ele,
+                    False,
+                    False,
+                    added_bp_phys=cyc_added_bp,
+                    is_boss=True,
+                    use_ws1=use_ws1_ruin,
+                    extra_phys_bonus=cyc_extra_phys_sup,
+                    phys_more_mult=cyc_phys_more_sup,
+                    ele_more_mult=cyc_ele_more_sup,
+                    heft_max_phys=cyc_has_heft,
+                    return_pre_mit_phys=True,
+                    enemy_low_life=enemy_low_life,
+                    enemy_bleeding_frac=enemy_bleed_frac,
+                    is_channelling=True,
+                    extra_fire_bonus=cyc_extra_fire_sup,
+                    extra_cold_bonus=cyc_extra_cold_sup,
+                    extra_light_bonus=cyc_extra_light_sup + 50.0,
+                    cold_light_more_mult=cyc_cold_light_more,
+                    fire_light_more_mult=cyc_fire_light_more,
+                    fire_cold_more_mult=cyc_fire_cold_more,
+                    no_ele_chaos=cyc_no_ele_chaos,
+                )
+                bw_e_el = _eh(
+                    CYC_FULL[cyc_lv]["blood_pct"],
+                    cyc_boss_vorana_more,
+                    boss_armour,
+                    boss_ele,
+                    False,
+                    True,
+                    added_bp_phys=cyc_added_bp,
+                    is_boss=True,
+                    use_ws1=use_ws1_ruin,
+                    extra_phys_bonus=cyc_extra_phys_sup,
+                    phys_more_mult=cyc_phys_more_sup,
+                    ele_more_mult=cyc_ele_more_sup,
+                    heft_max_phys=cyc_has_heft,
+                    return_pre_mit_phys=True,
+                    enemy_low_life=enemy_low_life,
+                    enemy_bleeding_frac=enemy_bleed_frac,
+                    is_channelling=True,
+                    extra_fire_bonus=cyc_extra_fire_sup,
+                    extra_cold_bonus=cyc_extra_cold_sup,
+                    extra_light_bonus=cyc_extra_light_sup + 50.0,
+                    cold_light_more_mult=cyc_cold_light_more,
+                    fire_light_more_mult=cyc_fire_light_more,
+                    fire_cold_more_mult=cyc_fire_cold_more,
+                    no_ele_chaos=cyc_no_ele_chaos,
+                )
+            else:
+                bw_u_el, bw_e_el = bw_u, bw_e
             # BUG FIX (#1): Rakiata's Flow (`Rakiatas_Flow.txt` 1.0.0 VH) ONLY inverts Ele Res on EMPOWERED hits!
             sb_u = (
                 _eh(
@@ -5728,6 +6046,8 @@ def simulate_v3_build_tier(
                 "bc_u": bc_u,
                 "bw_u": bw_u,
                 "bw_e": bw_e,
+                "bw_u_el": bw_u_el,
+                "bw_e_el": bw_e_el,
                 "sb_u": sb_u,
                 "sb_e": sb_e,
             }
@@ -6373,7 +6693,11 @@ def simulate_v3_build_tier(
                     en_e, ph_e, hit_e = _interp_triple(h0, hb, h0_s, hb_s, "wc_st_e", p_bl, ti_frac)
                     en_u, ph_u, hit_u = _interp_triple(h0, hb, h0_s, hb_s, "wc_st_u", p_bl, ti_frac)
                     m_mark = 1.0 + mc_ev * m_cf
-                    sc_wc = wc_combo_m * cr_ev["wc_burgeon_m"] * cr_ev.get("wc_rf2_m", 1.0) * bm_ev * m_mark
+                    # Priority-1/2 (Ancestral_Boost.txt:44-50, CalcSetup.lua:1029-1031, CalcOffence.lua:3878):
+                    # Ancestral Boost on non-Slam Strikes grants +2 AdditionalStrikeTarget (0% single-target damage on lone boss;
+                    # CalcOffence.lua:3878 also excludes Channel skills from AncestralCallDamageEffect). Never credit free 1.50x!
+                    wc_ac_m = 1.0
+                    sc_wc = wc_combo_m * cr_ev["wc_burgeon_m"] * cr_ev.get("wc_rf2_m", 1.0) * wc_ac_m * bm_ev * m_mark
                     ev_dmg, ev_dmg_st = _resolve_ev(
                         slot_wc,
                         en_e,
@@ -6455,8 +6779,12 @@ def simulate_v3_build_tier(
                         h0, hb, h0_s, hb_s, "cyc_u_el" if is_cyc_el else "cyc_u", p_bl, ti_frac
                     )
                     el_c = max(0.0, ev_t - cr_ev["t_cyc_start"])
-                    c_mb = (1.40 if (cyc_has_mom and el_c >= t_2m) else 1.0) * (
-                        (1.0 + min(0.40, 0.20 * el_c)) if cyc_has_burg else 1.0
+                    c_ac_m = 1.50 if (cr_ev.get("cyc_ac_boosted") and el_c <= 1.0 + 1e-9) else 1.0
+                    c_mb = (
+                        (1.40 if (cyc_has_mom and el_c >= t_2m) else 1.0)
+                        * ((1.0 + min(0.40, 0.20 * el_c)) if cyc_has_burg else 1.0)
+                        * cr_ev.get("cyc_rf2_m", 1.0)
+                        * c_ac_m
                     )
                     m_mark = 1.0 + mc_ev * m_cf_w1
                     sc_cyc = c_mb * bm_ev * m_mark
@@ -6498,11 +6826,19 @@ def simulate_v3_build_tier(
                     sec_tot += ev_dmg
                 elif ev_k == "cyc_wave":
                     done_slot = slot_cyc
-                    en_e, ph_e, hit_e = _interp_triple(h0, hb, h0_s, hb_s, "bw_e", p_bl, ti_frac)
-                    en_u, ph_u, hit_u = _interp_triple(h0, hb, h0_s, hb_s, "bw_u", p_bl, ti_frac)
+                    bc_wins_ev = tr.get("bc_ground_windows") or ()
+                    is_bw_el = bool(has_bereks_grip or any(w0 - 1e-9 <= ev_t <= w1 + 1e-9 for w0, w1 in bc_wins_ev))
+                    en_e, ph_e, hit_e = _interp_triple(
+                        h0, hb, h0_s, hb_s, "bw_e_el" if is_bw_el else "bw_e", p_bl, ti_frac
+                    )
+                    en_u, ph_u, hit_u = _interp_triple(
+                        h0, hb, h0_s, hb_s, "bw_u_el" if is_bw_el else "bw_u", p_bl, ti_frac
+                    )
                     el_c = max(0.0, ev_t - cr_ev["t_cyc_start"])
-                    c_mb = (1.40 if (cyc_has_mom and el_c >= t_2m) else 1.0) * (
-                        (1.0 + min(0.40, 0.20 * el_c)) if cyc_has_burg else 1.0
+                    c_mb = (
+                        (1.40 if (cyc_has_mom and el_c >= t_2m) else 1.0)
+                        * ((1.0 + min(0.40, 0.20 * el_c)) if cyc_has_burg else 1.0)
+                        * cr_ev.get("cyc_rf2_m", 1.0)
                     )
                     m_mark = ev_v + mc_ev * m_cf_w1
                     per_hit_m = c_mb * bm_ev * (m_mark / max(1e-9, ev_v))
@@ -7037,30 +7373,68 @@ def simulate_v3_build_tier(
     clear_cyc_radius_m_sustained_proxy = round(2.2 * sustained_cyc_radius_mult, 2)
     clear_cyc_radius_m = round(2.2 * on_kill_cyc_radius_mult, 2)
 
-    # Strictly ZERO free Blood Waves in maps without a verified map Frenzy-charge generator or Parry!
-    # (`Bloodied_Blade.txt:50`: requires Frenzy Charge / Parry / Heavy Stun; Sniper's Mark is single-target 6s CD.)
+    # -----------------------------------------------------------------------
+    # 9. Causal 4-Scenario Map Clear Simulator (Cold Start, Multi-Pack, Sparse, Tough Rare)
+    #    - Strictly ZERO free Frenzy Charges (every scenario starts at 0 Frenzy & 0 Rage!)
+    #    - Bloodied Blade (hold -> Blood Stance) -> Blood-Enhanced Cyclone (6.0s, 2.5m spiral Blood Waves, AS-scaled)
+    #    - Sand Scour (hold -> Sand Stance) -> Sand-Enhanced Cyclone (6.0s, 0.333s disks, 1.2s dur, 0.15s ticks)
+    #    - Standalone OR combined with Elemental Cyclone (`Berek's Grip` or `Blade Conduit` Lv9 Shocked Ground)
+    #    - Actual earned charge routes: `smark` (Normal/Magic=1, Rare=2, Unique=3 on Consumption; Eternal Mark
+    #      deterministically skips 1st consumption and grants 1/2/3 ONCE on 2nd crit if target survives),
+    #      `rd_kill` (Rending Dash kills 1/2/3; 0 on lone tough rare!), `smark_rd` (hybrid), `combat_frenzy` (30Sp+Pin/Elec)
+    #    - Full setup animation + stance hold time, -50%/-70% MS penalties (reduced by Pinpoint -20%), 6.0s expiry,
+    #      Momentum/Burgeon II channel restart ramp, Rageforged II 10-Rage gate/rebuild, Ancestral Call II echo burst,
+    #      and per-scenario WS1/WS2 resource sustain!
+    # -----------------------------------------------------------------------
     clr_has_bereks = bool(has_bereks_grip)
     clr_use_bc = bool(bp.use_blade_conduit) and (not clr_has_bereks)
-    clr_ele_light_bonus = 50.0 if (clr_has_bereks or clr_use_bc) else 0.0
-    clr_eff_as_bc = max(0.5, 1.0 + (tot_inc_as_clear + clr_killed_as_add + bc_as_add) / 100.0)
-    clr_refresh_t = 0.0
-    clr_bc_cast_t = (1.0 / max(0.5, agg["weapon_aps"] * 0.65 * clr_eff_as_bc)) if clr_use_bc else 0.0
-    clr_setup_t = clr_refresh_t + clr_bc_cast_t
-    clr_cyc_up = (6.0 / (6.0 + clr_setup_t)) if clr_setup_t > 0.0 else 1.0
-    pure_spin_cyc_ms = clear_cyc_ms
-    clear_cyc_ms_with_bc_cast = clear_cyc_ms
-    if clr_use_bc and clr_bc_cast_t > 0.0:
-        # Blade Conduit (`Blade_Conduit.txt:58-59`): usable while moving at -50% final MS (reduced by Mobility / Pinpoint).
-        # Reported explicitly as `clear_cyc_ms_with_bc_cast`; ordinary 1-button sustained spin outside ground uses `pure_spin_cyc_ms`!
-        bc_pen_clr = 50.0 * (0.75 if bc_has_mob else 1.0) * (0.80 if has_pinpoint_ws1 else 1.0)
-        bc_clr_ms = ((1.0 + clear_walk_ms / 100.0) * (1.0 - bc_pen_clr / 100.0) - 1.0) * 100.0
-        bc_clr_mps = max(0.5, M.BASE_WALK_SPEED_MPS * (1.0 + bc_clr_ms / 100.0))
-        net_clear_mps = (6.0 * clear_cyc_spin_mps + clr_bc_cast_t * bc_clr_mps) / (6.0 + clr_bc_cast_t)
-        clear_cyc_ms_with_bc_cast = (net_clear_mps / M.BASE_WALK_SPEED_MPS - 1.0) * 100.0
-    clr_avg_rage = float(max_rage_clear) * 0.85 if (has_rage3 or rage_on_hit_ws1 > 0.0) else 0.0
-    clr_rage_more = 1.0 + M.effective_rage(clr_avg_rage, rage_eff) / 100.0
+
+    # Resolve map charge route & map stance mode strictly from actual equipped/enabled skills (ZERO free charges!)
+    _raw_st = str(getattr(bp, "map_stance_mode", "none") or "none").strip().lower()
+    _raw_cr = str(getattr(bp, "map_charge_route", "none") or "none").strip().lower()
+    if _raw_st == "none":
+        eff_map_charge_route = "none"
+        eff_map_stance = "none"
+    else:
+        if _raw_cr == "auto":
+            eff_map_charge_route = "smark_rd" if bp.use_smark else "none"
+        else:
+            eff_map_charge_route = _raw_cr
+        if eff_map_charge_route in ("smark", "smark_rd") and not bp.use_smark:
+            eff_map_charge_route = "rd_kill" if eff_map_charge_route == "smark_rd" else "none"
+        if eff_map_charge_route == "combat_frenzy" and (
+            "Combat Frenzy" not in active_spirit_gems or "Pin" not in set(bp.cyc_supports or ())
+        ):
+            eff_map_charge_route = "none"
+        if eff_map_charge_route == "none":
+            eff_map_stance = "none"
+        elif _raw_st == "blood":
+            eff_map_stance = "blood" if bp.use_bloodied_blade else "none"
+        elif _raw_st == "sand":
+            eff_map_stance = "sand" if bp.use_sand_scour else "none"
+        else:  # "auto"
+            if bp.use_bloodied_blade:
+                eff_map_stance = "blood"
+            elif bp.use_sand_scour:
+                eff_map_stance = "sand"
+            else:
+                eff_map_stance = "none"
+
+    # Weapon Set clear stats (WS1 if clear_cyclone_ws1 else WS2; Blade Conduit / BB / SS / SMark bound to BOTH!)
     clr_cyc_as_src = tot_inc_as_ws1_clear if use_ws1_clear else tot_inc_as_clear
     clr_cyc_chan_spd = tst_ws1["inc_channel_skill_speed"] if use_ws1_clear else tst["inc_channel_skill_speed"]
+    clr_skill_spd = skill_spd_ws1 if use_ws1_clear else skill_spd_ws2
+    clr_inc_cdr = (tst_ws1["inc_cdr"] if use_ws1_clear else tst["inc_cdr"]) + asc_small["inc_cdr"]
+    clr_pinpoint_cdr = 20.0 if has_pinpoint_ws1 else 0.0
+    clr_pinpoint_ms_red = 0.80 if has_pinpoint_ws1 else 1.0
+    clr_crit_per_hit = hit_chance_clear * (
+        crit_exp_ws1.effective_crit_chance if use_ws1_clear else crit_exp_base.effective_crit_chance
+    )
+
+    clr_eff_as_bc = max(0.5, 1.0 + (clr_cyc_as_src + clr_killed_as_add + bc_as_add) / 100.0)
+    clr_eff_as_bb = max(0.5, 1.0 + (clr_cyc_as_src + clr_killed_as_add + bb_as_add) / 100.0)
+    clr_eff_as_ss = max(0.5, 1.0 + (clr_cyc_as_src + clr_killed_as_add + ss_as_add) / 100.0)
+    clr_eff_as_rd = max(0.5, 1.0 + (clr_cyc_as_src + clr_killed_as_add + (20.0 if rd_has_rapid else 0.0)) / 100.0)
     clr_eff_as_cyc = max(
         0.5,
         1.0
@@ -7068,6 +7442,60 @@ def simulate_v3_build_tier(
         / 100.0,
     )
     clr_hits_s = agg["weapon_aps"] * 3.30 * clr_eff_as_cyc
+
+    # Exact PoE2 1.0 action times + hold transition (0.12s hold to enter Blood/Sand Stance) & MS during setup
+    STANCE_HOLD_S = 0.12
+    clr_bc_cast_t = (1.0 / max(0.5, agg["weapon_aps"] * 0.65 * clr_eff_as_bc)) if clr_use_bc else 0.0
+    clr_bb_atk_t = (
+        M.skill_base_attack_time_s("Bloodied Blade", agg["weapon_aps"], clr_eff_as_bb)
+        if eff_map_stance == "blood"
+        else 0.0
+    )
+    clr_ss_atk_t = (
+        M.skill_base_attack_time_s("Sand Scour", agg["weapon_aps"], clr_eff_as_ss) if eff_map_stance == "sand" else 0.0
+    )
+    clr_stance_setup_t = (
+        (clr_bb_atk_t + STANCE_HOLD_S)
+        if eff_map_stance == "blood"
+        else ((clr_ss_atk_t + STANCE_HOLD_S) if eff_map_stance == "sand" else 0.0)
+    )
+    clr_smark_cast_t = (
+        SMARK_CAST_T / max(0.5, 1.0 + clr_skill_spd / 100.0) if eff_map_charge_route in ("smark", "smark_rd") else 0.0
+    )
+    clr_smark_cd = SMARK_CD_BASE / max(
+        0.5, 1.0 + ((40.0 if smark_has_cdr2 else 0.0) + clr_pinpoint_cdr + clr_inc_cdr) / 100.0
+    )
+    rd_lv_clr = max(15, min(23, int(cyc_lv)))
+    rd_tbl_clr = RENDING_DASH_FULL[rd_lv_clr]
+    clr_rd_cd = rd_tbl_clr["cd_s"] / max(
+        0.5, 1.0 + ((40.0 if rd_has_cdr2 else 0.0) + clr_pinpoint_cdr + clr_inc_cdr) / 100.0
+    )
+    clr_rd_atk_t = 1.0 / max(0.5, agg["weapon_aps"] * 0.90 * clr_eff_as_rd)
+
+    # Movement speeds during actions (Bloodied_Blade.txt:81 -50%, Blade_Conduit.txt:59 -50%, Snipers_Mark.txt:109 -70%)
+    pure_spin_cyc_ms = clear_cyc_ms
+    walk_mps_clr = max(0.5, M.BASE_WALK_SPEED_MPS * (1.0 + clear_walk_ms / 100.0))
+    hold_pen_clr = 50.0 * clr_pinpoint_ms_red
+    hold_mps_clr = max(0.5, walk_mps_clr * (1.0 - hold_pen_clr / 100.0))
+    smark_pen_clr = 70.0 * clr_pinpoint_ms_red
+    smark_mps_clr = max(0.5, walk_mps_clr * (1.0 - smark_pen_clr / 100.0))
+    bc_pen_clr = 50.0 * (0.75 if bc_has_mob else 1.0) * clr_pinpoint_ms_red
+    bc_clr_mps = max(0.5, walk_mps_clr * (1.0 - bc_pen_clr / 100.0))
+    # During stance swing + hold: Bloodied Blade / Sand Scour are AttackInPlace (~0.25x walk avg over swing + hold_mps during hold)
+    stance_eff_mps_clr = (
+        (
+            (0.25 * walk_mps_clr * (clr_stance_setup_t - STANCE_HOLD_S) + hold_mps_clr * STANCE_HOLD_S)
+            / clr_stance_setup_t
+        )
+        if clr_stance_setup_t > 0.0
+        else clear_cyc_spin_mps
+    )
+    clear_cyc_ms_with_bc_cast = pure_spin_cyc_ms
+    if clr_use_bc and clr_bc_cast_t > 0.0:
+        net_bc_mps = (6.0 * clear_cyc_spin_mps + clr_bc_cast_t * bc_clr_mps) / (6.0 + clr_bc_cast_t)
+        clear_cyc_ms_with_bc_cast = (net_bc_mps / M.BASE_WALK_SPEED_MPS - 1.0) * 100.0
+
+    # WS1/clear skill costs (honest per-skill Weapon Set costs!)
     clr_cyc_has_heft = cyc_has_heft
     clr_cyc_sup_cost_m = cyc_sup_cost_m
     clr_cyc_eff2_m = cyc_eff2_more
@@ -7080,61 +7508,102 @@ def simulate_v3_build_tier(
         upfront=False,
     )
     clr_per_hit_life = clr_cyc_life_s / 3.30
-    clr_added_bp = (
-        clr_per_hit_life * (gg.get("blood_price_pct", 0.0) + eff_karui_phys_pct) / 100.0
-        if clr_per_hit_life > 0.0
-        else 0.0
-    )
-    t_2m_clr = min(6.0, 2.0 / clear_cyc_spin_mps)
-    clr_mom_6s = ((t_2m_clr * 1.0 + (6.0 - t_2m_clr) * 1.40) / 6.0) if cyc_has_mom else 1.0
-    if not cyc_has_burg:
-        clr_mom_burg_6s = clr_mom_6s
-    else:
+    clr_bp_karui_pct = (gg.get("blood_price_pct", 0.0) + eff_karui_phys_pct) / 100.0
+    clr_added_bp = clr_per_hit_life * clr_bp_karui_pct if clr_per_hit_life > 0.0 else 0.0
 
-        def _int_burg(a: float, b: float) -> float:
-            if b <= a:
+    _bb_m_c, _bb_l_c = _calc_split_skill_cost(
+        BLOODIED_BLADE_MANA[bb_eff_lv],
+        bb_cost_m,
+        is_attack=True,
+        use_ws1_cost=use_ws1_clear,
+        eff2_more=bb_eff2_more,
+        upfront=True,
+    )
+    clr_bb_cost = _bb_l_c if has_blood_magic else _bb_m_c
+    clr_bb_added_bp = _bb_l_c * clr_bp_karui_pct if _bb_l_c > 0.0 else 0.0
+
+    _ss_m_c, _ss_l_c = _calc_split_skill_cost(
+        SAND_SCOUR_MANA[ss_eff_lv],
+        ss_cost_m,
+        is_attack=True,
+        use_ws1_cost=use_ws1_clear,
+        eff2_more=ss_eff2_more,
+        upfront=True,
+    )
+    clr_ss_cost = _ss_l_c if has_blood_magic else _ss_m_c
+    clr_ss_added_bp = _ss_l_c * clr_bp_karui_pct if _ss_l_c > 0.0 else 0.0
+
+    _sm_m_c, _sm_l_c = _calc_split_skill_cost(
+        49.0,
+        smark_cost_m,
+        is_attack=False,
+        use_ws1_cost=use_ws1_clear,
+        eff2_more=smark_eff_m_cfg,
+        upfront=True,
+    )
+    clr_smark_cost = _sm_l_c if has_blood_magic else _sm_m_c
+
+    _rd_m_c, _rd_l_c = _calc_split_skill_cost(
+        rd_tbl_clr["mana"],
+        rd_cost_m,
+        is_attack=True,
+        use_ws1_cost=use_ws1_clear,
+        eff2_more=rd_eff2_more,
+        upfront=True,
+    )
+    clr_rd_cost = _rd_l_c if has_blood_magic else _rd_m_c
+    clr_rd_added_bp = _rd_l_c * clr_bp_karui_pct if _rd_l_c > 0.0 else 0.0
+
+    _bc_m_c, _bc_l_c = (
+        _calc_split_skill_cost(
+            BLADE_CONDUIT_FULL[bc_lv]["mana"],
+            bc_cost_m,
+            is_attack=True,
+            use_ws1_cost=use_ws1_clear,
+            eff2_more=bc_eff2_more,
+            upfront=True,
+        )
+        if clr_use_bc
+        else (0.0, 0.0)
+    )
+    clr_bc_cost = _bc_l_c if has_blood_magic else _bc_m_c
+
+    # Rage, Momentum, Burgeon II ramp helpers
+    clr_rage_gain_per_icd = (5.0 if has_rage3 else 0.0) + rage_on_hit_ws1
+    clr_avg_rage = float(max_rage_clear) * 0.85 if clr_rage_gain_per_icd > 0.0 else 0.0
+    clr_rage_more = 1.0 + M.effective_rage(clr_avg_rage, rage_eff) / 100.0
+    t_2m_clr = min(6.0, 2.0 / clear_cyc_spin_mps)
+
+    def _avg_mom_burg_window(dur_s: float, *, start_chan_t: float = 0.0) -> float:
+        """Exact average of Momentum(t) * BurgeonII(t) over [start_chan_t, start_chan_t + dur_s]."""
+        if dur_s <= 1e-9:
+            return 1.0
+        a0 = max(0.0, start_chan_t)
+        b0 = a0 + dur_s
+
+        def _int_b(lo: float, hi: float) -> float:
+            if hi <= lo:
                 return 0.0
-            lo1, hi1 = a, min(b, 2.0)
+            if not cyc_has_burg:
+                return hi - lo
+            lo1, hi1 = lo, min(hi, 2.0)
             p1 = ((hi1 - lo1) + 0.10 * (hi1 * hi1 - lo1 * lo1)) if hi1 > lo1 else 0.0
-            lo2, hi2 = max(a, 2.0), b
+            lo2, hi2 = max(lo, 2.0), hi
             p2 = (1.40 * (hi2 - lo2)) if hi2 > lo2 else 0.0
             return p1 + p2
 
         if cyc_has_mom:
-            clr_mom_burg_6s = (1.0 * _int_burg(0.0, t_2m_clr) + 1.40 * _int_burg(t_2m_clr, 6.0)) / 6.0
-        else:
-            clr_mom_burg_6s = _int_burg(0.0, 6.0) / 6.0
-    clr_more = clr_mom_burg_6s * clr_rage_more * cyc_clear_cc2_more
-    clr_spin_tot_hit, clr_spin_phys_hit = eval_damage_hit(
-        CYC_FULL[cyc_lv]["cyc_pct"],
-        clr_more,
-        float(mon_clear_lv82.armour),
-        0.0,
-        False,
-        False,
-        added_bp_phys=clr_added_bp,
-        is_boss=False,
-        use_ws1=use_ws1_clear,
-        extra_phys_bonus=cyc_extra_phys_sup,
-        phys_more_mult=cyc_phys_more_sup,
-        ele_more_mult=cyc_ele_more_sup,
-        heft_max_phys=clr_cyc_has_heft,
-        return_split=True,
-        clear_killed_dmg_add=clr_killed_dmg_add,
-        is_channelling=True,
-        hit_chance_override=hit_chance_clear,
-        extra_fire_bonus=cyc_extra_fire_sup,
-        extra_cold_bonus=cyc_extra_cold_sup,
-        extra_light_bonus=cyc_extra_light_sup + clr_ele_light_bonus,
-        cold_light_more_mult=cyc_cold_light_more,
-        fire_light_more_mult=cyc_fire_light_more,
-        fire_cold_more_mult=cyc_fire_cold_more,
-        no_ele_chaos=cyc_no_ele_chaos,
-    )
-    clr_spin_no_ele_hit = (
-        eval_damage_hit(
-            CYC_FULL[cyc_lv]["cyc_pct"],
-            clr_more,
+            split_t = min(max(a0, t_2m_clr), b0)
+            return (1.0 * _int_b(a0, split_t) + 1.40 * _int_b(split_t, b0)) / dur_s
+        return _int_b(a0, b0) / dur_s
+
+    clr_mom_burg_6s = _avg_mom_burg_window(6.0, start_chan_t=0.0)
+    clr_more_unit = cyc_clear_cc2_more  # base multiplier without Rage/Momentum/Burgeon/RF2/AC2 (applied per-window!)
+
+    def _eval_clr_cyc_hit(ad_pct: float, *, with_ele: bool, mult: float = 1.0, return_split: bool = True):
+        return eval_damage_hit(
+            ad_pct,
+            mult,
             float(mon_clear_lv82.armour),
             0.0,
             False,
@@ -7146,97 +7615,820 @@ def simulate_v3_build_tier(
             phys_more_mult=cyc_phys_more_sup,
             ele_more_mult=cyc_ele_more_sup,
             heft_max_phys=clr_cyc_has_heft,
-            return_split=False,
+            return_split=return_split,
             clear_killed_dmg_add=clr_killed_dmg_add,
             is_channelling=True,
             hit_chance_override=hit_chance_clear,
             extra_fire_bonus=cyc_extra_fire_sup,
             extra_cold_bonus=cyc_extra_cold_sup,
-            extra_light_bonus=cyc_extra_light_sup,
+            extra_light_bonus=cyc_extra_light_sup + (50.0 if with_ele else 0.0),
             cold_light_more_mult=cyc_cold_light_more,
             fire_light_more_mult=cyc_fire_light_more,
             fire_cold_more_mult=cyc_fire_cold_more,
             no_ele_chaos=cyc_no_ele_chaos,
         )
-        if clr_use_bc
-        else clr_spin_tot_hit
+
+    # Unit hits (mult = clr_more_unit; Rage/Mom/Burg/RF2/AC2 applied causally per scenario window!)
+    u_spin_el_tot, u_spin_el_phys = _eval_clr_cyc_hit(
+        CYC_FULL[cyc_lv]["cyc_pct"], with_ele=(clr_has_bereks or clr_use_bc), mult=clr_more_unit, return_split=True
     )
-    clr_waves_phys_hit = 0.0
-    # Causal map clear Shock credit: hit #1 applies Shock (1.0x), subsequent hits against tanky magic/rare packs (~6x Lv82 mob life)
-    # receive +20% increased damage taken (`Misc.lua: ShockMagnitude = 20`); strictly 1.0x (0% Shock credit) on 1-shot packs (`est_hits == 1`)!
+    u_spin_noel_tot, u_spin_noel_phys = (
+        _eval_clr_cyc_hit(CYC_FULL[cyc_lv]["cyc_pct"], with_ele=False, mult=clr_more_unit, return_split=True)
+        if clr_use_bc
+        else (u_spin_el_tot, u_spin_el_phys)
+    )
+    # Blood-Enhanced Cyclone Waves (`Cyclone.txt:92-112`: 2.5m radius, 1 wave per 0.62s scaled by AS, inflicts Bleeding, +50% ele if Elemental!)
+    u_bw_el_tot, u_bw_el_phys = (
+        _eval_clr_cyc_hit(
+            CYC_FULL[cyc_lv]["blood_pct"],
+            with_ele=(clr_has_bereks or clr_use_bc),
+            mult=clr_more_unit,
+            return_split=True,
+        )
+        if eff_map_stance == "blood"
+        else (0.0, 0.0)
+    )
+    u_bw_noel_tot, u_bw_noel_phys = (
+        _eval_clr_cyc_hit(CYC_FULL[cyc_lv]["blood_pct"], with_ele=False, mult=clr_more_unit, return_split=True)
+        if (eff_map_stance == "blood" and clr_use_bc)
+        else (u_bw_el_tot, u_bw_el_phys)
+    )
+    clr_bw_rate_s = clr_eff_as_cyc / 0.62
+
+    # Sand-Enhanced Cyclone Disks (`Cyclone.txt:72-91`: 1 disk per 0.333s FIXED, 1.2s dur, 0.15s hit -> 24.024 emitted ticks/s, +50% ele if Elemental!)
+    u_sd_el_tot, u_sd_el_phys = (
+        _eval_clr_cyc_hit(
+            CYC_FULL[cyc_lv]["sand_pct"],
+            with_ele=(clr_has_bereks or clr_use_bc),
+            mult=clr_more_unit,
+            return_split=True,
+        )
+        if eff_map_stance == "sand"
+        else (0.0, 0.0)
+    )
+    u_sd_noel_tot, u_sd_noel_phys = (
+        _eval_clr_cyc_hit(CYC_FULL[cyc_lv]["sand_pct"], with_ele=False, mult=clr_more_unit, return_split=True)
+        if (eff_map_stance == "sand" and clr_use_bc)
+        else (u_sd_el_tot, u_sd_el_phys)
+    )
+    clr_sd_emitted_ticks_s = (1.0 / 0.333) * (1.2 / 0.15)  # 24.024 ticks/s across ~3.6 active disks
+
+    # Setup skill hit damages (Rending Dash, Bloodied Blade, Sand Scour) on clear Lv82 mob
+    u_rd_tot, _ = eval_damage_hit(
+        rd_tbl_clr["ad_pct"],
+        1.40 if rd_has_mom else 1.0,
+        float(mon_clear_lv82.armour),
+        0.0,
+        False,
+        False,
+        added_bp_phys=clr_rd_added_bp,
+        is_boss=False,
+        use_ws1=use_ws1_clear,
+        return_split=True,
+        clear_killed_dmg_add=clr_killed_dmg_add,
+        hit_chance_override=hit_chance_clear,
+    )
+    u_bb_strike_tot, u_bb_strike_phys = (
+        eval_damage_hit(
+            BLOODIED_BLADE_STRIKE_PCT[bb_eff_lv],
+            1.0,
+            float(mon_clear_lv82.armour),
+            0.0,
+            False,
+            False,
+            added_bp_phys=clr_bb_added_bp,
+            is_boss=False,
+            use_ws1=use_ws1_clear,
+            heft_max_phys=bb_has_heft,
+            return_split=True,
+            clear_killed_dmg_add=clr_killed_dmg_add,
+            hit_chance_override=hit_chance_clear,
+        )
+        if eff_map_stance == "blood"
+        else (0.0, 0.0)
+    )
+    u_bb_expl_tot, u_bb_expl_phys = (
+        eval_damage_hit(
+            BLOODIED_BLADE_EXPL_PCT[bb_eff_lv],
+            1.0,
+            float(mon_clear_lv82.armour),
+            0.0,
+            False,
+            False,
+            added_bp_phys=clr_bb_added_bp,
+            is_boss=False,
+            use_ws1=use_ws1_clear,
+            heft_max_phys=bb_has_heft,
+            return_split=True,
+            clear_killed_dmg_add=clr_killed_dmg_add,
+            hit_chance_override=hit_chance_clear,
+        )
+        if eff_map_stance == "blood"
+        else (0.0, 0.0)
+    )
+    u_ss_strike_tot, u_ss_strike_phys = (
+        eval_damage_hit(
+            SAND_SCOUR_ATK_PCT[ss_eff_lv],
+            1.0,
+            float(mon_clear_lv82.armour),
+            0.0,
+            False,
+            False,
+            added_bp_phys=clr_ss_added_bp,
+            is_boss=False,
+            use_ws1=use_ws1_clear,
+            heft_max_phys=ss_has_heft,
+            return_split=True,
+            clear_killed_dmg_add=clr_killed_dmg_add,
+            hit_chance_override=hit_chance_clear,
+        )
+        if eff_map_stance == "sand"
+        else (0.0, 0.0)
+    )
+    u_ss_disk_tot, u_ss_disk_phys = (
+        eval_damage_hit(
+            SAND_SCOUR_DISK_PCT[ss_eff_lv],
+            1.0,
+            float(mon_clear_lv82.armour),
+            0.0,
+            False,
+            False,
+            added_bp_phys=clr_ss_added_bp,
+            is_boss=False,
+            use_ws1=use_ws1_clear,
+            heft_max_phys=ss_has_heft,
+            return_split=True,
+            clear_killed_dmg_add=clr_killed_dmg_add,
+            hit_chance_override=hit_chance_clear,
+        )
+        if eff_map_stance == "sand"
+        else (0.0, 0.0)
+    )
+
+    # Backwards-compatible 6s unenhanced / Berek / Blade Conduit reference values
+    clr_spin_tot_hit = u_spin_el_tot * clr_mom_burg_6s * clr_rage_more
+    clr_spin_phys_hit = u_spin_el_phys * clr_mom_burg_6s * clr_rage_more
+
     if clr_has_bereks or clr_use_bc:
         est_rare_hits_clr = max(1, math.ceil((6.0 * float(mon_clear_lv82.base_life)) / max(1.0, clr_spin_tot_hit)))
         clr_shock_mult = (1.0 + float(est_rare_hits_clr - 1) * 1.20) / float(est_rare_hits_clr)
     else:
         est_rare_hits_clr = 1
         clr_shock_mult = 1.0
-    clr_spin_no_ele_1btn = clr_hits_s * clr_spin_no_ele_hit
-    if clr_has_bereks:
-        # Berek's Grip (`ModItemExclusive.lua:2044`): Wind skills count as boosted by Shocked Ground everywhere (0 casts, 0 MS penalty).
-        clr_spin_unshocked = clr_hits_s * clr_spin_tot_hit
-        clr_spin = clr_spin_unshocked * clr_shock_mult
-        clear_dps_unshocked = clr_spin_unshocked
-        clear_dps_no_bc_1btn = clr_spin_unshocked
-        clear_dps_bc_on_ground = clr_spin
-        clear_dps_bc_moving = clr_spin
+
+    # Conservative Ancestral Call II map echo multiplier (`sup_str.lua:164-184`, `Keywords.txt:Echoing Skills`):
+    # 2 spirits echo for 50% less damage each on skill start every 3.0s/5.0s; capped at 1.0s echo burst!
+    # Overlap: pack=0.70 (2*0.50*0.70 = +0.70x for 1.0s), sparse=0.50, tough_rare=0.50 (conservative 1-spirit).
+    def _ac2_mult_for_weave(dur_s: float, overlap_f: float, boosted: bool) -> float:
+        if (not boosted) or dur_s <= 1e-9:
+            return 1.0
+        return 1.0 + (2.0 * 0.50 * overlap_f) * min(dur_s, 1.0) / dur_s
+
+    # Conservative Rageforged II 1-button steady multiplier (if RF2 is on Cyclone without stance refresh)
+    def _rf2_clear_mult(rage_before: float, spend_now: bool) -> tuple[float, float]:
+        if not cyc_has_rageforged:
+            return 1.0, rage_before
+        if rage_before >= 10.0 - 1e-9:
+            exp_spend = 10.0 if rageforged_no_skip else 7.0
+            return 1.35, max(0.0, rage_before - (exp_spend if spend_now else 0.0))
+        return 1.0, rage_before
+
+    # Causal discrete-event scenario runner for ALL 4 map scenarios (0 starting Frenzy, 0 starting Rage!)
+    # Models continuous 6.0s Cyclone spinning across packs (NOT cancelling Cyclone on every pack!) so:
+    # - 1-button / Berek holds Cyclone continuously across packs (zero setup downtime, zero Momentum/Burgeon reset!)
+    # - Blood/Sand Stance enters Bloodied Blade / Sand Scour (hold) ONCE per 6.0s enhancement window when Frenzy >= 1
+    #   (paying real attack + 0.12s hold downtime, -50% hold MS, WS cost, and resetting Momentum/Burgeon II to t=0!)
+    # - Strictly ZERO free charges: cold start earns first charge via Sniper's Mark -> crit (Normal/Magic=1, Rare=2)
+    #   or Rending Dash pack kill (0 on lone tough rare!), and pauses if charge-starved!
+    _MOB_LIFE = float(mon_clear_lv82.base_life)
+    _PERP_COST_FRENZY = (
+        (0.75 if bb_has_perpetual else 1.0)
+        if eff_map_stance == "blood"
+        else ((0.75 if ss_has_perpetual else 1.0) if eff_map_stance == "sand" else 1.0)
+    )
+    _MAX_FRENZY_CLR = 3.0
+    _OVLP_BW = {"pack": 0.85, "sparse": 0.55, "tough_rare": 0.65}
+    _OVLP_SD = {"pack": 0.45, "sparse": 0.25, "tough_rare": 0.25}
+    _OVLP_AC = {"pack": 0.70, "sparse": 0.50, "tough_rare": 0.0}
+
+    def _run_map_scenario(
+        *,
+        sc_name: str,
+        total_dur_s: float,
+        pack_spacing_m: float,
+        rarity: str,
+        n_mobs: int,
+        overlap_mode: str,
+        allow_optional_bc: bool = False,
+        use_stance_here: bool = True,
+        continuous_combat: bool = False,
+    ) -> dict[str, object]:
+        t_s = 0.0
+        frenzy = 0.0  # STRICTLY ZERO FREE CHARGES!
+        rage_m = 0.0  # STRICTLY ZERO FREE RAGE!
+        enh_until_t = -1.0
+        bc_gnd_until_t = -1.0
+        next_smark_t = 0.0
+        next_rd_t = 0.0
+        next_bc_t = 0.0
+        next_cf_t = 0.0
+        next_ac_t = 0.0
+        cyc_chan_t = 0.0  # continuous Cyclone channel duration (resets on stance/mark/BC/dash!)
+
+        tot_dmg = 0.0
+        tot_phys_dmg = 0.0
+        tot_setup_t = 0.0
+        tot_spin_t = 0.0
+        tot_enh_spin_t = 0.0
+        tot_travel_empty_t = 0.0
+        tot_cost = 0.0
+        tot_charges_earned = 0.0
+        tot_charges_spent = 0.0
+        stance_entries = 0
+        smark_presses = 0
+        rd_combat_presses = 0
+        bc_presses = 0
+        rf2_ok_weaves = 0
+        rf2_fail_weaves = 0
+        bw_active_phys_hit_max = 0.0
+        bleed_from_bw_t = 0.0
+
+        ov_bw = _OVLP_BW[overlap_mode]
+        ov_sd = _OVLP_SD[overlap_mode]
+        ov_ac = _OVLP_AC[overlap_mode]
+        want_stance = use_stance_here and (eff_map_stance in ("blood", "sand"))
+        has_smark_cr = eff_map_charge_route in ("smark", "smark_rd")
+        has_rd_cr = eff_map_charge_route in ("rd_kill", "smark_rd")
+        has_cf_cr = eff_map_charge_route == "combat_frenzy"
+
+        # Fraction of spin time in contact with enemies vs empty corridor between packs:
+        # Pack footprint diameter ~4.0m + Cyclone radius (`clear_cyc_radius_m_sustained_proxy`)
+        pack_contact_m = 4.0 + clear_cyc_radius_m_sustained_proxy
+        contact_frac = 1.0 if continuous_combat else min(1.0, pack_contact_m / max(pack_contact_m, pack_spacing_m))
+
+        # Expected Rending Dash kill/cull probability evaluated dynamically at ACTUAL current `rage_m`
+        # (`Rending_Dash.txt:95-137,550`, `Keywords.txt:214-217`):
+        # - Cold-start fresh pack (`is_cold_fresh=True`): targets are at 100% HP and Rage=0 -> Dash MUST kill
+        #   strictly with its own hit damage (`rd_dmg_now >= _MOB_LIFE`), zero assumed pre-damage!
+        # - Subsequent pack bridges (`is_cold_fresh=False`): explicit live cull/kill model on weakened living mobs
+        #   (`<=35%` Cull threshold OR Dash's own hit at current `rage_m`), gated by living overlap so mobs
+        #   already killed by Cyclone are NOT credited to Dash. Strictly 0.0 on lone tough rares!
+        def _rd_kill_prob_at(rage_cur: float, *, is_cold_fresh: bool) -> float:
+            if rarity == "rare" or n_mobs <= 1:
+                return 0.0
+            rg_now = 1.0 + M.effective_rage(rage_cur, rage_eff) / 100.0
+            rd_dmg_now = u_rd_tot * rg_now
+            pack_ov = 0.75 if overlap_mode == "pack" else 0.45
+            if is_cold_fresh:
+                # Fresh 100% HP Normal target: no pre-damage; Dash must kill with its own hit (with roll variance)
+                p_fresh = min(1.0, max(0.0, (rd_dmg_now / max(1.0, _MOB_LIFE) - 0.85) / 0.30))
+                return p_fresh * pack_ov
+            # Active pack bridge: Dash 1-shots full-HP targets OR culls/kills living targets damaged into (0, rd_lethal_hp]
+            rd_lethal_hp = min(_MOB_LIFE, max(0.35 * _MOB_LIFE, rd_dmg_now))
+            sp_dps_now = max(1.0, clr_hits_s * (u_spin_el_tot if clr_has_bereks else u_spin_noel_tot) * rg_now)
+            t_cyc_kill = _MOB_LIFE / sp_dps_now
+            living_ov = min(1.0, t_cyc_kill / max(0.25, clr_rd_atk_t + 0.20))
+            p_bridge = 1.0 if rd_dmg_now >= _MOB_LIFE else (rd_lethal_hp / max(1.0, _MOB_LIFE)) * living_ov
+            return p_bridge * pack_ov
+
+        eternal_mark_rem_hits = 0.0
+        eternal_mark_base_y = 0.0
+        eternal_mark_p0 = 0.0
+        eternal_mark_p1 = 0.0
+
+        # Simulate chronologically up to `total_dur_s`
+        step_guard = 0
+        while t_s < total_dur_s - 1e-6 and step_guard < 32:
+            step_guard += 1
+            rem_t = total_dur_s - t_s
+
+            # 1. Optional Blade Conduit Lv9 (only when enabled & requested, e.g. tough rare / stationary pack)
+            if (
+                allow_optional_bc
+                and clr_use_bc
+                and t_s >= next_bc_t - 1e-9
+                and t_s >= bc_gnd_until_t - 0.15
+                and rem_t > clr_bc_cast_t
+            ):
+                t_s += clr_bc_cast_t
+                tot_setup_t += clr_bc_cast_t
+                tot_cost += clr_bc_cost
+                bc_gnd_until_t = t_s + bc_ground_dur_s
+                next_bc_t = t_s + bc_cd_s
+                bc_presses += 1
+                cyc_chan_t = 0.0
+                rem_t = total_dur_s - t_s
+                if rem_t <= 1e-6:
+                    break
+
+            # 2. Check Blood/Sand Stance entry / 6.0s refresh
+            enh_active = want_stance and (t_s < enh_until_t - 1e-6)
+            if want_stance and not enh_active:
+                if frenzy >= 1.0 - 1e-9 and rem_t > clr_stance_setup_t:
+                    # Enter Blood Stance (`Bloodied Blade` hold) or Sand Stance (`Sand Scour` hold)
+                    t_s += clr_stance_setup_t
+                    tot_setup_t += clr_stance_setup_t
+                    tot_cost += clr_bb_cost if eff_map_stance == "blood" else clr_ss_cost
+                    frenzy = max(0.0, frenzy - _PERP_COST_FRENZY)
+                    tot_charges_spent += _PERP_COST_FRENZY
+                    stance_entries += 1
+                    enh_until_t = t_s + 6.0  # Exact 6.0s duration (`Cyclone.txt:58`)!
+                    enh_active = True
+                    cyc_chan_t = 0.0  # Stopping to enter stance resets Momentum & Burgeon II!
+                    rg_m_st = 1.0 + M.effective_rage(rage_m, rage_eff) / 100.0
+                    if eff_map_stance == "blood":
+                        tot_dmg += (2.0 * u_bb_strike_tot + u_bb_expl_tot) * rg_m_st
+                        tot_phys_dmg += (2.0 * u_bb_strike_phys + u_bb_expl_phys) * rg_m_st
+                    else:
+                        tot_dmg += (u_ss_strike_tot + 3.0 * 0.45 * u_ss_disk_tot) * rg_m_st
+                        tot_phys_dmg += (u_ss_strike_phys + 3.0 * 0.45 * u_ss_disk_phys) * rg_m_st
+                    rem_t = total_dur_s - t_s
+                    if rem_t <= 1e-6:
+                        break
+                elif (
+                    has_rd_cr
+                    and (p_rd_now := _rd_kill_prob_at(rage_m, is_cold_fresh=(tot_spin_t <= 1e-9))) > 0.25
+                    and t_s >= next_rd_t - 1e-9
+                    and rem_t > clr_rd_atk_t
+                ):
+                    # Earn Frenzy Charge via Rending Dash's OWN kill/cull at actual current Rage (0.0 on lone tough rare!)
+                    t_s += clr_rd_atk_t
+                    tot_setup_t += clr_rd_atk_t
+                    tot_cost += clr_rd_cost
+                    next_rd_t = t_s + clr_rd_cd
+                    rd_combat_presses += 1
+                    cyc_chan_t = 0.0
+                    rg_rd = 1.0 + M.effective_rage(rage_m, rage_eff) / 100.0
+                    rd_dmg_pack = u_rd_tot * rg_rd * min(n_mobs, 3)
+                    tot_dmg += rd_dmg_pack
+                    tot_phys_dmg += rd_dmg_pack * 0.85
+                    earned_rd = min(_MAX_FRENZY_CLR - frenzy, p_rd_now * (2.0 if overlap_mode == "pack" else 1.2))
+                    frenzy = min(_MAX_FRENZY_CLR, frenzy + earned_rd)
+                    tot_charges_earned += earned_rd
+                    continue
+                elif has_smark_cr and t_s >= next_smark_t - 1e-9 and rem_t > clr_smark_cast_t + 0.1:
+                    # Earn Frenzy Charge via Sniper's Mark -> Consumption crit at real rarity (`Snipers_Mark.txt:65-106,321-327`,
+                    # `Eternal_Mark.txt`, `sup_int.lua:4493,4511`):
+                    # - WITHOUT Eternal Mark: 1st crit Consumes Mark -> grants 1 (Normal/Magic) or 2 (Rare) Frenzy Charges.
+                    # - WITH Eternal Mark: 1st crit Activates WITHOUT Consuming (0 charges); ONLY 2nd crit Consumes Mark
+                    #   and grants 1/2 Frenzy Charges ONCE (requires target to survive >= 2 hits and take >= 2 crits; NO 50% or 2x!).
+                    t_s += clr_smark_cast_t
+                    tot_setup_t += clr_smark_cast_t
+                    tot_cost += clr_smark_cost
+                    next_smark_t = t_s + clr_smark_cd
+                    smark_presses += 1
+                    cyc_chan_t = 0.0
+                    crits_needed = 2.0 if smark_has_eternal else 1.0
+                    dt_crit = min(
+                        total_dur_s - t_s,
+                        crits_needed / max(0.4, clr_hits_s * max(0.05, clr_crit_per_hit)),
+                    )
+                    rg_pre = 1.0 + M.effective_rage(rage_m, rage_eff) / 100.0
+                    mb_pre = _avg_mom_burg_window(dt_crit, start_chan_t=0.0)
+                    ele_pre = clr_has_bereks or (allow_optional_bc and t_s < bc_gnd_until_t)
+                    shk_pre = clr_shock_mult if ele_pre else 1.0
+                    sp_h_pre = (u_spin_el_tot if ele_pre else u_spin_noel_tot) * rg_pre * mb_pre
+                    sp_p_pre = (u_spin_el_phys if ele_pre else u_spin_noel_phys) * rg_pre * mb_pre
+                    mob_hits_to_kill = max(1.0, (_MOB_LIFE * (18.0 if rarity == "rare" else 1.5)) / max(1.0, sp_h_pre))
+                    # Bound spin time on the marked target by actual target survival (cannot keep hitting a dead mob!)
+                    dt_crit = min(dt_crit, max(1.0 / max(0.5, clr_hits_s), mob_hits_to_kill / max(0.5, clr_hits_s)))
+                    tot_dmg += clr_hits_s * sp_h_pre * shk_pre * dt_crit
+                    tot_phys_dmg += clr_hits_s * sp_p_pre * dt_crit
+                    tot_spin_t += dt_crit
+                    tot_cost += (clr_cyc_life_s if has_blood_magic else clr_cyc_mana_s) * clr_eff_as_cyc * dt_crit
+                    t_s += dt_crit
+                    cyc_chan_t += dt_crit
+                    if clr_rage_gain_per_icd > 0.0:
+                        rage_m = min(float(max_rage_clear), rage_m + clr_rage_gain_per_icd * (dt_crit / 0.50))
+                    hits_crit_win = max(1.0, clr_hits_s * dt_crit)
+                    # `clr_crit_per_hit` already includes accuracy (`Hinekoras_Sight.txt:52-55` + `Keywords.txt:5660-73`:
+                    # Inevitable Critical Hits + Cannot be Evaded -> exact 1.0, NEVER clamp to 0.99!)
+                    p_c_sm = min(1.0, max(0.0, clr_crit_per_hit))
+                    actual_hits_elapsed = min(hits_crit_win, mob_hits_to_kill)
+                    base_y = 2.0 if rarity == "rare" else 1.0
+                    if smark_has_eternal:
+                        # Deterministic consumption ONLY on 2nd crit (0 charges on 1st crit; 0 charges if target dies on hit 1!)
+                        if actual_hits_elapsed >= 2.0:
+                            if p_c_sm >= 1.0 - 1e-12:
+                                p_0c, p_1c_only, p_2c_elapsed = 0.0, 0.0, 1.0
+                            else:
+                                p_0c = (1.0 - p_c_sm) ** actual_hits_elapsed
+                                p_1c_only = (
+                                    actual_hits_elapsed * p_c_sm * (1.0 - p_c_sm) ** max(0.0, actual_hits_elapsed - 1.0)
+                                )
+                                p_2c_elapsed = max(0.0, min(1.0, 1.0 - p_0c - p_1c_only))
+                            y_sm = base_y * p_2c_elapsed
+                        else:
+                            p_0c = 0.0 if p_c_sm >= 1.0 - 1e-12 else (1.0 - p_c_sm) ** actual_hits_elapsed
+                            p_1c_only = 1.0 - p_0c
+                            y_sm = 0.0
+                        rem_hits_surv = max(0.0, mob_hits_to_kill - actual_hits_elapsed)
+                        if rem_hits_surv > 0.5 and (p_0c + p_1c_only) > 1e-6:
+                            eternal_mark_rem_hits = rem_hits_surv
+                            eternal_mark_base_y = base_y
+                            eternal_mark_p0 = p_0c
+                            eternal_mark_p1 = p_1c_only
+                        else:
+                            eternal_mark_rem_hits = 0.0
+                            eternal_mark_p0 = 0.0
+                            eternal_mark_p1 = 0.0
+                    else:
+                        # No Eternal Mark: 1st crit immediately Consumes Mark -> grants 1 (Normal) / 2 (Rare) charges!
+                        p_1c_elapsed = 1.0 if p_c_sm >= 1.0 - 1e-12 else (1.0 - (1.0 - p_c_sm) ** actual_hits_elapsed)
+                        y_sm = base_y * p_1c_elapsed
+                        eternal_mark_rem_hits = 0.0
+                        eternal_mark_p0 = 0.0
+                        eternal_mark_p1 = 0.0
+                    earned_sm = min(_MAX_FRENZY_CLR - frenzy, y_sm)
+                    frenzy = min(_MAX_FRENZY_CLR, frenzy + earned_sm)
+                    tot_charges_earned += earned_sm
+                    continue
+
+            # 3. Spin slice duration:
+            #    - If enhanced: spin until 6.0s enhancement expires (or end of scenario)!
+            #    - If unenhanced & want_stance: spin until next charge generator CD (smark / rd / cf) or 2.0s!
+            #    - If not want_stance (1-button / Berek / BC): spin continuously for remaining window (or BC refresh)!
+            if enh_active:
+                dt_sl = min(rem_t, max(0.1, enh_until_t - t_s))
+            elif want_stance:
+                next_gen_t = total_dur_s
+                if has_smark_cr:
+                    next_gen_t = min(next_gen_t, max(t_s + 0.5, next_smark_t))
+                if has_rd_cr and _rd_kill_prob_at(rage_m, is_cold_fresh=(tot_spin_t <= 1e-9)) > 0.25:
+                    next_gen_t = min(next_gen_t, max(t_s + 0.5, next_rd_t))
+                if has_cf_cr:
+                    next_gen_t = min(next_gen_t, max(t_s + 0.5, next_cf_t))
+                dt_sl = min(rem_t, max(0.5, next_gen_t - t_s))
+            elif allow_optional_bc and clr_use_bc:
+                dt_sl = min(rem_t, max(0.5, next_bc_t - t_s))
+            else:
+                dt_sl = rem_t
+
+            # Check Rageforged II & Ancestral Call II on fresh Cyclone channel start
+            is_fresh = cyc_chan_t <= 1e-9
+            if is_fresh and cyc_has_rageforged:
+                rf2_m_now, rage_m = _rf2_clear_mult(rage_m, spend_now=True)
+                if rf2_m_now > 1.0:
+                    rf2_ok_weaves += 1
+                else:
+                    rf2_fail_weaves += 1
+            elif cyc_has_rageforged:
+                rf2_m_now = 1.35 if rf2_ok_weaves > rf2_fail_weaves else 1.0
+            else:
+                rf2_m_now = 1.0
+
+            ac_boosted_now = False
+            if cyc_ac_interval_s > 0.0 and is_fresh and t_s >= next_ac_t - 1e-9:
+                ac_boosted_now = True
+                next_ac_t = t_s + cyc_ac_interval_s
+
+            # Exact piecewise average Rage over this spin slice (accounting for 0-start cold ramp & RF2 rebuild!)
+            if clr_rage_gain_per_icd > 0.0:
+                rate_r = clr_rage_gain_per_icd / 0.50
+                t_to_cap = max(0.0, (float(max_rage_clear) - rage_m) / max(0.01, rate_r))
+                if t_to_cap >= dt_sl:
+                    rage_end = rage_m + rate_r * dt_sl
+                    rage_avg_sl = 0.5 * (rage_m + rage_end)
+                else:
+                    rage_end = float(max_rage_clear)
+                    rage_avg_sl = (0.5 * (rage_m + rage_end) * t_to_cap + rage_end * (dt_sl - t_to_cap)) / max(
+                        1e-6, dt_sl
+                    )
+            else:
+                rage_end = rage_m
+                rage_avg_sl = rage_m
+            rg_m_sl = 1.0 + M.effective_rage(rage_avg_sl, rage_eff) / 100.0
+            mb_sl = _avg_mom_burg_window(dt_sl, start_chan_t=cyc_chan_t)
+            ac_sl = _ac2_mult_for_weave(dt_sl, ov_ac, ac_boosted_now)
+
+            # Elemental ground overlap during this slice
+            if clr_has_bereks:
+                ele_frac_sl = 1.0
+            elif allow_optional_bc and clr_use_bc and t_s < bc_gnd_until_t - 1e-9:
+                rem_gnd_t = max(0.0, bc_gnd_until_t - t_s)
+                if continuous_combat:
+                    ele_frac_sl = min(1.0, rem_gnd_t / max(0.1, dt_sl))
+                else:
+                    ele_frac_sl = min(1.0, min(rem_gnd_t, 3.0 / max(0.5, clear_cyc_spin_mps)) / max(0.1, dt_sl))
+            else:
+                ele_frac_sl = 0.0
+
+            base_scale_spin = rg_m_sl * mb_sl * rf2_m_now * ac_sl
+            base_scale_sec = rg_m_sl * mb_sl * rf2_m_now
+            shk_el = clr_shock_mult if ele_frac_sl > 0.0 else 1.0
+
+            spin_dps_sl = (
+                clr_hits_s
+                * base_scale_spin
+                * (ele_frac_sl * u_spin_el_tot * shk_el + (1.0 - ele_frac_sl) * u_spin_noel_tot)
+            )
+            spin_phys_sl = (
+                clr_hits_s * base_scale_spin * (ele_frac_sl * u_spin_el_phys + (1.0 - ele_frac_sl) * u_spin_noel_phys)
+            )
+            sec_dps_sl = 0.0
+            sec_phys_sl = 0.0
+            if enh_active:
+                if eff_map_stance == "blood":
+                    sec_dps_sl = (
+                        clr_bw_rate_s
+                        * ov_bw
+                        * base_scale_sec
+                        * (ele_frac_sl * u_bw_el_tot * shk_el + (1.0 - ele_frac_sl) * u_bw_noel_tot)
+                    )
+                    sec_phys_sl = (
+                        clr_bw_rate_s
+                        * ov_bw
+                        * base_scale_sec
+                        * (ele_frac_sl * u_bw_el_phys + (1.0 - ele_frac_sl) * u_bw_noel_phys)
+                    )
+                    bw_active_phys_hit_max = max(
+                        bw_active_phys_hit_max,
+                        base_scale_sec * (ele_frac_sl * u_bw_el_phys + (1.0 - ele_frac_sl) * u_bw_noel_phys),
+                    )
+                elif eff_map_stance == "sand":
+                    sec_dps_sl = (
+                        clr_sd_emitted_ticks_s
+                        * ov_sd
+                        * base_scale_sec
+                        * (ele_frac_sl * u_sd_el_tot * shk_el + (1.0 - ele_frac_sl) * u_sd_noel_tot)
+                    )
+                    sec_phys_sl = (
+                        clr_sd_emitted_ticks_s
+                        * ov_sd
+                        * base_scale_sec
+                        * (ele_frac_sl * u_sd_el_phys + (1.0 - ele_frac_sl) * u_sd_noel_phys)
+                    )
+
+            # On sparse packs, empty travel between packs reduces active enemy contact fraction (`contact_frac`)
+            # while enhancement timer still ticks down honestly!
+            eff_contact_sl = 1.0 if (overlap_mode != "sparse") else contact_frac
+            tot_dmg += (spin_dps_sl + sec_dps_sl) * dt_sl * eff_contact_sl
+            tot_phys_dmg += (spin_phys_sl + sec_phys_sl) * dt_sl * eff_contact_sl
+            tot_spin_t += dt_sl
+            if overlap_mode == "sparse":
+                tot_travel_empty_t += dt_sl * (1.0 - eff_contact_sl)
+            if enh_active:
+                tot_enh_spin_t += dt_sl
+                if eff_map_stance == "blood":
+                    bleed_from_bw_t += dt_sl
+            tot_cost += (clr_cyc_life_s if has_blood_magic else clr_cyc_mana_s) * clr_eff_as_cyc * dt_sl
+            t_s += dt_sl
+            cyc_chan_t += dt_sl
+            rage_m = rage_end
+
+            # Causal Eternal Mark 2nd-crit Consumption ONLY after subsequent spin hits actually elapse on a surviving target!
+            if eternal_mark_rem_hits > 0.5 and dt_sl > 0.0:
+                slice_hits_em = min(eternal_mark_rem_hits, clr_hits_s * dt_sl)
+                p_c_em = min(1.0, max(0.0, clr_crit_per_hit))
+                if p_c_em >= 1.0 - 1e-12:
+                    p_0_sl = 0.0
+                    p_ge1_sl = min(1.0, slice_hits_em)
+                    p_1_sl = 1.0 if (1.0 <= slice_hits_em < 2.0) else 0.0
+                    p_ge2_sl = 1.0 if slice_hits_em >= 2.0 else 0.0
+                else:
+                    p_0_sl = (1.0 - p_c_em) ** slice_hits_em
+                    p_ge1_sl = 1.0 - p_0_sl
+                    p_1_sl = slice_hits_em * p_c_em * (1.0 - p_c_em) ** max(0.0, slice_hits_em - 1.0)
+                    p_ge2_sl = max(0.0, min(1.0, 1.0 - p_0_sl - p_1_sl)) if slice_hits_em >= 2.0 else 0.0
+                p_consume_now = eternal_mark_p1 * p_ge1_sl + eternal_mark_p0 * p_ge2_sl
+                earned_em = min(_MAX_FRENZY_CLR - frenzy, eternal_mark_base_y * p_consume_now)
+                frenzy = min(_MAX_FRENZY_CLR, frenzy + earned_em)
+                tot_charges_earned += earned_em
+                eternal_mark_rem_hits = max(0.0, eternal_mark_rem_hits - slice_hits_em)
+                new_p0 = eternal_mark_p0 * p_0_sl
+                new_p1 = eternal_mark_p1 * p_0_sl + eternal_mark_p0 * p_1_sl
+                eternal_mark_p0, eternal_mark_p1 = new_p0, new_p1
+
+            # Passive Combat Frenzy trigger (6.1-6.4s ICD)
+            if has_cf_cr and t_s >= next_cf_t - 1e-9:
+                cf_icd = 6.4 if tier_norm == "early" else (6.2 if tier_norm == "mid" else 6.1)
+                frenzy = min(_MAX_FRENZY_CLR, frenzy + 1.10)
+                tot_charges_earned += 1.10
+                next_cf_t = t_s + cf_icd
+
+            # After a 6s spin finishes across packs, bridging into a NEW pack meets FRESH full-HP targets at current Rage!
+            p_rd_bridge_now = _rd_kill_prob_at(rage_m, is_cold_fresh=True) if has_rd_cr else 0.0
+            if (
+                has_rd_cr
+                and want_stance
+                and (not continuous_combat)
+                and frenzy < 1.0 - 1e-9
+                and p_rd_bridge_now > 0.25
+                and t_s >= next_rd_t - 1e-9
+                and (total_dur_s - t_s) > clr_rd_atk_t
+            ):
+                t_s += clr_rd_atk_t
+                tot_setup_t += clr_rd_atk_t
+                tot_cost += clr_rd_cost
+                next_rd_t = t_s + clr_rd_cd
+                rd_combat_presses += 1
+                cyc_chan_t = 0.0
+                earned_rd2 = min(_MAX_FRENZY_CLR - frenzy, p_rd_bridge_now * (2.0 if overlap_mode == "pack" else 1.2))
+                frenzy = min(_MAX_FRENZY_CLR, frenzy + earned_rd2)
+                tot_charges_earned += earned_rd2
+
+        tot_elapsed = max(0.01, tot_spin_t + tot_setup_t)
+        eff_dps_sc = tot_dmg / tot_elapsed
+        eff_phys_dps_sc = tot_phys_dmg / tot_elapsed
+        enh_uptime_sc = tot_enh_spin_t / max(0.01, tot_spin_t)
+        setup_frac_sc = tot_setup_t / tot_elapsed
+
+        # Exact movement speed during combat (NEVER exceeds pure spin MS when paying setup pauses!)
+        setup_dist_m = (
+            stance_eff_mps_clr * (stance_entries * clr_stance_setup_t)
+            + smark_mps_clr * (smark_presses * clr_smark_cast_t)
+            + bc_clr_mps * (bc_presses * clr_bc_cast_t)
+            + clear_cyc_spin_mps * (rd_combat_presses * clr_rd_atk_t)
+        )
+        net_combat_mps = (tot_spin_t * clear_cyc_spin_mps + setup_dist_m) / tot_elapsed
+        net_ms_pct_sc = (net_combat_mps / M.BASE_WALK_SPEED_MPS - 1.0) * 100.0
+        cost_per_s_sc = tot_cost / tot_elapsed
+        tot_presses_sc = stance_entries + smark_presses + bc_presses + rd_combat_presses
+        return {
+            "scenario": sc_name,
+            "effective_dps": round(eff_dps_sc),
+            "effective_phys_dps": round(eff_phys_dps_sc),
+            "elapsed_s": round(tot_elapsed, 3),
+            "setup_downtime_s": round(tot_setup_t, 3),
+            "setup_downtime_frac": round(setup_frac_sc, 4),
+            "enhanced_spin_uptime_frac": round(enh_uptime_sc, 4),
+            "charges_earned": round(tot_charges_earned, 2),
+            "charges_spent": round(tot_charges_spent, 2),
+            "stance_entries": stance_entries,
+            "smark_casts": smark_presses,
+            "rd_casts": rd_combat_presses,
+            "bc_casts": bc_presses,
+            "setup_presses_per_10s": round(tot_presses_sc * 10.0 / tot_elapsed, 2),
+            "net_combat_mps": round(net_combat_mps, 3),
+            "net_effective_ms_pct": round(net_ms_pct_sc, 1),
+            "cost_per_s": round(cost_per_s_sc, 1),
+            "rf2_ok_weaves": rf2_ok_weaves,
+            "rf2_fail_weaves": rf2_fail_weaves,
+            "_bw_phys_hit_max": bw_active_phys_hit_max,
+            "_bleed_from_bw_frac": bleed_from_bw_t / max(0.01, tot_spin_t),
+        }
+
+    # Evaluate all 4 explicit map scenarios (0 starting Frenzy, 0 starting Rage!)
+    sc_cold = _run_map_scenario(
+        sc_name="cold_start_pack1",
+        total_dur_s=6.0,
+        pack_spacing_m=6.0,
+        rarity="normal",
+        n_mobs=6,
+        overlap_mode="pack",
+        allow_optional_bc=False,
+    )
+    sc_multi = _run_map_scenario(
+        sc_name="multi_pack_chain",
+        total_dur_s=24.0,
+        pack_spacing_m=6.0,
+        rarity="normal",
+        n_mobs=6,
+        overlap_mode="pack",
+        allow_optional_bc=False,
+    )
+    sc_sparse = _run_map_scenario(
+        sc_name="sparse_packs",
+        total_dur_s=24.0,
+        pack_spacing_m=11.0,
+        rarity="normal",
+        n_mobs=3,
+        overlap_mode="sparse",
+        allow_optional_bc=False,
+    )
+    sc_tough = _run_map_scenario(
+        sc_name="tough_rare",
+        total_dur_s=12.0,
+        pack_spacing_m=0.0,
+        rarity="rare",
+        n_mobs=1,
+        overlap_mode="tough_rare",
+        allow_optional_bc=clr_use_bc,
+        continuous_combat=True,
+    )
+    # Exact no-setup 1-button baseline on the EXACT SAME multi-pack scenario for apples-to-apples gain!
+    sc_no_setup_multi = _run_map_scenario(
+        sc_name="no_setup_1btn_multi",
+        total_dur_s=24.0,
+        pack_spacing_m=6.0,
+        rarity="normal",
+        n_mobs=6,
+        overlap_mode="pack",
+        allow_optional_bc=False,
+        use_stance_here=False,
+    )
+
+    # Ancestral Call II map sensitivity bounds (explicitly disclosed when AC2 is linked on Cyclone!)
+    clr_ac2_sensitivity: dict[str, object] | None = None
+    if cyc_has_ac2 or cyc_has_ac1:
+        clr_ac2_sensitivity = {
+            "support": "Ancestral Call II" if cyc_has_ac2 else "Ancestral Call I",
+            "interval_s": cyc_ac_interval_s,
+            "modeled_baseline_note": (
+                "Priority-1/2 GGPK & PoB2 (sup_str.lua:164-184, Ancestral_Boost.txt:44-50, CalcSetup.lua:1029-1031, "
+                "CalcOffence.lua:3878) confirm Cyclone (Strike) is legal with Ancestral Call (3.0s interval, +2 additional "
+                "strike targets echoing at 50% less damage), while single-target lone-boss/Channel overlap is 0% (1.0x) in PoB2. "
+                "Baseline models 1.0x on lone targets/bosses and caps multi-target pack echo burst at 1.0s (0.70 pack overlap)."
+            ),
+            "single_target_zero_overlap_mult": 1.0,
+            "single_target_modeled_mult": 1.0,
+            "single_target_upper_2spirit_mult": 2.0,
+        }
+
+    # Authoritative clear_dps & clear_cyc_ms_pct — 100% apples-to-apples across ALL routes on the same 24s causal timeline!
+    # - 1-button / Berek / Blade Conduit (off-ground) use `sc_no_setup_multi` (`use_stance_here=False`, 0 setup downtime, 0 MS penalty).
+    # - Stance routes (`blood_stance` / `sand_stance`, standalone or + Berek/BC) use `sc_multi` (honest setup/hold downtime, MS slowdown,
+    #   6.0s duration, Momentum/Burgeon restart ramp, and real earned Frenzy charge supply).
+    clr_waves_phys_hit = float(sc_multi.get("_bw_phys_hit_max", 0.0))
+
+    if eff_map_stance in ("blood", "sand") and float(sc_multi["enhanced_spin_uptime_frac"]) > 0.0:
+        clear_dps = float(sc_multi["effective_dps"])
+        clear_cyc_ms = float(sc_multi["net_effective_ms_pct"])
+        clear_dps_no_bc_1btn = float(sc_no_setup_multi["effective_dps"])
+        clear_dps_unshocked = clear_dps / (clr_shock_mult if clr_has_bereks else 1.0)
+        if clr_use_bc:
+            bc_stationary_overlap_frac = min(1.0, bc_ground_dur_s / 6.0)
+            bc_moving_overlap_frac = min(1.0, min(bc_ground_dur_s, 3.0 / max(0.5, clear_cyc_spin_mps)) / 6.0)
+            clear_dps_bc_on_ground = float(sc_tough["effective_dps"])
+            clear_dps_bc_moving = float(sc_multi["effective_dps"])
+        else:
+            bc_stationary_overlap_frac = 1.0 if clr_has_bereks else 0.0
+            bc_moving_overlap_frac = 1.0 if clr_has_bereks else 0.0
+            clear_dps_bc_on_ground = float(sc_tough["effective_dps"])
+            clear_dps_bc_moving = clear_dps
+    elif clr_has_bereks:
+        clear_dps = float(sc_no_setup_multi["effective_dps"])
+        clear_dps_unshocked = clear_dps / max(1.0, clr_shock_mult)
+        clear_dps_no_bc_1btn = clear_dps_unshocked
+        clear_dps_bc_on_ground = clear_dps
+        clear_dps_bc_moving = clear_dps
         bc_stationary_overlap_frac = 1.0
         bc_moving_overlap_frac = 1.0
-        clear_dps = clr_spin
     elif clr_use_bc:
-        # Blade Conduit Lv9 (`Blade_Conduit.txt:55-61`, `Cyclone.txt:52`): 3m Shocked Ground lasting `bc_ground_dur_s` (4.0s base).
-        # Conservative overlap model (0% assumed retention after leaving ground):
-        # - Main sustained clear benchmark (`clear_dps`) uses ordinary 1-button sustained spin outside ground (`clear_dps_no_bc_1btn`).
-        # - Stationary/tough-pack enhanced clear (`clear_dps_bc_on_ground`) overlaps for `min(6.0, bc_ground_dur_s) / 6.0` after paying cast pause.
-        # - Moving-pack conservative overlap (`clear_dps_bc_moving`) exits the 3m patch in `3.0 / spin_mps` seconds after paying cast pause.
         bc_stationary_overlap_frac = min(1.0, bc_ground_dur_s / 6.0)
         bc_moving_overlap_frac = min(1.0, min(bc_ground_dur_s, 3.0 / max(0.5, clear_cyc_spin_mps)) / 6.0)
-        clear_dps_bc_on_ground = (
-            clr_cyc_up
-            * clr_hits_s
-            * (
-                bc_stationary_overlap_frac * clr_spin_tot_hit * clr_shock_mult
-                + (1.0 - bc_stationary_overlap_frac) * clr_spin_no_ele_hit
-            )
+        clear_dps_no_bc_1btn = float(sc_no_setup_multi["effective_dps"])
+        clear_dps_bc_on_ground = float(sc_tough["effective_dps"])
+        sc_bc_moving = _run_map_scenario(
+            sc_name="bc_moving_pack",
+            total_dur_s=24.0,
+            pack_spacing_m=6.0,
+            rarity="normal",
+            n_mobs=6,
+            overlap_mode="pack",
+            allow_optional_bc=True,
+            use_stance_here=False,
         )
-        clear_dps_bc_moving = (
-            clr_cyc_up
-            * clr_hits_s
-            * (
-                bc_moving_overlap_frac * clr_spin_tot_hit * clr_shock_mult
-                + (1.0 - bc_moving_overlap_frac) * clr_spin_no_ele_hit
-            )
-        )
-        clear_dps_no_bc_1btn = clr_spin_no_ele_1btn
-        clear_dps_unshocked = (
-            clr_cyc_up
-            * clr_hits_s
-            * (bc_stationary_overlap_frac * clr_spin_tot_hit + (1.0 - bc_stationary_overlap_frac) * clr_spin_no_ele_hit)
-        )
-        # Main sustained map-clear benchmark uses ordinary 1-button Cyclone outside ground!
+        clear_dps_bc_moving = float(sc_bc_moving["effective_dps"])
+        clear_dps_unshocked = clear_dps_bc_on_ground / max(1.0, clr_shock_mult)
+        # Main ordinary clear benchmark uses ordinary 1-button Cyclone outside the stationary 3m ground patch!
         clear_dps = clear_dps_no_bc_1btn
     else:
-        clr_spin_unshocked = clr_hits_s * clr_spin_tot_hit
-        clear_dps_unshocked = clr_spin_unshocked
-        clear_dps_no_bc_1btn = clr_spin_unshocked
-        clear_dps_bc_on_ground = clr_spin_unshocked
-        clear_dps_bc_moving = clr_spin_unshocked
+        clear_dps = float(sc_no_setup_multi["effective_dps"])
+        clear_dps_unshocked = clear_dps
+        clear_dps_no_bc_1btn = clear_dps
+        clear_dps_bc_on_ground = clear_dps
+        clear_dps_bc_moving = clear_dps
         bc_stationary_overlap_frac = 0.0
         bc_moving_overlap_frac = 0.0
-        clear_dps = clr_spin_unshocked
+
+    # Clean internal keys from scenario dicts for JSON serialization
+    _bw_bleed_frac_multi = float(sc_multi.pop("_bleed_from_bw_frac", 0.0))
+    for _sc_d in (sc_cold, sc_multi, sc_sparse, sc_tough, sc_no_setup_multi):
+        _sc_d.pop("_bw_phys_hit_max", None)
+        _sc_d.pop("_bleed_from_bw_frac", None)
+    map_scenarios_out = {
+        "map_stance_mode": eff_map_stance,
+        "map_charge_route": eff_map_charge_route,
+        "cold_start_pack1": sc_cold,
+        "multi_pack_chain": sc_multi,
+        "sparse_packs": sc_sparse,
+        "tough_rare": sc_tough,
+        "no_setup_1btn_multi": sc_no_setup_multi,
+        "effective_gain_vs_1btn_pct": round(
+            100.0 * (clear_dps / max(1.0, float(sc_no_setup_multi["effective_dps"])) - 1.0), 1
+        ),
+        "smark_cd_ws1_s": round(clr_smark_cd, 2),
+        "rd_cd_ws1_s": round(clr_rd_cd, 2),
+        "stance_setup_t_s": round(clr_stance_setup_t, 3),
+        "perpetual_charge_active": bool(
+            (eff_map_stance == "blood" and bb_has_perpetual) or (eff_map_stance == "sand" and ss_has_perpetual)
+        ),
+        "eternal_mark_active": bool(smark_has_eternal and eff_map_charge_route in ("smark", "smark_rd")),
+    }
+    if clr_ac2_sensitivity is not None:
+        map_scenarios_out["ancestral_call_sensitivity"] = clr_ac2_sensitivity
+
     # Sustained Cyclone effective reach proxy (driven strictly by sustained_cyc_radius_mult, NEVER temporary on-kill AoE!)
     clear_cyc_reach_proxy = round(min(sustained_cyc_radius_mult, 2.0), 4)
     # Priority-1 trigger-based Herald clear accounting (`Herald_of_Blood.txt:104-148`, `Blood_of_the_Arena.txt:46`,
     # `Herald_of_Ash.txt:51-64, 216-217`, `act_str.lua:7296-7325, 7491-7520`):
-    # - Herald of Ash: ordinary 20Q has 0% Fire dmg buff (altQualityStats is Gemling-only) and deals no hit damage
-    #   (`base deal no damage [1]`); its 1.2m unscalable Ignite requires >=20% enemy max-Life Overkill per hit.
-    #   During rapid ~5 APS Cyclone clear, overkill-and-pack-geometry gains are unverified -> conservative 0% credit (`1.0x`)!
-    # - Herald of Blood: ordinary 20Q explodes killed enemies for `19%` of accumulated Blood Loss (NOT enemy Max Life!)
-    #   as unscalable Physical Attack damage in 1.5m radius (mitigated by Lv82 clear Armour=5375).
-    #   Accumulated Blood Loss fraction is derived strictly from actual clear triggers:
-    #     (a) `Blood of the Arena` (`Pit Fighter`, 30726): 20% of Physical Hit Damage causes Blood Loss (`other.lua:39989`),
-    #     (b) Cyclone Bleeding share: `clr_bleed_dps / (clear_dps + clr_bleed_dps)` from actual clear Phys hit + Bleed chance.
     hoa_active = "Herald of Ash" in active_spirit_gems
-    clr_phys_dps = clr_hits_s * clr_spin_phys_hit
+    clr_phys_dps = (
+        float(sc_multi["effective_phys_dps"])
+        if (eff_map_stance in ("blood", "sand") and float(sc_multi["enhanced_spin_uptime_frac"]) > 0.0)
+        else (clr_hits_s * clr_spin_phys_hit)
+    )
     clr_phys_share = min(1.0, max(0.0, clr_phys_dps / max(1e-6, clear_dps)))
     clr_bleed_ch = bleed_chance_frac_ws1 if use_ws1_clear else bleed_chance_frac_ws2
     clr_bleed_mag = (
@@ -7250,8 +8442,9 @@ def simulate_v3_build_tier(
         / 100.0
     ) * (1.0 + bleed_aggravate_chance)
     clr_best_phys_hit = max(clr_spin_phys_hit, clr_waves_phys_hit)
-    # Probability at least one bleed lands before mob dies (~max(1, clr_hits_s * 0.5) hits)
-    clr_bleed_apply_p = 1.0 - (1.0 - clr_bleed_ch) ** max(1.0, clr_hits_s * 0.5) if clr_bleed_ch > 0.0 else 0.0
+    # Blood-Enhanced Cyclone Waves innately inflict Bleeding on hit (`Cyclone.txt:94`) -> boosts bleed probability!
+    clr_bleed_apply_spin = 1.0 - (1.0 - clr_bleed_ch) ** max(1.0, clr_hits_s * 0.5) if clr_bleed_ch > 0.0 else 0.0
+    clr_bleed_apply_p = min(1.0, clr_bleed_apply_spin + (1.0 - clr_bleed_apply_spin) * _bw_bleed_frac_multi)
     clr_bleed_dps = clr_best_phys_hit * 0.15 * clr_bleed_mag * clr_bleed_apply_p
     clr_bleed_share = clr_bleed_dps / max(1e-6, clear_dps + clr_bleed_dps)
     has_blood_of_arena = (
@@ -7902,30 +9095,36 @@ def simulate_v3_build_tier(
         "impale_tail_merged_mass_exp": round(float(exp_res.get("_impale_tail_merged_mass", 0.0)), 6),
     }
 
-    # Consecutive-pack map clear sustain (honestly includes Blade Conduit cast cost + Cyclone spin cost + Berserk drain
-    # vs. Lv82 monster leech resistance + regen; uses 1-target conservative leech so it holds even on lone map rares!).
+    # Consecutive-pack & worst-case tough-rare map clear sustain (honestly includes stance entry, Sniper's Mark,
+    # Rending Dash, Blade Conduit cast costs + Cyclone spin cost + Berserk drain vs. Lv82 monster leech resistance + regen;
+    # uses conservative 1-target leech so sustain holds even on lone map rares!).
     bc_cost_out = float(exp_res.get("_bc_cost", 0.0))
     clr_leech_res_m = max(1.0 - M.monster_leech_resistance(82), 0.0)
     clr_bc_cost_s = (bc_cost_out / (6.0 + clr_bc_cast_t)) if clr_use_bc else 0.0
+    clr_stance_extra_cost_s = 0.0
+    if eff_map_stance in ("blood", "sand") and float(sc_multi["enhanced_spin_uptime_frac"]) > 0.0:
+        # Worst-case per-second skill cost across multi-pack and lone tough rare!
+        clr_stance_extra_cost_s = max(
+            0.0,
+            max(float(sc_multi["cost_per_s"]), float(sc_tough["cost_per_s"]))
+            - ((clr_cyc_life_s if has_blood_magic else clr_cyc_mana_s) * clr_eff_as_cyc),
+        )
     if has_blood_magic:
         clr_berserk_drain_s = (0.001 * max_life * clr_avg_rage) if use_berserk else 0.0
-        clr_cost_s = clr_cyc_life_s * clr_eff_as_cyc + clr_bc_cost_s + clr_berserk_drain_s
+        clr_cost_s = clr_cyc_life_s * clr_eff_as_cyc + clr_bc_cost_s + clr_stance_extra_cost_s + clr_berserk_drain_s
+        clr_leech_phys_dps = max(clr_spin_phys_hit * clr_hits_s, float(sc_tough["effective_phys_dps"]))
         clr_leech_s = min(
-            0.10 * max_life * life_rec_rate_m_ws2,
-            clr_spin_phys_hit
-            * clr_hits_s
-            * (leech_pct / 100.0)
-            * clr_leech_res_m
-            * leech_amount_mult
-            * life_rec_rate_m_ws2,
+            0.10 * max_life * life_rec_rate_m_ws1,
+            clr_leech_phys_dps * (leech_pct / 100.0) * clr_leech_res_m * leech_amount_mult * life_rec_rate_m_ws1,
         )
         clr_rec_s = reg_s_ws1 + clr_leech_s + life_on_hit_flat * clr_hits_s
         clear_sustain_ok = bool(clr_rec_s >= clr_cost_s - 1e-6)
     else:
-        clr_cost_s = clr_cyc_mana_s * clr_eff_as_cyc + clr_bc_cost_s
+        clr_cost_s = clr_cyc_mana_s * clr_eff_as_cyc + clr_bc_cost_s + clr_stance_extra_cost_s
+        clr_leech_phys_dps = max(clr_spin_phys_hit * clr_hits_s, float(sc_tough["effective_phys_dps"]))
         clr_m_leech_s = min(
             0.10 * max_mana * mom_rec_m,
-            clr_spin_phys_hit * clr_hits_s * (m_leech_pct / 100.0) * clr_leech_res_m * m_leech_amt_m * mom_rec_m,
+            clr_leech_phys_dps * (m_leech_pct / 100.0) * clr_leech_res_m * m_leech_amt_m * mom_rec_m,
         )
         clr_rec_s = base_m_regen + lav_eff_s + clr_m_leech_s + mana_on_hit_flat * clr_hits_s
         clear_sustain_ok = bool(clr_rec_s >= clr_cost_s - 1e-6)
@@ -7940,20 +9139,27 @@ def simulate_v3_build_tier(
     boss_cyc_ele_frac_exp = float(exp_res.get("_boss_cyc_ele_frac", 0.0))
     boss_p_blood_exp = float(exp_res.get("_p_blood_avg", 0.0))
     boss_p_sand_exp = float(exp_res.get("_p_sand_avg", 0.0))
-    # Eligibility means the player can access enhancement on demand. Only Berek's
-    # enhances ordinary moving clear. Blade Conduit is optional on stationary packs.
-    map_cyclone_enhanced = bool(clr_has_bereks or clr_use_bc)
+    # Eligibility means the player has a verified, causally earned map enhancement AND reliable boss enhancement!
+    # Stance routes (`blood_stance` / `sand_stance`) ONLY qualify if earned charge supply yields real enhanced uptime!
+    map_stance_active = bool(
+        eff_map_stance in ("blood", "sand") and float(sc_multi["enhanced_spin_uptime_frac"]) >= 0.25
+    )
+    map_cyclone_enhanced = bool(clr_has_bereks or clr_use_bc or map_stance_active)
     boss_cyclone_enhanced = bool(
         has_bereks_grip
         or (bp.use_blade_conduit and boss_cyc_ele_frac_exp > 0.0)
         or (bp.use_bloodied_blade and boss_p_blood_exp > 0.5)
     )
-    qualifies_map_and_boss_enhancement = bool(map_cyclone_enhanced and boss_cyclone_enhanced)
-    map_cyclone_enhancement_mode = (
-        "bereks_grip_permanent"
-        if clr_has_bereks
-        else ("blade_conduit_lv9_optional_on_ground" if clr_use_bc else "none")
-    )
+    boss_wc_sand_enhanced = bool(bp.use_sand_scour and boss_p_sand_exp > 0.5)
+    qualifies_map_and_boss_enhancement = bool(map_cyclone_enhanced and (boss_cyclone_enhanced or boss_wc_sand_enhanced))
+    _mode_parts: list[str] = []
+    if map_stance_active:
+        _mode_parts.append(f"{eff_map_stance}_stance_{eff_map_charge_route}")
+    if clr_has_bereks:
+        _mode_parts.append("bereks_grip_permanent")
+    elif clr_use_bc:
+        _mode_parts.append("blade_conduit_lv9_optional_on_ground")
+    map_cyclone_enhancement_mode = "+".join(_mode_parts) if _mode_parts else "none"
     no_shock_sensitivity_out = {
         "std_eff_dps_32m_no_shock": int(std_res.get("_boss_no_shock_eff_dps", 0)) or std_res["eff_dps_32m"],
         "exp_eff_dps_32m_no_shock": int(exp_res.get("_boss_no_shock_eff_dps", 0)) or exp_res["eff_dps_32m"],
@@ -7999,6 +9205,15 @@ def simulate_v3_build_tier(
             )
     map_recurring_setups: list[str] = []
     map_optional_setups: list[str] = []
+    if map_stance_active:
+        if eff_map_stance == "blood":
+            map_recurring_setups.append("Bloodied Blade (hold -> Blood Stance, 6s Blood Waves)")
+        elif eff_map_stance == "sand":
+            map_recurring_setups.append("Sand Scour (hold -> Sand Stance, 6s Sand Disks)")
+        if eff_map_charge_route == "smark":
+            map_recurring_setups.append("Sniper's Mark (crit -> earned Frenzy Charges)")
+        elif eff_map_charge_route == "smark_rd":
+            map_optional_setups.append("Sniper's Mark (cold-start / sparse / tough-rare Frenzy Charges)")
     if clr_use_bc:
         map_optional_setups.append("Blade Conduit Lv9 (optional tough/rare pack Shocked Ground)")
     manual_actions_out = {
@@ -8010,6 +9225,9 @@ def simulate_v3_build_tier(
             "passive_spirit_auras": list(active_spirit_gems),
             "combat_button_count": 1 + len(map_recurring_setups) + len(map_optional_setups),
             "ordinary_clear_button_count": 1 + len(map_recurring_setups),
+            "setup_presses_per_10s": float(sc_multi["setup_presses_per_10s"]),
+            "map_stance_mode": eff_map_stance,
+            "map_charge_route": eff_map_charge_route,
         },
         "bossing": {
             "core_inputs": ["Cyclone", "Worldcutter"],
@@ -8034,6 +9252,8 @@ def simulate_v3_build_tier(
             "use_sand_scour": bool(bp.use_sand_scour),
             "use_smark": bool(bp.use_smark),
             "use_sandblast": bool(bp.use_sandblast),
+            "map_stance_mode": eff_map_stance,
+            "map_charge_route": eff_map_charge_route,
         },
     }
     for _d in (std_res, exp_res):
@@ -8248,6 +9468,7 @@ def simulate_v3_build_tier(
             "boss_shock_uptime": round(boss_shock_uptime_exp, 4),
             "boss_cyc_ele_frac": round(boss_cyc_ele_frac_exp, 4),
             "boss_cyclone_enhanced": boss_cyclone_enhanced,
+            "boss_wc_sand_enhanced": boss_wc_sand_enhanced,
             "boss_p_sand_cold_opener": round(boss_p_sand_exp, 4),
             "boss_p_blood_cold_opener": round(boss_p_blood_exp, 4),
             "elemental_cyclone_source": ele_cyc_source,
@@ -8264,9 +9485,12 @@ def simulate_v3_build_tier(
             "bc_stationary_overlap_frac": round(bc_stationary_overlap_frac, 4),
             "bc_moving_overlap_frac": round(bc_moving_overlap_frac, 4),
             "elemental_cyclone_source": ele_cyc_source,
+            "map_stance_mode": eff_map_stance,
+            "map_charge_route": eff_map_charge_route,
             "map_cyclone_enhanced": map_cyclone_enhanced,
             "map_cyclone_enhancement_mode": map_cyclone_enhancement_mode,
             "qualifies_map_and_boss_enhancement": qualifies_map_and_boss_enhancement,
+            "map_scenarios": map_scenarios_out,
             "clear_shock_mult": round(clr_shock_mult, 4),
             "clear_est_rare_hits": int(est_rare_hits_clr),
             "clear_bc_cast_t_s": round(clr_bc_cast_t, 3),

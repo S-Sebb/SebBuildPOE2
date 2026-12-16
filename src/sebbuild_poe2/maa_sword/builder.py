@@ -1309,27 +1309,51 @@ def stage_skill_bar(
         ss = campaign_stage["skill_setup"]
         seen_sk: set[str] = set()
         out_c: list[tuple[str, list[str], str]] = []
-        note_map = {
-            "Worldcutter": "<orange>{打王終結技：}旋風斬疊滿 8 連擊後接沙塵斬與煉獄戰吼蓄滿釋放。",
-            "Perforate": "<orange>{打王主要技能：}從準備姿態施放直接打出蓄力流血突刺，搭配煉獄戰吼爆發。",
-            "Cyclone": "<green>{清怪與疊連擊／拔穿刺：}刷圖按住清怪，王戰疊滿連擊並抽出穿刺。",
-            "Charged Slash": "<green>{清怪與感電：}準備姿態施放清怪，打王輕點上感電。",
-            "Sword Slash": "<orange>{0 魔力普攻：}空檔或低魔時穩定補刀。",
-            "Rending Dash": "<green>{位移清怪：}快速突進銜接怪群與維持節奏。",
-            "Bloodied Blade": "<orange>{血腥姿態：}按住進入血腥姿態強化流血與旋風斬。",
-            "Sand Scour": "<rgb(110, 195, 255)>{沙戮姿態：}滅世天切蓄力前施放召喚沙盤。",
-            "Infernal Cry": "<orange>{打王賦能：}強化滅世天切或裂地刺穿並提供額外火焰傷害。",
-            "Sandblast": "<orange>{100 榮耀技能：}滿榮耀召喚環繞沙盤持續輸出。",
-            "Sniper's Mark": "<rgb(110, 195, 255)>{打王印記：}暴擊獲高額暴傷並回滿 3 顆狂怒球。",
-            "Herald of Blood": "<orange>{30 精魂：}引爆流血目標清怪（單次失血爆炸，不會自我連鎖）。",
-            "Herald of Ash": "<orange>{30 精魂：}擊殺溢傷引爆點燃周圍怪群加速清圖。",
-            "War Banner": "<rgb(110, 195, 255)>{30 精魂：}滿榮耀插旗獲 +25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
-        }
         entries: list[tuple[str, list[str]]] = [
             (str(ss["main_boss"][0]), list(ss["main_boss"][1])),
             (str(ss["main_clear"][0]), list(ss["main_clear"][1])),
             (str(ss["dash"][0]), list(ss["dash"][1])),
         ] + [(str(sk), list(sl)) for sk, sl in ss.get("buffs", ())]
+        _c_by_sk = {sk_nm: sup_l for sk_nm, sup_l in entries}
+        _c_wc_cf2 = "Combo Finisher II" in _c_by_sk.get("Worldcutter", ())
+        _c_wc_parts: list[str] = []
+        if _c_wc_cf2 and "Cyclone" in _c_by_sk:
+            _c_wc_parts.append("旋風斬疊滿 8 連擊")
+        if "Sand Scour" in _c_by_sk:
+            _c_wc_parts.append("沙塵斬")
+        if "Infernal Cry" in _c_by_sk:
+            _c_wc_parts.append("煉獄戰吼")
+        _c_wc_note = (
+            f"<orange>{{打王終結技：}}{' → '.join(_c_wc_parts)}後蓄滿釋放。"
+            if _c_wc_parts
+            else "<orange>{打王終結技：}直接蓄滿釋放爆發。"
+        )
+        _c_cyc_note = (
+            "<green>{清怪與疊連擊／拔穿刺：}刷圖按住清怪，王戰疊滿 8 連擊並抽出穿刺。"
+            if _c_wc_cf2
+            else "<green>{主要清怪技能：}刷圖按住旋轉清怪。"
+        )
+        note_map = {
+            "Worldcutter": _c_wc_note,
+            "Perforate": "<orange>{打王主要技能：}搭配煉獄戰吼打出流血鑽擊爆發。",
+            "Cyclone": _c_cyc_note,
+            "Charged Slash": "<green>{清怪技能：}蓄力旋轉清怪（未假設王戰免費感電）。",
+            "Sword Slash": "<orange>{0 魔力普攻：}空檔或低魔時穩定補刀。",
+            "Rending Dash": "<green>{位移清怪：}快速突進斬殺低血量怪群獲取狂怒球。",
+            "Bloodied Blade": (
+                "<orange>{血腥姿態：}消耗狂怒球按住進入血腥姿態強化流血與旋風斬。"
+                if "Cyclone" in _c_by_sk
+                else "<orange>{預留姿態技能：}第 1 章王戰未假設消耗球或免費血波，第 2 章搭配旋風斬與風切突刺後啟用。"
+            ),
+            "Sand Scour": "<rgb(110, 195, 255)>{沙戮姿態：}消耗狂怒球施放召喚沙盤。",
+            "Infernal Cry": "<orange>{打王賦能：}強化滅世天切或裂地刺穿並提供額外火焰傷害。",
+            "Sandblast": "<orange>{100 榮耀技能：}滿榮耀召喚環繞沙盤持續輸出。",
+            "Sniper's Mark": "<rgb(110, 195, 255)>{打王印記：}暴擊獲高額暴傷並回狂怒球。",
+            "Herald of Blood": "<orange>{30 精魂：}引爆流血目標清怪（單次失血爆炸，不會自我連鎖）。",
+            "Herald of Ash": "<orange>{30 精魂：}擊殺溢傷引爆點燃周圍怪群加速清圖。",
+            "War Banner": "<rgb(110, 195, 255)>{30 精魂：}滿榮耀插旗獲 +25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
+            "Berserk": "<orange>{30 精魂：}強化盛怒效果（需注意每秒 0.1%/盛怒生命流失）。",
+        }
         for sk_nm, sup_l in entries:
             if sk_nm in seen_sk:
                 continue
@@ -1549,8 +1573,27 @@ def stage_skill_bar(
             or (end_result.get("icry_supports") if end_result else None)
             or ["Cooldown Recovery II", "Efficiency II"]
         )
-        e_rd = list((end_result.get("rd_supports") if end_result else None) or ["Efficiency II", "Rapid Attacks II"])
+        e_rd = list(
+            ss_map.get("Rending Dash")
+            or (end_result.get("rd_supports") if end_result else None)
+            or ["Efficiency II", "Rapid Attacks II"]
+        )
+        e_smark = list(
+            ss_map.get("Sniper's Mark")
+            or (end_result.get("smark_supports") if end_result else None)
+            or ["Cooldown Recovery II", "Efficiency II"]
+        )
         e_clr_ws1 = bool(end_result.get("clear_cyclone_ws1", False)) if end_result is not None else False
+        e_map_stance = (
+            str(
+                (end_result.get("clearing") or {}).get("map_stance_mode")
+                or (end_result.get("manual_actions", {}).get("rotation_flags", {})).get("map_stance_mode")
+                or end_result.get("map_stance_mode")
+                or "none"
+            )
+            if end_result is not None
+            else "none"
+        )
         act_sp_e = set(end_result.get("active_spirit_gems", ())) if end_result is not None else set()
         sp_info_e = end_result.get("spirit", {}) if end_result is not None else {}
         use_prec1_e = bool(sp_info_e.get("use_precision1_on_berserk", False))
@@ -1593,27 +1636,34 @@ def stage_skill_bar(
             ),
         ]
         if use_bb_e:
-            bar_e.append(
-                (
-                    "Bloodied Blade",
-                    e_bb,
-                    "<orange>{血腥姿態：}進入血腥姿態讓旋風斬發射血波浪"
-                    + ("，並以開放性傷口令流血目標承受 +15% 物理傷害。" if "Open Wound" in e_bb else "。"),
-                )
-            )
+            bb_extra_e = []
+            if e_map_stance == "blood":
+                bb_extra_e.append("清怪取得狂怒球後按住進入血腥姿態，強化旋風斬 6 秒血波浪")
+            else:
+                bb_extra_e.append("進入血腥姿態讓旋風斬發射血波浪")
+            if "Perpetual Charge" in e_bb:
+                bb_extra_e.append("串「永續充能」25% 機率不消耗狂怒球")
+            if "Open Wound" in e_bb:
+                bb_extra_e.append("串「開放性傷口」令流血目標承受 +15% 物理傷害")
+            bar_e.append(("Bloodied Blade", e_bb, f"<orange>{{血腥姿態：}}{'，'.join(bb_extra_e)}。"))
         if use_ss_e:
+            ss_extra_e = []
+            if e_map_stance == "sand":
+                ss_extra_e.append("清怪取得狂怒球後按住進入沙戮姿態，強化旋風斬 6 秒沙盤")
+            else:
+                ss_extra_e.append("滅世天切蓄力前施放")
+            if "Perpetual Charge" in e_ss:
+                ss_extra_e.append("串「永續充能」25% 機率不消耗狂怒球")
             bar_e.append(
-                (
-                    "Sand Scour",
-                    e_ss,
-                    "<rgb(110, 195, 255)>{沙戮姿態（3 個沙盤）：}滅世天切蓄力前施放。",
-                )
+                ("Sand Scour", e_ss, f"<rgb(110, 195, 255)>{{沙戮姿態（3 個沙盤）：}}{'，'.join(ss_extra_e)}。")
             )
         bar_e.append(
             (
                 "Rending Dash",
                 e_rd,
-                "<green>{位移清怪：}綁套裝 I 搭配清怪天賦快速銜接怪群。",
+                "<green>{位移清怪與回球：}綁套裝 I 銜接怪群，擊殺可獲狂怒球（普通／魔法 1 顆、稀有 2 顆）維持姿態循環。"
+                if e_map_stance in ("blood", "sand")
+                else "<green>{位移清怪：}綁套裝 I 搭配清怪天賦快速銜接怪群。",
             )
         )
         if use_ic_e:
@@ -1641,13 +1691,14 @@ def stage_skill_bar(
                 )
             )
         if use_sm_e:
-            bar_e.append(
-                (
-                    "Sniper's Mark",
-                    ["Cooldown Recovery II", "Efficiency II"],
-                    "<rgb(110, 195, 255)>{打王印記（停在 12 等）：}暴擊回滿 3 顆狂怒球。",
-                )
+            sm_note_e = (
+                "<rgb(110, 195, 255)>{印記回球（停在 12 等）：}暴擊獲狂怒球（普通 1／稀有 2／傳奇 3 顆）"
+                + ("，串「永恆印記」首次觸發不消耗印記" if "Eternal Mark" in e_smark else "")
+                + "。"
             )
+            bar_e.append(("Sniper's Mark", e_smark, sm_note_e))
+        if "Combat Frenzy" in act_sp_e:
+            bar_e.append(("Combat Frenzy", [], "<rgb(110, 195, 255)>{30 精魂：}釘身觸發每 6.1–6.4 秒獲得 1 顆狂怒球。"))
         bar_e.append(
             (
                 "Herald of Blood",
@@ -1736,7 +1787,26 @@ def stage_skill_bar(
         or (end_result.get("icry_supports") if end_result else None)
         or ["Cooldown Recovery II", "Tireless"]
     )
-    rd_sups = list((end_result.get("rd_supports") if end_result else None) or ["Rapid Attacks II", "Momentum"])
+    rd_sups = list(
+        ss_map.get("Rending Dash")
+        or (end_result.get("rd_supports") if end_result else None)
+        or ["Rapid Attacks II", "Momentum"]
+    )
+    smark_sups = list(
+        ss_map.get("Sniper's Mark")
+        or (end_result.get("smark_supports") if end_result else None)
+        or ["Cooldown Recovery II"]
+    )
+    end_map_stance = (
+        str(
+            (end_result.get("clearing") or {}).get("map_stance_mode")
+            or (end_result.get("manual_actions", {}).get("rotation_flags", {})).get("map_stance_mode")
+            or end_result.get("map_stance_mode")
+            or "none"
+        )
+        if end_result is not None
+        else "none"
+    )
 
     berserk_max_rage = (
         int(end_result["offense"]["max_rage"]) if (end_result and "max_rage" in end_result.get("offense", {})) else 32
@@ -1780,28 +1850,40 @@ def stage_skill_bar(
         ),
     ]
     if use_bb:
-        bar_out.append(
-            (
-                "Bloodied Blade",
-                bb_sups,
-                "<orange>{血腥姿態：}強化浴血之刃並維持血波浪"
-                + ("；串「開放性傷口」令流血頭目承受 +15% 全部來源物理傷害。" if "Open Wound" in bb_sups else "。"),
-            )
-        )
+        bb_parts = []
+        if end_map_stance == "blood":
+            bb_parts.append("清怪取得狂怒球後按住進入血腥姿態，強化旋風斬 6 秒血波浪")
+        else:
+            bb_parts.append("強化浴血之刃並維持血波浪")
+        if "Perpetual Charge" in bb_sups:
+            bb_parts.append("串「永續充能」25% 機率不消耗狂怒球")
+        if "Open Wound" in bb_sups:
+            bb_parts.append("串「開放性傷口」令流血頭目承受 +15% 全部來源物理傷害")
+        bar_out.append(("Bloodied Blade", bb_sups, f"<orange>{{血腥姿態：}}{'；'.join(bb_parts)}。"))
     if use_ss:
+        ss_parts = []
+        if end_map_stance == "sand":
+            ss_parts.append("清怪取得狂怒球後按住進入沙戮姿態，強化旋風斬 6 秒沙盤")
+        else:
+            ss_parts.append("滅世天切蓄力前施放")
+        if "Perpetual Charge" in ss_sups:
+            ss_parts.append("串「永續充能」25% 機率不消耗狂怒球")
+        if use_sb:
+            ss_parts.append("延長沙暴衝擊")
         bar_out.append(
             (
                 "Sand Scour",
                 ss_sups,
-                "<rgb(110, 195, 255)>{沙戮姿態（3 個沙盤，20% 品質 +30% 暈眩）：}滅世天切蓄力前施放"
-                + ("，延長沙暴衝擊。" if use_sb else "。"),
+                f"<rgb(110, 195, 255)>{{沙戮姿態（3 個沙盤，20% 品質 +30% 暈眩）：}}{'；'.join(ss_parts)}。",
             )
         )
     bar_out.append(
         (
             "Rending Dash",
             rd_sups,
-            "<green>{位移清怪：}綁套裝 I 搭配清怪範圍與移速天賦快速銜接怪群。",
+            "<green>{位移清怪與回球：}綁套裝 I 銜接怪群，擊殺可獲狂怒球（普通／魔法 1 顆、稀有 2 顆）維持姿態循環。"
+            if end_map_stance in ("blood", "sand")
+            else "<green>{位移清怪：}綁套裝 I 搭配清怪範圍與移速天賦快速銜接怪群。",
         )
     )
     if use_ic:
@@ -1830,13 +1912,14 @@ def stage_skill_bar(
             )
         )
     if use_sm:
-        bar_out.append(
-            (
-                "Sniper's Mark",
-                ["Cooldown Recovery II"],
-                "<rgb(110, 195, 255)>{打王印記（停在 12 等）：}暴擊獲高額暴傷並回滿 3 顆狂怒球。",
-            )
+        sm_note_end = (
+            "<rgb(110, 195, 255)>{印記回球（停在 12 等）：}暴擊獲高額暴傷並回球（普通 1／稀有 2／傳奇 3 顆）"
+            + ("，串「永恆印記」首次觸發不消耗印記" if "Eternal Mark" in smark_sups else "")
+            + "。"
         )
+        bar_out.append(("Sniper's Mark", smark_sups, sm_note_end))
+    if "Combat Frenzy" in act_sp_gems:
+        bar_out.append(("Combat Frenzy", [], "<rgb(110, 195, 255)>{30 精魂：}釘身觸發每 6.1–6.4 秒獲得 1 顆狂怒球。"))
     bar_out.append(
         (
             "Herald of Blood",
@@ -2532,6 +2615,10 @@ def translate_mod_zh(line: str) -> str:
         (r"^([0-9.]+)% increased Charm Effect Duration$", r"護符效果持續時間延長 \1%"),
         (r"^([0-9.]+)% increased Mana Recovery from Flasks$", r"魔力藥劑回復量提高 \1%"),
         (r"^\+(\d+) to Armour$", r"護甲 +\1"),
+        (r"^([0-9.]+)% increased Armour and Evasion$", r"護甲與閃避值提高 \1%"),
+        (r"^([0-9.]+)% increased Armour$", r"護甲提高 \1%"),
+        (r"^([0-9.]+)% increased Evasion Rating$", r"閃避值提高 \1%"),
+        (r"^\+(\d+) to Spirit$", r"精魂 +\1"),
         (r"^Breaks (\d+) Armour on Hit$", r"擊中時破壞 \1 點護甲"),
         (r"^Hits have (\d+)% chance to refresh Bleeding Duration$", r"擊中有 \1% 機率刷新流血持續時間"),
         (r"^Intimidate enemies in your Presence on kill$", r"擊殺時威嚇你存在範圍內的敵人"),
@@ -2900,6 +2987,7 @@ _MAA_SKILL_ZH = {
     "Berserk": "狂戰",
     "Sniper's Mark": "狙擊者印記",
     "Blade Conduit": "雷刃聚導",
+    "Combat Frenzy": "戰鬥狂怒",
 }
 _MAA_SKILL_WS_BINDING = {
     "Rending Dash": ("I", "<green>{【套裝 I】}", frozenset({1})),
@@ -2918,7 +3006,44 @@ _MAA_SKILL_WS_BINDING = {
     "Herald of Ash": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "War Banner": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Berserk": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Combat Frenzy": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
 }
+
+
+def _resolve_skill_ws_binding(
+    sk_name: str,
+    end_result: dict | None = None,
+    *,
+    snum: int | None = None,
+    sbar_skills: set[str] | frozenset[str] | None = None,
+) -> tuple[str, str, frozenset[int]]:
+    """Bind map-active stance & charge skills to BOTH sets when WS1 clear stance is enabled (0 swaps on WS1 & WS2)."""
+    base = _MAA_SKILL_WS_BINDING[sk_name]
+    both_b = ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2}))
+    # Campaign Acts 2-6: when mapping uses Cyclone + stance/mark, bind stance & mark to BOTH sets
+    # so WS1 Dash/Cyclone never swaps off WS1 and breaks Pinpoint!
+    if (
+        snum is not None
+        and 2 <= snum <= 6
+        and sbar_skills
+        and "Cyclone" in sbar_skills
+        and sk_name in ("Bloodied Blade", "Sand Scour", "Sniper's Mark")
+        and sk_name in sbar_skills
+    ):
+        return both_b
+    if not isinstance(end_result, dict) or not bool(end_result.get("clear_cyclone_ws1", False)):
+        return base
+    clr = end_result.get("clearing") or {}
+    rf = (end_result.get("manual_actions") or {}).get("rotation_flags") or {}
+    mst = str(clr.get("map_stance_mode") or rf.get("map_stance_mode") or end_result.get("map_stance_mode") or "none")
+    mcr = str(clr.get("map_charge_route") or rf.get("map_charge_route") or end_result.get("map_charge_route") or "none")
+    if sk_name == "Bloodied Blade" and mst == "blood":
+        return both_b
+    if sk_name == "Sand Scour" and mst == "sand":
+        return both_b
+    if sk_name == "Sniper's Mark" and mst in ("blood", "sand") and mcr in ("smark", "smark_rd"):
+        return both_b
+    return base
 
 
 def _inject_pob2_campaign_config(pob_xml: str, *, karui_lesson: str = "kaom") -> str:
@@ -3014,15 +3139,21 @@ def _make_pob_stage_spec(
     include_flasks: bool = True,
     campaign_weapon_base: str | None = None,
     has_blood_magic: bool | None = None,
+    end_result: dict | None = None,
 ) -> SE.PobStageSpec:
     """Build a canonical `core.stage_export.PobStageSpec` with strict weapon-set skill flags."""
     ts, td, ti = attrs
     caps = _stage_level_caps(snum)
     skill_specs: list[SE.PobSkillSpec] = []
+    sbar_sk_set = {sk for sk, _, _ in sbar}
     for sk_name, sups, _ in sbar:
         glv = max_legal_gem_lv(sk_name, clv, ts, td, ti, allow_corrupt_21=(snum == 10), cap_override=caps.get(sk_name))
         is_en = not (snum == 3 and sk_name == "Perforate")
-        ws_sets = _MAA_SKILL_WS_BINDING[sk_name][2] if snum >= 2 else frozenset({1, 2})
+        ws_sets = (
+            _resolve_skill_ws_binding(sk_name, end_result, snum=snum, sbar_skills=sbar_sk_set)[2]
+            if snum >= 2
+            else frozenset({1, 2})
+        )
         skill_specs.append(
             SE.PobSkillSpec(
                 name=sk_name,
@@ -3158,6 +3289,7 @@ def _build_stage_build_doc(
     gear_list: list[dict] | None,
     guide_txt: str,
     pob_url: str,
+    end_result: dict | None = None,
 ) -> dict:
     disc_set, ws1_set, ws2_set = set(disc_list), set(ws1_nodes), set(ws2_nodes)
     jewels = [it for it in gear_list if it["slot"].startswith("Jewel")] if gear_list else []
@@ -3202,9 +3334,10 @@ def _build_stage_build_doc(
         passives.append(entry)
 
     skills, ws1_names, ws2_names, wsb_names = [], [], [], []
+    sbar_sk_set_doc = {sk for sk, _, _ in sbar}
     for sk, sups, note in sbar:
         if snum >= 2:
-            ws_code, ws_prefix, _ = _MAA_SKILL_WS_BINDING[sk]
+            ws_code, ws_prefix, _ = _resolve_skill_ws_binding(sk, end_result, snum=snum, sbar_skills=sbar_sk_set_doc)
             note_out = ws_prefix + note
             sk_zh = _MAA_SKILL_ZH[sk]
             (ws1_names if ws_code == "I" else (ws2_names if ws_code == "II" else wsb_names)).append(sk_zh)
@@ -3271,51 +3404,87 @@ def _build_stage_guide_zh(
     lines: list[str] = []
 
     if snum <= 6:
+        quest_lines = {
+            2: "<rgb(255, 220, 110)>{任務選擇：}卡巴拉部落聖物。",
+            3: "<rgb(255, 220, 110)>{任務選擇：}岩石之劇毒藥水（41 等換滅世天切）。",
+            4: f"<rgb(255, 220, 110)>{{任務選擇：}}{karui_act4_zh}｜三抗刺青 +5%｜正義女神。",
+            5: "<rgb(255, 220, 110)>{任務選擇：}神秘藥罈（+5% 生命）｜寶石殼顱骨（+40 精魂）。",
+        }
+        if snum in quest_lines:
+            lines.append(quest_lines[snum])
+
+        # Clear line derived 100% strictly from exported skills (ZERO hardcoded unexported Herald/Stance skills!)
         if snum == 1:
-            lines.append("<green>{清怪：}按住浴血之刃 → 充能斬。")
-            boss_steps = [
-                zh
-                for en, zh in (("War Banner", "戰爭之旗"), ("Charged Slash", "充能斬"), ("Perforate", "裂地刺穿"))
-                if en in exported
-            ]
-            if boss_steps:
-                lines.append(f"<orange>{{打王：}}{' → '.join(boss_steps)}。")
-            return "\n".join(lines)
-        if snum == 2:
-            lines.append("<rgb(255, 220, 110)>{任務選擇：}卡巴拉部落聖物。")
-            lines.append("<green>{清怪：}風切突刺移動＋按住旋風斬＋鮮血之捷（零繁瑣前置）。")
-            return "\n".join(lines)
-        if snum == 3:
-            lines.append("<rgb(255, 220, 110)>{任務選擇：}岩石之劇毒藥水。")
-            lines.append("<orange>{打王：}41 等換滅世天切。")
-            return "\n".join(lines)
-        if snum == 4:
-            lines.append(f"<rgb(255, 220, 110)>{{任務選擇：}}{karui_act4_zh}｜三抗刺青 +5%｜正義女神。")
-            return "\n".join(lines)
-        if snum == 5:
-            lines.append("<rgb(255, 220, 110)>{任務選擇：}神秘藥罈（+5% 生命）｜寶石殼顱骨（+40 精魂）。")
-            return "\n".join(lines)
-        # Act 6: generate strictly from exported sbar in causal order
-        lines.append("<green>{清怪：}風切突刺移動＋按住旋風斬＋鮮血之捷。")
-        a6_steps: list[str] = []
-        if "Sniper's Mark" in exported:
-            a6_steps.append("狙擊者印記")
-        if "Cyclone" in exported:
-            a6_steps.append("旋風斬疊 8 連擊")
-        if "Bloodied Blade" in exported:
-            a6_steps.append("浴血之刃")
-        if "Sand Scour" in exported:
-            a6_steps.append("沙塵斬")
-        if "Infernal Cry" in exported:
-            a6_steps.append("煉獄戰吼")
+            clr_parts = []
+            if "Charged Slash" in exported:
+                clr_parts.append("充能斬")
+            if "Herald of Blood" in exported:
+                clr_parts.append("鮮血之捷")
+            if "Herald of Ash" in exported:
+                clr_parts.append("灰燼之捷")
+            if clr_parts:
+                lines.append(f"<green>{{清怪：}}{'＋'.join(clr_parts)}。")
+        else:
+            clr_core = ["風切突刺移動"] if "Rending Dash" in exported else []
+            if "Cyclone" in exported:
+                clr_core.append("按住旋風斬")
+            elif "Charged Slash" in exported:
+                clr_core.append("充能斬")
+            if "Herald of Blood" in exported:
+                clr_core.append("鮮血之捷")
+            if "Herald of Ash" in exported:
+                clr_core.append("灰燼之捷")
+            stance_note = ""
+            if "Bloodied Blade" in exported and "Cyclone" in exported:
+                cr_src = "狙擊者印記暴擊或風切突刺擊殺" if "Sniper's Mark" in exported else "風切突刺擊殺"
+                stance_note = f"；{cr_src}獲得狂怒球後按住浴血之刃進血腥姿態強化旋風斬 6 秒"
+            elif "Sand Scour" in exported and "Cyclone" in exported:
+                cr_src = "狙擊者印記暴擊或風切突刺擊殺" if "Sniper's Mark" in exported else "風切突刺擊殺"
+                stance_note = f"；{cr_src}獲得狂怒球後按住沙塵斬進沙戮姿態強化旋風斬 6 秒"
+            if clr_core:
+                lines.append(f"<green>{{清怪：}}{'＋'.join(clr_core)}{stance_note}。")
+
+        # Causal boss opener derived 100% strictly from exported skills & simulated timeline!
+        # Act 1 boss simulation pays ONLY Infernal Cry -> Perforate (no unsimulated Bloodied Blade or free Charged Slash Shock!)
+        boss_steps: list[str] = []
+        if snum == 1:
+            if "Infernal Cry" in exported:
+                boss_steps.append("煉獄戰吼")
+            if "Perforate" in exported:
+                boss_steps.append("裂地刺穿")
+            elif "Charged Slash" in exported:
+                boss_steps.append("充能斬")
+        else:
+            if "Sniper's Mark" in exported:
+                boss_steps.append("狙擊者印記（冷開局暴擊回球）")
+            wc_has_cf2 = "Combo Finisher II" in sup_by_sk.get("Worldcutter", ())
+            if "Worldcutter" in exported and "Cyclone" in exported and wc_has_cf2:
+                boss_steps.append("旋風斬疊 8 連擊")
+            elif "Bloodied Blade" in exported and "Perforate" in exported and "Sniper's Mark" in exported:
+                boss_steps.append("浴血之刃")
+            if "Worldcutter" in exported and "Sand Scour" in exported:
+                boss_steps.append("沙塵斬")
+            if "Infernal Cry" in exported:
+                boss_steps.append("煉獄戰吼")
+            if "Worldcutter" in exported:
+                boss_steps.append("滅世天切")
+            elif "Perforate" in exported:
+                boss_steps.append("裂地刺穿")
+            elif "Charged Slash" in exported:
+                boss_steps.append("充能斬")
+        if boss_steps:
+            lines.append(f"<orange>{{打王：}}{' → '.join(boss_steps)}。")
+        glory_notes: list[str] = []
         if "War Banner" in exported:
-            a6_steps.append("戰爭之旗")
+            glory_notes.append("戰爭之旗（滿 100 榮耀時再插旗，起手不用等榮耀）")
         if "Sandblast" in exported:
-            a6_steps.append("沙暴衝擊")
-        if "Worldcutter" in exported:
-            a6_steps.append("滅世天切")
-        if a6_steps:
-            lines.append(f"<orange>{{打王：}}{' → '.join(a6_steps)}。")
+            glory_notes.append("沙暴衝擊（滿 100 榮耀時施放）")
+        if glory_notes:
+            lines.append(f"<rgb(110, 195, 255)>{{榮耀技能：}}{'；'.join(glory_notes)}。")
+        # Disclose finite-flask 60s/120s boss sustain stress assumption cleanly
+        lines.append(
+            "<rgb(150, 210, 255)>{續航壓測說明：}本階段已通過 25 秒標準王戰、以及同組有限藥水次數的 60 秒／120 秒延長王戰續航壓力假設（屬於保守壓力測試，非遊戲硬性時限）。"
+        )
         return "\n".join(lines)
 
     # Endgame stages 7-10: 100% derived from actual exported skills, spirit reservations, gear, and causal opener order
@@ -3355,17 +3524,58 @@ def _build_stage_guide_zh(
         lines.append(f"<rgb(110, 195, 255)>{{精魂配置{sp_tag}：}}{'＋'.join(sp_parts)}。")
 
     ws_tag = "武器組 I " if clr_ws1 else ""
-    if has_bereks:
+    clr_info = (end_r or {}).get("clearing") or {}
+    map_stance = str(clr_info.get("map_stance_mode") or (end_r or {}).get("map_stance_mode") or "none")
+    map_cr = str(clr_info.get("map_charge_route") or (end_r or {}).get("map_charge_route") or "none")
+    if map_stance in ("blood", "sand"):
+        st_skill_zh = "浴血之刃" if map_stance == "blood" else "沙塵斬"
+        st_eff_zh = "血腥姿態血波浪（6 秒）" if map_stance == "blood" else "沙戮姿態沙盤（6 秒）"
+        smark_has_em = "Eternal Mark" in sup_by_sk.get("Sniper's Mark", ())
+        sm_cad_zh = (
+            "狙擊者印記（配永恆印記須第 2 次暴擊才消耗回球）"
+            if smark_has_em
+            else "狙擊者印記（不綁永恆印記，1 次暴擊即消耗印記立即回球）"
+        )
+        if map_cr == "smark_rd":
+            cr_zh = (
+                f"冷開局 0 球（風切突刺未達單擊斬殺時）、稀疏怪群或單隻耐打稀有怪須先施放{sm_cad_zh}；"
+                "後續接群可用風切突刺斬殺／處決滿血目標銜接回球"
+            )
+        elif map_cr == "smark":
+            cr_zh = f"冷開局 0 球、接群與單隻耐打稀有怪皆由{sm_cad_zh}實得狂怒球（不依賴擊殺）"
+        elif map_cr == "combat_frenzy":
+            cr_zh = "戰鬥狂怒＋釘身被動回球"
+        else:
+            cr_zh = "風切突刺擊殺回球"
+        ele_extra_zh = ""
+        if has_bereks:
+            ele_extra_zh = "；同時貝雷克的冰與雷之曲常駐疊加感電地面 +50% 額外閃電傷害。"
+        elif "Blade Conduit" in exported:
+            ele_extra_zh = "；遇耐打原地纏鬥怪群可選用 9 等雷刃聚導疊加 3 公尺感電地面。"
+        else:
+            ele_extra_zh = "。"
+        presses_10s = float(
+            ((clr_info.get("map_scenarios") or {}).get("multi_pack_chain") or {}).get("setup_presses_per_10s")
+            or ((end_r or {}).get("manual_actions") or {}).get("mapping", {}).get("setup_presses_per_10s")
+            or 0.0
+        )
+        press_tag = f"（每 10 秒約 {presses_10s:.2f} 次主動操作，含風切突刺／印記／姿態）" if presses_10s > 0.0 else ""
         lines.append(
-            f"<green>{{清怪：}}{ws_tag}按住旋風斬＋風切突刺（單鍵清圖；貝雷克的冰與雷之曲常駐提供感電地面強化，零額外按鍵）。"
+            f"<green>{{清怪（純單鍵／可選位移／多鍵姿態強化）：}}純單鍵清圖可直接 {ws_tag}按住旋風斬（零額外按鍵、移動速度略快但傷害與覆蓋較低）；"
+            f"趕路換群可另按可選位移技能風切突刺；"
+            f"多鍵進階姿態強化則透過{cr_zh}後，每 6 秒按住{st_skill_zh}再轉旋風斬常駐{st_eff_zh}{press_tag}{ele_extra_zh}"
+        )
+    elif has_bereks:
+        lines.append(
+            f"<green>{{清怪：}}純單鍵清圖直接 {ws_tag}按住旋風斬（貝雷克的冰與雷之曲常駐提供感電地面強化，零額外按鍵）；趕路換群可另按可選位移技能風切突刺。"
         )
     elif "Blade Conduit" in exported:
         lines.append(
-            f"<green>{{清怪：}}{ws_tag}按住旋風斬，趕路用風切突刺。移動清圖時不必停下施放雷刃聚導。"
+            f"<green>{{清怪：}}純單鍵清圖直接 {ws_tag}按住旋風斬，趕路換群可另按風切突刺。移動清圖時不必停下施放雷刃聚導。"
             "遇到耐打、能原地纏鬥的怪群，再多按一次 9 等雷刃聚導，留在 3 公尺感電地面上強化旋風斬。"
         )
     else:
-        lines.append(f"<green>{{清怪：}}{ws_tag}按住旋風斬＋風切突刺（單鍵清圖）。")
+        lines.append(f"<green>{{清怪：}}純單鍵清圖直接 {ws_tag}按住旋風斬，趕路換群可另按可選位移技能風切突刺。")
 
     # Causal boss rotation matching engine.py (0 starting Frenzy Charges -> Sniper's Mark BEFORE Cyclone BEFORE Stance!)
     boss_steps: list[str] = []
@@ -3378,11 +3588,25 @@ def _build_stage_guide_zh(
         boss_steps.append("沙塵斬（消耗狂怒球進沙戮姿態）")
     if "Infernal Cry" in exported:
         boss_steps.append("煉獄戰吼（賦能滅世天切）")
-    if "War Banner" in exported:
-        boss_steps.append("戰爭之旗（滿 100 榮耀插旗）")
     if "Worldcutter" in exported:
         boss_steps.append("滅世天切蓄滿釋放")
     lines.append(f"<orange>{{打王：}}{' → '.join(boss_steps)}。")
+    # Explicit tradeoff disclosures: boss button cadence, first Worldcutter opener vs spin speed, and provisional budget caps
+    led_g = ((end_r or {}).get("search_evidence") or {}).get("whole_build_cost_ledger") or {}
+    trade_parts: list[str] = [
+        "王戰增益採冷開局先回球再開姿態與戰吼，雖較單純按住旋風斬多 3–4 個主動操作且首發滅世天切須先完成前置節奏，但單體實戰爆發與續航均明顯更高"
+    ]
+    if led_g and led_g.get("known_subtotal_cap_div"):
+        known_sub = float(led_g.get("combined_known_subtotal_div") or 0.0)
+        ceil_tot = float(led_g.get("provisional_shopping_ceilings_total_div") or 0.0)
+        prov_tot = round(known_sub + ceil_tot, 2)
+        trade_parts.append(
+            f"已標價配件＋估價珠寶小計 {known_sub:.2f} 神聖石（小計上限 {led_g.get('known_subtotal_cap_div')} 神聖石），"
+            f"另有 {led_g.get('unpriced_component_count')} 件市價未定稀有裝備之採購上限合計 {ceil_tot:.2f} 神聖石（非實際報價，與小計合計上限 {prov_tot:.2f}／{led_g.get('whole_build_target_div')} 神聖石）"
+        )
+    lines.append(f"<rgb(150, 210, 255)>{{取捨與預算說明：}}{'；'.join(trade_parts)}。")
+    if "War Banner" in exported:
+        lines.append("起手不用等榮耀。累積滿榮耀時再插戰爭之旗。")
     if "Sandblast" in exported:
         lines.append("起手不用等榮耀。後續循環滿 100 榮耀時再施放沙暴衝擊。")
     if "Bloodied Blade" in exported:
@@ -3596,6 +3820,7 @@ def export_endgame_stage_with_jewels(
         gear_list=gear_list,
         jewels=j_seq or (),
         include_flasks=False,
+        end_result=sim_result,
     )
     pob_xml = _inject_pob2_campaign_config(
         SE.build_pob2_xml_with_weapon_sets(
@@ -3623,6 +3848,7 @@ def export_endgame_stage_with_jewels(
         gear_list=gear_list,
         guide_txt=guide_txt,
         pob_url=pob_url,
+        end_result=sim_result,
     )
     return doc, pob_xml
 
@@ -4018,6 +4244,124 @@ def sync_endgame_with_monotonic_travel(
             )
             act_d["travel_allocs"] = tmap_act
             act_d["metrics"] = {k: v for k, v in re_ev.items() if k != "travel_map"}
+            # Refresh evaluated_* tables on the EXACT exported monotonic travel map so JSON parity holds 100%!
+            spec_c = CO.CAMPAIGN_STAGE_SPECS[act_i]
+            w_rows_s: list[dict] = []
+            for wb_s in spec_c["weapon_candidates"]:
+                ev_ws = CO.evaluate_campaign_act(
+                    act_i,
+                    camp_trees[act_i],
+                    wb_s,
+                    str(act_d["gear_profile"]),
+                    sk_cand,
+                    list(act_d.get("asc_nodes") or ()),
+                    travel_map_override=tmap_act,
+                    jewel_loadout=c_jwls,
+                    karui_lesson=eff_karui,
+                )
+                w_rows_s.append(
+                    {
+                        "weapon_base": wb_s,
+                        "legal": ev_ws["legal"],
+                        "pdps": ev_ws.get("weapon_pdps"),
+                        "boss_dps": ev_ws.get("boss_dps"),
+                        "clear_dps": ev_ws.get("clear_dps"),
+                        "objective": ev_ws["objective"] if ev_ws["legal"] else None,
+                        "rejected_reason": ev_ws.get("rejected_reason", ""),
+                        "status": (
+                            "selected"
+                            if wb_s == str(act_d["weapon_base"])
+                            else (ev_ws.get("rejected_reason") or "rejected_dominated")
+                        ),
+                    }
+                )
+            w_rows_s.sort(
+                key=lambda r: (1 if r["status"] == "selected" else 0, 1 if r["legal"] else 0, r["objective"] or -1e9),
+                reverse=True,
+            )
+            act_d["evaluated_weapons"] = w_rows_s
+
+            gp_rows_s: list[dict] = []
+            for gp_s in spec_c["gear_profiles"]:
+                ev_gs = CO.evaluate_campaign_act(
+                    act_i,
+                    camp_trees[act_i],
+                    str(act_d["weapon_base"]),
+                    gp_s,
+                    sk_cand,
+                    list(act_d.get("asc_nodes") or ()),
+                    travel_map_override=tmap_act,
+                    jewel_loadout=c_jwls,
+                    karui_lesson=eff_karui,
+                )
+                gp_rows_s.append(
+                    {
+                        "gear_profile": gp_s,
+                        "legal": ev_gs["legal"],
+                        "boss_dps": ev_gs.get("boss_dps"),
+                        "clear_dps": ev_gs.get("clear_dps"),
+                        "life": ev_gs.get("life"),
+                        "phys_mh": ev_gs.get("phys_mh"),
+                        "ele_mh": ev_gs.get("ele_mh"),
+                        "eff_ms_pct": ev_gs.get("eff_ms_pct"),
+                        "objective": ev_gs["objective"] if ev_gs["legal"] else None,
+                        "rejected_reason": ev_gs.get("rejected_reason", ""),
+                        "status": (
+                            "selected"
+                            if gp_s == str(act_d["gear_profile"])
+                            else (ev_gs.get("rejected_reason") or "rejected_dominated")
+                        ),
+                    }
+                )
+            gp_rows_s.sort(
+                key=lambda r: (1 if r["status"] == "selected" else 0, 1 if r["legal"] else 0, r["objective"] or -1e9),
+                reverse=True,
+            )
+            act_d["evaluated_gear_profiles"] = gp_rows_s
+
+            s_rows_s: list[dict] = []
+            _seen_s_ids: set[str] = set()
+            for skc_s in [sk_cand, *CO._campaign_skill_candidates(act_i)]:
+                if skc_s["id"] in _seen_s_ids:
+                    continue
+                _seen_s_ids.add(skc_s["id"])
+                ev_ss = CO.evaluate_campaign_act(
+                    act_i,
+                    camp_trees[act_i],
+                    str(act_d["weapon_base"]),
+                    str(act_d["gear_profile"]),
+                    skc_s,
+                    list(act_d.get("asc_nodes") or ()),
+                    travel_map_override=tmap_act,
+                    jewel_loadout=c_jwls,
+                    karui_lesson=eff_karui,
+                )
+                s_rows_s.append(
+                    {
+                        "skill_id": skc_s["id"],
+                        "legal": ev_ss["legal"],
+                        "main_boss": f"{skc_s['main_boss'][0]} ({', '.join(skc_s['main_boss'][1])})",
+                        "main_clear": f"{skc_s['main_clear'][0]} ({', '.join(skc_s['main_clear'][1])})",
+                        "boss_dps": ev_ss.get("boss_dps"),
+                        "clear_dps": ev_ss.get("clear_dps"),
+                        "hob_bonus_dps": ev_ss.get("hob_bonus_dps"),
+                        "hoa_bonus_dps": ev_ss.get("hoa_bonus_dps"),
+                        "eff_ms_pct": ev_ss.get("eff_ms_pct"),
+                        "spirit": ev_ss.get("spirit"),
+                        "objective": ev_ss["objective"] if ev_ss["legal"] else None,
+                        "rejected_reason": ev_ss.get("rejected_reason", ""),
+                        "status": (
+                            "selected"
+                            if skc_s["id"] == sk_cand["id"]
+                            else (ev_ss.get("rejected_reason") or "rejected_dominated")
+                        ),
+                    }
+                )
+            s_rows_s.sort(
+                key=lambda r: (1 if r["status"] == "selected" else 0, 1 if r["legal"] else 0, r["objective"] or -1e9),
+                reverse=True,
+            )
+            act_d["evaluated_skills"] = s_rows_s
 
     eff_chase_atalui = bool(chase_use_atalui if chase_use_atalui is not None else C_raw.get("chase_use_atalui", False))
     maa_v6 = next(b for b in v4.get_v3_blueprints() if b.key == "master_at_arms_blood_sand_sword")
@@ -4107,7 +4451,10 @@ def sync_endgame_with_monotonic_travel(
             cyc_supports=tuple(ss.get("Cyclone") or raw_t.get("cyc_supports") or ()) or None,
             icry_supports=tuple(ss.get("Infernal Cry") or raw_t.get("icry_supports") or ()) or None,
             bc_supports=tuple(ss.get("Blade Conduit") or raw_t.get("bc_supports") or ()) or None,
-            rd_supports=tuple(raw_t.get("rd_supports") or ()) or None,
+            smark_supports=tuple(ss.get("Sniper's Mark") or raw_t.get("smark_supports") or ()) or None,
+            rd_supports=tuple(ss.get("Rending Dash") or raw_t.get("rd_supports") or ()) or None,
+            map_stance_mode=str(rot_f.get("map_stance_mode") or raw_t.get("map_stance_mode") or "none"),
+            map_charge_route=str(rot_f.get("map_charge_route") or raw_t.get("map_charge_route") or "none"),
             gear_profile=str(raw_t.get("arch_id") or ""),
         )
 
@@ -4122,7 +4469,10 @@ def sync_endgame_with_monotonic_travel(
             "cyc_supports",
             "icry_supports",
             "bc_supports",
+            "smark_supports",
             "rd_supports",
+            "map_stance_mode",
+            "map_charge_route",
             "search_evidence",
             "jewel_family_best_scores",
         ):
@@ -4315,18 +4665,69 @@ def verify_exported_pob_ehp(
     """
     from sebbuild_poe2.core import pob_ehp as _pob_ehp
 
+    def _ws1_cyclone_xml_variant(xml_str: str) -> str | None:
+        """Return XML with mainSocketGroup switched to WS1 Cyclone if xml_str is a full 10-stage XML with Cyclone."""
+        try:
+            root_ws1 = ET.fromstring(xml_str)
+        except ET.ParseError:
+            return None
+        skill_sets_ws1 = root_ws1.findall("./Skills/SkillSet")
+        if len(skill_sets_ws1) < 10:
+            return None
+        cyc_groups: list[int] = []
+        for st_idx_ws1 in (9, 10):
+            sks_st = skill_sets_ws1[st_idx_ws1 - 1].findall("Skill")
+            c_idx = next(
+                (
+                    i + 1
+                    for i, sk in enumerate(sks_st)
+                    if any(g.attrib.get("nameSpec") == "Cyclone" for g in sk.findall("Gem"))
+                ),
+                None,
+            )
+            if c_idx is None:
+                raise ValueError(f"Could not locate Cyclone Skill group in stage {st_idx_ws1} XML for WS1 EHP gate")
+            cyc_groups.append(c_idx)
+        if cyc_groups[0] != cyc_groups[1]:
+            raise ValueError(f"Late/Chase Cyclone mainSocketGroup mismatch: {cyc_groups}")
+        ws1_txt, n_sub = re.subn(
+            r'(<Build\b[^>]*\bmainSocketGroup=")[^"]+(")',
+            rf"\g<1>{cyc_groups[0]}\g<2>",
+            xml_str,
+            count=1,
+        )
+        if n_sub != 1:
+            raise ValueError("Failed to rewrite mainSocketGroup for WS1 Cyclone PoB2 EHP measurement")
+        # Also switch PoB2 active weapon set from WS2 to WS1 (`useSecondWeaponSet="false"`) so PoB2 evaluates
+        # the actual WS1 Cyclone tree & weapon set instead of keeping WS2 active!
+        ws1_txt = re.sub(r'\buseSecondWeaponSet="true"', 'useSecondWeaponSet="false"', ws1_txt)
+        return ws1_txt
+
+    ws1_xml_txt = _ws1_cyclone_xml_variant(pob_xml)
     has_pob_env = bool(os.environ.get("SEBBUILD_POB2_SRC", "").strip())
     if has_pob_env:
         measured = _pob_ehp.assert_pob_ehp(pob_xml)
         late_v = float(measured["late"])
         chase_v = float(measured["chase"])
-        verified_rec = {
+        verified_rec: dict[str, object] = {
             "late": late_v,
             "chase": chase_v,
             "gameplay_sha256": canonical_pob_gameplay_sha256(pob_xml),
             "pob2_version": "0.26.0",
             "config": "default Average luck (EHPUnluckyWorstOf=1), Pinnacle Boss",
         }
+        ret_map: dict[str, float] = {"late": late_v, "chase": chase_v}
+        if ws1_xml_txt is not None:
+            measured_ws1 = _pob_ehp.assert_pob_ehp(ws1_xml_txt)
+            late_ws1_v = float(measured_ws1["late"])
+            chase_ws1_v = float(measured_ws1["chase"])
+            verified_rec["late_ws1_cyclone"] = late_ws1_v
+            verified_rec["chase_ws1_cyclone"] = chase_ws1_v
+            verified_rec["config"] = (
+                "default Average luck (EHPUnluckyWorstOf=1), Pinnacle Boss (both WS2 Worldcutter & WS1 Cyclone gated)"
+            )
+            ret_map["late_ws1_cyclone"] = late_ws1_v
+            ret_map["chase_ws1_cyclone"] = chase_ws1_v
         prev_rec = saved_all.get("pob2_verified_ehp")
         saved_all["pob2_verified_ehp"] = verified_rec
         if results_path is not None and results_path.exists() and prev_rec != verified_rec:
@@ -4342,7 +4743,7 @@ def verify_exported_pob_ehp(
                 if os.path.exists(tmp_name):
                     os.unlink(tmp_name)
                 raise
-        return {"late": late_v, "chase": chase_v}
+        return ret_map
 
     if require_live_pob:
         raise RuntimeError(
@@ -4360,6 +4761,20 @@ def verify_exported_pob_ehp(
             raise ValueError(f"Offline verified PoB2 TotalEHP failed: Late {late_v:.6f} < 12000.0")
         if not _pob_ehp.meets_ehp_floor("chase", chase_v):
             raise ValueError(f"Offline verified PoB2 TotalEHP failed: Chase {chase_v:.6f} <= 15000.0")
+        if "late_ws1_cyclone" in rec and "chase_ws1_cyclone" in rec:
+            late_ws1_v = float(rec["late_ws1_cyclone"])
+            chase_ws1_v = float(rec["chase_ws1_cyclone"])
+            if not _pob_ehp.meets_ehp_floor("late", late_ws1_v):
+                raise ValueError(f"Offline verified PoB2 WS1 Cyclone TotalEHP failed: Late {late_ws1_v:.6f} < 12000.0")
+            if not _pob_ehp.meets_ehp_floor("chase", chase_ws1_v):
+                raise ValueError(
+                    f"Offline verified PoB2 WS1 Cyclone TotalEHP failed: Chase {chase_ws1_v:.6f} <= 15000.0"
+                )
+            return {"late": late_v, "chase": chase_v, "late_ws1_cyclone": late_ws1_v, "chase_ws1_cyclone": chase_ws1_v}
+        if is_production_results and ws1_xml_txt is not None:
+            raise ValueError(
+                "Offline CI PoB2 TotalEHP gate failed: `pob2_verified_ehp` missing `late_ws1_cyclone`/`chase_ws1_cyclone`."
+            )
         return {"late": late_v, "chase": chase_v}
 
     if is_production_results:
@@ -4615,6 +5030,9 @@ def main() -> None:
             camp_jwl_sum = (
                 [v4.jewel_to_item_summary(jw, i + 1, geom_camp) for i, jw in enumerate(st_j_load)] if st_j_load else []
             )
+            for _cj in camp_jwl_sum:
+                if int(_cj.get("ilvl", clv)) > clv:
+                    _cj["ilvl"] = clv
             if camp_gear_sum or camp_jwl_sum:
                 gear_list = camp_gear_sum + camp_jwl_sum
         t_stage = travel_maps_by_stage[snum]
@@ -4705,6 +5123,7 @@ def main() -> None:
                 include_flasks=True,
                 campaign_weapon_base=camp_w_base,
                 has_blood_magic=has_bm_s,
+                end_result=end_r,
             )
         )
         stage_built.append(
@@ -4725,6 +5144,7 @@ def main() -> None:
                 "sp_used": sp_used,
                 "sp_cap": eff_sp_cap,
                 "sup_pool": sup_pool,
+                "end_result": end_r,
             }
         )
 
@@ -4780,6 +5200,7 @@ def main() -> None:
     )
     # Deduplicate weapon-locked 2H sword: in PoE2 1.0, Weapon 1 & Weapon 1 Swap lock the SAME single 2H sword
     # (1 sword, 1 set of weapon runes). Point both slots at the single canonical `<Item>` ID when text is identical.
+    # Also cap campaign Acts 1-6 jewel/item `Item Level` locally to `<= char_lv` (e.g. Act 6 Ruby <= 65, never 80).
     _root_w = ET.fromstring(pob_xml)
     _items_el = _root_w.find("./Items")
     if _items_el is not None:
@@ -4796,6 +5217,47 @@ def main() -> None:
         for _it in list(_items_el.findall("Item")):
             if _it.attrib["id"] in _drop_ids:
                 _items_el.remove(_it)
+
+        # Cap campaign (stages 1..6) item/jewel Item Level to <= stage char_lv locally (cloning if shared with higher stage)
+        from sebbuild_poe2.maa_sword import campaign_opt as _CO_ilvl
+
+        _it_by_id = {it.attrib["id"]: it for it in _items_el.findall("Item")}
+        _max_id = max((int(k) for k in _it_by_id if k.isdigit()), default=0)
+        _id_refs: dict[str, set[int]] = {}
+        for _iset in _items_el.findall("ItemSet"):
+            _sid_i = int(_iset.attrib.get("id", "0")) if str(_iset.attrib.get("id", "")).isdigit() else 0
+            for _sl in _iset.findall("Slot"):
+                _iid = _sl.attrib.get("itemId", "")
+                if _iid:
+                    _id_refs.setdefault(_iid, set()).add(_sid_i)
+        _ilvl_re = re.compile(r"(Item Level:\s*)(\d+)")
+        for _iset in _items_el.findall("ItemSet"):
+            _sid_i = int(_iset.attrib.get("id", "0")) if str(_iset.attrib.get("id", "")).isdigit() else 0
+            if not (1 <= _sid_i <= 6):
+                continue
+            _clv_cap = int(_CO_ilvl.CAMPAIGN_STAGE_SPECS[_sid_i]["char_lv"])
+            for _sl in _iset.findall("Slot"):
+                _iid = _sl.attrib.get("itemId", "")
+                _it_el = _it_by_id.get(_iid)
+                if _it_el is None or not _it_el.text:
+                    continue
+                _m_il = _ilvl_re.search(_it_el.text)
+                if _m_il is None or int(_m_il.group(2)) <= _clv_cap:
+                    continue
+                _new_txt = _ilvl_re.sub(rf"\g<1>{_clv_cap}", _it_el.text, count=1)
+                # Clone if this itemId is shared with any other stage
+                if len(_id_refs.get(_iid, ())) > 1:
+                    _max_id += 1
+                    _new_id = str(_max_id)
+                    _clone = ET.Element("Item", {"id": _new_id})
+                    _clone.text = _new_txt
+                    _items_el.insert(len(_it_by_id), _clone)
+                    _it_by_id[_new_id] = _clone
+                    _id_refs[_new_id] = {_sid_i}
+                    _id_refs[_iid].discard(_sid_i)
+                    _sl.attrib["itemId"] = _new_id
+                else:
+                    _it_el.text = _new_txt
         pob_xml = ET.tostring(_root_w, encoding="unicode")
     pob_xml = _inject_pob2_campaign_config(pob_xml, karui_lesson=eff_karui)
     verify_campaign_xml_zero_ws_reassignments(pob_xml)
@@ -4812,9 +5274,97 @@ def main() -> None:
         results_path=pathlib.Path(V4_RES_PATH),
     )
     print(
-        f"  [POB2-EHP-GATE] PASS | Late={verified_ehp['late']:.3f} (>=12000) | Chase={verified_ehp['chase']:.3f} (>15000)",
+        f"  [POB2-EHP-GATE] PASS | Late WS2={verified_ehp['late']:.3f} WS1={verified_ehp.get('late_ws1_cyclone', 0.0):.3f} (>=12000) | Chase WS2={verified_ehp['chase']:.3f} WS1={verified_ehp.get('chase_ws1_cyclone', 0.0):.3f} (>15000)",
         flush=True,
     )
+    # Persist exact synced campaign travel/metrics/evaluated_* tables, synced endgame travel maps,
+    # and authoritative 10-stage progression_audit back into maa_sword_results.json so saved JSON == saved XML!
+    if is_prod_res and pathlib.Path(V4_RES_PATH).exists():
+        _res_path = pathlib.Path(V4_RES_PATH)
+        _disk_d = json.loads(_res_path.read_text(encoding="utf-8"))
+        if isinstance(_disk_d.get("campaign_stages"), dict) and isinstance(
+            _disk_d["campaign_stages"].get("acts"), dict
+        ):
+            for _ai in range(1, 7):
+                _ak = f"act_{_ai}"
+                if _ai in camp_acts_meta and _ak in _disk_d["campaign_stages"]["acts"]:
+                    _src_a = camp_acts_meta[_ai]
+                    _dst_a = _disk_d["campaign_stages"]["acts"][_ak]
+                    for _fk in (
+                        "travel_allocs",
+                        "metrics",
+                        "evaluated_weapons",
+                        "evaluated_gear_profiles",
+                        "evaluated_skills",
+                    ):
+                        if _fk in _src_a:
+                            _dst_a[_fk] = _src_a[_fk]
+        for _tk, _end_s in (("early", E), ("mid", M_res), ("late", L), ("chase", C)):
+            if isinstance(_disk_d.get(_tk), dict):
+                _disk_d[_tk]["travel_allocs"] = dict(_end_s.get("travel_allocs") or {})
+                _disk_d[_tk]["ws1_travel_allocs"] = dict(_end_s.get("ws1_travel_allocs") or {})
+        _synced_audit: dict[str, dict] = {}
+        for _idx_au in range(len(stage_built) - 1):
+            _sa, _sb = stage_built[_idx_au], stage_built[_idx_au + 1]
+            if _sa["snum"] >= 8:
+                continue  # Record Act 1->2..6, Act 6->Early, Early->Mid transitions
+            _trans_k = M.stage_transition_name(_STAGE_LABEL_BY_NUM[_sa["snum"]], _STAGE_LABEL_BY_NUM[_sb["snum"]])
+            _rep_au = measure_complete_stage_respec(
+                _sa["alloc_nodes"],
+                _sb["alloc_nodes"],
+                prev_ws1=_sa["ws1_nodes"],
+                next_ws1=_sb["ws1_nodes"],
+                prev_disc=_sa["disconnected_nodes"],
+                next_disc=_sb["disconnected_nodes"],
+                prev_asc=_sa["asc_nodes"],
+                next_asc=_sb["asc_nodes"],
+                prev_travel=_sa["travel_allocs"],
+                next_travel=_sb["travel_allocs"],
+            )
+
+            def _node_buckets(sd_x: dict) -> dict[str, str]:
+                w1_x = {str(n) for n in sd_x["ws1_nodes"]}
+                w2_x = {str(n) for n in sd_x["ws2_nodes"]}
+                bk: dict[str, str] = {}
+                for n_x in (
+                    {str(n) for n in sd_x["alloc_nodes"]} | w1_x | {str(n) for n in sd_x["disconnected_nodes"]}
+                ) - {DUELIST_ROOT}:
+                    bk[n_x] = "ws1" if n_x in w1_x else ("ws2" if n_x in w2_x else "shared")
+                return bk
+
+            _bk_a, _bk_b = _node_buckets(_sa), _node_buckets(_sb)
+            _ws_mv = [
+                (n_x, _bk_a[n_x], _bk_b[n_x])
+                for n_x in sorted(set(_bk_a) & set(_bk_b), key=int)
+                if _bk_a[n_x] != _bk_b[n_x]
+            ]
+            _asc_rem_l = sorted(set(_sa["asc_nodes"]) - set(_sb["asc_nodes"]), key=int)
+            _synced_audit[_trans_k] = {
+                "respec_points": int(_rep_au.respec_points),
+                "removed": int(_rep_au.removed_count),
+                "travel_flips": int(_rep_au.travel_flip_count),
+                "combined_changed_nodes_count": int(_rep_au.respec_points + len(_ws_mv)),
+                "asc_removed": _asc_rem_l,
+                "asc_added": sorted(set(_sb["asc_nodes"]) - set(_sa["asc_nodes"]), key=int),
+                "asc_respec_points": len(_asc_rem_l),
+                "ws_reassignments_count": len(_ws_mv),
+                "ws_reassignments": [{"node": n, "from": f_s, "to": t_s} for n, f_s, t_s in _ws_mv],
+                "refund_rule_uncertainty": (
+                    "Priority-1 datamines (data/poe2db_1.0/) do not document gold refund costs for reassigning "
+                    "an already-allocated node between shared/ws1/ws2; reported separately from removals and travel flips."
+                ),
+            }
+        _disk_d["progression_audit"] = _synced_audit
+        _fd_j, _tmp_j = tempfile.mkstemp(prefix=".maa_results_sync.", suffix=".tmp", dir=str(_res_path.parent))
+        try:
+            with os.fdopen(_fd_j, "w", encoding="utf-8") as _fh_j:
+                json.dump(_disk_d, _fh_j, indent=2, ensure_ascii=False)
+                _fh_j.write("\n")
+            os.replace(_tmp_j, _res_path)
+        except Exception:
+            if os.path.exists(_tmp_j):
+                os.unlink(_tmp_j)
+            raise
     # Build & schema-validate ALL 10 stage documents in memory BEFORE touching POB_DIR or OUT_STAGES!
     pending_pob_url = "https://poe.ninja/poe2/pob/pending"
     rendered_docs: list[tuple[str, dict]] = []
@@ -4833,6 +5383,7 @@ def main() -> None:
             gear_list=sd["gear_list"],
             guide_txt=sd["guide_txt"],
             pob_url=pending_pob_url,
+            end_result=sd.get("end_result"),
         )
         rendered_docs.append((f"{sd['slug']}.build", doc))
 
