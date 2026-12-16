@@ -1,0 +1,196 @@
+"""Read-only, matched-config PoB2 comparisons of complete single-loadout XML exports."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import subprocess
+import tempfile
+import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from sebbuild_poe2.core import paths, pob_ehp
+
+_RUN = """
+local arg = {arg[1],arg[2],arg[3],arg[4],arg[5]}
+dofile("HeadlessWrapper.lua")
+local json = require("dkjson")
+local f = assert(io.open(arg[1], "rb"))
+loadBuildFromXML(f:read("*a"), "Benchmark")
+f:close()
+assert(not __mainObject__.promptMsg, tostring(__mainObject__.promptMsg))
+build.configTab:BuildModList()
+build.buildFlag = true
+runCallback("OnFrame")
+local env, out = build.calcsTab.mainEnv, build.calcsTab.mainOutput
+local skill = env.player.mainSkill
+assert(skill.activeEffect.grantedEffect.name == arg[3], "unexpected skill")
+assert(skill.socketGroup == build.skillsTab.socketGroupList[tonumber(arg[4])], "unexpected group")
+assert(env.weaponSet == tonumber(arg[5]), "unexpected weapon set")
+assert(env.configInput.enemyIsBoss == "Pinnacle" and env.configInput.resistancePenalty == -60)
+assert((env.configInput.EHPUnluckyWorstOf or 1) == 1)
+local missing = {}
+for slot, data in pairs(build.itemsTab.activeItemSet) do
+    local item = type(data) == "table" and build.itemsTab.items[data.selItemId]
+    if item then
+        for _, field in ipairs({"explicitModLines","implicitModLines","enchantModLines","runeModLines"}) do
+            for _, mod in ipairs(item[field] or {}) do
+                if (mod.extra and mod.extra ~= "") or (mod.modList and #mod.modList == 0) then
+                    table.insert(missing, slot .. ": " .. tostring(mod.line))
+                end
+            end
+        end
+    end
+end
+table.sort(missing)
+local result = { AverageDamage=out.AverageDamage, AreaOfEffectMod=out.AreaOfEffectMod,
+    AreaOfEffectRadiusMetres=out.AreaOfEffectRadiusMetres, level=build.characterLevel, weaponSet=env.weaponSet, possibleUnparsedMods=missing,
+    TotalDPS=out.TotalDPS, TotalEHP=out.TotalEHP, SpiritUnreserved=out.SpiritUnreserved,
+    minAttributeMargin=math.min(out.Str-out.ReqStr, out.Dex-out.ReqDex, out.Int-out.ReqInt) }
+if arg[3] == "Cyclone" then
+    result.walkSpeedPct = (out.MovementSpeedMod - 1) * 100
+    if out.MovementSpeedWhileUsingSkill then
+        result.spinSpeedPct = (out.MovementSpeedWhileUsingSkill - 1) * 100
+    end
+    -- CalcOffence.lua calcAreaOfEffect and CalcTools.lua mods. No base radius assumed.
+    local list, cfg = skill.skillModList, skill.skillCfg
+    result.areaIncreasedPct = list:Sum("INC", cfg, "AreaOfEffect", "AreaOfEffectPrimary")
+    result.areaMoreMultiplier = list:More(cfg, "AreaOfEffect", "AreaOfEffectPrimary")
+end
+if arg[3] == "Shadow Assault" then
+    local group = skill.socketGroup
+    group.mainActiveSkill = 2
+    build.buildFlag = true
+    runCallback("OnFrame")
+    local dash = build.calcsTab.mainEnv.player.mainSkill
+    if dash.socketGroup == group and dash.activeEffect.grantedEffect.name == "Shade Dash" then
+        result.shadeDashAverageDamage = build.calcsTab.mainOutput.AverageDamage
+    end
+end
+local dest = assert(io.open(arg[2], "wb"))
+dest:write(json.encode(result))
+dest:close()
+"""
+
+
+def _read(path: Path) -> ET.Element:
+    text = path.read_text(encoding="utf-8")
+    if "<!DOCTYPE" in text or "<!ENTITY" in text:
+        raise ValueError("Unsupported XML declarations")
+    return ET.fromstring(text.replace("\n\t", "&#10;&#9;"))
+
+
+def _prepare(root: ET.Element, skill: str, config: ET.Element, stage: int | None):
+    # Only local packs have known aligned stage ordering. Reject ambiguous external inputs.
+    for tag, child, active in (
+        ("Tree", "Spec", "activeSpec"),
+        ("Items", "ItemSet", "activeItemSet"),
+        ("Skills", "SkillSet", "activeSkillSet"),
+    ):
+        parent = root.find(tag)
+        entries = parent.findall(child)
+        if len(entries) != (10 if stage else 1):
+            raise ValueError(f"Unexpected {child} count. Supply a single-loadout public XML.")
+        selected = entries[stage - 1 if stage else 0]
+        for entry in entries:
+            if entry is not selected:
+                parent.remove(entry)
+        parent.set(active, "1")
+        if child != "Spec":
+            selected.set("id", "1")
+    build = root.find("Build")
+    if stage:
+        build.set("level", str({9: 95, 10: 98}[stage]))
+    for child in list(build):
+        build.remove(child)
+    for child in list(root):
+        if child.tag not in {"Build", "Items", "Skills", "Tree"}:
+            root.remove(child)
+    root.append(config)
+    groups = root.findall("Skills/SkillSet/Skill")
+    matches = [
+        (i, s)
+        for i, s in enumerate(groups, 1)
+        if s.get("enabled") != "false" and s.find("Gem") is not None and s.find("Gem").get("nameSpec") == skill
+    ]
+    if len(matches) != 1:
+        raise ValueError(f"Expected one enabled {skill} group, found {len(matches)}")
+    index, group = matches[0]
+    group.set("mainActiveSkill", "1")
+    build.attrib.pop("mainSkillIndex", None)
+    build.set("mainSocketGroup", str(index))
+    build.set("characterLevelAutoMode", "false")
+    items = root.find("Items/ItemSet")
+    weapon = (
+        (1 if skill == "Cyclone" else 2)
+        if stage
+        else int(items.get("weaponSet", "2" if items.get("useSecondWeaponSet") == "true" else "1"))
+    )
+    if group.get(f"set{weapon}") == "false":
+        raise ValueError("Skill disabled on selected weapon set")
+    for section in (items, root.find("Items")):
+        section.set("weaponSet", str(weapon))
+        section.set("useSecondWeaponSet", str(weapon == 2).lower())
+    return ET.tostring(root, encoding="utf-8").replace(b"&#10;&#09;", b"\n\t"), index, weapon
+
+
+def compare(skill: str, tier: str, public: list[Path]) -> dict:
+    own = (
+        paths.INVOKER_POB_DIR / "invoker.xml"
+        if skill == "Shadow Assault"
+        else paths.MAA_POB_DIR / "master_at_arms_sword_10stage.xml"
+    )
+    config = _read(own).find("Config")
+    settings = config.find("ConfigSet")
+    for node in list(settings):
+        if node.get("name") == "enemyIsBoss":
+            settings.remove(node)
+    ET.SubElement(settings, "Input", name="enemyIsBoss", string="Pinnacle")
+    src, luajit = pob_ehp._resolve_pob2_runtime()
+
+    def measure(job):
+        path, stage = job
+        xml, idx, weapon = _prepare(_read(path), skill, config, stage)
+        with tempfile.TemporaryDirectory(dir=pob_ehp._resolve_scratch_root()) as folder:
+            script, source, result = [Path(folder) / n for n in ("run.lua", "build.xml", "out.json")]
+            script.write_text(_RUN)
+            source.write_bytes(xml)
+            proc = subprocess.run(
+                [luajit, script, source, result, skill, str(idx), str(weapon)],
+                cwd=src,
+                env=pob_ehp._build_lua_env(src),
+                capture_output=True,
+                text=True,
+                timeout=90,
+                check=False,
+            )
+            if proc.returncode or not result.exists():
+                raise RuntimeError(f"{path.name} failed PoB2 replay: {(proc.stderr or proc.stdout)[-1000:]}")
+            row = json.loads(result.read_text())
+            if not all(math.isfinite(row[key]) and row[key] > 0 for key in ("TotalDPS", "TotalEHP")):
+                raise ValueError(f"Invalid measurements for {path.name}")
+            row["requirementsMet"] = row["minAttributeMargin"] >= 0 and row["SpiritUnreserved"] >= 0
+            if skill == "Worldcutter":
+                row.pop("TotalDPS")
+            return dict(row, source=path.name, normalized_sha256=hashlib.sha256(xml).hexdigest())
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        local, *others = pool.map(measure, [(own, {"late": 9, "chase": 10}[tier]), *((path, None) for path in public)])
+    if skill in ("Cyclone", "Worldcutter"):
+        stage_record = json.loads(paths.MAA_RESULTS_JSON.read_text())[tier]
+        if skill == "Cyclone":
+            local["simulatedMapping"] = {
+                k: stage_record["clearing"][k]
+                for k in ("clear_cyc_ms_pct", "sustained_cyc_radius_mult", "clear_cyc_inc_aoe_sustained", "clear_dps")
+            }
+        else:
+            local["simulatedRelease"] = {k: stage_record["offense"][k]["worldcutter_release"] for k in ("std", "exp")}
+    return {
+        "skill": skill,
+        "tier": tier,
+        "configuration": "Pinnacle, Average luck, local quest settings, original levels",
+        "published": local,
+        "references": others,
+    }

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 
 from sebbuild_poe2.core.versions import get_project_version, list_build_manifests
 
@@ -69,10 +70,35 @@ def main(argv: list[str] | None = None) -> int:
         help="Max worker processes for Invoker optimization (default: min(24, cpu_count))",
     )
 
+    p_compare = sub.add_parser(
+        "compare", help="Replay complete public PoB2 XMLs under the local Pinnacle configuration"
+    )
+    p_compare.add_argument("skill", choices=["Shadow Assault", "Cyclone", "Worldcutter"])
+    p_compare.add_argument("tier", choices=["late", "chase"])
+    p_compare.add_argument("xml", type=Path, nargs="+")
+
+    p_bench = sub.add_parser("benchmark", help="Replay final support comparisons and detect stale evidence")
+    p_bench.add_argument("target", choices=["invoker", "maa", "all"])
+    p_bench.add_argument("--write", action="store_true", help="Refresh benchmark evidence in saved results")
+    p_bench.add_argument("--workers", type=int, default=4)
+
     p_ver = sub.add_parser("version", help="Print project version and per-build manifest versions")
     p_ver.add_argument("--json", action="store_true", help="Output version metadata as JSON")
 
     args = parser.parse_args(argv)
+
+    if args.command == "compare":
+        from sebbuild_poe2.pob_compare import compare
+
+        print(json.dumps(compare(args.skill, args.tier, args.xml), indent=2))
+        return 0
+
+    if args.command == "benchmark":
+        from sebbuild_poe2.benchmark import run
+
+        if args.workers < 1:
+            parser.error("--workers must be positive")
+        return run(args.target, args.workers, args.write)
 
     if args.command == "version":
         _print_versions(as_json=args.json)

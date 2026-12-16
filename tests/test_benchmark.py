@@ -1,0 +1,41 @@
+import json
+
+from sebbuild_poe2.core import paths
+
+
+def test_final_sword_benchmarks_use_exported_winners():
+    data = json.loads(paths.MAA_RESULTS_JSON.read_text())
+    for tier in ("early", "mid", "late", "chase"):
+        stage = data[tier]
+        evidence = stage["search_evidence"]
+        ladder = evidence["ladder_support_benchmark"]
+        assert ladder["winner_wc_supports"] == stage["searched_supports"]["Worldcutter"]
+        assert ladder["winner_summary"]["std_ttk"] == round(stage["bossing"]["std_eff_dps_32m"])
+        assert ladder["winner_summary"]["clear_dps"] == round(stage["clearing"]["clear_dps"])
+        for row in ladder["alternatives"]:
+            if row["legal"]:
+                assert row["within_known_budget_gate"]
+                assert row["obj"] <= ladder["winner_summary"]["obj"] + 1e-5
+
+
+def test_price_extra_cyclone_socket_before_promoting_mid_candidate():
+    data = json.loads(paths.MAA_RESULTS_JSON.read_text())
+    ev = data["mid"]["search_evidence"]
+    wider = ev["cyclone_aoe_dps_frontier"]["widest_max_aoe_ruby_blasting"]
+    assert wider["simulation_passed"]
+    assert wider["known_subtotal_div"] > wider["known_subtotal_cap_div"]
+    assert not wider["legal"]
+    assert wider["rejected_reason"] == "known_subtotal_exceeds_reserved_budget"
+
+
+def test_release_spacing_excludes_initial_setup_and_skipped_cycles():
+    from sebbuild_poe2.maa_sword.engine import _release_summary
+
+    assert _release_summary([]) == {"count": 0}
+    first = (4.0, 1.25, 900)
+    assert _release_summary([first])["mean_interval_s"] is None
+    burst = _release_summary([first, (7.0, 1.2, 300), (14.0, 1.2, 600)])
+    assert burst["first_setup_s"] == 2.75
+    assert burst["mean_interval_s"] == 5.0
+    assert burst["first_expected_damage"] == 900
+    assert burst["mean_expected_damage"] == 600

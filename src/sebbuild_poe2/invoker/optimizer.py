@@ -5304,6 +5304,8 @@ def evaluate_stage_ladder_support_benchmark(
             "dual_leech_regen",
             "helm_crit_leech",
         ):
+            if gp == kw["gear_suffix_profile"]:
+                continue
             rt = v7sim.eval_v7_build(nodes, **{**base_kw, "sa_supports_override": sups, "gear_suffix_profile": gp})
             if rt is not None and (
                 best_r is None
@@ -5314,6 +5316,8 @@ def evaluate_stage_ladder_support_benchmark(
         if best_r is None:
             rows.append({"name": name, "supports": sups, "valid": False})
             continue
+        trial = dict(winner_rec, sa_supports_override=sups, supports_list=sups, gear_suffix_profile=best_gp)
+        audit = _inv_b.audit_stage_budget_from_record(t, trial, travel_map=travel_map, res_stage=best_r)
         uses_conc = "Concentrated Area" in sups
         uses_exp_lin = any(
             s in ("Vorana's Siege", "Rigwald's Ferocity", "Rakiata's Flow", "Dialla's Desire") for s in sups
@@ -5325,6 +5329,10 @@ def evaluate_stage_ladder_support_benchmark(
                 "name": name,
                 "supports": sups,
                 "valid": True,
+                "known_subtotal_div": audit["known_total_div"],
+                "provisional_whole_build_ceiling_div": audit["provisional_whole_build_ceiling_div"],
+                "within_budget_gate": audit["passes_whole_build_budget_gate"],
+                "budget_gate_reason": audit["budget_gate_reason"],
                 "uses_concentrated_area": uses_conc,
                 "uses_expensive_lineage": uses_exp_lin,
                 "requires_perfect_jeweller": req_perf_jeweller,
@@ -6393,6 +6401,7 @@ def refine_pack_for_whole_build_budgets(
             if (
                 b_row.get("valid")
                 and b_row.get("coverage_policy") == "coverage_preserving_mapping_default"
+                and b_row.get("within_budget_gate")
                 and b_row.get("passes_hard_acceptance")
                 and float(b_row.get("score_delta", 0.0)) > 1e-3
             ):
@@ -7576,6 +7585,7 @@ def optimize_full_v10_pack(
             if (
                 b_row.get("valid")
                 and b_row.get("coverage_policy") == "coverage_preserving_mapping_default"
+                and b_row.get("within_budget_gate")
                 and b_row.get("passes_hard_acceptance")
                 and float(b_row.get("score_delta", 0.0)) > 1e-3
             ):
