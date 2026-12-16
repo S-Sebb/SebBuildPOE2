@@ -56,6 +56,10 @@ def maa_ctx() -> dict:
             "hob_wb_vit1": ("Herald of Blood",),
             "hob_wb_berserk_vit1": ("Herald of Blood",),
             "hob_wb_berserk_vit2": ("Herald of Blood",),
+            "hob_berserk_vit2": ("Herald of Blood",),
+            "hob_berserk_prec1": ("Herald of Blood",),
+            "hob_vit2": ("Herald of Blood",),
+            "hob_clarity1_vit1": ("Herald of Blood",),
         }
         rot_f = (d.get("manual_actions") or {}).get("rotation_flags") or {}
         bp = dataclasses.replace(
@@ -69,6 +73,7 @@ def maa_ctx() -> dict:
             use_smark=bool(rot_f.get("use_smark", False)),
             use_sandblast=bool(rot_f.get("use_sandblast", False)),
             use_icry=bool(rot_f.get("use_icry", True)),
+            use_blade_conduit=bool(rot_f.get("use_blade_conduit", False)),
             anoint_name=str(d.get("anoint_name") or ""),
             v7_maa_supports=(tier in ("late", "chase")),
             karui_lesson=str(d.get("karui_lesson") or "kaom"),
@@ -85,6 +90,7 @@ def maa_ctx() -> dict:
             wb_supports=tuple(ss_saved["War Banner"]) if ss_saved.get("War Banner") else None,
             cyc_supports=tuple(ss_saved.get("Cyclone") or d.get("cyc_supports") or ()) or None,
             icry_supports=tuple(ss_saved.get("Infernal Cry") or d.get("icry_supports") or ()) or None,
+            bc_supports=tuple(ss_saved.get("Blade Conduit") or d.get("bc_supports") or ()) or None,
             rd_supports=tuple(d.get("rd_supports") or ()) or None,
             gear_profile=str(d.get("arch_id") or ""),
         )
@@ -366,17 +372,17 @@ def test_controlled_metamorphosis_annular_ring_and_ele_res_penalty_enforced(maa_
 
 def test_time_lost_small_medium_grand_travel_attributes_and_impale_magnitude(maa_ctx):
     """Time-Lost models Small/Greater/Grand(-25%), of Potency/Supremacy, Shanking Impale Magnitude, & travel attrs."""
-    # Use a Late socket (or Mid socket) with allocated genuine small passives & travel attributes in radius!
-    t_mid = maa_ctx["tiers"]["mid"]
+    # Use a Late socket (or Mid socket) with >=2 allocated genuine small passives & travel attributes in radius!
+    t_mid = maa_ctx["tiers"]["late"]
     d_mid = t_mid["data"]
-    mid_socks = _tier_sockets(maa_ctx, "mid")
+    mid_socks = _tier_sockets(maa_ctx, "late")
     ms0 = mid_socks[0]
     ms_rest = mid_socks[1:]
 
     def _sim_mid(jewels, *, enforce_price_cap: bool = True) -> dict:
         return v4.simulate_v3_build_tier(
             t_mid["bp"],
-            "mid",
+            "late",
             fixed_alloc_nodes=d_mid["alloc_nodes"],
             ws2_nodes_override=d_mid["weapon_set_2_nodes"],
             ws1_nodes_override=d_mid["weapon_set_1_nodes"],
@@ -566,14 +572,29 @@ def test_megalomaniac_dedup_barbaric_strength_penalty_and_chaos_res_gate(maa_ctx
     s0_e = _tier_sockets(maa_ctx, "early")[0]
     alloc_e_no_bs = [n for n in d_early["alloc_nodes"] if n != "50562"]
     ws2_e = [n for n in d_early["weapon_set_2_nodes"] if n in set(alloc_e_no_bs)]
-    bp_e = maa_ctx["tiers"]["early"]["bp"]
+    bp_e = dataclasses.replace(
+        maa_ctx["tiers"]["early"]["bp"], armor_mode="armour_mana", spirit_preset="hob_wb_clarity1"
+    )
+    items_e_mana = items_v4.build_maa_architecture_items(
+        "early",
+        items_v4.MaaGearSpec(
+            helm_mode="rare_crit",
+            body_mode="cloak_of_flame",
+            amulet_mode="hinekora",
+            belt_mode="rare_heavy",
+            sword_base="Greatsword",
+            sword_suffixes="infamy_ruin",
+            weapon_runes="iron_iron",
+            sustain_mode="mana",
+        ),
+    )
     r_e_bs = v4.simulate_v3_build_tier(
         bp_e,
         "early",
         fixed_alloc_nodes=alloc_e_no_bs,
         ws2_nodes_override=ws2_e,
         ws1_nodes_override=d_early["weapon_set_1_nodes"],
-        items_override=maa_ctx["tiers"]["early"]["items"],
+        items_override=items_e_mana,
         jewel_loadout=(je.MegalomaniacJewel(("50562", "53150"), s0_e),),
         enforce_price_cap=False,
     )
@@ -583,7 +604,7 @@ def test_megalomaniac_dedup_barbaric_strength_penalty_and_chaos_res_gate(maa_ctx
         fixed_alloc_nodes=alloc_e_no_bs,
         ws2_nodes_override=ws2_e,
         ws1_nodes_override=d_early["weapon_set_1_nodes"],
-        items_override=maa_ctx["tiers"]["early"]["items"],
+        items_override=items_e_mana,
         jewel_loadout=(je.MegalomaniacJewel(("53150", "52245"), s0_e),),
         enforce_price_cap=False,
     )
@@ -616,7 +637,7 @@ def test_megalomaniac_dedup_barbaric_strength_penalty_and_chaos_res_gate(maa_ctx
         else:
             items_c_low_chaos.append(it)
     mega_spag = je.MegalomaniacJewel(("Spaghettification", "53150"), cs0)
-    with pytest.raises(AssertionError, match=r"Chaos Res"):
+    with pytest.raises(AssertionError, match=r"(Chaos Res|Uncapped Res)"):
         v4.simulate_v3_build_tier(
             t_chase["bp"],
             "chase",
@@ -1440,7 +1461,8 @@ def test_maa_results_json_matches_fresh_post_jewel_eval(maa_ctx):
         assert fresh["offense"]["sustain_detail"]["sustain_ok"] is True
         assert fresh["defenses"]["res"].startswith("75/75/75/")
         if tier_k != "early":
-            assert fresh["defenses"]["raw_res"]["chaos"] >= 86.0 - 1e-9
+            has_bp = (saved.get("gear_spec") or {}).get("helm_mode", "blood_price") == "blood_price"
+            assert fresh["defenses"]["raw_res"]["chaos"] >= (86.0 if has_bp else 75.0) - 1e-9
         budget = je.TIER_JEWEL_BUDGETS[tier_k]
         assert fresh["jewel_summary"]["total_price_div"] <= budget.max_total_div + 1e-9
         assert all(p <= budget.max_single_div + 1e-9 for p in fresh["jewel_summary"]["per_jewel_prices"])

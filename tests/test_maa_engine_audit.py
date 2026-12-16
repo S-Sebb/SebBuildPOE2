@@ -1319,7 +1319,7 @@ def test_round1_presence_attack_speed_boss_only_zero_clear_leak(maa_saved, maa_b
     # End-to-end check on Late: adding 37767/41171/6596 boosts Boss DPS while leaving Clear DPS strictly unchanged!
     _, maa_v7 = maa_blueprints
     d_late = maa_saved["late"]
-    bp_late = dataclasses.replace(maa_v7, anoint_node=d_late["anoint_node"])
+    bp_late = dataclasses.replace(maa_v7, anoint_node=d_late["anoint_node"], use_icry=False, use_smark=False)
     its_late = I4.build_maa_tier_items("late", use_cloak=True, use_soul_tether=False)
     alloc_without_presence_as = [n for n in d_late["alloc_nodes"] if n not in ("37767", "41171", "6596")]
     alloc_with_presence_as = alloc_without_presence_as + ["37767", "41171", "6596"]
@@ -1533,8 +1533,16 @@ def test_round2_p1_crit_accuracy_check_skill_speed_and_causal_aggravate(maa_save
             je.RareJewelMod("inc_crit_dmg", 15.0, "suffix", 0.5),
         ),
     )
-    r_no_ss = E.simulate_v3_build_tier(
+    bp_ss_probe = dataclasses.replace(
         maa_v7,
+        use_icry=False,
+        use_smark=False,
+        use_sandblast=False,
+        use_bloodied_blade=False,
+        use_sand_scour=False,
+    )
+    r_no_ss = E.simulate_v3_build_tier(
+        bp_ss_probe,
         "late",
         fixed_alloc_nodes=d_late["alloc_nodes"],
         ws2_nodes_override=d_late["weapon_set_2_nodes"],
@@ -1545,7 +1553,7 @@ def test_round2_p1_crit_accuracy_check_skill_speed_and_causal_aggravate(maa_save
         enforce_price_cap=False,
     )
     r_ss = E.simulate_v3_build_tier(
-        maa_v7,
+        bp_ss_probe,
         "late",
         fixed_alloc_nodes=d_late["alloc_nodes"],
         ws2_nodes_override=d_late["weapon_set_2_nodes"],
@@ -1838,7 +1846,8 @@ def test_all_10_stages_zero_non_travel_attribute_nodes_and_gear_attributes():
         assert res_parts[2] == min(75, round(raw_r["light"])) or res_parts[2] >= 75
         assert res_parts[0] >= 75 and res_parts[1] >= 75 and res_parts[2] >= 75
         if tier != "early":
-            assert raw_r["chaos"] >= 86.0 and res_parts[3] >= 75
+            has_bp = (t_res.get("gear_spec") or {}).get("helm_mode", "blood_price") == "blood_price"
+            assert raw_r["chaos"] >= (86.0 if has_bp else 75.0) and res_parts[3] >= 75
         else:
             assert res_parts[3] >= 55 and d_def["static_chaos_mh"] >= 7200, (
                 f"Early Chaos Res / Chaos MH below floor: {d_def['res']}, cmh={d_def['static_chaos_mh']}"
@@ -1919,8 +1928,10 @@ def test_all_10_stages_zero_non_travel_attribute_nodes_and_gear_attributes():
     assert early_d["defenses"]["evasion"] >= 7, (
         "Base evasion (`7` per CalcSetup.lua:976) must be present even with 0 gear EV"
     )
-    assert abs(early_d["mobility"]["walk_ms_pct"] - 26.1) < 0.25, (
-        "Silk Robe -3% BASE MS penalty: 0.97 * 1.30 - 1 = +26.1%"
+    early_tree_ms = sb.parse_passive_stats(early_d["alloc_nodes"], raw_nodes)[0]["inc_ms"]
+    exp_early_walk_ms = (0.97 * (1.0 + (30.0 + early_tree_ms) / 100.0) - 1.0) * 100.0
+    assert abs(early_d["mobility"]["walk_ms_pct"] - exp_early_walk_ms) < 0.25, (
+        f"Silk Robe -3% BASE MS penalty: 0.97 * {1.0 + (30.0 + early_tree_ms) / 100.0:.2f} - 1 = +{exp_early_walk_ms:.1f}%"
     )
     # Verify +30% BASE Crit Damage Bonus passive (`10048 Greatsword`) parses as flat_crit_dmg, not inc_crit_dmg
     gs_st, _ = sb.parse_passive_stats(["10048"], raw_nodes)
