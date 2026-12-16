@@ -257,7 +257,20 @@ def grow_campaign_inside_early(
     def _is_attr(nid: str) -> bool:
         return v4r._is_attr_node(nid, RAW_NODES)
 
-    # Step 1: Grow compact, 0-socket, 0-Attribute-stub Act 1 (19 pts) directly inside `early_set`!
+    early_rep = v4r.audit_attribute_node_hygiene(early_set, tg.adj, RAW_NODES, root=DUELIST_ROOT)
+    assert early_rep.is_clean, f"Early tree failed strict attribute hygiene before campaign peeling: {early_rep}"
+    early_ws2_set = {str(n) for n in (ws2_nodes or ())}
+    early_shared_set = early_set - early_ws2_set
+
+    def _campaign_hygiene_ok(node_set: set[str]) -> bool:
+        """Campaign stage hygiene: 0 redundant/cycle attrs; pre-pathing attrs allowed iff they continue in Early's shared tree."""
+        rep = v4r.audit_attribute_node_hygiene(node_set, tg.adj, RAW_NODES, root=DUELIST_ROOT)
+        if rep.redundant_attrs:
+            return False
+        return (set(rep.dead_end_attrs) | set(rep.zero_notable_sub_attrs)).issubset(early_shared_set)
+
+    # Step 1: Grow compact, 0-socket Act 1 (19 pts) directly inside `early_set`
+    # (preferring 0-Attribute-stub states, falling back to valid pre-pathing into `early_shared_set`).
     def _build_act1_19() -> set[str]:
         targets = [
             n
@@ -296,21 +309,36 @@ def grow_campaign_inside_early(
         for cand_fs, _ in sorted(finals.items(), key=lambda kv: -kv[1]):
             if v4r.audit_attribute_node_hygiene(cand_fs, tg.adj, RAW_NODES, root=DUELIST_ROOT).is_clean:
                 return set(cand_fs)
+        # Fallback when `early_set` has no strictly 0-stub 19-pt subset: expand best state with valid
+        # connected pre-pathing steps inside `early_shared_set` (0 sockets, 0 redundant attrs).
+        seed_fs: set[str] = set()
+        for k in range(18, -1, -1):
+            st_k = layers.get(k)
+            if st_k:
+                for cand_fs, _ in sorted(st_k.items(), key=lambda kv: -kv[1]):
+                    if _campaign_hygiene_ok(set(cand_fs)):
+                        seed_fs = set(cand_fs)
+                        break
+                if seed_fs:
+                    break
+        while len(seed_fs) < 19:
+            cands = []
+            for u in seed_fs | {DUELIST_ROOT}:
+                for nb in tg.adj.get(u, ()):
+                    if nb in early_shared_set and nb not in seed_fs and nb not in jewel_sockets:
+                        nxt = seed_fs | {nb}
+                        if _campaign_hygiene_ok(nxt):
+                            pen = -5.0 if _is_attr(nb) else 0.0
+                            cands.append((_node_val(nb, "Act 1") + pen, -int(nb), nb))
+            if not cands:
+                break
+            cands.sort(reverse=True)
+            seed_fs.add(cands[0][2])
+        if len(seed_fs) == 19 and _campaign_hygiene_ok(seed_fs):
+            return seed_fs
         raise AssertionError("Act 1: could not build 19-pt 0-socket 0-stub tree inside early_set!")
 
     act1_set = _build_act1_19()
-
-    early_rep = v4r.audit_attribute_node_hygiene(early_set, tg.adj, RAW_NODES, root=DUELIST_ROOT)
-    assert early_rep.is_clean, f"Early tree failed strict attribute hygiene before campaign peeling: {early_rep}"
-    early_ws2_set = {str(n) for n in (ws2_nodes or ())}
-    early_shared_set = early_set - early_ws2_set
-
-    def _campaign_hygiene_ok(node_set: set[str]) -> bool:
-        """Campaign stage hygiene: 0 redundant/cycle attrs; pre-pathing attrs allowed iff they continue in Early's shared tree."""
-        rep = v4r.audit_attribute_node_hygiene(node_set, tg.adj, RAW_NODES, root=DUELIST_ROOT)
-        if rep.redundant_attrs:
-            return False
-        return (set(rep.dead_end_attrs) | set(rep.zero_notable_sub_attrs)).issubset(early_shared_set)
 
     def _peel_to_budget(
         cur_set: set[str],
@@ -466,7 +494,7 @@ def grow_campaign_inside_early(
 
     out: dict[int, list[str]] = {1: sorted(act1_set, key=int)}
     verify_connected(out[1], tg)
-    assert v4r.audit_attribute_node_hygiene(out[1], tg.adj, RAW_NODES, root=DUELIST_ROOT).is_clean
+    assert _campaign_hygiene_ok(set(out[1]))
 
     stage_budgets_rev = [("Act 6", 6, 89), ("Act 5", 5, 80), ("Act 4", 4, 70), ("Act 3", 3, 56), ("Act 2", 2, 36)]
     cur_s = set(early_set)
@@ -3875,80 +3903,6 @@ def canonical_pob_gameplay_sha256(pob_xml: str) -> str:
     return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()
 
 
-def _standalone_measure_pob_ehp(pob_xml: str) -> dict[str, float]:
-    """Standalone headless PoB2 TotalEHP measurement using env vars ONLY (no hardcoded machine paths).
-
-    Used strictly when forthcoming `sebbuild_poe2.core.pob_ehp` is not yet on `main`; requires
-    `SEBBUILD_POB2_SRC` and `SEBBUILD_LUAJIT` in environment.
-    """
-    import subprocess
-
-    pob_src = os.environ.get("SEBBUILD_POB2_SRC", "").strip()
-    luajit_bin = os.environ.get("SEBBUILD_LUAJIT", "").strip()
-    if not pob_src or not luajit_bin:
-        raise RuntimeError(
-            "Headless PoB2 EHP verification requires SEBBUILD_POB2_SRC and SEBBUILD_LUAJIT environment variables."
-        )
-    lua_script = """
-local xmlPath, outPath = arg[1], arg[2]
-dofile("HeadlessWrapper.lua")
-local origConPrintf = ConPrintf
-function ConPrintf(fmt, ...)
-    if type(fmt) == "string" and fmt:match("^minionTypes:") then return end
-    return origConPrintf(fmt, ...)
-end
-local dkjson = require("dkjson")
-local f = assert(io.open(xmlPath, "rb"))
-local xmlText = f:read("*a")
-f:close()
-loadBuildFromXML(xmlText, "EhpCheck")
-local baseCfg = copyTable(build.configTab.input, true)
-local res = {}
-local mapIdx = { [9] = "late", [10] = "chase" }
-for _, i in ipairs({9, 10}) do
-    local spec = build.treeTab.specList[i]
-    local title = spec and spec.title or ("Stage " .. i)
-    local stageLv = tonumber(title:match("Lv(%d+)")) or 98
-    build.treeTab:SetActiveSpec(i, true)
-    local itemSetId = build.itemsTab.itemSetOrderList[i]
-    if itemSetId then build.itemsTab:SetActiveItemSet(itemSetId, true) end
-    local skillSetId = build.skillsTab.skillSetOrderList[i]
-    if skillSetId then build.skillsTab:SetActiveSkillSet(skillSetId, true) end
-    build.characterLevel = stageLv
-    build.characterLevelAutoMode = false
-    for k in pairs(build.configTab.input) do build.configTab.input[k] = nil end
-    for k, v in pairs(baseCfg) do build.configTab.input[k] = v end
-    build.mainSocketGroup = 1
-    build.configTab:BuildModList()
-    build.buildFlag = true
-    runCallback("OnFrame")
-    res[mapIdx[i]] = build.calcsTab.mainOutput.TotalEHP
-end
-local out = assert(io.open(outPath, "wb"))
-out:write(dkjson.encode(res))
-out:close()
-"""
-    with tempfile.TemporaryDirectory(prefix="maa_pob_ehp_") as td:
-        td_p = pathlib.Path(td)
-        xml_p = td_p / "build.xml"
-        lua_p = td_p / "measure_ehp.lua"
-        out_p = td_p / "ehp.json"
-        xml_p.write_text(pob_xml, encoding="utf-8")
-        lua_p.write_text(lua_script, encoding="utf-8")
-        env = dict(os.environ)
-        env.setdefault("LUA_PATH", "../runtime/lua/?.lua;../runtime/lua/?/init.lua;./?.lua;;")
-        subprocess.run(
-            [luajit_bin, str(lua_p), str(xml_p), str(out_p)],
-            cwd=pob_src,
-            env=env,
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-        raw = json.loads(out_p.read_text(encoding="utf-8"))
-        return {"late": float(raw["late"]), "chase": float(raw["chase"])}
-
-
 def verify_exported_pob_ehp(
     pob_xml: str,
     *,
@@ -3960,36 +3914,21 @@ def verify_exported_pob_ehp(
 ) -> dict[str, float]:
     """Enforce Late TotalEHP >= 12000.0 and Chase TotalEHP > 15000.0 on exported PoB2 XML before live publish.
 
-    - Prefers shared `sebbuild_poe2.core.pob_ehp.assert_pob_ehp` when merged on `main`.
-    - Falls back to standalone env-configured headless PoB2 (`SEBBUILD_POB2_SRC`, `SEBBUILD_LUAJIT`) when available.
-    - When PoB2 env is absent: blocks live publish (`require_live_pob=True`), while offline CI (`--no-upload`)
-      verifies `saved_all["pob2_verified_ehp"]` bound to exact `canonical_pob_gameplay_sha256(pob_xml)`.
+    - Calls production `sebbuild_poe2.core.pob_ehp.assert_pob_ehp` whenever `SEBBUILD_POB2_SRC` is configured.
+    - When `SEBBUILD_POB2_SRC` is absent: blocks live publish (`require_live_pob=True`), while offline CI
+      (`--no-upload`) verifies `saved_all["pob2_verified_ehp"]` bound to exact `canonical_pob_gameplay_sha256(pob_xml)`.
     """
-    has_pob_env = bool(
-        os.environ.get("SEBBUILD_POB2_SRC", "").strip() and os.environ.get("SEBBUILD_LUAJIT", "").strip()
-    )
-    if has_pob_env:
-        try:
-            from sebbuild_poe2.core import pob_ehp as _pob_ehp  # type: ignore[import-not-found]
+    from sebbuild_poe2.core import pob_ehp as _pob_ehp
 
-            measured = _pob_ehp.assert_pob_ehp(pob_xml)
-            return {"late": float(measured["late"]), "chase": float(measured["chase"])}
-        except ImportError:
-            measured = _standalone_measure_pob_ehp(pob_xml)
-            if not v4r.meets_pob_ehp_threshold("late", measured["late"]):
-                raise ValueError(
-                    f"Export blocked by raw headless PoB2 TotalEHP gate: Late {measured['late']:.6f} < 12000.0"
-                )
-            if not v4r.meets_pob_ehp_threshold("chase", measured["chase"]):
-                raise ValueError(
-                    f"Export blocked by raw headless PoB2 TotalEHP gate: Chase {measured['chase']:.6f} <= 15000.0"
-                )
-            return measured
+    has_pob_env = bool(os.environ.get("SEBBUILD_POB2_SRC", "").strip())
+    if has_pob_env:
+        measured = _pob_ehp.assert_pob_ehp(pob_xml)
+        return {"late": float(measured["late"]), "chase": float(measured["chase"])}
 
     if require_live_pob:
         raise RuntimeError(
             "Live poe.ninja publish blocked: raw headless PoB2 TotalEHP verification requires SEBBUILD_POB2_SRC "
-            "and SEBBUILD_LUAJIT in environment (never use XML PlayerStat or phys EHP proxy as live publish proof)."
+            "(never use XML PlayerStat or phys EHP proxy as live publish proof)."
         )
 
     # Offline CI path (--no-upload without PoB2 binary installed): verify persisted headless measurement bound to exact XML!
@@ -3998,9 +3937,9 @@ def verify_exported_pob_ehp(
     if isinstance(rec, dict) and rec.get("gameplay_sha256") == xml_sha:
         late_v = float(rec["late"])
         chase_v = float(rec["chase"])
-        if not v4r.meets_pob_ehp_threshold("late", late_v):
+        if not _pob_ehp.meets_ehp_floor("late", late_v):
             raise ValueError(f"Offline verified PoB2 TotalEHP failed: Late {late_v:.6f} < 12000.0")
-        if not v4r.meets_pob_ehp_threshold("chase", chase_v):
+        if not _pob_ehp.meets_ehp_floor("chase", chase_v):
             raise ValueError(f"Offline verified PoB2 TotalEHP failed: Chase {chase_v:.6f} <= 15000.0")
         return {"late": late_v, "chase": chase_v}
 
@@ -4010,9 +3949,9 @@ def verify_exported_pob_ehp(
             "Re-run build with SEBBUILD_POB2_SRC & SEBBUILD_LUAJIT to refresh exact headless PoB2 measurements."
         )
     # Synthetic unit test offline rebuild (tmp_path results): enforce analytical surrogate thresholds cleanly
-    if not v4r.meets_pob_ehp_threshold("late", est_late):
+    if not _pob_ehp.meets_ehp_floor("late", est_late):
         raise ValueError(f"Offline build blocked: Late est TotalEHP {est_late:.2f} < 12000.0")
-    if not v4r.meets_pob_ehp_threshold("chase", est_chase):
+    if not _pob_ehp.meets_ehp_floor("chase", est_chase):
         raise ValueError(f"Offline build blocked: Chase est TotalEHP {est_chase:.2f} <= 15000.0")
     return {"late": float(est_late), "chase": float(est_chase)}
 

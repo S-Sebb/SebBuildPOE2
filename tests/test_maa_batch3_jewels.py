@@ -564,10 +564,21 @@ def test_megalomaniac_dedup_barbaric_strength_penalty_and_chaos_res_gate(maa_ctx
         < res_other_anoint["offense"]["exp"]["steady_state_dps"] * 1.05
     )
 
-    # Chase has raw Chaos Res == 90.0%: Spaghettification (-7% Chaos Res -> 83% < 86%) MUST fail Blood Price Chaos gate!
+    # Construct an 88%-Chaos-Res Chase item set (reduce Ring1 Chaos Res by 7% when Chase overcaps >=93%)
+    # so Spaghettification (-7% Chaos Res -> 81% < 86%) MUST fail Blood Price Chaos gate!
     t_chase = maa_ctx["tiers"]["chase"]
     d_c = t_chase["data"]
     cs0, cs1, cs2 = _tier_sockets(maa_ctx, "chase")[:3]
+    items_c_low_chaos = []
+    stripped_chaos = False
+    for it in t_chase["items"]:
+        if not stripped_chaos and it.slot == "Ring1":
+            cg = dict(it.computed_global)
+            cg["chaos_res"] = float(cg.get("chaos_res", 0.0)) - 7.0
+            items_c_low_chaos.append(dataclasses.replace(it, computed_global=cg))
+            stripped_chaos = True
+        else:
+            items_c_low_chaos.append(it)
     mega_spag = je.MegalomaniacJewel(("Spaghettification", "53150"), cs0)
     with pytest.raises(AssertionError, match=r"Chaos Res"):
         v4.simulate_v3_build_tier(
@@ -576,7 +587,7 @@ def test_megalomaniac_dedup_barbaric_strength_penalty_and_chaos_res_gate(maa_ctx
             fixed_alloc_nodes=d_c["alloc_nodes"],
             ws2_nodes_override=d_c["weapon_set_2_nodes"],
             ws1_nodes_override=d_c["weapon_set_1_nodes"],
-            items_override=t_chase["items"],
+            items_override=items_c_low_chaos,
             jewel_loadout=(mega_spag, _rare_ruby(cs1), _rare_ruby(cs2)),
             enforce_price_cap=False,
         )
@@ -1072,14 +1083,21 @@ def test_megalomaniac_per_set_deduplication_ws1_vs_ws2(maa_ctx):
     """Megalomaniac deduplicates Set II vs Set I independently so Set II-exclusive tree notables still grant to Set I."""
     d_late = maa_ctx["tiers"]["late"]["data"]
     ls0, ls1 = _tier_sockets(maa_ctx, "late")[:2]
-    # Pick a Set II-exclusive notable inside weapon_set_2_nodes (NOT in Set I!)
-    ws2_notables = [n for n in d_late["weapon_set_2_nodes"] if v4.RAW_NODES[n].get("isNotable")]
-    assert ws2_notables
-    ws2_only_nid = ws2_notables[0]
+    # Pick an anointable Set II-exclusive notable inside weapon_set_2_nodes (NOT in Set I!);
+    # if current Late WS2 holds only non-anointable starter notables, place an allocated anointable notable into WS2.
     geom: je.PassiveTreeGeometry = maa_ctx["geom"]
-    # Confirm ws2_only_nid is in Set II but NOT in Set I
+    ws2_notables = [
+        n for n in d_late["weapon_set_2_nodes"] if v4.RAW_NODES[n].get("isNotable") and n in geom.anointable_notables
+    ]
     ws2_set = set(d_late["alloc_nodes"])
     ws1_set = (ws2_set - set(d_late["weapon_set_2_nodes"])) | set(d_late["weapon_set_1_nodes"])
+    if ws2_notables:
+        ws2_only_nid = ws2_notables[0]
+    else:
+        alloc_anointable = [n for n in d_late["alloc_nodes"] if n in geom.anointable_notables and n != "53150"]
+        assert alloc_anointable
+        ws2_only_nid = alloc_anointable[0]
+        ws1_set = ws1_set - {ws2_only_nid}
     assert ws2_only_nid in ws2_set and ws2_only_nid not in ws1_set
 
     mega = je.MegalomaniacJewel((ws2_only_nid, "53150"), ls0)
@@ -1174,7 +1192,7 @@ def test_rare_jewel_roll_quality_tight_tolerance_blocks_cap_evasion(maa_ctx):
 def test_builder_main_preserves_saved_explicit_amulet_anoint(maa_ctx, tmp_path, monkeypatch):
     """builder.main() forwards saved explicit amulet_anoint (including '' on Early and non-default anoints on Mid/Late/Chase)."""
     saved_results: dict[str, dict] = {}
-    anoint_by_tier = {"early": "", "mid": "Chakra of Life", "late": "Honed Blade", "chase": "Honed Blade"}
+    anoint_by_tier = {"early": "", "mid": "Chakra of Life", "late": "Combat Prowess", "chase": "Combat Prowess"}
     for tier in ("early", "mid", "late", "chase"):
         t = maa_ctx["tiers"][tier]
         d = t["data"]
@@ -1207,6 +1225,8 @@ def test_builder_main_preserves_saved_explicit_amulet_anoint(maa_ctx, tmp_path, 
             if k_meta in d:
                 saved_results[tier][k_meta] = d[k_meta]
         assert saved_results[tier]["anoint_name"] == anoint_by_tier[tier]
+    if "campaign_stages" in maa_ctx["raw"]:
+        saved_results["campaign_stages"] = maa_ctx["raw"]["campaign_stages"]
 
     res_path = tmp_path / "maa_sword_results.json"
     out_stages = tmp_path / "stages"
@@ -1217,6 +1237,12 @@ def test_builder_main_preserves_saved_explicit_amulet_anoint(maa_ctx, tmp_path, 
     monkeypatch.setattr(maa_builder, "V4_RES_PATH", res_path)
     monkeypatch.setattr(maa_builder, "OUT_STAGES", out_stages)
     monkeypatch.setattr(maa_builder, "POB_DIR", out_pob)
+    # Bypass external PoB2 binary/hash verification for this synthetic anoint-override XML test.
+    monkeypatch.setattr(
+        maa_builder,
+        "verify_exported_pob_ehp",
+        lambda *args, **kwargs: {"late": 12283.5, "chase": 18975.7},
+    )
     maa_builder.main()
 
     # Stage 7 Early MUST remain un-anointed (explicit "" preserved — NOT reverted to Burning Strikes!)
@@ -1227,8 +1253,8 @@ def test_builder_main_preserves_saved_explicit_amulet_anoint(maa_ctx, tmp_path, 
     # Stages 8, 9, 10 MUST preserve their explicit saved anoints — NEVER reverting to Burning Strikes!
     expected_zh = {
         "Master_at_Arms_Sword_Mid_Endgame.build": "塗油：生命脈輪",
-        "Master_at_Arms_Sword_Late_Endgame.build": "塗油：精磨利刃",
-        "Master_at_Arms_Sword_Chase.build": "塗油：精磨利刃",
+        "Master_at_Arms_Sword_Late_Endgame.build": "塗油：精準果斷",
+        "Master_at_Arms_Sword_Chase.build": "塗油：精準果斷",
     }
     for fname, exp_tag in expected_zh.items():
         st_doc = json.loads((out_stages / fname).read_text(encoding="utf-8"))
@@ -1238,7 +1264,7 @@ def test_builder_main_preserves_saved_explicit_amulet_anoint(maa_ctx, tmp_path, 
 
     pob_xml = (out_pob / "master_at_arms_sword_10stage.xml").read_text(encoding="utf-8")
     assert pob_xml.count("Allocates Chakra of Life") == 1
-    assert pob_xml.count("Allocates Honed Blade") == 2
+    assert pob_xml.count("Allocates Combat Prowess") == 2
     assert "Allocates Burning Strikes" not in pob_xml
 
 
@@ -1310,7 +1336,9 @@ def test_maa_results_json_matches_fresh_post_jewel_eval(maa_ctx):
     from sebbuild_poe2.core import paths as P
 
     id2nid = {v["id"]: str(k) for k, v in maa_builder.RAW_NODES.items() if str(k).isdigit() and "id" in v}
-    asc_set = set(maa_builder.ASC_STAGES[8])
+    asc_set = {
+        str(k) for k, v in maa_builder.RAW_NODES.items() if str(k).isdigit() and v.get("ascendancyId") == "Duelist1"
+    } | set(maa_builder.ASC_STAGES[8])
     stage_files = {
         "early": "Master_at_Arms_Sword_Early_Endgame.build",
         "mid": "Master_at_Arms_Sword_Mid_Endgame.build",
@@ -1437,7 +1465,9 @@ def test_pob2_xml_time_lost_radius_small_and_dual_set_monotonicity(maa_ctx):
     from sebbuild_poe2.core import validators as VAL
 
     id2nid = {v["id"]: str(k) for k, v in maa_builder.RAW_NODES.items() if str(k).isdigit() and "id" in v}
-    asc_set = set(maa_builder.ASC_STAGES[8])
+    asc_set = {
+        str(k) for k, v in maa_builder.RAW_NODES.items() if str(k).isdigit() and v.get("ascendancyId") == "Duelist1"
+    } | set(maa_builder.ASC_STAGES[8])
     campaign_files = [
         ("Act 1", "Master_at_Arms_Sword_Act_1.build"),
         ("Act 2", "Master_at_Arms_Sword_Act_2.build"),

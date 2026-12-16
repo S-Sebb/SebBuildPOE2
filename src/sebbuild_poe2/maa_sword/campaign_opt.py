@@ -2319,9 +2319,9 @@ def optimize_campaign_acts_1_to_6(
     # 2. Forward Individual Tree Growth (`Act 1 -> Act 6`) with 0 Campaign Respec & Act 6 -> Early <= 10!
     act_trees: dict[int, list[str]] = {}
     act_jewel_evidence: dict[int, dict] = {}
-    # Reserve >= 6 pts of the 10-pt Act 6 -> Early cap for travel flips and prevent Act 6 Set II
-    # from encroaching on Early's WS1-only nodes so BOTH Set II and complete-allocation respec <= 10!
-    outside_early_cap = 4
+    # Reserve >= 8 pts of the 10-pt Act 6 -> Early cap for travel flips (reclaiming campaign Dex/Int travel back to Str
+    # on Early) and prevent Act 6 Set II from encroaching on Early's WS1-only nodes so BOTH Set II and complete respec <= 10!
+    outside_early_cap = 2
     cur_alloc: set[str] = set()
 
     for act_i in range(1, 7):

@@ -247,8 +247,9 @@ def test_empowered_sandblast_tireless_rage_and_ruin_metadata():
     # Ordinary 20Q Berserk gives +10% Rage effect ONLY (NO +5 max Rage — that is Gemling alt quality!).
     for tier in ("early", "mid", "late", "chase"):
         off = results[tier]["offense"]
-        alloc_t = set(v4_all[tier]["alloc_nodes"])
-        exp_on_hit = 1.0 + (1.0 if "28408" in alloc_t else 0.0)
+        alloc_t = list(v4_all[tier]["alloc_nodes"])
+        st_t, _ = v4.parse_v3_passive_stats(alloc_t, v4.RAW_NODES)
+        exp_on_hit = 1.0 + float(st_t.get("rage_on_melee_hit", 0.0))
         assert off["max_rage"] >= 30
         assert off["rage_on_melee_hit"] == exp_on_hit
         assert off["cyc_rage_on_hit"] == exp_on_hit + 5.0

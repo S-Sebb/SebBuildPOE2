@@ -719,9 +719,16 @@ def test_core_special_variants_integration_audit_adapted_search_and_replay(maa_s
     from sebbuild_poe2.core import special_variants as SV
     from sebbuild_poe2.maa_sword import optimizer as opt
 
-    # 1. Live Chase integration: Hinekora Life Leech frees Gloves1 suffix (+DPS) + Blood Price +26 Spirit unlocks HoA!
+    # 1. Live Chase integration: Hinekora Life Leech frees Ring1 suffix (+DPS) + Blood Price +26 Spirit unlocks HoA
+    # on Chase's EHP-qualifying Mageblood Jade + Cinched Boots loadout!
     d_c = maa_saved["chase"]
-    spec_c = I4.MaaGearSpec(belt_mode="mageblood_speed_res", sustain_mode="blood_magic")
+    spec_c = I4.MaaGearSpec(
+        belt_mode="mageblood_crit_jade_res",
+        boots_mode="evasion_deflect",
+        boots_rune="Perfect Body Rune",
+        gloves_rune="Idol of Sirrius",
+        sustain_mode="blood_magic",
+    )
     items_c = I4.build_maa_architecture_items("chase", spec_c, anoint_name=d_c["anoint_name"])
     j_c, d_disc_c = B._deserialize_stage_jewels(d_c)
     bp_base = next(b for b in E.get_v3_blueprints() if b.key == "master_at_arms_blood_sand_sword")
@@ -1004,21 +1011,41 @@ def test_rageforged_ii_discrete_gate_and_hourglass_cooldown_and_combo_exclusion(
     assert r_rf2_noskip["offense"]["exp"]["eff_dps_32m"] > r_ref["offense"]["exp"]["eff_dps_32m"]
     assert r_rf2["offense"]["exp"]["eff_dps_32m"] > r_wc_hg["offense"]["exp"]["eff_dps_32m"] * 1.35
 
-    # 4. Discrete Rage >= 10 gate fails when Rage generation is disabled (no Rage III & no Raging Cry)!
+    # 4. Discrete Rage >= 10 gate fails when Rage generation is disabled (no Rage III, no Raging Cry, no Rage-on-hit passives/jewel)!
+    from sebbuild_poe2.core import jewel_engine as je
+
     bp_no_rage = dataclasses.replace(
         bp_rf2,
         cyc_supports=("Magnified Area II", "Momentum", "Burgeon II", "Mobility", "Heft"),
         icry_supports=("Cooldown Recovery II", "Tireless"),
     )
+    rage_nids = {
+        n
+        for n in d_l["alloc_nodes"]
+        if any("Rage" in st and ("Hit" in st or "Ignite" in st) for st in E.RAW_NODES.get(n, {}).get("stats", ()))
+    } | {"48508", "24242"}
+    s0 = d_l["alloc_jewel_sockets"][0]
+    no_rage_jewel = (
+        je.StandardRareJewel(
+            "Ruby",
+            s0,
+            mods=(
+                je.RareJewelMod("inc_melee", 10.0, "prefix", 0.5),
+                je.RareJewelMod("inc_crit_dmg", 15.0, "suffix", 0.5),
+            ),
+        ),
+    )
     r_no_rage = E.simulate_v3_build_tier(
         bp_no_rage,
         "late",
-        fixed_alloc_nodes=[n for n in d_l["alloc_nodes"] if n not in {"48508", "24242"}],
+        fixed_alloc_nodes=[n for n in d_l["alloc_nodes"] if n not in rage_nids],
         ws2_nodes_override=[],
         ws1_nodes_override=[],
         items_override=items_l,
+        jewel_loadout=no_rage_jewel,
         amulet_anoint="",
         enforce_price_cap=False,
+        _allow_disconnected_probe=True,
     )
     d_nr = r_no_rage["offense"]["rageforged_hourglass_diag"]
     assert d_nr["wc_rf2_failed_gate"] > 0 or d_nr["wc_rf2_activated"] < d_rf2["wc_rf2_activated"]
