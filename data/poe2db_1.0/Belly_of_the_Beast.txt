@@ -1,0 +1,568 @@
+Belly of the Beast Explorer Armour - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Belly of the Beast
+Belly of the Beast
+Explorer Armour
+Body Armours
+Quality
+:
++20%
+Armour
+:
+(357-446)
+Evasion Rating
+:
+(316-396)
+Base Movement Speed:
+-0.04
+Requires:
+Level 33
+,
+31 Str
+,
+31 Dex
+(100
+—
+150)
+% increased
+Armour
+and
+Evasion
++(100
+—
+150)
+to maximum Life
++(100
+—
+150)
+to
+Stun Threshold
+Life Recovery from
+Flasks
+can
+Overflow
+Maximum Life
+Life Recovery from
+Flasks
+is instant
+(25
+—
+30)
+to
+(35
+—
+40)
+Physical
+Thorns
+damage
+"I have gorged myself on the sweet succour of Nightmare,
+and now we are melded – the Beast to me and I to it.
+I once sought to keep my mind my own. What a fool I was...
+not for believing it possible, but for ever thinking it desirable."
+- Malachai the Soulless
+Unique Runeforging /1
+Runemastered Explorer Armour
+Armour
+:
+199
+Evasion Rating
+:
+180
+Base Movement Speed:
+-0.04
+Runic Ward
+:
+56
+Requires:
+Level 55
+,
+49 Str
+,
+49 Dex
+Runeforging:
+Verisium
+810
+,
+Vorana's Crest of the Scythe
+1
+Cultivated Uniques
+Vaal Cultivation Orb
+/1
+Original
+Cultivated
+(100
+—
+150)
+% increased
+Energy Shield
++(100
+—
+150)
+to maximum Life
+(100
+—
+150)
+% increased
+Armour
+and
+Evasion
++(100
+—
+150)
+to
+Stun Threshold
+Life Recovery from
+Flasks
+is instant
+(25
+—
+30)
+to
+(35
+—
+40)
+Physical
+Thorns
+damage
+(15
+—
+30)
+% increased Life
+Flask
+Charges gained
+(25
+—
+50)
+% increased Life Recovery from
+Flasks
+(5
+—
+10)
+% of
+Thorns
+Damage
+Leeched as Life
++(220
+—
+320)
+to
+Armour
+Vaal Orb Corrupted Enchantment /9
+1
+1
+1
+Armour
+Evasion
+(15
+—
+25)
+% increased
+Armour
+and
+Evasion
+Item Level
+Local
+Weight
+1
+(15
+—
+25)
+% increased
+Armour
+and
+Evasion
+Armour
+Evasion
+1
+Close
+1
+1
+1
+(10
+—
+20)
+% reduced
+Attribute
+Requirements
+Item Level
+Local
+Weight
+1
+(10
+—
+20)
+% reduced
+Attribute
+Requirements
+1
+Close
+1
+1
+1
+Physical
+(3
+—
+5)
+% additional
+Physical
+Damage Reduction
+Item Level
+Global
+Weight
+1
+(3
+—
+5)
+% additional
+Physical
+Damage Reduction
+Physical
+1
+Close
+1
+1
+1
+Life
+(10
+—
+20)
+% of Damage taken
+Recouped
+as Life
+Item Level
+Global
+Weight
+1
+(10
+—
+20)
+% of Damage taken
+Recouped
+as Life
+Life
+1
+Close
+1
+1
+1
+Life
+Mana
+(10
+—
+20)
+% of Damage taken
+Recouped
+as Mana
+Item Level
+Global
+Weight
+1
+(10
+—
+20)
+% of Damage taken
+Recouped
+as Mana
+Life
+Mana
+1
+Close
+1
+1
+1
+Elemental
+Fire
+Cold
+Lightning
+Resistance
++1
+% to all
+Maximum Elemental Resistances
+Item Level
+Global
+Weight
+1
++1
+% to all
+Maximum Elemental Resistances
+Elemental
+Fire
+Cold
+Lightning
+Resistance
+1
+Close
+1
+1
+1
+Life
++(30
+—
+40)
+to maximum Life
+Item Level
+Global
+Weight
+1
++(30
+—
+40)
+to maximum Life
+Life
+1
+Close
+1
+1
+1
+Damage
+(40
+—
+50)
+% increased
+Thorns
+damage
+Item Level
+Global
+Weight
+1
+(40
+—
+50)
+% increased
+Thorns
+damage
+Damage
+1
+Close
+1
+1
+1
+Chaos
+Resistance
++(13
+—
+19)
+% to
+Chaos Resistance
+Item Level
+Global
+Weight
+1
++(13
+—
+19)
+% to
+Chaos Resistance
+Chaos
+Resistance
+1
+Close
+9
+1
+Total
+Version history /2
+Version
+Changes
+1.0.0
+- Rebalanced Unique item: The Belly of the Beast.
+- Now also provides Life Recovered from Flasks can Overflow. Existing items will be unaffected by this change.
+0.1.1
+* The
+Belly of the Beast
+Unique Body Armour now has 25-30 to 35-40 Physical Thorns Damage.
+The Market
+The Market
+Acronym
+Stun
+,
+Recovery
+,
+Armour
+,
+Evasion
+,
+Thorns
+,
+Life
+Icon
+Art/2DItems/Armours/BodyArmours/Uniques/BellyOfTheBeast
+Release Version
+Version 0.1.0
+BaseType
+Explorer Armour
+(100
+—
+150)
+% increased
+Armour
+and
+Evasion
+Family
+DefencesPercent
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+local armour and evasion +%
+100
+—
+150
+Local
+Craft Tags
+defences
+Armour
+Evasion
++(100
+—
+150)
+to maximum Life
+Family
+IncreasedLife
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+base maximum life
+100
+—
+150
+Global
+Craft Tags
+resource
+Life
++(100
+—
+150)
+to
+Stun Threshold
+Family
+StunThreshold
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+stun threshold +
+100
+—
+150
+Global
+Life Recovery from
+Flasks
+can
+Overflow
+Maximum Life
+Family
+FlaskRecoveryAmount
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+life flask recovery can overcap life
+1
+—
+1
+Global
+Life Recovery from
+Flasks
+is instant
+Family
+FlaskLifeRecovery
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+life flask recovery is instant
+1
+—
+1
+Global
+(25
+—
+30)
+to
+(35
+—
+40)
+Physical
+Thorns
+damage
+Family
+Thorns
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+thorns maximum base physical damage
+35
+—
+40
+Global
+thorns minimum base physical damage
+25
+—
+30
+Global
+Craft Tags
+physical_damage
+Damage
+Physical
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

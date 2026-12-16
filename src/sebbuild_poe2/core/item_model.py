@@ -264,15 +264,66 @@ BASES: dict[str, BaseItemDef] = {
         "Ascetic Garb", "Body Armours", 51, req_dex=45, req_int=45, base_evasion=197.0, base_es=63.0, base_ms_pen=-3.0
     ),
     "Silk Robe": BaseItemDef("Silk Robe", "Body Armours", 22, req_int=37, base_es=64.0, base_ms_pen=-3.0),
+    "Reckoner Jacket": BaseItemDef(
+        "Reckoner Jacket",
+        "Body Armours",
+        61,
+        req_dex=62,
+        req_int=62,
+        base_evasion=234.0,
+        base_es=72.0,
+        base_ms_pen=-3.0,
+        implicit_lines=("Gain 1 Tailwind when you enter Stealth",),
+        implicit_effects={"tailwind_on_stealth": 1.0},
+    ),
+    "Sacrificial Regalia": BaseItemDef(
+        "Sacrificial Regalia",
+        "Body Armours",
+        65,
+        req_str=72,
+        req_dex=72,
+        req_int=72,
+        base_armour=273.0,
+        base_evasion=248.0,
+        base_es=76.0,
+        base_ms_pen=-3.0,
+        implicit_lines=("+1 to Level of all Corrupted Skill Gems",),
+        implicit_effects={"corrupted_gem_lv": 1.0},
+    ),
+    "Explorer Armour": BaseItemDef(
+        "Explorer Armour",
+        "Body Armours",
+        33,
+        req_str=31,
+        req_dex=31,
+        base_armour=149.0,
+        base_evasion=132.0,
+        base_ms_pen=-4.0,
+    ),
+    "Anchorite Garb": BaseItemDef(
+        "Anchorite Garb",
+        "Body Armours",
+        33,
+        req_dex=31,
+        req_int=31,
+        base_evasion=132.0,
+        base_es=46.0,
+        base_ms_pen=-3.0,
+    ),
     # --- Helmets ---
     "Imperial Greathelm": BaseItemDef("Imperial Greathelm", "Helmets", 80, req_str=115, base_armour=374.0),
     "Fierce Greathelm": BaseItemDef("Fierce Greathelm", "Helmets", 51, req_str=73, base_armour=260.0),
     "Kamasan Tiara": BaseItemDef("Kamasan Tiara", "Helmets", 75, req_int=107, base_es=103.0),
     "Ancestral Tiara": BaseItemDef("Ancestral Tiara", "Helmets", 80, req_int=115, base_es=109.0),
     "Shaded Mask": BaseItemDef("Shaded Mask", "Helmets", 54, req_dex=42, req_int=42, base_evasion=137.0, base_es=43.0),
+    "Viper Cap": BaseItemDef("Viper Cap", "Helmets", 38, req_dex=54, base_evasion=179.0),
+    "Gold Circlet": BaseItemDef("Gold Circlet", "Helmets", 40, req_int=58, base_es=62.0),
+    "Tribal Mask": BaseItemDef("Tribal Mask", "Helmets", 33, req_dex=27, req_int=27, base_evasion=87.0, base_es=30.0),
     # --- Gloves ---
     "Massive Mitts": BaseItemDef("Massive Mitts", "Gloves", 80, req_str=101, base_armour=187.0),
     "Vaal Mitts": BaseItemDef("Vaal Mitts", "Gloves", 75, req_str=94, base_armour=179.0),
+    "Moulded Mitts": BaseItemDef("Moulded Mitts", "Gloves", 33, req_str=42, base_armour=89.0),
+    "Sectioned Bracers": BaseItemDef("Sectioned Bracers", "Gloves", 28, req_dex=36, base_evasion=68.0),
     "Secured Wraps": BaseItemDef(
         "Secured Wraps", "Gloves", 80, req_dex=55, req_int=55, base_evasion=94.0, base_es=29.0
     ),
@@ -283,6 +334,8 @@ BASES: dict[str, BaseItemDef] = {
     "Tasalian Greaves": BaseItemDef("Tasalian Greaves", "Boots", 80, req_str=108, base_armour=280.0),
     "Vaal Greaves": BaseItemDef("Vaal Greaves", "Boots", 75, req_str=101, base_armour=268.0),
     "Stone Greaves": BaseItemDef("Stone Greaves", "Boots", 33, req_str=45, base_armour=132.5),
+    "Cinched Boots": BaseItemDef("Cinched Boots", "Boots", 65, req_dex=86, base_evasion=222.0),
+    "Hunting Shoes": BaseItemDef("Hunting Shoes", "Boots", 33, req_dex=26, req_int=26, base_evasion=65.0, base_es=22.0),
     "Daggerfoot Shoes": BaseItemDef(
         "Daggerfoot Shoes", "Boots", 80, req_dex=59, req_int=59, base_evasion=140.0, base_es=43.0
     ),
@@ -768,9 +821,21 @@ def parse_mod_line(
         glob["cold_res"] = glob.get("cold_res", 0.0) + v
         glob["light_res"] = glob.get("light_res", 0.0) + v
         return
+    if m := re.fullmatch(r"\+(\d+)% to all Maximum Elemental Resistances", s, re.IGNORECASE):
+        v = float(m.group(1))
+        glob["max_fire_res"] = glob.get("max_fire_res", 0.0) + v
+        glob["max_cold_res"] = glob.get("max_cold_res", 0.0) + v
+        glob["max_light_res"] = glob.get("max_light_res", 0.0) + v
+        return
     if m := re.fullmatch(r"\+(\d+)% to Maximum (Fire|Cold|Lightning|Chaos) Resistance", s, re.IGNORECASE):
         k = f"max_{'light' if m.group(2).lower() == 'lightning' else m.group(2).lower()}_res"
         glob[k] = glob.get(k, 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+) to Level of all Skills", s):
+        glob["all_gem_lv"] = glob.get("all_gem_lv", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+) to Level of all Corrupted Skill Gems", s):
+        glob["corrupted_gem_lv"] = glob.get("corrupted_gem_lv", 0.0) + float(m.group(1))
         return
     if m := re.fullmatch(r"\+(\d+) to Level of all Melee Skills", s):
         glob["melee_gem_lv"] = glob.get("melee_gem_lv", 0.0) + float(m.group(1))
@@ -778,6 +843,124 @@ def parse_mod_line(
     if m := re.fullmatch(r"\+(\d+) to Level of all (.+) Skills", s):
         sk = re.sub(r"[^a-z0-9]+", "_", m.group(2).lower()).strip("_")
         glob[f"{sk}_gem_lv"] = glob.get(f"{sk}_gem_lv", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased maximum Life", s):
+        glob["inc_life"] = glob.get("inc_life", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased maximum Mana", s):
+        glob["inc_mana"] = glob.get("inc_mana", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% additional Physical Damage Reduction", s):
+        glob["phys_dr_pct"] = glob.get("phys_dr_pct", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+) to Maximum (Power|Frenzy|Endurance) Charges", s, re.IGNORECASE):
+        ck = m.group(2).lower()
+        glob[f"max_{ck}_charges"] = glob.get(f"max_{ck}_charges", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"Damage Penetrates (\d+(?:\.\d+)?)% (Fire|Cold|Lightning) Resistance", s, re.IGNORECASE):
+        ek = "light" if m.group(2).lower() == "lightning" else m.group(2).lower()
+        glob[f"pen_{ek}"] = glob.get(f"pen_{ek}", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Elemental Damage with Attacks", s):
+        glob["inc_ele_attack_dmg"] = glob.get("inc_ele_attack_dmg", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?)% to Critical Damage Bonus", s):
+        glob["crit_mult_flat"] = glob.get("crit_mult_flat", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Life Regeneration rate", s, re.IGNORECASE):
+        glob["inc_life_regen_rate"] = glob.get("inc_life_regen_rate", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Energy Shield Recovery rate", s, re.IGNORECASE):
+        glob["inc_es_recovery_rate"] = glob.get("inc_es_recovery_rate", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Cost Efficiency", s, re.IGNORECASE):
+        glob["cost_efficiency"] = glob.get("cost_efficiency", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Mana Cost Efficiency", s, re.IGNORECASE):
+        glob["mana_cost_efficiency"] = glob.get("mana_cost_efficiency", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Life Cost Efficiency", s, re.IGNORECASE):
+        glob["life_cost_efficiency"] = glob.get("life_cost_efficiency", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased effect of Socketed Soul Cores", s, re.IGNORECASE):
+        glob["soul_core_effect_pct"] = glob.get("soul_core_effect_pct", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Magnitude of Bleeding you inflict", s, re.IGNORECASE):
+        glob["inc_bleed_mag"] = glob.get("inc_bleed_mag", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"([+-]?\d+) to Maximum Rage", s):
+        glob["max_rage"] = glob.get("max_rage", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(?:Gain|Grants) (\d+) Rage on Hit", s):
+        glob["rage_on_hit"] = glob.get("rage_on_hit", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(
+        r"\+(\d+) maximum Rage if you've used a Skill that Requires Glory in the past 20 seconds", s, re.IGNORECASE
+    ):
+        glob["glory_max_rage"] = glob.get("glory_max_rage", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(
+        r"(\d+(?:\.\d+)?)% chance that if you would gain Rage on Hit, you instead gain up to your maximum Rage",
+        s,
+        re.IGNORECASE,
+    ):
+        glob["instant_max_rage_chance_pct"] = glob.get("instant_max_rage_chance_pct", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"Gain Deflection Rating equal to (\d+(?:\.\d+)?)% of Evasion Rating", s, re.IGNORECASE):
+        glob["ev_to_deflection_pct"] = glob.get("ev_to_deflection_pct", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Deflection Rating while moving", s, re.IGNORECASE):
+        glob["inc_deflection_while_moving"] = glob.get("inc_deflection_while_moving", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"([+-]?\d+(?:\.\d+)?)% to amount of Damage Prevented by Deflection", s, re.IGNORECASE):
+        glob["deflection_dmg_prevented_pct"] = glob.get("deflection_dmg_prevented_pct", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(
+        r"(\d+(?:\.\d+)?)% increased Critical Damage Bonus if you've consumed a Power Charge Recently",
+        s,
+        re.IGNORECASE,
+    ):
+        glob["inc_crit_dmg_power_charge_recent"] = glob.get("inc_crit_dmg_power_charge_recent", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Attack Damage while Surrounded", s, re.IGNORECASE):
+        glob["inc_attack_dmg_surrounded"] = glob.get("inc_attack_dmg_surrounded", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"Require (\d+) fewer enemies to be Surrounded", s, re.IGNORECASE):
+        glob["surrounded_fewer_enemies"] = glob.get("surrounded_fewer_enemies", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Skill Speed while on Full Mana", s, re.IGNORECASE):
+        glob["inc_skill_speed_full_mana"] = glob.get("inc_skill_speed_full_mana", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"Gain (\d+(?:\.\d+)?)% of maximum Life as Extra maximum Energy Shield", s, re.IGNORECASE):
+        glob["life_as_extra_es_pct"] = glob.get("life_as_extra_es_pct", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% of Damage is taken from Mana before Life", s, re.IGNORECASE):
+        glob["dmg_taken_from_mana_before_life_pct"] = glob.get("dmg_taken_from_mana_before_life_pct", 0.0) + float(
+            m.group(1)
+        )
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% of Damage taken Recouped as (Life|Mana)", s, re.IGNORECASE):
+        rk = m.group(2).lower()
+        glob[f"recoup_{rk}_pct"] = glob.get(f"recoup_{rk}_pct", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% of Physical damage dealt by your Hits causes Blood Loss", s, re.IGNORECASE):
+        glob["phys_blood_loss_pct"] = glob.get("phys_blood_loss_pct", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(
+        r"(\d+(?:\.\d+)?)% increased Effect of Jewel Socket Passive Skills containing Corrupted (Magic|Rare) Jewels",
+        s,
+        re.IGNORECASE,
+    ):
+        rk = m.group(2).lower()
+        glob[f"adorned_corrupted_{rk}_jewel_eff_pct"] = glob.get(f"adorned_corrupted_{rk}_jewel_eff_pct", 0.0) + float(
+            m.group(1)
+        )
+        return
+    if m := re.fullmatch(r"Leech Life ([+-]?\d+(?:\.\d+)?)% (slower|faster)", s, re.IGNORECASE):
+        val_l = float(m.group(1))
+        glob["life_leech_speed_pct"] = glob.get("life_leech_speed_pct", 0.0) + (
+            val_l if m.group(2).lower() == "faster" else -val_l
+        )
         return
     if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Attack Speed", s):
         glob["inc_as"] = glob.get("inc_as", 0.0) + float(m.group(1))
@@ -895,6 +1078,42 @@ def parse_mod_line(
     if "Trigger Curtain Call when your Marks Activate" in s:
         glob["fidelio_curtain_call"] = 1.0
         return
+    if s == "Vaal Pact":
+        glob["vaal_pact"] = 1.0
+        return
+    if s == "Life Regeneration is applied to Energy Shield instead":
+        glob["life_regen_to_es"] = 1.0
+        return
+    if s == "Soul Eater":
+        glob["soul_eater"] = 1.0
+        return
+    if "Eat a Soul when you Hit a Unique Enemy" in s:
+        glob["boss_soul_eater"] = 1.0
+        return
+    if s == "Lose all Rage on reaching Maximum Rage":
+        glob["lose_all_rage_at_max"] = 1.0
+        return
+    if s == "Lose all Power Charges on reaching maximum Power Charges":
+        glob["lose_all_power_charges_at_max"] = 1.0
+        return
+    if s == "Glancing Blows":
+        glob["glancing_blows"] = 1.0
+        return
+    if s == "Has no Attribute Requirements":
+        glob["no_attr_requirements"] = 1.0
+        return
+    if s == "Cannot be Light Stunned by Deflected Hits":
+        glob["cannot_be_light_stunned_deflected"] = 1.0
+        return
+    if s == "Life Recovery from Flasks is instant":
+        glob["instant_life_flask"] = 1.0
+        return
+    if s == "Life Recovery from Flasks can Overflow Maximum Life":
+        glob["life_flask_overflow"] = 1.0
+        return
+    if s == "Life Regeneration can Overflow Maximum Life":
+        glob["life_regen_overflow"] = 1.0
+        return
     if s == "No Physical Damage":
         glob["no_phys_dmg"] = 1.0
         return
@@ -933,6 +1152,26 @@ def parse_mod_line(
             "Chance to Deflect",
             "Surprise enemies",
             "Shades cannot be damaged",
+            "Only Soul Cores can be Socketed",
+            "Skills from Corrupted Gems have",
+            "This item gains bonuses from Socketed Soul Cores",
+            "Has 6 Augment Sockets",
+            "Gain a random Charge on reaching Maximum Rage",
+            "Power Charge Remnant instead",
+            "count as on Full Mana",
+            "bypasses Energy Shield",
+            "Physical Thorns damage",
+            "Lose 1% of maximum Life per second while you have a Soul",
+            "less Life Regeneration Rate",
+            "increased Life Regeneration rate per Soul",
+            "Tailwind when you enter Stealth",
+            "Shocks you when you reach maximum Power Charges",
+            "chance to gain a Power Charge on Hit",
+            "reduced Attribute Requirements",
+            "increased Quantity of Gold",
+            "Break ",
+            "charges per Second",
+            "Stun Buildup",
         )
     ):
         return

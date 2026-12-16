@@ -1,0 +1,3010 @@
+{
+  "league": "Conquerors of Wraeclast",
+  "snapshot_date": "2026-12-16",
+  "exchange_rates_to_div": {
+    "divine": 1.0,
+    "chaos": 0.03171582619727244,
+    "exalted": 0.005104645227156712,
+    "annul": 0.16666666666666666,
+    "vaal": 0.0062,
+    "alch": 0.002,
+    "regal": 0.002,
+    "chance": 0.065,
+    "mirror": 900.0
+  },
+  "base_uniques": {
+    "Runeseeker's Call": {
+      "price_div": 70.0,
+      "listing_count": 22,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Runic Fork"
+    },
+    "Belmund's Bane": {
+      "price_div": 67.1,
+      "listing_count": 38,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Winged Dagger"
+    },
+    "Sable Edge": {
+      "price_div": 11.0,
+      "listing_count": 70,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Covetous Blade"
+    },
+    "Benevolence": {
+      "price_div": 10.0,
+      "listing_count": 249,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Commander Sword"
+    },
+    "Makoto": {
+      "price_div": 9.8,
+      "listing_count": 39,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Cursed Blade"
+    },
+    "The Hammer of Faith": {
+      "price_div": 9.0,
+      "listing_count": 236,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Giant Maul"
+    },
+    "Periphery": {
+      "price_div": 7.0,
+      "listing_count": 45,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Heartwood Shortbow"
+    },
+    "Brain Rattler": {
+      "price_div": 0.0065,
+      "listing_count": 819,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Studded Greatclub"
+    },
+    "Sacred Flame": {
+      "price_div": 5.0,
+      "listing_count": 126,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Shrine Sceptre"
+    },
+    "Brutus' Lead Sprinkler": {
+      "price_div": 2.0,
+      "listing_count": 467,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Morning Star"
+    },
+    "Redemption": {
+      "price_div": 4.0,
+      "listing_count": 322,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Trarthan Cannon"
+    },
+    "Splinter of Lorrata": {
+      "price_div": 0.077,
+      "listing_count": 175,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Hardwood Spear"
+    },
+    "Agnar": {
+      "price_div": 3.0,
+      "listing_count": 667,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Vampiric Longsword"
+    },
+    "The Flame of Hope": {
+      "price_div": 3.0,
+      "listing_count": 2353,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Tribal Bow"
+    },
+    "The Flesh Poppet": {
+      "price_div": 0.0065,
+      "listing_count": 1237,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Vicious Talisman"
+    },
+    "The Empty Roar": {
+      "price_div": 0.0065,
+      "listing_count": 1835,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Cultist Greathammer"
+    },
+    "Doomfletch": {
+      "price_div": 0.1155,
+      "listing_count": 160,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Composite Bow"
+    },
+    "Trenchtimbre": {
+      "price_div": 0.0385,
+      "listing_count": 1865,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Spiked Club"
+    },
+    "Skysliver": {
+      "price_div": 0.0254,
+      "listing_count": 1917,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Winged Spear"
+    },
+    "Widowhail": {
+      "price_div": 0.0033,
+      "listing_count": 9973,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Crude Bow"
+    },
+    "Tidebreaker": {
+      "price_div": 0.077,
+      "listing_count": 1945,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Pointed Maul"
+    },
+    "Frostbreath": {
+      "price_div": 0.0065,
+      "listing_count": 2581,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Slim Mace"
+    },
+    "The Raven's Flock": {
+      "price_div": 1.99,
+      "listing_count": 54,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Perching Staff"
+    },
+    "Sylvan's Effigy": {
+      "price_div": 1.88,
+      "listing_count": 1218,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Stoic Sceptre"
+    },
+    "Winter's Bite": {
+      "price_div": 1.73,
+      "listing_count": 849,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Glass Shank"
+    },
+    "Saitha's Spear": {
+      "price_div": 0.0189,
+      "listing_count": 1211,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Barbed Spear"
+    },
+    "Atziri's Contempt": {
+      "price_div": 1.12,
+      "listing_count": 523,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Pronged Spear"
+    },
+    "Matsya": {
+      "price_div": 0.0065,
+      "listing_count": 564,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Crescent Quarterstaff"
+    },
+    "Seeing Stars": {
+      "price_div": 0.0065,
+      "listing_count": 1078,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Marching Mace"
+    },
+    "Twisted Empyrean": {
+      "price_div": 0.9584,
+      "listing_count": 108,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Aberrant Sledge"
+    },
+    "Mist Whisper": {
+      "price_div": 0.0065,
+      "listing_count": 4342,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Makeshift Crossbow"
+    },
+    "Serle's Grit": {
+      "price_div": 0.0065,
+      "listing_count": 1230,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Kalguuran Forgehammer"
+    },
+    "Quecholli": {
+      "price_div": 0.026,
+      "listing_count": 702,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Crumbling Maul"
+    },
+    "Guiding Palm of the Eye": {
+      "price_div": 0.6543,
+      "listing_count": 208,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Shrine Sceptre"
+    },
+    "Guiding Palm of the Heart": {
+      "price_div": 0.6543,
+      "listing_count": 214,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Shrine Sceptre"
+    },
+    "Guiding Palm of the Mind": {
+      "price_div": 0.6543,
+      "listing_count": 249,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Shrine Sceptre"
+    },
+    "Tangletongue": {
+      "price_div": 0.0065,
+      "listing_count": 5674,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Forked Spear"
+    },
+    "Pillar of the Caged God": {
+      "price_div": 0.0033,
+      "listing_count": 2551,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Long Quarterstaff"
+    },
+    "Quill Rain": {
+      "price_div": 0.0326,
+      "listing_count": 1049,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Shortbow"
+    },
+    "Amor Mandragora": {
+      "price_div": 0.0385,
+      "listing_count": 6358,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Changeling Talisman"
+    },
+    "Hrimnor's Hymn": {
+      "price_div": 0.0385,
+      "listing_count": 795,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Oak Greathammer"
+    },
+    "Slivertongue": {
+      "price_div": 0.0065,
+      "listing_count": 9258,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Zealot Bow"
+    },
+    "Death's Harp": {
+      "price_div": 0.0065,
+      "listing_count": 1118,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Dualstring Bow"
+    },
+    "Shyaba": {
+      "price_div": 0.0065,
+      "listing_count": 3668,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Temple Maul"
+    },
+    "Ironbound": {
+      "price_div": 0.0065,
+      "listing_count": 683,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Warden Bow"
+    },
+    "Rampart Raptor": {
+      "price_div": 0.0065,
+      "listing_count": 5624,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Tense Crossbow"
+    },
+    "The Sentry": {
+      "price_div": 0.0033,
+      "listing_count": 3630,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Gothic Quarterstaff"
+    },
+    "Sculpted Suffering": {
+      "price_div": 0.0065,
+      "listing_count": 2448,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Warpick"
+    },
+    "Hiltless": {
+      "price_div": 0.0385,
+      "listing_count": 10000,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Arced Blade"
+    },
+    "Hysseg's Claw": {
+      "price_div": 0.0065,
+      "listing_count": 5858,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Familial Talisman"
+    },
+    "Trephina": {
+      "price_div": 0.0065,
+      "listing_count": 2096,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Forge Maul"
+    },
+    "Marohi Erqi": {
+      "price_div": 0.3079,
+      "listing_count": 1131,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Totemic Greatclub"
+    },
+    "Splinterheart": {
+      "price_div": 0.0065,
+      "listing_count": 9272,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Recurve Bow"
+    },
+    "Nazir's Judgement": {
+      "price_div": 0.0033,
+      "listing_count": 2512,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Steelpoint Quarterstaff"
+    },
+    "Penance": {
+      "price_div": 0.2694,
+      "listing_count": 116,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Conscripted Instrument"
+    },
+    "Shiversting": {
+      "price_div": 0.0065,
+      "listing_count": 8495,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Bastard Sword"
+    },
+    "Oro's Sacrifice": {
+      "price_div": 0.2309,
+      "listing_count": 3362,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Twilight Longsword"
+    },
+    "The Blood Thorn": {
+      "price_div": 0.0033,
+      "listing_count": 3143,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Wrapped Quarterstaff"
+    },
+    "Brynhand's Mark": {
+      "price_div": 0.0033,
+      "listing_count": 3643,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Wooden Club"
+    },
+    "Hoghunt": {
+      "price_div": 0.0065,
+      "listing_count": 3220,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Felled Greatclub"
+    },
+    "Tyranny's Grip": {
+      "price_div": 0.0065,
+      "listing_count": 7840,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Ironhead Spear"
+    },
+    "Daevata's Wind": {
+      "price_div": 0.0033,
+      "listing_count": 3057,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "War Spear"
+    },
+    "The Ordained": {
+      "price_div": 0.1924,
+      "listing_count": 314,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Grand Spear"
+    },
+    "Windripper": {
+      "price_div": 0.1924,
+      "listing_count": 533,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Greatbow"
+    },
+    "Greentusk": {
+      "price_div": 0.1886,
+      "listing_count": 9650,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Sanctuary Sword"
+    },
+    "Fury of the King": {
+      "price_div": 0.1501,
+      "listing_count": 861,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Ashbark Talisman"
+    },
+    "Chainsting": {
+      "price_div": 0.0065,
+      "listing_count": 2185,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Hunting Spear"
+    },
+    "Voltaxic Rift": {
+      "price_div": 0.1155,
+      "listing_count": 829,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Fanatic Bow"
+    },
+    "Double Vision": {
+      "price_div": 0.0065,
+      "listing_count": 5634,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Dyad Crossbow"
+    },
+    "Chober Chaber": {
+      "price_div": 0.0065,
+      "listing_count": 6218,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Leaden Greathammer"
+    },
+    "The Whispering Ice": {
+      "price_div": 0.077,
+      "listing_count": 459,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Permafrost Staff"
+    },
+    "Sadist's Mercy": {
+      "price_div": 0.077,
+      "listing_count": 1466,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Flanged Mace"
+    },
+    "Liminal Coil": {
+      "price_div": 0.077,
+      "listing_count": 278,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Twisted Wand"
+    },
+    "Collapsing Horizon": {
+      "price_div": 0.077,
+      "listing_count": 99,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Aeonic Quarterstaff"
+    },
+    "Lioneye's Glare": {
+      "price_div": 0.0385,
+      "listing_count": 1149,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Heavy Bow"
+    },
+    "The Last Lament": {
+      "price_div": 0.0385,
+      "listing_count": 999,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Desolate Crossbow"
+    },
+    "Adonia's Ego": {
+      "price_div": 0.0385,
+      "listing_count": 1741,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Siphoning Wand"
+    },
+    "Mjölner": {
+      "price_div": 0.0385,
+      "listing_count": 837,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Torment Club"
+    },
+    "The Searing Touch": {
+      "price_div": 0.0385,
+      "listing_count": 831,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Pyrophyte Staff"
+    },
+    "Viper's Pledge": {
+      "price_div": 0.0385,
+      "listing_count": 1918,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Bloodletting Dagger"
+    },
+    "The Sands of Time": {
+      "price_div": 0.0385,
+      "listing_count": 222,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Chronal Sceptre"
+    },
+    "Ancestral Arbalest": {
+      "price_div": 0.0385,
+      "listing_count": 265,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Piercing Crossbow"
+    },
+    "The Watcher in the Dark": {
+      "price_div": 0.0385,
+      "listing_count": 964,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Rotwood Oar"
+    },
+    "Riptide": {
+      "price_div": 0.0385,
+      "listing_count": 2816,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Seaglass Spear"
+    },
+    "Spire of Ire": {
+      "price_div": 0.0326,
+      "listing_count": 735,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Helix Spear"
+    },
+    "Ashcaller": {
+      "price_div": 0.0326,
+      "listing_count": 1945,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Searing Wand"
+    },
+    "Atziri's Rule": {
+      "price_div": 0.026,
+      "listing_count": 710,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Reflecting Staff"
+    },
+    "Hand of Weeping Black": {
+      "price_div": 0.0195,
+      "listing_count": 897,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Rattling Sceptre"
+    },
+    "Screamcatcher": {
+      "price_div": 0.0189,
+      "listing_count": 10000,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Roaring Staff"
+    },
+    "Duality": {
+      "price_div": 0.013,
+      "listing_count": 2851,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Warding Quarterstaff"
+    },
+    "The Unborn Lich": {
+      "price_div": 0.0124,
+      "listing_count": 5756,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Ravenous Staff"
+    },
+    "Cursecarver": {
+      "price_div": 0.0065,
+      "listing_count": 3080,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Acrid Wand"
+    },
+    "Fairgraves' Curse": {
+      "price_div": 0.0065,
+      "listing_count": 5980,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Artillery Bow"
+    },
+    "Dusk Vigil": {
+      "price_div": 0.0065,
+      "listing_count": 5801,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Ashen Staff"
+    },
+    "Sire of Shards": {
+      "price_div": 0.0065,
+      "listing_count": 4357,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Chiming Staff"
+    },
+    "The Burden of Shadows": {
+      "price_div": 0.0065,
+      "listing_count": 1029,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Chiming Staff"
+    },
+    "Nebuloch": {
+      "price_div": 0.0065,
+      "listing_count": 760,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Execratus Hammer"
+    },
+    "Taryn's Shiver": {
+      "price_div": 0.0065,
+      "listing_count": 805,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Gelid Staff"
+    },
+    "Olrovasara": {
+      "price_div": 0.0065,
+      "listing_count": 1916,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Torment Club"
+    },
+    "Earthbound": {
+      "price_div": 0.0065,
+      "listing_count": 3699,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Voltaic Staff"
+    },
+    "Surge of the Tide": {
+      "price_div": 0.0065,
+      "listing_count": 3289,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Lumbering Talisman"
+    },
+    "Spiteful Floret": {
+      "price_div": 0.0065,
+      "listing_count": 1,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Runeforged Nettle Talisman"
+    },
+    "Redbeak": {
+      "price_div": 0.0065,
+      "listing_count": 5384,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Shortsword"
+    },
+    "Bluetongue": {
+      "price_div": 0.0065,
+      "listing_count": 4751,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Shortsword"
+    },
+    "Seske's Spoon": {
+      "price_div": 0.0065,
+      "listing_count": 3775,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Crone Knife"
+    },
+    "Elysium": {
+      "price_div": 0.0065,
+      "listing_count": 10000,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Sickle Sword"
+    },
+    "Edge of Confluence": {
+      "price_div": 0.0065,
+      "listing_count": 6388,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Arced Blade"
+    },
+    "Death's Hand": {
+      "price_div": 0.0065,
+      "listing_count": 5167,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Clasped Sceptre"
+    },
+    "Ervig's Cane": {
+      "price_div": 0.0065,
+      "listing_count": 1550,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Druidic Staff"
+    },
+    "Ako's Answer": {
+      "price_div": 0.0065,
+      "listing_count": 1346,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Barrier Quarterstaff"
+    },
+    "Shattered Moon": {
+      "price_div": 0.0065,
+      "listing_count": 1761,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Frigid Wand"
+    },
+    "Font of Power": {
+      "price_div": 0.0063,
+      "listing_count": 2997,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Omen Sceptre"
+    },
+    "Lifesprig": {
+      "price_div": 0.0033,
+      "listing_count": 6334,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Attuned Wand"
+    },
+    "Sanguine Diviner": {
+      "price_div": 0.0033,
+      "listing_count": 2555,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Bone Wand"
+    },
+    "The Dark Defiler": {
+      "price_div": 0.0033,
+      "listing_count": 3425,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Rattling Sceptre"
+    },
+    "Enezun's Charge": {
+      "price_div": 0.0033,
+      "listing_count": 2736,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Volatile Wand"
+    },
+    "The Wicked Quill": {
+      "price_div": 0.0033,
+      "listing_count": 4306,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Withered Wand"
+    },
+    "Grasp of Undeath": {
+      "price_div": 0.0033,
+      "listing_count": 4610,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Galvanic Wand"
+    },
+    "Temporalis": {
+      "price_div": 699.4,
+      "listing_count": 5,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Silk Robe"
+    },
+    "Pragmatism": {
+      "price_div": 41.4,
+      "listing_count": 45,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Maji Platemail"
+    },
+    "The Fallen Formation": {
+      "price_div": 20.0,
+      "listing_count": 142,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Lamellar Mail"
+    },
+    "Sine Aequo": {
+      "price_div": 18.0,
+      "listing_count": 53,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Grand Manchettes"
+    },
+    "The Vertex": {
+      "price_div": 10.0,
+      "listing_count": 60,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Tribal Mask"
+    },
+    "Cadiro's Gambit": {
+      "price_div": 8.22,
+      "listing_count": 262,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Primed Quiver"
+    },
+    "Horror's Flight": {
+      "price_div": 5.9,
+      "listing_count": 61,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Engraved Bracers"
+    },
+    "Alpha's Howl": {
+      "price_div": 5.36,
+      "listing_count": 294,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Plumed Cap"
+    },
+    "Loreweave": {
+      "price_div": 5.0,
+      "listing_count": 102,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Ornate Ringmail"
+    },
+    "The Master's Reach": {
+      "price_div": 4.0,
+      "listing_count": 137,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Tethering Bands"
+    },
+    "Sandstorm Visage": {
+      "price_div": 3.0,
+      "listing_count": 22,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Chain Tiara"
+    },
+    "Morior Invictus": {
+      "price_div": 3.0,
+      "listing_count": 579,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Grand Regalia"
+    },
+    "Kaom's Heart": {
+      "price_div": 0.2285,
+      "listing_count": 180,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Conqueror Plate"
+    },
+    "The Hallowed Monarch": {
+      "price_div": 2.99,
+      "listing_count": 397,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Lavish Crown"
+    },
+    "Prism Guardian": {
+      "price_div": 2.0,
+      "listing_count": 147,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Intricate Crest Shield"
+    },
+    "The Brass Dome": {
+      "price_div": 0.0762,
+      "listing_count": 2037,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Champion Cuirass"
+    },
+    "Sunsplinter": {
+      "price_div": 1.33,
+      "listing_count": 455,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Array Buckler"
+    },
+    "Chernobog's Pillar": {
+      "price_div": 1.3,
+      "listing_count": 989,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Blacksteel Tower Shield"
+    },
+    "Blood Price": {
+      "price_div": 1.26,
+      "listing_count": 1172,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Fierce Greathelm"
+    },
+    "Hateforge": {
+      "price_div": 1.0,
+      "listing_count": 115,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Moulded Mitts"
+    },
+    "Drillneck": {
+      "price_div": 0.8814,
+      "listing_count": 1322,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Penetrating Quiver"
+    },
+    "Death Articulated": {
+      "price_div": 0.8775,
+      "listing_count": 59,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Ornate Gauntlets"
+    },
+    "Tabula Rasa": {
+      "price_div": 0.7618,
+      "listing_count": 59,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Garment"
+    },
+    "The Wanderer": {
+      "price_div": 0.7237,
+      "listing_count": 208,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Leather Vest"
+    },
+    "Seven-League Step": {
+      "price_div": 0.6475,
+      "listing_count": 161,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Featherweight Boots"
+    },
+    "Constricting Command": {
+      "price_div": 0.5365,
+      "listing_count": 1362,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Viper Cap"
+    },
+    "Perfidy": {
+      "price_div": 0.3809,
+      "listing_count": 154,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Knight Armour"
+    },
+    "Leopold's Applause": {
+      "price_div": 0.3047,
+      "listing_count": 799,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Embroidered Gloves"
+    },
+    "Treefingers": {
+      "price_div": 0.2299,
+      "listing_count": 1231,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Riveted Mitts"
+    },
+    "Blackbraid": {
+      "price_div": 0.0381,
+      "listing_count": 855,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Fur Plate"
+    },
+    "Svalinn": {
+      "price_div": 0.1904,
+      "listing_count": 1352,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Crucible Tower Shield"
+    },
+    "Essentia Sanguis": {
+      "price_div": 0.1904,
+      "listing_count": 886,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Furtive Wraps"
+    },
+    "Cornathaum": {
+      "price_div": 0.1904,
+      "listing_count": 133,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Heavy Crown"
+    },
+    "Bones of Ullr": {
+      "price_div": 0.1904,
+      "listing_count": 3159,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Lattice Sandals"
+    },
+    "The Bringer of Rain": {
+      "price_div": 0.1524,
+      "listing_count": 800,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Decorated Helm"
+    },
+    "Goldrim": {
+      "price_div": 0.1524,
+      "listing_count": 833,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Felt Cap"
+    },
+    "The Coming Calamity": {
+      "price_div": 0.1524,
+      "listing_count": 2901,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Heroic Armour"
+    },
+    "Nightfall": {
+      "price_div": 0.1524,
+      "listing_count": 172,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Glacial Fortress"
+    },
+    "Hyrri's Ire": {
+      "price_div": 0.1524,
+      "listing_count": 895,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Adorned Coat"
+    },
+    "Skin of the Loyal": {
+      "price_div": 0.1508,
+      "listing_count": 95,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Garment"
+    },
+    "Greymake": {
+      "price_div": 0.1143,
+      "listing_count": 592,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Brimmed Helm"
+    },
+    "Belly of the Beast": {
+      "price_div": 0.1143,
+      "listing_count": 2057,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Explorer Armour"
+    },
+    "Maligaro's Virtuosity": {
+      "price_div": 0.1143,
+      "listing_count": 719,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Fine Bracers"
+    },
+    "The Honoured Dead": {
+      "price_div": 0.1143,
+      "listing_count": 1261,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Closed Helm"
+    },
+    "Aegis Aurora": {
+      "price_div": 0.1143,
+      "listing_count": 382,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Deified Crest Shield"
+    },
+    "Queen of the Forest": {
+      "price_div": 0.0766,
+      "listing_count": 493,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Smuggler Coat"
+    },
+    "Hand of Wisdom and Action": {
+      "price_div": 0.0766,
+      "listing_count": 462,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Spiral Wraps"
+    },
+    "Thrillsteel": {
+      "price_div": 0.0766,
+      "listing_count": 379,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Spired Greathelm"
+    },
+    "Ghostwrithe": {
+      "price_div": 0.0766,
+      "listing_count": 378,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Tattered Robe"
+    },
+    "Reverie": {
+      "price_div": 0.0766,
+      "listing_count": 2308,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Shaman Mantle"
+    },
+    "Vestige of Darkness": {
+      "price_div": 0.0766,
+      "listing_count": 2306,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Tenebrous Crown"
+    },
+    "Asphyxia's Wrath": {
+      "price_div": 0.0762,
+      "listing_count": 2104,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Broadhead Quiver"
+    },
+    "Redblade Banner": {
+      "price_div": 0.0762,
+      "listing_count": 1205,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Heraldric Tower Shield"
+    },
+    "Crown of the Victor": {
+      "price_div": 0.0762,
+      "listing_count": 606,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Iron Crown"
+    },
+    "Zerphi's Serape": {
+      "price_div": 0.0756,
+      "listing_count": 635,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Reckoner Jacket"
+    },
+    "Irongrasp": {
+      "price_div": 0.0754,
+      "listing_count": 768,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Knight Armour"
+    },
+    "Rathpith Globe": {
+      "price_div": 0.0383,
+      "listing_count": 696,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Sacred Focus"
+    },
+    "Atziri's Splendour": {
+      "price_div": 0.0383,
+      "listing_count": 1286,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Sacrificial Regalia"
+    },
+    "Wake of Destruction": {
+      "price_div": 0.0383,
+      "listing_count": 8759,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Secured Leggings"
+    },
+    "Cloak of Flame": {
+      "price_div": 0.0383,
+      "listing_count": 775,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Silk Robe"
+    },
+    "Candlemaker": {
+      "price_div": 0.0383,
+      "listing_count": 1426,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Sombre Gloves"
+    },
+    "Snakebite": {
+      "price_div": 0.0383,
+      "listing_count": 1059,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Spined Bracers"
+    },
+    "Birth of Fury": {
+      "price_div": 0.0383,
+      "listing_count": 8721,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Stone Greaves"
+    },
+    "Trampletoe": {
+      "price_div": 0.0383,
+      "listing_count": 1239,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Trimmed Greaves"
+    },
+    "Heatshiver": {
+      "price_div": 0.0383,
+      "listing_count": 963,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Velvet Cap"
+    },
+    "Crown of Eyes": {
+      "price_div": 0.0383,
+      "listing_count": 1366,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Vermeil Circlet"
+    },
+    "Forgotten Warden": {
+      "price_div": 0.0383,
+      "listing_count": 3033,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Primal Markings"
+    },
+    "The Unleashed": {
+      "price_div": 0.0383,
+      "listing_count": 126,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Revered Vestments"
+    },
+    "Fidelio": {
+      "price_div": 0.0383,
+      "listing_count": 354,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Shaded Mask"
+    },
+    "Cospri's Will": {
+      "price_div": 0.0381,
+      "listing_count": 1416,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Assassin Garb"
+    },
+    "Atziri's Step": {
+      "price_div": 0.0381,
+      "listing_count": 1769,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Cinched Boots"
+    },
+    "Assailum": {
+      "price_div": 0.0381,
+      "listing_count": 153,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Closed Helm"
+    },
+    "Myris Uxor": {
+      "price_div": 0.0381,
+      "listing_count": 1207,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Covert Hood"
+    },
+    "Deathblow": {
+      "price_div": 0.0381,
+      "listing_count": 1277,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Doubled Gauntlets"
+    },
+    "Windscream": {
+      "price_div": 0.0381,
+      "listing_count": 1131,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Feathered Sandals"
+    },
+    "Plaguefinger": {
+      "price_div": 0.0381,
+      "listing_count": 3088,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Gauze Wraps"
+    },
+    "Ab Aeterno": {
+      "price_div": 0.0381,
+      "listing_count": 38,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Grand Cuisses"
+    },
+    "Solus Ipse": {
+      "price_div": 0.0381,
+      "listing_count": 72,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Grand Visage"
+    },
+    "Cloak of Defiance": {
+      "price_div": 0.0381,
+      "listing_count": 1215,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Havoc Raiment"
+    },
+    "Powertread": {
+      "price_div": 0.0381,
+      "listing_count": 1376,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Hunting Shoes"
+    },
+    "Scold's Bridle": {
+      "price_div": 0.0381,
+      "listing_count": 830,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Jade Tiara"
+    },
+    "Atziri's Acuity": {
+      "price_div": 0.0381,
+      "listing_count": 1312,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Moulded Mitts"
+    },
+    "Decree of Flight": {
+      "price_div": 0.0381,
+      "listing_count": 2268,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Ancient Leggings"
+    },
+    "Pledge of Absolution": {
+      "price_div": 0.0381,
+      "listing_count": 267,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Burnished Gauntlets"
+    },
+    "Silks of Veneration": {
+      "price_div": 0.0381,
+      "listing_count": 705,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Arcane Raiment"
+    },
+    "Abyssus": {
+      "price_div": 0.0381,
+      "listing_count": 1586,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Goliath Greathelm"
+    },
+    "The Covenant": {
+      "price_div": 0.0342,
+      "listing_count": 396,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Altar Robe"
+    },
+    "Decree of Acuity": {
+      "price_div": 0.0342,
+      "listing_count": 3685,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Ancient Visor"
+    },
+    "The Auspex": {
+      "price_div": 0.0342,
+      "listing_count": 463,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Exquisite Vest"
+    },
+    "Sorrowshroud": {
+      "price_div": 0.0342,
+      "listing_count": 1893,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Ascetic Garb"
+    },
+    "Kaom's Roots": {
+      "price_div": 0.0342,
+      "listing_count": 1214,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Monument Greaves"
+    },
+    "Wanderlust": {
+      "price_div": 0.0334,
+      "listing_count": 4258,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Wrapped Sandals"
+    },
+    "Mind of the Council": {
+      "price_div": 0.0274,
+      "listing_count": 383,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Death Mask"
+    },
+    "The Surrender": {
+      "price_div": 0.0267,
+      "listing_count": 1042,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Vaal Tower Shield"
+    },
+    "Darkray Vectors": {
+      "price_div": 0.0205,
+      "listing_count": 1119,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Braced Sabatons"
+    },
+    "The Mutable Star": {
+      "price_div": 0.0205,
+      "listing_count": 2474,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Cleric Vestments"
+    },
+    "Sacrosanctum": {
+      "price_div": 0.0205,
+      "listing_count": 952,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Corvus Mantle"
+    },
+    "Blueflame Bracers": {
+      "price_div": 0.0205,
+      "listing_count": 5606,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Goldcast Cuffs"
+    },
+    "Leer Cast": {
+      "price_div": 0.0205,
+      "listing_count": 7039,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Hooded Mask"
+    },
+    "Veil of the Night": {
+      "price_div": 0.0205,
+      "listing_count": 730,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Martyr Crown"
+    },
+    "The Celestial Brace": {
+      "price_div": 0.0205,
+      "listing_count": 382,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Destroyer Mitts"
+    },
+    "Ashrend": {
+      "price_div": 0.02,
+      "listing_count": 813,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Pathfinder Coat"
+    },
+    "Voll's Protector": {
+      "price_div": 0.02,
+      "listing_count": 693,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Plated Vestments"
+    },
+    "Murkshaft": {
+      "price_div": 0.02,
+      "listing_count": 1300,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Toxic Quiver"
+    },
+    "Thunderfist": {
+      "price_div": 0.02,
+      "listing_count": 1070,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Utility Wraps"
+    },
+    "Facebreaker": {
+      "price_div": 0.02,
+      "listing_count": 1257,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Stocky Mitts"
+    },
+    "The Thaumic Draw": {
+      "price_div": 0.02,
+      "listing_count": 1695,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Volant Quiver"
+    },
+    "Lightning Coil": {
+      "price_div": 0.0137,
+      "listing_count": 1070,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Ancestral Mail"
+    },
+    "Icetomb": {
+      "price_div": 0.0137,
+      "listing_count": 737,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Mail Vestments"
+    },
+    "The Leviathan": {
+      "price_div": 0.0137,
+      "listing_count": 1586,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Chieftain Cuirass"
+    },
+    "Couture of Crimson": {
+      "price_div": 0.0134,
+      "listing_count": 1333,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Gilded Vestments"
+    },
+    "Enfolding Dawn": {
+      "price_div": 0.0133,
+      "listing_count": 10000,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Pilgrim Vestments"
+    },
+    "Jarngreipr": {
+      "price_div": 0.0133,
+      "listing_count": 5515,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Ringmail Gauntlets"
+    },
+    "Gravebind": {
+      "price_div": 0.0133,
+      "listing_count": 977,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Rope Cuffs"
+    },
+    "Doryani's Prototype": {
+      "price_div": 0.0133,
+      "listing_count": 833,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Scale Mail"
+    },
+    "Ghostmarch": {
+      "price_div": 0.0133,
+      "listing_count": 950,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Threaded Shoes"
+    },
+    "Painter's Servant": {
+      "price_div": 0.0133,
+      "listing_count": 8591,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Torn Gloves"
+    },
+    "Shackles of the Wretched": {
+      "price_div": 0.0068,
+      "listing_count": 1730,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Aged Cuffs"
+    },
+    "Redflare Conduit": {
+      "price_div": 0.0068,
+      "listing_count": 3287,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Anchorite Garb"
+    },
+    "Effigy of Cruelty": {
+      "price_div": 0.0068,
+      "listing_count": 852,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Antler Focus"
+    },
+    "Window to Paradise": {
+      "price_div": 0.0068,
+      "listing_count": 2289,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Barricade Tower Shield"
+    },
+    "Visage of Ayah": {
+      "price_div": 0.0068,
+      "listing_count": 2344,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Beaded Circlet"
+    },
+    "Alkem Eira": {
+      "price_div": 0.0068,
+      "listing_count": 1817,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Blazon Crest Shield"
+    },
+    "Dreadfist": {
+      "price_div": 0.0068,
+      "listing_count": 2376,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Bolstered Mitts"
+    },
+    "Doomgate": {
+      "price_div": 0.0068,
+      "listing_count": 2676,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Braced Tower Shield"
+    },
+    "The Infinite Pursuit": {
+      "price_div": 0.0068,
+      "listing_count": 3585,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Bronze Greaves"
+    },
+    "Pariah's Embrace": {
+      "price_div": 0.0068,
+      "listing_count": 4253,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Cloaked Mail"
+    },
+    "The Black Insignia": {
+      "price_div": 0.0068,
+      "listing_count": 968,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Corsair Cap"
+    },
+    "Shankgonne": {
+      "price_div": 0.0068,
+      "listing_count": 2249,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Covered Sabatons"
+    },
+    "The Smiling Knight": {
+      "price_div": 0.0068,
+      "listing_count": 2610,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Cowled Helm"
+    },
+    "The Eternal Spark": {
+      "price_div": 0.0068,
+      "listing_count": 1758,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Crystal Focus"
+    },
+    "Crown of the Pale King": {
+      "price_div": 0.0068,
+      "listing_count": 2315,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Cultist Crown"
+    },
+    "Gloamgown": {
+      "price_div": 0.0068,
+      "listing_count": 3106,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Elementalist Robe"
+    },
+    "Deidbell": {
+      "price_div": 0.0068,
+      "listing_count": 2146,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Elite Greathelm"
+    },
+    "Saffell's Frame": {
+      "price_div": 0.0068,
+      "listing_count": 949,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Emblem Crest Shield"
+    },
+    "Gamblesprint": {
+      "price_div": 0.0068,
+      "listing_count": 2477,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Embossed Boots"
+    },
+    "Carrion Call": {
+      "price_div": 0.0068,
+      "listing_count": 5045,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Engraved Focus"
+    },
+    "Mask of the Sanguimancer": {
+      "price_div": 0.0068,
+      "listing_count": 1346,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Face Mask"
+    },
+    "Bitterbloom": {
+      "price_div": 0.0068,
+      "listing_count": 2401,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Feathered Robe"
+    },
+    "Mask of the Stitched Demon": {
+      "price_div": 0.0068,
+      "listing_count": 1034,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Feathered Tiara"
+    },
+    "Grip of Winter": {
+      "price_div": 0.0068,
+      "listing_count": 6366,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Firm Bracers"
+    },
+    "Atziri's Disdain": {
+      "price_div": 0.0068,
+      "listing_count": 9424,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Gold Circlet"
+    },
+    "Erian's Cobble": {
+      "price_div": 0.0068,
+      "listing_count": 3859,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Guarded Helm"
+    },
+    "Arvil's Wheel": {
+      "price_div": 0.0068,
+      "listing_count": 1325,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Hardwood Targe"
+    },
+    "Apron of Emiran": {
+      "price_div": 0.0068,
+      "listing_count": 2831,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Hermit Garb"
+    },
+    "The Hollow Mask": {
+      "price_div": 0.0068,
+      "listing_count": 1993,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Hewn Mask"
+    },
+    "The Black Doubt": {
+      "price_div": 0.0068,
+      "listing_count": 2691,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Hexer's Robe"
+    },
+    "Elevore": {
+      "price_div": 0.0068,
+      "listing_count": 496,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Hunter Hood"
+    },
+    "Demon Stitcher": {
+      "price_div": 0.0068,
+      "listing_count": 2542,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Intricate Gloves"
+    },
+    "Bloodbarrier": {
+      "price_div": 0.0068,
+      "listing_count": 757,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Iron Buckler"
+    },
+    "Edyrn's Tusks": {
+      "price_div": 0.0068,
+      "listing_count": 10000,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Iron Cuirass"
+    },
+    "Corpsewade": {
+      "price_div": 0.0068,
+      "listing_count": 5601,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Iron Greaves"
+    },
+    "Kitoko's Current": {
+      "price_div": 0.0068,
+      "listing_count": 3536,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Jewelled Gloves"
+    },
+    "Crest of Ardura": {
+      "price_div": 0.0068,
+      "listing_count": 1839,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Jingling Crest Shield"
+    },
+    "Prayers for Rain": {
+      "price_div": 0.0068,
+      "listing_count": 2451,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Keth Raiment"
+    },
+    "Widow's Reign": {
+      "price_div": 0.0068,
+      "listing_count": 780,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Knight Armour"
+    },
+    "Radiant Grief": {
+      "price_div": 0.0068,
+      "listing_count": 9695,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Lace Hood"
+    },
+    "Briarpatch": {
+      "price_div": 0.0068,
+      "listing_count": 1673,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Laced Boots"
+    },
+    "Aurseize": {
+      "price_div": 0.0068,
+      "listing_count": 1103,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Layered Gauntlets"
+    },
+    "Dunkelhalt": {
+      "price_div": 0.0068,
+      "listing_count": 2439,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Leather Buckler"
+    },
+    "Bristleboar": {
+      "price_div": 0.0068,
+      "listing_count": 3516,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Leather Vest"
+    },
+    "Starkonja's Head": {
+      "price_div": 0.0068,
+      "listing_count": 1198,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Leatherbound Hood"
+    },
+    "Bushwhack": {
+      "price_div": 0.0068,
+      "listing_count": 10000,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Lizardscale Boots"
+    },
+    "Indigon": {
+      "price_div": 0.0068,
+      "listing_count": 354,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Magus Tiara"
+    },
+    "The Knight-errant": {
+      "price_div": 0.0068,
+      "listing_count": 3377,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Mail Sabatons"
+    },
+    "Sierran Inheritance": {
+      "price_div": 0.0068,
+      "listing_count": 1025,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Marabout Garb"
+    },
+    "Titanrot Cataphract": {
+      "price_div": 0.0068,
+      "listing_count": 5886,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Maraketh Cuirass"
+    },
+    "Mahuxotl's Machination": {
+      "price_div": 0.0068,
+      "listing_count": 634,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Omen Crest Shield"
+    },
+    "Rise of the Phoenix": {
+      "price_div": 0.0068,
+      "listing_count": 4683,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Omen Crest Shield"
+    },
+    "The Prisoner's Manacles": {
+      "price_div": 0.0068,
+      "listing_count": 2344,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Kalguuran Cuffs"
+    },
+    "Decree of Loyalty": {
+      "price_div": 0.0068,
+      "listing_count": 2562,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Ancient Mail"
+    },
+    "The Sunken Vessel": {
+      "price_div": 0.0068,
+      "listing_count": 3868,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Knight Armour"
+    },
+    "Nightwalker": {
+      "price_div": 0.0068,
+      "listing_count": 10000,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Frayed Shoes"
+    },
+    "The Biting Gale": {
+      "price_div": 0.0068,
+      "listing_count": 3143,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Full Plate"
+    },
+    "Duskblight": {
+      "price_div": 0.0068,
+      "listing_count": 10000,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Bold Sabatons"
+    },
+    "Killjoy": {
+      "price_div": 0.0068,
+      "listing_count": 1006,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Buckled Wraps"
+    },
+    "Daresso's Defiance": {
+      "price_div": 0.0068,
+      "listing_count": 9298,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Gladiator Armour"
+    },
+    "Stalwart Ode": {
+      "price_div": 0.0068,
+      "listing_count": 2444,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Laminate Buckler"
+    },
+    "Calgyra's Arc": {
+      "price_div": 0.0067,
+      "listing_count": 2652,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Ornate Buckler"
+    },
+    "Wulfsbane": {
+      "price_div": 0.0067,
+      "listing_count": 1679,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Painted Tower Shield"
+    },
+    "Nightscale": {
+      "price_div": 0.0067,
+      "listing_count": 7023,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Pauascale Gloves"
+    },
+    "Valako's Vice": {
+      "price_div": 0.0067,
+      "listing_count": 3648,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Plate Gauntlets"
+    },
+    "Rondel de Ezo": {
+      "price_div": 0.0067,
+      "listing_count": 1403,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Plated Buckler"
+    },
+    "Foxshade": {
+      "price_div": 0.0067,
+      "listing_count": 9111,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Quilted Vest"
+    },
+    "Lycosidae": {
+      "price_div": 0.0067,
+      "listing_count": 2546,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Rampart Tower Shield"
+    },
+    "Briskwrap": {
+      "price_div": 0.0067,
+      "listing_count": 4168,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Rhoahide Coat"
+    },
+    "The Barrow Dweller": {
+      "price_div": 0.0067,
+      "listing_count": 3032,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Rogue Armour"
+    },
+    "Legionstride": {
+      "price_div": 0.0067,
+      "listing_count": 2193,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Rough Greaves"
+    },
+    "Wings of Caelyn": {
+      "price_div": 0.0067,
+      "listing_count": 1947,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Rusted Greathelm"
+    },
+    "The Lethal Draw": {
+      "price_div": 0.0067,
+      "listing_count": 996,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Sacral Quiver"
+    },
+    "Soul Mantle": {
+      "price_div": 0.0067,
+      "listing_count": 2253,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Sacrificial Mantle"
+    },
+    "The Rat Cage": {
+      "price_div": 0.0067,
+      "listing_count": 1856,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Scout's Vest"
+    },
+    "Idle Hands": {
+      "price_div": 0.0067,
+      "listing_count": 3651,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Sectioned Bracers"
+    },
+    "Quatl's Molt": {
+      "price_div": 0.0067,
+      "listing_count": 926,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Serpentscale Coat"
+    },
+    "Innsmouth": {
+      "price_div": 0.0067,
+      "listing_count": 3602,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Shabby Hood"
+    },
+    "The Vile Knight": {
+      "price_div": 0.0067,
+      "listing_count": 2548,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Shielded Helm"
+    },
+    "Sands of Silk": {
+      "price_div": 0.0067,
+      "listing_count": 1362,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Shrouded Vest"
+    },
+    "Oaksworn": {
+      "price_div": 0.0067,
+      "listing_count": 3322,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Sigil Crest Shield"
+    },
+    "Wondertrap": {
+      "price_div": 0.0067,
+      "listing_count": 2786,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Silk Slippers"
+    },
+    "Ezomyte Peak": {
+      "price_div": 0.0067,
+      "listing_count": 3718,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Soldier Greathelm"
+    },
+    "The Three Dragons": {
+      "price_div": 0.0067,
+      "listing_count": 2805,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Solid Mask"
+    },
+    "Keeper of the Arc": {
+      "price_div": 0.0067,
+      "listing_count": 2179,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Spiritbone Crown"
+    },
+    "Obern's Bastion": {
+      "price_div": 0.0067,
+      "listing_count": 2564,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Stacked Sabatons"
+    },
+    "Wandering Reliquary": {
+      "price_div": 0.0067,
+      "listing_count": 2221,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Steel Plate"
+    },
+    "Doedre's Tenure": {
+      "price_div": 0.0067,
+      "listing_count": 10000,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Stitched Gloves"
+    },
+    "Luminous Pace": {
+      "price_div": 0.0067,
+      "listing_count": 3963,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Straw Sandals"
+    },
+    "Yriel's Fostering": {
+      "price_div": 0.0067,
+      "listing_count": 1080,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Strider Vest"
+    },
+    "Dustbloom": {
+      "price_div": 0.0067,
+      "listing_count": 2818,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Studded Vest"
+    },
+    "Northpaw": {
+      "price_div": 0.0067,
+      "listing_count": 5335,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Suede Bracers"
+    },
+    "Lochtonial Caress": {
+      "price_div": 0.0067,
+      "listing_count": 10000,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Tempered Mitts"
+    },
+    "Waveshaper": {
+      "price_div": 0.0067,
+      "listing_count": 8243,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Tideseer Mantle"
+    },
+    "Empire's Grasp": {
+      "price_div": 0.0067,
+      "listing_count": 2880,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Titan Mitts"
+    },
+    "Serpent's Lesson": {
+      "price_div": 0.0067,
+      "listing_count": 399,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Tonal Focus"
+    },
+    "Glimpse of Chaos": {
+      "price_div": 0.0067,
+      "listing_count": 1072,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Tribal Mask"
+    },
+    "Deathrattle": {
+      "price_div": 0.0067,
+      "listing_count": 2713,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Twig Focus"
+    },
+    "Greed's Embrace": {
+      "price_div": 0.0067,
+      "listing_count": 827,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Vaal Cuirass"
+    },
+    "Atsak's Sight": {
+      "price_div": 0.0067,
+      "listing_count": 5698,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Veiled Mask"
+    },
+    "Beyond Reach": {
+      "price_div": 0.0067,
+      "listing_count": 878,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Visceral Quiver"
+    },
+    "Ironride": {
+      "price_div": 0.0067,
+      "listing_count": 327,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Visored Helm"
+    },
+    "Apep's Supremacy": {
+      "price_div": 0.0067,
+      "listing_count": 981,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Voodoo Focus"
+    },
+    "Tetzlapokal's Desire": {
+      "price_div": 0.0067,
+      "listing_count": 901,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Votive Raiment"
+    },
+    "Corona of the Red Sun": {
+      "price_div": 0.0067,
+      "listing_count": 5889,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Warrior Greathelm"
+    },
+    "Gloomform": {
+      "price_div": 0.0067,
+      "listing_count": 10000,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Waxed Jacket"
+    },
+    "The Devouring Diadem": {
+      "price_div": 0.0067,
+      "listing_count": 2527,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Wicker Tiara"
+    },
+    "Threaded Light": {
+      "price_div": 0.0067,
+      "listing_count": 4318,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Woven Focus"
+    },
+    "Black Sun Crest": {
+      "price_div": 0.0067,
+      "listing_count": 5709,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Wrapped Greathelm"
+    },
+    "Geofri's Sanctuary": {
+      "price_div": 0.0067,
+      "listing_count": 6291,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Revered Vestments"
+    },
+    "Eyes of the Runefather": {
+      "price_div": 0.0067,
+      "listing_count": 1448,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Venerable Defender"
+    },
+    "Horns of Brynden": {
+      "price_div": 0.0067,
+      "listing_count": 2047,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Rusted Greathelm"
+    },
+    "Vis Mortis": {
+      "price_div": 0.0067,
+      "listing_count": 1067,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Scholar's Raiment"
+    },
+    "Beetlebite": {
+      "price_div": 0.0067,
+      "listing_count": 5696,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Threaded Shoes"
+    },
+    "Vow of Naoma": {
+      "price_div": 0.0067,
+      "listing_count": 3141,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Wayfarer Jacket"
+    },
+    "Spinehail": {
+      "price_div": 0.0067,
+      "listing_count": 1335,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Penetrating Quiver"
+    },
+    "Dreamer's Benediction": {
+      "price_div": 0.0067,
+      "listing_count": 2565,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Spiral Wraps"
+    },
+    "Caged Mammoth": {
+      "price_div": 0.0067,
+      "listing_count": 3984,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Titan Mitts"
+    },
+    "Crown of Thorns": {
+      "price_div": 0.0064,
+      "listing_count": 3760,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Twig Circlet"
+    },
+    "Torchoak Step": {
+      "price_div": 0.0064,
+      "listing_count": 7667,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Reefsteel Greaves"
+    },
+    "Kaltenhalt": {
+      "price_div": 0.0035,
+      "listing_count": 2795,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Ridged Buckler"
+    },
+    "Bramblejack": {
+      "price_div": 0.0035,
+      "listing_count": 3218,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Rusted Cuirass"
+    },
+    "Silverthorne": {
+      "price_div": 0.0035,
+      "listing_count": 2614,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Spiked Buckler"
+    },
+    "Dionadair": {
+      "price_div": 0.0035,
+      "listing_count": 2531,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Splintered Tower Shield"
+    },
+    "Nocturne": {
+      "price_div": 0.0035,
+      "listing_count": 1856,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Wooden Buckler"
+    },
+    "Rearguard": {
+      "price_div": 0.0035,
+      "listing_count": 2783,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Blunt Quiver"
+    },
+    "Necromantle": {
+      "price_div": 0.0035,
+      "listing_count": 4929,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Bone Raiment"
+    },
+    "Coat of Red": {
+      "price_div": 0.0035,
+      "listing_count": 3349,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Chain Mail"
+    },
+    "Feathered Fortress": {
+      "price_div": 0.0035,
+      "listing_count": 2529,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Crescent Targe"
+    },
+    "Blackgleam": {
+      "price_div": 0.0035,
+      "listing_count": 3591,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Fire Quiver"
+    },
+    "Bronzebeard": {
+      "price_div": 0.0035,
+      "listing_count": 1811,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Horned Crown"
+    },
+    "The Gnashing Sash": {
+      "price_div": 676.1,
+      "listing_count": 1,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Wide Belt"
+    },
+    "Headhunter": {
+      "price_div": 316.8,
+      "listing_count": 19,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Heavy Belt"
+    },
+    "Mageblood": {
+      "price_div": 250.0,
+      "listing_count": 329,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Utility Belt"
+    },
+    "Kalandra's Touch": {
+      "price_div": 27.0,
+      "listing_count": 57,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Ring"
+    },
+    "Eshtera's Path": {
+      "price_div": 18.0,
+      "listing_count": 11,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Ring"
+    },
+    "Yoke of Suffering": {
+      "price_div": 7.0,
+      "listing_count": 665,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Bloodstone Amulet"
+    },
+    "Defiance of Destiny": {
+      "price_div": 6.0,
+      "listing_count": 331,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Jade Amulet"
+    },
+    "Bursting Decay": {
+      "price_div": 6.0,
+      "listing_count": 17,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Unset Ring"
+    },
+    "Xoph's Blood": {
+      "price_div": 5.64,
+      "listing_count": 464,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Amber Amulet"
+    },
+    "The Taming": {
+      "price_div": 3.2,
+      "listing_count": 219,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Prismatic Ring"
+    },
+    "Berek's Grip": {
+      "price_div": 2.08,
+      "listing_count": 360,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Two-Stone Ring"
+    },
+    "Safrin's Resolve": {
+      "price_div": 2.0,
+      "listing_count": 13,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Ring"
+    },
+    "Zaida's Longevity": {
+      "price_div": 2.0,
+      "listing_count": 9,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Ring"
+    },
+    "Original Sin": {
+      "price_div": 1.43,
+      "listing_count": 296,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Amethyst Ring"
+    },
+    "Astramentis": {
+      "price_div": 0.5284,
+      "listing_count": 711,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Stellar Amulet"
+    },
+    "Ryslatha's Coil": {
+      "price_div": 0.3774,
+      "listing_count": 1662,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Ornate Belt"
+    },
+    "Dream Fragments": {
+      "price_div": 0.2642,
+      "listing_count": 852,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Sapphire Ring"
+    },
+    "Hinekora's Will": {
+      "price_div": 0.2264,
+      "listing_count": 137,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Stellar Amulet"
+    },
+    "Eventide Petals": {
+      "price_div": 0.1887,
+      "listing_count": 1194,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Veridical Chain"
+    },
+    "Berek's Pass": {
+      "price_div": 0.1849,
+      "listing_count": 1346,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Two-Stone Ring"
+    },
+    "Coward's Legacy": {
+      "price_div": 0.151,
+      "listing_count": 2363,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Mail Belt"
+    },
+    "Strugglescream": {
+      "price_div": 0.151,
+      "listing_count": 67,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Stellar Amulet"
+    },
+    "Immaculate Adherence": {
+      "price_div": 0.151,
+      "listing_count": 157,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Solar Amulet"
+    },
+    "Reins of the Lord": {
+      "price_div": 0.151,
+      "listing_count": 498,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Scarlet Pendant"
+    },
+    "Blackflame": {
+      "price_div": 0.1132,
+      "listing_count": 2456,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Amethyst Ring"
+    },
+    "The Pandemonius": {
+      "price_div": 0.1132,
+      "listing_count": 1226,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Lapis Amulet"
+    },
+    "Hinekora's Sight": {
+      "price_div": 0.1132,
+      "listing_count": 2271,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Stellar Amulet"
+    },
+    "Berek's Respite": {
+      "price_div": 0.1132,
+      "listing_count": 1368,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Two-Stone Ring"
+    },
+    "Molten Tenet": {
+      "price_div": 0.1132,
+      "listing_count": 2746,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Plate Belt"
+    },
+    "Shavronne's Satchel": {
+      "price_div": 0.0755,
+      "listing_count": 2319,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Fine Belt"
+    },
+    "Carnage Heart": {
+      "price_div": 0.0377,
+      "listing_count": 1024,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Amber Amulet"
+    },
+    "Serpent's Egg": {
+      "price_div": 0.0377,
+      "listing_count": 1145,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Gold Amulet"
+    },
+    "Andvarius": {
+      "price_div": 0.0377,
+      "listing_count": 988,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Gold Ring"
+    },
+    "Prized Pain": {
+      "price_div": 0.0377,
+      "listing_count": 1111,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Iron Ring"
+    },
+    "Doedre's Damning": {
+      "price_div": 0.0377,
+      "listing_count": 805,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Lazuli Ring"
+    },
+    "Snakepit": {
+      "price_div": 0.0377,
+      "listing_count": 1883,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Pearl Ring"
+    },
+    "Fireflower": {
+      "price_div": 0.0377,
+      "listing_count": 1921,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Solar Amulet"
+    },
+    "Ingenuity": {
+      "price_div": 0.0377,
+      "listing_count": 4056,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Utility Belt"
+    },
+    "Byrnabas": {
+      "price_div": 0.0377,
+      "listing_count": 812,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Wide Belt"
+    },
+    "Solerai's Radiance": {
+      "price_div": 0.0377,
+      "listing_count": 1422,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Plate Belt"
+    },
+    "Belmund's Bandolier": {
+      "price_div": 0.0377,
+      "listing_count": 443,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Loaded Belt"
+    },
+    "Choir of the Storm": {
+      "price_div": 0.0288,
+      "listing_count": 935,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Jade Amulet"
+    },
+    "Thief's Torment": {
+      "price_div": 0.023,
+      "listing_count": 1477,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Emerald Ring"
+    },
+    "Ventor's Gamble": {
+      "price_div": 0.0173,
+      "listing_count": 10000,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Gold Ring"
+    },
+    "Blackheart": {
+      "price_div": 0.0173,
+      "listing_count": 10000,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Iron Ring"
+    },
+    "Cracklecreep": {
+      "price_div": 0.0173,
+      "listing_count": 8820,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Ruby Ring"
+    },
+    "Levinstone": {
+      "price_div": 0.0173,
+      "listing_count": 1356,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Topaz Ring"
+    },
+    "Nighthowl": {
+      "price_div": 0.0173,
+      "listing_count": 1560,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Lunar Amulet"
+    },
+    "Goregirdle": {
+      "price_div": 0.0167,
+      "listing_count": 838,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Plate Belt"
+    },
+    "Bijouborne": {
+      "price_div": 0.0115,
+      "listing_count": 1259,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Double Belt"
+    },
+    "Death Rush": {
+      "price_div": 0.0115,
+      "listing_count": 4934,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Emerald Ring"
+    },
+    "Surefooted Sigil": {
+      "price_div": 0.0115,
+      "listing_count": 7186,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Jade Amulet"
+    },
+    "Seed of Cataclysm": {
+      "price_div": 0.0115,
+      "listing_count": 1457,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Lazuli Ring"
+    },
+    "Meginord's Girdle": {
+      "price_div": 0.0115,
+      "listing_count": 8347,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Rawhide Belt"
+    },
+    "Fixation of Yix": {
+      "price_div": 0.0115,
+      "listing_count": 2942,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Stellar Amulet"
+    },
+    "Call of the Brotherhood": {
+      "price_div": 0.0115,
+      "listing_count": 6614,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Topaz Ring"
+    },
+    "Veilpiercer": {
+      "price_div": 0.0115,
+      "listing_count": 579,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Amethyst Ring"
+    },
+    "Fellflight": {
+      "price_div": 0.0115,
+      "listing_count": 1668,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Stellar Amulet"
+    },
+    "Keelhaul": {
+      "price_div": 0.0112,
+      "listing_count": 7791,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Linen Belt"
+    },
+    "Grip of Kulemak": {
+      "price_div": 0.0058,
+      "listing_count": 10000,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Abyssal Signet"
+    },
+    "Revered Resin": {
+      "price_div": 0.0058,
+      "listing_count": 3889,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Amber Amulet"
+    },
+    "Ming's Heart": {
+      "price_div": 0.0058,
+      "listing_count": 6168,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Amethyst Ring"
+    },
+    "The Everlasting Gaze": {
+      "price_div": 0.0058,
+      "listing_count": 7081,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Azure Amulet"
+    },
+    "The Anvil": {
+      "price_div": 0.0058,
+      "listing_count": 782,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Bloodstone Amulet"
+    },
+    "Idol of Uldurn": {
+      "price_div": 0.0058,
+      "listing_count": 1218,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Crimson Amulet"
+    },
+    "Igniferis": {
+      "price_div": 0.0058,
+      "listing_count": 6165,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Crimson Amulet"
+    },
+    "Vigilant View": {
+      "price_div": 0.0058,
+      "listing_count": 877,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Emerald Ring"
+    },
+    "Darkness Enthroned": {
+      "price_div": 0.0058,
+      "listing_count": 5031,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Fine Belt"
+    },
+    "Eye of Chayula": {
+      "price_div": 0.0058,
+      "listing_count": 552,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Gold Amulet"
+    },
+    "Perandus Seal": {
+      "price_div": 0.0058,
+      "listing_count": 968,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Gold Ring"
+    },
+    "Waistgate": {
+      "price_div": 0.0058,
+      "listing_count": 1580,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Heavy Belt"
+    },
+    "Zerphi's Genesis": {
+      "price_div": 0.0058,
+      "listing_count": 983,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Heavy Belt"
+    },
+    "Icefang Orbit": {
+      "price_div": 0.0058,
+      "listing_count": 5414,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Iron Ring"
+    },
+    "Venopuncture": {
+      "price_div": 0.0058,
+      "listing_count": 5436,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Iron Ring"
+    },
+    "Ligurium Talisman": {
+      "price_div": 0.0058,
+      "listing_count": 4638,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Lapis Amulet"
+    },
+    "Stone of Lazhwar": {
+      "price_div": 0.0058,
+      "listing_count": 4087,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Lapis Amulet"
+    },
+    "Glowswarm": {
+      "price_div": 0.0058,
+      "listing_count": 10000,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Lazuli Ring"
+    },
+    "Soul Tether": {
+      "price_div": 0.0058,
+      "listing_count": 3182,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Long Belt"
+    },
+    "Rondel of Fragility": {
+      "price_div": 0.0058,
+      "listing_count": 4793,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Lunar Amulet"
+    },
+    "Evergrasping Ring": {
+      "price_div": 0.0058,
+      "listing_count": 6486,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Pearl Ring"
+    },
+    "Heartbound Loop": {
+      "price_div": 0.0058,
+      "listing_count": 2666,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Pearl Ring"
+    },
+    "Gifts from Above": {
+      "price_div": 0.0058,
+      "listing_count": 3933,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Prismatic Ring"
+    },
+    "Blistering Bond": {
+      "price_div": 0.0058,
+      "listing_count": 3360,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Ruby Ring"
+    },
+    "Polcirkeln": {
+      "price_div": 0.0058,
+      "listing_count": 10000,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Sapphire Ring"
+    },
+    "Whisper of the Brotherhood": {
+      "price_div": 0.0058,
+      "listing_count": 3317,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Sapphire Ring"
+    },
+    "Beacon of Azis": {
+      "price_div": 0.0058,
+      "listing_count": 5551,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Solar Amulet"
+    },
+    "The Burrower": {
+      "price_div": 0.0058,
+      "listing_count": 3170,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Topaz Ring"
+    },
+    "Cat O' Nine Tails": {
+      "price_div": 0.0058,
+      "listing_count": 1238,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Utility Belt"
+    },
+    "Midnight Braid": {
+      "price_div": 0.0058,
+      "listing_count": 10000,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Linen Belt"
+    },
+    "Bonemeld": {
+      "price_div": 0.0058,
+      "listing_count": 6247,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Gold Amulet"
+    },
+    "Dreadroar": {
+      "price_div": 0.0058,
+      "listing_count": 1588,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Bloodstone Amulet"
+    },
+    "Vile Communion": {
+      "price_div": 0.0058,
+      "listing_count": 759,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Lapis Amulet"
+    },
+    "Ungil's Harmony": {
+      "price_div": 0.0027,
+      "listing_count": 3431,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Azure Amulet"
+    },
+    "Birthright Buckle": {
+      "price_div": 0.0027,
+      "listing_count": 7067,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Wide Belt"
+    },
+    "Umbilicus Immortalis": {
+      "price_div": 0.0027,
+      "listing_count": 3472,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Rawhide Belt"
+    },
+    "Siegebreaker": {
+      "price_div": 0.0027,
+      "listing_count": 7853,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Ornate Belt"
+    },
+    "Voices": {
+      "price_div": 215.4,
+      "listing_count": 5,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Sapphire"
+    },
+    "Pale Sovereign's Demand": {
+      "price_div": 9.0,
+      "listing_count": 4963,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Diamond"
+    },
+    "Grand Spectrum": {
+      "price_div": 2.0,
+      "listing_count": 36,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Emerald"
+    },
+    "Megalomaniac": {
+      "price_div": 4.8,
+      "listing_count": 269,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Diamond"
+    },
+    "Heart of the Well": {
+      "price_div": 1.85,
+      "listing_count": 4321,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Diamond"
+    },
+    "Against the Darkness": {
+      "price_div": 1.77,
+      "listing_count": 615,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Time-Lost Diamond"
+    },
+    "Undying Hate": {
+      "price_div": 1.13,
+      "listing_count": 541,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Timeless Jewel"
+    },
+    "Controlled Metamorphosis": {
+      "price_div": 1.0,
+      "listing_count": 253,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Diamond"
+    },
+    "The Adorned": {
+      "price_div": 1.0,
+      "listing_count": 200,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Diamond"
+    },
+    "Heroic Tragedy": {
+      "price_div": 0.3019,
+      "listing_count": 864,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Timeless Jewel"
+    },
+    "Flesh Crucible": {
+      "price_div": 0.1887,
+      "listing_count": 631,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Diamond"
+    },
+    "From Nothing": {
+      "price_div": 0.0377,
+      "listing_count": 1606,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Diamond"
+    },
+    "Prism of Belief": {
+      "price_div": 0.0058,
+      "listing_count": 10000,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Diamond"
+    },
+    "Cradle of Blood": {
+      "price_div": 12.0,
+      "listing_count": 72,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Anemic Flask"
+    },
+    "Lavianga's Spirits": {
+      "price_div": 1.7,
+      "listing_count": 241,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Gargantuan Mana Flask"
+    },
+    "Melting Maelstrom": {
+      "price_div": 0.7548,
+      "listing_count": 82,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Ultimate Mana Flask"
+    },
+    "Olroth's Resolve": {
+      "price_div": 0.1132,
+      "listing_count": 213,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Ultimate Life Flask"
+    },
+    "Uhtred's Chalice": {
+      "price_div": 0.0755,
+      "listing_count": 883,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Transcendent Mana Flask"
+    },
+    "Blood of the Warrior": {
+      "price_div": 0.0115,
+      "listing_count": 5316,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Gargantuan Life Flask"
+    },
+    "Opportunity": {
+      "price_div": 0.0058,
+      "listing_count": 2429,
+      "source": "poe.ninja/poe2/api/economy/stash/current/item/overview",
+      "base_type": "Ultimate Life Flask"
+    }
+  },
+  "variants": {
+    "hinekora_mana_leech_2pct": {
+      "status": "priced_verified",
+      "price_div": 3.0,
+      "price_low_div": 1.0,
+      "price_high_div": 5.0,
+      "listing_count": 4,
+      "sample_size": 4,
+      "raw_sample": [
+        "4 chaos",
+        "1 divine",
+        "5 divine",
+        "5 divine"
+      ],
+      "confidence": "medium",
+      "source": "pathofexile.com/api/trade2 (securable)"
+    },
+    "hinekora_life_leech_3pct": {
+      "status": "priced_verified",
+      "price_div": 1.0,
+      "price_low_div": 1.0,
+      "price_high_div": 1.0,
+      "listing_count": 5,
+      "sample_size": 5,
+      "raw_sample": [
+        "1 divine",
+        "1 divine",
+        "1 divine",
+        "1 divine",
+        "5 divine"
+      ],
+      "confidence": "medium",
+      "source": "pathofexile.com/api/trade2 (securable)"
+    },
+    "hinekora_plus1_all_skills": {
+      "status": "unpriced_what_if",
+      "price_div": null,
+      "listing_count": 0,
+      "sample_size": 0,
+      "raw_sample": [],
+      "confidence": "none",
+      "source": "pathofexile.com/api/trade2 (securable; insufficient listings)",
+      "note": "Only 0 securable listing(s) observed in Conquerors of Wraeclast on 2026-12-16; excluded from verified affordable wins."
+    },
+    "hinekora_max_ele_res_1pct": {
+      "status": "priced_verified",
+      "price_div": 0.5793,
+      "price_low_div": 0.1586,
+      "price_high_div": 1.0,
+      "listing_count": 2,
+      "sample_size": 2,
+      "raw_sample": [
+        "5 chaos",
+        "1 divine"
+      ],
+      "confidence": "low",
+      "source": "pathofexile.com/api/trade2 (securable)"
+    },
+    "soul_tether_cult_es_recovery_no_degen": {
+      "status": "priced_verified",
+      "price_div": 16.0,
+      "price_low_div": 15.0,
+      "price_high_div": 18.0,
+      "listing_count": 11,
+      "sample_size": 10,
+      "raw_sample": [
+        "9 divine",
+        "13 divine",
+        "15 divine",
+        "15 divine",
+        "15 divine"
+      ],
+      "confidence": "medium",
+      "source": "pathofexile.com/api/trade2 (securable)"
+    },
+    "soul_tether_cult_regen_to_es_no_degen": {
+      "status": "priced_verified",
+      "price_div": 16.0,
+      "price_low_div": 15.0,
+      "price_high_div": 20.0,
+      "listing_count": 11,
+      "sample_size": 10,
+      "raw_sample": [
+        "9 divine",
+        "9 divine",
+        "15 divine",
+        "15 divine",
+        "15 divine"
+      ],
+      "confidence": "medium",
+      "source": "pathofexile.com/api/trade2 (securable)"
+    },
+    "hateforge_cult_25as_no_rage_loss": {
+      "status": "unpriced_what_if",
+      "price_div": null,
+      "listing_count": 0,
+      "confidence": "none",
+      "source": "pathofexile.com/api/trade2 (not queried: unauthenticated IP 6h window exhausted)",
+      "note": "Exact cultivated outcome (25% AS, no Rage loss) not priced on Trade2 in this snapshot; excluded from verified affordable wins."
+    }
+  }
+}

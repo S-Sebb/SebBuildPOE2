@@ -1,0 +1,1731 @@
+Vaal Orb - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Vaal Orb CurrencyCorrupt
+Vaal Orb /3
+Corrupted Mods /125
+Vaal Orb
+Vaal Orb
+Stackable Currency
+Stack Size:
+1 / 20
+Modifies an item unpredictably and
+Corrupts
+it
+Right click this item then left click an item to corrupt it. Corrupted items cannot be modified again.
+Shift click to unstack.
+Currency Exchange
+160 Gold
+NoteCode
+vaal
+DropLevel
+35
+BaseType
+Vaal Orb
+Class
+Stackable Currency
+Flags
+AlwaysAllocate
+Type
+Metadata/Items/Currency/CurrencyCorrupt
+Tags
+currency
+Icon
+Art/2DItems/Currency/CurrencyVaal
+MTX Tab Stacks
+5000
+Base.base_level
+1
+Base.tag
+default, currency
+Base.x_size
+1
+Base.y_size
+1
+Vaal Orb /3
+US Realm Economy
+/
+Wiki
+24h Value
+24h volume traded
+1.51
+Exalted Orb
+1
+Vaal Orb
+396,018
+1
+Chaos Orb
+4.8
+Vaal Orb
+346,081
+1
+Divine Orb
+105
+Vaal Orb
+176,194
+Vaal Orb /90
+US Realm Economy
+/
+Wiki
+24h Value
+24h volume traded
+1.51
+Exalted Orb
+1
+Vaal Orb
+396,018
+1
+Chaos Orb
+4.8
+Vaal Orb
+346,081
+1
+Divine Orb
+105
+Vaal Orb
+176,194
+1.15
+Orb of Alchemy
+1
+Vaal Orb
+1,516
+2.56
+Regal Orb
+1
+Vaal Orb
+1,135
+1
+Uncut Support Gem (Level 5)
+6.65
+Vaal Orb
+1,037
+1
+Orb of Chance
+5.54
+Vaal Orb
+969
+1
+Armourer's Scrap
+2.07
+Vaal Orb
+891
+1
+Gemcutter's Prism
+6.37
+Vaal Orb
+694
+1
+Orb of Annulment
+15.4
+Vaal Orb
+691
+1
+Blacksmith's Whetstone
+1.68
+Vaal Orb
+501
+1
+Lesser Jeweller's Orb
+1.31
+Vaal Orb
+480
+1
+Greater Jeweller's Orb
+8.5
+Vaal Orb
+442
+1
+Greater Chaos Orb
+5.81
+Vaal Orb
+389
+1
+Greater Exalted Orb
+2.49
+Vaal Orb
+132
+1
+Arcanist's Etcher
+2.97
+Vaal Orb
+113
+19.8
+Orb of Augmentation
+1
+Vaal Orb
+110
+23.1
+Orb of Transmutation
+1
+Vaal Orb
+97
+1.09
+Artificer's Orb
+1
+Vaal Orb
+66
+1
+Medved's Crest of the Circle
+2.67
+Vaal Orb
+64
+1
+Glassblower's Bauble
+3.94
+Vaal Orb
+63
+1.88
+Greater Orb of Transmutation
+1
+Vaal Orb
+34
+1
+Greater Orb of Augmentation
+2
+Vaal Orb
+30
+1
+Uncut Spirit Gem (Level 19)
+15
+Vaal Orb
+30
+1
+Uncut Skill Gem (Level 15)
+3
+Vaal Orb
+24
+1
+Lesser Iron Rune
+3
+Vaal Orb
+21
+1
+Uncut Skill Gem (Level 7)
+3
+Vaal Orb
+21
+11.5
+Scroll of Wisdom
+1
+Vaal Orb
+20
+1
+Preserved Rib
+2
+Vaal Orb
+20
+1
+Uncut Skill Gem (Level 11)
+3
+Vaal Orb
+18
+1
+Gnawed Rib
+4
+Vaal Orb
+16
+1
+Uncut Skill Gem (Level 1)
+5
+Vaal Orb
+15
+1
+Uncut Skill Gem (Level 9)
+3
+Vaal Orb
+15
+1
+Uncut Support Gem (Level 1)
+1
+Vaal Orb
+14
+1
+Uncut Support Gem (Level 2)
+1.71
+Vaal Orb
+12
+1
+Uncut Skill Gem (Level 16)
+3
+Vaal Orb
+12
+2.44
+Greater Regal Orb
+1
+Vaal Orb
+9
+1
+Greater Body Rune
+1
+Vaal Orb
+8
+1
+Desert Rune
+1.4
+Vaal Orb
+7
+1
+Uncut Skill Gem (Level 3)
+1.75
+Vaal Orb
+7
+1
+Lesser Desert Rune
+1
+Vaal Orb
+6
+1
+Greater Iron Rune
+5
+Vaal Orb
+5
+1
+Gnawed Jawbone
+2.5
+Vaal Orb
+5
+1
+Uncut Skill Gem (Level 17)
+1.67
+Vaal Orb
+5
+2.25
+Chance Shard
+1
+Vaal Orb
+4
+1
+Greater Adept Rune
+4
+Vaal Orb
+4
+1
+Perfect Orb of Augmentation
+2
+Vaal Orb
+4
+1
+Uncut Support Gem (Level 3)
+1
+Vaal Orb
+4
+1
+Gnawed Collarbone
+1
+Vaal Orb
+4
+1
+Uncut Skill Gem (Level 13)
+1.33
+Vaal Orb
+4
+1.25
+Uncut Spirit Gem (Level 13)
+1
+Vaal Orb
+4
+1
+Uncut Skill Gem (Level 8)
+4
+Vaal Orb
+4
+1
+Greater Glacial Rune
+1
+Vaal Orb
+4
+1
+Uncut Skill Gem (Level 10)
+4
+Vaal Orb
+4
+1
+Greater Essence of Abrasion
+1.5
+Vaal Orb
+3
+1
+Uncut Skill Gem (Level 5)
+3
+Vaal Orb
+3
+1
+Liquid Disgust
+3
+Vaal Orb
+3
+1
+Omen of Putrefaction
+3
+Vaal Orb
+3
+1
+Uncut Skill Gem (Level 6)
+3
+Vaal Orb
+3
+1
+Greater Robust Rune
+1
+Vaal Orb
+2
+1
+Glacial Rune
+1
+Vaal Orb
+2
+1
+Uncut Spirit Gem (Level 14)
+2
+Vaal Orb
+2
+1
+Preserved Jawbone
+1
+Vaal Orb
+2
+1
+Rune of the Prism
+1
+Vaal Orb
+2
+1
+Soul Core of Opiloti
+2
+Vaal Orb
+2
+1
+Uncut Skill Gem (Level 12)
+2
+Vaal Orb
+2
+1
+Storm Rune
+2
+Vaal Orb
+2
+1
+Uncut Spirit Gem (Level 7)
+2
+Vaal Orb
+2
+1
+Uncut Spirit Gem (Level 11)
+1
+Vaal Orb
+2
+1
+Mind Rune
+2
+Vaal Orb
+2
+1
+Uncut Spirit Gem (Level 16)
+2
+Vaal Orb
+2
+1
+Greater Resolve Rune
+1
+Vaal Orb
+2
+1
+Uncut Support Gem (Level 4)
+2
+Vaal Orb
+2
+1 guatelitzis-ablation
+1
+Vaal Orb
+1
+1
+Lesser Essence of the Mind
+1
+Vaal Orb
+1
+1 tacatis-ire
+1
+Vaal Orb
+1
+1
+Uncut Skill Gem (Level 18)
+1
+Vaal Orb
+1
+1
+Essence of Haste
+1
+Vaal Orb
+1
+1
+Greater Essence of Seeking
+1
+Vaal Orb
+1
+1
+Uncut Spirit Gem (Level 10)
+1
+Vaal Orb
+1
+1
+Lesser Essence of Flames
+1
+Vaal Orb
+1
+1
+Greater Essence of the Body
+1
+Vaal Orb
+1
+1
+Greater Stone Rune
+1
+Vaal Orb
+1
+1
+Greater Inspiration Rune
+1
+Vaal Orb
+1
+1
+Uncut Skill Gem (Level 2)
+1
+Vaal Orb
+1
+1
+Diluted Liquid Ire
+1
+Vaal Orb
+1
+1
+Uncut Spirit Gem (Level 12)
+1
+Vaal Orb
+1
+1
+Lesser Rebirth Rune
+1
+Vaal Orb
+1
+1 kurgals-leash
+1
+Vaal Orb
+1
+1
+Uncut Skill Gem (Level 14)
+1
+Vaal Orb
+1
+Corrupted Mods /125
+Corrupted Items
+Certain items can be found Corrupted or made Corrupted using a Vaal Orb, changing their properties unpredictably.
+Most methods of item crafting and modification cannot be used on Corrupted items. There is no penalty for using Corrupted items.
+Level
+Domain
+Description
+1
+Item
+(15
+—
+25)
+% increased
+Armour
+Armour
+1
+Item
+(15
+—
+25)
+% increased
+Evasion
+Rating
+Evasion
+1
+Item
+(15
+—
+25)
+% increased
+Energy Shield
+Energy Shield
+1
+Item
+(15
+—
+25)
+% increased
+Armour
+and
+Evasion
+Armour
+Evasion
+1
+Item
+(15
+—
+25)
+% increased
+Armour
+and
+Energy Shield
+Armour
+Energy Shield
+1
+Item
+(15
+—
+25)
+% increased
+Evasion
+and
+Energy Shield
+Evasion
+Energy Shield
+1
+Item
+(10
+—
+20)
+% reduced
+Attribute
+Requirements
+1
+Item
+(3
+—
+5)
+% additional
+Physical
+Damage Reduction
+Physical
+1
+Item
+(10
+—
+20)
+% of Damage taken
+Recouped
+as Life
+Life
+1
+Item
+(10
+—
+20)
+% of Damage taken
+Recouped
+as Mana
+Life
+Mana
+1
+Item
+Leech
+3
+% of
+Physical
+Attack
+Damage as Life
+Life
+Physical
+Attack
+1
+Item
+Leech
+2
+% of
+Physical
+Attack
+Damage as Mana
+Mana
+Physical
+Attack
+1
+Item
++1
+% to all
+Maximum Elemental Resistances
+Elemental
+Fire
+Cold
+Lightning
+Resistance
+1
+Item
++(30
+—
+40)
+to maximum Life
+Life
+1
+Item
++(20
+—
+25)
+to maximum Mana
+Mana
+1
+Item
+(15
+—
+25)
+% increased
+Armour
+Armour
+1
+Item
+(15
+—
+25)
+% increased
+Evasion Rating
+Evasion
+1
+Item
+(15
+—
+25)
+% increased maximum
+Energy Shield
+Energy Shield
+1
+Item
+(40
+—
+50)
+% increased
+Thorns
+damage
+Damage
+1
+Item
++(13
+—
+19)
+% to
+Chaos Resistance
+Chaos
+Resistance
+1
+Item
++(20
+—
+25)
+% to
+Fire Resistance
+Elemental
+Fire
+Resistance
+1
+Item
++(20
+—
+25)
+% to
+Cold Resistance
+Elemental
+Cold
+Resistance
+1
+Item
++(20
+—
+25)
+% to
+Lightning Resistance
+Elemental
+Lightning
+Resistance
+1
+Item
++(1
+—
+3)
+% to
+Maximum Fire Resistance
+Elemental
+Fire
+Resistance
+1
+Item
++(1
+—
+3)
+% to
+Maximum Cold Resistance
+Elemental
+Cold
+Resistance
+1
+Item
++(1
+—
+3)
+% to
+Maximum Lightning Resistance
+Elemental
+Lightning
+Resistance
+1
+Item
++(20
+—
+30)
+to
+Spirit
+1
+Item
+Damage
+Penetrates
+(10
+—
+15)
+%
+Fire Resistance
+Damage
+Elemental
+Fire
+1
+Item
+Damage
+Penetrates
+(10
+—
+15)
+%
+Cold Resistance
+Damage
+Elemental
+Cold
+1
+Item
+Damage
+Penetrates
+(10
+—
+15)
+%
+Lightning Resistance
+Damage
+Elemental
+Lightning
+1
+Item
+Break
+(10
+—
+15)
+% increased
+Armour
+1
+Item
+(5
+—
+10)
+% increased Quantity of Gold Dropped by Slain Enemies
+1
+Item
++1
+to Maximum
+Endurance Charges
+1
+Item
++1
+to Maximum
+Frenzy Charges
+1
+Item
++1
+to Maximum
+Power Charges
+1
+Item
++(50
+—
+100)
+to
+Accuracy
+Rating
+Attack
+1
+Item
+(3
+—
+5)
+% increased Movement Speed
+Speed
+1
+Item
+(20
+—
+30)
+% increased
+Stun Threshold
+1
+Item
+(20
+—
+30)
+% increased
+Freeze Threshold
+Elemental
+Cold
+Ailment
+1
+Item
+(20
+—
+30)
+% reduced
+Slowing
+Potency of
+Debuffs
+on You
+1
+Item
+Regenerate
+(1
+—
+2)
+% of maximum Life per second
+Life
+1
+Item
+(15
+—
+25)
+% increased Life Regeneration rate
+Life
+1
+Item
+(20
+—
+30)
+% increased Mana Regeneration Rate
+Mana
+1
+Item
+(10
+—
+15)
+% increased
+Block
+chance
+1
+Item
++3
+% to maximum
+Block
+chance
+1
+Item
+(20
+—
+25)
+Life gained when you
+Block
+Life
+1
+Item
+(10
+—
+15)
+Mana gained when you
+Block
+Mana
+1
+Item
++(5
+—
+10)
+% to all
+Elemental
+Resistances
+Elemental
+Fire
+Cold
+Lightning
+Resistance
+1
+Item
++1
+to Level of all
+Fire
+Spell
+Skills
+Elemental
+Fire
+Caster
+Gem
+1
+Item
++1
+to Level of all
+Cold
+Spell
+Skills
+Elemental
+Cold
+Caster
+Gem
+1
+Item
++1
+to Level of all
+Lightning
+Spell
+Skills
+Elemental
+Lightning
+Caster
+Gem
+1
+Item
++1
+to Level of all
+Chaos
+Spell
+Skills
+Chaos
+Caster
+Gem
+1
+Item
++1
+to Level of all
+Physical
+Spell
+Skills
+Physical
+Caster
+Gem
+1
+Item
++1
+to Level of all
+Minion
+Skills
+Minion
+Gem
+1
+Item
++1
+to Level of all
+Melee
+Skills
+Attack
+1
+Item
++1
+to Level of all
+Trap
+Skills
+1
+Item
+(10
+—
+15)
+% increased
+Rarity of Items
+found
+1
+Item
+(20
+—
+30)
+% increased Damage
+Damage
+1
+Item
+(4
+—
+6)
+% increased
+Skill Speed
+Speed
+1
+Item
+(15
+—
+20)
+% increased
+Critical Damage Bonus
+Damage
+Critical
+1
+Item
++1
+to Level of all Skills
+Gem
+1
+Item
++(10
+—
+15)
+to
+Strength
+Attribute
+1
+Item
++(10
+—
+15)
+to
+Dexterity
+Attribute
+1
+Item
++(10
+—
+15)
+to
+Intelligence
+Attribute
+1
+Item
+Debuffs
+you inflict have
+(20
+—
+30)
+% increased
+Slow Magnitude
+1
+Item
+(20
+—
+30)
+% increased Weapon Swap Speed
+Attack
+Speed
+1
+Item
+Life
+Flasks
+gain
+(0.08
+—
+0.17)
+charges per Second
+1
+Item
+Mana
+Flasks
+gain
+(0.08
+—
+0.17)
+charges per Second
+1
+Item
+Charms
+gain
+(0.08
+—
+0.17)
+charges per Second
+Charm
+1
+Item
+(15
+—
+25)
+% increased
+Physical
+Damage
+Damage
+Physical
+Attack
+1
+Item
+(20
+—
+30)
+% increased
+Spell
+Damage
+Damage
+Caster
+1
+Item
+(40
+—
+60)
+% increased
+Spell
+Damage
+Damage
+Caster
+1
+Item
+(15
+—
+25)
+% increased
+Spirit
+1
+Item
+Adds
+(9
+—
+14)
+to
+(15
+—
+22)
+Fire
+Damage
+Damage
+Elemental
+Fire
+Attack
+1
+Item
+Adds
+(13
+—
+20)
+to
+(21
+—
+31)
+Fire
+Damage
+Damage
+Elemental
+Fire
+Attack
+1
+Item
+Adds
+(8
+—
+12)
+to
+(13
+—
+19)
+Cold
+Damage
+Damage
+Elemental
+Cold
+Attack
+1
+Item
+Adds
+(11
+—
+17)
+to
+(18
+—
+26)
+Cold
+Damage
+Damage
+Elemental
+Cold
+Attack
+1
+Item
+Adds
+(1
+—
+2)
+to
+(29
+—
+43)
+Lightning
+Damage
+Damage
+Elemental
+Lightning
+Attack
+1
+Item
+Adds
+(1
+—
+3)
+to
+(41
+—
+61)
+Lightning
+Damage
+Damage
+Elemental
+Lightning
+Attack
+1
+Item
+Adds
+(7
+—
+11)
+to
+(12
+—
+18)
+Chaos
+damage
+Damage
+Chaos
+Attack
+1
+Item
+Adds
+(10
+—
+16)
+to
+(17
+—
+25)
+Chaos
+damage
+Damage
+Chaos
+Attack
+1
+Item
+(6
+—
+8)
+% increased
+Attack
+Speed
+Attack
+Speed
+1
+Item
++(5
+—
+10)
+% to
+Critical Damage Bonus
+Damage
+Attack
+Critical
+1
+Item
+Causes
+(20
+—
+30)
+% increased
+Stun
+Buildup
+1
+Item
+(10
+—
+20)
+% increased
+Melee
+Strike
+Range with this weapon
+Attack
+1
+Item
+(10
+—
+15)
+% chance to inflict
+Bleeding
+on
+Hit
+Physical
+Attack
+Ailment
+1
+Item
+(10
+—
+15)
+% chance to
+Poison
+on
+Hit
+with this weapon
+Chaos
+Attack
+Ailment
+1
+Item
+Grants
+1
+Rage
+on
+Hit
+1
+Item
+(10
+—
+15)
+% chance to
+Maim
+on
+Hit
+Attack
+1
+Item
+(5
+—
+10)
+% chance to Blind Enemies on hit
+1
+Item
+(20
+—
+30)
+% increased
+Elemental
+Damage with
+Attacks
+Damage
+Elemental
+Fire
+Cold
+Lightning
+1
+Item
+(40
+—
+50)
+% increased
+Elemental
+Damage with
+Attacks
+Damage
+Elemental
+Fire
+Cold
+Lightning
+1
+Item
+Bow
+Attacks
+fire
+1
+additional Arrows
+Attack
+1
+Item
+Loads an additional bolt
+Attack
+1
+Item
+(20
+—
+30)
+% increased
+Flammability
+Magnitude
+Elemental
+Fire
+Ailment
+1
+Item
+(20
+—
+30)
+% increased
+Freeze
+Buildup
+Elemental
+Cold
+Ailment
+1
+Item
+(20
+—
+30)
+% increased chance to
+Shock
+Elemental
+Lightning
+Ailment
+1
+Item
+(20
+—
+30)
+% increased
+Critical Hit Chance
+for
+Spells
+Caster
+Critical
+1
+Item
+Gain
+(20
+—
+25)
+Life per enemy killed
+Life
+1
+Item
+Gain
+(10
+—
+15)
+Mana per enemy killed
+Mana
+1
+Item
+(10
+—
+15)
+% increased Cast Speed
+Caster
+Speed
+1
+Item
+(20
+—
+30)
+%
+faster start of Energy Shield Recharge
+Energy Shield
+1
+Item
+Allies
+in your
+Presence
+deal
+(20
+—
+30)
+% increased Damage
+Damage
+1
+Item
+Allies
+in your
+Presence
+have
+(5
+—
+10)
+% increased
+Attack
+Speed
+Attack
+Speed
+1
+Item
+Allies
+in your
+Presence
+have
+(5
+—
+10)
+% increased Cast Speed
+Caster
+Speed
+1
+Item
+Allies
+in your
+Presence
+have
+(10
+—
+15)
+% increased
+Critical Damage Bonus
+Damage
+Critical
+1
+Item
++(20
+—
+30)
+%
+Surpassing
+chance to
+Pierce
+a target
+1
+Item
+Projectiles
+have
+(10
+—
+20)
+% chance to
+Chain
+an additional time from terrain
+1
+Jewel
++(4
+—
+6)
+to
+Strength
+Attribute
+1
+Jewel
++(4
+—
+6)
+to
+Dexterity
+Attribute
+1
+Jewel
++(4
+—
+6)
+to
+Intelligence
+Attribute
+1
+Jewel
++(5
+—
+10)
+% to
+Fire Resistance
+Elemental
+Fire
+Resistance
+1
+Jewel
++(5
+—
+10)
+% to
+Cold Resistance
+Elemental
+Cold
+Resistance
+1
+Jewel
++(5
+—
+10)
+% to
+Lightning Resistance
+Elemental
+Lightning
+Resistance
+1
+Jewel
++(3
+—
+7)
+% to
+Chaos Resistance
+Chaos
+Resistance
+1
+Jewel
+Immune to
+Maim
+1
+Jewel
+You cannot be Hindered
+1
+Jewel
+Corrupted Blood
+cannot be inflicted on you
+Physical
+Ailment
+1
+Jewel
+Cannot be
+Blinded
+1
+Monster
+1
+Monster
+hits against you have decimating strike [1]
+1
+Monster
+hits against you have culling strike [1]
+1
+Monster
+cannot be dominated [1]
+corpse cannot be destroyed [1]
+monster raises after death [1]
+1
+Monster
+is gigantic [1]
+1
+SanctumRelic
+(8
+—
+10)
+% increased
+Honour
+restored
+Community Wiki
+Edit
+Vaal Orb
+Vaal Orb is a currency item that
+corrupts
+an item, modifying it unpredictably and preventing it from being further modified.
+Mechanics
+Vaal Orbs always entail a risk: they can greatly improve an item but they can also change it for the worse.
+Item acquisition
+Vaal Orb can drop anywhere.
+Can also be obtained as a possible reward in
+The Trial of Chaos
+.
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

@@ -1,0 +1,92 @@
+Omen of Corruption - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Omen of Corruption
+Omen
+Stack Size:
+1 / 10
+While this item is active in your inventory your next
+Vaal Orb will always result in change
+Right click this item in your inventory to set it to be active. This item is consumed when triggered.
+Shift click to unstack.
+Currency Exchange
+450 Gold
+NoteCode
+omen-of-corruption
+DropLevel
+1
+BaseType
+Omen of Corruption
+Class
+Omen
+Flags
+AlwaysAllocate
+Type
+Metadata/Items/Currency/OmenOnVaalRemoveDoNothingOutcome
+Icon
+Art/2DItems/Currency/Omens/VoodooOmens3Red
+MTX Tab Stacks
+5000
+Base.base_level
+1
+Base.tag
+default
+Base.x_size
+1
+Base.y_size
+1
+client.RenderItem
+,
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.
