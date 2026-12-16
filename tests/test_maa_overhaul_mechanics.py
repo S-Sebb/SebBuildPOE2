@@ -454,14 +454,14 @@ def test_campaign_hard_rejections_spirit_attrs_self_equip_and_mana_timeline(maa_
     camp = CO.optimize_campaign_acts_1_to_6(maa_saved["early"], tg=tg)
     act3 = camp["acts"]["act_3"]
 
-    # 2. Hard reject on Spirit overcap (Act 3 3x30=90 Spirit > 73 cap even with Solar Amulet).
+    # 2. Hard reject on Spirit overcap (Act 3 3x30 + Vitality I 10 + Precision I 10 = 110 Spirit > 103 cap even with Solar Amulet + BaseSpirit).
     a3_overcap_sk = {
-        "id": "a3_overcap_test_90_spirit",
+        "id": "a3_overcap_test_110_spirit",
         "main_boss": ("Worldcutter", ["Combo Finisher II", "Close Combat I", "Efficiency I"]),
         "main_clear": ("Cyclone", ["Magnified Area II", "Efficiency I", "Momentum"]),
         "dash": ("Rending Dash", ["Efficiency I", "Rapid Attacks I"]),
         "buffs": [
-            ("Herald of Blood", ["Magnified Area II", "Brutality II"]),
+            ("Herald of Blood", ["Magnified Area II", "Brutality II", "Vitality I", "Precision I"]),
             ("Herald of Ash", ["Magnified Area I"]),
             ("War Banner", ["Prolonged Duration II"]),
             ("Infernal Cry", ["Cooldown Recovery I", "Efficiency I"]),
@@ -501,14 +501,20 @@ def test_campaign_hard_rejections_spirit_attrs_self_equip_and_mana_timeline(maa_
 
     # 4. Hard reject on attribute gap (forcing all travel nodes to Int on Act 5 fails Str/Dex weapon+skill reqs!).
     act5 = camp["acts"]["act_5"]
-    a5_sk_by_id = {s["id"]: s for s in CO._campaign_skill_candidates(5)}
+    a5_sk = {
+        "id": act5["skill_setup"]["id"],
+        "main_boss": (act5["skill_setup"]["main_boss"][0], list(act5["skill_setup"]["main_boss"][1])),
+        "main_clear": (act5["skill_setup"]["main_clear"][0], list(act5["skill_setup"]["main_clear"][1])),
+        "dash": (act5["skill_setup"]["dash"][0], list(act5["skill_setup"]["dash"][1])),
+        "buffs": [(sk, list(sl)) for sk, sl in act5["skill_setup"]["buffs"]],
+    }
     all_int_tmap = {n: "int" for n in act5["travel_allocs"]}
     ev_attr = CO.evaluate_campaign_act(
         5,
         act5["alloc_nodes"],
         act5["weapon_base"],
         "str_armour_leech",
-        a5_sk_by_id[act5["skill_setup"]["id"]],
+        a5_sk,
         act5["asc_nodes"],
         travel_map_override=all_int_tmap,
     )
@@ -1333,7 +1339,10 @@ def test_r1_campaign_opt_ggpk_supports_worldcutter_timing_combo_and_war_banner_g
     m_mom_boss = CO._support_multipliers(("Momentum",), is_boss=True, is_moving=False)
     m_mom_clr = CO._support_multipliers(("Momentum",), is_boss=False, is_moving=True)
     assert m_mom_boss["inc_as"] == pytest.approx(0.0) and m_mom_boss["more_dmg"] == pytest.approx(1.0)
-    assert m_mom_clr["inc_as"] == pytest.approx(0.0) and m_mom_clr["more_dmg"] == pytest.approx(1.40)
+    assert m_mom_boss["has_momentum"] == pytest.approx(0.0)
+    # Momentum.txt:57-62: +40% more dmg applies AFTER moving 2.0m per skill use (modeled in evaluate_campaign_act).
+    assert m_mom_clr["inc_as"] == pytest.approx(0.0) and m_mom_clr["more_dmg"] == pytest.approx(1.0)
+    assert m_mom_clr["has_momentum"] == pytest.approx(1.0)
 
     m_burg_nonch = CO._support_multipliers(("Burgeon II",), is_boss=True, is_channelling=False)
     m_burg_ch = CO._support_multipliers(("Burgeon II",), is_boss=True, is_channelling=True)

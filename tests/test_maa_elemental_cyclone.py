@@ -5,6 +5,8 @@ from __future__ import annotations
 import dataclasses
 import json
 
+import pytest
+
 from sebbuild_poe2.core import gem_meta as GM
 from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.maa_sword import builder as B
@@ -157,7 +159,7 @@ def test_bereks_grip_causal_elemental_cyclone_pricing_and_zhtw_export():
     gs_bg = dataclasses.replace(IV4.MaaGearSpec(**gs_d), ring2_mode="bereks_grip")
     items_bg = IV4.build_maa_architecture_items("late", gs_bg, anoint_name=late["anoint_name"])
 
-    bp_bg = dataclasses.replace(bp, use_blade_conduit=False)
+    bp_bg = dataclasses.replace(bp, use_blade_conduit=False, map_stance_mode="none", map_charge_route="none")
     r_bg = E.simulate_v3_build_tier(
         bp_bg,
         "late",
@@ -215,6 +217,8 @@ def test_causal_zero_frenzy_opener_and_no_free_map_blood_waves():
         use_sand_scour=False,
         use_bloodied_blade=True,
         use_smark=False,
+        map_stance_mode="none",
+        map_charge_route="none",
         spirit_preset="hob_berserk_vit2",
     )
     bp_sm_ss = dataclasses.replace(
@@ -306,3 +310,420 @@ def test_exported_stage_guides_never_reference_unexported_skills():
             gem_ids = set(B._CORE_GEM_META[en_name].all_metadata_ids)
             if zh_name in desc:
                 assert exported_ids & gem_ids, f"{fpath.name} guide mentions unexported {en_name} ({zh_name})!"
+
+
+def test_causal_map_stance_blood_and_sand_earned_charges_zero_free_and_4_scenarios():
+    """Bloodied Blade -> Cyclone & Sand Scour -> Cyclone require earned charges (0 free charges),
+    enforce 4-scenario causality (cold start, multi-pack, sparse, lone tough rare), MS penalties,
+    Eternal Mark / Perpetual Charge mechanics, and stack +50% Extra Lightning with Berek's Grip."""
+    late, _rep, bp, items_bg, jwls, disc = _load_late_fixture()
+    gs_d = dict(late["gear_spec"])
+    gs_d.pop("special_variants", None)
+    gs_rare = dataclasses.replace(IV4.MaaGearSpec(**gs_d), ring2_mode="rare")
+    rare_items = IV4.build_maa_architecture_items("late", gs_rare, anoint_name=late["anoint_name"])
+
+    def _sim(bp_x, its):
+        return E.simulate_v3_build_tier(
+            bp_x,
+            "late",
+            fixed_alloc_nodes=late["alloc_nodes"],
+            ws2_nodes_override=late["weapon_set_2_nodes"],
+            ws1_nodes_override=late["weapon_set_1_nodes"],
+            items_override=its,
+            jewel_loadout=jwls,
+            disconnected_nodes=disc,
+            amulet_anoint=late["anoint_name"],
+            enforce_price_cap=False,
+        )
+
+    bp_base = dataclasses.replace(
+        bp,
+        use_blade_conduit=False,
+        use_icry=True,
+        use_sandblast=False,
+        use_bloodied_blade=False,
+        use_sand_scour=False,
+        use_smark=False,
+        map_stance_mode="none",
+        map_charge_route="none",
+        spirit_preset="hob_berserk_vit2",
+    )
+    r_1btn = _sim(bp_base, rare_items)
+
+    # 1. Blood Stance with NO charge route MUST get 0 free charges and equal 1-button baseline!
+    bp_bb_no_cr = dataclasses.replace(
+        bp_base, use_bloodied_blade=True, map_stance_mode="blood", map_charge_route="none"
+    )
+    r_bb_no_cr = _sim(bp_bb_no_cr, rare_items)
+    assert r_bb_no_cr["clearing"]["map_stance_mode"] == "none"
+    assert r_bb_no_cr["clearing"]["clear_dps"] == r_1btn["clearing"]["clear_dps"]
+    assert r_bb_no_cr["clearing"]["map_cyclone_enhanced"] is False
+
+    # 2. Rending Dash kills ONLY: enhances multi-pack clear, but gets STRICTLY 0 uptime on lone tough rare!
+    bp_bb_rd = dataclasses.replace(
+        bp_base, use_bloodied_blade=True, map_stance_mode="blood", map_charge_route="rd_kill"
+    )
+    r_bb_rd = _sim(bp_bb_rd, rare_items)
+    assert r_bb_rd["clearing"]["map_scenarios"]["multi_pack_chain"]["enhanced_spin_uptime_frac"] > 0.5
+    assert r_bb_rd["clearing"]["map_scenarios"]["tough_rare"]["enhanced_spin_uptime_frac"] == 0.0
+
+    # 3. Sniper's Mark + Rending Dash (`smark_rd`): enhances ALL 4 scenarios including lone tough rare!
+    #    Also verify real MS slowdown (net_combat_mps <= pure_spin_mps) and Blood > 1btn, Sand > 1btn!
+    bp_bb_sm_rd = dataclasses.replace(
+        bp_base,
+        use_bloodied_blade=True,
+        use_smark=True,
+        smark_supports=("Cooldown Recovery II",),
+        map_stance_mode="blood",
+        map_charge_route="smark_rd",
+    )
+    bp_bb_eternal = dataclasses.replace(
+        bp_bb_sm_rd,
+        smark_supports=("Cooldown Recovery II", "Eternal Mark"),
+        bb_supports=("Rapid Attacks II", "Open Wound", "Perpetual Charge", "Heft"),
+    )
+    bp_ss_sm_rd = dataclasses.replace(
+        bp_base,
+        use_sand_scour=True,
+        use_smark=True,
+        smark_supports=("Cooldown Recovery II", "Eternal Mark"),
+        map_stance_mode="sand",
+        map_charge_route="smark_rd",
+    )
+    r_bb_sm = _sim(bp_bb_sm_rd, rare_items)
+    r_bb_et = _sim(bp_bb_eternal, rare_items)
+    r_ss_sm = _sim(bp_ss_sm_rd, rare_items)
+
+    assert r_bb_sm["clearing"]["map_cyclone_enhanced"] is True
+    assert r_bb_sm["clearing"]["clear_dps"] > r_1btn["clearing"]["clear_dps"] * 1.4
+    assert r_bb_sm["clearing"]["map_scenarios"]["tough_rare"]["enhanced_spin_uptime_frac"] > 0.5
+    assert r_bb_sm["clearing"]["clear_cyc_ms_pct"] <= r_bb_sm["clearing"]["pure_spin_cyc_ms_pct"]
+    # Eternal Mark + Perpetual Charge strictly improves boss Blood/Mark efficiency on lone boss!
+    assert r_bb_et["bossing"]["std_eff_dps_32m"] >= r_bb_sm["bossing"]["std_eff_dps_32m"]
+    assert (
+        r_bb_et["clearing"]["map_scenarios"]["tough_rare"]["smark_casts"]
+        <= r_bb_sm["clearing"]["map_scenarios"]["tough_rare"]["smark_casts"]
+    )
+
+    # Sand Scour -> Cyclone also enhances maps & boosts boss DPS substantially!
+    assert r_ss_sm["clearing"]["map_cyclone_enhanced"] is True
+    assert r_ss_sm["clearing"]["clear_dps"] > r_1btn["clearing"]["clear_dps"] * 1.3
+    assert r_ss_sm["clearing"]["map_scenarios"]["tough_rare"]["enhanced_spin_uptime_frac"] > 0.5
+
+    # 4. Combined Blood Stance + Berek's Grip stacks +50% Extra Lightning on Blood Waves (`act_str.lua:23764`)!
+    r_bb_bg = _sim(bp_bb_eternal, items_bg)
+    r_bg_only = _sim(bp_base, items_bg)
+    assert r_bb_bg["clearing"]["clear_dps"] > r_bb_et["clearing"]["clear_dps"] * 1.15
+    assert r_bb_bg["clearing"]["clear_dps"] > r_bg_only["clearing"]["clear_dps"] * 1.4
+    assert r_bb_bg["manual_actions"]["mapping"]["ordinary_clear_button_count"] == 2
+    assert r_bb_bg["manual_actions"]["mapping"]["combat_button_count"] == 3
+    assert len(r_bb_bg["manual_actions"]["mapping"]["optional_setup_inputs"]) == 1
+
+
+def test_combat_frenzy_requires_pin_and_ancestral_call_excludes_combo_finisher():
+    """Combat Frenzy requires 30 Spirit AND Pin on Physical Cyclone (0 triggers without Pin);
+    Ancestral Call II is legal on Cyclone & non-Combo Worldcutter but mutually exclusive with Combo Finisher II;
+    Rageforged II enforces discrete 10-Rage gate."""
+    late, _rep, bp, _items_bg, jwls, disc = _load_late_fixture()
+    gs_d = dict(late["gear_spec"])
+    gs_d.pop("special_variants", None)
+    gs_rare = dataclasses.replace(IV4.MaaGearSpec(**gs_d), ring2_mode="rare")
+    rare_items = IV4.build_maa_architecture_items("late", gs_rare, anoint_name=late["anoint_name"])
+
+    def _sim(bp_x):
+        return E.simulate_v3_build_tier(
+            bp_x,
+            "late",
+            fixed_alloc_nodes=late["alloc_nodes"],
+            ws2_nodes_override=late["weapon_set_2_nodes"],
+            ws1_nodes_override=late["weapon_set_1_nodes"],
+            items_override=rare_items,
+            jewel_loadout=jwls,
+            disconnected_nodes=disc,
+            amulet_anoint=late["anoint_name"],
+            enforce_price_cap=False,
+        )
+
+    # Combat Frenzy WITHOUT Pin on Physical Cyclone -> 0 triggers -> map_stance_mode falls back to "none"!
+    bp_cf_no_pin = dataclasses.replace(
+        bp,
+        use_bloodied_blade=True,
+        use_sand_scour=False,
+        use_smark=False,
+        map_stance_mode="blood",
+        map_charge_route="combat_frenzy",
+        spirit_preset="hob_cf_berserk",
+        cyc_supports=("Magnified Area II", "Momentum", "Burgeon II", "Close Combat II", "Rage III"),
+    )
+    r_cf_no_pin = _sim(bp_cf_no_pin)
+    assert "Combat Frenzy" in r_cf_no_pin["active_spirit_gems"]
+    assert r_cf_no_pin["clearing"]["map_stance_mode"] == "none"
+
+    # Combat Frenzy WITH Pin on Physical Cyclone -> legally generates charges (at 30 Spirit + 1 link cost)!
+    bp_cf_pin = dataclasses.replace(
+        bp_cf_no_pin,
+        cyc_supports=("Magnified Area II", "Momentum", "Burgeon II", "Close Combat II", "Pin"),
+    )
+    r_cf_pin = _sim(bp_cf_pin)
+    assert r_cf_pin["clearing"]["map_stance_mode"] == "blood"
+    assert r_cf_pin["clearing"]["map_charge_route"] == "combat_frenzy"
+    assert r_cf_pin["clearing"]["map_scenarios"]["multi_pack_chain"]["enhanced_spin_uptime_frac"] > 0.3
+
+    # Ancestral Call II + Combo Finisher II on Worldcutter MUST raise ValueError (Priority-1 HasUsageCondition exclusion)!
+    bp_ac2_illegal = dataclasses.replace(
+        bp,
+        wc_supports=("Ancestral Call II", "Combo Finisher II", "Burgeon II", "Close Combat II", "Rageforged II"),
+    )
+    with pytest.raises(ValueError, match="Combo Finisher II"):
+        _sim(bp_ac2_illegal)
+
+    # Ancestral Call II on Cyclone is legal and exposes sensitivity bounds!
+    bp_cyc_ac2 = dataclasses.replace(
+        bp,
+        cyc_supports=("Magnified Area II", "Burgeon II", "Close Combat II", "Momentum", "Ancestral Call II"),
+    )
+    r_cyc_ac2 = _sim(bp_cyc_ac2)
+    ac_sens = r_cyc_ac2["clearing"]["map_scenarios"]["ancestral_call_sensitivity"]
+    assert ac_sens["support"] == "Ancestral Call II"
+    assert ac_sens["interval_s"] == 3.0
+    assert ac_sens["single_target_zero_overlap_mult"] == 1.0
+    assert ac_sens["single_target_upper_2spirit_mult"] == 2.0
+
+
+def test_map_stance_ws_both_binding_and_zhtw_clean_export():
+    """When map_stance_mode is active with clear_cyclone_ws1=True, stance skill & Sniper's Mark bind to BOTH
+    weapon sets (0 swaps on WS1 clear and WS2 bossing) and export cleanly in zh-TW with zero English leakage."""
+    late, _rep, bp, items_bg, jwls, disc = _load_late_fixture()
+    bp_st = dataclasses.replace(
+        bp,
+        use_bloodied_blade=True,
+        use_sand_scour=False,
+        use_smark=True,
+        use_icry=True,
+        smark_supports=("Cooldown Recovery II", "Eternal Mark"),
+        bb_supports=("Rapid Attacks II", "Open Wound", "Perpetual Charge", "Heft"),
+        map_stance_mode="blood",
+        map_charge_route="smark_rd",
+        clear_cyclone_ws1=True,
+        spirit_preset="hob_berserk_vit2",
+    )
+    r_st = E.simulate_v3_build_tier(
+        bp_st,
+        "late",
+        fixed_alloc_nodes=late["alloc_nodes"],
+        ws2_nodes_override=late["weapon_set_2_nodes"],
+        ws1_nodes_override=late["weapon_set_1_nodes"],
+        items_override=items_bg,
+        jewel_loadout=jwls,
+        disconnected_nodes=disc,
+        amulet_anoint=late["anoint_name"],
+        enforce_price_cap=False,
+    )
+    rec = dict(
+        r_st,
+        gear_spec=late["gear_spec"],
+        anoint_name=late["anoint_name"],
+        searched_supports=O._support_map(bp_st),
+        smark_supports=list(bp_st.smark_supports),
+        map_stance_mode="blood",
+        map_charge_route="smark_rd",
+        clear_cyclone_ws1=True,
+    )
+    assert B._resolve_skill_ws_binding("Bloodied Blade", rec)[2] == frozenset({1, 2})
+    assert B._resolve_skill_ws_binding("Sniper's Mark", rec)[2] == frozenset({1, 2})
+    assert B._resolve_skill_ws_binding("Worldcutter", rec)[2] == frozenset({2})
+    doc, xml = B.export_endgame_stage_with_jewels(9, rec, items_bg, jewel_loadout=jwls, disconnected_nodes=disc)
+    assert "浴血之刃" in doc["description"]
+    assert "狙擊者印記" in doc["description"]
+    assert "EternalMark" in xml
+    assert "PerpetualCharge" in xml
+
+
+def test_campaign_gear_affix_families_and_momentum_2m_ramp():
+    """Prevent recurrence of silent _safe_specs ModFamily drops (`PhysicalDamage`, `DefencesPercent`, `BaseSpirit`)
+    across Acts 1–6 campaign gear, and verify Momentum's initial 2.0m ramp (`Momentum.txt:57-62`)."""
+    from sebbuild_poe2.maa_sword import campaign_opt as CO
+
+    for act in (1, 3, 6):
+        wep_b = CO.CAMPAIGN_STAGE_SPECS[act]["weapon_candidates"][0]
+        its_str = {it.slot: it for it in CO.build_campaign_gear_set(act, wep_b, "str_armour_leech")}
+        its_hyb = {it.slot: it for it in CO.build_campaign_gear_set(act, wep_b, "hybrid_ev_spirit_offense")}
+        # Sword, Gloves, and Ring1 MUST roll flat Physical Damage (`PhysicalDamage` family)
+        for slot in ("Weapon2", "Gloves1", "Ring1"):
+            lines = list(its_str[slot].all_explicit_lines())
+            assert any("Adds " in ln and "Physical Damage" in ln for ln in lines), (
+                f"Act {act} {slot} silently dropped flat Physical Damage: {lines}"
+            )
+        # Body Armour MUST roll `% increased` Armour / Armour and Evasion (`DefencesPercent` family)
+        for gp_lbl, its in (("str_armour_leech", its_str), ("hybrid_ev_spirit_offense", its_hyb)):
+            b_lines = list(its["BodyArmour1"].all_explicit_lines())
+            assert any("% increased" in ln and ("Armour" in ln or "Evasion" in ln) for ln in b_lines), (
+                f"Act {act} {gp_lbl} BodyArmour1 silently dropped DefencesPercent: {b_lines}"
+            )
+        # Act 3+ hybrid_ev_spirit_offense Solar Amulet MUST roll explicit `+N to Spirit` (`BaseSpirit` family)
+        if act >= 3:
+            am_lines = list(its_hyb["Amulet1"].all_explicit_lines())
+            assert any("to Spirit" in ln for ln in am_lines), (
+                f"Act {act} Solar Amulet silently dropped BaseSpirit: {am_lines}"
+            )
+
+    # Momentum must return `has_momentum == 1.0` on moving Cyclone clear (applied with exact 2.0m travel ramp,
+    # NOT flat unconditional 1.40x in `_support_multipliers`!)
+    mm_clr = CO._support_multipliers(("Momentum",), is_boss=False, is_channelling=True, is_moving=True)
+    mm_bos = CO._support_multipliers(("Momentum",), is_boss=True, is_channelling=True, is_moving=False)
+    assert mm_clr["has_momentum"] == 1.0 and mm_clr["more_dmg"] == 1.0
+    assert mm_bos["has_momentum"] == 0.0 and mm_bos["more_dmg"] == 1.0
+
+
+def test_exported_all_10_stage_guides_match_heralds_icry_and_glory_order():
+    """Every exported stage (Acts 1–6 + Early/Mid/Late/Chase) guide must match its actual exported Heralds,
+    include Infernal Cry when exported, and never place War Banner before building Glory."""
+    stage_dir = _P.MAA_STAGES_DIR
+    files = sorted(stage_dir.glob("*.build"))
+    assert len(files) == 10
+    for fpath in files:
+        doc = json.loads(fpath.read_text(encoding="utf-8"))
+        desc = str(doc.get("description") or "")
+        exported_ids = {str(sk.get("id") or "") for sk in doc.get("skills") or ()}
+        for en_name, zh_name in (
+            ("Herald of Blood", "鮮血之捷"),
+            ("Herald of Ash", "灰燼之捷"),
+            ("Infernal Cry", "煉獄戰吼"),
+            ("War Banner", "戰爭之旗"),
+        ):
+            gem_ids = set(B._CORE_GEM_META[en_name].all_metadata_ids)
+            has_gem = bool(exported_ids & gem_ids)
+            if zh_name in desc:
+                assert has_gem, f"{fpath.name} guide mentions unexported {en_name} ({zh_name})!"
+            if en_name == "Infernal Cry" and has_gem:
+                assert zh_name in desc, f"{fpath.name} exports Infernal Cry but omits 煉獄戰吼 from guide!"
+            if en_name == "War Banner" and has_gem:
+                assert "榮耀" in desc and "戰爭之旗 →" not in desc, (
+                    f"{fpath.name} places War Banner before building Glory: {desc}"
+                )
+
+
+def test_campaign_causal_stance_charge_events_and_60s_boss_sustain():
+    """Campaign Blood/Sand stance clear & bossing must award strictly 0.0 uptime at 0 kills / 0% crit,
+    deduct explicit setup time & MS slowdown when charges are earned, and qualify 60s extended boss sustain."""
+    from sebbuild_poe2.maa_sword import campaign_opt as CO
+
+    # 1. Zero kills & zero crit -> strictly 0.0 stance uptime and 0.0 extra Blood Waves even with Dash + Mark equipped!
+    st_zero = CO._compute_campaign_stance_clear_model(
+        active_stance="blood",
+        has_rd_dash=True,
+        has_smark=True,
+        has_eternal_mark=True,
+        has_perp_charge=True,
+        unenh_pack_dps=0.0,
+        mob_hp=500.0,
+        mobs_in_rad=6.0,
+        rate_c=4.0,
+        hc_clr=0.95,
+        p_crit_c=0.0,
+        w_aps=1.3,
+        eff_as_c=1.2,
+        cyc_blood_pct=150.0,
+        cyc_sand_pct=80.0,
+    )
+    assert st_zero["rd_charges_6s"] == 0.0
+    assert st_zero["smark_charges_6s"] == 0.0
+    assert st_zero["p_charge_ready"] == 0.0
+    assert st_zero["up_stance"] == 0.0
+    assert st_zero["extra_wave_ad_per_spin"] == 0.0
+    assert st_zero["t_setup_cycle_s"] == 0.0
+
+    # 2. Earned charges from real kills/crits MUST deduct positive setup time, active_spin_frac < 1.0, and MS penalty!
+    st_real = CO._compute_campaign_stance_clear_model(
+        active_stance="blood",
+        has_rd_dash=True,
+        has_smark=True,
+        has_eternal_mark=False,
+        has_perp_charge=False,
+        unenh_pack_dps=2500.0,
+        mob_hp=1200.0,
+        mobs_in_rad=6.0,
+        rate_c=4.0,
+        hc_clr=0.95,
+        p_crit_c=0.15,
+        w_aps=1.3,
+        eff_as_c=1.2,
+        cyc_blood_pct=150.0,
+        cyc_sand_pct=80.0,
+    )
+    assert st_real["p_charge_ready"] > 0.0
+    assert st_real["t_setup_cycle_s"] > 0.5
+    assert 0.0 < st_real["active_spin_frac"] < 0.92
+    assert st_real["stance_ms_extra"] > 2.0
+    assert st_real["extra_wave_ad_per_spin"] > 0.0
+
+    # 3. Every saved Act 1-6 winner MUST pass the 60s extended boss stress sustain check (same finite flasks)!
+    saved = json.loads(_P.MAA_RESULTS_JSON.read_text(encoding="utf-8"))
+    for act_i in range(1, 7):
+        m = saved["campaign_stages"]["acts"][f"act_{act_i}"]["metrics"]
+        b60 = m.get("boss_timeline_60s_stress") or {}
+        assert b60.get("mana_ok") is True, f"Act {act_i} failed 60s boss mana stress: {b60}"
+        assert b60.get("life_ok") is True, f"Act {act_i} failed 60s boss life stress: {b60}"
+
+
+def test_saved_xml_matches_results_campaign_travel_and_caps_campaign_jewel_ilvl():
+    """Saved PoB2 XML Acts 1-6 travel allocations (filtering WS1-only nodes) must match maa_sword_results.json
+    100% verbatim, and every campaign Acts 1-6 item/jewel in XML must have Item Level <= char_lv (never 80)."""
+    import re
+    import xml.etree.ElementTree as ET
+
+    from sebbuild_poe2.maa_sword import campaign_opt as CO
+
+    saved = json.loads(_P.MAA_RESULTS_JSON.read_text(encoding="utf-8"))
+    xml_path = _P.MAA_BUILD_ROOT / "pob2" / "master_at_arms_sword_10stage.xml"
+    root = ET.fromstring(xml_path.read_text(encoding="utf-8"))
+
+    # 1. Exact Acts 1-6 travel parity between XML <Tree><Spec> and saved maa_sword_results.json!
+    specs = root.findall("./Tree/Spec")
+    assert len(specs) >= 6
+    attr_id_to_str = {"1": "str", "2": "dex", "3": "int"}
+    for act_i in range(1, 7):
+        sp = specs[act_i - 1]
+        ws1_el = sp.find("WeaponSet1")
+        ws1_nodes = {
+            n.strip()
+            for n in ((ws1_el.attrib.get("nodes") if ws1_el is not None else "") or "").split(",")
+            if n.strip()
+        }
+        xml_travel: dict[str, str] = {}
+        for ov in sp.findall("./Overrides/AttributeOverride"):
+            nid = str(ov.attrib.get("nodeId") or "").strip()
+            aid = str(ov.attrib.get("attribute") or "").strip()
+            if nid and nid not in ws1_nodes and aid in attr_id_to_str:
+                xml_travel[nid] = attr_id_to_str[aid]
+        # Also support PoB2 masteryEffects / node attributes via saved travel_allocs keys
+        act_d = saved["campaign_stages"]["acts"][f"act_{act_i}"]
+        json_travel = dict(act_d.get("travel_allocs") or {})
+        if xml_travel:
+            assert xml_travel == json_travel, f"Act {act_i} XML travel mismatch: xml={xml_travel} vs json={json_travel}"
+        # Check .build stage file travel_allocs parity too!
+        slug_path = _P.MAA_STAGES_DIR / f"Master_at_Arms_Sword_Act_{act_i}.build"
+        bdoc = json.loads(slug_path.read_text(encoding="utf-8"))
+        # Every saved travel node in json_travel must match .build tree travel choice!
+        b_attrs = {str(k): str(v).lower() for k, v in (bdoc.get("tree", {}).get("attribute_nodes") or {}).items()}
+        if b_attrs:
+            for nid, aval in json_travel.items():
+                assert b_attrs.get(nid) == aval, f"Act {act_i} .build travel mismatch on {nid}"
+
+    # 2. Every item & jewel in campaign ItemSet 1..6 MUST have Item Level <= char_lv (Act 6 Ruby <= 65, never 80)!
+    items_by_id = {it.attrib["id"]: (it.text or "") for it in root.findall("./Items/Item")}
+    ilvl_re = re.compile(r"Item Level:\s*(\d+)")
+    for iset in root.findall("./Items/ItemSet"):
+        sid = iset.attrib.get("id", "")
+        if not sid.isdigit() or not (1 <= int(sid) <= 6):
+            continue
+        act_i = int(sid)
+        clv = int(CO.CAMPAIGN_STAGE_SPECS[act_i]["char_lv"])
+        for sl in iset.findall("Slot"):
+            iid = sl.attrib.get("itemId", "")
+            txt = items_by_id.get(iid, "")
+            m = ilvl_re.search(txt)
+            if m is not None:
+                assert int(m.group(1)) <= clv, (
+                    f"Act {act_i} (Lv{clv}) XML slot {sl.attrib.get('name')} has illegal Item Level {m.group(1)}:\n{txt}"
+                )

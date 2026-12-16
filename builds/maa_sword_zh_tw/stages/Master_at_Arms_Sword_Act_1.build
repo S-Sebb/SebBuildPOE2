@@ -1,12 +1,12 @@
 {
   "name": "萬兵之主雙手劍 第 1 章",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
-  "link": "https://poe.ninja/poe2/pob/2e550",
-  "description": "<green>{清怪：}按住浴血之刃 → 充能斬。\n<orange>{打王：}戰爭之旗 → 充能斬 → 裂地刺穿。",
+  "link": "https://poe.ninja/poe2/pob/2e650",
+  "description": "<green>{清怪：}按住浴血之刃 → 充能斬。\n<orange>{打王：}按住浴血之刃進準備姿態 → 充能斬（上感電） → 煉獄戰吼 → 裂地刺穿。\n<rgb(110, 195, 255)>{榮耀技能：}戰爭之旗（滿 100 榮耀時再插旗，起手不用等榮耀）。",
   "ascendancy": "Duelist1",
   "passives": [
     {
-      "id": "attack_speed2_",
+      "id": "projectiles19",
       "level_interval": [
         1,
         100
@@ -21,13 +21,6 @@
     },
     {
       "id": "projectiles21_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack_speed14",
       "level_interval": [
         1,
         100
@@ -118,6 +111,13 @@
       ]
     },
     {
+      "id": "projectiles20",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "melee21",
       "level_interval": [
         1,
@@ -133,19 +133,19 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "armour_and_evasion2",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "dexterity28",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "projectiles18",
+      "level_interval": [
+        1,
+        100
+      ]
     }
   ],
   "skills": [
@@ -158,14 +158,14 @@
       "additional_text": "<orange>{打王主要技能：}從準備姿態施放直接打出蓄力流血突刺，搭配煉獄戰吼爆發。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemBrutality",
+          "id": "Metadata/Items/Gems/SupportGemInspiration",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
+          "id": "Metadata/Items/Gems/SupportGemBrutality",
           "level_interval": [
             1,
             100
@@ -189,7 +189,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemInspiration",
+          "id": "Metadata/Items/Gems/SupportGemPrimalArmament",
           "level_interval": [
             1,
             100
@@ -296,7 +296,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{第 1 章：}稀有雙手巨劍（波紋長劍）｜符文：鍛鐵符文\n基底詞綴：擊中有 12% 機率刷新流血持續時間\n物理傷害提高 75%；攻擊速度提高 9%"
+      "additional_text": "<orange>{第 1 章：}稀有雙手巨劍（波紋長劍）｜符文：鍛鐵符文\n基底詞綴：擊中有 12% 機率刷新流血持續時間\n物理傷害提高 75%；附加 7 至 12 點物理傷害；攻擊速度提高 9%"
     },
     {
       "inventory_id": "Helm1",
@@ -316,7 +316,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{第 1 章：}稀有護甲胸甲（盜賊護甲）｜符文：無\n+25 最大生命；+8% 火焰抗性；+8% 冰冷抗性"
+      "additional_text": "<orange>{第 1 章：}稀有護甲胸甲（盜賊護甲）｜符文：無\n+25 最大生命；護甲與閃避值提高 21%；+8% 火焰抗性；+8% 冰冷抗性"
     },
     {
       "inventory_id": "Gloves1",
@@ -326,7 +326,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{第 1 章：}稀有護甲手套（環甲護手）｜符文：無\n+25 最大生命；攻擊速度提高 6%；+8% 冰冷抗性"
+      "additional_text": "<orange>{第 1 章：}稀有護甲手套（環甲護手）｜符文：無\n+25 最大生命；攻擊附加 3 至 5 點物理傷害；攻擊速度提高 6%；+8% 冰冷抗性"
     },
     {
       "inventory_id": "Boots1",
@@ -356,7 +356,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{第 1 章：}稀有戒指 1（鍛鐵戒指）｜符文：無\n基底詞綴：攻擊附加 1 至 4 點物理傷害\n+25 最大生命；+8% 火焰抗性；魔力回復率提高 15%"
+      "additional_text": "<orange>{第 1 章：}稀有戒指 1（鍛鐵戒指）｜符文：無\n基底詞綴：攻擊附加 1 至 4 點物理傷害\n攻擊附加 3 至 5 點物理傷害；+25 最大生命；+8% 火焰抗性；魔力回復率提高 15%"
     },
     {
       "inventory_id": "Ring2",

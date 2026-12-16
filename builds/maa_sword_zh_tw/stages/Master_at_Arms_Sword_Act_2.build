@@ -1,12 +1,12 @@
 {
   "name": "萬兵之主雙手劍 第 2 章",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
-  "link": "https://poe.ninja/poe2/pob/2e550",
-  "description": "<rgb(255, 220, 110)>{任務選擇：}卡巴拉部落聖物。\n<green>{清怪：}風切突刺移動＋按住旋風斬＋鮮血之捷（零繁瑣前置）。\n\n<rgb(110, 195, 255)>{套裝 I：}風切突刺\n<rgb(110, 195, 255)>{套裝 II：}裂地刺穿、煉獄戰吼\n<rgb(110, 195, 255)>{兩套皆開：}旋風斬、戰爭之旗",
+  "link": "https://poe.ninja/poe2/pob/2e650",
+  "description": "<rgb(255, 220, 110)>{任務選擇：}卡巴拉部落聖物。\n<green>{清怪：}風切突刺移動＋按住旋風斬＋鮮血之捷；風切突刺擊殺獲得狂怒球後按住浴血之刃進血腥姿態強化旋風斬 6 秒。\n<orange>{打王：}浴血之刃 → 煉獄戰吼 → 裂地刺穿。\n\n<rgb(110, 195, 255)>{套裝 I：}風切突刺\n<rgb(110, 195, 255)>{套裝 II：}裂地刺穿、煉獄戰吼、浴血之刃\n<rgb(110, 195, 255)>{兩套皆開：}旋風斬、鮮血之捷",
   "ascendancy": "Duelist1",
   "passives": [
     {
-      "id": "attack_speed2_",
+      "id": "projectiles19",
       "level_interval": [
         1,
         100
@@ -43,13 +43,6 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "attack_speed14",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "dexterity70",
       "level_interval": [
         1,
@@ -70,7 +63,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "melee23_",
@@ -177,7 +170,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "melee37_",
@@ -208,6 +201,13 @@
       ]
     },
     {
+      "id": "projectiles20",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "shadow_monk_notable1",
       "level_interval": [
         1,
@@ -230,19 +230,19 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "armour_and_evasion2",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "dexterity28",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "projectiles18",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "dexterity19",
@@ -336,7 +336,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemInspiration",
+          "id": "Metadata/Items/Gems/SupportGemFireInfusion",
           "level_interval": [
             1,
             100
@@ -353,14 +353,14 @@
       "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<green>{清怪與疊連擊／拔穿刺：}刷圖按住清怪，王戰疊滿連擊並抽出穿刺。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",
+          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemInspiration",
+          "id": "Metadata/Items/Gem/SupportGemBurgeon",
           "level_interval": [
             1,
             100
@@ -424,22 +424,46 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemWarBanner",
+      "id": "Metadata/Items/Gems/SkillGemBloodiedBlade",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<rgb(110, 195, 255)>{30 精魂：}滿榮耀插旗獲 +25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
+      "additional_text": "<orange>{【套裝 II】}<orange>{血腥姿態：}按住進入血腥姿態強化流血與旋風斬。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemPersistence",
+          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
           "level_interval": [
             1,
             100
           ]
         },
         {
+          "id": "Metadata/Items/Gems/SupportGemInspiration",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gem/SkillGemHeraldOfBlood",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<orange>{30 精魂：}引爆流血目標清怪（單次失血爆炸，不會自我連鎖）。",
+      "support_skills": [
+        {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
           "level_interval": [
             1,
             100
@@ -467,7 +491,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{第 2 章：}稀有雙手巨劍（弧形大劍）｜符文：鍛鐵符文\n物理傷害提高 75%；攻擊速度提高 12%"
+      "additional_text": "<orange>{第 2 章：}稀有雙手巨劍（弧形大劍）｜符文：鍛鐵符文\n物理傷害提高 75%；附加 7 至 12 點物理傷害；攻擊速度提高 12%"
     },
     {
       "inventory_id": "Helm1",
@@ -487,7 +511,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{第 2 章：}稀有護甲胸甲（披風鎖甲）｜符文：無\n+35 最大生命；+13% 火焰抗性；+13% 冰冷抗性"
+      "additional_text": "<orange>{第 2 章：}稀有護甲胸甲（披風鎖甲）｜符文：無\n+35 最大生命；護甲與閃避值提高 21%；+13% 火焰抗性；+13% 冰冷抗性"
     },
     {
       "inventory_id": "Gloves1",
@@ -497,7 +521,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{第 2 章：}稀有護甲手套（層疊護手）｜符文：無\n+35 最大生命；攻擊速度提高 6%；+13% 冰冷抗性"
+      "additional_text": "<orange>{第 2 章：}稀有護甲手套（層疊護手）｜符文：無\n+35 最大生命；攻擊附加 3 至 5 點物理傷害；攻擊速度提高 6%；+13% 冰冷抗性"
     },
     {
       "inventory_id": "Boots1",
@@ -527,7 +551,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{第 2 章：}稀有戒指 1（鍛鐵戒指）｜符文：無\n基底詞綴：攻擊附加 1 至 4 點物理傷害\n+35 最大生命；+13% 火焰抗性；偷取 6.5% 物理攻擊傷害作為生命"
+      "additional_text": "<orange>{第 2 章：}稀有戒指 1（鍛鐵戒指）｜符文：無\n基底詞綴：攻擊附加 1 至 4 點物理傷害\n攻擊附加 3 至 5 點物理傷害；+35 最大生命；+13% 火焰抗性；偷取 6.5% 物理攻擊傷害作為生命"
     },
     {
       "inventory_id": "Ring2",

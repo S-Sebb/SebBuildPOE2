@@ -1,8 +1,8 @@
 {
   "name": "萬兵之主雙手劍 終局前期",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
-  "link": "https://poe.ninja/poe2/pob/2e550",
-  "description": "<rgb(255, 220, 110)>{任務選擇：}岡姆的教誨（+30% 全域防禦）（終局基礎全元素抗性懲罰 -60%，計入主線任務與三抗刺青 +15% 後淨值 -45%）。\n<rgb(110, 195, 255)>{精魂配置（70/100 精魂）：}鮮血之捷（活力 II）。\n<green>{清怪：}武器組 I 按住旋風斬，趕路用風切突刺。移動清圖時不必停下施放雷刃聚導。遇到耐打、能原地纏鬥的怪群，再多按一次 9 等雷刃聚導，留在 3 公尺感電地面上強化旋風斬。\n<orange>{打王：}9 等雷刃聚導（製造 3 公尺感電地面） → 旋風斬疊 8 連擊（武器組 II 鎖定） → 煉獄戰吼（賦能滅世天切） → 滅世天切蓄滿釋放。\n\n<rgb(110, 195, 255)>{套裝 I：}風切突刺\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、煉獄戰吼\n<rgb(110, 195, 255)>{兩套皆開：}旋風斬、雷刃聚導、鮮血之捷",
+  "link": "https://poe.ninja/poe2/pob/2e650",
+  "description": "<rgb(255, 220, 110)>{任務選擇：}岡姆的教誨（+30% 全域防禦）（終局基礎全元素抗性懲罰 -60%，計入主線任務與三抗刺青 +15% 後淨值 -45%）。\n<rgb(110, 195, 255)>{精魂配置（70/100 精魂）：}鮮血之捷（活力 II）。\n<green>{清怪（一般／姿態強化）：}一般雜兵可直接 武器組 I 按住旋風斬＋風切突刺；透過風切突刺擊殺怪群或狙擊者印記暴擊實得狂怒球（冷開局 0 球）後，每 6 秒按住浴血之刃再轉旋風斬即可常駐血腥姿態血波浪（6 秒）。\n<orange>{打王：}狙擊者印記（冷開局先掛印記，旋風斬暴擊回滿 3 顆狂怒球） → 旋風斬疊 8 連擊（武器組 II 鎖定） → 沙塵斬（消耗狂怒球進沙戮姿態） → 煉獄戰吼（賦能滅世天切） → 滅世天切蓄滿釋放。\n後續循環有狂怒球時，先用浴血之刃進入血腥姿態，再用旋風斬。\n\n<rgb(110, 195, 255)>{套裝 I：}風切突刺\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、沙塵斬、煉獄戰吼\n<rgb(110, 195, 255)>{兩套皆開：}旋風斬、浴血之刃、狙擊者印記、鮮血之捷",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -191,7 +191,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "two_handed7",
@@ -229,7 +229,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "intelligence7",
@@ -421,7 +421,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "area_attacks55",
@@ -438,7 +438,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "criticals3",
@@ -934,7 +934,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
+          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
           "level_interval": [
             1,
             100
@@ -951,6 +951,13 @@
       "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<green>{兩套皆開（套裝 I 清怪／套裝 II 王戰）：}刷圖按住旋風斬吃套裝 I「武器專精：精確」（-20% 移動施放懲罰）與清怪範圍／移速天賦；王戰鎖套裝 II 疊滿 8 連擊並抽出穿刺。",
       "support_skills": [
         {
+          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
           "id": "Metadata/Items/Gems/SupportGemMomentum",
           "level_interval": [
             1,
@@ -958,14 +965,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemBurgeonTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
+          "id": "Metadata/Items/Gems/SupportGemMobility",
           "level_interval": [
             1,
             100
@@ -981,15 +981,91 @@
       ]
     },
     {
+      "id": "Metadata/Items/Gems/SkillGemBloodiedBlade",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<orange>{血腥姿態：}清怪取得狂怒球後按住進入血腥姿態，強化旋風斬 6 秒血波浪，串「永續充能」25% 機率不消耗狂怒球，串「開放性傷口」令流血目標承受 +15% 物理傷害。",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemOpenWound",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemPerpetualCharge",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gem/SupportGemHeft",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemSandScour",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<orange>{【套裝 II】}<rgb(110, 195, 255)>{沙戮姿態（3 個沙盤）：}滅世天切蓄力前施放，串「永續充能」25% 機率不消耗狂怒球。",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemOpenWound",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemPerpetualCharge",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gem/SupportGemHeft",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
       "id": "Metadata/Items/Gems/SkillGemRendingDash",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<green>{【套裝 I】}<green>{位移清怪：}綁套裝 I 搭配清怪天賦快速銜接怪群。",
+      "additional_text": "<green>{【套裝 I】}<green>{位移清怪與回球：}綁套裝 I 銜接怪群，擊殺可獲狂怒球（普通／魔法 1 顆、稀有 2 顆）維持姿態循環。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
+          "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
           "level_interval": [
             1,
             100
@@ -997,6 +1073,13 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemMomentum",
           "level_interval": [
             1,
             100
@@ -1020,13 +1103,6 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemTireless",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
           "id": "Metadata/Items/Gem/SupportGemRagingCry",
           "level_interval": [
             1,
@@ -1036,12 +1112,12 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gems/SkillGemBladeConduit",
+      "id": "Metadata/Items/Gems/SkillGemSnipersMark",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<rgb(110, 195, 255)>{9 等感電地面（兩套皆開）：}無條件在腳下製造 3 公尺感電地面，讓旋風斬獲得 +50% 額外閃電傷害並感電頭目（承受 +20% 傷害）。",
+      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<rgb(110, 195, 255)>{印記回球（停在 12 等）：}暴擊獲狂怒球（普通 1／稀有 2／傳奇 3 顆），串「永恆印記」首次觸發不消耗印記。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
@@ -1051,14 +1127,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemPersistenceTwo",
+          "id": "Metadata/Items/Gems/SupportGemEternalMark",
           "level_interval": [
             1,
             100
@@ -1124,7 +1193,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{終局前期：}稀有雙手巨劍（宏偉巨劍）｜符文：高階鍛鐵符文、高階鍛鐵符文\n基底詞綴：此武器近戰打擊範圍提高 25%\n物理傷害提高 142%；附加 24 至 40 點物理傷害；物理傷害提高 58%；+132 命中值；所有近戰技能等級 +4；攻擊速度提高 13%；+18% 暴擊傷害加成"
+      "additional_text": "<orange>{終局前期：}稀有雙手巨劍（宏偉巨劍）｜符文：高階鍛鐵符文、高階鍛鐵符文\n基底詞綴：此武器近戰打擊範圍提高 25%\n物理傷害提高 142%；附加 24 至 40 點物理傷害；物理傷害提高 58%；+132 命中值；所有近戰技能等級 +4；暴擊率提高 34%；攻擊速度提高 13%"
     },
     {
       "inventory_id": "Helm1",
