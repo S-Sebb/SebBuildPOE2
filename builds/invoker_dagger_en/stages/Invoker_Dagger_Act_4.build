@@ -1,17 +1,10 @@
 {
   "name": "Invoker Dagger Act 4",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2e606",
-  "description": "<rgb(255, 220, 110)>{Quest:} Kaom's Lesson (+30% Global Defences) or Rakiata's Lesson | 3x Karui Tattoos (+5% Ele Res) | Goddess of Justice (+30% Mana Flask).\n\n<green>{Clear:} Shroud (dash + Stealth + kill-reset) -> Shadow Assault. Glorious Carnage + Shroud refill Eclipse between packs.\n<orange>{Boss:} Enter at 100 Glory ->Whispers of the Damned -> Eclipse -> hold Shadow Assault (4-strike combos (2 normal + 2 Final Strikes)).\n\n<rgb(110, 195, 255)>{Note:} Act 4 Ascendancy: I am the Thunder (+15% Extra Lightning) + Sunder my Enemies.",
+  "link": "https://poe.ninja/poe2/pob/2e654",
+  "description": "<rgb(255, 220, 110)>{Quest:} Kaom's Lesson (+30% Global Defences) or Rakiata's Lesson | 3x Karui Tattoos (+5% Ele Res) | Goddess of Justice (+30% Mana Flask).\n\n<green>{Clear:} Shroud (dash + Stealth + kill-reset) -> Shadow Assault + Herald of Ice. Glorious Carnage + Shroud refill Eclipse between packs.\n<orange>{Boss:} Charged opener (100 Glory): Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse). Recharge: 3-strike combos (2 normal + 1 Final Strike) + Shroud on CD.\n\n<rgb(110, 195, 255)>{Note:} Act 4 Ascendancy: I am the Blizzard (+15% Extra Cold) + I am the Thunder (+15% Extra Lightning).",
   "ascendancy": "Monk2",
   "passives": [
-    {
-      "id": "elemental27",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
     {
       "id": "criticals42",
       "level_interval": [
@@ -35,7 +28,30 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
+      "id": "attributes76",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "intelligence64",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Strength (+5 Str)"
+    },
+    {
       "id": "area_attacks44",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "shadow_stealth20",
       "level_interval": [
         1,
         100
@@ -56,6 +72,13 @@
       ]
     },
     {
+      "id": "evasion_and_energy_shield20",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "intelligence9",
       "level_interval": [
         1,
@@ -65,13 +88,6 @@
     },
     {
       "id": "attack_speed25",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "evasion_and_energy_shield23",
       "level_interval": [
         1,
         100
@@ -94,13 +110,6 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "elemental32",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "criticals43_",
       "level_interval": [
         1,
@@ -108,12 +117,11 @@
       ]
     },
     {
-      "id": "dexterity42",
+      "id": "evasion_and_energy_shield18",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      ]
     },
     {
       "id": "attack_speed46",
@@ -135,6 +143,14 @@
         1,
         100
       ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "intelligence66",
+      "level_interval": [
+        1,
+        100
+      ],
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
@@ -143,7 +159,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "intelligence4",
@@ -151,14 +167,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
-    },
-    {
-      "id": "evasion_and_energy_shield16",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "melee38",
@@ -175,6 +184,20 @@
       ]
     },
     {
+      "id": "shadow_stealth5",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed10",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "evasion_and_energy_shield26",
       "level_interval": [
         1,
@@ -182,11 +205,20 @@
       ]
     },
     {
-      "id": "criticals23",
+      "id": "jewel_slot1996",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n3% increased Attack Speed"
+    },
+    {
+      "id": "attributes56",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity5",
@@ -205,15 +237,14 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "dexterity40",
+      "id": "attack42",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      ]
     },
     {
-      "id": "attack42",
+      "id": "evasion_and_energy_shield12_",
       "level_interval": [
         1,
         100
@@ -227,14 +258,6 @@
       ]
     },
     {
-      "id": "jewel_slot1963",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n10% increased Elemental Damage"
-    },
-    {
       "id": "attributes22_",
       "level_interval": [
         1,
@@ -243,14 +266,14 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "cold39__",
+      "id": "attack_speed11",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "evasion_and_energy_shield24",
+      "id": "cold39__",
       "level_interval": [
         1,
         100
@@ -265,13 +288,6 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "criticals3",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack_speed37",
       "level_interval": [
         1,
@@ -284,7 +300,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "melee15",
@@ -336,15 +352,7 @@
       ]
     },
     {
-      "id": "attributes26",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Strength (+5 Str)"
-    },
-    {
-      "id": "criticals37",
+      "id": "attack_speed36",
       "level_interval": [
         1,
         100
@@ -356,7 +364,15 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "attributes25",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "attack22",
@@ -366,7 +382,14 @@
       ]
     },
     {
-      "id": "attack18",
+      "id": "attack_speed26",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "shadow_impale18",
       "level_interval": [
         1,
         100
@@ -400,6 +423,13 @@
         100
       ],
       "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "shadow_impale19",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "cold29",
@@ -447,13 +477,6 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "attack27",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "melee27",
       "level_interval": [
         1,
@@ -483,28 +506,7 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "elemental26",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "evasion_and_energy_shield35_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "elemental16",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "mana_leech2",
       "level_interval": [
         1,
         100
@@ -532,14 +534,14 @@
       ]
     },
     {
-      "id": "AscendancyMonk2Small8",
+      "id": "AscendancyMonk2Notable4",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "AscendancyMonk2Notable6",
+      "id": "AscendancyMonk2Small4",
       "level_interval": [
         1,
         100
@@ -553,31 +555,31 @@
         1,
         100
       ],
-      "additional_text": "<orange>{MAIN SKILL (Act 4):} Crescendo II + Elemental Focus + Close Combat I + Elemental Armament II.",
+      "additional_text": "<orange>{MAIN SKILL (Act 4):} Chaos Attunement + Efficiency II + Execute II + Overabundance II.",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemCrescendoTwo",
+          "id": "Metadata/Items/Gems/SupportGemChaosInfusion",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemElementalFocus",
+          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemCloseCombat",
+          "id": "Metadata/Items/Gems/SupportGemExecuteTwo",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
+          "id": "Metadata/Items/Gems/SupportGemOverabundanceTwo",
           "level_interval": [
             1,
             100
@@ -617,30 +619,6 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gems/SkillGemWhispersOfTheDamned",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<orange>{BOSS BUFF:} Cast inside Stealth before Shadow Assault for Extra Chaos damage on Empowered strikes.",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
       "id": "Metadata/Items/Gems/SkillGemEclipse",
       "level_interval": [
         1,
@@ -665,6 +643,30 @@
       ]
     },
     {
+      "id": "Metadata/Items/Gems/SkillGemHeraldOfIce",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{30 SPIRIT:} Pack clear detonation (Herald of Ice).",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
       "id": "Metadata/Items/Gem/SkillGemWindDancer",
       "level_interval": [
         1,
@@ -674,13 +676,6 @@
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemPin",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemClarityTwo",
           "level_interval": [
             1,
             100
@@ -698,7 +693,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{DAGGERS (Act 4):} Dual Phantom Kriss (Triple-Ele (Cold + Lightning + Fire)) with Attack Speed and Local Crit Chance."
+      "additional_text": "<orange>{MAIN HAND (Physical) (Act 4 \u2014 Parrying Dagger, ilvl 54):} 120% increased Physical Damage; Adds 13 to 23 Physical Damage; 17% increased Attack Speed | Implicit: Grants Skill: Parry."
     },
     {
       "inventory_id": "Weapon1",
@@ -708,7 +703,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{DAGGERS (Act 4):} Dual Phantom Kriss (Triple-Ele (Cold + Lightning + Fire)) with Attack Speed and Local Crit Chance."
+      "additional_text": "<orange>{OFF HAND (Physical) (Act 4 \u2014 Parrying Dagger, ilvl 54):} 120% increased Physical Damage; Adds 13 to 23 Physical Damage; 17% increased Attack Speed | Implicit: Grants Skill: Parry."
     },
     {
       "inventory_id": "BodyArmour1",
@@ -718,7 +713,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{ARMOUR:} Campaign Armour: prioritize Elemental Resistances (keep non-negative), flat Life, and Armour/Evasion."
+      "additional_text": "<rgb(110, 195, 255)>{BODY ARMOUR (Act 4 \u2014 Scoundrel Jacket, ilvl 54):} 55% increased Evasion and Energy Shield; +72 to maximum Life; +28% to Fire Resistance; +28% to Lightning Resistance."
     },
     {
       "inventory_id": "Helm1",
@@ -728,7 +723,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{ARMOUR:} Campaign Armour: prioritize Elemental Resistances (keep non-negative), flat Life, and Armour/Evasion."
+      "additional_text": "<rgb(110, 195, 255)>{HELMET (Act 4 \u2014 Solid Mask, ilvl 54):} 45% increased Evasion and Energy Shield; +55 to maximum Life; +24% to Cold Resistance; +24% to Fire Resistance."
     },
     {
       "inventory_id": "Gloves1",
@@ -738,7 +733,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{GLOVES:} Flat Physical/Cold to Attacks, Attack Speed, Elemental Resistances, and Life."
+      "additional_text": "<rgb(110, 195, 255)>{GLOVES (Act 4 \u2014 Buckled Wraps, ilvl 54):} 40% increased Evasion and Energy Shield; +44 to maximum Life; +22% to Lightning Resistance; +22% to Cold Resistance; Adds 11 to 19 Cold damage to Attacks."
     },
     {
       "inventory_id": "Boots1",
@@ -748,7 +743,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{BOOTS:} Highest Movement Speed (20-25%), Elemental Resistances, and Life."
+      "additional_text": "<green>{BOOTS (Act 4 \u2014 Steelpoint Shoes, ilvl 54):} 25% increased Movement Speed; 40% increased Evasion and Energy Shield; +44 to maximum Life; +22% to Fire Resistance; +22% to Lightning Resistance."
     },
     {
       "inventory_id": "Amulet1",
@@ -758,7 +753,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{AMULET:} Flat Life, Mana Regeneration, and Elemental Resistances (+Melee Skill Levels if found)."
+      "additional_text": "<rgb(110, 195, 255)>{AMULET (Act 4 \u2014 Lunar Amulet, ilvl 54):} +58 to maximum Life; +11 to Dexterity; 28% increased Mana Regeneration Rate | Implicit: +25 to maximum Energy Shield."
     },
     {
       "inventory_id": "Ring1",
@@ -768,7 +763,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{RING 1:} Mana Regeneration Rate, flat Physical/Cold damage, Elemental Resistances, and Life."
+      "additional_text": "<rgb(110, 195, 255)>{RING 1 (Act 4 \u2014 Sapphire Ring, ilvl 54):} +50 to maximum Life; Adds 11 to 19 Cold damage to Attacks | Implicit: +26% to Cold Resistance."
     },
     {
       "inventory_id": "Ring2",
@@ -778,7 +773,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{RING 2:} Mana Regeneration Rate, Elemental Resistances, and Life."
+      "additional_text": "<rgb(110, 195, 255)>{RING 2 (Act 4 \u2014 Topaz Ring, ilvl 54):} +50 to maximum Life; Adds 11 to 19 Cold damage to Attacks; 30% increased Mana Regeneration Rate | Implicit: +26% to Lightning Resistance."
     },
     {
       "inventory_id": "Belt1",
@@ -788,7 +783,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{BELT:} Flat Life, Elemental Resistances, and Strength (covers Red support gems)."
+      "additional_text": "<rgb(110, 195, 255)>{BELT (Act 4 \u2014 Rawhide Belt, ilvl 54):} +62 to maximum Life; +28% to Fire Resistance; +28% to Cold Resistance | Implicit: Has 1 Charm Slot; 35% increased Life Recovery from Flasks."
     },
     {
       "inventory_id": "Flask1",
@@ -798,7 +793,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{LIFE FLASK:} Highest-tier Campaign Life Flask."
+      "additional_text": "<green>{LIFE FLASK (Act 4):} Magic Transcendent Life Flask."
     },
     {
       "inventory_id": "Flask1",
@@ -808,7 +803,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{MANA FLASK:} Highest-tier Campaign Mana Flask (upgrade to Lavianga's Spirits 20% Quality in Mid Endgame)."
+      "additional_text": "<rgb(110, 195, 255)>{MANA FLASK (Act 4):} Magic Transcendent Mana Flask (285 Mana over 3.5s)."
     },
     {
       "inventory_id": "Charm1",
@@ -818,7 +813,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{CHARM:} Thawing Charm (Freeze Immunity); Act 2 Kabala Clan Relic adds a 2nd Charm slot."
+      "additional_text": "<rgb(110, 195, 255)>{CHARMS:} Thawing Charm (Freeze Immunity) + Staunching/Grounding Charm (2nd slot via Act 2 Kabala Clan Relic)."
     }
   ]
 }

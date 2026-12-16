@@ -8241,36 +8241,36 @@
         "630",
         "1420",
         "7054",
+        "7207",
         "8975",
         "10364",
         "11604",
         "13419",
         "14725",
-        "15975",
+        "16387",
         "17088",
         "17248",
-        "17367",
+        "19206",
         "21336",
-        "24647",
+        "24958",
         "27910",
-        "32683",
+        "33463",
         "34233",
-        "36479",
-        "36778",
         "36931",
         "37250",
         "37691",
         "38676",
+        "41877",
         "42750",
+        "46442",
         "47009",
         "49220",
-        "53149",
+        "52533",
         "53938",
         "53960",
         "55088",
         "55342",
         "56045",
-        "56453",
         "61196",
         "62984"
       ],
@@ -8279,6 +8279,7 @@
         "1420",
         "2408",
         "7054",
+        "7207",
         "7604",
         "8560",
         "8975",
@@ -8287,13 +8288,12 @@
         "12253",
         "13419",
         "14725",
-        "15975",
         "16387",
         "17088",
         "17248",
-        "17367",
         "17372",
         "18314",
+        "19206",
         "21336",
         "24647",
         "24958",
@@ -8302,7 +8302,6 @@
         "32183",
         "32683",
         "33463",
-        "34168",
         "34233",
         "35696",
         "35985",
@@ -8314,17 +8313,18 @@
         "38676",
         "41877",
         "42750",
+        "46442",
         "47009",
         "49220",
         "49356",
         "49996",
+        "52533",
         "53149",
         "53938",
         "53960",
         "55088",
         "55342",
         "56045",
-        "56453",
         "56761",
         "58593",
         "60239",
@@ -8332,42 +8332,44 @@
         "62984"
       ],
       "4": [
-        "144",
         "630",
         "1420",
         "2408",
+        "3463",
+        "4328",
         "7054",
+        "7207",
         "7604",
         "8560",
+        "8908",
         "8975",
         "10364",
-        "10944",
         "11604",
         "12253",
-        "12611",
         "13419",
-        "14658",
+        "13711",
         "14725",
         "15975",
         "16387",
+        "16705",
         "17088",
         "17248",
-        "17367",
         "17372",
         "18314",
+        "19206",
+        "20820",
         "21336",
-        "23915",
+        "22613",
+        "24165",
         "24647",
         "24958",
-        "26598",
         "27910",
+        "30562",
         "31273",
-        "31683",
         "32183",
+        "32399",
         "32683",
-        "33366",
         "33463",
-        "34168",
         "34233",
         "35696",
         "35985",
@@ -8377,30 +8379,28 @@
         "37250",
         "37691",
         "38676",
-        "41017",
-        "41529",
+        "40166",
         "41877",
+        "42379",
         "42750",
-        "45012",
+        "44628",
+        "46442",
         "47009",
         "49220",
         "49356",
         "49996",
+        "52533",
         "53149",
         "53938",
         "53960",
         "55088",
         "55342",
         "56045",
-        "56453",
         "56761",
         "58593",
         "60239",
         "61196",
-        "61246",
-        "62984",
-        "64213",
-        "64462"
+        "62984"
       ],
       "5": [
         "144",
@@ -8410,12 +8410,12 @@
         "3463",
         "4328",
         "7054",
+        "7207",
         "7604",
         "8560",
         "8908",
         "8975",
         "10364",
-        "10944",
         "11604",
         "12253",
         "12611",
@@ -8428,12 +8428,12 @@
         "16705",
         "17088",
         "17248",
-        "17367",
         "17372",
         "18314",
+        "19206",
+        "20820",
         "21336",
-        "21380",
-        "23915",
+        "22613",
         "24165",
         "24647",
         "24958",
@@ -8443,10 +8443,9 @@
         "31273",
         "31683",
         "32183",
+        "32399",
         "32683",
-        "33366",
         "33463",
-        "34168",
         "34233",
         "35696",
         "35985",
@@ -8456,24 +8455,25 @@
         "37250",
         "37691",
         "38676",
+        "40166",
         "41017",
-        "41529",
         "41877",
         "42379",
         "42750",
+        "44628",
         "45012",
+        "46442",
         "47009",
         "49220",
         "49356",
         "49996",
+        "52533",
         "53149",
-        "53150",
         "53938",
         "53960",
         "55088",
         "55342",
         "56045",
-        "56453",
         "56761",
         "58593",
         "60239",
@@ -8485,13 +8485,11 @@
       ],
       "6": [
         "144",
-        "336",
         "630",
         "1420",
         "2408",
         "3463",
         "4328",
-        "4806",
         "7054",
         "7207",
         "7604",
@@ -8518,22 +8516,26 @@
         "19206",
         "20820",
         "21336",
-        "21380",
+        "22613",
         "23915",
         "24165",
         "24647",
         "24958",
         "26598",
         "27910",
+        "29408",
         "30562",
         "31273",
         "31683",
+        "31888",
         "32183",
+        "32399",
+        "32671",
         "32683",
         "33366",
         "33463",
-        "34168",
         "34233",
+        "34300",
         "35696",
         "35985",
         "36479",
@@ -8557,13 +8559,11 @@
         "49996",
         "52533",
         "53149",
-        "53150",
         "53938",
         "53960",
         "55088",
         "55342",
         "56045",
-        "56453",
         "56761",
         "58593",
         "60239",
@@ -8581,13 +8581,13 @@
       "4": [
         {
           "family": "standard_rare",
-          "socket_nid": "31683",
-          "base_type": "Sapphire",
+          "socket_nid": "22613",
+          "base_type": "Emerald",
           "mods": [
             {
-              "stat_key": "inc_ele",
-              "value": 10.0,
-              "affix_type": "prefix",
+              "stat_key": "inc_as",
+              "value": 3.0,
+              "affix_type": "suffix",
               "roll_quality": 0.5
             }
           ],
@@ -8598,13 +8598,28 @@
       "5": [
         {
           "family": "standard_rare",
-          "socket_nid": "31683",
-          "base_type": "Sapphire",
+          "socket_nid": "22613",
+          "base_type": "Emerald",
           "mods": [
             {
-              "stat_key": "inc_es",
-              "value": 15.0,
-              "affix_type": "prefix",
+              "stat_key": "inc_as",
+              "value": 3.0,
+              "affix_type": "suffix",
+              "roll_quality": 0.5
+            }
+          ],
+          "has_liquid_contempt_fracture": false,
+          "corrupt_implicit": null
+        },
+        {
+          "family": "standard_rare",
+          "socket_nid": "31683",
+          "base_type": "Emerald",
+          "mods": [
+            {
+              "stat_key": "inc_as",
+              "value": 3.0,
+              "affix_type": "suffix",
               "roll_quality": 0.5
             }
           ],
@@ -8615,13 +8630,43 @@
       "6": [
         {
           "family": "standard_rare",
-          "socket_nid": "31683",
-          "base_type": "Sapphire",
+          "socket_nid": "22613",
+          "base_type": "Emerald",
           "mods": [
             {
-              "stat_key": "inc_es",
-              "value": 15.0,
-              "affix_type": "prefix",
+              "stat_key": "inc_as",
+              "value": 3.0,
+              "affix_type": "suffix",
+              "roll_quality": 0.5
+            }
+          ],
+          "has_liquid_contempt_fracture": false,
+          "corrupt_implicit": null
+        },
+        {
+          "family": "standard_rare",
+          "socket_nid": "31683",
+          "base_type": "Emerald",
+          "mods": [
+            {
+              "stat_key": "inc_as",
+              "value": 3.0,
+              "affix_type": "suffix",
+              "roll_quality": 0.5
+            }
+          ],
+          "has_liquid_contempt_fracture": false,
+          "corrupt_implicit": null
+        },
+        {
+          "family": "standard_rare",
+          "socket_nid": "32671",
+          "base_type": "Emerald",
+          "mods": [
+            {
+              "stat_key": "inc_as",
+              "value": 3.0,
+              "affix_type": "suffix",
               "roll_quality": 0.5
             }
           ],
@@ -8634,30 +8679,29 @@
       "1": {
         "stage": 1,
         "level": 16,
-        "score": 114.4538,
-        "boss_dps": 500,
-        "clear_dps": 229,
-        "clear_time_6packs_s": 20.67,
-        "pool": 540,
+        "score": 152.0523,
+        "boss_dps": 1359,
+        "clear_dps": 202,
+        "clear_time_6packs_s": 23.52,
+        "pool": 515,
         "life": 446,
-        "es": 94,
+        "es": 69,
         "evasion": 138,
-        "mana": 136,
+        "mana": 154,
         "sa_cost": 8.0,
-        "mana_rec_s": 30.7,
-        "mana_spend_s": 24.8,
+        "mana_rec_s": 20.3,
+        "mana_spend_s": 17.4,
         "boss_leech_mps": 0.0,
         "clear_leech_mps": 0.0,
-        "boss_flask_uses": 6,
+        "boss_flask_uses": 7,
         "oom_events": 0,
         "boss_oom_events": 0,
         "clear_oom_events": 0,
-        "sustain_ratio": 1.238,
+        "sustain_ratio": 1.164,
         "sustain_ok": true,
         "paid_casts": {
-          "shroud": 3,
-          "whispers": 5,
-          "shadow_assault": 61,
+          "shroud": 7,
+          "shadow_assault": 122,
           "shroud_clear": 6,
           "shadow_assault_clear": 6
         },
@@ -8671,31 +8715,38 @@
           "Cold Attunement",
           "Elemental Armament I"
         ],
-        "dagger_base": "Simple Dagger",
+        "dagger_base": "Skinning Knife",
         "weapon_style": "phys",
-        "amulet_base": "Lunar Amulet",
+        "amulet_base": "Lapis Amulet",
         "accessory_profile": "flat_ele_dmg",
-        "herald_mode": "ice",
+        "herald_mode": "ash",
         "use_wind_dancer": false,
         "use_ghost_dance": false,
         "clarity_tier": 0,
-        "has_whispers": true,
+        "has_whispers": false,
         "has_eclipse": false,
         "jewel_mod": "none",
         "jewel_mod_stat": null,
         "assumptions_and_proxies": {
-          "boss_window_s": 25.0,
+          "boss_window_s": 60.0,
+          "boss_sustain_policy": "60.0s finite-flask (7 uses) boss sustain qualification + 6-pack clear (0 OOM); 25.0s burst retained as boss_dps_25s diagnostic",
+          "boss_start_state": "empty_start (0 Darkness, 0 Glory, 0 Unbound Fury); prebuilt_100_glory_boss_dps retained separately",
           "boss_flask_finite_uses": 7,
           "boss_flask_base": "Grand Mana Flask",
           "boss_mon_ele_res": 0.1,
+          "whispers_use_time_s": 0.741,
+          "eclipse_cast_time_s": 0.694,
+          "shroud_cast_time_boss_s": 0.63,
           "clear_packs": 6,
           "clear_pack_size": 5,
           "clear_pack_spacing_m": 14.0,
           "clear_mon_life": 158,
           "clear_flask_refills_on_kill": true,
           "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
-          "shade_dash_rate_proxy": "exact Final-Strike event trigger per active shade (1/3 normal combo, 2/4 with Crescendo I/II)"
+          "shade_dash_rule": "Priority-1 exact: every Final Strike spawns a Shade (6.0s dur, paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
         },
+        "boss_dps_25s": 1363,
+        "prebuilt_100_glory_boss_dps": null,
         "travel_map": {
           "2408": "dex",
           "3463": "int",
@@ -8704,19 +8755,19 @@
           "11604": "str",
           "12253": "dex",
           "14658": "int",
-          "16387": "dex",
+          "16387": "int",
           "16705": "dex",
-          "17088": "int",
-          "17248": "str",
+          "17088": "str",
+          "17248": "dex",
           "24165": "int",
           "24647": "int",
           "24958": "int",
           "26598": "int",
           "32183": "dex",
           "33463": "int",
-          "35696": "dex",
-          "41017": "str",
-          "41877": "int",
+          "35696": "int",
+          "41017": "int",
+          "41877": "dex",
           "42379": "str",
           "49996": "dex",
           "53960": "dex",
@@ -8728,30 +8779,29 @@
       "2": {
         "stage": 2,
         "level": 28,
-        "score": 102.7429,
-        "boss_dps": 1186,
-        "clear_dps": 754,
-        "clear_time_6packs_s": 20.3,
-        "pool": 832,
-        "life": 678,
-        "es": 154,
-        "evasion": 378,
-        "mana": 206,
-        "sa_cost": 12.0,
-        "mana_rec_s": 38.4,
-        "mana_spend_s": 36.3,
+        "score": 136.4381,
+        "boss_dps": 3430,
+        "clear_dps": 685,
+        "clear_time_6packs_s": 22.34,
+        "pool": 831,
+        "life": 666,
+        "es": 165,
+        "evasion": 417,
+        "mana": 204,
+        "sa_cost": 9.0,
+        "mana_rec_s": 30.1,
+        "mana_spend_s": 22.8,
         "boss_leech_mps": 0.0,
         "clear_leech_mps": 0.0,
-        "boss_flask_uses": 4,
+        "boss_flask_uses": 7,
         "oom_events": 0,
         "boss_oom_events": 0,
         "clear_oom_events": 0,
-        "sustain_ratio": 1.059,
+        "sustain_ratio": 1.32,
         "sustain_ok": true,
         "paid_casts": {
-          "shroud": 3,
-          "whispers": 4,
-          "shadow_assault": 64,
+          "shroud": 7,
+          "shadow_assault": 144,
           "shroud_clear": 6,
           "shadow_assault_clear": 6
         },
@@ -8761,40 +8811,47 @@
           "avail": 30
         },
         "asc_nodes": [
-          "7621",
           "9994",
-          "17268"
+          "23587",
+          "25434"
         ],
         "sa_supports": [
           "Cold Attunement",
-          "Rapid Attacks I",
+          "Efficiency I",
           "Elemental Armament II"
         ],
-        "dagger_base": "Engraved Knife",
+        "dagger_base": "Moon Dagger",
         "weapon_style": "phys",
-        "amulet_base": "Stellar Amulet",
+        "amulet_base": "Lunar Amulet",
         "accessory_profile": "flat_ele_dmg",
-        "herald_mode": "ice",
-        "use_wind_dancer": false,
+        "herald_mode": "none",
+        "use_wind_dancer": true,
         "use_ghost_dance": false,
         "clarity_tier": 0,
-        "has_whispers": true,
+        "has_whispers": false,
         "has_eclipse": false,
         "jewel_mod": "none",
         "jewel_mod_stat": null,
         "assumptions_and_proxies": {
-          "boss_window_s": 25.0,
+          "boss_window_s": 60.0,
+          "boss_sustain_policy": "60.0s finite-flask (7 uses) boss sustain qualification + 6-pack clear (0 OOM); 25.0s burst retained as boss_dps_25s diagnostic",
+          "boss_start_state": "empty_start (0 Darkness, 0 Glory, 0 Unbound Fury); prebuilt_100_glory_boss_dps retained separately",
           "boss_flask_finite_uses": 7,
           "boss_flask_base": "Giant Mana Flask",
           "boss_mon_ele_res": 0.15,
+          "whispers_use_time_s": 0.69,
+          "eclipse_cast_time_s": 0.647,
+          "shroud_cast_time_boss_s": 0.539,
           "clear_packs": 6,
           "clear_pack_size": 5,
           "clear_pack_spacing_m": 14.0,
           "clear_mon_life": 510,
           "clear_flask_refills_on_kill": true,
           "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
-          "shade_dash_rate_proxy": "exact Final-Strike event trigger per active shade (1/3 normal combo, 2/4 with Crescendo I/II)"
+          "shade_dash_rule": "Priority-1 exact: every Final Strike spawns a Shade (6.0s dur, paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
         },
+        "boss_dps_25s": 3418,
+        "prebuilt_100_glory_boss_dps": null,
         "travel_map": {
           "2408": "dex",
           "3463": "int",
@@ -8803,19 +8860,19 @@
           "11604": "str",
           "12253": "dex",
           "14658": "int",
-          "16387": "dex",
+          "16387": "int",
           "16705": "dex",
-          "17088": "int",
-          "17248": "str",
+          "17088": "str",
+          "17248": "dex",
           "24165": "int",
           "24647": "int",
           "24958": "int",
           "26598": "int",
           "32183": "dex",
           "33463": "int",
-          "35696": "dex",
-          "41017": "str",
-          "41877": "int",
+          "35696": "int",
+          "41017": "int",
+          "41877": "dex",
           "42379": "str",
           "49996": "dex",
           "53960": "dex",
@@ -8827,32 +8884,31 @@
       "3": {
         "stage": 3,
         "level": 44,
-        "score": 78.5487,
-        "boss_dps": 2668,
-        "clear_dps": 2109,
-        "clear_time_6packs_s": 24.25,
-        "pool": 1339,
+        "score": 100.7745,
+        "boss_dps": 8341,
+        "clear_dps": 2349,
+        "clear_time_6packs_s": 21.77,
+        "pool": 1295,
         "life": 942,
-        "es": 397,
-        "evasion": 1309,
+        "es": 353,
+        "evasion": 1163,
         "mana": 288,
-        "sa_cost": 20.0,
-        "mana_rec_s": 68.7,
-        "mana_spend_s": 64.1,
+        "sa_cost": 12.0,
+        "mana_rec_s": 40.0,
+        "mana_spend_s": 31.0,
         "boss_leech_mps": 0.0,
         "clear_leech_mps": 0.0,
-        "boss_flask_uses": 7,
+        "boss_flask_uses": 6,
         "oom_events": 0,
         "boss_oom_events": 0,
         "clear_oom_events": 0,
-        "sustain_ratio": 1.072,
+        "sustain_ratio": 1.291,
         "sustain_ok": true,
         "paid_casts": {
-          "shroud": 3,
-          "whispers": 5,
-          "shadow_assault": 70,
+          "shroud": 7,
+          "shadow_assault": 149,
           "shroud_clear": 6,
-          "shadow_assault_clear": 24
+          "shadow_assault_clear": 6
         },
         "failed_casts": {},
         "spirit": {
@@ -8860,40 +8916,47 @@
           "avail": 60
         },
         "asc_nodes": [
-          "7621",
           "9994",
-          "17268"
+          "23587",
+          "25434"
         ],
         "sa_supports": [
-          "Close Combat I",
-          "Elemental Focus",
-          "Elemental Armament II"
+          "Chaos Attunement",
+          "Efficiency I",
+          "Cold Attunement"
         ],
-        "dagger_base": "Obsidian Dagger",
-        "weapon_style": "ele",
+        "dagger_base": "Bloodletting Dagger",
+        "weapon_style": "phys",
         "amulet_base": "Lunar Amulet",
         "accessory_profile": "flat_ele_dmg",
         "herald_mode": "ash",
         "use_wind_dancer": true,
         "use_ghost_dance": false,
         "clarity_tier": 0,
-        "has_whispers": true,
+        "has_whispers": false,
         "has_eclipse": false,
         "jewel_mod": "none",
         "jewel_mod_stat": null,
         "assumptions_and_proxies": {
-          "boss_window_s": 25.0,
+          "boss_window_s": 60.0,
+          "boss_sustain_policy": "60.0s finite-flask (7 uses) boss sustain qualification + 6-pack clear (0 OOM); 25.0s burst retained as boss_dps_25s diagnostic",
+          "boss_start_state": "empty_start (0 Darkness, 0 Glory, 0 Unbound Fury); prebuilt_100_glory_boss_dps retained separately",
           "boss_flask_finite_uses": 7,
           "boss_flask_base": "Gargantuan Mana Flask",
           "boss_mon_ele_res": 0.2,
+          "whispers_use_time_s": 0.69,
+          "eclipse_cast_time_s": 0.647,
+          "shroud_cast_time_boss_s": 0.52,
           "clear_packs": 6,
           "clear_pack_size": 5,
           "clear_pack_spacing_m": 14.0,
           "clear_mon_life": 1705,
           "clear_flask_refills_on_kill": true,
           "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
-          "shade_dash_rate_proxy": "exact Final-Strike event trigger per active shade (1/3 normal combo, 2/4 with Crescendo I/II)"
+          "shade_dash_rule": "Priority-1 exact: every Final Strike spawns a Shade (6.0s dur, paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
         },
+        "boss_dps_25s": 8303,
+        "prebuilt_100_glory_boss_dps": null,
         "travel_map": {
           "2408": "dex",
           "3463": "int",
@@ -8902,19 +8965,19 @@
           "11604": "str",
           "12253": "dex",
           "14658": "int",
-          "16387": "dex",
+          "16387": "int",
           "16705": "dex",
-          "17088": "int",
-          "17248": "str",
+          "17088": "str",
+          "17248": "dex",
           "24165": "int",
           "24647": "int",
           "24958": "int",
           "26598": "int",
           "32183": "dex",
           "33463": "int",
-          "35696": "dex",
-          "41017": "str",
-          "41877": "int",
+          "35696": "int",
+          "41017": "int",
+          "41877": "dex",
           "42379": "str",
           "49996": "dex",
           "53960": "dex",
@@ -8926,80 +8989,85 @@
       "4": {
         "stage": 4,
         "level": 54,
-        "score": 77.1945,
-        "boss_dps": 8401,
-        "clear_dps": 4503,
-        "clear_time_6packs_s": 22.03,
-        "pool": 1715,
-        "life": 1153,
-        "es": 562,
-        "evasion": 2274,
+        "score": 98.3858,
+        "boss_dps": 22339,
+        "clear_dps": 4858,
+        "clear_time_6packs_s": 20.42,
+        "pool": 1811,
+        "life": 1163,
+        "es": 648,
+        "evasion": 2342,
         "mana": 348,
-        "sa_cost": 29.0,
-        "mana_rec_s": 98.3,
-        "mana_spend_s": 100.0,
+        "sa_cost": 12.0,
+        "mana_rec_s": 51.3,
+        "mana_spend_s": 39.7,
         "boss_leech_mps": 0.0,
         "clear_leech_mps": 0.0,
-        "boss_flask_uses": 6,
+        "boss_flask_uses": 5,
         "oom_events": 0,
         "boss_oom_events": 0,
         "clear_oom_events": 0,
-        "sustain_ratio": 0.983,
+        "sustain_ratio": 1.292,
         "sustain_ok": true,
         "paid_casts": {
-          "shroud": 3,
-          "whispers": 6,
-          "eclipse": 1,
-          "shadow_assault": 77,
+          "shroud": 5,
+          "shadow_assault": 194,
           "shroud_clear": 6,
-          "shadow_assault_clear": 18
+          "shadow_assault_clear": 6
         },
         "failed_casts": {},
         "spirit": {
-          "used": 50,
+          "used": 60,
           "avail": 60
         },
         "asc_nodes": [
           "7621",
           "9994",
           "17268",
-          "44357",
-          "63713"
+          "23587",
+          "25434"
         ],
         "sa_supports": [
-          "Crescendo II",
-          "Elemental Focus",
-          "Close Combat I",
-          "Elemental Armament II"
+          "Chaos Attunement",
+          "Efficiency II",
+          "Execute II",
+          "Overabundance II"
         ],
         "dagger_base": "Parrying Dagger",
-        "weapon_style": "ele",
-        "amulet_base": "Jade Amulet",
+        "weapon_style": "phys",
+        "amulet_base": "Lunar Amulet",
         "accessory_profile": "flat_ele_dmg",
-        "herald_mode": "none",
+        "herald_mode": "ice",
         "use_wind_dancer": true,
         "use_ghost_dance": false,
-        "clarity_tier": 2,
-        "has_whispers": true,
+        "clarity_tier": 0,
+        "has_whispers": false,
         "has_eclipse": true,
-        "jewel_mod": "Sapphire:inc_ele",
+        "jewel_mod": "Emerald:inc_as",
         "jewel_mod_stat": [
-          "inc_ele",
-          10.0
+          "attack_speed",
+          4.0
         ],
         "assumptions_and_proxies": {
-          "boss_window_s": 25.0,
+          "boss_window_s": 60.0,
+          "boss_sustain_policy": "60.0s finite-flask (7 uses) boss sustain qualification + 6-pack clear (0 OOM); 25.0s burst retained as boss_dps_25s diagnostic",
+          "boss_start_state": "empty_start (0 Darkness, 0 Glory, 0 Unbound Fury); prebuilt_100_glory_boss_dps retained separately",
           "boss_flask_finite_uses": 7,
           "boss_flask_base": "Transcendent Mana Flask",
           "boss_mon_ele_res": 0.25,
+          "whispers_use_time_s": 0.69,
+          "eclipse_cast_time_s": 0.647,
+          "shroud_cast_time_boss_s": 0.412,
           "clear_packs": 6,
           "clear_pack_size": 5,
           "clear_pack_spacing_m": 14.0,
           "clear_mon_life": 3307,
           "clear_flask_refills_on_kill": true,
           "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
-          "shade_dash_rate_proxy": "exact Final-Strike event trigger per active shade (1/3 normal combo, 2/4 with Crescendo I/II)"
+          "shade_dash_rule": "Priority-1 exact: every Final Strike spawns a Shade (6.0s dur, paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
         },
+        "boss_dps_25s": 22082,
+        "prebuilt_100_glory_boss_dps": 23603,
         "travel_map": {
           "2408": "dex",
           "3463": "int",
@@ -9008,19 +9076,19 @@
           "11604": "str",
           "12253": "dex",
           "14658": "int",
-          "16387": "dex",
+          "16387": "int",
           "16705": "dex",
-          "17088": "int",
-          "17248": "str",
+          "17088": "str",
+          "17248": "dex",
           "24165": "int",
           "24647": "int",
           "24958": "int",
           "26598": "int",
           "32183": "dex",
           "33463": "int",
-          "35696": "dex",
-          "41017": "str",
-          "41877": "int",
+          "35696": "int",
+          "41017": "int",
+          "41877": "dex",
           "42379": "str",
           "49996": "dex",
           "53960": "dex",
@@ -9032,33 +9100,31 @@
       "5": {
         "stage": 5,
         "level": 60,
-        "score": 75.562,
-        "boss_dps": 11027,
-        "clear_dps": 6341,
-        "clear_time_6packs_s": 22.87,
-        "pool": 2287,
-        "life": 1382,
-        "es": 905,
-        "evasion": 3302,
-        "mana": 392,
-        "sa_cost": 32.0,
-        "mana_rec_s": 107.2,
-        "mana_spend_s": 107.3,
+        "score": 89.4966,
+        "boss_dps": 30436,
+        "clear_dps": 7073,
+        "clear_time_6packs_s": 20.5,
+        "pool": 2136,
+        "life": 1371,
+        "es": 765,
+        "evasion": 2924,
+        "mana": 402,
+        "sa_cost": 13.0,
+        "mana_rec_s": 54.3,
+        "mana_spend_s": 45.3,
         "boss_leech_mps": 0.0,
         "clear_leech_mps": 0.0,
-        "boss_flask_uses": 6,
+        "boss_flask_uses": 5,
         "oom_events": 0,
         "boss_oom_events": 0,
         "clear_oom_events": 0,
-        "sustain_ratio": 0.999,
+        "sustain_ratio": 1.198,
         "sustain_ok": true,
         "paid_casts": {
-          "shroud": 3,
-          "whispers": 6,
-          "eclipse": 1,
-          "shadow_assault": 75,
+          "shroud": 5,
+          "shadow_assault": 205,
           "shroud_clear": 6,
-          "shadow_assault_clear": 24
+          "shadow_assault_clear": 7
         },
         "failed_casts": {},
         "spirit": {
@@ -9069,43 +9135,50 @@
           "7621",
           "9994",
           "17268",
-          "44357",
-          "63713"
+          "23587",
+          "25434"
         ],
         "sa_supports": [
-          "Close Combat II",
-          "Crescendo II",
-          "Elemental Focus",
-          "Elemental Armament II"
+          "Efficiency II",
+          "Execute II",
+          "Chaos Attunement",
+          "Overabundance II"
         ],
-        "dagger_base": "Charged Dirk",
-        "weapon_style": "ele",
+        "dagger_base": "Parrying Dagger",
+        "weapon_style": "phys",
         "amulet_base": "Lunar Amulet",
         "accessory_profile": "flat_ele_dmg",
-        "herald_mode": "ash",
+        "herald_mode": "ice",
         "use_wind_dancer": true,
         "use_ghost_dance": true,
         "clarity_tier": 0,
-        "has_whispers": true,
+        "has_whispers": false,
         "has_eclipse": true,
-        "jewel_mod": "Sapphire:inc_es",
+        "jewel_mod": "Emerald:inc_as",
         "jewel_mod_stat": [
-          "es_pct",
-          15.0
+          "attack_speed",
+          4.0
         ],
         "assumptions_and_proxies": {
-          "boss_window_s": 25.0,
+          "boss_window_s": 60.0,
+          "boss_sustain_policy": "60.0s finite-flask (7 uses) boss sustain qualification + 6-pack clear (0 OOM); 25.0s burst retained as boss_dps_25s diagnostic",
+          "boss_start_state": "empty_start (0 Darkness, 0 Glory, 0 Unbound Fury); prebuilt_100_glory_boss_dps retained separately",
           "boss_flask_finite_uses": 7,
           "boss_flask_base": "Ultimate Mana Flask",
           "boss_mon_ele_res": 0.3,
+          "whispers_use_time_s": 0.69,
+          "eclipse_cast_time_s": 0.647,
+          "shroud_cast_time_boss_s": 0.391,
           "clear_packs": 6,
           "clear_pack_size": 5,
           "clear_pack_spacing_m": 14.0,
           "clear_mon_life": 4834,
           "clear_flask_refills_on_kill": true,
           "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
-          "shade_dash_rate_proxy": "exact Final-Strike event trigger per active shade (1/3 normal combo, 2/4 with Crescendo I/II)"
+          "shade_dash_rule": "Priority-1 exact: every Final Strike spawns a Shade (6.0s dur, paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
         },
+        "boss_dps_25s": 30338,
+        "prebuilt_100_glory_boss_dps": 31909,
         "travel_map": {
           "2408": "dex",
           "3463": "int",
@@ -9114,19 +9187,19 @@
           "11604": "str",
           "12253": "dex",
           "14658": "int",
-          "16387": "dex",
+          "16387": "int",
           "16705": "dex",
-          "17088": "int",
-          "17248": "str",
+          "17088": "str",
+          "17248": "dex",
           "24165": "int",
           "24647": "int",
           "24958": "int",
           "26598": "int",
           "32183": "dex",
           "33463": "int",
-          "35696": "dex",
-          "41017": "str",
-          "41877": "int",
+          "35696": "int",
+          "41017": "int",
+          "41877": "dex",
           "42379": "str",
           "49996": "dex",
           "53960": "dex",
@@ -9138,82 +9211,87 @@
       "6": {
         "stage": 6,
         "level": 65,
-        "score": 71.0016,
-        "boss_dps": 13363,
-        "clear_dps": 8627,
-        "clear_time_6packs_s": 22.8,
-        "pool": 2494,
-        "life": 1514,
-        "es": 980,
-        "evasion": 4012,
-        "mana": 440,
-        "sa_cost": 33.0,
-        "mana_rec_s": 123.4,
-        "mana_spend_s": 126.8,
+        "score": 88.2106,
+        "boss_dps": 47543,
+        "clear_dps": 10013,
+        "clear_time_6packs_s": 19.64,
+        "pool": 2477,
+        "life": 1504,
+        "es": 973,
+        "evasion": 3829,
+        "mana": 422,
+        "sa_cost": 17.0,
+        "mana_rec_s": 75.8,
+        "mana_spend_s": 68.2,
         "boss_leech_mps": 0.0,
         "clear_leech_mps": 0.0,
         "boss_flask_uses": 7,
         "oom_events": 0,
         "boss_oom_events": 0,
         "clear_oom_events": 0,
-        "sustain_ratio": 0.973,
+        "sustain_ratio": 1.112,
         "sustain_ok": true,
         "paid_casts": {
-          "shroud": 3,
-          "whispers": 6,
-          "eclipse": 1,
-          "shadow_assault": 88,
+          "shroud": 5,
+          "shadow_assault": 238,
           "shroud_clear": 6,
-          "shadow_assault_clear": 24
+          "shadow_assault_clear": 7
         },
         "failed_casts": {},
         "spirit": {
           "used": 90,
-          "avail": 134
+          "avail": 100
         },
         "asc_nodes": [
           "7621",
-          "8143",
           "9994",
           "17268",
-          "23415",
+          "23587",
+          "25434",
           "44357",
           "63713"
         ],
         "sa_supports": [
-          "Close Combat II",
-          "Crescendo II",
+          "Rapid Attacks II",
           "Execute II",
-          "Elemental Armament II"
+          "Chaos Attunement",
+          "Overabundance II"
         ],
         "dagger_base": "Parrying Dagger",
         "weapon_style": "phys",
-        "amulet_base": "Lapis Amulet",
+        "amulet_base": "Lunar Amulet",
         "accessory_profile": "flat_ele_dmg",
         "herald_mode": "ice",
         "use_wind_dancer": true,
         "use_ghost_dance": true,
         "clarity_tier": 0,
-        "has_whispers": true,
+        "has_whispers": false,
         "has_eclipse": true,
-        "jewel_mod": "Sapphire:inc_es",
+        "jewel_mod": "Emerald:inc_as",
         "jewel_mod_stat": [
-          "es_pct",
-          15.0
+          "attack_speed",
+          4.0
         ],
         "assumptions_and_proxies": {
-          "boss_window_s": 25.0,
+          "boss_window_s": 60.0,
+          "boss_sustain_policy": "60.0s finite-flask (7 uses) boss sustain qualification + 6-pack clear (0 OOM); 25.0s burst retained as boss_dps_25s diagnostic",
+          "boss_start_state": "empty_start (0 Darkness, 0 Glory, 0 Unbound Fury); prebuilt_100_glory_boss_dps retained separately",
           "boss_flask_finite_uses": 7,
           "boss_flask_base": "Ultimate Mana Flask",
           "boss_mon_ele_res": 0.35,
+          "whispers_use_time_s": 0.69,
+          "eclipse_cast_time_s": 0.647,
+          "shroud_cast_time_boss_s": 0.381,
           "clear_packs": 6,
           "clear_pack_size": 5,
           "clear_pack_spacing_m": 14.0,
           "clear_mon_life": 6555,
           "clear_flask_refills_on_kill": true,
           "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
-          "shade_dash_rate_proxy": "exact Final-Strike event trigger per active shade (1/3 normal combo, 2/4 with Crescendo I/II)"
+          "shade_dash_rule": "Priority-1 exact: every Final Strike spawns a Shade (6.0s dur, paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
         },
+        "boss_dps_25s": 47218,
+        "prebuilt_100_glory_boss_dps": 50555,
         "travel_map": {
           "2408": "dex",
           "3463": "int",
@@ -9222,19 +9300,19 @@
           "11604": "str",
           "12253": "dex",
           "14658": "int",
-          "16387": "dex",
+          "16387": "int",
           "16705": "dex",
-          "17088": "int",
-          "17248": "str",
+          "17088": "str",
+          "17248": "dex",
           "24165": "int",
           "24647": "int",
           "24958": "int",
           "26598": "int",
           "32183": "dex",
           "33463": "int",
-          "35696": "dex",
-          "41017": "str",
-          "41877": "int",
+          "35696": "int",
+          "41017": "int",
+          "41877": "dex",
           "42379": "str",
           "49996": "dex",
           "53960": "dex",
@@ -9304,12 +9382,12 @@
       "jewels": 3,
       "attrs": {
         "str": 46,
-        "dex": 80,
-        "int": 138,
+        "dex": 85,
+        "int": 133,
         "split": [
           0,
-          7,
-          19
+          8,
+          18
         ],
         "n_attr": 26,
         "req_s": 45,
@@ -9588,7 +9666,7 @@
         "move_speed_pct": 26.1
       },
       "sustain": {
-        "mana": 1043,
+        "mana": 1032,
         "cost_div": 1.51,
         "tot_mreg_pct": 286.0,
         "has_celestial_concoction": false,
@@ -9609,10 +9687,10 @@
         "clear_oom_events": 0,
         "mana_cost_ecl": 90.6,
         "mana_cost_norm": 93.0,
-        "rec_ecl": 161.0,
-        "rec_norm": 161.0,
-        "min_mana_pct": 93.5,
-        "clear_min_mana_pct": 93.5,
+        "rec_ecl": 159.3,
+        "rec_norm": 159.3,
+        "min_mana_pct": 93.4,
+        "clear_min_mana_pct": 93.4,
         "clear_sustain_ok": true,
         "sustain_ok": true,
         "lav75_stress_ok": true,
@@ -10049,22 +10127,22 @@
         "11604": "int",
         "12253": "dex",
         "14658": "int",
-        "16387": "dex",
+        "16387": "int",
         "16705": "dex",
         "17088": "int",
-        "17248": "int",
+        "17248": "dex",
         "24165": "int",
         "24647": "int",
         "24958": "int",
         "26598": "int",
         "32183": "dex",
         "33463": "int",
-        "35696": "dex",
+        "35696": "int",
         "41017": "int",
-        "41877": "int",
+        "41877": "dex",
         "42379": "int",
         "49996": "dex",
-        "53960": "int",
+        "53960": "dex",
         "55342": "int",
         "56045": "int",
         "61196": "int"
@@ -10082,8 +10160,8 @@
         "weapon_swaps": 0,
         "gem_swaps": 0,
         "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Shadow Assault (Ambush Final Strike + Shade Dash echoes)",
-        "boss_opener": "Whispers of the Damned -> Eclipse + Unbound Avatar -> Shadow Assault spam",
-        "boss_recurring": "Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory",
+        "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse (pop Unbound Avatar once Fury is charged) -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+        "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
         "automatic_triggers": [
           "Herald of Ice (on pack kill)"
         ],
@@ -10093,7 +10171,8 @@
           "Ghost Dance",
           "Elemental Conflux"
         ]
-      }
+      },
+      "jewel_cost_div": 1.05
     },
     "mid": {
       "score": 426.4146,
@@ -10923,19 +11002,19 @@
         "11604": "int",
         "12253": "dex",
         "14658": "int",
-        "16387": "dex",
+        "16387": "int",
         "16705": "dex",
         "17088": "int",
-        "17248": "int",
+        "17248": "dex",
         "24165": "int",
         "24647": "int",
         "24958": "int",
         "26598": "int",
         "32183": "dex",
         "33463": "int",
-        "35696": "dex",
+        "35696": "int",
         "41017": "int",
-        "41877": "int",
+        "41877": "dex",
         "42379": "int",
         "49996": "dex",
         "53960": "int",
@@ -10958,8 +11037,8 @@
         "weapon_swaps": 0,
         "gem_swaps": 0,
         "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Shadow Assault (Ambush Final Strike + Shade Dash echoes)",
-        "boss_opener": "Whispers of the Damned -> Eclipse + Unbound Avatar -> Shadow Assault spam",
-        "boss_recurring": "Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory",
+        "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse (pop Unbound Avatar once Fury is charged) -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+        "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
         "automatic_triggers": [],
         "persistent_reservations": [
           "Grim Bargain",
@@ -11325,9 +11404,9 @@
       "rotation_summary": {
         "weapon_swaps": 0,
         "gem_swaps": 0,
-        "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
-        "boss_opener": "Whispers of the Damned -> Eclipse + Unbound Avatar -> Shadow Assault spam",
-        "boss_recurring": "Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory",
+        "mapping_loop": "Shroud (Stealth + Conceal Darkness; finish >=2m of BoN dash travel from pack for Momentum) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
+        "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse (pop Unbound Avatar once Fury is charged) -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+        "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
         "automatic_triggers": [
           "Grasp of Darkness (on Blade of Night hit/kill/Freeze)",
           "Herald of Ice (on pack kill)"
@@ -11895,7 +11974,7 @@
       "use_cloak": null,
       "ee_support_profile": "ee_focus_cc2_eff_5link",
       "ee_quality": 0,
-      "jewel_cost_div": 5.48,
+      "jewel_cost_div": 4.61,
       "jewel_budget_tier": "late",
       "sa_supports_override": [
         "Efficiency II",
@@ -11911,17 +11990,17 @@
         "11604": "int",
         "12253": "dex",
         "14658": "int",
-        "16387": "dex",
+        "16387": "int",
         "16705": "dex",
         "17088": "int",
-        "17248": "int",
+        "17248": "dex",
         "24958": "int",
         "26598": "int",
         "32183": "dex",
         "33463": "int",
-        "35696": "dex",
+        "35696": "int",
         "41017": "int",
-        "41877": "int",
+        "41877": "dex",
         "42379": "int",
         "49996": "dex",
         "53960": "int",
@@ -12298,8 +12377,8 @@
         "weapon_swaps": 0,
         "gem_swaps": 0,
         "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
-        "boss_opener": "Whispers of the Damned -> Eclipse + Unbound Avatar -> Shadow Assault spam",
-        "boss_recurring": "Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory",
+        "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse (pop Unbound Avatar once Fury is charged) -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+        "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
         "automatic_triggers": [
           "Grasp of Darkness (on Blade of Night hit/kill/Freeze)",
           "Herald of Ice (on pack kill)"
@@ -12920,16 +12999,16 @@
         "11604": "int",
         "12253": "dex",
         "14658": "int",
-        "16387": "dex",
+        "16387": "int",
         "16705": "dex",
         "17088": "int",
-        "17248": "int",
+        "17248": "dex",
         "24958": "int",
         "26598": "int",
         "31765": "int",
         "33463": "int",
         "41017": "int",
-        "41877": "int",
+        "41877": "dex",
         "42379": "int",
         "53960": "int",
         "55342": "int",
@@ -12938,7 +13017,7 @@
         "61196": "int",
         "722": "dex",
         "3463": "dex",
-        "4328": "dex",
+        "4328": "int",
         "14262": "int",
         "14267": "int",
         "15671": "int",
@@ -16138,13 +16217,13 @@
               "move_speed_pct": 26.1,
               "moving_boss_miss_risk": "low (full/expanded coverage)",
               "exact_suffix_ok": false,
-              "exact_suffix_oom": 31,
+              "exact_suffix_oom": 95,
               "adapted_suffix": "mana_leech_gloves",
               "passes_hard_acceptance": false,
-              "score": 221.794,
-              "score_delta": -66.408,
-              "boss_dps": 387446,
-              "clear_dps": 196335,
+              "score": 220.844,
+              "score_delta": -67.358,
+              "boss_dps": 384539,
+              "clear_dps": 194788,
               "pool": 6101,
               "sa_cost": 46.0,
               "oom_events": 0,
@@ -16175,13 +16254,13 @@
               "move_speed_pct": 26.1,
               "moving_boss_miss_risk": "elevated (50% less Area / ~0.71x radius shrinks SA & Shade Dash strips)",
               "exact_suffix_ok": false,
-              "exact_suffix_oom": 31,
+              "exact_suffix_oom": 95,
               "adapted_suffix": "mana_leech_gloves",
               "passes_hard_acceptance": false,
-              "score": 212.385,
-              "score_delta": -75.817,
-              "boss_dps": 385093,
-              "clear_dps": 159529,
+              "score": 211.725,
+              "score_delta": -76.477,
+              "boss_dps": 383263,
+              "clear_dps": 158447,
               "pool": 6101,
               "sa_cost": 46.0,
               "oom_events": 0,
@@ -16212,16 +16291,16 @@
               "move_speed_pct": 26.1,
               "moving_boss_miss_risk": "elevated (50% less Area / ~0.71x radius shrinks SA & Shade Dash strips)",
               "exact_suffix_ok": false,
-              "exact_suffix_oom": 707,
+              "exact_suffix_oom": 733,
               "adapted_suffix": "mana_leech_gloves",
               "passes_hard_acceptance": false,
-              "score": -2669.963,
-              "score_delta": -2958.165,
-              "boss_dps": 358453,
+              "score": -2627.127,
+              "score_delta": -2915.329,
+              "boss_dps": 348641,
               "clear_dps": 172554,
               "pool": 6101,
               "sa_cost": 56.0,
-              "oom_events": 576,
+              "oom_events": 567,
               "sustain_ok": false
             },
             {
@@ -16658,8 +16737,8 @@
                 "weapon_swaps": 0,
                 "gem_swaps": 0,
                 "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Shadow Assault (Ambush Final Strike + Shade Dash echoes)",
-                "boss_opener": "Whispers of the Damned -> Eclipse + Unbound Avatar -> Shadow Assault spam",
-                "boss_recurring": "Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory",
+                "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse (pop Unbound Avatar once Fury is charged) -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
                 "automatic_triggers": [
                   "Herald of Ice (on pack kill)"
                 ],
@@ -16739,8 +16818,8 @@
                 "weapon_swaps": 0,
                 "gem_swaps": 0,
                 "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
-                "boss_opener": "Whispers of the Damned -> Eclipse + Unbound Avatar -> Shadow Assault spam",
-                "boss_recurring": "Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory",
+                "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse (pop Unbound Avatar once Fury is charged) -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
                 "automatic_triggers": [
                   "Grasp of Darkness (on Blade of Night hit/kill/Freeze)",
                   "Herald of Ice (on pack kill)"
@@ -16821,8 +16900,8 @@
                 "weapon_swaps": 0,
                 "gem_swaps": 0,
                 "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
-                "boss_opener": "Whispers of the Damned -> Eclipse + Unbound Avatar -> Shadow Assault spam",
-                "boss_recurring": "Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory",
+                "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse (pop Unbound Avatar once Fury is charged) -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
                 "automatic_triggers": [
                   "Grasp of Darkness (on Blade of Night hit/kill/Freeze)",
                   "Herald of Ice (on pack kill)"
@@ -16901,8 +16980,8 @@
               "weapon_swaps": 0,
               "gem_swaps": 0,
               "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Shadow Assault (Ambush Final Strike + Shade Dash echoes)",
-              "boss_opener": "Whispers of the Damned -> Eclipse + Unbound Avatar -> Shadow Assault spam",
-              "boss_recurring": "Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory",
+              "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse (pop Unbound Avatar once Fury is charged) -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+              "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
               "automatic_triggers": [
                 "Herald of Ice (on pack kill)"
               ],
@@ -16982,8 +17061,8 @@
               "weapon_swaps": 0,
               "gem_swaps": 0,
               "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
-              "boss_opener": "Whispers of the Damned -> Eclipse + Unbound Avatar -> Shadow Assault spam",
-              "boss_recurring": "Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory",
+              "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse (pop Unbound Avatar once Fury is charged) -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+              "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
               "automatic_triggers": [
                 "Grasp of Darkness (on Blade of Night hit/kill/Freeze)",
                 "Herald of Ice (on pack kill)"
@@ -17064,8 +17143,8 @@
               "weapon_swaps": 0,
               "gem_swaps": 0,
               "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
-              "boss_opener": "Whispers of the Damned -> Eclipse + Unbound Avatar -> Shadow Assault spam",
-              "boss_recurring": "Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory",
+              "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse (pop Unbound Avatar once Fury is charged) -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+              "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
               "automatic_triggers": [
                 "Grasp of Darkness (on Blade of Night hit/kill/Freeze)",
                 "Herald of Ice (on pack kill)"
@@ -19467,8 +19546,8 @@
                 "weapon_swaps": 0,
                 "gem_swaps": 0,
                 "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Shadow Assault (Ambush Final Strike + Shade Dash echoes)",
-                "boss_opener": "Whispers of the Damned -> Eclipse + Unbound Avatar -> Shadow Assault spam",
-                "boss_recurring": "Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory",
+                "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse (pop Unbound Avatar once Fury is charged) -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
                 "automatic_triggers": [],
                 "persistent_reservations": [
                   "Grim Bargain",
@@ -19547,8 +19626,8 @@
                 "weapon_swaps": 0,
                 "gem_swaps": 0,
                 "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
-                "boss_opener": "Whispers of the Damned -> Eclipse + Unbound Avatar -> Shadow Assault spam",
-                "boss_recurring": "Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory",
+                "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse (pop Unbound Avatar once Fury is charged) -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
                 "automatic_triggers": [
                   "Grasp of Darkness (on Blade of Night hit/kill/Freeze)"
                 ],
@@ -19629,8 +19708,8 @@
                 "weapon_swaps": 0,
                 "gem_swaps": 0,
                 "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
-                "boss_opener": "Whispers of the Damned -> Eclipse + Unbound Avatar -> Shadow Assault spam",
-                "boss_recurring": "Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory",
+                "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse (pop Unbound Avatar once Fury is charged) -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
                 "automatic_triggers": [
                   "Grasp of Darkness (on Blade of Night hit/kill/Freeze)"
                 ],
@@ -19707,8 +19786,8 @@
               "weapon_swaps": 0,
               "gem_swaps": 0,
               "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Shadow Assault (Ambush Final Strike + Shade Dash echoes)",
-              "boss_opener": "Whispers of the Damned -> Eclipse + Unbound Avatar -> Shadow Assault spam",
-              "boss_recurring": "Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory",
+              "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse (pop Unbound Avatar once Fury is charged) -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+              "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
               "automatic_triggers": [],
               "persistent_reservations": [
                 "Grim Bargain",
@@ -19788,8 +19867,8 @@
               "weapon_swaps": 0,
               "gem_swaps": 0,
               "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
-              "boss_opener": "Whispers of the Damned -> Eclipse + Unbound Avatar -> Shadow Assault spam",
-              "boss_recurring": "Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory",
+              "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse (pop Unbound Avatar once Fury is charged) -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+              "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
               "automatic_triggers": [
                 "Grasp of Darkness (on Blade of Night hit/kill/Freeze)"
               ],
@@ -22995,8 +23074,8 @@
                 "weapon_swaps": 0,
                 "gem_swaps": 0,
                 "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Shadow Assault (Ambush Final Strike + Shade Dash echoes)",
-                "boss_opener": "Whispers of the Damned -> Eclipse + Unbound Avatar -> Shadow Assault spam",
-                "boss_recurring": "Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory",
+                "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse (pop Unbound Avatar once Fury is charged) -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
                 "automatic_triggers": [
                   "Herald of Ice (on pack kill)"
                 ],
@@ -23080,9 +23159,9 @@
               "rotation_summary": {
                 "weapon_swaps": 0,
                 "gem_swaps": 0,
-                "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
-                "boss_opener": "Whispers of the Damned -> Eclipse + Unbound Avatar -> Shadow Assault spam",
-                "boss_recurring": "Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory",
+                "mapping_loop": "Shroud (Stealth + Conceal Darkness; finish >=2m of BoN dash travel from pack for Momentum) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
+                "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse (pop Unbound Avatar once Fury is charged) -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
                 "automatic_triggers": [
                   "Grasp of Darkness (on Blade of Night hit/kill/Freeze)",
                   "Herald of Ice (on pack kill)"
@@ -23167,9 +23246,9 @@
               "rotation_summary": {
                 "weapon_swaps": 0,
                 "gem_swaps": 0,
-                "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
-                "boss_opener": "Whispers of the Damned -> Eclipse + Unbound Avatar -> Shadow Assault spam",
-                "boss_recurring": "Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory",
+                "mapping_loop": "Shroud (Stealth + Conceal Darkness; finish >=2m of BoN dash travel from pack for Momentum) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
+                "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse (pop Unbound Avatar once Fury is charged) -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
                 "automatic_triggers": [
                   "Grasp of Darkness (on Blade of Night hit/kill/Freeze)",
                   "Herald of Ice (on pack kill)"
@@ -23255,9 +23334,9 @@
             "rotation_summary": {
               "weapon_swaps": 0,
               "gem_swaps": 0,
-              "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
-              "boss_opener": "Whispers of the Damned -> Eclipse + Unbound Avatar -> Shadow Assault spam",
-              "boss_recurring": "Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory",
+              "mapping_loop": "Shroud (Stealth + Conceal Darkness; finish >=2m of BoN dash travel from pack for Momentum) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
+              "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse (pop Unbound Avatar once Fury is charged) -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+              "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
               "automatic_triggers": [
                 "Grasp of Darkness (on Blade of Night hit/kill/Freeze)",
                 "Herald of Ice (on pack kill)"
@@ -23337,8 +23416,8 @@
               "weapon_swaps": 0,
               "gem_swaps": 0,
               "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Shadow Assault (Ambush Final Strike + Shade Dash echoes)",
-              "boss_opener": "Whispers of the Damned -> Eclipse + Unbound Avatar -> Shadow Assault spam",
-              "boss_recurring": "Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory",
+              "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse (pop Unbound Avatar once Fury is charged) -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+              "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
               "automatic_triggers": [
                 "Herald of Ice (on pack kill)"
               ],
@@ -23417,8 +23496,8 @@
               "weapon_swaps": 0,
               "gem_swaps": 0,
               "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Shadow Assault (Ambush Final Strike + Shade Dash echoes)",
-              "boss_opener": "Whispers of the Damned -> Eclipse + Unbound Avatar -> Shadow Assault spam",
-              "boss_recurring": "Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory",
+              "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse (pop Unbound Avatar once Fury is charged) -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+              "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
               "automatic_triggers": [
                 "Herald of Ice (on pack kill)"
               ],
@@ -27543,8 +27622,8 @@
                 "weapon_swaps": 0,
                 "gem_swaps": 0,
                 "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Shadow Assault (Ambush Final Strike + Shade Dash echoes)",
-                "boss_opener": "Whispers of the Damned -> Eclipse + Unbound Avatar -> Shadow Assault spam",
-                "boss_recurring": "Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory",
+                "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse (pop Unbound Avatar once Fury is charged) -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
                 "automatic_triggers": [
                   "Herald of Ice (on pack kill)"
                 ],
@@ -27625,8 +27704,8 @@
                 "weapon_swaps": 0,
                 "gem_swaps": 0,
                 "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
-                "boss_opener": "Whispers of the Damned -> Eclipse + Unbound Avatar -> Shadow Assault spam",
-                "boss_recurring": "Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory",
+                "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse (pop Unbound Avatar once Fury is charged) -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
                 "automatic_triggers": [
                   "Grasp of Darkness (on Blade of Night hit/kill/Freeze)",
                   "Herald of Ice (on pack kill)"
@@ -27708,8 +27787,8 @@
                 "weapon_swaps": 0,
                 "gem_swaps": 0,
                 "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
-                "boss_opener": "Whispers of the Damned -> Eclipse + Unbound Avatar -> Shadow Assault spam",
-                "boss_recurring": "Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory",
+                "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse (pop Unbound Avatar once Fury is charged) -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
                 "automatic_triggers": [
                   "Grasp of Darkness (on Blade of Night hit/kill/Freeze)",
                   "Herald of Ice (on pack kill)"
@@ -27792,8 +27871,8 @@
               "weapon_swaps": 0,
               "gem_swaps": 0,
               "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
-              "boss_opener": "Whispers of the Damned -> Eclipse + Unbound Avatar -> Shadow Assault spam",
-              "boss_recurring": "Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory",
+              "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse (pop Unbound Avatar once Fury is charged) -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+              "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
               "automatic_triggers": [
                 "Grasp of Darkness (on Blade of Night hit/kill/Freeze)",
                 "Herald of Ice (on pack kill)"
@@ -27872,8 +27951,8 @@
               "weapon_swaps": 0,
               "gem_swaps": 0,
               "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Shadow Assault (Ambush Final Strike + Shade Dash echoes)",
-              "boss_opener": "Whispers of the Damned -> Eclipse + Unbound Avatar -> Shadow Assault spam",
-              "boss_recurring": "Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory",
+              "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse (pop Unbound Avatar once Fury is charged) -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+              "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
               "automatic_triggers": [
                 "Herald of Ice (on pack kill)"
               ],
@@ -27951,8 +28030,8 @@
               "weapon_swaps": 0,
               "gem_swaps": 0,
               "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Shadow Assault (Ambush Final Strike + Shade Dash echoes)",
-              "boss_opener": "Whispers of the Damned -> Eclipse + Unbound Avatar -> Shadow Assault spam",
-              "boss_recurring": "Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory",
+              "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse (pop Unbound Avatar once Fury is charged) -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+              "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
               "automatic_triggers": [
                 "Herald of Ice (on pack kill)"
               ],
@@ -28997,10 +29076,2966 @@
           }
         ]
       }
+    },
+    "campaign_evidence": {
+      "act_1": {
+        "winner": {
+          "stage": 1,
+          "level": 16,
+          "score": 152.0523,
+          "boss_dps": 1359,
+          "clear_dps": 202,
+          "clear_time_6packs_s": 23.52,
+          "pool": 515,
+          "life": 446,
+          "es": 69,
+          "evasion": 138,
+          "mana": 154,
+          "sa_cost": 8.0,
+          "mana_rec_s": 20.3,
+          "mana_spend_s": 17.4,
+          "boss_leech_mps": 0.0,
+          "clear_leech_mps": 0.0,
+          "boss_flask_uses": 7,
+          "oom_events": 0,
+          "boss_oom_events": 0,
+          "clear_oom_events": 0,
+          "sustain_ratio": 1.164,
+          "sustain_ok": true,
+          "paid_casts": {
+            "shroud": 7,
+            "shadow_assault": 122,
+            "shroud_clear": 6,
+            "shadow_assault_clear": 6
+          },
+          "failed_casts": {},
+          "spirit": {
+            "used": 30,
+            "avail": 30
+          },
+          "asc_nodes": [],
+          "sa_supports": [
+            "Cold Attunement",
+            "Elemental Armament I"
+          ],
+          "dagger_base": "Skinning Knife",
+          "weapon_style": "phys",
+          "amulet_base": "Lapis Amulet",
+          "accessory_profile": "flat_ele_dmg",
+          "herald_mode": "ash",
+          "use_wind_dancer": false,
+          "use_ghost_dance": false,
+          "clarity_tier": 0,
+          "has_whispers": false,
+          "has_eclipse": false,
+          "jewel_mod": "none",
+          "jewel_mod_stat": null,
+          "assumptions_and_proxies": {
+            "boss_window_s": 60.0,
+            "boss_sustain_policy": "60.0s finite-flask (7 uses) boss sustain qualification + 6-pack clear (0 OOM); 25.0s burst retained as boss_dps_25s diagnostic",
+            "boss_start_state": "empty_start (0 Darkness, 0 Glory, 0 Unbound Fury); prebuilt_100_glory_boss_dps retained separately",
+            "boss_flask_finite_uses": 7,
+            "boss_flask_base": "Grand Mana Flask",
+            "boss_mon_ele_res": 0.1,
+            "whispers_use_time_s": 0.741,
+            "eclipse_cast_time_s": 0.694,
+            "shroud_cast_time_boss_s": 0.63,
+            "clear_packs": 6,
+            "clear_pack_size": 5,
+            "clear_pack_spacing_m": 14.0,
+            "clear_mon_life": 158,
+            "clear_flask_refills_on_kill": true,
+            "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
+            "shade_dash_rule": "Priority-1 exact: every Final Strike spawns a Shade (6.0s dur, paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
+          },
+          "boss_dps_25s": 1363,
+          "prebuilt_100_glory_boss_dps": null,
+          "travel_map": {
+            "2408": "dex",
+            "3463": "int",
+            "4328": "str",
+            "8975": "str",
+            "11604": "str",
+            "12253": "dex",
+            "14658": "int",
+            "16387": "int",
+            "16705": "dex",
+            "17088": "str",
+            "17248": "dex",
+            "24165": "int",
+            "24647": "int",
+            "24958": "int",
+            "26598": "int",
+            "32183": "dex",
+            "33463": "int",
+            "35696": "int",
+            "41017": "int",
+            "41877": "dex",
+            "42379": "str",
+            "49996": "dex",
+            "53960": "dex",
+            "55342": "dex",
+            "56045": "dex",
+            "61196": "dex"
+          }
+        },
+        "counts": {
+          "total_evaluated": 191,
+          "passing_count": 139,
+          "rejected_count": 52,
+          "rejection_reasons": {
+            "oom": 2,
+            "attr_or_spirit_illegal": 50,
+            "zero_flip_travel_shortfall": 0
+          }
+        },
+        "ascendancy_alternatives": [],
+        "gear_alternatives_passing": [
+          {
+            "dagger": "Skinning Knife",
+            "style": "phys",
+            "amulet": "Lunar Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 153.0237,
+            "boss_dps": 1359,
+            "clear_dps": 202,
+            "pool": 540
+          },
+          {
+            "dagger": "Skinning Knife",
+            "style": "phys",
+            "amulet": "Azure Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 152.0523,
+            "boss_dps": 1359,
+            "clear_dps": 202,
+            "pool": 515
+          },
+          {
+            "dagger": "Skinning Knife",
+            "style": "phys",
+            "amulet": "Jade Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 152.0523,
+            "boss_dps": 1359,
+            "clear_dps": 202,
+            "pool": 515
+          },
+          {
+            "dagger": "Skinning Knife",
+            "style": "phys",
+            "amulet": "Lapis Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 152.0523,
+            "boss_dps": 1359,
+            "clear_dps": 202,
+            "pool": 515
+          },
+          {
+            "dagger": "Skinning Knife",
+            "style": "phys",
+            "amulet": "Amber Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 151.9736,
+            "boss_dps": 1359,
+            "clear_dps": 202,
+            "pool": 513
+          },
+          {
+            "dagger": "Simple Dagger",
+            "style": "phys",
+            "amulet": "Lunar Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 149.6292,
+            "boss_dps": 1264,
+            "clear_dps": 205,
+            "pool": 540
+          }
+        ],
+        "gear_alternatives_rejected": [],
+        "spirit_alternatives_passing": [
+          {
+            "herald": "ash",
+            "wd": false,
+            "gd": false,
+            "cl": 0,
+            "whisp": false,
+            "ecl": false,
+            "spirit": "30/30",
+            "score": 153.0237,
+            "boss_dps": 1359,
+            "clear_dps": 202,
+            "pool": 540
+          },
+          {
+            "herald": "none",
+            "wd": true,
+            "gd": false,
+            "cl": 0,
+            "whisp": false,
+            "ecl": false,
+            "spirit": "30/30",
+            "score": 152.5677,
+            "boss_dps": 1359,
+            "clear_dps": 201,
+            "pool": 520
+          },
+          {
+            "herald": "ice",
+            "wd": false,
+            "gd": false,
+            "cl": 0,
+            "whisp": false,
+            "ecl": false,
+            "spirit": "30/30",
+            "score": 152.2923,
+            "boss_dps": 1359,
+            "clear_dps": 202,
+            "pool": 520
+          },
+          {
+            "herald": "none",
+            "wd": false,
+            "gd": true,
+            "cl": 0,
+            "whisp": false,
+            "ecl": false,
+            "spirit": "30/30",
+            "score": 152.2611,
+            "boss_dps": 1359,
+            "clear_dps": 201,
+            "pool": 520
+          },
+          {
+            "herald": "thunder",
+            "wd": false,
+            "gd": false,
+            "cl": 0,
+            "whisp": false,
+            "ecl": false,
+            "spirit": "30/30",
+            "score": 152.2395,
+            "boss_dps": 1359,
+            "clear_dps": 201,
+            "pool": 520
+          },
+          {
+            "herald": "ice",
+            "wd": false,
+            "gd": false,
+            "cl": 0,
+            "whisp": true,
+            "ecl": false,
+            "spirit": "30/30",
+            "score": 146.7822,
+            "boss_dps": 1204,
+            "clear_dps": 202,
+            "pool": 540
+          }
+        ],
+        "support_jewel_alternatives_passing": [
+          {
+            "sa_supports": [
+              "Cold Attunement",
+              "Elemental Armament I"
+            ],
+            "jewel_mod": "none",
+            "status": "passing",
+            "score": 153.0237,
+            "boss_dps": 1359,
+            "clear_dps": 202,
+            "pool": 540
+          },
+          {
+            "sa_supports": [
+              "Cold Attunement",
+              "Rapid Attacks I"
+            ],
+            "jewel_mod": "none",
+            "status": "passing",
+            "score": 151.1713,
+            "boss_dps": 1312,
+            "clear_dps": 202,
+            "pool": 540
+          },
+          {
+            "sa_supports": [
+              "Cold Attunement",
+              "Magnified Area I"
+            ],
+            "jewel_mod": "none",
+            "status": "passing",
+            "score": 147.8524,
+            "boss_dps": 1232,
+            "clear_dps": 201,
+            "pool": 540
+          },
+          {
+            "sa_supports": [
+              "Cold Attunement",
+              "Efficiency I"
+            ],
+            "jewel_mod": "none",
+            "status": "passing",
+            "score": 147.8347,
+            "boss_dps": 1232,
+            "clear_dps": 201,
+            "pool": 540
+          },
+          {
+            "sa_supports": [
+              "Cold Attunement",
+              "Crescendo I"
+            ],
+            "jewel_mod": "none",
+            "status": "passing",
+            "score": 145.0298,
+            "boss_dps": 1165,
+            "clear_dps": 201,
+            "pool": 540
+          },
+          {
+            "sa_supports": [
+              "Elemental Armament I",
+              "Rapid Attacks I"
+            ],
+            "jewel_mod": "none",
+            "status": "passing",
+            "score": 143.8219,
+            "boss_dps": 1137,
+            "clear_dps": 201,
+            "pool": 540
+          }
+        ],
+        "support_jewel_alternatives_rejected": [
+          {
+            "sa_supports": [
+              "Elemental Armament I",
+              "Crescendo I"
+            ],
+            "jewel_mod": "none",
+            "status": "rejected_oom",
+            "oom": 3,
+            "score": 83.83
+          }
+        ],
+        "tree_refinement_swaps": [
+          {
+            "removed": "16387",
+            "removed_name": "Attribute",
+            "added": "42750",
+            "added_name": "Attack Damage",
+            "score_before": 150.4761,
+            "score_after": 153.0237
+          }
+        ],
+        "assumptions_and_proxies": {
+          "boss_window_s": 60.0,
+          "boss_sustain_policy": "60.0s finite-flask (7 uses) boss sustain qualification + 6-pack clear (0 OOM); 25.0s burst retained as boss_dps_25s diagnostic",
+          "boss_start_state": "empty_start (0 Darkness, 0 Glory, 0 Unbound Fury); prebuilt_100_glory_boss_dps retained separately",
+          "boss_flask_finite_uses": 7,
+          "boss_flask_base": "Grand Mana Flask",
+          "boss_mon_ele_res": 0.1,
+          "whispers_use_time_s": 0.741,
+          "eclipse_cast_time_s": 0.694,
+          "shroud_cast_time_boss_s": 0.63,
+          "clear_packs": 6,
+          "clear_pack_size": 5,
+          "clear_pack_spacing_m": 14.0,
+          "clear_mon_life": 158,
+          "clear_flask_refills_on_kill": true,
+          "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
+          "shade_dash_rule": "Priority-1 exact: every Final Strike spawns a Shade (6.0s dur, paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
+        },
+        "limitations": "Strictly 0-respec Acts 1->6 anchored inside Early pathing + meaningful unfinished travel toward Early; self-found EV/ES armour bases fixed per Act while weapon base/style, amulet base, accessory profile, Spirit bar, ascendancy, SA supports, and Act 2-6 1-mod jewels are co-optimized and strictly sustain-gated."
+      },
+      "act_2": {
+        "winner": {
+          "stage": 2,
+          "level": 28,
+          "score": 136.4381,
+          "boss_dps": 3430,
+          "clear_dps": 685,
+          "clear_time_6packs_s": 22.34,
+          "pool": 831,
+          "life": 666,
+          "es": 165,
+          "evasion": 417,
+          "mana": 204,
+          "sa_cost": 9.0,
+          "mana_rec_s": 30.1,
+          "mana_spend_s": 22.8,
+          "boss_leech_mps": 0.0,
+          "clear_leech_mps": 0.0,
+          "boss_flask_uses": 7,
+          "oom_events": 0,
+          "boss_oom_events": 0,
+          "clear_oom_events": 0,
+          "sustain_ratio": 1.32,
+          "sustain_ok": true,
+          "paid_casts": {
+            "shroud": 7,
+            "shadow_assault": 144,
+            "shroud_clear": 6,
+            "shadow_assault_clear": 6
+          },
+          "failed_casts": {},
+          "spirit": {
+            "used": 30,
+            "avail": 30
+          },
+          "asc_nodes": [
+            "9994",
+            "23587",
+            "25434"
+          ],
+          "sa_supports": [
+            "Cold Attunement",
+            "Efficiency I",
+            "Elemental Armament II"
+          ],
+          "dagger_base": "Moon Dagger",
+          "weapon_style": "phys",
+          "amulet_base": "Lunar Amulet",
+          "accessory_profile": "flat_ele_dmg",
+          "herald_mode": "none",
+          "use_wind_dancer": true,
+          "use_ghost_dance": false,
+          "clarity_tier": 0,
+          "has_whispers": false,
+          "has_eclipse": false,
+          "jewel_mod": "none",
+          "jewel_mod_stat": null,
+          "assumptions_and_proxies": {
+            "boss_window_s": 60.0,
+            "boss_sustain_policy": "60.0s finite-flask (7 uses) boss sustain qualification + 6-pack clear (0 OOM); 25.0s burst retained as boss_dps_25s diagnostic",
+            "boss_start_state": "empty_start (0 Darkness, 0 Glory, 0 Unbound Fury); prebuilt_100_glory_boss_dps retained separately",
+            "boss_flask_finite_uses": 7,
+            "boss_flask_base": "Giant Mana Flask",
+            "boss_mon_ele_res": 0.15,
+            "whispers_use_time_s": 0.69,
+            "eclipse_cast_time_s": 0.647,
+            "shroud_cast_time_boss_s": 0.539,
+            "clear_packs": 6,
+            "clear_pack_size": 5,
+            "clear_pack_spacing_m": 14.0,
+            "clear_mon_life": 510,
+            "clear_flask_refills_on_kill": true,
+            "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
+            "shade_dash_rule": "Priority-1 exact: every Final Strike spawns a Shade (6.0s dur, paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
+          },
+          "boss_dps_25s": 3418,
+          "prebuilt_100_glory_boss_dps": null,
+          "travel_map": {
+            "2408": "dex",
+            "3463": "int",
+            "4328": "str",
+            "8975": "str",
+            "11604": "str",
+            "12253": "dex",
+            "14658": "int",
+            "16387": "int",
+            "16705": "dex",
+            "17088": "str",
+            "17248": "dex",
+            "24165": "int",
+            "24647": "int",
+            "24958": "int",
+            "26598": "int",
+            "32183": "dex",
+            "33463": "int",
+            "35696": "int",
+            "41017": "int",
+            "41877": "dex",
+            "42379": "str",
+            "49996": "dex",
+            "53960": "dex",
+            "55342": "dex",
+            "56045": "dex",
+            "61196": "dex"
+          }
+        },
+        "counts": {
+          "total_evaluated": 234,
+          "passing_count": 162,
+          "rejected_count": 72,
+          "rejection_reasons": {
+            "oom": 4,
+            "attr_or_spirit_illegal": 50,
+            "zero_flip_travel_shortfall": 18
+          }
+        },
+        "ascendancy_alternatives": [
+          {
+            "branch": "blizzard",
+            "asc_nodes": [
+              "9994",
+              "23587",
+              "25434"
+            ],
+            "status": "passing",
+            "score": 136.1864,
+            "boss_dps": 3430,
+            "clear_dps": 685,
+            "pool": 821,
+            "sustain_ok": true,
+            "in_early_asc": false
+          },
+          {
+            "branch": "thunder",
+            "asc_nodes": [
+              "7621",
+              "9994",
+              "17268"
+            ],
+            "status": "passing",
+            "score": 133.4668,
+            "boss_dps": 3232,
+            "clear_dps": 683,
+            "pool": 821,
+            "sustain_ok": true,
+            "in_early_asc": true
+          },
+          {
+            "branch": "sunder",
+            "asc_nodes": [
+              "9994",
+              "44357",
+              "63713"
+            ],
+            "status": "passing",
+            "score": 133.0521,
+            "boss_dps": 3204,
+            "clear_dps": 683,
+            "pool": 821,
+            "sustain_ok": true,
+            "in_early_asc": true
+          },
+          {
+            "branch": "meditate",
+            "asc_nodes": [
+              "9994",
+              "12876",
+              "27686"
+            ],
+            "status": "passing",
+            "score": 132.7083,
+            "boss_dps": 3034,
+            "clear_dps": 682,
+            "pool": 821,
+            "sustain_ok": true,
+            "in_early_asc": false
+          },
+          {
+            "branch": "grace",
+            "asc_nodes": [
+              "8143",
+              "9994",
+              "23415"
+            ],
+            "status": "passing",
+            "score": 131.2475,
+            "boss_dps": 3034,
+            "clear_dps": 682,
+            "pool": 839,
+            "sustain_ok": true,
+            "in_early_asc": true
+          }
+        ],
+        "gear_alternatives_passing": [
+          {
+            "dagger": "Moon Dagger",
+            "style": "phys",
+            "amulet": "Lunar Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 136.1864,
+            "boss_dps": 3430,
+            "clear_dps": 685,
+            "pool": 821
+          },
+          {
+            "dagger": "Engraved Knife",
+            "style": "phys",
+            "amulet": "Lunar Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 136.1343,
+            "boss_dps": 3454,
+            "clear_dps": 674,
+            "pool": 821
+          },
+          {
+            "dagger": "Moon Dagger",
+            "style": "phys",
+            "amulet": "Amber Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 135.5248,
+            "boss_dps": 3430,
+            "clear_dps": 685,
+            "pool": 795
+          },
+          {
+            "dagger": "Engraved Knife",
+            "style": "phys",
+            "amulet": "Amber Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 135.4727,
+            "boss_dps": 3454,
+            "clear_dps": 674,
+            "pool": 795
+          },
+          {
+            "dagger": "Moon Dagger",
+            "style": "phys",
+            "amulet": "Stellar Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 135.3706,
+            "boss_dps": 3430,
+            "clear_dps": 685,
+            "pool": 789
+          },
+          {
+            "dagger": "Moon Dagger",
+            "style": "phys",
+            "amulet": "Azure Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 135.3191,
+            "boss_dps": 3430,
+            "clear_dps": 685,
+            "pool": 787
+          }
+        ],
+        "gear_alternatives_rejected": [],
+        "spirit_alternatives_passing": [
+          {
+            "herald": "none",
+            "wd": true,
+            "gd": false,
+            "cl": 0,
+            "whisp": false,
+            "ecl": false,
+            "spirit": "30/30",
+            "score": 136.1864,
+            "boss_dps": 3430,
+            "clear_dps": 685,
+            "pool": 821
+          },
+          {
+            "herald": "ice",
+            "wd": false,
+            "gd": false,
+            "cl": 0,
+            "whisp": false,
+            "ecl": false,
+            "spirit": "30/30",
+            "score": 136.1593,
+            "boss_dps": 3430,
+            "clear_dps": 687,
+            "pool": 831
+          },
+          {
+            "herald": "thunder",
+            "wd": false,
+            "gd": false,
+            "cl": 0,
+            "whisp": false,
+            "ecl": false,
+            "spirit": "30/30",
+            "score": 136.1075,
+            "boss_dps": 3430,
+            "clear_dps": 685,
+            "pool": 831
+          },
+          {
+            "herald": "ash",
+            "wd": false,
+            "gd": false,
+            "cl": 0,
+            "whisp": false,
+            "ecl": false,
+            "spirit": "30/30",
+            "score": 136.1075,
+            "boss_dps": 3430,
+            "clear_dps": 685,
+            "pool": 831
+          },
+          {
+            "herald": "none",
+            "wd": false,
+            "gd": true,
+            "cl": 0,
+            "whisp": false,
+            "ecl": false,
+            "spirit": "30/30",
+            "score": 135.89,
+            "boss_dps": 3430,
+            "clear_dps": 685,
+            "pool": 821
+          },
+          {
+            "herald": "none",
+            "wd": true,
+            "gd": false,
+            "cl": 0,
+            "whisp": true,
+            "ecl": false,
+            "spirit": "30/30",
+            "score": 131.8667,
+            "boss_dps": 3076,
+            "clear_dps": 685,
+            "pool": 841
+          }
+        ],
+        "support_jewel_alternatives_passing": [
+          {
+            "sa_supports": [
+              "Cold Attunement",
+              "Efficiency I",
+              "Elemental Armament II"
+            ],
+            "jewel_mod": "none",
+            "status": "passing",
+            "score": 136.1864,
+            "boss_dps": 3430,
+            "clear_dps": 685,
+            "pool": 821
+          },
+          {
+            "sa_supports": [
+              "Cold Attunement",
+              "Embitter",
+              "Elemental Armament II"
+            ],
+            "jewel_mod": "none",
+            "status": "passing",
+            "score": 135.9331,
+            "boss_dps": 3430,
+            "clear_dps": 685,
+            "pool": 811
+          },
+          {
+            "sa_supports": [
+              "Cold Attunement",
+              "Efficiency I",
+              "Rapid Attacks I"
+            ],
+            "jewel_mod": "none",
+            "status": "passing",
+            "score": 135.4394,
+            "boss_dps": 3393,
+            "clear_dps": 685,
+            "pool": 811
+          },
+          {
+            "sa_supports": [
+              "Cold Attunement",
+              "Crescendo I",
+              "Rapid Attacks I"
+            ],
+            "jewel_mod": "none",
+            "status": "passing",
+            "score": 133.9959,
+            "boss_dps": 3308,
+            "clear_dps": 685,
+            "pool": 801
+          },
+          {
+            "sa_supports": [
+              "Rapid Attacks I",
+              "Efficiency I",
+              "Elemental Armament II"
+            ],
+            "jewel_mod": "none",
+            "status": "passing",
+            "score": 131.5735,
+            "boss_dps": 3097,
+            "clear_dps": 682,
+            "pool": 821
+          },
+          {
+            "sa_supports": [
+              "Cold Attunement",
+              "Efficiency I",
+              "Crescendo I"
+            ],
+            "jewel_mod": "none",
+            "status": "passing",
+            "score": 128.1852,
+            "boss_dps": 2878,
+            "clear_dps": 681,
+            "pool": 811
+          }
+        ],
+        "support_jewel_alternatives_rejected": [
+          {
+            "sa_supports": [
+              "Cold Attunement",
+              "Rapid Attacks I",
+              "Elemental Armament II"
+            ],
+            "jewel_mod": "none",
+            "status": "rejected_oom",
+            "oom": 3,
+            "score": 88.4198
+          },
+          {
+            "sa_supports": [
+              "Cold Attunement",
+              "Crescendo I",
+              "Elemental Armament II"
+            ],
+            "jewel_mod": "none",
+            "status": "rejected_oom",
+            "oom": 6,
+            "score": 66.3382
+          },
+          {
+            "sa_supports": [
+              "Cold Attunement",
+              "Crescendo I",
+              "Magnified Area I"
+            ],
+            "jewel_mod": "none",
+            "status": "rejected_oom",
+            "oom": 9,
+            "score": 48.2053
+          },
+          {
+            "sa_supports": [
+              "Crescendo I",
+              "Rapid Attacks I",
+              "Elemental Armament II"
+            ],
+            "jewel_mod": "none",
+            "status": "rejected_oom",
+            "oom": 16,
+            "score": 19.4824
+          }
+        ],
+        "tree_refinement_swaps": [
+          {
+            "removed": "34168",
+            "removed_name": "Crashing Wave",
+            "added": "13419",
+            "added_name": "Critical Damage",
+            "score_before": 134.3749,
+            "score_after": 135.285
+          },
+          {
+            "removed": "56453",
+            "removed_name": "Killer Instinct",
+            "added": "630",
+            "added_name": "Critical Damage",
+            "score_before": 135.285,
+            "score_after": 136.1864
+          }
+        ],
+        "assumptions_and_proxies": {
+          "boss_window_s": 60.0,
+          "boss_sustain_policy": "60.0s finite-flask (7 uses) boss sustain qualification + 6-pack clear (0 OOM); 25.0s burst retained as boss_dps_25s diagnostic",
+          "boss_start_state": "empty_start (0 Darkness, 0 Glory, 0 Unbound Fury); prebuilt_100_glory_boss_dps retained separately",
+          "boss_flask_finite_uses": 7,
+          "boss_flask_base": "Giant Mana Flask",
+          "boss_mon_ele_res": 0.15,
+          "whispers_use_time_s": 0.69,
+          "eclipse_cast_time_s": 0.647,
+          "shroud_cast_time_boss_s": 0.539,
+          "clear_packs": 6,
+          "clear_pack_size": 5,
+          "clear_pack_spacing_m": 14.0,
+          "clear_mon_life": 510,
+          "clear_flask_refills_on_kill": true,
+          "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
+          "shade_dash_rule": "Priority-1 exact: every Final Strike spawns a Shade (6.0s dur, paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
+        },
+        "limitations": "Strictly 0-respec Acts 1->6 anchored inside Early pathing + meaningful unfinished travel toward Early; self-found EV/ES armour bases fixed per Act while weapon base/style, amulet base, accessory profile, Spirit bar, ascendancy, SA supports, and Act 2-6 1-mod jewels are co-optimized and strictly sustain-gated."
+      },
+      "act_3": {
+        "winner": {
+          "stage": 3,
+          "level": 44,
+          "score": 100.7745,
+          "boss_dps": 8341,
+          "clear_dps": 2349,
+          "clear_time_6packs_s": 21.77,
+          "pool": 1295,
+          "life": 942,
+          "es": 353,
+          "evasion": 1163,
+          "mana": 288,
+          "sa_cost": 12.0,
+          "mana_rec_s": 40.0,
+          "mana_spend_s": 31.0,
+          "boss_leech_mps": 0.0,
+          "clear_leech_mps": 0.0,
+          "boss_flask_uses": 6,
+          "oom_events": 0,
+          "boss_oom_events": 0,
+          "clear_oom_events": 0,
+          "sustain_ratio": 1.291,
+          "sustain_ok": true,
+          "paid_casts": {
+            "shroud": 7,
+            "shadow_assault": 149,
+            "shroud_clear": 6,
+            "shadow_assault_clear": 6
+          },
+          "failed_casts": {},
+          "spirit": {
+            "used": 60,
+            "avail": 60
+          },
+          "asc_nodes": [
+            "9994",
+            "23587",
+            "25434"
+          ],
+          "sa_supports": [
+            "Chaos Attunement",
+            "Efficiency I",
+            "Cold Attunement"
+          ],
+          "dagger_base": "Bloodletting Dagger",
+          "weapon_style": "phys",
+          "amulet_base": "Lunar Amulet",
+          "accessory_profile": "flat_ele_dmg",
+          "herald_mode": "ash",
+          "use_wind_dancer": true,
+          "use_ghost_dance": false,
+          "clarity_tier": 0,
+          "has_whispers": false,
+          "has_eclipse": false,
+          "jewel_mod": "none",
+          "jewel_mod_stat": null,
+          "assumptions_and_proxies": {
+            "boss_window_s": 60.0,
+            "boss_sustain_policy": "60.0s finite-flask (7 uses) boss sustain qualification + 6-pack clear (0 OOM); 25.0s burst retained as boss_dps_25s diagnostic",
+            "boss_start_state": "empty_start (0 Darkness, 0 Glory, 0 Unbound Fury); prebuilt_100_glory_boss_dps retained separately",
+            "boss_flask_finite_uses": 7,
+            "boss_flask_base": "Gargantuan Mana Flask",
+            "boss_mon_ele_res": 0.2,
+            "whispers_use_time_s": 0.69,
+            "eclipse_cast_time_s": 0.647,
+            "shroud_cast_time_boss_s": 0.52,
+            "clear_packs": 6,
+            "clear_pack_size": 5,
+            "clear_pack_spacing_m": 14.0,
+            "clear_mon_life": 1705,
+            "clear_flask_refills_on_kill": true,
+            "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
+            "shade_dash_rule": "Priority-1 exact: every Final Strike spawns a Shade (6.0s dur, paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
+          },
+          "boss_dps_25s": 8303,
+          "prebuilt_100_glory_boss_dps": null,
+          "travel_map": {
+            "2408": "dex",
+            "3463": "int",
+            "4328": "str",
+            "8975": "str",
+            "11604": "str",
+            "12253": "dex",
+            "14658": "int",
+            "16387": "int",
+            "16705": "dex",
+            "17088": "str",
+            "17248": "dex",
+            "24165": "int",
+            "24647": "int",
+            "24958": "int",
+            "26598": "int",
+            "32183": "dex",
+            "33463": "int",
+            "35696": "int",
+            "41017": "int",
+            "41877": "dex",
+            "42379": "str",
+            "49996": "dex",
+            "53960": "dex",
+            "55342": "dex",
+            "56045": "dex",
+            "61196": "dex"
+          }
+        },
+        "counts": {
+          "total_evaluated": 295,
+          "passing_count": 222,
+          "rejected_count": 73,
+          "rejection_reasons": {
+            "oom": 15,
+            "attr_or_spirit_illegal": 26,
+            "zero_flip_travel_shortfall": 32
+          }
+        },
+        "ascendancy_alternatives": [],
+        "gear_alternatives_passing": [
+          {
+            "dagger": "Bloodletting Dagger",
+            "style": "phys",
+            "amulet": "Lunar Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 98.0731,
+            "boss_dps": 7625,
+            "clear_dps": 2338,
+            "pool": 1285
+          },
+          {
+            "dagger": "Bloodletting Dagger",
+            "style": "phys",
+            "amulet": "Amber Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 97.399,
+            "boss_dps": 7625,
+            "clear_dps": 2338,
+            "pool": 1245
+          },
+          {
+            "dagger": "Bloodletting Dagger",
+            "style": "phys",
+            "amulet": "Azure Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 97.2629,
+            "boss_dps": 7625,
+            "clear_dps": 2338,
+            "pool": 1237
+          },
+          {
+            "dagger": "Bloodletting Dagger",
+            "style": "phys",
+            "amulet": "Jade Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 97.2629,
+            "boss_dps": 7625,
+            "clear_dps": 2338,
+            "pool": 1237
+          },
+          {
+            "dagger": "Bloodletting Dagger",
+            "style": "phys",
+            "amulet": "Lapis Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 97.2629,
+            "boss_dps": 7625,
+            "clear_dps": 2338,
+            "pool": 1237
+          },
+          {
+            "dagger": "Bloodletting Dagger",
+            "style": "phys",
+            "amulet": "Solar Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 97.2629,
+            "boss_dps": 7625,
+            "clear_dps": 2338,
+            "pool": 1237
+          }
+        ],
+        "gear_alternatives_rejected": [],
+        "spirit_alternatives_passing": [
+          {
+            "herald": "ash",
+            "wd": true,
+            "gd": false,
+            "cl": 0,
+            "whisp": false,
+            "ecl": false,
+            "spirit": "60/60",
+            "score": 98.2192,
+            "boss_dps": 7625,
+            "clear_dps": 2335,
+            "pool": 1295
+          },
+          {
+            "herald": "ice",
+            "wd": true,
+            "gd": false,
+            "cl": 0,
+            "whisp": false,
+            "ecl": false,
+            "spirit": "60/60",
+            "score": 98.0731,
+            "boss_dps": 7625,
+            "clear_dps": 2338,
+            "pool": 1285
+          },
+          {
+            "herald": "thunder",
+            "wd": true,
+            "gd": false,
+            "cl": 0,
+            "whisp": false,
+            "ecl": false,
+            "spirit": "60/60",
+            "score": 98.054,
+            "boss_dps": 7625,
+            "clear_dps": 2335,
+            "pool": 1285
+          },
+          {
+            "herald": "none",
+            "wd": true,
+            "gd": true,
+            "cl": 0,
+            "whisp": false,
+            "ecl": false,
+            "spirit": "60/60",
+            "score": 97.9629,
+            "boss_dps": 7625,
+            "clear_dps": 2335,
+            "pool": 1275
+          },
+          {
+            "herald": "ash",
+            "wd": false,
+            "gd": true,
+            "cl": 0,
+            "whisp": false,
+            "ecl": false,
+            "spirit": "60/60",
+            "score": 97.9419,
+            "boss_dps": 7625,
+            "clear_dps": 2335,
+            "pool": 1295
+          },
+          {
+            "herald": "none",
+            "wd": true,
+            "gd": false,
+            "cl": 0,
+            "whisp": false,
+            "ecl": false,
+            "spirit": "30/60",
+            "score": 97.8849,
+            "boss_dps": 7625,
+            "clear_dps": 2335,
+            "pool": 1275
+          }
+        ],
+        "support_jewel_alternatives_passing": [
+          {
+            "sa_supports": [
+              "Chaos Attunement",
+              "Efficiency I",
+              "Close Combat I"
+            ],
+            "jewel_mod": "none",
+            "status": "passing",
+            "score": 98.2192,
+            "boss_dps": 7625,
+            "clear_dps": 2335,
+            "pool": 1295
+          },
+          {
+            "sa_supports": [
+              "Close Combat I",
+              "Rapid Attacks I",
+              "Efficiency I"
+            ],
+            "jewel_mod": "none",
+            "status": "passing",
+            "score": 96.5404,
+            "boss_dps": 7168,
+            "clear_dps": 2324,
+            "pool": 1295
+          },
+          {
+            "sa_supports": [
+              "Close Combat I",
+              "Efficiency I",
+              "Elemental Armament II"
+            ],
+            "jewel_mod": "none",
+            "status": "passing",
+            "score": 96.2062,
+            "boss_dps": 7068,
+            "clear_dps": 2327,
+            "pool": 1295
+          },
+          {
+            "sa_supports": [
+              "Ice Bite II",
+              "Efficiency I",
+              "Elemental Armament II"
+            ],
+            "jewel_mod": "none",
+            "status": "passing",
+            "score": 96.0344,
+            "boss_dps": 7029,
+            "clear_dps": 2322,
+            "pool": 1295
+          },
+          {
+            "sa_supports": [
+              "Crescendo I",
+              "Efficiency I",
+              "Elemental Armament II"
+            ],
+            "jewel_mod": "none",
+            "status": "passing",
+            "score": 93.2984,
+            "boss_dps": 6269,
+            "clear_dps": 2322,
+            "pool": 1295
+          },
+          {
+            "sa_supports": [
+              "Crescendo I",
+              "Close Combat I",
+              "Efficiency I"
+            ],
+            "jewel_mod": "none",
+            "status": "passing",
+            "score": 92.0952,
+            "boss_dps": 5972,
+            "clear_dps": 2306,
+            "pool": 1295
+          }
+        ],
+        "support_jewel_alternatives_rejected": [
+          {
+            "sa_supports": [
+              "Elemental Focus",
+              "Rapid Attacks I",
+              "Elemental Armament II"
+            ],
+            "jewel_mod": "none",
+            "status": "rejected_oom",
+            "oom": 18,
+            "score": -15.6662
+          },
+          {
+            "sa_supports": [
+              "Close Combat I",
+              "Elemental Focus",
+              "Elemental Armament II"
+            ],
+            "jewel_mod": "none",
+            "status": "rejected_oom",
+            "oom": 27,
+            "score": -56.0582
+          },
+          {
+            "sa_supports": [
+              "Close Combat I",
+              "Ice Bite II",
+              "Elemental Armament II"
+            ],
+            "jewel_mod": "none",
+            "status": "rejected_oom",
+            "oom": 27,
+            "score": -57.4057
+          },
+          {
+            "sa_supports": [
+              "Close Combat I",
+              "Supercritical",
+              "Elemental Armament II"
+            ],
+            "jewel_mod": "none",
+            "status": "rejected_oom",
+            "oom": 27,
+            "score": -57.607
+          }
+        ],
+        "tree_refinement_swaps": [],
+        "assumptions_and_proxies": {
+          "boss_window_s": 60.0,
+          "boss_sustain_policy": "60.0s finite-flask (7 uses) boss sustain qualification + 6-pack clear (0 OOM); 25.0s burst retained as boss_dps_25s diagnostic",
+          "boss_start_state": "empty_start (0 Darkness, 0 Glory, 0 Unbound Fury); prebuilt_100_glory_boss_dps retained separately",
+          "boss_flask_finite_uses": 7,
+          "boss_flask_base": "Gargantuan Mana Flask",
+          "boss_mon_ele_res": 0.2,
+          "whispers_use_time_s": 0.69,
+          "eclipse_cast_time_s": 0.647,
+          "shroud_cast_time_boss_s": 0.52,
+          "clear_packs": 6,
+          "clear_pack_size": 5,
+          "clear_pack_spacing_m": 14.0,
+          "clear_mon_life": 1705,
+          "clear_flask_refills_on_kill": true,
+          "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
+          "shade_dash_rule": "Priority-1 exact: every Final Strike spawns a Shade (6.0s dur, paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
+        },
+        "limitations": "Strictly 0-respec Acts 1->6 anchored inside Early pathing + meaningful unfinished travel toward Early; self-found EV/ES armour bases fixed per Act while weapon base/style, amulet base, accessory profile, Spirit bar, ascendancy, SA supports, and Act 2-6 1-mod jewels are co-optimized and strictly sustain-gated."
+      },
+      "act_4": {
+        "winner": {
+          "stage": 4,
+          "level": 54,
+          "score": 98.3858,
+          "boss_dps": 22339,
+          "clear_dps": 4858,
+          "clear_time_6packs_s": 20.42,
+          "pool": 1811,
+          "life": 1163,
+          "es": 648,
+          "evasion": 2342,
+          "mana": 348,
+          "sa_cost": 12.0,
+          "mana_rec_s": 51.3,
+          "mana_spend_s": 39.7,
+          "boss_leech_mps": 0.0,
+          "clear_leech_mps": 0.0,
+          "boss_flask_uses": 5,
+          "oom_events": 0,
+          "boss_oom_events": 0,
+          "clear_oom_events": 0,
+          "sustain_ratio": 1.292,
+          "sustain_ok": true,
+          "paid_casts": {
+            "shroud": 5,
+            "shadow_assault": 194,
+            "shroud_clear": 6,
+            "shadow_assault_clear": 6
+          },
+          "failed_casts": {},
+          "spirit": {
+            "used": 60,
+            "avail": 60
+          },
+          "asc_nodes": [
+            "7621",
+            "9994",
+            "17268",
+            "23587",
+            "25434"
+          ],
+          "sa_supports": [
+            "Chaos Attunement",
+            "Efficiency II",
+            "Execute II",
+            "Overabundance II"
+          ],
+          "dagger_base": "Parrying Dagger",
+          "weapon_style": "phys",
+          "amulet_base": "Lunar Amulet",
+          "accessory_profile": "flat_ele_dmg",
+          "herald_mode": "ice",
+          "use_wind_dancer": true,
+          "use_ghost_dance": false,
+          "clarity_tier": 0,
+          "has_whispers": false,
+          "has_eclipse": true,
+          "jewel_mod": "Emerald:inc_as",
+          "jewel_mod_stat": [
+            "attack_speed",
+            4.0
+          ],
+          "assumptions_and_proxies": {
+            "boss_window_s": 60.0,
+            "boss_sustain_policy": "60.0s finite-flask (7 uses) boss sustain qualification + 6-pack clear (0 OOM); 25.0s burst retained as boss_dps_25s diagnostic",
+            "boss_start_state": "empty_start (0 Darkness, 0 Glory, 0 Unbound Fury); prebuilt_100_glory_boss_dps retained separately",
+            "boss_flask_finite_uses": 7,
+            "boss_flask_base": "Transcendent Mana Flask",
+            "boss_mon_ele_res": 0.25,
+            "whispers_use_time_s": 0.69,
+            "eclipse_cast_time_s": 0.647,
+            "shroud_cast_time_boss_s": 0.412,
+            "clear_packs": 6,
+            "clear_pack_size": 5,
+            "clear_pack_spacing_m": 14.0,
+            "clear_mon_life": 3307,
+            "clear_flask_refills_on_kill": true,
+            "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
+            "shade_dash_rule": "Priority-1 exact: every Final Strike spawns a Shade (6.0s dur, paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
+          },
+          "boss_dps_25s": 22082,
+          "prebuilt_100_glory_boss_dps": 23603,
+          "travel_map": {
+            "2408": "dex",
+            "3463": "int",
+            "4328": "str",
+            "8975": "str",
+            "11604": "str",
+            "12253": "dex",
+            "14658": "int",
+            "16387": "int",
+            "16705": "dex",
+            "17088": "str",
+            "17248": "dex",
+            "24165": "int",
+            "24647": "int",
+            "24958": "int",
+            "26598": "int",
+            "32183": "dex",
+            "33463": "int",
+            "35696": "int",
+            "41017": "int",
+            "41877": "dex",
+            "42379": "str",
+            "49996": "dex",
+            "53960": "dex",
+            "55342": "dex",
+            "56045": "dex",
+            "61196": "dex"
+          }
+        },
+        "counts": {
+          "total_evaluated": 482,
+          "passing_count": 318,
+          "rejected_count": 164,
+          "rejection_reasons": {
+            "oom": 40,
+            "attr_or_spirit_illegal": 92,
+            "zero_flip_travel_shortfall": 32
+          }
+        },
+        "ascendancy_alternatives": [
+          {
+            "branch": "thunder",
+            "asc_nodes": [
+              "7621",
+              "9994",
+              "17268",
+              "23587",
+              "25434"
+            ],
+            "status": "passing",
+            "score": 95.8193,
+            "boss_dps": 20334,
+            "clear_dps": 4868,
+            "pool": 1801,
+            "sustain_ok": true,
+            "in_early_asc": true
+          },
+          {
+            "branch": "sunder",
+            "asc_nodes": [
+              "9994",
+              "23587",
+              "25434",
+              "44357",
+              "63713"
+            ],
+            "status": "passing",
+            "score": 95.1029,
+            "boss_dps": 19786,
+            "clear_dps": 4855,
+            "pool": 1801,
+            "sustain_ok": true,
+            "in_early_asc": true
+          },
+          {
+            "branch": "grace",
+            "asc_nodes": [
+              "8143",
+              "9994",
+              "23415",
+              "23587",
+              "25434"
+            ],
+            "status": "passing",
+            "score": 94.0918,
+            "boss_dps": 18617,
+            "clear_dps": 4834,
+            "pool": 1836,
+            "sustain_ok": true,
+            "in_early_asc": true
+          }
+        ],
+        "gear_alternatives_passing": [
+          {
+            "dagger": "Parrying Dagger",
+            "style": "phys",
+            "amulet": "Lunar Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 95.8193,
+            "boss_dps": 20334,
+            "clear_dps": 4868,
+            "pool": 1801
+          },
+          {
+            "dagger": "Parrying Dagger",
+            "style": "phys",
+            "amulet": "Azure Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 94.9036,
+            "boss_dps": 20334,
+            "clear_dps": 4868,
+            "pool": 1731
+          },
+          {
+            "dagger": "Parrying Dagger",
+            "style": "phys",
+            "amulet": "Jade Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 94.9036,
+            "boss_dps": 20334,
+            "clear_dps": 4868,
+            "pool": 1731
+          },
+          {
+            "dagger": "Parrying Dagger",
+            "style": "phys",
+            "amulet": "Lapis Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 94.9036,
+            "boss_dps": 20334,
+            "clear_dps": 4868,
+            "pool": 1731
+          },
+          {
+            "dagger": "Parrying Dagger",
+            "style": "phys",
+            "amulet": "Solar Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 94.9036,
+            "boss_dps": 20334,
+            "clear_dps": 4868,
+            "pool": 1731
+          },
+          {
+            "dagger": "Parrying Dagger",
+            "style": "phys",
+            "amulet": "Amber Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 94.8771,
+            "boss_dps": 20334,
+            "clear_dps": 4868,
+            "pool": 1729
+          }
+        ],
+        "gear_alternatives_rejected": [],
+        "spirit_alternatives_passing": [
+          {
+            "herald": "ice",
+            "wd": true,
+            "gd": false,
+            "cl": 0,
+            "whisp": false,
+            "ecl": true,
+            "spirit": "60/60",
+            "score": 95.8193,
+            "boss_dps": 20334,
+            "clear_dps": 4868,
+            "pool": 1801
+          },
+          {
+            "herald": "thunder",
+            "wd": true,
+            "gd": false,
+            "cl": 0,
+            "whisp": false,
+            "ecl": true,
+            "spirit": "60/60",
+            "score": 95.8121,
+            "boss_dps": 20334,
+            "clear_dps": 4865,
+            "pool": 1801
+          },
+          {
+            "herald": "ash",
+            "wd": true,
+            "gd": false,
+            "cl": 0,
+            "whisp": false,
+            "ecl": true,
+            "spirit": "60/60",
+            "score": 95.8091,
+            "boss_dps": 20334,
+            "clear_dps": 4864,
+            "pool": 1801
+          },
+          {
+            "herald": "none",
+            "wd": true,
+            "gd": true,
+            "cl": 0,
+            "whisp": false,
+            "ecl": true,
+            "spirit": "60/60",
+            "score": 95.8009,
+            "boss_dps": 20334,
+            "clear_dps": 4864,
+            "pool": 1791
+          },
+          {
+            "herald": "ash",
+            "wd": true,
+            "gd": false,
+            "cl": 0,
+            "whisp": false,
+            "ecl": false,
+            "spirit": "60/60",
+            "score": 95.6795,
+            "boss_dps": 20334,
+            "clear_dps": 4864,
+            "pool": 1791
+          },
+          {
+            "herald": "none",
+            "wd": true,
+            "gd": false,
+            "cl": 0,
+            "whisp": false,
+            "ecl": true,
+            "spirit": "30/60",
+            "score": 95.6795,
+            "boss_dps": 20334,
+            "clear_dps": 4864,
+            "pool": 1791
+          }
+        ],
+        "support_jewel_alternatives_passing": [
+          {
+            "sa_supports": [
+              "Chaos Attunement",
+              "Efficiency II",
+              "Close Combat I",
+              "Overabundance II"
+            ],
+            "jewel_mod": "Emerald:inc_as",
+            "status": "passing",
+            "score": 95.8193,
+            "boss_dps": 20334,
+            "clear_dps": 4868,
+            "pool": 1801
+          },
+          {
+            "sa_supports": [
+              "Chaos Attunement",
+              "Efficiency II",
+              "Close Combat I",
+              "Overabundance II"
+            ],
+            "jewel_mod": "Sapphire:inc_crit_dmg",
+            "status": "passing",
+            "score": 95.1412,
+            "boss_dps": 19832,
+            "clear_dps": 4848,
+            "pool": 1801
+          },
+          {
+            "sa_supports": [
+              "Chaos Attunement",
+              "Efficiency II",
+              "Close Combat I",
+              "Overabundance II"
+            ],
+            "jewel_mod": "Sapphire:inc_es",
+            "status": "passing",
+            "score": 95.1286,
+            "boss_dps": 19473,
+            "clear_dps": 4844,
+            "pool": 1836
+          },
+          {
+            "sa_supports": [
+              "Chaos Attunement",
+              "Efficiency II",
+              "Close Combat I",
+              "Overabundance II"
+            ],
+            "jewel_mod": "Sapphire:inc_ele",
+            "status": "passing",
+            "score": 95.0133,
+            "boss_dps": 19731,
+            "clear_dps": 4848,
+            "pool": 1801
+          },
+          {
+            "sa_supports": [
+              "Chaos Attunement",
+              "Efficiency II",
+              "Close Combat I",
+              "Overabundance II"
+            ],
+            "jewel_mod": "Emerald:inc_evasion",
+            "status": "passing",
+            "score": 94.7489,
+            "boss_dps": 19473,
+            "clear_dps": 4844,
+            "pool": 1801
+          },
+          {
+            "sa_supports": [
+              "Overabundance II",
+              "Efficiency II",
+              "Close Combat I",
+              "Elemental Armament II"
+            ],
+            "jewel_mod": "Emerald:inc_as",
+            "status": "passing",
+            "score": 94.5858,
+            "boss_dps": 19265,
+            "clear_dps": 4859,
+            "pool": 1811
+          }
+        ],
+        "support_jewel_alternatives_rejected": [
+          {
+            "sa_supports": [
+              "Overabundance II",
+              "Ice Bite II",
+              "Close Combat I",
+              "Elemental Armament II"
+            ],
+            "jewel_mod": "Sapphire:inc_es",
+            "status": "rejected_oom",
+            "oom": 11,
+            "score": 8.2264
+          },
+          {
+            "sa_supports": [
+              "Overabundance II",
+              "Ice Bite II",
+              "Close Combat I",
+              "Elemental Armament II"
+            ],
+            "jewel_mod": "Sapphire:inc_crit_dmg",
+            "status": "rejected_oom",
+            "oom": 11,
+            "score": 8.2005
+          },
+          {
+            "sa_supports": [
+              "Overabundance II",
+              "Ice Bite II",
+              "Close Combat I",
+              "Elemental Armament II"
+            ],
+            "jewel_mod": "Sapphire:inc_ele",
+            "status": "rejected_oom",
+            "oom": 11,
+            "score": 8.1929
+          },
+          {
+            "sa_supports": [
+              "Overabundance II",
+              "Ice Bite II",
+              "Close Combat I",
+              "Elemental Armament II"
+            ],
+            "jewel_mod": "Emerald:inc_evasion",
+            "status": "rejected_oom",
+            "oom": 11,
+            "score": 7.8468
+          }
+        ],
+        "tree_refinement_swaps": [
+          {
+            "removed": "34168",
+            "removed_name": "Crashing Wave",
+            "added": "15975",
+            "added_name": "Evasion and Energy Shield",
+            "score_before": 95.385,
+            "score_after": 95.8193
+          }
+        ],
+        "assumptions_and_proxies": {
+          "boss_window_s": 60.0,
+          "boss_sustain_policy": "60.0s finite-flask (7 uses) boss sustain qualification + 6-pack clear (0 OOM); 25.0s burst retained as boss_dps_25s diagnostic",
+          "boss_start_state": "empty_start (0 Darkness, 0 Glory, 0 Unbound Fury); prebuilt_100_glory_boss_dps retained separately",
+          "boss_flask_finite_uses": 7,
+          "boss_flask_base": "Transcendent Mana Flask",
+          "boss_mon_ele_res": 0.25,
+          "whispers_use_time_s": 0.69,
+          "eclipse_cast_time_s": 0.647,
+          "shroud_cast_time_boss_s": 0.412,
+          "clear_packs": 6,
+          "clear_pack_size": 5,
+          "clear_pack_spacing_m": 14.0,
+          "clear_mon_life": 3307,
+          "clear_flask_refills_on_kill": true,
+          "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
+          "shade_dash_rule": "Priority-1 exact: every Final Strike spawns a Shade (6.0s dur, paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
+        },
+        "limitations": "Strictly 0-respec Acts 1->6 anchored inside Early pathing + meaningful unfinished travel toward Early; self-found EV/ES armour bases fixed per Act while weapon base/style, amulet base, accessory profile, Spirit bar, ascendancy, SA supports, and Act 2-6 1-mod jewels are co-optimized and strictly sustain-gated."
+      },
+      "act_5": {
+        "winner": {
+          "stage": 5,
+          "level": 60,
+          "score": 89.4966,
+          "boss_dps": 30436,
+          "clear_dps": 7073,
+          "clear_time_6packs_s": 20.5,
+          "pool": 2136,
+          "life": 1371,
+          "es": 765,
+          "evasion": 2924,
+          "mana": 402,
+          "sa_cost": 13.0,
+          "mana_rec_s": 54.3,
+          "mana_spend_s": 45.3,
+          "boss_leech_mps": 0.0,
+          "clear_leech_mps": 0.0,
+          "boss_flask_uses": 5,
+          "oom_events": 0,
+          "boss_oom_events": 0,
+          "clear_oom_events": 0,
+          "sustain_ratio": 1.198,
+          "sustain_ok": true,
+          "paid_casts": {
+            "shroud": 5,
+            "shadow_assault": 205,
+            "shroud_clear": 6,
+            "shadow_assault_clear": 7
+          },
+          "failed_casts": {},
+          "spirit": {
+            "used": 90,
+            "avail": 100
+          },
+          "asc_nodes": [
+            "7621",
+            "9994",
+            "17268",
+            "23587",
+            "25434"
+          ],
+          "sa_supports": [
+            "Efficiency II",
+            "Execute II",
+            "Chaos Attunement",
+            "Overabundance II"
+          ],
+          "dagger_base": "Parrying Dagger",
+          "weapon_style": "phys",
+          "amulet_base": "Lunar Amulet",
+          "accessory_profile": "flat_ele_dmg",
+          "herald_mode": "ice",
+          "use_wind_dancer": true,
+          "use_ghost_dance": true,
+          "clarity_tier": 0,
+          "has_whispers": false,
+          "has_eclipse": true,
+          "jewel_mod": "Emerald:inc_as",
+          "jewel_mod_stat": [
+            "attack_speed",
+            4.0
+          ],
+          "assumptions_and_proxies": {
+            "boss_window_s": 60.0,
+            "boss_sustain_policy": "60.0s finite-flask (7 uses) boss sustain qualification + 6-pack clear (0 OOM); 25.0s burst retained as boss_dps_25s diagnostic",
+            "boss_start_state": "empty_start (0 Darkness, 0 Glory, 0 Unbound Fury); prebuilt_100_glory_boss_dps retained separately",
+            "boss_flask_finite_uses": 7,
+            "boss_flask_base": "Ultimate Mana Flask",
+            "boss_mon_ele_res": 0.3,
+            "whispers_use_time_s": 0.69,
+            "eclipse_cast_time_s": 0.647,
+            "shroud_cast_time_boss_s": 0.391,
+            "clear_packs": 6,
+            "clear_pack_size": 5,
+            "clear_pack_spacing_m": 14.0,
+            "clear_mon_life": 4834,
+            "clear_flask_refills_on_kill": true,
+            "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
+            "shade_dash_rule": "Priority-1 exact: every Final Strike spawns a Shade (6.0s dur, paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
+          },
+          "boss_dps_25s": 30338,
+          "prebuilt_100_glory_boss_dps": 31909,
+          "travel_map": {
+            "2408": "dex",
+            "3463": "int",
+            "4328": "str",
+            "8975": "str",
+            "11604": "str",
+            "12253": "dex",
+            "14658": "int",
+            "16387": "int",
+            "16705": "dex",
+            "17088": "str",
+            "17248": "dex",
+            "24165": "int",
+            "24647": "int",
+            "24958": "int",
+            "26598": "int",
+            "32183": "dex",
+            "33463": "int",
+            "35696": "int",
+            "41017": "int",
+            "41877": "dex",
+            "42379": "str",
+            "49996": "dex",
+            "53960": "dex",
+            "55342": "dex",
+            "56045": "dex",
+            "61196": "dex"
+          }
+        },
+        "counts": {
+          "total_evaluated": 428,
+          "passing_count": 352,
+          "rejected_count": 76,
+          "rejection_reasons": {
+            "oom": 40,
+            "attr_or_spirit_illegal": 12,
+            "zero_flip_travel_shortfall": 24
+          }
+        },
+        "ascendancy_alternatives": [],
+        "gear_alternatives_passing": [
+          {
+            "dagger": "Parrying Dagger",
+            "style": "phys",
+            "amulet": "Lunar Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 87.6824,
+            "boss_dps": 27935,
+            "clear_dps": 7122,
+            "pool": 2126
+          },
+          {
+            "dagger": "Parrying Dagger",
+            "style": "phys",
+            "amulet": "Azure Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 86.8873,
+            "boss_dps": 27935,
+            "clear_dps": 7122,
+            "pool": 2056
+          },
+          {
+            "dagger": "Parrying Dagger",
+            "style": "phys",
+            "amulet": "Jade Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 86.8873,
+            "boss_dps": 27935,
+            "clear_dps": 7122,
+            "pool": 2056
+          },
+          {
+            "dagger": "Parrying Dagger",
+            "style": "phys",
+            "amulet": "Lapis Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 86.8873,
+            "boss_dps": 27935,
+            "clear_dps": 7122,
+            "pool": 2056
+          },
+          {
+            "dagger": "Parrying Dagger",
+            "style": "phys",
+            "amulet": "Solar Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 86.8873,
+            "boss_dps": 27935,
+            "clear_dps": 7122,
+            "pool": 2056
+          },
+          {
+            "dagger": "Parrying Dagger",
+            "style": "phys",
+            "amulet": "Amber Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 86.8644,
+            "boss_dps": 27935,
+            "clear_dps": 7122,
+            "pool": 2054
+          }
+        ],
+        "gear_alternatives_rejected": [],
+        "spirit_alternatives_passing": [
+          {
+            "herald": "ice",
+            "wd": true,
+            "gd": true,
+            "cl": 0,
+            "whisp": false,
+            "ecl": true,
+            "spirit": "90/100",
+            "score": 87.6824,
+            "boss_dps": 27935,
+            "clear_dps": 7122,
+            "pool": 2126
+          },
+          {
+            "herald": "ice",
+            "wd": true,
+            "gd": true,
+            "cl": 1,
+            "whisp": false,
+            "ecl": true,
+            "spirit": "100/100",
+            "score": 87.6824,
+            "boss_dps": 27935,
+            "clear_dps": 7122,
+            "pool": 2126
+          },
+          {
+            "herald": "thunder",
+            "wd": true,
+            "gd": true,
+            "cl": 0,
+            "whisp": false,
+            "ecl": true,
+            "spirit": "90/100",
+            "score": 87.6627,
+            "boss_dps": 27935,
+            "clear_dps": 7108,
+            "pool": 2126
+          },
+          {
+            "herald": "thunder",
+            "wd": true,
+            "gd": true,
+            "cl": 1,
+            "whisp": false,
+            "ecl": true,
+            "spirit": "100/100",
+            "score": 87.6627,
+            "boss_dps": 27935,
+            "clear_dps": 7108,
+            "pool": 2126
+          },
+          {
+            "herald": "ash",
+            "wd": true,
+            "gd": true,
+            "cl": 0,
+            "whisp": false,
+            "ecl": true,
+            "spirit": "90/100",
+            "score": 87.6565,
+            "boss_dps": 27935,
+            "clear_dps": 7104,
+            "pool": 2126
+          },
+          {
+            "herald": "ash",
+            "wd": true,
+            "gd": true,
+            "cl": 1,
+            "whisp": false,
+            "ecl": true,
+            "spirit": "100/100",
+            "score": 87.6565,
+            "boss_dps": 27935,
+            "clear_dps": 7104,
+            "pool": 2126
+          }
+        ],
+        "support_jewel_alternatives_passing": [
+          {
+            "sa_supports": [
+              "Efficiency II",
+              "Close Combat II",
+              "Chaos Attunement",
+              "Overabundance II"
+            ],
+            "jewel_mod": "Emerald:inc_as",
+            "status": "passing",
+            "score": 87.6824,
+            "boss_dps": 27935,
+            "clear_dps": 7122,
+            "pool": 2126
+          },
+          {
+            "sa_supports": [
+              "Efficiency II",
+              "Close Combat II",
+              "Chaos Attunement",
+              "Overabundance II"
+            ],
+            "jewel_mod": "Sapphire:inc_es",
+            "status": "passing",
+            "score": 87.1115,
+            "boss_dps": 26022,
+            "clear_dps": 7051,
+            "pool": 2208
+          },
+          {
+            "sa_supports": [
+              "Efficiency II",
+              "Close Combat II",
+              "Chaos Attunement",
+              "Overabundance II"
+            ],
+            "jewel_mod": "Sapphire:inc_crit_dmg",
+            "status": "passing",
+            "score": 86.9211,
+            "boss_dps": 26986,
+            "clear_dps": 7068,
+            "pool": 2126
+          },
+          {
+            "sa_supports": [
+              "Efficiency II",
+              "Close Combat II",
+              "Overabundance II",
+              "Elemental Armament II"
+            ],
+            "jewel_mod": "Emerald:inc_as",
+            "status": "passing",
+            "score": 86.7663,
+            "boss_dps": 26545,
+            "clear_dps": 7102,
+            "pool": 2136
+          },
+          {
+            "sa_supports": [
+              "Efficiency II",
+              "Close Combat II",
+              "Chaos Attunement",
+              "Overabundance II"
+            ],
+            "jewel_mod": "Sapphire:inc_ele",
+            "status": "passing",
+            "score": 86.6724,
+            "boss_dps": 26648,
+            "clear_dps": 7065,
+            "pool": 2126
+          },
+          {
+            "sa_supports": [
+              "Efficiency II",
+              "Close Combat II",
+              "Chaos Attunement",
+              "Overabundance II"
+            ],
+            "jewel_mod": "Emerald:inc_evasion",
+            "status": "passing",
+            "score": 86.4328,
+            "boss_dps": 26022,
+            "clear_dps": 7051,
+            "pool": 2126
+          }
+        ],
+        "support_jewel_alternatives_rejected": [
+          {
+            "sa_supports": [
+              "Close Combat II",
+              "Overabundance II",
+              "Ice Bite II",
+              "Elemental Armament II"
+            ],
+            "jewel_mod": "Sapphire:inc_es",
+            "status": "rejected_oom",
+            "oom": 19,
+            "score": -32.0371
+          },
+          {
+            "sa_supports": [
+              "Close Combat II",
+              "Overabundance II",
+              "Ice Bite II",
+              "Elemental Armament II"
+            ],
+            "jewel_mod": "Sapphire:inc_crit_dmg",
+            "status": "rejected_oom",
+            "oom": 19,
+            "score": -32.2818
+          },
+          {
+            "sa_supports": [
+              "Close Combat II",
+              "Overabundance II",
+              "Ice Bite II",
+              "Elemental Armament II"
+            ],
+            "jewel_mod": "Sapphire:inc_ele",
+            "status": "rejected_oom",
+            "oom": 19,
+            "score": -32.3382
+          },
+          {
+            "sa_supports": [
+              "Close Combat II",
+              "Overabundance II",
+              "Ice Bite II",
+              "Elemental Armament II"
+            ],
+            "jewel_mod": "Emerald:inc_evasion",
+            "status": "rejected_oom",
+            "oom": 19,
+            "score": -32.7158
+          }
+        ],
+        "tree_refinement_swaps": [
+          {
+            "removed": "53150",
+            "removed_name": "Honed Blade",
+            "added": "31683",
+            "added_name": "[Jewel] Socket",
+            "score_before": 86.8428,
+            "score_after": 87.6824
+          }
+        ],
+        "assumptions_and_proxies": {
+          "boss_window_s": 60.0,
+          "boss_sustain_policy": "60.0s finite-flask (7 uses) boss sustain qualification + 6-pack clear (0 OOM); 25.0s burst retained as boss_dps_25s diagnostic",
+          "boss_start_state": "empty_start (0 Darkness, 0 Glory, 0 Unbound Fury); prebuilt_100_glory_boss_dps retained separately",
+          "boss_flask_finite_uses": 7,
+          "boss_flask_base": "Ultimate Mana Flask",
+          "boss_mon_ele_res": 0.3,
+          "whispers_use_time_s": 0.69,
+          "eclipse_cast_time_s": 0.647,
+          "shroud_cast_time_boss_s": 0.391,
+          "clear_packs": 6,
+          "clear_pack_size": 5,
+          "clear_pack_spacing_m": 14.0,
+          "clear_mon_life": 4834,
+          "clear_flask_refills_on_kill": true,
+          "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
+          "shade_dash_rule": "Priority-1 exact: every Final Strike spawns a Shade (6.0s dur, paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
+        },
+        "limitations": "Strictly 0-respec Acts 1->6 anchored inside Early pathing + meaningful unfinished travel toward Early; self-found EV/ES armour bases fixed per Act while weapon base/style, amulet base, accessory profile, Spirit bar, ascendancy, SA supports, and Act 2-6 1-mod jewels are co-optimized and strictly sustain-gated."
+      },
+      "act_6": {
+        "winner": {
+          "stage": 6,
+          "level": 65,
+          "score": 88.2106,
+          "boss_dps": 47543,
+          "clear_dps": 10013,
+          "clear_time_6packs_s": 19.64,
+          "pool": 2477,
+          "life": 1504,
+          "es": 973,
+          "evasion": 3829,
+          "mana": 422,
+          "sa_cost": 17.0,
+          "mana_rec_s": 75.8,
+          "mana_spend_s": 68.2,
+          "boss_leech_mps": 0.0,
+          "clear_leech_mps": 0.0,
+          "boss_flask_uses": 7,
+          "oom_events": 0,
+          "boss_oom_events": 0,
+          "clear_oom_events": 0,
+          "sustain_ratio": 1.112,
+          "sustain_ok": true,
+          "paid_casts": {
+            "shroud": 5,
+            "shadow_assault": 238,
+            "shroud_clear": 6,
+            "shadow_assault_clear": 7
+          },
+          "failed_casts": {},
+          "spirit": {
+            "used": 90,
+            "avail": 100
+          },
+          "asc_nodes": [
+            "7621",
+            "9994",
+            "17268",
+            "23587",
+            "25434",
+            "44357",
+            "63713"
+          ],
+          "sa_supports": [
+            "Rapid Attacks II",
+            "Execute II",
+            "Chaos Attunement",
+            "Overabundance II"
+          ],
+          "dagger_base": "Parrying Dagger",
+          "weapon_style": "phys",
+          "amulet_base": "Lunar Amulet",
+          "accessory_profile": "flat_ele_dmg",
+          "herald_mode": "ice",
+          "use_wind_dancer": true,
+          "use_ghost_dance": true,
+          "clarity_tier": 0,
+          "has_whispers": false,
+          "has_eclipse": true,
+          "jewel_mod": "Emerald:inc_as",
+          "jewel_mod_stat": [
+            "attack_speed",
+            4.0
+          ],
+          "assumptions_and_proxies": {
+            "boss_window_s": 60.0,
+            "boss_sustain_policy": "60.0s finite-flask (7 uses) boss sustain qualification + 6-pack clear (0 OOM); 25.0s burst retained as boss_dps_25s diagnostic",
+            "boss_start_state": "empty_start (0 Darkness, 0 Glory, 0 Unbound Fury); prebuilt_100_glory_boss_dps retained separately",
+            "boss_flask_finite_uses": 7,
+            "boss_flask_base": "Ultimate Mana Flask",
+            "boss_mon_ele_res": 0.35,
+            "whispers_use_time_s": 0.69,
+            "eclipse_cast_time_s": 0.647,
+            "shroud_cast_time_boss_s": 0.381,
+            "clear_packs": 6,
+            "clear_pack_size": 5,
+            "clear_pack_spacing_m": 14.0,
+            "clear_mon_life": 6555,
+            "clear_flask_refills_on_kill": true,
+            "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
+            "shade_dash_rule": "Priority-1 exact: every Final Strike spawns a Shade (6.0s dur, paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
+          },
+          "boss_dps_25s": 47218,
+          "prebuilt_100_glory_boss_dps": 50555,
+          "travel_map": {
+            "2408": "dex",
+            "3463": "int",
+            "4328": "str",
+            "8975": "str",
+            "11604": "str",
+            "12253": "dex",
+            "14658": "int",
+            "16387": "int",
+            "16705": "dex",
+            "17088": "str",
+            "17248": "dex",
+            "24165": "int",
+            "24647": "int",
+            "24958": "int",
+            "26598": "int",
+            "32183": "dex",
+            "33463": "int",
+            "35696": "int",
+            "41017": "int",
+            "41877": "dex",
+            "42379": "str",
+            "49996": "dex",
+            "53960": "dex",
+            "55342": "dex",
+            "56045": "dex",
+            "61196": "dex"
+          }
+        },
+        "counts": {
+          "total_evaluated": 482,
+          "passing_count": 395,
+          "rejected_count": 87,
+          "rejection_reasons": {
+            "oom": 35,
+            "attr_or_spirit_illegal": 12,
+            "zero_flip_travel_shortfall": 40
+          }
+        },
+        "ascendancy_alternatives": [
+          {
+            "branch": "sunder",
+            "asc_nodes": [
+              "7621",
+              "9994",
+              "17268",
+              "23587",
+              "25434",
+              "44357",
+              "63713"
+            ],
+            "status": "passing",
+            "score": 83.4982,
+            "boss_dps": 38743,
+            "clear_dps": 10004,
+            "pool": 2388,
+            "sustain_ok": true,
+            "in_early_asc": true
+          },
+          {
+            "branch": "grace",
+            "asc_nodes": [
+              "7621",
+              "8143",
+              "9994",
+              "17268",
+              "23415",
+              "23587",
+              "25434"
+            ],
+            "status": "passing",
+            "score": 82.3841,
+            "boss_dps": 35232,
+            "clear_dps": 9925,
+            "pool": 2431,
+            "sustain_ok": true,
+            "in_early_asc": true
+          }
+        ],
+        "gear_alternatives_passing": [
+          {
+            "dagger": "Parrying Dagger",
+            "style": "phys",
+            "amulet": "Lunar Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 84.2877,
+            "boss_dps": 38743,
+            "clear_dps": 10004,
+            "pool": 2466
+          },
+          {
+            "dagger": "Charged Dirk",
+            "style": "phys",
+            "amulet": "Lunar Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 83.6677,
+            "boss_dps": 37496,
+            "clear_dps": 9928,
+            "pool": 2466
+          },
+          {
+            "dagger": "Parrying Dagger",
+            "style": "phys",
+            "amulet": "Azure Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 83.4982,
+            "boss_dps": 38743,
+            "clear_dps": 10004,
+            "pool": 2388
+          },
+          {
+            "dagger": "Parrying Dagger",
+            "style": "phys",
+            "amulet": "Jade Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 83.4982,
+            "boss_dps": 38743,
+            "clear_dps": 10004,
+            "pool": 2388
+          },
+          {
+            "dagger": "Parrying Dagger",
+            "style": "phys",
+            "amulet": "Lapis Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 83.4982,
+            "boss_dps": 38743,
+            "clear_dps": 10004,
+            "pool": 2388
+          },
+          {
+            "dagger": "Parrying Dagger",
+            "style": "phys",
+            "amulet": "Solar Amulet",
+            "acc_profile": "flat_ele_dmg",
+            "status": "passing",
+            "score": 83.4982,
+            "boss_dps": 38743,
+            "clear_dps": 10004,
+            "pool": 2388
+          }
+        ],
+        "gear_alternatives_rejected": [],
+        "spirit_alternatives_passing": [
+          {
+            "herald": "ice",
+            "wd": true,
+            "gd": true,
+            "cl": 0,
+            "whisp": false,
+            "ecl": true,
+            "spirit": "90/100",
+            "score": 84.2877,
+            "boss_dps": 38743,
+            "clear_dps": 10004,
+            "pool": 2466
+          },
+          {
+            "herald": "ice",
+            "wd": true,
+            "gd": true,
+            "cl": 1,
+            "whisp": false,
+            "ecl": true,
+            "spirit": "100/100",
+            "score": 84.2877,
+            "boss_dps": 38743,
+            "clear_dps": 10004,
+            "pool": 2466
+          },
+          {
+            "herald": "thunder",
+            "wd": true,
+            "gd": true,
+            "cl": 0,
+            "whisp": false,
+            "ecl": true,
+            "spirit": "90/100",
+            "score": 84.2714,
+            "boss_dps": 38743,
+            "clear_dps": 9986,
+            "pool": 2466
+          },
+          {
+            "herald": "thunder",
+            "wd": true,
+            "gd": true,
+            "cl": 1,
+            "whisp": false,
+            "ecl": true,
+            "spirit": "100/100",
+            "score": 84.2714,
+            "boss_dps": 38743,
+            "clear_dps": 9986,
+            "pool": 2466
+          },
+          {
+            "herald": "ash",
+            "wd": true,
+            "gd": true,
+            "cl": 0,
+            "whisp": false,
+            "ecl": true,
+            "spirit": "90/100",
+            "score": 84.2664,
+            "boss_dps": 38743,
+            "clear_dps": 9981,
+            "pool": 2466
+          },
+          {
+            "herald": "ash",
+            "wd": true,
+            "gd": true,
+            "cl": 1,
+            "whisp": false,
+            "ecl": true,
+            "spirit": "100/100",
+            "score": 84.2664,
+            "boss_dps": 38743,
+            "clear_dps": 9981,
+            "pool": 2466
+          }
+        ],
+        "support_jewel_alternatives_passing": [
+          {
+            "sa_supports": [
+              "Efficiency II",
+              "Close Combat II",
+              "Chaos Attunement",
+              "Overabundance II"
+            ],
+            "jewel_mod": "Emerald:inc_as",
+            "status": "passing",
+            "score": 84.2877,
+            "boss_dps": 38743,
+            "clear_dps": 10004,
+            "pool": 2466
+          },
+          {
+            "sa_supports": [
+              "Close Combat II",
+              "Overabundance II",
+              "Ice Bite II",
+              "Elemental Armament II"
+            ],
+            "jewel_mod": "Emerald:inc_as",
+            "status": "passing",
+            "score": 84.2178,
+            "boss_dps": 38630,
+            "clear_dps": 9982,
+            "pool": 2466
+          },
+          {
+            "sa_supports": [
+              "Efficiency II",
+              "Close Combat II",
+              "Chaos Attunement",
+              "Overabundance II"
+            ],
+            "jewel_mod": "Sapphire:inc_es",
+            "status": "passing",
+            "score": 84.0897,
+            "boss_dps": 35497,
+            "clear_dps": 9854,
+            "pool": 2606
+          },
+          {
+            "sa_supports": [
+              "Close Combat II",
+              "Overabundance II",
+              "Ice Bite II",
+              "Elemental Armament II"
+            ],
+            "jewel_mod": "Sapphire:inc_es",
+            "status": "passing",
+            "score": 83.9756,
+            "boss_dps": 35290,
+            "clear_dps": 9830,
+            "pool": 2606
+          },
+          {
+            "sa_supports": [
+              "Efficiency II",
+              "Close Combat II",
+              "Overabundance II",
+              "Elemental Armament II"
+            ],
+            "jewel_mod": "Emerald:inc_as",
+            "status": "passing",
+            "score": 83.7339,
+            "boss_dps": 37288,
+            "clear_dps": 9982,
+            "pool": 2477
+          },
+          {
+            "sa_supports": [
+              "Efficiency II",
+              "Close Combat II",
+              "Chaos Attunement",
+              "Overabundance II"
+            ],
+            "jewel_mod": "Sapphire:inc_crit_dmg",
+            "status": "passing",
+            "score": 83.6751,
+            "boss_dps": 37577,
+            "clear_dps": 9897,
+            "pool": 2466
+          }
+        ],
+        "support_jewel_alternatives_rejected": [
+          {
+            "sa_supports": [
+              "Close Combat II",
+              "Crescendo II",
+              "Elemental Focus",
+              "Elemental Armament II"
+            ],
+            "jewel_mod": "Sapphire:inc_es",
+            "status": "rejected_oom",
+            "oom": 16,
+            "score": -21.7997
+          },
+          {
+            "sa_supports": [
+              "Close Combat II",
+              "Crescendo II",
+              "Overabundance II",
+              "Elemental Armament II"
+            ],
+            "jewel_mod": "Sapphire:inc_es",
+            "status": "rejected_oom",
+            "oom": 16,
+            "score": -21.8704
+          },
+          {
+            "sa_supports": [
+              "Close Combat II",
+              "Crescendo II",
+              "Elemental Focus",
+              "Elemental Armament II"
+            ],
+            "jewel_mod": "Sapphire:inc_crit_dmg",
+            "status": "rejected_oom",
+            "oom": 16,
+            "score": -22.286
+          },
+          {
+            "sa_supports": [
+              "Close Combat II",
+              "Crescendo II",
+              "Overabundance II",
+              "Elemental Armament II"
+            ],
+            "jewel_mod": "Sapphire:inc_crit_dmg",
+            "status": "rejected_oom",
+            "oom": 16,
+            "score": -22.342
+          }
+        ],
+        "tree_refinement_swaps": [
+          {
+            "removed": "21380",
+            "removed_name": "Preemptive Strike",
+            "added": "17367",
+            "added_name": "Evasion and Energy Shield",
+            "score_before": 82.194,
+            "score_after": 82.638
+          },
+          {
+            "removed": "34168",
+            "removed_name": "Crashing Wave",
+            "added": "33366",
+            "added_name": "Evasion and Energy Shield",
+            "score_before": 82.638,
+            "score_after": 83.0692
+          },
+          {
+            "removed": "53150",
+            "removed_name": "Honed Blade",
+            "added": "10944",
+            "added_name": "Evasion and Energy Shield",
+            "score_before": 83.0692,
+            "score_after": 83.4982
+          }
+        ],
+        "assumptions_and_proxies": {
+          "boss_window_s": 60.0,
+          "boss_sustain_policy": "60.0s finite-flask (7 uses) boss sustain qualification + 6-pack clear (0 OOM); 25.0s burst retained as boss_dps_25s diagnostic",
+          "boss_start_state": "empty_start (0 Darkness, 0 Glory, 0 Unbound Fury); prebuilt_100_glory_boss_dps retained separately",
+          "boss_flask_finite_uses": 7,
+          "boss_flask_base": "Ultimate Mana Flask",
+          "boss_mon_ele_res": 0.35,
+          "whispers_use_time_s": 0.69,
+          "eclipse_cast_time_s": 0.647,
+          "shroud_cast_time_boss_s": 0.381,
+          "clear_packs": 6,
+          "clear_pack_size": 5,
+          "clear_pack_spacing_m": 14.0,
+          "clear_mon_life": 6555,
+          "clear_flask_refills_on_kill": true,
+          "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
+          "shade_dash_rule": "Priority-1 exact: every Final Strike spawns a Shade (6.0s dur, paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
+        },
+        "limitations": "Strictly 0-respec Acts 1->6 anchored inside Early pathing + meaningful unfinished travel toward Early; self-found EV/ES armour bases fixed per Act while weapon base/style, amulet base, accessory profile, Spirit bar, ascendancy, SA supports, and Act 2-6 1-mod jewels are co-optimized and strictly sustain-gated."
+      },
+      "_campaign_path_competition": {
+        "winner_strategy": "forward_from_early",
+        "candidates": [
+          {
+            "strategy": "forward_from_early",
+            "finalized_ok": true,
+            "failure_reason": null,
+            "total_act1_to_act6_score": 665.3579,
+            "per_act_scores": {
+              "act_1": 152.0523,
+              "act_2": 136.4381,
+              "act_3": 100.7745,
+              "act_4": 98.3858,
+              "act_5": 89.4966,
+              "act_6": 88.2106
+            },
+            "single_support_swap_upgrades": [
+              {
+                "act": 3,
+                "before": [
+                  "Chaos Attunement",
+                  "Efficiency I",
+                  "Close Combat I"
+                ],
+                "after": [
+                  "Chaos Attunement",
+                  "Efficiency I",
+                  "Cold Attunement"
+                ],
+                "score_before": 98.2192,
+                "score_after": 100.7745
+              },
+              {
+                "act": 4,
+                "before": [
+                  "Chaos Attunement",
+                  "Efficiency II",
+                  "Close Combat I",
+                  "Overabundance II"
+                ],
+                "after": [
+                  "Chaos Attunement",
+                  "Efficiency II",
+                  "Execute II",
+                  "Overabundance II"
+                ],
+                "score_before": 95.8193,
+                "score_after": 98.3858
+              },
+              {
+                "act": 5,
+                "before": [
+                  "Efficiency II",
+                  "Close Combat II",
+                  "Chaos Attunement",
+                  "Overabundance II"
+                ],
+                "after": [
+                  "Efficiency II",
+                  "Execute II",
+                  "Chaos Attunement",
+                  "Overabundance II"
+                ],
+                "score_before": 87.7947,
+                "score_after": 89.4966
+              },
+              {
+                "act": 6,
+                "before": [
+                  "Efficiency II",
+                  "Close Combat II",
+                  "Chaos Attunement",
+                  "Overabundance II"
+                ],
+                "after": [
+                  "Elemental Focus",
+                  "Close Combat II",
+                  "Chaos Attunement",
+                  "Overabundance II"
+                ],
+                "score_before": 84.3979,
+                "score_after": 86.3001
+              },
+              {
+                "act": 6,
+                "before": [
+                  "Elemental Focus",
+                  "Close Combat II",
+                  "Chaos Attunement",
+                  "Overabundance II"
+                ],
+                "after": [
+                  "Elemental Focus",
+                  "Execute II",
+                  "Chaos Attunement",
+                  "Overabundance II"
+                ],
+                "score_before": 86.3001,
+                "score_after": 87.882
+              },
+              {
+                "act": 6,
+                "before": [
+                  "Elemental Focus",
+                  "Execute II",
+                  "Chaos Attunement",
+                  "Overabundance II"
+                ],
+                "after": [
+                  "Rapid Attacks II",
+                  "Execute II",
+                  "Chaos Attunement",
+                  "Overabundance II"
+                ],
+                "score_before": 87.882,
+                "score_after": 88.2106
+              }
+            ],
+            "act6_to_early_transition": {
+              "reg_removed": 0,
+              "travel_flips": 8,
+              "asc_removed": 2,
+              "total": 10
+            },
+            "distinct_nodes_vs_forward": {
+              "act_1": 0,
+              "act_2": 0,
+              "act_3": 0,
+              "act_4": 0,
+              "act_5": 0,
+              "act_6": 0
+            },
+            "legal_within_respec_budget": true
+          },
+          {
+            "strategy": "backward_peel_from_early",
+            "finalized_ok": true,
+            "failure_reason": null,
+            "total_act1_to_act6_score": 640.3259,
+            "per_act_scores": {
+              "act_1": 132.666,
+              "act_2": 141.5982,
+              "act_3": 98.5312,
+              "act_4": 95.7489,
+              "act_5": 87.4939,
+              "act_6": 84.2877
+            },
+            "single_support_swap_upgrades": [],
+            "act6_to_early_transition": {
+              "reg_removed": 0,
+              "travel_flips": 8,
+              "asc_removed": 2,
+              "total": 10
+            },
+            "distinct_nodes_vs_forward": {
+              "act_1": 16,
+              "act_2": 22,
+              "act_3": 20,
+              "act_4": 8,
+              "act_5": 18,
+              "act_6": 0
+            },
+            "legal_within_respec_budget": true
+          },
+          {
+            "strategy": "backward_early_plus_campaign_notables",
+            "finalized_ok": true,
+            "failure_reason": null,
+            "total_act1_to_act6_score": 639.6563,
+            "per_act_scores": {
+              "act_1": 132.666,
+              "act_2": 141.8525,
+              "act_3": 101.3938,
+              "act_4": 93.3802,
+              "act_5": 86.1755,
+              "act_6": 84.1883
+            },
+            "single_support_swap_upgrades": [],
+            "act6_to_early_transition": {
+              "reg_removed": 1,
+              "travel_flips": 7,
+              "asc_removed": 2,
+              "total": 10
+            },
+            "distinct_nodes_vs_forward": {
+              "act_1": 16,
+              "act_2": 22,
+              "act_3": 24,
+              "act_4": 30,
+              "act_5": 10,
+              "act_6": 2
+            },
+            "legal_within_respec_budget": true
+          },
+          {
+            "strategy": "prior_incumbent_forward_replayed",
+            "finalized_ok": false,
+            "failure_reason": "act_1_failed_settled_travel_or_sustain",
+            "total_act1_to_act6_score": null,
+            "per_act_scores": {},
+            "single_support_swap_upgrades": [],
+            "act6_to_early_transition": {
+              "reg_removed": 0,
+              "travel_flips": null,
+              "asc_removed": 0,
+              "total": 0
+            },
+            "distinct_nodes_vs_forward": {
+              "act_1": 12,
+              "act_2": 20,
+              "act_3": 12,
+              "act_4": 14,
+              "act_5": 20,
+              "act_6": 20
+            },
+            "legal_within_respec_budget": false
+          }
+        ]
+      }
+    },
+    "_transition_respec_audit": {
+      "act6_to_early": {
+        "reg_removed": 0,
+        "travel_flips": 8,
+        "asc_removed": 2,
+        "total": 10,
+        "limit": 10
+      },
+      "early_to_mid": {
+        "reg_removed": 4,
+        "travel_flips": 1,
+        "asc_removed": 0,
+        "total": 5,
+        "limit": 10
+      }
     }
   },
   "pob_ehp_verification": {
-    "gameplay_sha256": "49df4679093de3b44981a189da1442eaec92f8eda29b146bb66dec496b5774bf",
+    "gameplay_sha256": "02ac0885c8f0bd3c55d9a87982465f6fdd6aa93209f97762ca24931ac781b4b0",
     "pob2_version": "0.26.0",
     "ehp_unlucky_worst_of": 1,
     "enemy_profile": "Pinnacle",

@@ -8078,17 +8078,25 @@ def eval_v7_build(
             "weapon_swaps": 0,
             "gem_swaps": 0,
             "mapping_loop": (
-                "Shroud (Stealth + Conceal Darkness) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)"
+                "Shroud (Stealth + Conceal Darkness"
+                + (
+                    "; finish >=2m of BoN dash travel from pack for Momentum"
+                    if (bon_sp is not None and "Momentum" in bon_sp["supports"])
+                    else ""
+                )
+                + ") -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)"
                 if eff_clear_mode == "blade_of_night"
                 else "Shroud (Stealth + Conceal Darkness) -> Shadow Assault (Ambush Final Strike + Shade Dash echoes)"
             ),
-            "boss_opener": "Whispers of the Damned -> Eclipse"
-            + (" + Unbound Avatar" if use_unbound else "")
-            + " -> Shadow Assault spam",
+            "boss_opener": (
+                "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse"
+                + (" (pop Unbound Avatar once Fury is charged)" if use_unbound else "")
+                + " -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)"
+            ),
             "boss_recurring": (
-                "Shadow Assault 4-strike combo (Crescendo II: 2 normal + 2 Final Strikes) + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory"
+                "Normal / Eclipse recharge: Shadow Assault 4-strike combo (Crescendo II: 2 normal + 2 Final Strikes) + Shroud on CD -> Whispers + Eclipse at 100 Glory"
                 if has_crescendo2
-                else "Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory"
+                else "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory"
             ),
             "automatic_triggers": [
                 *(
@@ -8281,12 +8289,107 @@ CAMPAIGN_STAGE_CONFIG: dict[int, dict] = {
     },
 }
 
-# Exact Priority-1 campaign skill base Mana costs by gem level (`Data/Skills/act_int.lua` & `other.lua`)
-_CAMP_SHROUD_MANA_LV1: float = 12.0  # Kept Lv1 across campaign for 12 base Mana
+# Exact Priority-1 campaign skill base Mana costs & Extra Chaos by gem level (`Data/Skills/act_int.lua` & `poe2db_1.0`)
+_CAMP_SHROUD_MANA_LV1: float = 12.0  # Kept Lv1 across campaign for 12 base Mana (`Shroud.txt:66`)
 _CAMP_WHISPERS_MANA: dict[int, float] = {5: 30.0, 8: 39.0, 11: 49.0, 12: 52.0, 13: 56.0, 14: 60.0, 15: 64.0}
-_CAMP_WHISPERS_EXTRA_CHAOS_PCT: dict[int, float] = {5: 25.0, 8: 29.0, 11: 33.0, 12: 35.0, 13: 37.0, 14: 39.0, 15: 41.0}
+_CAMP_WHISPERS_EXTRA_CHAOS_PCT: dict[int, float] = {
+    5: 34.0,
+    8: 37.0,
+    11: 40.0,
+    12: 41.0,
+    13: 42.0,
+    14: 43.0,
+    15: 44.0,
+}  # `Whispers_of_the_Damned.txt:59-135`
 _CAMP_ECLIPSE_MANA: dict[int, float] = {13: 65.0, 14: 71.0, 15: 77.0}
+_CAMP_ECLIPSE_DRAIN_BASE: dict[int, float] = {13: 8.0, 14: 7.9, 15: 7.8}  # `Eclipse.txt:65,71,77`
 _CAMP_EE_MANA: dict[int, float] = {5: 7.0, 8: 11.0, 11: 15.0, 12: 17.0, 13: 19.0, 14: 21.0, 15: 23.0}
+
+# Full Tier-legal Shadow Assault support pool per Act for independent single-support swap probing
+CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT: dict[int, tuple[str, ...]] = {
+    1: (
+        "Cold Attunement",
+        "Elemental Armament I",
+        "Rapid Attacks I",
+        "Crescendo I",
+        "Efficiency I",
+        "Magnified Area I",
+    ),
+    2: (
+        "Cold Attunement",
+        "Elemental Armament II",
+        "Rapid Attacks I",
+        "Crescendo I",
+        "Efficiency I",
+        "Embitter",
+        "Magnified Area I",
+    ),
+    3: (
+        "Cold Attunement",
+        "Elemental Armament II",
+        "Close Combat I",
+        "Elemental Focus",
+        "Ice Bite II",
+        "Crescendo I",
+        "Rapid Attacks I",
+        "Chaos Attunement",
+        "Embitter",
+        "Supercritical",
+        "Magnified Area II",
+        "Efficiency I",
+    ),
+    4: (
+        "Cold Attunement",
+        "Elemental Armament II",
+        "Close Combat I",
+        "Elemental Focus",
+        "Ice Bite II",
+        "Crescendo II",
+        "Rapid Attacks II",
+        "Overabundance II",
+        "Execute II",
+        "Heavy Swing",
+        "Chaos Attunement",
+        "Embitter",
+        "Supercritical",
+        "Magnified Area II",
+        "Efficiency II",
+    ),
+    5: (
+        "Cold Attunement",
+        "Elemental Armament II",
+        "Close Combat II",
+        "Elemental Focus",
+        "Ice Bite II",
+        "Crescendo II",
+        "Rapid Attacks II",
+        "Overabundance II",
+        "Execute II",
+        "Heavy Swing",
+        "Chaos Attunement",
+        "Embitter",
+        "Supercritical",
+        "Magnified Area II",
+        "Efficiency II",
+    ),
+    6: (
+        "Cold Attunement",
+        "Elemental Armament II",
+        "Close Combat II",
+        "Elemental Focus",
+        "Ice Bite II",
+        "Crescendo II",
+        "Rapid Attacks II",
+        "Overabundance II",
+        "Execute II",
+        "Heavy Swing",
+        "Chaos Attunement",
+        "Embitter",
+        "Supercritical",
+        "Magnified Area II",
+        "Efficiency II",
+    ),
+}
 
 # Stage-legal Shadow Assault support candidates per Act 1–6 (verified against PoE2 1.0 gem tier & ilvl drops!)
 # Coverage-preserving campaign support defaults (`docs/BUILD_PRINCIPLES.md` §1.1: never default to Concentrated Area 50% less AoE!)
@@ -8636,6 +8739,7 @@ def eval_campaign_stage_build(
     use_whispers: bool | None = None,
     use_eclipse: bool | None = None,
     enforce_sustain: bool = False,
+    _allow_over_budget_preview: bool = False,
 ) -> dict | None:
     """Evaluate a Campaign Act 1–6 build on REAL exportable ``LiteralItem`` gear, legal skill bar, and separate Boss & Clear timelines.
 
@@ -8650,7 +8754,7 @@ def eval_campaign_stage_build(
     cfg = CAMPAIGN_STAGE_CONFIG[stage_num]
     lv = int(cfg["level"])
     all_nodes = list(dict.fromkeys(str(n) for n in node_ids))
-    if len(all_nodes) > int(cfg["budget"]):
+    if not _allow_over_budget_preview and len(all_nodes) > int(cfg["budget"]):
         return None
 
     # Validate ascendancy tree against exact Act ascendancy point budget
@@ -8845,7 +8949,7 @@ def eval_campaign_stage_build(
         * (1.20 if has_cresc_any else 1.0)
         * (1.20 if has_heavy else 1.0)
         * (1.20 if has_chaos_att else 1.0)
-        * (1.20 if (has_mag1 or has_mag2) else 1.0)
+        * (1.30 if (has_mag1 or has_mag2) else 1.0)  # `Magnified_Area_I/II.txt:70-71`: 130% Cost Multiplier
         * (1.10 if has_exec2 else 1.0)
     )
     sa_more_cost = 0.60 if has_eff2 else (0.70 if has_eff1 else 1.0)
@@ -8860,8 +8964,13 @@ def eval_campaign_stage_build(
             cost_eff_pct=cost_eff_tot,
         ),
     )
+    # Exact Priority-1 literal support cost multipliers & CDRs for Shroud, Whispers, Eclipse, EE:
+    # - Shroud (`Conceal.txt:10` = 120%, `Second_Wind_II.txt:49,55-58` = 150% cost, 40% less CDR, 2 uses in Act 4+)
+    # - Whispers (`Tireless.txt:71` = 120% in Acts 1-2; `Cooldown_Recovery_I.txt:71,81` = 130% & +30% CDR in Act 3;
+    #   `Cooldown_Recovery_II.txt:48,58,158` = 130% & +40% CDR in Acts 4-6)
+    # - Eclipse (`Glorious_Carnage.txt`: 100% cost, +1 Glory on kill; `Efficiency II`: 0.60x more cost)
     shroud_more_cost = 0.60 if stage_num >= 4 else 0.70
-    shroud_sup_m = 1.15 if stage_num >= 4 else 1.0  # Second Wind II (+15% cost mult) in Act 4+
+    shroud_sup_m = 1.20 * (1.50 if stage_num >= 4 else 1.0)
     shroud_cost = max(
         1.0,
         _pob2_staged_mana_cost(
@@ -8874,12 +8983,13 @@ def eval_campaign_stage_build(
     )
     whisp_base_cost = _CAMP_WHISPERS_MANA.get(sa_lv, 56.0)
     whisp_more_cost = 0.60 if stage_num >= 4 else 0.70
+    whisp_sup_m = 1.20 if stage_num <= 2 else 1.30
     whisp_cost = (
         max(
             1.0,
             _pob2_staged_mana_cost(
                 whisp_base_cost,
-                1.0,
+                whisp_sup_m,
                 inc_pct=agg["mana_cost_inc"],
                 more_cost_mult=whisp_more_cost,
                 cost_eff_pct=cost_eff_tot,
@@ -8889,6 +8999,7 @@ def eval_campaign_stage_build(
         else 0.0
     )
     ecl_base_cost = _CAMP_ECLIPSE_MANA.get(max(13, sa_lv), 71.0)
+    ecl_drain_base_s = _CAMP_ECLIPSE_DRAIN_BASE.get(max(13, sa_lv), 7.9)
     ecl_cost = (
         max(
             1.0,
@@ -8915,24 +9026,31 @@ def eval_campaign_stage_build(
         else 0.0
     )
 
-    # Cooldowns (exact Priority-1 base CDs + linked CDR supports)
-    shroud_cd_s = 9.0 / (1.0 + agg["cdr"] / 100.0)
-    whisp_cdr_add = 20.0 if stage_num == 3 else (30.0 if stage_num >= 4 else 0.0)
-    whisp_cd_s = 6.0 / (1.0 + (agg["cdr"] + whisp_cdr_add) / 100.0)
-    whisp_emp_per_cast = (2.0 / 0.75) if stage_num <= 2 else 2.0  # Tireless in Act 2
-    whisp_extra_ch = _CAMP_WHISPERS_EXTRA_CHAOS_PCT.get(sa_lv, 35.0)
-    ecl_cd_s = 20.0
-    ecl_dur_s = 5.0 * (1.0 + agg["skill_dur"] / 100.0)
-    unb_cdr_add = 20.0 if stage_num <= 3 else 30.0
-    unb_cd_s = 12.0 / (1.0 + (agg["cdr"] + unb_cdr_add) / 100.0)
+    # Cooldowns & Shade duration (exact Priority-1 1.0 values)
+    shroud_cdr_mult = max(0.1, (1.0 + agg["cdr"] / 100.0) * (0.60 if stage_num >= 4 else 1.0))
+    shroud_cd_s = 9.0 / shroud_cdr_mult
+    shroud_max_uses = 2 if stage_num >= 4 else 1
+    whisp_cdr_add = 30.0 if stage_num == 3 else (40.0 if stage_num >= 4 else 0.0)
+    whisp_cd_s = 6.0 / max(0.1, 1.0 + (agg["cdr"] + whisp_cdr_add) / 100.0)
+    whisp_emp_per_cast = (2.0 / 0.75) if stage_num <= 2 else 2.0  # Tireless in Acts 1-2
+    whisp_extra_ch = _CAMP_WHISPERS_EXTRA_CHAOS_PCT.get(sa_lv, 42.0)
+    t_whisp_cast_s = 0.80 / max(
+        0.2, 1.0 + (agg["cast_speed"] + agg["skill_speed"]) / 100.0
+    )  # `Whispers_of_the_Damned.txt:15`
+    t_ecl_cast_s = 0.75 / max(0.2, 1.0 + (agg["cast_speed"] + agg["skill_speed"]) / 100.0)  # `Eclipse.txt:13`
+    unb_cdr_add = 30.0 if stage_num == 3 else (40.0 if stage_num >= 4 else 0.0)
+    unb_cd_s = 12.0 / max(0.1, 1.0 + (agg["cdr"] + unb_cdr_add) / 100.0)
     unb_dur_s = 10.0 * (1.0 + agg["skill_dur"] / 100.0)
-    shade_dur_s = 4.0 * (1.0 + agg["skill_dur"] / 100.0)
+    # `Ambushing.txt:12`: Shades default duration = 6.0s, scaled by Skill Effect Duration + Shade Duration!
+    shade_dur_s = 6.0 * (1.0 + (agg["skill_dur"] + agg.get("shade_dur_pct", 0.0)) / 100.0)
 
-    # Attack Speed (Priority-1 verified: Rapid Attacks I/II = +15%/+20% INCREASED AS, Heavy Swing = 10% less AS, Dual Wield = 1.10x).
-    # Crescendo II (`Crescendo_II.txt:114-117`): +25% increased AS on non-Final Strikes only (Crescendo I has double Final Strike without +25% AS).
+    # Attack Speed (Priority-1 verified: Rapid Attacks I/II = +15%/+20% INCREASED AS, Heavy Swing = 10% less AS,
+    # Shadow Assault = 110% of base AS, Shade Dash = 90% of base AS, Shroud = 80% of base AS without SA supports!).
     falcon_as = compute_falcon_as_pct(tot_dex, agg)
     rapid_as_inc = 20.0 if has_rapid2 else (15.0 if has_rapid1 else 0.0)
-    as_inc_clear = agg["attack_speed"] + agg["skill_speed"] + falcon_as + rapid_as_inc
+    as_inc_shroud_clear = agg["attack_speed"] + agg["skill_speed"] + falcon_as
+    as_inc_shroud_boss = as_inc_shroud_clear + agg["attack_speed_boss"]
+    as_inc_clear = as_inc_shroud_clear + rapid_as_inc
     as_inc_boss = as_inc_clear + agg["attack_speed_boss"]
     as_more = (0.90 if has_heavy else 1.0) * 1.10
     aps_boss = max(0.5, float(g_raw["weapon_aps"]) * max(0.2, 1.0 + as_inc_boss / 100.0) * as_more)
@@ -8944,6 +9062,14 @@ def eval_campaign_stage_build(
     aps_clear_nonfinal = max(
         0.5,
         float(g_raw["weapon_aps"]) * max(0.2, 1.0 + (as_inc_clear + (25.0 if has_cresc2 else 0.0)) / 100.0) * as_more,
+    )
+    shroud_dt_boss = 1.0 / max(0.5, float(g_raw["weapon_aps"]) * max(0.2, 1.0 + as_inc_shroud_boss / 100.0) * 0.80)
+    shroud_dt_clear = 1.0 / max(0.5, float(g_raw["weapon_aps"]) * max(0.2, 1.0 + as_inc_shroud_clear / 100.0) * 0.80)
+    shade_dash_dt_boss = 1.0 / max(
+        0.5, float(g_raw["weapon_aps"]) * max(0.2, 1.0 + as_inc_boss / 100.0) * (0.90 if has_heavy else 1.0) * 0.90
+    )
+    shade_dash_dt_clear = 1.0 / max(
+        0.5, float(g_raw["weapon_aps"]) * max(0.2, 1.0 + as_inc_clear / 100.0) * (0.90 if has_heavy else 1.0) * 0.90
     )
 
     # Weapon average base damage (MH+OH average + global flat ele/phys from rings/gloves)
@@ -9157,49 +9283,29 @@ def eval_campaign_stage_build(
     flask_mps = (float(flask_meta["mana_amount"]) * flask_rec_m) / max(0.5, flask_dur_s)
     flask_max_uses = int(flask_meta["charges_max"]) // int(flask_meta["charges_used"])  # 7 uses!
 
-    # 7. Event-driven BOSS Timeline (T = 25.0s, finite 7 Mana Flask uses, every cast & trigger paid!)
-    # Reuses Endgame `AilmentTracker` for exact conditional Ice Bite II Freeze timing (30% Extra Cold for 9.0s on Unique Freeze)
-    # and `sa_combo_step` + per-strike Crescendo II (+25% inc AS on non-Final Strikes only!).
-    boss_T = 25.0
+    # 7. Event-driven BOSS Timeline (T = 60.0s finite 7 Mana Flask uses for sustain qualification; 25.0s burst retained as diagnostic!)
+    # Priority-1 parity with endgame:
+    # - Empty start by default (`dark_cur=0`, `glory_cur=0`, `unb_fury=0`); separate prebuilt-100-Glory diagnostic retained.
+    # - Actual Darkness expenditure on Shroud Ambush (`Ambushing.txt:15`); Eclipse requires 100 earned Glory (`Eclipse.txt:17`)
+    #   with stepped drain & paused Shade durations (`Eclipse.txt:20-23`).
+    # - Actual cast/use times: Whispers 0.80s (`Whispers_of_the_Damned.txt:15`), Eclipse 0.75s (`Eclipse.txt:13`), Shroud 80% AS.
+    # - Exact Shade lifecycle (`Shadow_Assault.txt:16-19,40-43`): every Final Strike spawns a new Shade (capped at `shades_lim`,
+    #   6.0s duration, paused during Eclipse) and causes all ready Shades to dash with BOTH weapons (`2 * n_shades_act` hits)!
+    boss_T = 60.0
+    burst_T = 25.0
     dt_boss_final = 1.0 / aps_boss
     dt_boss_nonfinal = 1.0 / aps_boss_nonfinal
     camp_frz_mult = 1.0 + agg.get("freeze_buildup_inc", 0.0) / 100.0
     mon_unique_lv = mech.monster_stats(lv, "pob2_map_boss")
-    camp_boss_ail = AilmentTracker(
-        ailment_threshold=float(mon_unique_lv.ailment_threshold),
-        poise_threshold=float(mon_unique_lv.poise_threshold),
-        boss_poise_mult=float(mon_unique_lv.poise_threshold_mult),
-        freeze_buildup_mult=camp_frz_mult,
-        has_ice_bite2=has_ib2,
-        ice_bite_source_skill="shadow_assault",
-        track_echoing=False,
-        track_crit_8s=False,
+    camp_sa_flags = sc.HitSourceFlags(
+        can_chill=not has_ele_focus,
+        can_freeze=not has_ele_focus,
+        can_shock=not has_ele_focus,
+        can_ignite=not has_ele_focus,
+        can_grant_unbound_fury=True,
+        is_player=True,
+        source_skill="shadow_assault",
     )
-    camp_sa_flags = sc.HitSourceFlags(is_player=True, source_skill="shadow_assault")
-    t_now = 0.0
-    mana_cur = float(mana)
-    boss_min_mana = mana_cur
-    boss_oom = 0
-    boss_dmg = 0.0
-    boss_paid: dict[str, int] = defaultdict(int)
-    boss_failed: dict[str, int] = defaultdict(int)
-    boss_spend_tot = 0.0
-    boss_leech_tot = 0.0
-    boss_rec_tot = 0.0
-    flask_uses = 0
-    flask_end_t = -1.0
-    shroud_ready_t = 0.0
-    whisp_ready_t = 0.0
-    ecl_ready_t = 0.0
-    ecl_end_t = -1.0
-    unb_ready_t = 0.0
-    unb_end_t = -1.0
-    ee_ready_t = 0.0
-    shades_exp: list[float] = []
-    dark_cur = min(max_dark, 10)  # Opener Shroud grants +10 Darkness
-    whisp_emp_rem = 0.0
-    combo_idx = 0
-    leech_insts: list[tuple[float, float]] = []  # (expire_t, rate_mps)
 
     def _adv_mana(
         cur_t: float,
@@ -9213,14 +9319,11 @@ def eval_campaign_stage_build(
         """Advance mana ledger by dt seconds with dynamic low-mana regen, active leech instances, and Mana Flask."""
         if dt <= 0.0:
             return m_c, f_end, f_uses, 0.0, 0.0
-        # Trigger mana flask when below 70% mana and flask not currently running
         if m_c < 0.70 * mana and cur_t >= f_end and (not finite_flask or f_uses < flask_max_uses):
             f_end = cur_t + flask_dur_s
             f_uses += 1
         fl_dt = max(0.0, min(cur_t + dt, f_end) - cur_t)
-        # Dynamic Chakra of Thought low-mana check (<= 35% max mana drops conditional regen)
         reg_r = mreg_full_s if m_c > 0.35 * mana else mreg_low_s
-        # Active leech instances
         l_gain = 0.0
         keep: list[tuple[float, float]] = []
         for exp_t, l_r in l_insts:
@@ -9234,162 +9337,299 @@ def eval_campaign_stage_build(
         m_new = min(float(mana), m_c + rec_gain)
         return m_new, f_end, f_uses, rec_gain, l_gain
 
-    while t_now < boss_T - 1e-9:
-        shades_exp = [et for et in shades_exp if et > t_now]
-        # Activate Unbound Avatar off cooldown (0 mana)
-        if use_unbound and t_now >= unb_ready_t:
-            unb_end_t = t_now + unb_dur_s
-            unb_ready_t = unb_end_t + unb_cd_s
-        unb_on = t_now < unb_end_t
+    def _run_camp_boss_timeline(*, prebuilt_opener: bool = False) -> dict:
+        ail_b = AilmentTracker(
+            ailment_threshold=float(mon_unique_lv.ailment_threshold),
+            poise_threshold=float(mon_unique_lv.poise_threshold),
+            boss_poise_mult=float(mon_unique_lv.poise_threshold_mult),
+            freeze_buildup_mult=camp_frz_mult,
+            use_unbound=use_unbound,
+            has_ice_bite2=has_ib2,
+            ice_bite_source_skill="shadow_assault",
+            track_echoing=False,
+            track_crit_8s=False,
+        )
+        t_b = 0.0
+        m_cur = float(mana)
+        min_m = m_cur
+        b_oom = 0
+        b_dmg = 0.0
+        b_dmg_25s: float | None = None
+        b_paid: dict[str, int] = defaultdict(int)
+        b_failed: dict[str, int] = defaultdict(int)
+        b_spend = 0.0
+        b_leech = 0.0
+        b_rec = 0.0
+        fl_uses = 0
+        fl_end = -1.0
+        l_insts: list[tuple[float, float]] = []
+        shroud_uses = shroud_max_uses
+        shroud_rech_t = 0.0
+        whisp_ready = 0.0
+        unb_ready = 0.0
+        unb_end = -1.0
+        ee_ready = 0.0
+        active_shades_b: list[list[float]] = []  # [rem_dur_s, ready_at_t]
+        in_ecl = False
+        ecl_act_t = 0.0
+        dark_b = float(max_dark) if prebuilt_opener else 0.0
+        glory_b = 100.0 if prebuilt_opener else 0.0
+        shroud_amb_pending = False
+        whisp_emp = 0.0
+        c_idx = 0
 
-        # Cast Shroud off cooldown (grants +10 Darkness + 1 Shade + Ambush)
-        ambush_now = t_now < ecl_end_t
-        if t_now >= shroud_ready_t:
-            if mana_cur >= shroud_cost:
-                mana_cur -= shroud_cost
-                boss_spend_tot += shroud_cost
-                boss_paid["shroud"] += 1
-                shroud_ready_t = t_now + shroud_cd_s
-                dark_cur = min(max_dark, dark_cur + 10)
-                shades_exp.append(t_now + shade_dur_s)
-                if len(shades_exp) > shades_lim:
-                    shades_exp = shades_exp[-shades_lim:]
-                ambush_now = True
-            else:
-                boss_oom += 1
-                boss_failed["shroud"] += 1
-                shroud_ready_t = t_now + 1.0
+        def _spawn_sh(now_t: float) -> None:
+            active_shades_b.append([shade_dur_s, now_t])
+            if len(active_shades_b) > shades_lim:
+                active_shades_b.sort(key=lambda x: x[0])
+                del active_shades_b[: len(active_shades_b) - shades_lim]
 
-        # Cast Whispers of the Damned off cooldown (Act 2+, or Act 1 if enabled)
-        if has_whispers and t_now >= whisp_ready_t:
-            if mana_cur >= whisp_cost:
-                mana_cur -= whisp_cost
-                boss_spend_tot += whisp_cost
-                boss_paid["whispers"] += 1
-                whisp_ready_t = t_now + whisp_cd_s
-                whisp_emp_rem = whisp_emp_per_cast
-            else:
-                boss_oom += 1
-                boss_failed["whispers"] += 1
-                whisp_ready_t = t_now + 1.0
-
-        # Cast Eclipse off cooldown (Lv52+ only!)
-        if has_eclipse and t_now >= ecl_ready_t:
-            if mana_cur >= ecl_cost:
-                mana_cur -= ecl_cost
-                boss_spend_tot += ecl_cost
-                boss_paid["eclipse"] += 1
-                ecl_end_t = t_now + ecl_dur_s
-                ecl_ready_t = ecl_end_t + ecl_cd_s
-                ambush_now = True
-            else:
-                boss_oom += 1
-                boss_failed["eclipse"] += 1
-                ecl_ready_t = t_now + 1.0
-
-        # Cast Shadow Assault via shared `sa_combo_step` (3-step, or 4-step with Crescendo I/II; +25% non-Final AS on Crescendo II only)
-        is_final_b, n_hits, next_combo_b = sa_combo_step(combo_idx, is_ambush=ambush_now, has_crescendo2=has_cresc_any)
-        dt_strike_b = dt_boss_nonfinal if (has_cresc2 and not is_final_b) else dt_boss_final
-        if mana_cur >= sa_cost:
-            mana_cur -= sa_cost
-            boss_spend_tot += sa_cost
-            boss_paid["shadow_assault"] += 1
-            combo_idx = next_combo_b
-            whisp_on = whisp_emp_rem > 0.0
-            if whisp_on:
-                whisp_emp_rem = max(0.0, whisp_emp_rem - 1.0)
-            ib_on_b = bool(has_ib2 and not has_ele_focus and t_now < camp_boss_ail.ice_bite_until_t - 1e-9)
-            p1_dmg, p1_phys, p1_cold, p1_light = _compute_single_hit(
-                ad_mult=sa_ad,
-                is_ambush=ambush_now,
-                is_player=True,
-                unb_on=unb_on,
-                whisp_on=whisp_on,
-                dark_stacks=dark_cur,
-                hit_ch=hit_ch_boss,
-                ce=ce_boss,
-                mon_res=mon_res_boss,
-                target_ar=mon_ar,
-                ice_bite_on=ib_on_b,
-                apply_exec_boss=True,
-            )
-            boss_dmg += n_hits * p1_dmg
-            # Advance Freeze buildup / Ice Bite II buff (disabled if Elemental Focus prevents SA Elemental Ailments!)
-            if p1_dmg > 0.0 and not has_ele_focus:
-                camp_boss_ail._on_hit_group_pos(
-                    t_now,
-                    n_hits,
-                    n_hits * p1_dmg,
-                    n_hits * p1_cold,
-                    0.0,
-                    n_hits * p1_light,
-                    0.0,
-                    camp_sa_flags,
-                    unb_on,
-                    True,
-                    ce_boss.effective_crit_chance,
-                    None,
-                    False,
-                    "shadow_assault",
+        def _adv_time(dt_s: float) -> None:
+            nonlocal t_b, m_cur, min_m, fl_end, fl_uses, b_rec, b_leech
+            nonlocal shroud_uses, shroud_rech_t, dark_b, ecl_act_t, in_ecl
+            if dt_s <= 0.0:
+                return
+            m_cur, fl_end, fl_uses, r_g, l_g = _adv_mana(t_b, dt_s, m_cur, fl_end, fl_uses, l_insts, finite_flask=True)
+            min_m = min(min_m, m_cur)
+            b_rec += r_g
+            b_leech += l_g
+            # Advance Shroud cooldown charges (multi-use Second Wind II in Act 4+)
+            if shroud_uses < shroud_max_uses:
+                shroud_rech_t += dt_s
+                while shroud_uses < shroud_max_uses and shroud_rech_t >= shroud_cd_s - 1e-9:
+                    shroud_rech_t -= shroud_cd_s
+                    shroud_uses += 1
+                if shroud_uses >= shroud_max_uses:
+                    shroud_rech_t = 0.0
+            # Advance Shade durations (PAUSED during Eclipse per Eclipse.txt:20!)
+            if not in_ecl and active_shades_b:
+                keep_sh: list[list[float]] = []
+                for sh_e in active_shades_b:
+                    sh_e[0] -= dt_s
+                    if sh_e[0] > 1e-9:
+                        keep_sh.append(sh_e)
+                active_shades_b[:] = keep_sh
+            # Advance Eclipse stepped Darkness drain (`Eclipse.txt:21-22`)
+            if in_ecl:
+                dark_b, ecl_act_t, in_ecl = advance_eclipse_stepped_darkness(
+                    dark_b,
+                    ecl_act_t,
+                    dt_s,
+                    max_dark=float(max_dark),
+                    dark_regen_in_ecl_s=0.0,
+                    grace_s=3.0,
+                    base_drain_s=ecl_drain_base_s,
                 )
-            # Per-hit physical mana leech (fractional leech_frac, post-mit phys, 40K cap!)
-            if leech_frac > 0.0 and p1_phys > 0.0:
-                landed_p = p1_phys / max(1e-9, hit_ch_boss)
-                per_hit_l = min(40000.0, landed_p * leech_frac * (1.0 - leech_res) * leech_amt_m)
-                for _ in range(n_hits):
-                    if per_hit_l > 0.0:
-                        leech_insts.append((t_now + 1.0, per_hit_l * hit_ch_boss))
-            # Active Shades dash damage on Final Strike ONLY (exact Shadow_Assault.txt event trigger; NEVER Lunaris Boosted!)
-            n_sh = len(shades_exp)
-            if is_final_b and n_sh > 0:
-                s1_dmg, _, _, _ = _compute_single_hit(
-                    ad_mult=sh_ad,
+            t_b += dt_s
+
+        while t_b < boss_T - 1e-9:
+            # 1) Activate Unbound Avatar ONLY when Fury actually reaches 100 (never ready cold!)
+            if use_unbound and t_b >= unb_ready and t_b >= unb_end and ail_b.unb_fury >= 100.0 - 1e-9:
+                ail_b.unb_fury = 0.0
+                unb_end = t_b + unb_dur_s
+                unb_ready = unb_end + unb_cd_s
+                b_paid["unbound_avatar"] += 1
+            unb_on = use_unbound and t_b < unb_end - 1e-9
+
+            # 2) Cast Whispers of the Damned off CD (0.80s Use Time, does NOT break Stealth!)
+            if has_whispers and t_b >= whisp_ready - 1e-9 and whisp_emp <= 1e-9:
+                if m_cur >= whisp_cost:
+                    m_cur -= whisp_cost
+                    min_m = min(min_m, m_cur)
+                    b_spend += whisp_cost
+                    b_paid["whispers"] += 1
+                    whisp_emp = whisp_emp_per_cast
+                    w_dt = min(t_whisp_cast_s, boss_T - t_b)
+                    _adv_time(w_dt)
+                    whisp_ready = t_b + whisp_cd_s
+                    if t_b >= boss_T - 1e-9:
+                        break
+                else:
+                    b_oom += 1
+                    b_failed["whispers"] += 1
+                    whisp_ready = t_b + 1.0
+
+            # 3) Cast Eclipse ONLY when 100 Glory actually earned and Darkness > 0 (0.75s Cast Time!)
+            if has_eclipse and not in_ecl and glory_b >= 100.0 - 1e-9 and dark_b > 1e-9:
+                if m_cur >= ecl_cost:
+                    m_cur -= ecl_cost
+                    min_m = min(min_m, m_cur)
+                    b_spend += ecl_cost
+                    b_paid["eclipse"] += 1
+                    glory_b = 0.0
+                    e_dt = min(t_ecl_cast_s, boss_T - t_b)
+                    _adv_time(e_dt)
+                    in_ecl = True
+                    ecl_act_t = 0.0
+                    if t_b >= boss_T - 1e-9:
+                        break
+                else:
+                    b_oom += 1
+                    b_failed["eclipse"] += 1
+
+            # 4) Cast Shroud when not in Eclipse, not already in Stealth, and a CD charge is ready!
+            if not in_ecl and not shroud_amb_pending and shroud_uses >= 1:
+                if m_cur >= shroud_cost:
+                    m_cur -= shroud_cost
+                    min_m = min(min_m, m_cur)
+                    b_spend += shroud_cost
+                    b_paid["shroud"] += 1
+                    shroud_uses -= 1
+                    sh_dt = min(shroud_dt_boss, boss_T - t_b)
+                    _adv_time(sh_dt)
+                    _spawn_sh(t_b)
+                    new_d = min(float(max_dark), dark_b + 10.0)
+                    actual_gain = max(0.0, new_d - dark_b)
+                    dark_b = new_d
+                    glory_b = min(100.0, glory_b + actual_gain)
+                    shroud_amb_pending = True
+                    if t_b >= boss_T - 1e-9:
+                        break
+                else:
+                    b_oom += 1
+                    b_failed["shroud"] += 1
+
+            # 5) Cast Shadow Assault (`sa_combo_step`: Ambush skips straight to Final Strike!)
+            ambush_now = in_ecl or shroud_amb_pending
+            is_final_b, n_hits, next_c = sa_combo_step(c_idx, is_ambush=ambush_now, has_crescendo2=has_cresc_any)
+            dt_strike_b = dt_boss_nonfinal if (has_cresc2 and not is_final_b) else dt_boss_final
+            if m_cur >= sa_cost:
+                m_cur -= sa_cost
+                min_m = min(min_m, m_cur)
+                b_spend += sa_cost
+                b_paid["shadow_assault"] += 1
+                c_idx = next_c
+                # Actual Darkness expenditure on Shroud Ambush (`Ambushing.txt:15`); max_dark during Eclipse (`Eclipse.txt:18-19`)
+                if in_ecl:
+                    exp_dark = int(max_dark)
+                elif shroud_amb_pending:
+                    exp_dark = round(dark_b)
+                    dark_b = 0.0
+                    shroud_amb_pending = False
+                else:
+                    exp_dark = 0
+                whisp_on = whisp_emp > 0.0
+                if whisp_on:
+                    whisp_emp = max(0.0, whisp_emp - 1.0)
+                ib_on_b = bool(has_ib2 and not has_ele_focus and t_b < ail_b.ice_bite_until_t - 1e-9)
+                p1_dmg, p1_phys, p1_cold, p1_light = _compute_single_hit(
+                    ad_mult=sa_ad,
                     is_ambush=ambush_now,
-                    is_player=False,
+                    is_player=True,
                     unb_on=unb_on,
-                    whisp_on=False,
-                    dark_stacks=dark_cur,
+                    whisp_on=whisp_on,
+                    dark_stacks=exp_dark,
                     hit_ch=hit_ch_boss,
                     ce=ce_boss,
                     mon_res=mon_res_boss,
                     target_ar=mon_ar,
-                    apply_cc=False,
                     ice_bite_on=ib_on_b,
                     apply_exec_boss=True,
                 )
-                boss_dmg += n_sh * s1_dmg
-            # Paid Elemental Expression trigger on Melee Crit (0.25s CD)
-            if use_ee and t_now >= ee_ready_t:
-                p_any_crit = 1.0 - (1.0 - ce_boss.effective_crit_chance) ** n_hits
-                if p_any_crit > 0.0:
-                    exp_ee_cost = ee_cost * p_any_crit
-                    if mana_cur >= ee_cost:
-                        mana_cur -= exp_ee_cost
-                        boss_spend_tot += exp_ee_cost
-                        boss_paid["elemental_expression"] += 1
-                        boss_dmg += p_any_crit * _compute_ee_hit(
-                            unb_on=unb_on, hit_ch=hit_ch_boss, ce=ce_ee_boss, mon_res=mon_res_boss
+                b_dmg += n_hits * p1_dmg
+                if p1_dmg > 0.0:
+                    ail_b._on_hit_group_pos(
+                        t_b,
+                        n_hits,
+                        n_hits * p1_dmg,
+                        n_hits * p1_cold,
+                        0.0,
+                        n_hits * p1_light,
+                        0.0,
+                        camp_sa_flags,
+                        unb_on,
+                        True,
+                        ce_boss.effective_crit_chance,
+                        None,
+                        False,
+                        "shadow_assault",
+                    )
+                if leech_frac > 0.0 and p1_phys > 0.0:
+                    landed_p = p1_phys / max(1e-9, hit_ch_boss)
+                    per_hit_l = min(40000.0, landed_p * leech_frac * (1.0 - leech_res) * leech_amt_m)
+                    for _ in range(n_hits):
+                        if per_hit_l > 0.0:
+                            l_insts.append((t_b + 1.0, per_hit_l * hit_ch_boss))
+                # Final Strike creates a new Shade AND causes all ready Shades to dash with BOTH weapons (`Shadow_Assault.txt:16,40-43`)!
+                if is_final_b:
+                    _spawn_sh(t_b)
+                    n_sh_act = 0
+                    for sh_e in active_shades_b:
+                        if sh_e[1] <= t_b + 1e-9:
+                            n_sh_act += 1
+                            sh_e[1] = t_b + shade_dash_dt_boss
+                    if n_sh_act > 0:
+                        s1_dmg, _, _, _ = _compute_single_hit(
+                            ad_mult=sh_ad,
+                            is_ambush=False,
+                            is_player=False,
+                            unb_on=unb_on,
+                            whisp_on=False,
+                            dark_stacks=0,
+                            hit_ch=hit_ch_boss,
+                            ce=ce_boss,
+                            mon_res=mon_res_boss,
+                            target_ar=mon_ar,
+                            apply_cc=False,
+                            ice_bite_on=ib_on_b,
+                            apply_exec_boss=True,
                         )
-                        ee_ready_t = t_now + 0.25
-                    else:
-                        boss_oom += 1
-                        boss_failed["elemental_expression"] += 1
-        else:
-            boss_oom += 1
-            boss_failed["shadow_assault"] += 1
-            combo_idx = 0
+                        b_dmg += (2 * n_sh_act) * s1_dmg
+                # Paid Elemental Expression trigger on Melee Crit (0.25s CD)
+                if use_ee and t_b >= ee_ready:
+                    p_any_crit = 1.0 - (1.0 - ce_boss.effective_crit_chance) ** n_hits
+                    if p_any_crit > 0.0:
+                        exp_ee_cost = ee_cost * p_any_crit
+                        if m_cur >= ee_cost:
+                            m_cur -= exp_ee_cost
+                            min_m = min(min_m, m_cur)
+                            b_spend += exp_ee_cost
+                            b_paid["elemental_expression"] += 1
+                            b_dmg += p_any_crit * _compute_ee_hit(
+                                unb_on=unb_on, hit_ch=hit_ch_boss, ce=ce_ee_boss, mon_res=mon_res_boss
+                            )
+                            ee_ready = t_b + 0.25
+                        else:
+                            b_oom += 1
+                            b_failed["elemental_expression"] += 1
+            else:
+                b_oom += 1
+                b_failed["shadow_assault"] += 1
+                c_idx = 0
 
-        boss_min_mana = min(boss_min_mana, mana_cur)
-        step_dt = min(dt_strike_b, boss_T - t_now)
-        mana_cur, flask_end_t, flask_uses, r_g, l_g = _adv_mana(
-            t_now, step_dt, mana_cur, flask_end_t, flask_uses, leech_insts, finite_flask=True
-        )
-        boss_rec_tot += r_g
-        boss_leech_tot += l_g
-        t_now += step_dt
+            step_dt = min(dt_strike_b, boss_T - t_b)
+            _adv_time(step_dt)
+            if b_dmg_25s is None and t_b >= burst_T - 1e-9:
+                # Capture cumulative damage at the 25.0s burst diagnostic mark
+                b_dmg_25s = b_dmg
 
-    boss_dps = boss_dmg / boss_T
-    boss_min_mana_pct = 100.0 * boss_min_mana / max(1.0, float(mana))
+        return {
+            "boss_dps": b_dmg / boss_T,
+            "boss_dps_25s": (b_dmg_25s if b_dmg_25s is not None else b_dmg) / burst_T,
+            "min_mana_pct": 100.0 * min_m / max(1.0, float(mana)),
+            "oom": b_oom,
+            "paid": dict(b_paid),
+            "failed": dict(b_failed),
+            "spend_tot": b_spend,
+            "rec_tot": b_rec,
+            "leech_tot": b_leech,
+            "flask_uses": fl_uses,
+        }
+
+    boss_res_empty = _run_camp_boss_timeline(prebuilt_opener=False)
+    boss_dps = boss_res_empty["boss_dps"]
+    boss_dps_25s = boss_res_empty["boss_dps_25s"]
+    boss_min_mana_pct = boss_res_empty["min_mana_pct"]
+    boss_oom = boss_res_empty["oom"]
+    boss_paid = boss_res_empty["paid"]
+    boss_failed = boss_res_empty["failed"]
+    boss_spend_tot = boss_res_empty["spend_tot"]
+    boss_rec_tot = boss_res_empty["rec_tot"]
+    boss_leech_tot = boss_res_empty["leech_tot"]
+    flask_uses = boss_res_empty["flask_uses"]
+    prebuilt_100_glory_boss_dps = (
+        int(mech.lua_round(_run_camp_boss_timeline(prebuilt_opener=True)["boss_dps"])) if has_eclipse else None
+    )
 
     # 8. Separate Event-Driven PACK / CLEAR Simulation (6 packs x 5 Act-level normal monsters, 14.0m travel)
     n_packs = 6
@@ -9398,7 +9638,7 @@ def eval_campaign_stage_build(
     ms_mult = max(0.5, 1.0 + (g.get("move_speed", 0.0) + agg["move_speed"]) / 100.0)
     t_travel = pack_dist_m / (4.0 * ms_mult)
     global_aoe_c_mult = max(0.25, 1.0 + agg["inc_aoe"] / 100.0)
-    sa_aoe_inc_add = 40.0 if has_mag2 else (30.0 if has_mag1 else 0.0)
+    sa_aoe_inc_add = 45.0 if has_mag2 else (35.0 if has_mag1 else 0.0)  # `Magnified_Area_I/II.txt:76-78`: 35%/45% AoE
     sa_aoe_c_mult = max(0.25, (1.0 + (agg["inc_aoe"] + sa_aoe_inc_add) / 100.0) * (0.50 if has_conc_area else 1.0))
     aoe_targets = min(float(pack_size), max(1.0, 2.2 * math.sqrt(sa_aoe_c_mult)))
     global_aoe_targets = min(float(pack_size), max(1.0, 2.2 * math.sqrt(global_aoe_c_mult)))
@@ -9560,23 +9800,50 @@ def eval_campaign_stage_build(
         herald_pack_bonus = 0.20 * max(0.0, cl_p_amb * 2.0 - mon_life) * min(float(pack_size - 1), global_aoe_targets)
 
     cl_ee_hit = _compute_ee_hit(unb_on=False, hit_ch=hit_ch_clear, ce=ce_ee_clear, mon_res=mon_res_clear)
-    for _pk in range(n_packs):
-        # Travel between packs (mana regens cleanly!)
+    cl_active_shades: list[list[float]] = []  # [rem_dur_s, ready_at_t]
+    cl_dark = 0.0
+
+    def _spawn_cl_shade(now_t: float) -> None:
+        cl_active_shades.append([shade_dur_s, now_t])
+        if len(cl_active_shades) > shades_lim:
+            cl_active_shades.sort(key=lambda x: x[0])
+            del cl_active_shades[: len(cl_active_shades) - shades_lim]
+
+    def _adv_clear_time(dt_s: float) -> None:
+        nonlocal cl_t, cl_mana, cl_min_mana, cl_fl_end, cl_fl_uses, cl_rec_tot, cl_leech_tot
+        if dt_s <= 0.0:
+            return
         cl_mana, cl_fl_end, cl_fl_uses, rg, lg = _adv_mana(
-            cl_t, t_travel, cl_mana, cl_fl_end, cl_fl_uses, cl_leech, finite_flask=False
+            cl_t, dt_s, cl_mana, cl_fl_end, cl_fl_uses, cl_leech, finite_flask=False
         )
+        cl_min_mana = min(cl_min_mana, cl_mana)
         cl_rec_tot += rg
         cl_leech_tot += lg
-        cl_t += t_travel
+        if cl_active_shades:
+            keep_cl: list[list[float]] = []
+            for sh_e in cl_active_shades:
+                sh_e[0] -= dt_s
+                if sh_e[0] > 1e-9:
+                    keep_cl.append(sh_e)
+            cl_active_shades[:] = keep_cl
+        cl_t += dt_s
+
+    for _pk in range(n_packs):
+        # Travel between packs (mana regens cleanly and active Shades decay over travel time!)
+        _adv_clear_time(t_travel)
 
         pack_hp_rem = float(pack_size) * mon_life
-        # Opener Shroud (resets on kill outside Stealth!)
-        used_shroud = False
+        # Opener Shroud (resets on kill outside Stealth, charges actual 80% AS Shroud cast time, spawns a Shade + 10 Darkness!)
+        cl_shroud_amb = False
         if cl_mana >= shroud_cost:
             cl_mana -= shroud_cost
+            cl_min_mana = min(cl_min_mana, cl_mana)
             cl_spend += shroud_cost
             cl_paid["shroud_clear"] += 1
-            used_shroud = True
+            _adv_clear_time(shroud_dt_clear)
+            _spawn_cl_shade(cl_t)
+            cl_dark = min(float(max_dark), cl_dark + 10.0)
+            cl_shroud_amb = True
         else:
             cl_oom += 1
             cl_failed["shroud_clear"] += 1
@@ -9587,19 +9854,24 @@ def eval_campaign_stage_build(
         pack_frz_thresh = max(1.0, mon_ail_thr * 0.65)
         while pack_hp_rem > 0.0 and swings < 25:
             swings += 1
-            is_first = swings == 1 and used_shroud
-            is_final_cl, n_h, next_cl_c = sa_combo_step(cl_combo_idx, is_ambush=is_first, has_crescendo2=has_cresc_any)
+            is_amb_cl = cl_shroud_amb
+            is_final_cl, n_h, next_cl_c = sa_combo_step(cl_combo_idx, is_ambush=is_amb_cl, has_crescendo2=has_cresc_any)
             dt_strike_cl = dt_clear_nonfinal if (has_cresc2 and not is_final_cl) else dt_clear_final
             if cl_mana >= sa_cost:
                 cl_mana -= sa_cost
+                cl_min_mana = min(cl_min_mana, cl_mana)
                 cl_spend += sa_cost
                 cl_paid["shadow_assault_clear"] += 1
                 cl_combo_idx = next_cl_c
                 ib_on_cl = bool(has_ib2 and not has_ele_focus and cl_t < cl_ice_bite_until_t - 1e-9)
-                if is_first:
-                    hit_d = cl_p_amb_ib if ib_on_cl else cl_p_amb
-                    phys_d = cl_p_phys_ib if ib_on_cl else cl_p_phys
-                    cold_d = cl_p_cold_ib if ib_on_cl else cl_p_cold
+                if is_amb_cl:
+                    exp_dark_cl = cl_dark
+                    cl_dark = 0.0
+                    cl_shroud_amb = False
+                    dark_scale_cl = (1.0 + 0.02 * exp_dark_cl) / 1.20
+                    hit_d = (cl_p_amb_ib if ib_on_cl else cl_p_amb) * dark_scale_cl
+                    phys_d = (cl_p_phys_ib if ib_on_cl else cl_p_phys) * dark_scale_cl
+                    cold_d = (cl_p_cold_ib if ib_on_cl else cl_p_cold) * dark_scale_cl
                 else:
                     hit_d = cl_p_norm_ib if ib_on_cl else cl_p_norm
                     phys_d = cl_pn_phys_ib if ib_on_cl else cl_pn_phys
@@ -9611,14 +9883,22 @@ def eval_campaign_stage_build(
                     if has_ib2 and pack_frz_buildup >= pack_frz_thresh:
                         cl_ice_bite_until_t = max(cl_ice_bite_until_t, cl_t + 6.0)
                         pack_frz_buildup = 0.0
-                # Player AoE damage across targets in range + Shade dash on Final Strike (including Ambush opener!)
-                swing_dmg = n_h * hit_d * aoe_targets + (
-                    sh_d_cl * min(2.0, aoe_targets) if (used_shroud and is_final_cl) else 0.0
-                )
+                # Player AoE damage across targets in range + Final Strike Shade spawn & dual-wield 2-hit Shade Dash repeats!
+                swing_dmg = n_h * hit_d * aoe_targets
+                if is_final_cl:
+                    _spawn_cl_shade(cl_t)
+                    n_sh_cl_act = 0
+                    for sh_e in cl_active_shades:
+                        if sh_e[1] <= cl_t + 1e-9:
+                            n_sh_cl_act += 1
+                            sh_e[1] = cl_t + shade_dash_dt_clear
+                    if n_sh_cl_act > 0:
+                        swing_dmg += (2 * n_sh_cl_act) * sh_d_cl * min(2.0, aoe_targets)
                 if use_ee and cl_ee_hit > 0.0:
                     p_cr_cl = 1.0 - (1.0 - ce_clear.effective_crit_chance) ** n_h
                     if cl_mana >= ee_cost:
                         cl_mana -= ee_cost * p_cr_cl
+                        cl_min_mana = min(cl_min_mana, cl_mana)
                         cl_spend += ee_cost * p_cr_cl
                         cl_paid["ee_clear"] += 1
                         swing_dmg += p_cr_cl * cl_ee_hit * min(float(pack_size), global_aoe_targets)
@@ -9652,13 +9932,7 @@ def eval_campaign_stage_build(
                 cl_failed["shadow_assault_clear"] += 1
                 cl_combo_idx = 0
                 step_cl = dt_strike_cl
-            cl_min_mana = min(cl_min_mana, cl_mana)
-            cl_mana, cl_fl_end, cl_fl_uses, rg, lg = _adv_mana(
-                cl_t, step_cl, cl_mana, cl_fl_end, cl_fl_uses, cl_leech, finite_flask=False
-            )
-            cl_rec_tot += rg
-            cl_leech_tot += lg
-            cl_t += step_cl
+            _adv_clear_time(step_cl)
 
     clear_dps = total_pack_hp / max(0.5, cl_t)
     clear_min_mana_pct = 100.0 * cl_min_mana / max(1.0, float(mana))
@@ -9688,16 +9962,21 @@ def eval_campaign_stage_build(
 
     assumptions_and_proxies = {
         "boss_window_s": boss_T,
+        "boss_sustain_policy": "60.0s finite-flask (7 uses) boss sustain qualification + 6-pack clear (0 OOM); 25.0s burst retained as boss_dps_25s diagnostic",
+        "boss_start_state": "empty_start (0 Darkness, 0 Glory, 0 Unbound Fury); prebuilt_100_glory_boss_dps retained separately",
         "boss_flask_finite_uses": flask_max_uses,
         "boss_flask_base": flask_meta["mana_base"],
         "boss_mon_ele_res": mon_res_boss,
+        "whispers_use_time_s": round(t_whisp_cast_s, 3),
+        "eclipse_cast_time_s": round(t_ecl_cast_s, 3),
+        "shroud_cast_time_boss_s": round(shroud_dt_boss, 3),
         "clear_packs": n_packs,
         "clear_pack_size": pack_size,
         "clear_pack_spacing_m": pack_dist_m,
         "clear_mon_life": round(mon_life),
         "clear_flask_refills_on_kill": True,
         "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
-        "shade_dash_rate_proxy": "exact Final-Strike event trigger per active shade (1/3 normal combo, 2/4 with Crescendo I/II)",
+        "shade_dash_rule": "Priority-1 exact: every Final Strike spawns a Shade (6.0s dur, paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)",
     }
 
     return {
@@ -9705,6 +9984,8 @@ def eval_campaign_stage_build(
         "level": lv,
         "score": round(score, 4),
         "boss_dps": int(mech.lua_round(boss_dps)),
+        "boss_dps_25s": int(mech.lua_round(boss_dps_25s)),
+        "prebuilt_100_glory_boss_dps": prebuilt_100_glory_boss_dps,
         "clear_dps": int(mech.lua_round(clear_dps)),
         "clear_time_6packs_s": round(cl_t, 2),
         "pool": pool,

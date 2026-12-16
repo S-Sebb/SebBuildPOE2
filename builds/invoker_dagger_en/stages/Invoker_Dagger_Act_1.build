@@ -1,8 +1,8 @@
 {
   "name": "Invoker Dagger Act 1",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2e606",
-  "description": "<green>{Clear (Lv14+ equipped):} Shroud (Lv1, Stealth + kill-reset) -> Shadow Assault (3-strike combos (2 normal + 1 Final Strike)) + Herald of Ice.\n<orange>{Boss (Lv14+ equipped):} Shroud (Lv1) -> Whispers of the Damned -> Shadow Assault Ambush (3-strike combos (2 normal + 1 Final Strike)); use 0-Mana Dagger Stab if low on Mana.\n\n<rgb(110, 195, 255)>{Pre-Lv14 Optional Substitutes:} Before Shadow Assault unlocks at Lv14, level with Dagger Stab (Lv1+) and optionally Blade of Night (Lv6-13) or Ethereal Knives (not equipped in this Lv16 snapshot). Rush Flow Like Water / Flow State & check vendors for Mana on Kill.",
+  "link": "https://poe.ninja/poe2/pob/2e654",
+  "description": "<green>{Clear (Lv14+ equipped):} Shroud (Lv1, Stealth + kill-reset) -> Shadow Assault (3-strike combos (2 normal + 1 Final Strike)) + Herald of Ash.\n<orange>{Boss (Lv14+ equipped):} Shroud (Lv1) -> Shadow Assault Ambush (3-strike combos (2 normal + 1 Final Strike)); use 0-Mana Dagger Stab if low on Mana.\n\n<rgb(110, 195, 255)>{Pre-Lv14 Optional Substitutes:} Before Shadow Assault unlocks at Lv14, level with Dagger Stab (Lv1+) and optionally Blade of Night (Lv6-13) or Ethereal Knives (not equipped in this Lv16 snapshot). Rush Flow Like Water / Flow State & check vendors for Mana on Kill.",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -48,7 +48,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "intelligence4",
@@ -56,7 +56,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack42",
@@ -221,46 +221,15 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gems/SkillGemWhispersOfTheDamned",
+      "id": "Metadata/Items/Gems/SkillGemHeraldOfAsh",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS BUFF:} Cast inside Stealth before Shadow Assault for Extra Chaos damage on Empowered strikes.",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemInspiration",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gem/SupportGemTireless",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
-      "id": "Metadata/Items/Gems/SkillGemHeraldOfIce",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<green>{30 SPIRIT:} Pack clear detonation (Herald of Ice).",
+      "additional_text": "<green>{30 SPIRIT:} Pack clear detonation (Herald of Ash).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
           "level_interval": [
             1,
             100
@@ -278,7 +247,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{DAGGERS (Act 1):} Dual Skinning Knifes (Triple-Ele (Cold + Lightning + Fire)) with Iron Runes; upgrade from Lv1 Glass Shanks -> Crone Knife (Lv5) -> Simple Dagger (Lv10) -> Skinning Knife (Lv16)."
+      "additional_text": "<orange>{MAIN HAND (Physical) (Act 1 \u2014 Skinning Knife, ilvl 16):} 55% increased Physical Damage; Adds 5 to 9 Physical Damage; 8% increased Attack Speed | Implicit: Gain 10 Life per enemy killed. Optional pre-Lv14 progression: Glass Shanks (Lv1) -> Crone Knife (Lv5) -> Simple Dagger (Lv10)."
     },
     {
       "inventory_id": "Weapon1",
@@ -288,7 +257,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{DAGGERS (Act 1):} Dual Skinning Knifes (Triple-Ele (Cold + Lightning + Fire)) with Iron Runes; upgrade from Lv1 Glass Shanks -> Crone Knife (Lv5) -> Simple Dagger (Lv10) -> Skinning Knife (Lv16)."
+      "additional_text": "<orange>{OFF HAND (Physical) (Act 1 \u2014 Skinning Knife, ilvl 16):} 55% increased Physical Damage; Adds 5 to 9 Physical Damage; 8% increased Attack Speed | Implicit: Gain 10 Life per enemy killed."
     },
     {
       "inventory_id": "BodyArmour1",
@@ -298,7 +267,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{ARMOUR:} Campaign Armour: prioritize Elemental Resistances (keep non-negative), flat Life, and Armour/Evasion."
+      "additional_text": "<rgb(110, 195, 255)>{BODY ARMOUR (Act 1 \u2014 Waxed Jacket, ilvl 16):} 25% increased Evasion and Energy Shield; +28 to maximum Life; +12% to Fire Resistance; +12% to Lightning Resistance."
     },
     {
       "inventory_id": "Helm1",
@@ -308,7 +277,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{ARMOUR:} Campaign Armour: prioritize Elemental Resistances (keep non-negative), flat Life, and Armour/Evasion."
+      "additional_text": "<rgb(110, 195, 255)>{HELMET (Act 1 \u2014 Face Mask, ilvl 16):} 20% increased Evasion and Energy Shield; +22 to maximum Life; +10% to Cold Resistance; +10% to Fire Resistance."
     },
     {
       "inventory_id": "Gloves1",
@@ -318,7 +287,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{GLOVES:} Flat Physical/Cold to Attacks, Attack Speed, Elemental Resistances, and Life."
+      "additional_text": "<rgb(110, 195, 255)>{GLOVES (Act 1 \u2014 Gauze Wraps, ilvl 16):} 15% increased Evasion and Energy Shield; +18 to maximum Life; +8% to Lightning Resistance; +8% to Cold Resistance; Adds 5 to 10 Cold damage to Attacks."
     },
     {
       "inventory_id": "Boots1",
@@ -328,7 +297,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{BOOTS:} Highest Movement Speed (10-15%), Elemental Resistances, and Life."
+      "additional_text": "<green>{BOOTS (Act 1 \u2014 Frayed Shoes, ilvl 16):} 10% increased Movement Speed; 15% increased Evasion and Energy Shield; +18 to maximum Life; +8% to Fire Resistance; +8% to Lightning Resistance."
     },
     {
       "inventory_id": "Amulet1",
@@ -338,7 +307,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{AMULET:} Flat Life, Mana Regeneration, and Elemental Resistances (+Melee Skill Levels if found)."
+      "additional_text": "<rgb(110, 195, 255)>{AMULET (Act 1 \u2014 Lapis Amulet, ilvl 16):} +24 to maximum Life; +5 to Dexterity; 10% increased Mana Regeneration Rate | Implicit: +14 to Intelligence."
     },
     {
       "inventory_id": "Ring1",
@@ -348,7 +317,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{RING 1:} Mana Regeneration Rate, flat Physical/Cold damage, Elemental Resistances, and Life."
+      "additional_text": "<rgb(110, 195, 255)>{RING 1 (Act 1 \u2014 Sapphire Ring, ilvl 16):} +26 to maximum Life; Adds 5 to 10 Cold damage to Attacks | Implicit: +20% to Cold Resistance."
     },
     {
       "inventory_id": "Ring2",
@@ -358,7 +327,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{RING 2:} Mana Regeneration Rate, Elemental Resistances, and Life."
+      "additional_text": "<rgb(110, 195, 255)>{RING 2 (Act 1 \u2014 Topaz Ring, ilvl 16):} +26 to maximum Life; Adds 5 to 10 Cold damage to Attacks; 11% increased Mana Regeneration Rate | Implicit: +20% to Lightning Resistance."
     },
     {
       "inventory_id": "Belt1",
@@ -368,7 +337,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{BELT:} Flat Life, Elemental Resistances, and Strength (covers Red support gems)."
+      "additional_text": "<rgb(110, 195, 255)>{BELT (Act 1 \u2014 Rawhide Belt, ilvl 16):} +32 to maximum Life; +14% to Fire Resistance; +14% to Cold Resistance | Implicit: Has 1 Charm Slot; 35% increased Life Recovery from Flasks."
     },
     {
       "inventory_id": "Flask1",
@@ -378,7 +347,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{LIFE FLASK:} Highest-tier Campaign Life Flask."
+      "additional_text": "<green>{LIFE FLASK (Act 1):} Magic Grand Life Flask."
     },
     {
       "inventory_id": "Flask1",
@@ -388,7 +357,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{MANA FLASK:} Highest-tier Campaign Mana Flask (upgrade to Lavianga's Spirits 20% Quality in Mid Endgame)."
+      "additional_text": "<rgb(110, 195, 255)>{MANA FLASK (Act 1):} Magic Grand Mana Flask (110 Mana over 2.5s)."
     },
     {
       "inventory_id": "Charm1",
