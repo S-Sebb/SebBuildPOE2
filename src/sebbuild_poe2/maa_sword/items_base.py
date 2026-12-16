@@ -21,11 +21,474 @@ ValidatedAffix = im.ValidatedAffix
 AugmentDef = im.AugmentDef
 BaseItemDef = im.BaseItemDef
 LiteralItem = im.LiteralItem
-BASES = im.BASES
+BASES: dict[str, BaseItemDef] = {
+    **im.BASES,
+    # Verified Priority-1 GGPK PoE2 1.0 2H Sword bases (`Data/Bases/sword.lua`)
+    "Corroded Longsword": BaseItemDef(
+        "Corroded Longsword", "Two Hand Swords", 1, 0, 0, 0, phys_min=9.0, phys_max=14.0, base_crit=5.0, base_aps=1.30
+    ),
+    "Bastard Sword": BaseItemDef(
+        "Bastard Sword", "Two Hand Swords", 5, 9, 8, 0, phys_min=12.0, phys_max=22.0, base_crit=5.0, base_aps=1.25
+    ),
+    "Vampiric Longsword": BaseItemDef(
+        "Vampiric Longsword",
+        "Two Hand Swords",
+        9,
+        14,
+        11,
+        0,
+        phys_min=15.0,
+        phys_max=25.0,
+        base_crit=5.0,
+        base_aps=1.25,
+        implicit_lines=("Leeches 10% of Physical Damage as Life",),
+        implicit_effects={"phys_life_leech": 10.0},
+    ),
+    "Rippled Longsword": BaseItemDef(
+        "Rippled Longsword",
+        "Two Hand Swords",
+        16,
+        21,
+        16,
+        0,
+        phys_min=18.0,
+        phys_max=38.0,
+        base_crit=8.0,
+        base_aps=1.25,
+        implicit_lines=("Hits have 12% chance to refresh Bleeding Duration",),
+    ),
+    "Ritual Sword": BaseItemDef(
+        "Ritual Sword",
+        "Two Hand Swords",
+        23,
+        29,
+        21,
+        0,
+        phys_min=26.0,
+        phys_max=49.0,
+        base_crit=5.0,
+        base_aps=1.20,
+        implicit_lines=("Breaks 12 Armour on Hit",),
+    ),
+    "Arced Blade": BaseItemDef(
+        "Arced Blade", "Two Hand Swords", 27, 33, 24, 0, phys_min=30.0, phys_max=55.0, base_crit=5.0, base_aps=1.30
+    ),
+    "Flourished Longsword": BaseItemDef(
+        "Flourished Longsword",
+        "Two Hand Swords",
+        33,
+        39,
+        29,
+        0,
+        phys_min=45.0,
+        phys_max=60.0,
+        base_crit=5.0,
+        base_aps=1.20,
+        implicit_lines=("Grants Skill: Parry",),
+    ),
+    "Saw Blade": BaseItemDef(
+        "Saw Blade",
+        "Two Hand Swords",
+        37,
+        44,
+        32,
+        0,
+        phys_min=49.0,
+        phys_max=73.0,
+        base_crit=5.0,
+        base_aps=1.15,
+        implicit_lines=("Skills used while Readied have 22% increased Area of Effect",),
+    ),
+    "Claymore": BaseItemDef(
+        "Claymore",
+        "Two Hand Swords",
+        51,
+        59,
+        42,
+        0,
+        phys_min=67.0,
+        phys_max=91.0,
+        base_crit=5.0,
+        base_aps=1.20,
+        implicit_lines=("Culling Strike against Unique Enemies",),
+    ),
+    "Twilight Longsword": BaseItemDef(
+        "Twilight Longsword",
+        "Two Hand Swords",
+        54,
+        62,
+        44,
+        0,
+        phys_min=48.0,
+        phys_max=101.0,
+        base_crit=5.0,
+        base_aps=1.25,
+    ),
+    "Montante": BaseItemDef(
+        "Montante",
+        "Two Hand Swords",
+        56,
+        64,
+        46,
+        0,
+        phys_min=67.0,
+        phys_max=100.0,
+        base_crit=6.5,
+        base_aps=1.15,
+        implicit_lines=("17% increased Area of Effect for Attacks",),
+        implicit_effects={"inc_aoe": 17.0},
+    ),
+    "Regalia Longsword": BaseItemDef(
+        "Regalia Longsword",
+        "Two Hand Swords",
+        58,
+        68,
+        48,
+        0,
+        phys_min=63.0,
+        phys_max=104.0,
+        base_crit=5.0,
+        base_aps=1.25,
+        implicit_lines=("Purifies on Killing Blow",),
+    ),
+    "Dread Longsword": BaseItemDef(
+        "Dread Longsword",
+        "Two Hand Swords",
+        61,
+        75,
+        53,
+        0,
+        phys_min=54.0,
+        phys_max=112.0,
+        base_crit=5.0,
+        base_aps=1.20,
+        implicit_lines=("Intimidate enemies in your Presence on kill",),
+    ),
+    "Hungering Longsword": BaseItemDef(
+        "Hungering Longsword",
+        "Two Hand Swords",
+        67,
+        78,
+        56,
+        0,
+        phys_min=64.0,
+        phys_max=107.0,
+        base_crit=5.0,
+        base_aps=1.25,
+        implicit_lines=("Leeches 12% of Physical Damage as Life",),
+        implicit_effects={"phys_life_leech": 12.0},
+    ),
+    "Lithe Blade": BaseItemDef(
+        "Lithe Blade", "Two Hand Swords", 72, 89, 63, 0, phys_min=64.0, phys_max=118.0, base_crit=5.0, base_aps=1.30
+    ),
+    "Holy Longsword": BaseItemDef(
+        "Holy Longsword",
+        "Two Hand Swords",
+        75,
+        95,
+        67,
+        0,
+        phys_min=79.0,
+        phys_max=131.0,
+        base_crit=5.0,
+        base_aps=1.25,
+        implicit_lines=("Purifies on Killing Blow",),
+    ),
+    "Khanda": BaseItemDef(
+        "Khanda",
+        "Two Hand Swords",
+        77,
+        100,
+        71,
+        0,
+        phys_min=72.0,
+        phys_max=133.0,
+        base_crit=5.0,
+        base_aps=1.20,
+        implicit_lines=("Breaks 125 Armour on Hit",),
+    ),
+    "Tyrant Blade": BaseItemDef(
+        "Tyrant Blade",
+        "Two Hand Swords",
+        78,
+        102,
+        73,
+        0,
+        phys_min=66.0,
+        phys_max=138.0,
+        base_crit=5.0,
+        base_aps=1.20,
+        implicit_lines=("Intimidate enemies in your Presence on kill",),
+    ),
+    "Balanced Longsword": BaseItemDef(
+        "Balanced Longsword",
+        "Two Hand Swords",
+        79,
+        104,
+        74,
+        0,
+        phys_min=92.0,
+        phys_max=124.0,
+        base_crit=5.0,
+        base_aps=1.20,
+        implicit_lines=("Grants Skill: Parry",),
+    ),
+    # Verified Priority-1 GGPK PoE2 1.0 Campaign Armour & Armour/Evasion Bases (`Data/Bases/{body,helmet,gloves,boots}.lua`)
+    "Iron Cuirass": BaseItemDef("Iron Cuirass", "Body Armours", 11, req_str=21, base_armour=115.0, base_ms_pen=-5.0),
+    "Steel Plate": BaseItemDef("Steel Plate", "Body Armours", 27, req_str=45, base_armour=228.0, base_ms_pen=-5.0),
+    "Vaal Cuirass": BaseItemDef("Vaal Cuirass", "Body Armours", 37, req_str=60, base_armour=298.0, base_ms_pen=-5.0),
+    "Colosseum Plate": BaseItemDef(
+        "Colosseum Plate", "Body Armours", 54, req_str=86, base_armour=418.0, base_ms_pen=-5.0
+    ),
+    "Champion Cuirass": BaseItemDef(
+        "Champion Cuirass", "Body Armours", 58, req_str=92, base_armour=446.0, base_ms_pen=-5.0
+    ),
+    "Glorious Plate": BaseItemDef(
+        "Glorious Plate", "Body Armours", 61, req_str=113, base_armour=467.0, base_ms_pen=-5.0
+    ),
+    "Rogue Armour": BaseItemDef(
+        "Rogue Armour",
+        "Body Armours",
+        11,
+        req_str=13,
+        req_dex=13,
+        base_armour=63.0,
+        base_evasion=53.0,
+        base_ms_pen=-4.0,
+    ),
+    "Cloaked Mail": BaseItemDef(
+        "Cloaked Mail",
+        "Body Armours",
+        26,
+        req_str=25,
+        req_dex=25,
+        base_armour=121.0,
+        base_evasion=107.0,
+        base_ms_pen=-4.0,
+    ),
+    "Scale Mail": BaseItemDef(
+        "Scale Mail",
+        "Body Armours",
+        37,
+        req_str=34,
+        req_dex=34,
+        base_armour=164.0,
+        base_evasion=147.0,
+        base_ms_pen=-4.0,
+    ),
+    "Lamellar Mail": BaseItemDef(
+        "Lamellar Mail",
+        "Body Armours",
+        54,
+        req_str=48,
+        req_dex=48,
+        base_armour=230.0,
+        base_evasion=208.0,
+        base_ms_pen=-4.0,
+    ),
+    "Gladiator Armour": BaseItemDef(
+        "Gladiator Armour",
+        "Body Armours",
+        58,
+        req_str=51,
+        req_dex=51,
+        base_armour=245.0,
+        base_evasion=223.0,
+        base_ms_pen=-4.0,
+    ),
+    "Heroic Armour": BaseItemDef(
+        "Heroic Armour",
+        "Body Armours",
+        61,
+        req_str=62,
+        req_dex=62,
+        base_armour=257.0,
+        base_evasion=234.0,
+        base_ms_pen=-4.0,
+    ),
+    "Soldier Greathelm": BaseItemDef("Soldier Greathelm", "Helmets", 12, req_str=19, base_armour=80.0),
+    "Spired Greathelm": BaseItemDef("Spired Greathelm", "Helmets", 27, req_str=40, base_armour=149.0),
+    "Warrior Greathelm": BaseItemDef("Warrior Greathelm", "Helmets", 36, req_str=52, base_armour=191.0),
+    "Sentinel Greathelm": BaseItemDef("Sentinel Greathelm", "Helmets", 54, req_str=77, base_armour=274.0),
+    "Goliath Greathelm": BaseItemDef("Goliath Greathelm", "Helmets", 58, req_str=82, base_armour=293.0),
+    "Guardian Greathelm": BaseItemDef("Guardian Greathelm", "Helmets", 61, req_str=86, base_armour=306.0),
+    "Guarded Helm": BaseItemDef(
+        "Guarded Helm", "Helmets", 11, req_str=11, req_dex=11, base_armour=42.0, base_evasion=34.0
+    ),
+    "Cowled Helm": BaseItemDef(
+        "Cowled Helm", "Helmets", 26, req_str=22, req_dex=22, base_armour=80.0, base_evasion=70.0
+    ),
+    "Shielded Helm": BaseItemDef(
+        "Shielded Helm", "Helmets", 33, req_str=27, req_dex=27, base_armour=97.0, base_evasion=87.0
+    ),
+    "Decorated Helm": BaseItemDef(
+        "Decorated Helm", "Helmets", 54, req_str=42, req_dex=42, base_armour=151.0, base_evasion=137.0
+    ),
+    "Gallant Helm": BaseItemDef(
+        "Gallant Helm", "Helmets", 61, req_str=48, req_dex=48, base_armour=169.0, base_evasion=153.0
+    ),
+    "Riveted Mitts": BaseItemDef("Riveted Mitts", "Gloves", 11, req_str=16, base_armour=38.0),
+    "Bolstered Mitts": BaseItemDef("Bolstered Mitts", "Gloves", 27, req_str=35, base_armour=75.0),
+    "Moulded Mitts": BaseItemDef("Moulded Mitts", "Gloves", 33, req_str=42, base_armour=89.0),
+    "Titan Mitts": BaseItemDef("Titan Mitts", "Gloves", 54, req_str=67, base_armour=137.0),
+    "Destroyer Mitts": BaseItemDef("Destroyer Mitts", "Gloves", 61, req_str=76, base_armour=153.0),
+    "Ringmail Gauntlets": BaseItemDef(
+        "Ringmail Gauntlets", "Gloves", 6, req_str=6, req_dex=6, base_armour=14.0, base_evasion=11.0
+    ),
+    "Layered Gauntlets": BaseItemDef(
+        "Layered Gauntlets", "Gloves", 16, req_str=13, req_dex=13, base_armour=27.0, base_evasion=23.0
+    ),
+    "Doubled Gauntlets": BaseItemDef(
+        "Doubled Gauntlets", "Gloves", 33, req_str=24, req_dex=24, base_armour=49.0, base_evasion=43.0
+    ),
+    "Burnished Gauntlets": BaseItemDef(
+        "Burnished Gauntlets", "Gloves", 54, req_str=37, req_dex=37, base_armour=75.0, base_evasion=68.0
+    ),
+    "Ornate Gauntlets": BaseItemDef(
+        "Ornate Gauntlets", "Gloves", 61, req_str=42, req_dex=42, base_armour=84.0, base_evasion=77.0
+    ),
+    "Iron Greaves": BaseItemDef("Iron Greaves", "Boots", 11, req_str=17, base_armour=57.0),
+    "Trimmed Greaves": BaseItemDef("Trimmed Greaves", "Boots", 27, req_str=38, base_armour=112.0),
+    "Stone Greaves": BaseItemDef("Stone Greaves", "Boots", 33, req_str=45, base_armour=133.0),
+    "Monument Greaves": BaseItemDef("Monument Greaves", "Boots", 54, req_str=72, base_armour=206.0),
+    "Totemic Greaves": BaseItemDef("Totemic Greaves", "Boots", 61, req_str=81, base_armour=230.0),
+    "Mail Sabatons": BaseItemDef(
+        "Mail Sabatons", "Boots", 6, req_str=7, req_dex=7, base_armour=22.0, base_evasion=17.0
+    ),
+    "Braced Sabatons": BaseItemDef(
+        "Braced Sabatons", "Boots", 16, req_str=14, req_dex=14, base_armour=41.0, base_evasion=35.0
+    ),
+    "Stacked Sabatons": BaseItemDef(
+        "Stacked Sabatons", "Boots", 33, req_str=26, req_dex=26, base_armour=73.0, base_evasion=65.0
+    ),
+    "Flexile Sabatons": BaseItemDef(
+        "Flexile Sabatons", "Boots", 54, req_str=40, req_dex=40, base_armour=113.0, base_evasion=102.0
+    ),
+    "Bold Sabatons": BaseItemDef(
+        "Bold Sabatons", "Boots", 61, req_str=45, req_dex=45, base_armour=126.0, base_evasion=115.0
+    ),
+    # Verified Priority-1 GGPK PoE2 1.0 Campaign Rings, Amulets & Belts (`Data/Bases/{ring,amulet,belt}.lua`)
+    "Iron Ring": BaseItemDef(
+        "Iron Ring",
+        "Rings",
+        1,
+        implicit_lines=("Adds 1 to 4 Physical Damage to Attacks",),
+        implicit_effects={"flat_phys_min": 1.0, "flat_phys_max": 4.0, "glob_phys_min": 1.0, "glob_phys_max": 4.0},
+    ),
+    "Ruby Ring": BaseItemDef(
+        "Ruby Ring", "Rings", 8, implicit_lines=("+25% to Fire Resistance",), implicit_effects={"fire_res": 25.0}
+    ),
+    "Sapphire Ring": BaseItemDef(
+        "Sapphire Ring", "Rings", 12, implicit_lines=("+25% to Cold Resistance",), implicit_effects={"cold_res": 25.0}
+    ),
+    "Topaz Ring": BaseItemDef(
+        "Topaz Ring",
+        "Rings",
+        16,
+        implicit_lines=("+25% to Lightning Resistance",),
+        implicit_effects={"light_res": 25.0},
+    ),
+    "Azure Amulet": BaseItemDef(
+        "Azure Amulet",
+        "Amulets",
+        1,
+        implicit_lines=("25% increased Mana Regeneration Rate",),
+        implicit_effects={"inc_mana_regen": 25.0},
+    ),
+    "Jade Amulet": BaseItemDef(
+        "Jade Amulet", "Amulets", 8, implicit_lines=("+13 to Dexterity",), implicit_effects={"dex": 13.0}
+    ),
+    "Bloodstone Amulet": BaseItemDef(
+        "Bloodstone Amulet",
+        "Amulets",
+        18,
+        implicit_lines=("+35 to maximum Life",),
+        implicit_effects={"flat_life": 35.0},
+    ),
+    "Rawhide Belt": BaseItemDef(
+        "Rawhide Belt",
+        "Belts",
+        1,
+        implicit_lines=("Has 1 Charm Slot", "35% increased Life Recovery from Flasks"),
+        implicit_effects={"inc_flask_life_recovery_rate": 35.0},
+    ),
+    "Linen Belt": BaseItemDef(
+        "Linen Belt",
+        "Belts",
+        1,
+        implicit_lines=("Has 1 Charm Slot", "35% increased Mana Recovery from Flasks"),
+        implicit_effects={"inc_flask_mana_recovery_rate": 35.0},
+    ),
+    "Plate Belt": BaseItemDef(
+        "Plate Belt",
+        "Belts",
+        24,
+        implicit_lines=("Has 1 Charm Slot", "+160 to Armour"),
+        implicit_effects={"global_flat_ar": 160.0},
+    ),
+}
 AUGMENTS = im.AUGMENTS
 load_mod_table = im.load_mod_table
 make_affix = im.make_affix
-build_unique = im.build_unique
+
+
+def build_unique(
+    slot: str,
+    name: str,
+    base_name: str,
+    ilvl: int,
+    unique_lines: Sequence[str],
+    augments: Sequence[str] = (),
+    quality: int = 20,
+    anoint_node: str | None = None,
+    anoint_name: str | None = None,
+    *,
+    implicit_override: Sequence[str] | None = None,
+    implicit_effects_override: dict[str, float] | None = None,
+    req_lv_override: int | None = None,
+) -> LiteralItem:
+    if (
+        base_name in im.BASES
+        and implicit_override is None
+        and implicit_effects_override is None
+        and req_lv_override is None
+        and not any(
+            ("more maximum Physical Attack Damage" in ln or "less minimum Physical Attack Damage" in ln)
+            for ln in unique_lines
+        )
+    ):
+        return im.build_unique(
+            slot,
+            name,
+            base_name,
+            ilvl,
+            unique_lines,
+            augments,
+            quality=quality,
+            anoint_node=anoint_node,
+            anoint_name=anoint_name,
+        )
+    return finalize_item(
+        LiteralItem(
+            slot=slot,
+            rarity="Unique",
+            name=name,
+            base_name=base_name,
+            ilvl=ilvl,
+            quality=quality,
+            affixes=[],
+            unique_lines=list(unique_lines),
+            augments=list(augments),
+            anoint_node=anoint_node,
+            anoint_name=anoint_name,
+            implicit_lines_override=list(implicit_override) if implicit_override is not None else None,
+            implicit_effects_override=dict(implicit_effects_override)
+            if implicit_effects_override is not None
+            else None,
+        ),
+        req_lv_override=req_lv_override,
+    )
+
 
 LIMITED_1_AUGMENTS: set[str] = {
     "Soul Core of Ticaba",
@@ -52,10 +515,45 @@ def _parse_single_line_into_effects(
     if m := re.fullmatch(r"Gain (\d+)% of damage as Fire damage per 1% Chance to Block", s):
         glob["chernobog_extra_fire_per_block"] = float(m.group(1))
         return
-    if m := re.fullmatch(r"(\d+)% more maximum Physical Attack Damage", s):
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Mana Recovery from Flasks", s):
+        glob["inc_flask_mana_recovery_rate"] = glob.get("inc_flask_mana_recovery_rate", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Life Recovery from Flasks", s):
+        glob["inc_flask_life_recovery_rate"] = glob.get("inc_flask_life_recovery_rate", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+) to Level of all Skills", s):
+        glob["all_skill_lv"] = glob.get("all_skill_lv", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"You lose (\d+(?:\.\d+)?)% of (?:maximum )?Energy Shield per second", s):
+        glob["es_degen_pct"] = glob.get("es_degen_pct", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"Lose (\d+(?:\.\d+)?)% of maximum Life per second", s):
+        glob["life_degen_pct"] = glob.get("life_degen_pct", 0.0) + float(m.group(1))
+        return
+    if s == "Life Regeneration is applied to Energy Shield instead":
+        glob["life_regen_to_es"] = 1.0
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Energy Shield Recovery rate", s):
+        glob["inc_es_recovery_rate"] = glob.get("inc_es_recovery_rate", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+)% to all Maximum Elemental Resistances", s):
+        v = float(m.group(1))
+        glob["max_fire_res"] = glob.get("max_fire_res", 0.0) + v
+        glob["max_cold_res"] = glob.get("max_cold_res", 0.0) + v
+        glob["max_light_res"] = glob.get("max_light_res", 0.0) + v
+        return
+    if m := re.fullmatch(r"\+(\d+)% to Maximum (Fire|Cold|Lightning) Resistance", s):
+        k_map = {"Fire": "max_fire_res", "Cold": "max_cold_res", "Lightning": "max_light_res"}
+        k = k_map[m.group(2)]
+        glob[k] = glob.get(k, 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+)% additional Physical Damage Reduction", s):
+        glob["phys_dr_pct"] = glob.get("phys_dr_pct", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+)% more maximum Physical Attack Damage", s, re.IGNORECASE):
         glob["ryslatha_more_max_phys"] = float(m.group(1))
         return
-    if m := re.fullmatch(r"(\d+)% less minimum Physical Attack Damage", s):
+    if m := re.fullmatch(r"(\d+)% less minimum Physical Attack Damage", s, re.IGNORECASE):
         glob["ryslatha_less_min_phys"] = float(m.group(1))
         return
     if m := re.fullmatch(r"(\d+)% increased Immobilisation Buildup", s):
@@ -94,8 +592,12 @@ _DEFAULT_LINE_PARSER = _parse_single_line_into_effects
 
 
 def finalize_item(item: LiteralItem, *, req_lv_override: int | None = None) -> LiteralItem:
-    """Finalize via `core.item_model.finalize_item`, preserving custom parser extensions if patched."""
-    if _parse_single_line_into_effects is _DEFAULT_LINE_PARSER:
+    """Finalize via `core.item_model.finalize_item`, preserving custom parser extensions & MAA-local bases."""
+    if (
+        _parse_single_line_into_effects is _DEFAULT_LINE_PARSER
+        and item.base_name in im.BASES
+        and im.BASES[item.base_name] == BASES.get(item.base_name)
+    ):
         # Fast path: handle MAA-only unique lines not in core.item_model.parse_mod_line cleanly.
         try:
             return im.finalize_item(item, req_lv_override=req_lv_override)
@@ -127,7 +629,29 @@ def finalize_item(item: LiteralItem, *, req_lv_override: int | None = None) -> L
     glob: dict[str, float] = {k: float(v) for k, v in imp_eff.items()}
     for ln in item.all_explicit_lines():
         _parse_single_line_into_effects(ln, is_weapon, is_armour, loc, glob)
+    from sebbuild_poe2.core import validators as _val
+
+    max_sock_override = int(glob.get("augment_socket_override", 0.0))
+    sock_caps = _val.get_augment_socket_caps(
+        base.item_class,
+        item.slot,
+        explicit_socket_override=max_sock_override if max_sock_override > 0 else None,
+    )
+    if sock_caps is not None:
+        _, _, hard_sock_cap = sock_caps
+        if len(item.augments) > hard_sock_cap:
+            raise ValueError(
+                f"{item.name} ({base.item_class}): has {len(item.augments)} augments, exceeding socket cap {hard_sock_cap}"
+            )
+    additional_slot_types = im.parse_additional_augment_slot_types(item.all_explicit_lines())
     for ak in item.augments:
+        if ak in im.AUGMENTS:
+            im.validate_augment_slot_compatibility(
+                ak,
+                base.item_class,
+                additional_slot_types=additional_slot_types,
+                item_name=item.name,
+            )
         for k, v in AUGMENTS[ak].effects.items():
             if k == "local_phys_pct":
                 loc["phys_pct"] = loc.get("phys_pct", 0.0) + v
@@ -209,7 +733,11 @@ def build_rare(
     tier: str | None = None,
 ) -> LiteralItem:
     """Delegate rare item construction directly to `core.item_model.build_rare` (with optional `roll_policy` tier)."""
-    if _parse_single_line_into_effects is _DEFAULT_LINE_PARSER:
+    if (
+        _parse_single_line_into_effects is _DEFAULT_LINE_PARSER
+        and base_name in im.BASES
+        and im.BASES[base_name] == BASES.get(base_name)
+    ):
         return im.build_rare(
             slot,
             name,
@@ -728,6 +1256,42 @@ def make_gear_set(
     return items
 
 
+def _augment_global_from_special_lines(active_items: Sequence[LiteralItem], glob: dict[str, float]) -> None:
+    """Ensure explicit special-variant / Soul Tether lines missed by core.item_model are ALWAYS extracted cleanly."""
+    for it in active_items:
+        for raw_ln in it.all_explicit_lines():
+            ln_s = raw_ln.strip()
+            if (
+                "es_degen_pct" not in it.computed_global
+                and "es_degen_pct_per_sec" not in it.computed_global
+                and (m_ed := re.fullmatch(r"You lose (\d+(?:\.\d+)?)% of (?:maximum )?Energy Shield per second", ln_s))
+            ):
+                glob["es_degen_pct"] = glob.get("es_degen_pct", 0.0) + float(m_ed.group(1))
+            if "life_degen_pct" not in it.computed_global and (
+                m_ld := re.fullmatch(r"Lose (\d+(?:\.\d+)?)% of maximum Life per second", ln_s)
+            ):
+                glob["life_degen_pct"] = glob.get("life_degen_pct", 0.0) + float(m_ld.group(1))
+            if (
+                "life_regen_to_es" not in it.computed_global
+                and ln_s == "Life Regeneration is applied to Energy Shield instead"
+            ):
+                glob["life_regen_to_es"] = 1.0
+            if "inc_es_recovery_rate" not in it.computed_global and (
+                m_er := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Energy Shield Recovery rate", ln_s)
+            ):
+                glob["inc_es_recovery_rate"] = glob.get("inc_es_recovery_rate", 0.0) + float(m_er.group(1))
+            if (
+                "all_skill_lv" not in it.computed_global
+                and "all_gem_lv" not in it.computed_global
+                and (m_as := re.fullmatch(r"\+(\d+) to Level of all Skills", ln_s))
+            ):
+                glob["all_skill_lv"] = glob.get("all_skill_lv", 0.0) + float(m_as.group(1))
+            if "phys_dr_pct" not in it.computed_global and (
+                m_pdr := re.fullmatch(r"(\d+(?:\.\d+)?)% additional Physical Damage Reduction", ln_s)
+            ):
+                glob["phys_dr_pct"] = glob.get("phys_dr_pct", 0.0) + float(m_pdr.group(1))
+
+
 def aggregate_gear(items: list[LiteralItem], giants_blood: bool = True, weapon_attr_red_pct: float = 0.0) -> dict:
     """Aggregate gear stats directly via `core.item_model.aggregate_loadout` (returns legacy dict schema)."""
     # Preserve strict Limited-to-1 augment uniqueness check across all equipped slots.
@@ -741,53 +1305,150 @@ def aggregate_gear(items: list[LiteralItem], giants_blood: bool = True, weapon_a
                 )
                 seen_limited[aname] = it.slot
 
-    agg = im.aggregate_loadout(
-        items,
-        weapon_set=2,
-        giants_blood=giants_blood,
-        weapon_attr_red_pct=weapon_attr_red_pct,
-        enforce_limited_augments=True,
-    )
-    weapon = next((i for i in items if i.slot == "Weapon2"), next(i for i in items if i.slot.startswith("Weapon")))
-    req_str, req_dex, req_int = agg.req_str, agg.req_dex, agg.req_int
-    if giants_blood:
-        # Match legacy 3x 2H weapon requirement scaling cleanly.
-        for it in items:
-            base = BASES.get(it.base_name)
-            if base is not None and base.item_class == "Two Hand Swords":
-                mult = 3.0 * (1.0 - weapon_attr_red_pct / 100.0)
-                req_str = max(req_str, math.floor(it.req_str * mult))
-                req_dex = max(req_dex, math.floor(it.req_dex * mult))
-                req_int = max(req_int, math.floor(it.req_int * mult))
+    if all(it.base_name in im.BASES for it in items):
+        agg = im.aggregate_loadout(
+            items,
+            weapon_set=2,
+            giants_blood=giants_blood,
+            weapon_attr_red_pct=weapon_attr_red_pct,
+            enforce_limited_augments=True,
+        )
+        weapon = next((i for i in items if i.slot == "Weapon2"), next(i for i in items if i.slot.startswith("Weapon")))
+        req_str, req_dex, req_int = agg.req_str, agg.req_dex, agg.req_int
+        if giants_blood:
+            for it in items:
+                base = BASES.get(it.base_name)
+                if base is not None and base.item_class == "Two Hand Swords":
+                    mult = 3.0 * (1.0 - weapon_attr_red_pct / 100.0)
+                    req_str = max(req_str, math.floor(it.req_str * mult))
+                    req_dex = max(req_dex, math.floor(it.req_dex * mult))
+                    req_int = max(req_int, math.floor(it.req_int * mult))
+        g_out = dict(agg.global_stats)
+        _augment_global_from_special_lines(items, g_out)
+        return {
+            "weapon_base": weapon.base_name,
+            "is_dw": agg.is_dual_wield,
+            "weapon_phys_min": agg.weapon_phys_min,
+            "weapon_phys_max": agg.weapon_phys_max,
+            "weapon_cold_min": agg.weapon_cold_min,
+            "weapon_cold_max": agg.weapon_cold_max,
+            "weapon_fire_min": agg.weapon_fire_min,
+            "weapon_fire_max": agg.weapon_fire_max,
+            "weapon_light_min": agg.weapon_light_min,
+            "weapon_light_max": agg.weapon_light_max,
+            "weapon_chaos_min": agg.weapon_chaos_min,
+            "weapon_chaos_max": agg.weapon_chaos_max,
+            "weapon_aps": agg.weapon_aps,
+            "weapon_crit": agg.weapon_crit,
+            "weapon_pdps": agg.weapon_pdps,
+            "weapon_accuracy": weapon.computed_global.get("flat_acc", 0.0),
+            "body_local_armour": agg.body_local_armour,
+            "shield_block": agg.shield_block,
+            "gear_local_armour": agg.gear_local_armour,
+            "gear_local_evasion": agg.gear_local_evasion,
+            "gear_local_es": agg.gear_local_es,
+            "body_local_evasion": agg.body_local_evasion,
+            "body_local_es": agg.body_local_es,
+            "helm_local_es": agg.helm_local_es,
+            "gear_ms_pen": agg.gear_ms_pen,
+            "req_str": req_str,
+            "req_dex": req_dex,
+            "req_int": req_int,
+            "global": g_out,
+        }
 
+    # Local MAA_BASES aggregation path (mirrors `core.item_model.aggregate_loadout` exactly for MAA-local 2H Sword bases)
+    by_slot = {it.slot: it for it in items}
+    mh = by_slot.get("Weapon2") or by_slot.get("Weapon1")
+    oh = by_slot.get("Offhand2") if "Weapon2" in by_slot else by_slot.get("Offhand1")
+    inactive_slots = {"Weapon1", "Offhand1"} if "Weapon2" in by_slot else set()
+    active_items = [it for it in items if it.slot not in inactive_slots]
+    is_dw = bool(
+        mh is not None
+        and oh is not None
+        and BASES[mh.base_name].item_class in im.WEAPON_CLASSES
+        and BASES[oh.base_name].item_class in im.WEAPON_CLASSES
+    )
+    active_weapons = [w for w in (mh, oh) if w is not None and BASES[w.base_name].item_class in im.WEAPON_CLASSES]
+    n_w = max(1, len(active_weapons))
+
+    def _wavg(k: str, default: float = 0.0) -> float:
+        return sum(w.computed_local.get(k, 0.0) for w in active_weapons) / n_w if active_weapons else default
+
+    tot_ar = tot_ev = tot_es = tot_ms_pen = 0.0
+    body_ar = body_ev = body_es = helm_es = shield_blk = 0.0
+    req_str = req_dex = req_int = 0
+    glob: dict[str, float] = {}
+    _max_merge = {
+        "cannot_be_blinded",
+        "inevitable_attack_crits",
+        "blood_magic",
+        "soul_tether",
+        "life_regen_to_es",
+        "crit_ignores_ele_res",
+        "boss_life_reserved_pct",
+    }
+    for it in active_items:
+        base = BASES[it.base_name]
+        s_req, d_req, i_req = it.req_str, it.req_dex, it.req_int
+        if base.item_class in ("Two Hand Swords", "Two Hand Axes", "Two Hand Maces"):
+            mult = 3.0 if giants_blood else 1.0
+            scale = max(0.0, 1.0 - weapon_attr_red_pct / 100.0)
+            s_req = math.floor(s_req * mult * scale)
+            d_req = math.floor(d_req * mult * scale)
+            i_req = math.floor(i_req * mult * scale)
+        req_str = max(req_str, int(s_req))
+        req_dex = max(req_dex, int(d_req))
+        req_int = max(req_int, int(i_req))
+        if base.item_class in im.ARMOUR_CLASSES:
+            ar = it.computed_local.get("armour", 0.0)
+            ev = it.computed_local.get("evasion", 0.0)
+            es = it.computed_local.get("es", 0.0)
+            tot_ar += ar
+            tot_ev += ev
+            tot_es += es
+            tot_ms_pen += it.computed_local.get("ms_pen", 0.0)
+            if it.slot == "BodyArmour1":
+                body_ar, body_ev, body_es = ar, ev, es
+            elif it.slot == "Helm1":
+                helm_es = es
+            elif base.item_class == "Shields":
+                shield_blk = it.computed_local.get("block", 0.0)
+        for k, v in it.computed_global.items():
+            if k in _max_merge:
+                glob[k] = max(glob.get(k, 0.0), float(v))
+            else:
+                glob[k] = glob.get(k, 0.0) + float(v)
+    _augment_global_from_special_lines(active_items, glob)
+    weapon = active_weapons[0]
     return {
         "weapon_base": weapon.base_name,
-        "is_dw": agg.is_dual_wield,
-        "weapon_phys_min": agg.weapon_phys_min,
-        "weapon_phys_max": agg.weapon_phys_max,
-        "weapon_cold_min": agg.weapon_cold_min,
-        "weapon_cold_max": agg.weapon_cold_max,
-        "weapon_fire_min": agg.weapon_fire_min,
-        "weapon_fire_max": agg.weapon_fire_max,
-        "weapon_light_min": agg.weapon_light_min,
-        "weapon_light_max": agg.weapon_light_max,
-        "weapon_chaos_min": agg.weapon_chaos_min,
-        "weapon_chaos_max": agg.weapon_chaos_max,
-        "weapon_aps": agg.weapon_aps,
-        "weapon_crit": agg.weapon_crit,
-        "weapon_pdps": agg.weapon_pdps,
+        "is_dw": is_dw,
+        "weapon_phys_min": round(_wavg("phys_min"), 1),
+        "weapon_phys_max": round(_wavg("phys_max"), 1),
+        "weapon_cold_min": round(_wavg("cold_min"), 1),
+        "weapon_cold_max": round(_wavg("cold_max"), 1),
+        "weapon_fire_min": round(_wavg("fire_min"), 1),
+        "weapon_fire_max": round(_wavg("fire_max"), 1),
+        "weapon_light_min": round(_wavg("light_min"), 1),
+        "weapon_light_max": round(_wavg("light_max"), 1),
+        "weapon_chaos_min": round(_wavg("chaos_min"), 1),
+        "weapon_chaos_max": round(_wavg("chaos_max"), 1),
+        "weapon_aps": round(_wavg("aps", 1.0), 3),
+        "weapon_crit": round(_wavg("crit_chance", 5.0), 2),
+        "weapon_pdps": round(_wavg("pdps"), 1),
         "weapon_accuracy": weapon.computed_global.get("flat_acc", 0.0),
-        "body_local_armour": agg.body_local_armour,
-        "shield_block": agg.shield_block,
-        "gear_local_armour": agg.gear_local_armour,
-        "gear_local_evasion": agg.gear_local_evasion,
-        "gear_local_es": agg.gear_local_es,
-        "body_local_evasion": agg.body_local_evasion,
-        "body_local_es": agg.body_local_es,
-        "helm_local_es": agg.helm_local_es,
-        "gear_ms_pen": agg.gear_ms_pen,
+        "body_local_armour": round(body_ar, 1),
+        "shield_block": round(shield_blk, 1),
+        "gear_local_armour": round(tot_ar, 1),
+        "gear_local_evasion": round(tot_ev, 1),
+        "gear_local_es": round(tot_es, 1),
+        "body_local_evasion": round(body_ev, 1),
+        "body_local_es": round(body_es, 1),
+        "helm_local_es": round(helm_es, 1),
+        "gear_ms_pen": round(tot_ms_pen, 1),
         "req_str": req_str,
         "req_dex": req_dex,
         "req_int": req_int,
-        "global": dict(agg.global_stats),
+        "global": glob,
     }

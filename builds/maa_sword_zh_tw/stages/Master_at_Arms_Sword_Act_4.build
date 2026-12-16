@@ -1,35 +1,19 @@
 {
   "name": "萬兵之主雙手劍 第 4 章",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
-  "link": "https://poe.ninja/poe2/pob/2de5c",
-  "description": "<rgb(255, 220, 110)>{任務選擇：}岡姆的教誨（+30% 全域防禦）｜三抗刺青 +5%｜正義女神。\n\n<rgb(110, 195, 255)>{套裝 I：}風切突刺\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、浴血之刃、沙塵斬、煉獄戰吼、沙暴衝擊、狙擊者印記\n<rgb(110, 195, 255)>{兩套皆開：}旋風斬、鮮血之捷、戰爭之旗",
+  "link": "https://poe.ninja/poe2/pob/2e3e0",
+  "description": "<rgb(255, 220, 110)>{任務選擇：}岡姆的教誨（+30% 全域防禦）｜三抗刺青 +5%｜正義女神。\n\n<rgb(110, 195, 255)>{套裝 I：}風切突刺\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、煉獄戰吼\n<rgb(110, 195, 255)>{兩套皆開：}旋風斬、鮮血之捷、戰爭之旗",
   "ascendancy": "Duelist1",
   "passives": [
     {
-      "id": "physical28",
+      "id": "attack_speed2_",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "two_handed17",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack_speed54",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1,
-      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
-    },
-    {
-      "id": "strength35",
+      "id": "attributes70",
       "level_interval": [
         1,
         100
@@ -37,19 +21,78 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
+      "id": "area_attacks20",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "strength16",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "templar_druid_notable1",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "marauder_brute_notable2",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "strength12",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
+    },
+    {
+      "id": "melee11",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "strength35",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
+    },
+    {
+      "id": "rage42",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed14",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "strength2",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
-    },
-    {
-      "id": "two_handed7",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "strength27",
@@ -65,7 +108,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "attributes48",
@@ -76,22 +119,14 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "strength57",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
-    },
-    {
-      "id": "slow_attacks2_",
+      "id": "area_attacks4",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "criticals25_",
+      "id": "slow_attacks2_",
       "level_interval": [
         1,
         100
@@ -105,12 +140,27 @@
       ]
     },
     {
-      "id": "attributes80",
+      "id": "jewel_slot1993_",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "<green>{珠寶：}稀有紅寶石珠寶（紅寶石）\n劍類傷害提高 10%"
+    },
+    {
+      "id": "slams4",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attributes84",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "criticals68",
@@ -120,7 +170,7 @@
       ]
     },
     {
-      "id": "strength9",
+      "id": "strength67",
       "level_interval": [
         1,
         100
@@ -136,7 +186,15 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "warcries40",
+      "id": "strength20",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
+    },
+    {
+      "id": "area_attacks34",
       "level_interval": [
         1,
         100
@@ -148,37 +206,36 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "two_handed18",
+      "id": "fire57",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "warcries24",
+      "id": "fire55",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "two_handed4",
+      "id": "criticals61",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack_speed53",
+      "id": "strength64",
       "level_interval": [
         1,
         100
       ],
-      "weapon_set": 1,
-      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "strength19",
@@ -205,51 +262,23 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "warcries3",
+      "id": "strength48",
       "level_interval": [
         1,
         100
       ],
-      "weapon_set": 2,
-      "additional_text": "<orange>{武器套裝 II 天賦（王戰爆發與戰吼）：}使用武器套裝 II 天賦點數配置。"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "two_handed3",
+      "id": "strength89",
       "level_interval": [
         1,
         100
-      ]
-    },
-    {
-      "id": "two_handed6",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "two_handed1",
-      "level_interval": [
-        1,
-        100
-      ]
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "slow_attacks3",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "warcries42",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "criticals36",
       "level_interval": [
         1,
         100
@@ -264,40 +293,22 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "warcries17",
+      "id": "strength17",
       "level_interval": [
         1,
         100
       ],
-      "weapon_set": 2,
-      "additional_text": "<orange>{武器套裝 II 天賦（王戰爆發與戰吼）：}使用武器套裝 II 天賦點數配置。"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "warcries19_",
+      "id": "melee10",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "strength53",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
-    },
-    {
-      "id": "attack_speed55",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1,
-      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
-    },
-    {
-      "id": "criticals2_",
+      "id": "slams1",
       "level_interval": [
         1,
         100
@@ -311,19 +322,26 @@
       ]
     },
     {
-      "id": "warcries45",
+      "id": "strength34",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "fire56",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "strength34",
+      "id": "criticals62",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      ]
     },
     {
       "id": "strength23",
@@ -331,7 +349,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "slow_attacks5",
@@ -346,29 +364,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
-    },
-    {
-      "id": "strength54",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
-    },
-    {
-      "id": "two_handed14",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "two_handed5_",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "area_attacks28",
@@ -378,12 +374,28 @@
       ]
     },
     {
-      "id": "attributes55",
+      "id": "strength6",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "attributes65",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "strength40_",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "criticals74",
@@ -393,36 +405,12 @@
       ]
     },
     {
-      "id": "strength10",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "選擇智慧（+5 智慧）"
-    },
-    {
-      "id": "strength51",
+      "id": "strength50",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "選擇力量（+5 力量）"
-    },
-    {
-      "id": "two_handed20",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "two_handed8",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 2,
-      "additional_text": "<orange>{武器套裝 II 天賦（王戰爆發與戰吼）：}使用武器套裝 II 天賦點數配置。"
     },
     {
       "id": "area_attacks21",
@@ -432,7 +420,7 @@
       ]
     },
     {
-      "id": "strength58",
+      "id": "attributes64",
       "level_interval": [
         1,
         100
@@ -440,11 +428,12 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "physical29",
+      "id": "attributes71",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "strength24_",
@@ -477,12 +466,18 @@
       ]
     },
     {
-      "id": "strength8",
+      "id": "duelist_mercenary_notable1",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "選擇力量（+5 力量）"
+      ]
+    },
+    {
+      "id": "melee33",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "attributes32",
@@ -493,7 +488,7 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "strength45_",
+      "id": "strength65_",
       "level_interval": [
         1,
         100
@@ -508,11 +503,12 @@
       ]
     },
     {
-      "id": "physical26",
+      "id": "attributes5",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "strength33_",
@@ -520,21 +516,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
-    },
-    {
-      "id": "warcries23",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "warcries41",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "strength68",
@@ -542,21 +524,15 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "physical37",
+      "id": "strength37",
       "level_interval": [
         1,
         100
-      ]
-    },
-    {
-      "id": "two_handed2",
-      "level_interval": [
-        1,
-        100
-      ]
+      ],
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "AscendancyDuelist1Start",
@@ -585,16 +561,7 @@
         1,
         100
       ],
-      "weapon_set": 2,
       "additional_text": "<orange>{武器專精套裝 II（王戰）：}選擇「武器專精：惡意」（賦能攻擊擊中附加穿刺）。"
-    },
-    {
-      "id": "AscendancyDuelist1Style1Choice1Notable2",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<green>{武器專精套裝 III（輔助）：}選擇「武器專精：毀滅」（擊殺生成 1 榮耀）。"
     },
     {
       "id": "AscendancyDuelist1Style1Choice1Notable3",
@@ -602,7 +569,6 @@
         1,
         100
       ],
-      "weapon_set": 1,
       "additional_text": "<green>{武器專精套裝 I（清怪）：}選擇「武器專精：精確」（移動使用技能移速懲罰減少 20%，冷卻回復速度提高 20%）。"
     },
     {
@@ -621,19 +587,27 @@
       "additional_text": "<green>{二昇選擇：}選擇「競技場之血」。"
     },
     {
-      "id": "AscendancyDuelist1Style1Choice2Small2",
+      "id": "AscendancyDuelist1Style1Choice2Small1",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "AscendancyDuelist1Style3Choice2Notable3",
+      "id": "AscendancyDuelist1StyleSelection3",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<green>{三昇選擇：}選擇「防禦架勢」（每 4 秒偏斜首次擊中並賦予狂怒球）。"
+      "additional_text": "<green>{四昇選擇：}選擇「文化傳承」（卡魯神器／瓦爾神器／馬拉克斯神器）。"
+    },
+    {
+      "id": "AscendancyDuelist1Style3Choice3Notable1",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{四昇文化：}卡魯神器（+200 最大生命、攻擊獲得生命消耗 15% 附加物理傷害）。"
     }
   ],
   "skills": [
@@ -643,7 +617,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{【套裝 II】}<orange>{打王終結技（4 輔助）：}旋風斬疊 8 連擊 → 沙塵斬 → 煉獄戰吼 → 狙擊者印記 → 滅世天切。",
+      "additional_text": "<orange>{【套裝 II】}<orange>{打王終結技：}旋風斬疊滿 8 連擊後接沙塵斬與煉獄戰吼蓄滿釋放。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemBurgeonTwo",
@@ -681,7 +655,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<green>{清怪與拔穿刺（兩套皆開）：}刷圖套裝 I 清怪；王戰套裝 II 不切武器疊連擊與拔穿刺。",
+      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<green>{清怪與疊連擊／拔穿刺：}刷圖按住清怪，王戰疊滿連擊並抽出穿刺。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
@@ -707,60 +681,12 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gems/SkillGemBloodiedBlade",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<orange>{【套裝 II】}<orange>{血腥姿態：}防禦架勢每 4 秒偏斜給狂怒球，維持姿態。",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
-      "id": "Metadata/Items/Gems/SkillGemSandScour",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<orange>{【套裝 II】}<rgb(110, 195, 255)>{沙戮姿態：}滅世天切蓄力前施放。",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
       "id": "Metadata/Items/Gems/SkillGemRendingDash",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<green>{【套裝 I】}<green>{位移清怪：}綁套裝 I 吃毀滅擊殺 +1 榮耀。",
+      "additional_text": "<green>{【套裝 I】}<green>{位移清怪：}快速突進銜接怪群與維持節奏。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
@@ -784,55 +710,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{【套裝 II】}<orange>{打王賦能：}觸發惡意穿刺與額外火焰傷害。",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
-      "id": "Metadata/Items/Gems/SkillGemSandblast",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<orange>{【套裝 II】}<orange>{100 榮耀技能：}滿 100 榮耀召喚環繞沙盤。",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemCloseCombat",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
-      "id": "Metadata/Items/Gems/SkillGemSnipersMark",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<orange>{【套裝 II】}<rgb(110, 195, 255)>{打王印記（上限 8 等）：}暴擊獲高暴傷與 3 顆狂怒球。",
+      "additional_text": "<orange>{【套裝 II】}<orange>{打王賦能：}強化滅世天切或裂地刺穿並提供額外火焰傷害。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
@@ -856,7 +734,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<orange>{30 精魂：}引爆敵人失血清怪。",
+      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<orange>{30 精魂：}引爆流血目標清怪（單次失血爆炸，不會自我連鎖）。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
@@ -880,7 +758,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<rgb(110, 195, 255)>{30 精魂：}滿 100 榮耀插旗，獲得 +25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
+      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<rgb(110, 195, 255)>{30 精魂：}滿榮耀插旗獲 +25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemPersistenceTwo",
@@ -908,7 +786,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{雙手劍（第 4 章）：}高物理秒傷雙手劍（雙手大劍 51 等），鎖定套裝 I 與 II。"
+      "additional_text": "<rgb(110, 195, 255)>{套裝 I（清怪風切突刺＋旋風斬）：}鎖定與套裝 II 同一把雙手劍，吃精確降移動懲罰與套裝 I 清怪天賦。"
     },
     {
       "inventory_id": "Weapon2",
@@ -918,17 +796,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{雙手劍（鎖定套裝 I 與 II，第 4 章）：}同一把雙手劍鎖定套裝 I 與 II，零切武保連擊。"
-    },
-    {
-      "inventory_id": "BodyArmour1",
-      "slot_x": 0,
-      "slot_y": 0,
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<green>{胸甲：}章節防具：優先補元素抗性、最大生命與護甲值。"
+      "additional_text": "<orange>{第 4 章：}稀有雙手巨劍（闊刃巨劍）｜符文：高階鍛鐵符文\n基底詞綴：對傳奇敵人具有撲殺效果\n物理傷害提高 123%；攻擊速度提高 21%；暴擊率提高 42%"
     },
     {
       "inventory_id": "Helm1",
@@ -938,7 +806,17 @@
         1,
         100
       ],
-      "additional_text": "<green>{頭盔：}章節防具：優先補元素抗性、最大生命與護甲值。"
+      "additional_text": "<orange>{第 4 章：}稀有護甲頭盔（華飾頭盔）｜符文：無\n+130 最大生命；+28% 閃電抗性；+28% 火焰抗性"
+    },
+    {
+      "inventory_id": "BodyArmour1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<orange>{第 4 章：}稀有護甲胸甲（札甲）｜符文：高階肉體符文\n+130 最大生命；+28% 火焰抗性；+28% 冰冷抗性"
     },
     {
       "inventory_id": "Gloves1",
@@ -948,7 +826,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{手套：}攻擊附加物理點傷、攻擊速度、生命與元素抗性。"
+      "additional_text": "<orange>{第 4 章：}稀有護甲手套（拋光護手）｜符文：無\n+130 最大生命；攻擊速度提高 12%；+28% 冰冷抗性"
     },
     {
       "inventory_id": "Boots1",
@@ -958,7 +836,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{鞋子：}最高移動速度、生命與元素抗性。"
+      "additional_text": "<orange>{第 4 章：}稀有護甲鞋子（柔韌戰靴）｜符文：無\n移動速度提高 25%；+130 最大生命；+28% 閃電抗性"
     },
     {
       "inventory_id": "Amulet1",
@@ -968,7 +846,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{項鍊：}力量／敏捷、生命、元素抗性與魔力回復。"
+      "additional_text": "<orange>{第 4 章：}稀有項鍊（太陽護身符）｜符文：無\n基底詞綴：+13 精魂\n+130 最大生命；+15 點全部能力值；+13% 全部元素抗性"
     },
     {
       "inventory_id": "Ring1",
@@ -978,7 +856,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{戒指 1：}物理點傷、生命、元素抗性與物理攻擊生命偷取。"
+      "additional_text": "<orange>{第 4 章：}稀有戒指 1（鍛鐵戒指）｜符文：無\n基底詞綴：攻擊附加 1 至 4 點物理傷害\n+130 最大生命；+28% 火焰抗性；偷取 7.5% 物理攻擊傷害作為生命"
     },
     {
       "inventory_id": "Ring2",
@@ -988,7 +866,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{戒指 2：}物理攻擊魔力偷取、生命與抗性。"
+      "additional_text": "<orange>{第 4 章：}稀有戒指 2（黃玉戒指）｜符文：無\n基底詞綴：+25% 閃電抗性\n+130 最大生命；+98 最大魔力；+28% 冰冷抗性；偷取 6.5% 物理攻擊傷害作為魔力"
     },
     {
       "inventory_id": "Belt1",
@@ -998,7 +876,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{腰帶：}重革腰帶搭生命與元素抗性。"
+      "additional_text": "<orange>{第 4 章：}稀有腰帶（重革腰帶）｜符文：無\n基底詞綴：暈眩門檻提高 25%；擁有 1 個護符欄位\n+130 最大生命；+28% 火焰抗性；+28% 閃電抗性"
     },
     {
       "inventory_id": "Flask1",
@@ -1008,7 +886,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{生命藥劑：}最高階章節生命藥劑。"
+      "additional_text": "<green>{生命藥劑：}超凡生命藥劑（回復 840 生命，單次頭目戰可用 7 次）。"
     },
     {
       "inventory_id": "Flask1",
@@ -1018,7 +896,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{魔力藥劑：}最高階章節魔力藥劑。"
+      "additional_text": "<rgb(110, 195, 255)>{魔力藥劑：}超凡魔力藥劑（回復 285 魔力，單次頭目戰可用 7 次）。"
     },
     {
       "inventory_id": "Charm1",
@@ -1028,7 +906,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{護符（1 格，對應重革腰帶）：}解凍護符（受冰凍時觸發，免疫冰凍 3 秒；依章節頭目可換成岩石護符或止血護符）。"
+      "additional_text": "<rgb(110, 195, 255)>{護符（1 格，對應重革腰帶）：}解凍護符（受冰凍時觸發，免疫冰凍 3 秒；依地圖詞綴可換成岩石護符防暈或止血護符防流血）。"
     }
   ]
 }
