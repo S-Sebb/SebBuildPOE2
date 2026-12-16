@@ -1,7 +1,7 @@
 {
   "name": "萬兵之主雙手劍 終局中期",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
-  "link": "https://poe.ninja/poe2/pob/2e650",
+  "link": "https://poe.ninja/poe2/pob/2e65d",
   "description": "<rgb(110, 195, 255)>{精魂配置（100/100 精魂）：}鮮血之捷（活力 II）＋狂戰。\n<green>{清怪（一般／姿態強化）：}一般雜兵可直接 武器組 I 按住旋風斬＋風切突刺；透過風切突刺擊殺怪群或狙擊者印記暴擊實得狂怒球（冷開局 0 球）後，每 6 秒按住浴血之刃再轉旋風斬即可常駐血腥姿態血波浪（6 秒）。\n<orange>{打王：}狙擊者印記（冷開局先掛印記，旋風斬暴擊回滿 3 顆狂怒球） → 旋風斬疊 8 連擊（武器組 II 鎖定） → 沙塵斬（消耗狂怒球進沙戮姿態） → 煉獄戰吼（賦能滅世天切） → 滅世天切蓄滿釋放。\n後續循環有狂怒球時，先用浴血之刃進入血腥姿態，再用旋風斬。\n<rgb(255, 220, 110)>{裝備核心：}血之代價開啟祭血術，穩定維持 8 連擊滅世天切。\n\n<rgb(110, 195, 255)>{套裝 I：}風切突刺\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、沙塵斬、煉獄戰吼\n<rgb(110, 195, 255)>{兩套皆開：}旋風斬、浴血之刃、狙擊者印記、鮮血之捷、狂戰",
   "ascendancy": "Duelist1",
   "passives": [
@@ -54,7 +54,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "physical23_",
@@ -136,7 +136,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "dexterity41",
@@ -144,7 +144,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "projectiles21_",
@@ -174,7 +174,7 @@
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "dexterity70",
@@ -198,7 +198,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "two_handed7",
@@ -213,7 +213,7 @@
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "evasion_and_energy_shield27",
@@ -236,7 +236,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "intelligence7",
@@ -342,7 +342,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "dexterity66",
@@ -350,7 +350,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "attributes10",
@@ -358,7 +358,7 @@
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "attack42",
@@ -380,7 +380,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "bleed38",
@@ -395,7 +395,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "strength43",
@@ -425,7 +425,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "bleed36",
@@ -680,7 +680,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "attributes66",
@@ -869,7 +869,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "mana_leech2",

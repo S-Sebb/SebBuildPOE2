@@ -1051,6 +1051,17 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
                     ("Herald of Blood", ("Magnified Area I", "Brutality II")),
                 ],
             },
+            {
+                "id": "a2_stance_bb_perforate_cyc_burg1_mom_wb",
+                "main_boss": ("Perforate", ("Brutality II", "Rapid Attacks I", "Efficiency I")),
+                "main_clear": ("Cyclone", ("Burgeon I", "Efficiency I", "Momentum")),
+                "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
+                "buffs": [
+                    ("Infernal Cry", ("Raging Cry", "Tireless")),
+                    ("Bloodied Blade", ("Rapid Attacks I", "Efficiency I")),
+                    ("War Banner", ("Prolonged Duration I", "Magnified Area I")),
+                ],
+            },
         ]
     elif act_num == 3:
         raw_cands = [
@@ -1444,7 +1455,9 @@ def _support_multipliers(
         elif sn == "Eternal Mark":
             cost_m *= 1.10
         elif sn == "Pure Brutality":
-            extra_phys += 35.0
+            # Priority-1 `Pure_Brutality.txt:49-69` & GGPK `sup_str.lua:1531-1560`:
+            # 30% MORE Physical Damage, no Elemental/Chaos Damage, 120% Cost Multiplier!
+            more_phys_dmg *= 1.30
             more_ele_dmg = 0.0
             cost_m *= 1.20
         elif sn in ("Cooldown Recovery I", "Cooldown Recovery II"):
@@ -2037,7 +2050,10 @@ def evaluate_campaign_act(
     inc_chan_dmg = st.get("inc_channel_dmg", 0.0)
     inc_chan_spd = st.get("inc_channel_skill_speed", 0.0)
     rage_max = int(30 + st["max_rage"] + gg.get("max_rage", 0.0))
-    rage_eff_b = 0.75 * rage_max * (1.60 if has_bsk else 1.0)  # +1% more Attack Damage per Rage
+    # Priority-1 `Berserk.txt:47-52,158-166`: +53% increased Rage effect at Lv14 (campaign 0Q),
+    # AND mandatory life drain: 0.1% of maximum Life per Rage per second while not losing Rage!
+    rage_eff_b = 0.75 * rage_max * (1.53 if has_bsk else 1.0)  # +1% more Attack Damage per Rage
+    bsk_life_drain_s = (0.001 * max_life * (0.75 * rage_max)) if has_bsk else 0.0
     inc_as_base = st["inc_as"] + gg.get("inc_as", 0.0) + st["inc_skill_speed"]
 
     # Pack Clear Skill params computed first so Cyclone's actual boss combo-build rate & mana cost are exact!
@@ -2288,7 +2304,7 @@ def evaluate_campaign_act(
             + 0.55 * (1.0 - max(-0.5, min_ele_res / 100.0))
         ),
     )
-    inc_boss_dps_net = float(spec["boss_incoming_dps"]) * (1.0 - avg_mit)
+    inc_boss_dps_net = float(spec["boss_incoming_dps"]) * (1.0 - avg_mit) + bsk_life_drain_s
 
     # Extra optional legacy boss buff costs (Bloodied Blade / Sand Scour / Sniper's Mark if present in custom test bars)
     bb_cost_b = (
@@ -2873,7 +2889,7 @@ def evaluate_campaign_act(
         life_leech_per_s=clr_ll_s,
         life_flask=flasks["life"],
         life_flask_rec_mult=l_flask_mult,
-        incoming_dps=float(spec["pack_incoming_dps"]) * (1.0 - avg_mit),
+        incoming_dps=float(spec["pack_incoming_dps"]) * (1.0 - avg_mit) + bsk_life_drain_s,
         events=pack_events,
         channel_mana_per_s=clr_channel_mana_s,
         allow_pack_flask_refill=True,
@@ -3209,6 +3225,7 @@ def _optimize_act_skill_links(
         "Brutality II",
         "Brutality I",
         "Pure Brutality",
+        "Heavy Swing",
         "Mobility",
         "Magnified Area II",
         "Magnified Area I",

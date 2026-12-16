@@ -1309,27 +1309,47 @@ def stage_skill_bar(
         ss = campaign_stage["skill_setup"]
         seen_sk: set[str] = set()
         out_c: list[tuple[str, list[str], str]] = []
-        note_map = {
-            "Worldcutter": "<orange>{打王終結技：}旋風斬疊滿 8 連擊後接沙塵斬與煉獄戰吼蓄滿釋放。",
-            "Perforate": "<orange>{打王主要技能：}從準備姿態施放直接打出蓄力流血突刺，搭配煉獄戰吼爆發。",
-            "Cyclone": "<green>{清怪與疊連擊／拔穿刺：}刷圖按住清怪，王戰疊滿連擊並抽出穿刺。",
-            "Charged Slash": "<green>{清怪與感電：}準備姿態施放清怪，打王輕點上感電。",
-            "Sword Slash": "<orange>{0 魔力普攻：}空檔或低魔時穩定補刀。",
-            "Rending Dash": "<green>{位移清怪：}快速突進銜接怪群與維持節奏。",
-            "Bloodied Blade": "<orange>{血腥姿態：}按住進入血腥姿態強化流血與旋風斬。",
-            "Sand Scour": "<rgb(110, 195, 255)>{沙戮姿態：}滅世天切蓄力前施放召喚沙盤。",
-            "Infernal Cry": "<orange>{打王賦能：}強化滅世天切或裂地刺穿並提供額外火焰傷害。",
-            "Sandblast": "<orange>{100 榮耀技能：}滿榮耀召喚環繞沙盤持續輸出。",
-            "Sniper's Mark": "<rgb(110, 195, 255)>{打王印記：}暴擊獲高額暴傷並回滿 3 顆狂怒球。",
-            "Herald of Blood": "<orange>{30 精魂：}引爆流血目標清怪（單次失血爆炸，不會自我連鎖）。",
-            "Herald of Ash": "<orange>{30 精魂：}擊殺溢傷引爆點燃周圍怪群加速清圖。",
-            "War Banner": "<rgb(110, 195, 255)>{30 精魂：}滿榮耀插旗獲 +25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
-        }
         entries: list[tuple[str, list[str]]] = [
             (str(ss["main_boss"][0]), list(ss["main_boss"][1])),
             (str(ss["main_clear"][0]), list(ss["main_clear"][1])),
             (str(ss["dash"][0]), list(ss["dash"][1])),
         ] + [(str(sk), list(sl)) for sk, sl in ss.get("buffs", ())]
+        _c_by_sk = {sk_nm: sup_l for sk_nm, sup_l in entries}
+        _c_wc_cf2 = "Combo Finisher II" in _c_by_sk.get("Worldcutter", ())
+        _c_wc_parts: list[str] = []
+        if _c_wc_cf2 and "Cyclone" in _c_by_sk:
+            _c_wc_parts.append("旋風斬疊滿 8 連擊")
+        if "Sand Scour" in _c_by_sk:
+            _c_wc_parts.append("沙塵斬")
+        if "Infernal Cry" in _c_by_sk:
+            _c_wc_parts.append("煉獄戰吼")
+        _c_wc_note = (
+            f"<orange>{{打王終結技：}}{' → '.join(_c_wc_parts)}後蓄滿釋放。"
+            if _c_wc_parts
+            else "<orange>{打王終結技：}直接蓄滿釋放爆發。"
+        )
+        _c_cyc_note = (
+            "<green>{清怪與疊連擊／拔穿刺：}刷圖按住清怪，王戰疊滿 8 連擊並抽出穿刺。"
+            if _c_wc_cf2
+            else "<green>{主要清怪技能：}刷圖按住旋轉清怪。"
+        )
+        note_map = {
+            "Worldcutter": _c_wc_note,
+            "Perforate": "<orange>{打王主要技能：}搭配煉獄戰吼打出流血鑽擊爆發。",
+            "Cyclone": _c_cyc_note,
+            "Charged Slash": "<green>{清怪與感電：}準備姿態施放清怪，打王輕點上感電。",
+            "Sword Slash": "<orange>{0 魔力普攻：}空檔或低魔時穩定補刀。",
+            "Rending Dash": "<green>{位移清怪：}快速突進銜接怪群與維持節奏。",
+            "Bloodied Blade": "<orange>{血腥姿態：}消耗狂怒球按住進入血腥姿態強化流血與旋風斬。",
+            "Sand Scour": "<rgb(110, 195, 255)>{沙戮姿態：}消耗狂怒球施放召喚沙盤。",
+            "Infernal Cry": "<orange>{打王賦能：}強化滅世天切或裂地刺穿並提供額外火焰傷害。",
+            "Sandblast": "<orange>{100 榮耀技能：}滿榮耀召喚環繞沙盤持續輸出。",
+            "Sniper's Mark": "<rgb(110, 195, 255)>{打王印記：}暴擊獲高額暴傷並回狂怒球。",
+            "Herald of Blood": "<orange>{30 精魂：}引爆流血目標清怪（單次失血爆炸，不會自我連鎖）。",
+            "Herald of Ash": "<orange>{30 精魂：}擊殺溢傷引爆點燃周圍怪群加速清圖。",
+            "War Banner": "<rgb(110, 195, 255)>{30 精魂：}滿榮耀插旗獲 +25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
+            "Berserk": "<orange>{30 精魂：}強化盛怒效果（需注意每秒 0.1%/盛怒生命流失）。",
+        }
         for sk_nm, sup_l in entries:
             if sk_nm in seen_sk:
                 continue
@@ -3413,9 +3433,10 @@ def _build_stage_guide_zh(
         else:
             if "Sniper's Mark" in exported:
                 boss_steps.append("狙擊者印記（冷開局暴擊回球）")
-            if "Worldcutter" in exported and "Cyclone" in exported:
+            wc_has_cf2 = "Combo Finisher II" in sup_by_sk.get("Worldcutter", ())
+            if "Worldcutter" in exported and "Cyclone" in exported and wc_has_cf2:
                 boss_steps.append("旋風斬疊 8 連擊")
-            elif "Bloodied Blade" in exported and "Perforate" in exported:
+            elif "Bloodied Blade" in exported and "Perforate" in exported and "Sniper's Mark" in exported:
                 boss_steps.append("浴血之刃")
             if "Worldcutter" in exported and "Sand Scour" in exported:
                 boss_steps.append("沙塵斬")

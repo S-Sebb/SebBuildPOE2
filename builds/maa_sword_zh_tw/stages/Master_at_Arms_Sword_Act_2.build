@@ -1,10 +1,17 @@
 {
   "name": "萬兵之主雙手劍 第 2 章",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
-  "link": "https://poe.ninja/poe2/pob/2e650",
-  "description": "<rgb(255, 220, 110)>{任務選擇：}卡巴拉部落聖物。\n<green>{清怪：}風切突刺移動＋按住旋風斬＋鮮血之捷；風切突刺擊殺獲得狂怒球後按住浴血之刃進血腥姿態強化旋風斬 6 秒。\n<orange>{打王：}浴血之刃 → 煉獄戰吼 → 裂地刺穿。\n\n<rgb(110, 195, 255)>{套裝 I：}風切突刺\n<rgb(110, 195, 255)>{套裝 II：}裂地刺穿、煉獄戰吼、浴血之刃\n<rgb(110, 195, 255)>{兩套皆開：}旋風斬、鮮血之捷",
+  "link": "https://poe.ninja/poe2/pob/2e65d",
+  "description": "<rgb(255, 220, 110)>{任務選擇：}卡巴拉部落聖物。\n<green>{清怪：}風切突刺移動＋按住旋風斬；風切突刺擊殺獲得狂怒球後按住浴血之刃進血腥姿態強化旋風斬 6 秒。\n<orange>{打王：}煉獄戰吼 → 裂地刺穿。\n<rgb(110, 195, 255)>{榮耀技能：}戰爭之旗（滿 100 榮耀時再插旗，起手不用等榮耀）。\n\n<rgb(110, 195, 255)>{套裝 I：}風切突刺\n<rgb(110, 195, 255)>{套裝 II：}裂地刺穿、煉獄戰吼、浴血之刃\n<rgb(110, 195, 255)>{兩套皆開：}旋風斬、戰爭之旗",
   "ascendancy": "Duelist1",
   "passives": [
+    {
+      "id": "attack_speed2_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
     {
       "id": "projectiles19",
       "level_interval": [
@@ -19,6 +26,13 @@
         100
       ],
       "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "two_handed17",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "melee22",
@@ -51,7 +65,7 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "evasion_and_energy_shield27",
+      "id": "two_handed7",
       "level_interval": [
         1,
         100
@@ -63,7 +77,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "melee23_",
@@ -89,13 +103,6 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "evasion_and_energy_shield26",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "dexterity14",
       "level_interval": [
         1,
@@ -104,12 +111,19 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
+      "id": "two_handed18",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "dexterity66",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "dexterity20",
@@ -117,14 +131,15 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "bleed38",
+      "id": "strength36",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "strength43",
@@ -135,26 +150,12 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "ranger_huntress_notable2",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "dexterity87",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
-    },
-    {
-      "id": "bleed36",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "dexterity67_",
@@ -163,6 +164,13 @@
         100
       ],
       "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "two_handed6",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "dexterity8",
@@ -194,7 +202,7 @@
       ]
     },
     {
-      "id": "shadow_monk_notable2",
+      "id": "two_handed5_",
       "level_interval": [
         1,
         100
@@ -208,7 +216,15 @@
       ]
     },
     {
-      "id": "shadow_monk_notable1",
+      "id": "dexterity30_",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
+    },
+    {
+      "id": "two_handed20",
       "level_interval": [
         1,
         100
@@ -253,26 +269,12 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "jewel_slot1960",
+      "id": "strength37",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<green>{珠寶：}稀有紅寶石珠寶（紅寶石）\n劍類傷害提高 10%"
-    },
-    {
-      "id": "bleed34",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "evasion_and_energy_shield35_",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "AscendancyDuelist1Start",
@@ -319,7 +321,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{【套裝 II】}<orange>{打王主要技能：}從準備姿態施放直接打出蓄力流血突刺，搭配煉獄戰吼爆發。",
+      "additional_text": "<orange>{【套裝 II】}<orange>{打王主要技能：}搭配煉獄戰吼打出流血鑽擊爆發。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
@@ -350,7 +352,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<green>{清怪與疊連擊／拔穿刺：}刷圖按住清怪，王戰疊滿連擊並抽出穿刺。",
+      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<green>{主要清怪技能：}刷圖按住旋轉清怪。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
@@ -360,7 +362,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemBurgeon",
+          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
           "level_interval": [
             1,
             100
@@ -429,7 +431,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{【套裝 II】}<orange>{血腥姿態：}按住進入血腥姿態強化流血與旋風斬。",
+      "additional_text": "<orange>{【套裝 II】}<orange>{血腥姿態：}消耗狂怒球按住進入血腥姿態強化流血與旋風斬。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMartialTempo",
@@ -448,22 +450,22 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemHeraldOfBlood",
+      "id": "Metadata/Items/Gem/SkillGemWarBanner",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<orange>{30 精魂：}引爆流血目標清怪（單次失血爆炸，不會自我連鎖）。",
+      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<rgb(110, 195, 255)>{30 精魂：}滿榮耀插旗獲 +25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",
+          "id": "Metadata/Items/Gems/SupportGemPersistence",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
+          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",
           "level_interval": [
             1,
             100

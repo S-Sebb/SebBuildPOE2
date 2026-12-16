@@ -1,10 +1,17 @@
 {
   "name": "萬兵之主雙手劍 第 1 章",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
-  "link": "https://poe.ninja/poe2/pob/2e650",
+  "link": "https://poe.ninja/poe2/pob/2e65d",
   "description": "<green>{清怪：}按住浴血之刃 → 充能斬。\n<orange>{打王：}按住浴血之刃進準備姿態 → 充能斬（上感電） → 煉獄戰吼 → 裂地刺穿。\n<rgb(110, 195, 255)>{榮耀技能：}戰爭之旗（滿 100 榮耀時再插旗，起手不用等榮耀）。",
   "ascendancy": "Duelist1",
   "passives": [
+    {
+      "id": "attack_speed2_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
     {
       "id": "projectiles19",
       "level_interval": [
@@ -63,15 +70,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
-    },
-    {
-      "id": "dexterity20",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "strength43",
@@ -155,7 +154,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{打王主要技能：}從準備姿態施放直接打出蓄力流血突刺，搭配煉獄戰吼爆發。",
+      "additional_text": "<orange>{打王主要技能：}搭配煉獄戰吼打出流血鑽擊爆發。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemInspiration",
@@ -244,7 +243,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{血腥姿態：}按住進入血腥姿態強化流血與旋風斬。",
+      "additional_text": "<orange>{血腥姿態：}消耗狂怒球按住進入血腥姿態強化流血與旋風斬。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemRage",

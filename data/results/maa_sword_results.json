@@ -164,22 +164,22 @@
       "14262": "str",
       "14340": "str",
       "14446": "str",
-      "14658": "dex",
+      "14658": "str",
       "15671": "str",
       "16387": "str",
-      "16460": "dex",
+      "16460": "str",
       "17088": "str",
       "18882": "dex",
       "21280": "str",
       "24647": "str",
       "24825": "str",
-      "26598": "dex",
-      "26786": "str",
+      "26598": "str",
+      "26786": "dex",
       "27705": "str",
-      "28050": "str",
-      "28370": "str",
+      "28050": "dex",
+      "28370": "dex",
       "28556": "str",
-      "29479": "dex",
+      "29479": "str",
       "30047": "str",
       "31765": "str",
       "32701": "str",
@@ -188,7 +188,7 @@
       "47976": "str",
       "48736": "str",
       "48773": "str",
-      "49657": "str",
+      "49657": "dex",
       "50469": "str",
       "51741": "str",
       "56045": "str",
@@ -13826,31 +13826,31 @@
     "point_budget": 109,
     "travel_allocs": {
       "2582": "dex",
-      "5702": "str",
+      "5702": "int",
       "6772": "str",
       "10382": "str",
-      "11604": "str",
-      "12253": "dex",
+      "11604": "dex",
+      "12253": "int",
       "13411": "str",
-      "14262": "int",
+      "14262": "str",
       "14340": "dex",
       "14446": "str",
-      "14658": "dex",
-      "15671": "int",
+      "14658": "str",
+      "15671": "str",
       "16387": "str",
-      "16460": "dex",
+      "16460": "str",
       "17088": "str",
       "18882": "dex",
       "21280": "str",
       "24647": "str",
       "24825": "str",
-      "26598": "dex",
-      "26786": "str",
-      "27705": "int",
-      "28050": "str",
-      "28370": "str",
+      "26598": "str",
+      "26786": "dex",
+      "27705": "str",
+      "28050": "dex",
+      "28370": "dex",
       "28556": "str",
-      "29479": "dex",
+      "29479": "str",
       "30047": "str",
       "31765": "str",
       "32701": "str",
@@ -13859,7 +13859,7 @@
       "47976": "str",
       "48736": "str",
       "48773": "str",
-      "49657": "str",
+      "49657": "dex",
       "50469": "str",
       "51741": "str",
       "56045": "str",
@@ -13869,7 +13869,7 @@
       "59881": "str",
       "60505": "dex",
       "61403": "str",
-      "63526": "str"
+      "63526": "int"
     },
     "anoint_node": "10048",
     "anoint_name": "Greatsword",
@@ -60061,6 +60061,7 @@
         "asc_pts": 0,
         "asc_nodes": [],
         "alloc_nodes": [
+          "97",
           "2455",
           "9941",
           "13081",
@@ -60069,7 +60070,6 @@
           "18882",
           "21280",
           "26786",
-          "28050",
           "28556",
           "30047",
           "41512",
@@ -60085,8 +60085,7 @@
           "14340": "dex",
           "18882": "dex",
           "21280": "str",
-          "26786": "str",
-          "28050": "str",
+          "26786": "dex",
           "28556": "str",
           "30047": "str",
           "58109": "str",
@@ -60394,8 +60393,8 @@
             "War Banner": 5
           },
           "attrs": {
-            "str": 91,
-            "dex": 26,
+            "str": 81,
+            "dex": 31,
             "int": 7
           },
           "attr_reqs": {
@@ -60408,18 +60407,18 @@
             "total": 30
           },
           "boss_dps": 207.3,
-          "clear_dps": 214.5,
+          "clear_dps": 220.6,
           "hob_bonus_dps": 0.0,
           "hoa_bonus_dps": 0.0,
           "wb_uptime_b": 0.622,
-          "boss_period_s": 0.739,
+          "boss_period_s": 0.719,
           "cyc_combo_build_time_s": 0.0,
-          "life": 610,
+          "life": 590,
           "mana": 114,
           "armour": 154,
           "evasion": 133,
-          "phys_mh": 622,
-          "ele_mh": 847,
+          "phys_mh": 602,
+          "ele_mh": 819,
           "res": "36/63/28/0",
           "ele_res": 28,
           "walk_ms_pct": 10.4,
@@ -60434,7 +60433,7 @@
             "mana_flask_uses_max": 7,
             "life_flask_uses_spent": 2,
             "min_mana": 62.0,
-            "min_life": 456.8,
+            "min_life": 442.4,
             "wb_casts": 2,
             "wb_uptime": 0.622
           },
@@ -60449,7 +60448,7 @@
             "mana_flask_uses_max": 7,
             "life_flask_uses_spent": 6,
             "min_mana": 51.8,
-            "min_life": 456.8
+            "min_life": 442.4
           },
           "pack_timeline": {
             "mana_ok": true,
@@ -60460,7 +60459,7 @@
             "mana_flask_uses_max": 11,
             "life_flask_uses_spent": 1,
             "min_mana": 71.5,
-            "min_life": 454.2
+            "min_life": 442.4
           },
           "stance_charge_detail": {
             "rd_charges_6s": 0.0,
@@ -60470,7 +60469,7 @@
             "active_spin_frac": 1.0,
             "up_stance": 0.0
           },
-          "objective": 4.92935
+          "objective": 4.93238
         },
         "jewel_decision": {
           "allocated_sockets": [],
@@ -60483,8 +60482,8 @@
             "legal": true,
             "pdps": 97.6,
             "boss_dps": 207.3,
-            "clear_dps": 214.5,
-            "objective": 4.92935,
+            "clear_dps": 220.6,
+            "objective": 4.93238,
             "rejected_reason": "",
             "status": "selected"
           },
@@ -60493,8 +60492,8 @@
             "legal": true,
             "pdps": 76.8,
             "boss_dps": 161.8,
-            "clear_dps": 168.9,
-            "objective": 4.75343,
+            "clear_dps": 173.7,
+            "objective": 4.75647,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -60503,8 +60502,8 @@
             "legal": true,
             "pdps": 69.0,
             "boss_dps": 147.0,
-            "clear_dps": 154.1,
-            "objective": 4.68547,
+            "clear_dps": 158.4,
+            "objective": 4.6885,
             "rejected_reason": "",
             "status": "rejected_dominated"
           }
@@ -60514,12 +60513,12 @@
             "gear_profile": "hybrid_ev_leech",
             "legal": true,
             "boss_dps": 207.3,
-            "clear_dps": 214.5,
-            "life": 610,
-            "phys_mh": 622,
-            "ele_mh": 847,
+            "clear_dps": 220.6,
+            "life": 590,
+            "phys_mh": 602,
+            "ele_mh": 819,
             "eff_ms_pct": 10.4,
-            "objective": 4.92935,
+            "objective": 4.93238,
             "rejected_reason": "",
             "status": "selected"
           },
@@ -60527,12 +60526,12 @@
             "gear_profile": "hybrid_ev_spirit_offense",
             "legal": true,
             "boss_dps": 207.3,
-            "clear_dps": 214.5,
-            "life": 610,
-            "phys_mh": 622,
-            "ele_mh": 847,
+            "clear_dps": 220.6,
+            "life": 590,
+            "phys_mh": 602,
+            "ele_mh": 819,
             "eff_ms_pct": 10.4,
-            "objective": 4.92935,
+            "objective": 4.93238,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -60540,12 +60539,12 @@
             "gear_profile": "str_armour_leech",
             "legal": true,
             "boss_dps": 207.3,
-            "clear_dps": 214.5,
-            "life": 610,
-            "phys_mh": 642,
-            "ele_mh": 847,
+            "clear_dps": 220.6,
+            "life": 590,
+            "phys_mh": 621,
+            "ele_mh": 819,
             "eff_ms_pct": 9.2,
-            "objective": 4.90804,
+            "objective": 4.91107,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -60553,12 +60552,12 @@
             "gear_profile": "str_armour_mana_regen",
             "legal": true,
             "boss_dps": 207.3,
-            "clear_dps": 214.5,
-            "life": 560,
-            "phys_mh": 589,
-            "ele_mh": 778,
+            "clear_dps": 220.6,
+            "life": 540,
+            "phys_mh": 568,
+            "ele_mh": 750,
             "eff_ms_pct": 9.2,
-            "objective": 4.89435,
+            "objective": 4.89691,
             "rejected_reason": "",
             "status": "rejected_dominated"
           }
@@ -60570,7 +60569,7 @@
             "main_boss": "Perforate (Efficiency I, Brutality I)",
             "main_clear": "Charged Slash (Lightning Attunement, Elemental Armament I)",
             "boss_dps": 207.3,
-            "clear_dps": 214.5,
+            "clear_dps": 220.6,
             "hob_bonus_dps": 0.0,
             "hoa_bonus_dps": 0.0,
             "eff_ms_pct": 10.4,
@@ -60578,7 +60577,7 @@
               "used": 30,
               "total": 30
             },
-            "objective": 4.92935,
+            "objective": 4.93238,
             "rejected_reason": "",
             "status": "selected"
           },
@@ -60588,7 +60587,7 @@
             "main_boss": "Perforate (Efficiency I, Rapid Attacks I)",
             "main_clear": "Charged Slash (Lightning Attunement, Elemental Armament I)",
             "boss_dps": 193.2,
-            "clear_dps": 214.5,
+            "clear_dps": 220.6,
             "hob_bonus_dps": 0.0,
             "hoa_bonus_dps": 0.0,
             "eff_ms_pct": 10.4,
@@ -60596,7 +60595,7 @@
               "used": 30,
               "total": 30
             },
-            "objective": 4.89975,
+            "objective": 4.90279,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -60606,7 +60605,7 @@
             "main_boss": "Perforate (Fire Attunement, Efficiency I)",
             "main_clear": "Charged Slash (Lightning Attunement, Efficiency I)",
             "boss_dps": 192.8,
-            "clear_dps": 184.3,
+            "clear_dps": 189.5,
             "hob_bonus_dps": 0.0,
             "hoa_bonus_dps": 0.0,
             "eff_ms_pct": 10.4,
@@ -60614,7 +60613,7 @@
               "used": 30,
               "total": 30
             },
-            "objective": 4.85326,
+            "objective": 4.8563,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -60624,15 +60623,15 @@
             "main_boss": "Charged Slash (Lightning Attunement, Efficiency I)",
             "main_clear": "Charged Slash (Lightning Attunement, Efficiency I)",
             "boss_dps": 158.7,
-            "clear_dps": 214.8,
-            "hob_bonus_dps": 30.5,
+            "clear_dps": 220.9,
+            "hob_bonus_dps": 31.3,
             "hoa_bonus_dps": 0.0,
             "eff_ms_pct": 10.4,
             "spirit": {
               "used": 30,
               "total": 30
             },
-            "objective": 4.81749,
+            "objective": 4.82052,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -60642,7 +60641,7 @@
             "main_boss": "Perforate (Efficiency I, Rapid Attacks I)",
             "main_clear": "Charged Slash (Lightning Attunement, Efficiency I)",
             "boss_dps": 149.5,
-            "clear_dps": 184.3,
+            "clear_dps": 189.5,
             "hob_bonus_dps": 0.0,
             "hoa_bonus_dps": 0.0,
             "eff_ms_pct": 10.4,
@@ -60650,7 +60649,7 @@
               "used": 30,
               "total": 30
             },
-            "objective": 4.74639,
+            "objective": 4.74943,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -60682,9 +60681,9 @@
               "Brutality I"
             ],
             "boss_dps": 207.3,
-            "clear_dps": 214.5,
+            "clear_dps": 220.6,
             "eff_ms_pct": 10.4,
-            "objective": 4.92935
+            "objective": 4.93507
           },
           {
             "slot": "clear[1]->Rapid Attacks I",
@@ -60697,9 +60696,9 @@
               "Brutality I"
             ],
             "boss_dps": 207.3,
-            "clear_dps": 210.4,
+            "clear_dps": 215.6,
             "eff_ms_pct": 10.4,
-            "objective": 4.92086
+            "objective": 4.92551
           },
           {
             "slot": "clear[1]->Magnified Area I",
@@ -60712,9 +60711,9 @@
               "Brutality I"
             ],
             "boss_dps": 207.3,
-            "clear_dps": 198.7,
+            "clear_dps": 204.3,
             "eff_ms_pct": 10.4,
-            "objective": 4.90366
+            "objective": 4.90934
           },
           {
             "slot": "boss[1]->Fire Attunement",
@@ -60727,9 +60726,9 @@
               "Fire Attunement"
             ],
             "boss_dps": 192.8,
-            "clear_dps": 214.5,
+            "clear_dps": 220.6,
             "eff_ms_pct": 10.4,
-            "objective": 4.89881
+            "objective": 4.90454
           },
           {
             "slot": "clear[0]->Rapid Attacks I",
@@ -60742,9 +60741,9 @@
               "Brutality I"
             ],
             "boss_dps": 207.3,
-            "clear_dps": 193.1,
+            "clear_dps": 197.9,
             "eff_ms_pct": 10.4,
-            "objective": 4.89784
+            "objective": 4.90254
           },
           {
             "slot": "clear[1]->Rapid Attacks I",
@@ -60757,9 +60756,9 @@
               "Rapid Attacks I"
             ],
             "boss_dps": 193.2,
-            "clear_dps": 210.4,
+            "clear_dps": 215.6,
             "eff_ms_pct": 10.4,
-            "objective": 4.89126
+            "objective": 4.89591
           },
           {
             "slot": "boss[1]->Lightning Attunement",
@@ -60772,9 +60771,9 @@
               "Lightning Attunement"
             ],
             "boss_dps": 186.3,
-            "clear_dps": 214.5,
+            "clear_dps": 220.6,
             "eff_ms_pct": 10.4,
-            "objective": 4.88431
+            "objective": 4.89004
           },
           {
             "slot": "clear[1]->Efficiency I",
@@ -60787,9 +60786,9 @@
               "Brutality I"
             ],
             "boss_dps": 207.3,
-            "clear_dps": 184.3,
+            "clear_dps": 189.5,
             "eff_ms_pct": 10.4,
-            "objective": 4.88379
+            "objective": 4.88952
           },
           {
             "slot": "clear[0]->Magnified Area I",
@@ -60802,9 +60801,9 @@
               "Brutality I"
             ],
             "boss_dps": 207.3,
-            "clear_dps": 182.4,
+            "clear_dps": 187.5,
             "eff_ms_pct": 10.4,
-            "objective": 4.878
+            "objective": 4.88368
           },
           {
             "slot": "clear[1]->Magnified Area I",
@@ -60817,9 +60816,9 @@
               "Rapid Attacks I"
             ],
             "boss_dps": 193.2,
-            "clear_dps": 198.7,
+            "clear_dps": 204.3,
             "eff_ms_pct": 10.4,
-            "objective": 4.87406
+            "objective": 4.87974
           },
           {
             "slot": "clear[0]->Rapid Attacks I",
@@ -60832,9 +60831,9 @@
               "Rapid Attacks I"
             ],
             "boss_dps": 193.2,
-            "clear_dps": 193.1,
+            "clear_dps": 197.9,
             "eff_ms_pct": 10.4,
-            "objective": 4.86824
+            "objective": 4.87294
           },
           {
             "slot": "clear[0]->Efficiency I",
@@ -60847,9 +60846,9 @@
               "Brutality I"
             ],
             "boss_dps": 207.3,
-            "clear_dps": 169.2,
+            "clear_dps": 174.0,
             "eff_ms_pct": 10.4,
-            "objective": 4.85813
+            "objective": 4.86386
           }
         ],
         "outside_early_count": 0,
@@ -60878,60 +60877,63 @@
           "49122"
         ],
         "alloc_nodes": [
+          "97",
           "2455",
           "6772",
+          "9164",
           "9941",
           "13081",
           "13411",
           "14340",
-          "15975",
+          "14997",
           "16460",
           "17686",
           "18882",
           "21280",
-          "21336",
           "24825",
+          "25513",
           "26786",
           "28050",
-          "28268",
+          "28370",
           "28556",
-          "28992",
           "29479",
-          "29941",
           "30047",
+          "32561",
           "34136",
           "41512",
           "43575",
           "44605",
-          "48198",
+          "47856",
           "48588",
-          "49220",
+          "49657",
+          "51825",
           "53996",
           "58109",
           "59881",
           "59915",
           "60505",
-          "60735",
-          "61104",
-          "62984"
+          "63526"
         ],
         "travel_allocs": {
           "6772": "str",
           "13411": "str",
           "14340": "dex",
-          "16460": "dex",
+          "16460": "str",
           "18882": "dex",
           "21280": "str",
           "24825": "str",
-          "26786": "str",
-          "28050": "str",
+          "26786": "dex",
+          "28050": "dex",
+          "28370": "dex",
           "28556": "str",
-          "29479": "dex",
+          "29479": "str",
           "30047": "str",
           "34136": "dex",
+          "49657": "dex",
           "58109": "str",
           "59881": "str",
-          "60505": "dex"
+          "60505": "dex",
+          "63526": "int"
         },
         "weapon_base": "Arced Blade",
         "gear_profile": "hybrid_ev_leech",
@@ -61173,7 +61175,7 @@
           }
         ],
         "skill_setup": {
-          "id": "a2_stance_bb_perforate_cyc_burg1_mom_hob__opt",
+          "id": "a2_stance_bb_perforate_cyc_burg1_mom_wb__opt",
           "main_boss": [
             "Perforate",
             [
@@ -61186,7 +61188,7 @@
             "Cyclone",
             [
               "Brutality II",
-              "Burgeon I",
+              "Rapid Attacks I",
               "Momentum"
             ]
           ],
@@ -61213,10 +61215,10 @@
               ]
             ],
             [
-              "Herald of Blood",
+              "War Banner",
               [
-                "Magnified Area I",
-                "Brutality II"
+                "Prolonged Duration I",
+                "Magnified Area I"
               ]
             ]
           ]
@@ -61229,59 +61231,59 @@
           "weapon_base": "Arced Blade",
           "gear_profile": "hybrid_ev_leech",
           "weapon_pdps": 144.6,
-          "skill_id": "a2_stance_bb_perforate_cyc_burg1_mom_hob__opt",
+          "skill_id": "a2_stance_bb_perforate_cyc_burg1_mom_wb__opt",
           "gem_levels": {
             "Perforate": 8,
             "Cyclone": 8,
             "Rending Dash": 8,
             "Infernal Cry": 7,
             "Bloodied Blade": 8,
-            "Herald of Blood": 8
+            "War Banner": 8
           },
           "attrs": {
             "str": 96,
-            "dex": 81,
-            "int": 32
+            "dex": 71,
+            "int": 27
           },
           "attr_reqs": {
             "str": 51,
-            "dex": 33,
-            "int": 10
+            "dex": 38,
+            "int": 5
           },
           "spirit": {
             "used": 30,
             "total": 30
           },
-          "boss_dps": 448.4,
-          "clear_dps": 787.1,
-          "hob_bonus_dps": 72.3,
+          "boss_dps": 778.1,
+          "clear_dps": 935.6,
+          "hob_bonus_dps": 0.0,
           "hoa_bonus_dps": 0.0,
-          "wb_uptime_b": 0.0,
-          "boss_period_s": 0.544,
+          "wb_uptime_b": 0.682,
+          "boss_period_s": 0.592,
           "cyc_combo_build_time_s": 0.0,
           "life": 844,
           "mana": 172,
           "armour": 294,
-          "evasion": 391,
+          "evasion": 264,
           "phys_mh": 870,
           "ele_mh": 1481,
           "res": "46/68/43/0",
           "ele_res": 43,
-          "walk_ms_pct": 14.2,
-          "eff_ms_pct": -30.4,
-          "jewel_count": 1,
+          "walk_ms_pct": 10.4,
+          "eff_ms_pct": -32.6,
+          "jewel_count": 0,
           "boss_timeline": {
             "mana_ok": true,
             "life_ok": true,
             "failed_casts": 0,
             "total_casts": 45,
-            "mana_flask_uses_spent": 3,
+            "mana_flask_uses_spent": 2,
             "mana_flask_uses_max": 7,
             "life_flask_uses_spent": 2,
-            "min_mana": 107.8,
-            "min_life": 631.4,
-            "wb_casts": 0,
-            "wb_uptime": 0.0
+            "min_mana": 102.8,
+            "min_life": 632.1,
+            "wb_casts": 2,
+            "wb_uptime": 0.682
           },
           "boss_timeline_60s_stress": {
             "duration_s": 60.0,
@@ -61289,49 +61291,47 @@
             "mana_ok": true,
             "life_ok": true,
             "failed_casts": 0,
-            "total_casts": 108,
-            "mana_flask_uses_spent": 7,
+            "total_casts": 112,
+            "mana_flask_uses_spent": 4,
             "mana_flask_uses_max": 7,
             "life_flask_uses_spent": 6,
-            "min_mana": 107.8,
-            "min_life": 631.4
+            "min_mana": 93.8,
+            "min_life": 631.7
           },
           "pack_timeline": {
             "mana_ok": true,
             "life_ok": true,
             "failed_casts": 0,
             "total_casts": 9,
-            "mana_flask_uses_spent": 4,
+            "mana_flask_uses_spent": 1,
             "mana_flask_uses_max": 11,
             "life_flask_uses_spent": 0,
-            "min_mana": 93.7,
+            "min_mana": 105.4,
             "min_life": 844.0
           },
           "stance_charge_detail": {
             "rd_charges_6s": 1.0,
             "smark_charges_6s": 0.0,
             "p_charge_ready": 1.0,
-            "t_setup_cycle_s": 1.3539,
-            "active_spin_frac": 0.8159,
-            "up_stance": 0.5874
+            "t_setup_cycle_s": 1.3231,
+            "active_spin_frac": 0.8193,
+            "up_stance": 0.5899
           },
-          "objective": 5.64946
+          "objective": 5.91294
         },
         "jewel_decision": {
-          "allocated_sockets": [
-            "60735"
-          ],
-          "jewel_count": 1,
-          "note": "Evaluated real 1-mod StandardRareJewel (`build_campaign_jewels`) vs passives; allocated 1 socket(s)."
+          "allocated_sockets": [],
+          "jewel_count": 0,
+          "note": "Evaluated real 1-mod StandardRareJewel (`build_campaign_jewels`) vs passives; allocated 0 socket(s)."
         },
         "evaluated_weapons": [
           {
             "weapon_base": "Arced Blade",
             "legal": true,
             "pdps": 144.6,
-            "boss_dps": 448.4,
-            "clear_dps": 787.1,
-            "objective": 5.64946,
+            "boss_dps": 778.1,
+            "clear_dps": 935.6,
+            "objective": 5.91294,
             "rejected_reason": "",
             "status": "selected"
           },
@@ -61339,9 +61339,9 @@
             "weapon_base": "Ritual Sword",
             "legal": true,
             "pdps": 120.7,
-            "boss_dps": 376.4,
-            "clear_dps": 666.0,
-            "objective": 5.52543,
+            "boss_dps": 652.0,
+            "clear_dps": 793.4,
+            "objective": 5.78888,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -61349,9 +61349,9 @@
             "weapon_base": "Rippled Longsword",
             "legal": true,
             "pdps": 100.3,
-            "boss_dps": 312.2,
-            "clear_dps": 567.6,
-            "objective": 5.39979,
+            "boss_dps": 544.1,
+            "clear_dps": 678.6,
+            "objective": 5.66681,
             "rejected_reason": "",
             "status": "rejected_dominated"
           }
@@ -61360,39 +61360,39 @@
           {
             "gear_profile": "hybrid_ev_leech",
             "legal": true,
-            "boss_dps": 448.4,
-            "clear_dps": 787.1,
+            "boss_dps": 778.1,
+            "clear_dps": 935.6,
             "life": 844,
             "phys_mh": 870,
             "ele_mh": 1481,
-            "eff_ms_pct": -30.4,
-            "objective": 5.64946,
+            "eff_ms_pct": -32.6,
+            "objective": 5.91294,
             "rejected_reason": "",
             "status": "selected"
           },
           {
             "gear_profile": "hybrid_ev_spirit_offense",
             "legal": true,
-            "boss_dps": 448.4,
-            "clear_dps": 787.1,
+            "boss_dps": 778.1,
+            "clear_dps": 935.6,
             "life": 844,
             "phys_mh": 870,
             "ele_mh": 1481,
-            "eff_ms_pct": -30.4,
-            "objective": 5.64946,
+            "eff_ms_pct": -32.6,
+            "objective": 5.91294,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
           {
             "gear_profile": "str_armour_leech",
             "legal": true,
-            "boss_dps": 448.4,
-            "clear_dps": 786.6,
+            "boss_dps": 778.1,
+            "clear_dps": 935.1,
             "life": 844,
             "phys_mh": 898,
             "ele_mh": 1481,
-            "eff_ms_pct": -31.1,
-            "objective": 5.62048,
+            "eff_ms_pct": -33.3,
+            "objective": 5.89228,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -61406,62 +61406,62 @@
             "ele_mh": null,
             "eff_ms_pct": null,
             "objective": null,
-            "rejected_reason": "failed_life_sustain(boss25_min=608.0,boss60_min=-227.5,pack_min=607.7)",
-            "status": "failed_life_sustain(boss25_min=608.0,boss60_min=-227.5,pack_min=607.7)"
+            "rejected_reason": "failed_boss_mana_cast_60s_stress(failed=38/146,flasks=7/7)",
+            "status": "failed_boss_mana_cast_60s_stress(failed=38/146,flasks=7/7)"
           }
         ],
         "evaluated_skills": [
           {
-            "skill_id": "a2_stance_bb_perforate_cyc_burg1_mom_hob__opt",
+            "skill_id": "a2_stance_bb_perforate_cyc_burg1_mom_wb__opt",
             "legal": true,
             "main_boss": "Perforate (Brutality II, Rapid Attacks I, Fire Attunement)",
-            "main_clear": "Cyclone (Brutality II, Burgeon I, Momentum)",
-            "boss_dps": 448.4,
-            "clear_dps": 787.1,
-            "hob_bonus_dps": 72.3,
+            "main_clear": "Cyclone (Brutality II, Rapid Attacks I, Momentum)",
+            "boss_dps": 778.1,
+            "clear_dps": 935.6,
+            "hob_bonus_dps": 0.0,
             "hoa_bonus_dps": 0.0,
-            "eff_ms_pct": -30.4,
+            "eff_ms_pct": -32.6,
             "spirit": {
               "used": 30,
               "total": 30
             },
-            "objective": 5.64946,
+            "objective": 5.91294,
             "rejected_reason": "",
             "status": "selected"
+          },
+          {
+            "skill_id": "a2_stance_bb_perforate_cyc_burg1_mom_wb",
+            "legal": true,
+            "main_boss": "Perforate (Brutality II, Rapid Attacks I, Efficiency I)",
+            "main_clear": "Cyclone (Burgeon I, Efficiency I, Momentum)",
+            "boss_dps": 741.4,
+            "clear_dps": 699.8,
+            "hob_bonus_dps": 0.0,
+            "hoa_bonus_dps": 0.0,
+            "eff_ms_pct": -33.1,
+            "spirit": {
+              "used": 30,
+              "total": 30
+            },
+            "objective": 5.79979,
+            "rejected_reason": "",
+            "status": "rejected_dominated"
           },
           {
             "skill_id": "a2_stance_bb_perforate_cyc_burg1_mom_hob",
             "legal": true,
             "main_boss": "Perforate (Brutality II, Rapid Attacks I, Efficiency I)",
             "main_clear": "Cyclone (Burgeon I, Efficiency I, Momentum)",
-            "boss_dps": 426.6,
-            "clear_dps": 585.9,
-            "hob_bonus_dps": 53.8,
+            "boss_dps": 575.4,
+            "clear_dps": 770.6,
+            "hob_bonus_dps": 70.8,
             "hoa_bonus_dps": 0.0,
-            "eff_ms_pct": -30.4,
+            "eff_ms_pct": -33.1,
             "spirit": {
               "used": 30,
               "total": 30
             },
-            "objective": 5.53502,
-            "rejected_reason": "",
-            "status": "rejected_dominated"
-          },
-          {
-            "skill_id": "a2_stance_bb_perforate_cyc_mag1_mom_hob",
-            "legal": true,
-            "main_boss": "Perforate (Brutality II, Rapid Attacks I, Efficiency I)",
-            "main_clear": "Cyclone (Magnified Area I, Efficiency I, Momentum)",
-            "boss_dps": 426.6,
-            "clear_dps": 537.9,
-            "hob_bonus_dps": 45.8,
-            "hoa_bonus_dps": 0.0,
-            "eff_ms_pct": -30.4,
-            "spirit": {
-              "used": 30,
-              "total": 30
-            },
-            "objective": 5.50767,
+            "objective": 5.72924,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -61470,16 +61470,34 @@
             "legal": true,
             "main_boss": "Perforate (Brutality II, Rapid Attacks I, Efficiency I)",
             "main_clear": "Cyclone (Magnified Area I, Efficiency I, Momentum)",
-            "boss_dps": 524.5,
-            "clear_dps": 378.5,
+            "boss_dps": 741.4,
+            "clear_dps": 516.0,
             "hob_bonus_dps": 0.0,
             "hoa_bonus_dps": 0.0,
-            "eff_ms_pct": -22.3,
+            "eff_ms_pct": -24.9,
             "spirit": {
               "used": 30,
               "total": 30
             },
-            "objective": 5.49229,
+            "objective": 5.71693,
+            "rejected_reason": "",
+            "status": "rejected_dominated"
+          },
+          {
+            "skill_id": "a2_stance_bb_perforate_cyc_mag1_mom_hob",
+            "legal": true,
+            "main_boss": "Perforate (Brutality II, Rapid Attacks I, Efficiency I)",
+            "main_clear": "Cyclone (Magnified Area I, Efficiency I, Momentum)",
+            "boss_dps": 575.4,
+            "clear_dps": 711.1,
+            "hob_bonus_dps": 60.6,
+            "hoa_bonus_dps": 0.0,
+            "eff_ms_pct": -33.1,
+            "spirit": {
+              "used": 30,
+              "total": 30
+            },
+            "objective": 5.70355,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -61488,16 +61506,16 @@
             "legal": true,
             "main_boss": "Perforate (Brutality II, Rapid Attacks I, Efficiency I)",
             "main_clear": "Cyclone (Burgeon I, Efficiency I, Momentum)",
-            "boss_dps": 426.6,
-            "clear_dps": 455.8,
-            "hob_bonus_dps": 41.9,
+            "boss_dps": 575.4,
+            "clear_dps": 617.5,
+            "hob_bonus_dps": 56.7,
             "hoa_bonus_dps": 0.0,
-            "eff_ms_pct": -22.3,
+            "eff_ms_pct": -24.9,
             "spirit": {
               "used": 30,
               "total": 30
             },
-            "objective": 5.46913,
+            "objective": 5.67303,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -61506,16 +61524,16 @@
             "legal": true,
             "main_boss": "Perforate (Brutality II, Rapid Attacks I, Efficiency I)",
             "main_clear": "Cyclone (Magnified Area I, Efficiency I, Momentum)",
-            "boss_dps": 426.6,
-            "clear_dps": 416.7,
-            "hob_bonus_dps": 35.5,
+            "boss_dps": 575.4,
+            "clear_dps": 568.2,
+            "hob_bonus_dps": 48.4,
             "hoa_bonus_dps": 0.0,
-            "eff_ms_pct": -22.3,
+            "eff_ms_pct": -24.9,
             "spirit": {
               "used": 30,
               "total": 30
             },
-            "objective": 5.44046,
+            "objective": 5.64639,
             "rejected_reason": "",
             "status": "rejected_dominated"
           }
@@ -61525,6 +61543,23 @@
             "slot": "boss[2]->Fire Attunement",
             "main_clear": [
               "Brutality II",
+              "Rapid Attacks I",
+              "Momentum"
+            ],
+            "main_boss": [
+              "Brutality II",
+              "Rapid Attacks I",
+              "Fire Attunement"
+            ],
+            "boss_dps": 778.1,
+            "clear_dps": 935.6,
+            "eff_ms_pct": -32.6,
+            "objective": 5.92569
+          },
+          {
+            "slot": "clear[1]->Burgeon I",
+            "main_clear": [
+              "Brutality II",
               "Burgeon I",
               "Momentum"
             ],
@@ -61533,33 +61568,16 @@
               "Rapid Attacks I",
               "Fire Attunement"
             ],
-            "boss_dps": 448.4,
-            "clear_dps": 787.1,
-            "eff_ms_pct": -30.4,
-            "objective": 5.66045
-          },
-          {
-            "slot": "clear[1]->Rapid Attacks I",
-            "main_clear": [
-              "Brutality II",
-              "Rapid Attacks I",
-              "Momentum"
-            ],
-            "main_boss": [
-              "Brutality II",
-              "Rapid Attacks I",
-              "Fire Attunement"
-            ],
-            "boss_dps": 448.4,
-            "clear_dps": 775.1,
-            "eff_ms_pct": -29.9,
-            "objective": 5.65634
+            "boss_dps": 778.1,
+            "clear_dps": 932.2,
+            "eff_ms_pct": -33.1,
+            "objective": 5.92538
           },
           {
             "slot": "boss[2]->Lightning Attunement",
             "main_clear": [
               "Brutality II",
-              "Burgeon I",
+              "Rapid Attacks I",
               "Momentum"
             ],
             "main_boss": [
@@ -61567,33 +61585,16 @@
               "Rapid Attacks I",
               "Lightning Attunement"
             ],
-            "boss_dps": 443.2,
-            "clear_dps": 787.1,
-            "eff_ms_pct": -30.4,
-            "objective": 5.65569
-          },
-          {
-            "slot": "clear[0]->Lightning Attunement",
-            "main_clear": [
-              "Lightning Attunement",
-              "Burgeon I",
-              "Momentum"
-            ],
-            "main_boss": [
-              "Brutality II",
-              "Rapid Attacks I",
-              "Fire Attunement"
-            ],
-            "boss_dps": 448.4,
-            "clear_dps": 756.2,
-            "eff_ms_pct": -30.4,
-            "objective": 5.64763
+            "boss_dps": 769.2,
+            "clear_dps": 935.6,
+            "eff_ms_pct": -32.6,
+            "objective": 5.9211
           },
           {
             "slot": "clear[0]->Brutality I",
             "main_clear": [
               "Brutality I",
-              "Burgeon I",
+              "Rapid Attacks I",
               "Momentum"
             ],
             "main_boss": [
@@ -61601,16 +61602,33 @@
               "Rapid Attacks I",
               "Fire Attunement"
             ],
-            "boss_dps": 448.4,
-            "clear_dps": 753.4,
-            "eff_ms_pct": -30.4,
-            "objective": 5.64648
+            "boss_dps": 778.1,
+            "clear_dps": 896.3,
+            "eff_ms_pct": -32.6,
+            "objective": 5.91197
+          },
+          {
+            "slot": "clear[0]->Lightning Attunement",
+            "main_clear": [
+              "Lightning Attunement",
+              "Rapid Attacks I",
+              "Momentum"
+            ],
+            "main_boss": [
+              "Brutality II",
+              "Rapid Attacks I",
+              "Fire Attunement"
+            ],
+            "boss_dps": 778.1,
+            "clear_dps": 898.5,
+            "eff_ms_pct": -32.6,
+            "objective": 5.91099
           },
           {
             "slot": "boss[0]->Brutality I",
             "main_clear": [
               "Brutality II",
-              "Burgeon I",
+              "Rapid Attacks I",
               "Momentum"
             ],
             "main_boss": [
@@ -61618,10 +61636,10 @@
               "Rapid Attacks I",
               "Fire Attunement"
             ],
-            "boss_dps": 431.1,
-            "clear_dps": 787.1,
-            "eff_ms_pct": -30.4,
-            "objective": 5.64464
+            "boss_dps": 748.8,
+            "clear_dps": 935.6,
+            "eff_ms_pct": -32.6,
+            "objective": 5.91034
           },
           {
             "slot": "clear[1]->Lightning Attunement",
@@ -61635,10 +61653,27 @@
               "Rapid Attacks I",
               "Fire Attunement"
             ],
-            "boss_dps": 448.4,
-            "clear_dps": 747.2,
-            "eff_ms_pct": -30.4,
-            "objective": 5.64382
+            "boss_dps": 778.1,
+            "clear_dps": 885.7,
+            "eff_ms_pct": -33.1,
+            "objective": 5.90725
+          },
+          {
+            "slot": "clear[1]->Rapid Attacks I",
+            "main_clear": [
+              "Brutality II",
+              "Rapid Attacks I",
+              "Momentum"
+            ],
+            "main_boss": [
+              "Brutality II",
+              "Rapid Attacks I",
+              "Efficiency I"
+            ],
+            "boss_dps": 741.4,
+            "clear_dps": 935.6,
+            "eff_ms_pct": -32.6,
+            "objective": 5.90635
           },
           {
             "slot": "clear[1]->Burgeon I",
@@ -61652,27 +61687,10 @@
               "Rapid Attacks I",
               "Efficiency I"
             ],
-            "boss_dps": 426.6,
-            "clear_dps": 787.1,
-            "eff_ms_pct": -30.4,
-            "objective": 5.64044
-          },
-          {
-            "slot": "clear[1]->Rapid Attacks I",
-            "main_clear": [
-              "Brutality II",
-              "Rapid Attacks I",
-              "Momentum"
-            ],
-            "main_boss": [
-              "Brutality II",
-              "Rapid Attacks I",
-              "Efficiency I"
-            ],
-            "boss_dps": 426.6,
-            "clear_dps": 775.1,
-            "eff_ms_pct": -29.9,
-            "objective": 5.63633
+            "boss_dps": 741.4,
+            "clear_dps": 932.2,
+            "eff_ms_pct": -33.1,
+            "objective": 5.90604
           },
           {
             "slot": "clear[1]->Magnified Area I",
@@ -61686,10 +61704,27 @@
               "Rapid Attacks I",
               "Fire Attunement"
             ],
-            "boss_dps": 448.4,
-            "clear_dps": 725.7,
-            "eff_ms_pct": -30.4,
-            "objective": 5.63445
+            "boss_dps": 778.1,
+            "clear_dps": 863.1,
+            "eff_ms_pct": -33.1,
+            "objective": 5.90074
+          },
+          {
+            "slot": "boss[0]->Brutality I",
+            "main_clear": [
+              "Brutality II",
+              "Rapid Attacks I",
+              "Momentum"
+            ],
+            "main_boss": [
+              "Brutality I",
+              "Rapid Attacks I",
+              "Efficiency I"
+            ],
+            "boss_dps": 712.1,
+            "clear_dps": 935.6,
+            "eff_ms_pct": -32.6,
+            "objective": 5.89022
           },
           {
             "slot": "clear[1]->Lightning Attunement",
@@ -61703,27 +61738,10 @@
               "Rapid Attacks I",
               "Efficiency I"
             ],
-            "boss_dps": 426.6,
-            "clear_dps": 747.2,
-            "eff_ms_pct": -30.4,
-            "objective": 5.62381
-          },
-          {
-            "slot": "boss[0]->Brutality I",
-            "main_clear": [
-              "Brutality II",
-              "Burgeon I",
-              "Momentum"
-            ],
-            "main_boss": [
-              "Brutality I",
-              "Rapid Attacks I",
-              "Efficiency I"
-            ],
-            "boss_dps": 409.2,
-            "clear_dps": 787.1,
-            "eff_ms_pct": -30.4,
-            "objective": 5.62381
+            "boss_dps": 741.4,
+            "clear_dps": 885.7,
+            "eff_ms_pct": -33.1,
+            "objective": 5.88791
           }
         ],
         "outside_early_count": 0,
@@ -61757,8 +61775,11 @@
           "97",
           "2455",
           "2582",
+          "5702",
           "6772",
+          "9164",
           "9941",
+          "11604",
           "12253",
           "13081",
           "13411",
@@ -61767,25 +61788,25 @@
           "14658",
           "14997",
           "15671",
-          "15975",
+          "16387",
           "16460",
+          "17088",
           "17686",
           "18882",
           "21280",
-          "21336",
+          "24647",
           "24825",
+          "25513",
           "26598",
           "26786",
           "27705",
           "28050",
-          "28268",
           "28370",
           "28556",
           "28835",
-          "28992",
           "29479",
-          "29941",
           "30047",
+          "32561",
           "32701",
           "34136",
           "41017",
@@ -61794,54 +61815,57 @@
           "43575",
           "44605",
           "47856",
-          "48198",
           "48588",
           "48773",
-          "49220",
           "49657",
           "50469",
+          "51825",
           "53996",
+          "56045",
           "56847",
           "58109",
           "59881",
           "59915",
           "60505",
-          "60735",
-          "61104",
-          "62984",
           "63526"
         ],
         "travel_allocs": {
           "2582": "dex",
+          "5702": "int",
           "6772": "str",
-          "12253": "dex",
+          "11604": "dex",
+          "12253": "int",
           "13411": "str",
-          "14262": "int",
+          "14262": "str",
           "14340": "dex",
-          "14658": "dex",
-          "15671": "int",
-          "16460": "dex",
+          "14658": "str",
+          "15671": "str",
+          "16387": "str",
+          "16460": "str",
+          "17088": "str",
           "18882": "dex",
           "21280": "str",
+          "24647": "str",
           "24825": "str",
-          "26598": "dex",
-          "26786": "str",
-          "27705": "int",
-          "28050": "str",
-          "28370": "str",
+          "26598": "str",
+          "26786": "dex",
+          "27705": "str",
+          "28050": "dex",
+          "28370": "dex",
           "28556": "str",
-          "29479": "dex",
+          "29479": "str",
           "30047": "str",
           "32701": "str",
           "34136": "dex",
           "41017": "str",
           "48773": "str",
-          "49657": "str",
+          "49657": "dex",
           "50469": "str",
+          "56045": "str",
           "58109": "str",
           "59881": "str",
           "60505": "dex",
-          "63526": "str"
+          "63526": "int"
         },
         "weapon_base": "Saw Blade",
         "gear_profile": "hybrid_ev_spirit_offense",
@@ -62097,7 +62121,7 @@
             "Cyclone",
             [
               "Brutality II",
-              "Rapid Attacks I",
+              "Burgeon I",
               "Momentum"
             ]
           ],
@@ -62158,49 +62182,49 @@
             "War Banner": 11
           },
           "attrs": {
-            "str": 131,
-            "dex": 101,
-            "int": 47
+            "str": 161,
+            "dex": 81,
+            "int": 37
           },
           "attr_reqs": {
             "str": 79,
-            "dex": 51,
-            "int": 15
+            "dex": 46,
+            "int": 20
           },
           "spirit": {
             "used": 60,
             "total": 113
           },
-          "boss_dps": 4128.1,
-          "clear_dps": 2455.9,
-          "hob_bonus_dps": 192.4,
+          "boss_dps": 4444.7,
+          "clear_dps": 2641.4,
+          "hob_bonus_dps": 207.0,
           "hoa_bonus_dps": 0.0,
-          "wb_uptime_b": 0.476,
-          "boss_period_s": 3.252,
-          "cyc_combo_build_time_s": 1.186,
-          "life": 1546,
+          "wb_uptime_b": 0.54,
+          "boss_period_s": 3.768,
+          "cyc_combo_build_time_s": 1.45,
+          "life": 1606,
           "mana": 279,
           "armour": 719,
-          "evasion": 689,
-          "phys_mh": 1610,
-          "ele_mh": 4987,
+          "evasion": 486,
+          "phys_mh": 1673,
+          "ele_mh": 5181,
           "res": "75/69/75/0",
           "ele_res": 69,
-          "walk_ms_pct": 19.0,
-          "eff_ms_pct": -27.0,
-          "jewel_count": 1,
+          "walk_ms_pct": 15.2,
+          "eff_ms_pct": -30.2,
+          "jewel_count": 0,
           "boss_timeline": {
             "mana_ok": true,
             "life_ok": true,
             "failed_casts": 0,
-            "total_casts": 11,
+            "total_casts": 10,
             "mana_flask_uses_spent": 4,
             "mana_flask_uses_max": 7,
             "life_flask_uses_spent": 0,
-            "min_mana": 97.2,
-            "min_life": 1309.1,
+            "min_mana": 91.9,
+            "min_life": 1316.3,
             "wb_casts": 1,
-            "wb_uptime": 0.476
+            "wb_uptime": 0.54
           },
           "boss_timeline_60s_stress": {
             "duration_s": 60.0,
@@ -62208,12 +62232,12 @@
             "mana_ok": true,
             "life_ok": true,
             "failed_casts": 0,
-            "total_casts": 26,
+            "total_casts": 24,
             "mana_flask_uses_spent": 7,
             "mana_flask_uses_max": 7,
             "life_flask_uses_spent": 0,
-            "min_mana": 97.2,
-            "min_life": 1309.1
+            "min_mana": 91.9,
+            "min_life": 1316.3
           },
           "pack_timeline": {
             "mana_ok": true,
@@ -62223,85 +62247,83 @@
             "mana_flask_uses_spent": 0,
             "mana_flask_uses_max": 11,
             "life_flask_uses_spent": 0,
-            "min_mana": 215.2,
-            "min_life": 1546.0
+            "min_mana": 216.1,
+            "min_life": 1606.0
           },
           "stance_charge_detail": {
             "rd_charges_6s": 1.0,
             "smark_charges_6s": 0.0,
             "p_charge_ready": 1.0,
-            "t_setup_cycle_s": 1.2529,
-            "active_spin_frac": 0.8273,
-            "up_stance": 0.5956
+            "t_setup_cycle_s": 1.468,
+            "active_spin_frac": 0.8034,
+            "up_stance": 0.5785
           },
-          "objective": 7.03603
+          "objective": 7.0823
         },
         "jewel_decision": {
-          "allocated_sockets": [
-            "60735"
-          ],
-          "jewel_count": 1,
-          "note": "Evaluated real 1-mod StandardRareJewel (`build_campaign_jewels`) vs passives; allocated 1 socket(s)."
+          "allocated_sockets": [],
+          "jewel_count": 0,
+          "note": "Evaluated real 1-mod StandardRareJewel (`build_campaign_jewels`) vs passives; allocated 0 socket(s)."
         },
         "evaluated_weapons": [
           {
             "weapon_base": "Saw Blade",
             "legal": true,
             "pdps": 233.0,
-            "boss_dps": 4128.1,
-            "clear_dps": 2455.9,
-            "objective": 7.03603,
+            "boss_dps": 4444.7,
+            "clear_dps": 2641.4,
+            "objective": 7.0823,
             "rejected_reason": "",
             "status": "selected"
           },
           {
             "weapon_base": "Arced Blade",
-            "legal": false,
-            "pdps": null,
-            "boss_dps": null,
-            "clear_dps": null,
-            "objective": null,
-            "rejected_reason": "failed_boss_mana_cast_60s_stress(failed=18/46,flasks=7/7)",
-            "status": "failed_boss_mana_cast_60s_stress(failed=18/46,flasks=7/7)"
+            "legal": true,
+            "pdps": 202.1,
+            "boss_dps": 3525.7,
+            "clear_dps": 2247.7,
+            "objective": 6.9375,
+            "rejected_reason": "",
+            "status": "rejected_dominated"
           }
         ],
         "evaluated_gear_profiles": [
           {
             "gear_profile": "hybrid_ev_spirit_offense",
             "legal": true,
-            "boss_dps": 4128.1,
-            "clear_dps": 2455.9,
-            "life": 1546,
-            "phys_mh": 1610,
-            "ele_mh": 4987,
-            "eff_ms_pct": -27.0,
-            "objective": 7.03603,
+            "boss_dps": 4444.7,
+            "clear_dps": 2641.4,
+            "life": 1606,
+            "phys_mh": 1673,
+            "ele_mh": 5181,
+            "eff_ms_pct": -30.2,
+            "objective": 7.0823,
             "rejected_reason": "",
             "status": "selected"
           },
           {
             "gear_profile": "hybrid_ev_leech",
             "legal": true,
-            "boss_dps": 4071.7,
-            "clear_dps": 2419.6,
-            "life": 1574,
-            "phys_mh": 1640,
-            "ele_mh": 5077,
-            "eff_ms_pct": -27.0,
-            "objective": 7.02865,
+            "boss_dps": 4384.1,
+            "clear_dps": 2603.2,
+            "life": 1634,
+            "phys_mh": 1702,
+            "ele_mh": 5271,
+            "eff_ms_pct": -30.2,
+            "objective": 7.07494,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
           {
             "gear_profile": "str_armour_leech",
             "legal": true,
-            "boss_dps": 4071.7,
-            "clear_dps": 2418.3,
-            "life": 1574,
-            "phys_mh": 1687,
-            "ele_mh": 5077,
-            "eff_ms_pct": -27.8,
-            "objective": 7.00312,
+            "boss_dps": 4384.1,
+            "clear_dps": 2601.8,
+            "life": 1634,
+            "phys_mh": 1738,
+            "ele_mh": 5271,
+            "eff_ms_pct": -31.0,
+            "objective": 7.055,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -62315,8 +62337,8 @@
             "ele_mh": null,
             "eff_ms_pct": null,
             "objective": null,
-            "rejected_reason": "failed_boss_mana_cast_60s_stress(failed=446/430,flasks=7/7)",
-            "status": "failed_boss_mana_cast_60s_stress(failed=446/430,flasks=7/7)"
+            "rejected_reason": "failed_boss_mana_cast_60s_stress(failed=382/379,flasks=7/7)",
+            "status": "failed_boss_mana_cast_60s_stress(failed=382/379,flasks=7/7)"
           }
         ],
         "evaluated_skills": [
@@ -62324,17 +62346,17 @@
             "skill_id": "a3_stance_bb_wc_cc1_cyc_burg1_mom_hob_wb__opt",
             "legal": true,
             "main_boss": "Worldcutter (Combo Finisher II, Brutality II, Burgeon I)",
-            "main_clear": "Cyclone (Brutality II, Rapid Attacks I, Momentum)",
-            "boss_dps": 4128.1,
-            "clear_dps": 2455.9,
-            "hob_bonus_dps": 192.4,
+            "main_clear": "Cyclone (Brutality II, Burgeon I, Momentum)",
+            "boss_dps": 4444.7,
+            "clear_dps": 2641.4,
+            "hob_bonus_dps": 207.0,
             "hoa_bonus_dps": 0.0,
-            "eff_ms_pct": -27.0,
+            "eff_ms_pct": -30.2,
             "spirit": {
               "used": 60,
               "total": 113
             },
-            "objective": 7.03603,
+            "objective": 7.0823,
             "rejected_reason": "",
             "status": "selected"
           },
@@ -62343,16 +62365,16 @@
             "legal": true,
             "main_boss": "Worldcutter (Combo Finisher II, Close Combat I, Efficiency I)",
             "main_clear": "Cyclone (Burgeon I, Efficiency I, Momentum)",
-            "boss_dps": 2927.2,
-            "clear_dps": 1874.2,
-            "hob_bonus_dps": 146.9,
+            "boss_dps": 3465.0,
+            "clear_dps": 1975.7,
+            "hob_bonus_dps": 154.8,
             "hoa_bonus_dps": 0.0,
-            "eff_ms_pct": -27.4,
+            "eff_ms_pct": -30.2,
             "spirit": {
               "used": 60,
               "total": 113
             },
-            "objective": 6.80978,
+            "objective": 6.89061,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -62361,16 +62383,16 @@
             "legal": true,
             "main_boss": "Worldcutter (Combo Finisher II, Close Combat I, Efficiency I)",
             "main_clear": "Cyclone (Magnified Area II, Efficiency I, Momentum)",
-            "boss_dps": 2896.4,
-            "clear_dps": 1319.9,
-            "hob_bonus_dps": 94.3,
+            "boss_dps": 3430.9,
+            "clear_dps": 1439.3,
+            "hob_bonus_dps": 102.8,
             "hoa_bonus_dps": 0.0,
-            "eff_ms_pct": -19.1,
+            "eff_ms_pct": -21.7,
             "spirit": {
               "used": 60,
               "total": 113
             },
-            "objective": 6.71523,
+            "objective": 6.80687,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -62379,21 +62401,38 @@
             "legal": true,
             "main_boss": "Worldcutter (Combo Finisher II, Fire Attunement, Efficiency I)",
             "main_clear": "Cyclone (Magnified Area II, Efficiency I, Mobility)",
-            "boss_dps": 2742.8,
-            "clear_dps": 912.8,
-            "hob_bonus_dps": 65.2,
+            "boss_dps": 3255.0,
+            "clear_dps": 1005.0,
+            "hob_bonus_dps": 71.8,
             "hoa_bonus_dps": 0.0,
-            "eff_ms_pct": -9.5,
+            "eff_ms_pct": -12.4,
             "spirit": {
               "used": 60,
               "total": 113
             },
-            "objective": 6.59883,
+            "objective": 6.69358,
             "rejected_reason": "",
             "status": "rejected_dominated"
           }
         ],
         "evaluated_independent_link_upgrades": [
+          {
+            "slot": "clear[1]->Burgeon I",
+            "main_clear": [
+              "Brutality II",
+              "Burgeon I",
+              "Momentum"
+            ],
+            "main_boss": [
+              "Combo Finisher II",
+              "Brutality II",
+              "Burgeon I"
+            ],
+            "boss_dps": 4444.7,
+            "clear_dps": 2641.4,
+            "eff_ms_pct": -30.2,
+            "objective": 7.09197
+          },
           {
             "slot": "boss[2]->Burgeon I",
             "main_clear": [
@@ -62406,10 +62445,10 @@
               "Brutality II",
               "Burgeon I"
             ],
-            "boss_dps": 4128.1,
-            "clear_dps": 2455.9,
-            "eff_ms_pct": -27.0,
-            "objective": 7.04895
+            "boss_dps": 4457.8,
+            "clear_dps": 2628.5,
+            "eff_ms_pct": -29.7,
+            "objective": 7.0917
           },
           {
             "slot": "boss[2]->Close Combat I",
@@ -62423,64 +62462,13 @@
               "Brutality II",
               "Close Combat I"
             ],
-            "boss_dps": 4070.6,
-            "clear_dps": 2455.9,
-            "eff_ms_pct": -27.0,
-            "objective": 7.04305
+            "boss_dps": 4345.8,
+            "clear_dps": 2628.5,
+            "eff_ms_pct": -29.7,
+            "objective": 7.08101
           },
           {
-            "slot": "boss[1]->Brutality I",
-            "main_clear": [
-              "Brutality II",
-              "Rapid Attacks I",
-              "Momentum"
-            ],
-            "main_boss": [
-              "Combo Finisher II",
-              "Brutality I",
-              "Burgeon I"
-            ],
-            "boss_dps": 3995.1,
-            "clear_dps": 2455.9,
-            "eff_ms_pct": -27.0,
-            "objective": 7.03519
-          },
-          {
-            "slot": "clear[0]->Brutality I",
-            "main_clear": [
-              "Brutality I",
-              "Rapid Attacks I",
-              "Momentum"
-            ],
-            "main_boss": [
-              "Combo Finisher II",
-              "Brutality II",
-              "Burgeon I"
-            ],
-            "boss_dps": 4101.9,
-            "clear_dps": 2350.1,
-            "eff_ms_pct": -27.0,
-            "objective": 7.03306
-          },
-          {
-            "slot": "boss[1]->Close Combat I",
-            "main_clear": [
-              "Brutality II",
-              "Rapid Attacks I",
-              "Momentum"
-            ],
-            "main_boss": [
-              "Combo Finisher II",
-              "Close Combat I",
-              "Burgeon I"
-            ],
-            "boss_dps": 3939.9,
-            "clear_dps": 2455.9,
-            "eff_ms_pct": -27.0,
-            "objective": 7.02934
-          },
-          {
-            "slot": "clear[1]->Burgeon I",
+            "slot": "boss[2]->Close Combat I",
             "main_clear": [
               "Brutality II",
               "Burgeon I",
@@ -62489,97 +62477,12 @@
             "main_boss": [
               "Combo Finisher II",
               "Brutality II",
-              "Burgeon I"
+              "Close Combat I"
             ],
-            "boss_dps": 3715.1,
-            "clear_dps": 2515.7,
-            "eff_ms_pct": -27.4,
-            "objective": 7.01111
-          },
-          {
-            "slot": "boss[1]->Fire Attunement",
-            "main_clear": [
-              "Brutality II",
-              "Rapid Attacks I",
-              "Momentum"
-            ],
-            "main_boss": [
-              "Combo Finisher II",
-              "Fire Attunement",
-              "Burgeon I"
-            ],
-            "boss_dps": 3731.7,
-            "clear_dps": 2455.9,
-            "eff_ms_pct": -27.0,
-            "objective": 7.00654
-          },
-          {
-            "slot": "clear[0]->Lightning Attunement",
-            "main_clear": [
-              "Lightning Attunement",
-              "Rapid Attacks I",
-              "Momentum"
-            ],
-            "main_boss": [
-              "Combo Finisher II",
-              "Brutality II",
-              "Burgeon I"
-            ],
-            "boss_dps": 3971.8,
-            "clear_dps": 2251.1,
-            "eff_ms_pct": -27.0,
-            "objective": 7.00565
-          },
-          {
-            "slot": "clear[2]->Burgeon I",
-            "main_clear": [
-              "Brutality II",
-              "Rapid Attacks I",
-              "Burgeon I"
-            ],
-            "main_boss": [
-              "Combo Finisher II",
-              "Brutality II",
-              "Burgeon I"
-            ],
-            "boss_dps": 4169.3,
-            "clear_dps": 2066.0,
-            "eff_ms_pct": -27.0,
-            "objective": 7.00124
-          },
-          {
-            "slot": "boss[2]->Fire Attunement",
-            "main_clear": [
-              "Brutality II",
-              "Rapid Attacks I",
-              "Momentum"
-            ],
-            "main_boss": [
-              "Combo Finisher II",
-              "Brutality II",
-              "Fire Attunement"
-            ],
-            "boss_dps": 3683.6,
-            "clear_dps": 2455.9,
-            "eff_ms_pct": -27.0,
-            "objective": 7.00109
-          },
-          {
-            "slot": "boss[0]->Rapid Attacks I",
-            "main_clear": [
-              "Brutality II",
-              "Rapid Attacks I",
-              "Momentum"
-            ],
-            "main_boss": [
-              "Rapid Attacks I",
-              "Brutality II",
-              "Burgeon I"
-            ],
-            "boss_dps": 3676.2,
-            "clear_dps": 2455.9,
-            "eff_ms_pct": -27.0,
-            "objective": 7.00025
+            "boss_dps": 4332.7,
+            "clear_dps": 2641.4,
+            "eff_ms_pct": -30.2,
+            "objective": 7.08031
           },
           {
             "slot": "clear[1]->Close Combat I",
@@ -62593,10 +62496,129 @@
               "Brutality II",
               "Burgeon I"
             ],
-            "boss_dps": 3742.5,
-            "clear_dps": 2394.5,
-            "eff_ms_pct": -27.4,
-            "objective": 6.99939
+            "boss_dps": 4474.8,
+            "clear_dps": 2515.7,
+            "eff_ms_pct": -30.2,
+            "objective": 7.07924
+          },
+          {
+            "slot": "boss[1]->Brutality I",
+            "main_clear": [
+              "Brutality II",
+              "Burgeon I",
+              "Momentum"
+            ],
+            "main_boss": [
+              "Combo Finisher II",
+              "Brutality I",
+              "Burgeon I"
+            ],
+            "boss_dps": 4304.4,
+            "clear_dps": 2641.4,
+            "eff_ms_pct": -30.2,
+            "objective": 7.0785
+          },
+          {
+            "slot": "clear[0]->Brutality I",
+            "main_clear": [
+              "Brutality I",
+              "Rapid Attacks I",
+              "Momentum"
+            ],
+            "main_boss": [
+              "Combo Finisher II",
+              "Brutality II",
+              "Burgeon I"
+            ],
+            "boss_dps": 4426.4,
+            "clear_dps": 2516.8,
+            "eff_ms_pct": -29.7,
+            "objective": 7.0757
+          },
+          {
+            "slot": "boss[1]->Close Combat I",
+            "main_clear": [
+              "Brutality II",
+              "Burgeon I",
+              "Momentum"
+            ],
+            "main_boss": [
+              "Combo Finisher II",
+              "Close Combat I",
+              "Burgeon I"
+            ],
+            "boss_dps": 4251.7,
+            "clear_dps": 2641.4,
+            "eff_ms_pct": -30.2,
+            "objective": 7.07239
+          },
+          {
+            "slot": "clear[1]->Magnified Area II",
+            "main_clear": [
+              "Brutality II",
+              "Magnified Area II",
+              "Momentum"
+            ],
+            "main_boss": [
+              "Combo Finisher II",
+              "Brutality II",
+              "Burgeon I"
+            ],
+            "boss_dps": 4399.6,
+            "clear_dps": 2485.1,
+            "eff_ms_pct": -30.2,
+            "objective": 7.06939
+          },
+          {
+            "slot": "clear[1]->Lightning Attunement",
+            "main_clear": [
+              "Brutality II",
+              "Lightning Attunement",
+              "Momentum"
+            ],
+            "main_boss": [
+              "Combo Finisher II",
+              "Brutality II",
+              "Burgeon I"
+            ],
+            "boss_dps": 4399.6,
+            "clear_dps": 2465.2,
+            "eff_ms_pct": -30.2,
+            "objective": 7.06603
+          },
+          {
+            "slot": "clear[1]->Magnified Area I",
+            "main_clear": [
+              "Brutality II",
+              "Magnified Area I",
+              "Momentum"
+            ],
+            "main_boss": [
+              "Combo Finisher II",
+              "Brutality II",
+              "Burgeon I"
+            ],
+            "boss_dps": 4399.6,
+            "clear_dps": 2441.1,
+            "eff_ms_pct": -30.2,
+            "objective": 7.06403
+          },
+          {
+            "slot": "clear[1]->Mobility",
+            "main_clear": [
+              "Brutality II",
+              "Mobility",
+              "Momentum"
+            ],
+            "main_boss": [
+              "Combo Finisher II",
+              "Brutality II",
+              "Burgeon I"
+            ],
+            "boss_dps": 4399.6,
+            "clear_dps": 2278.8,
+            "eff_ms_pct": -21.0,
+            "objective": 7.05903
           }
         ],
         "outside_early_count": 0,
@@ -62643,6 +62665,7 @@
           "13411",
           "14262",
           "14340",
+          "14446",
           "14658",
           "14997",
           "15671",
@@ -62661,14 +62684,12 @@
           "26786",
           "27705",
           "28050",
-          "28268",
           "28370",
           "28556",
           "28835",
-          "28992",
           "29479",
-          "29941",
           "30047",
+          "31765",
           "32561",
           "32701",
           "34136",
@@ -62678,6 +62699,7 @@
           "43575",
           "44605",
           "47856",
+          "47976",
           "48198",
           "48588",
           "48773",
@@ -62691,54 +62713,59 @@
           "56045",
           "56847",
           "57230",
+          "57821",
           "58109",
+          "59538",
           "59881",
           "59915",
           "60138",
           "60505",
-          "60735",
-          "61104",
           "62984",
           "63526"
         ],
         "travel_allocs": {
           "2582": "dex",
-          "5702": "str",
+          "5702": "int",
           "6772": "str",
-          "11604": "str",
-          "12253": "dex",
+          "11604": "dex",
+          "12253": "int",
           "13411": "str",
-          "14262": "int",
+          "14262": "str",
           "14340": "dex",
-          "14658": "dex",
-          "15671": "int",
+          "14446": "str",
+          "14658": "str",
+          "15671": "str",
           "16387": "str",
-          "16460": "dex",
+          "16460": "str",
           "17088": "str",
           "18882": "dex",
           "21280": "str",
           "24647": "str",
           "24825": "str",
-          "26598": "dex",
-          "26786": "str",
-          "27705": "int",
-          "28050": "str",
-          "28370": "str",
+          "26598": "str",
+          "26786": "dex",
+          "27705": "str",
+          "28050": "dex",
+          "28370": "dex",
           "28556": "str",
-          "29479": "dex",
+          "29479": "str",
           "30047": "str",
+          "31765": "str",
           "32701": "str",
           "34136": "dex",
           "41017": "str",
+          "47976": "str",
           "48773": "str",
-          "49657": "str",
+          "49657": "dex",
           "50469": "str",
           "51741": "str",
           "56045": "str",
+          "57821": "str",
           "58109": "str",
+          "59538": "str",
           "59881": "str",
           "60505": "dex",
-          "63526": "str"
+          "63526": "int"
         },
         "weapon_base": "Claymore",
         "gear_profile": "hybrid_ev_spirit_offense",
@@ -62983,14 +63010,14 @@
           }
         ],
         "skill_setup": {
-          "id": "a4_stance_bb_smark_wc_hs_cyc_burg2_mom_hob_wb__opt",
+          "id": "a4_simple_wc_burg_hs_eff_cyc_mag2_hob_wb__opt",
           "main_boss": [
             "Worldcutter",
             [
               "Burgeon II",
-              "Brutality II",
+              "Combo Finisher II",
               "Heavy Swing",
-              "Close Combat I"
+              "Brutality II"
             ]
           ],
           "main_clear": [
@@ -63005,26 +63032,12 @@
             "Rending Dash",
             [
               "Efficiency II",
-              "Rapid Attacks II"
+              "Rapid Attacks I"
             ]
           ],
           "buffs": [
             [
               "Infernal Cry",
-              [
-                "Cooldown Recovery II",
-                "Efficiency II"
-              ]
-            ],
-            [
-              "Bloodied Blade",
-              [
-                "Rapid Attacks II",
-                "Efficiency II"
-              ]
-            ],
-            [
-              "Sniper's Mark",
               [
                 "Cooldown Recovery II",
                 "Efficiency II"
@@ -63054,20 +63067,18 @@
           "weapon_base": "Claymore",
           "gear_profile": "hybrid_ev_spirit_offense",
           "weapon_pdps": 381.4,
-          "skill_id": "a4_stance_bb_smark_wc_hs_cyc_burg2_mom_hob_wb__opt",
+          "skill_id": "a4_simple_wc_burg_hs_eff_cyc_mag2_hob_wb__opt",
           "gem_levels": {
             "Worldcutter": 13,
             "Cyclone": 13,
             "Rending Dash": 13,
             "Infernal Cry": 13,
-            "Bloodied Blade": 13,
-            "Sniper's Mark": 8,
             "Herald of Blood": 13,
             "War Banner": 13
           },
           "attrs": {
-            "str": 176,
-            "dex": 101,
+            "str": 201,
+            "dex": 91,
             "int": 47
           },
           "attr_reqs": {
@@ -63079,36 +63090,36 @@
             "used": 60,
             "total": 122
           },
-          "boss_dps": 13366.5,
-          "clear_dps": 7328.6,
-          "hob_bonus_dps": 425.3,
+          "boss_dps": 14444.9,
+          "clear_dps": 5507.7,
+          "hob_bonus_dps": 319.6,
           "hoa_bonus_dps": 0.0,
-          "wb_uptime_b": 0.0,
-          "boss_period_s": 2.296,
-          "cyc_combo_build_time_s": 0.0,
-          "life": 2351,
+          "wb_uptime_b": 0.54,
+          "boss_period_s": 3.683,
+          "cyc_combo_build_time_s": 1.275,
+          "life": 2401,
           "mana": 361,
           "armour": 1072,
           "evasion": 1304,
-          "phys_mh": 2449,
-          "ele_mh": 9404,
+          "phys_mh": 2501,
+          "ele_mh": 9604,
           "res": "75/75/75/0",
           "ele_res": 75,
           "walk_ms_pct": 23.8,
-          "eff_ms_pct": -29.2,
-          "jewel_count": 1,
+          "eff_ms_pct": -15.8,
+          "jewel_count": 0,
           "boss_timeline": {
             "mana_ok": true,
             "life_ok": true,
             "failed_casts": 0,
-            "total_casts": 17,
-            "mana_flask_uses_spent": 6,
+            "total_casts": 10,
+            "mana_flask_uses_spent": 3,
             "mana_flask_uses_max": 7,
             "life_flask_uses_spent": 0,
-            "min_mana": 169.5,
-            "min_life": 2054.4,
-            "wb_casts": 0,
-            "wb_uptime": 0.0
+            "min_mana": 164.5,
+            "min_life": 2142.5,
+            "wb_casts": 1,
+            "wb_uptime": 0.54
           },
           "boss_timeline_60s_stress": {
             "duration_s": 60.0,
@@ -63116,49 +63127,47 @@
             "mana_ok": true,
             "life_ok": true,
             "failed_casts": 0,
-            "total_casts": 40,
+            "total_casts": 24,
             "mana_flask_uses_spent": 7,
             "mana_flask_uses_max": 7,
             "life_flask_uses_spent": 0,
-            "min_mana": 169.5,
-            "min_life": 2054.4
+            "min_mana": 164.5,
+            "min_life": 2142.5
           },
           "pack_timeline": {
             "mana_ok": true,
             "life_ok": true,
             "failed_casts": 0,
-            "total_casts": 13,
-            "mana_flask_uses_spent": 0,
+            "total_casts": 5,
+            "mana_flask_uses_spent": 1,
             "mana_flask_uses_max": 11,
             "life_flask_uses_spent": 0,
-            "min_mana": 264.1,
-            "min_life": 2351.0
+            "min_mana": 220.9,
+            "min_life": 2401.0
           },
           "stance_charge_detail": {
-            "rd_charges_6s": 1.0,
-            "smark_charges_6s": 0.6796,
-            "p_charge_ready": 1.0,
-            "t_setup_cycle_s": 1.7898,
-            "active_spin_frac": 0.7702,
-            "up_stance": 0.6547
+            "rd_charges_6s": 0.0,
+            "smark_charges_6s": 0.0,
+            "p_charge_ready": 0.0,
+            "t_setup_cycle_s": 0.0,
+            "active_spin_frac": 1.0,
+            "up_stance": 0.0
           },
-          "objective": 7.93228
+          "objective": 7.90677
         },
         "jewel_decision": {
-          "allocated_sockets": [
-            "60735"
-          ],
-          "jewel_count": 1,
-          "note": "Evaluated real 1-mod StandardRareJewel (`build_campaign_jewels`) vs passives; allocated 1 socket(s)."
+          "allocated_sockets": [],
+          "jewel_count": 0,
+          "note": "Evaluated real 1-mod StandardRareJewel (`build_campaign_jewels`) vs passives; allocated 0 socket(s)."
         },
         "evaluated_weapons": [
           {
             "weapon_base": "Claymore",
             "legal": true,
             "pdps": 381.4,
-            "boss_dps": 13366.5,
-            "clear_dps": 7328.6,
-            "objective": 7.93228,
+            "boss_dps": 14444.9,
+            "clear_dps": 5507.7,
+            "objective": 7.90677,
             "rejected_reason": "",
             "status": "selected"
           },
@@ -63166,9 +63175,9 @@
             "weapon_base": "Twilight Longsword",
             "legal": true,
             "pdps": 380.9,
-            "boss_dps": 12236.9,
-            "clear_dps": 7254.9,
-            "objective": 7.89239,
+            "boss_dps": 13327.7,
+            "clear_dps": 5498.7,
+            "objective": 7.87247,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -63176,9 +63185,9 @@
             "weapon_base": "Saw Blade",
             "legal": true,
             "pdps": 305.2,
-            "boss_dps": 10794.2,
-            "clear_dps": 5939.3,
-            "objective": 7.7792,
+            "boss_dps": 11650.1,
+            "clear_dps": 4406.5,
+            "objective": 7.74954,
             "rejected_reason": "",
             "status": "rejected_dominated"
           }
@@ -63187,39 +63196,39 @@
           {
             "gear_profile": "hybrid_ev_spirit_offense",
             "legal": true,
-            "boss_dps": 13366.5,
-            "clear_dps": 7328.6,
-            "life": 2351,
-            "phys_mh": 2449,
-            "ele_mh": 9404,
-            "eff_ms_pct": -29.2,
-            "objective": 7.93228,
+            "boss_dps": 14444.9,
+            "clear_dps": 5507.7,
+            "life": 2401,
+            "phys_mh": 2501,
+            "ele_mh": 9604,
+            "eff_ms_pct": -15.8,
+            "objective": 7.90677,
             "rejected_reason": "",
             "status": "selected"
           },
           {
             "gear_profile": "hybrid_ev_leech",
             "legal": true,
-            "boss_dps": 13250.1,
-            "clear_dps": 7260.0,
-            "life": 2379,
-            "phys_mh": 2478,
-            "ele_mh": 9516,
-            "eff_ms_pct": -29.2,
-            "objective": 7.92768,
+            "boss_dps": 14317.1,
+            "clear_dps": 5455.4,
+            "life": 2429,
+            "phys_mh": 2530,
+            "ele_mh": 9716,
+            "eff_ms_pct": -15.8,
+            "objective": 7.90203,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
           {
             "gear_profile": "str_armour_leech",
             "legal": true,
-            "boss_dps": 13250.1,
-            "clear_dps": 7255.9,
-            "life": 2379,
-            "phys_mh": 2558,
-            "ele_mh": 9516,
-            "eff_ms_pct": -30.0,
-            "objective": 7.89657,
+            "boss_dps": 14317.1,
+            "clear_dps": 5453.4,
+            "life": 2429,
+            "phys_mh": 2612,
+            "ele_mh": 9716,
+            "eff_ms_pct": -16.7,
+            "objective": 7.87073,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -63233,26 +63242,26 @@
             "ele_mh": null,
             "eff_ms_pct": null,
             "objective": null,
-            "rejected_reason": "failed_boss_mana_cast_60s_stress(failed=334/366,flasks=7/7)",
-            "status": "failed_boss_mana_cast_60s_stress(failed=334/366,flasks=7/7)"
+            "rejected_reason": "failed_boss_mana_cast_60s_stress(failed=268/253,flasks=7/7)",
+            "status": "failed_boss_mana_cast_60s_stress(failed=268/253,flasks=7/7)"
           }
         ],
         "evaluated_skills": [
           {
-            "skill_id": "a4_stance_bb_smark_wc_hs_cyc_burg2_mom_hob_wb__opt",
+            "skill_id": "a4_simple_wc_burg_hs_eff_cyc_mag2_hob_wb__opt",
             "legal": true,
-            "main_boss": "Worldcutter (Burgeon II, Brutality II, Heavy Swing, Close Combat I)",
+            "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Heavy Swing, Brutality II)",
             "main_clear": "Cyclone (Brutality II, Burgeon II, Momentum)",
-            "boss_dps": 13366.5,
-            "clear_dps": 7328.6,
-            "hob_bonus_dps": 425.3,
+            "boss_dps": 14444.9,
+            "clear_dps": 5507.7,
+            "hob_bonus_dps": 319.6,
             "hoa_bonus_dps": 0.0,
-            "eff_ms_pct": -29.2,
+            "eff_ms_pct": -15.8,
             "spirit": {
               "used": 60,
               "total": 122
             },
-            "objective": 7.93228,
+            "objective": 7.90677,
             "rejected_reason": "",
             "status": "selected"
           },
@@ -63261,34 +63270,16 @@
             "legal": true,
             "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Heavy Swing, Efficiency II)",
             "main_clear": "Cyclone (Burgeon II, Efficiency II, Momentum)",
-            "boss_dps": 9913.9,
-            "clear_dps": 5507.0,
-            "hob_bonus_dps": 319.6,
+            "boss_dps": 9586.8,
+            "clear_dps": 5042.9,
+            "hob_bonus_dps": 292.7,
             "hoa_bonus_dps": 0.0,
-            "eff_ms_pct": -29.2,
+            "eff_ms_pct": -29.4,
             "spirit": {
               "used": 60,
               "total": 122
             },
-            "objective": 7.72105,
-            "rejected_reason": "",
-            "status": "rejected_dominated"
-          },
-          {
-            "skill_id": "a4_simple_wc_burg_cc1_eff_cyc_mag2_hob_wb",
-            "legal": true,
-            "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Close Combat I, Efficiency II)",
-            "main_clear": "Cyclone (Magnified Area II, Efficiency II, Momentum)",
-            "boss_dps": 11560.2,
-            "clear_dps": 3634.8,
-            "hob_bonus_dps": 192.2,
-            "hoa_bonus_dps": 0.0,
-            "eff_ms_pct": -15.8,
-            "spirit": {
-              "used": 60,
-              "total": 122
-            },
-            "objective": 7.68515,
+            "objective": 7.68364,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -63297,16 +63288,16 @@
             "legal": true,
             "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Heavy Swing, Efficiency II)",
             "main_clear": "Cyclone (Magnified Area II, Efficiency II, Momentum)",
-            "boss_dps": 11251.7,
-            "clear_dps": 3634.8,
-            "hob_bonus_dps": 192.2,
+            "boss_dps": 11350.3,
+            "clear_dps": 3353.3,
+            "hob_bonus_dps": 177.3,
             "hoa_bonus_dps": 0.0,
             "eff_ms_pct": -15.8,
             "spirit": {
               "used": 60,
               "total": 122
             },
-            "objective": 7.6738,
+            "objective": 7.65664,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -63315,16 +63306,34 @@
             "legal": true,
             "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Heavy Swing, Efficiency II)",
             "main_clear": "Cyclone (Magnified Area II, Efficiency II, Momentum)",
-            "boss_dps": 9732.0,
-            "clear_dps": 4512.8,
-            "hob_bonus_dps": 238.7,
+            "boss_dps": 9420.3,
+            "clear_dps": 4128.5,
+            "hob_bonus_dps": 218.3,
             "hoa_bonus_dps": 0.0,
-            "eff_ms_pct": -29.2,
+            "eff_ms_pct": -29.4,
             "spirit": {
               "used": 60,
               "total": 122
             },
-            "objective": 7.65354,
+            "objective": 7.61625,
+            "rejected_reason": "",
+            "status": "rejected_dominated"
+          },
+          {
+            "skill_id": "a4_simple_wc_burg_cc1_eff_cyc_mag2_hob_wb",
+            "legal": true,
+            "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Close Combat I, Efficiency II)",
+            "main_clear": "Cyclone (Magnified Area II, Efficiency II, Momentum)",
+            "boss_dps": 10017.1,
+            "clear_dps": 3353.3,
+            "hob_bonus_dps": 177.3,
+            "hoa_bonus_dps": 0.0,
+            "eff_ms_pct": -15.8,
+            "spirit": {
+              "used": 60,
+              "total": 122
+            },
+            "objective": 7.60416,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -63333,16 +63342,16 @@
             "legal": true,
             "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Heavy Swing, Efficiency II)",
             "main_clear": "Cyclone (Magnified Area II, Efficiency II, Momentum)",
-            "boss_dps": 9441.9,
-            "clear_dps": 4212.9,
-            "hob_bonus_dps": 222.8,
+            "boss_dps": 9118.5,
+            "clear_dps": 3924.4,
+            "hob_bonus_dps": 207.5,
             "hoa_bonus_dps": 0.0,
-            "eff_ms_pct": -28.9,
+            "eff_ms_pct": -29.1,
             "spirit": {
               "used": 60,
               "total": 122
             },
-            "objective": 7.62076,
+            "objective": 7.58793,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -63351,23 +63360,23 @@
             "legal": true,
             "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Fire Attunement, Efficiency II)",
             "main_clear": "Cyclone (Magnified Area II, Efficiency II, Mobility)",
-            "boss_dps": 10792.4,
-            "clear_dps": 2542.7,
-            "hob_bonus_dps": 134.5,
+            "boss_dps": 9357.1,
+            "clear_dps": 2342.9,
+            "hob_bonus_dps": 123.9,
             "hoa_bonus_dps": 0.0,
             "eff_ms_pct": -5.9,
             "spirit": {
               "used": 60,
               "total": 122
             },
-            "objective": 7.56693,
+            "objective": 7.48581,
             "rejected_reason": "",
             "status": "rejected_dominated"
           }
         ],
         "evaluated_independent_link_upgrades": [
           {
-            "slot": "boss[3]->Close Combat I",
+            "slot": "boss[3]->Brutality II",
             "main_clear": [
               "Brutality II",
               "Burgeon II",
@@ -63375,14 +63384,50 @@
             ],
             "main_boss": [
               "Burgeon II",
+              "Combo Finisher II",
+              "Heavy Swing",
+              "Brutality II"
+            ],
+            "boss_dps": 14444.9,
+            "clear_dps": 5507.7,
+            "eff_ms_pct": -15.8,
+            "objective": 7.9133
+          },
+          {
+            "slot": "boss[3]->Brutality I",
+            "main_clear": [
+              "Brutality II",
+              "Burgeon II",
+              "Momentum"
+            ],
+            "main_boss": [
+              "Burgeon II",
+              "Combo Finisher II",
+              "Heavy Swing",
+              "Brutality I"
+            ],
+            "boss_dps": 13962.7,
+            "clear_dps": 5507.7,
+            "eff_ms_pct": -15.8,
+            "objective": 7.89904
+          },
+          {
+            "slot": "clear[1]->Heavy Swing",
+            "main_clear": [
               "Brutality II",
               "Heavy Swing",
-              "Close Combat I"
+              "Momentum"
             ],
-            "boss_dps": 13366.5,
-            "clear_dps": 7328.6,
-            "eff_ms_pct": -29.2,
-            "objective": 7.94024
+            "main_boss": [
+              "Burgeon II",
+              "Combo Finisher II",
+              "Heavy Swing",
+              "Brutality II"
+            ],
+            "boss_dps": 14607.1,
+            "clear_dps": 5166.1,
+            "eff_ms_pct": -15.8,
+            "objective": 7.89878
           },
           {
             "slot": "clear[0]->Brutality I",
@@ -63393,122 +63438,68 @@
             ],
             "main_boss": [
               "Burgeon II",
+              "Combo Finisher II",
+              "Heavy Swing",
+              "Brutality II"
+            ],
+            "boss_dps": 14374.7,
+            "clear_dps": 5275.6,
+            "eff_ms_pct": -15.8,
+            "objective": 7.89833
+          },
+          {
+            "slot": "clear[2]->Heavy Swing",
+            "main_clear": [
               "Brutality II",
+              "Burgeon II",
+              "Heavy Swing"
+            ],
+            "main_boss": [
+              "Burgeon II",
+              "Combo Finisher II",
+              "Heavy Swing",
+              "Brutality II"
+            ],
+            "boss_dps": 14844.3,
+            "clear_dps": 4928.1,
+            "eff_ms_pct": -15.8,
+            "objective": 7.8914
+          },
+          {
+            "slot": "clear[0]->Heavy Swing",
+            "main_clear": [
+              "Heavy Swing",
+              "Burgeon II",
+              "Momentum"
+            ],
+            "main_boss": [
+              "Burgeon II",
+              "Combo Finisher II",
+              "Heavy Swing",
+              "Brutality II"
+            ],
+            "boss_dps": 14334.5,
+            "clear_dps": 5166.1,
+            "eff_ms_pct": -15.8,
+            "objective": 7.89086
+          },
+          {
+            "slot": "boss[3]->Close Combat I",
+            "main_clear": [
+              "Brutality II",
+              "Burgeon II",
+              "Momentum"
+            ],
+            "main_boss": [
+              "Burgeon II",
+              "Combo Finisher II",
               "Heavy Swing",
               "Close Combat I"
             ],
-            "boss_dps": 13366.5,
-            "clear_dps": 7024.5,
-            "eff_ms_pct": -29.2,
-            "objective": 7.92753
-          },
-          {
-            "slot": "boss[1]->Brutality I",
-            "main_clear": [
-              "Brutality II",
-              "Burgeon II",
-              "Momentum"
-            ],
-            "main_boss": [
-              "Burgeon II",
-              "Brutality I",
-              "Heavy Swing",
-              "Close Combat I"
-            ],
-            "boss_dps": 12864.9,
-            "clear_dps": 7328.6,
-            "eff_ms_pct": -29.2,
-            "objective": 7.92418
-          },
-          {
-            "slot": "boss[3]->Rapid Attacks II",
-            "main_clear": [
-              "Brutality II",
-              "Burgeon II",
-              "Momentum"
-            ],
-            "main_boss": [
-              "Burgeon II",
-              "Brutality II",
-              "Heavy Swing",
-              "Rapid Attacks II"
-            ],
-            "boss_dps": 12699.0,
-            "clear_dps": 7328.6,
-            "eff_ms_pct": -29.2,
-            "objective": 7.91873
-          },
-          {
-            "slot": "boss[3]->Combo Finisher II",
-            "main_clear": [
-              "Brutality II",
-              "Burgeon II",
-              "Momentum"
-            ],
-            "main_boss": [
-              "Burgeon II",
-              "Brutality II",
-              "Heavy Swing",
-              "Combo Finisher II"
-            ],
-            "boss_dps": 12479.9,
-            "clear_dps": 7328.6,
-            "eff_ms_pct": -29.2,
-            "objective": 7.91142
-          },
-          {
-            "slot": "clear[0]->Lightning Attunement",
-            "main_clear": [
-              "Lightning Attunement",
-              "Burgeon II",
-              "Momentum"
-            ],
-            "main_boss": [
-              "Burgeon II",
-              "Brutality II",
-              "Heavy Swing",
-              "Close Combat I"
-            ],
-            "boss_dps": 13366.5,
-            "clear_dps": 6620.8,
-            "eff_ms_pct": -29.2,
-            "objective": 7.90913
-          },
-          {
-            "slot": "clear[0]->Rapid Attacks II",
-            "main_clear": [
-              "Rapid Attacks II",
-              "Burgeon II",
-              "Momentum"
-            ],
-            "main_boss": [
-              "Burgeon II",
-              "Brutality II",
-              "Heavy Swing",
-              "Close Combat I"
-            ],
-            "boss_dps": 13366.5,
-            "clear_dps": 6518.7,
-            "eff_ms_pct": -28.8,
-            "objective": 7.90524
-          },
-          {
-            "slot": "clear[1]->Rapid Attacks II",
-            "main_clear": [
-              "Brutality II",
-              "Rapid Attacks II",
-              "Momentum"
-            ],
-            "main_boss": [
-              "Burgeon II",
-              "Brutality II",
-              "Heavy Swing",
-              "Close Combat I"
-            ],
-            "boss_dps": 13366.5,
-            "clear_dps": 6518.7,
-            "eff_ms_pct": -28.8,
-            "objective": 7.90524
+            "boss_dps": 13646.2,
+            "clear_dps": 5507.7,
+            "eff_ms_pct": -15.8,
+            "objective": 7.88877
           },
           {
             "slot": "clear[1]->Burgeon I",
@@ -63519,35 +63510,35 @@
             ],
             "main_boss": [
               "Burgeon II",
-              "Brutality II",
+              "Combo Finisher II",
               "Heavy Swing",
-              "Close Combat I"
+              "Brutality II"
             ],
-            "boss_dps": 13366.5,
-            "clear_dps": 6416.9,
-            "eff_ms_pct": -29.2,
-            "objective": 7.90039
+            "boss_dps": 14347.2,
+            "clear_dps": 4811.7,
+            "eff_ms_pct": -15.8,
+            "objective": 7.86992
           },
           {
-            "slot": "clear[2]->Rapid Attacks II",
+            "slot": "clear[0]->Lightning Attunement",
             "main_clear": [
-              "Brutality II",
+              "Lightning Attunement",
               "Burgeon II",
-              "Rapid Attacks II"
+              "Momentum"
             ],
             "main_boss": [
               "Burgeon II",
-              "Brutality II",
+              "Combo Finisher II",
               "Heavy Swing",
-              "Close Combat I"
+              "Brutality II"
             ],
-            "boss_dps": 13366.5,
-            "clear_dps": 6329.6,
-            "eff_ms_pct": -28.8,
-            "objective": 7.89706
+            "boss_dps": 14026.0,
+            "clear_dps": 4963.1,
+            "eff_ms_pct": -15.8,
+            "objective": 7.86906
           },
           {
-            "slot": "boss[2]->Rapid Attacks II",
+            "slot": "boss[1]->Close Combat I",
             "main_clear": [
               "Brutality II",
               "Burgeon II",
@@ -63555,32 +63546,50 @@
             ],
             "main_boss": [
               "Burgeon II",
-              "Brutality II",
-              "Rapid Attacks II",
-              "Close Combat I"
+              "Close Combat I",
+              "Heavy Swing",
+              "Brutality II"
             ],
-            "boss_dps": 12054.2,
-            "clear_dps": 7328.6,
-            "eff_ms_pct": -29.2,
-            "objective": 7.89619
+            "boss_dps": 12843.6,
+            "clear_dps": 5507.7,
+            "eff_ms_pct": -15.8,
+            "objective": 7.86395
           },
           {
-            "slot": "clear[0]->Rapid Attacks I",
+            "slot": "boss[0]->Burgeon I",
             "main_clear": [
-              "Rapid Attacks I",
+              "Brutality II",
+              "Burgeon II",
+              "Momentum"
+            ],
+            "main_boss": [
+              "Burgeon I",
+              "Combo Finisher II",
+              "Heavy Swing",
+              "Brutality II"
+            ],
+            "boss_dps": 12710.2,
+            "clear_dps": 5507.7,
+            "eff_ms_pct": -15.8,
+            "objective": 7.85957
+          },
+          {
+            "slot": "boss[2]->Close Combat I",
+            "main_clear": [
+              "Brutality II",
               "Burgeon II",
               "Momentum"
             ],
             "main_boss": [
               "Burgeon II",
-              "Brutality II",
-              "Heavy Swing",
-              "Close Combat I"
+              "Combo Finisher II",
+              "Close Combat I",
+              "Brutality II"
             ],
-            "boss_dps": 13366.5,
-            "clear_dps": 6265.3,
-            "eff_ms_pct": -28.9,
-            "objective": 7.89317
+            "boss_dps": 12637.0,
+            "clear_dps": 5507.7,
+            "eff_ms_pct": -15.8,
+            "objective": 7.8565
           }
         ],
         "outside_early_count": 0,
@@ -63617,9 +63626,11 @@
           "97",
           "2455",
           "2582",
+          "3458",
           "5702",
           "6490",
           "6772",
+          "8831",
           "9164",
           "9941",
           "10382",
@@ -63627,6 +63638,7 @@
           "12253",
           "13081",
           "13411",
+          "14082",
           "14262",
           "14340",
           "14446",
@@ -63648,24 +63660,23 @@
           "26786",
           "27705",
           "28050",
-          "28268",
           "28370",
           "28556",
           "28835",
-          "28992",
           "29479",
-          "29941",
           "30047",
           "31765",
           "32561",
           "32701",
           "34136",
+          "39569",
           "41017",
           "41512",
           "41645",
           "43088",
           "43575",
           "44605",
+          "45609",
           "47856",
           "47976",
           "48198",
@@ -63689,39 +63700,37 @@
           "59915",
           "60138",
           "60505",
-          "60735",
-          "61104",
           "61403",
           "62984",
           "63526"
         ],
         "travel_allocs": {
           "2582": "dex",
-          "5702": "str",
+          "5702": "int",
           "6772": "str",
           "10382": "str",
-          "11604": "str",
-          "12253": "dex",
+          "11604": "dex",
+          "12253": "int",
           "13411": "str",
-          "14262": "int",
+          "14262": "str",
           "14340": "dex",
           "14446": "str",
-          "14658": "dex",
-          "15671": "int",
+          "14658": "str",
+          "15671": "str",
           "16387": "str",
-          "16460": "dex",
+          "16460": "str",
           "17088": "str",
           "18882": "dex",
           "21280": "str",
           "24647": "str",
           "24825": "str",
-          "26598": "dex",
-          "26786": "str",
-          "27705": "int",
-          "28050": "str",
-          "28370": "str",
+          "26598": "str",
+          "26786": "dex",
+          "27705": "str",
+          "28050": "dex",
+          "28370": "dex",
           "28556": "str",
-          "29479": "dex",
+          "29479": "str",
           "30047": "str",
           "31765": "str",
           "32701": "str",
@@ -63730,7 +63739,7 @@
           "47976": "str",
           "48736": "str",
           "48773": "str",
-          "49657": "str",
+          "49657": "dex",
           "50469": "str",
           "51741": "str",
           "56045": "str",
@@ -63740,7 +63749,7 @@
           "59881": "str",
           "60505": "dex",
           "61403": "str",
-          "63526": "str"
+          "63526": "int"
         },
         "weapon_base": "Regalia Longsword",
         "gear_profile": "hybrid_ev_spirit_offense",
@@ -63992,14 +64001,14 @@
             [
               "Burgeon II",
               "Combo Finisher II",
-              "Pure Brutality",
+              "Brutality II",
               "Close Combat II"
             ]
           ],
           "main_clear": [
             "Cyclone",
             [
-              "Pure Brutality",
+              "Brutality II",
               "Burgeon II",
               "Momentum",
               "Heft"
@@ -64055,8 +64064,8 @@
             "War Banner": 14
           },
           "attrs": {
-            "str": 219,
-            "dex": 104,
+            "str": 229,
+            "dex": 94,
             "int": 50
           },
           "attr_reqs": {
@@ -64068,36 +64077,36 @@
             "used": 60,
             "total": 162
           },
-          "boss_dps": 22039.0,
-          "clear_dps": 11505.0,
-          "hob_bonus_dps": 624.0,
+          "boss_dps": 23035.4,
+          "clear_dps": 11535.6,
+          "hob_bonus_dps": 625.6,
           "hoa_bonus_dps": 0.0,
-          "wb_uptime_b": 0.49,
-          "boss_period_s": 3.12,
-          "cyc_combo_build_time_s": 1.1,
-          "life": 2760,
+          "wb_uptime_b": 0.47,
+          "boss_period_s": 3.28,
+          "cyc_combo_build_time_s": 1.164,
+          "life": 2781,
           "mana": 404,
           "armour": 1152,
           "evasion": 1407,
-          "phys_mh": 2875,
-          "ele_mh": 11042,
+          "phys_mh": 2897,
+          "ele_mh": 11126,
           "res": "75/75/75/0",
           "ele_res": 75,
           "walk_ms_pct": 23.8,
           "eff_ms_pct": -15.8,
-          "jewel_count": 1,
+          "jewel_count": 0,
           "boss_timeline": {
             "mana_ok": true,
             "life_ok": true,
             "failed_casts": 0,
-            "total_casts": 12,
+            "total_casts": 11,
             "mana_flask_uses_spent": 6,
             "mana_flask_uses_max": 7,
             "life_flask_uses_spent": 0,
-            "min_mana": 159.1,
-            "min_life": 2512.3,
+            "min_mana": 162.1,
+            "min_life": 2529.2,
             "wb_casts": 1,
-            "wb_uptime": 0.49
+            "wb_uptime": 0.47
           },
           "boss_timeline_60s_stress": {
             "duration_s": 60.0,
@@ -64109,8 +64118,8 @@
             "mana_flask_uses_spent": 7,
             "mana_flask_uses_max": 7,
             "life_flask_uses_spent": 0,
-            "min_mana": 29.6,
-            "min_life": 2512.3
+            "min_mana": 145.7,
+            "min_life": 2529.2
           },
           "pack_timeline": {
             "mana_ok": true,
@@ -64120,8 +64129,8 @@
             "mana_flask_uses_spent": 3,
             "mana_flask_uses_max": 11,
             "life_flask_uses_spent": 0,
-            "min_mana": 240.5,
-            "min_life": 2760.5
+            "min_mana": 260.7,
+            "min_life": 2781.5
           },
           "stance_charge_detail": {
             "rd_charges_6s": 0.0,
@@ -64131,23 +64140,21 @@
             "active_spin_frac": 1.0,
             "up_stance": 0.0
           },
-          "objective": 8.29082
+          "objective": 8.31067
         },
         "jewel_decision": {
-          "allocated_sockets": [
-            "60735"
-          ],
-          "jewel_count": 1,
-          "note": "Evaluated real 1-mod StandardRareJewel (`build_campaign_jewels`) vs passives; allocated 1 socket(s)."
+          "allocated_sockets": [],
+          "jewel_count": 0,
+          "note": "Evaluated real 1-mod StandardRareJewel (`build_campaign_jewels`) vs passives; allocated 0 socket(s)."
         },
         "evaluated_weapons": [
           {
             "weapon_base": "Regalia Longsword",
             "legal": true,
             "pdps": 522.7,
-            "boss_dps": 22039.0,
-            "clear_dps": 11505.0,
-            "objective": 8.29082,
+            "boss_dps": 23035.4,
+            "clear_dps": 11535.6,
+            "objective": 8.31067,
             "rejected_reason": "",
             "status": "selected"
           },
@@ -64155,9 +64162,9 @@
             "weapon_base": "Montante",
             "legal": true,
             "pdps": 480.8,
-            "boss_dps": 22195.2,
-            "clear_dps": 10781.5,
-            "objective": 8.27416,
+            "boss_dps": 21214.6,
+            "clear_dps": 10907.3,
+            "objective": 8.26093,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -64165,9 +64172,9 @@
             "weapon_base": "Claymore",
             "legal": true,
             "pdps": 482.9,
-            "boss_dps": 22063.0,
-            "clear_dps": 10548.0,
-            "objective": 8.2652,
+            "boss_dps": 20070.5,
+            "clear_dps": 10577.5,
+            "objective": 8.22955,
             "rejected_reason": "",
             "status": "rejected_dominated"
           }
@@ -64176,39 +64183,39 @@
           {
             "gear_profile": "hybrid_ev_spirit_offense",
             "legal": true,
-            "boss_dps": 22039.0,
-            "clear_dps": 11505.0,
-            "life": 2760,
-            "phys_mh": 2875,
-            "ele_mh": 11042,
+            "boss_dps": 23035.4,
+            "clear_dps": 11535.6,
+            "life": 2781,
+            "phys_mh": 2897,
+            "ele_mh": 11126,
             "eff_ms_pct": -15.8,
-            "objective": 8.29082,
+            "objective": 8.31067,
             "rejected_reason": "",
             "status": "selected"
           },
           {
             "gear_profile": "hybrid_ev_leech",
             "legal": true,
-            "boss_dps": 21883.8,
-            "clear_dps": 11416.5,
-            "life": 2773,
-            "phys_mh": 2889,
-            "ele_mh": 11092,
+            "boss_dps": 22873.8,
+            "clear_dps": 11447.1,
+            "life": 2794,
+            "phys_mh": 2910,
+            "ele_mh": 11176,
             "eff_ms_pct": -15.8,
-            "objective": 8.2865,
+            "objective": 8.30636,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
           {
             "gear_profile": "str_armour_leech",
             "legal": true,
-            "boss_dps": 21883.8,
-            "clear_dps": 11412.4,
-            "life": 2773,
-            "phys_mh": 2982,
-            "ele_mh": 11092,
+            "boss_dps": 22873.8,
+            "clear_dps": 11443.0,
+            "life": 2794,
+            "phys_mh": 3004,
+            "ele_mh": 11176,
             "eff_ms_pct": -16.7,
-            "objective": 8.257,
+            "objective": 8.27686,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -64222,26 +64229,26 @@
             "ele_mh": null,
             "eff_ms_pct": null,
             "objective": null,
-            "rejected_reason": "failed_boss_mana_cast_60s_stress(failed=436/423,flasks=7/7)",
-            "status": "failed_boss_mana_cast_60s_stress(failed=436/423,flasks=7/7)"
+            "rejected_reason": "failed_boss_mana_cast_60s_stress(failed=390/377,flasks=7/7)",
+            "status": "failed_boss_mana_cast_60s_stress(failed=390/377,flasks=7/7)"
           }
         ],
         "evaluated_skills": [
           {
             "skill_id": "a5_offensive_wc_cc2_cyc_burg2_cc2_mom_eff2_hob_wb__opt",
             "legal": true,
-            "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Pure Brutality, Close Combat II)",
-            "main_clear": "Cyclone (Pure Brutality, Burgeon II, Momentum, Heft)",
-            "boss_dps": 22039.0,
-            "clear_dps": 11505.0,
-            "hob_bonus_dps": 624.0,
+            "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Brutality II, Close Combat II)",
+            "main_clear": "Cyclone (Brutality II, Burgeon II, Momentum, Heft)",
+            "boss_dps": 23035.4,
+            "clear_dps": 11535.6,
+            "hob_bonus_dps": 625.6,
             "hoa_bonus_dps": 0.0,
             "eff_ms_pct": -15.8,
             "spirit": {
               "used": 60,
               "total": 162
             },
-            "objective": 8.29082,
+            "objective": 8.31067,
             "rejected_reason": "",
             "status": "selected"
           },
@@ -64250,16 +64257,16 @@
             "legal": true,
             "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Close Combat II, Efficiency II)",
             "main_clear": "Cyclone (Burgeon II, Close Combat II, Momentum, Efficiency II)",
-            "boss_dps": 16766.3,
-            "clear_dps": 7996.8,
-            "hob_bonus_dps": 433.7,
+            "boss_dps": 17937.9,
+            "clear_dps": 8368.7,
+            "hob_bonus_dps": 453.9,
             "hoa_bonus_dps": 0.0,
             "eff_ms_pct": -15.8,
             "spirit": {
               "used": 60,
               "total": 162
             },
-            "objective": 8.07233,
+            "objective": 8.11434,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -64268,34 +64275,16 @@
             "legal": true,
             "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Close Combat II, Efficiency II)",
             "main_clear": "Cyclone (Magnified Area II, Burgeon II, Efficiency II, Momentum)",
-            "boss_dps": 13046.7,
-            "clear_dps": 9181.2,
-            "hob_bonus_dps": 453.8,
+            "boss_dps": 14214.4,
+            "clear_dps": 9530.0,
+            "hob_bonus_dps": 471.0,
             "hoa_bonus_dps": 0.0,
-            "eff_ms_pct": -29.0,
+            "eff_ms_pct": -29.1,
             "spirit": {
               "used": 60,
               "total": 162
             },
-            "objective": 7.98969,
-            "rejected_reason": "",
-            "status": "rejected_dominated"
-          },
-          {
-            "skill_id": "a5_stance_bb_smark_wc_hs_cyc_mag2_rage3_mom_hob_wb_bsk",
-            "legal": true,
-            "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Heavy Swing, Efficiency II)",
-            "main_clear": "Cyclone (Magnified Area II, Efficiency II, Rage III, Momentum)",
-            "boss_dps": 15049.1,
-            "clear_dps": 7459.2,
-            "hob_bonus_dps": 368.7,
-            "hoa_bonus_dps": 0.0,
-            "eff_ms_pct": -28.8,
-            "spirit": {
-              "used": 100,
-              "total": 162
-            },
-            "objective": 7.98487,
+            "objective": 8.03627,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -64304,34 +64293,34 @@
             "legal": true,
             "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Close Combat II, Efficiency II)",
             "main_clear": "Cyclone (Magnified Area II, Efficiency II, Rage III, Momentum)",
-            "boss_dps": 16160.7,
-            "clear_dps": 5997.3,
-            "hob_bonus_dps": 296.4,
+            "boss_dps": 17470.2,
+            "clear_dps": 6320.1,
+            "hob_bonus_dps": 312.4,
             "hoa_bonus_dps": 0.0,
             "eff_ms_pct": -15.8,
             "spirit": {
               "used": 60,
               "total": 162
             },
-            "objective": 7.97129,
+            "objective": 8.01954,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
           {
-            "skill_id": "a5_simple_wc_hs_eff_cyc_mag2_mob_hob_wb_bsk",
+            "skill_id": "a5_stance_bb_smark_wc_hs_cyc_mag2_rage3_mom_hob_wb_bsk",
             "legal": true,
             "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Heavy Swing, Efficiency II)",
-            "main_clear": "Cyclone (Magnified Area II, Efficiency II, Rage III, Mobility)",
-            "boss_dps": 19092.8,
-            "clear_dps": 4191.7,
-            "hob_bonus_dps": 207.2,
+            "main_clear": "Cyclone (Magnified Area II, Efficiency II, Rage III, Momentum)",
+            "boss_dps": 15748.7,
+            "clear_dps": 7791.5,
+            "hob_bonus_dps": 385.1,
             "hoa_bonus_dps": 0.0,
-            "eff_ms_pct": -5.9,
+            "eff_ms_pct": -28.9,
             "spirit": {
               "used": 100,
               "total": 162
             },
-            "objective": 7.94836,
+            "objective": 8.01726,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -64340,16 +64329,34 @@
             "legal": true,
             "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Close Combat II, Efficiency II)",
             "main_clear": "Cyclone (Magnified Area II, Burgeon II, Efficiency II, Momentum)",
-            "boss_dps": 11997.9,
-            "clear_dps": 8520.5,
-            "hob_bonus_dps": 421.1,
+            "boss_dps": 12758.8,
+            "clear_dps": 8994.9,
+            "hob_bonus_dps": 444.6,
             "hoa_bonus_dps": 0.0,
-            "eff_ms_pct": -28.7,
+            "eff_ms_pct": -28.8,
             "spirit": {
               "used": 60,
               "total": 162
             },
-            "objective": 7.93433,
+            "objective": 7.97629,
+            "rejected_reason": "",
+            "status": "rejected_dominated"
+          },
+          {
+            "skill_id": "a5_simple_wc_hs_eff_cyc_mag2_mob_hob_wb_bsk",
+            "legal": true,
+            "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Heavy Swing, Efficiency II)",
+            "main_clear": "Cyclone (Magnified Area II, Efficiency II, Rage III, Mobility)",
+            "boss_dps": 17683.9,
+            "clear_dps": 4433.0,
+            "hob_bonus_dps": 219.1,
+            "hoa_bonus_dps": 0.0,
+            "eff_ms_pct": -5.9,
+            "spirit": {
+              "used": 100,
+              "total": 162
+            },
+            "objective": 7.93584,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -64358,16 +64365,16 @@
             "legal": true,
             "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Close Combat II, Efficiency II)",
             "main_clear": "Cyclone (Magnified Area II, Efficiency II, Rage III, Mobility)",
-            "boss_dps": 16160.7,
-            "clear_dps": 4191.7,
-            "hob_bonus_dps": 207.2,
+            "boss_dps": 17470.2,
+            "clear_dps": 4433.0,
+            "hob_bonus_dps": 219.1,
             "hoa_bonus_dps": 0.0,
             "eff_ms_pct": -5.9,
             "spirit": {
               "used": 60,
               "total": 162
             },
-            "objective": 7.88166,
+            "objective": 7.93098,
             "rejected_reason": "",
             "status": "rejected_dominated"
           }
@@ -64376,7 +64383,7 @@
           {
             "slot": "boss[3]->Close Combat II",
             "main_clear": [
-              "Pure Brutality",
+              "Brutality II",
               "Burgeon II",
               "Momentum",
               "Heft"
@@ -64384,16 +64391,16 @@
             "main_boss": [
               "Burgeon II",
               "Combo Finisher II",
-              "Pure Brutality",
+              "Brutality II",
               "Close Combat II"
             ],
-            "boss_dps": 22039.0,
-            "clear_dps": 11505.0,
+            "boss_dps": 23035.4,
+            "clear_dps": 11535.6,
             "eff_ms_pct": -15.8,
-            "objective": 8.29754
+            "objective": 8.31603
           },
           {
-            "slot": "boss[2]->Brutality II",
+            "slot": "clear[0]->Pure Brutality",
             "main_clear": [
               "Pure Brutality",
               "Burgeon II",
@@ -64406,72 +64413,53 @@
               "Brutality II",
               "Close Combat II"
             ],
-            "boss_dps": 21675.5,
-            "clear_dps": 11505.0,
+            "boss_dps": 23035.4,
+            "clear_dps": 11535.6,
             "eff_ms_pct": -15.8,
-            "objective": 8.29089
+            "objective": 8.31603
+          },
+          {
+            "slot": "boss[2]->Pure Brutality",
+            "main_clear": [
+              "Brutality II",
+              "Burgeon II",
+              "Momentum",
+              "Heft"
+            ],
+            "main_boss": [
+              "Burgeon II",
+              "Combo Finisher II",
+              "Pure Brutality",
+              "Close Combat II"
+            ],
+            "boss_dps": 22707.0,
+            "clear_dps": 11535.6,
+            "eff_ms_pct": -15.8,
+            "objective": 8.31028
           },
           {
             "slot": "clear[3]->Close Combat II",
             "main_clear": [
-              "Pure Brutality",
-              "Burgeon II",
-              "Momentum",
-              "Close Combat II"
-            ],
-            "main_boss": [
-              "Burgeon II",
-              "Combo Finisher II",
-              "Pure Brutality",
-              "Close Combat II"
-            ],
-            "boss_dps": 21914.3,
-            "clear_dps": 11103.2,
-            "eff_ms_pct": -15.8,
-            "objective": 8.28461
-          },
-          {
-            "slot": "clear[0]->Brutality II",
-            "main_clear": [
               "Brutality II",
               "Burgeon II",
               "Momentum",
-              "Heft"
-            ],
-            "main_boss": [
-              "Burgeon II",
-              "Combo Finisher II",
-              "Pure Brutality",
               "Close Combat II"
             ],
-            "boss_dps": 21896.3,
-            "clear_dps": 11045.4,
-            "eff_ms_pct": -15.8,
-            "objective": 8.28271
-          },
-          {
-            "slot": "boss[3]->Heft",
-            "main_clear": [
-              "Pure Brutality",
-              "Burgeon II",
-              "Momentum",
-              "Heft"
-            ],
             "main_boss": [
               "Burgeon II",
               "Combo Finisher II",
-              "Pure Brutality",
-              "Heft"
+              "Brutality II",
+              "Close Combat II"
             ],
-            "boss_dps": 21119.3,
-            "clear_dps": 11505.0,
+            "boss_dps": 22922.9,
+            "clear_dps": 11133.9,
             "eff_ms_pct": -15.8,
-            "objective": 8.28115
+            "objective": 8.30344
           },
           {
             "slot": "boss[2]->Brutality I",
             "main_clear": [
-              "Pure Brutality",
+              "Brutality II",
               "Burgeon II",
               "Momentum",
               "Heft"
@@ -64482,34 +64470,15 @@
               "Brutality I",
               "Close Combat II"
             ],
-            "boss_dps": 20983.4,
-            "clear_dps": 11505.0,
+            "boss_dps": 22278.5,
+            "clear_dps": 11535.6,
             "eff_ms_pct": -15.8,
-            "objective": 8.27791
-          },
-          {
-            "slot": "boss[3]->Close Combat I",
-            "main_clear": [
-              "Pure Brutality",
-              "Burgeon II",
-              "Momentum",
-              "Heft"
-            ],
-            "main_boss": [
-              "Burgeon II",
-              "Combo Finisher II",
-              "Pure Brutality",
-              "Close Combat I"
-            ],
-            "boss_dps": 20793.3,
-            "clear_dps": 11505.0,
-            "eff_ms_pct": -15.8,
-            "objective": 8.27427
+            "objective": 8.30266
           },
           {
             "slot": "clear[3]->Rapid Attacks II",
             "main_clear": [
-              "Pure Brutality",
+              "Brutality II",
               "Burgeon II",
               "Momentum",
               "Rapid Attacks II"
@@ -64517,32 +64486,13 @@
             "main_boss": [
               "Burgeon II",
               "Combo Finisher II",
-              "Pure Brutality",
+              "Brutality II",
               "Close Combat II"
             ],
-            "boss_dps": 21429.5,
-            "clear_dps": 10983.8,
+            "boss_dps": 22902.2,
+            "clear_dps": 11088.7,
             "eff_ms_pct": -15.8,
-            "objective": 8.27242
-          },
-          {
-            "slot": "boss[2]->Heft",
-            "main_clear": [
-              "Pure Brutality",
-              "Burgeon II",
-              "Momentum",
-              "Heft"
-            ],
-            "main_boss": [
-              "Burgeon II",
-              "Combo Finisher II",
-              "Heft",
-              "Close Combat II"
-            ],
-            "boss_dps": 20584.3,
-            "clear_dps": 11505.0,
-            "eff_ms_pct": -15.8,
-            "objective": 8.27023
+            "objective": 8.30185
           },
           {
             "slot": "clear[0]->Brutality I",
@@ -64555,37 +64505,18 @@
             "main_boss": [
               "Burgeon II",
               "Combo Finisher II",
-              "Pure Brutality",
+              "Brutality II",
               "Close Combat II"
             ],
-            "boss_dps": 21753.8,
-            "clear_dps": 10585.9,
+            "boss_dps": 22901.8,
+            "clear_dps": 11058.4,
             "eff_ms_pct": -15.8,
-            "objective": 8.26736
+            "objective": 8.30103
           },
           {
-            "slot": "clear[3]->Close Combat I",
+            "slot": "boss[3]->Heft",
             "main_clear": [
-              "Pure Brutality",
-              "Burgeon II",
-              "Momentum",
-              "Close Combat I"
-            ],
-            "main_boss": [
-              "Burgeon II",
-              "Combo Finisher II",
-              "Pure Brutality",
-              "Close Combat II"
-            ],
-            "boss_dps": 21752.4,
-            "clear_dps": 10581.3,
-            "eff_ms_pct": -15.8,
-            "objective": 8.2672
-          },
-          {
-            "slot": "boss[3]->Heavy Swing",
-            "main_clear": [
-              "Pure Brutality",
+              "Brutality II",
               "Burgeon II",
               "Momentum",
               "Heft"
@@ -64593,13 +64524,89 @@
             "main_boss": [
               "Burgeon II",
               "Combo Finisher II",
-              "Pure Brutality",
+              "Brutality II",
+              "Heft"
+            ],
+            "boss_dps": 22050.7,
+            "clear_dps": 11535.6,
+            "eff_ms_pct": -15.8,
+            "objective": 8.29921
+          },
+          {
+            "slot": "boss[2]->Heft",
+            "main_clear": [
+              "Brutality II",
+              "Burgeon II",
+              "Momentum",
+              "Heft"
+            ],
+            "main_boss": [
+              "Burgeon II",
+              "Combo Finisher II",
+              "Heft",
+              "Close Combat II"
+            ],
+            "boss_dps": 21799.4,
+            "clear_dps": 11535.6,
+            "eff_ms_pct": -15.8,
+            "objective": 8.29397
+          },
+          {
+            "slot": "boss[3]->Close Combat I",
+            "main_clear": [
+              "Brutality II",
+              "Burgeon II",
+              "Momentum",
+              "Heft"
+            ],
+            "main_boss": [
+              "Burgeon II",
+              "Combo Finisher II",
+              "Brutality II",
+              "Close Combat I"
+            ],
+            "boss_dps": 21701.6,
+            "clear_dps": 11535.6,
+            "eff_ms_pct": -15.8,
+            "objective": 8.29217
+          },
+          {
+            "slot": "clear[3]->Heavy Swing",
+            "main_clear": [
+              "Brutality II",
+              "Burgeon II",
+              "Momentum",
               "Heavy Swing"
             ],
-            "boss_dps": 20223.4,
-            "clear_dps": 11505.0,
+            "main_boss": [
+              "Burgeon II",
+              "Combo Finisher II",
+              "Brutality II",
+              "Close Combat II"
+            ],
+            "boss_dps": 21091.2,
+            "clear_dps": 11900.8,
             "eff_ms_pct": -15.8,
-            "objective": 8.26381
+            "objective": 8.29011
+          },
+          {
+            "slot": "clear[3]->Rapid Attacks I",
+            "main_clear": [
+              "Brutality II",
+              "Burgeon II",
+              "Momentum",
+              "Rapid Attacks I"
+            ],
+            "main_boss": [
+              "Burgeon II",
+              "Combo Finisher II",
+              "Brutality II",
+              "Close Combat II"
+            ],
+            "boss_dps": 22798.0,
+            "clear_dps": 10708.9,
+            "eff_ms_pct": -15.8,
+            "objective": 8.28958
           }
         ],
         "outside_early_count": 0,
@@ -64637,6 +64644,7 @@
           "2455",
           "2582",
           "3458",
+          "4157",
           "5702",
           "6490",
           "6772",
@@ -64691,7 +64699,6 @@
           "44605",
           "45012",
           "45609",
-          "47363",
           "47856",
           "47976",
           "48198",
@@ -64725,31 +64732,31 @@
         ],
         "travel_allocs": {
           "2582": "dex",
-          "5702": "str",
+          "5702": "int",
           "6772": "str",
           "10382": "str",
-          "11604": "str",
-          "12253": "dex",
+          "11604": "dex",
+          "12253": "int",
           "13411": "str",
-          "14262": "int",
+          "14262": "str",
           "14340": "dex",
           "14446": "str",
-          "14658": "dex",
-          "15671": "int",
+          "14658": "str",
+          "15671": "str",
           "16387": "str",
-          "16460": "dex",
+          "16460": "str",
           "17088": "str",
           "18882": "dex",
           "21280": "str",
           "24647": "str",
           "24825": "str",
-          "26598": "dex",
-          "26786": "str",
-          "27705": "int",
-          "28050": "str",
-          "28370": "str",
+          "26598": "str",
+          "26786": "dex",
+          "27705": "str",
+          "28050": "dex",
+          "28370": "dex",
           "28556": "str",
-          "29479": "dex",
+          "29479": "str",
           "30047": "str",
           "31765": "str",
           "32701": "str",
@@ -64758,7 +64765,7 @@
           "47976": "str",
           "48736": "str",
           "48773": "str",
-          "49657": "str",
+          "49657": "dex",
           "50469": "str",
           "51741": "str",
           "56045": "str",
@@ -64768,7 +64775,7 @@
           "59881": "str",
           "60505": "dex",
           "61403": "str",
-          "63526": "str"
+          "63526": "int"
         },
         "weapon_base": "Dread Longsword",
         "gear_profile": "hybrid_ev_spirit_offense",
@@ -65027,10 +65034,10 @@
           "main_clear": [
             "Cyclone",
             [
-              "Pure Brutality",
+              "Brutality II",
               "Burgeon II",
               "Momentum",
-              "Heft"
+              "Heavy Swing"
             ]
           ],
           "dash": [
@@ -65083,7 +65090,7 @@
             "War Banner": 15
           },
           "attrs": {
-            "str": 239,
+            "str": 229,
             "dex": 104,
             "int": 50
           },
@@ -65096,19 +65103,19 @@
             "used": 60,
             "total": 162
           },
-          "boss_dps": 31293.7,
-          "clear_dps": 17016.8,
-          "hob_bonus_dps": 759.1,
+          "boss_dps": 31668.9,
+          "clear_dps": 16441.8,
+          "hob_bonus_dps": 754.5,
           "hoa_bonus_dps": 0.0,
-          "wb_uptime_b": 0.482,
-          "boss_period_s": 3.184,
-          "cyc_combo_build_time_s": 1.164,
-          "life": 2928,
+          "wb_uptime_b": 0.54,
+          "boss_period_s": 3.305,
+          "cyc_combo_build_time_s": 1.286,
+          "life": 2907,
           "mana": 449,
           "armour": 1059,
           "evasion": 1362,
-          "phys_mh": 3019,
-          "ele_mh": 11714,
+          "phys_mh": 2997,
+          "ele_mh": 11630,
           "res": "75/75/75/0",
           "ele_res": 75,
           "walk_ms_pct": 28.6,
@@ -65119,13 +65126,13 @@
             "life_ok": true,
             "failed_casts": 0,
             "total_casts": 11,
-            "mana_flask_uses_spent": 6,
+            "mana_flask_uses_spent": 5,
             "mana_flask_uses_max": 7,
             "life_flask_uses_spent": 0,
-            "min_mana": 192.1,
-            "min_life": 2613.7,
+            "min_mana": 235.8,
+            "min_life": 2606.4,
             "wb_casts": 1,
-            "wb_uptime": 0.482
+            "wb_uptime": 0.54
           },
           "boss_timeline_60s_stress": {
             "duration_s": 60.0,
@@ -65137,19 +65144,19 @@
             "mana_flask_uses_spent": 7,
             "mana_flask_uses_max": 7,
             "life_flask_uses_spent": 0,
-            "min_mana": 124.9,
-            "min_life": 2613.7
+            "min_mana": 235.8,
+            "min_life": 2606.4
           },
           "pack_timeline": {
             "mana_ok": true,
             "life_ok": true,
             "failed_casts": 0,
             "total_casts": 5,
-            "mana_flask_uses_spent": 3,
+            "mana_flask_uses_spent": 0,
             "mana_flask_uses_max": 11,
             "life_flask_uses_spent": 0,
-            "min_mana": 286.3,
-            "min_life": 2928.5
+            "min_mana": 368.1,
+            "min_life": 2907.5
           },
           "stance_charge_detail": {
             "rd_charges_6s": 0.0,
@@ -65159,7 +65166,7 @@
             "active_spin_frac": 1.0,
             "up_stance": 0.0
           },
-          "objective": 8.55914
+          "objective": 8.5523
         },
         "jewel_decision": {
           "allocated_sockets": [
@@ -65173,9 +65180,9 @@
             "weapon_base": "Dread Longsword",
             "legal": true,
             "pdps": 543.6,
-            "boss_dps": 31293.7,
-            "clear_dps": 17016.8,
-            "objective": 8.55914,
+            "boss_dps": 31668.9,
+            "clear_dps": 16441.8,
+            "objective": 8.5523,
             "rejected_reason": "",
             "status": "selected"
           },
@@ -65183,9 +65190,9 @@
             "weapon_base": "Regalia Longsword",
             "legal": true,
             "pdps": 568.4,
-            "boss_dps": 31534.1,
-            "clear_dps": 16542.9,
-            "objective": 8.55372,
+            "boss_dps": 31875.6,
+            "clear_dps": 16114.4,
+            "objective": 8.54886,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -65193,9 +65200,9 @@
             "weapon_base": "Montante",
             "legal": true,
             "pdps": 522.9,
-            "boss_dps": 32323.0,
-            "clear_dps": 15794.3,
-            "objective": 8.54972,
+            "boss_dps": 29508.9,
+            "clear_dps": 15480.0,
+            "objective": 8.50596,
             "rejected_reason": "",
             "status": "rejected_dominated"
           }
@@ -65204,39 +65211,39 @@
           {
             "gear_profile": "hybrid_ev_spirit_offense",
             "legal": true,
-            "boss_dps": 31293.7,
-            "clear_dps": 17016.8,
-            "life": 2928,
-            "phys_mh": 3019,
-            "ele_mh": 11714,
+            "boss_dps": 31668.9,
+            "clear_dps": 16441.8,
+            "life": 2907,
+            "phys_mh": 2997,
+            "ele_mh": 11630,
             "eff_ms_pct": -12.5,
-            "objective": 8.55914,
+            "objective": 8.5523,
             "rejected_reason": "",
             "status": "selected"
           },
           {
             "gear_profile": "hybrid_ev_leech",
             "legal": true,
-            "boss_dps": 31094.2,
-            "clear_dps": 16899.0,
-            "life": 2941,
-            "phys_mh": 3032,
-            "ele_mh": 11764,
+            "boss_dps": 31468.5,
+            "clear_dps": 16332.6,
+            "life": 2920,
+            "phys_mh": 3010,
+            "ele_mh": 11680,
             "eff_ms_pct": -12.5,
-            "objective": 8.55527,
+            "objective": 8.54854,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
           {
             "gear_profile": "str_armour_leech",
             "legal": true,
-            "boss_dps": 31094.2,
-            "clear_dps": 16893.2,
-            "life": 2941,
-            "phys_mh": 3129,
-            "ele_mh": 11764,
+            "boss_dps": 31468.5,
+            "clear_dps": 16327.1,
+            "life": 2920,
+            "phys_mh": 3106,
+            "ele_mh": 11680,
             "eff_ms_pct": -13.4,
-            "objective": 8.53091,
+            "objective": 8.52418,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -65250,8 +65257,8 @@
             "ele_mh": null,
             "eff_ms_pct": null,
             "objective": null,
-            "rejected_reason": "failed_boss_mana_cast_60s_stress(failed=425/411,flasks=7/7)",
-            "status": "failed_boss_mana_cast_60s_stress(failed=425/411,flasks=7/7)"
+            "rejected_reason": "failed_boss_mana_cast_60s_stress(failed=393/385,flasks=7/7)",
+            "status": "failed_boss_mana_cast_60s_stress(failed=393/385,flasks=7/7)"
           }
         ],
         "evaluated_skills": [
@@ -65259,17 +65266,17 @@
             "skill_id": "a6_offensive_wc_cc2_cyc_burg2_cc2_mom_eff2_hob_wb__opt",
             "legal": true,
             "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Close Combat II, Brutality II)",
-            "main_clear": "Cyclone (Pure Brutality, Burgeon II, Momentum, Heft)",
-            "boss_dps": 31293.7,
-            "clear_dps": 17016.8,
-            "hob_bonus_dps": 759.1,
+            "main_clear": "Cyclone (Brutality II, Burgeon II, Momentum, Heavy Swing)",
+            "boss_dps": 31668.9,
+            "clear_dps": 16441.8,
+            "hob_bonus_dps": 754.5,
             "hoa_bonus_dps": 0.0,
             "eff_ms_pct": -12.5,
             "spirit": {
               "used": 60,
               "total": 162
             },
-            "objective": 8.55914,
+            "objective": 8.5523,
             "rejected_reason": "",
             "status": "selected"
           },
@@ -65278,16 +65285,16 @@
             "legal": true,
             "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Close Combat II, Efficiency II)",
             "main_clear": "Cyclone (Burgeon II, Close Combat II, Momentum, Efficiency II)",
-            "boss_dps": 25077.3,
-            "clear_dps": 11750.8,
-            "hob_bonus_dps": 524.2,
+            "boss_dps": 25332.3,
+            "clear_dps": 11547.7,
+            "hob_bonus_dps": 529.9,
             "hoa_bonus_dps": 0.0,
             "eff_ms_pct": -12.5,
             "spirit": {
               "used": 60,
               "total": 162
             },
-            "objective": 8.35947,
+            "objective": 8.35699,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -65296,9 +65303,9 @@
             "legal": true,
             "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Close Combat II, Efficiency II)",
             "main_clear": "Cyclone (Magnified Area II, Burgeon II, Efficiency II, Momentum)",
-            "boss_dps": 19559.3,
-            "clear_dps": 13520.7,
-            "hob_bonus_dps": 554.3,
+            "boss_dps": 19756.0,
+            "clear_dps": 13399.3,
+            "hob_bonus_dps": 560.3,
             "hoa_bonus_dps": 0.0,
             "eff_ms_pct": -26.4,
             "spirit": {
@@ -65314,16 +65321,16 @@
             "legal": true,
             "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Heavy Swing, Efficiency II)",
             "main_clear": "Cyclone (Magnified Area II, Efficiency II, Rage III, Momentum)",
-            "boss_dps": 22300.9,
-            "clear_dps": 11003.0,
-            "hob_bonus_dps": 451.1,
+            "boss_dps": 22257.8,
+            "clear_dps": 10906.8,
+            "hob_bonus_dps": 456.1,
             "hoa_bonus_dps": 0.0,
             "eff_ms_pct": -26.1,
             "spirit": {
               "used": 100,
               "total": 162
             },
-            "objective": 8.26833,
+            "objective": 8.26363,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -65332,16 +65339,16 @@
             "legal": true,
             "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Close Combat II, Efficiency II)",
             "main_clear": "Cyclone (Magnified Area II, Efficiency II, Rage III, Momentum)",
-            "boss_dps": 24345.7,
-            "clear_dps": 8752.2,
-            "hob_bonus_dps": 358.8,
+            "boss_dps": 24593.2,
+            "clear_dps": 8677.7,
+            "hob_bonus_dps": 362.9,
             "hoa_bonus_dps": 0.0,
             "eff_ms_pct": -12.5,
             "spirit": {
               "used": 60,
               "total": 162
             },
-            "objective": 8.25924,
+            "objective": 8.25943,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -65350,16 +65357,16 @@
             "legal": true,
             "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Close Combat II, Efficiency II)",
             "main_clear": "Cyclone (Magnified Area II, Burgeon II, Efficiency II, Momentum)",
-            "boss_dps": 18037.5,
-            "clear_dps": 12500.9,
-            "hob_bonus_dps": 512.5,
+            "boss_dps": 18218.8,
+            "clear_dps": 12389.4,
+            "hob_bonus_dps": 518.1,
             "hoa_bonus_dps": 0.0,
             "eff_ms_pct": -26.0,
             "spirit": {
               "used": 60,
               "total": 162
             },
-            "objective": 8.22193,
+            "objective": 8.22195,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -65368,16 +65375,16 @@
             "legal": true,
             "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Close Combat II, Efficiency II)",
             "main_clear": "Cyclone (Magnified Area II, Efficiency II, Rage III, Mobility)",
-            "boss_dps": 24345.7,
-            "clear_dps": 6118.0,
-            "hob_bonus_dps": 250.8,
+            "boss_dps": 24593.2,
+            "clear_dps": 6068.5,
+            "hob_bonus_dps": 253.8,
             "hoa_bonus_dps": 0.0,
             "eff_ms_pct": -2.2,
             "spirit": {
               "used": 60,
               "total": 162
             },
-            "objective": 8.17035,
+            "objective": 8.17066,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -65386,16 +65393,16 @@
             "legal": true,
             "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Heavy Swing, Efficiency II)",
             "main_clear": "Cyclone (Magnified Area II, Efficiency II, Rage III, Mobility)",
-            "boss_dps": 24329.9,
-            "clear_dps": 6118.0,
-            "hob_bonus_dps": 250.8,
+            "boss_dps": 24286.0,
+            "clear_dps": 6068.5,
+            "hob_bonus_dps": 253.8,
             "hoa_bonus_dps": 0.0,
             "eff_ms_pct": -2.2,
             "spirit": {
               "used": 100,
               "total": 162
             },
-            "objective": 8.17009,
+            "objective": 8.16563,
             "rejected_reason": "",
             "status": "rejected_dominated"
           }
@@ -65404,10 +65411,10 @@
           {
             "slot": "boss[3]->Brutality II",
             "main_clear": [
-              "Pure Brutality",
+              "Brutality II",
               "Burgeon II",
               "Momentum",
-              "Heft"
+              "Heavy Swing"
             ],
             "main_boss": [
               "Burgeon II",
@@ -65415,37 +65422,37 @@
               "Close Combat II",
               "Brutality II"
             ],
-            "boss_dps": 31293.7,
-            "clear_dps": 17016.8,
+            "boss_dps": 31668.9,
+            "clear_dps": 16441.8,
             "eff_ms_pct": -12.5,
-            "objective": 8.56485
+            "objective": 8.55805
           },
           {
-            "slot": "boss[3]->Pure Brutality",
+            "slot": "clear[0]->Pure Brutality",
             "main_clear": [
               "Pure Brutality",
               "Burgeon II",
               "Momentum",
-              "Heft"
+              "Heavy Swing"
             ],
             "main_boss": [
               "Burgeon II",
               "Combo Finisher II",
               "Close Combat II",
-              "Pure Brutality"
+              "Brutality II"
             ],
-            "boss_dps": 31097.6,
-            "clear_dps": 17016.8,
+            "boss_dps": 31668.9,
+            "clear_dps": 16441.8,
             "eff_ms_pct": -12.5,
-            "objective": 8.56234
+            "objective": 8.55805
           },
           {
             "slot": "boss[3]->Heft",
             "main_clear": [
-              "Pure Brutality",
+              "Brutality II",
               "Burgeon II",
               "Momentum",
-              "Heft"
+              "Heavy Swing"
             ],
             "main_boss": [
               "Burgeon II",
@@ -65453,51 +65460,13 @@
               "Close Combat II",
               "Heft"
             ],
-            "boss_dps": 30908.7,
-            "clear_dps": 17016.8,
+            "boss_dps": 31280.1,
+            "clear_dps": 16441.8,
             "eff_ms_pct": -12.5,
-            "objective": 8.5599
+            "objective": 8.55311
           },
           {
-            "slot": "boss[3]->Brutality I",
-            "main_clear": [
-              "Pure Brutality",
-              "Burgeon II",
-              "Momentum",
-              "Heft"
-            ],
-            "main_boss": [
-              "Burgeon II",
-              "Combo Finisher II",
-              "Close Combat II",
-              "Brutality I"
-            ],
-            "boss_dps": 30311.4,
-            "clear_dps": 17016.8,
-            "eff_ms_pct": -12.5,
-            "objective": 8.55209
-          },
-          {
-            "slot": "boss[2]->Heft",
-            "main_clear": [
-              "Pure Brutality",
-              "Burgeon II",
-              "Momentum",
-              "Heft"
-            ],
-            "main_boss": [
-              "Burgeon II",
-              "Combo Finisher II",
-              "Heft",
-              "Brutality II"
-            ],
-            "boss_dps": 30156.8,
-            "clear_dps": 17016.8,
-            "eff_ms_pct": -12.5,
-            "objective": 8.55067
-          },
-          {
-            "slot": "clear[0]->Brutality II",
+            "slot": "clear[3]->Heft",
             "main_clear": [
               "Brutality II",
               "Burgeon II",
@@ -65510,94 +65479,37 @@
               "Close Combat II",
               "Brutality II"
             ],
-            "boss_dps": 31100.0,
-            "clear_dps": 16338.8,
+            "boss_dps": 31415.2,
+            "clear_dps": 16052.5,
             "eff_ms_pct": -12.5,
-            "objective": 8.55017
+            "objective": 8.54765
           },
           {
-            "slot": "clear[3]->Close Combat II",
+            "slot": "boss[3]->Brutality I",
             "main_clear": [
-              "Pure Brutality",
+              "Brutality II",
               "Burgeon II",
               "Momentum",
-              "Close Combat II"
+              "Heavy Swing"
             ],
             "main_boss": [
               "Burgeon II",
               "Combo Finisher II",
               "Close Combat II",
-              "Brutality II"
+              "Brutality I"
             ],
-            "boss_dps": 31089.1,
-            "clear_dps": 16300.8,
+            "boss_dps": 30676.8,
+            "clear_dps": 16441.8,
             "eff_ms_pct": -12.5,
-            "objective": 8.54933
-          },
-          {
-            "slot": "boss[2]->Close Combat I",
-            "main_clear": [
-              "Pure Brutality",
-              "Burgeon II",
-              "Momentum",
-              "Heft"
-            ],
-            "main_boss": [
-              "Burgeon II",
-              "Combo Finisher II",
-              "Close Combat I",
-              "Brutality II"
-            ],
-            "boss_dps": 29512.4,
-            "clear_dps": 17016.8,
-            "eff_ms_pct": -12.5,
-            "objective": 8.54141
-          },
-          {
-            "slot": "clear[3]->Rapid Attacks II",
-            "main_clear": [
-              "Pure Brutality",
-              "Burgeon II",
-              "Momentum",
-              "Rapid Attacks II"
-            ],
-            "main_boss": [
-              "Burgeon II",
-              "Combo Finisher II",
-              "Close Combat II",
-              "Brutality II"
-            ],
-            "boss_dps": 30573.9,
-            "clear_dps": 16131.7,
-            "eff_ms_pct": -12.5,
-            "objective": 8.53952
-          },
-          {
-            "slot": "clear[0]->Brutality I",
-            "main_clear": [
-              "Brutality I",
-              "Burgeon II",
-              "Momentum",
-              "Heft"
-            ],
-            "main_boss": [
-              "Burgeon II",
-              "Combo Finisher II",
-              "Close Combat II",
-              "Brutality II"
-            ],
-            "boss_dps": 30906.4,
-            "clear_dps": 15661.1,
-            "eff_ms_pct": -12.5,
-            "objective": 8.53497
+            "objective": 8.54532
           },
           {
             "slot": "boss[3]->Heavy Swing",
             "main_clear": [
-              "Pure Brutality",
+              "Brutality II",
               "Burgeon II",
               "Momentum",
-              "Heft"
+              "Heavy Swing"
             ],
             "main_boss": [
               "Burgeon II",
@@ -65605,18 +65517,37 @@
               "Close Combat II",
               "Heavy Swing"
             ],
-            "boss_dps": 28894.9,
-            "clear_dps": 17016.8,
+            "boss_dps": 30579.9,
+            "clear_dps": 16441.8,
             "eff_ms_pct": -12.5,
-            "objective": 8.53295
+            "objective": 8.54406
           },
           {
-            "slot": "clear[3]->Close Combat I",
+            "slot": "boss[2]->Heft",
             "main_clear": [
-              "Pure Brutality",
+              "Brutality II",
               "Burgeon II",
               "Momentum",
-              "Close Combat I"
+              "Heavy Swing"
+            ],
+            "main_boss": [
+              "Burgeon II",
+              "Combo Finisher II",
+              "Heft",
+              "Brutality II"
+            ],
+            "boss_dps": 30520.7,
+            "clear_dps": 16441.8,
+            "eff_ms_pct": -12.5,
+            "objective": 8.54391
+          },
+          {
+            "slot": "clear[0]->Brutality I",
+            "main_clear": [
+              "Brutality I",
+              "Burgeon II",
+              "Momentum",
+              "Heavy Swing"
             ],
             "main_boss": [
               "Burgeon II",
@@ -65624,10 +65555,86 @@
               "Close Combat II",
               "Brutality II"
             ],
-            "boss_dps": 30870.8,
-            "clear_dps": 15536.5,
+            "boss_dps": 31465.1,
+            "clear_dps": 15765.5,
             "eff_ms_pct": -12.5,
-            "objective": 8.53211
+            "objective": 8.54287
+          },
+          {
+            "slot": "boss[3]->Pure Brutality",
+            "main_clear": [
+              "Brutality II",
+              "Burgeon II",
+              "Momentum",
+              "Heavy Swing"
+            ],
+            "main_boss": [
+              "Burgeon II",
+              "Combo Finisher II",
+              "Close Combat II",
+              "Pure Brutality"
+            ],
+            "boss_dps": 30478.8,
+            "clear_dps": 16441.8,
+            "eff_ms_pct": -12.5,
+            "objective": 8.54273
+          },
+          {
+            "slot": "boss[2]->Heavy Swing",
+            "main_clear": [
+              "Brutality II",
+              "Burgeon II",
+              "Momentum",
+              "Heavy Swing"
+            ],
+            "main_boss": [
+              "Burgeon II",
+              "Combo Finisher II",
+              "Heavy Swing",
+              "Brutality II"
+            ],
+            "boss_dps": 30262.9,
+            "clear_dps": 16441.8,
+            "eff_ms_pct": -12.5,
+            "objective": 8.54052
+          },
+          {
+            "slot": "clear[1]->Heft",
+            "main_clear": [
+              "Brutality II",
+              "Heft",
+              "Momentum",
+              "Heavy Swing"
+            ],
+            "main_boss": [
+              "Burgeon II",
+              "Combo Finisher II",
+              "Close Combat II",
+              "Brutality II"
+            ],
+            "boss_dps": 32032.9,
+            "clear_dps": 15046.3,
+            "eff_ms_pct": -12.5,
+            "objective": 8.53602
+          },
+          {
+            "slot": "boss[2]->Close Combat I",
+            "main_clear": [
+              "Brutality II",
+              "Burgeon II",
+              "Momentum",
+              "Heavy Swing"
+            ],
+            "main_boss": [
+              "Burgeon II",
+              "Combo Finisher II",
+              "Close Combat I",
+              "Brutality II"
+            ],
+            "boss_dps": 29870.0,
+            "clear_dps": 16441.8,
+            "eff_ms_pct": -12.5,
+            "objective": 8.53466
           }
         ],
         "outside_early_count": 0,
@@ -65644,14 +65651,14 @@
         }
       }
     },
-    "chosen_campaign_path": "reverse_hybrid_a1_a2_anchored",
+    "chosen_campaign_path": "reverse_hybrid_a1_anchored",
     "path_comparison": [
       {
         "path_id": "forward_greedy",
         "legal": true,
         "selected": false,
-        "mean_objective": 6.98744,
-        "act6_to_early_respec_est": 2,
+        "mean_objective": 6.99489,
+        "act6_to_early_respec_est": 3,
         "rejected_reason": "",
         "per_act": {
           "act_1": {
@@ -65673,14 +65680,14 @@
           "act_2": {
             "weapon": "Arced Blade",
             "profile": "hybrid_ev_leech",
-            "skill_id": "a2_simple_perforate_cyc_mag1_wb__opt",
+            "skill_id": "a2_stance_bb_perforate_cyc_burg1_mom_wb__opt",
             "main_boss": "Perforate (Brutality II, Rapid Attacks I, Fire Attunement)",
             "main_clear": "Cyclone (Brutality II, Burgeon I, Momentum)",
             "boss_dps": 609.6,
-            "clear_dps": 587.8,
-            "life": 864,
-            "eff_ms_pct": -22.3,
-            "objective": 5.6983,
+            "clear_dps": 757.9,
+            "life": 844,
+            "eff_ms_pct": -30.2,
+            "objective": 5.76173,
             "added_notables": [
               "Honed Instincts",
               "Step Like Mist",
@@ -65697,9 +65704,9 @@
             "main_clear": "Cyclone (Brutality II, Rapid Attacks I, Momentum)",
             "boss_dps": 4158.0,
             "clear_dps": 2515.2,
-            "life": 1586,
+            "life": 1576,
             "eff_ms_pct": -26.9,
-            "objective": 7.04926,
+            "objective": 7.04824,
             "added_notables": [
               "Agonising Calamity"
             ]
@@ -65712,9 +65719,9 @@
             "main_clear": "Cyclone (Brutality II, Burgeon II, Momentum)",
             "boss_dps": 10096.0,
             "clear_dps": 5732.5,
-            "life": 2381,
+            "life": 2371,
             "eff_ms_pct": -29.2,
-            "objective": 7.74165,
+            "objective": 7.74097,
             "added_notables": [
               "Dizzying Sweep"
             ]
@@ -65723,13 +65730,13 @@
             "weapon": "Regalia Longsword",
             "profile": "hybrid_ev_spirit_offense",
             "skill_id": "a5_offensive_wc_cc2_cyc_burg2_cc2_mom_eff2_hob_wb__opt",
-            "main_boss": "Worldcutter (Burgeon II, Pure Brutality, Combo Finisher II, Heavy Swing)",
-            "main_clear": "Cyclone (Pure Brutality, Rapid Attacks II, Momentum, Burgeon II)",
-            "boss_dps": 17822.4,
-            "clear_dps": 8835.2,
-            "life": 2781,
+            "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Brutality II, Close Combat II)",
+            "main_clear": "Cyclone (Brutality II, Burgeon II, Momentum, Heavy Swing)",
+            "boss_dps": 16694.4,
+            "clear_dps": 9251.7,
+            "life": 2771,
             "eff_ms_pct": -15.8,
-            "objective": 8.12803,
+            "objective": 8.11502,
             "added_notables": []
           },
           "act_6": {
@@ -65737,12 +65744,12 @@
             "profile": "hybrid_ev_spirit_offense",
             "skill_id": "a6_offensive_wc_cc2_cyc_burg2_cc2_mom_eff2_hob_wb__opt",
             "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Close Combat II, Brutality II)",
-            "main_clear": "Cyclone (Pure Brutality, Burgeon II, Momentum, Heft)",
-            "boss_dps": 22750.7,
-            "clear_dps": 12633.5,
-            "life": 2949,
+            "main_clear": "Cyclone (Brutality II, Burgeon II, Momentum, Heavy Swing)",
+            "boss_dps": 22809.5,
+            "clear_dps": 12450.1,
+            "life": 2939,
             "eff_ms_pct": -12.5,
-            "objective": 8.34676,
+            "objective": 8.34277,
             "added_notables": [
               "Tempered Mind",
               "Crashing Wave"
@@ -65754,8 +65761,8 @@
         "path_id": "reverse_spine",
         "legal": true,
         "selected": false,
-        "mean_objective": 7.04413,
-        "act6_to_early_respec_est": 0,
+        "mean_objective": 7.10061,
+        "act6_to_early_respec_est": 2,
         "rejected_reason": "",
         "per_act": {
           "act_1": {
@@ -65764,11 +65771,11 @@
             "skill_id": "a1_perforate_charged_wb__opt",
             "main_boss": "Perforate (Efficiency I, Brutality I)",
             "main_clear": "Charged Slash (Lightning Attunement, Elemental Armament I)",
-            "boss_dps": 169.7,
-            "clear_dps": 176.9,
-            "life": 600,
+            "boss_dps": 245.0,
+            "clear_dps": 252.2,
+            "life": 550,
             "eff_ms_pct": 10.4,
-            "objective": 4.78472,
+            "objective": 5.03199,
             "added_notables": [
               "Guts and Glory"
             ]
@@ -65776,16 +65783,16 @@
           "act_2": {
             "weapon": "Arced Blade",
             "profile": "hybrid_ev_leech",
-            "skill_id": "a2_stance_bb_perforate_cyc_burg1_mom_hob__opt",
+            "skill_id": "a2_stance_bb_perforate_cyc_burg1_mom_wb__opt",
             "main_boss": "Perforate (Brutality II, Rapid Attacks I, Fire Attunement)",
             "main_clear": "Cyclone (Brutality II, Rapid Attacks I, Momentum)",
-            "boss_dps": 453.1,
-            "clear_dps": 822.0,
-            "life": 894,
+            "boss_dps": 632.2,
+            "clear_dps": 795.9,
+            "life": 864,
             "eff_ms_pct": -32.7,
-            "objective": 5.66423,
+            "objective": 5.78174,
             "added_notables": [
-              "Agonising Calamity"
+              "Overwhelm"
             ]
           },
           "act_3": {
@@ -65796,11 +65803,11 @@
             "main_clear": "Cyclone (Brutality II, Rapid Attacks I, Momentum)",
             "boss_dps": 4379.9,
             "clear_dps": 2505.8,
-            "life": 1646,
+            "life": 1626,
             "eff_ms_pct": -29.8,
-            "objective": 7.065,
+            "objective": 7.06304,
             "added_notables": [
-              "Overwhelm"
+              "Agonising Calamity"
             ]
           },
           "act_4": {
@@ -65811,9 +65818,9 @@
             "main_clear": "Cyclone (Brutality II, Burgeon II, Momentum)",
             "boss_dps": 13313.2,
             "clear_dps": 4945.5,
-            "life": 2461,
+            "life": 2441,
             "eff_ms_pct": -15.8,
-            "objective": 7.84415,
+            "objective": 7.84285,
             "added_notables": [
               "Step Like Mist",
               "Flow Like Water",
@@ -65825,13 +65832,13 @@
             "weapon": "Regalia Longsword",
             "profile": "hybrid_ev_spirit_offense",
             "skill_id": "a5_offensive_wc_cc2_cyc_burg2_cc2_mom_eff2_hob_wb__opt",
-            "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Pure Brutality, Close Combat II)",
-            "main_clear": "Cyclone (Pure Brutality, Burgeon II, Momentum, Heft)",
-            "boss_dps": 23731.3,
-            "clear_dps": 12299.0,
-            "life": 2844,
+            "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Brutality II, Close Combat II)",
+            "main_clear": "Cyclone (Brutality II, Burgeon II, Momentum, Heavy Swing)",
+            "boss_dps": 23573.8,
+            "clear_dps": 12184.2,
+            "life": 2823,
             "eff_ms_pct": -15.8,
-            "objective": 8.34583,
+            "objective": 8.33902,
             "added_notables": [
               "Tempered Mind",
               "Honed Instincts",
@@ -65843,12 +65850,12 @@
             "profile": "hybrid_ev_spirit_offense",
             "skill_id": "a6_offensive_wc_cc2_cyc_burg2_cc2_mom_eff2_hob_wb__opt",
             "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Close Combat II, Brutality II)",
-            "main_clear": "Cyclone (Pure Brutality, Burgeon II, Momentum, Heft)",
-            "boss_dps": 31416.1,
-            "clear_dps": 16807.7,
-            "life": 2991,
+            "main_clear": "Cyclone (Brutality II, Burgeon II, Momentum, Heft)",
+            "boss_dps": 31232.2,
+            "clear_dps": 16138.5,
+            "life": 2970,
             "eff_ms_pct": -12.5,
-            "objective": 8.56082,
+            "objective": 8.54501,
             "added_notables": [
               "Colossal Weapon",
               "Cooked",
@@ -65860,9 +65867,9 @@
       {
         "path_id": "reverse_hybrid_a1_anchored",
         "legal": true,
-        "selected": false,
-        "mean_objective": 7.06257,
-        "act6_to_early_respec_est": 0,
+        "selected": true,
+        "mean_objective": 7.12007,
+        "act6_to_early_respec_est": 1,
         "rejected_reason": "",
         "per_act": {
           "act_1": {
@@ -65884,15 +65891,17 @@
           "act_2": {
             "weapon": "Arced Blade",
             "profile": "hybrid_ev_leech",
-            "skill_id": "a2_simple_perforate_cyc_mag1_wb__opt",
+            "skill_id": "a2_stance_bb_perforate_cyc_burg1_mom_wb__opt",
             "main_boss": "Perforate (Brutality II, Rapid Attacks I, Fire Attunement)",
-            "main_clear": "Cyclone (Brutality II, Burgeon I, Momentum)",
-            "boss_dps": 500.1,
-            "clear_dps": 470.7,
-            "life": 924,
-            "eff_ms_pct": -24.9,
-            "objective": 5.54456,
-            "added_notables": []
+            "main_clear": "Cyclone (Brutality II, Rapid Attacks I, Momentum)",
+            "boss_dps": 778.1,
+            "clear_dps": 935.6,
+            "life": 874,
+            "eff_ms_pct": -32.6,
+            "objective": 5.91853,
+            "added_notables": [
+              "Overwhelm"
+            ]
           },
           "act_3": {
             "weapon": "Saw Blade",
@@ -65902,11 +65911,10 @@
             "main_clear": "Cyclone (Brutality II, Burgeon I, Momentum)",
             "boss_dps": 4444.7,
             "clear_dps": 2641.4,
-            "life": 1666,
+            "life": 1656,
             "eff_ms_pct": -30.2,
-            "objective": 7.08817,
+            "objective": 7.08721,
             "added_notables": [
-              "Overwhelm",
               "Agonising Calamity"
             ]
           },
@@ -65918,9 +65926,9 @@
             "main_clear": "Cyclone (Brutality II, Burgeon II, Momentum)",
             "boss_dps": 14444.9,
             "clear_dps": 5507.7,
-            "life": 2461,
+            "life": 2451,
             "eff_ms_pct": -15.8,
-            "objective": 7.91072,
+            "objective": 7.91007,
             "added_notables": [
               "Step Like Mist",
               "Flow Like Water",
@@ -65932,13 +65940,13 @@
             "weapon": "Regalia Longsword",
             "profile": "hybrid_ev_spirit_offense",
             "skill_id": "a5_offensive_wc_cc2_cyc_burg2_cc2_mom_eff2_hob_wb__opt",
-            "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Pure Brutality, Close Combat II)",
-            "main_clear": "Cyclone (Pure Brutality, Burgeon II, Momentum, Heft)",
-            "boss_dps": 23597.7,
-            "clear_dps": 12012.9,
-            "life": 2844,
+            "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Brutality II, Close Combat II)",
+            "main_clear": "Cyclone (Brutality II, Burgeon II, Momentum, Heft)",
+            "boss_dps": 23035.4,
+            "clear_dps": 11535.6,
+            "life": 2834,
             "eff_ms_pct": -15.8,
-            "objective": 8.33651,
+            "objective": 8.31404,
             "added_notables": [
               "Tempered Mind"
             ]
@@ -65948,12 +65956,12 @@
             "profile": "hybrid_ev_spirit_offense",
             "skill_id": "a6_offensive_wc_cc2_cyc_burg2_cc2_mom_eff2_hob_wb__opt",
             "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Close Combat II, Brutality II)",
-            "main_clear": "Cyclone (Pure Brutality, Burgeon II, Momentum, Heft)",
-            "boss_dps": 31611.0,
-            "clear_dps": 16718.1,
-            "life": 2970,
+            "main_clear": "Cyclone (Brutality II, Burgeon II, Momentum, Heavy Swing)",
+            "boss_dps": 31668.9,
+            "clear_dps": 16441.8,
+            "life": 2960,
             "eff_ms_pct": -12.5,
-            "objective": 8.56042,
+            "objective": 8.55552,
             "added_notables": [
               "Honed Instincts",
               "Cooked",
@@ -65965,9 +65973,9 @@
       {
         "path_id": "reverse_hybrid_a1_a2_anchored",
         "legal": true,
-        "selected": true,
-        "mean_objective": 7.06981,
-        "act6_to_early_respec_est": 0,
+        "selected": false,
+        "mean_objective": 7.07507,
+        "act6_to_early_respec_est": 1,
         "rejected_reason": "",
         "per_act": {
           "act_1": {
@@ -65989,14 +65997,14 @@
           "act_2": {
             "weapon": "Arced Blade",
             "profile": "hybrid_ev_leech",
-            "skill_id": "a2_stance_bb_perforate_cyc_burg1_mom_hob__opt",
+            "skill_id": "a2_stance_bb_perforate_cyc_burg1_mom_wb__opt",
             "main_boss": "Perforate (Brutality II, Rapid Attacks I, Fire Attunement)",
             "main_clear": "Cyclone (Brutality II, Burgeon I, Momentum)",
-            "boss_dps": 448.4,
-            "clear_dps": 787.1,
-            "life": 864,
+            "boss_dps": 551.0,
+            "clear_dps": 714.8,
+            "life": 844,
             "eff_ms_pct": -30.4,
-            "objective": 5.6532,
+            "objective": 5.70103,
             "added_notables": [
               "Honed Instincts",
               "Step Like Mist",
@@ -66013,9 +66021,9 @@
             "main_clear": "Cyclone (Brutality II, Rapid Attacks I, Momentum)",
             "boss_dps": 4128.1,
             "clear_dps": 2455.9,
-            "life": 1606,
+            "life": 1596,
             "eff_ms_pct": -27.0,
-            "objective": 7.04212,
+            "objective": 7.04112,
             "added_notables": [
               "Agonising Calamity"
             ]
@@ -66028,9 +66036,9 @@
             "main_clear": "Cyclone (Brutality II, Burgeon II, Momentum)",
             "boss_dps": 13366.5,
             "clear_dps": 7328.6,
-            "life": 2411,
+            "life": 2401,
             "eff_ms_pct": -29.2,
-            "objective": 7.93631,
+            "objective": 7.93565,
             "added_notables": [
               "Overwhelm",
               "Stylebender"
@@ -66040,13 +66048,13 @@
             "weapon": "Regalia Longsword",
             "profile": "hybrid_ev_spirit_offense",
             "skill_id": "a5_offensive_wc_cc2_cyc_burg2_cc2_mom_eff2_hob_wb__opt",
-            "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Pure Brutality, Close Combat II)",
-            "main_clear": "Cyclone (Pure Brutality, Burgeon II, Momentum, Heft)",
-            "boss_dps": 22039.0,
-            "clear_dps": 11505.0,
-            "life": 2823,
+            "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Brutality II, Close Combat II)",
+            "main_clear": "Cyclone (Brutality II, Burgeon II, Momentum, Heavy Swing)",
+            "boss_dps": 21690.2,
+            "clear_dps": 11403.4,
+            "life": 2813,
             "eff_ms_pct": -15.8,
-            "objective": 8.29489,
+            "objective": 8.28517,
             "added_notables": []
           },
           "act_6": {
@@ -66054,12 +66062,12 @@
             "profile": "hybrid_ev_spirit_offense",
             "skill_id": "a6_offensive_wc_cc2_cyc_burg2_cc2_mom_eff2_hob_wb__opt",
             "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Close Combat II, Brutality II)",
-            "main_clear": "Cyclone (Pure Brutality, Burgeon II, Momentum, Heft)",
-            "boss_dps": 31293.7,
-            "clear_dps": 17016.8,
-            "life": 2991,
+            "main_clear": "Cyclone (Brutality II, Burgeon II, Momentum, Heavy Swing)",
+            "boss_dps": 31351.5,
+            "clear_dps": 16736.4,
+            "life": 2981,
             "eff_ms_pct": -12.5,
-            "objective": 8.56297,
+            "objective": 8.55809,
             "added_notables": [
               "Tempered Mind",
               "Colossal Weapon",
@@ -66072,8 +66080,8 @@
         "path_id": "reverse_detour_4pt",
         "legal": true,
         "selected": false,
-        "mean_objective": 7.04413,
-        "act6_to_early_respec_est": 0,
+        "mean_objective": 7.10061,
+        "act6_to_early_respec_est": 2,
         "rejected_reason": "",
         "per_act": {
           "act_1": {
@@ -66082,11 +66090,11 @@
             "skill_id": "a1_perforate_charged_wb__opt",
             "main_boss": "Perforate (Efficiency I, Brutality I)",
             "main_clear": "Charged Slash (Lightning Attunement, Elemental Armament I)",
-            "boss_dps": 169.7,
-            "clear_dps": 176.9,
-            "life": 600,
+            "boss_dps": 245.0,
+            "clear_dps": 252.2,
+            "life": 550,
             "eff_ms_pct": 10.4,
-            "objective": 4.78472,
+            "objective": 5.03199,
             "added_notables": [
               "Guts and Glory"
             ]
@@ -66094,16 +66102,16 @@
           "act_2": {
             "weapon": "Arced Blade",
             "profile": "hybrid_ev_leech",
-            "skill_id": "a2_stance_bb_perforate_cyc_burg1_mom_hob__opt",
+            "skill_id": "a2_stance_bb_perforate_cyc_burg1_mom_wb__opt",
             "main_boss": "Perforate (Brutality II, Rapid Attacks I, Fire Attunement)",
             "main_clear": "Cyclone (Brutality II, Rapid Attacks I, Momentum)",
-            "boss_dps": 453.1,
-            "clear_dps": 822.0,
-            "life": 894,
+            "boss_dps": 632.2,
+            "clear_dps": 795.9,
+            "life": 864,
             "eff_ms_pct": -32.7,
-            "objective": 5.66423,
+            "objective": 5.78174,
             "added_notables": [
-              "Agonising Calamity"
+              "Overwhelm"
             ]
           },
           "act_3": {
@@ -66114,11 +66122,11 @@
             "main_clear": "Cyclone (Brutality II, Rapid Attacks I, Momentum)",
             "boss_dps": 4379.9,
             "clear_dps": 2505.8,
-            "life": 1646,
+            "life": 1626,
             "eff_ms_pct": -29.8,
-            "objective": 7.065,
+            "objective": 7.06304,
             "added_notables": [
-              "Overwhelm"
+              "Agonising Calamity"
             ]
           },
           "act_4": {
@@ -66129,9 +66137,9 @@
             "main_clear": "Cyclone (Brutality II, Burgeon II, Momentum)",
             "boss_dps": 13313.2,
             "clear_dps": 4945.5,
-            "life": 2461,
+            "life": 2441,
             "eff_ms_pct": -15.8,
-            "objective": 7.84415,
+            "objective": 7.84285,
             "added_notables": [
               "Step Like Mist",
               "Flow Like Water",
@@ -66143,13 +66151,13 @@
             "weapon": "Regalia Longsword",
             "profile": "hybrid_ev_spirit_offense",
             "skill_id": "a5_offensive_wc_cc2_cyc_burg2_cc2_mom_eff2_hob_wb__opt",
-            "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Pure Brutality, Close Combat II)",
-            "main_clear": "Cyclone (Pure Brutality, Burgeon II, Momentum, Heft)",
-            "boss_dps": 23731.3,
-            "clear_dps": 12299.0,
-            "life": 2844,
+            "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Brutality II, Close Combat II)",
+            "main_clear": "Cyclone (Brutality II, Burgeon II, Momentum, Heavy Swing)",
+            "boss_dps": 23573.8,
+            "clear_dps": 12184.2,
+            "life": 2823,
             "eff_ms_pct": -15.8,
-            "objective": 8.34583,
+            "objective": 8.33902,
             "added_notables": [
               "Tempered Mind",
               "Honed Instincts",
@@ -66161,12 +66169,12 @@
             "profile": "hybrid_ev_spirit_offense",
             "skill_id": "a6_offensive_wc_cc2_cyc_burg2_cc2_mom_eff2_hob_wb__opt",
             "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Close Combat II, Brutality II)",
-            "main_clear": "Cyclone (Pure Brutality, Burgeon II, Momentum, Heft)",
-            "boss_dps": 31416.1,
-            "clear_dps": 16807.7,
-            "life": 2991,
+            "main_clear": "Cyclone (Brutality II, Burgeon II, Momentum, Heft)",
+            "boss_dps": 31232.2,
+            "clear_dps": 16138.5,
+            "life": 2970,
             "eff_ms_pct": -12.5,
-            "objective": 8.56082,
+            "objective": 8.54501,
             "added_notables": [
               "Colossal Weapon",
               "Cooked",
@@ -66179,8 +66187,8 @@
         "path_id": "prior_d29df5a",
         "legal": true,
         "selected": false,
-        "mean_objective": 6.98722,
-        "act6_to_early_respec_est": 2,
+        "mean_objective": 6.99468,
+        "act6_to_early_respec_est": 3,
         "rejected_reason": "",
         "per_act": {
           "act_1": {
@@ -66202,14 +66210,14 @@
           "act_2": {
             "weapon": "Arced Blade",
             "profile": "hybrid_ev_leech",
-            "skill_id": "a2_simple_perforate_cyc_mag1_wb__opt",
+            "skill_id": "a2_stance_bb_perforate_cyc_burg1_mom_wb__opt",
             "main_boss": "Perforate (Brutality II, Rapid Attacks I, Fire Attunement)",
             "main_clear": "Cyclone (Brutality II, Burgeon I, Momentum)",
             "boss_dps": 609.6,
-            "clear_dps": 587.8,
-            "life": 864,
-            "eff_ms_pct": -22.3,
-            "objective": 5.6983,
+            "clear_dps": 757.9,
+            "life": 844,
+            "eff_ms_pct": -30.2,
+            "objective": 5.76173,
             "added_notables": [
               "Honed Instincts",
               "Step Like Mist",
@@ -66226,9 +66234,9 @@
             "main_clear": "Cyclone (Brutality II, Rapid Attacks I, Momentum)",
             "boss_dps": 4144.3,
             "clear_dps": 2506.3,
-            "life": 1586,
+            "life": 1576,
             "eff_ms_pct": -26.9,
-            "objective": 7.04798,
+            "objective": 7.04697,
             "added_notables": [
               "Agonising Calamity"
             ]
@@ -66241,9 +66249,9 @@
             "main_clear": "Cyclone (Brutality II, Burgeon II, Momentum)",
             "boss_dps": 10096.0,
             "clear_dps": 5732.5,
-            "life": 2381,
+            "life": 2371,
             "eff_ms_pct": -29.2,
-            "objective": 7.74165,
+            "objective": 7.74097,
             "added_notables": [
               "Dizzying Sweep"
             ]
@@ -66252,13 +66260,13 @@
             "weapon": "Regalia Longsword",
             "profile": "hybrid_ev_spirit_offense",
             "skill_id": "a5_offensive_wc_cc2_cyc_burg2_cc2_mom_eff2_hob_wb__opt",
-            "main_boss": "Worldcutter (Burgeon II, Pure Brutality, Combo Finisher II, Heavy Swing)",
-            "main_clear": "Cyclone (Pure Brutality, Rapid Attacks II, Momentum, Burgeon II)",
-            "boss_dps": 17822.4,
-            "clear_dps": 8835.2,
-            "life": 2781,
+            "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Brutality II, Close Combat II)",
+            "main_clear": "Cyclone (Brutality II, Burgeon II, Momentum, Heavy Swing)",
+            "boss_dps": 16694.4,
+            "clear_dps": 9251.7,
+            "life": 2771,
             "eff_ms_pct": -15.8,
-            "objective": 8.12803,
+            "objective": 8.11502,
             "added_notables": []
           },
           "act_6": {
@@ -66266,12 +66274,12 @@
             "profile": "hybrid_ev_spirit_offense",
             "skill_id": "a6_offensive_wc_cc2_cyc_burg2_cc2_mom_eff2_hob_wb__opt",
             "main_boss": "Worldcutter (Burgeon II, Combo Finisher II, Close Combat II, Brutality II)",
-            "main_clear": "Cyclone (Pure Brutality, Burgeon II, Momentum, Heft)",
-            "boss_dps": 22750.7,
-            "clear_dps": 12633.5,
-            "life": 2949,
+            "main_clear": "Cyclone (Brutality II, Burgeon II, Momentum, Heavy Swing)",
+            "boss_dps": 22809.5,
+            "clear_dps": 12450.1,
+            "life": 2939,
             "eff_ms_pct": -12.5,
-            "objective": 8.34676,
+            "objective": 8.34277,
             "added_notables": [
               "Tempered Mind",
               "Crashing Wave"
@@ -66329,13 +66337,13 @@
       {
         "order": "M -> F -> T -> D",
         "legal": true,
-        "total_objective": 36.3945,
+        "total_objective": 36.8681,
         "per_act": {
-          "act2": 5.49261,
-          "act3": 6.7891,
-          "act4": 7.70699,
-          "act5": 8.05873,
-          "act6": 8.34707
+          "act2": 5.81427,
+          "act3": 6.89933,
+          "act4": 7.69016,
+          "act5": 8.1197,
+          "act6": 8.34464
         },
         "rejected_reason": "",
         "status": "selected"
@@ -66343,13 +66351,13 @@
       {
         "order": "M -> F -> D -> T",
         "legal": true,
-        "total_objective": 36.2889,
+        "total_objective": 36.7652,
         "per_act": {
-          "act2": 5.49261,
-          "act3": 6.7891,
-          "act4": 7.6674,
-          "act5": 8.02333,
-          "act6": 8.31647
+          "act2": 5.81427,
+          "act3": 6.89933,
+          "act4": 7.65077,
+          "act5": 8.0869,
+          "act6": 8.31396
         },
         "rejected_reason": "",
         "status": "rejected_dominated"
@@ -66357,13 +66365,13 @@
       {
         "order": "F -> M -> T -> D",
         "legal": true,
-        "total_objective": 36.2827,
+        "total_objective": 36.7478,
         "per_act": {
-          "act2": 5.42078,
-          "act3": 6.7891,
-          "act4": 7.70699,
-          "act5": 8.05873,
-          "act6": 8.34707
+          "act2": 5.73401,
+          "act3": 6.89933,
+          "act4": 7.69016,
+          "act5": 8.1197,
+          "act6": 8.34464
         },
         "rejected_reason": "",
         "status": "rejected_dominated"
@@ -66371,13 +66379,13 @@
       {
         "order": "F -> T -> M -> D",
         "legal": true,
-        "total_objective": 36.2723,
+        "total_objective": 36.7274,
         "per_act": {
-          "act2": 5.42078,
-          "act3": 6.77876,
-          "act4": 7.70699,
-          "act5": 8.05873,
-          "act6": 8.34707
+          "act2": 5.73401,
+          "act3": 6.87892,
+          "act4": 7.69016,
+          "act5": 8.1197,
+          "act6": 8.34464
         },
         "rejected_reason": "",
         "status": "rejected_dominated"
@@ -66385,13 +66393,13 @@
       {
         "order": "F -> M -> D -> T",
         "legal": true,
-        "total_objective": 36.1771,
+        "total_objective": 36.645,
         "per_act": {
-          "act2": 5.42078,
-          "act3": 6.7891,
-          "act4": 7.6674,
-          "act5": 8.02333,
-          "act6": 8.31647
+          "act2": 5.73401,
+          "act3": 6.89933,
+          "act4": 7.65077,
+          "act5": 8.0869,
+          "act6": 8.31396
         },
         "rejected_reason": "",
         "status": "rejected_dominated"
@@ -66537,7 +66545,7 @@
   "pob2_verified_ehp": {
     "late": 12584.06318423522,
     "chase": 17631.804679926787,
-    "gameplay_sha256": "bb3ae494bad752551255cadcd9f9401dd0a49cdfff4b18cec3d91f40ce98549f",
+    "gameplay_sha256": "32389605dc8eff032bf38834feec5f64f285a9f073b5f02e34e430f92dc9ebc1",
     "pob2_version": "0.26.0",
     "config": "default Average luck (EHPUnluckyWorstOf=1), Pinnacle Boss"
   }

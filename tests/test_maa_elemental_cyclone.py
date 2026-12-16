@@ -574,6 +574,13 @@ def test_campaign_gear_affix_families_and_momentum_2m_ramp():
     assert mm_clr["has_momentum"] == 1.0 and mm_clr["more_dmg"] == 1.0
     assert mm_bos["has_momentum"] == 0.0 and mm_bos["more_dmg"] == 1.0
 
+    # Pure Brutality (`Pure_Brutality.txt:49-69`, `sup_str.lua:1531-1560`): 1.30x MORE Phys, 0 extra Phys, 0 Ele, 1.20x cost
+    pb = CO._support_multipliers(("Pure Brutality",), is_boss=False)
+    assert pb["more_phys_dmg"] == pytest.approx(1.30)
+    assert pb["extra_phys"] == pytest.approx(0.0)
+    assert pb["more_ele_dmg"] == pytest.approx(0.0)
+    assert pb["cost_m"] == pytest.approx(1.20)
+
 
 def test_exported_all_10_stage_guides_match_heralds_icry_and_glory_order():
     """Every exported stage (Acts 1–6 + Early/Mid/Late/Chase) guide must match its actual exported Heralds,
@@ -601,6 +608,16 @@ def test_exported_all_10_stage_guides_match_heralds_icry_and_glory_order():
                 assert "榮耀" in desc and "戰爭之旗 →" not in desc, (
                     f"{fpath.name} places War Banner before building Glory: {desc}"
                 )
+        # Never tell the player to build 8 Combo (`疊 8 連擊` / `疊滿 8 連擊`) unless Combo Finisher II is actually socketed!
+        cf2_ids = set(B._CORE_GEM_META["Combo Finisher II"].all_metadata_ids)
+        wc_ids = set(B._CORE_GEM_META["Worldcutter"].all_metadata_ids)
+        wc_has_cf2 = any(
+            str(sk.get("id") or "") in wc_ids
+            and bool({str(sup.get("id") or "") for sup in (sk.get("support_skills") or ())} & cf2_ids)
+            for sk in (doc.get("skills") or ())
+        )
+        if "8 連擊" in desc:
+            assert wc_has_cf2, f"{fpath.name} guide mentions 8 連擊 without Combo Finisher II on Worldcutter: {desc}"
 
 
 def test_campaign_causal_stance_charge_events_and_60s_boss_sustain():
