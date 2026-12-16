@@ -1,7 +1,7 @@
 {
   "name": "萬兵之主雙手劍 第 1 章",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
-  "link": "https://poe.ninja/poe2/pob/2e398",
+  "link": "https://poe.ninja/poe2/pob/2e3e0",
   "description": "<green>{清怪：}按住浴血之刃 → 充能斬。\n<orange>{打王：}戰爭之旗 → 充能斬 → 裂地刺穿。",
   "ascendancy": "Duelist1",
   "passives": [
@@ -13,33 +13,19 @@
       ]
     },
     {
-      "id": "strength38",
+      "id": "marauder_brute_notable2",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "strength35",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "選擇敏捷（+5 敏捷）"
-    },
-    {
-      "id": "enemies_on_low_life13",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "projectiles21_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "armour_break28",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "attack_speed14",
@@ -49,14 +35,7 @@
       ]
     },
     {
-      "id": "two_handed7",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "dexterity13",
+      "id": "strength27",
       "level_interval": [
         1,
         100
@@ -64,11 +43,20 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "armour_break29",
+      "id": "strength21",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "strength86",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "strength36",
@@ -76,10 +64,10 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "strength39_",
+      "id": "strength32",
       "level_interval": [
         1,
         100
@@ -87,21 +75,23 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "armour_break37",
+      "id": "strength22",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "duelist_mercenary_notable2",
+      "id": "strength34",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "attributes30_",
+      "id": "strength23",
       "level_interval": [
         1,
         100
@@ -109,15 +99,7 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "dexterity30_",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
-    },
-    {
-      "id": "dexterity29",
+      "id": "strength31",
       "level_interval": [
         1,
         100
@@ -125,22 +107,43 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "dexterity28",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "選擇力量（+5 力量）"
-    },
-    {
-      "id": "projectiles18",
+      "id": "area_attacks28",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "strength37",
+      "id": "strength24_",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "area_attacks22",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "duelist_mercenary_notable1",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "armour_and_evasion2",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "strength33_",
       "level_interval": [
         1,
         100

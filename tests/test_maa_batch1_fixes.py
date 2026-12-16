@@ -88,6 +88,7 @@ def test_hinekoras_sight_single_all_attributes():
     # Check exported .build files that equip Hinekora's Sight and PoB2 XML have no duplicate +6 all Attributes
     hinekora_stages = 0
     for fn in (
+        "Master_at_Arms_Sword_Early_Endgame.build",
         "Master_at_Arms_Sword_Mid_Endgame.build",
         "Master_at_Arms_Sword_Late_Endgame.build",
         "Master_at_Arms_Sword_Chase.build",

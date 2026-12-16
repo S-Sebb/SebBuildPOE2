@@ -2865,6 +2865,9 @@ def simulate_v3_build_tier(
     assert not SC.HERALD_OF_BLOOD_FLAGS.can_bleed, "Herald of Blood can NEVER inflict Bleeding / self-chain!"
 
     base_gem_lv = {"early": 17, "mid": 19, "late": 20, "chase": 21}[tier_norm]
+    # On Late (25 Div whole-build target), invest Uncut Skill Gem Lv20 (2.26 Div) ONLY on Worldcutter and keep
+    # secondary/utility/spirit gems at Lv19 (0.07-0.10 Div each), matching `builder._stage_level_caps(9)` 1-to-1!
+    other_base_lv = 19 if tier_norm == "late" else base_gem_lv
     melee_plus = int(gg.get("melee_gem_lv", 0.0))
     all_plus = int(gg.get("all_gem_lv", 0.0) or gg.get("all_skill_lv", 0.0))
     wc_lv = (
@@ -2875,16 +2878,16 @@ def simulate_v3_build_tier(
         + prism_bonuses.get("worldcutter_gem_lv", 0)
     )
     cyc_lv = (
-        base_gem_lv
+        other_base_lv
         + melee_plus
         + all_plus
         + int(gg.get("cyclone_gem_lv", 0.0))
         + prism_bonuses.get("cyclone_gem_lv", 0)
     )
-    sb_lv = min(20, base_gem_lv) + melee_plus + all_plus + prism_bonuses.get("sandblast_gem_lv", 0)
-    sm_lv = min(20, base_gem_lv) + all_plus + prism_bonuses.get("seething_metal_gem_lv", 0)
-    icry_lv = min(20, base_gem_lv) + all_plus + prism_bonuses.get("infernal_cry_gem_lv", 0)
-    ss_base_lv = 17 if (not has_blood_magic) else (19 if tier_norm == "mid" else 20)
+    sb_lv = min(20, other_base_lv) + melee_plus + all_plus + prism_bonuses.get("sandblast_gem_lv", 0)
+    sm_lv = min(20, other_base_lv) + all_plus + prism_bonuses.get("seething_metal_gem_lv", 0)
+    icry_lv = min(20, other_base_lv) + all_plus + prism_bonuses.get("infernal_cry_gem_lv", 0)
+    ss_base_lv = 17 if (not has_blood_magic) else (19 if tier_norm in ("mid", "late") else 20)
     ss_eff_lv = ss_base_lv + melee_plus + all_plus + prism_bonuses.get("sand_scour_gem_lv", 0)
     bb_eff_lv = ss_base_lv + melee_plus + all_plus + prism_bonuses.get("bloodied_blade_gem_lv", 0)
 

@@ -96,10 +96,35 @@ def _stage_level_caps(snum: int) -> dict[str, int]:
     caps: dict[str, int] = {"Sniper's Mark": {4: 8, 5: 9, 6: 10}.get(snum, 12)}
     if snum == 2:
         caps["Infernal Cry"] = 7
+    if snum == 9:
+        # Late (25 Div whole-build target): Uncut Skill Gem Lv20 (2.26 Div) reserved for Worldcutter;
+        # keep Cyclone, utility, and spirit gems at Lv19 (0.07-0.10 Div each) matching engine.py 1-to-1!
+        for _sk_l19 in (
+            "Cyclone",
+            "Rending Dash",
+            "Infernal Cry",
+            "Sandblast",
+            "Bloodied Blade",
+            "Sand Scour",
+            "Herald of Blood",
+            "Herald of Ash",
+            "War Banner",
+            "Berserk",
+        ):
+            caps[_sk_l19] = 19
     if snum == 10:
         caps["Worldcutter"] = 21
         caps["Cyclone"] = 21
     return caps
+
+
+def _stage_gem_quality(snum: int, sk_name: str) -> int:
+    """Single-source-of-truth exported gem quality (shared by PoB2 XML export and economy ledger)."""
+    if snum < 7:
+        return 0
+    if snum == 8 and sk_name in ("Rending Dash", "Infernal Cry"):
+        return 0  # Mid (6 Div target): save Gemcutter's Prisms on utility gems with 0 DPS/EHP loss
+    return 20
 
 
 def calc_global_support_reqs(sbar: list[tuple[str, list[str], str]]) -> tuple[int, int, int]:
@@ -1862,6 +1887,7 @@ ZH_BASE_MAP = {
     "Guarded Helm": "守護頭盔",
     "Guardian Greathelm": "守衛巨盔",
     "Heavy Belt": "重革腰帶",
+    "Ornate Belt": "華麗腰帶",
     "Heroic Armour": "英雄護甲",
     "Holy Longsword": "神聖長劍",
     "Hungering Longsword": "饑渴長劍",
@@ -2487,6 +2513,7 @@ def translate_mod_zh(line: str) -> str:
             r"^Legacy of Diamond \(x2, 1\.4x\): ([0-9.]+)% increased Critical Hit Chance$",
             r"魔遺（雙鑽石 1.4x）：暴擊率提高 \1%",
         ),
+        (r"^(\d+)% reduced Charm Charges used$", r"減少 \1% 護符充能使用"),
         (
             r"^All Mage's Legacies have (\d+)% increased effect per duplicate Mage's Legacy you have$",
             r"每擁有 1 個重複的魔遺，所有魔遺效果提高 \1%",
@@ -2936,7 +2963,6 @@ def _make_pob_stage_spec(
 ) -> SE.PobStageSpec:
     """Build a canonical `core.stage_export.PobStageSpec` with strict weapon-set skill flags."""
     ts, td, ti = attrs
-    gq = 20 if snum >= 7 else 0
     caps = _stage_level_caps(snum)
     skill_specs: list[SE.PobSkillSpec] = []
     for sk_name, sups, _ in sbar:
@@ -2947,7 +2973,7 @@ def _make_pob_stage_spec(
             SE.PobSkillSpec(
                 name=sk_name,
                 level=glv,
-                quality=gq,
+                quality=_stage_gem_quality(snum, sk_name),
                 supports=tuple(sups),
                 enabled=is_en,
                 label=(
@@ -4558,6 +4584,25 @@ def main() -> None:
         gem_meta_map=_CORE_GEM_META,
         validate=True,
     )
+    # Deduplicate weapon-locked 2H sword: in PoE2 1.0, Weapon 1 & Weapon 1 Swap lock the SAME single 2H sword
+    # (1 sword, 1 set of weapon runes). Point both slots at the single canonical `<Item>` ID when text is identical.
+    _root_w = ET.fromstring(pob_xml)
+    _items_el = _root_w.find("./Items")
+    if _items_el is not None:
+        _id_to_txt = {it.attrib["id"]: (it.text or "").strip() for it in _items_el.findall("Item")}
+        _drop_ids: set[str] = set()
+        for _iset in _items_el.findall("ItemSet"):
+            _w1 = next((s for s in _iset.findall("Slot") if s.attrib.get("name") == "Weapon 1"), None)
+            _w2 = next((s for s in _iset.findall("Slot") if s.attrib.get("name") == "Weapon 1 Swap"), None)
+            if _w1 is not None and _w2 is not None:
+                _id1, _id2 = _w1.attrib["itemId"], _w2.attrib["itemId"]
+                if _id1 != _id2 and _id_to_txt.get(_id1) == _id_to_txt.get(_id2):
+                    _w2.attrib["itemId"] = _id1
+                    _drop_ids.add(_id2)
+        for _it in list(_items_el.findall("Item")):
+            if _it.attrib["id"] in _drop_ids:
+                _items_el.remove(_it)
+        pob_xml = ET.tostring(_root_w, encoding="unicode")
     pob_xml = _inject_pob2_campaign_config(pob_xml, karui_lesson=eff_karui)
     verify_campaign_xml_zero_ws_reassignments(pob_xml)
     # Hard PoB2 TotalEHP export gate BEFORE live poe.ninja publish or writing outputs!

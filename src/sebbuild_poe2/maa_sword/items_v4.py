@@ -34,7 +34,11 @@ def make_cloak_of_flame(tier: str) -> v2.LiteralItem:
     `ModRunes.lua:3798`, `levelReq = 50`) on Mid / Late / Chase.
     """
     t = tier.strip().lower()
-    augs = ("Greater Body Rune", "Greater Body Rune") if t == "early" else ("Perfect Body Rune", "Perfect Body Rune")
+    augs = (
+        ("Greater Body Rune", "Greater Body Rune")
+        if t in ("early", "mid", "late")
+        else ("Perfect Body Rune", "Perfect Body Rune")
+    )
     return im.make_cloak_of_flame(tier=tier, augments=augs)
 
 
@@ -211,7 +215,7 @@ def build_maa_tier_items(
                 tier="mid",
             )
             glv_m = by_slot["Gloves1"]
-            mid_g_rune = gloves_rune or "Perfect Body Rune"
+            mid_g_rune = gloves_rune or "Greater Body Rune"
             by_slot["Gloves1"] = v3it.finalize_v3_item(dataclasses.replace(glv_m, augments=[mid_g_rune]))
             by_slot["Belt1"] = v3it.build_rare_v3(
                 "Belt1",
@@ -279,7 +283,7 @@ def build_maa_tier_items(
                 tier="late",
             )
             glv_l = by_slot["Gloves1"]
-            late_g_rune = gloves_rune or "Idol of Sirrius"
+            late_g_rune = gloves_rune or "Greater Body Rune"
             by_slot["Gloves1"] = v3it.finalize_v3_item(dataclasses.replace(glv_l, augments=[late_g_rune]))
             by_slot["Belt1"] = v3it.build_rare_v3(
                 "Belt1",
@@ -787,7 +791,7 @@ def build_maa_architecture_items(
         by_slot["Helm1"] = v2.make_blood_price(t, res_rune=bp_rune)
     else:
         h_base = "Fierce Greathelm" if t in ("early", "mid") else "Imperial Greathelm"
-        h_rune = "Greater Body Rune" if t == "early" else "Perfect Body Rune"
+        h_rune = "Greater Body Rune" if t in ("early", "mid", "late") else "Perfect Body Rune"
         if t == "early":
             h_specs = [
                 ("Virile", (132.0,)),
@@ -845,7 +849,7 @@ def build_maa_architecture_items(
                 ("of Magma", (40.0,)),
                 ("of Exile", (23.0,)),
             ]
-            b_augs = ["Soul Core of Ticaba", "Perfect Body Rune"]
+            b_augs = ["Soul Core of Ticaba", "Greater Body Rune"]
         else:
             b_specs = [
                 ("Prime", (234.0,)),
@@ -984,7 +988,7 @@ def build_maa_architecture_items(
             glv = v2.make_gloves("late" if t in ("mid", "late") else "chase", crit_suffix=True)
         g_rune = spec.gloves_rune
         if g_rune == "auto":
-            g_rune = "Perfect Body Rune" if t == "mid" else "Idol of Sirrius"
+            g_rune = "Greater Body Rune" if t in ("mid", "late") else "Idol of Sirrius"
         by_slot["Gloves1"] = v2.finalize_item(dataclasses.replace(glv, augments=[g_rune]))
     elif spec.gloves_rune not in ("auto", ""):
         by_slot["Gloves1"] = v2.finalize_item(dataclasses.replace(by_slot["Gloves1"], augments=[spec.gloves_rune]))
@@ -994,7 +998,7 @@ def build_maa_architecture_items(
         by_slot["Boots1"] = make_atziris_step(t)
     elif spec.boots_mode in ("evasion", "evasion_deflect") and t in ("mid", "late", "chase"):
         b_rune = (
-            "Perfect Body Rune"
+            ("Greater Body Rune" if t in ("mid", "late") else "Perfect Body Rune")
             if spec.boots_rune == "Perfect Body Rune"
             else ("Farrul's Rune of the Chase" if spec.boots_rune in ("auto", "") else spec.boots_rune)
         )

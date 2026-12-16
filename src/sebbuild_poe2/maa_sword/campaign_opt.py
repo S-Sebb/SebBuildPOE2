@@ -34,7 +34,6 @@ from sebbuild_poe2.core import gem_meta as GM
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import mechanics as M
 from sebbuild_poe2.core import paths as _P
-from sebbuild_poe2.core import sustain_combat as SC
 from sebbuild_poe2.maa_sword import engine as E
 from sebbuild_poe2.maa_sword import items_base as IB
 from sebbuild_poe2.maa_sword import sim_base as SB
@@ -1738,7 +1737,22 @@ def evaluate_campaign_act(
     )
     hc_clr = M.player_hit_chance(acc_base, float(mon_clr.evasion))
 
-    inc_common = st["inc_phys"] + st["inc_attack"] + st["inc_melee"] + st["inc_sword"] + st["inc_2h"] + asc_atk_dmg
+    has_active_herald = has_hob or ("Herald of Ash" in buff_map)
+    # Match endgame passive scopes (`engine.py:3144-3509`):
+    # - `inc_dmg_while_herald` (nodes 28835/56847): generic Damage for ALL hits ONLY while any Herald is active
+    # - `inc_phys_while_herald_of_blood` (node 43088): Physical-ONLY Damage ONLY while Herald of Blood is active
+    # - `inc_channel_dmg` / `inc_channel_skill_speed`: ONLY on channelling skills (Worldcutter / Cyclone)
+    inc_non_phys_base = (
+        st["inc_attack"]
+        + st["inc_melee"]
+        + st["inc_sword"]
+        + st["inc_2h"]
+        + asc_atk_dmg
+        + (st.get("inc_dmg_while_herald", 0.0) if has_active_herald else 0.0)
+    )
+    inc_phys_only_base = st["inc_phys"] + (st.get("inc_phys_while_herald_of_blood", 0.0) if has_hob else 0.0)
+    inc_chan_dmg = st.get("inc_channel_dmg", 0.0)
+    inc_chan_spd = st.get("inc_channel_skill_speed", 0.0)
     rage_max = int(30 + st["max_rage"] + gg.get("max_rage", 0.0))
     rage_eff_b = 0.75 * rage_max * (1.60 if has_bsk else 1.0)  # +1% more Attack Damage per Rage
     inc_as_base = st["inc_as"] + gg.get("inc_as", 0.0) + st["inc_skill_speed"]
@@ -1746,55 +1760,38 @@ def evaluate_campaign_act(
     # Pack Clear Skill params computed first so Cyclone's actual boss combo-build rate & mana cost are exact!
     clr_sk, clr_sups = skill_cand["main_clear"]
     clr_lv = gem_lvs[clr_sk]
+    clr_is_chan = clr_sk == "Cyclone"
     cm = _support_multipliers(
         clr_sups,
         is_boss=False,
-        is_channelling=(clr_sk == "Cyclone"),
-        is_moving=(clr_sk == "Cyclone"),
+        is_channelling=clr_is_chan,
+        is_moving=clr_is_chan,
     )
 
-    # Boss Skill — 100% Priority-1 datamined AD%, Attack Time/Speed, War Banner Glory Uptime, & 8-Combo Cyclone Gate!
+    # Boss Skill — 100% Priority-1 datamined AD%, Attack Time/Speed, & Unified Event-Driven Glory/Banner/Sustain Timeline!
     boss_sk, boss_sups = skill_cand["main_boss"]
     boss_lv = gem_lvs[boss_sk]
+    boss_is_chan = boss_sk == "Worldcutter"
     bm = _support_multipliers(
         boss_sups,
         is_boss=True,
-        is_channelling=(boss_sk == "Worldcutter"),
+        is_channelling=boss_is_chan,
         is_moving=False,
     )
-
-    # Gate War Banner strictly on discrete Glory generation & uptime (`core.sustain_combat.sim_glory_uptime`, 100 Glory req)!
-    est_boss_hits_s = (
-        max(1.0, w_aps * 3.30 * max(0.45, (1.0 + (inc_as_base + cm["inc_as"]) / 100.0) * cm["as_more_m"]))
-        if clr_sk == "Cyclone"
-        else max(0.8, w_aps * max(0.45, (1.0 + (inc_as_base + bm["inc_as"]) / 100.0) * bm["as_more_m"]))
-    )
-    wb_uptime_b = 0.0
-    if has_wb:
-        wb_sups_c = set(buff_map.get("War Banner", ()))
-        wb_prol = (
-            0.35 if "Prolonged Duration II" in wb_sups_c else (0.30 if "Prolonged Duration I" in wb_sups_c else 0.0)
-        )
-        wb_dur_c = 10.0 * (1.0 + wb_prol)
-        wb_glory = SC.sim_glory_uptime(
-            mode="war_banner",
-            hits_per_s=est_boss_hits_s,
-            duration_s=wb_dur_c,
-            can_gen_while_active=True,
-            fight_dur_s=25.0,
-            cast_time_s=0.50 / max(0.5, 1.0 + st["inc_skill_speed"] / 100.0),
-        )
-        wb_uptime_b = float(wb_glory.uptime)
-    hc_boss_no_wb = M.player_hit_chance(acc_base, float(mon_boss.evasion))
-    hc_boss_wb = M.player_hit_chance(acc_base * 1.50, float(mon_boss.evasion))
-    hc_boss = (1.0 - wb_uptime_b) * hc_boss_no_wb + wb_uptime_b * hc_boss_wb
-    wb_dmg_m = 1.0 + 0.25 * wb_uptime_b
-    wb_as_add = 25.0 * wb_uptime_b
+    if boss_sk == "Worldcutter" and bm["has_combo_finisher_ii"] > 0.5 and clr_sk != "Cyclone":
+        return {
+            "legal": False,
+            "rejected_reason": "combo_finisher_no_combo_builder(Worldcutter requires Cyclone for 8 Combo)",
+            "objective": -1e9,
+            "travel_map": tmap,
+        }
 
     def _heft_base_hit(heft_flag: float) -> float:
         eff_pmax = pmax * (1.30 if heft_flag > 0.5 else 1.0)
         return M.lucky_range_expected(pmin, eff_pmax) if asc_lucky_phys else 0.5 * (pmin + eff_pmax)
 
+    hc_boss_no_wb = M.player_hit_chance(acc_base, float(mon_boss.evasion))
+    hc_boss_wb = M.player_hit_chance(acc_base * 1.50, float(mon_boss.evasion))
     base_hit_b = _heft_base_hit(bm["heft_max_phys"])
     p_crit_b = min(1.0, (w_crit / 100.0) * (1.0 + st["inc_crit"] / 100.0) * bm["crit_ch_m"])
     sm_crit_b = (
@@ -1802,150 +1799,440 @@ def evaluate_campaign_act(
     )
     cdb_b = (100.0 + st["flat_crit_dmg"] + bm["flat_cdb"]) * (1.0 + (st["inc_crit_dmg"] + sm_crit_b) / 100.0) / 100.0
     crit_m_b = 1.0 + p_crit_b * cdb_b
-    eff_as_b = max(0.35, (1.0 + (inc_as_base + bm["inc_as"] + wb_as_add) / 100.0) * bm["as_more_m"])
 
-    # Compute Cyclone boss-combo parameters if Cyclone is available
-    cyc_combo_build_time_s = 0.0
-    cyc_combo_mana_per_cycle = 0.0
-    cyc_combo_dmg_per_cycle = 0.0
-    cyc_combo_phys_per_cycle = 0.0
-    wc_combo_mult = 1.0
-    if boss_sk == "Worldcutter":
-        wc_row = _lookup_level(E.WC_FULL, boss_lv)
-        # 3 stages = 4.0x (`Worldcutter.txt`: 1 + 2*150%); OWN fixed attack time 2.666s via `core.mechanics:1632` (NO weapon APS scaling!)
-        ad_b = (wc_row["strike_pct"] / 100.0) * 4.0
-        cast_time_b = M.skill_base_attack_time_s("Worldcutter", w_aps, eff_as_b)
-        burgeon_b_mult = 1.0 + min(0.40, bm["burgeon_rate_s"] * cast_time_b)
-        if bm["has_combo_finisher_ii"] > 0.5:
-            # Hard gate: Combo Finisher II requires 8 Combo hits built by a non-Combo attack (Cyclone)!
-            if clr_sk != "Cyclone":
-                return {
-                    "legal": False,
-                    "rejected_reason": "combo_finisher_no_combo_builder(Worldcutter requires Cyclone for 8 Combo)",
-                    "objective": -1e9,
-                    "travel_map": tmap,
-                }
-            cyc_row_b = _lookup_level(E.CYC_FULL, clr_lv)
-            cyc_eff_as_b = max(0.45, (1.0 + (inc_as_base + cm["inc_as"] + wb_as_add) / 100.0) * cm["as_more_m"])
-            cyc_hit_rate_b = (1.0 / M.skill_base_attack_time_s("Cyclone", w_aps, cyc_eff_as_b)) * hc_boss
-            cyc_combo_build_time_s = 8.0 / max(0.5, cyc_hit_rate_b)
-            # Actual Cyclone mana cost during the exact 8-Combo build window!
-            cyc_mana_s_b = cyc_row_b["mana"] * (w_aps * cyc_eff_as_b) * cm["cost_m"]
-            cyc_combo_mana_per_cycle = cyc_mana_s_b * cyc_combo_build_time_s
-            wc_combo_mult = 1.50
-            # Include actual Cyclone damage dealt during the 8-Combo build window
-            cyc_base_b = _heft_base_hit(cm["heft_max_phys"])
-            cyc_ad_b = (cyc_row_b["cyc_pct"] + cyc_row_b["blood_pct"] * 0.20) / 100.0
-            cyc_burg_b = 1.0 + min(0.40, cm["burgeon_rate_s"] * 0.5 * cyc_combo_build_time_s)
-            cyc_pre_b = (
-                cyc_base_b
-                * cyc_ad_b
-                * (1.0 + inc_common / 100.0)
-                * cm["more_dmg"]
-                * cyc_burg_b
-                * wb_dmg_m
-                * (1.0 + rage_eff_b / 100.0)
-                * crit_m_b
-            )
-            cyc_phys_b = cyc_pre_b * (1.0 + cm["extra_phys"] / 100.0) * cm["more_phys_dmg"]
-            cyc_ar_dr_b = M.enemy_armour_reduction(float(mon_boss.armour), cyc_phys_b)
-            cyc_phys_post = cyc_phys_b * (1.0 - cyc_ar_dr_b)
-            cyc_ele_post = (
-                cyc_pre_b
-                * (cm["extra_fire"] / 100.0)
-                * cm["more_ele_dmg"]
-                * cm["fire_more_m"]
-                * (1.0 - mon_boss.fire_res)
-            )
-            cyc_combo_dmg_per_cycle = (cyc_phys_post + cyc_ele_post) * 8.0
-            cyc_combo_phys_per_cycle = cyc_phys_post * 8.0
-        else:
-            cyc_combo_build_time_s = 0.0
-        period_b = cast_time_b + cyc_combo_build_time_s
-        rate_b = 1.0 / max(0.25, period_b)
-        boss_base_mana = wc_row["mana"]
-    elif boss_sk == "Perforate":
-        pf_row = _lookup_level(sk_tbls["Perforate"], boss_lv)
-        ad_b = (pf_row["drill_pct"] + 2.0 * pf_row["strike_pct"] * 0.35 + pf_row["blood_wave_pct"] * 0.5) / 100.0
-        rate_b = w_aps * 1.30 * eff_as_b * 0.72
-        period_b = 1.0 / max(0.25, rate_b)
-        burgeon_b_mult = 1.0
-        boss_base_mana = pf_row["mana"]
-    else:  # Charged Slash
-        cs_row = _lookup_level(sk_tbls["Charged Slash"], boss_lv)
-        ad_b = cs_row["base_pct"] / 100.0
-        rate_b = w_aps * eff_as_b
-        period_b = 1.0 / max(0.25, rate_b)
-        burgeon_b_mult = 1.0
-        boss_base_mana = cs_row["mana"]
+    # Skill-scoped increased damage multipliers (Physical vs Elemental strictly separated!)
+    boss_inc_ele = inc_non_phys_base + (inc_chan_dmg if boss_is_chan else 0.0)
+    boss_inc_phys = boss_inc_ele + inc_phys_only_base
+    clr_inc_ele_boss = inc_non_phys_base + (inc_chan_dmg if clr_is_chan else 0.0)
+    clr_inc_phys_boss = clr_inc_ele_boss + inc_phys_only_base
 
     icry_ex_fire = _lookup_level(E.ICRY_TBL, gem_lvs["Infernal Cry"])["extra_fire_pct"] if has_icry else 0.0
-    boss_pre_base = (
-        base_hit_b
-        * ad_b
-        * (1.0 + inc_common / 100.0)
-        * bm["more_dmg"]
-        * wc_combo_mult
-        * burgeon_b_mult
-        * wb_dmg_m
-        * (1.0 + rage_eff_b / 100.0)
-        * crit_m_b
+    icry_cost = (
+        _lookup_level(E.ICRY_TBL, gem_lvs["Infernal Cry"])["mana"]
+        * _support_multipliers(buff_map["Infernal Cry"], is_boss=True)["cost_m"]
+        if has_icry
+        else 0.0
     )
-    if asc_malice and has_icry:
-        boss_pre_base *= 1.18  # Empowered hits Impale (+30% stored Phys over ~60% empowered uptime)
-    if boss_sk == "Charged Slash":
-        # 75% Phys -> Lightning conversion (`Charged_Slash.txt:52`) + Shock (~15% avg)
-        phys_part_b = boss_pre_base * (0.25 + bm["extra_phys"] / 100.0) * bm["more_phys_dmg"]
-        light_part_b = (
-            boss_pre_base
-            * (0.75 + bm["extra_light"] / 100.0)
-            * bm["more_ele_dmg"]
-            * bm["light_more_m"]
-            * (1.0 - mon_boss.lightning_res)
+    icry_cd_s = 8.0 / max(
+        0.5,
+        1.0
+        + (
+            st.get("inc_cdr", 0.0)
+            + (
+                20.0
+                if has_icry and "Cooldown Recovery II" in buff_map["Infernal Cry"]
+                else (15.0 if has_icry and "Cooldown Recovery I" in buff_map["Infernal Cry"] else 0.0)
+            )
         )
-        fire_part_b = (
-            boss_pre_base
-            * ((bm["extra_fire"] + icry_ex_fire * 0.50) / 100.0)
-            * bm["more_ele_dmg"]
-            * bm["fire_more_m"]
-            * (1.0 - mon_boss.fire_res)
+        / 100.0,
+    )
+    wb_dur_c = 0.0
+    wb_cast_s = 0.50 / max(0.5, 1.0 + st["inc_skill_speed"] / 100.0)
+    if has_wb:
+        wb_sups_c = set(buff_map.get("War Banner", ()))
+        wb_prol = (
+            0.35 if "Prolonged Duration II" in wb_sups_c else (0.30 if "Prolonged Duration I" in wb_sups_c else 0.0)
         )
-        ar_dr_b = M.enemy_armour_reduction(float(mon_boss.armour), phys_part_b)
-        boss_hit_post = (phys_part_b * (1.0 - ar_dr_b) + light_part_b + fire_part_b) * 1.15
-        boss_phys_hit_post = phys_part_b * (1.0 - ar_dr_b)
-    else:
-        phys_part_b = boss_pre_base * (1.0 + bm["extra_phys"] / 100.0) * bm["more_phys_dmg"]
-        ar_dr_b = M.enemy_armour_reduction(float(mon_boss.armour), phys_part_b)
-        boss_phys_hit_post = phys_part_b * (1.0 - ar_dr_b)
-        if has_ow:
-            boss_phys_hit_post *= 1.12  # Open Wound: +15% Phys taken on Bleeding target (~80% uptime)
-        if weapon_base == "Claymore":
-            boss_phys_hit_post *= 1.0526  # Culling Strike vs Unique at 5% HP (`1 / 0.95 = 1.0526x`)
-        fire_part_b = (
-            boss_pre_base
-            * ((bm["extra_fire"] + icry_ex_fire * 0.55) / 100.0)
-            * bm["more_ele_dmg"]
-            * bm["fire_more_m"]
-            * (1.0 - mon_boss.fire_res)
-        )
-        light_part_b = (
-            boss_pre_base
-            * (bm["extra_light"] / 100.0)
-            * bm["more_ele_dmg"]
-            * bm["light_more_m"]
-            * (1.0 - mon_boss.lightning_res)
-        )
-        boss_hit_post = boss_phys_hit_post + fire_part_b + light_part_b
-    boss_dps = (boss_hit_post * hc_boss + cyc_combo_dmg_per_cycle) * rate_b
-    boss_phys_dps = (boss_phys_hit_post * hc_boss + cyc_combo_phys_per_cycle) * rate_b
+        wb_dur_c = 10.0 * (1.0 + wb_prol)
+    icry_cast_s = 0.65 / max(0.5, 1.0 + st["inc_skill_speed"] / 100.0)
 
-    # Pack Clear Skill — 100% Priority-1 datamined AD%, APS, & Conservative Triggered Heralds!
+    def _boss_skill_metrics(wb_on: bool) -> tuple[float, float, float, float, float]:
+        """Return (cast_or_attack_time_s, hit_total_post, hit_phys_post, upfront_mana_cost, hit_chance)."""
+        hc_cur = hc_boss_wb if wb_on else hc_boss_no_wb
+        wb_dmg_cur = 1.25 if wb_on else 1.0
+        wb_as_cur = 25.0 if wb_on else 0.0
+        eff_as_cur = max(
+            0.35,
+            (1.0 + (inc_as_base + (inc_chan_spd if boss_is_chan else 0.0) + bm["inc_as"] + wb_as_cur) / 100.0)
+            * bm["as_more_m"],
+        )
+        wc_combo_m = 1.50 if (boss_sk == "Worldcutter" and bm["has_combo_finisher_ii"] > 0.5) else 1.0
+        if boss_sk == "Worldcutter":
+            wc_row = _lookup_level(E.WC_FULL, boss_lv)
+            ad_cur = (wc_row["strike_pct"] / 100.0) * 4.0
+            t_cur = M.skill_base_attack_time_s("Worldcutter", w_aps, eff_as_cur)
+            burg_cur = 1.0 + min(0.40, bm["burgeon_rate_s"] * t_cur)
+            b_mana = wc_row["mana"] * bm["cost_m"]
+        elif boss_sk == "Perforate":
+            pf_row = _lookup_level(sk_tbls["Perforate"], boss_lv)
+            ad_cur = (pf_row["drill_pct"] + 2.0 * pf_row["strike_pct"] * 0.35 + pf_row["blood_wave_pct"] * 0.5) / 100.0
+            t_cur = 1.0 / max(0.25, w_aps * 1.30 * eff_as_cur * 0.72)
+            burg_cur = 1.0
+            b_mana = pf_row["mana"] * bm["cost_m"]
+        else:
+            cs_row = _lookup_level(sk_tbls["Charged Slash"], boss_lv)
+            ad_cur = cs_row["base_pct"] / 100.0
+            t_cur = 1.0 / max(0.25, w_aps * eff_as_cur)
+            burg_cur = 1.0
+            b_mana = cs_row["mana"] * bm["cost_m"]
+
+        common_m = (
+            base_hit_b
+            * ad_cur
+            * bm["more_dmg"]
+            * wc_combo_m
+            * burg_cur
+            * wb_dmg_cur
+            * (1.0 + rage_eff_b / 100.0)
+            * crit_m_b
+            * (1.18 if (asc_malice and has_icry) else 1.0)
+        )
+        phys_inc_m = 1.0 + boss_inc_phys / 100.0
+        ele_inc_m = 1.0 + boss_inc_ele / 100.0
+        if boss_sk == "Charged Slash":
+            phys_p = common_m * phys_inc_m * (0.25 + bm["extra_phys"] / 100.0) * bm["more_phys_dmg"]
+            light_p = (
+                common_m
+                * ele_inc_m
+                * (0.75 + bm["extra_light"] / 100.0)
+                * bm["more_ele_dmg"]
+                * bm["light_more_m"]
+                * (1.0 - mon_boss.lightning_res)
+            )
+            fire_p = (
+                common_m
+                * ele_inc_m
+                * ((bm["extra_fire"] + icry_ex_fire * 0.50) / 100.0)
+                * bm["more_ele_dmg"]
+                * bm["fire_more_m"]
+                * (1.0 - mon_boss.fire_res)
+            )
+            ar_dr = M.enemy_armour_reduction(float(mon_boss.armour), phys_p)
+            phys_post = phys_p * (1.0 - ar_dr)
+            tot_post = (phys_post + light_p + fire_p) * 1.15
+        else:
+            phys_p = common_m * phys_inc_m * (1.0 + bm["extra_phys"] / 100.0) * bm["more_phys_dmg"]
+            ar_dr = M.enemy_armour_reduction(float(mon_boss.armour), phys_p)
+            phys_post = phys_p * (1.0 - ar_dr)
+            if has_ow:
+                phys_post *= 1.12
+            if weapon_base == "Claymore":
+                phys_post *= 1.0526
+            fire_p = (
+                common_m
+                * ele_inc_m
+                * ((bm["extra_fire"] + icry_ex_fire * 0.55) / 100.0)
+                * bm["more_ele_dmg"]
+                * bm["fire_more_m"]
+                * (1.0 - mon_boss.fire_res)
+            )
+            light_p = (
+                common_m
+                * ele_inc_m
+                * (bm["extra_light"] / 100.0)
+                * bm["more_ele_dmg"]
+                * bm["light_more_m"]
+                * (1.0 - mon_boss.lightning_res)
+            )
+            tot_post = phys_post + fire_p + light_p
+        return t_cur, tot_post, phys_post, b_mana, hc_cur
+
+    def _cyc_boss_hit_metrics(wb_on: bool) -> tuple[float, float, float, float, float]:
+        """Return (cyc_hit_interval_s, hit_total_post, hit_phys_post, cyc_mana_per_s, hit_chance)."""
+        hc_cur = hc_boss_wb if wb_on else hc_boss_no_wb
+        wb_dmg_cur = 1.25 if wb_on else 1.0
+        wb_as_cur = 25.0 if wb_on else 0.0
+        cyc_row_b = _lookup_level(E.CYC_FULL, clr_lv)
+        cyc_eff_as = max(
+            0.45,
+            (1.0 + (inc_as_base + inc_chan_spd + cm["inc_as"] + wb_as_cur) / 100.0) * cm["as_more_m"],
+        )
+        cyc_iv = M.skill_base_attack_time_s("Cyclone", w_aps, cyc_eff_as)
+        cyc_mana_s = cyc_row_b["mana"] * (w_aps * cyc_eff_as) * cm["cost_m"]
+        cyc_base = _heft_base_hit(cm["heft_max_phys"])
+        cyc_ad = (cyc_row_b["cyc_pct"] + cyc_row_b["blood_pct"] * 0.20) / 100.0
+        cyc_burg = 1.0 + min(0.40, cm["burgeon_rate_s"] * 0.6)
+        common_c = cyc_base * cyc_ad * cm["more_dmg"] * cyc_burg * wb_dmg_cur * (1.0 + rage_eff_b / 100.0) * crit_m_b
+        c_phys = common_c * (1.0 + clr_inc_phys_boss / 100.0) * (1.0 + cm["extra_phys"] / 100.0) * cm["more_phys_dmg"]
+        c_phys_post = c_phys * (1.0 - M.enemy_armour_reduction(float(mon_boss.armour), c_phys))
+        c_ele_post = (
+            common_c
+            * (1.0 + clr_inc_ele_boss / 100.0)
+            * (cm["extra_fire"] / 100.0)
+            * cm["more_ele_dmg"]
+            * cm["fire_more_m"]
+            * (1.0 - mon_boss.fire_res)
+        )
+        return cyc_iv, c_phys_post + c_ele_post, c_phys_post, cyc_mana_s, hc_cur
+
+    b_m_off = _boss_skill_metrics(False)
+    b_m_on = _boss_skill_metrics(True)
+    need_cyc_combo = boss_sk == "Worldcutter" and bm["has_combo_finisher_ii"] > 0.5
+    c_m_off = _cyc_boss_hit_metrics(False) if need_cyc_combo else None
+    c_m_on = _cyc_boss_hit_metrics(True) if need_cyc_combo else None
+
+    # Pre-compute recovery/flask/mitigation rates so the SINGLE unified boss timeline drives Glory, Banner, DPS & Sustain!
+    mana_regen_s = max_mana * 0.04 * (1.0 + (gg.get("inc_mana_regen", 0.0) + st.get("mana_regen_pct", 0.0)) / 100.0)
+    life_regen_s = (
+        gg.get("life_regen_flat", 0.0) + st.get("life_regen_flat", 0.0) + max_life * (st["life_regen_pct"] / 100.0)
+    ) * (1.0 + st["inc_life_regen_rate"] / 100.0)
+    ml_pct = gg.get("phys_mana_leech", 0.0)
+    ll_pct = gg.get("phys_life_leech", 0.0)
+    ml_mult = (ml_pct / 100.0) * 0.35 * (1.0 + st.get("inc_mana_leeched", 0.0) / 100.0)
+    ll_mult = (ll_pct / 100.0) * 0.35 * (1.0 + st["inc_life_leeched"] / 100.0)
+    flasks = CAMPAIGN_FLASKS_BY_ACT[act_num]
+    l_flask_mult = 1.0 + (gg.get("inc_flask_life_recovery_rate", 0.0) + (30.0 if act_num >= 4 else 0.0)) / 100.0
+    m_flask_mult = 1.0 + gg.get("inc_flask_mana_recovery_rate", 0.0) / 100.0
+    min_ele_res = min(net_fire, net_cold, net_light)
+    avg_mit = min(
+        0.80,
+        1.0
+        - avoid_mult
+        * (
+            0.45 * (1.0 - M.enemy_armour_reduction(armour, float(spec["boss_incoming_dps"]) * 1.2))
+            + 0.55 * (1.0 - max(-0.5, min_ele_res / 100.0))
+        ),
+    )
+    inc_boss_dps_net = float(spec["boss_incoming_dps"]) * (1.0 - avg_mit)
+
+    # Extra optional legacy boss buff costs (Bloodied Blade / Sand Scour / Sniper's Mark if present in custom test bars)
+    bb_cost_b = (
+        float(E.BLOODIED_BLADE_MANA.get(gem_lvs["Bloodied Blade"], 12.0))
+        * _support_multipliers(buff_map["Bloodied Blade"], is_boss=True)["cost_m"]
+        if "Bloodied Blade" in buff_map
+        else 0.0
+    )
+    ss_cost_b = (
+        float(E.SAND_SCOUR_MANA.get(gem_lvs["Sand Scour"], 10.0))
+        * _support_multipliers(buff_map["Sand Scour"], is_boss=True)["cost_m"]
+        if "Sand Scour" in buff_map
+        else 0.0
+    )
+    sm_cost_b = (
+        _lookup_level(sk_tbls["Sniper's Mark"], gem_lvs["Sniper's Mark"])["mana"]
+        * _support_multipliers(buff_map["Sniper's Mark"], is_boss=True)["cost_m"]
+        if has_smark
+        else 0.0
+    )
+
+    # UNIFIED 25.0s EVENT-DRIVEN BOSS TIMELINE:
+    # Drives Glory (10.0 Glory per eligible hit with 0.5s ICD per `Keywords.txt:4443` / `SC.sim_glory_uptime`,
+    # ZERO hits during Worldcutter channel/setup!), War Banner placement (100 Glory, 0 hits during placement),
+    # buff duration, damage, and Mana/Life sustain together!
+    boss_dur_s = 25.0
+    dt_b = 0.05
+    n_steps_b = round(boss_dur_s / dt_b)
+    mana_b = max_mana
+    life_b = max_life
+    min_mana_b = mana_b
+    min_life_b = life_b
+    m_uses_left_b = int(flasks["mana"]["uses"])
+    m_uses_spent_b = 0
+    m_flask_rem_b = 0.0
+    m_flask_rate_b = (float(flasks["mana"]["amount"]) * m_flask_mult) / max(0.5, float(flasks["mana"]["duration"]))
+    l_uses_left_b = int(flasks["life"]["uses"])
+    l_uses_spent_b = 0
+    l_flask_rem_b = 0.0
+    l_flask_rate_b = (float(flasks["life"]["amount"]) * l_flask_mult) / max(0.5, float(flasks["life"]["duration"]))
+
+    glory = 0.0
+    glory_icd_rem = 0.0
+    wb_rem_s = 0.0
+    wb_active_s = 0.0
+    wb_casts_b = 0
+    icry_cd_rem = 0.0
+    bb_cd_rem = 0.0
+    sm_cd_rem = 0.0
+    # State machine: "idle" | "icry" | "wb_cast" | "cyc_combo" | "wc_chan" | "boss_atk"
+    state = "idle"
+    state_rem = 0.0
+    combo_hits_landed = 0.0
+    cyc_hit_timer = 0.0
+    cyc_window_start = 0.0
+    cyc_window_durs: list[float] = []
+    tot_boss_dmg = 0.0
+    tot_boss_phys_dmg = 0.0
+    failed_casts_b = 0
+    total_casts_b = 0
+    # Rolling 1.0s physical leech reservoir (capped at 20% max Mana/Life per s)
+    recent_phys_rate_s = 0.0
+
+    def _pay_mana_upfront(cost_m: float) -> bool:
+        nonlocal mana_b, m_uses_left_b, m_uses_spent_b, m_flask_rem_b, failed_casts_b, total_casts_b
+        total_casts_b += 1
+        if cost_m <= 0.0:
+            return True
+        if mana_b < cost_m and m_flask_rem_b <= 1e-9 and m_uses_left_b > 0:
+            m_uses_left_b -= 1
+            m_uses_spent_b += 1
+            m_flask_rem_b = float(flasks["mana"]["duration"])
+            mana_b = min(max_mana, mana_b + m_flask_rate_b * dt_b)
+        if mana_b < cost_m:
+            failed_casts_b += 1
+            return False
+        mana_b -= cost_m
+        return True
+
+    for step_i in range(n_steps_b):
+        t_cur = step_i * dt_b
+        wb_on = wb_rem_s > 1e-9
+        if wb_on:
+            wb_active_s += dt_b
+            wb_rem_s = max(0.0, wb_rem_s - dt_b)
+        if glory_icd_rem > 0.0:
+            glory_icd_rem = max(0.0, glory_icd_rem - dt_b)
+        if icry_cd_rem > 0.0:
+            icry_cd_rem = max(0.0, icry_cd_rem - dt_b)
+        if bb_cd_rem > 0.0:
+            bb_cd_rem = max(0.0, bb_cd_rem - dt_b)
+        if sm_cd_rem > 0.0:
+            sm_cd_rem = max(0.0, sm_cd_rem - dt_b)
+
+        # Proactive flasks
+        if mana_b < max_mana * 0.65 and m_flask_rem_b <= 1e-9 and m_uses_left_b > 0:
+            m_uses_left_b -= 1
+            m_uses_spent_b += 1
+            m_flask_rem_b = float(flasks["mana"]["duration"])
+        if life_b < max_life * 0.75 and l_flask_rem_b <= 1e-9 and l_uses_left_b > 0:
+            l_uses_left_b -= 1
+            l_uses_spent_b += 1
+            l_flask_rem_b = float(flasks["life"]["duration"])
+
+        # Recovery tick using actual recent physical damage leech rate
+        boss_ml_cur = min(max_mana * 0.20, recent_phys_rate_s * ml_mult)
+        boss_ll_cur = min(max_life * 0.20, recent_phys_rate_s * ll_mult)
+        mana_b = min(
+            max_mana,
+            mana_b + (mana_regen_s + boss_ml_cur + (m_flask_rate_b if m_flask_rem_b > 1e-9 else 0.0)) * dt_b,
+        )
+        life_b = min(
+            max_life,
+            life_b
+            + (life_regen_s + boss_ll_cur + (l_flask_rate_b if l_flask_rem_b > 1e-9 else 0.0) - inc_boss_dps_net)
+            * dt_b,
+        )
+        if m_flask_rem_b > 0.0:
+            m_flask_rem_b = max(0.0, m_flask_rem_b - dt_b)
+        if l_flask_rem_b > 0.0:
+            l_flask_rem_b = max(0.0, l_flask_rem_b - dt_b)
+        recent_phys_rate_s *= math.exp(-dt_b / 1.0)
+
+        # Optional legacy upkeep skills if present in bar
+        if bb_cost_b > 0.0 and bb_cd_rem <= 1e-9:
+            _pay_mana_upfront(bb_cost_b)
+            bb_cd_rem = 6.0
+        if sm_cost_b > 0.0 and sm_cd_rem <= 1e-9:
+            _pay_mana_upfront(sm_cost_b)
+            sm_cd_rem = 6.0
+
+        # State transitions when idle
+        if state == "idle":
+            if has_wb and (not wb_on) and glory >= 100.0:
+                glory = max(0.0, glory - 100.0)
+                state = "wb_cast"
+                state_rem = wb_cast_s
+            elif has_icry and icry_cd_rem <= 1e-9:
+                if _pay_mana_upfront(icry_cost):
+                    icry_cd_rem = icry_cd_s
+                    state = "icry"
+                    state_rem = icry_cast_s
+            elif need_cyc_combo and combo_hits_landed < 8.0:
+                state = "cyc_combo"
+                cyc_hit_timer = 0.0
+                cyc_window_start = t_cur
+            else:
+                b_cur = b_m_on if wb_on else b_m_off
+                up_cost = b_cur[3] + max(0.0, ss_cost_b)
+                if _pay_mana_upfront(up_cost):
+                    state = "wc_chan" if boss_sk == "Worldcutter" else "boss_atk"
+                    state_rem = b_cur[0]
+
+        # Advance active state
+        if state == "wb_cast":
+            state_rem -= dt_b
+            if state_rem <= 1e-9:
+                wb_rem_s = wb_dur_c
+                wb_casts_b += 1
+                state = "idle"
+        elif state == "icry":
+            state_rem -= dt_b
+            if state_rem <= 1e-9:
+                state = "idle"
+        elif state == "cyc_combo":
+            assert c_m_off is not None and c_m_on is not None
+            c_cur = c_m_on if wb_on else c_m_off
+            ch_cost = c_cur[3] * dt_b
+            if mana_b < ch_cost:
+                if m_flask_rem_b <= 1e-9 and m_uses_left_b > 0:
+                    m_uses_left_b -= 1
+                    m_uses_spent_b += 1
+                    m_flask_rem_b = float(flasks["mana"]["duration"])
+                    mana_b = min(max_mana, mana_b + m_flask_rate_b * dt_b)
+                if mana_b < ch_cost:
+                    failed_casts_b += 1
+                    mana_b = 0.0
+                else:
+                    mana_b -= ch_cost
+            else:
+                mana_b -= ch_cost
+            cyc_hit_timer += dt_b
+            while cyc_hit_timer >= c_cur[0] and combo_hits_landed < 8.0:
+                cyc_hit_timer -= c_cur[0]
+                landed_p = c_cur[4]
+                combo_hits_landed += landed_p
+                tot_boss_dmg += c_cur[1] * landed_p
+                tot_boss_phys_dmg += c_cur[2] * landed_p
+                recent_phys_rate_s += c_cur[2] * landed_p
+                if has_wb and glory_icd_rem <= 1e-9:
+                    glory = min(100.0, glory + 10.0 * landed_p)
+                    glory_icd_rem = 0.50
+            if combo_hits_landed >= 8.0:
+                cyc_window_durs.append(max(dt_b, t_cur + dt_b - cyc_window_start))
+                state = "idle"
+        elif state in ("wc_chan", "boss_atk"):
+            # ZERO Cyclone hits during Worldcutter channel / attack windup!
+            state_rem -= dt_b
+            if state_rem <= 1e-9:
+                b_cur = b_m_on if wb_on else b_m_off
+                landed_p = b_cur[4]
+                tot_boss_dmg += b_cur[1] * landed_p
+                tot_boss_phys_dmg += b_cur[2] * landed_p
+                recent_phys_rate_s += b_cur[2] * landed_p
+                if has_wb and glory_icd_rem <= 1e-9:
+                    glory = min(100.0, glory + 10.0 * landed_p)
+                    glory_icd_rem = 0.50
+                if state == "wc_chan":
+                    combo_hits_landed = 0.0
+                state = "idle"
+
+        min_mana_b = min(min_mana_b, mana_b)
+        min_life_b = min(min_life_b, life_b)
+
+    wb_uptime_b = wb_active_s / boss_dur_s
+    boss_dps = tot_boss_dmg / boss_dur_s
+    cyc_combo_build_time_s = (
+        sum(cyc_window_durs) / len(cyc_window_durs)
+        if cyc_window_durs
+        else (8.0 * c_m_off[0] / max(0.1, c_m_off[4]) if (need_cyc_combo and c_m_off is not None) else 0.0)
+    )
+    period_b = b_m_off[0] + cyc_combo_build_time_s
+    boss_tl = {
+        "mana_ok": (failed_casts_b == 0),
+        "life_ok": (min_life_b > 0.0),
+        "failed_casts": failed_casts_b,
+        "total_casts": total_casts_b,
+        "mana_flask_uses_spent": m_uses_spent_b,
+        "mana_flask_uses_max": int(flasks["mana"]["uses"]),
+        "life_flask_uses_spent": l_uses_spent_b,
+        "min_mana": round(min_mana_b, 1),
+        "min_life": round(min_life_b, 1),
+        "wb_casts": wb_casts_b,
+        "wb_uptime": round(wb_uptime_b, 4),
+    }
+
+    # Pack Clear Skill — 100% Priority-1 datamined AD%, APS, Exact Herald/Channel Scopes & Conservative Triggered Heralds!
     base_hit_c = _heft_base_hit(cm["heft_max_phys"])
     p_crit_c = min(1.0, (w_crit / 100.0) * (1.0 + st["inc_crit"] / 100.0) * cm["crit_ch_m"])
     cdb_c = (100.0 + st["flat_crit_dmg"] + cm["flat_cdb"]) * (1.0 + st["inc_crit_dmg"] / 100.0) / 100.0
     crit_m_c = 1.0 + p_crit_c * cdb_c
     eff_as_c = max(
-        0.45, (1.0 + (inc_as_base + cm["inc_as"] + st["killed_recently_as"] * 0.7) / 100.0) * cm["as_more_m"]
+        0.45,
+        (
+            1.0
+            + (inc_as_base + (inc_chan_spd if clr_is_chan else 0.0) + cm["inc_as"] + st["killed_recently_as"] * 0.7)
+            / 100.0
+        )
+        * cm["as_more_m"],
     )
 
     if clr_sk == "Cyclone":
@@ -1974,35 +2261,44 @@ def evaluate_campaign_act(
         clr_channel_mana_s = 0.0
         clr_cast_events = [(1.0 / max(0.25, rate_c), 0.0)]
 
-    clr_pre = (
-        base_hit_c
-        * ad_c
-        * (1.0 + (inc_common + st["killed_recently_dmg"] * 0.6) / 100.0)
-        * cm["more_dmg"]
-        * burgeon_c_mult
-        * crit_m_c
-    )
+    clr_inc_ele = inc_non_phys_base + (inc_chan_dmg if clr_is_chan else 0.0) + st["killed_recently_dmg"] * 0.6
+    clr_inc_phys = clr_inc_ele + inc_phys_only_base
+    clr_common = base_hit_c * ad_c * cm["more_dmg"] * burgeon_c_mult * crit_m_c
+    clr_phys_m = 1.0 + clr_inc_phys / 100.0
+    clr_ele_m = 1.0 + clr_inc_ele / 100.0
     if clr_sk == "Charged Slash":
-        c_phys = clr_pre * (0.25 + cm["extra_phys"] / 100.0) * cm["more_phys_dmg"]
+        c_phys = clr_common * clr_phys_m * (0.25 + cm["extra_phys"] / 100.0) * cm["more_phys_dmg"]
         c_ar_dr = M.enemy_armour_reduction(float(mon_clr.armour), c_phys)
         clr_phys_hit_post = c_phys * (1.0 - c_ar_dr)
         clr_hit_post = (
             clr_phys_hit_post
-            + clr_pre
+            + clr_common
+            * clr_ele_m
             * (0.75 + cm["extra_light"] / 100.0)
             * cm["more_ele_dmg"]
             * cm["light_more_m"]
             * (1.0 - mon_clr.lightning_res)
-            + clr_pre * (cm["extra_fire"] / 100.0) * cm["more_ele_dmg"] * cm["fire_more_m"] * (1.0 - mon_clr.fire_res)
+            + clr_common
+            * clr_ele_m
+            * (cm["extra_fire"] / 100.0)
+            * cm["more_ele_dmg"]
+            * cm["fire_more_m"]
+            * (1.0 - mon_clr.fire_res)
         )
     else:
-        c_phys = clr_pre * (1.0 + cm["extra_phys"] / 100.0) * cm["more_phys_dmg"]
+        c_phys = clr_common * clr_phys_m * (1.0 + cm["extra_phys"] / 100.0) * cm["more_phys_dmg"]
         c_ar_dr = M.enemy_armour_reduction(float(mon_clr.armour), c_phys)
         clr_phys_hit_post = c_phys * (1.0 - c_ar_dr)
         clr_hit_post = (
             clr_phys_hit_post
-            + clr_pre * (cm["extra_fire"] / 100.0) * cm["more_ele_dmg"] * cm["fire_more_m"] * (1.0 - mon_clr.fire_res)
-            + clr_pre
+            + clr_common
+            * clr_ele_m
+            * (cm["extra_fire"] / 100.0)
+            * cm["more_ele_dmg"]
+            * cm["fire_more_m"]
+            * (1.0 - mon_clr.fire_res)
+            + clr_common
+            * clr_ele_m
             * (cm["extra_light"] / 100.0)
             * cm["more_ele_dmg"]
             * cm["light_more_m"]
@@ -2043,40 +2339,11 @@ def evaluate_campaign_act(
     aoe_bonus = sustained_rad_mult_c**0.5
     clear_dps = (clr_single_dps + hob_bonus_dps + hoa_bonus_dps) * aoe_bonus
 
-    # 9. REAL Usage-Based Boss (25s) & Pack (20s) Mana/Life Timelines with Finite GGPK Flasks!
-    mana_regen_s = max_mana * 0.04 * (1.0 + (gg.get("inc_mana_regen", 0.0) + st.get("mana_regen_pct", 0.0)) / 100.0)
-    life_regen_s = (
-        gg.get("life_regen_flat", 0.0) + st.get("life_regen_flat", 0.0) + max_life * (st["life_regen_pct"] / 100.0)
-    ) * (1.0 + st["inc_life_regen_rate"] / 100.0)
-    ml_pct = gg.get("phys_mana_leech", 0.0)
-    ll_pct = gg.get("phys_life_leech", 0.0)
-    boss_ml_s = min(
-        max_mana * 0.20, boss_phys_dps * (ml_pct / 100.0) * 0.35 * (1.0 + st.get("inc_mana_leeched", 0.0) / 100.0)
-    )
-    boss_ll_s = min(max_life * 0.20, boss_phys_dps * (ll_pct / 100.0) * 0.35 * (1.0 + st["inc_life_leeched"] / 100.0))
+    # 9. Pack (20s) Mana/Life Timeline with Finite GGPK Flasks (Boss 25s timeline already solved above!)
     clr_ml_s = min(
         max_mana * 0.20, clr_phys_dps * (ml_pct / 100.0) * 0.65 * (1.0 + st.get("inc_mana_leeched", 0.0) / 100.0)
     )
     clr_ll_s = min(max_life * 0.20, clr_phys_dps * (ll_pct / 100.0) * 0.65 * (1.0 + st["inc_life_leeched"] / 100.0))
-
-    # Build real scheduled Boss cast events (main boss skill + buffs used in boss rotation!)
-    boss_events: list[tuple[float, float]] = [(period_b, boss_base_mana * bm["cost_m"])]
-    if has_icry:
-        ic_m = _support_multipliers(buff_map["Infernal Cry"], is_boss=True)["cost_m"]
-        ic_cost = _lookup_level(E.ICRY_TBL, gem_lvs["Infernal Cry"])["mana"] * ic_m
-        boss_events.append((8.0, ic_cost))
-    if "Bloodied Blade" in buff_map:
-        bb_m = _support_multipliers(buff_map["Bloodied Blade"], is_boss=True)["cost_m"]
-        boss_events.append((6.0, float(E.BLOODIED_BLADE_MANA.get(gem_lvs["Bloodied Blade"], 12.0)) * bb_m))
-    if "Sand Scour" in buff_map:
-        ss_m = _support_multipliers(buff_map["Sand Scour"], is_boss=True)["cost_m"]
-        boss_events.append((period_b, float(E.SAND_SCOUR_MANA.get(gem_lvs["Sand Scour"], 10.0)) * ss_m))
-    if has_smark:
-        sm_m = _support_multipliers(buff_map["Sniper's Mark"], is_boss=True)["cost_m"]
-        boss_events.append((6.0, _lookup_level(sk_tbls["Sniper's Mark"], gem_lvs["Sniper's Mark"])["mana"] * sm_m))
-    boss_ch_mana_s = 0.0
-    if boss_sk == "Worldcutter" and cyc_combo_build_time_s > 0.0:
-        boss_ch_mana_s = cyc_combo_mana_per_cycle / max(0.25, period_b)
 
     # Pack clear events: main clear skill + Rending Dash every 5.0s + Bloodied Blade every 6.0s
     pack_events = list(clr_cast_events)
@@ -2088,38 +2355,6 @@ def evaluate_campaign_act(
         bb_m = _support_multipliers(buff_map["Bloodied Blade"], is_boss=False)["cost_m"]
         pack_events.append((6.0, float(E.BLOODIED_BLADE_MANA.get(gem_lvs["Bloodied Blade"], 12.0)) * bb_m))
 
-    flasks = CAMPAIGN_FLASKS_BY_ACT[act_num]
-    l_flask_mult = 1.0 + (gg.get("inc_flask_life_recovery_rate", 0.0) + (30.0 if act_num >= 4 else 0.0)) / 100.0
-    m_flask_mult = 1.0 + gg.get("inc_flask_mana_recovery_rate", 0.0) / 100.0
-
-    # Mitigate incoming boss/pack DPS using real Armour, Evasion/Deflect & Ele Res!
-    min_ele_res = min(net_fire, net_cold, net_light)
-    avg_mit = min(
-        0.80,
-        1.0
-        - avoid_mult
-        * (
-            0.45 * (1.0 - M.enemy_armour_reduction(armour, float(spec["boss_incoming_dps"]) * 1.2))
-            + 0.55 * (1.0 - max(-0.5, min_ele_res / 100.0))
-        ),
-    )
-    boss_tl = _simulate_usage_timeline(
-        duration_s=25.0,
-        max_mana=max_mana,
-        mana_regen_s=mana_regen_s,
-        mana_leech_per_s=boss_ml_s,
-        mana_flask=flasks["mana"],
-        mana_flask_rec_mult=m_flask_mult,
-        max_life=max_life,
-        life_regen_s=life_regen_s,
-        life_leech_per_s=boss_ll_s,
-        life_flask=flasks["life"],
-        life_flask_rec_mult=l_flask_mult,
-        incoming_dps=float(spec["boss_incoming_dps"]) * (1.0 - avg_mit),
-        events=boss_events,
-        channel_mana_per_s=boss_ch_mana_s,
-        allow_pack_flask_refill=False,
-    )
     pack_tl = _simulate_usage_timeline(
         duration_s=20.0,
         max_mana=max_mana,
@@ -2390,7 +2625,14 @@ def optimize_campaign_acts_1_to_6(
 
     early_alloc = set(early_result["alloc_nodes"])
     early_ws1 = set(early_result.get("weapon_set_1_nodes") or ())
-    early_set2 = early_alloc - {DUELIST_ROOT}
+    early_ws2 = set(early_result.get("weapon_set_2_nodes") or ())
+    early_shared = early_alloc - early_ws2 - {DUELIST_ROOT}
+    # Keep Acts 1-5 strictly inside `early_shared` whenever `len(early_shared) >= budget`, so Early's WS2 nodes
+    # are NEVER prematurely allocated into campaign `shared` (eliminating shared->ws2 reassignments at Act 6 -> Early!).
+    early_set2_full = early_alloc - {DUELIST_ROOT}
+    early_set2 = (
+        early_shared if len(early_shared) >= int(CAMPAIGN_STAGE_SPECS[5]["passive_budget"]) else early_set2_full
+    )
     early_complete = (early_alloc | early_ws1) - {DUELIST_ROOT}
     early_asc = list(early_result["asc_nodes"])
     eff_karui = str(early_result.get("karui_lesson") or "kaom")
@@ -2462,6 +2704,8 @@ def optimize_campaign_acts_1_to_6(
         gp = prelim_profiles[act_i]
         skc = prelim_skills[act_i]
         allow_sockets = act_i >= 2
+        avoid_ws2_act = len(early_shared) >= budget
+        act_early_target = early_shared if avoid_ws2_act else early_set2_full
 
         while len(cur_alloc) < budget:
             rem = budget - len(cur_alloc)
@@ -2479,6 +2723,8 @@ def optimize_campaign_acts_1_to_6(
                         continue
                     en = tg.eff_nodes.get(nb, {})
                     if en.get("ascendancyId") or en.get("isKeystone"):
+                        continue
+                    if (avoid_ws2_act and nb in early_ws2) or nb in early_ws1:
                         continue
                     if en.get("isJewelSocket") and not allow_sockets:
                         continue
@@ -2501,11 +2747,11 @@ def optimize_campaign_acts_1_to_6(
                 en_t = tg.eff_nodes.get(tgt, {})
                 is_goal = bool(en_t.get("isNotable") or (allow_sockets and en_t.get("isJewelSocket")))
                 # In Acts 1-5, legitimate incomplete travel steps toward Early Set II notables/sockets are allowed!
-                in_early_step = all(p in early_set2 for p in path)
+                in_early_step = all(p in act_early_target for p in path)
                 if not is_goal and not (act_i <= 5 and in_early_step and len(path) == 1):
                     continue
-                # Respect Act 6 -> Early <= 6 outside-Early-Set-II cap (satisfies BOTH Set II & complete <= 10!)
-                new_outside = len((cur_alloc | set(path)) - early_set2)
+                # Respect Act 6 -> Early <= 2 outside-Early-Set-II cap (satisfies BOTH Set II & complete <= 10!)
+                new_outside = len((cur_alloc | set(path)) - act_early_target)
                 if new_outside > outside_early_cap:
                     continue
                 # On Act 6 final step, avoid leaving dead-end Attribute nodes outside notable subtrees
@@ -2518,7 +2764,7 @@ def optimize_campaign_acts_1_to_6(
                 # Analytical pre-rank to keep top-12 candidate additions for exact Act evaluation
                 node_sc = sum(
                     opt._score_maa_passive_node(p, tg.eff_nodes, has_blood_magic=False)
-                    + (3.5 if p in early_set2 else 0.0)
+                    + (3.5 if p in act_early_target else 0.0)
                     + (8.0 if (allow_sockets and tg.eff_nodes.get(p, {}).get("isJewelSocket")) else 0.0)
                     for p in pt
                 ) / len(pt)
@@ -2527,8 +2773,10 @@ def optimize_campaign_acts_1_to_6(
             cand_paths.sort(key=lambda kv: (-kv[0], len(kv[1]), kv[1]))
             top_cands = [p for _, p in cand_paths[:14]]
             if not top_cands:
-                # Fallback: any legal connected step inside early_set2 (excluding Act 1 sockets)
-                for nb in sorted(frontier_dist, key=lambda n: (frontier_dist[n], 0 if n in early_set2 else 1, int(n))):
+                # Fallback: any legal connected step inside act_early_target (excluding Act 1 sockets)
+                for nb in sorted(
+                    frontier_dist, key=lambda n: (frontier_dist[n], 0 if n in act_early_target else 1, int(n))
+                ):
                     if frontier_dist[nb] == 1 and nb not in cur_alloc:
                         if not allow_sockets and tg.eff_nodes.get(nb, {}).get("isJewelSocket"):
                             continue
@@ -2849,7 +3097,7 @@ def optimize_campaign_acts_1_to_6(
 
     # Verify Act 6 -> Early node removals <= 8 on BOTH Set II and complete allocation!
     rep_a6_e_nodes = M.measure_stage_respec(act_trees[6], early_complete)
-    rep_a6_e_s2 = M.measure_stage_respec(act_trees[6], early_set2)
+    rep_a6_e_s2 = M.measure_stage_respec(act_trees[6], early_set2_full)
     assert rep_a6_e_nodes.respec_points <= 10 and rep_a6_e_s2.respec_points <= 10, (
         f"Campaign Act 6 -> Early node respec exceeded 10: complete={rep_a6_e_nodes.respec_points}, set2={rep_a6_e_s2.respec_points}"
     )

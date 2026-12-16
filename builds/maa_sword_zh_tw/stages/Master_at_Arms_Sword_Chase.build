@@ -1,7 +1,7 @@
 {
   "name": "萬兵之主雙手劍 頂配",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
-  "link": "https://poe.ninja/poe2/pob/2e398",
+  "link": "https://poe.ninja/poe2/pob/2e3e0",
   "description": "<green>{清怪：}武器組 I 按住旋風斬＋風切突刺（單鍵清圖）。\n<orange>{打王：}旋風斬疊 8 連擊 → 煉獄戰吼 → 沙暴斬（榮耀）→ 滅世天切終局頂配。\n\n<rgb(110, 195, 255)>{套裝 I：}風切突刺\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、煉獄戰吼、沙暴衝擊\n<rgb(110, 195, 255)>{兩套皆開：}旋風斬、鮮血之捷、狂戰",
   "ascendancy": "Duelist1",
   "passives": [
@@ -131,8 +131,8 @@
         1,
         100
       ],
-      "unique_name": "Megalomaniac",
-      "additional_text": "<green>{珠寶：}妄想症（鑽石）\n配置「深度恍惚」\n配置「強健之心」\n配置「先祖恩澤」"
+      "unique_name": "Heart of the Well",
+      "additional_text": "<green>{珠寶：}源泉之心（鑽石）\n獲得 13% 傷害的額外火焰傷害\n13% 偷取效果立即生效\n暴擊傷害加成提高 10%\n攻擊速度提高 2%"
     },
     {
       "id": "projectiles21_",
@@ -219,6 +219,15 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
+      "id": "movement_speed11",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1,
+      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
+    },
+    {
       "id": "area_of_effect1",
       "level_interval": [
         1,
@@ -232,9 +241,7 @@
       "level_interval": [
         1,
         100
-      ],
-      "weapon_set": 1,
-      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
+      ]
     },
     {
       "id": "melee23_",
@@ -279,8 +286,8 @@
         1,
         100
       ],
-      "unique_name": "Prism of Belief",
-      "additional_text": "<green>{珠寶：}信仰棱鏡（鑽石）\n滅世天切技能等級 +3"
+      "unique_name": "Against the Darkness",
+      "additional_text": "<green>{珠寶：}力抗黑暗（時光遺落鑽石）\n半徑內核心天賦額外賦予：獲得 3% 傷害的額外火焰傷害\n半徑內核心天賦額外賦予：獲得 3% 傷害的額外混沌傷害"
     },
     {
       "id": "slams4",
@@ -479,7 +486,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "area_attacks26",
@@ -519,20 +526,12 @@
       ]
     },
     {
-      "id": "monkchakra18",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<rgb(110, 195, 255)>{珠寶跨距配置：}透過虛空之中或受控蛻變珠寶半徑直接配置，無需與天賦樹相連。"
-    },
-    {
       "id": "strength79",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "strength89",
@@ -540,7 +539,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "slow_attacks3",
@@ -576,7 +575,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "warcries19_",
@@ -591,7 +590,7 @@
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "melee10",
@@ -652,7 +651,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "criticals72",
@@ -667,8 +666,8 @@
         1,
         100
       ],
-      "unique_name": "From Nothing",
-      "additional_text": "<green>{珠寶：}虛空之中（鑽石）\n「青春永駐」半徑內的天賦無需連結天賦樹即可配置"
+      "unique_name": "Prism of Belief",
+      "additional_text": "<green>{珠寶：}信仰棱鏡（鑽石）\n滅世天切技能等級 +3"
     },
     {
       "id": "armour_break37",
@@ -1243,7 +1242,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{【套裝 II】}<orange>{打王賦能：}冷卻好即施放，穩定賦能滅世天切並提供額外火焰傷害。",
+      "additional_text": "<orange>{【套裝 II】}<orange>{打王賦能：}冷卻好即施放，穩定賦能滅世天切並提供額外火焰傷害，串「狂怒戰吼」額外補充盛怒。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
@@ -1254,6 +1253,13 @@
         },
         {
           "id": "Metadata/Items/Gem/SupportGemTireless",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gem/SupportGemRagingCry",
           "level_interval": [
             1,
             100
@@ -1291,7 +1297,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemVoranasSiege",
+          "id": "Metadata/Items/Gem/SupportGemRigwaldsFerocity",
           "level_interval": [
             1,
             100
@@ -1366,7 +1372,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{頂配：}稀有雙手巨劍（宏偉巨劍）｜符文：費努姆斯的苦痛符文、完美鍛鐵符文\n基底詞綴：此武器近戰打擊範圍提高 25%\n物理傷害提高 166%；附加 39 至 65 點物理傷害；物理傷害提高 73%；+170 命中值；所有近戰技能等級 +5；+16 最大盛怒上限；暴擊率提高 54%"
+      "additional_text": "<orange>{頂配：}稀有雙手巨劍（宏偉巨劍）｜符文：薩卡瓦爾的天空符文、完美鍛鐵符文\n基底詞綴：此武器近戰打擊範圍提高 25%\n物理傷害提高 166%；附加 39 至 65 點物理傷害；物理傷害提高 73%；+170 命中值；所有近戰技能等級 +5；+16 最大盛怒上限；暴擊率提高 54%"
     },
     {
       "inventory_id": "Helm1",
@@ -1418,7 +1424,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{頂配：}悉妮蔻拉之眼（恆星項鍊）｜符文：無\n基底詞綴：+6 點全部能力值\n+900 命中值；+900 閃避值；不會被致盲；絕對暴擊\n塗油：迷眼飛沙",
+      "additional_text": "<orange>{頂配：}悉妮蔻拉之眼（恆星項鍊）｜符文：無\n基底詞綴：+6 點全部能力值\n+900 命中值；+900 閃避值；不會被致盲；絕對暴擊\n塗油：生命脈輪",
       "unique_name": "Hinekora's Sight"
     },
     {

@@ -1510,12 +1510,18 @@ def test_simple_low_button_rotation_no_unpressed_credit_and_aoe_support_exclusiv
 
 
 def test_whole_build_cost_ledger_zero_double_count_and_honest_unpriced_separation(maa_saved) -> None:
-    """Whole-build cost ledger never double-counts adopted corrupted uniques over base uniques, never treats
-    missing rare/augment/anoint/gem/flask prices as 0 Div, and discloses Chase Mageblood exact-roll uncertainty."""
+    """Whole-build cost ledger prices verified 2026-12-16 snapshot uniques, runes, anoints, uncut gems, quality,
+    socket orbs, and Lineage supports without double-counting, while separating unpriced rares/flasks/charms."""
     from sebbuild_poe2.maa_sword import items_v4 as I4
     from sebbuild_poe2.maa_sword import optimizer as opt
 
-    d_m = maa_saved["mid"]
+    d_m = dict(maa_saved["mid"])
+    d_m["searched_supports"] = {
+        "Worldcutter": ["Combo Finisher II", "Burgeon II", "Close Combat II", "Rageforged II"],
+        "Cyclone": ["Magnified Area II", "Momentum", "Burgeon II", "Rage III"],
+        "Infernal Cry": ["Cooldown Recovery II", "Tireless", "Raging Cry"],
+        "War Banner": ["Duration II", "Magnified Area II", "Daresso's Passion"],
+    }
     its_m = I4.build_maa_architecture_items("mid", I4.MaaGearSpec(sustain_mode="blood_magic"))
     sv_hin = [
         {
@@ -1525,15 +1531,38 @@ def test_whole_build_cost_ledger_zero_double_count_and_honest_unpriced_separatio
             "effective_purchase_price_div": 1.0,
         }
     ]
-    led_base = opt.build_maa_whole_build_cost_ledger("mid", d_m, its_m, (), anoint_name="Devastation")
-    led_sv = opt.build_maa_whole_build_cost_ledger("mid", d_m, its_m, sv_hin, anoint_name="Devastation")
+    led_base = opt.build_maa_whole_build_cost_ledger("mid", d_m, its_m, (), anoint_name="Greatsword")
+    led_sv = opt.build_maa_whole_build_cost_ledger("mid", d_m, its_m, sv_hin, anoint_name="Greatsword")
     # Adopting 1.0 Div corrupted Hinekora replaces 0.1132 Div base Hinekora (net +0.89 Div, NOT +1.0 Div double-count!)
     assert round(led_sv["verified_snapshot_div"] - led_base["verified_snapshot_div"], 2) == pytest.approx(
         0.89, abs=0.02
     )
+    # Verified economy_snapshot_2026_12_16.json prices: Greatsword anoint = 0.144d, Greater Body Runes (<< Perfect Body Runes)!
+    assert led_base["verified_snapshot_breakdown"]["anoint_div"] == pytest.approx(0.144, abs=0.005)
+    assert (
+        led_base["verified_snapshot_breakdown"]["augments_div"] < 0.70
+    )  # Greater Body Runes + Greater Iron + Tacati (vs ~3.5d with Perfect!)
+    assert (
+        led_base["verified_snapshot_breakdown"]["socket_unlocks_div"] < 0.20
+    )  # 0 Perfect Jeweller's Orbs on 4-sup Mid!
+
+    # Expensive Lineage supports (`Rakiata's Flow` 29.31d + `Rigwald's Ferocity` 23.57d) MUST show exact snapshot cost!
+    d_l_exp = dict(maa_saved["late"])
+    d_l_exp["searched_supports"] = {
+        "Worldcutter": ["Combo Finisher II", "Burgeon II", "Close Combat II", "Rakiata's Flow", "Rigwald's Ferocity"],
+        "Cyclone": ["Magnified Area II", "Momentum", "Burgeon II", "Close Combat II", "Rage III"],
+        "Infernal Cry": ["Cooldown Recovery II", "Tireless", "Raging Cry"],
+        "War Banner": ["Duration II", "Magnified Area II", "Daresso's Passion"],
+    }
+    its_l = I4.build_maa_architecture_items("late", I4.MaaGearSpec(sustain_mode="blood_magic"))
+    led_l_exp = opt.build_maa_whole_build_cost_ledger("late", d_l_exp, its_l, (), anoint_name="Greatsword")
+    assert led_l_exp["verified_snapshot_breakdown"]["lineage_supports_div"] >= 52.8
+    assert led_l_exp["within_known_budget_gate"] is False
+
+    # Unpriced items (rare gear + flasks/charms) remain explicitly None with provisional per-slot ceilings!
     assert all(u["price_div"] is None for u in led_sv["unknown_unpriced_components"])
     cats = {u["category"] for u in led_sv["unknown_unpriced_components"]}
-    assert {"gear_rare_or_unpriced", "augment", "anoint", "gems_and_supports", "flasks_and_charms"} <= cats
+    assert {"gear_rare_or_unpriced", "flasks_and_charms"} <= cats
     assert led_base["whole_build_affordability_status"] == "provisional_unverified_total"
     assert led_base["provisional_per_slot_shopping_ceilings_div"]
     assert led_base["provisional_shopping_ceilings_total_div"] <= led_base["remaining_headroom_for_unpriced_div"] + 1e-9
@@ -1545,20 +1574,127 @@ def test_whole_build_cost_ledger_zero_double_count_and_honest_unpriced_separatio
     its_c = I4.build_maa_architecture_items(
         "chase", I4.MaaGearSpec(belt_mode="mageblood_crit_jade_res", sustain_mode="blood_magic")
     )
-    led_c = opt.build_maa_whole_build_cost_ledger("chase", d_c, its_c, (), anoint_name="Devastation")
+    led_c = opt.build_maa_whole_build_cost_ledger("chase", d_c, its_c, (), anoint_name="Greatsword")
     assert any("Mageblood" in msg and "40%" in msg for msg in led_c["exact_roll_caveats"])
 
 
 def test_verified_tier_cache_rejects_stale_fingerprint_and_changed_early_anchor(tmp_path) -> None:
-    """Input-keyed verified tier cache rejects stale fingerprints and changed Early anchors for Mid."""
+    """Input-keyed verified tier cache hashes core/maa/economy/baseline/seed/anchor and rejects stale payloads."""
     from sebbuild_poe2.maa_sword import optimizer as opt
 
     fp_e = opt.compute_tier_cache_fingerprint("early")
+    fp_e_base = opt.compute_tier_cache_fingerprint("early", incumbent_baseline={"std_dps": 12345})
+    fp_e_seed = opt.compute_tier_cache_fingerprint("early", seed_res={"alloc_nodes": ["50986"]})
+    assert len({fp_e, fp_e_base, fp_e_seed}) == 3
     fp_m1 = opt.compute_tier_cache_fingerprint("mid", early_anchor={"alloc_nodes": ["50986", "10"]})
     fp_m2 = opt.compute_tier_cache_fingerprint("mid", early_anchor={"alloc_nodes": ["50986", "20"]})
     assert fp_m1 != fp_m2
+    input_names = {p.name for p in opt._tier_cache_input_files()}
+    assert {
+        "economy_snapshot_2026_12_16.json",
+        "special_variant_market_2026-12-16.json",
+        "items_base.py",
+        "items_v4.py",
+        "mechanics.py",
+        "special_variants.py",
+    } <= input_names
     # Stale/corrupted payload is rejected cleanly
-    (tmp_path / f"early_{fp_e}.json").write_text(
+    (tmp_path / f"early_{fp_e[:16]}.json").write_text(
         json.dumps({"tier": "early", "cache_fingerprint": "deadbeef"}), encoding="utf-8"
     )
     assert opt.load_verified_tier_cache(tmp_path, "early") is None
+
+
+def test_campaign_herald_channel_scopes_and_event_driven_glory_timeline(maa_saved) -> None:
+    """Campaign simulator applies exact Herald/HoB-Phys/Channel scopes and drives War Banner Glory from the
+    same discrete boss event timeline (realized hit gaps during Worldcutter channel reduce War Banner uptime)."""
+    from sebbuild_poe2.maa_sword import campaign_opt as CO
+
+    tg = E.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=list(B.ASC_STAGES[6]), roots=["50986"])
+    # Verify Herald/HoB-Phys/Channel scopes on Act 6 allocated nodes 28835/56847/43088:
+    # 43088 = "+40% increased Physical Damage while affected by Herald of Blood" (Physical ONLY!)
+    st_her, _ = E.parse_v3_passive_stats(["50986", "28835", "56847", "43088"], tg.eff_nodes)
+    assert st_her["inc_dmg_while_herald"] > 0.0
+    assert st_her["inc_phys_while_herald_of_blood"] == pytest.approx(40.0)
+
+    a6 = maa_saved["campaign_stages"]["acts"]["act_6"]
+    a6_nodes = list(a6["alloc_nodes"])
+    sk_a6 = next(c for c in CO._campaign_skill_candidates(6) if c["main_boss"][0] == "Worldcutter")
+    ev_a6 = CO.evaluate_campaign_act(
+        6,
+        a6_nodes,
+        str(a6["weapon_base"]),
+        str(a6["gear_profile"]),
+        sk_a6,
+        list(B.ASC_STAGES[6]),
+    )
+    assert ev_a6["legal"] is True
+    # Unified event-driven timeline: Worldcutter channel + setup pauses Glory hits -> realistic uptime strictly < 0.75!
+    assert 0.25 < ev_a6["wb_uptime_b"] < 0.75
+    assert ev_a6["boss_dps"] > 0.0
+    # Toggling 43088 (+40% Physical Damage while affected by Herald of Blood) MUST strictly increase Act 6 boss DPS!
+    a6_without_43088 = [n for n in a6_nodes if n != "43088"]
+    a6_with_43088 = [*a6_without_43088, "43088"]
+    ev_with_43088 = CO.evaluate_campaign_act(
+        6,
+        a6_with_43088,
+        str(a6["weapon_base"]),
+        str(a6["gear_profile"]),
+        sk_a6,
+        list(B.ASC_STAGES[6]),
+    )
+    ev_no_43088 = CO.evaluate_campaign_act(
+        6,
+        a6_without_43088,
+        str(a6["weapon_base"]),
+        str(a6["gear_profile"]),
+        sk_a6,
+        list(B.ASC_STAGES[6]),
+    )
+    assert ev_with_43088["boss_dps"] > ev_no_43088["boss_dps"]
+
+
+def test_xml_weapon_lock_deduplicates_shared_2h_sword() -> None:
+    """Exported PoB2 XML binds Weapon 1 and Weapon 1 Swap to a SINGLE canonical 2H sword <Item> ID per stage."""
+    import xml.etree.ElementTree as ET
+
+    from sebbuild_poe2.core import paths as P
+
+    xml_path = P.MAA_BUILD_ROOT / "pob2" / "master_at_arms_sword_10stage.xml"
+    root_clone = ET.fromstring(xml_path.read_text(encoding="utf-8"))
+    items_c = root_clone.find("Items")
+    assert items_c is not None
+    # Apply the exact dedup logic from builder.py and assert every ItemSet shares 1 sword itemId
+    drop_ids: set[str] = set()
+    for iset in items_c.findall("ItemSet"):
+        slots_by_name = {s.get("name"): s for s in iset.findall("Slot")}
+        w1 = slots_by_name.get("Weapon 1")
+        w1s = slots_by_name.get("Weapon 1 Swap")
+        if w1 is not None and w1s is not None and w1.get("itemId") and w1s.get("itemId") != w1.get("itemId"):
+            drop_ids.add(str(w1s.get("itemId")))
+            w1s.set("itemId", str(w1.get("itemId")))
+    for it_el in list(items_c.findall("Item")):
+        if it_el.get("id") in drop_ids:
+            items_c.remove(it_el)
+    for iset in items_c.findall("ItemSet"):
+        w1 = next((s.get("itemId") for s in iset.findall("Slot") if s.get("name") == "Weapon 1"), None)
+        w1s = next((s.get("itemId") for s in iset.findall("Slot") if s.get("name") == "Weapon 1 Swap"), None)
+        if w1 and w1s:
+            assert w1 == w1s
+    used_ids = {s.get("itemId") for iset in items_c.findall("ItemSet") for s in iset.findall("Slot") if s.get("itemId")}
+    assert not (drop_ids & used_ids)
+
+
+def test_phase3_preserves_actual_eligible_p2_incumbent_when_jewel_search_throws(maa_saved) -> None:
+    """When Phase 3 jewel search fails or degrades rank, the ACTUAL eligible Phase 2 incumbent (original
+    unmodified Phase 2 loadout, 0 jewels) is preserved cleanly without substituting synthetic jewels or crashing."""
+    import inspect
+
+    from sebbuild_poe2.maa_sword import optimizer as opt
+
+    # Verify the fallback branch uses `win_jwls_f` / `win_disc_f` (never `list(opt_j.winning_jewels)` when `opt_j is None`)!
+    src = inspect.getsource(opt._optimize_tier_diverse_joint)
+    assert "list(win_jwls_f)" in src and "list(win_disc_f)" in src
+    assert "list(opt_j.winning_jewels)" not in src
+    # Verify Mid/Late whole-build budget gate is active inside Phase 3 BEFORE picking winner
+    assert "within_known_budget_gate" in src

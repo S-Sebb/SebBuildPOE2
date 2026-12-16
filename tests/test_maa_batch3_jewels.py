@@ -1228,7 +1228,7 @@ def test_rare_jewel_roll_quality_tight_tolerance_blocks_cap_evasion(maa_ctx):
 def test_builder_main_preserves_saved_explicit_amulet_anoint(maa_ctx, tmp_path, monkeypatch):
     """builder.main() forwards saved explicit amulet_anoint (including '' on Early and non-default anoints on Mid/Late/Chase)."""
     saved_results: dict[str, dict] = {}
-    anoint_by_tier = {"early": "", "mid": "Chakra of Life", "late": "Combat Prowess", "chase": "Combat Prowess"}
+    anoint_by_tier = {"early": "", "mid": "Chakra of Life", "late": "Combat Prowess", "chase": "Chakra of Life"}
     for tier in ("early", "mid", "late", "chase"):
         t = maa_ctx["tiers"][tier]
         d = t["data"]
@@ -1290,7 +1290,7 @@ def test_builder_main_preserves_saved_explicit_amulet_anoint(maa_ctx, tmp_path, 
     expected_zh = {
         "Master_at_Arms_Sword_Mid_Endgame.build": "塗油：生命脈輪",
         "Master_at_Arms_Sword_Late_Endgame.build": "塗油：精準果斷",
-        "Master_at_Arms_Sword_Chase.build": "塗油：精準果斷",
+        "Master_at_Arms_Sword_Chase.build": "塗油：生命脈輪",
     }
     for fname, exp_tag in expected_zh.items():
         st_doc = json.loads((out_stages / fname).read_text(encoding="utf-8"))
@@ -1299,8 +1299,8 @@ def test_builder_main_preserves_saved_explicit_amulet_anoint(maa_ctx, tmp_path, 
         assert "灼熱打擊" not in am_s["additional_text"], f"{fname} reverted to Burning Strikes!"
 
     pob_xml = (out_pob / "master_at_arms_sword_10stage.xml").read_text(encoding="utf-8")
-    assert pob_xml.count("Allocates Chakra of Life") == 1
-    assert pob_xml.count("Allocates Combat Prowess") == 2
+    assert pob_xml.count("Allocates Chakra of Life") == 2
+    assert pob_xml.count("Allocates Combat Prowess") == 1
     assert "Allocates Burning Strikes" not in pob_xml
 
 
