@@ -734,3 +734,122 @@ def test_campaign_and_endgame_herald_and_apocalypse_gating():
     assert r_e_none and r_e_none_h and r_e_ash and r_e_ash_h
     assert r_e_none_h["offense"]["sustained_boss_dps"] == r_e_none["offense"]["sustained_boss_dps"]
     assert r_e_ash_h["offense"]["sustained_boss_dps"] > r_e_ash["offense"]["sustained_boss_dps"]
+
+
+def test_concentrated_area_embitter_and_ladder_support_benchmarks():
+    """Verify Priority-1 Concentrated Area (30% more area, 50% less AoE, 100% cost, exclusive with Vorana's Siege)
+    and Embitter (1.0.0 100% cost mult, redirects all non-Cold extra gains to Cold per CalcOffence.lua:4305-4309),
+    plus both exact Lv97/98 ladder benchmark support sets and round-robin anchor generation."""
+    # 1. Legality & exclusivity: Concentrated Area + Vorana's Siege share `Concentrated Area` family -> MUST reject!
+    with pytest.raises(ValueError):
+        v7sim.build_sa_support_profile(
+            ["Close Combat II", "Concentrated Area", "Vorana's Siege", "Elemental Armament II", "Efficiency II"],
+            tier="late",
+        )
+    # Embitter 1.0.0 cost multiplier is 100% (1.00x); Concentrated Area is 100% (1.00x)
+    p_emb = v7sim.build_sa_support_profile(
+        ["Crescendo II", "Close Combat II", "Concentrated Area", "Elemental Armament II", "Embitter"], tier="late"
+    )
+    p_ch = v7sim.build_sa_support_profile(
+        ["Crescendo II", "Close Combat II", "Concentrated Area", "Elemental Armament II", "Chaos Attunement"],
+        tier="late",
+    )
+    assert p_emb["conc_area"] is True and p_emb["embitter"] is True
+    assert p_emb["sup_mana_mult"] == pytest.approx(1.20 * 1.20 * 1.20, rel=1e-6)
+    assert p_ch["sup_mana_mult"] == pytest.approx(1.20 * 1.20 * 1.20 * 1.20, rel=1e-6)
+
+    # 2. Both exact ladder sets AND Vorana+Crescendo II appear in generated Late pool (no Anchor-1 truncation!)
+    gen_late = [frozenset(s) for _, s in v7sim.generate_legal_sa_support_profiles("late", max_profiles=64)]
+    assert frozenset(p_emb["supports"]) in gen_late
+    assert frozenset(p_ch["supports"]) in gen_late
+    assert (
+        frozenset(["Efficiency II", "Close Combat II", "Vorana's Siege", "Elemental Armament II", "Crescendo II"])
+        in gen_late
+    )
+
+    # 3. Measured effects on Late: Concentrated Area boosts Boss DPS (+30% vs +25% Vorana) and cuts AoE (`inc_aoe_pct < 0`);
+    #    Embitter redirects Whispers Extra Chaos + Thunder Extra Lightning to Cold -> boosts Boss DPS vs Cold-unboosted filler!
+    baseline = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    late_rec = baseline["late"]
+    nodes = late_rec.get("jewel_base_nodes", late_rec["nodes"])
+    jws = [v7sim.deserialize_jewel(j) for j in late_rec["jewel_loadout"]]
+    disc = late_rec.get("disconnected_nodes", ())
+    late_vcfg = v7sim.V7_VARIANTS.get(late_rec["variant"], v7sim.V7_VARIANTS["v8_ele_honed"])
+    late_ext = inv_b._extract_endgame_stage_kwargs(late_rec, "late", late_vcfg)
+    kw = {
+        "variant_key": late_rec["variant"],
+        "tier": "late",
+        "sup_key": opt.DEFAULT_SUP_BY_TIER["late"],
+        "detailed": True,
+        "enforce_pool_floor": False,
+        "jewel_loadout": jws,
+        "disconnected_nodes": disc,
+        "amulet_anoint": late_rec.get("amulet_anoint", "Celestial Concoction"),
+        "karui_lesson": late_rec.get("karui_lesson", "kaom"),
+        "asc_overrides": late_rec.get("asc_overrides"),
+        "amulet_mode": late_ext["amulet_mode"],
+        "use_solar_amulet": late_ext["use_solar_amulet"],
+        "weapon_base": late_ext["weapon_base"],
+        "weapon_style": late_ext["weapon_style"],
+        "extra_spirit_buff": late_ext["extra_spirit_buff"],
+        "gear_suffix_profile": late_ext["gear_suffix_profile"],
+        "rune_profile": late_ext["rune_profile"],
+        "herald_mode": late_ext["herald_mode"],
+        "use_wind_dancer": late_ext["use_wind_dancer"],
+        "use_ghost_dance": late_ext["use_ghost_dance"],
+        "clarity_tier": late_ext["clarity_tier"],
+        "precision_tier": late_ext["precision_tier"],
+        "use_her_decl": late_ext["use_her_decl"],
+        "use_cloak": late_ext["use_cloak"],
+        "utility_supports": late_ext["utility_supports"],
+    }
+    r_vor = v7sim.eval_v7_build(
+        nodes,
+        **kw,
+        sa_supports_override=[
+            "Efficiency II",
+            "Close Combat II",
+            "Vorana's Siege",
+            "Elemental Armament II",
+            "Overabundance II",
+        ],
+    )
+    r_conc = v7sim.eval_v7_build(
+        nodes,
+        **kw,
+        sa_supports_override=[
+            "Efficiency II",
+            "Close Combat II",
+            "Concentrated Area",
+            "Elemental Armament II",
+            "Overabundance II",
+        ],
+    )
+    r_emb = v7sim.eval_v7_build(
+        nodes,
+        **kw,
+        sa_supports_override=[
+            "Efficiency II",
+            "Close Combat II",
+            "Concentrated Area",
+            "Elemental Armament II",
+            "Embitter",
+        ],
+    )
+    r_noemb = v7sim.eval_v7_build(
+        nodes,
+        **kw,
+        sa_supports_override=[
+            "Efficiency II",
+            "Close Combat II",
+            "Concentrated Area",
+            "Elemental Armament II",
+            "Dark Torture",
+        ],
+    )
+    assert r_vor and r_conc and r_emb and r_noemb
+    assert r_conc["offense"]["sustained_boss_dps"] > r_vor["offense"]["sustained_boss_dps"]
+    assert r_conc["clearing"]["aoe_inc_pct"] < 0.0 < r_vor["clearing"]["aoe_inc_pct"]
+    assert r_conc["sustain"]["sa_cost"] == r_vor["sustain"]["sa_cost"]  # Both 100% cost mult
+    assert r_emb["sustain"]["sa_cost"] == r_noemb["sustain"]["sa_cost"]  # Embitter 100% cost mult in 1.0.0
+    assert r_emb["offense"]["sustained_boss_dps"] > r_noemb["offense"]["sustained_boss_dps"]

@@ -2471,7 +2471,7 @@ def _worker_refine_config_pack(task: dict) -> dict | None:
     )
     mb_opts = CANDIDATE_MAGEBLOOD_PRESETS if tier == "chase" else ("crit_res",)
     gen_sups = v7sim.generate_legal_sa_support_profiles(
-        tier, weapon_style=w_style, include_rakiata=(tier in ("late", "chase")), max_profiles=44
+        tier, weapon_style=w_style, include_rakiata=(tier in ("late", "chase")), max_profiles=64
     )
     # Keep current support choice in pool too
     cur_sup_tup = cfg.get("sa_supports_override")
@@ -4524,6 +4524,145 @@ def evaluate_stage_special_variants_evidence(
     }
 
 
+def evaluate_stage_ladder_support_benchmark(
+    tier: str,
+    winner_rec: dict,
+    *,
+    travel_map: dict[str, str] | None = None,
+) -> dict:
+    """Evaluate exact Lv97/98 ladder Shadow Assault support benchmarks & Concentrated Area/Embitter swaps on ``winner_rec``.
+
+    Evaluates exact winner suffixes AND best adapted suffix profile under full Boss+Clear mana/sustain simulation,
+    and explicitly records unsupported ``Winter's Bite`` / ``Mana Remnants`` ladder mechanics.
+    """
+    from sebbuild_poe2.invoker import builder as _inv_b
+
+    t = tier.strip().lower()
+    vk = str(winner_rec.get("variant") or ("v8_ele_early" if t == "early" else "v8_ele_honed"))
+    vcfg = v7sim.V7_VARIANTS.get(vk, v7sim.V7_VARIANTS["v8_ele_honed"])
+    kw = _inv_b._extract_endgame_stage_kwargs(winner_rec, t, vcfg)
+    nodes = sorted(winner_rec.get("jewel_base_nodes", winner_rec["nodes"]), key=int)
+    disc = sorted(winner_rec.get("disconnected_nodes", ()), key=int)
+    jws = [v7sim.deserialize_jewel(j) for j in (winner_rec.get("jewel_loadout") or ())]
+    sup_k = str(winner_rec.get("supports") or DEFAULT_SUP_BY_TIER[t])
+    eff_sup_k = sup_k if sup_k in v7sim.V7_SUPPORT_PROFILES else DEFAULT_SUP_BY_TIER[t]
+    base_kw = {
+        "variant_key": vk,
+        "tier": t,
+        "sup_key": eff_sup_k,
+        "detailed": True,
+        "lavianga_roll_pct": 75.0,
+        "enforce_pool_floor": False,
+        "travel_map": travel_map,
+        "jewel_loadout": jws,
+        "disconnected_nodes": disc,
+        "amulet_anoint": winner_rec.get("amulet_anoint"),
+        "karui_lesson": str(winner_rec.get("karui_lesson", "kaom")),
+        "asc_overrides": winner_rec.get("asc_overrides"),
+        "use_solar_amulet": kw["use_solar_amulet"],
+        "amulet_mode": kw["amulet_mode"],
+        "ee_support_profile": winner_rec.get("ee_support_profile"),
+        "ee_quality": int(winner_rec.get("ee_quality", 0)),
+        "weapon_base": kw["weapon_base"],
+        "weapon_style": kw["weapon_style"],
+        "extra_spirit_buff": kw["extra_spirit_buff"],
+        "gear_suffix_profile": kw["gear_suffix_profile"],
+        "rune_profile": kw["rune_profile"],
+        "mageblood_preset": kw["mageblood_preset"],
+        "special_variant": kw["special_variant"],
+        "special_variant_removed_affix_index": kw["special_variant_removed_affix_index"],
+        "herald_mode": kw["herald_mode"],
+        "use_wind_dancer": kw["use_wind_dancer"],
+        "use_ghost_dance": kw["use_ghost_dance"],
+        "clarity_tier": kw["clarity_tier"],
+        "precision_tier": kw["precision_tier"],
+        "use_her_decl": kw["use_her_decl"],
+        "use_cloak": kw["use_cloak"],
+        "utility_supports": kw["utility_supports"],
+        "sa_supports_override": kw["sa_supports_override"],
+    }
+    r0 = v7sim.eval_v7_build(nodes, **base_kw)
+    assert r0 is not None
+    bench_sets: list[tuple[str, list[str]]] = [
+        (
+            "ladder_embitter",
+            ["Crescendo II", "Close Combat II", "Concentrated Area", "Elemental Armament II", "Embitter"],
+        ),
+        (
+            "ladder_chaos_att",
+            ["Crescendo II", "Close Combat II", "Concentrated Area", "Elemental Armament II", "Chaos Attunement"],
+        ),
+        (
+            "eff2_conc_cresc2",
+            ["Efficiency II", "Close Combat II", "Concentrated Area", "Elemental Armament II", "Crescendo II"],
+        ),
+        (
+            "eff2_conc_over2",
+            ["Efficiency II", "Close Combat II", "Concentrated Area", "Elemental Armament II", "Overabundance II"],
+        ),
+        (
+            "eff2_conc_embitter",
+            ["Efficiency II", "Close Combat II", "Concentrated Area", "Elemental Armament II", "Embitter"],
+        ),
+    ]
+    if t == "chase":
+        bench_sets.append(
+            (
+                "eff2_conc_rigwald",
+                [
+                    "Efficiency II",
+                    "Close Combat II",
+                    "Concentrated Area",
+                    "Rigwald's Ferocity",
+                    "Elemental Armament II",
+                ],
+            )
+        )
+    rows: list[dict] = []
+    for name, sups in bench_sets:
+        r_ex = v7sim.eval_v7_build(nodes, **{**base_kw, "sa_supports_override": sups})
+        best_r, best_gp = r_ex, kw["gear_suffix_profile"]
+        for gp in ("balanced", "helm_crit", "helm_ruin", "mana_leech_ring", "mana_leech_gloves", "dual_leech_regen"):
+            rt = v7sim.eval_v7_build(nodes, **{**base_kw, "sa_supports_override": sups, "gear_suffix_profile": gp})
+            if rt is not None and (
+                best_r is None
+                or (passes_hard_acceptance(rt, t), float(rt["score"]))
+                > (passes_hard_acceptance(best_r, t), float(best_r["score"]))
+            ):
+                best_r, best_gp = rt, gp
+        if best_r is None:
+            rows.append({"name": name, "supports": sups, "valid": False})
+            continue
+        rows.append(
+            {
+                "name": name,
+                "supports": sups,
+                "valid": True,
+                "exact_suffix_ok": bool(r_ex is not None and passes_hard_acceptance(r_ex, t)),
+                "exact_suffix_oom": int(r_ex["sustain"]["oom_events"]) if r_ex is not None else None,
+                "adapted_suffix": best_gp,
+                "passes_hard_acceptance": passes_hard_acceptance(best_r, t),
+                "score": round(float(best_r["score"]), 3),
+                "score_delta": round(float(best_r["score"]) - float(r0["score"]), 3),
+                "boss_dps": int(best_r["offense"]["sustained_boss_dps"]),
+                "clear_dps": int(best_r["clearing"]["clear_dps"]),
+                "pool": int(best_r["defenses"]["pool"]),
+                "sa_cost": float(best_r["sustain"]["sa_cost"]),
+                "oom_events": int(best_r["sustain"]["oom_events"]),
+                "sustain_ok": bool(best_r["sustain"]["sustain_ok"]),
+            }
+        )
+    return {
+        "winner_supports": list(r0.get("supports_list") or ()),
+        "winner_score": round(float(r0["score"]), 3),
+        "candidates": rows,
+        "unsupported_ladder_mechanics": [
+            "Winter's Bite / Legacy of Winter's Bite (Winters_Bite.txt: Drop disabled base Glass Shank + Aldur's Legacy Forge recipe): local_always_freeze_on_opening_strike, Hits with this Weapon Impale Frozen Enemies 5 times, and Cold-as-Physical Impale magnitude extraction are NOT modeled in invoker/sim.py (nor captured by raw PoB2 TotalDPS).",
+            "Mana Remnants + Abundant/Harmonic Remnants + Recover 2% Mana on Kill jewels used by ladder builds to bypass Efficiency II on mapping are NOT modeled as single-target Pinnacle boss sustain.",
+        ],
+    }
+
+
 def optimize_full_v10_pack(
     *,
     max_workers: int | None = None,
@@ -5267,6 +5406,7 @@ def optimize_full_v10_pack(
                 pa_all_rej[fr] = pa_all_rej.get(fr, 0) + 1
 
         sv_evidence = evaluate_stage_special_variants_evidence(tk, merged_rec, travel_map=final_tmaps[st_i])
+        ladder_bench = evaluate_stage_ladder_support_benchmark(tk, merged_rec, travel_map=final_tmaps[st_i])
 
         search_evidence[tk] = {
             "phase_a_stats": {**pa_summary_by_tier[tk], "rejection_reasons": pa_all_rej},
@@ -5279,11 +5419,12 @@ def optimize_full_v10_pack(
             "alternatives_scored": alts_compact[:16],
             "utility_usage_audit": winners[tk].get("utility_evidence"),
             "special_variants": sv_evidence,
+            "ladder_support_benchmark": ladder_bench,
             "limitations": (
-                "Bounded deterministic coordinate + local branch-swap search (max 44 generated SA support combos per style, "
-                "9 endgame dagger bases, 7 suffix/leech/regen profiles, 6 rune profiles, 17 anoints, 9 jewel families); "
-                "special-currency & Vaal unique variants integrated via core.special_variants using committed 2026-12-16 "
-                "market snapshot only (0 live price queries; unmodeled mechanics isolated in unsupported_mechanics_not_ranked)."
+                "Bounded deterministic coordinate + local branch-swap search (max 64 round-robin generated SA support combos per style "
+                "incl. Concentrated Area & Embitter, 9 endgame dagger bases, 7 suffix/leech/regen profiles, 6 rune profiles, 17 anoints, "
+                "9 jewel families); special-currency & Vaal unique variants integrated via core.special_variants using committed 2026-12-16 "
+                "market snapshot only (0 live price queries; unmodeled mechanics & Winter's Bite Impale/Mana Remnants isolated separately)."
             ),
         }
 

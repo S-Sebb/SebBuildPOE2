@@ -1344,6 +1344,18 @@ SA_SUPPORT_CATALOG: dict[str, dict] = {
         "flag": "dark_torture",
         "tiers": ("early", "mid", "late", "chase"),
     },
+    "Concentrated Area": {
+        "cost_mult": 1.00,
+        "more_cost": 1.00,
+        "flag": "conc_area",
+        "tiers": ("early", "mid", "late", "chase"),
+    },
+    "Embitter": {
+        "cost_mult": 1.00,
+        "more_cost": 1.00,
+        "flag": "embitter",
+        "tiers": ("early", "mid", "late", "chase"),
+    },
     "Vorana's Siege": {"cost_mult": 1.00, "more_cost": 1.00, "flag": "vorana", "tiers": ("late", "chase")},
     "Rakiata's Flow": {"cost_mult": 1.20, "more_cost": 1.00, "flag": "rakiata", "tiers": ("late", "chase")},
     "Tul's Stillness": {"cost_mult": 1.20, "more_cost": 1.00, "flag": "tul_stillness", "tiers": ("late", "chase")},
@@ -1390,6 +1402,8 @@ def build_sa_support_profile(
         "eff2": False,
         "eff1": False,
         "cc2": False,
+        "conc_area": False,
+        "embitter": False,
         "vorana": False,
         "ea2": False,
         "ele_confluence": False,
@@ -1462,12 +1476,14 @@ def generate_legal_sa_support_profiles(
     t = tier.strip().lower()
     if t not in ("early", "mid", "late", "chase"):
         raise ValueError(f"Unknown tier {tier!r}")
-    # Core high-impact legal pool per tier & weapon style
+    # Core high-impact legal pool per tier & weapon style (includes Priority-1 Concentrated Area & Embitter!)
     if weapon_style == "phys":
         base_pool = [
             "Close Combat II",
+            "Concentrated Area",
             "Overabundance II",
             "Elemental Armament II",
+            "Embitter",
             "Heavy Swing",
             "Crescendo II",
             "Rapid Attacks II",
@@ -1482,8 +1498,10 @@ def generate_legal_sa_support_profiles(
     else:
         base_pool = [
             "Close Combat II",
+            "Concentrated Area",
             "Overabundance II",
             "Elemental Armament II",
+            "Embitter",
             "Elemental Focus",
             "Elemental Confluence",
             "Crescendo II",
@@ -1508,7 +1526,8 @@ def generate_legal_sa_support_profiles(
     legal_pool = [s for s in dict.fromkeys(base_pool) if t in SA_SUPPORT_CATALOG[s]["tiers"]]
 
     # Mandatory core anchors to keep combinatorial search tight yet genuinely diverse:
-    # Always test with & without Overabundance II, with & without Efficiency I/II, with & without Rakiata/Vorana/Rigwald!
+    # Always test with & without Overabundance II, with & without Concentrated Area / Vorana / Embitter,
+    # with & without Efficiency I/II, with & without Rakiata/Rigwald, plus exact ladder benchmark combos!
     out: list[tuple[str, tuple[str, ...]]] = []
     seen: set[frozenset[str]] = set()
 
@@ -1524,50 +1543,98 @@ def generate_legal_sa_support_profiles(
         slug = "gen_" + "_".join(s.lower().replace("'", "").replace(" ", "")[:6] for s in sorted(sups))
         out.append((slug, tuple(sups)))
 
-    # 1. Seed all existing tier-legal V7_SUPPORT_PROFILES first so incumbents are always included
+    # 1. Seed all existing tier-legal V7_SUPPORT_PROFILES + high-signal Concentrated Area / Embitter / ladder benchmark sets first
     for pspec in V7_SUPPORT_PROFILES.values():
         if t in pspec["tiers"] and len(pspec["supports"]) == 5:
             if weapon_style == "triple_ele" and pspec.get("cold_att"):
                 continue
             _try_add(pspec["supports"])
 
-    # 2. Structured legal 5-combinations covering all damage, crit, speed, shade, Rakiata, and Efficiency I/II/none variants
+    for explicit_set in (
+        ("Crescendo II", "Close Combat II", "Concentrated Area", "Elemental Armament II", "Embitter"),
+        ("Crescendo II", "Close Combat II", "Concentrated Area", "Elemental Armament II", "Chaos Attunement"),
+        ("Efficiency II", "Close Combat II", "Vorana's Siege", "Elemental Armament II", "Crescendo II"),
+        ("Efficiency II", "Close Combat II", "Concentrated Area", "Elemental Armament II", "Crescendo II"),
+        ("Efficiency II", "Close Combat II", "Concentrated Area", "Elemental Armament II", "Overabundance II"),
+        ("Efficiency II", "Close Combat II", "Concentrated Area", "Elemental Armament II", "Embitter"),
+        ("Efficiency II", "Close Combat II", "Concentrated Area", "Overabundance II", "Crescendo II"),
+        ("Efficiency II", "Close Combat II", "Concentrated Area", "Rigwald's Ferocity", "Elemental Armament II"),
+        ("Efficiency II", "Close Combat II", "Concentrated Area", "Rigwald's Ferocity", "Overabundance II"),
+        ("Efficiency II", "Close Combat II", "Concentrated Area", "Rigwald's Ferocity", "Crescendo II"),
+        ("Efficiency II", "Close Combat II", "Concentrated Area", "Rigwald's Ferocity", "Embitter"),
+        ("Efficiency II", "Close Combat II", "Vorana's Siege", "Rigwald's Ferocity", "Crescendo II"),
+        ("Efficiency II", "Close Combat II", "Vorana's Siege", "Rigwald's Ferocity", "Embitter"),
+        ("Efficiency II", "Close Combat II", "Vorana's Siege", "Elemental Armament II", "Embitter"),
+        ("Close Combat II", "Concentrated Area", "Overabundance II", "Elemental Armament II", "Embitter"),
+        ("Close Combat II", "Concentrated Area", "Overabundance II", "Elemental Armament II", "Elemental Focus"),
+        ("Close Combat II", "Concentrated Area", "Overabundance II", "Elemental Armament II", "Crescendo II"),
+        ("Close Combat II", "Concentrated Area", "Overabundance II", "Elemental Armament II", "Supercritical"),
+        ("Close Combat II", "Concentrated Area", "Overabundance II", "Elemental Armament II", "Chaos Attunement"),
+        ("Close Combat II", "Concentrated Area", "Overabundance II", "Embitter", "Rakiata's Flow"),
+        ("Close Combat II", "Concentrated Area", "Overabundance II", "Elemental Armament II", "Rakiata's Flow"),
+        ("Close Combat II", "Concentrated Area", "Overabundance II", "Rigwald's Ferocity", "Embitter"),
+        ("Close Combat II", "Concentrated Area", "Overabundance II", "Rigwald's Ferocity", "Elemental Armament II"),
+        ("Close Combat II", "Concentrated Area", "Rigwald's Ferocity", "Elemental Armament II", "Embitter"),
+    ):
+        _try_add(explicit_set)
+
+    # 2. Round-robin across ALL tier anchors so no single anchor can starve downstream anchors when capped at `max_profiles`!
     anchors_by_tier = {
         "early": [
+            ("Close Combat II", "Concentrated Area", "Overabundance II"),
+            ("Close Combat II", "Concentrated Area", "Elemental Armament II"),
             ("Close Combat II", "Overabundance II"),
             ("Close Combat II", "Elemental Armament II"),
             ("Overabundance II", "Elemental Armament II"),
         ],
         "mid": [
+            ("Close Combat II", "Concentrated Area", "Overabundance II"),
+            ("Close Combat II", "Concentrated Area", "Elemental Armament II"),
             ("Close Combat II", "Overabundance II"),
             ("Close Combat II", "Elemental Armament II"),
             ("Overabundance II", "Elemental Armament II"),
         ],
         "late": [
-            ("Close Combat II", "Vorana's Siege", "Overabundance II"),
             ("Close Combat II", "Vorana's Siege", "Elemental Armament II"),
+            ("Close Combat II", "Vorana's Siege", "Overabundance II"),
+            ("Close Combat II", "Concentrated Area", "Elemental Armament II"),
+            ("Close Combat II", "Concentrated Area", "Overabundance II"),
             ("Close Combat II", "Vorana's Siege", "Rakiata's Flow"),
+            ("Close Combat II", "Concentrated Area", "Rakiata's Flow"),
             ("Close Combat II", "Overabundance II", "Rakiata's Flow"),
             ("Close Combat II", "Elemental Armament II", "Rakiata's Flow"),
         ],
         "chase": [
-            ("Close Combat II", "Vorana's Siege", "Overabundance II"),
             ("Close Combat II", "Vorana's Siege", "Rigwald's Ferocity"),
+            ("Close Combat II", "Concentrated Area", "Rigwald's Ferocity"),
+            ("Close Combat II", "Vorana's Siege", "Overabundance II"),
+            ("Close Combat II", "Concentrated Area", "Overabundance II"),
             ("Close Combat II", "Vorana's Siege", "Rakiata's Flow"),
+            ("Close Combat II", "Concentrated Area", "Rakiata's Flow"),
             ("Close Combat II", "Overabundance II", "Rigwald's Ferocity"),
             ("Close Combat II", "Overabundance II", "Rakiata's Flow"),
             ("Close Combat II", "Rigwald's Ferocity", "Rakiata's Flow"),
         ],
     }
+    anchor_iters = []
     for anchor in anchors_by_tier[t]:
         if any(a not in legal_pool for a in anchor):
             continue
         rem_k = 5 - len(anchor)
         rest = [s for s in legal_pool if s not in anchor]
-        for tail in itertools.combinations(rest, rem_k):
+        anchor_iters.append((anchor, iter(itertools.combinations(rest, rem_k))))
+    while anchor_iters and len(out) < max_profiles:
+        next_iters = []
+        for anchor, it_c in anchor_iters:
+            try:
+                tail = next(it_c)
+            except StopIteration:
+                continue
             _try_add((*anchor, *tail))
             if len(out) >= max_profiles:
                 return out
+            next_iters.append((anchor, it_c))
+        anchor_iters = next_iters
     return out
 
 
@@ -4251,10 +4318,17 @@ def eval_v7_build(
     )
     _sa_cold_att_pen = 0.50 if sp["cold_att"] else 1.0
     # P1-7: Vorana's Siege grants 25% MORE damage ONLY against isolated targets (`boss`), 1.0x against non-isolated pack clear!
+    # Concentrated Area (`Concentrated_Area.txt:13-14, 358`; `Shadow_Assault.txt:24, 35, 46` all 3 stat sets `is area damage [1]`):
+    # 30% MORE Area Damage on all SA strikes & Shade dashes, at 50% LESS Area of Effect (applied to Clear coverage + AoE QoL)!
+    # Embitter (`Embitter.txt:63-94, 137-140`, `CalcOffence.lua:4305-4309`): 100% cost mult in 1.0.0, redirects ALL extra gained damage to Cold!
     # Part B #4: Close Combat II (`Close_Combat_II.txt:13-16`): 1.30x point-blank player melee (<=1m), 1.15x midpoint on Shade dashes & Clear!
     _sa_vorana_boss = 1.25 if sp["vorana"] else 1.0
+    _sa_conc_area = bool(sp.get("conc_area", False))
+    _sa_embitter = bool(sp.get("embitter", False))
     _sa_cc2_on = bool(sp["cc2"])
-    _sa_g_more_common_no_vorana = (1.30 if sp["rigwald2"] else 1.0) * flesh_less_mults["less_damage"]
+    _sa_g_more_common_no_vorana = (
+        (1.30 if sp["rigwald2"] else 1.0) * (1.30 if _sa_conc_area else 1.0) * flesh_less_mults["less_damage"]
+    )
     _agg_inc_ambush = agg["inc_ambush"]
     _agg_shade_dmg_inc = agg.get("shade_dmg_inc", 0.0)
     _agg_inc_phys = agg["inc_phys"]
@@ -4279,21 +4353,33 @@ def eval_v7_build(
         cached = _sa_base_pipe_cache.get(bk)
         if cached is not None:
             return cached
+        gft_use = _gft_sa_frozen if frz_k else _gft_sa_unfrozen
+        gfa_use = {
+            "cold": extra_cold_global
+            + sa_extra_cold_local
+            + (0.30 if ib_eff else 0.0)
+            + (emp_extra_cold if emp_eff else 0.0),
+            "lightning": extra_light_global + (emp_extra_light if emp_eff else 0.0),
+            "fire": extra_fire_base + (emp_extra_fire if emp_eff else 0.0),
+            "chaos": extra_chaos_base + sa_extra_chaos_local + (whisp_extra_ch if whisp_eff else 0.0),
+        }
+        if _sa_embitter:
+            # Exact PoB2 `CalcOffence.lua:4305-4309` (`DamageGainIsOnlyCold`): all non-Cold extra gains become Extra Cold!
+            gfa_use = {
+                "cold": gfa_use["cold"] + gfa_use["lightning"] + gfa_use["fire"] + gfa_use["chaos"],
+                "lightning": 0.0,
+                "fire": 0.0,
+                "chaos": 0.0,
+            }
+            if gft_use:
+                gft_use = {src_t: {"cold": sum(dst_map.values())} for src_t, dst_map in gft_use.items()}
         pipe = mech.resolve_damage_pipeline(
             base_min_map,
             base_max_map,
             skill_conv={"physical": {"cold": 1.0}} if lunaris_conv else None,
             global_conv=_sa_global_conv,
-            gain_from_type=_gft_sa_frozen if frz_k else _gft_sa_unfrozen,
-            gain_from_all={
-                "cold": extra_cold_global
-                + sa_extra_cold_local
-                + (0.30 if ib_eff else 0.0)
-                + (emp_extra_cold if emp_eff else 0.0),
-                "lightning": extra_light_global + (emp_extra_light if emp_eff else 0.0),
-                "fire": extra_fire_base + (emp_extra_fire if emp_eff else 0.0),
-                "chaos": extra_chaos_base + sa_extra_chaos_local + (whisp_extra_ch if whisp_eff else 0.0),
-            },
+            gain_from_type=gft_use,
+            gain_from_all=gfa_use,
             round_endpoints=False,
         )
         res = tuple(
@@ -5831,7 +5917,11 @@ def eval_v7_build(
         * flesh_less_mults["less_ms"]
     )
     eff_ms_pct = round((eff_ms_mult - 1.0) * 100.0, 1)
-    inc_aoe_pct = round((35.0 if sp["vorana"] else 0.0) + g["inc_aoe"] + agg["inc_aoe"], 1)
+    inc_aoe_base_pct = (35.0 if sp["vorana"] else 0.0) + g["inc_aoe"] + agg["inc_aoe"]
+    sa_aoe_mult = max(0.25, (1.0 + inc_aoe_base_pct / 100.0) * (0.50 if _sa_conc_area else 1.0))
+    inc_aoe_pct = round((sa_aoe_mult - 1.0) * 100.0, 1)
+    # Concentrated Area (`50% less Area of Effect`) reduces SA pack-clear coverage by sqrt(area_mult) ≈ 0.707x!
+    clear_sa_aoe_cov = math.sqrt(sa_aoe_mult) if sa_aoe_mult < 1.0 else 1.0
 
     # Explicit timed pack-to-pack clear simulation sharing `sa_combo_step` & `sc.LeechSustainLedger` Mana handling
     # (6 consecutive packs: Travel -> Shroud 80% own AS -> Ambush -> Combo [Strike 1 -> Strike 2 -> Final!])
@@ -6040,7 +6130,7 @@ def eval_v7_build(
                     failed_casts["elemental_expression_clear"] += 1
                     cl_mana.oom_events += 1
                     cl_mana.min_pool = min(cl_mana.min_pool, cl_mana.cur)
-            cl_dmg_tot += p_sw_dmg + sh_sw_dmg + ee_sw_dmg + hot_sw_dmg
+            cl_dmg_tot += (p_sw_dmg + sh_sw_dmg) * clear_sa_aoe_cov + ee_sw_dmg + hot_sw_dmg
             cl_ee_dmg_tot += ee_sw_dmg
             cl_t += clear_sa_dt
             cl_dark = min(float(max_dark), cl_dark + 3.0 * _cl_p_recent_crit(cl_t) * clear_sa_dt)
@@ -6160,7 +6250,8 @@ def eval_v7_build(
         4.0 * def_static.phys_max_hit if is_ci else min(4.0 * def_static.phys_max_hit, def_static.chaos_max_hit)
     )
     boss_score = math.log1p(max(0.0, sustained_boss_dps) / 100_000.0) * 100.0
-    clear_mult_qol = (1.0 + 0.0025 * max(0.0, inc_aoe_pct)) * (1.0 + 0.004 * max(0.0, eff_ms_pct))
+    aoe_qol_mult = (sa_aoe_mult**0.35) if sa_aoe_mult < 1.0 else (1.0 + 0.0025 * max(0.0, inc_aoe_pct))
+    clear_mult_qol = aoe_qol_mult * (1.0 + 0.004 * max(0.0, eff_ms_pct))
     clear_score = math.log1p(max(0.0, clear_dps * clear_mult_qol) / 100_000.0) * 65.0
     def_score = (
         math.log1p(max(0.0, def_static.phys_max_hit) / 2000.0) * 12.0
@@ -6641,17 +6732,23 @@ CAMPAIGN_SA_SUPPORT_OPTIONS: dict[int, tuple[tuple[str, ...], ...]] = {
         ("Cold Attunement", "Rapid Attacks I"),
         ("Elemental Armament I", "Efficiency I"),
         ("Elemental Armament I", "Rapid Attacks I"),
+        ("Concentrated Area", "Efficiency I"),
+        ("Concentrated Area", "Rapid Attacks I"),
     ),
     2: (
         ("Cold Attunement", "Efficiency I", "Elemental Armament II"),
         ("Cold Attunement", "Efficiency I", "Rapid Attacks I"),
         ("Rapid Attacks I", "Efficiency I", "Elemental Armament II"),
         ("Cold Attunement", "Rapid Attacks I", "Elemental Armament II"),
+        ("Concentrated Area", "Efficiency I", "Elemental Armament II"),
+        ("Concentrated Area", "Efficiency I", "Embitter"),
     ),
     3: (
         ("Ice Bite II", "Efficiency I", "Elemental Armament II"),
         ("Close Combat I", "Efficiency I", "Elemental Armament II"),
         ("Overabundance II", "Efficiency I", "Elemental Armament II"),
+        ("Concentrated Area", "Efficiency I", "Elemental Armament II"),
+        ("Concentrated Area", "Overabundance II", "Efficiency I"),
         ("Close Combat I", "Ice Bite II", "Elemental Armament II"),
         ("Chaos Attunement", "Efficiency I", "Close Combat I"),
         ("Close Combat I", "Rapid Attacks I", "Efficiency I"),
@@ -6660,6 +6757,8 @@ CAMPAIGN_SA_SUPPORT_OPTIONS: dict[int, tuple[tuple[str, ...], ...]] = {
         ("Ice Bite II", "Efficiency II", "Close Combat I", "Elemental Armament II"),
         ("Overabundance II", "Efficiency II", "Close Combat I", "Elemental Armament II"),
         ("Crescendo II", "Efficiency II", "Close Combat I", "Elemental Armament II"),
+        ("Concentrated Area", "Efficiency II", "Close Combat I", "Elemental Armament II"),
+        ("Concentrated Area", "Efficiency II", "Overabundance II", "Elemental Armament II"),
         ("Overabundance II", "Ice Bite II", "Close Combat I", "Elemental Armament II"),
         ("Heavy Swing", "Efficiency II", "Close Combat I", "Overabundance II"),
         ("Chaos Attunement", "Efficiency II", "Close Combat I", "Overabundance II"),
@@ -6668,6 +6767,8 @@ CAMPAIGN_SA_SUPPORT_OPTIONS: dict[int, tuple[tuple[str, ...], ...]] = {
         ("Efficiency II", "Close Combat II", "Ice Bite II", "Elemental Armament II"),
         ("Efficiency II", "Close Combat II", "Overabundance II", "Elemental Armament II"),
         ("Efficiency II", "Close Combat II", "Crescendo II", "Elemental Armament II"),
+        ("Efficiency II", "Close Combat II", "Concentrated Area", "Elemental Armament II"),
+        ("Efficiency II", "Close Combat II", "Concentrated Area", "Overabundance II"),
         ("Close Combat II", "Overabundance II", "Ice Bite II", "Elemental Armament II"),
         ("Efficiency II", "Close Combat II", "Heavy Swing", "Overabundance II"),
         ("Efficiency II", "Close Combat II", "Chaos Attunement", "Overabundance II"),
@@ -6676,6 +6777,8 @@ CAMPAIGN_SA_SUPPORT_OPTIONS: dict[int, tuple[tuple[str, ...], ...]] = {
         ("Efficiency II", "Close Combat II", "Ice Bite II", "Elemental Armament II"),
         ("Efficiency II", "Close Combat II", "Overabundance II", "Elemental Armament II"),
         ("Efficiency II", "Close Combat II", "Crescendo II", "Elemental Armament II"),
+        ("Efficiency II", "Close Combat II", "Concentrated Area", "Elemental Armament II"),
+        ("Efficiency II", "Close Combat II", "Concentrated Area", "Overabundance II"),
         ("Close Combat II", "Overabundance II", "Ice Bite II", "Elemental Armament II"),
         ("Efficiency II", "Close Combat II", "Heavy Swing", "Overabundance II"),
         ("Efficiency II", "Close Combat II", "Chaos Attunement", "Overabundance II"),
@@ -7108,6 +7211,8 @@ def eval_campaign_stage_build(
     has_rapid1 = "Rapid Attacks I" in sup_set
     has_heavy = "Heavy Swing" in sup_set
     has_chaos_att = "Chaos Attunement" in sup_set
+    has_conc_area = "Concentrated Area" in sup_set
+    has_embitter = "Embitter" in sup_set
 
     sa_base_cost = float(v10.SA_MANA.get(sa_lv, 20))
     sup_cost_m = (
@@ -7275,25 +7380,34 @@ def eval_campaign_stage_build(
         conv_map = None
         if is_player and is_ambush and has_lunaris:
             conv_map = {"physical": {"cold": 0.50, "chaos": 0.50}}
+        gfa_c = {
+            "cold": agg["extra_cold"] / 100.0 + (0.25 if has_cold_att else 0.0) + (0.20 if has_ib2 else 0.0),
+            "lightning": agg["extra_light"] / 100.0,
+            "fire": agg["extra_fire"] / 100.0,
+            "chaos": (
+                agg["extra_chaos"] / 100.0
+                + (0.20 if has_chaos_att else 0.0)
+                + ((whisp_extra_ch / 100.0) if (is_player and whisp_on) else 0.0)
+            ),
+        }
+        if has_embitter:
+            gfa_c = {
+                "cold": gfa_c["cold"] + gfa_c["lightning"] + gfa_c["fire"] + gfa_c["chaos"],
+                "lightning": 0.0,
+                "fire": 0.0,
+                "chaos": 0.0,
+            }
         pipe = mech.resolve_damage_pipeline(
             b_min,
             b_max,
             skill_conv=conv_map,
-            gain_from_all={
-                "cold": agg["extra_cold"] / 100.0 + (0.25 if has_cold_att else 0.0) + (0.20 if has_ib2 else 0.0),
-                "lightning": agg["extra_light"] / 100.0,
-                "fire": agg["extra_fire"] / 100.0,
-                "chaos": (
-                    agg["extra_chaos"] / 100.0
-                    + (0.20 if has_chaos_att else 0.0)
-                    + ((whisp_extra_ch / 100.0) if (is_player and whisp_on) else 0.0)
-                ),
-            },
+            gain_from_all=gfa_c,
             round_endpoints=False,
         )
         dark_m = (1.0 + 0.02 * min(max_dark, max(0, dark_stacks))) if is_ambush else 1.0
         unb_m = 1.40 if unb_on else 1.0
-        cc_m = cc_more if apply_cc else 1.0
+        conc_m = 1.30 if has_conc_area else 1.0
+        cc_m = (cc_more if apply_cc else 1.0) * conc_m
         shade_m = 1.0 if is_player else (1.0 + agg.get("shade_dmg_inc", 0.0) / 100.0)
         p_c = ce.effective_crit_chance
         nc_w = max(0.0, 1.0 - p_c)
@@ -7590,7 +7704,8 @@ def eval_campaign_stage_build(
     pack_dist_m = 14.0
     ms_mult = max(0.5, 1.0 + (g.get("move_speed", 0.0) + agg["move_speed"]) / 100.0)
     t_travel = pack_dist_m / (4.0 * ms_mult)
-    aoe_targets = min(float(pack_size), max(1.0, 2.2 * math.sqrt(max(0.25, 1.0 + agg["inc_aoe"] / 100.0))))
+    sa_aoe_c_mult = max(0.25, (1.0 + agg["inc_aoe"] / 100.0) * (0.50 if has_conc_area else 1.0))
+    aoe_targets = min(float(pack_size), max(1.0, 2.2 * math.sqrt(sa_aoe_c_mult)))
     dt_clear = 1.0 / aps_clear
 
     cl_t = 0.0
