@@ -1564,6 +1564,7 @@ def stage_skill_bar(
             hob_sups_e.append("Vitality I")
         if use_clar1_e:
             hob_sups_e.append("Clarity I")
+        hob_spirit = 30 + sum(GEM_INFO[s]["add_res"] for s in hob_sups_e)
         rot_flags_e = (end_result.get("manual_actions", {}).get("rotation_flags", {})) if end_result is not None else {}
         use_bb_e = bool(rot_flags_e.get("use_bloodied_blade", True))
         use_ss_e = bool(rot_flags_e.get("use_sand_scour", True))
@@ -1651,7 +1652,7 @@ def stage_skill_bar(
             (
                 "Herald of Blood",
                 hob_sups_e,
-                "<orange>{30 精魂（20% 品質 19% 失血爆炸）：}清怪補刀並常駐提升流血幅度，不會自我連鎖。",
+                f"<orange>{{{hob_spirit} 精魂（含輔助）：}}清怪補刀並常駐提升流血幅度，不會自我連鎖。",
             )
         )
         if use_wb_e:
@@ -3360,7 +3361,8 @@ def _build_stage_guide_zh(
         )
     elif "Blade Conduit" in exported:
         lines.append(
-            f"<green>{{清怪：}}{ws_tag}按住旋風斬＋風切突刺（一般怪群單鍵清圖）；遇金怪／硬怪群可選施放 9 等雷刃聚導製造 3 公尺感電地面強化。"
+            f"<green>{{清怪：}}{ws_tag}按住旋風斬，趕路用風切突刺。移動清圖時不必停下施放雷刃聚導。"
+            "遇到耐打、能原地纏鬥的怪群，再多按一次 9 等雷刃聚導，留在 3 公尺感電地面上強化旋風斬。"
         )
     else:
         lines.append(f"<green>{{清怪：}}{ws_tag}按住旋風斬＋風切突刺（單鍵清圖）。")
@@ -3372,19 +3374,19 @@ def _build_stage_guide_zh(
     if "Sniper's Mark" in exported:
         boss_steps.append("狙擊者印記（冷開局先掛印記，旋風斬暴擊回滿 3 顆狂怒球）")
     boss_steps.append("旋風斬疊 8 連擊（武器組 II 鎖定）" if clr_ws1 else "旋風斬疊 8 連擊")
-    if "Bloodied Blade" in exported:
-        boss_steps.append("浴血之刃（消耗狂怒球進血腥姿態）")
     if "Sand Scour" in exported:
         boss_steps.append("沙塵斬（消耗狂怒球進沙戮姿態）")
     if "Infernal Cry" in exported:
         boss_steps.append("煉獄戰吼（賦能滅世天切）")
     if "War Banner" in exported:
         boss_steps.append("戰爭之旗（滿 100 榮耀插旗）")
-    if "Sandblast" in exported:
-        boss_steps.append("沙暴衝擊（滿 100 榮耀）")
     if "Worldcutter" in exported:
         boss_steps.append("滅世天切蓄滿釋放")
     lines.append(f"<orange>{{打王：}}{' → '.join(boss_steps)}。")
+    if "Sandblast" in exported:
+        lines.append("起手不用等榮耀。後續循環滿 100 榮耀時再施放沙暴衝擊。")
+    if "Bloodied Blade" in exported:
+        lines.append("後續循環有狂怒球時，先用浴血之刃進入血腥姿態，再用旋風斬。")
 
     if snum == 8:
         if has_bp:

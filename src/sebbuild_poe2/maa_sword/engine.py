@@ -6479,7 +6479,9 @@ def simulate_v3_build_tier(
                         can_push_f=True,
                         can_push_s=False,
                     )
-                    # Causal Shock application from Lightning Elemental Cyclone (`Cyclone.txt:52`, `Misc.lua: ShockDuration = 8`)
+                    # Cyclone.txt:52 applies the surface debuff on hit. Assume the default
+                    # non-player Shock duration (Keywords.txt:574-577, Misc.lua:98 BaseShockDuration).
+                    # Surface lifetime is separate. The sensitivity pass omits hit-applied Shock.
                     if is_cyc_el and (not disable_ele_shock):
                         shock_until_t = max(shock_until_t, ev_t + 8.0)
                     _aggravate_active_bleeds(hc_eff)
@@ -7938,6 +7940,8 @@ def simulate_v3_build_tier(
     boss_cyc_ele_frac_exp = float(exp_res.get("_boss_cyc_ele_frac", 0.0))
     boss_p_blood_exp = float(exp_res.get("_p_blood_avg", 0.0))
     boss_p_sand_exp = float(exp_res.get("_p_sand_avg", 0.0))
+    # Eligibility means the player can access enhancement on demand. Only Berek's
+    # enhances ordinary moving clear. Blade Conduit is optional on stationary packs.
     map_cyclone_enhanced = bool(clr_has_bereks or clr_use_bc)
     boss_cyclone_enhanced = bool(
         has_bereks_grip
