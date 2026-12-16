@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import sys
 import xml.etree.ElementTree as ET
 from collections import deque
@@ -1597,6 +1598,35 @@ def format_pob_item(it) -> str:
     return "\n".join(lines)
 
 
+_QUEST_INPUT_ATTR_RE = re.compile(
+    r'(<Input\b[^>]*\bname="quest[^"]*"[^>]*\bstring=")([^"]*)(")',
+)
+
+
+def _restore_pob2_quest_multiline_entities(xml_text: str) -> str:
+    """Restore literal newline/tab characters inside multiline PoB2 quest `<Input>` attributes.
+
+    PoB2's `runtime/lua/xml.lua:9-15` strips numeric XML entities (`&#10;`, `&#09;`) to empty
+    strings when decoding attributes, breaking multiline `Data/QuestRewards.lua` option matches
+    (e.g., Act 2 Medallion and Act 4 Tribal Medicine / Rakiata's Lesson). Applying this narrowly
+    after final `ET.tostring` emits the exact literal `\\n\\t` strings expected by `ctrl.list`.
+    """
+
+    def _repl(match: re.Match[str]) -> str:
+        val = (
+            match.group(2)
+            .replace("&#10;", "\n")
+            .replace("&#x0A;", "\n")
+            .replace("&#x0a;", "\n")
+            .replace("&#09;", "\t")
+            .replace("&#9;", "\t")
+            .replace("&#x09;", "\t")
+        )
+        return f"{match.group(1)}{val}{match.group(3)}"
+
+    return _QUEST_INPUT_ATTR_RE.sub(_repl, xml_text)
+
+
 def generate_pob2_xml(
     stages_data: list[dict],
     early_items,
@@ -1836,7 +1866,7 @@ def generate_pob2_xml(
             else:
                 ET.SubElement(cfg_set, "Input", name=q_name, string=q_val)
     ET.indent(root_el, space="  ")
-    xml_out = ET.tostring(root_el, encoding="unicode")
+    xml_out = _restore_pob2_quest_multiline_entities(ET.tostring(root_el, encoding="unicode"))
     xml_errs = val.validate_pob_xml_export(xml_out)
     assert not xml_errs, f"PoB2 XML validation failed after native Quest config injection: {xml_errs}"
     return xml_out

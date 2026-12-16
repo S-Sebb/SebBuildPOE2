@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import math
 import os
+import re
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, Mapping
 from typing import Any
@@ -137,14 +138,18 @@ def _canonicalize_element(elem: ET.Element) -> str:
     return "".join(parts)
 
 
+_RAW_CONFIG_RE = re.compile(r"<Config\b[^>]*>.*?</Config>", flags=re.DOTALL)
+
+
 def compute_xml_gameplay_hash(xml_text: str) -> str:
     """Compute SHA-256 over exact gameplay-defining sections of a PoB2 XML export.
 
     Includes ``<Build>`` structural attributes (excluding cached ``<PlayerStat>``
-    display rows), ``<Tree>``, ``<Skills>``, ``<Items>``, and ``<Config>``;
-    excludes ``<Notes>`` so cosmetic notes edits or link URL updates do not
-    invalidate a gameplay-identical PoB2 proof, while ANY tree, skill, item,
-    or config change immediately invalidates it.
+    display rows), ``<Tree>``, ``<Skills>``, ``<Items>``, and ``<Config>`` (including
+    the raw verbatim ``<Config>`` block so XML 1.0 attribute-whitespace normalization
+    cannot conflate literal ``\\n\\t`` with ``&#10;&#09;`` or spaces in PoB2 quest
+    inputs); excludes ``<Notes>`` so cosmetic notes or share-link updates do not
+    invalidate a gameplay-identical PoB2 proof.
     """
     root = ET.fromstring(xml_text)
     h = hashlib.sha256()
@@ -158,6 +163,10 @@ def compute_xml_gameplay_hash(xml_text: str) -> str:
             h.update(_canonicalize_element(build_copy).encode("utf-8"))
         else:
             h.update(_canonicalize_element(sec).encode("utf-8"))
+    raw_cfg = _RAW_CONFIG_RE.search(xml_text)
+    if raw_cfg is not None:
+        h.update(b"\x00RAW_CONFIG\x00")
+        h.update(raw_cfg.group(0).encode("utf-8"))
     return h.hexdigest()
 
 

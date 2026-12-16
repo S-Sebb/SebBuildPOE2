@@ -1028,6 +1028,26 @@ def test_pob_ehp_threshold_boundaries_and_export_gate() -> None:
     )
     assert live_ok["chase"] == 15000.5
 
+    # 3. PoB2 xml.lua:9-15 strips numeric entities (&#10;&#09;): post-serialization restore must emit
+    #    literal \n\t inside multiline quest Input strings, and gameplay hash must distinguish raw encodings!
+    sample_cfg = (
+        '<PathOfBuilding2><Build level="98"/><Tree/><Skills/><Items/>'
+        '<Config><ConfigSet id="1">'
+        '<Input name="questAct 2Valley of the TitansMedallion" string="30% increased Charm Charges Gained&#10;&#09;+1 Charm Slot" />'
+        '<Input name="questAct 4Eye of HinekoraTribal Medicine" string="+15% of Armour also applies to Elemental Damage&#10;&#09;Gain Deflection Rating equal to 12% of Evasion Rating&#10;&#09;12% faster start of Energy Shield Recharge" />'
+        "</ConfigSet></Config><Notes/></PathOfBuilding2>"
+    )
+    restored_cfg = inv_b._restore_pob2_quest_multiline_entities(sample_cfg)
+    assert "&#10;" not in restored_cfg and "&#09;" not in restored_cfg
+    assert 'string="30% increased Charm Charges Gained\n\t+1 Charm Slot"' in restored_cfg
+    assert (
+        'string="+15% of Armour also applies to Elemental Damage\n\tGain Deflection Rating equal to 12% of Evasion Rating\n\t12% faster start of Energy Shield Recharge"'
+        in restored_cfg
+    )
+    spaced_cfg = restored_cfg.replace("\n\t", "  ")
+    assert ehp_gate.compute_xml_gameplay_hash(restored_cfg) != ehp_gate.compute_xml_gameplay_hash(sample_cfg)
+    assert ehp_gate.compute_xml_gameplay_hash(restored_cfg) != ehp_gate.compute_xml_gameplay_hash(spaced_cfg)
+
 
 def test_capped_defense_ranking_prioritizes_dps_once_qualified() -> None:
     """Once pool and EHP floors are satisfied, excess tankiness must stop earning unbounded
