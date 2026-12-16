@@ -609,47 +609,19 @@ def make_beacon_of_azis_tier(tier: str, anoint_name: str = "") -> v2.LiteralItem
 
 
 def make_mageblood_variant(preset: str) -> v2.LiteralItem:
-    """Chase `Mageblood` presets strictly enforcing `<= 40%` duplicate effect & `<= 2` Charm Slots (`core.roll_policy`)."""
+    """Chase `Mageblood` presets strictly enforcing `<= 40%` duplicate effect & `<= 2` Charm Slots via `core.item_model`."""
+    from sebbuild_poe2.core import item_model as _im
+
     p = preset.strip().lower()
     if p == "mageblood_speed_res":
-        return v2.make_belt("chase", belt_kind="mageblood", mb_preset="speed_res")
+        return _im.make_mageblood("chase", preset="speed_res")
     if p == "mageblood_crit_res":
-        return v2.make_belt("chase", belt_kind="mageblood", mb_preset="crit_res")
+        return _im.make_mageblood("chase", preset="crit_res")
     if p == "mageblood_crit_speed":
-        # 2x Silver (+40% dup -> +21% MS, +28% AS) + 2x Diamond (+40% dup -> +140% Crit Chance)
-        return v2.build_unique(
-            "Belt1",
-            "Mageblood",
-            "Utility Belt",
-            82,
-            [
-                "Has 2 Charm Slots",
-                "All Mage's Legacies have 40% increased effect per duplicate Mage's Legacy you have",
-                "Legacy of Silver (x2, 1.4x): 21% increased Movement Speed",
-                "28% increased Attack Speed",
-                "Legacy of Diamond (x2, 1.4x): 140% increased Critical Hit Chance",
-            ],
-            quality=0,
-        )
+        return _im.make_mageblood("chase", preset="crit_speed")
     if p == "mageblood_maxres_speed":
-        # 2x Silver (+40% dup -> +21% MS, +28% AS) + 1x Ruby (+5% Max Fire, +40% Fire Res) + 1x Bismuth (+35% All Ele Res)
-        return v2.build_unique(
-            "Belt1",
-            "Mageblood",
-            "Utility Belt",
-            82,
-            [
-                "Has 2 Charm Slots",
-                "All Mage's Legacies have 40% increased effect per duplicate Mage's Legacy you have",
-                "Legacy of Silver (x2, 1.4x): 21% increased Movement Speed",
-                "28% increased Attack Speed",
-                "+5% to Maximum Fire Resistance",
-                "+40% to Fire Resistance",
-                "+35% to all Elemental Resistances",
-            ],
-            quality=0,
-        )
-    return v2.make_belt("chase", belt_kind="mageblood", mb_preset="speed_res")
+        return _im.make_mageblood("chase", legacies=("Silver", "Silver", "Ruby", "Bismuth"))
+    return _im.make_mageblood("chase", preset="speed_res")
 
 
 def make_2h_sword_for_spec(tier: str, base_name: str, suffix_preset: str, rune_preset: str) -> v2.LiteralItem:
@@ -889,7 +861,6 @@ def build_maa_architecture_items(
                 ("Rotund", (112.0,)),
                 ("of Dueling", ()),
                 ("of the Universe", (20.0,)),
-                ("of Fury", (29.0,)),
                 ("of Variegation", (14.0,)),
             ]
         elif t in ("mid", "late"):
@@ -1098,7 +1069,7 @@ def build_maa_architecture_items(
                 if spec.sword_base != "Hungering Longsword" and g_oth.get("phys_life_leech", 0.0) < 5.0:
                     r1_s.append(("of the Locust", (6.9,)) if t != "chase" else ("of the Remora", (7.8,)))
             else:
-                r2_s.append(("of the Parched", (6.0,)))
+                r2_s.append(("of the Parched", (5.6,)))
                 if spec.sword_base != "Hungering Longsword" and g_oth.get("phys_life_leech", 0.0) < 5.0:
                     r1_s.append(("of the Locust", (6.5,)))
 
@@ -1114,10 +1085,12 @@ def build_maa_architecture_items(
                     if allow_t1 and t in ("late", "chase"):
                         return "of Bameth", (25.0,), 0.0, 0.0, 0.0, 25.0
                     return "of Exile", (23.0,), 0.0, 0.0, 0.0, 23.0
-                # If all 3 ele short, All-Res suffix gives 42 total res!
+                # If all 3 ele short, All-Res suffix gives 33-42 total res!
                 n_ele_short = sum(1 for x in (f_def, c_def, l_def) if x > 1e-6)
                 if n_ele_short >= 2 and "all" not in used_fams:
                     used_fams.add("all")
+                    if t == "early":
+                        return "of the Kaleidoscope", (11.0,), 11.0, 11.0, 11.0, 0.0
                     return "of Variegation", (14.0,), 14.0, 14.0, 14.0, 0.0
                 # Otherwise pick largest single-ele deficit
                 cands = [(f_def, "fire"), (c_def, "cold"), (l_def, "light")]
@@ -1142,10 +1115,14 @@ def build_maa_architecture_items(
                             if t == "early"
                             else ("of the Lightning", (40.0,), 0.0, 0.0, 40.0, 0.0)
                         )
-                # Surplus suffix: All-Res or Fire/Cold/Light buffer or Str/Life Regen
+                # Surplus suffix: All-Res or Str
                 if "all" not in used_fams:
                     used_fams.add("all")
+                    if t == "early":
+                        return "of the Kaleidoscope", (11.0,), 11.0, 11.0, 11.0, 0.0
                     return "of Variegation", (14.0,), 14.0, 14.0, 14.0, 0.0
+                if t == "early":
+                    return "of the Goliath", (25.0,), 0.0, 0.0, 0.0, 0.0
                 return "of the Leviathan", (29.0,), 0.0, 0.0, 0.0, 0.0
 
             used1: set[str] = set()
@@ -1182,33 +1159,37 @@ def build_maa_architecture_items(
             except ValueError:
                 by_slot["Ring1"], by_slot["Ring2"] = r1_old, r2_old
 
-        # Step C: If still short on any Ele Res (e.g., Chase crit_speed Mageblood dropped +63% All Res), swap Gloves/Boots runes!
+        # Step C: If still short on any Ele Res (e.g., Ryslatha's Coil or Chase crit_speed Mageblood dropped Belt Res!),
+        # swap individual armour runes on Gloves1 / Boots1 / BodyArmour1 (paying the real -Life / -MS opportunity cost)!
         rf, rc, rl, rch = _res_totals()
-        for slot_k in ("Gloves1", "Boots1", "Helm1"):
-            if rf >= target_ele and rc >= target_ele and rl >= target_ele and rch >= target_chaos:
-                break
+        for slot_k in ("Gloves1", "Boots1", "BodyArmour1", "Helm1"):
             cur_it = by_slot[slot_k]
             if not cur_it.augments:
                 continue
-            rune_pick = None
-            if rch < target_chaos:
-                rune_pick = "Soul Core of Tacati"
-            elif rf < target_ele and rf <= rc and rf <= rl:
-                rune_pick = "Greater Desert Rune" if t == "early" else "Perfect Desert Rune"
-            elif rc < target_ele and rc <= rl:
-                rune_pick = "Greater Glacial Rune" if t == "early" else "Perfect Glacial Rune"
-            elif rl < target_ele:
-                rune_pick = "Greater Storm Rune" if t == "early" else "Perfect Storm Rune"
-            if rune_pick and rune_pick in v2.AUGMENTS:
-                # Never overwrite a Chaos Res rune (`Soul Core of Tacati`) if doing so breaks `target_chaos`!
-                cand_it = v2.finalize_item(dataclasses.replace(cur_it, augments=[rune_pick]))
-                old_it = by_slot[slot_k]
-                by_slot[slot_k] = cand_it
-                nf, nc, nl, nch = _res_totals()
-                if nch < target_chaos and rch >= target_chaos:
-                    by_slot[slot_k] = old_it
-                else:
-                    rf, rc, rl, rch = nf, nc, nl, nch
+            for aug_idx in range(len(cur_it.augments)):
+                if rf >= target_ele and rc >= target_ele and rl >= target_ele and rch >= target_chaos:
+                    break
+                cur_it = by_slot[slot_k]
+                rune_pick = None
+                if rch < target_chaos:
+                    rune_pick = "Soul Core of Tacati"
+                elif rf < target_ele and rf <= rc and rf <= rl:
+                    rune_pick = "Perfect Desert Rune"
+                elif rc < target_ele and rc <= rl:
+                    rune_pick = "Perfect Glacial Rune"
+                elif rl < target_ele:
+                    rune_pick = "Perfect Storm Rune"
+                if rune_pick and rune_pick in v2.AUGMENTS and cur_it.augments[aug_idx] != rune_pick:
+                    new_augs = list(cur_it.augments)
+                    new_augs[aug_idx] = rune_pick
+                    cand_it = v2.finalize_item(dataclasses.replace(cur_it, augments=new_augs))
+                    old_it = by_slot[slot_k]
+                    by_slot[slot_k] = cand_it
+                    nf, nc, nl, nch = _res_totals()
+                    if (nch < target_chaos and rch >= target_chaos) or (min(nf, nc, nl) < min(rf, rc, rl)):
+                        by_slot[slot_k] = old_it
+                    else:
+                        rf, rc, rl, rch = nf, nc, nl, nch
 
     # Keep stable canonical slot ordering
     ordered_slots = ["Weapon2", "Helm1", "BodyArmour1", "Gloves1", "Boots1", "Amulet1", "Ring1", "Ring2", "Belt1"]
