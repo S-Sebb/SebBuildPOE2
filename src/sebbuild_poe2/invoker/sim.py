@@ -9693,8 +9693,8 @@ def eval_campaign_stage_build(
     boss_leech_tot = boss_res_empty["leech_tot"]
     flask_uses = boss_res_empty["flask_uses"]
 
-    # Steady no-flask recovery check (flasks completely disabled over 60s!)
-    boss_res_noflask = _run_camp_boss_timeline(prebuilt_opener=False, window_s=boss_T_bench, flask_cap=0)
+    # Bounded 120s no-flask recovery check (flasks completely disabled over full 120.0s; bounded window, not indefinite!)
+    boss_res_noflask = _run_camp_boss_timeline(prebuilt_opener=False, window_s=boss_T_durable, flask_cap=0)
     steady_no_flask_oom = int(boss_res_noflask["oom"])
     steady_no_flask_sustain_ok = steady_no_flask_oom == 0
 
@@ -10130,10 +10130,11 @@ def eval_campaign_stage_build(
     assumptions_and_proxies = {
         "boss_window_s": boss_T_bench,
         "boss_durable_sustain_window_s": boss_T_durable,
+        "steady_no_flask_window_s": boss_T_durable,
         "boss_sustain_policy": (
             "Normal 60.0s benchmark DPS; strict 0-OOM qualification over 120.0s finite-flask (7 uses) on BOTH empty-start "
-            "AND charged 100-Glory opener (when Eclipse equipped) + finite-flask 6-pack clear; steady no-flask (0 uses) "
-            "and 25.0s burst reported separately"
+            "AND charged 100-Glory opener (when Eclipse equipped) + finite-flask 6-pack clear; no-flask recovery (0 uses) "
+            "verified over a bounded 120.0s window (not indefinite) and 25.0s burst reported separately"
         ),
         "boss_start_state": "empty_start (0 Darkness, 0 Glory, 0 Unbound Fury); use Shroud first if entering Eclipse with empty Darkness",
         "prebuilt_100_glory_boss_dps_scenario": "charged diagnostic starting at full Darkness (max_dark) + 100 Glory (qualified 0 OOM through 120s)",

@@ -1,7 +1,7 @@
 {
   "name": "Invoker Dagger Act 6",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2e6a6",
+  "link": "https://poe.ninja/poe2/pob/2e6e6",
   "description": "<green>{Clear:} Shroud (dash + Stealth; resets on kill when out of uses outside Stealth) -> Shadow Assault + Herald of Ice.\n<orange>{Boss:} Empty-start / recharge: Shroud -> Shadow Assault Ambush -> 3-strike combos (2 normal + 1 Final Strike). Charged Eclipse burst (full Darkness + 100 Glory; cast Shroud first if entering with empty Darkness): Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse). Glorious Carnage + Shroud refill Eclipse Glory between packs (Grim Bargain joins in Early Endgame).\n\n<rgb(110, 195, 255)>{Note:} Act 6 Ascendancy: I am the Blizzard (+15% Extra Cold) + I am the Thunder (+15% Extra Lightning) + Sunder my Enemies.",
   "ascendancy": "Monk2",
   "passives": [
@@ -40,7 +40,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence64",
@@ -124,13 +124,6 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "elemental32",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "criticals43_",
       "level_interval": [
         1,
@@ -150,7 +143,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "attack_speed46",
@@ -172,7 +165,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence66",
@@ -180,7 +173,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence7",
@@ -277,7 +270,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity40",
@@ -316,14 +309,6 @@
       ]
     },
     {
-      "id": "jewel_slot1963",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n3% increased Attack Speed"
-    },
-    {
       "id": "mana_regeneration8",
       "level_interval": [
         1,
@@ -336,7 +321,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack_speed11",
@@ -395,7 +380,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "melee15",
@@ -482,7 +467,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack22",
@@ -539,7 +524,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "shadow_impale19",
@@ -550,6 +535,13 @@
     },
     {
       "id": "cold29",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "accuracy30",
       "level_interval": [
         1,
         100
@@ -568,7 +560,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "criticals12",
@@ -591,7 +583,14 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "attack27",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "melee27",
@@ -620,7 +619,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "elemental26",
@@ -707,7 +706,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{MAIN SKILL (Act 6):} Execute II + Rapid Attacks II + Chaos Attunement + Overabundance II.",
+      "additional_text": "<orange>{MAIN SKILL (Act 6):} Execute II + Elemental Armament II + Chaos Attunement + Overabundance II.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemExecuteTwo",
@@ -717,7 +716,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
+          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
           "level_interval": [
             1,
             100
@@ -756,13 +755,6 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemSecondWindTwo",
           "level_interval": [
             1,
             100

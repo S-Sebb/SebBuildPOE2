@@ -2462,6 +2462,7 @@ def test_r1_campaign_physics_shades_darkness_eclipse_and_support_costs() -> None
     )
     assert "empty_start" in r4["assumptions_and_proxies"]["boss_start_state"]
     assert float(r4["assumptions_and_proxies"]["boss_durable_sustain_window_s"]) == 120.0
+    assert float(r4["assumptions_and_proxies"]["steady_no_flask_window_s"]) == 120.0
     assert int(r4["assumptions_and_proxies"]["clear_flask_finite_uses"]) == 7
     assert r4["clear_tough_pack_dps"] > 0
     assert r4["paid_casts"].get("whispers", 0) > 0
@@ -2647,6 +2648,7 @@ def test_r1_campaign_competition_finalized_parity_and_no_beating_single_swap() -
         assert r_saved is not None, f"Saved Act {act} winner failed 120s durable sustain qualification!"
         assert r_saved["boss_oom_events"] == 0 and r_saved["clear_oom_events"] == 0
         assert (r_saved.get("prebuilt_100_glory_120s_oom") or 0) == 0
+        assert r_saved["steady_no_flask_sustain_ok"] is True and r_saved["steady_no_flask_oom"] == 0
         # Guard against missed legal single-support upgrades on the finalized settled travel map!
         # If a swap changes the canonical 6-Act travel map, verify total 6-Act campaign score on canonical travel.
         tmap_s = sm["travel_map"]
@@ -2681,7 +2683,11 @@ def test_r1_campaign_competition_finalized_parity_and_no_beating_single_swap() -
                     use_shroud_second_wind2=sm.get("use_shroud_second_wind2"),
                     enforce_sustain=True,
                 )
-                if r_tr is not None and float(r_tr["score"]) > cur_sc + 1e-3:
+                if (
+                    r_tr is not None
+                    and float(r_tr["score"]) > cur_sc + 1e-3
+                    and (not r_saved["steady_no_flask_sustain_ok"] or r_tr["steady_no_flask_sustain_ok"])
+                ):
                     # Check whether canonical re-planning for this support changes travel & hurts total campaign score
                     trial_meta_all = {
                         str(i): (
@@ -2724,7 +2730,7 @@ def test_r1_campaign_competition_finalized_parity_and_no_beating_single_swap() -
                             use_shroud_second_wind2=smo.get("use_shroud_second_wind2"),
                             enforce_sustain=True,
                         )
-                        if ro is None:
+                        if ro is None or not ro.get("steady_no_flask_sustain_ok"):
                             all_ok_try = False
                             break
                         tot_try += float(ro["score"])

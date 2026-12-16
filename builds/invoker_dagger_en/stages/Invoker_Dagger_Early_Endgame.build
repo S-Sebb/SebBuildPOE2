@@ -1,7 +1,7 @@
 {
   "name": "Invoker Dagger Early Endgame",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2e6a6",
+  "link": "https://poe.ninja/poe2/pob/2e6e6",
   "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala Relic | Act 3 Clarity | Act 4 Kaom's Lesson + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + 30% Mana Flask.\n\n<green>{Clear:} Shroud (Travel dash, resets on kill when out of uses outside Stealth) -> Shadow Assault + Herald of Ice + Elemental Conflux.\n<orange>{Boss:} Charged Eclipse burst (100 Glory): Whispers of the Damned -> Eclipse (pop Unbound Avatar once Fury is charged) -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse). Normal / Eclipse recharge: 3-strike combos + Shroud on CD.\n\n<rgb(110, 195, 255)>{Note:} Lv75 Early Endgame (Act 6 -> Early: 8 travel flips + 2 ascendancy swaps). Ascendancy: I am the Thunder (+15% Extra Lightning) + Unbound Avatar (+50% more Ele) + Sunder my Enemies + Lead me through Grace. Anoint: Ancient Aegis.",
   "ascendancy": "Monk2",
   "passives": [
@@ -47,7 +47,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence64",
@@ -193,7 +193,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence66",
@@ -201,7 +201,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence7",
@@ -319,7 +319,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity40",
@@ -385,7 +385,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack_speed11",
@@ -451,7 +451,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "melee15",
@@ -530,7 +530,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attributes25",
@@ -595,7 +595,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "shadow_impale19",

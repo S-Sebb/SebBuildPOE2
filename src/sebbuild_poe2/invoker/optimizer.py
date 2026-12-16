@@ -4327,7 +4327,10 @@ def optimize_campaign_stages(
                                         "pool": r_c["pool"],
                                     }
                                 )
-                            if best_eval is None or r_c["score"] > best_eval["score"]:
+                            if best_eval is None or (
+                                (1 if r_c.get("steady_no_flask_sustain_ok") else 0, float(r_c["score"]))
+                                > (1 if best_eval.get("steady_no_flask_sustain_ok") else 0, float(best_eval["score"]))
+                            ):
                                 best_eval = r_c
                                 best_gcfg = gc_try
 
@@ -4382,11 +4385,21 @@ def optimize_campaign_stages(
                     if ef_on
                     else 0
                 )
-                if (
-                    best_eval is None
-                    or r_c["score"] > best_eval["score"] + 1e-6
-                    or (abs(r_c["score"] - best_eval["score"]) <= 1e-6 and cur_her_pref > best_her_pref)
-                ):
+                rk_new = (
+                    1 if r_c.get("steady_no_flask_sustain_ok") else 0,
+                    round(float(r_c["score"]), 6),
+                    cur_her_pref,
+                )
+                rk_old = (
+                    (
+                        1 if best_eval.get("steady_no_flask_sustain_ok") else 0,
+                        round(float(best_eval["score"]), 6),
+                        best_her_pref,
+                    )
+                    if best_eval is not None
+                    else (-1, -1e18, -1)
+                )
+                if best_eval is None or rk_new > rk_old:
                     best_eval = r_c
                     best_gcfg = gc_try
 
@@ -4430,7 +4443,10 @@ def optimize_campaign_stages(
                                 "pool": r_c["pool"],
                             }
                         )
-                    if best_eval is None or r_c["score"] > best_eval["score"]:
+                    if best_eval is None or (
+                        (1 if r_c.get("steady_no_flask_sustain_ok") else 0, float(r_c["score"]))
+                        > (1 if best_eval.get("steady_no_flask_sustain_ok") else 0, float(best_eval["score"]))
+                    ):
                         best_eval = r_c
                         cur_sups = cand_sups
                         best_jmod = jmod
@@ -4494,7 +4510,10 @@ def optimize_campaign_stages(
                                 use_shroud_second_wind2=best_gcfg.get("use_shroud_second_wind2"),
                                 enforce_sustain=True,
                             )
-                            if r_sw is None:
+                            if r_sw is None or (
+                                best_eval.get("steady_no_flask_sustain_ok")
+                                and not r_sw.get("steady_no_flask_sustain_ok")
+                            ):
                                 continue
                             if float(r_sw["score"]) > float(best_eval["score"]) + 1e-4 and (
                                 best_swap is None or float(r_sw["score"]) > best_swap[0]
@@ -5103,55 +5122,70 @@ def optimize_campaign_stages(
                         sm.update(sm_fixed)
                         tmap_camp = tmap_fixed
 
-            # Step B: Final settled-map 1-passive non-attr leaf swap polish on Acts 1-5 (strictly preserving 0 Act respec,
-            # connectivity, zero attribute bloat, and settled `tmap_camp`!). Run BEFORE support-swap polish so final
-            # single-support polish always settles on the exact exported tree!
-            for st_i in range(1, 6):
-                sk = str(st_i)
-                sm = c_meta_p[sk]
-                prev_locked_s = set(c_nodes_int[st_i - 1]) if st_i > 1 else set()
-                next_cap_s = set(c_nodes_int[st_i + 1])
-                cur_set_s = set(c_nodes_int[st_i])
-                cur_rc_s = _eval_final_act(st_i, c_nodes_int[st_i], sm, tmap_camp)
-                if cur_rc_s is None:
-                    continue
-                cur_sc_s = float(cur_rc_s["score"])
-                rem_cands = [
-                    n
-                    for n in sorted(cur_set_s - prev_locked_s, key=int)
-                    if n not in v10.ATTR_NODES
-                    and n not in v10.JEWEL_NODES
-                    and prog.verify_connected(cur_set_s - {n}, v10.START_ID, v10.ADJ)
-                ]
-                add_cands = [
-                    n
-                    for n in sorted(next_cap_s - cur_set_s, key=int)
-                    if n not in v10.ATTR_NODES
-                    and n not in v10.JEWEL_NODES
-                    and any(nb in (cur_set_s | {v10.START_ID}) for nb in v10.ADJ.get(n, ()))
-                ]
-                best_leaf_sw: tuple[float, str, str, list[str]] | None = None
-                for rn in rem_cands:
-                    sub_s = cur_set_s - {rn}
-                    for an in add_cands:
-                        if not any(nb in (sub_s | {v10.START_ID}) for nb in v10.ADJ.get(an, ())):
-                            continue
-                        tr_set = sub_s | {an}
-                        p_d, cy_t, p_z = audit_campaign_attribute_bloat(tr_set, anchor_base)
-                        if p_d or cy_t or p_z:
-                            continue
-                        tr_list = sorted(tr_set, key=int)
-                        r_ls = _eval_final_act(st_i, tr_list, sm, tmap_camp)
-                        if (
-                            r_ls is not None
-                            and float(r_ls["score"]) > cur_sc_s + 1e-4
-                            and (best_leaf_sw is None or float(r_ls["score"]) > best_leaf_sw[0])
-                        ):
-                            best_leaf_sw = (float(r_ls["score"]), rn, an, tr_list)
-                if best_leaf_sw is not None:
-                    _, rn, an, tr_list = best_leaf_sw
-                    c_nodes_int[st_i] = tr_list
-                    pres["campaign_nodes"][sk] = list(tr_list)
+            # Step B helper: settled-map 1-passive non-attr leaf swap polish on Acts 1-5 (strictly preserving 0 Act respec,
+            # connectivity, zero attribute bloat, and settled `tmap_camp`!). Run BEFORE and AFTER Step C support polish
+            # so any support/travel shift never leaves a missed legal leaf upgrade on the final exported tree!
+            def _run_settled_leaf_polish(
+                nodes_m: dict[int, list[str]],
+                meta_m: dict[str, dict],
+                tmap_m: dict[str, str],
+                pres_m: dict,
+            ) -> bool:
+                any_leaf = False
+                for st_i in range(1, 6):
+                    sk = str(st_i)
+                    sm = meta_m[sk]
+                    prev_locked_s = set(nodes_m[st_i - 1]) if st_i > 1 else set()
+                    next_cap_s = set(nodes_m[st_i + 1])
+                    cur_set_s = set(nodes_m[st_i])
+                    cur_rc_s = _eval_final_act(st_i, nodes_m[st_i], sm, tmap_m)
+                    if cur_rc_s is None:
+                        continue
+                    cur_sc_s = float(cur_rc_s["score"])
+                    rem_cands = [
+                        n
+                        for n in sorted(cur_set_s - prev_locked_s, key=int)
+                        if n not in v10.ATTR_NODES
+                        and n not in v10.JEWEL_NODES
+                        and prog.verify_connected(cur_set_s - {n}, v10.START_ID, v10.ADJ)
+                    ]
+                    add_cands = [
+                        n
+                        for n in sorted(next_cap_s - cur_set_s, key=int)
+                        if n not in v10.ATTR_NODES
+                        and n not in v10.JEWEL_NODES
+                        and any(nb in (cur_set_s | {v10.START_ID}) for nb in v10.ADJ.get(n, ()))
+                    ]
+                    best_leaf_sw: tuple[float, str, str, list[str]] | None = None
+                    for rn in rem_cands:
+                        sub_s = cur_set_s - {rn}
+                        for an in add_cands:
+                            if not any(nb in (sub_s | {v10.START_ID}) for nb in v10.ADJ.get(an, ())):
+                                continue
+                            tr_set = sub_s | {an}
+                            p_d, cy_t, p_z = audit_campaign_attribute_bloat(tr_set, anchor_base)
+                            if p_d or cy_t or p_z:
+                                continue
+                            tr_list = sorted(tr_set, key=int)
+                            r_ls = _eval_final_act(st_i, tr_list, sm, tmap_m)
+                            if (
+                                r_ls is not None
+                                and not (
+                                    cur_rc_s.get("steady_no_flask_sustain_ok")
+                                    and not r_ls.get("steady_no_flask_sustain_ok")
+                                )
+                                and float(r_ls["score"]) > cur_sc_s + 1e-4
+                                and (best_leaf_sw is None or float(r_ls["score"]) > best_leaf_sw[0])
+                            ):
+                                best_leaf_sw = (float(r_ls["score"]), rn, an, tr_list)
+                    if best_leaf_sw is not None:
+                        _, rn, an, tr_list = best_leaf_sw
+                        nodes_m[st_i] = tr_list
+                        pres_m["campaign_nodes"][sk] = list(tr_list)
+                        any_leaf = True
+                return any_leaf
+
+            _run_settled_leaf_polish(c_nodes_int, c_meta_p, tmap_camp, pres)
 
             # Step C: Independent single-support swap polish on finalized trees + settled travel map.
             # Evaluate each legal swap BOTH on current fixed `tmap_camp` (when legal, avoiding unnecessary travel churn)
@@ -5201,32 +5235,53 @@ def optimize_campaign_stages(
                                     )
                                     if tr_rc is None or float(tr_rc["score"]) <= cur_sc + 1e-4:
                                         continue
+                                    if cur_rc.get("steady_no_flask_sustain_ok") and not tr_rc.get(
+                                        "steady_no_flask_sustain_ok"
+                                    ):
+                                        continue
                                     # Always verify the canonical re-planned map (`tmap_try`) across ALL 6 acts + transitions
-                                    # when `tmap_try` differs from `tmap_camp`, so final export re-planning never breaks Act 1!
+                                    # when `tmap_try` differs from `tmap_camp`, so final export re-planning never degrades 6-Act total
+                                    # or breaks bounded 120s no-flask sustain on any Act!
                                     check_tm = tmap_try if (tmap_try is not None and tmap_try != tmap_camp) else tm_cand
                                     if check_tm != tmap_camp:
-                                        if check_tm != tm_cand:
-                                            tr_canon = _eval_final_act(
+                                        tr_canon = (
+                                            _eval_final_act(
                                                 st_i, c_nodes_int[st_i], sm, check_tm, sups_override=trial_sups
                                             )
-                                            if tr_canon is None or float(tr_canon["score"]) <= cur_sc + 1e-4:
-                                                continue
+                                            if check_tm != tm_cand
+                                            else tr_rc
+                                        )
+                                        if tr_canon is None or (
+                                            cur_rc.get("steady_no_flask_sustain_ok")
+                                            and not tr_canon.get("steady_no_flask_sustain_ok")
+                                        ):
+                                            continue
                                         _, _, _, tr_budget_ok = _resolve_endgame_transitions(
                                             pres["campaign_nodes"], pres["campaign_jewels"], trial_meta, check_tm
                                         )
                                         if not tr_budget_ok:
                                             continue
                                         all_other_ok = True
+                                        tot_cur_6 = cur_sc
+                                        tot_new_6 = float(tr_canon["score"])
                                         for oj in range(1, 7):
                                             if oj == st_i:
                                                 continue
-                                            if (
-                                                _eval_final_act(oj, c_nodes_int[oj], c_meta_p[str(oj)], check_tm)
-                                                is None
+                                            r_oj_old = _eval_final_act(
+                                                oj, c_nodes_int[oj], c_meta_p[str(oj)], tmap_camp
+                                            )
+                                            r_oj_new = _eval_final_act(oj, c_nodes_int[oj], c_meta_p[str(oj)], check_tm)
+                                            if r_oj_old is None or r_oj_new is None:
+                                                all_other_ok = False
+                                                break
+                                            if r_oj_old.get("steady_no_flask_sustain_ok") and not r_oj_new.get(
+                                                "steady_no_flask_sustain_ok"
                                             ):
                                                 all_other_ok = False
                                                 break
-                                        if not all_other_ok:
+                                            tot_cur_6 += float(r_oj_old["score"])
+                                            tot_new_6 += float(r_oj_new["score"])
+                                        if not all_other_ok or tot_new_6 <= tot_cur_6 + 1e-4:
                                             continue
                                     eff_tm = check_tm if check_tm != tmap_camp else tm_cand
                                     eff_rc = (
@@ -5254,6 +5309,9 @@ def optimize_campaign_stages(
                                 tmap_camp = new_tmap
                                 outer_improved = True
                             improved_sup = True
+                # One final settled-map leaf pass after support polish (catches post-support leaf wins like Act 5 64213->23915!)
+                if _run_settled_leaf_polish(c_nodes_int, c_meta_p, tmap_camp, pres):
+                    outer_improved = True
             # Re-sync canonical `_plan_campaign_travel` map once after all swaps settle so exported XML travel matches 100%!
             try:
                 fin_reqs, fin_gattrs = _inv_b.compute_campaign_stage_reqs_and_gear(c_meta_p)

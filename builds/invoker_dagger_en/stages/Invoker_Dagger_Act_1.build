@@ -1,10 +1,17 @@
 {
   "name": "Invoker Dagger Act 1",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2e6a6",
+  "link": "https://poe.ninja/poe2/pob/2e6e6",
   "description": "<green>{Clear (Lv14+ equipped):} Shroud (Lv1, Stealth; resets on kill when out of uses outside Stealth) -> Shadow Assault (3-strike combos (2 normal + 1 Final Strike)) + Herald of Ash.\n<orange>{Boss (Lv14+ equipped):} Shroud (Lv1) -> Shadow Assault Ambush (3-strike combos (2 normal + 1 Final Strike)); use 0-Mana Dagger Stab if low on Mana.\n\n<rgb(110, 195, 255)>{Pre-Lv14 Optional Substitutes:} Before Shadow Assault unlocks at Lv14, level with Dagger Stab (Lv1+) and optionally Blade of Night (Lv6-13) or Ethereal Knives (not equipped in this Lv16 snapshot). Rush Flow Like Water / Flow State & check vendors for Mana on Kill.",
   "ascendancy": "Monk2",
   "passives": [
+    {
+      "id": "area_attacks58",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
     {
       "id": "area_attacks44",
       "level_interval": [
@@ -34,13 +41,6 @@
         100
       ],
       "additional_text": "Select Strength (+5 Str)"
-    },
-    {
-      "id": "attack_speed46",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "intelligence7",
@@ -73,7 +73,7 @@
       ]
     },
     {
-      "id": "attack24",
+      "id": "area_attacks48",
       "level_interval": [
         1,
         100
@@ -120,7 +120,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "intelligence3",
@@ -136,7 +136,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence10",
@@ -144,7 +144,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     }
   ],
   "skills": [
@@ -178,7 +178,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{MAIN SKILL (Act 1):} Cold Attunement + Rapid Attacks I.",
+      "additional_text": "<orange>{MAIN SKILL (Act 1):} Cold Attunement + Efficiency I.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemColdInfusion",
@@ -188,7 +188,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
+          "id": "Metadata/Items/Gems/SupportGemInspiration",
           "level_interval": [
             1,
             100
@@ -307,7 +307,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{AMULET (Act 1 \u2014 Azure Amulet, ilvl 16):} +24 to maximum Life; +5 to Dexterity; 10% increased Mana Regeneration Rate | Implicit: 25% increased Mana Regeneration Rate."
+      "additional_text": "<rgb(110, 195, 255)>{AMULET (Act 1 \u2014 Lunar Amulet, ilvl 16):} +24 to maximum Life; +5 to Dexterity; 10% increased Mana Regeneration Rate; +30 to maximum Mana | Implicit: +25 to maximum Energy Shield."
     },
     {
       "inventory_id": "Ring1",

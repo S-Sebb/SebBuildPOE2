@@ -2074,7 +2074,7 @@ def build_campaign_dagger_loadout(
         am_g["spirit"] = am_g.get("spirit", 0.0) + float(sp_v)
         am_g["mana_regen_pct"] = am_g.get("mana_regen_pct", 0.0) + float(mr)
         am_g["int"] = am_g.get("int", 0.0) + float(av)
-    else:  # flat_ele_dmg or phys_leech: balanced Life + smaller attr + mana regen
+    else:  # flat_ele_dmg or phys_leech: balanced Life + smaller attr + mana regen (+ legal Act 1-3 Mana prefix on flat_ele_dmg)
         av = int(am_attr_by_act[stage_num] * 0.7)
         lv_a = am_life_by_act[stage_num]
         mr = int(am_mreg_by_act[stage_num] * 0.65)
@@ -2082,6 +2082,12 @@ def build_campaign_dagger_loadout(
         am_g["flat_life"] = am_g.get("flat_life", 0.0) + float(lv_a)
         am_g["dex"] = am_g.get("dex", 0.0) + float(av)
         am_g["mana_regen_pct"] = am_g.get("mana_regen_pct", 0.0) + float(mr)
+        # Priority-1 `data/poe2db_1.0/mods_json/Amulets.json` IncreasedMana prefix (4th mod on Acts 1-3 flat_ele_dmg):
+        # Azure ilvl 16 (25-34) -> +30, Teal ilvl 25 (35-54) -> +40, Cerulean ilvl 33 (55-64) -> +56.
+        if aprofile == "flat_ele_dmg" and stage_num <= 3:
+            am_mn_e = {1: 30, 2: 40, 3: 56}[stage_num]
+            am_lines.append(f"+{am_mn_e} to maximum Mana")
+            am_g["flat_mana"] = am_g.get("flat_mana", 0.0) + float(am_mn_e)
 
     items.append(
         LiteralItem(
