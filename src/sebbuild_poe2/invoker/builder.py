@@ -588,17 +588,17 @@ def _describe_selected_ascendancy(asc_set: set[str]) -> list[str]:
     return [lbl for nid, lbl in _ASC_DISPLAY_LABELS if nid in asc_set]
 
 
-def _boss_rotation_for_asc(asc_set: set[str]) -> str:
-    """Derive endgame boss rotation string strictly from allocated ascendancy notables."""
+def _boss_rotation_for_asc(asc_set: set[str], *, sa_supports: Sequence[str] = ()) -> str:
+    """Derive endgame boss rotation string strictly from allocated ascendancy notables and SA supports."""
+    has_cresc = any(s in ("Crescendo I", "Crescendo II") for s in sa_supports)
+    combo_lbl = "4-strike combos (Crescendo)" if has_cresc else "3-strike combos"
     if "64031" in asc_set:
         if "52448" in asc_set:
-            return "Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault (Melee Crits trigger Elemental Expression on CD)."
-        return "Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault."
+            return f"Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault ({combo_lbl}; Melee Crits trigger Elemental Expression on CD)."
+        return f"Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault ({combo_lbl})."
     if "52448" in asc_set:
-        return (
-            "Whispers of the Damned -> Eclipse -> hold Shadow Assault (Melee Crits trigger Elemental Expression on CD)."
-        )
-    return "Whispers of the Damned -> Eclipse -> hold Shadow Assault."
+        return f"Whispers of the Damned -> Eclipse -> hold Shadow Assault ({combo_lbl}; Melee Crits trigger Elemental Expression on CD)."
+    return f"Whispers of the Damned -> Eclipse -> hold Shadow Assault ({combo_lbl})."
 
 
 def stage_skill_bar(
@@ -1029,50 +1029,99 @@ def stage_description(
             ("Herald of Ice" if sbar is None else None),
         )
         her_suf = f" + {camp_herald}" if camp_herald else ""
+        sa_sups_camp = next((sups for sk, sups, _ in (sbar or ()) if sk == "Shadow Assault"), [])
+        has_cresc_camp = any(s in ("Crescendo I", "Crescendo II") for s in sa_sups_camp)
+        combo_camp = (
+            "4-strike combos (2 normal + 2 Final Strikes)"
+            if has_cresc_camp
+            else "3-strike combos (2 normal + 1 Final Strike)"
+        )
+        has_whisp_camp = "Whispers of the Damned" in sbar_names
+        has_ecl_camp = "Eclipse" in sbar_names
+        has_grim_camp = "Grim Bargain" in sbar_names
+        whisp_step = " -> Whispers of the Damned" if has_whisp_camp else ""
+        asc_camp_set = {str(n) for n in (asc_nodes or ())}
+        asc_camp_str = " + ".join(_describe_selected_ascendancy(asc_camp_set)) if asc_camp_set else ""
         if stage == 1:
             return (
-                f"<green>{{Clear:}} Small packs: Blade of Night (Shadow Assault Lv14+){her_suf}, or ranged Ethereal Knives outside Stealth. Dense packs: Shroud -> Blade of Night.\n"
-                "<orange>{Boss:} Shroud (Lv1) -> Ethereal Knives (Spectral Impale) -> Blade of Night / 0-Mana Dagger Stab.\n\n"
-                "<rgb(110, 195, 255)>{Note:} Beach Trick for 2x Glass Shanks. Rush Flow Like Water / Flow State + Efficiency I & check vendors for Mana on Kill."
+                f"<green>{{Clear (Lv14+ equipped):}} Shroud (Lv1, Stealth + kill-reset) -> Shadow Assault ({combo_camp}){her_suf}.\n"
+                f"<orange>{{Boss (Lv14+ equipped):}} Shroud (Lv1){whisp_step} -> Shadow Assault Ambush ({combo_camp}); use 0-Mana Dagger Stab if low on Mana.\n\n"
+                "<rgb(110, 195, 255)>{Pre-Lv14 Optional Substitutes:} Before Shadow Assault unlocks at Lv14, level with Dagger Stab (Lv1+) and optionally Blade of Night (Lv6-13) or Ethereal Knives (not equipped in this Lv16 snapshot). Rush Flow Like Water / Flow State & check vendors for Mana on Kill."
             )
         if stage == 2:
             frz_hint = " (flat Cold on Daggers lets Shades freeze packs)" if camp_herald == "Herald of Ice" else ""
+            asc2_note = f"\n\n<rgb(110, 195, 255)>{{Note:}} Act 2 Ascendancy: {asc_camp_str}." if asc_camp_str else ""
             return (
                 "<rgb(255, 220, 110)>{Quest:} Valley of the Titans -> Kabala Clan Relic (+1 Charm Slot, +30% Charm Charges gained).\n\n"
                 f"<green>{{Clear:}} Shroud (Travel dash + Stealth + kill-reset!) -> Shadow Assault{her_suf}{frz_hint}.\n"
-                "<orange>{Boss:} Shroud -> Whispers of the Damned (in Stealth) -> Shadow Assault Ambush -> 3-strike combos."
+                f"<orange>{{Boss:}} Shroud{whisp_step} -> Shadow Assault Ambush -> {combo_camp}.{asc2_note}"
             )
         if stage == 3:
             return (
                 "<rgb(255, 220, 110)>{Quest:} Servi's Venom Draught -> Draught of Clarity (+25% Mana Regeneration Rate).\n\n"
                 f"<green>{{Clear:}} Shroud (dash + Stealth + kill-reset) -> Shadow Assault{her_suf}.\n"
-                "<orange>{Boss:} Shroud -> Whispers of the Damned -> Shadow Assault Ambush -> 3-strike combos while Shroud recharges."
+                f"<orange>{{Boss:}} Shroud{whisp_step} -> Shadow Assault Ambush -> {combo_camp} while Shroud recharges."
             )
         if stage == 4:
+            ecl4_clear = " Glorious Carnage + Shroud refill Eclipse between packs." if has_ecl_camp else ""
+            ecl4_boss = (
+                f"Enter at 100 Glory ->{whisp_step.lstrip(' ->')} -> Eclipse -> hold Shadow Assault ({combo_camp})."
+                if has_ecl_camp
+                else f"Shroud{whisp_step} -> Shadow Assault Ambush bursts ({combo_camp})."
+            )
+            asc4_note = f"\n\n<rgb(110, 195, 255)>{{Note:}} Act 4 Ascendancy: {asc_camp_str}." if asc_camp_str else ""
             return (
                 "<rgb(255, 220, 110)>{Quest:} Kaom's Lesson (+30% Global Defences) or Rakiata's Lesson | 3x Karui Tattoos (+5% Ele Res) | Goddess of Justice (+30% Mana Flask).\n\n"
-                f"<green>{{Clear:}} Shroud (dash + Stealth + kill-reset) -> Shadow Assault{her_suf}.\n"
-                "<orange>{Boss:} Shroud -> Whispers of the Damned -> Shadow Assault Ambush bursts."
+                f"<green>{{Clear:}} Shroud (dash + Stealth + kill-reset) -> Shadow Assault{her_suf}.{ecl4_clear}\n"
+                f"<orange>{{Boss:}} {ecl4_boss}{asc4_note}"
             )
         if stage == 5:
+            ecl5_clear = " Glorious Carnage + Shroud refill Eclipse between packs." if has_ecl_camp else ""
+            ecl5_boss = (
+                f"Enter at 100 Glory -> Whispers of the Damned -> Eclipse -> hold Shadow Assault ({combo_camp}) so Shades echo every Ambush."
+                if (has_ecl_camp and has_whisp_camp)
+                else (
+                    f"Enter at 100 Glory -> Eclipse -> hold Shadow Assault ({combo_camp})."
+                    if has_ecl_camp
+                    else f"Shroud{whisp_step} -> Shadow Assault Ambush ({combo_camp})."
+                )
+            )
             return (
                 "<rgb(255, 220, 110)>{Quest:} Cisterns Mysterious Vial (+5% Max Life) | Blighted Crypt Gemcrust Skull (+40 Spirit).\n\n"
-                f"<green>{{Clear:}} Shroud -> Shadow Assault{her_suf}. Glorious Carnage + Shroud refill Eclipse between packs.\n"
-                "<orange>{Boss:} Enter at 100 Glory -> Whispers of the Damned -> Eclipse -> hold Shadow Assault so Shades echo every Ambush."
+                f"<green>{{Clear:}} Shroud -> Shadow Assault{her_suf}.{ecl5_clear}\n"
+                f"<orange>{{Boss:}} {ecl5_boss}"
             )
-        asc6_set = {str(n) for n in (asc_nodes or ())}
-        asc6_str = " + ".join(_describe_selected_ascendancy(asc6_set)) if asc6_set else "Invoker 6-pt Ascendancy"
+        asc6_str = asc_camp_str or "Invoker 6-pt Ascendancy"
+        glory6_note = (
+            "Grim Bargain refills Eclipse Glory on Crit."
+            if has_grim_camp
+            else "Glorious Carnage + Shroud refill Eclipse Glory between packs (Grim Bargain joins in Early Endgame)."
+        )
+        ecl6_boss = (
+            f"Whispers of the Damned -> Eclipse -> hold Shadow Assault ({combo_camp}). {glory6_note}"
+            if (has_ecl_camp and has_whisp_camp)
+            else f"Shroud{whisp_step} -> Shadow Assault ({combo_camp})."
+        )
         return (
             f"<green>{{Clear:}} Shroud (dash + Stealth + kill-reset) -> Shadow Assault{her_suf}.\n"
-            "<orange>{Boss:} Whispers of the Damned -> Eclipse -> hold Shadow Assault. Grim Bargain refills Eclipse Glory on Crit.\n\n"
+            f"<orange>{{Boss:}} {ecl6_boss}\n\n"
             f"<rgb(110, 195, 255)>{{Note:}} Act 6 Ascendancy: {asc6_str}."
         )
 
     asc_set = {str(n) for n in asc_nodes} if asc_nodes is not None else _resolve_stage_asc_set(stage, res_stage)
     asc_list_str = " + ".join(_describe_selected_ascendancy(asc_set))
-    boss_rot = _boss_rotation_for_asc(asc_set)
     inev_on = bool(((res_stage or {}).get("offense") or {}).get("inev_crit", stage >= 8))
-    amulet_lbl = "Hinekora's Sight" if inev_on else "Solar Amulet"
+    use_solar_desc = bool((res_stage or {}).get("use_solar_amulet", False))
+    am_mode_desc = str((res_stage or {}).get("amulet_mode") or ("hinekora" if inev_on else "solar")).lower()
+    amulet_lbl = (
+        "Solar Amulet"
+        if use_solar_desc
+        else (
+            "Hinekora's Sight"
+            if (inev_on or am_mode_desc == "hinekora")
+            else ("Amber Amulet" if am_mode_desc == "amber" else "Solar Amulet")
+        )
+    )
     karui_raw = str((res_stage or {}).get("karui_lesson") or "kaom").lower()
     karui_lbl = "Rakiata's Lesson" if karui_raw == "rakiata" else "Kaom's Lesson"
     karui_short = "Rakiata" if karui_raw == "rakiata" else "Kaom"
@@ -1110,6 +1159,7 @@ def stage_description(
             if _sk_fb in v7sim.V7_SUPPORT_PROFILES:
                 sa_sups_desc = list(v7sim.V7_SUPPORT_PROFILES[_sk_fb]["supports"])
 
+    boss_rot = _boss_rotation_for_asc(asc_set, sa_supports=sa_sups_desc)
     wd_cap_note = f" Cap Wind Dancer Lv{WIND_DANCER_LEVEL_CAP} ({WIND_DANCER_REQ_DEX} Dex)." if use_wd_desc else ""
     clear_extras: list[str] = []
     if herald_name_desc:
@@ -1219,13 +1269,28 @@ def stage_gear_slots(
             if early_wep == "Hexed Blade"
             else f"Triple-Ele {early_wep}s"
         )
+        camp_db = str((res_stage or {}).get("dagger_base") or "")
+        camp_ws = str((res_stage or {}).get("weapon_style") or "")
+        ws_lbl = "High-Phys + Flat Cold/Ele" if camp_ws == "phys" else "Triple-Ele (Cold + Lightning + Fire)"
         weps = {
-            1: "<orange>{DAGGERS (Act 1):} Beach Trick for 2x Glass Shanks at Lv1 (+35% more Ethereal Knives projectiles), then upgrade every ~5 levels: Crone Knife (Lv5) -> Simple Dagger (Lv10) -> Skinning Knife (Lv16) with Iron Runes.",
-            2: "<orange>{DAGGERS (Act 2):} Prioritize highest flat Cold + Physical Daggers (pairs with Cold Attunement without Fire/Light penalty; flat Cold lets Shade Dashes freeze packs for Herald of Ice!).",
-            3: "<orange>{DAGGERS (Act 3):} Dual Engraved Knives (Lv27) or Obsidian Daggers (Lv33) with high flat Cold + Lightning/Fire damage, Attack Speed, and Local Crit Chance.",
-            4: "<orange>{DAGGERS (Act 4):} Dual Mail Breakers (Lv45) or Phantom Kris (Lv49) with Triple-Ele (Cold + Lightning + Fire) prefixes + Local Crit Chance (pairs with Ice Bite II + Sunder my Enemies!).",
-            5: "<orange>{DAGGERS (Act 5):} Dual Parrying Daggers (Lv54) or Charged Dirks (Lv58) with high Triple-Ele DPS (Cold + Lightning + Fire), Attack Speed, and Local Crit Chance.",
-            6: f"<orange>{{DAGGERS (Act 6):}} Dual Cinquedeas (Lv61) or Hexed Blades (Lv67, 17.5% crit!) -> transition into {early_wep_lbl} for Endgame.",
+            1: (
+                f"<orange>{{DAGGERS (Act 1):}} Dual {camp_db or 'Skinning Knife'}s ({ws_lbl}) with Iron Runes; upgrade from Lv1 Glass Shanks -> Crone Knife (Lv5) -> Simple Dagger (Lv10) -> {camp_db or 'Skinning Knife'} (Lv16)."
+            ),
+            2: (
+                f"<orange>{{DAGGERS (Act 2):}} Dual {camp_db or 'Engraved Knife'}s ({ws_lbl}) + Local Crit/Attack Speed (flat Cold lets Shade Dashes freeze packs for Herald of Ice)."
+            ),
+            3: (
+                f"<orange>{{DAGGERS (Act 3):}} Dual {camp_db or 'Obsidian Dagger'}s ({ws_lbl}) with Attack Speed and Local Crit Chance."
+            ),
+            4: (
+                f"<orange>{{DAGGERS (Act 4):}} Dual {camp_db or 'Phantom Kris'}s ({ws_lbl}) with Attack Speed and Local Crit Chance."
+            ),
+            5: (
+                f"<orange>{{DAGGERS (Act 5):}} Dual {camp_db or 'Parrying Dagger'}s ({ws_lbl}) with Attack Speed and Local Crit Chance."
+            ),
+            6: (
+                f"<orange>{{DAGGERS (Act 6):}} Dual {camp_db or 'Parrying Dagger'}s ({ws_lbl}) -> transition into {early_wep_lbl} for Early Endgame."
+            ),
         }
         arm_note = (
             "<rgb(110, 195, 255)>{ARMOUR:} Campaign Armour: prioritize Elemental Resistances (keep non-negative), flat Life, and Armour/Evasion."
@@ -1928,6 +1993,27 @@ def generate_pob2_xml(
         for fidx, (frar, fname, fbase, fmods) in enumerate(f_defs, 1):
             items_by_slot[f"Flask {fidx}"] = "\n".join([f"Rarity: {frar}", fname, fbase] + fmods)
 
+        # Hard parity guard: EVERY stage 1–10 must export all 10 non-weapon slots + dual weapons (never drop Helmet/Rings!)
+        req_xml_slots = (
+            "Helmet",
+            "Body Armour",
+            "Gloves",
+            "Boots",
+            "Amulet",
+            "Ring 1",
+            "Ring 2",
+            "Belt",
+            "Flask 1",
+            "Flask 2",
+        )
+        missing_slots = [sl for sl in req_xml_slots if sl not in items_by_slot]
+        has_ws1 = "Weapon 1" in items_by_slot and "Weapon 2" in items_by_slot
+        has_ws2 = "Weapon 1 Swap" in items_by_slot and "Weapon 2 Swap" in items_by_slot
+        if not (has_ws1 or has_ws2):
+            missing_slots.extend(["Weapon 1", "Weapon 2"])
+        if missing_slots:
+            raise RuntimeError(f"Stage {s} ({sd['name']}) XML export missing required slots: {missing_slots}")
+
         disc_s = sd.get("disconnected_nodes") or ()
         all_nodes = sorted(set(sd["reg_nodes"]) | set(disc_s) | set(sd["asc_nodes"]), key=int)
         reg_total = len(set(sd["reg_nodes"]) | set(disc_s))
@@ -1993,6 +2079,20 @@ def generate_pob2_xml(
         ("questAct 4Abandoned PrisonGoddess of Justice", "30% increased Mana Recovery from Flasks"),
     ]
     root_el = ET.fromstring(xml_text)
+    # Override campaign rare jewel placeholder `Item Level: 80` to actual stage character level (campaign Acts 1–6 only!)
+    stage_lv_by_iset = {str(i): int(sd["char_lv"]) for i, sd in enumerate(stages_data, 1) if int(sd["stage"]) <= 6}
+    item_el_by_id = {el.attrib.get("id"): el for el in root_el.findall("./Items/Item")}
+    for iset_el in root_el.findall("./Items/ItemSet"):
+        iset_id = iset_el.attrib.get("id")
+        if iset_id not in stage_lv_by_iset:
+            continue
+        c_lv = stage_lv_by_iset[iset_id]
+        for slot_el in iset_el.findall("Slot"):
+            if not str(slot_el.attrib.get("name") or "").startswith("Jewel "):
+                continue
+            j_el = item_el_by_id.get(slot_el.attrib.get("itemId"))
+            if j_el is not None and j_el.text and "Rarity: RARE" in j_el.text and "Item Level: 80" in j_el.text:
+                j_el.text = j_el.text.replace("Item Level: 80", f"Item Level: {c_lv}", 1)
     cfg_set = root_el.find("./Config/ConfigSet")
     if cfg_set is not None:
         existing_inputs = {el.attrib.get("name"): el for el in cfg_set.findall("Input")}

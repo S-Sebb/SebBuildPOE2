@@ -579,14 +579,14 @@ def test_flesh_crucible_applies_keystone_and_multiplicative_less_penalties(chase
         is None
     )
 
-    # less_ms MUST penalize move_speed_pct, clear_uncond_dps, AND score (never zero-cost!)
+    # less_ms MUST penalize move_speed_pct, clear_uncond_dps, AND score on a sustaining build (never zero-cost!)
     fc_ms_10 = je.FleshCrucibleJewel("Resolute Technique", "less_ms", 10.0, "31683")
     fc_ms_20 = je.FleshCrucibleJewel("Resolute Technique", "less_ms", 20.0, "31683")
     res_ms_10 = v7sim.eval_v7_build(
         chase_nodes,
         "v8_ele_honed",
         "chase",
-        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        "v8_chase_eff2_cc2_vorana_ea2_rig2",
         detailed=True,
         jewel_loadout=[fc_ms_10],
     )
@@ -594,7 +594,7 @@ def test_flesh_crucible_applies_keystone_and_multiplicative_less_penalties(chase
         chase_nodes,
         "v8_ele_honed",
         "chase",
-        "v8_chase_cc2_vorana_ea2_rig2_ib2",
+        "v8_chase_eff2_cc2_vorana_ea2_rig2",
         detailed=True,
         jewel_loadout=[fc_ms_20],
     )

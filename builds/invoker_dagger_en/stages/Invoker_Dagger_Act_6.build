@@ -1,8 +1,8 @@
 {
   "name": "Invoker Dagger Act 6",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2e585",
-  "description": "<green>{Clear:} Shroud (dash + Stealth + kill-reset) -> Shadow Assault + Herald of Ice.\n<orange>{Boss:} Whispers of the Damned -> Eclipse -> hold Shadow Assault. Grim Bargain refills Eclipse Glory on Crit.\n\n<rgb(110, 195, 255)>{Note:} Act 6 Ascendancy: I am the Thunder (+15% Extra Lightning) + Sunder my Enemies + Lead me through Grace.",
+  "link": "https://poe.ninja/poe2/pob/2e606",
+  "description": "<green>{Clear:} Shroud (dash + Stealth + kill-reset) -> Shadow Assault + Herald of Ice.\n<orange>{Boss:} Whispers of the Damned -> Eclipse -> hold Shadow Assault (4-strike combos (2 normal + 2 Final Strikes)). Glorious Carnage + Shroud refill Eclipse Glory between packs (Grim Bargain joins in Early Endgame).\n\n<rgb(110, 195, 255)>{Note:} Act 6 Ascendancy: I am the Thunder (+15% Extra Lightning) + Sunder my Enemies + Lead me through Grace.",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -14,6 +14,13 @@
     },
     {
       "id": "cold_penetration22",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals42",
       "level_interval": [
         1,
         100
@@ -40,7 +47,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence64",
@@ -48,14 +55,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "monkchakra1",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "cold_penetration8",
@@ -66,6 +66,13 @@
     },
     {
       "id": "area_attacks44",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "shadow_stealth20",
       "level_interval": [
         1,
         100
@@ -108,12 +115,19 @@
       ]
     },
     {
+      "id": "evasion_and_energy_shield23",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attributes28",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "dexterity41",
@@ -125,6 +139,13 @@
     },
     {
       "id": "elemental32",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals43_",
       "level_interval": [
         1,
         100
@@ -143,10 +164,17 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed46",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "evasion_and_energy_shield27",
       "level_interval": [
         1,
         100
@@ -166,7 +194,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence7",
@@ -177,19 +205,19 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "monkchakra2_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "intelligence4",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "Select Strength (+5 Str)"
+    },
+    {
+      "id": "evasion_and_energy_shield16",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "melee38",
@@ -199,14 +227,14 @@
       ]
     },
     {
-      "id": "monkchakra3",
+      "id": "evasion_and_energy_shield36",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "evasion_and_energy_shield36",
+      "id": "shadow_stealth5",
       "level_interval": [
         1,
         100
@@ -234,14 +262,6 @@
       ]
     },
     {
-      "id": "jewel_slot1996",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased maximum Energy Shield"
-    },
-    {
       "id": "criticals23",
       "level_interval": [
         1,
@@ -254,7 +274,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity5",
@@ -270,7 +290,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity40",
@@ -282,20 +302,6 @@
     },
     {
       "id": "attack42",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "monkchakra6",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "mana_regeneration11",
       "level_interval": [
         1,
         100
@@ -324,37 +330,22 @@
       "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased maximum Energy Shield"
     },
     {
-      "id": "mana_regeneration8",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attributes22_",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "attack_speed11",
+      "id": "cold39__",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "jewel_slot2003",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased maximum Energy Shield"
-    },
-    {
-      "id": "cold39__",
+      "id": "evasion_and_energy_shield24",
       "level_interval": [
         1,
         100
@@ -366,7 +357,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals3",
@@ -383,19 +374,12 @@
       ]
     },
     {
-      "id": "mana_regeneration17",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "dexterity59",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "melee15",
@@ -459,7 +443,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "criticals37",
@@ -474,7 +458,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attributes25",
@@ -482,7 +466,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "attack22",
@@ -500,6 +484,13 @@
     },
     {
       "id": "attack18",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "shadow_impale18",
       "level_interval": [
         1,
         100
@@ -532,7 +523,14 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "shadow_impale19",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "cold29",
@@ -561,7 +559,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "criticals12",
@@ -576,7 +574,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity6",
@@ -707,15 +705,8 @@
         1,
         100
       ],
-      "additional_text": "<orange>{MAIN SKILL (Act 6):} Efficiency II + Close Combat II + Crescendo II + Elemental Armament II.",
+      "additional_text": "<orange>{MAIN SKILL (Act 6):} Close Combat II + Crescendo II + Execute II + Elemental Armament II.",
       "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
         {
           "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
           "level_interval": [
@@ -725,6 +716,13 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemCrescendoTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemExecuteTwo",
           "level_interval": [
             1,
             100
@@ -839,13 +837,6 @@
             1,
             100
           ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemClarity",
-          "level_interval": [
-            1,
-            100
-          ]
         }
       ]
     },
@@ -893,7 +884,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{DAGGERS (Act 6):} Dual Cinquedeas (Lv61) or Hexed Blades (Lv67, 17.5% crit!) -> transition into Triple-Ele Hexed Blades (Lv67, 17.5% base crit) for Endgame."
+      "additional_text": "<orange>{DAGGERS (Act 6):} Dual Parrying Daggers (Triple-Ele (Cold + Lightning + Fire)) -> transition into Triple-Ele Hexed Blades (Lv67, 17.5% base crit) for Early Endgame."
     },
     {
       "inventory_id": "Weapon1",
@@ -903,7 +894,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{DAGGERS (Act 6):} Dual Cinquedeas (Lv61) or Hexed Blades (Lv67, 17.5% crit!) -> transition into Triple-Ele Hexed Blades (Lv67, 17.5% base crit) for Endgame."
+      "additional_text": "<orange>{DAGGERS (Act 6):} Dual Parrying Daggers (Triple-Ele (Cold + Lightning + Fire)) -> transition into Triple-Ele Hexed Blades (Lv67, 17.5% base crit) for Early Endgame."
     },
     {
       "inventory_id": "BodyArmour1",

@@ -1258,6 +1258,7 @@ def test_r3_builder_main_preserves_enumerated_ascendancy_and_solar_amulet(
     mid_opt["ascendancy_key"] = tsgp["key"]
     mid_opt["asc_nodes"] = list(tsgp["asc_nodes"])
     mid_opt["use_solar_amulet"] = True
+    mid_opt["amulet_mode"] = "solar"
 
     tmp_res = tmp_path / "res.json"
     tmp_res.write_text(json.dumps(raw))
@@ -1833,12 +1834,12 @@ def test_round3_pob2_parity_eclipse_clear_confluence_and_gear_fixes():
             assert v8[tk]["attrs"]["req_d"] >= 82
 
     # 7. Clear Mana enforcement: unaffordable high-cost supports strictly stall Clear rotation & lower Clear DPS
+    # Compare apples-to-apples SA-only clear (identical Vorana's Siege AoE, differing ONLY in Efficiency II vs Ice Bite II)
     r_cl_ok = v7sim.eval_v7_build(
         cn,
         ch["variant"],
         "chase",
-        ch["supports"] if ch["supports"] in v7sim.V7_SUPPORT_PROFILES else "v8_chase_eff2_cc2_vorana_ea2_rig2",
-        sa_supports_override=ch.get("supports_list"),
+        "v8_chase_eff2_cc2_vorana_ea2_rig2",
         detailed=True,
         jewel_loadout=[],
         weapon_base=ch.get("weapon_base"),

@@ -2220,3 +2220,183 @@ def test_r1_public_leader_sa_bon_hybrids_and_execute_honesty():
     assert 1.05 < ratio < 1.25, (
         f"Execute II boss DPS ratio {ratio:.3f} must reflect <=35% Low-Life window, not +50% all fight!"
     )
+
+
+def test_r2_mixed_std_spread_scoring_parity_and_spread_changes_ranking(monkeypatch):
+    """R2 mixed-layout scoring: 70% std + 30% spread affects fast & detailed scores identically and can flip ranking."""
+    import copy
+    import json
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
+    late = dict(doc["late"])
+    tmap = late.get("travel_map")
+
+    # 1) Exact parity between detailed=False and detailed=True on 70% standard + 30% spread clear scoring
+    r_fast = opt._eval_endgame_record_on_tmap(late, "late", travel_map=tmap, detailed=False)
+    r_det = opt._eval_endgame_record_on_tmap(late, "late", travel_map=tmap, detailed=True)
+    assert r_fast is not None and r_det is not None
+    assert r_fast["clear_uncond_dps"] == r_det["clearing"]["clear_dps"]
+    assert r_fast["clear_score"] == r_det["clearing"]["clear_score"]
+    assert r_fast["sustain"]["oom_events"] == r_det["sustain"]["oom_events"]
+    assert r_fast["sustain"]["sustain_ok"] == r_det["sustain"]["sustain_ok"]
+    assert abs(float(r_fast["score"]) - float(r_det["score"])) < 1.5
+
+    # 2) Explicit modeled hit-radius & spacing sensitivity metadata + separate raw diagnostic
+    cl_det = r_det["clearing"]
+    assert cl_det["clear_standard_dps"] > 0 and cl_det["clear_spread_dps"] > 0
+    assert cl_det["raw_uncapped_clear_dps"] >= cl_det["clear_standard_dps"]
+    assump = cl_det["mapping_score_assumptions"]
+    assert "hit_radius_assumptions" in assump and "blade_of_night_ambush_m" in assump["hit_radius_assumptions"]
+    assert "spread_spacing_sensitivity_note" in assump
+    assert "dense" in cl_det["pack_geometry_sensitivity"]
+
+    # 3) Spread layout MUST actually change clear ranking when standard favors A but spread favors B:
+    # Compare Late BoN 3-sup (Magnified Area II, Close Combat II, Rapid Attacks II; tight 0.906s standard, 2.791s spread)
+    # against Late SA-only (Overabundance II wider clear; 0.938s standard, 1.400s spread).
+    sa_wide_sups = ["Efficiency II", "Close Combat II", "Elemental Armament II", "Crescendo II", "Overabundance II"]
+    sa_conc_sups = ["Efficiency II", "Close Combat II", "Elemental Armament II", "Crescendo II", "Concentrated Area"]
+    rec_bon3 = dict(
+        late,
+        clear_skill_mode="blade_of_night",
+        bon_supports_override=["Magnified Area II", "Close Combat II", "Rapid Attacks II"],
+        bon_supports=["Magnified Area II", "Close Combat II", "Rapid Attacks II"],
+        bon_quality=0,
+        sa_supports_override=sa_conc_sups,
+        supports_list=sa_conc_sups,
+    )
+    rec_sa = dict(
+        late,
+        clear_skill_mode="shadow_assault",
+        bon_supports_override=None,
+        bon_supports=[],
+        bon_quality=0,
+        sa_supports_override=sa_wide_sups,
+        supports_list=sa_wide_sups,
+    )
+    r_bon3 = opt._eval_endgame_record_on_tmap(rec_bon3, "late", travel_map=tmap, detailed=True)
+    r_sa = opt._eval_endgame_record_on_tmap(rec_sa, "late", travel_map=tmap, detailed=True)
+    assert r_bon3 is not None and r_sa is not None
+    # On standard-only, BoN 3-sup is faster (lower TTK / higher standard clear DPS) than SA-only...
+    assert r_bon3["clearing"]["clear_standard_pack_ttk_s"] < r_sa["clearing"]["clear_standard_pack_ttk_s"]
+    assert r_bon3["clearing"]["clear_standard_dps"] > r_sa["clearing"]["clear_standard_dps"]
+    # ...but on 70% standard + 30% spread mixed clear, SA-only beats BoN 3-sup cleanly on BOTH clear_dps and clear_score!
+    assert r_sa["clearing"]["clear_mixed_pack_ttk_s"] < r_bon3["clearing"]["clear_mixed_pack_ttk_s"]
+    assert r_sa["clearing"]["clear_dps"] > r_bon3["clearing"]["clear_dps"]
+    assert r_sa["clearing"]["clear_score"] > r_bon3["clearing"]["clear_score"]
+
+    # 4) Honest white/magic kill fractions & single-counted failed-pack penalty (zero double-squaring!):
+    # Nerf weapon damage moderately so whites die reliably while the 12x-HP Rare survives (packs_cleared_frac == 0.0).
+    orig_get_gear = v7sim._get_v7_gear
+
+    def _weak_gear(*args, **kwargs):
+        g_mod = copy.deepcopy(orig_get_gear(*args, **kwargs))
+        for slot in ("mh", "oh"):
+            if slot in g_mod and isinstance(g_mod[slot], dict):
+                for dt in ("phys", "cold", "fire", "light"):
+                    if dt in g_mod[slot]:
+                        lo, hi = g_mod[slot][dt]
+                        g_mod[slot][dt] = (lo * 0.04, hi * 0.04)
+        if "g" in g_mod and isinstance(g_mod["g"], dict):
+            for gk in ("glob_phys", "glob_cold", "glob_fire", "glob_light", "glob_chaos"):
+                if gk in g_mod["g"]:
+                    lo, hi = g_mod["g"][gk]
+                    g_mod["g"][gk] = (lo * 0.04, hi * 0.04)
+        return g_mod
+
+    monkeypatch.setattr(v7sim, "_get_v7_gear", _weak_gear)
+    r_part = opt._eval_endgame_record_on_tmap(rec_sa, "late", travel_map=tmap, detailed=True)
+    assert r_part is not None
+    cl_p = r_part["clearing"]
+    # Rare survives so full packs cleared == 0, yet whites ARE killed -> kill_white_prob > 0 != packs_cleared_frac!
+    assert cl_p["clear_packs_cleared_frac"] == 0.0
+    assert cl_p["clear_pack_kill_white_prob"] > 0.0
+    # Single-counted failed-pack DPS check: standard clear_dps = pack_hp / pack_ttk_s (NO second cleared_hp_frac factor!)
+    pg_std = cl_p["pack_geometry_sensitivity"]["standard"]
+    pack_hp_ref = float(cl_p["mapping_score_assumptions"]["pack_total_hp_ref"])
+    expected_single_count_dps = pack_hp_ref / max(1e-6, float(pg_std["pack_ttk_s"]))
+    assert (
+        abs(float(cl_p["clear_standard_dps"]) - expected_single_count_dps) / max(1.0, expected_single_count_dps) < 0.02
+    )
+    assert float(cl_p["clear_surviving_hp_frac"]) > 0.25, "Expected partial-pack survival under 4% weapon nerf"
+
+
+def test_r2_campaign_slot_parity_resists_grace_implicits_and_jewel_ilvl():
+    """Verify campaign Helm1/Ring2 export parity, balanced Ele Res, Grace 20/8 Spirit, Reckoner implicit, and jewel ilvl."""
+    import re
+    import xml.etree.ElementTree as ET
+
+    from sebbuild_poe2.invoker import items_base as dit
+
+    # 1) Direct campaign loadout invariants across all 6 Acts
+    for act in range(1, 7):
+        c_items, _ = dit.build_campaign_dagger_loadout(act)
+        slots = {it.slot for it in c_items}
+        assert "Helm1" in slots and "Helmet1" not in slots, f"Act {act} must use Helm1, not Helmet1!"
+        assert {
+            "Weapon1",
+            "Offhand1",
+            "BodyArmour1",
+            "Helm1",
+            "Gloves1",
+            "Boots1",
+            "Amulet1",
+            "Ring1",
+            "Ring2",
+            "Belt1",
+        } <= slots
+        # Rings must have legal 20-30% implicits (Rings.txt:1499-1514)
+        for r_sl in ("Ring1", "Ring2"):
+            r_it = next(it for it in c_items if it.slot == r_sl)
+            assert r_it.implicit_lines_override
+            m = re.search(r"\+(\d+)% to (Cold|Lightning) Resistance", r_it.implicit_lines_override[0])
+            assert m is not None and 20 <= int(m.group(1)) <= 30, (
+                f"Act {act} {r_sl} implicit out of 20-30%: {r_it.implicit_lines_override}"
+            )
+        agg = dit.aggregate_campaign_loadout(c_items, lead_me_through_grace=True)
+        if act == 6:
+            # Reckoner Jacket implicit preserved & Grace = 398//20 + 122//8 = 19 + 15 = 34 (+100 quest = 134 exact!)
+            body = next(it for it in c_items if it.slot == "BodyArmour1")
+            assert body.base_name == "Reckoner Jacket"
+            assert "Gain 1 Tailwind when you enter Stealth" in (body.implicit_lines_override or ())
+            assert int(agg["grace_body_spirit"]) == 34, (
+                f"Act 6 Grace body spirit must be 34 (20 EV / 8 ES), got {agg['grace_body_spirit']}"
+            )
+            g = agg["global"]
+            for rk in ("fire_res", "cold_res", "light_res"):
+                assert float(g.get(rk, 0.0)) >= 100.0, f"Act 6 raw {rk}={g.get(rk)} too low to protect element!"
+
+    # 2) Exported invoker.xml full 10-stage slot parity & campaign rare jewel stage Item Level
+    xml_path = P.INVOKER_POB_DIR / "invoker.xml"
+    root = ET.fromstring(xml_path.read_text(encoding="utf-8"))
+    item_by_id = {el.attrib["id"]: (el.text or "") for el in root.findall("./Items/Item")}
+    item_sets = root.findall("./Items/ItemSet")
+    assert len(item_sets) == 10
+    req_slots = {
+        "Helmet",
+        "Body Armour",
+        "Gloves",
+        "Boots",
+        "Amulet",
+        "Ring 1",
+        "Ring 2",
+        "Belt",
+        "Flask 1",
+        "Flask 2",
+    }
+    for idx, iset in enumerate(item_sets, 1):
+        slot_map = {sl.attrib["name"]: sl.attrib["itemId"] for sl in iset.findall("Slot")}
+        missing = req_slots - set(slot_map.keys())
+        assert not missing, f"Stage {idx} ({iset.attrib.get('title')}) missing XML slots: {missing}"
+        has_ws1 = "Weapon 1" in slot_map and "Weapon 2" in slot_map
+        has_ws2 = "Weapon 1 Swap" in slot_map and "Weapon 2 Swap" in slot_map
+        assert has_ws1 or has_ws2, f"Stage {idx} ({iset.attrib.get('title')}) missing dual weapon slots!"
+        if idx <= 6:
+            exp_lv = int(v7sim.CAMPAIGN_STAGE_CONFIG[idx]["level"])
+            for sname, iid in slot_map.items():
+                if sname.startswith("Jewel "):
+                    jtxt = item_by_id[iid]
+                    if "Rarity: RARE" in jtxt:
+                        assert f"Item Level: {exp_lv}" in jtxt, (
+                            f"Stage {idx} campaign rare jewel missing Item Level: {exp_lv}:\n{jtxt}"
+                        )
+                        assert "Item Level: 80" not in jtxt

@@ -1,10 +1,24 @@
 {
   "name": "Invoker Dagger Act 4",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2e585",
-  "description": "<rgb(255, 220, 110)>{Quest:} Kaom's Lesson (+30% Global Defences) or Rakiata's Lesson | 3x Karui Tattoos (+5% Ele Res) | Goddess of Justice (+30% Mana Flask).\n\n<green>{Clear:} Shroud (dash + Stealth + kill-reset) -> Shadow Assault + Herald of Ice.\n<orange>{Boss:} Shroud -> Whispers of the Damned -> Shadow Assault Ambush bursts.",
+  "link": "https://poe.ninja/poe2/pob/2e606",
+  "description": "<rgb(255, 220, 110)>{Quest:} Kaom's Lesson (+30% Global Defences) or Rakiata's Lesson | 3x Karui Tattoos (+5% Ele Res) | Goddess of Justice (+30% Mana Flask).\n\n<green>{Clear:} Shroud (dash + Stealth + kill-reset) -> Shadow Assault. Glorious Carnage + Shroud refill Eclipse between packs.\n<orange>{Boss:} Enter at 100 Glory ->Whispers of the Damned -> Eclipse -> hold Shadow Assault (4-strike combos (2 normal + 2 Final Strikes)).\n\n<rgb(110, 195, 255)>{Note:} Act 4 Ascendancy: I am the Thunder (+15% Extra Lightning) + Sunder my Enemies.",
   "ascendancy": "Monk2",
   "passives": [
+    {
+      "id": "elemental27",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals42",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
     {
       "id": "area_attacks58",
       "level_interval": [
@@ -14,22 +28,6 @@
     },
     {
       "id": "dexterity58",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "attributes76",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "intelligence64",
       "level_interval": [
         1,
         100
@@ -58,13 +56,6 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield20",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "intelligence9",
       "level_interval": [
         1,
@@ -80,12 +71,19 @@
       ]
     },
     {
+      "id": "evasion_and_energy_shield23",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attributes28",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "dexterity41",
@@ -96,7 +94,14 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "evasion_and_energy_shield18",
+      "id": "elemental32",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals43_",
       "level_interval": [
         1,
         100
@@ -108,10 +113,17 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed46",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "evasion_and_energy_shield27",
       "level_interval": [
         1,
         100
@@ -124,14 +136,6 @@
         100
       ],
       "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "intelligence66",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence7",
@@ -150,6 +154,13 @@
       "additional_text": "Select Strength (+5 Str)"
     },
     {
+      "id": "evasion_and_energy_shield16",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "melee38",
       "level_interval": [
         1,
@@ -164,13 +175,6 @@
       ]
     },
     {
-      "id": "attack_speed10",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "evasion_and_energy_shield26",
       "level_interval": [
         1,
@@ -178,20 +182,11 @@
       ]
     },
     {
-      "id": "jewel_slot1996",
+      "id": "criticals23",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased maximum Energy Shield"
-    },
-    {
-      "id": "attributes56",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      ]
     },
     {
       "id": "dexterity5",
@@ -207,24 +202,18 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "dexterity40",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack42",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "mana_regeneration11",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "evasion_and_energy_shield12_",
       "level_interval": [
         1,
         100
@@ -238,11 +227,12 @@
       ]
     },
     {
-      "id": "mana_regeneration8",
+      "id": "jewel_slot1963",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n10% increased Elemental Damage"
     },
     {
       "id": "attributes22_",
@@ -250,25 +240,17 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "attack_speed11",
+      "id": "cold39__",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "jewel_slot2003",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased maximum Energy Shield"
-    },
-    {
-      "id": "cold39__",
+      "id": "evasion_and_energy_shield24",
       "level_interval": [
         1,
         100
@@ -280,7 +262,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals3",
@@ -297,19 +279,12 @@
       ]
     },
     {
-      "id": "mana_regeneration17",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "dexterity59",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "melee15",
@@ -361,14 +336,7 @@
       ]
     },
     {
-      "id": "attack_speed36",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "dexterity43",
+      "id": "attributes26",
       "level_interval": [
         1,
         100
@@ -376,7 +344,14 @@
       "additional_text": "Select Strength (+5 Str)"
     },
     {
-      "id": "attributes25",
+      "id": "criticals37",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "dexterity43",
       "level_interval": [
         1,
         100
@@ -391,7 +366,7 @@
       ]
     },
     {
-      "id": "attack_speed26",
+      "id": "attack18",
       "level_interval": [
         1,
         100
@@ -424,7 +399,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "cold29",
@@ -446,7 +421,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "criticals12",
@@ -461,7 +436,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity6",
@@ -508,7 +483,28 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
+      "id": "elemental26",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "evasion_and_energy_shield35_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "elemental16",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "mana_leech2",
       "level_interval": [
         1,
         100
@@ -557,17 +553,17 @@
         1,
         100
       ],
-      "additional_text": "<orange>{MAIN SKILL (Act 4):} Ice Bite II + Efficiency II + Close Combat I + Elemental Armament II.",
+      "additional_text": "<orange>{MAIN SKILL (Act 4):} Crescendo II + Elemental Focus + Close Combat I + Elemental Armament II.",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemIceBiteTwo",
+          "id": "Metadata/Items/Gems/SupportGemCrescendoTwo",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
+          "id": "Metadata/Items/Gems/SupportGemElementalFocus",
           "level_interval": [
             1,
             100
@@ -669,30 +665,6 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gems/SkillGemHeraldOfIce",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<green>{30 SPIRIT:} Pack clear detonation (Herald of Ice).",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
       "id": "Metadata/Items/Gem/SkillGemWindDancer",
       "level_interval": [
         1,
@@ -702,6 +674,13 @@
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemPin",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemClarityTwo",
           "level_interval": [
             1,
             100
@@ -719,7 +698,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{DAGGERS (Act 4):} Dual Mail Breakers (Lv45) or Phantom Kris (Lv49) with Triple-Ele (Cold + Lightning + Fire) prefixes + Local Crit Chance (pairs with Ice Bite II + Sunder my Enemies!)."
+      "additional_text": "<orange>{DAGGERS (Act 4):} Dual Phantom Kriss (Triple-Ele (Cold + Lightning + Fire)) with Attack Speed and Local Crit Chance."
     },
     {
       "inventory_id": "Weapon1",
@@ -729,7 +708,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{DAGGERS (Act 4):} Dual Mail Breakers (Lv45) or Phantom Kris (Lv49) with Triple-Ele (Cold + Lightning + Fire) prefixes + Local Crit Chance (pairs with Ice Bite II + Sunder my Enemies!)."
+      "additional_text": "<orange>{DAGGERS (Act 4):} Dual Phantom Kriss (Triple-Ele (Cold + Lightning + Fire)) with Attack Speed and Local Crit Chance."
     },
     {
       "inventory_id": "BodyArmour1",
