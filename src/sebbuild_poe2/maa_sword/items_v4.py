@@ -937,7 +937,7 @@ def build_maa_architecture_items(
     # Check current raw Ele & Chaos Res and Leech; adapt Ring1/Ring2/Boots1/Helm rune cleanly if short.
     need_bm_chaos = spec.helm_mode == "blood_price"
     target_chaos = 86.0 if need_bm_chaos else (40.0 if t == "early" else 75.0)
-    target_ele = 140.0 if (spec.need_cm_ele_buffer or t == "late") else 120.0
+    target_ele = 140.0 if spec.need_cm_ele_buffer else 120.0
     if spec.sustain_mode == "blood_magic" and t == "early":
         # Early Blood Price needs Life Leech on Ring1 instead of Mana Leech!
         by_slot["Ring1"] = v2.build_rare(
@@ -1019,8 +1019,8 @@ def build_maa_architecture_items(
             g_oth = v2.aggregate_gear(base_other, giants_blood=False, weapon_attr_red_pct=20.0)["global"]
             need_ch_rings = max(0.0, target_chaos - g_oth.get("chaos_res", 0.0))
             max_2suf_ch = 38.0 if t == "early" else (46.0 if t == "mid" else 50.0)
-            r1_base = "Amethyst Ring" if need_ch_rings > max_2suf_ch - 1e-6 else "Prismatic Ring"
-            r2_base = "Amethyst Ring" if need_ch_rings > max_2suf_ch + 11.0 - 1e-6 else "Prismatic Ring"
+            r1_base = "Amethyst Ring" if need_ch_rings > max_2suf_ch + 1e-6 else "Prismatic Ring"
+            r2_base = "Amethyst Ring" if need_ch_rings > max_2suf_ch + 11.0 + 1e-6 else "Prismatic Ring"
             f_def = (
                 target_ele
                 - g_oth.get("fire_res", 0.0)
@@ -1066,7 +1066,11 @@ def build_maa_architecture_items(
             r1_s: list[tuple[str, tuple[float, ...]]] = []
             r2_s: list[tuple[str, tuple[float, ...]]] = []
             if spec.sustain_mode in ("blood_magic", "passive_bm"):
-                if spec.sword_base != "Hungering Longsword" and g_oth.get("phys_life_leech", 0.0) < 5.0:
+                # Blood Magic in Mid/Late/Chase (+4..+6 Melee gems) spends ~280-340 Life/s and needs
+                # dual-source Phys Life Leech (Gloves + Ring1, ~15% total) unless the sword base
+                # already carries implicit Phys Life Leech (Hungering Longsword) or other gear >= 13%.
+                leech_floor = 5.0 if t == "early" else 13.0
+                if spec.sword_base != "Hungering Longsword" and g_oth.get("phys_life_leech", 0.0) < leech_floor:
                     r1_s.append(("of the Locust", (6.9,)) if t != "chase" else ("of the Remora", (7.8,)))
             else:
                 r2_s.append(("of the Parched", (5.6,)))

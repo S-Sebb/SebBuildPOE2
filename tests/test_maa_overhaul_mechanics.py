@@ -848,3 +848,51 @@ def test_core_special_variants_integration_audit_adapted_search_and_replay(maa_s
         > r_st_b["offense"]["sustain_detail"]["soul_tether_es_recovery_s"]
     )
     assert r_st_c["defenses"]["static_ele_mh"] > r_st_b["defenses"]["static_ele_mh"]
+
+
+def test_late_bm_ryslatha_keeps_dual_leech_and_prismatic_ring_and_travel_donor_surplus() -> None:
+    """Regression: Late Blood Magic Ryslatha keeps dual-source Phys Life Leech + capped Ele Res
+    (Prismatic Ring at exact 50% Chaos deficit), and travel-map repair picks surplus donors first."""
+    from sebbuild_poe2.maa_sword import builder as B
+    from sebbuild_poe2.maa_sword import items_base as IB
+    from sebbuild_poe2.maa_sword import items_v4 as I4
+
+    its = I4.build_maa_architecture_items(
+        "late",
+        I4.MaaGearSpec(
+            helm_mode="blood_price",
+            body_mode="cloak_of_flame",
+            amulet_mode="hinekora",
+            belt_mode="ryslatha",
+            sustain_mode="blood_magic",
+        ),
+    )
+    agg = IB.aggregate_gear(its, giants_blood=False, weapon_attr_red_pct=20.0)["global"]
+    assert agg["phys_life_leech"] >= 15.0, f"Late BM Ryslatha lost Ring1 leech: {agg['phys_life_leech']}"
+    assert min(agg["fire_res"], agg["cold_res"], agg["light_res"]) >= 120.0
+    assert agg["chaos_res"] >= 86.0
+    ring1 = next(it for it in its if it.slot == "Ring1")
+    assert ring1.base_name == "Prismatic Ring"
+
+    # Regression for plan_per_stage_travel_maps donor-surplus priority:
+    # Set II meets Dex via a WS2 travel node while Set I is 4 Dex short, with huge Str surplus
+    # and only +1 Int surplus. Repair must flip a Str travel node rather than oscillating on Int.
+    tr_ids = sorted((nid for nid, nd in B.RAW_NODES.items() if nd.get("name") == "Attribute"), key=int)[:10]
+    ws2_node = tr_ids[-1]
+    ws1_node = min(
+        (nid for nid, nd in B.RAW_NODES.items() if nd.get("name") == "Attribute" and nid not in tr_ids),
+        key=int,
+    )
+    # Base Duelist stats = 15 Str / 15 Dex / 7 Int; gear gives +150 Str / +72 Dex / +26 Int.
+    # With 1 Int node (+5 Int -> 38 >= 37) and 1 WS2 Dex node (+5 Dex -> Set II 97 >= 96, Set I 92 < 96),
+    # Set I needs +5 Dex on a shared Str node!
+    stage_inputs = [
+        (9, tr_ids, 162, 96, 37, 150.0, 72.0, 26.0),
+    ]
+    maps = B.plan_per_stage_travel_maps(stage_inputs, stage_ws_splits={9: ([ws1_node], [ws2_node])})
+    _, s2, d2, i2 = B.eval_stage_attrs(tr_ids, maps[9], 150.0, 72.0, 26.0)
+    ws1_full = sorted((set(tr_ids) - {ws2_node}) | {ws1_node}, key=int)
+    _, s1, d1, i1 = B.eval_stage_attrs(ws1_full, maps[9], 150.0, 72.0, 26.0)
+    assert s2 >= 162 and d2 >= 96 and i2 >= 37, f"Set II shortfall: {s2}/{d2}/{i2}"
+    assert s1 >= 162 and d1 >= 96 and i1 >= 37, f"Set I shortfall: {s1}/{d1}/{i1}"
+    assert maps[9][ws2_node] == "str"

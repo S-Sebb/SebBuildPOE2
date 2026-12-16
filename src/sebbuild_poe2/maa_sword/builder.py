@@ -907,15 +907,29 @@ def plan_per_stage_travel_maps(
             sh_d = max(0, req_d - min(d1, d2))
             sh_i = max(0, req_i - min(i1, i2))
             sh_s = max(0, req_s - min(s1, s2))
+            sur_by_attr = {"str": min(s1, s2) - req_s, "dex": min(d1, d2) - req_d, "int": min(i1, i2) - req_i}
             shared_tr = [k for k in sorted(cur_m, key=int) if k not in w2 and k not in ws1_by_snum[snum]]
             progressed = False
             if sh_d > 0 or sh_i > 0 or sh_s > 0:
                 need_a = (
                     "dex" if sh_d >= max(sh_i, sh_s) and sh_d > 0 else ("int" if sh_i >= sh_s and sh_i > 0 else "str")
                 )
-                for k in shared_tr:
-                    if cur_m[k] == need_a:
-                        continue
+                donor_cands = sorted(
+                    [k for k in shared_tr if cur_m[k] != need_a],
+                    key=lambda k: (1 if sur_by_attr[cur_m[k]] >= 5 else 0, sur_by_attr[cur_m[k]], -int(k)),
+                    reverse=True,
+                )
+                # Fallback: if only Set I is short and shared travel nodes are exhausted/locked, try WS1-only travel nodes.
+                if (d1 < req_d or i1 < req_i or s1 < req_s) and (d2 >= req_d and i2 >= req_i and s2 >= req_s):
+                    ws1_tr = [k for k in sorted(cur_m, key=int) if k in ws1_by_snum[snum] and cur_m[k] != need_a]
+                    donor_cands.extend(
+                        sorted(
+                            ws1_tr,
+                            key=lambda k: (1 if sur_by_attr[cur_m[k]] >= 5 else 0, sur_by_attr[cur_m[k]], -int(k)),
+                            reverse=True,
+                        )
+                    )
+                for k in donor_cands:
                     trial = {s: dict(m) for s, m in maps_by_snum.items()}
                     trial[snum][k] = need_a
                     if _transitions_legal(trial):
