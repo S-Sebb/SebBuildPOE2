@@ -1,0 +1,430 @@
+"""Permanent regression tests for Invoker Dagger simulator, audit fixes, and search overhaul.
+
+Covers real mechanical bugs verified against Priority-1 PoE2 1.0 datamines and PoB2 ``Calc*.lua``:
+- Physical mana leech fractional units, per-hit 40K cap, post-mitigation phys, and Clear leech + OOM gating
+- Dynamic Chakra of Thought conditional mana regen & Lavianga low-mana drop-off
+- Eldritch Battery base-ES (pre-%ES) conversion order
+- Base accuracy ``6 * (lv - 1)`` matching ``core.mechanics.base_stats``
+- Pre-mitigation Fire damage passed to Flammability tracker
+- SA-only Elemental Confluence isolated from Elemental Expression
+- Ancestral Crescendo + Rakiata's Flow empowered Final Strike inversion (no fabricated Boss echoes)
+- Unbound Avatar 12s cooldown & Stealth cooldown pause / no-Presence gating
+- Passive parser fixes (9226, 3894, 28975, 10169, 41171, 37767, 6596)
+- Independent elemental survival & Pinnacle penetration reporting alongside unpenetrated static floors
+- Priority-1 dagger bases, Fenumus' Rune, Pinpoint Critical 1.0.0 exclusion, Chase WS1/WS2 parity
+- Variable 0-4 jewel sockets, individual Act 1-6 campaign optimization, and cold-start incumbent replay
+"""
+
+from __future__ import annotations
+
+import functools
+import json
+
+import pytest
+
+from sebbuild_poe2.core import mechanics as M
+from sebbuild_poe2.core import paths as P
+from sebbuild_poe2.invoker import builder as inv_b
+from sebbuild_poe2.invoker import items_base as dit
+from sebbuild_poe2.invoker import optimizer as opt
+from sebbuild_poe2.invoker import sim as v7sim
+from sebbuild_poe2.invoker import sim_base as v10
+
+
+@functools.lru_cache(maxsize=1)
+def _sample_early_tree() -> tuple[str, ...]:
+    """Deterministic connected early tree (cached across tests; zero dependency on invoker_results.json)."""
+    _, nodes, _ = opt._grow_sim_guided_seed_tree("early")
+    return tuple(nodes)
+
+
+def test_passive_parser_audit_nodes_unbanned_and_scoped():
+    """Nodes 9226/3894/28975 must not be banned; sprint/Presence nodes must stay scoped."""
+    for name in ("Mental Perseverance", "Eldritch Will", "Pure Power"):
+        assert name not in v10.SPELL_ONLY_BANNED
+
+    # Mental Perseverance (9226): 10% MoM + 15 Int (tree-1.0.0.json)
+    st_9226 = v7sim.get_invoker_node_stats("9226")
+    assert st_9226.get("mom_pct", 0.0) == pytest.approx(10.0)
+    assert st_9226.get("int", 0.0) == pytest.approx(15.0)
+
+    # Eldritch Will (3894): 3% increased maximum Life, Mana and Energy Shield + 15% ES to Stun/Ailment Threshold
+    st_3894 = v7sim.get_invoker_node_stats("3894")
+    assert st_3894.get("life_pct", 0.0) == pytest.approx(3.0)
+    assert st_3894.get("mana_pct", 0.0) == pytest.approx(3.0)
+    assert st_3894.get("es_pct", 0.0) == pytest.approx(3.0)
+    assert st_3894.get("es_to_stun_threshold", 0.0) == pytest.approx(15.0)
+    assert st_3894.get("es_to_ailment_threshold", 0.0) == pytest.approx(15.0)
+
+    # Pure Power (28975): 10% more Maximum Lightning Damage
+    st_28975 = v7sim.get_invoker_node_stats("28975")
+    assert st_28975.get("more_max_light", 0.0) == pytest.approx(10.0)
+    assert st_28975.get("more_max_light_dmg", 0.0) == pytest.approx(10.0)
+
+    # Unfettered (10169): sprint MS must NOT leak into combat move_speed
+    st_10169 = v7sim.get_invoker_node_stats("10169")
+    assert st_10169.get("move_speed", 0.0) == 0.0
+    assert st_10169.get("move_speed_sprinting", 0.0) > 0.0
+
+    # Rare/Unique in Presence attack speed nodes must route to attack_speed_boss, NOT clear attack_speed
+    for nid in ("41171", "37767", "6596"):
+        st = v7sim.get_invoker_node_stats(nid)
+        assert st.get("attack_speed", 0.0) == 0.0, f"Node {nid} leaked Presence AS into generic attack_speed"
+        assert st.get("attack_speed_boss", 0.0) > 0.0, f"Node {nid} missing attack_speed_boss"
+
+
+def test_phys_mana_leech_units_per_hit_cap_and_clear_credit():
+    """Physical mana leech must convert percent->fraction (8.5% -> 0.085), apply per-hit cap, and credit Clear."""
+    nodes = list(_sample_early_tree())
+    late_sup = opt.DEFAULT_SUP_BY_TIER["late"]
+    r_phys_leech = v7sim.eval_v7_build(
+        nodes,
+        "v8_ele_honed",
+        "late",
+        late_sup,
+        detailed=True,
+        enforce_pool_floor=False,
+        weapon_style="phys",
+        weapon_base="Crescent Dagger",
+        gear_suffix_profile="mana_leech_ring",
+        rune_profile="phys_iron",
+    )
+    r_phys_noleech = v7sim.eval_v7_build(
+        nodes,
+        "v8_ele_honed",
+        "late",
+        late_sup,
+        detailed=True,
+        enforce_pool_floor=False,
+        weapon_style="phys",
+        weapon_base="Crescent Dagger",
+        gear_suffix_profile="balanced",
+        rune_profile="phys_iron",
+    )
+    assert r_phys_leech is not None and r_phys_noleech is not None
+
+    # Leech rate must be positive in BOTH Boss and Clear, and bounded cleanly (NOT 100x inflated!)
+    boss_l = r_phys_leech["sustain"]["boss_leech_mps"]
+    clear_l = r_phys_leech["sustain"]["clear_leech_mps"]
+    assert boss_l > 0.0
+    assert clear_l > 0.0
+    # Sanity bound against the old 100x unit bug (8.5 instead of 0.085 produced >10,000 mps)
+    assert boss_l < 5000.0
+    assert clear_l < 5000.0
+    # No-leech suffix profile has 0 physical mana leech
+    assert r_phys_noleech["sustain"]["boss_leech_mps"] == 0.0
+    assert r_phys_noleech["sustain"]["clear_leech_mps"] == 0.0
+
+    # Verify empty_start=True forwards gear_suffix_profile (audit finding: empty_start previously dropped it)
+    r_empty = v7sim.eval_v7_build(
+        nodes,
+        "v8_ele_honed",
+        "late",
+        late_sup,
+        detailed=True,
+        enforce_pool_floor=False,
+        weapon_style="phys",
+        weapon_base="Crescent Dagger",
+        gear_suffix_profile="mana_leech_ring",
+        rune_profile="phys_iron",
+        empty_start=True,
+    )
+    assert r_empty is not None
+    assert r_empty["sustain"]["boss_leech_mps"] > 0.0
+
+
+def test_clear_sustain_paid_casts_and_oom_gating():
+    """Paid casts telemetry must be present and Clear OOM must be tracked in sustain_ok_exact."""
+    nodes = list(_sample_early_tree())
+    r = v7sim.eval_v7_build(
+        nodes,
+        "v8_ele_early",
+        "early",
+        opt.DEFAULT_SUP_BY_TIER["early"],
+        detailed=True,
+        enforce_pool_floor=False,
+    )
+    assert r is not None
+    sust = r["sustain"]
+    assert "clear_sustain_ok" in sust
+    assert "clear_oom_events" in sust
+    assert "paid_casts" in sust
+    assert "failed_casts" in sust
+    assert sust["paid_casts"]["shadow_assault"] > 0
+    assert sust["oom_events"] >= sust["clear_oom_events"]
+    if not sust["clear_sustain_ok"]:
+        assert not sust["sustain_ok_exact"]
+
+
+def test_eldritch_battery_converts_base_es_not_scaled_es():
+    """Per PoB2 CalcDefence.lua:1355-1457, Eldritch Battery converts base ES before %ES scaling."""
+    eb_id = next(nid for nid, nd in v10.TREE["nodes"].items() if nd.get("name") == "Eldritch Battery")
+    base_nodes = list(_sample_early_tree())
+    es_notable = next(
+        nid for nid, nd in v10.TREE["nodes"].items() if nd.get("name") == "Patient Barrier" and nid not in base_nodes
+    )
+    late_sup = opt.DEFAULT_SUP_BY_TIER["late"]
+
+    r_eb = v7sim.eval_v7_build(
+        [*base_nodes, eb_id],
+        "v8_ele_honed",
+        "late",
+        late_sup,
+        detailed=True,
+        enforce_pool_floor=False,
+    )
+    r_eb_plus_es = v7sim.eval_v7_build(
+        [*base_nodes, eb_id, es_notable],
+        "v8_ele_honed",
+        "late",
+        late_sup,
+        detailed=True,
+        enforce_pool_floor=False,
+    )
+    assert r_eb is not None and r_eb_plus_es is not None
+    # With EB, ES is 0 and adding a pure %ES notable MUST NOT increase Max Mana!
+    assert r_eb["defenses"]["es"] == 0
+    assert r_eb_plus_es["defenses"]["es"] == 0
+    assert r_eb["sustain"]["mana"] == r_eb_plus_es["sustain"]["mana"]
+
+
+def test_sa_elemental_confluence_does_not_leak_to_ee():
+    """Elemental Confluence on Shadow Assault must NOT inflate Elemental Expression DPS."""
+    nodes = list(_sample_early_tree())
+    late_sup = opt.DEFAULT_SUP_BY_TIER["late"]
+    ee_asc = {
+        "use_blizzard": True,
+        "use_thunder": False,
+        "use_unbound": False,
+        "use_sunder": True,
+        "use_ee": True,
+        "use_grace": True,
+        "use_protect": False,
+        "use_meditate": False,
+    }
+    r_no_conf = v7sim.eval_v7_build(
+        nodes,
+        "v10_ee_sunder",
+        "late",
+        late_sup,
+        detailed=True,
+        enforce_pool_floor=False,
+        asc_overrides=ee_asc,
+        ee_support_profile="ee_default_5link",
+        ee_quality=20,
+        sa_supports_override=(
+            "Close Combat II",
+            "Vorana's Siege",
+            "Elemental Armament II",
+            "Overabundance II",
+            "Efficiency II",
+        ),
+    )
+    r_with_conf = v7sim.eval_v7_build(
+        nodes,
+        "v10_ee_sunder",
+        "late",
+        late_sup,
+        detailed=True,
+        enforce_pool_floor=False,
+        asc_overrides=ee_asc,
+        ee_support_profile="ee_default_5link",
+        ee_quality=20,
+        sa_supports_override=(
+            "Close Combat II",
+            "Vorana's Siege",
+            "Elemental Confluence",
+            "Overabundance II",
+            "Efficiency II",
+        ),
+    )
+    assert r_no_conf is not None and r_with_conf is not None
+    ee_dps_no = r_no_conf["offense"]["ee_boss_dps"]
+    ee_dps_yes = r_with_conf["offense"]["ee_boss_dps"]
+    assert ee_dps_no > 0
+    # Elemental Confluence adds 30% more SA hit damage; EE DPS must not jump by 30%
+    assert ee_dps_yes < ee_dps_no * 1.05
+
+
+def test_ancestral_crescendo_unlocks_rakiata_flow_on_empowered_boss_strikes():
+    """Ancestral Crescendo empowers player Final Strikes so Rakiata's Flow inverts boss Ele Res."""
+    nodes = list(_sample_early_tree())
+    late_sup = opt.DEFAULT_SUP_BY_TIER["late"]
+    no_sunder_asc = {
+        "use_blizzard": True,
+        "use_thunder": False,
+        "use_unbound": True,
+        "use_sunder": False,
+        "use_grace": True,
+        "use_ee": False,
+        "use_protect": True,
+        "use_meditate": False,
+    }
+    r_no_anc = v7sim.eval_v7_build(
+        nodes,
+        "v8_ele_honed",
+        "late",
+        late_sup,
+        detailed=True,
+        enforce_pool_floor=False,
+        asc_overrides=no_sunder_asc,
+        sa_supports_override=("Rakiata's Flow", "Close Combat II", "Vorana's Siege", "Efficiency II", "Ice Bite II"),
+    )
+    r_with_anc = v7sim.eval_v7_build(
+        nodes,
+        "v8_ele_honed",
+        "late",
+        late_sup,
+        detailed=True,
+        enforce_pool_floor=False,
+        asc_overrides=no_sunder_asc,
+        sa_supports_override=(
+            "Rakiata's Flow",
+            "Ancestral Crescendo",
+            "Close Combat II",
+            "Vorana's Siege",
+            "Efficiency II",
+        ),
+    )
+    assert r_no_anc is not None and r_with_anc is not None
+    # Against 50% Pinnacle Ele Res without Sunder, Ancestral Crescendo empowers player Final Strikes so
+    # Rakiata's Flow flips +50% -> -50% res (3x on empowered hits!), cleanly beating Ice Bite II on Boss DPS.
+    assert r_with_anc["offense"]["sustained_boss_dps"] > r_no_anc["offense"]["sustained_boss_dps"] * 1.15
+
+
+def test_independent_pinnacle_pen_reported_and_static_floor_preserved():
+    """Static unpenetrated POOL_FLOORS are unchanged, while Pinnacle ele-pen max-hit is reported separately."""
+    assert v7sim.POOL_FLOORS == {"early": 5800, "mid": 6200, "late": 6800, "chase": 7000}
+    nodes = list(_sample_early_tree())
+    r = v7sim.eval_v7_build(
+        nodes,
+        "v8_ele_honed",
+        "late",
+        opt.DEFAULT_SUP_BY_TIER["late"],
+        detailed=True,
+        enforce_pool_floor=False,
+    )
+    assert r is not None
+    defs = r["defenses"]
+    assert "ele_mh_pinnacle_pen" in defs
+    assert "ehp_pinnacle_pen" in defs
+    # Pinnacle 20% boss elemental penetration must make ele_mh_pinnacle_pen strictly lower than unpenetrated ele_mh
+    assert 0 < defs["ele_mh_pinnacle_pen"] < defs["ele_mh"]
+
+
+def test_base_accuracy_and_priority1_item_support_rules():
+    """Verify Priority-1 dagger bases, Pinpoint Critical 1.0.0 exclusion, Fenumus' Rune, and Chase WS parity."""
+    # Pinpoint Critical was removed in 1.0.0 (Pinpoint_Critical.txt:85-88)
+    assert "Pinpoint Critical" not in v7sim.SA_SUPPORT_CATALOG
+    for _slug, sups in v7sim.generate_legal_sa_support_profiles("late", weapon_style="triple_ele"):
+        assert "Pinpoint Critical" not in sups
+
+    # All 9 Priority-1 dagger bases produce valid loadouts with exact local weapon math
+    from sebbuild_poe2.invoker import items as inv_it
+
+    for base_name in dit.EXTRA_DAGGER_BASES:
+        its = inv_it.build_v7_dagger_loadout("late", weapon_base=base_name, weapon_style="triple_ele")
+        raw = dit.aggregate_dagger_loadout(its, lead_me_through_grace=False)
+        assert float(raw["weapon_aps"]) > 1.0
+        assert float(raw["weapon_crit"]) > 5.0
+
+    # Fenumus' Rune of Agony grants extra_chaos_all
+    its_fen = inv_it.build_v7_dagger_loadout("late", rune_profile="fenumus")
+    raw_fen = dit.aggregate_dagger_loadout(its_fen, lead_me_through_grace=False)
+    assert float(raw_fen["global"].get("extra_chaos_all", 0.0)) >= 10.0
+
+    # Chase without Rigwald's Ferocity must NOT force unarmed Weapon Set 2
+    rec_no_rig = {
+        "variant": "v8_ele_honed",
+        "sa_supports_override": [
+            "Efficiency II",
+            "Close Combat II",
+            "Vorana's Siege",
+            "Elemental Armament II",
+            "Overabundance II",
+        ],
+    }
+    kw_no_rig = inv_b._extract_endgame_stage_kwargs(rec_no_rig, "chase", v7sim.V7_VARIANTS["v8_ele_honed"])
+    assert kw_no_rig["use_weapon_set_2"] is False
+
+    rec_with_rig = {
+        "variant": "v8_ele_honed",
+        "sa_supports_override": [
+            "Efficiency II",
+            "Close Combat II",
+            "Vorana's Siege",
+            "Rigwald's Ferocity",
+            "Overabundance II",
+        ],
+    }
+    kw_with_rig = inv_b._extract_endgame_stage_kwargs(rec_with_rig, "chase", v7sim.V7_VARIANTS["v8_ele_honed"])
+    assert kw_with_rig["use_weapon_set_2"] is True
+
+    # Base accuracy formula check against core.mechanics
+    for lv in (16, 40, 65, 85, 95):
+        assert M.base_stats(lv).accuracy == 6 * (lv - 1)
+
+
+def test_zero_socket_jewel_opt_and_individual_campaign_stages():
+    """0-socket trees must optimize cleanly, and Acts 1-6 must optimize individually with 0 respec and 0 bloat."""
+    nodes = list(_sample_early_tree())
+    # Build a true 0-socket node set that exceeds the Early pool floor (5800) cleanly with zero jewels
+    raw = json.loads(P.INVOKER_RESULTS_JSON.read_text())
+    no_sock_nodes = [n for n in raw["v8_2_nested"]["late"]["jewel_base_nodes"] if n not in v10.JEWEL_NODES]
+    assert not any(n in v10.JEWEL_NODES for n in no_sock_nodes)
+    jres = opt.optimize_invoker_jewels(
+        "early",
+        no_sock_nodes,
+        variant_key="v8_ele_early",
+        sup_key=opt.DEFAULT_SUP_BY_TIER["early"],
+        amulet_anoint="Patient Barrier",
+    )
+    assert jres["winning_loadout"] == []
+    assert jres["eval_result"] is not None
+    assert jres["eval_result"]["defenses"]["pool"] >= v7sim.POOL_FLOORS["early"]
+
+    # And verify 0-socket hard-floor enforcement rejects a tree below Late's 6800 pool floor
+    with pytest.raises(RuntimeError, match="0-socket build failed hard acceptance"):
+        opt.optimize_invoker_jewels(
+            "late",
+            no_sock_nodes,
+            variant_key="v8_ele_honed",
+            sup_key=opt.DEFAULT_SUP_BY_TIER["late"],
+            amulet_anoint="Patient Barrier",
+        )
+
+    # Individual Act 1-6 campaign optimization on eval_campaign_stage_build
+    camp = opt.optimize_campaign_stages(
+        nodes,
+        early_asc_nodes=[
+            "...and I Shall Rage",
+            "Unbound Avatar",
+            "Lead me through Grace...",
+            "...and Protect me from Harm",
+        ],
+        karui_lesson="kaom",
+    )
+    prev_set: set[str] = set()
+    for s_i in range(1, 7):
+        sk = str(s_i)
+        ns = camp["campaign_nodes"][sk]
+        meta = camp["campaign_stage_meta"][sk]
+        assert len(ns) == v7sim.CAMPAIGN_STAGE_CONFIG[s_i]["budget"]
+        cur_set = set(ns)
+        assert prev_set.issubset(cur_set), f"Act {s_i} broke 0-respec Act 1->6 progression!"
+        prev_set = cur_set
+        assert opt.audit_campaign_attribute_bloat(ns, nodes) == ([], [], [])
+        if s_i == 1:
+            assert camp["campaign_jewels"][sk] == []
+        assert meta["score"] > 0.0
+        assert meta["boss_dps"] > 0
+
+
+def test_incumbent_snapshot_evaluates_all_10_stages_cleanly():
+    """Post-hoc incumbent evaluation must cleanly score all 10 stages on the corrected engine."""
+    raw = json.loads(P.INVOKER_RESULTS_JSON.read_text())
+    inc = opt.evaluate_incumbent_snapshot(raw["v8_2_nested"])
+    for key in ("act_1", "act_2", "act_3", "act_4", "act_5", "act_6", "early", "mid", "late", "chase"):
+        assert key in inc
+        assert inc[key]["valid"] is True
+        assert inc[key]["score"] > 0.0
