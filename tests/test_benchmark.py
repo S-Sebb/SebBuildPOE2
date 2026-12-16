@@ -58,3 +58,17 @@ def test_local_comparisons_resolve_equipped_stage_weapons():
         root = _read(path)
         _, _, weapon = _prepare(root, skill, root.find("Config"), stage)
         assert weapon == expected_set
+
+
+def test_affordable_early_fifth_link_is_eligible_when_mid_keeps_it():
+    from sebbuild_poe2.invoker import optimizer
+
+    pack = json.loads(paths.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
+    early = pack["early"]
+    replay = optimizer.evaluate_stage_ladder_support_benchmark(
+        "early", early, travel_map=early["travel_map"], mid_support_count=5
+    )
+    candidate = next(row for row in replay["candidates"] if row["name"] == "cov_eff2_over2_cresc2")
+    assert candidate["within_budget_gate"]
+    assert candidate["eligible_for_selection"]
+    assert candidate["progression_exclusion"] is None
