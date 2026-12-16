@@ -2624,7 +2624,7 @@ def _worker_refine_config_pack(task: dict) -> dict | None:
         # SA supports (e.g. dropping Efficiency II), and Spirit/Herald/Clarity presets!
         if ver_sup_cands:
             base_nosp = {**best_cfg, "special_variant": None, "special_variant_removed_affix_index": None}
-            r_base_nosp = _eval_cfg(nodes, base_nosp, detailed=False, jewel_loadout=jws)
+            r_base_nosp = _eval_cfg(nodes, base_nosp, detailed=True, jewel_loadout=jws)
             rk_base = (
                 (1 if passes_hard_acceptance(r_base_nosp, tier) else 0, float(r_base_nosp["score"]))
                 if r_base_nosp is not None
@@ -2673,7 +2673,7 @@ def _worker_refine_config_pack(task: dict) -> dict | None:
                     if rk is not None and rk > best_vc_rk:
                         best_vc_rk = rk
                         best_vc_cfg = c_try
-                r_vc = _eval_cfg(nodes, best_vc_cfg, detailed=False, jewel_loadout=jws) if best_vc_rk[0] >= 0 else None
+                r_vc = _eval_cfg(nodes, best_vc_cfg, detailed=True, jewel_loadout=jws) if best_vc_rk[0] >= 0 else None
                 if r_vc is not None and r_base_nosp is not None:
                     be = _special_variant_break_even(
                         tier,
